@@ -49,6 +49,9 @@ STATISTICS = ("boltzmann", "fermi_dirac")
 METHODS = ("newton", "gummel")
 #: Boltzmann statistics are not valid near and above this doping in silicon near 300 K (m^-3)
 DEGENERATE_DOPING = 1e25
+#: the measured current error of a symmetric abrupt silicon pn diode (SRH, 2 um long, -0.5, 0.3 and 0.6 V) against a
+#: 0.5 nm grid, quoted by ``W-DEBYE-MESH``: (cell spacing over L_D, the largest error in per cent)
+DEBYE_MESH_ERRORS = ((1.2, 1.5), (2.4, 21), (12, 280), (120, 3700))
 #: the most grid nodes a document meshes (the optimizer's region limit)
 MAX_NODES = 50_000
 IV_FILE = "iv.csv"
@@ -655,6 +658,69 @@ def validate(doc) -> None:
             f"a doping of {peak:.3g} m^-3 is at or above {DEGENERATE_DOPING:g} m^-3, where Boltzmann statistics "
             "are not valid in silicon near 300 K; the engine has no density-of-states input to check other "
             "materials"))
+        doc.diagnostics.append(found if reason is None else acknowledge(found, reason))
+    _debye_mesh(doc, g, regions, semis)
+
+
+def _net_doping(doc, g: Grid, regions, semis) -> dict:
+    """``{region: N}``, the largest |N_D - N_A| of each semiconductor region that has cells: its table value, or a
+    doping_profile's largest |net| at the corner nodes of the region's cells."""
+    _name, p, _path = _entry(doc)
+    out = {}
+    for r in semis:
+        mask = np.isin(g.cells, [c for c, name in enumerate(g.names) if name == r])
+        if not mask.any():
+            continue
+        if p.get("doping") is not None:
+            out[r] = abs(float(p["doping"][r]["donor_concentration"]) - float(p["doping"][r]["acceptor_concentration"]))
+            continue
+        corners = np.zeros((len(g.y), len(g.x)), dtype=bool)
+        for dj in (0, 1):
+            for di in (0, 1):
+                corners[dj:dj + mask.shape[0], di:di + mask.shape[1]] |= mask
+        jj, ii = np.nonzero(corners)
+        x, y = g.x[ii], g.y[jj]
+        net = _profile(p["doping_profile"], 1.0)(x, y) - _profile(p["doping_profile"], -1.0)(x, y)
+        out[r] = float(np.max(np.abs(net)))
+    return out
+
+
+def _debye_mesh(doc, g: Grid, regions, semis) -> None:
+    """``W-DEBYE-MESH``: a semiconductor region whose largest cell spacing, along x or y over the cells it holds,
+    exceeds the extrinsic Debye length L_D = sqrt(eps kT / (q^2 N)) of its doping, N the largest |N_D - N_A| in it
+    (at least 2 ni, the intrinsic Debye length's density). The rule takes the largest spacing in either direction,
+    not the one normal to a junction: a document's element sizes are the same along x and y, and a junction's
+    direction is not known before the solve."""
+    from physmat.units import Diagnostic
+    from scipy.constants import e, epsilon_0, k
+    from .diagnostics import acknowledge
+    name, p, _path = _entry(doc)
+    _cname, comp, base = _component(doc)
+    kt = k * float(p["temperature"])
+    materials = doc.si["materials"]
+    reason = ((doc.data.get("physics") or {}).get(name, {}).get("accept") or {}).get("W-DEBYE-MESH")
+    per = float(g.pm_per_unit) / PM                                  # metres per unit
+    dx, dy = np.diff(g.x), np.diff(g.y)
+    fix = {"background": f"{base}.background.element_size" if "element_size" in (comp.get("background") or {})
+           else "mesh.element_size"}
+    for idx, f in enumerate(comp.get("features") or []):
+        if f.get("type") == "rect":
+            fix[f.get("name")] = f"{base}.features[{idx}].element_size" if "element_size" in f else "mesh.element_size"
+    for r, net in _net_doping(doc, g, regions, semis).items():
+        material = materials[regions[r]]
+        n = max(net, 2.0 * float(material["intrinsic_carrier_concentration"]))
+        debye = math.sqrt(_real(material["relative_permittivity"]) * epsilon_0 * kt / (e * e * n))
+        mask = np.isin(g.cells, [c for c, cname in enumerate(g.names) if cname == r])
+        h = max(float(dx[mask.any(axis=0)].max()), float(dy[mask.any(axis=1)].max()))
+        if not h > debye:
+            continue
+        found = Diagnostic("W-DEBYE-MESH", fix.get(r, "mesh.element_size"), (
+            f"region {r!r}: its largest cell spacing, {h / per:.4g} {g.unit}, exceeds the extrinsic Debye length "
+            f"L_D = sqrt(eps kT / (q^2 N)) = {debye / per:.4g} {g.unit} of its doping N = {n:.3g} m^-3 "
+            f"({h / debye:.3g} L_D), so the potential and the currents are not resolved there. Against a 0.5 nm grid, "
+            "a symmetric abrupt silicon pn diode's contact currents were off by up to "
+            + ", ".join(f"{err} % at {ratio:g} L_D" for ratio, err in DEBYE_MESH_ERRORS)
+            + f"; give the region an element size of at most {debye / per:.3g} {g.unit} and compare the currents"))
         doc.diagnostics.append(found if reason is None else acknowledge(found, reason))
 
 

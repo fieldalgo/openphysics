@@ -132,6 +132,11 @@ together to each point, by steps of at most `bias_step`.
 where Boltzmann statistics stop being valid in silicon near 300 K; the engine has no density-of-states input to
 check other materials. It is a warning, not a refusal: the threshold is silicon's.
 
+**`W-DEBYE-MESH`.** It is added when a semiconductor region's largest cell spacing exceeds the extrinsic Debye
+length of its doping. It names the region, the spacing and L_D, and sits at the element size that sets the
+spacing: `mesh.element_size`, the background's or the rect's. It is a warning, not a refusal; `accept`
+acknowledges it. The rule and the measured errors are under [Limitations](#limitations).
+
 ## Results
 
 `SemiconductorRunResult` holds the engine's sweep (`sweep`), the mesh and the grid. Its points are the
@@ -184,7 +189,7 @@ differed: 1.46e-13 and 1.94e-13; it is now 5.7e-14 under both.)
 | S4(d) | G10, MOS surface potential, the galerkin test's finest mesh | ≤ 1e-3 V | 2.5e-4 V (−1 V), 6.3e-7 V (0 V), 4.3e-7 V (0.5 V) |
 | S5 | DEVSIM 2.13.1's erf-graded diode (the stored record) as a µm document, 100 µm × 0.1 µm, 10 rows | current ≤ 1e-6 relative; ψ ≤ 1e-6 V at every node | 3.1e-8 at −2 V [1.0e-7], ≤ 1e-10 elsewhere; 3.4e-14 V |
 | S5 | the same: bottom-row x against the record's | ≤ 1 ulp | **2 ulp: registered, not met.** 303 of 601 differ |
-| S6 | every refusal by code and path with no solve started; `E-VALUE`; `E-SOLVE-STOPPED` (the MOS gate at 2 V with the engine held to one Newton iteration after the first point; the quasi-Fermi engine reaches 2 V on that mesh); `W-DEGENERATE` and accepting it | all | all 20, and the three cases |
+| S6 | every refusal by code and path with no solve started; `E-VALUE`; `E-SOLVE-STOPPED` (the MOS gate at 2 V with the engine held to one Newton iteration after the first point; the quasi-Fermi engine reaches 2 V on that mesh); `W-DEGENERATE` and accepting it; `W-DEBYE-MESH` on coarse table, rect and erf-profile grids and accepting it, none on fine grids or the two examples | all | all 20, and the five cases |
 
 S5's coordinate criterion assumed that the record's nodes come from the nearest doubles of the µm numbers.
 The record's 49 µm layer end is 4.9000000000000005e-05 m, 1 ulp above the nearest double, so the equal spacings
@@ -206,6 +211,41 @@ Injected faults, each run against its registered check. Each is caught:
 
 ## Limitations
 
+- **The grid must resolve the Debye length (`W-DEBYE-MESH`).** The grid is not adapted, and a grid coarser
+  than the Debye length or the depletion width gives wrong currents with no error.
+  - **The rule.** A semiconductor region is warned when its largest cell spacing, along x or y over the cells it
+    holds, exceeds L_D = √(ε k T / (q² N)). N is the region's |N_D − N_A|, or the largest |net| of a
+    `doping_profile` at the nodes of its cells, and at least 2 n_i. L_D is 40.9 nm at 1e16 cm⁻³ and 4.09 nm at
+    1e18 cm⁻³ in silicon at 300 K.
+  - **Why the largest spacing.** A document's element sizes are the same along x and y, and where a junction lies
+    in a 2D device is known only after the solve. The rule therefore does not look for the direction normal to a
+    junction or a contact. A spacing that is coarse only along a junction is warned too.
+  - **Measured.** A symmetric abrupt silicon pn strip, 2 µm long with one row of cells, SRH with 1 µs lifetimes,
+    300 K. The anode current's error against a 0.5 nm grid (`h` 1 nm agrees with it to 1e-4 or better):
+
+    | Doping (cm⁻³) | h (µm) | h / L_D | −0.5 V | 0.3 V | 0.6 V | `W-DEBYE-MESH` |
+    |---|---|---|---|---|---|---|
+    | 1e16 | 0.5 | 12 | +225 % | +67 % | +31 % | yes |
+    | 1e16 | 0.05 | 1.2 | +1.5 % | +0.97 % | +0.51 % | yes |
+    | 1e16 | 0.01 | 0.24 | −0.01 % | +0.02 % | +0.02 % | no |
+    | 1e18 | 0.5 | 122 | +3729 % | +1486 % | +77 % | yes |
+    | 1e18 | 0.05 | 12 | +284 % | +137 % | +3.6 % | yes |
+    | 1e18 | 0.01 | 2.4 | −21 % | +21 % | +0.22 % | yes |
+    | 1e18 | 0.004 | 0.98 | −2.4 % | +4.0 % | +0.04 % | no |
+    | 1e18 | 0.002 | 0.49 | +0.10 % | +0.46 % | +0.01 % | no |
+
+    No warning is not a bound on the error: at 0.98 L_D the error is still up to 4 %. Solve again on a finer grid
+    and compare the currents.
+- **The MOS example does not reach strong inversion.** The shipped
+  [`semiconductor_mos_capacitor.json`](../../../examples/simcase/semiconductor_mos_capacitor.json) sweeps the gate
+  only to 0.3 V, in depletion. With 1.25 V added after 0.3 V, the ramp converges through 1.0 V and stops at
+  1.05 V after 8 halvings, with its largest residual in hole continuity; the run raises `E-SOLVE-STOPPED`. The
+  threshold voltage is about 1.3 V (2 φ_F = 0.83 V plus 0.48 V, the depletion charge over the oxide
+  capacitance), so strong inversion is not solved. This is the engine's
+  [strong-inversion limit](../galerkin/semiconductor.md#limits).
+- **n_i does not follow the temperature.** `intrinsic_carrier_concentration` is an input of the material and is
+  used as written. `temperature` sets only the thermal voltage k T / q (and so L_D). Changing the temperature
+  does not change n_i, the mobilities or the lifetimes; give the values of the temperature solved.
 - **Tensor grid only.** Simcase's region mesher (meshine) is not used: the engine refuses its meshes as not
   Delaunay for the box method. Curved shapes and polygons cannot be described, and a refinement covers its whole
   band in x and y.
