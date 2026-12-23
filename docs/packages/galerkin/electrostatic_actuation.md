@@ -176,6 +176,10 @@ displacement. M is the consistent mass. The frequency reaches zero where stabili
   give way first ([the ripple limit](#the-ripple-limit)). Just below it such motions are among the lowest modes: a
   RuntimeWarning names the first one with `unresolved_fraction` above 0.1. Between it and the usable limit the call raises a
   ValueError, because the lowest modes would be errors of the mesh.
+- **Slender solids.** The bending stiffness of a long thin beam is a tiny difference of large numbers. The solves are refined in
+  twice the working precision, but the stiffness itself is rounded: with 60 elements along a cantilever that moved its lowest
+  frequency by 6e-9, 1e-6, 2e-5 and 6e-4 at lengths of 50, 200, 400 and 700 thicknesses. Near 700 under voltage, and near 1000
+  without, the solve can fail; the error then names slenderness.
 - No damping, forced response, large vibration or dynamic pull-in: a voltage applied at once pulls the solid in below the static
   pull-in voltage.
 
@@ -191,12 +195,12 @@ Registered before the code. *Known* marks thresholds that were chosen knowing th
 | F4b, no voltage, against `solve_structural_modes_3d` on a slice of linear tetrahedra | falls; ≤ 2 % | 10.5, 2.9, 0.76 % | met |
 | F5, (f/f₀)² of the first mode at the pull-in state | ≤ 1e-5 *(known)* | 1.5e-8 beam, 3.3e-6 cantilever | met |
 | F6, voltage where f⁴, extended from 0.999 and 0.9999 of pull-in, is zero, against pull-in | 1e-5 | 6.3e-6 | met |
-| F7, residual of the eigenpairs; orthonormal shapes | 1e-6; 1e-9 | in displacements ≤ 8e-7, in forces up to 0.35; shapes below 1e-9 | met in displacements, a measure chosen after seeing results (post hoc); not in forces |
+| F7, residual of the eigenpairs; orthonormal shapes | 1e-6; 1e-9 | in displacements ≤ 8e-7 (1e-10 on the same states since the solves are refined in doubled precision), in forces up to 0.35; shapes below 1e-9 | met in displacements, a measure chosen after seeing results (post hoc); not in forces |
 | F8, lengths 1e-9 to 1e3 m, other moduli and densities | 1e-9 | below 1e-9 | met |
 | F9, five faults | each caught | each caught | met |
 | F10, tangent against differences of the force on the solid with the field solved again, 0.9 of pull-in; its symmetry | 1e-6; 1e-10 | 6e-11; below 1e-10 | met |
 | F12, single-element motions flagged just below the mesh's limit of an uneven layer, not on beams | above 0.1; below 0.1 | 0.83; 4e-4 | met |
-| Time of the new fast tests | ≤ 10 s | 11.3 s | **registered, not met** |
+| Time of the new fast tests | ≤ 10 s | 11 to 15 s | **registered, not met** |
 | F13, two identical separate beams | no copy of a double frequency missed | none | met |
 
 - **F1 and F2.** The plate on a spring has its mass at one point, a column has it spread out: at half of pull-in the first gives
