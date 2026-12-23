@@ -74,10 +74,18 @@ class Elasticity3DResult(ResultSurface):
     bond_force: np.ndarray | None = None
     _bond_sides: dict | None = field(default=None, repr=False, kw_only=True)
     _section_field: object | None = field(default=None, repr=False, kw_only=True)
+    _solver_path: object | None = field(default=None, repr=False, kw_only=True)
 
     BASIS = "3d"
     UNITS = MappingProxyType({"displacement": "m", "strain": "1", "stress": "Pa",
                               "applied_force": "N", "reaction_force": "N", "residual_force": "N", "bond_force": "N"})
+
+    @property
+    def solver_path(self):
+        """What the solve did, ``{preconditioner, iterations, factorized}`` (read-only): the iteration's
+        preconditioner ("diagonal" or "amg", None when nothing was iterated), its iterations over the solve's
+        right-hand sides, and whether a factorization solved it. None where the solve does not report it."""
+        return self._solver_path
 
     @property
     def displacement_order(self):
