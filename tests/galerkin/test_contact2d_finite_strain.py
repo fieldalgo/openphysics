@@ -1186,20 +1186,23 @@ def _q2_tail(st):
 
 @pytest.mark.parametrize("case", ["P_f", "R1", "P_s", "CM", "Hertz"])
 def test_q2_full_steps_reach_the_tolerance_within_six_iterations(case):
-    """Q2 (first part, met): once the sets stop changing and the line search takes full steps, the residual reaches
-    the tolerance in <= 6 iterations, in every step of these runs. The registered order >= 1.8 over residual
-    triples above 1e3 x the tolerance is not met on these runs (smallest 1.655, at P_f, CM and Hertz steps): the
-    mortar integrals are only piecewise smooth where a master end crosses a slave end, which P_f's coincident
-    footprints and the curved rigid masters' vertices do; see the post hoc test below."""
+    """Q2: once the sets stop changing and the line search takes full steps, the residual reaches the tolerance in
+    <= 6 iterations, in every step of these runs (met); and the observed order over residual triples above 1e3 x the
+    tolerance is >= 1.8 on P_f (smallest 2.21), CM (3.98) and Hertz (2.77) (met there). Registered, not met on R1
+    with friction: in its rotation steps the full-step tail stalls (1.40e-4, 1.42e-4, then 1.2e-9), observed
+    orders -979 and -30; P_s has no such triple. (Before the Newton solves were refined, P_f, CM and Hertz gave
+    1.66 to 1.78.)"""
     runs = {"P_f": lambda: solve_finite_strain_contact_2d([pf_step(s) for s in np.linspace(1.0, 0.6, 11)[1:]]),
             "R1": lambda: solve_finite_strain_frictional_contact_2d(r1_steps()[0], friction_coefficient=MU),
             "P_s": lambda: solve_finite_strain_frictional_contact_2d(ps_steps()[0], friction_coefficient=MU),
             "CM": lambda: solve_finite_strain_frictional_contact_2d(cm_steps(1.0), friction_coefficient=MU),
             "Hertz": lambda: solve_finite_strain_contact_2d(hertz_steps(1.0))}
     for st in runs[case]().steps:
-        iterations, _ = _q2_tail(st)
+        iterations, orders = _q2_tail(st)
         assert iterations <= 6
         assert st.residual_history[-1] <= C.NEWTON_TOLERANCE or st.stopped_at_floor
+        if case in ("P_f", "CM", "Hertz"):
+            assert all(o >= 1.8 for o in orders), orders
 
 
 def test_q2_post_hoc_order_without_end_crossings():
