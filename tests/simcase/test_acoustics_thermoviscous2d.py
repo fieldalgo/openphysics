@@ -251,6 +251,7 @@ REFUSALS = [
     ({f"{S}.frequency": {"unit": "Hz", "values": [100, 100]}}, f"{S}.frequency", "E-DOMAIN"),
     ({f"{S}.frequency": {"unit": "Hz", "values": list(range(1, 102))}}, f"{S}.frequency", "E-DOMAIN"),
     ({f"{S}.specific_acoustic_impedance": {"right": "0 Pa s/m"}}, f"{S}.specific_acoustic_impedance.right", "E-DOMAIN"),
+    ({f"{S}.ambient_temperature": "20 K"}, f"{S}.ambient_temperature", "E-DOMAIN"),
     ({f"{S}.ambient_temperature": None}, f"{S}.ambient_temperature", "E-KEY-MISSING"),
     ({"materials.air.dynamic_viscosity": None}, "materials.air.dynamic_viscosity", "E-PROPERTY-MISSING"),
     ({"materials.air.speed_of_sound": "1482 m/s", "materials.air.specific_heat_capacity": "4184 J/(kg K)"},
