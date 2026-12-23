@@ -26,6 +26,8 @@ from . import cad_heat, cad_mesh, cad_replay
 ANALYSIS_ADAPTER_VERSION = 1
 #: cad_document_v11.md section 10: structural records carry analysis_adapter 2
 STRUCTURAL_ADAPTER_VERSION = 2
+#: the same section: 3 where the surface has one vertex per body at a node of several bodies' exposed faces
+SPLIT_SURFACE_ADAPTER_VERSION = 3
 RESULTS = {"transient_heat": "cad-transient-heat-v2", "electric": "cad-electric-v2", "joule": "cad-joule-v2",
            "structural": "cad-structural-v2", "thermo_structural": "cad-structural-v2"}
 THERMAL = cad_mesh.THERMAL
@@ -1403,6 +1405,8 @@ def _field_and_surface(mesh, inputs, electric, temperatures, saved, by_body=Fals
         surface["temperature_range"] = [float(min(t.min() for t in temperatures)), float(max(t.max() for t in temperatures))]
     if electric is not None:
         surface["potential"] = pack(electric.electric_potential[used], "<f4")
+    if len(np.unique(used)) < len(used):
+        surface["split"] = True                          # for the record's analysis_adapter; not in the record
     return dict(field=field, surface=surface)
 
 
@@ -1434,6 +1438,8 @@ def record(run_id, model, study, built, solved, solid, meshes=None):
     surface = _record_surface(solved["surface"], solid, built["key"])
     settings = _settings(built)
     adapter = STRUCTURAL_ADAPTER_VERSION if study["kind"] in STRUCTURAL_KINDS else ANALYSIS_ADAPTER_VERSION
+    if solved["surface"].get("split"):
+        adapter = SPLIT_SURFACE_ADAPTER_VERSION
     versions = dict(**built["versions"], galerkin=solved["solver_version"], analysis_adapter=adapter)
     from . import cad_assembly
     out = dict(result=solved.get("result", RESULTS[study["kind"]]), run=run_id, document=model, study=study["id"],
