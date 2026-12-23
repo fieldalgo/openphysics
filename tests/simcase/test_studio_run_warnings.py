@@ -215,5 +215,36 @@ def test_every_kind_of_the_3d_page_returns_a_result_with_its_document():
         assert "doc" in fields or sets, c
 
 
+def test_the_page_leaves_out_the_registry_s_own_sentence_on_how_to_accept_a_warning():
+    """``warningLines`` drops it from an accepted warning by its words: both of physmat's sentences must fit the page's pattern."""
+    from physmat import units
+    text = (STATIC / "workspace-warnings.mjs").read_text(encoding="utf-8")
+    pattern = re.search(r"const HOW_TO_ACCEPT=/(.*)/;", text).group(1)
+    for value, name in (("1e9 W/(m K)", "thermal_conductivity"), ("101325 Pa", "gauge_pressure")):
+        (found,) = units.convert(value, name, path="p").diagnostics
+        assert "acknowledge" in found.message and "acknowledge" not in re.sub(pattern, "", found.message)
+
+
+def moisture(kind) -> dict:
+    if not pytest.importorskip("meshloom").kernel_available():
+        pytest.skip("the 3D page meshes with meshloom's kernel")
+    from test_moisture3d_documents import package
+    doc = package(kind)
+    doc["study"]["time"].pop("maximum_step", None)           # the solve's W-STEP-UNBOUNDED
+    if kind == "mechanics.hygrothermal3d":
+        assert put(doc, "youngs_modulus", "2e12 Pa")         # the reader's W-MAGNITUDE (diffusion alone reads no value with a range)
+    return doc
+
+
+@pytest.mark.parametrize("kind", ["moisture.transient3d", "mechanics.hygrothermal3d"])
+def test_a_moisture_run_keeps_its_warnings(client, kind):
+    """The solve runs in a process of its own; the held run has the engine's summary, not the document."""
+    doc = moisture(kind)
+    engine = simcase.run(Document.from_dict(copy.deepcopy(doc)), verbose=False)
+    expected = run_warnings.of_diagnostics(engine.summary()["diagnostics"])
+    assert {w["code"] for w in expected} == {"W-STEP-UNBOUNDED", *(["W-MAGNITUDE"] if "hygro" in kind else [])}
+    assert record(client, "model3d", doc)["warnings"] == expected
+
+
 def test_the_korean_sentences_are_the_registry_s():
     assert run_warnings.WORDS.read_text(encoding="utf-8") == run_warnings.words()
