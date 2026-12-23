@@ -215,12 +215,15 @@ class _CenterReached(Exception):
         self.node = node
 
 
-def contact_step_cap(omega0_squared, contact_penalty_factor, pairs_per_node,
+def contact_step_cap(omega0_squared, pairs_per_node, *, contact_penalty_factor,
                      contact_step_limit=DEFAULT_CONTACT_STEP_LIMIT):
     """``(omega_c, cap)`` of the contact step cap: omega_c^2 = kappa omega_0^2 max_a p_a, the contact springs' term
     of the stable-step bound (omega_0^2 the element bound at the initial state, 1/s^2; p_a the declared pairs of
     node a), and cap = contact_step_limit / omega_c (s), the largest step the solve takes while contact is declared.
-    The cap is infinite when contact_step_limit is None or no node has a pair; omega_c is NaN without pairs."""
+    The cap is infinite when contact_step_limit is None or no node has a pair; omega_c is NaN without pairs.
+    contact_penalty_factor and contact_step_limit are keyword-only and refuse text, as in the solve."""
+    refuse_text("contact_penalty_factor", contact_penalty_factor)
+    refuse_text("contact_step_limit", contact_step_limit)
     if not pairs_per_node:
         return float("nan"), float("inf")
     omega_c = float(np.sqrt(float(contact_penalty_factor)*float(omega0_squared)*int(pairs_per_node)))
@@ -780,8 +783,9 @@ def _solve(mesh, *, youngs_modulus, poisson_ratio, mass_density, time, model=Non
                              "every contact node on or outside its surfaces")
         stick = np.zeros((len(touch.node), 3))
         pair_force = np.zeros((len(touch.node), 3))
-        omega_c, contact_cap = contact_step_cap((2.0/body_estimate)**2, contact_penalty_factor, touch.multiplicity,
-                                                contact_step_limit)
+        omega_c, contact_cap = contact_step_cap((2.0/body_estimate)**2, touch.multiplicity,
+                                                contact_penalty_factor=contact_penalty_factor,
+                                                contact_step_limit=contact_step_limit)
         f_c = np.zeros(3*n)
         contact_energy = 0.0
         min_gap = float(np.min(gap0))
