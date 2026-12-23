@@ -6,12 +6,13 @@ As a pytest plugin (the Linux source-test jobs of validate.yml)::
 
     PYTHONPATH=tools/shards python -m pytest -p openphysics_shard --shard 2/4
 
-pytest collects the whole suite as usual; this plugin then keeps the test files
-of part 2 and deselects the rest. Files are assigned whole, largest first, each
+When pytest runs the whole suite (its ``testpaths``), the plugin finds the test files by name first and
+has pytest import only those of part 2; reading all of them took each part about a minute. With paths on
+the command line pytest collects them as usual and the plugin deselects the rest. Files are assigned whole, largest first, each
 to the part with the least time so far (ties go to the lower part), using the
 per-file seconds in ``durations.json`` beside this file; a file missing from the
 table counts as the median of the files listed. Every part computes the same
-assignment from the same collected files, so the parts together run every
+assignment from the same files, so the parts together run every
 collected test exactly once. Without ``--shard`` or ``--fast`` the plugin does nothing.
 
 ``--fast`` leaves out the tests listed in ``slow_tests.json``, for pull requests; main pushes
@@ -140,8 +141,39 @@ def pytest_configure(config):
             config._openphysics_shard = parse_shard(text)
         if fast:
             config._openphysics_fast = load_slow_tests(), read_changed_files(changed) if changed else set()
+        if text is not None and config.args_source.name == "TESTPATHS":
+            files = suite_files(Path(config.rootpath), config.getini("testpaths"))
+            config._openphysics_plan = assign(files, file_weights(config), config._openphysics_shard[1])
     except (OSError, ValueError) as error:
         raise pytest.UsageError(str(error)) from None
+
+
+def suite_files(root, testpaths):
+    """The files under testpaths that pytest's default python_files patterns name."""
+    return {path.relative_to(root).as_posix() for folder in testpaths
+            for pattern in ("test_*.py", "*_test.py") for path in (root / folder).rglob(pattern)}
+
+
+def file_weights(config):
+    """Seconds per file of what this run keeps of it."""
+    seconds = load_durations()
+    if getattr(config, "_openphysics_fast", None) is None:
+        return seconds
+    (_, rest), changed = config._openphysics_fast
+    # At least a second a file: files of no weight would all go to the one part with the least time.
+    return {**seconds, **{f: max(rest[f], 1.0) for f in rest if f not in changed}}
+
+
+def pytest_ignore_collect(collection_path, config):
+    plan = getattr(config, "_openphysics_plan", None)
+    if plan is None or not collection_path.is_file():
+        return None
+    try:
+        name = collection_path.relative_to(config.rootpath).as_posix()
+    except ValueError:
+        return None
+    # A file the plan does not know is collected by every part and kept by the first one.
+    return True if plan.get(name, config._openphysics_shard[0] - 1) != config._openphysics_shard[0] - 1 else None
 
 
 def _file(item, root):
@@ -163,8 +195,8 @@ def pytest_collection_modifyitems(session, config, items):
     if shard is None and fast is None:
         return
     root = Path(config.rootpath)
-    seconds = load_durations()
-    # The plan is made from every collected file, before any test is left out, so all parts agree.
+    seconds = file_weights(config)
+    # The plan is made from every file, before any test is left out, so all parts agree.
     files = {_file(item, root) for item in items}
     lines, drop = [], []
     if fast is not None:
@@ -174,13 +206,17 @@ def pytest_collection_modifyitems(session, config, items):
         dropped = {id(item) for item in left_out}
         items[:] = [item for item in items if id(item) not in dropped]
         drop += left_out
-        # At least a second a file: files of no weight would all go to the one part with the least time.
-        seconds = {**seconds, **{f: max(rest[f], 1.0) for f in rest if f not in changed}}
-        lines.append(f"fast: {len(left_out)} tests of {SLOW_TESTS.name} left out; main pushes run them "
+        lines.append(f"fast: {len(left_out)} tests of {SLOW_TESTS.name} in the files collected here left out; main pushes run them "
                      f"({len(files & changed)} changed test files run in full)")
     if shard is not None:
         part, parts = shard
-        plan = assign(files, seconds, parts)
+        plan = getattr(config, "_openphysics_plan", None)
+        collected = "collected tests"
+        if plan is None:
+            plan = assign(files, seconds, parts)
+        else:
+            plan = {**dict.fromkeys(files, 0), **plan}
+            files, collected = set(plan), "tests collected from them"
         keep = [item for item in items if plan[_file(item, root)] == part - 1]
         drop += [item for item in items if plan[_file(item, root)] != part - 1]
         total, items[:] = len(items), keep
@@ -188,7 +224,7 @@ def pytest_collection_modifyitems(session, config, items):
         weight = weights(files, seconds)
         lines.append(
             f"shard {part}/{parts}: {len(mine)} of {len(files)} test files, {len(keep)} of "
-            f"{total} tests, about {sum(weight[f] for f in mine) / 60:.1f} min "
+            f"{total} {collected}, about {sum(weight[f] for f in mine) / 60:.1f} min "
             f"by {DURATIONS.name} ({len(files - set(seconds))} files not in it)")
     if drop:
         config.hook.pytest_deselected(items=drop)
