@@ -104,3 +104,19 @@ def test_a_nan_source_on_the_second_species_is_refused(transient):
         st.solve_species_transport(strip(0.01, 0.002, 10, 2), species=species("A", "B"),
                                    prescribed_concentration={"left": {"A": 1.0, "B": 0.0}},
                                    species_source_density=nan_source, **extra)
+
+
+# ---- independent review, 2026-12-23, item 4: default orders follow the order rule ---------------------------------
+
+def test_a_default_non_integer_order_below_one_is_refused_like_a_given_one():
+    """H2 + 0.5 O2 -> H2O with default orders ran with order 0.5 in O2, which forward_orders refuses."""
+    names = ("H2", "O2", "H2O")
+    rx = st.MassActionReaction(stoichiometry={"H2": -1, "O2": -0.5, "H2O": 1}, forward_rate_constant=1.0)
+    with pytest.raises(ValueError, match="default order of 'O2' is \\|nu\\| = 0.5"):
+        st.solve_species_transport(strip(0.01, 0.002, 4, 1), species=species(*names), reactions=[rx],
+                                   prescribed_concentration={"left": {n: 1.0 for n in names}})
+    given = st.MassActionReaction(stoichiometry={"H2": -1, "O2": -0.5, "H2O": 1}, forward_rate_constant=1.0,
+                                  forward_orders={"H2": 1, "O2": 0.5})
+    with pytest.raises(ValueError, match="non-integer order must be at least 1"):
+        st.solve_species_transport(strip(0.01, 0.002, 4, 1), species=species(*names), reactions=[given],
+                                   prescribed_concentration={"left": {n: 1.0 for n in names}})
