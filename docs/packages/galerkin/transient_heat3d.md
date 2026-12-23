@@ -6,7 +6,8 @@ Call `galerkin.transient_heat3d.solve_transient_heat_3d` with a conforming
 `Mesh3D` in metres. The solver uses P1 tetrahedra, consistent heat capacity
 and backward Euler. Set `thermal_conductivity` in W/(m K) and
 `volumetric_heat_capacity` in J/(m³ K) as positive scalars or maps covering all
-material regions; `thermal_conductivity` may also be a temperature-dependent
+material regions; `thermal_conductivity` may also be a (3, 3) tensor, alone or in the map
+([direction-dependent conductivity](thermal3d.md#direction-dependent-conductivity)), or a temperature-dependent
 `ThermalConductivityModel`, alone or in the map ([k(T)](thermal_nonlinear_conductivity.md#transient-3d)), and
 `volumetric_heat_capacity` may also be a positive `(T,)` array, one value per tetrahedron in `mesh.tets`
 order (a capacity evaluated per tetrahedron). The strictly increasing `time` array contains at least two
