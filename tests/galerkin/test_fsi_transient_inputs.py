@@ -127,3 +127,18 @@ def test_the_interface_force_equals_the_transient_flow_wall_force(cavity, monkey
     coupled = np.array(loads)
     assert coupled.shape == wall.shape == (len(time) - 1, 2)
     assert np.max(np.abs(coupled - wall)) <= 1e-11 * np.max(np.abs(wall)), np.max(np.abs(coupled - wall))
+
+
+def test_n_a_solid_sliding_along_a_wall_is_refused_with_step_cause_and_remedy():
+    """The block of the added-mass channel moved along the channel walls by its clamp: the interface's corner nodes
+    slide along the no-slip walls. An earlier version stopped with the flow solver's bare "two different values"."""
+    m = c.block_channel(1)
+
+    def slide(x, y, t):
+        return np.stack(np.broadcast_arrays(0.02 * t + 0 * x, 0 * x), -1)
+    with pytest.raises(ValueError) as err:
+        solve_transient_fsi_2d(m, mass_density=1.0, dynamic_viscosity=c.MU_M, prescribed_velocity={"wall": (0.0, 0.0)},
+                               youngs_modulus=c.E_B, poisson_ratio=c.NU_B, solid_mass_density=c.RHO_B,
+                               prescribed_displacement={"clamp": slide}, time=np.arange(3) * 0.5)
+    text = str(err.value)
+    assert "time step 1" in text and "slides along" in text and "['wall']" in text and "prescribed_displacement" in text
