@@ -261,6 +261,8 @@ heavily loaded ones. The summary gives its time as `timing.wall_time.checks`. A 
 
 ## Validation
 
+[Published problems as documents](published_problems.md) compares this page's documents with published values.
+
 `tests/simcase/test_mechanics_frame.py` holds the gates registered before the implementation:
 
 | Gate | Check | Bound | Measured |

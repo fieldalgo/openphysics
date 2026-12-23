@@ -120,6 +120,8 @@ s["energy_balance"]["relative_energy_balance"]
 
 ## 검증
 
+[공개된 문제를 문서로 풀기](published_problems.md)에서 이 쪽의 문서를 공개된 값과 비교합니다.
+
 `tests/simcase/test_conjugate_heat.py`와 `tests/simcase/test_studio_conjugate3d.py`가 구현 전(2026-12-22)에 등록한
 검사를 담습니다. 닫힌 해는 두께 t인 고체 층 위 높이 H의 평면 Couette 유동이며, 유체는 고체 바닥의 열유속 q로
 데워지고 위쪽 단열 벽을 따라 나갑니다: T = A x + f(y) + C, A = 2q/(ρc U H), 유체에서 f = q y³/(3 k_f H²) − q y/k_f,

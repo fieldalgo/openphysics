@@ -245,6 +245,8 @@ galerkin 부재가 20,000개를 넘는 골조는 문서의 분할 그대로 검�
 
 ## 검증
 
+[공개된 문제를 문서로 풀기](published_problems.md)에서 이 쪽의 문서를 공개된 값과 비교합니다.
+
 `tests/simcase/test_mechanics_frame.py`에 구현 전에 등록한 기준이 있습니다:
 
 | 기준 | 확인 | 한계 | 측정 |

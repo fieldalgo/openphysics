@@ -903,7 +903,8 @@ if (HARNESS / "compare.py").is_file():
     #: 200 until the state-space model of heat conduction
     #: 200 until the two state-space models
     #: 202 until the large-displacement frame one
-    PHASE3_CORPUS_SIZE = 215
+    #: 198 until the nine published problems
+    PHASE3_CORPUS_SIZE = 224
 
     def test_the_phase3_corpus_size_matches_its_documents():
         """P3-1's corpus count, checked on every run without solving (P3-1 itself runs only on manual

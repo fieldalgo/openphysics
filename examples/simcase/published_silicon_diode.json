@@ -1,0 +1,130 @@
+{
+  "openphysics": "0.3",
+  "name": "Van Zeghbroeck, example 4.4: ideal current of an abrupt silicon diode",
+  "geometry": {
+    "version": 1,
+    "components": {
+      "diode": {
+        "dimension": "2d",
+        "length_unit": "um",
+        "depth": "100 um",
+        "domain": {
+          "xmin": -800,
+          "xmax": 1.031,
+          "ymin": 0,
+          "ymax": 0.005
+        },
+        "background": {
+          "material": "p_type"
+        },
+        "features": [
+          {
+            "name": "p_near",
+            "type": "rect",
+            "x": -20,
+            "y": 0,
+            "w": 19.5,
+            "h": 0.005,
+            "material": "p_type",
+            "element_size": "0.1 um"
+          },
+          {
+            "name": "p_junction",
+            "type": "rect",
+            "x": -0.5,
+            "y": 0,
+            "w": 0.5,
+            "h": 0.005,
+            "material": "p_type",
+            "element_size": "0.005 um"
+          },
+          {
+            "name": "n_junction",
+            "type": "rect",
+            "x": 0,
+            "y": 0,
+            "w": 0.2,
+            "h": 0.005,
+            "material": "n_type",
+            "element_size": "0.005 um"
+          },
+          {
+            "name": "n_side",
+            "type": "rect",
+            "x": 0.2,
+            "y": 0,
+            "w": 0.831,
+            "h": 0.005,
+            "material": "n_type",
+            "element_size": "0.02 um"
+          }
+        ]
+      }
+    }
+  },
+  "materials": {
+    "p_type": {
+      "relative_permittivity": 11.9,
+      "intrinsic_carrier_concentration": "1e10 1/cm^3",
+      "electron_lifetime": "10 us",
+      "hole_lifetime": "10 us",
+      "electron_mobility": "1000 cm^2/(V s)",
+      "hole_mobility": "1e5 cm^2/(V s)"
+    },
+    "n_type": {
+      "relative_permittivity": 11.9,
+      "intrinsic_carrier_concentration": "1e10 1/cm^3",
+      "electron_lifetime": "10 us",
+      "hole_lifetime": "10 us",
+      "electron_mobility": "1000 cm^2/(V s)",
+      "hole_mobility": "300 cm^2/(V s)"
+    }
+  },
+  "physics": {
+    "diode": {
+      "type": "semiconductor.steady2d",
+      "temperature": "300 K",
+      "statistics": "boltzmann",
+      "recombination": [
+        "srh"
+      ],
+      "doping": {
+        "background": {
+          "donor_concentration": "0 1/cm^3",
+          "acceptor_concentration": "1e16 1/cm^3"
+        },
+        "p_near": {
+          "donor_concentration": "0 1/cm^3",
+          "acceptor_concentration": "1e16 1/cm^3"
+        },
+        "p_junction": {
+          "donor_concentration": "0 1/cm^3",
+          "acceptor_concentration": "1e16 1/cm^3"
+        },
+        "n_junction": {
+          "donor_concentration": "4e16 1/cm^3",
+          "acceptor_concentration": "0 1/cm^3"
+        },
+        "n_side": {
+          "donor_concentration": "4e16 1/cm^3",
+          "acceptor_concentration": "0 1/cm^3"
+        }
+      },
+      "contacts": {
+        "anode": {
+          "type": "ohmic",
+          "boundary": "left",
+          "voltage": "0.6 V"
+        },
+        "cathode": {
+          "type": "ohmic",
+          "boundary": "right",
+          "voltage": "0 V"
+        }
+      }
+    }
+  },
+  "mesh": {
+    "element_size": "4 um"
+  }
+}

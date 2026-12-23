@@ -133,6 +133,8 @@ flow nodes, then the edge midpoints) and `pressure` (at the flow nodes).
 
 ## Validation
 
+[Published problems as documents](published_problems.md) compares this page's documents with published values.
+
 `tests/simcase/test_conjugate_heat.py` and `tests/simcase/test_studio_conjugate3d.py` hold the checks, registered
 before implementation (2026-12-22). The closed form is plane Couette flow of height H over a solid layer of
 thickness t, the fluid heated through the solid's floor by a flux q and leaving through an insulated top wall:
