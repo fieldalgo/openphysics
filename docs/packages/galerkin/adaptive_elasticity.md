@@ -58,7 +58,7 @@ component; t is zero where no traction is given. Marking, size function and stop
 
 Criteria were registered before any result, in the project's private research notes. Tests:
 `tests/galerkin/test_adaptive_elasticity.py`, `test_crosscheck_skfem_adaptive_elasticity.py` and
-`test_adaptive_elasticity_rates.py` (runs only with `OPENPHYSICS_GALERKIN_ADAPTIVE_HEAVY=1`, 5.5 minutes). Exact
+`test_adaptive_elasticity_rates.py` (whose heavy rows run only with `OPENPHYSICS_GALERKIN_ADAPTIVE_HEAVY=1`, 5.5 minutes). Exact
 fields are closed forms from complex potentials (`tests/galerkin/adaptive_elasticity_exact.py`), checked by finite
 differences without galerkin: a traction-free 3π/2 corner in mode I (exponent 0.5444837), Kirsch's plate with a hole,
 the pressurized ring, and a stiffness jump with a smooth stress. N counts nodes, slopes are fitted to the solves with
