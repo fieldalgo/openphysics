@@ -1,0 +1,39 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+"""The 3D frames page keeps each answer with the document it was asked for.
+
+The view (workspace-frame-view.mjs) runs in node with a fake context whose server answers arrive in an order the test
+chooses (studio_frame_view_runner.mjs):
+
+- a check answered late, for an older version of the document, does not replace the check of the newer one.
+"""
+from __future__ import annotations
+
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+import studio_frame_cases as c  # noqa: E402
+
+RUNNER = HERE / "studio_frame_view_runner.mjs"
+
+
+@pytest.fixture(scope="module")
+def answers():
+    doc = c.example(c.NAMES[0])
+    done = subprocess.run([c.node_exe(), str(RUNNER), c.STATIC.as_uri() + "/"], input=json.dumps({"doc": doc}),
+                          capture_output=True, text=True, encoding="utf-8", timeout=120)
+    assert done.returncode == 0, done.stdout + done.stderr
+    return json.loads(done.stdout)
+
+
+def test_a_late_check_of_an_older_document_is_dropped(answers):
+    a = answers["late_check"]
+    assert a["shown_parts"] == 4
+    assert a["checked_members"] == 12                  # the newer document's check: 3 members in 4 parts
+    assert a["refusal"] is None                        # the older document's size refusal does not block Run
