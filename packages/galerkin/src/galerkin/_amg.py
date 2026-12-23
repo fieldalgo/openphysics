@@ -55,16 +55,56 @@ SETUP = dict(
 )
 
 
+def v_cycle(hierarchy):
+    """``cycle(b)``: one V-cycle of ``hierarchy`` from zero, the vector ``hierarchy.aspreconditioner(cycle='V')``
+    returns, bit for bit (PyAMG's ``solve`` with ``maxiter=1`` and no ``x0``). Not done here: the two residual
+    norms ``solve`` computes around the cycle, which with one cycle decide nothing (each a product with the
+    finest matrix; 7 to 16 % of the cycle's time on a 263,016-unknown elastic system). The residual, restriction and
+    prolongation products of a level with at least ``core.threads.ROW_SPLIT_MIN_ROWS`` rows run on galerkin's
+    threads (``RowSplitMatvec``, the same bits; one thread by default); the smoothers and the coarse solve are
+    PyAMG's. The threads end with the cycle's last reference."""
+    import weakref
+    from .core.threads import RowSplitMatvec
+    levels = hierarchy.levels
+    products = [(RowSplitMatvec(level.A), RowSplitMatvec(level.R), RowSplitMatvec(level.P))
+                for level in levels[:-1]]
+    last = len(levels) - 2
+
+    def descend(index, x, b):
+        level = levels[index]
+        A_x, R_r, P_x = products[index]
+        level.presmoother(level.A, x, b)
+        coarse_b = R_r(b - A_x(x))
+        coarse_x = np.zeros_like(coarse_b)
+        if index == last:
+            coarse_x[:] = hierarchy.coarse_solver(levels[-1].A, coarse_b)
+        else:
+            descend(index + 1, coarse_x, coarse_b)
+        x += P_x(coarse_x)
+        level.postsmoother(level.A, x, b)
+
+    def cycle(b):
+        b = np.ravel(np.asarray(b, dtype=float))
+        if len(levels) == 1:
+            return np.ravel(hierarchy.coarse_solver(levels[0].A, b))
+        x = np.zeros_like(b)
+        descend(0, x, b)
+        return x
+
+    weakref.finalize(cycle, lambda: [p.close() for triple in products for p in triple])
+    return cycle
+
+
 def preconditioner(A):
     """``(apply, levels)``: ``apply(r)`` returns one V-cycle applied to ``r`` (float64), for the
-    symmetric positive definite CSR matrix ``A``."""
+    symmetric positive definite CSR matrix ``A`` (``v_cycle``)."""
     pyamg = require()
     B = np.ones((A.shape[0], 1))
     hierarchy = pyamg.smoothed_aggregation_solver(A.tocsr(), B=B, **SETUP)
-    operator = hierarchy.aspreconditioner(cycle='V')
+    cycle = v_cycle(hierarchy)
 
     def apply(r):
-        return np.asarray(operator @ r, dtype=float).reshape(-1)
+        return cycle(r).reshape(-1)
     return apply, len(hierarchy.levels)
 
 
@@ -118,12 +158,12 @@ def elastic_preconditioner(operator, held, coordinates):
         A = A.tobsr(blocksize=(ELASTIC_BLOCK, ELASTIC_BLOCK))
     B = near_null_space(coordinates)
     hierarchy = pyamg.smoothed_aggregation_solver(A, B=B, **SETUP)
-    operator_ = hierarchy.aspreconditioner(cycle='V')
+    cycle = v_cycle(hierarchy)
     free = np.flatnonzero(~held)
     size = held.size
 
     def apply(r):
         full = np.zeros(size)
         full[free] = r
-        return np.asarray(operator_ @ full, dtype=float).reshape(-1)[free]
+        return cycle(full).reshape(-1)[free]
     return apply, len(hierarchy.levels)
