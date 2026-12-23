@@ -3091,7 +3091,10 @@ def test_p2_names_are_legal_with_their_unit_and_places():
         assert units.quantity(name).places == ("result",) and units.quantity(name).unit == unit, name
     assert units.quantity("minimum_electric_potential").unit == units.quantity("maximum_electric_potential").unit == "V"
     assert units.quantity("admittance_per_depth").complex
-    assert len(units._ENTRIES) == 884 and len(names) == 1173
+    # galerkin.phase_field_ductile2d continues a run from an earlier plastic state: initial_plastic_strain and
+    # initial_equivalent_plastic_strain (the initial role of plastic_strain and equivalent_plastic_strain): 1173 until then.
+    assert units.quantity("initial_plastic_strain").places == ("api", "result")
+    assert len(units._ENTRIES) == 884 and len(names) == 1175
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal
