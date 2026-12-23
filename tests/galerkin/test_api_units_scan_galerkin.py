@@ -1347,6 +1347,24 @@ def _mhd_duct_mesh():
     return rectangular_duct_mesh, dict(width=0.02, height=0.02, hartmann_number=2.0, field_axis="y")
 
 
+def _mhd_flow():
+    from galerkin.mesh import rectangle_mesh
+    from galerkin.mhd import solve_mhd_flow
+    return solve_mhd_flow, dict(
+        mesh=rectangle_mesh(1.0, 1.0, 2, 2), mass_density=1.0, dynamic_viscosity=1.0, electrical_conductivity=1.0,
+        magnetic_flux_density=(0.0, 0.0, 1.0), prescribed_velocity={"bottom": (0.0, 0.0)}, traction={"top": (1.0, 0.0)},
+        body_force_density=(1.0, 0.0), prescribed_electric_potential={"left": 0.0})
+
+
+def _mhd_flow_3d():
+    from galerkin.mesh3d import box_mesh
+    from galerkin.mhd3d import solve_mhd_flow_3d
+    return solve_mhd_flow_3d, dict(
+        mesh=box_mesh(1.0, 1.0, 1.0, 1, 1, 1), mass_density=1.0, dynamic_viscosity=1.0, electrical_conductivity=1.0,
+        magnetic_flux_density=(0.0, 0.0, 0.1), prescribed_velocity={"z0": (0.0, 0.0, 0.0)},
+        traction={"z1": (1.0, 0.0, 0.0)}, body_force_density=(1.0, 0.0, 0.0), prescribed_electric_potential={"x0": 0.0})
+
+
 def _mhd_pressure_drop():
     solve, arguments = _mhd_duct()
     return solve(**arguments).pressure_drop, dict(length=2.0)
@@ -2589,6 +2607,8 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
 
                 # 2D Navier–Stokes (2026-12-07)
                 "galerkin.mhd_duct:solve_mhd_duct": _mhd_duct,
+                "galerkin.mhd:solve_mhd_flow": _mhd_flow,
+                "galerkin.mhd3d:solve_mhd_flow_3d": _mhd_flow_3d,
                 "galerkin.mhd_duct:rectangular_duct_mesh": _mhd_duct_mesh,
                 "galerkin.mhd_duct:MhdDuctResult.pressure_drop": _mhd_pressure_drop,
                 "galerkin.navier_stokes:solve_navier_stokes": _navier_stokes,

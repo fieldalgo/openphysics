@@ -22,6 +22,8 @@
       "galerkin.stokes",
       "galerkin.stokes3d",
       "galerkin.mhd_duct",
+      "galerkin.mhd",
+      "galerkin.mhd3d",
       "galerkin.navier_stokes",
       "galerkin.non_newtonian",
       "galerkin.rans",
