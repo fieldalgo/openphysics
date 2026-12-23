@@ -191,18 +191,21 @@ Registered before the code. *Known* marks thresholds that were chosen knowing th
 | F4b, no voltage, against `solve_structural_modes_3d` on a slice of linear tetrahedra | falls; ≤ 2 % | 10.5, 2.9, 0.76 % | met |
 | F5, (f/f₀)² of the first mode at the pull-in state | ≤ 1e-5 *(known)* | 1.5e-8 beam, 3.3e-6 cantilever | met |
 | F6, voltage where f⁴, extended from 0.999 and 0.9999 of pull-in, is zero, against pull-in | 1e-5 | 6.3e-6 | met |
-| F7, residual of the eigenpairs; orthonormal shapes | 1e-6; 1e-9 | as registered; the residual is measured in displacements (decided after seeing results) | met |
+| F7, residual of the eigenpairs; orthonormal shapes | 1e-6; 1e-9 | in displacements ≤ 8e-7, in forces up to 0.35; shapes below 1e-9 | met in displacements, a measure chosen after seeing results (post hoc); not in forces |
 | F8, lengths 1e-9 to 1e3 m, other moduli and densities | 1e-9 | below 1e-9 | met |
 | F9, five faults | each caught | each caught | met |
 | F10, tangent against differences of the force on the solid with the field solved again, 0.9 of pull-in; its symmetry | 1e-6; 1e-10 | 6e-11; below 1e-10 | met |
 | F12, single-element motions flagged just below the mesh's limit of an uneven layer, not on beams | above 0.1; below 0.1 | 0.83; 4e-4 | met |
+| Time of the new fast tests | ≤ 10 s | 11.3 s | **registered, not met** |
 | F13, two identical separate beams | no copy of a double frequency missed | none | met |
 
 - **F1 and F2.** The plate on a spring has its mass at one point, a column has it spread out: at half of pull-in the first gives
   (f/f₀)² = 0.916 and the second 0.932. So the column's own equation is the reference for frequencies.
 - **F3.** The frequencies themselves differ from the beam equation by up to 1.6 %, by the same amount at every voltage: shear, the
   clamp and the mesh.
-- **F7.** The residual in forces drowns in the rounding of the stiff motions. The eigenvalues were checked against solves with
+- **Time.** The tests that hold each fault in the fast part were kept; no change is planned.
+- **F7.** The registration did not say in what the residual is measured. In forces it reached 0.35 for a cantilever near pull-in: it
+  drowns in the rounding of the stiff motions. The eigenvalues were checked against solves with
   residuals in extended precision.
 - **F4a.** Both solvers get the same doubles as coordinates; the rounding of the coordinates alone moves a frequency by 1e-9.
 
