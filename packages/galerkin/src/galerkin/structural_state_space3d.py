@@ -14,7 +14,6 @@ from types import MappingProxyType
 
 import numpy as np
 from scipy import linalg, sparse
-from scipy.sparse.linalg import splu
 
 from . import _elasticity3d, _pencil3d, _state_space3d, _structural_eigen
 from ._public import ResultSurface, refuse_text
@@ -414,7 +413,7 @@ def reduce_structure_3d(mesh, *, youngs_modulus, poisson_ratio, mass_density, ri
         nodal[free] = part
         return np.vstack([nodal, motion])
 
-    held = splu(k.tocsc(), permc_spec="MMD_AT_PLUS_A", diag_pivot_thresh=0.0, options={"SymmetricMode": True})
+    held = _state_space3d.factor(k)
     rigid, motions = body.rigid()
     empty = sparse.csr_matrix((body.count, body.count))
     k_all, m_all = (sparse.block_diag((matrix, empty), format="csr") for matrix in (stiffness, mass))
