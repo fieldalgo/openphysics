@@ -9,7 +9,7 @@ integrated on the face itself.
 """
 import warnings
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from types import MappingProxyType
 
 import numpy as np
@@ -34,8 +34,8 @@ CUT_WARNING = 0.3
 _CENTROID = np.full(4, 0.25)
 _LIMITS = ("It is not an error bound: it mixes a cut too near the detail, a coarse global mesh and a coarse local mesh, and it "
            "does not show how much of the difference reaches the result of interest. A cut that is too near can stay unnoticed: move "
-           "it outward once and compare the peak; if it changes by more than you can accept, the cut was too near. If it does not "
-           "change, the global model can still be wrong: both pieces inherit its error.")
+           "it outward by at least a factor of 2 from the detail and compare the peak. The change is not the remaining error, and a "
+           "small change does not show that the global model is right: both pieces inherit its error.")
 
 
 class SubmodelCutWarning(RuntimeWarning):
@@ -46,8 +46,8 @@ class SubmodelCutWarning(RuntimeWarning):
 class CutTraction3D(ResultSurface):
     """Tractions that the removed material exerts on the local model through one cut, in both models.
 
-    ``relative_traction_difference`` is sqrt(sum A |t_local - t_global|^2 / sum A |t_local|^2), nan where the local model carries no
-    traction. ``force`` and ``moment`` (about ``centroid``) integrate the local traction, ``global_force`` and ``global_moment`` the global one.
+    ``relative_traction_difference`` is sqrt(sum A |t_local - t_global|^2 / sum A |t_local|^2): nan where neither model carries a
+    traction, infinite where only the global one does. ``force`` and ``moment`` (about ``centroid``) integrate the local traction, ``global_force`` and ``global_moment`` the global one.
     ``reaction_force`` sums the local model's nodal reactions on the cut; it includes those of supports on the same nodes.
     ``stress_ratio`` is the largest von Mises stress behind the cut over the largest in the local model.
     """
@@ -89,7 +89,7 @@ class CutHeat3D(ResultSurface):
 
 def _summary(cuts, name, nodes_outside, largest):
     differences = {tag: getattr(cut, name) for tag, cut in cuts.items()}
-    known = {tag: value for tag, value in differences.items() if np.isfinite(value)}
+    known = {tag: value for tag, value in differences.items() if not np.isnan(value)}
     if known:
         tag = max(known, key=known.get)
         text = f"Largest {name.replace('_', ' ')} on a cut: {known[tag]:.3g} ({tag!r}). {_LIMITS}"
@@ -103,13 +103,14 @@ def _summary(cuts, name, nodes_outside, largest):
 @dataclass(frozen=True, eq=False)
 class SubmodelElasticity3DResult(ResultSurface):
     """The local solution ``local``, the comparison per cut face tag ``cuts`` and over all of them ``total``, and the cut nodes that
-    lay outside the global mesh within the given limit: their number and largest distance."""
+    lay outside the global mesh within the given limit: their number and largest distance. ``global_result`` is the given one."""
 
     local: Elasticity3DResult
     cuts: Mapping
     total: CutTraction3D
     nodes_outside: int
     largest_outside_distance: float
+    global_result: Elasticity3DResult = field(repr=False)
 
     BASIS = "3d"
     UNITS = MappingProxyType({"largest_outside_distance": "m"})
@@ -234,10 +235,11 @@ class _Cut:
 
 
 def _relative_difference(area, local, other, largest):
-    """sqrt(sum A |local - other|^2 / sum A |local|^2), nan where the local values vanish against ``largest``."""
-    size = np.sqrt(np.sum(area[:, None] * local ** 2) / np.sum(area))
+    """sqrt(sum A |local - other|^2 / sum A |local|^2); a side below NO_TRACTION of ``largest`` counts as zero: nan when both are
+    zero, infinite when only the local one is."""
+    size, reference = (np.sqrt(np.sum(area[:, None] * values ** 2) / np.sum(area)) for values in (local, other))
     if not size > NO_TRACTION * largest:
-        return float("nan")
+        return float("inf") if reference > NO_TRACTION * largest else float("nan")
     return float(np.sqrt(np.sum(area[:, None] * (local - other) ** 2) / np.sum(area)) / size)
 
 
@@ -304,13 +306,13 @@ def solve_submodel_elasticity_3d(mesh, *, cut_faces, global_mesh, global_result,
                                 prescribed_displacement=prescribed, traction=traction, body_force_density=body_force_density)
 
     fields = local.stress_field, global_result.stress_field
-    stress = [field.stress_at(*place) for field, place in zip(fields, cut.behind())]
+    stress = [solved.stress_at(*place) for solved, place in zip(fields, cut.behind())]
     inner, outer = (np.einsum("fij,fj->fi", s, cut.normal) for s in stress)
-    on_face = [np.einsum("fqij,fj->fqi", field.stress_at(*place).reshape(-1, 3, 3, 3), cut.normal) * cut.area[:, None, None] / 3
-               for field, place in zip(fields, cut.face())]
+    on_face = [np.einsum("fqij,fj->fqi", solved.stress_at(*place).reshape(-1, 3, 3, 3), cut.normal) * cut.area[:, None, None] / 3
+               for solved, place in zip(fields, cut.face())]
     equivalent = _von_mises(stress[0])
     highest = max(float(_von_mises(local.stress).max()), float(equivalent.max()))
-    size = float(np.abs(local.stress).max())
+    size = max(float(np.abs(s).max()) for s in (local.stress, *stress))
 
     def compare(chosen, nodes):
         area = cut.area[chosen]
@@ -326,7 +328,8 @@ def solve_submodel_elasticity_3d(mesh, *, cut_faces, global_mesh, global_result,
     cuts = {tag: compare(cut.of_tag == i, cut.nodes[tag]) for i, tag in enumerate(cut.tags)}
     _warn(cuts, "relative_traction_difference", "" if base is not global_mesh else
           "; the global mesh has linear tetrahedra, which are far too stiff in bending: try a QuadraticMesh3D")
-    return SubmodelElasticity3DResult(local, MappingProxyType(cuts), compare(cut.of_tag >= 0, cut.all_nodes), outside, largest)
+    return SubmodelElasticity3DResult(local, MappingProxyType(cuts), compare(cut.of_tag >= 0, cut.all_nodes), outside, largest,
+                                      global_result)
 
 
 def solve_submodel_steady_heat_3d(mesh, *, cut_faces, global_mesh, global_result, thermal_conductivity,
@@ -371,7 +374,7 @@ def solve_submodel_steady_heat_3d(mesh, *, cut_faces, global_mesh, global_result
     inner, outer = (-np.einsum("fi,fi->f", flux(*place), cut.normal) for flux, place in zip(fields, cut.behind()))
     on_face = [-np.einsum("fqi,fi->f", flux(*place).reshape(-1, 3, 3), cut.normal) * cut.area / 3
                for flux, place in zip(fields, cut.face())]
-    size = float(np.abs(local.heat_flux).max())
+    size = max(float(np.abs(local.heat_flux).max()), float(np.abs(outer).max()))
     reaction = local.reaction_heat_rate if cut.linear is mesh else local.full_reaction_heat_rate
 
     def compare(chosen, nodes):
@@ -401,8 +404,9 @@ def compare_submodel_stress_3d(first, second, *, position, outside_distance_limi
     """Compare two submodels of the same detail at ``position`` (P, 3) in m, the second with its cut farther away.
 
     This is the check for a cut that is too near, which the comparison on the cut does not show. Use elements of the same size in
-    both, so that the change comes from the cut. A small change does not show that the global model is right: both submodels
-    inherit its error. Points must lie in both local meshes, or within ``outside_distance_limit`` (m,
+    both, so that the change comes from the cut, and move it by at least a factor of 2 from the detail. The change is not the remaining
+    error: for a hole-like detail with cuts at r1 and r2 that is roughly change / ((r2/r1)^2 - 1), and can be larger. Nor does a small
+    change show that the global model is right: both submodels inherit its error. Both must come from one global result. Points must lie in both local meshes, or within ``outside_distance_limit`` (m,
     default 0) of them, where curved surfaces have different facets.
     """
     for name, value in (("position", position), ("outside_distance_limit", outside_distance_limit)):
@@ -417,10 +421,15 @@ def compare_submodel_stress_3d(first, second, *, position, outside_distance_limi
     for name, result in (("first", first), ("second", second)):
         if not isinstance(result, SubmodelElasticity3DResult):
             raise TypeError(f"{name} must be the result of solve_submodel_elasticity_3d")
-        field = result.local.stress_field
-        source = Source(Mesh3D(field.mesh.nodes, field.mesh.tets.copy()))
+    if first is second:
+        raise ValueError("first and second are the same submodel; solve a second one with its cut farther away")
+    if first.global_result is not second.global_result:
+        raise ValueError("the two submodels come from different global results, so their change does not come from the cut")
+    for name, result in (("first", first), ("second", second)):
+        solved = result.local.stress_field
+        source = Source(Mesh3D(solved.mesh.nodes, solved.mesh.tets.copy()))
         tet, bary, _ = _locate(source, points, limit, "points", f"the local mesh of the {name} submodel",
                                "Choose points that both submodels contain")
-        stresses.append(_von_mises(field.stress_at(tet, bary)))
+        stresses.append(_von_mises(solved.stress_at(tet, bary)))
     peaks = [float(s.max()) for s in stresses]
     return SubmodelStressChange3D(*stresses, abs(peaks[0] - peaks[1]) / peaks[1] if peaks[1] > 0 else float("nan"))

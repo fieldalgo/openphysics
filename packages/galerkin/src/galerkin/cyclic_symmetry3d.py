@@ -44,6 +44,9 @@ _INSEPARABLE = _structural_eigen.CAUSES.replace("a body so", "a wheel so")
 class WheelLoad3D:
     """A load that does not repeat from sector to sector, in fixed global axes on the actual wheel.
 
+    Together with ``angular_velocity`` it turns with the wheel. A load fixed in space, such as gravity, on a spinning wheel is a
+    vibration problem and not this static one.
+
     ``traction`` (Pa) maps the sector's exterior face tags to one vector for all sectors, to (N, 3) vectors, one per sector,
     or to a callable field(points (Q, 3), outward_normals (Q, 3)) -> (Q, 3), called once per sector at that sector's points.
     ``body_force_density`` (N/m^3) is one vector, such as gravity across the axis, or (N, 3) vectors.
@@ -140,7 +143,7 @@ class CyclicModes3DResult(ResultSurface):
     ``mass_normalized_displacement`` (index, mode, node, xyz) is the complex amplitude w on the meshed sector, with unit
     generalized mass of that sector; sector j moves by R^j Re(w exp(2 pi i n j / N)). ``multiplicity`` is the number of
     wheel modes each frequency of an index stands for: 1 for the index 0 and N/2, otherwise 2. ``relative_residual`` is relative to
-    the forces |K| |v|. ``relative_rounding_bound`` bounds how far rounding can move each frequency; it grows for slender wheels.
+    the forces |K| |v|. ``relative_rounding_estimate`` estimates how far rounding can move each frequency; it grows for slender wheels.
     """
 
     harmonic_index: np.ndarray
@@ -149,12 +152,12 @@ class CyclicModes3DResult(ResultSurface):
     mass_normalized_displacement: np.ndarray
     rigid_mode_count: np.ndarray
     relative_residual: np.ndarray
-    relative_rounding_bound: np.ndarray
+    relative_rounding_estimate: np.ndarray
     _sector: object = field(repr=False, kw_only=True)
 
     BASIS = "3d"
     UNITS = MappingProxyType({"frequency": "Hz", "mass_normalized_displacement": "1/kg^(1/2)", "relative_residual": "1",
-                              "relative_rounding_bound": "1"})
+                              "relative_rounding_estimate": "1"})
 
     def wheel(self):
         """The mesh of the whole wheel with its real modes: both of a pair, ascending over all solved indices."""
@@ -294,7 +297,7 @@ def solve_cyclic_elasticity_3d(mesh, *, cut_faces, sector_count, rotation_axis, 
 
     ``prescribed_displacement`` {(node, component): metres}, ``traction`` and ``body_force_density`` are those of
     ``solve_elasticity_3d`` on the meshed sector and repeat in every other sector, turned with it. ``angular_velocity`` (rad/s)
-    with ``mass_density`` adds the centrifugal force at the undeformed positions. ``wheel_load`` (``WheelLoad3D``) adds a load that
+    with ``mass_density`` adds the centrifugal force at the undeformed positions, without spin softening. ``wheel_load`` (``WheelLoad3D``) adds a load that
     differs between sectors, in fixed global axes. Supports must hold the wheel in every harmonic index that carries load.
     """
     for name, value in (("youngs_modulus", youngs_modulus), ("poisson_ratio", poisson_ratio),
@@ -391,9 +394,9 @@ def solve_cyclic_modes_3d(mesh, *, cut_faces, sector_count, rotation_axis, posit
     Geometry, materials and supports are those of ``solve_cyclic_elasticity_3d``; supports are zero and may be left out. Rigid
     motions of a free or partly held wheel count as modes and come first, with frequency exactly 0; more of them than a
     connected wheel has, from parts that share no node, are refused. Very slender wheels give a
-    ``FrequencyRoundingWarning`` above a rounding bound of 1 % and are refused above 10 %. ``harmonic_indices``
+    ``FrequencyRoundingWarning`` above a rounding estimate of 1 % and are refused above 10 %. ``harmonic_indices``
     selects indices from 0 to N/2 (default: all). Every index other than 0 and N/2 stands for two wheel modes of equal
-    frequency. The number of modes below the highest returned one is checked, so that no copy of a repeated one is missing.
+    frequency. The modes are those of the wheel at rest: no stress stiffening, spin softening or gyroscopic terms. The number of modes below the highest returned one is checked, so that no copy of a repeated one is missing.
     """
     for name, value in (("youngs_modulus", youngs_modulus), ("poisson_ratio", poisson_ratio), ("mass_density", mass_density),
                         ("prescribed_displacement", prescribed_displacement), ("harmonic_indices", harmonic_indices),
@@ -443,13 +446,13 @@ def solve_cyclic_modes_3d(mesh, *, cut_faces, sector_count, rotation_axis, posit
         except (_pencil3d.Singular, _pencil3d.Unresolved) as exc:
             raise ValueError(f"harmonic index {n} cannot be told from singular beyond its rigid motions ({exc}): {_INSEPARABLE}") from None
         rigid_count[row] = zeros
-        residual[row], bound = _structural_eigen.rounding((k,), m, eigenvalues, vectors)
+        residual[row], moved = _structural_eigen.rounding((k,), m, eigenvalues, vectors)
         if not np.all(residual[row] <= _structural_eigen.RESIDUAL):
             raise ValueError(f"eigenpair residual exceeds {_structural_eigen.RESIDUAL:g} in harmonic index {n}; check supports and mesh "
                              "conditioning")
-        rounding[row, zeros:] = bound[zeros:]
-        if not np.all(bound[zeros:] <= _structural_eigen.ROUNDING_LIMIT):
-            worst = zeros + int(np.argmax(bound[zeros:]))
+        rounding[row, zeros:] = moved[zeros:]
+        if not np.all(moved[zeros:] <= _structural_eigen.ROUNDING_LIMIT):
+            worst = zeros + int(np.argmax(moved[zeros:]))
             size = np.abs(vectors[:, worst])
             moved = np.finfo(float).eps * float(size @ (abs(k) @ size))
             raise ValueError(f"harmonic index {n} has an elastic eigenvalue of {eigenvalues[worst] * SHIFT / shift:.1e} of that of a "
