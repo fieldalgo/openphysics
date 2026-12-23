@@ -82,10 +82,10 @@ refine only there, put the interior in a feature of its own and give the remaini
 
 `flow.thin_film2d-result-v1`, layout `thin-film2d-p1-v1`. `fields.npz` holds the mesh, `pressure` (complex, `exp(-i omega t)`, for a squeezed film) and, for a liquid, `film_fraction` and `cavitated`. The summary gives
 the force, its moment about the origin, the friction force on both walls, the flow through each boundary, the liquid balance, the pressure range and the ruptured share of the area; for a journal the `bearing` block;
-for a squeezed film the stiffness and damping. `validity` holds the numbers behind the engine's warnings, and `film_warnings` every warning of the run.
+for a squeezed film the stiffness and damping. `validity` holds the numbers behind the engine's warnings, and `film_warnings` every warning of the run as `{"code", "message"}`. The code is the number in `validity` that passed its limit, `lowest_pressure`, `edge_layer` or `nearly_closed`.
 
 **The force of a liquid film counts from zero on your pressure scale**, and so do the moment, the bearing's load and its Sommerfeld number. Written as gauge pressures they are what the shaft or the pad carries. Written as absolute pressures they include
-the atmosphere on the area of the film; one bearing that did not close the full circle gave 94.9 N in gauge and 96.5 N in absolute pressures. Use gauge pressures for loads. A gas film counts its force from `absolute_pressure`.
+the atmosphere on the area of the film: the shipped thrust pad gives 2161 N in gauge and 2415 N in absolute pressures. The load of a bearing over the full circle does not change, that of a part of a circle does. Use gauge pressures for loads. A gas film counts its force from `absolute_pressure`.
 
 Where two boundaries with different pressures meet, the corner takes the pressure of the boundary written first.
 
@@ -103,7 +103,7 @@ Criteria T1 to T13 were registered on 2026-12-23 before the code. Tests: `tests/
 | Id | Case | Gate | Measured |
 |---|---|---|---|
 | T1 | 11 documents over the three films, cavitation and slip models and gap records, against direct engine calls | bitwise equal | met |
-| T2 | Lund and Thomsen's two-groove bearing, L/D = 1, eccentricity 0.650, as two documents | S 3 % plus rounding, direction 1°, side flow 3 % | 0.32 %, 0.01°, 1.2 % |
+| T2 | Lund and Thomsen's two-groove bearing, L/D = 1, eccentricity 0.650, as two documents | S 3 % plus rounding, direction 1°, side flow 3 % | 0.32 %, 0.01°, 1.6 % |
 | T3 | square plate, squeeze number 10, against Blech's series | 0.5 % | 0.12 % |
 | T4 | the same film in other units | 1e-12 | met |
 | T5 | 53 refusals by path | before meshing where the document alone decides | met |
