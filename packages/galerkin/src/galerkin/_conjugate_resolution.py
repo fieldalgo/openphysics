@@ -49,10 +49,10 @@ def finding(cells, temperature, element_order, peclet, streamline_length, data, 
         if len(coarse):
             worst = coarse[np.argmax(peclet[coarse])]
             first = (
-                f"the mesh is too coarse for linear elements: the cell Peclet number reaches {peclet[worst]:.3g} in cells "
+                f"the mesh may be too coarse for linear elements: the cell Peclet number reaches {peclet[worst]:.3g} in cells "
                 f"where the temperature changes by up to {100*change[coarse].max()/span:.0f} % of its range. Use "
                 f"element_order=2, or cells of about {streamline_length[worst]*CELL_PECLET/peclet[worst]:.2g} m there "
-                "(cell Peclet number 1), where a thin layer is still 5 to 10 % off")
+                "(cell Peclet number 1), where a thin layer can still be 5 to 10 % off")
     outside = []
     if source_range[0] >= 0 and low - coldest > OUTSIDE*span:
         outside.append(f"falls to {coldest:.6g} K, below the lowest prescribed or ambient temperature, {low:.6g} K")
