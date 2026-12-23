@@ -57,6 +57,7 @@ from galerkin.fsi import solve_st_venant_kirchhoff_dynamic_2d, fluid_boundary_fo
 N/m), `initial_displacement`, `load_steps`를 받습니다. `region_submesh(mesh, region)`은 한 영역을 그 경계 태그와
 "interface" 태그와 함께 뽑습니다. "interface"라는 태그 이름은 예약되어 있습니다. 이미 그 이름의 경계 태그가 있는 격자는
 거절합니다. 이전 판은 그 태그를 덮어썼습니다.
+두 풀이기 모두 영역이 정확히 둘인 격자를 받습니다. 다른 영역의 삼각형은 그 이름을 밝혀 거절합니다.
 
 ## 결과
 
