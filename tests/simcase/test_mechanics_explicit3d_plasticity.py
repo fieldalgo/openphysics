@@ -568,10 +568,12 @@ def api_bar_impact(mesh):
                 contact={"left": RigidPlane3D([-1e-6, 0.0, 0.0], [1.0, 0.0, 0.0])})
 
 
+@pytest.mark.slow
 def test_xp6_the_shipped_bar_equals_the_engine():
     """Amendment 1: no digest constant; the kind's run of a shipped elastic example against a direct engine call on
     its mesh, bit for bit (the documents of the kind's own test are its G1). Post hoc, for the 30 s budget: the sphere
-    indentation (15 s for the pair) is compared by the study's digests only."""
+    indentation (15 s for the pair) is compared by the study's digests only. Slow (5 s; post hoc, to keep the
+    default addition under 20 s): it runs in the full suite."""
     mesh, _route, _b = built(EXPLICIT_BAR_IMPACT)
     assert digest(solved(EXPLICIT_BAR_IMPACT).solved) == digest(solve_explicit_dynamics_3d(mesh,
                                                                                             **api_bar_impact(mesh)))
