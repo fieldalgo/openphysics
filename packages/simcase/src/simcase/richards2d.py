@@ -22,7 +22,8 @@ step's flux (its mean over the step); a head table is read at the end of each st
 infiltration that raises the head above 10 x head_tolerance on upward-facing edges is warned
 (``W-RICHARDS-PONDING``; the flux is still forced in, so the head there is not physical), the engine's warning at the
 document's path. Front resolution is not judged: a run that takes water into unsaturated soil says so in its summary
-text (FRONT_NOTE). Steps the engine halves are reported
+text (FRONT_NOTE) and, without ``resolution_check``, with ``I-RICHARDS-FRONT-NOT-JUDGED`` at the physics entry. Rain
+on an edge along gravity is zero (``I-RICHARDS-RAIN-SIDEWAYS`` at the name). Steps the engine halves are reported
 (``I-RICHARDS-SUBSTEPS``). A solve that does not converge is ``E-DOMAIN`` at the physics entry; any other engine
 refusal ``E-CONTRACT``. See docs/packages/simcase/richards2d.md.
 """
@@ -66,8 +67,11 @@ PONDING_FACTOR = 10.0
 #: stated, not tuned; with first-order convergence the coarse run's error is about twice the change)
 RESOLUTION_CHANGE_LIMIT = 0.05
 FRONT_NOTE = ("front resolution not judged: water enters unsaturated soil in this run, and the infiltrated amount on a "
-              "mesh too coarse across the wetting front can be tens of percent too high with no warning; compare with "
-              "the same document on a mesh refined across the front, with the time steps halved")
+              "mesh too coarse across the wetting front can be tens of percent too high, and the water "
+              "balance does not reveal this error (it closes to 4e-15 in a run 43 % too high); compare with the same "
+              "document on a mesh refined across the front, with the time steps halved, or set resolution_check")
+#: rain on an edge whose normal is perpendicular to gravity (|g_hat . n| at most this) is zero
+SIDEWAYS = 1e-12
 #: soil_model.type -> (engine class name, required parameters, optional parameters)
 SOIL_LAWS = {
     "van_genuchten_mualem": ("VanGenuchtenMualem",
@@ -640,10 +644,20 @@ def check_after_meshing(doc, mesh):
                   "condition meant (a water-level form is not offered yet)")
     for bname in p.get("rainfall_rate") or {}:
         n = outward_normals(mesh, bname)
-        if np.any(n[:, 0] * gx + n[:, 1] * gy > FACING):
-            at = f"{path}.rainfall_rate.{bname}"
+        gn = n[:, 0] * gx + n[:, 1] * gy
+        at = f"{path}.rainfall_rate.{bname}"
+        if np.any(gn > FACING):
             _refuse(f"{at}: rain cannot fall on a surface that faces down: an edge of {bname!r} faces along gravity "
                     "(an overhang or a ceiling)", at)
+        side = int(np.sum(np.abs(gn) <= SIDEWAYS))
+        if side:
+            # review 4 (post hoc): rain falls along gravity, so an edge parallel to it (a vertical side) takes none
+            whole = ("so the name takes no rain at all" if side == len(gn)
+                     else "so only its other edges take rain")
+            _note(doc, "I-RICHARDS-RAIN-SIDEWAYS", at,
+                  f"{side} of {len(gn)} edges of {bname!r} lie along gravity_direction (a vertical side): rain falls "
+                  f"along gravity and a surface takes R max(0, -g_hat . n) per its length, which is 0 there, {whole}; "
+                  "give inward_volumetric_flux for water entering a side")
     for i, bname in enumerate(p.get("free_drainage") or []):
         n = outward_normals(mesh, bname)
         if np.any(n[:, 0] * gx + n[:, 1] * gy < -FACING):
@@ -857,6 +871,7 @@ def run(doc, verbose=True):
     result.check_substeps()
     result.check_ponding()
     check_resolution(result)
+    result.check_front()
     result.log = [results_common.log_header(doc).rstrip("\n"), *result.result_lines()]
     if verbose:
         print("\n".join(result.log))
@@ -960,6 +975,14 @@ class Richards2DRunResult:
               f"first at t = {float(t[halved[0]]):.6g} s); their rates are the dt-weighted means of the substeps. "
               "Modified Picard can alternate for a strong flux into dry soil; nonlinear_solver \"newton\" may avoid "
               "the halving.")
+
+    def check_front(self):
+        """``I-RICHARDS-FRONT-NOT-JUDGED`` at the physics entry when water enters unsaturated soil and the document
+        does not ask for the resolution check (review 4, post hoc)."""
+        _name, p, path = _entry(self.doc)
+        if p.get("resolution_check") or not self.infiltrates_unsaturated():
+            return
+        _note(self.doc, "I-RICHARDS-FRONT-NOT-JUDGED", path, FRONT_NOTE[0].upper() + FRONT_NOTE[1:] + ".")
 
     def engine_options(self) -> dict:
         """Every option as used: the document's, else the engine function's own default read from its signature now

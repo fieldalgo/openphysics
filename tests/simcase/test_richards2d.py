@@ -169,13 +169,16 @@ def assert_balances(summary, record_property, key):
 def assert_notes(result):
     """K9c: I-RICHARDS-SUBSTEPS is present exactly when some interval was solved in more than one substep, and
     the front note in the summary text exactly when water enters unsaturated soil (the engine's amendment 3, 15.10:
-    W-RICHARDS-FRONT is withdrawn)."""
+    W-RICHARDS-FRONT is withdrawn), with I-RICHARDS-FRONT-NOT-JUDGED at the physics entry exactly then (review 4)."""
     codes = {d.code for d in result.doc.diagnostics}
     halved = bool(np.any(np.asarray(result.solved.substeps) > 1)) if not result.steady else False
     assert ("I-RICHARDS-SUBSTEPS" in codes) == halved, halved
     assert "W-RICHARDS-FRONT" not in codes
     noted = richards2d.FRONT_NOTE in result.result_lines()
     assert noted == result.infiltrates_unsaturated()
+    info = [d for d in result.doc.diagnostics if d.code == "I-RICHARDS-FRONT-NOT-JUDGED"]
+    assert bool(info) == noted
+    assert all(d.path == f"physics.{richards2d._entry(result.doc)[0]}" for d in info)
     summary = result.summary()
     assert summary["front_resolution_judged"] is False
     assert (summary.get("front_resolution_note") == richards2d.FRONT_NOTE) == noted
@@ -1281,3 +1284,42 @@ def test_ae16_the_kind_refusal_names_the_air_entry_head():
     with pytest.raises(DocumentError) as info:
         solved(clay_document(None, cells=40, steps=200))
     assert info.value.code == "E-DOMAIN" and "air_entry_head" in str(info.value)
+
+
+def test_fn1_the_front_info_says_the_balance_does_not_reveal_the_error():
+    """Review 4 (post hoc): a run that takes water into unsaturated soil without resolution_check carries
+    I-RICHARDS-FRONT-NOT-JUDGED at the physics entry, and its text says the water balance does not show the error."""
+    result = solved(short_example(4))
+    info = [d for d in result.doc.diagnostics if d.code == "I-RICHARDS-FRONT-NOT-JUDGED"]
+    assert len(info) == 1 and info[0].path == "physics.flow" and info[0].severity == "info"
+    assert "the water balance does not reveal this error" in info[0].message
+    assert "resolution_check" in info[0].message
+
+
+def test_fn2_no_front_info_without_infiltration_into_unsaturated_soil():
+    data = rectangle("At rest", 0.1, 1.0, (2, 20), {"soil_model": dict(CELIA_DOC), "gravity_direction": [0, -1],
+                                                    "initial_water_table": ["0 m", "0.5 m"]}, [0, 60, 120])
+    result = solved(data)
+    assert not result.infiltrates_unsaturated()
+    assert not [d for d in result.doc.diagnostics if d.code == "I-RICHARDS-FRONT-NOT-JUDGED"]
+    # review 4 (post hoc): a closed column at rest reads its round-off, not -1.0
+    assert float(np.max(np.abs(result.summary()["fluid_balance_residual"]["values"]))) <= 1e-6
+
+
+@pytest.mark.parametrize("names, sideways", [(("left",), 20), (("left", "top"), 20), (("top",), 0)])
+def test_rs1_rain_on_a_vertical_side_is_named(names, sideways):
+    """Review 4 (post hoc): rain on an edge along gravity is zero, and the name says so (an info at the name)."""
+    flow = {"soil_model": dict(CELIA_DOC), "gravity_direction": [0, -1], "initial_water_table": ["0 m", "0.5 m"],
+            "prescribed_pressure_head": {"bottom": "0.5 m"}, "rainfall_rate": {}}
+    data = rectangle("Rain on a side", 0.1, 1.0, (2, 20), flow, [0, 60])
+    for name in names:
+        flow["rainfall_rate"][name] = "1e-6 m/s"
+    result = solved(data)
+    info = [d for d in result.doc.diagnostics if d.code == "I-RICHARDS-RAIN-SIDEWAYS"]
+    if not sideways:
+        assert not info
+        return
+    assert [d.path for d in info] == ["physics.column.rainfall_rate.left"]
+    assert f"{sideways} of {sideways} edges of 'left'" in info[0].message
+    assert "takes no rain at all" in info[0].message
+    assert float(result.solved.cumulative_inflow_per_depth["left"][-1]) == 0.0

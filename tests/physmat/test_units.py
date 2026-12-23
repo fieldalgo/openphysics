@@ -963,10 +963,12 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # W-RICHARDS-FRONT withdrawn (no single-run measure judged the front's resolution reliably): 133 and 56 until then.
     # W-RICHARDS-RESOLUTION of flow.richards2d (the opt-in refined-run check changes the infiltration by over 5 %): 132
     # and 55 until then.
-    assert len(codes) == 133
+    # I-RICHARDS-FRONT-NOT-JUDGED and I-RICHARDS-RAIN-SIDEWAYS of flow.richards2d (water into unsaturated soil without
+    # the resolution check; rain on an edge along gravity): 133 and 25 until then.
+    assert len(codes) == 135
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 52
     assert sum(1 for c in codes.values() if c["severity"] == "warning") == 56
-    assert sum(1 for c in codes.values() if c["severity"] == "info") == 25
+    assert sum(1 for c in codes.values() if c["severity"] == "info") == 27
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
         assert c["en"] and c["ko"]
