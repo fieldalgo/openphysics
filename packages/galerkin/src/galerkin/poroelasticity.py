@@ -28,7 +28,7 @@ from ._shared_edges import refuse_shared_edges
 from ._public import ResultSurface, refuse_tagged_text, refuse_text
 from .mesh import Mesh
 from ._rigid_parts import free_motions_2d, separate_parts_2d, where_2d
-from .porous_flow import (PressureBoundary, initial_field, parts_without_pressure_level, source_load,
+from .porous_flow import (PressureBoundary, StoredLevels, initial_field, parts_without_pressure_level, source_load,
                           source_sampler)
 
 __all__ = ["PoroelasticityResult", "solve_poroelasticity"]
@@ -143,24 +143,31 @@ def _refuse_free_parts(mesh, vector, rows):
     rows = np.asarray(rows, dtype=np.int64)
     owner = np.empty(vector.size, dtype=np.int64)
     owner[vector.cells] = np.arange(len(vector.cells))[:, None]
-    free = free_motions_2d(mesh.nodes, mesh.triangles, part, (vector.points[rows // 2], rows % 2, owner[rows // 2]))
+    free, moving = free_motions_2d(mesh.nodes, mesh.triangles, part, (vector.points[rows // 2], rows % 2, owner[rows // 2]))
     if free:
         first = min(free)
+        whole = np.array_equal(moving, part == first)
         more = f" (and of {len(free) - 1} more)" if len(free) > 1 else ""
         raise ValueError(f"prescribed_displacement leaves {free[first]} rigid motion{'s' if free[first] > 1 else ''} free in "
-                         f"{where_2d(mesh, part == first)}{more} (the system is singular): hold both shifts and the rotation of every "
+                         f"{where_2d(mesh, moving, "the separate part" if whole else "the part")}{more} (the system is singular): hold both shifts and the rotation of every "
                          "separate part, and of every part that meets the rest only at a point")
 
 
 def _refuse_parts_without_pressure_level(mesh, pressure, flow, mech, coupling, storage):
     """A separate part needs a prescribed pressure, storage, or a skeleton that a uniform pressure would move."""
     loose, part = parts_without_pressure_level(mesh, pressure, flow.rows.entries, storage)
-    movable = np.ones(coupling.shape[0], dtype=bool)
-    movable[list(mech.rows.entries)] = False
+    if not len(loose):
+        return
+    ones, count = np.ones(pressure.size), int(part.max()) + 1
+    row_part = np.zeros(coupling.shape[0], dtype=np.int64)                      # separate parts share no displacement
+    row_part[(2 * mech.scalar.cells[:, :, None] + np.arange(2)).reshape(len(part), -1)] = part[:, None]
+    push = np.abs(coupling @ ones)
+    push[list(mech.rows.entries)] = 0.0
+    felt, terms = np.zeros(count), np.zeros(count)
+    np.maximum.at(felt, row_part, push)
+    np.maximum.at(terms, row_part, abs(coupling) @ ones)
     for number in loose.tolist():
-        inside = np.zeros(pressure.size)
-        inside[pressure.cells[part == number]] = 1.0
-        if np.abs(coupling @ inside)[movable].max(initial=0.0) <= 1e-10 * (abs(coupling) @ inside).max():
+        if felt[number] <= 1e-10 * terms[number]:
             raise ValueError(f"nothing sets the pressure level of {where_2d(mesh, part == number)}: prescribe a pressure on one of "
                              "its tags (prescribed_pore_pressure), give it a storage_coefficient above 0, or leave part of "
                              "its boundary free to move where biot_coefficient is above 0")
@@ -339,6 +346,7 @@ def solve_poroelasticity(mesh, *, youngs_modulus, poisson_ratio, biot_coefficien
                     np.einsum("t,tq,tqi,qj->tij", alpha, vector.wq, div, pressure.values), (nu_dof, np_dof))
     _refuse_parts_without_pressure_level(mesh, pressure, flow, mech, C, S)
     Ms = pc.mass(pressure, S)
+    levels = StoredLevels(mesh, pressure, flow.rows.entries, Ms, "solve_poroelasticity", (K, C, list(mech.rows.entries)))
     H = pc.diffusion(pressure, mob)
     gravity_rhs = pc.gravity_load(pressure, mob, rho_g)
     src_fn = source_sampler(mesh, fluid_source_density, transient=True)
@@ -376,6 +384,7 @@ def solve_poroelasticity(mesh, *, youngs_modulus, poisson_ratio, biot_coefficien
         fixed.update({offset + row: value for row, value in flow.rows.values(times[step]).items()})
         x, residual = pc.constrained_solve(A, rhs, fixed, cache, pc.step_key(nominal or dt, a0), "solve_poroelasticity",
                                            apply=lambda v, a0=a0, dt=dt: _apply(products, H, v, nu_dof, a0, dt))
+        levels.check(residual[nu_dof:] / dt, x[nu_dof:], prev[nu_dof:], a0 / dt, dt)
         states.append(x)
         mech_res = residual[:nu_dof]
         flow_res = -residual[nu_dof:] / dt                                    # rate form: the inflow at fixed rows
