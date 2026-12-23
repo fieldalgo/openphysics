@@ -528,3 +528,27 @@ def test_f12_estimates_intervals_and_flags_do_not_depend_on_a_far_bound():
             for end in (0, 1):
                 assert abs(q["interval"][end] / p["interval"][end] - 1) <= 0.01, (upper, q["name"], q["interval"])
     assert reference.parameters[0]["flags"] == [] and reference.parameters[1]["flags"] == []
+
+
+# -- F14 an interval beside an estimate at a bound ------------------------------------------------------
+
+WARNING = "with an estimate at a bound the interval is not a 95 % one"
+
+
+def test_f14_an_estimate_at_a_bound_marks_the_other_intervals_and_f1_shows_no_mark():
+    y = -1.0 * LINE_X + 1.0 + np.random.default_rng(3).normal(0, 0.05, LINE_X.size)
+    spec = {"parameters": [{"name": "a", "lower": 0, "upper": 2, "start": 1},
+                           {"name": "b", "lower": -5, "upper": 5, "start": 0}], "data": rows(y, 0.05)}
+    bounded = fit(spec, model=line)
+    assert by_name(bounded)["a"]["at_bound"] == "lower"
+    assert WARNING in bounded.report()
+    assert bounded.interval_warning == WARNING and bounded.as_dict()["interval_warning"] == WARNING
+    assert by_name(bounded)["b"]["interval_warning"] == WARNING and by_name(bounded)["a"]["interval_warning"] is None
+    at_90 = fit({**spec, "level": 0.9}, model=line)
+    assert at_90.interval_warning == "with an estimate at a bound the interval is not a 90 % one"
+    y1 = np.exp(-2 * T) + np.random.default_rng(0).normal(0, SIGMA, T.size)
+    free = fit(exp_spec(y1), model=decay)
+    assert all(p["at_bound"] is None for p in free.parameters)
+    assert free.interval_warning is None and free.as_dict()["interval_warning"] is None
+    assert all(p["interval_warning"] is None for p in free.parameters)
+    assert "interval is not a" not in free.report()

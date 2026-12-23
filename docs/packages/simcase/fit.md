@@ -136,6 +136,11 @@ With J the Jacobian of r in SI parameters at the optimum, m rows and n parameter
   parameter not determined or at a bound held at its fitted value, and m − n_free degrees of freedom for s².
   Each of their entries says so: `conditional_on` lists those parameters and the flag reads
   `conditional on a, b`. The top-level `conditional_on` lists them too.
+- **An estimate at a bound** makes the other intervals approximate: they are conditional on that value, and
+  for a strongly curved model they cover the truth less often than the level says (see [Limits](#limits)).
+  Whenever a parameter is at a bound, `report()` prints "with an estimate at a bound the interval is not a
+  95 % one" (with the fit's level), the result's `interval_warning` holds that sentence, and so does the
+  `interval_warning` of each parameter entry that has an interval (`None` otherwise).
 - **Goodness of fit** (`goodness_of_fit`, also in `as_dict()`), with dof = m − n_free:
   - σ given: `chi_square` = Σ r_i² (2 cost), `reduced_chi_square` = chi_square / dof and `probability`, the
     chi-square survival function at chi_square with dof degrees of freedom (`scipy.stats.chi2.sf`). Below a
@@ -157,6 +162,7 @@ With J the Jacobian of r in SI parameters at the optimum, m rows and n parameter
 | `cost`, `sigma`, `dof`, `scale`, `quantile`, `level`, `conditional_on` | as above (`scale` is s², `None` with σ given) |
 | `jacobian` | `scheme`, `step`, `output_noise`, `noise_source`, `rule` |
 | `identifiability` | `ratio` (s_min / s_max of the unit-column Jacobian), `threshold`, `output_noise`, `step`, `factor`, `floor` |
+| `interval_warning` | the sentence above when a parameter is at a bound, else `None` (also in each entry with an interval) |
 | `goodness_of_fit` | `dof`, `chi_square`, `reduced_chi_square`, `probability` (σ given) or `residual_standard_deviation` (σ not given) |
 | `starts`, `evaluations`, `history`, `timings` | every start; the run count; every run (scaled point, SI values, cost, status); seconds |
 
@@ -220,7 +226,8 @@ gates were registered with their thresholds before the code.
 | F4 | against `least_squares` called directly (forward and central); this checks the wiring, not that the optimum is right | θ 1e-8, cost 1e-12 relative | θ 1.8e-10 / 1.6e-13, cost 4.4e-16 |
 | F5 | a bump at 2 and a lower one at −2: one start from −2.5; eight starts | the local and the global minimum | p = −1.84 and 1.95; eight starts listed |
 | F6 | an optimum on a bound; a modulus in GPa against Pa; a failed run; refusals | flagged, no interval; 1e-12 | flagged `at the lower bound`, no interval; the other flagged `conditional on a`; equal; `run_failed` with the words |
-| F7 | workers 1 and 2 against a serial run (two at most on the test machine) | bit for bit | identical, 33 runs each |
+| F7 | workers 1 and 2 against a serial run (two at most on the test machine); a stand-in pool that returns each batch in reverse order | bit for bit | identical, 33 runs each; reversed order identical |
+| F14 | the bound case against the F1 model on one draw | the interval warning in the report and the result for the bound case; neither for F1 | shown (and in b's entry; "90 %" at level 0.9); none for F1 |
 | F9 | the F1 model solved by an iteration warm-started and stopped at 1e-6, three data seeds: a 1e-8 step against the step from ε = 1e-6 | naive: error ≥ 0.3 or withheld; chosen ≤ 0.03 | naive: not converged in 300 runs, withheld, each seed; chosen (h = 1e-3): 2.66e-3, 2.65e-3, 2.68e-3 |
 | F10 | m − n = 3, σ unknown: interval half-width / standard error | 3.182 ± 5e-4 (NIST/SEMATECH e-Handbook, 1.3.6.7.2) | 3.18245; σ given 1.95996 (1.960) |
 | F11 | y = a b x with relative output noise ε = 0, 1e-8, 1e-6, 1e-4 (stated) | the direction reported, no interval, each time | reported each time: ratio 8.7e-10, 3.6e-5, 3.6e-4, 3.7e-3 against τ = 1e-6, 1e-3, 1e-2, 0.1 |

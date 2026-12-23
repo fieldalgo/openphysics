@@ -130,6 +130,11 @@ J를 최적점에서 SI 매개변수에 대한 r의 야코비안, 행 m개, 매�
   매개변수는 맞춘 값에 고정하며, s²의 자유도는 m − n_free입니다. 그들의 항목마다 그렇다고 적습니다.
   `conditional_on`이 그 매개변수를 나열하고 표시는 `conditional on a, b`입니다. 맨 위의 `conditional_on`도
   그것들을 나열합니다.
+- **범위 끝의 추정**은 다른 구간을 근사로 만듭니다. 그 구간은 그 값을 조건으로 하고, 강하게 휜 모델에서는
+  수준이 말하는 것보다 덜 자주 참값을 포함합니다([한계](#한계) 참고). 어떤 매개변수가 범위 끝에 있으면
+  `report()`가 "with an estimate at a bound the interval is not a 95 % one"(맞춤의 수준으로)을 출력하고,
+  결과의 `interval_warning`과, 구간이 있는 매개변수 항목마다의 `interval_warning`이 그 문장을 가집니다(아니면
+  `None`).
 - **적합도**(`goodness_of_fit`, `as_dict()`에도 있음), dof = m − n_free:
   - σ가 주어지면 `chi_square` = Σ r_i²(2 비용), `reduced_chi_square` = chi_square / dof, `probability`는
     자유도 dof의 카이제곱 생존함수의 chi_square에서의 값(`scipy.stats.chi2.sf`)입니다. 확률이 0.01 미만이면
@@ -151,6 +156,7 @@ J를 최적점에서 SI 매개변수에 대한 r의 야코비안, 행 m개, 매�
 | `cost`, `sigma`, `dof`, `scale`, `quantile`, `level`, `conditional_on` | 위와 같음(`scale`은 s², σ가 주어지면 `None`) |
 | `jacobian` | `scheme`, `step`, `output_noise`, `noise_source`, `rule` |
 | `identifiability` | `ratio`(단위 열 야코비안의 s_min / s_max), `threshold`, `output_noise`, `step`, `factor`, `floor` |
+| `interval_warning` | 매개변수가 범위 끝에 있으면 위 문장, 아니면 `None`(구간이 있는 각 항목에도) |
 | `goodness_of_fit` | `dof`, `chi_square`, `reduced_chi_square`, `probability`(σ 있음) 또는 `residual_standard_deviation`(σ 없음) |
 | `starts`, `evaluations`, `history`, `timings` | 모든 시작; 실행 수; 모든 실행(축척한 점, SI 값, 비용, 상태); 초 |
 
@@ -213,7 +219,8 @@ J를 최적점에서 SI 매개변수에 대한 r의 야코비안, 행 m개, 매�
 | F4 | `least_squares`를 직접 부른 것과(전진, 중심). 최적점이 맞는지가 아니라 연결을 확인합니다 | 상대 θ 1e-8, 비용 1e-12 | θ 1.8e-10 / 1.6e-13, 비용 4.4e-16 |
 | F5 | 2에 봉우리, −2에 낮은 봉우리: −2.5에서 시작 하나; 시작 여덟 | 국소 최소와 전역 최소 | p = −1.84와 1.95; 시작 여덟 나열 |
 | F6 | 범위 끝의 최적점; GPa와 Pa의 탄성률; 실패한 실행; 거부 | 표시, 구간 없음; 1e-12 | `at the lower bound` 표시, 구간 없음; 다른 하나에 `conditional on a` 표시; 같음; 말과 함께 `run_failed` |
-| F7 | 작업자 1과 2를 직렬 실행과(시험 기계에서 최대 둘) | 비트 단위 | 같음, 각 33회 실행 |
+| F7 | 작업자 1과 2를 직렬 실행과(시험 기계에서 최대 둘); 배치마다 거꾸로 돌려주는 대역 풀 | 비트 단위 | 같음, 각 33회 실행; 거꾸로 순서도 같음 |
+| F14 | 범위 끝 사례와 한 회차의 F1 모델 | 범위 끝 사례는 보고서와 결과에 구간 경고, F1은 둘 다 없음 | 있음(b의 항목에도; 수준 0.9에서 "90 %"); F1은 없음 |
 | F9 | 앞 답에서 시작해 1e-6에서 멈추는 반복으로 푼 F1 모델, 데이터 시드 셋: 1e-8 보폭과 ε = 1e-6의 보폭 | 순진: 오차 ≥ 0.3 또는 보류; 고른 것 ≤ 0.03 | 순진: 시드마다 300회에 수렴 못 함, 보류; 고른 것(h = 1e-3): 2.66e-3, 2.65e-3, 2.68e-3 |
 | F10 | m − n = 3, σ 모름: 구간 반폭 / 표준오차 | 3.182 ± 5e-4(NIST/SEMATECH e-Handbook, 1.3.6.7.2) | 3.18245; σ 앎 1.95996(1.960) |
 | F11 | 상대 출력 잡음 ε = 0, 1e-8, 1e-6, 1e-4(밝힘)의 y = a b x | 매번 방향 보고, 구간 없음 | 매번 보고: 비 8.7e-10, 3.6e-5, 3.6e-4, 3.7e-3, τ = 1e-6, 1e-3, 1e-2, 0.1 |
