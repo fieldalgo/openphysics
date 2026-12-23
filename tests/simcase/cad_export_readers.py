@@ -137,6 +137,9 @@ def msh_mesh(parsed):
 
 VTK_TYPES = {"Int8": "i1", "UInt8": "u1", "Int16": "i2", "UInt16": "u2", "Int32": "i4", "UInt32": "u4",
              "Int64": "i8", "UInt64": "u8", "Float32": "f4", "Float64": "f8"}
+#: nodes per cell of the VTK cell types read here (VTK file formats, cell types): line, triangle, tetrahedron,
+#: quadratic edge and quadratic triangle (vertices, then the midpoints of the edges (0, 1), (1, 2), (2, 0))
+VTK_WIDTHS = {3: 2, 5: 3, 10: 4, 21: 3, 22: 6}
 
 
 def _decode_binary(text, dtype, header, compressed, endian):
@@ -186,9 +189,11 @@ def _decode_binary(text, dtype, header, compressed, endian):
 
 
 def read_vtu(text):
-    """Parse a VTU file: {"points" (N, 3), "connectivity" (M, 4) for tetrahedra, "types", "point_data":
+    """Parse a VTU file: {"points" (N, 3), "connectivity" (M, 4) for tetrahedra (else a list of each cell's
+    nodes), "types", "blocks": [(type, (n, width) nodes)] of consecutive cells of one type, "point_data":
     {name: array}, "cell_data": {name: array}, "field_data": {name: array or str}, "attributes": the
-    VTKFile attributes}."""
+    VTKFile attributes}. Cell types other than VTK_WIDTHS, or offsets that disagree with their widths, are
+    refused."""
     root = ET.fromstring(text)
     if root.tag != "VTKFile" or root.get("type") != "UnstructuredGrid":
         raise ValueError("not a VTK UnstructuredGrid file")
@@ -221,14 +226,25 @@ def read_vtu(text):
     offsets, types, conn = cells["offsets"], cells["types"], cells["connectivity"]
     if len(points) != n_points or len(types) != n_cells or len(offsets) != n_cells:
         raise ValueError("counts")
-    starts = np.concatenate([[0], offsets[:-1]])
+    starts = np.concatenate([[0], offsets[:-1]]).astype(np.int64)
     widths = offsets - starts
+    unknown = sorted(set(types.tolist()) - set(VTK_WIDTHS))
+    if unknown:
+        raise ValueError(f"cell types {unknown} are not read")
+    if n_cells and (not np.array_equal(widths, [VTK_WIDTHS[t] for t in types.tolist()]) or offsets[-1] != len(conn)):
+        raise ValueError("offsets disagree with the cell types")
     out = {"points": points, "types": types, "attributes": dict(root.attrib),
            "point_data": {}, "cell_data": {}, "field_data": {}}
     if n_cells and np.all(types == 10) and np.all(widths == 4):
         out["connectivity"] = conn.reshape(-1, 4)
     else:
         out["connectivity"] = [conn[s:s + w] for s, w in zip(starts, widths)]
+    blocks, begin = [], 0
+    for k in range(1, n_cells + 1):
+        if k == n_cells or types[k] != types[begin]:
+            blocks.append((int(types[begin]), conn[starts[begin]:offsets[k - 1]].reshape(-1, VTK_WIDTHS[int(types[begin])])))
+            begin = k
+    out["blocks"] = blocks
     for tag, key in (("PointData", "point_data"), ("CellData", "cell_data")):
         node = piece.find(tag)
         if node is not None:

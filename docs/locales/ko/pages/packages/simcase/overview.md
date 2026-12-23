@@ -459,11 +459,13 @@ TETRA 측면 번호)과 절점 집합입니다. 파일은 netCDF-3(64-bit offset
 내용과 좌표는 일치합니다.
 
 `simcase.export.read_vtu(path)`는 VTU 파일을 표준 라이브러리와 NumPy로 읽습니다(extra 불필요). 점,
-셀 블록(1차 종류 vertex, line, triangle, quad, tetra, hexahedron, wedge, pyramid), 저장된 형식 그대로의
-점·셀 배열, 우리 `units`·`conventions` FieldData(JSON)를 돌려줍니다. VTK와 ParaView가 쓰는 ascii, 인라인
+셀 블록(1차 종류 vertex, line, triangle, quad, tetra, hexahedron, wedge, pyramid와 2차 모서리 `line3`(VTK 21),
+2차 삼각형 `triangle6`(VTK 22)), 저장된 형식 그대로의 점·셀 배열, 우리 `units`·`conventions` FieldData(JSON)를
+돌려줍니다. 2차 셀은 VTK의 절점 순서를 유지합니다: 꼭짓점, 그다음 모서리 (0, 1), (1, 2), (2, 0)의 중점.
+VTK와 ParaView가 쓰는 ascii, 인라인
 binary, appended(raw 또는 base64) 데이터, UInt32·UInt64 헤더, zlib 압축, 두 바이트 순서를 모두 읽습니다.
-다른 `VTKFile` 종류, 여러 piece, LZ4·LZMA 압축, polygon·polyhedron·2차 셀, 손상된 데이터는 이름을 밝혀
-거절합니다. wedge는 VTK 절점 순서를 유지합니다(meshio 판독기는 순서를 바꿈).
+다른 `VTKFile` 종류, 여러 piece, LZ4·LZMA 압축, polygon·polyhedron, 그 밖의 2차·고차 셀, 손상된 데이터는
+이름을 밝혀 거절합니다. wedge는 VTK 절점 순서를 유지합니다(meshio 판독기는 순서를 바꿈).
 VTK가 쓴 VTU 고정 파일은 VTK와 meshio 5.3.5의 저장된 판독값과 대조합니다. AppendedData 구역이 없는 고정
 파일은 meshio로도 직접 읽습니다. CPython 3.13.13과 3.14.4부터(gh-145264) meshio 5.3.5는 appended 데이터를
 읽지 못하므로, 모든 고정 파일의 meshio 판독값은 CPython 3.12에서 만든 저장값입니다
