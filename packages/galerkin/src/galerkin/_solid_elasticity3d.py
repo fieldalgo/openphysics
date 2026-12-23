@@ -89,6 +89,6 @@ def thermal_fields(system, mesh, nodal, reference, alpha, given):
             thermal = alpha * (mean if alpha.ndim == 1 else mean[:, None])
         if not np.isfinite(thermal).all():
             raise ValueError("thermal expansion strain exceeds floating-point range")
-    if given is not None and system.tensor is not None:
+    if given is not None:
         return system.fields(thermal, expansion=given)      # the section stress uses the given strain, not alpha
     return system.fields(thermal, temperature_delta=delta, expansion=alpha)
