@@ -412,10 +412,10 @@ automatic landing does not replace review or post-merge evidence. Record the
 landed main SHA, which may differ from the submitted commit.
 
 Main validation uses a stable workflow/ref concurrency key,
-`cancel-in-progress: false` and `queue: max`. Non-main/PR supersession uses
-`queue: single` with cancellation of superseded runs. The main pending limit
-is 100; queue-entry order is not commit order, unlimited retention, reserved
-capacity or a deployment guarantee. A green PR is distinct from green landed
+`cancel-in-progress: false` and `queue: single`: a running main run is never
+cancelled, and of the waiting ones only the newest is kept
+([queueing](../../development.md#what-ci-runs)). On other refs a new run cancels
+the older one. A green PR is distinct from green landed
 main. Release only from the appropriate green main commit; validation does not
 publish packages.
 
