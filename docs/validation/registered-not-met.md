@@ -810,7 +810,7 @@ workflow and fails when this page and the documentation disagree in either direc
 
 - **Item** ([The ripple limit](../packages/galerkin/electrostatic_actuation.md#the-ripple-limit)): Check: R8, added time of a run, clamped beam and g = H layer; Registered: ≤ 10 %; Measured: beams 3 to 11 %, layer 8 to 20 %, by run; Verdict: **registered, not met**
   - **Cause:** "a rippling layer takes longer because the limit over all motions of the mesh is located as well"
-  - **Next action:** not documented
+  - **Next action:** "No change is planned: seeing both limits is worth the time."
   - **Impact:** Electrostatic actuation and pull-in (2D): not established: "added time of a run"
 
 ### [electrostatics_3d_open.md](../packages/galerkin/electrostatics_3d_open.md)

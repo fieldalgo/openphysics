@@ -38,8 +38,8 @@ The summary starts with `stability`:
 | `usable_limit_over_voltage_maximum`, `stable_up_to_the_voltage_maximum` | how far the two are apart |
 | `limited_by` | the engine's finer reason: `pull_in`, `resolved_motions` or `short_waves` |
 | `limit_of_all_mesh_motions` | the limit when single-element motions count too, and its ratio to `usable_limit`: how wrong this mesh is for short ripples |
-| `surface_edges_near_corners`, `ripples_note` | what the ripple limit leaves out: points near corners; no independent reference for nonuniform states |
-| `curve_end` | where the search ended. When no limit was found up to there, `usable_limit` is null, never a large number |
+| `surface_edge_count`, `surface_edges_near_corners`, `ripples_note` | what the ripple limit leaves out, or that it judged no edge at all: points near corners; no independent reference for nonuniform states |
+| `curve_end` | where the search ended. `reason` is `maximum_travel`, or `solver_stopped` with the message in `detail` when the solver could not go on after the limit had been found. When no limit was found up to `maximum_travel`, `usable_limit` is null, never a large number; a solver that stops before any limit is an error |
 | `located_within_travel`, `mesh_error`, `gap_element_layers`, `solid_element_layers`, `surface_element_edge_over_gap`, `mesh_note` | how far the limit is known, see below |
 
 Each entry of `voltages` has a `status`:
@@ -62,6 +62,10 @@ A run with such voltages still succeeds, because the limit is the answer. `--str
   A coarse mesh can still put the limit too high, **on the unsafe side**: where long ripples decide it (a gap of 0.5 to 0.7 of the
   thickness) by up to 0.5 %. The summary says so (`mesh_note`), also when no ripples were found, with fewer than 8 element layers
   across the gap or 4 in the solid, or when elements at the surface are longer than half the gap.
+- **Corners of soft solids.** The field at a sharp corner is singular, and the limit of a soft solid can keep falling as the mesh is
+  refined: 1440, 1055, 1013, 919 V for a 10 µm square of 1 MPa with elements of 5, 2.5, 1.7, 1.25 µm. The run warns,
+  `W-ACTUATION-CORNERS`, when the surface has corners and εV²/(2g²E) is above 1e-3 (0.05 here, 5e-7 for the silicon beam above).
+  With corners, compare two meshes.
 - **Near the limit everything is amplified.** `travel_sensitivity` is the relative change of the displacement per relative
   change of the voltage: 2 at small voltages, 2.2 at half the pull-in voltage of a column, 26 at 0.999 of it. Errors of the
   mesh, the gap and the material grow likewise. Above 10 the run warns, `W-ACTUATION-NEAR-LIMIT`.
