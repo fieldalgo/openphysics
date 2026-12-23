@@ -193,6 +193,18 @@ def time_limit(doc):
     return 20 + 3 * _file_text_bytes(doc) / (1024 * 1024)
 
 
+#: s, the base of the limit on the list of a file's solids: DRAFT, 60 s to show the effect; the number is the user's
+#: to decide. The list reads and checks the whole file, once per file: the requests after it take the read from the
+#: import cache. A package of 484 bumps in an underfill takes 27 s of the 27.3 s that 20 s plus 3 s per MiB give.
+LIST_TIME_BASE_S = 60
+
+
+def list_time_limit(size):
+    """Seconds Studio waits for the list of the solids of a file of ``size`` bytes: ``LIST_TIME_BASE_S`` plus
+    3 s per MiB."""
+    return LIST_TIME_BASE_S + 3 * size / (1024 * 1024)
+
+
 #: s, the base of the limit on the worker's ``--plc`` replay (the replay for meshing), which samples every face
 #: of every body: 30 s, where the other worker requests keep 20 s (user's approval, stage 7c). Measured on the
 #: 400-face sweep model F = 400 (holes_f400): 16.4 to 21.8 s across the CI runner and macOS, one 20 s timeout.
@@ -499,8 +511,9 @@ def worker_env(budget):
 
     ``budget`` (s) is the shortest time limit of any request on the same file text, ``time_limit(doc)``
     (the ``--plc`` replay waits longer): the worker writes what a request read into the cache only when the
-    request ended within it. A request the server stops at its limit, or one that only a longer limit let
-    finish, so leaves the cache as it was, and a later request on the same text reads as this one did:
+    request ended within it. (DRAFT: a list gives its own, longer limit, so that what it read is kept: a replay of a
+    file that takes longer to read than a replay may then works after its list and times out without the cache.)
+    A request the server stops at its limit, or one that only a longer limit let finish, so leaves the cache as it was, and a later request on the same text reads as this one did:
     its result does not depend on what the cache holds."""
     env = {k: v for k, v in os.environ.items() if k not in ("OPENPHYSICS_CAD_STEP_CACHE", CACHE_BUDGET_ENV)}
     where = cache_dir()
@@ -583,7 +596,7 @@ def step_list(name, text):
     raw = reader.dumps(dict(protocol=STEP_PROTOCOL, text=text), separators=(",", ":"),
                        ensure_ascii=False).encode()
     iges = is_iges(text)
-    result = _run_step("--iges-list" if iges else "--step-list", raw, 20 + 3 * size / (1024 * 1024))
+    result = _run_step("--iges-list" if iges else "--step-list", raw, list_time_limit(size))
     if not result["ok"]:
         return result
     try:

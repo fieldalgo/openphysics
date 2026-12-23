@@ -10,9 +10,10 @@
 
 export const SHOW_AFTER_MS=800;
 const MIB=1024*1024;
-/** The server's limits (cad_replay.py and cad_mesh.py): the worker 20 s plus 3 s per MiB of file text; its
+/** The server's limits (cad_replay.py and cad_mesh.py): the worker 20 s plus 3 s per MiB of file text; the list of a
+ * file's solids LIST_BASE_S (DRAFT) plus 3 s per MiB; its
  * replay for meshing 30 s plus 3 s per MiB, then meshing itself at most 180 s. */
-export const WORKER_BASE_S=20,PLC_BASE_S=30,PER_MIB_S=3,MESHING_S=180;
+export const WORKER_BASE_S=20,LIST_BASE_S=60,PLC_BASE_S=30,PER_MIB_S=3,MESHING_S=180;
 
 const ROUTES={
  '/api/model3d/cad/replay':'replay','/api/model3d/cad/step-list':'list','/api/model3d/cad/step-export':'export','/api/model3d/cad/mesh':'mesh'};
@@ -28,7 +29,7 @@ export function cadTaskBytes(body){
 /** The longest the server lets a request of this kind wait on the worker, to the nearest second. */
 export function cadTaskLimit(kind,bytes){
  const mib=PER_MIB_S*bytes/MIB;
- return Math.round(kind==='mesh'?PLC_BASE_S+mib+MESHING_S:WORKER_BASE_S+mib);
+ return Math.round(kind==='mesh'?PLC_BASE_S+mib+MESHING_S:(kind==='list'?LIST_BASE_S:WORKER_BASE_S)+mib);
 }
 
 /** What a request is doing, {en, ko}. */
