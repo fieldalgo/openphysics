@@ -277,7 +277,7 @@ def solve_poroelasticity(mesh, *, youngs_modulus, poisson_ratio, biot_coefficien
                          "and axisymmetric forms are not part of this version)")
     if not isinstance(mesh, Mesh):
         raise ValueError("mesh must be a galerkin.mesh.Mesh")
-    times = pc.time_grid(time, time_integration)
+    times, nominal = pc.time_grid(time, time_integration)
     E, nu, alpha, S = _check_material(mesh, youngs_modulus, poisson_ratio, biot_coefficient, storage_coefficient)
     mob = pc.mobility(mesh, permeability, dynamic_viscosity)
     rho_g = pc.gravity(mesh, fluid_mass_density, gravitational_acceleration)
@@ -333,7 +333,7 @@ def solve_poroelasticity(mesh, *, youngs_modulus, poisson_ratio, biot_coefficien
         rhs = dd.concatenate([(mech_load, np.zeros(nu_dof)), dd.add(stored, (-dt * (src + flux + gravity_rhs), 0.0))])
         fixed = dict(mech.rows.values(times[step]))
         fixed.update({offset + row: value for row, value in flow.rows.values(times[step]).items()})
-        x, residual = pc.constrained_solve(A, rhs, fixed, cache, pc.step_key(dt, a0), "solve_poroelasticity",
+        x, residual = pc.constrained_solve(A, rhs, fixed, cache, pc.step_key(nominal or dt, a0), "solve_poroelasticity",
                                            apply=lambda v, a0=a0, dt=dt: _apply(products, H, v, nu_dof, a0, dt))
         states.append(x)
         mech_res = residual[:nu_dof]

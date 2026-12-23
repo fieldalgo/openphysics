@@ -15,12 +15,12 @@ import numpy as np
 from . import _double_double as dd
 from . import _p2_geometry as p2
 from .core.backend import is_live
-from .core.checks import finite_scalar, readonly_copy
+from .core.checks import finite_scalar, readonly_copy, uniform_step
 from .core.materials import is_per_region, region_index
 
 LEGENDRE_POINTS, LEGENDRE_WEIGHTS = np.polynomial.legendre.leggauss(5)
 LEGENDRE_POINTS, LEGENDRE_WEIGHTS = (LEGENDRE_POINTS + 1) / 2, LEGENDRE_WEIGHTS / 2
-UNIFORM_GRID = 1e-12              # relative step spread allowed for BDF2
+UNIFORM_GRID = 1e-12              # relative step spread up to which each step keeps its own factor key
 RESIDUAL_TOLERANCE = 1e-10        # normalized free residual of a step; above it the system is singular
 SCHEMES = ("bdf2", "backward_euler")
 
@@ -385,6 +385,8 @@ def share(residual, rows):
 # -- time -------------------------------------------------------------------------------------------------------
 
 def time_grid(time, scheme):
+    """(instants, nominal step or None). BDF2 needs a uniform grid. On one whose steps differ by rounding beyond
+    UNIFORM_GRID the nominal step is given: it keys the factors, so that their number does not grow with the grid."""
     t = np.asarray(time)
     if isinstance(time, (str, bytes)) or t.dtype.kind not in "iuf" or t.ndim != 1 or len(t) < 2:
         raise ValueError("time must be a 1D array of at least two instants in s")
@@ -396,9 +398,8 @@ def time_grid(time, scheme):
     if scheme == "bdf2":
         steps = np.diff(t)
         if np.ptp(steps) > UNIFORM_GRID * np.max(steps):
-            raise ValueError("time_integration='bdf2' needs a uniform time grid (relative spread <= 1e-12); "
-                             "use 'backward_euler' for a graded grid")
-    return t
+            return t, uniform_step(t, " for time_integration='bdf2'; use 'backward_euler' for a graded grid")
+    return t, None
 
 
 def step_key(dt, a0):
