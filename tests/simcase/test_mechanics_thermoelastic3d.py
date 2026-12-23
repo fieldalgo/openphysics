@@ -336,7 +336,8 @@ def words(k, motions):
     """The one-body refusal with its count of independent free motions (6 - rank of the six rigid motions)
     and their names."""
     return (f"Supports leave stack3d free to move or turn in {k} independent way{'' if k == 1 else 's'} ({motions}); "
-            "fix one face, or add rollers on three faces, normal to x, y and z.")
+            + (f"hold one face along {motions[-1]}, with a roller on a face normal to it." if k == 1 else
+               "fix one face, or add rollers on three faces, normal to x, y and z."))
 
 
 FREE = {"one roller (x, y and a turn about z free)": (3, "translation along x and y; rotation about z"),
@@ -394,8 +395,8 @@ NO_LOADS = "mechanics.thermoelastic3d does not take loads yet; the supports and 
 
 @pytest.mark.parametrize("key, value, path, words", [
     ("prescribed_displacement", {"z0": {"x": "0 m"}}, "physics.stress.prescribed_displacement",
-     'mechanics.thermoelastic3d takes supports: {boundary: "fixed" | "roller"}; a prescribed nonzero displacement '
-     "is not taken yet"),
+     'mechanics.thermoelastic3d takes supports: {boundary: "fixed" | "roller"}; prescribed_displacement is not taken '
+     "yet, neither zero components nor a moving support"),
     ("traction", {"z1": ["1 MPa", "0 MPa", "0 MPa"]}, "physics.stress.traction", NO_LOADS),
     ("body_force_density", ["0 N/m^3", "0 N/m^3", "-1 N/m^3"], "physics.stress.body_force_density", NO_LOADS),
     ("youngs_modulus", "1 GPa", "physics.stress.youngs_modulus", "mechanics.thermoelastic3d takes it from materials.<m>"),

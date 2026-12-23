@@ -277,6 +277,12 @@ def test_j4_rigid_mode_rule_matches_the_solver_rank_test(fixed, held):
             solve_elasticity(mesh, youngs_modulus=1e9, poisson_ratio=.3, plane='stress', prescribed_displacement=dirichlet)
 
 
+def test_a_beam_that_slides_is_not_told_to_clamp_its_end():
+    """y held on both ends leaves x free; x added on a whole end clamps it."""
+    with pytest.raises(DocumentError, match="cannot turn, so on the end of a simply supported beam .* keep one half"):
+        run(Document.from_dict(document(displacement={'left': {'y': 0.}, 'right': {'y': 0.}}, traction={'right': [1e6, 0.]})), verbose=False)
+
+
 def test_j4_adjacent_sides_may_share_a_corner_value_and_zero_traction_on_fixed_components():
     d = document(displacement={'left': {'x': 1e-6}, 'bottom': {'x': 1e-6, 'y': 0.}},
                  traction={'left': [0., 2e5], 'right': [1e6, 0.]})

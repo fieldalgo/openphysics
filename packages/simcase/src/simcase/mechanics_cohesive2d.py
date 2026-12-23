@@ -30,7 +30,7 @@ from . import em_axisymmetric as common
 from . import mechanics3d as m3
 from . import results_common
 from .diagnostics import DocumentError
-from .mechanics import COMPONENTS, PLANES, displacement_components_03, single_study_03
+from .mechanics import CLAMPS, COMPONENTS, PLANES, displacement_components_03, single_study_03
 from .registry import PhysicsKind, register
 
 TYPE = "mechanics.cohesive2d"
@@ -342,7 +342,7 @@ def solver_arguments(doc, plain, region_materials) -> tuple:
     free = rigid_free_regions(plain, held)
     if free:
         _refuse(f"{path}.prescribed_displacement: constraints leave a rigid-body motion free in the part of the body "
-                f"made of regions {free[0]}; fix x and y and block rotation", f"{path}.prescribed_displacement")
+                f"made of regions {free[0]}; fix x and y and block rotation{CLAMPS}", f"{path}.prescribed_displacement")
     mesh, interface = interface_mesh(doc, plain)
     damage = initial_damage(doc, mesh, interface)
     materials = doc.si["materials"]
