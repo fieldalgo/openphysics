@@ -248,6 +248,9 @@ code; their numbers are those above.
 - No positivity-preserving limiter: a state that loses positivity is refused, not repaired.
 - The default limiter leaves oscillations of 0.1–0.15 of the jump at weak shocks (p2/p1 ≈ 1.1); use
   `limiter="barth_jespersen"` there (above).
+- No low-Mach correction: the flux's dissipation scales with the sound speed, so it grows against the flow as the
+  Mach number falls. A run whose final state has more than half of its cells moving at Mach 1e-3 to 0.2 ends with a
+  `RuntimeWarning` (gas at rest does not count).
 - The subsonic boundary conditions reflect sound (above).
 - `SupersonicOutflow` is not exact where gas enters (above, X1).
 - A `SubsonicOutflow` pressure at or below the normal-shock pressure of a supersonic exit has no effect (counted and
