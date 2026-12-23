@@ -8,6 +8,7 @@
 // The page's Korean: each sentence here carries its own (data-cad-ko); short words are taught to the language switch.
 import {shown,sig,STRINGS as SHELL} from './workspace-physics2d.mjs';
 import {addWords} from './workspace-cad-ko.mjs';
+import {unchangedForm} from './workspace-form.mjs';
 
 export const TYPE='em.electrostatic_actuation2d';
 export const DEFAULT_TRAVEL=0.6,VACUUM='physmat:vacuum',GAP_MATERIAL='gap_dielectric';
@@ -248,7 +249,7 @@ export function settingsOf(doc,selection,h){
  return `<p class="note">${h.esc(W.shape_note)}</p>`+h.refusedAt(group);
 }
 export function bindSettingsOf(host,edit){
- const on=(sel,fn)=>host.querySelectorAll(sel).forEach(f=>f.onsubmit=ev=>{ev.preventDefault();fn(f,Object.fromEntries(new FormData(f)));});
+ const on=(sel,fn)=>host.querySelectorAll(sel).forEach(f=>f.onsubmit=ev=>{ev.preventDefault();if(!unchangedForm(f))fn(f,Object.fromEntries(new FormData(f)));});
  on('[data-act-voltages]',(f,d)=>edit(x=>setVoltages(x,d.voltages)));
  on('[data-act-travel]',(f,d)=>edit(x=>setTravel(x,d.maximum_travel)));
  on('[data-act-modes]',(f,d)=>edit(x=>setModes(x,d.mode_count)));

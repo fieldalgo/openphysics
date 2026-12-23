@@ -16,6 +16,7 @@ import {W,words,PLATE,SHELL,SIDES,PLATE_SUPPORTS,MEMBRANE_SUPPORTS,COMPONENTS,SU
  removePointForce,switchUnits,treeRows,fieldOfPath,fieldsOf,componentsOf,fieldModel,autoScale,facetFrame,probeText,
  throughThickness,plyInterfaces,valueRows,laminateTables,estimateText,shown,siOf,offAxisFacet} from './workspace-shell.mjs';
 import {writeShellSession,readShellSession,sessionFileName,canonicalJson} from './workspace-shell-session.mjs';
+import {unchangedForm,unchangedFields} from './workspace-form.mjs';
 
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
 const POLL_MS=250,DEADLINE_MS=15*60*1000;
@@ -228,7 +229,7 @@ export function createShellView(ctx){
   return parts.join('');
  }
  function bindSettings(host){
-  const on=(sel,fn)=>host.querySelectorAll(sel).forEach(f=>f.onsubmit=ev=>{ev.preventDefault();fn(f,new FormData(f));});
+  const on=(sel,fn)=>host.querySelectorAll(sel).forEach(f=>f.onsubmit=ev=>{ev.preventDefault();if(!unchangedForm(f))fn(f,new FormData(f));});
   on('[data-shell-planform]',(f,d)=>edit(x=>setPlanform(x,{xmin:d.get('xmin'),xmax:d.get('xmax'),ymin:d.get('ymin'),ymax:d.get('ymax')})));
   on('[data-shell-cells]',(f,d)=>edit(x=>setCells(x,d.get('nx'),d.get('ny'))));
   on('[data-shell-surface]',(f,d)=>edit(x=>setSurface(x,d.get('type'),d.get('radius'))));
@@ -252,7 +253,7 @@ export function createShellView(ctx){
   const row=i=>host.querySelector(`[data-shell-ply="${i}"]`);
   const focusAfter=(attr,i)=>{requestAnimationFrame(()=>document.querySelector(`[${attr}="${i}"]`)?.focus());};
   host.querySelectorAll('[data-shell-ply-apply]').forEach(b=>b.onclick=()=>{const i=Number(b.dataset.shellPlyApply),r=row(i);
-   edit(x=>setLayer(x,i,{material:r.querySelector('[name=material]').value,thickness:r.querySelector('[name=thickness]').value,rotation:r.querySelector('[name=rotation]').value}));});
+   if(!unchangedFields(r))edit(x=>setLayer(x,i,{material:r.querySelector('[name=material]').value,thickness:r.querySelector('[name=thickness]').value,rotation:r.querySelector('[name=rotation]').value}));});
   host.querySelectorAll('[data-shell-ply-up]').forEach(b=>b.onclick=()=>{const i=Number(b.dataset.shellPlyUp);edit(x=>moveLayer(x,i,-1),words('ply_moved',{from:i+1,to:i}));focusAfter('data-shell-ply-up',Math.max(0,i-1));});
   host.querySelectorAll('[data-shell-ply-down]').forEach(b=>b.onclick=()=>{const i=Number(b.dataset.shellPlyDown);edit(x=>moveLayer(x,i,1),words('ply_moved',{from:i+1,to:i+2}));focusAfter('data-shell-ply-down',i+1);});
   host.querySelectorAll('[data-shell-ply-add]').forEach(b=>b.onclick=()=>{const i=Number(b.dataset.shellPlyAdd);edit(x=>addLayer(x,i),words('ply_added',{n:i+2}));focusAfter('data-shell-ply-add',i+1);});
