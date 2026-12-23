@@ -351,6 +351,11 @@ def _history(spec):
     return waveform(spec)
 
 
+def _load_components(value):
+    """The vector of a load, without its history."""
+    return [float(v) for v in (value["value"] if _is_load(value) else value)]
+
+
 def _vector_load(value):
     """A load as the engine takes it: a list of three floats, or callable(points, t) -> (3,)."""
     if not _is_load(value):
@@ -482,6 +487,10 @@ def explicit_inputs(doc, mesh, built):
         where = (f"{path}.contact" if entry is not None else f"{path}.traction.{key}")
         if not len(thermal3d_natural.selection_faces(doc, mesh, built, key)):
             _refuse("selects no mesh face", where, "E-SELECTION-UNKNOWN")
+    m3.refuse_held_loads(path, {("traction", k): thermal3d_natural.selection_faces(doc, mesh, built, k) for k in traction},
+                         {("traction", k): _load_components(v) for k, v in traction.items()}, {**(pd or {}), **(pv or {})}, by_key,
+                         {k: thermal3d_natural.face_keys(thermal3d_natural.selection_faces(doc, mesh, built, k)) for k in by_key},
+                         own_faces=True)
     run_mesh, tags = _with_face_tags(doc, mesh, built, list(traction) + [e["boundary"] for e in contact.values()])
     materials = doc.si["materials"]
     table = t3._region_materials(doc, mesh)

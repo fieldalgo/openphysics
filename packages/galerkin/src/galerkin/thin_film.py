@@ -31,7 +31,7 @@ from scipy.sparse import coo_matrix, diags
 from scipy.sparse.csgraph import connected_components
 from scipy.sparse.linalg import splu
 
-from .mesh import Mesh
+from .mesh import Mesh, refuse_untagged
 from .core.checks import readonly_copy
 from ._public import ResultSurface, refuse_tagged_text, refuse_text
 
@@ -189,6 +189,7 @@ def _corner_field(mesh, value, name):
             raise ValueError(f"{name} is a region table but the mesh has no named regions")
         if set(value) != set(mesh.region_names):
             raise ValueError(f"{name} must name every region of the mesh: {sorted(mesh.region_names)}")
+        refuse_untagged(mesh.regions)
         out = np.empty((mesh.num_triangles, 3))
         for index, region in enumerate(mesh.region_names):
             chosen = mesh.regions == index

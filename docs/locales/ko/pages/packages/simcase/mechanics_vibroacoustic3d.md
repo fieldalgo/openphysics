@@ -67,7 +67,7 @@ result.maximum_pressure_amplitude        # (2,) Pa, 절점에 대한 최대 |p|
 
 경계 이름은 `layers` 더미의 옆면처럼 두 매질에 걸칠 수 있습니다. 고체 키는 그 경계의 고체 사면체 면을, 유체 키는 유체
 사면체 면을 씁니다. 키의 매질에 면이 없는 이름은 그 키의 경로에서 거부합니다("has no face on a fluid region"). 경계 하나에는
-음향 조건 하나만 줍니다. 같은 메시 면에 하중이나 조건이 둘이면 거부합니다. 태그 없는 고체 면은 견인력이 없고 태그 없는 유체
+음향 조건 하나만 줍니다. 같은 메시 면에 하중이나 조건이 둘이면 거부하고, 지지가 잡은 면의 그 성분 하중도 거부합니다. 태그 없는 고체 면은 견인력이 없고 태그 없는 유체
 면은 강벽입니다. 문서에는 구동이 있어야 합니다: 고체 하중, 법선 속도, 0이 아닌 지정 압력 중 하나(`physics.<name>`에서
 `E-KEY-MISSING`). 0 Hz는 거부합니다(유체에는 정적 응답이 없음). `prescribed_displacement`, `gravitational_acceleration`,
 `force`, `absolute_pressure`, `mode_count`, `plane`, 항목 위의 재료 키, 모든 열 키는 이름으로 거부합니다.
