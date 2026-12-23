@@ -220,6 +220,7 @@ def size_refusal(doc: dict, nodes: int) -> str | None:
 def child(doc: dict, component: str, workdir: str, conn) -> None:
     """The solve child: read the kept mesh back, solve, write the history and the summary."""
     out = Path(workdir)
+    answers = run_kinds.for_document(doc).answers
     try:
         with np.load(out / MESH, allow_pickle=False) as f:
             arrays = {k: f[k] for k in f.files}
@@ -227,12 +228,21 @@ def child(doc: dict, component: str, workdir: str, conn) -> None:
         conn.send(("step", "solving"))
         result = run_kinds.for_document(doc).solver(Document.from_dict(copy.deepcopy(doc)), mesh, verbose=False)
         conn.send(("step", "writing"))
+        if answers is not None:                     # the kind's own files (thermoelectric3d_runs)
+            answers.write(result, out)
+            conn.send(("done", None))
+            return
         for name, value in (("time", result.time), ("temperature", result.temperature),
                             ("stored_heat", result.stored_heat)):
             np.save(out / f"{name}.npy", np.asarray(value, dtype=np.float64), allow_pickle=False)
         (out / SUMMARY).write_text(reader.dumps(result.summary(), ensure_ascii=True, allow_nan=False), encoding="utf-8")
         conn.send(("done", None))
     except (DocumentError, GeometryError) as exc:
+        if answers is not None and isinstance(exc, DocumentError):
+            from .wave3d_common import refusal
+            words, code, path = refusal(exc)
+            conn.send(("error", {"message": answers.studio_words(doc, words), "code": code, "path": path}))
+            return
         conn.send(("error", {"message": str(exc), "code": getattr(exc, "code", None)}))
     except ValueError as exc:
         conn.send(("error", {"message": str(exc), "code": None, "value_error": True}))
@@ -251,6 +261,7 @@ class Held:
     temperature: np.ndarray = field(repr=False)
     stored_heat: np.ndarray = field(repr=False)
     summary: dict = field(repr=False)
+    HELD_TIMES = True                           # answers at study times (heat3d_runs)
 
     @property
     def nbytes(self) -> int:
