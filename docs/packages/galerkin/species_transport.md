@@ -211,6 +211,11 @@ the judged runs; that change is post hoc and is reported here.
 - **No clipping of consumption:** a zero-order consumption (forward order 0 in a reactant) proceeds at its full rate
   at any concentration, so the concentration can go far below 0 (c = −49 mol/m^3 in the review's case). Nothing
   stops it at 0. Give the reactant order 1 or more where it can run out, and check `minimum_concentration`.
+- **Rates below zero:** a power `c^a` is continued oddly, `c |c|^(a-1)` (odd integer orders are `c^a` already), so a
+  negative concentration is not consumed further. With `c^2`, 2A → 0 from c = −0.1 in a closed box fell to −0.125 at
+  t = 1 instead of −0.083 (independent review, 2026-12-23). A result whose concentration falls below
+  −`NEGATIVE_CONCENTRATION_TOLERANCE` (1e-3) of its largest |c| warns with `NegativeConcentrationWarning`, naming the
+  species and its minimum (over every output state of a transient run); nothing is clipped.
 - **Values are not checked for sign:** a negative prescribed, bulk or initial concentration is accepted (for
   manufactured solutions and deviation variables).
 - **Orders:** `forward_orders` (and `reverse_orders`) replace all the default orders of that direction. A species
