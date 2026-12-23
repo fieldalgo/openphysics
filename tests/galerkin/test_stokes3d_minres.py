@@ -211,38 +211,15 @@ def system_of(mesh, kwargs):
     return sp.bmat(blocks, format="csc"), np.concatenate(rhs), free, enclosed, problem
 
 
-def direct_with_factor(mesh, kwargs):
-    """(the direct result, its [(matrix, options, factor)]): the factorizations solve_stokes_3d made, unchanged."""
-    made = []
-
-    def recorded(matrix, **options):
-        made.append((matrix, options, splu(matrix, **options)))
-        return made[-1][2]
-
-    with pytest.MonkeyPatch.context() as patch:
-        patch.setattr(stokes3d, "splu", recorded)
-        return solve_stokes_3d(mesh, **kwargs), made
-
-
-def factor_of(K, made):
-    """splu(K): the direct solve's own factor when it factored this very matrix (equal to the bit) with SciPy's
-    default ordering, which is the same factorization; a new one otherwise."""
-    for matrix, options, lu in made:
-        if options == {"permc_spec": "COLAMD"} and matrix.shape == K.shape and all(
-                np.array_equal(getattr(matrix, part), getattr(K, part)) for part in ("indptr", "indices", "data")):
-            return lu
-    return splu(K)
-
-
 def compare(name, record=None):
     mesh, kwargs = {**CASES, **NEW_CASES}[name]()
-    direct, made = direct_with_factor(mesh, kwargs)
+    direct = solve_stokes_3d(mesh, **kwargs)
     K, b, free, enclosed, problem = system_of(mesh, kwargs)
-    lu = factor_of(K, made)
+    lu = splu(K)  # the direct solve's own factor is of its scaled system
     inverse = LinearOperator(K.shape, matvec=lu.solve, rmatvec=lambda y: lu.solve(y, trans="T"), dtype=float)
     np.random.seed(0)  # onenormest draws its starting vectors from numpy's global generator
     kappa = float(onenormest(K)*onenormest(inverse))
-    del inverse, lu, made  # the factor's memory, before MINRES
+    del inverse, lu  # the factor's memory, before MINRES
     iterate = solve_stokes_3d(mesh, solver="minres", relative_tolerance=TOLERANCE, **kwargs)
     last = dict(iterative.LAST)
     x_it = np.concatenate([iterate.velocity.ravel()[free], iterate.pressure] + ([np.zeros(1)] if enclosed else []))
