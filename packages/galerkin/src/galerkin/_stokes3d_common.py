@@ -247,10 +247,33 @@ def quadratic(mesh, caller):
     return mesh
 
 
+TANGENTIAL_PART = 1e-3            # a free component c with |n_c| up to this lies in the face (as galerkin.rans)
+
+
+def normal_velocity_held(mesh, keys, n2):
+    """Whether the normal velocity is held on every exterior face: at each face's P2 nodes every component with a
+    part |n_c| > TANGENTIAL_PART along the face normal n is prescribed. No traction then fixes the pressure, which
+    needs the zero-mean gauge: slip walls (the normal component held, the tangential ones free) on every face as
+    much as velocity prescribed everywhere. Until 2026-12-23 only the second counted, so a box with slip walls on
+    every face had a pressure of arbitrary level."""
+    linear = mesh.linear_mesh
+    corners = linear.outward_boundary_faces()
+    lifted = mesh.lift_faces(corners)
+    nodes = np.asarray(linear.nodes, dtype=float)
+    normal = np.cross(nodes[corners[:, 1]] - nodes[corners[:, 0]], nodes[corners[:, 2]] - nodes[corners[:, 0]])
+    normal /= np.linalg.norm(normal, axis=1)[:, None]
+    held = np.zeros(3 * n2, dtype=bool)
+    held[keys] = True
+    held = held.reshape(n2, 3)
+    needed = np.abs(normal) > TANGENTIAL_PART                                     # (F, 3)
+    return bool(np.all(held[lifted] | ~needed[:, None, :]))
+
+
 class Setup:
     """The assembled Stokes problem with its prescribed velocities: ``u`` holds the prescribed values (zero
     elsewhere), ``keys`` the prescribed and ``free`` the free velocity components (node-major), ``enclosed`` whether
-    every component is prescribed on the whole boundary (zero-mean pressure), ``load`` the body and traction load."""
+    the normal velocity is held on the whole boundary (zero-mean pressure; ``normal_velocity_held``), ``load`` the
+    body and traction load."""
 
     def __init__(self, mesh, dynamic_viscosity, prescribed_velocity, traction, body_force_density):
         problem = Problem(mesh, viscosity(mesh, dynamic_viscosity))
@@ -267,8 +290,7 @@ class Setup:
         u = np.zeros(3*problem.n2)
         u[keys] = [held[k] for k in keys.tolist()]
         free = np.setdiff1d(np.arange(3*problem.n2), keys)
-        exterior = np.unique(mesh.lift_faces(mesh.linear_mesh.outward_boundary_faces()))
-        enclosed = bool(np.all(full[exterior]))
+        enclosed = normal_velocity_held(mesh, keys, problem.n2)
         if enclosed:
             flux = net_flux(problem, mesh.lift_faces(mesh.linear_mesh.outward_boundary_faces()), u)
             if flux:
