@@ -77,9 +77,32 @@ triangle. Rotations β do not enter K_σ (a term of size (h/wavelength)²), and 
 moments and shear forces of the prestress: a prestress dominated by bending is outside this
 model.
 
-With θ = 1/λ the solver takes the largest |θ| of −K_σ x = θ K x in growing sets, up to 256, and
+With θ = 1/λ a first short run takes the largest |θ| of −K_σ x = θ K x. The factors of a compressed shell crowd
+together, more so on fine meshes, and such a run then stalls; the solver moves beside the lowest factor (shift and
+invert) instead. **Either way the factors are counted:** the negative pivots of K + λK_σ are as many as the factors
+between 0 and λ, and that count, taken just above the last factor returned, must agree. The factor of the reversed load is
+counted in the same way. When a count cannot be confirmed, a search from zero load in growing sets, up to 256,
 accepts a positive θ above the smallest |θ| of its set. A prestress that is nowhere compressive
 is refused at once. The model is scaled as for the [frequencies](plate_shell_modes.md#method).
+
+## Speed
+
+Times for a published long cylinder (R = 2.54 m, L = 20.32 m, t = 6.35 mm, axial compression, one eighth, one mode), one
+thread. Before 2026-12-23 the solver searched from zero load only, with a factorization that filled in five to six times as much.
+
+| Triangles | Unknowns | Before | Now | Solves before → now |
+|---|---|---|---|---|
+| 1,312 | 13,735 | 8.4 s | 4 s | 311 → 172 |
+| 5,184 | 54,351 | 84 s, 1.9 GB | 19 s | 619 → 173 |
+| 20,864 | 218,909 | about 29 min, 9.2 GB or more | 2 min 41 s, 4.3 GB | not counted |
+
+Factors that lie well apart, as those of a plate do, gain less; the longest plate of the tests takes 19 s where it took 16 s,
+because the count needs a second factorization. The frequencies use the same order of factorization: three modes of a panel of
+8,192 shell triangles take 26 s and 1.3 GB, before 67 s and 2.0 GB.
+
+The answers changed in the last digits: over all test cases, load factors by at most 7.4e-10, frequencies by 4.3e-10 and
+the shapes of separate modes by 2.6e-7 (up to their sign). A mode whose largest value occurs with both signs may come out with
+the opposite sign.
 
 ## Validation
 
