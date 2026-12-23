@@ -1828,7 +1828,8 @@ Joule 애플리케이션에서 기다립니다. 실행 취소는 진행 중인 �
   - 기계: 토크, 권선마다 쇄교 자속·전류·전압·유도 전압, 손실, 에너지;
   - 훑기: 각도에 대한 공에너지.
 
-  **Values**는 끝 값을 줍니다. 토크는 엔진의 메시 방향 오프셋이 있는 Arkkio 띠 공식이며, 페이지가 그렇게 말합니다.
+  **Values**는 끝 값을 줍니다. 토크는 Arkkio 띠 공식이며, 기계의
+  [칸의 대각선](em_rotating_machine2d.md#칸의-대각선) 때문에 메시 방향 오프셋이 있으면 페이지가 그렇게 말합니다.
 - **세션.** **Save session**은 실행을 최대 넷까지 담아 `{format: "openphysics-studio-session", version: 2,
   application: "magnetics2d", document, runs}`를 쓰고, **Open session**은 그것을 다시 읽습니다. 기록의 종류를
   실행하지 않는 Studio는 그 세션을 자기 말로 거부합니다. 이 릴리스에서 이 세션은 프로젝트 파일에 들어가지 않습니다.

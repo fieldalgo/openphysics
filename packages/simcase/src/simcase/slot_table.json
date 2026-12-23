@@ -43,6 +43,7 @@
 {"forms": ["OBJECT"], "kind": "structural", "pattern": "geometry<machine>.machine", "required": true},
 {"forms": ["BC"], "kind": "quantity", "pattern": "geometry<machine>.machine.angular_divisions", "quantity": "layer_division_count", "required": true},
 {"forms": ["QS", "AV"], "kind": "quantity", "pattern": "geometry<machine>.machine.axial_length", "quantity": "length", "required": true},
+{"default": "alternating", "default_reason": "a mesh cut in one direction only gives a symmetric machine a false torque", "kind": "enum", "pattern": "geometry<machine>.machine.cell_diagonals", "values": ["alternating", "one_direction"]},
 {"kind": "length_unit", "pattern": "geometry<machine>.machine.length_unit", "required": true},
 {"forms": ["OBJECT"], "kind": "structural", "pattern": "geometry<machine>.machine.rotor", "required": true},
 {"forms": ["LIST"], "kind": "structural", "pattern": "geometry<machine>.machine.rotor.layers", "required": true},
