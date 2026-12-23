@@ -160,13 +160,15 @@ export function historySvg(h,{width=320,height=150}={}){
   `<text x="${width/2}" y="${height-4}" font-size="10" text-anchor="middle">step (1…${n})</text></svg>`;
 }
 
-/** The helpers an adapter's settingsOf writes its forms with ({esc, input, select, form, refusedAt}); ``refusal(row)``
+/** The helpers an adapter's settingsOf writes its forms with ({esc, input, select, form, more, refusedAt}); ``refusal(row)``
  * gives the refusal's words shown at a row, or null. Exported so that a test drives each adapter's real forms. */
 export function settingsHelpers(refusal=()=>null){
  return {esc,
   input:(name,label,value,extra='')=>`<label>${esc(label)} <input name="${esc(name)}" value="${esc(value??'')}" spellcheck="false" aria-label="${esc(label)}"${extra}></label>`,
   select:(name,label,options,value)=>`<label>${esc(label)} <select name="${esc(name)}" aria-label="${esc(label)}">${options.map(([v,t])=>`<option value="${esc(v)}"${v===value?' selected':''}>${esc(t)}</option>`).join('')}</select></label>`,
   form:(attr,legend,body)=>`<form ${attr}><fieldset><legend>${esc(legend)}</legend>${body}<button type="submit">Apply</button></fieldset></form>`,
+  // optional fields behind one line, closed unless `open` (a value or a refusal is inside); its fields are part of the form either way
+  more:(title,html,open=false)=>`<details class="p2d-more"${open?' open':''}><summary>${esc(title)}</summary>${html}</details>`,
   refusedAt:row=>{const detail=refusal(row);return detail?`<p class="m3-refused p2d-refused" role="alert" data-p2d-refused="${esc(row)}">${esc(detail)}</p>`:'';}};
 }
 
