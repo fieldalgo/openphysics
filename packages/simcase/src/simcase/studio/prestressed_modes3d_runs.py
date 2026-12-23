@@ -95,6 +95,9 @@ class Held:
     arrays: dict = field(repr=False)
     summary: dict = field(repr=False)
 
+    #: the study times of a dropped run (``Heat3DRuns._hold``): none
+    time = np.zeros(0)
+
     def __getattr__(self, name):
         arrays = self.__dict__.get("arrays") or {}
         if name in arrays:
