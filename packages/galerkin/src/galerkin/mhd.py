@@ -31,6 +31,8 @@ from .mesh import Mesh
 __all__ = ["MhdConvergenceError", "MhdFlowResult", "MhdLayerWarning", "solve_mhd_flow"]
 
 MAX_UNKNOWNS = 500_000
+#: a part of the field, in the plane or normal to it, up to this fraction of its largest component is rounding
+ROUNDING = 1e-12
 
 
 @dataclass(frozen=True)
@@ -117,7 +119,10 @@ def _flow_system(problem, start):
 
 def _layers(mesh, problem, field, conductivity):
     """The layer counts of the walls, at rest or sliding along themselves, for the part of the field in the plane or,
-    without one, for the gradient of the part normal to it: that of its linear interpolant in the cell at the wall."""
+    without one, for the gradient of the part normal to it: that of its linear interpolant in the cell at the wall.
+
+    ``field`` is a callback of (..., 2) points.
+    """
     p = np.asarray(mesh.nodes)
     dofs = np.array([(a, b, problem.space.edge_dof[(min(a, b), max(a, b))]) for a, b in problem.exterior.tolist()])
     dofs = dofs[np.isin(dofs, problem.fixed).all(axis=1)]
@@ -135,9 +140,9 @@ def _layers(mesh, problem, field, conductivity):
     owner = table.owner[faces]
     b, gradient = np.zeros((0, 2)), None
     if len(edges):
-        b = _field(field, p[edges].mean(axis=1))[:, :2]
+        b = field(p[edges].mean(axis=1))[:, :2]
         corners = p[problem.t[owner]]
-        samples = _field(field, corners)
+        samples = field(corners)
         if not np.any(samples[..., :2]):
             z = samples[..., 2]
             gradient = np.linalg.solve(corners[:, 1:]-corners[:, :1], (z[:, 1:]-z[:, :1])[..., None])[..., 0]
@@ -168,6 +173,13 @@ def _solve(mesh, *, mass_density, dynamic_viscosity, electrical_conductivity, ma
     problem = _flow.NavierStokes(mesh, mass_density, dynamic_viscosity, prescribed_velocity, traction,
                                   body_force_density)
     field = _field(magnetic_flux_density, problem.points)
+    size = [float(np.max(abs(field[..., k]))) for k in range(3)]
+    plane_part = max(size[:2]) > ROUNDING*max(size)
+    keep = np.array([plane_part, plane_part, size[2] > ROUNDING*max(size)], dtype=float)
+
+    def used(points):
+        return _field(magnetic_flux_density, points)*keep
+    field = field*keep
     in_plane, normal = bool(np.any(field[..., :2])), bool(np.any(field[..., 2]))
     if in_plane and normal:
         raise ValueError("magnetic_flux_density must lie in the plane or be normal to it: with both, the current "
@@ -211,7 +223,7 @@ def _solve(mesh, *, mass_density, dynamic_viscosity, electrical_conductivity, ma
     unknowns = 2*problem.n2+problem.n1+electric.trace_size
     if unknowns > MAX_UNKNOWNS:
         raise ValueError(f"the system has {unknowns} unknowns, above the direct-solve limit of {MAX_UNKNOWNS}")
-    layers = _layers(mesh, problem, magnetic_flux_density, conductivity)
+    layers = _layers(mesh, problem, used, conductivity)
     try:
         solution = solve_coupled(flow, electric, initial_velocity=start)
     except (ValueError, MhdConvergenceError):
@@ -231,7 +243,8 @@ def solve_mhd_flow(mesh, *, mass_density, dynamic_viscosity, electrical_conducti
         in ``galerkin.navier_stokes.solve_navier_stokes``. The Lorentz force is added by the solver.
     electrical_conductivity: S/m, a scalar or an exact region table, >= 0.
     magnetic_flux_density: (Bx, By, Bz) in T, or a callback(x, y) -> (..., 3): in the plane (Bz = 0) or normal to it
-        (Bx = By = 0). Its divergence and curl are not checked.
+        (Bx = By = 0); the smaller of the two parts is left out where it is at most 1e-12 of the largest component. Its
+        divergence and curl are not checked.
     spanwise_electric_field: with a field in the plane, the electric field out of the plane in V/m, 0 where the current
         returns through perfect conductors far away; None (the default) finds the field without net current.
     prescribed_electric_potential, floating_electrodes: with a field normal to the plane, {edge tag: V} (or a callback
