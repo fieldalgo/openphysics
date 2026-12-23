@@ -1,0 +1,150 @@
+# Peak response of a 3D component to a design spectrum (`mechanics.response_spectrum3d`)
+
+**English** | [한국어](../../locales/ko/pages/packages/simcase/mechanics_response_spectrum3d.md)
+
+[Documentation home](../../README.md)
+
+`mechanics.response_spectrum3d` estimates the peak displacement, stress, support reaction and base shear of
+one supported `3d` component whose supports are shaken by an earthquake or a shock, given as a design response
+spectrum. The lowest natural modes each respond with the spectrum value at their frequency, and the modal
+peaks are combined by SRSS or CQC. The solve is
+[`galerkin.response_spectrum3d.solve_response_spectrum_3d`](../galerkin/response_spectrum3d.md), which holds
+the method and its limits. Geometry, mesh routes, boundary names, supports and materials are those of
+[`mechanics.modes3d`](mechanics_modes3d.md). Studio does not open this type.
+
+```json
+{
+  "openphysics": "0.3",
+  "name": "Cantilever, response spectrum",
+  "geometry": {"version": 1, "components": {"beam": {
+    "dimension": "3d", "length_unit": "mm",
+    "domain": {"xmin": 0, "xmax": 1000, "ymin": 0, "ymax": 50, "zmin": 0, "zmax": 100},
+    "background": {"material": "steel"}}}},
+  "materials": {"steel": {"youngs_modulus": "200 GPa", "poisson_ratio": 0.3, "mass_density": "7800 kg/m^3"}},
+  "physics": {"quake": {
+    "type": "mechanics.response_spectrum3d",
+    "supports": {"x0": "fixed"},
+    "excitation_direction": [0, 1, 0],
+    "design_spectrum": {
+      "modal_damping_ratio": 0.05,
+      "period": {"unit": "s", "values": [0.0001, 0.03, 0.1, 0.5, 4.0]},
+      "spectral_acceleration": {"unit": "m/s^2", "values": [3.0, 3.0, 7.5, 7.5, 0.9]}},
+    "mode_count": 8,
+    "combination": "cqc",
+    "zero_period_acceleration": "3 m/s^2"}},
+  "mesh": {"element_size": "25 mm"}
+}
+```
+
+```sh
+python -m simcase example response_spectrum_cantilever > cantilever.json
+python -m simcase run cantilever.json
+```
+
+```python
+from simcase import Document, run
+result = run(Document.load("cantilever.json"))
+result.frequency                          # (8,) Hz
+result.cumulative_effective_mass_ratio    # (8,) share of the mass the modes carry
+result.displacement                       # (N, 3) m, combined peaks, relative to the base
+result.base_shear                         # (3,) N
+```
+
+The spectrum values are for illustration only.
+
+## Keys
+
+| Key | Meaning |
+|---|---|
+| `materials.<m>.youngs_modulus`, `.poisson_ratio`, `.mass_density` | as in `mechanics.modes3d` |
+| `physics.<name>.supports` | required: `{boundary: "fixed" \| "roller"}`; every held component moves with the base |
+| `physics.<name>.mode_count` | required: how many of the lowest modes, 1 to 100 |
+| `physics.<name>.excitation_direction` | required: three bare numbers, the direction the base moves in; normalized |
+| `physics.<name>.design_spectrum.modal_damping_ratio` | required: the damping the spectrum was made for, between 0 and 1; every mode is taken at it |
+| `physics.<name>.design_spectrum.frequency` or `.period` | exactly one: at least two breakpoints, strictly increasing and above 0, `{"unit": "Hz", "values": […]}` or `{"unit": "s", …}` |
+| `physics.<name>.design_spectrum.spectral_acceleration` or `.spectral_displacement` | exactly one: the pseudo-acceleration Sa or the displacement Sd at each breakpoint, above 0 |
+| `physics.<name>.combination` | required: `"cqc"` or `"srss"` |
+| `physics.<name>.zero_period_acceleration` | optional, such as `"3 m/s^2"`: adds the static response of the mass the modes leave out. Absent: no correction |
+| `physics.<name>.accept` | `{"W-MODES-INCOMPLETE": "reason"}`: acknowledges the warning below |
+| `mesh.element_size` | required |
+
+Between breakpoints the spectrum is a straight line on log-log axes. It is not extended: a mode outside the
+breakpoints is refused after the eigenvalue solve (`E-DOMAIN` at `design_spectrum`), with the mode's number
+and frequency.
+
+The keys are checked before any solve. Both or neither of a pair, lists of different lengths, a zero
+direction and a damping ratio of 0 or 1 are refused at their path. Loads (`traction`, `gauge_pressure`,
+`body_force_density`, …) are refused by name: the type shakes the supports and takes no load on the body. So
+are the spectrum's keys written outside `design_spectrum`, Rayleigh damping, a power spectral density and
+`element_order`.
+
+**Too few modes.** When the modes carry less than 90 % of the total mass and there is no
+`zero_period_acceleration`, the run warns with `W-MODES-INCOMPLETE`: the peaks can be too small. Ask more
+modes or give the zero-period acceleration. With `--strict` the unacknowledged warning gives exit code 3.
+The total mass includes the mass at the supports, which no mode carries, so a coarse mesh lowers the share.
+
+## Results
+
+The result format is `mechanics.response_spectrum3d-result-v1`, layout
+`response-spectrum3d-p1-node-tet-regions-v1`. `fields.npz` holds the mesh, the held components and every
+array of the engine's result, unchanged. The names are the engine's, except `frequency` (`natural_frequency`)
+and the `missing_mass_` arrays (`residual_`):
+
+- per mode: `frequency`, `participation_factor`, `effective_mass`, `effective_mass_ratio`,
+  `cumulative_effective_mass_ratio`, `spectral_acceleration`, `modal_coordinate`, `modal_displacement`
+  (n, N, 3), `modal_stress` (n, T, 3, 3), `modal_reaction_force` (n, N, 3), `modal_base_shear` (n, 3);
+- combined: `displacement` (N, 3), `stress` (T, 3, 3), `reaction_force` (N, 3), `base_shear` (3,);
+- with a zero-period acceleration, the missing-mass part `missing_mass_displacement`, `missing_mass_stress`,
+  `missing_mass_reaction_force`, `missing_mass_base_shear`.
+
+`summary.json` has the envelope, field maps, route, regions, materials, mesh and supports of the 3D mechanics
+types, the spectrum and choices as read, and:
+
+| Summary key | Meaning |
+|---|---|
+| `modes` | per mode: frequency, participation factor, effective mass and its ratio, the cumulative ratio, Sa |
+| `total_mass`, `all_mode_effective_mass`, `missing_mass` | kg: the body, what every mode together would carry, and the part of it the modes leave out |
+| `peak_displacement_by_axis` | per axis: the largest combined displacement, its node and position |
+| `base_shear` | N, per axis |
+
+The combined values are peaks without a sign, taken component by component. They do not happen together, so no
+displacement norm and no von Mises stress is formed from them.
+
+A run and the direct engine call on the same mesh give identical arrays.
+`simcase.solve_response_spectrum3d(doc, mesh)` solves on an existing mesh or its read-back, and
+`simcase.check_response_spectrum3d` refuses what `run` refuses before the solve. Export to other formats
+refuses this layout; read `fields.npz`.
+
+## Validation
+
+`tests/simcase/test_mechanics_response_spectrum3d.py` holds the checks fixed before implementation
+(2026-12-23). Measured on Linux, Python 3.12, one OpenBLAS thread, with the Haswell and SkylakeX kernels; both
+give the same verdicts. All are met.
+
+| Check | Case | Threshold | Measured |
+|---|---|---|---|
+| B1–B3 | The example through `simcase.run`, on an existing mesh, on its read-back and as saved, against `solve_response_spectrum_3d` called with SI inputs written in the test | every array identical, with dtype and shape | identical |
+| RS1 | Peaks combined in the test from the modes of a `mechanics.modes3d` document: its own consistent mass matrix, participation factors, log-log spectrum, SRSS and CQC double sum | 1e-9 of the largest value | ≤ 2.8e-15 |
+| RS2 | Effective-mass ratios of the first three bending modes of the beam (ν = 0) at 12.5 mm, against Euler–Bernoulli 0.6131, 0.1883, 0.0647 | 0.5, 1.5, 2.5 % | 0.06, 0.38, 1.16 % |
+| RS3 | Mode 1 of RS2 at 50, 25, 12.5 mm | the error's size falls | −0.51, −0.20, +0.06 % |
+| U1 | The example in m, Pa, ms and mm/s² | 1e-9 | identical |
+| W1 | Less than 90 % of the mass, with and without the correction, and more than 90 % | the warning only without the correction and below 90 % | passes |
+
+RS3's error changes sign at the finest mesh: the solid is not the beam (L/h = 20), so its limit is not
+exactly zero. Eight deliberate mistakes each make the test file fail: the period read as a frequency, Sd read
+as Sa, the combination, the zero-period acceleration, the direction or the damping ignored, and the warning
+given always or never.
+
+The engine's own validation, with the one registered criterion it misses, is in
+[Response spectrum analysis](../galerkin/response_spectrum3d.md#validation).
+
+## Limitations
+
+- One direction per document. Combine directions yourself (SRSS or 100-30-30).
+- One damping ratio, that of the spectrum. No building-code spectrum shapes: give the breakpoints.
+- Linear tetrahedra are stiff in bending; see the [measurements of
+  `mechanics.modes3d`](mechanics_modes3d.md#limitations). Stresses near supports converge slowly.
+- The size bound is 100,000 displacement unknowns, and 50,000,000 values in the per-mode arrays.
+- Parts a few micrometres across: the eigenvalue solve converges less well than on larger parts.
+- Headless only: Studio does not open this type. No multiphysics coupling.
+- Verified on Linux.

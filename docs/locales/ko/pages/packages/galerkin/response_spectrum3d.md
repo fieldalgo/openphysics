@@ -170,6 +170,7 @@ Euler–Bernoulli 모드와 비교한다. 그 유효 질량 비율은 0.6131, 0.
 - 건축 기준 스펙트럼 모양이 없으니 꺾임점을 준다.
 - P1 사면체뿐이다. 지지부 근처 굽힘 응력은 느리게 수렴한다.
 - 조합한 von Mises·주응력이 없다.
-- simcase 문서와 Studio에서는 쓸 수 없다.
+- Studio에서는 쓸 수 없다. simcase 문서에서는
+  [`mechanics.response_spectrum3d`](../simcase/mechanics_response_spectrum3d.md)이다.
 - 시간 이력 해석이 없다.
 - Linux에서만 확인했다.
