@@ -281,3 +281,17 @@ def test_the_log_the_summary_and_the_files(grew, table, tmp_path):
         assert added == set(crack_life.FIELDS)                 # and everything else is of the document's own length
         for name, value in table[1][0].arrays().items():
             assert np.array_equal(f[name], value, equal_nan=True), name
+
+
+def test_a_warning_at_another_length_is_told(monkeypatch):
+    """Every mesh of the strip but the first is told to disagree between its tubes."""
+    seen, own = [], c3.Crack3DRunResult._own_warnings
+
+    def warned(self):
+        seen.append(self)
+        return own(self) + ([] if len(seen) == 1 else ["K differs by 7 % between the integration tubes"])
+    monkeypatch.setattr(c3.Crack3DRunResult, "_own_warnings", warned)
+    result = run(grown(strip()), verbose=False)
+    assert result.warnings == ["at 2 of the 2 other crack sizes solved for the growth: K differs by 7 % between the "
+                               "integration tubes"]
+    assert result.summary()["warnings"] == result.warnings and "other crack sizes" in result.log[-1]
