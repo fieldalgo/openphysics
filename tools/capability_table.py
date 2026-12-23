@@ -246,7 +246,7 @@ ROWS: tuple[Row, ...] = (
     Row("structures", "Assembly modes from reduced parts (Craig–Bampton)", "축소한 부품을 결합한 모드(Craig–Bampton)",
         ("substructuring3d",), (), "3D", "modal", "linear", G + "substructuring3d.md#validation"),
     Row("structures", "State-space model of a vibrating part, and joining of parts", "진동하는 부품의 상태 공간 모델과 부품 결합",
-        ("structural_state_space3d",), (), "3D", "transient, frequency", "linear", G + "structural_state_space3d.md#validation"),
+        ("structural_state_space3d",), ("mechanics.state_space3d",), "3D", "transient, frequency", "linear", S + "state_space3d.md#validation"),
     Row("structures", "Random base vibration", "랜덤 기초 진동", ("random_vibration3d",), (),
         "3D", "frequency", "linear", G + "random_vibration3d.md#validation"),
     Row("structures", "Linear buckling", "선형 좌굴", ("buckling3d",), ("mechanics.buckling3d",),

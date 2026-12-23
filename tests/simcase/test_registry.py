@@ -62,6 +62,7 @@ BUILTIN = {
     "acoustics_thermoviscous2d": {"acoustics.thermoviscous2d"},
     "thermal.buoyant2d": {"thermal.buoyant2d"},
     "thermal.state_space3d": {"thermal.state_space3d"},
+    "mechanics.state_space3d": {"mechanics.state_space3d"},
     "em.modes2d": {"em.modes2d"},
 }
 
@@ -135,6 +136,7 @@ def test_stage_refusals_keep_their_messages():
                                      "acoustics.thermoviscous2d",
         "thermal.buoyant2d": "{stage} is not a buoyant flow stage; use run(document)",
         "thermal.state_space3d": "{stage} is an EM 2D stage; use run(document) for thermal.state_space3d",
+        "mechanics.state_space3d": "{stage} is an EM 2D stage; use run(document) for mechanics.state_space3d",
         "em.modes2d": None,
     }
     assert [k.name for k in registry.kinds() if k.fresh_output] == [
@@ -152,7 +154,8 @@ def test_stage_refusals_keep_their_messages():
         "thermal_phase_change2d",
         "species_transport2d", "phase_field_fracture2d", "thin_film2d", "fsi2d",
         "participating_radiation2d",
-        "acoustics_thermoviscous2d", "thermal.buoyant2d", "thermal.state_space3d"]
+        "acoustics_thermoviscous2d", "thermal.buoyant2d", "thermal.state_space3d",
+        "mechanics.state_space3d"]
 
 
 @pytest.mark.parametrize("types, kind", [
@@ -221,8 +224,8 @@ def test_unknown_type_error_lists_every_registered_type():
     # 66 until species.transport2d, 67 until mechanics.phase_field_fracture2d,
     # 68 until flow.thin_film2d, 69 until thermal.participating_radiation2d,
     # 70 until acoustics.thermoviscous2d, 71 until thermal.buoyant2d, 72 until the two fsi types,
-    # 74 until thermal.state_space3d
-    assert len(listed) == 75
+    # 74 until thermal.state_space3d and mechanics.state_space3d
+    assert len(listed) == 76
     with pytest.raises(DocumentError) as error:
         Document.from_dict(data)
     assert [(d.code, d.path) for d in error.value.diagnostics] == [("E-VALUE-FORM", "physics.em1.type")]
