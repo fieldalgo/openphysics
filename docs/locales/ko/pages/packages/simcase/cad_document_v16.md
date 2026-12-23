@@ -716,10 +716,12 @@ MiB당 3초, 한도가 더 긴 `--plc` 재생에도 이 값)이고 단위는 초
 
 **면 기하(초안).** Studio의 면 목록은 각 면의 곡면을 보이는데, 부품 응답의 면 표는 그것을 종류와 중심으로만 줍니다.
 조립체 응답의 행은 이미 `geometry`를 가집니다(버전 13 9절). 재생은 선택 `--face-geometry`(서버의 재생 요청 키
-`"face_geometry": true`, 서버가 넘김)를 받으며, 그러면 부품이나 조립체 응답의 모든 면 표 행이 바디의 좌표로 `geometry`를
-가집니다. 평면은 `{"point_mm", "normal"}`(바깥 단위 법선), 원기둥은 `{"axis_point_mm", "axis", "radius_mm"}`, 원뿔은
-`{"axis_point_mm", "axis"}`, 구는 `{"center_mm", "radius_mm"}`이며, 다른 면은 갖지 않습니다. 조립체 행은 버전 13이 주는
-`geometry`와 `placed_geometry`를 그대로 두고, 원기둥이면 둘 다에 `radius_mm`를, 구이면 둘 다에 구의 기하를 얻습니다.
+`"face_geometry": true`, 서버가 넘김)를 받으며, 그러면 부품이나 조립체 응답에서 평면, 원기둥, 원뿔, 구의 면 표 행이 바디의
+좌표로 `geometry`를 가집니다. 평면은 `{"point_mm", "normal"}`(면의 바깥 단위 법선), 원기둥은
+`{"axis_point_mm", "axis", "radius_mm"}`, 원뿔은 `{"axis_point_mm", "axis", "half_angle_deg"}`(축의 점은 버전 13처럼
+꼭대기), 구는 `{"center_mm", "radius_mm"}`이며, 다른 면의 행에는 `geometry`가 없습니다. 조립체 행은 버전 13이 주는
+`geometry`와 `placed_geometry`를 그대로 두고, 원기둥이면 둘 다에 `radius_mm`를, 원뿔이면 `half_angle_deg`를, 구이면 둘 다에
+구의 기하를 얻습니다. 같은 면에 대해 부품 행과 조립체 행은 같은 수를 줍니다.
 선택이 없으면 아무것도 바뀌지 않으므로 기록된 응답은 한 바이트도 다르지 않습니다. 이 선택은 문서의 일부가 아니며 메시 키에
 들어가지 않습니다.
 

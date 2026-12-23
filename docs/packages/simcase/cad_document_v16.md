@@ -806,12 +806,14 @@ of it change together, in one change.
 
 **Face geometry (draft).** Studio's face list shows each face's surface, which a part reply's face table gives only
 as its kind and centroid; an assembly reply's rows already carry `geometry` (version 13 section 9). A replay takes the
-option `--face-geometry` (the server's replay request key `"face_geometry": true`, passed on), and with it every
-face-table row of a part or an assembly reply carries `geometry` in the body's coordinates: a plane
-`{"point_mm", "normal"}` (the outward unit normal), a cylinder `{"axis_point_mm", "axis", "radius_mm"}`, a cone
-`{"axis_point_mm", "axis"}`, a sphere `{"center_mm", "radius_mm"}`; other faces carry none. An assembly row keeps its
-`geometry` and `placed_geometry` as version 13 gives them, and gains `radius_mm` in both for a cylinder and the
-sphere's geometry in both. Without the option nothing changes: no recorded reply differs by a byte. The option is not
+option `--face-geometry` (the server's replay request key `"face_geometry": true`, passed on), and with it each
+face-table row of a plane, cylinder, cone or sphere in a part or an assembly reply carries `geometry` in the body's
+coordinates: a plane `{"point_mm", "normal"}` (the face's outward unit normal), a cylinder
+`{"axis_point_mm", "axis", "radius_mm"}`, a cone `{"axis_point_mm", "axis", "half_angle_deg"}` (its axis point the
+apex, as version 13 gives it), a sphere `{"center_mm", "radius_mm"}`; a row of any other face has no `geometry`. An assembly row keeps its
+`geometry` and `placed_geometry` as version 13 gives them, and gains `radius_mm` in both for a cylinder,
+`half_angle_deg` for a cone and the sphere's geometry in both. Part and assembly rows give the same numbers for the
+same face. Without the option nothing changes: no recorded reply differs by a byte. The option is not
 part of the document and enters no mesh key.
 
 **Import preview (planned, Q11).** No request of its own: `--step-list` and `--iges-list` take an optional
