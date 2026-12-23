@@ -2886,6 +2886,18 @@ def validate_harmonic3d(doc) -> None:
     if not (traction or p.get("gauge_pressure") or p.get("body_force_density") is not None):
         _refuse(f"{path}: a harmonic response needs a load: give a traction, a gauge_pressure or a "
                 "body_force_density (each is the amplitude of an in-phase load)", path, "E-KEY-MISSING")
+    check_frequencies_and_damping(p, path)
+    named = held + [k for key in LOAD_KEYS for k in p.get(key) or {}]
+    support_notes(doc, plan, comp, named, path)
+    if doc.si["study"] != {"type": "single"}:
+        _refuse(f'study: {HARMONIC} supports only {{"type": "single"}} (list the frequencies in '
+                f'physics.<name>.frequency)', "study.type")
+    if doc.si["results"].get("plots"):
+        _refuse(f"results.plots: {HARMONIC} is headless; plots=true is not supported", "results.plots")
+
+
+def check_frequencies_and_damping(p, path) -> None:
+    """The frequencies and Rayleigh coefficients of an entry that answers at given frequencies."""
     where = f"{path}.frequency"
     f = harmonic_frequencies(p)
     if not 1 <= len(f) <= MAXIMUM_FREQUENCIES:
@@ -2897,13 +2909,6 @@ def validate_harmonic3d(doc) -> None:
     for key in DAMPING_KEYS:
         if p.get(key) is not None and not (p[key] >= 0 and math.isfinite(p[key])):
             _refuse(f"{path}.{key}: a damping coefficient is finite and at least 0", f"{path}.{key}", "E-DOMAIN")
-    named = held + [k for key in LOAD_KEYS for k in p.get(key) or {}]
-    support_notes(doc, plan, comp, named, path)
-    if doc.si["study"] != {"type": "single"}:
-        _refuse(f'study: {HARMONIC} supports only {{"type": "single"}} (list the frequencies in '
-                f'physics.<name>.frequency)', "study.type")
-    if doc.si["results"].get("plots"):
-        _refuse(f"results.plots: {HARMONIC} is headless; plots=true is not supported", "results.plots")
 
 
 def harmonic_inputs(doc, mesh, fixed):
