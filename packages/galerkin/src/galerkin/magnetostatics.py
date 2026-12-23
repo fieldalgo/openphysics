@@ -351,11 +351,23 @@ def _ray_integrals(a, b, kmax):
     small = np.abs(x) <= 0.5
     if np.any(small):
         xs, as_ = x[small], a[small]
-        sums = np.zeros((len(xs), kmax + 1))
+        order = np.argsort(-np.abs(xs), kind="stable")
+        ratio = -xs[order]
+        size = np.abs(ratio)
+        ordered = np.zeros((len(xs), kmax + 1))
         power = np.ones_like(xs)
+        count = len(xs)
         for n in range(56):                               # 0.5^56 < 1.4e-17
-            sums += power[:, None]/(n + 1.0 + np.arange(kmax + 1))[None, :]
-            power = power*(-xs)
+            # The sums stay above 1/(1.5 (kmax + 1)), so a term below 1e-18 (kmax <= 3) no longer changes them: only
+            # the leading rows, those of larger |x|, go on. The sums are those of all 56 terms bit for bit.
+            count = int(np.count_nonzero(size[:count]**n > 1e-18))
+            if not count:
+                break
+            power = power[:count]
+            ordered[:count] += power[:, None]/(n + 1.0 + np.arange(kmax + 1))[None, :]
+            power = power*ratio[:count]
+        sums = np.empty_like(ordered)
+        sums[order] = ordered
         out[small] = sums/as_[:, None]
     large = ~small
     if np.any(large):
@@ -440,8 +452,9 @@ def _inverse_radius_mass(nodes, triangles):
     return out
 
 
-def _element_matrices(nodes, triangles, nu, axisymmetric):
-    """(M,3,3) element matrices of the weak form, nu = 1/(mu0 mu_r) per element."""
+def _element_matrices(nodes, triangles, nu, axisymmetric, mass=None):
+    """(M,3,3) element matrices of the weak form, nu = 1/(mu0 mu_r) per element; ``mass`` is _inverse_radius_mass
+    when the caller has it."""
     grad, area = _gradients(nodes, triangles)
     gg = np.einsum("tid,tjd->tij", grad, grad)
     if not axisymmetric:
@@ -450,7 +463,8 @@ def _element_matrices(nodes, triangles, nu, axisymmetric):
     rbar = r.mean(axis=1)
     gr = grad[:, :, 0]
     cross = (area/3.0)[:, None, None]*(gr[:, :, None] + gr[:, None, :])
-    mass = _inverse_radius_mass(nodes, triangles)
+    if mass is None:
+        mass = _inverse_radius_mass(nodes, triangles)
     return (2*np.pi*nu)[:, None, None]*((area*rbar)[:, None, None]*gg + cross + mass)
 
 
@@ -545,9 +559,9 @@ class _System:
         if space is None:
             self.labels = labels
             self.cells, self.size = t, len(p)
-            self.K = _assemble(p, t, _element_matrices(p, t, self.nu, axisymmetric))
-            self._grad, self.element_area = _gradients(p, t)
             self._mass = _inverse_radius_mass(p, t) if axisymmetric else None
+            self.K = _assemble(p, t, _element_matrices(p, t, self.nu, axisymmetric, self._mass))
+            self._grad, self.element_area = _gradients(p, t)
             on_axis = np.flatnonzero(p[:, 0] == 0)
         else:
             self.labels = p2.labels(space, labels)
