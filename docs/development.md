@@ -255,7 +255,7 @@ not run it. It has five parts, run in parallel:
 
 | Job | Platform | What it checks |
 |---|---|---|
-| `linux-py312` | Ubuntu 24.04 | License, release-version, changelog fragment, meshloom kernel and Markdown link checks; fast preflight groups; all nine distributions; Studio Node checks; one steady, transient and region Studio resource observation each |
+| `linux-py312` | Ubuntu 24.04, three jobs: `checks`, `distributions`, `studio` | License, release-version, changelog fragment, meshloom kernel and Markdown link checks; fast preflight groups; all nine distributions; Studio Node checks; one steady, transient and region Studio resource observation each |
 | `linux-py312-tests` | Ubuntu 24.04, eighteen jobs, thirty-six on pull requests | The source suite with the pinned RII database, in as many time-balanced parts run at the same time: every test on main pushes and manual dispatch; on pull requests without the tests that take 30 s or longer (the fast tier, below) |
 | `installed-tests` | Ubuntu 24.04, eighteen jobs; main pushes and manual dispatch only | Every Python test in `tests/` against all nine wheels, built from sdists and installed with all their extras outside the checkout, in eighteen time-balanced parts run at the same time |
 | `blas-kernels` | Ubuntu 24.04, two jobs | Numerically sensitive tracking, eigenspace, material-cavity (complex dense and sparse eigensolves), acoustics independent-assembly, fiber-reference, length-unit independence and semiconductor drift-diffusion tests under two forced OpenBLAS kernels |
@@ -1494,7 +1494,7 @@ cache key covers the same sources.
 
 Each job uploads its artifacts, even after a failure:
 
-- Linux: `distributions-and-test-results`, the `.validation/` directory with
+- Linux: `distributions-and-test-results-<part>` for the parts `checks`, `distributions` and `studio`, the `.validation/` directory with
   JUnit XML per preflight group, distribution checksums and reports, and
   `numeric-runtime.json`.
 - Source tests: `source-tests-<k>-of-18` (`-of-36` on pull requests) for each part, the `.validation/`
