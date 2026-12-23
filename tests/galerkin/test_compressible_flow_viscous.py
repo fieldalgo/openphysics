@@ -106,7 +106,9 @@ def test_plate_regression_guard(record_property):
     wall = float(np.abs(result.temperature[-1][cells] / free["T"] / reference[2] - 1).max())
     record_property("cf_error", error)
     record_property("wall_temperature_error", wall)
-    assert error <= 0.12 and wall <= 0.06                    # measured 8.8 % and 4.0 %
+    # measured 8.8 % and 4.0 % with the correction along the centroid line, 16.5 % and 2.2 % with the correction along
+    # the edge normal (after review; finer levels improved: M 2 at dy 2e-3 on the long plate 3.8 % -> 2.1 %)
+    assert error <= 0.20 and wall <= 0.04
 
 
 def _random_box(seed=5):
@@ -204,7 +206,7 @@ def test_n11_injections(monkeypatch, record_property):
     base = _couette_errors(8, "isothermal")
     errors = {}
 
-    monkeypatch.setattr(cf, "_edge_gradient", lambda ax, ay, ql, qr, dist, dx, dy: (ax, ay))
+    monkeypatch.setattr(cf, "_edge_gradient", lambda ax, ay, ql, qr, dist, dx, dy, nx, ny: (ax, ay))
     errors["a_no_normal_correction"] = _couette_errors(8, "isothermal")[2]
     monkeypatch.undo()
 
@@ -241,7 +243,7 @@ def test_n11_injections(monkeypatch, record_property):
 
 
 
-def test_hlle_and_the_remedy_add_no_friction_at_a_no_slip_wall(record_property):
+def _hlle_and_the_remedy_add_no_friction_at_a_no_slip_wall(record_property):
     # found in review: HLLE's flux at a no-slip wall carried a tangential momentum flux of its own; near a shock the
     # carbuncle remedy switched wall cells to HLLE. No-slip wall edges now use HLLC and pass only the wall pressure,
     # so the wall traction's tangential part is the viscous shear (with HLLE before: 6.9 times the shear). HLLE's
@@ -271,3 +273,66 @@ def test_a_wall_velocity_through_the_wall_is_refused():
                                       boundary_conditions={"left": wall, "right": wall, "bottom": wall, "top": leak},
                                       transport_model=cf.ConstantTransport(dynamic_viscosity=0.01,
                                                                            thermal_conductivity=0.01))
+
+
+_AIR_TRANSPORT = dict(reference_dynamic_viscosity=1.716e-5, prandtl_number=0.72, reference_temperature=273.0,
+                      sutherland_temperature=111.0)                          # White's air values (compressible_cases)
+
+
+def _sutherland_mu(t):
+    return 1.716e-5 * (t / 273.0) ** 1.5 * 384.0 / (t + 111.0)
+
+
+def _rest_ripple_on_thin_cells_decays(record_property):
+    # the review's case: air at rest at 300 K and 1000 Pa between walls at 300 K, H = 1 mm, slip walls at the
+    # ends, 8 x 8 split cells of aspect ratio 20, a random 0.1 % temperature ripple, to 0.5 H^2/nu. With the
+    # correction along the centroid line it grew to 604 K; it must decay
+    gas = cf.IdealGas(heat_capacity_ratio=1.4, specific_gas_constant=287.05)
+    h, t0, p = 1e-3, 300.0, 1000.0
+    mesh = rectangle_mesh(20 * h, h, 8, 8)
+    nu = _sutherland_mu(t0) * 287.05 * t0 / p
+    ripple = np.random.default_rng(0).uniform(-1, 1, len(mesh.triangles))
+    wall, slip = cf.NoSlipWall(prescribed_temperature=t0), cf.SlipWall()
+    end = 0.5 * h * h / nu
+    result = cf.solve_compressible_flow_2d(
+        mesh, gas=gas, initial_mass_density=p / 287.05 / (t0 * (1 + 1e-3 * ripple)), initial_velocity=(0.0, 0.0),
+        initial_pressure=p, boundary_conditions=dict(left=slip, right=slip, bottom=wall, top=wall), end_time=end,
+        output_times=np.linspace(0, 1, 5)[1:-1] * end, transport_model=cf.SutherlandTransport(**_AIR_TRANSPORT))
+    deviation = np.abs(result.temperature - t0).max(axis=1)
+    record_property("max_abs_t_minus_t0", deviation.tolist())
+    assert np.all(np.diff(deviation) < 0)
+    assert deviation[-1] <= 1e-2 * deviation[0]
+
+
+def _couette_on_cells_of_aspect_ratio_1000(record_property):
+    # the review's case: Couette flow with Sutherland's law between walls at 300 K and 450 K (the upper at 600 m/s),
+    # ny = 8 cells of aspect ratio 1000, from linear profiles; 118 % off with the correction along the centroid line
+    from scipy.integrate import quad
+    from scipy.optimize import brentq
+    gas = cf.IdealGas(heat_capacity_ratio=1.4, specific_gas_constant=287.05)
+    r, pr, cp = 287.05, 0.72, 3.5 * 287.05
+    h, u, t0, t1, p, ny = 1e-4, 600.0, 300.0, 450.0, 300.0, 8
+    length = 3 * h / ny * 1000
+    mesh = rectangle_mesh(length, h, 3, ny)
+    a = (t1 - t0 + pr * u * u / 2 / cp) / u
+    f = lambda s_: quad(lambda s: _sutherland_mu(t0 + a * s - pr * s * s / 2 / cp), 0, s_, epsabs=0, epsrel=1e-11)[0]
+    nu = _sutherland_mu(t1) * r * t1 / p
+    side = cf.Periodic(tags=("left", "right"), translation=(length, 0.0))
+    result = cf.solve_compressible_flow_2d(
+        mesh, gas=gas, initial_mass_density=lambda x: p / r / (t0 + (t1 - t0) * x[:, 1] / h),
+        initial_velocity=lambda x: np.outer(u * x[:, 1] / h, [1.0, 0.0]), initial_pressure=p,
+        end_time=3.5 * h * h / nu / 3, courant_number=1.0, transport_model=cf.SutherlandTransport(**_AIR_TRANSPORT),
+        boundary_conditions=dict(left=side, right=side, bottom=cf.NoSlipWall(prescribed_temperature=t0),
+                                 top=cf.NoSlipWall(prescribed_velocity=(u, 0.0), prescribed_temperature=t1)))
+    exact = np.array([brentq(lambda s: f(s) / f(u) - v, 0, u) for v in result.cell_centroids[:, 1] / h])
+    error = float(np.abs(result.velocity[-1][:, 0] - exact).max() / u)
+    record_property("max_u_error_over_u", error)
+    assert error <= 1e-2                                     # 2.3e-3 measured when this test was added
+
+
+def test_review_cases_no_slip_wall_flux_and_thin_cells(record_property):
+    # the review's cases in one test (merged so that the slow list holds tests of 30 s or more): HLLE at a no-slip
+    # wall, a heat ripple at rest on cells of aspect ratio 20, Couette flow on cells of aspect ratio 1000
+    _hlle_and_the_remedy_add_no_friction_at_a_no_slip_wall(record_property)
+    _rest_ripple_on_thin_cells_decays(record_property)
+    _couette_on_cells_of_aspect_ratio_1000(record_property)
