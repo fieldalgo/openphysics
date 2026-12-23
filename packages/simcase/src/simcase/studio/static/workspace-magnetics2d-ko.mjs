@@ -1,7 +1,8 @@
 // Copyright 2026 Yongha Kim (FieldAlgo)
 // SPDX-License-Identifier: Apache-2.0
 // 2D magnetics in Korean: the texts its page composes, taught to the language switch (workspace-cad-ko.mjs, addWords) as
-// [English, Korean] templates; a {name} stands for any text. The page itself is written in English. What stays English: the
+// [English, Korean] templates; a {name} stands for any text,
+// so those are read on this page only. The page itself is written in English. What stays English: the
 // reader's and the server's refusals, keys and names of the document, graph titles and the colour bar of the canvas.
 import {addWords} from './workspace-cad-ko.mjs';
 import {STRINGS} from './workspace-magnetics2d.mjs';
@@ -47,4 +48,4 @@ put('{value} (region {region})','{value} (영역 {region})');
 export const TEMPLATES=Object.freeze(out);
 // the page's own words last: some hold a {name} that would take a longer text before the templates above do
 const table=column=>Object.fromEntries(out.map((pair,i)=>[`t${i}`,pair[column]]));
-addWords(table(0),table(1));addWords(E,K);
+addWords(table(0),table(1),'magnetics2d');addWords(E,K,'magnetics2d');
