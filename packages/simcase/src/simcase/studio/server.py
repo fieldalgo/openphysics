@@ -56,6 +56,7 @@ from . import geometry_api
 from . import model3d_api
 from . import magnetics2d_runs
 from . import shell_runs
+from . import material_api
 from . import physics2d_runs
 from . import multiphysics_api
 
@@ -1427,6 +1428,7 @@ geometry_api.install(app)    # the experimental geometry lab, /geometry-lab
 model3d_api.install(app)     # its experimental 3D view: /api/model3d/display and /section
 magnetics2d_runs.install(app)  # 2D transient magnetics: /api/magnetics2d/run and /runs/...
 shell_runs.install(app)  # plates and shells: /api/shell/check, /api/shell/run and /runs/...
+material_api.install(app)    # a cell's result as a material: /api/model3d/material/...
 physics2d_runs.install(app)  # 2D physics (adapters; flow first): /api/physics2d/...
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
 
