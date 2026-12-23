@@ -442,27 +442,35 @@ def run_moisture3d(doc, verbose=True):
     return _solve(doc, mesh, route, built, time.perf_counter() - t0, verbose)
 
 
+def _accepted(doc, mesh, name):
+    doc.validate()
+    if doc.sole_physics()[1].get("type") not in TYPES:
+        raise DocumentError(f"{name} takes a {DIFFUSION} or {STRESS} document", path="physics", code="E-CONTRACT")
+    doc = doc.copy()
+    doc.validate()
+    return (doc, *t3._accept(doc, mesh, builder="build_thermal3d_mesh"))
+
+
 def solve_moisture3d(doc, mesh, verbose=True):
     """Solve a ``moisture.transient3d`` or ``mechanics.hygrothermal3d`` document on an existing mesh:
     ``build_thermal3d_mesh``'s result for the document, or that mesh read back by ``mesh3d_from_arrays``. The
     result is ``simcase.run``'s, bit for bit, with no mesh time."""
-    doc.validate()
-    if doc.sole_physics()[1].get("type") not in TYPES:
-        raise DocumentError(f"solve_moisture3d takes a {DIFFUSION} or {STRESS} document", path="physics",
-                            code="E-CONTRACT")
-    doc = doc.copy()
-    doc.validate()
-    mesh, route, built = t3._accept(doc, mesh, builder="build_thermal3d_mesh")
+    doc, mesh, route, built = _accepted(doc, mesh, "solve_moisture3d")
     return _solve(doc, mesh, route, built, 0.0, verbose)
 
 
-def _solve(doc, mesh, route, built, t_mesh, verbose):
-    from galerkin.moisture3d import solve_transient_moisture_3d
-    name, p, kind = _entry(doc)
-    path = f"physics.{name}"
-    doc.diagnostics.extend(t3.mesh_diagnostics(doc, mesh, route, built))
-    t0 = time.perf_counter()
-    quadratic = supports = axes = None
+def check_moisture3d(doc, mesh) -> None:
+    """Refuse a ``moisture.transient3d`` or ``mechanics.hygrothermal3d`` document on a mesh as ``run`` refuses it
+    before the solve: the size bounds, the humidity's faces, and for the stresses the supports and the
+    rigid-motion rule. Nothing is solved."""
+    _prepare(*_accepted(doc, mesh, "check_moisture3d"))
+
+
+def _prepare(doc, mesh, route, built):
+    """Everything ``run`` checks and builds on the mesh before a solve: ``(diffusion keywords, stress keywords or
+    None, supports, axes, ten-node mesh or None)``."""
+    kind = _entry(doc)[2]
+    quadratic = supports = axes = stress_kwargs = None
     if kind == STRESS and m3.element_order(doc) == 2:
         from galerkin import QuadraticMesh3D
         quadratic = QuadraticMesh3D(mesh)
@@ -473,7 +481,16 @@ def _solve(doc, mesh, route, built, t_mesh, verbose):
         if quadratic is not None:
             fixed, supports, axes = m3.support_inputs(doc, mesh, built, quadratic)
         stress_kwargs = stress_inputs(doc, mesh, fixed)
-    kwargs = diffusion_inputs(doc, mesh, built)
+    return diffusion_inputs(doc, mesh, built), stress_kwargs, supports, axes, quadratic
+
+
+def _solve(doc, mesh, route, built, t_mesh, verbose):
+    from galerkin.moisture3d import solve_transient_moisture_3d
+    name, p, kind = _entry(doc)
+    path = f"physics.{name}"
+    doc.diagnostics.extend(t3.mesh_diagnostics(doc, mesh, route, built))
+    t0 = time.perf_counter()
+    kwargs, stress_kwargs, supports, axes, quadratic = _prepare(doc, mesh, route, built)
     times, stored = solver_times(doc.si["study"]["time"], doc.si["study"].get("maximum_step"))
     t_mesh += time.perf_counter() - t0
     t0 = time.perf_counter()

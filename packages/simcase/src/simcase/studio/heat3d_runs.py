@@ -185,6 +185,12 @@ def _answers(run):
     return row.answers if row is not None else None
 
 
+def _child_kind(doc):
+    """The module with ``size_refusal`` and ``held_from`` of a kind solved in a child: its answers module (the
+    moisture kinds) or ``heat3d_transient``."""
+    return run_kinds.for_document(doc).answers or heat3d_transient
+
+
 def _heat(run) -> bool:
     """Whether the run's kind has a temperature: every kind but those whose answers module says
     ``HEAT = False`` (E1, M1: ``elasticity3d_runs``, ``modes3d_runs``)."""
@@ -254,7 +260,7 @@ class Heat3DRuns:
                       pm_per_unit=int(model_comp.pm_per_unit))
             kept = self.meshes.kept_for(doc, comp)
             if kept is not None and run_kinds.for_document(doc).child_solve:
-                over = heat3d_transient.size_refusal(doc, len(kept.nodes))
+                over = _child_kind(doc).size_refusal(doc, len(kept.nodes))
                 if over:                                           # the mesh is kept: before any process
                     raise Refused(400, over, code="E-CONTRACT")
                 if self.meshes.child_running():                    # its solve child needs the one child slot
@@ -360,7 +366,7 @@ class Heat3DRuns:
         """A transient run's solve: after the size check, ``heat3d_transient.child`` in a spawn child that
         holds the one child slot; Cancel ends it. The child's files are read back and removed."""
         kept = run.kept
-        over = heat3d_transient.size_refusal(run.doc, len(kept.nodes))
+        over = _child_kind(run.doc).size_refusal(run.doc, len(kept.nodes))
         if over:                                    # after the mesh step, before the solve child
             self._finish(run, error={"message": over, "code": "E-CONTRACT"})
             return
@@ -396,10 +402,12 @@ class Heat3DRuns:
                 return
             value = outcome[1] or {}
             if outcome[0] == "done":
-                held = heat3d_transient.held_from(workdir, kept.mesh_arrays, copy.deepcopy(run.doc), run.component)
+                held = _child_kind(run.doc).held_from(workdir, kept.mesh_arrays, copy.deepcopy(run.doc), run.component)
                 finish = {"result": held, "values": self._values(run, held, kept)}
             elif outcome[0] == "error" and value.get("message"):
                 finish = {"error": {"message": value["message"], "code": value.get("code")}}
+                if getattr(_answers(run), "ERROR_PATH", False):          # N1: the engine's path, for the tree's mark
+                    finish["error"]["path"] = value.get("path")
             elif outcome[0] == "error":
                 _log.warning("3D heat run %s: the solve child failed: %s", run.id, value.get("detail"))
                 finish = {"error": {"message": "The run failed unexpectedly; the server log has the details.",
@@ -422,7 +430,7 @@ class Heat3DRuns:
         """Keep the finished transient runs within ``heat3d_transient.HELD_BYTES``: the oldest go first
         (their answers then ask for a recompute); the newest is always kept."""
         with self.lock:
-            held = [r for r in self.runs.values() if r.status == "done" and isinstance(r.result, heat3d_transient.Held)]
+            held = [r for r in self.runs.values() if r.status == "done" and run_kinds.for_document(r.doc).child_solve]
             total = sum(r.result.nbytes for r in held)
             for r in held[:-1]:
                 if total <= heat3d_transient.HELD_BYTES:
