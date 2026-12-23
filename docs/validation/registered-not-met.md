@@ -2041,10 +2041,10 @@ workflow and fails when this page and the documentation disagree in either direc
 
 ### [fsi2d.md](../packages/simcase/fsi2d.md)
 
-- **Item** ([Validation](../packages/simcase/fsi2d.md#validation)): Case: K2: FSI1 (Turek, Hron, Razzaq, Wobker and Schäfer 2010, Table 2) on a document mesh of B1 size (1,917 triangles; the bar finer than B1's), the parabolic inflow given to the engine; Criterion: u_y(A) within 3 %, u_x(A) within 5 %, drag within 1.0 %, lift within 5 %; Measured: u_x +1.38 %, drag −0.62 %, lift −0.40 %; u_y −8.56 %, **registered, not met**
+- **Item** ([Validation](../packages/simcase/fsi2d.md#validation)): Case: K2: FSI1 (Turek, Hron, Razzaq, Wobker and Schäfer 2010, Table 2) on a document mesh of B1 size (1,923 triangles; the bar finer than B1's), the parabolic inflow given to the engine; Criterion: u_y(A) within 3 %, u_x(A) within 5 %, drag within 1.0 %, lift within 5 %; Measured: u_x +0.92 %, drag −0.64 %, lift +3.11 %; u_y −4.21 %, **registered, not met** (−8.56 % until 2026-12-23, when the cylinder's refined arc stayed the polygon of the coarse mesh)
   - **Cause:** "So the u_y miss on the B1-size mesh is a resolution effect of the coarser cylinder and channel."
   - **Next action:** not documented
-  - **Impact:** Fluid–structure documents (`fsi.steady2d`, `fsi.transient2d`): not established: "u_y −8.56 %"
+  - **Impact:** Fluid–structure documents (`fsi.steady2d`, `fsi.transient2d`): not established: "u_y −4.21 %"
 - **Item** ([Validation](../packages/simcase/fsi2d.md#validation)): Case: K7: the warning on built histories and on the engine's case M at p = 0.7; Criterion: fires on M; silent on K3; Measured: fires on M (D 0.87, A 0.74); on K3 it fires (D 5.6e-2, A 0.80): **registered, not met**. The post hoc measure E fires on M (0.853) and is silent on K3 (1.16e-2)
   - **Cause:** "The registered measure read the instantaneous powers, whose alternation cancels over steps."
   - **Next action:** not documented

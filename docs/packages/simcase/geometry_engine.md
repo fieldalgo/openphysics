@@ -124,7 +124,12 @@ Every refusal names the feature.
   (micrometres by default);
 - an arc becomes a polyline whose vertices the two cells on its sides share,
   with the vertex count a whole circle would get from `max(16, int(2πr /
-  (size / 2)))`, the flat-block rule;
+  (size / 2)))`, the flat-block rule. Where a smaller size h acts on the arc (the
+  `element_size` of a cell beside it, a distance grading or `mesh.grading`), its steps are at most
+  h / 2 there: meshine splits a step of an arc at its midpoint, not on the circle, so an
+  arc refined below its first steps would stay a polygon whose corners make the
+  stress or flux grow with every refinement. An arc that would need more than
+  20000 steps is refused by name;
 - a `circle` curve becomes one `meshine.Circle` object that the inside cell and
   the surrounding cell's hole share, so mesh nodes on it are projected onto the
   exact circle; its vertex count is raised above the flat-block rule when needed so
@@ -193,7 +198,7 @@ feature that the domain cuts away or that is a sliver (a feature later
 features cover is allowed, as a covered flat-block shape is). Arcs reach the mesher
 with the flat-block circle vertex rule, `max(16, 2πr / (mesh.size / 2))` per circle
 from the global mesh size, so a coarse `mesh.size` gives coarse arcs unless a
-`mesh.controls` entry says otherwise (below). A flat block is meshed by the
+`mesh.controls` entry (below), `mesh.grading` or a region's own size asks for finer ones. A flat block is meshed by the
 shapely route as before. The loops reach meshine in a different vertex order from the
 shapely route, so a version 1 copy of a flat-block document gives a different refined
 mesh and results that agree at discretization level, as the contract's internal
@@ -222,6 +227,7 @@ keys are those of [format 0.3](document_format.md); lengths are quantity strings
   raised to the count the clearance needs, and the raise is reported as
   `I-MESH-CONTROL-RAISED` at `mesh.controls` in the diagnostics of the document
   given to the runner (`build_mesh`, the region heat and transient region runs).
+  An arc has the finer of this and the steps of the sizes that act on it.
 - `element_size: "h"` (a positive length) sets the mesh size of the selected
   cells, over the feature's own `element_size`. A size on a boundary selection
   is not implemented yet and is refused by name, as is the contract's

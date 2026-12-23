@@ -1321,9 +1321,11 @@ def test_g3_5_a_stadium_path_core_agrees_with_its_polygon_approximation():
                "segments": [{"line": [0.15, 0.0]}, {"arc": {"center": [0.15, 0.11], "to": [0.15, 0.22], "ccw": True}},
                             {"line": [-0.15, 0.22]}, {"arc": {"center": [-0.15, 0.11], "to": [-0.15, 0.0], "ccw": True}}]}
     comp["features"] = [stadium]
-    # the hand-off samples an arc with the 0.2 circle rule, max(16, 2 pi r / (mesh.size / 2)) vertices
-    # per circle: 16 here, so 8 per semicircle; the polygon twin uses the same 8
-    n = 8
+    # the hand-off samples an arc as finely as the smallest size that acts on it: the core's 0.02 um here, so 35 steps
+    # per semicircle; the polygon twin uses 32. Until 2026-12-23 both had the 8 of the coarse mesh.element_size, and both
+    # indices were 0.006 low: twins of 8, 16, 24, 32 and 64 steps give 2.5787, 2.5832, 2.5839, 2.5845 and 2.5847, the path
+    # now 2.5845
+    n = 32
     pts = [[0.15 + 0.11 * math.cos(-math.pi / 2 + math.pi * i / n), 0.11 + 0.11 * math.sin(-math.pi / 2 + math.pi * i / n)]
            for i in range(n + 1)]
     pts += [[-0.15 + 0.11 * math.cos(math.pi / 2 + math.pi * i / n), 0.11 + 0.11 * math.sin(math.pi / 2 + math.pi * i / n)]
