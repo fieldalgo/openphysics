@@ -510,12 +510,14 @@ def _solve(doc, mesh, route, built, t_mesh, verbose):
         if p.get("porous_regions"):
             held = t3._region_materials(doc, mesh)
             porous.check_mesh(doc, p, held, mesh.nodes, mesh.tets, mesh.regions, mesh.region_names, f.tolist(), 1)
+            porous.check_walls(doc, p, path, {tag.split(":", 1)[1]: faces for tag, faces in load_mesh.tagged_faces.items()
+                                              if tag.startswith("acoustic:")}, mesh.tets, mesh.regions, mesh.region_names)
             extra["porous_dissipation"] = np.zeros(len(f))
         face = _absorption_face(doc, load_mesh, p, path)
         for j, fj in enumerate(f):
             try:
                 with warnings.catch_warnings():
-                    warnings.simplefilter("ignore", PorousMaterialWarning)   # noted as W-POROUS-RANGE and W-POROUS-MESH
+                    warnings.simplefilter("ignore", PorousMaterialWarning)   # noted as W-POROUS-RANGE, -MESH and -FRAME
                     solved = solve_acoustic_pressure_3d(load_mesh, frequency=float(fj), **kwargs)
                 pressure[j] = solved.acoustic_pressure
                 if "porous_dissipation" in extra:

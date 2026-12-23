@@ -213,6 +213,17 @@ def check_mesh(doc, p, regions, nodes, cells, cell_regions, region_names, freque
                  f"1/|k| of the material (at most {limit:g}): use elements with edges of at most {limit / k * 1e3:.3g} mm there")
 
 
+def check_walls(doc, p, path, sides, cells, cell_regions, region_names):
+    """``W-POROUS-FRAME`` where a boundary with a velocity lies on a porous region. ``sides`` {boundary: its node numbers}."""
+    from galerkin.porous_acoustics import lies_on, moving_wall_text
+    for region in p.get("porous_regions") or {}:
+        own = np.asarray(cells)[named(cell_regions, region_names, (region,))]
+        for tag, v in (p.get("outward_normal_velocity") or {}).items():
+            if float(np.real(v)) != 0 and len(own) and lies_on(sides[tag], own):
+                note(doc, "W-POROUS-FRAME", f"{path}.porous_regions.{region}", f"outward_normal_velocity.{tag}: {moving_wall_text(region)}",
+                     accepted(doc, path, "porous_regions", region))
+
+
 def summary(doc, p, regions, frequencies):
     """Per porous region: its model, gas and material, and the effective density and bulk modulus per frequency."""
     from . import results_common

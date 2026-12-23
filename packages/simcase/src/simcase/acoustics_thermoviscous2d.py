@@ -348,6 +348,7 @@ def _check_layers(doc, mesh, p, path, axisymmetric, sides=None):
         names, held = list(mesh.region_names), _held(doc)
         b.back_with(np.flatnonzero(porous.named(mesh.regions, names, p["porous_regions"])))
         porous.check_mesh(doc, p, held, mesh.nodes, mesh.triangles, mesh.regions, names, f, 2)
+        porous.check_walls(doc, p, path, mesh.boundary_edges, mesh.triangles, mesh.regions, names)
     resolved = p["wall_model"] == "resolved"
     unknowns = 3 * b.n2 + b.n1 if resolved else b.n2
     if unknowns > MAXIMUM_UNKNOWNS:
