@@ -432,3 +432,20 @@ def test_sealed_notes_follow_the_edges_and_not_the_names(selection, sealed):
 def test_the_log_says_that_forces_are_totals():
     r = quiet(document(liquid()))
     assert "forces are totals" in r.log[0] and "per metre (null)" not in r.log[0]
+
+
+@pytest.mark.parametrize("cavitation", ["mass-conserving", "none"])
+def test_a_centred_shaft_has_no_bearing_numbers(cavitation):
+    """Eccentricity 0: the load is rounding (7e-17 N gave a Sommerfeld number of 1.8e17). A tiny eccentricity still has a load."""
+    d = copy.deepcopy(examples.THIN_FILM_JOURNAL_BEARING)
+    p = d["physics"]["bearing"]
+    p["gap"]["eccentricity_ratio"] = 0
+    p["prescribed_pressure"] = dict.fromkeys(SIDES, "0 Pa")
+    p["cavitation"] = cavitation
+    if cavitation == "none":
+        del p["cavitation_pressure"]
+    b = quiet(d).bearing()
+    assert b["load"] == b["load_along"] == b["load_across"] == 0.0 and b["attitude_angle"] is None and b["sommerfeld_number"] is None
+    p["gap"]["eccentricity_ratio"] = 1e-4
+    b = quiet(d).bearing()
+    assert b["load"] > 0 and 0 < b["sommerfeld_number"] < 1e6

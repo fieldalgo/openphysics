@@ -529,6 +529,9 @@ class FilmRunResult:
         along, across = (float(v) for v in film_resultant(self.mesh, pressure=relative,
                                                           direction=np.column_stack([np.cos(theta), np.sin(theta)])))
         load = math.hypot(along, across)
+        floor = self._smallest_load(relative, radius / clearance)
+        if load <= floor:                                                       # rounding of pressures that balance: no load, no direction
+            load = along = across = 0.0
         speed = sum(float(v[0]) for v in k["wall_velocity"].values())
         attitude = None if speed == 0 or load == 0 else math.copysign(1.0, speed) * -math.atan2(across, along)
         _x0, _x1, y0, y1 = _domain(self.doc)
@@ -541,6 +544,15 @@ class FilmRunResult:
         torque = None if friction is None else {w: radius * float(friction[w][0]) for w in ("lower", "upper")}
         return {"load": load, "load_along": along, "load_across": across, "attitude_angle": attitude, "sommerfeld_number": number,
                 "torque": torque, "eccentricity_ratio": float(gap["eccentricity_ratio"])}
+
+    def _smallest_load(self, pressure, slenderness) -> float:
+        """What rounding can leave of a balanced load: 1e-9 of the pressure's push on the area, or of the push that viscosity can build up."""
+        k = self.solver_arguments
+        area = self.mesh.areas()
+        push = float(np.sum(area * np.abs(np.asarray(pressure))[self.mesh.triangles].mean(axis=1)))
+        speed = max((math.hypot(*map(float, v)) for v in k["wall_velocity"].values()), default=0.0)
+        radius = float(common.entry(self.doc)[1]["gap"]["radius"])
+        return 1e-9 * max(push, max(k["dynamic_viscosity"].values()) * speed / radius * slenderness**2 * float(np.sum(area)))
 
     def ruptured_share(self) -> float | None:
         """The share of the area whose control volumes are held at the cavitation pressure (liquid films)."""
