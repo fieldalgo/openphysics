@@ -49,6 +49,7 @@ __all__ = ["SolidConvergenceError", "FsiConvergenceError", "StVenantKirchhoff2DR
 _STEP = 1e-30                       # the complex step
 _NEWTON_TOL = 1e-10                 # the solid residual relative to the load
 _NEWTON_MAX = 30
+_STATIC_ROUNDING = 16 * np.finfo(float).eps   # times the norm of _Solid.rounding_forces: the static residual's floor
 _DYNAMIC_TOL = 1e-10                # a dynamic step's residual relative to its force magnitudes
 _ROUNDING = 1e3 * np.finfo(float).eps   # times the magnitudes at which a dynamic step's residual rounds
 _RULE = triangle_symmetric_rule(6)
@@ -233,6 +234,16 @@ class _Solid:
             J[:, :, k] = self.residual(Lc, None).imag / _STEP
         return J
 
+    def rounding_forces(self):
+        """(2 (N + E),) N/m: (lambda + 2 mu) int |grad N_i| dA, the size at which the internal forces round.
+
+        E = (F^T F - I)/2 with F of order one loses about eps in absolute terms, so the internal forces carry
+        about eps times this whatever the strain.
+        """
+        gsum = np.einsum("tq,tqid->ti", self.w, np.abs(self.G))
+        return (self.lam + 2.0 * self.mu) * np.bincount(
+            self.dofs.ravel(), weights=np.concatenate([gsum, gsum], axis=1).ravel(), minlength=2 * self.n2)
+
 
 def _held_displacement(solid, prescribed):
     if not isinstance(prescribed, Mapping) or not prescribed:
@@ -295,7 +306,7 @@ def solve_st_venant_kirchhoff_2d(mesh, *, youngs_modulus, poisson_ratio, prescri
                             minlength=size) if body is not None else np.zeros(size))
     ext_nodal = np.concatenate([f_nodal[:, 0], f_nodal[:, 1]])
     load_norm = float(np.linalg.norm((ext_body + ext_nodal)[free]))
-    floor = 1e-13 * _positive(youngs_modulus, "youngs_modulus") * float(np.sum(solid.w))   # the round-off level
+    floor = _STATIC_ROUNDING * float(np.linalg.norm(solid.rounding_forces()[free]))
     x = np.concatenate([u[:, 0], u[:, 1]])
 
     def residual(xv, factor):
@@ -520,11 +531,7 @@ def solve_st_venant_kirchhoff_dynamic_2d(mesh, *, youngs_modulus, poisson_ratio,
     a[held] = ah
     a[free] = splu(Mff).solve((external(t[0]) - internal(u)[0])[free] - Mfh @ ah)
     absM = abs(M)
-    # the rounding of the internal forces: E = (F^T F - I)/2 with F of order one loses about eps in absolute terms,
-    # so the internal forces carry about eps (lambda + 2 mu) int |grad N_i| whatever the strain
-    gsum = np.einsum("tq,tqid->ti", solid.w, np.abs(solid.G))
-    stiff = (lam + 2.0 * mu) * np.bincount(solid.dofs.ravel(), weights=np.concatenate([gsum, gsum], axis=1).ravel(),
-                                           minlength=size)
+    stiff = solid.rounding_forces()
     displacements, velocities = [u.copy()], [v.copy()]
     kinetic, strain = [0.5 * float(v @ (M @ v))], [strain_energy(u)]
     counts = []
