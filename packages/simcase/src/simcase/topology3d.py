@@ -142,6 +142,17 @@ def parameters(p) -> dict:
     return out
 
 
+def check_step(v, path) -> None:
+    """Refuse a move limit at or below the tolerance: the first update would already stop as converged."""
+    move, tolerance = v["move_limit"], v["relative_tolerance"]
+    if move <= tolerance:
+        where = f"{path}.move_limit"
+        _refuse(f"{where}: move_limit {move:g} must be above relative_tolerance {tolerance:g}: no update can change a "
+                "density by more than move_limit, so the run would stop as converged after one update, whatever the "
+                f"design. Raise move_limit (default {DEFAULTS['move_limit']:g}) or give a relative_tolerance below "
+                f"{move:g}", where, "E-DOMAIN")
+
+
 def validate_topology3d(doc) -> None:
     if doc.si is None:
         _refuse(f"{TYPE} reads format 0.3 documents only (\"openphysics\": \"0.3\")", "openphysics", "E-FORMAT")
@@ -188,6 +199,7 @@ def validate_topology3d(doc) -> None:
     for key, ok, words in checks:
         if not ok:
             _refuse(f"{path}.{key}: {key.replace('_', ' ')} is {words}", f"{path}.{key}", "E-DOMAIN")
+    check_step(v, path)
     m3.support_notes(doc, plan, comp, [k for key in ("supports", "traction") for k in p.get(key) or {}], path)
     if doc.si["study"] != {"type": "single"}:
         _refuse(f'study: {TYPE} supports only {{"type": "single"}}', "study.type")

@@ -28,7 +28,7 @@ from . import _elasticity3d
 from .core.checks import finite_scalar, real_array, refuse_live
 from .mesh3d import Mesh3D
 from ._public import ResultSurface, refuse_tagged_text, refuse_text
-from ._topology import Problem, fraction as _fraction, iterate_methods
+from ._topology import Problem, check_step, fraction as _fraction, iterate_methods
 
 __all__ = ["STOP_REASONS", "METHODS", "ComplianceEvaluation3D", "TopologyOptimization3DResult", "evaluate_compliance_3d",
            "optimize_compliance_3d"]
@@ -183,8 +183,8 @@ def optimize_compliance_3d(mesh, *, youngs_modulus, poisson_ratio, prescribed_di
     """Minimum-compliance topology optimization of a solid on P1 tetrahedra (SIMP, density filter).
 
     The arguments shared with ``evaluate_compliance_3d`` mean the same. volume_fraction in (0, 1): the
-    volume-weighted mean of the filtered density every design keeps. move_limit in (0, 1]: the largest change
-    of a design variable per update. The run starts from x = volume_fraction everywhere and stops when the
+    volume-weighted mean of the filtered density every design keeps. move_limit in (0, 1], above
+    relative_tolerance: the largest change of a design variable per update. The run starts from x = volume_fraction everywhere and stops when the
     largest design change of an update is at most relative_tolerance (> 0) or after iteration_limit (>= 0)
     updates. method: "oc" (the default, optimality criteria) or "mma" (Svanberg's method of moving
     asymptotes, with move_limit as its move bound and the volume held exactly). optimality_tolerance (> 0 or
@@ -204,6 +204,7 @@ def optimize_compliance_3d(mesh, *, youngs_modulus, poisson_ratio, prescribed_di
     move = _fraction(move_limit, "move_limit", low=0.0, high=1.0, low_open=True, high_open=False)
     tolerance = _fraction(relative_tolerance, "relative_tolerance", low=0.0, high=np.inf, low_open=True,
                           high_open=True)
+    check_step(move, tolerance)
     if (isinstance(iteration_limit, (bool, np.bool_)) or not isinstance(iteration_limit, (int, np.integer))
             or iteration_limit < 0):
         raise ValueError("iteration_limit must be a nonnegative integer")
