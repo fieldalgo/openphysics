@@ -2090,7 +2090,7 @@ pub fn undrawn_error(face: String) -> Error {
 /// An import moved back by the inverse of the transform its file composes at its occurrence (v16 section 4.2.3,
 /// draft): the kernel's rigid move, which moves the record itself, so the faces keep their order and their sources.
 /// A transform that mirrors or scales is refused `placement`, as the listing's `tree` gives no placement for it; a move
-/// that would number the faces afresh is refused `history`, no face's source guessed.
+/// that would number the faces afresh is refused `CAD_WORKER` `history`, no face's source guessed.
 fn unplace(imported: step::Imported, path: &str, occurrence: &[usize]) -> Result<step::Imported, Error> {
     let m = imported.transform;
     let refuse = |reason: &str, message: String, params: Value| {
@@ -2101,9 +2101,8 @@ fn unplace(imported: step::Imported, path: &str, occurrence: &[usize]) -> Result
         })))
     };
     if !crate::tree::rigid(&m) {
-        let det = m[0][0] * (m[1][1] * m[2][2] - m[2][1] * m[1][2]) - m[1][0] * (m[0][1] * m[2][2] - m[2][1] * m[0][2])
-            + m[2][0] * (m[0][1] * m[1][2] - m[1][1] * m[0][2]);
-        let scale: Vec<f64> = (0..3).map(|k| (m[k][0] * m[k][0] + m[k][1] * m[k][1] + m[k][2] * m[k][2]).sqrt()).collect();
+        // the listing's numbers, to 1e-12 (tree::shape), so the refusal and the listing say the same
+        let (det, scale) = crate::tree::shape(&m);
         return refuse(
             "placement",
             "The file mirrors or scales the solid at this occurrence; it cannot be read unplaced".into(),
@@ -2124,11 +2123,9 @@ fn unplace(imported: step::Imported, path: &str, occurrence: &[usize]) -> Result
                 && h.faces.iter().enumerate().all(|(i, f)| matches!(f.origins[..], [kernel::history::FaceOrigin::Face { operand: 0, face }] if face == i))
         });
     if !kept {
-        return refuse(
-            "history",
-            "The CAD kernel moved the solid back with its faces numbered afresh, so their sources would not hold".into(),
-            json!({}),
-        );
+        // v16 section 4.2.3 and version 7: a face without an exact history is CAD_WORKER `history`, as elsewhere
+        return Err(Error::coded("CAD_WORKER", "The CAD kernel moved the solid back with its faces numbered afresh, so their sources would not hold")
+            .with_params(json!({"reason": "history"})));
     }
     Ok(step::Imported { body: moved, ..imported })
 }
