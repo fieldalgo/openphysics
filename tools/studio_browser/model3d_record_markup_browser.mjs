@@ -51,8 +51,10 @@ async function open(browser) {
   // the reader bypassed: the view's escaping is what is checked here
   await ctx.route('**/workspace-model3d-session.mjs', async route => {
     const res = await route.fetch(); const text = await res.text();
-    if (!text.includes('function isRecord(r){')) throw new Error('isRecord not found in workspace-model3d-session.mjs');
-    await route.fulfill({response: res, body: text.replace('function isRecord(r){', 'function isRecord(r){return true;')});
+    // the reader's own signature (it has taken the session version since version 2 sessions)
+    const head = /function isRecord\([^)]*\)\{/;
+    if (!head.test(text)) throw new Error('isRecord not found in workspace-model3d-session.mjs');
+    await route.fulfill({response: res, body: text.replace(head, m => `${m}return true;`)});
   });
   const page = await ctx.newPage();
   const seen = {pageErrors: [], requests: []};
