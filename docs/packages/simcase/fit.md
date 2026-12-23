@@ -132,9 +132,11 @@ With J the Jacobian of r in SI parameters at the optimum, m rows and n parameter
   - A parameter whose interval is wider than its bounds is flagged `not determined within the bounds`.
   - A pair with |ρ| > 0.99 is reported as strongly correlated.
   - These flags do not change the optimum.
-- **A parameter at a bound** is one whose bound is active (the Gauss–Newton step from the estimate, every
-  determined parameter free, would carry it beyond the bound), or whose distance to the bound is below the
-  finite-difference step taken relative to its own size, h · max(|θ|, |bound|). It is flagged
+- **A parameter at a bound** is one whose bound is active, judged at its nearer bound from its position and the
+  cost's gradient alone: the gradient g_j = (Jᵀr)_j points out of the box there, and the one-parameter Newton move
+  |g_j| / ‖J_j‖² (the other parameters held) is at least its distance to the bound. A parameter correlated with
+  one held at a bound is therefore not carried to its own bound. At an interior optimum the move is about 0, so a
+  near or a far bound alone decides nothing. It is flagged
   `at the lower bound` or `at the upper bound` and gets no standard error and no interval, because the
   linearized covariance holds only at an interior optimum. How wide the bounds are does not matter.
 - **An interval that reaches past a bound** (the parameter not at it) keeps the full covariance; its entry gets
@@ -245,6 +247,7 @@ gates were registered with their thresholds before the code.
 | F15 | y = a exp(−b t) on t ∈ [1, 2] (unit-column ratio 0.085) at output noise 1e-4 | both intervals given; standard errors within 10 % of the exact model's | given; τ = 1e-2; standard errors 2.8 % and 5.0 % from the exact ones |
 | F16 | y = a + b x, a ≥ 0 near its bound (truth 0.02), σ = 0.05, 200 draws | b covered in at least 92 %; at the bound exactly when active; the reaches flag where it applies | **91.5 % (183 of 200), registered, not met**: a at its bound in 57 draws, where b covered 47 (the conditional interval is narrow); the bound and flag rules hold in every draw (126 flagged) |
 | F13 | the F1-doc data fitted by the slab without its source; and F1-doc | the misfit's report says the residuals are larger than sigma explains; F1-doc's does not | misfit: reduced chi-square 4.6e4, probability 0, sentence shown (k and q also not determined: without a source only q/k shows); F1-doc: reduced chi-square 0.118, probability 0.949, no sentence |
+| F17 | y = a + b x, a ∈ [0, 10], b ∈ [0, 3], truth (−0.05, 2.98), σ = 0.05, 30 seeds | the optimum equal to `lsq_linear`'s within 1e-6; a at its lower bound; b, interior there, not at a bound and with an interval | each of the 30 seeds (before the fix b was called `at the upper bound` in 13) |
 | F18 | the bar, 20 readings of its largest displacement in mm with 0.2 % noise and no σ, start 150 GPa; and the F1 model with `tolerance` 0.5 | converged, within 0.5 %, truth inside; the early stop `not_converged` | E = 200.07 GPa (+0.04 %), interval [199.91, 200.24], 12 runs; `not_converged` (before the fix: E = 150 GPa after 2 runs, `converged`) |
 | F12 | the F1 model with a's upper bound at 10, 1e3, 1e6 and 1e8 | estimates, intervals and flags agree within 1 % | largest deviation 2.5e-9 (estimates and standard errors), 3.7e-10 (interval ends); no flag in any |
 

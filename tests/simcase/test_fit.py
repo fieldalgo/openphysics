@@ -641,3 +641,27 @@ def test_f18_a_search_stopped_before_the_optimum_is_not_called_converged():
     assert result.status == "not_converged", (result.message, [p["value"] for p in result.parameters])
     assert "Gauss-Newton step" in result.message
     assert all(p["interval"] is None for p in result.parameters)
+
+
+
+# -- F17 a parameter held at an active bound does not push another to its bound --------------------------
+
+X17 = np.linspace(0.0, 1.0, 10)
+
+
+@pytest.mark.parametrize("seed", range(30))
+def test_f17_active_bounds_by_position_and_gradient_match_lsq_linear(seed):
+    from scipy.optimize import lsq_linear
+    y = -0.05 + 2.98 * X17 + np.random.default_rng(seed).normal(0, 0.05, X17.size)
+    result = fit({"parameters": [{"name": "a", "lower": 0, "upper": 10, "start": 1},
+                                 {"name": "b", "lower": 0, "upper": 3, "start": 1}], "data": rows(y, 0.05)},
+                 model=lambda v: {"y": v["a"] + v["b"] * X17})
+    assert result.status == "converged", result.message
+    M = np.c_[np.ones(X17.size), X17] / 0.05
+    ref = lsq_linear(M, y / 0.05, bounds=([0, 0], [10, 3]), method="bvls")
+    a, b = result.parameters
+    assert abs(a["value"] - ref.x[0]) <= 1e-6 and abs(b["value"] - ref.x[1]) <= 1e-6, (a["value"], b["value"], ref.x)
+    assert a["at_bound"] == "lower" and "at the lower bound" in a["flags"]
+    for p, active in zip(result.parameters, ref.active_mask):
+        if active == 0:
+            assert p["at_bound"] is None and p["interval"] is not None, p
