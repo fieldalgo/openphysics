@@ -263,7 +263,7 @@ export function setReducedValue(doc,key,raw){
   if(k==='zeta'){const v=quantity(text,'damping_ratio',{unit:false});if(!(v>0&&v<1))fail(fill(W.e_below_one,{what:W.damping_ratio}));e[damping]=v;}
   else e[damping]=quantity(text,k,{nonnegative:true});return out;}
  if(k==='order'){only(false,'The element order');if(!text||text==='2'){delete e.element_order;return out;}if(text!=='1')fail(W.e_order);e.element_order=1;return out;}
- if(k==='accept'){only(false,'Accepting a warning');const code=rest.join(':');if(!ACCEPTED_CODES.includes(code))fail(`Unknown warning ${code}.`);
+ if(k==='accept'){const code=rest.join(':');if(!ACCEPTED_CODES.includes(code))fail(`Unknown warning ${code}.`);
   if(!text){if(isObject(e.accept)){delete e.accept[code];if(!Object.keys(e.accept).length)delete e.accept;}return out;}
   e.accept={...(isObject(e.accept)?e.accept:{}),[code]:text};return out;}
  fail(`Unknown setting ${key}.`);
@@ -355,7 +355,7 @@ export function settingsHtml(doc,selection,{field,refused='',regions=[],boundary
   const asked=[...new Set([...Object.keys(e.accept||{}),...codes])].filter(c=>ACCEPTED_CODES.includes(c));
   return heading(W.settings)+(heat?field('t0',W.time_from,e.time_range?.[0]??'')+field('t1',W.time_to,e.time_range?.[1]??'')+field('tol',W.tolerance,e.relative_tolerance??'')+field('T0',W.initial_temperature,e.initial_temperature??''):
     field('f',W.frequency_limit,e.frequency_limit??'')+field('zeta',W.damping_ratio,e.modal_damping_ratio??'')+field('alpha',W.alpha,e.mass_proportional_damping_coefficient??'')+field('beta',W.beta,e.stiffness_proportional_damping_coefficient??'')+
-    field('order',W.element_order,e.element_order??2)+asked.map(c=>field(`accept:${c}`,fill(W.accept,{code:c}),e.accept?.[c]??'')).join(''))+
+    field('order',W.element_order,e.element_order??2))+asked.map(c=>field(`accept:${c}`,fill(W.accept,{code:c}),e.accept?.[c]??'')).join('')+
    `<p class="muted" id="m3-rd-estimate">${esc(estimateText(estimate)||W.estimate_later)}</p><p class="muted">${esc(W.size_check)}</p>`;}
  return heading(heat?W.heat_kind:W.part_kind)+`<p class="muted">${esc(heat?W.what_heat:W.what_part)}</p>`+(lacks.length?`<p class="m3-notice" id="m3-rd-missing" role="note">${esc(fill(W.missing,{list:lacks.join(', ')}))}</p>`:'')+
   `<p class="muted">${esc(W.add_help)}</p>`+(heat?['in','out','fixed','conv']:['support','if','in','out']).map(k=>entryForm(doc,k,{regions,boundary})).join('')+

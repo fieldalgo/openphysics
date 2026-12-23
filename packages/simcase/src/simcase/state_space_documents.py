@@ -189,6 +189,23 @@ def engine_refusal(exc, path) -> DocumentError | None:
     return DocumentError(found[4], path=f"{path}.{group}.{found[2] or found[3]}", code="E-CONTRACT")
 
 
+def reasons_of(doc, name) -> dict:
+    """``accept`` of the physics entry: {code: reason}."""
+    return (doc.data.get("physics") or {}).get(name, {}).get("accept") or {}
+
+
+def no_effect(caught, path) -> list:
+    """W-NO-EFFECT at the entry of each input or output that the engine warned about."""
+    from galerkin.state_space3d import NoEffectWarning
+    from physmat.units import Diagnostic
+    found = []
+    for text in dict.fromkeys(str(w.message) for w in caught if issubclass(w.category, NoEffectWarning)):
+        entry = engine_refusal(text, path)
+        group, _, key = entry.path.removeprefix(f"{path}.").partition(".")
+        found.append(Diagnostic("W-NO-EFFECT", entry.path, f"{group[:-1]} {key}: {entry}"))       # a note in a file has no path
+    return found
+
+
 def notes_of(diagnostics) -> tuple:
     """The warnings of a run as the notes of its model, each on one line, with the reason that acknowledges it."""
     out = []
