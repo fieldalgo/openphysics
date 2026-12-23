@@ -29,6 +29,7 @@ validation run.
 | `docs/gallery/coupled_traces.png` | Drawn by `examples/galerkin/coupled_traces.py` (default meshes; the finest is drawn). Numbers in the [guide](packages/galerkin/electrostatics_tutorial.md). Material values are approximate example inputs |
 | `docs/gallery/shaft_spin_up.png` | Drawn by `examples/galerkin/shaft_spin_up.py` (default meshes; the finest is drawn). Numbers in the [guide](packages/galerkin/transient_navier_stokes_tutorial.md). Material values are approximate example inputs |
 | `docs/gallery/soft_strip_bending.png` | Drawn by `examples/galerkin/soft_strip_bending.py` (default meshes; the finest is drawn). Numbers in the [guide](packages/galerkin/hyperelasticity3d_tutorial.md). Material values are approximate example inputs |
+| `docs/gallery/unit_cell_laminate.png` | Drawn by `examples/galerkin/unit_cell_laminate.py --cells 20` (NumPy 2.5.5, SciPy 1.18.1, matplotlib 3.11.2); numbers in the [unit cell tutorial](packages/galerkin/unit_cell_tutorial.md). The material constants are approximate example inputs |
 | `tests/gmshio/data/unit_square.geo`, `unit_square.msh` | Unit-square geometry and its mesh fixture, introduced together with the reader and assertions in commit `b2fe26a`; the `.geo` supplies the points, edges and physical tags |
 | `tests/gmshio/data/meshine_utf8_names.msh` | One tetrahedron written by meshine's `write_msh` (region `공동`, boundary `é`), 365 bytes of UTF-8; read by `tests/gmshio/test_gmshio_file_encoding.py` so gmshio's tests need not import meshine |
 
