@@ -111,6 +111,7 @@
 | Stokes와 Navier-Stokes 유동 | 3D | 정상 | 선형 (Stokes); 비선형 (Navier-Stokes) | `stokes3d`, `navier_stokes3d` | `flow.stokes3d`, `flow.navier_stokes3d` | 아니요 | [문서](packages/simcase/flow3d.md#검증2026-12-16) |
 | 과도 Navier-Stokes 유동 | 2D | 과도 | 비선형 | `transient_navier_stokes` | Python만 | 아니요 | [문서](packages/galerkin/transient_navier_stokes.md#검증) |
 | 과도 Navier-Stokes 유동 | 3D | 과도 | 비선형 | `transient_navier_stokes3d` | Python만 | 아니요 | [문서](packages/galerkin/transient_navier_stokes3d.md#검증) |
+| 자기장 속 액체금속의 관로 유동 | 2D | 정상 | 선형 | `mhd_duct` | Python만 | 아니요 | [문서](packages/galerkin/mhd_duct.md#검증) |
 | 비뉴턴 유동 | 2D | 정상 | 비선형 | `non_newtonian` | Python만 | 아니요 | [문서](packages/galerkin/non_newtonian.md#검증) |
 | 난류(RANS, Spalart-Allmaras) | 2D | 정상 | 비선형 | `rans` | Python만 | 아니요 | [문서](packages/galerkin/rans.md#검증) |
 | 표면장력이 있는 2상 유동(레벨셋) | 2D | 과도 | 비선형 | `level_set` | Python만 | 아니요 | [문서](packages/galerkin/level_set.md#검증) |
