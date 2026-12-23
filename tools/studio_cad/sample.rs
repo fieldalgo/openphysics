@@ -2075,8 +2075,18 @@ pub fn set_time_limit(started: std::time::Instant, limit_s: f64) {
 /// that left of the request's (always where no limit is known). Begun without the time for it, the request would end
 /// in the server's timeout; [`build`] refuses it by name instead ([`out_of_time`]).
 fn time_for_another(took: std::time::Duration) -> bool {
+    // a test's own switch: no time for a second sampling, the first one unhurried (never set by Studio)
+    if std::env::var_os(NO_SECOND_SAMPLING_TEST_ENV).is_some() {
+        return false;
+    }
     enough_for_another(took, time_left())
 }
+
+/// A test's switch (tests/simcase/test_studio_cad_h_list.py): set, every sampling again finds no time for it and the
+/// request is refused for time ([`out_of_time`]), while a first sampling runs under the server's limit as ever. It
+/// shows a refusal for time on one size of a request without making the other sizes race the clock. Studio never sets
+/// it (cad_replay.WORKER_TEST_ONLY_ENV).
+const NO_SECOND_SAMPLING_TEST_ENV: &str = "OPENPHYSICS_CAD_TEST_NO_SECOND_SAMPLING";
 
 /// What is left of the request's time for sampling: up to the server's limit less [`AFTER_SAMPLING`] (`None`: no
 /// limit known).
