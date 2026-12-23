@@ -182,6 +182,14 @@ AMG로 418회에 받아들여집니다. 닫힌 꼴과 비교하면 AMG 결과와
 11,687개) 0.953 m 대비 0.0171, 둘의 차이는 5e-17과 5e-14입니다. PyAMG 휠은 Linux x86_64, macOS, Windows
 x86_64용만 있고 Linux aarch64, Windows ARM64용은 없습니다. macOS와 Windows는 실행하지 않았습니다.
 
+### 풀이가 지난 경로 (`solver_path`)
+
+`solve_elasticity_3d`, `solve_thermoelasticity_3d`, `ThermoelasticOperator3D.solve`가 내는
+`Elasticity3DResult`마다 읽기 전용 `{preconditioner, iterations, factorized}`인 `solver_path`가 있습니다.
+반복의 전처리기(`"diagonal"` 또는 `"amg"`, 반복하지 않았으면 `None`), 풀이의 우변들에 걸친 반복 수,
+인수분해로 풀었는지(작은 계, 지지에서 멀리 뻗는 몸체, 받아들여지지 않은 반복 뒤의 대체)를 줍니다.
+알려 주기만 하며, 다른 필드는 모두 비트까지 같습니다.
+
 ### 분해 없이 풀기 (`direct_fallback=False`)
 
 `solve_elasticity_3d`와 `solve_thermoelasticity_3d`는 `direct_fallback` 인자를 받고 기본값은 `True`로,
