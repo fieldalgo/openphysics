@@ -1476,6 +1476,14 @@ def _frame_static():
                                 temperature_gradient={0: (1.0, 0.0)})
 
 
+def _frame_nonlinear():
+    from galerkin.frame3d import solve_frame_3d_nonlinear
+    nodes, members, _ = _frame_parts()
+    return solve_frame_3d_nonlinear, dict(nodes=nodes, members=members, held={0: "clamped"},
+                                          force={1: (0.0, 1.0, 0.0)}, moment={1: (0.0, 0.0, 1.0)},
+                                          load_factors=[1e-3], relative_tolerance=1e-10, iteration_limit=25)
+
+
 def _frame_modes():
     from galerkin.frame3d import solve_frame_modes_3d
     nodes, members, _ = _frame_parts()
@@ -3274,6 +3282,7 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 "galerkin.plate_shell_buckling:solve_laminated_shell_buckling": _laminated_shell_buckling,
                 # 3D frames (2026-12-22)
                 "galerkin.frame3d:solve_frame_3d": _frame_static,
+                "galerkin.frame3d:solve_frame_3d_nonlinear": _frame_nonlinear,
                 "galerkin.frame3d:solve_frame_modes_3d": _frame_modes,
                 "galerkin.frame3d:solve_frame_buckling_3d": _frame_buckling,
                 "galerkin.frame3d:Member": _frame_member,
