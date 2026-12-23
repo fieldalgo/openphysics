@@ -38,6 +38,9 @@ __all__ = ["AxisymmetricBoundaryLayerAcousticResult", "AxisymmetricThermoviscous
 LARGEST_GAS_HEAT_CAPACITY_RATIO = 1.70
 #: elements per wavelength below which the solves warn: linear pressure, then quadratic pressure
 PRESSURE_ELEMENTS_PER_WAVELENGTH = (10.0, 5.0)
+#: |K| h along a wall above which the full solve warns, K the wavenumber of a channel as narrow as it is there: at 0.3 the
+#: end pressure of a closed 4 um slit, 18 / |K| long, is 0.7 % off, at 0.9 8 %
+LONGEST_CHANNEL_STEP = 0.3
 #: wall distance and radius of curvature over the thicker layer below which the wall condition warns
 LAYER_CLEARANCE = 10.0
 
@@ -238,6 +241,14 @@ def _solve(mesh, gas, prescribed_velocity=None, prescribed_acoustic_pressure=Non
         _warn(ThermoviscousResolutionWarning, f"where wall {tag!r} meets a driven or open end, its elements are "
               f"{coarse[tag]:.3g} times as long as the thinner boundary layer, {thinner:.3g} m: the wall losses near "
               "that end are not resolved (use elements at most one layer long there)")
+    steps = boundary.channel_steps(gas)
+    if np.max(steps, initial=0.0) > LONGEST_CHANNEL_STEP * (1 + 1e-9):
+        worst = int(np.argmax(steps))
+        length = float(boundary.length[boundary.wall[worst]])
+        _warn(ThermoviscousResolutionWarning, f"elements up to {length:.3g} m long lie along a channel so narrow that the "
+              f"sound in it changes over 1/|K| = {length / steps[worst]:.3g} m (|K| times the length is {steps[worst]:.3g}, "
+              f"above {LONGEST_CHANNEL_STEP:g}): use elements of at most {length * LONGEST_CHANNEL_STEP / steps[worst]:.3g} m "
+              "along it")
     _check_wavelength(boundary, gas, 1)
     fields = _solve_full(boundary, gas, velocity, pressure, impedance, boundary_temperature_change)
     return boundary, (resolution, end_resolution), fields

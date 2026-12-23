@@ -16,6 +16,7 @@ import warnings
 import numpy as np
 import scipy.sparse as sp
 from scipy.sparse.linalg import splu
+from scipy.special import jve
 
 from . import _p2_geometry as _p2
 from ._public import refuse_text
@@ -228,13 +229,17 @@ class Boundary:
         return out
 
     def least_wall_distance(self):
-        """The smallest distance along the inward normal from a wall edge's midpoint to another wall; a slip wall or
-        the axis in between counts as a mirror (twice the distance)."""
+        """The smallest distance between two walls (``wall_distances``), or inf."""
+        return float(np.min(self.wall_distances()[0], initial=np.inf))
+
+    def wall_distances(self):
+        """Per edge of ``wall``: the distance along the inward normal from its midpoint to another wall, a slip wall or
+        the axis in between counting as a mirror (twice the distance), inf without one; and whether it is the axis."""
         mid = self.points[:, 2]
-        out = np.inf
+        out, round_axis = np.full(len(self.wall), np.inf), np.zeros(len(self.wall), dtype=bool)
         a, d = self.p[self.edges[:, 0]], self.p[self.edges[:, 1]] - self.p[self.edges[:, 0]]
         factor = np.where(self.kind == "wall", 1.0, np.where((self.kind == "slip_walls") | self.axis, 2.0, np.inf))
-        for i in self.wall.tolist():
+        for k, i in enumerate(self.wall.tolist()):
             ray = -self.normal[i]
             det = ray[0] * d[:, 1] - ray[1] * d[:, 0]
             ok = np.abs(det) > 1e-9 * self.length
@@ -244,8 +249,27 @@ class Boundary:
             hit = (t > 1e-9 * self.length[i]) & (s >= -1e-9) & (s <= 1 + 1e-9)
             if np.any(hit):
                 first = np.argmin(np.where(hit, t, np.inf))
-                out = min(out, t[first] * factor[ok][first])
-        return float(out)
+                out[k] = t[first] * factor[ok][first]
+                round_axis[k] = self.axis[ok][first]
+        return out, round_axis
+
+    def channel_steps(self, gas):
+        """|K| h per edge of ``wall``: its length h times the wavenumber of the slit (or, facing the axis, the tube) as
+        wide as the distance to the opposite wall there. In a channel narrower than the layers the field changes over
+        1 / |K|, far less than a free wavelength. 0 where no wall faces it."""
+        distance, round_axis = self.wall_distances()
+        out = np.zeros(len(self.wall))
+        facing = np.isfinite(distance)
+        b = np.sqrt(1j * gas.omega * gas.rho / gas.eta) * distance[facing] / 2
+        warm = b * np.sqrt(gas.eta * gas.cp / gas.k)
+
+        def share(z):                                                        # of the section held back by the wall
+            with np.errstate(over="ignore", invalid="ignore"):
+                return np.where(round_axis[facing], 2 * jve(1, z) / (z * jve(0, z)), np.tan(z) / z)
+
+        ratio = (1 + (gas.gamma - 1) * share(warm)) / (1 - share(b))
+        out[facing] = gas.omega / gas.c * np.abs(np.sqrt(ratio)) * self.length[self.wall[facing]]
+        return out
 
 
 # -- element integrals -----------------------------------------------------------------------
