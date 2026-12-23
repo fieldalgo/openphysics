@@ -59,7 +59,7 @@ def _line_integrals(xp, space, field, edges):
 
 
 def solve_magnetostatics_3d_live(mesh, *, solve, current_density, relative_permeability, flux_walls,
-                                 wall_vector_potential, tree, space, solver):
+                                 wall_vector_potential, tree, space, solver, direct_fallback=True):
     """``magnetostatics3d.solve_magnetostatics_3d`` (linear path) with derivatives with respect to its live inputs.
 
     ``solve`` is the ordinary NumPy solve; it receives the numbers of every input and decides every check."""
@@ -75,7 +75,8 @@ def solve_magnetostatics_3d_live(mesh, *, solve, current_density, relative_perme
     numbers_wall = (None if wall_vector_potential is None
                     else (lambda p: np.asarray(_numbers(wall_vector_potential(p)), dtype=float)))
     base = solve(mesh, current_density=_numbers(current_density), relative_permeability=_numbers(relative_permeability),
-                 flux_walls=flux_walls, wall_vector_potential=numbers_wall, tree=tree, space=space, solver=solver)
+                 flux_walls=flux_walls, wall_vector_potential=numbers_wall, tree=tree, space=space, solver=solver,
+                 direct_fallback=direct_fallback)
 
     space, gauge = base.space, base.gauge
     T, E = mesh.num_tets, space.num_edges
