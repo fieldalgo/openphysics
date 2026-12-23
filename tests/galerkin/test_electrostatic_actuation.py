@@ -66,6 +66,8 @@ def test_b1_column_is_exact_through_pull_in(r):
     errors = (np.max(np.abs(p.electric_potential[1:]/volts[1:] - 1)), np.max(np.abs(p.charge_per_depth[1:]/charge[1:] - 1)),
               p.pull_in_electric_potential/np.sqrt(-best.fun*2*M*g*g/epsilon_0) - 1, x[i] - best.x)
     print("B1", r, errors, x[i])
+    force = 0.5*epsilon_0*(p.electric_potential[1:]/(g*(1 - x[1:])))**2*g           # upwards, on a width of g
+    assert np.max(np.abs(p.reaction_force_per_depth[1:]/force[:, None] - [0.0, 1.0])) <= 1e-9
     assert errors[0] <= 1e-9 and errors[1] <= 1e-9 and abs(errors[2]) <= 1e-9 and abs(errors[3]) <= 1e-6
     assert abs(x[-1] - 0.8) <= 1e-12 and x[0] == 0.0
     assert not np.any(p.stable[i:])
