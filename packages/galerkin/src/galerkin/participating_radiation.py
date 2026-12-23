@@ -45,10 +45,21 @@ TOLERANCE = 1e-12
 NEWTON_TOLERANCE = 1e-8
 #: sqrt(3 kappa beta) h above which the mesh is called coarse: at 0.38 a square's corner flux is still 3% off
 LAYER_LIMIT = 0.3
+#: above this normalized residual the coupled solve is far from its solution: it solves the radiation loosely, and
+#: discrete ordinates start from the P1 solution instead of from conduction alone
+FAR = 1e-2
 
 
 class ParticipatingRadiationWarning(UserWarning):
-    """The method or the mesh is outside the range where the result can be trusted, or a value is negative."""
+    """The method or the mesh is outside the range where the result can be trusted, or a value is negative.
+
+    ``topic`` says which: "thin" (P1 in a thin medium), "layer" (cells coarse for the boundary layers) or
+    "negative" (a negative incident radiation or emissive power).
+    """
+
+    def __init__(self, message, topic=None):
+        super().__init__(message)
+        self.topic = topic
 
 
 @dataclass
@@ -122,8 +133,8 @@ class ConductionRadiationResult(RadiativeTransferResult):
                               "outward_convective_heat_rate_per_depth": "W/m"})
 
 
-def _warn(message):
-    warnings.warn(message, ParticipatingRadiationWarning, stacklevel=4)
+def _warn(topic, message):
+    warnings.warn(ParticipatingRadiationWarning(message, topic), stacklevel=4)
 
 
 def _setup(mesh, absorption, scattering, walls, symmetry, method, quadrature, *, with_temperature, layers):
@@ -136,14 +147,14 @@ def _setup(mesh, absorption, scattering, walls, symmetry, method, quadrature, *,
     path = 4*float(area.sum())/float(boundary.length.sum())
     thickness = float(beta@area)/float(area.sum())*path
     if method == "p1" and thickness < 1:
-        _warn(f"method='p1' in a thin medium: the mean extinction times the mean beam length is {thickness:.2g}, "
+        _warn("thin", f"method='p1' in a thin medium: the mean extinction times the mean beam length is {thickness:.2g}, "
               "below 1, where the P1 approximation is poor; compare with method='discrete-ordinates'")
     if layers:
         x = p[grid.t]
         longest = np.max(np.hypot(*(np.roll(x, -1, axis=1)-x).transpose(2, 0, 1)), axis=1)
         cells = np.sqrt(3*kappa*beta)*longest
         if cells.max() > LAYER_LIMIT:
-            _warn(f"the cells are coarse for the radiation's boundary layers: sqrt(3 kappa beta) h reaches "
+            _warn("layer", f"the cells are coarse for the radiation's boundary layers: sqrt(3 kappa beta) h reaches "
                   f"{cells.max():.3g}, above {LAYER_LIMIT}; mean wall fluxes are better than values near walls and "
                   "corners, which need finer cells there")
     return method, quadrature, p, t, area, labels, grid, kappa, sigma
@@ -182,7 +193,7 @@ def _fields(grid, kappa, power_corners, incident_corners, flux_corners, gain, *,
     if unknown:
         touched = np.union1d(touched, np.flatnonzero(power < 0))
     if len(touched):
-        _warn(f"negative radiation at {len(touched)} of {grid.n} nodes: the smallest incident radiation is "
+        _warn("negative", f"negative radiation at {len(touched)} of {grid.n} nodes: the smallest incident radiation is "
               f"{minimum:.3g} W/m^2 and the smallest emissive power {float(power.min()):.3g} W/m^2; nothing is "
               "clipped, refine the mesh there")
     tags = tuple(grid.boundary.tags[i] for i in grid.boundary.tag[:grid.boundary.walls])
@@ -361,6 +372,8 @@ def solve_conduction_radiation(mesh, *, thermal_conductivity, absorption_coeffic
     if np.any(start <= 0):
         raise ValueError("conduction alone gives a temperature <= 0 K; check the sources and heat fluxes")
     model = (_P1Coupling if method == "p1" else _OrdinatesCoupling)(grid, kappa, sigma, quadrature)
+    if method != "p1" and np.all(kappa+sigma > 0):
+        start = _better_start(grid, kappa, sigma, conduction, applied, start, free)
     temperature, x, history, iterations = _newton(model, conduction, applied, start, free)
     power = _power(temperature)
     corners, flux, gain, loss = model.fields(power, x)
@@ -377,6 +390,24 @@ def solve_conduction_radiation(mesh, *, thermal_conductivity, absorption_coeffic
                    outward_convective_heat_rate_per_depth=robin@temperature-ambient, newton_residuals=tuple(history))
 
 
+def _normalized(model, conduction, applied, temperature, x):
+    """The residual of the heat equation and its scale."""
+    residual = conduction@temperature-applied+model.heat(x)
+    return residual, float(np.max(abs(conduction)@temperature+abs(applied)+model.magnitude(x)))
+
+
+def _better_start(grid, kappa, sigma, conduction, applied, start, free):
+    """The P1 solution's temperature when ``start``, conduction alone, is far from it; else ``start``."""
+    model = _P1Coupling(grid, kappa, sigma, None)
+    residual, scale = _normalized(model, conduction, applied, start, model.field(_power(start), None, 0.0)[0])
+    if np.max(abs(residual[free]), initial=0.0) <= FAR*scale:
+        return start
+    try:
+        return _newton(model, conduction, applied, start, free)[0]
+    except HeatNewtonError:
+        return start
+
+
 def _newton(model, conduction, applied, temperature, free):
     """Newton's method on the temperature; the radiation x of each temperature is solved, not updated.
 
@@ -384,24 +415,30 @@ def _newton(model, conduction, applied, temperature, free):
     ordinates the irradiation less D E/pi. The medium loses -kappa (G - 4 E), so no large numbers are
     subtracted in optically thick media. A Newton step gives the temperature and the first guess of x.
     """
-    history, iterations, x = [], 0, None
+    history, iterations, x, far = [], 0, None, False
     try:
         for step in range(MAX_NEWTON+1):
             power = _power(temperature)
-            x, used = model.field(power, x)
+            x, used = model.field(power, x, 1e-6 if far else 1e-14)
             iterations += used
-            residual = conduction@temperature-applied+model.heat(x)
-            scale = float(np.max(abs(conduction)@temperature+abs(applied)+model.magnitude(x)))
+            residual, scale = _normalized(model, conduction, applied, temperature, x)
             norm = float(np.max(abs(residual[free]), initial=0.0))/scale
             if not np.isfinite(norm):
                 raise HeatNewtonError("nonfinite residual in the conduction-radiation solve", [*history, np.inf],
                                       temperature=temperature)
             history.append(norm)
+            loose, far = far, norm > FAR
+            if loose and not far:
+                x, used = model.field(power, x, 1e-14)          # accept only what is solved accurately
+                iterations += used
+                residual, scale = _normalized(model, conduction, applied, temperature, x)
+                norm = history[-1] = float(np.max(abs(residual[free]), initial=0.0))/scale
             if norm <= 1e-15 or (len(history) > 1 and norm <= 1e-11 and norm > history[-2]/2):
                 return temperature, x, history, iterations
             if step == MAX_NEWTON:
                 break
-            change, dx, used = model.correct(conduction, _slope(temperature), residual, free)
+            change, dx, used = model.correct(conduction, _slope(temperature), residual, free,
+                                              1e-4 if far else NEWTON_TOLERANCE)
             iterations += used
             size = 1.0
             for _ in range(MAX_HALVINGS):
@@ -440,7 +477,7 @@ class _P1Coupling:
     def equilibrium(self, power):
         return 4*self.emitting*power
 
-    def field(self, power, _guess):
+    def field(self, power, _guess, _accuracy):
         return -self.factor.solve(self.diffusion.stiffness@self.equilibrium(power)), 0
 
     def heat(self, x):
@@ -450,7 +487,7 @@ class _P1Coupling:
     def magnitude(self, x):
         return self.exchange@abs(x)
 
-    def correct(self, conduction, slope, residual, free):
+    def correct(self, conduction, slope, residual, free, _tolerance):
         supply = 4*self.exchange@diags_array(slope)
         top, low = (conduction+supply).tocsr()[free], -supply.tocsr()[:, free]
         system = block_array([[top[:, free], -self.exchange[free]], [low, self.matrix]])
@@ -504,15 +541,15 @@ class _OrdinatesCoupling:
         wall = (self.transport.half_range/np.pi)[:, None]*power[self.grid.wall_edges]
         return np.concatenate([4*power[self.grid.corner], wall.ravel()])
 
-    def field(self, power, guess):
+    def field(self, power, guess, accuracy):
         x = np.zeros(self.size+2*len(self.grid.wall_edges)) if guess is None else guess
         still, iterations = np.zeros(self.grid.n), 0
         for _ in range(4):
             defect = np.concatenate([a.ravel() for a in self._deviation(power, x)])-x
-            if np.max(abs(defect), initial=0.0) <= 1e-14*np.max(abs(x), initial=0.0):
+            if np.max(abs(defect), initial=0.0) <= accuracy*np.max(abs(x), initial=0.0):
                 break
             step, used = gmres(lambda v: v-self._change(still, v), defect, self.precondition,
-                               tolerance=NEWTON_TOLERANCE)
+                               tolerance=max(NEWTON_TOLERANCE, accuracy))
             x, iterations = x+step, iterations+used
         return x, iterations
 
@@ -522,7 +559,7 @@ class _OrdinatesCoupling:
     def magnitude(self, x):
         return self._absorbed(abs(x))
 
-    def correct(self, conduction, slope, residual, free):
+    def correct(self, conduction, slope, residual, free, tolerance):
         thermal = (conduction+self.emission@diags_array(slope)).tocsr()
         factor = splu(thermal[free][:, free].tocsc())
 
@@ -538,7 +575,7 @@ class _OrdinatesCoupling:
         rhs = self._change(slope*plain, np.zeros(self.size+2*len(self.grid.wall_edges)))
         precondition = DiffusionPreconditioner(self.grid, self.kappa, self.sigma, slope=slope, thermal=thermal,
                                                free=free)
-        dx, used = gmres(apply, rhs, precondition, tolerance=NEWTON_TOLERANCE)
+        dx, used = gmres(apply, rhs, precondition, tolerance=tolerance)
         return plain+response(self._absorbed(dx)), dx, used
 
     def fields(self, power, x):
