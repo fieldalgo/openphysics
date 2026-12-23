@@ -196,7 +196,9 @@ saves `load_factor`, `buckling_displacement`, `buckling_rotation`, `torsion_ener
 - `equilibrium_residual`: |Σ applied + Σ reactions + Σ springs + Σ member loads| over the sum of their magnitudes,
   for forces and for moments about the origin.
 
-Modes and buckling list the frequencies, modal masses or load factors and `torsion_energy_fraction`.
+Modes and buckling list the frequencies, modal masses or load factors and `torsion_energy_fraction`. Buckling also has
+`load_factor_note`, one line saying that a clamp leaves warping free, so the load of a member that twists is the lower, safe one
+(4.0 % for a narrow cantilever, more for open sections).
 
 **Refusals of the engine** are passed on with galerkin's reason, as `E-CONTRACT` at the document path of the
 member or node they name. Every member and node index in the text is followed by its document name, for example

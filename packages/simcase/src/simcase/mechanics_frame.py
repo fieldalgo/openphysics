@@ -30,6 +30,10 @@ KIND_NAME = "frame3d"
 RESULT_FORMATS = {STATIC: "mechanics.frame3d-result-v1", MODES: "mechanics.frame_modes3d-result-v1",
                   BUCKLING: "mechanics.frame_buckling3d-result-v1"}
 FIELD_LAYOUT = "frame3d-member-v1"
+#: What a buckling run assumes about warping, in its summary and in the text of ``simcase summary``.
+WARPING_NOTE = ("warping is free at every clamp and its stiffness is left out, so a member that twists buckles at a lower "
+                "load here than a solid whose clamp holds warping: 4.0 % lower for a narrow cantilever (L/h = 10, h/b = 5), "
+                "more for open sections")
 ENGINES = {STATIC: "solve_frame_3d", MODES: "solve_frame_modes_3d", BUCKLING: "solve_frame_buckling_3d"}
 COMPONENTS = ("ux", "uy", "uz", "rx", "ry", "rz")
 BLOCK = "geometry.frame"
@@ -1057,6 +1061,7 @@ class FrameRunResult:
             result["torsion_energy_fraction"] = ta(s.torsion_energy_fraction, "torsion_energy_fraction")
         if kind == BUCKLING:
             result["load_factor"] = ta(s.load_factor, "load_factor")
+            result["load_factor_note"] = WARPING_NOTE
             result["torsion_energy_fraction"] = ta(s.torsion_energy_fraction, "torsion_energy_fraction")
         if kind == STATIC:
             st = self.static
@@ -1128,6 +1133,8 @@ def summary_frame(doc) -> str:
     out.append("  held " + (", ".join(f"{node} {'/'.join(comps)}" for node, comps in held.items()) or "nothing"))
     loads = [k for k in LOAD_KEYS if p.get(k)]
     out.append("  loads " + (", ".join(loads) if loads else "none"))
+    if kind == BUCKLING:
+        out.append("  assumes " + WARPING_NOTE)
     out.append(f"  result: {RESULT_FORMATS[kind]}; layout: {FIELD_LAYOUT}")
     return "\n".join(out)
 
