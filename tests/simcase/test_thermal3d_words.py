@@ -55,7 +55,8 @@ PATH_ONCE = {
                            "no tag of that name on the extrude route; expected one of left, right, bottom, top, z0, z1"),
     "steady selector": (lambda: _steady({"prescribed_temperature": {"nowhere": "300 K"}}),
                         "physics.heat.prescribed_temperature.nowhere", "E-SELECTION-UNKNOWN",
-                        "nowhere is not a selection, a tag, a provenance name or a feature id"),
+                        "nowhere is not a selection, a tag, a provenance name or a feature id; expected one of x0, x1, y0, "
+                        "y1, z0, z1, stack.a.bottom, stack.c.top"),
     "steady source region": (lambda: _steady({"prescribed_temperature": {"z0": "300 K"},
                                               "heat_source_density": {"nope": "1 W/m^3"}}),
                              "physics.heat.heat_source_density.nope", "E-SELECTION-UNKNOWN",

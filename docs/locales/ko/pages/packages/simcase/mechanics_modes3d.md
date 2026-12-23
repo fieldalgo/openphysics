@@ -111,7 +111,8 @@ solve failed: …").
 - 맞닿은 두 경계는 공유하는 모서리의 같은 성분을 함께 잡아도 됩니다. 한 번만 잡히며 이름의 순서는 결과에 영향이
   없습니다.
 - 지지가 풀어 둔 운동은 풀이 전에 이름을 들어 거부합니다. 보의 양 끝에 `{"y", "z"}`만 주면 "… in 1 independent way
-  (translation along x) …"입니다. 경로는 `physics.<name>.supports`이고, 문서에 `prescribed_displacement`만 있으면
+  (translation along x); hold one face along x. …"입니다. 법선 방향으로 잡은 면은 돌지 못하므로, 끝이 돌아야 하면 절반만
+  모델링하라는 말도 덧붙습니다(다음 문단). 경로는 `physics.<name>.supports`이고, 문서에 `prescribed_displacement`만 있으면
   `physics.<name>.prescribed_displacement`입니다.
 
 **단순지지 보.** 끝면에서 y와 z를 잡으면 그 면은 여전히 돌 수 있습니다. 축 방향 운동을 막으려고 같은 면에 x를 더하지

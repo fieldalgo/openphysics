@@ -290,7 +290,8 @@ def test_fe6_the_summary_lists_the_modes_ascending_with_their_residuals():
 
 def words(k, motions):
     return (f"Supports leave stack3d free to move or turn in {k} independent way{'' if k == 1 else 's'} ({motions}); "
-            "fix one face, or add rollers on three faces, normal to x, y and z.")
+            + (f"hold one face along {motions[-1]}, with a roller on a face normal to it." if k == 1 else
+               "fix one face, or add rollers on three faces, normal to x, y and z."))
 
 
 FREE = {"one roller": (3, "translation along x and y; rotation about z"), "two rollers": (1, "translation along y"),
