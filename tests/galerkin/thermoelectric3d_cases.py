@@ -28,6 +28,26 @@ def layered_bar(ends, cells, names, side=4e-4, m=2):
     return Mesh3D(nodes, grid.tets, regions=layer, region_names=list(names), tagged_faces=grid.tagged_faces)
 
 
+def parted_bar(lengths, cells, names, side=4e-4, m=2):
+    """Boxes along x that touch without sharing nodes; the faces of the box ``name`` are ``name_x0`` and so on, and
+    the numbering of every second box is reversed so that contacts cannot rely on it."""
+    nodes, tets, tags, regions, start, count = [], [], {}, [], 0., 0
+    for i, (name, length, c) in enumerate(zip(names, lengths, cells)):
+        box = box_mesh(length, side, side, c, m, m)
+        number = np.arange(box.num_nodes)[::-1 if i % 2 else 1] + count
+        place = np.empty_like(box.nodes)
+        place[number - count] = box.nodes
+        x = place[:, 0]
+        place[:, 0] = np.where(x == length, start + length, start + x)       # the same double on both sides
+        nodes.append(place)
+        tets.append(number[box.tets])
+        tags.update({f"{name}_{t}": number[f] for t, f in box.tagged_faces.items()})
+        regions += [i]*box.num_tets
+        start, count = start + length, count + box.num_nodes
+    return Mesh3D(np.vstack(nodes), np.vstack(tets), regions=np.array(regions), region_names=list(names),
+                  tagged_faces=tags)
+
+
 def shell_sector(n, inner=1e-3, outer=2e-3, half=.4):
     """A square sector of a spherical shell: |y|, |z| <= half x, inner <= r <= outer; x0 and x1 the curved faces.
     Returns the mesh and its solid angle."""
@@ -66,7 +86,9 @@ def one_dimensional(sigma, k, seebeck, j, t0, t1):
 
 def series(segments, t0, t1, current, area=AREA):
     """Junction temperatures (ends included), the heat rates in at x = 0 and out at the end (W) and the voltage
-    V(0) - V(end) of layers (length, sigma, k, S) in series: the parabolas matched at the junctions."""
+    V(0) - V(end) of layers (length, sigma, k, S) in series: the parabolas matched at the junctions. A contact is
+    the layer (g, h) (S/m^2, W/(m^2 K)) of zero thickness with S = 0."""
+    segments = [seg if len(seg) == 4 else (1., *seg, 0.) for seg in segments]
     n = len(segments) - 1
     g = [k*area/l for l, _, k, _ in segments]
     r = [l/(s*area) for l, s, _, _ in segments]

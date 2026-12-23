@@ -20,6 +20,7 @@ from scipy.sparse.linalg import splu
 
 from ._conductivity_law import ThermalConductivityModel
 from ._heat_balance import balance_accepted
+from ._matched_faces3d import matched_surface_pairs
 from ._public import ResultSurface, refuse_text
 from ._tetra_materials import refuse_live_3d
 from ._thermal3d import boundary_system, natural_faces, prescribed_nodes
@@ -106,9 +107,11 @@ class SteadyThermoelectric3DResult(ResultSurface):
     each terminal tag to V and A. reaction_heat_rate (N,) W is the heat entering through the prescribed
     temperatures (zero elsewhere), outward_convective_heat_rate and outward_prescribed_heat_rate (N,) W
     the boundary rates. inward_electric_power (W) is the sum of V I over the terminals, negative for a
-    generator, and resistor_power (W) what the external resistor takes. heat_rate_imbalance (W) is the
-    total of the heat rates entering plus the inward electric power, and relative_conservation_residual
-    that divided by the sum of the absolute rates. history holds the Newton records.
+    generator, and resistor_power (W) what the external resistor takes. contact_heat_rate (N,) W is the total
+    heat leaving each side through the contacts, contact_current maps each electrical pair to the current (A)
+    from its first to its second tag and contact_joule_power (W) is the Joule heat of the contacts.
+    heat_rate_imbalance (W) is the total of the heat rates entering plus the inward electric power, and
+    relative_conservation_residual that divided by the sum of the absolute rates. history holds the Newton records.
     """
     mesh: Mesh3D
     electric_potential: np.ndarray
@@ -125,6 +128,9 @@ class SteadyThermoelectric3DResult(ResultSurface):
     outward_prescribed_heat_rate: np.ndarray
     inward_electric_power: float
     resistor_power: float
+    contact_heat_rate: np.ndarray
+    contact_current: Mapping
+    contact_joule_power: float
     heat_rate_imbalance: float
     relative_conservation_residual: float
     history: tuple
@@ -135,7 +141,8 @@ class SteadyThermoelectric3DResult(ResultSurface):
         "electrical_conductivity": "S/m", "thermal_conductivity": "W/(m K)", "seebeck_coefficient": "V/K",
         "terminal_electric_potential": "V", "inward_current": "A", "reaction_heat_rate": "W",
         "outward_convective_heat_rate": "W", "outward_prescribed_heat_rate": "W", "inward_electric_power": "W",
-        "resistor_power": "W", "heat_rate_imbalance": "W", "relative_conservation_residual": "1"})
+        "resistor_power": "W", "contact_heat_rate": "W", "contact_current": "A", "contact_joule_power": "W",
+        "heat_rate_imbalance": "W", "relative_conservation_residual": "1"})
 
     def reaction_heat_rate_on(self, tags):
         """Heat (W) entering through the prescribed temperatures of the nodes of a face tag, or of several
@@ -247,6 +254,104 @@ def _terminals(mesh, potentials, currents, resistors):
     return terminals, volts, amperes, resistor
 
 
+#: integral over a triangle of area 1 of three P1 shape functions
+_TRIPLE = np.array([[[{1: 6., 2: 2., 3: 1.}[len({i, j, k})]/60. for k in range(3)] for j in range(3)]
+                    for i in range(3)])
+_MASS = (np.ones((3, 3)) + np.eye(3))/12.
+
+
+class _Contacts:
+    """Matched faces a|b with an electrical (g, S/m^2) and a thermal (h, W/(m^2 K)) conductance per area.
+
+    A contact is a layer of zero thickness with S = 0, the limit of a uniform thin layer:
+
+        j = g (V_a - V_b),   heat leaving a = h (T_a - T_b) - g (V_a - V_b)^2/2,
+        heat entering b = h (T_a - T_b) + g (V_a - V_b)^2/2,
+
+    so half of the contact's Joule heat g (V_a - V_b)^2 enters each side, whether or not heat is conducted
+    across. These are total heat rates: the Peltier heats S_a T_a j and S_b T_b j follow from the bodies' own
+    flux at their own temperatures. The integrals over the P1 traces are exact.
+    """
+
+    def __init__(self, mesh, electrical, thermal, excluded):
+        self.n, self.pairs = mesh.num_nodes, []
+        for name, data in (("electrical_contact_conductance", electrical), ("thermal_contact_conductance", thermal)):
+            if data is not None and not isinstance(data, Mapping):
+                raise ValueError(f"{name} must map pairs of exterior face tags to a conductance per area")
+            refuse_live_3d(data, name)
+            for pair, a, b in matched_surface_pairs(mesh, data or {}, excluded, name.replace("_conductance", "")
+                                                    .replace("_", " ")):
+                value = finite_scalar(data[pair], f"{name}[{pair!r}]")
+                if value < 0:
+                    raise ValueError(f"{name}[{pair!r}] must be >= 0")
+                p = mesh.nodes[a]
+                area = .5*np.linalg.norm(np.cross(p[:, 1] - p[:, 0], p[:, 2] - p[:, 0]), axis=1)
+                self.pairs.append((name.startswith("electrical"), tuple(pair), a, b, value*area))
+
+    def links(self, electrical):
+        """Node pairs joined by a positive conductance of one kind."""
+        joined = [np.column_stack([a.ravel(), b.ravel()]) for kind, _, a, b, w in self.pairs
+                  if kind == electrical and np.all(w > 0)]
+        return np.concatenate(joined) if joined else np.empty((0, 2), dtype=int)
+
+    def rates(self, potential, temperature):
+        """(current leaving each node into the contacts, heat leaving it, their absolute terms, the current of
+        each electrical pair from its first to its second tag, the contacts' Joule power)."""
+        out = np.zeros((4, self.n))
+        currents, power = {}, 0.
+        for electrical, pair, a, b, w in self.pairs:
+            nodal = potential if electrical else temperature
+            jump = nodal[a] - nodal[b]
+            flow, size = w[:, None]*(jump@_MASS), w[:, None]*(np.abs(jump)@_MASS)
+            row = 0 if electrical else 1
+            for nodes, sign in ((a, 1.), (b, -1.)):
+                np.add.at(out[row], nodes, sign*flow)
+                np.add.at(out[row + 2], nodes, size)
+            if electrical:
+                currents[pair] = float(flow.sum())
+                heat = w[:, None]*np.einsum("ijk,fj,fk->fi", _TRIPLE, jump, jump)
+                power += float(heat.sum())
+                for nodes in (a, b):
+                    np.add.at(out[1], nodes, -heat/2.)
+                    np.add.at(out[3], nodes, heat/2.)
+        return out[0], out[1], out[2], out[3], currents, power
+
+    def rounding(self, potential, temperature):
+        """The scales w |u| of the two rates, for the rounding of their sums."""
+        out = np.zeros((2, self.n))
+        for electrical, _, a, b, w in self.pairs:
+            nodal = np.abs(potential if electrical else temperature)
+            size = w[:, None]*(nodal[a] + nodal[b])/3.
+            for nodes in (a, b):
+                np.add.at(out[0 if electrical else 1], nodes, size)
+        return out
+
+    def jacobian(self, potential):
+        """d(current, heat leaving)/d(V, T) as a (2N, 2N) COO matrix."""
+        rows, cols, data = [], [], []
+
+        def add(i, j, block):
+            rows.append(np.repeat(i, 3, axis=1).ravel())
+            cols.append(np.tile(j, (1, 3)).ravel())
+            data.append(block.ravel())
+
+        for electrical, _, a, b, w in self.pairs:
+            shift = 0 if electrical else self.n
+            mass = w[:, None, None]*_MASS
+            for i, si in ((a, 1.), (b, -1.)):
+                for j, sj in ((a, 1.), (b, -1.)):
+                    add(shift + i, shift + j, si*sj*mass)
+            if electrical:
+                slope = -w[:, None, None]*np.einsum("ijk,fk->fij", _TRIPLE, potential[a] - potential[b])
+                for i in (a, b):
+                    for j, sj in ((a, 1.), (b, -1.)):
+                        add(self.n + i, j, sj*slope)
+        shape = (2*self.n, 2*self.n)
+        if not rows:
+            return sp.coo_matrix(shape)
+        return sp.coo_matrix((np.concatenate(data), (np.concatenate(rows), np.concatenate(cols))), shape=shape)
+
+
 def _describe(mesh, cells, terminals, nodes):
     """How an error names a connected part: its regions and its terminals, or one node when it has neither."""
     words = []
@@ -259,20 +364,25 @@ def _describe(mesh, cells, terminals, nodes):
     return "the part " + (" ".join(words) or f"containing node {int(nodes[0])}")
 
 
-def _refuse_floating(mesh, labels, count, terminals, volts, resistor, thermal_nodes):
-    """ValueError naming a connected part without a potential reference or without a temperature reference."""
-    group = np.arange(count)
-    if resistor:
-        a, b = (labels[terminals[t][0]] for t in resistor[:2])
-        group[group == group[b]] = group[a]
-    electric = {group[c] for t in volts for c in np.unique(labels[terminals[t]])}
-    thermal = set(np.unique(labels[thermal_nodes]).tolist())
+def _joined(count, labels, links):
+    """The components merged along node pairs: a group number per component."""
+    if not len(links):
+        return np.arange(count)
+    ends = labels[links]
+    return connected_components(sp.coo_matrix((np.ones(len(ends)), ends.T), shape=(count, count)), directed=False)[1]
+
+
+def _refuse_floating(mesh, labels, count, terminals, volts, electric, thermal, thermal_nodes):
+    """ValueError naming a connected part without a potential reference or without a temperature reference;
+    ``electric`` and ``thermal`` group the parts that contacts and the resistor join."""
+    grounded = {electric[c] for t in volts for c in np.unique(labels[terminals[t]])}
+    warm = {thermal[c] for c in np.unique(labels[thermal_nodes])}
     for part in range(count):
         missing = []
-        if group[part] not in electric:
+        if electric[part] not in grounded:
             missing.append("electric potential (a terminal with a prescribed_electric_potential; currents and "
                            "a resistor alone leave it undetermined)")
-        if part not in thermal:
+        if thermal[part] not in warm:
             missing.append("temperature (a prescribed_temperature node or convection with a positive coefficient)")
         if missing:
             nodes = np.flatnonzero(labels == part)
@@ -290,13 +400,14 @@ class _System:
     R_T sum to -(the electric power V . R_V), so the global energy balance holds in the discrete equations.
     """
 
-    def __init__(self, mesh, laws, robin, load, convected):
+    def __init__(self, mesh, laws, robin, load, convected, contacts):
         self.mesh, self.tets, self.n = mesh, np.asarray(mesh.tets), mesh.num_nodes
         self.gradients, self.volumes = _tet_gradients(mesh)
         if np.any(self.volumes <= 0) or not np.all(np.isfinite(self.volumes)):
             raise ValueError("the mesh must have positive finite tetrahedron volumes")
         _refuse_subnormal_volumes(self.volumes)
         self.laws, self.robin, self.load, self.convected = laws, robin.tocsr(), load, convected
+        self.contacts = contacts
         dofs = np.concatenate([self.tets, self.n + self.tets], axis=1)
         self.rows, self.cols = np.repeat(dofs, 8, axis=1).ravel(), np.tile(dofs, (1, 8)).ravel()
         coo = robin.tocoo()
@@ -320,7 +431,7 @@ class _System:
     def _scatter(self, values):
         return np.bincount(self.tets.ravel(), weights=values.ravel(), minlength=self.n)
 
-    def residual(self, f, temperature):
+    def residual(self, f, potential, temperature):
         """(R_V, R_T, scale_V, scale_T): the inward nodal rates and the absolute element terms in them."""
         volume, g = self.volumes[:, None], self.gradients
         into_v = -volume*np.einsum("td,tad->ta", f["current"], g)
@@ -334,9 +445,12 @@ class _System:
         heat = f["k"]*np.linalg.norm(f["grad_t"], axis=1) + np.abs(f["seebeck"])*f["mean"]*flow
         scale_t = size*heat[:, None] + volume*(flow*np.linalg.norm(f["grad_v"], axis=1))[:, None]/4.
         convective = self.robin@temperature
-        return (self._scatter(into_v), self._scatter(into_t) + convective - self.load - self.convected,
-                self._scatter(scale_v),
-                self._scatter(scale_t) + abs(self.robin)@np.abs(temperature) + np.abs(self.load) + np.abs(self.convected))
+        across_v, across_t, size_v, size_t, _, _ = self.contacts.rates(potential, temperature)
+        return (self._scatter(into_v) + across_v,
+                self._scatter(into_t) + across_t + convective - self.load - self.convected,
+                self._scatter(scale_v) + size_v,
+                self._scatter(scale_t) + size_t + abs(self.robin)@np.abs(temperature) + np.abs(self.load)
+                + np.abs(self.convected))
 
     def rounding(self, f, potential, temperature):
         """Nodal scales |K| |u| of the currents (A) and the heat rates (W), for the rounding of their sums."""
@@ -345,9 +459,10 @@ class _System:
         v, t = np.abs(potential[self.tets]).max(axis=1), np.abs(temperature[self.tets]).max(axis=1)
         amperes = f["sigma"]*(v + np.abs(f["seebeck"])*t)
         watts = f["k"]*t + np.abs(f["seebeck"])*t*amperes
-        return self._scatter(spread*amperes[:, None]), self._scatter(spread*watts[:, None])
+        contact_v, contact_t = self.contacts.rounding(potential, temperature)
+        return self._scatter(spread*amperes[:, None]) + contact_v, self._scatter(spread*watts[:, None]) + contact_t
 
-    def jacobian(self, f):
+    def jacobian(self, f, potential):
         """d(R_V, R_T)/d(V, T) as a (2N, 2N) COO matrix."""
         g, volume = self.gradients, self.volumes
         blocks = np.empty((len(self.tets), 8, 8))
@@ -370,7 +485,8 @@ class _System:
                              + peltier[:, None, None]*blocks[:, :4, 4:]
                              - ((seebeck + mean*f["dseebeck"])/4.)[:, None, None]*carried[:, :, None]
                              + (volume[:, None]*ohm_t/4.)[:, None, :])
-        return sp.coo_matrix((blocks.ravel(), (self.rows, self.cols)), shape=(2*self.n, 2*self.n)) + self.robin_block
+        return sp.coo_matrix((blocks.ravel(), (self.rows, self.cols)), shape=(2*self.n, 2*self.n)) \
+            + self.robin_block + self.contacts.jacobian(potential)
 
 
 def _solve_linear(matrix, rhs):
@@ -392,7 +508,8 @@ def _solve_linear(matrix, rhs):
 def solve_steady_thermoelectric_3d(
         mesh, *, electrical_conductivity, thermal_conductivity, seebeck_coefficient,
         prescribed_temperature, initial_temperature, prescribed_electric_potential=None, inward_current=None,
-        external_resistor=None, inward_heat_flux=None, convection=None, temperature_tolerance=None,
+        external_resistor=None, inward_heat_flux=None, convection=None, electrical_contact_conductance=None,
+        thermal_contact_conductance=None, temperature_tolerance=None,
         iteration_limit=50):
     """Steady potential and temperature of a thermoelectric body on a metre-based ``Mesh3D``.
 
@@ -410,6 +527,11 @@ def solve_steady_thermoelectric_3d(
     ``external_resistor`` {(tag, tag): ohm}, one resistor outside the body. Other faces are insulated. Every
     connected part needs a prescribed potential (the resistor connects parts) and a temperature reference.
 
+    ``electrical_contact_conductance`` (S/m^2, the inverse of a specific contact resistance) and
+    ``thermal_contact_conductance`` (W/(m^2 K)) map pairs of matching coincident face tags of bodies with their
+    own nodes, as in ``solve_steady_heat_3d``; the two are independent, and a pair in only one of them passes only
+    that. Half of a contact's Joule heat enters each side. A positive conductance carries the reference across.
+
     Newton stops when the full step changes no temperature by more than ``temperature_tolerance`` (default
     1e-9 of the largest temperature), every free residual is at most 1e-10 of its row's absolute terms (or
     rounding) and the energy balance holds to 1e-10 of the absolute rates (or rounding). Otherwise, and
@@ -417,10 +539,13 @@ def solve_steady_thermoelectric_3d(
     """
     for name, value in (("electrical_conductivity", electrical_conductivity),
                         ("thermal_conductivity", thermal_conductivity), ("seebeck_coefficient", seebeck_coefficient),
-                        ("prescribed_temperature", prescribed_temperature), ("initial_temperature", initial_temperature),
+                        ("prescribed_temperature", prescribed_temperature),
+                        ("initial_temperature", initial_temperature),
                         ("prescribed_electric_potential", prescribed_electric_potential),
                         ("inward_current", inward_current), ("external_resistor", external_resistor),
                         ("inward_heat_flux", inward_heat_flux), ("convection", convection),
+                        ("electrical_contact_conductance", electrical_contact_conductance),
+                        ("thermal_contact_conductance", thermal_contact_conductance),
                         ("temperature_tolerance", temperature_tolerance), ("iteration_limit", iteration_limit)):
         refuse_text(name, value)
     if not isinstance(mesh, Mesh3D):
@@ -459,23 +584,25 @@ def solve_steady_thermoelectric_3d(
     graph = sp.coo_matrix((np.ones(3*len(tets)), (np.repeat(tets[:, 0], 3), tets[:, 1:].ravel())), shape=(n, n))
     count, labels = connected_components(graph, directed=False)
     warm = [f.ravel() for kind, f, _, v in samples if kind == "convection" and v[0] > 0]
-    _refuse_floating(mesh, labels, count, terminals, volts, resistor, np.concatenate([held, *warm]).astype(int))
+    contacts = _Contacts(mesh, electrical_contact_conductance, thermal_contact_conductance,
+                         [f for _, f, _, _ in samples] + [np.asarray(mesh.tagged_faces[tag]) for tag in terminals])
+    wires = [[terminals[resistor[0]][0], terminals[resistor[1]][0]]] if resistor else []
+    electric = _joined(count, labels, np.concatenate([contacts.links(True), np.array(wires, dtype=int).reshape(-1, 2)]))
+    thermal = _joined(count, labels, contacts.links(False))
+    _refuse_floating(mesh, labels, count, terminals, volts, electric, thermal,
+                     np.concatenate([held, *warm]).astype(int))
 
     robin, outward, ambient = boundary_system(samples, np.zeros(n, dtype=int), np.zeros(1))
-    system = _System(mesh, laws, robin, -outward, ambient)
+    system = _System(mesh, laws, robin, -outward, ambient, contacts)
 
     # The potential is solved from a datum per electrically joined part: a common offset costs no digits.
-    joined = np.arange(count)
-    if resistor:
-        a, b = (labels[terminals[t][0]] for t in resistor[:2])
-        joined[joined == joined[b]] = joined[a]
     datum = np.zeros(count)
     seen = set()
     for tag, value in volts.items():
-        for part in np.unique(joined[labels[terminals[tag]]]):
+        for part in np.unique(electric[labels[terminals[tag]]]):
             if part not in seen:
                 seen.add(part)
-                datum[joined == part] = value
+                datum[electric == part] = value
     offset = datum[labels]
 
     # Unknowns: a potential per free node, one per floating terminal, a temperature per free node.
@@ -502,7 +629,8 @@ def solve_steady_thermoelectric_3d(
     if resistor:
         siemens = 1./resistor[2]
         ends = [(len(free) + floating.index(t) if t in floating else None) for t in resistor[:2]]
-        entries = [(r, c, siemens*(1. if r == c else -1.)) for r in ends for c in ends if r is not None and c is not None]
+        entries = [(r, c, siemens*(1. if r == c else -1.)) for r in ends for c in ends
+                   if r is not None and c is not None]
         circuit = sp.csr_matrix(([e[2] for e in entries], ([e[0] for e in entries], [e[1] for e in entries])),
                                 shape=(size, size))
 
@@ -514,7 +642,7 @@ def solve_steady_thermoelectric_3d(
         if not (np.all(np.isfinite(t)) and np.all(np.isfinite(v))) or t.min() <= 0:
             raise ValueError("the temperature must stay finite and > 0 K")
         f = system.fields(v, t)
-        r_v, r_t, s_v, s_t = system.residual(f, t)
+        r_v, r_t, s_v, s_t = system.residual(f, v, t)
         r = reduce.T@np.concatenate([r_v, r_t]) - supplied
         s = reduce.T@np.concatenate([s_v, s_t]) + np.abs(supplied)
         if resistor:
@@ -554,7 +682,7 @@ def solve_steady_thermoelectric_3d(
     eps = np.finfo(float).eps
     while True:
         f, _, _, r, _ = state
-        matrix = (reduce.T@system.jacobian(f).tocsr()@reduce + circuit).tocsc()
+        matrix = (reduce.T@system.jacobian(f, potential).tocsr()@reduce + circuit).tocsc()
         # Row and column scales from the conductances alone (sigma for V, k for T), the same for every state
         # up to the material laws: the scaled system does not depend on the unit of length.
         diagonal = np.abs(matrix.diagonal())
@@ -564,8 +692,8 @@ def solve_steady_thermoelectric_3d(
         try:
             step = weight*_solve_linear(scaled.tocsc(), -weight*r) if size else np.zeros(0)
         except ValueError as exc:
-            raise ThermoelectricConvergenceError(f"no steady state found: Newton step {len(history) + 1}: {exc}", history,
-                                                 temperature=temperature) from exc
+            raise ThermoelectricConvergenceError(f"no steady state found: Newton step {len(history) + 1}: {exc}",
+                                                 history, temperature=temperature) from exc
         update = reduce@step
         tolerance = temperature_tolerance or 1e-9*float(temperature.max())
         change = float(np.max(np.abs(update[n:]), initial=0.))
@@ -620,8 +748,10 @@ def solve_steady_thermoelectric_3d(
         a, b, ohm = resistor
         taken = (terminal_volts(a, potential) - terminal_volts(b, potential)
                  + offset[terminals[a][0]] - offset[terminals[b][0]])**2/ohm
+    _, crossing, _, _, passed, dissipated = contacts.rates(potential, temperature)
     return SteadyThermoelectric3DResult(
         mesh, *map(readonly_copy, (absolute_v, temperature, f["current"], f["heat"], f["sigma"], f["k"], f["seebeck"])),
         MappingProxyType(terminal), MappingProxyType(currents), readonly_copy(reaction), readonly_copy(convected),
-        readonly_copy(outward), power, taken, imbalance, abs(imbalance)/max(throughput, np.finfo(float).tiny),
+        readonly_copy(outward), power, taken, readonly_copy(crossing), MappingProxyType(passed), dissipated,
+        imbalance, abs(imbalance)/max(throughput, np.finfo(float).tiny),
         tuple(history))
