@@ -42,6 +42,8 @@
     {"name": "points", "category": "positional data", "source": "seed; D36", "scope": ["refsol", "galerkin.radiation3d", "galerkin.rans", "galerkin.fsi"]},
     {"name": "nodes", "category": "positional data", "source": "seed"},
     {"name": "triangles", "category": "positional data", "source": "seed"},
+    {"name": "quadratic", "category": "object", "source": "curved ten-node tetrahedra (2026-12-23)", "scope": ["galerkin.curved_mesh3d"], "note": "the straight-sided QuadraticMesh3D whose edge nodes are given anew", "reviewer_note": "CurvedMesh3D (2026-12-23): a mesh object, not a quantity."},
+    {"name": "edge_nodes", "category": "positional data", "source": "curved ten-node tetrahedra (2026-12-23)", "scope": ["galerkin.curved_mesh3d"], "note": "one position in m per edge of the mesh, as nodes are", "reviewer_note": "CurvedMesh3D (2026-12-23): node coordinates in the mesh's metre, the counterpart of the structural name nodes."},
     {"name": "values", "category": "positional data", "source": "seed"},
     {"name": "normals", "category": "positional data", "source": "M3 1.2 elasticity_traction"},
     {"name": "V", "category": "positional data", "source": "D21; M3 1.2 fiber", "note": "a nodal field in postprocess; the normalized frequency in refsol.fiber"},
