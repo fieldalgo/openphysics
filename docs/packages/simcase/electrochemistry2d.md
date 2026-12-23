@@ -135,6 +135,10 @@ time axis (state 0 is the initial state).
   the reference concentrations, not a concentration overpotential.
 - **Concentrations.** The minimum and maximum of each species. `W-NEGATIVE-CONCENTRATION` is added when one falls
   below zero: P1 transport without upwinding can undershoot.
+- **Potentials that meet.** `W-POTENTIAL-JUMP` is added where two boundaries fix the potential at different values
+  (`prescribed_electric_potential`, a `bulk` potential, or two current collectors) and share a node. The current
+  density there goes as κ V/(θ r), so the current through each grows by (κ V/θ) ln 2 at every halving of the element
+  and is a value of the mesh. Leave an insulating gap, or use the current of a boundary away from the corner.
 - **The distribution:** primary, secondary or tertiary with its transport.
 - **The solve:** Newton iterations and the final relative residual.
 
