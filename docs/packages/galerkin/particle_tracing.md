@@ -57,7 +57,12 @@ extrapolated.
 
 `time` gives the output times; each interval takes `steps_per_interval` equal steps. `step_resolution` in the
 result tells whether they were fine enough: for charges the largest rotation angle |q| B dt/m of a step (keep it
-well below 1), for drag the smallest number of steps per relaxation time.
+well below 1), for drag the smallest number of steps per relaxation time. `step_velocity_change` is the largest
+|q| E dt/m of a step (m/s, 0 for drag): in a field that varies in space keep it well below the speed. Neither is
+checked by the solver, and neither shows a step that jumps over a thin layer of an element field, which is read once a
+step, in the middle: keep a step (speed times dt) shorter than the thinnest layer, or check that
+`m v²/2 + q phi` stays constant along the path. In a uniform B the endpoint is off by 0.5 % of the gyration radius per turn at 0.1 rad, 12 % at
+0.5 rad, and the error falls with the square of the step.
 
 ## Walls and endings
 
