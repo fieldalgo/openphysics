@@ -5,9 +5,9 @@ use serde_json::{Value, json};
 use solidcraft_kernel as kernel;
 
 /// A column-major 4×4 transform (columns 0 to 2 the images of x, y and z, column 3 the translation), millimetres.
-type M4 = [[f64; 4]; 4];
+pub type M4 = [[f64; 4]; 4];
 
-const IDENTITY: M4 = [[1., 0., 0., 0.], [0., 1., 0., 0.], [0., 0., 1., 0.], [0., 0., 0., 1.]];
+pub const IDENTITY: M4 = [[1., 0., 0., 0.], [0., 1., 0., 0.], [0., 0., 1., 0.], [0., 0., 0., 1.]];
 
 /// How close an entry of the rotation must be to 0 or ±1 for the rotation to be written exactly (a quarter turn, or
 /// the identity, which is then omitted).
@@ -114,10 +114,39 @@ fn rotation(m: &M4) -> Option<Value> {
 const ORTHONORMAL: f64 = 1e-9;
 
 /// Whether `m` is a rigid motion: its rotation orthonormal and of determinant 1, within [`ORTHONORMAL`].
-fn rigid(m: &M4) -> bool {
+pub fn rigid(m: &M4) -> bool {
     let dot = |a: usize, b: usize| (0..3).map(|k| m[a][k] * m[b][k]).sum::<f64>();
     (0..3).all(|a| (0..3).all(|b| (dot(a, b) - if a == b { 1. } else { 0. }).abs() <= ORTHONORMAL))
         && (determinant(m) - 1.).abs() <= ORTHONORMAL
+}
+
+/// The inverse of rigid motion `m`: the transposed rotation, and its translation turned back.
+pub fn inverse(m: &M4) -> M4 {
+    let mut out = IDENTITY;
+    for col in 0..3 {
+        for row in 0..3 {
+            out[col][row] = m[row][col];
+        }
+    }
+    for row in 0..3 {
+        out[3][row] = -(0..3).map(|k| out[k][row] * m[3][k]).sum::<f64>();
+    }
+    out
+}
+
+/// The transform the reader's product tree composes from its root to the node holding body `index` of `imp`; the
+/// identity for a body no node holds (a solid outside every product).
+pub fn body_transform(imp: &kernel::StepImport, index: usize) -> M4 {
+    fn find(nodes: &[kernel::StepNode], parent: &M4, index: usize) -> Option<M4> {
+        nodes.iter().find_map(|node| {
+            let placed = compose(parent, &node.transform);
+            if node.bodies.contains(&index) { Some(placed) } else { find(&node.children, &placed, index) }
+        })
+    }
+    if imp.bodies.get(index).is_some_and(|b| b.path.is_empty()) {
+        return IDENTITY;
+    }
+    find(&imp.tree, &IDENTITY, index).unwrap_or(IDENTITY)
 }
 
 /// The placement `m` composes, as version 13's `{"translation", "rotation"}` in mm: `translation` omitted when its
@@ -276,6 +305,13 @@ mod tests {
         let mut nearly = IDENTITY;
         nearly[1][1] = 1. + 4e-10;
         assert_eq!(placement(&nearly), json!({}));
+    }
+
+    #[test]
+    fn a_rigid_motion_and_its_inverse_compose_to_the_identity() {
+        let m = rodrigues([0.6, 0.0, 0.8], 37., [5., -2., 9.]);
+        let back = compose(&inverse(&m), &m);
+        assert!((0..4).all(|c| (0..4).all(|r| (back[c][r] - IDENTITY[c][r]).abs() < 1e-14)), "{back:?}");
     }
 
     #[test]

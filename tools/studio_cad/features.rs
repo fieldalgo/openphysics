@@ -1111,6 +1111,7 @@ impl Features {
         analytic: bool,
         open_ok: bool,
         accept: bool,
+        unplaced: bool,
     ) -> Result<(), Error> {
         let path = format!("/commands/{index}");
         register(ids, &id)?;
@@ -1132,6 +1133,9 @@ impl Features {
                 }
             }))
             .map_err(|e| at(&path, e))?;
+        // v16 section 4.2.3 (draft): the solid moved back by the inverse of the transform the file composes at its
+        // occurrence, after the import's checks and repair, so the body is its product's own geometry
+        let imported = if unplaced { unplace(imported, &path)? } else { imported };
         // v16 section 4.9: a solid that fails only the kernel's tests an import may accept, imported as read
         // under `accept`, with the tests it was accepted on
         if let Some(tests) = &imported.accepted {
@@ -2081,4 +2085,49 @@ pub fn undrawn(owners: impl Iterator<Item = usize>, faces: impl Iterator<Item = 
 pub fn undrawn_error(face: String) -> Error {
     Error::coded("CAD_WORKER", format!("The kernel's display mesh has no triangle on face {face}."))
         .with_params(json!({"reason": "display", "face": face}))
+}
+
+/// An import moved back by the inverse of the transform its file composes at its occurrence (v16 section 4.2.3,
+/// draft): the kernel's rigid move, which moves the record itself, so the faces keep their order and their sources.
+/// A transform that mirrors or scales is refused `placement`, as the listing's `tree` gives no placement for it; a move
+/// that would number the faces afresh is refused `history`, no face's source guessed.
+fn unplace(imported: step::Imported, path: &str) -> Result<step::Imported, Error> {
+    let m = imported.transform;
+    let refuse = |reason: &str, message: String, params: Value| {
+        Err(at(path, Error::coded("CAD_IMPORT", message).with_params({
+            let mut p = params;
+            p["reason"] = json!(reason);
+            p
+        })))
+    };
+    if !crate::tree::rigid(&m) {
+        let det = m[0][0] * (m[1][1] * m[2][2] - m[2][1] * m[1][2]) - m[1][0] * (m[0][1] * m[2][2] - m[2][1] * m[0][2])
+            + m[2][0] * (m[0][1] * m[1][2] - m[1][1] * m[0][2]);
+        let scale: Vec<f64> = (0..3).map(|k| (m[k][0] * m[k][0] + m[k][1] * m[k][1] + m[k][2] * m[k][2]).sqrt()).collect();
+        return refuse(
+            "placement",
+            "The file mirrors or scales the solid at this occurrence; it cannot be read unplaced".into(),
+            json!({"determinant": det, "scale": scale}),
+        );
+    }
+    if m == crate::tree::IDENTITY {
+        return Ok(imported);
+    }
+    let faces = imported.body.face_count();
+    let moved = kernel::transform_matrix(&imported.body, crate::tree::inverse(&m))
+        .map_err(|e| at(path, Error::coded("CAD_IMPORT", format!("The CAD kernel cannot move the solid back: {e}"))))?;
+    // the kernel's rigid move keeps each face where it was (an identity history); anything else renumbers them
+    let kept = moved.face_count() == faces
+        && moved.history().is_some_and(|h| {
+            h.faces.len() == faces
+                && h.faces.iter().enumerate().all(|(i, f)| matches!(f.origins[..], [kernel::history::FaceOrigin::Face { operand: 0, face }] if face == i))
+        });
+    if !kept {
+        return refuse(
+            "history",
+            "The CAD kernel moved the solid back with its faces numbered afresh, so their sources would not hold".into(),
+            json!({}),
+        );
+    }
+    Ok(step::Imported { body: moved, ..imported })
 }
