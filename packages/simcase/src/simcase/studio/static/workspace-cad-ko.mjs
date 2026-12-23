@@ -1671,6 +1671,14 @@ export function cadRefusal({code, params = {}, path = null} = {}, doc = null, {k
       }
       return pair(`The structural solve failed. ${RETRY[0]}`, `구조 해석이 실패했습니다. ${RETRY[1]}`, false);
     }
+    // version 16 section 17.3 (a provisional name): faces with a condition that a curved run would leave straight
+    case 'CAD_ELEMENT_SHAPE': {
+      const faces = (Array.isArray(p.faces) ? p.faces : []).map(f => typeof f === 'string' ? f : f?.face).filter(Boolean);
+      const shown = faces.length ? faces.join(', ') : '';
+      const tol = Number.isFinite(p.curve_tolerance_mm) ? Number(Number(p.curve_tolerance_mm).toPrecision(3)) : null;
+      return pair(`${faces.length === 1 ? 'A face' : `${faces.length || 'Some'} faces`} with a condition cannot follow the CAD's round surface at this mesh${shown ? ` (${shown})` : ''}: an element would fold, or the CAD gives no exact point there. ${tol !== null ? `Run again with a curve tolerance of ${tol} mm, which divides each circle into twice as many pieces, or use straight edges.` : 'Use straight edges for this study.'}`,
+        `조건이 있는 면 ${faces.length ? `${faces.length}개` : ''}가 이 메시에서는 CAD의 둥근 면을 따를 수 없습니다${shown ? `(${shown})` : ''}. 요소가 접히거나 CAD가 그곳의 정확한 점을 주지 않습니다. ${tol !== null ? `곡선 허용오차 ${tol} mm(원마다 조각이 두 배)로 다시 실행하거나 곧은 모서리를 쓰세요.` : '이 스터디에는 곧은 모서리를 쓰세요.'}`, false);
+    }
     case 'CAD_CONDITION_SYMMETRY': {
       const [en, ko] = reason(SYMMETRY_REASONS, p.reason);
       return pair(`Face ${p.face ?? ''} of a symmetry condition cannot be held as a symmetry plane: ${en}.`.replace(/ {2,}/g, ' '),
