@@ -48,6 +48,8 @@ from scipy.constants import mu_0
 
 from . import _mesh_holes3d
 from . import _eddy3d_motion
+from ._coincident_faces3d import CoincidentBoundaryFacesWarning  # noqa: F401  (re-exported)
+from ._coincident_faces3d import warn_coincident_boundary_faces
 from ._eddy3d_motion import MovingConductorPecletWarning, Rotation, Translation  # noqa: F401  (re-exported)
 from .core.checks import real_array
 from .core.spaces import EdgeSpace3D
@@ -180,6 +182,7 @@ def solve_eddy_current_3d(mesh: Mesh3D, *, angular_frequency, electrical_conduct
     w = float(w)
     sigma = _conductivity(mesh, electrical_conductivity)
     _, nu = _nu(mesh, relative_permeability)
+    warn_coincident_boundary_faces(mesh)
     moving = None
     motion_info = None
     if motion is None or isinstance(motion, (str, bytes)):
