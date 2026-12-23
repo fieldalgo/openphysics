@@ -1181,6 +1181,8 @@ def run_region_thermal(doc, verbose=True, *, mesh_limits=None, prepared=None, el
             raise refusal from exc
         raise ValueError(f'physics.{name} ({PHYSICS}): {exc}') from exc
     t_solve = time.perf_counter()-t0
+    from . import convection_corner
+    convection_corner.flag(doc, mesh, arguments, solution.temperature, axisymmetric)
     if doc.canonical_json(separators=(',', ':')) != calculation_json:
         raise ValueError('thermal calculation inputs changed during the solve')
     fixed = np.array(list(kwargs['dirichlet']), dtype=int)

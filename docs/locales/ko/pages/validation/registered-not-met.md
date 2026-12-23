@@ -2548,6 +2548,13 @@
   - **다음 조치:** "galerkin은 이제 반복 1000회에 자유 노드마다 8회를 더해 허용합니다"
   - **영향:** 상변화(`thermal.phase_change2d`): 확립되지 않음: "수렴하고 열을 2.3e-13까지 지킵니다"
 
+### [thermal_regions2d.md](../packages/simcase/thermal_regions2d.md)
+
+- **항목** ([고정 온도 옆의 대류](../packages/simcase/thermal_regions2d.md#고정-온도-옆의-대류)): 막대의 깊이 방향에 요소가 둘쯤인 3D에서는 두 기준이 **등록했으나 미충족**입니다. Bi = 1.07에서 어림이 초과열의 0.55배이고, `thermal.transient3d`는 오차 8.6 %(어림 4.4 %)에서 경고하지 않았습니다. 더 고운 3D 메시에서는 0.82~1.02배입니다.
+  - **원인:** 문서에 없음
+  - **다음 조치:** 문서에 없음
+  - **영향:** 재료 영역이 있는 열전도 문서: 확립되지 않음: "Bi = 1.07에서 어림이 초과열의 0.55배이고, `thermal.transient3d`는 오차 8.6 %(어림 4.4 %)에서 경고하지 않았습니다"
+
 ### [thermal_steady3d.md](../packages/simcase/thermal_steady3d.md)
 
 - **항목** ([독립 참조: Studio 3D 카드의 scikit-fem 비교](../packages/simcase/thermal_steady3d.md#독립-참조-studio-3d-카드의-scikit-fem-비교)): 검사: G1; 사례: 카드 1 e(10 µm); 기준: q1–q4 모두 1e-2 이하; 측정(Linux, 2026-11-29): **미달**: 3.9e-2, 4.0e-2, 1.7e-2, 3.9e-2

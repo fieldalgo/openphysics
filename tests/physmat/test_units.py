@@ -973,9 +973,11 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # solve that is let go; a static state that has buckled on its own supports): 93 until then.
     # W-LARGE-STATIC-DEFORMATION of mechanics.rotating_modes3d (the static shape is outside the chosen form's range): 95.
     # W-BENDING-BUCKLING of mechanics.frame_buckling3d (moments whose geometric terms the solve leaves out): 111 until then.
-    assert len(codes) == 147
+    # W-CONVECTION-CORNER of the heat kinds (elements too long for the convection beside a fixed temperature): 147 and 70
+    # until then.
+    assert len(codes) == 148
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 52
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 70
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 71
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 25
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])

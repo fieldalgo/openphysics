@@ -2478,6 +2478,13 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** "galerkin now allows 1000 iterations plus 8 per free node"
   - **Impact:** Phase change (`thermal.phase_change2d`): not established: "The strip converges and keeps its heat to 2.3e-13"
 
+### [thermal_regions2d.md](../packages/simcase/thermal_regions2d.md)
+
+- **Item** ([Convection beside a fixed temperature](../packages/simcase/thermal_regions2d.md#convection-beside-a-fixed-temperature)): In 3D, with about two elements across the depth of a bar, two gates are **registered, not met**: at Bi = 1.07 the estimate is 0.55 times the excess, and `thermal.transient3d` gave no warning at an error of 8.6 % (estimate 4.4 %). On the finer 3D meshes the estimate is 0.82 to 1.02 times the excess.
+  - **Cause:** not documented
+  - **Next action:** not documented
+  - **Impact:** Heat documents with material regions: not established: "at Bi = 1.07 the estimate is 0.55 times the excess, and `thermal.transient3d` gave no warning at an error of 8.6 % (estimate 4.4 %)"
+
 ### [thermal_steady3d.md](../packages/simcase/thermal_steady3d.md)
 
 - **Item** ([Independent reference: scikit-fem on the Studio 3D cards](../packages/simcase/thermal_steady3d.md#independent-reference-scikit-fem-on-the-studio-3d-cards)): Check: G1; Case: card 1 e(10 µm); Threshold: ≤ 1e-2 for q1–q4; Measured (Linux, 2026-11-29): **not met**: 3.9e-2, 4.0e-2, 1.7e-2, 3.9e-2

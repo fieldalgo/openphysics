@@ -642,6 +642,8 @@ def _solve(doc, mesh, route, built, t_mesh, verbose):
             solve_mesh, **kwargs)
     except (ValueError, ThermoelectricConvergenceError) as exc:
         raise refusal(doc, mesh, exc) from exc
+    from . import convection_corner
+    convection_corner.flag(doc, solve_mesh, kwargs, solution.temperature)
     residual = np.atleast_1d(solution.relative_conservation_residual)
     if np.max(residual) > RESIDUAL_LIMIT:
         _refuse(f"The energy balance is off by {float(np.max(residual)):.2g} of the heat rates, more than "
