@@ -76,7 +76,7 @@ SYMBOLS.update({"Angstrom": (F("1e-10"), "L", 0), "in": (INCH, "L", 0), "mil": (
                 "mg": (F("1e-6"), "M", 0), "g": (F("1e-3"), "M", 0), "kg": (F(1), "M", 0),
                 "fs": (F("1e-15"), "T", 0), "ps": (F("1e-12"), "T", 0), "ns": (F("1e-9"), "T", 0),
                 "us": (F("1e-6"), "T", 0), "ms": (F("1e-3"), "T", 0), "s": (F(1), "T", 0), "min": (F(60), "T", 0),
-                "h": (F(3600), "T", 0), "mK": (F("1e-3"), "TH", 0), "K": (F(1), "TH", 0), "degC": (F(1), "TH", 0),
+                "h": (F(3600), "T", 0), "day": (F(86400), "T", 0), "mK": (F("1e-3"), "TH", 0), "K": (F(1), "TH", 0), "degC": (F(1), "TH", 0),
                 "uA": (F("1e-6"), "I", 0), "mA": (F("1e-3"), "I", 0), "A": (F(1), "I", 0), "kA": (F(1000), "I", 0),
                 "urad": (F("1e-6"), "1", 1), "mrad": (F("1e-3"), "1", 1), "rad": (F(1), "1", 1),
                 "deg": (PI_40 / 180, "1", 1), "rpm": (PI_40 / 30, "Hz", 1), "Hz": (F(1), "Hz", 0), "kHz": (F(10**3), "Hz", 0),
@@ -1573,14 +1573,18 @@ PIEZO_LOSS_MENUS = {"mechanical_loss_factor": ("1",)}
 TOPOLOGY3D_OUTPUT_ONLY = {"compliance": "J", "compliance_sensitivity": "J"}
 # The registry additions of galerkin.richards: the pressure head (prescribed_ and initial_ roles), the soil-law
 # parameters, the specific storage, the gravity direction and the two stopping tolerances.
-RICHARDS_MENUS = {"pressure_head": ("m",), "head_tolerance": ("m",), "residual_tolerance": ("1",),
+# The hydrology units of flow.richards2d documents: cm of head on pressure_head and head_tolerance, and mm/day,
+# cm/day and m/day on the saturated hydraulic conductivity (and on volumetric_flux and rainfall_rate below).
+RICHARDS_MENUS = {"pressure_head": ("cm", "m"), "head_tolerance": ("cm", "m"), "residual_tolerance": ("1",),
                   "specific_storage": ("1/m",), "gravity_direction": ("1",), "residual_water_content": ("1",),
-                  "saturated_water_content": ("1",), "saturated_hydraulic_conductivity": ("m/s",),
+                  "saturated_water_content": ("1",),
+                  "saturated_hydraulic_conductivity": ("mm/day", "cm/day", "m/day", "m/s"),
                   "van_genuchten_alpha": ("1/m", "1/cm"), "van_genuchten_exponent": ("1",), "pore_connectivity": ("1",),
                   "gardner_alpha": ("1/m", "1/cm")}
-# simcase's flow.richards2d documents: the rain rate (a document input in mm/h or m/s), the water content, the degree
-# of saturation and the cumulative inflow of a boundary (outputs); the two soil alphas take 1/cm as well.
-RICHARDS_DOCUMENT_MENUS = {"rainfall_rate": ("mm/h", "m/s")}
+# simcase's flow.richards2d documents: the rain rate (a document input in mm/h, mm/day, cm/day, m/day or m/s), the
+# water content, the degree of saturation and the cumulative inflow of a boundary (outputs); the two soil alphas take
+# 1/cm as well.
+RICHARDS_DOCUMENT_MENUS = {"rainfall_rate": ("mm/h", "mm/day", "cm/day", "m/day", "m/s")}
 RICHARDS_DOCUMENT_OUTPUT_ONLY = {"water_content": "1", "degree_of_saturation": "1", "cumulative_inflow_per_depth": "m^2"}
 #: galerkin.topology_optimization3d's MMA step: the optimality residual (output) and its stop tolerance (api)
 TOPOLOGY_MMA_OUTPUT_ONLY = {"optimality_residual": "1"}
@@ -1588,7 +1592,8 @@ TOPOLOGY_MMA_MENUS = {"optimality_tolerance": ("1",)}
 # The registry additions of refsol.poroelasticity (and galerkin's porous flow and poroelasticity): the Biot
 # material inputs and the pore pressure (an output with display units).
 POROELASTICITY_MENUS = {"permeability": ("m^2",), "biot_coefficient": ("1",), "storage_coefficient": ("1/Pa",),
-                        "pore_pressure": ("Pa", "kPa", "MPa"), "volumetric_flux": ("m/s",),
+                        "pore_pressure": ("Pa", "kPa", "MPa"),
+                        "volumetric_flux": ("mm/day", "cm/day", "m/day", "m/s"),  # the day units: flow.richards2d
                         "fluid_source_density": ("1/s",), "fluid_mass_density": ("kg/m^3",)}
 POROELASTICITY_OUTPUT_ONLY = {"darcy_velocity": "m/s", "effective_stress": "Pa", "total_stress": "Pa",
                               "volumetric_strain": "1", "fluid_content": "1", "fluid_source_rate_per_depth": "m^2/s",
@@ -1763,6 +1768,11 @@ PLATE_OUTPUT_ONLY = {"moment_per_width": "N", "transverse_shear_strain": "1", "e
                      "coupling_stiffness": "N", "bending_stiffness": "N m", "transverse_shear_stiffness": "N/m"}
 
 
+# Design menus amended later, each with its reason: time takes day for the study times of flow.richards2d documents
+# (the other time menus keep the design's).
+DESIGN_AMENDMENTS = {"time": TIME + ("day",)}
+
+
 def test_r11_every_menu_equals_the_design_table():
     tables = (DESIGN_MENUS, OUTPUT_ONLY, PHASE2_MENUS, PHASE2_OUTPUT_ONLY, PHASE3_MENUS, PHASE3_OUTPUT_ONLY,
               PHASE3_L3_MENUS, PHASE3_L3_OUTPUT_ONLY, PHASE3_L3_RADIUS_MENUS, GROUP_INDEX_MENUS, PML_SEARCH_MENUS,
@@ -1826,9 +1836,12 @@ def test_r11_every_menu_equals_the_design_table():
                        **COMPRESSIBLE_FLOW_MENUS, **EXPLICIT_CONTACT_CAP_MENUS, **PHASE_FIELD_MENUS,
                        **PARTICIPATING_RADIATION_MENUS, **LAMINATE_FAILURE_MENUS, **FRACTURE_ANGLE_MENUS,
                        **THIN_FILM_MENUS, **THIN_FILM_DOCUMENT_MENUS, **THERMOVISCOUS_MENUS,
-                       **EXPLICIT_PLASTICITY_MENUS, **RICHARDS_MENUS, **RICHARDS_DOCUMENT_MENUS}.items():
+                       **EXPLICIT_PLASTICITY_MENUS, **RICHARDS_MENUS, **RICHARDS_DOCUMENT_MENUS,
+                       **DESIGN_AMENDMENTS}.items():
         want = menu + ((CANONICAL_ADDED[base],) if base in CANONICAL_ADDED else ())
         assert units.menu(base) == want, (base, units.menu(base), want)
+    for base, menu in DESIGN_AMENDMENTS.items():            # an amendment only adds units to a design menu
+        assert menu[:len(DESIGN_MENUS[base])] == DESIGN_MENUS[base], base
     for base, unit in CANONICAL_ADDED.items():
         assert units.quantity(base).unit == unit and unit not in DESIGN_MENUS[base], base
     for base, unit in {**OUTPUT_ONLY, **RAY_OUTPUT_ONLY, **PARTICIPATING_RADIATION_OUTPUT_ONLY, **PHASE2_OUTPUT_ONLY, **PHASE3_OUTPUT_ONLY, **PHASE3_L3_OUTPUT_ONLY,
@@ -3061,3 +3074,51 @@ def test_rpm_is_a_unit_of_angular_velocity_and_never_a_frequency():
         assert convert(text, "angular_velocity").error.code == "E-UNIT-UNKNOWN", text
     takers = [n for n in units.names() if "rpm" in (units.quantity(n).menu or ())]
     assert takers and all(units.quantity(n).unit == "rad/s" for n in takers), takers
+
+
+# ---- hydrology units of flow.richards2d documents ------------------------------------------------------------------
+
+# Exact factors written from the definitions, not read from the registry: 1 day = 86400 s, 1 cm = 1/100 m.
+HYDROLOGY = {"cm": F(1, 100), "day": F(86400), "mm/day": F(1, 1000) / 86400, "cm/day": F(1, 100) / 86400,
+             "m/day": F(1, 86400)}
+HYDROLOGY_NAMES = {"cm": ("pressure_head", "prescribed_pressure_head", "initial_pressure_head", "maximum_pressure_head",
+                          "head_tolerance"),
+                   "day": ("time",),
+                   **{u: ("volumetric_flux", "inward_volumetric_flux", "rainfall_rate",
+                          "saturated_hydraulic_conductivity") for u in ("mm/day", "cm/day", "m/day")}}
+
+
+@pytest.mark.parametrize("unit", sorted(HYDROLOGY))
+def test_hydrology_units_convert_exactly_on_each_richards_quantity(unit):
+    for name in HYDROLOGY_NAMES[unit]:
+        assert unit in units.menu(name), (unit, name)
+        for number in ("1", "0.25", "-50" if "head" in name and "tolerance" not in name else "50", "17.5", "1e-3"):
+            got = convert(f"{number} {unit}", name)
+            assert got.ok and got.unit_text == unit, (unit, name, got.diagnostics)
+            want = F(number) * HYDROLOGY[unit]
+            assert got.exact == want and got.value == float(want), (unit, name, number)
+    assert q("1 day", "time") == 86400.0 and q("-50 cm", "initial_pressure_head") == -0.5
+    assert q("240 mm/day", "rainfall_rate") == q("10 mm/h", "rainfall_rate")       # both exactly 1/360000 m/s
+
+
+def test_hydrology_units_keep_every_other_menu_and_spelling():
+    for name in ("time_step", "duration", "output_times"):                       # day is for times, not steps
+        assert units.menu(name) == TIME, name
+    assert "cm" not in units.menu("pore_pressure") and "day" not in units.menu("time_constant")
+    for text, name in (("1 m day^-1", "volumetric_flux"), ("1 mm*day^-1", "rainfall_rate")):
+        assert convert(text, name).ok, text                                     # the grammar's other spellings
+    err = convert("1 day", "time_step").error
+    assert err.code == "E-UNIT-NOT-ACCEPTED" and "day is a unit of time" in err.message
+    err = convert("1 day", "length").error
+    assert err.code == "E-UNIT-DIMENSION" and err.message.endswith("Did you mean time?")
+
+
+@pytest.mark.parametrize("text, name, reading", [
+    ("1 d", "time", "write day (d is also the deci prefix)"), ("1 mm/d", "rainfall_rate", "write mm/day"),
+    ("1 cm/d", "saturated_hydraulic_conductivity", "write cm/day"), ("1 m/d", "volumetric_flux", "write m/day"),
+    ("1 km/day", "volumetric_flux", "kilometre per day"), ("1 Mm/day", "rainfall_rate", "megametre per day"),
+])
+def test_hydrology_spellings_refused_by_reading(text, name, reading):
+    err = convert(text, name).error
+    assert err.code == "E-UNIT-NOT-ACCEPTED" and reading in err.message and err.fix is None, (text, err)
+    assert all(convert(s.value, name).value == s.si_after for s in err.suggestions), text
