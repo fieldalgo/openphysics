@@ -397,15 +397,27 @@ def upgrade(doc):
         _slots.release()
 
 
-def replay(doc, *, for_mesh=False, h_mm=None, curve_tolerance_mm=None):
+#: version 16 section 5.2: the form of a body ID that a defeature survey names
+_SURVEY_BODY = re.compile(r"[A-Za-z0-9_.-]{1,64}")
+
+
+def replay(doc, *, for_mesh=False, h_mm=None, curve_tolerance_mm=None, defeature_survey=None):
     """Replay ``doc`` in the worker; with ``for_mesh``, ask for its PLC (version 6 section 8).
 
     ``h_mm`` is the run's target size and ``curve_tolerance_mm`` the optional chord tolerance on
     curved faces; both go to the worker's ``--plc`` request, which checks them.
+
+    ``defeature_survey`` (version 16 section 5.2, "The sizes a body has") names a body whose holes, fillets and
+    chamfers the replay lists without removing any (the worker's ``--defeature-survey``). A value that is not of a
+    body ID's form is refused with ``CAD_SCHEMA`` at ``/defeature_survey`` before the worker runs.
     """
     def refused(code, message):
         return dict(ok=False, code=code, refused=message)
 
+    if defeature_survey is not None and not (isinstance(defeature_survey, str)
+                                             and _SURVEY_BODY.fullmatch(defeature_survey)):
+        return dict(ok=False, code="CAD_SCHEMA", path="/defeature_survey",
+                    refused="A defeature survey names a body by its ID: 1 to 64 letters, digits, _, . or -.")
     problem = check_document(doc)
     if problem:
         return problem
@@ -419,6 +431,8 @@ def replay(doc, *, for_mesh=False, h_mm=None, curve_tolerance_mm=None):
         return refused("CAD_BUSY", "The CAD worker is busy. Try again.")
     try:
         args = [worker]
+        if defeature_survey is not None:
+            args.append(f"--defeature-survey={defeature_survey}")
         if for_mesh:
             args.append("--plc")
             if h_mm is not None:
