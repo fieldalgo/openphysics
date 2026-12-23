@@ -55,6 +55,8 @@ result.matrix_damage, result.size_ratio
   together. Between drops the shell is linear, so every point of the path is solved directly, with nothing to converge.
   The first drop is at the ply's own strength. When tension and shear act together, G is weighted by their shares of
   the energy at the first drop and then kept.
+  Fewer than 7 teeth give a warning: the largest load of a [coupon with a hole](../simcase/mechanics_laminate_damage2d.md#validation)
+  was 10 % lower with 5 and 39 % lower with 2 than with 20, and still 4.5 % lower with 10.
 - **Path.** Each step finds the load factor at which the next tooth breaks. It may be lower than the one before; the
   path then follows the weakening shell. Temperatures are held. A step at load factor 0 means that the temperature
   alone broke a tooth.

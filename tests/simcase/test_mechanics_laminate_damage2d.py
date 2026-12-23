@@ -110,10 +110,10 @@ def test_d5_summed_plies_equal_the_plies_on_their_own(solved):
     hole = solved["hole"]
     assert [p["solved_ply"] for p in hole.summary()["plies"]] == [0, 1, 1, 0]
     apart = by_hand(hole, [0, 90, 90, 0], [0.131e-3]*4, held={**HELD, "left": ("ux", "rz")},
-                    temperature_change=-155.0, step_limit=31)
-    assert np.abs(apart.load_factor/hole.solved.load_factor[:31]-1).max() <= 1e-9
-    assert np.abs(apart.dissipated_energy[:30]/hole.solved.dissipated_energy[:30]-1).max() <= 1e-9
-    for step in range(30):
+                    temperature_change=-155.0, step_limit=60)
+    assert np.abs(apart.load_factor/hole.solved.load_factor-1).max() <= 1e-9
+    assert np.abs(apart.dissipated_energy/hole.solved.dissipated_energy-1).max() <= 1e-9
+    for step in range(60):
         one, other = ({(int(f), int(p) if n else [0, 1, 1, 0][int(p)], str(m)) for f, p, m in zip(
             r.event_facet[r.event_step == step], r.event_ply[r.event_step == step], r.event_mode[r.event_step == step])}
             for n, r in ((1, hole.solved), (0, apart)))
@@ -173,6 +173,7 @@ REFUSED = [
     (STRIP, {PULL+"failure.criterion": "tsai_wu"}, "E-CONTRACT", PULL+"failure.criterion"),
     (STRIP, {PULL+"tooth_count": None}, "E-KEY-MISSING", PULL+"tooth_count"),
     (STRIP, {PULL+"tooth_count": 1}, "E-DOMAIN", PULL+"tooth_count"),
+    (STRIP, {PULL+"tooth_count": 6}, "E-DOMAIN", PULL+"tooth_count"),
     (STRIP, {PULL+"load_factor_window": 1.0}, "E-DOMAIN", PULL+"load_factor_window"),
     (STRIP, {PULL+"end_load_ratio": -0.1}, "E-DOMAIN", PULL+"end_load_ratio"),
     (STRIP, {PULL+"step_limit": 0}, "E-DOMAIN", PULL+"step_limit"),
@@ -210,6 +211,12 @@ def test_d6_refusals_name_their_code_and_path(tree, changes, code, path):
         ld.laminate_damage2d_mesh(changed(tree, changes))
     found = [(d.code, d.path) for d in error.value.diagnostics if d.severity == "error"]
     assert (code, path) in found, found
+
+
+def test_the_refusal_of_too_few_teeth_gives_the_measured_error():
+    with pytest.raises(DocumentError, match="at least 7: with 5 teeth .* 10 % too low, with 2 it was 39 %"):
+        ld.laminate_damage2d_mesh(changed(STRIP, {PULL+"tooth_count": 6}))
+    ld.laminate_damage2d_mesh(changed(STRIP, {PULL+"tooth_count": 7}))
 
 
 def test_a_ply_without_an_expansion_coefficient_is_taken_when_no_temperature_acts():

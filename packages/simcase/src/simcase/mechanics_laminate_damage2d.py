@@ -43,7 +43,7 @@ MOST_PARALLEL_CRACKS = 1.5
 EVERY = "every edge"
 #: what the engine gave against the coupon tests of NASA 20070035071
 MEASURED = ("Compare the force with this record before you use it: for [90/0/+-45]3s IM7/8552 coupons the engine was 5 to "
-            "10 % above the tests with a 2 mm hole, 16 to 29 % above with a 6 mm hole and 27 to 28 % above with a 10 mm hole. "
+            "12 % above the tests with a 2 mm hole, 16 to 29 % above with a 6 mm hole and 27 to 28 % above with a 10 mm hole. "
             "It has not been compared with tests of any other laminate")
 FORCE_SIGN = ("force: along the displacement of the moving side, positive when the grip pulls that way; it contains the "
               "force of the held temperature change")
@@ -273,8 +273,10 @@ def validate(doc) -> None:
     if p["failure"]["criterion"] not in CRITERIA:
         _refuse(f"{DAMAGE} takes the criteria {' and '.join(CRITERIA)}: a fracture energy needs a failure mode that one "
                 f"stress drives, and {p['failure']['criterion']} mixes stresses in a mode or names none", f"{path}.failure.criterion")
-    if int(p["tooth_count"]) < 2:
-        _refuse("tooth_count: at least 2", f"{path}.tooth_count", "E-DOMAIN")
+    from galerkin.laminate_crack_band import RELIABLE_TOOTH_COUNT
+    if int(p["tooth_count"]) < RELIABLE_TOOTH_COUNT:
+        _refuse(f"tooth_count: at least {RELIABLE_TOOTH_COUNT}: with 5 teeth the largest force of a coupon with a hole was 10 % too "
+                "low, with 2 it was 39 %", f"{path}.tooth_count", "E-DOMAIN")
     _number(p, "load_factor_window", path, 0, 1)
     _number(p, "end_load_ratio", path, 0, 1)
     if int(p.get("step_limit", 1)) < 1:

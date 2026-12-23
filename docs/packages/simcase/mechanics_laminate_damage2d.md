@@ -10,7 +10,7 @@ any outline and holes. The result gives the largest force, the first damage and 
 energy.
 
 > **Experimental. Do not use the largest force for allowables.** Against tests of [90/0/±45]3s IM7/8552 coupons the engine
-> was 5 to 10 % too high with a 2 mm hole, 16 to 29 % with a 6 mm hole and 27 to 28 % with a 10 mm hole. It has not been compared
+> was 5 to 12 % too high with a 2 mm hole, 16 to 29 % with a 6 mm hole and 27 to 28 % with a 10 mm hole. It has not been compared
 > with tests of any other laminate. Every result with damage repeats this beside the force.
 
 ```json
@@ -67,7 +67,7 @@ r.solved                              # galerkin's CrackBandFailure
 | `materials.<m>.fracture_energy` | the five fracture energies of a ply material; all are required |
 | `material_axis` | `[x, y]`: the direction of the fibre angle zero |
 | `failure.criterion` | `"hashin_rotem"` or `"maximum_stress"`; the others name no mode that one stress drives |
-| `tooth_count` | required, at least 2: in how many drops a ply softens. Check the result with twice as many |
+| `tooth_count` | required, at least 7: in how many drops a ply softens. Fewer give [too low a force](#validation). Check the result with twice as many |
 | `prescribed_displacement` | `{side: [x, y]}`: the **one** side that moves, and by how much at load factor 1 |
 | `held` | `{side: ["x"], ["y"] or ["x", "y"]}`: sides that stay |
 | `symmetry` | sides along x or y in which the part is mirrored |
@@ -173,7 +173,7 @@ asserted. Tests: `tests/simcase/test_mechanics_laminate_damage2d.py`.
 | D3 | force of a uniformly strained sheet, [0] with ν₁₂ = 0 and [30/−30]s, with and without cooling, against Σ t Q̄ (ε − α ΔT) | 1e-9 | met |
 | D4 | the strip in m and Pa against mm, MPa and kJ/m² | 1e-9, the same events | met |
 | D5 | plies solved as one against each on its own | 1e-9, the same events | met |
-| D6 | refusals | 31 cases, code and path | met |
+| D6 | refusals | 32 cases, code and path | met |
 | D7 | the `element_size` that a refusal names, put into the document | accepted, three outlines | met |
 | D8 | every warning, and one of a class the document does not know, in the summary, the log and the printed text | present | met |
 | D9 | half a coupon by `symmetry` against the whole one: force at the first damage, five meshes | 2 % | **registered, not met: −7 to +6 %** |
@@ -189,6 +189,11 @@ asserted. Tests: `tests/simcase/test_mechanics_laminate_damage2d.py`.
 | W1 | `parallel_cracks` against D over G times the straight crack's area, the six strips of D11 | 20 % | met: −8 and −5 % in tension on the matrix, +1 % on the fibres, −16 and −18 % in shear |
 | W2 | `W-CRACKS-SIDE-BY-SIDE` for the loaded family of the six strips | in shear only | met |
 | W3 | `parallel_cracks` of made-up rows: one, two apart, two touching, one half broken | 1, 1, 2, 0.5 within 1e-12 | met |
+| Teeth | largest force against that with 20 teeth, 2 mm coupon of D12; the smallest count from which on all are within 5 % is the limit | rule fixed before the runs | 2: −39 %, 3: −33 %, 4: −17 %, 5: −10 %, **7: −3.0 %**, 10: −4.5 % |
+| Teeth | the same, the example with a hole, run to its load drop | same rule | 2: −22 %, 3: −4 %, 4: +2 %, 5: −3 %, 7: +1 %, 10: +3 % |
+
+**Ten teeth are not converged.** D12 used 10; with 20 the 2 mm coupon carries 4.7 % more, 620 MPa, which is 11.6 % above its test
+instead of 6.6 %. The larger coupons were not run with 20.
 
 W1 to W3 were registered after D11 was known, before `parallel_cracks` was first computed. In shear a row 20 % and 50 % weaker
 still gave 12.0 and 9.7, and 7.0 with E₁ = E₂ instead of 19 times it, so the fibres' stiffness is a large part of the cause.

@@ -128,6 +128,16 @@ def test_a_result_with_damage_warns_that_the_method_is_experimental():
         solve(flat(8, 8, 4e-3, 4e-3), [ply()], **kw)
 
 
+@pytest.mark.parametrize("count", [2, 6, 7])
+def test_a_path_with_too_few_teeth_warns(count):
+    kw = dict(prescribed={"top": (lambda p: np.tile([0.0, 1e-5, 0.0], (len(p), 1)), np.zeros_like)},
+              held={"bottom": "clamped"}, step_limit=1, tooth_count=count)
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        solve(flat(8, 8, 4e-3, 4e-3), [ply()], **kw)
+    assert any("fewer than 7 teeth" in str(w.message) for w in caught) == (count < 7)
+
+
 def test_m1_a_strip_dissipates_g_per_crack_area(monkeypatch):
     """12 mm wide, a middle row of 2 % less strength, pulled across the fibres until it is broken."""
     mesh, sized = flat(24, 9, 12e-3, 4.5e-3), cb._sized
@@ -345,7 +355,7 @@ def test_a_step_that_breaks_the_energy_balance_is_dropped(monkeypatch):
 
 
 def test_a_large_facet_is_refused_or_lowered():
-    kw = dict(prescribed={"top": (lambda p: np.tile([0.0, 1e-5, 0.0], (len(p), 1)), np.zeros_like)},
+    kw = dict(tooth_count=10, prescribed={"top": (lambda p: np.tile([0.0, 1e-5, 0.0], (len(p), 1)), np.zeros_like)},
               held={"bottom": "clamped"}, step_limit=1)
     mesh = flat(2, 2, 4e-3, 4e-3)                                     # 2 mm; 2 E G / X^2 = 1.298 mm in matrix tension
     with pytest.raises(ValueError, match=r"8 of 8 triangles are too large .* matrix_compression: .* allows 0.000596 m"):

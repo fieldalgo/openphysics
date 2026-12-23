@@ -46,6 +46,8 @@ PATIENCE = 10
 BALANCE = 1e-6
 #: relative width within which load factors count as equal, so that symmetric facets lose their teeth together
 TIE_TOLERANCE = 1e-9
+#: with fewer teeth the largest force of a coupon with a hole came out more than 5 % below that with 20 teeth
+RELIABLE_TOOTH_COUNT = 7
 _EXPERIMENTAL = ("experimental: against tests of coupons with 6 and 10 mm holes the calculated strength was 16 to 29 % too "
                  "high, and a shear crack that crosses the mesh lines cost up to 12 times its energy. Do not use the "
                  "ultimate load for allowables (docs/packages/galerkin/laminate_crack_band.md, Validation)")
@@ -391,7 +393,8 @@ def solve_crack_band_shell(mesh, *, layers, strengths, fracture_energies, tooth_
     Loads, supports and temperatures as in galerkin.shell.solve_laminated_shell; either loads or nonzero prescribed
     values are scaled. ``strengths`` (PlyStrength) and ``fracture_energies`` (PlyFractureEnergy): one for all plies
     or one per ply. ``criterion``: "hashin_rotem" (fibre |s11| = X; matrix (s22/Y)^2 + (s12/S)^2 = 1) or
-    "maximum_stress". ``tooth_count`` >= 2: more teeth follow linear softening more closely and cost more solves;
+    "maximum_stress". ``tooth_count`` >= 2, and at least 7 unless a single cell is
+    studied: more teeth follow linear softening more closely and cost more solves;
     check that the result does not change with it.
 
     A triangle must be smaller across a crack than 2 E G / X^2, or it is refused; with "maximum_stress" it must also
@@ -541,6 +544,9 @@ def solve_crack_band_shell(mesh, *, layers, strengths, fracture_energies, tooth_
         force_before = level if loaded else state(level)[2]
     if rows:
         warnings.warn(_EXPERIMENTAL, CrackBandExperimentalWarning, stacklevel=2)
+        if tooth_count < RELIABLE_TOOTH_COUNT:
+            warnings.warn(f"tooth_count = {tooth_count}: with fewer than {RELIABLE_TOOTH_COUNT} teeth the largest load of a "
+                          "coupon with a hole came out 10 % (5 teeth) to 39 % (2 teeth) lower than with 20", UserWarning, stacklevel=2)
     path = np.array(rows, dtype=float).reshape(-1, 7)
     step, facet, ply, kind = (np.concatenate(v) if events else np.empty(0, dtype=int)
                               for v in (zip(*events) if events else ((),) * 4))
