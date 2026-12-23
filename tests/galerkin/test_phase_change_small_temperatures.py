@@ -151,3 +151,24 @@ def test_regions_a_body_at_one_temperature_stays_there(temperature, held):
             prescribed_temperature={int(i): temperature for i in left})
         assert np.all(result.temperature == result.temperature[0])
         assert np.max(np.abs(result.temperature - temperature)) <= 4*np.finfo(float).eps*400.0
+
+
+@pytest.mark.parametrize("rise", [1.0, 1e-6, 1e-12])
+@pytest.mark.parametrize("by_region", [False, True])
+def test_regions_the_initial_temperature_agrees_with_the_prescribed_one(rise, by_region):
+    """The region solve compared with 32 eps of at least 1 K too: the same cases, nodal and by region."""
+    from galerkin.phase_change import solve_phase_change_heat_regions
+    mesh = _two_regions(rectangle_mesh(1.0, 1.0, 2, 2))
+    left = [int(i) for i in np.unique(mesh.boundary_edges["left"])]
+    melt = {"thermal_conductivity": 1.0, "volumetric_heat_capacity": 1.0, "volumetric_latent_heat": 0.0,
+            "solidus_temperature": 2*rise, "liquidus_temperature": 3*rise}
+    initial = {"a": 0.0, "b": rise} if by_region else np.where(mesh.nodes[:, 0] > 0, rise, 0.0)
+
+    def solve(offset):
+        return solve_phase_change_heat_regions(
+            mesh, regions={"a": melt, "b": melt}, time=[0.0, 0.1, 0.2], initial_temperature=initial,
+            prescribed_temperature={i: offset for i in left})
+
+    with pytest.raises(ValueError, match="initial_temperature"):
+        solve(1e-3*rise)
+    solve(1e-16*rise)
