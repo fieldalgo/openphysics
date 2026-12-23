@@ -1,20 +1,9 @@
 name: Gmsh libraries
-# The system libraries the gmsh wheel loads, for every Ubuntu job of validate.yml that needs them. A run has more
-# than thirty such jobs, and one slow package mirror used to fail the run (install.sh says how it is avoided).
-description: Install the system libraries the gmsh wheel loads, from the cache or with as little of apt as needed
+description: Install the system libraries the gmsh wheel loads
 
 runs:
   using: composite
   steps:
-    - id: machine
-      shell: bash
-      run: |
-        [[ "$RUNNER_TEMP" && "$ImageOS" && "$ImageVersion" ]]
-        echo "image=$ImageOS-$ImageVersion" >> "$GITHUB_OUTPUT"
-    # The files depend on what the runner image already has, and what is downloaded on install.sh.
-    - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
+    - uses: ./.github/actions/apt-packages
       with:
-        path: ${{ runner.temp }}/gmsh-libraries
-        key: gmsh-libraries-${{ steps.machine.outputs.image }}-${{ hashFiles('.github/actions/gmsh-libraries/install.sh') }}
-    - shell: bash
-      run: bash .github/actions/gmsh-libraries/install.sh "$RUNNER_TEMP/gmsh-libraries"
+        packages: libglu1-mesa libxrender1 libxcursor1 libxinerama1

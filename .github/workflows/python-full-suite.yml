@@ -103,11 +103,8 @@ jobs:
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
       - name: Install Gmsh system libraries
-        # Bounded like validate.yml's step: a stalled apt fetch ends at the timeout.
-        timeout-minutes: 5
-        run: |
-          sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 update
-          sudo apt-get -o Acquire::Retries=3 -o Acquire::http::Timeout=30 -o Acquire::https::Timeout=30 install -y libglu1-mesa libxrender1 libxcursor1 libxinerama1
+        timeout-minutes: 8
+        uses: ./.github/actions/gmsh-libraries
       # meshloom's compiled kernel: the toolchain pinned in packages/meshloom/rust-toolchain.toml.
       - name: Install the Rust toolchain
         run: rustup toolchain install 1.97.0 --profile minimal --component rust-src --no-self-update
