@@ -485,6 +485,20 @@ pub fn exact_measures(body: &Body, n: usize) -> Result<Vec<(f64, [f64; 3])>, Err
     measured.into_iter().map(|(_, m)| m).collect()
 }
 
+/// [`exact_measures`] of every body, in body order: the bodies whose faces one thread measures at once, on up
+/// to as many threads as the machine has cores (a package has hundreds of bodies of a few faces), then the
+/// others one after another, each on its own threads. Each body's answer is the one it gives alone.
+fn bodies_measures(bodies: &[(&str, &Solid)]) -> Vec<Result<Vec<(f64, [f64; 3])>, Error>> {
+    let faces = |k: usize| bodies[k].1.sources.len();
+    let (small, large): (Vec<usize>, Vec<usize>) = (0..bodies.len()).partition(|&k| faces(k) < 2 * FACES_PER_THREAD);
+    let of = |k: usize| exact_measures(&bodies[k].1.body, faces(k));
+    let answers = crate::plc::each_at_once(small.len(), |i| of(small[i]));
+    let mut all: Vec<(usize, _)> = small.iter().copied().zip(answers).collect();
+    all.extend(large.into_iter().map(|k| (k, of(k))));
+    all.sort_by_key(|&(k, _)| k);
+    all.into_iter().map(|(_, m)| m).collect()
+}
+
 /// A clamped B-spline curve in homogeneous coordinates (`[x w, y w, z w, w]`; w = 1 for a
 /// polynomial one) at `t`: its point and first derivative.
 fn nurbs_point(knots: &[f64], ctrl: &[[f64; 4]], t: f64) -> Option<([f64; 3], [f64; 3])> {
@@ -1009,9 +1023,10 @@ pub fn model_faces(
     let refs = references(bodies, owners);
     let mut resolved = HashSet::new();
     let mut tables = Vec::with_capacity(bodies.len());
-    for ((_, solid), refs) in bodies.iter().zip(refs) {
+    let measured = bodies_measures(bodies);
+    for (((_, solid), refs), measures) in bodies.iter().zip(refs).zip(measured) {
         let mut table = Vec::with_capacity(solid.sources.len());
-        let measures = exact_measures(&solid.body, solid.sources.len())?;
+        let measures = measures?;
         for (index, ((sources, reference), (area_mm2, centroid_mm))) in solid.sources.iter().zip(refs).zip(measures).enumerate() {
             if reference.is_some() {
                 resolved.insert(sources[0].clone());
