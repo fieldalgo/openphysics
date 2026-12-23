@@ -239,6 +239,18 @@ def _biot(material, density, mass_density):
     return material.frame_mass_density - rho12 - rho12 ** 2 / rho22, phi * rho12 / rho22 - (1 - phi), 2 * nu / (1 - 2 * nu) * shear, shear
 
 
+def frame_wavenumber(material, frequency, mass_density, speed_of_sound):
+    """The largest |k| (1/m) of the three waves in a MovingFrame: that of the slowest one. For the solvers; not in ``__all__``."""
+    rho, bulk = material.absorber.effective_fluid(frequency=frequency, mass_density=mass_density, speed_of_sound=speed_of_sound)
+    return _slowest(*_biot(material, rho, mass_density), rho, bulk, (2 * np.pi * frequency) ** 2)
+
+
+def _slowest(r, g, lam, n, rho, bulk, w2):
+    stiff = lam + 2 * n
+    squares = np.append(np.roots([stiff / (w2 * rho), -(stiff / bulk + r / rho + g * g), w2 * r / bulk]), w2 * r / n)
+    return float(np.sqrt(np.abs(squares).max()))
+
+
 def moving_frames(porous_regions, porous, frequency, mass_density, longest_edge, stacklevel):
     """[(cells, r, g, lambda, N)] of the regions of ``porous`` (``region_fluids``) with a MovingFrame, with the mesh warning for their
     three waves. For the solvers; not in ``__all__``."""
@@ -251,9 +263,7 @@ def moving_frames(porous_regions, porous, frequency, mass_density, longest_edge,
             raise ValueError(f"porous_regions[{name!r}]: frame_mass_density, {material.frame_mass_density:.3g} kg/m^3, is below the gas's, "
                              f"{mass_density:.3g} kg/m^3: check the unit (kg/m^3)")
         r, g, lam, n = _biot(material, rho, mass_density)
-        stiff = lam + 2 * n
-        squares = np.append(np.roots([stiff / (w2 * rho), -(stiff / bulk + r / rho + g * g), w2 * r / bulk]), w2 * r / n)
-        k, step, limit = float(np.sqrt(np.abs(squares).max())), longest_edge(cells), LARGEST_MATERIAL_STEP[2]
+        k, step, limit = _slowest(r, g, lam, n, rho, bulk, w2), longest_edge(cells), LARGEST_MATERIAL_STEP[2]
         if k * step > limit * (1 + 1e-9):
             warnings.warn(f"the longest edge in porous region {name!r}, {step:.3g} m, is {k * step:.3g} times 1/|k| of the slowest wave in "
                           f"its moving frame, {1 / k:.3g} m (at most {limit:g}): use edges of at most {limit / k:.3g} m there. If that is far finer than "
