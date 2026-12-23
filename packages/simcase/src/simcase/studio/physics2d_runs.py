@@ -19,6 +19,8 @@ The shell knows no physics. Each problem type is an **adapter** (``ADAPTERS``; t
   message (at most every ``PROGRESS_SECONDS``) and the status of the running run gives it with ``elapsed_seconds``;
 - ``digests(result) -> dict`` (optional): the SHA-256 of each full-precision result array, kept in the record as
   ``result_sha256`` (the record's fields are float32);
+- ``EXPORT`` (optional): the field export's table per type (``physics2d_export``); a run of a type in it keeps its
+  arrays for the export;
 - ``record(result) -> dict``: the mesh (``nodes``, ``triangles``, ``boundary`` edges per name), ``fields`` (name,
   title, unit, ``where`` nodes or triangles, values), at most one ``vector`` field (values at the nodes and, for a
   ``p2`` interpolation, the edge midpoints of ``edges``; for a ``p0`` interpolation one per triangle), ``values``
@@ -193,8 +195,13 @@ def child(module, doc, conn, snapshot=None) -> None:
         done = {"record": record}
         if hasattr(a, "digests"):        # SHA-256 of the solve's full-precision arrays (the record stores float32)
             record["result_sha256"] = a.digests(result)
-            if snapshot is not None:     # the arrays themselves, for the field export
-                done["snapshot"] = physics2d_export.write_snapshot(result, snapshot)
+            if snapshot is not None:     # the arrays themselves, for the field export (never the run's failure)
+                try:
+                    done["snapshot"] = physics2d_export.write_snapshot(result, snapshot)
+                except Exception as exc:      # noqa: BLE001 - the run's result stands; only its export is refused
+                    physics2d_export.remove_snapshot(snapshot)
+                    done["snapshot"] = {"refused": {"detail": f"{NO_ARRAYS} ({type(exc).__name__}: {str(exc)[:200]})",
+                                                    "code": physics2d_export.CODE, "reason": "arrays", "path": None}}
         conn.send(("done", {**done, "seconds": time.monotonic() - start}))
     except DocumentError as exc:
         body = {"detail": str(exc), "code": getattr(exc, "code", None), "path": getattr(exc, "path", None)}
@@ -272,7 +279,7 @@ class Physics2DRuns:
             run = Run(run_id, a.ID, copy.deepcopy(doc))
             self._prune()
             self.runs[run_id] = run
-            if hasattr(a, "digests"):
+            if hasattr(a, "digests") and kind_of(run.doc) in (getattr(a, "EXPORT", None) or {}):   # a type it exports
                 run.snapshot_path = str(self._directory() / f"{run_id}.npz")
             parent, child_end = self.context.Pipe(duplex=False)
             run.process = self.context.Process(target=child, args=(a.__name__, run.doc, child_end, run.snapshot_path),

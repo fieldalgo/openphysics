@@ -189,3 +189,30 @@ def test_e7_a_type_the_export_does_not_cover_yet_says_so(client):
     body = reply.json()
     assert (reply.status_code, body["code"], body["reason"]) == (409, "E-EXPORT", "type")
     assert body["detail"] == physics2d_runs.NO_TABLE.format(kind=record["kind"])
+    assert run_of(run_id).snapshot_path is None             # a type without a table keeps no arrays
+
+
+def test_e6_the_arrays_failing_to_be_kept_never_fails_the_run(client, monkeypatch, tmp_path):
+    """The child's snapshot is the export's, not the run's: an error writing it leaves the run done and its export
+    refused with reason arrays (here: a result without arrays())."""
+    class Bare:
+        def summary(self):
+            return {}
+
+    sent = []
+
+    class Conn:
+        def send(self, msg):
+            sent.append(msg)
+
+        def close(self):
+            pass
+
+    import simcase.studio.physics2d_flow as flow
+    monkeypatch.setattr(flow, "record", lambda result: {"mesh": {}, "fields": []})
+    monkeypatch.setattr(flow, "digests", lambda result: {})
+    monkeypatch.setattr(flow, "solve", lambda document, meshed: Bare())
+    physics2d_runs.child(flow.__name__, couette(), Conn(), str(tmp_path / "x.npz"))
+    kind, body = sent[-1]
+    assert kind == "done" and body["snapshot"]["refused"]["reason"] == "arrays"
+    assert "AttributeError" in body["snapshot"]["refused"]["detail"] and not list(tmp_path.iterdir())
