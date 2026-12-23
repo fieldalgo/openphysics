@@ -135,6 +135,21 @@ export function structureMapValuesText(key){
  return null;
 }
 
+/**
+ * Why a von Mises map's top colour is below the table's largest value, {en, ko}, or null when it is not: the table
+ * gives the largest tetrahedron mean of the bodies shown, the colours average the tetrahedra around each surface node,
+ * so a stress concentration in one tetrahedron is spread and the colours' top is lower. barMax: the map's top, in Pa.
+ */
+export function nodalAverageText(record,shown,barMax){
+ const v=structureValues(record),bodies=v?.bodies??{};
+ const peaks=(shown??Object.keys(bodies)).map(b=>bodies[b]?.max_von_mises_pa).filter(Number.isFinite);
+ if(!peaks.length||!Number.isFinite(barMax))return null;
+ const peak=Math.max(...peaks);
+ if(!(peak>barMax*(1+1e-6)))return null;
+ return {en:`The table's largest von Mises stress, ${stressText(peak)}, is one tetrahedron's mean; the colours average the tetrahedra around each surface node, which spreads such a peak, so their top is lower (${stressText(barMax)}).`,
+  ko:`표의 최대 폰 미제스 응력 ${stressText(peak)}은(는) 사면체 하나의 평균입니다. 색은 표면 절점마다 둘레 사면체를 평균하므로 그런 최댓값이 퍼져 색의 최댓값이 더 낮습니다(${stressText(barMax)}).`};
+}
+
 export function structureMaps(record){
  const s=record?.surface;if(!isStructuralRecord(record)||record.maps!=='kept'||!s)return [];
  const out=[];
@@ -347,6 +362,9 @@ export function mountStructureResults(host,record,state,{word,render=()=>{},titl
     ko:`파랑 ${rangeText(surface.temperature_min,surface.temperature_max,unit).replace(' — ',' — 빨강 ')}${tail.ko}`});
    legend.dataset.unit=unit;
    const end=v=>unit==='Pa'?stressText(v.value):unit==='mm'?lengthMm(v.value):`${g(v.value)} ${unit}`,loText=end(surface.temperature_min),hiText=end(surface.temperature_max);
+   // why the top colour is below the table's largest von Mises (the nodes average the tetrahedra around them)
+   const peakNote=k==='von_mises'?nodalAverageText(record,partial?shown:null,surface.temperature_max.value):null;
+   if(values&&peakNote)cadText(values,{en:`${valuesNote.en} ${peakNote.en}`,ko:`${valuesNote.ko} ${peakNote.ko}`});
    host.replaceChildren(head,colourBar({lo:surface.temperature_min.value,hi:surface.temperature_max.value,unit,title:mapName,word,loText,hiText}),
     legend,...values?[values]:[],...choice?[choice]:[],view);
    viewer.load(surface);
