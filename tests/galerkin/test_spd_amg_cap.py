@@ -33,9 +33,9 @@ def test_the_amg_cap_is_the_iteration_cap_at_most_2500():
         assert spd.amg_iteration_cap(n) == spd.iteration_cap(n)
     for n in (15_626, 215_313, 973_038, 10 ** 7):
         assert spd.amg_iteration_cap(n) == 2_500 < spd.iteration_cap(n)
-    # the largest total of an accepted AMG solve measured on the CAD path, 680 over two right-hand sides, is at
-    # most half of the first solve's limit under stop_early
-    assert 2 * 680 <= spd.first_solve_limit(spd.AMG_ITERATION_CAP) == 1_500
+    # the largest total of an accepted AMG solve measured on the CAD path, 701 over two right-hand sides (a
+    # 629,364-unknown NIST part), is at most half of the first solve's limit under stop_early
+    assert 2 * 701 <= spd.first_solve_limit(spd.AMG_ITERATION_CAP) == 1_500
 
 
 def test_a_repeated_solve_without_a_cap_is_unchanged():

@@ -71,9 +71,10 @@ def iteration_cap(n: int) -> int:
 
 
 #: The cap of the elastic solve's AMG iteration (``amg_iteration_cap``). Measured order 2 CAD solves accepted by
-#: it took at most 680 iterations in all, over two right-hand sides (a bimetal cantilever of 973,038 unknowns;
-#: 13 solves from 18,759 to 973,038 unknowns, 204 to 680; packages of about 210,000 unknowns 417 to 419). The
-#: first solve's limit under ``stop_early``, three fifths of this, 1,500, is at least twice that largest total.
+#: it took at most 701 iterations in all, over two right-hand sides (a thermo-structural NIST part of 629,364
+#: unknowns, 701; 13 solves from 18,759 to 973,038 unknowns, 204 to 680; packages of about 210,000 unknowns 417 to
+#: 419). The first solve's limit under ``stop_early``, three fifths of this, 1,500, is at least twice that largest
+#: total (1,402).
 AMG_ITERATION_CAP = 2_500
 
 
