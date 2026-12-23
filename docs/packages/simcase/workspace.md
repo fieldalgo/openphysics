@@ -2438,7 +2438,9 @@ semiconductors, `semiconductor.steady2d` ([below](#semiconductors-on-the-2d-page
   edited since it started keeps its result (labelled out of date), but its refusal marks no row of the edited
   document and does not hold back the next Run: the status line gives the refusal as the earlier text's. The
   run meshes and solves in a child process: **Cancel** ends it, and no
-  result is kept. After meshing, a mesh above 40,000 triangles is refused before the solve, with its count. A
+  result is kept. After meshing, a mesh above 40,000 triangles is refused before the solve, with its count; meshing that stops at the
+  mesher's own limit (300,000 points) is refused the same way (`E-MESH-COUNT` at `mesh.element_size`). Any other
+  failure says to see the server log, which then holds the run's traceback. A
   Navier–Stokes iteration that does not converge is refused in the engine's words (its steps and last residual);
   no field is drawn for it.
 - **Results.** **Colour by** offers |u|, the two velocity components and the pressure (with its gauge), drawn in the
