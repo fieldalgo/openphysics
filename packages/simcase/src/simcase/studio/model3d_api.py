@@ -21,6 +21,7 @@ the engine's own words (``E-3D-COMBINATION`` names the feature).
 from __future__ import annotations
 
 import base64
+import copy
 import json
 import math
 import re
@@ -35,7 +36,7 @@ from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse, JSONResponse
 
 from simcase import reader
-from simcase import GeometryError, display_complex3d, parse_geometry, thermal3d_mesh_route, thermal3d_takes_selections
+from simcase import Document, GeometryError, display_complex3d, parse_geometry, thermal3d_mesh_route, thermal3d_takes_selections
 from .bodies import RequestRefused, diagnostics, exact_json, read_envelope
 from . import heat3d_runs, mesh3d_jobs, run_warnings
 from .mesh3d_jobs import _rectangles, builder_shapes
@@ -665,7 +666,6 @@ def _estimate_advice(doc: dict, comp) -> dict:
     when no single size is accepted (feature sizes, say); Studio's guard keeps a size at most the domain
     diagonal / 4. A document with a distance grading gets no estimate here and no size: ``tetrahedra``
     is None and ``advice`` says why (``NO_SIZE_ADVICE_UNDER_A_GRADING``)."""
-    import copy
     from simcase import estimate_mesh3d
     unit = str(comp.length_unit)
     limit = int((doc.get("mesh") or {}).get("element_count_limit", 600000))
@@ -771,11 +771,8 @@ def _run_part(doc: dict) -> dict:
 
 
 def _reading_warnings(doc: dict) -> list:
-    """The reader's warnings of a kind whose settings page shows them before a run (``answers.reading_warnings``)."""
-    from . import run_kinds
-    row = run_kinds.for_document(doc)
-    found = getattr(row.answers, "reading_warnings", None) if row is not None else None
-    return found(doc) if found is not None else []
+    """The reader's warnings of the document, shown beside its inputs before a run."""
+    return run_warnings.of(None, Document.from_dict(copy.deepcopy(doc)))
 
 
 def _on_kept_mesh(doc: dict) -> dict | None:
@@ -814,7 +811,6 @@ def new_selection(doc: dict, component: str | None, face: int, name: str) -> dic
     """A copy of ``doc`` with ``selections[name] = {"boundary": <the first of the face's names that
     selects it alone>}`` ("Use for -> New selection"); ``GeometryError`` when no name does, or the
     name is taken."""
-    import copy
     model, comp, cx = complex_of(doc, component)
     if not isinstance(face, int) or isinstance(face, bool) or not 0 <= face < len(cx.faces):
         raise GeometryError(f"component {cx.component!r} has no face {face!r}")

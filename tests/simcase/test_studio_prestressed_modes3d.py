@@ -27,6 +27,7 @@ from simcase import Document, build_thermal3d_mesh, run  # noqa: E402
 from simcase.studio import heat3d_transient, model3d_api, prestressed_modes3d_runs, solve_limits, unit_menus  # noqa: E402
 from test_mechanics_prestressed_modes3d import bar, example, pulled, two_materials  # noqa: E402
 import studio_prestressed3d_fixtures as fx  # noqa: E402
+from ten_node import field_at  # noqa: E402
 from test_studio_em_acoustics3d import answer, client, decoded, done, started  # noqa: E402, F401
 
 PAIRS = {"xx": (0, 0), "yy": (1, 1), "zz": (2, 2), "xy": (0, 1), "yz": (1, 2), "xz": (0, 2)}
@@ -96,11 +97,12 @@ def check_route(client, data):  # noqa: F811
     assert client.get(f"/api/model3d/runs/{run_id}/surface", params={"mode": len(direct.frequency) + 1}).status_code == 400
     middle = [5, 5, 20]
     probe = client.post(f"/api/model3d/runs/{run_id}/probe", json={"point": middle, "mode": 2}).json()
-    tet, bary = probe["tetrahedron"], np.asarray(probe["barycentric"])
-    at = np.asarray(direct.mesh.tets)[tet]
+    tet = probe["tetrahedron"]
     assert probe["mode"] == 2 and probe["frequency"]["value"] == direct.frequency[1]
-    np.testing.assert_allclose(probe["mode_shape"]["value"], bary @ want["mass_normalized_displacement"][1][at], rtol=1e-12)
-    np.testing.assert_allclose(probe["static_displacement"]["value"], bary @ want["static_displacement"][at], rtol=1e-12)
+    # the element's own field at the point, also between the corners of a ten-node one
+    for name, field, entry in (("mode_shape", "mass_normalized_displacement", 1), ("static_displacement", "static_displacement", ...)):
+        inside = field_at(direct, tet, probe["point_m"], field, entry)
+        np.testing.assert_allclose(probe[name]["value"], inside, rtol=0, atol=1e-10 * np.abs(inside).max())
     assert probe["static_stress"]["value"]["zz"] == direct.static_stress[tet, 2, 2] and probe["static_stress"]["unit"] == "Pa"
 
 

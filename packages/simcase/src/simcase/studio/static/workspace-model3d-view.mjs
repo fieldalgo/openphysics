@@ -92,7 +92,7 @@ import {recordFields,axesSection,setRecordValue,setOrthotropic,setAxes,setTurn,r
 import {moisturePage,moistureOf,setMoistureField,setHumidity,setMoistureSupport,setTemperatures,setImpermeable,setStoredRange,setStoredList,changedPhysics} from './workspace-model3d-moisture-edit.mjs';
 import {thermoOf,isThermoRecord,isThermoTimed,thermoTimes,thermoRows,setThermoValue,thermoSettings,thermoSurface,thermoCut,thermoProbeText,thermoRunPage,
  completeText as thermoCompleteText,colourWords,holdsTime,say as sayBoth,thermoLine,put} from './workspace-model3d-thermoelectric.mjs';   // thermoelectric devices
-import {isRotating,isRotatingRecord,rotatingOf,settingFields as rotatingFields,setValue as setRotatingValue,setStaticForm,setAxisymmetric,setSupport as setRotatingSupport,removeSupport as removeRotatingSupport,
+import {rotatingRunWords,rotatingProbeTextKo,isRotating,isRotatingRecord,rotatingOf,settingFields as rotatingFields,setValue as setRotatingValue,setStaticForm,setAxisymmetric,setSupport as setRotatingSupport,removeSupport as removeRotatingSupport,
  openState as rotatingOpenState,attention as rotatingAttention,rotatingSections,rotatingStudy,shapesHere,shapeWords,shapeCsv,hasShapes,restSurface,STRINGS as ROTATING_STRINGS,KEPT as ROTATING_KEPT,heldRows} from './workspace-model3d-rotating.mjs';
 import {studyPlanHtml,sequenceText} from './workspace-model3d-study.mjs';
 import {componentsOf} from './workspace-number.mjs';
@@ -242,6 +242,7 @@ export function createModel3dView(ctx){
   pendingFocus=null;
  }
  function commit(next,{record=true}={}){
+  if(lastNotice?.refusal||lastNotice?.error)lastNotice=null;      // what an earlier entry was refused for
   heat.fresh=null;                 // an edit: the run just finished is no longer "up to date" news
   doc=taken(next,doc&&!isCadDocument(doc)?doc:null);reasonDropped=!!keeper.dropped();if(record&&history.record(doc))ctx.onHistory();
   drafts.clear();runCheck();if(shown)ctx.render();
@@ -460,7 +461,7 @@ export function createModel3dView(ctx){
   const r=heat.records[i],live=heat.live[i],f=thermoField(i),ti=shownThermoTime(i),key=thermoKey(i);
   if(live&&isThermoTimed(r)&&!heat.fields.has(key)&&(f==='temperature'?!holdsTime(r,ti):ti>0)){
    try{heat.fields.set(key,await current(ctx.get(`/api/model3d/runs/${encodeURIComponent(live)}/surface?time=${ti}${f==='temperature'?'':`&field=${f}`}`)));}
-   catch(e){if(!runGone(i,live,e))lastNotice={text:e.message,undo:false};}
+   catch(e){if(!runGone(i,live,e))lastNotice={text:e.message,undo:false,refusal:true};}
   }
   ctx.render();if(focus)document.getElementById(focus)?.focus();
  }
@@ -578,7 +579,7 @@ if(isPrestressedRecord(r))return noted+loadedModesRunPage(i,r);
   const live=heat.live[i],key=`${live}:${ti}`;
   if(live&&!heat.frames.has(key)){
    try{heat.frames.set(key,await current(ctx.get(`/api/model3d/runs/${encodeURIComponent(live)}/surface?time=${ti}`)));}
-   catch(e){lastNotice={text:e.message,undo:false};}
+   catch(e){lastNotice={text:e.message,undo:false,refusal:true};}
   }
   ctx.render();document.getElementById('m3-time-slider')?.focus();
  }
@@ -944,7 +945,7 @@ if(isPrestressedRecord(r))return noted+loadedModesRunPage(i,r);
   const live=heat.live[i],same=keptRunFor(written(),heat.records)===i,language=chosenLanguage(),T=ROTATING_STRINGS[language];
   const found=rotatingAttention(r,language),state=rotatingState(r),mode=shownMode(i),field=waveFieldOf(r);
   const link=(name,words)=>`<a href="/api/model3d/runs/${esc(live)}/export/${name}" download>${esc(words)}</a> · `;
-  return `<h3>Run ${i+1} · ${esc(waveRunWords(r))}</h3>`+stateHtml(finishedState(found),{n:i+1,count:found.length},language)+attentionHtml(found,language)+
+  return `<h3 data-cad-ko="${esc(`해석 ${i+1} · ${rotatingRunWords('ko')}`)}">Run ${i+1} · ${esc(waveRunWords(r))}</h3>`+stateHtml(finishedState(found),{n:i+1,count:found.length},language)+attentionHtml(found,language)+
    rotatingSections(r,state,{mode,field},language)+solidRunFoot(i,r,live,u,same)+
    `<p class="m3-exports" translate="no" lang="${language}">${live?link('campbell.csv',T.campbell_csv)+link('critical_speeds.csv',T.critical_csv):''}`+
    `${hasShapes(r)?`<button type="button" data-rk-shape-csv>${esc(T.shape_csv)}</button> `:''}<button type="button" data-m3-run-act="json">Run (JSON)</button></p>`;
@@ -1094,7 +1095,7 @@ if(isPrestressedRecord(r))return noted+loadedModesRunPage(i,r);
   if(step!==lastStep(r))want.push('displacement');
   for(const f of want){const key=`${live}:${f}:${step}`;if(heat.fields.has(key))continue;
    try{heat.fields.set(key,await current(ctx.get(`/api/model3d/runs/${encodeURIComponent(live)}/surface?field=${f}${stepped?`&step=${step}`:''}`)));}
-   catch(e){if(!runGone(i,live,e))lastNotice={text:e.message,undo:false};}}
+   catch(e){if(!runGone(i,live,e))lastNotice={text:e.message,undo:false,refusal:true};}}
  }
  // E1, M1: the notice of a finished structure or natural frequency run
  const solidCompleteText=(i,r)=>isExplicitRecord(r)?`Run ${i+1} done: ${explicitValueRows(r.values).find(x=>x[0]===XW.largest_u)?.join(' ')??''} over ${outputTimes(r).length} output times.`:isPrestressedRecord(r)?prestressedCompleteText(i,r):isRotatingRecord(r)?(found=>`${stateText(finishedState(found),{n:i+1,count:found.length})}`)(rotatingAttention(r)):isWaveRecord(r)?waveCompleteText(i,r):isNonlinearRecord(r)?`Run ${i+1} done: ${nonlinearValueRows(r.values,plainly(r.document),r.result)[0]?.join(' ')??''}.`:recordKind(r.result)===MODES_RECORD?`Run ${i+1} done: ${frequencyRows(r.values).length} natural frequencies, the lowest ${frequencyRows(r.values)[0]?.[1]??'—'}.`:
@@ -1104,7 +1105,7 @@ if(isPrestressedRecord(r))return noted+loadedModesRunPage(i,r);
    `<div class="m3-actions">${same?'':'<button type="button" data-m3-run-act="inputs">Use this run\'s inputs</button>'}${live?'':'<button type="button" data-m3-run-act="recompute">Recompute</button>'}</div>`+
    (live?'':`<p class="muted" id="m3-recompute-why">Recompute this run to cut, probe or export CSV.</p>`)+
    `<form class="m3-probe" data-m3-probe><fieldset${live?'':' disabled'}><legend>Probe (${esc(u)})</legend>${['x','y','z'].map((a,k)=>`<label>${a} <input name="${a}" value="${esc(heat.probe?.point?.[k]??'')}" inputmode="decimal" aria-label="probe ${a}"></label>`).join('')}<button type="submit">Probe</button></fieldset></form>`+
-   `<p id="m3-probe-result" aria-live="polite">${esc(heat.probe?.text||'')}</p>`;
+   `<p id="m3-probe-result" aria-live="polite"${heat.probe?.ko?` data-cad-ko="${esc(heat.probe.ko)}"`:''}>${esc(heat.probe?.text||'')}</p>`;
  }
  function structureRunPage(i,rec){     // E1
   const r=rec,unit=runLengthUnit(rec),live=heat.live[i],u=shownUnit(unit),same=keptRunFor(written(),heat.records)===i;
@@ -1183,7 +1184,7 @@ if(isPrestressedRecord(r))return noted+loadedModesRunPage(i,r);
   const live=heat.live[heat.shown];
   if(needsServer(field)&&live&&!heat.fields.has(`${live}:${field}`)){
    try{heat.fields.set(`${live}:${field}`,await current(ctx.get(`/api/model3d/runs/${encodeURIComponent(live)}/surface?field=${field}`)));}
-   catch(e){lastNotice={text:e.message,undo:false};}
+   catch(e){lastNotice={text:e.message,undo:false,refusal:true};}
   }
   ctx.render();document.getElementById('m3-quantity')?.focus();
  }
@@ -1192,7 +1193,7 @@ if(isPrestressedRecord(r))return noted+loadedModesRunPage(i,r);
   const live=heat.live[heat.shown];
   if(field==='joule_power_density'&&live&&!heat.fields.has(`${live}:${field}`)){
    try{heat.fields.set(`${live}:${field}`,await current(ctx.get(`/api/model3d/runs/${encodeURIComponent(live)}/surface?field=${field}`)));}
-   catch(e){lastNotice={text:e.message,undo:false};}
+   catch(e){lastNotice={text:e.message,undo:false,refusal:true};}
   }
   ctx.render();document.getElementById('m3-quantity')?.focus();
  }
@@ -1232,7 +1233,7 @@ if(isPrestressedRecord(r))return noted+loadedModesRunPage(i,r);
   host.querySelectorAll('[data-m3-param]').forEach(input=>input.addEventListener('change',()=>{try{commit(setParameter(doc,input.dataset.m3Param,input.value));}catch(e){ctx.notice(e.message);}}));
   host.querySelectorAll('[data-m3-unparam]').forEach(b=>b.onclick=()=>{
    const name=b.dataset.m3Unparam,used=(check?.parameters||[]).find(p=>p.name===name)?.used_by||[];
-   try{commit(deleteParameter(doc,name,used));}catch(e){ctx.notice(e.message);lastNotice={text:e.message,undo:false};renderDock();}
+   try{commit(deleteParameter(doc,name,used));}catch(e){ctx.notice(e.message);lastNotice={text:e.message,undo:false,refusal:true};renderDock();}
   });
   const form=host.querySelector('.m3-param-add');
   if(form)form.onsubmit=e=>{e.preventDefault();try{commit(addParameter(doc,form.elements.name.value.trim(),form.elements.value.value));}catch(err){ctx.notice(err.message);}};
@@ -1288,12 +1289,12 @@ if(isPrestressedRecord(r))return noted+loadedModesRunPage(i,r);
   if(addFixed)addFixed.onsubmit=e=>{e.preventDefault();fixedOn(addFixed.elements.name.value.trim(),addFixed.elements.value.value);};
   const addSource=host.querySelector('[data-m3-add-source]');
   if(addSource)addSource.onsubmit=e=>{e.preventDefault();const region=addSource.elements.region.value;
-   try{commit(setHeatSource(doc,region,addSource.elements.value.value));selection=`heat:source:${region}`;ctx.render();}catch(err){ctx.notice(err.message);lastNotice={text:err.message,undo:false};renderDock();}};
+   try{commit(setHeatSource(doc,region,addSource.elements.value.value));selection=`heat:source:${region}`;ctx.render();}catch(err){ctx.notice(err.message);lastNotice={text:err.message,undo:false,refusal:true};renderDock();}};
   host.querySelectorAll('[data-m3-run-act]').forEach(b=>b.onclick=()=>runAction(b.dataset.m3RunAct));
   // T1: the study, the times, the source window, the time slider, the colour range, the probe over time
   host.querySelectorAll('[data-m3-study]').forEach(b=>b.onclick=()=>{
    try{const out=switchStudy(doc,b.dataset.m3Study);if(out.doc===doc)return;commit(out.doc);lastNotice=out.notice?{text:out.notice,undo:true}:null;ctx.render();}
-   catch(e){lastNotice={text:e.message,undo:false};renderDock();}});
+   catch(e){lastNotice={text:e.message,undo:false,refusal:true};renderDock();}});
   const times=host.querySelector('[data-m3-times]');
   // uneven times stand in the list; a range typed beside them takes their place
   if(times)times.onsubmit=e=>{e.preventDefault();const f=times.elements,ranged=['start','stop','steps'].some(k=>f[k].value!==f[k].defaultValue);
@@ -1304,7 +1305,7 @@ if(isPrestressedRecord(r))return noted+loadedModesRunPage(i,r);
   const win=host.querySelector('[data-m3-window]');
   if(win)win.onsubmit=e=>{e.preventDefault();const f=win.elements;if(unchangedForm(win))return;
    try{commit(f.when.value==='always'?setSourceWindow(doc,'always'):setSourceWindow(doc,f.on.value,f.off.value));}
-   catch(err){lastNotice={text:err.message,undo:false};renderDock();}};
+   catch(err){lastNotice={text:err.message,undo:false,refusal:true};renderDock();}};
   host.querySelectorAll('[data-m3-te]').forEach(input=>input.addEventListener('change',()=>{
    const group=input.dataset.m3Te,key=input.dataset.m3TeKey,draft=`te:${group}|${key}`;
    try{const next=setThermoValue(doc,group,key,input.value);drafts.delete(draft);if(next===doc)ctx.render();else commit(next);}
@@ -1320,10 +1321,10 @@ if(isPrestressedRecord(r))return noted+loadedModesRunPage(i,r);
   host.querySelectorAll('[data-m3-electric]').forEach(b=>b.onclick=()=>{
    try{const out=changedPhysics(doc,b.dataset.m3Electric==='add'?addElectricCurrents(doc):removeElectricCurrents(doc),regionsNow());if(out.doc===doc)return;
     commit(out.doc);selection=b.dataset.m3Electric==='add'?'elec':'heat';lastNotice=out.notice?{text:out.notice,undo:true}:null;ctx.render();}
-   catch(e){lastNotice={text:e.message,undo:false};renderDock();}});
+   catch(e){lastNotice={text:e.message,undo:false,refusal:true};renderDock();}});
   for(const [sel,fn] of [['[data-m3-add-potential]',f=>setPotential(doc,f.elements.name.value,f.elements.value.value)],['[data-m3-add-ground]',f=>addGround(doc,f.elements.name.value)]]){
    const f=host.querySelector(sel);
-   if(f)f.onsubmit=e=>{e.preventDefault();try{const name=f.elements.name.value.trim();commit(fn(f));selection=`elec:fixed:${name}`;ctx.render();}catch(err){lastNotice={text:err.message,undo:false};renderDock();}};
+   if(f)f.onsubmit=e=>{e.preventDefault();try{const name=f.elements.name.value.trim();commit(fn(f));selection=`elec:fixed:${name}`;ctx.render();}catch(err){lastNotice={text:err.message,undo:false,refusal:true};renderDock();}};
   }
   host.querySelectorAll('[data-m3-unpot]').forEach(b=>b.onclick=()=>{const label=terminalLabels(doc)[b.dataset.m3Unpot];
    commit(removePotential(doc,b.dataset.m3Unpot));selection='elec';lastNotice={text:`${label} on ${b.dataset.m3Unpot} deleted; Undo restores it.`,undo:true};ctx.render();});
@@ -1334,15 +1335,15 @@ if(isPrestressedRecord(r))return noted+loadedModesRunPage(i,r);
    try{if(b.dataset.m3Mechanics==='add'){const next=addSolidMechanics(doc);if(next===doc)return;commit(next);selection='mech';lastNotice=null;}
     else{const out=changedPhysics(doc,removeSolidMechanics(doc),regionsNow());if(out.doc===doc)return;commit(out.doc);selection='heat';lastNotice=out.notice?{text:out.notice,undo:true}:null;}
     ctx.render();}
-   catch(e){lastNotice={text:e.message,undo:false};renderDock();}});
+   catch(e){lastNotice={text:e.message,undo:false,refusal:true};renderDock();}});
   const addSupport=host.querySelector('[data-m3-add-support]');
   if(addSupport)addSupport.onsubmit=e=>{e.preventDefault();
    try{const name=addSupport.elements.name.value.trim();commit(setSupport(doc,name,addSupport.elements.kind.value));selection=`mech:support:${name}`;ctx.render();}
-   catch(err){lastNotice={text:err.message,undo:false};renderDock();}};
+   catch(err){lastNotice={text:err.message,undo:false,refusal:true};renderDock();}};
   host.querySelectorAll('[data-m3-unsupport]').forEach(b=>b.onclick=()=>{const label=supportLabels(doc)[b.dataset.m3Unsupport];
    commit(removeSupport(doc,b.dataset.m3Unsupport));selection='mech';lastNotice={text:`${label} on ${b.dataset.m3Unsupport} deleted; Undo restores it.`,undo:true};ctx.render();});
   // E1, M1: Structure and Natural frequencies, their supports, loads, mode and mode shape quantity
-  const solidEdit=(fn,next)=>{try{commit(fn());if(next)selection=next;ctx.render();}catch(err){lastNotice={text:err.message,undo:false};renderDock();}};
+  const solidEdit=(fn,next)=>{try{commit(fn());if(next)selection=next;ctx.render();}catch(err){lastNotice={text:err.message,undo:false,refusal:true};renderDock();}};
   host.querySelectorAll('[data-m3-solid]').forEach(b=>b.onclick=()=>{
    const what=b.dataset.m3Solid,out=changedPhysics(doc,what==='structure'?addStructure(doc):what==='modes'?addModes(doc):what==='prestressed'?addPrestressed(doc):what==='remove-prestressed'?removePrestressed(doc):removeSolid(doc),regionsNow());
    if(out.doc===doc)return;commit(out.doc);selection=what.startsWith('remove')?'heat':what==='prestressed'?'pre':'solid';lastNotice=out.notice?{text:out.notice,undo:true}:null;ctx.render();});
@@ -1397,7 +1398,7 @@ if(isPrestressedRecord(r))return noted+loadedModesRunPage(i,r);
    const what=b.dataset.m3Nl,out=changedPhysics(doc,what==='contact'?addContact(doc):what==='plasticity'?addPlasticity(doc):what==='hyper'?addLargeDeformation(doc):
     what==='finite'?addFinitePlasticity(doc):removeNonlinear(doc),regionsNow());
    if(out.doc===doc)return;commit(out.doc);selection=what==='remove'?'heat':'solid';lastNotice=out.notice?{text:out.notice,undo:true}:null;ctx.render();});
-  const nlEdit=(fn,next)=>{try{commit(fn());if(next)selection=next;ctx.render();}catch(err){lastNotice={text:err.message,undo:false};renderDock();}};
+  const nlEdit=(fn,next)=>{try{commit(fn());if(next)selection=next;ctx.render();}catch(err){lastNotice={text:err.message,undo:false,refusal:true};renderDock();}};
   const nlSupport=host.querySelector('[data-m3-nl-support]');
   if(nlSupport)nlSupport.onsubmit=e=>{e.preventDefault();const name=nlSupport.elements.name.value.trim();nlEdit(()=>setNlSupport(doc,name,nlSupport.elements.kind.value),`solid:support:${name}`);};
   const nlPrescribed=host.querySelector('[data-m3-nl-prescribed]');
@@ -1431,7 +1432,7 @@ if(isPrestressedRecord(r))return noted+loadedModesRunPage(i,r);
    document.getElementById(`m3-curve-${sel.dataset.m3CurveAxis}`)?.focus();}));
   // W1: the electromagnetic and acoustic kinds: add or remove, coils, conditions, the menu entry and the quantity shown
   // a spinning component: its settings, and what of a run is shown
-  const rkEdit=(fn,id)=>{try{commit(fn());ctx.render();}catch(err){lastNotice={text:err.message,undo:false};renderDock();}if(id)document.getElementById(id)?.focus();};
+  const rkEdit=(fn,id)=>{try{commit(fn());ctx.render();}catch(err){lastNotice={text:err.message,undo:false,refusal:true};renderDock();}if(id)document.getElementById(id)?.focus();};
   host.querySelector('[data-rk-static]')?.addEventListener('change',e=>rkEdit(()=>setStaticForm(doc,e.target.value),'rk-static'));
   host.querySelector('[data-rk-axisymmetric]')?.addEventListener('change',e=>rkEdit(()=>setAxisymmetric(doc,e.target.checked),'rk-axisymmetric'));
   host.querySelectorAll('[data-rk-unsupport]').forEach(b=>b.onclick=()=>rkEdit(()=>removeRotatingSupport(doc,b.dataset.rkUnsupport)));
@@ -1445,11 +1446,11 @@ if(isPrestressedRecord(r))return noted+loadedModesRunPage(i,r);
   host.querySelector('#rk-diagram')?.addEventListener('click',e=>{const at=e.target.closest('[data-rk-point]')?.dataset.rkPoint;if(at)rkShow({speed:+at.split(':')[0]},'rk-speed');});
   host.querySelector('[data-rk-shape-csv]')?.addEventListener('click',()=>{const i=heat.shown,r=heat.records[i],mode=shownMode(i),url=URL.createObjectURL(new Blob([shapeCsv(r,mode)],{type:'text/csv'}));
    const a=document.createElement('a');a.href=url;a.download=`run-${i+1}-mode-${mode}.csv`;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);});
-  const waveEdit=(fn,next)=>{try{commit(fn());if(next)selection=next;ctx.render();}catch(err){lastNotice={text:err.message,undo:false};renderDock();}};
+  const waveEdit=(fn,next)=>{try{commit(fn());if(next)selection=next;ctx.render();}catch(err){lastNotice={text:err.message,undo:false,refusal:true};renderDock();}};
   host.querySelectorAll('[data-m3-wave]').forEach(b=>b.onclick=()=>{
    try{const what=b.dataset.m3Wave,out=changedPhysics(doc,what==='remove'?removeWave(doc):addWave(doc,what),regionsNow());if(out.doc===doc)return;
     commit(out.doc);selection=what==='remove'?'heat':'wave';lastNotice=out.notice?{text:out.notice,undo:true}:null;ctx.render();}
-   catch(err){lastNotice={text:err.message,undo:false};renderDock();}});
+   catch(err){lastNotice={text:err.message,undo:false,refusal:true};renderDock();}});
   // the moisture kinds: a humidity, a support, the temperatures, the stored times, impermeable, Delete
   for(const [form,fn,next] of [
    ['humidity',f=>setHumidity(doc,f.name.value,f.value.value),f=>`wave:humidity:${f.name.value.trim()}`],
@@ -1465,11 +1466,11 @@ if(isPrestressedRecord(r))return noted+loadedModesRunPage(i,r);
   host.querySelectorAll('[data-m3-moisture-no-temperature]').forEach(b=>b.onclick=()=>waveEdit(()=>setTemperatures(doc,'',''),'wave'));
   host.querySelectorAll('[data-m3-moisture-impermeable]').forEach(b=>b.onchange=()=>{
    try{const out=setImpermeable(doc,b.dataset.m3MoistureImpermeable,b.checked);commit(out.doc);lastNotice=out.notice?{text:out.notice,undo:true}:null;ctx.render();}
-   catch(err){lastNotice={text:err.message,undo:false};renderDock();}});
+   catch(err){lastNotice={text:err.message,undo:false,refusal:true};renderDock();}});
   // the material axes and the orthotropic records
   host.querySelectorAll('[data-m3-orthotropic]').forEach(b=>b.onchange=()=>{
    try{const out=setOrthotropic(doc,b.dataset.m3Orthotropic,b.checked);commit(out.doc);lastNotice=out.notice?{text:out.notice,undo:true}:null;ctx.render();}
-   catch(err){b.checked=!b.checked;lastNotice={text:err.message,undo:false};renderDock();}});
+   catch(err){b.checked=!b.checked;lastNotice={text:err.message,undo:false,refusal:true};renderDock();}});
   host.querySelectorAll('[data-m3-axes]').forEach(f=>f.onsubmit=e=>{e.preventDefault();if(f.dataset.m3Axes&&unchangedForm(f))return;const el=f.elements,region=f.dataset.m3Axes||el.region.value;
    waveEdit(()=>setAxes(doc,region,el.axis_1.value,el.axis_2.value),selection);});
   host.querySelectorAll('[data-m3-turn]').forEach(f=>f.onsubmit=e=>{e.preventDefault();waveEdit(()=>setTurn(doc,f.elements.region.value,f.elements.angle.value),selection);});
@@ -1533,7 +1534,7 @@ if(isPrestressedRecord(r))return noted+loadedModesRunPage(i,r);
     else if(sel)commit(removeFromSelection(doc,sel[1],name));
     else return;
     lastNotice={text:`${name} removed; Undo restores it.`,undo:true};ctx.render();
-   }catch(e){lastNotice={text:e.message,undo:false};renderDock();}
+   }catch(e){lastNotice={text:e.message,undo:false,refusal:true};renderDock();}
   });
   host.querySelectorAll('[data-m3-open-node]').forEach(b=>b.onclick=()=>choose(b.dataset.m3OpenNode));
   host.querySelectorAll('[data-m3-unselect]').forEach(b=>b.onclick=()=>{
@@ -1696,7 +1697,7 @@ if(isPrestressedRecord(r))return noted+loadedModesRunPage(i,r);
    if(!r.ok){let t=`Cut (CSV) was not saved (HTTP ${r.status}).`;try{const a=await r.json();t=a.refused||(r.status===404&&a.detail===RUN_GONE?RUN_GONE:t);}catch{}throw new Error(t);}
    const url=URL.createObjectURL(await r.blob()),a=globalThis.document.createElement('a');a.href=url;a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
    lastNotice={text:`Cut (CSV) saved as ${name}.`,undo:false};}
-  catch(e){if(!runGone(c.run,live,e))lastNotice={text:e.message,undo:false};}
+  catch(e){if(!runGone(c.run,live,e))lastNotice={text:e.message,undo:false,refusal:true};}
   renderDock();
  }
  /** U7: Regions in the view toolbar: a checkbox per region; unchecked hides it in every view (setHidden). */
@@ -1725,8 +1726,10 @@ if(isPrestressedRecord(r))return noted+loadedModesRunPage(i,r);
  }
  function colourBar(rec){
   const s=rec.surface,lo=s.temperature_min.value,hi=s.temperature_max.value,css=ramp(lo,hi);     // Y4: the one map, as the cut's
-  const {title,unit:un}=legendOf(rec,s.field);   // J1, S1, N1, X1: the quantity shown (workspace-model3d-legend.mjs)
-  return `<div class="m3-colourbar" role="img" aria-label="${title} from ${Number(lo.toPrecision(6))} ${un} (blue) to ${Number(hi.toPrecision(6))} ${un} (red)"><span class="m3-cb-title">${title}</span><span>${Number(lo.toPrecision(6))} ${un}</span><span class="m3-ramp" data-ramp="linear-gradient(to right,${css})"></span><span>${Number(hi.toPrecision(6))} ${un} ${SURFACE_END}</span></div>`+
+  const {title,unit:un,quantity:q}=legendOf(rec,s.field);   // J1, S1, N1, X1: the quantity shown (workspace-model3d-legend.mjs)
+  // the Korean title of such a quantity says that it is relative
+  const inKorean=x=>`${Number(x.toPrecision(6))}${un==='relative'?'':` ${un}`}`,ko=(x,end='')=>q?.titleKo?` data-cad-ko="${esc(inKorean(x)+end)}"`:'';
+  return `<div class="m3-colourbar" role="img" aria-label="${q?.titleKo&&korean()?`${esc(q.titleKo)}: ${inKorean(lo)}(파랑) – ${inKorean(hi)}(빨강)`:`${title} from ${Number(lo.toPrecision(6))} ${un} (blue) to ${Number(hi.toPrecision(6))} ${un} (red)`}"><span class="m3-cb-title"${q?.titleKo?` data-cad-ko="${esc(q.titleKo)}"`:''}>${title}</span><span${ko(lo)}>${Number(lo.toPrecision(6))} ${un}</span><span class="m3-ramp" data-ramp="linear-gradient(to right,${css})"></span><span${ko(hi,' (표면)')}>${Number(hi.toPrecision(6))} ${un} ${SURFACE_END}</span></div>`+
    `<p class="m3-cb-note" id="m3-surface-span">${esc(s.field?'Colours span the surface.':rec.values?surfaceSpanText(s,withExtremes(rec.values,heat.live[heat.shown]&&heat.liveValues.get(heat.live[heat.shown]))):heat.range==='run'?'Colours span the whole run (every time).':'Colours span this time.')}</p>`;
  }
  // P1: the layers' middles beside the Section box (only for a model with a layers feature)
@@ -1759,7 +1762,7 @@ if(isPrestressedRecord(r))return noted+loadedModesRunPage(i,r);
     heat.cut={run:heat.shown,axis,at,answer:withCutUnit(cut,heat.records[i]),query:{...timed,...joule}};heat.viewer?.setCut(cut);   // the CSV asks for the same cut
     lastNotice={text:`Cut ${axis} = ${at} ${shownUnit(heat.records[heat.shown].surface.unit)}: ${Number(cut.temperature_min.value.toPrecision(6))}–${Number(cut.temperature_max.value.toPrecision(6))} ${heat.cut.answer.temperature_min.unit}.`,undo:false};
     if(thermo)lastNotice.ko=lastNotice.text.replace('Cut ','단면 ');}
-   catch(e){if(!runGone(i,id,e))lastNotice={text:e.message,undo:false};}
+   catch(e){if(!runGone(i,id,e))lastNotice={text:e.message,undo:false,refusal:true};}
   }else if(mesh.pane==='result'&&heat.shown!==null)lastNotice={text:'Recompute this run to cut, probe or export CSV.',undo:false};
   ctx.render();
  }
@@ -1903,7 +1906,7 @@ if(isPrestressedRecord(r))return noted+loadedModesRunPage(i,r);
    const pre=isPrestressedRecord(heat.records[i])?heat.records[i]:null,modes=!!pre||recordKind(heat.records[i].result)===MODES_RECORD,mode=shownMode(i),nl=isNonlinearRecord(heat.records[i]),wave=isWaveRecord(heat.records[i]);
    const body=modes||(wave&&menuOf(heat.records[i]).length)?{point,mode:shownMode(i)}:nl&&isSteppedRecord(heat.records[i])?{point,step:shownStep(i)}:{point};   // N1: at the shown step
    try{const a=await current(ctx.request(`/api/model3d/runs/${encodeURIComponent(id)}/probe`,body),()=>heat.shown===i&&(!pre||shownMode(i)===mode));
-    heat.probe={point,text:a.ok===false?a.refused:pre?prestressedProbeText(pre,a,u):wave?waveProbeText(a,u):modes?modesProbeText(a,u):nl?nonlinearProbeText(a,u):structureProbeText(a,u)};}
+    heat.probe={point,text:a.ok===false?a.refused:pre?prestressedProbeText(pre,a,u):wave?waveProbeText(a,u):modes?modesProbeText(a,u):nl?nonlinearProbeText(a,u):structureProbeText(a,u),...(a.ok!==false&&isRotatingRecord(heat.records[i])?{ko:rotatingProbeTextKo(a,u)}:{})};}
    catch(e){heat.probe={point,text:e.message};}
    ctx.render();return;
   }
@@ -2105,7 +2108,7 @@ if(isPrestressedRecord(r))return noted+loadedModesRunPage(i,r);
     const r=addFaceToFixed(doc,route,fixed[1],f.id,lastGood,ids,check);next=r.doc;key=r.key;owner=`Fixed temperature ${feat.n}`;}
    else if(sel){next=addFaceToSelection(doc,sel[1],f.id,lastGood,ids,check);owner=sel[1];}
    else return;
-  }catch(e){lastNotice={text:e.message,undo:false,error:true};renderDock();return;}
+  }catch(e){lastNotice={text:e.message,undo:false,error:true,refusal:true};renderDock();return;}
   const built=doc;      // committed only if the model is still the one the edit was built from (staleEdit)
   if(fixed){
    const a=await heatAccepted(next);if(!a)return;
@@ -2123,7 +2126,7 @@ if(isPrestressedRecord(r))return noted+loadedModesRunPage(i,r);
  /** The server's check of a heat edit: false (with the kind's words in Messages) when Run would refuse it anew. */
  async function heatAccepted(next){
   let a;
-  try{a=await ctx.request('/api/model3d/check',{doc:written(next),component:componentName(next)});}catch(e){lastNotice={text:e.message,undo:false};renderDock();return false;}
+  try{a=await ctx.request('/api/model3d/check',{doc:written(next),component:componentName(next)});}catch(e){lastNotice={text:e.message,undo:false,refusal:true};renderDock();return false;}
   if(a.ok&&a.run?.ok===false&&a.run.refused!==check?.run?.refused){
    lastNotice={text:a.run.refused,undo:false,error:true,details:a.run.code||null};renderDock();
    globalThis.document.querySelector('[data-m3-use-refusal] > p')?.focus();return null;}
@@ -2136,9 +2139,9 @@ if(isPrestressedRecord(r))return noted+loadedModesRunPage(i,r);
  async function fixedOn(name,raw,face=null){
   const built=doc;      // committed only if the model is still the one the edit was built from (staleEdit)
   let next;
-  try{next=setFixedTemperature(doc,name,raw);}catch(e){lastNotice={text:e.message,undo:false};renderDock();return;}
+  try{next=setFixedTemperature(doc,name,raw);}catch(e){lastNotice={text:e.message,undo:false,refusal:true};renderDock();return;}
   let a;
-  try{a=await ctx.request('/api/model3d/check',{doc:written(next),component:componentName(next)});}catch(e){lastNotice={text:e.message,undo:false};renderDock();return;}
+  try{a=await ctx.request('/api/model3d/check',{doc:written(next),component:componentName(next)});}catch(e){lastNotice={text:e.message,undo:false,refusal:true};renderDock();return;}
   if(a.ok&&a.run?.ok===false&&a.run.refused!==check?.run?.refused){
    lastNotice={text:a.run.refused,undo:false,error:true,details:a.run.code||null};renderDock();
    globalThis.document.querySelector('[data-m3-use-refusal] > p')?.focus();return;}
