@@ -113,7 +113,7 @@ for the species: refine the mesh near that place (the document's mesh controls t
 the flow changes fastest, typically a corner where an inlet meets a wall.
 
 Further reports, not gates: the largest cell Péclet number (`maximum_cell_peclet_number`, on the solved flow), the
-outward volume flow per boundary, their sum `flow.net_volume_flow_per_depth` and its share of the largest boundary
+outward volume flow per boundary, the net volume flow through the whole boundary `flow.net_volume_flow_per_depth` (each edge once) and its share of the largest boundary
 flow, the pressure range and gauge, the split triangles, and for Navier–Stokes the Newton residuals and iterations.
 
 Refusals of the flow are at `physics.<name>.flow`: a Navier–Stokes iteration that does not converge (`E-DOMAIN`,
@@ -121,7 +121,7 @@ with its steps), a refusal of the flow solver, an unknown key or model, a bounda
 warnings pass through unchanged.
 
 The shipped channel at 0.25 mm (2332 triangles, measured on 2026-12-22): the largest |div u_h|·h/U is 0.099, the net
-volume flow 1.3e-15 of the inlet flow, the divergence term 1.5e-16 to 2.8e-16 of the largest advective flow, the
+volume flow 3.5e-16 of the inlet flow, the divergence term 1.5e-16 to 2.8e-16 of the largest advective flow, the
 largest cell Péclet number 17 (SUPG), C below zero at 2 nodes (minimum −9.1e-5 mol/m^3). The largest ratio sits at
 (0.065, 1.86) mm, beside the corner where the inlet meets the top wall. The run takes 0.9 s on one thread
 (mesh, flow and species).
@@ -134,7 +134,10 @@ The engine's closure check after the solve stays as a second guard.
 **A side and a selection on its edges** may not both give one species a condition, nor both carry surface
 reactions: after meshing, the second name is refused at its path (`physics.<name>.<map>.<boundary>.<species>`).
 Before this check, a flux written on both counted twice. An unused selection on a side adds nothing to the
-advective inflow and raises no `W-INFLOW-NO-INLET`.
+advective inflow and raises no `W-INFLOW-NO-INLET`. The same holds in the `flow` block: two names of
+`prescribed_velocity` and `traction` on the same edges are refused at the second one's path (before, the first name
+written won on the shared points, or the traction was dropped), and the net volume flow counts each exterior edge
+once.
 
 ## Results
 

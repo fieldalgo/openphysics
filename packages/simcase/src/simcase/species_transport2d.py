@@ -708,6 +708,14 @@ def solve_flow(doc, region_mesh, region_materials):
                 at = f"{fpath}.{key}.{tag}"
                 _refuse(f"{at}: no mesh edge lies on {tag!r} (a side that borders a void only, or a selection without "
                         "mesh edges)", at, "E-SELECTION-UNKNOWN")
+    named = [(key, tag) for key in flow2d.BOUNDARY_KEYS for tag in (flow.get(key) or {})]
+    for i, (ka, ta) in enumerate(named):
+        for kb, tb in named[i + 1:]:
+            if _edge_keys(region_mesh, ta) & _edge_keys(region_mesh, tb):
+                at = f"{fpath}.{kb}.{tb}"
+                _refuse(f"{at}: {ta!r} ({ka}) and {tb!r} ({kb}) share mesh edges; give that boundary one flow "
+                        "condition (otherwise the first name written wins on the shared points, or a traction is "
+                        "dropped there)", at)
     model = flow.get("model", FLOW_MODELS[0])
     mesh, split = flow2d.split_corner_triangles(region_mesh, list(flow["prescribed_velocity"]))
     kwargs, taken = flow_arguments(doc, mesh, region_materials)
@@ -845,7 +853,7 @@ class SpeciesRunResult:
         advective boundary flow."""
         solved = self.flow.solved
         rates = {t: float(v) for t, v in solved.volumetric_flow_rate_per_depth.items()}
-        net = sum(rates.values())
+        net = net_volume_flow(self.mesh, solved)
         top = max((abs(v) for v in rates.values()), default=0.0)
         ratio, where = divergence_ratio_at(self.mesh, solved)
         share = {}
@@ -1000,6 +1008,33 @@ class SpeciesRunResult:
                                 field_layout=np.array(self.field_layout),
                                 metadata_json=results_common.metadata_json(summary))
         return outdir
+
+
+def net_volume_flow(mesh, flow) -> float:
+    """The outward volume flow per depth (m^2/s) through the whole exterior boundary of ``mesh``, each exterior edge
+    once (a selection that lies on a side is not counted again), by Simpson's rule on the P2 trace (exact for a
+    straight edge)."""
+    nodes = np.asarray(mesh.nodes, dtype=float)
+    tri = np.asarray(mesh.triangles, dtype=int)
+    u = np.asarray(flow.velocity, dtype=float)
+    index = {tuple(sorted(e)): k for k, e in enumerate(np.asarray(flow.edges).tolist())}
+    count, owner = {}, {}
+    for t in tri.tolist():
+        for a, b, c in ((t[0], t[1], t[2]), (t[1], t[2], t[0]), (t[2], t[0], t[1])):
+            key = (min(a, b), max(a, b))
+            count[key] = count.get(key, 0) + 1
+            owner[key] = c
+    n, total = len(nodes), 0.0
+    for (a, b), k in count.items():
+        if k != 1:
+            continue
+        d = nodes[b] - nodes[a]
+        normal = np.array([d[1], -d[0]])                       # length |d|, so the integral needs no length factor
+        if np.dot(normal, nodes[owner[(a, b)]] - nodes[a]) > 0:
+            normal = -normal
+        mid = u[n + index[(a, b)]]
+        total += float(np.dot((u[a] + 4 * mid + u[b]) / 6.0, normal))
+    return total
 
 
 def divergence_ratio(mesh, flow) -> float:
