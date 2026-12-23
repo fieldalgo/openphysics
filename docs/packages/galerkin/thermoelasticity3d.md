@@ -27,7 +27,9 @@ tetrahedron in `mesh.tets` order, positive and finite. On linear tetrahedra,
 free strain directly and replaces α(mean(T) − Tref). This is how a caller
 applies the integral of an instantaneous expansion coefficient from Tref, or a
 modulus evaluated at each tetrahedron's mean temperature. The temperatures are
-still required and checked. A quadratic mesh refuses `thermal_strain`. A
+still required and checked. A quadratic mesh refuses `thermal_strain`.
+`section_resultant` integrates the stress of the given strain, constant in each tetrahedron; before 2026-12-23
+it used α(T − Tref) there instead, which was wrong whenever the two differ. A
 `thermal_strain` equal to α(mean(T) − Tref), formed as galerkin forms it, gives
 the same result to the bit.
 
