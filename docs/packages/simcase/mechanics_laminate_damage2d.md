@@ -185,7 +185,7 @@ asserted. Tests: `tests/simcase/test_mechanics_laminate_damage2d.py`.
 | D11 | the same, fibre tension | reported | 1.010, 1.006 |
 | D11 | the same, pure shear along the fibres | reported | **11.8, 11.8** |
 | D12 | coupon with a 2 mm hole as a document, 0.4 mm at the hole, against its test, 555.7 MPa | 15 % | met with the registered 10 teeth: 592.4 MPa, +6.6 %. **Not met when converged (post hoc): 645 MPa, +16.0 %, with 40 teeth; 656 MPa, +18.1 %, with 80** |
-| D12 | the same, 6 mm hole, 438.7 MPa | 15 % | **registered, not met: 510.1 MPa, +16.3 %**, as predicted, with 10 teeth |
+| D12 | the same, 6 mm hole, 438.7 MPa | 15 % | **registered, not met: 510.1 MPa, +16.3 %**, as predicted, with 10 teeth; 525.3 MPa, +19.7 %, with 20 (post hoc) |
 | D12 | the same, 10 mm hole, 373.7 MPa | 15 % | **registered, not met: 475.5 MPa, +27.2 %**, as predicted, with 10 teeth |
 | W4 | `parallel_cracks` of the two coupons: ±45° plies, 90° plies, fibre cracks in the 0° plies | reported | 2 mm: 8, 44, 2.2; 6 mm: 17, 73, 1.7 |
 | W1 | `parallel_cracks` against D over G times the straight crack's area, the six strips of D11 | 20 % | met: −8 and −5 % in tension on the matrix, +1 % on the fibres, −16 and −18 % in shear |
@@ -207,10 +207,12 @@ The largest force of the 2 mm coupon of D12, run post hoc with more teeth (`load
   which puts the end at about 668 MPa, **+20 % against the test**. Run two counts from 20 up, n and 2n: F(2n) + (F(2n) − F(n)) is the estimate.
 - **Few teeth give too low a force here, which brings it closer to the test. That is an error of the method hiding another one, not
   a better result.**
-- The 6 and 10 mm coupons have been run with 10 teeth only, so how much more they carry with enough teeth is not known.
+- The 6 mm coupon carries 3.0 % more with 20 teeth than with 10 (2 mm: 4.7 %). With 20 teeth it keeps 0.85 of the 2 mm strength, where
+  the tests keep 0.79. The 10 mm coupon with 20 teeth is still running.
 - It depends on the case. The example with a hole, a cross-ply, run to its load drop, has no trend: 2346, 2281 and 2240 N with 10, 20
   and 40 teeth, so 10 teeth are 4.7 % too high there.
-- The window is a smaller error: with 10 teeth the force was 0.1 % higher with 0.005 and 1.3 % higher with 0.001 than with 0.02.
+- The window is not the reason. With 0.005 instead of 0.02 the force changed by +0.1, +0.8 and −0.7 % at 10, 20 and 40 teeth, and
+  with 0.001 by +1.3 % at 10.
 
 W1 to W3 were registered after D11 was known, before `parallel_cracks` was first computed. In shear a row 20 % and 50 % weaker
 still gave 12.0 and 9.7, and 7.0 with E₁ = E₂ instead of 19 times it, so the fibres' stiffness is a large part of the cause.
