@@ -54,13 +54,14 @@ from ._acoustics3d_common import P2_UNIT_MASS as _P2_UNIT_MASS, boundary_matrice
 from ._acoustics3d_common import complex_value as _complex_value, face_areas as _face_areas, space as _space
 from ._public import ResultSurface, refuse_tagged_text, refuse_text
 from . import _thermoviscous
+from ._pivot_check import pivots_accepted as _pivots_accepted
 from .core.eigen import arpack_rng
 from ._tetra_materials import refuse_live_3d, region_property
 from ._thermal3d_p2 import assemble as _assemble_p2, unit_stiffness as _p2_unit_stiffness
 from ._thermal3d_p2 import basis as _p2_basis, basis_gradients as _p2_basis_gradients
 from .assembly3d import assemble_mass_3d as _assemble_mass_3d, assemble_stiffness_3d as _assemble_stiffness_3d
 from .core.checks import refuse_live
-from .core.dissection import cross_section, dissected_factor, pivots_accepted
+from .core.dissection import cross_section, dissected_factor
 from .core.tets import tet_gradients as _tet_gradients
 
 __all__ = ["AcousticPressure3DResult", "AcousticModes3DResult", "AcousticTransient3DResult", "AcousticDispersionWarning",
@@ -477,7 +478,7 @@ def _direct_factor(matrix, points, layered):
     default ordering with partial pivoting."""
     singular = "singular acoustic system: the frequency is a resonance of the cavity"
     if layered or _dissects(matrix, points):
-        lu = dissected_factor(splu, matrix, points, refine=True)
+        lu = dissected_factor(splu, matrix, points, refine=True, accepted=_pivots_accepted)
         if lu is not None:
             return lu
     try:
@@ -485,7 +486,7 @@ def _direct_factor(matrix, points, layered):
     except RuntimeError as exc:
         raise ValueError(singular) from exc
     # a pivot at rounding level of the largest marks a singular system: the frequency is a resonance
-    if not pivots_accepted(lu):
+    if not _pivots_accepted(matrix, lu):
         raise ValueError(singular)
     return lu
 
