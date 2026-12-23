@@ -14,19 +14,18 @@ import numpy as np
 from ._elasticity3d import elastic_moduli, load_vector, outward_normals
 from ._quadratic_bulk3d import QuadraticBulk, _chunks, assemble_blocks, tet10_basis
 from .core.quadrature import triangle_symmetric_rule
-from .curved_mesh3d import CurvedMesh3D, face_shapes, shape_derivatives
+from .curved_mesh3d import CurvedMesh3D, FACE_DEGREE, face_shapes, shape_derivatives
 
 # eight positive points, exact to degree 3: two orbits of (a, a, a, 1 - 3 a)
 _ORBITS = ((0.3280546967114266, 0.1385279665118621), (0.1069522739329308, 0.1114720334881379))
 _BARY = np.vstack([np.full((4, 4), a) + (1 - 4 * a) * np.eye(4) for a, _ in _ORBITS])
 _WEIGHTS = np.repeat([w for _, w in _ORBITS], 4)
-_FACE_DEGREE = 6
 
 
 def face_load(mesh, faces, value):
     """(F, 6, 3) consistent loads in N of a traction on six-node faces: a constant vector (Pa), or
     ``value(points (Q, 3), outward unit normals (Q, 3)) -> (Q, 3)``."""
-    bary, weights = triangle_symmetric_rule(_FACE_DEGREE)
+    bary, weights = triangle_symmetric_rule(FACE_DEGREE)
     shape, _ = face_shapes(bary)
     points, area = mesh._face_points(faces, bary)
     size = np.linalg.norm(area, axis=2)

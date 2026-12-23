@@ -16,6 +16,13 @@ def quadratic_mesh3d(mesh):
     return QuadraticMesh3D.from_mesh(mesh)
 
 
+def curved_mesh3d(quadratic, edge_nodes):
+    """galerkin's ``CurvedMesh3D``: ``quadratic`` (``quadratic_mesh3d``) with its edge nodes at ``edge_nodes`` (E, 3)
+    in place of the midpoints; ``ValueError`` where an element is not proved free of folds."""
+    from galerkin import CurvedMesh3D
+    return CurvedMesh3D(quadratic, edge_nodes)
+
+
 def factor_entries_estimate_p2(num_nodes, tets, held_nodes):
     """An estimate of the entries of the sparse factor (``nnz(L) + nnz(U)``) of the free elastic system of a
     ten-node mesh: 9 times those of the one-unknown-per-node matrix on the same pattern. ``tets`` (T, 10) are the
@@ -104,7 +111,7 @@ def solve_linear_elastic3d_p2(quadratic, mesh, vertex_supports, prescribed_displ
 def solve_steady_heat3d_p2(mesh, prescribed_temperature, thermal_conductivity, heat_source_density=None,
                            inward_heat_flux=None, convection=None):
     """``solve_steady_heat3d`` with ten-node elements: the same arguments on the four-node ``mesh``, with a fixed
-    temperature per node of ``quadratic_mesh3d(mesh)``. Returns ``(solution, solver_version)``; the solution has
+    temperature per node of ``quadratic_mesh3d(mesh)``; ``mesh`` may be a ``curved_mesh3d``. Returns ``(solution, solver_version)``; the solution has
     ``quadratic_mesh`` and ``full_temperature``, the temperature at each of its nodes."""
     from galerkin import __version__ as solver_version
     from galerkin.thermal3d import solve_steady_heat_3d

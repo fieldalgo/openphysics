@@ -189,7 +189,7 @@ def boundary_system(quad, samples, dof_labels, offsets):
         lifted = quad.lift_faces(faces)
         curved = isinstance(quad, CurvedMesh3D)
         if kind == "inward_heat_flux":
-            np.add.at(outward, lifted, -value * _curved_heat3d.face_loads(quad, lifted) if curved
+            np.add.at(outward, lifted, -value * quad.face_shape_areas(lifted) if curved
                       else -value * area[:, None] * FACE_LOAD)
             continue
         h, temperature = value
@@ -197,8 +197,8 @@ def boundary_system(quad, samples, dof_labels, offsets):
             continue
         if curved:
             rise = (temperature - offsets[dof_labels[lifted[:, 0]]])[:, None]
-            np.add.at(ambient, lifted, h * rise * _curved_heat3d.face_loads(quad, lifted))
-            entries = h * _curved_heat3d.face_masses(quad, lifted)
+            np.add.at(ambient, lifted, h * rise * quad.face_shape_areas(lifted))
+            entries = h * quad.face_shape_products(lifted)
             robin += sp.coo_matrix((entries.ravel(), (np.repeat(lifted, 6, axis=1).ravel(),
                                                        np.tile(lifted, (1, 6)).ravel())), shape=(n, n))
             continue
@@ -223,7 +223,7 @@ def convection_straddle(quad, samples, dof_reference):
         jump = dof_reference[lifted] - dof_reference[lifted[:, :1]]
         mixed = np.any(jump != 0, axis=1)
         if mixed.any() and isinstance(quad, CurvedMesh3D):
-            mass = _curved_heat3d.face_masses(quad, lifted[mixed])
+            mass = quad.face_shape_products(lifted[mixed])
             np.add.at(rates, lifted[mixed], value[0] * np.einsum("fj,fji->fi", jump[mixed], mass))
         elif mixed.any():
             np.add.at(rates, lifted[mixed], (value[0] * area[mixed])[:, None] * (jump[mixed] @ FACE_MASS))

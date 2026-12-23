@@ -8,11 +8,14 @@ import math
 import numpy as np
 
 from .core.checks import readonly_copy
+from .core.quadrature import triangle_symmetric_rule
 from .quadratic_mesh3d import QuadraticMesh3D, TET10_EDGES
 
 __all__ = ["CurvedMesh3D"]
 
 _CHUNK = 256
+# the degree of the rule of every face integral: exact for the area vector times two shape functions of a flat face
+FACE_DEGREE = 6
 # d(barycentric k) / d(xi, eta, zeta) of the reference tetrahedron: x = p0 + xi (p1 - p0) + ...
 _REFERENCE = np.vstack((-np.ones(3), np.eye(3)))
 
@@ -128,6 +131,26 @@ class CurvedMesh3D:
     def shape_volumes(self):
         """(T, 10) integrals of the ten shape functions over each curved tetrahedron (m^3), exact."""
         return self._jacobian @ _load_moments().T
+
+    def face_shape_areas(self, triangles):
+        """(F, 6) integrals in m^2 of the six shape functions over the curved six-node ``triangles`` (F, 6), numbered as
+        ``lift_faces`` gives them; a row sums to the face's area."""
+        shape, measure = self._face_measure(triangles)
+        return measure @ shape
+
+    def face_shape_products(self, triangles):
+        """(F, 6, 6) integrals in m^2 of the products of two shape functions over the curved six-node ``triangles``."""
+        shape, measure = self._face_measure(triangles)
+        return np.einsum("fq,qi,qj->fij", measure, shape, shape)
+
+    def face_area_vectors(self, triangles):
+        """(F, 3) integrals in m^2 of the unit normal, along the winding, over the curved six-node ``triangles``, exact."""
+        bary, weights = triangle_symmetric_rule(FACE_DEGREE)
+        return np.einsum("q,fqi->fi", weights, self._face_points(np.asarray(triangles), bary)[1])
+
+    def _face_measure(self, triangles):
+        bary, weights = triangle_symmetric_rule(FACE_DEGREE)
+        return face_shapes(bary)[0], weights * np.linalg.norm(self._face_points(np.asarray(triangles), bary)[1], axis=2)
 
     def _gradients(self, selected, derivatives):
         """Gradients (t, Q, 10, 3) of the shape functions and the Jacobian determinant (t, Q) of the tetrahedra
