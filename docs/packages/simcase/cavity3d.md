@@ -365,6 +365,7 @@ materials or lossy walls". On the box route `magnetic_walls` is refused.
 **Refused before any solve, in words:**
 - a curved feature: "a cavity meshed by mesh.element_size takes boxes and slab layers; cylinders and spheres
   are not taken yet";
+- `mesh.minimum_angle` and `mesh.grading` (`E-KEY-UNKNOWN`);
 - a void feature (`material: null`);
 - a wall or magnetic wall on an inner face ("A wall needs an outer face; slab.z1 is inside");
 - a name that selects nothing (`E-SELECTION-UNKNOWN`);
