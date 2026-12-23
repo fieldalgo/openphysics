@@ -703,7 +703,7 @@ The longest runs, P3 at 16 × 32 cells and P5 at R0/h = 8 and 12, run by hand wi
 | P8 | the elastic and contact paths | bit-identical to the base | one digest over a contact bar at a rigid plane and two damped cubes (Hencky, Mooney–Rivlin) equal to the base's; the stage-1 and contact tests pass unchanged |
 | P9 | seven injected defects | each caught by its criterion | five caught; **registered, not met** for (d) and (e), below |
 | P10 | refusals; a two-region bar at an interface | a, b: refused; c: the interface stress within 1e-10 | all refused; c: 7.7e-14 |
-| P11 | cost | non-slow tests ≤ 60 s; slow ≤ 15 min, files ≤ 900 s; one step at 1e5 tetrahedra ≤ 1 s | non-slow 9.8 s; slow **registered, not met**, 1,100 s against 900 s in total; each file within 900 s (411 s, 688 s); one step at 104,544 tetrahedra: 0.84 s on average over the first 90 steps, setup and seven step estimates included (corrected after a review; first reported as 0.58 s); a step that carries the estimate takes 5.1 s |
+| P11 | cost | non-slow tests ≤ 60 s; slow ≤ 15 min, files ≤ 900 s; one step at 1e5 tetrahedra ≤ 1 s | non-slow 9.8 s; slow **registered, not met**, 1,100 s against 900 s in total; each file within 900 s (411 s, 688 s); one step at 104,544 tetrahedra: met on average (0.71 to 0.84 s; corrected after a review, first reported as 0.58 s); **registered, not met** for the step that carries the step estimate (5.1 s) |
 | P12 | determinism | bit-identical repeats | identical |
 
 **P1-b, measured.**
