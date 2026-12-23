@@ -25,7 +25,9 @@ Fluid (the operator of [3D acoustics](acoustics3d.md)):
 with the interface coupling S₍(a,d),b₎ = ∫_Γ N_a (n_f)_d N_b dS. The fluid pressure loads the
 solid with the traction p n_f, and the interface drives the fluid through ∂p/∂n_f = ω²ρ u·n_f,
 from ρ ∂²u/∂t² = −∇p. The block system is not symmetric. It is scaled by the uncancelled
-diagonal |K| + ω²|M| of each unknown and solved directly with SuperLU.
+diagonal |K| + ω²|M| of each unknown, and a power of two near ω is moved from the pressure rows to
+the pressure unknowns, which balances the two coupling blocks S and ω²Sᵀ. It is solved directly
+with SuperLU. The residual is measured in the scaled rows.
 
 ## API
 
@@ -71,8 +73,8 @@ as a `VibroacousticModes3DResult`: `frequency` (M,) Hz ascending, the real right
 `displacement` (N, 3, M) and `acoustic_pressure` (N, M), each mode scaled so its largest |p| is
 1 Pa (or its largest |u| is 1 m when it has no pressure), and `relative_residual` (M,), the
 residual ‖Kx − ω²Mx‖ relative to the uncancelled magnitudes ‖|K||x|‖ + ω²‖|M||x|‖. The pencil is
-not symmetric; it is balanced by the mass diagonal and solved by shift-invert Arnoldi just below
-zero. `prescribed_acoustic_pressure` takes zeros only. A fluid enclosed by rigid walls and the solid
+not symmetric; it is balanced by the mass diagonal and the same shift of a power of two, divided by
+its largest K/M and solved by shift-invert Arnoldi just below zero. `prescribed_acoustic_pressure` takes zeros only. A fluid enclosed by rigid walls and the solid
 has a 0 Hz mode: a constant pressure with its static deflection.
 
 Refused with `ValueError`: an unknown or repeated name in `solid_region_names`; no solid or no
@@ -80,7 +82,11 @@ fluid tetrahedra; no shared face between them; a tag on the wrong medium or on b
 prescribed displacement or one on a node without a solid tetrahedron; a frequency ≤ 0; a
 numerically singular system, such as an undamped resonance ("singular vibro-acoustic system").
 The singularity test combines a LU pivot at rounding level and, for a lossless system, the
-inverse one-norm estimate of `structural_harmonic3d`. A relative residual above 1e-8 is refused.
+inverse one-norm estimate of `structural_harmonic3d`. When 64 eps times that estimate reaches 1e-4, the
+system is solved again at a frequency 1e-6 (relative) higher with every entry moved by 4 eps, and it is
+refused ("too close to singular") when the displacement or the pressure changes by more than 1e-3.
+This also applies near 0 Hz, where an enclosed fluid or a free solid resonates. A relative residual
+above 1e-8 is refused.
 
 ## Validation
 
@@ -143,6 +149,25 @@ the tests, not asserted:
 - The P2 s = 4 solve of V2 takes 6.4 minutes on one thread, so it runs only with
   `OPENPHYSICS_VIBROACOUSTICS3D_FULL=1`, the tier the registration named. By default P2 runs the
   s = 1 → 2 pair with the same thresholds (orders 2.67 / 2.10).
+
+**Size of the part (post hoc, 2026-12-23).** The same problems in the same materials, 2⁻³⁰ to 2¹⁰ times as large
+(about 1 nm to 1 km), must agree within 1e-9: they do, for the forced response of V1(b) and for the modes of M1.
+Before this check the coupling blocks differed by a factor ω². The forced solve refused every problem tried of about
+30 µm and below, and some of 1 mm, as a resonance; the modes returned displacements that were off by 4e-4 at 1 µm.
+At the size of the tests, the change moved the forced responses by at most 1.8e-10 and the nonzero modes by at most
+2.6e-9. Against eigenpairs polished with 40 digits, the earlier modes were off by up to 3.1e-9, the present ones by
+5.4e-12.
+
+**Near a resonance (post hoc, 2026-12-23).** V6's rod was solved on the same discrete system with 50 digits (mpmath).
+The frequency V6 uses is 8.8e-11 (relative) from the resonance at 2286.6137047899983 Hz. It is refused, as before.
+- With 24 and 48 cells, every answer accepted between 1e-15 and 1e-3 from the resonance is right within 1.6e-7
+  (1.6e-6 before). Answers are refused from about 1e-9 on (3e-8 before).
+- Balanced but without the second solve, answers within 5e-13 of the resonance would have been accepted with errors up
+  to 2.1e-3. That is why the second solve was added.
+- Near 0 Hz, the earlier code returned displacements wrong by 120 % for the 1.5 m rod at 1e-4 Hz. That is now refused.
+  So is a free rod at 0.01 Hz, whose answer was right within 1.9e-4; at 0.02 Hz it is solved.
+- The check starts at 64 eps ‖A⁻¹‖₁ = 1e-4. Just below that, at 3e-4 Hz, the displacement is still off by 6.5e-2 and is
+  returned, as before; at 0.01 Hz the error is 3.0e-5 (24 cells) and 5.1e-4 (96 cells).
 
 Tests: `tests/galerkin/test_vibroacoustics3d_rod.py` (V1, V4 on V1(a) and its sign check, V6),
 `test_vibroacoustics3d_sphere.py` (V2), `test_crosscheck_skfem_vibroacoustics3d.py` (V3, V4),
