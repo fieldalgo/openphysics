@@ -16,7 +16,7 @@ from crack_cases import CRACK, circular_crack, factors as front_factors, solve_q
 from crack_meshes import cylinder, joined, quarter_ellipse
 from galerkin import QuadraticMesh3D, fracture3d
 from galerkin.elasticity3d import solve_elasticity_3d
-from galerkin.fracture3d import CrackClosureWarning, CrackEndWarning, crack_front_integrals
+from galerkin.fracture3d import CrackClosureWarning, CrackEndWarning, LinearCrackElementsWarning, crack_front_integrals
 from galerkin.mesh3d import Mesh3D
 
 NU = 0.3
@@ -171,6 +171,20 @@ def test_loads_scale_and_add(straight):
     assert np.allclose(factors(one) + factors(two), factors(whole), rtol=0, atol=1e-9)
     double = dataclasses.replace(mixed, displacement=2 * mixed.displacement, stress=2 * mixed.stress)
     _same(whole, _front(double, mesh), scale=2.0)
+
+
+def test_linear_tetrahedra_are_told_once(straight):
+    """K on linear elements is far lower at the same mesh: one warning, at the caller, and none on quadratic ones."""
+    mesh, result = straight
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        crack_front_integrals(result, mesh, crack_faces=CRACK, integration_annulus_radii=RINGS, **MATERIAL)
+    told = [w for w in caught if w.category is LinearCrackElementsWarning]
+    assert len(told) == 1 and told[0].filename == __file__ and "QuadraticMesh3D" in str(told[0].message)
+    solid = QuadraticMesh3D.from_mesh(cylinder(0.2, 8, layers=2, growth=1.6))
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", LinearCrackElementsWarning)
+        _front(solve_straight(solid, (1.0, 0.0, 0.0), **MATERIAL), solid)
 
 
 def test_rigid_motion_and_numbering(straight):
