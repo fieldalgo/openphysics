@@ -566,6 +566,204 @@ unstable in this model, and the integrator is not the cause.
 | (g) the number of pairs on a node left out of the bound | K7-c | 1.258 (coincident planes), 1.233 (two planes) | 0.838, 0.822 |
 | (h) the contact state not restored on rollback | K13 | 1.047e-3 (above 1e-3, narrowly) | 1.1e-4 |
 
+## J2 plasticity
+
+Stage 3 adds J2 plasticity with isotropic hardening. The locking study, the choice of element, the stable-step
+derivation and the criteria P1 to P12 were registered before the engine code. Amendment 1 added the named
+failure of an inverted element, the finite-strain estimate of P4 and the path counts of P1. Contact and
+plasticity run together; the contact step cap is on by default.
+
+```python
+import numpy as np
+from galerkin.explicit_dynamics3d import J2Plasticity, LinearHardening, RigidPlane3D, solve_explicit_dynamics_3d
+from galerkin.mesh3d import box_mesh
+
+# a copper bar 32.4 mm long, 3.2 mm square half-width, quarter model, hitting a rigid wall at 227 m/s
+mesh = box_mesh(3.2e-3, 3.2e-3, 32.4e-3, 2, 2, 20)
+mesh.nodes[:, 2] += 1e-9
+velocity = np.zeros((mesh.num_nodes, 3))
+velocity[:, 2] = -227.0
+symmetry = {(int(k), 0): 0.0 for k in np.flatnonzero(mesh.nodes[:, 0] == 0.0)}
+symmetry.update({(int(k), 1): 0.0 for k in np.flatnonzero(mesh.nodes[:, 1] == 0.0)})
+copper = J2Plasticity(yield_stress=400e6, hardening=LinearHardening(isotropic_hardening_modulus=100e6))
+result = solve_explicit_dynamics_3d(mesh, youngs_modulus=117e9, poisson_ratio=0.35, mass_density=8930.0,
+                                    time=np.linspace(0.0, 20e-6, 5), model=copper, initial_velocity=velocity,
+                                    prescribed_displacement=symmetry,
+                                    contact={"z0": RigidPlane3D([0.0, 0.0, 0.0], [0.0, 0.0, 1.0])})
+x = mesh.nodes + result.displacement[-1]
+print(f"after 20 us: length {x[:, 2].max() * 1e3:.2f} mm, largest ep {result.equivalent_plastic_strain[-1].max():.2f}, "
+      f"plastic work {result.plastic_dissipated_energy[-1] / result.kinetic_energy[0]:.2f} of the impact energy, "
+      f"energy balance {abs(result.energy_balance_error).max() / result.kinetic_energy[0]:.0e}")
+```
+
+On this coarse 2 × 2 × 20 bar it prints `after 20 us: length 28.11 mm, largest ep 2.06, plastic work 0.39 of the
+impact energy, energy balance 2e-03`. The Taylor bar of P5 below is the judged version on a round section.
+
+### Law
+
+- `J2Plasticity(*, yield_stress, hardening=None, nodal_volume=True)` is the `model` of `solve_explicit_dynamics_3d`.
+  `yield_stress` is in Pa.
+- The hardening rule is one of:
+  - `LinearHardening(*, isotropic_hardening_modulus=None)`: `sigma_f = sigma_y + H ep`; None is 0, perfect
+    plasticity, and the default;
+  - `VoceHardening(*, saturation_stress, saturation_rate, isotropic_hardening_modulus=None)`:
+    `sigma_y + Q (1 - exp(-b ep)) + H ep`;
+  - `TabularHardening(*, equivalent_plastic_strain, flow_stress)`: piecewise linear through the points and
+    constant after the last one. The strains start at 0 and increase strictly, the stresses do not decrease, and
+    the first stress is the yield stress.
+- **Kinematics and elasticity.** `F = Fe Fp` with zero plastic spin, and Hencky elasticity
+  `tau = K ln J I + 2 mu dev eps_e`, `eps_e = 1/2 ln be`.
+- **The return.** It is the backward exponential map of `finite_strain_plasticity3d`: a radial return in the
+  principal log strains of the isochoric trial `be`, with `det Cp^-1 = 1` kept. It is written in the excesses
+  `F - I` and `Cp^-1 - I`, so nearly unit stretches keep their digits. Voce takes a safeguarded Newton method on a
+  monotone residual; the table is solved exactly segment by segment.
+- **State.** Per element, `Cp^-1` and `ep`, updated once per accepted step and restored on a rollback.
+- **Results.** `plastic_dissipated_energy` (S), `equivalent_plastic_strain` (S, T) and `pressure` (S, T, the Cauchy
+  mean stress, tension positive). Without plasticity they are zeros and empty (S, 0) arrays.
+- **Names.** The registration wrote the symbols sigma_y, H, Q, b and (ep_i, sigma_i). The records take the
+  registry's quantity names by keyword instead: `yield_stress`, `isotropic_hardening_modulus`, `saturation_stress`,
+  `saturation_rate`, `equivalent_plastic_strain` and `flow_stress`. The law is the registered one. Each record
+  refuses text and JAX or PyTorch values.
+- **Refusals.** Refused: a yield stress ≤ 0, negative hardening values, an unsorted or decreasing table, a table
+  whose first stress is not the yield stress, and ν above 0.45 (as for every law). An element with det F ≤ 0
+  stops the run with its number and the time, before the return. The nodal ratio `J_a` is a positive-weighted
+  mean of its elements' `J`, so it cannot reach 0 first.
+
+### Volumetric locking and the nodal volume
+
+Linear tetrahedra lock once the flow is isochoric. The locking study came before the registration. It used a
+prototype, not the engine, on a plane-strain thick cylinder: a = 1, b = 2, one layer, the inner radius displaced
+quasi-statically, perfect plasticity at ν = 0.3. Its limit pressure is p_L = (2/√3) σ_y ln(b/a), as in the ANSYS
+verification problem VM-WB-MECH-068.
+
+| Cells | Inner strain | Plain P1: p/p_L | Nodal volume: p/p_L | Plain: pressure RMS/σ_y | Nodal: pressure RMS/σ_y |
+|---|---|---|---|---|---|
+| 4 × 8 | 3 % | 1.341, still rising | 1.003, flat | 2.44 | 0.094 |
+| 8 × 16 | 3 % | 1.097, still rising | 1.0003, flat | 1.30 | 0.031 |
+| 16 × 32 | 1 % | 1.011, still rising | 1.0018 | 0.233 | 0.008 |
+
+- **`nodal_volume=True`, the default.** The volumetric energy is `sum_a V0_a U(J_a)` with `U = K/2 ln^2 J`. Here
+  `J_a` is the ratio of current to reference nodal volume of a (node, region) group, the nodal volume being a
+  quarter of each tetrahedron around it.
+  - Each element takes `p_bar`, the mean of `U'(J_a)` over its corners, and `P_vol = p_bar J F^-T`. This is the
+    average nodal pressure of Bonet and Burton (1998), as Joldes, Wittek and Miller (2009) reproduce it.
+  - The deviatoric part stays per element. Written as a potential, the force is its gradient, so the tangent is
+    symmetric and the energy books close.
+  - Regions are kept apart: a node on an interface has one `J_a` per region.
+- **`nodal_volume=False`** uses the element `J`. It locks, and it is kept for comparison and for P2.
+- **Considered and not chosen.** From the sources that could be read:
+  - stabilised nodal integration needs a stabilisation term against a spurious zero-energy mode (Puso 2005);
+  - F-bar smoothed elements have an asymmetric stiffness that becomes unstable in dynamics (Onishi et al.);
+  - P1/P1 pressure elements show a checkerboard (Carnes 2013).
+
+### Stable step and energy
+
+- **Stable step.** The nodal volume does not make the step bound smaller.
+  - Each `delta J_a` is a weighted mean of its elements' `delta J_e`, so by Cauchy–Schwarz
+    `sum_a V0_a U''(J_a) (delta J_a)^2 <= sum_e V0_e u''_e (delta J_e)^2`, with `u''_e` the corner mean of
+    `max(U''(J_a), 0)`.
+  - The second-variation term equals the element sum with `p_bar` exactly.
+  - Hence the stage-1 element bound applies with each element's volumetric parts `u''_e` and `p_bar`, and with
+    the elastic Hencky deviatoric tangent at the committed plastic state.
+  - A finite-difference check on a perturbed cube gave a nodal top frequency of about 0.75 of the plain one,
+    both below the bound.
+  - At a plastic state the estimate is conservative: 0.37 to 0.41 of the true step (P7). The bound uses the
+    elastic deviatoric tangent, and the true one is softer once the material yields.
+- **Energy.** The plastic work `D_p = sum_e V0_e int sigma_f dep` is booked per step, exactly for each rule.
+  All of it counts as dissipated; no energy of cold work is stored. The balance is
+  `K + W_e + E_c + D_p + D_f + D_damp - W_ext - W_s - E0`, with `W_e` the elastic Hencky energy.
+
+### Validation of plasticity
+
+Judged at the case code of commits cf6efbe0 and 8fb5fb04, with one OpenBLAS thread. Tests:
+- `tests/galerkin/test_explicit_dynamics3d_plasticity_law.py` and `test_explicit_dynamics3d_plasticity.py` (fast);
+- `test_explicit_dynamics3d_plasticity_ladders.py` and `test_explicit_dynamics3d_plasticity_taylor.py` (slow);
+- the cases in `tests/galerkin/explicit_plasticity_cases.py`.
+
+The longest runs, P3 at 16 × 32 cells and P5 at R0/h = 8 and 12, run by hand with
+`OPENBLAS_NUM_THREADS=1 python studies/explicit_plasticity3d.py p3` (or `p5 8`, `p5 12`).
+
+| | Check | Criterion | Measured |
+|---|---|---|---|
+| P1 | the point update against the implicit engine's on 200 random paths of F (58 elastic, 92 plastic, 50 loaded then unloaded) | P, Cp^-1 and ep within 1e-12; Voce with Q = 0 and a one-segment table equal linear to 1e-13 | P 6.7e-14, Cp^-1 - I 2.9e-14, ep 7e-14; ≤ 1e-13 |
+| P1-b | uniaxial stress of a cube to a log strain of 0.3, against tau = sigma_f(ep), ln λ = tau/E + ep | 1e-3 of the largest stress | linear 5.6e-4; **registered, not met** for Voce (1.04e-3) and the table (1.63e-3) |
+| P2 | the thick cylinder (8 × 16 cells, H = 0.05 E, to 4 times the first-yield displacement) against `solve_finite_strain_j2_plasticity_3d` on the same mesh, plain variant | within 1 % from 1.5 times first yield | 0.12 % at most over 26 displacements |
+| P3 | the limit load, perfect plasticity, nodal volume | a: p/p_L within 1 % at 8 × 16 and 16 × 32, inner strain 1 %; b: pressure RMS ≤ 0.05 σ_y at 8 × 16, decreasing; c: plain variant reported | a: 1.0019, 1.0018 (1.0035 at 4 × 8); b: 0.051, 0.018, 0.008; c: 1.133, 1.038, 1.011, RMS 0.88, 0.46, 0.23 |
+| P4 | uniaxial-strain plastic waves, a steel bar 0.5 m long at 20 m/s on a rigid plane, h = 2.5, 1.25, 0.625 mm | plateau within 1 %, both wave speeds within 2 % on the finest; each error decreasing | plateau +0.047 %, c_e −0.25 %, c_p +0.13 %; c_e decreasing (−0.77, −0.45, −0.25 %); **registered, not met** for the decrease of the plateau (−0.025, −0.0008, +0.047 %) and c_p (−0.27, −0.015, +0.13 %) |
+| P5 | the Taylor bar (L0 32.4 mm, R0 3.2 mm, 227 m/s, the ANSYS demonstration problem), at 80 µs | final length within 7 % of 21.66 mm and foot radius within 5 % of 7.02 mm on the finest mesh, decreasing changes | R0/h = 4: L 21.51 mm (−0.69 %), foot 7.29 mm (+3.83 %); finer meshes below |
+| P6 | the energy balance | ≤ 1e-3 of the external work (P1-b, P3) or of K0 (P4, P5) | P1-b ≤ 4.8e-8; P2 1.2e-8; P3 ≤ 5.8e-8; P4 1.1e-4, 7.8e-5, 3.5e-5; P5 (R0/h = 4) 7.8e-4 |
+| P7 | the estimate at plastic states against the finite-difference tangent (with the closed contact springs) | Δt_est ≤ Δt_true and ≥ 0.4 Δt_true; the frozen map bounded at 0.99, growing at 1.01 | cylinder at collapse 0.412; Taylor bar at 40 µs **registered, not met**, 0.367; both bounded at 0.99 and growing at 1.01 |
+| P8 | the elastic and contact paths | bit-identical to the base | one digest over a contact bar at a rigid plane and two damped cubes (Hencky, Mooney–Rivlin) equal to the base's; the stage-1 and contact tests pass unchanged |
+| P9 | seven injected defects | each caught by its criterion | five caught; **registered, not met** for (d) and (e), below |
+| P10 | refusals; a two-region bar at an interface | a, b: refused; c: the interface stress within 1e-10 | all refused; c: 7.7e-14 |
+| P11 | cost | non-slow tests ≤ 60 s; slow ≤ 15 min, files ≤ 900 s; one step at 1e5 tetrahedra ≤ 1 s | non-slow 9.8 s; slow **registered, not met**, 1,100 s against 900 s in total; each file within 900 s (411 s, 688 s); one step at 104,544 tetrahedra 0.58 s, setup included |
+| P12 | determinism | bit-identical repeats | identical |
+
+**P1-b, measured.**
+- The driver was fixed after trial runs with linear hardening: 5,000 transit times, mass damping 0.05 c/L and the
+  homogeneous elastic velocity field at the start. With linear hardening it gave 2.8e-3 at 1,000 transits without
+  damping, and 5.6e-4 at the chosen settings.
+- The error is that of the dynamic loading, not of the law: P1 checks the point update itself to 1e-13. Voce and
+  the table, which bend more sharply after yield, keep 1.04e-3 and 1.63e-3 at the same settings.
+- Next: a slower driver for Voce and the table, registered as a new criterion before it is run.
+
+**P4, measured.**
+- The small-strain theory is the registered reference. The exact finite-strain Lagrangian two-shock solution of
+  the same Hencky law, written for amendment 1, differs from it by +0.28 % in the plateau, +0.15 % in c_e and
+  +0.49 % in c_p.
+- Against that finite-strain solution, every error decreases with refinement: plateau −0.30, −0.28, −0.23 %, c_e
+  −0.91, −0.60, −0.40 % and c_p −0.75, −0.50, −0.36 %. Against the small-strain reference, the plateau and c_p
+  errors are already inside that correction, so they do not decrease monotonically.
+- Reported:
+  - The plateau over 25–45 µs is −0.44, −0.09 and +0.35 %. The face chatters, so the mean moves by up to 0.4 %
+    with the window; both windows are within 1 %.
+  - The impulse of the contact force equals the bar's momentum change to rounding.
+  - Without the contact step cap the energy error is 1.5e-2 of K0 on the finest mesh, against 3.5e-5 with it.
+- The registered report of a free bar (uniaxial stress) against von Kármán–Taylor was not run.
+- Next: register the finite-strain solution as the reference of a later P4.
+
+**P5, measured.**
+- At R0/h = 4 (3,840 tetrahedra, 11,746 steps): L 21.51 mm (−0.69 %), foot radius 7.29 mm (+3.83 %), energy 7.8e-4
+  of K0. The plastic work is 0.99 of K0, the largest ep 3.59.
+- The contact step cap set the step for part of the run. With the cap switched off the same mesh takes 9,737 steps
+  and the energy error is 9.5e-3 of K0, above the bound; L and the foot radius move by −0.05 % and +0.9 %.
+- The Abaqus benchmark variant at R0/h = 4 (reported, not bounded): shortening 13.11 mm against 12.71–13.18 mm,
+  radial spread 6.12 mm against 5.52–6.06 mm, energy 5.4e-4.
+
+**P11, measured.**
+- The non-slow plasticity tests take 9.8 s (8.5 s and 1.3 s).
+- The slow files take 1,100 s in all: the ladders 411 s, the Taylor file 688 s. They ran on four cores with three
+  one-thread studies running beside them.
+- One step at 104,544 tetrahedra (the Taylor bar at R0/h = 12) takes 0.58 s, setup included.
+- Next: measure the slow files again without other jobs; if they stay above 15 min, move the P7 Taylor case
+  (325 s) to the study.
+- The finest P3 and P5 meshes run longer than a test may, so they are studies, not tests.
+
+**P7, measured.** On the Taylor bar at 40 µs (R0/h = 4, two thirds of the elements plastic, 11 contact nodes
+closed) the estimate is 0.367 of the true step. The bound is on the safe side and costs steps: it uses the elastic
+deviatoric tangent, and plastic flow has made the material softer. Next: a bound with the plastic tangent would
+be closer; it is not planned while the estimate stays on the safe side.
+
+**Injections (P9).** Each was applied to a copy of the code in one run:
+
+| Injected defect | Measure | Injected | Clean |
+|---|---|---|---|
+| (a) no yield check | P1-b (in place of P1's comparison, which uses the law directly), P3 (8 × 16) | stress error 1.0; 6.5 p_L | 5.6e-4; 1.0019 p_L |
+| (b) the nodal volume off | P3-a (8 × 16) | 1.038 p_L | 1.0019 |
+| (c) the plastic work left out of the ledger | P6 (P1-b, linear) | 0.99 | 2.6e-8 |
+| (d) the volumetric modulus zeroed in the step bound | P7 (cylinder) | estimate 0.66 Δt_true, still below it | 0.41 |
+| (e) the Voce derivative doubled in the Newton step | P1-b, Voce | identical results | 1.04e-3 |
+| (f) the plastic state not restored on a rollback | a cube compressed to 50 %, 6 rollbacks | balance off by 0.63 of the work; largest ep 1.45 | 8.5e-4 of the work; largest ep 0.74 |
+| (g) the nodal volume pooled over regions | P10-c | 0.37 | 7.7e-14 |
+
+- (d) and (e) are not caught.
+  - (d): without its volumetric part the bound is still above the true top frequency, so the estimate stays below
+    the true step, at 0.66 of it; P7 asks only for safety and for at least 0.4.
+  - (e): the safeguarded Newton converges to the same root, and the results are identical. A wrong derivative
+    changes only the iterates, which no criterion sees.
+- Next: a case where the volumetric part sets the bound for (d), and a criterion on the Newton iteration count for
+  (e).
+
 ## Speed
 
 Post hoc, after the first review:
@@ -596,8 +794,10 @@ Post hoc, after the first review:
 - **The estimate is conservative on distorted meshes.** The element bound is 0.85 of the true limit on the
   C5 bar, 0.73 on the regular cube and 0.40 on the cube with perturbed nodes. A distorted mesh therefore
   takes more steps than it needs.
-- Dead loads only (no follower pressure), no plasticity or rate dependence, no thermal coupling, no mass scaling
-  and no subcycling. Damping is mass-proportional only.
+- Dead loads only (no follower pressure), no rate dependence, no thermal coupling, no mass scaling and no
+  subcycling. Damping is mass-proportional only.
+- **Plasticity** is J2 with isotropic hardening (above): no kinematic hardening, no rate dependence, no heating from
+  plastic work, no damage. The nodal volume is the default; the plain element locks in plastic flow.
 - **Contact** is node-to-surface penalty contact with prescribed rigid planes and spheres. There is no contact
   between bodies, no self-contact, no triangulated or rotating surfaces, no free rigid impactor and no adhesion.
   The contact pressure is nodal force over nodal area, not a continuous field. Steady frictional sliding is
