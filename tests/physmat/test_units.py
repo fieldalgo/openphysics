@@ -1442,6 +1442,11 @@ REACTING_SPECIES_MENUS = {"first_order_rate_constant": ("1/s", "1/min"),
                           "surface_third_order_rate_constant": ("m^7/(mol^2 s)", "cm^7/(mol^2 s)")}
 # simcase's species.transport2d saves each reaction's rate per unit volume (output only).
 REACTING_SPECIES_OUTPUT_ONLY = {"reaction_rate_density": "mol/(m^3 s)"}
+# The registry additions of galerkin.transient_conjugate_heat: its time-step bound and the times no step crosses (api
+# inputs; the bound of each output interval is also a result) and the count of steps the time-data probe cut.
+TRANSIENT_CONJUGATE_HEAT_MENUS = {"time_step_limit": ("fs", "ps", "ns", "us", "ms", "s", "min", "h"),
+                                  "breakpoint_times": ("fs", "ps", "ns", "us", "ms", "s", "min", "h")}
+TRANSIENT_CONJUGATE_HEAT_OUTPUT_ONLY = {"probe_cut_steps": "1"}
 # The registry additions of galerkin.compressible_flow (api inputs; pressure and mass_density gain the initial_ role).
 COMPRESSIBLE_FLOW_MENUS = {"heat_capacity_ratio": ("1",), "specific_gas_constant": ("J/(kg K)", "kJ/(kg K)"),
                            "total_pressure": ("Pa", "kPa"), "total_temperature": ("K", "mK", "degC"),
@@ -1752,7 +1757,8 @@ def test_r11_every_menu_equals_the_design_table():
               PHASE_FIELD_OUTPUT_ONLY, PARTICIPATING_RADIATION_MENUS, PARTICIPATING_RADIATION_OUTPUT_ONLY,
               LAMINATE_FAILURE_MENUS, LAMINATE_FAILURE_OUTPUT_ONLY, FRACTURE_ANGLE_MENUS, THIN_FILM_MENUS,
               THIN_FILM_OUTPUT_ONLY, THIN_FILM_DOCUMENT_MENUS, THERMOVISCOUS_MENUS, THERMOVISCOUS_OUTPUT_ONLY,
-              EXPLICIT_PLASTICITY_MENUS, FSI_DOCUMENT_OUTPUT_ONLY)
+              EXPLICIT_PLASTICITY_MENUS, FSI_DOCUMENT_OUTPUT_ONLY, TRANSIENT_CONJUGATE_HEAT_MENUS,
+              TRANSIENT_CONJUGATE_HEAT_OUTPUT_ONLY)
     assert set().union(*tables) == set(BASES) and sum(len(t) for t in tables) == len(BASES)
     for base, menu in {**DESIGN_MENUS, **PHASE2_MENUS, **PHASE3_MENUS, **PHASE3_L3_MENUS,
                        **PHASE3_L3_RADIUS_MENUS, **GROUP_INDEX_MENUS, **PML_SEARCH_MENUS, **MAGNETOSTATICS_MENUS,
@@ -1777,7 +1783,7 @@ def test_r11_every_menu_equals_the_design_table():
                        **EXPLICIT_DOCUMENT_MENUS, **COMPRESSIBLE_FLOW_MENUS, **EXPLICIT_CONTACT_CAP_MENUS,
                        **PHASE_FIELD_MENUS, **PARTICIPATING_RADIATION_MENUS, **LAMINATE_FAILURE_MENUS,
                        **FRACTURE_ANGLE_MENUS, **THIN_FILM_MENUS, **THIN_FILM_DOCUMENT_MENUS, **THERMOVISCOUS_MENUS,
-                       **EXPLICIT_PLASTICITY_MENUS}.items():
+                       **EXPLICIT_PLASTICITY_MENUS, **TRANSIENT_CONJUGATE_HEAT_MENUS}.items():
         want = menu + ((CANONICAL_ADDED[base],) if base in CANONICAL_ADDED else ())
         assert units.menu(base) == want, (base, units.menu(base), want)
     for base, unit in CANONICAL_ADDED.items():
@@ -1797,7 +1803,7 @@ def test_r11_every_menu_equals_the_design_table():
                        **ELECTROCHEMISTRY_DOCUMENT_OUTPUT_ONLY, **POROELASTICITY_OUTPUT_ONLY, **FRAME_OUTPUT_ONLY,
                        **EXPLICIT_DYNAMICS_OUTPUT_ONLY, **TRANSIENT_FLOW_OUTPUT_ONLY,
                        **TRANSIENT_EDDY3D_OUTPUT_ONLY, **PHASE_FIELD_OUTPUT_ONLY, **LAMINATE_FAILURE_OUTPUT_ONLY,
-                       **FSI_DOCUMENT_OUTPUT_ONLY}.items():
+                       **FSI_DOCUMENT_OUTPUT_ONLY, **TRANSIENT_CONJUGATE_HEAT_OUTPUT_ONLY}.items():
         assert units.menu(base) == (unit,), (base, units.menu(base), unit)
         assert units.quantity(base).places == ("result",) or base in OUTPUT_AND_API, base
 
@@ -2459,7 +2465,13 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # gate_work_function_from_midgap (a document place; work_function_difference stays the engine keyword):
     # 721 and 916 until then.
     assert units.quantity("gate_work_function_from_midgap").places == ("document",)
-    assert len(units._ENTRIES) == 722 and len(names) == 917
+    # galerkin.transient_conjugate_heat bounds its steps, takes the times no step crosses and reports the bound of each
+    # output interval and the steps the time-data probe cut (time_step_limit, api and result; breakpoint_times, api;
+    # probe_cut_steps, result): 722 and 917 until then.
+    assert units.quantity("time_step_limit").places == ("api", "result")
+    assert units.quantity("breakpoint_times").places == ("api",)
+    assert units.quantity("probe_cut_steps").places == ("result",)
+    assert len(units._ENTRIES) == 725 and len(names) == 920
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal

@@ -289,6 +289,7 @@
   "tests/galerkin/test_topology_optimization3d.py::test_q8_refinement_trend": 400.7,
   "tests/galerkin/test_topology_optimization3d_convergence.py::test_r5_r6_r9_converged_refinement": 503.9,
   "tests/galerkin/test_topology_optimization_mma.py::test_m4_m5_fine_mesh_and_refinement": 132.5,
+  "tests/galerkin/test_transient_conjugate_heat.py::test_g3r_a_velocity_per_region[2]": 72.3,
   "tests/galerkin/test_transient_eddy_current3d.py::test_g4_sphere_in_a_stepped_field": 87.7,
   "tests/galerkin/test_transient_eddy_current3d.py::test_g5_sinusoidal_steady_state_reaches_the_harmonic_engine": 34.8,
   "tests/galerkin/test_transient_eddy_current3d_nonlinear.py::test_n1_dc_limit": 42.6,
