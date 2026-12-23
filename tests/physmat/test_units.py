@@ -961,9 +961,11 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # W-RICHARDS-HEAD-NOT-LEVEL of flow.richards2d (one pressure head held along a side that is not level): 132 and 55
     # until then.
     # W-RICHARDS-FRONT withdrawn (no single-run measure judged the front's resolution reliably): 133 and 56 until then.
-    assert len(codes) == 132
+    # W-RICHARDS-RESOLUTION of flow.richards2d (the opt-in refined-run check changes the infiltration by over 5 %): 132
+    # and 55 until then.
+    assert len(codes) == 133
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 52
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 55
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 56
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 25
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
@@ -1556,7 +1558,8 @@ RICHARDS_MENUS = {"pressure_head": ("cm", "m"), "head_tolerance": ("cm", "m"), "
 # simcase's flow.richards2d documents: the rain rate (a document input in mm/h, mm/day, cm/day, m/day or m/s), the
 # water content, the degree of saturation and the cumulative inflow of a boundary (outputs); the two soil alphas take
 # 1/cm as well.
-RICHARDS_DOCUMENT_MENUS = {"rainfall_rate": ("mm/h", "mm/day", "cm/day", "m/day", "m/s")}
+# The air-entry form of the van Genuchten-Mualem law (its registration): the air-entry head, in cm or m.
+RICHARDS_DOCUMENT_MENUS = {"rainfall_rate": ("mm/h", "mm/day", "cm/day", "m/day", "m/s"), "air_entry_head": ("cm", "m")}
 RICHARDS_DOCUMENT_OUTPUT_ONLY = {"water_content": "1", "degree_of_saturation": "1", "cumulative_inflow_per_depth": "m^2"}
 #: galerkin.topology_optimization3d's MMA step: the optimality residual (output) and its stop tolerance (api)
 TOPOLOGY_MMA_OUTPUT_ONLY = {"optimality_residual": "1"}
@@ -2499,7 +2502,10 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     assert "maximum_pressure_head" in names and units.quantity("pressure_head").places == ("document", "api", "result")
     for name in ("gravity_direction", "head_tolerance", "residual_tolerance"):
         assert units.quantity(name).places == ("document", "api"), name
-    assert len(units._ENTRIES) == 738 and len(names) == 936
+    # the air-entry form of the van Genuchten-Mualem law adds air_entry_head (a material and api name): 738 and 936
+    # until then.
+    assert units.quantity("air_entry_head").places == ("material", "api")
+    assert len(units._ENTRIES) == 739 and len(names) == 937
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal

@@ -62,6 +62,9 @@ ENGINE_HEAD_TOLERANCE = 1e-8
 PONDING_FACTOR = 10.0
 #: the summary's sentence on a run that takes water into unsaturated soil (the engine's amendment 3, 15.10: no
 #: single-run measure judged the front's resolution reliably, so none is applied)
+#: W-RICHARDS-RESOLUTION fires above this relative change of the infiltrated amount on the refined run (amendment 4:
+#: stated, not tuned; with first-order convergence the coarse run's error is about twice the change)
+RESOLUTION_CHANGE_LIMIT = 0.05
 FRONT_NOTE = ("front resolution not judged: water enters unsaturated soil in this run, and the infiltrated amount on a "
               "mesh too coarse across the wetting front can be tens of percent too high with no warning; compare with "
               "the same document on a mesh refined across the front, with the time steps halved")
@@ -69,7 +72,7 @@ FRONT_NOTE = ("front resolution not judged: water enters unsaturated soil in thi
 SOIL_LAWS = {
     "van_genuchten_mualem": ("VanGenuchtenMualem",
                              ("residual_water_content", "saturated_water_content", "van_genuchten_alpha",
-                              "van_genuchten_exponent", "saturated_hydraulic_conductivity"), ("pore_connectivity",)),
+                              "van_genuchten_exponent", "saturated_hydraulic_conductivity"), ("pore_connectivity", "air_entry_head")),
     "exponential_gardner": ("ExponentialGardner",
                             ("residual_water_content", "saturated_water_content", "gardner_alpha",
                              "saturated_hydraulic_conductivity"), ())}
@@ -77,7 +80,7 @@ SOIL_LAWS = {
 SOIL_PARAMETERS = {"residual_water_content": ("BD", "AV"), "saturated_water_content": ("BD", "AV"),
                    "van_genuchten_alpha": ("QS", "AV"), "van_genuchten_exponent": ("BD", "AV"),
                    "pore_connectivity": ("BD", "AV"), "gardner_alpha": ("QS", "AV"),
-                   "saturated_hydraulic_conductivity": ("QS", "AV")}
+                   "saturated_hydraulic_conductivity": ("QS", "AV"), "air_entry_head": ("QS", "AV")}
 MAP_KEYS = ("prescribed_pressure_head", "inward_volumetric_flux", "rainfall_rate")
 LIST_KEYS = ("free_drainage", "seepage_face")
 BOUNDARY_KEYS = MAP_KEYS + LIST_KEYS
@@ -159,6 +162,7 @@ def richards_slots():
             {"pattern": f"{p}.initial_water_table", "kind": "quantity", "quantity": "position", "forms": ["SL"]},
             {"pattern": f"{p}.nonlinear_solver", "kind": "enum", "values": ["picard", "newton"]},
             {"pattern": f"{p}.accept", "kind": "accept"},
+            {"pattern": f"{p}.resolution_check", "kind": "bool"},
             {"pattern": f"{p}.head_tolerance", "kind": "quantity", "quantity": "head_tolerance", "forms": ["QS", "AV"]},
             {"pattern": f"{p}.residual_tolerance", "kind": "quantity", "quantity": "residual_tolerance",
              "forms": ["BD", "AV"]},
@@ -375,6 +379,9 @@ def _soil(model, where):
     for key in required:
         if key not in model:
             _refuse(f"a {law} soil needs {key}", f"{where}.{key}", "E-PROPERTY-MISSING")
+    if "air_entry_head" in model and float(model["air_entry_head"]) < -0.1:
+        _refuse(f"air_entry_head {float(model['air_entry_head']):g} m is below -0.1 m: larger air-entry heads make a "
+                "different soil model, not a regularisation of this one", f"{where}.air_entry_head", "E-DOMAIN")
     if not float(model["residual_water_content"]) < float(model["saturated_water_content"]):
         _refuse(f"residual_water_content ({float(model['residual_water_content']):g}) must be below "
                 f"saturated_water_content ({float(model['saturated_water_content']):g})",
@@ -764,6 +771,82 @@ def solve(doc, mesh, region_materials):
         common.solver_refusal(exc, path)
 
 
+def refined_data(doc) -> dict:
+    """The document of the resolution check (amendment 4, 16.1): the mesh refined once (``subdivision_count`` doubled,
+    or ``element_size`` halved, in SI metres) and each study interval's midpoint inserted (in SI seconds); the
+    ``resolution_check`` key removed, everything else as given."""
+    import copy
+    data = copy.deepcopy(doc.data)
+    name, _p, _path = _entry(doc)
+    data["physics"][name].pop("resolution_check", None)
+    mesh = data.setdefault("mesh", {})
+    if is_rectangle(doc):
+        mesh["subdivision_count"] = [2 * int(k) for k in doc.si["mesh"]["subdivision_count"]]
+    else:
+        mesh["element_size"] = f"{float(doc.si['mesh']['element_size']) / 2.0!r} m"
+    if not is_steady(doc):
+        t = [float(v) for v in doc.si["study"]["time"]]
+        values = [t[0]]
+        for a, b in zip(t[:-1], t[1:]):
+            values += [a + 0.5 * (b - a), b]
+        data["study"]["time"] = {"unit": "s", "values": values}
+    return data
+
+
+def infiltrated(solved, steady, names=None) -> float:
+    """The infiltrated amount (16.1): the sum over ``names`` (default every name) with inflow of their cumulative
+    inflow at the last instant (m^2 per m), or, steady, of their inward rates (m^2/s per m)."""
+    if steady:
+        rates = solved.outward_flow_rate_per_depth
+        return float(sum(-float(q) for t, q in rates.items() if (names is None or t in names) and float(q) < 0))
+    inflow = solved.cumulative_inflow_per_depth
+    return float(sum(float(c[-1]) for t, c in inflow.items() if (names is None or t in names) and float(c[-1]) > 0))
+
+
+def check_resolution(result):
+    """Amendment 4: the opt-in resolution check. Records ``result.resolution`` and raises W-RICHARDS-RESOLUTION above
+    RESOLUTION_CHANGE_LIMIT; ``not applicable`` without infiltration into unsaturated soil (no second solve)."""
+    doc = result.doc
+    _name, p, path = _entry(doc)
+    if not p.get("resolution_check"):
+        return
+    at = f"{path}.resolution_check"
+    if not result.infiltrates_unsaturated():
+        result.resolution = {"applicable": False, "reason": "no water enters unsaturated soil"}
+        return
+    # post hoc (16.3): a flux or rain prescribes its inflow, so only names whose inflow the solution sets (a prescribed
+    # head) are compared; without one the check cannot see the front
+    heads = set(p.get("prescribed_pressure_head") or {})
+    if infiltrated(result.solved, result.steady, heads) <= 0:
+        result.resolution = {"applicable": False, "reason": "the inflow is prescribed (fluxes and rain), so the "
+                             "infiltrated amount does not depend on the mesh; no prescribed head takes water in"}
+        return
+    fine_doc = Document.from_dict(refined_data(doc))
+    try:
+        fine_doc.validate()
+        mesh, materials, _seconds = build_mesh(fine_doc)
+        fine, _kwargs = solve(fine_doc, mesh, materials)
+    except DocumentError as exc:
+        raise DocumentError(f"{at}: the refined run of the resolution check is refused: {exc}", path=at,
+                            code="E-DOMAIN") from exc
+    if len(mesh.nodes) < 1.5 * len(result.mesh.nodes):
+        raise DocumentError(f"{at}: the refined mesh is not finer ({len(mesh.nodes)} nodes against "
+                            f"{len(result.mesh.nodes)}): the mesh is set by the geometry, not by element_size; give a "
+                            "smaller element_size", path=at, code="E-DOMAIN")
+    coarse_amount = infiltrated(result.solved, result.steady, heads)
+    fine_amount = infiltrated(fine, result.steady, heads)
+    change = abs(coarse_amount - fine_amount) / abs(fine_amount) if fine_amount else float("inf")
+    result.resolution = {"applicable": True, "coarse": coarse_amount, "refined": fine_amount,
+                         "relative_change": change, "refined_nodes": int(len(mesh.nodes)),
+                         "refined_steps": 0 if result.steady else int(len(fine.time) - 1)}
+    if change > RESOLUTION_CHANGE_LIMIT:
+        _note(doc, "W-RICHARDS-RESOLUTION", at,
+              f"the infiltrated amount changes by {100 * change:.3g} % (above {100 * RESOLUTION_CHANGE_LIMIT:g} %) on "
+              "the same document with the mesh refined once and the time steps halved: the wetting front is not "
+              "resolved, and with first-order convergence the coarse run's error is about twice that change; refine "
+              "the mesh across the front and take smaller steps")
+
+
 def run(doc, verbose=True):
     doc.validate()
     mesh, region_materials, mesh_seconds = build_mesh(doc)
@@ -773,6 +856,7 @@ def run(doc, verbose=True):
                                  {"mesh": mesh_seconds, "solve": time.perf_counter() - start}, [])
     result.check_substeps()
     result.check_ponding()
+    check_resolution(result)
     result.log = [results_common.log_header(doc).rstrip("\n"), *result.result_lines()]
     if verbose:
         print("\n".join(result.log))
@@ -792,6 +876,7 @@ class Richards2DRunResult:
     solved: object
     timings: dict
     log: list
+    resolution: dict | None = None
 
     @property
     def physics_type(self) -> str:
@@ -969,8 +1054,17 @@ class Richards2DRunResult:
         return bool(entering and np.min(heads) < 0)
 
     def front_note(self):
-        """FRONT_NOTE when the run takes water into unsaturated soil, else None."""
-        return FRONT_NOTE if self.infiltrates_unsaturated() else None
+        """FRONT_NOTE when the run takes water into unsaturated soil, else None; with the resolution check, its
+        result instead (amendment 4)."""
+        if not self.infiltrates_unsaturated():
+            return None
+        if self.resolution and self.resolution.get("applicable"):
+            change = 100.0 * self.resolution["relative_change"]
+            verdict = ("checked" if self.resolution["relative_change"] <= RESOLUTION_CHANGE_LIMIT
+                       else "not resolved (W-RICHARDS-RESOLUTION)")
+            return (f"front resolution {verdict}: the infiltrated amount changes by {change:.3g} % on the same "
+                    "document with the mesh refined once and the time steps halved")
+        return FRONT_NOTE
 
     def result_lines(self) -> list:
         s = self.solved
@@ -1042,9 +1136,15 @@ class Richards2DRunResult:
         out["ponding"] = self.ponding_summary()
         out["front_resolution"] = float(s.front_resolution)
         out["front_conductivity_ratio"] = float(s.front_conductivity_ratio)
-        out["front_resolution_judged"] = False
+        out["front_resolution_judged"] = bool(self.resolution and self.resolution.get("applicable"))
         if self.front_note():
             out["front_resolution_note"] = self.front_note()
+        if self.resolution is not None:
+            r = dict(self.resolution)
+            if r.get("applicable"):
+                unit = "fluid_volume_per_depth" if not self.steady else "outward_volumetric_flow_rate_per_depth"
+                r["coarse"], r["refined"] = vo(r["coarse"], unit), vo(r["refined"], unit)
+            out["resolution_check"] = r
         out["engine_warnings"] = list(s.warnings)
         out["engine_options"] = self.engine_options()
         out["save_fields"] = doc.si["results"]["save_fields"]

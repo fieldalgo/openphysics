@@ -1494,6 +1494,10 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "K falls by about 13 % between `h = 0` and −1e-10 m"
   - **Next action:** "For the clay it is an air-entry form of the law (Vogel et al. 2001), with its own registration"
   - **Impact:** 2D variably saturated flow (Richards equation): not established: "Under the exact K the clay with `n = 1.09` is refused at some resolutions"
+- **Item** ([Air entry (`air_entry_head`)](../packages/galerkin/richards.md#air-entry-air_entry_head)): Gate: AE5; Check: `h_s → 0⁻`: `K_air/K − 1` against `S_c^(-l) N(S_c)^(-2) − 1`, decreasing; Bound: 1e-12 relative; Measured: clay within 7e-16 at every `h_s`; Celia within 2.3e-13 at −1e-4 m but 2.2e-11, 1.5e-9, 8.2e-8 and 3.9e-6 at −1e-6 to −1e-12 m; Verdict: **registered, not met** (Celia, `h_s` ≤ −1e-6 m)
+  - **Cause:** "carries the rounding of two doubles, about eps over the excess"
+  - **Next action:** not documented
+  - **Impact:** 2D variably saturated flow (Richards equation): not established: "2.2e-11, 1.5e-9, 8.2e-8 and 3.9e-6"
 - **Item** ([Limits](../packages/galerkin/richards.md#limits)): - 2D planar, isotropic scalar `K`, no hysteresis and no air entry. For `n < 2`, `dK/dh` is unbounded as `h → 0−` (Ippisch et al. 2006). For the clay with `n = 1.09`, Newton is refused at some resolutions (amendment 3: registered, not met); an air-entry form of the law is the proposed remedy and is not offered.
   - **Cause:** "For `n < 2`, `dK/dh` is unbounded as `h → 0−`"
   - **Next action:** "an air-entry form of the law is the proposed remedy and is not offered"
@@ -2203,6 +2207,13 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "The serial run's threaded BLAS rounds a few solves differently from a worker's one thread."
   - **Next action:** "A serial run that must match a parallel one runs at one thread"
   - **Impact:** Design optimization: not established: "the 3-variable multi-start and the finishing-order check are"
+
+### [richards2d.md](../packages/simcase/richards2d.md)
+
+- **Item** ([Diagnostics](../packages/simcase/richards2d.md#diagnostics)): - Loam from −3 m is warned at 5 and 10 cells (+34, +19 %) and silent from 20 cells. At 20 cells it is +11.3 % off with a change of 4.5 %: **registered, not met**. Loam converges at an order near 0.7 there, so the change is only about 0.4 of the error.
+  - **Cause:** "Loam converges at an order near 0.7 there"
+  - **Next action:** not documented
+  - **Impact:** 2D variably saturated flow in soils (`flow.richards2d`): not established: "At 20 cells it is +11.3 % off with a change of 4.5 %"
 
 ### [semiconductor2d.md](../packages/simcase/semiconductor2d.md)
 
