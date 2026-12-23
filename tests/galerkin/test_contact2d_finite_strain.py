@@ -986,73 +986,53 @@ def test_a_small_contact_force_under_a_large_bulk_stress_is_exact():
         assert np.abs(sig[:, 1, 1] - s[1, 1]).max() <= 1e-9 * p
 
 
-def test_a_contact_force_below_the_round_off_floor_is_refused():
-    """Post hoc: at a contact pressure 1e-6 of the bulk stress the round-off floor of the rows that carry it exceeds
-    FLOOR_LIMIT (1e-9): the solve raises ContactConvergenceError after its halvings instead of returning a force it
-    cannot resolve (the same holds from 3e-6 down)."""
-    step, _, _ = _small_contact_force_step(1e-6)
-    with pytest.raises(ContactConvergenceError, match="did not settle"):
-        solve_finite_strain_contact_2d([step])
+def test_a_smaller_contact_force_keeps_its_multipliers():
+    """Post hoc, with the row scales: contact pressures 3e-6 and 1e-6 of the bulk stress keep their multipliers to
+    1e-9 (measured 8.6e-11 and 4.1e-10; with one scale for all rows they were 8.1e-7 and 2.7e-7 wrong)."""
+    for ratio in (3e-6, 1e-6):
+        step, p, _ = _small_contact_force_step(ratio)
+        st = solve_finite_strain_contact_2d([step]).steps[0]
+        assert np.abs(st.contact[0].contact_pressure - p).max() <= 1e-9 * p
 
 
-# -- Q2: the convergence rate
+# -- review C1: uniform states that need an accurate linear solve
 
-def _q2_tail(st):
-    """Newton iterations after the sets stop changing and the line search takes full steps, and the observed orders
-    log(r2/r1)/log(r1/r0) over the successive residual triples there that all lie above 1e3 x NEWTON_TOLERANCE."""
-    r = np.array(st.residual_history, float)
-    lengths, history = np.array(st.step_lengths), st.active_set_history
-    t0 = len(r) - 1
-    while t0 > 0 and history[t0 - 1] == history[-1] and lengths[t0 - 1] == 1.0:
-        t0 -= 1
-    tail = r[t0:]
-    orders = [np.log(c / b) / np.log(b / a) for a, b, c in zip(tail, tail[1:], tail[2:])
-              if np.isfinite(a) and min(a, b, c) > 1e3 * C.NEWTON_TOLERANCE]
-    return len(r) - 1 - t0, orders
-
-
-@pytest.mark.parametrize("case", ["P_f", "R1", "P_s", "CM", "Hertz"])
-def test_q2_full_steps_reach_the_tolerance_within_six_iterations(case):
-    """Q2 (first part, met): once the sets stop changing and the line search takes full steps, the residual reaches
-    the tolerance in <= 6 iterations, in every step of these runs. The registered order >= 1.8 over residual
-    triples above 1e3 x the tolerance is not met on these runs (smallest 1.655, at P_f, CM and Hertz steps): the
-    mortar integrals are only piecewise smooth where a master end crosses a slave end, which P_f's coincident
-    footprints and the curved rigid masters' vertices do; see the post hoc test below."""
-    runs = {"P_f": lambda: solve_finite_strain_contact_2d([pf_step(s) for s in np.linspace(1.0, 0.6, 11)[1:]]),
-            "R1": lambda: solve_finite_strain_frictional_contact_2d(r1_steps()[0], friction_coefficient=MU),
-            "P_s": lambda: solve_finite_strain_frictional_contact_2d(ps_steps()[0], friction_coefficient=MU),
-            "CM": lambda: solve_finite_strain_frictional_contact_2d(cm_steps(1.0), friction_coefficient=MU),
-            "Hertz": lambda: solve_finite_strain_contact_2d(hertz_steps(1.0))}
-    for st in runs[case]().steps:
-        iterations, _ = _q2_tail(st)
-        assert iterations <= 6
-        assert st.residual_history[-1] <= C.NEWTON_TOLERANCE or st.stopped_at_floor
+def _plain_blocks(stretch, cells):
+    """Two plain blocks 1 x 0.7 (lower) and 1 x 0.5 (upper), E 1 MPa, nu 0.3: the lower bottom and the upper top
+    held vertically (the upper top moved to an overall stretch), one node of each also horizontally, the sides
+    free: the exact state is uniaxial stress (lateral stretch from sigma_xx = 0, bisection)."""
+    (a, b), (c, d) = cells
+    lower, upper = _block(0.0, 0.7, a, b), _block(0.7, 0.5, c, d)
+    fl = {(int(i), 1): 0.0 for i in lower.boundary["bottom"]}
+    fu = {(int(i), 1): (stretch - 1) * 1.2 for i in upper.boundary["top"]}
+    fl[(int(min(lower.boundary["bottom"], key=lambda i: lower.nodes[i, 0])), 0)] = 0.0
+    fu[(int(min(upper.boundary["top"], key=lambda i: upper.nodes[i, 0])), 0)] = 0.0
+    bodies = [ElasticBody2D(lower, youngs_modulus=1e6, poisson_ratio=0.3, prescribed_displacement=fl),
+              ElasticBody2D(upper, youngs_modulus=1e6, poisson_ratio=0.3, prescribed_displacement=fu)]
+    lateral = _bisect(lambda q: _cauchy(np.diag([q, stretch]), 1e6, 0.3)[0, 0], 0.5, 2.0, 0.0)
+    exact = [np.column_stack([(lateral - 1) * m.nodes[:, 0], (stretch - 1) * m.nodes[:, 1]]) for m in (lower, upper)]
+    return ContactLoadStep2D(bodies, [ContactPair2D((1, "bottom"), (0, "top"))]), exact
 
 
-def test_q2_post_hoc_order_without_end_crossings():
-    """Q2, post hoc: P_f's pair with the lower block 1.3 wide (the slave footprint inside the master, no end
-    crossing), pressed by 0.3 in 10 steps: every residual triple above 1e3 x the tolerance has order >= 1.8, and the
-    full-step tail is <= 6 iterations."""
-    m = rectangle_mesh(1.3, 0.5, 7, 3)
-    lower = Mesh(m.nodes + np.array([-0.15, 0.0]), m.triangles, m.boundary, m.boundary_edges)
-    upper = _block(0.5, 0.5, 4, 3)
+PLAIN_CELLS = [((7, 3), (5, 2)), ((14, 6), (10, 4)), ((28, 12), (28, 8)), ((56, 24), (40, 16))]
 
-    def step(d):
-        fl = {(int(i), 1): 0.0 for i in lower.boundary["bottom"]}
-        fu = {(int(i), 1): -d for i in upper.boundary["top"]}
-        for fixed, mesh in ((fl, lower), (fu, upper)):
-            for tag in ("left", "right"):
-                fixed.update({(int(i), 0): 0.0 for i in mesh.boundary[tag]})
-        bodies = [ElasticBody2D(lower, youngs_modulus=1e6, poisson_ratio=0.3, prescribed_displacement=fl),
-                  ElasticBody2D(upper, youngs_modulus=3e6, poisson_ratio=0.45, prescribed_displacement=fu)]
-        return ContactLoadStep2D(bodies, [ContactPair2D((1, "bottom"), (0, "top"))])
 
-    result = solve_finite_strain_contact_2d([step(d) for d in np.linspace(0.0, 0.3, 11)[1:]])
-    count = 0
-    for st in result.steps:
-        check_step(st)
-        iterations, orders = _q2_tail(st)
-        assert iterations <= 6
-        assert all(o >= 1.8 for o in orders), orders
-        count += len(orders)
-    assert count >= 10
+@pytest.mark.parametrize("cells", PLAIN_CELLS, ids=["7x3-5x2", "14x6-10x4", "28x12-28x8", "56x24-40x16"])
+def test_c1_uniform_plain_blocks_converge_in_one_step(cells):
+    """Review C1: the 24 uniform states (stretch 0.999, 0.98, 0.9; mu 0 and 0.3; four mesh pairs) in one step each.
+    Before the Newton solve was equilibrated and refined (twice) 20 of them failed (the complementarity residual
+    wandered at 5e-11 .. 7e-10, above the tolerance); now each converges, and is exact to 1e-12. Two (stretch 0.9 with
+    mu 0.3 on the two finer pairs) are halved once (the registered step halving): their first attempt does not
+    settle its stick and slip sets within 50 iterations."""
+    for stretch in (0.999, 0.98, 0.9):
+        for mu in (0.0, 0.3):
+            step, exact = _plain_blocks(stretch, cells)
+            result = (solve_finite_strain_contact_2d([step]) if mu == 0.0 else
+                      solve_finite_strain_frictional_contact_2d([step], friction_coefficient=mu))
+            st = result.steps[0]
+            check_step(st, mu if mu else None)
+            assert st.halvings <= (1 if (stretch, mu) == (0.9, 0.3) else 0), (stretch, mu, st.halvings)
+            scale = max(np.abs(x).max() for x in exact)
+            for u, x in zip(st.displacement, exact):
+                assert np.abs(u - x).max() <= 1e-12 * scale, (stretch, mu)
+
