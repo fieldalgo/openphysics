@@ -786,6 +786,52 @@ answers. An Acoustic pressure entry has an **Add narrow duct** form.
 - **Words.** These kinds' screen words join the English and Korean tables (the same keys); the screen shows the
   English ones.
 
+### Thermoelectric devices
+
+The 3D run also takes `thermoelectric.steady3d` and `thermoelectric.transient3d` documents
+([keys and signs](thermoelectric3d.md)). Open one from **Open…**; there is no form that starts one.
+
+- **Solve.** Both types are solved by `simcase.solve_thermoelectric3d` in a child process, so Cancel ends the solve.
+  Starting that process takes about 1 s per run (0.9 to 1.3 s measured), which a command line run does not pay.
+- **Values.** The run's values are the engine's summary, unchanged, without its `timing`; its `diagnostics` are
+  included.
+- **Fields.** Temperature and electric potential per node; a steady run also has |J| and |q|, one value per
+  tetrahedron. In a transient run the potential belongs to an interval and is asked for by the study time the interval
+  ends at, so the first study time has none.
+- **Contacts.** The temperature and the potential have two values at a [contact](thermoelectric3d.md#contact-resistance).
+  Each contact face is held twice, once with each side's values, and no triangle mixes them. Hide one region to see the
+  other side.
+- **Records.** `thermoelectric-steady3d-run-v1` keeps all four fields at the surface.
+  `thermoelectric-transient3d-run-v1` keeps the temperature maps of the first and last times and every
+  number of the summary; the map of another time, or the potential, needs the run on the server and otherwise offers **Recompute**.
+- **Refusals.** The engine's own words, code and path, before the mesh or from the solve.
+
+#### On the screen (thermoelectric devices)
+
+- **Edit.** Four kinds of value can be changed in place: a constant terminal current, a fixed potential, a fixed
+  temperature and the two conductances of a contact. Write the number with its unit; the document keeps the unit as
+  written, and one edit is one Undo step. Stepped currents, the resistor, heat flux, convection, materials, tables and
+  times are shown and changed in the file.
+- **Run page.** Terminals (potential, current in), electric power in, the resistor's power, the heat rate out of each
+  boundary, both sides of each contact, and the energy balance residual. The meaning of each sign is written below the
+  tables. A run in time has a slider and graphs of the highest temperature and of the heat rates.
+- **Performance.** Choose the side the heat is taken from, and the page shows the figure and its definition:
+  coefficient of performance (COP) = heat taken in through that side ÷ electric power in; efficiency = power in the
+  external resistor ÷ heat taken in through that side. The file does not say which side is meant, so nothing is computed
+  until you choose, and the figure is not saved. The page gives the reason and no number when no heat enters through that
+  side, when the electric power is at most 1e-9 of that heat, when power is given out without an external resistor, and
+  for a run in time.
+- **Words.** On the Korean page these screens are in Korean. The engine's refusals stay in English.
+- **Not on the screen yet:** the run's warnings and notices. They are in the run's `diagnostics`: **Run (JSON)** holds
+  them, and the command line prints them. Compare and the VTU export do not take these runs either.
+
+Checks: `tests/simcase/test_studio_thermoelectric3d.py` (the values of seven documents equal those of `simcase.run`, bit
+for bit; the surface, cut and probe against the solved arrays; both sides of a contact; Cancel ends the child within
+2 s; refusals; records) and `studio_model3d_thermoelectric.cjs` (the page, both languages, editing, sessions), and, run
+by hand, `tools/studio_browser/model3d_thermoelectric_browser.mjs` (the numbers on the page against the command line's,
+Cancel, refusals, editing, the Korean page). They check what reaches the screen; the physics is checked
+[elsewhere](thermoelectric3d.md#validation).
+
 ## Cylinders and spheres
 
 A `3d` component whose cylinders or spheres are in one of meshloom's builder shapes (C4 a via
@@ -1116,6 +1162,7 @@ node tools/studio_browser/model3d_view_browser.mjs http://127.0.0.1:8765 out-dir
 node tools/studio_browser/model3d_mesh_browser.mjs http://127.0.0.1:8765 out-dir-mesh
 node tools/studio_browser/model3d_transient_browser.mjs http://127.0.0.1:8765 out-dir-transient [http://127.0.0.1:8766]
 node tools/studio_browser/model3d_joule_browser.mjs http://127.0.0.1:8765 out-dir-joule
+node tools/studio_browser/model3d_thermoelectric_browser.mjs http://127.0.0.1:8765 out-dir-thermoelectric
 ```
 
 ## Limits
@@ -1166,7 +1213,7 @@ node tools/studio_browser/model3d_joule_browser.mjs http://127.0.0.1:8765 out-di
 - The kept meshes live in the server's memory and end with it; the model workspace does
   not show the mesh yet.
 - A steady run's solve cannot be interrupted; Cancel during it discards the result when it returns.
-  A time-dependent run's solve is a child process that Cancel ends. The server holds the mesh, the
+  The solve of a time-dependent run or a [thermoelectric](#thermoelectric-devices) one is a child process that Cancel ends. The server holds the mesh, the
   solution and its answers in memory for the last ten successful runs, counted over every tab of the
   server, and time-dependent ones within 512 MiB in total. When another tab's runs push out a record's
   run, the record says so when it is shown, or when a cut or probe of it is refused, and offers
