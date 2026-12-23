@@ -1,0 +1,164 @@
+# 3D steady moving conductors (`em.moving_conductor3d`)
+
+**English** | [한국어](../../locales/ko/pages/packages/simcase/em_moving_conductor3d.md)
+
+[Documentation home](../../README.md)
+
+`em.moving_conductor3d` solves the steady motion of conductors through a static magnetic field on one `3d`
+component: a plate moving under a DC coil (an eddy-current brake), a body of revolution spinning in a uniform field.
+The sources are at rest and the conductor carries J = σ(E + v × B). It calls
+[`galerkin.eddy_current3d`](../galerkin/eddy_current_3d.md#moving-conductors) at `angular_frequency=0` with
+`motion=`, on lowest-order Nédélec tetrahedra. The geometry, mesh routes, boundary names, materials, coils and flux
+walls are those of [`em.eddy_current3d`](em_magnetic3d.md). It is a command-line and API kind; Studio does not run
+it.
+
+```python
+from simcase import Document, run
+
+brake = run(Document.load("examples/simcase/moving_conductor3d_plate_under_coil.json"))
+brake.lorentz_force               # (entries, 3) N: int J x B on each moving body
+brake.body_loss                   # (entries,) W; equal to -F . v
+brake.summary()["motion"]         # the engine's Peclet number, flux-wall exits, skin cells, walls' image
+spin = run(Document.load("examples/simcase/moving_conductor3d_rotating_sphere.json"))
+spin.lorentz_torque               # (entries, 3) N m about the axis point
+spin.current_density              # (T, 3) A/m^2, sigma (E + v x B) at the tetrahedra
+```
+
+[`moving_conductor3d_plate_under_coil.json`](../../../examples/simcase/moving_conductor3d_plate_under_coil.json) is a
+10 mm aluminium plate (σ = 1e6 S/m) moving at 8 m/s along x under a 100-turn solenoid carrying 1 A (radii 6–14 mm,
+5–15 mm above the plate), v/w = 0.05 with w = 2/(μ0σd); the plate runs through the x faces, which stay natural.
+[`moving_conductor3d_rotating_sphere.json`](../../../examples/simcase/moving_conductor3d_rotating_sphere.json) is a
+copper sphere (a = 100 mm) rotating about z at 0.686 rad/s in a uniform 1 mT field along x, a/δ = 0.5 with
+δ = √(2/(μ0σΩ)), inside flux walls 3a from its centre. The sphere needs `meshloom`, the 3D mesher that is built from
+source ([which shapes need it](../../capabilities.md#3d-shapes-that-need-meshloom)); the plate's `layers` component
+does not.
+
+## Keys
+
+| Key | Meaning |
+|---|---|
+| `physics.<n>.motion` | `{name: entry}`, 1 to 8 entries. An entry is `{"region": r, "translation": {"velocity": [vx, vy, vz]}}` or `{"region": r, "rotation": {"axis_point": [x, y, z], "axis_direction": [dx, dy, dz], "angular_velocity": w}}` (a length; a direction, scaled to unit length; rad/s or deg/s, right-handed about the direction). Each names one conducting region, once |
+| `physics.<n>.coils` | stranded solenoids `{name: coil}` with the keys of [`em.eddy_current3d`'s coils](em_magnetic3d.md#keys) and a constant `"current"` (A); all of them are one excitation |
+| `physics.<n>.applied_flux_density` | a uniform field `[Bx, By, Bz]` (T) imposed on the flux walls as n × A with A = ½ B × (x − c), c the centre of the mesh's bounding box; needs `flux_walls` |
+| `physics.<n>.flux_walls` | boundary names where n × A is given (0, or the applied field's), each named once. Every other outer face is natural (n × H = 0) |
+| `physics.<n>.accept_peclet` | `false` (default) or `true`: run although an element magnetic Péclet number exceeds 1 |
+| `materials.<m>.electrical_conductivity` | S/m, ≥ 0, a constant; absent: 0 S/m. A moving region must conduct; a coil's region does not |
+| `materials.<m>.relative_permeability` | real, > 0; absent: 1 |
+| `study` | absent, or `{"type": "single"}`: one steady solve |
+| `mesh.element_size` | required. The sphere routes and the `layers` route take one size for the whole component |
+
+Give `coils` or `applied_flux_density`, not both: the engine returns the force, torque and loss per excitation, each
+quadratic in its own field, so those of two excitations do not add.
+
+Refused by name: `frequency` (time-harmonic motion is not in this kind), `conductors` (no voltage-driven conductors at
+steady state), `bh_model` and `remanent_flux_density` (linear materials; the engine has no magnet input, see
+[Limitations](#limitations)), `element_order`, `prescribed_temperature`, a coil's `voltage` or waveform, and a
+conductivity or permeability on the physics entry. Refused by value before meshing: no motion entry or more than 8;
+an entry with both or neither of `translation` and `rotation`; a zero axis direction; two entries moving one region; a
+region that does not conduct; no source, or both; `applied_flux_density` without `flux_walls`; a flux wall named
+twice; a study other than `single`. After meshing, before the solve: tetrahedra in a region the document does not
+name (with their count and region ids; never a silent zero conductivity) and the engine's refusals, at the motion
+entry's path in the engine's words: a shape that changes under the motion (a translating body without a constant
+cross-section along v that does not run through the domain boundary; a rotating body that is not of revolution about
+its axis), a sliding contact (a moving body sharing a face, an edge or a node with another conductor or another
+motion entry), and an element Péclet number above 1 without `accept_peclet` (at `accept_peclet`).
+
+### Rules for μr ≠ 1 and for rotating bodies
+
+- **A moving body with μr ≠ 1 is accepted.** Its force and torque are the Lorentz part ∫ J × B only, without the
+  force on the magnetisation; every such run carries `W-MOVING-LORENTZ-ONLY` at the motion entry. When flux walls are
+  close, χ(ρ/d)² > 0.03 with χ = (μr − 1)/(μr + 2), ρ the body's half-extent and d the distance from its centre to the
+  nearest flux-wall node, the run also carries `W-MOVING-WALL-IMAGE` at `flux_walls`. The engine validates μr ≠ 1 in
+  a narrow range only: μr up to 50, a rotating sphere, a concentric spherical flux wall
+  ([engine limits](../galerkin/eddy_current_3d.md#limits)). μr enters the Péclet number, so a permeable body needs a
+  finer mesh than a non-magnetic one at the same speed.
+- **A rotating body** is accepted where the engine's shape check holds: a body of revolution about the given axis,
+  within a faceting tolerance, not cut by the domain boundary. The check is a tolerance, not a proof of symmetry: an
+  axis offset of 0.15 of the radius passed on a coarse mesh with the loss 8–14 % off. A coarse mesh of a curved body
+  can fail it (the example's sphere is refused at a 60 mm element size and accepted at 40 mm). Its faceted side may
+  lie on a flux wall without a warning.
+- **A translating body** runs through the domain boundary with a constant cross-section along v. Where it leaves the
+  domain through a flux wall the run carries `W-MOVING-FLUX-WALL-EXIT` with the face count: leave those faces
+  natural.
+- A skin layer of fewer than two cells carries `W-MOVING-SKIN-CELLS` at `mesh.element_size`; an accepted Péclet
+  number above 1 carries `W-MOVING-PECLET` at `accept_peclet`.
+- Each engine warning maps to its code by its first words. A warning in other words becomes `W-MOVING-ENGINE` at the
+  physics entry, with the engine's text; the result is kept.
+
+## Results
+
+`em.moving_conductor3d-result-v1`, layout `em-moving-conductor3d-p1-tet-v1`, saved as `summary.json`, `fields.npz`,
+`model.json` and `log.txt`.
+
+| Array | Shape | Unit | |
+|---|---|---|---|
+| `node_coordinates`, `tetrahedra`, `tetrahedron_regions` | (N, 3), (T, 4), (T,) | m | the mesh |
+| `relative_permeability`, `electrical_conductivity` | (T,) | 1, S/m | |
+| `magnetic_flux_density`, `magnetic_field` | (T, 3) | T, A/m | per tetrahedron; H = B/(μ0 μr) |
+| `current_density` | (T, 3) | A/m² | σ(E + v × B) at the centroids (stranded coil currents not included) |
+| `velocity` | (T, 3) | m/s | at the centroids, 0 at rest |
+| `joule_power_density` | (T,) | W/m³ | \|J\|²/σ at the centroids |
+| `magnetic_peclet_number` | (T,) | 1 | μσ\|v\|h/2, h the tetrahedron's extent along its fastest vertex's velocity |
+
+The summary gives per motion entry its region and motion, `lorentz_force` (N), `lorentz_torque` (N m, about the axis
+point, or the origin for a translation), `lorentz_note` ("J × B; not the total force when μr ≠ 1") and `loss` (W);
+the loss in all conductors; and a `motion` block that holds the engine's `motion_info` unchanged: `peclet_max`,
+`peclet_above_one`, `peclet_accepted`, `interface_flux`, `formulation`, `flux_wall_exits`, `skin_cells` and
+`wall_image`. These are written whether or not a warning fired, with `warnings` (the codes). The run's lines and
+`log.txt` print the force and torque as "Lorentz force (J × B; not the total force when μr ≠ 1)" on every run.
+The centroid fields are coarse in a thin skin layer: on the sphere's L0 mesh ∫\|J\|²/σ from them is 6.9 % below the
+engine's loss, which integrates J exactly (four points per tetrahedron).
+
+## Validation
+
+`tests/simcase/test_em_moving_conductor3d.py` holds the checks registered before the implementation (2026-12-23)
+that were met. The gates were blind (no probe). Meshes: the sphere at 40, 28.3 and 20 mm (19,095, 50,710 and 136,325
+tetrahedra), the plate at 5, 3.54 and 2.5 mm (39,936, 129,024 and 319,488). Measured on Linux, one thread:
+
+| Check | Case | Gate | Measured | Verdict |
+|---|---|---|---|---|
+| K1 | each example against the galerkin call made by the test (its own winding field, wall potential, walls and motion), and on the read-back mesh | SHA-256 equal | equal | met |
+| K2 | the loss against −F · v (plate) and −T · Ω (sphere) | ≤ 1e-10 | 2.9e-15, 8.4e-16 | met |
+| K3 | at rest: the plate against `em.magnetostatics3d` on the same mesh; the sphere against the uniform 1 mT | B ≤ 1e-10 | 4.0e-14, 2.4e-13 | met |
+| K4 | the sphere's loss against twice the closed-form loss of a sphere in a linear AC field at ω = Ω (a rotating field is two linear ones in quadrature) | ≤ 2e-2 on L2, decreasing | −0.61, −1.18, −0.12 % | value met; **registered, not met: not decreasing** |
+| K5 | the plate's drag against the moving-slab solution (an infinite slab; the winding as 16 × 16 loops) | ≤ 5e-2 on L2, decreasing | +4.56, −2.29 %; L2 not run | **registered, not met** (L2 needs more memory than the 15 GiB the run had) |
+| K5t | the plate's drag with the plate length and the box both 1.5 times larger, on L1 | ≤ 1e-2 | not run on L1 (out of memory); after the results, on L0: +0.65 % | **registered, not met** (not run) |
+| K6 | the warnings and the `motion` block: (a) Pe ≈ 1.3 with `accept_peclet`, (b) flux walls on the exit faces, (c) the sphere with μr 50 and walls at 2a, (d) a skin layer under two cells, and the examples | the registered codes exactly; every `motion` number equal to the engine's; (a) without `accept_peclet` refused | (b), (d), the examples and the refusal as registered; numbers equal; (a) also carries W-MOVING-SKIN-CELLS (1.67 cells); (c) is refused (Pe 7.8) | **registered, not met** for (a) and (c) |
+| K7 | each example in m instead of mm, the rotation in deg/s | ≤ 1e-10 | 0 | met |
+| K8 | refusals: 16 by value or name; the engine's: a slab rotating, a plate on a conductor at rest (a shared face) | code and path | all those run | met for those run; **registered, not met**: a half cylinder cut by the boundary and a contact along an edge alone were not built (the document routes do not make them; the engine's own tests refuse both) |
+| K9 | `explain`, `fix`, the saved files, the Lorentz names and line | met | met | met |
+| K11 | a flux wall named twice; two names of one face; overlapping motions; tetrahedra of an unnamed region; unnamed boundary faces | refused, the union once, refused, refused, natural | as registered | met |
+| K12 | an engine warning of unknown words | one `W-MOVING-ENGINE` with the text, the arrays unchanged | as registered | met |
+
+K4 at a/δ = 0.5: the error is not monotone (−0.61, −1.18, then −0.12 %), although the finest is 0.12 %; the cause
+was not examined. K5's error also changes sign from L0 to L1. In K6, (a)'s speed
+of 400 m/s thins the motional layer below two cells as well, and (c) was registered without noting that μr enters
+the Péclet number: at μr = 50 the sphere's Péclet number is 7.8 on L0. Run with `accept_peclet` after the results,
+(c) carries `W-MOVING-PECLET`, `W-MOVING-WALL-IMAGE` (0.23), `W-MOVING-SKIN-CELLS` and `W-MOVING-LORENTZ-ONLY`.
+
+Seven faults were injected into the kind (K10):
+
+| Injection | Registered gate | Result |
+|---|---|---|
+| J1 the axis point not converted from mm | K4 off by ≥ 10 % | **registered, not met: not detected**; the example's axis point is the origin |
+| J2 an angular velocity in deg/s passed as rad/s | K4 and K7 fail | detected by K7 (the deg/s document is refused, Pe 9.3); K4's document is in rad/s |
+| J3 the `motion` block dropped from the summary | K6 fails | detected |
+| J4 `accept_peclet` defaulting to true | K6 (a)'s refusal fails | detected |
+| J5 the velocity taken as zero in `current_density` | its loss off K2's by ≥ 10 % | detected (−18 %, against −6.9 % without the fault) |
+| J6 a flux wall named twice kept | K11 fails | detected |
+| J7 tetrahedra of an unnamed region given σ = 0 | K11 fails | detected |
+
+The new tests run in 57 s by default (one thread); three that repeat a mesh are marked slow.
+
+## Limitations
+
+- Steady motion only: no time-harmonic or transient motion; DC coils or a uniform applied field, one at a time; no
+  voltage-driven conductors.
+- Linear materials; no saturable iron. No permanent-magnet input: a magnet is its equivalent current curl M, which
+  this kind does not build (the engine takes it as a stranded coil with σ = 0 in its region).
+- A moving conductor with μr ≠ 1 is validated by the engine in a narrow range only (μr up to 50, a rotating sphere, a
+  concentric spherical flux wall); its force and torque are the Lorentz part only.
+- No sliding contact: a moving body is separated from every other conductor by air.
+- One element size for the component on the sphere and `layers` routes; the direct solve's memory limits the mesh
+  (the plate's 319,488-tetrahedron mesh did not fit in 15 GiB).
+- Studio does not run this kind.
