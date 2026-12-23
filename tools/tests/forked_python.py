@@ -5,7 +5,8 @@ SciPy and Matplotlib.
 
 Each command keeps a process of its own, its working directory, arguments, output and exit code; only the import of
 those three libraries is shared, which is most of what a short example spends. The product's packages are not
-imported before the fork, so every command still imports them itself. Linux only; elsewhere the caller starts a new
+imported before the fork, so every command still imports them itself. A command that uses a submodule of the three
+without importing it passes here; test_library_imports.py finds that. Linux only; elsewhere the caller starts a new
 interpreter::
 
     server = ForkedPython(environment)
