@@ -129,8 +129,9 @@ largest cell Péclet number 17 (SUPG), C below zero at 2 nodes (minimum −9.1e-
 
 **A steady level that nothing fixes** is refused before meshing, at `physics.<name>.species.<species>`. The rule
 is the engine's (`undetermined_levels`): a species with no sink, or a combination that every reaction conserves and
-no boundary holds. A driven flow block or a non-zero `advection_velocity` counts as an outflow for every species.
-The engine's closure check after the solve stays as a second guard.
+no boundary holds. A velocity does not hold a level (the entering fluid brings the unknown level with it): a
+species carried by `advection_velocity` or a flow block still needs a prescribed concentration or a mass transfer
+(a Danckwerts inlet) somewhere, or a reaction that consumes it. The engine's closure check after the solve stays as a second guard.
 
 **A side and a selection on its edges** may not both give one species a condition, nor both carry surface
 reactions: after meshing, the second name is refused at its path (`physics.<name>.<map>.<boundary>.<species>`).
