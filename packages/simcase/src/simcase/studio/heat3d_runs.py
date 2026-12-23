@@ -243,6 +243,12 @@ def _answers(run):
     return row.answers if row is not None else None
 
 
+def _child_kind(doc):
+    """The module with ``size_refusal`` and ``held_from`` of a kind solved in a child: its answers module (the
+    moisture kinds) or ``heat3d_transient``."""
+    return run_kinds.for_document(doc).answers or heat3d_transient
+
+
 def _heat(run) -> bool:
     """Whether the run's kind has a temperature: every kind but those whose answers module says
     ``HEAT = False`` (E1, M1: ``elasticity3d_runs``, ``modes3d_runs``)."""
@@ -316,7 +322,7 @@ class Heat3DRuns:
             kept = self.meshes.kept_for(doc, comp)
             if kept is not None and run_kinds.for_document(doc).child_solve:
                 answers = run_kinds.for_document(doc).answers
-                over = None if hasattr(answers, "solve_check") else heat3d_transient.size_refusal(doc, len(kept.nodes))
+                over = None if hasattr(answers, "solve_check") else _child_kind(doc).size_refusal(doc, len(kept.nodes))
                 if over:                                           # the mesh is kept: before any process
                     raise Refused(400, over, code="E-CONTRACT")
                 if self.meshes.child_running():                    # its solve child needs the one child slot
@@ -466,12 +472,12 @@ class Heat3DRuns:
                 self._finish(run, confirm={"message": CONFIRM, "code": "W-CONFIRM", "estimate": est})
                 return
         else:
-            over = heat3d_transient.size_refusal(run.doc, len(kept.nodes))
+            over = _child_kind(run.doc).size_refusal(run.doc, len(kept.nodes))
             if over:                                # after the mesh step, before the solve child
                 self._finish(run, error={"message": over, "code": "E-CONTRACT"})
                 return
         child = getattr(a, "child", heat3d_transient.child)
-        held_from = getattr(a, "held_from", heat3d_transient.held_from)
+        held_from = _child_kind(run.doc).held_from
         if not self.meshes.claim_slot(run.id):
             self._finish(run, error={"message": BUSY, "code": None})
             return
@@ -546,7 +552,7 @@ class Heat3DRuns:
         """Keep the finished transient runs within ``heat3d_transient.HELD_BYTES``: the oldest go first
         (their answers then ask for a recompute); the newest is always kept."""
         with self.lock:
-            held = [r for r in self.runs.values() if r.status == "done" and isinstance(r.result, heat3d_transient.Held)]
+            held = [r for r in self.runs.values() if r.status == "done" and run_kinds.for_document(r.doc).child_solve]
             total = sum(r.result.nbytes for r in held)
             for r in held[:-1]:
                 if total <= heat3d_transient.HELD_BYTES:
