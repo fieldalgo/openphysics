@@ -110,7 +110,7 @@ py -3.12 -m venv "$HOME\op-studio"
   실행 하나를 자체 파일로 씁니다.
 - 새로고침하거나 다시 켜면 시작 화면에 **Continue where you left off**가 나옵니다. 마지막
   세션이나 이전 세션은 **Recover (this browser only)**로 이 브라우저에서 복구하고, 세션 파일은
-  Library 맨 위의 **Open session file…**이나 **File › Open…**(Ctrl+O)으로 엽니다. 컴퓨터 사이를 옮길 수 있는 사본은 세션 파일입니다. 새 페이지(기본 입력, 실행 없음)에서는
+  Library 맨 위의 **Open file…**이나 **File › Open…**(Ctrl+O)으로 엽니다. 컴퓨터 사이를 옮길 수 있는 사본은 세션 파일입니다. 새 페이지(기본 입력, 실행 없음)에서는
   바로 열립니다. 그렇지 않으면 **Open saved session?** 창이 돌아올 실행과 비교, 바뀌는 것을
   보여 줍니다. Messages에 무엇을 열었는지 나옵니다. 그다음 변경 전까지 제목에 파일 이름과 함께
   *Opened …*, 또는 *Recovered from this browser*가 나옵니다. 세션 파일을 저장한 적이 있으면 지난
