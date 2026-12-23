@@ -43,7 +43,7 @@ export const KOREAN=Object.freeze({
  "W-INFLOW-NO-INLET":"화학종의 유입 값이 없는 경계로 속도가 들어옴.",
  "W-LAMINAR-LIMIT":"관이나 채널의 레이놀즈 수가 층류 범위를 넘어, 층류 답이 실제 압력 손실이 아닐 수 있음.",
  "W-LAMINATE-ENGINE":"적층 파손 엔진이 이 실행에 대해 경고함. 내용은 메시지에 있음.",
- "W-LAMINATION-THICK":"적층 철심의 강판이 표피 깊이보다 두꺼움. 손실 법칙은 이를 고려하지 않음.",
+ "W-LAMINATION-THICK":"적층 철심의 강판이 표피 깊이보다 두꺼워 손실 법칙이 맞지 않거나, 철심의 폭보다 두꺼움.",
  "W-LARGE-STATIC-DEFORMATION":"도는 물체의 정적 변형이 고른 풀이 방식이 가정한 범위보다 큼.",
  "W-LIBRARY-RATIO":"재정의 값이 라이브러리 기준과 크게 다르거나 뒤바뀐 듯함.",
  "W-MAGNITUDE":"값이 물리량의 타당 범위를 벗어남.",
