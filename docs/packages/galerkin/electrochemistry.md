@@ -123,10 +123,18 @@ the outward normals).
     there (Newton's error or a singular factorisation) is that step solved once more from the zero-overpotential start,
     the concentrations at their initial state. `first_step_restarted` on the result says so; a second stop is raised
     as it is, with `first_step_restarted = True` on the error, and `first_attempt` gives why the first attempt stopped.
-    Later steps start from the previous one. Measured: the converged calls of the tests and the shipped examples that
-    give an electrolyte potential are bit-identical (265 steady, 29 transient). Without one, steady calls changed by at
-    most 7.1e-10 (21 of 103), in no more iterations, and restarted transient runs by at most 9.3e-12; runs that
-    converge from 0 V are bit-identical.
+    Later steps start from the previous one. Measured on the electrochemistry tests and the shipped examples (the
+    porous electrode tests below aside): the converged calls that give an electrolyte potential are bit-identical
+    (265 steady, 29 transient). Without one, steady calls changed by at most 7.1e-10 (21 of 103), in no more
+    iterations, and restarted transient runs by at most 9.3e-12; runs that converge from 0 V are bit-identical.
+  - **Iterations of the new start and the rounding floor: registered, not met.** "No call takes more iterations" holds
+    for the calls above only. In the porous electrode tests, `test_ep6b_manufactured_three_ions` takes 3 → 4
+    iterations in each of its five steady calls (the start; results within 1.58e-10 relative), and
+    `test_ep2_tafel_limit` at 1.0 takes 14 → 17 and 11 → 18 (the rounding floor; within 9.8e-13);
+    `test_ep4_current_split_and_conservation` changes by at most 1.0e-13 in the same iterations. In ep2 the floor
+    raises the scale that also weights the line search, which then accepts shorter steps while the iterate is far from
+    the solution; the stopping test does not delay the stop. Weighting the line search by the rows' own scales instead
+    stopped two other cells at their first iteration, so the line search was not changed.
   - **A step may have more than one solution.** The potentials are algebraic, so where the backward-Euler step has a
     single solution the start does not choose it. Kinetics whose product speeds up its own reaction can give a step
     two solutions, one with a concentration below zero and a current of the wrong sign. Every accepted step is judged:
