@@ -62,10 +62,11 @@ of the interface carry no interface traction of their own; the bodies hold them.
   force can be too small for a relative tolerance.
 - The dissipated energy of a substep is the mean of the integrals of (K λ²/2) dd at the mode mixity where the point's damage last grew
   and at the end of the substep.
-- A `RuntimeWarning` names the load step that moves external work minus strain and dissipated energy by more than 10 % of the final
-  dissipated energy and by more than 5 % of the largest external work so far: the step is too large for the work integral, or the solution
-  left the loading path. In the registered runs below no step moves it by more than 0.6 % of the dissipated energy or 3 % of the work. A
-  departure from the path that moves less gives no warning.
+- A `RuntimeWarning` names the load step that moves external work minus strain and dissipated energy by more than 10 % of the
+  energy dissipated up to that step and by more than 5 % of the largest external work up to it: the step is too large for the work
+  integral, or the solution left the loading path. None of the registered runs below warns; no step of them moves it by 3 % of the work.
+- The work balance does not show a move to another equilibrium branch: it can hold on both. Where the path matters, for example
+  after a snap-back or a drop of the force, compare the force and the damage with a run in smaller steps.
 
 ## Results
 
