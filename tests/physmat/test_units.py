@@ -1885,6 +1885,9 @@ PLATE_OUTPUT_ONLY = {"moment_per_width": "N", "transverse_shear_strain": "1", "e
 DESIGN_AMENDMENTS = {"time": TIME + ("day",)}
 # simcase's em.electrostatic_actuation2d documents: the surface displacement over the gap (a document key and a result).
 ACTUATION_MENUS = {"travel": ("1",)}
+# simcase's em.electrostatic_actuation2d documents: the surface displacement over the gap (a document key and a result) and the
+# force on the electrode (a result).
+ACTUATION_MENUS = {"travel": ("1",), "electric_force_per_depth": ("N/m", "N/mm", "kN/m")}
 
 
 def test_r11_every_menu_equals_the_design_table():
@@ -2838,7 +2841,12 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # 882 until then.
     assert units.quantity("angular_velocity").places == ("document", "api", "result")
     assert units.quantity("mass_normalized_displacement").complex
-    assert len(units._ENTRIES) == 817 and len(names) == 1074
+    # the saved arrays of em.electrostatic_actuation2d: its curve, and the modes with and without a voltage. 638 and 882 until then.
+    for name, unit in {"curve_electric_potential": "V", "curve_travel": "1", "curve_charge_per_depth": "C/m",
+                       "curve_electric_force_per_depth": "N/m", "electric_force_per_depth": "N/m", "unbiased_frequency": "Hz"}.items():
+        assert "document" not in units.quantity(name).places and units.quantity(name).unit == unit, name
+    assert units.quantity("modal_electric_potential").unit == "V"
+    assert len(units._ENTRIES) == 818 and len(names) == 1081
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal
@@ -2967,7 +2975,8 @@ def test_p2_r2_r5_temperatures_and_potentials():
     assert q("1 mV", "prescribed_electric_potential") == 1e-3
     assert q("0 mm", "prescribed_displacement_x") == 0.0
     reg = registry()
-    assert reg["output_only_words"] == ["evaluation", "unnormalized", "mass_normalized", "missing_mass", "cumulative"]
+    assert reg["output_only_words"] == ["evaluation", "unnormalized", "mass_normalized", "missing_mass", "cumulative",
+                                        "curve", "unbiased"]
     assert set(reg["output_only_words"]) <= set(reg["qualifier_words"]["role"])
 
 
