@@ -87,8 +87,7 @@ _V1_FEATURE_TYPES = ["rect", "circle", "polygon", "trapezoid", "segment", "path"
                      "layers", "ellipse"]
 _RESERVED = "reserved for a later version"
 #: registry properties a material record may name that no physics of this release reads
-NOT_READ_PROPERTIES = ("bulk_modulus", "mean_linear_expansion_coefficient",
-                       "volumetric_expansion_coefficient", "reference_resistivity")
+NOT_READ_PROPERTIES = ("bulk_modulus", "mean_linear_expansion_coefficient", "reference_resistivity")
 #: material properties of a record and their value forms
 MATERIAL_PROPERTIES = {
     "thermal_conductivity": ("QS", "AV", "MODEL"), "volumetric_heat_capacity": LENGTH,
@@ -102,7 +101,7 @@ MATERIAL_PROPERTIES = {
     "remanent_flux_density": ("SL",),
     "specific_heat_capacity": LENGTH, "shear_modulus": LENGTH,
     "permeability": ("QS", "AV", "TA"), "storage_coefficient": LENGTH, "biot_coefficient": ("BD", "AV"),
-    "fluid_mass_density": LENGTH,
+    "fluid_mass_density": LENGTH, "volumetric_expansion_coefficient": LENGTH,
     "intrinsic_carrier_concentration": LENGTH, "electron_mobility": LENGTH, "hole_mobility": LENGTH,
     "electron_lifetime": LENGTH, "hole_lifetime": LENGTH, "electron_auger_coefficient": LENGTH,
     "hole_auger_coefficient": LENGTH, "critical_energy_release_rate": LENGTH,
@@ -137,13 +136,17 @@ MATERIAL_READERS.update({
                              "thermal.participating_radiation2d only; give the property the physics reads"}
     for name in ("absorption_coefficient", "scattering_coefficient")})
 MATERIAL_READERS["specific_heat_capacity"] = {
-    "read_types": ["acoustics.pressure3d", "acoustics.thermoviscous2d"],
-    "unread_message": "specific_heat_capacity is read by acoustics.pressure3d (the gas of a narrow duct) and "
-                      "acoustics.thermoviscous2d only; give the property the physics reads"}
+    "read_types": ["acoustics.pressure3d", "acoustics.thermoviscous2d", "thermal.buoyant2d"],
+    "unread_message": "specific_heat_capacity is read by acoustics.pressure3d (the gas of a narrow duct), "
+                      "acoustics.thermoviscous2d and thermal.buoyant2d (a fluid's rho c_p) only; give the property the physics reads"}
 MATERIAL_READERS.update({
     name: {"read_types": ["acoustics.thermoviscous2d"],
            "unread_message": f"{name} is read by acoustics.thermoviscous2d only; give the property the physics reads"}
     for name in ("bulk_viscosity", "isobaric_expansion_coefficient")})
+MATERIAL_READERS["volumetric_expansion_coefficient"] = {
+    "read_types": ["thermal.buoyant2d"],
+    "unread_message": "volumetric_expansion_coefficient is read by thermal.buoyant2d only (a fluid's buoyancy); give "
+                      "the property the physics reads"}
 #: the porous-media types (``simcase.porous2d``) and the properties each reads
 POROUS_TYPES = {"permeability": ["flow.darcy2d", "flow.darcy_transient2d", "mechanics.poroelasticity2d"],
                 "fluid_mass_density": ["flow.darcy2d", "flow.darcy_transient2d", "mechanics.poroelasticity2d"],
@@ -201,6 +204,12 @@ MATERIAL_MODELS = {
         "model_message": "a conductivity model needs an evaluation temperature, which only joule.temperature2d, "
                          "joule.steady3d and joule.transient3d have; give one constant value such as \"2 S/m\""},
 }
+#: fluid properties a physmat temperature table may give, read by thermal.buoyant2d at its reference_temperature
+MATERIAL_MODELS.update({
+    name: {"model_types": ["thermal.buoyant2d"],
+           "model_message": f"a temperature table of {name} is read by thermal.buoyant2d only (at its "
+                            f"reference_temperature); give one constant value"}
+    for name in ("mass_density", "dynamic_viscosity", "specific_heat_capacity")})
 
 
 def _geometry_flat(form: str) -> list[dict]:

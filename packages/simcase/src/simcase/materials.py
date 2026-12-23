@@ -154,7 +154,9 @@ _LIBRARY_PROPERTY = {"thermal_conductivity": ("thermal_conductivity", "W/(m K)")
                      "youngs_modulus": ("youngs_modulus", "Pa"), "poisson_ratio": ("poisson_ratio", "-"),
                      "mass_density": ("density", "kg/m^3"),
                      "linear_expansion_coefficient": ("thermal_expansion", "1/K"),
-                     "electrical_conductivity": ("electrical_conductivity", "S/m")}
+                     "electrical_conductivity": ("electrical_conductivity", "S/m"),
+                     "dynamic_viscosity": ("dynamic_viscosity", "Pa s"),
+                     "specific_heat_capacity": ("specific_heat", "J/(kg K)")}
 #: the interpolations of physmat's tables each key's engine model reproduces (k linear in T; sigma as physmat
 #: gives it, the reciprocal of a resistivity linear in T); a key not listed takes linear tables only
 _INTERPOLATIONS = {"thermal_conductivity": ("linear",), "electrical_conductivity": ("reciprocal_of_linear",)}
@@ -224,7 +226,8 @@ def library_property_note(name: str, key: str) -> str:
 
 #: the properties a local record may give as a ``physmat:`` reference to a temperature table (rule of
 #: ``property_reference``), with the physics types that read each table
-PROPERTY_REFERENCE_KEYS = ("thermal_conductivity", "electrical_conductivity")
+PROPERTY_REFERENCE_KEYS = ("thermal_conductivity", "electrical_conductivity", "mass_density", "dynamic_viscosity",
+                           "specific_heat_capacity")
 #: keys beside an electrical_conductivity reference that would define sigma(T) a second time
 SECOND_DEFINITION_KEYS = ("reference_conductivity", "reference_temperature", "resistivity_temperature_coefficient",
                           "temperature_coefficient", "reference_resistivity", "valid")
