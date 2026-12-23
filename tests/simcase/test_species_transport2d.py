@@ -646,3 +646,17 @@ def test_review_an_advective_outflow_does_not_set_b_s_level(velocity):
     with pytest.raises(DocumentError) as error:
         Document.from_dict(data).validate()
     assert error.value.path == "physics.s.species.B" and "species 'B' has no sink" in str(error.value)
+
+
+def test_a_failed_solve_names_the_side_the_flow_enters_without_an_inlet_value():
+    """The channel reactor with its inlet velocity reversed: the fluid enters through 'right', where the species
+    have no concentration, and the solve fails. The refusal names that side and its species, as W-INFLOW-NO-INLET
+    does when the solve succeeds."""
+    data = channel("flow.stokes2d", "1 mm")
+    data["physics"]["reactor"]["flow"]["prescribed_velocity"]["left"] = ["-1 mm/s", "0 mm/s"]
+    with pytest.raises(DocumentError) as caught:
+        run(Document.from_dict(data), verbose=False)
+    message = str(caught.value)
+    assert caught.value.code == "E-DOMAIN" and caught.value.path == "physics.reactor", message
+    assert "enters through 'right'" in message, message
+    assert "prescribed_concentration" in message, message
