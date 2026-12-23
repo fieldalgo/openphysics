@@ -41,6 +41,6 @@ def warn_unstable(doc, name, static_key, count) -> None:
     if count:
         warn(doc, name, static_key, UNSTABLE, (
             f"the static loads buckle the body on {static_key} alone, with {count} unstable mode{'s' * (count > 1)}: the "
-            "linear static stress is not a state that it can keep, so this result belongs to no real one. Lower the "
+            "static state is not one that it can keep, so this result belongs to no real one. Lower the "
             f"loads, or give in {static_key} everything that holds the body while it is loaded; mechanics.buckling3d "
             f"with {static_key} as its supports gives the buckling load"))
