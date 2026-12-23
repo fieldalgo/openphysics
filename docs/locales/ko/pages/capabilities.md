@@ -133,6 +133,7 @@
 | 타공판과 미세 타공판 | 2D, 축대칭, 3D | 주파수 | 선형 | `perforated_plates` | `acoustics.pressure3d`, `acoustics.thermoviscous2d` | 아니요 | [문서](packages/galerkin/perforated_plates.md#검증) |
 | 층상 흡음재와 벽: 각도, 확산 음장, 유한한 시편(닫힌 식) | layers; strip or rectangle | 주파수 | 선형 | `layered_acoustics` | Python만 | 아니요 | [문서](packages/galerkin/layered_acoustics.md#검증) |
 | 진동음향(구조와 공기) | 3D | 주파수 | 선형 | `vibroacoustics3d` | `mechanics.vibroacoustic3d` | 아니요 | [문서](packages/simcase/mechanics_vibroacoustic3d.md#검증) |
+| 무한 유체 속 고체의 진동 | 3D | 주파수 | 선형 | `vibroacoustics3d_exterior` | Python만 | 아니요 | [문서](packages/galerkin/vibroacoustics3d_exterior.md#검증) |
 | **압전** | | | | | | | |
 | 압전 | 2D | 정상 | 선형 | `piezoelectric` | Python만 | 아니요 | [문서](packages/galerkin/piezoelectric.md#검증) |
 | 압전 | 3D | 정상, 모드, 주파수 | 선형 | `piezoelectric3d` | `piezoelectric.static3d`, `piezoelectric.modes3d`, `piezoelectric.harmonic3d` | 일부 | [문서](packages/galerkin/piezoelectric3d.md#검증) |

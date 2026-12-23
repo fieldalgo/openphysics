@@ -122,7 +122,7 @@ def test_power_and_energy_balance():
     extinction = 4 * np.pi / k * rigid.far_field_amplitude([[0.0, 0.0, 1.0]])[0].imag
     print("power surface, far against exact:", moving.radiated_power / exact - 1, far / exact - 1,
           "optical theorem:", extinction / scattered - 1)
-    surface_work = module._surface_power(surface, moving.acoustic_pressure, moving.outward_normal_velocity)
+    surface_work = module.surface_power(surface, moving.acoustic_pressure, moving.outward_normal_velocity)
     assert moving.radiated_power == pytest.approx(exact, rel=4e-2, abs=0)
     assert moving.radiated_power == pytest.approx(surface_work, rel=1e-3, abs=0)            # both definitions
     assert far == pytest.approx(exact, rel=4e-2, abs=0)
@@ -148,7 +148,7 @@ def test_no_failure_at_the_meshs_interior_resonances(body, m, k):
         alpha = elements.coupling(k, geometry.equivalent_radius) if coupled else 0j
         if body == "sphere":
             matrix, _ = elements.assemble(geometry, k, alpha)
-            load, exact = module._incident_load(geometry, k, alpha, WAVE), cases.rigid_surface(k, surface.nodes[:, 2])
+            load, exact = module.incident_load(geometry, k, alpha, WAVE), cases.rigid_surface(k, surface.nodes[:, 2])
         else:
             matrix, load = elements.assemble(geometry, k, alpha,
                                              cases.mean_flux(k, *mesh, [source]).astype(complex)[:, None])
@@ -269,7 +269,7 @@ def test_power_directions_do_not_grow_with_the_distance_and_are_bounded():
     with pytest.warns(UserWarning, match="integrated on the surface instead"):
         result = solve_acoustic_exterior_3d(surface, frequency=cases.frequency(1000.0), **FLUID,
                                             outward_normal_velocity=velocity)
-    assert result.radiated_power == module._surface_power(surface, result.acoustic_pressure,
+    assert result.radiated_power == module.surface_power(surface, result.acoustic_pressure,
                                                           result.outward_normal_velocity)
 
 
@@ -479,7 +479,7 @@ def _plate(thickness):
 def _narrow(mesh):
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
-        module._warn_resolution(ClosedSurface3D(*mesh), 0.1, cases.C)
+        module.warn_resolution(ClosedSurface3D(*mesh), 0.1)
     return [str(w.message) for w in caught]
 
 
