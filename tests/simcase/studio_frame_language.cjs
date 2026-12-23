@@ -71,6 +71,7 @@ test('removing a member takes its member loads with it, says so, and leaves its 
  const one=F.edit(doc,{op:'remove_member',name:'bc'});assert.equal(JSON.stringify(doc),before);
  assert.deepEqual(one.physics.f,{...doc.physics.f,member_loads:[doc.physics.f.member_loads[0]]});
  assert.deepEqual(one.geometry.frame,{...doc.geometry.frame,members:{ab:doc.geometry.frame.members.ab}});
+ assert.deepEqual(F.memberRemoval(one,'ab'),{loads:1,loose:['A','B','C']});                 // C has been loose since bc went
  const none=F.edit(one,{op:'remove_member',name:'ab'});assert.ok(!('member_loads' in none.physics.f));assert.deepEqual(none.physics.f.held,doc.physics.f.held);
  assert.throws(()=>F.memberRemoval(doc,'x'),/There is no member named x\./);assert.throws(()=>F.edit(doc,{op:'remove_member',name:'x'}),/There is no member named x\./);
 });
