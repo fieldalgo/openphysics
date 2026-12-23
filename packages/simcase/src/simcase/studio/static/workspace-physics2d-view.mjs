@@ -46,15 +46,28 @@ const SERIES_COLOURS=['#2f5f9e','#b5452b','#3c7d3a','#7a4ea0','#a1761b','#2b7f86
  * residual), a closed <details> with the title as its summary, kept open once the reader opens it (open: a Set of
  * titles). */
 /** A plot's values as a table (its text equivalent), in a closed <details> under it: a caption, the header row and the
- * rows, every number to four significant digits as the plot's own labels write them. */
+ * rows, every number to four significant digits as the plot's own labels write them; and a "CSV of this graph" button
+ * holding the same rows exactly (graphCsv). A header is a name, or {name, unit} (withUnit). */
 export function plotTable(caption,head,rows){
  if(!rows.length)return '';
  const cell=v=>typeof v==='number'?sig(v,4):v===null||v===undefined?'—':String(v);
+ const label=h=>typeof h==='string'?h:h.unit&&h.unit!=='1'?`${h.name} (${h.unit})`:h.name;
  return `<details class="p2d-plot-table" data-p2d-plot-table><summary>${esc(words('plot_table',{title:caption}))}</summary><div class="p2d-table">`+
-  `<table class="mag-values"><caption>${esc(caption)}</caption><thead><tr>${head.map(x=>`<th scope="col">${esc(x)}</th>`).join('')}</tr></thead>`+
-  `<tbody>${rows.map(row=>`<tr>${row.map((v,i)=>i?`<td>${esc(cell(v))}</td>`:`<th scope="row">${esc(cell(v))}</th>`).join('')}</tr>`).join('')}</tbody></table></div></details>`;
+  `<table class="mag-values"><caption>${esc(caption)}</caption><thead><tr>${head.map(x=>`<th scope="col">${esc(label(x))}</th>`).join('')}</tr></thead>`+
+  `<tbody>${rows.map(row=>`<tr>${row.map((v,i)=>i?`<td>${esc(cell(v))}</td>`:`<th scope="row">${esc(cell(v))}</th>`).join('')}</tr>`).join('')}</tbody></table></div></details>`+
+  `<p class="p2d-graph-csv"><button type="button" data-p2d-graph-csv="${esc(graphCsv(head,rows))}" data-p2d-graph-name="${esc(csvName(caption))}">${esc(W.csv_graph)}</button></p>`;
 }
-const withUnit=(name,unit)=>unit&&unit!=='1'?`${name} (${unit})`:name;
+const withUnit=(name,unit)=>({name,unit});
+/** A graph's rows as CSV (RFC 4180, LF): headers "name [unit]", each number as JavaScript's shortest round-trip text
+ * (Python's float() reads it back to the same double; -0 stays -0, NaN and Infinity as such), an empty cell for none. */
+export function graphCsv(head,rows){
+ const quote=s=>/[",\n\r]/.test(s)?`"${s.replace(/"/g,'""')}"`:s;
+ const title=h=>typeof h==='string'?h:h.unit&&h.unit!=='1'?`${h.name} [${h.unit}]`:h.name;
+ const cell=v=>typeof v==='number'?(Object.is(v,-0)?'-0':String(v)):v===null||v===undefined?'':String(v);
+ return [head.map(h=>quote(title(h))),...rows.map(r=>r.map(v=>quote(cell(v))))].map(r=>r.join(',')).join('\n')+'\n';
+}
+/** A file name for a graph's CSV: its title in lower case, letters and digits joined by dashes. */
+export const csvName=title=>`${String(title).toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'').slice(0,60)||'graph'}.csv`;
 export function historyBlock(h,svg,adapter,open=new Set()){
  if(!adapter?.collapsedHistory?.(h))return `<p class="note" data-p2d-history-title>${esc(h.title)}</p>${svg}`;
  return `<details data-p2d-history-details="${esc(h.title)}"${open.has(h.title)?' open':''}><summary class="note" data-p2d-history-title>${esc(h.title)}</summary>${svg}</details>`;
@@ -211,6 +224,11 @@ export function restoreFocus(key,doc=globalThis.document){
  let el=root.querySelector(key.selector);if(!usable(el)&&FOCUS_INSTEAD[key.selector])el=root.querySelector(FOCUS_INSTEAD[key.selector]);
  if(usable(el))el.focus({preventScroll:true});
 }
+/** The words comparing a run's result with the opened run's: equal when every array's SHA-256 is. */
+export function sameResult(opened,now){
+ const names=[...new Set([...Object.keys(opened||{}),...Object.keys(now||{})])],n=names.filter(k=>opened?.[k]!==now?.[k]).length;
+ return n?words('export_differs',{n,m:names.length}):W.export_same;
+}
 export function settingsHelpers(refusal=()=>null){
  return {esc,
   // `hint`: a line beside the field (the values it can have)
@@ -229,6 +247,9 @@ export function createPhysics2dView(ctx){
  const $=ctx.$;
  // numbers: each kept record's run number, counted from the document's opening (the page keeps the last MAX_RECORDS)
  let numbers=[],runCount=0;
+ // the field export: the runs this page ran (their arrays are on the server), the last opened run's digests (Run again
+ // says whether its result is the same), the export's scope and CSV table, its status words
+ const live=new Set();let openedSha=null,exportScope='instant',exportTable='nodes',exportNote='';
  let visible=false,doc=null,title='',examples=null,records=[],viewed=null,field=null,running=null,message='',refusal=null,checked=null,
   selection='type',probe='',showArrows=true,clickMode='probe',seeds=[],lines=[],zoom=1,center=null,resize=null,instant=null,colourRange='all',historyFrom=null,hiddenIsolines=new Set(),openHistories=new Set(),
   asking=false,   // S9: the cost confirmation is showing
@@ -267,10 +288,47 @@ export function createPhysics2dView(ctx){
   const same=doc!==null&&JSON.stringify(next)===JSON.stringify(doc);
   adapterFor(next);dropRun();resize?.disconnect();resize=null;opened++;asking=false;doc=JSON.parse(JSON.stringify(next));title=asTitle||doc.name||W.app;records=runs.slice();viewed=records.length?records.length-1:null;
   numbers=records.map((_,i)=>i+1);runCount=records.length;
+  openedSha=records.length?records[records.length-1].result_sha256??null:null;exportNote='';
   // nothing of another document stays: its status text (a failure's words) and its time or sweep index
   field=null;probe='';seeds=[];lines=[];zoom=1;center=null;visible=true;selection='type';checked=null;message='';historyFrom=null;hiddenIsolines=new Set();openHistories=new Set();
   if(!same)instant=null;
   ctx.ui.page='Model';check();render();
+ }
+ /** The field export of the shown run: VTU and CSV of this instant or of all instants (a run with instants), the
+  * CSV table; only for a run this page ran (a session file holds no full-precision arrays). */
+ function exportControls(whole,count){
+  const ran=live.has(whole.run),off=running||!ran?' disabled':'';
+  const opt=(v,text,now)=>`<option value="${v}"${v===now?' selected':''}>${esc(text)}</option>`;
+  return `<div class="p2d-export" data-p2d-export>`+
+   (count>1?`<label>${esc(W.export)} <select data-p2d-export-scope>${opt('instant',W.export_instant,exportScope)}${opt('all',W.export_all,exportScope)}</select></label> `:'')+
+   `<button type="button" data-p2d-export-vtu${off}>${esc(W.export_vtu)}</button>`+
+   ` <label>${esc(W.export_table)} <select data-p2d-export-table>${opt('nodes',W.table_nodes,exportTable)}${opt('triangles',W.table_triangles,exportTable)}${opt('domain',W.table_domain,exportTable)}</select></label>`+
+   ` <button type="button" data-p2d-export-csv${off}>${esc(W.export_csv)}</button>`+
+   ` <span class="note" role="status" data-p2d-export-note>${esc(ran?exportNote:W.export_needs_run)}</span></div>`;
+ }
+ /** GET a file of the server: {blob, name}, or {refusal} (the server's {detail, code, reason, path}). */
+ const getFile=ctx.getFile??(async url=>{
+  const reply=await fetch(url);
+  if(!reply.ok){let body={};try{body=await reply.json();}catch{body={detail:`HTTP ${reply.status}`};}return {refusal:body};}
+  const name=/filename="([^"]+)"/.exec(reply.headers.get('content-disposition')??'')?.[1]??'export';
+  return {blob:await reply.blob(),name};
+ });
+ async function exportFile(kind){
+  const whole=record();if(!whole||!live.has(whole.run))return;
+  const count=instantsOf(whole),k=instant??count-1;
+  const query=new URLSearchParams();
+  if(kind==='csv')query.set('table',exportTable);
+  if(count>1&&exportScope==='instant')query.set('time_index',String(k));
+  const url=`/api/physics2d/runs/${encodeURIComponent(whole.run)}/export/${kind}${query.size?`?${query}`:''}`;
+  const note=()=>{const line=globalThis.document?.querySelector?.('[data-p2d-export-note]');if(line)line.textContent=exportNote;};
+  exportNote=W.export_writing;note();
+  try{
+   const got=await getFile(url);
+   if(got.refusal){exportNote=got.refusal.detail??String(got.refusal);note();return;}
+   if(globalThis.document?.createElement){const a=document.createElement('a');a.href=URL.createObjectURL(got.blob);a.download=got.name;
+    document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),1000);}
+   exportNote=words('export_saved',{file:got.name});note();
+  }catch(e){exportNote=e.message;note();}
  }
  function edit(fn,announce=''){
   try{const next=fn(doc);adapterFor(next);doc=next;message=announce;check();}
@@ -328,7 +386,8 @@ export function createPhysics2dView(ctx){
    const rec=await ctx.get(`/api/physics2d/runs/${encodeURIComponent(start.run)}/record`);
    if(elsewhere()){lateSay();return;}
    records.push(rec);numbers.push(++runCount);if(records.length>MAX_RECORDS){records.shift();numbers.shift();}viewed=records.length-1;field=rec.default_field;probe='';seeds=[];lines=[];instant=null;historyFrom=null;
-   say(words('run_done',{n:runCount,seconds:sig(status.seconds,3)}));
+   live.add(rec.run);
+   say(words('run_done',{n:runCount,seconds:sig(status.seconds,3)})+(openedSha&&rec.result_sha256?` ${sameResult(openedSha,rec.result_sha256)}`:''));
   }catch(e){if(elsewhere())lateSay();else say(e.message,'error');}
   finally{if(running===mine)running=null;render();}
  }
@@ -400,6 +459,7 @@ export function createPhysics2dView(ctx){
  function results(whole){
   const rec=shownAt(whole),n=numbers[viewed],ok=matches(rec,doc),count=instantsOf(whole);
   let html=`<p class="p2d-run-label${ok?'':' p2d-stale'}" role="status" data-p2d-stale="${ok?'false':'true'}">${esc(staleLabel(rec,doc,n))}</p>`;
+  html+=exportControls(whole,count);
   if(!field||!rec.fields.some(f=>f.name===field))field=rec.default_field;
   const spec=fieldSpec(rec,field);
   html+=`<div class="mag-menus p2d-menus"><label>${esc(W.field)} <select data-p2d-field>${rec.fields.map(f=>`<option value="${esc(f.name)}"${f.name===field?' selected':''}>${esc(f.title)}${f.unit?` (${esc(f.unit)})`:''}</option>`).join('')}</select></label>`+
@@ -518,6 +578,13 @@ export function createPhysics2dView(ctx){
   // no record shown (another document opened): the last map's resize observer stops, or it would redraw that map
   // with the new document's (unset) field
   if(!rec){resize?.disconnect();resize=null;return;}
+  host.querySelector('[data-p2d-export-scope]')?.addEventListener('change',ev=>{exportScope=ev.target.value==='all'?'all':'instant';});
+  host.querySelector('[data-p2d-export-table]')?.addEventListener('change',ev=>{exportTable=ev.target.value;});
+  host.querySelector('[data-p2d-export-vtu]')?.addEventListener('click',()=>exportFile('vtu'));
+  host.querySelector('[data-p2d-export-csv]')?.addEventListener('click',()=>exportFile('csv'));
+  host.querySelectorAll('[data-p2d-graph-csv]').forEach(b=>b.addEventListener('click',()=>{
+   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([b.dataset.p2dGraphCsv],{type:'text/csv'}));a.download=b.dataset.p2dGraphName;
+   document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),1000);}));
   host.querySelector('[data-p2d-time]')?.addEventListener('input',ev=>{showInstant(Number(ev.target.value));
    requestAnimationFrame(()=>$('canvas').querySelector('[data-p2d-time]')?.focus());});
   host.querySelector('[data-p2d-field]')?.addEventListener('change',ev=>{field=ev.target.value;probe='';render();});
@@ -590,6 +657,8 @@ export function createPhysics2dView(ctx){
   show(){visible=true;ctx.ui.page='Model';ctx.render();},
   leave(){visible=false;resize?.disconnect();resize=null;},
   renderPage,run,cancel,
+  exportFile,exportNote:()=>exportNote,canExport:()=>{const w=record();return !!w&&live.has(w.run)&&!running;},
+  setExport({scope,table}={}){if(scope)exportScope=scope;if(table)exportTable=table;},
   document:()=>doc,records:()=>records.slice(),runNumbers:()=>numbers.slice(),refusal:()=>refusal,checked:()=>checked,
   selection:()=>selection,status:()=>message,edit,asking:()=>asking,instant:()=>instant,showInstant,
   sessionText:()=>writePhysics2dSession(doc,records),

@@ -1,0 +1,9 @@
+# Added
+
+## English
+
+- Studio: **the 2D physics page exports a run's fields as VTU and CSV.** **Export VTU** and **Export CSV** write exactly `simcase.run(document).arrays()` (float64), of the shown instant or of all instants (a ZIP with a `.pvd`): VTK quadratic triangles where the result has a P2 field, the boundary edges as lines with `boundary` and `region` cell data, units in the `units` field data; CSV tables of the nodes, the triangles or the values per instant, headers `name [unit]`. The run's child writes the arrays to a file the server keeps with the run (deleted with it; up to 256 MB a run, refused with the reason otherwise) and the export checks them against the record's SHA-256. It covers flow (steady and in time), conjugate heat, porous media, semiconductors, species transport, phase-field fracture and phase change. A reopened session exports after Run, which then says whether the result is the opened run's. Each graph has a **CSV of this graph** with its plotted numbers exactly. Routes `GET /api/physics2d/runs/{id}/export/vtu` and `/export/csv`. [Studio workspace](docs/packages/simcase/workspace.md#2d-physics).
+
+## 한국어
+
+- Studio: **2D 물리 화면이 실행의 장을 VTU와 CSV로 내보냅니다.** **Export VTU**와 **Export CSV**는 보이는 순간 또는 모든 순간(`.pvd`가 든 ZIP)의 `simcase.run(document).arrays()`(float64)를 정확히 씁니다. 결과에 P2 장이 있으면 VTK 2차 삼각형, 경계 변은 셀 데이터 `boundary`, `region`과 함께 선으로, 단위는 `units` 필드 데이터에 둡니다. CSV는 절점, 삼각형, 순간마다의 값 표이고 머리글은 `name [unit]`입니다. 실행의 자식 프로세스가 배열을 파일로 쓰고 서버가 실행과 함께 둡니다(실행과 함께 지움; 실행마다 256 MB까지, 넘으면 까닭과 함께 거부). 내보내기는 그 배열을 기록의 SHA-256과 맞춥니다. 유동(정상과 시간에 따른), 공액 열전달, 다공성 매질, 반도체, 화학종 수송, 위상장 파괴, 상변화를 다룹니다. 다시 연 세션은 Run 뒤에 내보내며, 그때 Run이 연 실행과 결과가 같은지 말합니다. 그래프마다 그린 수를 정확히 담은 **CSV of this graph**가 있습니다. 경로 `GET /api/physics2d/runs/{id}/export/vtu`와 `/export/csv`. [Studio 작업 공간](packages/simcase/workspace.md#2d-물리).

@@ -180,3 +180,12 @@ def test_e6_a_snapshot_being_exported_is_deleted_once_its_export_is_done(client)
 
     name, media, data = physics2d_runs.runs.export(run_id, writer)
     assert seen["during"] and data and not path.exists() and run.snapshot_path is None
+
+
+def test_e7_a_type_the_export_does_not_cover_yet_says_so(client):
+    examples = json.loads((STATIC / "physics2d-electrochem-examples.json").read_text(encoding="utf-8"))
+    run_id, record = done(client, examples[0]["document"])
+    reply = client.get(f"/api/physics2d/runs/{run_id}/export/vtu")
+    body = reply.json()
+    assert (reply.status_code, body["code"], body["reason"]) == (409, "E-EXPORT", "type")
+    assert body["detail"] == physics2d_runs.NO_TABLE.format(kind=record["kind"])
