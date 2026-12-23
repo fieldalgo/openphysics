@@ -127,6 +127,20 @@ def test_a_neck_between_chambers_is_found(n, warns):
         assert hit[1] == pytest.approx(1.0) and 2 < hit[2][2] < 3 and 1 < hit[2][0] < 2
 
 
+@pytest.mark.parametrize("n, warns", [(1, True), (2, False)])
+def test_a_resolved_duct_does_not_hide_the_coarse_one_beside_it(n, warns):
+    """Two ducts of one height joined by chambers: n cells across the left one's width, five across the other's."""
+    x = np.concatenate([np.linspace(0, 1, n + 1), 1.2 + np.linspace(0, 1, 6)])
+    nodes, tets = grid(x, lines(4), lines(8, 4.0))
+    centre, _, z = nodes[tets].mean(axis=1).T
+    tets = tets[(z < 1) | (z > 3) | (centre < 1) | (centre > 1.2)]
+    used, tets = np.unique(tets, return_inverse=True)
+    hit = found(channel(nodes[used], tets.reshape(-1, 4), 4.0))
+    assert (hit is not None) == warns
+    if warns:
+        assert 0 < hit[2][0] < 1 and hit[0] == pytest.approx(1.0)
+
+
 def test_a_symmetry_plane_is_not_a_wall():
     """Half of a duct: one cell between a wall and the symmetry plane is two cells across."""
     nodes, tets = grid(lines(1, 0.5), lines(2), lines(4, 2.0))
@@ -149,7 +163,7 @@ def test_a_sharp_edge_is_not_a_narrow_passage(monkeypatch):
     kept, tets = np.unique(tets, return_inverse=True)
     mesh = channel(wedge[kept], tets.reshape(-1, 4), 1.0)
     assert found(mesh) is None
-    monkeypatch.setattr(_cells_across, "_sharp_edges", lambda nodes, walls: np.empty((0, 2, 3)))
+    monkeypatch.setattr(_cells_across, "_towards_a_tip", lambda sharp, start, *rest: np.zeros(len(start), dtype=bool))
     assert found(mesh) is not None
 
 
