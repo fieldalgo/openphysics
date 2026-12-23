@@ -1055,6 +1055,8 @@ export function durationRange(lo,hi){
 export function solveEstimateText(e){
  if(!e)return '';
  if(e.element_steps!==undefined)return ` · ${explicitCostText(e)}`;   // X1: the explicit kind's cost
+ if(e.edges!==undefined)return ` · estimate for ${e.edges.toLocaleString('en-US')} edges: ${durationRange(e.seconds_low,e.seconds_high)} and up to `+   // moving conductors
+  `${e.memory_gib} GiB (${e.note})`;
  return ` · estimate for ${e.tetrahedra.toLocaleString('en-US')} tetrahedra: ${durationRange(e.seconds_low,e.seconds_high)} and up to `+
   `${e.memory_mb.toLocaleString('en-US')} MB (${e.note}${e.newton?'; more Newton steps take longer':''})`;
 }

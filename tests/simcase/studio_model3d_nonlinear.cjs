@@ -126,7 +126,7 @@ test('K5: session version 2 with each kind\'s document and record; write → rea
 
 test('K5: a Studio before this change refuses each kind\'s file in its own words',async()=>{
  const source=fs.readFileSync(path.join(STATIC_DIR,'workspace-model3d-session.mjs'),'utf8');
- const before=source.split('\n').filter(l=>!/^ \{kind:(CONTACT|PLASTIC|HYPER)_KIND,/.test(l)&&!/^ \{kind:(DRIVEN|INDUCTION|PRESSURE|AMODES|MAGNETOSTATICS|EDDY|PIEZO_MODES|PIEZO_HARMONIC|TOPOLOGY|CONJUGATE|STOKES3D|NAVIER_STOKES3D|EXPLICIT)_KIND,|^ \/\/ (W1|M2|R12|C1|3D flow|X1): /.test(l)).join('\n')
+ const before=source.split('\n').filter(l=>!/^ \{kind:(CONTACT|PLASTIC|HYPER)_KIND,/.test(l)&&!/^ \{kind:(DRIVEN|INDUCTION|PRESSURE|AMODES|MAGNETOSTATICS|EDDY|PIEZO_MODES|PIEZO_HARMONIC|TOPOLOGY|CONJUGATE|STOKES3D|NAVIER_STOKES3D|EXPLICIT|MOVING)_KIND,|^ \/\/ (W1|M2|R12|C1|3D flow|X1|moving conductors): /.test(l)).join('\n')
   .replace(/^ \{kind:MODES_KIND,(.*)\},$/m,' {kind:MODES_KIND,$1}]);')
   .replace(/from '\.\//g,`from '${pathToFileURL(STATIC_DIR).href}/`);
  assert.notEqual(before,source);
