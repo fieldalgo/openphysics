@@ -1306,6 +1306,13 @@ AXISYMMETRIC_EDDY_OUTPUT_ONLY = {"impedance": "Ohm"}
 AXISYMMETRIC_EDDY_DOCUMENT_MENUS = {"turn_count": ("1",)}
 # The registry addition of diodes and switches in circuits: the resistance of the blocking or open state.
 CIRCUIT_SWITCHING_MENUS = {"blocking_resistance": ("Ohm", "kOhm")}
+# The registry addition of galerkin.thermoviscous_acoustics: the bulk viscosity, and its powers and layer measures.
+THERMOVISCOUS_MENUS = {"bulk_viscosity": ("Pa s",)}
+THERMOVISCOUS_OUTPUT_ONLY = {"thermal_dissipation": "W", "thermal_dissipation_per_depth": "W/m",
+                             "acoustic_input_power": "W", "acoustic_input_power_per_depth": "W/m",
+                             "impedance_absorbed_power": "W", "impedance_absorbed_power_per_depth": "W/m",
+                             "viscous_boundary_layer_thickness": "m", "thermal_boundary_layer_thickness": "m",
+                             "boundary_layer_resolution": "1"}
 # The registry addition of galerkin.adaptive: the node limit and marking fraction of the adaptive loop, and the
 # per-solve record and estimate it returns (output only).
 ADAPTIVE_MENUS = {"node_count_limit": ("1",), "marking_fraction": ("1",)}
@@ -1602,7 +1609,8 @@ def test_r11_every_menu_equals_the_design_table():
               POROELASTICITY_OUTPUT_ONLY, FRAME_MENUS, FRAME_OUTPUT_ONLY, NON_NEWTONIAN_MENUS, REACTING_SPECIES_MENUS,
               EXPLICIT_DYNAMICS_MENUS, EXPLICIT_DYNAMICS_OUTPUT_ONLY, SEMICONDUCTOR_MENUS,
               FRAME_DOCUMENT_MENUS, FINITE_PLASTICITY_DOCUMENT_MENUS, PARTICLE_MENUS, RAY_MENUS, RAY_OUTPUT_ONLY,
-              APPLIED_FIELD_MENUS, CORE_LOSS_MENUS, CORE_LOSS_OUTPUT_ONLY, PLASTIC_MODELS_MENUS)
+              APPLIED_FIELD_MENUS, CORE_LOSS_MENUS, CORE_LOSS_OUTPUT_ONLY, PLASTIC_MODELS_MENUS,
+              THERMOVISCOUS_MENUS, THERMOVISCOUS_OUTPUT_ONLY)
     assert set().union(*tables) == set(BASES) and sum(len(t) for t in tables) == len(BASES)
     for base, menu in {**DESIGN_MENUS, **PHASE2_MENUS, **PHASE3_MENUS, **PHASE3_L3_MENUS,
                        **PHASE3_L3_RADIUS_MENUS, **GROUP_INDEX_MENUS, **PML_SEARCH_MENUS, **MAGNETOSTATICS_MENUS,
@@ -1622,7 +1630,7 @@ def test_r11_every_menu_equals_the_design_table():
                        **FRAME_MENUS, **NON_NEWTONIAN_MENUS, **REACTING_SPECIES_MENUS,
                        **EXPLICIT_DYNAMICS_MENUS, **SEMICONDUCTOR_MENUS,
                        **FRAME_DOCUMENT_MENUS, **FINITE_PLASTICITY_DOCUMENT_MENUS, **PARTICLE_MENUS, **RAY_MENUS,
-                       **APPLIED_FIELD_MENUS, **CORE_LOSS_MENUS, **PLASTIC_MODELS_MENUS}.items():
+                       **APPLIED_FIELD_MENUS, **CORE_LOSS_MENUS, **PLASTIC_MODELS_MENUS, **THERMOVISCOUS_MENUS}.items():
         want = menu + ((CANONICAL_ADDED[base],) if base in CANONICAL_ADDED else ())
         assert units.menu(base) == want, (base, units.menu(base), want)
     for base, unit in CANONICAL_ADDED.items():
@@ -1632,7 +1640,7 @@ def test_r11_every_menu_equals_the_design_table():
                        **NONLINEAR_MAGNETOSTATICS_OUTPUT_ONLY, **BUCKLING_OUTPUT_ONLY,
                        **STOKES_OUTPUT_ONLY,
                        **GALERKIN_STOKES_OUTPUT_ONLY, **PIEZO_OUTPUT_ONLY, **PERMANENT_MAGNET_OUTPUT_ONLY,
-                       **FRACTURE_OUTPUT_ONLY, **VIEW_FACTOR_OUTPUT_ONLY, **STOKES3D_OUTPUT_ONLY,
+                       **FRACTURE_OUTPUT_ONLY, **VIEW_FACTOR_OUTPUT_ONLY, **STOKES3D_OUTPUT_ONLY, **THERMOVISCOUS_OUTPUT_ONLY,
                        **GALERKIN_PIEZO_OUTPUT_ONLY, **GALERKIN_BUCKLING_OUTPUT_ONLY, **TM0_OUTPUT_ONLY, **AXISYMMETRIC_EDDY_OUTPUT_ONLY,
                        **PLATE_OUTPUT_ONLY, **ADAPTIVE_OUTPUT_ONLY, **TOPOLOGY_OUTPUT_ONLY,
                        **PHASE_CHANGE_OUTPUT_ONLY, **PLASTICITY_DOCUMENT_OUTPUT_ONLY,
@@ -2186,7 +2194,11 @@ def test_p2_names_are_legal_with_their_unit_and_places():
         assert units.quantity(name).places == (("api", "result") if name == "cohesion" else ("api",)), name
     # galerkin.circuit_eddy_current's diodes and switches add blocking_resistance (api): 605 and 791 until then.
     assert units.quantity("blocking_resistance").places == ("api",)
-    assert len(units._ENTRIES) == 606 and len(names) == 792
+    # galerkin.thermoviscous_acoustics adds bulk_viscosity (material, api) and nine results: 606 and 792 until then.
+    assert units.quantity("bulk_viscosity").places == ("material", "api")
+    for name in THERMOVISCOUS_OUTPUT_ONLY:
+        assert units.quantity(name).places == ("result",), name
+    assert len(units._ENTRIES) == 616 and len(names) == 802
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal
