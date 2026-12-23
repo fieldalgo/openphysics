@@ -1268,6 +1268,10 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "has 226,560 tetrahedra"
   - **Next action:** not documented
   - **Impact:** Phase-field brittle fracture of 3D bodies: not established: "AT1 within 10 %"
+- **Item** ([Validation](../packages/galerkin/phase_field_fracture3d.md#validation)): T5, post hoc; Check: amendment 5 (post hoc, above the 50,000 limit of amendment 2): AT1, l/a = 0.2, 1/8 of a cylinder of radius and height 2 a on the same (r, θ, z) rule, 72,900 tetrahedra (74,520 before the axis cells collapse), 38,684 free unknowns (direct); Criterion: the reference σ_c (compliance of the sharp crack on the same mesh mapped to a (1 ± 0.02), Gc_eff = 1.116 Gc from T4 amendment 4) within 3 % of Sneddon; then onset between 0.9 and 1.1 σ_c; Measured: reference σ_c = 0.682 GPa, 0.923 of Sneddon's 0.739 GPa: the body of 2 a is too small for the infinite-body value (the same rule gives 0.980 at 4 a, 93,636 tetrahedra, and 0.983 at 6 a); the probes were not run (`studies/phase_field_fracture3d_gates.py t5ref`, 11 s); not decidable (post hoc, above the 50,000 limit of amendment 2)
+  - **Cause:** "the body of 2 a is too small for the infinite-body value"
+  - **Next action:** not documented
+  - **Impact:** Phase-field brittle fracture of 3D bodies: not established: "then onset between 0.9 and 1.1 σ_c"
 - **Item** ([Validation](../packages/galerkin/phase_field_fracture3d.md#validation)): T7; Check: energy: (a) every half-step; (b) balance in stable growth; (c) brutal jumps; Criterion: (a) no increase beyond 1e-12; (b) ≤ 0.02 W; (c) measured; Measured: (a) no increase in any run (it would raise); (b) the notched block of T6: at most 1.2e-3 W (post hoc case); the registered growth of T4 and T5: T4 measures no growth, its amendment-4 bar breaks unstably, and T5 was not run; (c) not measured; (a) met; (b) not decidable for the registered cases
   - **Cause:** "T4 measures no growth, its amendment-4 bar breaks unstably, and T5 was not run"
   - **Next action:** not documented
