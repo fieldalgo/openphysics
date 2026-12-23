@@ -1,8 +1,8 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
 """3D Navier-Stokes with solver="gmres" and velocity_block="two_level": the gates registered before the code
-(docs/packages/galerkin/navier_stokes3d.md, Velocity block). CI rows only: VB1, VB5, VB6, VB8, VB10 and the refusals.
-The heavy rows (VB2-VB4, VB7, VB11) run with OPENPHYSICS_NS3D_HEAVY=1 in the study, not here.
+(docs/packages/galerkin/navier_stokes3d.md, Velocity block). CI rows only: VB1, VB5, VB6, VB8, VB10, VB11 and the
+refusals. The heavy rows (VB2-VB4, VB7) run in studies/navier_stokes3d_velocity_block_gates.py, not here.
 
 - VB1 the six G1 cases: two_level against the direct solve and against the single V-cycle, final normalized
   residual <= 1e-10, velocity and pressure max differences <= 1e-7 of their scales (the G1 bound).
@@ -13,8 +13,9 @@ The heavy rows (VB2-VB4, VB7, VB11) run with OPENPHYSICS_NS3D_HEAVY=1 in the stu
   to the unpermuted run within 1e-7 of their scales (asserted). The clause "mean GMRES iterations within 2 of each
   other" is registered, not met (31.5 against 36.8), reported, not asserted.
 - VB10 the transient K and TB cases against the direct solve: T1's bounds.
-No test compares an iteration count exactly. VB1 (six cases), VB5 at a = 16, VB8 and VB10 are marked slow (each over
-20 s on one thread); the default run holds a light VB1 (M n = 4), VB5 at a = 1 and 4, VB6 and the refusals.
+- VB11 the coarse correction removed (smoothing only), M n = 4 -> 8: the mean-iteration ratio exceeds VB2's 1.5.
+No test compares an iteration count exactly. VB1 (six cases), VB5 at a = 16, VB8, VB10 and VB11 are marked slow
+(each over 20 s on one thread); the default run holds a light VB1 (M n = 4), VB5 at a = 1 and 4, VB6 and the refusals.
 """
 import numpy as np
 import pytest
@@ -142,6 +143,17 @@ def test_vb10_transient_against_direct(name, record_property):
     assert max(two.newton_residuals) <= 1e-10, two.newton_residuals
     assert row["velocity"] <= 1e-8 and row["pressure"] <= 1e-8 and row["wall_force"] <= 1e-8, row
     assert row["mean_iterations"][0] <= row["mean_iterations"][1], row
+
+
+@pytest.mark.slow
+def test_vb11_without_the_coarse_correction_the_growth_gate_breaks(monkeypatch, record_property):
+    monkeypatch.setitem(kr.INJECT, "coarse", False)
+    means = []
+    for n in (4, 8):
+        t.solve_m(n, 20.0, **TWO)
+        means.append(float(np.mean(ns3d.LAST["gmres_iterations"])))     # the Stokes start is kept apart (G2)
+    record_property("vb11", means)
+    assert means[1]/means[0] > 1.5, means
 
 
 def test_velocity_block_refusals():
