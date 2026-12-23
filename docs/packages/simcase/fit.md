@@ -78,8 +78,8 @@ A model may instead be a Python callable, `fit(spec, model=f)`: `f({name: SI flo
 ## How it fits
 
 - **Residuals and cost.** r_i = (y_model,i − y_i) / σ_i in SI. Without σ the search divides every residual by one
-  data scale, √(mean y_i²) of the data in SI, so a fit of small outputs (displacements in m) is not stopped by an
-  absolute tolerance; the covariance does not change with that scale, and residuals, cost, s² and s are reported
+  data scale, the spread √(mean (y_i − ȳ)²) of the data in SI (their rms when they do not spread), so neither a fit
+  of small outputs (displacements in m) nor one under a large offset (101325 Pa) is stopped by an absolute tolerance; the covariance does not change with that scale, and residuals, cost, s² and s are reported
   in the data's units. The cost is ½ Σ r_i².
 - **The search.** `scipy.optimize.least_squares`, trust-region reflective, with the bounds, on the
   parameters scaled to [0, 1] between their bounds, exactly in SI, so a model written in GPa and the
@@ -102,6 +102,9 @@ the model. The step therefore comes from a stated relative output noise level ε
 - **The step h,** in the scaled coordinates (a fraction of each parameter's range): forward h = √ε,
   central h = ε^(1/3), clipped to [√eps, 0.1] or [eps^(1/3), 0.1]. With a callable's default this is
   SciPy's own default step of `2-point` and `3-point` on the scaled box. `jacobian.step` sets h directly.
+- **A large offset.** With the default rounding noise (a callable's machine epsilon or a document's direct solve),
+  data whose mean is more than 10 spreads from zero take ε × rms / spread of the data for the step: the rounding is
+  relative to the output's size (y = 1e6 + a x), not to its variation. A stated noise or tolerance is kept.
 - **At a bound** the steps follow SciPy's finite-difference rule: a forward step that would leave the box
   turns round, and a central difference that does not fit becomes one-sided.
 - **The step is reported:** `result.jacobian` holds the scheme, the step, ε and where ε came from, and
@@ -144,7 +147,9 @@ With J the Jacobian of r in SI parameters at the optimum, m rows and n parameter
   cost's gradient alone: the gradient g_j = (Jᵀr)_j points out of the box there, and the one-parameter Newton move
   |g_j| / ‖J_j‖² (the other parameters held) is at least its distance to the bound. A parameter correlated with
   one held at a bound is therefore not carried to its own bound. At an interior optimum the move is about 0, so a
-  near or a far bound alone decides nothing. It is flagged
+  near or a far bound alone decides nothing. And it must be there: within 1e-6 of its range from the bound; a
+  Newton move that would reach a bound the parameter is not at leaves it free, and the convergence check then applies
+  to it. It is flagged
   `at the lower bound` or `at the upper bound` and gets no standard error and no interval, because the
   linearized covariance holds only at an interior optimum. How wide the bounds are does not matter.
 - **An interval that reaches past a bound** (the parameter not at it) keeps the full covariance; its entry gets
@@ -164,6 +169,10 @@ With J the Jacobian of r in SI parameters at the optimum, m rows and n parameter
     probability of 0.01 the report adds "the residuals are larger than sigma explains; the intervals assume
     that the model is right".
   - σ not given: `residual_standard_deviation` s = √(Σ r_i² / dof), the s the intervals use.
+- **The polish.** Trust-region reflective stops short of a bound it approaches, so after the search up to three
+  Gauss–Newton steps are taken from its end, the parameters at a bound set on it and held; a step is kept only when
+  it lowers the cost (for a linear model the first reaches the constrained optimum). `starts` keeps each search's own
+  cost.
 - **Converged means at the optimum.** At the end the Gauss–Newton step (parameters at a bound held) is compared
   with the standard errors; when it is more than 0.1 standard error of any parameter, the status is
   `not_converged` ("the search stopped before the optimum: …").
@@ -263,7 +272,9 @@ gates were registered with their thresholds before the code.
 | F13 | the F1-doc data fitted by the slab without its source; and F1-doc | the misfit's report says the residuals are larger than sigma explains; F1-doc's does not | misfit: reduced chi-square 4.6e4, probability 0, sentence shown (k and q also not determined: without a source only q/k shows); F1-doc: reduced chi-square 0.118, probability 0.949, no sentence |
 | F17 | y = a + b x, a ∈ [0, 10], b ∈ [0, 3], truth (−0.05, 2.98), σ = 0.05, 30 seeds | the optimum equal to `lsq_linear`'s within 1e-6; a at its lower bound; b, interior there, not at a bound and with an interval | each of the 30 seeds (before the fix b was called `at the upper bound` in 13) |
 | F19 | y = 300 + a x with an unused b, σ = 0.05, output noise 1e-5 stated | b not determined, no interval; a's interval holds the truth | as required (before the fix: b got a standard error and the fit ended `not_converged`) |
-| F18 | the bar, 20 readings of its largest displacement in mm with 0.2 % noise and no σ, start 150 GPa; and the F1 model with `tolerance` 0.5 | converged, within 0.5 %, truth inside; the early stop `not_converged` | E = 200.07 GPa (+0.04 %), interval [199.91, 200.24], 12 runs; `not_converged` (before the fix: E = 150 GPa after 2 runs, `converged`) |
+| F18 | the bar, 20 readings of its largest displacement in mm with 0.2 % noise and no σ, start 150 GPa; and the F1 model with `tolerance` 0.5 | converged, within 0.5 %, truth inside; the early stop `not_converged` | E = 200.07 GPa (+0.04 %), interval [199.91, 200.24], 12 runs (before the fix: E = 150 GPa after 2 runs, `converged`); the early stop: **converged within 0.1 standard error of the full fit, registered, not met** since the polish of amendment 4 finishes the search |
+| F20 | y = 101325 + a x, a ∈ [1, 3], start 1.5, no σ | a = 1 at the bound and converged, or not_converged; never the start | a = 1.0 at the lower bound, converged (before the fix: a = 1.5, converged after 2 runs) |
+| R1 | 200 random linear fits, offsets 0, 300, 1e6, random bounds, σ or none (seeds 0–19 by default, 20–199 slow) | each at the brute-force constrained optimum (cost within 1e-6) or not_converged | 200 of 200 (before the fix: 30 failed) |
 | F12 | the F1 model with a's upper bound at 10, 1e3, 1e6 and 1e8 | estimates, intervals and flags agree within 1 % | largest deviation 2.5e-9 (estimates and standard errors), 3.7e-10 (interval ends); no flag in any |
 
 F16, why b's coverage stays below 92 %: with a at its bound b's interval is conditional on a = 0 and too narrow: it covered 47 of 57 such draws, the other draws 136 of 143.
