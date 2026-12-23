@@ -10,7 +10,8 @@ surfaces may slide little (`"small"`, the pairing is made once) or far (`"large"
 configuration), each without friction or with Coulomb friction. The solve is
 [`galerkin.contact2d`](../galerkin/contact2d.md): linear triangles, mortar segment-to-segment coupling and an active
 set. The kind is `mechanics_contact2d`; its geometry, boundary names and materials are those of the 2D region
-mechanics documents ([`mechanics.elasticity2d`](mechanics2d.md)). Studio does not open this kind.
+mechanics documents ([`mechanics.elasticity2d`](mechanics2d.md)). Studio's [2D physics
+page](workspace.md#contact-on-the-2d-page) runs it on all four routes.
 
 | `sliding` | friction | steps | solver |
 |---|---|---|---|

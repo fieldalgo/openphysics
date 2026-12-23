@@ -2492,12 +2492,13 @@ Checks:
 
 Choose **Library → 2D physics** to run a 2D problem on its own page. The page is a shell over problem types; each
 type is an adapter that gives its values, fields and boundary rows, and the page draws them the same way. This
-release has four adapters through `/api/physics2d/run`: steady flow, the two document types of [2D
+release has six adapters through `/api/physics2d/run`: steady flow, the two document types of [2D
 flow](flow2d.md), `flow.stokes2d` and `flow.navier_stokes2d` (planar or axisymmetric); conjugate heat,
 `thermal.conjugate2d` ([below](#conjugate-heat-on-the-2d-page)); porous media, `flow.darcy2d`,
 `flow.darcy_transient2d` and `mechanics.poroelasticity2d` ([below](#porous-media-on-the-2d-page));
-semiconductors, `semiconductor.steady2d` ([below](#semiconductors-on-the-2d-page)); and electrochemistry,
-`electrochemistry.secondary2d` and `electrochemistry.tertiary2d` ([below](#electrochemistry-on-the-2d-page)). It opens with the channel past a post.
+semiconductors, `semiconductor.steady2d` ([below](#semiconductors-on-the-2d-page)); electrochemistry,
+`electrochemistry.secondary2d` and `electrochemistry.tertiary2d` ([below](#electrochemistry-on-the-2d-page)); and 2D
+contact, `mechanics.contact2d` ([below](#contact-on-the-2d-page)). It opens with the channel past a post.
 
 - **Open.** **Open example** lists the three shipped flow documents (the channel past a post, the axisymmetric pipe
   inlet and the lid-driven cavity at Re 100) and planar Couette flow with end tractions ±μU/H. **Open document**
@@ -2704,6 +2705,54 @@ electrode in time.
 Checks: `tests/simcase/test_studio_physics2d_electrochem.py`, `tests/simcase/test_electrochemistry2d_exports.py` and
 `tools/studio_browser/physics2d_electrochem_browser.mjs` (the secondary cell, the porous transient, the confirmation
 and a late answer at 1440 and 390 pixels wide).
+
+### Contact on the 2D page
+
+**Problem types → Contact (2D)** runs [the 2D contact kind](mechanics_contact2d.md) on its own mesh and solve
+(`simcase.contact2d_mesh` and `simcase.solve_contact2d_meshed`), on all four routes: frictionless or with Coulomb
+friction, small or large sliding. **Open example** adds the cylinder pressed on a block and the cylinder pressed and
+slid with friction.
+
+- **Edit.** Each tree row lists its values: each material's Young's modulus and Poisson's ratio; the sliding, the
+  friction coefficient of every pair and the multipliers (with friction); each pair's own friction coefficient and its
+  rigid surface's numbers (a cylinder's centre, radius and displacement, a line's point, normal and displacement);
+  the load path's load factors (a comma-separated list) and each rigid surface's translation (rows of x, y); each
+  prescribed displacement and traction; and the element size. A value is written as typed, in the reader's units,
+  and refused in named words; the load path's columns keep one length. Geometry, contact surfaces and the shape of a
+  rigid surface are edited in the document.
+- **The deformed shape.** The outline is drawn at x + s·u over the undeformed outline, which stays thin. The scale s
+  starts so that the largest |u| over the run is 5% of the domain's size; **Deformation scale** edits it, and the map
+  writes "deformed ×s". The probe reads the undeformed position and u there. A displacement is not a velocity: there
+  are no arrows or streamlines.
+- **Colour by:** |u|, u_x and u_y (m) at each step; σ_vM, σxx, σyy and σxy (Pa) at the last step only. At another
+  step the map draws nothing for those and says "σ_vM is given at the last step only"; their colour range is the last
+  step's.
+- **Along each pair.** A graph of the contact pressure (and, with friction, the tangential traction, dashed) against
+  the arc length along the slave surface from its first node, with the gap on its own axis, at the shown step. The
+  nodes run along the surface (the kind lists them by node number); a surface that is not one chain gives one curve
+  per chain, never joined across a gap. Its largest pressure is the pair's row's. Each slave node is marked on the
+  map and the graph by a shape: open, a hollow circle; in contact without friction, a filled circle; stick, a filled
+  square; slip, a filled triangle; unpaired, a cross. A line under the graph counts each at the shown step.
+- **Boundaries.** One row per contact pair at the shown step, from the run's summary: its force per depth (x, y; the
+  force on the slave body), contact width, largest pressure, active nodes, with friction its stick and slip nodes,
+  and its unpaired slave nodes. One row per prescribed boundary gives the sum of the kind's nodal reaction forces on
+  its nodes. Forces are per metre of depth, N/m, said once in the column titles and in the note under the table.
+  `W-CONTACT-LARGE-SLIDING` marks its pair's row and says to use sliding: large.
+- **Balance.** "applied (x, y) N/m, reaction (x, y) N/m, imbalance (x, y) N/m", the summary's (the last step's).
+- **Along the load path.** The slider reads "step k of K: load factor f; top moved (x, y) mm"; the rows, values,
+  fields, profiles and marks are the step's. A frictionless small-sliding run is one solve and has no slider. Up to
+  101 steps keep their fields; a longer path keeps 101, evenly spaced, and says so (the kind takes at most 200).
+- **A load path that does not settle** is refused with `E-DOMAIN` at the contact. The page names the step and the
+  last one that settled, taken from the refusal's words (when they name no step, it says so), and one next step: more
+  load steps before that step, or, with small sliding, large sliding. No partial result is kept.
+- **Limits.** The page asks before a run estimated over 30 s (the shipped sliding example). It refuses, after meshing
+  and before the solve, more than 200,000 nodes × steps (at `physics.<n>.load_path`), 50,000 triangles and a record
+  over 8 MB, each with the estimate, what to change, and that the document still runs in full from Python and the
+  command line.
+
+Checks: `tests/simcase/test_studio_physics2d_contact.py`, `tests/simcase/test_mechanics_contact2d_exports.py`,
+`tests/simcase/studio_physics2d_contact_late.cjs` and the shell's `tests/simcase/studio_physics2d_path.cjs`,
+`studio_physics2d_deformation.cjs`, `studio_physics2d_contact_profile.cjs` and `studio_physics2d_last_step.cjs`.
 
 ### Semiconductors on the 2D page
 

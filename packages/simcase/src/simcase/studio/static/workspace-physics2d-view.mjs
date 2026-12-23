@@ -1,7 +1,7 @@
 // Copyright 2026 Yongha Kim (FieldAlgo)
 // SPDX-License-Identifier: Apache-2.0
 // 2D physics: its page in the workspace (the Model library's "2D physics" card). The page is a shell over the
-// registered adapters (workspace-physics2d.mjs; the flow adapter first, then conjugate heat, porous media, semiconductors and electrochemistry): it opens a shipped example, a document or a
+// registered adapters (workspace-physics2d.mjs; the flow adapter first, then conjugate heat, porous media, semiconductors, electrochemistry and 2D contact): it opens a shipped example, a document or a
 // session; edits values through the adapter's setters (refused in named words before the document changes; the
 // check's refusal shown at the row its path names); runs (POST /api/physics2d/run, a child process that Cancel
 // ends), then the run's record; draws the field map on its own canvas (zoom and pan, by pointer and keyboard), the
@@ -19,6 +19,7 @@ import {CONJUGATE_ADAPTER} from './workspace-physics2d-conjugate.mjs';
 import {POROUS_ADAPTER} from './workspace-physics2d-porous.mjs';
 import {SEMICONDUCTOR_ADAPTER} from './workspace-physics2d-semiconductor.mjs';
 import {ELECTROCHEM_ADAPTER} from './workspace-physics2d-electrochem.mjs';
+import {CONTACT_ADAPTER} from './workspace-physics2d-contact.mjs';
 import {writePhysics2dSession,readPhysics2dSession,sessionFileName} from './workspace-physics2d-session.mjs';
 
 registerAdapter(FLOW_ADAPTER);
@@ -26,6 +27,7 @@ registerAdapter(CONJUGATE_ADAPTER);
 registerAdapter(POROUS_ADAPTER);
 registerAdapter(SEMICONDUCTOR_ADAPTER);
 registerAdapter(ELECTROCHEM_ADAPTER);
+registerAdapter(CONTACT_ADAPTER);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
 const POLL_MS=200,DEADLINE_MS=15*60*1000,MAX_RECORDS=4;
 
@@ -219,7 +221,7 @@ export function createPhysics2dView(ctx){
    if(status.status!=='done'){
     const e=status.error||{};
     if(doc!==asked)return say(words('run_refused_edited',{detail:e.detail||'The run failed.'}),'error');
-    if(e.path!==undefined&&e.path!==null){refusal={detail:e.detail,path:e.path,code:e.code,...(e.stopped?{stopped:e.stopped}:{})};
+    if(e.path!==undefined&&e.path!==null){refusal={detail:e.detail,path:e.path,code:e.code,...(e.stopped?{stopped:e.stopped}:{}),...(e.unsettled?{unsettled:e.unsettled}:{})};
      selection=adapter().rowOfPath(doc,e.stopped?.contact?`${e.path}.${e.stopped.contact}`:e.path);}
     throw new Error(e.detail||'The run failed.');
    }
@@ -259,6 +261,7 @@ export function createPhysics2dView(ctx){
   parts.push(a.settingsOf(doc,selection,helpers,record()));
   if(refusal&&!parts.join('').includes('data-p2d-refused'))parts.push(`<p class="m3-refused" role="alert" data-p2d-refused="">${esc(refusal.detail)}</p>`);
   if(refusal?.stopped)parts.push(stoppedHtml(refusal.stopped));
+  if(refusal?.unsettled&&a.unsettledLines)parts.push(`<div class="p2d-warnings" role="alert" data-p2d-unsettled><strong>${esc(a.words?.en?.unsettled_title??'')}</strong>${a.unsettledLines(refusal.unsettled).map(l=>`<p data-p2d-unsettled-line>${esc(l)}</p>`).join('')}</div>`);
   for(const line of a.checkLines(checked))parts.push(`<p class="note" data-p2d-check-line>${esc(line)}</p>`);
   if(checked?.ok&&checked.estimated_triangles)parts.push(`<p class="note" data-p2d-estimate>${esc(words('estimate',{triangles:checked.estimated_triangles,seconds:sig(checked.estimated_seconds,2)}))}</p>`);
   if(message)parts.push(`<p role="status" data-p2d-status>${esc(message)}</p>`);
