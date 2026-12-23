@@ -59,3 +59,34 @@ def test_the_closure_is_checked_after_the_solve(monkeypatch):
     with pytest.raises(st.SpeciesTransportConvergenceError, match="the balance of 'B' does not close"):
         st.solve_species_transport(strip(0.01, 0.002, 10, 2), species=species("A", "B"), reactions=[a_to_b()],
                                    prescribed_concentration={"left": {"A": 1.0}})
+
+
+# ---- independent review, 2026-12-23: tags that share edges --------------------------------------------------------
+
+def with_rim(mesh):
+    """The mesh with an extra tag 'rim' on every exterior edge (as a selection on the domain sides gives)."""
+    from galerkin.mesh import Mesh
+    edges = {k: np.array(v, copy=True) for k, v in mesh.boundary_edges.items()}
+    edges["rim"] = np.concatenate([np.asarray(v) for v in mesh.boundary_edges.values()])
+    nodes = {k: np.array(v, copy=True) for k, v in mesh.boundary.items()}
+    nodes["rim"] = np.unique(edges["rim"])
+    return Mesh(mesh.nodes, mesh.triangles, nodes, edges, mesh.regions, mesh.region_names)
+
+
+def test_two_tags_on_the_same_edges_may_not_both_give_a_species_a_condition():
+    mesh = with_rim(strip(0.01, 0.002, 10, 2))
+    sink = st.MassActionReaction(stoichiometry={"A": -1}, forward_rate_constant=1e-3)
+    with pytest.raises(ValueError, match="share|same mesh edges"):
+        st.solve_species_transport(mesh, species=species("A"), reactions=[sink],
+                                   inward_species_flux={"left": {"A": 1e-7}, "rim": {"A": 1e-7}})
+
+
+def test_an_unused_tag_on_the_same_edges_counts_no_edge_twice():
+    plain = strip(0.01, 0.002, 10, 2)
+    kwargs = dict(species=species("A"), reactions=[st.MassActionReaction(stoichiometry={"A": -1},
+                                                                          forward_rate_constant=1e-3)],
+                  advection_velocity=(1e-6, 0.0), prescribed_concentration={"left": {"A": 1.0}})
+    a = st.solve_species_transport(with_rim(plain), **kwargs).balance["A"]
+    b = st.solve_species_transport(plain, **kwargs).balance["A"]
+    assert "rim" not in a["advective_inflow"]
+    assert sum(a["advective_inflow"].values()) == sum(b["advective_inflow"].values())

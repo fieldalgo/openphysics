@@ -113,6 +113,9 @@ solve_species_transport(mesh, *, species, reactions=(), advection_velocity=None,
   (`SpeciesTransportConvergenceError`). 비교 기준은 모든 화학종 중 가장 큰 항이되, 자료의 D c보다 작지 않습니다. 이
   검사 전에는 이런 해석이 약 1e14 mol/m^3에서 수렴했다고 보고했습니다(독립 검토, 2026-12-23). 과도 해석은 영향을 받지
   않습니다. 초기 상태가 수준을 정하기 때문입니다.
+- **변을 공유하는 태그.** 같은 격자 변에 놓인 두 태그(변과 그 위에 놓인 선택)가 한 화학종에 둘 다 조건을 주거나, 둘 다 표면
+  반응을 가질 수 없습니다(`ValueError`). 이류 유입과 유입 경고는 경계 변마다 한 번만 셉니다. 조건이 있는 태그가 먼저 변을
+  차지하고, 그다음 나머지가 변이 적은 것부터 차지합니다. 자기 변이 남지 않은 태그는 `advective_inflow`에 나오지 않습니다.
 - `species_transport_residual(mesh, *, concentration, ...)`은 주어진 상태의 정상 잔차, 야코비안, 자유 미지수를 돌려줍니다.
   점검과 해의 다듬기에 씁니다.
 

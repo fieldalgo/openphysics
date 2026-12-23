@@ -121,6 +121,10 @@ solve_species_transport(mesh, *, species, reactions=(), advection_velocity=None,
   (`SpeciesTransportConvergenceError`). The comparison uses the largest term of any species, but at least D c of
   the data. Before this check, such a solve reported convergence at about 1e14 mol/m^3 (independent review,
   2026-12-23). A transient solve is not affected: its initial state sets the levels.
+- **Tags that share edges.** Two tags on the same mesh edges (a side and a selection that lies on it) may not both
+  give one species a condition, nor both carry surface reactions (`ValueError`). Advective inflows and the inflow
+  warning count each boundary edge once. Tags with a condition claim their edges first, then the others, fewer edges
+  first; a tag left with no edge of its own is not listed in `advective_inflow`.
 - `species_transport_residual(mesh, *, concentration, ...)` returns the steady residual, its Jacobian and the free
   unknowns for a given state, for checks and for polishing a solution.
 
