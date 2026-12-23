@@ -185,8 +185,9 @@ tests' names as the kernel's check reports them, not the categories of an `inval
 `hand_over_gap_mm` (a number: that largest gap rounded up to the next 1e-6 mm, as `repairable_at_mm`); on every
 other solid the three keys are absent, not `null`. Judging this repeats the import's repair and checks, so a
 listing judges a solid only while it has at least three times the time it has already taken left before the
-server's limit (version 7 section 10); after that the keys are absent, as on a solid that is not handed over, and the
-listing is otherwise complete. The import cache (version 7 section 4) keeps the judgments and the time the read
+server's limit (version 7 section 10); after that the keys are absent, as on a solid that is not handed over, the
+solid gives `"judged": false`, and the listing is otherwise complete. The key is absent on every other solid, one
+judged or one with nothing to judge; it is never `true` or `null`. The import cache (version 7 section 4) keeps the judgments and the time the read
 took, so a later listing of the same text gives the same answer: one that finds the read in the cache counts the
 time it took when it was made, not the moment it takes to fetch. The import itself always judges. A `repair` whose kernel repair did only the gap step gives its face
 history as section 5.1 sets out. Measured on NIST FTC-11 (AP242 edition 2): gaps of 0.0025 to 0.00375 mm,
@@ -447,7 +448,8 @@ result of that document says so.
   name and its message, values included. The listing judges this only for a closed solid whose import report says
   `needs_repair`, as the import reads it, and the solid's record must be valid; a solid the import's own repair
   makes valid gives `null`, since the import does not refuse it. A solid the listing had no time to judge
-  (section 4.4) gives `null` too. Studio shows the tests in words before the user
+  (section 4.4) gives `null` too, with `"judged": false` beside it, so that it is told apart from a solid judged
+  and found not acceptable. Studio shows the tests in words before the user
   imports.
 - **Accepting.** An `import` may carry `"accept": "kernel_check"`, after `surfaces` and before `name`; any other
   value is refused with `CAD_SCHEMA` at `/commands/<i>/accept`. With it, a solid the listing calls acceptable is
@@ -930,7 +932,7 @@ its code and `params`. Two kinds are not refusals of a command: the defeature su
 Protocol 11 keeps protocol 10's requests ([stage 7c section 1.1](cad_stage7c.md)) and replies and adds: the features of sections 5 and 6 in a
 replay; in `--step-list` and `--iges-list` (section 4.6), per solid `name`, `color`, `instance`, `hidden`, `layer`, `unit`, `measure_reliable`, `face_colors`, the open-shell keys
 of section 4.4, then the closed-solid hand-over's `hand_over`, `checks` and `hand_over_gap_mm` (section 4.4, only on a
-solid handed over) and `acceptable` (section 4.9, `null` on any other solid), in `--iges-list` alone `naming` (section 4.6), the structured `issues` of section 4.5 (beside version 7's `warnings` strings), and the file's product tree (each node's name, its transform in mm and its children); and
+solid handed over) `acceptable` (section 4.9, `null` on any other solid) and `judged` (section 4.4: `false`, only on a solid not judged for want of time), in `--iges-list` alone `naming` (section 4.6), the structured `issues` of section 4.5 (beside version 7's `warnings` strings), and the file's product tree (each node's name, its transform in mm and its children); and
 the replies of sections 5 and 6 (`repaired`, with `tolerance_excused` and `largest_tolerance_mm` of section
 5.1, the groups of `defeature`, the enclosure's and cavity's faces, and an accepted body's `accepted`, section
 4.9). A `CAD_MESH_UNSUPPORTED` `surface` refusal (version 6 section 8) may carry `cause` `"off_surface"`, after
