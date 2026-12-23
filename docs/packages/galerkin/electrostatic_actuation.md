@@ -122,6 +122,7 @@ Tests: `tests/galerkin/test_electrostatic_actuation.py`, fast and slow parts.
   for g/H ≤ 0.4 within 1e-4 of the maximum. The path then warns, `stability_limit_electric_potential` is the usable limit and voltages above
   it are refused; `pull_in_electric_potential` is still the maximum of V, which is **not safe** there. For the beams above
   the two are the same state. Short ripples need a fine mesh, so refine the surface when they matter.
+  Irregular meshes gave 0.848 to 0.873 for g = H with 4 to 8 cells: compare two meshes.
 - Two maxima of V within one arc step would be missed; reduce `arc_step` if in doubt.
 - The curve follows the equilibrium that starts at V = 0. It does not switch to a bifurcating branch.
 - No contact after pull-in, dynamics, squeeze-film damping, residual stress, deformable dielectric or 3D.
