@@ -7,9 +7,12 @@ mode against the closed-form toughness, and small DCB runs: damage never heals, 
 does not depend on the units, the orientation or the numbering. The DCB and ENF studies against independent
 fracture mechanics are in docs/packages/galerkin/cohesive_zone3d.md. Tolerances are the pre-registered ones.
 """
+import warnings
+
 import numpy as np
 import pytest
 
+from galerkin._cohesive import warn_of_work_defect
 from galerkin.cohesive_zone2d import CohesiveLaw2D
 from galerkin.cohesive_zone3d import (CohesiveConvergenceError, CohesiveLaw3D, CohesiveZone3DResult,
                                       solve_cohesive_zone_3d)
@@ -306,6 +309,25 @@ def test_convergence_error_names_the_step():
     assert info.value.step_index == 1
 
 
-def test_a_step_too_large_for_the_work_integral_warns():
-    with pytest.warns(RuntimeWarning, match="load step 0 .* smaller steps"):
+def test_a_first_step_that_damages_warns_only_when_it_is_large():
+    """From the origin the trapezoidal work is the strain energy, so the balance misses all that step dissipates."""
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", RuntimeWarning)
+        r = small_dcb(steps=[0.05e-3])
+    left = r.external_work[0] - r.strain_energy[0] - r.dissipated_energy[0]
+    assert r.dissipated_energy[0] > 0 and left == pytest.approx(-r.dissipated_energy[0], rel=1e-6)
+    assert abs(left) < 0.05 * r.external_work[0]
+    with pytest.warns(RuntimeWarning, match=r"load step 0 .* begin with a step that stays elastic"):
         small_dcb(steps=[0.4e-3])
+
+
+@pytest.mark.parametrize("moved, warns", [(0.57, True), (0.051, True), (0.049, False), (0.005, False)])
+def test_the_work_balance_warning_needs_a_share_of_the_work(moved, warns):
+    """The second of three steps moves the balance by ``moved`` of the work so far, always over 10 % of the dissipated
+    energy."""
+    work, dissipated = np.array([1.0, 2.0, 3.0]), np.array([0.0, 0.02, 0.04])
+    strain = work - dissipated - 2.0 * moved * np.array([0, 1, 1])
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        warn_of_work_defect([1e-4, 2e-4, 3e-4], work, strain, dissipated, 2)
+    assert [("load step 1 " in str(w.message), "elastic" in str(w.message)) for w in caught] == [(True, False)] * warns
