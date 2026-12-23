@@ -323,3 +323,5 @@ EXAMPLES.update(species_tubular_reactor=SPECIES_TUBULAR_REACTOR,
                 species_channel_stokes_reactor=SPECIES_CHANNEL_STOKES_REACTOR)
 from .mechanics_fracture2d_examples import PHASE_FIELD_EDGE_CRACK
 EXAMPLES.update(phase_field_edge_crack=PHASE_FIELD_EDGE_CRACK)
+from .mechanics_cohesive2d_examples import COHESIVE_DOUBLE_CANTILEVER_BEAM
+EXAMPLES.update(cohesive_double_cantilever_beam=COHESIVE_DOUBLE_CANTILEVER_BEAM)

@@ -2245,6 +2245,13 @@
   - **다음 조치:** "사후 간격 검사가 잡습니다."
   - **영향:** 3D 양해법 동역학 (`mechanics.explicit_dynamics3d`): 확립되지 않음: "K12, 중앙값 간격을 나누지 않고 0.9 dt_est를 간격으로 씀"
 
+### [mechanics_cohesive2d.md](../packages/simcase/mechanics_cohesive2d.md)
+
+- **항목** ([검증](../packages/simcase/mechanics_cohesive2d.md#검증)): 검사: D1; 경우: 같은 비교, 두 크기; 문턱: 0.125 mm의 오차가 0.25 mm보다 크지 않음; 측정값: **등록, 미충족**: 4.74 % > 4.03 %
+  - **원인:** "균열이 막 자라기 시작한 곳입니다"
+  - **다음 조치:** 문서에 없음
+  - **영향:** 2D 계면의 박리(`mechanics.cohesive2d`): 확립되지 않음: "0.125 mm의 오차가 0.25 mm보다 크지 않음"
+
 ### [mechanics_thermoelastic3d.md](../packages/simcase/mechanics_thermoelastic3d.md)
 
 - **항목** ([10절점 사면체(element_order 2)](../packages/simcase/mechanics_thermoelastic3d.md#10절점-사면체element_order-2)): 검사: ; 기준: e_σ 기울기 ≥ 1.7; 측정: L1 2.08(extrude), **1.54(meshloom, 미충족)**; L3 2.08, 2.35

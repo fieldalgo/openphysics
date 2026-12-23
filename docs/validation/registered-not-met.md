@@ -2179,6 +2179,13 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** "The post hoc step check catches it."
   - **Impact:** 3D explicit dynamics (`mechanics.explicit_dynamics3d`): not established: "K12, the step taken as 0.9 dt_est without dividing the median interval"
 
+### [mechanics_cohesive2d.md](../packages/simcase/mechanics_cohesive2d.md)
+
+- **Item** ([Validation](../packages/simcase/mechanics_cohesive2d.md#validation)): Check: D1; Case: the same, both sizes; Threshold: the error at 0.125 mm no larger than at 0.25 mm; Measured: **registered, not met**: 4.74 % > 4.03 %
+  - **Cause:** "where the crack has only begun to grow"
+  - **Next action:** not documented
+  - **Impact:** Delamination of a 2D interface (`mechanics.cohesive2d`): not established: "the error at 0.125 mm no larger than at 0.25 mm"
+
 ### [mechanics_thermoelastic3d.md](../packages/simcase/mechanics_thermoelastic3d.md)
 
 - **Item** ([Ten-node tetrahedra (element_order 2)](../packages/simcase/mechanics_thermoelastic3d.md#ten-node-tetrahedra-element_order-2)): Check: ; Gate: slope e_σ ≥ 1.7; Measured: L1 2.08 (extrude), **1.54 (meshloom, not met)**; L3 2.08, 2.35
