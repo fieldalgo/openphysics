@@ -1687,7 +1687,7 @@ every later run in that order is written without its map, even one whose smaller
 Keep writes only the runs the question named without maps: if they changed meanwhile (another run
 shown, a run added), Save asks again with the new runs.
 Those runs are written in the values-only form of `thermal-steady3d-run-v1` (`"maps":"not kept"` and
-the counts of the map; values, document and mesh unchanged), so no format changes. The notice says which
+the counts of the map; values, document, mesh and the run's warnings unchanged), so no format changes. The notice says which
 runs (*… Via in a layer stack (3D heat) keeps values only for Run 1, without maps.*, or for the session
 file *Maps not kept for Run 1; its temperatures, heat rates and mesh counts were.*); the tab keeps its
 maps. Under the limit nothing is asked and the file is byte for byte as before. Opened again, such a run

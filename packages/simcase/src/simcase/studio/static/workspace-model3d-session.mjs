@@ -94,6 +94,9 @@ export const MOISTURE_RECORD='moisture-transient3d-run-v1';
 export const MOISTURE_KIND='moisture.transient3d';
 export const HYGROTHERMAL_RECORD='mechanics-hygrothermal3d-run-v1';
 export const HYGROTHERMAL_KIND='mechanics.hygrothermal3d';
+// natural frequencies under a static load
+export const PRESTRESSED_RECORD='mechanics-prestressed-modes3d-run-v1';
+export const PRESTRESSED_KIND='mechanics.prestressed_modes3d';
 // a periodic cell's effective stiffness and conductivity
 export const CELL_STIFFNESS_RECORD='mechanics-homogenization3d-run-v1';
 export const CELL_STIFFNESS_KIND='mechanics.homogenization3d';
@@ -151,6 +154,8 @@ const KIND_TABLE=Object.freeze([
  // every kept stored time's fields, per surface node and per surface triangle
  {kind:MOISTURE_KIND,record:MOISTURE_RECORD,version:2,fields:['time_node_fields','time_triangle_fields'],heat:false},
  {kind:HYGROTHERMAL_KIND,record:HYGROTHERMAL_RECORD,version:2,fields:['time_node_fields','time_triangle_fields'],heat:false},
+ // every mode's shape per surface node, and the static state: u per surface node, the stresses per surface triangle
+ {kind:PRESTRESSED_KIND,record:PRESTRESSED_RECORD,version:2,fields:['mode_shapes','static_displacement','static_von_mises_stress',...['xx','yy','zz','xy','yz','xz'].map(c=>`static_stress_${c}`)],heat:false},
  // every unit load's fields, per surface node and per surface triangle
  {kind:CELL_STIFFNESS_KIND,record:CELL_STIFFNESS_RECORD,version:2,fields:['case_node_fields','case_triangle_fields'],heat:false},
  {kind:CELL_CONDUCTIVITY_KIND,record:CELL_CONDUCTIVITY_RECORD,version:2,fields:['case_node_fields','case_triangle_fields'],heat:false},
