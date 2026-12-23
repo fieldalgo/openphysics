@@ -2790,12 +2790,23 @@ electrode in time.
 - **Balance.** "inward currents sum to S A/m; relative charge balance R", the relative balance from the summary.
 - **In time.** The slider steps through every solved time. State 0 is the initial state: its rows read — and its values "initial state: nothing solved yet". The history draws each boundary's inward current against time.
   - The rows, the values and the balance are kept at every time; the fields at most at 101 instants, and at as many
-    as fit 8 MB with the rows at every time (evenly spaced, the first and the last included). With fewer, the record
-    lists them (`steps.fields_at`) and the slider says "fields kept at N of M instants; the rows and values have every
-    instant".
+    as fit 8 MB with the rows at every time. With fewer, the record lists them (`steps.fields_at`) and the slider says
+    "fields kept at N of M instants; the rows and values have every instant". The kept instants are the last, the
+    first solved time (t₁) and, from three kept on, the initial state, with the rest evenly spaced between t₁ and the
+    last. t₁ is kept because the first step is the one the engine restarts and checks, and a first step much longer
+    than the next can hold a field's extreme there. The initial state is kept because a species that only falls, or
+    only rises, has its extreme there.
+  - With `steps.fields_at` the colour range is over the kept instants, and the line under the map says "Colour range
+    over the N kept instants" (**Colour range** offers "over the N kept instants"). This is the shell's, for every 2D
+    page whose record lists `steps.fields_at`.
   - At a time without fields the map is empty and says "the fields of this instant were not kept"; the probe reads
     the same. The rows, values and balance are that time's own. The map keeps the last shown map's colour range, zoom
-    and pan, and field, so stepping back to a time with fields does not jump.
+    and pan, and field, so stepping back to a time with fields does not jump. With **Colour range → at this instant**
+    the line names the instant the range comes from: "Colour range of instant k, t = … s, the last shown with fields:
+    … to …".
+  - Where a field has no value at the shown instant (φ and φ₁ at t = 0) and the range is at this instant, there is no
+    range: the line says "Colour range at this instant: none (φ has no value at this instant)" and the colour bar
+    reads —.
   - A run whose fields fit at every time has no such list, and its record is as before.
 - **The engine's reports.** When the kind's summary has them:
   - the values of each state add the rounding floor of each current row over its scale, per row and per porous
@@ -2804,7 +2815,15 @@ electrode in time.
   - the values of the first solved time (t₁) add the first step's reports. "First time step" is shown when the step
     stopped from the initial state and was solved again from the steady start, followed by the first attempt's
     reason in the engine's words (`first_attempt`). "First step checked against two half steps" reads yes or no
-    (`first_step_halved`).
+    (`first_step_halved`). Beside it, "Steps checked against two half steps" lists the steps that were, as "step k
+    (to t = … s)", or "none" (`halved_steps`, when the summary has it), and "Which steps are checked against two half
+    steps" states the engine's rule:
+    - the first step, when it was restarted, or when a species fell at a free node (one where its concentration is
+      not prescribed) by more than half of its largest initial value;
+    - a later step, when it is longer than twice the reference step (the first step, then the last later step that
+      was checked; exactly twice is not checked), or when a species fell by the same rule measured from the step's
+      start;
+    - no other step is checked, so a step with more than one solution among them is not detected.
 
   A summary without these keys (an earlier engine) shows the values as before.
 - **Warnings** are listed in the kind's words, each at the row of the kind's path:
@@ -2820,7 +2839,8 @@ electrode in time.
 - **A solve that does not converge** is refused with `E-SOLVE-STOPPED` at the physics entry, in the engine's words.
   A transient run's first step is refused in the same way, with the engine's reason and its next step:
   - a restarted first step that reached a clearly negative concentration, or that the same interval in two half
-    steps does not reproduce: "take smaller first steps: put the first study time closer to 0";
+    steps does not reproduce: the kind's "take smaller steps throughout the study, or refine the steps where the
+    current changes (a small first step alone does not help when the next step is long)";
   - an accepted state above 1e10 in a driven document: the rounding advice (measure the potentials from a nearby
     level, or ask for a larger current);
   - a first step that stopped from both starts.

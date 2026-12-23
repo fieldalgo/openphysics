@@ -23,10 +23,14 @@
 //      slider at t1 shows "First time step" and "First step checked against two half steps" among the values, and
 //      I-FIRST-STEP-RESTARTED marks the physics entry's row and is listed at that instant (not at t2).
 //  B21 the accelerating cell at U - 0.4 V with one 10 s step: refused, the physics entry's row selected, in the kind's
-//      words with "take smaller first steps"; no run is kept.
+//      words with its next step; no run is kept.
+// After review (post hoc): B20 also reads the steps checked against two half steps ("step 1 (to t = 0.25 s)") and the
+// engine's rule beside the first step's rows; B21's next step is the kind's own (simcase.electrochemistry2d's
+// NEXT_STEPS, read through Python: $PYTHON, else python), and the page shows the route's refusal word for word.
 // It writes report.json and screenshots to out-dir and exits non-zero if a check fails. B=10,11,12,13,20,21 runs a
 // subset.
 import {createRequire} from 'node:module';
+import {execFileSync} from 'node:child_process';
 import {mkdir, readFile, writeFile} from 'node:fs/promises';
 import {join} from 'node:path';
 
@@ -42,13 +46,19 @@ const record = (name, ok, detail) => { report.checks[name] = {ok, ...detail}; if
 const settle = (page, ms = 250) => page.waitForTimeout(ms);
 const VIEWPORTS = [{name: '1440', viewport: {width: 1440, height: 900}}, {name: '390', viewport: {width: 390, height: 844}}];
 const GREY = [0xd1, 0xd5, 0xdb];
+/** The kind's words, from the kind (not retyped): its next steps and the page adapter's rule of the checked steps. */
+const KIND = JSON.parse(execFileSync(process.env.PYTHON || 'python', ['-c',
+  'import json; from simcase.electrochemistry2d import NEXT_STEPS; from simcase.studio import physics2d_electrochem as A; '
+  + 'print(json.dumps({"next": NEXT_STEPS, "rule": A.JUDGING_RULE, "judged": A.JUDGED_ROW, "rule_row": A.RULE_ROW}))'],
+  {encoding: 'utf8'}));
 
 async function openPage(browser, viewport) {
   const page = await browser.newPage({viewport, acceptDownloads: true});
   const seen = {console: [], pageErrors: [], records: []};
   page.on('console', m => { if (m.type() === 'error') seen.console.push(m.text()); });
   page.on('pageerror', e => seen.pageErrors.push(String(e)));
-  page.on('response', async r => { if (/\/api\/physics2d\/runs\/[^/]+\/record$/.test(r.url())) seen.records.push(await r.json()); });
+  page.on('response', async r => { if (/\/api\/physics2d\/runs\/[^/]+\/record$/.test(r.url())) seen.records.push(await r.json());
+    else if (/\/api\/physics2d\/runs\/[^/]+$/.test(r.url())) { const j = await r.json().catch(() => null); if (j?.error) seen.error = j.error; } });
   await page.addInitScript(() => {
     window.__csp = []; document.addEventListener('securitypolicyviolation', e => window.__csp.push(e.violatedDirective + ' ' + e.blockedURI));
   });
@@ -256,7 +266,7 @@ async function b20(browser, v) {
   await focusSlider(page); await page.keyboard.press('Home'); await page.keyboard.press('ArrowRight'); await settle(page, 500);
   const d = {label: await page.textContent('[data-p2d-time-label]'), values: await valueLabels(page), warned: await warnedRow(page),
     here: await hereCodes(page)};
-  d.firstStep = await page.$$eval('[data-p2d-values] tr', rs => rs.filter(r => /^First /.test(r.children[0].textContent)).map(r => [...r.children].map(c => c.textContent)));
+  d.firstStep = await page.$$eval('[data-p2d-values] tr', rs => rs.filter(r => /^(First |Steps checked|Which steps)/.test(r.children[0].textContent)).map(r => [...r.children].map(c => c.textContent)));
   await page.screenshot({path: join(out, `b20-${v.name}.png`), fullPage: true});
   await focusSlider(page); await page.keyboard.press('ArrowRight'); await settle(page, 500);
   d.later = {label: await page.textContent('[data-p2d-time-label]'), values: await valueLabels(page), here: await hereCodes(page)};
@@ -265,6 +275,8 @@ async function b20(browser, v) {
     d.values.includes('First step checked against two half steps') &&
     d.firstStep.some(([l, t]) => l === 'First time step' && t.includes('; the first attempt: Factor is exactly singular')) &&
     d.firstStep.some(([l, t]) => l === 'First step checked against two half steps' && t === 'yes') &&
+    d.firstStep.some(([l, t]) => l === KIND.judged && t === 'step 1 (to t = 0.25 s)') &&
+    d.firstStep.some(([l, t]) => l === KIND.rule_row && t === KIND.rule) &&
     (d.warned ?? '').includes('I-FIRST-STEP-RESTARTED') && d.here.join() === 'I-FIRST-STEP-RESTARTED' &&
     /^t = 0\.5 s/.test(d.later.label) && !d.later.values.includes('First time step') && !d.later.here.length &&
     d.noScroll && !seen.pageErrors.length && !seen.console.length;
@@ -280,8 +292,9 @@ async function b21(browser, v) {
     selected: await page.$eval('#tree [aria-selected="true"]', r => r.dataset.p2dSelect).catch(() => null),
     noRun: await page.$('[data-p2d-canvas]') === null, records: seen.records.length, noScroll: await noScroll(page)};
   await page.screenshot({path: join(out, `b21-${v.name}.png`), fullPage: true});
-  const ok = (d.refused ?? '').includes('two half steps does not reproduce, which is refused') &&
-    (d.refused ?? '').endsWith('Next step: take smaller first steps: put the first study time closer to 0') &&
+  d.routeDetail = seen.error?.detail ?? null;
+  const ok = (d.refused ?? '').includes('two half steps does not reproduce (the step is too coarse, or has more than one solution), which is refused') &&
+    (d.refused ?? '').endsWith(KIND.next['step-halving']) && !!d.routeDetail && d.refused.includes(d.routeDetail) &&
     d.selected === 'type' && d.noRun && d.records === 0 && d.noScroll && !seen.pageErrors.length;
   record(`B21 accelerating cell refused ${v.name}`, ok, {...d, pageErrors: seen.pageErrors});
   await page.close();

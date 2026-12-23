@@ -2224,12 +2224,23 @@ Haswell, Sandybridge, Nehalem, Prescott 커널에서 맞지 않습니다(최대 
 - **수지.** "inward currents sum to S A/m; relative charge balance R"(들어오는 전류의 합과 상대 전하 수지). 상대 수지는 요약의 값입니다.
 - **시간에 따라.** 슬라이더가 푼 모든 시각을 넘깁니다. 상태 0은 초기 상태입니다: 그 행은 —이고, 값은 "initial state: nothing solved yet"(초기 상태: 아직 풀지 않음)입니다. 이력은 경계마다 들어오는 전류를 시간에 대해 그립니다.
   - 행, 값, 수지는 모든 시각에 남깁니다. 장은 많아야 101개 순간, 그리고 모든 시각의 행과 함께 8 MB에 드는 만큼만
-    남깁니다(고르게, 처음과 끝을 넣어). 그보다 적으면 기록이 그 순간을 나열하고(`steps.fields_at`), 슬라이더 곁에
+    남깁니다. 그보다 적으면 기록이 그 순간을 나열하고(`steps.fields_at`), 슬라이더 곁에
     "fields kept at N of M instants; the rows and values have every instant"(장은 M개 순간 중 N개만 남김; 행과 값은 모든
-    순간)라고 씁니다.
+    순간)라고 씁니다. 남기는 순간은 마지막, 처음 푼 시각(t₁), 그리고 셋 이상 남길 때 초기 상태이고, 나머지는 t₁과
+    마지막 사이에 고르게 둡니다. t₁을 남기는 까닭은 엔진이 다시 풀고 견주는 걸음이 첫 걸음이고, 다음 걸음보다 훨씬 긴
+    첫 걸음은 장의 극값을 그곳에 가질 수 있기 때문입니다. 초기 상태를 남기는 까닭은 줄기만 하거나 늘기만 하는 화학종의
+    극값이 그곳에 있기 때문입니다.
+  - `steps.fields_at`이 있으면 색 범위는 남긴 순간에 걸치고, 지도 아래 줄은 "Colour range over the N kept
+    instants"(남긴 N개 순간 전체의 색 범위)라고 적습니다(**Colour range**도 "over the N kept instants"를 보입니다). 이것은
+    셸의 것이어서, 기록이 `steps.fields_at`을 나열하는 모든 2D 화면에 같습니다.
   - 장이 없는 시각에서 지도는 비어 있고 "the fields of this instant were not kept"(이 순간의 장은 남기지 않았습니다)라고
     말하며, 탐침도 그렇게 읽습니다. 행, 값, 수지는 그 시각의 것입니다. 지도는 마지막으로 보인 지도의 색 범위, 확대와
-    이동, 장을 그대로 두므로, 장이 있는 시각으로 돌아가도 튀지 않습니다.
+    이동, 장을 그대로 두므로, 장이 있는 시각으로 돌아가도 튀지 않습니다. **Colour range → at this instant**이면 그
+    줄이 범위가 온 순간을 적습니다: "Colour range of instant k, t = … s, the last shown with fields: … to …"(장이 있는
+    마지막으로 보인 k번째 순간(t = … s)의 색 범위).
+  - 보이는 순간에 장의 값이 없고(t = 0의 φ와 φ₁) 범위가 이 순간이면 범위가 없습니다: 줄은 "Colour range at this
+    instant: none (φ has no value at this instant)"(이 순간의 색 범위: 없음(φ: 이 순간에는 값이 없음))라고 적고, 색
+    막대는 —를 읽습니다.
   - 장이 모든 시각에 드는 실행에는 그런 목록이 없고, 기록은 예전과 같습니다.
 - **엔진의 보고.** 종류의 요약에 있으면:
   - 상태마다 값에 전류 행마다, 그리고 다공 전극마다 반올림 바닥을 그 척도로 나눈 값이 더해집니다("Rounding floor over
@@ -2238,6 +2249,14 @@ Haswell, Sandybridge, Nehalem, Prescott 커널에서 맞지 않습니다(최대 
   - 처음 푼 시각(t₁)의 값에 첫 걸음의 보고가 더해집니다. 첫 걸음이 초기 상태에서 멈춰 정상 시작에서 다시 풀렸으면
     "First time step"(첫 시간 걸음)이 나오고, 이어서 첫 시도가 멈춘 까닭이 엔진의 말로(`first_attempt`) 나옵니다.
     "First step checked against two half steps"(첫 걸음을 반 걸음 둘과 견주었는지)는 yes나 no입니다(`first_step_halved`).
+    그 곁에 "Steps checked against two half steps"(반 걸음 둘과 견준 걸음)가 견준 걸음을 "step k (to t = … s)"로, 없으면
+    "none"으로 나열하고(요약에 `halved_steps`가 있을 때), "Which steps are checked against two half steps"(어느 걸음을
+    견주는지)가 엔진의 규칙을 적습니다:
+    - 첫 걸음은 다시 풀렸을 때, 또는 어떤 화학종이 자유 마디(그 농도를 지정하지 않은 마디)에서 가장 큰 초기값의
+      절반보다 많이 줄었을 때;
+    - 뒤 걸음은 기준 걸음(첫 걸음, 그 뒤로는 마지막으로 견준 뒤 걸음)의 두 배보다 길 때(정확히 두 배는 견주지 않음),
+      또는 걸음의 시작에서 잰 같은 규칙으로 화학종이 줄었을 때;
+    - 다른 걸음은 견주지 않으므로, 그 가운데 해가 여럿인 걸음은 찾지 못합니다.
 
   이 키가 없는 요약(앞선 엔진)은 값을 예전처럼 보입니다.
 - **경고**는 종류의 말로, 종류의 경로가 가리키는 행에 나옵니다:
@@ -2252,8 +2271,10 @@ Haswell, Sandybridge, Nehalem, Prescott 커널에서 맞지 않습니다(최대 
   관한 것이지만, 그 경고는 종류가 가리키는 전극이나 화학종에 남습니다.
 - **수렴하지 않는 풀이**는 물리 항목에서 `E-SOLVE-STOPPED`로, 엔진의 말로 거부됩니다. 시간 실행의 첫 걸음도 같은 식으로,
   엔진의 까닭과 다음 단계와 함께 거부됩니다:
-  - 다시 시작한 첫 걸음이 분명히 음인 농도에 닿았거나, 같은 구간을 반 걸음 둘로 푼 것이 그것을 재현하지 않으면: "take
-    smaller first steps: put the first study time closer to 0"(첫 걸음을 줄이라: 첫 해석 시간을 0에 가깝게);
+  - 다시 시작한 첫 걸음이 분명히 음인 농도에 닿았거나, 같은 구간을 반 걸음 둘로 푼 것이 그것을 재현하지 않으면: 종류의
+    "take smaller steps throughout the study, or refine the steps where the current changes (a small first step alone
+    does not help when the next step is long)"(해석 전체에서 걸음을 줄이거나, 전류가 바뀌는 곳의 걸음을 잘게 나누라;
+    다음 걸음이 길면 작은 첫 걸음만으로는 도움이 되지 않음);
   - 전류를 모는 문서에서 받아들인 상태가 1e10을 넘으면: 반올림 조언(가까운 수준에서 전위를 재거나, 더 큰 전류를
     요청);
   - 두 시작 모두에서 멈춘 첫 걸음.
