@@ -294,15 +294,17 @@ runs `tools/studio_browser/model3d_builder_browser.mjs` (the 3D model in the wor
 and the recorded W14 times, 34 to 35 s), after the faces check whatever its result: no job ran them
 before, and the server's answers had changed under both unseen. Since 2026-12-04 it also runs
 `model3d_recovery_browser.mjs` (the 3D model in browser recovery: RC6, RC7, RC9, RC10; 22 to 23 s).
-Each of the four steps starts its own Studio server on its own port (8765, 8766, 8767, 8768), fails if
+Since 2026-12-23 it also runs `open_document_browser.mjs` (bare JSON documents opened with File › Open and run;
+14 checks, 25 s).
+Each of the five steps starts its own Studio server on its own port (8765 to 8769), fails if
 that port already answers before it starts the server or if the server exits while it waits, and stops
 and waits for its server when it ends, so no server can answer for another step; the job's artifact
-keeps the four output folders. To run them
+keeps the five output folders. To run them
 locally, from the repository root:
 `(cd tools/studio_browser && npm ci && npx playwright install chromium)`, then
 `python -m simcase.studio --no-browser --port 8765 &` and
 `node tools/studio_browser/model3d_faces_browser.mjs http://127.0.0.1:8765 out-dir` (or
-`model3d_builder_browser.mjs`, `model3d_heat_browser.mjs` or `model3d_recovery_browser.mjs` against a fresh server).
+`model3d_builder_browser.mjs`, `model3d_heat_browser.mjs`, `model3d_recovery_browser.mjs` or `open_document_browser.mjs` against a fresh server).
 
 **Main-only jobs, one definition.** The jobs main pushes and manual dispatch run and pull requests
 do not are written only in `.github/workflows/main-only.yml` (`on: workflow_call`). `validate.yml`
