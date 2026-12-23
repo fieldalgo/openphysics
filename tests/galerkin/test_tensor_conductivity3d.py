@@ -1,0 +1,180 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+"""A (3, 3) thermal conductivity in the 3D heat solves, against closed forms and the scalar solve.
+
+Registered before the implementation (2026-12-23): F1 k I is k (1e-12); F2 a linear field and its flux -K g; F3 a
+closed form on rotated material axes, L2 at 16 cells <= 1 % and order >= 1.9 from 16 to 32; F8 the refusals. The
+independent assembly (F6) is in ``test_crosscheck_skfem_tensor_conductivity3d.py``. That a scalar conductivity gives
+the arrays of before bit for bit (F0) was measured across the change."""
+import numpy as np
+import pytest
+
+from galerkin.anisotropic_material import principal_tensor
+from galerkin.mesh3d import box_mesh
+from galerkin.thermal import ThermalConductivityModel
+from galerkin.thermal3d import solve_steady_heat_3d
+from galerkin.transient_heat3d import solve_transient_heat_3d
+from tensor_conductivity3d_cases import AXES, PRINCIPAL, TENSOR, face, harmonic, l2_error, outer, two_regions
+
+
+def close(got, want, tolerance):
+    assert np.max(np.abs(got - want)) <= tolerance * np.max(np.abs(want))
+
+
+def test_f1_a_scalar_times_the_identity_is_the_scalar():
+    mesh = two_regions(6)
+    k = {"a": 400.0, "b": 0.4}
+    data = dict(prescribed_temperature=face(mesh, 2, 0.0, 300.0), heat_source_density={"a": 1e4, "b": 0.0},
+                convection={"z1": (20.0, 350.0)}, inward_heat_flux={"x0": 100.0})
+    plain = solve_steady_heat_3d(mesh, thermal_conductivity=k, **data)
+    for tensor in ({n: v * np.eye(3) for n, v in k.items()}, {"a": 400.0, "b": (0.4 * np.eye(3)).tolist()}):
+        got = solve_steady_heat_3d(mesh, thermal_conductivity=tensor, **data)
+        close(got.temperature, plain.temperature, 1e-12)
+        close(got.heat_flux, plain.heat_flux, 1e-12)
+        close(got.reaction_heat_rate, plain.reaction_heat_rate, 1e-12)
+        assert got.thermal_conductivity.shape == (mesh.num_tets, 3, 3)
+    data = {**data, "time": [0.0, 1.0, 5.0], "initial_temperature": np.full(mesh.num_nodes, 300.0),
+            "volumetric_heat_capacity": {"a": 3e4, "b": 2e4}}
+    plain = solve_transient_heat_3d(mesh, thermal_conductivity=k, **data)
+    got = solve_transient_heat_3d(mesh, thermal_conductivity={n: v * np.eye(3) for n, v in k.items()}, **data)
+    close(got.temperature, plain.temperature, 1e-12)
+
+
+def test_f2_a_linear_field_has_the_flux_of_the_rotated_tensor():
+    mesh, gradient = box_mesh(1.0, 1.0, 1.0, 5, 4, 3), np.array([3.0, -2.0, 5.0])
+    result = solve_steady_heat_3d(mesh, thermal_conductivity=TENSOR, prescribed_temperature=outer(mesh, lambda x: 300 + x @ gradient))
+    close(result.temperature, 300 + mesh.nodes @ gradient, 1e-12)
+    close(result.heat_flux, np.broadcast_to(-TENSOR @ gradient, (mesh.num_tets, 3)), 1e-11)
+    assert np.linalg.norm(np.cross(TENSOR @ gradient, gradient)) > 1      # the flux is not along the gradient
+
+
+@pytest.mark.parametrize("preconditioner", ["diagonal", "amg"])
+def test_f3_the_closed_form_on_rotated_axes(preconditioner):
+    if preconditioner == "amg":
+        pytest.importorskip("pyamg")
+    errors = {}
+    for n in (8, 16, 32):
+        mesh = box_mesh(1.0, 1.0, 1.0, n, n, n)
+        result = solve_steady_heat_3d(mesh, thermal_conductivity=TENSOR, prescribed_temperature=outer(mesh, harmonic),
+                                      preconditioner=preconditioner)
+        errors[n] = l2_error(mesh, result.temperature, harmonic)
+    assert errors[16] <= 0.01, errors
+    assert np.log2(errors[16] / errors[32]) >= 1.9, errors
+
+
+def test_a_strong_contrast_of_axes_keeps_the_balance():
+    mesh = two_regions(8)
+    k = {"a": principal_tensor(principal_values=(1e3, 1e3, 1e-1), orientation=AXES), "b": 0.2}
+    result = solve_steady_heat_3d(mesh, thermal_conductivity=k, prescribed_temperature=face(mesh, 2, 0.0, 300.0),
+                                  heat_source_density=1e3, convection={"z1": (10.0, 290.0)})
+    assert result.relative_conservation_residual <= 1e-10
+    assert np.isclose(result.generated_heat_rate.sum() + result.reaction_heat_rate.sum(),
+                      result.outward_convective_heat_rate.sum(), rtol=1e-9)
+
+
+def test_principal_tensor():
+    np.testing.assert_array_equal(principal_tensor(principal_values=PRINCIPAL), np.diag(PRINCIPAL))
+    for value, axis in zip(PRINCIPAL, AXES.T):
+        np.testing.assert_allclose(TENSOR @ axis, value * axis, rtol=0, atol=1e-14)
+    np.testing.assert_array_equal(TENSOR, TENSOR.T)
+    for values, axes, words in (((1, 2), None, "three values"), ((1, 0, 2), None, "> 0"), ((1, -1, 2), None, "> 0"),
+                                ((1, 2, 3), np.eye(3)[::-1], "left-handed"), ((1, 2, 3), 2 * np.eye(3), "orthogonal")):
+        with pytest.raises(ValueError, match=words):
+            principal_tensor(principal_values=values, orientation=axes)
+    for value in ("1 W/(m K)", ["1 W/(m K)", "2 W/(m K)", "3 W/(m K)"]):
+        with pytest.raises(TypeError, match="principal_values"):
+            principal_tensor(principal_values=value)
+
+
+BAD = {"shape": (np.ones((2, 3)), r"shape \(3, 3\)"), "asymmetric": (np.eye(3) + 1e-9 * np.eye(3, k=1), "symmetric: entry"),
+       "indefinite": (np.diag([1.0, 1.0, -1.0]), "positive definite"), "singular": (np.diag([1.0, 1.0, 0.0]), "positive definite"),
+       "infinite": (np.diag([1.0, np.inf, 1.0]), "finite|real"), "nan": (np.diag([1.0, np.nan, 1.0]), "finite|real")}
+
+
+def solves(mesh):
+    fixed = face(mesh, 2, 0.0, 300.0)
+    return (lambda k, **more: solve_steady_heat_3d(mesh, thermal_conductivity=k, prescribed_temperature=fixed, **more),
+            lambda k, **more: solve_transient_heat_3d(
+                mesh, thermal_conductivity=k, prescribed_temperature=fixed, volumetric_heat_capacity=1e6, time=[0.0, 1.0],
+                initial_temperature=np.full(mesh.num_nodes, 300.0), **more))
+
+
+@pytest.mark.parametrize("case", BAD)
+def test_f8_a_wrong_tensor_is_refused_by_name(case):
+    value, words = BAD[case]
+    for solve in solves(two_regions(2)):
+        with pytest.raises(ValueError, match=words):
+            solve(value)
+        with pytest.raises(ValueError, match=rf"(?s)thermal_conductivity\['b'\].*({words})"):
+            solve({"a": 1.0, "b": value})
+        with pytest.raises(ValueError, match="missing"):
+            solve({"a": np.eye(3)})
+        with pytest.raises(ValueError, match=r"thermal_conductivity\['a'\] must be > 0"):
+            solve({"a": 0.0, "b": np.eye(3)})
+
+
+def test_f8_what_a_tensor_is_not_taken_with():
+    mesh = two_regions(2)
+    steady, transient = solves(mesh)
+    model = ThermalConductivityModel(evaluate=lambda t: 1.0 + 1e-3 * (t - 300.0), temperature_range=(100.0, 1000.0))
+    contact = {("x0", "x1"): 1.0}
+    for name, more in {"element_order=2": {"element_order": 2}, "motion": {"motion": object()}, "radiation": {"radiation": {"z1": (0.5, 300.0)}},
+                       "thermal_contact_conductance": {"thermal_contact_conductance": contact},
+                       "natural_convection": {"natural_convection": {"z1": (1.0, 300.0)}},
+                       "enclosure_radiation": {"enclosure_radiation": {"z1": (0.5, 300.0)}}}.items():
+        with pytest.raises(ValueError, match=f"tensor thermal_conductivity is not taken with {name}"):
+            steady(TENSOR, **more)
+    for name, more in {"thermal_contact_conductance": {"thermal_contact_conductance": contact}, "radiation": {"radiation": {"z1": (0.5, 300.0)}},
+                       "interval_iteration": {"interval_iteration": lambda *a: None}}.items():
+        with pytest.raises(ValueError, match=f"tensor thermal_conductivity is not taken with {name}"):
+            transient(TENSOR, **more)
+    for solve in (steady, transient):
+        with pytest.raises(ValueError, match="ThermalConductivityModel in another region"):
+            solve({"a": TENSOR, "b": model})
+
+
+@pytest.mark.parametrize("library", ["jax", "torch"])
+def test_f8_a_tensor_carries_no_derivative(library):
+    if library == "jax":
+        live = pytest.importorskip("jax.numpy").asarray
+    else:
+        live = pytest.importorskip("torch").tensor
+    mesh = two_regions(2)
+    steady, transient = solves(mesh)
+    for solve in (steady, transient):
+        with pytest.raises(TypeError, match="thermal_conductivity"):
+            solve(live(TENSOR.tolist()))
+        with pytest.raises(TypeError, match="heat_source_density"):
+            solve(TENSOR, heat_source_density=live(1.0))
+
+
+def test_f8_solves_that_take_scalars_refuse_a_tensor():
+    from galerkin.adaptive3d import solve_steady_heat_adaptive_3d
+    from galerkin.hexahedra import box_hex_mesh, solve_steady_heat_hex_3d
+    from galerkin.induction_heating3d import solve_steady_induction_heat_3d, solve_steady_temperature_induction_heat_3d
+    from galerkin.reduced_basis import AffineSteadyHeat
+    from galerkin.steady_joule_heat3d import solve_steady_temperature_joule_heat_3d
+    from galerkin.transient_joule_heat3d import solve_transient_joule_heat_3d
+    mesh = two_regions(2)
+    fixed, everywhere = face(mesh, 2, 0.0, 300.0), np.full(mesh.num_nodes, 300.0)
+    calls = {
+        "adaptive": lambda: solve_steady_heat_adaptive_3d(box_mesh(1.0, 1.0, 1.0, 2, 2, 2), thermal_conductivity=TENSOR, prescribed_temperature={"z0": 300.0}),
+        "hexahedra": lambda: solve_steady_heat_hex_3d(box_hex_mesh(*[[0.0, 0.5, 1.0]] * 3), thermal_conductivity=TENSOR,
+                                                      prescribed_temperature={"z0": 300.0}),
+        "induction": lambda: solve_steady_induction_heat_3d(mesh, eddy_current_result=None, electrical_conductivity=1.0,
+                                                            thermal_conductivity=TENSOR, prescribed_temperature=fixed),
+        "coupled induction": lambda: solve_steady_temperature_induction_heat_3d(
+            mesh, frequency=50.0, electrical_conductivity=1.0, thermal_conductivity=TENSOR, prescribed_temperature=fixed,
+            initial_temperature=300.0, temperature_tolerance=1e-6),
+        "reduced basis": lambda: AffineSteadyHeat(mesh, thermal_conductivity={"a": TENSOR, "b": (1.0, 2.0)}, prescribed_temperature=fixed),
+        "joule": lambda: solve_steady_temperature_joule_heat_3d(
+            mesh, electrical_conductivity=1.0, prescribed_electric_potential={**face(mesh, 0, 0.0, 0.0), **face(mesh, 0, 1.0, 1.0)},
+            thermal_conductivity=TENSOR, prescribed_temperature=fixed, initial_temperature=300.0, temperature_tolerance=1e-6),
+        "transient joule": lambda: solve_transient_joule_heat_3d(
+            mesh, electrical_conductivity=1.0, prescribed_electric_potential={**face(mesh, 0, 0.0, 0.0), **face(mesh, 0, 1.0, 1.0)},
+            thermal_conductivity=TENSOR, volumetric_heat_capacity=1e6, time=[0.0, 1.0], initial_temperature=everywhere, temperature_tolerance=1e-6,
+            prescribed_temperature=fixed)}
+    for name, call in calls.items():
+        with pytest.raises((ValueError, TypeError), match="thermal_conductivity") as caught:
+            call()
+        assert "unexpected keyword" not in str(caught.value) and "missing" not in str(caught.value), (name, caught.value)

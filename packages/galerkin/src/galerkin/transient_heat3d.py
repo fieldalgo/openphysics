@@ -10,6 +10,7 @@ import numpy as np
 
 from ._public import ResultSurface, refuse_text
 from ._radiation import RadiationNewtonError
+from ._tetra_materials import has_tensor, refuse_with_tensor
 from ._radiation3d import integrate_radiating as _integrate_radiating
 from ._radiation3d import bound_radiation as _bound_radiation
 from ._radiation3d import surface_radiation_3d as _surface_radiation_3d
@@ -87,7 +88,11 @@ def solve_transient_heat_3d(mesh, *, thermal_conductivity, volumetric_heat_capac
 
     Conductivity (W/(m K)) and volumetric heat capacity (J/(m^3 K)) are positive
     scalars or mappings covering the named regions; the capacity may also be a
-    positive (T,) array, one value per tetrahedron. Time is a strictly
+    positive (T,) array, one value per tetrahedron. The conductivity may also be
+    a symmetric positive definite (3, 3) tensor on the global axes, alone or in the
+    region table beside scalars, with a heat source, inward_heat_flux and convection;
+    thermal contact, radiation, interval_iteration and a conductivity model are
+    refused with it. Time is a strictly
     increasing sequence of at least two finite seconds. Initial temperature
     is a nodal vector in K and matches any fixed exterior-node temperatures.
     Flux and convection use the steady solver's exterior face tags and signs.
@@ -141,6 +146,10 @@ def solve_transient_heat_3d(mesh, *, thermal_conductivity, volumetric_heat_capac
     intervals keep the increment form where the plain solve may refine a stiff interval once (its
     end state rounding above 1e-12 of its heat rates), so the two agree to that rounding.
     """
+    if has_tensor(thermal_conductivity):
+        refuse_with_tensor("solve_transient_heat_3d", {
+            "thermal_contact_conductance": thermal_contact_conductance, "radiation": radiation,
+            "interval_iteration": interval_iteration}, thermal_conductivity)
     if interval_iteration is not None:
         return _iterated(mesh, thermal_conductivity, volumetric_heat_capacity, time, initial_temperature,
                          prescribed_temperature, heat_source_density, inward_heat_flux, convection,
@@ -162,7 +171,7 @@ def solve_transient_heat_3d(mesh, *, thermal_conductivity, volumetric_heat_capac
         mesh, thermal_conductivity=thermal_conductivity, volumetric_heat_capacity=volumetric_heat_capacity,
         time=time, initial_temperature=initial_temperature, prescribed_temperature=prescribed_temperature,
         heat_source_density=heat_source_density, inward_heat_flux=inward_heat_flux, convection=convection,
-        thermal_contact_conductance=thermal_contact_conductance,
+        thermal_contact_conductance=thermal_contact_conductance, tensors=True,
     )
     return TransientHeat3DResult(**fields)
 
