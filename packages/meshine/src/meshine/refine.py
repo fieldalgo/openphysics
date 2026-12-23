@@ -172,7 +172,13 @@ def generate(domain: Domain, boundary_names="outer", *, min_angle: float = 28.0,
                  has more points, or before an insertion would pass it. None disables the point cap.
     on_progress : optional callback receiving the one-based refinement round and actual
                   vertex count before triangulation. The final mesh can omit unused vertices.
-    smooth : Laplacian smoothing sweeps of interior nodes after refinement
+    smooth : Laplacian smoothing sweeps of interior nodes after refinement. A move is kept only where no
+             incident triangle's smallest angle gets worse and no edge stops being conforming Delaunay, so the
+             smoothing changes node positions only (not the node or triangle counts or the connectivity)
+
+    The result is a conforming Delaunay triangulation, with or without smoothing: every interior edge's two
+    opposite angles sum to at most 180 degrees, and every boundary or region-interface edge faces an angle of at
+    most 90 degrees (both up to a relative ``1e-12`` of the cotangents, rounding).
     candidate_order : "stable" (the default) retains input order for equal circumradii, so the
                       mesh does not depend on the CPU's SIMD level;
                       "legacy" (the default before) orders them with NumPy's quicksort, whose
@@ -878,6 +884,10 @@ def _segment_edges(mesh: TriMesh) -> np.ndarray:
 #: an edge is Delaunay when its opposite cotangent (segment) or cotangent sum (interior) is above minus this
 #: fraction of the largest one in the mesh; a right angle's cotangent rounds to ~1e-17
 DELAUNAY_TOLERANCE = 1e-12
+#: the smoothing keeps the mesh conforming Delaunay; the second switch keeps the segment-edge check. Both are True;
+#: they exist for the registered injections (M8) and for comparisons with the smoothing before the change
+_KEEP_DELAUNAY = True
+_CHECK_SEGMENTS = True
 
 
 class _DelaunayEdges:
@@ -897,7 +907,9 @@ class _DelaunayEdges:
         seg_key = segment_edges[:, 0] * (int(self.edges.max(initial=0)) + 1) + segment_edges[:, 1]
         self.segment = np.isin(key, seg_key) | (count == 1)
 
-    def bad_triangles(self, X: np.ndarray) -> np.ndarray:
+    def _values(self, X: np.ndarray):
+        """Per edge: the opposite cotangent sum (interior edges); per triangle corner: the cotangent (segment
+        edges); and the bound below which a value is a violation."""
         p = X[self.T]
         u = p[:, [1, 2, 0]] - p
         v = p[:, [2, 0, 1]] - p
@@ -905,15 +917,34 @@ class _DelaunayEdges:
         with np.errstate(invalid="ignore", divide="ignore"):
             cot = np.einsum("tkd,tkd->tk", u, v) / cross
         cot = np.where(cross > 0, cot, -np.inf)             # an inverted triangle is never Delaunay
-        summed = np.bincount(self.edge_of.ravel(), np.where(np.isfinite(cot), cot, 0.0).ravel(),
-                             minlength=len(self.edges))
         finite = np.isfinite(cot)
+        summed = np.bincount(self.edge_of.ravel(), np.where(finite, cot, 0.0).ravel(), minlength=len(self.edges))
+        summed[np.bincount(self.edge_of.ravel(), ~finite.ravel(), minlength=len(self.edges)) > 0] = -np.inf
         scale = float(np.max(np.abs(cot[finite]))) if finite.any() else 1.0
-        limit = -DELAUNAY_TOLERANCE * scale
+        return summed, cot, -DELAUNAY_TOLERANCE * scale
+
+    def _bad(self, summed, cot, limit, worse_than=None):
         bad_edge = ~self.segment & (summed < limit)
+        bad_corner = self.segment[self.edge_of] & (cot < limit)
+        if worse_than is not None:                          # only values a move makes violate, or violate more
+            bad_edge &= summed < worse_than[0]
+            bad_corner &= cot < worse_than[1]
         bad = bad_edge[self.edge_of].any(axis=1)
-        bad |= (self.segment[self.edge_of] & (cot < limit)).any(axis=1)
+        if _CHECK_SEGMENTS:
+            bad |= bad_corner.any(axis=1)
         return bad
+
+    def bad_triangles(self, X: np.ndarray) -> np.ndarray:
+        """Triangles that touch an edge which is not conforming Delaunay."""
+        return self._bad(*self._values(X))
+
+    def worsened_triangles(self, X_old: np.ndarray, X_new: np.ndarray) -> np.ndarray:
+        """Triangles that touch an edge which violates the condition at ``X_new`` and did not, or violated it
+        less, at ``X_old``. A mesh whose final triangulation already violates it by rounding (near-cocircular
+        points) therefore cannot be made worse there by a move."""
+        summed_old, cot_old, _ = self._values(X_old)
+        summed, cot, limit = self._values(X_new)
+        return self._bad(summed, cot, limit, worse_than=(summed_old, cot_old))
 
 
 def _laplacian_smooth(mesh: TriMesh, fixed: np.ndarray, sweeps: int, omega: float = 0.5,
@@ -949,7 +980,6 @@ def _laplacian_smooth(mesh: TriMesh, fixed: np.ndarray, sweeps: int, omega: floa
     for _ in range(sweeps):
         old = mesh.nodes
         amin_old = tri_min_angle(old)
-        bad_old = delaunay.bad_triangles(old)
         avg = np.zeros_like(old)
         np.add.at(avg, rows, old[cols])
         avg /= deg[:, None]
@@ -960,7 +990,8 @@ def _laplacian_smooth(mesh: TriMesh, fixed: np.ndarray, sweeps: int, omega: floa
             new[allowed] += omega * (avg[allowed] - old[allowed])
             amin_new = tri_min_angle(new)
             worse = amin_new < np.minimum(amin_old, theta)
-            worse |= delaunay.bad_triangles(new) & ~bad_old    # only violations this move creates
+            if _KEEP_DELAUNAY:
+                worse |= delaunay.worsened_triangles(old, new)    # only violations this move creates or deepens
             if not worse.any():
                 break
             allowed[np.unique(T[worse])] = False     # freeze nodes of worsened triangles, retry
