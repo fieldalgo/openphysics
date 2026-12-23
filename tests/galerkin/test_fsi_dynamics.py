@@ -123,3 +123,21 @@ def test_i_rest_stays_at_rest():
     mesh = rectangle_mesh(1.0, 0.2, 4, 2)
     r = solve_st_venant_kirchhoff_dynamic_2d(mesh, **dict(BASE, time=np.linspace(0.0, 0.1, 6)))
     assert np.all(np.asarray(r.kinetic_energy) == 0.0) and np.all(np.asarray(r.strain_energy) == 0.0)
+
+
+@pytest.mark.parametrize("spectral_radius", [None, 1.0, 0.8])
+def test_small_load_moves_the_solid(spectral_radius):
+    """A load whose residual at the start guess lies below the rounding floor must still be solved: a steel strip
+    100 x 0.1 mm under 0.03 Pa, suddenly applied, reaches twice the static Euler-Bernoulli tip deflection at half the
+    first period (an earlier version accepted the start guess and returned exactly zero)."""
+    L, t, E, nu, rho, q = 0.1, 1e-4, 2e11, 0.3, 7850.0, 0.03
+    mesh = rectangle_mesh(L, t, 20, 1)
+    D = E * t ** 3 / (12 * (1 - nu ** 2))
+    w_static = q * L ** 4 / (8 * D)
+    period = 2 * np.pi / (1.8751 ** 2 * np.sqrt(D / (rho * t * L ** 4)))
+    r = solve_st_venant_kirchhoff_dynamic_2d(mesh, youngs_modulus=E, poisson_ratio=nu, mass_density=rho,
+                                             time=np.arange(21) * (period / 2) / 20,
+                                             prescribed_displacement={"left": (0.0, 0.0)},
+                                             body_force_density=(0.0, -q / t), spectral_radius=spectral_radius)
+    tip = r.evaluate([(L, t / 2)])[-1, 0, 1]
+    assert abs(tip / (-2 * w_static) - 1) <= 0.02, tip

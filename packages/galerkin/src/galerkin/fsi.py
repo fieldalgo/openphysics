@@ -563,7 +563,9 @@ class _Newmark:
             history.append(norm)
             if not np.isfinite(norm):
                 break
-            if largest <= max(_DYNAMIC_TOL * forces, rounding):
+            # the rounding floor applies only after one Newton update: a small load whose residual at the start guess
+            # is already below it would otherwise be accepted unsolved, and the solid would not move at all
+            if largest <= _DYNAMIC_TOL * forces or (_it > 0 and largest <= rounding):
                 break
             Je = solid.jacobian(x[solid.dofs])
             K = sp.csr_matrix((Je.ravel(), (self.rows, self.cols)), (self.size, self.size)).tocsc()
@@ -617,7 +619,9 @@ class _Newmark:
             history.append(norm)
             if not np.isfinite(norm):
                 break
-            if largest <= max(_DYNAMIC_TOL * forces, rounding):
+            # the rounding floor applies only after one Newton update: a small load whose residual at the start guess
+            # is already below it would otherwise be accepted unsolved, and the solid would not move at all
+            if largest <= _DYNAMIC_TOL * forces or (_it > 0 and largest <= rounding):
                 break
             Je = solid.jacobian(xm[solid.dofs])
             K = sp.csr_matrix((Je.ravel(), (self.rows, self.cols)), (self.size, self.size)).tocsc()
