@@ -98,8 +98,16 @@ result.save("out")                   # fit.json과, 맞춘 문서 model.json
 
 - **ε, 출력 잡음:** 주어지면 `jacobian.output_noise`. 아니면 문서는 물리 항목들의 `relative_tolerance`
   중 가장 큰 값입니다. 문서에 쓴 값, 없으면 그 kind의 slot 표 기본값(기본값을 밝히지 않은 slot은
-  1e-6)입니다. 그런 허용오차가 없는 kind의 문서(고정 메시의 직접 풀이)는 1e-12입니다. 호출 가능 객체의
-  ε는 기계 엡실론 2.22e-16입니다.
+  1e-6)입니다. 그런 허용오차가 없는 물리 항목은 그 kind가 `DIRECT_KINDS`에 있을 때만 1e-12("a direct
+  solve")입니다: `electric.steady2d`, `joule.steady2d`, `mechanics.elasticity2d`, `mechanics.thermoelastic2d`,
+  `thermal.steady2d`, `thermal.transient2d`, `em.electrostatics2d`, `flow.stokes2d`, `mechanics.frame3d`,
+  `mechanics.plate2d`, 곧 물성이 일정할 때 직접 선형 풀이 한 번(또는 시간 걸음마다 한 번)인 kind입니다. 그 밖의
+  모든 kind는 `ASSUMED_KINDS`에 있고 "an iterative or nonlinear solve with no stated tolerance (assumed
+  1e-6)"라는 말과 함께 1e-6입니다. 시험은 레지스트리의 모든 kind가 둘 중 정확히 하나에 있는지, 직접 kind의 배포
+  예제가 SciPy의 반복·고윳값 풀이, 근 찾기, Newton이나 Picard 반복이라는 이름의 함수에 닿지 않는지 확인합니다.
+  안에 직접 쓴 Newton 반복은 그 검사가 보지 못하고, 온도에 따라 변하는 물성(`thermal.steady2d`의 전도도 표)이
+  있는 직접 kind도 반복합니다. 그런 문서에는 `jacobian.output_noise`를 밝히세요. 호출 가능 객체의 ε는 기계
+  엡실론 2.22e-16입니다.
 - **보폭 h**는 축척한 좌표(각 매개변수 범위의 비율)에서 전진 h = √ε, 중심 h = ε^(1/3)이고, [√eps, 0.1]
   또는 [eps^(1/3), 0.1]로 자릅니다. 호출 가능 객체의 기본값에서는 축척한 상자 위 SciPy의 `2-point`,
   `3-point` 기본 보폭과 같습니다. `jacobian.step`은 h를 직접 정합니다.
