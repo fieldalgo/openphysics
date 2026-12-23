@@ -139,6 +139,29 @@ def test_a_second_replay_uses_the_whole_read_the_first_one_kept(worker, cache):
     assert held(cache) == kept
 
 
+@pytest.mark.parametrize("imports", [1, 2])
+def test_a_document_of_most_of_a_files_solids_reads_the_file_whole(worker, cache, imports):
+    """With only the slot index left (the cache dropped the whole read), one solid of two is read alone; a document
+    of both reads the file once instead of once for each."""
+    text = (ROOT / "tests/simcase/data/cad_step/two_solids.step").read_bytes().decode()
+    listed = cad_replay.step_list("two_solids.step", text)
+    assert listed["ok"] is True and len(listed["solids"]) == 2, listed
+    doc = small_document()
+    entry = doc["files"][0]
+    entry["name"], entry["text"] = "two_solids.step", text
+    entry["sha256"], entry["bytes"] = cad_replay.text_digest(text)
+    doc["commands"] = [{"op": "import", "id": f"import{i}", "file": entry["id"], "body": f"body{i}", "item": s["item"],
+                        "occurrence": s["occurrence"]} for i, s in enumerate(listed["solids"][:imports])]
+    whole = run_worker(worker, doc, cache, budget=600)
+    for path in cache.iterdir():
+        if not path.name.endswith(".slots.json"):
+            path.unlink()
+    assert len(held(cache)) == 1
+    assert run_worker(worker, doc, cache, budget=600) == whole
+    assert len(entries(cache)) == 1
+    assert any(name.endswith(".whole.json") for name in held(cache)) == (imports == 2)
+
+
 @pytest.mark.parametrize("damage", ["entry gone", "entry cut short", "marker of another entry", "marker not JSON",
                                     "marker naming a path"])
 def test_a_damaged_whole_read_is_read_again_with_the_same_reply(worker, cache, damage):
