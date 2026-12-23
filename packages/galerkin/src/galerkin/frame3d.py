@@ -1633,7 +1633,12 @@ class FrameNonlinearResult(ResultSurface):
     load factor solved), "stop_load_factor" or "stop_displacement" (arc length: the last state is on that target),
     "max_steps" (arc length: the step budget ran out first; a warning too when a stop condition was given) or
     "error" (the path of a FrameNonlinearError); critical_points, a tuple of FrameCriticalPoint (arc length only);
-    warnings, a tuple of messages (also issued as RuntimeWarning)."""
+    warnings, a tuple of messages (also issued as RuntimeWarning).
+
+    No warning does not prove the path stayed on one branch: a jump to another branch that is small against the
+    continuous motion of its own step goes undetected, and so does a bifurcation passed on the primary branch (only
+    negative_eigenvalue_count shows it). Under load control take steps small enough that each moves the structure
+    little, or use arc length, before reading a state past a limit point (docs/packages/galerkin/frame3d.md)."""
     UNITS = MappingProxyType({"load_factor": "1", "displacement": "m", "rotation": "rad", "normal_force": "N",
                               "reaction_force": "N", "reaction_moment": "N m", "iteration_count": "1"})
     BASIS = "3d"
