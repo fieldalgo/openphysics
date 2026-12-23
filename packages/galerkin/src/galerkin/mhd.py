@@ -21,7 +21,7 @@ from . import _p2_geometry as _p2
 from . import _stokes_common as _stokes
 from ._mhd_common import (FlowSystem, MhdConvergenceError, PotentialTrace, SpanwiseField, face_table, power_imbalance,
                           read_electrodes, solve_coupled)
-from ._mhd_layers import MhdLayerWarning, count_layers, impermeable, warn_layers
+from ._mhd_layers import MhdLayerWarning, count_layers, impermeable, moves_the_flow, warn_layers
 from ._public import ResultSurface, refuse_text
 from .core.checks import finite_scalar, readonly_copy, real_array, refuse_live
 from .core.triangles import triangle_geometry
@@ -212,8 +212,14 @@ def _solve(mesh, *, mass_density, dynamic_viscosity, electrical_conductivity, ma
     if unknowns > MAX_UNKNOWNS:
         raise ValueError(f"the system has {unknowns} unknowns, above the direct-solve limit of {MAX_UNKNOWNS}")
     layers = _layers(mesh, problem, magnetic_flux_density, conductivity)
-    warn_layers(layers, stacklevel=3)
-    return problem, flow, electric, field, layers, solve_coupled(flow, electric, initial_velocity=start)
+    try:
+        solution = solve_coupled(flow, electric, initial_velocity=start)
+    except (ValueError, MhdConvergenceError):
+        warn_layers(layers, stacklevel=3)
+        raise
+    if moves_the_flow(p, electric.current(solution[0], solution[2]), field, solution[0], problem.mu):
+        warn_layers(layers, stacklevel=3)
+    return problem, flow, electric, field, layers, solution
 
 
 def solve_mhd_flow(mesh, *, mass_density, dynamic_viscosity, electrical_conductivity, magnetic_flux_density,
