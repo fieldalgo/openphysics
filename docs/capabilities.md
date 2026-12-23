@@ -94,7 +94,7 @@ Studio runs those documents. The last column links the page that holds its valid
 | Finite-strain plasticity (J2) | 3D | steady (load steps) | nonlinear | `finite_strain_plasticity3d` | `mechanics.finite_strain_plasticity3d` | yes | [page](packages/simcase/mechanics_finite_plasticity3d.md#validation) |
 | Hyperelasticity, large deformation | 3D | steady (load steps) | nonlinear | `hyperelasticity3d` | `mechanics.hyperelasticity3d` | yes | [page](packages/simcase/mechanics_hyperelasticity3d.md#validation) |
 | Contact, frictionless or with friction | 3D | steady (load steps) | nonlinear | `contact3d` | `mechanics.contact3d` | yes | [page](packages/simcase/mechanics_contact3d.md#validation) |
-| Contact, frictionless or with friction, large sliding | 2D | steady (load steps) | nonlinear | `contact2d` | `mechanics.contact2d` | no | [page](packages/galerkin/contact2d.md#validation) |
+| Contact, frictionless or with friction, large sliding | 2D | steady (load steps) | nonlinear | `contact2d` | `mechanics.contact2d` | yes | [page](packages/galerkin/contact2d.md#validation) |
 | Creep and viscoplasticity (private API) | 3D | transient | nonlinear | `_creep`, `_creep3d`, `_anand` (private) | Python only | no | [page](packages/galerkin/creep.md#validation) |
 | Linear viscoelasticity (private API) | 3D | transient | linear | `_viscoelastic3d` (private) | Python only | no | [page](packages/galerkin/viscoelastic.md#validation) |
 | Cohesive-zone delamination | 2D | steady (load steps) | nonlinear | `cohesive_zone2d` | Python only | no | [page](packages/galerkin/cohesive_zone2d.md#validation) |
