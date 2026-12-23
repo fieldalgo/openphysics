@@ -164,14 +164,39 @@ result.relative_energy_balance, result.continuation, result.warnings
 - **Results.** `heat` is `galerkin.conjugate_heat.solve_conjugate_heat` called with the converged velocity, so its
   heat rates and identities are as documented there; `temperature` is its temperature, which agrees with the
   coupled solution to the Newton tolerance (`temperature_agreement`). `relative_energy_balance` is |heat in −
-  enthalpy out| over the largest term (the gross enthalpy flow through the boundary and the gross convective heat among them); Taylor–Hood's discretely divergence-free velocity is not pointwise
+  net enthalpy out| over the largest term. The enthalpy flow through the boundary is measured from the mixed mean
+  temperature T_in of the fluid entering (int rho_c T u · n over int rho_c u · n on the exterior edges where fluid
+  enters; the fluid's mean temperature where none enters), so the number is the same at any temperature level.
+  The largest term is taken among the heat rates, the net enthalpy flow, the gross reaction and convective heats
+  (half the sums of |per dof|) and the gross enthalpy flow (half the sum of |int rho_c (T − T_in) u · n| per
+  exterior edge), so a through-flow whose net enthalpy flow is small is not measured against that alone. The
+  scale is at least eps / 1e-10 times the enthalpy terms at the absolute level, so their rounding reads at most
+  about 1e-10, as the heat rows' floor (an isothermal through-flow at 300 K reads 2.0e-15); it sets the scale only
+  for a through-flow heated by less than about 7e-4 K at 300 K. The warning's scale is also at least 100 eps of
+  the heat rows' terms at the absolute level, so an isothermal fluid at rest (whose balance reads 1.0, rounding over
+  rounding) is not warned. Taylor–Hood's discretely divergence-free velocity is not pointwise
   divergence-free, so it is not zero on an open domain, nor in a closed one without the side-heated cavity's
-  point symmetry (1.6e-4 with a non-uniform wall temperature; see the P4 note). `rayleigh_number` is the estimate g beta dT L^3 / (nu alpha)
-  per fluid region (dT its temperature range, L its extent along g).
+  point symmetry (1.6e-4 with a non-uniform wall temperature; see the P4 note). Above 1e-2 the result warns
+  ("energy balance").
+
+  The gross enthalpy flow was first measured at the absolute level, int rho_c T u · n per tag, which in kelvin
+  grows with the zero of temperature and filled the scale. An independent check found an open box of air (20 mm,
+  3 × 3, Ra 1e5 on a flux of k × 1 K / L into the left wall; air enters through the bottom at a mean 0.02 m/s and
+  is held there and on the right wall at the level, the top is open) with 7.1 % of the wall heat missing: the
+  balance was 7.1e-2 at 0 K and 1.3e-5 at 300 K, and neither warned. It is now 7.1e-2 at both (registered: the
+  same to 1e-6) and warned. With the inlet 10 K hotter or colder than the walls (Ra 1e3, the right wall cooled by
+  convection to the level) the missing heat is 2.6 and 1.4 times the wall's; at 300 K the balance read 4.5e-4 and
+  2.7e-4, and it is now 5.6e-2 and 4.3e-2 at 0 K and 300 K (with the hot inlet a backflow through the top carries
+  1.2 W/m in and out, the largest term). Closed cavities have no enthalpy flow through their walls, and their
+  balance is unchanged bit for bit. The property-law path computes the same balance: the open box with a
+  Sutherland viscosity at 300 K read 1.3e-5 and the cold inlet 2.7e-4, and now 7.05e-2 and 4.3e-2, warned.
+
+  `rayleigh_number` is the estimate g beta dT L^3 / (nu alpha) per fluid region (dT its temperature range, L its extent along g).
 - **Warnings** (strings in `result.warnings`): non-Boussinesq when beta · max|T − T_ref| over the fluid exceeds 0.1;
   turbulence likely when a Rayleigh estimate exceeds 1e8; at rest above onset when a fluid region heated from below
   (its temperature rises along g) has a Rayleigh estimate above 1708 (the onset of an unbounded layer between rigid plates) and a flow at
-  rest (max|u| L / alpha < 1).
+  rest (max|u| L / alpha < 1); energy balance when `relative_energy_balance` exceeds 1e-2 (the boundary heat rates
+  are then off by about that share: refine the mesh).
 
 A fluid triangle with three vertices on prescribed-velocity edges (a corner) is refused, as in galerkin.stokes:
 split it. `body_force_density` adds a force besides the buoyancy (constant or a callback).

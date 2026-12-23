@@ -269,6 +269,15 @@ def test_s5_an_engine_warning_without_a_code_is_w_buoyant_engine_and_the_run_suc
     assert "W-BUOYANT-ENGINE" in result.summary()["warnings"]
 
 
+def test_s5_the_engine_energy_balance_warning_is_the_kind_s_own_at_the_same_limit():
+    # galerkin.buoyant_flow warns "energy balance" above its BALANCE_WARN; the kind raises W-ENERGY-BALANCE from the
+    # same relative_energy_balance above ENERGY_BALANCE_LIMIT, at mesh.element_size, so the engine's text is not
+    # repeated: the two limits must be the same
+    from galerkin.buoyant_flow import BALANCE_WARN
+    assert kind.warning_code("energy balance: the heat entering ...") == "W-ENERGY-BALANCE"
+    assert BALANCE_WARN == kind.ENERGY_BALANCE_LIMIT
+
+
 def test_s5_a_stopped_continuation_is_a_coded_error_with_how_much_gravity():
     tree = with_(CAVITY, "physics.convection.load_step_count", 1)
     tree = with_(tree, "physics.convection.iteration_limit", 2)

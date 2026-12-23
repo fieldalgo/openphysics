@@ -56,7 +56,7 @@ from ._public import ResultSurface, refuse_tagged_text, refuse_text
 from ._rounding_floor import STOP_NOISE, STOP_ROUNDING, rounding_stop
 from .conjugate_heat import ConjugateHeatResult
 from ._rounding_floor import FACTOR, at_rounding, floor_excess, floored_ratio, rounding_multiple
-from ._conjugate_heat_common import enthalpy_terms, exterior_mask, local_edges, supg_tau, tag_edges
+from ._conjugate_heat_common import EDGE_WEIGHTS, enthalpy_terms, exterior_mask, local_edges, supg_tau, tag_edges
 from ._heat_newton import MAX_HALVINGS
 from .conjugate_heat import solve_conjugate_heat as _solve_heat   # renamed: the conjugation scan matches the word
 from .core.checks import finite_scalar, readonly_copy
@@ -71,6 +71,7 @@ CONTINUATION_STEPS = 8            # default largest number of gravity steps
 #: what a failure advises a Python caller (simcase.buoyant2d replaces it: a document takes other names)
 ADVICE = ("; raise continuation_steps or newton_iterations, start from a solution at lower gravity (initial=...), or "
           "the flow may have no steady solution here")
+BALANCE_WARN = 1e-2               # relative_energy_balance above this: warned
 
 
 class BuoyantFlowConvergenceError(RuntimeError):
@@ -850,18 +851,40 @@ def _result(system, u, pressure, temperature, history, path, steps_limit):
         np.sum(heat.outward_prescribed_heat_rate_per_depth))
     conv = 0.0 if heat.outward_convective_heat_rate_per_depth is None else float(
         np.sum(heat.outward_convective_heat_rate_per_depth))
-    outflow = float(heat.exterior_enthalpy_outflow_per_depth)
-    # the scale also holds the gross enthalpy flow through the boundary (half the sum of |int rho_c T u . n| per tag),
-    # so a through-flow whose net enthalpy flow is round-off is not measured against round-off
-    gross = sum(abs(float(v)) for v in heat.outward_enthalpy_flow_per_depth.values()) / 2
+    # the enthalpy flow through the boundary measured from the mixed mean temperature of the fluid entering (else
+    # the fluid's mean): net and gross, the same at any temperature level (galerkin.conjugate_heat's
+    # int rho_c T u . n holds the level times the net volume flow, which is zero only to the continuity tolerance,
+    # and its gross terms scale with the zero of temperature, which hid a missing heat of a through-flow at 300 K)
+    relative, absolute = _relative_enthalpy(system, velocity_whole, np.asarray(heat.temperature))
+    outflow = float(np.sum(relative))
+    # the scale also holds the gross enthalpy flow (half the sum of |int rho_c (T - T_in) u . n| per exterior edge),
+    # so a through-flow whose net enthalpy flow is small is not measured against that alone, and is at least eps /
+    # TOLERANCE times the enthalpy terms' size at the absolute level (their rounding then reads at most about the
+    # Newton tolerance, as the heat rows' floor in galerkin._rounding_floor): an isothermal through-flow, whose
+    # terms are all rounding, is not measured against its rounding
+    gross = float(np.sum(np.abs(relative))) / 2
     # and the gross convective heat (half the sum of |per dof|): heat in through one convecting wall and out through
     # another has a net convective term of round-off
     gross_conv = 0.0 if heat.outward_convective_heat_rate_per_depth is None else float(
         np.sum(np.abs(heat.outward_convective_heat_rate_per_depth))) / 2
     terms = [gen, reaction, flux, conv, outflow,
              float(np.sum(np.abs(heat.reaction_heat_rate_per_depth))) / 2, gross, gross_conv]
-    balance = abs(gen + reaction - flux - conv - outflow) / max(max(abs(x) for x in terms), np.finfo(float).tiny)
+    floor = np.finfo(float).eps / TOLERANCE * absolute
+    defect = abs(gen + reaction - flux - conv - outflow)
+    balance = defect / max(max(abs(x) for x in terms), floor, np.finfo(float).tiny)
+    # for the warning the scale is at least the heat rows' rounding over BALANCE_WARN (eps times their terms at the
+    # absolute level, summed over the rows): a balance whose terms are all rounding (an isothermal fluid at rest at
+    # 293 K reads 1.0) is not warned
+    warned = defect / max(max(abs(x) for x in terms), floor,
+                          np.finfo(float).eps * float(getattr(system, "heat_absolute", 0.0)) / BALANCE_WARN,
+                          np.finfo(float).tiny)
     warnings, rayleigh = _warnings(system, np.asarray(heat.temperature), velocity_whole)
+    if warned > BALANCE_WARN:
+        warnings = list(warnings) + [
+            f"energy balance: the heat entering and the heat and enthalpy leaving differ by {balance:.3g} of the "
+            f"largest heat term (relative_energy_balance, above {BALANCE_WARN:g}): Taylor–Hood's velocity is "
+            "divergence-free only against P1, so the advected heat -int rho_c T div u is not zero and the boundary "
+            "heat rates are off by about that share; refine the mesh and compare"]
     velocity, pressure, velocity_edges = system.to_fluid(u, pressure)
     parts = tuple(MappingProxyType({"regions": part.region_names, "nodes": readonly_copy(part.nodes),
                                     "enclosed": bool(part.gauge)}) for part in system.parts)
@@ -875,6 +898,32 @@ def _result(system, u, pressure, temperature, history, path, steps_limit):
         peclet_number=heat.peclet_number, warnings=tuple(warnings),
         stopped_at_rounding=bool(getattr(system, "stopped_at_rounding", False)),
         dynamic_viscosity=MappingProxyType(mu_range), thermal_conductivity=MappingProxyType(k_range))
+
+
+def _relative_enthalpy(system, velocity_whole, temperature):
+    """Per exterior edge int rho_c (T - T_in) u . n (W/m, outward; the quadrature of galerkin.conjugate_heat's
+    enthalpy flow), T_in the mixed mean temperature of the fluid entering through the exterior (int rho_c T u . n
+    over int rho_c u . n on the edges where that is negative), else the mean temperature of the fluid; and the
+    size of the same terms at the absolute level, max|T| times half the sum of |int rho_c u . n|."""
+    rows = system.exterior_oriented
+    a, b, tri = rows[:, 0], rows[:, 1], rows[:, 2]
+    mid = np.array([system.space.edge_dof[(min(x, y), max(x, y))] for x, y in zip(a.tolist(), b.tolist())], dtype=int)
+    dofs = np.stack([a, b, mid], axis=1)
+    T_e = temperature[dofs] @ system.edge_shape.T                                       # (E, Q)
+    u_e = np.einsum("qi,eic->eqc", system.edge_shape, velocity_whole[dofs])
+    tangent = system.p[b] - system.p[a]
+    normal = np.stack([tangent[:, 1], -tangent[:, 0]], axis=1)                         # outward, |n| = length
+    flow = system.rho_c[tri][:, None] * np.einsum("eqc,ec->eq", u_e, normal)           # rho_c u . n (E, Q)
+    volume = flow @ EDGE_WEIGHTS
+    entering = volume < 0
+    flow_in = float(np.sum(volume[entering]))
+    if flow_in < 0:
+        level = float(np.sum((flow * T_e)[entering] @ EDGE_WEIGHTS)) / flow_in
+    else:
+        fluid_dofs = np.unique(np.concatenate([part.cells_t.ravel() for part in system.parts]))
+        level = float(np.mean(temperature[fluid_dofs]))
+    relative = (flow * (T_e - level)) @ EDGE_WEIGHTS
+    return relative, float(np.max(np.abs(temperature))) * float(np.sum(np.abs(volume))) / 2
 
 
 def _constant_ranges(system):

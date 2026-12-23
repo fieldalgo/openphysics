@@ -663,7 +663,7 @@ class _FlowView:
 #: the engine's warnings, by their first words, and the codes they become
 WARNING_CODES = (("non-Boussinesq", "W-NON-BOUSSINESQ"), ("turbulence likely", "W-TURBULENCE-LIKELY"),
                  ("at rest above onset", "W-REST-ABOVE-ONSET"),
-                 ("rounding limits the resolution", "W-ROUNDING-RESOLUTION"))
+                 ("rounding limits the resolution", "W-ROUNDING-RESOLUTION"), ("energy balance", "W-ENERGY-BALANCE"))
 
 
 #: the engine's recipe for the rest state above onset, which takes an initial state a document cannot give
@@ -718,6 +718,8 @@ class BuoyantRunResult(heat2d.ConjugateRunResult):
                                     f"Newton did not converge at full gravity at once; gravity was ramped: {steps}"))
         for text in engine.warnings:
             code = warning_code(text)
+            if code == "W-ENERGY-BALANCE":
+                continue                  # raised below from the same relative_energy_balance and limit, at the mesh
             if code == "W-REST-ABOVE-ONSET":
                 text = document_rest_recipe(text)
             where = {"W-NON-BOUSSINESQ": f"{path}.reference_temperature",

@@ -222,6 +222,7 @@ class CoupledSystem:
         tri_index, local_index = np.nonzero(exterior_local)
         ab = local_edges(t)[tri_index, local_index]
         exterior_oriented = np.concatenate([ab, tri_index[:, None]], axis=1)
+        self.exterior_oriented = exterior_oriented           # for the steady engine's enthalpy flow (its balance)
         exterior_key = {(min(a, b), max(a, b)): (a, b, k_) for a, b, k_ in exterior_oriented.tolist()}
 
         def tagged(tag, name):
@@ -229,6 +230,7 @@ class CoupledSystem:
 
         s = EDGE_POINTS
         edge_shape = np.stack([(1 - s) * (1 - 2 * s), s * (2 * s - 1), 4 * s * (1 - s)], axis=1)
+        self.edge_shape = edge_shape
 
         def edge_dofs(rows):
             return np.concatenate([rows[:, :2], np.array([[space.edge_dof[(min(a, b), max(a, b))]]
