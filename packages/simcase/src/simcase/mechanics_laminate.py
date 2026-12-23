@@ -180,6 +180,9 @@ def validate(doc, p, path, kind, plies):
         if not plies:
             _refuse("failure needs a laminate (laminate or layers)", f"{path}.failure")
         strengths(doc, plies, p["failure"]["criterion"])
+    if "type" not in study:
+        kinds = '"single"' + (f' or "{STUDY}"' if kind == SHELL else "")
+        _refuse(f"study needs its type: {kinds}", "study.type", "E-KEY-MISSING")
     if study["type"] != STUDY:
         for key in STUDY_KEYS:
             if key in study:
