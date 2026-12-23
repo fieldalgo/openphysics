@@ -49,6 +49,20 @@ RESIDUAL_TARGET = 1e-12
 FLOOR_TARGET = 1e-8
 #: the per-step heat balance the solve itself checks before accepting a step
 BALANCE_TOLERANCE = 1e-10
+#: the convection term's own cancellation: its rate h (T - T_amb) is formed from terms of size h A |T|, which round at
+#: about eps h A |T| however small the net rates are; a step's imbalance within this many eps of those terms is the
+#: rounding of the convection term itself (a body at its ambient temperature), not a lost heat
+CONVECTION_ROUNDING = 4
+
+
+def _balance_kept(imbalance, throughput, nodal_scale_sum, convective_level, tolerance):
+    """A step's heat balance holds: the heat solves' rule (``_heat_balance.balance_accepted``: tolerance x the summed
+    rates plus 4 eps x the nodal scale, at most 1e-6 of the rates), or |imbalance| <= CONVECTION_ROUNDING eps x
+    ``convective_level`` (the convection term's own summands, h A |T| and its ambient load; 0 without convection).
+    The second is not capped by the rates: a body at its ambient temperature has net rates of rounding size."""
+    if balance_accepted(imbalance, throughput, nodal_scale_sum, tolerance):
+        return True
+    return bool(abs(float(imbalance)) <= CONVECTION_ROUNDING * np.finfo(float).eps * float(convective_level))
 #: relaxation steps taken when the Newton line search finds no descent (counted as iterations)
 RELAXATION_STEPS = 5
 
@@ -502,10 +516,21 @@ def solve_phase_change_heat(mesh, *, thermal_conductivity, volumetric_heat_capac
         not their difference)."""
         return scale + abs_M @ (np.abs(H) + np.abs(H_old)) / dt
 
+    def kept(imbalance, bound, scale, H, H_old, dt):
+        """The rule of the other heat solves (1e-10 of the rates plus the rounding of the sum, at most 1e-6 of them),
+        or an imbalance within CONVECTION_ROUNDING eps of the convection term's own summands, uncapped: h A |T| and
+        the ambient load, which cancel to a net rate of rounding size when the body is at its ambient temperature.
+        |T| counts the law's reference temperatures too: T is recovered from an H that counts from the solidus, so it
+        is known to eps of those."""
+        level = 0.0
+        if Hc is not None:
+            T = law.temperature(H)[0]
+            level = float((abs_Hc @ (np.abs(T) + abs(float(T0[0])) + abs(law.Ts) + abs(law.Tl)) + np.abs(B)).sum())
+        return _balance_kept(imbalance, bound, rounding(scale, H, H_old, dt).sum(), level, BALANCE_TOLERANCE)
+
     def balanced(R, scale, storage, conv, H, H_old, dt):
-        # the rule of the other heat solves: 1e-10 of the rates plus the rounding of the sum (at most 1e-6 of them)
         imbalance, bound = balance(R, scale, storage, conv)
-        return balance_accepted(imbalance, bound, rounding(scale, H, H_old, dt).sum(), BALANCE_TOLERANCE)
+        return kept(imbalance, bound, scale, H, H_old, dt)
 
     def unbalanced(i, R, scale, storage, conv, r, norms):
         imbalance, bound = balance(R, scale, storage, conv)
@@ -584,7 +609,7 @@ def solve_phase_change_heat(mesh, *, thermal_conductivity, volumetric_heat_capac
         out_c = conv if conv is not None else np.zeros(n)
         imbalance = storage.sum() - (gen.sum() + reaction.sum() - G.sum() - out_c.sum())
         bound = np.abs(storage).sum() + np.abs(gen).sum() + np.abs(reaction).sum() + np.abs(G).sum() + np.abs(out_c).sum()
-        if not balance_accepted(imbalance, bound, rounding(scale, H, H_old, dt).sum(), BALANCE_TOLERANCE):
+        if not kept(imbalance, bound, scale, H, H_old, dt):
             raise PhaseChangeConvergenceError(i, time=times[i], history=norms,
                                               reason=f"heat balance {float(imbalance):.3g} outside "
                                                      f"{BALANCE_TOLERANCE:g} of {float(bound):.6g}")
@@ -792,7 +817,8 @@ def solve_phase_change_heat_regions(mesh, *, regions, time, initial_temperature,
     natural = bool(inward_heat_flux) or bool(convection)
     out = _regions.solve(mesh, regions, times, T0 if T0 is not None else np.zeros(n), dirichlet,
                          lambda t, i: _sample(dirichlet, t), G, Hc, B, source, lumped_mass,
-                         (MAX_ITERATIONS, ITERATIONS_PER_NODE, MAX_HALVINGS, RELAXATION_STEPS, BALANCE_TOLERANCE),
+                         (MAX_ITERATIONS, ITERATIONS_PER_NODE, MAX_HALVINGS, RELAXATION_STEPS, BALANCE_TOLERANCE,
+                          _balance_kept),
                          PhaseChangeConvergenceError, by_region=by_region)
     hist, laws, node, wr = out["hist"], out["laws"], out["node"], out["weights_by_region"]
     R = len(laws)

@@ -22,7 +22,6 @@ from scipy.sparse import coo_array, diags_array
 from scipy.sparse.linalg import splu
 
 from .core import kernels
-from ._heat_balance import balance_accepted
 
 __all__ = ["NodeLaw", "RegionLaw", "solve"]
 
@@ -409,7 +408,7 @@ def solve(mesh, regions, times, T0, dirichlet, sample, G, Hc, B, source, lumped,
     RELAXATION_STEPS, BALANCE_TOLERANCE); ``error`` = PhaseChangeConvergenceError. ``by_region`` ({region name: K},
     or None for the nodal T0) sets each node's mixture enthalpy from every region's own initial temperature.
     Returns a dict of histories."""
-    max_iterations, per_node, max_halvings, relaxation_steps, balance_tolerance = limits
+    max_iterations, per_node, max_halvings, relaxation_steps, balance_tolerance, balance_kept = limits
     names = list(mesh.region_names)
     n = mesh.num_nodes
     edges, K1r, wr, Mr, cells = region_system(mesh, names, lumped)
@@ -475,6 +474,8 @@ def solve(mesh, regions, times, T0, dirichlet, sample, G, Hc, B, source, lumped,
     # convection takes a common temperature out first, or it would round at the size of the absolute temperature
     T_common = float(np.asarray(T0, dtype=float).ravel()[0])
     B0 = B - Hc @ np.full(n, T_common) if Hc is not None else None
+    # each node's largest breakpoint temperature: its T is recovered from an H counted from those
+    reference = np.max(np.where(np.isfinite(node.Tb), np.abs(node.Tb), 0.0), axis=1)
 
     def kirchhoff(T):
         us, ks = [], []
@@ -572,10 +573,19 @@ def solve(mesh, regions, times, T0, dirichlet, sample, G, Hc, B, source, lumped,
         not their difference)."""
         return scale + abs_M @ (np.abs(H) + np.abs(H_old)) / dt
 
+    def kept(imbalance, bound, scale, H, H_old, dt):
+        """As the one-material solve (``balance_kept`` is its rule): the heat solves' rule, or an imbalance within a
+        few eps of the convection term's own summands (h A |T| and the ambient load), uncapped; |T| counts each
+        node's breakpoint temperatures too, from which its H is counted."""
+        level = 0.0
+        if Hc is not None:
+            T = node.temperature(H)[0]
+            level = float((abs_Hc @ (np.abs(T) + abs(T_common) + reference) + np.abs(B)).sum())
+        return balance_kept(imbalance, bound, rounding(scale, H, H_old, dt).sum(), level, balance_tolerance)
+
     def balanced(R, scale, storage, conv, H, H_old, dt):
-        # the rule of the other heat solves: 1e-10 of the rates plus the rounding of the sum (at most 1e-6 of them)
         imbalance, bound = balance(R, scale, storage, conv)
-        return balance_accepted(imbalance, bound, rounding(scale, H, H_old, dt).sum(), balance_tolerance)
+        return kept(imbalance, bound, scale, H, H_old, dt)
 
     def unbalanced(i, R, scale, storage, conv, r, norms):
         imbalance, bound = balance(R, scale, storage, conv)
@@ -665,7 +675,7 @@ def solve(mesh, regions, times, T0, dirichlet, sample, G, Hc, B, source, lumped,
         imbalance = storage.sum() - (F.sum() + reaction.sum() - G.sum() - out_c.sum())
         bound = np.abs(storage).sum() + np.abs(F).sum() + np.abs(reaction).sum() + np.abs(G).sum() + \
             np.abs(out_c).sum()
-        if not balance_accepted(imbalance, bound, rounding(scale, H, H_old, dt).sum(), balance_tolerance):
+        if not kept(imbalance, bound, scale, H, H_old, dt):
             raise error(i, time=times[i], history=norms, reason=f"heat balance {float(imbalance):.3g} outside "
                                                                 f"{balance_tolerance:g} of {float(bound):.6g}")
         for key, v in (("T", T), ("H", H.copy()), ("d", d), ("storage", storage), ("residual", R),
