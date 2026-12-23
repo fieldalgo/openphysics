@@ -317,6 +317,7 @@
     {"module": "refsol.thermoelasticity", "class": "ThermoelasticField", "reason": "returned by uniform_free, uniform_constrained, linear_temperature and sine_manufactured"},
     {"module": "refsol.transient_heat", "class": "TransientHeatFields", "reason": "returned by uniform_insulated, moving_affine and sine_manufactured"},
     {"module": "refsol.transient_heat_multilayer", "class": "LayeredTransientFields", "reason": "returned by LayeredWall.fields and LayeredWall.source_driven"},
+    {"module": "refsol.plug_flow_wall", "class": "PlugFlowWallValidity", "reason": "returned by PlugFlowWall.validity"},
     {"module": "refsol.transient_heat_robin", "class": "SlabTemperature", "reason": "returned by the slabs' temperature methods"},
     {"module": "refsol.wall_loss", "class": "WallLossMode", "reason": "one mode returned by wall_loss_modes"},
     {"module": "galerkin.weak_form", "class": "WeakFormSolution", "reason": "returned by solve"},

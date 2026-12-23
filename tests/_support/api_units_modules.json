@@ -189,6 +189,7 @@
       "refsol.transient_heat_robin",
       "refsol.view_factors_2d",
       "refsol.participating_radiation",
+      "refsol.plug_flow_wall",
       "refsol.wall_loss"
     ],
     "physmat": [
