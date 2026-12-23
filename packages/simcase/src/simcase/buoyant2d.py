@@ -505,6 +505,24 @@ WARNING_CODES = (("non-Boussinesq", "W-NON-BOUSSINESQ"), ("turbulence likely", "
                  ("at rest above onset", "W-REST-ABOVE-ONSET"))
 
 
+#: the engine's recipe for the rest state above onset, which takes an initial state a document cannot give
+ENGINE_REST_RECIPE = "; to reach the convective state, solve once"
+DOCUMENT_REST_RECIPE = (". A document has no initial state, so this result is the rest state (conduction only) and "
+                        "no document key reaches the convective state (a small tilt of gravitational_acceleration "
+                        "does not either: 1%% stays at rest on the heated-from-below cavity). Solve it in Python with "
+                        "galerkin.buoyant_flow.solve_buoyant_flow: once with a body_force_density shaped as one roll, "
+                        "of the size of rho beta dT |g|, then with initial= that result "
+                        "(docs/packages/galerkin/buoyant_flow.md, Limits)")
+
+
+def document_rest_recipe(text):
+    """The engine's at-rest warning with its Python recipe replaced by what a document can and cannot do."""
+    head, found, _recipe = text.partition(ENGINE_REST_RECIPE)
+    if not found:
+        raise RuntimeError(f"{TYPE}: the engine's at-rest warning no longer ends with its recipe: {text!r}")
+    return head + DOCUMENT_REST_RECIPE.replace("%%", "%")
+
+
 def warning_code(text):
     """The code of one engine warning; an engine warning with no code is an internal error, never dropped."""
     for prefix, code in WARNING_CODES:
@@ -535,6 +553,8 @@ class BuoyantRunResult(heat2d.ConjugateRunResult):
                                     f"Newton did not converge at full gravity at once; gravity was ramped: {steps}"))
         for text in engine.warnings:
             code = warning_code(text)
+            if code == "W-REST-ABOVE-ONSET":
+                text = document_rest_recipe(text)
             where = {"W-NON-BOUSSINESQ": f"{path}.reference_temperature",
                      "W-REST-ABOVE-ONSET": f"{path}.flow"}.get(code, f"{path}.gravitational_acceleration")
             notes.append(Diagnostic(code, where, text))
