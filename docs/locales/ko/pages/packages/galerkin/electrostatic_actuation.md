@@ -13,7 +13,7 @@ from galerkin.electrostatic_actuation import electrostatic_actuation_path_2d, so
 from galerkin.mesh import Mesh, rectangle_mesh
 
 length, beam, gap = 100e-6, 2e-6, 1e-6                        # 두께 2 um, 양끝 고정, 접지에서 1 um 떨어진 보
-grid = rectangle_mesh(length, gap + beam, 50, 6)              # 간극에 요소 2개, 보 두께에 4개
+grid = rectangle_mesh(length, gap + beam, 24, 6)              # 간극에 요소 2개, 보 두께에 4개
 solid = grid.nodes[grid.triangles].mean(axis=1)[:, 1] > gap
 ends = np.concatenate([grid.boundary_edges["left"], grid.boundary_edges["right"]])
 clamps, ground = ends[grid.nodes[ends].mean(axis=1)[:, 1] > gap], grid.boundary_edges["bottom"]
@@ -23,7 +23,7 @@ mesh = Mesh(grid.nodes, grid.triangles, {"clamps": np.unique(clamps), "ground": 
 model = dict(youngs_modulus=169e9, poisson_ratio=0.06, ground=mesh.boundary["ground"],
              prescribed_displacement={"clamps": (0, 0)})
 curve = electrostatic_actuation_path_2d(mesh, **model)
-curve.pull_in_electric_potential                      # 전압의 최댓값, V, 없으면 None. 여기서는 135.5(약 8초)
+curve.pull_in_electric_potential                      # 전압의 최댓값, V, 없으면 None. 여기서는 135.7(약 2초)
 curve.stability_limit_electric_potential              # 안정성을 처음 잃는 전압: 실제로 쓸 수 있는 한계
 curve.travel, curve.electric_potential, curve.stable  # 풀인 뒤까지의 곡선
 state = solve_electrostatic_actuation_2d(mesh, electric_potential=[5.0, 10.0], **model)
