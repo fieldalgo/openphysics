@@ -243,6 +243,9 @@ def test_sp2_a_steady_record_is_the_result(client, name):
         close32(fields[f"concentration_{nm}"]["values"], a["concentration"][i], nm)
     for i, rate in enumerate(a["reaction_rate_density"]):
         close32(fields[f"reaction_rate_{i}"]["values"], rate, i)
+    titles = {"tube": ["rate of A → B", "rate of B → C"], "channel": ["rate of A + B → C"]}
+    if name in titles:   # each rate is named by its reaction, not by its index
+        assert [fields[f"reaction_rate_{i}"]["title"] for i in range(len(a["reaction_rate_density"]))] == titles[name]
     if result.flow is None:
         assert record["vector"] is None and "pressure" not in fields
     else:
@@ -573,3 +576,10 @@ def test_p7_the_fixtures_are_under_2_mb():
     import studio_physics2d_species_fixtures as fx
     total = sum(fx.record_path(n).stat().st_size + fx.mesh_path(n).stat().st_size for n in fx.CASES)
     assert total <= fx.MAX_BYTES, total
+
+
+def test_a_reactions_words_name_its_reactants_and_products():
+    from simcase.studio.physics2d_species import reaction_title
+    assert reaction_title({"stoichiometry": {"A": -1, "B": 1}}) == "A → B"
+    assert reaction_title({"stoichiometry": {"A": -2, "B": -1, "C": 1}, "reverse_rate_constant": "1 1/s"}) == "2 A + B ⇌ C"
+    assert reaction_title({"stoichiometry": {"A": -1}}) == "A → ∅"
