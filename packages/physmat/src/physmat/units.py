@@ -932,12 +932,23 @@ class Conversion:
         return self.error is None
 
 
+#: conversions of a text that gave no diagnostic, by (text, quantity name): such a Conversion holds no path, and it is
+#: frozen, so one made for any path is the one every path gets; a text with a diagnostic is converted each time
+_CLEAN: dict = {}
+_CLEAN_MAX = 65536
+
+
 def convert(value: Any, quantity_name: str, *, path: str = "") -> Conversion:
     """Convert a quantity string or a bare number to the canonical unit, with diagnostics.
 
     Never raises for a bad value; raises UnitError only for an unknown quantity name and
     TypeError for a value that is neither a string nor a number (int, float, Decimal, Fraction
     and numpy scalars are numbers)."""
+    text_key = (value, quantity_name) if type(value) is str and type(quantity_name) is str else None
+    if text_key is not None:
+        hit = _CLEAN.get(text_key)
+        if hit is not None:
+            return hit
     qo = quantity(quantity_name)
     if isinstance(value, str):
         read = _parse(value, qo, path)
@@ -946,7 +957,10 @@ def convert(value: Any, quantity_name: str, *, path: str = "") -> Conversion:
         read = _Read(number, text, None, text, None, _integer_literal(value))
     if isinstance(read, Diagnostic):
         return Conversion(qo.name, None, None, qo.unit, None, (read,))
-    return _finish(read, qo, path)
+    out = _finish(read, qo, path)
+    if text_key is not None and not out.diagnostics and len(_CLEAN) < _CLEAN_MAX:
+        _CLEAN[text_key] = out
+    return out
 
 
 def _fail(qo: Quantity, *diagnostics: Diagnostic, read: _Read | None = None) -> Conversion:
