@@ -2,8 +2,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // CAD stage 6a session files (cad_document_v10.md section 10: "this version does not change a file or
 // session format that holds them"): a model3d session keeps study run records beside steady ones, and
-// writing then reading it gives back the document and every record exactly. The records are track C's
-// (tests/simcase/cad_study_records.json, read by track A's isCadStudyRecord).
+// writing then reading it gives back the document and every record exactly. The records are the server's
+// (tests/simcase/cad_study_records.json, read by isCadStudyRecord).
 const test=require('node:test'),assert=require('node:assert/strict');
 const {readFileSync}=require('node:fs'),{join}=require('node:path');
 const base='../../packages/simcase/src/simcase/studio/static/';

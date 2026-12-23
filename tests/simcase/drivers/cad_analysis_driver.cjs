@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // The document side of the CAD stage 4 acceptance corpus (cad_analysis_cases.json) as a command,
 // for its pytest runner (test_cad_analysis_runner.py). Each call reads {doc, step} on stdin and runs
-// one step with Studio's own document operations (workspace-cad-physics.mjs, track A), as the
+// one step with Studio's own document operations (workspace-cad-physics.mjs), as the
 // corpus's `steps` describe them; it prints {doc} or, for an operation Studio refuses,
 // {error: {code, path, params}}. Other calls:
 //   read            {doc}                     Studio's version 6 copy of a version 1-6 document

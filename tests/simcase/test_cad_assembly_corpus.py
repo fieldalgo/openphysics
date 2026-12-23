@@ -158,7 +158,7 @@ def test_as18_and_the_contact_bands():
     bounding-box diagonal of the placed bodies); beyond delta a gap of at most max(1e-6 d, 1e-6 mm) or a
     penetration below 1e-4 mm is refused as a contact; from 1e-4 mm an overlap. Each case's value sits inside
     its band by a factor of 10 at least from each edge, except AS27's gap of 1e-7 mm: 4.4 times delta and 229
-    times below the gap limit (the value track B measured refused)."""
+    times below the gap limit (the value the worker's measurement refused)."""
     d = float(np.linalg.norm(PLATE.max(0) - PLATE.min(0)))
     delta, gap_limit = max(1e-9 * d, 1e-9), max(1e-6 * d, 1e-6)
     assert math.isclose(delta, 2.2912878474779198e-08, rel_tol=1e-12)

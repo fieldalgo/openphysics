@@ -1,6 +1,6 @@
 // Copyright 2026 Yongha Kim (FieldAlgo)
 // SPDX-License-Identifier: Apache-2.0
-// CAD stage 6c comparison of two runs in Studio (cad_document_v12.md section 9), on track C's records
+// CAD stage 6c comparison of two runs in Studio (cad_document_v12.md section 9), on the server's records
 // (tests/simcase/cad_study_records.json, cad_structure_records.json): which runs compare, the summary
 // table with units, the CAD_COMPARE refusals worded, and a surface difference map with a range symmetric
 // about 0.

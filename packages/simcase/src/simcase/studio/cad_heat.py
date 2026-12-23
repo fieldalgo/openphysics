@@ -71,7 +71,7 @@ def upgrade_to_v6(doc):
 
     Version 5 takes `version` 6 and empty `materials`, `bodies` and `interfaces` here, then
     ``upgrade_v6`` brings it to the current version. Versions 1–4 go through the worker's upgrade
-    (track A's document reader, ``cad_replay.upgrade``), which gives the same bytes as Studio's and
+    (the document reader, ``cad_replay.upgrade``), which gives the same bytes as Studio's and
     returns the current version; without it such a run is refused. A run record embeds this
     document, so a version 1–5 run saves the current version (cad_document_v7.md section 11,
     cad_document_v8.md section 9)."""
@@ -115,7 +115,7 @@ def assign_run_material(doc6, bodies, conductivity, source):
     """Section 9: one material {"id": "mat<next_id>", "name": "Material", "thermal_conductivity": k}
     (next_id then advances by one) and, for every body the model makes and does not consume, in the
     order of its `new` feature, {"body", "material"} with `heat_source_density` only when it is not 0.
-    The bytes match track A's assignRunMaterial (workspace-cad-physics.mjs)."""
+    The bytes match Studio's assignRunMaterial (workspace-cad-physics.mjs)."""
     out = copy.deepcopy(doc6)
     material = f"mat{out['next_id']}"
     out["next_id"] += 1

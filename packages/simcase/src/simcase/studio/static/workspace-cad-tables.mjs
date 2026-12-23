@@ -2,7 +2,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Temperature tables of a material property (cad_document_v14.md sections 3 and 4): the editor's rows,
 // the table they make, and a small plot. The table's rules (2 to 64 points, temperatures strictly
-// increasing in [1, 5000] K, values in the property's range) are the reader's, track A's; this module
+// increasing in [1, 5000] K, values in the property's range) are the reader's; this module
 // only turns what the user typed into {kelvin, values} and says, in words, which cell is not a number,
 // so that the reader's refusal names a table the user actually wrote.
 

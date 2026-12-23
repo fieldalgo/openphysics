@@ -3,10 +3,10 @@
 """Study runs of a CAD document (cad_document_v10.md sections 9 and 10, draft): transient heat, steady
 electric conduction and Joule heating, through cad_study.run.
 
-The models are the stage 6a acceptance fixtures (data/cad_physics_fixtures.json, a copy of track E's
+The models are the stage 6a acceptance fixtures (data/cad_physics_fixtures.json, a copy of the acceptance cases'
 registered fixtures: a 20 x 10 x 5 mm plate, a cylinder r 5 mm, 10 mm long, and two 20 x 10 x 5 mm
 blocks stacked and bonded), made version 10 here by the upgrade of cad_heat and the new keys, since
-Studio's version 10 reader is track A's. Closed forms on them: the plate's resistance L / (sigma A)
+the version 10 reader lives in Studio. Closed forms on them: the plate's resistance L / (sigma A)
 and Joule power V I, exact for P1 (a linear potential); an insulated plate under current warms at
 q / (rho c) exactly under backward Euler; two blocks in series carry V / (L1/(sigma1 A) + L2/(sigma2 A)).
 The heat ledger of a transient run closes interval by interval (stored heat change plus outward heat

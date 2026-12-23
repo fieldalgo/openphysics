@@ -1,7 +1,7 @@
 // Copyright 2026 Yongha Kim (FieldAlgo)
 // SPDX-License-Identifier: Apache-2.0
 // Comparing two runs of one study (cad_document_v12.md section 9): which saved runs compare with a run,
-// the table of their summaries (track A's compareCadRecords, names and units), and, when both keep their
+// the table of their summaries (compareCadRecords, names and units), and, when both keep their
 // maps on the same mesh, the map of a surface field's difference b − a (with the same mesh the surfaces
 // have the same vertices in the same order). Records of other kinds, other meshes or without maps are
 // refused with CAD_COMPARE, worded from its code; the summary table still shows for the last two.

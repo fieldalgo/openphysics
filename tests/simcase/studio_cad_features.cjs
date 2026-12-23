@@ -314,7 +314,7 @@ test('editing a sketch adds, removes and moves in one operation',()=>{
 test('the document steps of every registered case tagged A run on the document functions',async()=>{
  // A dry run of the corpus: the steps that change or check the document only, in order, with
  // every other step left out (they need the worker, change records or Studio). It shows that
- // what track A owns is in place for each case; it does not wire any case.
+ // what the feature list owns is in place for each case; it does not wire any case.
  const STEPS=require('./lib/cad_parametric_steps.cjs');
  const M=await import(root+'workspace-model3d-session.mjs'),K=S,H=await import(root+'workspace-model3d.mjs');
  const value=t=>typeof t==='number'?t:Function(`return ${String(t).replace(/pi\^2/g,'Math.PI**2').replace(/pi/g,'Math.PI')}`)();
@@ -333,5 +333,5 @@ test('the document steps of every registered case tagged A run on the document f
   if(ran)cases++;steps+=ran;
  }
  assert.deepEqual(stops,[]);
- assert.deepEqual([cases,steps],[0,0],'cases and document steps run');   // F6, V5 and U1 are wired (track D): none is left
+ assert.deepEqual([cases,steps],[0,0],'cases and document steps run');   // F6, V5 and U1 are wired: none is left
 });
