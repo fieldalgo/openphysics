@@ -424,6 +424,9 @@ of the central-difference map, 1.32658 per step at 1.01 Δt_true for both bodies
 - The fit window was stated before the run: the steps with every contact node closed, between 1e3 times the first
   value and 1e-3 times the value at the first opening, at least one decade.
 - The bar: 1.32713 per step (rate +0.15 %) over 1.4 decades in 12 steps. Its contact nodes open after 73 steps.
+  After that the run, above the stable step, may invert an element: with `OPENBLAS_CORETYPE=Haswell` element 483
+  inverts at step 3,078 of 5,000, and the solve stops. The measurement keeps the steps recorded up to that stop;
+  the closed phase and the rate are the same on that kernel, the default, SkylakeX and without AVX-512.
 - The cube: its contact nodes open after 47 steps, a growth of 5.8 decades. The window needs seven (six for its
   margins, one to fit), so it is empty. Fitted over the second half of those steps instead (reported, not judged): 1.32716 per step (+0.15 %)
   over 3.0 decades.

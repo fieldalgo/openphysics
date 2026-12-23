@@ -688,12 +688,19 @@ def contact_step_rate(name, kappa=1.0, ratio=1.01, steps=5000, ramp_steps=1500):
         gap = mesh.nodes[x0, 0] + u.reshape(-1, 3)[x0, 0]
         record.append((abs(float(phi @ (m*v[free]))), bool(np.all(gap < 0))))
 
-    ed._solve(mesh, youngs_modulus=E, poisson_ratio=nu, mass_density=rho, time=np.arange(0, steps + 1, 50)*dt,
-              initial_velocity=np.zeros((body.n, 3)),
-              prescribed_displacement={(int(k), c): 0.0 for k in xl for c in (1, 2)},
-              body_force_density=lambda points, t: np.array([push*float(smoothstep(t/ramp)), 0.0, 0.0]),
-              contact={"x0": ed.RigidPlane3D([0.0, 0.0, 0.0], [1.0, 0.0, 0.0])}, contact_penalty_factor=kappa,
-              time_step=dt, check_step=False, _hook=hook)
+    stopped = None
+    try:
+        ed._solve(mesh, youngs_modulus=E, poisson_ratio=nu, mass_density=rho, time=np.arange(0, steps + 1, 50)*dt,
+                  initial_velocity=np.zeros((body.n, 3)),
+                  prescribed_displacement={(int(k), c): 0.0 for k in xl for c in (1, 2)},
+                  body_force_density=lambda points, t: np.array([push*float(smoothstep(t/ramp)), 0.0, 0.0]),
+                  contact={"x0": ed.RigidPlane3D([0.0, 0.0, 0.0], [1.0, 0.0, 0.0])}, contact_penalty_factor=kappa,
+                  time_step=dt, check_step=False, _hook=hook)
+    except ed.ExplicitDynamicsError as exc:
+        # the run is above the stable step: the growing mode can invert an element before a contact node opens
+        # (when depends on the rounding-level seed of the mode, so on the floating-point kernel); the growth is
+        # then measured on the steps recorded up to the last state before the inversion
+        stopped = str(exc)
     a = np.array([r[0] for r in record])
     closed = np.array([r[1] for r in record])
     n = np.arange(len(a))
@@ -702,7 +709,8 @@ def contact_step_rate(name, kappa=1.0, ratio=1.01, steps=5000, ramp_steps=1500):
     first_open = first_closed + int(opened[0]) if opened.size else len(a)
     a_open = a[min(first_open, len(a) - 1)]
     window = (n >= first_closed) & (n < first_open) & (a >= 1e3*a[first_closed]) & (a <= 1e-3*a_open)
-    out = dict(name=name, predicted_factor=factor, closed_steps=first_open - first_closed,
+    out = dict(name=name, stopped=stopped, recorded_steps=len(a), first_open=first_open, predicted_factor=factor,
+               closed_steps=first_open - first_closed,
                window_steps=int(window.sum()),
                decades=float(np.log10(a[window].max()/a[window].min())) if window.sum() > 1 else 0.0)
     if window.sum() >= 4:
