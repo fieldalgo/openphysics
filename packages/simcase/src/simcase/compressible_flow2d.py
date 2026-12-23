@@ -1229,7 +1229,7 @@ def summary_text(doc) -> str:
 
 #: the kind this module registers; the built-in provider openphysics-fem reads it here
 KIND = register(PhysicsKind(
-    name=KIND_NAME, types=frozenset({PHYSICS}), precedence=92,
+    name=KIND_NAME, types=frozenset({PHYSICS}), precedence=106,
     validate=validate, run=run, summary=summary_text, result_types=(CompressibleRunResult,), fresh_output=True,
     stage_refusal="{stage} is not a compressible flow stage; use run(document) for flow.compressible2d",
     slots=compressible_slots(), forms_03=frozenset({"v1"}), refuse_03=_refuse_03))
