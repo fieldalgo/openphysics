@@ -78,7 +78,7 @@ state.displacement                                    # (2, N + E, 2) m
 | `sliding_boundary` | tags of straight gap walls along which the gap's mesh slides, as on the side of a unit cell |
 | `mesh_stiffness`, `arc_step` | the gap extension, "area" or "uniform"; the largest arc step in units of the gap (0.05) |
 | `electric_potential` | (solve) a voltage or an increasing sequence |
-| `maximum_travel`, `electric_potential` | (path) where the curve ends: surface displacement over gap (0.6), a voltage (None) |
+| `maximum_travel`, `electric_potential` | (path) where the curve ends: surface displacement over gap (0.6; a maximum found just past it is kept as the last state), a voltage (None) |
 
 Elastic stresses are singular at a clamped edge. Refine the mesh into those corners: on the beams below, a uniform mesh
 with two elements through the thickness leaves 0.1 to 0.6 % in the pull-in voltage.
