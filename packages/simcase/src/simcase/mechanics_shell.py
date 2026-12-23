@@ -563,7 +563,8 @@ class ShellRunResult:
                "edges": np.asarray(s.edges, dtype=np.int64)}
         for key in ("deflection", "rotation", "displacement", "curvature", "strain", "membrane_force_per_width",
                     "moment_per_width", "shear_force_per_width", "transverse_shear_strain"):
-            if hasattr(s, key):
+            # galerkin's shell strains are per facet frame and are not part of this result layout
+            if hasattr(s, key) and not (self.physics_type == SHELL and key in ("curvature", "strain")):
                 out[key] = np.asarray(getattr(s, key), dtype=float)
         if hasattr(s, "frame"):
             out["frame_transform"] = np.asarray(s.frame, dtype=float)
