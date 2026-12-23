@@ -1562,6 +1562,150 @@ fn one_face_record(r: &kernel::api::record::brep::Brep, face: usize) -> Option<k
     })
 }
 
+/// What the sampling asks of one body and its neighbours before any point is shared: each body's is its own,
+/// whatever the others give ([`cut_with_neighbours`]).
+struct Cut {
+    /// The body with its faces cut at every contact outline.
+    cut: kernel::Body,
+    /// The bodies it touches, in the order of the contacts.
+    neighbours: Vec<usize>,
+    /// Per face of `cut`: a point inside it, with the face's normal there when the search found one.
+    found: Vec<Option<(Vec3, Option<Vec3>)>>,
+    /// Per face of `cut`: the face of the body it is a piece of.
+    originals: Vec<Option<usize>>,
+    /// Per neighbour, per face of `cut`: whether the face's point lies on the neighbour's boundary.
+    on_boundary: Vec<Vec<bool>>,
+}
+
+/// [`Cut`] of body `i`, with points on a body's boundary within `tol`.
+fn cut_with_neighbours(bodies: &[&kernel::Body], meeting: &Meeting, i: usize, tol: f64) -> Result<Cut, String> {
+    let body = bodies[i];
+    let neighbours: Vec<usize> = meeting
+        .contacts
+        .iter()
+        .filter_map(|c| if c.a == i { Some(c.b) } else if c.b == i { Some(c.a) } else { None })
+        .collect();
+    // The body imprinted with each body it touches, in turn: its faces cut at every contact
+    // outline. A contact made of whole faces (version 16 section 6.3: a region and a body it was cut
+    // from, `Contact::whole`) has no outline inside a face, so imprinting would cut nothing there.
+    let whole: Vec<usize> = meeting
+        .contacts
+        .iter()
+        .filter(|c| c.whole && (c.a == i || c.b == i))
+        .map(|c| if c.a == i { c.b } else { c.a })
+        .collect();
+    // One tool after another: a run of neighbours joined into one tool cuts the same pieces, but the last bits of
+    // some points, and with them some triangles, came out otherwise (a stack of 38 bodies with overhanging pads).
+    let mut cut = body.clone();
+    for &j in neighbours.iter().filter(|j| !whole.contains(j)) {
+        let tool = bodies[j].smlib().map_err(|e| e.to_string())?;
+        let next = cut.smlib().map_err(|e| e.to_string())?.imprint(&tool).map_err(|e| e.to_string())?;
+        if let Some(next) = next {
+            cut = kernel::body_from_smlib(&next).map_err(|e| e.to_string())?;
+        }
+    }
+    // Each neighbour's exact box, grown by more than either tolerance: a point outside it is not on
+    // that body's boundary, so the neighbour is not asked about it, and it is asked about the points
+    // inside in one call (a body with hundreds of neighbours asked every one of them for every piece,
+    // one point at a time).
+    let near: Vec<Option<_>> = neighbours
+        .iter()
+        .map(|&j| bodies[j].exact_bounds().ok().map(|b| b.inflated(tol.max(4. * bodies[j].tolerance()))))
+        .collect();
+    let found = super::face_points_normals(&cut, true)?;
+    let points: Vec<Option<Vec3>> = found.iter().map(|p| p.map(|(q, _)| q)).collect();
+    // Every piece's face of the original body in one query (`faces_at`, as `face_at` answers
+    // each point; one call per point made the body's kernel form again each time).
+    let originals = faces_at(body, &points, tol);
+    // Which points lie on each neighbour's boundary: the points inside its box, asked in one call.
+    let mut on_boundary: Vec<Vec<bool>> = vec![vec![false; points.len()]; neighbours.len()];
+    for (k, &j) in neighbours.iter().enumerate() {
+        // A contact of whole faces (`Contact::whole`) names this body's faces that lie on the neighbour, the
+        // whole of each and nothing else, so a point is on its boundary exactly where its face is one of them.
+        let named: Option<Vec<usize>> = meeting.contacts.iter().find(|c| c.whole && ((c.a, c.b) == (i, j) || (c.a, c.b) == (j, i))).map(|c| {
+            (if c.a == i { &c.pieces_a } else { &c.pieces_b }).iter().map(|p| p.face).collect()
+        });
+        if let Some(named) = named {
+            for (f, original) in originals.iter().enumerate() {
+                on_boundary[k][f] = points[f].is_some() && original.is_some_and(|o| named.contains(&o));
+            }
+            continue;
+        }
+        let inside: Vec<(usize, Vec3)> = points
+            .iter()
+            .enumerate()
+            .filter_map(|(f, p)| p.filter(|p| near[k].is_none_or(|b| b.contains(*p))).map(|p| (f, p)))
+            .collect();
+        if inside.is_empty() {
+            continue;
+        }
+        let classes = bodies[j].classify_points(&inside.iter().map(|(_, p)| *p).collect::<Vec<_>>());
+        match classes {
+            Ok(classes) => {
+                for ((f, _), class) in inside.iter().zip(classes) {
+                    on_boundary[k][*f] = matches!(class, kernel::PointClass::OnBoundary);
+                }
+            }
+            // a batch the kernel refuses is asked a point at a time, as before
+            Err(_) => {
+                for (f, p) in &inside {
+                    on_boundary[k][*f] = matches!(bodies[j].classify_point(*p), Ok(kernel::PointClass::OnBoundary));
+                }
+            }
+        }
+    }
+    Ok(Cut { cut, neighbours, found, originals, on_boundary })
+}
+
+/// Per body, per neighbour, per face of its cut whose point lies on the neighbour's boundary: the neighbour's
+/// outward normal there, on the face `face_at` gives. Each neighbour is asked once, about the points of every body
+/// that touches it: one call per point made the kernel form of an underfill again for each of its bumps.
+fn normals_against(bodies: &[&kernel::Body], cuts: &[Result<Cut, String>], tol: f64) -> Vec<Vec<Vec<Option<Vec3>>>> {
+    let mut asked: Vec<Vec<(usize, usize, usize, Vec3)>> = vec![Vec::new(); bodies.len()];
+    let mut out: Vec<Vec<Vec<Option<Vec3>>>> = Vec::with_capacity(cuts.len());
+    for (i, cut) in cuts.iter().enumerate() {
+        let Ok(cut) = cut else {
+            out.push(Vec::new());
+            continue;
+        };
+        out.push(vec![vec![None; cut.found.len()]; cut.neighbours.len()]);
+        for (k, &j) in cut.neighbours.iter().enumerate() {
+            for (f, p) in cut.found.iter().enumerate() {
+                if let (true, Some((p, _))) = (cut.on_boundary[k][f], p) {
+                    asked[j].push((i, k, f, *p));
+                }
+            }
+        }
+    }
+    let answers = super::each_at_once(bodies.len(), |j| {
+        let points: Vec<Vec3> = asked[j].iter().map(|a| a.3).collect();
+        let faces = nearest_faces(bodies[j], &points, tol);
+        faces.iter().zip(&points).map(|(f, &p)| f.and_then(|f| bodies[j].face_normal_at(f, p).ok().flatten())).collect::<Vec<_>>()
+    });
+    for (asked, answers) in asked.iter().zip(answers) {
+        for (&(i, k, f, _), n) in asked.iter().zip(answers) {
+            out[i][k][f] = n;
+        }
+    }
+    out
+}
+
+/// `body.face_at(p, tol)` of each point, in one query: the nearest face within `tol` by the kernel's distance, the
+/// first of equals (unlike [`faces_at`], which ranks the faces of a piece by their surfaces).
+fn nearest_faces(body: &kernel::Body, points: &[Vec3], tol: f64) -> Vec<Option<usize>> {
+    let batch = (points.len() > 1 && points.iter().all(|p| p.is_finite())).then(|| body.ops_body()).flatten().and_then(|form| {
+        let (ops, order) = &*form;
+        ops.face_distances_within(order, &points.iter().map(|p| [p.x, p.y, p.z]).collect::<Vec<_>>(), tol).ok()
+    });
+    let Some(dists) = batch else { return points.iter().map(|&p| body.face_at(p, tol)).collect() };
+    (0..points.len())
+        .map(|j| {
+            let near = dists.iter().enumerate().filter_map(|(f, row)| row.get(j).copied().flatten().filter(|&d| d <= tol).map(|d| (d, f)));
+            near.min_by(|a, b| a.0.total_cmp(&b.0)).map(|(_, f)| f)
+        })
+        .collect()
+}
+
 /// The PLC version 2 of the model's bodies (`ids[i]`, `bodies[i]`, each with its face names
 /// `name(body, kernel face)`), with the contact areas of `meeting` imprinted and shared.
 pub fn build(
@@ -1613,84 +1757,23 @@ pub fn build(
     let mut late: Vec<(usize, usize, usize, Surf, lattice::Plane, f64)> = Vec::new();
     let mut body_lines: Vec<Vec<Option<usize>>> = Vec::new();
     let mut body_points: Vec<Vec<Option<Vec3>>> = Vec::new();
+    let mut body_normals: Vec<Vec<Option<Vec3>>> = Vec::new();
     let mut regions = Vec::new();
     // The step each lattice face of revolution itself gives each of its edges, by (piece, line), before
     // its neighbours' steps are taken into account (below, where a neighbour samples a rim far finer).
     let mut own_step: HashMap<(usize, usize), f64> = HashMap::new();
+    // The bodies' cuts, on up to as many threads as the machine has cores, read in body order below: the first
+    // failure in that order is the answer, as when the bodies were cut one after another.
+    let tol = (size * 1e-6).max(1e-6);
+    let cuts = super::each_at_once(bodies.len(), |i| cut_with_neighbours(bodies, meeting, i, tol));
+    let mut against = normals_against(bodies, &cuts, tol).into_iter();
+    let mut cuts = cuts.into_iter();
     for (i, body) in bodies.iter().enumerate() {
-        let neighbours: Vec<usize> = meeting
-            .contacts
-            .iter()
-            .filter_map(|c| if c.a == i { Some(c.b) } else if c.b == i { Some(c.a) } else { None })
-            .collect();
-        // The body imprinted with each body it touches, in turn: its faces cut at every contact
-        // outline. A contact made of whole faces (version 16 section 6.3: a region and a body it was cut
-        // from, `Contact::whole`) has no outline inside a face, so imprinting would cut nothing there.
-        let whole: Vec<usize> = meeting
-            .contacts
-            .iter()
-            .filter(|c| c.whole && (c.a == i || c.b == i))
-            .map(|c| if c.a == i { c.b } else { c.a })
-            .collect();
-        let mut cut = (*body).clone();
-        for &j in neighbours.iter().filter(|j| !whole.contains(j)) {
-            let tool = bodies[j].smlib().map_err(|e| e.to_string())?;
-            let next = cut.smlib().map_err(|e| e.to_string())?.imprint(&tool).map_err(|e| e.to_string())?;
-            if let Some(next) = next {
-                cut = kernel::body_from_smlib(&next).map_err(|e| e.to_string())?;
-            }
-        }
-        let tol = (size * 1e-6).max(1e-6);
-        // Each neighbour's exact box, grown by more than either tolerance: a point outside it is not on
-        // that body's boundary, so the neighbour is not asked about it, and it is asked about the points
-        // inside in one call (a body with hundreds of neighbours asked every one of them for every piece,
-        // one point at a time).
-        let near: Vec<Option<_>> = neighbours
-            .iter()
-            .map(|&j| bodies[j].exact_bounds().ok().map(|b| b.inflated(tol.max(4. * bodies[j].tolerance()))))
-            .collect();
-        let found = super::face_points_normals(&cut, true)?;
+        let Cut { cut, neighbours, found, originals, on_boundary } = cuts.next().expect("one for each body")?;
+        let against = against.next().expect("one for each body");
         let points: Vec<Option<Vec3>> = found.iter().map(|p| p.map(|(q, _)| q)).collect();
-        // Every piece's face of the original body in one query (`faces_at`, as `face_at` answers
-        // each point; one call per point made the body's kernel form again each time).
-        let originals = faces_at(body, &points, tol);
-        // Which points lie on each neighbour's boundary: the points inside its box, asked in one call.
-        let mut on_boundary: Vec<Vec<bool>> = vec![vec![false; points.len()]; neighbours.len()];
-        for (k, &j) in neighbours.iter().enumerate() {
-            // A contact of whole faces (`Contact::whole`) names this body's faces that lie on the neighbour, the
-            // whole of each and nothing else, so a point is on its boundary exactly where its face is one of them.
-            let named: Option<Vec<usize>> = meeting.contacts.iter().find(|c| c.whole && ((c.a, c.b) == (i, j) || (c.a, c.b) == (j, i))).map(|c| {
-                (if c.a == i { &c.pieces_a } else { &c.pieces_b }).iter().map(|p| p.face).collect()
-            });
-            if let Some(named) = named {
-                for (f, original) in originals.iter().enumerate() {
-                    on_boundary[k][f] = points[f].is_some() && original.is_some_and(|o| named.contains(&o));
-                }
-                continue;
-            }
-            let inside: Vec<(usize, Vec3)> = points
-                .iter()
-                .enumerate()
-                .filter_map(|(f, p)| p.filter(|p| near[k].is_none_or(|b| b.contains(*p))).map(|p| (f, p)))
-                .collect();
-            if inside.is_empty() {
-                continue;
-            }
-            let classes = bodies[j].classify_points(&inside.iter().map(|(_, p)| *p).collect::<Vec<_>>());
-            match classes {
-                Ok(classes) => {
-                    for ((f, _), class) in inside.iter().zip(classes) {
-                        on_boundary[k][*f] = matches!(class, kernel::PointClass::OnBoundary);
-                    }
-                }
-                // a batch the kernel refuses is asked a point at a time, as before
-                Err(_) => {
-                    for (f, p) in &inside {
-                        on_boundary[k][*f] = matches!(bodies[j].classify_point(*p), Ok(kernel::PointClass::OnBoundary));
-                    }
-                }
-            }
-        }
+        // the face's normal at its point, asked of the kernel only where the search did not ask it already
+        let normals: Vec<Option<Vec3>> = found.iter().map(|p| p.and_then(|(_, n)| n)).collect();
         let mut pieces = Vec::new();
         for (f, p) in points.iter().enumerate() {
             let Some(p) = *p else {
@@ -1705,7 +1788,7 @@ pub fn build(
             };
             let original = originals[f].ok_or_else(|| format!("a face piece of {} lies on no face", ids[i]))?;
             let surf = Surf::of(&cut, i, f);
-            let outward = match found[f].and_then(|(_, n)| n) {
+            let outward = match normals[f] {
                 Some(n) => n,
                 None => cut.face_normal_at(f, p).map_err(|e| e.to_string())?.ok_or("a face has no normal")?,
             };
@@ -1723,12 +1806,7 @@ pub fn build(
             let mut contact = None;
             for (k, &j) in neighbours.iter().enumerate() {
                 if on_boundary[k][f] {
-                    let other = bodies[j].face_at(p, tol);
-                    let facing = match other.map(|o| bodies[j].face_normal_at(o, p)) {
-                        Some(Ok(Some(nb))) => dot(outward, nb) < 0.,
-                        _ => false,
-                    };
-                    if facing {
+                    if against[k][f].is_some_and(|nb| dot(outward, nb) < 0.) {
                         contact = Some(j);
                     }
                 }
@@ -1815,7 +1893,7 @@ pub fn build(
                 let K::Analytic(S::Plane { normal, point }) = kernel::face_surface_kind(&cut, f) else { continue };
                 let Some(rings) = rings(&s, topo, &lines, f) else { continue };
                 let Some(inner) = points[f] else { continue };
-                let Some(outward) = cut.face_normal_at(f, inner).ok().flatten() else { continue };
+                let Some(outward) = normals[f].or_else(|| cut.face_normal_at(f, inner).ok().flatten()) else { continue };
                 let Some(n) = unit(normal.vec()) else { continue };
                 let n = if dot(n, outward) < 0. { n * -1. } else { n };
                 let loops: Vec<Vec<Vec3>> = rings.iter().map(|r| r.iter().map(|&v| s.p(v)).collect()).collect();
@@ -1872,7 +1950,7 @@ pub fn build(
             let Some(plane) = lattice::Plane::new(point, normal) else { continue };
             // The sense from the face's outward normal at its interior point, as for a curved face.
             let Some(inner) = points[f] else { continue };
-            let Some(outward) = cut.face_normal_at(f, inner).ok().flatten() else { continue };
+            let Some(outward) = normals[f].or_else(|| cut.face_normal_at(f, inner).ok().flatten()) else { continue };
             let sense = if dot(normal, outward) < 0. { -1. } else { 1. };
             if coplanar(&rings, &s.pool.points) && !thin.contains(&f) {
                 if s.pieces[piece].kept {
@@ -2127,6 +2205,7 @@ pub fn build(
         }
         s.cuts.push(cut);
         body_points.push(points);
+        body_normals.push(normals);
         body_pieces.push(pieces);
         body_lines.push(lines);
     }
@@ -2433,7 +2512,10 @@ pub fn build(
             let area = |l: &Vec<u32>| len(super::newell(&l.iter().map(|&v| s.p(v)).collect::<Vec<_>>()));
             loops.sort_by(|a, b| area(b).total_cmp(&area(a)));
             let p = body_points[i][f].ok_or("a face has no interior point")?;
-            let outward = cut.face_normal_at(f, p).map_err(|e| e.to_string())?.ok_or("a face has no normal")?;
+            let outward = match body_normals[i][f] {
+                Some(n) => n,
+                None => cut.face_normal_at(f, p).map_err(|e| e.to_string())?.ok_or("a face has no normal")?,
+            };
             for (k, ring) in loops.iter_mut().enumerate() {
                 let n = super::newell(&ring.iter().map(|&v| s.p(v)).collect::<Vec<_>>());
                 if (dot(n, outward) < 0.) == (k == 0) {
@@ -2552,8 +2634,10 @@ pub fn build(
     // One point strictly inside each body and inside its facets: the facets of a curved face cut
     // the chords of the exact surface, so a point just inside the exact body may lie outside them.
     let owned = owned_facets(&tags, ids);
-    for (i, body) in bodies.iter().enumerate() {
-        let sd = seed(body, &owned[i], &facets, &s.pool.points, s.sizing.h).ok_or_else(|| format!("no point inside {} was found", ids[i]))?;
+    let (points, h) = (&s.pool.points, s.sizing.h);
+    let seeds = super::each_at_once(bodies.len(), |i| seed(bodies[i], &owned[i], &facets, points, h));
+    for (i, sd) in seeds.into_iter().enumerate() {
+        let sd = sd.ok_or_else(|| format!("no point inside {} was found", ids[i]))?;
         regions.push(json!({"body":ids[i],"seed_mm":[sd.x, sd.y, sd.z]}));
     }
     // One point in each cavity: a bounded space outside every body, closed by one body's inner
