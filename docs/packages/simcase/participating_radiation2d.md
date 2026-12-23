@@ -28,8 +28,9 @@ Shipped examples:
 
 ## Document
 
-Format 0.3, one version 1 `2d` component, `mesh.element_size`, study `{"type": "single"}`. Regions may have different
-materials. Void features are refused: there is no radiation across a gap or around a body inside the medium.
+Format 0.3, one version 1 `2d` component, `mesh.element_size`, study `{"type": "single"}` (the default). Regions may
+have different materials. Void features are refused: there is no radiation across a gap or around a body inside the
+medium.
 
 | Key | Contract |
 |---|---|
