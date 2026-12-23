@@ -39,7 +39,9 @@ The other examples are [`homogenization_via_sheet.json`](../../../examples/simca
 ## Keys
 
 The document has a version 1 geometry block with one component. `materials.<m>` gives `youngs_modulus` and
-`poisson_ratio`, or one constant isotropic `thermal_conductivity`. `mesh.element_size` is required. `physics.<n>`:
+`poisson_ratio`, or one constant isotropic `thermal_conductivity`. In a `mechanics.homogenization3d` document the
+materials may also give `linear_expansion_coefficient` and `thermal_conductivity`: a property that every material of the cell
+gives has its effective value in the result, and one that only some give is noted (`I-UNUSED-PROPERTY`). `mesh.element_size` is required. `physics.<n>`:
 
 | Key | Meaning |
 |---|---|
@@ -76,6 +78,10 @@ small stiffness or conductivity. The full cell may have 500,000 unknowns in 2D a
 
 - `elasticity_tensor`, `displacement` (one periodic fluctuation per unit strain, zero mean) and `stress` per element, or
 - `thermal_conductivity`, `temperature` (one fluctuation per unit gradient) and `heat_flux` per element.
+
+A 3D stiffness result whose materials give the thermal properties also has `linear_expansion_coefficient` (six components in
+1/K, engineering shear), `free_expansion_displacement` and `free_expansion_stress` (the cell heated by 1 K without mean
+stress), and `thermal_conductivity` (3 × 3). The rest of the result does not change.
 
 `summary.json` adds the tensor by rows, `component_order`, the cell's size, each region's material and fraction, and
 `relative_asymmetry`, max |C − Cᵀ| / max |C|. The exact tensor is symmetric, so this shows rounding: it is below
@@ -151,8 +157,12 @@ results folders. An existing file is never overwritten.
 
 - **A stiffness** becomes an [`orthotropic`](mechanics_thermoelastic3d.md#orthotropic-materials) record along the cell's
   x, y, z, for `mechanics.elasticity3d`. Where the part's axes differ, give `material_axes`.
-  `mechanics.thermoelastic3d` also needs the record's `linear_expansion_coefficient` and a `thermal_conductivity`: add
-  them yourself. The engine gives the [expansion](../galerkin/homogenization.md) of a 3D cell; these documents do not yet.
+- **Thermal stress.** If the cell's materials gave `linear_expansion_coefficient` and `thermal_conductivity`, the entry has
+  them too and works in `mechanics.thermoelastic3d` as it is. The record has no shear expansion: a cell is refused when that
+  loses more than 1 % of the thermal stress of a held body. That document takes one conductivity per material, so one that
+  differs by more than 1 % from its mean in some direction is left out, with the reason in `source` and on the error stream;
+  the rest of the entry stays. This is the rule for laminates. Give `thermal_conductivity` yourself there: where the
+  temperature is uniform it does not matter, and elsewhere the choice changes the answer.
 - **A conductivity** becomes one number, a third of the trace, because 3D heat documents take one per material. Most
   laminates are refused here.
 - **How well it fits** is stated in `source`. The number is the largest relative error of the strain energy that any strain
@@ -211,9 +221,30 @@ The axes now come from a search, printed in full. Of 1,200 randomly turned cells
 along known axes (a ply, a nearly tetragonal, a cubic and a nearly cubic one), none was missed. The tetragonal cell of
 HM11, "undecided" before, is now given its axes.
 
+### As a material for thermal stress
+
+Criteria HT1 to HT10, fixed on 2026-12-23 before the implementation; tests in `tests/simcase/test_effective_thermoelastic.py`.
+All met.
+
+| Check | Case | Threshold | Measured |
+|---|---|---|---|
+| HT1 | the three examples and a mirrored sphere cell, without the thermal properties, before and after the change | arrays, summary and log identical | identical |
+| HT2 | the new arrays against the engine's public functions; the stiffness against a run without the properties | bit-identical | identical |
+| HT3 | the three expansions of a two-layer cell along x, y and z against the closed form | ≤ 1e-9 | 9.0e-15 |
+| HT4 | an expansion whose shear costs 0.99 % and 1.01 %, each shear | taken; refused | holds |
+| HT5 | a conductivity 0.99 % and 1.01 % from isotropic | taken; left out alone | holds |
+| HT6 | a six-layer stack drawn and as one block of the record, by the command line, between rollers and heated by 100 K: rise and side forces against the closed form | ≤ 1e-9 | 9.4e-15 |
+| HT7 | a cell with a cube in it, held on six faces and heated by 100 K: reactions of the drawn octant and of the record, nothing added by hand | ≤ 1e-8 | 1.1e-15 |
+| HT8 | a free 2 × 2 × 1 mm laminate of 2, 4 and 8 periods: its mean in-plane expansion against the record's | falls; 8 periods ≤ 0.7 of 4 | 41 %, 8.2 %, 2.1 % |
+| HT9 | a property missing in one material; a table of temperature; a conductivity ≤ 0 | noted; refused; refused, with the place | holds |
+| HT10 | seven injected faults (axes swapped, shear ignored, largest conductivity, a missing expansion as 0, …) | each caught | caught |
+
+HT8 shows what the record leaves out: near the free edges the layers do not share their strain. With two periods in the
+thickness the part expands 41 % differently from its material.
+
 ## Limitations
 
-- Box cells, P1 elements, isotropic constant materials, no voids, no thermal expansion or piezoelectric coupling.
+- Box cells, P1 elements, isotropic constant materials, no voids, no piezoelectric coupling; thermal expansion in 3D cells only.
 - The mesher has no periodic option, so an unsymmetric cell can need several element sizes, and in 3D has worked for
   layer stacks only.
 - The 3D direct solve grows quickly: 107,811 elastic unknowns took about 21 minutes and 6 GB on one thread
