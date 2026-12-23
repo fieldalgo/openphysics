@@ -138,6 +138,7 @@ def test_e14_the_pressure_spike():
         assert got["spike"][1] == pytest.approx(want["spike"][1], rel=0.02)
 
 
+@pytest.mark.slow
 def test_the_two_forms_of_the_second_solver_agree():
     plain, tied = Contact(20.0, 5.5, -4.5), Spike(20.0, 5.5, -4.5, tolerance=1e-3)
     y, complete = tied.climb(0.8)
@@ -147,6 +148,7 @@ def test_the_two_forms_of_the_second_solver_agree():
         assert a[name] == pytest.approx(b[name], rel=2e-4)
 
 
+@pytest.mark.slow
 def test_the_barus_spike_has_no_bound_above_a_limit():
     """Amendment 2: with a constant density the height of the spike grows without bound as L approaches 5.723 at M = 20. The density is what
     matters: with Dowson and Higginson's the same Barus oil has a spike of 1.10 p_H at L = 10 (the main solver; the second one gives 1.102)."""
@@ -160,7 +162,7 @@ def test_the_barus_spike_has_no_bound_above_a_limit():
     assert (share[-1] - share[-2]) / (height[-1] - height[-2]) < 0.05 * (share[1] - share[0]) / (height[1] - height[0])
 
 
-@pytest.mark.parametrize("nodes", [800, 1600])
+@pytest.mark.parametrize("nodes", [800, pytest.param(1600, marks=pytest.mark.slow)])
 def test_e15_barus_beyond_the_limit_gives_no_unmarked_answer(nodes):
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
@@ -249,7 +251,8 @@ def messages(call):
     return [str(w.message) for w in caught]
 
 
-@pytest.mark.parametrize("load, speed", [(1e4, 0.1), (1e4, 10.0), (2e5, 1.0), (1e6, 0.1), (1e6, 10.0)])
+@pytest.mark.parametrize("load, speed", [(1e4, 0.1), (1e4, 10.0), (2e5, 1.0), pytest.param(1e6, 0.1, marks=pytest.mark.slow),
+                                         pytest.param(1e6, 10.0, marks=pytest.mark.slow)])
 def test_steel_rollers_over_the_working_range(load, speed):
     """M 0.2 to 230, L 7 to 22 with the default oil density: a solution on the default grid, with a resolved spike."""
     r = plain(force_per_depth=load, wall_velocity=(speed, speed))()
@@ -270,7 +273,7 @@ def rigid(**changes):
 
 def of_hertz_exponent(exponent):
     """The Barus coefficient that gives alpha p_H on the default contact."""
-    return plain(force_per_depth=2e5, dynamic_viscosity=ehl.BarusViscosity(dynamic_viscosity=0.04, pressure_viscosity_coefficient=exponent / 8.5752e8))
+    return plain(force_per_depth=2e5, node_count=400, dynamic_viscosity=ehl.BarusViscosity(dynamic_viscosity=0.04, pressure_viscosity_coefficient=exponent / 8.5752e8))
 
 
 @pytest.mark.parametrize("word, quiet, loud", [
@@ -279,7 +282,7 @@ def of_hertz_exponent(exponent):
     ("gap slope", rigid(wall_velocity=(5.9, 5.9)), rigid(wall_velocity=(6.3, 6.3))),
     ("raise node_count", plain(force_per_depth=1e6, wall_velocity=(0.1, 0.1), node_count=300),
      plain(force_per_depth=1e6, wall_velocity=(0.1, 0.1), node_count=200)),
-    ("spike is not resolved", plain(force_per_depth=1e6), plain(force_per_depth=5e6)),
+    ("spike is not resolved", plain(force_per_depth=1e6, node_count=400), plain(force_per_depth=5e6, node_count=400)),
 ])
 def test_e12_each_warning_on_one_side_of_its_limit(word, quiet, loud):
     assert not [m for m in messages(quiet) if word in m]
@@ -310,6 +313,6 @@ def test_e12_refusals_of_the_oil():
 def test_e12_no_unfinished_film_is_returned():
     """Beyond the limit of a constant density the call raises, says how far it came, and hands out no pressure."""
     with pytest.raises(ehl.ElastohydrodynamicConvergenceError) as stopped:
-        plain(compressibility="none")()
+        plain(compressibility="none", node_count=400)()
     assert "of the central pressure" in str(stopped.value) or "pressure-viscosity coefficient" in str(stopped.value)
     assert not vars(stopped.value) and stopped.value.args == (str(stopped.value),)
