@@ -718,24 +718,29 @@ def build(solid, doc, settings):
         raise Quality("mesher", plc.bodies[0] if len(plc.bodies) == 1 else None, stage=stage,
                       log=f"{kind}: {exc}") from None
     try:
-        return _checked(solid, plc, sizes, raw)
+        mesh = _checked(solid, plc, sizes, raw)
     except Quality as exc:
         # version 9 section 7: only a mesh refused for flat tetrahedra has them removed, and it is then
         # checked again from the start; one that cannot be cleaned, or fails a check, is refused as it was
         cleaned = _without_flat(plc, sizes, raw) if exc.params["reason"] == "sliver" else None
         if cleaned is None:
             raise
+        raw = cleaned[0]
         try:
-            return dict(_checked(solid, plc, sizes, cleaned[0]), flat_removed=cleaned[1])
+            mesh = dict(_checked(solid, plc, sizes, raw), flat_removed=cleaned[1])
         except Quality:
             raise exc from None
+    # version 16 section 17: a study with curved edges, whose PLC gives the points of its round faces' edges
+    split = _split_for_curves(solid, plc, sizes, raw)
+    if split is None:
+        return mesh
+    kept = {k: mesh[k] for k in ("flat_removed",) if k in mesh}
+    return dict(_checked(solid, plc, sizes, split[0]), **kept, curved_split=split[1])
 
 
-def _without_flat(plc, sizes, raw):
-    """``(raw, counts)``: the mesher's answer with the tetrahedra below SLIVER_RATIO removed (cad_flat), or None."""
+def _flat_test(plc, sizes, names):
+    """``flat(points, region)``: whether a tetrahedron is below SLIVER_RATIO, by explicit formulas (cad_flat)."""
     from . import cad_flat
-
-    names = list(raw["region_names"])
 
     def flat(points, region):
         volume = cad_flat.volume6(*points) / 6
@@ -744,8 +749,44 @@ def _without_flat(plc, sizes, raw):
         centre = [[sum(p[i] for p in points) / 4 for i in range(3)]]
         size = float(sizes.at(centre, names[region])[0])
         return not volume / size ** 3 >= SLIVER_RATIO
+    return flat
 
-    facets = [f for faces in raw["facet_faces"] for f in np.asarray(faces, dtype=np.int64).reshape(-1, 3).tolist()]
+
+def _facet_triangles(raw):
+    return [f for faces in raw["facet_faces"] for f in np.asarray(faces, dtype=np.int64).reshape(-1, 3).tolist()]
+
+
+def _split_for_curves(solid, plc, sizes, raw):
+    """``(raw, counts)``: the mesh with a node inside where two triangles of the skin fold a tetrahedron flat once their edges
+    follow the round faces (cad_round), or None without ``edge_points`` or with nothing to split."""
+    points = solid["plc"].get("edge_points")
+    if not points:
+        return None
+    from . import cad_round
+
+    at = {int(v): i for i, v in enumerate(np.asarray(raw["node_source"]).tolist()) if 0 <= v < len(plc.points)}
+    middles = {}
+    for a, b, point in points:
+        if point is not None and a in at and b in at:
+            middles[min(at[a], at[b]), max(at[a], at[b])] = tuple(float(v) for v in point)
+    facets = _facet_triangles(raw)
+    cells = np.asarray(raw["tetrahedra"], dtype=np.int64)
+    found = cad_round.split(raw["nodes"], cells, raw["regions"], facets, middles,
+                            _flat_test(plc, sizes, list(raw["region_names"])))
+    if found is None:
+        return None
+    nodes, after, regions, counts = found
+    if not _same_boundary(cells, after, facets):
+        raise ValueError("Splitting for curved edges changed the mesh's faces.")
+    return dict(raw, nodes=nodes, tetrahedra=after, regions=regions), counts
+
+
+def _without_flat(plc, sizes, raw):
+    """``(raw, counts)``: the mesher's answer with the tetrahedra below SLIVER_RATIO removed (cad_flat), or None."""
+    from . import cad_flat
+
+    facets = _facet_triangles(raw)
+    flat = _flat_test(plc, sizes, list(raw["region_names"]))
     found = cad_flat.remove(np.asarray(raw["nodes"], dtype=float).tolist(), np.asarray(raw["tetrahedra"]).tolist(),
                             np.asarray(raw["regions"]).tolist(), facets, flat)
     if found is None:
@@ -1115,6 +1156,8 @@ def _pack_mesh(mesh, solid, key):
                          for i, b in enumerate(bodies)})
     if "flat_removed" in mesh:               # only a mesh that would have been refused has them (version 9 section 7)
         stats["flat_removed"] = dict(mesh["flat_removed"])
+    if "curved_split" in mesh:               # only a study with curved edges, where a tetrahedron needed it (version 16 section 17)
+        stats["curved_split"] = dict(mesh["curved_split"])
     display = mesh3d_jobs.pack_surface_view(view, arrays, dict(region_names=bodies, stats=stats,
                                                               diagnostics=[], estimate=None), key)
     exact = {t: _exact_area(solid, t) for t in mesh["faces"]}
