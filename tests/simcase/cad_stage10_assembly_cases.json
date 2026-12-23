@@ -2320,10 +2320,12 @@
    "expect": {
     "document_unit": "in",
     "placement_translation_in_document_unit": [
-     3.0,
+     2.9999999999999996,
      0.0,
      1.0
     ],
+    "placement_translation_rule": "the listing's millimetres divided once by 25.4, not rounded (section 4.2.2, A's d833613c3c): the kernel composes 3 in as 76.19999999999999 mm (measured on main f9f85c7f9's listing), which divides to 2.9999999999999996",
+    "placement_translation_previous": [3.0, 0.0, 1.0],
     "occurrences_in_mm": [
      {
       "path": [
