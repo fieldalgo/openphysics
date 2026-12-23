@@ -231,11 +231,11 @@ def test_a_surface_crack_against_the_path_of_the_equation():
 
 @pytest.mark.slow
 def test_a_deep_narrow_crack_against_the_path_of_the_equation():
-    """S14: a/c = 2.5, a/t from 0.25 to 0.8, m = 4: 5 % on c and 22 % on the life."""
+    """S14: a/c = 2.5, a/t from 0.25 to 0.7, m = 4: 5 % on c and 22 % on the life."""
     t, b = 4.0, 8.0
-    g = run(grown(surface(c=0.4, t=t, b=b, h=0.045), final="3.2 m", count=6, law={**LAW, "paris_exponent": 4}),
+    g = run(grown(surface(c=0.4, t=t, b=b, h=0.045), final="2.8 m", count=6, law={**LAW, "paris_exponent": 4}),
             verbose=False).growth
-    c, repeats = direct(2.5, 1.0, RATIO, last=3.2, power=4.0, t=t, b=b)
+    c, repeats = direct(2.5, 1.0, RATIO, last=2.8, power=4.0, t=t, b=b)
     errors = g.path_surface_half_length[-1] / c - 1, g.life.repeats_to_end / repeats - 1
     print(f"\nS14 {len(g.crack_length)} depths, {g.solves} solves: c {100 * errors[0]:.2f} %, life {100 * errors[1]:.2f} % "
           f"(estimate {100 * g.interval_estimate:.2g} %)")

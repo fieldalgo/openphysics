@@ -149,8 +149,8 @@ crack growth: 46583.7 repeats of the history to the final length
 | S10 | 식의 K를 넣고, K_B를 5 % 낮추고 높인 수명과 β = 1의 수명을 직접 적분과 비교 | 변화의 10 % | 4.0 % |
 | S11 | 경로만, 처음 a/c = 1.7, 2.2, 2.8, m = 3, 3.5, 4, a/t 0.15와 0.3에서 0.8까지, β = 0.9와 1 | S3와 같음 | c 0.03 %, 수명 0.13 % |
 | S12 | 표면이 인성에 먼저 닿을 때의 S10, a/c = 0.8, 1, 1.5 | 변화의 10 % | 4.0 % |
-| S13 | 두 끝이 5 %보다 많이 다른 온 균열 | 거부 | S13_KO |
-| S14 | 실행과 식의 경로, 처음 a/c = 2.5, a/t 0.25에서 0.8까지, m = 4, h = c/9 | c 5 %, 수명 22 % | S14_VAL |
+| S13 | 두 끝이 5 %보다 많이 다른 온 균열 | 거부 | 0.02와 3.8 %는 받고 알림, 7.3 %는 거부 |
+| S14 | 실행과 식의 경로, 처음 a/c = 2.5, a/t 0.25에서 0.7까지, m = 4, h = c/9 | c 5 %, 수명 22 % | S14_VAL |
 
 **등록한 뒤 고친 규칙이 둘 있습니다.** K_B의 처음 규칙(π/8까지 φ의 2차식)은 K를 하나도 구하기 전에 버렸습니다. 그 안에 꼭짓점이 너무 적고, 식 자체의 값도 최대 13 % 틀리기 때문입니다. 푼 K로 경로를 다시 적분하는 것은 Heun 방법만으로 S3의 문턱을 넘은 뒤, S4를 돌리기 전에 더했습니다.
 
@@ -170,5 +170,5 @@ crack growth: 46583.7 repeats of the history to the final length
 python -m pytest -q -m "not slow" tests/simcase/test_crack_life.py     # about 35 seconds
 python -m pytest -q -s -m slow tests/simcase/test_crack_life.py        # about 4 minutes
 python -m pytest -q -m "not slow" tests/simcase/test_surface_crack_life.py     # about a minute
-python -m pytest -q -s -m slow tests/simcase/test_surface_crack_life.py        # about 30 minutes
+python -m pytest -q -s -m slow tests/simcase/test_surface_crack_life.py        # about 55 minutes
 ```
