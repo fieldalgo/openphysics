@@ -64,9 +64,15 @@ export function displayUnit(times){
 /** A time in the study's display unit: "1.5 ms" (the server's words use the same rule). */
 export function showTime(t,times){const u=displayUnit(times);return `${g6(Number(t)/u.scale)} ${u.name}`;}
 
+// the kinds whose study is a search for natural frequencies, and those solved at given frequencies
+const NATURAL=['mechanics.modes3d','acoustics.modes3d','piezoelectric.modes3d'];
+const AT_FREQUENCIES=['em.driven3d','em.induction_heating3d','em.eddy_current3d','acoustics.pressure3d','piezoelectric.harmonic3d'];
 /** The Study 1 row's label and note: "Study 1 · Time dependent", "0–20 ms · 40 steps". */
 export function studyRow(doc){
  const type=Object.values(doc?.physics||{})[0]?.type;
+ if(type==='mechanics.rotating_modes3d')return {label:'Study 1 · Rotation speeds',note:''};
+ if(NATURAL.includes(type))return {label:'Study 1 · Natural frequencies',note:''};
+ if(AT_FREQUENCIES.includes(type))return {label:'Study 1 · Frequency',note:''};
  if(isMoistureKind(type))return {label:'Study 1 · Time dependent',note:storedTimesWords(doc.study)};
  if(!isTransient(doc))return {label:'Study 1 · Steady',note:''};
  const t=timesOf(doc);
