@@ -2087,6 +2087,11 @@ def _subsonic_velocity_inflow():
     return SubsonicVelocityInflow, dict(prescribed_velocity=(30.0, 0.0), prescribed_temperature=300.0)
 
 
+def _subsonic_mass_flux_inflow():
+    from galerkin.compressible_flow import SubsonicMassFluxInflow
+    return SubsonicMassFluxInflow, dict(mass_flux=30.0, flow_direction=(1.0, 0.0), prescribed_temperature=300.0)
+
+
 def _subsonic_outflow():
     from galerkin.compressible_flow import SubsonicOutflow
     return SubsonicOutflow, dict(pressure=1e5)
@@ -2953,6 +2958,7 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 "galerkin.compressible_flow:SupersonicInflow": _supersonic_inflow,
                 "galerkin.compressible_flow:SubsonicInflow": _subsonic_inflow,
                 "galerkin.compressible_flow:SubsonicVelocityInflow": _subsonic_velocity_inflow,
+                "galerkin.compressible_flow:SubsonicMassFluxInflow": _subsonic_mass_flux_inflow,
                 "galerkin.compressible_flow:SubsonicOutflow": _subsonic_outflow,
                 "galerkin.compressible_flow:Periodic": _periodic,
                 "galerkin.compressible_flow:NoSlipWall": _no_slip_wall,

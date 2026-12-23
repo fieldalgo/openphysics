@@ -1,7 +1,8 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
-"""galerkin.compressible_flow: the subsonic velocity inlet, SubsonicVelocityInflow (gates VI1-VI3, VI5, VI6 and
-VI8 and the ghost check of amendment 1, registered 2026-12-23; docs/packages/galerkin/compressible_flow.md)."""
+"""galerkin.compressible_flow: the subsonic velocity inlet, SubsonicVelocityInflow, and the mass-flux inlet,
+SubsonicMassFluxInflow (gates VI1-VI3, VI5, VI6 and VI8, and VI1b, VI2b, VI5b and the ghost check of amendment 1,
+registered 2026-12-23; docs/packages/galerkin/compressible_flow.md)."""
 import numpy as np
 import pytest
 
@@ -27,16 +28,20 @@ def _steps_time(mesh, speed, steps, courant=0.5):
     return (steps - 0.5) * courant * float(np.min(2 * area / perimeter)) / speed
 
 
-def _free_stream(record_property=None):
-    """VI1: a free stream at Mach 0.5 and 30 degrees through a perturbed Gmsh channel, 200 steps."""
+def _free_stream(form="velocity"):
+    """VI1 (VI1b with ``form`` "mass_flux"): a free stream at Mach 0.5 and 30 degrees through a perturbed Gmsh
+    channel, 200 steps."""
     angle = np.pi / 6
     d, n = np.array([np.cos(angle), np.sin(angle)]), np.array([-np.sin(angle), np.cos(angle)])
     corners = [(0.0, 0.0), tuple(d), tuple(d + 0.4 * n), tuple(0.4 * n)]
     mesh = cc.perturbed(cc.run_geo_2d(cc.polygon_geo(corners, ("wall_low", "outlet", "wall_high", "inlet"), 0.04),
                                       0.04), 0.04)
     velocity = 0.5 * C * d
-    bc = {"inlet": cf.SubsonicVelocityInflow(prescribed_velocity=tuple(velocity), prescribed_temperature=T),
-          "outlet": cf.SubsonicOutflow(pressure=P), "wall_low": cf.SlipWall(), "wall_high": cf.SlipWall()}
+    inlet = cf.SubsonicVelocityInflow(prescribed_velocity=tuple(velocity), prescribed_temperature=T) \
+        if form == "velocity" else cf.SubsonicMassFluxInflow(mass_flux=RHO * 0.5 * C, flow_direction=tuple(d),
+                                                             prescribed_temperature=T)
+    bc = {"inlet": inlet, "outlet": cf.SubsonicOutflow(pressure=P), "wall_low": cf.SlipWall(),
+          "wall_high": cf.SlipWall()}
     result = cf.solve_compressible_flow_2d(mesh, gas=AIR, initial_mass_density=RHO, initial_velocity=velocity,
                                            initial_pressure=P, boundary_conditions=bc,
                                            end_time=_steps_time(mesh, 1.5 * C, 200))
@@ -72,7 +77,17 @@ def test_vi1_free_stream_at_an_angle(record_property):
     assert result.velocity_inflow_backflow_edge_stages == 0
 
 
-def _channel(n, mach, *, temperature=1.0, scale=None):
+@needs_gmsh
+def test_vi1b_free_stream_through_the_mass_flux_inlet(record_property):
+    result, deviation = _free_stream("mass_flux")
+    record_property("steps", result.step_count)
+    record_property("deviation", deviation)
+    assert result.step_count == 200
+    assert max(deviation.values()) <= 1e-12
+    assert result.velocity_inflow_backflow_edge_stages == 0
+
+
+def _channel(n, mach, *, temperature=1.0, scale=None, form="velocity"):
     """B1's channel (length 1, two rows of split squares) with the velocity inlet and SubsonicOutflow; the unit gas
     at rest state rho = p = 1, or that state scaled by ``scale`` = (rho, p, length) with R from 1 to R_si."""
     rho_s, p_s, length = (1.0, 1.0, 1.0) if scale is None else scale
@@ -82,15 +97,18 @@ def _channel(n, mach, *, temperature=1.0, scale=None):
     t_s = p_s / (rho_s * r_gas)                           # the temperature scale
     u = mach * UNIT_C * speed
     mesh = rectangle_mesh(length, 2.0 * length / n, n, 2)
-    bc = {"left": cf.SubsonicVelocityInflow(prescribed_velocity=(u, 0.0), prescribed_temperature=temperature * t_s),
+    inlet = cf.SubsonicVelocityInflow(prescribed_velocity=(u, 0.0), prescribed_temperature=temperature * t_s) \
+        if form == "velocity" else cf.SubsonicMassFluxInflow(mass_flux=rho_s * u, flow_direction=(1.0, 0.0),
+                                                             prescribed_temperature=temperature * t_s)
+    bc = {"left": inlet,
           "right": cf.SubsonicOutflow(pressure=p_s), "top": cf.SlipWall(), "bottom": cf.SlipWall()}
     return mesh, gas, bc, u, UNIT_C * speed, (rho_s, p_s, length, speed)
 
 
-def _reflection(mach, n=400, amplitude=1e-4, width=0.03, scale=None):
+def _reflection(mach, n=400, amplitude=1e-4, width=0.03, scale=None, form="velocity"):
     """A left-going pressure pulse sent to the inlet; the incident and reflected Riemann parts at x = 0.25 L and the
     entropy part rho' - p'/c^2 there, over the incident pressure, and the result."""
-    mesh, gas, bc, u, c, (rho_s, p_s, length, speed) = _channel(n, mach, scale=scale)
+    mesh, gas, bc, u, c, (rho_s, p_s, length, speed) = _channel(n, mach, scale=scale, form=form)
     pulse = lambda x: amplitude * p_s * np.exp(-0.5 * ((x[:, 0] / length - 0.5) / width) ** 2)
     end = 1.5 * length / speed
     result = cf.solve_compressible_flow_2d(
@@ -112,8 +130,8 @@ def _reflection(mach, n=400, amplitude=1e-4, width=0.03, scale=None):
     return incident, reflected, entropy_peak / (incident / p_s), result
 
 
-def _uniform(mach, steps=2000):
-    mesh, gas, bc, u, c, _scale = _channel(400, mach)
+def _uniform(mach, steps=2000, form="velocity"):
+    mesh, gas, bc, u, c, _scale = _channel(400, mach, form=form)
     result = cf.solve_compressible_flow_2d(mesh, gas=gas, initial_mass_density=1.0, initial_velocity=(u, 0.0),
                                            initial_pressure=1.0, boundary_conditions=bc,
                                            end_time=_steps_time(mesh, u + c, steps))
@@ -150,6 +168,22 @@ def test_vi2_vi6_a_hard_inlet_reflects_with_plus_one_and_scales_to_si(record_pro
     record_property("vi6_errors", errors)
     assert si.step_count == unit.step_count
     assert max(errors.values()) <= 1e-10
+
+
+@pytest.mark.slow
+def test_vi2b_the_mass_flux_inlet_reflects_with_its_formula(record_property):
+    # VI2b: at Mach 0.1 and 0.3, reflected/incident within 0.05 of (1 - g M)/(1 + g M) with T fixed; the uniform
+    # channel kept as in VI2
+    for mach in (0.1, 0.3):
+        result, deviation = _uniform(mach, form="mass_flux")
+        record_property(f"m{mach}:uniform_deviation", deviation)
+        assert result.step_count == 2000 and max(deviation.values()) <= 1e-11
+        incident, reflected, entropy, run = _reflection(mach, form="mass_flux")
+        exact = (1 - 1.4 * mach) / (1 + 1.4 * mach)
+        record_property(f"m{mach}:ratio", reflected / incident)
+        record_property(f"m{mach}:exact", exact)
+        record_property(f"m{mach}:backflow", run.velocity_inflow_backflow_edge_stages)
+        assert abs(reflected / incident - exact) <= 0.05
 
 
 def _contact(mach=0.3, n=50, ratio=1.1):
@@ -195,6 +229,35 @@ def test_the_ghost_pressure_follows_the_inside_isentrope(record_property):
     assert np.allclose(ghost[:, 0], ghost[:, 3] / (r * 310.0), rtol=1e-15, atol=0)
 
 
+def test_the_mass_flux_ghost_carries_its_flux_on_the_inside_isentrope(record_property):
+    # the mass-flux ghost: -rho_b u_n,b = m, rho_b = p_b/(R T), and (p_b, u_n,b) on the inside state's outgoing
+    # invariant with its entropy, c* = c_i (p_b/p_i)^((g - 1)/(2 g)), u_n,b + 2 c*/(g - 1) = J+
+    g, r = 1.4, 287.05
+    rng = np.random.default_rng(5)
+    q = np.column_stack([rng.uniform(0.8, 1.4, 50), rng.uniform(-80, 120, 50), rng.uniform(-60, 60, 50),
+                         rng.uniform(0.7e5, 1.3e5, 50)])
+    angle = rng.uniform(0, 2 * np.pi, 50)
+    nn = np.column_stack([np.cos(angle), np.sin(angle)])
+    d = -nn[0] + 0.3 * np.array([-nn[0, 1], nn[0, 0]])
+    keep = (nn @ d) < -0.2
+    q, nn = q[keep], nn[keep]
+    cond = cf.SubsonicMassFluxInflow(mass_flux=60.0, flow_direction=tuple(d), prescribed_temperature=310.0)
+    ghost, _leaving, supersonic = cf._mass_flux_inflow_ghost(q, nn, cond, g, r)
+    dn = d / np.linalg.norm(d)
+    unb = ghost[:, 1] * nn[:, 0] + ghost[:, 2] * nn[:, 1]
+    c_i = np.sqrt(g * q[:, 3] / q[:, 0])
+    jp = q[:, 1] * nn[:, 0] + q[:, 2] * nn[:, 1] + 2 * c_i / (g - 1)
+    c_star = c_i * (ghost[:, 3] / q[:, 3]) ** ((g - 1) / (2 * g))
+    errors = {"flux": float(np.abs(-ghost[:, 0] * unb / 60.0 - 1).max()),
+              "invariant": float(np.abs((unb + 2 * c_star / (g - 1)) / jp - 1).max()),
+              "density": float(np.abs(ghost[:, 0] * r * 310.0 / ghost[:, 3] - 1).max()),
+              "direction": float(np.abs(ghost[:, 1] * dn[1] - ghost[:, 2] * dn[0]).max())}
+    record_property("edges", int(keep.sum()))
+    record_property("errors", errors)
+    assert not supersonic.any() and keep.sum() >= 10
+    assert max(errors.values()) <= 1e-12
+
+
 def _small(cond, **changes):
     mesh = rectangle_mesh(1.0, 0.5, 4, 2)
     bc = {"left": cond, "right": cf.SubsonicOutflow(pressure=1.0), "top": cf.SlipWall(), "bottom": cf.SlipWall()}
@@ -232,6 +295,29 @@ def test_vi5_refusals_before_stepping():
         make(prescribed_velocity=(0.3, 0.0))                                   # both required
     with pytest.raises(ValueError, match="finite"):
         make(prescribed_velocity=(np.nan, 0.0), prescribed_temperature=1.0)
+
+
+def test_vi5b_mass_flux_inlet_refusals():
+    make = cf.SubsonicMassFluxInflow
+    for direction in ((-1.0, 0.0), (0.0, 1.0)):
+        with pytest.raises(ValueError, match="SubsonicMassFluxInflow 'left'.*does not point into the domain"):
+            _small(make(mass_flux=0.3, flow_direction=direction, prescribed_temperature=1.0))
+    with pytest.raises(ValueError, match="nonzero"):
+        make(mass_flux=0.3, flow_direction=(0.0, 0.0), prescribed_temperature=1.0)
+    for flux in (0.0, -0.3):
+        with pytest.raises(ValueError, match="> 0"):
+            make(mass_flux=flux, flow_direction=(1.0, 0.0), prescribed_temperature=1.0)
+    with pytest.raises(ValueError, match="> 0"):
+        make(mass_flux=0.3, flow_direction=(1.0, 0.0), prescribed_temperature=0.0)
+    for wrong in (dict(mass_flux="0.3"), dict(mass_flux=True), dict(prescribed_temperature="1"),
+                  dict(flow_direction=(1.0,)), dict(flow_direction=(True, False)), dict(flow_direction="1, 0")):
+        with pytest.raises(TypeError):
+            make(**{**dict(mass_flux=0.3, flow_direction=(1.0, 0.0), prescribed_temperature=1.0), **wrong})
+    with pytest.raises(TypeError):
+        make(mass_flux=0.3, flow_direction=(1.0, 0.0))                       # all required
+    # a mass flux that no subsonic inflow can carry against the pressure inside: refused at its stage
+    with pytest.raises(ValueError, match="SubsonicMassFluxInflow 'left' next to the cell.*stage 1 of step 0.*sound speed"):
+        _small(make(mass_flux=5.0, flow_direction=(1.0, 0.0), prescribed_temperature=1.0), end_time=1e-3)
 
 
 def test_vi5_a_vacuum_at_the_inlet_stops_the_solve():

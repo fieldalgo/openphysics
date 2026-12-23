@@ -8,7 +8,7 @@ Navier–Stokes 방정식을 풉니다. 점성 응력, 열전도, 점착 벽이 
 
 ```python
 from galerkin.compressible_flow import (IdealGas, AIR, SupersonicInflow, SupersonicOutflow, SubsonicInflow,
-    SubsonicVelocityInflow, SubsonicOutflow, SlipWall, NoSlipWall, Periodic, ConstantTransport, SutherlandTransport,
+    SubsonicVelocityInflow, SubsonicMassFluxInflow, SubsonicOutflow, SlipWall, NoSlipWall, Periodic, ConstantTransport, SutherlandTransport,
     solve_compressible_flow_2d, CompressibleFlowPositivityError)
 ```
 
@@ -91,6 +91,7 @@ from galerkin.compressible_flow import (IdealGas, AIR, SupersonicInflow, Superso
 | `SupersonicOutflow()` | 경계 셀의 평균(외삽) |
 | `SubsonicInflow(total_pressure, total_temperature, flow_direction)` | 안쪽의 나가는 Riemann 불변량 `u_n + 2c/(gamma - 1)`, 그것과 `T0`·등엔트로피에서 `flow_direction` 방향 속력, `p0`·`T0`에서 `p`와 `rho` |
 | `SubsonicVelocityInflow(prescribed_velocity, prescribed_temperature)` | `u`, `v`와 `T`는 주어짐; `p`는 안쪽 엔트로피로 나가는 불변량에서, `p_i (c*/c_i)^(2 gamma/(gamma - 1))`, `c* = c_i + (gamma - 1)/2 (u_n,i - u_n,b)`; `rho`는 `p`와 `T`에서 |
+| `SubsonicMassFluxInflow(mass_flux, flow_direction, prescribed_temperature)` | `T`와 방향은 주어짐; `p`와 속력은 안쪽 엔트로피로 나가는 불변량과 `rho u_in = mass_flux`(`rho = p/(R T)`, `u_in`은 안쪽 법선 속력)에서 함께 |
 | `SubsonicOutflow(pressure)` | `p`는 주어짐, 엔트로피와 나가는 불변량은 안쪽에서(초음속 모서리는 안쪽 상태) |
 | `SlipWall()` | 거울 상태(법선 속도 반전) |
 | `NoSlipWall(prescribed_velocity=None, prescribed_temperature=None)` | 벽 속도에 대해 거울 반사한 속도(점성 풀이에서만) |
@@ -145,6 +146,13 @@ x = 0.975, 정확한 값 0.942와 0.885). 대책을 끄면 움직입니다(t = 6
 (`u_n,i - u_n,b <= -2 c_i/(gamma - 1)`, 진공) 태그, 경계 셀, 단계와 함께 `CompressibleFlowPositivityError`를 냅니다.
 아무것도 자르지 않습니다.
 
+**`SubsonicMassFluxInflow`**는 영역 안으로 들어오는 질량 유속(kg/(m^2 s), `rho`와 안쪽 법선 속력의 곱), 유동 방향, 온도를
+줍니다. 압력과 속력은 함께 안에서 정합니다. 안쪽 상태의 엔트로피를 지닌 나가는 불변량 위에서 `rho u_in`이 유속과 같은 하나의
+상태입니다(그곳에서 증가하고 볼록한 함수에 Newton 방법을 씁니다. 이 근은 언제나 있습니다). 어느 모서리에서든 영역 안을 향하지
+않는 `flow_direction`, 0인 방향, 0 이하의 질량 유속은 첫 걸음 전에 거부합니다. 그 상태가 주어진 온도의 음속 이상으로 들어와야
+하면 아음속 유입으로는 그 유속을 나를 수 없습니다. 이때는 태그, 경계 셀, 단계와 함께 `ValueError`를 냅니다(`SupersonicInflow`를
+쓰거나 유속을 줄이세요). 이 경계로 나가는 기체는 속도 입구처럼 `velocity_inflow_backflow_edge_stages`에 세고 경고합니다.
+
 **이 조건들은 반사합니다.** 무반사 조건이 아닙니다. `SubsonicOutflow`에 닿은 음파는 압력 진폭이 뒤집혀 돌아오고
 (반사 계수 −1, 압력 고정), `SubsonicInflow`에 닿은 음파는 `−(1 − M)/(1 + M)`(M = 0.3에서 −0.54, `p0`와 `T0` 고정)으로
 돌아옵니다. 아래 B1이 둘 다 잽니다. 반사파가 빠져나가도록 경계를 충분히 멀리 두거나 충분히 오래 계산하세요.
@@ -152,7 +160,8 @@ x = 0.975, 정확한 값 0.942와 0.885). 대책을 끄면 움직입니다(t = 6
 **`SubsonicVelocityInflow`는 모든 아음속 Mach 수에서 +1로 반사합니다**(단단한 입구: 그곳 압력이 두 배가 됨). 고정한 온도는
 엔트로피파 `rho'/rho = 2 (gamma - 1)/gamma p'/p`(gamma 1.4에서 0.571)를 들여보냅니다. 반대쪽 끝이 `SubsonicOutflow`(−1)이면
 상자는 1/4 파장 공명기입니다. 두 계수의 곱의 크기가 1이라 소리는 스킴으로만 줄고, 가장 긴 주기는 음향 왕복 시간의
-두 배입니다. 아래 VI2가 +1을 잽니다.
+두 배입니다. 아래 VI2가 +1을 잽니다. **`SubsonicMassFluxInflow`는 고정 온도에서 `(1 − gamma M)/(1 + gamma M)`로 반사합니다**(M 0.1에서
+0.754, M 0.3에서 0.408; VI2b가 잼). 그래서 이 조건을 둔 상자는 끝에서 소리를 잃습니다.
 
 ## 입력
 
@@ -377,14 +386,19 @@ M 5 단열은 0.4–0.8에서 6.7 %가 남는데, 물리적인 이유입니다. 
 | VI2 | B1의 채널(h = 1/400), M 0.3과 0.1, 새 입구와 `SubsonicOutflow`, 균일 2,000걸음; 입구로 보낸 1e-4 압력 펄스, B1의 탐침 | 균일 1e-11 안; 두 M에서 반사/입사가 +1의 0.05 안 | 균일 1.9e-14, 4.1e-14; R 0.9996, 0.998: 충족. 보고: 엔트로피파 ρ'/ρ를 p'/p로 나눈 값 M 0.3에서 0.559(예측 0.571); M 0.1에서는 실행 안에 탐침에 닿지 않음 |
 | VI3 | 채널(h = 1/50), M 0.3, T∞의 균일 상태에서 입구 T_b = 1.1 T∞, 유동 통과 1.5까지 | 접촉면 뒤 T가 T_b의 1e-3 안, u가 U의 1e-3 안; 역류 수 0 | T 1.2e-14, u 2.9e-14; 0: 충족 |
 | VI4 | Re 40 원기둥, 메시 A, M 0.2와 0.1, 두 꼴 | M²로 M → 0에 외삽한 C_D가 1.7013의 2 % 안; L_r이 1.983 D의 3 % 안 | 아직 돌리지 않음: 메시 B 시간 측정이 먼저(개정 1) |
+| VI1b | `SubsonicMassFluxInflow`(채널을 따라 유속 ρ∞ U)로 VI1 | VI1과 같음 | ≤ 1.0e-15: 충족 |
+| VI2b | VI2의 채널에서 M 0.1과 0.3의 `SubsonicMassFluxInflow` | 균일은 VI2와 같음; 반사/입사가 (1 − γM)/(1 + γM)의 0.05 안 | 균일 4.1e-14, 2.0e-14; R 0.7530(공식 0.7544), 0.4083(공식 0.4085): 충족 |
 | VI5 | 거부: 바깥, 경계를 따르는, 0인 속도; 초음속 법선 속도; T_b ≤ 0; 문자열, 불리언, 틀린 길이, 빠진 인수; 진공 | 첫 걸음 전에 거부; 진공은 그 단계에서 | 모든 경우: 충족(진공: 0번째 걸음 1단계에서 `CompressibleFlowPositivityError`) |
 | VI6 | M 0.3의 VI2를 SI로 늘림(ρ × 1.2, p × 1e5, 길이 × 1e-3, R 287.05) | ρ, u, v, p 상대 1e-10 안 | 9.5e-14: 충족 |
 | VI7 | 새 조건이 없는 기존 경우: Sod(HLLC, HLLE), Toro 3, 아음속 주기 채널, Quirk, Couette 둘, 평판 둘; 압축성 유동 파일의 기본 시험 선택 | 변경 전에 저장한 출력과 비트 단위로 같음; 새 계수기 0 | 같음(모든 결과 배열의 SHA-256); 기본 선택 통과: 충족 |
 | VI8 | 주입 결함: (a) J+ 부호 뒤집기; (b) 온도 무시; (c) 접선 속도 버림; (d) c*에 주어진 T 사용; (e) 방향 검사 제거 | 이름 붙인 관문이 각각 탐지 | (a) VI2 R −0.84; (b) VI3 T 오차 0.091; (d) 유령 검사 실패; (e) 바깥 속도가 돌아감: 탐지. **(c) 등록, 미충족: VI1이 보지 못함**(편차 1.0e-15). 흐름이 채널을 따라 입구에 수직이라 접선 성분이 없습니다. 사후: 주기 옆면을 둔 채널에서 입구를 30°로 가로지르는 자유류는 탐지(0.26; 결함 없이 2.5e-16) |
+| VI5b | 질량 유속 꼴의 거부: 바깥, 경계를 따르는, 0인 방향; 유속 ≤ 0; T ≤ 0; 문자열, 불리언, 틀린 길이, 빠진 인수; 아음속 유입이 나를 수 없는 유속 | 첫 걸음 전에 거부; 마지막은 그 단계에서 | 모든 경우: 충족 |
 | 유령 | 개정 1: 주어진 속도와 다르게 움직이는 무작위 안쪽 상태 50개에서 유령 압력을 J+로 구한 p_i (c*/c_i)^7과 비교 | 상대 1e-12 안 | 1.8e-15: 충족 |
-| VI9 | 비용 | 시험 파일 기본 선택에서 VI1–VI3, VI5–VI7 ≤ 120 s; VI4 각 실행은 단독 30분 이하 | 기본 선택 10.5 s(VI6을 합친 VI2 273 s와 VI8 42 s는 느린 목록), 한 스레드: 충족; VI4는 아직 돌리지 않음 |
+| 유령(질량 유속) | 무작위 안쪽 상태에서: 유령의 ρ u_in과 유속, 안쪽 엔트로피를 지닌 안쪽 불변량 위의 (p, u_n), ρ = p/(R T), 방향을 따르는 속도(등록 안 함; 구성 점검) | 상대 1e-12 안 | 6.7e-15: 충족(점검, 관문 아님) |
+| VI9 | 비용 | 시험 파일 기본 선택에서 VI1–VI3, VI5–VI7 ≤ 120 s; VI4 각 실행은 단독 30분 이하 | 기본 선택 13.6 s(VI6을 합친 VI2 285 s, VI2b 207 s, VI8 43 s는 느린 목록), 한 스레드: 충족; VI4는 아직 돌리지 않음 |
 
-질량 유속 꼴(`SubsonicMassFluxInflow`, 개정 1의 VI1b, VI2b, VI5b)은 다음에, VI4보다 먼저 합니다.
+**VI4는 기다립니다.** 시간 측정 뒤 판정 메시를 고르는 일이 먼저입니다(개정 2의 제안: 메시 A. 메시 B에서는 단독 0.0253, 0.0268 s/걸음으로
+t = 40까지 2,290 s, 3,320 s가 예상되어 두 Mach 수 모두 30분에 들지 않음).
 
 ## 한계
 

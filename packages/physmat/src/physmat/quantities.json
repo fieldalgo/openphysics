@@ -780,6 +780,17 @@
    "places": ["api"],
    "description": {"en": "Courant (CFL) number of an explicit time step: the step over the time a wave needs to cross a cell.", "ko": "명시적 시간 간격의 Courant(CFL) 수: 시간 간격을 파동이 셀 하나를 건너는 시간으로 나눈 값."}
   },
+  "mass_flux": {
+   "dimension": {"M": 1, "L": -2, "T": -1},
+   "unit": "kg/(m^2 s)",
+   "menu": ["kg/(m^2 s)"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": {"min_exclusive": "0"},
+   "band": null,
+   "places": ["api"],
+   "description": {"en": "Mass flux through a surface: mass per unit area and time, rho times the normal speed (an inflow boundary's given flux into the domain).", "ko": "면을 지나는 질량 유속: 단위 넓이·시간당 질량, rho와 법선 속력의 곱(유입 경계에서 영역 안으로 주는 유속)."}
+  },
   "sutherland_temperature": {
    "dimension": {"Theta": 1},
    "unit": "K",
