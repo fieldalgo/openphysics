@@ -158,7 +158,9 @@ flow that carried the species can be checked.
 **`W-INFLOW-NO-INLET`.** Where the velocity enters a boundary (u·n < 0) and a species has neither a prescribed
 concentration nor a mass transfer there, the document gets this warning at the boundary's
 `prescribed_concentration` path: in `simcase validate` for the domain sides, and in `simcase run` for every tagged
-boundary. The advective form needs an inlet value there, or Newton can stall.
+boundary. The advective form needs an inlet value there, or Newton can stall. When the solve then fails, its
+`E-DOMAIN` names the sides the flow enters without an inlet value and their species (for example after the inlet
+velocity's sign is reversed), in place of the advice to refine or stabilize.
 
 **`W-PRESCRIBED-FLOW`.** The solved flow rate through an inlet of the `flow` block is more than 1 % off that of its
 `prescribed_velocity`: its end points keep the velocity of a wall written before it, and it has too few elements to make
