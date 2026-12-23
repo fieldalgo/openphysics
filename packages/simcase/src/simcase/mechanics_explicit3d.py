@@ -469,6 +469,10 @@ def plastic_materials(doc, plan, p) -> None:
         y = float(spec["yield_stress"])
         if not (math.isfinite(y) and y > 0):
             _refuse(f"{where}.yield_stress: must be positive", f"{where}.yield_stress", "E-DOMAIN")
+        if y > float(spec["youngs_modulus"]):
+            _refuse(f"{where}.yield_stress: {y:.6g} Pa is above {mname}'s Young's modulus "
+                    f"{float(spec['youngs_modulus']):.6g} Pa (a yield strain above 1); check its unit",
+                    f"{where}.yield_stress", "E-DOMAIN")
         for key in ("isotropic_hardening_modulus", "saturation_stress", "saturation_rate"):
             if key in spec and key in HARDENING_RULES[rule] and not (math.isfinite(float(spec[key]))
                                                                       and float(spec[key]) >= 0):
