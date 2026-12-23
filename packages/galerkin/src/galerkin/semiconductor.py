@@ -336,24 +336,39 @@ def _worst(problem):
 
 
 def _ramp(problem, state, start, target, method, step, index, count):
-    """Move every contact linearly in one parameter t from ``start`` to ``target``; halve failed steps."""
+    """Move every contact linearly in one parameter t from ``start`` to ``target``; halve failed steps.
+
+    From the third step of a ramp on, each step starts from a secant predictor: psi at the free nodes and the
+    quasi-Fermi potentials ``phi = ref + delta`` extrapolated linearly in t from the last two converged points
+    (``phi`` is the quantity a change of reference leaves alone). In reverse bias a minority carrier's delta grows
+    by about dV / V_T per step, which Newton in delta otherwise covers at about 1 V_T per iteration. A predicted
+    step that does not converge is tried again from the last converged state, as without the predictor, before
+    the step is halved, so nothing that converged without it stops converging."""
     span = max(abs(target[tag] - start[tag]) for tag in target)
     full = 1.0 if span <= step else step / span
     t, dt, iterations = 0.0, full, 0
+    history = [_snapshot(state, 0.0)]
     while True:
         t_new = 1.0 if 1.0 - (t + dt) < 1e-12 else t + dt
         volts = {tag: start[tag] + t_new * (target[tag] - start[tag]) for tag in target}
         saved = state.copy()
-        problem.set_bias(state, volts)
-        ok, its, norms = problem.solve(state, method)
-        iterations += its
+        ok = False
+        for predicted in ((True, False) if len(history) == 2 else (False,)):
+            problem.set_bias(state, volts)
+            if predicted:
+                _predict(problem, state, history, t_new, volts)
+            ok, its, norms = problem.solve(state, method)
+            iterations += its
+            if ok:
+                break
+            state.assign(saved)
         if ok:
             t = t_new
+            history = (history + [_snapshot(state, t)])[-2:]
             if t == 1.0:
                 return iterations, norms
             dt = min(full, 2.0 * dt)
             continue
-        state.assign(saved)
         if dt <= full / 2 ** _dd.HALVINGS * (1 + 1e-12):
             here = {tag: start[tag] + t * (target[tag] - start[tag]) for tag in target}
             raise DriftDiffusionConvergenceError(
@@ -361,6 +376,24 @@ def _ramp(problem, state, start, target, method, step, index, count):
                 f"towards {target} V, after {_dd.HALVINGS} halvings (smallest contact step {dt * span:.3g} V); "
                 f"last scaled updates (psi, delta_n, delta_p; V_T) = {_fmt(norms)}{_worst(problem)}")
         dt /= 2.0
+
+
+def _snapshot(state, t):
+    return t, state.psi.copy(), state.ref + state.delta_n, state.ref + state.delta_p
+
+
+def _predict(problem, state, history, t_new, volts):
+    """The secant predictor of ``_ramp``: extrapolate psi (free nodes) and phi from the last two converged points,
+    then set the Dirichlet values again."""
+    (t0, psi0, n0, p0), (t1, psi1, n1, p1) = history
+    w = (t_new - t1) / (t1 - t0)
+    free = np.ones(problem.N, dtype=bool)
+    free[problem.psi_fixed] = False
+    state.psi[free] = psi1[free] + w * (psi1[free] - psi0[free])
+    s = problem.s
+    state.delta_n[s] = (n1 + w * (n1 - n0))[s] - state.ref[s]
+    state.delta_p[s] = (p1 + w * (p1 - p0))[s] - state.ref[s]
+    problem.apply_dirichlet(state, problem.dirichlet(volts, state.ref))
 
 
 def _readonly(a):
