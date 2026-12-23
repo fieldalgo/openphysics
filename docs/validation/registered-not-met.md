@@ -1601,14 +1601,14 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "The engine keeps per-tetrahedron arrays for the whole mesh"
   - **Next action:** "Next action: assemble in blocks of elements without the stored per-element operators, then register S7c again."
   - **Impact:** 3D transport of diluted species with reactions: not established: "the process was killed by the memory limit at 13.3 GB resident"
-- **Item** ([Validation](../packages/galerkin/species_transport3d.md#validation)): Injection: I1, the SUPG mass term dropped; Gate: S3b (ii) and S3c must fail; Outcome: S3b (ii): orders 2.07, 2.04, 2.03, the gate passes: **registered, not met** (not detected). S3c fails with and without it (with it: errors 0.656, 0.101, 0.175, orders 2.70, −0.80)
+- **Item** ([Validation](../packages/galerkin/species_transport3d.md#validation)): Injection: I1, the SUPG mass term dropped; Gate: S3b (ii) and S3c must fail; Outcome: S3b (ii): orders 2.07, 2.04, 2.03, the gate passes: **registered, not met** (not detected). S3c fails with and without it (with it: errors 0.656, 0.101, 0.175, orders 2.70, −0.80). Post hoc check P1 detects it (below)
   - **Cause:** "dropping the SUPG mass changes the spatial discretization, not the time order"
-  - **Next action:** "Next action: register I1 against a case where the SUPG mass term is large against the discretization error"
+  - **Next action:** "Next action: run P1 in the study whenever SUPG's time terms change"
   - **Impact:** 3D transport of diluted species with reactions: not established: "S3b (ii): orders 2.07, 2.04, 2.03, the gate passes"
-- **Item** ([Validation](../packages/galerkin/species_transport3d.md#validation)): Injection: I3, an ILU without fill (`fill_factor` 1); Gate: S7b's GMRES must miss the tolerance in the cap, or take ≥ 5× the time; Outcome: reached the tolerance in 3.6 s, against 6.9 s with the shipped ILU: **registered, not met** (not detected)
-  - **Cause:** "the incomplete factor of this advection-dominated, SUPG-stabilized system is already sparse"
-  - **Next action:** "Next action: register I3 with a weaker preconditioner that the S7 case must notice."
-  - **Impact:** 3D transport of diluted species with reactions: not established: "reached the tolerance in 3.6 s"
+- **Item** ([Validation](../packages/galerkin/species_transport3d.md#validation)): Injection: I3, an ILU without fill (`fill_factor` 1); Gate: S7b's GMRES must miss the tolerance in the cap, or take ≥ 5× the time; Outcome: reached the tolerance in 3.6 s, against 6.9 s with the shipped ILU: **registered, not met** (not detected). No test guards it (below)
+  - **Cause:** "so neither an iteration bound nor a time bound separates it from the shipped one"
+  - **Next action:** "Next action: none; what I3 would break, the solution, is guarded by S7's equality to the direct solve."
+  - **Impact:** 3D transport of diluted species with reactions: not established: "No test guards it"
 
 ### [stokes.md](../packages/galerkin/stokes.md)
 
