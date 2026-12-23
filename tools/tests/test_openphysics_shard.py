@@ -573,6 +573,25 @@ def test_new_shared_work_in_a_file_to_split_keeps_it_whole(tmp_path):
     assert "cache test_cached.py:_SOLVED" in results[0].stdout
 
 
+def test_the_unlisted_tests_of_a_file_go_in_pieces(tmp_path):
+    plugin = split_suite(tmp_path, {"t/test_free.py": {"split": True, "why": "x", "rest": 3}})
+    body = "".join(f"def test_more_{k}(): pass\n" for k in range(40))
+    path = tmp_path / "t" / "test_free.py"
+    path.write_text(path.read_text(encoding="utf-8") + body, encoding="utf-8")
+    for name, table, seconds in (("durations.json", "seconds", 1201.0), ("slow_tests.json", "other_tests_seconds", 450.0)):
+        data = json.loads((plugin / name).read_text(encoding="utf-8"))
+        data[table]["t/test_free.py"] = seconds
+        (plugin / name).write_text(json.dumps(data), encoding="utf-8")
+    for options in ((), ("--fast",)):  # the fast tier splits the rest too, with no listed test in the run
+        results, parts = split_parts(tmp_path, plugin, 5, *options)
+        tests = sum(parts, [])
+        assert len(tests) == len(set(tests)) and sum("test_more_" in test for test in tests) == 40
+        with_more = [part for part in parts if any("test_more_" in test for test in part)]
+        assert len(with_more) in (2, 3), options
+        # which piece a test is in depends on its name only
+        assert split_parts(tmp_path, plugin, 5, *options)[1] == parts
+
+
 def test_a_pull_request_splits_only_the_large_files_it_changes(tmp_path):
     plugin = split_suite(tmp_path, {})
     changed = tmp_path / "changed.txt"
@@ -595,7 +614,7 @@ def test_every_file_that_can_hold_up_a_pull_request_is_reviewed():
     _, split, unreviewed = shard.split_large_files(set(rest), seconds, slow, review, ROOT)
     long = {file: reasons for file, reasons in unreviewed.items() if seconds[file] >= 720}
     assert not long, f"say in tools/shards/split_files.json whether to split them, and what to keep together: {long}"
-    for file, (units, groups) in split.items():
+    for file, (units, groups, _) in split.items():
         named = {shard._function(test) for test in units} | {test.split("::", 1)[-1] for test in units}
         assert all(group <= named for group in groups), file
 
