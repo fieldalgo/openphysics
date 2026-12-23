@@ -75,6 +75,8 @@ def mesh3d_to_arrays(mesh, document, component: str | None = None) -> dict:
     _table(out, meta, "boundary", m.boundary)
     _table(out, meta, "tagged_faces", m.tagged_faces)
     _table(out, meta, "interfaces", m.interfaces, pairs=True)
+    if m.interior_faces:
+        _table(out, meta, "interior_faces", m.interior_faces)
     meta["mesh_provenance"] = hasattr(m, "provenance_faces")
     if hasattr(m, "provenance_faces"):
         _table(out, meta, "mesh_provenance_faces", m.provenance_faces)
@@ -122,7 +124,8 @@ def mesh3d_from_arrays(arrays, document, component: str | None = None):
     mesh = Mesh3D(np.asarray(arrays["nodes"]), np.asarray(arrays["tets"]),
                   boundary=_read_table(arrays, meta, "boundary"), regions=np.asarray(arrays["regions"]),
                   region_names=meta["region_names"], tagged_faces=_read_table(arrays, meta, "tagged_faces"),
-                  interfaces=_read_table(arrays, meta, "interfaces", pairs=True))
+                  interfaces=_read_table(arrays, meta, "interfaces", pairs=True),
+                  interior_faces=_read_table(arrays, meta, "interior_faces") if "interior_faces" in meta else None)
     if meta["mesh_provenance"]:
         mesh.provenance_faces = _read_table(arrays, meta, "mesh_provenance_faces")
     if meta["kind"] == "mesh":
