@@ -73,6 +73,7 @@ HEADLESS = {"electric.steady2d", "joule.steady2d", "joule.temperature2d", "mecha
             # the 2D physics page checks these through /api/physics2d/check, outside this round trip
             "mechanics.homogenization2d", "thermal.homogenization2d", "mechanics.topology2d",
             "mechanics.cohesive2d",
+            "mechanics.cohesive3d",
             # the thermoelectric kinds are documents for the command line and the API (simcase.thermoelectric3d)
             "thermoelectric.steady3d", "thermoelectric.transient3d",
             # the 2D physics page checks it through /api/physics2d/check, outside this round trip
