@@ -27,7 +27,7 @@ export const STRINGS=Object.freeze({
   balance_none:'sum {sum} {unit}; no inflow',
   balance_energy:'source {source} {unit} + heat in by conduction {conductive} {unit} − enthalpy out {enthalpy} {unit} = {sum} {unit}; {ratio} of the largest term',
   balance_source:'sum of the outward flow rates {sum} {unit} − source {source} {unit} = {net} {unit}; {ratio} of the largest inflow ({inflow} {unit})',
-  warnings:'Warnings',warning_at:'at {path}',time:'Time',over_time:'Over time',time_label:'t = {t} {unit} (instant {k} of {n})',kept_instants:'fields kept at {n} of {m} instants (evenly spaced); the history and the values have every instant',colour_range:'Colour range',range_all:'over all {n} instants',range_instant:'at this instant',range_note_all:'Colour range over all {n} instants: {min} to {max} {unit}',range_note_instant:'Colour range at this instant: {min} to {max} {unit}',history:'Convergence',values:'Values',stale:'Run {n} does not match the model',
+  warnings:'Warnings',warning_at:'at {path}',time:'Time',over_time:'Over time',time_label:'t = {t} {unit} (instant {k} of {n})',kept_instants:'fields kept at {n} of {m} instants (evenly spaced); the history and the values have every instant',colour_range:'Colour range',range_all:'over all {n} instants',range_instant:'at this instant',range_note_all:'Colour range over all {n} instants: {min} to {max} {unit}',range_note_instant:'Colour range at this instant: {min} to {max} {unit}',sweep:'Bias point',over_sweep:'Current–voltage',sweep_equilibrium:'equilibrium (every contact at 0 V)',sweep_label:'bias point {k} of {m}: {voltages}',kept_points:'fields kept at {n} of {m} points (evenly spaced); the currents and the values have every point',range_all_points:'over all {n} points',range_point:'at this point',range_note_all_points:'Colour range over all {n} points: {min} to {max} {unit}',range_note_point:'Colour range at this point: {min} to {max} {unit}',log_note:'Log scale; values below {floor} {unit} are drawn at the floor (the probe reads the true value).',masked:'no value ({note})',below_rounding:'below rounding (scale {scale} {unit})',below_rounding_mark:'under the rounding bound: rounding noise, not leakage',row_notes:'Notes',balance_current:'currents balance to {imbalance} {unit}; bound {bound} {unit}',iv_below:'grey: under the rounding bound (at the bottom edge, not in the range)',iv_negative:'hollow and dashed: negative current',iv_zero:'{name}: 0 {unit} at every point',iv_none:'every current is below its rounding scale',iv_axis:'{x}; log10 |I| ({unit})',stopped_title:'The bias sweep stopped',stopped_failed:'Failed: {point} ({voltages}).',stopped_last:'Last converged: {last}.',stopped_next:'Next step: end the sweep at or below the last converged voltage.',stopped_gate:'A smaller bias step does not help here (strong inversion is a known limit of the engine).',history:'Convergence',values:'Values',stale:'Run {n} does not match the model',
   current:'Run {n} matches the model',refused:'Refused',estimate:'Estimate before the run: about {triangles} triangles, about {seconds} s',
   flat_field:'{field} is zero to round-off (|values| ≤ {size} {unit}, below 1e-12 of the flow\'s scale): drawn in one colour.',
   zoom_in:'Zoom in',zoom_out:'Zoom out',zoom_reset:'Fit',view_help:'Arrow keys pan, + and − zoom, Enter places a streamline seed at the centre.',
@@ -49,7 +49,7 @@ export const STRINGS=Object.freeze({
   balance_none:'합 {sum} {unit}; 유입 없음',
   balance_energy:'발열 {source} {unit} + 전도로 들어온 열 {conductive} {unit} − 나간 엔탈피 {enthalpy} {unit} = {sum} {unit}; 가장 큰 항의 {ratio}',
   balance_source:'바깥 방향 유량의 합 {sum} {unit} − 유체 원천 {source} {unit} = {net} {unit}; 가장 큰 유입({inflow} {unit})의 {ratio}',
-  warnings:'경고',warning_at:'위치 {path}',time:'시간',over_time:'시간에 따라',time_label:'t = {t} {unit} ({n}개 중 {k}번째 순간)',kept_instants:'장은 {m}개 순간 중 {n}개만 남김(고르게); 이력과 값은 모든 순간',colour_range:'색 범위',range_all:'{n}개 순간 전체',range_instant:'이 순간',range_note_all:'{n}개 순간 전체의 색 범위: {min}–{max} {unit}',range_note_instant:'이 순간의 색 범위: {min}–{max} {unit}',history:'수렴',values:'값',stale:'실행 {n}은 모델과 맞지 않습니다',
+  warnings:'경고',warning_at:'위치 {path}',time:'시간',over_time:'시간에 따라',time_label:'t = {t} {unit} ({n}개 중 {k}번째 순간)',kept_instants:'장은 {m}개 순간 중 {n}개만 남김(고르게); 이력과 값은 모든 순간',colour_range:'색 범위',range_all:'{n}개 순간 전체',range_instant:'이 순간',range_note_all:'{n}개 순간 전체의 색 범위: {min}–{max} {unit}',range_note_instant:'이 순간의 색 범위: {min}–{max} {unit}',sweep:'바이어스 점',over_sweep:'전류–전압',sweep_equilibrium:'평형(모든 접점 0 V)',sweep_label:'{m}개 중 {k}번째 바이어스 점: {voltages}',kept_points:'장은 {m}개 점 중 {n}개만 남김(고르게); 전류와 값은 모든 점',range_all_points:'{n}개 점 전체',range_point:'이 점',range_note_all_points:'{n}개 점 전체의 색 범위: {min}–{max} {unit}',range_note_point:'이 점의 색 범위: {min}–{max} {unit}',log_note:'로그 눈금; {floor} {unit}보다 작은 값은 바닥 색으로 그립니다(탐침은 참값을 읽음).',masked:'값 없음({note})',below_rounding:'반올림 아래(척도 {scale} {unit})',below_rounding_mark:'반올림 한계 아래: 누설이 아니라 반올림 잡음',row_notes:'비고',balance_current:'전류 균형 {imbalance} {unit}; 한계 {bound} {unit}',iv_below:'회색: 반올림 한계 아래(아래 가장자리, 범위에 넣지 않음)',iv_negative:'속 빈 점과 점선: 음의 전류',iv_zero:'{name}: 모든 점에서 0 {unit}',iv_none:'모든 전류가 반올림 척도 아래입니다',iv_axis:'{x}; 전류 log10 |I| ({unit})',stopped_title:'바이어스 훑기가 멈췄습니다',stopped_failed:'실패: {point} ({voltages}).',stopped_last:'마지막으로 수렴한 점: {last}.',stopped_next:'다음 단계: 마지막으로 수렴한 전압 이하에서 훑기를 끝내세요.',stopped_gate:'바이어스 걸음을 줄여도 여기서는 도움이 되지 않습니다(강반전은 엔진의 알려진 한계).',history:'수렴',values:'값',stale:'실행 {n}은 모델과 맞지 않습니다',
   current:'실행 {n}은 모델과 맞습니다',refused:'거부됨',estimate:'실행 전 추정: 삼각형 약 {triangles}개, 약 {seconds}초',
   flat_field:'{field}는 반올림 오차 수준에서 0입니다(|값| ≤ {size} {unit}, 유동 척도의 1e-12 미만): 한 색으로 그립니다.',
   zoom_in:'확대',zoom_out:'축소',zoom_reset:'맞춤',view_help:'화살표 키로 이동, + 와 − 로 확대·축소, Enter로 가운데에 유선 시작점을 놓습니다.',
@@ -122,13 +122,21 @@ export function checkRecord(r,what='The record'){
   if(!Array.isArray(r.warnings))fail(`${what}'s warnings are a list.`);
   for(const w of r.warnings)if(!isObject(w)||WARNING_KEYS.some(k=>typeof w[k]!=='string'&&!(k==='path'&&w[k]===null)))
    fail(`${what}'s warnings each give a code, a path (or null) and a message.`);}
- if(r.balance&&r.balance.what!==undefined&&!['flow','energy'].includes(r.balance.what))fail(`${what}'s balance is of flow or energy, not ${JSON.stringify(r.balance.what)}.`);
- if(r.time!==undefined&&r.time!==null){
-  const t=r.time.values,k=Array.isArray(t)?t.length:0;
-  if(!k||!t.every(Number.isFinite)||typeof r.time.unit!=='string')fail(`${what}'s time gives its instants (numbers) and their unit.`);
+ if(r.balance&&r.balance.what!==undefined&&!['flow','energy','current'].includes(r.balance.what))fail(`${what}'s balance is of flow or energy, not ${JSON.stringify(r.balance.what)}. A sweep's balance may also be of current.`);
+ for(const f of r.fields){
+  if(f.colour!==undefined&&!(f.colour==='log'&&Number.isFinite(f.floor)&&f.floor>0))fail(`${what}'s field ${f.name} has a log colour scale with a floor above 0, or none.`);
+  if(f.mask!==undefined&&!(r.masks?.[f.mask]&&typeof r.masks[f.mask].nodes==='string'))fail(`${what}'s field ${f.name} names a mask ${JSON.stringify(f.mask)} it does not have.`);}
+ for(const [name,m] of Object.entries(r.masks??{}))if(bytesOf(m.nodes).length!==n)fail(`${what}'s mask ${name} has one byte per node, not ${bytesOf(m.nodes).length} for ${n}.`);
+ if(r.time!==undefined&&r.time!==null&&r.sweep!==undefined&&r.sweep!==null)fail(`${what} has a time axis or a sweep, not both.`);
+ if(r.sweep!==undefined&&r.sweep!==null){const p=r.sweep.points;
+  if(!Array.isArray(p)||!p.length||!p.every(x=>isObject(x)&&Number.isInteger(x.index)&&isObject(x.voltages)&&Object.values(x.voltages).every(Number.isFinite)))
+   fail(`${what}'s sweep gives its points, each with an index and its contacts' voltages.`);}
+ if((r.time!==undefined&&r.time!==null)||(r.sweep!==undefined&&r.sweep!==null)){
+  const t=r.time?.values,k=r.sweep?r.sweep.points.length:Array.isArray(t)?t.length:0;
+  if(!r.sweep&&(!k||!t.every(Number.isFinite)||typeof r.time.unit!=='string'))fail(`${what}'s time gives its instants (numbers) and their unit.`);
   const s=r.steps??{},count=(list,name)=>{if(list!==undefined&&(!Array.isArray(list)||list.length!==k))fail(`${what}'s ${name} has ${Array.isArray(list)?list.length:'no'} instants, not ${k}.`);};
   for(const [name,list] of Object.entries(s.fields??{})){count(list,`field ${name}`);if(!r.fields.some(f=>f.name===name))fail(`${what}'s steps name a field ${name} it does not have.`);}
-  count(s.vector,'vector');count(s.boundary_rows,'boundary rows');count(s.values,'values');
+  count(s.vector,'vector');count(s.boundary_rows,'boundary rows');count(s.values,'values');count(s.balance,'balance');
   for(const f of r.fields)if(f.of_vector!==undefined&&!['magnitude','x','y'].includes(f.of_vector))fail(`${what}'s field ${f.name} is of the vector's magnitude, x or y.`);
  }
  return r;
@@ -178,6 +186,17 @@ export function locate(mesh,p,tolerance=BARYCENTRIC_TOLERANCE){
  return null;
 }
 
+// -- masks: record.masks[name] = {nodes: one byte per node (1: no value there), note}; a field with `mask` has no value
+// at those nodes (its array holds 0 there), and a triangle with such a vertex is drawn grey and probed as no value.
+const MASKS=new WeakMap();
+export function maskOf(record,name){
+ const m=record.masks?.[name];if(!m)return null;
+ if(!MASKS.has(m)){const b=bytesOf(m.nodes);MASKS.set(m,{nodes:b,note:m.note??''});}
+ return MASKS.get(m);
+}
+const maskedTriangle=(mask,tri,t)=>!!mask&&(mask.nodes[tri[3*t]]||mask.nodes[tri[3*t+1]]||mask.nodes[tri[3*t+2]]);
+export const MASK_GREY=[0xd1,0xd5,0xdb];
+
 // -- fields
 export function fieldSpec(record,name){
  const f=record.fields.find(x=>x.name===name);
@@ -197,8 +216,14 @@ export function rangeOverInstants(whole,name){
  let cache=RANGES.get(whole);if(!cache){cache=new Map();RANGES.set(whole,cache);}
  if(cache.has(name))return cache.get(name);
  let min=Infinity,max=-Infinity;
- for(let k=0;k<instantsOf(whole);k++)for(const v of fieldValues(atInstant(whole,k),name)){if(v<min)min=v;if(v>max)max=v;}
+ for(let k=0;k<instantsOf(whole);k++){const r=atInstant(whole,k);({min,max}=extent(r,name,min,max));}
  const out={min,max};cache.set(name,out);return out;
+}
+/** A field's least and largest value, the masked nodes left out (a log field: its positive values only). */
+function extent(record,name,min=Infinity,max=-Infinity){
+ const f=fieldSpec(record,name),v=fieldValues(record,name),mask=f.mask?maskOf(record,f.mask):null,log=f.colour==='log';
+ for(let i=0;i<v.length;i++){if(mask&&f.where!=='triangles'&&mask.nodes[i])continue;const x=v[i];if(log&&!(x>0))continue;if(x<min)min=x;if(x>max)max=x;}
+ return {min,max};
 }
 /** The drawing model of a field. At an instant of a transient record the colour range is, by default, one range over
  * every kept instant (range 'all'), or the instant's own (range 'instant'); `range` and `rangeNote` say which. A record
@@ -207,19 +232,23 @@ export function fieldModel(record,name,{range='all'}={}){
  const f=fieldSpec(record,name),values=fieldValues(record,name);
  let min=Infinity,max=-Infinity;
  if(record.whole&&range==='all')({min,max}=rangeOverInstants(record.whole,name));
+ else if(f.mask||f.colour==='log')({min,max}=extent(record,name));
  else for(const v of values){if(v<min)min=v;if(v>max)max=v;}
  const flat=Number.isFinite(f.scale)&&f.scale>=0&&max-min<=FLAT_OF_SCALE*f.scale;   // all zero: flat as well
  const size=Math.max(Math.abs(min),Math.abs(max));
  const out={name,title:f.title,unit:f.unit,where:f.where,values,min,max,note:f.note??'',flat,
   flatNote:flat?words('flat_field',{field:f.title,size:sig(size,2),unit:f.unit}):''};
- if(record.whole){out.range=range==='all'?'all':'instant';
-  out.rangeNote=words(out.range==='all'?'range_note_all':'range_note_instant',{n:instantsOf(record.whole),min:sig(min),max:sig(max),unit:f.unit}).trim();}
+ if(record.whole){out.range=range==='all'?'all':'instant';const swept=!!record.whole.sweep;
+  out.rangeNote=words(out.range==='all'?(swept?'range_note_all_points':'range_note_all'):(swept?'range_note_point':'range_note_instant'),{n:instantsOf(record.whole),min:sig(min),max:sig(max),unit:f.unit}).trim();}
+ if(f.colour==='log'){out.log=true;out.floor=f.floor;out.logNote=words('log_note',{floor:sig(f.floor),unit:f.unit});}
+ if(f.mask){const m=maskOf(record,f.mask);out.mask=m;out.maskNote=m?.note??'';}
  return out;
 }
 /** A field's value at p: linear in a triangle for a nodal field, the triangle's value otherwise; null outside. */
 export function fieldAt(record,name,p,hit=null){
  const mesh=meshOf(record),h=hit??locate(mesh,p);if(!h)return null;
  const f=fieldSpec(record,name),v=fieldValues(record,name);
+ if(f.mask&&maskedTriangle(maskOf(record,f.mask),mesh.tri,h.t))return NaN;   // no value there (the probe says so)
  if(f.where==='triangles')return v[h.t];
  const {tri}=mesh;return h.lam[0]*v[tri[3*h.t]]+h.lam[1]*v[tri[3*h.t+1]]+h.lam[2]*v[tri[3*h.t+2]];
 }
@@ -249,7 +278,7 @@ export function vectorAt(record,p,hit=null){
 // (base64 as the field's values), steps.vector, steps.boundary_rows and steps.values. Its top-level fields, vector,
 // boundary rows and values are the last instant's, so a reader without time shows the run's end. A field with
 // `of_vector` ('magnitude', 'x' or 'y') is computed from the vector at the instant and stores no steps.
-export const instantsOf=record=>Array.isArray(record?.time?.values)?record.time.values.length:0;
+export const instantsOf=record=>Array.isArray(record?.sweep?.points)?record.sweep.points.length:Array.isArray(record?.time?.values)?record.time.values.length:0;
 const INSTANTS=new WeakMap();
 function ofVector(vector,which){
  const v=f32(vector.values),m=v.length/2,out=new Float32Array(m);
@@ -269,13 +298,30 @@ export function atInstant(record,k){
   s.fields?.[f.name]?{...f,values:s.fields[f.name][k]}:f);
  const boundary=record.boundary&&s.boundary_rows?{...record.boundary,rows:s.boundary_rows[k]}:record.boundary;
  const out={...record,fields,vector,boundary,values:s.values?s.values[k]:record.values,instant:k};
+ if(s.balance)out.balance=s.balance[k];
  Object.defineProperty(out,'whole',{value:record,enumerable:false});   // the whole run, for its range over instants
  cache.set(k,out);return out;
 }
 /** The words of instant k: "t = … unit (instant k+1 of n)". */
 /** "fields kept at N of M instants …" when a transient record kept fewer instants than its run has (time.of); else ''. */
-export const keptText=record=>{const n=instantsOf(record),m=record?.time?.of;return n&&Number.isInteger(m)&&m>n?words('kept_instants',{n,m}):'';};
-export const instantText=(record,k)=>words('time_label',{t:sig(record.time.values[k]),unit:record.time.unit,k:k+1,n:instantsOf(record)});
+export const keptText=record=>{const n=instantsOf(record),m=(record?.sweep??record?.time)?.of;return n&&Number.isInteger(m)&&m>n?words(record.sweep?'kept_points':'kept_instants',{n,m}):'';};
+/** The words of a sweep's point: "equilibrium (every contact at 0 V)" or "bias point k of m: anode 0.4 V, cathode 0 V"
+ * (k the run's own point number, m its bias points). */
+export function pointText(record,k){
+ const p=record.sweep.points[k];if(p.index===0)return W.sweep_equilibrium;
+ const voltages=Object.entries(p.voltages).map(([c,v])=>`${c} ${sig(v)} V`).join(', ');
+ return words('sweep_label',{k:p.index,m:(record.sweep.of??record.sweep.points.length)-1,voltages});
+}
+export const instantText=(record,k)=>record.sweep?pointText(record,k):words('time_label',{t:sig(record.time.values[k]),unit:record.time.unit,k:k+1,n:instantsOf(record)});
+/** A sweep that stopped (a refusal's `stopped`: the failed point's number and voltages, the last converged point's,
+ * the bias points, whether the contact that moved most is a gate): what failed, the last converged voltages and one
+ * next step; for a gate, also that a smaller bias step does not help. */
+export function stoppedLines(st){
+ const v=o=>Object.entries(o??{}).map(([c,x])=>`${c} ${sig(x)} V`).join(', ');
+ const point=(k,o)=>k===0?W.sweep_equilibrium:words('sweep_label',{k,m:st.points,voltages:v(o)});
+ return [words('stopped_failed',{point:words('sweep_label',{k:st.failed_index,m:st.points,voltages:''}).replace(/:\s*$/,''),voltages:v(st.failed)}),
+  words('stopped_last',{last:point(st.last_index,st.last)}),W.stopped_next,...(st.gate?[W.stopped_gate]:[])];
+}
 
 // -- the view: world to screen and back, the aspect kept, zoom about a centre
 export function makeTransform(domain,width,height,{zoom=1,center=null,margin=12}={}){
@@ -367,6 +413,8 @@ export function probeAt(record,field,p){
 }
 export function probeText(record,field,p){
  const r=probeAt(record,field,p);if(!r)return W.outside;
+ if(Number.isNaN(r.value)){const f=fieldSpec(record,field),c=record.mesh.coordinates||['x','y'];
+  return `${r.field}: ${words('masked',{note:maskOf(record,f.mask)?.note??''})} at ${c[0]} = ${sig(p[0],4)} m, ${c[1]} = ${sig(p[1],4)} m`;}
  const v=r.vector?`; ${record.vector.title} = (${sig(r.vector[0])}, ${sig(r.vector[1])}) ${record.vector.unit}`:'';
  const c=record.mesh.coordinates||['x','y'];
  return `${r.field} = ${sig(r.value)}${r.unit?` ${r.unit}`:''}${v} at ${c[0]} = ${sig(p[0],4)} m, ${c[1]} = ${sig(p[1],4)} m`;
@@ -375,10 +423,24 @@ export function probeText(record,field,p){
 // -- the tables
 export const shown=(v,n=6)=>v===null||v===undefined?'—':typeof v==='number'?String(sig(v,n)):String(v);
 /** The boundary table: the adapter's columns and one row per boundary name, the numbers to 6 digits (F2). */
+const unitText=u=>String(u??'').replace('^2','²').replace('^3','³');
+/** A cell: the number to 6 digits; a string as it is; a column with `below` (a row flag) and `scale` (a row key) shows
+ * "below rounding (scale …)" where the row's flag is true, not the number (the record keeps the number). */
+function cellText(r,c){
+ if(c.below&&r[c.below]===true)return words('below_rounding',{scale:shown(r[c.scale],3),unit:unitText(c.unit)});
+ return shown(r[c.key]);
+}
+/** The boundary table: the adapter's columns and one row per boundary name, the numbers to 6 digits (F2). A row may
+ * give `warnings` ([{code, message}]) and a column's flag (`below`) marks the row: the table then has a notes column. */
 export function boundaryTable(record){
  const b=record.boundary;if(!b)return null;
- return {head:['Boundary',...b.columns.map(c=>`${c.title} (${c.unit.replace('^2','²').replace('^3','³')})`)],
-  rows:b.rows.map(r=>[r.name,...b.columns.map(c=>shown(r[c.key]))]),depth:b.depth,note:b.note??''};
+ const marks=b.rows.map(r=>[...(Array.isArray(r.warnings)?r.warnings.map(w=>`${w.code}: ${w.message}`):[]),
+  ...(b.columns.some(c=>c.below&&r[c.below]===true)?[W.below_rounding_mark]:[])]);
+ const notes=marks.some(m=>m.length);
+ const out={head:['Boundary',...b.columns.map(c=>c.unit?`${c.title} (${unitText(c.unit)})`:c.title),...(notes?[W.row_notes]:[])],
+  rows:b.rows.map((r,i)=>[r.name,...b.columns.map(c=>cellText(r,c)),...(notes?[marks[i].join('; ')]:[])]),depth:b.depth,note:b.note??''};
+ if(notes)out.marks=marks;
+ return out;
 }
 /** The balance line: the record's balance of flow (the sum of the outward flow rates, as the flow adapter gives it;
  * less a fluid source when the record gives one) or of energy (balance.what 'energy': source + conductive in −
@@ -386,6 +448,7 @@ export function boundaryTable(record){
 export function balanceText(record){
  const b=record.balance;if(!b)return '';
  const unit=b.unit.replace('^2','²').replace('^3','³');
+ if(b.what==='current')return words('balance_current',{imbalance:shown(b.imbalance,3),bound:shown(b.bound,3),unit});
  if(b.what==='energy')return words('balance_energy',{source:shown(b.source),conductive:shown(b.conductive_in),
   enthalpy:shown(b.enthalpy_outflow),sum:shown(b.sum),unit,ratio:shown(b.ratio,3)});
  if(b.source!==undefined&&b.source!==null&&b.ratio!==null&&b.ratio!==undefined)return words('balance_source',{sum:shown(b.sum),
@@ -400,9 +463,25 @@ export const valueRows=record=>(record.values||[]).map(([label,value,unit])=>[la
  * time ({x: {values, unit}, series: [{name, values}]}): each series as [[t, value]...]. */
 export function historyOf(record){
  const h=record.history;if(!h)return null;
+ if(h.form==='iv')return ivOf(h);
  if(Array.isArray(h.series))return {title:h.title,log:!!h.log,unit:h.unit??'',x:{unit:h.x.unit},
   series:h.series.map(s=>({name:s.name,points:s.values.map((v,i)=>[h.x.values[i],v])}))};
  return {title:h.title,log:!!h.log,points:h.values.map((v,i)=>[i+1,v])};
+}
+
+/** The current–voltage history (history.form 'iv'): per contact, its points [x, I, scale, below] at every point of
+ * the run. The log axis's range comes from the points above their rounding scale only (|I| > scale and not flagged
+ * below); a point at or below it is drawn grey at the bottom edge, at its x. A contact whose current is exactly 0 at
+ * every point (a gate) is not drawn and the legend says so; when no point of any contact is above its scale, there
+ * is no curve, only the sentence. */
+export function ivOf(h){
+ const x=h.x.values,series=h.series.map(s=>({name:s.name,zero:s.values.every(v=>v===0),
+  points:s.values.map((v,i)=>({x:x[i],i,current:v,scale:s.rounding[i],below:s.below[i]===true}))}));
+ const above=series.filter(s=>!s.zero).flatMap(s=>s.points.filter(p=>!p.below&&Math.abs(p.current)>p.scale));
+ const logs=above.map(p=>Math.log10(Math.abs(p.current)));
+ const range=logs.length?{lo:Math.min(...logs),hi:Math.max(...logs)}:null;
+ return {form:'iv',title:h.title,unit:h.unit,x:{unit:h.x.unit,label:h.x.label,values:x},series,range,
+  none:!range,zeros:series.filter(s=>s.zero).map(s=>words('iv_zero',{name:s.name,unit:h.unit}))};
 }
 
 // -- colour: five stops, as the other 2D pages
@@ -416,8 +495,9 @@ export function colourOf(v,min,max){
  * sample (a Float64Array of width × height), also the value painted at each pixel. */
 export function paintField(image,record,name,transform,{min=null,max=null,sample=null,range='all'}={}){
  const mesh=meshOf(record),model=fieldModel(record,name,{range}),{xy,tri,nt}=mesh;
- const lo=model.flat?-1:min??model.min,hi=model.flat?1:max??model.max;   // flat: every value is the middle colour
- const nodal=model.where!=='triangles',v=model.values;let painted=0;
+ const log=!!model.log,map=log?x=>Math.log10(Math.max(x,model.floor)):x=>x;   // a log field: by log10 of max(value, floor)
+ const lo=model.flat?-1:map(min??model.min),hi=model.flat?1:map(max??model.max);   // flat: every value is the middle colour
+ const nodal=model.where!=='triangles',v=model.values,mask=model.mask??null;let painted=0;
  for(let t=0;t<nt;t++){
   const s=[0,1,2].map(k=>transform.toScreen([xy[2*tri[3*t+k]],xy[2*tri[3*t+k]+1]]));
   const x0=Math.max(0,Math.floor(Math.min(s[0][0],s[1][0],s[2][0]))),x1=Math.min(image.width-1,Math.ceil(Math.max(s[0][0],s[1][0],s[2][0])));
@@ -427,9 +507,11 @@ export function paintField(image,record,name,transform,{min=null,max=null,sample
    const cx=px+0.5,cy=py+0.5;
    const l1=((s[1][1]-s[2][1])*(cx-s[2][0])+(s[2][0]-s[1][0])*(cy-s[2][1]))/det,l2=((s[2][1]-s[0][1])*(cx-s[2][0])+(s[0][0]-s[2][0])*(cy-s[2][1]))/det,l3=1-l1-l2;
    if(l1<0||l2<0||l3<0)continue;
+   if(maskedTriangle(mask,tri,t)){const o=4*(py*image.width+px);if(sample)sample[py*image.width+px]=NaN;
+    image.data[o]=MASK_GREY[0];image.data[o+1]=MASK_GREY[1];image.data[o+2]=MASK_GREY[2];image.data[o+3]=255;painted++;continue;}
    const value=nodal?l1*v[tri[3*t]]+l2*v[tri[3*t+1]]+l3*v[tri[3*t+2]]:v[t];
    if(sample)sample[py*image.width+px]=value;
-   const [r,g,b]=colourOf(model.flat?0:value,lo,hi),o=4*(py*image.width+px);
+   const [r,g,b]=colourOf(model.flat?0:map(value),lo,hi),o=4*(py*image.width+px);
    image.data[o]=r;image.data[o+1]=g;image.data[o+2]=b;image.data[o+3]=255;painted++;
   }
  }

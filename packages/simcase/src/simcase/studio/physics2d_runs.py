@@ -11,7 +11,8 @@ The shell knows no physics. Each problem type is an **adapter** (``ADAPTERS``; t
 - ``mesh(document) -> meshed`` and ``triangles(meshed) -> int``: the mesh the solve runs on, and its size;
 - ``bound(document, meshed) -> refusal or None`` (optional): the adapter's own bound after meshing and before the
   solve, as ``{detail, code, path}`` (a transient record's estimated size);
-- ``solve(document, meshed) -> result``;
+- ``solve(document, meshed) -> result``; a ``DocumentError`` it raises may carry ``studio`` (a dict), whose keys are
+  added to the refusal (the semiconductor adapter's ``stopped``: the bias point that failed and the last that converged);
 - ``digests(result) -> dict`` (optional): the SHA-256 of each full-precision result array, kept in the record as
   ``result_sha256`` (the record's fields are float32);
 - ``record(result) -> dict``: the mesh (``nodes``, ``triangles``, ``boundary`` edges per name), ``fields`` (name,
@@ -55,7 +56,8 @@ NO_STORE = {"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"}
 RECORD = "studio-physics2d-run-v1"
 #: adapter id -> module path (imported on first use, in the server and in the child)
 ADAPTERS = {"flow2d": "simcase.studio.physics2d_flow", "conjugate2d": "simcase.studio.physics2d_conjugate",
-           "porous2d": "simcase.studio.physics2d_porous"}
+           "porous2d": "simcase.studio.physics2d_porous",
+           "semiconductor2d": "simcase.studio.physics2d_semiconductor"}
 MAX_DONE, MAX_FAILED = 4, 4
 RUN_PREFIX = "p2d-"
 RECORD_BYTES = 8_000_000
@@ -142,8 +144,11 @@ def child(module, doc, conn) -> None:
             record["result_sha256"] = a.digests(result)
         conn.send(("done", {"record": record, "seconds": time.monotonic() - start}))
     except DocumentError as exc:
-        conn.send(("refused", {"detail": str(exc), "code": getattr(exc, "code", None),
-                               "path": getattr(exc, "path", None)}))
+        body = {"detail": str(exc), "code": getattr(exc, "code", None), "path": getattr(exc, "path", None)}
+        extra = getattr(exc, "studio", None)       # an adapter's own words on the refusal (a sweep that stopped)
+        if isinstance(extra, dict):
+            body.update({k: v for k, v in extra.items() if k not in body})
+        conn.send(("refused", body))
     except Exception as exc:          # noqa: BLE001 - Studio's policy: a fixed message, the type kept
         conn.send(("failed", {"detail": "The run failed unexpectedly; see the server log.", "code": None,
                               "path": None, "type": type(exc).__name__, "message": str(exc)[:500]}))

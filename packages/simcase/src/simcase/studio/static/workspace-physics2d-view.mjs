@@ -1,7 +1,7 @@
 // Copyright 2026 Yongha Kim (FieldAlgo)
 // SPDX-License-Identifier: Apache-2.0
 // 2D physics: its page in the workspace (the Model library's "2D physics" card). The page is a shell over the
-// registered adapters (workspace-physics2d.mjs; the flow adapter first, then conjugate heat and porous media): it opens a shipped example, a document or a
+// registered adapters (workspace-physics2d.mjs; the flow adapter first, then conjugate heat, porous media and semiconductors): it opens a shipped example, a document or a
 // session; edits values through the adapter's setters (refused in named words before the document changes; the
 // check's refusal shown at the row its path names); runs (POST /api/physics2d/run, a child process that Cancel
 // ends), then the run's record; draws the field map on its own canvas (zoom and pan, by pointer and keyboard), the
@@ -12,16 +12,18 @@
 // opens sessions.
 import {W,words,sig,registerAdapter,adapters,typesOf,adapterFor,entryOf,matches,staleLabel,meshOf,fieldSpec,fieldModel,
  makeTransform,paintField,arrowsOf,streamline,probeText,boundaryTable,balanceText,valueRows,historyOf,colourOf,warningsOf,
- instantsOf,atInstant,instantText,keptText,
+ instantsOf,atInstant,instantText,keptText,stoppedLines,
  ARROW_SPACING_PX} from './workspace-physics2d.mjs';
 import {FLOW_ADAPTER} from './workspace-physics2d-flow.mjs';
 import {CONJUGATE_ADAPTER} from './workspace-physics2d-conjugate.mjs';
 import {POROUS_ADAPTER} from './workspace-physics2d-porous.mjs';
+import {SEMICONDUCTOR_ADAPTER} from './workspace-physics2d-semiconductor.mjs';
 import {writePhysics2dSession,readPhysics2dSession,sessionFileName} from './workspace-physics2d-session.mjs';
 
 registerAdapter(FLOW_ADAPTER);
 registerAdapter(CONJUGATE_ADAPTER);
 registerAdapter(POROUS_ADAPTER);
+registerAdapter(SEMICONDUCTOR_ADAPTER);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
 const POLL_MS=200,DEADLINE_MS=15*60*1000,MAX_RECORDS=4;
 
@@ -40,6 +42,33 @@ export function seriesSvg(h,{width=360,height=170,at=null}={}){
   [hi,lo].map(v=>`<text x="2" y="${(y(v)+4).toFixed(1)}" font-size="10">${sig(v,3)}</text>`).join('')+
   `<text x="${width/2}" y="${height-24}" font-size="10" text-anchor="middle">${esc(`t (${h.x.unit}), ${sig(x0,3)} to ${sig(x1,3)}; ${h.unit}`)}</text>`+
   h.series.map((s,i)=>`<text x="${40+i*Math.floor((width-50)/Math.max(1,h.series.length))}" y="${height-6}" font-size="10" fill="${SERIES_COLOURS[i%SERIES_COLOURS.length]}">${esc(s.name)}</text>`).join('')+`</svg>`;
+}
+
+/** The current–voltage history (ivOf): log10 |I| of the points above their rounding scale, the sign kept (a negative
+ * current a hollow marker on a dashed line); the points at or below their scale grey at the bottom edge, at their
+ * voltage, outside the range; the shown point marked. No curve when no point is above its scale. */
+export function ivSvg(h,{width=360,height=180,at=null}={}){
+ if(!h)return '';
+ if(h.none)return `<p class="note" data-p2d-iv-none>${esc(W.iv_none)}</p>`+(h.zeros.length?`<p class="note" data-p2d-iv-legend>${esc(h.zeros.join(' · '))}</p>`:'');
+ const xs=h.x.values,x0=Math.min(...xs),x1=Math.max(...xs),{lo,hi}=h.range,bottom=height-40;
+ const x=v=>44+(width-54)*(x1>x0?(v-x0)/(x1-x0):0.5),y=v=>10+(bottom-16)*(hi>lo?(hi-v)/(hi-lo):0.5);
+ const drawn=h.series.filter(s=>!s.zero);
+ let body='';
+ drawn.forEach((s,si)=>{const colour=SERIES_COLOURS[si%SERIES_COLOURS.length],above=s.points.filter(p=>!p.below&&Math.abs(p.current)>p.scale);
+  for(let k=1;k<above.length;k++){const a=above[k-1],b=above[k],neg=a.current<0||b.current<0;
+   body+=`<line x1="${x(a.x).toFixed(1)}" y1="${y(Math.log10(Math.abs(a.current))).toFixed(1)}" x2="${x(b.x).toFixed(1)}" y2="${y(Math.log10(Math.abs(b.current))).toFixed(1)}" stroke="${colour}" stroke-width="1.5"${neg?' stroke-dasharray="4 3" data-p2d-iv-dashed':''}/>`;}
+  for(const p of s.points){const tip=`${s.name} at ${sig(p.x,4)}${h.x.unit?` ${h.x.unit}`:''}: I = ${sig(p.current)} ${h.unit} (rounding scale ${sig(p.scale,3)} ${h.unit})`;
+   if(p.below||!(Math.abs(p.current)>p.scale))body+=`<circle cx="${x(p.x).toFixed(1)}" cy="${bottom}" r="3" fill="#9ca3af" data-p2d-iv-point="${esc(s.name)}:${p.i}" data-below="true"><title>${esc(tip)}</title></circle>`;
+   else body+=`<circle cx="${x(p.x).toFixed(1)}" cy="${y(Math.log10(Math.abs(p.current))).toFixed(1)}" r="3" fill="${p.current<0?'#ffffff':colour}" stroke="${colour}" stroke-width="1.5" data-p2d-iv-point="${esc(s.name)}:${p.i}" data-below="false" data-negative="${p.current<0}"><title>${esc(tip)}</title></circle>`;}
+ });
+ const label=`${h.title}: `+drawn.map(s=>`${s.name} ${s.points.map(p=>p.below?'below rounding':sig(p.current,3)).join(', ')}`).join('; ');
+ return `<svg class="p2d-history" viewBox="0 0 ${width} ${height}" role="img" aria-label="${esc(label)}" data-p2d-iv>`+
+  `<line x1="44" x2="${width-10}" y1="${bottom}" y2="${bottom}" stroke="#c8ccd2"/>`+body+
+  (at!==null?`<line data-p2d-history-at x1="${x(at).toFixed(1)}" x2="${x(at).toFixed(1)}" y1="10" y2="${bottom}" stroke="#111827" stroke-dasharray="3 2"/>`:'')+
+  [hi,lo].map(v=>`<text x="2" y="${(y(v)+4).toFixed(1)}" font-size="10">1e${sig(v,3)}</text>`).join('')+
+  `<text x="${width/2}" y="${height-24}" font-size="10" text-anchor="middle">${esc(words('iv_axis',{x:`${h.x.label} ${sig(x0,3)} to ${sig(x1,3)}${h.x.unit?` ${h.x.unit}`:''}`,unit:h.unit}))}</text>`+
+  drawn.map((s,i)=>`<text x="${44+i*Math.floor((width-54)/Math.max(1,drawn.length))}" y="${height-6}" font-size="10" fill="${SERIES_COLOURS[i%SERIES_COLOURS.length]}">${esc(s.name)}</text>`).join('')+`</svg>`+
+  `<p class="note" data-p2d-iv-legend>${esc([W.iv_negative,W.iv_below,...h.zeros].join(' · '))}</p>`;
 }
 
 /** A log-axis line of the convergence history as SVG. */
@@ -112,7 +141,8 @@ export function createPhysics2dView(ctx){
    if(status.status==='cancelled'){say(W.cancelled);return;}
    if(status.status!=='done'){
     const e=status.error||{};
-    if(e.path!==undefined&&e.path!==null){refusal={detail:e.detail,path:e.path,code:e.code};selection=adapter().rowOfPath(doc,e.path);}
+    if(e.path!==undefined&&e.path!==null){refusal={detail:e.detail,path:e.path,code:e.code,...(e.stopped?{stopped:e.stopped}:{})};
+     selection=adapter().rowOfPath(doc,e.stopped?.contact?`${e.path}.${e.stopped.contact}`:e.path);}
     throw new Error(e.detail||'The run failed.');
    }
    const rec=await ctx.get(`/api/physics2d/runs/${encodeURIComponent(start.run)}/record`);
@@ -146,11 +176,14 @@ export function createPhysics2dView(ctx){
   select:(name,label,options,value)=>`<label>${esc(label)} <select name="${esc(name)}" aria-label="${esc(label)}">${options.map(([v,t])=>`<option value="${esc(v)}"${v===value?' selected':''}>${esc(t)}</option>`).join('')}</select></label>`,
   form:(attr,legend,body)=>`<form ${attr}><fieldset><legend>${esc(legend)}</legend>${body}<button type="submit">Apply</button></fieldset></form>`,
   refusedAt:row=>refusal&&adapter().rowOfPath(doc,refusal.path)===row?`<p class="m3-refused p2d-refused" role="alert" data-p2d-refused="${esc(row)}">${esc(refusal.detail)}</p>`:''};
+ /** A sweep that stopped: its lines (stoppedLines), as a warning block under the refusal. */
+ const stoppedHtml=st=>`<div class="p2d-warnings" role="alert" data-p2d-stopped><strong>${esc(W.stopped_title)}</strong>${stoppedLines(st).map(l=>`<p data-p2d-stopped-line>${esc(l)}</p>`).join('')}</div>`;
  function settings(){
   if(!doc)return `<p>${esc(W.card_description)}</p>`;
   const a=adapter(),{e}=entryOf(doc),parts=[`<h3>${esc(a.kindWords(e.type))}</h3>`];
   parts.push(a.settingsOf(doc,selection,helpers,record()));
   if(refusal&&!parts.join('').includes('data-p2d-refused'))parts.push(`<p class="m3-refused" role="alert" data-p2d-refused="">${esc(refusal.detail)}</p>`);
+  if(refusal?.stopped)parts.push(stoppedHtml(refusal.stopped));
   for(const line of a.checkLines(checked))parts.push(`<p class="note" data-p2d-check-line>${esc(line)}</p>`);
   if(checked?.ok&&checked.estimated_triangles)parts.push(`<p class="note" data-p2d-estimate>${esc(words('estimate',{triangles:checked.estimated_triangles,seconds:sig(checked.estimated_seconds,2)}))}</p>`);
   if(message)parts.push(`<p role="status" data-p2d-status>${esc(message)}</p>`);
@@ -192,17 +225,18 @@ export function createPhysics2dView(ctx){
    (rec.vector?`<label><input type="checkbox" data-p2d-arrows${showArrows?' checked':''}> ${esc(W.arrows)}</label>`+
     `<fieldset class="p2d-click"><legend>${esc(W.click_mode)}</legend><label><input type="radio" name="p2d-click" value="probe" data-p2d-click${clickMode==='probe'?' checked':''}> ${esc(W.click_probe)}</label> <label><input type="radio" name="p2d-click" value="seed" data-p2d-click${clickMode==='seed'?' checked':''}> ${esc(W.click_seed)}</label></fieldset>`+
     `<button type="button" data-p2d-clear${lines.length?'':' disabled'}>${esc(W.clear_streamlines)}</button>`:'')+
-   (count?`<label class="p2d-time">${esc(W.time)} <input type="range" min="0" max="${count-1}" step="1" value="${instant}" data-p2d-time aria-valuetext="${esc(instantText(whole,instant))}"></label> <span data-p2d-time-label aria-live="polite">${esc(instantText(whole,instant))}</span>`+(keptText(whole)?` <span class="note" data-p2d-kept>${esc(keptText(whole))}</span>`:'')+` <label>${esc(W.colour_range)} <select data-p2d-range><option value="all"${colourRange==='all'?' selected':''}>${esc(words('range_all',{n:count}))}</option><option value="instant"${colourRange==='instant'?' selected':''}>${esc(W.range_instant)}</option></select></label>`:'')+
+   (count?`<label class="p2d-time">${esc(whole.sweep?W.sweep:W.time)} <input type="range" min="0" max="${count-1}" step="1" value="${instant}" data-p2d-time aria-valuetext="${esc(instantText(whole,instant))}"></label> <span data-p2d-time-label aria-live="polite">${esc(instantText(whole,instant))}</span>`+(keptText(whole)?` <span class="note" data-p2d-kept>${esc(keptText(whole))}</span>`:'')+` <label>${esc(W.colour_range)} <select data-p2d-range><option value="all"${colourRange==='all'?' selected':''}>${esc(words(whole.sweep?'range_all_points':'range_all',{n:count}))}</option><option value="instant"${colourRange==='instant'?' selected':''}>${esc(whole.sweep?W.range_point:W.range_instant)}</option></select></label>`:'')+
    `<button type="button" data-p2d-zoom="in" aria-label="${esc(W.zoom_in)}">+</button><button type="button" data-p2d-zoom="out" aria-label="${esc(W.zoom_out)}">−</button><button type="button" data-p2d-zoom="fit">${esc(W.zoom_reset)}</button></div>`+
    (spec.note?`<p class="note">${esc(spec.note)}</p>`:'')+
    `<div class="shell-stage p2d-stage"><canvas class="shell-canvas p2d-canvas" data-p2d-canvas tabindex="0" aria-describedby="p2d-view-help"></canvas><div class="shell-bar" data-p2d-bar></div></div>`+
-   `<p class="note" data-p2d-flat hidden></p><p class="note" data-p2d-range-note hidden></p><p class="note" id="p2d-view-help">${esc(W.view_help)}</p><p class="note" data-p2d-probe aria-live="polite">${esc(probe||W.probe)}</p>`;
+   `<p class="note" data-p2d-flat hidden></p><p class="note" data-p2d-range-note hidden></p><p class="note" data-p2d-log-note hidden></p><p class="note" data-p2d-mask-note hidden></p><p class="note" id="p2d-view-help">${esc(W.view_help)}</p><p class="note" data-p2d-probe aria-live="polite">${esc(probe||W.probe)}</p>`;
   const table=boundaryTable(rec);
-  if(table)html+=`<h3>${esc(W.boundaries)}</h3><div class="p2d-table"><table class="mag-values" data-p2d-boundaries><thead><tr>${table.head.map(h=>`<th scope="col">${esc(h)}</th>`).join('')}</tr></thead><tbody>${table.rows.map(r=>`<tr>${r.map((v,i)=>i?`<td>${esc(v)}</td>`:`<th scope="row">${esc(v)}</th>`).join('')}</tr>`).join('')}</tbody></table></div>`+(table.note?`<p class="note" data-p2d-force-note>${esc(table.note)}</p>`:'');
+  if(table)html+=`<h3>${esc(W.boundaries)}</h3><div class="p2d-table"><table class="mag-values" data-p2d-boundaries><thead><tr>${table.head.map(h=>`<th scope="col">${esc(h)}</th>`).join('')}</tr></thead><tbody>${table.rows.map((r,k)=>`<tr data-p2d-row="${esc(r[0])}"${table.marks?.[k]?.length?` class="p2d-warned" data-p2d-row-warned="${esc(table.marks[k].join('; '))}"`:''}>${r.map((v,i)=>i?`<td>${esc(v)}</td>`:`<th scope="row">${esc(v)}</th>`).join('')}</tr>`).join('')}</tbody></table></div>`+(table.note?`<p class="note" data-p2d-force-note>${esc(table.note)}</p>`:'');
   const warnings=warningsOf(rec);
   if(warnings.length)html+=`<h3>${esc(W.warnings)}</h3><ul class="p2d-warnings" data-p2d-warnings>${warnings.map(w=>`<li data-p2d-warning="${esc(w.code)}"><strong>${esc(w.code)}</strong> ${esc(w.message)}${w.path===null?'':` <button type="button" class="link-button" data-p2d-warning-row="${esc(adapter().rowOfPath(doc,w.path))}">${esc(words('warning_at',{path:w.path}))}</button>`}</li>`).join('')}</ul>`;
   const balance=balanceText(rec);if(balance)html+=`<p data-p2d-balance><strong>${esc(W.balance)}:</strong> ${esc(balance)}</p>`;
-  const h=historyOf(rec);if(h)html+=`<h3>${esc(h.series?W.over_time:W.history)}</h3><p class="note">${esc(h.title)}</p>${h.series?seriesSvg(h,{at:whole.time.values[instant]}):historySvg(h)}`;
+  const h=historyOf(rec);if(h?.form==='iv')html+=`<h3>${esc(W.over_sweep)}</h3><p class="note">${esc(h.title)}</p>${ivSvg(h,{at:h.x.values[whole.sweep.points[instant].index]})}`;
+  else if(h)html+=`<h3>${esc(h.series?W.over_time:W.history)}</h3><p class="note">${esc(h.title)}</p>${h.series?seriesSvg(h,{at:whole.time.values[instant]}):historySvg(h)}`;
   html+=`<h3>${esc(W.values)}</h3><table class="mag-values" data-p2d-values>${valueRows(rec).map(([a,b])=>`<tr><th>${esc(a)}</th><td>${esc(b)}</td></tr>`).join('')}</table>`;
   return html;
  }
@@ -275,6 +309,7 @@ export function createPhysics2dView(ctx){
   host.querySelector('[data-p2d-bar]').innerHTML=`<span data-p2d-bar-max>${esc(top)}</span><span class="shell-gradient${model.flat?' p2d-flat':''}" aria-hidden="true"></span><span data-p2d-bar-min>${esc(bottom)}</span>`;
   const rangeLine=host.querySelector('[data-p2d-range-note]');if(rangeLine){rangeLine.hidden=!model.rangeNote;rangeLine.textContent=model.rangeNote??'';}
   const flatLine=host.querySelector('[data-p2d-flat]');if(flatLine){flatLine.hidden=!model.flat;flatLine.textContent=model.flatNote;}
+  for(const [sel,text] of [['[data-p2d-log-note]',model.logNote],['[data-p2d-mask-note]',model.maskNote?`${model.maskNote} (grey)`:'']]){const line=host.querySelector(sel);if(line){line.hidden=!text;line.textContent=text??'';}}
   canvas.setAttribute('aria-label',model.flat?model.flatNote:`${model.title}${model.unit?` (${model.unit})`:''} from ${sig(model.min)} to ${sig(model.max)}${unit}`);
   let view=draw(canvas,at);
   resize?.disconnect();resize=new ResizeObserver(()=>{view=draw(canvas,at);});resize.observe(canvas);
