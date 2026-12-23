@@ -388,3 +388,8 @@ EXAMPLES.update(cohesive3d_double_cantilever_beam=COHESIVE3D_DOUBLE_CANTILEVER_B
 
 from .mechanics_connections3d_examples import BOLTED_PLATES, MOTOR_BRACKET_MODES
 EXAMPLES.update(bolted_plates=BOLTED_PLATES, motor_bracket_modes=MOTOR_BRACKET_MODES)
+
+from .mechanics_shell_modes_examples import (PLATE_MODES_SQUARE, PLATE_SHEAR_BUCKLING, SHELL_CYLINDER_BUCKLING,
+                                             SHELL_MODES_PANEL)
+EXAMPLES.update(plate_modes_square=PLATE_MODES_SQUARE, plate_shear_buckling=PLATE_SHEAR_BUCKLING,
+                shell_modes_panel=SHELL_MODES_PANEL, shell_cylinder_buckling=SHELL_CYLINDER_BUCKLING)

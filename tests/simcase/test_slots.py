@@ -114,6 +114,8 @@ def test_the_frozen_table_equals_its_generator():
                               "richards2d": ["flow.richards2d"],
                               "mhd_duct2d": ["flow.mhd_duct2d"], "mhd2d": ["flow.mhd2d"],
                               "tracing3d": ["em.charged_particles3d", "em.rays3d", "flow.particles3d"],
+                              "mechanics_shell_modes": ["mechanics.plate_buckling2d", "mechanics.plate_modes2d",
+                                                        "mechanics.shell_buckling3d", "mechanics.shell_modes3d"],
                               "mechanics_nonlinear3d": ["mechanics.contact3d",
                                                         "mechanics.finite_strain_plasticity3d",
                                                         "mechanics.hyperelasticity3d", "mechanics.plasticity3d"],
