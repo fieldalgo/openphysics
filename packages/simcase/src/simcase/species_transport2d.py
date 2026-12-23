@@ -750,6 +750,7 @@ def run(doc, verbose=True):
     start = time.perf_counter()
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always", st.InflowWithoutInletValueWarning)
+        warnings.simplefilter("always", st.CellPecletWarning)
         try:
             solved = st.solve_species_transport(mesh, **kwargs)
         except st.SpeciesTransportConvergenceError as exc:
@@ -763,8 +764,9 @@ def run(doc, verbose=True):
             problem_tags = _warned_tags(str(w.message))
             for tag, missing in problem_tags.items():
                 inflow_warning(doc, path, tag, missing)
-    for w in caught:
-        if not issubclass(w.category, st.InflowWithoutInletValueWarning):
+        elif issubclass(w.category, st.CellPecletWarning):
+            _note(doc, "W-CELL-PECLET-UNSTABILIZED", f"{path}.stabilization", str(w.message))
+        else:
             warnings.warn_explicit(w.message, w.category, w.filename, w.lineno)
     timings = {"mesh": mesh_seconds, "solve": seconds + (0.0 if flow is None else flow.seconds)}
     if flow is not None:

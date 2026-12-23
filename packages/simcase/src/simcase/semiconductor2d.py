@@ -110,7 +110,6 @@ def _type_slots():
              "default_reason": "full Newton on psi, n and p (the engine's default)"},
             q(f"{p}.bias_step", "bias_step", default="0.05 V",
               default_reason="the engine's continuation step: at most 0.05 V per step (a numerical setting)"),
-            {"pattern": f"{p}.accept", "kind": "accept"},
             {"pattern": f"{p}.electron_current_density", "kind": "refused", "code": "E-CONTRACT",
              "message": "current densities are not an output of the engine (its result holds contact currents)"},
             {"pattern": f"{p}.hole_current_density", "kind": "refused", "code": "E-CONTRACT",
@@ -652,13 +651,10 @@ def validate(doc) -> None:
         _refuse(f'study: {TYPE} takes {{"type": "single"}}; a bias sweep is a voltage list on each contact',
                 "study.type")
     if peak >= DEGENERATE_DOPING:
-        from .diagnostics import acknowledge
-        reason = ((doc.data.get("physics") or {}).get(name, {}).get("accept") or {}).get("W-DEGENERATE")
-        found = Diagnostic("W-DEGENERATE", f"{path}.doping", (
+        doc.diagnostics.append(Diagnostic("W-DEGENERATE", f"{path}.doping", (
             f"a doping of {peak:.3g} m^-3 is at or above {DEGENERATE_DOPING:g} m^-3, where Boltzmann statistics "
             "are not valid in silicon near 300 K; the engine has no density-of-states input to check other "
-            "materials"))
-        doc.diagnostics.append(found if reason is None else acknowledge(found, reason))
+            "materials")))
     _debye_mesh(doc, g, regions, semis)
 
 
@@ -693,12 +689,10 @@ def _debye_mesh(doc, g: Grid, regions, semis) -> None:
     direction is not known before the solve."""
     from physmat.units import Diagnostic
     from scipy.constants import e, epsilon_0, k
-    from .diagnostics import acknowledge
-    name, p, _path = _entry(doc)
+    _name, p, _path = _entry(doc)
     _cname, comp, base = _component(doc)
     kt = k * float(p["temperature"])
     materials = doc.si["materials"]
-    reason = ((doc.data.get("physics") or {}).get(name, {}).get("accept") or {}).get("W-DEBYE-MESH")
     per = float(g.pm_per_unit) / PM                                  # metres per unit
     dx, dy = np.diff(g.x), np.diff(g.y)
     fix = {"background": f"{base}.background.element_size" if "element_size" in (comp.get("background") or {})
@@ -714,14 +708,13 @@ def _debye_mesh(doc, g: Grid, regions, semis) -> None:
         h = max(float(dx[mask.any(axis=0)].max()), float(dy[mask.any(axis=1)].max()))
         if not h > debye:
             continue
-        found = Diagnostic("W-DEBYE-MESH", fix.get(r, "mesh.element_size"), (
+        doc.diagnostics.append(Diagnostic("W-DEBYE-MESH", fix.get(r, "mesh.element_size"), (
             f"region {r!r}: its largest cell spacing, {h / per:.4g} {g.unit}, exceeds the extrinsic Debye length "
             f"L_D = sqrt(eps kT / (q^2 N)) = {debye / per:.4g} {g.unit} of its doping N = {n:.3g} m^-3 "
             f"({h / debye:.3g} L_D), so the potential and the currents are not resolved there. Against a 0.5 nm grid, "
             "a symmetric abrupt silicon pn diode's contact currents were off by up to "
             + ", ".join(f"{err} % at {ratio:g} L_D" for ratio, err in DEBYE_MESH_ERRORS)
-            + f"; give the region an element size of at most {debye / per:.3g} {g.unit} and compare the currents"))
-        doc.diagnostics.append(found if reason is None else acknowledge(found, reason))
+            + f"; give the region an element size of at most {debye / per:.3g} {g.unit} and compare the currents")))
 
 
 # ----------------------------------------------------------------------------- solving

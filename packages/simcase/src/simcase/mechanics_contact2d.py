@@ -817,6 +817,8 @@ def _solve(doc, mesh, region_materials, verbose=True, *, mesh_time=0.0, minimum_
                                             f"(more than the master edge length {length:.6g} m) at step {k}; small "
                                             "sliding pairs the surfaces once, in the reference configuration; use "
                                             "sliding: \"large\""})
+    from physmat.units import Diagnostic
+    doc.diagnostics.extend(Diagnostic(w["code"], w["path"], w["message"]) for w in warnings)
     last = steps[-1]
     nu_t = np.zeros(len(mesh.triangles))
     materials = doc.si["materials"]
