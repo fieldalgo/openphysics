@@ -13,18 +13,39 @@ The values of single vertices are there too, under names that begin with `vertex
 The mesh is yours: nothing here makes or changes a mesh. Import the submodule explicitly.
 
 ```python
-from galerkin import QuadraticMesh3D
+import numpy as np
+from galerkin import Mesh3D, QuadraticMesh3D
 from galerkin.elasticity3d import solve_elasticity_3d
 from galerkin.fracture3d import crack_front_integrals
+from galerkin.mesh3d import box_mesh, tag_faces_by_node_sets
 
-solid = QuadraticMesh3D.from_mesh(mesh)              # mesh: a Mesh3D with the crack as a slit
-result = solve_elasticity_3d(solid, youngs_modulus=200e9, poisson_ratio=0.3,
-                             prescribed_displacement=supports, traction=loads)
-front = crack_front_integrals(result, solid, crack_faces=("crack_top", "crack_bottom"),
-                              youngs_modulus=200e9, poisson_ratio=0.3,
-                              integration_annulus_radii=[(0.2e-3, 0.4e-3)], traction=loads)
-front.position, front.opening_stress_intensity_factor[0]      # (P, 3) in m, (P,) for the first pair of radii
+# a strip 20 mm wide (x), 4 mm thick (y) and 40 mm high (z), with an edge crack 10 mm deep at half its height
+box = box_mesh(20e-3, 4e-3, 40e-3, 10, 2, 20)
+x, z, middle = box.nodes[:, 0], box.nodes[:, 2], np.isclose(box.nodes[:, 2], 20e-3)
+lower = np.flatnonzero(middle & (x < 9.9e-3))        # the vertices of the crack, without its front
+copy = np.arange(len(x))
+copy[lower] = len(x) + np.arange(len(lower))         # the same places again, for the elements above the crack
+nodes, tets = np.vstack([box.nodes, box.nodes[lower]]), box.tets.copy()
+above = z[tets].mean(axis=1) > 20e-3
+tets[above] = copy[tets[above]]
+tip = np.flatnonzero(middle & np.isclose(x, 10e-3))
+sides = {name: np.union1d(on, copy[on]) for name, on in box.boundary.items()}
+mesh = Mesh3D(nodes, tets, tagged_faces=tag_faces_by_node_sets(Mesh3D(nodes, tets), {
+    **sides, "crack_top": np.union1d(copy[lower], tip), "crack_bottom": np.union1d(lower, tip)}))
+
+solid = QuadraticMesh3D.from_mesh(mesh)
+rollers = {(int(n), 1): 0.0 for n in np.flatnonzero(np.isin(solid.nodes[:, 1], [0.0, 4e-3]))}      # plane strain
+corners = {(int(sides["x1"][0]), 0): 0.0, (int(sides["x1"][0]), 2): 0.0, (int(sides["x1"][-1]), 0): 0.0}
+loads = {"z0": (0, 0, -100e6), "z1": (0, 0, 100e6)}                                                # Pa
+steel = dict(youngs_modulus=200e9, poisson_ratio=0.3)
+result = solve_elasticity_3d(solid, **steel, prescribed_displacement={**rollers, **corners}, traction=loads)
+front = crack_front_integrals(result, solid, crack_faces=("crack_top", "crack_bottom"), **steel,
+                              integration_annulus_radii=[(3e-3, 6e-3)], traction=loads)
+print(front.position[:, 1])                                # m, along the front
+print(front.opening_stress_intensity_factor[0] / 1e6)      # MPa m^(1/2), for the first pair of radii: 47.4 to 47.7
 ```
+
+Tada's handbook equation for this strip gives 49.9 MPa·m^(1/2). The mesh above is coarse, only five elements deep in the crack, so K is 4.6 % low.
 
 ## The crack in the mesh
 
