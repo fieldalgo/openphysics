@@ -51,6 +51,7 @@ __all__ = ["SolidConvergenceError", "FsiConvergenceError", "StVenantKirchhoff2DR
 _STEP = 1e-30                       # the complex step
 _NEWTON_TOL = 1e-10                 # the solid residual relative to the load
 _NEWTON_MAX = 30
+_STATIC_ROUNDING = 16 * np.finfo(float).eps   # times the norm of _Solid.rounding_forces: the static residual's floor
 _DYNAMIC_TOL = 1e-10                # a dynamic step's residual relative to its force magnitudes
 _ROUNDING = 1e3 * np.finfo(float).eps   # times the magnitudes at which a dynamic step's residual rounds
 _RULE = triangle_symmetric_rule(6)
@@ -207,6 +208,11 @@ def _interpolate_p2(mesh, values, points):
     return np.array(out)
 
 
+def _green_strain(H):
+    """(F^T F - I)/2 for F = I + H, formed from H: F^T F - I would lose strains near and below eps."""
+    return 0.5 * (H + np.swapaxes(H, -1, -2) + np.einsum("...ki,...kj->...ij", H, H))
+
+
 class _Solid:
     def __init__(self, mesh, lam, mu):
         self.mesh = mesh
@@ -225,18 +231,17 @@ class _Solid:
         self.dofs = np.concatenate([cells, cells + n2], axis=1)            # (T, 12): u_x then u_y
         self.coords = np.concatenate([nodes, 0.5 * (nodes[self.space.edges[:, 0]] + nodes[self.space.edges[:, 1]])])
 
-    def stress(self, F):
-        """First Piola–Kirchhoff stress P = F S of St. Venant–Kirchhoff, F (..., 2, 2) real or complex."""
-        E = 0.5 * (np.einsum("...ki,...kj->...ij", F, F) - np.eye(2))
+    def stress(self, H):
+        """First Piola–Kirchhoff stress P = F S of St. Venant–Kirchhoff, H = F - I (..., 2, 2) real or complex."""
+        E = _green_strain(H)
         tr = E[..., 0, 0] + E[..., 1, 1]
         S = self.lam * tr[..., None, None] * np.eye(2) + 2 * self.mu * E
-        return np.einsum("...ik,...kj->...ij", F, S)
+        return S + np.einsum("...ik,...kj->...ij", H, S)
 
     def residual(self, L, body):
         """Element residuals (T, 12) of the internal minus the body forces for local displacements L (T, 12)."""
         U = np.stack([L[:, :6], L[:, 6:]], axis=-1)                         # (T, 6, 2)
-        F = np.eye(2) + np.einsum("tqid,tic->tqcd", self.G, U)              # F[c, d] = delta + du_c/dX_d
-        P = self.stress(F)
+        P = self.stress(np.einsum("tqid,tic->tqcd", self.G, U))             # H[c, d] = du_c/dX_d
         inner = np.einsum("tq,tqcd,tqid->tic", self.w, P, self.G)          # (T, 6, 2)
         if body is not None:
             inner = inner - np.einsum("tq,qi,tqc->tic", self.w, self.N, body)
@@ -250,6 +255,17 @@ class _Solid:
             Lc[:, k] += 1j * _STEP
             J[:, :, k] = self.residual(Lc, None).imag / _STEP
         return J
+
+    def rounding_forces(self):
+        """(2 (N + E),) N/m: (lambda + 2 mu) int |grad N_i| dA, the size at which the internal forces round.
+
+        A strain of order one rounds at eps, and so do the internal forces at eps times this. At smaller strains
+        they round less, so a residual at this level need not be converged: the solvers accept it only after a
+        Newton step.
+        """
+        gsum = np.einsum("tq,tqid->ti", self.w, np.abs(self.G))
+        return (self.lam + 2.0 * self.mu) * np.bincount(
+            self.dofs.ravel(), weights=np.concatenate([gsum, gsum], axis=1).ravel(), minlength=2 * self.n2)
 
 
 def _held_displacement(solid, prescribed):
@@ -313,12 +329,7 @@ def solve_st_venant_kirchhoff_2d(mesh, *, youngs_modulus, poisson_ratio, prescri
                             minlength=size) if body is not None else np.zeros(size))
     ext_nodal = np.concatenate([f_nodal[:, 0], f_nodal[:, 1]])
     load_norm = float(np.linalg.norm((ext_body + ext_nodal)[free]))
-    # the round-off level of the internal forces, about eps (lambda + 2 mu) int |grad N_i| at each degree of freedom
-    # (N/m, the units of the residual whatever the length unit; an earlier floor in E times the area was not)
-    gsum = np.einsum("tq,tqid->ti", solid.w, np.abs(solid.G))
-    stiff = (lam + 2.0 * mu) * np.bincount(solid.dofs.ravel(), weights=np.concatenate([gsum, gsum], axis=1).ravel(),
-                                           minlength=2 * n2)
-    floor = _ROUNDING * float(np.linalg.norm(stiff[free]))
+    floor = _STATIC_ROUNDING * float(np.linalg.norm(solid.rounding_forces()[free]))
     x = np.concatenate([u[:, 0], u[:, 1]])
 
     def residual(xv, factor):
@@ -340,8 +351,8 @@ def solve_st_venant_kirchhoff_2d(mesh, *, youngs_modulus, poisson_ratio, prescri
             history.append(norm)
             if not np.isfinite(norm):
                 break
-            # the round-off floor applies only after one Newton update, so that a small load is always solved
-            if norm <= _NEWTON_TOL * target * load_norm or (_it > 0 and norm <= floor):
+            # at the rounding floor only after a step: a load below the floor would otherwise leave the start as it is
+            if norm <= _NEWTON_TOL * target * load_norm or norm == 0.0 or (_it and norm <= floor):
                 ok = True
                 break
             Je = solid.jacobian(trial[solid.dofs])
@@ -486,11 +497,7 @@ class _Newmark:
         self.M = M = sp.csr_matrix((Me.ravel(), (self.rows, self.cols)), (size, size)).tocsc()
         self.Mff, self.Mfh = M[free][:, free], M[free][:, held]
         self.absM = abs(M)
-        # the rounding of the internal forces: E = (F^T F - I)/2 with F of order one loses about eps in absolute
-        # terms, so the internal forces carry about eps (lambda + 2 mu) int |grad N_i| whatever the strain
-        gsum = np.einsum("tq,tqid->ti", solid.w, np.abs(solid.G))
-        self.stiff = (lam + 2.0 * mu) * np.bincount(solid.dofs.ravel(),
-                                                    weights=np.concatenate([gsum, gsum], axis=1).ravel(), minlength=size)
+        self.stiff = solid.rounding_forces()
         u = self._start(initial_displacement, "initial_displacement")
         v = self._start(initial_velocity, "initial_velocity")
         uh, vh, ah = self.held_state(t0)
@@ -558,8 +565,7 @@ class _Newmark:
         solid = self.solid
         L = x[solid.dofs]
         U = np.stack([L[:, :6], L[:, 6:]], axis=-1)
-        F = np.eye(2) + np.einsum("tqid,tic->tqcd", solid.G, U)
-        E = 0.5 * (np.einsum("tqki,tqkj->tqij", F, F) - np.eye(2))
+        E = _green_strain(np.einsum("tqid,tic->tqcd", solid.G, U))
         tr = E[..., 0, 0] + E[..., 1, 1]
         W = 0.5 * self.lam * tr ** 2 + self.mu * np.einsum("tqij,tqij->tq", E, E)
         return float(np.sum(solid.w * W))
