@@ -2213,6 +2213,13 @@
   - **다음 조치:** 문서에 없음
   - **영향:** 적층: 이름 붙인 적층, 강도, 파손: 확립되지 않음: "Ex 4.156(인쇄 4.157 Msi), νxy 0.4985(인쇄 0.4989)"
 
+### [mechanics_phase_field_fracture3d.md](../packages/simcase/mechanics_phase_field_fracture3d.md)
+
+- **항목** ([검증](../packages/simcase/mechanics_phase_field_fracture3d.md#검증)): S6; 확인: 비용 추정 대 측정한 엇갈림 반복당 시간; 기준: 3배 이내; 측정: 예제(사면체 12,288개, 체적–편차) 추정의 1.9~2.1배; S4 판(16,178개, `"none"`) 1.7~2.6배: 충족. 다른 테스트가 푸는 작은 메시: 사면체 3,072개 3.3~4.9배, 768개 7~13배, 사면체 192개 봉 35배: 이것들은 **등록, 미충족**. 테스트 사례가 아님: 스펙트럼 분할의 예제 9.2배
+  - **원인:** "사면체 수천 개에서는 반복당 시간을 선형 풀이 밖의 반복당 일이 정하며 표는 그것을 재지 않으므로 추정이 작습니다"
+  - **다음 조치:** 문서에 없음
+  - **영향:** 3D 구성 요소의 상장 취성 파괴(`mechanics.phase_field_fracture3d`): 확립되지 않음: "3배 이내"
+
 ### [mechanics_thermoelastic3d.md](../packages/simcase/mechanics_thermoelastic3d.md)
 
 - **항목** ([10절점 사면체(element_order 2)](../packages/simcase/mechanics_thermoelastic3d.md#10절점-사면체element_order-2)): 검사: ; 기준: e_σ 기울기 ≥ 1.7; 측정: L1 2.08(extrude), **1.54(meshloom, 미충족)**; L3 2.08, 2.35

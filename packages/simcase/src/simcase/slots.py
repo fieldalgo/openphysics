@@ -127,9 +127,9 @@ MATERIAL_READERS.update({
                              "the physics reads"}
     for name in ("mechanical_loss_factor", "loss_tangent")})
 MATERIAL_READERS["critical_energy_release_rate"] = {
-    "read_types": ["mechanics.phase_field_fracture2d"],
-    "unread_message": "critical_energy_release_rate is read by mechanics.phase_field_fracture2d only; give the property "
-                      "the physics reads"}
+    "read_types": ["mechanics.phase_field_fracture2d", "mechanics.phase_field_fracture3d"],
+    "unread_message": "critical_energy_release_rate is read by mechanics.phase_field_fracture2d and "
+                      "mechanics.phase_field_fracture3d only; give the property the physics reads"}
 MATERIAL_READERS.update({
     name: {"read_types": ["thermal.participating_radiation2d"],
            "unread_message": f"{name} is the thermal coefficient of a participating medium, read by "

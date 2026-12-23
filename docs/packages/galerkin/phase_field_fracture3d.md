@@ -5,7 +5,7 @@ tetrahedral body where the crack path is not given in advance: the 3D counterpar
 [phase-field fracture of planar bodies](phase_field_fracture2d.md). A damage field d (0 intact, 1 broken) and the
 displacement are a stationary point of the regularised Griffith energy, reached by alternate minimisation along a
 sequence of load factors (a stationary point, not necessarily a minimum: see Limits). Small strain, one isotropic
-linear elastic material.
+linear elastic material. As a document: [`mechanics.phase_field_fracture3d`](../simcase/mechanics_phase_field_fracture3d.md).
 
 ## Functional
 

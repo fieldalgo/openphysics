@@ -85,6 +85,8 @@ Mechanics is linear and small-strain; heat-to-mechanics is one-way, with no mech
   steady and transient Darcy flow and quasi-static Biot consolidation on a rectangle or a 2d component, with time tables
 - [Phase-field brittle fracture of a 2D component (`mechanics.phase_field_fracture2d`)](../packages/simcase/mechanics_phase_field_fracture2d.md):
   one `2d` component, AT1 or AT2, a tension–compression split, the length scale and Gc with no default, straight initial cracks, a load path; damage, reactions and energies per step
+- [Phase-field brittle fracture of a 3D component (`mechanics.phase_field_fracture3d`)](../packages/simcase/mechanics_phase_field_fracture3d.md):
+  one `3d` component, AT1 or AT2, a tension–compression split, the length scale and Gc with no default, planar polygon initial cracks, a load path; the saved size and run cost estimated before the solve; damage, reactions and energies per step
 - [3D frames (`mechanics.frame3d`, `mechanics.frame_modes3d`, `mechanics.frame_buckling3d`)](../packages/simcase/frame3d.md):
   frames of named nodes and members, written as JSON: statics, natural frequencies and linear buckling
 

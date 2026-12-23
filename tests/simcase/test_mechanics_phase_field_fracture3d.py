@@ -1,0 +1,747 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+"""``mechanics.phase_field_fracture3d``: phase-field brittle fracture of a 3d component along load factors.
+
+The type connects a document to ``galerkin.phase_field_fracture3d.solve_phase_field_fracture_3d``, whose physics
+its own tests check. Checks registered before the implementation (2026-12-23):
+
+- S1: the shipped example through ``simcase.run`` against the engine called by this test on the same mesh with
+  arguments it builds itself (held nodes, supports, loads): SHA-256 of every result array equal; also on the mesh
+  read back from the saved files.
+- S2: the same body in mm and in m: displacement, damage and reactions within 1e-10 relative (damage absolute).
+- S3: the homogeneous bar of the engine's T2 (AT1 and AT2) as a document: the stress of every step against the
+  closed form, 1e-8 relative.
+- S4: the edge-cracked slab (uz = 0 on both faces, a = 0.3 mm, l/a = 0.2, at most 20,000 tetrahedra) loaded in one
+  step to 0.8 and 1.3 of the Griffith displacement of a sharp notch on the 2D section (galerkin.fracture's
+  J-integral): the crack front has not advanced 2 l at 0.8 and has at 1.3, both models (slow).
+- S5: the codes and paths of the refusals and warnings, the storage and cost estimates (forced by a small
+  maximum_saved_bytes and by meshes above 50,000 and 200,000 tetrahedra, checked by
+  ``check_phase_field_fracture3d`` without a solve), the engine's warnings as diagnostics, a stopped path; also the
+  crossed tetrahedra held at d = 1 and a confined compressed body that the spectral split leaves undamaged.
+- S6: the saved files, the result format, the unit of every saved field; the per-step reactions sum to the
+  engine's; for each save_history the uncompressed fields.npz within 1 % plus 64 kB of the estimate; the cost
+  estimate within a factor 3 of the measured time per staggered iteration.
+"""
+import copy
+import hashlib
+import json
+import sys
+import warnings
+import zipfile
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+import galerkin.phase_field_fracture3d as engine3d
+from galerkin.mesh3d import Mesh3D
+from galerkin.phase_field_fracture3d import solve_phase_field_fracture_3d
+from physmat import units
+from simcase import Document, DocumentError, examples, run
+from simcase import mechanics_fracture3d as kind
+
+EXAMPLE = Path(__file__).resolve().parents[2] / "examples" / "simcase" / "phase_field_edge_crack3d.json"
+MM = 1e-3
+E, NU, GC = 70e9, 0.22, 8.0
+A, T = 0.3 * MM, 0.1 * MM
+ARRAYS = ("load_factor", "displacement_history", "damage_history", "reaction_force_history", "strain_energy",
+          "fracture_energy", "external_work", "staggered_iterations", "staggered_damage_change", "resolution",
+          "linear_iterations", "displacement", "damage", "stress")
+
+
+def example():
+    return json.loads(EXAMPLE.read_text(encoding="utf-8"))
+
+
+def entry(data):
+    (p,) = data["physics"].values()
+    return p
+
+
+def digest(a):
+    return hashlib.sha256(np.ascontiguousarray(np.asarray(a)).tobytes()).hexdigest()
+
+
+def refused(data, run_it=False):
+    with pytest.raises(DocumentError) as err:
+        doc = Document.from_dict(data)
+        doc.validate()
+        if run_it:
+            run(doc, verbose=False)
+    return err.value
+
+
+def codes(exc):
+    """The error codes and paths of a refusal (the info and warning diagnostics beside them left out)."""
+    found = [(d.code, d.path) for d in exc.diagnostics if d.code.startswith("E-")] if exc.diagnostics else []
+    return found or [(exc.code, exc.path)]
+
+
+def no_engine(monkeypatch):
+    def fail():
+        raise AssertionError("the engine ran")
+    monkeypatch.setattr(kind, "engine", fail)
+
+
+def checked(data):
+    """``check_phase_field_fracture3d`` on the document's own mesh: nothing is solved."""
+    return kind.check_phase_field_fracture3d(data, kind.fracture3d_mesh(data))
+
+
+def diagnostics(result):
+    return [(d.code, d.path) for d in result.doc.diagnostics]
+
+
+def independent_hold(mesh, a=A, t=T):
+    """The nodes the registration holds for the rectangle 0 <= x <= a, y = 0, 0 <= z <= t, found another way: the
+    tetrahedra that contain one of a grid of points just above and below the rectangle (barycentric coordinates
+    >= -1e-12), their longest edge r and every node within r of the rectangle (its distance by the rectangle's own
+    formula)."""
+    nodes = np.asarray(mesh.nodes, dtype=float)
+    tets = np.asarray(mesh.tets)
+    xs, zs = np.linspace(1e-9, a - 1e-9, 61), np.linspace(1e-9, t - 1e-9, 21)
+    grid = np.array([(x, 0.0, z) for x in xs for z in zs])
+    points = np.vstack([grid + [0, 1e-10, 0], grid - [0, 1e-10, 0]])
+    c = nodes[tets]
+    inv = np.linalg.inv(np.stack([c[:, 1] - c[:, 0], c[:, 2] - c[:, 0], c[:, 3] - c[:, 0]], axis=-1))
+    crossed = set()
+    for q in points:
+        lam = np.einsum("tij,tj->ti", inv, q - c[:, 0])
+        inside = (lam >= -1e-12).all(axis=1) & (lam.sum(axis=1) <= 1 + 1e-12)
+        crossed.update(np.flatnonzero(inside).tolist())
+    crossed = np.array(sorted(crossed))
+    q = c[crossed]
+    r = max(np.linalg.norm(q[:, i] - q[:, j], axis=1).max() for i in range(4) for j in range(i + 1, 4))
+    dx = np.maximum(0.0, np.maximum(nodes[:, 0] - a, -nodes[:, 0]))
+    dz = np.maximum(0.0, np.maximum(nodes[:, 2] - t, -nodes[:, 2]))
+    distance = np.sqrt(nodes[:, 1] ** 2 + dx ** 2 + dz ** 2)
+    return np.flatnonzero(distance <= r * (1 + 1e-12)), crossed
+
+
+def engine_on(mesh, held, *, top=20e-9, factors=(0.5, 1.0), model="AT2", split="volumetric-deviatoric",
+              ell=0.2 * MM, **extra):
+    """The engine with the test's own arguments: the bottom held in x, y and z, both z faces in z, the top raised."""
+    prescribed = {("bottom", c): 0.0 for c in range(3)}
+    prescribed.update({("z0", 2): 0.0, ("z1", 2): 0.0, ("top", 1): top})
+    with warnings.catch_warnings(record=True):            # recorded (the document's run maps them), not shown
+        warnings.simplefilter("always")
+        return solve_phase_field_fracture_3d(
+            mesh, youngs_modulus=E, poisson_ratio=NU, critical_energy_release_rate=GC, length_scale=ell,
+            prescribed_displacement=prescribed, load_factors=list(factors), model=model, split=split,
+            prescribed_damage={int(n): 1.0 for n in held}, **extra)
+
+
+def longest(mesh):
+    return float(kind.longest_edges(np.asarray(mesh.nodes), np.asarray(mesh.tets)).max())
+
+
+# ------------------------------------------------------------------------------------------------ S1
+
+@pytest.fixture(scope="module")
+def shipped_run():
+    data = example()
+    assert data == examples.EXAMPLES["phase_field_edge_crack3d"]
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        result = run(Document.from_dict(data), verbose=False)
+    return result, caught
+
+
+@pytest.fixture(scope="module")
+def shipped(shipped_run):
+    return shipped_run[0]
+
+
+def test_s1_the_shipped_example_runs_without_a_warning(shipped_run):
+    result, caught = shipped_run
+    assert not [c for c in diagnostics(result) if c[0].startswith("W-")], diagnostics(result)
+    assert not caught, [str(w.message) for w in caught]
+    assert longest(result.mesh) <= 0.5 * 0.2 * MM
+    assert int(result.mesh.num_tets) <= 20_000
+    assert ("I-PHASE-FIELD-COST", "mesh") in diagnostics(result)
+    assert ("I-PHASE-FIELD-STORAGE", "physics.crack.save_history") in diagnostics(result)
+
+
+def test_s1_the_example_equals_the_engine_called_with_the_tests_own_arguments(shipped):
+    mesh = shipped.mesh
+    held, crossed = independent_hold(mesh)
+    assert len(crossed) > 20 and len(held) > 20
+    assert np.array_equal(shipped.held_nodes(), held)
+    args = shipped.solver_arguments
+    assert args["split"] == "volumetric-deviatoric" and args["model"] == "AT2"
+    assert args["length_scale"] == 0.2 * MM and args["critical_energy_release_rate"] == GC
+    assert args["load_factors"] == [0.5, 1.0]
+    mine = engine_on(mesh, held)
+    for key in ARRAYS:
+        assert digest(getattr(mine, key)) == digest(getattr(shipped.solid, key)), key
+
+
+def test_s1_every_crossed_tetrahedron_is_broken_at_every_step(shipped):
+    _held, crossed = independent_hold(shipped.mesh)
+    nodes = np.unique(np.asarray(shipped.mesh.tets)[crossed])
+    assert np.all(shipped.solid.damage_history[:, nodes] == 1.0)
+
+
+@pytest.mark.slow
+def test_s1_the_saved_mesh_read_back_gives_the_same_arrays(shipped, tmp_path):
+    shipped.save(tmp_path / "out")
+    with np.load(tmp_path / "out" / "fields.npz", allow_pickle=False) as f:
+        nodes, tets = f["node_coordinates"], f["tetrahedra"]
+        held = np.flatnonzero(f["initial_damage"] == 1.0)
+        saved = {k: f[k] for k in ("displacement", "damage_history")}
+    boundary = {"bottom": np.flatnonzero(nodes[:, 1] == -1 * MM), "top": np.flatnonzero(nodes[:, 1] == 1 * MM),
+                "z0": np.flatnonzero(nodes[:, 2] == 0.0), "z1": np.flatnonzero(nodes[:, 2] == T)}
+    assert np.array_equal(boundary["bottom"], np.unique(shipped.mesh.boundary["bottom"]))
+    mine = engine_on(Mesh3D(nodes, tets, boundary), held)
+    assert digest(mine.displacement) == digest(saved["displacement"])
+    assert digest(mine.damage_history) == digest(saved["damage_history"])
+
+
+# ------------------------------------------------------------------------------------------------ S2
+
+def small(unit="mm", factors=(0.5,), **extra):
+    """The example on a 0.1 mm mesh at l = 0.3 mm, with its numbers in mm or in m."""
+    data = example()
+    p = entry(data)
+    p["length_scale"] = "0.3 mm"
+    p["load_factors"] = {"values": [float(f) for f in factors]}
+    data["mesh"] = {"element_size": "0.1 mm"}
+    if unit == "m":
+        comp = data["geometry"]["components"]["slab"]
+        comp["length_unit"] = "m"
+        comp["domain"] = {k: v * MM for k, v in comp["domain"].items()}
+        comp["features"][0]["layers"][0]["thickness"] = 0.1 * MM
+        p["length_scale"] = "0.0003 m"
+        p["initial_cracks"] = [{"polygon": [[f"{v * MM!r} m" for v in point] for point in
+                                            ((0, 0, 0), (0.3, 0, 0), (0.3, 0, 0.1), (0, 0, 0.1))]}]
+        p["prescribed_displacement"]["top"]["y"] = "2e-08 m"
+        data["mesh"] = {"element_size": "0.0001 m"}
+    p.update(extra)
+    return data
+
+
+def test_s2_millimetres_and_metres_give_the_same_solution():
+    a = run(Document.from_dict(small("mm")), verbose=False)
+    b = run(Document.from_dict(small("m")), verbose=False)
+    assert np.array_equal(a.mesh.tets, b.mesh.tets)
+    assert np.abs(a.mesh.nodes - b.mesh.nodes).max() <= 1e-10 * np.abs(a.mesh.nodes).max()
+    assert a.solver_arguments["length_scale"] == b.solver_arguments["length_scale"] == 3e-4
+    for key in ("displacement_history", "reaction_force_history"):
+        x, y = getattr(a.solid, key), getattr(b.solid, key)
+        assert np.abs(x - y).max() <= 1e-10 * np.abs(x).max(), key
+    assert np.abs(a.solid.damage_history - b.solid.damage_history).max() <= 1e-10
+    ra, rb = a.reaction_by_boundary(), b.reaction_by_boundary()
+    for name in ra:
+        assert np.abs(ra[name] - rb[name]).max() <= 1e-10 * max(np.abs(ra[name]).max(), 1e-300), name
+
+
+# ------------------------------------------------------------------------------------------------ S3
+
+ELL = 1 * MM
+E_BAR, GC_BAR = 210e9, 2.7e3
+
+
+def bar(model, factors, **extra):
+    """The engine's T2 bar as a document: 0.5 x 0.25 x 0.25 mm, l = 1 mm, nu = 0, rollers on left, bottom and z0,
+    the right end moved by L times each load factor (the load factor is the strain)."""
+    physics = {"type": "mechanics.phase_field_fracture3d", "crack_density": model, "split": "none",
+               "length_scale": "1 mm", "supports": {"left": "roller", "bottom": "roller", "z0": "roller"},
+               "prescribed_displacement": {"right": {"x": "0.5 mm"}},
+               "load_factors": {"values": [float(f) for f in factors]}, "residual_stiffness": 0,
+               "damage_tolerance": 1e-12, "energy_tolerance": 1e-14}
+    physics.update(extra)
+    return {"openphysics": "0.3", "name": "bar",
+            "geometry": {"version": 1, "components": {"bar": {
+                "dimension": "3d", "length_unit": "mm",
+                "domain": {"xmin": 0, "xmax": 0.5, "ymin": 0, "ymax": 0.25, "zmin": 0, "zmax": 0.25},
+                "background": {"material": None},
+                "features": [{"name": "bar", "type": "layers", "z0": 0,
+                              "layers": [{"name": "glass", "thickness": 0.25, "material": "glass"}]}]}}},
+            "materials": {"glass": {"youngs_modulus": "210 GPa", "poisson_ratio": 0,
+                                    "critical_energy_release_rate": "2.7 kN/m"}},
+            "physics": {"bar": physics}, "mesh": {"element_size": "0.125 mm"}}
+
+
+def critical_strain(model):
+    return np.sqrt(GC_BAR / (3 * E_BAR * ELL)) if model == "AT2" else np.sqrt(3 * GC_BAR / (8 * E_BAR * ELL))
+
+
+def homogeneous_damage(model, eps):
+    if model == "AT2":
+        return E_BAR * eps ** 2 * ELL / (E_BAR * eps ** 2 * ELL + GC_BAR)
+    return max(0.0, 1 - 3 * GC_BAR / (8 * E_BAR * ELL * eps ** 2)) if eps > 0 else 0.0
+
+
+@pytest.mark.parametrize("model", ["AT2", "AT1"])
+def test_s3_the_homogeneous_bar_document_follows_the_closed_form(model):
+    ec = critical_strain(model)
+    path = (list(np.linspace(0, 4 * ec, 41)[1:]) + list(np.linspace(4 * ec, 0, 11)[1:])
+            + list(np.linspace(0, 4.5 * ec, 21)[1:]))
+    result = run(Document.from_dict(bar(model, path)), verbose=False)
+    steps = result.summary()["steps"]
+    floor = (9 / 16) * np.sqrt(E_BAR * GC_BAR / (3 * ELL)) * 1e-6
+    envelope = 0.0
+    for k, eps in enumerate(path):
+        envelope = max(envelope, homogeneous_damage(model, eps))
+        sigma = (1 - envelope) ** 2 * E_BAR * eps
+        force = steps[k]["reaction_force"]["right"]["values"][0]
+        assert abs(force / (0.25 * MM) ** 2 - sigma) <= 1e-8 * max(abs(sigma), floor), (k, force, sigma)
+        assert np.abs(result.solid.damage_history[k] - envelope).max() <= 1e-8
+    # the bar is smaller than four length scales and passes the uniform strength: both warnings are diagnostics
+    found = diagnostics(result)
+    assert ("W-LENGTH-SCALE", "physics.bar.length_scale") in found
+    assert ("W-STRENGTH", "physics.bar.length_scale") in found
+
+
+# ------------------------------------------------------------------------------------------------ S4
+
+def griffith_displacement(n=100, unit=1e-6):
+    """U_c = U sqrt(Gc / J(U)) of the slab's plane-strain section with a sharp notch (faces 1e-12 m apart, sharing
+    the tip) on a uniform n x 2n grid, J from galerkin.fracture.crack_tip_integrals on the annulus 0.05 to 0.15 mm;
+    bottom held in x and y, top raised (x free), as the document holds the slab."""
+    from galerkin.elasticity import solve_elasticity
+    from galerkin.fracture import crack_tip_integrals
+    from galerkin.mesh import Mesh, rectangle_mesh
+    m = rectangle_mesh(1 * MM, 2 * MM, n, 2 * n)
+    p = m.nodes.copy()
+    p[:, 1] -= 1 * MM
+    tri = m.triangles.copy()
+    line = np.flatnonzero(np.isclose(p[:, 1], 0, atol=1e-12) & (p[:, 0] < A - 1e-12))
+    tip = int(np.flatnonzero(np.isclose(p[:, 1], 0, atol=1e-12) & np.isclose(p[:, 0], A, atol=1e-12))[0])
+    copies = {int(k): len(p) + i for i, k in enumerate(line)}
+    p = np.vstack([p, p[line] + [0.0, 1e-12]])
+    for t in np.flatnonzero(m.nodes[m.triangles].mean(axis=1)[:, 1] > 1 * MM):
+        tri[t] = [copies.get(int(k), int(k)) for k in tri[t]]
+    mesh = Mesh(p, tri, dict(m.boundary), dict(m.boundary_edges))
+    solved = solve_elasticity(mesh, youngs_modulus=E, poisson_ratio=NU, plane="strain",
+                              prescribed_displacement={("bottom", 0): 0.0, ("bottom", 1): 0.0, ("top", 1): unit})
+    j = crack_tip_integrals(solved, mesh, position=tuple(mesh.nodes[tip]), crack_direction=(1.0, 0.0),
+                            youngs_modulus=E, poisson_ratio=NU, plane="strain",
+                            integration_annulus_radii=[(0.05 * MM, 0.15 * MM)]).j_integral[0]
+    return unit * np.sqrt(GC / j)
+
+
+S4_ELL = 0.06 * MM
+
+
+def gate_document(model, top):
+    """The registered S4 slab (l/a = 0.2) on the meshloom route: 0.1 mm away from the crack line, 0.02 mm in a zone
+    0.12 mm tall along it; the top raised by ``top`` in one step."""
+    data = {"openphysics": "0.3", "name": "Edge-cracked slab in tension",
+            "geometry": {"version": 1, "components": {"slab": {
+                "dimension": "3d", "length_unit": "mm",
+                "domain": {"xmin": 0, "xmax": 1, "ymin": -1, "ymax": 1, "zmin": 0, "zmax": 0.1},
+                "background": {"material": "glass"},
+                "features": [{"name": "zone", "type": "box", "xmin": 0, "xmax": 1, "ymin": -0.06, "ymax": 0.06,
+                              "zmin": 0, "zmax": 0.1, "material": "glass"}]}}},
+            "materials": {"glass": {"youngs_modulus": "70 GPa", "poisson_ratio": 0.22,
+                                    "critical_energy_release_rate": "8 N/m"}},
+            "physics": {"crack": {"type": "mechanics.phase_field_fracture3d", "crack_density": model,
+                                  "split": "none", "length_scale": "0.06 mm",
+                                  "supports": {"y0": "fixed", "z0": "roller", "z1": "roller"},
+                                  "prescribed_displacement": {"y1": {"y": f"{float(top / MM)!r} mm"}},
+                                  "initial_cracks": [{"polygon": [["0 mm", "0 mm", "0 mm"], ["0.3 mm", "0 mm", "0 mm"],
+                                                                  ["0.3 mm", "0 mm", "0.1 mm"],
+                                                                  ["0 mm", "0 mm", "0.1 mm"]]}],
+                                  "load_factors": {"values": [1.0]}, "staggered_iteration_limit": 20000,
+                                  "save_history": "none"}},
+            "mesh": {"element_size": "0.1 mm",
+                     "controls": [{"select": {"feature": "zone"}, "element_size": "0.02 mm"}]}}
+    return data
+
+
+def tip_advance(result):
+    """The registered front rule: the largest x of a node with damage >= 0.9 outside the held band, less a, in l
+    (0 when no such node)."""
+    held = np.zeros(int(result.mesh.num_nodes), dtype=bool)
+    held[result.held_nodes()] = True
+    hit = (result.damage >= 0.9) & ~held
+    if not hit.any():
+        return 0.0
+    return (float(np.asarray(result.mesh.nodes)[hit, 0].max()) - A) / S4_ELL
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("model", ["AT2", "AT1"])
+def test_s4_the_document_crack_runs_between_0_8_and_1_3_of_the_griffith_load(model):
+    u_c = griffith_displacement()
+    advance = {}
+    for s in (0.8, 1.3):
+        result = run(Document.from_dict(gate_document(model, s * u_c)), verbose=False)
+        assert int(result.mesh.num_tets) <= 20_000
+        advance[s] = tip_advance(result)
+        print(f"S4 {model} {s}: U_c {u_c:.6g} m, {int(result.mesh.num_tets)} tetrahedra, advance {advance[s]:.3f} l, "
+              f"{int(result.solid.staggered_iterations[0])} staggered iterations, {result.timings['solve']:.1f} s, "
+              f"{result.seconds_per_iteration:.3g} s per iteration against "
+              f"{result.cost['seconds_per_iteration']:.3g} s estimated")
+    assert advance[0.8] < 2 and advance[1.3] >= 2, advance
+
+
+# ------------------------------------------------------------------------------------------------ S5
+
+@pytest.mark.parametrize("key", ["length_scale", "crack_density", "split", "load_factors"])
+def test_s5_a_missing_required_key_is_refused_by_name(key):
+    data = example()
+    del entry(data)[key]
+    assert ("E-KEY-MISSING", f"physics.crack.{key}") in codes(refused(data))
+
+
+def test_s5_a_missing_toughness_or_support_is_refused_by_name():
+    data = example()
+    del data["materials"]["glass"]["critical_energy_release_rate"]
+    assert codes(refused(data)) == [("E-KEY-MISSING", "materials.glass.critical_energy_release_rate")]
+    data = example()
+    del entry(data)["supports"]
+    del entry(data)["prescribed_displacement"]
+    assert codes(refused(data)) == [("E-KEY-MISSING", "physics.crack.supports")]
+
+
+@pytest.mark.parametrize("key,value,code", [
+    ("color", "red", "E-KEY-UNKNOWN"),
+    ("length_scale", "1 Pa", "E-UNIT-DIMENSION"),
+    ("length_scale", True, None),
+    ("split", "tension", None),
+    ("save_history", "every", None),
+    ("linear_solver", "cholesky", None),
+    ("plane", "strain", "E-CONTRACT"),
+    ("staggered_scheme", "over-relaxed", "E-CONTRACT"),
+    ("body_force_density", ["0 N/m^3", "0 N/m^3", "1 N/m^3"], "E-CONTRACT"),
+    ("youngs_modulus", "1 GPa", "E-CONTRACT")])
+def test_s5_unknown_keys_wrong_units_and_values_are_refused(key, value, code):
+    data = example()
+    entry(data)[key] = value
+    found = codes(refused(data))
+    assert found and all(path.startswith(f"physics.crack.{key}") for _code, path in found), found
+    if code is not None:
+        assert found[0][0] == code, found
+
+
+def test_s5_a_second_material_and_a_traction_on_a_held_component_are_refused():
+    data = example()
+    comp = data["geometry"]["components"]["slab"]
+    comp["features"][0]["layers"] = [{"name": "glass", "thickness": 0.05, "material": "glass"},
+                                     {"name": "other", "thickness": 0.05, "material": "other"}]
+    data["materials"]["other"] = dict(data["materials"]["glass"])
+    assert codes(refused(data)) == [("E-CONTRACT", "materials")]
+    data = example()
+    entry(data)["traction"] = {"top": ["0 Pa", "1 Pa", "0 Pa"]}
+    assert codes(refused(data)) == [("E-CONTRACT", "physics.crack.traction.top")]
+
+
+def polygon(*points):
+    return {"polygon": [[f"{v} mm" for v in point] for point in points]}
+
+
+@pytest.mark.parametrize("crack,what", [
+    (polygon((0, 0, 0), (1.2, 0, 0), (1.2, 0, 0.1), (0, 0, 0.1)), "outside"),
+    (polygon((0, 0, 0), (0.3, 0, 0), (0.3, 0.01, 0.1), (0, 0, 0.1)), "not planar"),
+    (polygon((0, 0, 0), (0.3, 0, 0.1), (0.3, 0, 0), (0, 0, 0.1)), "not convex"),
+    (polygon((0, 0, 0), (0.3, 0, 0)), "two vertices"),
+    (polygon((0, 0, 0), (0.1, 0, 0), (0.3, 0, 0)), "no area")])
+def test_s5_a_crack_outside_the_domain_or_not_a_planar_convex_polygon_is_refused_before_meshing(crack, what):
+    data = example()
+    entry(data)["initial_cracks"] = [crack]
+    found = codes(refused(data))
+    assert found[0][0] == "E-DOMAIN" and found[0][1].startswith("physics.crack.initial_cracks[0]"), (what, found)
+
+
+def test_s5_too_many_cracks_or_load_factors_are_refused():
+    data = example()
+    entry(data)["initial_cracks"] = entry(data)["initial_cracks"] * 21
+    assert codes(refused(data)) == [("E-DOMAIN", "physics.crack.initial_cracks")]
+    data = example()
+    entry(data)["load_factors"] = {"values": [1.0] * 501}
+    assert codes(refused(data)) == [("E-DOMAIN", "physics.crack.load_factors")]
+
+
+def test_s5_amg_cg_without_pyamg_names_the_extra(monkeypatch):
+    data = example()
+    entry(data)["linear_solver"] = "amg-cg"
+    monkeypatch.setitem(sys.modules, "pyamg", None)
+    exc = refused(data)
+    assert codes(exc) == [("E-CONTRACT", "physics.crack.linear_solver")] and "galerkin[amg]" in str(exc)
+
+
+def test_s5_a_crack_across_a_void_is_refused_before_the_solve(monkeypatch):
+    pytest.importorskip("meshloom")
+    no_engine(monkeypatch)
+    data = gate_document("AT2", 1e-8)
+    comp = data["geometry"]["components"]["slab"]
+    comp["features"] = [{"name": "hole", "type": "box", "xmin": 0.5, "xmax": 0.7, "ymin": -0.1, "ymax": 0.1,
+                         "zmin": 0, "zmax": 0.1, "material": None}]
+    data["mesh"] = {"element_size": "0.1 mm"}
+    entry(data)["length_scale"] = "0.3 mm"
+    entry(data)["initial_cracks"] = [polygon((0.3, 0, 0), (0.8, 0, 0), (0.8, 0, 0.1), (0.3, 0, 0.1))]
+    assert codes(refused(data, run_it=True)) == [("E-DOMAIN", "physics.crack.initial_cracks[0]")]
+
+
+def test_s5_above_200000_tetrahedra_is_refused_and_names_the_engine_bound(monkeypatch):
+    no_engine(monkeypatch)
+    data = small()
+    data["mesh"] = {"element_size": "0.02 mm"}
+    mesh = kind.fracture3d_mesh(data)
+    assert 200_000 < mesh.num_tets <= 600_000
+    with pytest.raises(DocumentError) as err:
+        kind.check_phase_field_fracture3d(data, mesh)
+    assert (err.value.code, err.value.path) == ("E-DOMAIN", "mesh.element_size")
+    assert "600,000" in str(err.value) and "solve_phase_field_fracture_3d" in str(err.value)
+
+
+def test_s5_above_50000_tetrahedra_the_cost_warns_and_names_the_practical_size():
+    data = small()
+    data["mesh"] = {"element_size": "0.03 mm"}
+    out = checked(data)
+    assert 50_000 < out["cost"]["tetrahedra"] <= 200_000
+    found = {d.code: d for d in out["diagnostics"]}
+    assert found["W-PHASE-FIELD-COST"].path == "mesh"
+    words = found["W-PHASE-FIELD-COST"].message
+    assert "more than 50,000 tetrahedra" in words and kind.MACHINE in words
+    info = found["I-PHASE-FIELD-COST"].message
+    # every sentence that gives an estimated time says what it is based on
+    assert info.count(kind.MACHINE) == 2 and "s per staggered iteration" in info
+    # the onset estimate: 2000 iterations at the table's rate
+    assert out["cost"]["onset_seconds"] == pytest.approx(2000 * out["cost"]["seconds_per_iteration"], rel=1e-15)
+
+
+def test_s5_the_cost_warning_is_acknowledged_by_accept():
+    data = small()
+    data["mesh"] = {"element_size": "0.03 mm"}
+    entry(data)["accept"] = {"W-PHASE-FIELD-COST": "a planned long run"}
+    found = {d.code: d for d in checked(data)["diagnostics"]}
+    assert found["W-PHASE-FIELD-COST"].acknowledged == "a planned long run"
+
+
+def test_s5_a_small_mesh_gives_the_cost_information_and_no_cost_warning():
+    out = checked(small())
+    codes_ = [d.code for d in out["diagnostics"]]
+    assert "I-PHASE-FIELD-COST" in codes_ and "W-PHASE-FIELD-COST" not in codes_
+    assert out["cost"]["linear_solver"] == "direct"
+
+
+def test_s5_the_saved_size_warns_above_a_quarter_and_refuses_above_maximum_saved_bytes(monkeypatch):
+    no_engine(monkeypatch)
+    data = small(factors=[0.1 * k for k in range(1, 11)], save_history="all")
+    saved = checked(data)["storage"]["saved_bytes"]
+    entry(data)["maximum_saved_bytes"] = 2 * saved
+    found = {d.code: d.path for d in checked(data)["diagnostics"]}
+    assert found["W-PHASE-FIELD-STORAGE"] == found["I-PHASE-FIELD-STORAGE"] == "physics.crack.save_history"
+    entry(data)["maximum_saved_bytes"] = saved - 1
+    exc = refused(data, run_it=True)
+    assert codes(exc) == [("E-PHASE-FIELD-STORAGE", "physics.crack.save_history")]
+    assert "maximum_saved_bytes" in str(exc) and "load_factors" in str(exc) and "mesh.element_size" in str(exc)
+    # the same limit with save_history "none" (no per-step field) passes
+    entry(data)["save_history"] = "none"
+    out = checked(data)
+    assert out["storage"]["saved_bytes"] < saved - 1 and "I-PHASE-FIELD-STORAGE" in {d.code for d in out["diagnostics"]}
+
+
+def test_s5_the_engine_history_and_size_limits_refuse_before_the_solve(monkeypatch):
+    no_engine(monkeypatch)
+    data = small()
+    monkeypatch.setattr(engine3d, "HISTORY_LIMIT_BYTES", 100)
+    exc = refused(data, run_it=True)
+    assert codes(exc) == [("E-PHASE-FIELD-STORAGE", "physics.crack.load_factors")] and "HISTORY_LIMIT_BYTES" in str(exc)
+    monkeypatch.setattr(engine3d, "HISTORY_LIMIT_BYTES", 2 * 1024 ** 3)
+    monkeypatch.setattr(engine3d, "MAX_FREE_DOFS", 100)
+    assert codes(refused(data, run_it=True)) == [("E-DOMAIN", "mesh")]
+    monkeypatch.setattr(engine3d, "MAX_FREE_DOFS", 300_000)
+    monkeypatch.setattr(engine3d, "DIRECT_FORCED_LIMIT", 100)
+    entry(data)["linear_solver"] = "direct"
+    assert codes(refused(data, run_it=True)) == [("E-DOMAIN", "physics.crack.linear_solver")]
+
+
+def test_s5_a_coarse_mesh_warns_and_one_with_no_fine_tetrahedron_is_refused():
+    data = small()
+    entry(data)["length_scale"] = "0.2 mm"
+    found = [(d.code, d.path) for d in checked(data)["diagnostics"] if d.code == "W-RESOLUTION"]
+    assert found == [("W-RESOLUTION", "mesh")]
+    assert not [d for d in checked(small())["diagnostics"] if d.code == "W-RESOLUTION"]
+    data = small()
+    entry(data)["length_scale"] = "0.1 mm"
+    assert codes(refused(data, run_it=True)) == [("E-DOMAIN", "physics.crack.length_scale")]
+
+
+def once_per_run(category, steps, factors, text):
+    """A warning of the engine's once-per-run form: the steps and their load factors as lists."""
+    warning = category(f"load factors {factors}: {text}")
+    warning.step_indices, warning.load_factors = list(steps), list(factors)
+    return warning
+
+
+def test_s5_every_engine_warning_becomes_a_diagnostic_once_per_code_and_step(monkeypatch):
+    from galerkin.phase_field_fracture3d import (PhaseFieldLoadStepWarning, PhaseFieldResolutionWarning,
+                                                 PhaseFieldStrengthWarning)
+    real = kind.engine()
+
+    def warns(mesh, **arguments):
+        # the resolution warning in both forms: per step (its text starts with the load factor) and once per run
+        # (step_indices); the same step twice gives one diagnostic
+        for _ in range(2):
+            warnings.warn("load factor 0.5: 3 damaged tetrahedra longer than 0.5 length_scale",
+                          PhaseFieldResolutionWarning)
+        warnings.warn(once_per_run(PhaseFieldResolutionWarning, [0, 1], [0.5, 1.0],
+                                   "3 damaged tetrahedra longer than 0.5 length_scale"))
+        warnings.warn(once_per_run(PhaseFieldLoadStepWarning, [1], [1.0], "the crack grew by about 9 l^2"))
+        warnings.warn("load factor 1: the mean largest principal stress ... strength may govern",
+                      PhaseFieldStrengthWarning)
+        warnings.warn("length_scale 0.001 m is 0.5 times the body", UserWarning)
+        warnings.warn("poisson_ratio 0.495 is above 0.49: P1 tetrahedra lock", UserWarning)
+        warnings.warn("something else", RuntimeWarning)
+        return real(mesh, **arguments)
+    monkeypatch.setattr(kind, "engine", lambda: warns)
+    result = run(Document.from_dict(small(factors=(0.5, 1.0))), verbose=False)
+    found = [(d.code, d.path, d.message[:12]) for d in result.doc.diagnostics if d.code.startswith("W-")]
+    assert found == [("W-RESOLUTION", "physics.crack.load_factors", "load step 0:"),
+                     ("W-RESOLUTION", "physics.crack.load_factors", "load step 1:"),
+                     ("W-LOAD-STEP", "physics.crack.load_factors", "at load step"),
+                     ("W-STRENGTH", "physics.crack.length_scale", "load step 1:"),
+                     ("W-LENGTH-SCALE", "physics.crack.length_scale", "the engine w"),
+                     ("W-POISSON", "materials.glass.poisson_ratio", "the engine w"),
+                     ("W-PHASE-FIELD-ENGINE", "physics.crack", "the engine w")], found
+
+
+def test_s5_a_real_near_incompressible_material_warns_at_its_poisson_ratio():
+    data = small()
+    data["materials"]["glass"]["poisson_ratio"] = 0.495
+    result = run(Document.from_dict(data), verbose=False)
+    assert ("W-POISSON", "materials.glass.poisson_ratio") in diagnostics(result)
+
+
+def test_s5_a_path_that_stops_keeps_its_converged_steps(tmp_path):
+    data = small(factors=(0.5, 1.0, 40.0), staggered_iteration_limit=20)
+    with pytest.raises(DocumentError) as err:
+        run(Document.from_dict(data), verbose=False)
+    exc = err.value
+    assert (exc.code, exc.path) == ("E-PATH-STOPPED", "physics.crack.load_factors")
+    assert "step 2" in str(exc) and kind.ADVICE in str(exc) and kind.SOLVER_ADVICE not in str(exc)
+    partial = exc.partial
+    assert not partial.complete and list(partial.solid.load_factor) == [0.5, 1.0]
+    whole = run(Document.from_dict(small(factors=(0.5, 1.0))), verbose=False)
+    for key in ("displacement_history", "damage_history", "reaction_force_history"):
+        assert digest(getattr(partial.solid, key)) == digest(getattr(whole.solid, key)), key
+    stopped = partial.summary()["stopped"]
+    assert stopped["at_load_factor"]["value"] == 1.0 and stopped["target"]["value"] == 40.0
+    partial.save(tmp_path / "partial")
+    assert (tmp_path / "partial" / "fields.npz").is_file()
+    with pytest.raises(DocumentError) as err:
+        run(Document.from_dict(small(staggered_iteration_limit=1)), verbose=False)
+    assert (err.value.code, getattr(err.value, "partial", None)) == ("E-PATH-STOPPED", None)
+    assert "nothing is kept" in str(err.value)
+
+
+@pytest.mark.parametrize("message,advice", [("the damage active set cycles", kind.SOLVER_ADVICE),
+                                            ("the body separated under the traction", kind.SEPARATION_ADVICE)])
+def test_s5_a_step_that_fails_inside_the_solve_gets_its_advice(monkeypatch, message, advice):
+    from galerkin.phase_field_fracture2d import PhaseFieldConvergenceError
+
+    def fails(mesh, **arguments):
+        n = len(mesh.nodes)
+        raise PhaseFieldConvergenceError(f"load step 0 (factor 0.5): {message}", step_index=0, load_factor=0.0,
+                                         displacement=np.zeros((n, 3)), damage=np.zeros(n),
+                                         iterate_damage=np.zeros(n))
+    monkeypatch.setattr(kind, "engine", lambda: fails)
+    with pytest.raises(DocumentError) as err:
+        run(Document.from_dict(small()), verbose=False)
+    assert err.value.code == "E-PATH-STOPPED" and advice in str(err.value) and kind.ADVICE not in str(err.value)
+
+
+def block(split):
+    """A 0.5 mm cube held in its normal direction on all six faces, its top pushed down 2 um: every principal strain
+    is a compression."""
+    data = bar("AT2", [1.0], split=split, supports={"left": "roller", "right": "roller", "bottom": "roller",
+                                                   "z0": "roller", "z1": "roller"},
+               prescribed_displacement={"top": {"y": "-2 um"}})
+    comp = data["geometry"]["components"]["bar"]
+    comp["domain"] = {"xmin": 0, "xmax": 0.5, "ymin": 0, "ymax": 0.5, "zmin": 0, "zmax": 0.5}
+    comp["features"][0]["layers"][0]["thickness"] = 0.5
+    data["materials"]["glass"]["poisson_ratio"] = 0.2
+    return data
+
+
+@pytest.mark.parametrize("split,undamaged", [("spectral", True), ("none", False)])
+def test_s5_a_confined_compressed_body_with_the_spectral_split_stays_intact(split, undamaged):
+    result = run(Document.from_dict(block(split)), verbose=False)
+    if undamaged:
+        assert result.damage.max() <= 1e-20, result.damage.max()
+    else:
+        assert result.damage.min() >= 1e-6, result.damage.min()
+
+
+# ------------------------------------------------------------------------------------------------ S6
+
+def test_s6_saved_files_result_format_and_field_units(shipped, tmp_path):
+    out = shipped.save(tmp_path / "run")
+    assert sorted(p.name for p in Path(out).iterdir()) == ["fields.npz", "log.txt", "model.json", "summary.json"]
+    summary = json.loads((Path(out) / "summary.json").read_text(encoding="utf-8"))
+    assert summary["result_format"] == "mechanics.phase_field_fracture3d-result-v1"
+    assert summary["complete"] is True and len(summary["steps"]) == 2
+    with np.load(Path(out) / "fields.npz", allow_pickle=False) as f:
+        assert str(f["result_format"]) == summary["result_format"]
+        assert str(f["field_layout"]) == summary["field_layout"]
+        names = set(f.files) - {"result_format", "field_layout", "metadata_json"}
+        assert names == set(kind.FIELDS) - {"displacement_history"}
+        for name in names:
+            quantity = kind.FIELDS[name][0]
+            if quantity is not None:
+                assert summary["field_units"][name] == units.quantity(quantity).unit, name
+    with pytest.raises(OSError):
+        shipped.save(tmp_path / "run")
+    assert json.loads((Path(out) / "model.json").read_text(encoding="utf-8")) == example()
+    log = (Path(out) / "log.txt").read_text(encoding="utf-8")
+    assert "estimated before the solve" in log and "measured:" in log
+
+
+def test_s6_the_reactions_by_boundary_sum_to_the_engines(shipped):
+    total = np.asarray(shipped.solid.reaction_force_history).sum(axis=1)
+    by_name = shipped.reaction_by_boundary()
+    assert set(by_name) == {"bottom", "z0", "z1", "top"}
+    scale = max(np.abs(v).max() for v in by_name.values())
+    assert np.abs(sum(by_name.values()) - total).max() <= 1e-12 * scale
+    steps = shipped.summary()["steps"]
+    for k, step in enumerate(steps):
+        assert step["reaction_force"]["top"]["values"] == list(by_name["top"][k])
+        assert step["strain_energy"]["value"] == shipped.solid.strain_energy[k]
+        assert step["fracture_energy"]["value"] == shipped.solid.fracture_energy[k]
+        assert step["staggered_iterations"] == int(shipped.solid.staggered_iterations[k])
+        assert step["linear_solver"] == "direct"
+
+
+def uncompressed(path):
+    with zipfile.ZipFile(path) as z:
+        return sum(i.file_size for i in z.infolist())
+
+
+@pytest.mark.parametrize("history", ["damage", "all", "none"])
+def test_s6_the_saved_size_is_the_estimate_for_each_save_history(history, tmp_path):
+    factors = [0.05 * k for k in range(1, 13)]
+    result = run(Document.from_dict(small(factors=factors, save_history=history)), verbose=False)
+    out = result.save(tmp_path / history)
+    size = uncompressed(Path(out) / "fields.npz")
+    estimate = result.storage["saved_bytes"]
+    assert result.storage["steps"] == 12 and result.storage["save_history"] == history
+    assert abs(size - estimate) <= 0.01 * size + 64_000, (history, size, estimate)
+    assert result.storage["engine_history_bytes"] == 12 * int(result.mesh.num_nodes) * 7 * 8
+
+
+def test_s6_the_cost_estimate_is_within_a_factor_3_of_the_measured_time(shipped):
+    estimate, measured = shipped.cost["seconds_per_iteration"], shipped.seconds_per_iteration
+    print(f"S6 cost: {int(shipped.mesh.num_tets)} tetrahedra, estimated {estimate:.3g} s, measured {measured:.3g} s "
+          "per staggered iteration")
+    assert 1 / 3 <= measured / estimate <= 3, (measured, estimate)
+
+
+def test_s6_the_estimates_follow_the_engine_page_table():
+    # the table's own points come back; between them the log-log line
+    assert kind.seconds_per_iteration(48_000, "none", "direct") == pytest.approx(10.1, rel=1e-12)
+    assert kind.seconds_per_iteration(196_608, "none", "direct") == pytest.approx(178.8, rel=1e-12)
+    assert kind.seconds_per_iteration(196_608, "none", "amg-cg") == pytest.approx(19.0, rel=1e-12)
+    assert kind.seconds_per_iteration(511_104, "none", "amg-cg") == pytest.approx(120.0, rel=1e-12)
+    assert kind.seconds_per_iteration(196_608, "spectral", "amg-cg") == pytest.approx(30.2, rel=1e-12)
+    cost = kind.estimate_cost(48_000, 27_000, "none", "direct", history_bytes=10 ** 9)
+    assert cost["memory_gb"] == pytest.approx(0.8 + 1.0, rel=1e-12)
+    cost = kind.estimate_cost(196_608, 100_000, "none", "amg-cg")
+    assert cost["memory_gb"] == pytest.approx(2.1, rel=1e-12)
+    storage = kind.estimate_storage(1000, 4000, 7, "damage")
+    by = storage["saved_bytes_by_history"]
+    assert by["damage"] - by["none"] == 7 * 8 * 1000 and by["all"] - by["none"] == 7 * 32 * 1000
+    assert storage["engine_history_bytes"] == 7 * 1000 * 7 * 8
