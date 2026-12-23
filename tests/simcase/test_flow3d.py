@@ -215,10 +215,15 @@ def test_f3_stokes_duct_at_h_quarter_mm():
 
 
 @pytest.mark.slow
-def test_f3_stokes_duct_converges_at_h_eighth_mm():
+def test_f3_stokes_duct_converges_at_h_eighth_mm(monkeypatch):
+    """The finer level is solved with galerkin's MINRES: the sparse LU a document gets does not fit in 16 GB here."""
+    pytest.importorskip("pyamg")
     coarse = duct_error(solve(shipped("flow_duct_stokes3d")), 1e-3)
     doc = shipped("flow_duct_stokes3d")
     doc["mesh"]["element_size"] = "0.125 mm"
+    direct = galerkin.stokes3d.solve_stokes_3d
+    monkeypatch.setattr(galerkin.stokes3d, "solve_stokes_3d",
+                        lambda problem, **k: direct(problem, **{**k, "solver": "minres-amg", "relative_tolerance": 1e-10}))
     r = solve(doc)
     fine = duct_error(r, 1e-3)
     print(f"F3 h=0.125 mm: dp/dz relative error {fine:.4e} (h=0.25 mm: {coarse:.4e})")
