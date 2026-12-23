@@ -4,6 +4,7 @@
 whatever the order of the tags; what two inlets lose where they meet is reported; the balance counts a node at the
 tag that set its value."""
 import itertools
+import warnings
 
 import numpy as np
 import pytest
@@ -122,27 +123,14 @@ def with_patch(side):
     return Mesh(m.nodes, m.triangles, {**m.boundary, "patch": np.unique(patch)}, {**m.boundary_edges, "patch": patch})
 
 
-def test_a_selection_over_a_side_is_set_by_the_last_one_given():
-    mesh = with_patch("left")
-    nodes = np.unique(mesh.boundary_edges["patch"])
-    values = {"left": 1.0, "patch": 2.0, "bottom": 0.0}
-    for order in itertools.permutations(values):                       # the bottom is a wall: the inlet keeps the corner
-        r = solve(mesh, {t: values[t] for t in order}, (1.0, 0.0))
-        expected = 2.0 if order.index("patch") > order.index("left") else 1.0
-        assert np.all(r.concentration["A"][nodes] == expected)
-
-
-def test_a_selection_over_a_wall_leaves_the_corner_to_the_inlet():
-    mesh = with_patch("bottom")
-    x, y = mesh.nodes.T
-    values = {"left": 1.0, "bottom": 0.0, "patch": 0.2}
+@pytest.mark.parametrize("side", ["left", "bottom"])
+def test_two_values_on_the_same_edges_are_refused_in_every_order(side):
+    """A patch that lies on a side would give its edges two values: one condition per boundary, whatever the order."""
+    mesh = with_patch(side)
+    values = {"left": 1.0, "patch": 0.2, "bottom": 0.0}
     for order in itertools.permutations(values):
-        r = solve(mesh, {t: values[t] for t in order}, (1.0, 0.0))
-        c = r.concentration["A"]
-        assert c[(x == 0) & (y == 0)] == 1.0
-        assert r.prescribed_inflow["A"]["left"]["actual"] == pytest.approx(1.0, rel=1e-12)
-        expected = 0.2 if order.index("patch") > order.index("bottom") else 0.0
-        assert np.all(c[(y == 0) & (x > 0) & (x <= 0.5)] == expected)
+        with pytest.raises(ValueError, match="same mesh edges; give that boundary one condition"):
+            solve(mesh, {t: values[t] for t in order}, (1.0, 0.0))
 
 
 def test_the_inflow_counts_what_enters_and_not_what_leaves_through_the_same_tag():
@@ -150,8 +138,9 @@ def test_the_inflow_counts_what_enters_and_not_what_leaves_through_the_same_tag(
     lid = np.concatenate([m.boundary_edges["left"], m.boundary_edges["top"]])
     mesh = Mesh(m.nodes, m.triangles, {**m.boundary, "lid": np.unique(lid)}, {**m.boundary_edges, "lid": lid})
     for up in (0.2, 3.0):                                              # with 3.0 more leaves by the top than enters
-        # the solver names "left", whose edges the lid also holds: it looks for a value tag by tag
-        with pytest.warns(st.InflowWithoutInletValueWarning, match="'left'"):
+        with warnings.catch_warnings():                                # the lid holds the edges of "left": nothing is missing
+            warnings.simplefilter("ignore")
+            warnings.simplefilter("error", st.InflowWithoutInletValueWarning)
             r = solve(mesh, {"lid": 1.0, "right": 0.0}, (1.0, up), mass_transfer={"bottom": OPEN["top"]})
         assert r.shared_nodes == {"A": {"lid": {"right": 1}}}          # no inflow there: the one given last
         assert r.prescribed_inflow["A"] == {"lid": {"requested": pytest.approx(1.0, rel=1e-12),

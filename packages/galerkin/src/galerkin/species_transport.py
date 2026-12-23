@@ -590,7 +590,7 @@ class _Problem:
         self.edge_geometry = {}
         self._refuse_doubled_edges()
         self._fix(times)
-                self.free = np.flatnonzero(~self.fixed)
+        self.free = np.flatnonzero(~self.fixed)
         self._pattern()
 
     # -- inputs
@@ -739,7 +739,7 @@ class _Problem:
             steps = np.diff(times)
             weights = 0.5 * (np.append(steps, 0.0) + np.insert(steps, 0, 0.0))
         for time, weight in zip(times, weights):
-            u = self._boundary_velocity(edges, pts, shape, time)
+            u = self.boundary_velocity(edges, pts, shape, time)
             np.add.at(out, edges.ravel(), weight * _einsum("eq,qa,eq->ea", wq, shape, _entering(u, normal)).ravel())
         return {int(n): float(out[n]) for n in np.flatnonzero(out)}
 
@@ -754,7 +754,7 @@ class _Problem:
             if tag not in (self.mesh.boundary_edges or {}):
                 continue
             edges, pts, shape, wq, normal = self._edge_geo(tag)
-            entering = _entering(self._boundary_velocity(edges, pts, shape, time), normal)
+            entering = _entering(self.boundary_velocity(edges, pts, shape, time), normal)
             if not np.any(entering):
                 continue
             asked = c[i * self.N:(i + 1) * self.N].copy()
@@ -1607,7 +1607,8 @@ def solve_species_transport(mesh, *, species, reactions=(), advection_velocity=N
     ``LoadResolutionWarning``; a datum that switches exactly at an output time makes that time a breakpoint; a datum
     that does not settle under halving (noise) is not cut for; a fixed run is judged at its end and warns once with
     the count of such steps. A step-floor error names the datum the probe last found unresolved.
-A node where tags prescribe different concentrations takes that of the tag through which the most fluid enters
+
+    A node where tags prescribe different concentrations takes that of the tag through which the most fluid enters
     beside the node (integrated over the output times, for a velocity callback); equal inflows take the larger concentration,
     and without inflow the tag given last. ``shared_nodes`` of a result counts these nodes and ``prescribed_inflow``
     has the requested and the actual advective inflow of each inlet.
