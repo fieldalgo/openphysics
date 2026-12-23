@@ -905,6 +905,25 @@ impl Pool {
         let k = 1. / (4. * self.tol);
         [(p.x * k).floor() as i64, (p.y * k).floor() as i64, (p.z * k).floor() as i64]
     }
+    /// The vertex within `tol` of `p`, if there is one; nothing is added.
+    fn find(&self, p: Vec3) -> Option<u32> {
+        let c = self.cell(p);
+        for dx in -1..=1 {
+            for dy in -1..=1 {
+                for dz in -1..=1 {
+                    if let Some(found) = self.grid.get(&[c[0] + dx, c[1] + dy, c[2] + dz]) {
+                        for &i in found {
+                            let d = add(self.points[i as usize], scale(p, -1.));
+                            if dot(d, d).sqrt() <= self.tol {
+                                return Some(i);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        None
+    }
     /// The vertex at `p`, added when no vertex lies within `tol`.
     fn at(&mut self, p: Vec3) -> u32 {
         let c = self.cell(p);
