@@ -82,6 +82,9 @@ At a lower pressure the exit stays supersonic and the pressure has no effect: th
 supersonic exit. Start a nozzle from a state that the back pressure decides, and check the warning: a nozzle
 started supersonic at a back pressure that should hold a shock inside used to keep its supersonic exit.
 
+**A `SubsonicInflow` whose `flow_direction` does not point into the domain** at any of its edges is refused before
+the first step, with its tag.
+
 **These conditions reflect.** They are not non-reflecting. A sound wave reaching `SubsonicOutflow` comes back with
 its pressure amplitude reversed (reflection coefficient −1, the fixed pressure), and one reaching `SubsonicInflow`
 comes back with `−(1 − M)/(1 + M)` (−0.54 at M = 0.3, the fixed `p0` and `T0`); B1 below measures both. Put the
