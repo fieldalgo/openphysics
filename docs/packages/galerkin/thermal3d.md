@@ -177,8 +177,8 @@ result = solve_steady_heat_3d(board, thermal_conductivity=k, prescribed_temperat
 
 `orientation` is a rotation matrix whose columns are the material axes in global coordinates, as for the
 [anisotropic solids](anisotropic_elasticity3d.md#conventions). The heat flux is −K grad T, not along the gradient in
-general, and the result's `thermal_conductivity` is `(T, 3, 3)`. A tensor must be symmetric to 1e-12 of its largest entry; it
-is not made symmetric silently.
+general, and the result's `thermal_conductivity` is `(T, 3, 3)`. A tensor must be symmetric to 1e-12 of its largest entry, and
+its smallest eigenvalue above 1e-12 of it; it is not made symmetric silently.
 
 `solve_steady_heat_3d` on linear tetrahedra and [`solve_transient_heat_3d`](transient_heat3d.md) take a tensor with a heat
 source, prescribed flux and convection. `element_order=2`, a conductivity model, radiation, natural convection, thermal
