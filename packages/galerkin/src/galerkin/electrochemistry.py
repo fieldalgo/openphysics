@@ -753,12 +753,14 @@ class _Solver:
         J = coo_matrix((np.concatenate(vals), (np.concatenate(rows), np.concatenate(cols))), shape=(n, n)).tocsr()
         return Rs, R, A, J
 
-    def scales(self, A):
+    def scales(self, A, J=None, u=None):
         N = self.asm.N
         out = []
         for b in range(self.asm.fields):
             blk = A[b * N:(b + 1) * N][~self.fixed[b * N:(b + 1) * N]]
             out.append(float(blk.max()) if blk.size else 0.0)
+        if J is not None:
+            self._floor_current_rows(out, J, u)
         # the solid and the electrolyte charge rows are both current balances (A/m): while one has no terms yet
         # (the solid at a zero start), it takes the other's scale
         sol, phi = self.asm.solid, self.asm.phi
@@ -768,6 +770,27 @@ class _Solver:
             elif out[phi] == 0.0:
                 out[phi] = out[sol]
         return out
+
+    def _floor_current_rows(self, out, J, u):
+        """The two current rows (electrolyte and solid potential) take their scale from differences within each
+        element, so an offset of the potential does not hide their residual. A potential far from 0 V (a solid near
+        its U of a few volts) is itself held only to eps |phi|, and the stiff conduction turns that into a residual
+        of about eps |K| |phi| that no iterate can go below: with both electrodes set by currents and U = 1 or 3.9 V
+        that floor was 8e-10 and 3e-9 of the difference scale, above NEWTON_TOLERANCE. Their scale is therefore at
+        least _rounding_floor's floor of the same terms at the absolute level, |K| |phi| (the block's own Jacobian
+        rows times |phi|), so that rounding alone reads at most NEWTON_TOLERANCE / FACTOR."""
+        from scipy.sparse import csr_matrix
+        from . import _rounding_floor as rounding
+        N, J = self.asm.N, csr_matrix(J)
+        for b in (self.asm.phi, self.asm.solid):
+            if b is None or out[b] <= 0.0:
+                continue
+            rows = slice(b * N, (b + 1) * N)
+            free = ~self.fixed[rows]
+            if not free.any():
+                continue
+            absolute = (abs(J[rows, rows]) @ np.abs(u[rows]))[free]
+            out[b] *= max(1.0, rounding.floor_excess([out[b]], absolute, NEWTON_TOLERANCE))
 
     def measure(self, R, sc):
         N = self.asm.N
@@ -795,7 +818,7 @@ class _Solver:
         best = None
         for it in range(NEWTON_MAX_ITERATIONS + 1):
             Rs, R, A, J = self.system(u, prev, dt)
-            sc = self.scales(A)
+            sc = self.scales(A, J, u)
             rel, merit = self.measure(R, sc)
             history.append(rel)
             if rel <= NEWTON_TOLERANCE and (best is None or rel < best[2]):
