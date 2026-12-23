@@ -48,6 +48,15 @@ def test_a_nested_time_is_refused_at_its_index(name, values, index):
 
 
 @pytest.mark.parametrize("name", EXAMPLES + ["thermal.transient3d"])
+def test_a_missing_study_is_refused_by_name(name):
+    """It was a bare KeyError: 'study', which the Studio check answered as a 500 (found by the 3D page's moisture inputs)."""
+    tree = copy.deepcopy(transient3d() if name == "thermal.transient3d" else example(name))
+    del tree["study"]
+    (code, path, message), = refusal(tree)
+    assert (code, path) == ("E-KEY-MISSING", "study") and '"type": "transient"' in message
+
+
+@pytest.mark.parametrize("name", EXAMPLES + ["thermal.transient3d"])
 def test_flat_times_read_as_before(name):
     tree = transient3d() if name == "thermal.transient3d" else example(name)
     assert Document.from_dict(tree)
