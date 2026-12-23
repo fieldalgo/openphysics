@@ -50,7 +50,8 @@ Measured on 144 contacts of steel with 129 nodes each way: `Rx` 3, 10 and 50 mm,
 
 - 134 are solved, half of them within 5 s, the slowest in 88 s.
 - Ten stop. Seven run at 0.05 m/s with 1.2 or 2.2 GPa, where the film is very thin; three have an ellipse at 2.2 GPa and an oil of 0.4 Pa s.
-- Thin films need more nodes. `validity["grid_error"]` estimates the error of the film from the change to the coarser grid. In ten comparisons with 257 nodes it was 0.7 to 5 times the change found there, and above it whenever that was over 0.3 %. A run with 257 nodes takes 10 to 30 s.
+- Thin films need more nodes. `validity["grid_error"]` estimates the error of the film from the change to the coarser grid, and warns above 0.03; 43 of the 134 warn. All 134 were run again with 257 nodes. The 17 whose smallest film was more than 5 % off, and the 18 whose central film was, all warn. Where it does not warn, the smallest film was at most 1.4 % off and the central film 2.4 %. **Above the limit take the number as a sign, not as the size of the error**: at `M` = 23,000 it said 23 % of a smallest film of 4 nm, and 257 nodes gave 23 nm.
+- A run with 257 nodes takes about 25 s, for a thick oil up to 30 minutes.
 - Contacts that are long along the motion (`Ry < Rx`) are accepted, but no published value was compared for them.
 
 ## When the result cannot be trusted
@@ -60,7 +61,7 @@ The solver returns a result and warns (`ElastohydrodynamicWarning`) when:
 | Number in `validity` | Limit | Why |
 |---|---|---|
 | `grid_error`, the estimated error of the central and the smallest film | above 0.03 | the grid is too coarse for the film |
-| `spike_step`, the largest pressure step between neighbouring nodes over Hertz's pressure | above 0.1 | the pressure, and the height of a spike most of all, is set by the grid. **Most contacts give this warning on the default grid**, because the pressure drops steeply at the outlet; the film is less affected |
+| `spike_step`, the largest pressure step between neighbouring nodes over Hertz's pressure | above 0.5 | the grid sets the height of the pressure spike. 53 of the 134 contacts give this warning, and 257 nodes do not change that. The film is hardly affected: where only this warning came up it was within 0.6 % |
 | `film_lost_beyond_grid` | above 0.02 | with `inlet_length` given to stiff bodies, oil outside the grid is left out |
 | `inlet_length_ratio`, over the length a flooded inlet needs; None without `inlet_length` | below 1 | the film is about 1 to 3 % low at this limit |
 | `pressure_viscosity_exponent`, `gap_slope`, `contact_width_ratio`, `roelands_exponent` | 15 with the Barus law, 0.3, 0.1, 1 | as for the [line contact](elastohydrodynamic.md#when-the-result-cannot-be-trusted) |
@@ -119,8 +120,14 @@ These bounds were missed or could not be judged. They are kept as registered:
 
 **What the evidence is worth.** Chevalier's ratios are taken from a later paper that does not state the oil laws behind them. Agreement within 5 % is weak evidence. P3 to P5 use the other engine of this project, which shares its authors but no code. There is no second coupled solver for the point contact; P6 and P13 carry the coupled solution.
 
-Reported without a bound: at `M = 1000` the ratio of the films is 9 to 14 % below Chevalier's. Against the formulas of Hamrock and Dowson, the central film of 66 contacts of the scan with `M` above 20 and a smallest film above 10 nm is 0.83 to 1.06 of the formula's, the smallest film 0.66 to 1.36.
-Long ellipses, `D` = 0.2, 0.1 and 0.05, have central films of 0.991, 1.002 and 1.013 of the line contact's.
+Reported without a bound:
+
+- At `M = 1000` the ratio of the films is 9 to 14 % below Chevalier's.
+- **Hamrock and Dowson, all 34 tabulated contacts**, on 257 nodes: the smallest film is 2.9 % off on average and 8.6 % at most, the central film 4.4 % on average and 16 % at most, in the circular contact, where their own formula misses their value by 9.4 %. The report does not give the viscosity or the elastic modulus. Taken here: `mu0 = 0.04 Pa s` and `E' = 2.28e11 Pa` for steel. At fixed dimensionless groups a viscosity 20 times as high changes the films by 2 %, but half or one and a half times the modulus changes them by 3 to 7 %, because the density depends on the pressure in Pa.
+- Long ellipses, `D` = 0.2, 0.1 and 0.05, have central films of 0.991, 1.002 and 1.013 of the line contact's.
+- Not compared: Table 3 of Nijenbanning et al., ratios printed to one decimal.
+
+**Amended on 2026-12-23, after the gates were judged:** the limit of `spike_step` was 0.1, and 123 of the 134 contacts warned. It was raised to 0.5 on the condition, written before the comparison was run, that every contact whose smallest film is more than 5 % off warns through `grid_error`. That holds.
 
 **Decided after a result was seen:** the size of the grid and the pressure at its edge, after lightly loaded contacts were found to depend on the grid's size; the limit of `grid_error`; the preconditioner, which keeps the deflection of the node's own cell only; and the constant density of P3, P4, P5 and P8. No bound was changed.
 

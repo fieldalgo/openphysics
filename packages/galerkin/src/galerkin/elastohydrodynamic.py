@@ -654,6 +654,7 @@ def solve_line_contact(*, reduced_radius, force_per_depth, wall_velocity, dynami
 POINT_TOLERANCE = 1e-10
 POINT_COARSEST = 80                                                       # nodes a direction may have on the first grid
 INLET_REACH, SIDE_REACH = 3.5, 2.5                                        # of the grid beyond the contact, in lengths sqrt(2 Rx h)
+POINT_STEP_LIMIT = 0.5                                                   # the film is then within 1 %: this is about the pressure
 LOST_LIMIT = 0.02
 GRID_LIMIT = 0.03
 SURROUND_TURNS = 30
@@ -1079,9 +1080,9 @@ def _point_validity(contact, p, film, oil, hertz, edges, barus, inlet, to_slope,
            "film_lost_beyond_grid": 2 * beyond * _stiffness(entry, edges[0]) ** 2,                 # between rigid bodies h goes as 1/F^2
            "grid_error": grid_error}
     _oil_warnings(out, barus)
-    if jump > SPIKE_STEP_LIMIT:
-        _warn(f"the pressure is not resolved: neighbouring nodes differ by {jump:.3g} of the Hertz pressure, more than {SPIKE_STEP_LIMIT:g}. "
-              "Raise node_count; the height of a pressure spike is set by the grid, the film thickness is less affected")
+    if jump > POINT_STEP_LIMIT:
+        _warn(f"the pressure is not resolved: neighbouring nodes differ by {jump:.3g} of the Hertz pressure, more than {POINT_STEP_LIMIT:g}. "
+              "The height of a pressure spike is set by the grid; the film thickness is hardly affected")
     if slope > SLOPE_LIMIT:
         _warn(f"the gap slope reaches {slope:.3g} in the loaded film, above {SLOPE_LIMIT:g}: the Reynolds equation and the parabolic gap do not hold")
     if out["contact_width_ratio"] > WIDTH_LIMIT:
