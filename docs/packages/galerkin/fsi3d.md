@@ -42,11 +42,22 @@ drag, lift, _ = fluid_boundary_force_3d(result.flow, ("cylinder", "interface"), 
   1. d moves the fluid mesh. A P1 Laplace problem per component extends it into the fluid, with the element stiffness
      scaled by 1/volume (`mesh_stiffness="volume"`, the default) or uniform. The motion is zero on every other fluid
      face, except in the components that a prescribed velocity leaves free there: on a slip plane such as
-     `(None, None, 0.0)` the mesh slides in the plane and only its normal component is held.
+     `(None, None, 0.0)` the mesh slides in the plane and only its normal component is held. A free component that
+     is not tangent to the face stays held: on an outflow `(None, 0.0, 0.0)` normal to x the mesh keeps its x.
   2. The flow is solved on the moved mesh, with no-slip on the interface, starting from the previous iteration's
      velocity.
   3. The fluid's force on the interface is the discrete momentum residual at its interface P2 nodes (vertices and
-     edge midpoints; consistent nodal forces).
+     edge midpoints; consistent nodal forces). At an interface node that also lies on another fluid face (an edge
+     node of the interface) the residual is the reaction of the whole boundary around the node, so the other face's
+     share is taken out: the load of its traction on a traction face, zero on a face without data, and on a face with
+     a prescribed velocity, in the components it holds, the integral of its discrete traction
+     σ_h n = (−p_h I + μ(∇u_h + ∇u_hᵀ)) n against the node's P2 basis function over that face (zero in a free
+     component, its natural traction). At the other interface nodes the load is the residual unchanged. The integral
+     is exact where the discrete stress is (a fluid at rest under a pressure, Couette and Poiseuille flow), so those
+     loads stay exact at the edge nodes too (gates A and Q). An earlier version handed the whole residual to the
+     solid: where the solid let an interface edge node move, the neighbouring face's reaction over-loaded it (the plug
+     of gate A took 1 + 2/(3n) times its pressure load at n cells per metre, and its edges sank up to 1.62 times too
+     far).
   4. **The transfer.** The fluid's interface position is the linear interpolation T of the solid's interface vertex
      values: an edge midpoint takes the mean of its two end vertices, because the fluid's P2 mesh is the lift of its
      moved vertices. Each fluid interface P2 force loads the solid's P2 node at the same place, vertex to vertex and
@@ -62,8 +73,8 @@ drag, lift, _ = fluid_boundary_force_3d(result.flow, ("cylinder", "interface"), 
      is raised with the change history and no result.
 - **Forces.** `fluid_boundary_force_3d(result, tags, *, mass_density, dynamic_viscosity)` sums the same residual over
   the P2 nodes of face tags of a `NavierStokes3DResult` (minus the residual: the force of the fluid on the wall).
-  The residual has no body-force or traction term; in the coupling the traction load of a traction face that meets
-  the interface is left out of the interface force.
+  The residual has no body-force or traction term, and at the nodes the tags share with other faces it holds their
+  share as well; the coupling leaves the other faces' share out of the interface force (step 3).
 - **Load steps.** With `load_steps=n` the inflow and the tractions are ramped in n equal steps; each step is coupled
   to the tolerance from the state of the step before.
 - **Outflow.** A fluid face without data is traction free in the symmetric-gradient form, (−p I + 2μ ε(u)) n = 0.
@@ -122,6 +133,9 @@ moved. A gate that fails is marked in bold in the verdict column, with its numbe
 | the extension of an affine motion held on the boundary, on a Kuhn grid with its interior nodes moved at random (volumes 0.26 to 1 of the largest) | reproduced within 1e-12 | uniform stiffness 3.8e-16; default 1/volume stiffness 2.5e-2 | uniform stiffness: met (3.8e-16); default 1/volume stiffness: 2.5e-2, **registered, not met** |
 | U, the St. Venant–Kirchhoff model and the nodal load | see [3D hyperelasticity](hyperelasticity3d.md#st-venantkirchhoff-model-and-nodal-loads) | | met |
 | inputs: `(None, 0, 0)` on an outflow normal to x is open; `load_steps` 1 and 3 on P give the same state | accepted; within 1e-6 | accepted; 2.3e-16 | met |
+| A, a plug: a solid plug (1, 2) × (−1, 0) × (1, 2) in the floor of a fluid box (0, 3) × (0, 1) × (0, 3) at rest with the traction (0, −p, 0) on its top; the plug's top, the interface, is flush with the floor, so its edge nodes lie on the floor's wall; plug sides on rollers, base u_y = 0; n = 2, 4, 6 cells per metre | load p·A within 1e-10 and every interface vertex's u_y within 1e-6 of the closed form, at p = 10 Pa, at 1e5 Pa (large displacement) and with every length × 1e-3 | load 1 to 1e-15, u_y 7.5e-12 (n = 2, 4, 6); 1.0e-13 at 1e5 Pa; 7.5e-12 at 1e-3 (before the fix: load 1.333, 1.167, 1.111; mean u_y 1.44, 1.22, 1.14 and edge u_y up to 1.62, 1.40, 1.30 times the exact) | met |
+| Q, Couette and Poiseuille: the exact flow u = U y/H + G y(H − y) in a duct over a solid floor (prescribed inflow, moving lid, slip sides, the exact traction on the outflow) | every interface nodal force within 1e-10 of the largest exact consistent nodal load | 7.2e-15, at the 40 edge nodes 5.1e-15 (before the fix: 0.53 at the edge nodes, 7.2e-15 at the others) | met |
+| the outflow's mesh with `(None, 0, 0)` (gate C's section, soft layer E = 1e3 Pa) | the outflow vertices keep x | kept (before: moved by up to 1.8e-5 m for a solid motion of 8.2e-4 m; the velocity changed by 6.3e-5 of its largest value, the inflow pressure by 5e-6) | met |
 
 Every benchmark below bends a plate or a bar. A bending load acts through its resultant and its moment, which Tᵀ
 keeps, while a pressure that squeezes a body acts through its distribution over each face; that is why S, B and
@@ -236,7 +250,7 @@ by the same coupling with no change of settings.
 | the Tᵀ transfer of the earlier version (amendment 3) | P and C | P, C beyond 10 % | caught: P 1.21 (ν 0.3) and 10.9 (ν 0.49); C 65 % |
 
 Tests: `tests/galerkin/test_fsi3d.py` (the transfer, P, C, the extension, the residual, F1 on a small duct, the
-inputs and refusals; 39 s), `tests/galerkin/test_hyperelastic_svk3d.py` (U; 2 s), and the slow
+inputs, refusals and warnings; 45 s), `tests/galerkin/test_fsi3d_edges.py` (A and Q; 13 s), `tests/galerkin/test_hyperelastic_svk3d.py` (U; 2 s), and the slow
 `tests/galerkin/test_fsi3d_slab.py` (S-a and S-c at B1, F; 4 min) and `tests/galerkin/test_fsi3d_plate.py`
 (B-inflow, F and R at L1; 17 min). B at L2 and B-soft are runs of the study, not tests.
 
@@ -273,9 +287,29 @@ amendment 3:
 - The fluid's interface edges are straight (the P2 lift of the moved vertices), while the solid's are P2: their
   midpoints can differ by the curvature of the deformed interface over one edge. The fluid sees only the solid's
   interface vertices.
-- The interface force includes a share of the neighbouring walls: the residual at interface nodes that also lie on
-  an inflow, outflow or wall face holds part of that face's reaction. On C it is 1.4 % of the interface force with
-  28 cells along the channel and 0.74 % with 56; it falls with the mesh.
+- **A solid thin compared with its cells locks in bending.** One layer of P2 tetrahedra in a clamped square plate
+  (L = 1 m, n × n × 1 Kuhn cells, a uniform pressure in the linear range), centre deflection over Kirchhoff's
+  0.00126 q L⁴/D:
+
+  | cells n | 4 | 8 | 12 | 16 | 24 |
+  |---|---|---|---|---|---|
+  | t/L = 0.05 (cell length over thickness 5.1, 2.6, 1.8, 1.5, 1.4) | 0.61 | 0.95 | 1.00 | 1.01 | 1.02 |
+  | t/L = 0.02 (12.5, 6.3, 4.2, 3.2, 2.2) | 0.27 | 0.81 | 0.93 | 0.97 | 0.99 |
+  | t/L = 0.005 (50, 25, 16.7, 12.5, 8.4) | 0.03 | 0.35 | 0.70 | 0.86 | 0.96 |
+
+  `solve_fsi_steady_3d` warns (UserWarning) when a solid tetrahedron is more than `THIN_CELL_RATIO` = 4.5 times as
+  long as it is thick (the square root of the ratio of the middle to the smallest principal second moment of its
+  vertices; about h/t for the cells of a plate, about 1 for a cell long in one direction only, as in a slab one
+  layer deep). Every case of the table at or below 4.5 reached at least 0.93 of Kirchhoff; the cases above it range
+  from 0.03 to 0.96, so the warning can also fire on a solid that does not bend. Refine along the plate or put more
+  cells across its thickness.
+- An interface edge node on a face with a prescribed velocity moves with the solid unless the solid holds it, and
+  the face's velocity is evaluated where the node has moved: it must be zero there (the no-slip interface). A
+  profile that is not zero below a floor the solid presses down is refused with a ValueError that names the face
+  and the remedy (hold the edge, or a profile that is zero where the interface can meet the face).
+- A fluid face that lies on the solid's boundary but shares no nodes with it is not part of the interface; it warns
+  (UserWarning) with its tag and what it gets (zero traction without data), and the solid's side of it is not
+  loaded. Merge the duplicate nodes.
 - A solid that leaves the fluid's slip plane (a solid side free where the fluid has slip) is not detected; give the
   solid the same constraint there.
 - Squeezed fluid cells are only reported: a converged moved tetrahedron below 0.3 of its reference volume warns,
