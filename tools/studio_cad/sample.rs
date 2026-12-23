@@ -1680,7 +1680,14 @@ fn normals_against(bodies: &[&kernel::Body], cuts: &[Result<Cut, String>], tol: 
     let answers = super::each_at_once(bodies.len(), |j| {
         let points: Vec<Vec3> = asked[j].iter().map(|a| a.3).collect();
         let faces = nearest_faces(bodies[j], &points, tol);
-        faces.iter().zip(&points).map(|(f, &p)| f.and_then(|f| bodies[j].face_normal_at(f, p).ok().flatten())).collect::<Vec<_>>()
+        // a body of many faces is asked for each face's normals through that face alone ([`face_body`]'s reason)
+        let many = bodies[j].face_count() >= FACE_COPY_FACES;
+        let mut alone: HashMap<usize, Option<kernel::Body>> = HashMap::new();
+        let mut normal = |f: usize, p: Vec3| {
+            let one = if many { alone.entry(f).or_insert_with(|| face_alone(bodies[j], f)).as_ref() } else { None };
+            one.map_or_else(|| bodies[j].face_normal_at(f, p), |one| one.face_normal_at(0, p)).ok().flatten()
+        };
+        faces.iter().zip(&points).map(|(f, &p)| f.and_then(|f| normal(f, p))).collect::<Vec<_>>()
     });
     for (asked, answers) in asked.iter().zip(answers) {
         for (&(i, k, f, _), n) in asked.iter().zip(answers) {
