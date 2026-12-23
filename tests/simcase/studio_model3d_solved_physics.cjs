@@ -20,8 +20,12 @@ test('the study names the physics of the document', ()=>{
  assert.equal(M.solvedPhysics(heat),'Heat transfer (3D)');
 });
 
-test('the page\'s two study sentences take it', ()=>{
- const view=fs.readFileSync(path.join(__dirname,root,'workspace-model3d-view.mjs'),'utf8');
+test('the page\'s two study sentences, of the study step, name the same physics', async()=>{
+ const S=await import(root+'workspace-model3d-study.mjs'),view=fs.readFileSync(path.join(__dirname,root,'workspace-model3d-view.mjs'),'utf8');
  assert.doesNotMatch(view,/solves Heat transfer \(3D\)/);
- assert.equal((view.match(/solves \$\{esc\(solvedPhysics\(doc\)\)\}/g)||[]).length,2);
+ assert.ok(view.includes('plan=studyPlanHtml(treeRows(doc))')&&view.includes('sequenceText(treeRows(doc),'));
+ for(const name of ['flow_duct_stokes3d.json','flow_duct_navier_stokes3d.json','conjugate_block_duct3d.json','plasticity_bar_cycle.json']){
+  const doc=load(name),rows=M.treeRows(doc),named=M.solvedPhysics(doc);
+  assert.ok(S.sequenceText(rows,false,'en').includes(named),`${name}: ${S.sequenceText(rows,false,'en')}`);assert.ok(S.studyPlanHtml(rows,'en').includes(named),name);
+ }
 });
