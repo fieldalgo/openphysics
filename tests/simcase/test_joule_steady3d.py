@@ -43,6 +43,7 @@ from simcase import (Document, DocumentError, build_joule3d_mesh, mesh3d_from_ar
                      run, solve_joule3d)
 
 import simcase  # noqa: E402
+from shared_meshes import shared_meshes  # noqa: E402,F401  (the runs differ in physics, not in shape)
 
 #: the installed package's copy, so the installed-wheel suite (tests copied without the source tree) reads it
 CARD2 = Path(simcase.__file__).parent / "studio" / "static" / "model3d-via-slab-3d.json"

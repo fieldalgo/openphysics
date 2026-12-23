@@ -21,6 +21,7 @@ Pre-registered checks (fixed before implementation, 2026-11-29):
 """
 
 import copy
+import functools
 import hashlib
 import io
 import re
@@ -67,6 +68,12 @@ def card1(supports=None, size="40 um"):
         "heat_source_density": {"via": "1e15 W/m^3"},
         "supports": supports or {"z0": "fixed", "x0": "roller", "y0": "roller"}}}
     return data
+
+
+@functools.lru_cache(maxsize=None)
+def card1_run():
+    """The run of card 1, solved once for the tests that read its values, its files and its counts."""
+    return run(Document.from_dict(card1()), verbose=False)
 
 
 def _sha(*arrays):
@@ -155,7 +162,7 @@ def _traction_split(points, faces_by_key, reaction):
 
 
 def test_ts1_summary_values_and_the_per_support_reactions():
-    result = run(Document.from_dict(card1()), verbose=False)
+    result = card1_run()
     s = result.summary()
     assert s["physics_type"] == KIND
     assert s["result_format"] == "mechanics.thermoelastic3d-result-v3"
@@ -198,7 +205,7 @@ def test_ts1_summary_values_and_the_per_support_reactions():
 
 
 def test_ts1_saves_the_fields_and_the_summary(tmp_path):
-    result = run(Document.from_dict(card1()), verbose=False)
+    result = card1_run()
     out = result.save(tmp_path / "out")
     with np.load(out / "fields.npz", allow_pickle=False) as f:
         n, t = result.mesh.num_nodes, result.mesh.num_tets
@@ -1055,7 +1062,7 @@ def test_a_steady_temperature_below_zero_kelvin_is_refused_before_the_elastic_so
 
 
 def test_the_summary_counts_say_which_nodes_are_held_for_heat_and_which_components_for_the_solid():
-    result = run(Document.from_dict(card1()), verbose=False)
+    result = card1_run()
     summary, arrays = result.summary(), result.arrays()
     assert "prescribed_nodes" not in summary
     assert summary["thermal_prescribed_nodes"] == len(arrays["thermal_prescribed_node_ids"]) == 49

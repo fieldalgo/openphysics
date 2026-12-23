@@ -16,6 +16,8 @@ equality of the temperatures with the Navier–Stokes velocity (do-nothing outle
 Poiseuille flow at the outlet). The equality with the outlet traction of Poiseuille flow instead is a post hoc
 check (added after the results).
 """
+from functools import lru_cache
+
 import numpy as np
 import pytest
 
@@ -36,6 +38,7 @@ def _prescribed_inlet(mesh, order, conjugate):
     return {int(d): float(cases.plate_temperature(*points[d], conjugate=conjugate)) for d in left}
 
 
+@lru_cache(maxsize=None)
 def plates(ny, order, stabilization):
     mesh = cases.plate_mesh(ny)
     result = solve_conjugate_heat(
@@ -52,6 +55,7 @@ def poiseuille_traction(x, y):
     return np.stack([0 * y, 1e-3 * (-3 * P["U_m"] * y / P["b"]**2)], axis=-1)
 
 
+@lru_cache(maxsize=None)
 def conjugate(ny, order, stabilization, route="exact"):
     mesh = cases.conjugate_plate_mesh(ny)
     if route == "exact":
