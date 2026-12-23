@@ -2895,7 +2895,8 @@ MOVED_HELPERS = {"elasticity": ["lame", "constitutive", "element_materials", "el
 MOVED_HELPERS["core.checks"] = ["uniform_step"]                  # never moved: always in galerkin.core
 NEVER_PUBLIC = {"region_property", "uniform_step", *MOVED_HELPERS["mode_coordinates"]}
 # names that galerkin.kernels added later and no public module ever held: kernel name -> (module, name there)
-ADDED = {"p2_space": ("galerkin._p2_geometry", "space"), "p2_local_edges": ("galerkin._p2_geometry", "LOCAL_EDGES")}
+ADDED = {"p2_space": ("galerkin._p2_geometry", "space"), "p2_local_edges": ("galerkin._p2_geometry", "LOCAL_EDGES"),
+         "cut_along_interfaces_3d": ("galerkin._interior_interfaces3d", "cut")}
 
 
 HEAT_KERNELS = {"scalar_boundary_system", "source_load_3d", "dirichlet_from_faces"}

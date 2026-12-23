@@ -99,6 +99,11 @@ refused. A pressure document needs a drive: a nonzero velocity or prescribed pre
 `physics.<name>.porous_regions` fills regions with foam or fibrous material and `physics.<name>.absorption` asks for the sound absorption coefficient at a driven boundary (pressure type only):
 [porous absorbers](acoustics_porous_regions.md).
 
+## Perforated plates
+
+`physics.<name>.perforated_plates` puts a perforated or microperforated plate between two regions, in the gas or on an absorber (pressure type only):
+[perforated plates](acoustics_perforated_plates.md#three-dimensions).
+
 ## Narrow tubes and slits
 
 `physics.<name>.narrow_ducts` (pressure type only) puts the engine's
