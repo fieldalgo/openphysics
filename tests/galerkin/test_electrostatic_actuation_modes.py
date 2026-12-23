@@ -10,8 +10,8 @@ import pytest
 from scipy.optimize import brentq, minimize_scalar
 
 import galerkin.electrostatic_actuation as actuation
-from electrostatic_actuation_cases import cantilever, clamped_beam, column, graded_beam
-from galerkin._actuation_vibration import Vibration
+from electrostatic_actuation_cases import beside, cantilever, clamped_beam, column, graded_beam, tensor
+from galerkin._actuation_vibration import RefinedSolve, Vibration
 from galerkin.electrostatic_actuation import PullInError, electrostatic_actuation_path_2d
 from galerkin.electrostatic_actuation import solve_electrostatic_actuation_modes_2d as solve
 from galerkin.mesh import Mesh
@@ -132,7 +132,8 @@ def test_f4a_without_voltage_against_scikit_fem_on_the_same_mesh(case):
     assert s.frequency[0] == pytest.approx(s.unbiased_frequency, rel=1e-9)
 
 
-@pytest.mark.parametrize("case, travel", [(graded_beam, 0.48), pytest.param(cantilever, 0.6, marks=SLOW)])
+@SLOW
+@pytest.mark.parametrize("case, travel", [(graded_beam, 0.48), (cantilever, 0.6)])
 def test_f5_f6_the_frequency_vanishes_at_pull_in(case, travel):
     m, kw = model_of(case(0.05, 0.05/3, 1))
     model = actuation._Model(m, relative_permittivity=1.0, solid_region="solid", gap_region="gap", mesh_stiffness="area",
@@ -239,18 +240,8 @@ def test_f12_motions_of_single_elements_are_reported_and_refused_past_the_limit_
         solve(m, mass_density=RHO, electric_potential=0.5*(on_mesh + limit), **kw)
 
 
-def twins():
-    """Two identical separate clamped beams, side by side: every frequency is double."""
-    m, _ = clamped_beam(0.05, 0.05/3, 24)
-    n = len(m.nodes)
-    edges = {k: np.concatenate([v, v + n]) for k, v in m.boundary_edges.items()}
-    two = Mesh(np.concatenate([m.nodes, np.asarray(m.nodes) + [2.0, 0.0]]), np.concatenate([m.triangles, m.triangles + n]),
-               {k: np.unique(v) for k, v in edges.items()}, edges, np.tile(m.regions, 2), m.region_names)
-    return two, dict(ground=two.boundary["ground"], prescribed_displacement={"clamps": (0, 0)})
-
-
 def test_f13_no_copy_of_a_repeated_frequency_is_missed():
-    m, kw = model_of(twins())
+    m, kw = model_of(beside(clamped_beam(0.05, 0.05/3, 24), clamped_beam(0.05, 0.05/3, 24)))
     s = solve(m, mass_density=RHO, electric_potential=0.0, mode_count=5, **kw)
     f = s.unbiased_frequency
     assert f[[0, 2]] == pytest.approx(f[[1, 3]], rel=1e-8) and np.all(np.diff(f[[0, 2, 4]]) > 0.1*f[0])
@@ -273,3 +264,43 @@ def test_f4b_without_voltage_against_the_3d_solver():
         errors.append(f/flat - 1)
     print("F4b", errors)
     assert errors[0] > errors[1] > errors[2] > 0 and errors[2] <= 0.02
+
+
+def slender_cantilever(ratio):
+    """A cantilever of length 1 and thickness 1/ratio over a gap as wide, two elements through the thickness."""
+    h = 1/ratio
+    m = tensor(np.linspace(0, 1, 61), np.concatenate([np.linspace(-h, 0, 3), np.linspace(0, h, 3)[1:]]),
+               lambda x, y: (y < 0).astype(int), {"clamp": (lambda x, y: x < 1e-9, True),
+                                                  "ground": (lambda x, y: y < -h*(1 - 1e-6), False)})
+    return m, dict(ground=m.boundary["ground"], prescribed_displacement={"clamp": (0, 0)})
+
+
+@pytest.mark.parametrize("ratio, fraction", [(400, 0.0), pytest.param(200, 0.5, marks=SLOW), pytest.param(400, 0.5, marks=SLOW)])
+def test_slender_cantilevers_are_solved_to_the_residual(ratio, fraction):
+    """Independent review: refused at 200 thicknesses under voltage and at 400 without any, by rounding alone."""
+    m, kw = model_of(slender_cantilever(ratio))
+    s = solve(m, mass_density=RHO, electric_potential=fraction*beam_volts(1.6808, 1/ratio, 1/ratio), mode_count=3, **kw)
+    beam = 2*np.pi*s.unbiased_frequency*np.sqrt(12*RHO*(1 - NU**2)/E)*ratio
+    print("slender", ratio, fraction, s.relative_residual, beam)
+    assert np.max(s.relative_residual) <= 1e-6
+    assert beam == pytest.approx([3.51602, 22.0345, 61.6972], rel=3e-3)              # Euler-Bernoulli; the clamp is wider here
+    assert (s.frequency[0, 0] < s.unbiased_frequency[0]) == (fraction > 0)
+
+
+def test_the_residual_of_a_solve_is_computed_in_twice_the_precision():
+    from fractions import Fraction
+    import scipy.sparse as sp
+    rng = np.random.default_rng(2)
+    A = rng.standard_normal((6, 6))*10.0**rng.integers(-6, 7, (6, 6))
+    A[1, 2] = A[4, 0] = 0.0
+    x = rng.standard_normal(6)
+    f = A @ x                                                                 # so the residual is nothing but rounding
+    exact = np.array([float(Fraction(f[i]) - sum(Fraction(A[i, k])*Fraction(x[k]) for k in range(6))) for i in range(6)])
+    assert RefinedSolve(sp.csr_matrix(A), None).residual(f, x) == pytest.approx(exact, rel=1e-9, abs=1e-25)
+
+
+def test_modes_of_a_small_beam_beside_a_big_one_are_not_called_errors_of_the_mesh(recwarn):
+    """Independent review: the big beam's elements called the small beam's first bending unresolved (fraction 1)."""
+    m, kw = model_of(beside(clamped_beam(0.3, 0.1, 8), clamped_beam(0.001, 0.001, 24, L=0.1)))
+    s = solve(m, mass_density=RHO, electric_potential=0.0, mode_count=3, **kw)
+    assert np.max(s.unresolved_fraction) < 1e-3 and not [w for w in recwarn if "single elements" in str(w.message)]

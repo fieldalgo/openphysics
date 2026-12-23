@@ -797,7 +797,7 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "a rippling layer takes longer because the limit over all motions of the mesh is located as well"
   - **Next action:** "No change is planned: seeing both limits is worth the time."
   - **Impact:** Electrostatic actuation and pull-in (2D): not established: "added time of a run"
-- **Item** ([Natural frequencies](../packages/galerkin/electrostatic_actuation.md#natural-frequencies)): Check: Time of the new fast tests; Registered: ≤ 10 s; Measured: 11.3 s; Verdict: **registered, not met**
+- **Item** ([Natural frequencies](../packages/galerkin/electrostatic_actuation.md#natural-frequencies)): Check: Time of the new fast tests; Registered: ≤ 10 s; Measured: 11 to 15 s; Verdict: **registered, not met**
   - **Cause:** "The tests that hold each fault in the fast part were kept"
   - **Next action:** "no change is planned"
   - **Impact:** Electrostatic actuation and pull-in (2D): not established: "Time of the new fast tests"
