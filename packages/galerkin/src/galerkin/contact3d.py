@@ -1065,6 +1065,10 @@ def _friction_history(pairs, keep, history):
 
 # ----------------------------------------------------------------------------- large sliding (current configuration)
 
+#: an active node whose trial tangential value lies within this fraction of the Coulomb bound keeps its previous
+#: stick/slip state (the tie rule of the 2D large-sliding solver, with a band that covers the round-off of c g_T
+#: after a common translation in 3D)
+LARGE_TIE_TOLERANCE = 1e-9
 #: the largest round-off floor at which a step may stop (with a last update at most this fraction of its scale)
 FLOOR_LIMIT = 1e-9
 #: a slave node whose mortar weight int phi_j dA is at most this fraction of the largest is held inactive
@@ -1280,6 +1284,7 @@ class _LargeSliding:
         self._absK = None
         self._cols = {}
         self._surface = None
+        self._inc = None
         self.c = max(s["e_max"] for s in self.systems) / min(pr["shortest"] for pr in self.pairs) / full.max()
 
     def columns(self, S):
@@ -1311,6 +1316,23 @@ class _LargeSliding:
             raise RuntimeError("contact DOF outside the contact surfaces")
         return np.column_stack([self._cols[int(j)][pos] for j in S]) if len(S) else np.zeros((0, 0))
 
+    def contact_free(self, f, values):
+        """The contact-free solution with the prescribed values: each body's mean prescribed displacement (per
+        component) is a translation, whose response is itself (K annihilates it); only the deviation from it goes
+        through the factorisation, so a far-moved body keeps the precision of its deformation."""
+        t = np.zeros(self.size)
+        fixed = self.fixed
+        for o, n in zip(self.offsets[:-1], self.offsets[1:]):
+            mine = (fixed >= o) & (fixed < n)
+            for c in range(3):
+                sel = mine & ((fixed - o) % 3 == c)
+                if sel.any():
+                    t[o + c:n:3] = values[sel].mean()
+        u0 = t.copy()
+        u0[fixed] = values
+        u0[self.free] = t[self.free] + self.lu.solve(f[self.free] - self.K[self.free][:, fixed] @ (values - t[fixed]))
+        return u0
+
     def stiffness_times(self, u):
         """K u, each body's mean displacement taken out first (K annihilates a translation; this keeps the
         rounding of K u at the level of the deformation when the bodies have moved far). u is an array or a
@@ -1335,6 +1357,25 @@ class _LargeSliding:
         so, n = self.offsets[pr["si"]], self.sizes(pr["si"])
         base, _ = _split(u)
         return self.p[so // 3:so // 3 + n].mean(axis=0), base[so:so + 3 * n].reshape(-1, 3).mean(axis=0)
+
+    def increments(self, u, xbar_u, d, pk, prev_shift):
+        """Displacements of the step (slave and master nodes, from the datum xbar_u and prev_shift), formed from
+        displacements (never from positions), minus the slave body's mean: the rows of D and M both sum to
+        int phi_j dA, so the slip is unchanged, and a common translation does not round it."""
+        pr = self.pairs[pk]
+        base, delta = _split(u)
+        so, n = self.offsets[pr["si"]], self.sizes(pr["si"])
+        # the step's own increment when this is the step's datum (no rounding of the predictor in it)
+        inc = self._inc if (self._inc is not None and isinstance(u, tuple)) else _joined((base, 0 * base)) - xbar_u
+        dxs = inc[so:so + 3 * n].reshape(-1, 3) + delta[so:so + 3 * n].reshape(-1, 3)
+        common = dxs.mean(axis=0)
+        if pr["mi"] is None:
+            rigid = d["rigid"][pk]
+            dym = np.broadcast_to((rigid.prescribed_displacement - prev_shift) - common, rigid.nodes.shape)
+        else:
+            mo, nm = self.offsets[pr["mi"]], self.sizes(pr["mi"])
+            dym = (inc[mo:mo + 3 * nm].reshape(-1, 3) + delta[mo:mo + 3 * nm].reshape(-1, 3)) - common
+        return dxs - common, dym
 
     def positions(self, u, d, pk, translation=None, origin=None):
         """Slave body positions and master positions (body or rigid) of pair pk relative to the origin of pair pk
@@ -1391,9 +1432,9 @@ class _LargeSliding:
             Y = ym[pr["mfaces"][cand["m"]]]
             xb = ybar = None
             if self.frictional:
-                xsb, ymb = self.positions(xbar_u, d, pk, translation=prev_shift[pk], origin=frame)
-                xb, ybar = xsb[pr["faces"][cand["f"]]], ymb[pr["mfaces"][cand["m"]]]
-            vals = _geo.piece_jets(X, Y, cand["perm"], cand["labels"], rigid=rigid, order=0, xbar=xb, ybar=ybar)
+                dxs, dym = self.increments(u, xbar_u, d, pk, prev_shift[pk])
+                xb, ybar = dxs[pr["faces"][cand["f"]]], dym[pr["mfaces"][cand["m"]]]
+            vals = _geo.piece_jets(X, Y, cand["perm"], cand["labels"], rigid=rigid, order=0, dx=xb, dy=ybar)
             np.add.at(gap, rows3.ravel(), vals["gap"].v.ravel())
             np.add.at(weight, rows3.ravel(), vals["W"].v.ravel())
             if self.frictional:
@@ -1566,15 +1607,19 @@ def _chunked_jets(X, Y, cand, sel, rigid, order, xb, ybar):
     for k in range(0, len(sel), _JET_CHUNK):
         s_ = sel[k:k + _JET_CHUNK]
         outs.append(_geo.piece_jets(X[s_], Y[s_], cand["perm"][s_], [cand["labels"][i] for i in s_], rigid=rigid,
-                                    order=order, xbar=None if xb is None else xb[s_],
-                                    ybar=None if ybar is None else ybar[s_]))
+                                    order=order, dx=None if xb is None else xb[s_],
+                                    dy=None if ybar is None else ybar[s_]))
     if len(outs) == 1:
         return outs[0]
     return {key: _Concat([o[key] for o in outs]) for key in outs[0]}
 
 
-def _large_sets(lam_n, lam_t, gap, slip, weight, mu, c, frictional):
-    """Active, stick sets, trial values and the complementarity residuals at one iterate."""
+def _large_sets(lam_n, lam_t, gap, slip, weight, mu, c, frictional, prev_stick=None):
+    """Active, stick sets, trial values and the complementarity residuals at one iterate.
+
+    Tie rule (as solve_large_sliding_frictional_contact_2d): an active node whose trial value lies within
+    LARGE_TIE_TOLERANCE of the Coulomb bound keeps its previous stick/slip state (prev_stick), which a common
+    translation (no slip increment) would otherwise decide by round-off."""
     live = weight > WEIGHT_FLOOR * max(float(weight.max(initial=0.0)), np.finfo(float).tiny)
     active = live & (lam_n - c * gap > 0)
     res_n = np.where(live, lam_n - np.maximum(lam_n - c * gap, 0.0), lam_n)
@@ -1584,6 +1629,9 @@ def _large_sets(lam_n, lam_t, gap, slip, weight, mu, c, frictional):
     trial = lam_t - c * slip
     length = np.linalg.norm(trial, axis=1)
     stick = active & (length < radius)
+    if prev_stick is not None:
+        tie = active & (np.abs(length - radius) <= LARGE_TIE_TOLERANCE * np.maximum(radius, np.finfo(float).tiny))
+        stick = np.where(tie, prev_stick & active, stick)
     shrink = np.where(length > radius, radius / np.where(length > 0, length, 1.0), 1.0)
     res_t = np.where(active[:, None], lam_t - shrink[:, None] * trial, lam_t)
     return active, stick, trial, res_n, res_t, live
@@ -1605,15 +1653,16 @@ def _large_solve(steps, mu_value, linear_solver):
     lam_t3 = np.zeros((m, 3))
     prev_shift = [np.zeros(3) for _ in eng.pairs]                 # rigid translations of the datum
     slip_total = np.zeros((m, 3))
+    step_stick = np.zeros(m, dtype=bool)
     results = []
     for index, d in enumerate(data):
         f = np.concatenate([s["load"] for s in d["systems"]])
         values = np.concatenate([s["values"] for s in d["systems"]])
-        u0 = np.zeros(size)
-        u0[fixed] = values
-        u0[free] = eng.lu.solve(f[free] - K[free][:, fixed] @ values)
-        base = u_prev + (u0 - u0_prev)
-        base[fixed] = values
+        u0 = eng.contact_free(f, values)
+        step_inc = u0 - u0_prev                         # the predictor's motion over the step, kept apart
+        step_inc[fixed] = values - u_prev[fixed]
+        base = u_prev + step_inc
+        eng._inc = step_inc
         u = (base, np.zeros(size))                    # the iterate: the step's predictor and the increment
         xbar_u = u_prev
         # frames frozen for the step: the axis least aligned with the nodal normal at the predictor
@@ -1632,6 +1681,7 @@ def _large_solve(steps, mu_value, linear_solver):
         prev_sets = prev_topo = None
         last_update = (np.inf, np.inf)
         best, frozen_steps = np.inf, 0
+        prev_stick = step_stick if frictional else None
         for iteration in range(MAX_ITERATIONS + 1):
             geo = eng.geometry(u, d, xbar_u, prev_shift)
             tangents = None
@@ -1641,7 +1691,8 @@ def _large_solve(steps, mu_value, linear_solver):
             else:
                 slip = np.zeros((m, 2))
             active, stick, trial, res_n, res_t, live = _large_sets(lam_n, lam_t, geo["gap"], slip, geo["weight"],
-                                                                    mu, c, frictional)
+                                                                    mu, c, frictional, prev_stick)
+            prev_stick = stick.copy()
             deriv = np.flatnonzero(active | (lam_n != 0) | np.any(lam_t != 0, axis=1))
             lam_pack = (lam_n, lam_t, tangents if frictional else None)
             full = eng.geometry(u, d, xbar_u, prev_shift, deriv_rows=deriv, lam=lam_pack, axes=axes) \
@@ -1729,6 +1780,7 @@ def _large_solve(steps, mu_value, linear_solver):
                                           history, residuals, lengths, topo_changes, iteration, floor, at_floor, frozen_steps,
                                           (lam_t3, nrm_all, dslip3, slip_total) if frictional else None))
         u_prev, u0_prev = u.copy(), u0
+        step_stick = stick.copy()
         prev_shift = [np.zeros(3) if r is None else r.prescribed_displacement.copy() for r in d["rigid"]]
     if frictional:
         return LargeSlidingFrictionalContact3DResult(tuple(results), tuple(float(v) for v in mu_pair), linear_solver)
