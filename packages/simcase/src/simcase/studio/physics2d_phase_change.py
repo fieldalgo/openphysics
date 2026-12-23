@@ -25,8 +25,8 @@ The record names the melt front as an isoline: the liquid fraction at 0.5, which
 shown instant. The history is the melted length against time, every instant, with the engine's caveat. Warnings: the
 summary's ``W-PHASE-STEP``. ``volumetric_enthalpy`` is not in the record (it stays in ``fields.npz``).
 
-``check_extra``: the triangles (2 nx ny, exactly) and the solve time as a range, ``SECONDS_PER_TRIANGLE_STEP`` low
-and high times triangles times steps, labelled as estimates; ``estimated_seconds`` is the slow end (the page asks
+``check_extra``: the triangles (2 nx ny, exactly) and the solve time as a range, (``SECONDS_PER_STEP`` +
+``SECONDS_PER_TRIANGLE_STEP`` times triangles) times steps at the low and the high end, labelled as estimates; ``estimated_seconds`` is the slow end (the page asks
 before a run above two minutes). ``bound`` refuses, after meshing and before the solve, a run whose record would
 exceed the shell's size, at ``study.time.values``.
 """
@@ -50,10 +50,12 @@ TYPES = (PHYSICS,)
 MAX_TRIANGLES = 20_000
 #: the most instants whose fields a record keeps (the porous adapter's rule)
 MAX_FIELD_INSTANTS = 101
-#: seconds per triangle and time step, one thread: the low and the high end of the estimate (measured 3.3e-6 to
-#: 1.05e-5 on the shipped strip and heated squares from 10 x 10 to 100 x 100 cells; Newton iterations per step vary
-#: with the front)
-SECONDS_PER_TRIANGLE_STEP = (2e-6, 2e-5)
+#: seconds per time step, a part per step and a part per triangle and step, one thread: the low and the high end of
+#: the estimate (fitted 2026-12-23 on the shipped strip, 800 steps, at 800 and 3,200 triangles, 2.2 and 5.0 s, and the
+#: heated square, 100 steps, at 800 and 3,200 triangles, 0.52 and 1.5 s; the high end keeps the 1.05e-5 per triangle
+#: and step measured on heated squares up to 100 x 100 cells; Newton iterations per step vary with the front)
+SECONDS_PER_STEP = (1.5e-3, 2e-3)
+SECONDS_PER_TRIANGLE_STEP = (1.4e-6, 1.05e-5)
 SIDES = ("left", "right", "bottom", "top")
 FRONT = {"field": "liquid_fraction", "value": 0.5, "title": "melt front"}
 REGION_FORM = ("The 2D physics page runs the rectangle form of thermal.phase_change2d (geometry.domain with "
@@ -102,7 +104,7 @@ def check_extra(document) -> dict:
     nx, ny = (int(v) for v in document.si["mesh"]["subdivision_count"])
     count = 2 * nx * ny
     steps = max(len(_times(document)) - 1, 1)
-    low, high = (c * count * steps for c in SECONDS_PER_TRIANGLE_STEP)
+    low, high = ((a + b * count) * steps for a, b in zip(SECONDS_PER_STEP, SECONDS_PER_TRIANGLE_STEP))
     return {"estimated_triangles": count, "estimated_seconds": high, "estimated_seconds_low": low}
 
 

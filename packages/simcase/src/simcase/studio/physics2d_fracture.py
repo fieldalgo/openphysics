@@ -38,6 +38,7 @@ refuses, after meshing and before the solve, a run whose record would exceed the
 from __future__ import annotations
 
 import hashlib
+import math
 
 import numpy as np
 
@@ -107,15 +108,44 @@ def digests(result) -> dict:
 
 # ----------------------------------------------------------------------------- estimates and bounds
 
+def _graded_band(control, features):
+    """``(triangles, area)`` of a control grading the size from ``near`` on a line feature to ``far`` at
+    ``refinement_distance`` (linear in the distance), on both sides of the line: the integral of 4 / h(d)² over the
+    band, 8 L r / (near far), and the band's area 2 r L; None for any other control (then the count is a lower bound)."""
+    name = str((control.get("select") or {}).get("provenance", "")).removesuffix(".line")
+    keys = ("near", "far", "refinement_distance")
+    feature = next((f for f in features if f.get("name") == name and f.get("type") in ("segment", "polyline")), None)
+    if feature is None or not all(k in control for k in keys):
+        return None
+    near, far, r = (float(control[k]) for k in keys)
+    pts = feature["points"]
+    length = sum(math.dist(a, b) for a, b in zip(pts, pts[1:]))
+    if not (0 < near <= far and r > 0 and length > 0):
+        return None
+    graded = 8 * length * r / (near * far) if far > near else 8 * length * r / near ** 2
+    return graded, 2 * r * length
+
+
 def estimated_triangles(document):
-    """``(triangles, lower_bound)``: 4 A / h² of the domain's box; a lower bound when mesh controls refine."""
+    """``(triangles, lower_bound)``: 4 A / h² of the domain's box, with each control that grades the size away from a
+    line (the crack's path) counted over its band (``_graded_band``); a lower bound when another control refines.
+    Measured on the shipped plate: 2,560 estimated, 3,024 meshed."""
     m = document.si.get("mesh") or {}
     size = m.get("element_size")
     if not size:
         return None, False
-    d = next(iter(document.si["geometry"]["components"].values()))["domain"]
+    component = next(iter(document.si["geometry"]["components"].values()))
+    d = component["domain"]
     area = (float(d["xmax"]) - float(d["xmin"])) * (float(d["ymax"]) - float(d["ymin"]))   # SI: square metres
-    return int(round(4 * area / float(size) ** 2)), bool(m.get("controls"))
+    count, lower = 0.0, False
+    for control in m.get("controls") or []:
+        band = _graded_band(control, component.get("features") or [])
+        if band is None:
+            lower = True
+            continue
+        count += band[0]
+        area -= band[1]
+    return int(round(count + 4 * max(area, 0.0) / float(size) ** 2)), lower
 
 
 def seconds_per_iteration(triangles_) -> float:

@@ -325,7 +325,7 @@ def test_l_the_mesh_bound_refuses_before_solving(client):
 def test_l_the_estimate_is_given_before_the_run(client):
     got = _check(client, sheet())
     assert got["estimated_triangles"] == round(4 * 60 * 10 / 0.5 ** 2)
-    assert got["estimated_seconds"] == pytest.approx(physics2d_porous.SECONDS_PER_TRIANGLE[2] * 9600)
+    assert got["estimated_seconds"] == pytest.approx(physics2d_porous.SECONDS_PER_TRIANGLE[2] * 9600 + physics2d_runs.CHILD_SECONDS)
     got = _check(client, rectangle())
     assert got["estimated_triangles"] == 2 * 8 * 4
 
@@ -546,7 +546,9 @@ def test_t_l_the_estimate_is_never_below_the_record(client):
 def test_t_the_estimate_is_given_before_the_run(client):
     got = _check(client, layer())
     assert got["estimated_triangles"] == 2 * 2 * 32
-    assert got["estimated_seconds"] == pytest.approx(physics2d_porous.SECONDS_PER_TRIANGLE_STEP[1] * 128 * 400)
+    # the first solve, then (per step + per triangle and step) x steps, and the child's own seconds
+    assert got["estimated_seconds"] == pytest.approx(physics2d_porous.SECONDS_PER_TRIANGLE[1] * 128 + (
+        physics2d_porous.SECONDS_PER_STEP + physics2d_porous.SECONDS_PER_TRIANGLE_STEP[1] * 128) * 400 + physics2d_runs.CHILD_SECONDS)
 
 
 def test_t_k_the_setters_in_time():

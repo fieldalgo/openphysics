@@ -894,3 +894,13 @@ def test_a_record_of_zeros_draws_without_a_division_by_zero(client):
     line = c.page({"action": "streamlines", "record": zero, "seeds": [[4e-3, 1e-3]]})[0]
     assert line["stopped"] == "stagnation" and line["steps"] == 0
 
+
+
+def test_the_check_adds_the_childs_own_seconds_to_every_estimate():
+    """Every type's estimated seconds (both ends of a range) carry CHILD_SECONDS: reading the document and writing the
+    record, which no solve cost counts (0.10 to 0.18 s on the smallest shipped examples, whose solves take 0.05 s)."""
+    from simcase.studio.physics2d_runs import CHILD_SECONDS, with_child_seconds
+    assert with_child_seconds({"estimated_seconds": 1.0, "estimated_seconds_low": 0.5, "estimated_triangles": 9}) == {
+        "estimated_seconds": 1.0 + CHILD_SECONDS, "estimated_seconds_low": 0.5 + CHILD_SECONDS, "estimated_triangles": 9}
+    assert with_child_seconds({"reynolds": None}) == {"reynolds": None}
+    assert 0.05 <= CHILD_SECONDS <= 0.2
