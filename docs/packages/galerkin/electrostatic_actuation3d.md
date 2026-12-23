@@ -11,6 +11,10 @@ such as the residual stress of a film.
 
 **It does not judge surface ripples.** A solid so soft that they could give way before pull-in is refused, see [Limits](#limits).
 
+**A model cut at planes of symmetry does not see the structure tilt.** `stable` then means stable within that symmetry, and the result says so in
+`symmetry_note`. Check the voltage on the whole structure when it could tilt, twist or bend sideways. The beam below does none of these first: the whole of it has the
+same limit as its quarter.
+
 ```python
 import numpy as np
 from galerkin import Mesh3D, QuadraticMesh3D
@@ -46,6 +50,8 @@ state.travel, state.electric_force                            # over the gap; N 
 - **Stability:** the lowest eigenvalues of the stiffness, with the field and the gap condensed, relative to the solid without a voltage
   (`lowest_stiffness_ratio`). They are 1 without a voltage and reach zero where stability is lost. Lanczos iterations find them, and more
   are asked for as long as all that were found are negative.
+- **Another branch nearby:** a structure that tilts has a second branch beside its curve. A step in which the limit cannot be located is taken back
+  and halved.
 
 ## Inputs
 
@@ -53,13 +59,16 @@ state.travel, state.electric_force                            # over the gap; N 
 - **`ground`**: the tag or tags of the grounded electrode. The whole surface of the solid on the gap is at the voltage.
 - **`prescribed_displacement`**: `{tag: (0 or None, 0 or None, 0 or None)}`, 0 holds the component.
 - **`sliding_boundary`**: tags of gap walls across an axis along which the gap's mesh slides: planes of symmetry. The other walls stay.
-  Charge and force are then those of the part that is modelled.
+  Charge and force are then those of the part that is modelled, and stability is judged only for motions with that symmetry (`symmetry_note`).
 - **`initial_stress`** (Pa, tension positive): a symmetric 3 × 3 matrix. Where it does not balance on the free faces, the solid
   deforms before any voltage is applied. That deformation is solved for and is part of every `displacement` and `travel`, the
   first state at 0 V included. A stress that buckles the solid is refused.
-- **`maximum_travel`**, **`electric_potential`**, **`arc_step`**: as in 2D.
+- **`maximum_travel`**, **`electric_potential`**, **`arc_step`**: as in 2D. The curve ends at a travel of 0.6 by default. A beam that stretches can pull in
+  beyond it (that of T9 at 0.64), and then `pull_in_index` is `None`: raise `maximum_travel`.
 
-`PullInError`, `ActuationConvergenceError` and `SoftSolidError` carry the curve found so far in `path`.
+`PullInError` is raised for a voltage at or above the limit, `SoftSolidError` for a solid that is too soft, and `ActuationConvergenceError` when the curve
+cannot be continued, an iteration for the eigenvalues that does not converge included. Each carries the curve found so far in `path`; it is `None` only when not even
+the state without a voltage was found.
 
 ## Validation
 
@@ -78,14 +87,17 @@ The criteria were registered before the code. Linux, Python 3.12, one thread.
 | T11, lengths 1e-9 to 1 m; a half against the whole | 1e-9; 1e-6 | as registered | met |
 | T12, refusals and stalled iterations | typed errors, no state | as registered | met |
 | T13, injected faults | all caught | ten of ten | met |
-| T14, new fast tests; one run of the beam of T9 | ≤ 30 s; ≤ 15 min | 28 s; 33 s on the mesh of T9 (4,845 nodes), 8.1 min on one with half the element size (35,409 nodes, 6 GB) | met |
+| T14, new fast tests | ≤ 30 s | 28 s when judged; 36 s with the tests added after a review | registered, not met |
+| T14, one run of the beam of T9 | ≤ 15 min | 33 s on the mesh of T9 (4,845 nodes), 8.1 min on one with half the element size (35,409 nodes, 6 GB) | met |
 | T15, a stress out of balance on a free block | its stretch is in the result | equal to 1e-12 | met |
 | T17, layers and beams in the 2D engine, which judges ripples, up to 0.98e-3 of the modulus | pull-in is the limit in each | four of four | met |
 
-- **T14 is the time after a change.** The finer mesh first took 17.8 min, over the gate. Another elimination order (nested dissection) brought it down; the voltage is the same to 1e-11.
+- **T14, the tests.** The registered tests took 28 s. Those for the tilting plate and for a point that is not located came after an independent review and
+  were kept.
+- **T14, the run, is the time after a change.** The finer mesh first took 17.8 min, over the gate. Another elimination order (nested dissection) brought it down; the voltage is the same to 1e-11.
 - **T8, changed after a result.** The first scikit-fem solve took the force from the elements at the surface alone. It agreed within
-  0.4 % on the first mesh, by chance: on finer ones it was 0.9 and 1.0 % off. At a sharp edge that force stays about 1.1 % low on
-  every mesh tried. The reference now uses the force of the whole gap; the criterion is the registered one.
+  0.4 % on the first mesh, by chance: on finer ones it was 0.9 and 1.0 % off. At a sharp edge that force converges very slowly:
+  about as the cube root of the element size. It was 1 to 4 % low on the meshes tried. The reference now uses the force of the whole gap; the criterion is the registered one.
 - **T9** compares with a computation, not a measurement: R. C. Batra, M. Porfiri, D. Spinello, J. Sound Vib. 309 (2008) 600–612, tables 4 to 6,
   whose own error is not given. Clamped beam 25 × 0.25 × 0.5 µm, gap 1 µm. Halving the elements moves the voltage by 0.10 % (211.01 V without a stress).
 
@@ -95,6 +107,8 @@ The criteria were registered before the code. Linux, Python 3.12, one thread.
   narrowest gap a state can have, exceeds 1e-3 of Young's modulus before a limit is found. Below it, a wave much shorter than the solid is
   thick loses at most 0.4 % of its stiffness to the field: the two balance at 1/(4 (1 − ν²)), at least 0.25, of the modulus.
   This holds for a smooth surface under small strain. **At a sharp edge the field is singular and nothing rules ripples out.**
+- **Planes of symmetry hide other motions.** A silicon plate of 12 × 12 × 2 µm on a post of 2 × 2 × 6 µm, 1 µm above the ground, tilts at 1299 V. A quarter of it is stable
+  up to the end of its curve at about 3200 V.
 - Motions that the mesh does not resolve are not found. Compare two meshes.
 - The solid must be a conductor of one material. No contact after pull-in, no dynamics, no stress that varies through the
   thickness (which curls a cantilever), no curved elements, no layered or deformable dielectric.
