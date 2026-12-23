@@ -1,0 +1,136 @@
+{
+ "openphysics": "0.3",
+ "name": "A motor on a bracket, stayed by a spring",
+ "geometry": {
+  "version": 1,
+  "components": {
+   "bracket": {
+    "dimension": "3d",
+    "length_unit": "mm",
+    "domain": {
+     "xmin": 0,
+     "xmax": 60,
+     "ymin": 0,
+     "ymax": 40,
+     "zmin": 0,
+     "zmax": 50
+    },
+    "background": {
+     "material": null
+    },
+    "features": [
+     {
+      "name": "foot",
+      "type": "box",
+      "xmin": 0,
+      "xmax": 60,
+      "ymin": 0,
+      "ymax": 40,
+      "zmin": 0,
+      "zmax": 6,
+      "material": "steel"
+     },
+     {
+      "name": "wall",
+      "type": "box",
+      "xmin": 0,
+      "xmax": 6,
+      "ymin": 0,
+      "ymax": 40,
+      "zmin": 6,
+      "zmax": 50,
+      "material": "steel"
+     },
+     {
+      "name": "pad",
+      "type": "box",
+      "xmin": 6,
+      "xmax": 9,
+      "ymin": 10,
+      "ymax": 30,
+      "zmin": 20,
+      "zmax": 40,
+      "material": "steel"
+     }
+    ]
+   }
+  }
+ },
+ "materials": {
+  "steel": {
+   "youngs_modulus": "210 GPa",
+   "poisson_ratio": 0.3,
+   "mass_density": "7850 kg/m^3"
+  }
+ },
+ "physics": {
+  "vibration": {
+   "type": "mechanics.modes3d",
+   "supports": {
+    "foot.z0": "fixed"
+   },
+   "mode_count": 4,
+   "connections": {
+    "links": {
+     "motor": {
+      "type": "rigid",
+      "boundaries": [
+       "pad.x1"
+      ],
+      "position": [
+       "30 mm",
+       "20 mm",
+       "30 mm"
+      ]
+     }
+    },
+    "springs": {
+     "stay": {
+      "between": [
+       "motor",
+       "ground"
+      ],
+      "translational_spring_stiffness": [
+       "0 N/mm",
+       "200 N/mm",
+       "0 N/mm"
+      ],
+      "position": [
+       "60 mm",
+       "20 mm",
+       "30 mm"
+      ]
+     }
+    },
+    "point_masses": {
+     "motor": {
+      "mass": "0.8 kg",
+      "rotational_inertia": {
+       "unit": "kg m^2",
+       "values": [
+        [
+         0.0002,
+         0,
+         0
+        ],
+        [
+         0,
+         0.0003,
+         0
+        ],
+        [
+         0,
+         0,
+         0.0003
+        ]
+       ]
+      }
+     }
+    }
+   }
+  }
+ },
+ "mesh": {
+  "element_size": "5 mm"
+ }
+}

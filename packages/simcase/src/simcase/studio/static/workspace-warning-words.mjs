@@ -20,6 +20,7 @@ export const KOREAN=Object.freeze({
  "W-GAUGE-ATMOSPHERIC":"게이지 압력이 대기압에 가까움.",
  "W-GEOMETRY-SCALE":"형상 축척이 이상해 보임.",
  "W-ITERATION-LIMIT":"최적화가 수렴하기 전에 반복 한도에서 멈춤. 결과는 최적해가 아님.",
+ "W-JOINT-OPENS":"붙여서 푼 두 부품의 이음에 인장인 곳이 있음. 실제로는 그곳이 벌어지는데 이 풀이에는 접촉이 없음.",
  "W-LAMINAR-LIMIT":"관이나 채널의 레이놀즈 수가 층류 범위를 넘어, 층류 답이 실제 압력 손실이 아닐 수 있음.",
  "W-LARGE-STATIC-DEFORMATION":"도는 물체의 정적 변형이 고른 풀이 방식이 가정한 범위보다 큼.",
  "W-LIBRARY-RATIO":"재정의 값이 라이브러리 기준과 크게 다르거나 뒤바뀐 듯함.",
