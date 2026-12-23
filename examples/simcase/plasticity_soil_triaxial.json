@@ -1,0 +1,95 @@
+{
+  "openphysics": "0.3",
+  "name": "Triaxial test of a soil: confining pressure, then axial compression (Drucker-Prager)",
+  "geometry": {
+    "version": 1,
+    "components": {
+      "sample": {
+        "dimension": "3d",
+        "length_unit": "mm",
+        "domain": {
+          "xmin": 0,
+          "xmax": 25,
+          "ymin": 0,
+          "ymax": 25,
+          "zmin": 0,
+          "zmax": 100
+        },
+        "background": {
+          "material": null
+        },
+        "features": [
+          {
+            "name": "sample",
+            "type": "layers",
+            "z0": 0,
+            "layers": [
+              {
+                "name": "soil",
+                "thickness": 100,
+                "material": "soil"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  "materials": {
+    "soil": {
+      "youngs_modulus": "50 MPa",
+      "poisson_ratio": 0.3,
+      "friction_angle": "30 deg",
+      "dilation_angle": "10 deg",
+      "cohesion": "10 kPa"
+    }
+  },
+  "physics": {
+    "triaxial": {
+      "type": "mechanics.plasticity3d",
+      "model": {
+        "type": "drucker_prager",
+        "cone": "compression"
+      },
+      "supports": {
+        "left": "roller",
+        "bottom": "roller",
+        "z0": "roller"
+      },
+      "load_cases": {
+        "confinement": {
+          "gauge_pressure": {
+            "right": "100 kPa",
+            "top": "100 kPa"
+          },
+          "load_factors": {
+            "values": [
+              1,
+              1,
+              1,
+              1
+            ]
+          }
+        },
+        "compression": {
+          "prescribed_displacement": {
+            "z1": {
+              "z": "-1.5 mm"
+            }
+          },
+          "load_factors": {
+            "values": [
+              0,
+              0.3,
+              0.6,
+              1
+            ]
+          }
+        }
+      }
+    }
+  },
+  "mesh": {
+    "element_size": "12.5 mm"
+  }
+}

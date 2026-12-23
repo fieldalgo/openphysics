@@ -80,6 +80,8 @@ def material_summary(materials: dict) -> dict:
                 out[m][key] = complex_value(v, key)
             elif key == "orthotropic":
                 out[m][key] = {k: tagged_array(x, k) for k, x in v.items()}         # three values each, on a 3D solid
+            elif key == "back_stresses":
+                out[m][key] = [{k: value_object(x, f"back_stress_{k}") for k, x in item.items()} for item in v]
             else:
                 out[m][key] = copy.deepcopy(v)
     return out

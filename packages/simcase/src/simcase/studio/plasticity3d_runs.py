@@ -15,6 +15,7 @@ The kind's answers module (``run_kinds.RunKind.answers``); the shared parts are 
 - Fields: the structure fields, ``equivalent_plastic_strain`` (dimensionless, per tetrahedron) and
   ``plastic_strain_xx`` ... ``_xz`` (per tetrahedron). The record keeps ``displacement``,
   ``von_mises_stress`` and ``equivalent_plastic_strain`` at the end of the path.
+- The Chaboche and Drucker-Prager models and ``load_cases`` are refused by name (``read``).
 """
 
 from __future__ import annotations
@@ -45,7 +46,20 @@ NO_TEMPERATURE = "a plasticity run has no temperature"
 EXPORTS = ()
 NO_SUCH_EXPORT = "no such export: cut.csv, surface.csv or run.json"
 
-read = common.read
+#: the keys of a document Studio has no form and no payload for yet
+NOT_WIRED = "Studio runs J2 plasticity along one load path; run the document with simcase.run or `simcase run`"
+
+
+def read(doc: dict, refused) -> None:
+    """``nonlinear3d_runs.read``, then the refusal of another model and of load cases, by name."""
+    common.read(doc, refused)
+    (name, entry), = doc["physics"].items()
+    if entry.get("load_cases") is not None:
+        raise refused(400, f"physics.{name}.load_cases: {NOT_WIRED}", code="E-CONTRACT", path=f"physics.{name}.load_cases")
+    if entry.get("model") is not None and entry["model"]["type"] != "j2":
+        raise refused(400, f"physics.{name}.model: {NOT_WIRED}", code="E-CONTRACT", path=f"physics.{name}.model")
+
+
 check_on_mesh = common.checker("check_plasticity3d")
 studio_words = common.studio_words
 at_step = common.at_step
