@@ -519,6 +519,18 @@ export function korean(source) {
   return translation === undefined ? source : source.replace(key, () => translation);
 }
 
+/** Teach the language switch a page module's words: {key: English} and {key: Korean} with the same keys. A {name} stands
+ * for any text and is carried over; a text that already has its Korean keeps it. */
+export function addWords(en, ko) {
+  for (const [key, text] of Object.entries(en)) {
+    const names = [...text.matchAll(/\{(\w+)\}/g)].map(m => m[1]);
+    if (!names.length) { if (!labels.has(text)) labels.set(text, ko[key]); continue; }
+    const escaped = text.split(/\{\w+\}/).map(part => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+    patterns.push([new RegExp(`^${escaped.join('(.+?)')}$`), (_, ...found) =>
+      ko[key].replace(/\{(\w+)\}/g, (_match, name) => { const value = found[names.indexOf(name)]; return labels.get(value) ?? value; })]);
+  }
+}
+
 // ---- CAD version 5 refusals and sketch diagnostics ------------------------------------------------
 // Both languages are written from the refusal's stable code, its params and its path (contract
 // cad_document_v5.md sections 5 and 11), never from the worker's English sentence. Each function
