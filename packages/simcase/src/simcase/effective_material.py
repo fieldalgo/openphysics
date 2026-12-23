@@ -438,12 +438,15 @@ def _thermal_part(entry, held, thermal, k, summary, where):
 
 def _taken(tree, material):
     """``(material, None)``, or without a ``thermal_conductivity`` of three values that no physics type of ``tree`` reads,
-    and why."""
-    from .slots import MATERIAL_LISTS
+    and why. A document none of whose types reads an ``orthotropic`` record is refused one."""
+    from .slots import MATERIAL_LISTS, ORTHOTROPIC_TYPES
     values = material.get("thermal_conductivity")
     physics = tree.get("physics")
     types = {p.get("type") for p in physics.values() if isinstance(p, dict)} if isinstance(physics, dict) else set()
     types = {t for t in types if isinstance(t, str)}
+    if "orthotropic" in material and types and not types & set(ORTHOTROPIC_TYPES):
+        raise HomogenizedMaterialError(f"a document of {', '.join(sorted(types))} does not read the cell's orthotropic "
+                                       f"stiffness; it is read by {', '.join(ORTHOTROPIC_TYPES)}")
     if not isinstance(values, list) or not types or types & set(MATERIAL_LISTS["thermal_conductivity"]["list_types"]):
         return material, None
     try:
@@ -469,7 +472,8 @@ def _taken(tree, material):
 
 def add_material(tree, name, material) -> tuple:
     """``(document, omitted)``: a copy of the authored 0.3 document ``tree`` with ``material`` as ``materials.<name>``, and
-    why its conductivity was left out, or None. A name in use is refused."""
+    why its conductivity was left out, or None. A name in use, and an ``orthotropic`` record the document's types do not
+    read, are refused."""
     if not isinstance(tree, dict) or tree.get("openphysics") != "0.3":
         raise HomogenizedMaterialError("the material goes into a format 0.3 document (\"openphysics\": \"0.3\")")
     materials = tree.get("materials", {})

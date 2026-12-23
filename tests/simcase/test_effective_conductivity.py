@@ -31,7 +31,7 @@ from galerkin.mesh3d import box_mesh
 
 from simcase import Document, DocumentError, HomogenizedMaterialError, cli, homogenized_material
 from simcase import effective_material as effective
-from simcase.slots import MATERIAL_LISTS
+from simcase.slots import MATERIAL_LISTS, ORTHOTROPIC_TYPES
 
 EXAMPLES = Path(__file__).resolve().parents[2] / "examples" / "simcase"
 ONE_THREE = MATERIAL_LISTS["thermal_conductivity"]["list_types"]
@@ -226,11 +226,8 @@ ONE_VALUE = {"acoustics.pressure3d", "em.induction_heating3d", "joule.steady3d",
              "mechanics.transient_thermoelastic3d", "thermoelectric.steady3d", "thermoelectric.transient3d"}
 
 
-READ_THE_RECORD = {"mechanics.shell3d", "mechanics.elasticity3d", "mechanics.hygrothermal3d"}
-
-
 def test_hk8_every_type_that_reads_one_value_is_tried():
-    assert ONE_VALUE | READ_THE_RECORD - {"mechanics.hygrothermal3d"} <= set(OTHERS)
+    assert ONE_VALUE | {"mechanics.shell3d", "mechanics.elasticity3d"} <= set(OTHERS)
 
 
 @pytest.mark.parametrize("physics_type", sorted(OTHERS))
@@ -238,6 +235,15 @@ def test_hk8_a_document_that_reads_one_value(physics_type, tmp_path, capsys):
     k = np.diag([ALONG, ALONG, ACROSS])
     found = homogenized_material(et.Result(et.PLY, ALPHA, k))
     model = OTHERS[physics_type]
+    if physics_type not in ORTHOTROPIC_TYPES:           # refused as a whole, before anything is written
+        with pytest.raises(HomogenizedMaterialError) as refused:
+            effective.add_material(model, "board", found.material)
+        assert str(refused.value) == (f"a document of {physics_type} does not read the cell's orthotropic stiffness; it is "
+                                      f"read by {', '.join(ORTHOTROPIC_TYPES)}")
+        with pytest.raises(DocumentError, match="orthotropic is read by"):                        # as its reader would
+            Document.from_dict({**model, "materials": {**model.get("materials", {}), "board": found.material}}).validate()
+        check_one_value(model, physics_type, k)
+        return
     doc, omitted = effective.add_material(model, "board", found.material)
     entry = doc["materials"].pop("board")
     assert doc == {**model, "materials": model.get("materials", {})}                # its own materials as they were
@@ -246,14 +252,12 @@ def test_hk8_a_document_that_reads_one_value(physics_type, tmp_path, capsys):
     assert f"principal values are {ACROSS:.6g}, {ALONG:.6g}, {ALONG:.6g} W/(m K)" in omitted
     assert "and a material takes one number (the limit is 1 %); give it yourself where a document needs it" in omitted
     assert f"Along x, y, z they are {ALONG:.6g}, {ALONG:.6g}, {ACROSS:.6g}; {physics_type} does not read" in omitted
-    # registered: the written document is valid or refused for the missing conductivity. Not met: a type that does not read
-    # the orthotropic record refuses the entry for that, as it did before there were three values
-    written = {**model, "materials": {**model.get("materials", {}), "board": entry}}
-    if physics_type in READ_THE_RECORD:
-        Document.from_dict(written).validate()
-    else:
-        with pytest.raises(DocumentError, match="materials.board.orthotropic: orthotropic is read by .* only"):
-            Document.from_dict(written).validate()
+    Document.from_dict({**model, "materials": {**model.get("materials", {}), "board": entry}}).validate()
+    check_one_value(model, physics_type, k)
+
+
+def check_one_value(model, physics_type, k):
+    """What a conductivity result alone gives the document ``model``: one value, and no three."""
     with pytest.raises(HomogenizedMaterialError, match=f"A document of {physics_type} takes one thermal_conductivity"):
         effective.add_material(model, "board", homogenized_material(em.Result(k, em.CONDUCTIVITY)).material)
     one = homogenized_material(em.Result(2 * np.eye(3), em.CONDUCTIVITY)).material
@@ -262,12 +266,17 @@ def test_hk8_a_document_that_reads_one_value(physics_type, tmp_path, capsys):
 
 def test_hk8_the_command_line_says_so(tmp_path, capsys):
     et.solve(et.cell()).save(tmp_path / "cell")
-    (tmp_path / "model.json").write_text(json.dumps(OTHERS["thermoelectric.steady3d"]), encoding="utf-8")
+    (tmp_path / "model.json").write_text(json.dumps(OTHERS["mechanics.elasticity3d"]), encoding="utf-8")
     et.simcase("material", tmp_path / "cell", "--into", tmp_path / "model.json", "--name", "board", "-o", tmp_path / "out.json")
     said = capsys.readouterr()
     assert "note: thermal_conductivity is left out: its principal values are" in said.err
     assert "thermal_conductivity is left out" in said.out
     assert "thermal_conductivity" not in json.loads((tmp_path / "out.json").read_text(encoding="utf-8"))["materials"]["board"]
+    (tmp_path / "model.json").write_text(json.dumps(OTHERS["thermoelectric.steady3d"]), encoding="utf-8")
+    assert cli.main(["material", str(tmp_path / "cell"), "--into", str(tmp_path / "model.json"), "--name", "board", "-o",
+                     str(tmp_path / "none.json")]) == 2
+    assert "does not read the cell's orthotropic stiffness" in capsys.readouterr().err
+    assert not (tmp_path / "none.json").exists()
     et.simcase("material", tmp_path / "cell")
     said = capsys.readouterr()
     assert said.err == "" and isinstance(json.loads(said.out)["thermal_conductivity"], list)
@@ -275,7 +284,9 @@ def test_hk8_the_command_line_says_so(tmp_path, capsys):
 
 @pytest.mark.parametrize("physics_type", ONE_THREE)
 def test_the_listed_types_take_the_three_values(physics_type):
-    entry = homogenized_material(et.Result(et.PLY, ALPHA, np.diag([ALONG, ALONG, ACROSS]))).material
+    k = np.diag([ALONG, ALONG, ACROSS])                                 # the heat types read no stiffness
+    cell = et.Result(et.PLY, ALPHA, k) if physics_type in ORTHOTROPIC_TYPES else em.Result(k, em.CONDUCTIVITY)
+    entry = homogenized_material(cell).material
     tree = {"openphysics": "0.3", "physics": {"p": {"type": physics_type}}}
     assert effective.add_material(tree, "board", entry) == ({**tree, "materials": {"board": entry}}, None)
     mixed = copy.deepcopy(tree)
