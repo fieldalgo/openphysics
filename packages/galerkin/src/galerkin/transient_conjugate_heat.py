@@ -12,10 +12,15 @@ rho_c (J/(m^3 K), > 0 in every region: a solid stores heat in time) are constant
 
 - The velocity is a steady flow result (``galerkin.stokes`` / ``galerkin.navier_stokes``, on the mesh or a sub-mesh
   of it, frozen), a (N + E, 2) P2 array, a constant 2-vector, a callable (x, y) -> (..., 2) (frozen), or a callable
-  (x, y, t) -> (..., 2) evaluated at every stage time. A transient flow result is not taken in this version.
+  (x, y, t) -> (..., 2) evaluated at every stage time, or a TransientNavierStokesResult interpolated linearly in time
+  (its stored times are breakpoints).
 - Loads may depend on time: a prescribed temperature value, an inward heat flux, a convection coefficient or its
   ambient temperature may each be a callable of t; the heat source density may be a callback of the (Q, 2)
   positions or of (positions, t).
+  Every candidate step is checked by the time-data probe (``galerkin._time_data``): a step whose stage times do not
+  resolve a callable of time is cut (adaptive) or warned of at the end of the run (fixed). ``time_step_limit`` bounds
+  the steps (by default ``MAX_STEP_SHARE`` of each output interval, adaptive), and no step crosses a time of
+  ``breakpoint_times``.
 - Time integration: TR-BDF2 (gamma = 2 - sqrt 2, L-stable, second order) with fixed steps (one per output interval)
   or error-controlled ones that land on every output time; or backward Euler with fixed steps
   (``time_integration="backward_euler"``, first order, the scheme of ``galerkin.transient_heat``).
@@ -53,14 +58,17 @@ from ._conjugate_heat_common import (EDGE_POINTS as _EDGE_POINTS, EDGE_WEIGHTS a
                                      per_triangle as _per_triangle, prescribed_temperatures as _prescribed,
                                      source_values as _source, tag_edges as _tag_edges, supg_tau as _tau,
                                      velocity_values as _velocity, from_flow_result as _from_flow_result,
+                                     local_points as _local_points,
                                      advected_regions as _advected_regions,
                                      advected_regions_message as _advected_regions_message,
                                      on_a_submesh as _on_a_submesh,
                                      refuse_overlapping_loads as _refuse_overlapping_loads)
 from .conjugate_heat import AdvectedRegionsWarning
+from . import _time_data
+from ._time_data import LoadResolutionWarning
 
-__all__ = ["ExcursionWarning", "HeatCapacityRangeWarning", "LoadResolutionWarning", "TransientConjugateHeatResult",
-           "solve_transient_conjugate_heat"]
+__all__ = ["ExcursionWarning", "HeatCapacityRangeWarning", "LoadResolutionWarning", "MAX_STEP_SHARE",
+           "TransientConjugateHeatResult", "solve_transient_conjugate_heat"]
 
 GAMMA = 2.0 - np.sqrt(2.0)
 _W0 = 0.5 - 1.0 / (6.0 * GAMMA)
@@ -68,6 +76,18 @@ _WG = 1.0 / (6.0 * GAMMA * (1.0 - GAMMA))
 _W1 = (1.0 / 3.0 - GAMMA / 2.0) / (1.0 - GAMMA)
 _A1 = 1.0 / (GAMMA * (2.0 - GAMMA))
 _A0 = (1.0 - GAMMA) ** 2 / (GAMMA * (2.0 - GAMMA))
+# the scheme's own quadrature of a time-dependent datum over a step, which the time-data probe compares with its
+# samples: TR-BDF2's stage times 0, gamma, 1 (shares of the step) with the weights its step balance gives the data
+# there (they sum to 1); backward Euler's end of the step with weight 1
+_TR_SHARES = np.array([0.0, GAMMA, 1.0])
+_TR_WEIGHTS = np.array([_A1 * GAMMA / 2, _A1 * GAMMA / 2, GAMMA / 2])
+_BE_SHARES = np.array([1.0])
+_BE_WEIGHTS = np.array([1.0])
+#: the default bound of an adaptive step, as a share of the output interval it lies in: near equilibrium the error
+#: estimate is 0 and the steps grew past a load pulse between two stages
+MAX_STEP_SHARE = 1.0 / 8.0
+#: where a step's data are evaluated at a breakpoint: this share of the step inside it (the one-sided limit)
+_ONE_SIDED = 1e-9
 #: an excursion above this share of the data's range warns (amendment 1)
 EXCURSION_LIMIT = 1e-2
 #: rho_c outside this range (J/(m^3 K)) warns: gases near 1 atm ~1.2e3, water 4.2e6, metals 2e6 to 4e6
@@ -83,17 +103,6 @@ _TOTALS = ("stored_heat_per_depth", "generated_heat_per_depth", "reaction_heat_p
 class ExcursionWarning(UserWarning):
     """The temperature leaves the data's range by more than ``EXCURSION_LIMIT`` of it (an overshoot of a coarse mesh
     or of P2 at a sharp front)."""
-
-
-#: fractions of an accepted step at which a load given as a function of time is sampled
-LOAD_SAMPLES = (0.125, 0.375, 0.625, 0.875)
-#: a sample outside the values the step saw by more than this share of the load's scale warns
-LOAD_CHANGE_LIMIT = 1e-2
-
-
-class LoadResolutionWarning(UserWarning):
-    """A load given as a function of time changes inside an accepted step by more than the step saw (a pulse
-    between its stages): give ``time_step`` shorter than the pulse."""
 
 
 class HeatCapacityRangeWarning(UserWarning):
@@ -116,8 +125,10 @@ class TransientConjugateHeatResult(ResultSurface):
     the prescribed values at time[0] (the prescribed dofs take the latter; the free ones are kept as given). The run
     totals (J/m) are each rate summed with the step sizes: stored_heat_per_depth, generated_heat_per_depth,
     reaction_heat_per_depth, outward_prescribed_heat_per_depth, outward_convective_heat_per_depth,
-    advective_heat_per_depth and balance_closure_heat_per_depth. accepted_steps, rejected_steps (adaptive steps);
-    factorization_count: the sparse LU factorizations made.
+    advective_heat_per_depth and balance_closure_heat_per_depth. accepted_steps, rejected_steps (adaptive steps;
+    they include the probe_cut_steps, the steps the time-data probe cut); time_step_limit (K,) s, the bound of the
+    steps in each output interval (a fixed run without time_step_limit: the interval); factorization_count: the
+    sparse LU factorizations made.
     """
 
     time: np.ndarray
@@ -145,12 +156,14 @@ class TransientConjugateHeatResult(ResultSurface):
     balance_closure_heat_per_depth: float
     accepted_steps: int
     rejected_steps: int
+    probe_cut_steps: int
+    time_step_limit: np.ndarray
     factorization_count: int
 
     coordinate_system = "cartesian"
     BASIS = "planar"
     UNITS = MappingProxyType({
-        "time": "s", "temperature": "K", "step_size": "s", "temperature_excursion": "K",
+        "time": "s", "temperature": "K", "step_size": "s", "time_step_limit": "s", "temperature_excursion": "K",
         "initial_prescribed_mismatch": "K", **{name: "J/m" for name in _TOTALS},
         **{name: "W/m" for name in (
             "heat_storage_rate_per_depth", "generated_heat_rate_per_depth", "reaction_heat_rate_per_depth",
@@ -198,9 +211,31 @@ def _of_time(value, label):
 
         def at(t):
             return finite_scalar(value(float(t)), label)
+        at.raw = value
         return at, True
     v = finite_scalar(value, label)
     return (lambda t: v), False
+
+
+def _scalar_datum(at, t):
+    """A load of time as the probe reads it, a (1,) array at ``t``: the user's value as given, so that one that is not
+    finite reaches the probe (which names the datum and the time); anything that is not a real number is read through
+    the engine's own check (and refused there)."""
+    raw = getattr(at, "raw", None)
+    if raw is not None:
+        value = raw(float(t))
+        if np.ndim(value) == 0 and isinstance(value, (int, float, np.integer, np.floating)) and \
+                not isinstance(value, (bool, np.bool_)):
+            return np.array([float(value)])
+    return np.array([at(t)])
+
+
+def _level(v, start):
+    """A level datum relative to its value at the run's start: the probe judges a level by its range, which a shift
+    does not change, and a constant then reads exactly 0 (not a rounding of its absolute value, judged against a range
+    of 0)."""
+    v0 = v(start)
+    return lambda t: v(t) - v0
 
 
 class _System:
@@ -209,7 +244,8 @@ class _System:
     def __init__(self, mesh, k_value, rho_c_value, velocity, prescribed, heat_source, flux, convection, order,
                  stabilization, start=0.0):
         self.start = float(start)          # the run's first time: the loads' checks are made there
-        p, t, _area, _boundary, components, labels = triangle_geometry(mesh)
+        p, t, area_, _boundary, components, labels = triangle_geometry(mesh)
+        self.area = np.asarray(area_, dtype=float)
         self.p, self.t, self.order, self.supg = p, t, order, stabilization == "supg"
         space = _p2.space(mesh)
         self.space = space
@@ -256,6 +292,7 @@ class _System:
             if len(moved) > 1:
                 warnings.warn(_advected_regions_message(moved), AdvectedRegionsWarning, stacklevel=3)
         self._u_cache = {}
+        self._local_points = _local_points(p, t)
         # boundary pieces
         exterior_local = _exterior_mask(t)
         tri_index, local_index = np.nonzero(exterior_local)
@@ -320,6 +357,7 @@ class _System:
     def _read_fluxes(self, flux):
         out = []
         self.flux_of_time = []
+        self.flux_rows = []
         if flux is None:
             return out
         if not isinstance(flux, Mapping):
@@ -330,6 +368,7 @@ class _System:
             q_of, timed = _of_time(value, f"inward_heat_flux[{tag!r}]")
             self.flux_of_time.append(timed)
             rows = self.tag_edges(tag, "inward_heat_flux")
+            self.flux_rows.append((tag, rows))
             shape = self.lengths(rows)[:, None] * (_EDGE_WEIGHTS @ self.edge_shape)[None, :]
             out.append((self.edge_dofs(rows), shape, q_of))
         return out
@@ -337,6 +376,7 @@ class _System:
     def _read_convection(self, convection):
         out = []
         self.convection_of_time = []
+        self.convection_tags = []
         if convection is None:
             return out
         if not isinstance(convection, Mapping):
@@ -347,6 +387,7 @@ class _System:
             h_of, h_timed = _of_time(pair[0], f"convection[{tag!r}] heat_transfer_coefficient")
             amb_of, amb_timed = _of_time(pair[1], f"convection[{tag!r}] ambient_temperature")
             self.convection_of_time.append(h_timed or amb_timed)
+            self.convection_tags.append((tag, amb_timed))
             if h_of(self.start) < 0:
                 raise ValueError(f"convection[{tag!r}] heat_transfer_coefficient must be >= 0")
             rows = self.tag_edges(tag, "convection")
@@ -358,6 +399,7 @@ class _System:
             raise ValueError("prescribed_temperature must map boundary tags or dof indices to temperatures in K")
         read = {key: _of_time(value, "prescribed_temperature value") for key, value in prescribed.items()}
         self.prescribed_of_time = any(timed for _f, timed in read.values())
+        self.prescribed_timed = [key for key, (_f, timed) in read.items() if timed]
         return {key: f for key, (f, _timed) in read.items()}
 
     def fixed_values(self, time):
@@ -365,22 +407,83 @@ class _System:
         return _prescribed(self.mesh, values, self.order, self.space, self.n_dof, self.exterior_oriented[:, :2],
                            self.tag_edges)
 
-    def timed_loads(self):
-        """[(name, f)] of the loads given as functions of time, each f(t) an array of values."""
-        out = []
-        if self.prescribed_of_time:
-            out.append(("prescribed_temperature", lambda t: np.array(list(self.fixed_values(t).values()), float)))
-        for (rows, dofs, h_of, h_timed, amb_of), timed in zip(self._convection, self.convection_of_time):
-            if timed:
-                out.append(("convection", lambda t, h=h_of, a=amb_of: np.array([h(t), a(t)])))
-        for (dofs, shape, q_of), timed in zip(self.fluxes, self.flux_of_time):
-            if timed:
-                out.append(("inward_heat_flux", lambda t, q=q_of: np.array([q(t)])))
+    def time_probe(self, temperature_tolerance, fixed=False):
+        """The time-data probe of the run (``_time_data``): every load given as a callable of time, reduced to its
+        values at its own points. Rate data: the source (at the quadrature points, grouped per mesh region), each
+        flux, each convection coefficient and a velocity callable (at the P2 points of the triangles it moves,
+        grouped per region); level data: each convection ambient and the prescribed temperatures (one group per
+        key). Numbers, arrays, frozen velocities and flow results are not probed: a transient flow result's stored
+        times are breakpoints instead.
+
+        A source's tolerance is the heat per volume that changes the temperature of the region of least rho_c by
+        ``temperature_tolerance`` over a step, rho_c atol; a flux's that heat over the smallest lumped share of an
+        edge's triangle, rho_c A / (1.5 L) atol (A the triangle's area, L the edge's length); the other data have
+        none."""
+        data, groups, tolerance = {}, {}, {}
+        regions = None if getattr(self.mesh, "regions", None) is None else np.asarray(self.mesh.regions, dtype=int)
+        start = self.start
         if self.source_of_time:
-            f = self._source
-            out.append(("heat_source_density", lambda t: np.asarray(
-                _source(self.mesh, lambda x: f(x, float(t)), self.points), float).ravel()))
-        return out
+            name = "heat_source_density"
+            data[name] = (_time_data.RATE, self._raw_source)
+            tolerance[name] = float(np.min(self.rho_c)) * temperature_tolerance
+            if regions is not None:
+                groups[name] = regions[:, None]
+        for (dofs, shape, q_of), timed, (tag, rows) in zip(self.fluxes, self.flux_of_time, self.flux_rows):
+            if timed:
+                name = f"inward_heat_flux[{tag!r}]"
+                data[name] = (_time_data.RATE, lambda t, q=q_of: _scalar_datum(q, t))
+                share = self.rho_c[rows[:, 2]] * self.area[rows[:, 2]] / (1.5 * self.lengths(rows))
+                tolerance[name] = float(np.min(share)) * temperature_tolerance
+        for (rows, dofs, h_of, h_timed, amb_of), (tag, amb_timed) in zip(self._convection, self.convection_tags):
+            if h_timed:
+                data[f"convection[{tag!r}] heat_transfer_coefficient"] = (
+                    _time_data.RATE, lambda t, h=h_of: _scalar_datum(h, t))
+            if amb_timed:
+                data[f"convection[{tag!r}] ambient_temperature"] = (
+                    _time_data.LEVEL, _level(lambda t, a=amb_of: _scalar_datum(a, t), start))
+        if self.prescribed_timed:
+            keys = self.prescribed_timed
+            name = "prescribed_temperature" if len(keys) > 1 else f"prescribed_temperature[{keys[0]!r}]"
+            data[name] = (_time_data.LEVEL, _level(lambda t: np.concatenate(
+                [_scalar_datum(self._prescribed[k], t) for k in keys]), start))
+            groups[name] = np.arange(len(keys))
+        for i, (mask, kind, value) in enumerate(self._sources):
+            if kind != "callable":
+                continue
+            label = self._source_labels[i]
+            data[label] = (_time_data.RATE, lambda t, v=value, m=mask: self._raw_velocity(v, t, m))
+            if regions is not None:
+                groups[label] = (regions if mask is None else regions[mask])[:, None, None]
+        return _time_data.DataProbe(data, groups=groups, tolerance=tolerance, fixed=fixed)
+
+    def _raw_source(self, t):
+        """The source callback's values (T, Q) at ``t`` as given (a value that is not finite reaches the probe)."""
+        shape = self.points.shape[:2]
+        raw = self._source(readonly_copy(self.points.reshape(-1, 2)), float(t))
+        array = None if is_live(raw) else np.asarray(raw)
+        if array is not None and array.dtype.kind in "iuf" and array.shape == (shape[0] * shape[1],):
+            return array.astype(float).reshape(shape)
+        return np.asarray(_source(self.mesh, lambda x: self._source(x, float(t)), self.points), float)
+
+    def _raw_velocity(self, f, t, mask):
+        """A velocity callable's values (T, 6, 2) at ``t`` as given, on the triangles of ``mask`` (all with None)."""
+        points = self._local_points
+        raw = f(readonly_copy(points[..., 0]), readonly_copy(points[..., 1]), float(t))
+        array = None if is_live(raw) else np.asarray(raw)
+        if array is not None and array.dtype.kind in "iuf":
+            try:
+                values = np.broadcast_to(array.astype(float), points.shape)
+            except ValueError:
+                values = None
+            if values is not None:
+                return values if mask is None else values[mask]
+        values = self._source_at("callable", f, t)
+        return values if mask is None else values[mask]
+
+    def flow_times(self):
+        """The stored times of the transient flow results among the velocities (breakpoints of the run)."""
+        out = [data[0] for _mask, kind, data in self._sources if kind == "flow"]
+        return np.concatenate(out) if out else np.zeros(0)
 
     def data_range(self, times, initial):
         values = list(np.asarray(initial).ravel())
@@ -395,6 +498,7 @@ class _System:
     def _read_velocity(self, velocity):
         """[(triangle mask or None, kind, data)]: kind "frozen" (data (T, 6, 2)), "callable" (data f(x, y, t)) or
         "flow" (data (times, snapshots, local values cache))."""
+        self._source_labels = []
         if isinstance(velocity, Mapping):
             names = list(self.mesh.region_names or [])
             if not velocity:
@@ -406,7 +510,9 @@ class _System:
                                      f"(regions: {names})")
                 mask = np.asarray(self.mesh.regions) == names.index(name)
                 out.append((mask,) + self._one_source(value, f"prescribed_velocity[{name!r}]"))
+                self._source_labels.append(f"prescribed_velocity[{name!r}]")
             return out
+        self._source_labels.append("prescribed_velocity")
         return [(None,) + self._one_source(velocity, "prescribed_velocity")]
 
     def _one_source(self, value, name):
@@ -607,23 +713,6 @@ class _Snapshot:
     coordinate_system: str = "cartesian"
 
 
-def _check_loads(loads, seen_at, samples, t, h, unresolved):
-    """Record the first step in which a load callable, sampled inside the step, leaves the range of the values the
-    step's stages saw by more than LOAD_CHANGE_LIMIT of the load's scale."""
-    for name, f in loads:
-        if name in unresolved:
-            continue
-        seen = np.array([f(time) for time in seen_at])
-        sampled = np.array([f(time) for time in samples])
-        scale = max(float(np.max(np.abs(seen))), float(np.max(np.abs(sampled))))
-        if scale == 0.0:
-            continue
-        low, high = seen.min(axis=0), seen.max(axis=0)
-        change = float(np.max(np.maximum(sampled - high, low - sampled)))
-        if change > LOAD_CHANGE_LIMIT * scale:
-            unresolved[name] = (t, t + h, change)
-
-
 def _key(value):
     """A step size to 12 significant digits: equal output intervals differ in the last bits of t1 - t0."""
     return float(f"{value:.12e}")
@@ -644,7 +733,7 @@ def solve_transient_conjugate_heat(mesh, *, thermal_conductivity, volumetric_hea
                                    prescribed_temperature, time, initial_temperature, heat_source_density=None,
                                    inward_heat_flux=None, convection=None, element_order=1, stabilization="supg",
                                    time_integration="tr-bdf2", time_stepping="adaptive", relative_tolerance=None,
-                                   temperature_tolerance=None, time_step=None):
+                                   temperature_tolerance=None, time_step_limit=None, breakpoint_times=None):
     """Solve rho_c (dT/dt + u . grad T) - div(k grad T) = Q on every region of ``mesh`` in time; returns a
     TransientConjugateHeatResult.
 
@@ -667,11 +756,15 @@ def solve_transient_conjugate_heat(mesh, *, thermal_conductivity, volumetric_hea
     time_stepping: "adaptive" (the default; TR-BDF2 only: error-controlled steps that land on every output time, with
         relative_tolerance, default 1e-6, and temperature_tolerance, default 1e-6 K) or "fixed" (one step per output
         interval; backward Euler needs it).
-    time_step: None, or the longest step in s: fixed steps split each output interval into equal steps no longer than
-        it; adaptive steps never grow past it. A load given as a function of time is sampled at a few points inside
-        every accepted step; when it changes there by more than the step saw (a pulse between the stages),
-        ``LoadResolutionWarning`` names the load and the step. A pulse shorter than the sample spacing (an eighth of
-        a step) can still be missed: give time_step shorter than the shortest pulse.
+    time_step_limit (s) bounds every adaptive step (default ``MAX_STEP_SHARE`` of the output interval the step lies
+        in); with "fixed" it splits each interval into equal steps of at most time_step_limit (default: one step
+        per interval). No step crosses a time of ``breakpoint_times`` (s): a step ends exactly at each one, and the
+        data of the steps on either side are evaluated just inside them (one-sided; a breakpoint at an output time is
+        one-sided on both sides). A transient flow result's stored times are breakpoints. The callables of time among
+        the data are sampled within every candidate step (``_time_data``): an adaptive step whose stage times do not
+        resolve one is halved, down to the step floor, where it is accepted with ``LoadResolutionWarning``; a datum
+        that switches exactly at an output time makes that time a breakpoint; a fixed run is judged at its end and
+        warns once with the count of such steps. A step-floor error names the datum the probe last found unresolved.
     """
     for name, value in (("thermal_conductivity", thermal_conductivity),
                         ("volumetric_heat_capacity", volumetric_heat_capacity)):
@@ -689,7 +782,8 @@ def solve_transient_conjugate_heat(mesh, *, thermal_conductivity, volumetric_hea
     if not callable(heat_source_density):
         refuse_text("heat_source_density", heat_source_density)
     refuse_text("relative_tolerance", relative_tolerance)
-    refuse_text("time_step", time_step)
+    refuse_text("time_step_limit", time_step_limit)
+    refuse_text("breakpoint_times", breakpoint_times)
     refuse_text("temperature_tolerance", temperature_tolerance)
     for name, value in (("prescribed_temperature", prescribed_temperature), ("inward_heat_flux", inward_heat_flux),
                         ("convection", convection)):
@@ -723,14 +817,23 @@ def solve_transient_conjugate_heat(mesh, *, thermal_conductivity, volumetric_hea
     atol = 1e-6 if temperature_tolerance is None else finite_scalar(temperature_tolerance, "temperature_tolerance")
     if rtol <= 0 or atol <= 0:
         raise ValueError("relative_tolerance and temperature_tolerance must be > 0")
-    longest = None if time_step is None else finite_scalar(time_step, "time_step")
-    if longest is not None and longest <= 0:
-        raise ValueError("time_step must be > 0 (s)")
+    bound = None if time_step_limit is None else finite_scalar(time_step_limit, "time_step_limit")
+    if bound is not None and bound <= 0:
+        raise ValueError("time_step_limit must be > 0 (s)")
+    breaks = np.zeros(0)
+    if breakpoint_times is not None:
+        breaks = np.asarray(breakpoint_times, dtype=float).ravel()
+        if not np.all(np.isfinite(breaks)):
+            raise ValueError("breakpoint_times must be finite times (s)")
+    adaptive = time_stepping == "adaptive"
     order = int(element_order)
     system = _System(mesh, thermal_conductivity, volumetric_heat_capacity, prescribed_velocity,
                      prescribed_temperature, heat_source_density, inward_heat_flux, convection, order, stabilization,
                      start=float(times[0]))
     system.check_flow_times(times)
+    # a transient flow result is interpolated linearly between its stored times: they are breakpoints
+    breaks = np.concatenate([breaks, system.flow_times()])
+    breaks = np.unique(breaks[(breaks > times[0]) & (breaks <= times[-1])])
     stepper = _Stepper(system)
     T = np.asarray(initial_temperature, dtype=float)
     T = np.full(system.n_dof, float(T)) if T.shape == () else T.astype(float).copy()
@@ -742,8 +845,8 @@ def solve_transient_conjugate_heat(mesh, *, thermal_conductivity, volumetric_hea
     T[system.fixed] = given
     low, high = system.data_range(times, T)
     out = [T.copy()]
-    sizes, rows = [], []
-    accepted = rejected = 0
+    sizes, rows, bounds = [], [], []
+    accepted = rejected = cut = 0
     hottest, coldest = float(np.max(T)), float(np.min(T))
     # an insulated part is stepped relative to its initial temperature at one dof (see _System); others at 0 K
     offset = np.zeros(system.n_dof)
@@ -751,65 +854,113 @@ def solve_transient_conjugate_heat(mesh, *, thermal_conductivity, volumetric_hea
         dofs = np.flatnonzero(system.dof_labels == part)
         offset[dofs] = T[dofs[0]]
     T = T - offset
+    # the time-dependent data are sampled within every candidate step (see _time_data): an adaptive step that does
+    # not resolve them is halved while halving resolves them, down to the step floor, where it is accepted and
+    # flagged; a fixed run's steps are judged at its end
+    probe = system.time_probe(atol, fixed=not adaptive)
+    shares, weights = (_BE_SHARES, _BE_WEIGHTS) if time_integration == "backward_euler" else (_TR_SHARES,
+                                                                                              _TR_WEIGHTS)
+    # the times at which the data are evaluated one-sided (_ONE_SIDED of the step inside it): the breakpoints, an
+    # output time among them included on both sides, and an output time at which the probe finds a datum switching
+    breakset = {float(b) for b in breaks}
+    outputs = {float(x) for x in times}
     t = float(times[0])
     h = float(times[1] - times[0]) * (1.0 if time_stepping == "fixed" else 1e-3)
-    if longest is not None:
-        h = min(h, longest)
-    loads = system.timed_loads()
-    unresolved = {}
-    for target in times[1:]:
-        if time_stepping == "fixed" and longest is not None:
-            pieces = int(np.ceil((target - t) / longest * (1 - 1e-12)))
-            h = (target - t) / max(pieces, 1)
-        while target - t > 4 * np.spacing(max(abs(target), abs(t))):
-            if time_stepping == "fixed":
-                h_step = target - t if longest is None else min(h, target - t)
-                if target - t - h_step <= 1e-12 * h_step:
-                    h_step = target - t
-            else:
-                h_step = min(h, target - t)
-            if time_integration == "backward_euler":
-                T_new, row = _backward_euler(system, stepper, T, t, h_step)
-            else:
-                T_new, row, estimate = _tr_bdf2(system, stepper, T, t, h_step)
-                if time_stepping == "adaptive":
-                    free = system.free
-                    weight = atol + rtol * np.maximum(np.abs(T[free] + offset[free]),
-                                                      np.abs(T_new[free] + offset[free]))
-                    err = float(np.sqrt(np.mean((estimate / weight) ** 2))) if free.size else 0.0
-                    if not np.isfinite(err):
-                        raise ValueError(f"the step from t = {t:g} s has a non-finite error estimate")
-                    factor = min(5.0, max(0.2, 0.9 * (err if err > 0 else 1e-300) ** (-1.0 / 3.0)))
-                    if err > 1.0:
-                        rejected += 1
-                        h = h_step * factor
-                        if h < 4 * np.spacing(max(abs(target), abs(t))):
-                            raise ValueError("the step size fell below its floor")
-                        continue
-                    clipped = h_step < h
-                    h = max(h, h_step * factor) if clipped else h_step * factor
-                    if longest is not None:
-                        h = min(h, longest)
-            stages = [t + h_step] if time_integration == "backward_euler" else [t, t + GAMMA * h_step, t + h_step]
-            if loads:
-                _check_loads(loads, stages, [t + f * h_step for f in LOAD_SAMPLES], t, h_step, unresolved)
-            accepted += 1
-            sizes.append(h_step)
-            rows.append(row)
-            # land on the output time exactly: t + (target - t) can miss it by one unit in the last place
-            t = float(target) if h_step == target - t else t + h_step
-            T = T_new
-            hottest, coldest = max(hottest, float(np.max(T + offset))), min(coldest, float(np.min(T + offset)))
-            # the data's range spans every stage time, not the output times alone
-            stage_low, stage_high = system.data_range(stages, T[:0])
-            low, high = min(low, stage_low), max(high, stage_high)
+    if bound is not None:
+        h = min(h, bound)
+    for start_time, output in zip(times[:-1], times[1:]):
+        # an adaptive step is at most time_step_limit, by default MAX_STEP_SHARE of its output interval; a fixed run
+        # takes equal steps of at most time_step_limit between consecutive output times and breakpoints (one without
+        # time_step_limit)
+        limit = (MAX_STEP_SHARE * float(output - start_time) if adaptive else None) if bound is None else bound
+        bounds.append(float(output - start_time) if limit is None else float(limit))
+        inside = breaks[(breaks > start_time) & (breaks < output)]
+        for target in [*inside, float(output)]:
+            if not adaptive and limit is not None:
+                pieces = int(np.ceil((target - t) / limit * (1 - 1e-12)))
+                h = (target - t) / max(pieces, 1)
+            while target - t > 4 * np.spacing(max(abs(target), abs(t))):
+                if not adaptive:
+                    h_step = target - t if limit is None else min(h, target - t)
+                    if target - t - h_step <= 1e-12 * h_step:
+                        h_step = target - t
+                else:
+                    h_step = min(h, target - t, limit)
+                floor = 4 * np.spacing(max(abs(target), abs(t)))
+                # at a breakpoint the step's data are evaluated _ONE_SIDED of the step inside it
+                reaches = h_step >= target - t
+                ends = (t + _ONE_SIDED * h_step if t in breakset else None,
+                        t + h_step - _ONE_SIDED * h_step if reaches and float(target) in breakset else None)
+                if probe.active:
+                    stages = t + shares * h_step
+                    if ends[0] is not None and shares[0] == 0.0:
+                        stages[0] = ends[0]
+                    if ends[1] is not None:
+                        stages[-1] = ends[1]
+                    worst = probe.judge(t, h_step, stages, weights)
+                    # a datum that switches exactly at an output time: judged again with the stage there _ONE_SIDED
+                    # of the step inside it; if that resolves it, the output time is a breakpoint from then on
+                    start_side = t in outputs and ends[0] is None and shares[0] == 0.0
+                    end_side = reaches and float(target) in outputs and ends[1] is None
+                    if worst is not None and adaptive and (start_side or end_side):
+                        sided = stages.copy()
+                        sided[0] = t + _ONE_SIDED * h_step if start_side else sided[0]
+                        sided[-1] = t + h_step - _ONE_SIDED * h_step if end_side else sided[-1]
+                        if probe.judge(t, h_step, sided, weights) is None:
+                            breakset.update(([t] if start_side else []) + ([float(target)] if end_side else []))
+                            ends = (sided[0] if start_side else ends[0], sided[-1] if end_side else ends[1])
+                            worst = None
+                    if worst is not None:
+                        if adaptive and h_step / 2 >= floor:
+                            rejected += 1
+                            cut += 1
+                            probe.cut(worst, t, (float(start_time), float(output)))
+                            h = h_step / 2
+                            continue
+                        probe.flag(worst, t)
+                if time_integration == "backward_euler":
+                    T_new, row = _backward_euler(system, stepper, T, t, h_step, end_time=ends[1])
+                else:
+                    T_new, row, estimate = _tr_bdf2(system, stepper, T, t, h_step, *ends)
+                    if adaptive:
+                        free = system.free
+                        weight = atol + rtol * np.maximum(np.abs(T[free] + offset[free]),
+                                                          np.abs(T_new[free] + offset[free]))
+                        err = float(np.sqrt(np.mean((estimate / weight) ** 2))) if free.size else 0.0
+                        if not np.isfinite(err):
+                            raise ValueError(f"the step from t = {t:g} s has a non-finite error estimate")
+                        factor = min(5.0, max(0.2, 0.9 * (err if err > 0 else 1e-300) ** (-1.0 / 3.0)))
+                        if err > 1.0:
+                            rejected += 1
+                            h = h_step * factor
+                            if h < floor:
+                                raise ValueError(f"the step size fell below its floor at t = {t:.9g} s"
+                                                 + probe.explain(t))
+                            continue
+                        clipped = h_step < h
+                        h = max(h, h_step * factor) if clipped else h_step * factor
+                        h = min(h, limit)
+                stages = [t + h_step] if time_integration == "backward_euler" else [t, t + GAMMA * h_step, t + h_step]
+                if ends[0] is not None and len(stages) > 1:
+                    stages[0] = ends[0]
+                if ends[1] is not None:
+                    stages[-1] = ends[1]
+                accepted += 1
+                sizes.append(h_step)
+                rows.append(row)
+                if probe.active:
+                    probe.step_accepted(t, h_step)
+                # land on the target exactly: t + (target - t) can miss it by one unit in the last place
+                t = float(target) if h_step == target - t else t + h_step
+                T = T_new
+                hottest, coldest = max(hottest, float(np.max(T + offset))), min(coldest, float(np.min(T + offset)))
+                # the data's range spans every stage time, not the output times alone
+                stage_low, stage_high = system.data_range(stages, T[:0])
+                low, high = min(low, stage_low), max(high, stage_high)
         out.append(T + offset)
+    probe.warn(not adaptive, stacklevel=2)
     rows = np.array(rows).reshape(-1, 7)
     excursion = max(0.0, hottest - high, low - coldest)
-    for name, (t0, t1, change) in unresolved.items():
-        warnings.warn(f"{name} changes inside the step [{t0:g}, {t1:g}] s by {change:.3g} more than the step saw "
-                      "(a pulse between its stages); give time_step shorter than the pulse", LoadResolutionWarning,
-                      stacklevel=2)
     if high > low and excursion > EXCURSION_LIMIT * (high - low) and system.source_free and not system.flux_heats:
         warnings.warn(f"the temperature leaves the data's range [{low:g}, {high:g}] K by {excursion:.3g} K "
                       f"({excursion / (high - low):.2%} of it): an overshoot of a coarse mesh or of element_order 2 "
@@ -828,7 +979,8 @@ def solve_transient_conjugate_heat(mesh, *, thermal_conductivity, volumetric_hea
         balance_closure_per_depth=ro(rows[:, 6]), temperature_excursion=max(excursion, 0.0),
         initial_prescribed_mismatch=mismatch, **{name: float(np.dot(rows[:, i], sizes)) for i, name in enumerate(
             _TOTALS)},
-        accepted_steps=accepted, rejected_steps=rejected, factorization_count=stepper.factorizations)
+        accepted_steps=accepted, rejected_steps=rejected, probe_cut_steps=cut, time_step_limit=ro(bounds),
+        factorization_count=stepper.factorizations)
 
 
 def _row(system, M, T0, T1, h, step_residual, parts):
@@ -841,10 +993,12 @@ def _row(system, M, T0, T1, h, step_residual, parts):
     return [storage, generated, reaction, prescribed, convective, advective, closure]
 
 
-def _backward_euler(system, stepper, T0, t, h):
+def _backward_euler(system, stepper, T0, t, h, end_time=None):
+    """One backward Euler step; ``end_time`` replaces ``t + h`` where the data are evaluated (a step that ends at a
+    breakpoint evaluates them just inside the step)."""
     weight = stepper.weight(t + 0.5 * h)
     M = system.M + (system.supg_mass(weight) if system.supg else 0)
-    t1 = t + h
+    t1 = t + h if end_time is None else end_time
     state = stepper.state(t1, weight)
     A = state[0]
     F, F_supg, B, G = state[3:]
@@ -855,20 +1009,24 @@ def _backward_euler(system, stepper, T0, t, h):
     return T1, _row(system, M, T0, T1, h, step_residual, _parts(state, T1))
 
 
-def _tr_bdf2(system, stepper, T0, t, h):
+def _tr_bdf2(system, stepper, T0, t, h, start_time=None, end_time=None):
     """One TR-BDF2 step. Each stage holds its own SUPG weight at the time its formula is centred on: the trapezoid
     over [t, t + gamma h] at its middle, the BDF2 stage at t + h (where it approximates dT/dt). The weight's mass
     rows and its residual rows each sum to zero, so the step's heat balance is the same for any weight and closes
     to round-off. A single weight held for the whole step need not keep the second order with a velocity that varies
     in time: on the manufactured G5 case at a cell Peclet number of about 0.2 the middle of the step gave orders 1.90,
-    1.71, 1.68 and its start 2.01, 1.27, 1.12; at a cell Peclet number above 5 every choice gave about 2."""
+    1.71, 1.68 and its start 2.01, 1.27, 1.12; at a cell Peclet number above 5 every choice gave about 2.
+
+    ``start_time`` and ``end_time`` replace ``t`` and ``t + h`` where the data are evaluated at the step's ends (a step
+    at a breakpoint evaluates its data just inside the step, the one-sided limit of a load switched there)."""
     beta = GAMMA * h / 2
-    tg, t1 = t + GAMMA * h, t + h
+    tg, t1 = t + GAMMA * h, t + h if end_time is None else end_time
+    t0 = t if start_time is None else start_time
     w1_ = stepper.weight(t + 0.5 * GAMMA * h)
     w2_ = stepper.weight(t1)
     M1 = system.M + (system.supg_mass(w1_) if system.supg else 0)
     M2 = M1 if (system.static or not system.supg) else system.M + system.supg_mass(w2_)
-    s0, sg1 = stepper.state(t, w1_), stepper.state(tg, w1_)
+    s0, sg1 = stepper.state(t0, w1_), stepper.state(tg, w1_)
     R0 = _residual(s0, T0)
     # stage 1 (trapezoidal): M1 (Tg - T0) + beta (R(Tg) + R(T0)) = 0
     bg = sg1[3] + sg1[4] + sg1[5] - sg1[6]
@@ -884,7 +1042,7 @@ def _tr_bdf2(system, stepper, T0, t, h):
     sg2 = s1 if system.static else stepper.state(tg, w2_)
     Rg2 = Rg1 if system.static else _residual(sg2, Tg)
     # the error estimate of the embedded pair, in the stage-2 weight
-    R02 = R0 if system.static else _residual(stepper.state(t, w2_), T0)
+    R02 = R0 if system.static else _residual(stepper.state(t0, w2_), T0)
     raw = (M2 @ (T1 - T0) + h * (_W0 * R02 + _WG * Rg2 + _W1 * R1))[system.free]
     estimate = lu.solve(raw) if system.free.size else raw
     # the step balance: a1 (stage 1 equations) + (stage 2 equations), each with its own weight; on the free rows it is

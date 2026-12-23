@@ -1496,6 +1496,9 @@ REACTING_SPECIES_MENUS = {"first_order_rate_constant": ("1/s", "1/min"),
                           "surface_third_order_rate_constant": ("m^7/(mol^2 s)", "cm^7/(mol^2 s)")}
 # simcase's species.transport2d saves each reaction's rate per unit volume (output only).
 REACTING_SPECIES_OUTPUT_ONLY = {"reaction_rate_density": "mol/(m^3 s)"}
+# The registry addition of galerkin.transient_conjugate_heat: the count of steps the time-data probe cut (its
+# time-step bound and the times no step crosses are the species engine's names; the bound gains the result place).
+TRANSIENT_CONJUGATE_HEAT_OUTPUT_ONLY = {"probe_cut_steps": "1"}
 # The registry additions of galerkin.compressible_flow (api inputs; pressure and mass_density gain the initial_ role).
 # total_pressure takes the menu of pressure (simcase's flow.compressible2d review).
 COMPRESSIBLE_FLOW_MENUS = {"heat_capacity_ratio": ("1",), "specific_gas_constant": ("J/(kg K)", "kJ/(kg K)"),
@@ -1874,7 +1877,8 @@ def test_r11_every_menu_equals_the_design_table():
               RICHARDS_DOCUMENT_OUTPUT_ONLY, COMPRESSIBLE_FLOW_DOCUMENT_MENUS,
               COMPRESSIBLE_FLOW_OUTPUT_ONLY, MOVING_CONDUCTOR3D_MENUS,
               MOVING_CONDUCTOR3D_OUTPUT_ONLY, MHD_DUCT_MENUS, MHD_DUCT_OUTPUT_ONLY,
-              MHD_FLOW_MENUS, MHD_FLOW_OUTPUT_ONLY)
+              MHD_FLOW_MENUS, MHD_FLOW_OUTPUT_ONLY,
+              TRANSIENT_CONJUGATE_HEAT_OUTPUT_ONLY)
     assert set().union(*tables) == set(BASES) and sum(len(t) for t in tables) == len(BASES)
     for base, menu in {**DESIGN_MENUS, **PHASE2_MENUS, **PHASE3_MENUS, **PHASE3_L3_MENUS,
                        **PHASE3_L3_RADIUS_MENUS, **GROUP_INDEX_MENUS, **PML_SEARCH_MENUS, **MAGNETOSTATICS_MENUS,
@@ -1928,7 +1932,7 @@ def test_r11_every_menu_equals_the_design_table():
                        **CRACK_BAND_OUTPUT_ONLY,
                        **FSI_DOCUMENT_OUTPUT_ONLY, **SHELL_SUPPORT_OUTPUT_ONLY,
                        **RICHARDS_DOCUMENT_OUTPUT_ONLY, **COMPRESSIBLE_FLOW_OUTPUT_ONLY,
-                       **MOVING_CONDUCTOR3D_OUTPUT_ONLY}.items():
+                       **MOVING_CONDUCTOR3D_OUTPUT_ONLY, **TRANSIENT_CONJUGATE_HEAT_OUTPUT_ONLY}.items():
         assert units.menu(base) == (unit,), (base, units.menu(base), unit)
         assert units.quantity(base).places == ("result",) or base in OUTPUT_AND_API, base
 
@@ -2623,7 +2627,7 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # galerkin.shell adds support_force and support_moment (results): 741 and 993 until then.
     # galerkin.species_transport bounds its steps and takes the times no step crosses (time_step_limit,
     # breakpoint_times; api): 743 and 995 until then.
-    assert units.quantity("time_step_limit").places == ("api",) == units.quantity("breakpoint_times").places
+    assert units.quantity("breakpoint_times").places == ("api",)
     # galerkin.richards adds the 12 bases of RICHARDS_MENUS and the roles prescribed_ and initial_pressure_head:
     # 745 and 997 until then.
     assert {"prescribed_pressure_head", "initial_pressure_head"} <= names
@@ -2681,7 +2685,11 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     for name in ("prandtl_number", "sutherland_temperature"):
         assert units.quantity(name).places == ("api",), name
     assert units.quantity("prandtl_number").unit == "1" and units.quantity("sutherland_temperature").unit == "K"
-    assert len(units._ENTRIES) == 798 and len(names) == 1054
+    # galerkin.transient_conjugate_heat reports the bound of each output interval and the steps the time-data probe
+    # cut (time_step_limit gains the result place; probe_cut_steps, result): 798 and 1054 until then.
+    assert units.quantity("time_step_limit").places == ("api", "result")
+    assert units.quantity("probe_cut_steps").places == ("result",)
+    assert len(units._ENTRIES) == 799 and len(names) == 1055
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal

@@ -35,8 +35,9 @@ these differences:
 | `time` | Increasing output times in s, at least two. The first is the initial state's. |
 | `initial_temperature` | K at the temperature dofs (`(n,)`, the nodes, then with P2 the midpoints of `edges`), or a scalar. Prescribed dofs take their values at `time[0]`, and the largest difference from the field given is reported. |
 | `time_integration` | `"tr-bdf2"` (the default; L-stable, second order) or `"backward_euler"` (first order; the scheme of [`galerkin.transient_heat`](transient_heat.md)). |
-| `time_step` | `None`, or the longest step in s. Fixed steps split each output interval into equal steps no longer than it; adaptive steps never grow past it. Give it shorter than the shortest load pulse: near equilibrium the error estimate is 0 and the adaptive steps grow fivefold per step, past a pulse that falls between two stages. |
-| `time_stepping` | `"adaptive"` (the default; TR-BDF2 only): error-controlled steps that land on every output time, with `relative_tolerance` (default `1e-6`) and `temperature_tolerance` (default `1e-6` K). `"fixed"`: one step per output interval. Backward Euler needs `"fixed"`. |
+| `time_step_limit` | The longest step in s. Adaptive steps never grow past it; by default it is `MAX_STEP_SHARE` (1/8) of the output interval the step lies in (near equilibrium the error estimate is 0 and the steps grew fivefold per step, past a load pulse between two stages). Fixed steps split each output interval into equal steps no longer than it; by default a fixed run takes one step per interval. It replaces `time_step` of the unreleased first version (no alias). |
+| `breakpoint_times` | Times in s at which a load given as a function of time switches (its on and off times). No step crosses one: a step ends exactly at each, and the data of the steps on either side are evaluated `1e-9` of the step inside them (one-sided). A breakpoint at an output time is one-sided on both sides. The stored times of a `TransientNavierStokesResult` are breakpoints of the run. |
+| `time_stepping` | `"adaptive"` (the default; TR-BDF2 only): error-controlled steps that land on every output time and breakpoint, with `relative_tolerance` (default `1e-6`) and `temperature_tolerance` (default `1e-6` K). `"fixed"`: one step per output interval and breakpoint, or equal steps of at most `time_step_limit`. Backward Euler needs `"fixed"`. |
 
 A callable is read by its positional signature, which must be unambiguous: the frozen form (`f(x, y)` for a velocity, `f(points)` for a source), or the frozen form and one positional time, `f(x, y, t)`, `f(points, t)`, `f(t)` for a load. The time may be required under any name, and defaulted parameters after it are constants (`lambda t, p=p: ...`); or it may be defaulted when it is named `t` or `time` and is the one parameter after the required ones (`Q(p, t=0.0)` receives the time). Any other signature is refused with `ValueError`: `*args`, a required keyword-only parameter, and, when the time is not required, `**kwargs`, a keyword-only parameter (`Q(p, *, t=0.0)`), a defaulted parameter not named `t` or `time` (`Q(p, t_s=0.0)`) or other defaulted parameters (`Q(p, q=1e5, t=0.0)`, `u(x, y, U=1e-3, t=0.0)`). Bind such constants in a closure, or put them after a required time. A callable whose signature cannot be inspected (some builtins) is taken in its frozen form, and a load as `f(t)`.
 
@@ -55,6 +56,8 @@ A callable is read by its positional signature, which must be unambiguous: the f
 | `temperature_excursion` | the largest amount (K) by which the temperature leaves the range spanned by the initial field and by the prescribed temperatures and ambients at every stage time |
 | `initial_prescribed_mismatch` | the largest difference (K) between the initial field given and the prescribed values at `time[0]` |
 | `accepted_steps`, `rejected_steps`, `factorization_count` | step counts and sparse LU factorizations made |
+| `probe_cut_steps` | the adaptive steps the time-data probe cut (also counted in `rejected_steps`) |
+| `time_step_limit` | the bound of the steps in each output interval, s (a fixed run without `time_step_limit`: the interval) |
 
 Four warnings flag likely mistakes:
 
@@ -62,7 +65,7 @@ Four warnings flag likely mistakes:
   nonzero somewhere or given as a function (with either, the true solution may leave that range, so the warning is off and the excursion is only reported). It
   means an overshoot of a coarse mesh or of P2 at a sharp front.
 - `AdvectedRegionsWarning`: one velocity, not given per region, moves every region with `rho_c > 0`, and there is more than one. A constant or a callable moves every region it is not zero in, a solid included. The engine cannot tell which region is meant to rest. Give `{region name: velocity}` for the fluid (the others rest), or a velocity that is zero in the solid. When a region with `rho_c > 0` rests, the engine does not warn: two fluid gaps beside a wall at rest are a confined flow. A flow result solved on a sub-mesh is zero outside it, so it does not warn either. Two fluid regions that are the whole body still warn; the region form silences it.
-- `LoadResolutionWarning`: a load given as a function of time (a prescribed temperature, a flux, a convection coefficient or ambient, a source) is sampled at four points inside every accepted step. If it leaves the range of the values the step's stages saw by more than 1% of its scale, the engine warns once per load and names the step. A pulse shorter than an eighth of a step can still be missed. A smooth load that the steps resolve poorly also warns.
+- `LoadResolutionWarning`: a load given as a function of time changes within a step faster than the step's stage times see it, and the step was kept: a fixed step, an adaptive step cut down to the step floor, or a datum that halving does not resolve (noise, or switching more than about 256 times in a step). It names the datum, the count of such steps and the first time; see [Time-dependent data](#time-dependent-data). `from galerkin.transient_conjugate_heat import LoadResolutionWarning` is the class the 2D species engine gives too.
 - `HeatCapacityRangeWarning`: a region's `rho_c` is outside 1e2 to 1e7 J/(m³ K). Gases near 1 atm are about 1.2e3,
   water 4.2e6 and metals 2e6 to 4e6, so a value given in kJ instead of J is caught. **A specific heat in J/(kg K)
   given instead of a volumetric one is not caught:** 100 to 4,200 lies inside the range.
@@ -84,6 +87,73 @@ Four warnings flag likely mistakes:
   factorization serves the whole run.
 - The step balance: the SUPG mass rows and residual rows each sum to zero, so the heat balance is independent of
   the weight and closes to round-off.
+
+## Time-dependent data
+
+A step of TR-BDF2 sees its data only at its stage times `t`, `t + gamma h` and `t + h`, and backward Euler only at
+`t + h`. A load that switches on and off between them was skipped or counted whole: a 20 s source pulse delivered
+0 J/m instead of 5000. Every candidate step is now checked by the time-data probe that the 2D species engine uses
+(`galerkin._time_data`):
+
+- **What is probed.** Each load given as a callable of time: the source (at the quadrature points), each inward
+  flux, each convection coefficient and a velocity callable (at the triangles' P2 points) as rate data, judged
+  against the largest value seen so far; each convection ambient and the prescribed temperatures as level data,
+  judged against the range seen so far. The source and a velocity are judged per mesh region, each region against
+  its own scale. Numbers, arrays, frozen velocities and flow results are not probed; a run without callables of
+  time is the same to the bit (P5 below). A `TransientNavierStokesResult` is linear between its stored times, which are
+  breakpoints instead.
+- **The test.** The datum is sampled at eight fixed points of the step, and their integral is compared with the
+  scheme's own quadrature of it: the stage times with the weights the step's heat balance gives them
+  (`1/(2(2 - gamma))`, `1/(2(2 - gamma))`, `gamma/2`; backward Euler: the end of the step with weight 1). A difference
+  above `1e-2` of the datum's scale times the step means the stage times do not resolve it.
+- **Adaptive runs.** Such a step is halved, as long as halving resolves the datum, down to the step floor, where it
+  is accepted and warned of. A datum that switches exactly at an output time makes that time a breakpoint. A
+  step-floor error names the datum the probe last found unresolved, the time, and `breakpoint_times`.
+- **Fixed runs** are judged at their end: one `LoadResolutionWarning` names each datum with the count of its
+  unresolved steps and the first time. Nothing in a fixed run depends on the verdict.
+- **Tolerances.** A source's tolerance is `rho_c atol` (the region of least `rho_c`), a flux's
+  `rho_c A / (1.5 L) atol` over the edges of its tag (`A` the area of an edge's triangle, `L` its length), with
+  `atol = temperature_tolerance`: a datum whose whole contribution over a step is below 8 ulps of it is resolved.
+
+Measured (water at rest, 10 × 2.5 mm, the left edge at 300 K, outputs every 100 s to 1000 s, default tolerances;
+before the probe every pulse below delivered 0):
+
+| Id | Case | Criterion | Measured |
+|---|---|---|---|
+| P2 | the ambient 40 K above the wall for 20 s (520 to 540 s) at `h = 5000` W/(m² K) on the right edge | the heat in by convection within `1e-2` of exact (the run with breakpoints and 1 s steps, 118.90985 J/m) | 118.90770 J/m (1.8e-5), 49 steps cut: met |
+| P2 | `1e7` W/m³ for 513 to 537 s and for 556 to 561 s | 6000 and 1250 J/m within `1e-2` | 6000.0017 and 1249.9890 J/m (41 and 44 steps cut): met |
+| P2 | water in a 100 × 5 mm channel, the inlet held at 310 K, moved at 1 mm/s for 30 s (520 to 550 s) | the mean rise at `x = 22.5` mm at 600 s within `1e-2` of exact (with breakpoints, 9.91083 K) | 9.91085 K, 28 steps cut: met (the error control alone found this pulse before: 9.91068 K) |
+| P3 | square waves of `1e5` W/m³ with periods `h/8` and `h/4` (`h = time_step_limit = 0.125` s) over `[0, 2h]` | the heat within `1e-2` of the mean | −4.2e-3 and 5.6e-3 (132 and 76 steps cut): met |
+| P4 | `1e5 sin²(t / 30 s)` W/m³ at `time_step_limit` 1, 5, 50 s and the default | no `LoadResolutionWarning` | none: met |
+| P4 | the same | the heat within the scheme's tolerance of exact, read as `relative_tolerance` | `1e-6`: **registered, not met** (−5.0e-5 at the default bound, −6.2e-5 at 5 s, −2.0e-6 at 1 s); with both tolerances `1e-3`: −3.4e-4 at the default bound, −1.2e-3 at 50 s |
+| P5 | 13 runs with data constant in time: the G1b wall (adaptive P1 and P2, fixed with backward Euler and with a bound), the G3r velocity per region, the plates (fixed and adaptive), the G2 chip, the room, the insulated body, a strip under convection and a channel with SUPG | the same to the bit; the default bound equal to `time_step` = 1/8 of the interval before | equal digests: met; a source, a flux and a prescribed temperature given as constant callables equal the numbers to the bit |
+| Regions | two regions of the strip, `1000` W/m³ steady in the right and `9` W/m³ for 513 to 518 s in the left | the pulse's heat within `1e-2` | −9.83e-3, 11 steps cut: met; without regions in the mesh it is not seen (0 J/m of it, the limit below) |
+| A | an insulated box, hourly outputs over a day, a source of 1 from 9:00 and for 9:00 to 10:00 | equal to the run with breakpoints to `1e-9`, both within `1e-9` of exact, no warning | equal to the bit: met |
+
+Tests: `tests/galerkin/test_transient_conjugate_heat_time_probe.py`.
+
+**Cause of the P4 amount.** The step's quadrature of a smooth source is the scheme's own: the probe accepts a step
+whose stage times resolve the source to `1e-2` of its scale, and the error control bounds the temperature, not the
+delivered heat (with a 1 s bound the amount is within 2.0e-6). Next action: give a smaller `time_step_limit` when
+the delivered heat must be within a tolerance.
+
+Stated limits:
+
+- An excursion shorter than the gap between two of the samples, up to 0.193 of the step across a step edge (about
+  1/41 of the output interval with the default bound), that falls between them can be missed. Breakpoints remove
+  it for timed data: give the switching times as `breakpoint_times`.
+- The scale is per region: a small pulse beside a large steady load in the same region is judged against the
+  large one.
+- The probe compares two quadratures of the datum. A jump that falls where they agree (about a third into a step,
+  between the third and fourth samples) is not cut for, although both miss it by up to a tenth of the step: a 45 s
+  flux pulse of 1 W/m² delivered 2.8 % too little, without a warning. A pulse that the temperature feels is found by
+  the error control as well (the same pulse of `1e4` W/m²: within 3.8e-8). Breakpoints remove it.
+- The probe calls a callable more often than the steps alone (eight samples and the stage times of every judged
+  step, and more where it halves a step), and out of order within a step: a callable that keeps a history gets
+  calls out of order.
+- A callable that returns random values (noise) cannot converge: it is accepted with the warning above. Within the
+  32 steps that a datum taken as noise is not tested again, a real change of it is warned, not cut for.
+- A fixed run is judged strictly: a smooth datum that its steps resolve to only about 1 % warns.
 
 ## Validation
 
@@ -201,7 +271,7 @@ largest error against 2560 fixed steps on the same mesh was:
 
 Both tolerances are in kelvin of the absolute temperature: `relative_tolerance` multiplies `abs(T)`, about 300 K here, not the rise. For a small rise, give `temperature_tolerance` as a fraction of the rise and a small `relative_tolerance`. With the defaults, a reviewer's runs had errors of 0.7 % of a 0.01 K rise, 2 % of a 1e-3 K rise and 9 % of a 1e-3 K oscillation.
 
-At loose tolerances, the 5 s output intervals cap the step size, so the error stays flat. The error is the time
+The table is for `time_step_limit = 5` s (the output interval, the registered case). At loose tolerances the 5 s output intervals cap the step size, so the error stays flat. With the default bound (1/8 of the interval, 0.625 s) the bound caps the steps instead: `5.6e-5` K at `1e-4` to `1e-6` (67 steps), `4.8e-5` K at `1e-7` and `4.6e-5` K at `1e-8`. The error is the time
 error only. On this mesh the space error is about `0.19` K. Use `time_stepping="fixed"` with small steps when the
 time error must be bounded globally.
 
