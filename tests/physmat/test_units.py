@@ -2654,6 +2654,7 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # the moving frame of a porous absorber adds two results: 743 and 938 until then.
     # the moving frame of a porous absorber adds two results and the mass per area of a sheet: 743 and 938 until then.
     assert units.quantity("surface_mass_density").places == ("api",)
+    assert units.quantity("surface_mass_density").places == ("document", "api", "result")
     assert len(units._ENTRIES) == 796 and len(names) == 1051
 
 
