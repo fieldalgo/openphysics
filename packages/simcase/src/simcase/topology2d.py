@@ -33,8 +33,9 @@ KIND_NAME = "topology2d"
 RESULT_FORMAT = "mechanics.topology2d-result-v1"
 FIELD_LAYOUT = "topology2d-p1-regions-v1"
 MAXIMUM_TRIANGLES = 200_000
-#: entries of the density filter (``filter_pairs``): 5.5e7 of them took 6.6 GB while the engine built it
-MAXIMUM_FILTER_ENTRIES = 50_000_000
+#: entries of the density filter (``filter_pairs``), about 110 to 120 bytes each while the engine builds it: 2.4 GB
+#: at the limit
+MAXIMUM_FILTER_ENTRIES = 20_000_000
 FIELDS = {
     "node_coordinates": ("node_coordinates", "nodes", ["x", "y"]),
     "triangles": (None, "triangle_connectivity", None),
