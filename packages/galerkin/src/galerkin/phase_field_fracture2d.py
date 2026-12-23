@@ -45,7 +45,7 @@ from .core.triangles import vector_strain
 from .mesh import Mesh
 
 __all__ = ["MODELS", "SPLITS", "RESOLUTION_LIMIT", "KKT_TOLERANCE", "PhaseFieldFracture2DResult",
-           "PhaseFieldConvergenceError", "PhaseFieldResolutionWarning", "solve_phase_field_fracture_2d"]
+           "PhaseFieldConvergenceError", "PhaseFieldLengthScaleWarning", "PhaseFieldResolutionWarning", "solve_phase_field_fracture_2d"]
 
 MODELS = ("AT1", "AT2")
 SPLITS = ("none", "volumetric-deviatoric", "spectral")
@@ -107,6 +107,10 @@ class PhaseFieldConvergenceError(RuntimeError):
         self.displacement = displacement
         self.damage = damage
         self.iterate_damage = iterate_damage
+
+
+class PhaseFieldLengthScaleWarning(UserWarning):
+    """The length scale is large against the body, as when it is given in another unit."""
 
 
 class PhaseFieldResolutionWarning(UserWarning):
@@ -732,7 +736,7 @@ def solve_phase_field_fracture_2d(mesh, *, youngs_modulus, poisson_ratio, plane,
     size = float(np.ptp(mesh.nodes, axis=0).max())
     if ell > LENGTH_SCALE_WARNING * size:
         warnings.warn(f"length_scale {ell:g} m is {ell / size:.3g} times the body ({size:g} m across): check its "
-                      "unit (lengths are in m); the damage band is about 2 to 4 l wide", UserWarning, stacklevel=2)
+                      "unit (lengths are in m); the damage band is about 2 to 4 l wide", PhaseFieldLengthScaleWarning, stacklevel=2)
     if start is not None:
         for node, value in held.items():
             if start[node] > value:

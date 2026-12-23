@@ -998,9 +998,11 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # Seven warnings and I-FIRST-DAMAGE-AT-HOLE of mechanics.laminate_damage2d: 174, 88 and 29 until then.
     # W-THIN-FILM of flow.thin_film2d (its warnings were in the summary only, without a diagnostic): 182 and 95 until
     # then.
-    assert len(codes) == 183
+    # W-ENGINE (any engine warning without a code), W-ROTOR-STEP, W-LENGTH-SCALE and W-STATIC-MODES of
+    # simcase.engine_warnings: 183 and 96 until then.
+    assert len(codes) == 187
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 57
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 96
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 100
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 30
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
