@@ -113,7 +113,7 @@ source ([which shapes need it](../../capabilities.md#3d-shapes-that-need-meshloo
 | `piezoelectric.harmonic3d` | Lossless harmonic response of one `3d` piezoelectric component at 1 to 1000 frequencies: complex displacement, potential and reaction amplitudes, electrode charges, and the admittance and impedance of one driven electrode; the engine's refusal at an undamped resonance is reported at the frequency; P1 or P2 tetrahedra | `piezo_thickness_admittance` | [Piezoelectric harmonic response](piezoelectric_harmonic3d.md) |
 | `mechanics.elasticity3d` | Static stress under loads on one `3d` component, no heat: `"fixed"` and `"roller"` supports, traction, gauge pressure on plane faces, a uniform body force, P1 tetrahedra | — | [3D stress under loads](mechanics_elasticity3d.md) |
 | `mechanics.thermoelastic3d` | Steady heat on one `3d` component, then linear thermal stress on the same mesh: `"fixed"` and `"roller"` supports, no loads, P1 or ten-node (`element_order: 2`) tetrahedra, size-limited direct solve | — | [3D thermal stress](mechanics_thermoelastic3d.md) |
-| `mechanics.transient_thermoelastic3d` | Transient heat on one `3d` component (the keys of `thermal.transient3d`), then quasi-static thermal stress at every study time on the same mesh, one factorization: `"fixed"` and `"roller"` supports, no loads, P1 tetrahedra | — | [3D transient thermal stress](mechanics_transient_thermoelastic3d.md) |
+| `mechanics.transient_thermoelastic3d` | Transient heat on one `3d` component (the keys of `thermal.transient3d`), then quasi-static thermal stress at every study time on the same mesh, one factorization: `"fixed"` and `"roller"` supports, no loads, P1 tetrahedra; the [fatigue life](fatigue_life.md) of the cycle on request | `fatigue_power_cycle` | [3D transient thermal stress](mechanics_transient_thermoelastic3d.md) |
 | `thermal.steady2d` | Steady homogeneous rectangular heat: side Dirichlet, insulation, constant outward flux and convection | `thermal_slab`, `thermal_mixed`, `thermal_boundary` | [Steady heat](thermal_steady2d.md), [boundaries](thermal_steady_boundary2d.md) |
 | `thermal.steady2d` with regions | Steady heat with named material regions: shapes over a background, a materials table, a mesh that follows region boundaries | `thermal_regions` | [Region documents](thermal_regions2d.md) |
 | `thermal.transient2d` | Transient homogeneous rectangular heat: backward Euler, explicit times, constant or sampled side Dirichlet, insulation, constant outward flux and convection | `transient_thermal_uniform`, `transient_thermal_boundary` | [Transient heat](thermal_transient2d.md) |
@@ -751,6 +751,12 @@ polygon, polyhedron and quadratic cells, and damaged data are refused by name. W
 meshio's own reader reorders them. The VTU fixtures VTK wrote are checked against VTK's stored readings and meshio 5.3.5's. meshio is also read live on the fixtures without an AppendedData section: from CPython 3.13.13 and 3.14.4 (gh-145264) meshio 5.3.5 cannot read appended data, so its readings of every fixture are stored values made on CPython 3.12 (`tests/simcase/reference_values/meshio/`). `simcase.export.write_vtu(data, path)` writes what `read_vtu` read as
 `export_fields` writes (meshio, zlib, the FieldData block; needs `simcase[export]`), so an export read and
 written again has the same bytes.
+
+### Fatigue life
+
+`results.fatigue` on a `mechanics.transient_thermoelastic3d` or `mechanics.transient3d` document counts the cycles
+of the stored stress history in every tetrahedron and gives its Miner sum and the repeats to failure:
+[fatigue life](fatigue_life.md).
 
 ### Derived values: probes, integrals, fluxes and sections
 

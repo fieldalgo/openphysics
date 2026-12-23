@@ -128,6 +128,7 @@ W, so roundings of W add up. The engine's own energy checks are in its tests.
   short. Refine through the thickness.
 - Step loads only: every load is constant from the first study time on. A load that varies in time (the
   engine takes one) is not taken yet.
+- The [fatigue life](fatigue_life.md) of the stored history is on request (`results.fatigue`).
 - The motion starts at rest; a given initial displacement or velocity is not taken yet.
 - Rayleigh damping only. Supports hold their components at zero. Small strain, constant isotropic materials,
   bonded at every interface.

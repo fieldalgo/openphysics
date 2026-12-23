@@ -1,7 +1,7 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
-"""The shipped base-excitation examples (``examples/simcase/response_spectrum_cantilever.json`` and
-``random_vibration_cantilever.json``), as ``simcase.examples`` lists them."""
+"""The shipped base-excitation and fatigue examples (``examples/simcase/response_spectrum_cantilever.json``,
+``random_vibration_cantilever.json`` and ``fatigue_power_cycle.json``), as ``simcase.examples`` lists them."""
 
 RESPONSE_SPECTRUM_CANTILEVER = {'openphysics': '0.3',
  'name': 'Cantilever, response spectrum',
@@ -51,3 +51,36 @@ RANDOM_VIBRATION_CANTILEVER = {'openphysics': '0.3',
                         'mode_count': 6,
                         'response_points': {'tip': ['120 mm', '0 mm', '0 mm']}}},
  'mesh': {'element_size': '4 mm'}}
+
+FATIGUE_POWER_CYCLE = {'openphysics': '0.3',
+ 'name': 'Bar between rigid walls, one power cycle',
+ 'geometry': {'version': 1,
+              'components': {'bar': {'dimension': '3d',
+                                     'length_unit': 'mm',
+                                     'domain': {'xmin': 0,
+                                                'xmax': 40,
+                                                'ymin': 0,
+                                                'ymax': 10,
+                                                'zmin': 0,
+                                                'zmax': 10},
+                                     'background': {'material': 'copper'}}}},
+ 'materials': {'copper': {'thermal_conductivity': '400 W/(m K)',
+                          'volumetric_heat_capacity': '3.4e6 J/(m^3 K)',
+                          'youngs_modulus': '120 GPa',
+                          'poisson_ratio': 0.34,
+                          'linear_expansion_coefficient': '17e-6 1/K',
+                          'fatigue_strength_coefficient': '500 MPa',
+                          'fatigue_strength_exponent': -0.12}},
+ 'physics': {'cycle': {'type': 'mechanics.transient_thermoelastic3d',
+                       'initial_temperature': '300 K',
+                       'stress_free_temperature': '300 K',
+                       'heat_source_density': '2e7 W/m^3',
+                       'heat_source_window': ['0 s', '10 s'],
+                       'convection': {'z1': {'heat_transfer_coefficient': '2000 W/(m^2 K)',
+                                             'ambient_temperature': '300 K'}},
+                       'supports': {'x0': 'roller', 'x1': 'roller', 'y0': 'roller', 'z0': 'roller'}}},
+ 'study': {'type': 'transient', 'time': {'unit': 's', 'values': [0, 2, 4, 6, 8, 10, 15, 20, 30, 45, 60, 90]}},
+ 'results': {'fatigue': {'periodic': True,
+                         'equivalent_stress_measure': 'signed_von_mises',
+                         'mean_stress_correction': 'none'}},
+ 'mesh': {'element_size': '5 mm'}}
