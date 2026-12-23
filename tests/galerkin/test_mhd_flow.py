@@ -440,6 +440,19 @@ def test_layer_counts_in_3d_by_hand(angle, hartmann, side):
     assert set(thickness) == set(cases.FACES) and thickness["z1"] == pytest.approx(side["z1"]/2, rel=1e-9)
 
 
+def test_a_developed_flow_along_the_field_does_not_warn():
+    """No current flows and no layer exists; the smallest part of the field across the walls brings the warning back."""
+    mesh = cases.flip_corners(cases.grid(np.linspace(0, 20, 9), np.linspace(-1, 1, 9)))
+    arguments = dict(BASE, prescribed_velocity={**WALLS, "left": lambda x, y: np.stack([1-y**2, 0*y], axis=-1)},
+                     traction={"right": lambda x, y: np.stack([0*y, -2*y], axis=-1)})
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", MhdLayerWarning)
+        flow = solve_mhd_flow(mesh, magnetic_flux_density=(1000.0, 0.0, 0.0), **arguments)
+    assert flow.side_layer_cells["top"] < 2                                           # the count is still there
+    with pytest.warns(MhdLayerWarning):
+        solve_mhd_flow(mesh, magnetic_flux_density=(1000.0, 1e-3, 0.0), **arguments)
+
+
 def test_which_faces_are_walls():
     normal = np.array([0.6, 0.8])
     along, node = np.array([-0.8, 0.6]), np.ones((3, 1))

@@ -72,7 +72,9 @@ half the longest field line in the liquid at the faces of the tag, not half the 
 along a duct of length L it is still L/2, though the flow may change over less: give such walls more cells than the limit.
 
 The warning says only that a layer has too few cells. It does not check how much of the current or of the shear that layer
-carries, so it also names layers that carry nothing, such as the one at the wall at rest in Couette flow without a spanwise
+carries, with one exception: it is silent where the computed Lorentz force could change the velocity by less than 1e-6 of
+it, as in a developed flow along the field. An outlet that lets such a flow spread drives a current, and the warning
+stays. So it still names layers that carry nothing while a current flows elsewhere, such as the one at the wall at rest in Couette flow without a spanwise
 electric field.
 
 In 2D a **field normal to the plane** makes layers where it varies, through `G = |grad Bz|` alone: near a wall the stream
