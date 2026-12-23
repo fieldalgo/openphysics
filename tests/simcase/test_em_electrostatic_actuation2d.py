@@ -274,6 +274,16 @@ def test_corners_of_a_stiff_solid_do_not_warn_and_without_judged_edges_the_note_
     assert "corner" not in (stiff.mesh_note() or "")
     assert any(d.code == "W-ACTUATION-ABOVE-LIMIT" for d in stiff.doc.diagnostics)
     assert not any(d.code == "W-ACTUATION-CORNERS" for d in stiff.doc.diagnostics)
+    # a motion that the mesh cannot judge (galerkin's test_j1_j4) is this kind's own warning, with the voltage of the path's first loss
+    assert r.stability()["unjudged_motion_electric_potential"]["value"] is None
+    unsure = dataclasses.replace(r, curve=dataclasses.replace(r.curve, unjudged_motion_electric_potential=900.0,
+                                                              mesh_stability_limit_electric_potential=800.0))
+    unsure.doc = Document.from_dict(block_document(5))
+    unsure.doc.validate()
+    unsure.flag()
+    said = [d.message for d in unsure.doc.diagnostics if d.code == "W-ACTUATION-UNJUDGED-MOTION"]
+    assert len(said) == 1 and said[0].startswith("from 800 V on") and "unsafe" in said[0]
+    assert unsure.stability()["unjudged_motion_electric_potential"]["value"] == 800.0
     whole = dataclasses.replace(r.curve, surface_edges_near_corners=r.curve.surface_edge_count)
     assert dataclasses.replace(r, curve=whole).stability()["ripples_note"].startswith("short ripples are not judged at all")
 

@@ -12,10 +12,11 @@ from scipy.optimize import minimize_scalar
 
 import galerkin._surface_waves as waves
 import galerkin.electrostatic_actuation as actuation
-from electrostatic_actuation_cases import (cantilever, column, comb_finger, graded_beam, plate_on_a_post, shared_path,
+from electrostatic_actuation_cases import (cantilever, column, comb_finger, graded_beam, plate_beside_long_cells, plate_on_a_post, shared_path,
                                            two_plates, uneven_layer)
-from galerkin.electrostatic_actuation import (ActuationConvergenceError, PullInError, electrostatic_actuation_path_2d,
-                                              solve_electrostatic_actuation_2d)
+from galerkin.electrostatic_actuation import (ActuationConvergenceError, PullInError, UnjudgedMotionWarning,
+                                              electrostatic_actuation_path_2d, solve_electrostatic_actuation_2d,
+                                              solve_electrostatic_actuation_modes_2d)
 
 E, NU = 1e6, 0.3
 # beta = eps0 V^2 L^4 / (2 E' I g^3) at pull-in, E' = E/(1 - nu^2): Euler-Bernoulli beams without fringe field
@@ -507,6 +508,36 @@ def test_g1_g2_a_tilt_is_a_motion_of_the_solid_and_not_an_error_of_the_mesh(post
     assert p.stability_limit_reason == "resolved_motions" and p.symmetry_note is None
     with pytest.raises(PullInError, match="such as a tilt"):
         solve_electrostatic_actuation_2d(mesh, electric_potential=1.1*limit, **conditions)
+
+
+@pytest.mark.parametrize("air", [2, 5, 10, 20, 30, 60])
+def test_j1_a_tilt_beside_one_long_air_cell_is_counted_where_it_is_first_lost(air):
+    """Review AT-1: at the next state of the curve its unresolved share had grown past the bound, and it was called stable."""
+    mesh, conditions = plate_beside_long_cells(air)
+    p = electrostatic_actuation_path_2d(mesh, maximum_travel=0.35, **conditions)
+    limit = p.stability_limit_electric_potential
+    assert limit == pytest.approx(p.mesh_stability_limit_electric_potential, rel=1e-6) and p.unjudged_motion_electric_potential is None
+    for volts in (1.01*limit, 1.3*limit):
+        with pytest.raises(PullInError):
+            solve_electrostatic_actuation_2d(mesh, electric_potential=volts, **conditions)
+
+
+def test_j4_a_tilt_that_the_mesh_cannot_judge_is_warned_of():
+    import warnings
+    mesh, conditions = plate_beside_long_cells(30, overhang=(6,))
+    with pytest.warns(UnjudgedMotionWarning, match="States above that voltage are called stable"):
+        p = electrostatic_actuation_path_2d(mesh, maximum_travel=0.35, **conditions)
+    lost = p.unjudged_motion_electric_potential
+    assert p.stability_limit_index is None and lost == p.mesh_stability_limit_electric_potential
+    for volts in (1.3*lost, 1.75*lost):                                    # its share grows with the voltage, to 0.9 here
+        with pytest.warns(UnjudgedMotionWarning, match="may be a tilt of the solid"):
+            r = solve_electrostatic_actuation_2d(mesh, electric_potential=volts, **conditions)
+        assert r.stable[0] and r.unjudged_motion_electric_potential == pytest.approx(lost, rel=1e-4)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        assert solve_electrostatic_actuation_2d(mesh, electric_potential=0.9*lost, **conditions).stable[0]
+    with pytest.raises(ValueError, match="too poorly to judge"):
+        solve_electrostatic_actuation_modes_2d(mesh, mass_density=2330.0, electric_potential=1.3*lost, **conditions)
 
 
 def test_h3_a_comb_finger_moves_sideways():
