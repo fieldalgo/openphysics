@@ -42,3 +42,14 @@ test('S20: a logarithmic history is drawn on log10 of its values', ()=>{
 test('S20: the words are in English and Korean', ()=>{
  for(const k of ['history_range','history_all','history_from','history_from_note'])assert.ok(P.STRINGS.en[k]&&/[\uac00-\ud7a3]/.test(P.STRINGS.ko[k]),k);
 });
+
+test("S20: the shown instant's place on the axis comes from the record's axis, not from its time alone", ()=>{
+ const r={time:{values:[0,0.5,1],unit:'s'}};
+ assert.deepEqual(P.axisAt(r,1),{value:0.5,unit:'s'});
+ assert.equal(P.axisAt(r,3),null);assert.equal(P.axisAt(r,-1),null);assert.equal(P.axisAt(r,null),null);
+ assert.equal(P.axisAt({},0),null);
+ assert.deepEqual(P.axisAt({path:{points:[{index:1,load_factor:0.25},{index:2,load_factor:0.5}]}},1),{value:0.5,unit:'1'});
+ assert.deepEqual(P.axisAt({frequency:{values:[100,200],unit:'Hz'}},0),{value:100,unit:'Hz'});
+ assert.equal(P.axisAt({sweep:{points:[{index:0}]}},0),null);
+ assert.equal(P.words('history_from_note',{at:'t = 0.5 s (instant 2 of 3)'}),'from t = 0.5 s (instant 2 of 3)');
+});

@@ -12,7 +12,7 @@
 // opens sessions.
 import {W,words,sig,registerAdapter,adapters,typesOf,adapterFor,entryOf,matches,staleLabel,meshOf,fieldSpec,fieldModel,
  makeTransform,paintField,arrowsOf,streamline,probeText,boundaryTable,balanceText,valueRows,historyOf,historiesOf,colourOf,warningsOf,
- instantsOf,atInstant,instantText,keptText,stoppedLines,axisOf,deformationScale,outlineOf,profileOf,marksLegend,marksOf,isolinesOf,isolineSegments,isolineText,
+ instantsOf,atInstant,instantText,axisAt,keptText,stoppedLines,axisOf,deformationScale,outlineOf,profileOf,marksLegend,marksOf,isolinesOf,isolineSegments,isolineText,
  ARROW_SPACING_PX} from './workspace-physics2d.mjs';
 import {FLOW_ADAPTER} from './workspace-physics2d-flow.mjs';
 import {CONJUGATE_ADAPTER} from './workspace-physics2d-conjugate.mjs';
@@ -351,11 +351,11 @@ export function createPhysics2dView(ctx){
   const h=historyOf(rec);if(h?.form==='spectrum')html+=`<h3>${esc(W.over_frequency)}</h3><p class="note">${esc(h.title)}</p>${spectrumSvg(h,{at:whole.frequency?.values[instant]??null})}`;
   else if(h?.form==='iv')html+=`<h3>${esc(W.over_sweep)}</h3><p class="note">${esc(h.title)}</p>${ivSvg(h,{at:h.x.values[whole.sweep.points[instant].index]})}`;
   else if(h?.series){   // S20: every history against time, one under the other, from all instants or the shown one
-   const from=historyFrom!==null&&count>1?historyFrom:null;
+   const from=historyFrom!==null&&count>1?axisAt(whole,historyFrom)?.value??null:null,at=axisAt(whole,instant)?.value??null;
    html+=`<h3>${esc(W.over_time)}</h3>`+(count>1?`<label>${esc(W.history_range)} <select data-p2d-history-range>`+
     `<option value="all"${from===null?' selected':''}>${esc(W.history_all)}</option><option value="from"${from!==null?' selected':''}>${esc(W.history_from)}</option></select></label>`+
-    (from!==null?` <span class="note" data-p2d-history-from>${esc(words('history_from_note',{t:sig(from),unit:whole.time.unit}))}</span>`:''):'');
-   for(const one of historiesOf(rec))html+=`<p class="note" data-p2d-history-title>${esc(one.title)}</p>${seriesSvg(one,{at:whole.time.values[instant],from})}`;
+    (from!==null?` <span class="note" data-p2d-history-from>${esc(words('history_from_note',{at:instantText(whole,historyFrom)}))}</span>`:''):'');
+   for(const one of historiesOf(rec))html+=`<p class="note" data-p2d-history-title>${esc(one.title)}</p>${seriesSvg(one,{at,from})}`;
   }
   else if(h)html+=`<h3>${esc(W.history)}</h3><p class="note">${esc(h.title)}</p>${historySvg(h)}`;
   html+=`<h3>${esc(W.values)}</h3><table class="mag-values" data-p2d-values>${valueRows(rec).map(([a,b])=>`<tr><th>${esc(a)}</th><td>${esc(b)}</td></tr>`).join('')}</table>`;
@@ -445,7 +445,7 @@ export function createPhysics2dView(ctx){
    if(Number.isFinite(s)&&s>=0){deform={whole:rec,s};render();}else{ev.target.value=String(sig(scaleOf(rec),3));}});
   host.querySelector('[data-p2d-range]')?.addEventListener('change',ev=>{colourRange=ev.target.value==='instant'?'instant':'all';render();});
   host.querySelector('[data-p2d-history-range]')?.addEventListener('change',ev=>{const whole=record(),k=instant??instantsOf(whole)-1;
-   historyFrom=ev.target.value==='from'&&whole?.time?.values?whole.time.values[k]:null;render();});
+   historyFrom=ev.target.value==='from'&&axisAt(whole,k)?k:null;render();});
   host.querySelector('[data-p2d-arrows]')?.addEventListener('change',ev=>{showArrows=ev.target.checked;render();});
   host.querySelectorAll('[data-p2d-click]').forEach(r=>r.onchange=()=>{clickMode=r.value;});
   host.querySelector('[data-p2d-clear]')?.addEventListener('click',()=>{seeds=[];lines=[];render();});
