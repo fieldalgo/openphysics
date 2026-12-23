@@ -33,7 +33,7 @@
 | 정상 열전도 적응 격자 세분 | 3D | 정상 | 선형 | `adaptive3d` | Python만 | 아니요 | [문서](packages/galerkin/adaptive3d.md#검증) |
 | 입력과 출력에 이름이 있는 상태 공간 모델 | 3D | 과도, 주파수 | 선형 | `state_space3d` | `thermal.state_space3d` | 아니요 | [문서](packages/simcase/state_space3d.md#검증) |
 | 영역 전도도 축소기저 스윕 | 2D | 정상 | 선형 | `reduced_basis` | Python만 | 아니요 | [문서](packages/galerkin/reduced_basis.md#검증) |
-| 주기 단위 셀: 유효 전도도와 강성 | 2D, 3D | 정상 | 선형 | `homogenization` | `mechanics.homogenization2d`, `mechanics.homogenization3d`, `thermal.homogenization2d`, `thermal.homogenization3d` | 아니요 | [문서](packages/simcase/homogenization.md#검증) |
+| 주기 단위 셀: 유효 전도도와 강성 | 2D, 3D | 정상 | 선형 | `homogenization` | `mechanics.homogenization2d`, `mechanics.homogenization3d`, `thermal.homogenization2d`, `thermal.homogenization3d` | 예 | [문서](packages/simcase/homogenization.md#검증) |
 | **전기 전도와 줄 가열** | | | | | | | |
 | 정상 전기 전도 | 2D | 정상 | 선형 | `electric` | `electric.steady2d` | 아니요 | [문서](packages/galerkin/electric_steady2d.md#검증과-한계) |
 | 정상 줄 가열 | 2D | 정상 | 선형; 비선형 σ(T) | `joule_heating`, `temperature_joule_heating` | `joule.steady2d`, `joule.temperature2d` | 예 | [문서](packages/galerkin/temperature_joule_heating.md) |
@@ -47,7 +47,7 @@
 | 정전기와 정전용량 | 2D, 축대칭 | 정상 | 선형 | `electrostatics` | `em.electrostatics2d` | 아니요 | [문서](packages/galerkin/electrostatics.md#검증) |
 | 정전기와 정전용량 | 3D | 정상 | 선형 | `electrostatics3d`, `electrostatics3d_open` | `em.electrostatics3d` | 아니요 | [문서](packages/galerkin/electrostatics_3d.md#검증) |
 | 도체와 유전체가 받는 정전기력 | 2D, 축대칭, 3D | 정상 | 선형 | `electrostatic_force` | Python만 | 아니요 | [문서](packages/galerkin/electrostatic_force.md#검증) |
-| 탄성 전극의 정전 구동, 풀인, 고유진동수 | 2D | 정상, 모드 | 비선형 | `electrostatic_actuation`, `_actuation_vibration` (비공개) | `em.electrostatic_actuation2d` | 아니요 | [문서](packages/simcase/em_electrostatic_actuation2d.md#검증) |
+| 탄성 전극의 정전 구동, 풀인, 고유진동수 | 2D | 정상, 모드 | 비선형 | `electrostatic_actuation`, `_actuation_vibration` (비공개) | `em.electrostatic_actuation2d` | 예 | [문서](packages/simcase/em_electrostatic_actuation2d.md#검증) |
 | 준정전 해석: 전하 이완, 손실 유전체 | 2D, 축대칭 | 과도, 주파수 | 선형 | `electroquasistatic` | `em.transient_electroquasistatic2d`, `em.electroquasistatic2d` | 아니요 | [문서](packages/simcase/em_electroquasistatic2d.md#검증-2026-12-24) |
 | 준정전 해석: 전하 이완, 손실 유전체 | 3D | 과도, 주파수 | 선형 | `electroquasistatic3d` | `em.transient_electroquasistatic3d`, `em.electroquasistatic3d` | 아니요 | [문서](packages/simcase/em_electroquasistatic3d.md#검증-2026-12-24) |
 | 경계요소(패널) 정전기 | 3D | 정상 | 선형 | `panel_electrostatics` | Python만 | 아니요 | [문서](packages/galerkin/panel_electrostatics.md#검증) |
@@ -84,9 +84,9 @@
 | 수분 확산과 흡습 팽윤 응력 | 3D | 정상, 과도 | 선형 | `moisture3d` | `moisture.transient3d`, `mechanics.hygrothermal3d` | 예 | [문서](packages/simcase/moisture3d.md#검증) |
 | 과도 열 후 준정적 응력 | 3D | 과도 | 선형 | `transient_thermoelasticity3d` | `mechanics.transient_thermoelastic3d` | 아니요 | [문서](packages/simcase/mechanics_transient_thermoelastic3d.md#검증) |
 | 고유진동수와 모드 형상 | 3D | 모드 | 선형 | `structural_modes3d` | `mechanics.modes3d` | 예 | [문서](packages/simcase/mechanics_modes3d.md#검증) |
-| 정적 하중을 받는 고유진동수 | 3D | 모드 | 선형 | `prestressed_modes3d` | `mechanics.prestressed_modes3d` | 아니요 | [문서](packages/simcase/mechanics_prestressed_modes3d.md#검증) |
+| 정적 하중을 받는 고유진동수 | 3D | 모드 | 선형 | `prestressed_modes3d` | `mechanics.prestressed_modes3d` | 예 | [문서](packages/simcase/mechanics_prestressed_modes3d.md#검증) |
 | 정적 하중을 받는 조화 응답 | 3D | harmonic | 선형 | `prestressed_harmonic3d` | `mechanics.prestressed_harmonic3d` | 아니요 | [문서](packages/simcase/mechanics_prestressed_harmonic3d.md#검증) |
-| 회전하는 고체: 모드, 캠벨 선도, 임계 속도 | 3D | 모드 | 선형 | `rotating_modes3d` | `mechanics.rotating_modes3d` | 아니요 | [문서](packages/simcase/mechanics_rotating_modes3d.md#검증) |
+| 회전하는 고체: 모드, 캠벨 선도, 임계 속도 | 3D | 모드 | 선형 | `rotating_modes3d` | `mechanics.rotating_modes3d` | 예 | [문서](packages/simcase/mechanics_rotating_modes3d.md#검증) |
 | 순환 대칭: 한 조각으로 푸는 바퀴 | 3D | 정상, static, 모드 | 선형 | `cyclic_symmetry3d` | Python만 | 아니요 | [문서](packages/galerkin/cyclic_symmetry3d.md#검증) |
 | 부분 모델: 거친 모델의 한 부분을 곱게 풀기 | 3D | 정상, static | 선형 | `submodel3d` | Python만 | 아니요 | [문서](packages/galerkin/submodel3d.md#검증) |
 | 강제 조화 진동 | 3D | 주파수 | 선형 | `structural_harmonic3d` | `mechanics.harmonic3d` | 아니요 | [문서](packages/simcase/mechanics_harmonic3d.md#검증) |
@@ -120,7 +120,7 @@
 | 모드마다 파괴 에너지를 쓰는 복합재 적층판의 손상(균열 띠) | 3D shell, 2D laminate | 정상 | 비선형 (damage) | `laminate_crack_band` | `mechanics.laminate_damage2d` | 아니요 | [문서](packages/galerkin/laminate_crack_band.md#검증) |
 | 골조와 트러스: 부재력, 모드, 좌굴 | 3D 보 | 정상, 모드 | 선형 | `frame3d` | `mechanics.frame3d`, `mechanics.frame_modes3d`, `mechanics.frame_buckling3d` | 예 | [문서](packages/simcase/frame3d.md#검증) |
 | 골조와 트러스: 큰 변위, 한계점, 분기점 | 3D 보 | 정상 | 비선형 (geometric) | `_frame3d_nonlinear` (비공개) | `mechanics.frame_large_displacement3d` | 아니요 | [문서](packages/simcase/frame_large_displacement3d.md#검증) |
-| 위상 최적화(최소 컴플라이언스) | 2D | 정상 | 선형 상태 | `topology_optimization` | `mechanics.topology2d` | 아니요 | [문서](packages/simcase/mechanics_topology2d.md#검증) |
+| 위상 최적화(최소 컴플라이언스) | 2D | 정상 | 선형 상태 | `topology_optimization` | `mechanics.topology2d` | 예 | [문서](packages/simcase/mechanics_topology2d.md#검증) |
 | 위상 최적화(최소 컴플라이언스) | 3D | 정상 | 선형 상태 | `topology_optimization3d` | `mechanics.topology3d` | 예 | [문서](packages/simcase/mechanics_topology3d.md#검증) |
 | 양해법 동역학(유한 변형률) | 3D | 과도 | 비선형 | `explicit_dynamics3d` | `mechanics.explicit_dynamics3d` | 예 | [문서](packages/galerkin/explicit_dynamics3d.md#검증) |
 | 준정적 다공탄성(Biot) | 2D | 과도 | 선형 | `poroelasticity` | `mechanics.poroelasticity2d` | 예 | [문서](packages/simcase/porous2d.md#검증) |
