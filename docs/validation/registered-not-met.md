@@ -2743,6 +2743,10 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "Its wall is too close."
   - **Next action:** "then we moved the wall to 0.6 m"
   - **Impact:** Verification collection: published problems to run yourself: not established: "E4-a: torque and rotor loss within 2 % at both speeds"
+- **Item** ([Focal lengths of an achromatic doublet](../packages/galerkin/verification_collection.md#focal-lengths-of-an-achromatic-doublet)): Criterion, fixed before the run: O1-d: the errors against the paraxial trace fall; Measured with 16 cells: focal length 0.00146 mm with 8 cells, 0.00148 with 16; Verdict: **registered, not met**
+  - **Cause:** "The errors stop falling because the rays run 0.5 mm from the axis, not along it"
+  - **Next action:** "No change is planned: against an exact trace of the same rays, made afterwards, the errors fall at every refinement"
+  - **Impact:** Verification collection: published problems to run yourself: not established: "O1-d: the errors against the paraxial trace fall"
 
 ### [vibroacoustics3d.md](../packages/galerkin/vibroacoustics3d.md)
 
