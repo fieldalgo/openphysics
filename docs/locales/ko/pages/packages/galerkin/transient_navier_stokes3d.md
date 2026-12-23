@@ -41,7 +41,7 @@ result.velocity[-1], result.pressure[-1], result.wall_force["y0"][-1]
 | `mass_density`, `dynamic_viscosity`, `element_order` | [`solve_navier_stokes_3d`](navier_stokes3d.md)와 같음 |
 | `time` | s 단위 `(S+1,)` 시각. 엄격히 증가하고 균일 간격([반올림까지](transient_eddy_current.md#시간-격자))이며 `S >= 1` |
 | `initial_velocity` | P2 절점의 `(N + E, 3)` 배열(결과의 `velocity[0]`과 같은 배치) 또는 거기서 계산하는 콜백 `points (n, 3) -> (n, 3)`. 주어진 그대로 쓰고, 이산 무발산 장으로 투영하지 않습니다. |
-| `prescribed_velocity`, `traction`, `body_force_density` | [`solve_stokes_3d`](stokes3d.md)와 같고, 콜백은 `(points, t)`를 받습니다. 상수는 시간에 대해 상수입니다. 지정 성분은 모든 시각에 같아야 하고, 경계 전체에 속도를 지정하면 모든 시각에 알짜 유량이 0이어야 합니다. |
+| `prescribed_velocity`, `traction`, `body_force_density` | [`solve_stokes_3d`](stokes3d.md)와 같고, 콜백은 `(points, t)`를 받습니다. 상수는 시간에 대해 상수입니다. 지정 성분은 모든 시각에 같아야 하고, 경계 전체에 속도를 지정하면 모든 시각에 알짜 유량이 0이어야 합니다([무엇을 0으로 보는가](stokes.md#입력)). |
 | `solver` | `"direct"`(기본값): 희소 LU, 미지수 300,000개까지. `"gmres"`: 블록 전처리 GMRES, 미지수 470,799개까지. 선택 의존성 PyAMG(`pip install "galerkin[amg]"`)가 필요하고, 없으면 `AMGUnavailableError`입니다. |
 | `schur_complement` | `"gmres"`에서만: `"lsc"`(`None`일 때 기본값) 또는 `"pressure_mass"`. `"direct"`와 함께 주면 거부합니다. |
 
