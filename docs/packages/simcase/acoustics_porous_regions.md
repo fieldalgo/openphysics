@@ -74,7 +74,8 @@ slip walls and its backing rigid.
   A boundary driven by
   `prescribed_acoustic_pressure` has a uniform pressure by definition, so there the **normal velocity** into the gas
   (grad p / (iωρ) of the P2 pressure, at points along the boundary) is checked instead, as ρc times its spread over the same
-  amplitude. With `"wall_model": "resolved"` that
+  amplitude. That velocity is less accurate than the pressure, so a **coarse mesh** can fail this check for a plane wave too:
+  refine the mesh, or drive the boundary with `outward_normal_velocity`. With `"wall_model": "resolved"` that
   velocity has the no-slip profile of the walls, so a pressure-driven boundary is not checked: the number comes with a warning
   that says so (drive it with `outward_normal_velocity` to have it checked);
 - above the first cut-on of the cross-section, which the summary gives as `absorption.cut_on_frequency`, the number comes with a warning. This is the cut-on of the **modelled** section: a half model does not have the
