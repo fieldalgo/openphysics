@@ -10,7 +10,8 @@
 // Heat transfer (3D) edits the document's thermal.steady3d block; Run solves it with the run routes
 // (/api/model3d/run, /api/model3d/runs/…), and each finished run is kept as its record (up to 10, saved
 // with the model); Results show a run's surface temperature, a cut plane, a probe and its values.
-import {withoutAcceptances,withAcceptances} from './workspace-model3d-accepted.mjs';import {warningsHtml,warningLines,chosenLanguage} from './workspace-warnings.mjs';
+import {acceptanceKeeper} from './workspace-accepted.mjs';
+import {warningsHtml,warningLines,chosenLanguage} from './workspace-warnings.mjs';
 import {isCadDocument,cadSessionFile} from './workspace-cad-document.mjs';
 import {OPEN_LABEL,checkCadAt} from './workspace-cad-history.mjs';
 import {createCadPanel} from './workspace-cad-panel.mjs';
@@ -200,12 +201,10 @@ export function createModel3dView(ctx){
  let pendingFocus=null;         // a Settings field to focus across the renders until the check has answered
 
  // ---- the document and the check ----
- // doc has every accepted value written plainly (workspace-model3d-accepted.mjs); written() is the document as it leaves here
- let accepted=[];
- const written=(d=doc)=>withAcceptances(d,accepted);
- const plainly=document=>isCadDocument(document)?document:withoutAcceptances(document).doc;
- /** The document written plainly, its acceptances kept: the ones named last hold for a value. */
- function taken(document){if(isCadDocument(document))return document;const found=withoutAcceptances(document);accepted=[...found.accepted,...accepted];return found.doc;}
+ // doc has every accepted value written plainly (workspace-accepted.mjs); written() is the document as it leaves here
+ const keeper=acceptanceKeeper(),written=(d=doc)=>keeper.written(d);
+ const plainly=document=>isCadDocument(document)?document:keeper.plainly(document);
+ const taken=document=>isCadDocument(document)?document:keeper.taken(document);
  async function runCheck(){
   if(isCadDocument(doc)){cadDrafts.clear();cadResult=null;return checkCad(doc);}
   cadContacts.clear();contactsHistory=null;      // stage 7c: the contact flags belong to a CAD document
@@ -233,7 +232,7 @@ export function createModel3dView(ctx){
   card=from===undefined?card3dOf(document)?.id??null:from;
   stopJob();stopRun();mesh.status=null;mesh.view=null;mesh.pane='geometry';lastEstimate=null;estimateNote=null;
   heat.records=runs.slice(-MAX_RUNS);heat.live=heat.records.map(()=>null);heat.liveValues=new Map();heat.time=new Map();heat.frames=new Map();heat.status=null;heat.failure=null;heat.shown=null;heat.cut=null;heat.probe=null;section=null;
-  accepted=[];doc=taken(JSON.parse(JSON.stringify(document)));title=asTitle;history=new Model3dHistory(doc,undefined,isCadDocument(doc)?OPEN_LABEL:null);
+  keeper.open({});doc=taken(JSON.parse(JSON.stringify(document)));title=asTitle;history=new Model3dHistory(doc,undefined,isCadDocument(doc)?OPEN_LABEL:null);
   // a remembered route (routeMemo) is this model's only, so it goes with the rest of the previous model
   check=null;refused=null;lastGood=null;routeMemo=null;selection='geometry';face=null;hidden=new Set();drafts.clear();lastNotice=null;
   if(!isCadDocument(doc)&&doc.name===BLANK3D.title&&!currentComponent().features.length&&Object.values(currentComponent().domain).every(Number.isFinite))

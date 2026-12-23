@@ -7,6 +7,7 @@
 // ends), then the run's record; draws the field map on its own canvas (zoom and pan, by pointer and keyboard), the
 // arrows and streamlines of the record's vector field, the probe, the boundary table, the balance and the
 // convergence history, the states and the curve; labels every result out of date after an edit; saves and opens sessions.
+import {acceptanceKeeper} from './workspace-accepted.mjs';
 import {warningsHtml} from './workspace-warnings.mjs';
 import {addWords} from './workspace-cad-ko.mjs';
 import {W,words,sig,registerAdapter,adapters,typesOf,adapterFor,entryOf,matches,staleLabel,meshOf,fieldSpec,fieldModel,
@@ -40,6 +41,7 @@ export function historySvg(h,{width=320,height=150}={}){
 
 export function createPhysics2dView(ctx){
  const $=ctx.$;
+ const keeper=acceptanceKeeper(),written=()=>keeper.written(doc);      // doc has plain values; written() is what leaves the page
  let visible=false,doc=null,model=null,leaving=Promise.resolve(),title='',examples=null,records=[],viewed=null,field=null,running=null,message='',refusal=null,checked=null,
   selection='type',probe='',showArrows=true,showMesh=null,clickMode='probe',seeds=[],lines=[],zoom=1,center=null,resize=null,group=0,point=null;
  const say=(text,kind='')=>{message=text;ctx.notice?.(text,kind);};
@@ -54,19 +56,19 @@ export function createPhysics2dView(ctx){
  }
  async function check(){
   const asked=doc;refusal=null;
-  try{const answer=await ctx.request('/api/physics2d/check',{doc:asked});if(asked!==doc)return;checked=answer;
-   if(!answer.ok)refusal={detail:answer.detail,path:answer.path,code:answer.code};}
+  try{const answer=await ctx.request('/api/physics2d/check',{doc:written()});if(asked!==doc)return;checked=answer;
+   if(!answer.ok)refusal={detail:answer.detail,path:keeper.shownPath(answer.path),code:answer.code};}
   catch(e){if(asked===doc)refusal={detail:e.message};}
   render();
  }
  function open(next,{asTitle=null,runs=[]}={}){
   adapterFor(next);const left=leaveRun();resize?.disconnect();resize=null;
-  model={};message=left?W.run_left:'';doc=JSON.parse(JSON.stringify(next));title=asTitle||doc.name||W.app;records=runs.slice();viewed=records.length?records.length-1:null;
+  model={};message=left?W.run_left:'';doc=keeper.open(JSON.parse(JSON.stringify(next)));title=asTitle||doc.name||W.app;records=runs.slice();viewed=records.length?records.length-1:null;
   field=null;probe='';seeds=[];lines=[];zoom=1;center=null;showMesh=null;point=null;visible=true;ctx.onShow?.();selection='type';checked=null;ctx.ui.page='Model';if(left)ctx.notice?.(message,'');check();render();
   return left;
  }
  function edit(fn,announce=''){
-  try{const next=fn(doc);adapterFor(next);doc=next;message=announce;check();}
+  try{const next=fn(doc);adapterFor(next);doc=keeper.taken(next);message=announce;check();}
   catch(e){say(e.message,'error');render();}
  }
  const record=()=>viewed===null?null:records[viewed];
@@ -76,11 +78,11 @@ export function createPhysics2dView(ctx){
   if(running)return say(W.running);
   if(!doc)return;
   if(refusal)return say(refusal.detail,'error');
-  const job=running={model,doc,id:null,stop:false,since:Date.now()},before=leaving;let cancelled=false;job.end=new Promise(r=>{job.ended=r;});render();
+  const job=running={model,doc,sent:written(),id:null,stop:false,since:Date.now()},before=leaving;let cancelled=false;job.end=new Promise(r=>{job.ended=r;});render();
   try{
    await before;                                   // the server runs one at a time: the run left behind ends first
    if(job.stop){cancelled=true;return;}
-   job.id=(await ctx.request('/api/physics2d/run',{doc:job.doc})).run;
+   job.id=(await ctx.request('/api/physics2d/run',{doc:job.sent})).run;
    if(job.stop)await stopOnServer(job);            // cancelled, or left behind, before the server had named the run
    const url=`/api/physics2d/runs/${encodeURIComponent(job.id)}`;let status,silent=0,told=false;
    for(;;){
@@ -94,7 +96,7 @@ export function createPhysics2dView(ctx){
    if(job.model!==model||cancelled)return;
    if(status.status!=='done'){
     const e=status.error||{};
-    if(job.doc===doc&&e.path!==undefined&&e.path!==null){refusal={detail:e.detail,path:e.path,code:e.code};selection=adapter().rowOfPath(doc,e.path);}
+    if(job.doc===doc&&e.path!==undefined&&e.path!==null){refusal={detail:e.detail,path:keeper.shownPath(e.path),code:e.code};selection=adapter().rowOfPath(doc,refusal.path);}
     throw new Error(e.detail||'The run failed.');
    }
    const rec=await ctx.get(`${url}/record`);
@@ -126,7 +128,7 @@ export function createPhysics2dView(ctx){
  }
  const download=(text,name)=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type:'application/json'}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);};
  function saveSession(){
-  try{const text=writePhysics2dSession(doc,records),name=sessionFileName(title);download(text,name);say(words('saved',{file:name}));}
+  try{const text=writePhysics2dSession(written(),records),name=sessionFileName(title);download(text,name);say(words('saved',{file:name}));}
   catch(e){say(e.message,'error');}
  }
  async function openFile(file,asSession){
@@ -181,8 +183,8 @@ export function createPhysics2dView(ctx){
    `<button type="button" data-p2d-save${doc?'':' disabled'}>${esc(W.save_session)}</button></div>`;
  }
  function results(rec){
-  const n=viewed+1,ok=matches(rec,doc),owner=ownerOf(rec);
-  let html=`<p class="p2d-run-label${ok?owner?.resultsOf?' p2d-plain':'':' p2d-stale'}" role="status" data-p2d-stale="${ok?'false':'true'}">${esc(staleLabel(rec,doc,n))}</p>`;
+  const n=viewed+1,ok=matches(rec,written()),owner=ownerOf(rec);
+  let html=`<p class="p2d-run-label${ok?owner?.resultsOf?' p2d-plain':'':' p2d-stale'}" role="status" data-p2d-stale="${ok?'false':'true'}">${esc(staleLabel(rec,written(),n))}</p>`;
   if(!field||!rec.fields.some(f=>f.name===field))field=rec.default_field;
   const spec=fieldSpec(rec,field);if(spec.group!==undefined)group=spec.group;
   html+=owner?.resultsOf?.(rec)??'';
@@ -344,8 +346,8 @@ export function createPhysics2dView(ctx){
   show(){visible=true;ctx.onShow?.();ctx.ui.page='Model';ctx.render();},
   leave(){visible=false;resize?.disconnect();resize=null;},
   renderPage,run,cancel,edit,
-  document:()=>doc,records:()=>records.slice(),refusal:()=>refusal,checked:()=>checked,
-  sessionText:()=>writePhysics2dSession(doc,records),
+  document:()=>doc&&written(),records:()=>records.slice(),refusal:()=>refusal,checked:()=>checked,
+  sessionText:()=>writePhysics2dSession(written(),records),
   streamlines:()=>lines.slice(),
  };
 }
