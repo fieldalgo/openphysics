@@ -47,6 +47,9 @@ export const STRINGS=Object.freeze({
   last_step_only:'{field} is given at the last step only',deformation_scale:'Deformation scale',deformed:'deformed ×{s}',
   deformation_probe:'{title} = ({x}, {y}) {unit} (at the undeformed position)',load_step:'Load step',path_label:'step {k} of {m}: load factor {f}',path_moved:'{pair} moved ({x}, {y}) mm',kept_steps:'fields kept at {n} of {m} steps (evenly spaced); the rows and the values have every step',
   range_all_steps:'over all {n} steps',range_step:'at this step',range_note_all_steps:'Colour range over all {n} steps: {min} to {max} {unit}',range_note_step:'Colour range at this step: {min} to {max} {unit}',
+  range_kept:'over the {n} kept instants',range_kept_points:'over the {n} kept points',range_kept_steps:'over the {n} kept steps',range_note_kept:'Colour range over the {n} kept instants: {min} to {max} {unit}',range_note_kept_points:'Colour range over the {n} kept points: {min} to {max} {unit}',range_note_kept_steps:'Colour range over the {n} kept steps: {min} to {max} {unit}',
+  range_note_held:'Colour range of {at}, the last shown with fields: {min} to {max} {unit}',held_instant:'instant {k}, t = {t} {unit}',range_note_held_none:'Colour range of {at}, the last shown with fields: none ({field} has no value there)',
+  range_note_none:'Colour range at this instant: none ({field} has no value at this instant)',range_note_none_point:'Colour range at this point: none ({field} has no value at this point)',range_note_none_step:'Colour range at this step: none ({field} has no value at this step)',
   older_session:'This 2D physics session holds a {kind} record, which this Studio does not run; it runs {kinds}.',
   seed_stopped:'Streamline from ({x}, {y}): {steps} steps, stopped {why}.',
   why_wall:'at a boundary',why_steps:'after the step limit',why_length:'after the length limit',why_stagnation:'where the velocity vanishes'}),
@@ -82,6 +85,9 @@ export const STRINGS=Object.freeze({
   last_step_only:'{field}는 마지막 걸음에서만 주어집니다',deformation_scale:'변형 배율',deformed:'변형 ×{s}',
   deformation_probe:'{title} = ({x}, {y}) {unit} (변형 전 위치에서)',load_step:'하중 걸음',path_label:'{m}걸음 중 {k}번째: 하중 계수 {f}',path_moved:'{pair} 이동 ({x}, {y}) mm',kept_steps:'장은 {m}걸음 중 {n}걸음만 남김(고르게); 행과 값은 모든 걸음',
   range_all_steps:'{n}걸음 전체',range_step:'이 걸음',range_note_all_steps:'{n}걸음 전체의 색 범위: {min}–{max} {unit}',range_note_step:'이 걸음의 색 범위: {min}–{max} {unit}',
+  range_kept:'남긴 {n}개 순간 전체',range_kept_points:'남긴 {n}개 점 전체',range_kept_steps:'남긴 {n}걸음 전체',range_note_kept:'남긴 {n}개 순간 전체의 색 범위: {min}–{max} {unit}',range_note_kept_points:'남긴 {n}개 점 전체의 색 범위: {min}–{max} {unit}',range_note_kept_steps:'남긴 {n}걸음 전체의 색 범위: {min}–{max} {unit}',
+  range_note_held:'장이 있는 마지막으로 보인 {at}의 색 범위: {min}–{max} {unit}',held_instant:'{k}번째 순간(t = {t} {unit})',range_note_held_none:'장이 있는 마지막으로 보인 {at}의 색 범위: 없음({field}: 그곳에는 값이 없음)',
+  range_note_none:'이 순간의 색 범위: 없음({field}: 이 순간에는 값이 없음)',range_note_none_point:'이 점의 색 범위: 없음({field}: 이 점에는 값이 없음)',range_note_none_step:'이 걸음의 색 범위: 없음({field}: 이 걸음에는 값이 없음)',
   older_session:'이 2D 물리 세션에는 {kind} 기록이 있는데, 이 Studio는 그 종류를 실행하지 않습니다. 실행하는 종류: {kinds}.',
   seed_stopped:'({x}, {y})에서 시작한 유선: {steps}단계, {why} 멈춤.',
   why_wall:'경계에서',why_steps:'단계 한도에서',why_length:'길이 한도에서',why_stagnation:'속도가 없는 곳에서'}),
@@ -292,8 +298,15 @@ export function fieldModel(record,name,{range='all'}={}){
  const out={name,title:f.title,unit:f.unit,where:f.where,values,min,max,note:f.note??'',flat,zero,
   ...(f.absent?{absent:true,absentNote:f.absent_note??words('last_step_only',{field:f.title})}:{}),
   flatNote:!flat?'':zero?words('flat_field',{field:f.title,size:sig(size,2),unit:f.unit}):words('uniform_field',{field:f.title,value:sig(max),unit:f.unit})};
- if(record.whole){out.range=range==='all'?'all':'instant';const axis=axisOf(record.whole);
-  out.rangeNote=words(out.range==='all'?{sweep:'range_note_all_points',path:'range_note_all_steps'}[axis]??'range_note_all':{sweep:'range_note_point',path:'range_note_step'}[axis]??'range_note_instant',{n:instantsOf(record.whole),min:sig(min),max:sig(max),unit:f.unit}).trim();}
+ if(record.whole){out.range=range==='all'?'all':'instant';const whole=record.whole,axis=axisOf(whole),at=whole.steps?.fields_at;
+  // over the kept instants when the record lists them (steps.fields_at), else over all; at an instant where the field
+  // has no value (a transient potential at t = 0) there is no range, and the line says so
+  const kept=Array.isArray(at),n=kept?at.length:instantsOf(whole);
+  out.none=!Number.isFinite(min)||!Number.isFinite(max);
+  out.rangeNote=(out.none&&out.range==='instant'?words({sweep:'range_note_none_point',path:'range_note_none_step'}[axis]??'range_note_none',{field:f.title}):
+   words(out.range==='all'?(kept?{sweep:'range_note_kept_points',path:'range_note_kept_steps'}[axis]??'range_note_kept':{sweep:'range_note_all_points',path:'range_note_all_steps'}[axis]??'range_note_all'):
+    {sweep:'range_note_point',path:'range_note_step'}[axis]??'range_note_instant',{n,min:sig(min),max:sig(max),unit:f.unit})).trim();
+  if(Number.isInteger(record.instant))out.heldAt=heldAtText(whole,record.instant);}
  if(f.colour==='log'){out.log=true;out.floor=f.floor;out.logNote=words('log_note',{floor:sig(f.floor),unit:f.unit});}
  if(f.mask){const m=maskOf(record,f.mask);out.mask=m;out.maskNote=m?.note??'';}
  return out;
@@ -658,8 +671,19 @@ export const warningsAt=record=>Number.isInteger(record?.instant)&&Array.isArray
  * not move the bar; nothing is drawn. Any other model is itself. */
 export function heldModel(model,last){
  if(!model?.absent||!last||last.absent||last.name!==model.name||last.range!==model.range)return model;
- return {...model,min:last.min,max:last.max,flat:last.flat,zero:last.zero,flatNote:'',
-  ...(last.rangeNote!==undefined?{rangeNote:last.rangeNote}:{}),...(last.log?{log:true,floor:last.floor,logNote:last.logNote}:{}),held:true};
+ // a range of one instant names the instant it is held from; the range over the kept instants is the same at every
+ // instant, so its line stays as it was
+ const of=last.range==='instant'&&last.heldAt?words(last.none?'range_note_held_none':'range_note_held',
+  {at:last.heldAt,field:last.title,min:sig(last.min),max:sig(last.max),unit:last.unit}).trim():last.rangeNote;
+ return {...model,min:last.min,max:last.max,flat:last.flat,zero:last.zero,flatNote:'',none:!!last.none,
+  ...(last.rangeNote!==undefined?{rangeNote:of}:{}),...(last.log?{log:true,floor:last.floor,logNote:last.logNote}:{}),held:true};
+}
+/** The words of the instant a held range comes from: "instant k, t = … s" (k as the slider counts, from 1); a sweep's
+ * point and a load path's step as the slider names them. */
+export function heldAtText(record,k){
+ const axis=axisOf(record);
+ if(axis==='time')return words('held_instant',{k:k+1,t:sig(record.time.values[k]),unit:record.time.unit});
+ return instantText(record,k);
 }
 export const valueRows=record=>(record.values||[]).map(([label,value,unit])=>[label,unit?`${shown(value)} ${unit}`:shown(value)]);
 /** The history: [[step, value]...], logarithmic when the adapter says so; or, for a transient run, series against
