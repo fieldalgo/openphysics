@@ -47,6 +47,7 @@
       "galerkin.transient_navier_stokes",
       "galerkin.conjugate_heat",
       "galerkin.porous_flow",
+      "galerkin.participating_radiation",
       "galerkin.poroelasticity",
       "galerkin.joule_heating",
       "galerkin.temperature_joule_heating",
@@ -159,6 +160,7 @@
       "refsol.transient_heat_multilayer",
       "refsol.transient_heat_robin",
       "refsol.view_factors_2d",
+      "refsol.participating_radiation",
       "refsol.wall_loss"
     ],
     "physmat": [

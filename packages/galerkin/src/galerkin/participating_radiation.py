@@ -1,0 +1,513 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+"""Thermal radiation in absorbing, emitting and scattering media, planar 2D and steady, alone or with conduction.
+
+Grey medium of refractive index 1 with isotropic scattering between diffuse grey opaque walls. **Glass has a
+refractive index near 1.5 and emits about 2.25 times as much: this module does not cover it.** Two methods:
+``method="p1"``, the P1 approximation (a diffusion equation for the incident radiation, poor in thin media and
+near walls), and ``method="discrete-ordinates"``, linear discontinuous elements along the directions of an
+``AngularQuadrature``, whose error at fixed directions (ray effects) no mesh refinement removes.
+Equations, limits and measured errors: docs/packages/galerkin/participating_radiation.md.
+
+SI units, NumPy values only. The medium is the whole mesh and every exterior edge is a wall or a symmetry line.
+"""
+from collections.abc import Mapping
+from dataclasses import dataclass
+from types import MappingProxyType
+import warnings
+
+import numpy as np
+from scipy.constants import Stefan_Boltzmann as SIGMA
+from scipy.sparse import block_array, coo_array, diags_array
+from scipy.sparse.linalg import splu
+
+from ._heat_kernels import scalar_boundary_system as _scalar_boundary_system
+from ._heat_newton import HeatNewtonError
+from ._p2_boundary import expand_tags
+from ._participating_inputs import AngularQuadrature, check_method, medium_boundary, medium_coefficients
+from ._participating_transfer import (BLACK, ISOTROPIC, Diffusion, DiffusionPreconditioner, GmresError, Mesh2,
+                                      Transport, gmres, isolated_cells)
+from ._public import ResultSurface, outward_from_inward, refuse_text
+from .core import kernels
+from .core.boundary import scalar_boundary_samples
+from .core.checks import finite_scalar, readonly_copy, real_array, refuse_live
+from .core.loads import source_load
+from .core.triangles import triangle_geometry
+from .materials import is_per_region, region_property
+
+__all__ = ["AngularQuadrature", "ConductionRadiationResult", "GmresError", "HeatNewtonError",
+           "ParticipatingRadiationWarning", "RadiativeTransferResult", "solve_conduction_radiation",
+           "solve_radiative_transfer"]
+
+MAX_NEWTON = 50
+MAX_HALVINGS = 30
+TOLERANCE = 1e-12
+NEWTON_TOLERANCE = 1e-8
+
+
+class ParticipatingRadiationWarning(UserWarning):
+    """The method or the mesh is outside the range where the result can be trusted, or a value is negative."""
+
+
+@dataclass
+class RadiativeTransferResult(ResultSurface):
+    """Radiation field of ``solve_radiative_transfer``; rates are per metre of depth.
+
+    ``temperature`` (N,) K is the given one, or in radiative equilibrium the medium's (NaN at a node whose
+    emissive power is negative); at a wall it differs from the wall's temperature. ``incident_radiation``
+    (N,) W/m^2 is the integral of the intensity over all directions, the area-weighted mean of the
+    ``element_incident_radiation`` (M, 3) at the triangles' corners, and ``emissive_power`` (N,) sigma T^4.
+    ``radiative_heat_flux`` (M, 2) W/m^2 is the mean over each triangle. ``radiative_heat_source_density``
+    (M,) W/m^3 is the mean heat the medium gives to the radiation, absorption_coefficient (4 sigma T^4 - G).
+    ``wall_edges`` (E, 2) nodes with ``wall_tags``, ``wall_edge_length`` (E,) m and
+    ``wall_radiative_heat_flux`` (E, 2) W/m^2 at their two ends, absorbed minus emitted; ``wall_radiative_heat_rate_per_depth`` (N,) W/m is its nodal integral:
+    **positive into the wall**, the opposite sign of ``outward_radiative_heat_rate_per_depth`` of
+    ``galerkin.thermal``. ``minimum_incident_radiation`` is the smallest corner value and
+    ``negative_node_count`` the number of nodes that a negative corner value, or in equilibrium a negative
+    emissive power, touches: nothing is clipped. ``gmres_iterations`` counts the sweeps (0 for P1).
+    """
+
+    temperature: np.ndarray
+    emissive_power: np.ndarray
+    incident_radiation: np.ndarray
+    element_incident_radiation: np.ndarray
+    radiative_heat_flux: np.ndarray
+    radiative_heat_source_density: np.ndarray
+    wall_edges: np.ndarray
+    wall_tags: tuple
+    wall_edge_length: np.ndarray
+    wall_radiative_heat_flux: np.ndarray
+    wall_radiative_heat_rate_per_depth: np.ndarray
+    minimum_incident_radiation: float
+    negative_node_count: int
+    method: str
+    gmres_iterations: int
+
+    UNITS = MappingProxyType({
+        "temperature": "K", "emissive_power": "W/m^2", "incident_radiation": "W/m^2",
+        "element_incident_radiation": "W/m^2", "radiative_heat_flux": "W/m^2",
+        "radiative_heat_source_density": "W/m^3", "wall_edge_length": "m", "wall_radiative_heat_flux": "W/m^2",
+        "wall_radiative_heat_rate_per_depth": "W/m", "minimum_incident_radiation": "W/m^2"})
+
+    def wall_rate(self, tag):
+        """Net radiation into the wall ``tag`` in W per metre of depth."""
+        rows = [i for i, name in enumerate(self.wall_tags) if name == tag]
+        if not rows:
+            raise ValueError(f"{tag!r} is not a wall of this result")
+        return float(self.wall_edge_length[rows]@self.wall_radiative_heat_flux[rows].mean(axis=1))
+
+
+@dataclass
+class ConductionRadiationResult(RadiativeTransferResult):
+    """``RadiativeTransferResult`` of ``solve_conduction_radiation`` with the heat balance of the medium.
+
+    ``conductive_heat_flux`` (M, 2) W/m^2 is -k grad T. The nodal rates (N,) W/m are those of
+    ``galerkin.thermal``: ``generated``, ``reaction`` (positive injects heat, at prescribed nodes),
+    ``outward_prescribed`` and ``outward_convective``. ``newton_residuals`` are normalized.
+    """
+
+    conductive_heat_flux: np.ndarray = None
+    generated_heat_rate_per_depth: np.ndarray = None
+    reaction_heat_rate_per_depth: np.ndarray = None
+    outward_prescribed_heat_rate_per_depth: np.ndarray = None
+    outward_convective_heat_rate_per_depth: np.ndarray = None
+    newton_residuals: tuple = ()
+
+    UNITS = MappingProxyType({**RadiativeTransferResult.UNITS, "conductive_heat_flux": "W/m^2",
+                              "generated_heat_rate_per_depth": "W/m", "reaction_heat_rate_per_depth": "W/m",
+                              "outward_prescribed_heat_rate_per_depth": "W/m",
+                              "outward_convective_heat_rate_per_depth": "W/m"})
+
+
+def _warn(message):
+    warnings.warn(message, ParticipatingRadiationWarning, stacklevel=4)
+
+
+def _setup(mesh, absorption, scattering, walls, symmetry, method, quadrature, *, with_temperature, layers):
+    method, quadrature = check_method(method, quadrature)
+    p, t, area, _boundary, _count, labels = triangle_geometry(mesh)
+    kappa, sigma = medium_coefficients(mesh, absorption, scattering, method)
+    boundary = medium_boundary(mesh, p, t, walls, symmetry, with_temperature=with_temperature)
+    grid = Mesh2(p, t, area, boundary)
+    beta = kappa+sigma
+    path = 4*float(area.sum())/float(boundary.length.sum())
+    thickness = float(beta@area)/float(area.sum())*path
+    if method == "p1" and thickness < 1:
+        _warn(f"method='p1' in a thin medium: the mean extinction times the mean beam length is {thickness:.2g}, "
+              "below 1, where the P1 approximation is poor; compare with method='discrete-ordinates'")
+    if layers:
+        x = p[grid.t]
+        longest = np.max(np.hypot(*(np.roll(x, -1, axis=1)-x).transpose(2, 0, 1)), axis=1)
+        cells = np.sqrt(3*kappa*beta)*longest
+        if cells.max() > 1:
+            _warn(f"cells are thicker than the radiation's boundary layers: sqrt(3 kappa beta) h reaches "
+                  f"{cells.max():.3g} (1 or less resolves them)")
+    return method, quadrature, p, t, area, labels, grid, kappa, sigma
+
+
+def _power(temperature):
+    return SIGMA*temperature**4
+
+
+def _slope(temperature):
+    return 4*SIGMA*temperature**3
+
+
+def _lost(kappa, power, incident):
+    """Net emission per volume."""
+    return kappa*(4*power-incident)
+
+
+def _marshak(grid, diffusion, incident, power_ends):
+    """(walls, 2) P1 net flux into the walls."""
+    return diffusion.coefficient[:, None]*(incident[grid.wall_edges]-4*power_ends)
+
+
+def _gain(transport, irradiation, power_ends):
+    """(walls, 2) discrete-ordinates net flux into the walls, absorbed minus emitted."""
+    emitted = (transport.half_range/np.pi)[:, None]*power_ends
+    return transport.mesh.emissivity[:, None]*(irradiation-emitted)
+
+
+def _fields(grid, kappa, power_corners, incident_corners, flux_corners, gain, *, unknown):
+    loss = _lost(kappa, power_corners.reshape(-1, 3).mean(axis=1), incident_corners.reshape(-1, 3).mean(axis=1))
+    minimum = float(incident_corners.min())
+    touched = np.unique(grid.corner[incident_corners < 0])
+    power = grid.nodal(power_corners)
+    if unknown:
+        touched = np.union1d(touched, np.flatnonzero(power < 0))
+    if len(touched):
+        _warn(f"negative radiation at {len(touched)} of {grid.n} nodes: the smallest incident radiation is "
+              f"{minimum:.3g} W/m^2 and the smallest emissive power {float(power.min()):.3g} W/m^2; nothing is "
+              "clipped, refine the mesh there")
+    tags = tuple(grid.boundary.tags[i] for i in grid.boundary.tag[:grid.boundary.walls])
+    with np.errstate(invalid="ignore"):
+        temperature = np.where(power >= 0, (np.abs(power)/SIGMA)**0.25, np.nan)
+    return dict(temperature=temperature, emissive_power=power, incident_radiation=grid.nodal(incident_corners),
+                element_incident_radiation=incident_corners.reshape(-1, 3), radiative_heat_flux=flux_corners,
+                radiative_heat_source_density=loss, wall_edges=grid.wall_edges.copy(), wall_tags=tags,
+                wall_edge_length=grid.wall_length.copy(),
+                wall_radiative_heat_flux=gain, wall_radiative_heat_rate_per_depth=grid.wall_load(
+                    np.ones(len(gain)), gain),
+                minimum_incident_radiation=minimum, negative_node_count=len(touched))
+
+
+def _finish(cls, grid, fields, **more):
+    result = cls(**fields, **more)
+    for name in ("temperature", "incident_radiation", "wall_radiative_heat_rate_per_depth"):
+        values = getattr(result, name)
+        if not np.all(np.isfinite(values) | (np.isnan(values) & (name == "temperature"))):
+            raise ValueError(f"nonfinite {name} in the radiation solve")
+    return result
+
+
+def _p1_flux(grid, beta, incident):
+    return -np.einsum("eid,ei->ed", grid.gradient, incident[grid.t])/(3*beta)[:, None]
+
+
+def _mean(corners):
+    return corners.reshape(-1, 3, 2).mean(axis=1)
+
+
+def solve_radiative_transfer(mesh, *, absorption_coefficient, wall_radiation, method, scattering_coefficient=None,
+                             temperature=None, radiative_heat_source_density=None, symmetry=(), quadrature=None):
+    """Radiation in a medium of given temperature, or in radiative equilibrium with a given heat supply.
+
+    absorption_coefficient and scattering_coefficient are thermal (total, grey) coefficients in 1/m, >= 0,
+    scalars or {region name: value}; no scattering by default. Give exactly one of temperature,
+    in K > 0, a scalar or (N,) nodal values, and radiative_heat_source_density, the heat in W/m^3 that the medium receives from elsewhere and
+    gives to the radiation, a scalar or per region: 0 is radiative equilibrium; the medium temperature is then
+    unknown and absorption_coefficient must be > 0. wall_radiation maps exterior edge tags to
+    (emissivity, temperature); symmetry lists the tags of symmetry lines, horizontal or vertical for
+    discrete ordinates. method is "p1" or "discrete-ordinates" (no default), the latter with
+    quadrature=AngularQuadrature(polar=, azimuthal=). A part of the medium in which nothing emits has no
+    radiation. Returns a ``RadiativeTransferResult``; ParticipatingRadiationWarning when P1 is used in a thin
+    medium, the mesh is too coarse for the boundary layers or a value is negative; GmresError if the
+    iteration fails. See docs/packages/galerkin/participating_radiation.md.
+    """
+    refuse_text("temperature", temperature)
+    refuse_text("radiative_heat_source_density", radiative_heat_source_density)
+    if (temperature is None) == (radiative_heat_source_density is None):
+        raise ValueError("give exactly one of temperature and radiative_heat_source_density")
+    unknown = temperature is None
+    method, quadrature, p, t, area, labels, grid, kappa, sigma = _setup(
+        mesh, absorption_coefficient, scattering_coefficient, wall_radiation, symmetry, method, quadrature,
+        with_temperature=True, layers=not unknown)
+    beta = kappa+sigma
+    power_ends = np.repeat(_power(grid.boundary.temperature)[:, None], 2, axis=1)
+    if unknown:
+        if np.any(kappa == 0):
+            raise ValueError("an unknown medium temperature needs absorption_coefficient > 0 everywhere")
+        value = radiative_heat_source_density
+        supply = (np.array(region_property(mesh, value, "radiative_heat_source_density"), dtype=float)
+                  if is_per_region(value) else
+                  np.full(grid.m, finite_scalar(value, "radiative_heat_source_density")))
+        black = np.zeros(int(labels.max())+1, dtype=bool)
+        black[labels[grid.wall_edges[grid.emissivity > 0, 0]]] = True
+        if not np.all(black):
+            raise ValueError("radiative equilibrium needs a wall with emissivity > 0 in each connected part")
+        absorbing, returned = np.zeros(grid.m), beta
+        given = np.repeat(supply, 3)*ISOTROPIC
+    else:
+        nodal = real_array(temperature, "temperature")
+        if nodal.shape not in ((), (grid.n,)):
+            raise ValueError("temperature must be a scalar or one value per node")
+        if np.any(nodal <= 0):
+            raise ValueError("temperature must be an absolute temperature > 0 K")
+        nodal = np.broadcast_to(nodal, (grid.n,)).copy()
+        absorbing, returned = kappa, sigma
+        given = np.repeat(kappa, 3)*_power(nodal)[grid.corner]*BLACK
+    silent = isolated_cells(grid, kappa)
+    iterations = 0
+    if method == "p1":
+        diffusion = Diffusion(grid, absorbing, beta)
+        load = grid.corner_load(np.ones(grid.m), given/ISOTROPIC)+grid.wall_load(4*diffusion.coefficient, power_ends)
+        matrix = diffusion.matrix+grid.cells(np.where(silent, beta, 0.0))
+        incident = splu(matrix.tocsc()).solve(load)
+        gain = _marshak(grid, diffusion, incident, power_ends)
+        flux = _p1_flux(grid, beta, incident)
+        corners = incident[grid.corner]
+    else:
+        transport = Transport(grid, beta, quadrature)
+        scatter = np.repeat(returned, 3)*ISOTROPIC
+        size = 3*grid.m
+
+        def back(x):
+            return np.concatenate([part.ravel() for part in transport.sweep(
+                scatter*x[:size], transport.reflected(x[size:].reshape(-1, 2)))])
+
+        first = np.concatenate([a.ravel() for a in transport.sweep(given, transport.emitted(power_ends))])
+        x, iterations = gmres(lambda v: v-back(v), first, DiffusionPreconditioner(grid, absorbing, returned),
+                              tolerance=TOLERANCE)
+        corners, irradiation, flux = transport.sweep(
+            given+scatter*x[:size], transport.emitted(power_ends)+transport.reflected(x[size:].reshape(-1, 2)),
+            vectors=True)
+        gain, flux = _gain(transport, irradiation, power_ends), _mean(flux)
+    power = ((corners+np.repeat(supply/kappa, 3))/4 if unknown else _power(nodal)[grid.corner])
+    fields = _fields(grid, kappa, power, corners, flux, gain, unknown=unknown)
+    if not unknown:
+        fields["temperature"] = nodal
+    return _finish(RadiativeTransferResult, grid, fields, method=method, gmres_iterations=iterations)
+
+
+def _prescribed(mesh, value, n):
+    if not isinstance(value, Mapping):
+        raise ValueError("prescribed_temperature must map node indices or edge tags to temperatures in K")
+    out = {}
+    for node, number in expand_tags(mesh, value, "prescribed_temperature", "scalar").items():
+        if isinstance(node, (bool, np.bool_)) or not isinstance(node, (int, np.integer)) or not 0 <= node < n:
+            raise ValueError(f"prescribed_temperature: {node!r} is not a node of the mesh")
+        number = finite_scalar(number, "prescribed_temperature value")
+        if number <= 0:
+            raise ValueError("prescribed_temperature must be absolute temperatures > 0 K")
+        out[int(node)] = number
+    return out
+
+
+def solve_conduction_radiation(mesh, *, thermal_conductivity, absorption_coefficient, wall_radiation,
+                               prescribed_temperature, method, scattering_coefficient=None,
+                               heat_source_density=None, inward_heat_flux=None, convection=None, symmetry=(), quadrature=None):
+    """Steady conduction and radiation in the same medium: -div(k grad T) + kappa (4 sigma T^4 - G) = Q.
+
+    thermal_conductivity (> 0) in W/(m K) is a scalar or per region; prescribed_temperature maps nodes or edge
+    tags to K; heat_source_density, inward_heat_flux and convection are those of
+    ``galerkin.thermal.solve_steady_heat``, and each connected part needs a prescribed temperature or a positive
+    heat transfer coefficient. wall_radiation maps every exterior edge tag that is no symmetry line to its emissivity:
+    a wall has the temperature of the medium's nodes on it, takes up the radiation it absorbs and passes the
+    heat on by conduction, convection or its prescribed temperature. Other arguments as
+    ``solve_radiative_transfer``. Newton's method on the exact tangent; HeatNewtonError if it fails.
+    Returns a ``ConductionRadiationResult``. See docs/packages/galerkin/participating_radiation.md.
+    """
+    for name, value in (("thermal_conductivity", thermal_conductivity), ("heat_source_density", heat_source_density),
+                        ("convection", convection), ("prescribed_temperature", prescribed_temperature)):
+        refuse_text(name, value)
+    outward = outward_from_inward(inward_heat_flux, "inward_heat_flux")
+    method, quadrature, p, t, area, labels, grid, kappa, sigma = _setup(
+        mesh, absorption_coefficient, scattering_coefficient, wall_radiation, symmetry, method, quadrature,
+        with_temperature=False, layers=True)
+    refuse_live(thermal_conductivity, "thermal_conductivity")
+    if is_per_region(thermal_conductivity):
+        k = region_property(mesh, thermal_conductivity, "thermal_conductivity", positive=True)
+    else:
+        k = finite_scalar(thermal_conductivity, "thermal_conductivity")
+        if k <= 0:
+            raise ValueError("thermal_conductivity must be a finite scalar > 0")
+    prescribed = _prescribed(mesh, prescribed_temperature, grid.n)
+    count = int(labels.max())+1
+    anchors, constrained = [0.0]*count, np.zeros(count, dtype=bool)
+    constrained[labels[list(prescribed)]] = True
+    samples = scalar_boundary_samples(mesh, p, t, prescribed, outward, convection)
+    robin, prescribed_out, ambient, _ = _scalar_boundary_system(samples, grid.n, labels, anchors, constrained)
+    if not np.all(constrained):
+        raise ValueError("each connected part needs prescribed_temperature or a positive convection "
+                         "heat_transfer_coefficient")
+    element = np.asarray(kernels.p1_stiffness(mesh, k))
+    conduction = (grid.cell_matrix(element)+robin).tocsr()
+    source = 0.0 if heat_source_density is None else heat_source_density
+    generated = np.asarray(source_load(mesh, p, t, area, source), dtype=float)
+    applied = generated+ambient-prescribed_out
+    fixed = np.array(sorted(prescribed), dtype=int)
+    free = np.setdiff1d(np.arange(grid.n), fixed)
+    start = np.zeros(grid.n)
+    start[fixed] = [prescribed[i] for i in fixed]
+    start[free] = splu(conduction[free][:, free].tocsc()).solve((applied-conduction@start)[free])
+    if np.any(start <= 0):
+        raise ValueError("conduction alone gives a temperature <= 0 K; check the sources and heat fluxes")
+    model = (_P1Coupling if method == "p1" else _OrdinatesCoupling)(grid, kappa, sigma, quadrature)
+    temperature, x, history, iterations = _newton(model, conduction, applied, start, free)
+    power = _power(temperature)
+    corners, flux, gain = model.fields(power, x)
+    fields = _fields(grid, kappa, power[grid.corner], corners, flux, gain, unknown=False)
+    fields.update(temperature=temperature, emissive_power=power)
+    radiated = model.heat(power, x)
+    residual = conduction@temperature-applied+radiated
+    reaction = np.zeros(grid.n)
+    reaction[fixed] = residual[fixed]
+    gradient = np.einsum("eid,ei->ed", grid.gradient, temperature[grid.t])
+    conductive = -np.broadcast_to(k, (grid.m,))[:, None]*gradient
+    return _finish(ConductionRadiationResult, grid, fields, method=method, gmres_iterations=iterations,
+                   conductive_heat_flux=conductive, generated_heat_rate_per_depth=generated,
+                   reaction_heat_rate_per_depth=reaction, outward_prescribed_heat_rate_per_depth=prescribed_out,
+                   outward_convective_heat_rate_per_depth=robin@temperature-ambient, newton_residuals=tuple(history))
+
+
+def _newton(model, conduction, applied, temperature, free):
+    """Newton's method on the temperature and the radiation unknowns x together, from x of the first field."""
+    x, history, iterations = model.start(_power(temperature)), [], 0
+    for step in range(MAX_NEWTON+1):
+        power = _power(temperature)
+        heat = model.heat(power, x)
+        r_heat = conduction@temperature-applied+heat
+        r_field = model.defect(power, x)
+        heat_scale = float(np.max(abs(conduction)@temperature+abs(applied)+model.magnitude(power, x)))
+        field_scale = float(np.max(abs(power)))*model.field_unit
+        norm = max(float(np.max(abs(r_heat[free]), initial=0.0))/heat_scale,
+                   float(np.max(abs(r_field), initial=0.0))/field_scale)
+        if not np.isfinite(norm):
+            raise HeatNewtonError("nonfinite residual in the conduction-radiation solve", [*history, np.inf],
+                                  temperature=temperature)
+        history.append(norm)
+        if norm == 0 or (len(history) > 1 and norm <= 1e-11 and norm > history[-2]/2) or norm <= 1e-15:
+            return temperature, x, history, iterations
+        if step == MAX_NEWTON:
+            break
+        try:
+            change, dx, used = model.correct(conduction, _slope(temperature), r_heat, r_field, free)
+        except GmresError as exc:
+            raise HeatNewtonError(f"conduction-radiation solve: {exc}", history, temperature=temperature) from exc
+        iterations += used
+        size = 1.0
+        for _ in range(MAX_HALVINGS):
+            if np.all(temperature+size*change > 0):
+                break
+            size /= 2
+        else:
+            raise HeatNewtonError("a Newton step keeps a node at a nonpositive temperature", history,
+                                  temperature=temperature)
+        temperature, x = temperature+size*change, x+size*dx
+    raise HeatNewtonError(f"the conduction-radiation solve did not converge in {MAX_NEWTON} iterations; last "
+                          f"normalized residual {history[-1]:.3e}", history, temperature=temperature)
+
+
+class _P1Coupling:
+    """x is the nodal incident radiation."""
+
+    def __init__(self, grid, kappa, sigma, _quadrature):
+        self.grid, self.kappa, self.beta = grid, kappa, kappa+sigma
+        self.diffusion = Diffusion(grid, kappa, self.beta)
+        silent = isolated_cells(grid, kappa)
+        self.matrix = self.diffusion.matrix+grid.cells(np.where(silent, self.beta, 0.0))
+        self.supply = 4*(self.diffusion.absorption+self.diffusion.walls)
+        self.exchange = self.diffusion.absorption+self.diffusion.walls
+        self.field_unit = float(np.max(abs(self.matrix).sum(axis=1)))
+
+    def start(self, power):
+        return splu(self.matrix.tocsc()).solve(self.supply@power)
+
+    def heat(self, power, x):
+        # the medium's net emission less the walls' net gain, which the wall nodes pass to conduction
+        return self.exchange@(4*power-x)
+
+    def magnitude(self, power, x):
+        return self.exchange@(4*power+abs(x))
+
+    def defect(self, power, x):
+        return self.matrix@x-self.supply@power
+
+    def correct(self, conduction, slope, r_heat, r_field, free):
+        change = diags_array(slope)
+        top = (conduction+self.supply@change).tocsr()[free]
+        low = -(self.supply@change).tocsr()[:, free]
+        system = block_array([[top[:, free], -self.exchange[free]], [low, self.matrix]])
+        step = splu(system.tocsc()).solve(-np.concatenate([r_heat[free], r_field]))
+        out = np.zeros(self.grid.n)
+        out[free] = step[:len(free)]
+        return out, step[len(free):], 0
+
+    def fields(self, power, x):
+        gain = _marshak(self.grid, self.diffusion, x, power[self.grid.wall_edges])
+        return x[self.grid.corner], _p1_flux(self.grid, self.beta, x), gain
+
+
+class _OrdinatesCoupling:
+    """x holds the corner incident radiation (3M,) and the wall irradiation (2 walls,)."""
+
+    field_unit = 4.0
+
+    def __init__(self, grid, kappa, sigma, quadrature):
+        self.grid, self.kappa, self.sigma = grid, kappa, sigma
+        self.transport = Transport(grid, kappa+sigma, quadrature)
+        self.size = 3*grid.m
+        self.emit, self.scatter = np.repeat(kappa, 3)*BLACK, np.repeat(sigma, 3)*ISOTROPIC
+        eps = grid.emissivity
+        self.emission = 4*grid.cells(kappa)+grid.walls(eps*self.transport.half_range/np.pi)
+
+    def _parts(self, x):
+        return x[:self.size], x[self.size:].reshape(-1, 2)
+
+    def _absorbed(self, x):
+        volume, wall = self._parts(x)
+        return self.grid.corner_load(self.kappa, volume)+self.grid.wall_load(self.grid.emissivity, wall)
+
+    def _sources(self, power, x):
+        volume, wall = self._parts(x)
+        return (self.emit*power[self.grid.corner]+self.scatter*volume,
+                self.transport.emitted(power[self.grid.wall_edges])+self.transport.reflected(wall))
+
+    def _sweep(self, power, x):
+        return np.concatenate([a.ravel() for a in self.transport.sweep(*self._sources(power, x))])
+
+    def start(self, power):
+        return self._sweep(power, np.zeros(self.size+2*len(self.grid.wall_edges)))
+
+    def heat(self, power, x):
+        return self.emission@power-self._absorbed(x)
+
+    def magnitude(self, power, x):
+        return self.emission@power+self._absorbed(abs(x))
+
+    def defect(self, power, x):
+        return x-self._sweep(power, x)
+
+    def correct(self, conduction, slope, r_heat, r_field, free):
+        thermal = (conduction+self.emission@diags_array(slope)).tocsr()
+        factor = splu(thermal[free][:, free].tocsc())
+
+        def response(rhs):
+            out = np.zeros(self.grid.n)
+            out[free] = factor.solve(rhs[free])
+            return out
+
+        def apply(dx):
+            return dx-self._sweep(slope*response(self._absorbed(dx)), dx)
+
+        plain = response(-r_heat)
+        rhs = -r_field+self._sweep(slope*plain, np.zeros_like(r_field))
+        precondition = DiffusionPreconditioner(self.grid, self.kappa, self.sigma, slope=slope, thermal=thermal,
+                                               free=free)
+        dx, used = gmres(apply, rhs, precondition, tolerance=NEWTON_TOLERANCE)
+        return plain+response(self._absorbed(dx)), dx, used
+
+    def fields(self, power, x):
+        corners, wall, flux = self.transport.sweep(*self._sources(power, x), vectors=True)
+        return corners, _mean(flux), _gain(self.transport, wall, power[self.grid.wall_edges])

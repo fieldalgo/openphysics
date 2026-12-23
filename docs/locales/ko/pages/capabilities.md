@@ -25,6 +25,7 @@
 | 과도 열전도 | 2D | 과도 | 선형; 비선형 k(T) | `transient_heat` | `thermal.transient2d` | 예 | [문서](packages/galerkin/transient_heat_validation.md) |
 | 정상 열전도 | 3D | 정상 | 선형; 비선형 k(T), 복사, 자연 대류 | `thermal3d` | `thermal.steady3d` | 예 | [문서](packages/galerkin/thermal3d.md#검증) |
 | 과도 열전도 | 3D | 과도 | 선형; 비선형 k(T), 복사 | `transient_heat3d` | `thermal.transient3d` | 예 | [문서](packages/simcase/thermal_transient3d.md#검증) |
+| 참여 매질의 열복사 | 2D | 정상 | 비선형 | `participating_radiation` | Python만 | 아니요 | [문서](packages/galerkin/participating_radiation.md#검증) |
 | 상변화(엔탈피법) | 2D | 과도 | 비선형 | `phase_change` | Python만 | 아니요 | [문서](packages/galerkin/phase_change.md#검증) |
 | 주어진 유동 속 복합 열전달 | 2D | 정상 | 선형 | `conjugate_heat` | Python만 | 아니요 | [문서](packages/galerkin/conjugate_heat.md#검증) |
 | 주어진 유동 속 복합 열전달 | 3D | 정상 | 선형 | `conjugate_heat3d` | Python만 | 아니요 | [문서](packages/galerkin/conjugate_heat3d.md#검증) |

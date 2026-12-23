@@ -989,6 +989,75 @@
    "sign": {"contact_heat_rate": {"en": "Positive leaves the body at its contact node and enters the opposite body.", "ko": "접촉 절점에서 해당 물체를 떠나 반대편 물체로 들어가는 열이 양수."}},
    "description": {"en": "Nodal heat transfer rate through a thermal contact.", "ko": "열접촉을 통해 전달되는 절점별 열전달률."}
   },
+  "absorption_coefficient": {
+   "dimension": {"L": -1},
+   "unit": "1/m",
+   "menu": ["1/m", "1/cm"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": {"min": "0"},
+   "band": null,
+   "places": ["api"],
+   "description": {"en": "Thermal (total, grey) absorption coefficient of a medium that absorbs and emits heat radiation; not the optical absorption coefficient at one wavelength.", "ko": "열복사를 흡수하고 방출하는 매질의 열적(전 파장, 회색) 흡수 계수. 한 파장에서의 광학 흡수 계수가 아니다."}
+  },
+  "scattering_coefficient": {
+   "dimension": {"L": -1},
+   "unit": "1/m",
+   "menu": ["1/m", "1/cm"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": {"min": "0"},
+   "band": null,
+   "places": ["api"],
+   "description": {"en": "Thermal (total, grey) coefficient of isotropic scattering of heat radiation in a medium.", "ko": "매질 안 열복사의 등방 산란에 대한 열적(전 파장, 회색) 산란 계수."}
+  },
+  "incident_radiation": {
+   "dimension": {"M": 1, "T": -3},
+   "unit": "W/m^2",
+   "menu": ["W/m^2"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": null,
+   "band": null,
+   "places": ["result"],
+   "description": {"en": "Radiation intensity integrated over all directions (output); 4 sigma T^4 in equilibrium.", "ko": "모든 방향으로 적분한 복사 강도(출력). 평형에서는 4 sigma T^4."}
+  },
+  "radiative_heat_flux": {
+   "dimension": {"M": 1, "T": -3},
+   "unit": "W/m^2",
+   "menu": ["W/m^2"],
+   "kind": "ordinary",
+   "rank": ["vector"],
+   "domain": null,
+   "band": null,
+   "places": ["result"],
+   "sign": {"radiative_heat_flux": {"en": "Global components; a component is positive along its axis.", "ko": "전체 좌표 성분. 성분은 축 방향이 양수."}},
+   "description": {"en": "Net heat flux carried by radiation in a medium (output).", "ko": "매질 안에서 복사가 나르는 순 열유속(출력)."}
+  },
+  "radiative_heat_source_density": {
+   "dimension": {"M": 1, "L": -1, "T": -3},
+   "unit": "W/m^3",
+   "menu": ["W/m^3", "W/cm^3", "W/mm^3"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": null,
+   "band": null,
+   "places": ["api", "result"],
+   "sign": {"radiative_heat_source_density": {"en": "Positive cools the medium.", "ko": "양수면 매질이 식는다."}},
+   "description": {"en": "Heat per volume that a medium gives to the radiation field, absorption_coefficient (4 sigma T^4 - incident_radiation).", "ko": "매질이 복사장에 내주는 부피당 열, absorption_coefficient (4 sigma T^4 - incident_radiation)."}
+  },
+  "wall_radiative_heat_rate_per_depth": {
+   "dimension": {"M": 1, "L": 1, "T": -3},
+   "unit": "W/m",
+   "menu": ["W/m"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": null,
+   "band": null,
+   "places": ["result"],
+   "sign": {"wall_radiative_heat_rate_per_depth": {"en": "Positive enters the wall, the opposite of outward_radiative_heat_rate_per_depth, which is positive when heat leaves the body.", "ko": "양수는 벽으로 들어감. 물체를 떠나는 열이 양수인 outward_radiative_heat_rate_per_depth와 반대."}},
+   "description": {"en": "Nodal heat rate per metre of depth that the walls of a participating medium take from the radiation (output).", "ko": "참여 매질의 벽이 복사에서 받는 깊이 1 m당 절점 열 흐름률(출력)."}
+  },
   "emissivity": {
    "dimension": {},
    "unit": "1",
