@@ -89,7 +89,7 @@ SIPI는 [단면 템플릿·버전 JSON·목표 임피던스 설계](../packages/
 
 - [3D 정전기와 정전 용량 행렬](../packages/galerkin/electrostatics_3d.md); 문서로: [3D 정전기 문서(`em.electrostatics3d`)](../packages/simcase/em_electrostatics3d.md)
 - [도체와 유전체가 받는 정전기력](../packages/galerkin/electrostatic_force.md)
-- [2D 정전 구동과 풀인](../packages/galerkin/electrostatic_actuation.md)
+- [2D 정전 구동과 풀인](../packages/galerkin/electrostatic_actuation.md); 문서로: [`em.electrostatic_actuation2d`](../packages/simcase/em_electrostatic_actuation2d.md)
 
 - [3D 정자기](../packages/galerkin/magnetostatics_3d.md), [3D 와전류](../packages/galerkin/eddy_current_3d.md), [3D 과도 와전류](../packages/galerkin/transient_eddy_current_3d.md); 문서로: [3D 정자기·와전류 문서(`em.magnetostatics3d`, `em.eddy_current3d`)](../packages/simcase/em_magnetic3d.md), [3D 과도 와전류(`em.transient_eddy3d`)](../packages/simcase/em_transient_eddy3d.md), [3D 정상 상태 움직이는 도체(`em.moving_conductor3d`)](../packages/simcase/em_moving_conductor3d.md)
 - [주어진 전기장·자기장 속 전하 입자](../packages/galerkin/particle_tracing.md)
