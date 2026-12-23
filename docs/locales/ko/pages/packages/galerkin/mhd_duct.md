@@ -60,7 +60,8 @@ Hartmann 수는 `Ha = B H sqrt(sigma/mu)`이고 H는 자기장 방향 폭의 절
 15,000에서 10 cm 관로의 Hartmann 층은 3 µm입니다.
 
 `rectangular_duct_mesh`가 직사각형을 두 층에 맞게 나눕니다. 다른 격자도 받으며, **Hartmann 층에 칸이 1개보다 적거나 측벽층에
-2개보다 적은** 벽마다 `MhdLayerWarning`이 이름을 댑니다(`hartmann_layer_cells`, `side_layer_cells`). 칸 수는
+2개보다 적은** 벽마다 `MhdLayerWarning`이 이름을 댑니다(`hartmann_layer_cells`, `side_layer_cells`). 경고에는 `layer`, `tag`, 그리고 칸이 가장 적은
+면에서 본 층의 두께 `thickness`(m)가 있습니다. 칸 수는
 벽에 닿은 칸만이 아니라 층 전체를 보고 셉니다. 벽의 변마다 안쪽으로 층 두께의 다섯 배까지 선을 긋고, 선이 지나는 칸을 벽에서부터
 1.4배씩 커지는 격자와 비교합니다. 그래서 층 안에서 칸이 갑자기 커지면 칸 수가 줄어듭니다. Ha 1,000의 격자 84개(벽 c = 0과 0.05)에서
 경고가 없던 격자는 유량이 모두 1 % 안에서 맞았고, 칸이 갑자기 커져 경고한 격자는 유량이 최대 81 % 작았습니다. 측벽 제트 같은 국소 값은 더
