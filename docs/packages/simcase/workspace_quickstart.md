@@ -117,7 +117,7 @@ Keep the terminal open while you work; press **Ctrl+C** in it to stop Studio.
   the Runs list writes one run to its own file.
 - After a reload or a restart, the start page shows **Continue where you left off**.
   **Recover (this browser only)** brings back the last session or an earlier one from this
-  browser; **Open session file…**, at the top of the Library, or **File › Open…** (Ctrl+O)
+  browser; **Open file…**, at the top of the Library, or **File › Open…** (Ctrl+O)
   opens a file, the copy that moves between computers. On a fresh page
   (default inputs, no runs) it opens at once; otherwise **Open saved session?** lists the
   runs and the comparison that come back and what is replaced. Messages names what was

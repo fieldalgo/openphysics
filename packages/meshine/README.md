@@ -230,7 +230,13 @@ quality improvement runs after extrusion. Node-for-node identity depends on the
 meshers return; `extrude` is the first of them:
 
 ```python
+import numpy as np
 from meshine import TetMesh, check, write_msh
+
+nodes = np.array([[0., 0., 0.], [1., 0., 0.], [0., 1., 0.], [0., 0., 1.]])   # one tetrahedron, as an example
+tetrahedra, regions, region_names = np.array([[0, 1, 2, 3]]), np.array([0]), ["die"]
+boundary_faces = {"outer": np.array([[0, 2, 1], [0, 1, 3], [0, 3, 2], [1, 2, 3]])}   # wound outward
+interfaces = {}
 
 mesh = TetMesh(nodes, tetrahedra, regions, region_names, boundary_faces, interfaces=interfaces)
 check(mesh)                    # raises MeshCheckError listing every violation

@@ -104,6 +104,7 @@ engine. The separate [engine contract](../galerkin/elasticity2d.md)
 describes boundary constraints, per-thickness loads and locking limitations.
 
 ```python
+import numpy as np
 from refsol import fiber, slab, lossy_slab, scattering, benchmarks
 
 # exact HE11 effective index of a step-index fiber: core radius 4 um, indices (core, cladding), lengths in m
@@ -122,6 +123,7 @@ lossy_slab.substrate_leaky_mode(refractive_index=(1.444, 3.48, 1.444, 3.48), thi
                                 vacuum_wavelength=1.55e-6)
 
 # scattered field of a PEC cylinder of radius 1 um at k0 = 3.14 rad/um, at points (Q, 2) in m
+points = np.array([[2e-6, 0.0], [0.0, 3e-6]])
 u_s = scattering.scattered(points, vacuum_angular_wavenumber=3.14e6, radius=1e-6, kind="pec_tm")
 
 # published reference: quasi-TE n_eff of the Hadley rib waveguide, slab thickness 0.3 um

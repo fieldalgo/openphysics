@@ -220,7 +220,13 @@ extruder의 한계: 평면 바닥 위의 수직 프리즘만 만듭니다. 품�
 `TetMesh`, `check`, `write_msh`는 OpenPhysics 자체 3D 메셔가 반환하는 출력을 고정합니다. `extrude`가 그 첫 메셔입니다.
 
 ```python
+import numpy as np
 from meshine import TetMesh, check, write_msh
+
+nodes = np.array([[0., 0., 0.], [1., 0., 0.], [0., 1., 0.], [0., 0., 1.]])   # one tetrahedron, as an example
+tetrahedra, regions, region_names = np.array([[0, 1, 2, 3]]), np.array([0]), ["die"]
+boundary_faces = {"outer": np.array([[0, 2, 1], [0, 1, 3], [0, 3, 2], [1, 2, 3]])}   # wound outward
+interfaces = {}
 
 mesh = TetMesh(nodes, tetrahedra, regions, region_names, boundary_faces, interfaces=interfaces)
 check(mesh)                    # 위반 사항을 모두 나열한 MeshCheckError 발생

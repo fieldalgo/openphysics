@@ -11,7 +11,9 @@ Neo-Hookean law of [`galerkin.hyperelasticity3d.solve_neo_hookean_3d`](../galerk
 compressible Mooney–Rivlin or Ogden law instead ([Model](#model)). Loads are dead loads on the
 reference configuration, applied in load steps. It is the kind `mechanics_nonlinear3d`, beside
 [`mechanics.plasticity3d`](mechanics_plasticity3d.md), whose geometry, supports and `prescribed_displacement`
-it shares. Studio does not open this kind.
+it shares. Studio's
+[3D model](studio_3d.md#contact-plasticity-and-large-deformation) builds and runs models of this
+kind; it does not open a JSON document of it.
 
 ```json
 {

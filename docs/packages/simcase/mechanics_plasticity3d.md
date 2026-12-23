@@ -10,7 +10,9 @@ plastic strain at the end. The material is small-strain isotropic elasticity wit
 function and linear isotropic and kinematic hardening. The solve is
 [`galerkin.plasticity3d.solve_j2_plasticity_3d`](../galerkin/plasticity3d.md) on linear or ten-node tetrahedra.
 It is the kind `mechanics_nonlinear3d`. Geometry, mesh routes, boundary names, supports and loads are those of
-[`mechanics.elasticity3d`](mechanics_elasticity3d.md). Studio does not open this kind.
+[`mechanics.elasticity3d`](mechanics_elasticity3d.md). Studio's
+[3D model](studio_3d.md#contact-plasticity-and-large-deformation) builds and runs models of this
+kind; it does not open a JSON document of it.
 
 ```json
 {
