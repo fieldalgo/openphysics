@@ -114,6 +114,10 @@ at those of ((6 + √15)/21, (6 + √15)/21, (9 − 2√15)/21), in barycentric 
 weights summing to 1. Without `pml` the matrices and
 the solution are bit-for-bit those of the code before the PML.
 
+With `pml` the direct solve factors the complex-symmetric matrix with diagonal pivots, in a nested-dissection order made
+from the mesh positions. A factor with a zero or rounding-sized pivot, or with a backward error above 1e-10 on a check
+solve, is made again with SciPy's default ordering and partial pivoting.
+
 ## Validation
 
 Criteria (a)–(d) were registered before the code with these settings:
