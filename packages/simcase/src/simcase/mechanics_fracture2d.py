@@ -29,6 +29,7 @@ from . import em_axisymmetric as common
 from . import mechanics3d as m3
 from . import results_common
 from .diagnostics import DocumentError
+from .mechanics import CLAMPS
 from .registry import PhysicsKind, register
 from .schema import Document
 
@@ -279,7 +280,7 @@ def validate(doc) -> None:
     held = {c for components in displacement.values() for c in components}
     if held != set(COMPONENTS):
         _refuse(f"{path}.prescribed_displacement: constraints leave a rigid-body motion free; fix x and y somewhere, "
-                "and block rotation", f"{path}.prescribed_displacement")
+                f"and block rotation{CLAMPS}", f"{path}.prescribed_displacement")
     for tag, vector in (p.get("traction") or {}).items():
         if len(vector) != 2:
             _refuse(f"{path}.traction.{tag}: traction is a global [x, y] vector of two entries",

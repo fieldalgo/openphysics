@@ -69,7 +69,8 @@ STRESS_VALUES = {"maximum_displacement", "maximum_von_mises_stress_by_region", "
 def rigid(k, motions):
     """The engine's free-support sentence for one body, its component named as the tree names it (B2)."""
     return (f"Supports leave Component 1 free to move or turn in {k} independent way{'' if k == 1 else 's'} ({motions}); "
-            "fix one face, or add rollers on three faces, normal to x, y and z.")
+            + (f"hold one face along {motions[-1]}, with a roller on a face normal to it." if k == 1 else
+               "fix one face, or add rollers on three faces, normal to x, y and z."))
 CARD = Path(heat3d_runs.__file__).parent / "static" / "model3d-layer-stack-3d.json"
 #: E, nu, alpha of Studio's card 1 materials (the engine tests' values for silicon, oxide and copper)
 ELASTIC = {"Si": ("130 GPa", 0.28, "2.6 ppm/K"), "Si (top)": ("130 GPa", 0.28, "2.6 ppm/K"),

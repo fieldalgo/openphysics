@@ -366,14 +366,19 @@ def test_s8_the_free_motions_are_named_before_any_solve(case, kind, no_solve):
     entry, count, names = FREE[case]
     code, path, said = refusal(kind, {"prescribed_displacement": entry})
     assert (code, path) == ("E-CONTRACT", "physics.s.prescribed_displacement")
-    assert said.endswith("normal to x, y and z; prescribed_displacement holds single components.")
+    if "rotation" in names:
+        assert said.endswith("normal to x, y and z; prescribed_displacement holds single components, and a face held along its "
+                             "normal cannot turn.")
+    else:                              # a simply supported beam slides along x: "fix one face" clamped it (950 Hz for 608)
+        assert f"; hold one face along {names[-1]}. A face held along its normal cannot turn: " in said
+        assert f"model one half and hold the plane of symmetry along {names[-1]} instead" in said and "fix one" not in said
     assert f"Supports leave c free to move or turn in {count} independent way{'s' * (count > 1)} ({names}); " in said
 
 
 def test_s8_a_free_motion_is_refused_at_the_key_the_document_has(no_solve):
-    more = "; prescribed_displacement holds single components."
+    more = "; prescribed_displacement holds single components, and a face held along its normal cannot turn."
     for entry, key, said_more in (({"supports": {"left": "roller"}}, "supports", False),
-                                  ({"supports": {"left": "roller"}, "prescribed_displacement": held(y0="y")}, "supports", True),
+                                  ({"supports": {"left": "roller"}, "prescribed_displacement": held(z0="y")}, "supports", True),
                                   ({"prescribed_displacement": held(y0="y")}, "prescribed_displacement", True)):
         code, path, said = refusal(MODES, entry)
         assert (code, path, said.endswith(more)) == ("E-CONTRACT", f"physics.s.{key}", said_more)
