@@ -2,6 +2,8 @@
 
 **English** | [한국어](../../locales/ko/pages/packages/galerkin/rotating_modes3d.md)
 
+New here? Start with the guided example: [First spinning part: when does a blade resonate?](rotating_modes3d_tutorial.md).
+
 `galerkin.rotating_modes3d` finds the vibration modes of a solid that spins at a constant
 speed, with centrifugal stress, spin softening and the Coriolis force:
 

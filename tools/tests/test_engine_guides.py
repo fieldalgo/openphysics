@@ -93,3 +93,10 @@ def test_heated_strip_modes(tmp_path):
     assert values["buckled"] == 0  # every temperature lies below buckling
     assert values["frequency"] == pytest.approx(values["beam"], rel=0.05)
     assert values["buckling_warming"] == pytest.approx(27.42, rel=0.04)  # the thin beam
+
+
+def test_spinning_blade(tmp_path):
+    (values,) = quick("spinning_blade", tmp_path)
+    assert values["frequency"][:, 0] == pytest.approx(values["beam"], rel=0.03)
+    assert values["crossing"][2] == pytest.approx(53.1, rel=0.03)  # turns/s, the finest mesh of the guide
+    assert values["growth"] < 1e-3
