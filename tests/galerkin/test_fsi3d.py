@@ -87,23 +87,46 @@ def _affine(points):
     return points @ A.T + np.array([0.01, -0.02, 0.03])
 
 
-@pytest.mark.parametrize("weighting,mesh", [("uniform", "split"), ("uniform", "grid"), ("volume", "grid")])
+def _perturbed_grid():
+    """A Kuhn grid with its interior nodes moved at random: element volumes from 0.26 to 1 of the largest."""
+    nodes, tets = c3.kuhn_grid(np.linspace(0, 1, 6), np.linspace(0, 1, 6), np.linspace(0, 1, 6))
+    tets = c3._orient(nodes, tets)
+    inner = np.all((nodes > 1e-9) & (nodes < 1 - 1e-9), axis=1)
+    nodes = nodes.copy()
+    nodes[inner] += 0.02 * np.random.default_rng(0).standard_normal((int(inner.sum()), 3))
+    return Mesh3D(nodes, tets)
+
+
+def _affine_error(mesh, weighting):
+    boundary = np.unique(mesh.outward_boundary_faces())
+    held = np.zeros((mesh.num_nodes, 3), dtype=bool)
+    held[boundary] = True
+    exact = _affine(np.asarray(mesh.nodes))
+    motion = fsi3d._Extension(mesh, held, weighting).motion(np.where(held, exact, 0.0))
+    return float(np.max(np.abs(motion - exact)) / np.max(np.abs(exact)))
+
+
+@pytest.mark.parametrize("weighting,mesh", [("uniform", "perturbed"), ("uniform", "grid"), ("volume", "grid")])
 def test_extension_reproduces_an_affine_motion(weighting, mesh, record_property):
-    if mesh == "split":
-        fluid, _ = fsi3d.region_submesh_3d(c3.small_channel(), "fluid")      # centroid-split tetrahedra too
+    if mesh == "perturbed":
+        fluid = _perturbed_grid()
         volumes = fluid.volumes()
-        assert np.ptp(volumes) > 0.1 * volumes.max()
+        assert np.ptp(volumes) > 0.5 * volumes.max()
     else:
         nodes, tets = c3.kuhn_grid(np.linspace(0, 1, 5), np.linspace(0, 0.5, 4), np.linspace(0, 0.3, 4))
         fluid = Mesh3D(nodes, tets)
-    boundary = np.unique(fluid.outward_boundary_faces())
-    held = np.zeros((fluid.num_nodes, 3), dtype=bool)
-    held[boundary] = True
-    exact = _affine(np.asarray(fluid.nodes))
-    motion = fsi3d._Extension(fluid, held, weighting).motion(np.where(held, exact, 0.0))
-    error = float(np.max(np.abs(motion - exact)) / np.max(np.abs(exact)))
+    error = _affine_error(fluid, weighting)
     record_property("relative_error", error)
     assert error <= 1e-12, error
+
+
+def test_volume_stiffness_is_not_affine_on_unequal_volumes(record_property):
+    """The registered affine gate does not hold for the 1/volume stiffness on unequal volumes: a node's equation
+    sums its hat function's element gradients unweighted by volume, which do not cancel. Recorded (2.5e-2 here),
+    and checked to be well above rounding so that a change of the operator shows."""
+    error = _affine_error(_perturbed_grid(), "volume")
+    record_property("relative_error", error)
+    assert error > 1e-6, error
 
 
 def test_extension_slides_in_a_slip_plane():
