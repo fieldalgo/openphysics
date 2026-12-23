@@ -103,3 +103,29 @@ def test_bf6_no_supply_sentence_without_an_outward_flux():
         solve_steady_richards(mesh, soil=SILT, gravity_direction=DOWN, prescribed_pressure_head={"bottom": 0.0},
                               inward_volumetric_flux={"top": 1e-7}, iteration_limit=1, continuation_steps=1)
     assert "supply" not in str(info.value)
+
+
+def test_bf7_steady_evaporation_head_near_the_limit_against_the_1d_ode(record_property):
+    """Review 6 (post hoc, reported with a stated bound): 1 mm/day out of the silt column, below the limit. The exact
+    top head from the 1D ODE dz/dh = -1 / (1 + E / K(h)) (quadrature, root to 1e-12) is -5.1258 m; near the limit the
+    head is very sensitive to the mesh. Bound, stated after the first run: the error falls with every refinement and
+    is at most 1 % at 200 cells."""
+    from scipy.integrate import quad
+    from scipy.optimize import brentq
+    E = 1e-3 / DAY
+    K = lambda h: float(SILT.conductivity(pressure_head=np.array([h]))[0])          # noqa: E731
+    height = lambda top: quad(lambda h: 1.0 / (1.0 + E / K(h)), top, 0.0, limit=400,  # noqa: E731
+                              epsabs=1e-13, epsrel=1e-12)[0]
+    exact = brentq(lambda top: height(top) - 1.0, -50.0, -0.01, xtol=1e-12)
+    heads = {}
+    for nz in (10, 50, 200):
+        from galerkin.richards import solve_steady_richards
+        r = solve_steady_richards(rectangle_mesh(1.0 / nz, 1.0, 1, nz), soil=SILT, gravity_direction=DOWN,
+                                  prescribed_pressure_head={"bottom": 0.0},
+                                  inward_volumetric_flux={"top": -E}, iteration_limit=400)
+        heads[nz] = float(np.min(r.pressure_head))
+    report(record_property, "bf7", {"exact": exact, **{f"nz{k}": v for k, v in heads.items()},
+                                    "iterations": int(r.iterations)})
+    errors = [abs(heads[nz] - exact) for nz in (10, 50, 200)]
+    assert errors[0] > errors[1] > errors[2]
+    assert errors[2] <= 1e-2 * abs(exact)
