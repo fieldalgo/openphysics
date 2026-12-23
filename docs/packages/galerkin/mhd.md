@@ -73,6 +73,20 @@ The warning says only that a layer has too few cells. It does not check how much
 carries, so it also names layers that carry nothing, such as the one at the wall at rest in Couette flow without a spanwise
 electric field.
 
+In 2D a **field normal to the plane** makes layers where it varies, through `G = |grad Bz|` alone: near a wall the stream
+function follows `d⁶/dn⁶ = (sigma/mu) G² d²/ds²`, with n across the wall and s along the lines of equal field. A wall that
+these lines cross has a layer `(mu/(sigma G²))^(1/4)`, a wall along them `(H sqrt(mu/sigma)/G)^(1/3)`. Both are counted in
+`side_layer_cells`, with the limit of 2 cells. G is taken from the values of the field at the corners of the cells at the
+wall, so no derivative is needed; a uniform field has no such layer and does not warn. In a channel of 8 × 2 with `mu = sigma = 1`,
+driven by a traction, the flow rate was off by
+
+| Field, T | cells: error of the flow rate |
+| --- | --- |
+| 500 (1 - tanh((x - 4)/0.5)) | 0.15: 200 %; 0.26: 28 %; 0.51: 2.4 %; 1.02: 0.17 %; 4.0: 0.10 % |
+| 500 (1 - tanh((x - 4)/2)) | 0.26: 32 %; 0.51: 3.5 %; 1.01: 0.36 %; 2.02: 0.02 % |
+| 50 (1 - tanh((x - 4)/0.5)) | 0.46: 5.3 %; 0.83: 0.36 %; 1.62: 0.008 % |
+| 125 x | 0.36: 16 %; 0.72: 2.1 %; 1.43: 0.22 %; 11: 0.05 % |
+
 ## Validation
 
 Registered before the code, with three amendments, all written before their runs. Every gate but F2 is met.
