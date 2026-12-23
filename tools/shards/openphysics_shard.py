@@ -72,6 +72,7 @@ import shutil
 import statistics
 import subprocess
 import sys
+import zlib
 import tempfile
 import xml.etree.ElementTree as ET
 from pathlib import Path
@@ -125,14 +126,15 @@ def load_cad_files(path=CAD_FILES):
 
 
 def load_split_files(path=SPLIT_FILES):
-    """{file: (groups of test functions or cases to keep together, the shared work that was reviewed)} for the files to
-    split though their tests share work, and None for the files to keep whole. Every entry gives its reason."""
+    """{file: (groups of test functions or cases to keep together, the shared work that was reviewed, into how many
+    pieces the unlisted tests go)} for the files to split, and None for the files to keep whole. Every entry gives
+    its reason."""
     result = {}
     for file, entry in json.loads(Path(path).read_text(encoding="utf-8"))["files"].items():
         if not entry.get("why") or not isinstance(entry["split"], bool):
             raise ValueError(f"{path}: {file} needs a why and split true or false")
         result[file] = ([set(group) for group in entry.get("together", [])],
-                        set(entry.get("shares", []))) if entry["split"] else None
+                        set(entry.get("shares", [])), entry.get("rest", 1)) if entry["split"] else None
     return result
 
 
@@ -225,7 +227,7 @@ def _make_plan(config, files):
         slow = {name: value for name, value in slow.items() if name.split("::")[0] in fast[1]}
     seconds, split, unreviewed = split_large_files(files, file_weights(config), slow, load_split_files(),
                                                    Path(config.rootpath))
-    units = set(files) | {unit for tests, _ in split.values() for unit in tests.values()}
+    units = (set(files) - set(split)) | {unit for file in split for unit in _file_units(file, split[file])}
     config._openphysics_plan = assign(units, seconds, config._openphysics_shard[1])
     config._openphysics_split, config._openphysics_unreviewed = split, unreviewed
     config._openphysics_seconds = seconds
@@ -234,13 +236,23 @@ def _make_plan(config, files):
 def _unit(config, test):
     """The unit of a test: a file, or for a split file the listed test itself, its group or the rest."""
     file = test.split("::")[0]
-    tests, groups = config._openphysics_split.get(file, ({}, []))
+    tests, groups, rest = config._openphysics_split.get(file, ({}, [], 1))
     if test in tests:
         return tests[test]
     for number, group in enumerate(groups):
         if _in_group(test, group) and f"{file}::group {number}" in tests.values():
             return f"{file}::group {number}"
-    return file
+    return _rest_unit(file, rest, zlib.crc32(test.encode("utf-8")) % rest)
+
+
+def _rest_unit(file, rest, number):
+    return file if rest == 1 else f"{file}::rest {number}"
+
+
+def _file_units(file, split):
+    """All units of a split file: its listed tests, their groups and the pieces of the rest."""
+    tests, _, rest = split
+    return {*tests.values(), *(_rest_unit(file, rest, number) for number in range(rest))}
 
 
 def suite_files(root, testpaths):
@@ -273,8 +285,9 @@ def pytest_ignore_collect(collection_path, config):
         return None
     # A file the plan does not know is collected by every part and kept by the first one.
     part = config._openphysics_shard[0] - 1
-    units = {name, *config._openphysics_split.get(name, ({}, []))[0].values()}
-    return None if name not in plan or part in {plan[unit] for unit in units} else True
+    split = config._openphysics_split.get(name)
+    units = {name} if split is None else _file_units(name, split)
+    return None if not units & set(plan) or part in {plan[unit] for unit in units} else True
 
 
 def _file(item, root):
@@ -607,15 +620,17 @@ def split_units(file, tests, groups):
 
 
 def split_large_files(files, seconds, slow, review, root):
-    """Seconds per unit, {file: ({listed test: unit}, groups)} for the split files, and the large files kept
+    """Seconds per unit, {file: ({listed test: unit}, groups, pieces of the rest)} for the split files, and the large files kept
     whole because their tests share work and nobody has said how to split them."""
     result, split, unreviewed = {f: s for f, s in seconds.items() if f in files}, {}, {}
     for file in sorted(files):
         total = seconds.get(file, 0.0)
         tests = {name: value for name, value in slow.items() if name.split("::")[0] == file}
-        if total <= SPLIT_FROM or len(tests) < 2 or review.get(file, ()) is None:
+        if total <= SPLIT_FROM or review.get(file, ()) is None:
             continue
-        groups, reviewed = review.get(file, ([], set()))
+        groups, reviewed, rest = review.get(file, ([], set(), 1))
+        if len(tests) < 2 and rest == 1:
+            continue
         reasons = [reason for reason in shared_work(root / file, root) if reason not in reviewed]
         if reasons:  # sharing nobody has looked at, also in a file reviewed before: keep it whole and say so
             unreviewed[file] = reasons
@@ -627,8 +642,9 @@ def split_large_files(files, seconds, slow, review, root):
         for test, value in tests.items():
             weight[units[test]] += scale * value
         result.update(weight)
-        result[file] = max(total - sum(weight.values()), 1.0)
-        split[file] = units, groups
+        for number in range(rest):
+            result[_rest_unit(file, rest, number)] = max(total - sum(weight.values()), 1.0) / rest
+        split[file] = units, groups, rest
     return result, split, unreviewed
 
 
