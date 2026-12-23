@@ -265,23 +265,17 @@ error E-UNIT-NOT-ACCEPTED at physics.solid.conditions.bore.gauge_pressure
 
 90–110 kPa의 `gauge_pressure`는 `W-GAUGE-ATMOSPHERIC`도 냅니다. `q()`는 오류면 `UnitError`를
 일으키고 경고는 각각 `UnitWarning`으로 냅니다. `convert()`는 둘 다 돌려줍니다. 등록부는 규칙의
-진단 코드 84개 모두를 영어·한국어 한 줄 제목과 함께 담습니다(`DIAGNOSTIC_CODES`). 설계의 58개,
 진단 코드를 모두 영어·한국어 한 줄 제목과 함께 담습니다(`DIAGNOSTIC_CODES`). 설계의 58개,
 문서 리더를 위한 8개(`E-FORMAT`, `E-JSON`, `E-VALUE-FORM`, `E-MATERIAL-UNKNOWN`, `E-CONTRACT`,
 `W-SHAPE-DROPPED`, `W-PIECE-DROPPED`, `I-MESH-CONTROL-RAISED`), 다중 물리 루프의 `E-LOOP-DIVERGED`,
 3D 경로의 `E-3D-COMBINATION`, `I-MESH-ESTIMATE`, `I-SURFACE-SAMPLED`, `E-MESH-COUNT`, `I-THIN-LAYER`,
 `I-MESH-GRADING-CAPPED`, `thermal.transient3d`의 `I-STEP-SIZES`, `joule.steady3d`와 `joule.transient3d`의 `I-NO-CURRENT`,
 전기화학 문서의 `W-NEGATIVE-CONCENTRATION`, 골조 문서의 `I-NODE-ON-MEMBER`,
-`mechanics.finite_strain_plasticity3d`의 `E-PATH-STOPPED`, 이 형식과 3D 구조 종류의 `W-P1-LOCKING`, `mechanics.thermoelastic3d`와 `mechanics.buckling3d`의 `W-P2-THIN-PLATE`, 육면체 격자의 `W-MESH-ASPECT`와 `W-CELL-MEAN-STRESS`,
+`mechanics.finite_strain_plasticity3d`의 `E-PATH-STOPPED`, 이 형식과 3D 구조 문서의 `W-P1-LOCKING`,
+`mechanics.thermoelastic3d`와 `mechanics.buckling3d`의 `W-P2-THIN-PLATE`, 육면체 격자의 `W-MESH-ASPECT`와 `W-CELL-MEAN-STRESS`,
+볼트로 조인 고체의 `W-JOINT-OPENS`, `W-BOLT-PUSHES`, `I-JOINT-UNCHECKED`,
 `mechanics.response_spectrum3d`와 `mechanics.random_vibration3d`의 `W-MODES-INCOMPLETE`,
-`results.fatigue`의 `W-FATIGUE-UNBOUNDED`, `simcase validate`의 `W-MESHER-MISSING`, 유동 문서의 `W-LAMINAR-LIMIT`과 `W-PRESCRIBED-FLOW`입니다. 이 모듈은 그중 16개를
-`mechanics.finite_strain_plasticity3d`의 `E-PATH-STOPPED`와 `W-P1-LOCKING`, `simcase validate`의 `W-MESHER-MISSING`입니다. 이 모듈은 그중 16개를
-`mechanics.finite_strain_plasticity3d`의 `E-PATH-STOPPED`와 `W-P1-LOCKING`, `em.transient_eddy3d`의 `W-CURRENT-STEP`입니다. 이 모듈은 그중 16개를
-`mechanics.finite_strain_plasticity3d`의 `E-PATH-STOPPED`와 `W-P1-LOCKING`, `em.transient_eddy3d`의 `W-CURRENT-STEP`,
-`thermal.phase_change2d`의 `W-PHASE-STEP`, `species.transport2d`의 `W-INFLOW-NO-INLET`, `acoustics.thermoviscous2d`의 `W-BOUNDARY-LAYER-MESH`·`W-BOUNDARY-LAYER-RANGE`·`W-TRANSMISSION-END`,
-`mechanics.phase_field_fracture2d`의 `W-RESOLUTION`입니다. 이 모듈은 그중 16개를
-`thermal.phase_change2d`의 `W-PHASE-STEP`, `species.transport2d`의 `W-INFLOW-NO-INLET`,
-`mechanics.finite_strain_plasticity3d`의 `E-PATH-STOPPED`와 `W-P1-LOCKING`, `simcase validate`의 `W-MESHER-MISSING`,
+`results.fatigue`의 `W-FATIGUE-UNBOUNDED`, `simcase validate`의 `W-MESHER-MISSING`, 유동 문서의 `W-LAMINAR-LIMIT`과 `W-PRESCRIBED-FLOW`,
 `em.transient_eddy3d`의 `W-CURRENT-STEP`, `thermal.phase_change2d`의 `W-PHASE-STEP`, `species.transport2d`의
 `W-INFLOW-NO-INLET`, `acoustics.thermoviscous2d`의 `W-BOUNDARY-LAYER-MESH`·`W-BOUNDARY-LAYER-RANGE`·`W-TRANSMISSION-END`,
 `mechanics.phase_field_fracture2d`의 `W-RESOLUTION`, `fsi.steady2d`·`fsi.transient2d`의 `W-FSI-INTERFACE-POWER`와
