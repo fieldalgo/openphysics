@@ -341,8 +341,7 @@ Reported:
   and 6.4 % with layers 3, 4, 5, 6 and 7 cells thick; part of the last values is probably the sphere's own mesh, so 6 cells alone do
   not promise 5 %. A dipole's input power in a 0.4 m box differs from its value with 8 cells by 7.6 %, 1.6 % and 0.8 % with 3, 5 and 6 cells
   in the same 0.3 m layer. In 0.6 and 0.8 m boxes its far field changed by less than 0.1 % from 3 to 8 cells: a good far field says nothing about the input power.
-- `AbsorbingLayerWarning` (in `galerkin.maxwell3d`) names the side and the count when the layer is thinner than that; the result is not
-  changed. It counts the layer's thickness over the mean extent of its tetrahedra along the normal and warns below 5. That is the number of
-  cells of a box mesh; a Gmsh mesh with six cells of its nominal size counts as 5.1, and the text gives the nominal number ("about N cells"). A
-  side whose tetrahedra cross the inner face of the layer is not judged: align the mesh with the inner box.
+- `AbsorbingLayerWarning` (in `galerkin.maxwell3d`) names the side and the count when a layer has fewer than about 6 cells; the result is not
+  changed. A graded layer counts by its largest cells: six cells of which the outermost takes half the layer count as 2. On a
+  Gmsh mesh the count is in cells of the size asked for (measured on layers of 3 to 7 cells). A side whose tetrahedra cross the face of the inner box is not judged: align the mesh with it.
 - Whitney fields only, one frequency per solve, vacuum outside the equivalence surface.
