@@ -377,6 +377,32 @@ def test_a_moving_wall_with_a_coarse_layer_warns():
         assert (abs(flow.volumetric_flow_rate_per_depth["right"]*200-1) <= 1e-3) == exact
 
 
+def test_a_normal_field_that_varies_warns():
+    """Its walls have a layer (mu/(sigma G^2))^(1/4) where the lines of equal field cross them, G = |grad Bz|, and
+    (H sqrt(mu/sigma)/G)^(1/3) along them: here 0.1 and 0.01^(1/3), on cells of 0.25 and 0.5."""
+    mesh = cases.flip_corners(cases.grid(np.linspace(0, 4, 9), np.linspace(-1, 1, 9)))
+    flow = quiet(solve_mhd_flow, mesh, **BASE, prescribed_velocity=dict.fromkeys(cases.SIDES, (0.0, 0.0)),
+                 magnetic_flux_density=lambda x, y: np.stack([0*x, 0*x, 100*x], axis=-1))
+    along = 0.01**(1/3)/0.5
+    assert not flow.hartmann_layer_cells
+    assert flow.side_layer_cells == pytest.approx({"bottom": 0.4, "top": 0.4, "left": along, "right": along}, rel=1e-9)
+
+    def magnet(x, y):
+        return np.stack([0*x, 0*x, 500*(1-np.tanh((x-4)/0.5))], axis=-1)
+    with pytest.warns(MhdLayerWarning) as seen:                        # three times the flow rate 6.04e-5
+        flow = solve_mhd_flow(cases.grid(np.linspace(0, 8, 17), np.linspace(-1, 1, 9)), **BASE,
+                              magnetic_flux_density=magnet, prescribed_velocity=WALLS,
+                              traction={"left": (1.0, 0.0), "right": (0.0, 0.0)})
+    assert {w.message.tag for w in seen} == {"bottom", "top"}
+    assert flow.volumetric_flow_rate_per_depth["right"] > 2*6.04e-5
+    with warnings.catch_warnings():                                    # uniform up to rounding: no layer
+        warnings.simplefilter("error", MhdLayerWarning)
+        flow = solve_mhd_flow(
+            cases.square(4), **BASE, prescribed_velocity=CAVITY,
+            magnetic_flux_density=lambda x, y: np.stack([0*x, 0*x, 1e4*(1+3e-16*np.sign(np.sin(99*x+y)))], axis=-1))
+    assert not flow.side_layer_cells
+
+
 def test_which_faces_are_walls():
     normal = np.array([0.6, 0.8])
     along, node = np.array([-0.8, 0.6]), np.ones((3, 1))
