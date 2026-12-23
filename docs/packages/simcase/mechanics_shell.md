@@ -75,11 +75,17 @@ whose material is on the physics entry); the materials of a laminate are its pli
 two types only; any other physics refuses it by name.
 
 **A closed cylinder or sphere** has its ends at `ymin` = −πR and `ymax` = πR, where the seam is joined. π R is no whole
-number of picometres, as every length of a rectangle is, so an end within 1 pm of ±πR is taken as ±πR: for R = 1 m write
+number of picometres, as every length of a rectangle is, so an end within 1 pm of ±πR, or off only by rounding to twelve
+digits, is taken as ±πR: for R = 1 m write
 ±3.14159265359 with `length_unit` m, or ±3141.59265359 with mm. Fewer digits would leave a gap and solve a slit
 tube, so a gap below 1/1000 of the circumference is refused, and the message gives the numbers to write. The summary's
 `mesh.closed` is `true` when the seam was joined, and absent otherwise. For a slit tube leave a wider gap. `held` on
 `bottom` or `top` of a closed surface holds the seam line.
+
+**A sphere's poles** are at `xmin` = 0 and `xmax` = πR, written in the same way. Short of a pole the shell keeps a hole there, so
+a hole of radius below 1/1000 of the circumference is refused with the number to write: that near, the pole was meant, and
+a hole below about 1e-8 R would leave triangles so thin that rounding swamps the answer. For a hole on purpose stop at
+least that far from the pole (6.3 mm for R = 1 m, so `xmax` at most 3.1353). A smaller hole cannot be written.
 
 Refused before any solve, each with one error diagnostic:
 - in the section: `layers` together with `thickness`, `youngs_modulus` or `poisson_ratio`, or an empty `layers`; no
@@ -133,11 +139,13 @@ Criteria were registered before the implementation (2026-12-22, amended the same
 | post hoc | a one-ply isotropic laminate with a temperature gradient, in mm, against the engine called directly (added after an injected error in the isotropic-ply path went uncaught: no example used an isotropic ply) | SHA-256 equal | equal |
 | R | the refusals above, before any solve; an off-grid point force and an unsupported plate | one error each, its code and path | met |
 | S | `simcase fix` writes `"0.25mm"` as `"0.25 mm"`; `simcase explain` lists the plies, the surface radius, the orthotropic record and the material axis in SI; the saved arrays equal the result's | | met |
+| post hoc, poles | a sphere that stops 1e-9 m to 6 mm short of a pole (R = 1 m); circumferences rounded to twelve digits, R = 1 nm to 1 km, tube and sphere | refused, with the number to write; joined | met |
 | post hoc, seam | circumferences written to the picometre, R = 1 nm to 1 m, against the engine on an exactly closed cylinder | joined; 1e-9 | met |
 
 Before 2026-12-23 an almost closed surface was solved as a slit one without a word. A clamped cylinder (R = 1 m, 2 m long, 20 mm
 thick, 12 × 32 cells) written with ±3.14159265 m deflected 75 times as much under a sideways traction and 917 times
-under pressure as the closed one; a sphere under the traction, 13 times.
+under pressure as the closed one; a sphere under the traction, 13 times. A sphere whose `xmax` was 3.1415926535 m deflected
+up to 730 times as much as it should.
 
 The same tests pass with the Haswell and SkylakeX OpenBLAS kernels (one thread).
 

@@ -364,6 +364,42 @@ def test_seam_a_real_slit_and_an_open_panel_stay_open():
         assert len(done.mesh.nodes) == 5 * 13 and "closed" not in done.summary()["mesh"]
 
 
+def ball(xmin, xmax, *, radius="1 m", unit="m", half=3.14159265359, held="left"):
+    data = tube(radius, unit, half, surface="sphere", xmin=xmin, xmax=xmax)
+    data["mesh"]["subdivision_count"] = [8, 12]
+    data["physics"]["tube"]["held"] = {held: ["clamped"]}
+    return data
+
+
+@pytest.mark.parametrize("xmin,xmax,key,number", [
+    (0.5, 3.1415926535, "xmax", "3.14159265359"), (0.5, 3.14159265, "xmax", "3.14159265359"),
+    (0.5, 3.14, "xmax", "3.14159265359"), (1e-9, 2.5, "xmin", "0"), (0.006, 2.5, "xmin", "0")])
+def test_pole_a_sphere_that_stops_just_short_of_its_pole_is_refused(xmin, xmax, key, number):
+    """Post hoc (an independent review of the seam): 3.1415926535 was solved with 730 times the right deflection."""
+    err = _refusal(lambda: Document.from_dict(ball(xmin, xmax)).validate())
+    assert (err.code, err.path) == ("E-DOMAIN", f"geometry.domain.{key}") and f'"{key}": {number}' in str(err)
+
+
+def test_pole_the_numbers_told_join_it_and_a_hole_on_purpose_changes_little():
+    whole = run(Document.from_dict(ball(0.5, 3.14159265359)), verbose=False)
+    hole = run(Document.from_dict(ball(0.5, 3.135)), verbose=False)
+    assert len(whole.mesh.nodes) == 8 * 12 + 1 and len(hole.mesh.nodes) == 9 * 12
+    assert hole.peak() == pytest.approx(whole.peak(), rel=1e-2)
+    top = run(Document.from_dict(ball(0, 2.5, held="right")), verbose=False)
+    assert len(top.mesh.nodes) == 8 * 12 + 1
+
+
+@pytest.mark.parametrize("radius,unit,number", [("1 nm", "nm", 3.142), ("3.5 m", "m", 10.9955742876),
+                                                ("10 m", "m", 31.4159265359), ("1 km", "m", 3141.59265359)])
+def test_seam_twelve_digits_close_a_tube_and_a_ball_of_any_radius(radius, unit, number):
+    """Post hoc (the same review): the circumference rounded to twelve digits may exceed pi R by more than 1 pm."""
+    metres = {"1 nm": 1, "3.5 m": 3.5, "10 m": 10, "1 km": 1000}[radius]
+    done = run(Document.from_dict(tube(radius, unit, number, xmax=2 * metres)), verbose=False)
+    assert done.summary()["mesh"]["closed"] is True and len(done.mesh.nodes) == 5 * 12
+    done = run(Document.from_dict(ball(0.5 * metres, number, radius=radius, unit=unit, half=number)), verbose=False)
+    assert done.summary()["mesh"]["closed"] is True and len(done.mesh.nodes) == 8 * 12 + 1
+
+
 def test_seam_a_circumference_rounded_up_is_told_the_number():
     err = _refusal(lambda: Document.from_dict(tube("1 m", "mm", 3141.6, xmax=2000)).validate())
     assert (err.code, err.path) == ("E-DOMAIN", "physics.tube.surface.radius") and "3141.59265359" in str(err)

@@ -45,10 +45,13 @@ SURFACES = ("plane", "cylinder", "sphere")
 VERTEX_TOLERANCE = 1e-9
 #: the most triangles one document meshes
 MAX_TRIANGLES = 200_000
-#: a cylinder or sphere whose ends leave a gap below this fraction of the circumference is refused as a mistyped seam
+#: a cylinder or sphere whose ends leave a gap, or whose pole a hole of radius, below this fraction of the
+#: circumference is refused as a mistyped pi R (or 0)
 SEAM_GAP = 1e-3
-#: a document's lengths are whole picometres, so an end this close to +-pi R means +-pi R (m)
+#: an end this close to +-pi R (or 0, at a sphere's pole) means it: a document's lengths are whole picometres (m)
 SEAM_TOLERANCE = 1e-12
+#: the same as a part of pi R: a number rounded to twelve digits is off by up to this part of itself
+SEAM_ROUNDING = 5e-12
 ENTRY_KEYS = {
     PLATE: frozenset({"type", "youngs_modulus", "poisson_ratio", "thickness", "shear_correction_factor", "layers",
                       "supports", "membrane_supports", "gauge_pressure", "point_forces", "temperature_change",
@@ -344,8 +347,9 @@ def surface_ranges(doc):
     seam.
 
     pi R is not a whole number of picometres, as every length of a rectangle is, so an end within ``SEAM_TOLERANCE``
-    of +-pi R is taken as +-pi R: the mesher then joins the two ends (``closed``). A gap larger than that and below
-    ``SEAM_GAP`` of the circumference would silently make a slit shell, and is refused."""
+    or ``SEAM_ROUNDING`` pi R (the larger) of +-pi R is taken as +-pi R: the mesher then joins the two ends
+    (``closed``). A gap larger than that and below ``SEAM_GAP`` of the circumference would silently make a slit shell,
+    and is refused; so is a hole that small at a sphere's pole."""
     name, p, path, kind = _entry(doc)
     grid = views.rectangle_mesh(doc, "corners")
     (x0, y0), (x1, y1) = grid.origin, grid.upper
@@ -354,7 +358,7 @@ def surface_ranges(doc):
         return (x0, x1), (y0, y1), False
     where = f"{path}.surface.radius"
     limit = np.pi * float(p["surface"]["radius"])
-    tolerance = max(SEAM_TOLERANCE * (1 + 1e-9), 4 * np.finfo(float).eps * limit)
+    tolerance = max(SEAM_TOLERANCE, SEAM_ROUNDING * limit) * (1 + 1e-9)
 
     def end(value):
         return float(np.copysign(limit, value)) if abs(abs(value) - limit) <= tolerance else value
@@ -363,10 +367,11 @@ def surface_ranges(doc):
         _refuse(f"the cylinder's arc length v runs from -pi R to pi R ({limit:.6g} m): ymin and ymax must "
                 f"lie in it{_full_circumference(doc, limit)}", where, "E-DOMAIN")
     if stype == "sphere":
-        x1 = end(x1)
+        x0, x1 = (0.0 if abs(x0) <= tolerance else x0), end(x1)
         if x0 < 0 or x1 > limit or abs(y0) > limit or abs(y1) > limit:
             _refuse(f"the sphere's u (colatitude arc) runs from 0 to pi R and v from -pi R to pi R "
                     f"({limit:.6g} m){_full_circumference(doc, limit)}", where, "E-DOMAIN")
+        _check_poles(doc, x0, x1, limit)
     closed = y0 == -limit and y1 == limit
     gap = 2 * limit - (y1 - y0)
     if not closed and gap < SEAM_GAP * 2 * limit:
@@ -377,6 +382,21 @@ def surface_ranges(doc):
                 f"a gap of at least {SEAM_GAP:g} of the circumference ({SEAM_GAP * 2 * limit:.3g} m)",
                 f"{base}.domain.ymax", "E-DOMAIN")
     return (x0, x1), (y0, y1), closed
+
+
+def _check_poles(doc, x0, x1, limit):
+    """Refuse a sphere that stops just short of a pole. The mesher joins the vertices of a pole only at u = 0 and
+    u = pi R; elsewhere they are a ring around a hole, and below about 1e-8 R the ring's triangles are so thin that
+    rounding swamps the answer. The width is the seam's: that near, the pole itself was meant."""
+    width = SEAM_GAP * 2 * limit
+    for key, hole in (("xmin", x0), ("xmax", limit - x1)):
+        if 0 < hole < width:
+            base, number, unit = _seam_text(doc, limit)
+            told = '"xmin": 0' if key == "xmin" else f'"xmax": {number} (pi R in {unit})'
+            _refuse(f"the sphere stops {hole:.3g} m short of its pole and would keep a hole there. For the whole pole "
+                    f"write {told}; for a hole on purpose give it a radius of at least {SEAM_GAP:g} of the "
+                    f"circumference ({width:.3g} m)",
+                    f"{base}.domain.{key}", "E-DOMAIN")
 
 
 def _seam_text(doc, limit):
