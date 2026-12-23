@@ -23,8 +23,8 @@ result.save("out/impact")                          # summary.json, fields.npz, h
 
 Shipped examples:
 - [`explicit_bar_impact.json`](../../../examples/simcase/explicit_bar_impact.json): a free 1000 × 50 × 50 mm steel
-  bar thrown at 1 m/s against a rigid wall, on a 25 mm mesh. Its energy balance error is 2.0e-2 of the impact
-  energy, so it carries `W-EXPLICIT-ENERGY-BALANCE`; see [Limitations](#limitations).
+  bar thrown at 1 m/s against a rigid wall, on a 25 mm mesh. Under the engine's contact step cap its energy balance
+  error is 3.8e-4 of the impact energy (2.0e-2 with `contact_step_limit: null`), and it carries no warning.
 - [`explicit_sphere_indentation.json`](../../../examples/simcase/explicit_sphere_indentation.json): a rigid sphere
   pressed 2.5 mm into a rubber block held on its base, with μ = 0.3 and damping.
 
@@ -66,6 +66,9 @@ Each material gives `youngs_modulus`, `poisson_ratio` and `mass_density`.
   Several entries may name one boundary.
 - `contact_penalty_factor` κ (default 1). See [Choosing and checking κ](../galerkin/explicit_dynamics3d.md#formulation).
 - `time_step` (a fixed step; absent is automatic) and `safety_factor` (default 0.9).
+- `contact_step_limit` β (default 0.5, the engine's; `null` for none): while contact is declared, the step also keeps
+  ω_c dt ≤ β, with ω_c² = κ ω_0² p_max the contact springs' term of the stable step. See
+  [the contact step cap](../galerkin/explicit_dynamics3d.md#formulation).
 - `maximum_element_steps` (default 1e10).
 - `accept`.
 
@@ -83,7 +86,10 @@ estimates the cost after meshing and before the solve:
   - then dt_est = 2/√(max_e ω_e² + κ ω_0² p_max).
 
   On every gate document this equals the engine's own first estimate to within 1.3e-15.
-- **The step.** The automatic step is the largest one under 0.9 dt_est that divides the median output interval.
+- **The contact step cap.** With contact, the engine's `contact_step_cap` gives ω_c = √(κ ω_0² p_max) and the cap
+  β/ω_c, from the same ω_0² and p_max; the kind calls it rather than repeating the rule.
+- **The step.** The automatic step is the largest one under both 0.9 dt_est and the contact step cap that divides
+  the median output interval.
   The steps are the output intervals over that step, and the work is the steps times the tetrahedra.
 
 `I-EXPLICIT-COST` at `study.time` gives:
@@ -98,6 +104,7 @@ estimates the cost after meshing and before the solve:
 | 1e9 element-steps (roughly 23 min) | `W-EXPLICIT-COST` |
 | `maximum_element_steps` (default 1e10, roughly 4 h) | `E-EXPLICIT-COST` before any solve; its words name the key and the value that would let the run start |
 | the estimate, for a fixed `time_step` | `E-DOMAIN` at `physics.<e>.time_step` |
+| the contact step cap, for a fixed `time_step` | `E-DOMAIN` at `physics.<e>.time_step` |
 | 50,000,000 stored output values (outputs × nodes × 12) | `E-MESH-COUNT` |
 
 The estimate is made at the reference state. With an `initial_displacement`, the words say so, and the engine
@@ -108,9 +115,11 @@ estimates again from the state it starts in.
 - **`W-EXPLICIT-ENERGY-BALANCE`** at `physics.<e>`: the largest |`energy_balance_error`| is above 1e-3 of the energy scale,
   max over the outputs of K + W + E_c + |W_ext| + |W_s|. That is the engine page's level for its smooth cases, with
   the contact terms added.
-  In a contact run with this warning, lower `safety_factor` to 0.5. The energy is made where face nodes enter and
-  leave contact, and it grows steeply with the step: the bar example on a 25 mm mesh goes from 6.4e-2 to 8.9e-4 of
-  its impact energy at κ = 1.
+  In a contact run with this warning, lower `contact_step_limit` to 0.35 or 0.25. The energy is made where face nodes
+  enter and leave contact, and it grows steeply with ω_c dt. On the bar of G4 at 25 mm, the default cap gives 3.8e-4
+  of the impact energy at κ = 1 but 1.1e-3 to 2.2e-3 at κ = 2 and 4; β = 0.35 or 0.25 brings every case from κ = 1
+  to 4, on an unstructured and a structured mesh, to at most 9.4e-4, at up to twice the steps. Once the cap sets the
+  step, `safety_factor` no longer changes it.
 - **`W-PENETRATION`** at `physics.<e>.contact`: the largest penetration is above 5 % of the smallest edge of the
   contact faces. A penalty contact force is low by about the penetration over the motion that drives the contact.
   Double `contact_penalty_factor` and compare.
@@ -153,24 +162,43 @@ the impact's chattering contact follows the rounding.
 |---|---|---|---|
 | G1 | the run against `solve_explicit_dynamics_3d` called by the test on the document's mesh: (a) a free bar with a sine traction; (b) a damped Mooney–Rivlin block on supports with a sine traction and a table-scaled weight; (c) two separate Ogden blocks, one thrown into a moving plane with μ = 0.3 and a sphere on one face, one pushed by a velocity table; (d) a fixed step with uneven outputs | SHA-256 of every result array and the step counts equal | equal, all four |
 | G2 | mm/m, mm/s / m/s, ms/s, kPa/Pa, GPa/Pa, g/cm³ / kg/m³, kHz/Hz | byte-identical results and summaries | identical, all seven |
-| G3 | the kind's stable step against the engine's first estimate; the step count | ≤ 1e-10; = predicted on uniform small-strain runs; never below span/step | ≤ 1.3e-15; equal (G1(a), and G4: 1800 against 1800); held on every run |
+| G3 | the kind's stable step against the engine's first estimate; the step count | ≤ 1e-10; = predicted on uniform small-strain runs; never below span/step | ≤ 1.3e-15; equal (G1(a), and G4 under the contact step cap: 4500 against 4500); held on every run |
 | G3 | the cost diagnostics, the limit and its key, a fixed step at 1.0001 and 0.9999 of the estimate | refused or run as stated, before any engine call | as stated |
-| G4 | a free 1000 × 50 × 50 mm steel bar at 1 m/s against a rigid wall, 12.5 mm mesh (13,704 tetrahedra) | contact time within 1.5 % of 2 L/c; rebound within 1 %; impulse over the contact within 1 % of ρcVA | +0.00 % / +0.50 % (output spacing 0.5 %); 0.9952 / 0.9993; **registered, not met**: −1.68 % / −1.96 % (below) |
-| G5 | the warnings | `W-EXPLICIT-ENERGY-BALANCE` if and only if the ratio exceeds 1e-3; `W-PENETRATION` on a soft block at κ = 0.05, not on G4 | G1(a) 1.1e-9 / 9.2e-10 (none), G4 0.110 / 0.144 (fires), a 1.4e-8 strain wave 0.94 (fires); penetration 0.19 (fires) and 4.0e-4 / 6.6e-4 of the edge (none) |
+| G4 | a free 1000 × 50 × 50 mm steel bar at 1 m/s against a rigid wall, 12.5 mm mesh (13,704 tetrahedra) | contact time within 1.5 % of 2 L/c; rebound within 1 %; impulse over the contact within 1 % of ρcVA | +0.00 % / +0.00 % (output spacing 0.5 %); rebound **registered, not met** under the contact step cap: 0.98886 / 0.98934 (below); impulse **registered, not met**: −1.95 % / −1.93 % (below) |
+| G5 | the warnings | `W-EXPLICIT-ENERGY-BALANCE` if and only if the ratio exceeds 1e-3; `W-PENETRATION` on a soft block at κ = 0.05, not on G4 | G1(a) 1.1e-9 / 9.2e-10 (none), G4 3.0e-4 / 4.2e-4 under the cap (none; 0.110 / 0.144 without it, fires), a 1.4e-8 strain wave 0.94 (fires); penetration 0.19 (fires) and 4.0e-4 / 6.6e-4 of the edge (none) |
 | G6 | every refusal by code and path, with no engine call; an engine `ValueError`; an inverting impact | all | all 24, and both cases |
 
 **G4's impulse, registered, not met.** Amendment 1 took the impulse of the contact from the momentum change between
 the last output before contact and the first after it, divided by the time between those two outputs. That time is
 longer than the contact by up to two output spacings, here 1 % of 2 L/c. So the measure reads −1.68 % against a
-1 % bound (−1.96 % under Haswell), while the contact time and the rebound are within theirs. It checks the momentum
-books, not the force. Post hoc, the same impulse over the measured contact duration gives −0.69 %, and −0.99 % under
-Haswell, which the test asserts against 1 %. The Haswell value is at the edge of that bound.
+1 % bound (−1.95 % under the contact step cap, −1.93 % under Haswell). It checks the momentum books, not the force.
+Post hoc, the same impulse over the measured contact duration gives −0.97 % (−0.95 % under Haswell), which the test
+asserts against 1 %. Both are at the edge of that bound; without the cap they were −0.69 % and −0.99 %.
 
-**The energy balance on unstructured faces.** On this document mesh at κ = 1 the impact's energy balance error is
-0.11 of the energy scale (0.14 under Haswell), against 1.8e-3 to 4.7e-3 on the engine's structured K1 bars. It grows during contact,
-stays flat after release, and does not fall steadily with κ. The engine page attributes this to the face nodes
-chattering in and out of contact (K1-e). The motion is right: the contact time and the rebound hold. The warning
-says how large the error is; it is not a defect of the kind.
+**G4's rebound, registered, not met.** Under the engine's contact step cap (β = 0.5) the rebound is 0.98886
+(0.98934 under Haswell) against |rebound − 1| ≤ 0.01; the threshold stays. Without the cap it was 0.9952, helped by
+the energy the switching contact made (0.11 of the energy scale). With the cap the step is converged: dt/2 and dt/4
+give 0.989 to 0.990. The energy balance holds to 3e-4, so the missing 1 − 0.98886² = 2.2 % of the impact energy is
+in the bar after it leaves the wall, as vibration about its centre of mass (measured: 2.2 %). Two things can leave
+it there: the penalty contact, whose force pulse is not the continuum's rectangle, and the mesh's dispersion of the
+stress front (P1 tetrahedra with a lumped mass), which smears the release wave so that the face separates while part
+of it still travels. Checked after registering what each would show:
+- κ = 0.25 and 4 at 12.5 mm give 0.98993 and 0.98832, within 0.003 of κ = 1's: the penalty contact is not the main
+  cause.
+- At 6.25 mm (111,696 tetrahedra, 151 outputs, since the kind refuses 301 there) the rebound is 0.99313. 1 − rebound
+  falls from 0.0111 to 0.0069, 0.62 of its 12.5 mm value against the registered at most 0.85, and the vibration left
+  falls from 2.2 % to 1.4 % of the impact energy. The mesh's dispersion is the main cause; the rebound converges
+  toward 1 as the mesh is refined.
+
+The next action is a new registration for the rebound: G4 at 6.25 mm as a slow check (0.99313 there, about 1e9
+element-steps and 25 min on one thread), or a criterion on its convergence over 12.5 and 6.25 mm. The 12.5 mm
+record above stands as it is.
+
+**The energy balance on unstructured faces.** Without the engine's contact step cap, this document mesh at κ = 1 gave
+the impact an energy balance error of 0.11 of the energy scale (0.14 under Haswell), against 1.8e-3 to 4.7e-3 on the
+engine's structured K1 bars. The energy is made each time a face node's penalty spring opens or closes, and the gain
+grows steeply with ω_c dt; the cap keeps ω_c dt ≤ 0.5, and the error falls to 3.0e-4 (4.2e-4 under Haswell). The
+warning says how large the error is; it is not a defect of the kind.
 
 **G5, two causes the engine cannot remove.**
 - Below strains of about 1e-6, the strain energy's rounding dominates the balance, as the engine page states: a
