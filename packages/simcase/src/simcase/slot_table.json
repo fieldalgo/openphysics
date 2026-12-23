@@ -1480,6 +1480,7 @@
 {"kind": "enum", "pattern": "physics.*{mechanics.buckling3d}.type", "physics_kind": "mechanics3d", "required": true, "values": ["mechanics.buckling3d"]},
 {"code": "E-CONTRACT", "kind": "refused", "message": "mechanics.buckling3d takes it from materials.<m>", "pattern": "physics.*{mechanics.buckling3d}.youngs_modulus", "physics_kind": "mechanics3d"},
 {"code": "E-ABSOLUTE-AS-LOAD", "kind": "refused", "message": "an absolute pressure is not a load; give the gauge_pressure (the pressure above the surroundings)", "pattern": "physics.*{mechanics.contact2d}.absolute_pressure", "physics_kind": "mechanics_contact2d"},
+{"kind": "accept", "pattern": "physics.*{mechanics.contact2d}.accept", "physics_kind": "mechanics_contact2d"},
 {"default": null, "default_reason": "absent: no body force (no value is assumed)", "forms": ["SL", "TA"], "kind": "quantity", "pattern": "physics.*{mechanics.contact2d}.body_force_density", "physics_kind": "mechanics_contact2d", "quantity": "body_force_density"},
 {"forms": ["OBJECT"], "kind": "structural", "pattern": "physics.*{mechanics.contact2d}.contact", "physics_kind": "mechanics_contact2d", "required": true},
 {"forms": ["OBJECT"], "kind": "structural", "pattern": "physics.*{mechanics.contact2d}.contact.*", "physics_kind": "mechanics_contact2d"},

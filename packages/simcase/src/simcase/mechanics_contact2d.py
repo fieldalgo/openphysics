@@ -26,6 +26,7 @@ docs/packages/simcase/mechanics_contact2d.md.
 from __future__ import annotations
 
 import math
+import re
 import time
 
 import numpy as np
@@ -100,6 +101,7 @@ def _slots():
            {"pattern": f"{p}.sliding", "kind": "enum", "values": list(SLIDINGS), "default": "small",
             "default_reason": "absent: small sliding (the surfaces are paired once, in the reference configuration)"},
            {"pattern": f"{p}.multipliers", "kind": "enum", "values": list(MULTIPLIERS)},
+           {"pattern": f"{p}.accept", "kind": "accept"},
            obj("prescribed_displacement", required=True),
            q("prescribed_displacement.*", "prescribed_displacement", ("CO",), components=list(COMPONENTS)),
            obj("traction"), q("traction.*", "traction", ("SL", "TA")),
@@ -863,7 +865,6 @@ def solve_contact2d(document, mesh, region_materials, verbose=True):
 
 
 def _solve(doc, mesh, region_materials, verbose=True, *, mesh_time=0.0, minimum_angle=None):
-    import re
     from galerkin.contact2d import ContactConvergenceError
     name, p = next(iter(doc.si["physics"].items()))
     path = f"physics.{name}"
@@ -887,8 +888,18 @@ def _solve(doc, mesh, region_materials, verbose=True, *, mesh_time=0.0, minimum_
         text = str(exc)
         if "nonfinite" in text or "floating-point range" in text or "not finite" in text:
             _refuse(_nonfinite(path), path, "E-DOMAIN")
-        raise DocumentError(f"{path}.contact: the contact solve failed: {text}", path=f"{path}.contact",
-                            code="E-CONTRACT") from exc
+        names = list(p["contact"])
+        where = f"{path}.contact"
+        numbered = re.search(r"contact pair (\d+)", text)
+        if numbered and int(numbered.group(1)) < len(names):         # the engine numbers the pairs in this order
+            name = names[int(numbered.group(1))]
+            where, text = f"{where}.{name}", text.replace(numbered.group(0), f"contact pair {name!r}")
+        elif "redundant contact constraints" in text:
+            if len(names) == 1:
+                where = f"{where}.{names[0]}"
+            else:
+                text += f" (among the pairs {', '.join(repr(n) for n in names)})"
+        raise DocumentError(f"{where}: the contact solve failed: {text}", path=where, code="E-CONTRACT") from exc
     solve_time = time.perf_counter() - t0
     steps = _steps_of(engine, which)
     path_format = which != "frictionless"
@@ -922,6 +933,14 @@ def _solve(doc, mesh, region_materials, verbose=True, *, mesh_time=0.0, minimum_
             warnings.append({"code": NO_PAIRED_WARNING, "path": f"{path}.contact.{pair}",
                              "message": f"contact.{pair}: no slave node is paired with the master at any step, so the "
                                         "pair carries no force; check that the master faces the slave and overlaps it"})
+    # the run's warnings are also the document's diagnostics: --strict refuses them unless physics.<name>.accept names
+    # the code with a reason
+    from physmat.units import Diagnostic
+    from .diagnostics import acknowledge
+    accepted = ((doc.data.get("physics") or {}).get(name, {}).get("accept")) or {}
+    for w in warnings:
+        found = Diagnostic(w["code"], w["path"], w["message"])
+        doc.diagnostics.append(found if accepted.get(w["code"]) is None else acknowledge(found, accepted[w["code"]]))
     last = steps[-1]
     nu_t = np.zeros(len(mesh.triangles))
     materials = doc.si["materials"]
