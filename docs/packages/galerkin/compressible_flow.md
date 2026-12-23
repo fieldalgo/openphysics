@@ -316,6 +316,16 @@ White's coefficients for air (*Viscous Fluid Flow*, 3rd ed., table 1-2).
 
 **Measured before the review fixes.** N4 to N12 (and the post hoc plate runs below) were measured before the review's wall-flux and edge-normal fixes; N0, N2, N3 and N11 were measured again after them (N1's n = 64 values were not). The plate regression guard (N5's coarsest mesh, M 2 adiabatic, dy_wall 4e-3, 0.2–0.8 L; not a gate) moved from c_f 8.8 % and wall temperature 4.0 % to 16.5 % and 2.2 %. A re-run of the plates after the fixes is to be registered.
 
+**The edge-normal fix on the plates (*post hoc*, not gates).** The same runs before (centroid-line correction) and
+after the fix, adiabatic plates, two flow-through times, one thread, two runs at once. Errors are the largest
+over the window; wall temperature on the wall cells. Rows that got worse are in bold.
+
+| Plate | c_f 0.2–0.8 L | c_f 0.4–0.8 L | wall T 0.2–0.8 L | wall T 0.4–0.8 L |
+|---|---|---|---|---|
+| M 0.2, Re_L 1e4, constant μ, to 1.6 L, dy_wall 4e-3 (2,430 triangles) | 4.4 % → 2.1 % | **0.54 % → 2.1 %** | 0.035 % → 0.018 % | 0.012 % → 0.010 % |
+| M 2, Re_L 1e5, Sutherland, to 1.6 L, dy_wall 2e-3 (6,120 triangles) | 3.8 % → 2.1 % | 1.7 % → 1.3 % | 3.1 % → 1.2 % | 1.5 % → 0.76 % |
+| M 2, Re_L 1e5, Sutherland, to L, dy_wall 4e-3 (the regression guard) | **8.8 % → 16.5 %** | not measured | 4.0 % → 2.2 % | not measured |
+
 **N4 and N5, not met.** The cause was found *post hoc*: the registered plate runs to the outlet. With the plate
 continued to x = 1.6 L (Re_L and the windows unchanged) the errors fall with the mesh and, at the finest level, are:
 
