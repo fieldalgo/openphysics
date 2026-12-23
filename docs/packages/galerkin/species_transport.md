@@ -199,6 +199,17 @@ the judged runs; that change is post hoc and is reported here.
   mass transfer there.
 - **SUPG:** nodal exactness for outflow layers holds in 1D only. With SUPG on, negative concentrations can remain in
   an outflow layer: in V8b the minimum is −14% of the maximum. Resolve the layer with the mesh, or check
-  `minimum_concentration` and `negative_node_count`. At cell Péclet above 1 without SUPG, the solution oscillates.
+  `minimum_concentration` and `negative_node_count`. At cell Péclet above 1 without SUPG, the solution oscillates;
+  the solve then warns with `CellPecletWarning`, giving the largest cell Péclet number.
+- **No clipping of consumption:** a zero-order consumption (forward order 0 in a reactant) proceeds at its full rate
+  at any concentration, so the concentration can go far below 0 (c = −49 mol/m^3 in the review's case). Nothing
+  stops it at 0. Give the reactant order 1 or more where it can run out, and check `minimum_concentration`.
+- **Values are not checked for sign:** a negative prescribed, bulk or initial concentration is accepted (for
+  manufactured solutions and deviation variables).
+- **Orders:** `forward_orders` (and `reverse_orders`) replace all the default orders of that direction. A species
+  the mapping does not name has order 0, even if it is a reactant.
+- **Initial state:** in a transient solve a species that `initial_concentration` leaves out starts at 0; the solve
+  warns with `MissingInitialConcentrationWarning`, naming it.
+- **Reactions act in every region;** there are no per-region reactions or rates.
 - **Heat:** one way only; there is no two-way thermal coupling or thermal runaway in stage 1.
 - **P1, planar 2D only;** no axisymmetric form.
