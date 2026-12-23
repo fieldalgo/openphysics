@@ -12,6 +12,7 @@ import warnings
 
 import numpy as np
 import scipy.sparse as sp
+import scipy.sparse.csgraph as csgraph
 import scipy.sparse.linalg as spla
 
 from ._public import refuse_text
@@ -44,11 +45,13 @@ CONTACT_BAND = 1e-2
 class CohesiveConvergenceError(RuntimeError):
     """Newton's method did not converge in load step ``step_index`` under displacement or dissipation control.
 
-    ``partial``: the result of the steps before it, or None (nothing converged, or the solver does not keep it)."""
+    ``partial``: the result of the steps before it, or None (nothing converged, or the solver does not keep it).
+    ``separated``: the step has an equilibrium, but it separates a part that nothing else holds."""
 
     def __init__(self, message, step_index):
         super().__init__(message)
         self.step_index = step_index
+        self.separated = False
         self.partial = None
 
 
@@ -167,6 +170,30 @@ def evaluate_law(law, interface_separation, damage, size):
     return bilinear_law(law_parameters(law), delta, hist)[:3]
 
 
+def rigid_motions(nodes, cells):
+    """(D N, M): the rigid motions of every connected part of the mesh, one part after the other, each part's
+    translations and then its rotations about its middle, scaled to a largest displacement of about 1."""
+    count, dim = nodes.shape
+    corner = np.repeat(cells[:, :1], cells.shape[1] - 1, axis=1).ravel()
+    graph = sp.coo_matrix((np.ones(len(corner)), (corner, cells[:, 1:].ravel())), shape=(count, count))
+    parts, part = csgraph.connected_components(graph, directed=False)
+    out = []
+    for k in range(parts):
+        mine = np.flatnonzero(part == k)
+        x = nodes[mine] - nodes[mine].mean(axis=0)
+        x = x / (np.abs(x).max() or 1.0)
+        for axis in range(dim):
+            motion = np.zeros((count, dim))
+            motion[mine, axis] = 1.0
+            out.append(motion.ravel())
+        for a in range(dim):
+            for b in range(a + 1, dim):
+                motion = np.zeros((count, dim))
+                motion[mine, a], motion[mine, b] = -x[:, b], x[:, a]
+                out.append(motion.ravel())
+    return np.column_stack(out)
+
+
 def warn_of_work_defect(steps, work, strain_energy, dissipated, stacklevel):
     """Warn of the load step that breaks the work balance most, if any does by enough (WORK_BALANCE_WARNING).
 
@@ -231,11 +258,11 @@ class LoadPath:
     stiffness (n, n): the body. jump (D P, n): separation of point p in rows D p ... D p + D - 1. weight (P,):
     the points' integration weights. The applied force is P f with P unknown; c . u is prescribed step by step.
     area (E,): the interface elements', whose points follow each other in ``weight``. corners (C, P / E): the corner
-    values of a field that is linear over an element, from its values at the points.
+    values of a field that is linear over an element, from its values at the points. rigid: ``rigid_motions``.
     """
 
     def __init__(self, stiffness, jump, weight, params, load, control, free, damage, *, relative_tolerance,
-                 iteration_limit, point_energy, area, corners):
+                 iteration_limit, point_energy, area, corners, rigid):
         self.k, self.jump, self.weight, self.params = stiffness, jump, weight, params
         self.f, self.c, self.free = load, control, free
         self.rtol, self.limit = relative_tolerance, iteration_limit
@@ -254,6 +281,31 @@ class LoadPath:
         self.across = np.inf                        # fewest elements across the softening zone in this load step
         self.state = self.interface_state(self.u, self.d_hist)
         self.factorizations = 0
+        self.loose = False                          # the last Newton solve ended with a part that nothing holds
+        held = np.ones(len(load), dtype=bool)
+        held[free] = False
+        self.support_rows = np.linalg.qr(rigid[held], mode="r")
+        self.point_rows = (jump @ rigid).reshape(len(weight), self.size, -1)
+        self.needs_interface = not self.restrained(self.support_rows)
+
+    # ------------------------------------------------------------------ parts that nothing holds
+    @staticmethod
+    def restrained(rows):
+        """No rigid motion of the parts leaves every row at zero."""
+        return np.linalg.matrix_rank(rows, tol=1e-9 * max(np.linalg.norm(rows), 1e-300)) == rows.shape[1]
+
+    def leaves_a_loose_part(self, state):
+        """The supports, the points that still hold and the faces in contact leave a part a rigid motion.
+
+        Such a state is no solution: any position of that part balances, with forces of rounding errors. Newton can
+        reach one from far below the separation, by turning the part away, so it halves the step like a divergence."""
+        apart = state[2] >= 1.0
+        if not self.needs_interface or not apart.any():
+            return False
+        touching = apart & (state[0][:, -1] < CONTACT_BAND * self.params[1])
+        motions = self.point_rows.shape[2]
+        return not self.restrained(np.vstack([self.support_rows, self.point_rows[~apart].reshape(-1, motions),
+                                              self.point_rows[touching][:, -1]]))
 
     # ------------------------------------------------------------------ interface and linear algebra
     def separation(self, u):
@@ -320,6 +372,7 @@ class LoadPath:
     def newton(self, row_u, row_lam, rhs, predictor_softens, onset=None):
         """Equilibrium with row_u . u + row_lam P = rhs from the current state: (u, P, state, iterations) or None."""
         u, lam, ru = self.u.copy(), float(self.lam), row_u[self.free]
+        self.loose = False
         for it in range(1, self.limit + 1):
             state = self.interface_state(u, self.d_hist, predictor_softens or it > 1, onset if it == 1 else None)
             r = self.internal(u, state[1])[self.free] - lam * self.ff
@@ -330,7 +383,8 @@ class LoadPath:
             lam += step[1]
             state = self.interface_state(u, self.d_hist)
             if self.balanced(u, self.internal(u, state[1]), lam):
-                return u, lam, state, it
+                self.loose = self.leaves_a_loose_part(state)
+                return None if self.loose else (u, lam, state, it)
         return None
 
     def newton_at_fixed_damage(self, target):
@@ -374,7 +428,8 @@ class LoadPath:
             fi, tangent = forces(u)
             if self.balanced(u, fi, lam):
                 state = self.interface_state(u, hist)
-                return (u, lam, state, it) if np.array_equal(state[2], hist) else None
+                self.loose = self.leaves_a_loose_part(state)
+                return (u, lam, state, it) if np.array_equal(state[2], hist) and not self.loose else None
         return None
 
     def released(self, state):
@@ -420,6 +475,7 @@ class LoadPath:
             ds /= 2.0
             if abs(ds) >= smallest:
                 continue
+            loose = self.loose
             # reopening faces that lie inside the closing band: no damage grows, but plain Newton cycles
             # in the rest of the step, or, when damage would grow there, in the largest halved part where none does
             trial = target
@@ -431,7 +487,7 @@ class LoadPath:
                 self.accept(solved)
                 iters, subs, at, ds = iters + solved[3], subs + 1, trial, target - trial
                 continue
-            more = self._dissipation_control(index, start, target, arcs)
+            more = self._dissipation_control(index, start, target, arcs, loose)
             iters, arcs = iters + more[0], more[1]
             if more[2]:
                 return iters, subs + 1, arcs
@@ -439,7 +495,7 @@ class LoadPath:
             ds = target - at
         return iters, subs, arcs
 
-    def _dissipation_control(self, index, start, target, arcs):
+    def _dissipation_control(self, index, start, target, arcs, loose):
         """A snap-back of the controlled displacement itself: dissipation-based arc length until an equilibrium
         at the target exists from the more damaged state, or until no point is left on its damage surface (those that
         softened have separated). From there the response is elastic up to the next onset and nothing dissipates, so
@@ -449,7 +505,7 @@ class LoadPath:
         unloaded: a substep counts only if its damage releases the energy asked for (at least a tenth, the
         constraint being exact for secant unloading and vanishing increments). A substep that passes the target is
         not taken either, since going back to the target from there would be an unloading of a state more damaged
-        than the path's."""
+        than the path's. loose: the smallest increment of the control displacement already set a part loose."""
         iters, tau = 0, 0.1 * self.point_energy
         tau_min, tau_max = 1e-6 * self.point_energy, 10.0 * self.point_energy
         direction = 1.0 if target >= start else -1.0
@@ -457,19 +513,25 @@ class LoadPath:
         while True:
             if arcs >= MAX_ARC_LENGTH_SUBSTEPS:
                 raise CohesiveConvergenceError(
-                    f"load step {index} (control_displacement {target!r} m) did not reach its control value "
+                    f"load step {index} (control_displacement {float(target)!r} m) did not reach its control value "
                     f"in {MAX_ARC_LENGTH_SUBSTEPS} dissipation-controlled substeps", index)
             solved = self.newton(0.5 * self.lam * self.f, -0.5 * (self.f @ self.u), tau, True, self.next_to_soften())
             if (solved is None or self.released(solved[2])[0] < RELEASED_FRACTION * tau
                     or direction * (self.c @ solved[0] - target) > 0):
                 tau /= 2.0
+                if tau < tau_min and (self.loose or loose):
+                    error = CohesiveConvergenceError(
+                        f"load step {index} (control_displacement {float(target)!r} m) separates a part of the body "
+                        "that no support holds: its position is undetermined from there on", index)
+                    error.separated = True
+                    raise error
                 if tau < tau_min:
                     raise CohesiveConvergenceError(
-                        f"load step {index} (control_displacement {target!r} m) did not converge under "
+                        f"load step {index} (control_displacement {float(target)!r} m) did not converge under "
                         "displacement or dissipation control", index)
                 continue
             self.accept(solved)
-            iters, arcs = iters + solved[3], arcs + 1
+            iters, arcs, loose = iters + solved[3], arcs + 1, False
             tau = min(1.5 * tau, tau_max)
             s_now = self.c @ self.u
             rising = direction * (s_now - s_last) > 0
