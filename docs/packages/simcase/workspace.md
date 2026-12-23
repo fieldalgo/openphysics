@@ -2835,7 +2835,22 @@ slid with friction.
   force on the slave body), contact width, largest pressure, active nodes, with friction its stick and slip nodes,
   and its unpaired slave nodes. One row per prescribed boundary gives the sum of the kind's nodal reaction forces on
   its nodes. Forces are per metre of depth, N/m, said once in the column titles and in the note under the table.
-  `W-CONTACT-LARGE-SLIDING` marks its pair's row and says to use sliding: large.
+  `W-CONTACT-LARGE-SLIDING` marks its pair's row and says to use sliding: large. `W-CONTACT-NO-PAIRED` (no slave
+  node of the pair is paired with its master at any step, so the pair carries no force) and `W-CONTACT-CIRCLE-SIDES`
+  (a curved slave drawn with straight facets longer than a quarter of the contact width; give the circle more sides)
+  are shown the same way, in the kind's words, on their pair's row and its tree row.
+- **Refused at the run.** These refusals come after meshing, when Run is pressed (the check of each edit only reads
+  the document); each is selected in the tree and shown, in the kind's words, in the form of the row its path names:
+  - a rigid line placed end-on, perpendicular to its slave (`E-DOMAIN` at the pair's `rigid_line.normal`): the
+    pair's row. An edit of the line's point and normal that turns it end-on is refused there;
+  - a second pair with a surface of an earlier one and the same partner (at the second pair's `slave` or `master`):
+    the second pair's row. For two rigid surfaces on one face, the words say to tag one piece of the face for each;
+  - a master behind the slave, deeper than half the slave body's thickness, and redundant contact constraints, which
+    the engine refuses only on the converged active sets (both at `physics.<n>.contact`): the sole pair's row, or the
+    contact solve's row when there are several pairs, since the path names none (the master-behind words name the
+    pair by its number in the document). Moving a rigid line, by its point, onto a slave node that a prescribed
+    displacement holds in the line's normal is one such refusal; a model whose start set alone is singular (a half
+    model with friction on its symmetry plane) runs.
 - **Balance.** "applied (x, y) N/m, reaction (x, y) N/m, imbalance (x, y) N/m", the summary's (the last step's).
 - **Along the load path.** The slider reads "step k of K: load factor f; top moved (x, y) mm"; the rows, values,
   fields, profiles and marks are the step's. A frictionless small-sliding run is one solve and has no slider. Up to
@@ -2848,7 +2863,8 @@ slid with friction.
   over 8 MB, each with the estimate, what to change, and that the document still runs in full from Python and the
   command line.
 
-Checks: `tests/simcase/test_studio_physics2d_contact.py`, `tests/simcase/test_mechanics_contact2d_exports.py`,
+Checks: `tests/simcase/test_studio_physics2d_contact.py`, `tests/simcase/test_studio_physics2d_contact_outcomes.py`,
+`tests/simcase/test_mechanics_contact2d_exports.py`,
 `tests/simcase/studio_physics2d_contact_late.cjs` and the shell's `tests/simcase/studio_physics2d_path.cjs`,
 `studio_physics2d_deformation.cjs`, `studio_physics2d_contact_profile.cjs` and `studio_physics2d_last_step.cjs`.
 

@@ -2261,7 +2261,19 @@ Haswell, Sandybridge, Nehalem, Prescott 커널에서 맞지 않습니다(최대 
 - **경계.** 보인 걸음에서 접촉 짝마다 한 행, 실행 요약에서: 깊이당 힘(x, y; 종속 몸체가 받는 힘), 접촉 폭, 가장 큰 압력,
   능동 절점, 마찰이 있으면 붙음·미끄럼 절점, 짝 없는 종속 절점. 지정 경계마다 한 행은 그 절점들에서 종류가 낸 절점 반력의
   합입니다. 힘은 깊이 1 m당, N/m이며, 열 제목과 표 아래 설명에 한 번 적습니다. `W-CONTACT-LARGE-SLIDING`은 그 짝의 행을
-  표시하고 sliding: large를 쓰라고 말합니다.
+  표시하고 sliding: large를 쓰라고 말합니다. `W-CONTACT-NO-PAIRED`(짝의 종속 절점이 어느 걸음에서도 주면과 짝지어지지 않아
+  그 짝이 힘을 받지 않음)와 `W-CONTACT-CIRCLE-SIDES`(굽은 종속면이 접촉 폭의 4분의 1보다 긴 곧은 면으로 그려짐; 원의 변을
+  늘리라는 말)도 같은 방식으로, 종류의 말 그대로, 그 짝의 행과 트리 행에 보입니다.
+- **실행에서 거부.** 다음 거부는 메시를 만든 뒤, Run을 누를 때 옵니다(고칠 때마다의 검사는 문서를 읽기만 합니다). 거부마다
+  트리에서 그 경로가 가리키는 행이 선택되고, 그 행의 양식에 종류의 말 그대로 보입니다:
+  - 종속면에 수직으로, 끝을 마주 보게 놓인 강체 직선(짝의 `rigid_line.normal`에서 `E-DOMAIN`): 그 짝의 행. 직선의 점과
+    법선을 고쳐 끝을 마주 보게 하면 그 자리에서 거부됩니다;
+  - 앞선 짝의 면을 같은 상대와 다시 쓰는 둘째 짝(둘째 짝의 `slave` 또는 `master`에서): 둘째 짝의 행. 한 면에 강체 면 둘을
+    두려면 면을 조각으로 나눠 이름을 붙이고 짝마다 한 조각을 주라고 말합니다;
+  - 종속 몸체 두께의 절반보다 깊이 종속면 뒤에 있는 주면, 그리고 엔진이 수렴한 능동 집합에서만 거부하는 중복 접촉 구속(둘 다
+    `physics.<n>.contact`에서): 짝이 하나면 그 짝의 행, 여럿이면 경로가 짝을 밝히지 않으므로 접촉 풀이 행(주면이 뒤에 있다는
+    말은 짝을 문서 안의 번호로 부릅니다). 지정 변위가 직선의 법선 방향으로 붙잡은 종속 절점 위로 강체 직선을 그 점으로
+    옮기는 것이 그런 거부의 하나입니다. 시작 집합만 특이한 모형(대칭면에 마찰이 있는 반쪽 모형)은 풀립니다.
 - **균형.** "applied (x, y) N/m, reaction (x, y) N/m, imbalance (x, y) N/m"(가한 힘, 반력, 불균형), 요약의 값(마지막 걸음).
 - **하중 경로를 따라.** 슬라이더는 "step k of K: load factor f; top moved (x, y) mm"(K걸음 중 k번째: 하중 계수 f; top 이동
   (x, y) mm)라고 읽고, 행, 값, 장, 분포, 표시는 그 걸음의 것입니다. 마찰 없는 작은 미끄러짐 실행은 한 번 풀므로 슬라이더가
@@ -2273,7 +2285,8 @@ Haswell, Sandybridge, Nehalem, Prescott 커널에서 맞지 않습니다(최대 
   200,000 초과(`physics.<n>.load_path`에서), 삼각형 50,000 초과, 8 MB를 넘는 기록을 거부하며, 거부마다 추정치, 바꿀 것, 그리고
   Python과 명령줄에서는 문서가 끝까지 돈다는 것을 말합니다.
 
-검사: `tests/simcase/test_studio_physics2d_contact.py`, `tests/simcase/test_mechanics_contact2d_exports.py`,
+검사: `tests/simcase/test_studio_physics2d_contact.py`, `tests/simcase/test_studio_physics2d_contact_outcomes.py`,
+`tests/simcase/test_mechanics_contact2d_exports.py`,
 `tests/simcase/studio_physics2d_contact_late.cjs`, 틀의 `tests/simcase/studio_physics2d_path.cjs`,
 `studio_physics2d_deformation.cjs`, `studio_physics2d_contact_profile.cjs`, `studio_physics2d_last_step.cjs`.
 
