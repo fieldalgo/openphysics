@@ -4,7 +4,8 @@
 
 Private. ``strain_operator`` maps the twelve nodal displacement components of each tetrahedron to its
 Mandel strain; ``Constraints`` numbers the unknowns from prescribed displacement components (a value per
-time instant) and ``tied`` groups (a set of nodes whose one Cartesian component shares a single unknown).
+time instant) and ``tied`` groups (a set of nodes whose one Cartesian component shares a single unknown);
+``stiff_layer`` words the warning about thin layers in bending, which linear tetrahedra make far too stiff.
 """
 from collections.abc import Mapping
 
@@ -16,6 +17,50 @@ from ._creep import array as _array
 __all__ = []
 
 _SQ2 = np.sqrt(2.0)
+
+LEAST_CELLS = 8             # through a thin layer in bending: a cantilever then deflects 0.90 of beam theory
+_THIN = 5.0                 # longest extent over thickness
+_BENDING = 0.05             # bending strain over the largest strain, below which a layer is only stretched
+#: cells through the thickness, tip deflection over beam theory: cantilever, L/t = 10, cube-shaped cells
+_CANTILEVER = ((1, 2, 3, 4, 6, 8), (0.219, 0.504, 0.684, 0.787, 0.869, 0.903))
+
+
+def stiff_layer(mesh, layers, displacement, strain):
+    """The text of the warning about the layer with the fewest cells through its thickness, or None.
+
+    layers {name: element indices}; displacement (K, N, 3); strain (K, T, 6). Extents are taken along the coordinate
+    axes. The deflection of a bent layer is what a linear fit leaves of its displacement along the thickness; over
+    a length L and a thickness t it stands for a strain of 4 d t / L^2.
+    """
+    worst = None
+    for name, elements in layers.items():
+        tets = mesh.tets[elements]
+        held = np.zeros(mesh.num_nodes, dtype=bool)
+        held[tets] = True
+        nodes = np.flatnonzero(held)
+        points = mesh.nodes[nodes]
+        size = np.ptp(points, axis=0)
+        axis = int(np.argmin(size))
+        thickness, length = size[axis], size.max()
+        if length < _THIN*thickness:
+            continue
+        corners = mesh.nodes[:, axis][tets]
+        cells = thickness/(corners.max(axis=1) - corners.min(axis=1)).mean()
+        if cells >= LEAST_CELLS*(1 - 1e-9) or (worst and cells >= worst[0]):
+            continue
+        basis, _ = np.linalg.qr(np.column_stack([np.ones(len(nodes)), (points - points.mean(axis=0))/length]))
+        along = displacement[:, nodes, axis].T                                              # (n, K)
+        bent = 4*np.ptp(along - basis @ (basis.T @ along), axis=0)*thickness/length**2
+        largest = np.max(np.abs(strain[:, elements]), axis=(1, 2))
+        if np.any((largest > 0) & (bent >= _BENDING*largest)):
+            worst = cells, name, length/thickness
+    if worst is None:
+        return None
+    cells, name, slenderness = worst
+    return (f"{name} is {slenderness:.3g} times as long as thick, bends, and has about {cells:.2g} linear tetrahedra "
+            f"through its thickness, which makes it far too stiff: a cantilever with so many cells deflects about "
+            f"{np.interp(cells, *_CANTILEVER):.2f} of beam theory, and less when the cells are longer than thick. Use at "
+            f"least {LEAST_CELLS} cells through the layer, where about 10 % remains, and compare two meshes")
 
 
 def strain_operator(gradients):
