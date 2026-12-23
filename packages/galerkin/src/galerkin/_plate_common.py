@@ -19,6 +19,11 @@ SUPPORTS = ("clamped", "simply_supported", "simply_supported_soft")
 #: a vertex whose hard simply supported edges turn by more than this (rad) is a corner: beta = 0 there
 CORNER = np.pi / 6
 
+#: the largest relative residual of a probe solve with which the factors of a symmetric order are used
+SOUND = 1e-6
+#: the largest relative change that one more round of refinement may make to an answer from factors with pivoting
+SETTLED = 1e-6
+
 # three-point edge-midpoint rule (degree 2) and seven-point rule (degree 5), barycentric
 MID_RULE = (np.array([[0.0, 0.5, 0.5], [0.5, 0.0, 0.5], [0.5, 0.5, 0.0]]), np.full(3, 1.0 / 3.0))
 _a1, _b1 = 0.059715871789770, 0.470142064105115
@@ -289,15 +294,46 @@ def compensated_residual(matrix, x, rhs):
     return s + c
 
 
-def solve_refined(matrix, rhs, steps=3):
-    """Sparse LU solve with iterative refinement (``refine``).
+def solve_refined(matrix, rhs):
+    """The solution of a symmetric positive definite system, refined (``refine``).
+
+    The factors are taken in a symmetric order, which fills in less than the default one, after the diagonal is scaled to
+    one, so that deflections and rotations are alike at any length. When they cannot be trusted the matrix is
+    factorized with pivoting (``solve_pivoted``).
 
     The transverse shear strain is a near-cancellation of beta and grad w for thin plates, so its
     rounding error grows like (span/thickness)^2. Refinement with a working-precision residual leaves an
     error of that size that depends on the BLAS kernel (about 1e-10 of the rotation at span/thickness
     1000); the compensated residual takes it to the error of the assembled system itself.
     """
-    return refine(spla.splu(matrix).solve, matrix, rhs, steps)
+    diagonal = matrix.diagonal()
+    scale = 1.0 / np.sqrt(np.where(diagonal > 0.0, diagonal, 1.0))
+    scaling = sp.diags(scale)
+    scaled = (scaling @ matrix @ scaling).tocsr()
+    factored = symmetric_factor(0.5 * (scaled + scaled.T), SOUND)
+    del scaled
+    if factored is None or factored[1]:
+        return solve_pivoted(matrix, rhs, scale, len(rhs), "plate")
+    lu = factored[0]
+    return refine(lambda b: scale * lu.solve(scale * b), matrix, rhs)
+
+
+def solve_pivoted(matrix, rhs, scale, size, what):
+    """The refined solution from the factors of diag(scale) matrix diag(scale) with pivoting. Unscaled, the stiffness of a
+    rotation is so much smaller than that of a displacement at small lengths that the pivots would lose it. ValueError
+    when the first ``size`` unknowns, those of the ``what``, still do not settle."""
+    scaling = sp.diags(scale)
+    lu = spla.splu((scaling @ matrix @ scaling).tocsc())
+
+    def solve(b):
+        return scale * lu.solve(scale * b)
+
+    x = refine(solve, matrix, rhs)
+    left = solve(compensated_residual(matrix, x, rhs))                          # what one more round would change
+    if not np.linalg.norm((left / scale)[:size]) <= SETTLED * np.linalg.norm((x / scale)[:size]):
+        raise ValueError(f"the {what} equations are too ill-conditioned to solve in double precision: the answer changes with "
+                         f"every round of refinement. The {what} is very thin for its size; use a larger thickness")
+    return x
 
 
 def symmetric_factor(matrix, trusted):

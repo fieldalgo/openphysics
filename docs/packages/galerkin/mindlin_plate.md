@@ -86,6 +86,16 @@ a field (largest: the shear force of a thin square plate), because the solves be
 accurate; fields that are zero up to rounding changed only in that rounding. A hard simple support at a node with tangent τ is
 imposed by rotating that node's β into (n, τ) components and holding the τ one.
 
+Since 2026-12-23 the matrix is factorized in a symmetric order after its diagonal is scaled to one; with pivoting when those
+factors cannot be trusted. The equations and the refinement are the same, and so are the answers: of 912 result fields of
+the tests' solves, of both plate modules, 825 agree bit for bit and the others to 3e-26 of their largest value. A solve that
+does not settle (span/thickness of 1e7) is refused. A clamped square plate with 20,808 triangles, one thread:
+
+| | Before | Now |
+|---|---|---|
+| `solve_mindlin_plate` | 14 s, 0.91 GB | 10 s, 0.97 GB |
+| `solve_laminated_plate`, [0/90] | 80 s, 3.4 GB | 19 s, 2.3 GB |
+
 ## Validation
 
 The criteria were fixed before results; "registered, not met" marks a criterion that
@@ -112,6 +122,8 @@ Exact fields: `refsol.mindlin_plate`. Tests: `tests/galerkin/test_mindlin_plate*
   and ∇w. At t/a = 1e-3 the shear force carries a rounding error of about 1e-9 of the
   moments, and the vertical reactions balance the load to about 1e-10 (1e-8 at
   t/a = 1e-4). Deflections, rotations and moments are not affected at that level.
+- The element stiffness is rounded too. A plate clamped at one edge (32 × 32 cells) changes by up to 2e-8, 2e-6, 4e-4 and 3e-2 at
+  t/a = 1e-3, 1e-4, 1e-5 and 1e-6 when only the unit of length changes; a [0/90] laminate by two to five times as much.
 - The shear force converges at order 1 for t/a ≥ 1e-2 and at about 0.9 for thinner
   plates on these meshes.
 - Hard simple support on a curved edge without `boundary_curves` uses the chord
