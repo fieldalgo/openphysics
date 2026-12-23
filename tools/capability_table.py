@@ -196,6 +196,8 @@ ROWS: tuple[Row, ...] = (
     Row("em", "Electrostatic actuation and pull-in of an elastic electrode", "탄성 전극의 정전 구동과 풀인",
         ("electrostatic_actuation",), ("em.electrostatic_actuation2d",), "2D", "steady", "nonlinear",
         S + "em_electrostatic_actuation2d.md#validation"),
+    Row("em", "Natural frequencies of an electrostatically actuated electrode", "정전 구동 전극의 고유진동수",
+        ("_actuation_vibration",), (), "2D", "modal", "linear", G + "electrostatic_actuation.md#natural-frequencies"),
     Row("em", "Boundary-element (panel) electrostatics", "경계요소(패널) 정전기", ("panel_electrostatics",), (),
         "3D", "steady", "linear", G + "panel_electrostatics.md#validation"),
     Row("em", "Semiconductor drift-diffusion", "반도체 drift-diffusion", ("semiconductor", "_drift_diffusion"),
