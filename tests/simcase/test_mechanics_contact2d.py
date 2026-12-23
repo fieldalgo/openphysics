@@ -828,9 +828,11 @@ def test_a_patch_the_mesh_misses_is_refused_and_a_coarse_one_reported():
         go(at(2))
     assert (refused.value.code, refused.value.path) == ("E-DOMAIN", "physics.indent.contact.top")
     assert "contact force is 0 N" in str(refused.value)
-    (w,) = go(at(1)).summary()["warnings"]
-    assert (w["code"], w["path"]) == ("W-CONTACT-COARSE", "physics.indent.contact.top")
-    assert w["message"].startswith("contact.top: the contact patch is fewer than 3 slave nodes across")
+    for size, code, start in ((1, "W-CONTACT-MISSED", "part of the contact is missed: with 2 active"),
+                              (.5, "W-CONTACT-COARSE", "the contact patch is fewer than 3 slave nodes across")):
+        (w,) = go(at(size)).summary()["warnings"]
+        assert (w["code"], w["path"]) == (code, "physics.indent.contact.top")
+        assert w["message"].startswith(f"contact.top: {start}")
 
 
 def corner(delta, depth_mm=0.2):

@@ -162,7 +162,7 @@ ratio is 0.088; a cylinder moved sideways by half a polyline spacing gives about
 about 2 and the warning.
 
 **The contact patch.** When a pair carries no force at any step although the load presses its surfaces into each other between the slave nodes, the run
-is refused: `E-DOMAIN` at `physics.<name>.contact.<pair>`, with the overlap. Other overlaps without a force give the warning `W-CONTACT-MISSED`, a
+is refused: `E-DOMAIN` at `physics.<name>.contact.<pair>`, with the overlap. Other overlaps without a force, a large overlap left beside one and surfaces that do not face each other give the warning `W-CONTACT-MISSED`, a
 patch of fewer than 3 slave nodes across `W-CONTACT-COARSE`. Give both contact boundaries a smaller element size
 ([limits](../galerkin/contact2d.md#limits)).
 
