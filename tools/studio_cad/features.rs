@@ -1135,7 +1135,7 @@ impl Features {
             .map_err(|e| at(&path, e))?;
         // v16 section 4.2.3 (draft): the solid moved back by the inverse of the transform the file composes at its
         // occurrence, after the import's checks and repair, so the body is its product's own geometry
-        let imported = if unplaced { unplace(imported, &path)? } else { imported };
+        let imported = if unplaced { unplace(imported, &path, &positions)? } else { imported };
         // v16 section 4.9: a solid that fails only the kernel's tests an import may accept, imported as read
         // under `accept`, with the tests it was accepted on
         if let Some(tests) = &imported.accepted {
@@ -2091,7 +2091,7 @@ pub fn undrawn_error(face: String) -> Error {
 /// draft): the kernel's rigid move, which moves the record itself, so the faces keep their order and their sources.
 /// A transform that mirrors or scales is refused `placement`, as the listing's `tree` gives no placement for it; a move
 /// that would number the faces afresh is refused `history`, no face's source guessed.
-fn unplace(imported: step::Imported, path: &str) -> Result<step::Imported, Error> {
+fn unplace(imported: step::Imported, path: &str, occurrence: &[usize]) -> Result<step::Imported, Error> {
     let m = imported.transform;
     let refuse = |reason: &str, message: String, params: Value| {
         Err(at(path, Error::coded("CAD_IMPORT", message).with_params({
@@ -2107,7 +2107,8 @@ fn unplace(imported: step::Imported, path: &str) -> Result<step::Imported, Error
         return refuse(
             "placement",
             "The file mirrors or scales the solid at this occurrence; it cannot be read unplaced".into(),
-            json!({"determinant": det, "scale": scale}),
+            // v16 sections 4.2.2 and 4.2.3: the occurrence whose composed transform is not rigid, then which way
+            json!({"occurrence": occurrence, "determinant": det, "scale": scale}),
         );
     }
     if m == crate::tree::IDENTITY {

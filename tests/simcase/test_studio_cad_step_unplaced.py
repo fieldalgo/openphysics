@@ -80,3 +80,23 @@ def test_an_unplaced_and_a_placed_read_of_one_solid_in_one_document_are_kept_apa
     placed, own = reply["bodies"]
     assert placed["measure"]["bbox"]["min"] == pytest.approx([-10.0, 50.0, 10.0], abs=1e-9)
     assert own["measure"]["bbox"]["min"] == pytest.approx([0.0, 0.0, 0.0], abs=1e-12)
+
+
+#: E's stage 10 cases IA3a, IA3b (a mirror, determinant -1) and IA4 (scale 2, determinant 8): the plate at [0, 1]
+#: (tests/simcase/cad_stage10_assembly_cases.json)
+NOT_RIGID = [("stage10/ia3a_mirror.step", -1.0, [1.0, 1.0, 1.0]), ("stage10/ia3b_operator_no_axis2.step", -1.0, [1.0, 1.0, 1.0]),
+             ("stage10/ia4_scale.step", 8.0, [2.0, 2.0, 2.0])]
+
+
+@pytest.mark.parametrize("name, determinant, scale", NOT_RIGID)
+def test_a_mirrored_or_scaled_occurrence_is_refused_unplaced_with_the_occurrence_and_read_placed(name, determinant, scale):
+    text = (DATA / name).read_text(encoding="utf-8")
+    listed = cad_replay.step_list(name, text)
+    assert listed["ok"], listed
+    (item,) = {s["item"] for s in listed["solids"] if s["occurrence"] == [0, 1]}
+    reply = cad_replay.replay(doc([0, 1], text=text, item=item, unplaced=True))
+    assert (reply["ok"], reply["code"], reply.get("path")) == (False, "CAD_IMPORT", "/commands/0")
+    # sections 4.2.2 and 4.2.3: the occurrence, its determinant and its column lengths
+    assert reply["params"] == {"reason": "placement", "occurrence": [0, 1], "determinant": determinant, "scale": scale}
+    # the same solid imported placed, as into a part document, is read as before
+    assert body(cad_replay.replay(doc([0, 1], text=text, item=item)))["measure"]["volume"] > 0
