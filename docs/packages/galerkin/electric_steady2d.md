@@ -136,7 +136,10 @@ CI or macOS/Windows acceptance; inspect the exact commit's workflow results.
 
 No pointwise normal-current continuity or local equilibrated flux guarantee is
 made for P1 fields. Four-point edge quadrature samples callbacks, so callers must
-resolve rapidly varying boundary functions. Extreme contrasts and ill-conditioned
+resolve rapidly varying boundary functions. Reactions are formed from potential
+differences, with one correction by the solve's own factor, so a conductivity ratio of `1e8`
+between two layers keeps the exact current to `1e-10`; such a pair used to be refused from
+`1e5`. The derivative with respect to a layer's conductivity is exact to `1e-8` at `1e6`. Ill-conditioned
 meshes have no universal accuracy guarantee; finite-system, free-residual, current
 and power checks reject detected failures. Discontinuous geometry, nonconforming
 meshes, zero-conductivity subregions and nonlinear materials are unsupported.
