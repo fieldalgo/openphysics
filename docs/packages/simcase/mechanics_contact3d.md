@@ -104,6 +104,10 @@ Refusals of the solve: galerkin's `ContactConvergenceError` (the active set does
 revisits a set) → `E-DOMAIN` at `physics.<name>.contact`; its `ValueError` (master projections that overlap on a
 slave face, …) → `E-CONTRACT` there; a result that is not finite → `E-DOMAIN`.
 
+**A contact that the mesh misses.** When a pair carries no force although the load presses its surfaces into each other between the
+slave nodes, the run is refused: `E-DOMAIN` at `physics.<name>.contact.<pair>`, with the overlap. Other overlaps without a force give the warning
+**`W-CONTACT-MISSED`** there, and a patch of fewer than 3 slave nodes across **`W-CONTACT-COARSE`**. Give both contact boundaries a smaller element size ([limits](../galerkin/contact3d.md#limits)).
+
 ## Coulomb friction
 
 ```json

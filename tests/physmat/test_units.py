@@ -965,9 +965,12 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # W-CONTACT-LARGE-SLIDING, W-CONTACT-NO-PAIRED and W-CONTACT-CIRCLE-SIDES of mechanics.contact2d (the run's
     # warnings, also refused by --strict): 134 and 58 until then.
     # W-TEMPERATURE-OUTSIDE-DATA of the conjugate heat and buoyant kinds (a solved temperature outside its data): 137 and 61 until then.
-    assert len(codes) == 138
+    # W-TEMPERATURE-OUTSIDE-DATA of the conjugate heat and buoyant kinds (a solved temperature outside its data): 138 and 62 until then.
+    # W-CONTACT-MISSED of mechanics.contact2d and contact3d (a contact between the slave nodes): 138 and 62 until then.
+    # W-CONTACT-COARSE of mechanics.contact2d and contact3d (a patch of too few nodes): 138 and 62 until then.
+    assert len(codes) == 140
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 52
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 62
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 64
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 24
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])

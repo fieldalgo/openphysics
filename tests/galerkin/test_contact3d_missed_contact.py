@@ -1,0 +1,115 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+"""galerkin.contact3d: a contact patch between the slave nodes, or on one or two of them, is refused or reported.
+
+A rigid sphere (R = 50 mm) over a block of 8 x 8 x 4 mm, off a node. Hertz gives 3.66 N at 5 um.
+"""
+import warnings
+
+import numpy as np
+import pytest
+
+from galerkin.contact3d import (CoarseContactWarning, ContactLoadStep3D, ContactPair3D, ElasticBody3D, MissedContactError,
+                                MissedContactWarning, RigidSurface3D, solve_frictional_contact_3d,
+                                solve_frictionless_contact_3d)
+from galerkin.mesh3d import Mesh3D, box_mesh
+
+MM, UM = 1e-3, 1e-6
+
+
+def block(h, z0=0.0, tag="z0"):
+    m = box_mesh(8 * MM, 8 * MM, 4 * MM, round(8 * MM / h), round(8 * MM / h), round(4 * MM / h))
+    m = Mesh3D(m.nodes + [0, 0, z0], m.tets, tagged_faces=m.tagged_faces)
+    return m, lambda shift=0.0: ElasticBody3D(
+        m, youngs_modulus=1e9, poisson_ratio=.3,
+        prescribed_displacement={(int(k), c): shift * (c == 2) for k in np.unique(m.tagged_faces[tag]) for c in range(3)})
+
+
+def sphere(bottom, down, at=(4.3 * MM, 4.2 * MM), radius=50 * MM):
+    n, g = 21, np.linspace(-2.5 * MM, 2.5 * MM, 21)
+    x, y = np.meshgrid(g, g, indexing="ij")
+    i = np.arange(n * n).reshape(n, n)
+    a, b, c, d = (i[:-1, :-1].ravel(), i[1:, :-1].ravel(), i[1:, 1:].ravel(), i[:-1, 1:].ravel())
+    nodes = np.c_[x.ravel() + at[0], y.ravel() + at[1], (bottom + radius - np.sqrt(radius**2 - x**2 - y**2)).ravel()]
+    return RigidSurface3D(nodes, np.r_[np.c_[a, c, b], np.c_[a, d, c]], prescribed_displacement=[0, 0, -down])
+
+
+def press(h, down, gap=0.0):
+    _, body = block(h)
+    return solve_frictionless_contact_3d([body()], [ContactPair3D((0, "z1"), sphere(4 * MM + gap, down))])
+
+
+@pytest.mark.parametrize("h, down", [(2 * MM, 5 * UM), (1 * MM, 2 * UM)])
+def test_a_sphere_pressed_between_the_nodes_is_refused(h, down):
+    with pytest.raises(MissedContactError, match=f"contact force is 0 N.*overlap by {down:.3g} m") as refused:
+        press(h, down)
+    assert isinstance(refused.value, ValueError)
+
+
+def test_an_overlap_in_the_geometry_or_small_against_the_approach_is_reported():
+    with pytest.warns(MissedContactWarning, match="overlap by 5e-06 m .* closing by 0 m"):
+        assert not np.any(press(2 * MM, 0.0, gap=-5 * UM).contact[0].contact_force)
+    with pytest.warns(MissedContactWarning, match="overlap by 2e-06 m .* closing by 5e-06 m"):
+        press(2 * MM, 5 * UM, gap=3 * UM)
+
+
+def test_open_contact_is_silent_and_a_patch_of_one_node_is_reported():
+    """Hertz gives 3.66 N at 5 um; one active node of the 1 mm mesh gives a fraction of it."""
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        assert not np.any(press(2 * MM, .5 * UM, gap=1 * UM).contact[0].contact_force)
+    with pytest.warns(CoarseContactWarning, match="fewer than 3 slave nodes across .1 active node.") as caught:
+        assert -1.5 < press(1 * MM, 5 * UM).contact[0].contact_force[2] < -.3
+    assert len(caught) == 1 and caught[0].filename == __file__
+
+
+@pytest.mark.parametrize("cells, coarse", [(4, False), (3, False), (1, True)])
+def test_a_patch_is_resolved_when_one_node_has_only_active_neighbours(cells, coarse):
+    """A quarter of the sphere's contact, its axis on the corner of the block: the symmetry planes are no edge of the patch."""
+    size = 2 * MM
+    m = box_mesh(size, size, size, 8, 8, 8)
+    fixed = {(int(k), c): 0.0 for tag, cs in (("z0", (0, 1, 2)), ("x0", (0,)), ("y0", (1,)))
+             for k in np.unique(m.tagged_faces[tag]) for c in cs}
+    down = (cells * size / 8)**2 / (50 * MM)                                   # Hertz: a = sqrt(R down) spans ``cells`` cells
+    body = ElasticBody3D(m, youngs_modulus=1e9, poisson_ratio=.3, prescribed_displacement=fixed)
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        solve_frictionless_contact_3d([body], [ContactPair3D((0, "z1"), sphere(size, down, at=(0.0, 0.0)))])
+    assert [w.category for w in caught] == [CoarseContactWarning]*coarse
+
+
+@pytest.mark.parametrize("up", [0.0, 1 * UM])
+def test_flat_bodies_that_touch_or_part_are_silent(up):
+    (_, low), (_, top) = block(2 * MM), block(4 * MM / 3, 4 * MM, "z1")
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        r = solve_frictionless_contact_3d([low(), top(up)], [ContactPair3D((0, "z1"), (1, "z0"))])
+    assert np.abs(r.contact[0].contact_force).max() < 1e-6
+
+
+def test_an_elastic_master_is_judged_too():
+    """The same sphere as the bottom of an elastic plate, pushed down through its own prescribed displacement."""
+    (_, low), (m, _) = block(2 * MM), block(1 * MM)
+    x = m.nodes.copy()
+    r2 = (x[:, 0] - 4 * MM)**2 + (x[:, 1] - 4 * MM)**2                       # apex on a master node
+    x[:, 2] = 4 * MM + x[:, 2] + (50 * MM - np.sqrt((50 * MM)**2 - r2)) * (1 - x[:, 2] / (4 * MM))
+    x[:, :2] += .7 * MM                                                      # and off the slave nodes
+    cap = Mesh3D(x, m.tets, tagged_faces=m.tagged_faces)
+    held = {(int(k), c): -5 * UM * (c == 2) for k in np.unique(m.tagged_faces["z1"]) for c in range(3)}
+    with pytest.raises(MissedContactError, match="overlap by 5e-06 m near \\(0.0047, 0.0047, 0.004\\)"):
+        solve_frictionless_contact_3d([low(), ElasticBody3D(cap, youngs_modulus=1e9, poisson_ratio=.3,
+                                                            prescribed_displacement=held)],
+                                      [ContactPair3D((0, "z1"), (1, "z0"))])
+
+
+def test_a_load_path_is_refused_only_when_no_step_finds_contact():
+    def path(h, factors):
+        _, body = block(h)
+        return solve_frictional_contact_3d(
+            [ContactLoadStep3D([body()], [ContactPair3D((0, "z1"), sphere(4 * MM, 5 * UM * s))]) for s in factors],
+            friction_coefficient=.3)
+    with pytest.raises(MissedContactError, match="step 0.*no step finds contact"):
+        path(2 * MM, (.5, 1.))
+    with pytest.warns(MissedContactWarning, match="without force but with an overlap: 0\\)"):
+        steps = path(1 * MM, (.2, 1.)).steps
+    assert not np.any(steps[0].contact[0].contact_force) and steps[1].contact[0].contact_force[2] < -.3
