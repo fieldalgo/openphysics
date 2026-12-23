@@ -42,3 +42,12 @@ def test_subsonic_outflow_pressure_below_the_normal_shock_is_counted_and_named()
     assert low.ignored_outflow_pressure_edge_stages > 0
     assert np.allclose(low.pressure[-1], 1.0, rtol=1e-12)            # supersonic exit: pb has no effect
 
+
+@pytest.mark.parametrize("direction", [(-1.0, 0.0), (0.0, 1.0)], ids=["outward", "along"])
+def test_subsonic_inflow_direction_must_point_into_the_domain(direction):
+    mesh = rectangle_mesh(1.0, 0.1, 10, 2)
+    bc = {"left": cf.SubsonicInflow(total_pressure=1.2, total_temperature=1.0, flow_direction=direction),
+          "right": cf.SubsonicOutflow(pressure=1.0), "bottom": cf.SlipWall(), "top": cf.SlipWall()}
+    with pytest.raises(ValueError, match="'left'.*flow_direction"):
+        cf.solve_compressible_flow_2d(mesh, gas=cc.UNIT_GAS, initial_mass_density=1.0, initial_velocity=(0.1, 0.0),
+                                      initial_pressure=1.0, boundary_conditions=bc, end_time=0.01)
