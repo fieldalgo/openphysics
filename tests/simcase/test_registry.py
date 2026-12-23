@@ -53,8 +53,6 @@ BUILTIN = {
     "semiconductor2d": {"semiconductor.steady2d"},
     "thermal.conjugate2d": {"thermal.conjugate2d"},
     "thermal_phase_change2d": {"thermal.phase_change2d"},
-    "thermal_phase_change2d": {"thermal.phase_change2d"},
-    "species_transport2d": {"species.transport2d"},
     "species_transport2d": {"species.transport2d"},
     "phase_field_fracture2d": {"mechanics.phase_field_fracture2d"},
     "thin_film2d": {"flow.thin_film2d"},

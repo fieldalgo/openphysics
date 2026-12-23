@@ -673,19 +673,18 @@ def test_r_engine_refusals_keep_the_engine_reason(monkeypatch):
     # a negative friction coefficient stops at the reader (the quantity's domain), before the engine's own refusal
     code, path, _text = refusal(coarse(friction_coefficient=-0.1))
     assert (code, path) == ("E-DOMAIN", f"{P}.friction_coefficient")
-    # two pairs of one slave against one cylinder: the engine refuses the redundant constraints, with its reason
-    pairs = {name: {"slave": "top", "rigid_cylinder": {"center": ["0 mm", "50 mm"], "radius": "50 mm",
-                                                       "displacement": ["0 mm", "-0.02 mm"]}} for name in ("a", "b")}
-    data = coarse(contact=pairs)
+    # a pair and its mirror (slave and master swapped): the engine refuses the redundant constraints, with its reason
+    data = two()
+    data["physics"]["pair"]["contact"]["mirror"] = {"slave": "lower_face", "master": "upper_face"}
     code, path, text = refusal(data, solve=True)
     doc = Document.from_dict(copy.deepcopy(data))
     doc.validate()
     mesh, rm, _tri = build_region_mesh(handoff_03(doc))
-    f, args, kw = kind.solve_inputs(doc.si["physics"]["indent"], kind.contact_inputs(doc, mesh, rm))
+    f, args, kw = kind.solve_inputs(doc.si["physics"]["pair"], kind.contact_inputs(doc, mesh, rm))
     with pytest.raises(ValueError) as engine:
         f(*args, **kw)
-    assert (code, path, text) == ("E-CONTRACT", f"{P}.contact",
-                                  f"{P}.contact: the contact solve failed: {engine.value}")
+    assert (code, path, text) == ("E-CONTRACT", "physics.pair.contact",
+                                  f"physics.pair.contact: the contact solve failed: {engine.value}")
 
     def stuck(*args, **kwargs):
         raise galerkin.contact2d.ContactConvergenceError("step 1: the active set did not settle in 50 iterations", ())
@@ -961,3 +960,21 @@ def test_s_solve_contact2d_on_the_region_mesh_is_the_run(example1):
                                   "prescribed_displacement": {"bottom": {"x": "0 mm", "y": "0 mm"}}}
     code, path, text = _refusal(lambda: solve_contact2d(other, mesh, rm, verbose=False))
     assert code == "E-CONTRACT" and "solve_contact2d takes a mechanics.contact2d document" in text
+
+
+def test_r_a_contact_surface_given_twice_with_the_same_partner():
+    """A second contact entry on the same side with the same partner changed the pairing of the first (other
+    contact nodes and pair indices) without a word; it is refused, naming both pairs. (The mirrored pair, slave
+    and master swapped, is refused by galerkin as redundant.)"""
+    data = two()
+    data["physics"]["pair"]["contact"]["again"] = {"slave": "upper_face", "master": "lower_face"}
+    code, path, message = refusal(data, solve=True)
+    assert path.endswith("contact.again.slave") and "'face'" in message and "once" in message, (code, path, message)
+
+
+def test_r_two_rigid_surfaces_on_one_slave_are_refused():
+    data = coarse()
+    contact = data["physics"]["indent"]["contact"]
+    contact["flat"] = {"slave": "top", "rigid_line": {"point": ["0 mm", "1 mm"], "normal": [0, -1]}}
+    code, path, message = refusal(data, solve=True)
+    assert path.endswith("contact.flat.slave") and "'top'" in message, (code, path, message)
