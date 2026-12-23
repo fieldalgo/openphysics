@@ -217,10 +217,13 @@ where they differ (above) and none differing, 66 to 77 KiB in Hangul. Where a bu
 Studio refuses it with `CAD_SIZE` before any part is read, the message naming the size, and the user can import
 chosen solids into a part or fewer products. The
 server's time limit of a request (60 s + 3 s per MiB) counts each file once too. The worker gives a part
-definition's replay the files it names, from either place. A request reads each file once: when an assembly is
-replayed, the worker counts the different solids every part definition imports from a file before replaying any,
-and reads the file whole once for all of them where that count asks for it, whatever the number of part definitions
-reading it. A part definition replayed on its own counts its own imports only.
+definition's replay the files it names, from either place. A whole read of a file is held for the request and shared
+by every part definition. Where the import cache knows a solid's place in the file and the part definition imports
+fewer than half of the file's solids, that solid is read alone, which reads the text again, so a file can be read
+more than once per request; the replies are the same bytes either way, with the cache or without it. On the two
+public assemblies of section 12 (PA1, PA2) this costs little (PA2's replay about 9 s warm either way). Reading a file
+once per request whatever the number of part definitions is planned, once it keeps the replies' bytes independent
+of the cache.
 
 An instance's `source` (version 16) names a file of the assembly and an occurrence, a list of 1 to 32 integers from
 0, written after `part` and before `placement`; it is refused with `CAD_SCHEMA` at `/instances/<i>/source`
