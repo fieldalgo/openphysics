@@ -71,6 +71,14 @@ MAX_TURN = 0.25
 #: the default first arc length moves the largest scaled unknown of the first predictor by this fraction of the
 #: frame's size (the diagonal of the box around its nodes); maximum ten times, minimum a thousandth of it
 INITIAL_FRACTION = 0.01
+#: the branch-continuity test of an arc-length step (``_continuous``) is made when the step's increment turns by more
+#: than this angle (rad) from the previous step's ...
+BRANCH_ANGLE = math.radians(30.0)
+#: ... or when the corrector moved the predictor by more than this times the arc length
+BRANCH_CORRECTOR = 0.5
+#: the step passes when the state halfway along its chord lies within this fraction of the chord of the chord's
+#: middle (the scaled arc-length norm, λ included)
+BRANCH_MIDPOINT = 0.25
 
 class PathError(Exception):
     """Internal: a step that could not be completed, with the reason (the public layer adds the path)."""
@@ -742,6 +750,7 @@ def arc_step(system, start, ds, previous, tol, limit):
     if max_spin(system, delta) >= SPIN_LIMIT:
         raise PathError("the predictor rotates a node by pi or more")
     reference = previous if previous is not None else system.free_disp(delta[free])
+    predictor = system.free_disp(delta[free])
     state = update(system, start.state, delta)
     lam = start.load_factor + dlam
     history = []
@@ -753,7 +762,9 @@ def arc_step(system, start, ds, previous, tol, limit):
             ok, res, floors = _converged(system, state, f, r[free], delta[free], tol)
             history.append(res)
             if ok:
-                return Converged(state, lam, f, k, local, it, history, floors)
+                conv = Converged(state, lam, f, k, local, it, history, floors)
+                conv.predictor = predictor
+                return conv
         else:
             history.append(system.free_force_norm(r[free]))
         if it == limit:
@@ -1101,6 +1112,46 @@ def _halfway(system, a, c, tol, limit):
     return True
 
 
+#: branch-continuity tests made so far in this process (``_continuous``), for measurements
+_BRANCH_TESTS = [0]
+
+
+def branch_test_count():
+    """The number of branch-continuity tests made so far in this process."""
+    return _BRANCH_TESTS[0]
+
+
+def _branch_test_due(system, c, ds, previous):
+    """True when the arc-length step to c turned by more than BRANCH_ANGLE from the previous step's increment, or
+    its corrector moved the predictor by more than BRANCH_CORRECTOR ds (scaled displacement)."""
+    du = increment(system, c.state, c.start_state)
+    if np.linalg.norm(du - c.predictor) > BRANCH_CORRECTOR * ds:
+        return True
+    if previous is None:
+        return False
+    cos = float(du @ previous) / max(float(np.linalg.norm(du) * np.linalg.norm(previous)), 1e-300)
+    return math.acos(min(1.0, max(-1.0, cos))) > BRANCH_ANGLE
+
+
+def _continuous(system, a, c, scale, tol, limit):
+    """The branch-continuity test of the arc-length step a -> c: an arc-length step from a, half the chord long along
+    the chord, must converge to a state h with ‖h − (a + c)/2‖ ≤ BRANCH_MIDPOINT ‖c − a‖, in the plane of
+    (u, λ ‖K₀⁻¹q‖) (``path_turn``'s scaled norm). A sign, not a proof: a step that passes can still have changed
+    branch."""
+    _BRANCH_TESTS[0] += 1
+    chord_u = increment(system, c.state, a.state)
+    try:
+        h = arc_step(system, a, 0.5 * float(np.linalg.norm(chord_u)), chord_u, tol, limit)
+    except StateError:
+        raise
+    except PathError:
+        return False
+    chord = np.append(chord_u, (c.load_factor - a.load_factor) * scale)
+    off = np.append(increment(system, h.state, a.state) - 0.5 * chord_u,
+                    (h.load_factor - a.load_factor - 0.5 * (c.load_factor - a.load_factor)) * scale)
+    return float(np.linalg.norm(off)) <= BRANCH_MIDPOINT * float(np.linalg.norm(chord))
+
+
 def _arc_path(system, out, arc, linear, tol, limit, critical, check_state):
     ds = arc["initial"] if arc["initial"] is not None else default_arc_length(system)
     ds_min = arc["minimum"] if arc["minimum"] is not None else 1e-3 * ds
@@ -1145,6 +1196,15 @@ def _arc_path(system, out, arc, linear, tol, limit, critical, check_state):
                 if changed(a, c) and not _halfway(system, a, c, tol, limit):
                     ds = max(0.5 * ds, ds_min)          # no state halfway along the chord: repeat it shorter
                     continue
+            c.start_state = a.state
+            if _branch_test_due(system, c, ds, previous) and not _continuous(system, a, c, linear, tol, limit):
+                if ds > ds_min:
+                    ds = max(0.5 * ds, ds_min)          # no state near the chord's middle: repeat it shorter
+                    continue
+                out.warnings.append(f"arc-length step {len(out.records)} between load factors {a.load_factor:.9g} "
+                                    f"and {c.load_factor:.9g}: at the minimum arc length {ds:.3e} no state lies "
+                                    "near the middle of its chord (the branch-continuity test failed); the step "
+                                    "may have changed branch")
             break
         reached = None
         for name, measure, target in stops:

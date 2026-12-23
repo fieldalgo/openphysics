@@ -64,6 +64,10 @@ _INDICATORS = "the critical-point indicators changed since load factor"
 _UNPLACED = "could not be placed to"
 #: the engine's words for an arc-length path out of max_steps before its stop condition (E-PATH-STOPPED here)
 _MAX_STEPS = "arc-length steps at load factor"
+#: the engine's words for an arc-length step that failed the branch-continuity test at the minimum arc length
+_BRANCH = "(the branch-continuity test failed)"
+_BRANCH_WORDS = re.compile(r"^arc-length step (?P<step>\d+) between load factors (?P<a>\S+) and (?P<b>\S+): at the "
+                           r"minimum arc length (?P<ds>\S+) ")
 _INDICATOR_WORDS = re.compile(r"since load factor (?P<a>\S+) \(negative eigenvalues of the symmetric tangent "
                               r"(?P<na>-?\d+) -> (?P<nb>-?\d+), sign of det K (?P<sa>-?\d+) -> (?P<sb>-?\d+)\)")
 _UNPLACED_WORDS = re.compile(r"^after step (?P<after>\d+): .*? by bisection \((?P<why>.*)\); the bracket reached")
@@ -489,6 +493,7 @@ def _engine_warnings(result):
         what = ("rate" if _JUMPS[0] in message else "secant" if _JUMPS[1] in message
                 else "indicators" if _INDICATORS in message else "unplaced" if _UNPLACED in message
                 else "max_steps" if message.startswith("the path ended after max_steps") and _MAX_STEPS in message
+                else "branch" if _BRANCH in message and _BRANCH_WORDS.match(message)
                 else "other")
         k = None
         if what in used:
@@ -685,6 +690,14 @@ def _diagnostics(doc, result, path):
                 f"{float(c.load_factor):.12g} is interpolated in that bracket (summary critical_points[{k}].bracket). "
                 "A bracket the bisection cannot enter can mean that the arc-length step crossed to another branch "
                 "of the path: run the path again with a smaller path.arc_length.maximum and compare the two")))
+        elif what == "branch":
+            found = _BRANCH_WORDS.match(message)
+            doc.diagnostics.append(Diagnostic("W-PATH-BRANCH-UNSURE", f"{path}.path", (
+                f"the arc-length step to state {found.group('step')}, between load factors "
+                f"{float(found.group('a')):.12g} and {float(found.group('b')):.12g}, may have changed branch: at the "
+                f"minimum arc length ({float(found.group('ds')):.3g} m in the engine's scaled displacement) no state "
+                "lies near the middle of its chord. The test is a sign, not a proof. Rerun with a smaller "
+                "path.arc_length.minimum and maximum, and compare with control load below the first limit point")))
         elif what == "other":
             doc.diagnostics.append(Diagnostic("W-FRAME-ENGINE", path, f"the engine warned: {message}"))
     end = _end_unstable(result)

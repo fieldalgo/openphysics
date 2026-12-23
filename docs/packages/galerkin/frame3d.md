@@ -390,6 +390,16 @@ A step that cannot be completed raises **`FrameNonlinearError`**. Its message sa
     limit point, 0.893092, and never reaches λ = 1. With the check the default steps give that one limit point.
     The check proves nothing either way (a long step can still change branch without a critical point on its way):
     limit `maximum` and compare two step sizes before relying on a path past a limit point.
+  - **Branch continuity (every step).** A converged step whose increment turns by more than 30° from the previous
+    step's, or whose corrector moved the predictor by more than 0.5 Δs, is tested: an arc-length step from its start,
+    half its chord long along the chord, must converge to a state within 0.25 of the chord of the chord's middle
+    (in the plane of (u, λ ‖K₀⁻¹q‖)). A step that fails is repeated at half the arc length; at `minimum` it is kept
+    and warns ("the branch-continuity test failed"; `mechanics.frame_large_displacement3d` raises
+    `W-PATH-BRANCH-UNSURE`). The 30° and 0.5 were chosen on a development sweep of 72 shallow arches as the
+    candidates with the fewest factorizations that kept every path that followed its 5 mm reference (with 10° the
+    halvings moved one such path to another branch); there the test changed no path. It is a sign, not a proof:
+    on that sweep 18 paths left their branch without failing it. The test does not see a step that changes branch
+    smoothly, and an unstable end state says more (`negative_eigenvalue_count`).
   - **Kind.** With ψ the left null vector of K and q the reference load, |ψᵀq| > 1e-3 ‖ψ‖‖q‖ makes a limit
     point, anything else a bifurcation. With a symmetric K (asymmetry ≤ 1e-8: dead loads) ψ is the eigenvector of
     K_s that crossed zero, so the kind does not depend on how close the bracket's end is; otherwise ψ comes from
