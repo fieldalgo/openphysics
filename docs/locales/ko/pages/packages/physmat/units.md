@@ -272,7 +272,8 @@ error E-UNIT-NOT-ACCEPTED at physics.solid.conditions.bore.gauge_pressure
 복합 열전달 문서의 `W-CELL-PECLET-UNSTABILIZED`, `W-CELL-PECLET-P1-SUPG`, `W-BACKFLOW-TEMPERATURE`, `W-ENERGY-BALANCE`, `em.transient_eddy3d`의 `W-CURRENT-STEP`,
 `semiconductor.steady2d`의 `E-BIAS-LENGTHS`, `E-CONTACT-MATERIAL`, `E-CONTACT-SPAN`, `E-HETEROJUNCTION`, `E-SHAPE`, `E-SOLVE-STOPPED`, `E-STATISTICS`, `E-UNREAD`, `E-VALUE`, `W-DEGENERATE`, 직교이방성 3D 고체의 `I-DEFAULT-AXES`,
 수분 문서의 `W-STEP-UNBOUNDED`,
-위상 최적화 문서의 `W-FILTER-RADIUS`입니다. 이 모듈은 그중 16개를
+위상 최적화 문서의 `W-FILTER-RADIUS`,
+`em.electrostatic_actuation2d`의 `W-ACTUATION-EARLY-INSTABILITY`·`W-ACTUATION-ABOVE-LIMIT`·`W-ACTUATION-NEAR-LIMIT`입니다. 이 모듈은 그중 16개를
 냅니다(`E-VALUE-FORM`과 `E-GAIN`은 `convert_array`와 `convert_complex`에서).
 
 **fix**는 닫힌 목록에서만 나옵니다: 복합 단위 안의 `degC`를 `K`로, 빠진 공백
