@@ -99,11 +99,15 @@ def client():
         yield cl
 
 
-def route(client, doc, timeout=300.0):
+def route(client, doc, timeout=300.0, meanwhile=None):
+    """The route's answer for doc; ``meanwhile()`` (the in-process solve a test compares with) runs while the route's
+    own process solves."""
     start = time.monotonic()
     reply = client.post("/api/physics2d/run", json={"doc": doc})
     assert reply.status_code == 200, reply.text
     run_id = reply.json()["run"]
+    if meanwhile is not None:
+        meanwhile()
     while True:
         status = client.get(f"/api/physics2d/runs/{run_id}").json()
         if status["status"] != "running":
@@ -114,19 +118,19 @@ def route(client, doc, timeout=300.0):
     return status, record, time.monotonic() - start
 
 
-def solved(client, doc):
+def solved(client, doc, meanwhile=None):
     """The route's answer for a document that runs, solved once per document across the module's tests (the record
     is only read)."""
     key = json.dumps(doc, sort_keys=True)
     if key not in _SOLVED:
-        _SOLVED[key] = route(client, doc)
+        _SOLVED[key] = route(client, doc, meanwhile=meanwhile)
     return _SOLVED[key]
 
 
 def routed(client, name):
     if name not in _ROUTED:
         doc = CASES[name]()
-        _ROUTED[name] = (doc, *solved(client, doc))
+        _ROUTED[name] = (doc, *solved(client, doc, meanwhile=lambda: direct(name)))
     return _ROUTED[name]
 
 
@@ -307,19 +311,6 @@ def _dbm_low():
     return d
 
 
-def _coarse():
-    d = shipped("porous_lined_duct")
-    entry(d)["frequency"] = {"unit": "Hz", "values": [250, 8000]}
-    d["mesh"]["element_size"] = "12 mm"
-    return d
-
-
-def _end():
-    d = shipped("porous_lined_duct")
-    entry(d)["specific_acoustic_impedance"]["right"] = "800 Pa s/m"
-    return d
-
-
 def _uneven():
     d = shipped("porous_layer_absorption")
     c = d["geometry"]["components"]["layer"]
@@ -336,8 +327,20 @@ def _celsius():
     return d
 
 
-WARNED = [(_dbm_low, "W-POROUS-RANGE", "porous.lining"), (_coarse, "W-POROUS-MESH", "mesh"),
-          (_coarse, "W-BOUNDARY-LAYER-RANGE", "type"), (_end, "W-TRANSMISSION-END", "transmission"),
+def _duct_warned():
+    """One lined duct that forces four warnings in one run (merged for the fast tier from three documents): Miki below
+    its range at 150 Hz, a 12 mm mesh at 8000 Hz (the porous mesh and the boundary-layer range), an end of 800 Pa s/m
+    that is not anechoic; the porous mesh warning acknowledged in the document."""
+    d = _dbm_low()
+    entry(d)["frequency"] = {"unit": "Hz", "values": [150, 250, 8000]}
+    d["mesh"]["element_size"] = "12 mm"
+    entry(d)["specific_acoustic_impedance"]["right"] = "800 Pa s/m"
+    entry(d)["porous_regions"]["lining"]["accept"] = {"W-POROUS-MESH": "coarse on purpose"}
+    return d
+
+
+WARNED = [(_duct_warned, "W-POROUS-RANGE", "porous.lining"), (_duct_warned, "W-POROUS-MESH", "mesh"),
+          (_duct_warned, "W-BOUNDARY-LAYER-RANGE", "type"), (_duct_warned, "W-TRANSMISSION-END", "transmission"),
           (_uneven, "W-ABSORPTION-PLANE-WAVE", "absorption"), (_celsius, "W-CELSIUS-AS-KELVIN", "temperature"),
           (lambda: shipped("thermoviscous_resonator"), "I-DEFAULT-BOUNDARY", "type")]
 
@@ -353,7 +356,7 @@ def test_w_each_warning_lands_at_its_row(client, make, code, row):
 
 
 def test_w_the_transmission_end_warning_is_beside_the_transmission_loss_and_the_null_coefficient_is_not_0(client):
-    status, rec, _s = solved(client, _end())
+    status, rec, _s = solved(client, _duct_warned())
     labels = [label for label, _v, _u in rec["values"]]
     i = labels.index("Transmission loss")
     assert labels[i + 1] == "Transmission loss: W-TRANSMISSION-END"
@@ -364,9 +367,8 @@ def test_w_the_transmission_end_warning_is_beside_the_transmission_loss_and_the_
 
 
 def test_w_an_acknowledged_warning_is_listed_with_its_reason(client):
-    doc = _coarse()
-    entry(doc)["porous_regions"]["lining"]["accept"] = {"W-POROUS-MESH": "coarse on purpose"}
-    status, rec, _s = route(client, doc)
+    doc = _duct_warned()
+    status, rec, _s = solved(client, doc)
     (w,) = [w for w in rec["warnings"] if w["code"] == "W-POROUS-MESH"]
     assert w["message"].endswith("(acknowledged: coarse on purpose)")
     assert "coarse on purpose" in page({"action": "settings", "doc": doc, "row": "porous.lining"})
@@ -468,7 +470,8 @@ def test_r_k_the_setters_refuse_in_named_words():
 def test_l_the_kinds_unknowns_bound_refuses_after_meshing_before_solving(client):
     doc = shipped("porous_lined_duct")
     doc["mesh"]["element_size"] = "0.52 mm"      # just above the kind's bound (0.45 mm before the trim: 473897)
-    status, _rec, seconds = route(client, doc)
+    # the record bound's mesh (test_l_a_record_that_does_not_hold_one_frequency_…) is made while the route meshes
+    status, _rec, seconds = route(client, doc, meanwhile=_record_refusal)
     assert status["status"] == "failed" and status["error"]["code"] == "E-MESH-COUNT", status
     assert "317502 complex unknowns, above 300000" in status["error"]["detail"]
     assert seconds < 30
@@ -501,13 +504,23 @@ def test_l_the_record_keeps_fields_at_evenly_spaced_frequencies_when_all_do_not_
     assert A.keep_count(600_000, 1_200_000, 1_800_000, 1, 2) == 0
 
 
+_REFUSALS = {}
+
+
+def _record_refusal():
+    """The adapter's bound on the resonator at 0.1 mm, meshed once."""
+    if "record" not in _REFUSALS:
+        doc = shipped("thermoviscous_resonator")
+        doc["mesh"]["element_size"] = "0.1 mm"
+        d = A.read(doc)
+        _REFUSALS["record"] = A.bound(d, A.mesh(d))
+    return _REFUSALS["record"]
+
+
 def test_l_a_record_that_does_not_hold_one_frequency_is_refused_before_solving():
     """The resonator at 0.1 mm (157,693 unknowns): its record with one frequency's fields measured 8.42 MB (post hoc:
     the registration expected it to run after the confirmation; the record binds first)."""
-    doc = shipped("thermoviscous_resonator")
-    doc["mesh"]["element_size"] = "0.1 mm"
-    d = A.read(doc)
-    refusal = A.bound(d, A.mesh(d))
+    refusal = _record_refusal()
     assert refusal["code"] == "E-MESH-COUNT" and refusal["path"] == "mesh.element_size", refusal
     assert "the record of one frequency's fields on this mesh (78386 triangles) would hold about 8.93 MB" in refusal["detail"]
     assert refusal["detail"].endswith("MB (a larger element_size); the document still runs in full from Python and the "
@@ -584,7 +597,7 @@ def test_post_hoc_a_document_with_perforated_plates_opens_shows_them_read_only_r
     forms = page({"action": "apply_unchanged", "doc": doc, "menus": menus})
     assert forms and all(f.get("same") is True for f in forms), [f for f in forms if not f.get("same")]
     assert not any(f["row"].startswith("plate.") for f in forms)
-    status, rec, _s = route(client, doc)
+    status, rec, _s = route(client, doc, meanwhile=lambda: run_once(_example(name)))
     assert status["status"] == "done", status
     result = run_once(_example(name))
     assert rec["result_sha256"] == A.digests(result)
