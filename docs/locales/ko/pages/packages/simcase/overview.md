@@ -65,6 +65,8 @@ python -m simcase uncertainty spec.json -o uq             # 불확도와 민감�
 | `fsi.transient2d` | 같은 문서의 과도 계산: 정지 상태에서 시작, 시간표 지정 속도, 고체 밀도와 체적력, 에너지와 경계면 일률 이력, 경계면 일률 점검 | `fsi_flap_startup` | [유체-구조 문서](fsi2d.md) |
 | `flow.richards2d` | 토양의 2D 변포화 유동(Richards 방정식), 정상 또는 과도, 깊이 1 m당: 영역별 van Genuchten–Mualem·Gardner 토양, gravity_direction, 지정 수두, 유입 유속과 비(중력 방향 mm/h), 자유 배수와 침출면, 초기 수두 또는 지하수면; 단계별 물 수지, 침투·전선 경고; Studio에 없음 | `richards_rain_ditch` | [변포화 유동](richards2d.md) |
 | `flow.compressible2d` | 2D 재료 영역에서 이상기체 하나의 압축성 비점성 유동(Euler): 삼각형별 셀 평균, 모든 경계가 초음속·아음속 유입과 유출, 미끄럼 벽, 주기 중 하나; 잘못 쓴 유입·유출 조건은 이름으로 거부하거나 경고; 끝 시각까지 전진 또는 과도; 첫 걸음 전 비용 예측(headless) | `compressible_wedge_oblique_shock` | [압축성 유동](compressible_flow2d.md) |
+| `flow.mhd_duct2d` | 균일 자기장 속에서 `2d` 구성 요소가 단면인 관로를 따라 흐르는 액체금속의 완전 발달 유동: 압력 기울기나 유량, 얇은·고체·완전 전도 벽, 대칭면; Hartmann 수, 전력, 층의 칸 수 | `mhd_duct_lithium_hunt`, `mhd_duct_thick_walls` | [액체금속 문서](mhd2d.md) |
+| `flow.mhd2d` | 면 안에 있거나 면에 수직인 균일 자기장 속 액체금속의 정상 평면 유동, 관성은 선택: 전극, 얇은 전도 벽, 스팬 방향 전기장 | `mhd_channel_brake2d`, `mhd_pump2d` | [액체금속 문서](mhd2d.md) |
 | `electric.steady2d` | 정상 전기전도: 균질 직사각형, 또는 형상 블록의 재료 영역 | `electric_rectangle` | [JSON/CLI](electric_joule.md) |
 | `joule.steady2d` | 상수 물성 정상 Joule heating: 균질 직사각형, 또는 재료 영역 | `joule_rectangle` | [JSON/CLI](electric_joule.md) |
 | `joule.temperature2d` | 온도 의존 정상 Joule heating | `joule_temperature` | [JSON/CLI](electric_joule.md) |

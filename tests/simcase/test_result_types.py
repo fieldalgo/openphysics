@@ -137,6 +137,8 @@ DOCUMENTS = {
     "fsi2d": lambda: examples.EXAMPLES["fsi_flap_steady"],
     "richards2d": lambda: examples.EXAMPLES["richards_rain_ditch"],
     "compressible_flow2d": lambda: examples.EXAMPLES["compressible_wedge_oblique_shock"],
+    "mhd_duct2d": lambda: examples.EXAMPLES["mhd_duct_thick_walls"],
+    "mhd2d": lambda: examples.EXAMPLES["mhd_pump2d"],
 }
 
 
