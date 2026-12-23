@@ -367,9 +367,11 @@ def test_the_shares_of_all_runners_run_every_test_once(small_suite):
 def test_a_slow_test_missing_from_the_list_is_named_with_the_command(small_suite, tmp_path):
     (small_suite / "test_new.py").write_text(
         "import time\ndef test_slow():\n    time.sleep(0.3)\ndef test_quick():\n    pass\n", encoding="utf-8")
-    (small_suite / "test_changed.py").write_text("import time\ndef test_slow():\n    time.sleep(0.3)\n", encoding="utf-8")
+    (small_suite / "test_changed.py").write_text(
+        "import time\ndef test_slow():\n    time.sleep(0.3)\ndef test_listed():\n    time.sleep(0.3)\n", encoding="utf-8")
     listing, changed, summary = small_suite / "slow.json", small_suite / "changed.txt", small_suite / "summary.md"
-    listing.write_text(json.dumps({"limit_seconds": 0.1, "tests": {}, "other_tests_seconds": {}}), encoding="utf-8")
+    listing.write_text(json.dumps({"limit_seconds": 0.1, "tests": {"test_changed.py::test_listed": 0.3},
+                                   "other_tests_seconds": {"test_changed.py": 0.0}}), encoding="utf-8")
     changed.write_text("test_changed.py\n", encoding="utf-8")
     (small_suite / "small_plugin.py").write_text(
         f"import pathlib, openphysics_shard as s\ns.SLOW_TESTS = pathlib.Path({str(listing)!r})\n"
@@ -385,7 +387,7 @@ def test_a_slow_test_missing_from_the_list_is_named_with_the_command(small_suite
     assert done.returncode == 0, done.stdout + done.stderr
     for text in (done.stdout, summary.read_text(encoding="utf-8")):
         assert "test_new.py::test_slow" in text and "refresh_from_runs.py 123" in text
-        assert "test_changed.py" not in text and "test_quick" not in text
+        assert "test_changed.py::test_slow" in text and "test_listed" not in text and "test_quick" not in text
     summary.unlink()
     assert "not listed" not in run().stdout and not summary.exists()      # main runs everything on purpose
 
