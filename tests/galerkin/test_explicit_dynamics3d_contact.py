@@ -313,3 +313,20 @@ def test_a_real_initial_penetration_is_still_refused_with_its_depth():
     wall = ed.RigidPlane3D([0.0, 0.0, 1e-6], [0.0, 0.0, 1.0])
     with pytest.raises(ValueError, match=r"penetrates a rigid surface .* deepest by 1e-06 m"):
         ed.solve_explicit_dynamics_3d(mesh, **_kwargs(contact={"z0": wall}))
+
+
+def test_a_sphere_smaller_than_the_contact_faces_warns():
+    # review: a 0.1 m cube with 0.05 m cells pressed 0.02 m by a sphere of radius 0.02 m between its nodes feels no
+    # force (Hertz gives about 590 N); the node-to-surface check cannot resolve it, so it is now named
+    mesh = box_mesh(0.1, 0.1, 0.1, 2, 2, 2)
+    sphere = ed.RigidSphere3D([0.025, 0.025, 0.02 - 0.02], radius=0.02,
+                              displacement=lambda t: np.array([0.0, 0.0, 0.02*min(t/1e-3, 1.0)]) - [0.0, 0.0, 0.02])
+    with pytest.warns(ed.ContactResolutionWarning, match="below twice the largest edge"):
+        r = ed.solve_explicit_dynamics_3d(mesh, **_kwargs(time=[0.0, 1e-3], contact={"z0": sphere}))
+    assert not np.any(r.contact_force[-1])
+    # a sphere large against the faces does not warn
+    import warnings
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", ed.ContactResolutionWarning)
+        ed.solve_explicit_dynamics_3d(mesh, **_kwargs(time=[0.0, 1e-5],
+                                                      contact={"z0": ed.RigidSphere3D([0.05, 0.05, -1.0], radius=1.0)}))

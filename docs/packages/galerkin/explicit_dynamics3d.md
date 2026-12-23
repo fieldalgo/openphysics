@@ -593,5 +593,9 @@ Post hoc, after the first review:
   The contact pressure is nodal force over nodal area, not a continuous field. Steady frictional sliding is
   dynamically unstable in this model (above). The mean friction force is right to 1 to 3 %,
   but the local contact pressure history in long sliding is not.
+- **Spheres smaller than the faces.** Contact is checked at the nodes only, so a sphere can enter the body between
+  nodes with no force. A 0.1 m cube with 0.05 m cells, pressed 0.02 m by a sphere of radius 0.02 m between its
+  nodes, feels no force; Hertz gives about 590 N. A sphere whose radius is below twice the largest edge of its
+  contact faces raises `ContactResolutionWarning`. Refine the faces to edges of at most half the radius.
 - One process, one thread for the element loops (NumPy vectorised): about 0.14 s per step at 105,456
   tetrahedra on a 4-core Linux machine, including the re-estimates.
