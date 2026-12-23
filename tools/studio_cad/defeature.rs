@@ -653,7 +653,8 @@ pub(crate) struct Run<'a> {
     /// When the time ran out: the groups to remove that were neither removed nor found failing.
     pub undecided: Vec<usize>,
     /// Kernel calls after which the removal stops as if its time had run out
-    /// (`OPENPHYSICS_CAD_DEFEATURE_TEST_CALLS`, for tests only; unset: none).
+    /// (`OPENPHYSICS_CAD_DEFEATURE_TEST_CALLS`: for tests only, so a stop at the time budget can be
+    /// tested without a clock; not part of the contract; unset: none).
     calls_limit: Option<usize>,
 }
 
@@ -834,9 +835,9 @@ pub fn remove(target: &Solid, groups: &[Group], keep: &dyn Fn(usize) -> bool, na
         .collect();
     let m = undecided.len();
     let found = match (n, m) {
-        (0, _) => format!("The CAD kernel cannot remove the defeature's groups together, and the time ran out with {m} of them not yet tried"),
+        (0, _) => format!("The CAD kernel cannot remove the defeature's groups together, and the time ran out with {m} of them undecided"),
         (_, 0) => format!("The CAD kernel cannot remove {n} of the defeature's groups found before the time ran out"),
-        _ => format!("The CAD kernel cannot remove {n} of the defeature's groups found before the time ran out, with {m} more not yet tried"),
+        _ => format!("The CAD kernel cannot remove {n} of the defeature's groups found before the time ran out, and {m} more are undecided"),
     };
     Err(refuse(
         "kernel",
