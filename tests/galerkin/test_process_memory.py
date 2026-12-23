@@ -9,8 +9,12 @@ on every OS.
 """
 
 import os
+import subprocess
 import sys
 import time
+
+import numpy as np
+import pytest
 
 from process_memory import child_env, limit_address_space, peak_rss_bytes, spawn_call
 
@@ -57,9 +61,17 @@ def test_a_silent_child_is_killed_after_the_timeout():
 
 def test_the_peak_is_in_bytes():
     assert 10 * 2 ** 20 < peak_rss_bytes() < 2 ** 40
-    if sys.platform.startswith("linux"):
-        import resource
-        assert peak_rss_bytes() >= resource.getrusage(resource.RUSAGE_SELF).ru_maxrss * 1024
+
+
+@pytest.mark.skipif(not sys.platform.startswith("linux"), reason="only Linux passes the parent's peak on")
+def test_a_started_child_does_not_report_its_parents_peak():
+    held = np.ones(300 * 2 ** 20 // 8)                                    # this process holds 300 MiB
+    code = ("import resource; from process_memory import peak_rss_bytes; "
+            "print(peak_rss_bytes(), resource.getrusage(resource.RUSAGE_SELF).ru_maxrss * 1024)")
+    out = subprocess.run([sys.executable, "-c", code], env=child_env(), capture_output=True, text=True, check=True)
+    own, inherited = map(int, out.stdout.split())
+    assert own < 100 * 2 ** 20 < held.nbytes <= inherited
+    assert peak_rss_bytes() >= held.nbytes
 
 
 def _limited_child_without_resource(conn):
@@ -101,7 +113,6 @@ def _limit_then_read(limit, conn):
 
 
 def test_a_python_c_child_imports_the_helper():
-    import subprocess
     out = subprocess.run([sys.executable, "-c", "from process_memory import peak_rss_bytes; print(peak_rss_bytes())"],
                          capture_output=True, text=True, timeout=300, env=child_env(), check=False)
     assert out.returncode == 0, out.stderr
