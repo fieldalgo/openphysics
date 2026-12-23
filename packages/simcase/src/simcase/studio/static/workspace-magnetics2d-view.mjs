@@ -16,6 +16,8 @@ const POLL_MS=250,DEADLINE_MS=10*60*1000;
 
 export function createMagnetics2dView(ctx){
  const $=ctx.$;
+ // numbers: each kept record's run number, counted from the document's opening (the page keeps the last 4)
+ let numbers=[],runCount=0;
  let shown=false,doc=null,title='',examples=null,records=[],viewed=null,field=null,instant=null,running=null,message='',refusal=null,
   selection='kind',probe='',opened={};
  const say=(text,kind='')=>{message=text;ctx.notice?.(text,kind);};
@@ -32,7 +34,7 @@ export function createMagnetics2dView(ctx){
   render();
  }
  function open(next,{asTitle=null,runs=[]}={}){
-  entryOf(next);opened={};message='';doc=JSON.parse(JSON.stringify(next));title=asTitle||doc.name||W.app;records=runs.slice();viewed=records.length?records.length-1:null;
+  entryOf(next);opened={};message='';doc=JSON.parse(JSON.stringify(next));title=asTitle||doc.name||W.app;records=runs.slice();viewed=records.length?records.length-1:null;numbers=records.map((_,i)=>i+1);runCount=records.length;
   field=null;instant=null;shown=true;selection='kind';probe='';ctx.ui.page='Model';check();render();
  }
  function edit(fn,label){
@@ -198,7 +200,7 @@ export function createMagnetics2dView(ctx){
   show(){shown=true;ctx.ui.page='Model';ctx.render();},
   leave(){shown=false;},
   renderPage,run,
-  document:()=>doc,records:()=>records.slice(),
+  document:()=>doc,records:()=>records.slice(),runNumbers:()=>numbers.slice(),
   sessionText:()=>writeMagnetics2dSession(doc,records),
  };
 }

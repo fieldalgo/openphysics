@@ -80,6 +80,8 @@ class SurfaceView{
 
 export function createShellView(ctx){
  const $=ctx.$;
+ // numbers: each kept record's run number, counted from the document's opening (the page keeps the last 4)
+ let numbers=[],runCount=0;
  let visible=false,doc=null,title='',examples=null,records=[],viewed=null,field=null,component=null,scale=null,running=null,message='',
   refusal=null,checked=null,selection='kind',probe='',picked=null,surface=null;
  const say=(text,kind='')=>{message=text;ctx.notice?.(text,kind);};
@@ -96,7 +98,7 @@ export function createShellView(ctx){
   render();
  }
  function open(next,{asTitle=null,runs=[]}={}){
-  entryOf(next);doc=JSON.parse(JSON.stringify(next));title=asTitle||doc.name||W.app;records=runs.slice();viewed=records.length?records.length-1:null;
+  entryOf(next);doc=JSON.parse(JSON.stringify(next));title=asTitle||doc.name||W.app;records=runs.slice();viewed=records.length?records.length-1:null;numbers=records.map((_,i)=>i+1);runCount=records.length;
   field=null;component=null;scale=null;picked=null;visible=true;selection='kind';probe='';ctx.ui.page='Model';check();render();
  }
  function edit(fn,announce=''){
@@ -119,8 +121,9 @@ export function createShellView(ctx){
    if(status.status!=='done'){refusal=status.error?.path?{detail:status.error.detail,path:status.error.path,code:status.error.code}:refusal;
     if(refusal)selection=fieldOfPath(doc,refusal.path).row;throw new Error(status.error?.detail||'The run failed.');}
    const record=await ctx.get(`/api/shell/runs/${encodeURIComponent(id)}/record`);
-   records.push(record);if(records.length>4)records.shift();viewed=records.length-1;field=record.default_field;component=null;scale=null;picked=null;
-   say(`Run ${records.length} complete: ${kindWords(record.kind)}, ${record.values.mesh.triangles} triangles in ${shown(status.seconds)} s.`);
+   records.push(record);numbers.push(++runCount);if(records.length>4){records.shift();numbers.shift();}
+   viewed=records.length-1;field=record.default_field;component=null;scale=null;picked=null;
+   say(`Run ${runCount} complete: ${kindWords(record.kind)}, ${record.values.mesh.triangles} triangles in ${shown(status.seconds)} s.`);
   }catch(e){say(e.message,'error');}
   finally{running=null;render();}
  }
@@ -343,7 +346,7 @@ export function createShellView(ctx){
   show(){visible=true;ctx.ui.page='Model';ctx.render();},
   leave(){visible=false;surface?.dispose();surface=null;},
   renderPage,run,
-  document:()=>doc,records:()=>records.slice(),refusal:()=>refusal,
+  document:()=>doc,records:()=>records.slice(),runNumbers:()=>numbers.slice(),refusal:()=>refusal,
   sessionText:()=>writeShellSession(doc,records),documentText:()=>documentText(doc),
  };
 }
