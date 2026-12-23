@@ -214,6 +214,35 @@ x = 0.975, 정확한 값 0.942와 0.885). 대책을 끄면 움직입니다(t = 6
 `output_times`, 수 하나만 준 `initial_velocity`, 양의 정수가 아닌 `max_steps`, 0 이하의 초기 밀도나 압력, `gamma <= 1`, 모서리가 맞지 않는 주기 쌍, 문자열, 수 자리의 불리언, 살아 있는(JAX/PyTorch) 값.
 조건과 기체의 물리량은 키워드로만 받습니다.
 
+### 정상 풀이(암시적)
+
+`solve_compressible_flow_2d_steady`는 `end_time`, `output_times`, `courant_number`, `max_steps` 없이 같은 입력을 받아 같은
+이산 방정식의 R(U) = 0을 풉니다(명시적 스킴의 dU/dt: 같은 유속, 재구성, 제한자, 경계 조건, 수송). 그래서 그 답은 명시적 스킴의
+고정점입니다. 국소 의사 시간 간격으로 Newton 걸음을 둡니다: (I / Δτ_i − J) ΔU = R(U), Δτ_i = CFL r_i / (|u_i| + c_i)(점성 한계
+포함). J는 제한자 인자, 1차 셀, 카벙클 표시를 현재 값으로 붙잡은 채 색칠 유한차분으로 구한 dR/dU입니다. 선형 풀이는
+`direct_unknown_limit` 미지수(셀당 4개)까지 SuperLU를 쓰고, 메모리 추정이 `memory_limit_bytes`보다 크면 분해 전에 거부합니다. 그보다
+크면 불완전 LU를 둔 GMRES를 씁니다. CFL 수는 `initial_pseudo_courant_number`(10)에서 시작해 switched evolution relaxation
+(CFL_{n+1} = CFL_n ‖R_{n−1}‖/‖R_n‖)으로 `maximum_pseudo_courant_number`(1e8)까지 자랍니다.
+
+| 인수 | 뜻 |
+|---|---|
+| `initial_pseudo_courant_number`, `maximum_pseudo_courant_number` | 의사 시간 CFL 수의 시작값과 상한(10, 1e8) |
+| `relative_tolerance` | (0, 1): 크기를 맞춘 잔차가 첫 값의 이 비율(또는 반올림 수준, c/r의 1e-12)이 되고 마지막 갱신이 크기의 1e-10 이하이면 수렴(기본 1e-10) |
+| `iteration_limit` | 포기하기 전 Newton 걸음 수(기본 300) |
+| `direct_unknown_limit`, `memory_limit_bytes` | 직접 풀이의 크기 한계(미지수 2e5)와 메모리 한계(4 GiB) |
+
+- **밀도나 압력을 0 이하로 만들거나 크기를 맞춘 잔차를 올리는 걸음은 거절하고** CFL의 1/4로 다시 둡니다. 연속 8번이면 멈춥니다:
+  0 이하 상태는 `CompressibleFlowPositivityError`, 그 밖은 `CompressibleSteadyConvergenceError`. 아무것도 자르지 않습니다.
+- **수렴하지 않으면 오류입니다.** `CompressibleSteadyConvergenceError`에 기록, 가장 작은 잔차, 답이 걸음마다 아직 움직이는 양이
+  담깁니다. 충격파에서 제한자가 계속 바뀌면 잔차가 정체할 수 있습니다. 그것을 알리고 수렴이라 하지 않으며, 그 때문에 제한자를
+  바꾸지 않습니다.
+- **정상 답이 불안정할 수 있습니다.** 흐름이 시간에 따라 그곳에 머물든 아니든 방정식의 정상 상태를 찾습니다(Re 약 47 위의 원기둥
+  후류는 와를 내보내지만, 정상 풀이는 대칭 상태로 수렴할 수 있음). 안정성에 대해서는 말하지 않습니다.
+- 결과 `CompressibleSteady2DResult`는 상태 하나(`time`은 `[0]`), 잔차·CFL 기록, 거절한 걸음, 깊이당 경계 힘을 담습니다. 오용 계수는
+  마지막 상태를 한 번 평가한 값(모서리-단계가 아니라 모서리)이고 `boundary_impulse_per_depth`는 0입니다.
+- 시작 CFL 수(10)와 잔차 상승 거절은 진단 실행을 본 뒤에 정했습니다(*사후*). CFL 1에서 시작하거나 잔차를 10배까지 올리는 걸음을
+  받아들이면 쐐기는 1e-7 근처에서 정체했고 평판은 거의 움직이지 않았습니다.
+
 ## 결과
 
 `solve_compressible_flow_2d`는 `CompressibleFlow2DResult`를 돌려줍니다.

@@ -249,6 +249,40 @@ integer, a non-positive initial density or pressure, `gamma <= 1`, a periodic pa
 booleans for numbers, and live (JAX/PyTorch) values. The conditions and the gas take their quantities by
 keyword only.
 
+### Steady solve (implicit)
+
+`solve_compressible_flow_2d_steady` takes the same inputs without `end_time`, `output_times`, `courant_number` and
+`max_steps`, and solves R(U) = 0 for the same discrete equations (the explicit scheme's dU/dt: the same fluxes,
+reconstruction, limiter, boundary conditions and transport), so its answer is a fixed point of the explicit
+scheme. It takes Newton steps with local pseudo time steps, (I / Δτ_i − J) ΔU = R(U), Δτ_i = CFL r_i / (|u_i| + c_i)
+(with the viscous limit). J is dR/dU by colored finite differences, with the limiter factors, the first-order cells
+and the carbuncle flags held at their current values. The linear solves use SuperLU up to `direct_unknown_limit`
+unknowns (4 per cell), refused before factoring when the memory estimate is above `memory_limit_bytes`; above that
+limit, GMRES with an incomplete LU. The CFL number starts at `initial_pseudo_courant_number` (10) and grows by
+switched evolution relaxation (CFL_{n+1} = CFL_n ‖R_{n−1}‖/‖R_n‖) up to `maximum_pseudo_courant_number` (1e8).
+
+| Argument | Meaning |
+|---|---|
+| `initial_pseudo_courant_number`, `maximum_pseudo_courant_number` | the pseudo-time CFL number at the start and its cap (10, 1e8) |
+| `relative_tolerance` | in (0, 1): converged when the scaled residual is this fraction of its first value (or at rounding, 1e-12 of c/r) and the last update is at most 1e-10 of the scales (default 1e-10) |
+| `iteration_limit` | Newton steps before the solve gives up (default 300) |
+| `direct_unknown_limit`, `memory_limit_bytes` | the direct solve's size limit (2e5 unknowns) and memory limit (4 GiB) |
+
+- **A step that would make a density or pressure non-positive, or raise the scaled residual, is rejected** and repeated
+  with a quarter of the CFL number. Eight in a row stop the solve: `CompressibleFlowPositivityError` for a non-positive
+  state, `CompressibleSteadyConvergenceError` otherwise. Nothing is clipped.
+- **Not converging is an error**, `CompressibleSteadyConvergenceError`, with the history, the smallest residual
+  reached and how much the answer still moves per step. A limiter that keeps switching (at shocks) can stall the
+  residual: that is reported, not called converged, and the limiter is not changed for it.
+- **A steady answer can be unstable.** The solve finds a steady state of the equations whether or not the flow would
+  stay there in time (the cylinder wake above Re about 47 sheds vortices; a steady solve there can still converge to
+  the symmetric state). It says nothing about stability.
+- The result, `CompressibleSteady2DResult`, holds one state (`time` is `[0]`), the residual and CFL history, the
+  rejected steps and the boundary force per depth; its misuse counts are those of one evaluation of the final state
+  (edges, not edge-stages), and `boundary_impulse_per_depth` is zero.
+- The starting CFL number (10) and the rejection of any rise were set after diagnostic runs (*post hoc*): from CFL 1,
+  or with steps allowed to raise the residual tenfold, the wedge stalled near 1e-7 or the plate barely moved.
+
 ## Results
 
 `solve_compressible_flow_2d` returns a `CompressibleFlow2DResult`:
