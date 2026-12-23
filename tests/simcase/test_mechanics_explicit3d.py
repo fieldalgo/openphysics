@@ -610,6 +610,61 @@ def small_sphere(radius_mm=1.0):
     return tree
 
 
+def _engine_warning(category, words):
+    import warnings
+    return warnings.WarningMessage(words, category, "explicit_dynamics3d.py", 1)
+
+
+def test_g5_the_engine_s_contact_warnings_reach_the_document_once_per_sphere():
+    """The engine's ContactResolutionWarning and ContactStepWarning become W-CONTACT-RESOLUTION and W-CONTACT-STEP at
+    the document's paths; a sphere the kind already names (W-CONTACT-SPHERE-SIZE) is named once; any other warning is
+    raised again as it came."""
+    import warnings
+    from galerkin import explicit_dynamics3d as engine
+    on = "the RigidSphere3D of radius 0.001 m on contact['{tag}'] is below twice the largest edge of those faces"
+    for radius, sized in ((1.0, True), (3.0, True), (6.0, False)):
+        tree = small_sphere(radius)
+        doc = Document.from_dict(copy.deepcopy(tree))
+        doc.validate()
+        mesh, _route, built_ = t3.build(doc)
+        _run_mesh, _kwargs, tags, _by_key, _axes = kind.explicit_inputs(doc, mesh, built_)
+        kind.sphere_sizes(doc, mesh, built_)
+        assert any(d.code == "W-CONTACT-SPHERE-SIZE" for d in doc.diagnostics) is sized, radius
+        caught = [_engine_warning(engine.ContactResolutionWarning, on.format(tag=tags["ball"])),
+                  _engine_warning(engine.ContactStepWarning, "contact_penalty_factor 200 is far above the default 1"),
+                  _engine_warning(engine.ContactStepWarning, "rigid surface 0 moves 0.004 m in the step from t = 0 s")]
+        kind.engine_warnings(doc, caught, tags, engine)
+        got = [(d.code, d.path) for d in doc.diagnostics if d.code.startswith("W-CONTACT")]
+        sphere = "physics.indent.contact.ball.rigid_sphere.radius"
+        want = [("W-CONTACT-SPHERE-SIZE", sphere)] if sized else [("W-CONTACT-RESOLUTION", sphere)]
+        assert got == want + [("W-CONTACT-STEP", "physics.indent.contact_penalty_factor"),
+                              ("W-CONTACT-STEP", "physics.indent.contact.ball.displacement")], (radius, got)
+        assert sum(1 for c, p in got if p == sphere) == 1
+    with warnings.catch_warnings(record=True) as again:
+        warnings.simplefilter("always")
+        kind.engine_warnings(doc, [_engine_warning(RuntimeWarning, "something else")], tags, engine)
+    assert [(w.category, str(w.message)) for w in again] == [(RuntimeWarning, "something else")]
+    accepted = small_sphere(6.0)
+    accepted["physics"]["indent"]["accept"] = {"W-CONTACT-STEP": "a stiff contact on purpose"}
+    doc = Document.from_dict(accepted)
+    doc.validate()
+    kind.engine_warnings(doc, [_engine_warning(engine.ContactStepWarning, "contact_penalty_factor 200 is far above")],
+                         tags, engine)
+    assert {d.code: d for d in doc.diagnostics}["W-CONTACT-STEP"].acknowledged == "a stiff contact on purpose"
+
+
+def test_g5_a_run_names_a_small_sphere_once():
+    """The small sphere through the run: the kind's W-CONTACT-SPHERE-SIZE, not the engine's warning as well, and no
+    stray Python warning."""
+    import warnings
+    with warnings.catch_warnings(record=True) as stray:
+        warnings.simplefilter("always")
+        result = solved(small_sphere())
+    contact = [(d.code, d.path) for d in result.doc.diagnostics if d.code.startswith("W-CONTACT")]
+    assert contact == [("W-CONTACT-SPHERE-SIZE", "physics.indent.contact.ball.rigid_sphere.radius")]
+    assert not [w for w in stray if "contact" in str(w.message).lower()], [str(w.message) for w in stray]
+
+
 def test_g5_a_sphere_smaller_than_its_faces_is_warned_of_before_the_solve(engine_calls):
     """Post hoc (an independent review): a 1 mm sphere on a 2.5 mm mesh presses through the faces with almost no force;
     a radius below twice the median face edge is warned of before the solve; the shipped 10 mm sphere is not."""

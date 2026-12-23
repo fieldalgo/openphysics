@@ -130,7 +130,17 @@ sphere can sit between them and press through the faces with little or no force:
 the indentation example's 2.5 mm mesh peaks at 1.3 N, with no other warning. Its words give the element size that
 would fit.
 
-All three can be acknowledged with `accept`.
+The engine's own contact warnings reach the document at its paths:
+
+- **`W-CONTACT-RESOLUTION`** at `physics.<e>.contact.<c>.rigid_sphere.radius`: the engine's check of a sphere against
+  twice the *largest* edge of its faces. A sphere that `W-CONTACT-SPHERE-SIZE` already names gets that warning only,
+  so each small sphere is named once.
+- **`W-CONTACT-STEP`** at `physics.<e>.contact_penalty_factor`, when the factor is far above its default (above 100,
+  the cap then shrinks the step by about its square root). It is also raised at `physics.<e>.contact.<c>.displacement`
+  when a rigid surface moves farther in one step than the shortest edge of its faces and can pass nodes without a
+  force.
+
+All of them can be acknowledged with `accept`.
 
 A run that stops raises `E-SOLVE-STOPPED` at `physics.<e>`, and no result is returned. It stops on an inverted
 element, a fixed step above a later estimate, or a node at a sphere's centre. The words give the time reached, the
