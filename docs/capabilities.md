@@ -113,7 +113,7 @@ Studio runs those documents. The last column links the page that holds its valid
 | Transient Navier-Stokes flow | 2D | transient | nonlinear | `transient_navier_stokes` | `flow.transient_navier_stokes2d` | no | [page](packages/simcase/transient_flow.md#validation) |
 | Transient Navier-Stokes flow | 3D | transient | nonlinear | `transient_navier_stokes3d` | `flow.transient_navier_stokes3d` | no | [page](packages/simcase/transient_flow.md#validation) |
 | Non-Newtonian flow | 2D | steady | nonlinear | `non_newtonian` | Python only | no | [page](packages/galerkin/non_newtonian.md#validation) |
-| Turbulence (RANS, Spalart-Allmaras) | 2D | steady | nonlinear | `rans` | Python only | no | [page](packages/galerkin/rans.md#validation) |
+| Turbulence (RANS, Spalart-Allmaras) (experimental) | 2D | steady | nonlinear | `rans` | Python only | no | [page](packages/galerkin/rans.md#validation) |
 | Two-phase flow with surface tension (level set) | 2D | transient | nonlinear | `level_set` | Python only | no | [page](packages/galerkin/level_set.md#validation) |
 | Darcy flow in porous media | 2D | steady, transient | linear | `porous_flow` | `flow.darcy2d`, `flow.darcy_transient2d` | yes | [page](packages/simcase/porous2d.md#validation) |
 | Fluid-structure interaction | 2D | steady | nonlinear | `fsi` | Python only | no | [page](packages/galerkin/fsi.md#validation) |
