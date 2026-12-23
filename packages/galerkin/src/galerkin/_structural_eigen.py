@@ -29,6 +29,8 @@ FIRST_RESIDUAL = 1e-6
 RESIDUAL = 1e-10
 #: part of a mode's strain energy in the stress jumps of linear tetrahedra above which a result warns: a frequency about 12 % too high
 LOCKING = 0.2
+#: the same part for a static answer: about how much too small its motion is, within 0.09 in 12 of the 13 cases it was chosen on
+STATIC_LOCKING = 0.1
 #: ... and the same part with Poisson's ratio at most ``CAPPED``, which keeps the pressure jumps of nearly incompressible solids
 PRESSURE_LOCKING, CAPPED = 0.5, 0.3
 
@@ -128,12 +130,15 @@ def warn_locking(mesh, displacement, youngs_modulus, poisson_ratio, stacklevel=3
         warnings.warn(f"linear tetrahedra are too stiff for this nearly incompressible body: the pressure jumps between elements, so {what}, by an "
                       "amount that cannot be told here, and more cells help little. Use a QuadraticMesh3D (solve_prestressed_modes_3d without a load "
                       "takes one); the rounding estimate does not contain this error", LockingWarning, stacklevel=stacklevel)
-    elif part > LOCKING:
-        what = (f"the static response to a load, so that motion is too small, by roughly {part:.0%}" if loads else
-                f"a mode, so its frequency is too high, by roughly {1 / np.sqrt(1 - min(part, 0.99)) - 1:.0%}")
-        warnings.warn(f"linear tetrahedra are too stiff for this body: stress jumps between elements hold {part:.0%} of the strain energy of {what}. "
-                      "Use a QuadraticMesh3D (solve_prestressed_modes_3d without a load takes one) or more cells across the thickness; the rounding "
-                      "estimate does not contain this error", LockingWarning, stacklevel=stacklevel)
+    elif loads and part > STATIC_LOCKING:
+        warnings.warn(f"linear tetrahedra are about {part:.0%} too stiff for this body: a load moves it too little by about that much (estimated from the "
+                      "stress jumps between elements). Use a QuadraticMesh3D, which removes this, or a finer mesh; the rounding estimate does not "
+                      "contain this error", LockingWarning, stacklevel=stacklevel)
+    elif not loads and part > LOCKING:
+        warnings.warn(f"linear tetrahedra are too stiff for this body: stress jumps between elements hold {part:.0%} of the strain energy of a mode, so its "
+                      f"frequency is too high, by roughly {1 / np.sqrt(1 - min(part, 0.99)) - 1:.0%}. Use a QuadraticMesh3D (solve_prestressed_modes_3d "
+                      "without a load takes one) or more cells across the thickness; the rounding estimate does not contain this error",
+                      LockingWarning, stacklevel=stacklevel)
 
 
 class Inseparable(ValueError):

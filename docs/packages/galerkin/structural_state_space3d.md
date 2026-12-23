@@ -71,7 +71,7 @@ the interfaces held. The static response is that of the full mesh.
 - A load or an output point that supports hold in its direction does nothing: a `NoEffectWarning` names it, and its error is 0.
 - The error of the mesh is not included. A `LockingWarning` tells when linear tetrahedra are much too stiff in the modes up to the
   limit or in the static response to an input, as in a rubber pad under a plate; use a `QuadraticMesh3D` for bending and for nearly incompressible bodies.
-  Smaller errors pass without a warning: a review found linear pads with a Poisson ratio of 0.45 to be 9–12 % too stiff.
+  For a static response it warns from about 10 % and says how much; for a mode from a frequency about 12 % too high. [Smaller errors pass](#linear-tetrahedra).
 
 ## Validation
 
@@ -110,8 +110,27 @@ Compared at equal fractions of each model's own first frequency (a comparison ch
 
 **Registered, not met:** a finer linear mesh of the pad, 20 × 50 × 50 cells at a Poisson ratio of 0.49 (about 164,000 components), was expected to give a
 `LockingWarning`. It gave none. The expectation was wrong: with that mesh the plate moves only 1.2 % less than with quadratic tetrahedra on 4 × 24 × 24 cells.
-With 4 × 16 × 16 linear cells it moves 11 % less, also without a warning; with 2 × 8 × 8 it moves 29 % less, with one. The large mesh was run once, outside the tests,
+With 4 × 16 × 16 linear cells it moves 11 % less, also without a warning (it gives one since the limit was lowered, see below); with 2 × 8 × 8 it moves 29 % less, with one. The large mesh was run once, outside the tests,
 without the error estimate, whose factors did not fit in 11 GB.
+
+### Linear tetrahedra
+
+"Too stiff" is the part of the motion that is missing against quadratic elements on the same mesh, for the worst load of the model. The warning estimates it from the stress jumps
+between elements and is given from 10 %. The pads are 10 × 100 × 100 mm; the numbers after the name are the Poisson ratio and the cells.
+
+| Case | Too stiff | Estimated | Warning |
+|---|---|---|---|
+| Rubber pad, 0.49, 2 × 8 × 8 | 49 % | 31 % | yes |
+| Rubber pad, 0.49, 4 × 16 × 16 | 24 % | 19 % | yes |
+| Rubber pad, 0.47, 4 × 16 × 16, held out | 12 % | 9 % | no |
+| Rubber pad, 0.45, 4 × 16 × 16 | 8 % | 6 % | no |
+| Rubber pad, 0.3, 4 × 16 × 16 | 2 % | 2 % | no |
+| Steel bar 100 × 20 × 10 mm, 4 / 8 cells through | 21 / 11 % | 20 / 11 % | yes |
+| Steel plate 200 × 200 × 10 mm, 2 / 4 cells through, held out | 60 / 53 % | 52 / 46 % | yes |
+| Steel L, 4 / 8 cells through, held out | 22 / 7 % | 21 / 7 % | yes / no |
+
+**Registered, not met:** every case that is 10 % or more too stiff was to warn, also those held out. The pad at 0.47 is 12 % too stiff and gives no warning, since the estimate is 9 %. In rubber
+the estimate is too low, by up to 40 %. The limit was not moved after this result.
 
 ### Very slender bodies
 

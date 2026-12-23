@@ -711,3 +711,39 @@ def test_r1_a_model_that_rounding_has_taken_over_is_refused(pad, given):
     else:
         with pytest.raises(ValueError, match=r"differ by .* times the largest responses \(tip\..* for tip\..* at .* Hz\).*stiffer support"):
             build()
+
+
+# ---- Static answers on linear tetrahedra: the warning starts at about 10 % ------------------------------------------
+
+def bracket(cells):
+    """An L of steel, arms of 60 mm, 10 mm thick and 20 mm wide, held at the end of one arm."""
+    grid = box_mesh(0.06, 0.02, 0.06, 6 * cells, cells, 6 * cells)
+    middle = grid.nodes[grid.tets].mean(axis=1)
+    used, tets = np.unique(grid.tets[(middle[:, 2] < 0.01) | (middle[:, 0] < 0.01)], return_inverse=True)
+    nodes, tets = grid.nodes[used], tets.reshape(-1, 4)
+    faces = Mesh3D(nodes, tets).outward_boundary_faces()
+    held, loaded = np.isclose(nodes[faces, 2], 0.06).all(axis=1), np.isclose(nodes[faces, 0], 0.06).all(axis=1)
+    return Mesh3D(nodes, tets, tagged_faces={"x0": faces[held], "x1": faces[loaded], "side": faces[~(held | loaded)]})
+
+
+def test_l1_l2_a_static_answer_that_is_a_tenth_too_stiff_warns():
+    """The limit was 20 %: a rubber pad 24 % too stiff passed in silence."""
+    found, said = pad((0.01, 0.1, 0.1), (4, 16, 16), 0.49, False, True)
+    assert len(said) == 1 and "about 19% too stiff" in said[0] and "QuadraticMesh3D, which removes this" in said[0]
+    # Held out when the limit was registered: 22 % too stiff in its static answer. The limit for modes is not this one.
+    mesh = bracket(4)
+
+    def stored(mesh):
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            model = reduce_structure_3d(mesh, rigid_interfaces={}, mode_count=2, youngs_modulus=2e11, poisson_ratio=0.3, mass_density=7850.0,
+                                        prescribed_displacement=clamp(mesh), inputs={"load": TractionInput("x1", direction=(0, 0, 1))},
+                                        outputs={"end": PointDisplacementOutput(position=(0.06, 0.01, 0.005), direction=(0, 0, 1))})
+        energy = np.sum((model.input_matrix[:, 0] / (2 * np.pi * model.natural_frequency)) ** 2)
+        return energy, [str(w.message) for w in caught if w.category is LockingWarning]
+
+    (linear, said), (quadratic, silent) = stored(mesh), stored(QuadraticMesh3D(mesh))
+    missing = 1 - linear / quadratic
+    assert 0.2 < missing < 0.24 and silent == [] and len(said) == 1
+    told = int(said[0].split("about ")[1].split("%")[0]) / 100
+    assert told == pytest.approx(missing, abs=0.02)
