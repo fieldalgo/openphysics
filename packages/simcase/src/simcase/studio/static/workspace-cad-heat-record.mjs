@@ -752,16 +752,28 @@ function structureValues(v,d,bodies,thermo,strains=false){
  * coupling history after the heat part when a loop ran, and, for thermo-elasticity, each interval's
  * thermoelastic heat and the fields and surface per saved time with `saved_s`.
  */
+/** The record's `solver` at order 2 (section 15.5): {preconditioner, iterations, factorized}, or null when the
+ * server's solve reported no path. Nothing was iterated when the preconditioner is null. */
+function solverPath(x){
+ if(x===null)return true;
+ return exactly(x,['preconditioner','iterations','factorized'])&&[null,'diagonal','amg'].includes(x.preconditioner)
+  &&Number.isSafeInteger(x.iterations)&&x.iterations>=0&&typeof x.factorized==='boolean'&&(x.preconditioner!==null||x.iterations===0);
+}
+
 export function isCadStructuralRecord(r){
  r=unmeasured(r);
  if(!isObject(r)||!isCadStructureType(r.result))return false;
- if(!exactly(r,[...TOP_STUDY,...V15_TOP.filter(k=>Object.hasOwn(r,k)),...(r.maps==='not kept'?[]:['field','surface'])])
-    ||typeof r.run!=='string'||!r.run)return false;
  const d=r.document;
  if(!isCadDocument(d)||![11,12,13,14,15,16].includes(d.version))return false;
  try{validateCadDocument(d,d.version);}catch{return false;}
  const study=d.studies.find(x=>x.id===r.study);
  if(!study||!['structural','thermo_structural'].includes(study.kind)||d.conditions.some(c=>c.unresolved.length))return false;
+ // version 16 section 15.5: a study at element_order 2 adds `solver` after `mesh`, the mesh's order and edge
+ // nodes, and the field's `quadratic_edges`; an order 1 record is unchanged to the bit
+ const order2=study.element_order===2;
+ if(!exactly(r,[...TOP_STUDY,...(order2?['solver']:[]),...V15_TOP.filter(k=>Object.hasOwn(r,k)),...(r.maps==='not kept'?[]:['field','surface'])])
+    ||typeof r.run!=='string'||!r.run)return false;
+ if(order2&&!solverPath(r.solver))return false;
  const thermal=study.kind==='thermo_structural';
  const source=thermal&&Object.hasOwn(study,'heat')?d.studies.find(x=>x.id===study.heat):null;
  const time=source?.time??null,joule=source?.kind==='joule';
@@ -784,6 +796,10 @@ export function isCadStructuralRecord(r){
     ||!Object.values(ver).every(x=>typeof x==='string'||Number.isSafeInteger(x)))return false;
  const m=r.mesh;
  if(!count(m?.nodes)||!count(m?.tetrahedra)||typeof r.mesh_key!=='string'||!/^[0-9a-f]{64}$/.test(r.mesh_key))return false;
+ // the edge nodes of the ten-node mesh (section 15.5): their count at order 2, neither key at order 1
+ if(order2?m.element_order!==2||!Number.isSafeInteger(m.quadratic_nodes)||m.quadratic_nodes<0
+    :Object.hasOwn(m,'element_order')||Object.hasOwn(m,'quadratic_nodes'))return false;
+ const edges=order2?m.quadratic_nodes:0;
  // a run on several meshes (version 15 section 10): its parts, the structure its own, and the fields that move
  const parts=[...(joule?['electric']:[]),...(thermal?['heat']:[]),'structure'];
  const meshes=recordMeshes(r,parts,'structure',[...(thermal?[['heat','structure']]:[]),...(thermoelastic?[['structure','heat']]:[]),
@@ -814,12 +830,14 @@ export function isCadStructuralRecord(r){
  // with several meshes the own field is version 14's, plus a heat source the own mesh receives
  const takes=meshes?received(meshes,meshes.own).filter(k=>k!=='temperature_k'):[];
  const fieldKeys=['nodes_m','tetrahedra','regions','region_names','boundary_faces',...(thermal?['temperature_k']:[]),
-  'displacement_m','von_mises_pa','principal_stress_pa',...(thermoelastic?['saved_s']:[]),...takes];
+  'displacement_m','von_mises_pa','principal_stress_pa',...(thermoelastic?['saved_s']:[]),...(order2?['quadratic_edges']:[]),...takes];
  if(!exactly(f,fieldKeys)||!count(nodes)||bytesOf(f.tetrahedra)!==tets*16||bytesOf(f.regions)!==tets*4
     ||JSON.stringify(f.region_names)!==JSON.stringify(bodies)||!isObject(f.boundary_faces))return false;
  const faces=Object.keys(f.boundary_faces);
  if(!faces.every(reference)||(hv&&!exactly(f.boundary_faces,Object.keys(hv.outward_w))))return false;
  for(const k of takes)if(bytesOf(f[k])!==tets*8)return false;
+ // edge node N + k sits between the two vertices of row k (galerkin's QuadraticMesh3D order)
+ if(order2&&(bytesOf(f.quadratic_edges)!==edges*8||!unpack(f.quadratic_edges,'u4').every(i=>i<nodes)))return false;
  // the heat (and electric) meshes: a transient heat part keeps its fields per saved time when coupled
  // thermo-elastically, and may keep them so otherwise
  const heatSaved=time?savedSteps(time.steps,time.save_every??1):null;
@@ -829,8 +847,10 @@ export function isCadStructuralRecord(r){
  if(saved&&(!list(f.saved_s,saved.length)||!saved.every((k,i)=>f.saved_s[i]===hv.times_s[k])))return false;
  const [temps,disp,vms,prins]=['temperature_k','displacement_m','von_mises_pa','principal_stress_pa'].map(fields);
  if(!disp||!vms||!prins||(thermal&&!temps))return false;
- if(thermal&&!temps.every(x=>bytesOf(x)===nodes*8))return false;
- if(!disp.every(x=>bytesOf(x)===nodes*24)||!vms.every(x=>bytesOf(x)===tets*8)||!prins.every(x=>bytesOf(x)===tets*24))return false;
+ // the displacement and the load temperature hold every node of the ten-node mesh at order 2: N, then E
+ const all=nodes+edges;
+ if(thermal&&!temps.every(x=>bytesOf(x)===all*8))return false;
+ if(!disp.every(x=>bytesOf(x)===all*24)||!vms.every(x=>bytesOf(x)===tets*8)||!prins.every(x=>bytesOf(x)===tets*24))return false;
  for(let s=0;s<disp.length;s++){
   const vm=unpack(vms[s],'f8'),principal=unpack(prins[s],'f8');
   if(!vm.every(x=>finite(x)&&x>=0)||!principal.every(finite))return false;
