@@ -101,6 +101,27 @@ def test_the_three_keys_are_read_back_as_written(tools):
     assert ordered(read) == ordered(doc)
 
 
+def test_unplaced_is_written_last_after_name_and_appearance(tools):
+    """Both readers take an import with every optional key in the writers' order: surfaces, accept, name,
+    appearance, then unplaced (section 4.2.3), and give it back in that order."""
+    doc = assembly()
+    imp = doc["parts"][0]["commands"][0]
+    del imp["unplaced"]
+    imp.update(surfaces="analytic", accept="kernel_check", name="box", appearance={"color": [0.5, 0.25, 1.0]},
+               unplaced=True)
+    read = answers(doc)
+    assert list(read["parts"][0]["commands"][0]) == ["op", "id", "file", "body", "item", "occurrence", "surfaces",
+                                                      "accept", "name", "appearance", "unplaced"]
+    # given before name and appearance, the worker writes it last
+    moved = copy.deepcopy(doc)
+    m = moved["parts"][0]["commands"][0]
+    moved["parts"][0]["commands"][0] = {k: m[k] for k in ["op", "id", "file", "body", "item", "occurrence", "unplaced",
+                                                          "surfaces", "accept", "name", "appearance"]}
+    out = cad_replay.upgrade(moved)
+    assert out["ok"], out
+    assert list(out["document"]["parts"][0]["commands"][0])[-1] == "unplaced"
+
+
 def test_the_writers_put_an_assembly_s_files_after_next_id(tools):
     doc = assembly()
     # given out of place, the worker writes the key after next_id
