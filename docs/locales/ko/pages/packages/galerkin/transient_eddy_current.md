@@ -63,7 +63,7 @@ curl((1/mu) curl(A e_phi)) + sigma dA/dt e_phi = J_s(t) e_phi.
 ### 시간 격자
 
 걸음이 고정된 풀이들은 격자 판정을 함께 씁니다. 이 풀이와 [3D](transient_eddy_current_3d.md),
-[회전기](rotating_machine.md), [회로](circuit_eddy_current.md), [등위 집합](level_set.md), 과도
+[회전기](rotating_machine.md), [회로](circuit_eddy_current.md), [등위 집합](level_set.md), [고체 동역학](fsi.md), 과도
 Navier–Stokes([2D](transient_navier_stokes.md), [3D](transient_navier_stokes3d.md)) 풀이입니다. 걸음들이 첫 걸음의 1e-12까지
 같으면 균일합니다. `numpy.linspace`나 `numpy.arange`로 만든 긴 격자는 약 8,000걸음부터 시각의 반올림만으로 이를 벗어납니다.
 이때는 모든 걸음이 평균 걸음에서 `4 eps max|t|` 이내이고 걸음의 1e-9 이내이면 받습니다. 쓰는 걸음은 `time[1] - time[0]`입니다.
