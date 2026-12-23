@@ -457,11 +457,11 @@ try {
       && JSON.stringify(ml.filled) === '["SiO2","1.38"]'
       && ml.lines[0] === 'Thermal conductivity 1.38 W/(m·K), stated at 300 K · source: handbook value, 300 K'
       && ml.lines.some(l => l === "Young's modulus 72000000000 Pa, no temperature stated · source: handbook value")
-      && ml.status === 'Not in physmat, left unset: electrical conductivity.'
+      && ml.status === "Not in physmat, left unset: electrical conductivity. Type them in this material's row under Materials after Add material."
       && ml.label?.en === 'Add material SiO2'
       && JSON.stringify(ml.added) === JSON.stringify({id: ml.added?.id, name: 'SiO2', thermal_conductivity: 1.38, density: 2203, specific_heat: 740, young_modulus: 72e9, poisson_ratio: 0.17, thermal_expansion: 5.5e-7})
       && ml.al.k === '229.5193857788989' && /^Thermal conductivity 229\.519 W\/\(m·K\), at 600 K, from physmat's temperature law · source: J\. G\. Hust and A\. B\. Lankford/.test(ml.al.lines[0])
-      && /Not in physmat, left unset: specific heat, Young's modulus, Poisson's ratio, thermal expansion coefficient\./.test(ml.al.status)
+      && /^Not in physmat, left unset: specific heat, Young's modulus, Poisson's ratio, thermal expansion coefficient\. Type them in this material's row under Materials after Add material; a structural study needs Young's modulus and Poisson's ratio\./.test(ml.al.status)
       && ml.kept.temperature === '600' && ml.kept.chosen === 'physmat:Al', ml);
   }
 
