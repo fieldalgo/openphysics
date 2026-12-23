@@ -33,12 +33,13 @@ The summary starts with `stability`:
 | Key | Meaning |
 |---|---|
 | `usable_limit` | the voltage up to which the solid is stable, with its `travel` and `reason` |
-| `usable_limit.reason` | `pull_in`: the voltage has its maximum there. `another_mode_before_the_voltage_maximum`: something else gives way first, usually surface ripples of a soft, thick layer |
+| `usable_limit.reason` | `pull_in`: the voltage has its maximum there. `another_mode_before_the_voltage_maximum`: something else gives way first, such as surface ripples of a soft, thick layer or a plate that tilts on its post |
 | `voltage_maximum` | the largest voltage on the curve. **It is not a safe limit unless `reason` is `pull_in`**; only then is it also given as `pull_in_electric_potential` |
 | `usable_limit_over_voltage_maximum`, `stable_up_to_the_voltage_maximum` | how far the two are apart |
 | `limited_by` | the engine's finer reason: `pull_in`, `resolved_motions` or `short_waves` |
 | `limit_of_all_mesh_motions` | the limit when single-element motions count too, and its ratio to `usable_limit`: how wrong this mesh is for short ripples |
 | `surface_edge_count`, `surface_edges_near_corners`, `ripples_note` | what the ripple limit leaves out, or that it judged no edge at all: points near corners; no independent reference for nonuniform states |
+| `symmetry_note` | with a `sliding_boundary`: "stable" means stable within that symmetry. **Motions without it, such as tilting, are not judged and may come at a lower voltage**; check the whole structure. Otherwise null |
 | `curve_end` | where the search ended. `reason` is `maximum_travel`, or `solver_stopped` with the message in `detail` when the solver could not go on after the limit had been found. When no limit was found up to `maximum_travel`, `usable_limit` is null, never a large number; a solver that stops before any limit is an error |
 | `located_within_travel`, `mesh_error`, `gap_element_layers`, `solid_element_layers`, `surface_element_edge_over_gap`, `mesh_note` | how far the limit is known, see below |
 
@@ -107,7 +108,7 @@ The summary gains `vibration` (`unbiased_natural_frequencies` at zero voltage an
 - **`ground`**: boundary names of the grounded electrode; they border the gap only.
 - **`prescribed_displacement`**: supports, `{boundary: {"x": "0 um", "y": "0 um"}}`, zero only. On a side that borders both,
   only the solid's part is held. Together they must stop every rigid motion.
-- **`sliding_boundary`**: straight gap walls along which the gap's mesh slides, as on the side of a periodic cell. Other gap
+- **`sliding_boundary`**: straight gap walls along which the gap's mesh slides, as on the side of a periodic cell or at a plane of symmetry (see `symmetry_note`). Other gap
   walls are insulated and stay in place (`I-DEFAULT-BOUNDARY`).
 - **`prescribed_electric_potential`** (optional): one voltage or `{"unit": "V", "values": [..]}`, >= 0, increasing.
 - **`maximum_travel`** (0.6): the curve ends when the surface has moved this fraction of the gap; a voltage maximum found

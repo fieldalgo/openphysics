@@ -855,6 +855,18 @@ workflow and fails when this page and the documentation disagree in either direc
 
 ### [electrostatic_actuation.md](../packages/galerkin/electrostatic_actuation.md)
 
+- **Item** ([Motions of the body](../packages/galerkin/electrostatic_actuation.md#motions-of-the-body)): Check: G1, change of the limit when the elements are halved; Registered: ≤ 2 %; Measured: post 2 wide 0.5 %, 3 wide 0.8 %, 1 wide 4.9 % (1.7 % on the next mesh); Verdict: **registered, not met**
+  - **Cause:** not documented
+  - **Next action:** not documented
+  - **Impact:** Electrostatic actuation and pull-in (2D): not established: "change of the limit when the elements are halved"
+- **Item** ([Motions of the body](../packages/galerkin/electrostatic_actuation.md#motions-of-the-body)): Check: H2, their limit on the coarse mesh against that with the elements halved; Registered: at most 5 % higher; Measured: at most 2.7 %, but 5.2 % for a plate between two thin beams (5.0 % in the 3D engine too); Verdict: **registered, not met**
+  - **Cause:** not documented
+  - **Next action:** not documented
+  - **Impact:** Electrostatic actuation and pull-in (2D): not established: "their limit on the coarse mesh against that with the elements halved"
+- **Item** ([Motions of the body](../packages/galerkin/electrostatic_actuation.md#motions-of-the-body)): Check: H3, two plates over one ground against the weaker one alone; Registered: 1 %; Measured: +6.5 and +8.4 %; Verdict: **registered, not met**
+  - **Cause:** "alone, with more air on one side, it leans from the start"
+  - **Next action:** not documented
+  - **Impact:** Electrostatic actuation and pull-in (2D): not established: "two plates over one ground against the weaker one alone"
 - **Item** ([The ripple limit](../packages/galerkin/electrostatic_actuation.md#the-ripple-limit)): Check: R8, added time of a run, clamped beam and g = H layer; Registered: ≤ 10 %; Measured: beams 3 to 11 %, layer 8 to 20 %, by run; Verdict: **registered, not met**
   - **Cause:** "a rippling layer takes longer because the limit over all motions of the mesh is located as well"
   - **Next action:** "No change is planned: seeing both limits is worth the time."
