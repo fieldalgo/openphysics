@@ -998,9 +998,11 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # Seven warnings and I-FIRST-DAMAGE-AT-HOLE of mechanics.laminate_damage2d: 174, 88 and 29 until then.
     # W-MHD-HARTMANN-LAYER, W-MHD-SIDE-LAYER, W-MHD-TURBULENT, W-MHD-WALL and W-MHD-ENGINE of flow.mhd_duct2d and
     # flow.mhd2d: 182 and 95 until then.
-    assert len(codes) == 187
+    # W-POROUS-RANGE, W-POROUS-MESH and W-ABSORPTION-PLANE-WAVE of porous absorbers in acoustic documents: 164 and 78
+    # until then.
+    assert len(codes) == 190
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 57
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 100
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 103
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 30
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
@@ -1408,7 +1410,8 @@ THERMOVISCOUS_OUTPUT_ONLY = {"thermal_dissipation": "W", "thermal_dissipation_pe
 POROUS_MENUS = {"airflow_resistivity": ("Pa s/m^2", "kPa s/m^2"), "tortuosity": BARE,
                 "viscous_characteristic_length": ("um", "mm", "m"), "thermal_characteristic_length": ("um", "mm", "m"),
                 "static_thermal_permeability": ("m^2",), "frame_mass_density": ("kg/m^3", "g/cm^3")}
-POROUS_OUTPUT_ONLY = {"porous_dissipation": "W", "porous_dissipation_per_depth": "W/m"}
+POROUS_OUTPUT_ONLY = {"porous_dissipation": "W", "porous_dissipation_per_depth": "W/m",
+                      "sound_absorption_coefficient": "1"}
 # The registry addition of galerkin.adaptive: the node limit and marking fraction of the adaptive loop, and the
 # per-solve record and estimate it returns (output only).
 ADAPTIVE_MENUS = {"node_count_limit": ("1",), "marking_fraction": ("1",)}
@@ -2686,12 +2689,14 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     for name in ("prandtl_number", "sutherland_temperature"):
         assert units.quantity(name).places == ("api",), name
     assert units.quantity("prandtl_number").unit == "1" and units.quantity("sutherland_temperature").unit == "K"
-    # galerkin.porous_acoustics adds six material parameters (material, api) and two results: 772 and 1027 until then.
-    for name in POROUS_MENUS:
-        assert units.quantity(name).places == ("material", "api"), name
+    # galerkin.porous_acoustics adds six material parameters and two results, simcase its
+    # documents' sound_absorption_coefficient (a result) and the material and result places of porosity: 772 and 1027 until then.
+    for name in POROUS_MENUS:                            # a result place too: a 3D summary echoes the materials
+        assert units.quantity(name).places == ("material", "api", "result"), name
+    assert units.quantity("porosity").places == ("material", "document", "api", "result")
     for name in POROUS_OUTPUT_ONLY:
         assert units.quantity(name).places == ("result",), name
-    assert len(units._ENTRIES) == 806 and len(names) == 1062
+    assert len(units._ENTRIES) == 807 and len(names) == 1063
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal
