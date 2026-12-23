@@ -416,8 +416,10 @@ For a version 6 document the inspector adds these sections under the face list. 
   so a heat flux or pressure given per area, a convection's area and a heat source given per volume come out smaller
   in total than asked. Where a run's meshed amount differs from the asked one by more than 1 %, Results says so under
   the run, for example *bc2 (heat flux): 0.2828 W of the 0.3142 W asked went in: round faces are meshed as polygons.*
-  It also covers a convection's meshed area, a pressure's force on plane faces and a body's generated heat. Amounts
-  within 1 %, and faces a touching body covers by an unknown part, say nothing. The amounts come with a finished run.
+  It also covers a convection's meshed area, a pressure's force on plane faces and a body's generated heat. More can go
+  in than asked: a hole's round edge is meshed as a polygon inside its circle, so the face around a hole, or a body
+  with holes, can come out larger, and the line then says *more than … asked* and why. Amounts within 1 %, and faces a
+  touching body covers by an unknown part, say nothing. The amounts come with a finished run.
   A run opened from a session file asks the server once (`POST /api/model3d/cad/amounts`). Study runs show the same
   lines.
 
