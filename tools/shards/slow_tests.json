@@ -1,5 +1,5 @@
 {
- "source": "Validate packages runs 51015250251, 51037771451 and 51088430322 (main, source parts); fast tier: run 51239026123 and local runs of the files whose shared solves moved; runs 51256857334; runs 51250790722, 51256857334; runs 51269096152; local run of the semiconductor 2D page files, 2026-12-23, one thread; local run of the compressible flow files, 2026-12-23, one thread; local run of the compressible flow boundary file, 2026-12-23, one thread; the compressible flow default selection, 2026-12-23, one thread (rows moved to bring it under 60 s); the viscous compressible flow file, 2026-12-23, one thread; the viscous compressible flow file after the review cases were merged into one test, 2026-12-23, one thread, Haswell and SkylakeX (the longer kept); the compressible flow velocity inlet file, 2026-12-23, one thread, Haswell and SkylakeX (the longer kept)",
+ "source": "Validate packages runs 51015250251, 51037771451 and 51088430322 (main, source parts); fast tier: run 51239026123 and local runs of the files whose shared solves moved; runs 51256857334; runs 51250790722, 51256857334; runs 51269096152; local run of the semiconductor 2D page files, 2026-12-23, one thread; local run of the compressible flow files, 2026-12-23, one thread; local run of the compressible flow boundary file, 2026-12-23, one thread; the compressible flow default selection, 2026-12-23, one thread (rows moved to bring it under 60 s); the viscous compressible flow file, 2026-12-23, one thread; the viscous compressible flow file after the review cases were merged into one test, 2026-12-23, one thread, Haswell and SkylakeX (the longer kept); the compressible flow velocity inlet file, 2026-12-23, one thread, Haswell and SkylakeX (the longer kept); the held-shock test with the two rows found in review, 2026-12-23, one thread, Haswell and SkylakeX beside a cylinder run and each other (the longer kept)",
  "limit_seconds": 30.0,
  "tests": {
   "tests/galerkin/test_acoustics3d.py::test_c_pulsating_sphere[2-10.0]": 136.6,
@@ -72,7 +72,7 @@
   "tests/galerkin/test_cavity_mesh.py::test_m2_extruded_mesh_and_box_route_approach_each_other_under_refinement": 33.8,
   "tests/galerkin/test_cavity_mesh_slab_refinement.py::test_m3_dielectric_slab_layer_matches_the_box_solver_on_refinement": 31.4,
   "tests/galerkin/test_chaboche_plasticity3d.py::test_c3_registered_step_convergence[cycle]": 47.3,
-  "tests/galerkin/test_compressible_flow_boundaries.py::test_a_shock_held_at_the_exit_is_warned_and_a_stop_at_the_inlet_says_why": 31.7,
+  "tests/galerkin/test_compressible_flow_boundaries.py::test_a_shock_held_at_the_exit_is_warned_and_a_stop_at_the_inlet_says_why": 81.9,
   "tests/galerkin/test_compressible_flow_boundaries.py::test_a_shock_that_moves_or_a_supersonic_exit_is_not_warned": 39.1,
   "tests/galerkin/test_compressible_flow_boundaries.py::test_back_pressure_just_above_the_normal_shock_moves_the_shock_upstream": 33.2,
   "tests/galerkin/test_compressible_flow_boundaries.py::test_nozzle_started_supersonic_takes_the_shock_its_back_pressure_needs": 121.3,
