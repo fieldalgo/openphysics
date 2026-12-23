@@ -135,14 +135,14 @@ interface elements:
 | `mean_damage` | (S, E) | 1 | their mean, the damage of the element |
 | `delaminated_length` | (S,) | m | interface length with damage 1 (the initial damage included) |
 | `process_zone_length` | (S,) | m | interface length with 0 < damage < 1 |
-| `dissipated_energy_per_depth` | (S,) | J/m | ∫ (K λ²/2) dd along each point's loading branch, exact at the substep's mode mixity |
+| `dissipated_energy_per_depth` | (S,) | J/m | ∫ (K λ²/2) dd along each point's loading branch: the mean of the exact integrals at the mode mixity where its damage last grew and at the end of the substep |
 | `external_work_per_depth` | (S,) | J/m | trapezoidal ∫ P d(f · u) over all substeps |
 | `strain_energy_per_depth` | (S,) | J/m | bulk energy plus elastic interface energy |
 | `iteration_count`, `substep_count`, `dissipation_control_substep_count` | (S,) | 1 | Newton iterations and substeps of the step |
 | `displacement` | (N, 2) | m | last step |
 | `interface_separation`, `interface_traction` | (E, 2, 2) | m, Pa | last step, [sliding, opening] at the two points |
 
-A fully damaged point has dissipated exactly G_c(B) times its length, so the dissipated
+At a constant mode mixity B a fully damaged point has dissipated exactly G_c(B) times its length, so the dissipated
 energy divided by the toughness counts new crack length plus the partly spent process zone;
 external work minus strain energy equals it within the trapezoidal error of the work.
 
@@ -260,6 +260,31 @@ What the numbers say:
 - Corrected beam theory is reported only: the DCB compliance is 8.1 % below it and P_max 4.3 % below
   (the continuum itself is 6.5 % and +2.3 % from it, see the references above).
 
+### Dissipated energy in mixed mode
+
+Until 2026-12-23 each substep was integrated at the mode mixity of its end alone. Where the mixity changes while the
+damage grows, that is a first-order error and the dissipated energy came out low. The mean of the mixity where the
+point's damage last grew and that of the end replaces it (post hoc: the form was chosen after the defects of the first two
+rows had been seen). Nothing in the solution uses this energy: force, damage, displacement and every other field
+are bit-identical in all the runs below. D is the final dissipated energy (J/m); the defect is external work minus strain
+and dissipated energy at the last step, in % of D. DCB 30 mm long, n_t = 4, to 0.85 mm.
+
+| Run | Load step | D before → after | Defect before → after |
+|---|---|---|---|
+| Upper arm loaded, both controlled | 10 / 5 / 2.5 µm | 4.9594 / 4.9937 / 5.0134 → 5.0403 / 5.0371 / 5.0363 | 1.53 / 0.82 / 0.45 → −0.100 / −0.043 / −0.008 |
+| Upper arm loaded and controlled | 10 / 5 / 2.5 µm | 4.6070 / 4.6491 / 4.6693 → 4.7370 / 4.7262 / 4.7241 | 2.59 / 1.60 / 1.17 → −0.222 / −0.054 / −0.007 |
+| The same, n_t = 8 | 10 µm | 4.2887 → 4.4120 | 2.44 → −0.42 |
+| Both arms loaded and controlled | 10 / 5 µm | 3.61931 / 3.61931 → 3.61932 / 3.61932 | 0.018 / 0.104 → 0.018 / 0.104 |
+| ENF, n_t = 4, to 1.8 × the critical sliding | 1/50 of it | 12.17666 → 12.17650 | −0.103 → −0.101 |
+| Reload to 1.05 δ₁, 1 / 2 / 4 / 8 steps, DCB | | 3.97530 → 3.97531 | 0.058 / 0.020 / 0.039 / 0.049 → 0.058 / 0.020 / 0.039 / 0.049 |
+| The same, ENF | | 10.32349 → 10.32333 | 0.078 / 0.115 / 0.127 / 0.110 → 0.077 / 0.113 / 0.125 / 0.108 |
+| Registered DCB, n_t = 16 (E2 unchanged, −0.22 %) | 5 µm | 5.7927329 → 5.7927332 | E1 1.03e-4 of D → 1.03e-4 |
+| Registered ENF, n_t = 16 (E2 unchanged, −0.23 %) | registered | 8.358188 → 8.358183 | E1 6.5e-5 of D → 6.5e-5 |
+
+With a law that does not depend on the mixity (S = N, G_IIc = G_Ic) the old form leaves 0.08 % in the first two
+rows' runs (10 µm), so the mixity is what it lost. The mixity of the previous substep would not do in place of the one where the
+damage last grew: after an unloading it belongs to a closed point.
+
 ## Limits
 
 - 2D, P1 triangles, plane strain or plane stress, isotropic linear elastic regions.
@@ -275,15 +300,18 @@ What the numbers say:
   thermal or moisture loads, no fatigue.
 - The dissipation-controlled fallback follows a snap-back of the controlled displacement;
   a turning point of the dissipation itself is not followed.
+- The dissipation-controlled fallback can leave the path without an error: its constraint also holds after an elastic
+  unloading to near zero, and a state past the step's target can be unloaded back to it. In a 30 mm DCB (n_t = 8) with the upper
+  arm loaded and controlled in 5 µm steps, the force is up to 18.5 % too low between 555 and 610 µm and right again from 650 µm; in 10 µm
+  steps it is not. External work minus strain and dissipated energy is then −56 % of the dissipated energy: check that
+  balance when `dissipation_control_substep_count` is not zero.
 - Supports are homogeneous; the load enters only through the load pattern.
 - `external_work_per_depth` is a trapezoidal sum over the substeps, so one large step that both reloads and adds
   damage makes it wrong: from zero to 1.05 times the largest earlier displacement in one step, by 2.0 % to 5.6 %
   of the dissipated energy in the runs below; from 0.3 times, by up to 8.2 %. The force, damage and dissipated energy are
   not affected. Put a step at the earlier maximum when you need the work: the balance then closes within 0.13 % in those runs.
-- `dissipated_energy_per_depth` takes each substep at the mode mixity of its end, so it is low where the mixity
-  changes while the damage grows. A 30 mm DCB (n_t = 4) with only the upper arm loaded, in steps of 10, 5 and
-  2.5 µm to 0.85 mm, leaves external work minus strain and dissipated energy at 1.5, 0.8 and 0.4 % of the dissipated energy
-  when both arms are controlled, and 2.6, 1.6 and 1.2 % when the upper one is. Use smaller steps in mixed mode.
+- `dissipated_energy_per_depth` averages two mode mixities per substep, so where the mixity changes while the damage
+  grows it keeps an error that falls with the load step ([measured](#dissipated-energy-in-mixed-mode)).
 - The first reload step from zero is slow, since every smaller plain step is tried first.
 - The closing band leaves a small force at zero load after unloading (1e-4 of the peak in the study).
 - NumPy values only (no JAX or PyTorch derivatives).
