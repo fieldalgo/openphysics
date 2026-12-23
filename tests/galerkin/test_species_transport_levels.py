@@ -212,3 +212,21 @@ def test_a_second_order_reactant_fed_only_by_a_flux_starts_above_zero(nx):
     nodes = mesh.nodes[:, 0]
     error = np.max(np.abs(result.concentration["A"] - ref.sol(nodes)[0]))
     assert error <= 2e-3, error
+
+
+# ---- independent review, 2026-12-23, item 10: output times below zero ---------------------------------------------
+
+@pytest.mark.parametrize("stepping", ["fixed", "adaptive"])
+def test_negative_output_times_end_and_match_the_shifted_run(stepping):
+    """time = [-1, -0.5, 0, 0.5] never ended (target * (1 - 1e-14) is above a negative target). The run now ends and
+    equals the same run shifted to [0, 0.5, 1, 1.5] (the problem does not depend on time)."""
+    kwargs = dict(species=species("A"), reactions=[st.MassActionReaction(stoichiometry={"A": -1},
+                                                                         forward_rate_constant=1.0)],
+                  prescribed_concentration={"left": {"A": 1.0}}, initial_concentration={"A": 0.0},
+                  time_stepping=stepping)
+    mesh = strip(0.01, 0.002, 4, 1)
+    negative = st.solve_species_transport(mesh, time=[-1.0, -0.5, 0.0, 0.5], **kwargs)
+    shifted = st.solve_species_transport(mesh, time=[0.0, 0.5, 1.0, 1.5], **kwargs)
+    assert negative.accepted_steps == shifted.accepted_steps
+    for a, b in zip(negative.states, shifted.states):
+        assert np.allclose(a.concentration["A"], b.concentration["A"], rtol=1e-12, atol=1e-14)
