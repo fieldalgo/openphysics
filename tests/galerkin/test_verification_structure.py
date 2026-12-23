@@ -10,6 +10,7 @@ import numpy as np
 import pytest
 
 import verification_assembled_beam as assembled_beam
+import verification_cohesive_beam as cohesive_beam
 import verification_curved_beam as curved_beam
 import verification_deep_beam_vibration as deep_beam_vibration
 import verification_double_cross as double_cross
@@ -17,12 +18,15 @@ import verification_fibre_composite as fibre_composite
 import verification_incompressible_cylinder as incompressible_cylinder
 import verification_l_bracket as l_bracket
 import verification_laminated_strip as laminated_strip
+import verification_long_cylinder_buckling as long_cylinder
+import verification_panel_with_hole as panel_with_hole
 import verification_plate_cracks as plate_cracks
 import verification_plate_modes as plate_modes
 import verification_random_beam as random_beam
 import verification_rotating_blade as rotating_blade
 import verification_skew_plate as skew_plate
 import verification_spectrum_beam as spectrum_beam
+import verification_spinning_disc as spinning_disc
 import verification_strip_footing as strip_footing
 import verification_tension_shear_path as tension_shear_path
 import verification_tensioned_bar as tensioned_bar
@@ -235,3 +239,35 @@ def test_fibre_composite_short_ladder():
     print("fibre composite:", values)
     for name, (published, _) in fibre_composite.REFERENCE.items():
         assert abs(values[-1][name]/published - 1) <= 0.03, name
+
+
+def test_spinning_disc_short_ladder():
+    """Dugdale's critical speed as quoted, 2650 rpm: 5 % with 8 x 48 cells. The coarsest mesh is far too stiff (24 %)."""
+    values = spinning_disc.solve(spinning_disc.CI_LADDER[-1])
+    print("spinning disc:", values)
+    assert abs(values["critical speed"]/2650 - 1) <= 0.05
+
+
+def test_panel_with_hole_short_ladder():
+    """The shortened panel against Abaqus S9R5 on eight rings: force 3 %, buckling loads 13 % (they rise with the mesh). The bounds registered
+    for the full ladder and their verdicts are in the documentation; that of the second load is not met."""
+    values = panel_with_hole.solve(panel_with_hole.CI_LADDER[-1])
+    print("panel with a hole:", values)
+    for name, (published, _) in panel_with_hole.REFERENCE.items():
+        assert abs(values[name]/published - 1) <= (0.03 if name.startswith("force") else 0.13), name
+
+
+def test_long_cylinder_short_ladder():
+    """Timoshenko and Gere's critical stress as tabulated, 0.281 GPa with four waves around and one half-wave: 3 % on 16 cells."""
+    values = long_cylinder.solve(long_cylinder.CI_LADDER[0])
+    print("long cylinder:", values)
+    assert abs(values["critical stress"]/0.281 - 1) <= 0.03
+    assert (values["waves around"], values["half-waves along"]) == (4, 1)
+
+
+def test_cohesive_beam_short_ladder():
+    """Code_Aster's forces on the peeled beam at six openings: 4 % with elements of 1 mm."""
+    values = cohesive_beam.solve(cohesive_beam.CI_LADDER[0])
+    print("peeled beam:", values)
+    for name, (reference, _) in cohesive_beam.REFERENCE.items():
+        assert abs(values[name]/reference - 1) <= 0.04, name
