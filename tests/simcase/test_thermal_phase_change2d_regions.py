@@ -700,6 +700,23 @@ def test_a_flux_or_convection_on_edges_held_at_a_temperature_under_another_name_
     assert "shares mesh edges with the prescribed-temperature boundary 'heater'" in text, text
 
 
+def test_neighbouring_walls_stepped_with_the_same_array_run_and_different_arrays_are_refused():
+    """A block in a bath: all four sides stepped from the start to 298 K share their corner nodes; equal value lists
+    agree there (review: refused as "another temperature"). Two different lists at a corner are still refused."""
+    doc = small()
+    del doc["physics"]["pc"]["inward_heat_flux"]
+    step = {"unit": "K", "values": [295, 298, 298, 298, 298]}
+    doc["physics"]["pc"]["prescribed_temperature"] = {side: copy.deepcopy(step)
+                                                      for side in ("left", "right", "bottom", "top")}
+    r = run(Document.from_dict(doc), verbose=False)
+    T = r.arrays()["temperature"]
+    corner = int(np.argmin(np.sum(np.asarray(r.mesh.nodes) ** 2, axis=1)))       # the (0, 0) corner
+    assert T[0, corner] == 295.0 and np.all(T[1:, corner] == 298.0)
+    doc["physics"]["pc"]["prescribed_temperature"]["bottom"] = {"unit": "K", "values": [295, 297, 297, 297, 297]}
+    (code, where), text = _run_refused(doc)
+    assert where.startswith(f"{PC}.prescribed_temperature.") and "already carries another temperature" in text, text
+
+
 # ---- K7: the shipped example -----------------------------------------------------------------------------------------
 
 def test_k7_the_shipped_example_runs_in_under_60_s_and_melts_monotonically(record_property):

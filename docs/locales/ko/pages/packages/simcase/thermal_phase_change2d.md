@@ -179,7 +179,7 @@ galerkin은 이제 이 항을 변마다 계산하고, 한 걸음 실행은 두 O
 | `materials.<m>` | **상변화 기록**(직사각형 형식과 같은 `phase_change`와 `source`. k는 상마다 상수 하나이며, 상별 k 표는 거부) 또는 **비활성 기록**(`thermal_conductivity`와 `volumetric_heat_capacity`). 비활성 k는 `temperature_table`일 수 있습니다: 엔진이 이를 정확히 적분하고 표 밖의 온도는 거부합니다. 두 형식을 모두 가진 기록이나 c가 없는 비활성 기록은 거부합니다. |
 | `physics.<n>.material` | 거부: 영역의 재료는 geometry에서 옵니다. 이 키와 구성 요소의 `background.material` 두 곳에서 거부합니다. |
 | `physics.<n>.initial_temperature` | 균일, 또는 영역마다 값 하나: `{"background": ..., "<feature 이름>": ...}`, 모든 영역을 밝힘. |
-| `physics.<n>.prescribed_temperature` | 바깥 경계 이름(영역의 변, `outer` 같은 바깥 태그, 바깥 selection)에: 상수, 또는 연구 시각마다 값 하나. |
+| `physics.<n>.prescribed_temperature` | 바깥 경계 이름(영역의 변, `outer` 같은 바깥 태그, 바깥 selection)에: 상수, 또는 연구 시각마다 값 하나. 이런 경계 둘에 걸친 절점(모서리, 한 변과 그 변의 selection)은 두 값이 모든 연구 시각에 같으면 그 값을 받고, 다르면 문서를 거부합니다(*already carries another temperature*). |
 | `physics.<n>.inward_heat_flux`, `convection` | 바깥 경계 이름에 상수. |
 | `physics.<n>.heat_source_density` | 영역 전체에 상수 하나. 영역별 값은 거부합니다. |
 | `physics.<n>.mass` | `"lumped"`(기본) 또는 `"consistent"`. 영역이 공유하는 절점이 잠열을 가진 영역에 속하면 consistent 질량은 `physics.<n>.mass`에서 엔진의 이유와 함께 거부합니다. |
