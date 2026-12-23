@@ -55,6 +55,8 @@ ENERGY_BALANCE_LIMIT = heat2d.ENERGY_BALANCE_LIMIT
 LIBRARY_TEMPERATURE_NOTE = 1.0
 #: fluid properties a document may give as a physmat temperature table, evaluated at T_ref
 TABLE_KEYS = ("mass_density", "dynamic_viscosity", "specific_heat_capacity")
+#: fluid keys that a solid (no dynamic_viscosity) does not read here; they are noted (I-UNUSED-PROPERTY)
+SOLID_NOTE_KEYS = ("mass_density", "specific_heat_capacity", "volumetric_heat_capacity")
 
 LIMITS = ("constant properties at the reference temperature, laminar, steady, Boussinesq buoyancy, planar 2d "
           "(thermal.buoyant2d solves the flow and the heat together)")
@@ -238,6 +240,12 @@ def validate(doc) -> None:
                           f"{_ideal_gas_hint(t_ref)}", f"materials.{m}.{BETA_KEY}", "E-CONTRACT")
     for m in used:
         if m not in fluids:
+            rec = doc.si["materials"].get(m) or {}
+            if BETA_KEY in rec:     # a gas whose viscosity was left out would be solved as a solid
+                at = f"materials.{m}.dynamic_viscosity"
+                common.refuse(f"{at}: {m!r} gives {BETA_KEY} but no dynamic_viscosity; without it {m!r} is a solid "
+                              f"here (conduction only, no flow). Give dynamic_viscosity to make it a fluid, or drop "
+                              f"{BETA_KEY} from a solid", at, "E-PROPERTY-MISSING")
             heat2d._constant(doc, m, "thermal_conductivity", TYPE)
     material_values(doc, used, set(fluids), t_ref)            # refuses a table outside its range
     region_source_03(p, names, path)
@@ -550,6 +558,15 @@ class BuoyantRunResult(heat2d.ConjugateRunResult):
                     notes.append(Diagnostic("I-LIBRARY-TEMPERATURE", f"materials.{m}",
                                             f"{key} of {m} is physmat's constant at {at:g} K, not at "
                                             f"reference_temperature {float(p['reference_temperature']):g} K"))
+        prep = self.prepared
+        for m in dict.fromkeys(prep.region_materials[r] for r in prep.mesh.region_names
+                               if r not in prep.fluid_regions):
+            given = sorted(k for k in SOLID_NOTE_KEYS if k in (self.doc.si["materials"].get(m) or {}))
+            if given:
+                notes.append(Diagnostic("I-UNUSED-PROPERTY", f"materials.{m}",
+                                        f"{m!r} gives {', '.join(given)} but no dynamic_viscosity: it is a solid "
+                                        f"here (conduction only, steady), so these are not read; give "
+                                        "dynamic_viscosity to make it a fluid"))
         self.warnings = notes
         self.doc.diagnostics.extend(notes)
 

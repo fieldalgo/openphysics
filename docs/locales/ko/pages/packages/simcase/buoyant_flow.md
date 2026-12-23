@@ -38,7 +38,9 @@ s["continuation"]                        # Newton이 거친 중력 단계
 형상은 `2d` 구성 요소 하나(평면, `depth` 있음)의 version 1 블록입니다. 영역과 경계 이름은 정상 열 종류와 같습니다.
 유체–고체 경계는 종류가 스스로 더하는 미끄럼 없는 벽이며 이름이 `interface`입니다. 문서는 그 이름을 쓸 수 없습니다.
 
-`materials.<m>`: `dynamic_viscosity`를 주는 재료는 유체이고, 나머지는 고체입니다.
+`materials.<m>`: `dynamic_viscosity`를 주는 재료는 유체이고, 나머지는 고체입니다. `isobaric_expansion_coefficient`는
+있고 `dynamic_viscosity`가 없는 재료는 거부합니다(`E-PROPERTY-MISSING`): 점성을 빠뜨린 기체가 고체처럼 전도만 하게 되기
+때문입니다. `mass_density`나 열용량을 주는 고체는 알립니다(`I-UNUSED-PROPERTY`): 정상 상태의 고체는 이를 읽지 않습니다.
 
 - 고체에는 `thermal_conductivity`가 필요합니다. 국소 값이나 이름으로 부른 physmat 재료(`"physmat:fused_silica"`)를 쓸 수
   있습니다. 라이브러리의 상수 값은 physmat 자신의 온도에서의 값이며, 그 온도가 기준 온도와 1 K 넘게 다르면

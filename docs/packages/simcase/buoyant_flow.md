@@ -42,7 +42,10 @@ The geometry is a version 1 block with one `2d` component (planar, with a `depth
 those of the steady heat kinds. The fluid–solid border is a no-slip wall the kind adds by itself, named
 `interface`; a document cannot use that name.
 
-`materials.<m>`: a material that gives `dynamic_viscosity` is a fluid; every other material is a solid.
+`materials.<m>`: a material that gives `dynamic_viscosity` is a fluid; every other material is a solid. A
+material with `isobaric_expansion_coefficient` but no `dynamic_viscosity` is refused (`E-PROPERTY-MISSING`): a gas
+whose viscosity was left out would conduct as a solid. A solid that gives `mass_density` or a heat capacity is
+noted (`I-UNUSED-PROPERTY`): those are not read for a steady solid.
 
 - A solid needs `thermal_conductivity`. It can be a local value or a physmat material by name
   (`"physmat:fused_silica"`); a constant library value is taken at physmat's own temperature, and an
