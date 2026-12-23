@@ -109,6 +109,10 @@ def test_a_bar_in_tension_is_exact_at_every_node(native, order):
     assert record["mesh"]["element_order"] == 2
     nodes, vertices, tets, edges = ten_node(record["field"])
     assert record["mesh"]["quadratic_nodes"] == len(edges) == edge_count(tets)
+    # section 15.5: what the elastic solve did, after the mesh
+    assert list(record)[list(record).index("mesh") + 1] == "solver"
+    assert set(record["solver"]) == {"preconditioner", "iterations", "factorized"}
+    assert record["solver"]["factorized"] or record["solver"]["iterations"] > 0
     u = unpack(record["field"]["displacement_m"], "<f8", 3)
     assert len(u) == len(nodes)
     strain = force / (E * A)
@@ -130,6 +134,7 @@ def test_order_1_written_is_the_absent_key_to_the_bit(native, order):
                                      None, jobs=Jobs(), reuse=False)["record"] for k in (1, None))
     for key in ("values", "field", "mesh", "mesh_key", "surface", "versions"):
         assert json.dumps(written[key]) == json.dumps(absent[key]), key
+    assert "solver" not in written and "solver" not in absent     # an order 1 record is version 15's
 
 
 def skfem_elastic(vertices, tets, held, traction=None, temperature=None, tref=None):

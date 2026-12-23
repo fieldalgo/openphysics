@@ -3,6 +3,8 @@
 """Shared tetrahedral equilibrium and stress recovery with optional initial strain."""
 from collections.abc import Mapping
 
+from types import MappingProxyType
+
 import numpy as np
 from scipy import sparse
 from scipy.sparse.csgraph import connected_components
@@ -735,6 +737,22 @@ class ElasticEquilibrium:
         np.add.at(force_scale, self.mesh.tets, np.abs(element_force))
 
     def fields(self, thermal_strain=None, *, temperature_delta=None, expansion=None):
+        """The result's fields, with ``_solver_path``: what this solve did (``solver_path``)."""
+        out = self._accepted_fields(thermal_strain, temperature_delta=temperature_delta, expansion=expansion)
+        out["_solver_path"] = self.solver_path()
+        return out
+
+    def solver_path(self):
+        """``{preconditioner, iterations, factorized}`` of the last solve: the iteration's preconditioner ("diagonal"
+        or "amg") and its iterations, 0 and None when nothing was iterated, and whether a factorization was used."""
+        solver = self.factor
+        if isinstance(solver, _spd_solve.RepeatedSolve):
+            iterated = solver.iterations > 0
+            return MappingProxyType({"preconditioner": getattr(self, "preconditioner", "diagonal") if iterated else None,
+                                     "iterations": int(solver.iterations), "factorized": bool(solver.factorizations)})
+        return MappingProxyType({"preconditioner": None, "iterations": 0, "factorized": solver is not None})
+
+    def _accepted_fields(self, thermal_strain=None, *, temperature_delta=None, expansion=None):
         solver = self.factor
         if not isinstance(solver, _spd_solve.RepeatedSolve):
             return self._fields(thermal_strain, temperature_delta=temperature_delta, expansion=expansion)

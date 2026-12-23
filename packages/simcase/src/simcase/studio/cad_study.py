@@ -1416,6 +1416,8 @@ def record(run_id, model, study, built, solved, solid, meshes=None):
     out = dict(result=solved.get("result", RESULTS[study["kind"]]), run=run_id, document=model, study=study["id"],
                settings=settings, mesh_key=built["key"],
                mesh=dict(built["stats"], **solved["mesh"]) if "mesh" in solved else built["stats"])
+    if "solver" in solved:
+        out["solver"] = solved["solver"]                 # cad_document_v16.md section 15.5, order 2 only
     if meshes:
         maps = solved.get("meshes", {})
         entries = []
