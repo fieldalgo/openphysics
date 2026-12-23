@@ -1,0 +1,207 @@
+{
+  "openphysics": "0.3",
+  "name": "Code_Aster SSNV199: half of a 3D double cantilever beam, peeled",
+  "geometry": {
+    "version": 1,
+    "components": {
+      "beam": {
+        "dimension": "3d",
+        "length_unit": "mm",
+        "domain": {
+          "xmin": 0,
+          "xmax": 20,
+          "ymin": 0,
+          "ymax": 3,
+          "zmin": 0,
+          "zmax": 3.9
+        },
+        "background": {
+          "material": null
+        },
+        "features": [
+          {
+            "name": "lower",
+            "type": "box",
+            "xmin": 0,
+            "xmax": 20,
+            "ymin": 0,
+            "ymax": 3,
+            "zmin": 0,
+            "zmax": 1.95,
+            "material": "arm"
+          },
+          {
+            "name": "cracked",
+            "type": "box",
+            "xmin": 0,
+            "xmax": 5,
+            "ymin": 0,
+            "ymax": 3,
+            "zmin": 1.95,
+            "zmax": 3.9,
+            "material": "arm"
+          },
+          {
+            "name": "bonded",
+            "type": "box",
+            "xmin": 5,
+            "xmax": 20,
+            "ymin": 0,
+            "ymax": 3,
+            "zmin": 1.95,
+            "zmax": 3.9,
+            "material": "arm"
+          }
+        ],
+        "boundary_tags": [
+          {
+            "tag": "upper_end",
+            "select": {
+              "boundary": "cracked.x0"
+            }
+          },
+          {
+            "tag": "lower_end",
+            "select": {
+              "boundary": "lower.x0"
+            }
+          },
+          {
+            "tag": "upper_far",
+            "select": {
+              "boundary": "bonded.x1"
+            }
+          },
+          {
+            "tag": "lower_far",
+            "select": {
+              "boundary": "lower.x1"
+            }
+          }
+        ]
+      }
+    }
+  },
+  "materials": {
+    "arm": {
+      "youngs_modulus": "100 MPa",
+      "poisson_ratio": 0
+    }
+  },
+  "physics": {
+    "peel": {
+      "type": "mechanics.cohesive3d",
+      "interface": {
+        "lower_regions": [
+          "lower"
+        ],
+        "upper_regions": [
+          "cracked",
+          "bonded"
+        ],
+        "cohesive_stiffness": "2.5e12 Pa/m",
+        "cohesive_normal_strength": "3 MPa",
+        "cohesive_shear_strength": "3 MPa",
+        "mode_i_fracture_energy": "1800 N/m",
+        "mode_ii_fracture_energy": "1800 N/m"
+      },
+      "initial_cracks": [
+        {
+          "lower_region": "lower",
+          "upper_region": "cracked"
+        }
+      ],
+      "supports": {
+        "upper_far": "roller",
+        "y0": "roller"
+      },
+      "prescribed_displacement": {
+        "lower_far": {
+          "x": "0 mm",
+          "z": "0 mm"
+        }
+      },
+      "load_pattern": {
+        "upper_end": {
+          "z": 1
+        },
+        "lower_end": {
+          "z": -1
+        }
+      },
+      "control_pattern": {
+        "upper_end": {
+          "z": 1
+        },
+        "lower_end": {
+          "z": -1
+        }
+      },
+      "control_displacement": {
+        "unit": "mm",
+        "values": [
+          0.04,
+          0.16,
+          0.28,
+          0.4,
+          0.52,
+          0.64,
+          0.76,
+          0.8,
+          1.2,
+          1.6,
+          2.0,
+          2.4,
+          2.8,
+          3.2,
+          3.6,
+          4.0,
+          4.4,
+          4.8,
+          5.2,
+          5.6,
+          6.0,
+          6.4,
+          6.8,
+          7.2,
+          7.6,
+          8.0,
+          8.4,
+          8.8,
+          9.2,
+          9.6,
+          9.70232,
+          10.0,
+          10.01658,
+          10.4,
+          10.8,
+          11.2,
+          11.6,
+          12.0,
+          12.4,
+          12.8,
+          13.2,
+          13.49272,
+          13.6,
+          13.94596,
+          14.0,
+          14.4,
+          14.8,
+          15.2,
+          15.6,
+          16.0,
+          16.4,
+          16.8,
+          17.2,
+          17.6,
+          17.8564,
+          18.0,
+          18.25108
+        ]
+      }
+    }
+  },
+  "mesh": {
+    "element_size": "1 mm"
+  }
+}
