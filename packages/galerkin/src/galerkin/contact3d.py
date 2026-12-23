@@ -1674,6 +1674,11 @@ def _large_solve(steps, mu_value, linear_solver):
             if repeated and r <= NEWTON_TOLERANCE:
                 at_floor = False
                 break
+            if repeated and not active.any() and not lam_n.any() and not lam_t.any():
+                # no contact: the contact-free predictor is the solution (to the accuracy of the factorisation);
+                # with no load either, the residual has no force scale and is round-off over round-off
+                at_floor = False
+                break
             if repeated and r <= floor <= FLOOR_LIMIT:
                 # a stop at the round-off floor needs a last update at most FLOOR_LIMIT of the deformation and
                 # multiplier scales; otherwise the iteration goes on (to the iteration cap)
@@ -1757,7 +1762,9 @@ def _large_floor(eng, u, d, scale_u, scale_l, weight):
     for pk in range(len(eng.pairs)):
         xs, ym = eng.positions(u, d, pk)
         extent = max(extent, float(np.abs(xs).max(initial=0.0)))
-    fc = eps * eng.c * extent * float(weight.max(initial=0.0)) / scale_l
+    tiny = np.finfo(float).tiny
+    fc = eps * eng.c * extent * float(weight.max(initial=0.0)) / scale_l if scale_l > 1e3 * tiny else 0.0
+    fu = fu if scale_u > 1e3 * tiny else 0.0
     return max(fu, fc)
 
 
