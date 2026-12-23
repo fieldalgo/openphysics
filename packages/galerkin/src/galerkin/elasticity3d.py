@@ -1,6 +1,6 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
-"""Small-strain isotropic linear elasticity on linear and quadratic tetrahedra in SI units."""
+"""Small-strain linear elasticity, isotropic or anisotropic, on linear and quadratic tetrahedra in SI units."""
 from dataclasses import dataclass, field
 from types import MappingProxyType
 
@@ -123,14 +123,24 @@ class Elasticity3DResult(ResultSurface):
         return BondResultant3D(**values)
 
 
-def solve_elasticity_3d(mesh, *, youngs_modulus, poisson_ratio, prescribed_displacement,
-                        body_force_density=None, traction=None, bonded_interfaces=None,
+def _refuse_live_inputs(**inputs):
+    for name, value in inputs.items():
+        if _live_leaves(value):
+            raise TypeError(f"{name}: a solve with elasticity_tensor runs on NumPy and carries no derivative; "
+                            "pass NumPy numbers")
+
+
+def solve_elasticity_3d(mesh, *, youngs_modulus=None, poisson_ratio=None, elasticity_tensor=None,
+                        prescribed_displacement, body_force_density=None, traction=None, bonded_interfaces=None,
                         interface_normal_stiffness=None, interface_tangential_stiffness=None,
                         preconditioner="diagonal", direct_fallback=True):
     """Solve static 3D elasticity on a Mesh3D or a straight-sided QuadraticMesh3D in metres.
 
     Give E in Pa and Poisson ratio in (-1, 0.5), as scalars or mappings from
-    region names. Prescribe displacement with {(node, component): metres},
+    region names. For an anisotropic solid give elasticity_tensor instead: a symmetric positive
+    definite (6, 6) stiffness in Pa on the global axes, a mapping of region names to such tensors, or
+    (T, 6, 6) in tetrahedron order; components xx, yy, zz, yz, xz, xy with engineering shear strain
+    (galerkin.anisotropic_material builds and rotates them). Prescribe displacement with {(node, component): metres},
     where the Cartesian components are indexed 0, 1, 2. Each disconnected
     component must have all six rigid modes constrained. Body force density
     is a constant Cartesian vector in N/m^3. Traction maps exterior face
@@ -168,7 +178,11 @@ def solve_elasticity_3d(mesh, *, youngs_modulus, poisson_ratio, prescribed_displ
     with AMG and still never factors.
     """
     _elasticity3d.preconditioner_option(preconditioner)
-    if (isinstance(mesh, Mesh3D) and bonded_interfaces is None and interface_normal_stiffness is None
+    refuse_text("elasticity_tensor", elasticity_tensor)
+    if elasticity_tensor is not None:
+        _refuse_live_inputs(elasticity_tensor=elasticity_tensor, prescribed_displacement=prescribed_displacement,
+                            body_force_density=body_force_density, traction=traction)
+    if (elasticity_tensor is None and isinstance(mesh, Mesh3D) and bonded_interfaces is None and interface_normal_stiffness is None
             and interface_tangential_stiffness is None
             and any(_live_leaves(value) for value in (youngs_modulus, poisson_ratio, prescribed_displacement,
                                                        body_force_density, traction))):
@@ -179,7 +193,7 @@ def solve_elasticity_3d(mesh, *, youngs_modulus, poisson_ratio, prescribed_displ
                            poisson_ratio=poisson_ratio, prescribed_displacement=prescribed_displacement,
                            body_force_density=body_force_density, traction=traction)
     system = _solid_elasticity3d.equilibrium(
-        mesh, youngs_modulus=youngs_modulus, poisson_ratio=poisson_ratio,
+        mesh, youngs_modulus=youngs_modulus, poisson_ratio=poisson_ratio, elasticity_tensor=elasticity_tensor,
         prescribed_displacement=prescribed_displacement, body_force_density=body_force_density,
         traction=traction, bonded_interfaces=bonded_interfaces, interface_normal_stiffness=interface_normal_stiffness,
         interface_tangential_stiffness=interface_tangential_stiffness, preconditioner=preconditioner,
