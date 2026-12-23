@@ -30,7 +30,7 @@ from .core.backend import is_live
 from .core.checks import finite_scalar, readonly_copy
 from .core.materials import region_property
 from .core.triangles import triangle_geometry
-from .mesh import Mesh
+from .mesh import Mesh, refuse_untagged
 from .navier_stokes import NavierStokesResult
 from .stokes import StokesResult
 from ._public import ResultSurface, refuse_tagged_text, refuse_text
@@ -129,6 +129,7 @@ def region_submesh(mesh, kept_regions, interface_tag="interface"):
         raise ValueError(f"kept_regions must name regions of the mesh {mesh.region_names}; unknown {unknown}")
     if not isinstance(interface_tag, str) or interface_tag in mesh.boundary_edges:
         raise ValueError("interface_tag must be a str that is not already a boundary_edges tag")
+    refuse_untagged(mesh.regions)                          # they would be left out and the rim of the hole taken for the interface
     chosen = np.isin(mesh.regions, [mesh.region_names.index(n) for n in names])
     if not chosen.any():
         raise ValueError(f"the regions {names} hold no triangle")
