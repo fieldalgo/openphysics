@@ -94,7 +94,8 @@ of the interface carry no interface traction of their own; the bodies hold them.
   all the softening points separate while others grow, and one of the control displacement in which points separate while sound ones begin to
   soften, with fewer than 2 elements across the softening zone. When a softening point has less than 1e-4 of an integration point's fracture energy left and no smaller substep
   converges, it is let go at the same displacement. A DCB 19 mm long with 2 mm arms, elements of 2.5 mm and G_c = 300 N/m gave 36.7 N at an
-  opening of 0.3 mm before; it gives 53.9 N in 1, 3 and 8 load steps. The loads of such coarse meshes follow the path of the coarse model; they still saw, and the
+  opening of 0.3 mm before; it gives 53.9 N in 1, 3 and 8 load steps. The same holds for eight more such
+  models with random sizes and toughness: each has the same load and number of separated points for the three step counts. The loads of such coarse meshes follow the path of the coarse model; they still saw, and the
   warning about the number of elements stays. Two load steps recorded below on mesh C had passed over a snap-back, and were corrected on 2026-12-23: 1.6 % in the
   DCB at 1.1 mm and 7.0 % with one arm loaded at 1.55 mm. The solver without these rules gives the corrected loads in steps of 0.01 and 0.001 mm. The largest
   error of mesh C against fracture mechanics is 7.6 % with them, not 6.7 %.
