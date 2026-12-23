@@ -48,10 +48,10 @@ def run_refusal(client, doc):
     return reply.json()
 
 
-NO_PHYSICS = ("Run takes an acoustics.modes3d, acoustics.pressure3d, em.driven3d, em.eddy_current3d, em.induction_heating3d, em.magnetostatics3d, joule.steady3d, mechanics.contact3d, mechanics.elasticity3d, mechanics.hygrothermal3d, mechanics.hyperelasticity3d, mechanics.modes3d, mechanics.plasticity3d, mechanics.thermoelastic3d, mechanics.topology3d, moisture.transient3d, piezoelectric.harmonic3d, piezoelectric.modes3d, "
+NO_PHYSICS = ("Run takes an acoustics.modes3d, acoustics.pressure3d, em.driven3d, em.eddy_current3d, em.induction_heating3d, em.magnetostatics3d, joule.steady3d, mechanics.contact3d, mechanics.elasticity3d, mechanics.hygrothermal3d, mechanics.hyperelasticity3d, mechanics.modes3d, mechanics.plasticity3d, mechanics.rotating_modes3d, mechanics.thermoelastic3d, mechanics.topology3d, moisture.transient3d, piezoelectric.harmonic3d, piezoelectric.modes3d, "
               "thermal.steady3d or thermal.transient3d document (one physics entry of type 'acoustics.modes3d', "
               "'acoustics.pressure3d', 'em.driven3d', 'em.eddy_current3d', 'em.induction_heating3d', 'em.magnetostatics3d', 'joule.steady3d', "   # W1: four more kinds
-              "'mechanics.contact3d', 'mechanics.elasticity3d', 'mechanics.hygrothermal3d', 'mechanics.hyperelasticity3d', 'mechanics.modes3d', 'mechanics.plasticity3d', 'mechanics.thermoelastic3d', 'mechanics.topology3d', 'moisture.transient3d', 'piezoelectric.harmonic3d', 'piezoelectric.modes3d', 'thermal.steady3d' "
+              "'mechanics.contact3d', 'mechanics.elasticity3d', 'mechanics.hygrothermal3d', 'mechanics.hyperelasticity3d', 'mechanics.modes3d', 'mechanics.plasticity3d', 'mechanics.rotating_modes3d', 'mechanics.thermoelastic3d', 'mechanics.topology3d', 'moisture.transient3d', 'piezoelectric.harmonic3d', 'piezoelectric.modes3d', 'thermal.steady3d' "
               "or 'thermal.transient3d')")
 
 

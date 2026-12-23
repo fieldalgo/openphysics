@@ -63,6 +63,7 @@ export function showTime(t,times){const u=displayUnit(times);return `${g6(Number
 /** The Study 1 row's label and note: "Study 1 · Time dependent", "0–20 ms · 40 steps". */
 export function studyRow(doc){
  const type=Object.values(doc?.physics||{})[0]?.type;
+ if(type==='mechanics.rotating_modes3d')return {label:'Study 1 · Rotation speeds',note:''};
  if(isMoistureKind(type))return {label:'Study 1 · Time dependent',note:storedTimesWords(doc.study)};
  if(!isTransient(doc))return {label:'Study 1 · Steady',note:''};
  const t=timesOf(doc);
