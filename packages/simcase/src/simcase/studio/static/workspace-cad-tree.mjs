@@ -16,6 +16,7 @@ import {cadRemapEffects} from './workspace-cad-features.mjs';
 import {CAD_REPLAY} from './workspace-cad-document.mjs';
 import {cadRefusal,cadText} from './workspace-cad-ko.mjs';
 import {repairLines} from './workspace-cad-import.mjs';
+import {acceptTestWords,isAcceptTests} from './workspace-cad-accept.mjs';
 import {featureReply,repairReport} from './workspace-cad-prep.mjs';
 import {sketchesOf,loftSkin} from './workspace-cad-sweeps.mjs';
 
@@ -218,6 +219,13 @@ export function mountFeatureTree(host,doc,reply,{word,apply,ops=null,openSketch,
    const lines=repairLines(reply?.bodies?.find(b=>b.id===row.command.body)?.import?.repaired);
    if(lines.length){const ul=document.createElement('ul');ul.className='cad-import-repair';ul.setAttribute('aria-label',word('What repair did','복구가 한 일'));
     for(const l of lines){const li=document.createElement('li');cadText(li,l);ul.append(li);}item.append(ul);}
+   // version 16 section 4.9: an import that accepts its solid although the kernel's strict check fails it; the replay
+   // names the tests (`accepted`), and a solid that passes every test carries none, so nothing is said of it
+   const accepted=row.command.accept==='kernel_check'?reply?.bodies?.find(b=>b.id===row.command.body)?.accepted:null;
+   if(isAcceptTests(accepted)){const p=document.createElement('p');p.className='cad-import-accepted';p.setAttribute('role','note');
+    const t=accepted.map(acceptTestWords);
+    cadText(p,{en:`⚠ Accepted although the kernel's strict check fails it: ${t.map(x=>x.en).join('; ')}. Every result that uses this body says so.`,
+     ko:`⚠ 커널의 엄격한 검사를 통과하지 못했지만 받아들임: ${t.map(x=>x.ko).join('; ')}. 이 바디를 쓰는 모든 결과가 이를 알립니다.`});item.append(p);}
   }
   // version 16 section 5.1: what a repair did, from the model reply (and a sewn tolerance that grew, Q14)
   if(row.kind==='repair'){
