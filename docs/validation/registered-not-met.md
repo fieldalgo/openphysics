@@ -2245,6 +2245,10 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "Neither mesh converged, so the compliance difference compares two unconverged designs."
   - **Next action:** not documented
   - **Impact:** Topology optimization in 3D: minimum compliance: not established: "Q6 on 48 × 16 × 8 against 24 × 8 × 4 (r fixed); threshold: compliance ≤ 5e-2"
+- **Item** ([Convergence and time (second registration)](../packages/galerkin/topology_optimization3d.md#convergence-and-time-second-registration)): id: R1b; what: Registered with R1a: products with the density filter in one update; threshold: fewer than the previous path; ≤ 3; measured: 4 against 56; verdict: fewer: met; **≤ 3 registered, not met**
+  - **Cause:** "R1b's bound of 3 was registered too low"
+  - **Next action:** not documented
+  - **Impact:** Topology optimization in 3D: minimum compliance: not established: "fewer than the previous path; ≤ 3"
 - **Item** ([Convergence and time (second registration)](../packages/galerkin/topology_optimization3d.md#convergence-and-time-second-registration)): id: R6; what: The two converged designs of R5 (r = 0.15 m); threshold: compliance ≤ 5e-2; mean cube-density difference ≤ 0.10; measured: fine/coarse − 1 = +1.02e-1; 0.062; verdict: **compliance part registered, not met**; density met
   - **Cause:** "R6's gap remains with both meshes converged, so it is mesh dependence: at r = 0.15 m the coarse mesh has only 1.2 cells across the filter radius."
   - **Next action:** "R7 repeats the comparison at a radius the coarse mesh resolves."
