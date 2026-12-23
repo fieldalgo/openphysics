@@ -925,10 +925,11 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # W-ACTUATION-EARLY-INSTABILITY, W-ACTUATION-CORNERS, W-ACTUATION-MESH-MODES, W-ACTUATION-ABOVE-LIMIT and W-ACTUATION-NEAR-LIMIT of simcase's
     # em.electrostatic_actuation2d (the voltage an actuated electrode survives): 87 until then.
     # W-TRACE-LIMITED of simcase's tracing documents, a trace stopped at a limit or outside its model's range: 91 until
-    # then.
-    assert len(codes) == 93
+    # then. W-PRESTRESS-SUPPORT-RELEASED and W-PRESTRESS-UNSTABLE of mechanics.prestressed_modes3d (a hold of the static
+    # solve that is let go; a static state that has buckled on its own supports): 93 until then.
+    assert len(codes) == 95
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 41
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 33
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 35
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 19
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
