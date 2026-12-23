@@ -45,7 +45,7 @@ RESULT_FORMAT = "thermal.buoyant2d-result-v1"
 FIELD_LAYOUT = "buoyant2d-p2-temperature-taylor-hood-flow-v1"
 INTERFACE = conjugate.INTERFACE
 #: the fluid's expansion coefficient, the material key and the engine keyword
-BETA_KEY = "volumetric_expansion_coefficient"
+BETA_KEY = "isobaric_expansion_coefficient"
 HEAT_KEYS = conjugate.HEAT_KEYS
 FLOW_KEYS = frozenset({"prescribed_velocity", "traction", "body_force_density"})
 #: the engine's defaults (galerkin.buoyant_flow)
@@ -453,7 +453,8 @@ class _FlowView:
 
 
 #: the engine's warnings, by their first words, and the codes they become
-WARNING_CODES = (("non-Boussinesq", "W-NON-BOUSSINESQ"), ("turbulence likely", "W-TURBULENCE-LIKELY"))
+WARNING_CODES = (("non-Boussinesq", "W-NON-BOUSSINESQ"), ("turbulence likely", "W-TURBULENCE-LIKELY"),
+                 ("at rest above onset", "W-REST-ABOVE-ONSET"))
 
 
 def warning_code(text):
@@ -486,9 +487,15 @@ class BuoyantRunResult(conjugate.ConjugateRunResult):
                                     f"Newton did not converge at full gravity at once; gravity was ramped: {steps}"))
         for text in engine.warnings:
             code = warning_code(text)
-            where = (f"{path}.reference_temperature" if code == "W-NON-BOUSSINESQ"
-                     else f"{path}.gravitational_acceleration")
+            where = {"W-NON-BOUSSINESQ": f"{path}.reference_temperature",
+                     "W-REST-ABOVE-ONSET": f"{path}.flow"}.get(code, f"{path}.gravitational_acceleration")
             notes.append(Diagnostic(code, where, text))
+        for tag, v in self.backflow(self.boundary_flows()).items():
+            notes.append(Diagnostic("W-BACKFLOW-TEMPERATURE", f"{path}.flow",
+                                    f"fluid enters through {tag!r} ({v['share']:.3g} of its flow) and {tag!r} has no "
+                                    "prescribed_temperature: the temperature of the entering fluid there is what the "
+                                    "outflow condition (zero conductive flux) gives, not reference_temperature nor a "
+                                    "value you chose"))
         imbalance = float(engine.relative_energy_balance)
         if imbalance > ENERGY_BALANCE_LIMIT:
             notes.append(Diagnostic("W-ENERGY-BALANCE", "mesh.element_size",

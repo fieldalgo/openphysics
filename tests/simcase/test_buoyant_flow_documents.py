@@ -190,6 +190,8 @@ def test_s3_other_kinds_still_refuse_a_table_of_these_properties():
     (f"materials.air.{BETA}", "physmat:dry_air_vs_temperature", "E-CONTRACT", f"materials.air.{BETA}", ""),
     ("materials.air.linear_expansion_coefficient", "3e-3 1/K", "E-CONTRACT",
      "materials.air.linear_expansion_coefficient", BETA),
+    ("materials.air.volumetric_expansion_coefficient", "3e-3 1/K", "E-CONTRACT",
+     "materials.air.volumetric_expansion_coefficient", BETA),
     ("physics.convection.element_order", 2, "E-CONTRACT", "physics.convection.element_order", "P2"),
     ("physics.convection.flow.model", "flow.stokes2d", "E-CONTRACT", "physics.convection.flow.model", "Boussinesq"),
     ("physics.convection.radiation", {}, "E-CONTRACT", "physics.convection.radiation", "radiation"),
@@ -349,3 +351,38 @@ def test_s8e_beta_read_as_ppm_per_kelvin_is_caught_by_s2(cavity, monkeypatch):
     worst = _similarity(run(CAVITY), _nondimensional(cavity))
     print("S8 (e): " + ", ".join(f"{k} {v:.1e}" for k, v in worst.items()))
     assert max(worst.values()) > 1e-9
+
+
+# ---------------------------------------------------------------------------------------------- review items
+
+def test_review_1_a_net_flux_into_an_enclosed_fluid_is_refused_through_the_document():
+    tree = with_(CAVITY, "physics.convection.flow.prescribed_velocity.left", ["1 mm/s", "0 m/s"])
+    error = refusal(tree)
+    assert ("E-CONTRACT", "physics.convection") in codes_of(error), codes_of(error)
+    assert "must carry zero net flux" in str(error)
+
+
+def test_review_5_a_boundary_with_a_temperature_and_a_flux_is_refused():
+    tree = with_(CAVITY, "physics.convection.inward_heat_flux", {"left": "10 W/m^2"})
+    error = refusal(tree)
+    assert any(code in ("E-CONTRACT", "E-ID-CLASH") for code, _p in codes_of(error)), codes_of(error)
+
+
+def test_review_2_a_fluid_heated_from_below_at_rest_above_onset_is_warned():
+    tree = with_(CAVITY, "physics.convection.prescribed_temperature", {"bottom": "298.15 K", "top": "288.15 K"})
+    tree = with_(tree, "mesh.element_size", "6.25 mm")
+    result = run(tree)
+    assert "W-REST-ABOVE-ONSET" in [d.code for d in result.warnings], [d.code for d in result.warnings]
+
+
+def test_review_4_fluid_entering_without_a_temperature_is_warned():
+    # the top is open (a zero traction): fluid enters there, and the top has no prescribed temperature
+    tree = copy.deepcopy(CAVITY)
+    flow = tree["physics"]["convection"]["flow"]
+    del flow["prescribed_velocity"]["top"]
+    flow["traction"] = {"top": ["0 Pa", "0 Pa"]}
+    tree = with_(tree, "mesh.element_size", "6.25 mm")
+    tree = with_(tree, "physics.convection.load_step_count", 8)
+    tree = with_(tree, "physics.convection.gravitational_acceleration", ["0 m/s^2", "-0.980665 m/s^2"])
+    result = run(tree)
+    assert "W-BACKFLOW-TEMPERATURE" in [d.code for d in result.warnings], [d.code for d in result.warnings]

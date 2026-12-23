@@ -917,9 +917,9 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # E-PATH-STOPPED and W-P1-LOCKING of mechanics.finite_strain_plasticity3d (a stopped load path; linear tetrahedra
     # locking): 77 until then. W-MESHER-MISSING of simcase validate (a 3d component that needs meshloom, not installed).
     # W-RADIATION-THIN, -LAYER, -NEGATIVE and -ENGINE of thermal.participating_radiation2d: 103 and 33 until then.
-    assert len(codes) == 114
+    assert len(codes) == 115
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 52
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 41
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 42
     # W-BOUNDARY-LAYER-MESH and W-BOUNDARY-LAYER-RANGE of acoustics.thermoviscous2d (walls not resolved; the wall
     # condition near its limits): 103 and 33 until then.
     assert len(codes) == 105
@@ -945,10 +945,11 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     assert sum(1 for c in codes.values() if c["severity"] == "warning") == 33
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 21
     # E-CONTINUATION-STOPPED, W-NON-BOUSSINESQ, W-TURBULENCE-LIKELY, I-CONTINUATION and I-LIBRARY-TEMPERATURE of
-    # thermal.buoyant2d: 100, 51, 30 and 19 until then.
-    assert len(codes) == 105
+    # thermal.buoyant2d, and W-REST-ABOVE-ONSET (a fluid heated from below at rest above onset): 100, 51, 30 and 19
+    # until then.
+    assert len(codes) == 106
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 52
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 32
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 33
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 21
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
