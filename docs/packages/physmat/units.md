@@ -310,7 +310,7 @@ documents, `E-PATH-STOPPED` and `W-P1-LOCKING` of `mechanics.finite_strain_plast
 `flow.mhd_duct2d` and `flow.mhd2d`, among others added with their documents. This module raises 16 of them
 (`E-VALUE-FORM` and `E-GAIN` from `convert_array` and `convert_complex`), and
 messages are English. `I-CIRCLE-SIDES` of the region documents (a circle meshed with the fewest sides) and `I-CHECKED-AT-RUN` of `simcase validate` (a `thermal.phase_change2d` check that needs the mesh
-and is made when the document runs) are in the registry too.
+and is made when the document runs) are in the registry too, and so is `W-ENCLOSURE-BALANCE` of `thermal.steady3d`.
 
 **Fixes** come only from a closed list: `degC` inside a compound written as `K`, a
 missing space (`"2eV"` → `"2 eV"`, `"25℃"` → `"25 degC"`), a power without `^`

@@ -79,6 +79,42 @@ a blocker smaller than the spacing of the piece centroids can pass between rays,
 target piece counts as wholly visible or hidden. The row sums of hidden pairs converge at first order
 in the face size (W7).
 
+## Balance of a closed enclosure
+
+In a closed enclosure every row sum is 1 and no heat reaches `ambient_temperature`. Where one surface hides part of
+another the row sums miss 1 by the error of step 4, and the solve takes the difference as a view of the ambient, so the
+enclosure loses heat to it, or takes heat from it where a row sum exceeds 1. The error does not depend on how much the
+surfaces exchange, so it is worst when they are close in temperature and far from the ambient. A black cube of side 0.5
+in a unit cube, n x n squares (2 n² triangles) a wall, 1000 K inside and an ambient of 300 K; error of the net heat into
+the outer wall against sigma (T1⁴ − T2⁴) A1, which is exact here:
+
+| Outer wall | n = 1 | n = 2 | n = 3 |
+| --- | --- | --- | --- |
+| Row sums | 0.9913 to 1 | 0.9974 to 1 | 0.9983 to 1.0050 |
+| 990 K | −84 % (warned) | −14 % (warned) | +5.0 % (warned) |
+| 900 K | −6.6 % (warned) | −1.1 % | +0.4 % |
+| 600 K | −0.5 % | −0.1 % | < 0.1 % |
+
+Two icospheres (0.5 and 1.0 m, emissivity 0.8, 1000 and 990 K) lose 39 % of their exchange to the ambient at level 0 and
+15 % at level 1.
+
+`solve_steady_heat_3d` then gives an `EnclosureBalanceWarning` (a `UserWarning`, in `galerkin.thermal3d`); no result
+changes. Faces are judged in groups that see each other. A group is warned about when all three hold:
+
+1. its open area fraction, `sum(A_i f_i) / sum(A_i)`, is at most 2 % (a negative one is impossible, so it counts too);
+2. a row sum before symmetrization differs from 1 by more than 1e-6 (they agree to 1e-9 where nothing is hidden);
+3. the heat between its faces and the ambient, netted per tag, exceeds 3 % of the heat the faces exchange with each
+   other, or of 1 % of what they emit if they exchange less.
+
+On the black cases above the ratio of the first two heats in 3 equals the error of the wall's heat to the digits shown.
+The 1 % of the emission is for surfaces at one temperature, which exchange nothing: they are warned about when the loss
+exceeds 3e-4 of their emission.
+
+**A real opening of up to 2 % looks the same**, so the message asks: if there is one, the heat through it is real and the
+warning can be ignored. If there is none, use smaller faces on and around the partly hidden surfaces, or give an
+`ambient_temperature` close to the temperature of the surfaces: with 990 K instead of 300 K the errors of the 990 K row
+are below 1e-9.
+
 ## Cost and size
 
 The view factors take O(P²) pair work for P listed faces, plus ray tests for the pairs with candidate
@@ -141,5 +177,11 @@ view factor matrix as a shared input: temperatures agree to 4.0e-15 and exchange
   pieces count as wholly visible or hidden; hidden row sums converge at first order (W7).
 - Pairs that share an edge or a vertex stop at the depth limit of the outer quadrature (W5).
 - The radiosity is resolved per face, not per surface; patch-constant radiosity.
+- A closed enclosure with hidden parts exchanges heat with the ambient temperature through the error of its row sums:
+  −84 %, −14 % and +5 % of the net heat in the example [above](#balance-of-a-closed-enclosure).
+  `EnclosureBalanceWarning` does not see an error under 3 % (a cube of side 0.35, off centre, 800 and 790 K, n = 2: +1.8 %,
+  silent), one hidden by the 1 % floor (the same with 795 K: +3.7 %, silent), an enclosure with a real opening above 2 %,
+  or errors that cancel within one tag. With emissivities of 0.1 its ratio is a sign of a large error, not its size: 350 %
+  where the heats are off by +180 % and −800 %. `enclosure_view_factors_3d` gives no warning.
 - Steady 3D heat only: no transient solve, no participating medium, no spectral or directional
   properties, no specular reflection.
