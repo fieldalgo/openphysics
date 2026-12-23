@@ -18,6 +18,7 @@
   "tests/simcase/test_cad_sweep_runner.py",
   "tests/simcase/test_cad_transfer_runner.py",
   "tests/simcase/test_studio_cad_accepted_record.py",
+  "tests/simcase/test_studio_cad_accepted_structure.py",
   "tests/simcase/test_studio_cad_adapter3.py",
   "tests/simcase/test_studio_cad_amounts.py",
   "tests/simcase/test_studio_cad_angle_refusal.py",
