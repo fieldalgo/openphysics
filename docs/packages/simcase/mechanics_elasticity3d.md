@@ -179,8 +179,8 @@ the theory it was solved with. Results do not change.
 |---|---|
 | `mechanics.elasticity2d`, `mechanics.thermoelastic2d`, `mechanics.elasticity3d`, `mechanics.thermoelastic3d`, `mechanics.transient3d` (at its largest deflection) | 1 % of the volume turns by more than 0.3 rad or strains by more than 5 % |
 | `mechanics.frame3d`, `mechanics.plate2d`, `mechanics.shell3d` | a rotation above 0.3 rad |
-| `mechanics.plate2d` | also a deflection above half the thickness |
-| `mechanics.elasticity2d` (supports at zero), `mechanics.elasticity3d` | also when large-deformation theory would change the deflection by more than about 10 % |
+| `mechanics.plate2d` with a temperature | also a deflection above half the thickness |
+| `mechanics.elasticity2d` (supports at zero), `mechanics.elasticity3d`, `mechanics.shell3d` and `mechanics.plate2d` without a temperature | also when large-deformation theory would change the deflection by more than about 10 % |
 
 A cantilever with an end load is about 4 % off in deflection at an end rotation of 0.3 rad and 10 % at 0.5. A document whose
 deflection reached 95 % of the length ran in silence before. `"accept": {"W-SMALL-STRAIN": "reason"}` acknowledges it.
@@ -189,11 +189,12 @@ deflection reached 95 % of the length ran in silence before. `"accept": {"W-SMAL
 **A thin body whose ends cannot move in** stretches as it bends, at rotations far below the bound: a strip 20 times as long as thick,
 clamped at both ends, is given 32 % too much deflection by linear theory at a linear deflection of 0.93 thicknesses. The two
 elasticity types judge that too, at the cost of a second linear solve when the deflection of a slender body is large enough to matter.
-The message gives the ratio; [what it is and what it misses](../galerkin/large_deflection.md). **Shells and the thermoelastic types do not
-judge it.**
+The message gives the ratio; [what it is and what it misses](../galerkin/large_deflection.md). **Heated shells and the thermoelastic
+types do not judge it.** Shells do, at 1 to 2 % of the solve.
 
-A plate that bends to a cylinder with edges free to move in is right in linear theory at any such deflection, and is reported
-all the same. Modes, buckling, contact and plasticity documents are not judged.
+A plate document does not say whether its edges can move in. The estimate takes the supported edges as unable to (a laminate's
+`membrane_supports` are used as given), so a plate between two opposite supports that can slide in is reported although linear
+theory is right for it. Modes, buckling, contact and plasticity documents are not judged.
 
 ## Validation
 
