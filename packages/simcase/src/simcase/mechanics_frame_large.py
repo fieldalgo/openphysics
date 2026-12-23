@@ -840,10 +840,20 @@ class FrameLargeRunResult:
         out["critical_point_kind"] = np.array([c.kind for c in points], dtype="<U11")
         return out
 
+    def critical_point_search(self) -> str:
+        """How the path looked for critical points: "placed" (arc length, critical_points true), "not searched"
+        (critical_points false) or "not placed under load control" (the indicators are checked at each load factor,
+        W-CRITICAL-POINT-PASSED, but no point is placed or listed)."""
+        if not self.inputs["critical_points"]:
+            return "not searched"
+        return "placed" if self.inputs["control"] == "arc_length" else "not placed under load control"
+
     def headline(self) -> str:
         m, s = self.model, self.solved
         size = f"{len(m.member_names)} members ({len(m.members)} galerkin members), {len(m.node_names)} nodes"
-        points = ", ".join(f"{c.kind} {c.load_factor:.6g}" for c in self.critical_points()) or "none"
+        search = self.critical_point_search()
+        points = (", ".join(f"{c.kind} {c.load_factor:.6g}" for c in self.critical_points()) or "none"
+                  if search == "placed" else search)
         return (f"{ENGINE}: {size}; {len(s.load_factor)} converged states, last load factor "
                 f"{float(s.load_factor[-1]):.6g}; critical points: {points}")
 
@@ -901,6 +911,7 @@ class FrameLargeRunResult:
                                        "length": vo(float(c.bracket_width), "length")},
                            "largest_displacement": {**vo(float(u[b]), "displacement"), "node": m.node_names[b]}})
         result["critical_points"] = points
+        result["critical_point_search"] = self.critical_point_search()
         sigma, _where, missing = self.fibre_stress()
         if sigma is None:
             result["largest_fibre_stress"] = "not available"
