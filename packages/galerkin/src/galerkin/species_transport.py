@@ -782,7 +782,7 @@ class _Problem:
             out[self.names.index(name)] = v if callable(v) else _real(v, f"species_source_density[{name!r}]")
         return out
 
-    def time_probe(self, concentration_tolerance=1e-12, fixed=False):
+    def time_probe(self, concentration_tolerance=1e-12, fixed=False, origin=0.0):
         """The time-data probe of a transient run: the callables of time among the data, each reduced to its values
         at its own points (sources at the edge midpoints, fluxes at the edge quadrature points, a velocity callback at
         the edge midpoints), all rate data. Numbers, arrays, a flow result and the prescribed concentrations
@@ -791,7 +791,8 @@ class _Problem:
         A source or velocity is judged per mesh region (its points grouped by the region of their triangle; one
         group without regions), a flux per tag. A source's tolerance is ``concentration_tolerance`` (mol/m^3 over a
         step), a flux's that divided by the largest ``1.5 L / A`` of its edges (L the edge's length, A the area of
-        its triangle: a bound of the concentration change of the edge's lumped nodes); a velocity has none."""
+        its triangle: a bound of the concentration change of the edge's lumped nodes); a velocity has none.
+        ``origin``: the time the solver counts its steps from."""
         data, groups, tolerance = {}, {}, {}
         mid = self.geo.midpoints
         regions = None if self.mesh.regions is None else np.asarray(self.mesh.regions, dtype=int)
@@ -815,7 +816,7 @@ class _Problem:
             data["advection_velocity"] = (_time_data.RATE, lambda t: self.velocity.call(mid, t, check=False))
             if regions is not None:
                 groups["advection_velocity"] = regions[:, None, None]
-        return _time_data.DataProbe(data, groups=groups, tolerance=tolerance, fixed=fixed)
+        return _time_data.DataProbe(data, groups=groups, tolerance=tolerance, fixed=fixed, origin=origin)
 
     def _edge_geo(self, tag):
         if tag not in self.edge_geometry:
@@ -1692,22 +1693,36 @@ def solve_species_transport(mesh, *, species, reactions=(), advection_velocity=N
     totals = None
     sizes, accepted, rejected, cut = [], 0, 0, 0
     bounds = []
+    # the steps count the time from the start of the run: a short run that starts late would be lost in the rounding of t
+    origin = float(times[0])
+    marks = times - origin
+    clock = {float(b - origin): float(b) for b in breaks}         # the breakpoints as given, by the time since the start
+    breaks = np.array(list(clock))
     # the time-dependent data are sampled within every candidate step (see _time_data): an adaptive step that does
     # not resolve them is halved while halving resolves them, down to the step floor, where it is accepted and
     # flagged; a fixed run's steps are judged at its end
-    probe = problem.time_probe(atol, fixed=time_stepping == "fixed")
+    probe = problem.time_probe(atol, fixed=time_stepping == "fixed", origin=origin)
     # the times at which the data are evaluated one-sided (1e-9 of the step inside it): the breakpoints, an output
     # time among them included on both sides, and an output time at which the probe finds a datum switching
-    breakset = {float(b) for b in breaks}
-    outputs = {float(x) for x in times}
+    breakset = set(clock)
+    outputs = {float(m) for m in marks}
+    given = {**{float(m): float(x) for m, x in zip(marks, times)}, **clock}     # those times as given
+
+    def inside_start(t, h):
+        # at least the next number: late in time 1e-9 of a step is lost in rounding, and the data would be those of the
+        # other side
+        return max(origin + (t + 1e-9 * h), float(np.nextafter(given[t], np.inf)))
+
+    def inside_end(t, h, target):
+        return min(origin + (t + h - 1e-9 * h), float(np.nextafter(given[float(target)], -np.inf)))
 
     def floor_error(text, history):
         return SpeciesTransportConvergenceError(text + probe.explain(t), history)
-    t = float(times[0])
+    t = 0.0
     h = (times[1] - times[0]) * (1e-6 if time_stepping == "adaptive" else 1.0)
-    span = float(times[-1] - times[0])
-    small = min(1.0, span)                          # with |t|, what the smallest step is measured by: never above the run
-    for start, output in zip(times[:-1], times[1:]):
+    span = float(marks[-1])
+    small = min(1.0, span)                          # with t, what the smallest step is measured by: never above the run
+    for start, output in zip(marks[:-1], marks[1:]):
         # an adaptive step is at most time_step_limit, by default MAX_STEP_SHARE of its output interval; a fixed
         # run takes equal steps of at most time_step_limit between consecutive output times and breakpoints (one
         # without time_step_limit)
@@ -1719,37 +1734,37 @@ def solve_species_transport(mesh, *, species, reactions=(), advection_velocity=N
             first, pieces = t, 1
             if time_stepping == "fixed" and limit is not None:
                 pieces = max(1, int(np.ceil((target - t) / limit * (1 - 1e-12))))
-            # the end test is relative to the times' magnitude and span: target * (1 - 1e-14) is above a negative
-            # target, so the loop never ended for times below 0 (independent review, 2026-12-23)
-            while target - t > 1e-14 * max(abs(target), span):
+            while target - t > 1e-14 * span:
                 if time_stepping == "fixed":
                     taken = int(round((t - first) * pieces / (target - first)))
                     h_step = target - t if taken >= pieces - 1 else (target - first) / pieces
                 else:
                     h_step = min(h, target - t, limit)
-                # at a breakpoint the step's data are evaluated 1e-9 of the step inside it
+                # at a breakpoint the step's data are evaluated 1e-9 of the step inside it (inside_start, inside_end)
                 reaches = h_step >= target - t
-                ends = (t + 1e-9 * h_step if t in breakset else None,
-                        t + h_step - 1e-9 * h_step if reaches and float(target) in breakset else None)
+                ends = (inside_start(t, h_step) if t in breakset else None,
+                        inside_end(t, h_step, target) if reaches and float(target) in breakset else None)
                 if probe.active:
                     stages = t + _STAGE_SHARES * h_step
-                    stages[0] = stages[0] if ends[0] is None else ends[0]
-                    stages[2] = stages[2] if ends[1] is None else ends[1]
+                    stages[0] = stages[0] if ends[0] is None else ends[0] - origin
+                    stages[2] = stages[2] if ends[1] is None else ends[1] - origin
                     worst = probe.judge(t, h_step, stages, _STAGE_WEIGHTS)
                     # a datum that switches exactly at an output time: judged again with the stage there 1e-9 of the
                     # step inside it; if that resolves it, the output time is a breakpoint from then on
                     start_side = t in outputs and ends[0] is None
                     end_side = reaches and float(target) in outputs and ends[1] is None
                     if worst is not None and time_stepping == "adaptive" and (start_side or end_side):
-                        sided = stages.copy()
-                        sided[0] = t + 1e-9 * h_step if start_side else sided[0]
-                        sided[2] = t + h_step - 1e-9 * h_step if end_side else sided[2]
-                        if probe.judge(t, h_step, sided, _STAGE_WEIGHTS) is None:
+                        sided = (inside_start(t, h_step) if start_side else ends[0],
+                                 inside_end(t, h_step, target) if end_side else ends[1])
+                        inner = stages.copy()
+                        inner[0] = sided[0] - origin if start_side else inner[0]
+                        inner[2] = sided[1] - origin if end_side else inner[2]
+                        if probe.judge(t, h_step, inner, _STAGE_WEIGHTS) is None:
                             breakset.update(([t] if start_side else []) + ([float(target)] if end_side else []))
-                            ends = (sided[0] if start_side else ends[0], sided[2] if end_side else ends[1])
+                            ends = sided
                             worst = None
                     if worst is not None:
-                        if time_stepping == "adaptive" and h_step / 2 >= 1e-14 * max(abs(target), 1.0):
+                        if time_stepping == "adaptive" and h_step / 2 >= 1e-14 * max(target, small):
                             rejected += 1
                             cut += 1
                             probe.cut(worst, t, (start, output))
@@ -1757,13 +1772,13 @@ def solve_species_transport(mesh, *, species, reactions=(), advection_velocity=N
                             continue
                         probe.flag(worst, t)
                 try:
-                    c_new, info = _tr_bdf2(problem, c, t, h_step, *ends)
+                    c_new, info = _tr_bdf2(problem, c, origin + t, h_step, *ends)
                 except SpeciesTransportConvergenceError as error:
                     if time_stepping == "fixed":
                         raise
                     rejected += 1
                     h = h_step / 2
-                    if h < 1e-14 * max(abs(target), small):
+                    if h < 1e-14 * max(target, small):
                         if probe.explain(t):
                             raise floor_error(str(error), error.history) from error
                         raise
@@ -1771,14 +1786,14 @@ def solve_species_transport(mesh, *, species, reactions=(), advection_velocity=N
                 if time_stepping == "adaptive":
                     err = _error_norm(problem, info["estimate"], c, c_new, rtol, atol)
                     if not np.isfinite(err):
-                        raise SpeciesTransportConvergenceError(f"the step from t = {t:g} s has a non-finite error "
+                        raise SpeciesTransportConvergenceError(f"the step from t = {origin + t:g} s has a non-finite error "
                                                                "estimate", [err])
                     factor = min(5.0, max(0.2, 0.9 * (err if err > 0 else 1e-300) ** (-1.0 / 3.0)))
                     if err > 1.0:
                         rejected += 1
                         h = h_step * factor
-                        if h < 1e-14 * max(abs(target), small):
-                            raise floor_error(f"the step size fell below its floor at t = {t:.9g} s", [err])
+                        if h < 1e-14 * max(target, small):
+                            raise floor_error(f"the step size fell below its floor at t = {origin + t:.9g} s", [err])
                         continue
                     clipped = h_step < h
                     h = max(h, h_step * factor) if clipped else h_step * factor
@@ -1790,8 +1805,9 @@ def solve_species_transport(mesh, *, species, reactions=(), advection_velocity=N
                 c = c_new
                 totals = info["balance"] if totals is None else _add_balance(totals, info["balance"])
                 last = info
-        pe = _peclet(problem, c, t) if problem.velocity.kind != "none" else 0.0
-        states.append(_state(problem, c, last["balance"], last["iterations"], last["relative"], pe, t))
+        now = float(times[len(states)])
+        pe = _peclet(problem, c, now) if problem.velocity.kind != "none" else 0.0
+        states.append(_state(problem, c, last["balance"], last["iterations"], last["relative"], pe, now))
     _warn_peclet(problem, max(s.maximum_cell_peclet_number for s in states))
     _warn_negative(problem, [np.concatenate([s.concentration[n] for n in problem.names]) for s in states])
     probe.warn(time_stepping == "fixed", stacklevel=2)
