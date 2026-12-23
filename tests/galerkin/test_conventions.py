@@ -227,11 +227,13 @@ def test_the_allowlist_is_closed_and_complete():
     # relative-acceleration covariances H W H^H, brought by ecaf5e116), listed when that module met this check.
     # The complex GMRES of 3D acoustics' solver="gmres" adds three complex Givens-rotation lines
     # (galerkin._complex_gmres.gmres), listed when that module met this check.
-    assert sites == {"galerkin": 46, "simcase": 20, "refsol": 2}, sites
-    assert len(entries) == 61
+    # One-third octave bands add one right singular vector (simcase._acoustic_bands.RationalFit), listed when that
+    # module met this check.
+    assert sites == {"galerkin": 46, "simcase": 21, "refsol": 2}, sites
+    assert len(entries) == 62
     boundary = simcase_boundary()
     listed = {(s.package, s.file, s.lineno) for s in package_sites() if not allowed_place(s, boundary)}
-    assert Counter(package for package, _, _ in listed) == {"galerkin": 44, "simcase": 17, "refsol": 2}
+    assert Counter(package for package, _, _ in listed) == {"galerkin": 44, "simcase": 18, "refsol": 2}
     conventions = [s for s in package_sites() if s.file == CONVENTIONS]
     # galerkin._conventions (L3 commit 10) and refsol._conventions (L3 commit 11c), each converting in exactly
     # to_kernel and to_public

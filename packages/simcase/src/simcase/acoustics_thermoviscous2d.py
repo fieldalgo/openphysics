@@ -31,6 +31,7 @@ from pathlib import Path
 
 import numpy as np
 
+from . import _acoustic_bands as bands
 from . import _acoustic_screens as screens
 from . import _moving_frames as frames
 from . import _perforated_plates as plates
@@ -87,7 +88,7 @@ def thermoviscous_slots():
     q = lambda key, quantity, forms=("QS", "AV"), **extra: {"pattern": f"{p}.{key}", "kind": "quantity",
                                                             "quantity": quantity, "forms": list(forms), **extra}
     out = [{"pattern": f"{p}.type", "kind": "enum", "values": [PHYSICS], "required": True},
-           q("frequency", "frequency", ("QS", "AV", "TA"), required=True),
+           *bands.frequency_slots(p, q("frequency", "frequency", ("QS", "AV", "TA"), required=True)),
            q("ambient_temperature", "ambient_temperature", required=True),
            {"pattern": f"{p}.wall_model", "kind": "enum", "values": list(WALL_MODELS), "default": WALL_MODELS[0],
             "default_reason": "the model that holds in ducts of any width; the wall condition is for wide ducts"}]
@@ -98,7 +99,8 @@ def thermoviscous_slots():
                 {"pattern": f"{p}.{key}[]", "kind": "string"}]
     out += porous.slots(p, own_temperature=False) + plates.slots(p)
     out += [obj("transmission"), {"pattern": f"{p}.transmission.from", "kind": "string", "required": True},
-            {"pattern": f"{p}.transmission.to", "kind": "string", "required": True}]
+            {"pattern": f"{p}.transmission.to", "kind": "string", "required": True},
+            *({"pattern": f"{p}.{key}.bands", "kind": "bool"} for key in bands.NAMES)]
     refused = {
         "prescribed_velocity": f"{PHYSICS} is driven by outward_normal_velocity (m/s, positive leaving the gas); the "
                                "Python engine takes velocity vectors",
@@ -223,6 +225,7 @@ def _check_gas(doc, h, p, where):
 
 
 def _check_frequencies(p, path):
+    bands.validate(p, path, MAXIMUM_FREQUENCIES)
     at, f = f"{path}.frequency", common.frequencies(p)
     if not 1 <= len(f) <= MAXIMUM_FREQUENCIES:
         _refuse(f"{at}: give 1 to {MAXIMUM_FREQUENCIES} frequencies (found {len(f)})", at, "E-DOMAIN")
@@ -527,6 +530,7 @@ def _finish(doc, mesh, split, region_materials, mesh_seconds, verbose):
                                     {"mesh": mesh_seconds, "solve": time.perf_counter() - start}, [])
     _check_ends(doc, result, path)
     result.absorption()
+    result.bands()
     plates.check_levels(doc, p, path, _gas(doc), result.frequency, result.hole_velocities())
     _check_transmission(doc, result, path)
     result.log = [results_common.log_header(doc).rstrip("\n"), *result.result_lines()]
@@ -551,6 +555,7 @@ class ThermoviscousRunResult:
     timings: dict
     log: list
     _absorption: object = None
+    _bands: object = None
 
     result_format = RESULT_FORMAT
 
@@ -689,6 +694,25 @@ class ThermoviscousRunResult:
                                                   if held and not self.resolved else None), cut_on)
         return self._absorption
 
+    def bands(self):
+        """{"transmission" and "absorption" where asked for: the one-third octave band rows of ``simcase.band_average``}."""
+        if self._bands is None:
+            p, path, self._bands = self.entry, common.entry(self.doc)[2], {}
+            g, means = _gas(self.doc), self.boundary_means()
+            zc = g["mass_density"] * g["speed_of_sound"]
+            if bands.wanted(p, "transmission"):
+                (p1, v1), (p2, _v2) = (means[p["transmission"][end]] for end in ("from", "to"))
+                coefficient = self.transmission()[1]
+                through = p2 / ((p1 - zc * v1) / 2)
+                j = int(np.argmax(np.abs(through)))                          # to the power's size by one constant
+                self._bands["transmission"] = bands.rows(self.doc, p, path, "transmission", self.frequency, coefficient.tolist(),
+                                                         through * np.sqrt(coefficient[j]) / np.abs(through[j]))
+            if bands.wanted(p, "absorption"):
+                mean, out = means[p["absorption"]["at"]]
+                self._bands["absorption"] = bands.rows(self.doc, p, path, "absorption", self.frequency, self.absorption()[0],
+                                                       (mean + zc * out) / (mean - zc * out))
+        return self._bands
+
     def _absorbed(self, b, tag):
         """(F,) the time-averaged power absorbed by one impedance boundary, int Re(Z) |v_n|^2 / 2."""
         index = b.groups["specific_acoustic_impedance", tag]
@@ -727,6 +751,7 @@ class ThermoviscousRunResult:
                          + ("" if taken is None or taken[0][j] is None else f"; absorption coefficient {taken[0][j]:.6g}")
                          + ("" if sent is None else f"; transmission loss {sent[2][j]:.6g} dB"))
             lines += [f"  holes of {tag}: up to {v[j]:.3g} m/s (peak), linear up to {limit[j]:.3g} m/s" for tag, (v, limit) in holes.items()]
+        lines += bands.lines(self.bands())
         lines += [f"warning at {f:.6g} Hz: {message}" for f, message in self.engine_warnings]
         return lines
 
@@ -848,6 +873,8 @@ class ThermoviscousRunResult:
             out["transmission"] = dict(p["transmission"])
         if taken is not None:
             out["absorption"] = {"at": p["absorption"]["at"], "cut_on_frequency": vo(taken[1], "frequency")}
+        if self.bands():
+            out["bands"] = bands.summary(p, self.bands())
         if p.get("porous_regions"):
             out["porous_regions"] = porous.summary(doc, p, _held(doc), self.frequency)
         if porous.moving(p):
