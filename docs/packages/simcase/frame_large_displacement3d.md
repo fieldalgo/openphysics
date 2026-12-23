@@ -43,6 +43,12 @@ and members, read and built by the same code, so the same block gives the same n
 - **Load control cannot pass a limit point.** A step past one either fails, and the path stops with
   `E-PATH-STOPPED`, or lands on another branch, which the engine warns of (`W-PATH-JUMP`). Use arc length to pass
   limit points.
+- **Arc length can change branch with long steps.** A long arc-length step can cross from the branch it started on
+  to another one, and no test of the engine proves that it did not. On the shallow arch of the tests (span 2 m, rise
+  0.15 m, 20 chords), fixed steps of 30 mm leave the branch after state 2: the critical point there cannot be placed
+  (`W-CRITICAL-POINT-UNPLACED`) and the path reaches λ ≥ 1, which the arch with steps of 20 mm never does (its one
+  limit point is λ = 0.8931). Limit `maximum`, and compare two step sizes: run the path again with `maximum`
+  halved, and trust the part where the two agree (the critical points and the path).
 
 ## The document
 
@@ -162,8 +168,9 @@ undeformed state at λ = 0), N the nodes (document nodes first), M the galerkin 
 - `control`, `complete` (and `stopped` when the path stopped), `state_count`, `last_load_factor` and
   `full_load_reached` (some state has λ ≥ 1);
 - `maximum_displacement`, the largest |u| at the last state with its node;
-- `critical_points` in path order: `kind`, `load_factor`, `after_step` (the state the step started from) and the
-  displacement of the node that moves most there;
+- `critical_points` in path order: `kind`, `load_factor`, `after_step` (the state the step started from),
+  `refined` (placed to the engine's tolerance), `bracket` (the load factors at the two ends of the final bracket and
+  its `length` in the engine's scaled displacement, m) and the displacement of the node that moves most there;
 - `material_model`: `"linear elastic"`;
 - `largest_fibre_stress`: the largest |σ| = |N/A + My z/Iy − Mz y/Iz| over every member, both ends and the section
   points, over the whole path, with its state, load factor, member, node and section point. It is computed from the
@@ -184,6 +191,20 @@ computed path. Under load control no limit point is placed: a step past the limi
 and the engine's jump warnings (an increment per unit load factor five times the previous one, or "the path
 jumped" from its secant check) become one `W-PATH-JUMP` per load factor at `physics.<e>.path.load_factors[k]`. The summary then says
 that the converged state at λ_k lies on another branch and advises arc length.
+
+**Every engine warning is a diagnostic,** with a code and a document path; `engine_warnings` keeps the engine's
+texts as well:
+
+| Engine warning | Diagnostic | Path |
+|---|---|---|
+| the increment per unit load factor jumped, or "the path jumped" (load control) | `W-PATH-JUMP`, one per load factor | `physics.<e>.path.load_factors[k]` |
+| the critical-point indicators changed (load control: a limit point or a bifurcation was passed, neither placed nor classified, so `critical_points` lists none) | `W-CRITICAL-POINT-PASSED` | `physics.<e>.path.load_factors[k]` |
+| a critical point could not be placed (arc length: the bisection stopped before the engine's tolerance) | `W-CRITICAL-POINT-UNPLACED`, with the bracket; the summary's `critical_points[k].bracket` | `physics.<e>.path` |
+| the path ended after `max_steps` before its stop condition (arc length) | `E-PATH-STOPPED` (below) | `physics.<e>.path.arc_length` |
+| any other text | `W-FRAME-ENGINE`, the engine's text word for word | `physics.<e>` |
+
+A critical point that the bisection cannot enter can mean that the step crossed to another branch: run the path
+again with a smaller `maximum` and compare.
 
 **A stopped path: `E-PATH-STOPPED`**, as for `mechanics.finite_strain_plasticity3d`. When the engine cannot complete
 a step, or arc length uses `max_steps` before its stop condition, the run **raises**
