@@ -367,7 +367,7 @@ def test_d10_refusals(name, no_solve):
 
 @pytest.mark.parametrize("kind", ["modes3d", "harmonic3d", "transient3d", "buckling3d", "contact3d", "plasticity3d",
                                   "hyperelasticity3d", "topology3d", "transient_thermoelastic3d",
-                                  "finite_strain_plasticity3d"])
+                                  "finite_strain_plasticity3d", "prestressed_modes3d", "rotating_modes3d"])
 def test_d10_other_3d_kinds_refuse_the_record_by_name(kind):
     data = two_regions(ELASTIC)
     data["physics"]["s"] = {"type": f"mechanics.{kind}", "supports": {"z0": "fixed"}}
@@ -375,3 +375,25 @@ def test_d10_other_3d_kinds_refuse_the_record_by_name(kind):
         Document.from_dict(data)
     found = {(d.code, d.path): d.message for d in err.value.diagnostics}
     assert "mechanics.elasticity3d" in found["E-CONTRACT", O]
+
+
+@pytest.mark.parametrize("kind", ["modes3d", "prestressed_modes3d", "rotating_modes3d"])
+def test_modal_kinds_say_why_they_take_no_material_axes(kind):
+    data = two_regions(ELASTIC)
+    data["physics"]["s"] = {"type": f"mechanics.{kind}", "supports": {"z0": "fixed"}, "material_axes": {"ply": AXES_30}}
+    with pytest.raises(DocumentError) as err:
+        Document.from_dict(data)
+    found = {d.path: (d.code, d.message) for d in err.value.diagnostics}
+    assert found[A][0] == "E-CONTRACT" and f"mechanics.{kind} takes isotropic materials only" in found[A][1]
+    assert not any(code == "E-KEY-UNKNOWN" for code, _ in found.values())
+
+
+@pytest.mark.parametrize("kind", ["elasticity3d", "thermoelastic3d", "hygrothermal3d", "transient_thermoelastic3d"])
+def test_a_component_held_at_zero_is_not_called_a_nonzero_displacement(kind):
+    data = two_regions(ELASTIC)
+    data["physics"]["s"] = {"type": f"mechanics.{kind}", "supports": {"z0": "fixed"},
+                            "prescribed_displacement": {"x0": {"x": "0 mm"}}}
+    with pytest.raises(DocumentError) as err:
+        Document.from_dict(data)
+    found = {d.path: d.message for d in err.value.diagnostics}
+    assert "neither zero components nor a moving support" in found["physics.s.prescribed_displacement"]
