@@ -304,3 +304,11 @@ def test_a_blade_that_can_only_flap_has_no_critical_speed():
     with pytest.raises(ValueError, match="no critical speed|only 0 critical"):
         critical_speeds_3d(mesh, prescribed_displacement=flap_only, prestress_displacement=clamp, mode_count=1,
                            **STEEL, **R.AXIS)
+
+
+def test_the_critical_speed_warning_does_not_advise_what_the_function_refuses():
+    mesh = QuadraticMesh3D.from_mesh(box_mesh(0.2, 0.02, 0.005, 6, 1, 1))        # a blade that bends far before 13,000 rad/s
+    clamp = {(int(n), a): 0.0 for n in np.flatnonzero(mesh.nodes[:, 0] == 0) for a in range(3)}
+    with pytest.warns(rotating_modes3d.LargeStaticDeformationWarning, match="sweep the speed with campbell_diagram_3d"):
+        critical_speeds_3d(mesh, youngs_modulus=200e9, poisson_ratio=0.3, mass_density=7850.0,
+                           prescribed_displacement=clamp, rotation_axis=(0, 0, 1), position=(0, 0, 0))
