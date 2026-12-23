@@ -148,7 +148,68 @@ bound, see [Limits](#limits).
 R8: a rippling layer takes longer because the limit over all motions of the mesh is located as well. No change is planned: seeing
 both limits is worth the time.
 
-Tests: `tests/galerkin/test_electrostatic_actuation.py`, fast and slow parts.
+## Natural frequencies
+
+`solve_electrostatic_actuation_modes_2d` gives the frequencies of small undamped vibration about the stable static state at
+each voltage, with the voltage held by the source:
+
+```python
+from galerkin.electrostatic_actuation import solve_electrostatic_actuation_modes_2d
+
+modes = solve_electrostatic_actuation_modes_2d(mesh, mass_density=2330.0, electric_potential=[5.0, 10.0], mode_count=3, **model)
+modes.frequency             # (2, 3) Hz
+modes.unbiased_frequency    # (3,) Hz at zero voltage
+modes.mode_shapes           # (2, 3, N + E, 2), unit generalized mass per metre of depth, (m/kg)^(1/2)
+modes.unresolved_fraction   # (2, 3): near one, the mode is an error of the mesh
+```
+
+It solves K_c φ = (2πf)² M φ. K_c is the tangent stiffness of the static state with the quasi-static field condensed, so it holds
+the elastic, the geometric and the electrostatic part, the last being the derivative of the electric force with the
+displacement. M is the consistent mass. The frequency reaches zero where stability is lost, at pull-in.
+
+- **The frequency need not fall as the voltage grows.** The force softens the solid and stretching stiffens it. A clamped beam
+  over a gap twice its thickness has (f/f₀)² = 0.973, 0.917, 0.922, 0.930, 0.528 at 0.25, 0.5, 0.75, 0.9, 0.99 of pull-in.
+- **Fixed voltage only.** At a fixed charge (open circuit) the voltage follows the gap and the shift is another one: a parallel
+  plate then feels a force that does not depend on the gap, so its frequency does not shift at all.
+  `electrical_condition="fixed_charge"` is refused.
+- **Motions of single elements.** Soft layers that ripple before pull-in reach, on a mesh, a voltage where single elements
+  give way first ([the ripple limit](#the-ripple-limit)). Just below it such motions are among the lowest modes: a
+  RuntimeWarning names the first one with `unresolved_fraction` above 0.1. Between it and the usable limit the call raises a
+  ValueError, because the lowest modes would be errors of the mesh.
+- No damping, forced response, large vibration or dynamic pull-in: a voltage applied at once pulls the solid in below the static
+  pull-in voltage.
+
+Registered before the code. *Known* marks thresholds that were chosen knowing the result of a probe.
+
+| Check | Registered | Measured | Verdict |
+|---|---|---|---|
+| F1, elastic column with spread mass, g/H = 0.01 and 0.1, against A k cot(kH) = 2p/d, 0 to 0.999 of pull-in | (2πf)² ≤ 5e-6 with 8 cells; order ≥ 3.5 *(known)* | 2.1e-6; order 4.0 | met |
+| F2, static stiffness of the column's face, g/H = 1e-4, against 1 − 2x/(1 − x), the plate on a spring | ≤ 1e-3 *(known)* | 5.1e-5 | met |
+| F3, clamped beam, g/h = 1/3, h/L = 1/20, 1/40, 1/80, (f/f₀)² against the beam equation, 0.25 to 0.999 of pull-in | ≤ 0.1 % *(known)* | 0.020, 0.011, 0.005 % | met |
+| F3b, the same with g/h = 2, h/L = 1/80, to 0.9 of pull-in: the frequency rises again | ≤ 1 % | 0.25 %; it rises | met |
+| F4a, no voltage, three modes of a beam and a cantilever against scikit-fem on the same mesh | 1e-9 | 1.5e-10 | met |
+| F4b, no voltage, against `solve_structural_modes_3d` on a slice of linear tetrahedra | falls; ≤ 2 % | 10.5, 2.9, 0.76 % | met |
+| F5, (f/f₀)² of the first mode at the pull-in state | ≤ 1e-5 *(known)* | 1.5e-8 beam, 3.3e-6 cantilever | met |
+| F6, voltage where f⁴, extended from 0.999 and 0.9999 of pull-in, is zero, against pull-in | 1e-5 | 6.3e-6 | met |
+| F7, residual of the eigenpairs; orthonormal shapes | 1e-6; 1e-9 | as registered; the residual is measured in displacements (decided after seeing results) | met |
+| F8, lengths 1e-9 to 1e3 m, other moduli and densities | 1e-9 | below 1e-9 | met |
+| F9, five faults | each caught | each caught | met |
+| F10, tangent against differences of the force on the solid with the field solved again, 0.9 of pull-in; its symmetry | 1e-6; 1e-10 | 6e-11; below 1e-10 | met |
+| F12, single-element motions flagged just below the mesh's limit of an uneven layer, not on beams | above 0.1; below 0.1 | 0.68; 4e-4 | met |
+| F13, two identical separate beams | no copy of a double frequency missed | none | met |
+
+- **F1 and F2.** The plate on a spring has its mass at one point, a column has it spread out: at half of pull-in the first gives
+  (f/f₀)² = 0.916 and the second 0.932. So the column's own equation is the reference for frequencies.
+- **F3.** The frequencies themselves differ from the beam equation by up to 1.6 %, by the same amount at every voltage: shear, the
+  clamp and the mesh.
+- **F7.** The residual in forces drowns in the rounding of the stiff motions. The eigenvalues were checked against solves with
+  residuals in extended precision.
+- **F4a.** Both solvers get the same doubles as coordinates; the rounding of the coordinates alone moves a frequency by 1e-9.
+
+Published frequencies of biased beams were looked at and not used: Batra, Porfiri and Spinello (J. Sound Vib. 309, 2008, 600–612)
+treat a beam half as wide as thick, whose fringe field is three-dimensional.
+
+Tests: `tests/galerkin/test_electrostatic_actuation.py` and `test_electrostatic_actuation_modes.py`, fast and slow parts.
 
 ## Limits
 
@@ -173,5 +234,5 @@ Tests: `tests/galerkin/test_electrostatic_actuation.py`, fast and slow parts.
   curve follows the smooth equilibrium there.
 - Two maxima of V within one arc step would be missed; reduce `arc_step` if in doubt.
 - The curve follows the equilibrium that starts at V = 0. It does not switch to a bifurcating branch.
-- No contact after pull-in, dynamics, squeeze-film damping, residual stress, deformable dielectric or 3D.
+- No contact after pull-in, dynamics beyond [small vibration](#natural-frequencies), squeeze-film damping, residual stress, deformable dielectric or 3D.
 - One conducting solid and one grounded electrode; the whole surface of the solid on the gap carries the voltage.
