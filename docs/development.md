@@ -481,7 +481,8 @@ PYTHONPATH=tools/shards python -m pytest -q -p openphysics_shard --shard 2/18
 
 **The fast tier of pull requests.** On a pull request the source tests run in thirty-six parts, on the
 runners the installed parts leave free, and with `--fast`, which leaves out the tests listed in `tools/shards/slow_tests.json`: those whose mean time over three main
-runs was 30 seconds or longer (293 of about 30,000 tests, about 70% of the suite's time). Nothing is
+runs, or whose time in a run of the fast tier itself, was 30 seconds or longer, and the tests that share a
+slow solve with them (426 of about 31,000 tests). Nothing is
 skipped for good: the main push run after landing runs every test of the suite, the installed parts on Linux,
 the installed-package checks on Linux, macOS and Windows and the `main-only` jobs. A test that is not in the list runs, so a new test always does. So does every
 test of a test file that the pull request changes (`--changed-files=PATH`); a change to package code alone,
@@ -496,11 +497,22 @@ PYTHONPATH=tools/shards python -m pytest -q -p openphysics_shard --fast
 gh workflow run validate.yml --ref <branch>
 ```
 
-Rebuild the list from complete main runs, each run's source JUnit files in its own folder:
+Rebuild the list from complete main runs, each run's source JUnit files in its own folder, and from
+runs of the fast tier:
 
 ```bash
-python tools/shards/openphysics_shard.py --slow-tests run-1 run-2 run-3 --limit 30 --source "<runs>"
+python tools/shards/openphysics_shard.py --slow-tests run-1 run-2 run-3 --fast-runs fast-1 fast-2 --limit 30 --source "<runs>"
 ```
+
+Fast-tier runs are needed because leaving out a test can make another one slow: tests that share a solve
+(a module fixture or a cache) leave its whole time to the first of them that runs. In the first pull
+request run a left-out plate solve took 583 s in the next test, and 1,075 s in the one after once that was
+left out too. So the file records three groups: `tests` with their times, `slow_only_in_the_fast_tier` for
+those slow only there, and `sharing_a_fixture_with_those` for the quick tests that ask for the same module or
+session fixture as a test now at least ten times as slow; they are left out as one group, since the solve
+would otherwise move to them one by one. A solve shared through a cache moves by one test per run: run
+the changed files again with `--fast` until no test in them takes 30 seconds. A new slow test of a pull
+request joins the list the same way, from that pull request's JUnit files.
 
 On 2026-12-04 the weights were extended with all 18 source and 18 installed parts from each
 of main runs 47311713729 and 47315648180. Of the 680 files in the latter source run, 64 had

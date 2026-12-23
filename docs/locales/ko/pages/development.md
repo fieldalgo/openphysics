@@ -399,7 +399,8 @@ PYTHONPATH=tools/shards python -m pytest -q -p openphysics_shard --shard 2/18
 ```
 
 **pull request의 빠른 시험.** pull request에서 소스 시험은 설치 부분이 비운 러너까지 써서 서른여섯 부분으로, `--fast`로 돌며, `tools/shards/slow_tests.json`에
-적힌 시험을 뺍니다. main 실행 세 번의 평균이 30초 이상인 시험입니다(약 30,000개 중 293개, 전체 시험 시간의 약 70%). 아주 빼는 것은 아닙니다. 병합 뒤의 main push 실행이 모든 시험과 Linux 설치 부분, Linux·macOS·Windows
+적힌 시험을 뺍니다. main 실행 세 번의 평균이나 빠른 시험 실행에서의 시간이 30초 이상인 시험과, 그 시험과 느린 풀이를 함께 쓰는
+시험입니다(약 31,000개 중 426개). 아주 빼는 것은 아닙니다. 병합 뒤의 main push 실행이 모든 시험과 Linux 설치 부분, Linux·macOS·Windows
 설치 패키지 검사, `main-only` job을 돌립니다. 목록에 없는 시험은 돌기 때문에 새 시험은 언제나 돕니다. pull request가 바꾼 시험 파일의 시험도
 모두 돕니다(`--changed-files=PATH`). 패키지 코드만 바꾸거나 여러 시험이 함께 쓰는
 파일(`*_cases.py`, `conftest.py`, 저장된 기준값)만 바꾼 경우에는 그것을 쓰는 느린 시험이 돌지 않으므로, 해당하는
@@ -412,11 +413,20 @@ PYTHONPATH=tools/shards python -m pytest -q -p openphysics_shard --fast
 gh workflow run validate.yml --ref <branch>
 ```
 
-목록은 완전한 main 실행들로 다시 만듭니다. 실행마다 소스 JUnit 파일을 자기 폴더에 풉니다.
+목록은 완전한 main 실행들과 빠른 시험 실행들로 다시 만듭니다. 실행마다 소스 JUnit 파일을 자기 폴더에 풉니다.
 
 ```bash
-python tools/shards/openphysics_shard.py --slow-tests run-1 run-2 run-3 --limit 30 --source "<runs>"
+python tools/shards/openphysics_shard.py --slow-tests run-1 run-2 run-3 --fast-runs fast-1 fast-2 --limit 30 --source "<runs>"
 ```
+
+빠른 시험 실행이 필요한 까닭은, 시험 하나를 빼면 다른 시험이 느려질 수 있기 때문입니다. 풀이 하나를 함께 쓰는
+시험들(모듈 fixture나 캐시)은 그중 먼저 도는 시험이 풀이 시간을 모두 떠안습니다. 첫 pull request 실행에서는 뺀 평판
+풀이가 다음 시험에서 583초 걸렸고, 그 시험까지 빼자 그다음 시험에서 1,075초 걸렸습니다. 그래서 파일은 세 묶음을
+적습니다. `tests`는 시험과 시간, `slow_only_in_the_fast_tier`는 빠른 시험 실행에서만 느린 시험,
+`sharing_a_fixture_with_those`는 열 배 이상 느려진 시험과 같은 모듈·세션 fixture를 쓰는 빠른 시험입니다. 마지막 묶음은
+풀이가 하나씩 옮겨 가지 않도록 한꺼번에 뺍니다. 캐시로 함께 쓰는 풀이는 실행마다 시험 하나씩 옮겨 가므로, 바뀐
+파일을 `--fast`로 다시 돌려 30초 걸리는 시험이 없을 때까지 되풀이합니다. pull request의 새 느린 시험도 그 pull
+request의 JUnit 파일로 같은 방식으로 목록에 넣습니다.
 
 2026-12-04에는 main 실행 47311713729와 47315648180의 소스 18개와 설치 18개 부분에서 파일별 시간을
 갱신했습니다. 두 번째 소스 실행의 680개 파일 중 64개에는 그전까지 중앙값을 사용했습니다.

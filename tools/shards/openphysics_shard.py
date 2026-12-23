@@ -39,12 +39,18 @@ the slowest times seen bounds the longest part when it lands on a slow runner::
 the runs is at least ``--limit`` seconds, and for each of their files the time of its other tests,
 which is what the file weighs under ``--fast``::
 
-    python tools/shards/openphysics_shard.py --slow-tests run-a run-b --limit 30 --source "<runs>"
+    python tools/shards/openphysics_shard.py --slow-tests run-a run-b --fast-runs run-c --limit 30 --source "<runs>"
+
+Leaving out a test can make another one slow: the first test left that uses a shared solve pays for
+it. ``--fast-runs`` gives runs of the fast tier, one folder each. Their own slow tests join the list,
+and with them every test that asks for the same module or session fixture of the file. Run the fast
+tier again after the list changed, until no test is slow in it.
 
 Run it from the repository root: test cases are mapped to files by their
 dotted class names.
 """
 import argparse
+import ast
 import json
 import statistics
 import sys
@@ -168,7 +174,8 @@ def pytest_collection_modifyitems(session, config, items):
         dropped = {id(item) for item in left_out}
         items[:] = [item for item in items if id(item) not in dropped]
         drop += left_out
-        seconds = {**seconds, **{f: rest[f] for f in rest if f not in changed}}
+        # At least a second a file: files of no weight would all go to the one part with the least time.
+        seconds = {**seconds, **{f: max(rest[f], 1.0) for f in rest if f not in changed}}
         lines.append(f"fast: {len(left_out)} tests of {SLOW_TESTS.name} left out; main pushes run them "
                      f"({len(files & changed)} changed test files run in full)")
     if shard is not None:
@@ -254,8 +261,8 @@ def test_seconds(xml_paths, root=Path(".")):
     return seconds
 
 
-def update_slow_tests(run_dirs, limit, source, output=SLOW_TESTS, root=Path(".")):
-    """List the tests whose mean time over the runs is at least limit, and what is left of their files."""
+def mean_test_seconds(run_dirs, root=Path(".")):
+    """The mean time of every test over the runs, one folder of JUnit XML each."""
     times = {}
     for run_dir in run_dirs:
         xml_paths = sorted(Path(run_dir).rglob("*.xml"))
@@ -263,14 +270,63 @@ def update_slow_tests(run_dirs, limit, source, output=SLOW_TESTS, root=Path(".")
             raise SystemExit(f"{run_dir}: no JUnit XML files")
         for name, value in test_seconds(xml_paths, root).items():
             times.setdefault(name, []).append(value)
-    mean = {name: statistics.fmean(values) for name, values in times.items()}
-    slow = {name: round(value, 1) for name, value in sorted(mean.items()) if value >= limit}
+    return {name: statistics.fmean(values) for name, values in times.items()}
+
+
+def shared_fixture_tests(path):
+    """{fixture: names of the test functions that ask for it} for the file's module and session fixtures."""
+    functions = [node for node in ast.walk(ast.parse(Path(path).read_text(encoding="utf-8")))
+                 if isinstance(node, ast.FunctionDef)]
+
+    def is_shared(node):
+        return any(isinstance(d, ast.Call) and ast.unparse(d.func).endswith("fixture")
+                   and any(k.arg == "scope" and ast.unparse(k.value).strip("'\"") in ("module", "session")
+                           for k in d.keywords) for d in node.decorator_list)
+
+    return {fixture.name: {node.name for node in functions if node.name.startswith("test")
+                           and fixture.name in {a.arg for a in node.args.args + node.args.kwonlyargs}}
+            for fixture in functions if is_shared(fixture)}
+
+
+def update_slow_tests(run_dirs, limit, source, output=SLOW_TESTS, root=Path("."), fast_run_dirs=()):
+    """List the tests whose mean time over the runs, or whose time in a fast-tier run, is at least
+    limit, and what is left of their files. A module or session fixture whose solve moved to another
+    test (now at least ten times as slow) would move on with each run: its tests are one group."""
+    mean = mean_test_seconds(run_dirs, root)
+    # Each fast run follows a longer list, so a shared solve moves from test to test: take the longest.
+    fast = {}
+    for run_dir in fast_run_dirs:
+        for name, value in mean_test_seconds([run_dir], root).items():
+            fast[name] = max(fast.get(name, 0.0), value)
+    slow = {name: round(max(mean.get(name, 0.0), fast.get(name, 0.0)), 1)
+            for name in sorted(mean.keys() | fast.keys())
+            if max(mean.get(name, 0.0), fast.get(name, 0.0)) >= limit}
+    only_fast = [name for name in slow if name in fast and mean.get(name, 0.0) < limit]
+
+    def function(name):
+        return name.split("::")[-1].split("[")[0]
+
+    # Slow only there and at least ten times its time in the full runs: it pays for a solve now.
+    paying = [name for name in only_fast if name in mean and fast[name] >= 10 * mean[name]]
+    grouped = []
+    for file in sorted({name.split("::")[0] for name in paying}):
+        moved = {function(name) for name in paying if name.split("::")[0] == file}
+        for tests in shared_fixture_tests(Path(root) / file).values():
+            if moved & tests:
+                grouped += [name for name in mean.keys() | fast.keys() if name.split("::")[0] == file
+                            and function(name) in tests and name not in slow]
+    grouped = sorted(set(grouped))
+    slow.update({name: round(max(mean.get(name, 0.0), fast.get(name, 0.0)), 1) for name in grouped})
+    slow = dict(sorted(slow.items()))
+    # what is left takes the time it had in the fast tier, where one was measured
+    mean.update(fast)
     rest = dict.fromkeys(sorted({name.split("::")[0] for name in slow}), 0.0)
     for name, value in mean.items():
         file = name.split("::")[0]
         if file in rest and name not in slow:
             rest[file] += value
     table = {"source": source, "limit_seconds": limit, "tests": slow,
+             "slow_only_in_the_fast_tier": only_fast, "sharing_a_fixture_with_those": grouped,
              "other_tests_seconds": {name: round(value, 1) for name, value in rest.items()}}
     Path(output).write_text(json.dumps(table, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
     return table
@@ -285,6 +341,8 @@ def main(argv=None):
                       help="one folder of JUnit XML per complete run; each file's longest time is kept")
     mode.add_argument("--slow-tests", nargs="+", metavar="RUN_DIR",
                       help="one folder of JUnit XML per complete run; writes slow_tests.json")
+    parser.add_argument("--fast-runs", nargs="+", default=[], metavar="RUN_DIR",
+                        help="with --slow-tests: runs of the fast tier; the tests slow there are listed too")
     parser.add_argument("--limit", type=float, default=30.0,
                         help="with --slow-tests: the mean seconds from which a test is listed (default 30)")
     parser.add_argument("--source", required=True, help="where the times come from (run, commit)")
@@ -292,7 +350,8 @@ def main(argv=None):
     args = parser.parse_args(argv)
     args.output = args.output or str(SLOW_TESTS if args.slow_tests else DURATIONS)
     if args.slow_tests:
-        table = update_slow_tests(args.slow_tests, args.limit, args.source, args.output)
+        table = update_slow_tests(args.slow_tests, args.limit, args.source, args.output,
+                                  fast_run_dirs=args.fast_runs)
         print(f"{len(table['tests'])} tests of {len(table['other_tests_seconds'])} files, "
               f"{sum(table['tests'].values()) / 60:.1f} min, written to {args.output}")
         return
