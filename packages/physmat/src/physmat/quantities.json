@@ -781,6 +781,18 @@
    "places": ["document", "api"],
    "description": {"en": "Time at which a time-marching solve stops.", "ko": "시간 전진 풀이가 멈추는 시각."}
   },
+  "pseudo_courant_number": {
+   "dimension": {},
+   "unit": "1",
+   "menu": ["1"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": {"min_exclusive": "0"},
+   "band": null,
+   "places": ["api"],
+   "qualifiers": {"role": ["initial"], "statistic": ["maximum"]},
+   "description": {"en": "Courant (CFL) number of a pseudo time step of a steady implicit solve: the local pseudo step over the time a wave needs to cross the cell; it grows without bound toward Newton's method.", "ko": "정상 암시적 풀이의 의사 시간 간격 Courant(CFL) 수: 국소 의사 간격을 파동이 셀을 건너는 시간으로 나눈 값. Newton 방법으로 갈수록 한없이 커짐."}
+  },
   "courant_number": {
    "dimension": {},
    "unit": "1",

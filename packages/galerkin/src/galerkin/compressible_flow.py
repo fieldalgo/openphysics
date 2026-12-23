@@ -38,6 +38,7 @@ import warnings
 import numpy as np
 
 import scipy.sparse as sp
+import scipy.sparse.linalg as spla
 from scipy.spatial import cKDTree
 
 from ._public import ResultSurface, refuse_text
@@ -48,7 +49,8 @@ from .mesh import Mesh
 __all__ = ["IdealGas", "AIR", "SupersonicInflow", "SupersonicOutflow", "SubsonicInflow", "SubsonicVelocityInflow", "SubsonicMassFluxInflow",
            "SubsonicOutflow", "SlipWall",
            "NoSlipWall", "ConstantTransport", "SutherlandTransport",
-           "Periodic", "CompressibleFlow2DResult", "CompressibleFlowPositivityError", "solve_compressible_flow_2d"]
+           "Periodic", "CompressibleFlow2DResult", "CompressibleFlowPositivityError", "solve_compressible_flow_2d",
+           "CompressibleSteady2DResult", "CompressibleSteadyConvergenceError", "solve_compressible_flow_2d_steady"]
 
 _PRESSURE_RATIO = 1.5            # carbuncle sensor
 _VENKATAKRISHNAN_K = 5.0
@@ -960,6 +962,10 @@ class _Scheme:
         self.eps2 = (_VENKATAKRISHNAN_K * diam) ** 3
         self.first_order_stages = 0
         self.extrapolated_inflow = 0
+        # the steady solve differentiates the residual with these switches held: (limiter factors (T, 4),
+        # first-order cells (T,), carbuncle-flagged cells (T,) or None); None: evaluated from the state
+        self.frozen = None
+        self.switches = None
 
     def _differences(self, w):
         """Unlimited reconstructed changes r_k . grad from the centroid to the three edge midpoints, (T, 3, 4)."""
@@ -1001,10 +1007,14 @@ class _Scheme:
         geo, g = self.geo, self.g
         rho, u, v, p = _primitive(U, g)
         w = np.stack([rho, u, v, p], axis=1)
+        frozen = self.frozen
+        phi = bad = flagged = None
         if self.linear:
             raw = self._differences(w)                                            # singular cells: inv = 0
-            cell_states = w[:, None, :] + self._limit(w, raw)[:, None, :] * raw   # (T, 3, 4)
-            bad = np.any((cell_states[:, :, 0] <= 0) | (cell_states[:, :, 3] <= 0), axis=1)
+            phi = self._limit(w, raw) if frozen is None else frozen[0]
+            cell_states = w[:, None, :] + phi[:, None, :] * raw                   # (T, 3, 4)
+            bad = np.any((cell_states[:, :, 0] <= 0) | (cell_states[:, :, 3] <= 0), axis=1) if frozen is None \
+                else frozen[1]
             if bad.any():
                 cell_states[bad] = w[bad, None, :]
                 self.first_order_stages += int(bad.sum())
@@ -1030,7 +1040,7 @@ class _Scheme:
         if self.hlle_only:
             use_f, use_b = np.ones(len(wl), dtype=bool), np.ones(len(wb), dtype=bool)
         elif self.carbuncle:
-            flagged = _shocked_cells(geo, p, self.bnd.ghost(w[geo.b_cell])[:, 3])
+            flagged = _shocked_cells(geo, p, self.bnd.ghost(w[geo.b_cell])[:, 3]) if frozen is None else frozen[2]
             use_f = flagged[geo.f_l] | flagged[geo.f_r]
             use_b = flagged[geo.b_cell]
         else:
@@ -1051,6 +1061,7 @@ class _Scheme:
             fv, fvb = self._viscous(w)
             ff, fb = ff - fv * geo.f_len[:, None], fb - fvb * geo.b_len[:, None]
             self.wall_flux = fb[self.walls.edges] / geo.b_len[self.walls.edges, None]
+        self.switches = (phi, bad, flagged)
         dU = geo.face_sum @ ff + geo.bnd_sum @ fb
         self.boundary_momentum = np.stack([fb[idx, 1:3].sum(axis=0) for idx, _c, _t in self.bnd.groups]) \
             if self.bnd.groups else np.zeros((0, 2))
@@ -1213,24 +1224,10 @@ def _times(end_time, output_times):
     return np.unique(np.concatenate([[0.0], t, [end]]))
 
 
-def solve_compressible_flow_2d(mesh, *, gas=None, initial_mass_density, initial_velocity, initial_pressure,
-                               boundary_conditions, end_time, output_times=None, courant_number=0.5,
-                               riemann_solver="hllc", carbuncle_remedy=True, reconstruction="linear",
-                               limiter="venkatakrishnan", transport_model=None, max_steps=10_000_000):
-    """Integrate the 2D Euler equations of an ideal gas from an initial state to ``end_time`` (s).
-
-    mesh: a galerkin.mesh.Mesh with counter-clockwise triangles; every boundary edge must be in exactly one tag of
-    ``boundary_conditions`` ({boundary-edge tag: SupersonicInflow | SupersonicOutflow | SubsonicInflow |
-    SubsonicVelocityInflow | SubsonicMassFluxInflow | SubsonicOutflow | SlipWall | NoSlipWall | Periodic}). gas: an IdealGas (default AIR, gamma 1.4, R 287.05). initial_mass_density
-    (kg/m^3), initial_velocity (m/s, two components) and initial_pressure (Pa): numbers, per-triangle arrays ((T,),
-    (T, 2)) or callables of the centroids (T, 2), evaluated at the centroids (point values). output_times: times
-    (s) at which to return the state, besides 0 and end_time. courant_number (0, 1]; riemann_solver "hllc" or
-    "hlle"; carbuncle_remedy: HLLE on the edges of cells next to a pressure jump; reconstruction "linear" or
-    "constant"; limiter "venkatakrishnan", "barth_jespersen" or "none". transport_model: None (the Euler equations)
-    or a ConstantTransport or SutherlandTransport (the Navier-Stokes equations; NoSlipWall needs one). Returns a
-    CompressibleFlow2DResult; raises
-    CompressibleFlowPositivityError if a cell's density or pressure would become non-positive.
-    """
+def _setup(mesh, gas, initial_mass_density, initial_velocity, initial_pressure, boundary_conditions, riemann_solver,
+           carbuncle_remedy, reconstruction, limiter, transport_model):
+    """The checks and objects that the explicit and the steady solves share: (gas, geometry, boundary, scheme,
+    the initial conserved state (T, 4))."""
     if not isinstance(mesh, Mesh):
         raise TypeError("mesh must be a galerkin.mesh.Mesh")
     gas = AIR if gas is None else gas
@@ -1253,7 +1250,7 @@ def solve_compressible_flow_2d(mesh, *, gas=None, initial_mass_density, initial_
     if transport_model is not None and riemann_solver == "hlle":
         warnings.warn("riemann_solver='hlle' with a transport_model: HLLE's own dissipation acts like a viscosity of "
                       "order the cell size times the sound speed and can swamp a resolved boundary layer; HLLC is the "
-                      "default (no-slip wall edges use HLLC whatever this setting)", RuntimeWarning, stacklevel=2)
+                      "default (no-slip wall edges use HLLC whatever this setting)", RuntimeWarning, stacklevel=3)
     for name, value, allowed in (("riemann_solver", riemann_solver, ("hllc", "hlle")),
                                  ("reconstruction", reconstruction, ("linear", "constant")),
                                  ("limiter", limiter, ("venkatakrishnan", "barth_jespersen", "none"))):
@@ -1261,14 +1258,6 @@ def solve_compressible_flow_2d(mesh, *, gas=None, initial_mass_density, initial_
             raise ValueError(f"{name} must be one of {allowed}, not {value!r}")
     if not isinstance(carbuncle_remedy, (bool, np.bool_)):
         raise TypeError("carbuncle_remedy must be True or False")
-    courant = _number(courant_number, "courant_number")
-    if courant > 1.0:
-        raise ValueError("courant_number must be in (0, 1]")
-    if isinstance(max_steps, (bool, np.bool_)) or not isinstance(max_steps, (int, np.integer)):
-        raise TypeError("max_steps must be a positive integer")
-    if max_steps < 1:
-        raise ValueError("max_steps must be a positive integer")
-    times = _times(end_time, output_times)
     geo = _Geometry(mesh, dict(boundary_conditions))
     count = len(geo.area)
     rho = _field(initial_mass_density, geo.centroid, (count,), "initial_mass_density")
@@ -1297,10 +1286,43 @@ def solve_compressible_flow_2d(mesh, *, gas=None, initial_mass_density, initial_
             if speed < c_in:
                 warnings.warn(f"SupersonicInflow {tag!r}: the given state is subsonic (Mach {speed / c_in:.3g}); a "
                               "subsonic inlet fixes too much with every variable given (use SubsonicInflow)",
-                              RuntimeWarning, stacklevel=2)
+                              RuntimeWarning, stacklevel=3)
     scheme = _Scheme(geo, boundary, gas, riemann_solver, bool(carbuncle_remedy), reconstruction, limiter, scales,
                      transport_model)
     U = _conserved(rho, vel[:, 0], vel[:, 1], p, g)
+    return gas, geo, boundary, scheme, U
+
+
+def solve_compressible_flow_2d(mesh, *, gas=None, initial_mass_density, initial_velocity, initial_pressure,
+                               boundary_conditions, end_time, output_times=None, courant_number=0.5,
+                               riemann_solver="hllc", carbuncle_remedy=True, reconstruction="linear",
+                               limiter="venkatakrishnan", transport_model=None, max_steps=10_000_000):
+    """Integrate the 2D Euler equations of an ideal gas from an initial state to ``end_time`` (s).
+
+    mesh: a galerkin.mesh.Mesh with counter-clockwise triangles; every boundary edge must be in exactly one tag of
+    ``boundary_conditions`` ({boundary-edge tag: SupersonicInflow | SupersonicOutflow | SubsonicInflow |
+    SubsonicVelocityInflow | SubsonicMassFluxInflow | SubsonicOutflow | SlipWall | NoSlipWall | Periodic}). gas: an IdealGas (default AIR, gamma 1.4, R 287.05). initial_mass_density
+    (kg/m^3), initial_velocity (m/s, two components) and initial_pressure (Pa): numbers, per-triangle arrays ((T,),
+    (T, 2)) or callables of the centroids (T, 2), evaluated at the centroids (point values). output_times: times
+    (s) at which to return the state, besides 0 and end_time. courant_number (0, 1]; riemann_solver "hllc" or
+    "hlle"; carbuncle_remedy: HLLE on the edges of cells next to a pressure jump; reconstruction "linear" or
+    "constant"; limiter "venkatakrishnan", "barth_jespersen" or "none". transport_model: None (the Euler equations)
+    or a ConstantTransport or SutherlandTransport (the Navier-Stokes equations; NoSlipWall needs one). Returns a
+    CompressibleFlow2DResult; raises
+    CompressibleFlowPositivityError if a cell's density or pressure would become non-positive.
+    """
+    courant = _number(courant_number, "courant_number")
+    if courant > 1.0:
+        raise ValueError("courant_number must be in (0, 1]")
+    if isinstance(max_steps, (bool, np.bool_)) or not isinstance(max_steps, (int, np.integer)):
+        raise TypeError("max_steps must be a positive integer")
+    if max_steps < 1:
+        raise ValueError("max_steps must be a positive integer")
+    times = _times(end_time, output_times)
+    gas, geo, boundary, scheme, U = _setup(mesh, gas, initial_mass_density, initial_velocity, initial_pressure,
+                                           boundary_conditions, riemann_solver, carbuncle_remedy, reconstruction,
+                                           limiter, transport_model)
+    g, R = gas.heat_capacity_ratio, gas.specific_gas_constant
     out = [U.copy()]
     counts_at = [_frozen_counts(boundary.by_tag)]
     walls = []
@@ -1443,3 +1465,302 @@ def solve_compressible_flow_2d(mesh, *, gas=None, initial_mass_density, initial_
                                     misuse_edge_stages_by_tag=_frozen_counts(boundary.by_tag),
                                     misuse_edge_stages_by_tag_at_times=tuple(counts_at),
                                     velocity_inflow_backflow_edge_stages=boundary.velocity_backflow)
+
+
+# ----------------------------------------------------------------------------------------------- steady solve
+
+class CompressibleSteadyConvergenceError(RuntimeError):
+    """The steady solve did not reach its tolerance. Attributes: ``history`` (one dict per Newton step: the scaled
+    residual norm, the CFL number, whether the step was rejected), ``residual`` (the smallest scaled residual norm
+    reached, relative to the first) and ``wobble`` (the largest relative change of a primitive over the last ten
+    accepted steps: how much the answer still moves where the residual stalls)."""
+
+
+@dataclass(frozen=True, eq=False)
+class CompressibleSteady2DResult(CompressibleFlow2DResult):
+    """A steady 2D compressible flow from :func:`solve_compressible_flow_2d_steady`: the fields of
+    CompressibleFlow2DResult with one saved state (time ``[0]``; the misuse counts are those of one evaluation of the
+    final state, so they count edges, not edge-stages; boundary_impulse_per_depth is zero, a steady state has no
+    time integral), plus residual_norms (N + 1,) the scaled residual norm before each Newton step and after the last,
+    relative to the first; courant_numbers (N,) the CFL number of each accepted step; rejected_step_count, and
+    boundary_force_per_depth (B, 2) N/m: the momentum per unit time the gas passes out through each tag of
+    ``boundary_tags``."""
+
+    residual_norms: np.ndarray
+    courant_numbers: np.ndarray
+    rejected_step_count: int
+    boundary_force_per_depth: np.ndarray
+
+    UNITS = MappingProxyType({**CompressibleFlow2DResult.UNITS, "residual_norms": "1", "courant_numbers": "1",
+                              "boundary_force_per_depth": "N/m"})
+
+
+def _dependence(geo):
+    """The cells each cell's residual depends on (T, T) as a boolean CSR pattern: its own and its edge neighbours'
+    reconstruction, each from the least-squares stencil (limiter factors, first-order cells and carbuncle flags
+    held)."""
+    n = len(geo.area)
+    stencil = (abs(geo.lsq_ops[0]) + abs(geo.lsq_ops[1]) + sp.identity(n, format="csr")).astype(bool).astype(float)
+    faces = sp.csr_matrix((np.ones(2 * len(geo.f_l)), (np.concatenate([geo.f_l, geo.f_r]),
+                                                       np.concatenate([geo.f_r, geo.f_l]))), shape=(n, n))
+    near = (faces + sp.identity(n, format="csr")).astype(bool).astype(float)
+    return (near @ stencil).astype(bool).tocsr()
+
+
+def _colors(pattern):
+    """A greedy coloring of the columns of ``pattern`` (CSR, T x T) so that no row depends on two columns of one
+    color: (T,) color per column, the number of colors."""
+    conflict = (pattern.T.astype(float) @ pattern.astype(float)).tocsr()
+    n = pattern.shape[0]
+    color = -np.ones(n, dtype=int)
+    for j in np.argsort(-np.diff(conflict.indptr), kind="stable"):
+        taken = set(color[conflict.indices[conflict.indptr[j]:conflict.indptr[j + 1]]])
+        c = 0
+        while c in taken:
+            c += 1
+        color[j] = c
+    return color, int(color.max()) + 1
+
+
+def _local_steps(scheme, U, courant):
+    """Pseudo time steps per cell (T,): courant times the cell's own explicit limit."""
+    rho, u, v, p = _primitive(U, scheme.g)
+    c = np.sqrt(scheme.g * p / rho)
+    r = scheme.geo.inscribed
+    if scheme.transport is None:
+        return courant * r / (np.sqrt(u * u + v * v) + c)
+    mu, k = _coefficients(scheme.transport, p / (rho * scheme.R), scheme.cp)
+    nu = np.maximum(4.0 / 3.0 * mu, scheme.g * k / scheme.cp) / rho
+    return courant * r * r / (r * (np.sqrt(u * u + v * v) + c) + 2.0 * nu)
+
+
+def _jacobian(scheme, U, R0, pattern, color, ncolor, cons_scale):
+    """dR/dU (4T, 4T) CSC by colored finite differences of the residual with its switches held at their values in
+    U (unknowns ordered cell-major: 4 i + variable)."""
+    phi, bad, flagged = scheme.switches
+    n = len(U)
+    held = (phi if phi is not None else np.ones((n, 4)), bad if bad is not None else np.zeros(n, dtype=bool),
+            flagged if flagged is not None else np.zeros(n, dtype=bool))
+    scheme.frozen = held
+    rows, cols, vals = [], [], []
+    patt_csc = pattern.tocsc()
+    try:
+        for c in range(ncolor):
+            members = np.flatnonzero(color == c)
+            sub = patt_csc[:, members].tocoo()                 # rows that depend on a member, and which one
+            row_cells, member_of_row = sub.row, members[sub.col]
+            for var in range(4):
+                h = 1e-7 * cons_scale[var]
+                V = U.copy()
+                V[members, var] += h
+                dR = (scheme.residual(V) - R0) / h               # (T, 4)
+                for out in range(4):
+                    rows.append(4 * row_cells + out)
+                    cols.append(4 * member_of_row + var)
+                    vals.append(dR[row_cells, out])
+    finally:
+        scheme.frozen = None
+    return sp.csc_matrix((np.concatenate(vals), (np.concatenate(rows), np.concatenate(cols))), shape=(4 * n, 4 * n))
+
+
+def _factor_bytes(pattern):
+    """An estimate of SuperLU's memory for the Jacobian (4 x 4 blocks of ``pattern``): the factors of a scalar matrix
+    with the cell pattern (diagonally dominant random values), times 16 entries per block, 12 bytes per entry."""
+    rng = np.random.default_rng(0)
+    m = pattern.astype(float).tocsr()
+    m.data = rng.uniform(-1.0, 1.0, m.nnz)
+    m = (m + sp.diags(np.asarray(abs(m).sum(axis=1)).ravel() + 1.0)).tocsc()
+    lu = spla.splu(m, permc_spec="COLAMD")
+    return 16 * (lu.L.nnz + lu.U.nnz) * 12
+
+
+_STEADY_RISE = 1.0       # a steady step that raises the scaled residual (by more than this factor) is rejected
+
+
+def solve_compressible_flow_2d_steady(mesh, *, gas=None, initial_mass_density, initial_velocity, initial_pressure,
+                                      boundary_conditions, riemann_solver="hllc", carbuncle_remedy=True,
+                                      reconstruction="linear", limiter="venkatakrishnan", transport_model=None,
+                                      initial_pseudo_courant_number=10.0, maximum_pseudo_courant_number=1e8,
+                                      relative_tolerance=1e-10, iteration_limit=300, direct_unknown_limit=200_000,
+                                      memory_limit_bytes=4 * 2 ** 30):
+    """The steady state of the same discrete equations as :func:`solve_compressible_flow_2d` (the same residual
+    R(U) = dU/dt: fluxes, reconstruction, limiter, boundary conditions, transport), by Newton's method with local
+    pseudo time steps: (I / dtau_i - J) dU = R(U), dtau_i = CFL r_i / (|u_i| + c_i) (with the viscous limit), the
+    CFL number grown by switched evolution relaxation from ``initial_pseudo_courant_number`` to
+    ``maximum_pseudo_courant_number``. J is dR/dU by colored finite differences with the limiter factors, the first-order
+    cells and the carbuncle flags held at their current values. Linear solves: SuperLU up to
+    ``direct_unknown_limit`` unknowns (4 per cell), refused before factoring when its memory estimate is above
+    ``memory_limit_bytes``; GMRES with an incomplete LU above. A step that makes a density or pressure non-positive,
+    or raises the scaled residual, is rejected and repeated with a quarter of the CFL number; after 8 in a
+    row the solve stops (CompressibleFlowPositivityError for a non-positive state, else
+    CompressibleSteadyConvergenceError); nothing is clipped. Converged when the scaled residual norm is at most
+    ``relative_tolerance`` times its first value (or at rounding, 1e-12 of the rate c/r) and the last update at most
+    1e-10 of the scales; otherwise, after
+    ``iteration_limit`` Newton steps, CompressibleSteadyConvergenceError with the history (a limiter that keeps
+    switching stalls the residual: that is not convergence). Inputs as solve_compressible_flow_2d, without times.
+    A steady solve can converge to a steady state that is unstable (a flow that in time would oscillate, such as
+    the cylinder wake above Re about 47): it says nothing about stability. Returns a CompressibleSteady2DResult."""
+    start_cfl = _number(initial_pseudo_courant_number, "initial_pseudo_courant_number")
+    top_cfl = _number(maximum_pseudo_courant_number, "maximum_pseudo_courant_number")
+    if top_cfl < start_cfl:
+        raise ValueError("maximum_pseudo_courant_number must be at least initial_pseudo_courant_number")
+    tol = _number(relative_tolerance, "relative_tolerance")
+    if tol >= 1.0:
+        raise ValueError("relative_tolerance must be in (0, 1)")
+    for name, value in (("iteration_limit", iteration_limit), ("direct_unknown_limit", direct_unknown_limit),
+                        ("memory_limit_bytes", memory_limit_bytes)):
+        if isinstance(value, (bool, np.bool_)) or not isinstance(value, (int, np.integer)):
+            raise TypeError(f"{name} must be a positive integer")
+        if value < 1:
+            raise ValueError(f"{name} must be a positive integer")
+    gas, geo, boundary, scheme, U = _setup(mesh, gas, initial_mass_density, initial_velocity, initial_pressure,
+                                           boundary_conditions, riemann_solver, carbuncle_remedy, reconstruction,
+                                           limiter, transport_model)
+    g, R_gas = gas.heat_capacity_ratio, gas.specific_gas_constant
+    n = len(geo.area)
+    area = geo.area
+    rho_s, c_s, _c, p_s = scheme.scale
+    cons_scale = np.array([rho_s, rho_s * c_s, rho_s * c_s, p_s / (g - 1.0)])
+
+    def norm(Rv):
+        return float(np.sqrt(np.sum(area[:, None] * (Rv / cons_scale) ** 2) / area.sum()))
+
+    def evaluate(V):
+        try:
+            return scheme.residual(V)
+        except _InletVacuum as error:
+            raise CompressibleFlowPositivityError(
+                f"pressure <= 0 in the {error.condition} {error.tag!r} ghost next to the cell at "
+                f"({geo.centroid[error.cell][0]:.6g}, {geo.centroid[error.cell][1]:.6g}) m during the steady solve; "
+                "nothing is clipped") from None
+
+    pattern = _dependence(geo)
+    color, ncolor = _colors(pattern)
+    direct = 4 * n <= direct_unknown_limit
+    if direct:
+        need = _factor_bytes(pattern)
+        if need > memory_limit_bytes:
+            raise ValueError(f"the direct solve of the steady Jacobian ({4 * n:,} unknowns) needs about "
+                             f"{need / 2 ** 20:,.0f} MiB, above memory_limit_bytes = {memory_limit_bytes / 2 ** 20:,.0f}"
+                             " MiB; raise it, or lower direct_unknown_limit to use GMRES with an incomplete LU")
+    Rv = evaluate(U)
+    first = norm(Rv)
+    # rounding: a residual this small is a state the scheme cannot tell from steady (1e-12 of the rate c/r)
+    floor = 1e-12 * c_s / float(np.mean(geo.inscribed))
+    if first == 0.0:
+        first = 1.0
+    norms, cfls, history, density_res = [norm(Rv) / first], [], [], []
+    cfl, rejected_total, rejected_run, last = start_cfl, 0, 0, None
+    changes = []
+    steps = 0
+    while True:
+        rel = norms[-1]
+        if (rel <= tol or rel * first <= floor) and last is not None and last <= 1e-10:
+            break
+        if steps >= iteration_limit:
+            raise _steady_failure(f"the steady solve did not reach relative_tolerance = {tol:g} in {iteration_limit} "
+                                  f"Newton steps", history, norms, changes)
+        density_res.append(float(np.sqrt(np.sum(area * Rv[:, 0] ** 2) / area.sum())))
+        J = _jacobian(scheme, U, Rv, pattern, color, ncolor, cons_scale)
+        while True:
+            dtau = _local_steps(scheme, U, cfl)
+            A = (sp.diags(np.repeat(1.0 / dtau, 4)) - J).tocsc()
+            b = Rv.reshape(-1)
+            if direct:
+                dU = spla.splu(A, permc_spec="COLAMD").solve(b)
+            else:
+                ilu = spla.spilu(A, drop_tol=1e-4, fill_factor=10)
+                dU, _info = spla.gmres(A, b, M=spla.LinearOperator(A.shape, ilu.solve), rtol=1e-3, restart=60)
+            V = U + dU.reshape(n, 4)
+            r_, u_, v_, p_ = _primitive(V, g)
+            bad = ~((r_ > 0) & (p_ > 0))
+            Rnew = None if bad.any() else evaluate(V)
+            if bad.any() or norm(Rnew) > _STEADY_RISE * norm(Rv):
+                rejected_total += 1
+                rejected_run += 1
+                history.append({"residual": norms[-1], "courant_number": cfl, "rejected": True})
+                if rejected_run >= 8:
+                    if bad.any():
+                        k = int(np.argmax(bad))
+                        quantity = "density" if not r_[k] > 0 else "pressure"
+                        error = CompressibleFlowPositivityError(
+                            f"{quantity} <= 0 in the cell at ({geo.centroid[k][0]:.6g}, {geo.centroid[k][1]:.6g}) m "
+                            f"after 8 rejected steady steps in a row (Newton step {steps}); nothing is clipped. Start "
+                            "nearer the flow, or lower initial_pseudo_courant_number")
+                        error.time, error.step, error.stage, error.centroid, error.quantity = (
+                            0.0, steps, 0, tuple(geo.centroid[k]), quantity)
+                        raise error
+                    raise _steady_failure("the steady solve rejected 8 steps in a row (each raised the residual)",
+                                          history, norms, changes)
+                cfl = max(cfl / 4.0, 1e-12)
+                continue
+            break
+        rejected_run = 0
+        last = float(np.max(np.abs(dU.reshape(n, 4)) / cons_scale))
+        w_old, w_new = np.stack(_primitive(U, g), axis=1), np.stack(_primitive(V, g), axis=1)
+        changes.append(float(np.max(np.abs(w_new - w_old) / scheme.scale)))
+        U, Rv = V, Rnew
+        steps += 1
+        cfls.append(cfl)
+        norms.append(norm(Rv) / first)
+        history.append({"residual": norms[-1], "courant_number": cfl, "rejected": False})
+        cfl = min(top_cfl, cfl * norms[-2] / max(norms[-1], 1e-300))
+    # the misuse counts and the wall values of the final state, from one evaluation
+    scheme.first_order_stages = scheme.extrapolated_inflow = 0
+    boundary.clipped_inflow = boundary.outflow_backflow = boundary.velocity_backflow = 0
+    boundary.ignored_outflow_pressure, boundary.outflow_backflow_by_tag = {}, {}
+    boundary.velocity_backflow_by_tag = {}
+    boundary.by_tag = {name: {} for name in _MISUSE_COUNTS}
+    evaluate(U)
+    force = scheme.boundary_momentum.copy()
+    walls = scheme.wall_values(U) if transport_model is not None else None
+    for tag, leaving in boundary.velocity_backflow_by_tag.items():
+        if leaving:
+            warnings.warn(f"{type(boundary_conditions[tag]).__name__} {tag!r}: the gas next to the inlet moves outward, "
+                          f"toward it, at {leaving} edges of the steady state", RuntimeWarning, stacklevel=2)
+    for tag, entering in boundary.outflow_backflow_by_tag.items():
+        if entering:
+            warnings.warn(f"SubsonicOutflow {tag!r}: gas enters through the outflow at {entering} edges of the steady "
+                          "state", RuntimeWarning, stacklevel=2)
+    states = U[None]
+    rho, u, v, p = _primitive(states, g)
+    c = np.sqrt(g * p / rho)
+    final_mach = np.sqrt(u[-1] ** 2 + v[-1] ** 2) / c[-1]
+    slow = (final_mach > _AT_REST) & (final_mach < _LOW_MACH)
+    if slow.sum() > 0.5 * len(final_mach):
+        warnings.warn(f"low Mach number: {slow.mean():.0%} of the cells move at Mach {_AT_REST:g} to {_LOW_MACH} in the "
+                      "steady state; this scheme has no low-Mach correction and its pressure error grows as the Mach "
+                      "number falls (see the page's Limitations)", RuntimeWarning, stacklevel=2)
+    nw = len(scheme.walls.edges) if transport_model is not None else 0
+    arrays = dict(time=np.array([0.0]), cell_centroids=geo.centroid, density=rho, velocity=np.stack([u, v], axis=-1),
+                  pressure=p, temperature=p / (rho * R_gas), mach_number=np.sqrt(u * u + v * v) / c,
+                  density_residual=np.asarray(density_res), boundary_impulse_per_depth=np.zeros_like(force),
+                  wall_edge_midpoints=scheme.walls.midpoints if nw else np.zeros((0, 2)),
+                  wall_traction=walls[0][None] if walls is not None else np.zeros((1, 0, 2)),
+                  wall_shear_stress=walls[1][None] if walls is not None else np.zeros((1, 0)),
+                  inward_heat_flux=walls[2][None] if walls is not None else np.zeros((1, 0)),
+                  residual_norms=np.asarray(norms), courant_numbers=np.asarray(cfls), boundary_force_per_depth=force)
+    for a in arrays.values():
+        a.flags.writeable = False
+    frozen_counts = _frozen_counts(boundary.by_tag)
+    return CompressibleSteady2DResult(**arrays, boundary_tags=tuple(tag for _i, _c, tag in boundary.groups),
+                                      step_count=steps, first_order_cell_stages=scheme.first_order_stages,
+                                      first_order_cells=int(geo.singular.sum()),
+                                      extrapolated_inflow_edge_stages=scheme.extrapolated_inflow,
+                                      clipped_inflow_edge_stages=boundary.clipped_inflow,
+                                      ignored_outflow_pressure_edge_stages=sum(boundary.ignored_outflow_pressure.values()),
+                                      outflow_backflow_edge_stages=boundary.outflow_backflow,
+                                      misuse_edge_stages_by_tag=frozen_counts,
+                                      misuse_edge_stages_by_tag_at_times=(frozen_counts,),
+                                      velocity_inflow_backflow_edge_stages=boundary.velocity_backflow,
+                                      rejected_step_count=rejected_total)
+
+
+def _steady_failure(text, history, norms, changes):
+    error = CompressibleSteadyConvergenceError(
+        f"{text}; the residual fell to {min(norms):.3g} of its first value and the answer still moves by "
+        f"{max(changes[-10:]) if changes else float('nan'):.3g} of its scales per step over the last ten steps "
+        "(not converged; no result is returned)")
+    error.history, error.residual = list(history), float(min(norms))
+    error.wobble = float(max(changes[-10:])) if changes else float("nan")
+    return error

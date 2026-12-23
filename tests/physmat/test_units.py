@@ -1471,7 +1471,8 @@ REACTING_SPECIES_OUTPUT_ONLY = {"reaction_rate_density": "mol/(m^3 s)"}
 COMPRESSIBLE_FLOW_MENUS = {"heat_capacity_ratio": ("1",), "specific_gas_constant": ("J/(kg K)", "kJ/(kg K)"),
                            "total_pressure": ("Pa", "kPa", "MPa", "bar", "psi"), "total_temperature": ("K", "mK", "degC"),
                            "end_time": ("us", "ms", "s"), "courant_number": ("1",), "translation": ("mm", "m"),
-                           "sutherland_temperature": ("K",), "prandtl_number": ("1",), "mass_flux": ("kg/(m^2 s)",)}
+                           "sutherland_temperature": ("K",), "prandtl_number": ("1",), "mass_flux": ("kg/(m^2 s)",),
+                           "pseudo_courant_number": ("1",)}
 # simcase's flow.compressible2d: the direction of a subsonic inflow and the two limits of a run (document places).
 COMPRESSIBLE_FLOW_DOCUMENT_MENUS = {"flow_direction": ("1",), "maximum_cell_steps": ("1",), "maximum_steps": ("1",)}
 # simcase's flow.compressible2d saves the Mach number and the density residual, and sums the boundary impulse
@@ -2553,7 +2554,9 @@ def test_p2_names_are_legal_with_their_unit_and_places():
         assert units.quantity(name).places == ("document",), name
     for name in COMPRESSIBLE_FLOW_OUTPUT_ONLY:
         assert units.quantity(name).places == ("result",), name
-    assert len(units._ENTRIES) == 754 and len(names) == 1006
+    # the implicit steady solve of galerkin.compressible_flow adds pseudo_courant_number (api; initial_ and maximum_
+    # names): 754 and 1006 until then.
+    assert len(units._ENTRIES) == 755 and len(names) == 1009
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal

@@ -2067,6 +2067,17 @@ def _drift_diffusion():
                                        hole_lifetime=1e-7, electron_auger_coefficient=1e-43,
                                        hole_auger_coefficient=1e-43, ohmic_contacts={"left": 0.1, "right": 0.0},
                                        bias_step=0.05)
+def _compressible_flow_steady():
+    from galerkin.compressible_flow import AIR, SlipWall, solve_compressible_flow_2d_steady
+    from galerkin.mesh import rectangle_mesh
+    wall = SlipWall()
+    return solve_compressible_flow_2d_steady, dict(mesh=rectangle_mesh(1.0, 1.0, 2, 2), gas=AIR,
+                                                   initial_mass_density=1.2, initial_velocity=(0.0, 0.0),
+                                                   initial_pressure=1e5,
+                                                   boundary_conditions={t: wall for t in ("left", "right", "bottom",
+                                                                                          "top")})
+
+
 def _ideal_gas():
     from galerkin.compressible_flow import IdealGas
     return IdealGas, dict(heat_capacity_ratio=1.4, specific_gas_constant=287.05)
@@ -2954,6 +2965,7 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 "galerkin.level_set:solve_two_phase_flow": _two_phase_flow,
                 "galerkin.semiconductor:solve_drift_diffusion": _drift_diffusion,
                 "galerkin.compressible_flow:solve_compressible_flow_2d": _compressible_flow,
+                "galerkin.compressible_flow:solve_compressible_flow_2d_steady": _compressible_flow_steady,
                 "galerkin.compressible_flow:IdealGas": _ideal_gas,
                 "galerkin.compressible_flow:SupersonicInflow": _supersonic_inflow,
                 "galerkin.compressible_flow:SubsonicInflow": _subsonic_inflow,
