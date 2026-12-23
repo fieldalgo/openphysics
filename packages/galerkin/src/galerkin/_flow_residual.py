@@ -19,6 +19,8 @@ from ._saddle_point import refusal
 VELOCITY = 1e-8
 #: at the rounding of the system, where that is out of reach, for the bound of the direct solves
 _ROUNDING = 1e-4
+#: steps in a row without a new smallest estimate before a larger one is refused as rounding
+_PATIENCE = 3
 
 
 def normalized(parts, scales):
@@ -36,29 +38,47 @@ class Settled:
     Where the pressure's terms are far larger than the others, as when a flow is pushed through a long thin channel, the
     normalized residual meets 1e-10 before convection is balanced: the Stokes velocity passed, off by up to 5e-4 of the
     largest speed. What the state leaves of the equations, solved with the last factors, estimates the velocity's error.
-    Call it with each state that meets the tolerance; False asks for another Newton step. An estimate that such a step
-    no longer halves is at the rounding of the system."""
+    Call it with each state that meets the tolerance; False asks for another Newton step. Before Newton converges
+    quadratically it may shrink the estimate slowly, or raise it for a step or two, so a slow step alone does not mean
+    rounding: the estimate must also be no larger than what roundings of the usual size do to the velocity.
 
-    def __init__(self):
-        self.previous = self.judged = None
+    ``problem``: has ``error()``, ``rounding()`` (the errors of such roundings) and ``at_rest``. ``solver``: the flow's
+    name in a refusal."""
 
-    def __call__(self, estimate, velocity, at_rest=False, last=False):
-        """``estimate``: the errors (velocity, pressure), or None when there are no factors to estimate them with.
-        ``at_rest``: the last solve found the flow at rest, a speed that is only rounding. ``last``: no further step can be
-        taken. Raises ValueError when rounding leaves the velocity uncertain."""
-        if estimate is None:
+    def __init__(self, problem, solver):
+        self.problem, self.solver = problem, solver
+        self.judged = None
+        self.least, self.idle, self.relative = np.inf, 0, 0.0
+
+    def __call__(self, velocity):
+        """Raises ValueError when rounding leaves the velocity uncertain."""
+        estimate = self.problem.error()
+        if estimate is None:                                        # no factors to estimate it with
             return True
         speed = float(np.max(np.abs(velocity), initial=0.0))
         error = float(np.max(np.abs(estimate[0]), initial=0.0))
-        if error <= VELOCITY*speed or at_rest:
-            return True
-        relative = error/speed if speed > 0 else np.inf
-        if estimate is self.judged and not last:                    # the same state again, before the step it asked for
-            return False
-        self.judged = estimate
-        if not last and (self.previous is None or relative <= 0.5*self.previous):
-            self.previous = relative
-            return False
-        if relative <= _ROUNDING:
-            return True
-        raise ValueError(refusal("velocity"))
+        if estimate is not self.judged:                             # else the same state again, before the step it asked for
+            relative = error/speed if speed > 0 else np.inf
+            halved = relative <= 0.5*self.least
+            self.idle = 0 if relative < self.least else self.idle + 1
+            self.judged, self.relative, self.least = estimate, relative, min(self.least, relative)
+            if error <= VELOCITY*speed or self.problem.at_rest:     # at rest: the speed itself is only rounding
+                self.relative = 0.0
+            elif not halved and (relative <= _ROUNDING or self.idle >= _PATIENCE):
+                rounding = max((float(np.max(np.abs(du), initial=0.0)) for du, _dp in self.problem.rounding()), default=0.0)
+                if error <= rounding:
+                    if relative > _ROUNDING:
+                        raise ValueError(refusal("velocity", self.solver))
+                    return True
+        return self.relative == 0.0
+
+    @property
+    def usable(self):
+        """Whether the state judged last will do where no further step can be taken."""
+        return self.relative <= _ROUNDING
+
+    @property
+    def shortfall(self):
+        """Why it will not, for an error message."""
+        return (f"the normalized residual is met but the velocity is not converged, uncertain by {self.relative:.1e} of the "
+                f"largest speed (above {_ROUNDING:g})")
