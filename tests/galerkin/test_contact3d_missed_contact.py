@@ -58,7 +58,7 @@ def test_open_contact_is_silent_and_a_patch_of_one_node_is_reported():
     with warnings.catch_warnings():
         warnings.simplefilter("error")
         assert not np.any(press(2 * MM, .5 * UM, gap=1 * UM).contact[0].contact_force)
-    with pytest.warns(CoarseContactWarning, match="fewer than 3 slave nodes across .1 active node.") as caught:
+    with pytest.warns(MissedContactWarning, match="missed: with 1 active slave node, .* overlap by 4.82e-06 m") as caught:
         assert -1.5 < press(1 * MM, 5 * UM).contact[0].contact_force[2] < -.3
     assert len(caught) == 1 and caught[0].filename == __file__
 
@@ -75,7 +75,7 @@ def test_a_patch_is_resolved_when_one_node_has_only_active_neighbours(cells, coa
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
         solve_frictionless_contact_3d([body], [ContactPair3D((0, "z1"), sphere(size, down, at=(0.0, 0.0)))])
-    assert [w.category for w in caught] == [CoarseContactWarning]*coarse
+    assert [w.category in (CoarseContactWarning, MissedContactWarning) for w in caught] == [True]*coarse
 
 
 @pytest.mark.parametrize("up", [0.0, 1 * UM])
@@ -113,3 +113,37 @@ def test_a_load_path_is_refused_only_when_no_step_finds_contact():
     with pytest.warns(MissedContactWarning, match="without force but with an overlap: 0\\)"):
         steps = path(1 * MM, (.2, 1.)).steps
     assert not np.any(steps[0].contact[0].contact_force) and steps[1].contact[0].contact_force[2] < -.3
+
+
+def test_a_second_bump_of_the_same_pair_between_the_nodes_is_reported():
+    """A rigid surface of a flat pad, which finds its nodes, and a sphere that comes down between the nodes and is missed."""
+    m = box_mesh(16 * MM, 8 * MM, 4 * MM, 16, 8, 4)
+    held = {(int(k), c): 0.0 for k in np.unique(m.tagged_faces["z0"]) for c in range(3)}
+    body = ElasticBody3D(m, youngs_modulus=1e9, poisson_ratio=.3, prescribed_displacement=held)
+    pad = np.array([[2, 2, 4], [2, 6, 4], [6, 6, 4], [6, 2, 4]]) * MM
+    bump = sphere(4 * MM, 0.0, at=(12.3 * MM, 4.2 * MM))
+
+    def press(nodes, faces):
+        return solve_frictionless_contact_3d([body], [ContactPair3D(
+            (0, "z1"), RigidSurface3D(nodes, faces, prescribed_displacement=[0, 0, -2 * UM]))]).contact[0].contact_force[2]
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        alone = press(pad, [[0, 1, 2], [0, 2, 3]])
+    with pytest.warns(MissedContactWarning, match="part of the contact is missed.* overlap by 2.01e-06 m near .0.0123, 0.0042, 0.004. m"):
+        both = press(np.r_[pad, bump.nodes], np.r_[[[0, 1, 2], [0, 2, 3]], bump.triangles + 4])
+    assert both == pytest.approx(alone, rel=1e-9) and alone < -10
+
+
+@pytest.mark.parametrize("friction", [False, True])
+@pytest.mark.parametrize("reversed_winding, x0", [(True, 0.0), (False, 9 * MM)])
+def test_surfaces_that_do_not_face_each_other_are_reported(friction, reversed_winding, x0):
+    _, body = block(2 * MM)
+    nodes = [[x0, 0, 4 * MM], [x0, 8 * MM, 4 * MM], [x0 + 8 * MM, 8 * MM, 4 * MM], [x0 + 8 * MM, 0, 4 * MM]]
+    faces = [[0, 2, 1], [0, 3, 2]] if reversed_winding else [[0, 1, 2], [0, 2, 3]]
+    pair = [ContactPair3D((0, "z1"), RigidSurface3D(nodes, faces, prescribed_displacement=[0, 0, -10 * UM]))]
+    with pytest.warns(MissedContactWarning, match="no part of the slave surface faces the master surface") as caught:
+        if friction:
+            solve_frictional_contact_3d([ContactLoadStep3D([body()], pair)], friction_coefficient=.3)
+        else:
+            solve_frictionless_contact_3d([body()], pair)
+    assert len(caught) == 1
