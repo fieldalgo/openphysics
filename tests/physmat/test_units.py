@@ -913,10 +913,11 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # I-NODE-ON-MEMBER of simcase's frame documents, a node on a member it does not join (76 until then), and
     # E-PATH-STOPPED and W-P1-LOCKING of mechanics.finite_strain_plasticity3d (a stopped load path; linear tetrahedra
     # locking): 77 until then.
-    # W-SKIN-DEPTH of simcase's time-harmonic eddy-current documents (79 until then).
-    assert len(codes) == 80
+    # W-SKIN-DEPTH of simcase's time-harmonic eddy-current documents and W-PERIODIC-STATE of their core loss (79 until
+    # then).
+    assert len(codes) == 81
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 41
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 21
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 22
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 18
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
@@ -1289,7 +1290,8 @@ APPLIED_FIELD_MENUS = {"applied_magnetic_flux_density": ("mT", "T")}
 CORE_LOSS_MENUS = {"core_loss_density": ("W/m^3", "W/cm^3"), "hysteresis_loss_density": ("W/m^3", "W/cm^3"),
                    "excess_loss_density": ("W/m^3", "W/cm^3"), "frequency_exponent": ("1",),
                    "flux_density_exponent": ("1",)}
-CORE_LOSS_OUTPUT_ONLY = {"classical_loss_density": "W/m^3", "periodicity_gap": "1"}
+CORE_LOSS_OUTPUT_ONLY = {"classical_loss_density": "W/m^3", "periodicity_gap": "1",
+                         "core_loss": "W", "core_loss_per_depth": "W/m"}      # the totals of simcase's core_loss block
 # The registry addition of nonlinear magnetostatics: the B-H model inputs, the secant inductances and the
 # coenergies, flux linkages and Newton records (output only).
 NONLINEAR_MAGNETOSTATICS_MENUS = {"saturation_flux_density": ("mT", "T"), "initial_relative_permeability": ("1",),
@@ -2045,8 +2047,9 @@ def test_p2_names_are_legal_with_their_unit_and_places():
         assert (units.quantity(name).unit, units.quantity(name).places) == ("1", ("document",)), name
     # galerkin.response_spectrum3d adds period, spectral_acceleration, spectral_displacement and
     # zero_period_acceleration (api): 462 and 612 until then.
+    # simcase's core_loss block reads period (document).
     for name in RESPONSE_SPECTRUM_MENUS:
-        assert units.quantity(name).places == ("api",), name
+        assert units.quantity(name).places == (("document", "api") if name == "period" else ("api",)), name
     # simcase's piezoelectric.modes3d documents add electromechanical_coupling_factor and modal_assurance_criterion
     # (results): 466 and 616 until then.
     for name in ("electromechanical_coupling_factor", "modal_assurance_criterion"):
@@ -2181,7 +2184,11 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # galerkin's Chaboche and Drucker-Prager solvers take eight new quantities: 597 and 783 until then.
     for name in PLASTIC_MODELS_MENUS:
         assert units.quantity(name).places == (("api", "result") if name == "cohesion" else ("api",)), name
-    assert len(units._ENTRIES) == 605 and len(names) == 791
+    # simcase's core_loss block adds the totals core_loss and core_loss_per_depth (results) and document places for the
+    # loss-law coefficients: 605 and 791 until then.
+    for name in ("reference_core_loss_density", "frequency_exponent", "flux_density_exponent"):
+        assert "document" in units.quantity(name).places, name
+    assert len(units._ENTRIES) == 607 and len(names) == 793
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal

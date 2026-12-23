@@ -35,6 +35,7 @@ bars.impedance.resistance_per_length   # (F, n, n) Ohm/m
 | `physics.<n>.return_conductor` | 벽 대신: 다른 전류의 합에 음의 부호를 붙인 전류가 흐르는 도체의 이름 |
 | `physics.<n>.applied_magnetic_flux_density` | `{"x": B, "y": B}` 또는 둘 중 하나: 밖에서 가한 균일 자기장. 벽이 나릅니다 |
 | `physics.<n>.element_order` | 1(기본) 또는 2(곧은 변) |
+| `physics.<n>.core_loss` | 선택: 철심 영역마다의 손실 법칙. [철손](#철손)을 보십시오 |
 
 **위상.** 전류나 장은 값 하나(위상 0)이거나 `{"amplitude": "1 A", "phase": "90 deg"}`입니다. 시간으로는
 amplitude · cos(2πft + phase)이고, exp(−iωt) 규약의 위상자 amplitude · exp(−i phase)입니다. `em.transient_eddy2d`의 사인 구동은
@@ -57,6 +58,30 @@ amplitude · **sin**(2πft + phase)입니다. 두 종류에서 위상차는 같�
 깊이를 표면 삼각형의 가장 긴 변으로 나눈 값입니다. 1보다 작으면 `W-SKIN-DEPTH`로 경고합니다. 2 이상을 목표로 하고, 더 촘촘한
 메시와 비교하십시오.
 
+## 철손
+
+선택 블록 `core_loss`는 풀이가 끝난 뒤 [`galerkin.core_loss`](../galerkin/core_loss.md)로 이름을 적은 영역의 자기 손실을 더해 줍니다. 장은
+바뀌지 않습니다. 이 종류와 [`em.transient_eddy2d`](em_transient_eddy2d.md#철손)가 받습니다. 예제는
+[`eddy_current_core_loss.json`](../../../../../../examples/simcase/eddy_current_core_loss.json)입니다.
+
+```json
+"core_loss": {"regions": {"core": {"law": "steinmetz",
+  "reference_core_loss_density": "1e4 W/m^3", "reference_frequency": "50 Hz", "reference_magnetic_flux_density": "1 T",
+  "frequency_exponent": 1.4, "flux_density_exponent": 2.0}}}
+```
+
+| 법칙 | 계수 |
+|---|---|
+| `steinmetz` | `reference_core_loss_density`, `reference_frequency`, `reference_magnetic_flux_density`(최댓값), `frequency_exponent`, `flux_density_exponent` |
+| `bertotti` | `reference_hysteresis_loss_density`, `reference_excess_loss_density`, `reference_frequency`, `reference_magnetic_flux_density`(최댓값), `flux_density_exponent`, 그리고 강판 한 장의 `electrical_conductivity`와 `thickness` |
+
+- 계수는 직접 잰 값이나 데이터시트에서 가져오십시오. 패키지에는 들어 있지 않습니다. W/kg 값에는 질량 밀도를 곱합니다.
+- 철심 재료의 `electrical_conductivity`는 0입니다. 전기가 통하는 영역은 거부합니다. 그 와전류 손실은 이미 줄 손실에 들어 있고, 두 법칙도
+  와전류 손실을 포함하기 때문입니다.
+- 철손은 `joule_power` 옆에 따로 내며 더하지 않습니다. 점적률은 곱하지 않습니다.
+- `fields.npz`에 `core_loss_density`(삼각형별 W/m³), 모든 법칙이 `bertotti`일 때의 세 성분, `core_loss_per_depth`가 더해지고,
+  `summary.json`에 전체와 영역별 값을 담은 `core_loss`가 더해집니다.
+
 ## 검증
 
 `tests/simcase/test_em_eddy2d.py`에 코드보다 먼저 2026-12-23에 등록한 검사가 있습니다. P1과 P2의 기준은 기존 엔진이 이 메시에서
@@ -73,6 +98,15 @@ amplitude · **sin**(2πft + phase)입니다. 두 종류에서 위상차는 같�
 | A1 최댓값 1 A의 손실과 R′/2 | ≤ 1e-9 | 충족 |
 | A3 표피 깊이당 요소가 1보다 적을 때의 경고 | 그때만 냄 | 충족 |
 | R 거부 23가지 | 코드와 경로 | 모두 |
+
+철손, `tests/simcase/test_em_core_loss_document.py`:
+
+| 검사 | 기준 | 잰 값 |
+|---|---|---|
+| D1 손실 배열과 직접 부른 엔진: 여기서 두 법칙, 시간 영역에서 평면과 축대칭 | SHA-256 같음 | 같음 |
+| D5 블록이 있을 때와 없을 때의 장 배열 | SHA-256 같음 | 같음 |
+| P5 균일 외부장의 철손과 법칙에 면적을 곱한 값, 두 법칙 | ≤ 1e-9 | 6.7e-16 |
+| P6 `em.transient_eddy2d`에서 정착한 사인(주기당 100걸음)과 이 종류 | ≤ 1e-2 | 2.6e-4 |
 
 A5, 같은 δ/a에서 반지름 1 µm와 1 m 도선을 1 mm와 1e-9까지 비교: 등록, 미충족. R′a²가 최대 9e-4 다릅니다. 이 크기에서는 메셔의
 반올림 때문에 메시가 달라집니다. 이 결과를 본 뒤 더한 검사: 두 크기 모두 Bessel 식과의 차이가 P1의 5e-3 안이고(4.6e-3, 3.7e-3),

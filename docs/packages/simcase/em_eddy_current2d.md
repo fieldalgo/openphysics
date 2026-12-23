@@ -36,6 +36,7 @@ bars.impedance.resistance_per_length   # (F, n, n) Ohm/m
 | `physics.<n>.return_conductor` | instead of walls: the name of the conductor that carries minus the sum of the other currents |
 | `physics.<n>.applied_magnetic_flux_density` | `{"x": B, "y": B}` or one of the two: a uniform field from outside, carried by the walls |
 | `physics.<n>.element_order` | 1 (default) or 2 (straight edges) |
+| `physics.<n>.core_loss` | optional: the loss law of each core region; see [Core loss](#core-loss) |
 
 **Phase.** A current or field is one value (phase 0) or `{"amplitude": "1 A", "phase": "90 deg"}`: in time
 amplitude · cos(2πft + phase), the phasor amplitude · exp(−i phase) of the exp(−iωt) convention. The sine drives of
@@ -61,6 +62,30 @@ conductor j, Z′ = R′ − iωL′; a return conductor is left out of the matr
 number of elements per skin depth at the surface: the skin depth over the longest edge of the triangles there. Below 1 the
 run warns with `W-SKIN-DEPTH`. Aim for at least 2, and compare with a finer mesh.
 
+## Core loss
+
+The optional `core_loss` block adds the magnetic loss of named regions with [`galerkin.core_loss`](../galerkin/core_loss.md), after the
+solve; no field changes. This type and [`em.transient_eddy2d`](em_transient_eddy2d.md#core-loss) take it.
+[`eddy_current_core_loss.json`](../../../examples/simcase/eddy_current_core_loss.json) is an example.
+
+```json
+"core_loss": {"regions": {"core": {"law": "steinmetz",
+  "reference_core_loss_density": "1e4 W/m^3", "reference_frequency": "50 Hz", "reference_magnetic_flux_density": "1 T",
+  "frequency_exponent": 1.4, "flux_density_exponent": 2.0}}}
+```
+
+| Law | Coefficients |
+|---|---|
+| `steinmetz` | `reference_core_loss_density`, `reference_frequency`, `reference_magnetic_flux_density` (peak), `frequency_exponent`, `flux_density_exponent` |
+| `bertotti` | `reference_hysteresis_loss_density`, `reference_excess_loss_density`, `reference_frequency`, `reference_magnetic_flux_density` (peak), `flux_density_exponent`, and `electrical_conductivity` and `thickness` of one lamination |
+
+- Take the coefficients from your own measurement or a data sheet; the package ships none. Multiply W/kg by the mass density.
+- The core's material has `electrical_conductivity` 0. A region that conducts is refused: its eddy loss is already in the Joule loss, and
+  both laws contain eddy loss too.
+- The loss is reported beside `joule_power`, never added to it. No stacking factor is applied.
+- `fields.npz` gains `core_loss_density` (W/m³ per triangle), its three parts when every law is `bertotti`, and `core_loss_per_depth`;
+  `summary.json` gains `core_loss` with the total and each region's.
+
 ## Validation
 
 `tests/simcase/test_em_eddy2d.py` holds the checks, registered on 2026-12-23 before the code. The criteria of P1 and P2 were chosen
@@ -77,6 +102,15 @@ knowing what the existing engine gives on these meshes. Measured on Linux:
 | A1 the loss of 1 A peak against R′/2 | ≤ 1e-9 | pass |
 | A3 the warning below one element per skin depth | raised, and only then | pass |
 | R refusals, 23 cases | code and path | all |
+
+Core loss, `tests/simcase/test_em_core_loss_document.py`:
+
+| Check | Threshold | Measured |
+|---|---|---|
+| D1 the loss arrays against direct engine calls: both laws here, and in time planar and axisymmetric | SHA-256 identical | identical |
+| D5 the field arrays with and without the block | SHA-256 identical | identical |
+| P5 a uniform applied field against the law times the area, both laws | ≤ 1e-9 | 6.7e-16 |
+| P6 a settled sine in `em.transient_eddy2d`, 100 steps per period, against this type | ≤ 1e-2 | 2.6e-4 |
 
 A5, a wire of 1 µm and of 1 m radius against 1 mm at the same δ/a to 1e-9: registered, not met. R′a² differs by up to 9e-4, because
 the mesher's rounding gives another mesh at these scales. Added after that result: both stay within P1's 5e-3 of the Bessel form

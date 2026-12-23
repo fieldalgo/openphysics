@@ -13,6 +13,7 @@ route of ``thermal.steady2d``, is solved at each ``frequency`` with ``galerkin.e
 
 Currents and fields are peak phasors (``simcase.em_harmonic``). Every run gives the fields for the document's currents
 and field (``solve_eddy_current``) and the series impedance matrix of the conductors (``impedance_matrix``).
+An optional ``core_loss`` block adds the core loss of named regions (``simcase.em_core_loss``).
 """
 
 from __future__ import annotations
@@ -23,6 +24,7 @@ from dataclasses import dataclass, field
 import numpy as np
 
 from . import em_axisymmetric as common
+from . import em_core_loss as core
 from . import em_harmonic as harmonic
 from . import results_common
 from .registry import PhysicsKind, register
@@ -63,7 +65,8 @@ def _slots():
            *harmonic.phasor_slots(f"{p}.{APPLIED}.x", APPLIED),
            *harmonic.phasor_slots(f"{p}.{APPLIED}.y", APPLIED),
            {"pattern": f"{p}.element_order", "kind": "enum", "values": [1, 2], "default": 1,
-            "default_reason": "linear (P1) triangles"}]
+            "default_reason": "linear (P1) triangles"},
+           *core.slots(p, period=False)]
     out += [{"pattern": f"{p}.{key}", "kind": "refused", "code": "E-CONTRACT", "message": message}
             for key, message in _REFUSED.items()]
     out += [{"pattern": "materials.*", "kind": "override", "library": "vacuum",
@@ -119,6 +122,7 @@ def validate(doc) -> None:
     _check_conductors(doc, h, p, path)
     harmonic.check_walls(p, KEY, path, h)
     _check_return_path(p, path)
+    core.validate(doc, h, p, path)
     if doc.si["study"] != {"type": "single"}:
         refuse(f"study: {TYPE} supports only {{\"type\": \"single\"}}; give several frequencies as a tagged array in the "
                "physics entry", "study.type")
@@ -199,6 +203,7 @@ def solver_arguments(doc, region_materials) -> dict:
 
 def run(doc, verbose=True):
     from galerkin.eddy_current import impedance_matrix, solve_eddy_current
+    from .thermal_regions import depth_03
     doc.validate()
     doc = doc.copy()
     doc.validate()
@@ -218,13 +223,14 @@ def run(doc, verbose=True):
                                      applied_magnetic_flux_density=arguments[APPLIED], **arguments["shared"])
                   for f in frequencies]
         impedance = impedance_matrix(mesh, frequency=np.array(frequencies), **arguments["shared"])
+        core_loss = core.time_harmonic(p, mesh, solved, depth_03(doc)) if core.KEY in p else None
     except ValueError as exc:
         common.solver_refusal(exc, path)
     seconds = time.perf_counter() - start
     skin = harmonic.skin_depth_table(mesh, arguments["shared"], max(frequencies))
     doc.diagnostics.extend(harmonic.skin_diagnostics(skin, max(frequencies), "mesh.element_size"))
     result = EddyCurrent2DRunResult(doc, mesh, region_materials, arguments, solved, impedance, skin,
-                                    {"mesh": mesh_seconds, "solve": seconds})
+                                    {"mesh": mesh_seconds, "solve": seconds}, core_loss)
     result.log = [results_common.log_header(doc).rstrip("\n"), *result.result_lines()]
     if verbose:
         print("\n".join(result.log))
@@ -236,8 +242,8 @@ def run(doc, verbose=True):
 @dataclass
 class EddyCurrent2DRunResult:
     """An em.eddy_current2d result in SI, per metre of depth. ``solved`` holds galerkin's ``EddyCurrentResult`` at each
-    frequency and ``impedance`` its ``ImpedanceMatrix``; complex values are peak phasors under exp(-i omega t). The first
-    axis of every array but the mesh is the frequency."""
+    frequency, ``impedance`` its ``ImpedanceMatrix`` and ``core_loss`` the ``CoreLoss`` of a document that asks for it;
+    complex values are peak phasors under exp(-i omega t). The first axis of every array but the mesh is the frequency."""
     doc: Document
     mesh: object
     region_materials: dict
@@ -246,6 +252,7 @@ class EddyCurrent2DRunResult:
     impedance: object
     skin: dict
     timings: dict
+    core_loss: object = None
     log: list = field(default_factory=list)
 
     result_format = RESULT_FORMAT
@@ -303,19 +310,20 @@ class EddyCurrent2DRunResult:
 
     def arrays(self) -> dict:
         z = self.impedance
-        return {"node_coordinates": np.asarray(self.mesh.nodes, dtype=float),
-                "triangles": np.asarray(self.mesh.triangles, dtype=np.int64),
-                "triangle_regions": np.asarray(self.mesh.regions, dtype=np.int64),
-                "frequency": self.frequency,
-                "magnetic_vector_potential": self.magnetic_vector_potential,
-                "magnetic_flux_density": self.magnetic_flux_density,
-                "current_density": self.current_density,
-                "electric_field": self.electric_field, "current": self.current,
-                "joule_power_per_depth": self.joule_power_per_depth,
-                "magnetic_energy_per_depth": self.magnetic_energy_per_depth,
-                "impedance_per_length": np.asarray(z.impedance_per_length),
-                "resistance_per_length": np.asarray(z.resistance_per_length),
-                "inductance_per_length": np.asarray(z.inductance_per_length)}
+        out = {"node_coordinates": np.asarray(self.mesh.nodes, dtype=float),
+               "triangles": np.asarray(self.mesh.triangles, dtype=np.int64),
+               "triangle_regions": np.asarray(self.mesh.regions, dtype=np.int64),
+               "frequency": self.frequency,
+               "magnetic_vector_potential": self.magnetic_vector_potential,
+               "magnetic_flux_density": self.magnetic_flux_density,
+               "current_density": self.current_density,
+               "electric_field": self.electric_field, "current": self.current,
+               "joule_power_per_depth": self.joule_power_per_depth,
+               "magnetic_energy_per_depth": self.magnetic_energy_per_depth,
+               "impedance_per_length": np.asarray(z.impedance_per_length),
+               "resistance_per_length": np.asarray(z.resistance_per_length),
+               "inductance_per_length": np.asarray(z.inductance_per_length)}
+        return out if self.core_loss is None else {**out, **self.core_loss.arrays()}
 
     def field_specs(self) -> dict:
         a = self.arrays()
@@ -328,9 +336,10 @@ class EddyCurrent2DRunResult:
                   "resistance_per_length": "frequencies_signals_signals",
                   "inductance_per_length": "frequencies_signals_signals"}
         vectors = ("node_coordinates", "magnetic_flux_density")
-        return {k: {"quantity": None if k in ("triangles", "triangle_regions") else k, "location": where,
-                    "shape": list(a[k].shape), "components": ["x", "y"] if k in vectors else None}
-                for k, where in places.items()}
+        out = {k: {"quantity": None if k in ("triangles", "triangle_regions") else k, "location": where,
+                   "shape": list(a[k].shape), "components": ["x", "y"] if k in vectors else None}
+               for k, where in places.items()}
+        return out if self.core_loss is None else {**out, **self.core_loss.field_specs()}
 
     def result_lines(self) -> list:
         lines = [f"mesh: {len(self.mesh.nodes)} nodes, {len(self.mesh.triangles)} triangles "
@@ -347,6 +356,8 @@ class EddyCurrent2DRunResult:
             if np.isfinite(depth):
                 lines.append(f"{name}: skin depth {depth:.6g} m at {max(self.frequency):.8g} Hz, {ratio:.3g} elements per "
                              "skin depth at the surface")
+        if self.core_loss is not None:
+            lines += self.core_loss.result_lines()
         return lines
 
     def summary(self) -> dict:
@@ -397,6 +408,8 @@ class EddyCurrent2DRunResult:
                               "regions": harmonic.skin_summary(self.skin)},
                "save_fields": doc.si["results"]["save_fields"]}
         results_common.add_depth_totals(out, depth_03(doc))
+        if self.core_loss is not None:
+            out["core_loss"] = self.core_loss.summary()
         results_common.dumps_summary(out)
         return out
 
@@ -422,6 +435,8 @@ def summary_text(doc) -> str:
     if p.get(APPLIED):
         lines.append("  applied field " + ", ".join(
             f"B{a} {harmonic.shown_phasor(doc, s, f'{path}.{APPLIED}.{a}')}" for a, s in p[APPLIED].items()))
+    if core.KEY in p:
+        lines.append("  core loss of " + ", ".join(f"{r} ({s['law']})" for r, s in p[core.KEY]["regions"].items()))
     lines += [f"  frequency {shown(doc, f'{path}.frequency')}; element_size {shown(doc, 'mesh.element_size')}",
               "  output: A, B, J as peak phasors (exp(-i omega t)); mean loss and energy; Z = R - i omega L (Ohm/m)"]
     return "\n".join(lines)
