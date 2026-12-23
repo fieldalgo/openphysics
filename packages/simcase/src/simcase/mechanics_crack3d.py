@@ -25,6 +25,7 @@ import time
 import warnings
 
 import numpy as np
+from physmat.kernels import told_apart
 
 from . import crack_life, crack_mesh3d
 from . import em_axisymmetric as common
@@ -198,8 +199,9 @@ def box_crack(doc):
 
     def on_plane(centre, at):
         if not low[axis] + near < centre[axis] < high[axis] - near:
-            _refuse(f"{at}: the crack plane {'xyz'[axis]} = {centre[axis]:.9g} m must lie inside the box "
-                    f"({low[axis]:.9g} to {high[axis]:.9g} m); half a body with the crack plane as its symmetry plane "
+            told = told_apart(centre[axis], low[axis], high[axis], spec=".9g")
+            _refuse(f"{at}: the crack plane {'xyz'[axis]} = {told[0]} m must lie inside the box "
+                    f"({told[1]} to {told[2]} m); half a body with the crack plane as its symmetry plane "
                     "is not taken", at, "E-DOMAIN")
 
     if crack["shape"] == "elliptical":

@@ -70,16 +70,16 @@ def test_preload_then_service_load_is_the_parallel_spring_joint(unit):
     first = solve_connected_elasticity_3d(
         mesh, pretension_sections={"bolt": PretensionSection(cut, axial_force=preload)}, **options)
     state = first.pretension_sections["bolt"]
-    assert state.axial_force == pytest.approx(preload, rel=LIMIT)
-    assert state.adjustment == pytest.approx(preload * (1 / bolt + 1 / member), rel=LIMIT)
+    assert state.axial_force == pytest.approx(preload, rel=LIMIT, abs=0)
+    assert state.adjustment == pytest.approx(preload * (1 / bolt + 1 / member), rel=LIMIT, abs=0)
     second = solve_connected_elasticity_3d(
         mesh, pretension_sections={"bolt": PretensionSection(cut, adjustment=state.adjustment)},
         force={"top": (0., 0., service)}, **options)
     share = bolt / (bolt + member)
-    assert second.pretension_sections["bolt"].axial_force == pytest.approx(preload + share * service, rel=LIMIT)
+    assert second.pretension_sections["bolt"].axial_force == pytest.approx(preload + share * service, rel=LIMIT, abs=0)
     clamp = second.section_resultant(position=np.array([.3, .05, .25]) * unit, outward_normal=(0, 0, 1),
                                      regions="member").normal_force
-    assert clamp == pytest.approx(-preload + (1 - share) * service, rel=LIMIT)
+    assert clamp == pytest.approx(-preload + (1 - share) * service, rel=LIMIT, abs=0)
     # a load that would lift the member off is still solved as joined, and shows as tension in it
     opened = solve_connected_elasticity_3d(
         mesh, pretension_sections={"bolt": PretensionSection(cut, adjustment=state.adjustment)},

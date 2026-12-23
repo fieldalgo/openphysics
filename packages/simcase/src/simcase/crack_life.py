@@ -18,6 +18,7 @@ import time
 from dataclasses import dataclass
 
 import numpy as np
+from physmat.kernels import told_apart
 
 from . import surface_crack_life as surface
 from .diagnostics import DocumentError
@@ -188,7 +189,8 @@ def validate(doc, mouths, halves) -> None:
                 "load does not grow it", f"{WHERE}.load_factor", "E-DOMAIN")
     first, last, at = crack_length(doc), float(spec["final_crack_length"]), f"{WHERE}.final_crack_length"
     if not last > first * (1 + 1e-9):
-        _refuse(f"{last:.6g} m must be above the crack's own length, {first:.6g} m", at, "E-DOMAIN")
+        told = told_apart(last, first)
+        _refuse(f"{told[0]} m must be above the crack's own length, {told[1]} m", at, "E-DOMAIN")
     # the box takes every shorter crack when it takes the longest
     try:
         c3.box_crack(at_length(doc, last))
