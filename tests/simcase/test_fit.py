@@ -1032,3 +1032,17 @@ def test_f35_a_right_sigma_is_flagged_too_good_at_most_once_in_400_draws():
         result = fit(exp_spec(y), model=decay)
         flagged += result.goodness_of_fit["sigma_check"] is not None
     assert flagged <= 1
+
+
+def test_f31_a_line_through_a_parabola_is_flagged_by_the_order_of_its_signs_alone():
+    # R^2 is 0.93 (the explained-fraction check does not fire); the residual signs run +, -, + in 3 runs of 20
+    x = np.linspace(0.0, 1.0, 20)
+    y = x ** 2 + np.random.default_rng(0).normal(0.0, 0.01, x.size)
+    result = fit({"parameters": [{"name": "a", "lower": -1, "upper": 1, "start": 0},
+                                 {"name": "b", "lower": -2, "upper": 2, "start": 0.5}],
+                  "data": [{"name": f"y{i}", "result": f"y[{i}]", "value": float(v)} for i, v in enumerate(y)]},
+                 model=lambda p: {"y": p["a"] + p["b"] * x})
+    gof = result.goodness_of_fit
+    assert result.status == "converged" and gof["explained"] > 0.9 and gof["runs"]["runs"] == 3
+    assert gof["runs"]["probability"] < 0.01
+    assert [line for line in misfit_lines(result) if "runs test" in line]
