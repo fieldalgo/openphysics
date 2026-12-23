@@ -55,7 +55,8 @@ result.frequency, result.displacement_spectral_density[:, 0, 2]   # Hz, m^2/Hz a
 | Key | Meaning |
 |---|---|
 | `materials.<m>.youngs_modulus`, `.poisson_ratio`, `.mass_density` | as in `mechanics.modes3d` |
-| `physics.<name>.supports` | required: `{boundary: "fixed" \| "roller"}`; every held component moves with the base |
+| `physics.<name>.supports` | `{boundary: "fixed" \| "roller"}`; this key or `prescribed_displacement` is required. Every held component moves with the base |
+| `physics.<name>.prescribed_displacement` | `{boundary: {"y": "0 mm", "z": "0 mm"}}`: components held at zero [one by one](mechanics_modes3d.md#holding-single-components) |
 | `physics.<name>.mode_count` | required: how many of the lowest modes, 1 to 100 |
 | `physics.<name>.excitation_direction` | required: three bare numbers, the direction the base moves in; normalized |
 | `physics.<name>.frequency` | required: at least two breakpoints of the density, strictly increasing and above 0 |

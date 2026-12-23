@@ -332,14 +332,16 @@ def test_ts3_the_powered_bar_converges_to_the_closed_form():
 
 # ----------------------------------------------------------------------------- TS4
 
-def words(k):
-    """The one-body refusal with its count of independent free motions (6 - rank of the six rigid motions)."""
-    return (f"Supports leave stack3d free to move or turn in {k} independent way{'' if k == 1 else 's'}; fix one face, "
-            "or add rollers on three faces, normal to x, y and z.")
+def words(k, motions):
+    """The one-body refusal with its count of independent free motions (6 - rank of the six rigid motions)
+    and their names."""
+    return (f"Supports leave stack3d free to move or turn in {k} independent way{'' if k == 1 else 's'} ({motions}); "
+            "fix one face, or add rollers on three faces, normal to x, y and z.")
 
 
-FREE = {"one roller (x, y and a turn about z free)": 3, "two rollers (y free)": 1, "four side rollers (z free)": 1,
-        "two end rollers (x, y and a turn about z free)": 3}
+FREE = {"one roller (x, y and a turn about z free)": (3, "translation along x and y; rotation about z"),
+        "two rollers (y free)": (1, "translation along y"), "four side rollers (z free)": (1, "translation along z"),
+        "two end rollers (x, y and a turn about z free)": (3, "translation along x and y; rotation about z")}
 LOOSE = {
     "one roller (x, y and a turn about z free)": {"z0": "roller"},
     "two rollers (y free)": {"z0": "roller", "x0": "roller"},
@@ -362,7 +364,7 @@ def test_ts4_supports_that_free_a_motion_are_refused_in_words_before_any_solve(c
         run(Document.from_dict(card1(LOOSE[case])), verbose=False)
     assert err.value.code == "E-CONTRACT"
     assert err.value.path == "physics.stress.supports"
-    assert str(err.value).endswith(words(FREE[case]))
+    assert str(err.value).endswith(words(*FREE[case]))
 
 
 def test_ts4_a_material_without_a_thermal_expansion_coefficient_is_refused_in_words():
@@ -490,7 +492,7 @@ def test_the_support_check_refuses_as_run_does_without_a_solve(case, no_solve):
     expected = _refusal(lambda: run(Document.from_dict(copy.deepcopy(data)), verbose=False))
     got = _refusal(lambda: simcase.check_thermoelastic3d_supports(Document.from_dict(copy.deepcopy(data)), built))
     assert got == expected
-    assert got[0] == "E-CONTRACT" and got[1] == "physics.stress.supports" and got[2].endswith(words(FREE[case]))
+    assert got[0] == "E-CONTRACT" and got[1] == "physics.stress.supports" and got[2].endswith(words(*FREE[case]))
     assert len(simcase.thermoelastic3d_supports(Document.from_dict(copy.deepcopy(data)), built)) == len(LOOSE[case])
 
 
@@ -544,10 +546,10 @@ def test_a_support_that_selects_no_mesh_face_is_refused_by_both_names_as_run_ref
 
 # ----------------------------------------------------------------------------- bodies that meet at an edge or a point
 
-def touch(k):
+def touch(k, motions):
     """The edge-or-point refusal with its count (6 x parts - rank): the number follows the rank, not the case."""
-    return (f"Supports leave c free to move or turn in {k} independent way{'' if k == 1 else 's'}: parts of it meet "
-            "only along an edge or at a point; join them by a face, or support each part.")
+    return (f"Supports leave c free to move or turn in {k} independent way{'' if k == 1 else 's'} ({motions}): "
+            "parts of it meet only along an edge or at a point; join them by a face, or support each part.")
 
 
 def _boxes(boxes, supports, prescribed=None, domain=None):
@@ -584,11 +586,12 @@ def _three_ways(data):
 def test_bodies_that_meet_only_at_an_edge_or_a_point_are_refused_before_any_solve(case, no_solve):
     boxes, supports, prescribed = {"edge": (EDGE, {"x0": "fixed"}, None), "corner": (CORNER, {"x0": "fixed"}, None),
                                    "chain": (CHAIN, {"y0": "fixed"}, {"y0": "350 K"})}[case]
-    free = {"edge": 1, "corner": 3, "chain": 4}[case]             # the chain: a turn about the edge, three at the point
+    turns = "rotation about x, y and z"         # the chain: a turn about the edge, three at the point
+    free = {"edge": (1, "rotation about z"), "corner": (3, turns), "chain": (4, turns)}[case]
     for code, path, said in _three_ways(_boxes(boxes, supports, prescribed)):
         print(f"touch {case}: {code} {path} {said}")
         assert (code, path) == ("E-CONTRACT", "physics.s.supports")
-        assert said.endswith(touch(free))
+        assert said.endswith(touch(*free))
         assert said.count("Supports leave") == 1                  # one deficit, reported once
 
 
@@ -706,8 +709,8 @@ def test_a_convection_anchors_a_body_only_with_a_positive_coefficient():
 
 @pytest.mark.parametrize("route", ["extrude", "meshloom"])
 def test_supports_that_leave_a_separate_body_free_name_it(route, no_solve):
-    said = ("Supports leave membrane, a separate body of c, free to move or turn in 6 independent ways; fix one of its "
-            "faces, or add rollers on three of its faces, normal to x, y and z.")
+    said = ("Supports leave membrane, a separate body of c, free to move or turn in 6 independent ways "
+            "(translation along x, y and z; rotation about x, y and z); fix one of its faces, or add rollers on three of its faces, normal to x, y and z.")
     for code, path, got in _three_ways(_gap(route, {"z0": "fixed"}, {"z0": "350 K", "z1": "350 K"})):
         assert (code, path, got) == ("E-CONTRACT", "physics.s.supports", said)
 

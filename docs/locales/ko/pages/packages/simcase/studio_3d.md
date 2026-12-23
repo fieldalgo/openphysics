@@ -310,8 +310,8 @@ heated by its current only. Undo restores them.*라는 알림과 함께 사라�
   - *Poisson ratio must be between −1 and 0.5.*
   - 그 밖의 거절은 엔진의 문구 그대로입니다.
 - **물체를 풀어 두는 지지.** 엔진의 문장에서 구성 요소를 트리의 이름으로 부릅니다: *Supports leave Component 1
-  free to move or turn in 3 independent ways; fix one face, or add rollers on three faces, normal to x, y and
-  z.* 수는 지지가 풀어 두는 독립 운동의 개수이며, 따로 떨어진 몸체는 영역 이름으로 부릅니다("…, a separate
+  free to move or turn in 3 independent ways (translation along x and y; rotation about z); fix one face, or add
+  rollers on three faces, normal to x, y and z.* 수는 지지가 풀어 두는 독립 운동의 개수이고 괄호 안은 그 이름이며, 따로 떨어진 몸체는 영역 이름으로 부릅니다("…, a separate
   body of Component 1, …"). 엔진의 검사는 메시가 있어야 합니다. 구성 요소의 메시가 문서의 재사용 키로
   보관되어 있으면 검사 경로가 편집할 때마다 프로세스 없이 답합니다(`simcase.check_thermoelastic3d_supports`).
   보관된 메시가 없으면 Run이 메시 단계 뒤, 풀이 전에 거절합니다. 어느 쪽이든 열이나 탄성 풀이는 돌지
@@ -385,7 +385,9 @@ heated by its current only. Undo restores them.*라는 알림과 함께 사라�
   `displacement_magnitude`입니다. 기록(`mechanics-elasticity3d-run-v1`)은 표면 절점의 `u`와 표면
   삼각형의 von Mises 응력을 범위와 함께 둡니다.
 - **고유진동수(`mechanics.modes3d`).** `supports`와 `mode_count`(1–100). 하중은 받지 않습니다. `element_order` 2인
-  문서도 실행하며, 그때 화면, 탐침, 기록은 꼭짓점에서의 모드를 보입니다. 값은
+  문서도 실행하며, 그때 화면, 탐침, 기록은 꼭짓점에서의 모드를 보입니다. 연 문서에
+  [성분별로 붙잡은 면](mechanics_modes3d.md#성분별로-붙잡기)이 있으면 트리에 *고정된 성분*으로 보이고 그대로 풀리며
+  보존됩니다. Studio에서 더하거나 고치지는 못합니다. 값은
   모드별 진동수(Hz)와 상대 잔차, 가까운 쌍, 전체 질량입니다. 필드 답(`surface`, `cut`, `probe`, CSV
   내보내기)은 한 모드의 것입니다: `mode`, 1부터 모드 수까지, 없으면 모드 1. 필드는
   `mode_shape`(벡터), `mode_shape_magnitude`(기본), `mode_shape_x`, `mode_shape_y`,
