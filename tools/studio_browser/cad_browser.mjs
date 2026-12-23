@@ -3333,6 +3333,52 @@ try {
       && JSON.stringify(bt.reopened) === JSON.stringify(bt.screen) && bt.same && bt.offered && JSON.stringify(bt.restored) === JSON.stringify(bt.screen), bt);
   }
 
+  // ---- MH: bodies hidden in the model view, one choice with the results' Bodies shown (stage 8) ----
+  {
+    const bar = (i, y0, y1) => { const s = `sketch${3 * i + 1}`, n = k => `${s}-${k}`, pts = {a: [0, y0], b: [20, y0], c: [20, y1], d: [0, y1]};
+      return [{op: 'sketch', id: s, plane: 'XY', circles: [], arcs: [], points: Object.entries(pts).map(([p, xy]) => ({id: n(p), xy})),
+        lines: ['ab', 'bc', 'cd', 'da'].map(e => ({id: n(e), start: n(e[0]), end: n(e[1])})),
+        constraints: Object.entries(pts).flatMap(([p, xy]) => ['x', 'y'].map((axis, k) => ({id: n(p + axis), kind: 'coordinate', point: n(p), axis, value: xy[k]})))},
+        {op: 'extrude', id: `extrude${3 * i + 2}`, sketch: s, body: `body${3 * i + 3}`, operation: 'new', depth: 5, flip: false}]; };
+    const side = (i, e) => `body${3 * i + 3}/extrude${3 * i + 2}/sketch${3 * i + 1}/side/sketch${3 * i + 1}-${e}`;
+    const doc = {format: 'openphysics-cad', version: 16, name: 'Two bars', unit: 'mm', next_id: 100, files: [], workplanes: [],
+      commands: [...bar(0, 0, 10), ...bar(1, 10, 20)],
+      materials: [{id: 'mat60', name: 'A', thermal_conductivity: 10}, {id: 'mat61', name: 'B', thermal_conductivity: 50}],
+      bodies: [{body: 'body3', material: 'mat60'}, {body: 'body6', material: 'mat61'}], interfaces: [],
+      conditions: [{id: 'bc70', kind: 'fixed_temperature', kelvin: 300, faces: [side(0, 'da')], unresolved: []},
+        {id: 'bc71', kind: 'fixed_temperature', kelvin: 400, faces: [side(1, 'bc')], unresolved: []}], studies: []};
+    const tab = await browser.newPage({viewport: {width: 1440, height: 900}});
+    tab.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+    tab.on('pageerror', e => errors.push(String(e)));
+    await tab.goto(base + '/workspace?fresh=1&lang=en'); await tab.waitForTimeout(800);
+    await tab.setInputFiles('#session-file', {name: 'bars.json', mimeType: 'application/json',
+      buffer: Buffer.from(JSON.stringify({format: 'openphysics-studio-session', version: 1, application: 'model3d', document: doc}))});
+    await tab.waitForSelector('#cad-model-bodies', {timeout: 60000}).catch(() => {});
+    await tab.waitForTimeout(800);
+    const ticks = () => tab.evaluate(sel => [...document.querySelectorAll(`${sel} input[data-body]`)].map(i => [i.dataset.body, i.checked]), '#cad-model-bodies');
+    const pixels = async () => (await tab.locator('#cad-canvas').screenshot()).toString('base64');
+    const mh = {ticks: await ticks()};
+    const p0 = await pixels();
+    await tab.click('#cad-model-bodies input[data-body="body6"]'); await tab.waitForTimeout(800);
+    mh.hidden = await ticks(); mh.redrawn = p0 !== await pixels();
+    // a steady heat run: its field opens with the same body left out
+    await tab.click('#cad-heat-run').catch(() => {});
+    await tab.waitForSelector('#cad-temperature-legend', {timeout: 120000}).catch(() => {});
+    await tab.waitForTimeout(800);
+    mh.field = await tab.evaluate(() => ({ticks: [...document.querySelectorAll('#cad-temperature-bodies input[data-body]')].map(i => [i.dataset.body, i.checked]),
+      legend: document.getElementById('cad-temperature-legend')?.textContent ?? null}));
+    // back to the model: still hidden; then every body hidden says so
+    await tab.click('#cad-result-model').catch(() => {}); await tab.waitForTimeout(800);
+    mh.back = await ticks();
+    await tab.click('#cad-model-bodies input[data-body="body3"]'); await tab.waitForTimeout(800);
+    mh.none = await tab.evaluate(() => document.getElementById('cad-model-bodies-none')?.textContent ?? null);
+    await tab.close();
+    check('MH a body hidden in the model view is hidden in the results too, and stays hidden back in the model; every body hidden is said',
+      JSON.stringify(mh.ticks) === '[["body3",true],["body6",true]]' && JSON.stringify(mh.hidden) === '[["body3",true],["body6",false]]' && mh.redrawn
+      && JSON.stringify(mh.field.ticks) === '[["body3",true],["body6",false]]' && /colour scale over the surface of the bodies shown \(body3\)/.test(mh.field.legend ?? '')
+      && JSON.stringify(mh.back) === '[["body3",true],["body6",false]]' && mh.none === 'Every body is hidden: choose one to show.', mh);
+  }
+
   // ---- EO: second-order elements in structural studies ----
   {
     const fixture = JSON.parse(await readFile(new URL('../../tests/simcase/cad_v16_element_order.json', import.meta.url), 'utf8'));
