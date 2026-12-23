@@ -272,7 +272,7 @@ export function createCadHeatControls(){
    // stage 8 (item 9): the centre view's frame: what is shown (and first, when it is of another shape), Show
    // model, and the colour bar of the range the colours span; the legend line says which range that is
    const title=word('Temperature field','온도장')+' · '+word('Run','결과')+' '+(shown+1)+(d===null?'':' · '+format(d)+' mm');
-   const head=resultHead({stale:v6?staleResultText(runStatus(r,doc,runSettings())):null,title,word,pick:t=>word(t.en,t.ko),
+   const head=resultHead({stale:v6?staleResultText(runStatus(r,doc,runSettings())):null,title,word,pick:t=>word(t.en,t.ko),records:[r],
     onModel:()=>{shown=null;releaseCentre('heat');ctx.render();}});
    const [blo,bhi]=partial?(surface?[surface.temperature_min.value,surface.temperature_max.value]:[null,null]):[lo,hi];
    host.replaceChildren(head,...(blo===null?[]:[colourBar({lo:blo,hi:bhi,unit:'K',title:word('Temperature','온도'),word})]),legend);
