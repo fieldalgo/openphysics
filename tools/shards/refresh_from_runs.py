@@ -7,7 +7,9 @@
 It downloads the source parts' JUnit files of each run (through ``gh api``, which needs a login that
 may read the repository's Actions) and passes them to openphysics_shard.add_fast_runs: tests that took
 30 s or more in the fast tier join slow_tests.json, and test files durations.json does not list get
-their measured time. Run it from the repository root of a checkout that has the runs' test files, read
+their measured time. It also records the tests that share a fixture or a cache with a listed test and still
+run on pull requests (``left_sharing_work``), with their times. Without a run id it does only that, for a test just
+written: one that would do a listed test's shared work alone joins the list. Run it from the repository root of a checkout that has the runs' test files, read
 the diff and commit it. Nothing is lost by doing it late: a test that is not listed runs.
 """
 import argparse
@@ -61,9 +63,19 @@ def download(repository, run, folder):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    parser.add_argument("runs", nargs="+", metavar="RUN_ID")
+    parser.add_argument("runs", nargs="*", metavar="RUN_ID")
     parser.add_argument("--repository", default="fieldalgo/openphysics")
     args = parser.parse_args(argv)
+    if not args.runs:
+        data = json.loads(shard.SLOW_TESTS.read_text(encoding="utf-8"))
+        before = set(data.get("left_sharing_work", {}))
+        joined = shard.record_shared_work(data)
+        shard.SLOW_TESTS.write_text(json.dumps(data, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
+        print("\n".join(["listed, they would do a listed test's shared work alone:", *(f"  {name}" for name in joined)]
+                        if joined else ["no test joined the list"]))
+        print("\n".join(["still run on pull requests, recorded:",
+                         *(f"  {name}" for name in sorted(set(data["left_sharing_work"]) - before))]))
+        return
     with tempfile.TemporaryDirectory(prefix="openphysics-shard-runs-") as directory:
         folders = []
         for run in args.runs:

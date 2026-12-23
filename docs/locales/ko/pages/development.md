@@ -477,6 +477,12 @@ python tools/shards/openphysics_shard.py --slow-tests run-1 run-2 run-3 --fast-r
 python tools/shards/refresh_from_runs.py <run id>
 ```
 
+목록에 있는 시험과 module·session fixture나 캐시를 함께 쓰면서 pull request에 남는 시험은 거기서 그 일을 직접 합니다.
+혼자 남은 새 시험 하나가 그 파일의 기둥을 다시 풀어 198초 걸린 일이 있습니다. 그래서 `slow_tests.json`에 이런 시험과 그
+시간을 적고(`left_sharing_work`), 저장소 규칙에 든 `tools/tests/test_slow_list_sharing.py`가 빠진 것이 있으면 실패합니다.
+그때는 같은 명령을 실행 번호 없이 돌립니다(`python tools/shards/refresh_from_runs.py`). 함께 쓰는 일을 혼자 하게 될
+시험은 목록에 들어가고, 나머지는 기록되어 다음 갱신 때 시간이 채워집니다. 시간을 손으로 적지 않습니다.
+
 45초 이상인 시험을 더합니다(한 실행이 느린 러너에서 돌았을 수 있어 기준의 1.5배로 봅니다). 풀이를 함께 쓰는 시험은 그
 풀이가 300초 이상일 때만 한꺼번에 뺍니다. 그 전까지 새 시험은 아무리 느려도 모든 pull request에서 돕니다.
 

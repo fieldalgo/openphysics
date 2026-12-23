@@ -569,6 +569,13 @@ files, from a checkout that has those tests, then read the diff and commit it wi
 python tools/shards/refresh_from_runs.py <run id>
 ```
 
+A test that shares a module or session fixture or a cache with a listed test, but still runs on pull requests,
+does that work itself there: a new one that was alone in this solved its file's columns again and took 198 s.
+`slow_tests.json` therefore records these tests with their times (`left_sharing_work`), and
+`tools/tests/test_slow_list_sharing.py`, among the repository's rules, fails when one is missing. Run the same
+command without a run id, `python tools/shards/refresh_from_runs.py`: a test that would do the shared work
+alone joins the list, any other is recorded and gets its time from the next refresh. No time is typed by hand.
+
 It adds tests of 45 seconds or more (half again the limit, since one run may have used slow runners), and
 tests that share a solve as one group only when it takes 300 seconds or more. Until then a new test runs on
 every pull request, however slow it is.
