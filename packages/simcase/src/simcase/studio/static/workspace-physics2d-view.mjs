@@ -45,6 +45,16 @@ const SERIES_COLOURS=['#2f5f9e','#b5452b','#3c7d3a','#7a4ea0','#a1761b','#2b7f86
 /** One history under the map: its title and plot, or, when the adapter's collapsedHistory(history) says so (a
  * residual), a closed <details> with the title as its summary, kept open once the reader opens it (open: a Set of
  * titles). */
+/** A plot's values as a table (its text equivalent), in a closed <details> under it: a caption, the header row and the
+ * rows, every number to four significant digits as the plot's own labels write them. */
+export function plotTable(caption,head,rows){
+ if(!rows.length)return '';
+ const cell=v=>typeof v==='number'?sig(v,4):v===null||v===undefined?'—':String(v);
+ return `<details class="p2d-plot-table" data-p2d-plot-table><summary>${esc(words('plot_table',{title:caption}))}</summary><div class="p2d-table">`+
+  `<table class="mag-values"><caption>${esc(caption)}</caption><thead><tr>${head.map(x=>`<th scope="col">${esc(x)}</th>`).join('')}</tr></thead>`+
+  `<tbody>${rows.map(row=>`<tr>${row.map((v,i)=>i?`<td>${esc(cell(v))}</td>`:`<th scope="row">${esc(cell(v))}</th>`).join('')}</tr>`).join('')}</tbody></table></div></details>`;
+}
+const withUnit=(name,unit)=>unit&&unit!=='1'?`${name} (${unit})`:name;
 export function historyBlock(h,svg,adapter,open=new Set()){
  if(!adapter?.collapsedHistory?.(h))return `<p class="note" data-p2d-history-title>${esc(h.title)}</p>${svg}`;
  return `<details data-p2d-history-details="${esc(h.title)}"${open.has(h.title)?' open':''}><summary class="note" data-p2d-history-title>${esc(h.title)}</summary>${svg}</details>`;
@@ -53,6 +63,9 @@ export function seriesSvg(h,{width=360,height=170,at=null,from=null}={}){
  if(!h||!h.series?.length)return '';
  if(from!==null){const kept=h.series.map(s=>({...s,points:s.points.filter(p=>p[0]>=from)})).filter(s=>s.points.length);
   if(!kept.length)return '';h={...h,series:kept};}
+ const xs0=[...new Set(h.series.flatMap(s=>s.points.map(p=>p[0])))].sort((a,b)=>a-b);
+ const table=plotTable(h.title,[withUnit(h.x.title??'t',h.x.unit),...h.series.map(s=>withUnit(s.name,h.unit))],
+  xs0.map(x=>[x,...h.series.map(s=>s.points.find(p=>p[0]===x)?.[1]??null)]));
  if(h.log)h={...h,series:h.series.map(s=>({...s,points:s.points.map(([t,v])=>[t,Math.log10(Math.max(Math.abs(v),1e-300))])})),unit:`log10 ${h.unit||'1'}`};
  const all=h.series.flatMap(s=>s.points),xs=all.map(p=>p[0]),ys=all.map(p=>p[1]);
  const x0=Math.min(...xs),x1=Math.max(...xs),lo=h.log?Math.min(...ys):Math.min(...ys,0),hi=h.log?Math.max(...ys):Math.max(...ys,0);
@@ -64,7 +77,7 @@ export function seriesSvg(h,{width=360,height=170,at=null,from=null}={}){
   (at!==null?`<line data-p2d-history-at x1="${x(at).toFixed(1)}" x2="${x(at).toFixed(1)}" y1="10" y2="${height-36}" stroke="#111827" stroke-dasharray="3 2"/>`:'')+
   [hi,lo].map(v=>`<text x="2" y="${(y(v)+4).toFixed(1)}" font-size="10">${sig(v,3)}</text>`).join('')+
   `<text x="${width/2}" y="${height-24}" font-size="10" text-anchor="middle">${esc(`${h.x.title??'t'} (${h.x.unit}), ${sig(x0,3)} to ${sig(x1,3)}; ${h.unit}`)}</text>`+
-  h.series.map((s,i)=>`<text x="${40+i*Math.floor((width-50)/Math.max(1,h.series.length))}" y="${height-6}" font-size="10" fill="${SERIES_COLOURS[i%SERIES_COLOURS.length]}">${esc(s.name)}</text>`).join('')+`</svg>`;
+  h.series.map((s,i)=>`<text x="${40+i*Math.floor((width-50)/Math.max(1,h.series.length))}" y="${height-6}" font-size="10" fill="${SERIES_COLOURS[i%SERIES_COLOURS.length]}">${esc(s.name)}</text>`).join('')+`</svg>`+table;
 }
 
 /** A node mark (S12) in SVG at (x, y): shapes, not only colours. */
@@ -92,7 +105,9 @@ export function profileSvg(pr,{width=360,height=190,units={pressure:'Pa',gap:'m'
   [hi,lo].map(v=>`<text x="2" y="${(y(v)+4).toFixed(1)}" font-size="10">${sig(v,3)}</text>`).join('')+
   [ghi,glo].map(v=>`<text x="${width-48}" y="${(yg(v)+4).toFixed(1)}" font-size="10" fill="#6b7280">${sig(v,3)}</text>`).join('')+
   `<text x="${width/2}" y="${height-24}" font-size="10" text-anchor="middle">${esc(`${words('profile_axis',{s:sig(s1,3)})}; ${W.profile_pressure}${pr.friction?`, ${W.profile_traction} (${W.profile_dashed})`:''} (${units.pressure}); ${W.profile_gap} (${units.gap}, ${W.profile_right})`)}</text>`+
-  `<text x="44" y="${height-6}" font-size="10" data-p2d-profile-max>${esc(words('profile_max',{value:sig(pr.maxPressure),unit:units.pressure}))}</text></svg>`;
+  `<text x="44" y="${height-6}" font-size="10" data-p2d-profile-max>${esc(words('profile_max',{value:sig(pr.maxPressure),unit:units.pressure}))}</text></svg>`+
+  plotTable(pr.name,[W.table_chain,withUnit('s',units.gap),withUnit(W.profile_pressure,units.pressure),...(pr.friction?[withUnit(W.profile_traction,units.pressure)]:[]),withUnit(W.profile_gap,units.gap),W.table_mark],
+   pr.chains.flatMap((c,k)=>c.points.map(p=>[k+1,p.s,p.pressure,...(pr.friction?[p.traction??null]:[]),p.gap,W[`mark_${p.mark}`]??p.mark])));
 }
 
 /** The current–voltage history (ivOf): log10 |I| of the points above their rounding scale, the sign kept (a negative
@@ -119,7 +134,9 @@ export function ivSvg(h,{width=360,height=180,at=null}={}){
   [hi,lo].map(v=>`<text x="2" y="${(y(v)+4).toFixed(1)}" font-size="10">1e${sig(v,3)}</text>`).join('')+
   `<text x="${width/2}" y="${height-24}" font-size="10" text-anchor="middle">${esc(words('iv_axis',{x:`${h.x.label} ${sig(x0,3)} to ${sig(x1,3)}${h.x.unit?` ${h.x.unit}`:''}`,unit:h.unit}))}</text>`+
   drawn.map((s,i)=>`<text x="${44+i*Math.floor((width-54)/Math.max(1,drawn.length))}" y="${height-6}" font-size="10" fill="${SERIES_COLOURS[i%SERIES_COLOURS.length]}">${esc(s.name)}</text>`).join('')+`</svg>`+
-  `<p class="note" data-p2d-iv-legend>${esc([W.iv_negative,W.iv_below,...h.zeros].join(' · '))}</p>`;
+  `<p class="note" data-p2d-iv-legend>${esc([W.iv_negative,W.iv_below,...h.zeros].join(' · '))}</p>`+
+  plotTable(h.title,[withUnit(h.x.label,h.x.unit),...drawn.map(s=>withUnit(s.name,h.unit))],
+   xs.map((xv,k)=>[xv,...drawn.map(s=>{const p=s.points[k];return !p?null:p.below||!(Math.abs(p.current)>p.scale)?W.below_rounding_short:p.current;})]));
 }
 
 /** S18: a history over frequency, one small graph per series (each its own linear y axis and unit), a null a gap in
@@ -143,7 +160,7 @@ export function spectrumSvg(h,{width=360,height=120,at=null}={}){
    `<text x="${width/2}" y="${height-16}" font-size="10" text-anchor="middle">${esc(words('spectrum_axis',{label:h.x.label,unit:h.x.unit,lo:sig(lo,4),hi:sig(hi,4),log:h.x.log?W.spectrum_log:''}))}</text>`+
    `<text x="44" y="${height-3}" font-size="10" fill="${colour}">${esc(`${s.name}${s.unit?` (${s.unit})`:''}`)}</text>`+
    (gaps.length?`<text x="${width-10}" y="${height-3}" font-size="10" text-anchor="end" fill="#6b7280">${esc(gaps.map(([f])=>words('spectrum_gap',{x:sig(f,4),unit:h.x.unit})).join('; '))}</text>`:'')+`</svg>`;
- }).join('');
+ }).join('')+plotTable(h.title,[withUnit(h.x.label,h.x.unit),...h.series.map(s=>withUnit(s.name,s.unit))],xs.map((f,k)=>[f,...h.series.map(s=>s.points[k]?.[1]??null)]));
 }
 
 /** A log-axis line of the convergence history as SVG. */
@@ -157,7 +174,8 @@ export function historySvg(h,{width=320,height=150}={}){
   `<polyline fill="none" stroke="#2f5f9e" stroke-width="1.5" points="${ys.map((v,i)=>`${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(' ')}"/>`+
   ys.map((v,i)=>`<circle cx="${x(i).toFixed(1)}" cy="${y(v).toFixed(1)}" r="2.5" fill="#2f5f9e"/>`).join('')+
   ticks.map(t=>`<text x="2" y="${(y(t)+4).toFixed(1)}" font-size="10">${h.log?`1e${t}`:sig(t,3)}</text>`).join('')+
-  `<text x="${width/2}" y="${height-4}" font-size="10" text-anchor="middle">step (1…${n})</text></svg>`;
+  `<text x="${width/2}" y="${height-4}" font-size="10" text-anchor="middle">step (1…${n})</text></svg>`+
+  plotTable(h.title,[W.step,h.title],h.points.map(([i,v])=>[i,v]));
 }
 
 export const choiceHolds=(needs,now)=>Object.entries(needs).every(([name,values])=>values.includes(now[name]??''));

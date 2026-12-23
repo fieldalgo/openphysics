@@ -2570,7 +2570,9 @@ semiconductors, `semiconductor.steady2d` ([below](#semiconductors-on-the-2d-page
   (after a change, after Apply, when a run ends); while a run starts focus moves from **Run** to **Cancel**, and back
   when it ends. The tree is one tab stop: arrows, Home and End move within it, Enter or Space opens a row. The
   focused map draws a cross at its middle: arrows pan under it, + and − zoom, 0 fits, and Enter reads the value there
-  (with **A click** on its seed choice, it places a streamline seed there instead). Checked
+  (with **A click** on its seed choice, it places a streamline seed there instead). Every plot (each history, the
+  convergence history, the current–voltage curve, the spectrum, the contact profile) has its values as a table in a
+  closed **Table of the values** under it, the plot's points to four significant digits. Checked
   with `tools/studio_browser/physics2d_keyboard_browser.mjs` at 1440 and 390 pixels wide.
 
 The boundary force is the direct integral of the stress on the edges. On an axisymmetric component the summary's
