@@ -26,6 +26,11 @@ runs, so a new test always does, and so does every test of a file named in ``--c
 Write ``--changed-files=PATH`` with the equals sign: pytest chooses its root folder before it loads
 this plugin, and would take a separate value for a test path. The plugin refuses that form.
 
+A file of more than five minutes in this run is split: its tests listed in ``slow_tests.json`` go to parts
+one by one and the rest of the file together. A file whose tests share work, a module or session fixture or
+a cache, stays whole, since each part would repeat it, unless ``split_files.json`` names that work and says
+how to split it; the end of the log names the files that stayed whole for work not reviewed there.
+
 ``--cad-worker only`` keeps the test files listed in ``cad_worker_files.json``, those with a test that runs
 the CAD worker, and needs the worker; ``--cad-worker without`` keeps the others, so they need not wait for
 its build. Many of the listed tests skip when there is no worker, so a file missing from the list must not
@@ -62,6 +67,7 @@ import argparse
 import ast
 import json
 import os
+import re
 import shutil
 import statistics
 import sys
@@ -71,6 +77,8 @@ from pathlib import Path
 
 DURATIONS = Path(__file__).with_name("durations.json")
 SLOW_TESTS = Path(__file__).with_name("slow_tests.json")
+SPLIT_FILES = Path(__file__).with_name("split_files.json")
+SPLIT_FROM = 300.0  # seconds of a file in this run
 CAD_FILES = Path(__file__).with_name("cad_worker_files.json")
 CAD_STAND_IN = Path(__file__).with_name("cad_worker_stand_in")
 
@@ -113,6 +121,18 @@ def load_cad_files(path=CAD_FILES):
     if files != sorted(set(files)):
         raise ValueError(f"{path}: files must be sorted, each once")
     return set(files)
+
+
+def load_split_files(path=SPLIT_FILES):
+    """{file: (groups of test functions to keep together, the shared work that was reviewed)} for the files to
+    split though their tests share work, and None for the files to keep whole. Every entry gives its reason."""
+    result = {}
+    for file, entry in json.loads(Path(path).read_text(encoding="utf-8"))["files"].items():
+        if not entry.get("why") or not isinstance(entry["split"], bool):
+            raise ValueError(f"{path}: {file} needs a why and split true or false")
+        result[file] = ([set(group) for group in entry.get("together", [])],
+                        set(entry.get("shares", []))) if entry["split"] else None
+    return result
 
 
 def weights(files, seconds):
@@ -191,9 +211,35 @@ def pytest_configure(config):
         if text is not None and config.args_source.name == "TESTPATHS":
             files = {name for name in suite_files(Path(config.rootpath), config.getini("testpaths"))
                      if not _left_to_other_parts(config, name)}
-            config._openphysics_plan = assign(files, file_weights(config), config._openphysics_shard[1])
+            _make_plan(config, files)
     except (OSError, ValueError) as error:
         raise pytest.UsageError(str(error)) from None
+
+
+def _make_plan(config, files):
+    """Assign the files, or the units of the large ones, to parts: the same in every part."""
+    fast = getattr(config, "_openphysics_fast", None)
+    slow = fast[0][0] if fast else load_slow_tests()[0]
+    if fast:  # the listed tests of the other files do not run
+        slow = {name: value for name, value in slow.items() if name.split("::")[0] in fast[1]}
+    seconds, split, unreviewed = split_large_files(files, file_weights(config), slow, load_split_files(),
+                                                   Path(config.rootpath))
+    units = set(files) | {unit for tests, _ in split.values() for unit in tests.values()}
+    config._openphysics_plan = assign(units, seconds, config._openphysics_shard[1])
+    config._openphysics_split, config._openphysics_unreviewed = split, unreviewed
+    config._openphysics_seconds = seconds
+
+
+def _unit(config, test):
+    """The unit of a test: a file, or for a split file the listed test itself, its group or the rest."""
+    file = test.split("::")[0]
+    tests, groups = config._openphysics_split.get(file, ({}, []))
+    if test in tests:
+        return tests[test]
+    for number, group in enumerate(groups):
+        if _function(test) in group and f"{file}::group {number}" in tests.values():
+            return f"{file}::group {number}"
+    return file
 
 
 def suite_files(root, testpaths):
@@ -225,7 +271,9 @@ def pytest_ignore_collect(collection_path, config):
     if plan is None:
         return None
     # A file the plan does not know is collected by every part and kept by the first one.
-    return True if plan.get(name, config._openphysics_shard[0] - 1) != config._openphysics_shard[0] - 1 else None
+    part = config._openphysics_shard[0] - 1
+    units = {name, *config._openphysics_split.get(name, ({}, []))[0].values()}
+    return None if name not in plan or part in {plan[unit] for unit in units} else True
 
 
 def _file(item, root):
@@ -247,7 +295,6 @@ def pytest_collection_modifyitems(session, config, items):
     if shard is None and fast is None:
         return
     root = Path(config.rootpath)
-    seconds = file_weights(config)
     # The plan is made from every file, before any test is left out, so all parts agree.
     files = {_file(item, root) for item in items}
     lines, drop = [], []
@@ -262,22 +309,28 @@ def pytest_collection_modifyitems(session, config, items):
                      f"({len(files & changed)} changed test files run in full)")
     if shard is not None:
         part, parts = shard
-        plan = getattr(config, "_openphysics_plan", None)
-        collected = "collected tests"
-        if plan is None:
-            plan = assign(files, seconds, parts)
-        else:
-            plan = {**dict.fromkeys(files, 0), **plan}
-            files, collected = set(plan), "tests collected from them"
-        keep = [item for item in items if plan[_file(item, root)] == part - 1]
-        drop += [item for item in items if plan[_file(item, root)] != part - 1]
+        collected = "tests collected from them"
+        if getattr(config, "_openphysics_plan", None) is None:
+            _make_plan(config, files)
+            collected = "collected tests"
+        plan = {**dict.fromkeys(files, 0), **config._openphysics_plan}
+        keep = [item for item in items if plan[_unit(config, _test_id(item, root))] == part - 1]
+        kept = {id(item) for item in keep}
+        drop += [item for item in items if id(item) not in kept]
         total, items[:] = len(items), keep
-        mine = sorted(f for f, index in plan.items() if index == part - 1)
-        weight = weights(files, seconds)
+        seconds, split = config._openphysics_seconds, config._openphysics_split
+        mine = sorted(unit for unit, index in plan.items() if index == part - 1)
+        weight = weights(plan, seconds)
         lines.append(
-            f"shard {part}/{parts}: {len(mine)} of {len(files)} test files, {len(keep)} of "
-            f"{total} {collected}, about {sum(weight[f] for f in mine) / 60:.1f} min "
-            f"by {DURATIONS.name} ({len(files - set(seconds))} files not in it)")
+            f"shard {part}/{parts}: {len({unit.split('::')[0] for unit in mine})} of "
+            f"{len({unit.split('::')[0] for unit in plan})} test files, {len(keep)} of "
+            f"{total} {collected}, about {sum(weight[unit] for unit in mine) / 60:.1f} min "
+            f"by {DURATIONS.name} ({len(set(plan) - set(seconds))} files not in it)")
+        if split:
+            lines.append(f"split over the parts, by test: {', '.join(sorted(split))}")
+        for file, reasons in config._openphysics_unreviewed.items():
+            lines.append(f"kept whole, {weight[file] / 60:.0f} min: {file} shares work between its tests "
+                         f"({', '.join(reasons)}); say how to split it, or why not, in tools/shards/{SPLIT_FILES.name}")
     if drop:
         config.hook.pytest_deselected(items=drop)
     config._openphysics_shard_summary = lines
@@ -393,6 +446,79 @@ def shared_fixture_tests(path):
     return {fixture.name: {node.name for node in functions if node.name.startswith("test")
                            and fixture.name in {a.arg for a in node.args.args + node.args.kwonlyargs}}
             for fixture in functions if is_shared(fixture)}
+
+
+def shared_work(path, root=Path(".")):
+    """Why the tests of a file, run in separate parts, would repeat work: its module and session fixtures that
+    several tests ask for, and the caches of the file and of the test modules it imports. Empty when none is seen."""
+    folders = [root / name for name in ("tests/simcase", "tests/simcase/lib", "tests/_support", "tests/galerkin",
+                                        "tests/meshloom", "tools/tests")]
+    found = [f"fixture {name}" for name, tests in sorted(shared_fixture_tests(path).items()) if len(tests) > 1]
+    todo, seen = [Path(path)], set()
+    while todo:
+        module = todo.pop()
+        if module in seen or not module.is_file():
+            continue
+        seen.add(module)
+        text = module.read_text(encoding="utf-8")
+        tree = ast.parse(text)
+        functions = [node for node in ast.walk(tree) if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))]
+        found += [f"cache {module.name}:{node.name}" for node in functions
+                  if any(re.search(r"\b(lru_cache|cache|cached_property)\b", ast.unparse(d)) for d in node.decorator_list)]
+        # a module-level container that starts empty, or a None, which a function fills
+        empty = {target.id for node in tree.body if isinstance(node, ast.Assign)
+                 and ast.unparse(node.value) in ("{}", "[]", "None", "dict()", "list()", "set()")
+                 for target in node.targets if isinstance(target, ast.Name)}
+        filled = {name for name in empty for node in functions if re.search(
+            rf"\b{name}\[[^\n]*\] = |\b{name}\.(append|setdefault|update|add|extend)\(|\bglobal [^\n]*\b{name}\b",
+            ast.unparse(node))}
+        found += [f"cache {module.name}:{name}" for name in sorted(filled)]
+        for name in re.findall(r"(?m)^\s*(?:from|import) ([\w.]+)", text):
+            todo += [folder / (name.replace(".", "/") + ".py") for folder in folders]
+    return found
+
+
+def _function(test):
+    return test.split("::")[-1].split("[")[0]
+
+
+def split_units(file, tests, groups):
+    """{listed test of the file: the unit it runs in}: its own, or its group's."""
+    units = {}
+    for test in tests:
+        for number, group in enumerate(groups):
+            if _function(test) in group:
+                units[test] = f"{file}::group {number}"
+                break
+        else:
+            units[test] = test
+    return units
+
+
+def split_large_files(files, seconds, slow, review, root):
+    """Seconds per unit, {file: ({listed test: unit}, groups)} for the split files, and the large files kept
+    whole because their tests share work and nobody has said how to split them."""
+    result, split, unreviewed = {f: s for f, s in seconds.items() if f in files}, {}, {}
+    for file in sorted(files):
+        total = seconds.get(file, 0.0)
+        tests = {name: value for name, value in slow.items() if name.split("::")[0] == file}
+        if total <= SPLIT_FROM or len(tests) < 2 or review.get(file, ()) is None:
+            continue
+        groups, reviewed = review.get(file, ([], set()))
+        reasons = [reason for reason in shared_work(root / file, root) if reason not in reviewed]
+        if reasons:  # sharing nobody has looked at, also in a file reviewed before: keep it whole and say so
+            unreviewed[file] = reasons
+            continue
+        units = split_units(file, tests, groups)
+        # the listed times and the file's weight come from different runs: keep the file's weight
+        scale = total / max(total, sum(tests.values()))
+        weight = dict.fromkeys(units.values(), 0.0)
+        for test, value in tests.items():
+            weight[units[test]] += scale * value
+        result.update(weight)
+        result[file] = max(total - sum(weight.values()), 1.0)
+        split[file] = units, groups
+    return result, split, unreviewed
 
 
 def update_slow_tests(run_dirs, limit, source, output=SLOW_TESTS, root=Path("."), fast_run_dirs=()):

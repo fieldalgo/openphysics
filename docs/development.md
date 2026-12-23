@@ -432,7 +432,7 @@ runner speed varies.
 **Source tests** (`linux-py312-tests`). The whole suite, `python -m pytest` with
 the root configuration (every test in `tests/` and `tools/tests/`), runs in twenty-eight
 jobs at once, three of them `linux-py312-cad-tests`. Each job runs the test files that
-`tools/shards/openphysics_shard.py` assigns to its part: whole files, largest
+`tools/shards/openphysics_shard.py` assigns to its part: whole files (large ones by test, below), largest
 first, each to the part with the least time so far, by the per-file seconds in
 `tools/shards/durations.json` (a file missing from the table counts as the
 median). Every part computes the same assignment from the same files, found by name, and imports only
@@ -525,6 +525,17 @@ push or manual dispatch) passed. To run the fast tier locally, or every test on 
 PYTHONPATH=tools/shards python -m pytest -q -p openphysics_shard --fast
 gh workflow run validate.yml --ref <branch>
 ```
+
+**Large files are split by test.** A test file that takes more than five minutes in a run no longer goes to
+one part as a whole: each of its tests listed in `slow_tests.json` is assigned on its own, and the rest of
+the file together, so a pull request that changes such a file does not wait for one part to run all of it. Every
+test still runs in exactly one part. A file whose tests share work (a module or session fixture that several
+tests use, a cache, or a module-level container that functions fill, also in the test modules it imports)
+stays whole, because each part would repeat the work. `tools/shards/split_files.json` records the files
+somebody has looked at: whether to split them, which tests to keep together, and why. The plugin looks for such
+sharing itself: a new fixture or cache that no entry names under `shares` keeps the file whole, and the end of
+every log names it (`kept whole, … min`). A test fails when a file of twelve minutes or more shares work that
+nobody has reviewed.
 
 Rebuild the list from complete main runs, each run's source JUnit files in its own folder, and from
 runs of the fast tier:

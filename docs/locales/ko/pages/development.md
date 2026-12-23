@@ -376,7 +376,7 @@ meshloom 소스를 import해 시험을 건너뛰게 하기 때문입니다). 이
 
 **소스 시험** (`linux-py312-tests`). 루트 설정의 `python -m pytest` 전체(`tests/`와
 `tools/tests/`의 모든 시험)를 job 스물여덟 개(그중 셋은 `linux-py312-cad-tests`)에서 동시에 돌립니다. 각 job은 이름으로 찾은 시험 파일 중
-`tools/shards/openphysics_shard.py`가 자기 부분에 배정한 것만 읽습니다(모두 읽을 때는 부분마다 1분쯤 걸렸습니다). 파일은 통째로,
+`tools/shards/openphysics_shard.py`가 자기 부분에 배정한 것만 읽습니다(모두 읽을 때는 부분마다 1분쯤 걸렸습니다). 파일은 통째로(큰 파일은 아래처럼 시험별로),
 큰 것부터, 그때까지 시간이 가장 적은 부분에 배정하며, 시간은
 `tools/shards/durations.json`의 파일별 초를 씁니다(표에 없는 파일은 중앙값으로 셉니다).
 모든 부분이 같은 파일에서 같은 배정을 계산하므로, 부분을 합치면 모든 시험을
@@ -438,6 +438,15 @@ job 44개짜리 pull request 실행 둘이 함께 돌 자리가 남습니다.
 PYTHONPATH=tools/shards python -m pytest -q -p openphysics_shard --fast
 gh workflow run validate.yml --ref <branch>
 ```
+
+**큰 파일은 시험별로 나눕니다.** 한 실행에서 5분이 넘는 시험 파일은 이제 통째로 한 부분에 가지 않습니다. 그 파일의 시험 중
+`slow_tests.json`에 적힌 것은 하나씩 따로, 나머지는 함께 배정합니다. 그래서 그런 파일을 바꾼 pull request가 한 부분이 그
+파일을 다 돌릴 때까지 기다리지 않습니다. 모든 시험은 전처럼 정확히 한 부분에서 돕니다. 시험들이 일을 함께 쓰는 파일(여러
+시험이 쓰는 module·session fixture, 캐시, 함수가 채우는 모듈 수준 컨테이너. 불러오는 시험 모듈의 것도 포함)은 부분마다 그 일을
+되풀이하게 되므로 통째로 둡니다. `tools/shards/split_files.json`에는 사람이 살펴본 파일을 적습니다. 나눌지, 어느 시험을 함께
+둘지, 그 이유입니다. 플러그인이 이런 공유를 스스로 찾으므로, 어느 항목의 `shares`에도 없는 새 fixture나 캐시가 생기면 그
+파일은 통째로 남고 모든 로그 끝에 이름이 나옵니다(`kept whole, … min`). 12분 이상 걸리는 파일에 아무도 살펴보지 않은 공유가
+있으면 시험이 실패합니다.
 
 목록은 완전한 main 실행들과 빠른 시험 실행들로 다시 만듭니다. 실행마다 소스 JUnit 파일을 자기 폴더에 풉니다.
 
