@@ -1,0 +1,89 @@
+"""galerkin.core.dissection: the nested-dissection order and the factor that solves in the original order."""
+
+import numpy as np
+import pytest
+import scipy.sparse as sp
+from scipy.sparse.linalg import splu
+
+from galerkin.core.dissection import OrderedFactor, nested_dissection
+
+
+def _grid(n, seed=0):
+    """A complex-symmetric 27-point matrix on an n^3 grid in random numbering, and the positions."""
+    line = sp.diags([np.ones(n - 1), np.ones(n), np.ones(n - 1)], [-1, 0, 1])
+    pattern = sp.kron(sp.kron(line, line), line).tocoo()
+    rng = np.random.default_rng(seed)
+    upper = sp.triu(sp.coo_array((rng.normal(size=pattern.nnz) + 1j*rng.normal(size=pattern.nnz),
+                                  (pattern.row, pattern.col)), shape=pattern.shape), 1)
+    matrix = (upper + upper.T + sp.eye_array(n**3)*(40 + 3j)).tocsc()
+    points = np.stack(np.meshgrid(*[np.arange(n)*1.0]*3, indexing="ij"), axis=-1).reshape(-1, 3)
+    shuffle = rng.permutation(n**3)
+    return matrix[shuffle][:, shuffle].tocsc(), points[shuffle]
+
+
+def _factor(matrix, order):
+    return OrderedFactor(splu(matrix[order][:, order].tocsc(), permc_spec="NATURAL", diag_pivot_thresh=0.01,
+                              options={"SymmetricMode": True}), order)
+
+
+def test_the_order_is_a_permutation_with_less_fill_than_minimum_degree():
+    matrix, points = _grid(16)
+    order = nested_dissection(matrix, points)
+    assert np.array_equal(np.sort(order), np.arange(len(points)))
+    degree = splu(matrix, permc_spec="MMD_AT_PLUS_A", diag_pivot_thresh=0.01, options={"SymmetricMode": True})
+    factor = _factor(matrix, order)
+    print(f"entries: dissection {factor.nnz}, minimum degree {degree.nnz}")
+    assert factor.nnz < degree.nnz
+
+
+@pytest.mark.parametrize("columns", [None, 3])
+@pytest.mark.parametrize("trans", ["N", "T", "H"])
+def test_the_factor_solves_in_the_original_order(trans, columns):
+    matrix, points = _grid(7)
+    factor = _factor(matrix, nested_dissection(matrix, points))
+    rng = np.random.default_rng(1)
+    b = rng.normal(size=len(points) if columns is None else (len(points), columns)) + 0j
+    operator = {"N": matrix, "T": matrix.T, "H": matrix.conj().T}[trans]
+    assert np.max(np.abs(operator @ factor.solve(b, trans) - b)) <= 1e-13*np.max(np.abs(b))
+    assert factor.shape == matrix.shape
+    assert np.allclose(np.sort(np.abs(factor.U.diagonal())), np.sort(np.abs(factor.lu.U.diagonal())), rtol=0, atol=0)
+
+
+@pytest.mark.parametrize("scale", [1e-9, 0.1, 3.0, 1e6])
+def test_the_order_does_not_depend_on_the_length_unit_or_on_rounding(scale):
+    matrix, points = _grid(9)
+    order = nested_dissection(matrix, points)
+    noise = np.random.default_rng(2).uniform(-1, 1, points.shape)*1e-15*9
+    assert np.array_equal(nested_dissection(matrix, (points + noise)*scale + 5*scale), order)
+
+
+def test_groups_stay_together():
+    matrix, points = _grid(6)
+    pairs = sp.kron(matrix, np.ones((2, 2))).tocsc()
+    order = nested_dissection(pairs, np.repeat(points, 2, axis=0), np.arange(2*len(points))//2)
+    assert np.array_equal(order[::2]//2, order[1::2]//2)
+    assert np.array_equal(order[::2]//2, nested_dissection(matrix, points))
+
+
+def test_no_split_is_possible_when_every_point_is_the_same_or_there_is_none():
+    matrix, points = _grid(4)
+    assert np.array_equal(nested_dissection(matrix, 0*points), np.arange(64))
+    assert nested_dissection(sp.csc_array((0, 0)), np.zeros((0, 3))).shape == (0,)
+    with pytest.raises(ValueError, match="points"):
+        nested_dissection(matrix, points[:, :2])
+
+
+def test_the_second_order_matrices_from_one_table_are_the_separate_ones():
+    # galerkin._nedelec2_3d: symmetric to rounding, and equal to the four-factor sum they replace
+    from galerkin import _nedelec2_3d as nedelec
+    from galerkin.mesh3d import box_mesh
+    space = nedelec.Nedelec2Space3D(box_mesh(1.0, 0.7, 1.3, 2, 2, 3))
+    vals, curls, volume = space._tet_tables()
+    coefficient = np.random.default_rng(3).uniform(0.5, 2.0, len(volume))
+    curlcurl, mass = space.curlcurl_and_masses(coefficient)
+    for matrix, alone, functions, scale in ((curlcurl, space.curlcurl(), curls, volume),
+                                            (mass, space.mass(coefficient), vals, volume*coefficient)):
+        assert abs(matrix - alone).max() == 0
+        assert abs(matrix - matrix.T).max() <= 1e-14*abs(matrix).max()
+        local = np.einsum("q,t,tqad,tqbd->tab", nedelec.VOLUME_WEIGHTS, scale, functions, functions)
+        assert abs(matrix - space._assemble(local)).max() <= 1e-14*abs(matrix).max()

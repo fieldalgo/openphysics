@@ -146,10 +146,11 @@ Integration:
   rule, exact to degree 10.
 
 The second-order matrix is denser per row, so it is factorized in SuperLU's symmetric
-mode, which prefers diagonal pivots. With plain partial pivoting the fill-reducing
-ordering was lost. First order keeps its factorization and its results bit for bit. When the symmetric-mode factor meets an exact zero pivot, has a pivot at rounding level of the largest, or a
+mode, which prefers diagonal pivots. The unknowns are eliminated in a nested-dissection order made
+from the mesh positions, which fills the factor less than SuperLU's minimum degree. With plain partial pivoting the
+fill-reducing ordering was lost. First order keeps its factorization and its results bit for bit. When the symmetric-mode factor meets an exact zero pivot, has a pivot at rounding level of the largest, or a
 check solve has a backward error above 1e-10 (measured 8e-16 to 6e-15), the matrix is factored again with
-partial pivoting in the same ordering: without pivoting, a matrix can meet a zero pivot under one platform's
+partial pivoting in SuperLU's minimum-degree ordering: without pivoting, a matrix can meet a zero pivot under one platform's
 floating-point order and not another's. Without such a failure the factor and the results are unchanged bit for
 bit. The fallback is tested by injecting the failure; it has not been observed on Linux.
 
@@ -379,8 +380,8 @@ layer is the anisotropic medium ε = μ = Λ, Λ = diag(s_y s_z/s_x, s_x s_z/s_y
 
 - ∫ (Λ⁻¹ ∇×E)·∇×F − k0² (ΛE)·F dV in the layer; the system stays complex symmetric.
 - Tetrahedra with every vertex in the inner box keep the exact matrices; the others are integrated
-  with the Grundmann–Moeller degree-5 rule. The PML system is factored in SuperLU's symmetric mode,
-  with the partial-pivoting fallback of the second-order system.
+  with the Grundmann–Moeller degree-5 rule. The PML system is factored in SuperLU's symmetric mode
+  and the same order, with the partial-pivoting fallback of the second-order system.
 - The layer's tetrahedra must be vacuum, its outer faces are perfect conductors, and ports and
   absorbing faces must lie in the inner box. Otherwise the call is refused.
 - `pml=None` (the default) runs the unchanged code: its results are bit-identical to those before
