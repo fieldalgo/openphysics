@@ -18,7 +18,7 @@ function record(values,range){
 test('a fixed range is the model\'s min and max, and its note says so; without one, the values decide', ()=>{
  const m=P.fieldModel(P.checkRecord(record([0.2,0.3,0.4,0.25],[0,1])),'f');
  assert.equal(m.min,0);assert.equal(m.max,1);assert.equal(m.flat,false);assert.equal(m.range,'fixed');
- assert.equal(m.rangeNote,'Colour range fixed at 0 to 1 1');
+ assert.equal(m.rangeNote,'Colour range fixed at 0 to 1');
  const free=P.fieldModel(record([0.2,0.3,0.4,0.25]),'f');
  assert.ok(Math.abs(free.min-0.2)<1e-7&&Math.abs(free.max-0.4)<1e-7);assert.equal(free.range,undefined);
 });
@@ -36,4 +36,14 @@ test('the record check refuses a range that is not two numbers, the first below 
  for(const bad of [[1,0],[0,0],[0],[0,1,2],[0,NaN],'0,1',null])
   assert.throws(()=>P.checkRecord(record([0,0,0,0],bad)),/The record's field f gives a colour range of two numbers, the first below the second\./);
  for(const k of ['range_note_fixed'])assert.ok(/[\uac00-\ud7a3]/.test(P.STRINGS.ko[k]),k);
+});
+
+test('a dimensionless field (unit "1") gives its range notes without a unit after the number', ()=>{
+ const r=record([0.2,0.3,0.4,0.25],[0,1]);r.fields[0].unit='1';
+ assert.equal(P.fieldModel(r,'f').rangeNote,'Colour range fixed at 0 to 1');
+ const timed=unit=>{const t={...record([0,1,2,3]),time:{values:[0,1],unit:'s'},steps:{fields:{f:[b64(Float32Array,[0,0,0,1]),b64(Float32Array,[0,1,2,3])]}}};
+  t.fields[0].unit=unit;return P.atInstant(P.checkRecord(t),1);};
+ assert.equal(P.fieldModel(timed('1'),'f').rangeNote,'Colour range over all 2 instants: 0 to 3');
+ assert.equal(P.fieldModel(timed(''),'f').rangeNote,'Colour range over all 2 instants: 0 to 3');
+ assert.equal(P.fieldModel(timed('K'),'f').rangeNote,'Colour range over all 2 instants: 0 to 3 K');
 });
