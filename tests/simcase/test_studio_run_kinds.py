@@ -129,8 +129,8 @@ def test_r0_2_a_kind_that_is_not_wired_is_refused_and_nothing_starts(client, kin
     doc = card(CARDS[0])
     doc["physics"] = {"heat": {"type": kind}}
     words = (f"Studio's 3D run does not take {kind} documents yet; it takes acoustics.modes3d, acoustics.pressure3d, "
-             "em.driven3d, em.eddy_current3d, em.induction_heating3d, em.magnetostatics3d, em.moving_conductor3d, flow.navier_stokes3d, flow.stokes3d, joule.steady3d, mechanics.contact3d, mechanics.elasticity3d, mechanics.hygrothermal3d, "
-             "mechanics.explicit_dynamics3d, mechanics.finite_strain_plasticity3d, mechanics.hyperelasticity3d, mechanics.modes3d, mechanics.plasticity3d, mechanics.thermoelastic3d, mechanics.topology3d, moisture.transient3d, piezoelectric.harmonic3d, piezoelectric.modes3d, thermal.conjugate3d, thermal.steady3d, thermal.transient3d.")
+             "em.driven3d, em.eddy_current3d, em.induction_heating3d, em.magnetostatics3d, em.moving_conductor3d, flow.navier_stokes3d, flow.stokes3d, joule.steady3d, mechanics.contact3d, mechanics.elasticity3d, "
+             "mechanics.explicit_dynamics3d, mechanics.finite_strain_plasticity3d, mechanics.hygrothermal3d, mechanics.hyperelasticity3d, mechanics.modes3d, mechanics.plasticity3d, mechanics.thermoelastic3d, mechanics.topology3d, moisture.transient3d, piezoelectric.harmonic3d, piezoelectric.modes3d, thermal.conjugate3d, thermal.steady3d, thermal.transient3d.")
     jobs, runs = model3d_api.jobs, model3d_api.runs
     before = (jobs.processes_started, sorted(jobs.jobs), sorted(runs.runs))
     answer = client.post("/api/model3d/check", json={"doc": doc})
