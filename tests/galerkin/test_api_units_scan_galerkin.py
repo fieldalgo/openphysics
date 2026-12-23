@@ -1409,6 +1409,12 @@ def _navier_stokes_3d():
     return solve_navier_stokes_3d, dict(arguments, mass_density=1e-6, initial_velocity=None)   # Stokes-like
 
 
+def _section_flow_rate():
+    from galerkin.navier_stokes3d import section_flow_rate
+    solve, arguments = _navier_stokes_3d()
+    return section_flow_rate, dict(result=solve(**arguments), axis=0, offset=0.7)
+
+
 def _transient_navier_stokes_3d():
     import numpy as np
     from galerkin.transient_navier_stokes3d import solve_transient_navier_stokes_3d
@@ -2433,6 +2439,7 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 "galerkin.fsi:solve_transient_fsi_2d": _fsi_transient,
                 # 3D Navier–Stokes (2026-12-15)
                 "galerkin.navier_stokes3d:solve_navier_stokes_3d": _navier_stokes_3d,
+                "galerkin.navier_stokes3d:section_flow_rate": _section_flow_rate,
                 # 3D transient Navier–Stokes (2026-12-15)
                 "galerkin.transient_navier_stokes3d:solve_transient_navier_stokes_3d": _transient_navier_stokes_3d,
 

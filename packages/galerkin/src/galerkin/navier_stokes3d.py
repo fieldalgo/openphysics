@@ -19,7 +19,8 @@ Every linear system (non-symmetric) is solved by sparse LU, refused above 300,00
 
 ``element_order=1`` solves on a Mesh3D with linear velocity and pressure, stabilised by SUPG, PSPG and grad-div
 (LSIC) with element parameters from the centroid velocity (galerkin._navier_stokes3d_p1): Picard then Newton with
-the parameters frozen, at most 40 Newton steps, the same stopping rule. See docs/packages/galerkin/navier_stokes3d.md.
+the parameters frozen, at most 40 Newton steps, the same stopping rule. ``section_flow_rate`` gives the flow rate
+through an interior plane of either element. See docs/packages/galerkin/navier_stokes3d.md.
 """
 from dataclasses import dataclass
 from types import MappingProxyType
@@ -33,9 +34,9 @@ from . import _stokes3d_common as common
 from ._public import ResultSurface, refuse_text
 from .mesh3d import Mesh3D
 from .navier_stokes import NavierStokesConvergenceError
-from .quadratic_mesh3d import QuadraticMesh3D
+from .quadratic_mesh3d import TET10_EDGES, QuadraticMesh3D
 
-__all__ = ["NavierStokes3DResult", "solve_navier_stokes_3d"]
+__all__ = ["NavierStokes3DResult", "section_flow_rate", "solve_navier_stokes_3d"]
 
 MAX_UNKNOWNS = 300_000
 MAX_ITERATIVE_UNKNOWNS = 1_000_000
@@ -174,7 +175,7 @@ def solve_navier_stokes_3d(mesh, *, mass_density, dynamic_viscosity, prescribed_
         equal-order P1 velocity and P1 pressure on the vertices of a Mesh3D (a QuadraticMesh3D is refused),
         stabilised by SUPG, PSPG and grad-div (LSIC) terms with element parameters from the centroid velocity;
         about 8 times fewer unknowns on the same mesh, solver="direct" only. Its forces and wall shear stress are
-        first order in the mesh size, mass is not conserved element by element, and
+        first order in the mesh size, mass is not conserved element by element (see section_flow_rate), and
         tetrahedra with four vertices on the fully prescribed boundary are accepted.
     initial_velocity: None (start from the Stokes solution) or an (N + E, 3) array at the P2 nodes, as
         NavierStokes3DResult.velocity (for example the solution at a lower Reynolds number); its values at
@@ -263,3 +264,93 @@ def _solve_p1(mesh, mass_density, dynamic_viscosity, prescribed_velocity, tracti
     return NavierStokes3DResult(mesh, velocity, edges, pressure, MappingProxyType(flow), MappingProxyType(shear),
                                 dissipation, tuple(float(r) for r in history), len(history))
 
+
+def _tet10_values(bary):
+    """P2 values (P, 10) at barycentric points (P, 4): vertices, then the edges of TET10_EDGES."""
+    start, end = TET10_EDGES.T
+    return np.column_stack((bary*(2*bary - 1), 4*bary[:, start]*bary[:, end]))
+
+
+def _cut_triangles(d):
+    """The plane d = 0 through tetrahedra with signed vertex distances d (T, 4): for each cut tetrahedron, the
+    triangles of its section as barycentric vertices. Returns (owner (K,), bary (K, 3, 4)). Vertices with d = 0
+    count on the side d >= 0, so a face lying in the plane belongs to the tetrahedron on its side d < 0 only."""
+    negative = d < 0
+    count = negative.sum(axis=1)
+    owners, triangles = [], []
+
+    def point(rows, a, b):
+        da, db = d[rows, a], d[rows, b]
+        s = da/(da - db)
+        bary = np.zeros((len(rows), 4))
+        np.add.at(bary, (np.arange(len(rows)), a), 1 - s)
+        np.add.at(bary, (np.arange(len(rows)), b), s)
+        return bary
+
+    for k in (1, 3):
+        rows = np.flatnonzero(count == k)
+        if not len(rows):
+            continue
+        lone_side = negative[rows] if k == 1 else ~negative[rows]
+        order = np.argsort(~lone_side, axis=1, kind="stable")          # the lone vertex first
+        lone = order[:, 0]
+        corners = [point(rows, lone, order[:, j]) for j in (1, 2, 3)]
+        owners.append(rows)
+        triangles.append(np.stack(corners, axis=1))
+    rows = np.flatnonzero(count == 2)
+    if len(rows):
+        order = np.argsort(~negative[rows], axis=1, kind="stable")       # the two d < 0 first
+        a, b, c, e = order.T
+        ac, ae, be, bc = point(rows, a, c), point(rows, a, e), point(rows, b, e), point(rows, b, c)
+        owners += [rows, rows]
+        triangles += [np.stack([ac, ae, be], axis=1), np.stack([ac, be, bc], axis=1)]
+    if not owners:
+        return np.zeros(0, dtype=int), np.zeros((0, 3, 4))
+    return np.concatenate(owners), np.concatenate(triangles)
+
+
+def section_flow_rate(result, axis, *, offset):
+    """The volumetric flow rate (m^3/s) of a 3D flow result through the plane x[axis] = offset, positive along +axis.
+
+    result: a NavierStokes3DResult (either element order) or a galerkin.stokes3d.Stokes3DResult.
+    axis: 0, 1 or 2 (x, y or z).
+    offset: the plane's coordinate in m, strictly between the smallest and largest coordinate of the mesh's
+        vertices along axis.
+
+    The velocity is integrated exactly over the plane's section of every tetrahedron (a triangle or a
+    quadrilateral): linear velocity by the triangles' edge-midpoint rule, which is exact for degree 2 and so also
+    for the quadratic Taylor-Hood velocity. A face lying in the plane is counted once. For element_order=1 the
+    interior sections show the mass that the stabilised element does not conserve.
+    """
+    refuse_text("offset", offset)
+    mesh = getattr(result, "mesh", None)
+    if isinstance(mesh, QuadraticMesh3D):
+        linear, nodes_of = mesh.linear_mesh, mesh.tets
+    elif isinstance(mesh, Mesh3D):
+        linear, nodes_of = mesh, mesh.tets
+    else:
+        raise TypeError("section_flow_rate takes a 3D flow result whose mesh is a galerkin.Mesh3D or "
+                        "QuadraticMesh3D (NavierStokes3DResult, Stokes3DResult)")
+    velocity = np.asarray(result.velocity, dtype=float)
+    if velocity.shape != (mesh.num_nodes, 3):
+        raise ValueError(f"the result's velocity must be ({mesh.num_nodes}, 3) at the nodes of its mesh")
+    if isinstance(axis, (bool, np.bool_)) or not isinstance(axis, (int, np.integer)) or axis not in (0, 1, 2):
+        raise ValueError(f"axis must be 0, 1 or 2 (x, y or z), not {axis!r}")
+    if isinstance(offset, (bool, np.bool_)) or not isinstance(offset, (int, float, np.integer, np.floating)):
+        raise ValueError(f"offset must be a finite number in m, not {offset!r}")
+    offset = float(offset)
+    coordinate = linear.nodes[:, axis]
+    low, high = float(coordinate.min()), float(coordinate.max())
+    if not np.isfinite(offset) or not low < offset < high:
+        raise ValueError(f"offset {offset!r} must lie strictly inside the mesh along axis {axis}: ({low!r}, {high!r})")
+    owner, bary = _cut_triangles(coordinate[linear.tets] - offset)
+    if not len(owner):
+        return 0.0
+    corners = np.einsum("kvc,kcd->kvd", bary, linear.nodes[linear.tets[owner]])           # (K, 3, 3)
+    area = np.linalg.norm(np.cross(corners[:, 1] - corners[:, 0], corners[:, 2] - corners[:, 0]), axis=1)/2
+    midpoints = (bary[:, [0, 1, 2]] + bary[:, [1, 2, 0]])/2                                 # (K, 3, 4)
+    local = velocity[nodes_of[owner], axis]                                                 # (K, 4) or (K, 10)
+    flat = midpoints.reshape(-1, 4)
+    values = flat if isinstance(mesh, Mesh3D) else _tet10_values(flat)
+    normal_velocity = np.einsum("kqn,kn->kq", values.reshape(len(owner), 3, -1), local)
+    return float(np.sum(area*normal_velocity.mean(axis=1)))

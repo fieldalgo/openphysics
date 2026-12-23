@@ -5,9 +5,11 @@
 The formulation (SUPG, PSPG and grad-div with element parameters from the centroid velocity), the criteria S1-S17
 and their gates were registered before any code. This file holds the light rows of the default run: S1 at
 n <= 8 (orders reported, a sane decrease asserted; the gates are on the finest pairs of the n = 32 ladder, not
-here), S10, S12 (element_order=2 unchanged against its own building blocks), S14(a), S15, S16 and S17. The
-cases are those of test_navier_stokes3d.py (M) and test_stokes3d.py.
+here), S10, S12 (element_order=2 unchanged against its own building blocks), S14(a), S15, S16, S17 and the unit
+tests of section_flow_rate. The cases are those of test_navier_stokes3d.py (M) and test_stokes3d.py.
 """
+from types import SimpleNamespace
+
 import numpy as np
 import pytest
 
@@ -19,7 +21,7 @@ from galerkin import _stokes3d_adapter as adapter
 from galerkin import _stokes3d_common as common
 from galerkin import navier_stokes3d as ns3d
 from galerkin.mesh3d import Mesh3D, box_mesh
-from galerkin.navier_stokes3d import NavierStokes3DResult, solve_navier_stokes_3d
+from galerkin.navier_stokes3d import NavierStokes3DResult, section_flow_rate, solve_navier_stokes_3d
 from galerkin.quadratic_mesh3d import QuadraticMesh3D
 from galerkin.stokes3d import _duffy, solve_stokes_3d
 from galerkin.transient_navier_stokes3d import solve_transient_navier_stokes_3d
@@ -244,6 +246,71 @@ def test_s17_residual_forces_balance(record_property):
     assert relative <= 1e-9, relative
 
 
+# -- section_flow_rate ---------------------------------------------------------------------------------------
+
+def test_section_flow_rate_of_a_uniform_flow_is_exact(record_property):
+    mesh = box_mesh(2.0, 1.0, 0.5, 4, 2, 2)
+    slip = {"x0": (1.0, 0.0, 0.0), "y0": (None, 0.0, None), "y1": (None, 0.0, None),
+            "z0": (None, None, 0.0), "z1": (None, None, 0.0)}
+    result = solve_navier_stokes_3d(mesh, mass_density=1.0, dynamic_viscosity=0.1, prescribed_velocity=slip,
+                                    element_order=1)
+    assert np.max(np.abs(result.velocity - [1.0, 0.0, 0.0])) <= 1e-12
+    values = {x: section_flow_rate(result, 0, offset=x) for x in (0.13, 0.5, 1.0, 1.77)}   # 0.5, 1.0: vertex layers
+    record_property("uniform", values)
+    assert all(abs(q - 0.5) <= 1e-13 for q in values.values()), values
+    assert abs(section_flow_rate(result, 1, offset=0.4)) <= 1e-13
+
+
+def test_section_flow_rate_of_a_linear_field_matches_its_closed_form(record_property):
+    box = box_mesh(1.0, 1.0, 1.0, 3, 3, 3)
+    rng = np.random.default_rng(7)
+    nodes = box.nodes.copy()
+    inner = np.all((nodes > 1e-9) & (nodes < 1 - 1e-9), axis=1)
+    nodes[inner] += rng.uniform(-0.08, 0.08, (int(inner.sum()), 3))          # generic cuts
+    mesh = Mesh3D(nodes, box.tets, tagged_faces=box.tagged_faces)
+    a = np.array([[0.7, -0.3, 0.5, 0.2], [0.1, 0.4, -0.6, 0.9], [-0.2, 0.3, 0.8, -0.5]])   # u_i = a_i0 + a_i . x
+
+    def flux(axis, s):
+        # int over the unit square of a_axis0 + a_axis . x with x_axis = s and the other two in (0, 1)
+        coefficients = a[axis, 1:]
+        return a[axis, 0] + coefficients[axis]*s + sum(coefficients[k]/2 for k in range(3) if k != axis)
+
+    velocity = a[:, 0][None, :] + nodes @ a[:, 1:].T
+    result = SimpleNamespace(mesh=mesh, velocity=velocity)
+    worst = 0.0
+    for axis in (0, 1, 2):
+        for s in (0.21, 0.5, 0.86):
+            worst = max(worst, abs(section_flow_rate(result, axis, offset=s) - flux(axis, s)))
+    record_property("linear", worst)
+    assert worst <= 1e-13, worst
+
+
+def test_section_flow_rate_of_taylor_hood_plane_poiseuille_equals_the_boundary_flux(record_property):
+    mesh, kwargs = ns_cases._stokes_pairs(1.0)["P"]
+    result = solve_navier_stokes_3d(mesh, mass_density=1.0, **kwargs)
+    outlet = result.volumetric_flow_rate["x1"]
+    values = [section_flow_rate(result, 0, offset=x) for x in (0.3, 1.0, 1.61)]
+    record_property("poiseuille", {"sections": values, "outlet": outlet, "inlet": result.volumetric_flow_rate["x0"]})
+    assert abs(outlet - 1/24) <= 1e-12
+    assert all(abs(q - outlet) <= 1e-12*abs(outlet) for q in values), values
+
+
+def test_section_flow_rate_refusals():
+    result = SimpleNamespace(mesh=box_mesh(1.0, 1.0, 1.0, 1, 1, 1), velocity=np.zeros((8, 3)))
+    for axis in (3, -1, "x", True, 1.0):
+        with pytest.raises(ValueError, match="axis"):
+            section_flow_rate(result, axis, offset=0.5)
+    for offset in (0.0, 1.0, -0.1, 1.5, np.nan):
+        with pytest.raises(ValueError, match="strictly inside"):
+            section_flow_rate(result, 0, offset=offset)
+    with pytest.raises(TypeError, match="SI numbers"):
+        section_flow_rate(result, 0, offset="0.5 m")
+    with pytest.raises(TypeError, match="Mesh3D"):
+        section_flow_rate(SimpleNamespace(mesh=None, velocity=None), 0, offset=0.5)
+    with pytest.raises(ValueError, match="velocity"):
+        section_flow_rate(SimpleNamespace(mesh=result.mesh, velocity=np.zeros((7, 3))), 0, offset=0.5)
+
+
 # -- S12: element_order=2 unchanged -------------------------------------------------------------------------
 
 @pytest.mark.parametrize("case", ["M", "P"])
@@ -267,3 +334,8 @@ def test_s12_taylor_hood_path_is_unchanged(case):
         assert np.array_equal(other.velocity, u.reshape(-1, 3)) and np.array_equal(other.pressure, pressure)
         assert other.newton_residuals == tuple(float(r) for r in history)
 
+
+def test_section_flow_rate_quadratic_values_are_the_tet10_basis():
+    bary = np.random.default_rng(8).dirichlet(np.ones(4), 12)
+    values, _ = adapter.tet10_basis(bary)
+    assert np.max(np.abs(ns3d._tet10_values(bary) - values)) <= 1e-15
