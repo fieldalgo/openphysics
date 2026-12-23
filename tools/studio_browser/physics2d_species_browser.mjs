@@ -77,8 +77,7 @@ async function clickCentre(page) {
   return page.textContent('[data-p2d-probe]');
 }
 
-// Each example opens in a page of its own: opening another document after a run in the same page lets the view's
-// resize observer of the earlier canvas draw it without a field (a page error of the shell, not of this type).
+// Each example opens in a page of its own, so each check starts from a fresh page.
 async function check(browser, v) {
   const d = {}, seen = {console: [], pageErrors: []}, csp = [];
   const fresh = async () => { if (page) { csp.push(...await page.evaluate(() => window.__csp)); await page.close(); }
