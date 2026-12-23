@@ -308,7 +308,8 @@ def _checked(name, cells=None):
 
 #: case, cells, the second grid, whether its change is within the limit (None: not said here)
 MESH_CHECKS = {"an isotropic plate": ("p1", None, "half", None), "a ply-stack plate": ("p2", (8, 8), "half", None),
-               "a shell above the limit": ("s2", (8, 8), "half", False), "a shell below it": ("s2", (16, 16), "half", True),
+               "a shell above the limit": ("s2", (8, 8), "half", False),
+               "a shell far above it": ("s2", (4, 4), "half", False), "a shell below it": ("s2", (16, 16), "half", True),
                "twice the cells": ("s2", (3, 3), "twice", False), "twice, below it": ("s2", (5, 5), "twice", True)}
 
 
@@ -331,16 +332,17 @@ def test_the_mesh_check_shown_is_the_engines(client, label):
     assert all(record[k] == off[k] for k in ("mesh", "nodal", "triangle", "frame"))
     assert entry["second_grid"] == second
     shown = c.page({"action": "mesh", "record": record})
-    percent = f"{100 * entry['displacement_change']:.3g} %"
-    assert percent in entry["statement"]
+    percent, total = (f"{100 * entry[k]:.3g} %" for k in ("displacement_change", "displacement_change_with_rigid_motion"))
+    assert percent in entry["statement"] and total in entry["statement"]
     if within is not None:
         assert shown["en"]["shown"] is within
     assert shown["en"]["shown"] == ("next_step" not in entry)
     own = " × ".join(map(str, entry["cells"]))
-    for lang, unproven in (("en", "is not shown to be right"), ("ko", "옳다고 확인되지 않았습니다")):
+    for lang, unproven in (("en", "is not shown to be right"), ("ko", "옳다고 확인되지 않았")):
         view = shown[lang]
         grids, change, stress = (row[1] for row in view["rows"])
-        assert own in grids and " × ".join(map(str, entry["second_cells"])) in grids and percent in change
+        assert own in grids and " × ".join(map(str, entry["second_cells"])) in grids
+        assert percent in change and total in change
         assert (unproven in view["verdict"]) == ("not shown to be right" in entry["statement"])
         if "von_mises_stress_change" in entry:
             assert stress.startswith(f"{100 * entry['von_mises_stress_change']:.3g} %")
@@ -350,9 +352,27 @@ def test_the_mesh_check_shown_is_the_engines(client, label):
             assert " × ".join(map(str, entry["next_step"]["cells"])) in view["next"]
         else:
             assert view["next"] is None
+    if entry["verdict"] == "too_coarse":
+        assert "too coarse to judge" in shown["en"]["verdict"] and "good enough" not in json.dumps(shown["en"])
+    if entry["verdict"] == "speaks_for_displacement":
+        assert "speaks for the displacement on the" in shown["en"]["verdict"]
+        assert "tress" in shown["en"]["verdict"] and "응력" in shown["ko"]["verdict"]
     if "next_step" in entry:                                      # the engine's own words for the estimate
         time_and_memory = entry["statement"].split("(estimated ")[1].split(" for its solve")[0]
         assert time_and_memory in shown["en"]["next"]
+
+
+def test_a_heated_laminate_that_does_not_move_has_nothing_to_compare(client):
+    doc = _checked("p2", (8, 8))
+    entry = next(iter(doc["physics"].values()))
+    del entry["gauge_pressure"]
+    entry["temperature_change"] = "100 K"
+    run_id, status = c.done(client, doc)
+    record = client.get(f"/api/shell/runs/{run_id}/record").json()
+    check, shown = record["values"]["mesh_check"], c.page({"action": "mesh", "record": record})
+    assert status["status"] == "done" and check["verdict"] == "rounding"
+    assert shown["en"]["shown"] is None and "No displacement to compare" in shown["en"]["verdict"]
+    assert f"{c.js_precision(check['largest_displacement'])} m" in shown["en"]["verdict"]
 
 
 def test_the_mesh_checks_estimate_and_refusals(client):

@@ -2375,10 +2375,11 @@ with the clamped steel plate.
   B, D and A_s tables. Every number is shown to four significant digits.
 - **Is the mesh fine enough?** With **Check the mesh on a second grid** under **Grid cells** a run solves the document
   twice ([`results.mesh_check`](mechanics_shell.md#is-the-mesh-fine-enough)); the estimate before the run counts both
-  solves. The run then shows the two grids, how much the displacement changed in %, and a verdict: at most 5 % speaks
-  for the grid; above it the grid is *not shown to be right*, and the next grid to try is named with its estimated time
-  and memory. The number is a change between two grids, not the error. An isotropic section also shows the change of its
-  largest von Mises stress. A ply stack shows none: every ply has its own stiffness, so the forces per width do not give
+  solves. The run then shows the two grids, how much the displacement changed in % (with and without its rigid motion),
+  and a verdict: at most 5 % speaks for the displacement on the grid, not for its stresses; above it the grid is *not
+  shown to be right*, above 15 % the grids are too coarse to judge, and the next grid to try is named with its estimated
+  time and memory. The number is a change between two grids, not the error. An isotropic section also shows the change of
+  its largest von Mises stress, which is not judged. A ply stack shows none: every ply has its own stiffness, so the forces per width do not give
   one von Mises stress, and the check computes no ply stresses. When the second grid would have more than 8,192
   triangles (an odd count of cells cannot be halved, so it is doubled) the run is refused at the switch. A curved shell
   run without the check says that its mesh was not checked, also for a run saved before the check existed.

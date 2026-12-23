@@ -113,20 +113,25 @@ test('the mesh check: a record from before it opens; a curved shell says it was 
 });
 
 test('the mesh check: the words of each outcome, and the grids beyond Studio\'s and simcase\'s limits',()=>{
- const record=check=>({kind:M.SHELL,values:{surface:{type:'cylinder'},mesh_check:{checked:true,cells:[64,64],second_cells:[32,32],second_grid:'half',displacement_change:0.0811,displacement_change_limit:0.05,statement:'',...check}}});
+ const record=check=>({kind:M.SHELL,values:{surface:{type:'cylinder'},mesh_check:{checked:true,cells:[64,64],second_cells:[32,32],second_grid:'half',verdict:'not_shown',displacement_change:0.0811,displacement_change_with_rigid_motion:0.014,displacement_change_limit:0.05,too_coarse_limit:0.15,statement:'',...check}}});
  const next={cells:[128,128],seconds:685,megabytes:12900};
  const large=M.meshCheckView(record({next_step:next}));
- assert.equal(large.shown,false);assert.match(large.verdict,/64 × 64 grid is not shown to be right/);assert.match(large.rows[1][1],/^8\.11 %/);
+ assert.equal(large.shown,false);assert.match(large.verdict,/64 × 64 grid is not shown to be right/);assert.match(large.rows[1][1],/^8\.11 % of its largest value with the closest rigid motion taken out, 1\.4 % with it left in\. The 5 % limit/);
  assert.match(large.next,/128 × 128 cells: estimated 11 min and 12\.9 GB/);assert.match(large.next,/at most 8192 triangles and this grid has 32768: run the document with simcase/);
- assert.match(large.rows[2][1],/^Not given for a ply stack: every ply/);
+ assert.match(large.rows[2][1],/^Stresses and reserve factors were not compared: every ply/);
  const ko=M.meshCheckView(record({next_step:next}),'ko');
  assert.match(ko.verdict,/64 × 64 격자가 옳다고 확인되지 않았습니다/);assert.match(ko.next,/128 × 128칸.*11 분, 12\.9 GB.*8192개.*32768개/);
  assert.match(M.meshCheckView(record({next_step:{cells:[400,400],triangle_limit:200000}})).next,/400 × 400 cells, is above simcase's limit of 200000/);
- const small=M.meshCheckView(record({displacement_change:0.05,von_mises_stress_change:0.1234}));
- assert.equal(small.shown,true);assert.equal(small.next,null);assert.match(small.verdict,/speaks for the 64 × 64 grid\. It is a change, not the error/);assert.match(small.rows[2][1],/^12\.3 %/);
+ const small=M.meshCheckView(record({verdict:'speaks_for_displacement',displacement_change:0.05,von_mises_stress_change:0.1234}));
+ assert.equal(small.shown,true);assert.equal(small.next,null);assert.match(small.verdict,/speaks for the displacement on the 64 × 64 grid\. It is a change, not the error\. The largest von Mises stress changed by 12\.3 % and is not judged/);assert.match(small.rows[2][1],/^12\.3 %/);
  const twice=M.meshCheckView(record({cells:[5,5],second_cells:[10,10],second_grid:'twice',reason:'an odd count'}));
  assert.match(twice.verdict,/mostly its own error/);assert.match(twice.rows[0][1],/twice the cells: 10 × 10 \(an odd count\)/);
- for(const lang of ['en','ko'])for(const v of [large,small,twice,ko])assert.doesNotMatch(JSON.stringify(v),/\{\w+\}|undefined/,lang);
+ const coarse=['en','ko'].map(l=>M.meshCheckView(record({verdict:'too_coarse',displacement_change:12.5,next_step:next}),l));
+ assert.equal(coarse[0].shown,false);assert.match(coarse[0].rows[1][1],/^1250 %/);assert.match(coarse[0].verdict,/^Above 15 %: the 64 × 64 grid is not shown to be right, and the grids are too coarse to judge/);
+ assert.match(coarse[1].verdict,/옳다고 확인되지 않았고, 두 격자가 너무 성겨/);assert.ok(coarse[0].next);
+ const still=['en','ko'].map(l=>M.meshCheckView({kind:M.PLATE,values:{mesh_check:{checked:true,cells:[8,8],second_cells:[4,4],second_grid:'half',verdict:'rounding',largest_displacement:1.8e-19,statement:''}}},l));
+ assert.deepEqual([still[0].shown,still[0].next,still[0].rows.length],[null,null,1]);assert.match(still[0].verdict,/No displacement to compare: the largest, 1\.800e-19 m, is rounding/);assert.match(still[1].verdict,/비교할 변위가 없습니다/);
+ for(const lang of ['en','ko'])for(const v of [large,small,twice,ko,...coarse,...still])assert.doesNotMatch(JSON.stringify(v),/\{\w+\}|undefined/,lang);
 });
 
 test('K5: sessions write, read and write again to equal digests; an older session module refuses them',()=>{

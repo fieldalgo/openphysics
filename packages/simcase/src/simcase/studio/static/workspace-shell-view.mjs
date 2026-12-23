@@ -295,7 +295,7 @@ export function createShellView(ctx){
     `<p class="note" data-shell-probe aria-live="polite">${esc(probe||W.probe)}</p>`;
    html+=`<h3>${esc(W.values)}</h3><table class="mag-values" data-shell-values>${valueRows(record).map(([a,b])=>`<tr><th>${esc(a)}</th><td>${esc(b)}</td></tr>`).join('')}</table>`;
    const mesh=meshCheckView(record);
-   if(mesh)html+=`<h3>${esc(W.mesh_question)}</h3><div data-shell-mesh-check="${mesh.checked?(mesh.shown?'small':'large'):'none'}">`+
+   if(mesh)html+=`<h3>${esc(W.mesh_question)}</h3><div data-shell-mesh-check="${!mesh.checked?'none':mesh.shown===null?'rounding':mesh.shown?'small':'large'}">`+
     (mesh.rows.length?`<table class="mag-values">${mesh.rows.map(([a,b])=>`<tr><th>${esc(a)}</th><td>${esc(b)}</td></tr>`).join('')}</table>`:'')+
     `<p>${mesh.shown===false?`<strong>${esc(mesh.verdict)}</strong>`:esc(mesh.verdict)}</p>${mesh.next?`<p data-shell-mesh-next>${esc(mesh.next)}</p>`:''}</div>`;
    const lam=laminateTables(record);

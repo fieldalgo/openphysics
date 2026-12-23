@@ -214,7 +214,7 @@ async function meshCheck(browser, viewport) {
   const refused = await page.$eval('[data-shell-refused="mesh_check"]', e => e.textContent).catch(() => '');
   await openCells(1, '8'); await page.check('[data-shell-mesh-check-switch]'); await page.waitForTimeout(600);
   await page.click('[data-shell-run]');
-  await page.waitForFunction(() => /ply stack/.test(document.querySelector('[data-shell-mesh-check]')?.textContent ?? ''), null, {timeout: 60000});
+  await page.waitForFunction(() => /every ply/.test(document.querySelector('[data-shell-mesh-check]')?.textContent ?? ''), null, {timeout: 60000});
   const plies = await page.textContent('[data-shell-mesh-check]');
   const old = JSON.parse(await readFile('tests/simcase/studio_session_fixtures/shell-shell-roof-run-record.json', 'utf8'));
   const file = join(out, 'before-the-check-session.json');
@@ -223,7 +223,7 @@ async function meshCheck(browser, viewport) {
   const before = await section('none');
   const csp = await page.evaluate(() => window.__csp);
   const ok = on && /128 triangles, and 32 more for the mesh check/.test(estimate) && /not shown to be right/.test(large) && /Next, try 16 × 16 cells/.test(large) &&
-    /66 x 66 cells/.test(refused) && /Not given for a ply stack/.test(plies) && /Not checked/.test(before) && inside && (viewport.width > 400 || !hscroll) &&
+    /66 x 66 cells/.test(refused) && /Stresses and reserve factors were not compared: every ply/.test(plies) && /Not checked/.test(before) && inside && (viewport.width > 400 || !hscroll) &&
     !seen.console.length && !seen.pageErrors.length && !csp.length;
   record(`M8 mesh check ${viewport.width}`, ok, {on, estimate, large, refused, plies, before, inside, hscroll, csp, ...seen});
   await page.close();

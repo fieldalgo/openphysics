@@ -4,7 +4,8 @@
 
 Registered on 2026-12-23 before the code (gates G1 to G9; the engine-level pairs of G1 to G3 are too long for the tests, their
 table is on the page). Here: G4 rigid motion, G5 rotation, shift and mm, G6 the check changes no result, G7 the reported
-change is that of two separate runs, G8 the choice of the second grid and its refusals, the words, and the blind side."""
+change is that of two separate runs, G8 the choice of the second grid and its refusals, and the blind side. After an
+independent review: what each verdict means on cases whose finer solution is known, and displacements that are rounding."""
 
 import copy
 import json
@@ -17,7 +18,7 @@ from galerkin.mesh import ShellMesh, parametric_shell_mesh, rectangle_mesh
 from galerkin.shell import solve_shell
 from scipy.spatial.transform import Rotation
 from simcase import Document, DocumentError, run
-from simcase.mechanics_mesh_check import CHANGE_LIMIT, displacement_change, estimate, second_grid
+from simcase.mechanics_mesh_check import CHANGE_LIMIT, UNSURE_LIMIT, compare, displacement_change, estimate, second_grid
 from simcase.mechanics_shell import vertex_displacement
 
 EXAMPLES = Path(__file__).resolve().parents[2] / "examples" / "simcase"
@@ -68,6 +69,15 @@ def test_g4_g5_the_change_ignores_rigid_motions_and_units():
     assert abs(displacement_change(a.nodes, 1.1 * w(a) + w(a, 1e3) - w(a), b.nodes, w(b, 1e3), b.triangles) / want - 1) <= 1e-6
 
 
+def plain_change(coarse, fine):
+    """The largest difference at the shared vertices over the finer's largest displacement, rigid motions left in; the vertices
+    found by their coordinates, without the module's code."""
+    place = {tuple(np.round(x, 9)): i for i, x in enumerate(fine.mesh.nodes)}
+    same = [place[tuple(np.round(x, 9))] for x in coarse.mesh.nodes]
+    a, b = (vertex_displacement(r.mesh, r.solved).reshape(len(r.mesh.nodes), -1) for r in (coarse, fine))
+    return np.linalg.norm(a - b[same], axis=1).max() / np.linalg.norm(b, axis=1).max()
+
+
 def test_equal_fields_no_load_and_foreign_vertices():
     a, b = cylinder(4), cylinder(8)
     assert displacement_change(a.nodes, field(a), b.nodes, field(b), b.triangles) <= 1e-14
@@ -84,13 +94,15 @@ def test_g6_g7_the_results_stay_and_the_change_is_that_of_two_runs(name):
     half, off = solved(example(name, (4, 4))), solved(example(name, (8, 8), False))
     assert bits(own) == bits(checked) == bits(off)
     entry = checked.summary()["mesh_check"]
-    want = displacement_change(half.mesh.nodes, vertex_displacement(half.mesh, half.solved), own.mesh.nodes,
-                               vertex_displacement(own.mesh, own.solved), own.mesh.triangles)
-    assert entry["displacement_change"] == pytest.approx(want, rel=1e-12, abs=0)
+    a, b = vertex_displacement(half.mesh, half.solved), vertex_displacement(own.mesh, own.solved)
+    want = compare(half.mesh.nodes, a, own.mesh.nodes, b, own.mesh.triangles)
+    assert entry["displacement_change"] == pytest.approx(want.deformation, rel=1e-12, abs=0)
+    assert entry["displacement_change_with_rigid_motion"] == pytest.approx(plain_change(half, own), rel=1e-12, abs=0)
     assert entry["second_grid"] == "half" and entry["second_cells"] == [4, 4] and entry["cells"] == [8, 8]
     assert ("von_mises_stress_change" in entry) == ("layers" not in own.inputs)      # no von Mises stress of a laminate
     warned = [d for d in checked.doc.diagnostics if d.code == "W-MESH-CHANGE"]
-    assert len(warned) == (entry["displacement_change"] > CHANGE_LIMIT)
+    judged = max(entry["displacement_change"], entry["displacement_change_with_rigid_motion"])
+    assert len(warned) == (judged > CHANGE_LIMIT) == (entry["verdict"] != "speaks_for_displacement")
     curved = name.startswith("shell")
     for result in (own, off):
         summary = result.summary()
@@ -101,20 +113,95 @@ def test_g6_g7_the_results_stay_and_the_change_is_that_of_two_runs(name):
             assert "mesh check: the mesh of this curved shell was not checked" in "\n".join(result.log)
 
 
-def test_the_words_of_a_small_and_a_large_change():
-    small = solved(example("shell_scordelis_lo_roof", (16, 16), True)).summary()["mesh_check"]["statement"]
-    assert "between 8 x 8 and 16 x 16 cells; that speaks for the 16 x 16 grid" in small
-    result = solved(example("shell_scordelis_lo_roof", (4, 4), True))
-    large = result.summary()["mesh_check"]["statement"]
-    assert "the 4 x 4 grid is not shown to be right" in large and "mostly the error of the 2 x 2 grid" in large
-    assert "mesh.subdivision_count [8, 8] (estimated" in large and "GB" in large
-    (warning,) = [d for d in result.doc.diagnostics if d.code == "W-MESH-CHANGE"]
-    assert warning.message == large and warning.path == "mesh.subdivision_count"
+def warnings(result):
+    return [d for d in result.doc.diagnostics if d.code == "W-MESH-CHANGE"]
+
+
+def section(name, cells, **changes):
+    """An example on ``cells`` cells with the check, keys of its physics entry replaced (None removes one)."""
+    d = example(name, cells, True)
+    entry = next(iter(d["physics"].values()))
+    for key, value in changes.items():
+        entry.pop(key, None)
+        if value is not None:
+            entry[key] = value
+    return d
+
+
+def test_a_small_and_a_large_change_and_twice_the_cells():
+    small = solved(example("shell_scordelis_lo_roof", (16, 16), True)).summary()["mesh_check"]
+    assert small["verdict"] == "speaks_for_displacement" and "next_step" not in small
+    assert "speaks for the displacement on the 16 x 16 grid; the largest von Mises stress changed by" in small["statement"]
+    result = solved(example("shell_scordelis_lo_roof", (8, 8), True))
+    large = result.summary()["mesh_check"]
+    assert large["verdict"] == "not_shown" and CHANGE_LIMIT < large["displacement_change"] <= UNSURE_LIMIT
+    assert "8 x 8 grid is not shown to be right. The change is mostly the error of the 4 x 4 grid" in large["statement"]
+    assert "8 x 8 may still be good enough" in large["statement"]
+    assert large["next_step"]["cells"] == [16, 16] and "mesh.subdivision_count [16, 16] (estimated" in large["statement"]
+    (warning,) = warnings(result)
+    assert warning.message == large["statement"] and warning.path == "mesh.subdivision_count"
     twice = solved(example("shell_scordelis_lo_roof", (5, 5), True)).summary()["mesh_check"]
     assert twice["second_grid"] == "twice" and twice["second_cells"] == [10, 10] and "odd count" in twice["reason"]
-    assert "its own error" in twice["statement"] or "own error is most" in twice["statement"]
-    for text in (small, large, twice["statement"]):
-        assert "wrong" not in text and "the error is" not in text
+    assert "own error" in twice["statement"]
+
+
+def test_a_displacement_that_is_rounding_is_not_compared():
+    """Clamped in its plane and heated evenly, a flat laminate is stressed and does not move: 1e-19 m against 1e-4 m of free
+    expansion. A pressure that moves it, however little beside the heating, is compared."""
+    heat = {"gauge_pressure": None, "temperature_change": "100 K"}
+    plate = section("plate_angle_ply_clamped", (8, 8), **heat)
+    shell = section("shell_cross_ply_panel", (8, 8), surface={"type": "plane"}, **heat)
+    shell["materials"]["cfrp"]["orthotropic"]["linear_expansion_coefficient"] = ["1e-6 1/K", "3e-5 1/K"]
+    for d in (plate, shell):
+        result = solved(d)
+        entry = result.summary()["mesh_check"]
+        assert result.peak() < 1e-15 and entry["verdict"] == "rounding" and not warnings(result)
+        assert "no displacement to compare" in entry["statement"] and "displacement_change" not in entry
+    next(iter(plate["physics"].values()))["gauge_pressure"] = "0.01 Pa"
+    pressed = solved(plate)
+    alone = solved(section("plate_angle_ply_clamped", (8, 8), gauge_pressure="0.01 Pa"))
+    assert pressed.peak() < 1e-5
+    got, want = (r.summary()["mesh_check"]["displacement_change"] for r in (pressed, alone))
+    assert got == pytest.approx(want, rel=1e-6)
+
+
+def test_the_two_changes_of_a_cantilever_plate():
+    """Most of its displacement is a rotation. The change without the rigid motion is large, the plain one and the true
+    error small: both are given, and the verdict is only that the grid is not shown to be right."""
+    d = section("plate_mindlin_square", (16, 16), supports={"left": "clamped"})
+    entry = (own := solved(d)).summary()["mesh_check"]
+    fine = solved({**d, "mesh": {"subdivision_count": [64, 64]}, "results": {}})
+    error = plain_change(own, fine)
+    assert error < 0.01 and entry["displacement_change_with_rigid_motion"] < 0.02 < 0.1 < entry["displacement_change"]
+    assert entry["verdict"] == "not_shown" and entry["displacement_change"] <= UNSURE_LIMIT
+    for key in ("displacement_change", "displacement_change_with_rigid_motion"):
+        assert f"{100 * entry[key]:.3g} %" in entry["statement"]
+
+
+def test_a_grid_too_coarse_to_judge_gets_no_comfort():
+    """A clamped cylindrical panel of R/h = 5000: 8 x 8 cells are more than 30 % away from 32 x 32."""
+    d = section("shell_scordelis_lo_roof", (8, 8), surface={"type": "cylinder", "radius": "5 m"}, thickness="1 mm",
+                youngs_modulus="200 GPa", poisson_ratio=0.3, traction=None, gauge_pressure="1 Pa",
+                held={side: ["clamped"] for side in ("left", "right", "bottom", "top")})
+    d["geometry"]["domain"] = {"xmin": 0, "xmax": 1, "ymin": -0.5, "ymax": 0.5}
+    entry = (own := solved(d)).summary()["mesh_check"]
+    error = plain_change(own, solved({**d, "mesh": {"subdivision_count": [32, 32]}, "results": {}}))
+    print(f"changes {entry['displacement_change']:.3g}, {entry['displacement_change_with_rigid_motion']:.3g}; error {error:.3g}")
+    assert error > 0.3 and entry["verdict"] == "too_coarse" and entry["displacement_change"] > UNSURE_LIMIT
+    assert "too coarse to judge" in entry["statement"] and "good enough" not in entry["statement"]
+    assert "refine and check again: next, try mesh.subdivision_count [16, 16]" in entry["statement"]
+
+
+def test_a_settled_displacement_says_nothing_of_the_stress():
+    """A clamped plate with a force at its centre, where the stress has no limit: the displacement settles, the largest
+    stress does not, and the same sentence says so. A laminate's stresses are not compared."""
+    force = [{"position": ["0.5 m", "0.5 m"], "force": "100 N"}]
+    entry = solved(section("plate_mindlin_square", (32, 32), gauge_pressure=None, point_forces=force)).summary()["mesh_check"]
+    assert entry["verdict"] == "speaks_for_displacement" and entry["von_mises_stress_change"] > 0.15
+    assert ("speaks for the displacement on the 32 x 32 grid; the largest von Mises stress changed by "
+            f"{100 * entry['von_mises_stress_change']:.3g} % and is not judged") in entry["statement"]
+    laminate = solved(example("plate_angle_ply_clamped", (16, 16), True)).summary()["mesh_check"]["statement"]
+    assert "stresses and reserve factors were not compared" in laminate
 
 
 def test_g8_the_second_grid():

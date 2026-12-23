@@ -47,13 +47,16 @@ export const STRINGS=Object.freeze({
   mesh_check:'Check the mesh on a second grid',mesh_check_on:'checked on a second grid',
   mesh_check_help:'Solves the document twice and shows how much the displacement changed: a change between two grids, not the error.',
   mesh_question:'Is the mesh fine enough?',grids:'Grids compared',grids_half:'{own}, and half the cells: {second}',grids_twice:'{own}, and twice the cells: {second} ({reason})',
-  change:'Change of the displacement',change_value:'{percent} % of its largest value',stress_change:'Change of the largest von Mises stress',
-  stress_none:'Not given for a ply stack: every ply has its own stiffness, so the forces per width do not give one von Mises stress, and the check computes no ply stresses.',
+  change:'Change of the displacement',change_value:'{percent} % of its largest value with the closest rigid motion taken out, {total} % with it left in. The {limit} % limit is for the larger.',stress_change:'Change of the largest von Mises stress',
+  stress_none:'Stresses and reserve factors were not compared: every ply has its own stiffness, so the forces per width do not give one von Mises stress, and the check computes no ply stresses.',
   stress_note:'Stresses settle more slowly than displacements; nothing is judged by this number.',
-  small_half:'At most {limit} %: this speaks for the {own} grid. It is a change, not the error.',
-  small_twice:'At most {limit} %: this speaks for the {own} grid, whose own error is most of this change.',
+  small_half:'At most {limit} %: this speaks for the displacement on the {own} grid. It is a change, not the error. {stress}',
+  small_twice:'At most {limit} %: this speaks for the displacement on the {own} grid, whose own error is most of this change. {stress}',
+  stress_said:'The largest von Mises stress changed by {percent} % and is not judged.',stress_not_said:'Stresses and reserve factors were not compared.',
   large_half:'Above {limit} %: the {own} grid is not shown to be right. The change is mostly the error of the {second} grid, so {own} may still be good enough.',
   large_twice:'Above {limit} %: the {own} grid is not shown to be right, and the change is mostly its own error.',
+  too_coarse:'Above {unsure} %: the {own} grid is not shown to be right, and the grids are too coarse to judge. Refine and check again.',
+  rounding:'No displacement to compare: the largest, {largest}, is rounding beside the loads. Stresses and reserve factors were not compared.',
   next_grid:'Next, try {cells} cells: estimated {time} and {memory} for that solve, on one thread.',
   next_simcase:'Studio solves at most {max} triangles and this grid has {triangles}: run the document with simcase.',
   next_limit:'The next grid, {cells} cells, is above simcase\'s limit of {limit} triangles: solve a part of the structure.',
@@ -84,13 +87,16 @@ export const STRINGS=Object.freeze({
   mesh_check:'두 번째 격자로 메시 검사',mesh_check_on:'두 번째 격자로 검사함',
   mesh_check_help:'문서를 두 번 풀어 변위가 얼마나 달라졌는지 보여 줍니다. 두 격자 사이의 변화이며 오차가 아닙니다.',
   mesh_question:'메시가 충분히 고운가?',grids:'비교한 격자',grids_half:'{own}, 그리고 절반의 칸: {second}',grids_twice:'{own}, 그리고 두 배의 칸: {second} ({reason})',
-  change:'변위의 변화',change_value:'가장 큰 값의 {percent} %',stress_change:'최대 von Mises 응력의 변화',
-  stress_none:'플라이 적층에는 주지 않습니다. 플라이마다 강성이 달라 폭당 힘으로는 하나의 von Mises 응력을 정할 수 없고, 이 검사는 플라이 응력을 계산하지 않습니다.',
+  change:'변위의 변화',change_value:'가장 가까운 강체 운동을 빼면 가장 큰 값의 {percent} %, 넣으면 {total} %. {limit} % 한도는 둘 중 큰 값에 씁니다.',stress_change:'최대 von Mises 응력의 변화',
+  stress_none:'응력과 여유 계수는 비교하지 않았습니다. 플라이마다 강성이 달라 폭당 힘으로는 하나의 von Mises 응력을 정할 수 없고, 이 검사는 플라이 응력을 계산하지 않습니다.',
   stress_note:'응력은 변위보다 늦게 자리 잡습니다. 이 수로는 아무것도 판정하지 않습니다.',
-  small_half:'{limit} % 이하: {own} 격자를 뒷받침합니다. 변화량이며 오차가 아닙니다.',
-  small_twice:'{limit} % 이하: {own} 격자를 뒷받침합니다. 이 변화의 대부분은 그 격자 자신의 오차입니다.',
+  small_half:'{limit} % 이하: {own} 격자의 변위를 뒷받침합니다. 변화량이며 오차가 아닙니다. {stress}',
+  small_twice:'{limit} % 이하: {own} 격자의 변위를 뒷받침합니다. 이 변화의 대부분은 그 격자 자신의 오차입니다. {stress}',
+  stress_said:'최대 von Mises 응력은 {percent} % 변했으며 판정하지 않습니다.',stress_not_said:'응력과 여유 계수는 비교하지 않았습니다.',
   large_half:'{limit} % 초과: {own} 격자가 옳다고 확인되지 않았습니다. 변화의 대부분은 {second} 격자의 오차이므로 {own} 격자는 그래도 충분할 수 있습니다.',
   large_twice:'{limit} % 초과: {own} 격자가 옳다고 확인되지 않았습니다. 변화의 대부분은 그 격자 자신의 오차입니다.',
+  too_coarse:'{unsure} % 초과: {own} 격자가 옳다고 확인되지 않았고, 두 격자가 너무 성겨 판단할 수 없습니다. 더 곱게 하고 다시 검사하세요.',
+  rounding:'비교할 변위가 없습니다. 가장 큰 변위 {largest}은(는) 하중에 견주면 반올림 오차입니다. 응력과 여유 계수는 비교하지 않았습니다.',
   next_grid:'다음에는 {cells}칸을 시도하세요. 그 풀이는 스레드 하나로 {time}, {memory}로 어림합니다.',
   next_simcase:'Studio는 삼각형을 최대 {max}개 푸는데 이 격자는 {triangles}개입니다. simcase로 문서를 실행하세요.',
   next_limit:'다음 격자 {cells}칸은 simcase의 한도인 삼각형 {limit}개를 넘습니다. 구조의 일부만 푸세요.',
@@ -551,8 +557,8 @@ const TIME={en:['under 1 s','s','min','h'],ko:['1초 미만','초','분','시간
 const timeText=(s,lang)=>{const [under,sec,min,h]=TIME[lang];return s<1?under:s<100?`${s.toFixed(0)} ${sec}`:s<6000?`${(s/60).toFixed(0)} ${min}`:`${(s/3600).toFixed(0)} ${h}`;};
 const memoryText=(mb,lang)=>mb<100?(lang==='ko'?'0.1 GB 미만':'under 0.1 GB'):`${(mb/1000).toFixed(1)} GB`;
 /** What the page says about a run's mesh: null for a plate or a plane shell that was not checked, else {checked, shown, rows
- *  of [label, text], verdict, next}. `shown` is false where the grid is not shown to be right, null without a check; the numbers
- *  are the record's. A curved shell without the check, a record from before it included, gets one line. */
+ *  of [label, text], verdict, next}. `shown` is false where the grid is not shown to be right, null without a check or without
+ *  a displacement to compare; the verdict and the numbers are the record's. A curved shell without the check, a record from before it included, gets one line. */
 export function meshCheckView(record,lang='en'){
  const c=record.values.mesh_check,t=(key,vars)=>spell(lang,key,vars);
  if(!c?.checked){
@@ -560,17 +566,20 @@ export function meshCheckView(record,lang='en'){
   return curved?{checked:false,shown:null,rows:[],verdict:t('not_checked'),next:null}:null;
  }
  const half=c.second_grid==='half',own=cellsText(c.cells),second=cellsText(c.second_cells),limit=percentText(c.displacement_change_limit);
- const shown=c.displacement_change<=c.displacement_change_limit;
- const rows=[[t('grids'),t(half?'grids_half':'grids_twice',{own,second,reason:c.reason})],
-  [t('change'),t('change_value',{percent:percentText(c.displacement_change)})],
-  [t('stress_change'),c.von_mises_stress_change===undefined?t('stress_none'):`${percentText(c.von_mises_stress_change)} %. ${t('stress_note')}`]];
+ const rows=[[t('grids'),t(half?'grids_half':'grids_twice',{own,second,reason:c.reason})]];
+ if(c.verdict==='rounding')return {checked:true,shown:null,rows,verdict:t('rounding',{largest:shownUnit(c.largest_displacement,'m')}),next:null};
+ const none=c.von_mises_stress_change===undefined,stress=percentText(c.von_mises_stress_change);
+ rows.push([t('change'),t('change_value',{percent:percentText(c.displacement_change),total:percentText(c.displacement_change_with_rigid_motion),limit})],
+  [t('stress_change'),none?t('stress_none'):`${stress} %. ${t('stress_note')}`]);
+ const shown=c.verdict==='speaks_for_displacement';
+ const key=c.verdict==='too_coarse'?'too_coarse':`${shown?'small':'large'}_${half?'half':'twice'}`;
  let next=null;const n=c.next_step;
  if(n){
   const cells=cellsText(n.cells),triangles=2*n.cells[0]*n.cells[1];
   next=n.triangle_limit!==undefined?t('next_limit',{cells,limit:n.triangle_limit}):t('next_grid',{cells,time:timeText(n.seconds,lang),memory:memoryText(n.megabytes,lang)})+
    (triangles>MAX_TRIANGLES?` ${t('next_simcase',{max:MAX_TRIANGLES,triangles})}`:'');
  }
- return {checked:true,shown,rows,verdict:t(`${shown?'small':'large'}_${half?'half':'twice'}`,{own,second,limit}),next};
+ return {checked:true,shown,rows,verdict:t(key,{own,second,limit,unsure:percentText(c.too_coarse_limit),stress:none?t('stress_not_said'):t('stress_said',{percent:stress})}),next};
 }
 /** The estimate line before a run; with the mesh check it names both grids' triangles. */
 export function estimateText(seconds,triangles,second=null){
