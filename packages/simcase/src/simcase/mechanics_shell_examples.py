@@ -62,3 +62,51 @@ SHELL_CROSS_PLY_PANEL = {'openphysics': '0.3',
                                 'right': ['clamped'],
                                 'bottom': ['clamped'],
                                 'top': ['clamped']}}}}
+
+_GRAPHITE = {'orthotropic': {'youngs_modulus': ['181 GPa', '10.3 GPa'], 'poisson_ratio': 0.28,
+                             'shear_modulus': ['7.17 GPa', '7.17 GPa', '3 GPa'],
+                             'linear_expansion_coefficient': ['0.02 ppm/K', '22.5 ppm/K']},
+             'strength': {'longitudinal_tensile_strength': '1500 MPa', 'longitudinal_compressive_strength': '1500 MPa',
+                          'transverse_tensile_strength': '40 MPa', 'transverse_compressive_strength': '246 MPa',
+                          'in_plane_shear_strength': '68 MPa'}}
+
+
+def _plies(*angles, thickness='0.125 mm'):
+    return [{'material': 'graphite_epoxy', 'thickness': thickness, 'rotation': f'{a} deg'} for a in angles]
+
+
+PLATE_LAMINATE_RESERVE = {'openphysics': '0.3',
+ 'name': 'Quasi-isotropic plate under pressure: reserve factors',
+ 'geometry': {'length_unit': 'mm', 'depth': None, 'domain': {'xmin': 0, 'xmax': 100, 'ymin': 0, 'ymax': 100}},
+ 'materials': {'graphite_epoxy': _GRAPHITE,
+               'skin': {'laminate': {'symmetry': 'symmetric', 'plies': _plies(0, 45, -45, 90)}}},
+ 'mesh': {'subdivision_count': [24, 24]},
+ 'physics': {'plate': {'type': 'mechanics.plate2d', 'laminate': 'skin', 'failure': {'criterion': 'tsai_wu'},
+                       'supports': {'left': 'clamped', 'right': 'clamped', 'bottom': 'clamped', 'top': 'clamped'},
+                       'membrane_supports': {'left': 'fixed', 'right': 'fixed', 'bottom': 'fixed', 'top': 'fixed'},
+                       'gauge_pressure': '20 kPa', 'temperature_change': '-100 K'}}}
+
+SHELL_LAMINATE_CYLINDER = {'openphysics': '0.3',
+ 'name': 'Pressurised [0/90] cylinder panel: governing ply',
+ 'geometry': {'length_unit': 'mm', 'depth': None, 'domain': {'xmin': 0, 'xmax': 200, 'ymin': -50, 'ymax': 50}},
+ 'materials': {'graphite_epoxy': _GRAPHITE,
+               'wall': {'laminate': {'symmetry': 'symmetric', 'plies': _plies(0, 90)}}},
+ 'mesh': {'subdivision_count': [24, 16]},
+ 'physics': {'panel': {'type': 'mechanics.shell3d', 'surface': {'type': 'cylinder', 'radius': '100 mm'},
+                       'laminate': 'wall', 'material_axis': [1, 0, 0], 'failure': {'criterion': 'maximum_stress'},
+                       'gauge_pressure': '-100 kPa',
+                       'held': {'left': ['clamped'], 'right': ['clamped'], 'bottom': ['clamped'],
+                                'top': ['clamped']}}}}
+
+SHELL_PLY_DISCOUNT_PANEL = {'openphysics': '0.3',
+ 'name': 'Clamped [0/90] sheet under pressure: first ply to collapse',
+ 'geometry': {'length_unit': 'mm', 'depth': None, 'domain': {'xmin': 0, 'xmax': 50, 'ymin': 0, 'ymax': 50}},
+ 'materials': {'graphite_epoxy': _GRAPHITE,
+               'sheet': {'laminate': {'symmetry': 'symmetric', 'plies': _plies(0, 90, thickness='0.5 mm')}}},
+ 'mesh': {'subdivision_count': [8, 8]},
+ 'physics': {'sheet': {'type': 'mechanics.shell3d', 'surface': {'type': 'plane'}, 'laminate': 'sheet',
+                       'material_axis': [1, 0, 0], 'failure': {'criterion': 'maximum_stress'}, 'gauge_pressure': '1 MPa',
+                       'held': {'left': ['clamped'], 'right': ['clamped'], 'bottom': ['clamped'],
+                                'top': ['clamped']}}},
+ 'study': {'type': 'ply_discount', 'matrix_stiffness_retention': 0.3, 'fiber_stiffness_retention': 0.001,
+           'load_factor_window': 0.02}}

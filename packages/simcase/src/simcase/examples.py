@@ -289,10 +289,13 @@ EXAMPLES.update(magnetostatics_iron_rod_in_solenoid=MAGNETOSTATICS_IRON_ROD_IN_S
                 eddy_current_coaxial_line=EDDY_CURRENT_COAXIAL_LINE)
 from .em_driven3d_examples import EM_DRIVEN3D_DIELECTRIC_SLAB
 EXAMPLES.update(em_driven3d_dielectric_slab=EM_DRIVEN3D_DIELECTRIC_SLAB)
-from .mechanics_shell_examples import (PLATE_ANGLE_PLY_CLAMPED, PLATE_MINDLIN_SQUARE, SHELL_CROSS_PLY_PANEL,
+from .mechanics_shell_examples import (PLATE_ANGLE_PLY_CLAMPED, PLATE_LAMINATE_RESERVE, PLATE_MINDLIN_SQUARE,
+                                       SHELL_CROSS_PLY_PANEL, SHELL_LAMINATE_CYLINDER, SHELL_PLY_DISCOUNT_PANEL,
                                        SHELL_SCORDELIS_LO_ROOF)
 EXAMPLES.update(plate_mindlin_square=PLATE_MINDLIN_SQUARE, plate_angle_ply_clamped=PLATE_ANGLE_PLY_CLAMPED,
-                shell_scordelis_lo_roof=SHELL_SCORDELIS_LO_ROOF, shell_cross_ply_panel=SHELL_CROSS_PLY_PANEL)
+                shell_scordelis_lo_roof=SHELL_SCORDELIS_LO_ROOF, shell_cross_ply_panel=SHELL_CROSS_PLY_PANEL,
+                plate_laminate_reserve=PLATE_LAMINATE_RESERVE, shell_laminate_cylinder=SHELL_LAMINATE_CYLINDER,
+                shell_ply_discount_panel=SHELL_PLY_DISCOUNT_PANEL)
 from .mechanics_frame_examples import (FRAME_BEAM_MODES, FRAME_CANTILEVER_TIP_LOAD, FRAME_COLUMN_BUCKLING,
                                        FRAME_PORTAL_LATERAL_LOAD)
 EXAMPLES.update(frame_cantilever_tip_load=FRAME_CANTILEVER_TIP_LOAD, frame_portal_lateral_load=FRAME_PORTAL_LATERAL_LOAD,

@@ -2004,6 +2004,13 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** "The post hoc step check catches it."
   - **Impact:** 3D explicit dynamics (`mechanics.explicit_dynamics3d`): not established: "K12, the step taken as 0.9 dt_est without dividing the median interval"
 
+### [mechanics_laminate.md](../packages/simcase/mechanics_laminate.md)
+
+- **Item** ([Validation](../packages/simcase/mechanics_laminate.md#validation)): D5; Check: the same case's Ex, Ey, Gxy, νxy; Criterion: one unit of the fourth printed digit; Measured: **registered, not met**: Ex 4.156 against 4.157 Msi, νxy 0.4985 against 0.4989
+  - **Cause:** "The two elastic misses vanish when the moduli are entered as rounded in the book (5.60, 1.20 and 0.60 Msi)."
+  - **Next action:** not documented
+  - **Impact:** Laminates: named stacks, strengths and failure: not established: "Ex 4.156 against 4.157 Msi, νxy 0.4985 against 0.4989"
+
 ### [mechanics_thermoelastic3d.md](../packages/simcase/mechanics_thermoelastic3d.md)
 
 - **Item** ([Ten-node tetrahedra (element_order 2)](../packages/simcase/mechanics_thermoelastic3d.md#ten-node-tetrahedra-element_order-2)): Check: ; Gate: slope e_σ ≥ 1.7; Measured: L1 2.08 (extrude), **1.54 (meshloom, not met)**; L3 2.08, 2.35

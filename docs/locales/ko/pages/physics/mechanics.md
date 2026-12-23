@@ -69,6 +69,8 @@
   `3d` 구성 요소 하나, 재료별 E·ν·α, fixed·roller 지지, 아직 하중 없음
 - [직사각형 문서의 판과 쉘(`mechanics.plate2d`, `mechanics.shell3d`)](../packages/simcase/mechanics_shell.md):
   등방 Mindlin 판과 적층판, 평면·원통·구면의 등방·적층 쉘
+- [판과 쉘의 이름 붙인 적층, 층 강도, 파손](../packages/simcase/mechanics_laminate.md):
+  다섯 기준의 파손 여유 배수, 쉘의 층 강성 저감 스터디
 - [2D 다공성 매질(`flow.darcy2d`, `flow.darcy_transient2d`, `mechanics.poroelasticity2d`)](../packages/simcase/porous2d.md):
   직사각형 또는 2d 구성 요소에서 정상·과도 다르시 유동과 준정적 Biot 압밀, 시간 표
 - [2D 구성 요소의 상장 취성 파괴(`mechanics.phase_field_fracture2d`)](../packages/simcase/mechanics_phase_field_fracture2d.md):

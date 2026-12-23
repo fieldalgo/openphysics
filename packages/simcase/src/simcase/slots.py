@@ -363,6 +363,8 @@ def _materials() -> list[dict]:
     out += bh_model_slots(f"{m}.bh_model")
     out += phase_change_slots(f"{m}.phase_change")
     out += orthotropic_ply_slots(f"{m}.orthotropic")
+    from .mechanics_laminate import material_slots
+    out += material_slots(m, ORTHOTROPIC_PLY_TYPES)
     return out
 
 

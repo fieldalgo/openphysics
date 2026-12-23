@@ -2070,6 +2070,13 @@
   - **다음 조치:** "사후 간격 검사가 잡습니다."
   - **영향:** 3D 양해법 동역학 (`mechanics.explicit_dynamics3d`): 확립되지 않음: "K12, 중앙값 간격을 나누지 않고 0.9 dt_est를 간격으로 씀"
 
+### [mechanics_laminate.md](../packages/simcase/mechanics_laminate.md)
+
+- **항목** ([검증](../packages/simcase/mechanics_laminate.md#검증)): D5; 검사: 같은 사례의 Ex, Ey, Gxy, νxy; 기준: 인쇄된 넷째 자리의 한 단위; 측정: **등록했으나 미충족**: Ex 4.156(인쇄 4.157 Msi), νxy 0.4985(인쇄 0.4989)
+  - **원인:** "탄성 값 둘의 차이는 탄성 계수를 책에서 반올림한 값(5.60, 1.20, 0.60 Msi)으로 넣으면 사라집니다."
+  - **다음 조치:** 문서에 없음
+  - **영향:** 적층: 이름 붙인 적층, 강도, 파손: 확립되지 않음: "Ex 4.156(인쇄 4.157 Msi), νxy 0.4985(인쇄 0.4989)"
+
 ### [mechanics_thermoelastic3d.md](../packages/simcase/mechanics_thermoelastic3d.md)
 
 - **항목** ([10절점 사면체(element_order 2)](../packages/simcase/mechanics_thermoelastic3d.md#10절점-사면체element_order-2)): 검사: ; 기준: e_σ 기울기 ≥ 1.7; 측정: L1 2.08(extrude), **1.54(meshloom, 미충족)**; L3 2.08, 2.35
