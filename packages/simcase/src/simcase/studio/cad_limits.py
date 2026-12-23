@@ -50,6 +50,14 @@ def factor_mb_p2(unknowns):
     """Section 15.4: the expected peak memory in MB of factoring an order 2 elastic system of ``unknowns``."""
     c, e = FACTOR_P2
     return ADVICE_BASE_MB + c * float(unknowns) ** e
+
+
+def factor_term_mb_p2(unknowns):
+    """The factorization's memory in a run's estimate, MB: ``factor_mb_p2``, at most the memory limit. The
+    factorization runs only where its check (``cad_fill.check``: the smaller of that model and the referee's
+    count of the factor's entries) fits the limit, so the limit bounds it even where the model alone is above
+    it (an imported part of 215,313 unknowns: about 29 GB by the model, 1,658 MB factored)."""
+    return min(factor_mb_p2(unknowns), float(limit_mb()))
 #: the steps of the transient calibration runs, which the transient slope includes
 CALIBRATED_STEPS = 10
 #: MB per node and step of a transient solve's temperature history (8 bytes)
@@ -147,18 +155,17 @@ EDGES_PER_NODE_AND_TETRAHEDRON = 1.22
 
 def memory_mb(kinds, tetrahedra, nodes, steps=0, unknowns=None, path=None):
     """The expected peak memory in MB of a run of the solves ``kinds`` on ``tetrahedra`` and ``nodes``. At order 2
-    the structure's line, and where a factorization may follow an iteration that is not accepted (section 15.4,
-    ``factor_mb_p2`` within the limit) its memory: of ``unknowns``, else of 3 (N + 1.22 (N + T)) from above.
-    ``path`` ``"iterative"`` leaves that factorization out (the memory when the iteration is accepted); the
-    refusals never pass it."""
+    the structure's line, and the memory of the factorization that may follow an iteration that is not accepted
+    (section 15.4): ``factor_mb_p2`` of ``unknowns``, else of 3 (N + 1.22 (N + T)) from above, at most the memory
+    limit (``factor_term_mb_p2``). ``path`` ``"iterative"`` leaves that factorization out (the memory when the
+    iteration is accepted); the refusals never pass it, and the factorization's term never refuses."""
     peak = 0.0
     for kind in kinds:
         value = BASE_MB + (SLOPES_P2[kind] if kind in SLOPES_P2 else SLOPES[kind]) * tetrahedra / 1000.0
         if kind == "structural_p2":
             n = unknowns if unknowns is not None else 3.0 * (nodes + EDGES_PER_NODE_AND_TETRAHEDRON * (nodes + tetrahedra))
-            factor = factor_mb_p2(n)
-            if factor <= limit_mb() and path != "iterative":
-                value = max(value, factor)
+            if path != "iterative":
+                value = max(value, factor_term_mb_p2(n))
         if kind == "transient_heat":
             value += HISTORY_MB * max(0, int(steps) - CALIBRATED_STEPS) * nodes
         peak = max(peak, value)
@@ -257,12 +264,11 @@ def coupled_mb(kinds, tetrahedra, kept=None):
 def path_undecided(kinds, tetrahedra, nodes):
     """Whether a run's structure may be solved by iteration or by factorization, which only the mesh and its
     supports decide: at order 1 a structural solve above ``ITERATIVE_ABOVE`` free unknowns (3 N from above);
-    at order 2 one whose factorization fallback fits the memory limit (section 15.4)."""
+    at order 2 every structural solve, whose factorization fallback (section 15.4) runs wherever its check fits
+    the memory limit, which only the mesh decides."""
     if "structural" in kinds and 3.0 * nodes > ITERATIVE_ABOVE:
         return True
-    if "structural_p2" in kinds:
-        return factor_mb_p2(3.0 * (nodes + EDGES_PER_NODE_AND_TETRAHEDRON * (nodes + tetrahedra))) <= limit_mb()
-    return False
+    return "structural_p2" in kinds
 
 
 def advice_paths_mb(kinds, tetrahedra, nodes, steps=0, coupled=False, kept=None):
