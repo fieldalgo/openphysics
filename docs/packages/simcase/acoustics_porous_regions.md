@@ -63,9 +63,12 @@ excites: the full duct, lined on both sides, gives the same loss.
 
 **The coefficient assumes a plane wave at that boundary**, and `W-ABSORPTION-PLANE-WAVE` guards it:
 
-- where the pressure there differs from its mean by more than 1 %, no number is given (null). A boundary driven by
+- where the pressure there differs from its mean by more than 1 % of the incident wave's amplitude |p + ρc v| / 2
+  (v into the gas; not of the mean, which is near zero at a node of a plane standing wave), no number is given (null).
+  A boundary driven by
   `prescribed_acoustic_pressure` has a uniform pressure by definition, so there the **normal velocity** into the gas
-  (grad p / (iωρ) of the P2 pressure, at points along the boundary) is checked instead. With `"wall_model": "resolved"` that
+  (grad p / (iωρ) of the P2 pressure, at points along the boundary) is checked instead, as ρc times its spread over the same
+  amplitude. With `"wall_model": "resolved"` that
   velocity has the no-slip profile of the walls, so a pressure-driven boundary is not checked: the number comes with a warning
   that says so (drive it with `outward_normal_velocity` to have it checked);
 - above the first cut-on of the cross-section, which the summary gives as `absorption.cut_on_frequency`, the number comes with a warning. This is the cut-on of the **modelled** section: a half model does not have the
