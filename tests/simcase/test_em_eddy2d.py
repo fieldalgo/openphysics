@@ -138,7 +138,7 @@ def test_d3_the_saved_files_and_the_example(tmp_path):
     assert s["impedance_matrix"]["resistance_per_length"]["values"] == r.impedance.resistance_per_length.tolist()
     assert s["impedance_matrix"]["impedance_per_length"]["im"] == r.impedance.impedance_per_length.imag.tolist()
     assert "peak phasors, not rms" in s["phase_convention"]
-    assert "peak" in (out / "log.txt").read_text(encoding="utf-8")
+    assert "peak phasors, not rms" in (out / "log.txt").read_text(encoding="utf-8")
     with pytest.raises(FileExistsError):
         r.save(tmp_path / "out")
 
@@ -273,6 +273,35 @@ def test_p7_the_phase_of_the_applied_field():
 
 
 # ----------------------------------------------------------------------------- A3: skin depth
+
+def test_a3_accept_and_strict(tmp_path):
+    from simcase.cli import main
+    doc = plate(frequency="1 MHz")
+    path = tmp_path / "model.json"
+    path.write_text(json.dumps(doc), encoding="utf-8")
+    assert main(["run", str(path), "--strict", "-q", "-o", str(tmp_path / "a")]) == 3
+    doc["mesh"]["element_size"] = {"value": doc["mesh"]["element_size"], "accept": {"W-SKIN-DEPTH": "a coarse look"}}
+    path.write_text(json.dumps(doc), encoding="utf-8")
+    assert main(["run", str(path), "--strict", "-q", "-o", str(tmp_path / "b")]) == 0
+    found = json.loads((tmp_path / "b" / "summary.json").read_text(encoding="utf-8"))["diagnostics"]
+    assert [d["acknowledged"] for d in found if d["code"] == "W-SKIN-DEPTH"] == ["a coarse look"]
+
+
+def test_zero_hertz_says_what_its_averages_are():
+    r = solve(pair(frequency="0 Hz"))
+    direct = 2.0 ** 2 / (SIGMA * 4e-6)                                       # R I^2 of 2 A through 2 mm x 2 mm
+    assert r.joule_power_per_depth[0] == pytest.approx(direct / 2, rel=1e-9)
+    assert "twice the loss" in r.summary()["averages"] and any("twice the loss" in line for line in r.log)
+    assert "0 Hz" not in solve(pair()).summary()["averages"]
+
+
+def test_a_feature_that_later_ones_cover_is_no_conductor():
+    doc = pair()
+    doc["geometry"]["components"]["c"]["features"].insert(0, rect("old", -3, -1, 1, 1))
+    assert "old" not in solve(doc).mesh.region_names
+    doc["physics"]["field"]["conductors"]["c"] = {"region": "old"}
+    assert refusal(doc)[:2] == ("E-SELECTION-UNKNOWN", f"{F}.conductors.c.region")
+
 
 def test_a3_elements_per_skin_depth():
     r = solve(plate())

@@ -57,10 +57,12 @@ def shown_phasor(doc, spec, where):
 # ----------------------------------------------------------------------------- materials
 
 def region_materials(h):
-    """``{region: material}`` of the regions a component meshes, ``background`` included."""
+    """``{region: material}`` of the regions a component meshes, ``background`` included; a feature that later ones cover
+    entirely is not one."""
     out = {"background": h.background.get("material")}
     out.update({r["name"]: r["material"] for r in h.regions()})
-    return {r: m for r, m in out.items() if m is not None}
+    left = {c.region for c in h.complex().cells if not c.void}
+    return {r: m for r, m in out.items() if m is not None and r in left}
 
 
 def check_field_materials(doc, h, type_name):
@@ -152,14 +154,25 @@ def skin_depth_table(mesh, tables, frequency) -> dict:
     return out
 
 
-def skin_diagnostics(table, frequency, path) -> list:
-    """``W-SKIN-DEPTH`` for each region with less than one element per skin depth at its surface."""
+def warn(doc, code, path, message):
+    """Append a warning found after the solve; ``accept`` of the value at ``path`` acknowledges it."""
     from physmat.units import Diagnostic
-    return [Diagnostic("W-SKIN-DEPTH", path, (
-        f"region {name!r}: the elements at its surface are up to {size:.4g} m long and the skin depth at {frequency:.6g} Hz "
-        f"is {depth:.4g} m, {ratio:.2g} elements per skin depth; the loss and the resistance are not resolved. Give the "
-        f"region an element_size of {depth / 2:.3g} m or less"))
-        for name, (depth, size, ratio) in table.items() if ratio < 1]
+    from .diagnostics import acknowledge
+    found = Diagnostic(code, path, message)
+    accepts = getattr(getattr(doc, "_resolution", None), "accepts", None) or {}
+    reason = (accepts.get(path) or {}).get(code)
+    doc.diagnostics.append(found if reason is None else acknowledge(found, reason))
+
+
+def warn_skin_depth(doc, table, frequency):
+    """``W-SKIN-DEPTH`` for each region with less than one element per skin depth at its surface."""
+    for name, (depth, size, ratio) in table.items():
+        if ratio < 1:
+            warn(doc, "W-SKIN-DEPTH", "mesh.element_size", (
+                f"region {name!r}: the elements at its surface are up to {size:.4g} m long and the skin depth at "
+                f"{frequency:.6g} Hz "
+                f"is {depth:.4g} m, {ratio:.2g} elements per skin depth; the loss and the resistance are not resolved. Give "
+                f"the region an element_size of {depth / 2:.3g} m or less"))
 
 
 def skin_summary(table) -> dict:

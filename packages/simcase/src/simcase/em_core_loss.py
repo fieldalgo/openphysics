@@ -36,6 +36,11 @@ SETTLED = 1e-2
 #: how closely a period is a whole number of steps, and a sine's cycles a whole number in it
 WHOLE = 1e-9
 CYCLES = 1e-6
+#: the fewest time steps in a cycle of a sine drive: the loss of a settled sine is then within 0.6 % of the time-harmonic
+#: one (8 % at 4 steps, and below 2 the drive is another frequency)
+STEPS_PER_CYCLE = 20
+#: B that varies by less than this part of its size over the window is constant: rounding, not a waveform
+CONSTANT = 1e-9
 NOTE = "beside the Joule loss, not part of it; no stacking factor is applied"
 
 
@@ -85,7 +90,8 @@ def validate(doc, h, p, path):
     for region, spec in given.items():
         at = f"{path}.{KEY}.regions.{region}"
         if region not in regions:
-            common.refuse(f"{at}: {region!r} is not a material region of the component (its regions: {sorted(regions)})", at,
+            common.refuse(f"{at}: {region!r} is not a material region of the component, or later "
+                          f"features cover it (its regions: {sorted(regions)})", at,
                           "E-SELECTION-UNKNOWN")
         if common.material_value(doc, regions[region], "electrical_conductivity", 0.0) > 0:
             common.refuse(f"{at}: region {region!r} conducts (material {regions[region]!r}): the solve already gives its eddy "
@@ -106,9 +112,12 @@ def validate(doc, h, p, path):
 
 def window_steps(doc, p, path) -> int:
     """The number of time steps in ``core_loss.period``: whole, at least 2 and inside the run; every sine drive has a
-    whole number of cycles in it."""
+    whole number of cycles in it and at least ``STEPS_PER_CYCLE`` steps in each. 0 when the times are not uniform: the engine
+    refuses those."""
     where = f"{path}.{KEY}.period"
     times = np.asarray(doc.si["study"]["time"], dtype=float)
+    if np.ptp(np.diff(times)) > 1e-6 * np.diff(times).max():
+        return 0
     period, step = float(p[KEY]["period"]), float(times[-1] - times[0]) / (len(times) - 1)
     count = round(period / step)
     if count < 2 or abs(count * step - period) > WHOLE * period:
@@ -124,6 +133,10 @@ def window_steps(doc, p, path) -> int:
                     if round(cycles) < 1 or abs(cycles - round(cycles)) > CYCLES:
                         common.refuse(f"{where}: {group}.{name}.{key} makes {cycles:.6g} cycles in {period:.9g} s; the period "
                                       "holds a whole number of cycles of every sine drive", where, "E-DOMAIN")
+                    if count < STEPS_PER_CYCLE * round(cycles):
+                        common.refuse(f"study.time: {count / round(cycles):.4g} time steps in a cycle of {group}.{name}.{key}; "
+                                      f"a core loss needs at least {STEPS_PER_CYCLE} (use shorter steps)", "study.time",
+                                      "E-DOMAIN")
     return count
 
 
@@ -206,18 +219,24 @@ def time_harmonic(p, mesh, solved, depth) -> CoreLoss:
 
 def transient(doc, p, path, mesh, solved, axisymmetric, depth) -> CoreLoss:
     """The loss over the last period; findings on a field that has not settled go to ``doc.diagnostics``."""
-    from galerkin.core_loss import waveform_core_loss
-    from physmat.units import Diagnostic
+    from galerkin.core_loss import NEGLIGIBLE_RANGE, waveform_core_loss
     where = f"{path}.{KEY}.period"
     n, table = window_steps(doc, p, path), laws(p)
     b, t = np.asarray(solved.magnetic_flux_density), np.asarray(solved.time)
+    window, used = b[-n - 1:], _used(mesh, table)
+    span = np.ptp(window, axis=0).max(axis=1)
+    if span[used].max(initial=0.0) <= CONSTANT * np.abs(window[:, used]).max(initial=0.0) and np.any(window[:, used]):
+        common.refuse(f"{path}.{KEY}: the flux density of the core regions is constant over the period; a constant flux has "
+                      "no core loss. Leave core_loss out", f"{path}.{KEY}")
     try:
         last = waveform_core_loss(magnetic_flux_density=b[-n - 1:], time=t[-n - 1:], loss=table, mesh=mesh)
     except ValueError as exc:
         common.refuse(f"{where}: the last {float(p[KEY]['period']):.9g} s of the run are not one period: {exc}. Run longer, "
                       "or correct the period", where)
     out = CoreLoss(mesh, table, [last], axisymmetric, depth, {})
-    gap, total = float(np.max(last.periodicity_gap[_used(mesh, table)], initial=0.0)), out.total(last.core_loss_density)
+    # the elements the engine judges: those whose B varies by more than NEGLIGIBLE_RANGE of the largest variation
+    judged = used & (span > NEGLIGIBLE_RANGE * span[used].max(initial=0.0))
+    gap, total = float(np.max(last.periodicity_gap[judged], initial=0.0)), out.total(last.core_loss_density)
     change, reason = None, "the run holds one period only"
     if len(t) > 2 * n:
         try:
@@ -237,8 +256,8 @@ def transient(doc, p, path, mesh, solved, axisymmetric, depth) -> CoreLoss:
     elif change > SETTLED:
         found.append(f"the core loss changed by {change:.3g} from the period before")
     if found:
-        doc.diagnostics.append(Diagnostic("W-PERIODIC-STATE", where, "; ".join(found) + ". The core loss is that of a "
-                                          "settled periodic field; run more periods and compare"))
+        harmonic.warn(doc, "W-PERIODIC-STATE", where, "; ".join(found) + ". The core loss is that of a settled periodic "
+                      "field; run more periods and compare")
     return out
 
 

@@ -23,6 +23,8 @@ from pathlib import Path
 import numpy as np
 import pytest
 
+from simcase import Document, run
+
 from test_em_eddy2d import NO_FLUX, document, rect, refusal, sha, solve
 
 EXAMPLES = Path(__file__).resolve().parents[2] / "examples" / "simcase"
@@ -226,6 +228,40 @@ def test_a2_a_drift_and_a_changing_loss_are_warned_about():
     assert any("changed by" in m for m in warnings_of(grown))
 
 
+def test_a2_a_run_leaves_the_callers_document_alone():
+    doc = Document.from_dict(in_time(with_core({"core": STEINMETZ}), 1000, periods=1.5))
+    assert [len(warnings_of(run(doc, verbose=False))) for _ in range(2)] == [1, 1]
+    assert "W-PERIODIC-STATE" not in {d.code for d in doc.diagnostics}
+
+
+def test_a2_the_gap_is_that_of_the_elements_the_engine_judges():
+    # a second core inside a copper shield, where B is far below 1e-6 of the largest and does not close
+    doc = with_core({"core": STEINMETZ, "inner": STEINMETZ})
+    c = doc["geometry"]["components"]["c"]
+    c["domain"]["ymin"] = -22
+    c["features"] += [rect("shield", -7, -20, 14, 18), {**rect("inner", -1, -12, 2, 1), "material": "steel"}]
+    doc["physics"]["field"]["conductors"]["s"] = {"region": "shield", "current": "0 A"}
+    r = solve(in_time(doc, 100000, periods=4))
+    window = r.core_loss.window
+    raw = r.core_loss.results[0].periodicity_gap
+    print(f"A2 shield: judged gap {window['largest_periodicity_gap']:.3g}, of every element {raw.max():.3g}")
+    assert window["largest_periodicity_gap"] <= 1e-2 < raw.max()
+
+
+def test_a2_constant_drives_have_no_core_loss():
+    doc = in_time(with_core({"core": STEINMETZ}), 1000, steps=20, periods=60)
+    for name, value in (("a", "300 A"), ("b", "-300 A")):
+        doc["physics"]["field"]["conductors"][name]["current"] = value
+    got = refusal(doc)
+    assert got[:2] == ("E-CONTRACT", f"{F}.core_loss") and "constant flux" in got[2]
+
+
+def test_the_shipped_example():
+    doc = json.loads((EXAMPLES / "eddy_current_core_loss.json").read_text(encoding="utf-8"))
+    s = solve(doc).summary()["core_loss"]
+    assert s["core_loss"]["values"] == [v * 0.05 for v in s["core_loss_per_depth"]["values"]] and s["core_loss"]["values"][0] > 0
+
+
 def test_a2_a_drive_that_is_not_periodic_is_refused():
     doc = in_time(with_core({"core": STEINMETZ}), 1000)
     for c in doc["physics"]["field"]["conductors"].values():
@@ -254,6 +290,26 @@ def timed(period, **drive):
     return doc
 
 
+def aliased():
+    """19 kHz at 20 steps per ms looks like 1 kHz."""
+    doc = in_time(with_core({"core": STEINMETZ}), 1000, steps=20)
+    for c in doc["physics"]["field"]["conductors"].values():
+        c["current"]["frequency"] = "19 kHz"
+    return doc
+
+
+def covered():
+    doc = with_core({"core": STEINMETZ, "old": STEINMETZ})
+    doc["geometry"]["components"]["c"]["features"].insert(0, {**rect("old", -3, 2, 1, 1), "material": "steel"})
+    return doc
+
+
+def uneven():
+    doc = in_time(with_core({"core": STEINMETZ}), 1000)
+    doc["study"]["time"]["values"][7] *= 1.01
+    return doc
+
+
 REFUSALS = {
     "no region": (lambda: with_core({}), "E-KEY-MISSING", R),
     "no regions key": (lambda: with_core({}, core_loss={}), "E-KEY-MISSING", R),
@@ -273,6 +329,11 @@ REFUSALS = {
     "a period of one step": (lambda: timed("0.01 ms"), "E-DOMAIN", f"{F}.core_loss.period"),
     "a period longer than the run": (lambda: timed("4 ms"), "E-DOMAIN", f"{F}.core_loss.period"),
     "half a cycle of a sine": (lambda: timed("0.5 ms"), "E-DOMAIN", f"{F}.core_loss.period"),
+    "a sine sampled too coarsely": (lambda: in_time(with_core({"core": STEINMETZ}), 1000, steps=19), "E-DOMAIN",
+                                    "study.time"),
+    "an aliased sine": (lambda: aliased(), "E-DOMAIN", "study.time"),
+    "a region that later features cover": (covered, "E-SELECTION-UNKNOWN", f"{R}.old"),
+    "times that are not uniform": (uneven, "E-CONTRACT", F),
     "a second sine that does not fit": (lambda: timed("1 ms", frequency="1500 Hz"), "E-DOMAIN", f"{F}.core_loss.period"),
 }
 

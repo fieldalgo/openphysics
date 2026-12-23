@@ -389,6 +389,7 @@ def _finish(doc, mesh, region_materials, mesh_seconds, verbose):
     core_loss = None
     if core.KEY in p:
         from .thermal_regions import depth_03
+        doc = doc.copy()                             # the findings of this run belong to its result only
         core_loss = core.transient(doc, p, path, mesh, solved, doc.component.dimension == "axisymmetric", depth_03(doc))
     result = TransientEddy2DRunResult(doc, mesh, region_materials, kwargs, solved,
                                       {"mesh": mesh_seconds, "solve": time.perf_counter() - start}, [], core_loss)

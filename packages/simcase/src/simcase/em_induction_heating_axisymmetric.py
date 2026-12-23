@@ -147,8 +147,8 @@ def _check_coils(doc, regions, p, path):
     for name, spec in coils.items():
         at, region = f"{path}.coils.{name}", spec["region"]
         if region not in regions:
-            common.refuse(f"{at}.region: {region!r} is not a material region of the component (its regions: "
-                          f"{sorted(regions)})", f"{at}.region", "E-SELECTION-UNKNOWN")
+            common.refuse(f"{at}.region: {region!r} is not a material region of the component, or later features "
+                          f"cover it (its regions: {sorted(regions)})", f"{at}.region", "E-SELECTION-UNKNOWN")
         if region in owner:
             common.refuse(f"{at}.region: region {region!r} is also coil {owner[region]!r}; two coils do not share a region",
                           f"{at}.region")
@@ -205,8 +205,13 @@ def run(doc, verbose=True):
     except ValueError as exc:
         common.solver_refusal(exc, path)
     seconds = time.perf_counter() - start
+    driven = [*eddy_arguments["current"].values(), *(eddy_arguments[APPLIED] or ())]
+    if any(driven) and not eddy.joule_power > 0:
+        common.refuse(f"{path}: no field reaches a conducting region, so nothing is heated. A void border, like every side "
+                      "that is not a wall, has zero tangential H and keeps the field in: join the source and the body by a "
+                      "material, such as air", path)
     skin = harmonic.skin_depth_table(mesh, eddy_arguments, eddy_arguments["frequency"])
-    doc.diagnostics.extend(harmonic.skin_diagnostics(skin, eddy_arguments["frequency"], "mesh.element_size"))
+    harmonic.warn_skin_depth(doc, skin, eddy_arguments["frequency"])
     result = InductionHeatingAxisymmetricRunResult(doc, mesh, region_materials, eddy_arguments, heat_arguments, solved,
                                                    skin, {"mesh": mesh_seconds, "solve": seconds})
     result.log = [results_common.log_header(doc).rstrip("\n"), *result.result_lines()]
@@ -301,7 +306,7 @@ class InductionHeatingAxisymmetricRunResult:
     def result_lines(self) -> list:
         t = self.temperature
         lines = [f"mesh: {len(self.mesh.nodes)} nodes, {len(self.mesh.triangles)} triangles (P1); peak phasors, "
-                 "exp(-i omega t)",
+                 "not rms, exp(-i omega t)",
                  f"Joule loss {self.joule_power:.8g} W (" + ", ".join(
                      f"{r} {v:.6g} W" for r, v in self.region_power.items() if v) + ")",
                  f"heat out {float(self.solved.outward_heat_rate):.8g} W; temperature {t.min():.8g} K to {t.max():.8g} K"]

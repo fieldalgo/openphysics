@@ -35,6 +35,9 @@ RESULT_FORMAT = "em.eddy_current2d-result-v1"
 FIELD_LAYOUT = "em-eddy2d-frequency-v1"
 KEY = "prescribed_magnetic_vector_potential"
 APPLIED = "applied_magnetic_flux_density"
+#: what the engine's loss and energy at 0 Hz are
+ZERO_HERTZ = ("0 Hz is the limit of a slow sine of that amplitude: a constant current of the same value has twice the loss "
+              "and energy")
 #: the most frequencies a document asks
 MAXIMUM_FREQUENCIES = 200
 _REFUSED = {
@@ -140,8 +143,8 @@ def _check_conductors(doc, h, p, path):
     for name, spec in conductors.items():
         at, region = f"{path}.conductors.{name}", spec["region"]
         if region not in regions:
-            common.refuse(f"{at}.region: {region!r} is not a material region of the component (its regions: "
-                          f"{sorted(regions)})", f"{at}.region", "E-SELECTION-UNKNOWN")
+            common.refuse(f"{at}.region: {region!r} is not a material region of the component, or later features "
+                          f"cover it (its regions: {sorted(regions)})", f"{at}.region", "E-SELECTION-UNKNOWN")
         if region in owner:
             common.refuse(f"{at}.region: region {region!r} is also {owner[region]!r}; two conductors do not share a region",
                           f"{at}.region")
@@ -228,7 +231,7 @@ def run(doc, verbose=True):
         common.solver_refusal(exc, path)
     seconds = time.perf_counter() - start
     skin = harmonic.skin_depth_table(mesh, arguments["shared"], max(frequencies))
-    doc.diagnostics.extend(harmonic.skin_diagnostics(skin, max(frequencies), "mesh.element_size"))
+    harmonic.warn_skin_depth(doc, skin, max(frequencies))
     result = EddyCurrent2DRunResult(doc, mesh, region_materials, arguments, solved, impedance, skin,
                                     {"mesh": mesh_seconds, "solve": seconds}, core_loss)
     result.log = [results_common.log_header(doc).rstrip("\n"), *result.result_lines()]
@@ -344,11 +347,13 @@ class EddyCurrent2DRunResult:
     def result_lines(self) -> list:
         lines = [f"mesh: {len(self.mesh.nodes)} nodes, {len(self.mesh.triangles)} triangles "
                  f"(P{self.solver_arguments['shared']['element_order']}); {len(self.solved)} frequency value(s); "
-                 "peak phasors, exp(-i omega t)"]
+                 "peak phasors, not rms, exp(-i omega t)"]
         names = self.impedance.conductors
         for k, f in enumerate(self.frequency):
             lines.append(f"{f:.8g} Hz: Joule loss {self.joule_power_per_depth[k]:.8g} W/m, magnetic energy "
                          f"{self.magnetic_energy_per_depth[k]:.8g} J/m")
+            if f == 0:
+                lines.append(f"  {ZERO_HERTZ}")
             for i, name in enumerate(names):
                 lines.append(f"  {name}: R {self.impedance.resistance_per_length[k, i, i]:.8g} Ohm/m, "
                              f"L {self.impedance.inductance_per_length[k, i, i]:.8g} H/m")
@@ -395,7 +400,8 @@ class EddyCurrent2DRunResult:
                "joule_power_per_depth": results_common.tagged_array(self.joule_power_per_depth, "joule_power_per_depth"),
                "magnetic_energy_per_depth": results_common.tagged_array(self.magnetic_energy_per_depth,
                                                                         "magnetic_energy_per_depth"),
-               "averages": "joule_power and magnetic_energy are time averages over a period of peak phasors",
+               "averages": "joule_power and magnetic_energy are time averages over a period of peak phasors"
+                           + (f"; {ZERO_HERTZ}" if 0 in self.frequency else ""),
                "impedance_matrix": {"conductors": list(z.conductors),
                                     "layout": "[frequency][i][j]: the voltage per metre of conductor i for 1 A in j",
                                     "impedance_per_length": {"unit": unit("impedance_per_length"),

@@ -67,9 +67,11 @@ waveform (iGSE). Laws and coefficients are those of [`em.eddy_current2d`](em_edd
 ```
 
 - The period is a whole number of time steps, at least 2, and holds a whole number of cycles of every sine drive; anything else is refused.
+- Every sine drive needs at least 20 steps per cycle; fewer are refused. At 20 the loss of a settled sine was within 0.6 % of
+  `em.eddy_current2d`, at 100 within 0.03 %. The corners of a table drive are not checked: put them on time steps.
 - The loss is that of a settled periodic field. `summary.json` gives the window used (`start`, `end`, `steps`), the largest difference
   between its two ends as a part of the range of B, and the change of the loss from the period before.
-- Ends that differ by more than 1e-2 are refused. A difference above 1e-3, a loss that changed by more than 1e-2, or a run without a
+- Ends that differ by more than 1e-2 are refused, and so is a constant flux density, which has no core loss. A difference above 1e-3, a loss that changed by more than 1e-2, or a run without a
   whole period before the window is warned about with `W-PERIODIC-STATE`. Start-up currents can decay slowly: run more periods and compare.
 - The total is `core_loss_per_depth` (W/m) on a planar component, with `core_loss` (W) when it has a depth, and `core_loss` (W, full
   revolution) on an axisymmetric one.

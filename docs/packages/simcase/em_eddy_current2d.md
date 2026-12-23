@@ -13,6 +13,10 @@ the heat documents. Command line and Python; Studio does not run it.
 **Every current and field is a peak value, not rms.** 1 A in the document loses R′/2 per metre; for 1 A rms write
 1.414 A. `em.eddy_current3d` and `em.induction_heating3d` use the same rule.
 
+**0 Hz is the limit of a slow sine.** The loss and energy are still averages over a sine of that amplitude, R′I²/2, and a phase does not
+scale the current. A direct current of the same value has twice the loss and energy; the summary and the log say so. The matrices
+at 0 Hz are the direct-current R′ and L′.
+
 ```python
 from simcase import Document, run
 
@@ -60,7 +64,7 @@ conductor j, Z′ = R′ − iωL′; a return conductor is left out of the matr
 
 **Mesh against skin depth.** For each conductor the summary and the log give the skin depth at the highest frequency and the
 number of elements per skin depth at the surface: the skin depth over the longest edge of the triangles there. Below 1 the
-run warns with `W-SKIN-DEPTH`. Aim for at least 2, and compare with a finer mesh.
+run warns with `W-SKIN-DEPTH` (`accept` it at `mesh.element_size`; `--strict` ends with 3). Aim for at least 2, and compare with a finer mesh.
 
 ## Core loss
 

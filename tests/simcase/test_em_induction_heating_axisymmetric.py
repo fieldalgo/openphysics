@@ -106,7 +106,8 @@ def test_d3_the_saved_files(tmp_path):
     assert s["joule_power"] == {"value": r.joule_power, "unit": "W"}
     assert s["maximum_temperature"]["value"] == r.temperature.max()
     assert s["coupling"].startswith("one way") and "peak phasors, not rms" in s["phase_convention"]
-    assert "one way" in (out / "log.txt").read_text(encoding="utf-8")
+    log = (out / "log.txt").read_text(encoding="utf-8")
+    assert "one way" in log and "not rms" in log
     with pytest.raises(FileExistsError):
         r.save(tmp_path / "out")
 
@@ -203,6 +204,23 @@ def with_material(material, **properties):
     return doc
 
 
+def covered():
+    """A later air feature covers the rod entirely."""
+    doc = rod()
+    f = doc["geometry"]["components"]["slice"]["features"]
+    f.append({**f[1], "name": "plug", "material": "air"})
+    return doc
+
+
+def split_by_a_void():
+    doc = rod(prescribed_magnetic_vector_potential={"right": "0 Wb/m"})
+    c = doc["geometry"]["components"]["slice"]
+    c["features"].append({"name": "gap", "type": "rect", "x": 1, "y": 0, "w": 0.25, "h": 0.5, "material": None})
+    doc["physics"]["heat"]["convection"] = {"outer": {"heat_transfer_coefficient": "10 W/(m^2 K)",
+                                                      "ambient_temperature": "300 K"}}
+    return doc
+
+
 def planar():
     doc = rod()
     doc["geometry"]["components"]["slice"].update(dimension="2d", depth=None)
@@ -211,15 +229,17 @@ def planar():
 
 REFUSALS = {
     "a table of thermal_conductivity": (lambda: with_material("copper", thermal_conductivity={
-        **TABLE, "thermal_conductivity": {"unit": "W/(m K)", "values": [60, 40]}}), None,
+        **TABLE, "thermal_conductivity": {"unit": "W/(m K)", "values": [60, 40]}}), "E-CONTRACT",
         "materials.copper.thermal_conductivity"),
     "a model of electrical_conductivity": (lambda: with_material("copper", electrical_conductivity={
         "model": "linear_resistivity", "reference_resistivity": "1.7e-8 Ohm m", "reference_temperature": "293 K",
-        "temperature_coefficient": "0.0039 1/K"}), None, "materials.copper.electrical_conductivity"),
+        "temperature_coefficient": "0.0039 1/K"}), "E-CONTRACT", "materials.copper.electrical_conductivity"),
     "an iteration": (lambda: rod(iteration={}), "E-CONTRACT", f"{F}.iteration"),
     "no thermal_conductivity": (lambda: with_material("air", thermal_conductivity=None), "E-PROPERTY-MISSING",
                                 "materials.air.thermal_conductivity"),
     "nothing conducts": (lambda: with_material("copper", electrical_conductivity=None), "E-CONTRACT", "materials"),
+    "a rod that a later feature covers": (covered, "E-CONTRACT", "materials"),
+    "a rod behind a void, which no field reaches": (split_by_a_void, "E-CONTRACT", F),
     "no source": (lambda: rod(coils=None), "E-KEY-MISSING", f"{F}.coils"),
     "0 Hz": (lambda: rod(frequency="0 Hz"), "E-DOMAIN", f"{F}.frequency"),
     "a conducting coil": (lambda: rod(coils={"c": {**COIL, "region": "rod"}}), "E-CONTRACT",
@@ -231,7 +251,7 @@ REFUSALS = {
                                  f"{F}.coils.c.current"),
     "an applied field without a wall": (lambda: rod(applied_magnetic_flux_density={"z": "1 mT"}), "E-KEY-MISSING",
                                         f"{F}.{W}"),
-    "a radial applied field": (lambda: rod(applied_magnetic_flux_density={"r": "1 mT"}, **{W: {"right": "0 Wb/m"}}), None,
+    "a radial applied field": (lambda: rod(applied_magnetic_flux_density={"z": "1 mT", "r": "1 mT"}, **{W: {"right": "0 Wb/m"}}), "E-KEY-UNKNOWN",
                                f"{F}.applied_magnetic_flux_density.r"),
     "a wall on the axis": (lambda: rod(**{W: {"axis": "0 Wb/m"}}), "E-CONTRACT", f"{F}.{W}.axis"),
     "a temperature on the axis": (lambda: rod(prescribed_temperature={"axis": "300 K"}), "E-CONTRACT",
@@ -253,4 +273,4 @@ def test_r_refusals(case):
     build, code, path = REFUSALS[case]
     got = refusal(copy.deepcopy(build()))
     print(f"{case}: {got}")
-    assert got[1] == path and (code is None or got[0] == code), got
+    assert got[:2] == (code, path), got

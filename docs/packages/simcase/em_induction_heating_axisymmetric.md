@@ -46,9 +46,10 @@ natural (zero tangential H). `I` and `B` are one value or `{"amplitude", "phase"
 [`em.eddy_current2d`](em_eddy_current2d.md#keys). Coils and conducting bodies are regions of the component; every region that conducts
 carries induced currents without being named.
 
-Every material gives a constant `thermal_conductivity`, air included, because heat is solved on the whole mesh. To cool the
-body by convection at its own surface, cut the air away with a void feature only where the magnetic field allows it; otherwise
-heat crosses the air by conduction. `electrical_conductivity` defaults to 0 S/m and a real `relative_permeability` to 1.
+Every material gives a constant `thermal_conductivity`, air included, because heat is solved on the whole mesh. Heat
+crosses the air between body and coil by conduction. A void feature (`material: null`) gives the body a surface of its own for convection, but
+its border also has zero tangential H: a void between the coil and the body keeps the field out, and a run in which nothing is heated is
+refused. `electrical_conductivity` defaults to 0 S/m and a real `relative_permeability` to 1.
 
 ## Results
 
@@ -70,7 +71,7 @@ criteria of P3 were chosen knowing what the existing engine gives on these meshe
 | P3 rod in a long solenoid: Joule power (Bessel) and centre temperature rise (quadrature) | ≤ 1.2e-2, then ≤ 3e-3 one halving finer; ≥ 3 times smaller per halving | 8.3e-3, 7.0e-3; 1.9e-3, 1.6e-3; 4.0 to 4.4 times |
 | P4 heat out against heat generated | ≤ 1e-9 | 1.3e-12 |
 | A3 the warning below one element per skin depth | raised | pass |
-| R refusals, 22 cases, temperature-dependent properties among them | code and path | all |
+| R refusals, 24 cases, temperature-dependent properties among them | code and path | all |
 
 A5, the rod at 1 µm and 1 m radius against 1 mm at the same δ/a to 1e-9: registered, not met. Power and temperature rise differ by up to
 1.1e-3, because the mesher's rounding gives another mesh at these scales. Added after that result: both scales stay within P3's 1.2e-2 of the
