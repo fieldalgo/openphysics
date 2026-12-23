@@ -22,6 +22,7 @@ by tens of percent while every residual of that matrix is at rounding level. ``C
 The system is scaled by powers of two, solved directly and refined. The accepted solution satisfies
 ``|r_i| <= RESIDUAL_LIMIT (|K| |u| + |f|)_i`` in every row, a floating conductor's net current included.
 """
+import warnings
 from collections.abc import Mapping
 from typing import NamedTuple
 
@@ -39,6 +40,10 @@ REFINEMENTS = 2
 RESIDUAL_LIMIT = 1e-10
 SCHEMES = ("sdirk2", "backward_euler")
 GAMMA = 1.0 - 1.0 / np.sqrt(2.0)
+#: the step, in relaxation times, at which SDIRK2 reverses a charge most: 1/(GAMMA (1 - 2 GAMMA)) = 8.24
+LEAST_RATIO = 1.0 / (GAMMA * (1.0 - 2.0 * GAMMA))
+#: a warning is given when SDIRK2 may reverse a charge by more than this fraction in one step
+REVERSAL = 0.01
 
 
 class Cells(NamedTuple):
@@ -394,6 +399,32 @@ def times(value):
     return t
 
 
+def sdirk2_factor(ratio):
+    """What one SDIRK2 step leaves of a charge that relaxes with time constant tau, at ``ratio = dt/tau``: zero at
+    2.41, -0.207 (its least value) at 8.24, and towards zero from below as the step grows."""
+    ratio = np.asarray(ratio, dtype=float)
+    damping = 1.0 + GAMMA * ratio                 # divided twice, so that a metal's ratio near 1e19 does not overflow
+    return (1.0 - (1.0 - 2.0 * GAMMA) * ratio) / damping / damping
+
+
+def _warn_reversal(steps, eps, sigma):
+    # The factor falls up to 8.24 relaxation times and rises after, so per material one of two steps is the worst.
+    steps, rate = np.unique(steps), np.unique(sigma / eps)
+    rate = rate[rate > 0]
+    if not len(rate):
+        return
+    above = np.minimum(np.searchsorted(steps, LEAST_RATIO / rate), len(steps) - 1)
+    ratio = np.concatenate([steps[above] * rate, steps[np.maximum(above - 1, 0)] * rate])
+    rate = np.concatenate([rate, rate])
+    factor = sdirk2_factor(ratio)
+    k = int(np.argmin(factor))
+    if factor[k] < -REVERSAL:
+        warnings.warn(f"a time step of {ratio[k] / rate[k]:.3g} s is {ratio[k]:.3g} relaxation times eps/sigma "
+                      f"({1.0 / rate[k]:.3g} s) of a material: time_integration='sdirk2' can reverse the sign of a "
+                      f"relaxing charge there (factor {factor[k]:.2f} per step); take steps below 2.4 relaxation "
+                      "times, or 'backward_euler', which never reverses it", RuntimeWarning, stacklevel=4)
+
+
 def transient(mesh_cells, time, eps_r, sigma, terminals, initial_potential, initial_load, scheme):
     """Histories of V, E, the nodal free charge, the terminals' delivered charge and conduction current, the loss
     power and the stored energy. The unknown of the scheme is the nodal charge ``q = D^T W_eps D V``, which obeys
@@ -401,6 +432,8 @@ def transient(mesh_cells, time, eps_r, sigma, terminals, initial_potential, init
     if scheme not in SCHEMES:
         raise ValueError(f"time_integration must be one of {SCHEMES}, not {scheme!r}")
     eps, fixed = epsilon_0 * eps_r, terminals.nodes
+    if scheme == "sdirk2":
+        _warn_reversal(np.diff(time), eps, sigma)
     weights = mesh_cells.weights
     if initial_potential is None:
         before = np.zeros(mesh_cells.size)
