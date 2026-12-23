@@ -146,6 +146,58 @@ def cubes(cells=(3, 4), friction=0.0, end_transits=3.0, outputs=61):
                 energy=float(np.max(np.abs(r.energy_balance_error))/r.kinetic_energy[0]))
 
 
+def ball_mesh(n, radius):
+    """A ball of the given radius about the origin: an n x n x n box [-1, 1]^3 mapped onto the ball by
+    x' = x sqrt(1 - y^2/2 - z^2/2 + y^2 z^2/3) (and cyclically); its six faces are one tag, "surface"."""
+    mesh = box_mesh(2.0, 2.0, 2.0, n, n, n)
+    s = mesh.nodes - 1.0
+    x, y, z = s[:, 0], s[:, 1], s[:, 2]
+    nodes = radius*np.stack([x*np.sqrt(1 - y*y/2 - z*z/2 + y*y*z*z/3), y*np.sqrt(1 - z*z/2 - x*x/2 + z*z*x*x/3),
+                             z*np.sqrt(1 - x*x/2 - y*y/2 + x*x*y*y/3)], axis=1)
+    faces = np.concatenate([mesh.tagged_faces[k] for k in ("x0", "x1", "y0", "y1", "z0", "z1")])
+    return Mesh3D(nodes, mesh.tets, tagged_faces={"surface": faces})
+
+
+def free_balls(n=4, friction=0.0, end_transits=3.0, outputs=61):
+    """D3-f (registered 2026-12-23, post hoc): two free balls of radius 0.1 m, n x n x n cells each (coarse, so most
+    closest points fall on edges and vertices of the curved tessellation), meeting off-centre as the D3 cubes: the
+    second offset by (0, 0.03, 0.02) m, approaching at 2 m/s with a spin of 20 rad/s about z, 0.1 mm apart. Measured
+    as D3: the largest change of the linear and angular momentum over the scale of the nodes' momenta, and the
+    warnings of the run."""
+    import warnings
+    e, nu, rho, r0 = 1e7, 0.3, 1000.0, 0.1
+    a, b = ball_mesh(n, r0), ball_mesh(n, r0)
+    mesh, (oa, ob) = join((a, (0, 0, 0), "a"), (b, (2*r0 + 1e-4, 0.03, 0.02), "b"))
+    n_a = a.num_nodes
+    x = mesh.nodes
+    v0 = np.zeros((mesh.num_nodes, 3))
+    v0[:n_a, 0] = 1.0
+    v0[n_a:, 0] = -1.0
+    centre = x[n_a:].mean(axis=0)
+    spin = 20.0
+    v0[n_a:, 0] += -spin*(x[n_a:, 1] - centre[1])
+    v0[n_a:, 1] += spin*(x[n_a:, 0] - centre[0])
+    cd = np.sqrt(e*(1 - nu)/((1 + nu)*(1 - 2*nu))/rho)
+    end = 1e-4/2.0 + 0.06/2.0 + end_transits*2*r0/cd
+    start = _time.perf_counter()
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        r = ed._solve(mesh, youngs_modulus=e, poisson_ratio=nu, mass_density=rho,
+                      time=np.linspace(0.0, end, outputs), initial_velocity=v0,
+                      contact={("a_surface", "b_surface"): ed.SurfacePair3D(friction_coefficient=friction)})
+    seconds = _time.perf_counter() - start
+    p0, l0 = r.linear_momentum[0], r.angular_momentum[0]
+    mass = ed._Body(mesh, e, nu, rho, None).mass
+    speed = np.linalg.norm(v0, axis=1)
+    return dict(cells=n, friction=friction, steps=r.step_count, seconds=seconds,
+                linear=float(np.max(np.linalg.norm(r.linear_momentum - p0, axis=1)))/float(mass @ speed),
+                angular=float(np.max(np.linalg.norm(r.angular_momentum - l0, axis=1)))/float(
+                    mass @ (np.linalg.norm(x, axis=1)*speed)),
+                touched=bool(np.nanmin(r.minimum_gap) < 0), peak_force=float(np.max(np.abs(r.contact_force[:, :n_a, 0].sum(axis=1)))),
+                energy=float(np.max(np.abs(r.energy_balance_error))/r.kinetic_energy[0]),
+                warnings=[(w.category.__name__, str(w.message)) for w in caught])
+
+
 # -- D4: the contact patch test with unlike meshes ----------------------------------------------------------------
 
 PATCH = dict(e=1e6, nu=0.3, rho=1000.0, p=1e-2)     # p/E = 1e-8: nonlinear and nominal-Cauchy terms below 1e-8
