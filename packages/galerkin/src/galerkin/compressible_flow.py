@@ -53,6 +53,8 @@ _VENKATAKRISHNAN_K = 5.0
 _CONDITION = 1e12
 _PERIODIC_MATCH = 1e-9
 _LOW_MACH = 0.2       # below this Mach number HLLC without a low-Mach correction over-dissipates
+_MISUSE_COUNTS = ("extrapolated_inflow_edge_stages", "clipped_inflow_edge_stages",
+                  "ignored_outflow_pressure_edge_stages", "outflow_backflow_edge_stages")
 _ENTERING = 1e-3       # inward velocity, over the sound speed, that counts as gas entering an extrapolation
 
 
@@ -217,7 +219,8 @@ class CompressibleFlow2DResult(ResultSurface):
     ignored_outflow_pressure_edge_stages: SubsonicOutflow edge-stages left supersonic because the given pressure was
     not above the normal-shock pressure of the state inside (the pressure has no effect there; warned with the tag);
     outflow_backflow_edge_stages: SubsonicOutflow edge-stages whose inside state moves inward by more than 1e-3 of
-    its sound speed (gas entering through an outflow; 0 in a correct use);
+    its sound speed (gas entering through an outflow; 0 in a correct use); misuse_edge_stages_by_tag: the same four
+    counts per boundary tag, {count name: {tag: edge-stages}} (tags with none left out; the totals are the fields above);
     boundary_impulse_per_depth (B, 2) N s/m: the momentum the gas passed out through each boundary tag of
     ``boundary_tags`` (B,) over the run, per metre of depth (on a slip wall the time integral of the pressure force
     on it). Arrays are read-only.
@@ -240,6 +243,7 @@ class CompressibleFlow2DResult(ResultSurface):
     clipped_inflow_edge_stages: int
     ignored_outflow_pressure_edge_stages: int
     outflow_backflow_edge_stages: int
+    misuse_edge_stages_by_tag: Mapping
 
     coordinate_system = "cartesian"
     BASIS = "planar"
@@ -534,6 +538,12 @@ def _flux(states_l, states_r, n, g, use_hlle):
     return np.stack([f[:, 0], fx, fy, f[:, 3]], axis=1)
 
 
+def _count(by_tag, name, tag, n):
+    """Add n edge-stages of the misuse count ``name`` to boundary tag ``tag``."""
+    if n:
+        by_tag[name][tag] = by_tag[name].get(tag, 0) + n
+
+
 class _Boundary:
     """Ghost primitive states for the one-sided boundary faces."""
 
@@ -555,6 +565,7 @@ class _Boundary:
         self.clipped_inflow = 0
         self.ignored_outflow_pressure = {}
         self.outflow_backflow = 0
+        self.by_tag = {name: {} for name in _MISUSE_COUNTS}
         self.extrapolated = np.zeros(len(geo.b_tag), dtype=bool)
         for idx, cond, _tag in self.groups:
             if isinstance(cond, SupersonicOutflow):
@@ -599,11 +610,15 @@ class _Boundary:
                 if count:
                     self.ignored_outflow_pressure[tag] = self.ignored_outflow_pressure.get(tag, 0) + \
                         int(ignored.sum())
-                    self.outflow_backflow += int(np.sum(un < -_ENTERING * c))
+                    backflow = int(np.sum(un < -_ENTERING * c))
+                    self.outflow_backflow += backflow
+                    _count(self.by_tag, "outflow_backflow_edge_stages", tag, backflow)
+                    _count(self.by_tag, "ignored_outflow_pressure_edge_stages", tag, int(ignored.sum()))
             elif isinstance(cond, SubsonicInflow):
                 ghost[idx], clipped = _subsonic_inflow_ghost(q, nn, cond, g, self.R)
                 if count:
                     self.clipped_inflow += int(clipped)
+                    _count(self.by_tag, "clipped_inflow_edge_stages", tag, int(clipped))
         return ghost
 
 
@@ -710,6 +725,10 @@ class _Scheme:
             inward = -(w[cells, 1] * geo.b_n[ext, 0] + w[cells, 2] * geo.b_n[ext, 1])
             entering = inward > _ENTERING * np.sqrt(g * w[cells, 3] / w[cells, 0])
             self.extrapolated_inflow += int(entering.sum())
+            if entering.any():
+                tags, counts = np.unique(geo.b_tag[ext][entering], return_counts=True)
+                for k, n in zip(tags, counts):
+                    _count(self.bnd.by_tag, "extrapolated_inflow_edge_stages", geo.tags[k], int(n))
         if self.hlle_only:
             use_f, use_b = np.ones(len(wl), dtype=bool), np.ones(len(wb), dtype=bool)
         elif self.carbuncle:
@@ -900,4 +919,7 @@ def solve_compressible_flow_2d(mesh, *, gas=None, initial_mass_density, initial_
                                     extrapolated_inflow_edge_stages=scheme.extrapolated_inflow,
                                     clipped_inflow_edge_stages=boundary.clipped_inflow,
                                     ignored_outflow_pressure_edge_stages=sum(boundary.ignored_outflow_pressure.values()),
-                                    outflow_backflow_edge_stages=boundary.outflow_backflow)
+                                    outflow_backflow_edge_stages=boundary.outflow_backflow,
+                                    misuse_edge_stages_by_tag=MappingProxyType(
+                                        {name: MappingProxyType(dict(sorted(counts.items())))
+                                         for name, counts in boundary.by_tag.items()}))
