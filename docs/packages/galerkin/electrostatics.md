@@ -103,7 +103,8 @@ permittivity ratio has: with it, `element_order=2` refused a valid plate capacit
 on either conductor, for both orders, in the plane and axisymmetric. Against extended-precision references the
 error stays below `2e-12` up to a ratio of `1e8`. From `1e10` to `1e12` accepted answers were off by up to
 `1e-10`, and at `1e12` 23 of 165 problems were still refused. The boundary term of
-`open_boundary` does not vanish on constants and is still a product.
+`open_boundary` does not vanish on constants and is still a product. With `element_order=2` a gap that is not aligned with
+the axes and thinner than about 1e-8 of the element length gives charges up to 1.2e-9 off.
 
 `capacitance_matrix(mesh, *, relative_permittivity, conductors, ground, coordinate_system="cartesian")` returns the Maxwell
 capacitance matrix in F/m (a `capacitance_per_depth`) of the conductors `{name: node ids}` in their dictionary
