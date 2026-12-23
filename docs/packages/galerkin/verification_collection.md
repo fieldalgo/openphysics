@@ -46,6 +46,10 @@ python examples/galerkin/verification_radiating_bar.py
 | Structure | [NAFEMS test 5R: random vibration of a deep beam](#nafems-test-5r-random-vibration-of-a-deep-beam) (this page) | [`verification_random_beam.py`](../../../examples/galerkin/verification_random_beam.py) |
 | Structure | [Biggs' beam under a response spectrum](#biggs-beam-under-a-response-spectrum) (this page) | [`verification_spectrum_beam.py`](../../../examples/galerkin/verification_spectrum_beam.py) |
 | Structure | [Boron fibres in aluminium: effective constants](#boron-fibres-in-aluminium-effective-constants) (this page) | [`verification_fibre_composite.py`](../../../examples/galerkin/verification_fibre_composite.py) |
+| Structure | [Critical speed of a spinning disc](#critical-speed-of-a-spinning-disc) (this page) | [`verification_spinning_disc.py`](../../../examples/galerkin/verification_spinning_disc.py) |
+| Structure | [Buckling of a laminated panel with a hole](#buckling-of-a-laminated-panel-with-a-hole) (this page) | [`verification_panel_with_hole.py`](../../../examples/galerkin/verification_panel_with_hole.py) |
+| Structure | [Buckling of a long cylinder under axial compression](#buckling-of-a-long-cylinder-under-axial-compression) (this page) | [`verification_long_cylinder_buckling.py`](../../../examples/galerkin/verification_long_cylinder_buckling.py) |
+| Structure | [Peeling of a 3D double cantilever beam](#peeling-of-a-3d-double-cantilever-beam) (this page) | [`verification_cohesive_beam.py`](../../../examples/galerkin/verification_cohesive_beam.py) |
 | Structure | [NAFEMS LE1: elliptic membrane](public_benchmarks.md) | — |
 | Structure | [NAFEMS LE10: thick plate](public_benchmarks.md) | — |
 | Structure | [Measured warpage of a silicon strip with copper](public_benchmarks.md) | — |
@@ -53,6 +57,7 @@ python examples/galerkin/verification_radiating_bar.py
 | Heat | [NAFEMS T3: a bar with an oscillating end temperature](#nafems-t3-a-bar-with-an-oscillating-end-temperature) (this page) | [`verification_transient_bar.py`](../../../examples/galerkin/verification_transient_bar.py) |
 | Heat | [NAFEMS axisymmetric transient: a cylinder heated at its surface](#nafems-axisymmetric-transient-a-cylinder-heated-at-its-surface) (this page) | [`verification_cylinder_heating.py`](../../../examples/galerkin/verification_cylinder_heating.py) |
 | Heat | [NAFEMS axisymmetric steady: an annulus with a heated band](#nafems-axisymmetric-steady-an-annulus-with-a-heated-band) (this page) | [`verification_heated_annulus.py`](../../../examples/galerkin/verification_heated_annulus.py) |
+| Heat | [Moisture uptake of a plate](#moisture-uptake-of-a-plate) (this page) | [`verification_moisture_plate.py`](../../../examples/galerkin/verification_moisture_plate.py) |
 | Heat | [NAFEMS T4: conduction with convection](public_benchmarks.md) | — |
 | Flow | [A skewed lid-driven cavity](#a-skewed-lid-driven-cavity) (this page) | [`verification_skewed_cavity.py`](../../../examples/galerkin/verification_skewed_cavity.py) |
 | Flow | [A triangular lid-driven cavity](#a-triangular-lid-driven-cavity) (this page) | [`verification_triangular_cavity.py`](../../../examples/galerkin/verification_triangular_cavity.py) |
@@ -75,6 +80,8 @@ python examples/galerkin/verification_radiating_bar.py
 | Coupled | [Buoyant air in a square cavity](#buoyant-air-in-a-square-cavity) (this page) | [`verification_natural_convection.py`](../../../examples/galerkin/verification_natural_convection.py) |
 | Coupled | [A thermoelectric cooler and generator](#a-thermoelectric-cooler-and-generator) (this page) | [`verification_thermoelectric_couple.py`](../../../examples/galerkin/verification_thermoelectric_couple.py) |
 | Coupled | [A thermoelectric leg between copper electrodes](#a-thermoelectric-leg-between-copper-electrodes) (this page) | [`verification_thermoelectric_leg.py`](../../../examples/galerkin/verification_thermoelectric_leg.py) |
+| Coupled | [A thermoelectric generator with temperature-dependent properties](#a-thermoelectric-generator-with-temperature-dependent-properties) (this page) | [`verification_thermoelectric_generator.py`](../../../examples/galerkin/verification_thermoelectric_generator.py) |
+| Coupled | [Supercooling of a Peltier couple by a current pulse](#supercooling-of-a-peltier-couple-by-a-current-pulse) (this page) | [`verification_peltier_pulse.py`](../../../examples/galerkin/verification_peltier_pulse.py) |
 | Coupled | [Timoshenko bimetal strip](public_benchmarks.md) | — |
 | Coupled | [NAFEMS LE11: thermal stress in a solid](public_benchmarks.md) | — |
 | Optics | [Focal length of a Cooke triplet](#focal-length-of-a-cooke-triplet) (this page) | [`verification_cooke_triplet.py`](../../../examples/galerkin/verification_cooke_triplet.py) |
@@ -609,6 +616,90 @@ A square array of boron fibres (379.3 GPa, ν = 0.1) fills 47 % of an aluminium 
 The authors quoted in that table differ by up to 15 % in the shear moduli, so an agreement below 1 % says that the models are the same, not that a real composite is known that well. The test runs 16 and 32
 cells and allows 3 %.
 
+### Critical speed of a spinning disc
+
+A steel disc, 24 in across and 0.12 in thick, is clamped on a hub of 6 in and spins. A load that stands still in space excites the mode with two nodal diameters when its frequency on the disc is twice the speed.
+**Compared with Dugdale (1966), quoted by the Ansys Verification Manual 2026 R1, VM301.** One quadratic tetrahedron lies through the thickness.
+
+| Cells along the radius × around | Critical speed, rpm | Difference from 2650 rpm |
+|---|---|---|
+| 4 × 24 | 3296.8 | +24.4 % |
+| 8 × 48 | 2756.9 | +4.0 % |
+| 16 × 96 | 2653.8 | +0.14 % |
+
+| Criterion, fixed before the run | Measured on 16 × 96 | Verdict |
+|---|---|---|
+| K1-a: within 1.5 % | 0.14 % | met |
+| K1-b: the change falls at every refinement | 540, then 103 rpm | met |
+
+A thin disc needs a fine mesh in its plane: tetrahedra much wider than thick are too stiff. The last change is still 4 %, so the small difference on the finest mesh is partly luck; the manual's own models give 2631 rpm (shell) and
+2673 rpm (solid). This speed is not one of `critical_speeds_3d`, where the frequency on the disc is zero. The full ladder takes about three minutes. The test runs 8 × 48 cells and allows 5 %.
+
+### Buckling of a laminated panel with a hole
+
+A graphite-epoxy panel of 16 plies (radius 15 in, 14 in long) with a hole of 2 in is shortened between its ends. **Compared with the shell elements S9R5 of the Abaqus Example Problems Guide 2016, 1.2.2; both that model and
+Stanley's (1985) are computed values.** The membrane forces of the shortened panel are given to the buckling solution.
+
+| Quantity | S9R5 | Stanley | 4 rings of cells | 8 | 16 | Difference from S9R5 | 32, *post hoc* |
+|---|---|---|---|---|---|---|---|
+| force at 0.803 mm, kN | 100.2 | 100 | 90.17 | 98.09 | 99.87 | −0.33 % | 100.15 |
+| first load, kN | 113.4 | 107.0 | 85.88 | 101.55 | 108.26 | −4.54 % | 109.97 |
+| second load, kN | 117.6 | 109.6 | 87.52 | 104.23 | 111.00 | −5.61 % | 112.46 |
+| third load, kN | 120.3 | 116.2 | 92.75 | 108.02 | 115.32 | −4.14 % | 117.34 |
+
+| Criterion, fixed before the run | Measured on 16 rings | Verdict |
+|---|---|---|
+| L1-a: force within 1.5 % | 0.33 % | met |
+| L1-b: first load within 5 % of S9R5 | 4.54 % | met |
+| L1-c: second and third load within 5 % of S9R5 | 5.61 % and 4.14 % | **registered, not met** |
+| L1-d: the change of the first load falls at every refinement | 15.7, then 6.7 kN | met |
+
+The loads rise with the mesh, and 16 rings are not yet enough. On 32 rings, solved afterwards, the second load is 4.4 % below S9R5. On that mesh all our loads lie between the two published sets, which differ from each other by up to 7 %. Two choices of
+ours matter. The end that moves is held while the panel buckles, although the reference lets it move as a whole; this can only raise the loads. The plies' angles count from the hoop direction, as Abaqus takes them when its input names no
+direction; counted from the axis, the first load on 16 rings is 105.9 kN. The test runs 8 rings and allows 13 %.
+
+### Buckling of a long cylinder under axial compression
+
+A steel cylinder (20.32 m long, radius 2.54 m, wall 6.35 mm) is pressed along its axis. **Compared with the table of Timoshenko and Gere (1961) in the Abaqus Benchmarks Guide 2016, 1.2.3:** 0.281 GPa, with four waves around and one half-wave
+along. The next value for this model is 0.305 GPa. A quarter of the circumference and half of the length are solved.
+
+| Cells around the quarter | Critical stress, GPa | Difference from 0.281 GPa | Mode |
+|---|---|---|---|
+| 16 | 0.2775 | −1.23 % | (4, 1) |
+| 32 | 0.2799 | −0.40 % | (4, 1) |
+| 64 | 0.2805 | −0.17 % | (4, 1) |
+
+| Criterion, fixed before the run | Measured with 64 cells | Verdict |
+|---|---|---|
+| C1-a: within 2 % | 0.17 % | met |
+| C1-b: four waves around, one half-wave along | the same | met |
+| C1-c: the change falls at every refinement | 0.0023, then 0.0006 GPa | met |
+
+This is the load of the perfect cylinder. A real one can fail far below it. A sector whose symmetry planes are oblique cannot be held, so a quarter is the smallest model. The full ladder takes about half an hour and 5.5 GB, nearly all of it on 64 cells; `--quick` takes two minutes.
+The test runs 16 cells and allows 3 %.
+
+### Peeling of a 3D double cantilever beam
+
+Two arms (20 mm long, 6 mm wide, 1.95 mm thick, E = 100 MPa, ν = 0) are bonded except for 5 mm and pulled apart. **Compared with Code_Aster, validation manual V6.04.199 (SSNV199), models E and F. These are another program's
+solutions, not measurements.** The table gives the force on an arm in N.
+
+| Opening of an arm, mm | Code_Aster | Elements of 1 mm | 0.5 mm | Difference | 1/3 mm, *post hoc* |
+|---|---|---|---|---|---|
+| 5.008 (E) | 6.7885 | 6.6449 | 6.7903 | +0.03 % | 6.8029 |
+| 6.973 (E) | 5.7577 | 5.9404 | 5.6997 | −1.01 % | 5.7381 |
+| 9.126 (E) | 4.9328 | 4.9930 | 5.0045 | +1.45 % | 5.0182 |
+| 4.851 (F) | 6.8909 | 6.7901 | 6.9248 | +0.49 % | 6.9096 |
+| 6.746 (F) | 5.8339 | 5.8799 | 5.8361 | +0.04 % | 5.8404 |
+| 8.928 (F) | 5.0648 | 5.0494 | 5.0557 | −0.18 % | 5.0700 |
+
+| Criterion, fixed before the run | Measured | Verdict |
+|---|---|---|
+| I1-a: within 3 % at the first two openings of each model, 4 % at the third | 1.01 % and 1.45 % at most, 0.5 mm | met |
+| I1-b: the two meshes differ by less than 1 % | 4.2 % at most | **registered, not met** |
+
+Elements of 1 mm are too long for this interface: the force rises and falls a little each time the crack passes a row of elements. Between 0.5 and 1/3 mm, solved afterwards, the largest change is 0.7 %. The manual says that half a beam needs half the
+fracture energy, but its input gives the half model the full 0.9 N/mm; the whole interface therefore has 1.8 N/mm here. The test runs elements of 1 mm and allows 4 %.
+
 ## Heat
 
 ### NAFEMS T2: a bar that radiates from its end
@@ -695,6 +786,25 @@ Conduction".**
 | T4-b: the change falls with the mesh size | 0.094, then 0.024 K | met |
 
 The test runs the full case.
+
+### Moisture uptake of a plate
+
+A plate 4 mm thick (D = 10⁻¹² m²/s) takes up moisture through both faces. **Compared with Crank, The Mathematics of Diffusion (1975), eq. 4.17 and 4.18, as evaluated by the Ansys Verification Manual 2026 R1, VM150.** `solve_transient_moisture_3d` solves the same equation as heat conduction.
+
+| Cells through the thickness, time steps | Concentration half-way to the middle, kg/m³ | Share of the final uptake |
+|---|---|---|
+| 8, 40 | 0.170953 | 0.86413 |
+| 16, 160 | 0.171026 | 0.86315 |
+| 32, 640 | 0.171046 | 0.86291 |
+| published | 0.17105 | 0.8628 |
+
+| Criterion, fixed before the run | Measured on the finest | Verdict |
+|---|---|---|
+| W1-a: concentration within 0.5 % | 0.003 % | met |
+| W1-b: share of the final uptake within 0.5 % | 0.013 % | met |
+| W1-c: the change falls at every refinement | yes | met |
+
+The manual prints a mass, 0.17257·10⁻⁵ kg. That is the share above times the whole final content; the uptake itself starts from the initial 0.01 kg/m³ and is 5 % smaller. We compare the share. The test runs the first two meshes with the bounds of the criteria.
 
 ## Flow
 
@@ -1155,6 +1265,46 @@ this difference adds to the voltage. **Compared with the voltage of about 49.1 m
 | T6-b: the change falls at every refinement | 2.6·10⁻⁵, then 1.8·10⁻⁶ mV | met |
 
 The document does not list the copper's conductivities; we took 400 W/(m K) and 5.998·10⁷ S/m, which hardly matter. The test runs 8 and 16 cells and allows 1 %.
+
+### A thermoelectric generator with temperature-dependent properties
+
+The generator above, now with resistivity, conductivity and Seebeck coefficient tabulated at 14 temperatures. **Compared with table 2.9 of the Ansys Coupled-Field Guide 2026 R1. That is another program's solution, not a measurement;** the
+properties are those of Angrist (1976), appendix C, as printed in the guide's listing.
+
+| Quantity | Ansys | 4 cells along a leg | 8 | 16 | Difference |
+|---|---|---|---|---|---|
+| heat input | 11.07 W | 11.110 | 11.097 | 11.093 | +0.21 % |
+| current | 16.37 A | 16.411 | 16.389 | 16.382 | +0.08 % |
+| power | 1.05 W | 1.0558 | 1.0529 | 1.0521 | +0.20 % |
+| efficiency | 9.49 % | 9.503 | 9.488 | 9.484 | −0.07 % |
+
+| Criterion, fixed before the run | Measured with 16 cells | Verdict |
+|---|---|---|
+| G1-a: heat, current and efficiency within 1 %, power within 1.5 % | 0.21 % at most | met |
+| G1-b: the change falls at every refinement | yes | met |
+
+With constant properties at the mean temperature the same generator gives 13.03 W and 1.43 W (above): the change of the properties costs a quarter of the power. The test runs 8 cells with the bounds of the criteria.
+
+### Supercooling of a Peltier couple by a current pulse
+
+Two bismuth telluride legs, 5.8 mm long, hold a copper foil cold with 0.675 A. For 4 s the current is 2.5 times larger: the foil first gets colder than any steady current can hold it, then the Joule heat arrives. **Compared with the
+measurement of Snyder et al. (2002), as printed in the listing of the Ansys Coupled-Field Guide 2026 R1, 2.2.5.** The paper itself was not read.
+
+| Quantity | Measured | 8 cells, 0.1 s | 16, 0.05 s | 32, 0.025 s | Difference |
+|---|---|---|---|---|---|
+| steady, °C | −63 | −63.40 | −63.38 | −63.37 | −0.4 K |
+| lowest, °C | −72 | −71.74 | −72.05 | −72.17 | −0.2 K |
+| time of the lowest after the start, s | 1 | 0.90 | 0.90 | 0.875 | −0.125 s |
+| highest, °C | −41 | −40.88 | −40.67 | −40.57 | +0.4 K |
+
+| Criterion, fixed before the run | Measured on the finest | Verdict |
+|---|---|---|
+| G2-a: steady within 2 K | 0.4 K | met |
+| G2-b: lowest within 3 K, between 0.5 and 1.5 s | 0.2 K, 0.875 s | met |
+| G2-c: highest within 5 K | 0.4 K | met |
+| G2-d: the change of the lowest temperature falls | 0.31, then 0.12 K | met |
+
+The guide adjusted the Seebeck coefficient so that the steady temperature fits, so the first row checks only the set-up. The pulse was not fitted. The measured numbers are whole degrees at whole seconds. The test runs the first two meshes with the bounds of the criteria.
 
 ## Optics
 
