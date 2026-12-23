@@ -41,6 +41,8 @@ BROKEN = 1e-4, 1e-3, 1e2
 #: a single tooth can let the load snap back and recover; it has dropped for good when it stays low for this many steps
 #: times the number of teeth
 PATIENCE = 10
+#: largest error of the energy balance, over the largest energy so far, that a step may have
+BALANCE = 1e-6
 #: relative width within which load factors count as equal, so that symmetric facets lose their teeth together
 TIE_TOLERANCE = 1e-9
 _STRENGTHS = ("longitudinal_tensile_strength", "longitudinal_compressive_strength", "transverse_tensile_strength",
@@ -95,8 +97,9 @@ class CrackBandFailure(ResultSurface):
     plies) are the lost fractions of stiffness at the end, 0 to 1.
 
     ``ultimate_load_factor`` is that of the largest load carried, None unless the path passed it. ``end`` is
-    "load_drop", "collapse" (only the residual stiffness is left), "step_limit" or "no_failure" (no further damage at
-    any load factor). ``lowered_facets`` counts the
+    "load_drop", "collapse" (only the residual stiffness is left), "energy_balance" (the next step's balance was worse
+    than 1e-6, so it was dropped), "step_limit" or "no_failure" (no further damage at any load factor); ``end_reason``
+    says so in words, with the numbers. Every step given has passed the balance. ``lowered_facets`` counts the
     facets whose strength was lowered because they are too large (``oversized_facets="lower_strength"``), and
     ``size_ratio`` (plies, 5) is the largest facet's extent across a crack over 2 E G / X^2 with the strengths given,
     for fibre tension and compression, matrix tension and compression, and shear; above 1 a facet is too large."""
@@ -122,6 +125,7 @@ class CrackBandFailure(ResultSurface):
     first_ply_load_factor: float
     ultimate_load_factor: float | None
     end: str
+    end_reason: str
     lowered_facets: int
     size_ratio: np.ndarray
 
@@ -371,7 +375,8 @@ def solve_crack_band_shell(mesh, *, layers, strengths, fracture_energies, tooth_
 
     x, free, _ = state(0.0)
     intact, furthest = secant(), 0.0
-    level, work, dissipated, released, start, end = 0.0, 0.0, 0.0, 0.0, free, "no_failure"
+    level, work, dissipated, released, start = 0.0, 0.0, 0.0, 0.0, free
+    end, reason, largest = "no_failure", "no ply reaches its strength at any load factor", 0.0
     rows, events, peak, at_peak, first = [], [], -np.inf, None, np.inf
     patience = PATIENCE * int(tooth_count)
     force_before = state(0.0)[2]
@@ -395,14 +400,22 @@ def solve_crack_band_shell(mesh, *, layers, strengths, fracture_energies, tooth_
         left = secant() / intact if rows else 1.0
         if left < BROKEN[0] or left < BROKEN[1] and lowest > BROKEN[2] * furthest:
             end = "collapse"                                          # what is left is the residual stiffness
+            reason = f"the stiffness fell to {left:.2g} of the intact one: only the residual stiffness is left"
             break
-        furthest = max(furthest, lowest)
         moved, energy_now, carried = state(lowest)
         # the loads move the shell from the last step's end to this load factor
         if loaded:
             work += 0.5 * (level + lowest) * float(shell.load @ (moved - x))
         else:
             work += 0.5 * (force_before + carried) * (lowest - level)
+        largest = max(largest, abs(work), abs(energy_now - start), released)
+        error = abs(work - (energy_now - start) - released)
+        if error > BALANCE * largest:
+            end = "energy_balance"
+            reason = (f"at load factor {lowest:.6g} the work, the strain energy and the released energy disagree by "
+                      f"{error / largest:.1e} of the largest of them (limit {BALANCE:g}); that step was dropped")
+            break
+        furthest = max(furthest, lowest)
         level, x = lowest, moved
         if carried > peak:
             peak, at_peak = carried, level
@@ -411,9 +424,11 @@ def solve_crack_band_shell(mesh, *, layers, strengths, fracture_energies, tooth_
                      dissipated, released])
         if len(rows) > patience and peak > 0 and max(row[1] for row in rows[-patience:]) < ratio * peak:
             end = "load_drop"
+            reason = f"the load stayed below {ratio:g} of its maximum for {patience} steps"
             break
         if len(rows) == step_limit:
             end = "step_limit"
+            reason = f"step_limit = {step_limit} was reached"
             break
         facet, ply, family = np.nonzero(factor <= max(level * (1.0 + max(window, TIE_TOLERANCE)), 0.0))
         kind = mode[facet, ply, family]
@@ -452,8 +467,8 @@ def solve_crack_band_shell(mesh, *, layers, strengths, fracture_energies, tooth_
     path = np.array(rows, dtype=float).reshape(-1, 7)
     step, facet, ply, kind = (np.concatenate(v) if events else np.empty(0, dtype=int)
                               for v in (zip(*events) if events else ((),) * 4))
-    passed = len(rows) > 0 and rows[-1][1] < peak and end != "step_limit"
+    passed = len(rows) > 0 and rows[-1][1] < peak and end not in ("step_limit", "energy_balance")
     return CrackBandFailure(
         path[:, 0], path[:, 1] / (intact if driven else 1.0), *path[:, 2:].T, step, facet, ply,
         np.array(MODES)[kind.astype(int)], 1.0 - stiffness[..., 0], 1.0 - stiffness[..., 1], first,
-        at_peak if passed else None, end, lowered, size)
+        at_peak if passed else None, end, reason, lowered, size)
