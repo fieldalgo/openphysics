@@ -30,9 +30,12 @@ export const warningsAmong=diagnostics=>(Array.isArray(diagnostics)?diagnostics:
 /** One line per warning: the code, the place, the sentence, the document's reason to accept it. */
 export function warningLines(list,language=chosenLanguage()){
  const W=STRINGS[language];
- return (list??[]).map(w=>{
-  const korean=language==='ko'&&Object.hasOwn(KOREAN,w.code)?`${KOREAN[w.code]} `:'';
-  return `${w.code}${w.path?` ${fill(W.at,{path:w.path})}`:''}: ${korean}${w.message}${w.acknowledged?` (${fill(W.accepted,{reason:w.acknowledged})})`:''}`;});
+ return (list??[]).map(w=>`${w.code}${w.path?` ${fill(W.at,{path:w.path})}`:''}: ${warningSentence(w,language)}`);
+}
+/** A warning's sentence without its code and place: a page that links the place writes those itself. */
+export function warningSentence(w,language=chosenLanguage()){
+ const korean=language==='ko'&&Object.hasOwn(KOREAN,w.code)?`${KOREAN[w.code]} `:'';
+ return `${korean}${w.message}${w.acknowledged?` (${fill(STRINGS[language].accepted,{reason:w.acknowledged})})`:''}`;
 }
 /** The section a page puts above its result, '' without a warning. Every text is escaped. */
 export function warningsHtml(list,language=chosenLanguage()){
