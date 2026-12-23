@@ -4689,6 +4689,7 @@
   "pressure_head": "pressure_head",
   "pressure_transfer_ratio": "pressure_transfer_ratio",
   "prestress_displacement": "prestress_displacement",
+  "probe_cut_steps": "probe_cut_steps",
   "process_zone_length": "process_zone_length",
   "propagation_constant": "propagation_constant",
   "propagation_loss": "propagation_loss",
