@@ -7,7 +7,8 @@ neighbour across each face and the exterior faces. ``advance`` carries points al
 the tetrahedron holding the point, barycentric coordinate i is ``a_i + s b_i`` along the segment
 ``x + s d`` (0 <= s <= 1), so the segment leaves through the face whose coordinate reaches 0 first. ``a_i``
 is always taken at the segment's start, so nothing accumulates over the faces crossed. An exterior face
-ends the segment: that is a wall. Faces between regions are crossed like any other.
+ends the segment: that is a wall. Faces between regions are crossed like any other, unless the caller names them
+as ``barriers``; then they end the segment too, on the near side.
 
 Points are found first by ``galerkin.coupling.transfer3d.SourceIndex`` (a grid of bounding boxes). A
 segment that crosses more faces than the mesh has tetrahedra plus 10 (rounding can circle an edge the
@@ -22,12 +23,15 @@ from __future__ import annotations
 import numpy as np
 
 from .coupling.transfer3d import SourceIndex
+from .core.checks import one_of
 from .mesh3d import OUTWARD_FACES, Mesh3D
 
 #: a barycentric coordinate that falls by less than this over the whole segment does not leave through its face
 GRAZING = 1e-13
 
-ARRIVED, WALL, LOST = 0, 1, 2
+ARRIVED, WALL, LOST, BARRIER = 0, 1, 2, 3
+#: what an exterior face does to what reaches it
+WALLS = ("escape", "stop", "reflect")
 
 
 def dot(a, b):
@@ -40,10 +44,11 @@ class MeshWalk:
 
     ``neighbour`` (T, 4): the tetrahedron across the face opposite each local vertex, or ``-1 - f`` for
     exterior face ``f``. ``wall_faces`` (F, 3) outward wound, ``wall_owner`` (F,), ``wall_normal`` (F, 3)
-    outward unit normals.
+    outward unit normals. ``barriers`` (T, 4): the faces, seen from their tetrahedron, that end a segment
+    although a tetrahedron lies behind them.
     """
 
-    def __init__(self, mesh: Mesh3D):
+    def __init__(self, mesh: Mesh3D, barriers=None):
         self.mesh = mesh
         self.index = SourceIndex(mesh)
         nodes, tets = mesh.nodes, mesh.tets
@@ -71,10 +76,16 @@ class MeshWalk:
         outward = -self.gradient[self.wall_owner, slots % 4]
         self.wall_normal = outward / np.sqrt(dot(outward, outward))[:, None]
         self.crossing_limit = count + 10
+        self.barriers = barriers
 
     def locate(self, points):
         """The tetrahedron holding each point, -1 outside the mesh."""
         return self.index.locate(points).tet
+
+    def face_normal(self, slot):
+        """The unit normals (S, 3) of faces ``4 t + i``, pointing out of tetrahedron t."""
+        outward = -self.gradient[slot // 4, slot % 4]
+        return outward / np.sqrt(dot(outward, outward))[:, None]
 
     def barycentric(self, tet, points):
         """The four barycentric coordinates (P, 4) of each point in its tetrahedron."""
@@ -90,9 +101,9 @@ class MeshWalk:
     def advance(self, tet, points, displacement):
         """Carry points in tetrahedra ``tet`` (P,) along ``displacement`` (P, 3).
 
-        Returns (state, tet, fraction, wall): ``state`` ARRIVED, WALL or LOST; the tetrahedron reached;
-        the fraction of the displacement covered (1 unless a wall was met; for a lost point, how far it was
-        followed); and the exterior face met, or -1.
+        Returns (state, tet, fraction, wall): ``state`` ARRIVED, WALL, BARRIER or LOST; the tetrahedron
+        reached; the fraction of the displacement covered (1 unless a face ended it; for a lost point, how far
+        it was followed); and the exterior face met, the slot ``4 t + i`` of the barrier met, or -1.
         """
         count = len(points)
         state = np.full(count, ARRIVED)
@@ -119,27 +130,67 @@ class MeshWalk:
             out = onward < 0
             state[moving[out]] = WALL
             wall[moving[out]] = -1 - onward[out]
-            active = moving[~out]
-            tet[active] = onward[~out]
+            if self.barriers is None:
+                active = moving[~out]
+                tet[active] = onward[~out]
+            else:
+                held = ~out & self.barriers[tet[moving], face]
+                state[moving[held]] = BARRIER
+                wall[moving[held]] = 4 * tet[moving[held]] + face[held]
+                active = moving[~out & ~held]
+                tet[active] = onward[~out & ~held]
         for i in active:                                            # not settled by walking
             state[i], tet[i], fraction[i], wall[i] = self._settle(tet[i], points[i], displacement[i], fraction[i])
         return state, tet, fraction, wall
 
     def _settle(self, tet, point, displacement, fraction):
-        """One segment the walk could not finish: every exterior face, then the end point."""
-        corner = self.mesh.nodes[self.wall_faces]
+        """One segment the walk could not finish: every exterior face and barrier, then the end point."""
+        slots = np.zeros(0, dtype=np.int64) if self.barriers is None else np.flatnonzero(self.barriers)
+        t, i = slots // 4, slots % 4
+        corner = self.mesh.nodes[np.concatenate([self.wall_faces, self.mesh.tets[t[:, None], OUTWARD_FACES[i]]])]
+        owner = np.concatenate([self.wall_owner, t])
+        normal = np.concatenate([self.wall_normal, self.face_normal(slots)])
         a, e1, e2 = corner[:, 0], corner[:, 1] - corner[:, 0], corner[:, 2] - corner[:, 0]
-        towards = dot(self.wall_normal, displacement[None])
+        towards = dot(normal, displacement[None])
         with np.errstate(divide="ignore", invalid="ignore"):
-            s = dot(self.wall_normal, a - point) / towards
+            s = dot(normal, a - point) / towards
             r = point + s[:, None] * displacement - a
             d11, d12, d22 = dot(e1, e1), dot(e1, e2), dot(e2, e2)
             r1, r2 = dot(r, e1), dot(r, e2)
             det = d11 * d22 - d12 * d12
             u, v = (d22 * r1 - d12 * r2) / det, (d11 * r2 - d12 * r1) / det
             hit = (towards > 0) & (s >= 0) & (s <= 1) & (u >= -1e-12) & (v >= -1e-12) & (u + v <= 1 + 1e-12)
+        walls = len(self.wall_faces)
+        hit[walls:] &= (s[walls:] > 1e-12) | (t == tet)             # not the barrier the segment starts from
         if hit.any():
             f = int(np.flatnonzero(hit)[np.argmin(s[hit])])
-            return WALL, self.wall_owner[f], s[f], f
+            return (WALL, owner[f], s[f], f) if f < walls else (BARRIER, owner[f], s[f], slots[f - walls])
         end = int(self.locate((point + displacement)[None])[0])
         return (ARRIVED, end, 1.0, -1) if end >= 0 else (LOST, tet, fraction, -1)
+
+
+def wall_table(walk, wall_actions, default_wall_action):
+    """The tag ("" for none) and the action (index into ``WALLS``) of every exterior face of a ``MeshWalk``, from the
+    ``wall_actions`` and ``default_wall_action`` arguments of the public tracers."""
+    mesh = walk.mesh
+    one_of(default_wall_action, WALLS, "default_wall_action")
+    actions = {} if wall_actions is None else wall_actions
+    if not isinstance(actions, dict):
+        raise TypeError("wall_actions must map boundary tags to 'escape', 'stop' or 'reflect'")
+    unknown = [tag for tag in actions if tag not in mesh.tagged_faces]
+    if unknown:
+        raise ValueError(f"wall_actions names unknown face tag(s) {unknown}; this mesh has "
+                         f"{sorted(mesh.tagged_faces)}")
+
+    def key(faces):
+        return [tuple(row) for row in np.sort(np.asarray(faces, dtype=np.int64), axis=1).tolist()]
+    place = {k: i for i, k in enumerate(key(walk.wall_faces))}
+    tags = np.full(len(place), "", dtype=object)
+    codes = np.full(len(place), WALLS.index(default_wall_action))
+    for tag, faces in mesh.tagged_faces.items():
+        code = WALLS.index(one_of(actions.get(tag, default_wall_action), WALLS, f"wall_actions[{tag!r}]"))
+        for k in key(faces):
+            if k not in place:
+                raise ValueError(f"face {k} of tag {tag!r} is not an exterior face of the mesh")
+            tags[place[k]], codes[place[k]] = tag, code
+    return tags, codes
