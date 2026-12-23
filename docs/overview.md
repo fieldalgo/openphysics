@@ -26,8 +26,8 @@ mesh and slab-mode checks that tell you whether to trust them.
 ## What you can solve
 
 <!-- capability-summary:begin -->
-- **121 capabilities** in the [capability table](capabilities.md): heat, electric conduction and Joule heating, electromagnetics, structures, acoustics, piezoelectricity, fluids and chemistry, plus user-defined weak forms.
-- **93 JSON document types**, run from Python or the command line, cover 76 of them; the other 45 are Python engines only.
+- **122 capabilities** in the [capability table](capabilities.md): heat, electric conduction and Joule heating, electromagnetics, structures, acoustics, piezoelectricity, fluids and chemistry, plus user-defined weak forms.
+- **93 JSON document types**, run from Python or the command line, cover 76 of them; the other 46 are Python engines only.
 - **Studio** runs 44 of the 93 document types (31 capabilities fully), besides the studies of its CAD workspace.
 - Every row names its dimension, time behaviour and linearity and links the page with its validation.
 - **3D shapes and meshloom.** A 3D document whose component is one stack of flat slab layers (a single `layers` feature) needs no extra mesher. Every other 3D shape, including a plain box written without `layers`, needs [meshloom](packages/meshloom/overview.md), built from source: PyPI holds only an empty name reservation for it. [Examples that need it](capabilities.md#3d-shapes-that-need-meshloom).
