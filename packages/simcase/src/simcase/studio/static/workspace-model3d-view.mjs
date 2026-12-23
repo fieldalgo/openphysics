@@ -2300,6 +2300,8 @@ export function createModel3dView(ctx){
   openSession:(session,{asTitle,card:from}={})=>open(session.document,{asTitle,runs:session.runs||[],card:from,cadReplay:session.cadReplay}),
   show(){if(!inProject)return;shown=true;ctx.onShow?.();ctx.ui.page='Model';ctx.render();},
   leave(){cancelPull?.();stopJob();stopRun();shown=false;if($('run-model3d'))$('run-model3d').hidden=true;const box=$('mp-messages');if(box){box.hidden=true;box.replaceChildren();delete box.dataset.m3State;}},
+  /** What is going that leaving the page would end: 'run', 'mesh' or null. */
+  going:()=>!shown?null:heat.run||heat.starting?'run':mesh.job||mesh.starting?'mesh':null,
   close(){++request;cadPanel.reset();cadDrafts.clear();cadResult=null;cadMessage='';cadCode=null;cadRefused=null;checking=false;cancelPull?.();sketch=null;pullMode=false;stopJob();stopRun();card=null;heat.records=[];heat.live=[];heat.liveValues=new Map();mesh.view=null;mesh.status=null;shown=false;inProject=false;doc=null;history=null;check=null;refused=null;lastGood=null;},
   renderPage,
   canUndo:()=>!!history?.canUndo,canRedo:()=>!!history?.canRedo,

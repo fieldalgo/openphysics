@@ -484,10 +484,16 @@ function leaveText(target,model=false){
  if(model==='multiphysics')return multiView.inProject()?leaveConfirmText({from:'multiphysics',runs:multiView.projectUnsavedRuns(),target}):null;
  return projectLeaveText({name:project.name,models:unsavedModels()});
 }
+/** Leaving the 3D page ends its run or mesh: while one is going, nothing that leaves the page starts, and it is said. */
+function heldBy3d(){
+ const going=m3View.going();if(!going)return false;
+ notice(going==='run'?'Wait for the 3D run to finish, or cancel it.':'Wait for the 3D mesh to finish, or cancel it.');return true;
+}
 // a model file being read after its confirmation: no second open starts until it is done
 let openingModel=false;
 function guardLeave(target,model,proceed){
  if(openingModel){notice('Wait until the model file has been opened.');return;}
+ if(model!=='model3d'&&heldBy3d())return;      // another 3D model takes the place of this one and its run
  const text=leaveText(target,model);if(!text){proceed();return;}
  // Save cannot run over an invalid input draft: then only Keep and Continue are offered
  if(['session','project'].includes(text.save?.kind)&&$('save-session').disabled)text.save=null;
@@ -564,6 +570,7 @@ function renameProject(value){
 // Switching models inside a project asks nothing (P3): a card whose model is in the project shows
 // it as it was left; the other cards add their model.
 function chooseTemplate(id){
+ if(heldBy3d())return;
  if(m3View.active())m3View.leave();
  if(magView.active())magView.leave();
  if(shellView.active())shellView.leave();
@@ -1048,6 +1055,7 @@ const DEFAULT_INPUTS=current();
 const applicationChosen=()=>state.electric!==undefined;
 function requestLoad(doc,options={}){
   if(multiView.busy()){notice('Wait for the multiphysics run to finish, or stop it under Study.');return;}
+  if(heldBy3d())return;
   if(!options.opener)options={...options,opener:document.activeElement};
   // a file opened with File › Open replaces the project (P3): the models whose runs no file holds
   // are named first, and the open question is not asked again after that question
