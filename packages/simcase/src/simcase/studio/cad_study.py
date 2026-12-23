@@ -1570,9 +1570,8 @@ def run(doc, study_id, h_mm=None, curve_tolerance_mm=None, *, jobs, reuse=True):
                 raise
             if proc.returncode:
                 failure = cad_memory.child_failure(proc.returncode, stderr, cad_limits.limit_mb())
-                if failure is not None:
-                    return failure
-                raise subprocess.CalledProcessError(proc.returncode, proc.args, stdout, stderr)
+                # stopped for memory, else the reason the child's stderr gives (its last exception line)
+                return failure if failure is not None else cad_memory.worker_refusal(stderr)
             return json.loads(stdout)
         solved = attempt(inputs, TIME_LIMIT_S)
         from . import cad_structure_p2
