@@ -162,7 +162,7 @@ def test_the_barus_spike_has_no_bound_above_a_limit():
     assert (share[-1] - share[-2]) / (height[-1] - height[-2]) < 0.05 * (share[1] - share[0]) / (height[1] - height[0])
 
 
-@pytest.mark.parametrize("nodes", [800, pytest.param(1600, marks=pytest.mark.slow)])
+@pytest.mark.parametrize("nodes", [400, pytest.param(800, marks=pytest.mark.slow), pytest.param(1600, marks=pytest.mark.slow)])
 def test_e15_barus_beyond_the_limit_gives_no_unmarked_answer(nodes):
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
@@ -171,7 +171,7 @@ def test_e15_barus_beyond_the_limit_gives_no_unmarked_answer(nodes):
         except ehl.ElastohydrodynamicConvergenceError as stopped:
             assert 'compressibility="dowson-higginson"' in str(stopped)
             return
-    assert any("spike is not resolved" in str(w.message) for w in caught)
+    assert any("pressure is not resolved" in str(w.message) for w in caught)
 
 
 def test_e15_a_resolved_spike_is_not_marked():
@@ -182,11 +182,11 @@ def test_e15_a_resolved_spike_is_not_marked():
 
 # -- published films, power law, scaling, mesh ------------------------------------------------------------------------
 
-@pytest.mark.parametrize("m, l, want, bound", [(0.1, 10, 25.156, 3e-3), (0.73, 10, 5.729, 0.01), (200, 1, 0.9554, 0.03), (200, 10, 2.832, 0.03)])
+@pytest.mark.parametrize("m, l, want, bound", [(0.1, 10, 25.156, 3e-3), (0.73, 10, 5.729, 0.01), (200, 1, 0.9554, 0.03),
+                                               pytest.param(200, 10, 2.832, 0.03, marks=pytest.mark.slow)])
 def test_e7_published_films(m, l, want, bound):
-    """Higashitani et al. (2022), Table 2. The paper does not state its material data: judged with set A; B and C show what they matter."""
-    films = {data: contact(m, l, "roelands", data=data)[1]["smallest"] for data in (SETS if m == 200 else "A")}
-    assert films["A"] == pytest.approx(want, rel=bound), films
+    """Higashitani et al. (2022), Table 2. The paper does not state its material data: judged with set A; the page gives B and C."""
+    assert contact(m, l, "roelands")[1]["smallest"] == pytest.approx(want, rel=bound)
 
 
 def test_e8_isoviscous_elastic_power_law():
@@ -259,6 +259,59 @@ def test_steel_rollers_over_the_working_range(load, speed):
     assert r.residual <= 1e-10 and r.validity["spike_step"] < 0.1
 
 
+# -- thick oils (review of 2026-12-23): the peak lies far upstream, is found there, and no step between nodes goes unreported --
+
+def largest_step(r):
+    return np.abs(np.diff(r.pressure)).max() / r.hertz_pressure
+
+
+@pytest.mark.parametrize("nodes", [400, pytest.param(800, marks=pytest.mark.slow), pytest.param(1600, marks=pytest.mark.slow)])
+def test_a_thick_oil_has_its_spike_near_the_middle(nodes):
+    r = oil(0.2, 2.4e-8, force_per_depth=1e5, wall_velocity=(5.0, 5.0), node_count=nodes)()
+    assert r.spike_pressure == r.pressure.max() and r.spike_pressure / r.hertz_pressure == pytest.approx(1.978, rel=5e-3)
+    assert r.spike_position / r.hertz_half_width == pytest.approx(0.1643, abs=5e-3)
+    assert r.validity["spike_step"] == pytest.approx(largest_step(r), rel=1e-12) and largest_step(r) < 0.1
+
+
+@pytest.mark.parametrize("share, tolerance", [(0.7, 1e-4), pytest.param(0.85, 1e-3, marks=pytest.mark.slow)])
+def test_a_thick_oil_against_the_second_solver(share, tolerance):
+    """Up to 0.87 of that oil's alpha, where the second solver stops; the exponent z stays that of the full alpha."""
+    mu, alpha, load, speed, modulus = 0.2, 2.4e-8, 1e5, 5.0, 2.1e11 / 0.91
+    full = ehl.RoelandsViscosity(dynamic_viscosity=mu, pressure_viscosity_coefficient=alpha)
+
+    class Part(ehl.RoelandsViscosity):
+        exponent = full.exponent
+
+    r = plain(force_per_depth=load, wall_velocity=(speed, speed), dynamic_viscosity=Part(dynamic_viscosity=mu, pressure_viscosity_coefficient=share * alpha))()
+    a, peak, u = r.hertz_half_width, r.hertz_pressure, 2 * mu * speed / (modulus * 0.01)
+    second = Contact(load / (modulus * 0.01 * math.sqrt(u)), alpha * modulus * u**0.25, float(r.position[0] / a), "roelands", full.exponent,
+                     1.9608e8 / peak, 5.9e8 / peak, tolerance)
+    want, film = second.report(second.solve(share)), 0.01 * math.sqrt(u)
+    compared({"smallest": r.smallest_gap / film, "central": r.central_gap / film, "outlet": r.outlet_position / a, "largest": r.pressure.max() / peak}, want)
+    assert r.spike_position / a == pytest.approx(want["x"][np.argmax(want["p"])], abs=0.01)
+
+
+@pytest.mark.parametrize("load, mu, alpha, speed, nodes", [
+    (3e5, 0.2, 2.4e-8, 5.0, 400), pytest.param(1e5, 0.04, 3.5e-8, 1.0, 300, marks=pytest.mark.slow),
+    pytest.param(3e5, 0.2, 2.4e-8, 5.0, 800, marks=pytest.mark.slow), pytest.param(1e6, 0.2, 2.4e-8, 5.0, 400, marks=pytest.mark.slow)])
+def test_contacts_that_used_to_stop_and_steps_that_were_silent(load, mu, alpha, speed, nodes):
+    call, kept = oil(mu, alpha, force_per_depth=load, wall_velocity=(speed, speed), node_count=nodes), []
+    said = messages(lambda: kept.append(call()))
+    r = kept[0]
+    assert r.residual <= 1e-10 and r.validity["spike_step"] == pytest.approx(largest_step(r), rel=1e-12)
+    assert any("pressure is not resolved" in m for m in said) == (largest_step(r) > 0.1)
+
+
+def test_rigid_cylinders_stop_with_their_own_advice():
+    with pytest.raises(ehl.ElastohydrodynamicConvergenceError, match="leave out rigid"):
+        rigid(force_per_depth=1e5, node_count=200, dynamic_viscosity=ehl.RoelandsViscosity(dynamic_viscosity=0.04, pressure_viscosity_coefficient=2.2e-8))()
+
+
+def test_a_dome_is_no_spike():
+    """The largest pressure of a thin oil is the middle of Hertz's dome, also where it is shifted downstream."""
+    assert oil(0.01, 1.5e-8, force_per_depth=1e4, wall_velocity=(0.1, 0.1))().spike_position is None
+
+
 def test_the_result_says_what_it_assumes():
     r = plain()()
     assert "smooth" in r.statement and f"{r.smallest_gap * 1e6:.4g} um" in r.statement
@@ -276,13 +329,27 @@ def of_hertz_exponent(exponent):
     return plain(force_per_depth=2e5, node_count=400, dynamic_viscosity=ehl.BarusViscosity(dynamic_viscosity=0.04, pressure_viscosity_coefficient=exponent / 8.5752e8))
 
 
+MILD = dict(force_per_depth=1e4, wall_velocity=(0.1, 0.1), node_count=200)
+
+
+def soft(load):
+    """Rubber cylinders; a/R = 0.1 at 518 N/m."""
+    return plain(youngs_modulus=(1e7, 1e7), poisson_ratio=(0.49, 0.49), force_per_depth=load, node_count=200)
+
+
+def oil(mu, alpha, **changes):
+    return plain(dynamic_viscosity=ehl.RoelandsViscosity(dynamic_viscosity=mu, pressure_viscosity_coefficient=alpha), **changes)
+
+
 @pytest.mark.parametrize("word, quiet, loud", [
     ("alpha p_H", of_hertz_exponent(14.9), of_hertz_exponent(15.1)),
     ("starved", rigid(inlet_length=0.00908), rigid(inlet_length=0.00872)),
-    ("gap slope", rigid(wall_velocity=(5.9, 5.9)), rigid(wall_velocity=(6.3, 6.3))),
+    ("gap slope", rigid(wall_velocity=(5.7, 5.7)), rigid(wall_velocity=(6.0, 6.0))),
     ("raise node_count", plain(force_per_depth=1e6, wall_velocity=(0.1, 0.1), node_count=300),
      plain(force_per_depth=1e6, wall_velocity=(0.1, 0.1), node_count=200)),
-    ("spike is not resolved", plain(force_per_depth=1e6, node_count=400), plain(force_per_depth=5e6, node_count=400)),
+    ("of the reduced radius", soft(500.0), soft(540.0)),
+    ("exponent z of the Roelands law", oil(0.04, 3.2e-8, **MILD), oil(0.04, 3.4e-8, **MILD)),
+    ("pressure is not resolved", plain(force_per_depth=1e6, node_count=400), plain(force_per_depth=1e6, node_count=100)),
 ])
 def test_e12_each_warning_on_one_side_of_its_limit(word, quiet, loud):
     assert not [m for m in messages(quiet) if word in m]
@@ -313,6 +380,6 @@ def test_e12_refusals_of_the_oil():
 def test_e12_no_unfinished_film_is_returned():
     """Beyond the limit of a constant density the call raises, says how far it came, and hands out no pressure."""
     with pytest.raises(ehl.ElastohydrodynamicConvergenceError) as stopped:
-        plain(compressibility="none", node_count=400)()
+        plain(compressibility="none", node_count=100)()
     assert "of the central pressure" in str(stopped.value) or "pressure-viscosity coefficient" in str(stopped.value)
     assert not vars(stopped.value) and stopped.value.args == (str(stopped.value),)
