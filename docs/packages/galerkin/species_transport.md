@@ -92,7 +92,8 @@ of nodes below zero.
 - **Balances** (`balance`), per species, in mol/s per metre of depth (steady) or mol per metre of depth (per step,
   and summed over a run):
   - `diffusive_inflow` per tag, read from the residual at prescribed nodes and from the conditions elsewhere; a node
-    of several tags counts at the one that set its value (at the first by name where they agree);
+    of several tags counts at the one that set its value, and where they agree it is divided between them by the length
+    of their edges there;
   - `advective_inflow` per tag, `−∫ c u·n ds`, and `divergence_term`, `∫ c ∇·u_h dA`;
   - `production`, `source` and `accumulation`;
   - `closure`, the sum of the reported terms: diffusive inflow − assembled advection `∫ (u·∇c) w dA` + production +

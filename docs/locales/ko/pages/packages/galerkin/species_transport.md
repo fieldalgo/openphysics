@@ -85,7 +85,7 @@ r_j = k_f,j Π_i c_i^a_ij − k_r,j Π_i c_i^b_ij.
     실패하면 반으로 줄이고, 모든 출력 시각을 정확히 지납니다.
 - **수지**(`balance`), 화학종별, 깊이 1 m당 mol/s(정상) 또는 깊이 1 m당 mol(스텝별, 그리고 계산 전체 합):
   - 태그별 `diffusive_inflow`: 지정 절점에서는 잔차에서, 다른 곳에서는 조건에서 읽습니다. 여러 태그에 든 절점은 값을 정한
-    태그에 셉니다(값이 같으면 이름순으로 첫 태그);
+    태그에 세고, 값이 같으면 그곳에 닿은 변의 길이에 비례해 나눕니다;
   - 태그별 `advective_inflow` `−∫ c u·n ds`와 `divergence_term` `∫ c ∇·u_h dA`;
   - `production`, `source`, `accumulation`;
   - `closure`: 보고한 항의 합, 즉 확산 유입 − 조립된 이류 `∫ (u·∇c) w dA` + 생성 + 원천 − 축적. 풀이와 표를 함께

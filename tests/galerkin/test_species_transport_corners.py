@@ -185,3 +185,27 @@ def test_the_balance_counts_a_corner_at_the_tag_that_set_its_value():
         assert inflow[tag] == pytest.approx(residual[nodes].sum(), rel=1e-12)
     terms = r.balance["A"]
     assert abs(terms["closure"]) <= 1e-10 * max(abs(terms["assembled_advection"]), *map(abs, inflow.values()))
+
+
+def test_tags_that_agree_divide_the_node_by_the_length_of_their_edges():
+    """Two mirrored pads side by side on the bottom, at one concentration below a top at 0: equal inflows."""
+    m = rectangle_mesh(1.0, 0.5, 8, 4)
+    x, y = m.nodes.T
+    # mirrored about x = 1/2: the right half's diagonals turned over
+    left = m.triangles[m.nodes[m.triangles][:, :, 0].max(axis=1) <= 0.5]
+    index = {(round(a, 9), round(b, 9)): i for i, (a, b) in enumerate(m.nodes.tolist())}
+    turned = np.array([[index[round(1.0 - x[i], 9), round(y[i], 9)] for i in t[::-1]] for t in left.tolist()])
+    bottom = np.asarray(m.boundary_edges["bottom"])
+    middle = x[bottom].mean(axis=1)
+    pads = {"a": bottom[(middle > 0.25) & (middle < 0.5)], "b": bottom[(middle > 0.5) & (middle < 0.75)],
+            "top": np.asarray(m.boundary_edges["top"])}
+    mesh = Mesh(m.nodes, np.concatenate([left, turned]), {t: np.unique(e) for t, e in pads.items()}, pads)
+    found = []
+    for order in itertools.permutations(pads):
+        r = solve(mesh, {t: {"a": 1.0, "b": 1.0, "top": 0.0}[t] for t in order}, None)
+        inflow = r.balance["A"]["diffusive_inflow"]
+        assert inflow["a"] == pytest.approx(inflow["b"], rel=1e-10)
+        assert inflow["a"] + inflow["b"] == pytest.approx(-inflow["top"], rel=1e-10)
+        assert not r.shared_nodes
+        found.append(inflow["a"])
+    assert found == pytest.approx([found[0]] * len(found), rel=1e-12)
