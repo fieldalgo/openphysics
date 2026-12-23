@@ -98,7 +98,7 @@ Mechanics is linear and small-strain; heat-to-mechanics is one-way, with no mech
 - [Transient heat to quasistatic mechanics](../packages/galerkin/transient_thermal_mechanical.md)
 - [Piecewise-constant materials on named regions](../packages/galerkin/multimaterial.md)
 - [Two-dimensional steady Stokes (creeping) flow](../packages/galerkin/stokes.md); as a document: [2D flow documents (`flow.stokes2d`)](../packages/simcase/flow2d.md)
-- [Two-dimensional variably saturated flow in soils (Richards equation)](../packages/galerkin/richards.md) (Python only; van Genuchten and Gardner soils, seepage faces)
+- [Two-dimensional variably saturated flow in soils (Richards equation)](../packages/galerkin/richards.md) (van Genuchten and Gardner soils, seepage faces; as a document: [`flow.richards2d`](../packages/simcase/richards2d.md))
 - [Two-dimensional steady Navier–Stokes flow](../packages/galerkin/navier_stokes.md); as a document: [`flow.navier_stokes2d`](../packages/simcase/flow2d.md#navierstokes-flownavier_stokes2d)
 - [Two-dimensional RANS with the Spalart–Allmaras model](../packages/galerkin/rans.md) (experimental: the turbulent flat plate converges, but its c_f is not yet grid-converged within the registered 2 %)
 - [Two-dimensional steady natural convection (Boussinesq)](../packages/galerkin/buoyant_flow.md) (laminar; flow and heat solved together in fluid and solid regions)

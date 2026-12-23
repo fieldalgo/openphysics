@@ -14,6 +14,8 @@ where `h > 0`. The head lives on P1 triangles. For fully saturated flow with a p
 [`galerkin.porous_flow`](porous_flow.md); in the saturated limit the two solve the same discrete equations (SAT1,
 SAT2 below).
 
+As a JSON document, the same engine is the type [`flow.richards2d`](../simcase/richards2d.md).
+
 ```python
 from galerkin.richards import (ExponentialGardner, VanGenuchtenMualem, solve_richards,
                                solve_steady_richards)

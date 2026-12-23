@@ -13,7 +13,7 @@
 | [열전도](heat.md) | 정상·과도 열전도를 고른 뒤 직사각형 또는 재료 영역 형상을 선택합니다. 경계 부호, Kelvin 온도, 시간 표본과 단위 깊이당 물리량이 모델 계약의 일부입니다. |
 | [전기전도·Joule 발열](electric-joule.md) | DC 전기 해석, 전기에서 열로의 단방향 전달, 온도 의존 전도도 반복을 구분합니다. 각각 입력과 수렴 조건이 다르며, 온도 의존 반복이 범용 다중물리 연계 기능을 의미하지는 않습니다. |
 | [역학·열탄성 연계](mechanics.md) | 평면 응력·평면 변형률을 고르고 변위 구속과 하중을 정의합니다. 처방 온도 역학, 정상 열→역학, 선택한 과도 열 시간의 역학은 같은 메시를 사용하는 서로 다른 명시적 흐름입니다. |
-| 유동 | [관의 압력 손실](../packages/simcase/flow2d.md#예제-관의-압력-손실), [2D](../packages/simcase/flow2d.md)·[3D](../packages/simcase/flow3d.md)·[다공성](../packages/simcase/porous2d.md) 유동 문서와 베어링·틈의 [얇은 막](../packages/simcase/thin_film2d.md). 층류 전용이므로 레이놀즈 수를 확인하세요. |
+| 유동 | [관의 압력 손실](../packages/simcase/flow2d.md#예제-관의-압력-손실), [2D](../packages/simcase/flow2d.md)·[3D](../packages/simcase/flow3d.md)·[다공성](../packages/simcase/porous2d.md)·[변포화(토양)](../packages/simcase/richards2d.md) 유동 문서와 베어링·틈의 [얇은 막](../packages/simcase/thin_film2d.md). 층류 전용이므로 레이놀즈 수를 확인하세요. |
 | 음향 | [스피커 상자](../packages/simcase/acoustics3d.md#예제-스피커-상자), [3D 유체의 압력과 모드](../packages/simcase/acoustics3d.md), [유체와 맞닿은 진동 고체](../packages/simcase/mechanics_vibroacoustic3d.md). |
 
 
