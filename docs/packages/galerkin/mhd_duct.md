@@ -65,7 +65,8 @@ Hartmann walls conduct. At Ha 15,000 the Hartmann layer of a 10 cm duct is 3 µm
 
 `rectangular_duct_mesh` grades a rectangle into both. Any other mesh is accepted, and `MhdLayerWarning` names every wall
 with **fewer than 1 cell across its Hartmann layer or fewer than 2 across its side layer**
-(`hartmann_layer_cells`, `side_layer_cells`). The count looks through the layer, not only at the wall: from each wall edge a
+(`hartmann_layer_cells`, `side_layer_cells`). The warning carries `layer`, `tag` and `thickness`, that of the layer in m on
+the face with the fewest cells. The count looks through the layer, not only at the wall: from each wall edge a
 line goes five layer thicknesses inward, and the cells on it are compared with a mesh that grows by 1.4 from cell to cell.
 A jump to coarse cells inside the layer therefore lowers the count. On 84 meshes at Ha 1,000 (walls c = 0 and 0.05) every
 mesh that stayed silent had its flow rate within 1 %; meshes with a jump that warned were up to 81 % low. Local values,

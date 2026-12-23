@@ -7,7 +7,7 @@ cell that it enters within ``DEPTH`` layer thicknesses is compared with a mesh w
 such a mesh with the wall cell h has the cell h + 0.4 s at the distance s. The count is the layer thickness over the
 wall cell h of the coarsest such mesh that all of them fit, so a jump to coarse cells lowers it.
 """
-from dataclasses import dataclass
+from dataclasses import dataclass, field as data_field
 import warnings
 
 import numpy as np
@@ -27,20 +27,28 @@ THROUGH = 1e-6
 
 
 class MhdLayerWarning(UserWarning):
-    """A wall has too few cells across its boundary layer: ``layer`` is "hartmann" or "side", ``tag`` the wall."""
+    """A wall has too few cells across its boundary layer: ``layer`` is "hartmann" or "side", ``tag`` the wall.
+
+    ``thickness`` is that of the layer in m, at the face of the wall with the fewest cells across it, or None.
+    """
 
     def __init__(self, message, layer=None, tag=None):
         super().__init__(message)
         self.layer = layer
         self.tag = tag
+        self.thickness = None
 
 
 @dataclass(frozen=True)
 class LayerCells:
-    """Cells across the boundary layer of each no-slip wall by tag, the smallest on the wall."""
+    """Cells across the boundary layer of each no-slip wall by tag, the smallest on the wall.
+
+    ``thickness`` {(layer, tag): m} is that of the layer on the face with this smallest count.
+    """
 
     hartmann: dict
     side: dict
+    thickness: dict = data_field(default_factory=dict)
 
 
 def impermeable(velocity, normal):
@@ -124,7 +132,7 @@ def count_layers(points, cells, labels, corners, normal, owner, field, viscosity
     lines cross has the layer sqrt(sqrt(mu/sigma)/(G |s . n|)), one along them (H sqrt(mu/sigma)/G)^(1/3) with H half
     the extent along them. The thinner is counted as a side layer.
     """
-    hartmann, side = {}, {}
+    hartmann, side, used = {}, {}, {}
     if gradient is not None:
         field = np.column_stack([-gradient[:, 1], gradient[:, 0]])
     size = np.linalg.norm(field, axis=1)
@@ -143,11 +151,13 @@ def count_layers(points, cells, labels, corners, normal, owner, field, viscosity
     thickness = np.where(crossed, hartmann_thickness, side_thickness)
     count = thickness/_wall_cell(points, cells, corners[rows], normal[rows], owner[rows], thickness)
     for tag in dict.fromkeys(labels.tolist()):
-        for table, kind in ((hartmann, crossed & (gradient is None)), (side, ~crossed | (gradient is not None))):
-            pick = (labels == tag) & kind
-            if np.any(pick):
-                table[tag] = float(count[pick].min())
-    return LayerCells(hartmann, side)
+        for name, table, kind in (("hartmann", hartmann, crossed & (gradient is None)),
+                                  ("side", side, ~crossed | (gradient is not None))):
+            pick = np.flatnonzero((labels == tag) & kind)
+            if len(pick):
+                least = pick[np.argmin(count[pick])]
+                table[tag], used[name, tag] = float(count[least]), float(thickness[least])
+    return LayerCells(hartmann, side, used)
 
 
 def warn_layers(layers, *, stacklevel):
@@ -156,10 +166,11 @@ def warn_layers(layers, *, stacklevel):
         for tag, cells in table.items():
             if cells < least*(1-1e-9):
                 name = "Hartmann" if kind == "hartmann" else "side"
-                warnings.warn(MhdLayerWarning(
+                warning = MhdLayerWarning(
                     f"the wall {tag!r} has {cells:.3g} cells across its {name} layer, fewer than {least:g}: the flow "
                     "rate and the wall currents are not reliable if this layer carries much of the current or of the "
                     f"shear, which is not checked; make the cells there {least/cells:.3g} times thinner, through the "
                     "whole layer (galerkin.mhd_duct.rectangular_duct_mesh grades a rectangle)",
-                    kind, tag),
-                    stacklevel=stacklevel+1)
+                    kind, tag)
+                warning.thickness = layers.thickness.get((kind, tag))
+                warnings.warn(warning, stacklevel=stacklevel+1)
