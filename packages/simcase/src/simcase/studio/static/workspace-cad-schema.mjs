@@ -102,9 +102,16 @@ export const CAD_IMPORT_DISPLAY_KEYS=Object.freeze(['name','appearance']);
  * if one is published first.
  */
 export const CAD_SURFACES_VERSION=16;
+/**
+ * The document version that brings an import's `accept` (version 16 section 4.9): `"kernel_check"` accepts
+ * a solid that fails only the kernel's named strict tests, with a warning on every result. One constant, as
+ * in the worker, so it moves with the version if one is published first.
+ */
+export const CAD_ACCEPT_VERSION=16;
 /** The keys an import may carry after the version 7 keys, in the writers' order, each with the version
- * that brought it: how its surfaces are read, then the display keys. */
-export const CAD_IMPORT_OPTIONAL_KEYS=Object.freeze([['surfaces',CAD_SURFACES_VERSION],['name',16],['appearance',16]]);
+ * that brought it: how its surfaces are read, whether a solid failing only the strict check is accepted,
+ * then the display keys. */
+export const CAD_IMPORT_OPTIONAL_KEYS=Object.freeze([['surfaces',CAD_SURFACES_VERSION],['accept',CAD_ACCEPT_VERSION],['name',16],['appearance',16]]);
 const importOptional=grammar=>CAD_IMPORT_OPTIONAL_KEYS.filter(([,from])=>grammar>=from).map(([k])=>k);
 /** The keys of an import's appearance (version 16 section 4.1). */
 export const CAD_APPEARANCE_KEYS=Object.freeze(['color']);
@@ -373,6 +380,8 @@ function checkCommands(commands,grammar){
    // version 16 section 4.1: how the surfaces are read, then the display name and appearance (the keys
    // are unknown before their version)
    if(Object.hasOwn(c,'surfaces')&&c.surfaces!=='analytic')fail('CAD_SCHEMA',path+'/surfaces','An import\'s surfaces are "analytic", or the key is left out.');
+   // version 16 section 4.9: a solid that fails only the kernel's named strict tests, accepted explicitly
+   if(Object.hasOwn(c,'accept')&&c.accept!=='kernel_check')fail('CAD_SCHEMA',path+'/accept','An import\'s accept is "kernel_check", or the key is left out.');
    if(Object.hasOwn(c,'name')&&!materialName(c.name))fail('CAD_SCHEMA',path+'/name','An import name is 1 to 80 characters, not only spaces.');
    if(Object.hasOwn(c,'appearance'))appearance(c.appearance,path+'/appearance');
   }
