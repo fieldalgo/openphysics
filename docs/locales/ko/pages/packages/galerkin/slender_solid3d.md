@@ -24,7 +24,8 @@ for solid in slender_solids(mesh, prescribed_displacement=clamp):
 `solve_prestressed_modes_3d`, `solve_rotating_modes_3d`, `campbell_diagram_3d`, `critical_speeds_3d`는 예응력용으로 따로 준 받침이
 아니라 모드의 받침을 보고 냅니다. `solve_connected_elasticity_3d`와 `solve_connected_modes_3d`도 경고하며
 [연결이 붙드는 곳](#연결이-붙드는-고체)도 받침으로 셉니다. 경고는 결과를 바꾸지 않습니다. 확인한 풀이의 경고는 `warnings.filterwarnings("ignore", category=LinearTetrahedraLockingWarning)`로 끄고, `slender_solids`를
-직접 알리는 코드는 풀이를 `with slender_solids_reported():`로 감쌉니다.
+직접 알리는 코드는 풀이를 `with slender_solids_reported():`로 감쌉니다. `with slender_solids_reported(found):`처럼 목록을 주면
+풀이 함수가 경고했을 `SlenderSolid3D` 기록을 거기에 담습니다. 링크와 스프링이 무엇을 붙드는지는 풀이 함수가 알기 때문입니다.
 
 simcase의 3D 구조 문서는 같은 결과를
 [`W-P1-LOCKING`과 `W-P2-THIN-PLATE`](../simcase/mechanics_elasticity3d.md#굽힘에-요소가-모자랄-때의-경고) 경고로 바꿉니다.
