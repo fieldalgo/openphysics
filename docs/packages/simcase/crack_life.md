@@ -142,7 +142,7 @@ Registered on 2026-12-23, before the implementation. Tests: `tests/simcase/test_
 | S4 | the run against the path of the equation, a/c = 0.6 at the start, a/t 0.2 to 0.6, h = a/10 | c 5 %, life 16 % | +1.52 %, +1.58 % |
 | S5 | a small semicircle in a thick, wide plate, a/t 0.1 to 0.2 | a/c 0.95 to 1.05 | 0.996 to 1.000 |
 | S6 | the table against separate documents | identical | identical |
-| S7 | twice the intervals (3 and 5 depths) against the estimate of the 3 | below it | life 0.06 % against 0.60 %, c 0.001 % against 0.06 % |
+| S7 | twice the intervals (3 and 5 depths) against the estimate of the 3 | below it | life 0.07 % against 0.62 %, c 0.003 % against 0.012 % |
 | S8 | refusals; the path from 1e-9 to 1e3 m | all; 1e-9 | holds |
 | S9 | cracks across the width and circles are as before | identical | identical |
 | S10 | with the equation's K, the life for K_B 5 % lower and higher and for β = 1, against direct integration | 10 % of the change | 4.0 % |
