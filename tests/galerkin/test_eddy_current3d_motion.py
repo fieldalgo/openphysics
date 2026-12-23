@@ -14,8 +14,10 @@ from galerkin._eddy3d_motion import (
     Rotation,
     Translation,
     check_motion,
+    flux_wall_exits,
     motional_matrix,
     peclet_numbers,
+    skin_cells,
 )
 from galerkin.core.spaces import TET_LOCAL_EDGES, EdgeSpace3D
 from galerkin.core.tets import tet_gradients
@@ -197,6 +199,74 @@ def test_a_sliding_contact_is_refused():
         check_motion(mesh, [Translation("body", (1.0, 0.0, 0.0))], sigma)
 
 
+def _bar_and_blocks(gap):
+    """A bar 3/8 < y, z < 5/8 along x through the unit box (8 cells) and two conducting blocks above it, at
+    y < 3/8 and y > 5/8, z > 5/8 + gap: with gap 0 each block touches one of the bar's top edges only."""
+    mesh = box_with(lambda c: (np.abs(c[:, 1] - 0.5) < 1 / 8) & (np.abs(c[:, 2] - 0.5) < 1 / 8), n=8)
+    c = centroids(mesh)
+    blocks = (np.abs(c[:, 1] - 0.5) > 1 / 8) & (c[:, 2] > 5 / 8 + gap)
+    return mesh, np.where((mesh.regions == 1) | blocks, 1e6, 0.0), blocks
+
+
+def test_a_contact_along_an_edge_is_refused_and_one_cell_of_air_is_not():
+    mesh, sigma, _ = _bar_and_blocks(0.0)
+    with pytest.raises(ValueError, match="shared face, edge or node"):
+        check_motion(mesh, [Translation("body", (0.02, 0.0, 0.0))], sigma)
+    mesh, sigma, _ = _bar_and_blocks(1 / 8)
+    check_motion(mesh, [Translation("body", (0.02, 0.0, 0.0))], sigma)
+
+
+def test_two_moving_bodies_sharing_an_edge_are_refused():
+    mesh, sigma, blocks = _bar_and_blocks(0.0)
+    mesh = Mesh3D(mesh.nodes, mesh.tets, tagged_faces=mesh.tagged_faces,
+                  regions=np.where(blocks, 2, mesh.regions), region_names=["air", "body", "blocks"])
+    with pytest.raises(ValueError, match="sliding contact"):
+        check_motion(mesh, [Translation("body", (0.02, 0.0, 0.0)), Translation("blocks", (0.0, 0.0, 0.0))],
+                     sigma)
+
+
+def test_the_motional_layer_is_measured_along_the_source_not_the_box():
+    """A plate through boxes 1 and 2 long with the same cells and source: the same skin cells; without a source
+    the plate's own extent (the box length) is used."""
+    cells = []
+    for length, n in ((1.0, 8), (2.0, 16)):
+        mesh = box_mesh(length, 1.0, 1.0, n, 8, 8)
+        c = centroids(mesh)
+        mesh = tagged(mesh, (c[:, 2] > 3 / 8) & (c[:, 2] < 5 / 8))
+        source = (np.abs(c[:, 0] - length / 2) < 0.25) & (c[:, 2] > 6 / 8)
+        sigma, mu = _sigma(mesh, 1e6), np.full(mesh.num_tets, mu_0)
+        m = check_motion(mesh, [Translation("body", (1.0, 0.0, 0.0))], sigma)
+        cells.append((skin_cells(mesh, sigma, mu, m, 0.0, source), skin_cells(mesh, sigma, mu, m, 0.0)))
+    assert cells[0][0] == pytest.approx(cells[1][0], rel=1e-12)
+    assert cells[1][1] == pytest.approx(np.sqrt(2) * cells[0][1], rel=1e-12)
+
+
+def test_the_kind_of_motion_comes_from_the_entry_not_the_mean_velocity():
+    """Moving an inner node of a tall rotating prism by 1e-6 does not turn it into a translation (whose layer would
+    use the extent across the axis, 1.2, not the height, 3)."""
+    mesh = polar_prism(height=3.0)
+    sigma, mu = _sigma(mesh, 1e6), np.full(mesh.num_tets, mu_0)
+    rot = [Rotation("body", (0, 0, 0), (0, 0, 1), 30.0)]
+    a = skin_cells(mesh, sigma, mu, check_motion(mesh, rot, sigma), 0.0)
+    nodes = mesh.nodes.copy()
+    inner = np.flatnonzero((np.hypot(*nodes[:, :2].T) < 0.31) & (nodes[:, 2] > 0) & (nodes[:, 2] < 3.0))[0]
+    nodes[inner, 0] += 1e-6
+    moved = Mesh3D(nodes, mesh.tets, regions=mesh.regions, region_names=mesh.region_names)
+    b = skin_cells(moved, sigma, mu, check_motion(moved, rot, sigma), 0.0)
+    assert b == pytest.approx(a, rel=1e-4)
+
+
+def test_a_rotating_body_sliding_along_a_flux_wall_does_not_cross_it():
+    """The whole disk of a regular prism rotates; its faceted side (144 faces) is the wall."""
+    mesh = polar_prism(body_ring=2)
+    sigma = _sigma(mesh, 1e6)
+    m = check_motion(mesh, [Rotation("body", (0, 0, 0), (0, 0, 1), 30.0)], sigma)
+    side = mesh.boundary_faces()
+    side = side[np.all(np.hypot(*mesh.nodes[side][:, :, :2].transpose(2, 0, 1)) > 0.99, axis=1)]
+    assert len(side) == 144
+    assert flux_wall_exits(mesh, m, side) == (0, 0.0)
+
+
 @pytest.mark.parametrize("motion, error, match", [
     (Translation("body", (1, 0, 0)), TypeError, "a sequence"),
     (["body"], TypeError, r"motion\[0\] must be a Translation or a Rotation"),
@@ -333,6 +403,9 @@ def test_solve_refusals():
         solve_eddy_current_3d(mesh, angular_frequency=0.0, conductors=[Conductor("body", term)], **kw)
     with pytest.raises(ValueError, match=r"angular_frequency must be a real scalar >= 0"):
         solve_eddy_current_3d(mesh, angular_frequency=-1.0, **kw)
+    for bad in (None, 3):
+        with pytest.raises(TypeError, match=r"motion must be a sequence of Translation / Rotation entries \(\(\) for"):
+            solve_eddy_current_3d(mesh, angular_frequency=1.0, motion=bad, **kw)
 
 
 def test_a_motion_given_as_a_generator_is_read_once():
