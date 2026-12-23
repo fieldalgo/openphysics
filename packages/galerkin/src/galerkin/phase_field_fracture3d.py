@@ -50,6 +50,10 @@ from .phase_field_fracture2d import check_positive_scalar as _positive_scalar
 from .phase_field_fracture2d import solve_damage_subproblem as _solve_d
 
 _EPS = np.finfo(float).eps
+#: a private hook for long study runs, not part of the API (None in normal use): an object whose start(step) returns
+#: None or (iteration, displacement (N, 3), damage (N,)) to resume that step's staggered loop from a saved iterate,
+#: and whose iteration(step, iteration, displacement, damage) is called after every staggered iteration
+_staggered_hook = None
 
 __all__ = ["MODELS", "SPLITS", "LINEAR_SOLVERS", "RESOLUTION_LIMIT", "KKT_TOLERANCE", "ACTIVE_SET_BAND",
            "DIRECT_LIMIT", "DIRECT_FORCED_LIMIT", "MAX_TETS", "MAX_FREE_DOFS", "HISTORY_LIMIT_BYTES",
@@ -714,8 +718,16 @@ def solve_phase_field_fracture_3d(mesh, *, youngs_modulus, poisson_ratio, critic
         e_prev = None
         converged = False
         linear.iterations = 0
+        first, hook = 1, _staggered_hook
+        if hook is not None:
+            resumed = hook.start(step)
+            if resumed is not None:
+                first = int(resumed[0]) + 1
+                u_k = np.asarray(resumed[1], dtype=float).ravel().copy()
+                d_k = np.maximum(np.asarray(resumed[2], dtype=float), lower)
+        change = np.inf
         try:
-            for it in range(1, int(staggered_iteration_limit) + 1):
+            for it in range(first, int(staggered_iteration_limit) + 1):
                 u_k, state = _solve_u(body, linear, u_k, d_k, s, load, fixed, values, rtol)
                 work_term = s * float(load @ u_k)
                 e_u = state["energy"] + body.fracture_energy(d_k) - work_term
@@ -733,6 +745,8 @@ def solve_phase_field_fracture_3d(mesh, *, youngs_modulus, poisson_ratio, critic
                 decrease = (e_prev if e_prev is not None else e_u) - e_d
                 d_k = d_new
                 e_prev = e_d
+                if hook is not None:
+                    hook.iteration(step, it, u_k.reshape(-1, 3), d_k)
                 if change <= dtol and decrease <= etol * max(abs(e_d), 1e-300):
                     converged = True
                     break

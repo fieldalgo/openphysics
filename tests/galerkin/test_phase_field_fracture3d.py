@@ -534,3 +534,38 @@ def test_a_singular_displacement_matrix_names_the_residual_stiffness():
         _solve(mesh, prescribed_displacement=held, prescribed_damage={**crack, **band}, residual_stiffness=0.0,
                linear_solver="direct", load_factors=[0.5, 1.0])
     assert err.value.step_index == 0
+
+
+def test_the_private_staggered_hook_saves_and_resumes_an_iterate(monkeypatch):
+    """The study hook (not API): resuming a step from an iterate saved after iteration 1 ends where the plain run
+    ends, and the hook sees every iteration."""
+    import galerkin.phase_field_fracture3d as pf3
+    mesh = bar(2 * ELL, ELL, 8, 4)
+    held = {("x0", 0): 0.0, ("y0", 1): 0.0, ("z0", 2): 0.0, ("x1", 0): 2 * ELL * np.sqrt(GC / (E * ELL))}
+    kw = dict(prescribed_displacement=held, load_factors=[1.0], damage_tolerance=1e-10)
+    plain = _solve(mesh, **kw)
+
+    class Saver:
+        seen, saved = [], None
+
+        def start(self, step):
+            return None
+
+        def iteration(self, step, it, u, d):
+            self.seen.append(it)
+            if it == 1:
+                Saver.saved = (it, u.copy(), d.copy())
+
+    monkeypatch.setattr(pf3, "_staggered_hook", Saver())
+    _solve(mesh, **kw)
+    assert plain.staggered_iterations[-1] >= 2 and Saver.saved is not None
+    assert Saver.seen == list(range(1, int(plain.staggered_iterations[-1]) + 1))
+
+    class Resumer(Saver):
+        def start(self, step):
+            return Saver.saved
+
+    monkeypatch.setattr(pf3, "_staggered_hook", Resumer())
+    resumed = _solve(mesh, **kw)
+    assert resumed.staggered_iterations[-1] == plain.staggered_iterations[-1]
+    assert np.abs(resumed.damage - plain.damage).max() <= 1e-12
