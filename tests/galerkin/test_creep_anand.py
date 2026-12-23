@@ -125,9 +125,9 @@ def test_a1_transient_stress_converges_first_order_to_radau():
 # A2 ----------------------------------------------------------------------------------------------
 
 def _resistance_steps(c, dp, dt, steps, temperature=T_HOLD):
-    s = [S0]
+    s, constants = [S0], an.AnandLaw(**c)
     for _ in range(steps):
-        s.append(an.resistance_update(an.AnandLaw(**c), resistance=s[-1], plastic_increment=dp, time_step=dt,
+        s.append(an.resistance_update(constants, resistance=s[-1], plastic_increment=dp, time_step=dt,
                                       temperature=temperature))
     return np.array(s)
 

@@ -14,6 +14,7 @@ Case names follow the pre-registration (docs/packages/galerkin/magnetostatics_3d
 import hashlib
 import subprocess
 import tempfile
+from functools import lru_cache
 from pathlib import Path
 
 import numpy as np
@@ -638,6 +639,7 @@ def disk_layer_mesh(radii, names, rim, size_min, size_max, dist_min):
     return Mesh3D(p, raw.tets, regions=regions, region_names=list(names), tagged_faces=tags)
 
 
+@lru_cache(maxsize=None)
 def solenoid_mesh(s):
     """S1: core / gap / winding / outer; h_b = 0.003125 s (= delta_min/4, delta_min = a/4: the
     registered number; the registration's "min(delta_min/4, a/20)" is a recorded erratum)."""
@@ -647,6 +649,7 @@ def solenoid_mesh(s):
                            g["a"], h_b, 0.005 * s, g["a"] / 4)
 
 
+@lru_cache(maxsize=None)
 def transformer_mesh(s):
     """S2: wire / air; h_b = 0.00125 s (= delta_min/4, delta_min = r_w/4: the registered number; the
     registration's "min(delta_min/4, r_w/20)" is a recorded erratum)."""

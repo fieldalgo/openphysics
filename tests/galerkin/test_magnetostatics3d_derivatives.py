@@ -53,6 +53,8 @@ adjoint against the direct method for L and the weighted B.
 """
 from __future__ import annotations
 
+from functools import lru_cache
+
 import numpy as np
 import pytest
 import scipy.sparse.linalg as sla
@@ -346,10 +348,10 @@ OBJECTIVES = ("W", "L", "wB")
 N_STEPS, L_STEPS = (0.1, 0.05, 0.025), (4e-3, 2e-3, 1e-3)
 
 
-def toroid_objective(name, objective, mc, mr, current, case=CASE):
-    mesh, core, J, weights = case
+def toroid_objective(name, objective, mc, mr, current):
+    mesh, core, J, weights = CASE
     _, const = library(name)
-    density = J * current if name is None else current * const(J)
+    density = current * const(J)
     res = solve_magnetostatics_3d(mesh, current_density=density, relative_permeability=where(name, core, mc, mr),
                                   flux_walls=BOX_WALLS)
     if objective == "W":
@@ -360,8 +362,18 @@ def toroid_objective(name, objective, mc, mr, current, case=CASE):
     return xp.sum(res.magnetic_flux_density * const(weights))
 
 
-def plain(objective, values, case=CASE):
-    return float(toroid_objective(None, objective, *values, case=case))
+@lru_cache(maxsize=None)
+def solved(mc, mr, current):
+    """(magnetic energy, weighted B sum) of the NumPy solve of CASE; the three objectives read one solve."""
+    mesh, core, J, weights = CASE
+    res = solve_magnetostatics_3d(mesh, current_density=J * current, relative_permeability=where(None, core, mc, mr),
+                                  flux_walls=BOX_WALLS)
+    return res.magnetic_energy, np.sum(res.magnetic_flux_density * weights)
+
+
+def plain(objective, values):
+    energy, weighted = solved(*values)
+    return float({"W": energy, "L": 2 * energy / values[2] ** 2, "wB": weighted}[objective])
 
 
 def moved(values, i, step):
@@ -370,17 +382,22 @@ def moved(values, i, step):
     return out
 
 
-def live_gradient(name, objective, case=CASE, values=POINT):
-    value, grads = gradient(name, lambda n, *v: toroid_objective(n, objective, *v, case=case), values)
-    return value, np.array([float(g) for g in grads])
+@lru_cache(maxsize=None)
+def live_gradient(name, objective):
+    """(value, gradient) of an objective at POINT, differentiated once per backend; the injections of C5 that
+    change the adjoint do not come through here."""
+    value, grads = gradient(name, lambda n, *v: toroid_objective(n, objective, *v), POINT)
+    grads = np.array([float(g) for g in grads])
+    grads.setflags(write=False)
+    return value, grads
 
 
-def richardson(objective, case=CASE, values=POINT):
+def richardson(objective, values=POINT):
     out = []
     for i, x in enumerate(values):
         def central(h):
             step = h * abs(x)
-            return (plain(objective, moved(values, i, step), case) - plain(objective, moved(values, i, -step), case)) / (2 * step)
+            return (plain(objective, moved(values, i, step)) - plain(objective, moved(values, i, -step))) / (2 * step)
         out.append((4 * central(1e-3) - central(2e-3)) / 3)
     return np.array(out)
 
@@ -399,13 +416,13 @@ def test_c2_the_derivatives_match_richardson_differences_per_pair(name, objectiv
     assert not misses.any(), misses
 
 
-def step_errors(objective, i, grad_i, J, case=CASE, values=POINT, steps=L_STEPS):
+def step_errors(objective, i, grad_i, J, values=POINT, steps=L_STEPS):
     errors, floors = [], []
     for h in steps:
         step = h * abs(values[i])
-        central = (plain(objective, moved(values, i, step), case) - plain(objective, moved(values, i, -step), case)) / (2 * step)
+        central = (plain(objective, moved(values, i, step)) - plain(objective, moved(values, i, -step))) / (2 * step)
         errors.append(abs(central - grad_i))
-        s = float(np.ptp([plain(objective, moved(values, i, step * (1 + k * 1e-12)), case) for k in range(6)]))
+        s = float(np.ptp([plain(objective, moved(values, i, step * (1 + k * 1e-12))) for k in range(6)]))
         floors.append(max(50 * EPS * abs(J), 10 * s) / step)
     return errors, floors
 
