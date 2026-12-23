@@ -123,7 +123,7 @@ export function createPhysics2dView(ctx){
  function open(next,{asTitle=null,runs=[]}={}){
   adapterFor(next);dropRun();opened++;doc=JSON.parse(JSON.stringify(next));title=asTitle||doc.name||W.app;records=runs.slice();viewed=records.length?records.length-1:null;
   numbers=records.map((_,i)=>i+1);runCount=records.length;
-  field=null;probe='';seeds=[];lines=[];zoom=1;center=null;visible=true;selection='type';checked=null;historyFrom=null;ctx.ui.page='Model';check();render();
+  field=null;probe='';seeds=[];lines=[];zoom=1;center=null;visible=true;selection='type';checked=null;historyFrom=null;instant=null;ctx.ui.page='Model';check();render();
  }
  function edit(fn,announce=''){
   try{const next=fn(doc);adapterFor(next);doc=next;message=announce;check();}
