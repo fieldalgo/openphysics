@@ -316,7 +316,7 @@ workflow and fails when this page and the documentation disagree in either direc
 - **Item** ([Dissipation control that left the path](../packages/galerkin/cohesive_zone2d.md#dissipation-control-that-left-the-path)): The registered table above keeps the first engine's numbers. The 60 MPa run (n_t = 16), solved again after the correction of the dissipated energy, gives e_peak 4.5 % as before and e3 0.68 % (0.70 % in the table): L is still not met. The runs at 15 and 30 MPa were not repeated.
   - **Cause:** not documented
   - **Next action:** not documented
-  - **Impact:** Cohesive-zone delamination of planar elastic bodies: not established: "L LEFM limit, n_t = 16, N = 15/30/60 MPa; Registered: e_peak decreasing; e3(60) ≤ e3(15); e_peak(60) ≤ 4 %"
+  - **Impact:** Cohesive-zone delamination of planar elastic bodies: not established: "gives e_peak 4.5 % as before and e3 0.68 % (0.70 % in the table): L is still not met"
 
 ### [cohesive_zone3d.md](../packages/galerkin/cohesive_zone3d.md)
 
