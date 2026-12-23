@@ -74,6 +74,10 @@ those of the last halving. "Finest" is 1,442 wet nodes.
 
 | Criterion | Threshold | Measured |
 |---|---|---|
+| P2 steel shell in water, plane wave, ka = 1, 2, 3, finest | order ≥ 1.7; pressure ≤ 2e-3, 5e-3, 1.5e-2 | pressure 7.9e-4, 2.5e-3, 8.2e-3; displacement 9.3e-4, 8.9e-3, 1.2e-2; orders 1.97 to 2.08 |
+| the same shell under a uniform body force, ka = 0.3, 1, 3 | order ≥ 1.7; pressure ≤ 1.5e-2 | pressure 5.7e-4, 9.3e-4, 1.7e-3; displacement at most 2.3e-4; orders 1.93 to 2.14 |
+| P2 solid polymer sphere in water, plane wave, ka = 1 | order ≥ 1.7; ≤ 1e-2 | pressure 1.3e-3, displacement 7.5e-3; orders 2.02, 2.01 |
+| the same at ka = 2 | same | **not met**: 7.1e-2 and 7.2e-2, orders 2.96, 2.97. A resonance of degree 3 lies at ka = 1.906 with damping 0.022: see [limitations](#limitations) |
 | P1 steel shell in water, plane wave, ka = 1 | order ≥ 1.7 | pressure 7.1e-4, order 1.99; displacement 4.0e-3, 1.76 |
 | the same at ka = 2 and 3 | recorded only | pressure 1.2e-2 and 1.1e-1; displacement 7.1e-2 and 1.8e-1 |
 | fed less dissipated power equals the radiated one | ≤ 1e-8 of their sum | in water at most 1.3e-9. **Not met** for the free steel shell in air at ka ≤ 0.36 (6 of 61 frequencies, at most 4.0e-6), nor without damping in a fluid of 1e-9 kg/m³ (0.33): see [limitations](#limitations) |
@@ -96,6 +100,8 @@ The long runs are in `studies/vibroacoustics3d_exterior_judgement.py`.
   `power_balance` shows it.
 - **Resonances shift with the mesh.** The damping by radiation grows with a high power of frequency, so an error in a
   resonance's frequency is multiplied in its damping (see the table).
+  For the solid polymer sphere of 362 nodes the error is 5 % at ka = 1.7, 155 % at 1.95 and 15 % at 2.1, about the
+  resonance at 1.906. Refine until the response stops moving.
 - P1 tetrahedra bend too stiffly; check a second mesh.
 - Thin shells (thickness under 0.05 of the radius) were not tested.
 - Bodies far apart need many directions for the far field; their matrices are in the memory estimate.
