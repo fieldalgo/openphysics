@@ -113,25 +113,35 @@ imports read each product once, unplaced (section 4.2.3); the file's text is hel
 `--step-list` gives `tree` after `solids`: `null` for a file without `NEXT_ASSEMBLY_USAGE_OCCURRENCE`, else
 `{"products", "occurrences"}`, from the kernel's product tree (each node's name, its transform in its parent in mm,
 its own solids' items and its children). A node that holds solids is an **occurrence**; nodes that hold none are
-kept only through the placements they compose (nested assemblies are flattened).
+kept only through the placements they compose (nested assemblies are flattened). An occurrence's composed transform
+is T(root) · … · T(node), each T as the kernel stores it (x′ = R x + t); a root's own transform need not be the
+identity.
 
 - `products`: one entry per product that holds solids, in the order of its first occurrence, `{"name", "items"}`:
-  `name` the node's name (the product's, as the listing's `names` give it), `items` its own solids' STEP items in
-  reader order. Two nodes are one product when they hold the same items, in the same order.
+  `name` the node's name (the product's, as the listing's `names` give it), `items` the STEP items of its own solids
+  that the reader placed in it, in reader order. Two nodes are one product when they hold the same items, in the same
+  order; a solid the reader left out keeps its slot but is not an item, so two nodes that differ only by a left-out
+  solid are two products.
 - `occurrences`: one entry per occurrence, depth first in reader order,
   `{"occurrence", "product", "root", "name", "placement", "determinant", "scale"}`:
   - `occurrence` the path of child positions as in `solids` (section 4), `product` the index in `products`,
     `root` `true` for a root node's own solids (a path of length 1);
-  - `name` the listing's `instance` of the occurrence's first solid, else the product's name;
+  - `name` the listing's `instance` of the occurrence's first solid where it is not empty, else the node's name;
   - `placement` the transform the file composes from the root to the node (the product of every transform along
-    the path), as version 13's placement `{"translation", "rotation"}` in mm: `translation` omitted when it is 0,
-    `rotation` `{"axis", "angle"}` (a unit axis, the angle in degrees in (0, 180]) omitted for the identity, and a
-    whole multiple of 90° about x, y or z written with an axis of entries 0 and ±1 and the angle exactly 90 or 180;
-    `{}` for the identity. The worker writes it, so Studio converts no matrix;
+    the path), as version 13's placement `{"translation", "rotation"}` in mm, `{}` for the identity. The worker
+    writes it, so Studio converts no matrix. `translation` is omitted only when its three numbers are exactly 0.
+    Entries of R within 1e-12 of 0 or ±1 are taken as exact; `rotation` is omitted when R is then the identity, and a
+    quarter or half turn about x, y or z has an axis of entries 0 and ±1 and the angle exactly 90 or 180. Otherwise
+    the angle is atan2(s, c) in degrees, with c = (trace R − 1)/2 and s = |vee(R − Rᵀ)|/2, and the axis is
+    vee(R − Rᵀ) made unit; near a half turn, where vee vanishes, the axis is the longest column of (R + Rᵀ)/2 − c I,
+    made unit and turned toward vee. At exactly 180° the first nonzero entry of the axis is positive, as version 13
+    section 4 requires. Read back by version 13's construction, the rotation is R to about 1e-15: the same to
+    rounding, not to the bit;
   - `determinant` and `scale`, the composed transform's determinant and the lengths of its three columns, each to
-    1e-12, given for every occurrence.
-- A node with solids and children is an occurrence of its own product, and its children are occurrences of theirs,
-  their placements composed through it. A product may occur at a root and below one: its root occurrence is then
+    1e-12, given for every occurrence and for information: the rigidity test is the kernel's own (section 4.2.2).
+- A node with solids and children is an occurrence of its own product, its product being its own items only, and
+  its children are occurrences of theirs, their placements composed through it, whatever becomes of its own solids
+  (each child an instance at its composed placement). A product may occur at a root and below one: its root occurrence is then
   `root` like any other, and section 4.2.2 places it as an instance (below).
 - A solid outside every product keeps the empty occurrence and appears in no occurrence.
 
@@ -140,24 +150,27 @@ kept only through the placements they compose (nested assemblies are flattened).
 From the listing's `tree`, with the user's choice "as an assembly":
 
 - each product becomes one **part definition**, named after the product, whose `commands` are one `import` per
-  item of the product, in its order, with the product's first occurrence and `"unplaced": true` (section 4.2.3), so
-  that the part definition holds the product's own geometry, unplaced, read once;
+  item of the product, in its order, with the product's first occurrence (root or not) and `"unplaced": true`
+  (section 4.2.3), so that the part definition holds the product's own geometry, unplaced, read once;
 - each occurrence that is not `root`, and each `root` occurrence of a product that also occurs below a root,
   becomes one **instance** of its product's part definition, named after the
-  occurrence's `name`, with the listing's `placement` (its translation in the document unit; no `placement` key
-  for `{}`), and `"source": {"file", "occurrence"}`, the assembly's file and the occurrence;
+  occurrence's `name`, with `"source": {"file", "occurrence"}`, the assembly's file and the occurrence, then the
+  listing's `placement` (its translation in the document unit; no `placement` key for `{}`);
 - the own solids of a root product that occurs nowhere else, and the solids outside every product, go to one part
-  definition named after the file, as placed imports (their own occurrence, without `unplaced`), with one instance at the identity, so that they
-  stay where the file draws them;
-- no assembly constraint is made: every instance is fixed where the file places it (version 13 section 5 treats
-  an instance without constraints as placed);
+  definition named after the file without its extension (from its last dot), as placed imports (their own
+  occurrence, without `unplaced`), with one instance at the identity, so that they stay where the file draws them;
+  they stay placed because a root's own transform need not be the identity;
+- each instance gets one `fixed` constraint (version 13 section 5), so that every instance stays where the file
+  places it and a run finds the assembly determined (a run refuses an instance with no constraint,
+  `CAD_ASSEMBLY_CONSTRAINTS`);
 - the document's `unit` is the file's (section 4.7) where every solid states one unit, else mm.
 
 Refusals, before any part is read, all `CAD_IMPORT` and none a reason to refuse the part import beside it:
 
 - `placement`, `params` `{"occurrence", "determinant", "scale"}`, for the first occurrence in the listing's
-  order whose composed transform mirrors (a determinant below 0) or scales (a column length or the determinant off 1
-  by more than 1e-9): version 13 has no mirrored or scaled instance. For an IGES 124 on a 186, `occurrence` is
+  order whose composed transform mirrors (a determinant below 0) or scales: the kernel's rigidity test fails, an
+  entry of RᵀR − I or the determinant less 1 being off by more than 1e-9, the test the worker's move applies too, so
+  that the listing and the import cannot disagree. Version 13 has no mirrored or scaled instance. For an IGES 124 on a 186, `occurrence` is
   `null` as before;
 - `assembly_size`, `params` `{"instances", "instance_limit", "part_definitions", "part_definition_limit"}`, when
   the document would hold more than 64 instances or 32 part definitions (version 13's limits; its 256 bodies are
@@ -174,9 +187,13 @@ the file's names, not the document's), so equal names change nothing but what th
 
 `"unplaced": true` on an `import` with a non-empty `occurrence` reads the solid at that occurrence, as an import
 without it does, and then applies the inverse of the occurrence's composed transform, so the body is the product's
-own geometry. The key is part of the import's identity: of the import cache's key and of the mesh key (section 11),
-so an unplaced and a placed read of one solid are kept apart. The face sources and the face numbering are those of
-the placed read. Refusals: `CAD_SCHEMA` at `/commands/<i>/unplaced` (a part definition's: under its
+own geometry. The key is part of the import's identity: of the import cache's key, of the key under which a replay
+reads a solid once, and of the mesh key (section 11), so an unplaced and a placed read of one solid are kept apart.
+The move comes after the import's checks and repair, so validity, `accepted` and a hand-over are those of the placed
+solid. It is the kernel's rigid move of the solid: the faces keep their order and sources; where the kernel can only
+move the solid by renumbering its faces, the sources follow the kernel's history, and a face without one is refused
+with `CAD_WORKER` `history`, as version 7 does. The body is the product's own geometry to rounding (about 1e-13 mm on
+a 100 mm part), and an instance placed by the same transform gives the file's placed solid back to rounding. Refusals: `CAD_SCHEMA` at `/commands/<i>/unplaced` (a part definition's: under its
 `/parts/<k>`) for a value other than `true`, for the key with an empty `occurrence`, and in a version 15
 document; `CAD_IMPORT` `placement` as in section 4.2.2 when the occurrence's transform is not rigid. Studio writes
 the key only in a part definition built by section 4.2.2; a reader accepts it in any import. Without the key an
@@ -198,23 +215,33 @@ where they differ (above) and none differing, 66 to 77 KiB in Hangul. Where a bu
 Studio refuses it with `CAD_SIZE` before any part is read, the message naming the size, and the user can import
 chosen solids into a part or fewer products. The
 server's time limit of a request (60 s + 3 s per MiB) counts each file once too. The worker gives a part
-definition's replay the files it names, from either place.
+definition's replay the files it names, from either place, and parses a file once per request, whatever the number
+of part definitions reading it.
 
 An instance's `source` (version 16) names a file of the assembly and an occurrence, a list of 1 to 32 integers from
-0; it is refused with `CAD_SCHEMA` at `/instances/<i>/source` otherwise, and `CAD_ID_UNKNOWN` at
-`/instances/<i>/source/file` for a file the assembly does not have. An edit keeps it, except that giving the
-instance another part definition removes it. It is not part of the mesh key.
+0, written after `part` and before `placement`; it is refused with `CAD_SCHEMA` at `/instances/<i>/source`
+otherwise, and `CAD_ID_UNKNOWN` at `/instances/<i>/source/file` for a file the assembly does not have. An edit keeps
+it, except that giving the instance another part definition removes it and a copy of an instance has none (it is not
+the file's). It is not part of the mesh key.
 
 ### 4.3 Re-import and replacement
 
 Stage 7c's `replaceCadFile` applies to every part definition that names the file. For an assembly made by
-section 4.2, a new file whose product tree places the same products along the same paths keeps every
-instance and its placement; an instance whose `source.occurrence` the new file no longer has is reported
-in the operation's notice and kept with its last placement and its old part definition's geometry
-(the coordinator's decision, Q6). An unplaced import (section 4.2.3) follows its product: it names the product's
-first occurrence in the new file, found by the same items and the same names on the path; a part definition whose
-product the new file no longer has keeps the old text as a file of its own (section 4.2.4), so that its geometry
-still replays. Where the texts would then exceed 10 MiB, the replacement is refused with `CAD_IMPORT` `size`,
+section 4.2, the replacement of the assembly's file is one operation, one undo step and one notice over every part
+definition that names it:
+
+- **Products** are matched by the names on their path, then their items are remapped within the product as stage
+  7c remaps a part's solids, so a product whose solids changed is still found; an unplaced import (section 4.2.3)
+  then names the product's first occurrence in the new file.
+- **Instances** are matched the same way, through their `source.occurrence`, which is rewritten to the new path, so
+  a product inserted earlier in the new file shifts no instance. A kept instance takes the new file's placement
+  where its own is still the old file's, and keeps its own where the user moved it, named in the notice (proposed;
+  question QA1). An instance whose occurrence the new file no longer has is reported in the notice and kept with its
+  last placement and its old part definition's geometry (the coordinator's decision, Q6).
+- **A vanished product**: its part definition keeps the old text as a file of its own (section 4.2.4), under a new ID
+  from the assembly's `next_id`, and its imports' `file` names it, so that its geometry still replays.
+- **Effects**, per part definition as stage 7c gives them and merged into the one notice: conditions, constraints,
+  study `bodies` (section 18.1) and accepted bodies on the remapped imports. Where the texts would then exceed 10 MiB, the replacement is refused with `CAD_IMPORT` `size`,
 `params` `{"bytes", "limit"}`, and the document is unchanged; the user can first delete those part definitions and
 their instances, which the notice names, so that the old text is not kept, or import the new file as a new model. Instances the new file adds are not created by `replaceCadFile`; the user imports them.
 
@@ -1209,26 +1236,34 @@ The acceptance cases of stage 8 were registered before implementation, against t
 their own (`tests/simcase/cad_cleanup_cases.json`). Each case names its independent reference (an exact volume,
 area or count from the file's construction, or a closed form for the analysis after clean-up). The families:
 
-- **IA**: STEP assemblies (section 4.2, a draft). No public file of the corpus holds an assembly, so every case
-  is a hand-made file whose transforms are written independently of the worker; the tolerances are those of an
-  exact construction read back:
+- **IA**: STEP assemblies (section 4.2, a draft). No file of the 49 public STEP files of the corpus holds an
+  assembly, so every case is a hand-made file whose transforms are written independently of the worker, from
+  explicit matrices; the tolerances are those of an exact construction read back, with the model size the diagonal
+  of the whole assembly's placed bounding box. Two public assemblies check product identity on real files beside
+  them: NIST's AM Bench plate layout (AMB2022-01, public domain, 3 products and 7 occurrences, one level; PA1, fetched
+  and not stored) and STEPcode's AS1 (5 products, 18 occurrences, four levels; PA2, a reference only, its file stating
+  no licence):
   - **IA1** two levels: a root places a sub-assembly, rotated, that places one part twice, beside a second part:
     2 part definitions, 3 instances; each `placement` against the composition done by hand (translation within
     1e-9 of the model size, every entry of the rotation matrix within 1e-12); each instance's placed bounding box
     against the listing's placed solid within 1e-9 of the model size; each part definition's own bounding box
     against its construction within the same;
   - **IA2** one part placed three times, turned 90° about z, 180° about x and 120° about (1, 1, 1): the first two
-    written with axis entries 0 and ±1 and the angle exactly 90 and 180, the third within 1e-12; the part read once
-    (one import per item in one part definition);
-  - **IA3** a mirrored placement (determinant −1) and **IA4** a scaled one (a column of length 2): `CAD_IMPORT`
-    `placement` with the occurrence, the determinant and the scale exact; the same file imports into a part as
-    before;
+    written with axis entries 0 and ±1 and the angle exactly 90 and 180, the third's axis against the unit
+    (1, 1, 1)/√3 within 1e-12 and its angle within 1e-12 degrees; the part read once (one import per item in one part
+    definition);
+  - **IA3** a mirrored placement and **IA4** a scaled one, written as a CARTESIAN_TRANSFORMATION_OPERATOR_3D (an
+    axis3 of (0, 0, −1); a `scale` of 2): `CAD_IMPORT` `placement` with the occurrence, the determinant and the scale
+    exact where the kernel reads the transform as written; where it reads a right-handed frame or no scale, the case
+    records that reading instead, and the refusal of a mirror stays covered by IGES's 124 on a 186; the same file
+    imports into a part as before;
   - **IA5** 65 placements of one box, and 33 products of one box each: `CAD_IMPORT` `assembly_size` with the
     counts, before any part is read;
   - **IA6** names and colours: a usage name of 81 characters cut at 80 at a character boundary (with a Hangul
     character across the cut), an empty name, and a coloured product whose colour reaches every instance;
-  - **IA7** the own solid of a root product placed nowhere else, and a solid outside every product: one part definition named after the
-    file, at the identity, each body where the file draws it;
+  - **IA7** the own solid of a root product placed nowhere else, and a solid outside every product: one part
+    definition named after the file without its extension, at the identity, each body where the file draws it, the
+    root's transform not the identity;
   - **IA8** the text once: two part definitions reading one file of 6 MiB are within the 10 MiB limit, and the
     document holds one copy of the text; it can be generated (padding entities), not stored;
   - **IA9** a replacement by the same file with one occurrence removed and one product renamed: instances kept by
@@ -1238,7 +1273,14 @@ area or count from the file's construction, or a closed form for the analysis af
   - **IA11** a sub-assembly with a body of its own, and a product placed at a root and below it: each an instance
     of its product's part definition, placements as in IA1;
   - **IA12** the document size: the generated documents of section 4.2.4 at the limits, refused with `CAD_SIZE`
-    when every Hangul name differs, built when none differs.
+    when every Hangul name differs, built when none differs;
+  - **IA13** deep nesting: one sub-assembly placed under two parents at depth 3 to 4, one part definition per leaf
+    product, instance names repeated;
+  - **IA14** one product of three solids placed twice: one part definition of three imports in reader order;
+  - **IA15** two products of the same geometry and different items stay two part definitions; one product reached
+    through two parents stays one;
+  - **IA16** an assembly in inches: the document's unit `in`, placements in it exactly (25.4 mm);
+  - **IA17** a `source` 32 deep read, 33 deep refused (the reader; the document can be generated).
 - **IO**: open shells: the listing's `free_edges`, `largest_gap_mm` and `repairable_at_mm` on shells with
   known gaps, and the import after `repair` at that gap;
 - **CR**: `repair` on gaps of known width; `patch_holes` on a missing planar face (exact volume);
@@ -1318,7 +1360,12 @@ Answered:
   files written by other systems (of the NIST CTC 01–05 parts), in a later version (section 4.6). All five
   of those files read as sewn shells (`"naming": "translation"`).
 
-None of these is open; section 15.8 holds the questions of second-order elements.
+- **QA1 (open, section 4.3).** On replacing an assembly's file, a kept instance whose placement is still the old
+  file's takes the new file's placement, and one the user moved keeps its own, named in the notice. The file is the
+  only authority on a section 4.2 assembly, which has no constraints but `fixed`; keeping every old placement would
+  show a stale assembly without a word.
+
+Only QA1 is open; section 15.8 holds the questions of second-order elements.
 
 ## 15. Second-order elements in structural studies
 
