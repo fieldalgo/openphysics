@@ -125,6 +125,12 @@ export function setFlowBoundary(doc,name,{condition,value}){
 }
 /** A boundary's heat condition: {condition: 'temperature'|'flux'|'convection'|'insulated', value, h, ambient}. */
 export function setHeatBoundary(doc,name,{condition,value=null,h=null,ambient=null}){
+ const out=heatBoundary(doc,name,{condition,value,h,ambient}),was=entryOf(doc).e,now=entryOf(out).e;
+ // the same condition, written as the document wrote it: the document as it is (its key order too)
+ const same=HEAT_KEYS.every(k=>JSON.stringify(was[k]?.[name])===JSON.stringify(now[k]?.[name]));
+ return same?copy(doc):out;
+}
+function heatBoundary(doc,name,{condition,value,h,ambient}){
  checkName(name);
  const out=copy(doc),{e}=entryOf(out);
  for(const k of HEAT_KEYS)dropKey(e,k,name);
@@ -154,10 +160,12 @@ export function setFlowModel(doc,model){
 }
 export function setElementOrder(doc,order){
  const k=Number(order);if(k!==1&&k!==2)fail(W.order_values);
+ if(entryOf(doc).e.element_order===undefined&&k===2)return copy(doc);   // the default the form showed: nothing written
  const out=copy(doc),{e}=entryOf(out);e.element_order=k;return out;
 }
 export function setStabilization(doc,value){
  if(!['none','supg'].includes(value))fail(W.stabilization_values);
+ if(entryOf(doc).e.stabilization===undefined&&value==='supg')return copy(doc);   // the default the form showed
  const out=copy(doc),{e}=entryOf(out);e.stabilization=value;return out;
 }
 export function setElementSize(doc,raw){
