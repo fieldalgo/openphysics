@@ -384,7 +384,8 @@ class NonNewtonianFlowResult(ResultSurface):
     galerkin.stokes.StokesResult (the wall viscosity taken at the edge midpoint from the owning triangle);
     viscous_dissipation_per_depth W/m, int mu gamma^2; newton_residuals, the normalized residual after every
     Newton step of every stage (empty when the Newtonian path ran); iteration_count, their number; continuation,
-    the labels of the stages solved. Arrays are read-only.
+    the labels of the stages solved; pressure_error_estimate (N,) Pa as in galerkin.stokes.StokesResult, or None
+    when initial_velocity was already the solution. Arrays are read-only.
     """
     mesh: Mesh
     velocity: np.ndarray
@@ -401,6 +402,7 @@ class NonNewtonianFlowResult(ResultSurface):
     newton_residuals: tuple
     iteration_count: int
     continuation: tuple
+    pressure_error_estimate: np.ndarray = None
 
     coordinate_system = "cartesian"
     BASIS = "planar"
@@ -408,7 +410,8 @@ class NonNewtonianFlowResult(ResultSurface):
     UNITS = MappingProxyType({
         "velocity": "m/s", "pressure": "Pa", "shear_rate": "1/s",
         "dynamic_viscosity": "Pa s", "equivalent_stress": "Pa", "volumetric_flow_rate_per_depth": "m^2/s",
-        "wall_shear_stress": "Pa", "viscous_dissipation_per_depth": "W/m", "iteration_count": "1"})
+        "wall_shear_stress": "Pa", "viscous_dissipation_per_depth": "W/m", "iteration_count": "1",
+        "pressure_error_estimate": "Pa"})
 
 
 # -- the problem -----------------------------------------------------------------------------------
@@ -563,6 +566,7 @@ def _residual(problem, mu_A, u, pressure, multiplier, gauge, free):
     if gauge:
         parts.append(np.array([problem.mean @ pressure]))
         scales.append(np.array([problem.mean @ np.abs(pressure)]))
+    problem.defect = (parts[0], parts[1], float(parts[2][0]) if gauge else 0.0)
     return max((float(np.max(np.abs(r))) / max(float(np.max(s)), np.finfo(float).tiny) if len(r) else 0.0)
                for r, s in zip(parts, scales))
 
@@ -672,6 +676,7 @@ def _solve(mesh, *, viscosity_model, mass_density, prescribed_velocity=None, tra
         return _newtonian(mesh, mu, laws, law_index, mass_density, prescribed_velocity, traction, body_force_density,
                           initial_velocity)
     problem = _Problem(mesh, mass_density, laws, law_index, None, prescribed_velocity, traction, body_force_density)
+    problem.keep_factors = True
     problem.temperature = _temperature_points(temperature, problem.points, laws)
     if problem.temperature is not None:          # a shifted law starts from a_T mu_start at the element's mean T
         mean_t = problem.temperature.mean(axis=1)
@@ -763,6 +768,7 @@ def solve_non_newtonian_flow(mesh, *, viscosity_model, mass_density, prescribed_
         public = problem.newtonian_result
         flow, shear = dict(public.volumetric_flow_rate_per_depth), dict(public.wall_shear_stress)
         dissipation = public.viscous_dissipation_per_depth
+        error = public.pressure_error_estimate
         _eps, gamma = problem.strain(u)
         values = np.array([law.dynamic_viscosity for law in problem.laws])[problem.law_index]
         mu = np.broadcast_to(values[:, None], gamma.shape).copy()
@@ -778,6 +784,7 @@ def solve_non_newtonian_flow(mesh, *, viscosity_model, mass_density, prescribed_
         _eps, gamma = problem.strain(u)
         mu, _d = problem.viscosity(gamma)
         dissipation = problem.dissipation(u)
+        error = problem.pressure_error("solve_non_newtonian_flow", u, pressure, viscosity=mu)
     stress = mu * gamma
     yield_laws = [_yield_stress(law) for law in problem.laws]
     if any(v is not None for v in yield_laws):
@@ -791,4 +798,4 @@ def solve_non_newtonian_flow(mesh, *, viscosity_model, mass_density, prescribed_
     return NonNewtonianFlowResult(
         snapshot, readonly_copy(np.stack([u[:n2], u[n2:]], axis=1)), readonly_copy(problem.space.edges),
         readonly_copy(pressure), readonly_copy(problem.points), readonly_copy(gamma), readonly_copy(mu),
-        readonly_copy(stress), yielded, flow, shear, dissipation, tuple(history), len(history), stages)
+        readonly_copy(stress), yielded, flow, shear, dissipation, tuple(history), len(history), stages, error)
