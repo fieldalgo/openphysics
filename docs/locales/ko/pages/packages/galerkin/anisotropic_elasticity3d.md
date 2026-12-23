@@ -61,6 +61,7 @@ result = solve_thermoelasticity_3d(mesh, elasticity_tensor=stiffness, linear_exp
 - 두 번 준 재료(`elasticity_tensor`와 두 탄성 상수 중 하나)나 빠진 재료, `youngs_modulus`와 함께 준 여섯 성분 팽창
   (`isotropic_elasticity_tensor`를 쓰십시오), 스칼라와 여섯 성분을 섞은 사상.
 - 1e-12까지 직교가 아니거나 왼손 좌표계인 `orientation`.
+- `CurvedMesh3D`. 이 요소는 등방성 고체만 받습니다.
 - `elasticity_tensor`와 함께 준 JAX·PyTorch 값(`TypeError`). 이 경로에는 미분이 없습니다.
 
 ## 응력의 뜻
