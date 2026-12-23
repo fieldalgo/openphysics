@@ -65,7 +65,11 @@ class TransientElectroquasistaticResult(ResultSurface):
     {conductor: (S,) A/m}, the conduction current from each conductor into the body at each instant (the
     displacement current is not in it); joule_power_per_depth (S,) W/m, ``int sigma |E|^2``;
     stored_energy_per_depth (S,) J/m, ``1/2 int eps0 eps_r |E|^2``. Rates are per metre of depth. Arrays are
-    read-only. ``.units`` maps every quantity field to its SI unit."""
+    read-only. ``.units`` maps every quantity field to its SI unit.
+
+    Metal has not settled at the first instants: do not use joule_power_per_depth at index 0 when the model holds metal,
+    nor current_per_depth at indices 0 and 1 for a conductor that touches it. Take the total current from the
+    differences of charge_per_depth and sum the loss from index 1."""
 
     time: np.ndarray
     electric_potential: np.ndarray
@@ -87,7 +91,7 @@ class TransientElectroquasistaticResult(ResultSurface):
 
 @dataclass(frozen=True, eq=False)
 class HarmonicAxisymmetricElectroquasistaticResult(ResultSurface):
-    """A axisymmetric solve at one frequency; complex peak phasors in exp(-i omega t), rates over the full revolution.
+    """An axisymmetric solve at one frequency; complex peak phasors in exp(-i omega t), rates over the full revolution.
 
     electric_potential (N,) V; electric_field (M, 2) V/m, the (r, z) components per cell; current_density
     (M, 2) A/m^2, conduction plus displacement, ``(sigma - i omega eps0 eps_r) E``; current {conductor: A},
@@ -112,7 +116,7 @@ class HarmonicAxisymmetricElectroquasistaticResult(ResultSurface):
 
 @dataclass(frozen=True, eq=False)
 class TransientAxisymmetricElectroquasistaticResult(ResultSurface):
-    """A axisymmetric solve in time; index 0 is the state just after the potentials take their values at time[0].
+    """An axisymmetric solve in time; index 0 is the state just after the potentials take their values at time[0].
 
     time (S,) s; electric_potential (S, N) V; electric_field (S, M, 2) V/m, the (r, z) components per cell;
     free_charge (S, N) C, the free charge gathered at each node (zero at conductor nodes): its sum over the
@@ -121,6 +125,10 @@ class TransientAxisymmetricElectroquasistaticResult(ResultSurface):
     current from each conductor into the body at each instant (the displacement current is not in it);
     joule_power (S,) W, ``int sigma |E|^2``; stored_energy (S,) J, ``1/2 int eps0 eps_r |E|^2``.
     Rates are over the full revolution. Arrays are read-only. ``.units`` maps every quantity field to its SI unit.
+
+    Metal has not settled at the first instants: do not use joule_power at index 0 when the model holds metal,
+    nor current at indices 0 and 1 for a conductor that touches it. Take the total current from the
+    differences of charge and sum the loss from index 1.
     """
 
     time: np.ndarray
