@@ -188,7 +188,12 @@ pub struct Prepared {
     pub solids: HashMap<u64, (u64, Vec<u64>)>,
     /// The file's length unit (Global fields 14 and 15), v16 section 4.6's `unit`.
     pub unit: Option<String>,
+    /// [`face_names`] of every solid of `solids`, made when the first is asked for: it takes the whole text.
+    names: std::sync::OnceLock<HashMap<u64, HashMap<u64, u64>>>,
 }
+
+/// The translation of each file imported from: it takes the whole file, and serves every solid of it.
+static PREPARED: step::PerText<Prepared> = step::PerText::new();
 
 /// The checks and the conic forms, then the translation and its names (module comment).
 pub fn prepare(text: &str) -> Result<Prepared, Error> {
@@ -263,7 +268,7 @@ pub fn prepare(text: &str) -> Result<Prepared, Error> {
     warnings.retain(|w| !w.starts_with("IGES units: "));
     warnings.extend(notes);
     let solids = names(&cards, p_start, &des, delim, rdelim, &step_text, &warnings);
-    Ok(Prepared { step: step_text, warnings, solids, unit })
+    Ok(Prepared { step: step_text, warnings, solids, unit, names: std::sync::OnceLock::new() })
 }
 
 /// The 3 x 4 matrix (rows of R and T) of entity `seq`'s own transform, its 124 chain composed;
@@ -1086,7 +1091,7 @@ pub const STEP_HINT: &str = "The IGES file is read at the resolution it states; 
 /// else by the translation's face numbers. With `open_ok` (a `repair` of its body follows, v16
 /// sections 4.4 and 5.1), a solid that is not closed is kept as read rather than refused `open`.
 pub fn import_with(text: &str, item: u64, occurrence: &[usize], analytic: bool, open_ok: bool, solids: usize) -> Result<(step::Imported, Option<Value>), Error> {
-    let prepared = prepare(text)?;
+    let prepared = PREPARED.get(text, prepare)?;
     let found = prepared.solids.iter().find(|(_, (de, _))| *de == item).map(|(t, (_, faces))| (*t, faces.clone()));
     let (translated, faces) = match found {
         Some((t, faces)) => (t, Some(faces)),
@@ -1330,6 +1335,9 @@ fn repaired_note(w: &str) -> Option<u64> {
 /// "de"`); empty for one named by the translation, whose faces keep the restated numbers. For any
 /// per-face value a listing or an import gives by face (face references, `face_colors`).
 pub fn face_names(prepared: &Prepared, translated: u64) -> HashMap<u64, u64> {
-    let Some((_, faces)) = prepared.solids.get(&translated) else { return HashMap::new() };
-    solid_faces(&step_entities(&prepared.step), translated).into_iter().zip(faces.iter().copied()).collect()
+    let all = prepared.names.get_or_init(|| {
+        let entities = step_entities(&prepared.step);
+        prepared.solids.iter().map(|(&t, (_, faces))| (t, solid_faces(&entities, t).into_iter().zip(faces.iter().copied()).collect())).collect()
+    });
+    all.get(&translated).cloned().unwrap_or_default()
 }
