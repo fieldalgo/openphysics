@@ -181,7 +181,9 @@ The engine's own contact warnings reach the document at its paths:
 
 - **`W-CONTACT-RESOLUTION`** at `physics.<e>.contact.<c>.rigid_sphere.radius`: the engine's check of a sphere against
   twice the *largest* edge of its faces. A sphere that `W-CONTACT-SPHERE-SIZE` already names gets that warning only,
-  so each small sphere is named once.
+  so each small sphere is named once. Which one a user sees: a sphere whose radius is below twice the median face edge
+  gets `W-CONTACT-SPHERE-SIZE` only, and one between twice the median and twice the largest edge gets
+  `W-CONTACT-RESOLUTION` only.
 - **`W-CONTACT-STEP`** at `physics.<e>.contact_penalty_factor`, when the factor is far above its default (above 100,
   the cap then shrinks the step by about its square root). It is also raised at `physics.<e>.contact.<c>.displacement`
   when a rigid surface moves farther in one step than the shortest edge of its faces and can pass nodes without a

@@ -879,7 +879,8 @@ Fröhlich 막대, 표피 깊이 하나인 솔레노이드 속 막대, 두께 모
 - **경고.** `W-EXPLICIT-ENERGY-BALANCE`는 스터디 행에, `W-PENETRATION`은 접촉 행에 보여 주며, 이 종류가 낼 때만
   나오고 `accept`가 이유를 주면 확인 표시를 곁들입니다. 접촉 실행에서는 에너지 경고에 이 종류의 문장(`contact_step_limit`를
   0.35나 0.25로 낮추라)을 붙입니다. 접촉 경고 `W-CONTACT-SPHERE-SIZE`, `W-CONTACT-RESOLUTION`, `W-CONTACT-STEP`은
-  실행 페이지와 그 경로가 가리키는 행(접촉의 행, `contact_penalty_factor`면 걸음 행)에 보입니다. 이 경고들이 없다고
+  실행 페이지와 그 경로가 가리키는 행(접촉의 행, `contact_penalty_factor`면 걸음 행)에 보입니다. 면 변 중앙값의 두 배보다
+  작은 구는 `W-CONTACT-SPHERE-SIZE`만, 그와 가장 긴 변의 두 배 사이인 구는 `W-CONTACT-RESOLUTION`만 보입니다. 이 경고들이 없다고
   정확한 것은 아니며 에너지 수지, 침투, 접촉의 공간·시간 분해만 확인한다는 줄이 함께 나옵니다.
 - **멈춘 실행.** `E-SOLVE-STOPPED`(뒤집힌 요소)는 아무것도 남기지 않는 오류이며, 띠에 도달한 시각과 요소를 담은
   이 종류의 말을 보여 줍니다. 모델을 고친 뒤에는 그 띠를 모델의 것으로 보이지 않고, 이전 판이 멈췄다고 말합니다.
