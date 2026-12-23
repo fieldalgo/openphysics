@@ -24,9 +24,9 @@ from thermoviscous_meshes import grid_mesh  # noqa: E402
 from thermoviscous_reference import Air  # noqa: E402
 from galerkin import _p2_geometry as p2  # noqa: E402
 from galerkin.mesh import Mesh  # noqa: E402
-from galerkin.perforated_plates import (PerforatedPlate, PerforatedPlateWarning,  # noqa: E402
+from galerkin.perforated_plates import (FOK, PerforatedPlate, PerforatedPlateWarning,  # noqa: E402
                                         computed_sharp_edge_end_mass_factor, computed_sharp_edge_end_resistance_factor,
-                                        contact_impedance)
+                                        contact_impedance, hole_wavelength)
 from galerkin.porous_acoustics import JohnsonChampouxAllard  # noqa: E402
 from galerkin.thermoviscous_acoustics import solve_boundary_layer_acoustics  # noqa: E402
 
@@ -64,7 +64,7 @@ def test_b1_the_formula(frequency):
             eta, rho, dd, hh, phi = (mp.mpf(v) for v in (air.eta, air.rho, d, h, share))
             k = mp.sqrt(-j * w * rho / eta) * dd / 2
             hole = j * w * rho * hh / (1 - 2 / k * mp.besselj(1, k) / mp.besselj(0, k))
-            coefficients = {1: "-1.40925", 3: "0.33818", 5: "0.06793", 6: "-0.02287", 7: "0.03015", 8: "-0.01614", 9: "0.01729",
+            coefficients = {1: "-1.40925", 3: "0.33818", 5: "0.06793", 6: "-0.02287", 7: "0.03015", 8: "-0.01641", 9: "0.01729",
                             10: "-0.01248", 11: "0.01205", 12: "-0.00985"}
             psi = 1 + sum(mp.mpf(c) * mp.sqrt(phi) ** n for n, c in coefficients.items())
             end = mp.mpf("0.85") * psi if mass is None else mp.mpf(mass)
@@ -87,6 +87,15 @@ def test_b8_the_resolved_cell():
         formula = abs(plate(computed_sharp_edge_end_resistance_factor, computed_sharp_edge_end_mass_factor))
         print(f"x {x:g}: factors of the thick plate {run:.2e}, formulas {formula:.2e}, literature mass {abs(plate(thick.beta, None)):.2e}")
         assert run <= 5e-2 and formula <= 5e-2
+
+
+def test_the_interaction_of_the_holes():
+    """The series behind the end mass, against its coefficients computed from potential flow through an opening in a wall across
+    a round tube (Fourier-Bessel sum turned into a contour integral, 25 digits), not copied from a paper. B1 cannot see a wrong
+    digit there: its formula was written with the digits of the same source."""
+    computed = (1, -1.40925241, 0, 0.338182682, 0, 0.0679327253, -0.0228735053, 0.0301466506, -0.0164097652, 0.0172856114,
+                -0.0124820961, 0.0120505767, -0.0098524203)
+    assert np.abs(np.subtract(FOK, computed)).max() <= 5.01e-6
 
 
 def test_the_study_in_slow_flow():
@@ -379,7 +388,7 @@ def test_an_absorber_that_touches_the_plate(name, coordinates):
         heavier = {"behind": FOAM.fluid(air)[0] - air.rho, "in front": FOAM.fluid(air)[0] - air.rho,
                    "both sides": FOAM.fluid(air)[0] + OTHER.fluid(air)[0] - 2 * air.rho}[name]
         a = np.sqrt(0.02)
-        psi = (1 - 1.40925 * a + 0.33818 * a ** 3 + 0.06793 * a ** 5 - 0.02287 * a ** 6 + 0.03015 * a ** 7 - 0.01614 * a ** 8
+        psi = (1 - 1.40925 * a + 0.33818 * a ** 3 + 0.06793 * a ** 5 - 0.02287 * a ** 6 + 0.03015 * a ** 7 - 0.01641 * a ** 8
                + 0.01729 * a ** 9 - 0.01248 * a ** 10 + 0.01205 * a ** 11 - 0.00985 * a ** 12)
         exact = of(PLATE, air) - 1j * air.omega * heavier * 0.85 / 2 * psi * 0.8e-3 / 0.02
         assert abs(r.interior_transfer_impedance["under " + tag] / exact - 1) <= 1e-12
@@ -437,6 +446,22 @@ def test_a_plate_partly_on_an_absorber():
             solve(foams, True)
         assert solve(foams, False) == of(PLATE, AIR)
     assert solve({"c": FOAM, "b": FOAM}, True) == solve({"c": FOAM, "d": FOAM}, True) != of(PLATE, AIR)
+
+
+def test_a_plate_too_thick_for_its_model():
+    """Against the wavelength in the hole: nearly that of the gas in a wide one, far shorter in a narrow one."""
+    k = AIR.omega / AIR.c
+    for d in (3 * MM, 0.02 * MM):
+        plate = PerforatedPlate(**{**SIZES, "hole_diameter": d, "end_resistance_factor": 4.0})
+        wave = hole_wavelength(plate, AIR.omega, AIR.rho, AIR.c)
+        narrow = 2 * np.pi / k * np.sqrt(d ** 2 * AIR.omega * AIR.rho / (32 * AIR.eta))         # Poiseuille: |rho| = 32 eta / (omega d^2)
+        assert wave == pytest.approx(2 * np.pi / k if d > MM else narrow, rel=4e-2 if d > MM else 1e-3)
+        for share, count in ((0.0999, 0), (0.1001, 1)):
+            with warnings.catch_warnings(record=True) as caught:
+                warnings.simplefilter("always")
+                solve_half(half_covered(), PerforatedPlate(**{**SIZES, "hole_diameter": d, "plate_thickness": share * wave, "end_resistance_factor": 4.0}))
+            found = [str(w.message) for w in caught if "times the wavelength" in str(w.message)]
+            assert len(found) == count and all(f"{wave:.3g} m" in m and "0.1 times" in m for m in found)
 
 
 def test_b10_without_interior_impedances_nothing_changes():

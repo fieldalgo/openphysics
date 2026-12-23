@@ -103,7 +103,7 @@ d는 `hole_diameter`, h는 `plate_thickness`, φ는 `open_area_ratio`입니다. 
 
 ## 한계
 
-강체 판, 둥근 구멍, 정지한 기체, 작은 진폭(제트 없음)이며 판을 따라 흐르는 유동은 없습니다. `PerforatedPlateWarning`은 평균 자유 행로의 열 배(0.7 µm)보다 좁은 구멍, 파장의 10분의 1보다 먼 구멍 간격, 풀이와 다른 점성으로 만든 판을 알립니다. 모델에는 열 손실이 따로 없으며,
+강체 판, 둥근 구멍, 정지한 기체, 작은 진폭(제트 없음)이며 판을 따라 흐르는 유동은 없습니다. `PerforatedPlateWarning`은 평균 자유 행로의 열 배(0.7 µm)보다 좁은 구멍, 파장의 10분의 1보다 먼 구멍 간격, 구멍 속 파장의 10분의 1보다 두꺼운 판, 풀이와 다른 점성으로 만든 판을 알립니다. 모델에는 열 손실이 따로 없으며,
 단열 판으로 바꿔도 계산한 마찰은 최대 0.1 % 달라졌습니다. 전체 열점성 모델, 3D, JSON 문서는 아직 안쪽 임피던스를 받지 않습니다.
 
 ## 검증
@@ -134,4 +134,4 @@ d는 `hole_diameter`, h는 `plate_thickness`, φ는 `open_area_ratio`입니다. 
 ## 출처
 
 J. S. Bolton, N. Kim, *Acoustics Australia* **38**, 134 (2010), [PDF](https://www.acoustics.asn.au/journal/2010/2010_38_3_Bolton_Kim.pdf); C. Li, B. Cazzolato, A. Zander, *J. Acoust. Soc. Am.* **139**, 93 (2016), [HAL](https://hal.archives-ouvertes.fr/hal-02345729/file/Li2016.pdf); H. Ruiz Villamil, thesis, Universidad
-Politécnica de Madrid (2012), [PDF](https://oa.upm.es/14758/1/HEIDI_RUIZ_VILLAMIL_2.pdf); Fok 급수는 A. Javareshkian, thesis, TU Munich (2022). Maa와 Guo의 논문은 구하지 못해 위 글을 통해 인용했습니다.
+Politécnica de Madrid (2012), [PDF](https://oa.upm.es/14758/1/HEIDI_RUIZ_VILLAMIL_2.pdf); Fok 급수의 계수는 둥근 관을 막은 벽의 구멍을 지나는 퍼텐셜 유동에서 나오며, 여기서 아홉 자리까지 계산했습니다. A. Javareshkian, thesis, TU Munich (2022)에는 ξ⁸의 계수가 −0.01641이 아니라 −0.01614로 인쇄되어 있습니다. Maa와 Guo의 논문은 구하지 못해 위 글을 통해 인용했습니다.
