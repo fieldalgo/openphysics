@@ -31,11 +31,13 @@ from .hyperelasticity3d import (MooneyRivlin, NeoHookean, Ogden, mooney_rivlin_s
                                 ogden_stress)
 from .mesh3d import Mesh3D
 
-__all__ = ["ContactResolutionWarning", "ExplicitDynamics3DResult", "ExplicitDynamicsError", "RigidPlane3D",
+__all__ = ["ContactResolutionWarning", "ContactStepWarning", "ExplicitDynamics3DResult", "ExplicitDynamicsError", "RigidPlane3D",
            "RigidSphere3D", "solve_explicit_dynamics_3d"]
 
 #: largest supported Poisson ratio (linear tetrahedra lock volumetrically as nu -> 0.5)
 MAX_POISSON_RATIO = 0.45
+#: contact_penalty_factor above which ContactStepWarning names the cost (the step falls by about sqrt(kappa))
+CONTACT_PENALTY_WARNING = 100.0
 #: steps between re-estimations of the stable step (also at every output time)
 ESTIMATE_INTERVAL = 20
 #: rollbacks allowed in a row when the step used exceeded a later estimate
@@ -227,6 +229,12 @@ class ContactResolutionWarning(UserWarning):
     the largest edge of its contact faces can enter the body between the nodes with no force."""
 
 
+class ContactStepWarning(UserWarning):
+    """A contact setting that the step does not resolve: a penalty factor far above its default (the contact step cap
+    then shrinks the step by sqrt(kappa)), or a rigid surface that moves farther in one step than the shortest edge
+    of its contact faces, so it can pass nodes without a force."""
+
+
 class _Contact:
     """Node-to-surface penalty contact of the declared (node, surface) pairs, with Coulomb friction.
 
@@ -239,8 +247,9 @@ class _Contact:
         if not isinstance(contact, Mapping) or not contact:
             raise ValueError("contact must map exterior face tags to RigidPlane3D or RigidSphere3D surfaces "
                              "(or lists of them)")
-        nodes, surface_of = [], []
+        nodes, surface_of, shortest = [], [], []
         self.surfaces = []
+        self.jump_warned = False
         for tag, value in contact.items():
             if tag not in mesh.tagged_faces or not len(mesh.tagged_faces[tag]):
                 raise ValueError(f"contact requires a nonempty exterior face tag, got {tag!r}")
@@ -250,7 +259,8 @@ class _Contact:
                 raise ValueError(f"contact[{tag!r}] holds no surface")
             faces = np.asarray(mesh.tagged_faces[tag])
             corners = mesh.nodes[faces]
-            edge = float(np.max(np.linalg.norm(corners - np.roll(corners, 1, axis=1), axis=2)))
+            lengths = np.linalg.norm(corners - np.roll(corners, 1, axis=1), axis=2)
+            edge = float(np.max(lengths))
             for surface in items:
                 if not isinstance(surface, (RigidPlane3D, RigidSphere3D)):
                     raise TypeError(f"contact[{tag!r}] must hold RigidPlane3D or RigidSphere3D surfaces")
@@ -263,8 +273,11 @@ class _Contact:
                 nodes.append(on)
                 surface_of.append(np.full(len(on), len(self.surfaces)))
                 self.surfaces.append(surface)
+                shortest.append(float(np.min(lengths)))
         self.node = np.concatenate(nodes)
         self.surface = np.concatenate(surface_of)
+        #: per surface, the shortest edge of its contact faces: a surface moving farther in one step can pass nodes
+        self.shortest_edge = np.array(shortest)
         # a node with all three components prescribed cannot respond to contact; one with some prescribed
         # components (a symmetry plane) takes the contact force on them into its reaction
         nodes_held, counts = np.unique(np.asarray(prescribed_nodes, dtype=int), return_counts=True)
@@ -715,6 +728,11 @@ def _solve(mesh, *, youngs_modulus, poisson_ratio, mass_density, time, model=Non
             contact_penalty_factor, (int, float, np.integer, np.floating)) \
             or not np.isfinite(contact_penalty_factor) or not contact_penalty_factor > 0:
         raise ValueError("contact_penalty_factor must be a positive finite number")
+    if contact is not None and contact_penalty_factor > CONTACT_PENALTY_WARNING:
+        warnings.warn(f"contact_penalty_factor {contact_penalty_factor:g} is far above the default 1: the contact "
+                      f"springs are stiffer by that factor and the contact step cap shrinks the step by about "
+                      f"{np.sqrt(contact_penalty_factor):.3g} times; a factor of 2 to 4 halves to quarters the "
+                      "penalty error", ContactStepWarning, stacklevel=3)
     if not isinstance(mesh, Mesh3D):
         raise TypeError("explicit dynamics takes a galerkin.Mesh3D (linear tetrahedra)")
     refuse_live(time, "time")
@@ -971,6 +989,17 @@ def _solve(mesh, *, youngs_modulus, poisson_ratio, mass_density, time, model=Non
             a_new = (f_ext_new - f_int_new)/mass
         else:
             shift0, shift1 = touch.shift(t), touch.shift(t_new)
+            if not touch.jump_warned:
+                moved = np.linalg.norm(shift1 - shift0, axis=1)
+                beyond = moved > touch.shortest_edge[touch.surface]
+                if np.any(beyond):
+                    touch.jump_warned = True
+                    k = int(np.flatnonzero(beyond)[0])
+                    warnings.warn(f"rigid surface {int(touch.surface[k])} moves {moved[k]:.3g} m in the step from "
+                                  f"t = {t:.9g} s, more than the shortest edge of its contact faces "
+                                  f"({touch.shortest_edge[touch.surface[k]]:.3g} m): it can pass nodes without a "
+                                  "force; give it a continuous displacement history or a smaller time_step",
+                                  ContactStepWarning, stacklevel=3)
             try:
                 pair_new, stick_new, friction, contact_energy_new, gap_new = touch.step(
                     u.reshape(-1, 3), u_new.reshape(-1, 3), shift0, shift1, cs["stick"])
