@@ -234,6 +234,8 @@ The same tests pass with the Haswell and SkylakeX OpenBLAS kernels (one thread).
   rotations, no non-uniform (callable) loads, no dynamics, buckling or geometric nonlinearity.
   Ply stresses are not saved; `failure` gives [reserve factors, plies and modes](mechanics_laminate.md).
 - One section for the whole plate or shell.
+- A coarse grid on a thin curved shell can be wrong by tens of per cent without a warning. Run the document again with twice
+  the `subdivision_count` in both directions and compare ([measured errors](../galerkin/shell.md#how-large-the-facet-error-can-be)).
 - The engines' own limits apply: flat facets need small facet angles in bending boundary layers, coarse meshes of
   very thin bending-dominated shells lock, and rounding grows like (span/thickness)²
   ([shells](../galerkin/shell.md#limits), [laminated plates](../galerkin/laminated_plate.md#limits)).
