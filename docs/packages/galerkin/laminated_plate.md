@@ -85,7 +85,8 @@ vertices, then the midpoints of `edges`; per element at the centroid `curvature`
 (N/m), `moment_per_width` [M_xx, M_yy, M_xy] (N m/m), `shear_force_per_width` (N/m) and
 `transverse_shear_strain`; `applied_force` and `reaction_force` (N,) vertical, N;
 `strain_energy` = ½ uᵀKu (J), the mechanical quadratic form (with a temperature load it
-does not include the thermal terms).
+does not include the thermal terms); `rounding_error_estimate`, what rounding still leaves
+([plates](mindlin_plate.md#solving-and-rounding)).
 
 ## Method
 
