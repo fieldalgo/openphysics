@@ -253,6 +253,10 @@ def record(result) -> dict:
             values.append(["Viscous dissipation", s["viscous_dissipation"]["value"], "W"])
     if "iteration_count" in s:
         values.append(["Nonlinear steps", s["iteration_count"], None])
+    if "duct_flow" in s:
+        duct = s["duct_flow"]
+        values.append([f"Reynolds number ({duct['shape']}, mean speed)", duct["reynolds_number"]["value"], None])
+    values += [["Warning", d.message, None] for d in result.doc.diagnostics if d.code == "W-LAMINAR-LIMIT"]
     return {"mesh": {"nodes": b64(x, "f8"), "node_count": int(n), "triangles": b64(tris, "u4"),
                      "triangle_count": int(len(tris)), "edges": b64(edges, "u4"), "edge_count": int(len(edges)),
                      "boundary": {t: b64(np.asarray(e, dtype=int).reshape(-1, 2), "u4")
