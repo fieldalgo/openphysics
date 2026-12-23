@@ -69,7 +69,8 @@ result.fields_at(points, level=-1)        # the stored fields evaluated at point
 - **Newton per step.** The steady Jacobian plus `(alpha_0/dt) M` on the velocity block and `(alpha_0/dt) M_T` on
   the temperature block (alpha_0 = 1 in the first step, 3/2 after); the coupling blocks are the steady ones. Each
   step starts from `2 x^n - x^{n-1}` (`x^0` in the first step) with the new level's prescribed values and the last
-  pressure, takes at least one Newton solve and at most 10, and stops at the normalized residual
+  pressure, takes at least one Newton solve and at most 10 (up to 5 more while the floored residual is at the tolerance and
+  the residual in the rows' own scale still falls by more than half per solve), and stops at the normalized residual
   `newton_tolerance` (default 1e-10). The factorization is the steady engine's (SuperLU with COLAMD, one
   refinement step). With `stabilization="none"` the Jacobian is exact (check T5).
 - **The residual scale and its floor.** Each group of rows (a fluid part's momentum rows, its continuity rows, the
@@ -94,7 +95,10 @@ result.fields_at(points, level=-1)        # the stored fields evaluated at point
   iteration and never ends a falling one: a step converges when its residual in the rows' own scale reaches
   `newton_tolerance`, and stops at rounding (`stopped_at_rounding`, per step) when the floored one is there, every
   group still above `newton_tolerance` in its own scale is within 4 eps of its terms' absolute size (the floored norm
-  alone admits 100 eps), and the own one has stalled or the step has no solve left. With 1e-6 K at 300 K (Ra 1e5, 4 × 4, 4 steps) u is 4.1e-8 off
+  alone admits 100 eps), and the own one has stalled. A step whose 10th solve leaves the floored norm at the
+  tolerance but the own one still falling clearly gets up to 5 more solves; still falling then, it is refused as
+  unconverged, as at 0 K. Before, "no solve left" made it a rounding stop: Ra 1e5 without SUPG, 2e-7 K at 300 K,
+  dt 10 s, 6 × 6, step 1 was 2.6e-4 off the 0 K run, without a warning; it now takes 12 solves and is 1.2e-7 off. With 1e-6 K at 300 K (Ra 1e5, 4 × 4, 4 steps) u is 4.1e-8 off
   the run at 0 K; it was 4.9e-5 while the floor could end a falling step. When the heat rows' floor exceeds 1e6 times their own scale
   (from about 1e-7 K at 300 K, judged at the default tolerance) and the inputs hold a temperature difference, the
   result warns ("rounding limits the resolution", as the steady engine), at the step where the excess is
