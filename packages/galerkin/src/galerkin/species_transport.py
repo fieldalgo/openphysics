@@ -51,6 +51,7 @@ def _einsum(*operands):
     return np.einsum(*operands, optimize=len(operands) > 3)
 
 __all__ = ["InflowWithoutInletValueWarning", "CellPecletWarning", "MissingInitialConcentrationWarning",
+           "NegativeConcentrationWarning", "NEGATIVE_CONCENTRATION_TOLERANCE",
            "SpeciesTransportConvergenceError", "DilutedSpecies", "ArrheniusRateConstant", "MassActionReaction",
            "MassTransfer", "SpeciesTransportResult", "TransientSpeciesTransportResult", "solve_species_transport",
            "species_transport_residual", "undetermined_levels", "level_text", "STEADY_CLOSURE_LIMIT"]
@@ -63,6 +64,8 @@ NEWTON_TOLERANCE = 1e-10
 #: leaves that room
 STEADY_CLOSURE_LIMIT = 1e-2
 NEWTON_MAX_ITERATIONS = 50
+#: a solved concentration below -this share of the largest |c| of the result warns (``NegativeConcentrationWarning``)
+NEGATIVE_CONCENTRATION_TOLERANCE = 1e-3
 LINE_SEARCH_HALVINGS = 30
 # minimum degree on the pattern of A + A^T: the systems are structurally symmetric (FEM), and it fills about half as
 # much as SciPy's default COLAMD (nx = 128, three species: 9.2e6 against 1.7e7 entries of L + U)
@@ -96,6 +99,25 @@ class CellPecletWarning(UserWarning):
 
 class MissingInitialConcentrationWarning(UserWarning):
     """A transient solve's ``initial_concentration`` leaves out species, which then start at 0."""
+
+
+class NegativeConcentrationWarning(UserWarning):
+    """A solved concentration falls below zero by more than ``NEGATIVE_CONCENTRATION_TOLERANCE`` of the largest
+    concentration of the result (P1 undershoot, or an unphysical root); nothing is clipped."""
+
+
+def _warn_negative(problem, states):
+    """``NegativeConcentrationWarning`` naming each species whose minimum over ``states`` (``(S N,)`` arrays) is
+    below ``-NEGATIVE_CONCENTRATION_TOLERANCE`` times the largest |c| of any species and state."""
+    C = np.stack([np.asarray(c).reshape(problem.S, problem.N) for c in states])
+    scale = float(np.abs(C).max(initial=0.0))
+    low = C.min(axis=(0, 2))
+    named = [f"{n!r} to {low[i]:.3g} mol/m^3" for i, n in enumerate(problem.names)
+             if low[i] < -NEGATIVE_CONCENTRATION_TOLERANCE * scale]
+    if named:
+        warnings.warn("the solved concentration falls below zero: " + ", ".join(named) + f" (the largest |c| is "
+                      f"{scale:.3g} mol/m^3); refine the mesh where it changes fast, or check the root",
+                      NegativeConcentrationWarning, stacklevel=3)
 
 
 def _warn_peclet(problem, pe):
@@ -315,10 +337,14 @@ def _rate_constant(constant, temperature):
 
 
 def _power(c, a):
-    """``c^a`` and its derivative; non-integer orders (>= 1) use ``c |c|^(a-1)``."""
+    """``c^a`` and its derivative, continued oddly below zero: ``c |c|^(a-1)`` (odd integer orders give ``c^a``).
+
+    The sign is kept, so a negative concentration is not consumed further: with ``c^2``, 2A -> 0 drove an undershoot
+    of the 8-cell bar (D = 1e-3, k = 1, inlet c = 1) to -0.19 at t = 1 and the amount to 0.050 mol/m^2 instead of
+    0.028 (independent review, 2026-12-23)."""
     if a == 0:
         return np.ones_like(c), np.zeros_like(c)
-    if a == int(a):
+    if a == int(a) and int(a) % 2 == 1:
         a = int(a)
         return c ** a, a * c ** (a - 1)
     m = np.abs(c) ** (a - 1)
@@ -1325,6 +1351,7 @@ def solve_species_transport(mesh, *, species, reactions=(), advection_velocity=N
                     "problem", [rel])
         pe = _peclet(problem, c, 0.0) if problem.velocity.kind != "none" else 0.0
         _warn_peclet(problem, pe)
+        _warn_negative(problem, [c])
         return _state(problem, c, balance, iterations, rel, pe)
     times = np.asarray(time, dtype=float)
     if times.ndim != 1 or times.size < 2 or not np.all(np.isfinite(times)) or np.any(np.diff(times) <= 0):
@@ -1388,6 +1415,7 @@ def solve_species_transport(mesh, *, species, reactions=(), advection_velocity=N
         pe = _peclet(problem, c, t) if problem.velocity.kind != "none" else 0.0
         states.append(_state(problem, c, last["balance"], last["iterations"], last["relative"], pe))
     _warn_peclet(problem, max(s.maximum_cell_peclet_number for s in states))
+    _warn_negative(problem, [np.concatenate([s.concentration[n] for n in problem.names]) for s in states])
     return TransientSpeciesTransportResult(time=times.copy(), states=tuple(states), step_sizes=np.array(sizes),
                                            accepted_steps=accepted, rejected_steps=rejected,
                                            balance=MappingProxyType(totals or {}))
