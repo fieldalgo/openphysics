@@ -29,6 +29,7 @@ from scipy.sparse.linalg import splu
 from . import _stokes3d_adapter as adapter
 from . import _stokes3d_common as common
 from ._public import ResultSurface, refuse_text
+from ._saddle_point import refusal, unresolved
 from .quadratic_mesh3d import QuadraticMesh3D
 from ._stokes3d_common import tri6_basis  # noqa: F401  (public name kept here)
 
@@ -140,10 +141,9 @@ def solve_stokes_3d(mesh, *, dynamic_viscosity, prescribed_velocity=None, tracti
     x = lu.solve(b)
     for _ in range(_REFINEMENT_STEPS):
         x += lu.solve(b - system @ x)
-    residual = system @ x - b
-    scale = max(np.max(abs(system) @ np.abs(x) + np.abs(b)), np.finfo(float).tiny)
-    if not np.all(np.isfinite(x)) or np.max(np.abs(residual)) > 1e-10*scale:
-        raise ValueError("Stokes solve failed the normalized residual tolerance (singular or ill-conditioned)")
+    part = unresolved(system, x, b, len(free), problem.nv)
+    if part is not None:
+        raise ValueError(refusal(part))
     u[free] = x[:len(free)]
     pressure = x[len(free):len(free) + problem.nv]
     return _result(problem, mesh, u, pressure)
