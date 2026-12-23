@@ -851,13 +851,14 @@ class Thermoelectric3DRunResult:
                   for k, a in self.arrays().items()}
 
         def material(prop, record):
-            if not isinstance(record, dict) or "model" not in record:     # a number, or what the solve does not read
+            model = record.get("model") if isinstance(record, dict) else None
+            if model not in ("temperature_table", "linear_resistivity"):   # a number, or what the solve does not read
                 return results_common.material_summary({"": {prop: record}})[""][prop]
-            if record["model"] == "temperature_table":
+            if model == "temperature_table":
                 return {"model": "temperature_table", "temperature": ta(record["temperature"], "temperature"),
                         "values": ta(record["values"], prop)}
             from .joule_temperature_regions import _MODEL_KEYS
-            return {"model": record["model"], **{k: vo(record[k], k) for k in _MODEL_KEYS},
+            return {"model": model, **{k: vo(record[k], k) for k in _MODEL_KEYS},
                     "valid": {"temperature": [vo(t, "temperature") for t in record["valid"]["temperature"]]}}
 
         def current(value):
