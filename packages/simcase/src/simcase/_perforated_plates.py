@@ -13,7 +13,7 @@ import numpy as np
 
 from . import _acoustic_screens as screens
 from .diagnostics import DocumentError
-from ._porous_absorbers import accepted, note
+from ._porous_absorbers import accepted, moving as porous_moving, note
 
 COMPUTED, GIVEN = "computed_sharp_edges", "given_factors"
 #: area of a hole over the square of the spacing, open share = this times (diameter / spacing)^2
@@ -43,7 +43,7 @@ def _say(doc, code, path, name, message, key="perforated_plates"):
 
 
 def layers(p):
-    """[(key, name, entry)] of the plates and the screens."""
+    """[(key, name, entry)] of the plates and the screens, not of ``bonded_sheets``, which belong to a moving frame."""
     return [(key, name, entry) for key in ("perforated_plates", "acoustic_screens") for name, entry in (p.get(key) or {}).items()]
 
 
@@ -130,6 +130,10 @@ def validate(doc, h, p, path, gas, frequencies):
             if owner.setdefault(i, (key, name)) != (key, name):
                 _refuse(f"{name!r} and {owner[i][1]!r} of {owner[i][0]} share a part; one plate or screen lies at one place", where)
         beside = [[rc.cells[k].region for k in (rc.curves[i].left, rc.curves[i].right)] for i in curves]
+        held = sorted(porous_moving(p) & set(sum(beside, [])))
+        if held:
+            _refuse(f"region {held[0]!r} has a moving frame; an airtight sheet glued to it goes into bonded_sheets, and a perforated plate or a cloth on it is not modelled",
+                    where)
         if key == "acoustic_screens":
             screens.check_entry(entry, where)
             screens.check_frame(doc, p, path, name, entry, sum(beside, []), frequencies)
@@ -367,7 +371,7 @@ def tagged(mesh, p, path):
     """``mesh`` with the edges of the plates and screens as tags, and the same mesh cut along them with {name: its two sides}."""
     from galerkin.kernels import cut_along_interfaces
     from galerkin.mesh import Mesh
-    entries = layers(p)
+    entries = layers(p) + [("bonded_sheets", name, entry) for name, entry in (p.get("bonded_sheets") or {}).items()]
     if not entries:
         return mesh, mesh, None
     edges, held = dict(mesh.boundary_edges), mesh.selection_edges or {}
@@ -386,7 +390,7 @@ def tagged(mesh, p, path):
 
 def sides_of(mesh, p):
     """{plate or screen: its two sides} of the engine's cut mesh, whose tags list one side after the other."""
-    return {name: tuple(np.split(np.asarray(mesh.boundary_edges[name]), 2)) for _key, name, _entry in layers(p)} or None
+    return {name: tuple(np.split(np.asarray(mesh.boundary_edges[name]), 2)) for name in (*(n for _key, n, _entry in layers(p)), *(p.get("bonded_sheets") or {}))} or None
 
 
 def check_width(doc, mesh, p, path, axisymmetric):
