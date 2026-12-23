@@ -877,6 +877,15 @@ Korean.
 - **Notices.** After an assembly edit Studio lists, as they apply, the instances a part edit changed,
   the body and contact settings dropped, the faces to confirm, and the contacts that appeared (bonded)
   or no longer touch.
+- **Results.** An assembly's runs are read, shown, saved, opened and restored from browser recovery as a part
+  document's are: steady heat, transient heat, electric, Joule heating, structural and thermo-structural at either
+  element order, and sweeps. Studio's readers take the record's `instances` (only for an assembly, right after
+  `document`, equal to the document's own), faces and contacts named with their instances
+  (`inst4:body3/extrude2/…`, `~inst4:body3|inst5:body3`), and each instance body's material from its part's entry
+  and its own ([version 13 section 10](cad_document_v13.md#10-studies-runs-and-results)). A record whose
+  `instances` is missing, out of place or different from its document's is refused, as is a part document's record
+  that has the key. Before this, Studio refused every record of an assembly ("Invalid heat result."), so an
+  assembly's results could not be seen.
 
 ### Parameter sweeps, comparison and export (version 12)
 
