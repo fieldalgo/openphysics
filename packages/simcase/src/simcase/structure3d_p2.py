@@ -80,7 +80,8 @@ def amg_available():
 
 def solve_linear_elastic3d_p2(quadratic, mesh, vertex_supports, prescribed_displacement, youngs_modulus, poisson_ratio,
                               traction=None, temperature=None, stress_free_temperature=None,
-                              linear_expansion_coefficient=None, direct_fallback=True, preconditioner="diagonal"):
+                              linear_expansion_coefficient=None, direct_fallback=True, preconditioner="diagonal",
+                              time_limit_s=None):
     """Small-strain elasticity on ``quadratic`` (``quadratic_mesh3d(mesh)``), thermo-elastic with a ``temperature``
     in K at every one of its nodes. Moduli in Pa, displacements in m and tractions in Pa as
     ``solve_linear_elastic3d`` takes them, but ``prescribed_displacement`` is per (ten-node mesh node, component).
@@ -91,20 +92,26 @@ def solve_linear_elastic3d_p2(quadratic, mesh, vertex_supports, prescribed_displ
     iteration with one smoothed-aggregation V-cycle in place of the diagonal; which systems are iterated and the
     acceptance of the result are galerkin's, the same. The force and work balances are the caller's to check.
 
+    ``time_limit_s`` (s from the call) bounds the iteration (``galerkin.elasticity3d.iteration_time_limit``): once its solve
+    cannot end within it, the iteration is not accepted, and with ``direct_fallback`` False the ``ValueError`` carries
+    ``iteration_stopped`` ``{elapsed_s, at_least_s, iterations}``.
+
     Returns ``(solution, solver_version)``: galerkin's ten-node result and galerkin's version."""
     from galerkin import __version__ as solver_version
     _check_supports(mesh, vertex_supports)
     common = dict(youngs_modulus=youngs_modulus, poisson_ratio=poisson_ratio,
                   prescribed_displacement=prescribed_displacement, traction=traction or None,
                   direct_fallback=direct_fallback, preconditioner=preconditioner)
-    if temperature is None:
-        from galerkin.elasticity3d import solve_elasticity_3d
-        solution = solve_elasticity_3d(quadratic, **common)
-    else:
-        from galerkin.thermoelasticity3d import solve_thermoelasticity_3d
-        solution = solve_thermoelasticity_3d(quadratic, temperature=np.asarray(temperature, dtype=float),
-                                             stress_free_temperature=float(stress_free_temperature),
-                                             linear_expansion_coefficient=linear_expansion_coefficient, **common)
+    from galerkin.elasticity3d import iteration_time_limit
+    with iteration_time_limit(duration=time_limit_s):
+        if temperature is None:
+            from galerkin.elasticity3d import solve_elasticity_3d
+            solution = solve_elasticity_3d(quadratic, **common)
+        else:
+            from galerkin.thermoelasticity3d import solve_thermoelasticity_3d
+            solution = solve_thermoelasticity_3d(quadratic, temperature=np.asarray(temperature, dtype=float),
+                                                 stress_free_temperature=float(stress_free_temperature),
+                                                 linear_expansion_coefficient=linear_expansion_coefficient, **common)
     return solution, solver_version
 
 
