@@ -38,6 +38,7 @@ In 3D: [3D transient eddy currents (`em.transient_eddy3d`)](em_transient_eddy3d.
 | `physics.<n>.coils` | axisymmetric only: `{name: {"region": r, "turn_count": N, "current": I}}` or `"electric_potential": V` with `"resistance": R` (required then), a stranded coil |
 | `physics.<n>.prescribed_magnetic_vector_potential` | `{boundary: Wb/m}`, flux walls; required on a planar component (the return path), optional on an axisymmetric one (A_phi = 0 on the axis) |
 | `physics.<n>.time_integration` | `"bdf2"` (default) or `"backward_euler"` |
+| `physics.<n>.core_loss` | optional: the loss law of each core region and the `period`; see [Core loss](#core-loss) |
 | `study` | `{"type": "transient", "time": {"unit": "s", "values": [...]}}`, uniformly spaced, at most 20,001 instants |
 
 A drive is a constant (acting from the first step), `{"waveform": "sine", "amplitude", "frequency", "phase"}`
@@ -55,6 +56,44 @@ that is not uniform) come after meshing as `E-CONTRACT` at the physics entry, in
 (axisymmetric) per conductor or coil and instant, and the Joule power and magnetic energy per instant (per metre of
 depth on a planar component). `summary.json` gives per conductor or coil the current and the drive at the last
 instant and their largest magnitudes, the loss and energy at the last instant and the largest loss.
+
+## Core loss
+
+The optional `core_loss` block gives the magnetic loss of core regions over the **last** `period` of the run, for any periodic
+waveform (iGSE). Laws and coefficients are those of [`em.eddy_current2d`](em_eddy_current2d.md#core-loss); this type also needs the period:
+
+```json
+"core_loss": {"regions": {"core": {"law": "steinmetz", ...}}, "period": "20 ms"}
+```
+
+- The period is a whole number of time steps, at least 2, and holds a whole number of cycles of every sine drive; anything else is refused.
+- Every table drive must repeat after the period. One that differs from itself a period earlier by more than 1e-3 of its range is refused:
+  the period is wrong, or the drive still changes. With one period in the run this cannot be checked, and the warning says so.
+- Every sine drive needs at least 20 steps per cycle; fewer are refused. At 20 the loss of a settled sine was within 0.6 % of
+  `em.eddy_current2d`, at 100 within 0.03 %.
+- Put the corners of a table drive on time steps. `W-WAVEFORM-SAMPLING` warns, before the solve, when the drive's own loss read at the steps is more than 1e-2 off
+  that of the table, and gives the ratio. For the Steinmetz law of the tests (exponents 1.4 and 2):
+
+  | Drive | Steps per period: ratio |
+  |---|---|
+  | triangle, corners at 1/4 and 3/4 | 6: 0.52, 20: 1.00, 22: 0.86, 30: 0.90 |
+  | square, edges of 2 % of the period | 20: 0.53, 40: 0.69, 100: 1.00 |
+  | sine with a 50th harmonic of 10 % | 25 to 100: 0.25, 400: 0.98 |
+
+  In all of these the loss comes out too low. The ratio is that of a core whose B follows the current.
+- The loss is that of a settled periodic field. `summary.json` gives the window used (`start`, `end`, `steps`), the largest difference
+  between its two ends and from the period before (both as a part of the range of B), and the change of the loss from the period before.
+- Ends that differ by more than 1e-2 are refused, and so is a constant flux density, which has no core loss. `W-PERIODIC-STATE` warns about a
+  difference of the ends above 1e-3, a flux density more than 5e-3 away from the period before (the drives repeat, but the field has not settled), a loss that
+  changed by more than 1e-2, and a run without a whole period before the window. Start-up currents can decay slowly: run more periods and compare.
+- The total is `core_loss_per_depth` (W/m) on a planar component, with `core_loss` (W) when it has a depth, and `core_loss` (W, full
+  revolution) on an axisymmetric one.
+
+E4, the ratio in `W-WAVEFORM-SAMPLING` against the ratio of the solved losses (200 steps per period as the reference) to 2e-2: registered, not met. With copper bars
+the square gave 0.525 against 0.556 at 20 steps and 0.693 against 0.720 at 40; the triangle stayed within 9e-3. Eddy currents in the bars round the edges of B.
+With bars of 1e5 S/m all four agree within 1e-3.
+
+A document without the block gives the same bytes as before.
 
 ## Validation
 
@@ -78,4 +117,5 @@ document lists its times (the examples write them out).
 ## Limitations
 
 - Linear materials only (no B-H curve), P1 triangles, from rest; the time step is uniform.
+- Studio runs a document with a `core_loss` block but does not show the core loss.
 - Studio edits values, not shapes; it keeps field maps at its kept instants (every instant in the series).

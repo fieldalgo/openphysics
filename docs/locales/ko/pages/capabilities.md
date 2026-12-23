@@ -46,13 +46,15 @@
 | 정전기와 정전용량 | 3D | 정상 | 선형 | `electrostatics3d`, `electrostatics3d_open` | `em.electrostatics3d` | 아니요 | [문서](packages/galerkin/electrostatics_3d.md#검증) |
 | 도체와 유전체가 받는 정전기력 | 2D, 축대칭, 3D | 정상 | 선형 | `electrostatic_force` | Python만 | 아니요 | [문서](packages/galerkin/electrostatic_force.md#검증) |
 | 탄성 전극의 정전 구동, 풀인, 고유진동수 | 2D | 정상, 모드 | 비선형 | `electrostatic_actuation`, `_actuation_vibration` (비공개) | `em.electrostatic_actuation2d` | 예 | [문서](packages/simcase/em_electrostatic_actuation2d.md#검증) |
+| 준정전 해석: 전하 이완, 손실 유전체 | 2D, 축대칭 | 과도, 주파수 | 선형 | `electroquasistatic` | Python만 | 아니요 | [문서](packages/galerkin/electroquasistatic.md#검증) |
+| 준정전 해석: 전하 이완, 손실 유전체 | 3D | 과도, 주파수 | 선형 | `electroquasistatic3d` | Python만 | 아니요 | [문서](packages/galerkin/electroquasistatic.md#검증) |
 | 경계요소(패널) 정전기 | 3D | 정상 | 선형 | `panel_electrostatics` | Python만 | 아니요 | [문서](packages/galerkin/panel_electrostatics.md#검증) |
 | 반도체 drift-diffusion | 2D | 정상 | 비선형 | `semiconductor`, `_drift_diffusion` (비공개) | Python만 | 아니요 | [문서](packages/galerkin/semiconductor.md#검증) |
 | 주어진 장 속 전하 입자와 항력 입자 | 3D | 과도 | 비선형 | `particle_tracing` | `em.charged_particles3d`, `flow.particles3d` | 예 | [문서](packages/galerkin/particle_tracing.md#검증) |
 | 굴절률이 주어진 영역 속 기하광학 광선 | 3D | — | 비선형 | `ray_tracing` | `em.rays3d` | 예 | [문서](packages/galerkin/ray_tracing.md#검증) |
 | 정자기 | 2D, 축대칭 | 정상 | 선형; 비선형 B-H | `magnetostatics` | `em.magnetostatics2d` | 아니요 | [문서](packages/galerkin/magnetostatics.md#검증) |
 | 정자기와 와전류 | 3D | 정상, 주파수 | 선형; 비선형 B-H (정자기) | `magnetostatics3d`, `eddy_current3d` | `em.magnetostatics3d`, `em.eddy_current3d` | 예 | [문서](packages/simcase/em_magnetic3d.md#검증) |
-| 와전류와 직렬 임피던스 | 2D | 주파수 | 선형 | `eddy_current` | Python만 | 아니요 | [문서](packages/galerkin/eddy_current.md#검증) |
+| 와전류와 직렬 임피던스 | 2D | 주파수 | 선형 | `eddy_current` | `em.eddy_current2d` | 아니요 | [문서](packages/galerkin/eddy_current.md#검증) |
 | 회전체 위 코일 임피던스 | 축대칭 | 주파수 | 선형 | `eddy_current_axisymmetric` | `em.eddy_current_axisymmetric` | 아니요 | [문서](packages/galerkin/eddy_current_axisymmetric.md#검증) |
 | 루프 전류의 인덕턴스 | 축대칭 | 정상 | 선형 | `axisymmetric_inductance` | Python만 | 아니요 | [문서](packages/galerkin/axisymmetric_inductance.md#검증) |
 | 이미 구한 자기장의 철손 | 2D, 축대칭 | 후처리 | — | `core_loss` | Python만 | 아니요 | [문서](packages/galerkin/core_loss.md#검증) |
@@ -62,7 +64,7 @@
 | 전기 회로와 결합한 과도 와전류 | 3D | 과도 | 선형 | `circuit_eddy_current3d` | Python만 | 아니요 | [문서](packages/galerkin/circuit_eddy_current_3d.md#검증) |
 | 회전각을 지정한 회전기 | 2D | 정상, 과도 | 선형 | `rotating_machine` | `em.rotating_machine2d`, `em.rotating_machine_static2d` | 예 | [문서](packages/galerkin/rotating_machine.md#검증) |
 | 전기 회로와 결합한 회전기 | 2D | 과도 | 선형 | `circuit_rotating_machine` | Python만 | 아니요 | [문서](packages/galerkin/circuit_rotating_machine.md#검증) |
-| 유도 가열 | 축대칭 | 주파수, 정상 | 선형 | `induction_heating` | Python만 | 아니요 | [문서](packages/galerkin/induction_heating.md#검증) |
+| 유도 가열 | 축대칭 | 주파수, 정상 | 선형 | `induction_heating` | `em.induction_heating_axisymmetric` | 아니요 | [문서](packages/galerkin/induction_heating.md#검증) |
 | 유도 가열 | 3D | 주파수, 정상 | 선형; 비선형 k(T) | `induction_heating3d` | `em.induction_heating3d` | 예 | [문서](packages/galerkin/induction_heating_3d.md#검증) |
 | 포트와 원거리장이 있는 3D 구동장 | 3D | 주파수 | 선형 | `maxwell3d`, `radiation3d` | `em.driven3d` | 예 | [문서](packages/galerkin/maxwell3d.md#검증) |
 | 공동 고유모드(진공 또는 손실) | 3D | 모드 | 선형 | `cavity`, `material_cavity` | `em.cavity3d` | 아니요 | [문서](packages/galerkin/cavity3d_validation.md) |
@@ -104,8 +106,8 @@
 | 피로 균열 진전 수명 | 후처리 | — | — | `crack_growth` | Python만 | 아니요 | [문서](packages/galerkin/crack_growth.md#검증) |
 | 하중 이력의 피로 수명 | 후처리 | — | — | `fatigue` | `results.fatigue` | 아니요 | [문서](packages/simcase/fatigue_life.md#검증) |
 | 판과 쉘 | 2D 판, 3D 쉘 | 정상 | 선형 | `mindlin_plate`, `laminated_plate`, `shell` | `mechanics.plate2d`, `mechanics.shell3d` | 예 | [문서](packages/simcase/mechanics_shell.md#검증) |
-| 판과 쉘의 고유진동수 | 2D 판, 3D 쉘 | 모드 | 선형 | `plate_shell_modes` | Python만 | 아니요 | [문서](packages/galerkin/plate_shell_modes.md#검증) |
-| 판과 쉘의 선형 좌굴 | 2D 판, 3D 쉘 | 모드 | 선형 | `plate_shell_buckling` | Python만 | 아니요 | [문서](packages/galerkin/plate_shell_buckling.md#검증) |
+| 판과 쉘의 고유진동수 | 2D 판, 3D 쉘 | 모드 | 선형 | `plate_shell_modes` | `mechanics.plate_modes2d`, `mechanics.shell_modes3d` | 아니요 | [문서](packages/simcase/mechanics_shell_modes.md#검증) |
+| 판과 쉘의 선형 좌굴 | 2D 판, 3D 쉘 | 모드 | 선형 | `plate_shell_buckling` | `mechanics.plate_buckling2d`, `mechanics.shell_buckling3d` | 아니요 | [문서](packages/simcase/mechanics_shell_modes.md#검증) |
 | 골조와 트러스: 부재력, 모드, 좌굴 | 3D 보 | 정상, 모드 | 선형 | `frame3d` | `mechanics.frame3d`, `mechanics.frame_modes3d`, `mechanics.frame_buckling3d` | 아니요 | [문서](packages/simcase/frame3d.md#검증) |
 | 위상 최적화(최소 컴플라이언스) | 2D | 정상 | 선형 상태 | `topology_optimization` | `mechanics.topology2d` | 예 | [문서](packages/simcase/mechanics_topology2d.md#검증) |
 | 위상 최적화(최소 컴플라이언스) | 3D | 정상 | 선형 상태 | `topology_optimization3d` | `mechanics.topology3d` | 예 | [문서](packages/simcase/mechanics_topology3d.md#검증) |

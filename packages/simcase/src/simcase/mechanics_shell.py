@@ -45,6 +45,17 @@ SURFACES = ("plane", "cylinder", "sphere")
 VERTEX_TOLERANCE = 1e-9
 #: the most triangles one document meshes
 MAX_TRIANGLES = 200_000
+#: a cylinder or sphere whose ends leave a gap below this fraction of the circumference is refused as a mistyped seam
+SEAM_GAP = 1e-3
+#: a sphere with a hole of radius below this part of R at a pole is refused: a hundred times the largest hole whose thin
+#: triangles spoiled an answer or stopped the eigensolver
+POLE_HOLE = 1e-3
+#: an end this close to +-pi R (or 0, at a sphere's pole) means it: a document's lengths are whole picometres (m)
+SEAM_TOLERANCE = 1e-12
+#: the same as a part of pi R: a number rounded to twelve digits is off by up to this part of itself
+SEAM_ROUNDING = 5e-12
+#: with ``"closed": true`` ymin and ymax may be rounded: each within this part of pi R of -pi R and pi R
+CLOSED_TOLERANCE = 1e-2
 ENTRY_KEYS = {
     PLATE: frozenset({"type", "youngs_modulus", "poisson_ratio", "thickness", "shear_correction_factor", "layers",
                       "supports", "membrane_supports", "gauge_pressure", "point_forces", "temperature_change",
@@ -123,6 +134,7 @@ def _slots(kind):
                 obj("surface", required=True),
                 {"pattern": f"{p}.surface.type", "kind": "enum", "values": list(SURFACES), "required": True},
                 q("surface.radius", "radius"),
+                {"pattern": f"{p}.surface.closed", "kind": "bool"},
                 q("material_axis", "material_axis", ("SL",)),
                 q("traction", "traction", ("SL",)),
                 obj("held", required=True), lst("held.*"),
@@ -163,7 +175,7 @@ def _entry(doc):
     return name, p, f"physics.{name}", p["type"]
 
 
-def _rectangle(doc, kind):
+def check_rectangle(doc, kind):
     """The rectangle checks (flat block or a homogeneous version 1 2d component compiled to it)."""
     from .steady_boundary_contract import rect_geometry_03
     base, flat, _depth = rect_geometry_03(doc)
@@ -179,7 +191,7 @@ def _rectangle(doc, kind):
     if "subdivision_count" not in mesh:
         _refuse(f"mesh.subdivision_count: a {kind} rectangle needs [nx, ny]", "mesh.subdivision_count",
                 "E-KEY-MISSING")
-    extra = sorted(set(doc.data.get("mesh") or {}) - {"subdivision_count"})
+    extra = sorted(set(doc.data.get("mesh") or {}) - {"subdivision_count", "cell_diagonals"})
     if extra:
         _refuse(f"mesh: a {kind} rectangle takes subdivision_count only, got {extra}", f"mesh.{extra[0]}",
                 "E-KEY-UNKNOWN")
@@ -250,14 +262,28 @@ def validate_shell(doc) -> None:
     if doc.si is None:
         _refuse(f"{PLATE} and {SHELL} read format 0.3 documents only (\"openphysics\": \"0.3\")", "openphysics",
                 "E-FORMAT")
+    kind = check_entry(doc, ENTRY_KEYS, PLATE)
+    check_study(doc, kind)
+
+
+def check_study(doc, kind) -> None:
+    if doc.si["study"] != {"type": "single"}:
+        _refuse(f'study: {kind} supports only {{"type": "single"}}', "study.type")
+    if doc.si["results"].get("plots"):
+        _refuse(f"results.plots: {kind} is headless; plots=true is not supported", "results.plots")
+
+
+def check_entry(doc, entry_keys, *plates) -> str:
+    """Check the rectangle, section, supports and loads of a plate or shell physics entry and return its type;
+    ``entry_keys`` maps each type to the keys it takes and ``plates`` are the types that are plates."""
     doc.sole_physics()
     name, p, path, kind = _entry(doc)
     if not isinstance(name, str) or not name.isidentifier():
         _refuse("physics: name must be an identifier", path)
-    extra = sorted(set(p) - ENTRY_KEYS[kind])
+    extra = sorted(set(p) - entry_keys[kind])
     if extra:
         _refuse(f"{kind} does not take {extra[0]}", f"{path}.{extra[0]}", "E-KEY-UNKNOWN")
-    _rectangle(doc, kind)
+    check_rectangle(doc, kind)
     layered = bool(p.get("layers"))
     if layered:
         for key in ("thickness", "youngs_modulus", "poisson_ratio"):
@@ -283,7 +309,7 @@ def validate_shell(doc) -> None:
                         f"{path}.{key}")
     if "shear_correction_factor" in p and not p["shear_correction_factor"] > 0:
         _refuse("must be positive", f"{path}.shear_correction_factor", "E-DOMAIN")
-    if kind == PLATE:
+    if kind in plates:
         supports = p.get("supports") or {}
         for group, keys in (("supports", supports), ("membrane_supports", p.get("membrane_supports") or {})):
             for side in keys:
@@ -300,23 +326,16 @@ def validate_shell(doc) -> None:
         surface = p["surface"]
         stype = surface["type"]
         if stype == "plane":
-            if "radius" in surface:
-                _refuse("a plane has no radius", f"{path}.surface.radius", "E-KEY-UNKNOWN")
+            for key, what in (("radius", "radius"), ("closed", "seam to close")):
+                if key in surface:
+                    _refuse(f"a plane has no {what}", f"{path}.surface.{key}", "E-KEY-UNKNOWN")
         else:
             if "radius" not in surface:
                 _refuse(f"a {stype} needs its radius", f"{path}.surface.radius", "E-KEY-MISSING")
             radius = float(surface["radius"])
             if not radius > 0:
                 _refuse("must be positive", f"{path}.surface.radius", "E-DOMAIN")
-            grid = views.rectangle_mesh(doc, "corners")
-            (x0, y0), (x1, y1) = grid.origin, grid.upper
-            limit = np.pi * radius * (1 + 1e-12)
-            if stype == "cylinder" and (abs(y0) > limit or abs(y1) > limit):
-                _refuse(f"the cylinder's arc length v runs from -pi R to pi R ({limit:.6g} m): ymin and ymax must "
-                        "lie in it", f"{path}.surface.radius", "E-DOMAIN")
-            if stype == "sphere" and (x0 < -1e-12 * radius or x1 > limit or abs(y0) > limit or abs(y1) > limit):
-                _refuse(f"the sphere's u (colatitude arc) runs from 0 to pi R and v from -pi R to pi R "
-                        f"({limit:.6g} m)", f"{path}.surface.radius", "E-DOMAIN")
+            surface_ranges(doc)
         if layered and "material_axis" not in p:
             _refuse("a laminated shell needs material_axis (the direction the ply rotations are measured from)",
                     f"{path}.material_axis", "E-KEY-MISSING")
@@ -329,22 +348,117 @@ def validate_shell(doc) -> None:
                 _refuse("give a nonzero direction [x, y, z]", f"{path}.material_axis")
         if "traction" in p and len(p["traction"]) != 3:
             _refuse("give the traction [x, y, z] (Pa per mid-surface area)", f"{path}.traction")
-        for side, comps in (p.get("held") or {}).items():
-            if side not in SIDES:
-                _refuse(f"a rectangle has the sides {list(SIDES)}", f"{path}.held.{side}", "E-SELECTION-UNKNOWN")
-            if not comps or ("clamped" in comps and len(comps) > 1) or len(set(comps)) != len(comps):
-                _refuse('give ["clamped"] or distinct components of ux, uy, uz, rx, ry, rz', f"{path}.held.{side}")
+        check_held(p, path, "held")
         for i, pf in enumerate(p.get("point_forces") or []):
             if len(pf["position"]) != 3 or len(pf["force"]) != 3:
                 key = "position" if len(pf["position"]) != 3 else "force"
                 _refuse("give [x, y, z]", f"{path}.point_forces[{i}].{key}")
-    if doc.si["study"] != {"type": "single"}:
-        _refuse(f'study: {kind} supports only {{"type": "single"}}', "study.type")
-    if doc.si["results"].get("plots"):
-        _refuse(f"results.plots: {kind} is headless; plots=true is not supported", "results.plots")
+    return kind
+
+
+def check_held(p, path, key) -> None:
+    for side, comps in (p.get(key) or {}).items():
+        if side not in SIDES:
+            _refuse(f"a rectangle has the sides {list(SIDES)}", f"{path}.{key}.{side}", "E-SELECTION-UNKNOWN")
+        if not comps or ("clamped" in comps and len(comps) > 1) or len(set(comps)) != len(comps):
+            _refuse('give ["clamped"] or distinct components of ux, uy, uz, rx, ry, rz', f"{path}.{key}.{side}")
 
 
 # ----------------------------------------------------------------------------- the solves
+
+def surface_ranges(doc):
+    """``(u range, v range, closed)`` of a shell document (m), refusing a range beyond its surface or a nearly closed
+    seam.
+
+    pi R is not a whole number of picometres, as every length of a rectangle is, so an end within ``SEAM_TOLERANCE``
+    or ``SEAM_ROUNDING`` pi R (the larger) of +-pi R is taken as +-pi R: the mesher then joins the two ends
+    (``closed``). A gap larger than that and below ``SEAM_GAP`` of the circumference would silently make a slit shell,
+    and is refused; ``_check_poles`` refuses a tiny hole at a sphere's pole. With ``"closed": true`` on the surface
+    the ends are +-pi R, and ymin and ymax only have to be within ``CLOSED_TOLERANCE`` of them."""
+    name, p, path, kind = _entry(doc)
+    grid = views.rectangle_mesh(doc, "corners")
+    (x0, y0), (x1, y1) = grid.origin, grid.upper
+    stype = p["surface"]["type"]
+    if stype == "plane":
+        return (x0, x1), (y0, y1), False
+    where = f"{path}.surface.radius"
+    limit = np.pi * float(p["surface"]["radius"])
+    tolerance = max(SEAM_TOLERANCE, SEAM_ROUNDING * limit) * (1 + 1e-9)
+
+    def end(value):
+        return float(np.copysign(limit, value)) if abs(abs(value) - limit) <= tolerance else value
+    if p["surface"].get("closed"):
+        for key, value, wanted in (("ymin", y0, -limit), ("ymax", y1, limit)):
+            if abs(value - wanted) > CLOSED_TOLERANCE * limit:
+                base, number, unit = _seam_text(doc, limit)
+                _refuse(f'a closed {stype} runs from -pi R to pi R: with "closed": true write ymin and ymax within '
+                        f"{100 * CLOSED_TOLERANCE:g} % of -{number} and {number} {unit}; they are then taken as exact",
+                        f"{base}.domain.{key}", "E-DOMAIN")
+        y0, y1 = -limit, limit
+    y0, y1 = end(y0), end(y1)
+    if stype == "cylinder" and (abs(y0) > limit or abs(y1) > limit):
+        _refuse(f"the cylinder's arc length v runs from -pi R to pi R ({limit:.6g} m): ymin and ymax must "
+                f"lie in it{_full_circumference(doc, limit)}", where, "E-DOMAIN")
+    if stype == "sphere":
+        if abs(y0) > limit or abs(y1) > limit:
+            _refuse(f"the sphere's v (longitude arc) runs from -pi R to pi R ({limit:.6g} m): ymin and ymax must lie in "
+                    f"it{_full_circumference(doc, limit)}", where, "E-DOMAIN")
+        x0, x1 = (0.0 if abs(x0) <= tolerance else x0), end(x1)
+        _check_poles(doc, x0, x1, limit)
+    closed = y0 == -limit and y1 == limit
+    gap = 2 * limit - (y1 - y0)
+    if not closed and gap < SEAM_GAP * 2 * limit:
+        base, number, unit = _seam_text(doc, limit)
+        _refuse(f"the {stype} is almost closed: ymin and ymax leave a gap of {gap:.3g} m, so its seam would stay open "
+                f"and the shell would be solved as a slit one. To join the seam give the surface \"closed\": true, or "
+                f"write the full circumference, \"ymin\": -{number}, \"ymax\": {number} (pi R in {unit}, to the "
+                f"picometre); for a slit shell leave "
+                f"a gap of at least {SEAM_GAP:g} of the circumference ({SEAM_GAP * 2 * limit:.3g} m)",
+                f"{base}.domain.ymax", "E-DOMAIN")
+    return (x0, x1), (y0, y1), closed
+
+
+def _check_poles(doc, x0, x1, limit):
+    """Refuse a sphere that runs past a pole, or stops just short of it.
+
+    The mesher joins the vertices of a pole only at u = 0 and u = pi R; elsewhere they are a ring around a hole. The
+    smaller the hole, the thinner its triangles: below 1e-8 R rounding swamps a static answer, and below about 1e-5 R
+    the eigensolver gives up. ``POLE_HOLE`` keeps a hundred times that distance."""
+    width = POLE_HOLE * limit / np.pi
+    for key, hole in (("xmin", x0), ("xmax", limit - x1)):
+        if hole == 0 or hole >= width:
+            continue
+        base, number, unit = _seam_text(doc, limit)
+        told = '"xmin": 0' if key == "xmin" else f'"xmax": {number} (pi R in {unit})'
+        if hole < 0:
+            _refuse(f"the sphere's u (colatitude arc) runs from 0 to pi R ({limit:.6g} m) and {key} is past its pole; for "
+                    f"the whole pole write {told}", f"{base}.domain.{key}", "E-DOMAIN")
+        _refuse(f"the sphere stops {hole:.3g} m short of its pole and would keep a hole there, too small to solve "
+                f"reliably. For the whole pole write {told}; for a hole on purpose give it a radius of at least "
+                f"{POLE_HOLE:g} R ({width:.3g} m)", f"{base}.domain.{key}", "E-DOMAIN")
+
+
+def _seam_text(doc, limit):
+    """The rectangle's path and pi R as a number of its ``length_unit``, rounded to the picometre."""
+    from decimal import Decimal, localcontext
+
+    from .geometry_document import pm_per_length_unit
+    from .steady_boundary_contract import rect_geometry_03
+    base = rect_geometry_03(doc)[0]
+    block = doc.data["geometry"]
+    for key in base.split(".")[1:]:
+        block = block[key]
+    symbol, per_unit = pm_per_length_unit(block["length_unit"], f"{base}.length_unit")
+    with localcontext(prec=20):
+        number = Decimal(round(limit * 1e12)) * per_unit.denominator / per_unit.numerator
+    return base, format(number.normalize(), "f"), symbol
+
+
+def _full_circumference(doc, limit):
+    _base, number, unit = _seam_text(doc, limit)
+    return ('; for the full circumference give the surface "closed": true, or write '
+            f'"ymin": -{number}, "ymax": {number} in {unit}')
+
 
 def surface_map(surface):
     """``points (n, 2) -> (n, 3)`` of the parameter rectangle onto a surface (u, v lengths in m)."""
@@ -363,13 +477,34 @@ def build_mesh(doc):
     """The plate's ``galerkin.Mesh`` or the shell's ``ShellMesh`` of a validated document."""
     name, p, path, kind = _entry(doc)
     if kind == PLATE:
+        if alternating(doc):
+            return alternating_rectangle(doc)
         from .mechanics import build_rectangle
         return build_rectangle(doc)
-    from galerkin.mesh import parametric_shell_mesh
+    return shell_mesh(doc)
+
+
+def alternating(doc) -> bool:
+    return (doc.si.get("mesh") or {}).get("cell_diagonals") == "alternating"
+
+
+def alternating_rectangle(doc):
+    """The document's rectangle as a ``galerkin.Mesh`` whose cell diagonals alternate, as a shell's do."""
+    from galerkin.mesh import Mesh, parametric_shell_mesh
     grid = views.rectangle_mesh(doc, "corners")
     (x0, y0), (x1, y1) = grid.origin, grid.upper
     nx, ny = grid.subdivisions
-    return parametric_shell_mesh(surface_map(p["surface"]), u_range=(x0, x1), v_range=(y0, y1), nx=nx, ny=ny)
+    flat = parametric_shell_mesh(surface_map({"type": "plane"}), u_range=(x0, x1), v_range=(y0, y1), nx=nx, ny=ny)
+    return Mesh(flat.nodes[:, :2], flat.triangles, {}, flat.boundary_edges)
+
+
+def shell_mesh(doc):
+    """The ``ShellMesh`` of a document with a ``surface``."""
+    from galerkin.mesh import parametric_shell_mesh
+    name, p, path, kind = _entry(doc)
+    u_range, v_range, _closed = surface_ranges(doc)
+    nx, ny = (int(n) for n in doc.si["mesh"]["subdivision_count"])
+    return parametric_shell_mesh(surface_map(p["surface"]), u_range=u_range, v_range=v_range, nx=nx, ny=ny)
 
 
 def _vertex(mesh, position, where):
@@ -384,23 +519,23 @@ def _vertex(mesh, position, where):
     return k
 
 
-def solver_inputs(doc, mesh):
-    """``(engine function name, keyword arguments)`` of the galerkin call for a validated document."""
-    name, p, path, kind = _entry(doc)
-    layered = bool(p.get("layers"))
-    kw = {}
-    if layered:
-        kw["layers"] = plies(doc)
+def section_inputs(doc) -> dict:
+    """The section's keyword arguments of a galerkin plate or shell solver: ``layers``, or E, nu and the thickness."""
+    p = _entry(doc)[1]
+    if p.get("layers"):
+        kw = {"layers": plies(doc)}
     else:
-        kw.update(youngs_modulus=float(p["youngs_modulus"]), poisson_ratio=float(p["poisson_ratio"]),
+        kw = dict(youngs_modulus=float(p["youngs_modulus"]), poisson_ratio=float(p["poisson_ratio"]),
                   thickness=float(p["thickness"]))
     if "shear_correction_factor" in p:
         kw["shear_correction_factor"] = float(p["shear_correction_factor"])
-    if "gauge_pressure" in p:
-        kw["gauge_pressure"] = float(p["gauge_pressure"])
-    for key in ("temperature_change", "temperature_gradient"):
-        if key in p:
-            kw[key] = float(p[key])
+    return kw
+
+
+def load_inputs(doc, mesh) -> dict:
+    """The loads' keyword arguments: pressure, temperatures, point forces at mesh vertices and traction."""
+    name, p, path, kind = _entry(doc)
+    kw = {key: float(p[key]) for key in ("gauge_pressure", "temperature_change", "temperature_gradient") if key in p}
     forces = {}
     for i, pf in enumerate(p.get("point_forces") or []):
         k = _vertex(mesh, pf["position"], f"{path}.point_forces[{i}].position")
@@ -409,18 +544,36 @@ def solver_inputs(doc, mesh):
         forces[k] = float(pf["force"]) if kind == PLATE else tuple(float(v) for v in pf["force"])
     if forces:
         kw["force"] = forces
-    if kind == PLATE:
-        kw["supports"] = dict(p["supports"])
-        if p.get("membrane_supports"):
-            kw["membrane_supports"] = dict(p["membrane_supports"])
-        return ("solve_laminated_plate" if layered else "solve_mindlin_plate"), kw
     if "traction" in p:
         kw["traction"] = tuple(float(v) for v in p["traction"])
-    if layered:
-        kw["material_axis"] = tuple(float(v) for v in p["material_axis"])
-    kw["held"] = {side: ("clamped" if list(comps) == ["clamped"] else tuple(comps))
-                  for side, comps in p["held"].items()}
-    return ("solve_laminated_shell" if layered else "solve_shell"), kw
+    return kw
+
+
+def plate_support_inputs(p) -> dict:
+    kw = {"supports": dict(p["supports"])}
+    if p.get("membrane_supports"):
+        kw["membrane_supports"] = dict(p["membrane_supports"])
+    return kw
+
+
+def held_inputs(holds) -> dict:
+    """galerkin's ``held`` of a document's ``{side: [components]}``."""
+    return {side: ("clamped" if list(comps) == ["clamped"] else tuple(comps)) for side, comps in holds.items()}
+
+
+def material_axis(p) -> dict:
+    return {"material_axis": tuple(float(v) for v in p["material_axis"])} if p.get("layers") else {}
+
+
+def solver_inputs(doc, mesh):
+    """``(engine function name, keyword arguments)`` of the galerkin call for a validated document."""
+    name, p, path, kind = _entry(doc)
+    layered = bool(p.get("layers"))
+    kw = {**section_inputs(doc), **load_inputs(doc, mesh)}
+    if kind == PLATE:
+        return ("solve_laminated_plate" if layered else "solve_mindlin_plate"), {**kw, **plate_support_inputs(p)}
+    return (("solve_laminated_shell" if layered else "solve_shell"),
+            {**kw, **material_axis(p), "held": held_inputs(p["held"])})
 
 
 def _engine(function):
@@ -465,6 +618,8 @@ class ShellRunResult:
     (``solved``: ``MindlinPlateResult``, ``LaminatedPlateResult`` or ``ShellResult``), the engine function and its
     keyword arguments."""
 
+    result_formats, field_layouts, fields = RESULT_FORMATS, FIELD_LAYOUTS, FIELDS
+
     def __init__(self, doc, mesh, solved, function, inputs, timings):
         self.doc = doc
         self.mesh = mesh
@@ -474,8 +629,8 @@ class ShellRunResult:
         self.timings = timings
         self.log = []
         self.physics_type = _entry(doc)[3]
-        self.result_format = RESULT_FORMATS[self.physics_type]
-        self.field_layout = FIELD_LAYOUTS[self.physics_type]
+        self.result_format = self.result_formats[self.physics_type]
+        self.field_layout = self.field_layouts[self.physics_type]
 
     def peak(self) -> float:
         s = self.solved
@@ -506,14 +661,26 @@ class ShellRunResult:
         kw = {k: self.inputs[k] for k in ("shear_correction_factor",) if k in self.inputs}
         return laminate_stiffness(self.inputs["layers"], **kw)
 
+    def engine(self) -> str:
+        return (f"galerkin.{'shell' if self.physics_type == SHELL else self.function.split('solve_')[1]}."
+                f"{self.function}")
+
+    def values(self) -> dict:
+        """The summary's own values of this kind of run."""
+        from .results_common import value_object as vo
+        s = self.solved
+        return {"strain_energy": vo(float(s.strain_energy), "strain_energy"),
+                "maximum_displacement": vo(self.peak(), "maximum_displacement"),
+                "reaction_force_total": [float(v) for v in np.atleast_1d(np.sum(np.asarray(s.reaction_force), axis=0))]}
+
     def summary(self) -> dict:
         from . import results_common
         vo = results_common.value_object
         doc = self.doc
         name, p, path, kind = _entry(doc)
         arrays = self.arrays()
-        fields = {k: {"quantity": FIELDS[k][0], "location": FIELDS[k][1], "shape": list(a.shape),
-                      "components": FIELDS[k][2]} for k, a in arrays.items()}
+        fields = {k: {"quantity": self.fields[k][0], "location": self.fields[k][1], "shape": list(a.shape),
+                      "components": self.fields[k][2]} for k, a in arrays.items()}
         maps = results_common.field_maps(fields)
         del maps["field_time_axes"]
         s = self.solved
@@ -522,17 +689,17 @@ class ShellRunResult:
                                             timing_=results_common.timing(self.timings["mesh"],
                                                                           self.timings["solve"])),
                   **maps,
-                  "engine": f"galerkin.{'shell' if kind == SHELL else self.function.split('solve_')[1]}."
-                            f"{self.function}",
+                  "engine": self.engine(),
                   "mesh": {"nodes": int(len(self.mesh.nodes)), "triangles": int(len(self.mesh.triangles)),
                            "edges": int(len(s.edges))},
                   "study": {"type": "single"},
-                  "strain_energy": vo(float(s.strain_energy), "strain_energy"),
-                  "maximum_displacement": vo(self.peak(), "maximum_displacement"),
-                  "reaction_force_total": [float(v) for v in np.atleast_1d(
-                      np.sum(np.asarray(s.reaction_force), axis=0))]}
-        if kind == SHELL:
+                  **self.values()}
+        if self.physics_type == PLATE and alternating(doc):
+            result["mesh"]["cell_diagonals"] = "alternating"
+        if "surface" in p:
             result["surface"] = dict(p["surface"])
+            if surface_ranges(doc)[2]:
+                result["mesh"]["closed"] = True
         stiffness = self.laminate()
         if stiffness is not None:
             result["layers"] = [{"material": layer["material"], "thickness": vo(float(layer["thickness"]), "thickness"),

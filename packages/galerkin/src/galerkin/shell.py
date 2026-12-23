@@ -36,7 +36,8 @@ from . import _laminate_common
 from ._public import ResultSurface, refuse_text
 from .laminated_plate import IsotropicPly, OrthotropicPly
 from .mesh import ShellMesh
-from ._plate_common import MID_RULE, SEVEN_RULE, PlateGeometry, bending_operator, shear_operator, solve_refined
+from ._plate_common import (MID_RULE, SEVEN_RULE, PlateGeometry, bending_operator, refine, shear_operator, solve_refined,
+                            symmetric_factor)
 
 __all__ = ["COMPONENTS", "planar_shell_mesh", "ShellResult", "solve_shell", "solve_laminated_shell"]
 
@@ -164,6 +165,16 @@ def _local_operator(geo):
     return t
 
 
+def _turned(kloc, tmap):
+    """(T, 36, 36) of the local stiffness in the global unknowns, tmap^T kloc tmap: two factors at a time, a block of
+    triangles at a time to keep the intermediate products small."""
+    out = np.empty((len(kloc), tmap.shape[2], tmap.shape[2]))
+    for i in range(0, len(kloc), 128):
+        t = tmap[i:i + 128]
+        out[i:i + 128] = np.transpose(t, (0, 2, 1)) @ (kloc[i:i + 128] @ t)
+    return out
+
+
 def element_stiffness(geo, e, nu, h, k):
     """(T, 36, 36) element stiffness in global unknowns, and the shear operator for results."""
     g = e / (2.0 * (1.0 + nu))
@@ -192,8 +203,9 @@ def element_stiffness(geo, e, nu, h, k):
     bd[:, :, 6:12] = -0.5 * grads[..., 0]                                 # - 1/2 d u2/d x1
     kd = np.einsum("q,tqi,tqj->tij", w7, bd, bd) * (g * h * area)[:, None, None]
     kloc[:, 15:, 15:] += kd
+    del bb, grads, bd                                                     # done with, before the largest arrays
     tmap = _local_operator(geo)
-    return np.einsum("tai,tab,tbj->tij", tmap, kloc, tmap), tmap, bs, a_mat, d_mat, s_mat
+    return _turned(kloc, tmap), tmap, bs, a_mat, d_mat, s_mat
 
 
 def _surface_load(geo, gauge_pressure, traction):
@@ -345,6 +357,54 @@ def stiffness_matrix(mesh, *, youngs_modulus, poisson_ratio, thickness, shear_co
     return sp.csr_matrix((ke.ravel(), (rows, cols)), shape=(6 * geo.n_p2, 6 * geo.n_p2)), geo
 
 
+#: the largest relative residual of a probe solve with which the factors of the tied stiffness are used
+SOUND = 1e-6
+
+
+def _tied_solver(stiffness, ties):
+    """``solve(rhs)`` for [[K, T^T], [T, 0]] from the factors of a positive definite matrix, or None when there are none
+    to trust (the caller then factorizes the whole matrix, with pivoting).
+
+    Each tie gives one unknown that no other tie holds, a component of its midpoint's displacement, in terms of the
+    others: x = B y satisfies T x = 0, and B^T K B is factorized in a symmetric order, which fills in far less than the
+    whole matrix does. Its diagonal is scaled to one, so that displacements and rotations are alike at any length."""
+    size = stiffness.shape[0]
+    nties = ties.shape[0]
+    coo = ties.tocoo()
+    own = np.bincount(coo.col, minlength=size)[coo.col] == 1
+    row, col, val = coo.row[own], coo.col[own], coo.data[own]
+    order = np.lexsort((-np.abs(val), row))                      # the largest coefficient first in each tie
+    row, first = np.unique(row[order], return_index=True)
+    if len(row) != nties:
+        return None
+    eliminated, pivot = col[order][first], val[order][first]
+    kept = np.ones(size, dtype=bool)
+    kept[eliminated] = False
+    kept = np.flatnonzero(kept)
+    lift = sp.diags(-1.0 / pivot) @ ties[:, kept]
+    basis = sp.vstack([sp.identity(len(kept), format="csr"), lift], format="csr")
+    basis = basis[np.argsort(np.concatenate([kept, eliminated]))]
+    reduced = (basis.T @ stiffness @ basis).tocsr()
+    diagonal = reduced.diagonal()
+    if not np.all(diagonal > 0.0):
+        return None
+    scale = sp.diags(1.0 / np.sqrt(diagonal))
+    basis, reduced = (basis @ scale).tocsr(), (scale @ reduced @ scale).tocsr()
+    factored = symmetric_factor(0.5 * (reduced + reduced.T), SOUND)
+    if factored is None or factored[1]:
+        return None
+    lu, across = factored[0], basis.T.tocsr()
+
+    def solve(rhs):
+        force, gap = rhs[:size], rhs[size:]
+        x = np.zeros(size)
+        x[eliminated] = gap / pivot
+        x = x + basis @ lu.solve(across @ (force - stiffness @ x))
+        return np.concatenate([x, (force - stiffness @ x)[eliminated] / pivot])
+
+    return solve
+
+
 def solve_loaded(mesh, geo, ke, extra_load, gauge_pressure, traction, force, held, prescribed, held_vertices):
     """Assemble ke (T, 36, 36), the loads and the constraints, and solve: x (6 (N + E),), the stiffness, the
     vertex forces (N, 3), the reactions (N, 3) and the element dof map."""
@@ -396,7 +456,9 @@ def solve_loaded(mesh, geo, ke, extra_load, gauge_pressure, traction, force, hel
     rhs_f = load[free] - stiffness[free][:, held_dofs] @ held_vals
     tmat = sp.csr_matrix((t_vals, (t_rows, t_cols)), shape=(len(t_rhs), len(free)))
     big = sp.bmat([[kff, tmat.T], [tmat, None]], format="csc")
-    sol = solve_refined(big, np.concatenate([rhs_f, np.asarray(t_rhs)]))
+    rhs = np.concatenate([rhs_f, np.asarray(t_rhs)])
+    solve = _tied_solver(kff, tmat)
+    sol = solve_refined(big, rhs) if solve is None else refine(solve, big, rhs)
     x = xh.copy()
     x[free] = sol[:len(free)]
     if not np.all(np.isfinite(x)):
@@ -512,8 +574,9 @@ def laminate_element_stiffness(geo, a_t, b_t, d_t, s_t):
     bd[:, :, :6] = 0.5 * grads[..., 1]
     bd[:, :, 6:12] = -0.5 * grads[..., 0]
     kloc[:, 15:, 15:] += np.einsum("q,tqi,tqj->tij", w7, bd, bd) * (a_t[:, 2, 2] * geo.area)[:, None, None]
+    del bb, grads, bd                                                     # done with, before the largest arrays
     tmap = _local_operator(geo)
-    return np.einsum("tai,tab,tbj->tij", tmap, kloc, tmap), tmap, bs
+    return _turned(kloc, tmap), tmap, bs
 
 
 def _temperature_at(geo, value, name, l7):

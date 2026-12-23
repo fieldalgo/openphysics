@@ -627,6 +627,13 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** "no change is planned"
   - **Impact:** Electrostatic actuation and pull-in (2D): not established: "Time of the new fast tests"
 
+### [electroquasistatic.md](../packages/galerkin/electroquasistatic.md)
+
+- **Item** ([Spheres under refinement (C4a)](../packages/galerkin/electroquasistatic.md#spheres-under-refinement-c4a)): - C4a, axisymmetric finest error at h = 0.035 m: 1.091e-3 at `omega tau = 10` against the bound 1e-3: **registered, not met**. The mesh sets this error: `galerkin.electrostatics` is off by 1.093e-3 on the same mesh. A post hoc mesh of h = 0.025 m gives 5.35e-4, and the test applies the unchanged bound there.
+  - **Cause:** "The mesh sets this error: `galerkin.electrostatics` is off by 1.093e-3 on the same mesh."
+  - **Next action:** "A post hoc mesh of h = 0.025 m gives 5.35e-4, and the test applies the unchanged bound there."
+  - **Impact:** Electroquasistatics: charge relaxation and lossy dielectrics: not established: "axisymmetric finest error at h = 0.035 m"
+
 ### [electrostatics_3d_open.md](../packages/galerkin/electrostatics_3d_open.md)
 
 - **Item** ([Validation](../packages/galerkin/electrostatics_3d_open.md#validation)): Id: K7; Case: disk a = 0.5 (zero thickness) in R = 1, h = 0.1, 0.07, 0.05, vs 8 eps0 a; Criterion: h = 0.1 < 5e-2; decreasing; order > 0.5; Measured: 7.26e-2, 4.96e-2, 3.50e-2; order 1.04 (0.07 to 0.05); Verdict: h = 0.1: registered, not met; decreasing and order: met
@@ -1389,6 +1396,10 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "So the cause is the flat-facet discretization, an error like (R/h) Δθ²"
   - **Next action:** not documented
   - **Impact:** Shells in space: not established: "Sphere R = 1, h = 0.01, external pressure, octant on a (θ, φ) grid; Reference: membrane solution u_r = −p R² (1 − ν)/(2 E h); Verdict and first-run result: **registered, not met**: 1.11, 0.45, 1.1e-1 at n = 8, 16, 32 (bound 1e-2 at n = 32)"
+- **Item** ([Validation](../packages/galerkin/shell.md#validation)): Case: Faster assembly of the element stiffness (2026-12-23): 50 static, frequency and buckling solves of the tests, before and after; Reference: the earlier code, all fields relative to their largest value; Verdict and first-run result: **registered, not met: 1e-12 is exceeded in 18 of the 50 solves**, by the displacement at most 6.1e-10, rotation 6.4e-9, forces and moments that are not zero 2.1e-9, frequencies 1.4e-11, load factors 1.1e-10. The element stiffness itself changes by 3.3e-16, which thin shells amplify. Post hoc: a random change of the earlier stiffness in its last bit gives the same size (7.7e-10, 3.7e-9, 1.1e-9, 7.7e-11, 9.8e-11); Post hoc (alternating diagonals): not applicable
+  - **Cause:** "The element stiffness itself changes by 3.3e-16, which thin shells amplify."
+  - **Next action:** not documented
+  - **Impact:** Shells in space: not established: "1e-12 is exceeded in 18 of the 50 solves"
 - **Item** ([Validation of laminated shells](../packages/galerkin/shell.md#validation-of-laminated-shells)): Case: [0/90] simply supported (w, β·τ, u·τ held) under sine pressure, z = 0; Reference: same; Verdict and first-run result: **registered, not met: w 1.6e-5, β 1.7e-4, u 8.8e-4 (bound 1e-9)**. The plate has no drilling term; the shell's θ·n is continuous while the facets' in-plane rotation is not, so the penalty adds membrane stiffness once B couples bending to stretching. Post hoc: the difference scales with the drilling modulus (5e-11 at ×1e-6) and falls at order 3 with the mesh (8.1e-3, 1.4e-3, 2.2e-4 for u at n = 8, 16, 32)
   - **Cause:** "The plate has no drilling term; the shell's θ·n is continuous while the facets' in-plane rotation is not, so the penalty adds membrane stiffness once B couples bending to stretching."
   - **Next action:** not documented
@@ -1876,6 +1887,13 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** not documented
   - **Impact:** Axisymmetric electromagnetic documents (`em.eddy_current_axisymmetric`, `em.tm0_axisymmetric`): not established: "D2 unchanged"
 
+### [em_eddy_current2d.md](../packages/simcase/em_eddy_current2d.md)
+
+- **Item** ([Validation](../packages/simcase/em_eddy_current2d.md#validation)): A5, a wire of 1 µm and of 1 m radius against 1 mm at the same δ/a to 1e-9: registered, not met. R′a² differs by up to 9e-4, because the mesher's rounding gives another mesh at these scales. Added after that result: both stay within P1's 5e-3 of the Bessel form (4.6e-3, 3.7e-3), and scales of 1/512 and 1024, where the mesh is the same, agree to 1e-9.
+  - **Cause:** "the mesher's rounding gives another mesh at these scales"
+  - **Next action:** not documented
+  - **Impact:** 2D eddy currents at a frequency (`em.eddy_current2d`): not established: "a wire of 1 µm and of 1 m radius against 1 mm at the same δ/a to 1e-9"
+
 ### [em_electrostatic_actuation2d.md](../packages/simcase/em_electrostatic_actuation2d.md)
 
 - **Item** ([Validation](../packages/simcase/em_electrostatic_actuation2d.md#validation)): Check: M10, new fast tests; Registered: ≤ 6 s; Measured: 10.5 s; Verdict: **registered, not met**
@@ -1883,8 +1901,19 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** "no change is planned"
   - **Impact:** Electrostatic actuation documents (`em.electrostatic_actuation2d`): not established: "new fast tests"
 
+### [em_induction_heating_axisymmetric.md](../packages/simcase/em_induction_heating_axisymmetric.md)
+
+- **Item** ([Validation](../packages/simcase/em_induction_heating_axisymmetric.md#validation)): A5, the rod at 1 µm and 1 m radius against 1 mm at the same δ/a to 1e-9: registered, not met. Power and temperature rise differ by up to 1.1e-3, because the mesher's rounding gives another mesh at these scales. Added after that result: both scales stay within P3's 1.2e-2 of the closed forms (at most 7.8e-3), and scales of 1/64 and 1024, where the mesh is the same, agree to 1e-9.
+  - **Cause:** "the mesher's rounding gives another mesh at these scales"
+  - **Next action:** not documented
+  - **Impact:** Induction heating of a body of revolution (`em.induction_heating_axisymmetric`): not established: "the rod at 1 µm and 1 m radius against 1 mm at the same δ/a to 1e-9"
+
 ### [em_transient_eddy2d.md](../packages/simcase/em_transient_eddy2d.md)
 
+- **Item** ([Core loss](../packages/simcase/em_transient_eddy2d.md#core-loss)): E4, the ratio in `W-WAVEFORM-SAMPLING` against the ratio of the solved losses (200 steps per period as the reference) to 2e-2: registered, not met. With copper bars the square gave 0.525 against 0.556 at 20 steps and 0.693 against 0.720 at 40; the triangle stayed within 9e-3. Eddy currents in the bars round the edges of B. With bars of 1e5 S/m all four agree within 1e-3.
+  - **Cause:** "Eddy currents in the bars round the edges of B."
+  - **Next action:** not documented
+  - **Impact:** 2D transient eddy currents (`em.transient_eddy2d`): not established: "the ratio in `W-WAVEFORM-SAMPLING` against the ratio of the solved losses"
 - **Item** ([Validation](../packages/simcase/em_transient_eddy2d.md#validation)): The registration also named a second form of the study times, `{"start", "stop", "steps"}`: registered, not met. It is not implemented, because the shared study schema of every transient kind takes a tagged time array only; a document lists its times (the examples write them out).
   - **Cause:** "the shared study schema of every transient kind takes a tagged time array only"
   - **Next action:** not documented
@@ -1943,6 +1972,13 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "where the crack has only begun to grow"
   - **Next action:** "compare the sizes from 0.9 mm on under a criterion registered before a new run, with 0.0625 mm as a third size"
   - **Impact:** Delamination of a 2D interface (`mechanics.cohesive2d`): not established: "the error at 0.125 mm no larger than at 0.25 mm"
+
+### [mechanics_shell.md](../packages/simcase/mechanics_shell.md)
+
+- **Item** ([Validation](../packages/simcase/mechanics_shell.md#validation)): D3; Check: T1 and T2 of [the table](../packages/simcase/mechanics_shell.md#the-plates-grid), alternating; Criterion: 5e-3 at 64 cells, order ≥ 1.8; Measured: 3.3e-4 and 2.0e-3; T1 1.94 to 2.00; T2 1.89 and 1.95 from 16 cells on. **Registered, not met: order 1.75 for T2 from 8 to 16 cells.** The coarsest grid is not in the asymptotic range yet: the order rises with each refinement, and the default grid does the same (1.80, 1.91, 1.95)
+  - **Cause:** "The coarsest grid is not in the asymptotic range yet"
+  - **Next action:** not documented
+  - **Impact:** Plates and shells (`mechanics.plate2d`, `mechanics.shell3d`): not established: "order 1.75 for T2 from 8 to 16 cells"
 
 ### [mechanics_thermoelastic3d.md](../packages/simcase/mechanics_thermoelastic3d.md)
 

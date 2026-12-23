@@ -92,6 +92,25 @@ residual, as in [Reissner–Mindlin plates](mindlin_plate.md#method); adding it 
 results by at most 1.1e-11 of a field in the cases checked). Pressure and
 traction are lumped to the vertices with linear shape functions.
 
+Since 2026-12-23 the factors come from a smaller matrix: each tie gives one midpoint component in terms of the others,
+which leaves a positive definite matrix, factorized in a symmetric order after its diagonal is scaled to one. The saddle
+system and its refinement are the same, and so are the answers: of 192 result fields of the tests' static solves, 165 agree bit
+for bit and the others to 3e-15 of their largest value.
+Where the pivots cannot be trusted, or one is negative, the whole saddle system is factorized as before.
+
+### Speed
+
+The Scordelis–Lo roof below (one quarter) and a spherical cap clamped at one edge (R/h = 100), one thread:
+
+| Mesh | Triangles | Before | Now |
+|---|---|---|---|
+| Roof | 128 | 0.07 s | 0.06 s |
+| Roof | 5,202 | 15.6 s, 1.4 GB | 3.6 s, 0.7 GB |
+| Roof | 20,808 | 177 s, 7.2 GB | 20 s, 3.0 GB |
+| Cap | 20,808 | 196 s, 7.8 GB | 23 s, 3.6 GB |
+
+Laminated shells and the prestress of a [buckling](plate_shell_buckling.md) solve take the same path.
+
 ## Validation
 
 The criteria were fixed before results; "registered, not met" marks a criterion measured and
@@ -116,6 +135,7 @@ changed. Flat meshes come from `rectangle_mesh` and are the same in both runs.
 | Pinched hemisphere with an 18° hole (R = 10, h = 0.04, E = 6.825e7, ν = 0.3, loads ±2) | 0.094 (MacNeal and Harder) | met: 0.0229, 0.0717, 0.0920, 0.0936; 4.6e-3 at n = 32 (bound 3e-2) | met: 0.0230, 0.0687, 0.0913, 0.0935; 5.5e-3 |
 | Same hemisphere, h = 0.04 and 0.004 with the load scaled by h³ (report) | equal values when nothing locks | h = 0.004: 0.0031, 0.0281, 0.0793 at n = 8, 16, 32 against 0.0717, 0.0920, 0.0936: **membrane locking on coarse meshes of very thin shells** | 0.0030, 0.0252, 0.0771 against 0.0687, 0.0913, 0.0935 |
 | Five representative plate and laminated-plate solves | SHA-256 of their result arrays before this module | met: unchanged | same |
+| Faster assembly of the element stiffness (2026-12-23): 50 static, frequency and buckling solves of the tests, before and after | the earlier code, all fields relative to their largest value | **registered, not met: 1e-12 is exceeded in 18 of the 50 solves**, by the displacement at most 6.1e-10, rotation 6.4e-9, forces and moments that are not zero 2.1e-9, frequencies 1.4e-11, load factors 1.1e-10. The element stiffness itself changes by 3.3e-16, which thin shells amplify. Post hoc: a random change of the earlier stiffness in its last bit gives the same size (7.7e-10, 3.7e-9, 1.1e-9, 7.7e-11, 9.8e-11) | not applicable |
 
 **Post hoc: cell diagonals (a change after the results; reason: a spurious circumferential
 wave).** On the cylinder with symmetric ends (exact answer w = w_∞ everywhere), the

@@ -38,6 +38,8 @@ python -m simcase uncertainty spec.json -o uq             # 불확도와 민감�
 | `em.electrostatics2d` | `2d` 또는 `axisymmetric` 구성 요소의 재료 영역에서 정전기: 선형 유전체 안의 지정 전위 도체(키 순서가 공유 모서리를 정함); 도체별 전하와 저장 에너지; P1 | `em_electrostatics_two_layer_capacitor`, `em_electrostatics_coax_axisymmetric` | [2D 정전기 문서](em_electrostatics2d.md) |
 | `em.magnetostatics2d` | `2d`(A_z) 또는 `axisymmetric`(A_phi) 구성 요소의 재료 영역에서 선형 정자기: 전체 전류를 가진 도체, 지정 퍼텐셜(자속 벽; 키 순서가 공유 모서리를 정함); 에너지와 도체별 자속 쇄교; P1 | `em_magnetostatics_busbar_pair`, `em_magnetostatics_solenoid_axisymmetric` | [2D 정자기 문서](em_magnetostatics2d.md) |
 | `em.transient_eddy2d` | `2d`(A_z, 전류나 전기장으로 구동하는 고체 도체) 또는 `axisymmetric`(A_phi, 전류나 전압으로 구동하는 권선 코일) 구성 요소의 재료 영역에서 정지 상태부터 시간 영역 선형 와전류: 상수·사인·표 구동, 자속 벽, BDF2 또는 후진 Euler; 시각마다 퍼텐셜·B·J·전류·구동 값·손실·에너지; P1; Studio에 없음 | — | [2D 과도 와전류](em_transient_eddy2d.md) |
+| `em.eddy_current2d` | `2d` 구성 요소의 긴 도체에서 하나 이상의 주파수에 대한 시간 조화 와전류: 위상이 있는 최댓값 전류, 자속 벽 또는 귀환 도체, 균일 외부장; 1 m당 장·손실·에너지와 임피던스 행렬; P1 또는 P2; Studio에 없음 | — | [주파수에서의 2D 와전류](em_eddy_current2d.md) |
+| `em.induction_heating_axisymmetric` | `axisymmetric` 구성 요소의 정상 유도 가열, 일정한 물성의 한 방향 결합: 최댓값 전류의 다발 코일 또는 균일한 축방향 자기장, 자속 벽; 지정 온도, 들어오는 열유속, 대류; 영역별 손실, 온도, 한 바퀴 전체의 열 수지; P1; Studio에 없음 | — | [회전체의 유도 가열](em_induction_heating_axisymmetric.md) |
 | `em.rotating_machine2d` | 축 방향 길이를 가진 회전자가 도는 2D 기계: 기계 기하 블록(각도로 섹터를 나눈 층으로 된 회전자 원판과 고정자 고리, 미끄럼 원에서 만남), 선형 철심과 자석, 전류나 전압으로 구동하는 권선, 고체 도체, 피치 격자 위의 회전자 속도; 시각마다 토크(Arkkio)·쇄교 자속·전압·손실·에너지; P1 | — | [2D 회전기](em_rotating_machine2d.md) |
 | `em.rotating_machine_static2d` | 같은 기계를 권선 전류를 상수로 두고 회전자 각도로 정자기 훑기: 각도마다 코깅 토크·쇄교 자속·에너지·공에너지; P1 | — | [2D 회전기](em_rotating_machine2d.md) |
 | `electrochemistry.secondary2d` | `2d` 성분의 재료 영역에서 1차 또는 2차 전류 분포: 옴 전해질, Butler–Volmer·선형 전극과 다공성 전극; 전극마다의 전류, 전하 균형, 최대 과전압; P1 | — | [2D 전기화학](electrochemistry2d.md) |
@@ -84,6 +86,10 @@ python -m simcase uncertainty spec.json -o uq             # 불확도와 민감�
 | `mechanics.poroelasticity2d` | 평면 변형의 준정적 Biot 압밀, 완전 결합(Taylor–Hood): 변마다 지지와 표면력, 배수면, 상수 또는 시간 표 값, 중력; 시각마다 변위·응력·간극수압, 반력·평균 변위(침하)·유출 이력; Studio에 없음 | — | [다공성 매질](porous2d.md) |
 | `mechanics.plate2d` | 직사각형 문서의 정적 판: 등방 Reissner–Mindlin 판, 또는 등방·직교 이방 층의 적층(신장–굽힘 결합, 균일 온도); 고정·단순 지지 변, 균일 압력, 격자 꼭짓점의 점하중 | `plate_mindlin_square`, `plate_angle_ply_clamped` | [판과 쉘](mechanics_shell.md) |
 | `mechanics.shell3d` | 중립면이 평면·원통·구면에 옮긴 직사각형인 정적 쉘(평면 면): 등방, 또는 재료 축이 있는 적층; 변마다 고정 성분, 균일 압력·표면력, 점하중 | `shell_scordelis_lo_roof`, `shell_cross_ply_panel` | [판과 쉘](mechanics_shell.md) |
+| `mechanics.plate_modes2d` | 가장 낮은 고유진동수(같은 판). 층마다 밀도 | `plate_modes_square` | [판과 쉘의 진동수와 좌굴](mechanics_shell_modes.md) |
+| `mechanics.plate_buckling2d` | 균일한 면내 힘을 받는 같은 판의 선형 좌굴 하중 계수와, 힘을 뒤집으면 더 일찍 좌굴하는지 | `plate_shear_buckling` | [판과 쉘의 진동수와 좌굴](mechanics_shell_modes.md) |
+| `mechanics.shell_modes3d` | 가장 낮은 고유진동수(같은 쉘) | `shell_modes_panel` | [판과 쉘의 진동수와 좌굴](mechanics_shell_modes.md) |
+| `mechanics.shell_buckling3d` | 하중(방향 고정 압력, 표면력, 점하중, 변의 선하중)의 정적 상태에서 같은 쉘이 갖는 선형 좌굴 하중 계수 | `shell_cylinder_buckling` | [판과 쉘의 진동수와 좌굴](mechanics_shell_modes.md) |
 | `mechanics.frame3d` | 곧은 부재로 된 3D 골조의 선형 정적 해석(이름 붙은 절점·단면·부재의 골조 기하 블록): Timoshenko 보와 트러스 부재, 끝 해제, 잡은·지정한 성분, 절점 힘과 모멘트, 국소·전역 축의 선 하중, 중력, 온도 하중; 부재 안 처짐, 단면력, 정확한 최대 굽힘 응력, 반력 | `frame_cantilever_tip_load`, `frame_portal_lateral_load` | [3D 골조](frame3d.md) |
 | `mechanics.frame_modes3d` | 같은 골조의 고유진동수(일관 질량) | `frame_beam_modes` | [3D 골조](frame3d.md) |
 | `mechanics.frame_buckling3d` | 같은 골조가 하중의 정적 상태에서 갖는 선형 좌굴 하중 계수 | `frame_column_buckling` | [3D 골조](frame3d.md) |
@@ -636,6 +642,7 @@ script / CLI  ->  runs the document      simcase.run
 | 다공성 매질 문서 | [Contract](../../../../../packages/simcase/porous2d.md) | [한국어](porous2d.md) |
 | 열전 문서 | [Contract](../../../../../packages/simcase/thermoelectric3d.md) | [한국어](thermoelectric3d.md) |
 | 판·쉘 문서 | [Contract](../../../../../packages/simcase/mechanics_shell.md) | [한국어](mechanics_shell.md) |
+| 판·쉘 진동수·좌굴 문서 | [Contract](../../../../../packages/simcase/mechanics_shell_modes.md) | [한국어](mechanics_shell_modes.md) |
 | 골조 문서 | [Contract](../../../../../packages/simcase/frame3d.md) | [한국어](frame3d.md) |
 | 추적 문서 | [Contract](../../../../../packages/simcase/tracing3d.md) | [한국어](tracing3d.md) |
 | 정상 열전도 문서 | [Contract](../../../../../packages/simcase/thermal_steady2d.md) | [한국어](thermal_steady2d.md) |

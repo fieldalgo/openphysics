@@ -128,7 +128,7 @@ export function setCells(doc,nxRaw,nyRaw){
  const out=copy(doc),nx=plainNumber(nxRaw,'the cells along x'),ny=plainNumber(nyRaw,'the cells along y');
  if(!Number.isInteger(nx)||!Number.isInteger(ny)||nx<1||ny<1)fail('The grid has a whole number of cells along x and y, each at least 1.');
  if(2*nx*ny>MAX_TRIANGLES)fail(words('too_many',{triangles:2*nx*ny,max:MAX_TRIANGLES})+' Use fewer cells, or run the document with simcase.');
- out.mesh={subdivision_count:[nx,ny]};
+ out.mesh={...out.mesh?.cell_diagonals?{cell_diagonals:out.mesh.cell_diagonals}:{},subdivision_count:[nx,ny]};
  return out;
 }
 /** A quantity of the physics entry; '' removes an optional load. */
@@ -161,7 +161,8 @@ export function setSurface(doc,type,radiusRaw){
  if(e.type!==SHELL)fail('A plate lies in its rectangle; a surface belongs to a shell.');
  if(!SURFACES.includes(type))fail(`A surface is ${SURFACES.join(', ')}.`);
  if(type==='plane'){e.surface={type};return out;}
- e.surface={type,radius:quantity(radiusRaw,'length','the radius',{sign:'positive'}).text};
+ const closed=e.surface?.type!=='plane'&&e.surface?.closed!==undefined?{closed:e.surface.closed}:{};
+ e.surface={type,radius:quantity(radiusRaw,'length','the radius',{sign:'positive'}).text,...closed};
  return out;
 }
 /** Between an isotropic section and a ply stack, keeping what carries over. */

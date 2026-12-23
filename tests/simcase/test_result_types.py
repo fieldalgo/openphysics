@@ -85,6 +85,7 @@ DOCUMENTS = {
     "cohesive2d": lambda: examples.EXAMPLES["cohesive_double_cantilever_beam"],
     "em.electrostatic_actuation2d": lambda: examples.EXAMPLES["em_rippling_layer"],
     "homogenization": lambda: examples.EXAMPLES["homogenization_layer_stack"],
+    "mechanics_shell_modes": lambda: examples.EXAMPLES["plate_modes_square"],
     "em.modes2d": lambda: examples.EXAMPLES["soi_strip"],
     "topology3d": lambda: __import__("json").loads(
         (__import__("pathlib").Path(__file__).resolve().parents[2] / "examples" / "simcase"
@@ -92,6 +93,8 @@ DOCUMENTS = {
     "em.transient_eddy2d": lambda: __import__("json").loads(
         (__import__("pathlib").Path(__file__).resolve().parents[2] / "examples" / "simcase"
          / "transient_eddy_busbar_pair.json").read_text(encoding="utf-8")),
+    "em.eddy_current2d": lambda: __import__("test_em_eddy2d").pair(),
+    "em.induction_heating_axisymmetric": lambda: __import__("test_em_induction_heating_axisymmetric").rod(),
     "em.transient_eddy3d": lambda: __import__("json").loads(
         (__import__("pathlib").Path(__file__).resolve().parents[2] / "examples" / "simcase"
          / "transient_eddy3d_rod_step.json").read_text(encoding="utf-8")),

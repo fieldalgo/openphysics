@@ -72,6 +72,7 @@ SIPI는 [단면 템플릿·버전 JSON·목표 임피던스 설계](../packages/
 - [패널 정전기: 경계 패널 계산기의 공개 SI API](../packages/galerkin/panel_electrostatics.md)
 
 - [2D 정전기: 선형 유전체 안의 정해진 전위 도체](../packages/galerkin/electrostatics.md); 문서로: [2D 정전기 문서(`em.electrostatics2d`)](../packages/simcase/em_electrostatics2d.md)
+- [준정전 해석: 전하 이완과 손실 유전체, 2D·3D](../packages/galerkin/electroquasistatic.md)
 - [2D 반도체 drift–diffusion: 정상 pn 접합, 다이오드, MOS 커패시터](../packages/galerkin/semiconductor.md)
 
 - [2D 정자기: 평면 A_z와 축대칭 A_phi, 인덕턴스 행렬](../packages/galerkin/magnetostatics.md); 문서로: [2D 정자기 문서(`em.magnetostatics2d`)](../packages/simcase/em_magnetostatics2d.md)
@@ -91,7 +92,7 @@ SIPI는 [단면 템플릿·버전 JSON·목표 임피던스 설계](../packages/
 - [주어진 전기장·자기장 속 전하 입자](../packages/galerkin/particle_tracing.md); 문서로: [3D 입자·광선 추적 문서(`em.charged_particles3d`)](../packages/simcase/tracing3d.md)
 - [렌즈와 분포 매질 속 기하광학 광선](../packages/galerkin/ray_tracing.md); 문서로: [3D 입자·광선 추적 문서(`em.rays3d`)](../packages/simcase/tracing3d.md)
 
-- [2D 와전류: 긴 도체의 직렬 임피던스 행렬, 표피·근접 효과](../packages/galerkin/eddy_current.md)
+- [2D 와전류: 긴 도체의 직렬 임피던스 행렬, 표피·근접 효과](../packages/galerkin/eddy_current.md); 문서로: [주파수에서의 2D 와전류(`em.eddy_current2d`)](../packages/simcase/em_eddy_current2d.md)
 
 - [축대칭 와전류: 도체 판·원통 위 코일 임피던스](../packages/galerkin/eddy_current_axisymmetric.md)
 

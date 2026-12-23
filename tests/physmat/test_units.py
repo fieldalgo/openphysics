@@ -929,9 +929,12 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # solve that is let go; a static state that has buckled on its own supports): 93 until then.
     # W-LARGE-STATIC-DEFORMATION of mechanics.rotating_modes3d (the static shape is outside the chosen form's range): 95 until
     # then. W-ITERATION-LIMIT of the topology kinds (an optimization that stopped before it converged): 96 until then.
-    assert len(codes) == 97
+    # W-SKIN-DEPTH of simcase's time-harmonic eddy-current documents and W-PERIODIC-STATE and W-WAVEFORM-SAMPLING of
+    # their core loss: 97 until then.
+    # W-LOAD-ON-SUPPORT of mechanics.shell_buckling3d (an edge force on a component that its support holds): 100 until then.
+    assert len(codes) == 101
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 41
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 37
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 41
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 19
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
@@ -1306,7 +1309,8 @@ APPLIED_FIELD_MENUS = {"applied_magnetic_flux_density": ("mT", "T")}
 CORE_LOSS_MENUS = {"core_loss_density": ("W/m^3", "W/cm^3"), "hysteresis_loss_density": ("W/m^3", "W/cm^3"),
                    "excess_loss_density": ("W/m^3", "W/cm^3"), "frequency_exponent": ("1",),
                    "flux_density_exponent": ("1",)}
-CORE_LOSS_OUTPUT_ONLY = {"classical_loss_density": "W/m^3", "periodicity_gap": "1"}
+CORE_LOSS_OUTPUT_ONLY = {"classical_loss_density": "W/m^3", "periodicity_gap": "1",
+                         "core_loss": "W", "core_loss_per_depth": "W/m"}      # the totals of simcase's core_loss block
 # The registry addition of nonlinear magnetostatics: the B-H model inputs, the secant inductances and the
 # coenergies, flux linkages and Newton records (output only).
 NONLINEAR_MAGNETOSTATICS_MENUS = {"saturation_flux_density": ("mT", "T"), "initial_relative_permeability": ("1",),
@@ -2249,9 +2253,9 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     assert "api" in units.quantity("maximum_path_length").places
     assert units.quantity("optical_path_length").places == ("result",)
     # galerkin's 2D and axisymmetric eddy currents add applied_magnetic_flux_density (api, complex vector): 589 and
-    # 771 until then.
+    # 771 until then. simcase's em.eddy_current2d documents read it.
     applied = units.quantity("applied_magnetic_flux_density")
-    assert (applied.unit, applied.places, applied.rank, applied.complex) == ("T", ("api",), ("vector",), True)
+    assert (applied.unit, applied.places, applied.rank, applied.complex) == ("T", ("document", "api"), ("vector",), True)
     # galerkin.core_loss adds core_loss_density, hysteresis_loss_density and excess_loss_density (api, result; reference_
     # role), classical_loss_density and periodicity_gap (results), frequency_exponent and flux_density_exponent (api) and
     # the reference_ role of magnetic_flux_density: 590 and 772 until then.
@@ -2275,7 +2279,8 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # galerkin.plate_shell_buckling adds reversed_load_factor (a result) and the api place of membrane_force_per_width:
     # 606 and 792 until then.
     assert units.quantity("reversed_load_factor").places == ("result",)
-    assert units.quantity("membrane_force_per_width").places == ("api", "result")
+    # (simcase's mechanics.plate_buckling2d documents add the document place of membrane_force_per_width)
+    assert units.quantity("membrane_force_per_width").places == ("document", "api", "result")
     # simcase's mechanics.response_spectrum3d and mechanics.random_vibration3d documents and results.fatigue add nine
     # results (STRUCTURAL_DYNAMICS_DOCUMENT_OUTPUT_ONLY), document places for the base excitation, the spectra and
     # the modal damping, and material places for the S-N constants: 606 and 792 until then.
@@ -2324,7 +2329,15 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     assert units.quantity("fracture_toughness").places == ("api",)
     # The static solution under a vibration (mechanics.prestressed_modes3d) is a role word, "static": 906 until then.
     assert units.quantity("static_displacement").unit == "m" and units.quantity("static_stress").unit == "Pa"
-    assert len(units._ENTRIES) == 656 and len(names) == 921
+    # simcase's core_loss block adds the totals core_loss and core_loss_per_depth (results) and document places for the
+    # loss-law coefficients: 656 and 906 until then.
+    for name in ("reference_core_loss_density", "frequency_exponent", "flux_density_exponent"):
+        assert "document" in units.quantity(name).places, name
+    # galerkin's transient electroquasistatics takes the initial value of electric_potential and of
+    # free_charge_density: 656 and 906 until then.
+    for name, unit in (("initial_electric_potential", "V"), ("initial_free_charge_density", "C/m^3")):
+        assert units.quantity(name).unit == unit and "api" in units.quantity(name).places, name
+    assert len(units._ENTRIES) == 658 and len(names) == 925
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal
@@ -2351,8 +2364,9 @@ def test_p3_l2_names_are_legal_with_their_unit_and_places():
     assert units.quantity("initial_time").base == "time" and units.quantity("initial_time").kind == "ordinary"
     assert units.quantity("design_velocity").rank == ("vector",) and units.quantity("thickness").rank == ("scalar",)
     assert units.quantity("displacement_gradient").rank == ("tensor",)
-    # not added in L2 commit 5 (radius, also listed here then, is added by L3 commit 11d0: P3_L3_RADIUS)
-    for name in ("reference_time", "initial_electric_potential", "inner_radius", "energy_density",
+    # not added in L2 commit 5 (radius, also listed here then, is added by L3 commit 11d0: P3_L3_RADIUS;
+    # initial_electric_potential, listed too, by galerkin's transient electroquasistatics)
+    for name in ("reference_time", "inner_radius", "energy_density",
                  "heat_flux_rate", "inward_heat_flux_rate", "electric_potential_difference"):
         assert name not in names, name
     assert q("2 ms", "initial_time") == 0.002 and q("1 mV", "reference_electric_potential") == 1e-3

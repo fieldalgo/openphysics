@@ -46,13 +46,15 @@ Studio runs those documents. The last column links the page that holds its valid
 | Electrostatics and capacitance | 3D | steady | linear | `electrostatics3d`, `electrostatics3d_open` | `em.electrostatics3d` | no | [page](packages/galerkin/electrostatics_3d.md#validation) |
 | Electrostatic force on conductors and dielectric bodies | 2D, axisymmetric, 3D | steady | linear | `electrostatic_force` | Python only | no | [page](packages/galerkin/electrostatic_force.md#validation) |
 | Electrostatic actuation, pull-in and natural frequencies of an elastic electrode | 2D | steady, modal | nonlinear | `electrostatic_actuation`, `_actuation_vibration` (private) | `em.electrostatic_actuation2d` | yes | [page](packages/simcase/em_electrostatic_actuation2d.md#validation) |
+| Electroquasistatics: charge relaxation, lossy dielectrics | 2D, axisymmetric | transient, frequency | linear | `electroquasistatic` | Python only | no | [page](packages/galerkin/electroquasistatic.md#validation) |
+| Electroquasistatics: charge relaxation, lossy dielectrics | 3D | transient, frequency | linear | `electroquasistatic3d` | Python only | no | [page](packages/galerkin/electroquasistatic.md#validation) |
 | Boundary-element (panel) electrostatics | 3D | steady | linear | `panel_electrostatics` | Python only | no | [page](packages/galerkin/panel_electrostatics.md#validation) |
 | Semiconductor drift-diffusion | 2D | steady | nonlinear | `semiconductor`, `_drift_diffusion` (private) | Python only | no | [page](packages/galerkin/semiconductor.md#validation) |
 | Charged particles and small spheres with drag in given fields | 3D | transient | nonlinear | `particle_tracing` | `em.charged_particles3d`, `flow.particles3d` | yes | [page](packages/galerkin/particle_tracing.md#validation) |
 | Rays of geometrical optics in regions of given index | 3D | — | nonlinear | `ray_tracing` | `em.rays3d` | yes | [page](packages/galerkin/ray_tracing.md#validation) |
 | Magnetostatics | 2D, axisymmetric | steady | linear; nonlinear B-H | `magnetostatics` | `em.magnetostatics2d` | no | [page](packages/galerkin/magnetostatics.md#validation) |
 | Magnetostatics and eddy currents | 3D | steady, frequency | linear; nonlinear B-H (static) | `magnetostatics3d`, `eddy_current3d` | `em.magnetostatics3d`, `em.eddy_current3d` | yes | [page](packages/simcase/em_magnetic3d.md#validation) |
-| Eddy currents and series impedance | 2D | frequency | linear | `eddy_current` | Python only | no | [page](packages/galerkin/eddy_current.md#validation) |
+| Eddy currents and series impedance | 2D | frequency | linear | `eddy_current` | `em.eddy_current2d` | no | [page](packages/galerkin/eddy_current.md#validation) |
 | Coil impedance over bodies of revolution | axisymmetric | frequency | linear | `eddy_current_axisymmetric` | `em.eddy_current_axisymmetric` | no | [page](packages/galerkin/eddy_current_axisymmetric.md#validation) |
 | Inductance of a loop current | axisymmetric | steady | linear | `axisymmetric_inductance` | Python only | no | [page](packages/galerkin/axisymmetric_inductance.md#validation) |
 | Core loss of a computed magnetic field | 2D, axisymmetric | post-processing | — | `core_loss` | Python only | no | [page](packages/galerkin/core_loss.md#validation) |
@@ -62,7 +64,7 @@ Studio runs those documents. The last column links the page that holds its valid
 | Transient eddy currents with an electric circuit | 3D | transient | linear | `circuit_eddy_current3d` | Python only | no | [page](packages/galerkin/circuit_eddy_current_3d.md#validation) |
 | Rotating machine with a prescribed angle | 2D | steady, transient | linear | `rotating_machine` | `em.rotating_machine2d`, `em.rotating_machine_static2d` | yes | [page](packages/galerkin/rotating_machine.md#validation) |
 | Rotating machine with an electric circuit | 2D | transient | linear | `circuit_rotating_machine` | Python only | no | [page](packages/galerkin/circuit_rotating_machine.md#validation) |
-| Induction heating | axisymmetric | frequency, steady | linear | `induction_heating` | Python only | no | [page](packages/galerkin/induction_heating.md#validation) |
+| Induction heating | axisymmetric | frequency, steady | linear | `induction_heating` | `em.induction_heating_axisymmetric` | no | [page](packages/galerkin/induction_heating.md#validation) |
 | Induction heating | 3D | frequency, steady | linear; nonlinear k(T) | `induction_heating3d` | `em.induction_heating3d` | yes | [page](packages/galerkin/induction_heating_3d.md#validation) |
 | Driven 3D fields with ports and far field | 3D | frequency | linear | `maxwell3d`, `radiation3d` | `em.driven3d` | yes | [page](packages/galerkin/maxwell3d.md#validation) |
 | Cavity eigenmodes, vacuum or lossy | 3D | modal | linear | `cavity`, `material_cavity` | `em.cavity3d` | no | [page](packages/galerkin/cavity3d_validation.md) |
@@ -104,8 +106,8 @@ Studio runs those documents. The last column links the page that holds its valid
 | Fatigue crack growth life | post-processing | — | — | `crack_growth` | Python only | no | [page](packages/galerkin/crack_growth.md#validation) |
 | Fatigue life from a load history | post-processing | — | — | `fatigue` | `results.fatigue` | no | [page](packages/simcase/fatigue_life.md#validation) |
 | Plates and shells | 2D plate, 3D shell | steady | linear | `mindlin_plate`, `laminated_plate`, `shell` | `mechanics.plate2d`, `mechanics.shell3d` | yes | [page](packages/simcase/mechanics_shell.md#validation) |
-| Natural frequencies of plates and shells | 2D plate, 3D shell | modal | linear | `plate_shell_modes` | Python only | no | [page](packages/galerkin/plate_shell_modes.md#validation) |
-| Linear buckling of plates and shells | 2D plate, 3D shell | modal | linear | `plate_shell_buckling` | Python only | no | [page](packages/galerkin/plate_shell_buckling.md#validation) |
+| Natural frequencies of plates and shells | 2D plate, 3D shell | modal | linear | `plate_shell_modes` | `mechanics.plate_modes2d`, `mechanics.shell_modes3d` | no | [page](packages/simcase/mechanics_shell_modes.md#validation) |
+| Linear buckling of plates and shells | 2D plate, 3D shell | modal | linear | `plate_shell_buckling` | `mechanics.plate_buckling2d`, `mechanics.shell_buckling3d` | no | [page](packages/simcase/mechanics_shell_modes.md#validation) |
 | Frames and trusses: forces, modes and buckling | 3D beams | steady, modal | linear | `frame3d` | `mechanics.frame3d`, `mechanics.frame_modes3d`, `mechanics.frame_buckling3d` | no | [page](packages/simcase/frame3d.md#validation) |
 | Topology optimization (minimum compliance) | 2D | steady | linear state | `topology_optimization` | `mechanics.topology2d` | yes | [page](packages/simcase/mechanics_topology2d.md#validation) |
 | Topology optimization (minimum compliance) | 3D | steady | linear state | `topology_optimization3d` | `mechanics.topology3d` | yes | [page](packages/simcase/mechanics_topology3d.md#validation) |

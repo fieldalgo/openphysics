@@ -50,6 +50,10 @@ def results():
     return {name: run(Document.from_dict(_load(name)), verbose=False) for name in NAMES}
 
 
+def _digest(array):
+    return hashlib.sha256(np.ascontiguousarray(array).tobytes()).hexdigest()
+
+
 def _sha(arrays):
     h = hashlib.sha256()
     for key in sorted(arrays):
@@ -310,6 +314,150 @@ def test_r_refusals_before_any_solve(make, code, path, monkeypatch):
         monkeypatch.setattr(module, name, boom)
     err = _refusal(lambda: run(Document.from_dict(make()), verbose=False))
     assert (err.code, err.path) == (code, path), str(err)
+
+
+# ----------------------------------------------------------------------------- the seam of a closed surface
+
+METRES_PER_RADIUS = {"m": 1.0, "mm": 1e-3, "um": 1e-6, "nm": 1e-9}
+
+
+def tube(radius, unit, ymax, *, surface="cylinder", ymin=None, **domain):
+    """A clamped tube under a sideways traction, its arc from -ymax to ymax written in ``unit``."""
+    wall = f"{float(radius.split()[0]) / 50!r} {radius.split()[1]}"
+    return {"openphysics": "0.3", "name": "tube", "materials": {}, "mesh": {"subdivision_count": [4, 12]},
+            "geometry": {"length_unit": unit, "depth": None,
+                         "domain": {"xmin": 0, "xmax": 2, "ymin": -ymax if ymin is None else ymin, "ymax": ymax,
+                                    **domain}},
+            "physics": {"tube": {"type": "mechanics.shell3d", "surface": {"type": surface, "radius": radius},
+                                 "youngs_modulus": "70 GPa", "poisson_ratio": 0.3, "thickness": wall,
+                                 "traction": ["0 Pa", "0 Pa", "-1 kPa"], "held": {"left": ["clamped"]}}}}
+
+
+@pytest.mark.parametrize("radius,unit,ymax", [("1 m", "m", 3.14159265359), ("1 m", "m", 3.141592653589793),
+                                              ("1 mm", "mm", 3.141592654), ("1 um", "um", 3.141593),
+                                              ("1 nm", "nm", 3.142)])
+def test_seam_a_circumference_written_to_the_picometre_is_joined(radius, unit, ymax):
+    """pi R is no whole number of picometres, whatever the unit: the ends are joined all the same."""
+    done = run(Document.from_dict(tube(radius, unit, ymax)), verbose=False)
+    assert len(done.mesh.nodes) == 5 * 12 and done.summary()["mesh"]["closed"] is True
+    scale = METRES_PER_RADIUS[unit]
+    reference = galerkin.mesh.parametric_shell_mesh(
+        lambda q: np.stack([q[:, 0], np.sin(q[:, 1]), np.cos(q[:, 1])], 1), u_range=(0.0, 2.0),
+        v_range=(-np.pi, np.pi), nx=4, ny=12)
+    direct = galerkin.shell.solve_shell(reference, youngs_modulus=70e9, poisson_ratio=0.3, thickness=0.02,
+                                        traction=(0.0, 0.0, -1000.0), held={"left": "clamped"})
+    difference = np.abs(done.solved.displacement / scale - direct.displacement).max()
+    assert difference <= 1e-9 * np.abs(direct.displacement).max()
+
+
+@pytest.mark.parametrize("surface,domain", [("cylinder", {}), ("sphere", {"xmin": 1, "xmax": 3})])
+@pytest.mark.parametrize("unit,ymax,written", [("m", 3.14159265, "3.14159265359"), ("m", 3.141, "3.14159265359"),
+                                               ("mm", 3141.59, "3141.59265359")])
+def test_seam_an_almost_closed_surface_is_refused_with_the_number_that_closes_it(surface, domain, unit, ymax, written):
+    factor = {"m": 1, "mm": 1000}[unit]
+    domain = {"xmax": 2 * factor, **{k: v * factor for k, v in domain.items()}}
+    err = _refusal(lambda: Document.from_dict(tube("1 m", unit, ymax, surface=surface, **domain)).validate())
+    assert (err.code, err.path) == ("E-DOMAIN", "geometry.domain.ymax")
+    assert "almost closed" in str(err) and f'"ymin": -{written}, "ymax": {written}' in str(err)
+    Document.from_dict(tube("1 m", unit, float(written), surface=surface, **domain)).validate()   # as told
+
+
+def test_seam_a_real_slit_and_an_open_panel_stay_open():
+    for ymin, ymax in ((-3.13, 3.13), (0, 3.14159265359), (0.0, 3.0)):
+        done = run(Document.from_dict(tube("1 m", "m", ymax, ymin=ymin)), verbose=False)
+        assert len(done.mesh.nodes) == 5 * 13 and "closed" not in done.summary()["mesh"]
+
+
+@pytest.mark.parametrize("surface,domain", [("cylinder", {}), ("sphere", {"xmin": 1})])
+def test_closed_takes_rounded_ends_as_the_full_circumference(surface, domain):
+    """K1, K2: 3.14, 3.1416, 3.142 and the circumference to the picometre are one closed shell, the engine's."""
+    def solve(ymax, closed, ymin=None):
+        data = tube("1 m", "m", ymax, surface=surface, ymin=ymin, **domain)
+        if closed is not None:
+            data["physics"]["tube"]["surface"]["closed"] = closed
+        return run(Document.from_dict(data), verbose=False)
+    exact = solve(3.14159265359, None)
+    shape = ((lambda q: np.stack([q[:, 0], np.sin(q[:, 1]), np.cos(q[:, 1])], 1)) if surface == "cylinder" else
+             (lambda q: np.stack([np.sin(q[:, 0]) * np.cos(q[:, 1]), np.sin(q[:, 0]) * np.sin(q[:, 1]),
+                                  np.cos(q[:, 0])], 1)))
+    mesh = galerkin.mesh.parametric_shell_mesh(shape, u_range=(domain.get("xmin", 0.0), 2.0), v_range=(-np.pi, np.pi),
+                                               nx=4, ny=12)
+    engine = galerkin.shell.solve_shell(mesh, youngs_modulus=70e9, poisson_ratio=0.3, thickness=0.02,
+                                        traction=(0.0, 0.0, -1000.0), held={"left": "clamped"})
+    assert _digest(exact.solved.displacement) == _digest(engine.displacement)
+    for ymax, ymin in ((3.14, None), (3.1416, None), (3.142, -3.14), (3.14159265359, None)):
+        done = solve(ymax, True, ymin)
+        assert done.summary()["mesh"]["closed"] is True and done.summary()["surface"]["closed"] is True
+        for key, value in exact.arrays().items():
+            assert _digest(done.arrays()[key]) == _digest(value), (ymax, key)
+
+
+@pytest.mark.parametrize("radius,unit,ymax,extent", [("1 nm", "nm", 3.14, 2), ("1 mm", "mm", 3.14, 2),
+                                                     ("1 km", "m", 3140, 2000)])
+def test_closed_at_any_size(radius, unit, ymax, extent):
+    """K3."""
+    data = tube(radius, unit, ymax, xmax=extent)
+    data["physics"]["tube"]["surface"]["closed"] = True
+    one = run(Document.from_dict(tube("1 m", "m", 3.14159265359)), verbose=False).solved.displacement
+    metres = {"1 nm": 1e-9, "1 mm": 1e-3, "1 km": 1e3}[radius]
+    done = run(Document.from_dict(data), verbose=False).solved.displacement / metres
+    assert np.abs(done - one).max() <= 1e-9 * np.abs(one).max()
+
+
+@pytest.mark.parametrize("ymin,ymax,closed,surface,path", [
+    (-3.14, 3.1, True, "cylinder", "geometry.domain.ymax"), (-3.18, 3.14, True, "cylinder", "geometry.domain.ymin"),
+    (0, 3.14, True, "sphere", "geometry.domain.ymin"), (-3.1415, 3.1415, False, "cylinder", "geometry.domain.ymax"),
+    (-1, 1, True, "plane", "physics.tube.surface.closed")])
+def test_closed_refusals(ymin, ymax, closed, surface, path):
+    """K5: ends too far from pi R, one closed end, a seam mistyped with closed false, and a plane."""
+    data = tube("1 m", "m", ymax, ymin=ymin, surface=surface)
+    data["physics"]["tube"]["surface"]["closed"] = closed
+    if surface == "plane":
+        del data["physics"]["tube"]["surface"]["radius"]
+    err = _refusal(lambda: Document.from_dict(data).validate())
+    assert (err.code, err.path) == ("E-KEY-UNKNOWN" if surface == "plane" else "E-DOMAIN", path)
+    if closed is False:                                                                                          # K6
+        assert str(err).index('"closed": true') < str(err).index("3.14159265359")
+def ball(xmin, xmax, *, radius="1 m", unit="m", half=3.14159265359, held="left"):
+    data = tube(radius, unit, half, surface="sphere", xmin=xmin, xmax=xmax)
+    data["mesh"]["subdivision_count"] = [8, 12]
+    data["physics"]["tube"]["held"] = {held: ["clamped"]}
+    return data
+
+
+@pytest.mark.parametrize("xmin,xmax,key,number", [
+    (0.5, 3.1415926535, "xmax", "3.14159265359"), (0.5, 3.14159265, "xmax", "3.14159265359"),
+    (0.5, 3.1407, "xmax", "3.14159265359"), (1e-9, 2.5, "xmin", "0"), (0.0009, 2.5, "xmin", "0"),
+    (0.5, 3.1416, "xmax", "3.14159265359"), (0.5, 4, "xmax", "3.14159265359"), (-0.001, 2.5, "xmin", "0")])
+def test_pole_a_sphere_that_stops_just_short_of_its_pole_is_refused(xmin, xmax, key, number):
+    """Post hoc (an independent review of the seam): 3.1415926535 was solved with 730 times the right deflection."""
+    err = _refusal(lambda: Document.from_dict(ball(xmin, xmax)).validate())
+    assert (err.code, err.path) == ("E-DOMAIN", f"geometry.domain.{key}") and f'"{key}": {number}' in str(err)
+
+
+def test_pole_the_numbers_told_join_it_and_a_hole_on_purpose_changes_little():
+    whole = run(Document.from_dict(ball(0.5, 3.14159265359)), verbose=False)
+    hole = run(Document.from_dict(ball(0.5, 3.14)), verbose=False)
+    assert len(whole.mesh.nodes) == 8 * 12 + 1 and len(hole.mesh.nodes) == 9 * 12
+    assert hole.peak() == pytest.approx(whole.peak(), rel=1e-3)
+    top = run(Document.from_dict(ball(0, 2.5, held="right")), verbose=False)
+    assert len(top.mesh.nodes) == 8 * 12 + 1
+
+
+@pytest.mark.parametrize("radius,unit,number", [("1 nm", "nm", 3.142), ("3.5 m", "m", 10.9955742876),
+                                                ("10 m", "m", 31.4159265359), ("1 km", "m", 3141.59265359)])
+def test_seam_twelve_digits_close_a_tube_and_a_ball_of_any_radius(radius, unit, number):
+    """Post hoc (the same review): the circumference rounded to twelve digits may exceed pi R by more than 1 pm."""
+    metres = {"1 nm": 1, "3.5 m": 3.5, "10 m": 10, "1 km": 1000}[radius]
+    done = run(Document.from_dict(tube(radius, unit, number, xmax=2 * metres)), verbose=False)
+    assert done.summary()["mesh"]["closed"] is True and len(done.mesh.nodes) == 5 * 12
+    done = run(Document.from_dict(ball(0.5 * metres, number, radius=radius, unit=unit, half=number)), verbose=False)
+    assert done.summary()["mesh"]["closed"] is True and len(done.mesh.nodes) == 8 * 12 + 1
+
+
+def test_seam_a_circumference_rounded_up_is_told_the_number():
+    err = _refusal(lambda: Document.from_dict(tube("1 m", "mm", 3141.6, xmax=2000)).validate())
+    assert (err.code, err.path) == ("E-DOMAIN", "physics.tube.surface.radius") and "3141.59265359" in str(err)
 
 
 def test_r_a_laminated_shell_needs_its_material_axis_and_others_refuse_the_ply_record():

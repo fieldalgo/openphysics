@@ -290,7 +290,7 @@ Each value gets at most one error, from the first rule that applies:
 
 `gauge_pressure` between 90 and 110 kPa also warns `W-GAUGE-ATMOSPHERIC`. `q()`
 raises `UnitError` for an error and issues each warning as a `UnitWarning`;
-`convert()` returns them. The registry lists all 97 diagnostic codes of the
+`convert()` returns them. The registry lists all 101 diagnostic codes of the
 convention with a one-line English and Korean title (`DIAGNOSTIC_CODES`): the 58
 of the design, 8 for the document reader (`E-FORMAT`, `E-JSON`,
 `E-VALUE-FORM`, `E-MATERIAL-UNKNOWN`, `E-CONTRACT`, `W-SHAPE-DROPPED`,
@@ -300,10 +300,12 @@ loops, `E-3D-COMBINATION`, `I-MESH-ESTIMATE`, `I-SURFACE-SAMPLED`, `E-MESH-COUNT
 `joule.steady3d` and `joule.transient3d`, `W-NEGATIVE-CONCENTRATION` of the electrochemistry documents, `I-NODE-ON-MEMBER` of the frame
 documents, `E-PATH-STOPPED` and `W-P1-LOCKING` of `mechanics.finite_strain_plasticity3d`, `W-MODES-INCOMPLETE` of
 `mechanics.response_spectrum3d` and `mechanics.random_vibration3d`, `W-FATIGUE-UNBOUNDED` of `results.fatigue`, `W-PRESTRESS-SUPPORT-RELEASED` and
-`W-PRESTRESS-UNSTABLE` of `mechanics.prestressed_modes3d` and `mechanics.rotating_modes3d`, `W-LARGE-STATIC-DEFORMATION` of
+`W-PRESTRESS-UNSTABLE` of `mechanics.prestressed_modes3d` and `mechanics.rotating_modes3d` (the first also of `mechanics.shell_buckling3d`),
+`W-LOAD-ON-SUPPORT` of `mechanics.shell_buckling3d`, `W-LARGE-STATIC-DEFORMATION` of
 `mechanics.rotating_modes3d`, `W-MESHER-MISSING` of `simcase validate`,
 `W-LAMINAR-LIMIT` and `W-PRESCRIBED-FLOW` of the flow documents, `I-DEFAULT-AXES` of the orthotropic 3D solids, `W-STEP-UNBOUNDED` of the moisture documents, `W-FILTER-RADIUS` and `W-ITERATION-LIMIT` of the topology documents, `W-ACTUATION-EARLY-INSTABILITY`,
-`W-ACTUATION-CORNERS`, `W-ACTUATION-MESH-MODES`, `W-ACTUATION-ABOVE-LIMIT` and `W-ACTUATION-NEAR-LIMIT` of `em.electrostatic_actuation2d`, and `W-TRACE-LIMITED` of the tracing documents. This module raises 16 of them
+`W-ACTUATION-CORNERS`, `W-ACTUATION-MESH-MODES`, `W-ACTUATION-ABOVE-LIMIT` and `W-ACTUATION-NEAR-LIMIT` of `em.electrostatic_actuation2d`, `W-TRACE-LIMITED` of the tracing documents, and `W-SKIN-DEPTH`,
+`W-PERIODIC-STATE` and `W-WAVEFORM-SAMPLING` of the eddy-current documents and their core loss. This module raises 16 of them
 (`E-VALUE-FORM` and `E-GAIN` from `convert_array` and `convert_complex`), and
 messages are English.
 
