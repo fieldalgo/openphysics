@@ -153,11 +153,19 @@ with its tag:
 - a normal inflow speed at or above the sound speed of the given temperature (use `SupersonicInflow`, which needs
   the pressure too). A supersonic speed along the boundary with a subsonic normal part is allowed.
 
-Inside gas moving out through it (by more than 1e-3 of its sound speed) is counted in
+Gas next to it moving outward, toward the inlet (by more than 1e-3 of its sound speed), is counted in
 `velocity_inflow_backflow_edge_stages`, and a `RuntimeWarning` names the tag: the inlet then pushes like a piston.
+This is gas leaving through the inlet, or a start-up overshoot: air at 600 m/s inside with an inlet at 50 m/s
+moves away from the inlet, but the strong expansion briefly gives edge states moving outward at up to 24 m/s
+(130 edge-stages in the first 2 ms on 20 × 2 cells).
 Where the gas inside moves away from the inlet so fast that the ghost pressure would be 0 or less
 (`u_n,i - u_n,b <= -2 c_i/(gamma - 1)`, a vacuum), the solve raises `CompressibleFlowPositivityError` with the tag,
 the boundary cell and the stage; nothing is clipped.
+
+**A velocity inlet fixes the inlet Mach number.** With the velocity and the temperature given, the inlet Mach number
+is `|u_n,b| / sqrt(gamma R T_b)`, whatever the pressure. Anything else that fixes the Mach number in the domain, such
+as a choked throat (Mach 1 there, so the mass flux per throat area is set by the totals), has to agree with it
+through the area ratio; when they disagree there is no steady state, and the run does not settle.
 
 **`SubsonicMassFluxInflow`** gives the mass flux into the domain (kg/(m^2 s), `rho` times the inward normal speed),
 the flow direction and the temperature. The pressure and the speed come from inside together: on the inside state's
