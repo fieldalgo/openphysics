@@ -77,6 +77,10 @@ STRONG_CORRELATION = 0.99
 DIRECT_NOISE = 1e-12
 #: the output noise taken for a relative_tolerance slot that states no default
 UNSTATED_TOLERANCE = 1e-6
+#: a data mean more than this many spreads from zero takes the step from the noise relative to the spread
+OFFSET_RATIO = 10
+#: a parameter is at a bound only within this fraction of its range from it
+AT_BOUND = 1e-6
 #: a fit is converged only when the Gauss-Newton step at its optimum is at most this many standard errors
 CONVERGED_STEP = 0.1
 #: with sigma given, a chi-square probability below this puts MISFIT_WORDS in the report
@@ -476,7 +480,26 @@ def _jacobian(spec: dict, tree: dict | None) -> dict:
     else:
         step = min(max(noise ** power, floor), MAX_STEP)
         rule = "sqrt(output_noise)" if scheme == "forward" else "output_noise^(1/3)"
-    return {"scheme": scheme, "step": step, "output_noise": noise, "noise_source": source, "rule": rule}
+    rounding = "output_noise" not in entry and (tree is None or source.startswith("a direct solve"))
+    return {"scheme": scheme, "step": step, "output_noise": noise, "noise_source": source, "rule": rule,
+            "explicit_step": "step" in entry, "rounding": rounding, "offset_ratio": None}
+
+
+def _settle_step(jac: dict, model: "_Model") -> None:
+    """Once the data are bound (the first run): when the noise is the default rounding level (the machine epsilon
+    of a callable, or a document's direct solve) and the data mean lies more than OFFSET_RATIO spreads from zero,
+    that rounding (relative to the output's size) is large against the output's variation, so the step is taken
+    from the noise times rms / spread of the data. A stated step, a stated noise and a solver tolerance are kept."""
+    if jac.get("settled"):
+        return
+    jac["settled"] = True
+    ratio = model.offset_ratio
+    if jac["explicit_step"] or not jac["rounding"] or ratio is None or not ratio > OFFSET_RATIO:
+        return
+    floor, power = (EPS ** 0.5, 0.5) if jac["scheme"] == "forward" else (EPS ** (1 / 3), 1 / 3)
+    jac["step"] = min(max((jac["output_noise"] * ratio) ** power, floor), MAX_STEP)
+    jac["offset_ratio"] = ratio
+    jac["rule"] += f" of output_noise x rms/spread of the data ({ratio:.3g}: a large offset)"
 
 
 def _document_noise(tree: dict) -> tuple[float, str]:
@@ -685,8 +708,11 @@ class _Model:
         self.runs = 0
         self.run_seconds = 0.0
         self.bound = False
-        #: without sigma, every residual is divided by this data scale, sqrt(mean y^2) in SI (1 with sigma)
+        #: without sigma, every residual is divided by this data scale: the spread of the data in SI (their rms when
+        #: they do not spread, else 1); 1 with sigma
         self.data_scale = 1.0
+        #: rms / spread of the data in SI (None when they do not spread): how far their mean is from zero
+        self.offset_ratio = None
         self.pool = None
         self.budget = None
         self.start = 0
@@ -712,8 +738,13 @@ class _Model:
             self.bound = True
             if self.rows[0].sigma_si is None:
                 values = np.array([r.value_si for r in self.rows])
+                spread = float(np.sqrt(np.mean((values - values.mean()) ** 2)))
                 rms = float(np.sqrt(np.mean(values ** 2)))
-                self.data_scale = rms if rms > 0 and math.isfinite(rms) else 1.0
+                self.data_scale = next((v for v in (spread, rms) if v > 0 and math.isfinite(v)), 1.0)
+            values = np.array([r.value_si for r in self.rows])
+            spread = float(np.sqrt(np.mean((values - values.mean()) ** 2)))
+            if spread > 0 and math.isfinite(spread):
+                self.offset_ratio = float(np.sqrt(np.mean(values ** 2))) / spread
         model = np.empty(len(self.rows))
         for i, row in enumerate(self.rows):
             try:
@@ -814,6 +845,7 @@ def _search(model: _Model, start, settings: dict, jac: dict) -> dict:
         u = np.asarray(u, dtype=float)
         key = model.key(u)
         if key not in jacobians:
+            _settle_step(jac, model)
             points, combine = _difference_points(u, jac["step"], jac["scheme"])
             got = model.evaluate([u, *points])
             jacobians[key] = combine(got[0], got[1:])
@@ -851,6 +883,8 @@ def _bound_side(p: _Parameter, u: float, gradient: float, curvature: float) -> i
     lower_side = below <= above
     distance = below if lower_side else above
     outward = gradient > 0 if lower_side else gradient < 0
+    if distance > AT_BOUND * float(p.upper - p.lower):
+        return 0                                      # not there: a move that would reach it is the search unfinished
     if not outward or not curvature > 0 or abs(gradient) / curvature < distance:
         return 0
     return -1 if lower_side else 1
@@ -865,6 +899,39 @@ def _covariance(J, free: list, norms, r, absolute: bool):
         return cov, None
     scale = float(r @ r / (len(r) - len(free)))
     return cov * scale, scale
+
+
+def _polish(model: _Model, best: dict, parameters, jacobian_at, rounds: int = 3) -> None:
+    """Gauss-Newton steps from the search's end, the parameters at a bound set on it and held: trust-region
+    reflective stops short of a bound it approaches, and a step from there reaches the constrained optimum (for a
+    linear model, exactly). A step is kept only when it lowers the cost; the search's own runs budget holds."""
+    import numpy as np
+    x = np.asarray(best["x"], dtype=float)
+    ranges = np.array([p.range for p in parameters])
+    for _ in range(rounds):
+        _, r = model.cache[model.key(x)]
+        J = jacobian_at(x) / ranges
+        norms = np.linalg.norm(J, axis=0)
+        gradient = J.T @ r
+        sides = [_bound_side(p, float(u), float(g), float(c ** 2)) for p, u, g, c in zip(parameters, x, gradient, norms)]
+        trial = x.copy()
+        for j, side in enumerate(sides):
+            if side:
+                trial[j] = 0.0 if side < 0 else 1.0
+        free = [j for j, side in enumerate(sides) if side == 0 and norms[j] > 0]
+        if free:
+            fixed_r = model.evaluate([trial])[0] if any(sides) else r
+            Jf = J[:, free] / norms[free]
+            step = np.linalg.lstsq(Jf, -fixed_r, rcond=None)[0] / norms[free] / ranges[free]
+            trial[free] = np.clip(trial[free] + step, 0.0, 1.0)
+        if model.key(trial) == model.key(x):
+            return
+        new = model.evaluate([trial])[0]
+        if not float(new @ new) < float(r @ r):
+            return
+        x = trial
+        best["x"] = x
+        best["polished"] = best.get("polished", 0) + 1     # the start's own cost stays the search's
 
 
 def _uncertainty(model: _Model, parameters, rows, x, active, jacobian_at, settings: dict, jac: dict) -> dict:
@@ -1136,6 +1203,11 @@ def fit(spec, model=None, workers=None) -> FitResult:
                     got = m.evaluate([x, *pts])
                     best["jacobians"][key] = combine(got[0], got[1:])
                 return best["jacobians"][key]
+            try:
+                _polish(m, best, parameters, jacobian_at)
+            except _Stop as stop:
+                best["status"], best["message"] = stop.status, str(stop)
+        if best is not None and best["status"] == "converged":
             uncertainty = _uncertainty(m, parameters, rows, best["x"], best["active"], jacobian_at, settings, jac)
             if uncertainty.get("stopped_early"):
                 best["status"], best["message"] = "not_converged", uncertainty["stopped_early"]
