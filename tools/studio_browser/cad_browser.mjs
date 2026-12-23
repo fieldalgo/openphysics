@@ -3279,6 +3279,104 @@ try {
       && JSON.stringify(mh.back) === '[["body3",true],["body6",false]]' && mh.none === 'Every body is hidden: choose one to show.', mh);
   }
 
+  // ---- DS: version 16 section 5.2, "The sizes a body has": the plate's holes, fillets and chamfers found by a replay
+  // that removes nothing; the sizes decide the groups that go, which are lit in the view; a group kept; the removal
+  // previewed and applied; a body with nothing to remove, and an assembly, said in words ----
+  {
+    const made = {};
+    try {
+      execFileSync(process.env.PYTHON ?? 'python3', ['-c', ['import json, sys, copy', 'sys.path[:0] = [".", "../_support"]',
+        'import test_studio_cad_defeature as D', 'out = {}',
+        'out["plate"] = D.plate()[0]', 'out["bare"] = D.plate(holes=[], fillets=[], chamfers=[])[0]',
+        'p = copy.deepcopy(out["plate"])',
+        'out["assembly"] = {"format": "openphysics-cad", "version": 16, "kind": "assembly", "name": "Plates", "unit": "mm", "next_id": 900,' +
+        ' "parts": [{"id": "partdef800", "name": "plate", "next_id": p["next_id"], "files": p["files"], "workplanes": p["workplanes"], "commands": p["commands"]}],' +
+        ' "instances": [{"id": "inst801", "part": "partdef800"}], "constraints": [], "materials": [], "bodies": [], "interfaces": [], "conditions": [], "studies": []}',
+        'json.dump(out, sys.stdout)'].join('\n')],
+        {cwd: new URL('../../tests/simcase/', import.meta.url).pathname, encoding: 'utf8', env: {...process.env, PYTHONPATH: process.env.PYTHONPATH ?? ''}})
+        .split('\n').filter(Boolean).slice(-1).forEach(line => Object.assign(made, JSON.parse(line)));
+    } catch (e) { made.error = String(e).slice(0, 400); }
+    const result = {made: Object.keys(made).filter(k => k !== 'error'), error: made.error ?? null};
+    const open = async (tab, name, document, wait = '#cad-prep-editor') => {
+      await tab.setInputFiles('#session-file', {name: `${name}.json`, mimeType: 'application/json',
+        buffer: Buffer.from(JSON.stringify({format: 'openphysics-studio-session', version: 1, application: 'model3d', document}))});
+      await tab.waitForSelector(wait, {timeout: 120000}).catch(() => {});
+      await tab.waitForTimeout(1500);
+    };
+    // a size typed: the list and the light follow each keystroke ('input'), before the field is left
+    const type = async (tab, sel, v) => { await tab.fill(sel, v).catch(() => {}); await tab.waitForTimeout(300); };
+    const find = async tab => {
+      await tab.click('#cad-defeature-find').catch(() => {});
+      await tab.waitForSelector('#cad-defeature-survey-summary, #cad-defeature-survey-note.cad-refusal', {timeout: 120000}).catch(() => {});
+      await tab.waitForTimeout(500);
+    };
+    const shown = tab => tab.evaluate(() => ({summary: document.getElementById('cad-defeature-survey-summary')?.textContent ?? null,
+      note: document.getElementById('cad-defeature-survey-note')?.textContent ?? null,
+      count: document.getElementById('cad-defeature-survey-count')?.textContent ?? null,
+      rows: [...document.querySelectorAll('#cad-defeature-survey-groups li')].map(li => [li.dataset.kind, li.dataset.removed, li.dataset.kept])}));
+    const pixels = async tab => (await tab.locator('#cad-canvas').screenshot()).toString('base64');
+    for (const lang of made.plate ? ['en', 'ko'] : []) {
+      const tab = await browser.newPage({viewport: {width: 1440, height: 900}});
+      tab.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+      tab.on('pageerror', e => errors.push(String(e)));
+      await tab.goto(base + `/workspace?fresh=1&lang=${lang}`); await tab.waitForTimeout(800);
+      const r = result[lang] = {};
+      await open(tab, 'plate', made.plate);
+      await tab.selectOption('#cad-prep-kind', 'defeature').catch(() => {});
+      // nothing removed before a size is given for any kind
+      await type(tab, '#cad-defeature-holes', ''); await type(tab, '#cad-defeature-fillets', ''); await type(tab, '#cad-defeature-chamfers', '');
+      const p0 = await pixels(tab);
+      await find(tab);
+      r.found = await shown(tab);
+      // holes up to 3 mm and fillets up to 1 mm go; the view lights them
+      await type(tab, '#cad-defeature-holes', '3'); await type(tab, '#cad-defeature-fillets', '1');
+      r.sized = await shown(tab);
+      r.lit = p0 !== await pixels(tab);
+      if (lang === 'en') await tab.screenshot({path: join(out, 'ds-survey.png')});
+      // keep the first group that goes (a hole): it stays, the light follows
+      await tab.click('#cad-defeature-survey-groups li[data-removed="true"] input[type=checkbox]').catch(() => {});
+      await tab.waitForTimeout(400);
+      r.kept = await shown(tab);
+      // the removal of what is left, previewed and applied as one entry
+      await tab.evaluate(() => { const b = document.getElementById('cad-preview-bar'); if (b) b.dataset.state = 'pending'; });
+      await tab.click('#cad-prep-preview').catch(() => {});
+      await tab.waitForSelector('#cad-preview-bar[data-state=refused], #cad-preview-bar[data-state=shown]', {timeout: 180000}).catch(() => {});
+      await tab.waitForTimeout(500);
+      r.preview = await tab.evaluate(() => ({state: document.getElementById('cad-preview-bar')?.dataset.state ?? null,
+        summary: document.getElementById('cad-prep-groups-summary')?.textContent ?? null,
+        groups: [...document.querySelectorAll('#cad-prep-groups li')].map(li => li.dataset.kept)}));
+      await tab.click('#cad-prep-confirm').catch(() => {});
+      await tab.click('#cad-preview-apply').catch(() => {});
+      await tab.waitForTimeout(400); await tab.waitForFunction(() => !document.querySelector('#cad-preview-bar[data-state=pending]'), null, {timeout: 120000}).catch(() => {});
+      await tab.waitForTimeout(1500);
+      r.applied = await tab.evaluate(() => [...document.querySelectorAll('#cad-feature-tree li[data-kind]')].map(li => li.dataset.kind).filter(k => k === 'defeature').length);
+      // after the change of the model the survey is of an earlier model: it is dropped
+      r.afterApply = await shown(tab);
+      // a body with nothing to remove
+      await open(tab, 'bare', made.bare);
+      await tab.selectOption('#cad-prep-kind', 'defeature').catch(() => {});
+      await find(tab);
+      r.bare = await shown(tab);
+      // an assembly: where clean-up is done, in words
+      await open(tab, 'assembly', made.assembly, '#cad-prep-assembly-note');
+      r.assembly = await tab.evaluate(() => document.getElementById('cad-prep-assembly-note')?.textContent ?? null);
+      await tab.close();
+    }
+    const en = result.en ?? {}, ko = result.ko ?? {};
+    // holes of 2 and 3 mm and the 1 mm fillet go at 3 mm and 1 mm
+    const gone = rows => JSON.stringify(['hole', 'fillet', 'chamfer'].map(k => (rows ?? []).filter(r => r[0] === k && r[1] === 'true').length));
+    check('DS the defeature survey lists the plate\'s holes, fillets and chamfers; the sizes decide what goes, lit in the view; a kept group stays; the removal applies; nothing found and an assembly are said',
+      !result.error && en.found?.summary === 'body3: 4 holes ⌀ 2–6 mm · 2 fillets R 1–2 mm · 1 chamfer 1.414 mm wide.'
+      && en.found.rows.length === 7 && en.found.rows.every(r => r[1] === 'false')
+      && gone(en.sized?.rows) === '[2,1,0]' && /At these sizes 3 of 7 groups would be removed/.test(en.sized?.count ?? '') && en.lit
+      && gone(en.kept?.rows) === '[1,1,0]' && en.kept.rows.filter(r => r[2] === 'true').length === 1
+      && en.preview?.state === 'shown' && en.preview.summary === '3 groups found · 2 removed · 1 kept' && en.applied === 1 && en.afterApply?.summary === null
+      && en.bare?.summary === 'No hole, fillet or chamfer was found on body3: there is nothing to remove.' && en.bare.rows.length === 0
+      && /not in an assembly/.test(en.assembly ?? '')
+      && ko.found?.summary === 'body3: 구멍 4개 ⌀ 2–6 mm · 필렛 2개 R 1–2 mm · 모따기 1개 1.414 mm 너비.' && /조립체가 아니라/.test(ko.assembly ?? '')
+      && gone(ko.sized?.rows) === '[2,1,0]' && gone(ko.kept?.rows) === '[1,1,0]' && ko.preview?.summary === '찾은 묶음 3개 · 지움 2개 · 남김 1개' && ko.applied === 1, result);
+  }
+
   // ---- EO: second-order elements in structural studies ----
   {
     const fixture = JSON.parse(await readFile(new URL('../../tests/simcase/cad_v16_element_order.json', import.meta.url), 'utf8'));

@@ -20,7 +20,7 @@ import {mountPhysicsPanels,pairRows} from './workspace-cad-materials.mjs';
 import {mountEdgeEditor} from './workspace-cad-edges.mjs';
 import {mountStudiesPanel} from './workspace-cad-studies.mjs';
 import {changedShape,mountShapeEditor,previewCandidate,previewFaces} from './workspace-cad-shapes.mjs';
-import {changedPrep,failedGroupsDetails,mountPrepEditor,prepPreviewDetails} from './workspace-cad-prep.mjs';
+import {changedPrep,failedGroupsDetails,mountPrepEditor,prepPreviewDetails,surveyRefusal} from './workspace-cad-prep.mjs';
 const changedPrepCommand=p=>changedPrep(p?.base,p?.doc);
 import {mountSweepEditor} from './workspace-cad-sweeps.mjs';
 import {mountAssemblyPanels} from './workspace-cad-assembly-panel.mjs';
@@ -207,6 +207,8 @@ export function createCadPanel({ops=null,physics=null,assembly=null}={}){
   if(reply)mountStepFiles(tree,doc,{word,apply,ops:{replaceCadPartFile:assembly?.replaceCadPartFile},refusal:(e,d)=>cadRefusal({code:e.code,params:e.params,path:e.path},d)??{en:String(e.message??e),ko:String(e.message??e)},request:ctx.request,notice:physics?.cadOperationNotice?.(doc)??null});
   // the unit of every part, placement and offset at once (changeCadUnit takes an assembly)
   if(reply)unitSelect(inspector,doc,drafts,apply,word);
+  // version 16 section 5.2: clean-up features and the defeature survey are of a part's body, so an assembly says where
+  if(doc.version>=16){const p=document.createElement('p');p.id='cad-prep-assembly-note';p.className='cad-shape-hint';cadText(p,surveyRefusal(null,doc));inspector.append(p);}
   if(reply?.display){
    const surface=mesh.render(inspector,ctx,doc,drafts,word,selectFaces(ctx)),display=surface||reply.display;
    if(surface)meshViewer??=new MeshView3D(document.createElement('canvas'),controls);
@@ -374,7 +376,10 @@ export function createCadPanel({ops=null,physics=null,assembly=null}={}){
    }else target.edgePick=null;
    if(doc.version>=8&&!surface){
     mountShapeEditor(inspector,doc,shapeState,{word,ops,selection,label:treeLabels.addFeature,preview:showPreview,apply:(next,label)=>{shapeState.preview=null;treeApply(next,label);}});
-    if(doc.version>=16){const prep=mountPrepEditor(inspector,doc,prepState,{word,ops,label:treeLabels.addFeature,preview:showPreview,meshSize:mesh.sizeMm,reply});
+    // version 16 section 5.2: the body's holes, fillets and chamfers come from a replay with defeature_survey, and
+    // the groups the sizes would remove are lit in the view
+    if(doc.version>=16){const prep=mountPrepEditor(inspector,doc,prepState,{word,ops,label:treeLabels.addFeature,preview:showPreview,meshSize:mesh.sizeMm,reply,
+     survey:(d,body)=>ctx.request('/api/model3d/cad/replay',{doc:d,defeature_survey:body}),mark:preview?null:faces=>target.mark?.(faces)});
      mesh.follow(prep?.followMeshSize??null);}
     if(doc.version>=9)mountSweepEditor(inspector,doc,sweepState,{word,ops,selection,label:treeLabels.addFeature,preview:showPreview,apply:(next,label)=>{shapeState.preview=null;treeApply(next,label);}});
     // the faces of a previewed pattern's copies, shell's inner walls, or sweep or loft are lit
