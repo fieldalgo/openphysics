@@ -1026,9 +1026,10 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # W-SMALL-STRAIN of the linear mechanics kinds and W-FEW-TIME-STEPS of mechanics.transient3d: 192 and 105 until then.
     # I-DEFAULT-AXES of the 3D solids (an orthotropic region without material axes): 84 until then.
     # W-STEP-UNBOUNDED of the moisture documents (no maximum time step): 85 until then.
-    assert len(codes) == 198
+    # W-FILTER-RADIUS of the topology kinds (a filter that reaches almost no neighbour): 86 until then.
+    assert len(codes) == 199
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 57
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 109
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 110
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 32
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
