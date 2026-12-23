@@ -562,12 +562,21 @@ def jacobi_scaled(kff):
     return kff * s[:, None] * s[None, :], s
 
 
-def inertia(ksym):
-    """The number of negative eigenvalues of a symmetric matrix (Sylvester's law: the negative pivots of LDLᵀ)."""
+#: above DENSE_LIMIT the negative eigenvalues are counted among this many eigenvalues of K_s nearest 0 (``eigsh``)
+SPARSE_COUNT_EIGENVALUES = 12
+
+
+def inertia(ksym, dense_limit=None):
+    """The number of negative eigenvalues of a symmetric matrix (Sylvester's law: the negative pivots of LDLᵀ), or
+    -1 when it is not determined. Up to DENSE_LIMIT unknowns (``dense_limit``, for tests) the count is exact; above,
+    it is the number of negative values among the SPARSE_COUNT_EIGENVALUES eigenvalues nearest 0, which is the
+    count only when some of them are positive: when all are negative, or ``eigsh`` fails, the count is not
+    determined (-1). A negative eigenvalue farther from 0 than a positive one of those is still missed: the count
+    is then too small, which no test here detects."""
     n = ksym.shape[0]
     if n == 0:
         return 0
-    if n <= DENSE_LIMIT:
+    if n <= (DENSE_LIMIT if dense_limit is None else dense_limit):
         _FACTORIZATIONS[0] += 1
         _, d, _ = la.ldl(ksym, lower=True, check_finite=False)
         sub = np.diag(d, -1)
@@ -580,10 +589,16 @@ def inertia(ksym):
                 count += int(d[i, i] < 0)
                 i += 1
         return count
-    vals = spla.eigsh(sp.csc_matrix(ksym), k=min(12, n - 2), sigma=0.0, which="LM",
-                      v0=np.random.default_rng(0).standard_normal(n), return_eigenvectors=False,
-                      **arpack_rng("eigsh"))
-    return int(np.sum(vals < 0))
+    try:
+        vals = spla.eigsh(sp.csc_matrix(ksym), k=min(SPARSE_COUNT_EIGENVALUES, n - 2), sigma=0.0, which="LM",
+                          v0=np.random.default_rng(0).standard_normal(n), return_eigenvectors=False,
+                          **arpack_rng("eigsh"))
+    except (spla.ArpackError, RuntimeError, ValueError):
+        return -1
+    negative = int(np.sum(vals < 0))
+    if not np.all(np.isfinite(vals)) or negative == len(vals):
+        return -1
+    return negative
 
 
 def smallest_eigenvalue(ksym):
@@ -645,6 +660,7 @@ class Converged:
         self.rate = None
         self.tangent = None
         self.count = -1
+        self.count_determined = False
         self.sign = 0
         self.asymmetry = math.nan
 
@@ -780,6 +796,7 @@ def indicators(system, conv, enabled):
         return
     conv.sign = conv.free_factor(system).sign
     conv.count = inertia(scaled_symmetric(system, kff))
+    conv.count_determined = conv.count >= 0
 
 
 def check_singular(system, conv):
@@ -807,6 +824,10 @@ def check_singular(system, conv):
 
 
 def changed(a, b):
+    """The critical-point indicators differ between two states: the count of K_s (when both are determined) or the
+    sign of det K."""
+    if a.count < 0 or b.count < 0:
+        return a.sign != b.sign
     return a.count != b.count or a.sign != b.sign
 
 
@@ -1118,7 +1139,7 @@ def _arc_path(system, out, arc, linear, tol, limit, critical, check_state):
                 continue
             if critical and ds > ds_min:
                 indicators(system, c, critical)
-                if abs(c.count - a.count) >= 2:
+                if min(a.count, c.count) >= 0 and abs(c.count - a.count) >= 2:
                     ds = max(0.5 * ds, ds_min)          # two or more crossings: repeat it shorter to separate them
                     continue
                 if changed(a, c) and not _halfway(system, a, c, tol, limit):
@@ -1234,7 +1255,7 @@ def _place_one(system, out, a, start, b, tol, limit):
     n = len(system.free)
     index = min(lo.count, hi.count)
     symmetric = max(lo.asymmetry, hi.asymmetry) <= 1e-8
-    if n <= CROSSING_LIMIT and lo.count != hi.count:
+    if n <= CROSSING_LIMIT and min(lo.count, hi.count) >= 0 and lo.count != hi.count:
         mu_lo, v_lo = crossing_eigenpair(system, lo, index)
         mu_hi, v_hi = crossing_eigenpair(system, hi, index)
     else:
