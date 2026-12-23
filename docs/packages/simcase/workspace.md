@@ -556,7 +556,7 @@ defeature removes, needs the box *I have checked this change* before **Apply**.
   open solid to a repair that follows it), and the replay decides whether the shell closes. A closed solid that the
   import refuses only on tolerance tests, which the listing hands over to a repair (`hand_over`), offers *Import with a
   repair that closes gaps of up to about X mm, which the kernel's check finds wider than its tolerance (…)*, naming the
-  failing tests; X is the listing's `hand_over_gap_mm` rounded up, since a smaller gap leaves the import refused. Such a
+  failing tests by class and number (*SmBrep::Test #0, #1, #2*; the kernel's messages are in the row's check note); X is the listing's `hand_over_gap_mm` rounded up, since a smaller gap leaves the import refused. Such a
   solid cannot be ticked without the repair. When every failing test is a cone-apex test (`SmSurface #5`, `SmSurfOfRevolution #10`; NIST STC-07), the offer says
   instead that the repair sets the cones' apex rows exactly onto their apex, moving a point up to about X mm, with faces,
   edges and tolerances kept; once imported, the repair's lines say *Cone apexes closed* with the rows set and the
