@@ -40,7 +40,7 @@ from fastapi import APIRouter, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse
 
-from simcase import Document, DocumentError, run, tracing3d
+from simcase import Document, DocumentError, run
 
 from . import run_warnings
 from .bodies import RequestRefused, exact_json, read_envelope
@@ -48,7 +48,8 @@ from .physics2d_runs import NO_STORE, Physics2DRuns, Refused, Run, _found, _refu
 
 router = APIRouter()
 RECORD = "studio-tracing3d-run-v1"
-TYPES = tracing3d.TYPES
+RAYS = "em.rays3d"
+TYPES = ("em.charged_particles3d", "flow.particles3d", RAYS)
 RUN_PREFIX = "t3d-"
 MAX_PATHS = 2_000
 MAX_POINTS = 400_000
@@ -136,7 +137,7 @@ def groups_of(result) -> tuple:
 def record_of(result) -> dict:
     """The record of a ``simcase.tracing3d`` result, without what the run bookkeeping adds."""
     traced, summary = result.traced, result.summary()
-    rays = result.physics_type == tracing3d.RAYS
+    rays = result.physics_type == RAYS
     what = "rays" if rays else "particles"
     drawn = surface(result)
     room = RECORD_BYTES - _OTHER_BYTES - len(drawn["nodes"]) - len(drawn["triangles"]) - len(text_of(summary))
