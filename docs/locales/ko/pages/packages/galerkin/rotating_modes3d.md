@@ -2,6 +2,8 @@
 
 [English](../../../../../packages/galerkin/rotating_modes3d.md) | **한국어**
 
+처음이라면 따라 하기 예제부터 보세요: [첫 회전체 진동 해석: 날개는 언제 공진할까?](rotating_modes3d_tutorial.md).
+
 `galerkin.rotating_modes3d`는 일정한 속도로 도는 고체의 진동 모드를 원심 응력, 스핀
 연화, 코리올리 힘을 넣어 구합니다.
 

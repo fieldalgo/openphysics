@@ -31,6 +31,7 @@
 - [첫 접촉 해석: 블록을 누르는 롤러](../packages/galerkin/contact2d_tutorial.md)
 - [첫 대변형 해석: 크게 휘는 무른 띠](../packages/galerkin/hyperelasticity3d_tutorial.md)
 - [첫 하중 진동 해석: 음이 바뀌는 띠](../packages/galerkin/prestressed_modes3d_tutorial.md)
+- [첫 회전체 진동 해석: 날개는 언제 공진할까?](../packages/galerkin/rotating_modes3d_tutorial.md)
 
 ## 실행 경로와 한계
 
