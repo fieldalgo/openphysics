@@ -51,7 +51,7 @@ test('K2: supports and loads write the engine keys; values outside the form are 
  d=E.setBodyForce(d,['0','0','-77000 N/m^3']);
  assert.deepEqual(d.physics.solid,{type:'mechanics.elasticity3d',supports:{z0:'fixed',x0:'roller'},
   traction:{x1:['1 MPa','0 Pa','-2.5e5 Pa']},gauge_pressure:{z1:'0.5 MPa'},body_force_density:['0 N/m^3','0 N/m^3','-77000 N/m^3']});
- assert.throws(()=>E.setTraction(d,'x1',['1 K','0','0']),{message:'K is not a unit of a traction component (Pa, kPa, MPa, GPa, N/m^2).'});
+ assert.throws(()=>E.setTraction(d,'x1',['1 K','0','0']),{message:'K is not a unit of a traction component (Pa, kPa, MPa, GPa, psi, ksi).'});
  assert.throws(()=>E.setTraction(d,'x1',['1 MPa','0']),{message:'A traction has three components: x, y and z.'});
  assert.throws(()=>E.setGaugePressure(d,'z1','high'),{message:'Enter a gauge pressure as a number and a unit such as 1 Pa.'});
  assert.throws(()=>E.setSolidSupport(d,'z0','pinned'),{message:'A support is Fixed or Roller.'});
