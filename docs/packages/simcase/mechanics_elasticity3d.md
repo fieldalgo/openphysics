@@ -48,7 +48,8 @@ result.summary()["reaction_force_by_support"]                 # {"z0": {"unit": 
 result.save("out/")                                           # summary.json, fields.npz, model.json, log.txt
 ```
 
-Linear tetrahedra are too stiff in bending, and the run does not warn. A 100 × 10 × 10 mm cantilever
+Linear tetrahedra are too stiff in bending. The run reports it as `W-P1-LOCKING` when it is off by about 10 % or more
+([what it counts and misses](../galerkin/stress_recovery.md#in-documents)). A 100 × 10 × 10 mm cantilever
 under an end shear deflects 17.3 % less at its tip than beam theory with 4 elements through its height, 5.2 % less with 8
 and 3.5 % less with 10. Refine until the result stops changing. This kind has no second-order elements;
 [`mechanics.plasticity3d`](mechanics_plasticity3d.md) with `element_order` 2 and a yield stress that is not reached
@@ -75,6 +76,7 @@ read-back, and returns the result `simcase.run` returns, bit for bit, with no me
 | `physics.<name>.traction` | `{boundary: [x, y, z]}` in Pa: the total traction σ·n, a global Cartesian vector |
 | `physics.<name>.gauge_pressure` | `{boundary: p}` in Pa, **positive into the body**: traction = −p n, n the outward normal |
 | `physics.<name>.body_force_density` | `[x, y, z]` in N/m³ over every region; absent: none |
+| `physics.<name>.accept` | `{"W-P1-LOCKING": "reason"}`: acknowledges the warning of [too stiff linear cells](../galerkin/stress_recovery.md#in-documents) |
 | `mesh.element_size` | required, as for `thermal.steady3d` |
 
 Every used material gives E and ν; a missing one is `E-PROPERTY-MISSING`, for example
@@ -212,7 +214,8 @@ engine's own scikit-fem check is `tests/galerkin/test_crosscheck_skfem_elasticit
 ## Limitations
 
 - **Linear tetrahedra are stiff in bending.** ME7's cantilever misses the Euler–Bernoulli tip
-  deflection by 45 %, 17 % and 5.2 % at 0.5, 0.25 and 0.125 mm. Check bending-dominated results by mesh refinement.
+  deflection by 45 %, 17 % and 5.2 % at 0.5, 0.25 and 0.125 mm. The run reports it as `W-P1-LOCKING`, but [not always](../galerkin/stress_recovery.md#limits):
+  check bending-dominated results by mesh refinement.
 - **The backstop's margin on a slender, traction-loaded cantilever is about 6×, against about
   100× for `mechanics.thermoelastic3d`.** The scale was registered as the largest applied nodal
   force; on a held strip that put the free residual 79 to 200 times above the 1e-8 line (ME8's stop
