@@ -262,6 +262,7 @@ geometry (length_unit mm): 40 mm x 20 mm = 0.04 m x 0.02 m; depth per metre (nul
 | `W-LOW-MACH`, `W-SHORT-END-TIME`, `W-WEAK-SHOCK-LIMITER` | 가장 큰 유입 마하수가 0.2 미만이거나(또는 실행이 엔진의 저마하 경고로 끝남), 단일 연구가 영역을 한 번 지나는 시간보다 짧거나, 기본 제한자에 압력비 1.3 미만의 도약이 있는 `flow.compressible2d` 문서([압축성 유동](compressible_flow2d.md#유입유출-조건의-오용)) |
 | `W-POTENTIAL-JUMP` | 전위가 다른 두 도체가 틈 없이 맞닿은 `em.transient_electroquasistatic2d`, `em.electroquasistatic2d`, `em.transient_electroquasistatic3d`, `em.electroquasistatic3d` 결과. 모서리 가까이의 전하나 전류가 요소를 줄일수록 끝없이 커지므로 메시의 값입니다. `admittance_matrix`에서는 적은 전위와 상관없이([준정전](em_electroquasistatic2d.md#경고)) |
 | `W-CHARGE-REVERSAL`, `W-QUASISTATIC` | 걸음이 너무 길어 이완하는 전하의 부호를 풀이가 뒤집은 `em.transient_electroquasistatic2d`(또는 `3d`) 결과, `study.time`에서. 빠진 유도나 파동 전파가 영향을 주는 주파수와 크기의 `em.electroquasistatic2d`(또는 `3d`) 결과, `physics.<이름>.frequency`에서([준정전](em_electroquasistatic2d.md#경고)) |
+| `W-PRESCRIBED-INFLOW` | 입구의 이류 유입이 `prescribed_concentration`의 유입과, 가장 큰 지정 유입의 1 %보다 많이 다른 `species.transport2d` 결과. 농도가 다른 입구와 모서리에서 만나며, 한 절점은 두 값을 가질 수 없음. 답은 돌려주고, 차이는 요소 크기와 함께 줄어듦([화학종 수송](species_transport2d.md#결과)) |
 
 아직 검사하지 않는 것: `W-TIME-SCALE`, `W-WIEDEMANN-FRANZ`, `W-SOUND-SPEED`,
 `W-STRAIN-LARGE`, `W-DATUM-FAR`, `W-LIBRARY-RATIO`, `W-TEMPERATURE-RANGE`,
