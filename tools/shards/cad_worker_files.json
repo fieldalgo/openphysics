@@ -26,6 +26,7 @@
   "tests/simcase/test_studio_cad_boundary_sag.py",
   "tests/simcase/test_studio_cad_broken_files.py",
   "tests/simcase/test_studio_cad_conditions.py",
+  "tests/simcase/test_studio_cad_cone_band.py",
   "tests/simcase/test_studio_cad_cone_lattice.py",
   "tests/simcase/test_studio_cad_coupling.py",
   "tests/simcase/test_studio_cad_curved.py",

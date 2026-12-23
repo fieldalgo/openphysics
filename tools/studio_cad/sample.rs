@@ -17,7 +17,7 @@ use super::{Error, Meeting, Pool, dot, tag};
 use kernel::api::record::Vec3;
 use serde_json::{Value, json};
 use solidcraft_kernel as kernel;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 #[path = "lattice.rs"]
 mod lattice;
@@ -1756,6 +1756,68 @@ pub fn build(
     name: &dyn Fn(usize, usize) -> String,
     sizing: Sizing,
 ) -> Result<Result<Value, Unsampled>, Error> {
+    // The faces laid on their lattice as before. Only where a cone or sphere face then has a triangle under
+    // the lattice's smallest angle (which cad_mesh refuses: version 9 section 7) is the model sampled again,
+    // those faces laid at their boundary's spacing; where one still has such a triangle, again with their
+    // rims sampled alike. The first sampling that leaves no such face is the answer; failing that, the
+    // first, so a model is answered as before unless a face it refused is now laid within the angle.
+    let first = build_with(ids, bodies, meeting, name, sizing, &Relay::default())?;
+    let Ok(plc) = &first else { return Ok(first) };
+    let flat = flat_lattice(plc);
+    if flat.is_empty() {
+        return Ok(first);
+    }
+    let mut relay = Relay { faces: flat.clone(), rims: HashSet::new() };
+    let second = build_with(ids, bodies, meeting, name, sizing, &relay)?;
+    let still = match &second {
+        Ok(plc) => flat_lattice(plc),
+        Err(_) => flat.clone(),
+    };
+    if second.is_ok() && still.is_empty() {
+        return Ok(second);
+    }
+    relay.faces.extend(still.iter().cloned());
+    relay.rims = relay.faces.clone();
+    let third = build_with(ids, bodies, meeting, name, sizing, &relay)?;
+    if matches!(&third, Ok(plc) if flat_lattice(plc).is_empty()) {
+        return Ok(third);
+    }
+    Ok(first)
+}
+
+/// cad_mesh's LATTICE_MIN_ANGLE_DEG and ANGLE_SURFACES: a cone or sphere face laid on its lattice with a smaller
+/// angle is refused (version 9 section 7).
+const LATTICE_MIN_ANGLE_DEG: f64 = 15.0;
+
+/// The tags of the PLC's cone and sphere faces laid on their lattice with a triangle under the lattice's smallest
+/// angle, as cad_mesh reads them from `curved`.
+fn flat_lattice(plc: &Value) -> HashSet<String> {
+    plc["curved"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|c| c["sampling"] == "lattice" && (c["surface"] == "cone" || c["surface"] == "sphere"))
+        .filter(|c| c["min_angle_deg"].as_f64().is_some_and(|m| m < LATTICE_MIN_ANGLE_DEG))
+        .filter_map(|c| c["tag"].as_str().map(String::from))
+        .collect()
+}
+
+/// What a sampling again changes ([`build`]), by face tag: the faces laid again at their boundary's spacing
+/// (`lattice::Domain::fill`'s `relay`) and those whose rims are sampled alike.
+#[derive(Default)]
+struct Relay {
+    faces: HashSet<String>,
+    rims: HashSet<String>,
+}
+
+fn build_with(
+    ids: &[&str],
+    bodies: &[&kernel::Body],
+    meeting: &Meeting,
+    name: &dyn Fn(usize, usize) -> String,
+    sizing: Sizing,
+    relay: &Relay,
+) -> Result<Result<Value, Unsampled>, Error> {
     PROJECTED.with(|m| m.borrow_mut().clear());
     NORMALS.with(|m| m.borrow_mut().clear());
     FACE_BODIES.with(|m| m.borrow_mut().clear());
@@ -1801,6 +1863,9 @@ pub fn build(
     let mut body_points: Vec<Vec<Option<Vec3>>> = Vec::new();
     let mut body_normals: Vec<Vec<Option<Vec3>>> = Vec::new();
     let mut regions = Vec::new();
+    // The step each lattice face of revolution itself gives each of its edges, by (piece, line), before its
+    // neighbours' steps are taken into account (for the rims of a face laid again: `Relay::rims`).
+    let mut own_step: HashMap<(usize, usize), f64> = HashMap::new();
     // The bodies' cuts, on up to as many threads as the machine has cores, read in body order below: the first
     // failure in that order is the answer, as when the bodies were cut one after another.
     let tol = (size * 1e-6).max(1e-6);
@@ -2192,6 +2257,7 @@ pub fn build(
                             _ => step,
                         };
                         s.line_step[l] = s.line_step[l].min(edge_step);
+                        own_step.insert((piece, l), edge_step);
                         // a cone's seam: sampled on the cone's graded rows
                         if let (Surf::Cone { .. }, Curve::Line { .. }) = (surf, s.curves[l]) {
                             let (a, b) = (s.p(s.lines[l][0]), s.p(*s.lines[l].last().expect("a polyline has points")));
@@ -2336,6 +2402,57 @@ pub fn build(
         let g = root(&mut group, l);
         step[g] = step[g].min(s.line_step[l]);
     }
+    // A face laid again with its rims sampled alike (`Relay::rims`, only a face its first laying gave a
+    // triangle under the lattice's smallest angle): when a neighbour samples one of its rims under a third of
+    // the face's own step for it (a band under a fillet of small radius: NIST FTC-07 faces 657 and 1406, a cone
+    // band 2.2 mm wide whose lower rim the fillet samples in pieces of 0.35 or 0.58 mm, while its upper rim kept
+    // the band's own step of 1.4 or 2.3 mm), every rim of the face is sampled at no more than twice that finest
+    // rim's step, so its rows meet both rims alike. Rims only (circles about the axis): the meridian sides
+    // sampled finer too made thin triangles on the planar faces beside them. A planar face beside such a rim
+    // samples its other circles alike too, so a thin wall between two circles keeps its section (a ring whose
+    // outer circle alone was sampled finer thickened the wall it bounds by 5 to 16 %).
+    for (i, pieces) in body_pieces.iter().enumerate() {
+        let topo = s.cuts[i].topology();
+        let circles_of = |f: usize| -> Vec<usize> {
+            topo.face_edge_loops(f)
+                .into_iter()
+                .flatten()
+                .flatten()
+                .filter_map(|(e, _)| body_lines[i].get(e as usize).copied().flatten())
+                .filter(|&l| matches!(s.curves[l], Curve::Circle { .. }))
+                .collect()
+        };
+        for (f, &piece) in pieces.iter().enumerate() {
+            if !relay.rims.contains(&s.pieces[piece].tag) || !matches!(s.pieces[piece].lattice, Some(lattice::Domain::Revolution(_))) {
+                continue;
+            }
+            let rims = circles_of(f);
+            let fine = rims
+                .iter()
+                .filter_map(|&l| {
+                    let now = step[root(&mut group, l)];
+                    own_step.get(&(piece, l)).filter(|&&own| 3. * now < own).map(|_| now)
+                })
+                .fold(f64::INFINITY, f64::min);
+            if !fine.is_finite() {
+                continue;
+            }
+            let mut alike = rims.clone();
+            for (g, &other) in pieces.iter().enumerate() {
+                let planar = s.pieces[other].surf.is_none() || matches!(s.pieces[other].surf, Some(Surf::Plane { .. }));
+                if g != f && planar {
+                    let theirs = circles_of(g);
+                    if theirs.iter().any(|l| rims.contains(l)) {
+                        alike.extend(theirs);
+                    }
+                }
+            }
+            for l in alike {
+                let g = root(&mut group, l);
+                step[g] = step[g].min(2. * fine);
+            }
+        }
+    }
     for l in 0..s.lines.len() {
         let g = root(&mut group, l);
         s.line_step[l] = step[g];
@@ -2383,7 +2500,8 @@ pub fn build(
             let loops: Vec<Vec<(u32, Vec3)>> = rings.iter().map(|r| r.iter().map(|&v| (v, s.p(v))).collect()).collect();
             let (h, tolerance) = (s.sizing.h, s.sizing.tolerance);
             let pool = &mut s.pool;
-            let Ok(tris) = domain.fill(&loops, h, tolerance, size, &mut |q| pool.at(q)) else {
+            let again = relay.faces.contains(&s.pieces[piece].tag);
+            let Ok(tris) = domain.fill(&loops, h, tolerance, size, again, &mut |q| pool.at(q)) else {
                 return Ok(Err(Unsampled(face.0, face.1, None, None)));
             };
             let (surf, sense) = (s.pieces[piece].surf.expect("a lattice piece is curved"), s.pieces[piece].sense);
