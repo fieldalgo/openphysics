@@ -77,6 +77,7 @@ import {thermoOf,isThermoRecord,isThermoTimed,thermoTimes,thermoRows,setThermoVa
 import {isRotating,isRotatingRecord,rotatingOf,settingFields as rotatingFields,setValue as setRotatingValue,setStaticForm,setAxisymmetric,setSupport as setRotatingSupport,removeSupport as removeRotatingSupport,
  openState as rotatingOpenState,attention as rotatingAttention,rotatingSections,rotatingStudy,shapesHere,shapeWords,shapeCsv,hasShapes,restSurface,STRINGS as ROTATING_STRINGS} from './workspace-model3d-rotating.mjs';
 import {studyPlanHtml,sequenceText} from './workspace-model3d-study.mjs';
+import {componentsOf} from './workspace-number.mjs';
 import {finishedState,stateText,stateHtml,attentionHtml} from './workspace-run-state.mjs';
 const VW=WAVE_STRINGS.en,OW=MOISTURE_STRINGS.en,DW=DIRECTION_STRINGS.en;
 const NW=NL_STRINGS.en;
@@ -605,7 +606,7 @@ export function createModel3dView(ctx){
    (modes?'':`<form class="m3-heat-add" data-m3-add-traction><label>Traction on <input name="name" value="z1" spellcheck="false" aria-label="traction boundary name"></label>`+
     ['x','y','z'].map(a=>`<label>${a} <input name="${a}" value="0 MPa" spellcheck="false" aria-label="traction ${a}"></label>`).join('')+`<button type="submit">Add traction</button></form>`+
     `<form class="m3-heat-add" data-m3-add-pressure><label>Gauge pressure on <input name="name" value="z1" spellcheck="false" aria-label="pressure boundary name"></label><label>of <input name="value" value="1 MPa" spellcheck="false" aria-label="gauge pressure"></label><button type="submit">Add pressure</button></form>`+
-    `<form class="m3-heat-add" data-m3-body><fieldset><legend>${esc(SW.body_force)} (N/m³)</legend>`+['x','y','z'].map((a,k)=>`<label>${a} <input name="${a}" value="${esc(e.body_force_density?.[k]??'0 N/m^3')}" spellcheck="false" aria-label="body force ${a}"></label>`).join('')+
+    `<form class="m3-heat-add" data-m3-body><fieldset><legend>${esc(SW.body_force)} (N/m³)</legend>`+['x','y','z'].map((a,k)=>`<label>${a} <input name="${a}" value="${esc(componentsOf(e.body_force_density)[k]??'0 N/m^3')}" spellcheck="false" aria-label="body force ${a}"></label>`).join('')+
     `<button type="submit">Set body force</button>${e.body_force_density?'<button type="button" data-m3-unbody>Remove body force</button>':''}</fieldset></form>`)+
    (modes?`<p class="muted">${esc(SW.no_loads)}</p>`:'')+
    `<p class="muted">A roller takes one plane face normal to x, y or z. Fix one face, or add rollers on three faces normal to x, y and z.</p>`+
@@ -621,9 +622,9 @@ export function createModel3dView(ctx){
   if(m&&heldComponents(doc)[m[1]]!==undefined)return `<h3>${esc(SW.held)}</h3><p>On <code>${esc(m[1])}</code>: ${esc(heldComponents(doc)[m[1]])} held at 0 (prescribed_displacement of the document). Studio keeps it and does not edit it.</p>`;
   m=/^solid:(traction|gauge_pressure):(.+)$/.exec(selection);
   if(m&&e[m[1]]?.[m[2]]!==undefined){const v=e[m[1]][m[2]];
-   return `<h3>${esc(loads[`${m[1]}:${m[2]}`])}</h3><p>On <code>${esc(m[2])}</code>: ${esc(Array.isArray(v)?`(${v.join(', ')})`:v)}${m[1]==='gauge_pressure'?' (positive pushes into the body)':''}.</p>`+
+   return `<h3>${esc(loads[`${m[1]}:${m[2]}`])}</h3><p>On <code>${esc(m[2])}</code>: ${esc(m[1]==='traction'?`(${componentsOf(v).join(', ')})`:v)}${m[1]==='gauge_pressure'?' (positive pushes into the body)':''}.</p>`+
     `<div class="m3-actions"><button type="button" data-m3-unload="${esc(m[1])}" data-m3-unload-name="${esc(m[2])}">Delete</button></div>`;}
-  if(selection==='solid:body')return `<h3>${esc(SW.body_force)}</h3><p>(${esc((e.body_force_density||[]).join(', '))}) in every region.</p>`;
+  if(selection==='solid:body')return `<h3>${esc(SW.body_force)}</h3><p>(${esc(componentsOf(e.body_force_density).join(', '))}) in every region.</p>`;
   if(selection==='solid:free')return `<h3>${esc(SW.free)}</h3><p>Every outer face that no support${modes?'':' or load'} names is free.</p>`;
   return '';
  }
@@ -776,7 +777,7 @@ export function createModel3dView(ctx){
    else if(t===PIEZO_HARMONIC)body=freq()+heatField('wo','order',`${VW.element_order} (1 or 2)`,String(e.element_order??''))+potentialForm()+
     heatField('wflt','floating',VW.floating_electrodes,list(e.floating_electrodes))+supportForm();
    else if(t===TOPOLOGY)body=heatField('wtv','volume_fraction',`${VW.volume_fraction} (0 to 1)`,String(e.volume_fraction??''))+   // R12
-    heatField('wtv','filter_radius',VW.filter_radius,e.filter_radius??'')+heatField('wbf','body',`${VW.body_force} (x, y, z)`,(e.body_force_density||[]).join(', '))+
+    heatField('wtv','filter_radius',VW.filter_radius,e.filter_radius??'')+heatField('wbf','body',`${VW.body_force} (x, y, z)`,componentsOf(e.body_force_density).join(', '))+
     supportForm(['fixed'])+tractionForm()+
     ['penalization_exponent','minimum_stiffness_ratio','move_limit','relative_tolerance','iteration_limit'].map(k=>heatField('wtv',k,TOPOLOGY_WORDS[k],String(e[k]??''))).join('');
    else if(t===PRESSURE)body=freq()+narrowForm()+condForm([['outward_normal_velocity',`${VW.normal_velocity} (m/s, mm/s)`],['prescribed_acoustic_pressure',`${VW.prescribed_pressure} (Pa)`],['specific_acoustic_impedance',`${VW.impedance} (Pa s/m)`]]);
@@ -787,7 +788,7 @@ export function createModel3dView(ctx){
   if(selection==='wave:frequency')return `<h3>${esc(t===PRESSURE||t===PIEZO_HARMONIC?VW.frequencies:VW.frequency)}</h3>`+refusedLine+freq();
   if(selection==='wave:volume_fraction'||selection==='wave:filter_radius'){const k=selection.slice(5);   // R12
    return `<h3>${esc(TOPOLOGY_WORDS[k])}</h3>`+refusedLine+heatField('wtv',k,TOPOLOGY_WORDS[k],String(e[k]??''));}
-  if(selection==='wave:body_force_density')return `<h3>${esc(VW.body_force)}</h3>`+refusedLine+heatField('wbf','body',`${VW.body_force} (x, y, z)`,(e.body_force_density||[]).join(', '));
+  if(selection==='wave:body_force_density')return `<h3>${esc(VW.body_force)}</h3>`+refusedLine+heatField('wbf','body',`${VW.body_force} (x, y, z)`,componentsOf(e.body_force_density).join(', '));
   if(selection==='wave:optimizer')return `<h3>${esc(VW.optimizer)}</h3>`+refusedLine+
    ['penalization_exponent','minimum_stiffness_ratio','move_limit','relative_tolerance','iteration_limit'].map(k=>heatField('wtv',k,TOPOLOGY_WORDS[k],String(e[k]??''))).join('');
   if(selection==='wave:ground_electrodes')return `<h3>${esc(VW.ground_electrodes)}</h3>`+refusedLine+heatField('wgnd','ground',VW.ground_electrodes,list(e.ground_electrodes));   // M2
@@ -830,7 +831,7 @@ export function createModel3dView(ctx){
     heatField('wnd',`${m[1]}:size`,d.cross_section==='circle'?VW.duct_radius:VW.duct_gap,d.radius??d.gap??'')+heatField('wnd',`${m[1]}:ambient_temperature`,VW.ambient_temperature,d.ambient_temperature)+
     `<div class="m3-actions"><button type="button" data-m3-wave-unnarrow="${esc(m[1])}">Delete</button></div>`;}
   m=/^wave:traction:(.+)$/.exec(selection);
-  if(m&&e.traction?.[m[1]])return `<h3>${esc(VW.traction)}</h3><p>On <code>${esc(m[1])}</code>.</p>`+refusedLine+heatField('wtr',m[1],`${VW.traction} (x, y, z)`,e.traction[m[1]].join(', '))+
+  if(m&&e.traction?.[m[1]])return `<h3>${esc(VW.traction)}</h3><p>On <code>${esc(m[1])}</code>.</p>`+refusedLine+heatField('wtr',m[1],`${VW.traction} (x, y, z)`,componentsOf(e.traction[m[1]]).join(', '))+
    `<div class="m3-actions"><button type="button" data-m3-wave-untraction="${esc(m[1])}">Delete</button></div>`;
   m=/^wave:support:(.+)$/.exec(selection);
   if(m&&e.supports?.[m[1]]!==undefined)return `<h3>${esc(VW.support)}</h3><p>On <code>${esc(m[1])}</code>.</p>`+refusedLine+heatField('wsup',m[1],`${VW.support} (fixed or roller)`,e.supports[m[1]])+
