@@ -62,6 +62,9 @@ A model may instead be a Python callable, `fit(spec, model=f)`: `f({name: SI flo
 - **Bounds and `start`** are quantity texts in one unit of the leaf's quantity, as for `optimize`.
   `start` defaults to the document's value (the bounds' midpoint for a callable). Each run writes
   each parameter as the shortest text in the bounds' unit that the reader reads back as the exact value.
+  A dimensionless leaf (`poisson_ratio`) takes its bounds and `start` as bare numbers or numeric strings (`0.1` or
+  `"0.1"`, read as the same number; not `"0.1 1"`, and not a number with an underscore), and each run writes it as a
+  bare number.
 - **A row's `result`** is a dotted path of `summary.json` to one scalar `{"value", "unit"}` (or a bare
   number), or one entry of a list: `path[i]`, `path[i][j]`. A list may be written as a list or as
   `{"value": [...], "unit"}`, as a document's `results.derived` probes are (`derived.T[2]`).
