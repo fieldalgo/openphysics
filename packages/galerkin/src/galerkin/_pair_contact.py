@@ -40,6 +40,9 @@ from ._contact_search import boxes_of_triangles, points_in_boxes
 FIRST_DEPTH = 0.25
 #: depth (share of the shortest edge of the master triangle) beyond which a formed pair stops the run
 STOP_DEPTH = 0.5
+#: a node off the rim's footprint by at most this share of the master triangle's shortest edge still pairs, so
+#: that nodes placed on the rim of a matching face do not switch on and off with rounding-size lateral motion
+RIM_TOLERANCE = 1e-3
 
 # pair status of a slot at a step
 NONE, OUTSIDE, PAIRED, REJECTED = 0, 1, 2, 3
@@ -90,6 +93,17 @@ def closest_points(p, a, b, c):
         vv, ww = vb/denom, vc/denom
         take(np.ones(k, bool), np.stack([1 - vv - ww, vv, ww], axis=1), 0)
     return w, feature
+
+
+def _barycentric(x, a, b, c):
+    """Barycentric weights (K, 3) of points x in the planes of the triangles (a, b, c), unclipped."""
+    v0, v1, v2 = b - a, c - a, x - a
+    d00, d01, d11 = (np.einsum("ki,ki->k", v0, v0), np.einsum("ki,ki->k", v0, v1), np.einsum("ki,ki->k", v1, v1))
+    d20, d21 = np.einsum("ki,ki->k", v2, v0), np.einsum("ki,ki->k", v2, v1)
+    det = d00*d11 - d01*d01
+    v = (d11*d20 - d01*d21)/det
+    w = (d00*d21 - d01*d20)/det
+    return np.stack([1 - v - w, v, w], axis=1)
 
 
 class _Tag:
@@ -181,12 +195,16 @@ class PairContact:
         starts = np.concatenate([[0], np.cumsum([len(s) for s in slot_node])])
         self.slices = [slice(int(starts[i]), int(starts[i + 1])) for i in range(len(slot_node))]
         self.shortest_reference = min(float(tags[name].frame(x)[3].min()) for name in tags)
+        # the reach of the check of the initial state: the largest edge of the paired tags
+        self.initial_reach = max(float(np.max(np.linalg.norm(x[t.edges[:, 0]] - x[t.edges[:, 1]], axis=1)))
+                                 for t in tags.values())
 
-    def initial_state(self):
+    def initial_state(self, reach=0.0):
+        """The state before the first step; reach widens the capture boxes (the check of the initial state)."""
         s = len(self.node)
         return dict(status=np.zeros(s, dtype=np.int8), stick=np.zeros((s, 3)), force=np.zeros((s, 3)),
                     masters=np.zeros((s, 3), dtype=np.int64), phi=np.zeros((s, 3)), gap=np.full(s, np.inf),
-                    penetration=np.zeros(1))
+                    penetration=np.array([float(reach)]))
 
     def _project(self, x0, x1, penetration):
         """Per slot at x1: nearest triangle index (-1 if none), its master nodes (S, 3), phi (S, 3), signed gap,
@@ -239,13 +257,33 @@ class PairContact:
                 rim_v = on_vertex & tag.rim_vertex[tag.tri[tb, np.clip(ft - 1, 0, 2)]]
                 # off the footprint: the node's offset has a part beyond the incident face's plane normal cone
                 tangential = rr - np.einsum("ki,ki->k", rr, n_f[tb])[:, None]*n_f[tb]
-                off = np.linalg.norm(tangential, axis=1) > 1e-9*np.maximum(dist, shortest[tb])
+                off = np.linalg.norm(tangential, axis=1) > RIM_TOLERANCE*shortest[tb]
                 rim = (rim_e | rim_v) & off
+                # on the rim within the tolerance, the gap is the signed distance to the face's plane and the
+                # reaction acts at the node's projection on it (unclipped weights, slightly negative just beyond
+                # the rim): |x_s - x_c| there is mostly the lateral offset, and its sign would flip as the node
+                # crosses the plane, making the potential jump by k offset^2 / 2
+                plane = (rim_e | rim_v) & ~off
+                if plane.any():
+                    nf = n_f[tb[plane]]
+                    corner = x1[tag.tri[tb[plane], 0]]
+                    gp = np.einsum("ki,ki->k", p[pick][plane] - corner, nf)
+                    foot = p[pick][plane] - gp[:, None]*nf
+                    w_plane = _barycentric(foot, x1[tag.tri[tb[plane], 0]], x1[tag.tri[tb[plane], 1]],
+                                           x1[tag.tri[tb[plane], 2]])
+                    g[plane] = gp
+                    nrm[plane] = nf
+                    w_pick = w[pick]
+                    w_pick[plane] = w_plane
+                else:
+                    w_pick = w[pick]
+            else:
+                w_pick = w[pick]
             idx = sl.start + pt
             keep = ~rim
             tri_of[idx[keep]] = tb[keep]
             masters[idx[keep]] = tag.tri[tb[keep]]
-            phi[idx[keep]] = w[pick][keep]
+            phi[idx[keep]] = w_pick[keep]
             gap[idx[keep]] = g[keep]
             normal[idx[keep]] = nrm[keep]
             edge[idx[keep]] = shortest[tb[keep]]

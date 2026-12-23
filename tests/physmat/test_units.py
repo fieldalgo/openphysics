@@ -1524,6 +1524,8 @@ EXPLICIT_CONTACT_CAP_MENUS = {"contact_step_limit": ("1",), "contact_step_produc
 EXPLICIT_PLASTICITY_MENUS = {"flow_stress": ("Pa", "kPa", "MPa", "GPa", "psi", "ksi"),
                              "saturation_stress": ("Pa", "kPa", "MPa", "GPa", "psi", "ksi"),
                              "saturation_rate": ("1",), "plastic_dissipated_energy": ("mJ", "J", "kJ")}
+#: contact between deformable bodies in explicit dynamics: the Gershgorin frequency of the pair springs (result)
+EXPLICIT_PAIR_CONTACT_MENUS = {"contact_frequency": ("rad/s",)}
 #: galerkin.piezoelectric3d's harmonic loss: the mechanical loss factor (material and api)
 PIEZO_LOSS_MENUS = {"mechanical_loss_factor": ("1",)}
 #: galerkin.topology_optimization3d: the compliance of a solid and its design derivative (output only)
@@ -1743,7 +1745,7 @@ def test_r11_every_menu_equals_the_design_table():
               PHASE_FIELD_OUTPUT_ONLY, PARTICIPATING_RADIATION_MENUS, PARTICIPATING_RADIATION_OUTPUT_ONLY,
               LAMINATE_FAILURE_MENUS, LAMINATE_FAILURE_OUTPUT_ONLY, FRACTURE_ANGLE_MENUS, THIN_FILM_MENUS,
               THIN_FILM_OUTPUT_ONLY, THIN_FILM_DOCUMENT_MENUS, THERMOVISCOUS_MENUS, THERMOVISCOUS_OUTPUT_ONLY,
-              EXPLICIT_PLASTICITY_MENUS, FSI_DOCUMENT_OUTPUT_ONLY)
+              EXPLICIT_PLASTICITY_MENUS, FSI_DOCUMENT_OUTPUT_ONLY, EXPLICIT_PAIR_CONTACT_MENUS)
     assert set().union(*tables) == set(BASES) and sum(len(t) for t in tables) == len(BASES)
     for base, menu in {**DESIGN_MENUS, **PHASE2_MENUS, **PHASE3_MENUS, **PHASE3_L3_MENUS,
                        **PHASE3_L3_RADIUS_MENUS, **GROUP_INDEX_MENUS, **PML_SEARCH_MENUS, **MAGNETOSTATICS_MENUS,
@@ -1768,7 +1770,7 @@ def test_r11_every_menu_equals_the_design_table():
                        **EXPLICIT_DOCUMENT_MENUS, **COMPRESSIBLE_FLOW_MENUS, **EXPLICIT_CONTACT_CAP_MENUS,
                        **PHASE_FIELD_MENUS, **PARTICIPATING_RADIATION_MENUS, **LAMINATE_FAILURE_MENUS,
                        **FRACTURE_ANGLE_MENUS, **THIN_FILM_MENUS, **THIN_FILM_DOCUMENT_MENUS, **THERMOVISCOUS_MENUS,
-                       **EXPLICIT_PLASTICITY_MENUS}.items():
+                       **EXPLICIT_PLASTICITY_MENUS, **EXPLICIT_PAIR_CONTACT_MENUS}.items():
         want = menu + ((CANONICAL_ADDED[base],) if base in CANONICAL_ADDED else ())
         assert units.menu(base) == want, (base, units.menu(base), want)
     for base, unit in CANONICAL_ADDED.items():
@@ -2446,7 +2448,9 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     for name in ("kinetic_energy_per_depth", "kinetic_energy_flux_per_depth", "interface_power_per_depth"):
         assert units.quantity(name).places == ("result",), name
     assert units.quantity("spectral_radius").places == ("document", "api")
-    assert len(units._ENTRIES) == 721 and len(names) == 916
+    # contact between deformable bodies in explicit dynamics adds contact_frequency (result): 721 and 916 until then.
+    assert units.quantity("contact_frequency").places == ("result",)
+    assert len(units._ENTRIES) == 722 and len(names) == 917
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal
