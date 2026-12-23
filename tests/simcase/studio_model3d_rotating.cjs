@@ -222,3 +222,10 @@ test('typed numbers are written as the reader takes them, and a refusal finds th
  assert.ok(R.markedRotatingRows('physics.rotor.supports.stack.sub.domain.x0').has('wave:support:stack.sub.domain.x0'));
  for(const p of ['physics.rotor.traction.a.b[2]','physics.rotor.traction.a.b.values[1]','physics.rotor.traction.a.b'])assert.ok(R.markedRotatingRows(p).has('wave:load:a.b'),p);
 });
+
+test('the run\'s name, the colour bar and the probe have their Korean',()=>{
+ assert.equal(R.rotatingRunWords(),'Campbell diagram · critical speeds');assert.equal(R.rotatingRunWords('ko'),'캠벨 선도 · 임계 회전수');
+ for(const q of R.ROTATING_QUANTITIES)assert.match(q.titleKo,/[가-힣]/);
+ const a={mode:2,frequency:{value:100},angular_velocity:{value:10},mode_shape_magnitude:{value:1.5},static_displacement:{value:[0,1e-6,0]},point:[1,2,3],region:'shaft'};
+ const said=R.rotatingProbeTextKo(a,'mm');assert.match(said,/^\(1, 2, 3\) mm, shaft: 모드 2\(100 Hz/);assert.ok(!/relative|static|Mode/.test(said),said);
+});

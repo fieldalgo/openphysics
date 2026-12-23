@@ -23,6 +23,7 @@ from fastapi.testclient import TestClient  # noqa: E402
 
 from simcase import Document, build_thermal3d_mesh, run  # noqa: E402
 from simcase.studio import app, heat3d_transient, model3d_api, rotating3d_runs, solve_limits  # noqa: E402
+from ten_node import field_at  # noqa: E402
 from test_studio_em_acoustics3d import answer, decoded, started  # noqa: E402
 
 EXAMPLES = Path(__file__).resolve().parents[2] / "examples" / "simcase"
@@ -82,9 +83,10 @@ def exports_and_a_probe(client, run_id, direct):
     rows = list(csv.DictReader(line for line in io.StringIO(text) if not line.startswith("#")))
     assert [float(r["angular_velocity_rad_s"]) for r in rows] == direct.critical_angular_velocity.tolist()
     probe = client.post(f"/api/model3d/runs/{run_id}/probe", json={"point": [5, 5, 100], "mode": 1}).json()
-    corners = np.asarray(direct.mesh.tets)[probe["tetrahedron"]]
-    want = np.dot(probe["barycentric"], direct.mass_normalized_displacement[0][corners])
-    assert probe["mode_shape_magnitude"]["value"] == pytest.approx(np.sqrt((np.abs(want) ** 2).sum()), rel=1e-12)
+    want = field_at(direct, probe["tetrahedron"], probe["point_m"], "mass_normalized_displacement", 0)      # between the corners too
+    assert probe["mode_shape_magnitude"]["value"] == pytest.approx(np.sqrt((np.abs(want) ** 2).sum()), rel=1e-10)
+    np.testing.assert_allclose(probe["static_displacement"]["value"],
+                               field_at(direct, probe["tetrahedron"], probe["point_m"], "displacement"), rtol=1e-9)
     assert probe["frequency"]["value"] == direct.frequency[2][0]
 
 

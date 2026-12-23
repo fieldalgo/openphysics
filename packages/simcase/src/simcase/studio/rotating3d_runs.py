@@ -11,7 +11,7 @@ every field answer is refused in ``NO_SHAPES``.
   solve. The command line keeps the engine's bound alone, and the refusal says so.
 - Solving: ``simcase.solve_rotating_modes3d`` in the transient heat run's child (``heat3d_transient.child``), which
   Cancel ends; ``write`` and ``held_from`` are this kind's files. At element order 2 the corner nodes come first, and
-  the shapes keep those.
+  the shapes keep those; a probe also uses the values at the middles of the edges (``quadratic_probe``).
 - Values: the summary's numbers, one row per speed with one list per quantity (``speed_rows``), the critical speeds,
   and what the summary says about frames, stability and the static state.
 - Fields: ``mode_shape_magnitude`` |phi| (relative: a mass-normalised shape has no length) of a mode, and
@@ -35,7 +35,7 @@ import numpy as np
 import simcase
 from simcase import Document, mesh3d_from_arrays, reader
 
-from . import heat3d_transient, run_warnings, solve_limits, wave3d_common as w
+from . import heat3d_transient, quadratic_probe, run_warnings, solve_limits, wave3d_common as w
 from .joule3d_runs import triangle_tetrahedra  # noqa: F401  (the same surface triangle -> tetrahedron map)
 
 PHYSICS = "mechanics.rotating_modes3d"
@@ -110,13 +110,14 @@ class Held:
     mesh: object = field(repr=False)
     arrays: dict = field(repr=False)
     summary: dict = field(repr=False)
+    edges: dict = field(repr=False, default_factory=dict)      # ``quadratic_probe``: of ten-node elements
 
     #: the study times of a dropped run (``Heat3DRuns._hold``): none
     time = np.zeros(0)
 
     @property
     def nbytes(self) -> int:
-        return int(sum(a.nbytes for a in self.arrays.values()) + np.asarray(self.mesh.nodes).nbytes
+        return int(sum(a.nbytes for a in (*self.arrays.values(), *self.edges.values())) + np.asarray(self.mesh.nodes).nbytes
                    + np.asarray(self.mesh.tets).nbytes)
 
 
@@ -125,6 +126,7 @@ def write(out: Path, result) -> None:
     if result.shapes is not None:
         for name in SHAPES:
             np.save(out / f"{name}.npy", np.asarray(getattr(result, name))[..., :count, :], allow_pickle=False)
+        quadratic_probe.save(out, result, SHAPES)
     (out / heat3d_transient.SUMMARY).write_text(reader.dumps(result.summary(), ensure_ascii=True, allow_nan=False),
                                                 encoding="utf-8")
 
@@ -134,7 +136,7 @@ def held_from(workdir: str, mesh_arrays: dict, doc: dict, component: str) -> Hel
     arrays = {name: np.load(out / f"{name}.npy", allow_pickle=False) for name in SHAPES if (out / f"{name}.npy").exists()}
     summary = json.loads((out / heat3d_transient.SUMMARY).read_text(encoding="utf-8"))
     mesh = mesh3d_from_arrays(mesh_arrays, doc, component)
-    return Held(getattr(mesh, "mesh", mesh), arrays, summary)
+    return Held(getattr(mesh, "mesh", mesh), arrays, summary, quadratic_probe.load(out, SHAPES))
 
 
 # ----------------------------------------------------------------------------- answers of a mode
@@ -148,6 +150,7 @@ class ModeView:
         self.mode = mode
         self.shape = held.arrays["mass_normalized_displacement"][mode - 1]
         self.static = held.arrays["displacement"]
+        self.edges = held.edges
         s = held.summary
         self.summary = s
         self.speed = s["mode_shape_speed"]["value"]
@@ -175,7 +178,8 @@ def tet_values(view, name: str):               # every field of this kind lives 
 
 def probe_values(view: ModeView, mesh, found) -> dict:
     corners = np.asarray(mesh.tets)[found.tetrahedron]
-    shape, static = found.barycentric @ view.shape[corners], found.barycentric @ view.static[corners]
+    shape = quadratic_probe.value(found, view.shape[corners], view.edges, "mass_normalized_displacement", view.mode - 1)
+    static = quadratic_probe.value(found, view.static[corners], view.edges, "displacement")
     return {"mode": view.mode, "frequency": w.quantity(view.frequency, "Hz"),
             "angular_velocity": w.quantity(view.speed, "rad/s"),
             "mode_shape_magnitude": w.quantity(w.modulus(shape), UNIT),

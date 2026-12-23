@@ -592,6 +592,7 @@ function renameProject(value){
 function chooseTemplate(id){
  if(OWN_PAGES[id]?.active()){OWN_PAGES[id].show();topOfPage();return;}      // its own page's Library: back to it, its run goes on
  if(heldByRun())return;
+ const away=multiView.active()||m3View.active()||Object.values(OWN_PAGES).some(view=>view.active());      // another model is shown
  if(m3View.active())m3View.leave();
  if(magView.active())magView.leave();
  if(shellView.active())shellView.leave();
@@ -601,16 +602,16 @@ function chooseTemplate(id){
  if(multiView.busy()){notice('Wait for the multiphysics run to finish, or stop it under Study.');return;}
  if(openingModel){notice('Wait until the model file has been opened.');return;}
  if(id==='heated-waveguide'&&multiView.inProject()){if(multiView.active()){ui.page=multiView.returnPage();render();}else multiView.show();topOfPage();return;}
- // the workspace's card while the multiphysics model is shown: the workspace as it was left (its
- // card shown again from the workspace itself chooses that model again, as before)
- if(id!=='heated-waveguide'&&multiView.active()&&workspaceInProject()&&workspaceCard()===id){
-  const from=multiView.projectTitle();if(!leaveMultiphysics())return;
+ // the workspace's card while another model is shown: the workspace as it was left, with its study settings (its card
+ // from the workspace's own Library chooses that model again, as before)
+ if(id!=='heated-waveguide'&&away&&workspaceInProject()&&workspaceCard()===id){
+  const from=multiView.active()?multiView.projectTitle():null;if(!leaveMultiphysics())return;if(from===null)projectId('workspace');
   // round 17 (U7; round 16 S9 returned to Compare too): a model with runs lands on Results with the
   // run last viewed, whatever page it was left on; a model without runs on Model
   const back=workspaceReturn,run=back&&runs.find(r=>r.job===back.run);if(run)solverRun=run;
   ui.page='Model';select(ui.selection&&names.includes(ui.selection)?ui.selection:'Geometry');
   if(runs.length){if(!solverRun)solverRun=runs.at(-1);ui.page='Results';if(ui.selection==='Study')ui.selection='Geometry';render();}
-  topOfPage();notice(`${workspaceTitle()} shown with ${runs.length===0?'no runs':runs.length===1?'its run':`its ${runs.length} runs`}; ${from} stays in this project. Nothing was computed.`);return;
+  topOfPage();notice(`${workspaceTitle()} shown with ${runs.length===0?'no runs':runs.length===1?'its run':`its ${runs.length} runs`}${from===null?'':`; ${from} stays in this project`}. Nothing was computed.`);return;
  }
  openTemplateCard(id);
 }
@@ -628,7 +629,8 @@ function openTemplateCard(id){
  }
  if(id==='heated-waveguide'){multiView.openTemplate({note:multiView.active()?null:opticalRunsNote()});return;}
  if(!leaveMultiphysics())return;projectId('workspace');
- Object.assign(state,templatePhysics(id));shortcutModes.clear();state.modeCount=DEFAULT_MODE_COUNT;state.groupIndex=false;state.openBoundary=null;state.searchTarget=null;ui.closedNear=null;ui.pmlCheck=false;newModelInputs=signature();select('Geometry');notice(isHeat()||isOptical()||isJoule()?'Model ready. Edit settings, review the study, then run explicitly.':'Setup preview ready. Coupled calculation is unavailable.');
+ const study=isOptical()&&(state.modeCount!==DEFAULT_MODE_COUNT||state.groupIndex||state.openBoundary||state.searchTarget!=null);
+ Object.assign(state,templatePhysics(id));shortcutModes.clear();state.modeCount=DEFAULT_MODE_COUNT;state.groupIndex=false;state.openBoundary=null;state.searchTarget=null;ui.closedNear=null;ui.pmlCheck=false;newModelInputs=signature();select('Geometry');notice(isHeat()||isOptical()||isJoule()?'Model ready. Edit settings, review the study, then run explicitly.'+(study?' The study settings are back at their defaults; Undo restores them.':''):'Setup preview ready. Coupled calculation is unavailable.');
 }
 // Where the optical runs of this tab are while another model is open (Messages, on switching).
 // file: the session file that holds these runs (as the leave question decides it), by name;
