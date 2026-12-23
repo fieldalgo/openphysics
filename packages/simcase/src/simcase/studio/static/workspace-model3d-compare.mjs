@@ -3,6 +3,7 @@
 // Studio 3D Compare (C3): two kept runs of the one 3D model, A and B, side by side. Everything is read
 // from the two run records (values, document, surface map); nothing is sent to the server and the pair
 // is view state. Pure helpers here; workspace-model3d-view.mjs draws the page.
+import {recordKind} from './workspace-model3d-cells.mjs';
 import {fieldWords,shownText,valuesRows,meshRelation} from './workspace-model3d.mjs';
 
 export const NEEDS_TWO='Compare needs two runs of this 3D model.';
@@ -40,7 +41,7 @@ const KIND={'thermal-steady3d-run-v1':['steady','heat transfer'],'thermal-transi
  'mechanics-explicit-dynamics3d-run-v1':['explicit dynamics','explicit dynamics']};   // X1: a finished run (a stopped one keeps nothing)
 /** Why Compare does not take runs a and b (record indices), or null. */
 export function pairProblem(records,a,b){
- const [ta,ka]=KIND[records[a]?.result]||[],[tb,kb]=KIND[records[b]?.result]||[];
+ const [ta,ka]=KIND[recordKind(records[a]?.result)]||[],[tb,kb]=KIND[recordKind(records[b]?.result)]||[];
  if(ta!==tb)return `Compare takes two runs of one study type; Run ${b+1} is ${tb}, Run ${a+1} is ${ta}.`;
  if(ka!==kb)return `Compare takes two runs of one kind; Run ${b+1} is ${kb}, Run ${a+1} is ${ka}.`;
  if(ta==='time dependent')return 'Compare of two time-dependent runs comes later.';
