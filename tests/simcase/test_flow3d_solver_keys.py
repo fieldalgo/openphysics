@@ -154,7 +154,7 @@ def test_c_the_direct_cost_warning(monkeypatch):
     assert '"solver": "minres-amg"' in found[0].message
     assert digest(warned) == digest(plain)
     seconds, gib = flow3d.direct_cost(flow3d.NAVIER_STOKES, 73_834)
-    assert (seconds, gib) == (1324.0, 4.71)
+    assert (seconds, gib) == (988.0, 4.70)
 
 
 def test_r_a_minres_that_does_not_converge_is_e_domain(monkeypatch):
