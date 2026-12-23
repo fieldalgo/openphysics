@@ -1,6 +1,6 @@
 // Copyright 2026 Yongha Kim (FieldAlgo)
 // SPDX-License-Identifier: Apache-2.0
-// A test stub of track A's feature list module (workspace-cad-features.mjs: addSketch and addFeature
+// A test stub of the feature list module (workspace-cad-features.mjs: addSketch and addFeature
 // return {doc, id}; editFeature, moveFeature and deleteFeature return the document; the view carries
 // the conditions across), adapted by the tree's treeOperations like the real module. Not shipped: it skips
 // A's validation, ordering and in-use checks.

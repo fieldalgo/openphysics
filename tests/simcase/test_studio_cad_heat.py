@@ -16,7 +16,7 @@ from fastapi.testclient import TestClient
 from simcase.studio import app, cad_replay
 
 # cad_document_v6.md section 9: a run of a version 1-4 document solves its upgrade, which the worker
-# makes (track A, cad_replay.upgrade). These tests post version 2 and 3 documents.
+# makes (cad_replay.upgrade). These tests post version 2 and 3 documents.
 needs_upgrade = pytest.mark.skipif(not hasattr(cad_replay, "upgrade"),
                                    reason="needs: the worker upgrade of version 1-4 documents (track A, v6 section 9)")
 
@@ -236,7 +236,7 @@ def test_a_face_without_a_reference_leaves_no_tag_in_the_record(native):
 
 
 def test_tilted_boxes_mesh_and_conduct_exactly(native):
-    """Track B's boxes at 45 and 30 degrees (studio_cad_plc.cjs), whose corners lie exactly in their
+    """The worker tests' boxes at 45 and 30 degrees (studio_cad_plc.cjs), whose corners lie exactly in their
     tilted planes, mesh through Studio's mesh route in the worker's millimetres with their exact
     volume, and with 300/320 K on their caps conduct k dT A / L exactly (P1 reproduces the linear
     field: the sides contain the extrusion direction), 1e-9. So does a box on a skew plane, whose caps

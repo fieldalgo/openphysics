@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """PLCs of worker protocol 5 and PLC version 2 (cad_document_v6.md section 8), built by hand.
 
-Track C's tests mesh and solve on these before the worker writes them: axis-aligned boxes, a contact
+The server's tests mesh and solve on these before the worker writes them: axis-aligned boxes, a contact
 imprinted as a hole loop in one face and a facet shared by both bodies, and a cylinder whose wall is
 sampled into locked triangles on the exact surface. Every measure is exact (box volumes, face areas,
 the cylinder's exact volume and wall area), as the worker reports them.

@@ -1,6 +1,6 @@
 // Copyright 2026 Yongha Kim (FieldAlgo)
 // SPDX-License-Identifier: Apache-2.0
-//! `repair`'s exact path (contract version 16 section 5.1; track F): a gap closed by rebuilding the edges
+//! `repair`'s exact path (contract version 16 section 5.1): a gap closed by rebuilding the edges
 //! on both sides exactly, the faces beside it extended on their own surfaces until they meet, instead of
 //! sewing across the gap with an edge tolerance as wide as the gap.
 //!

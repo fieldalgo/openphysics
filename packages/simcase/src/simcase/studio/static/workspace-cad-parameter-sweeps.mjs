@@ -4,7 +4,7 @@
 // pure part: the parameters a sweep may vary and their current values and units, the values a user
 // types or asks for (sorted, distinct, 2 to 16; even and logarithmic spacing rounded to six significant
 // digits), a sweep's one line, and the rows and series of a cad-sweep-v2 record (or of the earlier name cad-sweep-v1). The document edits and
-// the point documents are track A's (addStudy, editStudy, cadSweepPoint).
+// the point documents are the document module's (addStudy, editStudy, cadSweepPoint).
 
 export const SWEEP_MIN=2,SWEEP_MAX=16;
 /** The dimension constraint kinds a sweep may vary (version 5 section 5). */
@@ -170,7 +170,7 @@ export function newSweepFields(doc){
 /**
  * Mount the editor of sweep `s` in host: the study it runs (or the steady heat), the parameter (every
  * choice of parameterChoices, with its current value and unit), the values (typed, or written by the
- * even and logarithmic helpers) and Apply, which edits the sweep through `edit(set, label)` (track A's
+ * even and logarithmic helpers) and Apply, which edits the sweep through `edit(set, label)` (
  * editStudy); `say(words)` shows a problem before any edit. Delete is the panel's.
  */
 export function mountSweepEditor(host,doc,s,{word,edit,say}){

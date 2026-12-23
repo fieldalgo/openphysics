@@ -1,7 +1,7 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
 """Tests for tools/cad_support_page.py on fixture inventories (the real inventory lands with the
-acceptance track's case list)."""
+acceptance case list)."""
 
 import copy
 import importlib.util

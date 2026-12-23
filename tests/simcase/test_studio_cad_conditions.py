@@ -10,7 +10,7 @@ import pytest
 
 from simcase.studio import cad_heat, cad_replay
 
-# cad_document_v6.md section 9: a version 1-4 run solves the worker's upgrade (track A, cad_replay.upgrade)
+# cad_document_v6.md section 9: a version 1-4 run solves the worker's upgrade (cad_replay.upgrade)
 needs_upgrade = pytest.mark.skipif(not hasattr(cad_replay, "upgrade"),
                                    reason="needs: the worker upgrade of version 1-4 documents (track A, v6 section 9)")
 
