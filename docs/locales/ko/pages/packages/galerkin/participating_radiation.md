@@ -89,7 +89,8 @@ P1은 연속 1차 요소를 씁니다. 구분종좌표는 상류 변 플럭스�
 ## 한계
 
 평면 2D, 정상, 회색, 굴절률 1, 등방 산란, 불투명 확산 벽만 다룹니다. 메시 안의 불투명 고체, 온도 의존 열전도율,
-JAX·PyTorch 값은 지원하지 않습니다. 문서 종류와 Studio 화면은 없습니다.
+JAX·PyTorch 값은 지원하지 않습니다. Studio 화면은 없습니다. 문서 종류는
+[`thermal.participating_radiation2d`](../simcase/participating_radiation2d.md)입니다.
 
 - **매우 두꺼운 셀:** 셀 16개, 광학 두께 1e5(`beta h` = 6e3)에서는 GMRES가 정체해 구분종좌표의 연성 풀이가
   `HeatNewtonError`로 멈춥니다. P1은 이 사례를 풉니다.

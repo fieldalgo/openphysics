@@ -25,7 +25,7 @@ Studio runs those documents. The last column links the page that holds its valid
 | Transient heat conduction | 2D | transient | linear; nonlinear k(T) | `transient_heat` | `thermal.transient2d` | yes | [page](packages/galerkin/transient_heat_validation.md) |
 | Steady heat conduction | 3D | steady | linear; nonlinear k(T), radiation, natural convection | `thermal3d` | `thermal.steady3d` | yes | [page](packages/galerkin/thermal3d.md#validation) |
 | Transient heat conduction | 3D | transient | linear; nonlinear k(T), radiation | `transient_heat3d` | `thermal.transient3d` | yes | [page](packages/simcase/thermal_transient3d.md#validation) |
-| Radiation in participating media | 2D | steady | nonlinear | `participating_radiation` | Python only | no | [page](packages/galerkin/participating_radiation.md#validation) |
+| Radiation in participating media | 2D | steady | nonlinear | `participating_radiation` | `thermal.participating_radiation2d` | no | [page](packages/galerkin/participating_radiation.md#validation) |
 | Phase change (enthalpy method) | 2D | transient | nonlinear | `phase_change` | `thermal.phase_change2d` | no | [page](packages/galerkin/phase_change.md#validation) |
 | Conjugate heat transfer in a given flow | 2D | steady | linear | `conjugate_heat` | `thermal.conjugate2d` | yes | [page](packages/simcase/conjugate_heat.md#validation) |
 | Conjugate heat transfer in a given flow | 3D | steady | linear | `conjugate_heat3d` | `thermal.conjugate3d` | yes | [page](packages/simcase/conjugate_heat.md#validation) |
@@ -44,7 +44,7 @@ Studio runs those documents. The last column links the page that holds its valid
 | Electrostatics and capacitance | 2D, axisymmetric | steady | linear | `electrostatics` | `em.electrostatics2d` | no | [page](packages/galerkin/electrostatics.md#validation) |
 | Electrostatics and capacitance | 3D | steady | linear | `electrostatics3d`, `electrostatics3d_open` | `em.electrostatics3d` | no | [page](packages/galerkin/electrostatics_3d.md#validation) |
 | Boundary-element (panel) electrostatics | 3D | steady | linear | `panel_electrostatics` | Python only | no | [page](packages/galerkin/panel_electrostatics.md#validation) |
-| Semiconductor drift-diffusion | 2D | steady | nonlinear | `semiconductor`, `_drift_diffusion` (private) | `semiconductor.steady2d` | no | [page](packages/galerkin/semiconductor.md#validation) |
+| Semiconductor drift-diffusion | 2D | steady | nonlinear | `semiconductor`, `_drift_diffusion` (private) | `semiconductor.steady2d` | yes | [page](packages/galerkin/semiconductor.md#validation) |
 | Charged particles and small spheres with drag in given fields | 3D | transient | nonlinear | `particle_tracing` | Python only | no | [page](packages/galerkin/particle_tracing.md#validation) |
 | Rays of geometrical optics in regions of given index | 3D | — | nonlinear | `ray_tracing` | Python only | no | [page](packages/galerkin/ray_tracing.md#validation) |
 | Magnetostatics | 2D, axisymmetric | steady | linear; nonlinear B-H | `magnetostatics` | `em.magnetostatics2d` | no | [page](packages/galerkin/magnetostatics.md#validation) |

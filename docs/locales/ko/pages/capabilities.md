@@ -25,7 +25,7 @@
 | 과도 열전도 | 2D | 과도 | 선형; 비선형 k(T) | `transient_heat` | `thermal.transient2d` | 예 | [문서](packages/galerkin/transient_heat_validation.md) |
 | 정상 열전도 | 3D | 정상 | 선형; 비선형 k(T), 복사, 자연 대류 | `thermal3d` | `thermal.steady3d` | 예 | [문서](packages/galerkin/thermal3d.md#검증) |
 | 과도 열전도 | 3D | 과도 | 선형; 비선형 k(T), 복사 | `transient_heat3d` | `thermal.transient3d` | 예 | [문서](packages/simcase/thermal_transient3d.md#검증) |
-| 참여 매질의 열복사 | 2D | 정상 | 비선형 | `participating_radiation` | Python만 | 아니요 | [문서](packages/galerkin/participating_radiation.md#검증) |
+| 참여 매질의 열복사 | 2D | 정상 | 비선형 | `participating_radiation` | `thermal.participating_radiation2d` | 아니요 | [문서](packages/galerkin/participating_radiation.md#검증) |
 | 상변화(엔탈피법) | 2D | 과도 | 비선형 | `phase_change` | `thermal.phase_change2d` | 아니요 | [문서](packages/galerkin/phase_change.md#검증) |
 | 주어진 유동 속 복합 열전달 | 2D | 정상 | 선형 | `conjugate_heat` | `thermal.conjugate2d` | 예 | [문서](packages/simcase/conjugate_heat.md#검증) |
 | 주어진 유동 속 복합 열전달 | 3D | 정상 | 선형 | `conjugate_heat3d` | `thermal.conjugate3d` | 예 | [문서](packages/simcase/conjugate_heat.md#검증) |
@@ -44,7 +44,7 @@
 | 정전기와 정전용량 | 2D, 축대칭 | 정상 | 선형 | `electrostatics` | `em.electrostatics2d` | 아니요 | [문서](packages/galerkin/electrostatics.md#검증) |
 | 정전기와 정전용량 | 3D | 정상 | 선형 | `electrostatics3d`, `electrostatics3d_open` | `em.electrostatics3d` | 아니요 | [문서](packages/galerkin/electrostatics_3d.md#검증) |
 | 경계요소(패널) 정전기 | 3D | 정상 | 선형 | `panel_electrostatics` | Python만 | 아니요 | [문서](packages/galerkin/panel_electrostatics.md#검증) |
-| 반도체 drift-diffusion | 2D | 정상 | 비선형 | `semiconductor`, `_drift_diffusion` (비공개) | `semiconductor.steady2d` | 아니요 | [문서](packages/galerkin/semiconductor.md#검증) |
+| 반도체 drift-diffusion | 2D | 정상 | 비선형 | `semiconductor`, `_drift_diffusion` (비공개) | `semiconductor.steady2d` | 예 | [문서](packages/galerkin/semiconductor.md#검증) |
 | 주어진 장 속 전하 입자와 항력 입자 | 3D | 과도 | 비선형 | `particle_tracing` | Python만 | 아니요 | [문서](packages/galerkin/particle_tracing.md#검증) |
 | 굴절률이 주어진 영역 속 기하광학 광선 | 3D | — | 비선형 | `ray_tracing` | Python만 | 아니요 | [문서](packages/galerkin/ray_tracing.md#검증) |
 | 정자기 | 2D, 축대칭 | 정상 | 선형; 비선형 B-H | `magnetostatics` | `em.magnetostatics2d` | 아니요 | [문서](packages/galerkin/magnetostatics.md#검증) |
