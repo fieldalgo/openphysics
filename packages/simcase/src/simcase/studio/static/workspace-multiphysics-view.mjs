@@ -5,6 +5,7 @@
 // drawn from the document's couplings, Messages from the live check, the run with progress per
 // physics and loop, and Results per physics with the coupling check. The model is its document
 // (workspace-multiphysics.mjs); the server checks and runs it (/api/multiphysics/*).
+import {acceptanceKeeper} from './workspace-accepted.mjs';
 import {markPageTabs} from './workspace-tabs.mjs';
 import {droppedBy,dropWarningText,dropWhileRunningText,droppedAfterText,keepInsteadLabel,keptInsteadText,swapCandidate,swapDropped,pinnedDropText,droppedNoSwapText} from './workspace-workflow.mjs';
 import {POLARIZATION_HELP,SOURCE_TEXT,modeTableRows,physicsModes} from './workspace-modes.mjs';
@@ -44,6 +45,7 @@ export function stopReplyText(reply,alone,label=name=>name){
 }
 export function createMultiphysicsView(ctx){
  const {$,notice}=ctx;
+ const keeper=acceptanceKeeper(),written=()=>keeper.written(doc);      // doc has plain values; written() is what leaves the page
  let active=false,doc=null,caps=null,catalog={types:new Map(),providers:[]},capsError=null;
  let check={pending:false,diagnostics:[],solve_order:[],run_refusal:null,error:null},messages=[],checkSeq=0,checkTimer=null;
  const treeView=treeState();
@@ -67,14 +69,14 @@ export function createMultiphysicsView(ctx){
  // the heater-off comparison solved after each coupled run (on for a model with a coupled
  // temperature when it opens), the physics still to solve alone, and the last coupling removed
  let baselineOption=false,baselineQueue=[],baselineRun=null,baselineErrors=Object.create(null),lastRemoval=null,starting=false,stopAsked=false;
- const signature=()=>JSON.stringify(doc);
+ const signature=()=>JSON.stringify(written());
  // ---- model lifecycle ----
  async function loadCapabilities(){try{caps=await ctx.request('GET','/api/multiphysics/capabilities');catalog=kindCatalog(caps);capsError=null;}catch(e){capsError=e.message;}}
  // note: {text, more} added to the opening notice (where the previous model's runs are): text
  // on the line, more behind More
  async function open(tree,label,{fromFile=false,note=null}={}){
   if(!caps)await loadCapabilities();
-  active=true;ctx.onOpen?.();doc=clone(tree);undoStack=[];redoStack=[];selection='model';runs=[];lastRun=null;runFailure=null;uncoupled=Object.create(null);resultPage=null;announcedMultiphysics=isMultiphysics(doc);
+  active=true;ctx.onOpen?.();doc=keeper.open(clone(tree));undoStack=[];redoStack=[];selection='model';runs=[];lastRun=null;runFailure=null;uncoupled=Object.create(null);resultPage=null;announcedMultiphysics=isMultiphysics(doc);
   baselineOption=baselinePhysics(doc).length>0;baselineQueue=[];baselineErrors=Object.create(null);lastRemoval=null;indexView='n';
   ctx.ui.page='Model';openedSignature=signature();cleanSignature=fromFile?signature():null;sessionFile=null;sourceFile=fromFile?label:null;loaded=fromFile?{kind:'opened',name:label,stamp:stamp()}:null;freshSignature=fromFile?null:signature();openedStamp=null;
   card=fromFile?null:'heated-waveguide';
@@ -87,7 +89,7 @@ export function createMultiphysicsView(ctx){
  // openedCurrent: whether the recovered record still matched openedFile (null when it does not say).
  async function openSession(session,{label,source='file',savedFile=null,openedFile=null,openedCurrent=null,card:from=null}){
   if(!caps)await loadCapabilities();
-  active=true;ctx.onOpen?.();doc=structuredClone(session.document);undoStack=[];redoStack=[];runFailure=null;lastRemoval=null;baselineQueue=[];baselineErrors=Object.create(null);stopAsked=false;
+  active=true;ctx.onOpen?.();doc=keeper.open(structuredClone(session.document));undoStack=[];redoStack=[];runFailure=null;lastRemoval=null;baselineQueue=[];baselineErrors=Object.create(null);stopAsked=false;
   card=from;runs=session.runs.map(r=>({...r}));lastRun=runs.find(r=>r.job===session.selected)||null;announcedMultiphysics=isMultiphysics(doc);
   uncoupled=Object.create(null);for(const [name,b] of Object.entries(session.baselines))uncoupled[name]={rows:effectiveIndexRows(b.result),key:canonicalJson(b.document),completedAt:b.completedAt,job:b.job,document:b.document,result:b.result};
   const v=session.view;selection=v.selection;indexView=v.index_map==='change'?'dn':'n';baselineOption=v.baseline_option;resultPage=selection.startsWith('results:')?selection:null;
@@ -132,7 +134,7 @@ export function createMultiphysicsView(ctx){
  }
  function commit(next,message,select){
   undoStack.push(doc);if(undoStack.length>100)undoStack.shift();redoStack=[];
-  const before=isMultiphysics(doc),prior=doc;doc=normalizeEnvelope(next);if(select)selection=select;lastRemoval=null;
+  const before=isMultiphysics(doc),prior=doc;doc=normalizeEnvelope(keeper.taken(next));if(select)selection=select;lastRemoval=null;
   validate();ctx.onHistory();ctx.render();
   let text=againWords(editNotice(message,freshness(),lastRun?.number,lastRun?.label||''));
   if(!before&&isMultiphysics(doc)&&!announcedMultiphysics){announcedMultiphysics=true;text+=' This model is now saved as a multiphysics model (format 0.3/multiphysics.1).';}
@@ -164,7 +166,7 @@ export function createMultiphysicsView(ctx){
   // the sequence moves now, so a reply for an earlier document is dropped even if it arrives
   // before this check is sent; until the new reply, the fixes of the old messages are disabled
   clearTimeout(checkTimer);check.pending=true;const seq=++checkSeq;refreshRun();
-  const go=async()=>{if(seq!==checkSeq)return;const sent=clone(doc),sentSignature=JSON.stringify(sent);
+  const go=async()=>{if(seq!==checkSeq)return;const sent=clone(written()),sentSignature=JSON.stringify(sent);
    let next;
    try{const reply=await ctx.request('POST','/api/multiphysics/validate',{doc:sent});next={pending:false,error:null,...reply};}
    catch(e){next={pending:false,diagnostics:[],solve_order:check.solve_order,run_refusal:null,error:e.message};}
@@ -182,7 +184,7 @@ export function createMultiphysicsView(ctx){
   return runBlockText(errors().length,check.run_refusal);
  }
  // The state of the model against the last run; a run once edited away and back is 'again'.
- function freshness(){const f=runFreshness(lastRun,doc);if(f==='stale')lastRun.diverged=true;return freshnessAgain(f,!!lastRun?.diverged);}
+ function freshness(){const f=runFreshness(lastRun,written());if(f==='stale')lastRun.diverged=true;return freshnessAgain(f,!!lastRun?.diverged);}
  function refreshRun(){
   const button=$('run-multiphysics'),reason=$('run-multiphysics-reason');if(!button)return;
   button.hidden=!active;reason.hidden=!active;if(!active)return;
@@ -197,7 +199,7 @@ export function createMultiphysicsView(ctx){
  let pollTimer=null;function stopPolling(){clearTimeout(pollTimer);pollTimer=null;}
  // recompute: the run whose maps a recompute brings back (Recompute Run N's maps: its stored
  // document, not a new run; it takes no number and leaves the model, Undo and the selection)
- async function run(source=doc,{alone=null,key=null,recompute=null}={}){
+ async function run(source=written(),{alone=null,key=null,recompute=null}={}){
   if(job||starting||(!alone&&!recompute&&runBlock()))return;
   const sent=clone(source),order=alone||recompute?alone?[[alone]]:recompute.order:check.solve_order;
   // busy from the request on, so nothing else starts or opens until the job is followed
@@ -271,7 +273,7 @@ export function createMultiphysicsView(ctx){
   const host=$('mp-run-drop');if(!host)return;
   const running=!!job&&!job.alone||starting&&!job,list=droppedBy(runs,MULTIPHYSICS_RUN_LIMIT);
   // round 21 (W5): before a run, hidden while the model equals a kept run's ("No need to run")
-  const matched=!running&&runs.some(x=>runFreshness(x,doc)==='current'),r=active&&!matched?list[0]||null:null;
+  const matched=!running&&runs.some(x=>runFreshness(x,written())==='current'),r=active&&!matched?list[0]||null:null;
   host.hidden=!r;if(!r){if(active&&!matched)refreshMapWarning(host,running);return;}
   const text=running?dropWhileRunningText(list,dropName):dropWarningText(list.length>1?list:r,dropName);$('mp-run-drop-text').textContent=text;$('mp-run-drop-text').title=text;
   const pin=$('mp-run-drop-pin');pin.textContent=`Pin Run ${r.number}`;pin.dataset.pinRun=String(r.number);pin.hidden=runs.filter(x=>!x.pinned).length<=list.length;
@@ -687,11 +689,11 @@ const runTime=run=>new Date(run.completedAt).toLocaleTimeString([],{hour:'2-digi
  function storedSelection(){try{return readMultiphysicsView({page:'Model',selection,index_map:'index',baseline_option:false},doc,lastRun).selection;}catch{return 'model';}}
  const viewState=()=>({page:VIEW_PAGES.includes(ctx.ui.page)?ctx.ui.page:'Model',selection:storedSelection(),index_map:indexView==='dn'?'change':'index',baseline_option:baselineOption});
  const savedBaselines=()=>Object.fromEntries(Object.entries(uncoupled).filter(([,b])=>b.document&&b.job).map(([n,b])=>[n,{job:b.job,completedAt:b.completedAt,document:b.document,result:b.result}]));
- const sessionState=()=>({document:doc,runs,baselines:savedBaselines(),selected:lastRun?.job||null,view:viewState()});
+ const sessionState=()=>({document:written(),runs,baselines:savedBaselines(),selected:lastRun?.job||null,view:viewState()});
  // everything a session file holds, as a comparable text, but the page: a tab click (Library,
  // Model, Connections, Results) is not an edit, so an opened or saved file stays current through
  // it. Save session still writes the page shown when it is pressed.
- function stamp(){const {page,...view}=viewState();return JSON.stringify({doc,runs:runs.map(r=>[r.job,r.label,r.pinned,r.maps]),selected:lastRun?.job||null,baselines:Object.entries(uncoupled).map(([n,b])=>[n,b.job||null]),view});}
+ function stamp(){const {page,...view}=viewState();return JSON.stringify({doc:written(),runs:runs.map(r=>[r.job,r.label,r.pinned,r.maps]),selected:lastRun?.job||null,baselines:Object.entries(uncoupled).map(([n,b])=>[n,b.job||null]),view});}
  const sessionCurrent=()=>!!sessionFile&&sessionFile.stamp===stamp();
  // the runs that no session file holds
  // the runs a session file holds as they are: job -> name and pin
@@ -733,7 +735,7 @@ const runTime=run=>new Date(run.completedAt).toLocaleTimeString([],{hour:'2-digi
  }
  // What the project's "changed" counts of this model: its document, its runs (names, pins, maps)
  // and the without-heater results; not the view or the selected run.
- const contentStamp=()=>doc?JSON.stringify({doc,runs:runs.map(r=>[r.job,r.label,r.pinned,r.maps]),baselines:Object.entries(uncoupled).map(([n,b])=>[n,b.job||null])}):null;
+ const contentStamp=()=>doc?JSON.stringify({doc:written(),runs:runs.map(r=>[r.job,r.label,r.pinned,r.maps]),baselines:Object.entries(uncoupled).map(([n,b])=>[n,b.job||null])}):null;
  // browser recovery (§4): written while the model has a run or was edited since it was opened
  function recovery(){
   if(!active||!(runs.length||editedSinceOpen()))return null;
@@ -756,7 +758,7 @@ const runTime=run=>new Date(run.completedAt).toLocaleTimeString([],{hour:'2-digi
   if(!src)return order.map(g=>({group:g,label:g.length>1?g.map(physicsLabel).join(' ⇄ '):physicsLabel(g[0]),state:'ready',text:'Ready'}));
   let rows=progressRows(order,src.doc,src.events||[],coupledJob?'running':runFailure?runFailure.status:'done',runFailure?.error);
   if(src===lastRun)rows=originRows(rows,lastRun.origin);
-  if(!coupledJob&&src===lastRun&&runFreshness(lastRun,doc)==='stale')rows=staleRows(rows,lastRun.doc,doc);
+  if(!coupledJob&&src===lastRun&&runFreshness(lastRun,written())==='stale')rows=staleRows(rows,lastRun.doc,written());
   if(job?.alone)rows.push(...progressRows([[job.alone]],job.doc,job.events,'running').map(r=>({...r,label:r.label+' without heater'})));
   return rows;
  }
@@ -822,7 +824,7 @@ const runTime=run=>new Date(run.completedAt).toLocaleTimeString([],{hour:'2-digi
  }
  // File › Export › Model file: the document alone
  function saveInputs(){
-  const text=JSON.stringify(doc,null,2)+'\n',name=(String(doc.name||'model').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'model')+'.json';
+  const text=JSON.stringify(written(),null,2)+'\n',name=(String(doc.name||'model').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'model')+'.json';
   ctx.download(new Blob([text],{type:'application/json'}),name);
   cleanSignature=signature();ctx.onHistory();notice(`Model file ${name} sent to your browser's Downloads. It has the model but no runs; Save keeps the runs too, in the session file.`);
  }
@@ -833,5 +835,5 @@ const runTime=run=>new Date(run.completedAt).toLocaleTimeString([],{hour:'2-digi
   // what leaving would lose: the runs no session file holds
   unsavedRuns:()=>active?unsavedRuns():0,edited:()=>doc!==null&&editedSinceOpen(),runCount:()=>active?runs.length:0,modelName:()=>doc?.name||'this model',projectTitle:()=>doc?.name||'Multiphysics model',
   // for checks: the current document, the shown result and the run list
-  document:()=>clone(doc),lastResult:()=>lastRun?.result||null,runs:()=>runs.map(r=>({job:r.job,number:r.number,label:r.label,pinned:r.pinned,maps:r.maps,origin:r.origin}))};
+  document:()=>clone(written()),lastResult:()=>lastRun?.result||null,runs:()=>runs.map(r=>({job:r.job,number:r.number,label:r.label,pinned:r.pinned,maps:r.maps,origin:r.origin}))};
 }
