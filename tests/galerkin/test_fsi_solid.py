@@ -165,3 +165,18 @@ def test_a_small_load_is_solved_in_any_length_unit():
         tips.append(float(r.evaluate([(1.0 * k, 0.05 * k)])[0, 1]) / k)
     assert tips[0] < 0.0
     assert abs(tips[1] / tips[0] - 1) <= 1e-8, tips
+
+
+def test_a_user_interface_tag_is_refused():
+    """region_submesh tags the edges between regions "interface" itself; a mesh tag of that name was silently
+    overwritten, so it is refused."""
+    m = fc.benchmark_meshes(1)[0]
+    edges = dict(m.boundary_edges)
+    edges["interface"] = edges.pop("outflow")
+    tagged = Mesh(m.nodes, m.triangles, {k: np.unique(v) for k, v in edges.items()}, edges, regions=m.regions,
+                  region_names=m.region_names)
+    with pytest.raises(ValueError, match='"interface" is reserved'):
+        region_submesh(tagged, "fluid")
+    with pytest.raises(ValueError, match='"interface" is reserved'):
+        solve_fsi_steady_2d(tagged, mass_density=1000.0, dynamic_viscosity=1.0, prescribed_velocity=fc.flow_conditions(0.2),
+                            youngs_modulus=1e6, poisson_ratio=0.4, prescribed_displacement={"cylinder": (0.0, 0.0)})
