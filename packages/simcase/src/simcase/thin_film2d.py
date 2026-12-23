@@ -294,7 +294,7 @@ def _at(path, key, name, position):
 
 def _check_boundaries(doc, h, p, path):
     from physmat.units import Diagnostic
-    from .thermal_regions import boundary_names, exterior_sides
+    from ._unheld_boundaries import unheld_boundaries
     allowed, _axis = common.boundary_choices(h)
     interior = common.interior_selections(h)
     key, held = _held(p)
@@ -309,14 +309,12 @@ def _check_boundaries(doc, h, p, path):
         common.check_boundary_name(name, at, allowed, None, what="prescribed_film_fraction", interior=interior)
         if name not in seen:
             _refuse(f"{at}: name a boundary of prescribed_pressure: a sealed boundary supplies nothing", at)
-    voids = any(r["material"] is None for r in h.regions())
-    tags = sorted(t for t in boundary_names(h)[0] if t != "outer" or voids)
-    for side in [*exterior_sides(h)[1], *tags]:
-        if side not in seen:
-            note = Diagnostic("I-DEFAULT-BOUNDARY", f"{path}.{key}.{side}",
-                              f"boundary {side!r} has no pressure: it is sealed (no flow through it)")
-            if not any(d.code == note.code and d.path == note.path for d in doc.diagnostics):
-                doc.diagnostics.append(note)
+    for side, whole in unheld_boundaries(h, seen):
+        note = Diagnostic("I-DEFAULT-BOUNDARY", f"{path}.{key}.{side}",
+                          f"boundary {side!r} has no pressure: it is sealed (no flow through it)" if whole else
+                          f"a part of boundary {side!r} has no pressure: that part is sealed (no flow through it)")
+        if not any(d.code == note.code and d.path == note.path for d in doc.diagnostics):
+            doc.diagnostics.append(note)
 
 
 # ----------------------------------------------------------------------------- the engine's arguments
