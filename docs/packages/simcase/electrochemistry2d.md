@@ -136,34 +136,49 @@ time axis (state 0 is the initial state).
   (η = V_e − φ − U) and of each porous electrode (η = φ₁ − φ − U). This is the engine's activation overpotential at
   the reference concentrations, not a concentration overpotential.
 - **Concentrations.** The minimum and maximum of each species. `W-NEGATIVE-CONCENTRATION` is added when one falls
-  below zero: P1 transport without upwinding can undershoot.
+  below zero: P1 transport without upwinding can undershoot (refine the mesh). In a transient run that falls clearly
+  below zero (below −1e-3 times the largest initial concentration), the time step may have several solutions, and the
+  warning adds: take smaller steps. The engine then also raises a `UserWarning`.
 - **The distribution:** primary, secondary or tertiary with its transport.
 - **The solve:** Newton iterations and the final relative residual, and `rounding_floor_excess` per current row group
   (the engine's: above 1 the rounding floor of the terms at their absolute level set the row's scale; the run log
   prints it then). `W-ROUNDING-RESOLUTION` (at `porous_electrodes`, or at the entry for the electrolyte) when that floor
   is above 1e6 times the rows' own scale: a potential difference there is resolved only to about eps |φ| / Δφ, and the
-  message gives that number; measure potentials from a nearby level where the inputs allow it.
+  message gives that number when it is finite and names the electrode whose own rows have the largest excess. Its
+  currents may be wrong or zero: between 1e6 and 1e10 the review measured errors of 1e-4 at an excess of 5.6e7 and up to
+  1 % at 1.3e10. Measure potentials from a nearby level where the inputs allow it. Above 1e10 the run is refused (next
+  section).
 
 **A solve that does not converge.** When the engine's Newton iteration does not reach its tolerance, or its line
 search finds no decrease, the run is refused with `E-SOLVE-STOPPED` at `physics.<entry>`, keeping the engine's words
 (its iteration and relative residual). No result is returned. The refusal gives one next step: run with the electrode
 potentials nearer equilibrium (or smaller exchange current densities) and approach the wanted value over several runs. For a transient run the refusal says only that one of the study times failed: the engine
-does not name the step.
+does not name the step. Two of the engine's stops have their own next step:
+- an accepted state whose porous electrode's current rows have a rounding floor above 1e10 times their own scale
+  ("...: its currents may be wrong or zero"): measure the potentials from a nearby level (an equilibrium potential and
+  its collector lowered together), or ask for a larger current;
+- a restarted first step that reached a clearly negative concentration (next section): take smaller first steps, with
+  the first study time closer to 0.
 
-**A porous solid far from 0 V.** A steady solve starts each porous electrode's solid potential at its collector's
-potential, or at U plus the electrolyte's start where it has none (galerkin's electrochemistry page). A transient run
-starts from the initial state, each porous solid at 0 V. If its first step stops there, the step is solved once more from
-the steady start; the concentrations stay at their initial state. The potentials are algebraic (no double-layer
-capacitance), so the start does not choose the step's answer. In a cell of two porous electrodes at 0.1 V and 3.9 V
-(collectors 0 and 3.6 V), the first step from 0 V ended in an exactly singular factorisation; it now converges from the
-restart, with the currents of the same cell shifted to 0 V to 1e-9. Only a stopped first step is retried, so a run that
-converged before is unchanged bit for bit.
+**A porous solid far from 0 V.** A steady solve starts from zero overpotential: each porous electrode's solid at its
+collector's potential, or at U plus the electrolyte's start where it has none, and, where no electrolyte potential is
+given, the electrolyte at the mean over the held electrodes of collector potential minus U (galerkin's electrochemistry
+page). A transient run starts from the initial state, each porous solid at 0 V. If its first step stops there, the step
+is solved once more from the zero-overpotential start; the concentrations stay at their initial state. In a cell of two
+porous electrodes at 0.1 V and 3.9 V (collectors 0 and 3.6 V), the first step from 0 V ended in an exactly singular
+factorisation; it now converges from the restart, with the currents of the same cell shifted to 0 V to 1e-9. Only a
+stopped first step is retried. Measured: the converged calls of the tests and the shipped examples that give an electrolyte potential are bit-identical (265 steady, 29 transient). Without one, steady calls changed by at most 7.1e-10 (21 of 103), in no more iterations; restarted transient runs changed by at most 9.3e-12, and runs that converge from 0 V are bit-identical. In the review's random cells, 23 of 50 transient and 17 of 17 steady cells changed, by at most 1.3e-10.
+
+The potentials are algebraic (no double-layer capacitance), so where the step has a single solution the start does not
+choose it. A product that speeds up its own reaction can give a step a second solution, with a concentration below zero
+and a current of the wrong sign. A restarted first step that reaches a clearly negative concentration is refused;
+any other step that does gets the `W-NEGATIVE-CONCENTRATION` advice to take smaller steps. The rule does not catch a
+second solution whose concentration is only slightly negative.
 
 The summary gives `first_step_restarted` and the info note `I-FIRST-STEP-RESTARTED` at `physics.<entry>`. The note
 states why the first attempt stopped, for example the Butler-Volmer exponent overflowing at an overpotential the Newton
 step reached. A first step
-that stops from both starts is refused with `E-SOLVE-STOPPED`, saying it stopped from both, so the start is not the
-cause. A singular factorisation, which the engine raises as a bare `RuntimeError`, is refused the same way. Shifting an
+that stops from both starts is refused with `E-SOLVE-STOPPED`, saying it stopped from both. A singular factorisation, which the engine raises as a bare `RuntimeError`, is refused the same way. Shifting an
 electrode's equilibrium potential and its collector potential by one amount keeps its overpotentials, currents and
 concentrations (for an electrode whose solid touches no other); its electrode potential is then measured from its
 equilibrium potential.

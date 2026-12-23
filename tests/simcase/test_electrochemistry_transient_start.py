@@ -123,7 +123,8 @@ def test_t3_a_first_step_that_stops_from_both_starts_is_refused_naming_the_resta
     e = caught.value
     assert e.code == "E-SOLVE-STOPPED", (e.code, str(e))
     assert "The first step stopped from the initial state (each porous solid at 0 V: Factor is exactly singular)" in str(e), str(e)
-    assert " and again from each porous solid at its collector's potential" in str(e), str(e)
+    assert (" and again from the zero-overpotential start (each porous solid at its collector's potential, or else U "
+            "plus the electrolyte's start)") in str(e), str(e)
     assert "lower its collector potential" not in str(e)          # the far-start shift does not apply after a restart
 
 
