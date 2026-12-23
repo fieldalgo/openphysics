@@ -496,6 +496,62 @@ def test_d13_free_motions_are_refused_as_on_tetrahedra(name):
     assert hexahedra.path == "physics.s.supports"
 
 
+def test_three_conductivities_are_refused():
+    """No 3D solid takes three conductivities yet, so the reader refuses them; the kind's own words are for when one does."""
+    hot = {"steel": {**HOT["steel"], "thermal_conductivity": ["50 W/(m K)", "50 W/(m K)", "10 W/(m K)"]}}
+    data = document(THERMAL, 1, 1, (4, 1, 1), layers(("bar", 1, "steel")), {
+        "supports": {"left": "fixed"}, "stress_free_temperature": "300 K", "prescribed_temperature": {"left": "310 K"}}, hot)
+    found = refusal(data)
+    assert (found.path, found.code) == ("materials.steel.thermal_conductivity", "E-VALUE-FORM")
+
+
+@ORDERS
+def test_modes_take_supports_component_by_component(order):
+    """``prescribed_displacement`` of modes3d: all three components at 0 are a fixed face, and the roller and one more
+    component are neither."""
+    steel = {"steel": {**STEEL, "mass_density": "7850 kg/m^3"}}
+
+    def frequency(**held):
+        return solve(document(MODES, order, 0.5, (4, 1, 1), layers(("bar", 1, "steel")), {**held, "mode_count": 2}, steel))
+    zero = "0 mm"
+    fixed = frequency(supports={"left": "fixed"})
+    single = frequency(prescribed_displacement={"left": {"x": zero, "y": zero, "z": zero}})
+    assert np.array_equal(fixed.frequency, single.frequency) and single.axes == {"left": (0, 1, 2)}
+    assert single.summary()["prescribed_displacement"]["left"]["z"]["value"] == 0
+    both = frequency(supports={"left": "roller"}, prescribed_displacement={"bottom": {"y": zero}, "z0": {"z": zero}})
+    rollers = frequency(supports={"left": "roller", "bottom": "roller", "z0": "roller"})
+    assert np.array_equal(both.frequency, rollers.frequency) and both.frequency[0] != pytest.approx(fixed.frequency[0], rel=0.01)
+    data = document(MODES, order, 0.5, (4, 1, 1), layers(("bar", 1, "steel")), {
+        "prescribed_displacement": {"left": {"x": "1 um", "y": zero, "z": zero}}, "mode_count": 1}, steel)
+    assert refusal(data).path == "physics.s.prescribed_displacement.left.x"
+
+
+# ----------------------------------------------------------------------------- review 4: stress, size
+
+def bent(order, size, length=10, **more):
+    data = document(ELASTIC, order, size, (length, 1, 1), layers(("l", 1, "steel")), {
+        "supports": {"left": "fixed"}, "traction": {"right": ["0 Pa", "0 Pa", "-1 MPa"]}, **more})
+    result = solve(data)
+    return result, [d for d in result.doc.diagnostics if d.code == "W-CELL-MEAN-STRESS"]
+
+
+@pytest.mark.parametrize("order, size, tolerance", [(1, 1.0, 0.12), (1, 0.5, 0.06), (2, 1.0, 0.015), (2, 0.5, 0.01)])
+def test_the_corner_stress_keeps_the_bending_that_a_cell_mean_leaves_out(order, size, tolerance):
+    """Halfway along the cantilever the bending stress is 30 MPa by beam theory. The tolerances were set after measuring
+    (9 %, 5 %, 0.9 %, 0.3 %); the exact test is tests/galerkin/test_hexahedra.py's pure bending."""
+    result, warned = bent(order, size)
+    x = result.mesh.nodes[result.hexahedra[:, :8]][..., 0]
+    halfway = np.isclose(x, 5e-3)
+    assert result.corner_stress[halfway][:, 0, 0].max() == pytest.approx(30e6, rel=tolerance)
+    assert result.von_mises_stress.max() < 0.55 * result.corner_von_mises_stress.max()
+    found, = warned
+    assert found.path == "mesh.element_size" and "corner_stress" in found.message
+    s = result.summary()
+    assert s["maximum_corner_von_mises_stress_by_region"]["steel"]["value"] == result.corner_von_mises_stress.max()
+    assert s["field_locations"]["corner_stress"] == "hexahedron_corners" and s["field_units"]["corner_stress"] == "Pa"
+    assert np.array_equal(result.arrays()["corner_stress"], result.corner_stress)
+
+
 def test_the_cell_mean_warning_has_its_rule():
     assert not bent(1, 1 / 6)[1] and not bent(1, 0.5, length=1)[1]          # enough cells; a short body
     assert not bent(1, 1.0, supports={"z0": "fixed"}, traction={})[1]       # held over its base
