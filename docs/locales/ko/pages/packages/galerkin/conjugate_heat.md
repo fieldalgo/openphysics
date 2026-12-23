@@ -28,7 +28,7 @@ from galerkin.conjugate_heat import region_submesh, solve_conjugate_heat
 | `heat_source_density` | `Q`, W/m³: 스칼라, 영역 표 또는 콜백 `(Q, 2) 위치 -> (Q,)`; `None`은 0. |
 | `inward_heat_flux` | `{태그: q}`, W/m², 물체로 들어가면 양수. 스칼라. |
 | `convection` | `{태그: (h, ambient_temperature)}`, `h >= 0`, W/(m² K). 스칼라. |
-| `element_order` | `1`(P1 온도, 기본값) 또는 `2`(P2). |
+| `element_order` | `1`(P1 온도, 기본값) 또는 `2`(P2). 미지수 수가 같으면 측정한 2D·3D 열 경우 모두에서 `2`가 더 빠르고, 메모리를 덜 쓰고, 더 정확했습니다. 같은 메시에서는 2–3배 걸립니다. 그때 `temperature`는 절점 다음에 변 중점이 오는 N + E개이므로 `temperature.mean()`은 절점 평균이 아닙니다. |
 | `stabilization` | `"supg"`(기본값) 또는 `"none"`. |
 
 태그가 없는 외부 변은 전도 열유속이 0입니다. 단열 벽이고, 출구에서는 흔한 유출 조건(열이 유동으로만 나감)입니다.
