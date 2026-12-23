@@ -53,3 +53,22 @@ test("S20: the shown instant's place on the axis comes from the record's axis, n
  assert.equal(P.axisAt({sweep:{points:[{index:0}]}},0),null);
  assert.equal(P.words('history_from_note',{at:'t = 0.5 s (instant 2 of 3)'}),'from t = 0.5 s (instant 2 of 3)');
 });
+
+test('a history the adapter collapses starts closed and stays open once opened; other adapters keep a plain title', ()=>{
+ const h=P.historiesOf({history:newton})[0],svg=V.seriesSvg(h),flow={collapsedHistory:x=>x.log===true};
+ assert.equal(V.historyBlock(h,svg,{}),`<p class="note" data-p2d-history-title>Newton residual</p>${svg}`);
+ assert.equal(V.historyBlock(h,svg,undefined),`<p class="note" data-p2d-history-title>Newton residual</p>${svg}`);
+ const closed=V.historyBlock(h,svg,flow);
+ assert.match(closed,/^<details data-p2d-history-details="Newton residual"><summary class="note" data-p2d-history-title>Newton residual<\/summary><svg/);
+ assert.match(V.historyBlock(h,svg,flow,new Set(['Newton residual'])),/^<details data-p2d-history-details="Newton residual" open>/);
+ const rateBlock=V.historyBlock(P.historiesOf({history:rates})[0],'',flow);
+ assert.equal(rateBlock,'<p class="note" data-p2d-history-title>Outward flow rate</p>');
+});
+
+test('the flow adapter collapses its log histories only', async()=>{
+ const {FLOW_ADAPTER}=await import(root+'workspace-physics2d-flow.mjs');
+ assert.equal(FLOW_ADAPTER.collapsedHistory(newton),true);
+ assert.equal(FLOW_ADAPTER.collapsedHistory(rates),false);
+ const {CONJUGATE_ADAPTER}=await import(root+'workspace-physics2d-conjugate.mjs');
+ assert.equal(CONJUGATE_ADAPTER.collapsedHistory,undefined);
+});
