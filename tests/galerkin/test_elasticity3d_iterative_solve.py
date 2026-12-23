@@ -356,9 +356,9 @@ def test_t8_a_factorization_refused_after_an_iterated_solve_is_attempted_once(mo
         attempts.append(1)
         raise RuntimeError("Factor is exactly singular")
 
-    def first_only(*args):
+    def first_only(*args, **kw):
         calls.append(1)
-        return inner(*args) if len(calls) == 1 else None
+        return inner(*args, **kw) if len(calls) == 1 else None
     monkeypatch.setattr(e3, "splu", singular)
     monkeypatch.setattr(spd, "_iterate", first_only)
     with pytest.raises(ValueError, match="^singular supported elastic system$"):
