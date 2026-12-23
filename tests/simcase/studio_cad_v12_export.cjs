@@ -23,7 +23,7 @@ test('the exports a record offers',()=>{
  assert.deepEqual(X.exportChoices({...s.electric,maps:'not kept'}).map(c=>c.key),['summary','bundle']);
 });
 
-test('the tables are written in the browser with the same bytes as track A writes them',async()=>{
+test('the tables are written in the browser with the same bytes as the document operations write them',async()=>{
  const s=load('cad_study_records.json');
  const sum=await X.exportRecord('summary',s.electric);
  assert.equal(sum.text,M.cadSummaryCsv(s.electric));

@@ -83,7 +83,7 @@ def run_case(case_id):
                                    text=True, timeout=300, env=NODE_ENV)
             if json.loads(known.stdout) is not True:
                 # cad_document_v6.md section 9: runs save cad-steady-heat-v4 records (v3 before version 13), read by Studio
-                pytest.skip(f"needs: Studio's reader of {record['result']} records (track A)")
+                pytest.skip(f"needs: Studio's reader of {record['result']} records")
             # Studio's reader of saved heat records takes it
             job = subprocess.run(["node", str(DRIVER), "--heat-record"],
                                  input=json.dumps(record), capture_output=True, text=True, timeout=300,

@@ -1156,7 +1156,7 @@ def zero_transfer_depth(role):
                 changed.append(tag)
         return out
 
-    assert getattr(cad_mesh, "TRANSFER_DEPTH_HOOK", "absent") is None, "track C's hook is absent or already set"
+    assert getattr(cad_mesh, "TRANSFER_DEPTH_HOOK", "absent") is None, "the server's hook is absent or already set"
     cad_mesh.TRANSFER_DEPTH_HOOK = hook
     try:
         yield changed

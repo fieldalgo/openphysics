@@ -216,7 +216,7 @@ test('the tree lists commands in order with each sketch under its feature',()=>{
  assert.equal(T.featureText(doc,doc.commands[3]),'hole7 · body3 · ⌀ 8 mm · through');
 });
 
-test('the injected tree operations (test stubs until track A lands) keep the contract shapes; labels in both languages',()=>{
+test('the injected tree operations (test stubs until the document operations land) keep the contract shapes; labels in both languages',()=>{
  const doc=plate();
  const onFace=STUB.addSketch(doc,{onFace:'body3/extrude2/sketch1/end',offset:2});
  assert.deepEqual(onFace.workplanes,[{id:'wp4',on_face:'body3/extrude2/sketch1/end',offset:2}]);
@@ -306,7 +306,7 @@ test('tree edits keep their input conditions; the one transfer path leaves a del
  assert.equal(ops.addSketch(plate(),{plane:'YZ'}).commands.at(-1).plane,'YZ','adds return the document, not {doc, id}');
 });
 
-test("the tree's operations from track A's module: shapes and refusals with path and params",async()=>{
+test("the tree's operations from the feature list module: shapes and refusals with path and params",async()=>{
  const features=await import(base+'workspace-cad-features.mjs');
  const ops=T.treeOperations(features);
  const doc=plate(),before=text(doc);
