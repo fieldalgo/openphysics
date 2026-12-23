@@ -285,6 +285,8 @@ ROWS: tuple[Row, ...] = (
         "3D", "transient", "linear", G + "viscoelastic.md#validation"),
     Row("structures", "Cohesive-zone delamination", "응집 영역 박리", ("cohesive_zone2d",), (),
         "2D", "steady (load steps)", "nonlinear", G + "cohesive_zone2d.md#validation"),
+    Row("structures", "Cohesive-zone delamination", "응집 영역 박리", ("cohesive_zone3d",), (),
+        "3D", "steady (load steps)", "nonlinear", G + "cohesive_zone3d.md#validation"),
     Row("structures", "Crack-tip J-integral and stress intensity", "균열 선단 J 적분과 응력 확대 계수", ("fracture",), (),
         "2D", "steady", "linear", G + "fracture2d.md#validation"),
     Row("structures", "Fatigue life from a load history", "하중 이력의 피로 수명", ("fatigue",), (),
