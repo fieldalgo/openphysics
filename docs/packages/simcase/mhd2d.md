@@ -59,8 +59,9 @@ Every other boundary is an insulating wall without slip, and so is the border of
 
 **A half or quarter section.** A flow rate, current or power, given or returned, is that of the *modelled* section: a quarter of
 a duct takes a quarter of the flow rate. The Hartmann number is that of the full section, mirrored across the symmetry
-sides, and the hydraulic diameter leaves them out of the wetted perimeter. The electric condition of a symmetry side is
-separate: none where the field crosses it, `prescribed_electric_potential` 0 V where the field runs along it.
+sides, and the hydraulic diameter leaves them out of the wetted perimeter. The electric condition of a symmetry side
+follows from the field: where the field crosses it no current does, and an electric key there is refused; where the field runs along it, it has
+one potential, 0 V if no key gives another. With other potentials in the document the key is required.
 
 **Solid regions.** Areas, extents, mean velocity, hydraulic diameter and Hartmann number are the liquid's. A symmetry side
 may run through liquid and wall; one that touches solid regions only is refused.

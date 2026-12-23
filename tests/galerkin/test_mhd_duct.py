@@ -323,6 +323,53 @@ def test_a_quarter_duct_with_symmetry_planes_equals_the_whole():
     assert quarter.reynolds_number() == pytest.approx(whole.reynolds_number(), rel=1e-3)
 
 
+def half_duct(**change):
+    """The right half of a duct in a field along y: "left" is a symmetry side along the field."""
+    arguments = dict(magnetic_flux_density=(0.0, 20.0), velocity_symmetry=("left",),
+                     wall_sheet_conductance={"top": 0.05, "bottom": 0.05}, **UNIT)
+    return solve_mhd_duct(rectangle_mesh(1.0, 2.0, 8, 16), **{**arguments, **change})
+
+
+def test_the_potential_of_a_symmetry_side_follows_from_the_field():
+    given, found = half_duct(prescribed_electric_potential={"left": 0.0}), half_duct()
+    assert np.array_equal(given.axial_velocity, found.axial_velocity)
+    assert np.array_equal(given.electric_potential, found.electric_potential)
+    assert dict(given.reaction_current_per_depth) == dict(found.reaction_current_per_depth)
+    floating = half_duct(floating_electrodes=(("left",),))
+    np.testing.assert_allclose(floating.axial_velocity, given.axial_velocity, atol=1e-9*given.axial_velocity.max())
+
+
+def test_a_turned_section_has_the_same_symmetry_sides():
+    c, s = np.cos(0.4), np.sin(0.4)
+    turn = np.array([[c, -s], [s, c]])
+    mesh = rectangle_mesh(1.0, 2.0, 8, 16)
+    turned = Mesh(mesh.nodes@turn.T, mesh.triangles, mesh.boundary, mesh.boundary_edges)
+    flow = solve_mhd_duct(turned, magnetic_flux_density=tuple(turn@[0.0, 20.0]), velocity_symmetry=("left",),
+                          wall_sheet_conductance={"top": 0.05, "bottom": 0.05}, **UNIT)
+    assert flow.volumetric_flow_rate == pytest.approx(half_duct().volumetric_flow_rate, rel=1e-9)
+
+
+@pytest.mark.parametrize("change, message", [
+    (dict(velocity_symmetry=("bottom",), wall_sheet_conductance=None, prescribed_electric_potential={"bottom": 0.0}),
+     "which the field crosses"),
+    (dict(velocity_symmetry=("bottom",), wall_sheet_conductance=None, floating_electrodes=(("bottom", "top"),)),
+     "which the field crosses"),
+    (dict(magnetic_flux_density=(1.0, 20.0)), "part through and a part along"),
+    (dict(magnetic_flux_density=lambda x, y: np.stack([y-1, 20+0*x], axis=-1)), "part through and a part along"),
+    (dict(velocity_symmetry=("left", "right")), "other such sides exist"),
+    (dict(prescribed_electric_potential={"right": 1.0}), "other potentials are prescribed"),
+    (dict(wall_sheet_conductance=None, floating_electrodes=(("top",),)), "an electrode touches it"),
+    (dict(wall_sheet_conductance={"left": 0.1}), "which is no wall")])
+def test_conditions_that_contradict_a_symmetry_side_are_refused(change, message):
+    with pytest.raises(ValueError, match=message):
+        half_duct(**change)
+
+
+def test_no_field_on_a_symmetry_side_leaves_its_condition_open():
+    with pytest.warns(UserWarning, match="is zero on the velocity_symmetry side 'left'"):
+        half_duct(magnetic_flux_density=lambda x, y: np.stack([0*x, 20*x], axis=-1))
+
+
 def test_an_electromagnetic_pump_balances_its_supplied_power():
     flow = solve_mhd_duct(graded(20), magnetic_flux_density=(0.0, 20.0),
                           prescribed_electric_potential={"left": 0.0, "right": -1.0},

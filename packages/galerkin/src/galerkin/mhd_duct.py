@@ -22,7 +22,8 @@ from scipy.sparse import block_array, coo_array, diags_array
 from scipy.sparse.linalg import splu
 
 from . import _p2_geometry as _p2
-from ._mhd_duct_common import ElementFields, duct_boundary, liquid_walls, surface_matrix, wall_layers
+from ._mhd_duct_common import (ElementFields, duct_boundary, liquid_walls, surface_matrix, symmetry_potentials,
+                               wall_layers)
 from ._mhd_layers import MhdLayerWarning, warn_layers
 from ._public import ResultSurface, refuse_text
 from .core.checks import finite_scalar, positive_real, readonly_copy, refuse_live
@@ -261,8 +262,11 @@ def solve_mhd_duct(mesh, *, dynamic_viscosity, electrical_conductivity, magnetic
         carries current along itself, also round a corner into the next thin wall; 0 insulates.
     prescribed_electric_potential: {edge tag: V} of perfectly conducting walls joined to a source.
     floating_electrodes: groups of edge tags, each group one perfect conductor with no net current.
-    velocity_symmetry: edge tags where the velocity has zero normal derivative instead of no slip. Their electric
-        condition is separate: none where the field crosses the plane, potential 0 where it lies along it.
+    velocity_symmetry: edge tags of straight sides where the section is mirrored: the velocity has zero normal
+        derivative there instead of no slip. The field must cross such a side at a right angle or lie along it. Where
+        it crosses, no current does, and the side takes no potential. Where it lies along the side, the side has a
+        uniform potential, 0 if not given; give it (or let it float) with other prescribed potentials, an electrode
+        that touches it or other such sides.
     solid_regions: names of mesh regions that are solid walls resolved in the mesh, with their own
         electrical_conductivity and no velocity; the liquid does not slip on them. A dynamic_viscosity table may
         leave them out, and a value there is not used. The conditions on their
@@ -299,6 +303,7 @@ def solve_mhd_duct(mesh, *, dynamic_viscosity, electrical_conductivity, magnetic
     points = np.concatenate([p, p[space.edges].mean(axis=1)])
     boundary = duct_boundary(mesh, space, points, wall_sheet_conductance, prescribed_electric_potential,
                              floating_electrodes, velocity_symmetry)
+    boundary = symmetry_potentials(boundary, points, magnetic_flux_density)
     walls = liquid_walls(mesh, space, points, boundary, solid_regions)
     liquid = slice(None) if np.all(walls.liquid) else walls.liquid          # the whole section, without a copy
     fields = ElementFields(mesh, space, area, magnetic_flux_density)

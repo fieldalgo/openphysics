@@ -6,19 +6,20 @@ Unknowns: the axial velocity w and the potential phi, both P2. With b = e_z x B 
 sigma (w b - grad phi) and the axial Lorentz force -b . J, so both blocks come from one symmetric form.
 """
 from collections.abc import Mapping
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
+import warnings
 
 import numpy as np
 from scipy.sparse import coo_array
 
 from . import _p2_geometry as _p2
-from ._mhd_layers import count_layers
+from ._mhd_layers import THROUGH, count_layers
 from ._public import refuse_text
 from .core.checks import finite_scalar, real_array, refuse_live
 from .core.quadrature import triangle_symmetric_rule
 
 __all__ = ["DuctBoundary", "ElementFields", "LiquidWalls", "duct_boundary", "liquid_walls", "sample_field",
-           "surface_matrix", "wall_layers"]
+           "surface_matrix", "symmetry_potentials", "wall_layers"]
 
 UNTAGGED = "(untagged)"
 #: int N_i' N_j' over an edge of length 1, for start, end, midpoint
@@ -144,6 +145,61 @@ def duct_boundary(mesh, space, points, conductance, potential, floating, symmetr
         held.update(dict.fromkeys(dofs.tolist(), value))
         electrodes.append((tags if value is None else tags[0], dofs, value))
     return DuctBoundary(edges, tuple(names), owner, length, normal, triangle, ~slip, sheet, electrodes)
+
+
+def symmetry_potentials(boundary, points, field):
+    """The boundary with the electric condition that the field gives its symmetry sides; a contradiction is refused.
+
+    On a line of symmetry the field is normal to it, and then no current crosses it, or lies along it, and then its
+    potential is uniform.
+    """
+    name = "velocity_symmetry"
+    sides = np.flatnonzero(~boundary.no_slip)
+    if not len(sides) or np.all(~boundary.no_slip):                     # without any wall the solver refuses later
+        return boundary
+    labels = np.array(boundary.tags, dtype=object)[boundary.tag]
+    if np.any(boundary.conductance[sides] > 0):
+        tag = labels[sides[np.argmax(boundary.conductance[sides] > 0)]]
+        raise ValueError(f"wall_sheet_conductance is given on the {name} side {tag!r}, which is no wall")
+    size = np.ptp(points, axis=0).max()
+    normal = boundary.normal[sides]
+    offset = np.sum(normal*(points[boundary.edges[sides, 2]]-points[0]), axis=1)/size
+    _, line = np.unique(np.round(np.column_stack([normal, offset]), 6), axis=0, return_inverse=True)
+    along = []
+    for k in range(line.max()+1):
+        rows = sides[line.ravel() == k]
+        tag, n, dofs = labels[rows[0]], boundary.normal[rows[0]], np.unique(boundary.edges[rows])
+        b = sample_field(field, points[dofs])
+        through, tangential = np.abs(b@n).max(), np.abs(b@[-n[1], n[0]]).max()
+        largest = max(through, tangential)
+        if min(through, tangential) > THROUGH*largest:
+            raise ValueError(f"magnetic_flux_density has a part through and a part along the {name} side {tag!r}, up "
+                             f"to {through:.3g} and {tangential:.3g} T: the flow is not symmetric. A symmetry side is "
+                             "straight, and the field is normal to it or lies along it")
+        on = [(e, np.isin(boundary.edges[rows], e[1]).all(axis=1)) for e in boundary.electrodes]
+        partly = [e for e, held in on if held.any()]
+        uniform = (np.any([held for _, held in on], axis=0).all() if on else False) and (
+            len(partly) == 1 or None not in {e[2] for e in partly} and len({e[2] for e in partly}) == 1)
+        if largest == 0:
+            if np.any(sample_field(field, points) != 0):
+                warnings.warn(f"the field is zero on the {name} side {tag!r}, which leaves open whether current "
+                              f"crosses it: it is {'an electrode, as given' if partly else 'insulated'}", stacklevel=3)
+        elif through > tangential and partly:
+            raise ValueError(f"{partly[0][0]!r} is an electrode on the {name} side {tag!r}, which the field crosses: "
+                             "by symmetry no current does, leave out its potential")
+        elif tangential > through and partly and not uniform:
+            raise ValueError(f"the {name} side {tag!r} lies along the field: by symmetry all of it has one uniform "
+                             "potential")
+        elif tangential > through and not partly:
+            along.append((tag, dofs))
+    if not along:
+        return boundary
+    touching = any(np.any(np.isin(e[1], along[0][1])) for e in boundary.electrodes)
+    if len(along) > 1 or touching or any(value is not None for *_, value in boundary.electrodes):
+        raise ValueError(f"the {name} side {along[0][0]!r} lies along the field and has a uniform potential, which "
+                         "symmetry does not give where other potentials are prescribed, an electrode touches it or "
+                         "other such sides exist: add it to prescribed_electric_potential or floating_electrodes")
+    return replace(boundary, electrodes=[*boundary.electrodes, (*along[0], 0.0)])
 
 
 def surface_matrix(boundary, size):
