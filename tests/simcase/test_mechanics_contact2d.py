@@ -1033,3 +1033,35 @@ def test_r_a_rigid_line_perpendicular_to_the_slave_is_refused():
         "top": {"slave": "top", "rigid_line": {"point": ["9 mm", "0 mm"], "normal": [-1, 0]}}}
     code, path, message = refusal(data, solve=True)
     assert (code, path) == ("E-DOMAIN", f"{P}.contact.top.rigid_line.normal") and "perpendicular" in message
+
+
+def half_disk(sides):
+    """A steel half disk (R 4 mm, its flat top pushed 0.05 mm) on a rigid line: the curved slave is the arc, drawn
+    from a circle of the given number of sides."""
+    phys = {"type": "mechanics.contact2d", "plane": "strain",
+            "prescribed_displacement": {"top": {"x": "0 mm", "y": "-0.05 mm"}},
+            "contact": {"arc": {"slave": "arc", "rigid_line": {"point": ["0 mm", "0 mm"], "normal": [0, 1]}}}}
+    return {"openphysics": "0.3", "name": "half disk",
+            "geometry": {"version": 1, "components": {"c": {
+                "dimension": "2d", "length_unit": "mm", "depth": None,
+                "domain": {"xmin": -4.0, "xmax": 4.0, "ymin": 0.0, "ymax": 4.0},
+                "background": {"material": "steel"},
+                "features": [{"name": "air", "type": "rect", "x": -5.0, "y": -1.0, "w": 10.0, "h": 6.0, "material": None},
+                             {"name": "disk", "type": "circle", "cx": 0.0, "cy": 4.0, "r": 4.0, "material": "steel"}],
+                "finalize": "later_wins",
+                "boundary_tags": [{"tag": "arc", "select": {"boundary": {"between": ["disk", "air"]}}}]}}},
+            "materials": {"steel": {"youngs_modulus": "200 GPa", "poisson_ratio": 0.3}},
+            "mesh": {"element_size": "0.1 mm", "controls": [{"select": "disk", "circle_segment_count": sides}]},
+            "physics": {"pair": phys}}
+
+
+def test_c_a_curved_slave_with_facets_long_against_the_contact_width_warns():
+    """A round elastic body whose circle has few sides: the pressure follows the straight facets (32 sides: the peak
+    3.3 times that of 1024 sides) without a word. W-CONTACT-CIRCLE-SIDES when a straight run of the curved slave in
+    the contact zone is longer than a quarter of the contact width; none with 1024 sides; none on a flat slave."""
+    coarse_run, fine_run = go(half_disk(32)), go(half_disk(1024))
+    (w,) = [w for w in coarse_run.summary()["warnings"] if w["code"] == kind.FACET_WARNING]
+    assert w["path"].endswith(".contact.arc") and "circle_segment_count" in w["message"]
+    assert fine_run.summary()["warnings"] == []
+    peak = [float(r.engine.contact[0].contact_pressure.max()) for r in (coarse_run, fine_run)]
+    assert peak[0] > 2 * peak[1], peak

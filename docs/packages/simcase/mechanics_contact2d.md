@@ -170,6 +170,15 @@ carries no force; the summary carries the warning `W-CONTACT-NO-PAIRED` for it: 
 paired with the master at any step, so the pair carries no force; check that the master faces the slave and overlaps
 it".
 
+A round body is meshed from a polygon: a circle gets its sides from `mesh.element_size`, or exactly
+`circle_segment_count` sides from a `mesh.controls` entry on the circle
+(`{"select": "disk", "circle_segment_count": 1024}`). The contact pressure follows the straight facets: on a steel
+half disk (R 4 mm) pressed 0.05 mm onto a rigid line, the peak pressure with 32 sides is 3.3 times and with 128 sides
+1.37 times that with 1024. When the contact zone of the last step holds a corner of a curved slave and a straight run of
+its edges there is longer than a quarter of the contact width, the summary carries `W-CONTACT-CIRCLE-SIDES`:
+"contact.<pair>: the curved slave is drawn with straight facets up to L m long, r of the contact width w m; …; give the
+circle more sides (mesh.controls circle_segment_count)". A flat slave never warns; an elastic master is not checked.
+
 On the Hertz example, large sliding differs from small sliding by 4.1 × 10⁻³ of the displacement (a/R = 0.02); with
 the problem scaled down by 10 and 100 (R → R/σ, the depth × σ) the difference falls to 4.1 × 10⁻⁴ and 4.1 × 10⁻⁵,
 with the same active set.

@@ -66,6 +66,10 @@ ELASTIC_KEYS = ("youngs_modulus", "poisson_ratio")
 LARGE_SLIDING_WARNING = "W-CONTACT-LARGE-SLIDING"
 #: a pair with no paired slave node at any step: the master never faces the slave, so the pair carries nothing
 NO_PAIRED_WARNING = "W-CONTACT-NO-PAIRED"
+#: a curved slave drawn with straight facets longer than FACET_FRACTION of the contact width: the pressure follows the
+#: facets (a round body meshed from a 128-sided circle gave 2.24 times the peak pressure)
+FACET_WARNING = "W-CONTACT-CIRCLE-SIDES"
+FACET_FRACTION = 0.25
 _HEAT_KEYS = ("stress_free_temperature", "linear_expansion_coefficient", "thermal_conductivity",
               "prescribed_temperature", "inward_heat_flux", "convection", "heat_source_density")
 REACTION_SIGN = ("reaction_force_per_depth: force per metre of depth a prescribed displacement exerts on the body, "
@@ -574,7 +578,8 @@ def contact_inputs(doc, mesh, region_materials):
 
     steps = [at(row) for row in range(len(factors))]
     return dict(bodies=bodies, steps=steps, slave=slave, rigid=rigid, masters=masters, fixed=fixed, factors=factors,
-                body_of=body_of, local=local_maps, plane=p["plane"])
+                body_of=body_of, local=local_maps, plane=p["plane"],
+                slave_edges={pair: surfaces[(pair, "slave")] for pair in p["contact"]})
 
 
 def solve_inputs(p, inputs):
@@ -605,6 +610,51 @@ def _nearest_segment(points, polyline):
     dist = np.linalg.norm(points[:, None, :] - closest, axis=2)
     k = np.argmin(dist, axis=1)
     return k, t[np.arange(len(points)), k]
+
+
+def _longest_facet_in_contact(xy, edges, active):
+    """The longest straight run of slave edges (between corners, turns above 1e-6 rad) that overlaps the active zone,
+    when the active zone holds a corner (a curved slave); 0 for a straight active zone or no active node."""
+    edges = np.asarray(edges, dtype=int)
+    adjacent = {}
+    for k, (a, b) in enumerate(edges):
+        adjacent.setdefault(int(a), []).append((int(b), k))
+        adjacent.setdefault(int(b), []).append((int(a), k))
+    ends = [v for v, nb in adjacent.items() if len(nb) == 1]
+    longest, used = 0.0, set()
+    for start in ends + list(adjacent):
+        if all(k in used for _w, k in adjacent[start]):
+            continue
+        chain, node, prev = [start], start, None
+        while True:
+            nxt = [(w, k) for w, k in adjacent[node] if k not in used]
+            if not nxt:
+                break
+            w, k = nxt[0]
+            used.add(k)
+            chain.append(w)
+            node = w
+            if w == start:
+                break
+        pts = xy[chain]
+        on = np.isin(chain, list(active))
+        if not on.any():
+            continue
+        d = np.diff(pts, axis=0)
+        length = np.linalg.norm(d, axis=1)
+        turn = np.abs(np.arctan2(d[:-1, 0] * d[1:, 1] - d[:-1, 1] * d[1:, 0], np.einsum("ij,ij->i", d[:-1], d[1:])))
+        corner = np.concatenate([[False], turn > 1e-6, [False]])            # per chain node
+        first, last = np.flatnonzero(on)[[0, -1]]
+        if not corner[first + 1:last].any():
+            continue
+        run, run_start = 0.0, 0
+        for i in range(len(length)):
+            run += length[i]
+            if corner[i + 1] or i == len(length) - 1:
+                if run_start <= last and i + 1 >= first:                    # the run overlaps the active zone
+                    longest = max(longest, run)
+                run, run_start = 0.0, i + 1
+    return longest
 
 
 def _beyond_ends(points, polyline, tolerance=1e-9):
@@ -856,6 +906,16 @@ def _solve(doc, mesh, region_materials, verbose=True, *, mesh_time=0.0, minimum_
                                             "sliding pairs the surfaces once, in the reference configuration; use "
                                             "sliding: \"large\""})
     for pair in p["contact"]:
+        last_rows = rows[-1][pair]
+        active = set(int(v) for v in np.asarray(last_rows["nodes"])[last_rows["state"] > 0])
+        width = float(last_rows["width"])
+        facet = _longest_facet_in_contact(np.asarray(mesh.nodes, dtype=float), inputs["slave_edges"][pair], active)
+        if width > 0 and facet > FACET_FRACTION * width:
+            warnings.append({"code": FACET_WARNING, "path": f"{path}.contact.{pair}",
+                             "message": f"contact.{pair}: the curved slave is drawn with straight facets up to "
+                                        f"{facet:.6g} m long, {facet / width:.3g} of the contact width {width:.6g} m; "
+                                        "the pressure follows the facets and its peak can be several times too high; "
+                                        "give the circle more sides (mesh.controls circle_segment_count)"})
         if all(not np.any(r[pair]["paired"]) for r in rows):
             warnings.append({"code": NO_PAIRED_WARNING, "path": f"{path}.contact.{pair}",
                              "message": f"contact.{pair}: no slave node is paired with the master at any step, so the "
