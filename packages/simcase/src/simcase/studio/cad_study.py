@@ -596,14 +596,24 @@ def _estimate_listed(checked, kinds, steps):
     tetrahedra, nodes = cad_limits.before_meshing(expected)
     solved = cad_limits.before_meshing(share)
     parts = ([(heat, tetrahedra, nodes)] if heat else []) + [(structure, *solved)]
+    counts = coupled_iterations(checked)          # section 18.4: a coupled loop repeats both parts' solve terms
     # solved_tetrahedra, right after tetrahedra: the listed bodies' share, so that Studio can say why the structure's
     # figures are smaller than the mesh's
     out = dict(ok=True, tetrahedra=math.ceil(tetrahedra), solved_tetrahedra=math.ceil(solved[0]), nodes=math.ceil(nodes),
                memory_mb=math.ceil(max(cad_limits.memory_mb(k, t, n, steps) for k, t, n in parts)),
-               memory_advice_mb=math.ceil(cad_limits.advice_meshes(parts, steps, kept=kept_profile(checked))))
-    _put_paths(out, cad_limits.advice_paths_meshes(parts, steps, kept=kept_profile(checked)))
-    out["time_s"] = _tenths(sum(cad_limits.time_s(k, t, steps) for k, t, _ in parts) -
-                            (len(parts) - 1) * cad_limits.TIME_BASE_S)
+               memory_advice_mb=math.ceil(cad_limits.advice_meshes(parts, steps, coupled=counts is not None,
+                                                                   kept=kept_profile(checked))))
+    _put_paths(out, cad_limits.advice_paths_meshes(parts, steps, coupled=counts is not None, kept=kept_profile(checked)))
+    once = sum(cad_limits.time_s(k, t, steps) for k, t, _ in parts) - (len(parts) - 1) * cad_limits.TIME_BASE_S
+    if counts is None:
+        out["time_s"] = _tenths(once)
+    else:
+        # as on one mesh (one base), the structure's terms on the listed bodies' share
+        typical, worst = counts
+        intervals = kept_intervals(checked)
+        out["time_s"] = _tenths(_coupled_time(once, typical, intervals, *solved))
+        out["coupling"] = dict(iterations=typical, iterations_worst=worst,
+                               time_worst_s=_tenths(_coupled_time(once, worst, intervals, *solved)))
     if cad_limits.second_order(kinds):
         unknowns = cad_limits.unknowns_before_meshing(share)
         _, part_nodes = cad_limits.before_meshing(share)
