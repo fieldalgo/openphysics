@@ -2456,6 +2456,8 @@ It opens with the two-bar eddy-current example.
   **Values** gives the values at the end, or at the frequency shown. The torque is Arkkio's band formula; the page says when the
   machine's [cell diagonals](em_rotating_machine2d.md#cell-diagonals) give it the mesh-orientation offset.
 - **Warnings.** The [warnings of the run](#warnings-of-a-run) stand above the field.
+- **Runs and edits.** A result says when the document has changed since its run. The result of a run that ends after another document was opened is not kept.
+- **Language.** With `?lang=ko` the page is in Korean. Refusals of the reader, names in the document, graph titles and the texts inside the field drawing stay in English.
 - **Sessions.** **Save session** writes `{format: "openphysics-studio-session", version: 2, application:
   "magnetics2d", document, runs}` with up to four runs, and **Open session** reads it back. A Studio that does not
   run a record's kind refuses the session in its own words. These sessions are not part of a project file in this
