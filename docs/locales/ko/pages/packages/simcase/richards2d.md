@@ -12,7 +12,7 @@
 | `{"type": "transient", "time": ...}` | `solve_richards`: 후진 오일러, 수정 Picard 또는 Newton, 실패하면 단계를 나눔 |
 | `{"type": "single"}` | `solve_steady_richards`: 경계 자료 이어 풀기와 Newton |
 
-이 유형은 헤드리스입니다. Python(`simcase.run`)과 명령줄에서 실행하며 Studio에서는 실행하지 않습니다. 예제는
+Python(`simcase.run`), 명령줄, Studio의 2D 물리 화면([작업 공간](workspace.md#2d-화면의-변포화-유동richards))에서 실행합니다. 예제는
 `richards_rain_ditch`(`python -m simcase example richards_rain_ditch`)입니다. 지하수면 위 모래 덩어리에 비가 내리고
 빈 도랑으로 빠집니다.
 
@@ -272,4 +272,4 @@ VG2D-D는 이제 Picard를 명시합니다. 등록할 때 엔진의 기본값이
 저장은 `h > 0`에서만; 요소 `K`의 산술 평균; 시험한 범위의 둔각 없는 메시에서 단조; 고임 없음; 절점 단위 침출; 후진
 오일러, 시간 1차; 건조 토양으로 강한 유입이 있으면 수정 Picard가 실패할 수 있고, `n = 1.09`인 점토는 Newton에서 거부될 수 있음(엔진의 수정 3). 이 유형 자신의
 한계: 비는 지정 유속; 밖으로 나가는 유속은 −150 m 아래에서 거부(전환하는 대기 경계 없음); 원천 없음; 지정 수두는 그
-이름을 따라 값 하나(수위 형식 없음); 깊이 1 m당; 헤드리스.
+이름을 따라 값 하나(수위 형식 없음); 깊이 1 m당.
