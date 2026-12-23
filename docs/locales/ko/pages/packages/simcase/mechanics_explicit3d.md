@@ -124,7 +124,15 @@ result.save("out/impact")                          # summary.json, fields.npz, h
 뚫고 누를 수 있습니다. 압입 예제의 2.5 mm 메시에 1 mm 구를 2.5 mm 누르면 최대 1.3 N이고, 다른 경고는 없습니다.
 메시지가 들어맞을 요소 크기를 줍니다.
 
-셋 다 `accept`로 인정할 수 있습니다.
+엔진 자신의 접촉 경고도 문서의 경로로 옵니다.
+
+- **`W-CONTACT-RESOLUTION`**(`physics.<e>.contact.<c>.rigid_sphere.radius`): 엔진이 구를 면의 *가장 긴* 변의 두 배와
+  견주는 검사. `W-CONTACT-SPHERE-SIZE`가 이미 이름 붙인 구는 그 경고만 받으므로, 작은 구마다 한 번만 이름이 붙습니다.
+- **`W-CONTACT-STEP`**: 계수가 기본값보다 훨씬 클 때(100 초과, 상한이 시간 간격을 그 제곱근쯤으로 줄임)
+  `physics.<e>.contact_penalty_factor`에. 강체 면이 한 걸음에 그 면의 가장 짧은 변보다 멀리 움직여 힘 없이 절점을
+  지나칠 수 있을 때도 `physics.<e>.contact.<c>.displacement`에 냅니다.
+
+모두 `accept`로 인정할 수 있습니다.
 
 멈춘 실행은 `physics.<e>`에서 `E-SOLVE-STOPPED`를 내고, 결과는 돌려주지 않습니다. 뒤집힌 요소, 나중 추정을
 넘는 고정 간격, 구의 중심에 닿은 절점에서 멈춥니다. 메시지에는 도달한 시각, 마지막 출력, 요소가 나옵니다. 그 밖의

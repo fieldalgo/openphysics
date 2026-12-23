@@ -994,8 +994,11 @@ limits are those of [3D explicit dynamics](mechanics_explicit3d.md).
   v at the point over every output time) and `run.json`.
 - **Warnings.** `W-EXPLICIT-ENERGY-BALANCE` is shown on the Study row and `W-PENETRATION` on the contact rows,
   exactly when the kind raises them, each with its acknowledgement when `accept` gives one. In a contact run the
-  energy warning adds the kind's sentence: lower `contact_step_limit` to 0.35 or 0.25. A line says that the absence of these
-  warnings is not accuracy: they check the energy balance and the penetration only.
+  energy warning adds the kind's sentence: lower `contact_step_limit` to 0.35 or 0.25. The contact warnings
+  `W-CONTACT-SPHERE-SIZE`, `W-CONTACT-RESOLUTION` and `W-CONTACT-STEP` are shown on the run page and on the row their
+  path names: a contact's row, or the step row for `contact_penalty_factor`. A line says that the absence of these
+  warnings is not accuracy: they check the energy balance, the penetration and how finely the contact is resolved in
+  space and time only.
 - **A run that stops.** `E-SOLVE-STOPPED` (an inverted element) is an error that keeps nothing; its banner gives
   the kind's words, with the time reached and the element. After the model is edited, the page says that an earlier
   version stopped instead of showing the banner as the model's.

@@ -29,7 +29,9 @@ from __future__ import annotations
 
 import copy
 import math
+import re
 import time
+import warnings
 
 import numpy as np
 
@@ -699,6 +701,50 @@ def sphere_sizes(doc, mesh, built):
             doc.diagnostics.append(found if reason is None else acknowledge(found, reason))
 
 
+#: the engine's contact warnings, as the kind's codes
+_SPHERE_ON = re.compile(r"on contact\[(?P<tag>.+?)\] is below")
+_SURFACE_MOVES = re.compile(r"^rigid surface (?P<k>[0-9]+) moves ")
+
+
+def engine_warnings(doc, caught, contact_tags, engine):
+    """The engine's ContactResolutionWarning and ContactStepWarning as the kind's diagnostics, at the document's paths:
+    W-CONTACT-RESOLUTION at the sphere's radius (none for a sphere the kind's W-CONTACT-SPHERE-SIZE already names:
+    one warning per sphere), W-CONTACT-STEP at contact_penalty_factor or at the moving surface's displacement. Any
+    other warning is raised again as it came."""
+    from physmat.units import Diagnostic
+    from .diagnostics import acknowledge
+    name, p, path = _entry(doc)
+    accepted = ((doc.data.get("physics") or {}).get(name, {}).get("accept")) or {}
+    contact = p.get("contact") or {}
+    # the engine's surfaces in its order: the tags in order of first use, each tag's surfaces in the document's order
+    order = [c for tag in dict.fromkeys(contact_tags.values()) for c, t in contact_tags.items() if t == tag]
+    sized = {d.path for d in doc.diagnostics if d.code == "W-CONTACT-SPHERE-SIZE"}
+
+    def add(code, where, words):
+        found = Diagnostic(code, where, words)
+        doc.diagnostics.append(found if accepted.get(code) is None else acknowledge(found, accepted[code]))
+    for w in caught:
+        words = str(w.message)
+        if issubclass(w.category, engine.ContactResolutionWarning):
+            found = _SPHERE_ON.search(words)
+            tag = found.group("tag").strip("'\"") if found else None
+            names = [c for c in order if str(contact_tags[c]) == tag and contact[c].get("rigid_sphere") is not None]
+            for c in names or [None]:
+                where = f"{path}.contact.{c}.rigid_sphere.radius" if c else f"{path}.contact"
+                if where not in sized:
+                    add("W-CONTACT-RESOLUTION", where, words)
+        elif issubclass(w.category, engine.ContactStepWarning):
+            moving = _SURFACE_MOVES.search(words)
+            if moving and int(moving.group("k")) < len(order):
+                add("W-CONTACT-STEP", f"{path}.contact.{order[int(moving.group('k'))]}.displacement", words)
+            elif "contact_penalty_factor" in words:
+                add("W-CONTACT-STEP", f"{path}.contact_penalty_factor", words)
+            else:
+                add("W-CONTACT-STEP", f"{path}.contact", words)
+        else:
+            warnings.warn_explicit(w.message, w.category, w.filename, w.lineno)
+
+
 def contact_edge(doc, mesh, built):
     """The smallest edge of the contact boundaries' faces (m), or None without contact."""
     name, p, path = _entry(doc)
@@ -784,12 +830,16 @@ def _solve(doc, mesh, route, built, t_mesh, verbose):
     t_mesh += time.perf_counter() - t0
     t0 = time.perf_counter()
     try:
-        solved = engine.solve_explicit_dynamics_3d(run_mesh, **kwargs)
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always", engine.ContactResolutionWarning)
+            warnings.simplefilter("always", engine.ContactStepWarning)
+            solved = engine.solve_explicit_dynamics_3d(run_mesh, **kwargs)
     except engine.ExplicitDynamicsError as exc:
         _stopped(path, exc)
     except (ValueError, TypeError) as exc:
         raise DocumentError(f"{path}: the explicit engine refused the run: {exc}", path=path, code="E-VALUE") from exc
     t_solve = time.perf_counter() - t0
+    engine_warnings(doc, caught, contact_tags, engine)
     result = ExplicitDynamics3DRunResult(doc, mesh, solved, route, built, by_key, axes, cost,
                                          contact_edge(doc, mesh, built), {"mesh": t_mesh, "solve": t_solve})
     result.check_warnings()

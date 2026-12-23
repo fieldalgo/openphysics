@@ -51,7 +51,7 @@ export const STRINGS=Object.freeze({
   energy:'Energies',balance:'Energy balance error',ratio:'of the energy scale',contact_force:'Total contact force',gap:'Smallest gap',
   chatter:'The sampled contact force on unstructured faces chatters at the penalty frequency; read its effect from the momentum change below, which is the contact\'s impulse only when no other force acts.',
   impulse:'Momentum change over the run (impulse of every force)',other_forces:'Other forces',not_contact:'Not the contact\'s impulse alone: {list} act as well.',force_supports:'supports',force_prescribed_displacement:'prescribed displacements',force_prescribed_velocity:'prescribed velocities',force_traction:'tractions',force_body_force_density:'the body force',force_mass_proportional_damping_coefficient:'damping',warning:'Warning',accepted:'acknowledged',
-  absence:'A run without these warnings is not thereby accurate: they check the energy balance and the penetration only.',
+  absence:'A run without these warnings is not thereby accurate: they check the energy balance, the penetration and how finely the contact is resolved in space and time only.',
   hint:'In a contact run with this warning, lower contact_step_limit to 0.35 or 0.25. The energy is made where face nodes enter and leave contact, and it grows steeply with omega_c dt.',
   steps_taken:'Steps taken',rollbacks:'rollbacks',largest_u:'Largest |u| (every output)',largest_v:'Largest |v| (every output)',
   final_k:'Kinetic energy at the end',outputs:'Outputs',stopped:'The run stopped',stopped_earlier:'An earlier version of this model stopped; the model has been edited since',
@@ -81,7 +81,7 @@ export const STRINGS=Object.freeze({
   energy:'에너지',balance:'에너지 수지 오차',ratio:'에너지 척도 대비',contact_force:'전체 접촉력',gap:'최소 간극',
   chatter:'비정렬 면에서 샘플링한 접촉력은 벌칙 진동수로 떨립니다. 그 효과는 아래의 운동량 변화로 읽으며, 다른 힘이 없을 때만 그것이 접촉의 충격량입니다.',
   impulse:'실행 동안의 운동량 변화 (모든 힘의 충격량)',other_forces:'다른 힘',not_contact:'접촉만의 충격량이 아닙니다: {list}도 작용합니다.',force_supports:'지지',force_prescribed_displacement:'정해진 변위',force_prescribed_velocity:'정해진 속도',force_traction:'표면력',force_body_force_density:'체적력',force_mass_proportional_damping_coefficient:'감쇠',warning:'경고',accepted:'확인됨',
-  absence:'이 경고가 없다고 정확한 실행인 것은 아닙니다. 경고는 에너지 수지와 침투만 확인합니다.',
+  absence:'이 경고가 없다고 정확한 실행인 것은 아닙니다. 경고는 에너지 수지, 침투, 접촉의 공간·시간 분해만 확인합니다.',
   hint:'접촉 실행에서 이 경고가 나오면 contact_step_limit를 0.35나 0.25로 낮추세요. 에너지는 면 절점이 접촉에 드나드는 곳에서 생기고, omega_c dt에 따라 가파르게 커집니다.',
   steps_taken:'진행한 단계',rollbacks:'되돌림',largest_u:'최대 |u| (모든 출력)',largest_v:'최대 |v| (모든 출력)',
   final_k:'끝의 운동 에너지',outputs:'출력',stopped:'실행이 멈췄습니다',stopped_earlier:'이 모델의 이전 판이 멈췄고, 그 뒤 모델이 고쳐졌습니다',
@@ -282,6 +282,8 @@ export function explicitRows(doc,check=null,run=null){
  const path=check?.run?.ok===false?check.run.path||'':'',marked=p=>!!path&&path.startsWith(p);
  const warn=code=>(isExplicitRecord(run)?run.values?.warnings||[]:[]).find(w=>w.code===code)||null;
  const energy=warn('W-EXPLICIT-ENERGY-BALANCE'),pen=warn('W-PENETRATION');
+ const all=isExplicitRecord(run)?run.values?.warnings||[]:[],at=p=>all.filter(w=>w.code!=='W-PENETRATION'&&(w.path===p||(w.path||'').startsWith(`${p}.`)));
+ const words=ws=>ws.map(w=>` · ${W.warning} ${w.code}${w.acknowledged?` (${W.accepted})`:''}`).join('');
  const keys=['youngs_modulus','poisson_ratio','mass_density'];
  const missing=Object.entries(doc.materials||{}).filter(([,p])=>isObject(p)&&keys.some(k=>p[k]===undefined)).map(([n])=>n);
  const moves=somethingMoves(e);
@@ -298,9 +300,11 @@ export function explicitRows(doc,check=null,run=null){
  if(e.mass_proportional_damping_coefficient!==undefined)rows.push({key:'ex:damping',label:W.damping,level:3,note:String(e.mass_proportional_damping_coefficient),problem:false});
  Object.entries(e.contact||{}).forEach(([n,c])=>rows.push({key:`ex:contact:${n}`,label:`${W.contact} · ${n}`,level:3,
   note:`${c.boundary} · ${c.rigid_sphere?W.sphere:W.plane}${c.friction_coefficient!==undefined?` · μ ${c.friction_coefficient}`:''}${c.displacement!==undefined?' · moving':''}`+
-   (pen?` · ${W.warning} W-PENETRATION${pen.acknowledged?` (${W.accepted})`:''}`:''),warning:pen,problem:marked(`physics.${keyOf(doc)}.contact.${n}`)}));
+   (pen?` · ${W.warning} W-PENETRATION${pen.acknowledged?` (${W.accepted})`:''}`:'')+words(at(`physics.${keyOf(doc)}.contact.${n}`)),   // the contact's own warnings by their paths
+  warning:pen??at(`physics.${keyOf(doc)}.contact.${n}`)[0]??null,problem:marked(`physics.${keyOf(doc)}.contact.${n}`)}));
  rows.push({key:'ex:step',label:W.step_row,level:3,
-  note:`κ ${e.contact_penalty_factor??'1'} · ${e.time_step??W.automatic} · ${e.safety_factor??'0.9'} · β ${e.contact_step_limit===null?W.no_cap:e.contact_step_limit??'0.5'}${e.maximum_element_steps!==undefined?` · ≤ ${e.maximum_element_steps}`:''}`,
+  warning:at(`physics.${keyOf(doc)}.contact_penalty_factor`)[0]??null,
+  note:`κ ${e.contact_penalty_factor??'1'} · ${e.time_step??W.automatic} · ${e.safety_factor??'0.9'} · β ${e.contact_step_limit===null?W.no_cap:e.contact_step_limit??'0.5'}${e.maximum_element_steps!==undefined?` · ≤ ${e.maximum_element_steps}`:''}`+words(at(`physics.${keyOf(doc)}.contact_penalty_factor`)),
   problem:marked(`physics.${keyOf(doc)}.time_step`)||marked(`physics.${keyOf(doc)}.safety_factor`)});
  if(energy)rows.push({key:'ex:study-warning',label:`${W.warning} W-EXPLICIT-ENERGY-BALANCE`,level:3,warning:energy,
   note:energy.acknowledged?`${W.accepted}: ${energy.acknowledged}`:energy.message,problem:false});
@@ -419,9 +423,12 @@ export function historyGraphs(r,k){
 }
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
 /** The warning rows of a run, as the kind raised them, with the acknowledgement and (energy, contact) the hint. */
+/** The page's element id of each warning the kind raises (one per code). */
+export const WARNING_IDS=Object.freeze({'W-EXPLICIT-ENERGY-BALANCE':'energy-warning','W-PENETRATION':'penetration',
+ 'W-CONTACT-SPHERE-SIZE':'sphere-size','W-CONTACT-RESOLUTION':'contact-resolution','W-CONTACT-STEP':'contact-step'});
 export function warningRows(r){
  const list=r?.values?.warnings||[];
- return list.map(w=>`<p class="m3-warning" id="m3-ex-${w.code==='W-PENETRATION'?'penetration':'energy-warning'}" role="note">${esc(W.warning)} ${esc(w.code)}: ${esc(w.message)}`+
+ return list.map(w=>`<p class="m3-warning" id="m3-ex-${WARNING_IDS[w.code]??'energy-warning'}" role="note">${esc(W.warning)} ${esc(w.code)}: ${esc(w.message)}`+
   `${w.acknowledged?` (${esc(W.accepted)}: ${esc(w.acknowledged)})`:''}${w.hint?`<br><span id="m3-ex-hint">${esc(W.hint)}</span>`:''}</p>`).join('')+
   `<p class="muted" id="m3-ex-absence">${esc(W.absence)}</p>`;
 }
