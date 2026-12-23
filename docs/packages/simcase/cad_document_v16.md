@@ -139,6 +139,9 @@ identity.
     rounding, not to the bit;
   - `determinant` and `scale`, the composed transform's determinant and the lengths of its three columns, each to
     1e-12, given for every occurrence and for information: the rigidity test is the kernel's own (section 4.2.2).
+    Where that test fails (a mirror or a scale), `placement` is `null`, since no axis and angle describe it, and
+    `determinant` and `scale` say which. A negative zero is written as 0 in an axis or a translation, and a rotation
+    of at most 1e-12 rad is left out.
 - A node with solids and children is an occurrence of its own product, its product being its own items only, and
   its children are occurrences of theirs, their placements composed through it, whatever becomes of its own solids
   (each child an instance at its composed placement). A product may occur at a root and below one: its root occurrence is then
@@ -195,7 +198,8 @@ one solid share that read, the move applied after it. The move comes after the i
 solid. It is the kernel's rigid move of the solid: the faces keep their order and sources; where the kernel can only
 move the solid by renumbering its faces, the sources follow the kernel's history, and a face without one is refused
 with `CAD_WORKER` `history`, as version 7 does. The body is the product's own geometry to rounding (about 1e-13 mm on
-a 100 mm part), and an instance placed by the same transform gives the file's placed solid back to rounding. Refusals: `CAD_SCHEMA` at `/commands/<i>/unplaced` (a part definition's: under its
+a 100 mm part), and an instance placed by the same transform gives the file's placed solid back to rounding. Writers put the key last among an import's keys, after
+`appearance`. Refusals: `CAD_SCHEMA` at `/commands/<i>/unplaced` (a part definition's: under its
 `/parts/<k>`) for a value other than `true`, for the key with an empty `occurrence`, and in a version 15
 document; `CAD_IMPORT` `placement` as in section 4.2.2 when the occurrence's transform is not rigid. Studio writes
 the key only in a part definition built by section 4.2.2; a reader accepts it in any import. Without the key an
