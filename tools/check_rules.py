@@ -44,6 +44,9 @@ TESTS = {
     "reference import zones": [
         "tools/tests/test_reference_zones.py",
     ],
+    "list of slow tests": [
+        "tools/tests/test_slow_list_sharing.py",
+    ],
     "documents, registers and workflows": [
         "tools/tests/test_changelog.py",
         "tools/tests/test_markdown_links.py",

@@ -70,6 +70,7 @@ import os
 import re
 import shutil
 import statistics
+import subprocess
 import sys
 import tempfile
 import xml.etree.ElementTree as ET
@@ -448,12 +449,10 @@ def shared_fixture_tests(path):
             for fixture in functions if is_shared(fixture)}
 
 
-def shared_work(path, root=Path(".")):
-    """Why the tests of a file, run in separate parts, would repeat work: its module and session fixtures that
-    several tests ask for, and the caches of the file and of the test modules it imports. Empty when none is seen."""
+def _test_modules(path, root):
+    """The test file and the test modules it imports, directly or through another: (path, syntax tree) each."""
     folders = [root / name for name in ("tests/simcase", "tests/simcase/lib", "tests/_support", "tests/galerkin",
                                         "tests/meshloom", "tools/tests")]
-    found = [f"fixture {name}" for name, tests in sorted(shared_fixture_tests(path).items()) if len(tests) > 1]
     todo, seen = [Path(path)], set()
     while todo:
         module = todo.pop()
@@ -461,21 +460,128 @@ def shared_work(path, root=Path(".")):
             continue
         seen.add(module)
         text = module.read_text(encoding="utf-8")
-        tree = ast.parse(text)
-        functions = [node for node in ast.walk(tree) if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))]
-        found += [f"cache {module.name}:{node.name}" for node in functions
-                  if any(re.search(r"\b(lru_cache|cache|cached_property)\b", ast.unparse(d)) for d in node.decorator_list)]
-        # a module-level container that starts empty, or a None, which a function fills
-        empty = {target.id for node in tree.body if isinstance(node, ast.Assign)
-                 and ast.unparse(node.value) in ("{}", "[]", "None", "dict()", "list()", "set()")
-                 for target in node.targets if isinstance(target, ast.Name)}
-        filled = {name for name in empty for node in functions if re.search(
-            rf"\b{name}\[[^\n]*\] = |\b{name}\.(append|setdefault|update|add|extend)\(|\bglobal [^\n]*\b{name}\b",
-            ast.unparse(node))}
-        found += [f"cache {module.name}:{name}" for name in sorted(filled)]
+        yield module, ast.parse(text)
         for name in re.findall(r"(?m)^\s*(?:from|import) ([\w.]+)", text):
             todo += [folder / (name.replace(".", "/") + ".py") for folder in folders]
-    return found
+
+
+def _functions(tree):
+    return [node for node in ast.walk(tree) if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))]
+
+
+def _caches(tree):
+    """The names in a module that keep work for the next caller: cached functions, and module-level containers
+    that start empty, or a None, which a function fills."""
+    functions = _functions(tree)
+    found = [node.name for node in functions
+             if any(re.search(r"\b(lru_cache|cache|cached_property)\b", ast.unparse(d)) for d in node.decorator_list)]
+    empty = {target.id for node in tree.body if isinstance(node, ast.Assign)
+             and ast.unparse(node.value) in ("{}", "[]", "None", "dict()", "list()", "set()")
+             for target in node.targets if isinstance(target, ast.Name)}
+    return found + sorted({name for name in empty for node in functions if re.search(
+        rf"\b{name}\[[^\n]*\] = |\b{name}\.(append|setdefault|update|add|extend)\(|\bglobal [^\n]*\b{name}\b",
+        ast.unparse(node))})
+
+
+def shared_work(path, root=Path(".")):
+    """Why the tests of a file, run in separate parts, would repeat work: its module and session fixtures that
+    several tests ask for, and the caches of the file and of the test modules it imports. Empty when none is seen."""
+    found = [f"fixture {name}" for name, tests in sorted(shared_fixture_tests(path).items()) if len(tests) > 1]
+    return found + [f"cache {module.name}:{name}" for module, tree in _test_modules(path, root) for name in _caches(tree)]
+
+
+def work_users(path, root=Path(".")):
+    """{shared fixture or cache: names of the file's test functions that reach it}, also through helpers and other
+    fixtures. Read from the source by name, so it may name a test that does not use the work, never miss a
+    use through plain names."""
+    work, reaches, tests = {f"fixture {name}": name for name in shared_fixture_tests(path)}, {}, []
+    for module, tree in _test_modules(path, root):
+        work.update({f"cache {module.name}:{name}": name for name in _caches(tree)})
+        for node in tree.body:
+            names = [node.name] if hasattr(node, "name") else [
+                target.id for target in getattr(node, "targets", [getattr(node, "target", None)])
+                if isinstance(target, ast.Name)]
+            used = {sub.id for sub in ast.walk(node) if isinstance(sub, ast.Name)}
+            used |= {sub.attr for sub in ast.walk(node) if isinstance(sub, ast.Attribute)}
+            for function in _functions(node):  # a test or a fixture asks for fixtures by its argument names
+                if function.name.startswith("test") or "fixture" in " ".join(map(ast.unparse, function.decorator_list)):
+                    used |= {argument.arg for argument in function.args.args + function.args.kwonlyargs}
+                if module == Path(path) and function.name.startswith("test"):
+                    tests.append(function.name)
+                    names = [*names, function.name]
+            for name in names:
+                reaches.setdefault(name, set()).update(used)
+    result = {label: set() for label in work}
+    for test in tests:
+        todo, seen = [test], set()
+        while todo:
+            name = todo.pop()
+            if name not in seen:
+                seen.add(name)
+                todo += reaches.get(name, ())
+        for label, name in work.items():
+            if name in seen:
+                result[label].add(test)
+    return {label: users for label, users in result.items() if users}
+
+
+def left_with_shared_work(slow, root=Path(".")):
+    """{file::function: the work it shares} for the tests a pull request still runs that share a fixture or a
+    cache with a listed test: without that test, they do the work."""
+    listed, left = {}, {}
+    for test in slow:
+        listed.setdefault(test.split("::")[0], set()).add(_function(test))
+    for file, functions in sorted(listed.items()):
+        if (Path(root) / file).is_file():
+            for label, users in work_users(Path(root) / file, Path(root)).items():
+                if users & functions:
+                    for test in users - functions:
+                        left.setdefault(f"{file}::{test}", set()).add(label)
+    return left
+
+
+def collect_ids(file, root=Path(".")):
+    """The ids of a test file's tests, as pytest names them."""
+    result = subprocess.run([sys.executable, "-m", "pytest", "--collect-only", "-q", "-p", "no:cacheprovider", file],
+                            cwd=root, capture_output=True, text=True)
+    if result.returncode:
+        raise SystemExit(f"{file} cannot be collected:\n{result.stdout}{result.stderr}")
+    return [line for line in result.stdout.splitlines() if line.startswith(f"{file}::")]
+
+
+def record_shared_work(data, seconds=None, root=Path("."), collect=collect_ids, left_out=None):
+    """Bring ``left_sharing_work`` of the slow list up to date: the tests that share work with a listed test and
+    still run on pull requests, with their time there. Return the tests that joined the list instead.
+
+    seconds holds the times of a fast-tier run, left_out the tests listed when it ran (now, by default). A new
+    test is measured there unless the run changed its file, so that the listed tests ran and did the work. Then,
+    or without a run, the rule is: when another test left behind, with a measured time, does the same work
+    already, the new one costs its own time only and is recorded without a time, which a later run fills in;
+    when none does, it would do the work alone, so it joins the list."""
+    seconds, tests, before = seconds or {}, data["tests"], data.get("left_sharing_work", {})
+    in_full = {name.split("::")[0] for name in seconds if name in (tests if left_out is None else left_out)}
+    measured = {}
+    for name, value in seconds.items():
+        file = name.split("::")[0]
+        if name not in tests and file not in in_full:
+            key = f"{file}::{_function(name)}"
+            measured[key] = max(measured.get(key, 0.0), value)
+    left, joined = left_with_shared_work(tests, root), []
+    timed = {name for name in left if name in measured or before.get(name) is not None}
+    for name in sorted(set(left) - timed - set(before)):
+        if all(any(work in left[other] for other in timed if other.split("::")[0] == name.split("::")[0])
+               for work in left[name]):
+            continue
+        file, function = name.split("::")[0], name.split("::")[-1]
+        joined += [test for test in collect(file, root) if _function(test) == function]
+    tests.update(dict.fromkeys(joined, 0.0))
+    data["tests"] = dict(sorted(tests.items()))
+    data["sharing_a_fixture_with_those"] = sorted({*data["sharing_a_fixture_with_those"], *joined})
+    # a test that joined may leave others behind with work it shares: they are recorded, not listed
+    data["left_sharing_work"] = {
+        name: round(measured[name], 1) if name in measured else before.get(name)
+        for name in sorted(left_with_shared_work(data["tests"], root) if joined else left)}
+    return joined
 
 
 def _function(test):
@@ -561,6 +667,7 @@ def update_slow_tests(run_dirs, limit, source, output=SLOW_TESTS, root=Path(".")
     table = {"source": source, "limit_seconds": limit, "tests": slow,
              "slow_only_in_the_fast_tier": only_fast, "sharing_a_fixture_with_those": grouped,
              "other_tests_seconds": {name: round(value, 1) for name, value in rest.items()}}
+    record_shared_work(table, fast, root, left_out={name for name in mean if name in slow and name not in fast})
     Path(output).write_text(json.dumps(table, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
     return table
 
@@ -576,7 +683,7 @@ def add_fast_runs(run_dirs, source, slow_tests=SLOW_TESTS, durations=DURATIONS, 
     not set its length, while the group may be a hundred quick checks. A test file durations.json does not list gets its time."""
     data = json.loads(Path(slow_tests).read_text(encoding="utf-8"))
     table = json.loads(Path(durations).read_text(encoding="utf-8"))
-    tests, seconds = data["tests"], {}
+    tests, seconds, left_out = data["tests"], {}, set(data["tests"])
     for run_dir in run_dirs:
         for name, value in mean_test_seconds([run_dir], root).items():
             seconds[name] = max(seconds.get(name, 0.0), value)
@@ -614,16 +721,18 @@ def add_fast_runs(run_dirs, source, slow_tests=SLOW_TESTS, durations=DURATIONS, 
         if file in left:
             rest[file] = round(left[file], 1)
     data["other_tests_seconds"] = dict(sorted(rest.items()))
+    joined = record_shared_work(data, seconds, root, left_out=left_out)
     added = sorted(file for file in total if file not in table["seconds"])
     table["seconds"].update({file: round(total[file], 1) for file in added})
     table["seconds"] = dict(sorted(table["seconds"].items()))
-    if slow or grouped:
+    if slow or grouped or joined:
         data["source"] += f"; {source}"
     if added:
         table["source"] += f"; new files: {source}"
     Path(slow_tests).write_text(json.dumps(data, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
     Path(durations).write_text(json.dumps(table, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
     return {"slow tests added": slow, "tests sharing their solve added": sorted(grouped),
+            "tests added that would do a listed test's shared work alone": joined,
             "test files added to the durations": added}
 
 
