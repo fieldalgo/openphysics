@@ -1,7 +1,7 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
 
-"""The largest stress and heat flux in the 2D mesh check (``results.mesh_check``): whether a finer mesh settles them.
+"""The largest stress and heat flux in the mesh check of 2D and 3D documents (``results.mesh_check``): whether a finer mesh settles them.
 
 The place decides, not the growth: at a point of ``listed_points`` the exact value has no upper limit, and the check never
 proposes a finer mesh for it. That the peak also grows as the exponent of the point says is what ``W-PEAK-UNBOUNDED`` needs. A
@@ -81,14 +81,16 @@ class Peak:
             where = f"the {q}, {value} at {place(self.positions[own])}, {rose} by {percent(self.change)} on the finer mesh"
             if self.change <= limit:
                 return f"{where}: that speaks for it"
-            return (f"{where}: it has not settled, and its error may be twice this change. It is at no corner, support end or load "
-                    "end of the document, so a finer mesh there helps")
+            what = "corner, support end or load end" if len(self.positions[own]) == 2 else "edge or border of a support or load"
+            return (f"{where}: it has not settled, and its error may be twice this change. It is at no {what} of the document, so a "
+                    "finer mesh there helps")
         name = q.removeprefix("largest ").removeprefix("von Mises ")
-        at = f"the {q}, {value}, is at {self.point.place} {place(self.point.position)}"
+        at = f"the {q}, {value}, is at {self.point.named(place)}"
+        sharp = next((w for w in ("corner", "edge") if w in self.point.place), None)
         if self.rule == "unbounded":
             last = ("Use K_I and K_II in crack_tip" if self.point.place == "the crack tip" else
-                    f"Give the corner its real rounding, or read the {name} at a stated distance from it"
-                    if "corner" in self.point.place else f"Read the {name} at a stated distance from it")
+                    f"Give the {sharp} its real rounding, or read the {name} at a stated distance from it"
+                    if sharp else f"Read the {name} at a stated distance from it")
             return (f"{at}, where the exact {name} has no upper limit. It rose by {percent(self.change)} on the finer mesh and will "
                     f"rise on every finer one. Do not refine the mesh for this number and do not quote it. {last}")
         if self.point.strength == "weak":
@@ -98,13 +100,14 @@ class Peak:
 
 
 def _facts(points, triangles):
-    """The centroids and the longest edges of the triangles."""
+    """The centroids and the longest edges of the triangles or tetrahedra."""
     p = np.asarray(points, dtype=float)[np.asarray(triangles)]
-    return p.mean(axis=1), np.sqrt(((p - np.roll(p, 1, axis=1))**2).sum(axis=2)).max(axis=1)
+    n = p.shape[1]
+    return p.mean(axis=1), np.sqrt(np.max([((p[:, i] - p[:, j])**2).sum(axis=1) for i in range(n) for j in range(i)], axis=0))
 
 
 def _nearest(listed, centre, edge):
-    near = [(math.dist(q.position, centre), q) for q in listed]
+    near = [(float(q.distance(centre[None])[0]), q) for q in listed]
     near = [(d, q) for d, q in near if d <= REACH * edge]
     return min(near, key=lambda e: e[0])[1] if near else None
 
@@ -124,11 +127,11 @@ def judge(quantity, listed, coarse, fine, floor: float = 0.0) -> Peak:
     point, slope = at[1] or at[0], None
     if at[1] is not None:
         centres, edges, v = facts[0]
-        d = np.sqrt(((centres - point.position)**2).sum(axis=1))
+        d = point.distance(centres)
         beside = np.flatnonzero(d <= REACH * edges)
         if at[0] is not None and len(beside):
             i = int(beside[np.argmax(v[beside])])
-            d1, d2 = float(d[i]), math.dist(point.position, where[1])
+            d1, d2 = float(d[i]), float(point.distance(np.array([where[1]]))[0])
             if d2 < d1 and v[i] > 0:
                 slope = math.log(values[1] / float(v[i])) / math.log(d1 / d2)
     if slope is not None and point.strength == "strong":

@@ -1355,6 +1355,8 @@ def validate_elasticity3d(doc) -> None:
         _refuse(f'study: {ELASTIC} supports only {{"type": "single"}}', "study.type")
     if doc.si["results"].get("plots"):
         _refuse(f"results.plots: {ELASTIC} is headless; plots=true is not supported", "results.plots")
+    from . import solid_mesh_check
+    solid_mesh_check.validate(doc)
 
 
 def _outward_signs(mesh, faces, axis):
@@ -1519,7 +1521,8 @@ def check_elasticity3d(document, mesh) -> None:
     _load_inputs(doc, mesh, built, axes)
 
 
-def _solve_elastic(doc, mesh, route, built, t_mesh, verbose):
+def _solve_elastic(doc, mesh, route, built, t_mesh, verbose, direct=None):
+    """``direct``: whether the solve may factorise, None for the kind's own rule."""
     from galerkin.elasticity3d import solve_elasticity_3d
     name, _p = doc.sole_physics()
     doc.diagnostics.extend(t3.mesh_diagnostics(doc, mesh, route, built))
@@ -1534,8 +1537,8 @@ def _solve_elastic(doc, mesh, route, built, t_mesh, verbose):
     nonfinite = (f"physics.{name}: the elastic solve is not finite; check youngs_modulus, the traction, the "
                  "gauge_pressure and the body_force_density")
     try:
-        solid = solve_elasticity_3d(load_mesh, traction=traction or None, direct_fallback=direct_fallback(mesh),
-                                    **kwargs)
+        solid = solve_elasticity_3d(load_mesh, traction=traction or None,
+                                    direct_fallback=direct_fallback(mesh) if direct is None else direct, **kwargs)
     except ValueError as exc:
         if "direct_fallback is off" in str(exc):
             _refuse_unsolved(mesh, exc)
@@ -1563,10 +1566,7 @@ def _solve_elastic(doc, mesh, route, built, t_mesh, verbose):
                f"maximum_displacement {result.maximum_displacement:.12g} m at node {i}; "
                f"maximum_von_mises_stress {float(result.von_mises_stress.max(initial=0.0)):.12g} Pa",
                *_small_strain.note_time(checked)]
-    from .thermal import log_lines_03
-    result.log = log_lines_03(doc, printed)
-    if verbose:
-        print("\n".join(printed))
+    t3._finish(doc, result, printed, verbose, lambda d, m, b, direct: _solve_elastic(d, m, route, b, 0.0, False, direct))
     result.summary()
     return result
 
@@ -1577,6 +1577,8 @@ class Elasticity3DRunResult(_SolidResult):
 
     result_format = RESULT_FORMAT_ELASTIC
     field_layout = FIELD_LAYOUT_ELASTIC
+    #: the ``rectangle_mesh_check.FieldCheck`` of ``results.mesh_check``
+    mesh_check = None
 
     def __init__(self, doc, mesh, solid, route, supports, timings, built=None, axes=None):
         self.doc = doc
@@ -1647,6 +1649,8 @@ class Elasticity3DRunResult(_SolidResult):
         self._solid_summary(result, arrays)
         result["applied_force"] = ta(np.asarray(self.solid.applied_force).sum(axis=0), "applied_force")
         result["strain_energy"] = vo(self.strain_energy, "strain_energy")
+        if self.mesh_check is not None:
+            result["mesh_check"] = self.mesh_check.summary()
         results_common.dumps_summary(result)
         return result
 
