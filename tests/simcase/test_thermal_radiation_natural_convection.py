@@ -158,7 +158,9 @@ def test_b3_the_slot_table_gives_the_keys_only_to_their_kinds():
     # step is that transient solve (docs/packages/simcase/mechanics_transient_thermoelastic3d.md)
     # A row that refuses the key by name (the homogenization kinds) gives it to nobody.
     table = json.loads(resources.files("simcase").joinpath("slot_table.json").read_text(encoding="utf-8"))
-    rows = [json.dumps(r) for r in (table["slots"] if isinstance(table, dict) and "slots" in table else table)]
+    # a kind that refuses the key by name (thermal.conjugate2d and 3d) does not take it
+    rows = [json.dumps(r) for r in (table["slots"] if isinstance(table, dict) and "slots" in table else table)
+            if r.get("kind") != "refused"]
     for row in rows:
         if json.loads(row)["kind"] == "refused":
             continue
