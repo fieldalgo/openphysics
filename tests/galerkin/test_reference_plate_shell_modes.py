@@ -21,8 +21,7 @@ ONE = dict(youngs_modulus=1.0, poisson_ratio=0.3, mass_density=1.0)
 
 @pytest.fixture(scope="module")
 def stored():
-    path = Path(__file__).parent / "reference_values" / "scikit-fem" / "plate_shell_modes.json"
-    return load_reference(path).arrays
+    return load_reference(Path(__file__).parent / "reference_values" / "scikit-fem" / "plate_shell_modes.json").arrays
 
 
 @pytest.mark.parametrize("n, bound", [(32, 1.2e-2), *full((64, 3e-3))])
