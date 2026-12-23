@@ -488,7 +488,14 @@
   "tools/tests/test_examples_smoke.py::test_example_runs[simcase/gallery_box_cavity.json]": 32.2,
   "tools/tests/test_examples_smoke.py::test_example_runs[sipi/design.py]": 42.4
  },
- "listed_below_the_limit": {},
+ "listed_below_the_limit": {
+  "tests/galerkin/test_mhd3d_symmetry.py::test_t4_a_duct_leaves_a_magnet[0.0-6]": "the two 3D ducts of this file that leave a magnet add up to 17 s and take most of its memory",
+  "tests/galerkin/test_mhd3d_symmetry.py::test_t4_a_duct_leaves_a_magnet[0.1-6]": "the two 3D ducts of this file that leave a magnet add up to 17 s and take most of its memory",
+  "tests/galerkin/test_mhd_flow.py::test_f6_the_registered_3d_ducts[False]": "the four registered 3D ducts of this file add up to 35 s beside 55 s of other tests",
+  "tests/galerkin/test_mhd_flow.py::test_f6_the_registered_3d_ducts[True]": "the four registered 3D ducts of this file add up to 35 s beside 55 s of other tests",
+  "tests/galerkin/test_mhd_flow.py::test_w4_the_registered_3d_ducts_with_walls[walls0]": "the four registered 3D ducts of this file add up to 35 s beside 55 s of other tests",
+  "tests/galerkin/test_mhd_flow.py::test_w4_the_registered_3d_ducts_with_walls[walls1]": "the four registered 3D ducts of this file add up to 35 s beside 55 s of other tests"
+ },
  "slow_only_in_the_fast_tier": [
   "tests/galerkin/test_buckling3d_columns.py::test_the_clamped_columns_low_order_comes_from_poissons_ratio",
   "tests/galerkin/test_buckling3d_columns.py::test_the_finest_mesh_is_within_half_a_percent_of_engesser[lambda1-L/b=20 clamped-free]",
@@ -711,6 +718,8 @@
   "tests/galerkin/test_maxwell3d_p2.py": 35.9,
   "tests/galerkin/test_maxwell3d_pml.py": 11.1,
   "tests/galerkin/test_maxwell3d_symmetric_factor.py": 55.1,
+  "tests/galerkin/test_mhd3d_symmetry.py": 8.8,
+  "tests/galerkin/test_mhd_flow.py": 55.3,
   "tests/galerkin/test_navier_stokes3d_fgmres.py": 29.6,
   "tests/galerkin/test_navier_stokes3d_krylov.py": 8.6,
   "tests/galerkin/test_navier_stokes3d_krylov_orders.py": 0.0,
