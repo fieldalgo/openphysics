@@ -37,7 +37,7 @@ r_j = k_f,j Π_i c_i^a_ij − k_r,j Π_i c_i^b_ij.
   - `surface_reactions`, mass-action records whose rates are per area;
   - no condition: zero diffusive flux (outflow, or symmetry).
 
-  `inward_species_flux` and `mass_transfer` are **diffusive** fluxes, `−n·D∇c`, positive into the body. The equation is
+  `inward_species_flux` and `mass_transfer` are **diffusive** fluxes, `n·D∇c` (n the outward normal), positive into the body. The equation is
   advective, so a Danckwerts inlet, whose total flux is `u c_in`, takes `mass_transfer` with `k_m = u` and
   `c_b = c_in`: the diffusive flux `u (c_in − c)` plus the advective `u c` gives `u c_in`.
 - **Velocity** (`advection_velocity`): a constant vector, a callback `(x, y)` or `(x, y, t)`, a nodal `(N, 2)` array,

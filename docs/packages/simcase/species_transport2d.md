@@ -48,7 +48,7 @@ refused by name: the engine has no axisymmetric form.
 - `temperature`: required by an Arrhenius rate, otherwise reported as unused (`I-UNUSED-PROPERTY`).
 - Boundary maps, each keyed `{boundary: {species: ...}}`; a species–boundary pair is in at most one:
   - `prescribed_concentration`;
-  - `inward_species_flux` (the diffusive flux −n·D∇c, positive inward);
+  - `inward_species_flux` (the diffusive flux n·D∇c with n the outward normal, positive inward);
   - `mass_transfer`, `{mass_transfer_coefficient, bulk_concentration}`: the inward flux k_m (c_b − c).
 
   A boundary no map names has zero diffusive flux (outflow or symmetry; `I-DEFAULT-BOUNDARY`).
