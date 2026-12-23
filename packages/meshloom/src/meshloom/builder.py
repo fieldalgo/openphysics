@@ -214,13 +214,16 @@ def _sphere_frequency_for(radius, h, chord_height):
         n += 1
 
 
+def _facing(x, tris, outward):
+    """The triangles ``tris``, corners ``x`` (m x 3 x 3), with those that face against ``outward`` turned round."""
+    normal = np.cross(x[:, 1] - x[:, 0], x[:, 2] - x[:, 0])
+    keep = (normal * outward).sum(axis=1) > 0
+    return [t if k else (t[0], t[2], t[1]) for t, k in zip(tris, keep.tolist())]
+
+
 def _orient_out(pts, tris, center):
-    out = []
-    for t in tris:
-        x = [np.array(pts.xyz[i]) for i in t]
-        nrm = np.cross(x[1] - x[0], x[2] - x[0])
-        out.append(t if np.dot(nrm, x[0] + x[1] + x[2] - 3 * np.array(center)) > 0 else (t[0], t[2], t[1]))
-    return out
+    x = np.array(pts.xyz)[np.array(tris)]
+    return _facing(x, tris, x.sum(axis=1) - 3 * np.array(center))
 
 
 def _circle(k, half):
@@ -462,8 +465,12 @@ def sphere_patch(center, radius, h=None, *, frequency=None, chord_height=None):
 def _sphere_tris(pts, center, radius, n, tag):
     tris = []
     for a, b, c in _ico_faces():
+        seen = {}  # the face's points by (u, v): six triangles meet at most of them
 
-        def point(u, v, a=a, b=b, c=c):
+        def point(u, v, a=a, b=b, c=c, seen=seen):
+            i = seen.get((u, v))
+            if i is not None:
+                return i
             # barycentric weights n - u - v, u, v on the face's vertices a, b, c
             weights = {}
             for vert, w in ((a, n - u - v), (b, u), (c, v)):
@@ -477,7 +484,8 @@ def _sphere_tris(pts, center, radius, n, tag):
                     for ax in range(3):
                         q[ax] += w * _ICO[vert][ax]
                 return _on_sphere([x / n for x in q], center, radius)
-            return pts.add(key, make)
+            i = seen[u, v] = pts.add(key, make)
+            return i
 
         for u in range(n):
             for v in range(n - u):
@@ -617,15 +625,13 @@ def _torus_surface(center, major, minor, m_u, m_v, pts=None, tag="torus"):
                 tris += [(a, b, hi[i]), (hi[i], b, hi[(i + 1) % m_v])]
             else:
                 tris += [(a, b, hi[(i + 1) % m_v]), (hi[i], a, hi[(i + 1) % m_v])]
-    xyz = np.array(pts.xyz)
-    out = []
-    for tri in tris:
-        x = xyz[list(tri)]
-        mid = x.mean(axis=0)
-        rho = math.hypot(mid[0] - cx, mid[1] - cy)
-        axis_point = np.array([cx + major * (mid[0] - cx) / rho, cy + major * (mid[1] - cy) / rho, cz])
-        nrm = np.cross(x[1] - x[0], x[2] - x[0])
-        out.append(tri if np.dot(nrm, mid - axis_point) > 0 else (tri[0], tri[2], tri[1]))
+    x = np.array(pts.xyz)[np.array(tris)]
+    mid = x.mean(axis=1)
+    from_axis = mid[:, :2] - (cx, cy)
+    circle = np.empty_like(mid)  # the nearest point of the tube's centre circle
+    circle[:, :2] = (cx, cy) + major * from_axis / np.hypot(from_axis[:, 0], from_axis[:, 1])[:, None]
+    circle[:, 2] = cz
+    out = _facing(x, tris, mid - circle)
     ring = np.empty(len(pts.xyz), dtype=np.int64)
     for j, r in enumerate(rings):
         ring[r] = j

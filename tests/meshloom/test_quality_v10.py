@@ -1,7 +1,7 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
 
-"""Mesh quality of ``meshloom.generate3d`` against the frozen baseline: V10.
+"""Mesh quality of ``meshloom.generate3d`` against the frozen baseline: V10, and V8 on C2.
 
 Rows of docs/packages/meshine/validation3d.md, with the constants of its "Frozen
 baseline constants" section (Gmsh 4.15.2 with the Netgen optimizer):
@@ -13,19 +13,22 @@ baseline constants" section (Gmsh 4.15.2 with the Netgen optimizer):
   the tetrahedron count T within [0.75, 1.33] T_B. No input angle of these cases is
   below the exemption limits, so every tetrahedron counts. C4 and C5 come from
   ``meshloom.builder``.
+- V8 on C2 at the same three sizes: the median of edge length over h within +-10% of the
+  baseline median and the 95th percentile at most the baseline's + 0.10.
 
 The finest sizes run with the slow studies. Rows the mesher does not meet yet are not
 here; they are listed on the meshloom page under its limits. The cases and measures are
 in quality_cases.py.
 """
 
+import numpy as np
 import pytest
 
 meshloom = pytest.importorskip("meshloom")
 if not meshloom.kernel_available():
     pytest.skip("meshloom's compiled kernel is not built in this environment", allow_module_level=True)
 
-from quality_cases import dihedral_and_q, generate  # noqa: E402
+from quality_cases import dihedral_and_q, edges, shared  # noqa: E402
 
 # (case, h): (min dihedral gate, mean q floor, T window), from the frozen baseline table
 V10 = {
@@ -45,6 +48,8 @@ V10 = {
     ("C6", 0.12): (15.0, 0.8203, (14852, 26336)),
     ("C6", 0.06): (15.0, 0.8403, (103604, 183723)),
 }
+# V8 on C2: (median window, p95 bound) per size
+V8_C2 = {0.12: ((0.947, 1.158), 1.684), 0.06: ((1.120, 1.369), 1.777), 0.03: ((1.166, 1.425), 1.782)}
 FINEST = {("C2", 0.03), ("C3", 0.2), ("C4", 0.05), ("C5", 0.06), ("C6", 0.06)}
 V10_ROWS = [pytest.param(*k, marks=pytest.mark.slow) if k in FINEST else k for k in V10]
 
@@ -52,7 +57,16 @@ V10_ROWS = [pytest.param(*k, marks=pytest.mark.slow) if k in FINEST else k for k
 @pytest.mark.parametrize("case,h", V10_ROWS)
 def test_v10_quality_against_the_baseline(case, h):
     theta_gate, q_floor, (lo, hi) = V10[(case, h)]
-    theta, q = dihedral_and_q(generate(case, h))
+    theta, q = dihedral_and_q(shared(case, h))
     assert theta.min() >= theta_gate, (case, h, float(theta.min()))
     assert q.mean() >= q_floor, (case, h, float(q.mean()))
     assert lo <= len(q) <= hi, (case, h, len(q))
+
+
+@pytest.mark.parametrize("h", [0.12, 0.06, pytest.param(0.03, marks=pytest.mark.slow)])
+def test_v8_cube_edge_lengths(h):
+    _, length = edges(shared("C2", h))
+    (lo, hi), p95 = V8_C2[h]
+    r = length / h
+    assert lo <= np.median(r) <= hi, (h, float(np.median(r)))
+    assert np.percentile(r, 95) <= p95, (h, float(np.percentile(r, 95)))
