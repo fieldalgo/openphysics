@@ -84,8 +84,8 @@ The entries of the stored stiffness are rounded before the small strains of larg
 thickness/span of about 1e-4 this left residuals above 1e-6, and plates and shells were refused; no wrong value was returned.
 Since 2026-12-23 such a structure is solved again, with the stiffness applied through the strains (displacements → strains →
 forces → nodal forces), as the [static solvers](mindlin_plate.md#solving-and-rounding) do. A foil of 100 mm × 100 mm × 10 µm is
-solved, and so is everything checked down to a thickness/span of 1e-6. Structures that the plain solve accepts keep their answers
-to the last digit. The [buckling solvers](plate_shell_buckling.md) do the same.
+solved, and so is almost everything checked down to a thickness/span of 1e-6. The plain solve's answer is kept, to the last
+digit, when it is accepted and its `rounding_error_estimate` is at most 1e-8, as at ordinary thickness; otherwise the structure is solved again. The [buckling solvers](plate_shell_buckling.md) do the same.
 
 - A block of modes starts from random vectors and is improved by Rayleigh–Ritz steps on itself, on S (K x − λ M x) and on its
   last change, with S the inverse of the stored stiffness.
@@ -98,7 +98,9 @@ to the last digit. The [buckling solvers](plate_shell_buckling.md) do the same.
   found. The difference of the two stiffnesses must be small beside K − μM; it is measured on the modes found and not proven for
   all others. When the count cannot be trusted or does not agree, more modes are computed, up to 256; then the structure is refused.
 - Some structures are still refused. Around a thickness/span of 1e-7 that is common. Above it, it was seen for load factors when the
-  reversed load buckles the structure at a load more than 10⁴ times smaller, as for a twisted strip in shear at 1e-6.
+  reversed load buckles the structure at a load more than 10⁴ times smaller, as for a twisted strip in shear at 1e-6. On a coarse
+  mesh with many modes asked for (6 × 6 cells, six modes) refusals begin at about 3e-4: a tube under internal pressure was refused
+  there and at 5e-4. A refusal names the thickness.
 
 The rows T1 to T4 of the [validation](#validation) are about this.
 
