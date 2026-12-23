@@ -1515,6 +1515,8 @@
     "tests/simcase/test_mechanics_crack3d.py": 460.0,
     "tests/galerkin/test_crosscheck_skfem_structural_connections3d.py": 5.0,
     "tests/galerkin/test_structural_connections3d.py": 548.2,
-    "tests/galerkin/test_structural_connections3d_modes.py": 4.0
+    "tests/galerkin/test_structural_connections3d_modes.py": 4.0,
+    "tests/simcase/test_mechanics_cohesive3d.py": 51.4,
+    "tests/simcase/test_mechanics_cohesive3d_propagation.py": 594.0
   }
 }

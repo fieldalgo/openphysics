@@ -210,7 +210,9 @@ STRUCTURAL = {"triangles", "tetrahedra", "regions", "region_names", "triangle_re
               "release_names", "boundary_names", "refraction_count", "facet_normal_count", "path_offsets",
               # em.electrostatic_actuation2d: which points of its curve are stable and how many motions are not; its mode shapes
               # (per unit mass per depth, a scale without a meaning)
-              "curve_stable", "curve_unstable_modes", "mode_shape"}
+              "curve_stable", "curve_unstable_modes", "mode_shape",
+              "interface_lower_faces", "interface_upper_faces",      # mechanics.cohesive3d: its six-node faces
+              "interface_axes"}                              # and the unit vectors of its local frames
 #: summary maps keyed by names the document chooses (materials, regions, terminals)
 SUMMARY_NAMED = {"materials", "outward_current_per_depth", "outward_current"}
 EXAMPLES = sorted((ROOT / "examples" / "simcase").glob("*.json"))
