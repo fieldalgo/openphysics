@@ -160,6 +160,42 @@ if FULL:
         assert abs(r.load_factor[0] / lowest - 1) <= 1e-2 and r.load_factor[0] < exact
 
 
+def test_the_geometric_stiffness_counts_every_displacement_component():
+    """x.K_sigma.x of a displacement linear in the plane is area N : (grad v)^T (grad v), summed over all components."""
+    turn = np.linalg.qr(np.array([[1.0, 2, 3], [0, 1, 4], [5, 6, 0]]))[0]
+    turn *= np.sign(np.linalg.det(turn))
+    model = pencil.shell_model(planar_shell_mesh(rectangle_mesh(2, 1, 4, 2), orientation=turn), held={"left": "clamped"},
+                               held_vertices=None, isotropic=(1.0, 0.3, 0.1, 5 / 6))
+    n, slope = np.array([[-1.0, 0.3], [0.3, 0.4]]), np.array([[0.2, -0.5], [0.7, 0.1], [0.4, 0.9]])
+    e = np.einsum("tak,kb->tab", model.geo.frame[:, :2], turn[:, :2])                  # facet axes on the sheet's
+    f = np.einsum("tai,ij,tbj->tab", e, n, e)
+    k = pencil.geometric_matrix(model, np.repeat(np.stack([f[:, 0, 0], f[:, 1, 1], f[:, 0, 1]], 1)[:, None], 7, axis=1))
+    for part in ([0], [1], [2], [0, 1, 2]):                                            # in-plane, in-plane, normal, all
+        x = np.zeros((model.geo.n_p2, 6))
+        x[:, :3] = (model.geo.p2_points() @ turn[:, :2]) @ slope[part].T @ turn[:, part].T
+        exact = np.sum(model.geo.area) * np.einsum("ia,ab,ib->", slope[part], n, slope[part])
+        assert x.ravel() @ (k @ x.ravel()) == pytest.approx(exact, rel=1e-11)
+
+
+def test_the_whole_cylinder_on_a_coarse_mesh_needs_the_in_plane_terms():
+    """The mode (1, 3): without the in-plane displacements in K_sigma its factor is 12 % higher."""
+    lowest = axial_factor(0.05, 2.0)[1]
+    r = solve_shell_buckling(whole_cylinder(8, 32), thickness=0.05, held=WHOLE, membrane_force_per_width=AXIAL, **ONE)
+    assert abs(r.load_factor[0] / lowest - 1) <= 5e-2
+
+
+def test_the_prestress_of_an_unsymmetric_laminate_balances_its_load():
+    """N = A e - B k: a free [0/90] strip pulled at its ends bends, and its membrane force is still the load."""
+    mesh = planar_shell_mesh(rectangle_mesh(2, 1, 6, 3))
+    r = solve_laminated_shell_buckling(
+        mesh, layers=cross_ply((0, 90), 0.1), material_axis=(1.0, 0.0, 0.0),
+        line_force_density={"left": (1.0, 0.0, 0.0), "right": (-1.0, 0.0, 0.0)},
+        held={"left": "clamped", "right": ("uy", "uz")}, prestress_held={}, prestress_held_vertices={0: "clamped"})
+    e = r.frame[:, :2, 0]
+    exact = -np.stack([e[:, 0] ** 2, e[:, 1] ** 2, e[:, 0] * e[:, 1]], 1)
+    assert np.max(np.abs(r.membrane_force_per_width - exact)) <= 1e-9
+
+
 def test_functions_agree_and_the_factor_scales_with_the_load():
     h, flat = 0.05, rectangle_mesh(1, 1, 6, 6)
     held = {"left": ("ux", "uy", "uz", "rx"), "right": ("uy", "uz", "rx"), "bottom": ("uz", "ry"), "top": ("uz", "ry")}

@@ -489,7 +489,7 @@ def lowest_load_factors(model, geometric, count):
         good = np.flatnonzero((theta > floor) & (theta > ZERO * abs(theta[0])))
         if len(good) >= count or everything or search >= SEARCH_LIMIT:
             break
-        search *= 4
+        search = min(4 * search, SEARCH_LIMIT)
     if len(good) == 0:
         raise ValueError("no positive load factor: the prestress does not compress any mode"
                          + ("" if everything else f" (none among the {len(theta)} largest |1/load factor|, down to "
