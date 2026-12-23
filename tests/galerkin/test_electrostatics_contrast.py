@@ -208,3 +208,39 @@ def test_the_energy_route_sees_reactions_that_keep_every_balance(kind, fault, mo
         monkeypatch.setattr(Stiffness, "product", wrong)
     with pytest.raises(ValueError, match="energy and charge routes disagree"):
         capacitance_matrix(mesh, **problem, **KINDS[kind])
+
+
+@pytest.mark.parametrize("first,second", [("eps", "eps"), ("eps", "volts"), ("volts", "eps"), ("volts", "volts"),
+                                          ("density", "eps"), ("eps", "density")])
+def test_a_second_derivative_is_refused_by_name_in_jax(first, second):
+    """It came out as zero: the adjoint solve reads the stiffness and the solution as numbers."""
+    jax = pytest.importorskip("jax")
+    jax.config.update("jax_enable_x64", True)
+    mesh, bottom, top = plate("floating block")
+    at = {"eps": 3.0, "volts": 2.0, "density": 1e-11}
+
+    def energy(**live):
+        values = {**at, **live}
+        return solve_electrostatics(mesh, relative_permittivity={"a": 1.0, "b": values["eps"]}, ground=bottom,
+                                    conductors={"top": (top, values["volts"])},
+                                    free_charge_density=values["density"]).stored_energy_per_depth
+    jax.grad(lambda x: energy(**{first: x}))(at[first])
+    with pytest.raises(ValueError, match="second derivatives of an electrostatic or conduction solve"):
+        jax.grad(lambda y: jax.grad(lambda x: energy(**{second: y, first: x}) if first != second else energy(**{first: x}))(
+            y if first == second else at[first]))(at[second])
+
+
+def test_a_second_derivative_of_a_capacitance_is_refused_in_both_libraries():
+    mesh, bottom, top = plate()
+
+    def capacitance(b):
+        return capacitance_matrix(mesh, relative_permittivity={"a": 1.0, "b": b}, conductors={"top": top},
+                                  ground=bottom)[0, 0]
+    jax = pytest.importorskip("jax")
+    jax.config.update("jax_enable_x64", True)
+    with pytest.raises(ValueError, match="second derivatives of an electrostatic"):
+        jax.grad(jax.grad(capacitance))(3.0)
+    torch = pytest.importorskip("torch")
+    b = torch.tensor(3.0, dtype=torch.float64, requires_grad=True)
+    with pytest.raises(RuntimeError, match="second derivatives of an electrostatic"):
+        torch.autograd.grad(capacitance(b), b, create_graph=True)

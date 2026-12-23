@@ -137,6 +137,8 @@ def _live_solve(stiffness, nodes, s, h):
     return _torch_live_solve().apply(_constants(stiffness), nodes, s, h)
 
 
+_SECOND = ("galerkin: second derivatives of an electrostatic or conduction solve are not supported (in PyTorch, "
+           "create_graph=True); its adjoint solve gives first derivatives only")
 _LIVE = {}                  # one function per library for the session: JAX caches what it traces by function identity
 
 
@@ -144,19 +146,31 @@ def _jax_live_solve():
     if "jax" not in _LIVE:
         jax = sys.modules["jax"]
 
-        def host(constants, nodes, g, w):
+        def host(constants, nodes, g, w, *live):
             return _adjoint(_rebuilt(len(g), *constants), np.asarray(nodes), g, w)
+
+        @jax.custom_jvp
+        def first_only(live):
+            return live
+
+        @first_only.defjvp
+        def refuse(primals, tangents):
+            raise ValueError(_SECOND)
 
         @jax.custom_vjp
         def solve(constants, nodes, s, h):
             return jax.numpy.zeros_like(h), s
 
         def backward(kept, cotangents):
-            constants, nodes = kept
+            constants, nodes, live = kept
             shape = jax.ShapeDtypeStruct(cotangents[0].shape, cotangents[0].dtype)
-            return None, None, *jax.pure_callback(host, (shape, shape), constants, nodes, *cotangents,
+            # The stiffness and the solution enter as numbers, so JAX would take the derivative of this pass as zero.
+            # s and h depend on every live input of the solve: a second derivative reaches first_only through them.
+            live, cotangents = first_only((live, cotangents))
+            return None, None, *jax.pure_callback(host, (shape, shape), constants, nodes, *cotangents, *live,
                                                   vmap_method="sequential")
-        solve.defvjp(lambda constants, nodes, s, h: (solve(constants, nodes, s, h), (constants, nodes)), backward)
+        solve.defvjp(lambda constants, nodes, s, h: (solve(constants, nodes, s, h), (constants, nodes, (s, h))),
+                     backward)
         _LIVE["jax"] = solve
     return _LIVE["jax"]
 
@@ -174,8 +188,7 @@ def _torch_live_solve():
             @staticmethod
             def backward(ctx, g, w):
                 if torch.is_grad_enabled():
-                    raise RuntimeError("galerkin: second derivatives (create_graph=True) of a potential solve are not "
-                                       "supported; the adjoint solve gives first derivatives only")
+                    raise RuntimeError(_SECOND)
                 g, w = (v.detach() for v in (g, w))
                 out = _adjoint(_rebuilt(len(g), *ctx.constants), ctx.nodes, g.cpu().numpy(), w.cpu().numpy())
                 return None, None, *(torch.as_tensor(v, device=g.device, dtype=g.dtype) for v in out)
