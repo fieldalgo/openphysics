@@ -23,6 +23,10 @@ CANTILEVER = 1.6808408998270608
 SKFEM = np.array([0.0499875606, 0.2179765607])
 
 
+# the voltage maximum of the column with g = H = 1 mm (B1's scalar equation), volts
+MAXIMUM_G_EQUALS_H = np.sqrt(2*0.24278589510897564*E*(1 - NU)/((1 + NU)*(1 - 2*NU))*1e-6/epsilon_0)
+
+
 def orders(errors):
     e = np.abs(np.asarray(errors))
     return np.log2(e[:-1]/e[1:])
@@ -34,6 +38,7 @@ def beam_ratio(model, reference, inverse_h, level, nu=NU, **options):
     m, conditions = model(h, g, level)
     p = electrostatic_actuation_path_2d(m, youngs_modulus=E, poisson_ratio=nu,
                                         maximum_travel=0.42 if reference == CLAMPED else 0.46, **conditions, **options)
+    assert p.stability_limit_index == p.pull_in_index        # a beam loses its stability at the voltage maximum
     beta = p.pull_in_electric_potential**2*epsilon_0/(2*E/(1 - nu**2)*h**3/12*g**3)
     return np.sqrt(beta/reference) - 1, p
 
@@ -44,6 +49,7 @@ def column_equation(x, r):
     return (1 - x)**2*F*(F*F - 1)/2
 
 
+@pytest.mark.filterwarnings("ignore:the solid loses its stability")
 @pytest.mark.parametrize("r", [0.01, 0.1, 1.0])
 def test_b1_column_is_exact_through_pull_in(r):
     g = 1e-3
@@ -56,6 +62,7 @@ def test_b1_column_is_exact_through_pull_in(r):
     best = minimize_scalar(lambda x: -column_equation(x, r), bounds=(0.05, 0.95), method="bounded",
                            options=dict(xatol=1e-12))
     i = p.pull_in_index
+    assert (p.stability_limit_index == i) == (r < 1)          # g = H ripples first
     errors = (np.max(np.abs(p.electric_potential[1:]/volts[1:] - 1)), np.max(np.abs(p.charge_per_depth[1:]/charge[1:] - 1)),
               p.pull_in_electric_potential/np.sqrt(-best.fun*2*M*g*g/epsilon_0) - 1, x[i] - best.x)
     print("B1", r, errors, x[i])
@@ -91,12 +98,15 @@ def check_b3(level):
 
 
 def test_b3_cantilever_with_its_tip_field():
-    check_b3(1)
+    ratio, _p = beam_ratio(cantilever, CANTILEVER, 40, 1)        # the three ratios are the slow test below
+    print("B3 h/L = 1/40", ratio)
+    assert abs(ratio) <= 0.02
 
 
 @pytest.mark.slow
-def test_b3_cantilever_with_its_tip_field_fine():
-    check_b3(2)
+@pytest.mark.parametrize("level", [1, 2])
+def test_b3_cantilever_with_its_tip_field_fine(level):
+    check_b3(level)
 
 
 def small_model(**options):
@@ -162,7 +172,7 @@ def test_b5_pull_in_is_the_zero_of_the_stiffness():
     model = small_model()
     states, i, _reason, _ = actuation._trace(model, stop_beta=None, stop_travel=0.48, targets=[], step=0.05)
     before = states[i - 1]
-    crossing = actuation._between(model, before, 0.05, lambda s: model.smallest_eigenvalue(s.z, s.beta)[0])
+    crossing = actuation._between(model, before, 0.05, lambda s: model.stability(s.z, s.beta)[1], 1e-12)
     by_eigenvalue = np.sqrt(crossing.beta/epsilon_0*E)*model.L
     print("B5", volts[1]/volts[0] - 1, by_eigenvalue/volts[0] - 1)
     assert abs(volts[1]/volts[0] - 1) <= 1e-8 and abs(by_eigenvalue/volts[0] - 1) <= 1e-6
@@ -210,18 +220,99 @@ def test_b8_voltages_around_pull_in():
     assert caught.value.path.pull_in_electric_potential == pytest.approx(limit, rel=1e-9)
 
 
-def test_unstable_states_before_the_maximum_are_refused():
-    """A soft layer as thick as the gap ripples before the voltage has its maximum: the curve says so, and a voltage
-    there is refused. Found while B1 was being tested; not a registered gate."""
-    m, conditions = column(1e-3, 1e-3, width=4e-3, n=8)
-    material = dict(youngs_modulus=E, poisson_ratio=NU, **conditions)
-    p = electrostatic_actuation_path_2d(m, maximum_travel=0.45, **material)
-    first = int(np.argmin(p.stable))
-    print("ripples from travel", p.travel[first], "V/V_max", p.electric_potential[first]/p.pull_in_electric_potential)
-    assert first < p.pull_in_index and 0.2 < p.travel[first] < 0.3
-    with pytest.raises(PullInError, match="not stable at a fixed voltage"):
-        solve_electrostatic_actuation_2d(m, electric_potential=0.97*p.pull_in_electric_potential, **material)
-    assert np.all(solve_electrostatic_actuation_2d(m, electric_potential=0.5*p.pull_in_electric_potential, **material).stable)
+def negative_modes(path, model):
+    """The number of negative eigenvalues of the solid's tangent at every state, by dense algebra from the public
+    result alone: the potential is solved again on the deformed gap, everything but the solid condensed."""
+    n, out = model.n, []
+    potential = np.flatnonzero((model.free >= 2*n) & (model.free < 3*n))
+    for volts, u in zip(path.electric_potential, path.displacement):
+        z = model.start.copy()
+        z[:n], z[n:2*n] = u[:, 0]/model.L, u[:, 1]/model.L
+        beta = epsilon_0/model.E*(volts/model.L)**2
+        K = model.tangent(z, beta)[0].toarray()
+        z[model.free[potential]] -= np.linalg.solve(K[np.ix_(potential, potential)],
+                                                    model.residual(z, beta)[model.free[potential]])
+        K = model.tangent(z, beta)[0].toarray()
+        s = model.solid_free
+        g = np.setdiff1d(np.arange(len(K)), s)
+        S = K[np.ix_(s, s)] - K[np.ix_(s, g)] @ np.linalg.solve(K[np.ix_(g, g)], K[np.ix_(g, s)])
+        assert np.max(np.abs(S - S.T)) <= 1e-9*np.max(np.abs(S))
+        out.append(int(np.sum(np.linalg.eigvalsh((S + S.T)/2) < 0)))
+    return np.array(out)
+
+
+def ripple_model(r, cells, width):
+    """A soft layer over a gap, g/H = r: with r = 1 its surface ripples before the voltage has its maximum."""
+    m, conditions = column(1e-3/r, 1e-3, width=width*1e-3, n=cells)
+    model = actuation._Model(m, youngs_modulus=E, poisson_ratio=NU, relative_permittivity=1.0, solid_region="solid",
+                             gap_region="gap", mesh_stiffness="area", **conditions)
+    return m, dict(youngs_modulus=E, poisson_ratio=NU, **conditions), model
+
+
+@pytest.mark.filterwarnings("ignore:the solid loses its stability")
+@pytest.mark.parametrize("r, cells, width", [
+    (1.0, 8, 4), (1.0, 4, 1), (0.5, 4, 2), (0.1, 4, 2), pytest.param(1.0, 12, 6, marks=pytest.mark.slow),
+    pytest.param(0.5, 8, 4, marks=pytest.mark.slow)])
+def test_stability_is_the_absence_of_negative_modes(r, cells, width):
+    """Regression (independent review): with many ripples the negative eigenvalues move away from zero, and looking at
+    the three nearest zero called such states stable."""
+    m, material, model = ripple_model(r, cells, width)
+    p = electrostatic_actuation_path_2d(m, maximum_travel=0.5, **material)
+    count = negative_modes(p, model)
+    print("modes", r, cells, width, count.tolist(), p.stable.astype(int).tolist())
+    located = {p.pull_in_index, getattr(p, "stability_limit_index", p.pull_in_index)}      # an eigenvalue is zero there
+    for k in range(len(count)):
+        if k not in located:
+            assert p.stable[k] == (count[k] == 0)
+
+
+def test_negative_modes_are_also_counted_inside_the_solid():
+    """A strongly compressed St. Venant-Kirchhoff solid is unstable inside, whatever its surface does: the two parts of
+    the count (interior and surface) against all eigenvalues of the condensed tangent."""
+    m, _material, model = ripple_model(1.0, 4, 2)
+    n, seen = model.n, set()
+    solid = np.unique(model.solid.cells)
+    y = model.points[solid, 1] - model.points[solid, 1].max()
+    for squeeze in (0.0, 0.2, 0.45, 0.6):
+        z = model.start.copy()
+        z[solid + n] = -squeeze*y*(1 + 0.05*np.sin(7*model.points[solid, 0]))
+        z[np.setdiff1d(np.arange(2*n), model.solid.dofs)] = 0.0
+        K = model.tangent(z, 0.0)[0].toarray()                    # no voltage: the solid alone
+        s = model.solid_free
+        values = np.linalg.eigvalsh(K[np.ix_(s, s)])
+        count = model.stability(z, 0.0)[0]
+        interior = np.linalg.eigvalsh(K[np.ix_(model.solid_inside, model.solid_inside)])
+        seen.add(bool(interior[0] < 0))
+        assert count == int(np.sum(values < 0))
+    assert seen == {True, False}
+
+
+SLOW = pytest.mark.slow
+
+
+@pytest.mark.parametrize("cells, width, fraction", [
+    (8, 4, 0.97), (12, 6, 0.999), pytest.param(8, 4, 0.94, marks=SLOW), pytest.param(8, 4, 0.999, marks=SLOW),
+    pytest.param(12, 6, 0.94, marks=SLOW), pytest.param(12, 6, 0.97, marks=SLOW)])
+def test_unstable_states_before_the_maximum_are_refused(cells, width, fraction):
+    m, material, _model = ripple_model(1.0, cells, width)
+    with pytest.raises(PullInError, match="stab"):
+        solve_electrostatic_actuation_2d(m, electric_potential=fraction*MAXIMUM_G_EQUALS_H, **material)
+
+
+def test_the_stability_limit_is_reported_below_the_voltage_maximum():
+    m, material, model = ripple_model(1.0, 8, 4)
+    with pytest.warns(RuntimeWarning, match="loses its stability .* below the voltage maximum"):
+        p = electrostatic_actuation_path_2d(m, maximum_travel=0.45, **material)
+    limit, top = p.stability_limit_electric_potential, p.pull_in_electric_potential
+    k = p.stability_limit_index
+    print("stability limit", limit/top, "travel", p.travel[k], p.unstable_modes.tolist())
+    assert top == pytest.approx(MAXIMUM_G_EQUALS_H, rel=1e-9) and 0.88 < limit/top < 0.94
+    assert np.all(p.stable[:k]) and not np.any(p.stable[k:]) and np.all(p.unstable_modes[k + 1:] > 0)
+    assert abs(p.stiffness_eigenvalue[k]) <= 1e-4 and p.stiffness_eigenvalue[k + 1] < 0
+    near = solve_electrostatic_actuation_2d(m, electric_potential=limit*(1 - 1e-5), **material)
+    assert np.all(near.stable)
+    with pytest.raises(PullInError, match="above the stability limit"):
+        solve_electrostatic_actuation_2d(m, electric_potential=limit*(1 + 1e-5), **material)
 
 
 def test_b8_unconverged_states_are_never_returned(monkeypatch):

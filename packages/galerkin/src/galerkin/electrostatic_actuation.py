@@ -17,13 +17,16 @@ the exact tangent. The force on the solid is therefore the exact derivative of t
 the gap's interior nodes included; it is not the sum of the nodal forces of one element layer.
 
 The curve starts at V = 0 and is followed by pseudo-arc-length steps in (surface displacement / gap, V^2). Pull-in is
-the first maximum of V on it, located by root finding on the slope along the arc. States asked for by voltage are found
-on the curve before that maximum, never by a jump. A state is returned only when Newton's method converged to it.
+the first maximum of V on it, located by root finding on the slope along the arc. Stability is decided at every state by
+counting the negative eigenvalues of the condensed stiffness, and the state where it is first lost is located too.
+States asked for by voltage are found on the curve before both, never by a jump. A state is returned only when Newton's method
+converged to it.
 
 Internally all lengths are divided by one length of the mesh, stresses by Young's modulus and potentials by V, so the
 result does not depend on the units of the model. NumPy and SciPy only. The contract is
 docs/packages/galerkin/electrostatic_actuation.md.
 """
+import warnings
 from collections.abc import Mapping
 from dataclasses import dataclass
 from types import MappingProxyType
@@ -32,7 +35,7 @@ import numpy as np
 import scipy.sparse as sp
 from scipy.constants import epsilon_0
 from scipy.optimize import brentq
-from scipy.sparse.linalg import LinearOperator, eigsh, splu
+from scipy.sparse.linalg import splu
 
 from . import _p2_geometry as _p2
 from ._public import ResultSurface, refuse_text
@@ -48,6 +51,7 @@ _NEWTON_STEP = 1e-7                 # the last Newton step, relative: its error 
 _NEWTON_MAX = 12
 _STEP_MAX = 0.05                    # the largest arc step (surface displacement / gap)
 _STEP_MIN = 1e-5
+_LIMIT_WIDTH = 1e-6                 # how closely the loss of stability is located along the curve (travel)
 _STATES_MAX = 2000                  # a curve that has not reached an end by then is reported as failed
 _RULE = triangle_symmetric_rule(6)
 
@@ -61,9 +65,9 @@ class ActuationConvergenceError(RuntimeError):
 
 
 class PullInError(ValueError):
-    """No stable equilibrium at a requested voltage. It is above the pull-in voltage (``path`` holds the curve up to
-    pull-in, its state ``path.pull_in_index``), or the state there has lost its stability to another mode before
-    the voltage has a maximum (``path`` holds the requested states and ``path.pull_in_index`` is None)."""
+    """No stable equilibrium at a requested voltage: it is above the voltage maximum of the curve (pull-in), or above
+    the lower voltage at which another mode loses its stiffness. ``path`` holds the curve, with ``pull_in_index`` and
+    ``stability_limit_index``."""
 
     def __init__(self, message, path=None):
         super().__init__(message)
@@ -78,9 +82,13 @@ class ElectrostaticActuation2DResult(ResultSurface):
     electric_potential (S,) V: the solid's voltage against the ground (>= 0); displacement (S, N + E, 2) m, in the solid
     the motion of the material and in the gap that of the mesh; charge_per_depth (S,) C/m on the solid; travel (S,):
     the largest displacement of the solid's surface over ``gap`` (m), the smallest initial distance between it and the
-    ground; stable (S,) bool: at a fixed voltage; stiffness_eigenvalue (S,): the eigenvalue nearest zero of the solid's
-    tangent stiffness over Young's modulus, zero at pull-in; pull_in_index: the index of the pull-in state, or None when
-    the curve has no maximum up to its end."""
+    ground; unstable_modes (S,) int: the number of negative eigenvalues of the solid's tangent stiffness at a fixed
+    voltage, with the field and the gap condensed; stable (S,) bool: whether there is none (false also at the pull-in
+    and stability-limit states); stiffness_eigenvalue (S,): the smallest eigenvalue of that stiffness condensed onto the
+    solid's surface, over Young's modulus; pull_in_index: the index of the voltage maximum, or None when the curve has
+    none up to its end; stability_limit_index: the index of the last state before stability is first lost, or None. The
+    two are the same state unless another mode, such as surface ripples, gives way before the voltage has its maximum:
+    the stability limit is then the usable limit, and it is the lower of the two voltages."""
     mesh: Mesh
     edges: np.ndarray
     electric_potential: np.ndarray
@@ -88,17 +96,25 @@ class ElectrostaticActuation2DResult(ResultSurface):
     charge_per_depth: np.ndarray
     travel: np.ndarray
     gap: float
+    unstable_modes: np.ndarray
     stable: np.ndarray
     stiffness_eigenvalue: np.ndarray
     pull_in_index: object
+    stability_limit_index: object
 
     PER_DEPTH_KIND = "charges"
     UNITS = MappingProxyType({"electric_potential": "V", "displacement": "m", "charge_per_depth": "C/m", "gap": "m"})
 
     @property
     def pull_in_electric_potential(self):
-        """The pull-in voltage (V), or None."""
+        """The maximum of the voltage on the curve (V), or None."""
         return None if self.pull_in_index is None else float(self.electric_potential[self.pull_in_index])
+
+    @property
+    def stability_limit_electric_potential(self):
+        """The voltage at which the solid first loses its stability (V), at most the pull-in voltage; or None."""
+        return (None if self.stability_limit_index is None
+                else float(self.electric_potential[self.stability_limit_index]))
 
 
 # ============================================================================= element energies
@@ -261,6 +277,9 @@ class _Model:
         self.free = np.flatnonzero(free)
         self.solid_free = np.flatnonzero(np.isin(self.free, np.concatenate([solid_dofs, solid_dofs + n])))
         self.start = start
+        on_surface = np.isin(self.free, np.concatenate([surface, surface + n]))
+        self.surface_free, self.surface_other = np.flatnonzero(on_surface), np.flatnonzero(~on_surface)
+        self.solid_inside = np.setdiff1d(self.solid_free, self.surface_free)
 
         # the extension: K over the gap, its rows kept only where the gap's nodes are free to move
         if mesh_stiffness not in ("area", "uniform"):
@@ -461,21 +480,28 @@ class _Model:
         A = sp.bmat([[K, sp.csr_matrix((d*self.beta_scale)[:, None])], [row, np.array([[tangent_b]])]], format="csc")
         return splu(A)
 
-    def smallest_eigenvalue(self, z, beta):
-        """The eigenvalue nearest zero of the solid's tangent, with the gap and the potential condensed, and whether
-        none of the three nearest zero is negative."""
-        K, _ = self.tangent(z, beta)
-        lu = self.factor(K)
-        m = len(self.solid_free)
+    def stability(self, z, beta):
+        """(number of negative eigenvalues of the solid's tangent with the gap and the potential condensed, smallest
+        eigenvalue of its surface stiffness).
 
-        def apply(b):
-            rhs = np.zeros(len(self.free))
-            rhs[self.solid_free] = np.ravel(b)
-            return lu.solve(rhs)[self.solid_free]
-        k = min(3, m - 1)
-        values = 1.0/eigsh(LinearOperator((m, m), matvec=apply, dtype=float), k=k, which="LM",
-                           v0=np.ones(m)/np.sqrt(m), return_eigenvectors=False)
-        return float(values[np.argmin(np.abs(values))]), bool(np.all(values > 0))
+        Everything but the surface is eliminated; by Sylvester's law of inertia the count is that of the solid's
+        interior block plus that of the dense surface stiffness, whose eigenvalues are all computed. No iteration."""
+        K = self.tangent(z, beta)[0].tocsc()
+        inside = self.solid_inside
+        interior = 0
+        if len(inside):
+            # L D L^T of the symmetric interior block: with every pivot on the diagonal, D is the diagonal of U
+            lu = splu(K[inside][:, inside], permc_spec="MMD_AT_PLUS_A", diag_pivot_thresh=0.0,
+                      options=dict(SymmetricMode=True))
+            pivots = lu.U.diagonal()
+            if not np.array_equal(lu.perm_r, lu.perm_c) or not np.all(np.isfinite(pivots)) or np.any(pivots == 0):
+                raise ActuationConvergenceError("the stability of a state could not be decided: the solid's interior "
+                                                "stiffness has no symmetric factorization")
+            interior = int(np.sum(pivots < 0))
+        on, off = self.surface_free, self.surface_other
+        S = K[on][:, on].toarray() - K[on][:, off] @ self.factor(K[off][:, off]).solve(K[off][:, on].toarray())
+        values = np.linalg.eigvalsh(0.5*(S + S.T))
+        return interior + int(np.sum(values < 0)), float(values[0])
 
 
 # ============================================================================= the curve
@@ -568,6 +594,8 @@ def _trace(model, *, stop_beta, stop_travel, targets, step):
             states.append(fold)
             pull_in = len(states) - 1
         if targets and not waiting:
+            if fold is None:
+                states.append(new)                              # the curve then covers every requested voltage
             return states, pull_in, "targets", found
         if targets and pull_in is not None:
             return states, pull_in, "pull-in", found
@@ -591,23 +619,65 @@ def _between_beta(model, state, ds, upper, target):
                     if s is not upper else 0.0) if target < upper.beta else upper
 
 
-def _result(model, states, pull_in):
+def _assess(model, states, pull_in):
+    """(states, checks, pull-in index, stability-limit index): the check of every state, with the state where stability
+    is first lost before pull-in located on the curve and put into it."""
+    checks = [model.stability(s.z, s.beta) for s in states]
+    before = len(states) if pull_in is None else pull_in
+    lost = next((k for k in range(before) if checks[k][0] > 0), None)
+    if lost is None:
+        return states, checks, pull_in, pull_in
+    if lost == 0:
+        return states, checks, pull_in, 0
+    here, there = states[lost - 1], states[lost]
+    low, high = 0.0, float(np.sum(model.metric*here.tz*(there.z - here.z)[model.free])
+                           + here.tb*(there.beta - here.beta)/model.beta_scale)
+    # The state itself sits where the equations are singular, so the last stable one within 1e-6 of it is kept. The
+    # secant of the smallest eigenvalue narrows the bracket, bisection of the count guards it.
+    limit, f_low, f_high = here, checks[lost - 1][1], checks[lost][1]
+    for turn in range(60):
+        if high - low <= _LIMIT_WIDTH:
+            break
+        s = 0.5*(low + high)
+        if turn % 3 and f_low > 0 > f_high:
+            s = low + (high - low)*f_low/(f_low - f_high) + (0.4 if turn % 3 == 1 else -0.4)*_LIMIT_WIDTH
+            s = min(max(s, low + 0.1*_LIMIT_WIDTH), high - 0.1*_LIMIT_WIDTH)
+        middle = _advance(model, here, s)
+        if middle is None:
+            raise ActuationConvergenceError("Newton's method failed while the stability limit was located")
+        count, value = model.stability(middle.z, middle.beta)
+        if count > 0:
+            high, f_high = s, value
+        else:
+            low, f_low, limit = s, value, middle
+    states = states[:lost] + [limit] + states[lost:]
+    checks = checks[:lost] + [model.stability(limit.z, limit.beta)] + checks[lost:]
+    return states, checks, None if pull_in is None else pull_in + 1, lost
+
+
+def _result(model, states, pull_in, limit, checks):
     n = model.n
     beta = np.array([max(s.beta, 0.0) for s in states])
     volts = np.sqrt(beta/epsilon_0*model.E)*model.L
-    eigen, stable = [], []
-    for k, s in enumerate(states):
-        value, positive = model.smallest_eigenvalue(s.z, s.beta)
-        eigen.append(value)
-        stable.append(positive and k != pull_in)
+    modes = np.array([c[0] for c in checks], dtype=int)
+    stable = modes == 0
+    for k in (pull_in, limit):
+        if k is not None:
+            stable[k] = False
     charge = np.array([2.0*model.energy(s.z)[1] for s in states])*epsilon_0*volts
     return ElectrostaticActuation2DResult(
         mesh=model.mesh, edges=readonly_copy(model.space.edges), electric_potential=readonly_copy(volts),
         displacement=readonly_copy(np.stack([np.stack([s.z[:n], s.z[n:2*n]], axis=1) for s in states])*model.L),
         charge_per_depth=readonly_copy(charge),
         travel=readonly_copy(np.array([np.max(model.travel_of(s.z)) for s in states])), gap=model.gap*model.L,
-        stable=readonly_copy(np.array(stable)), stiffness_eigenvalue=readonly_copy(np.array(eigen)),
-        pull_in_index=pull_in)
+        unstable_modes=readonly_copy(modes), stable=readonly_copy(stable),
+        stiffness_eigenvalue=readonly_copy(np.array([c[1] for c in checks])), pull_in_index=pull_in,
+        stability_limit_index=limit)
+
+
+def _path(model, states, pull_in):
+    states, checks, pull_in, limit = _assess(model, states, pull_in)
+    return _result(model, states, pull_in, limit, checks)
 
 
 def _step(value):
@@ -632,9 +702,9 @@ def solve_electrostatic_actuation_2d(mesh, *, youngs_modulus, poisson_ratio, gro
     walls stay in place. mesh_stiffness: "area" or "uniform", the element stiffness of the gap's extension.
     arc_step: the largest step along the curve, in units of the gap.
 
-    Returns an ElectrostaticActuation2DResult with one state per voltage. PullInError when a voltage is above the first
-    maximum of the curve or its state is not stable; ActuationConvergenceError when the curve cannot be continued that
-    far."""
+    Returns an ElectrostaticActuation2DResult with one stable state per voltage. PullInError when a voltage is above the
+    first maximum of the curve or above the voltage where stability is lost before it; ActuationConvergenceError when
+    the curve cannot be continued that far."""
     refuse_text("electric_potential", electric_potential)
     volts = np.atleast_1d(np.asarray(electric_potential, dtype=float))
     if (volts.ndim != 1 or not len(volts) or not np.all(np.isfinite(volts)) or volts[0] < 0
@@ -647,23 +717,25 @@ def solve_electrostatic_actuation_2d(mesh, *, youngs_modulus, poisson_ratio, gro
     targets = epsilon_0/model.E*(volts/model.L)**2
     states, pull_in, reason, found = _trace(model, stop_beta=None, stop_travel=None, targets=targets.tolist(),
                                             step=_step(arc_step))
-    if reason == "pull-in":
-        path = _result(model, states, pull_in)
-        raise PullInError(f"electric_potential {volts[len(found)]:.6g} V is above the pull-in voltage "
-                          f"{path.pull_in_electric_potential:.6g} V: no equilibrium exists on this curve", path)
-    if reason == "failed":
-        last = np.sqrt(states[-1].beta*model.E/epsilon_0)*model.L
-        raise ActuationConvergenceError(f"the curve stopped at {last:.6g} V, "
-                                        f"before electric_potential {volts[len(found)]:.6g} V (an element of the gap "
-                                        "folds, or Newton's method fails at the smallest step)",
-                                        _result(model, states, pull_in))
-    result = _result(model, found, None)
-    if not np.all(result.stable):
-        k = int(np.argmin(result.stable))
-        raise PullInError(f"the equilibrium at electric_potential {volts[k]:.6g} V is not stable at a fixed voltage, "
-                          "although the voltage has no maximum before it: another mode than the one the curve follows "
-                          "has lost its stiffness (path.stable, path.stiffness_eigenvalue)", result)
-    return result
+    path = _path(model, states, pull_in)
+    limit = path.stability_limit_electric_potential
+    checks = [model.stability(s.z, s.beta) for s in found]
+    # the first requested voltage without a stable state: past the loss of stability, or not reached at all
+    refused = next((k for k in range(len(volts)) if k >= len(found) or checks[k][0] > 0
+                    or (limit is not None and volts[k] >= limit)), None)
+    if refused is None:
+        return _result(model, found, None, None, checks)
+    if limit is not None and volts[refused] >= limit or refused < len(found):
+        if path.stability_limit_index == path.pull_in_index and limit is not None:
+            raise PullInError(f"electric_potential {volts[refused]:.6g} V is above the pull-in voltage {limit:.6g} V: "
+                              "no equilibrium exists on this curve", path)
+        below = "" if limit is None else f" of {limit:.6g} V, although the voltage has no maximum there"
+        raise PullInError(f"electric_potential {volts[refused]:.6g} V is above the stability limit{below}: another "
+                          "mode than the one the curve follows, such as surface ripples, has lost its stiffness", path)
+    last = np.sqrt(states[-1].beta*model.E/epsilon_0)*model.L
+    raise ActuationConvergenceError(f"the curve stopped at {last:.6g} V, before electric_potential "
+                                    f"{volts[refused]:.6g} V (an element of the gap folds, or Newton's method fails at "
+                                    "the smallest step)", path)
 
 
 def electrostatic_actuation_path_2d(mesh, *, youngs_modulus, poisson_ratio, ground, prescribed_displacement,
@@ -678,8 +750,9 @@ def electrostatic_actuation_path_2d(mesh, *, youngs_modulus, poisson_ratio, grou
 
     Returns an ElectrostaticActuation2DResult whose states follow the curve; the pull-in state is one of them
     (``pull_in_index``), and those after it are unstable at a fixed voltage. ``pull_in_index`` is None when V has no
-    maximum up to the end of the curve: that says nothing about what lies beyond. ``stable`` can turn false before
-    pull-in when the solid is thick and soft (surface ripples); the physical limit is then that state.
+    maximum up to the end of the curve: that says nothing about what lies beyond. The last state before stability is
+    first lost is also one of them (``stability_limit_index``). For a thick, soft solid it comes before pull-in (surface
+    ripples): a RuntimeWarning says so, and ``stability_limit_electric_potential`` is then the usable limit.
     ActuationConvergenceError when the curve cannot be continued to an end, with the converged part in ``path``."""
     if isinstance(maximum_travel, bool) or not 0.0 < maximum_travel < 1.0:
         raise ValueError("maximum_travel must lie in (0, 1)")
@@ -692,7 +765,13 @@ def electrostatic_actuation_path_2d(mesh, *, youngs_modulus, poisson_ratio, grou
         stop = epsilon_0/model.E*(_positive(electric_potential, "electric_potential")/model.L)**2
     states, pull_in, reason, _ = _trace(model, stop_beta=stop, stop_travel=float(maximum_travel), targets=[],
                                         step=_step(arc_step))
-    result = _result(model, states, pull_in)
+    result = _path(model, states, pull_in)
+    if result.stability_limit_index != result.pull_in_index:
+        limit, top = result.stability_limit_electric_potential, result.pull_in_electric_potential
+        where = "before the voltage has a maximum" if top is None else f"below the voltage maximum {top:.6g} V"
+        warnings.warn(f"the solid loses its stability at {limit:.6g} V, {where}: "
+                      "use stability_limit_electric_potential as the limit, not the pull-in voltage",
+                      RuntimeWarning, stacklevel=2)
     if reason == "failed":
         raise ActuationConvergenceError(f"the curve stopped at travel {result.travel[-1]:.4g} (an element of the gap "
                                         "folds, or Newton's method fails at the smallest step)", result)
