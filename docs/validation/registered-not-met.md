@@ -803,6 +803,10 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** not documented
   - **Next action:** not documented
   - **Impact:** Three-dimensional small-strain elasticity: not established: "the preregistered weak-scaling criterion, at most 1.6 from 16^3 to 48^3, is **not met**"
+- **Item** ([Rounding in slender bodies](../packages/galerkin/elasticity3d.md#rounding-in-slender-bodies)): Linear tetrahedra were never refused. The criterion that nothing up to 3000 is refused is **registered, not met** at a Poisson ratio of 0.49 (it holds up to 0.45), and the criterion that metres and millimetres are decided alike is **registered, not met** beyond the lengths of the table. An earlier version of this page gave 5000 as the reliable length; that was wrong: at 5000, 54 of 192 solves on second-order cells were refused, and the accepted ones were up to 6.0e-5 off.
+  - **Cause:** "Where the correction settles depends on the factor, hence on the unit and the processor, and on the Poisson ratio."
+  - **Next action:** not documented
+  - **Impact:** Three-dimensional small-strain elasticity: not established: "nothing up to 3000 is refused"
 
 ### [elasticity_p2.md](../packages/galerkin/elasticity_p2.md)
 
@@ -1247,6 +1251,10 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "so the fine mesh is more distorted"
   - **Next action:** not documented
   - **Impact:** Hexahedral meshes: heat, elasticity, thermal stress and frequencies: not established: "1.86, 0.86 (**the stress order is registered, not met**)"
+- **Item** ([Limits](../packages/galerkin/hexahedra.md#limits)): - The rounding of static solves is corrected, reported and refused as for tetrahedra ([rounding in slender bodies](../packages/galerkin/elasticity3d.md#rounding-in-slender-bodies)): bars 3000 times as long as thick keep the ratio to beam theory they have at 1000 within 5e-5 (Poisson ratio 0). Double precision ends at a length that depends on the cells, the supports, the unit, the processor and the Poisson ratio. In one sample of random lengths with six OpenBLAS kernels ([a second one](../packages/galerkin/elasticity3d.md#rounding-in-slender-bodies) has shorter ones) the shortest bar of 27-node cells refused was 4187 times as long as thick at a Poisson ratio of 0 to 0.45 and 2787 at 0.49; of 8-node cells, 8878 at 0, 7474 at 0.3, 5966 at 0.45 and 3995 at 0.49. For 27-node cells at 0.49 the criterion that nothing up to 3000 is refused is **registered, not met**, and beyond these lengths so is the criterion that metres and millimetres are decided alike. Accepted answers were up to 6.6e-5 off.
+  - **Cause:** "Double precision ends at a length that depends on the cells, the supports, the unit, the processor and the Poisson ratio."
+  - **Next action:** not documented
+  - **Impact:** Hexahedral meshes: heat, elasticity, thermal stress and frequencies: not established: "nothing up to 3000 is refused"
 
 ### [homogenization.md](../packages/galerkin/homogenization.md)
 

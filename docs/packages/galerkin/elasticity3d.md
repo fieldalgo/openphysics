@@ -258,6 +258,56 @@ over the solve's right-hand sides, and whether a factorization solved the system
 whose supports reach far, or the fallback after an iteration that was not accepted). It only reports:
 every other field is the same, bit for bit.
 
+### Rounding in slender bodies
+
+In a body much longer than it is thick, the assembled stiffness carries rounding that its own residual does not
+show: the solution can be wrong while the residual is small. A factored solve therefore computes the forces of the
+element stresses, from displacements relative to each element's first node, and solves once more with what is out
+of balance. The size of that correction measures the error. Up to 1e-8 of the largest displacement and 1e-6 of the
+largest strain among similar elements (one region, one connected body, sizes within a factor of two) linear tetrahedra keep the first
+answer to the bit. Above, the correction is applied and repeated, at most 30 times. A solve with more than 1e-4 of the
+displacement or 1e-2 of the strain still to correct is refused: "rounding leaves the displacement unresolved".
+
+Each result has `relative_rounding_estimate` and `relative_strain_rounding_estimate`, the two sizes of the last
+correction. Where the corrections shrink slowly, those that would follow add up to more than the last one; the estimate is then
+their sum at the ratio of the last two. The check costs one more solve per right-hand side: nothing next to a factorization, but twenty small heat loads
+on one `ThermoelasticOperator3D` of 7200 unknowns took 0.8 s instead of 0.3 s. They are `None` where rounding was not checked: linear tetrahedra and hexahedra solved by the
+iteration, ten-node solves whose `refinement` is `"skipped"`, and solves with JAX or PyTorch values. The strain's is there because the motion of a large body hides the
+error of a small part: with a whisker 1e-4 of the size of the soft block under it, the uncorrected strain of the
+whisker was 6 % wrong with a displacement estimate of 5e-8.
+
+Where the correction settles depends on the factor, hence on the unit and the processor, and on the Poisson ratio.
+Cantilevers and bars held at both ends were solved at random lengths of 1000 to 10,000 thicknesses, in metres and in
+millimetres, with six OpenBLAS kernels. The shortest one refused in this sample and that of a separate review, on ten-node
+tetrahedra or 27-node hexahedra (a shorter one is possible):
+
+| Poisson ratio | 0 | 0.3 | 0.45 | 0.49 |
+|---|---|---|---|---|
+| Length / thickness | 3874 | 3739 | 3181 | 2108 |
+
+Linear tetrahedra were never refused. The criterion that nothing up to 3000 is refused is **registered, not met** at a Poisson
+ratio of 0.49 (it holds up to 0.45), and the criterion that metres and millimetres are decided alike is **registered, not
+met** beyond the lengths of the table. An earlier version of this page gave 5000 as the reliable length; that was wrong: at 5000,
+54 of 192 solves on second-order cells were refused, and the accepted ones were up to 6.0e-5 off.
+
+An accepted answer can be off by a little more than the limit of 1e-4. Of 19,717 accepted here, 199 were more than 2e-7 off, at
+most 9.3e-5 (length/thickness 3579, Poisson ratio 0.49); up to 3000 at most 3.1e-5, and about 1e-8 with a Poisson ratio of
+0.45 or less. The review's 10,822 accepted answers held one that was 1.14e-4 off, with an estimate of 5.7e-5 (length/thickness
+5401, Poisson ratio 0.49). Read the estimate: where the error was above 1e-9 it was at most 1.2 times the estimate but for that
+one answer, where it was 2.0 times. It is not a strict bound.
+
+Bars of 40 cells under their own weight, where solved, against the same mesh solved in 50-digit arithmetic, largest error of the
+displacement over cantilevers and bars held at both ends, in metres and in millimetres, Poisson ratio 0.3, one kernel:
+
+| Length / thickness | Linear tetrahedra, before | after | Ten-node tetrahedra, before | after |
+|---|---|---|---|---|
+| 1000 | 7.2e-7 | 8.3e-9 | 3.0e-6 | 1.8e-13 |
+| 3000 | 5.9e-6 | 5.9e-15 | 8.5e-3 | 1.9e-12 |
+| 5000 | 1.6e-5 | 7.0e-15 | 2.7e-2 | 5.4e-12 |
+| 10000 | 9.0e-5 | 7.7e-15 | 9.6e-2 held at both ends; the cantilever meaningless | 7.3e-12; the cantilever is refused |
+
+At other lengths and Poisson ratios and with other kernels more can be left, as above. This is rounding only. Linear tetrahedra still lock in bending, and the correction does not change that.
+
 ### Without a factorization (`direct_fallback=False`)
 
 `solve_elasticity_3d` and `solve_thermoelasticity_3d` take `direct_fallback`, `True` by default: the
