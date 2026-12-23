@@ -127,6 +127,8 @@ def _damping(omega, ratio, alpha, beta):
             raise ValueError("modal_damping_ratio must be a scalar or one value per mode")
         if not np.all(np.isfinite(values) & (values > 0)):
             raise ValueError("modal_damping_ratio must be finite and positive")
+        if np.any(values >= 1):
+            raise ValueError("modal_damping_ratio is a fraction of critical damping below 1; write 2 % as 0.02")
         return values
     alpha = optional_nonnegative_scalar(alpha, "mass_proportional_damping_coefficient")
     beta = optional_nonnegative_scalar(beta, "stiffness_proportional_damping_coefficient")
