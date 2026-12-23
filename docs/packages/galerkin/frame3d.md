@@ -289,6 +289,26 @@ A step that cannot be completed raises **`FrameNonlinearError`**. Its message sa
     For the first step, the previous one is the linear increment K₀⁻¹ q. Such a step may have jumped to another
     branch.
   - A step also warns when the critical-point indicators changed since the previous one.
+  - **Every step is checked for a jump.** Neither rule above sees a snap-through that lands on a branch which is
+    stable again: the two-bar truss loaded to 3 P_max in one step lands on the inverted branch (uy −0.236 for a
+    rise of 0.1), and Williams' toggle loaded to 1.1 P_max in 10 equal steps snaps to uy −0.512, both silently
+    before this check. The step is solved again from its start to its middle load (state m), and it is accepted
+    when m lies within 0.3 of the chord's length from the chord's middle and the secant rate ‖Δu‖/|Δλ| is at most
+    1.5 times the larger tangent rate ‖K⁻¹q‖ at the step's two ends. On a branch u(λ) the first measure tends to 0
+    as the step shrinks and stays at most 0.21 on the approach to a limit point (u ∝ √(λ* − λ)); the second is at
+    most 1 wherever ‖du/dλ‖ is monotone in the step. A jump keeps m on one side of it (about 0.5), and the secant
+    rate of the piece that holds it doubles with each halving. A step that fails either test is repeated in two
+    halves, each tested the same way, up to 12 halvings. The step warns ("the path jumped") when a piece still
+    fails then, when a half step does not converge, or when the two halves end elsewhere than the step. It costs
+    one more Newton solve per step, more for a step that fails the first test. *Post hoc:* the factors 0.3 and 1.5
+    were chosen after measuring at most 0.23 and 1.03 on the smooth paths of the tests (the circle, the 45° bend,
+    Lee's frame, the truss and the toggles below their limits, the bend at P = 600 in one step) and 0.36 to 0.5
+    on the jumps.
+  - **What stays undetected.** A jump that is small against the continuous motion of the same step: when its
+    middle state stays within 0.3 of the chord from the middle and the secant rate within 1.5 times the tangent
+    rates, the step is not halved and the jump is not seen. Shorter steps make such a jump stand out. A
+    bifurcation passed on the primary branch is not a jump: only the indicator rule sees it, and only when the
+    count of K_s or the sign of det K changes. Arc length remains the way through a limit point.
 - **Arc length: Crisfield's cylindrical form.** The constraint is ‖Δu‖ = Δs on the scaled increment of the step,
   without a load term. Translations count as they are; rotations count as L_c times the rotation vector of each
   node's rotation relative to the step's start. L_c is the mean member length.
@@ -357,7 +377,7 @@ A step that cannot be completed raises **`FrameNonlinearError`**. Its message sa
   not vanish with refinement. It shortens a twisted member. It moves the bend's tip by 1.1e-4, at 8 and at 64
   elements alike, and on S4's strip Ip/A = 75.
 - **Load control** cannot pass a limit point. A step past one either fails, with the typed error, or lands on
-  another branch, with a warning (G16).
+  another branch, with a warning (G16 and the jump check above, which also says what it does not see).
 
 ### Validation of the nonlinear solve
 
