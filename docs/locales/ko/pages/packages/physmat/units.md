@@ -277,7 +277,7 @@ error E-UNIT-NOT-ACCEPTED at physics.solid.conditions.bore.gauge_pressure
 문서 종류와 함께 더한 것들입니다. 이 모듈은 그중 16개를 냅니다(`E-VALUE-FORM`과 `E-GAIN`은 `convert_array`와
 `convert_complex`에서). 영역 문서의 `I-CIRCLE-SIDES`(가장 적은 변으로 메시한 원)와 `simcase validate`의
 `I-CHECKED-AT-RUN`(메시가 있어야 하는 `thermal.phase_change2d` 확인으로, 문서를 실행할 때 함),
-`thermal.steady3d`의 `W-ENCLOSURE-BALANCE`, 3D 흐름 문서의 `W-CELLS-ACROSS`(메시가 막거나 거의 풀지 못하는 통로)도 등록부에
+`thermal.steady3d`의 `W-ENCLOSURE-BALANCE`, 선형 역학 형식의 `W-SMALL-STRAIN`, `mechanics.transient3d`의 `W-FEW-TIME-STEPS`, 3D 흐름 문서의 `W-CELLS-ACROSS`(메시가 막거나 거의 풀지 못하는 통로)도 등록부에
 있습니다.
 
 **fix**는 닫힌 목록에서만 나옵니다: 복합 단위 안의 `degC`를 `K`로, 빠진 공백
