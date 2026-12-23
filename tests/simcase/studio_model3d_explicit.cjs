@@ -20,7 +20,8 @@
 //      against every output time; the cost line gives the kind's numbers;
 //  X7  version 2 sessions hold the record (write → read → write equal); version 1 refuses it; Compare takes two runs of
 //      this kind and refuses a pair with another kind;
-//  X8  the English and Korean words have equal key sets, the Korean entries in Hangul.
+//  X8  the English and Korean words have equal key sets, the Korean entries in Hangul;
+//  X9  the colour bar names each field of the run and its unit (the contact force in N), never a temperature in K.
 const {test,before}=require('node:test');const assert=require('node:assert/strict');
 const fs=require('node:fs');const path=require('node:path');
 const STATIC='../../packages/simcase/src/simcase/studio/static/';
@@ -172,4 +173,15 @@ test('X8: the English and Korean words have equal key sets, the Korean entries i
  assert.deepEqual(Object.keys(ko).sort(),Object.keys(en).sort());
  const symbols=new Set(['neo_hookean','mooney_rivlin','ogden','friction','limit','u','v']);
  for(const [k,v] of Object.entries(ko))if(!symbols.has(k))assert.match(v,/[\uac00-\ud7a3]/,k);
+});
+
+test('X9: the colour bar names each field of the run and its unit, the contact force in newtons',async()=>{
+ const L=await import(STATIC+'workspace-model3d-legend.mjs');
+ const r=record(),fields=X.quantitiesOf(r);
+ assert.ok(fields.some(q=>q.field==='contact_force_magnitude'));
+ // the object the view gives the colour bar: the shown surface, the record's format and its document
+ const shown={result:r.result,document:r.document,values:null};
+ for(const q of fields){const l=L.legendOf(shown,q.field);
+  assert.equal(l.title,q.title,q.field);assert.equal(l.unit,q.unit,q.field);assert.notEqual(l.unit,'K',q.field);}
+ assert.equal(L.legendOf(shown,'contact_force_magnitude').unit,'N');
 });
