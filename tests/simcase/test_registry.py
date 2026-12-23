@@ -71,6 +71,8 @@ BUILTIN = {
     "participating_radiation2d": {"thermal.participating_radiation2d"},
     "acoustics_thermoviscous2d": {"acoustics.thermoviscous2d"},
     "thermal.buoyant2d": {"thermal.buoyant2d"},
+    "em.eddy_current2d": {"em.eddy_current2d"},
+    "em.induction_heating_axisymmetric": {"em.induction_heating_axisymmetric"},
     "em.modes2d": {"em.modes2d"},
 }
 
@@ -151,6 +153,9 @@ def test_stage_refusals_keep_their_messages():
         "acoustics_thermoviscous2d": "{stage} is not a thermoviscous acoustics stage; use run(document) for "
                                      "acoustics.thermoviscous2d",
         "thermal.buoyant2d": "{stage} is not a buoyant flow stage; use run(document)",
+"em.eddy_current2d": "{stage} is not a stage of em.eddy_current2d; use run(document)",
+        "em.induction_heating_axisymmetric":
+            "{stage} is not a stage of em.induction_heating_axisymmetric; use run(document)",
         "em.modes2d": None,
     }
     assert [k.name for k in registry.kinds() if k.fresh_output] == [
@@ -165,7 +170,8 @@ def test_stage_refusals_keep_their_messages():
         "species_transport2d", "phase_field_fracture2d", "thin_film2d", "homogenization", "topology2d",
         "thermoelectric3d", "moisture3d", "cohesive2d",
         "em.electrostatic_actuation2d", "mechanics.explicit_dynamics3d", "mechanics_contact2d", "fsi2d",
-        "participating_radiation2d", "acoustics_thermoviscous2d", "thermal.buoyant2d"]
+        "participating_radiation2d", "acoustics_thermoviscous2d", "thermal.buoyant2d",
+        "em.eddy_current2d", "em.induction_heating_axisymmetric"]
 
 
 @pytest.mark.parametrize("types, kind", [
@@ -243,7 +249,7 @@ def test_unknown_type_error_lists_every_registered_type():
     # 79 until acoustics.thermoviscous2d
     # 80 until thermal.buoyant2d
     # 81 until the two fsi types
-    assert len(listed) == 92
+    assert len(listed) == 94
     with pytest.raises(DocumentError) as error:
         Document.from_dict(data)
     assert [(d.code, d.path) for d in error.value.diagnostics] == [("E-VALUE-FORM", "physics.em1.type")]
