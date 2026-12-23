@@ -91,7 +91,9 @@ Checks that raise `ValueError`: nonfinite stiffness, load or solution; free
 residual above `1e-10` of `max_i(sum_j abs(K_ij (V_j - V_i)) + abs(f_i))`, the size of the
 flux itself; a held node without its prescribed potential; per-component charge
 balance `abs(sum(reaction) + sum(load)) <= 1e-10 (sum(abs(reaction)) + sum(abs(load)))`;
-singular systems. Nothing is repaired. A refusal names the public argument
+a conductor charge, or `K V` at any unknown, off by more than `1e-10` of the summed magnitudes, the
+load's included, from the flux `-int D . grad phi_i` of the element fields, which reads no
+stiffness; singular systems. Nothing is repaired. A refusal names the public argument
 (`relative_permittivity`, `free_charge_density`, `reference_electric_potential`).
 
 `K V` is formed as `sum_j K_ij (V_j - V_i)`, since every row of the triangles' `K` sums to zero, and

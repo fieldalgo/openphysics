@@ -72,6 +72,8 @@ These checks raise `ValueError`, and nothing is repaired:
 - a free residual above `1e-10` of `max_i(sum_j abs(K_ij (V_j - V_i)) + abs(f_i))`, the size of the flux itself;
 - a held node that does not hold its prescribed potential;
 - a per-component charge balance off by more than `1e-10` of the summed magnitudes;
+- a conductor charge, or `K V` at any node, off by more than `1e-10` of the summed magnitudes, the load's
+  included, from the flux `-int D . grad phi_i` of the element fields, which reads no stiffness;
 - a singular system.
 
 `K V` is formed as `sum_j K_ij (V_j - V_i)`, from potential differences, since every row of `K` sums to zero.

@@ -16,6 +16,34 @@ from .core.checks import real_value
 ROUTE_TOLERANCE = 1e-10
 
 
+def element_flux(size, cells, weights, basis, displacement):
+    """``(flux, magnitude)`` per unknown: ``-int D . grad phi_i``, and the sum of the magnitudes it adds.
+
+    It is ``K V`` integrated from the element fields, so it reads no stiffness. ``weights`` (T, points), ``basis``
+    (T, points, m, d) and ``displacement`` (T, points, d)."""
+    weighted = weights[..., None] * displacement
+    flux, magnitude = np.zeros(size, dtype=weighted.dtype), np.zeros(size)
+    np.add.at(flux, cells, -np.einsum("tpmd,tpd->tm", basis, weighted))
+    np.add.at(magnitude, cells, np.einsum("tpmd,tpd->tm", abs(basis), abs(weighted)))
+    return flux, magnitude
+
+
+def check_charges(sets, residual, load, from_fields, magnitude):
+    """Refuse a solve whose ``K V = residual + load`` is not the one of its element fields, ``from_fields``: on each
+    conductor to ``ROUTE_TOLERANCE`` of the magnitudes summed there, the load's included, elsewhere to that part of the
+    largest one. An error of the reactions that keeps the free residual and the charge balance shows here."""
+    error, magnitude = residual + load - from_fields, magnitude + abs(load)
+    largest = max(np.max(magnitude), np.finfo(float).tiny)
+    floor = np.finfo(float).eps * largest       # a conductor in no field: its flux is the rounding of its potentials
+    for name, (nodes, _) in sets.items():
+        if not abs(np.sum(error[nodes])) <= ROUTE_TOLERANCE * max(np.sum(magnitude[nodes]), floor):
+            raise ValueError(f"electrostatic solve failed the charge check: the charge of {name!r} and the flux of the "
+                             "element fields disagree beyond 1e-10")
+    if not np.max(abs(error)) <= ROUTE_TOLERANCE * largest:
+        raise ValueError("electrostatic solve failed the charge check: K V and the flux of the element fields disagree "
+                         "beyond 1e-10")
+
+
 def is_index(key):
     return isinstance(key, (int, np.integer)) and not isinstance(key, (bool, np.bool_))
 

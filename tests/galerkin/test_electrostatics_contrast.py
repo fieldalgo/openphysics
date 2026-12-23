@@ -184,6 +184,16 @@ def test_an_open_boundary_beyond_a_dense_shell(dense, order, ratio):
     assert C == pytest.approx(exact, rel=0.02 if order == 1 else 0.01, abs=0)               # the mesh's own error
 
 
+@pytest.mark.parametrize("order", [1, 2])
+def test_a_free_charge_far_above_the_flux_is_solved(order):
+    """1e-9 V across the gap and 1 C/m^3 in it: the reactions keep the rounding of the load."""
+    mesh = rectangle_mesh(1.0, 1.0, 5, 1)
+    top, bottom = (np.unique(mesh.boundary[name]) for name in ("top", "bottom"))
+    result = solve_electrostatics(mesh, relative_permittivity=1.0, conductors={"top": (top, 1e-9)}, ground=bottom,
+                                  free_charge_density=1.0, element_order=order)
+    assert result.charge_per_depth["top"] == pytest.approx(-0.5, rel=1e-12, abs=0)
+
+
 @pytest.mark.parametrize("kind", KINDS)
 @pytest.mark.parametrize("fault", ["flux of the held nodes", "stiffness"])
 def test_the_energy_route_sees_reactions_that_keep_every_balance(kind, fault, monkeypatch):
@@ -206,6 +216,9 @@ def test_the_energy_route_sees_reactions_that_keep_every_balance(kind, fault, mo
             out = product(self, parts)
             return np.where(abs(out) > 1e-6*np.max(abs(out)), 1.001*out, out)
         monkeypatch.setattr(Stiffness, "product", wrong)
+    with pytest.raises(ValueError, match="electrostatic solve failed the charge check"):
+        solve_electrostatics(mesh, **{**problem, "conductors": {"top": (top, 1.0)}}, **KINDS[kind])
+    monkeypatch.setattr(electrostatics, "check_charges", lambda *args: None)
     with pytest.raises(ValueError, match="energy and charge routes disagree"):
         capacitance_matrix(mesh, **problem, **KINDS[kind])
 

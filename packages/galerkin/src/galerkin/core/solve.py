@@ -333,18 +333,22 @@ def _build_nan_jax():
     jnp = jax.numpy
 
     @jax.custom_vjp
-    def through(value, inputs):
+    def through(value, inputs, active):
         return value
 
-    def forward(value, inputs):
-        return value, inputs
+    def forward(value, inputs, active):
+        return value, (inputs, active)
 
-    def backward(inputs, g):
-        used = jnp.any(g != 0)
-        return jnp.zeros_like(g), tuple(jnp.where(used, jnp.nan, jnp.zeros_like(i)) for i in inputs)
+    def backward(kept, g):
+        # Each derivative goes through the same rule, active where this one is NaN: a higher derivative of an undefined
+        # one is NaN too, not the zero that JAX takes for a constant.
+        inputs, active = kept
+        used = active & jnp.any(g != 0)
+        return jnp.zeros_like(g), tuple(through(jnp.where(used, jnp.nan, jnp.zeros_like(i)), inputs, used)
+                                        for i in inputs), None
 
     through.defvjp(forward, backward)
-    return through
+    return lambda value, inputs: through(value, inputs, jnp.asarray(True))
 
 
 def _build_nan_torch():
@@ -352,16 +356,19 @@ def _build_nan_torch():
 
     class Through(torch.autograd.Function):
         @staticmethod
-        def forward(ctx, value, *inputs):
+        def forward(ctx, value, active, *inputs):
+            ctx.active = active
             ctx.save_for_backward(*inputs)
             return value.clone()
 
         @staticmethod
         def backward(ctx, g):
-            used = bool((g != 0).any())
-            return (None, *(torch.full_like(i, float("nan") if used else 0.0) for i in ctx.saved_tensors))
+            # Through the same rule, as in JAX.
+            used, inputs = ctx.active and bool((g != 0).any()), ctx.saved_tensors
+            return (None, None, *(Through.apply(torch.full_like(i, float("nan") if used else 0.0), used, *inputs)
+                                  for i in inputs))
 
-    return lambda value, inputs: Through.apply(value, *inputs)
+    return lambda value, inputs: Through.apply(value, True, *inputs)
 
 
 def scipy_solve_dirichlet(K, f, dirichlet, factor=False, cache=None, spd=False):
