@@ -1478,6 +1478,20 @@ def _progressive_shell():
                                          fiber_stiffness_retention=1e-3, load_factor_window=0.1, step_limit=1)
 
 
+def _ply_fracture_energy():
+    from galerkin.laminate_crack_band import PlyFractureEnergy
+    return PlyFractureEnergy, {f"{name}_fracture_energy": 1e13 for name in (
+        "fiber_tension", "fiber_compression", "matrix_tension", "matrix_compression", "shear")}
+
+
+def _crack_band_shell():
+    from galerkin.laminate_crack_band import PlyFractureEnergy, solve_crack_band_shell
+    from galerkin.laminate_failure import PlyStrength
+    return solve_crack_band_shell, dict(_laminated_shell()[1], strengths=PlyStrength(**_ply_strength()[1]),
+                                        fracture_energies=PlyFractureEnergy(**_ply_fracture_energy()[1]), tooth_count=5,
+                                        load_factor_window=0.0, end_load_ratio=0.5, step_limit=1)
+
+
 def _recover_ply_stresses():
     from galerkin.laminate_failure import recover_ply_stresses
     solve, kwargs = _laminated_plate()
@@ -2838,6 +2852,8 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 "galerkin.laminate_failure:recover_ply_stresses": _recover_ply_stresses,
                 "galerkin.laminate_failure:progressive_failure": _progressive_failure,
                 "galerkin.laminate_failure:solve_progressive_shell": _progressive_shell,
+                "galerkin.laminate_crack_band:PlyFractureEnergy": _ply_fracture_energy,
+                "galerkin.laminate_crack_band:solve_crack_band_shell": _crack_band_shell,
                 # curved shell (2026-12-15)
                 # hexahedra (2026-12-23)
                 "galerkin.hexahedra:solve_steady_heat_hex_3d": _steady_heat_hex_3d,

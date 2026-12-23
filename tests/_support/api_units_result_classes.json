@@ -48,6 +48,7 @@
     {"module": "galerkin.laminate_failure", "class": "ProgressiveFailure", "reason": "returned by progressive_failure"},
     {"module": "galerkin.laminate_failure", "class": "ShellDiscountStep", "reason": "held by ProgressiveShellFailure.steps"},
     {"module": "galerkin.laminate_failure", "class": "ProgressiveShellFailure", "reason": "returned by solve_progressive_shell"},
+    {"module": "galerkin.laminate_crack_band", "class": "CrackBandFailure", "reason": "returned by solve_crack_band_shell"},
     {"module": "galerkin.shell", "class": "ShellResult", "reason": "returned by solve_shell"},
     {"module": "galerkin.hexahedra", "class": "HexSteadyHeat3DResult", "reason": "returned by solve_steady_heat_hex_3d"},
     {"module": "galerkin.hexahedra", "class": "HexElasticity3DResult", "reason": "returned by solve_elasticity_hex_3d"},
