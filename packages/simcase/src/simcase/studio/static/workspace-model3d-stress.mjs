@@ -15,6 +15,7 @@
 // stress or a stress component (the record keeps T, u per surface node and the von Mises stress per
 // surface triangle; the stress components come from a run the server holds).
 
+import {writtenNumber} from './workspace-number.mjs';
 import {orthotropicWords} from './workspace-model3d-moisture.mjs';
 import {writtenNumber} from './workspace-number.mjs';
 import {unitsOf,inSi} from './workspace-units.mjs';
