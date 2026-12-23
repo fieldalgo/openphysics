@@ -585,6 +585,11 @@ fn main() {
     let mut survey: Option<String> = None;
     let mut others = Vec::new();
     for arg in std::env::args().skip(1) {
+        if arg == "--face-geometry" {
+            // cad_document_v16.md section 10: face-table rows carry their surface's geometry
+            placement::FACE_GEOMETRY.store(true, std::sync::atomic::Ordering::Relaxed);
+            continue;
+        }
         match arg.strip_prefix("--defeature-survey=") {
             Some(body) => survey = Some(body.to_string()),
             None => others.push(arg),
