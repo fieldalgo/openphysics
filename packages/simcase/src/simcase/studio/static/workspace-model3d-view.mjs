@@ -70,7 +70,7 @@ import {waveOf,addWave,removeWave,isWaveRecord,STRINGS as WAVE_STRINGS,DRIVEN,IN
  setCondition,setConvection,removeCondition,setWaveModeCount,quantitiesOf as waveQuantitiesOf,quantityOf as waveQuantityOf,menuOf,menuWord,waveSurface,
  waveCut,waveValueRows,scatteringRows,usedMaterials,waveProbeText,waveCompareRows,waveCompleteText,waveRows,quantityNote,runWords as waveRunWords} from './workspace-model3d-wave.mjs';   // W1
 import {MOISTURE,HYGROTHERMAL,isMoistureKind,isMoistureRecord,moistureWhat,moistureNote,moistureTimeTable,vonMisesNote,lastEntry,STRINGS as MOISTURE_STRINGS} from './workspace-model3d-moisture.mjs';
-import {moisturePage,moistureOf,setMoistureField,setHumidity,setMoistureSupport,setTemperatures,setImpermeable,setStoredRange,setStoredList,leaveMoisture} from './workspace-model3d-moisture-edit.mjs';
+import {moisturePage,moistureOf,setMoistureField,setHumidity,setMoistureSupport,setTemperatures,setImpermeable,setStoredRange,setStoredList,changedPhysics} from './workspace-model3d-moisture-edit.mjs';
 const VW=WAVE_STRINGS.en,OW=MOISTURE_STRINGS.en;
 const NW=NL_STRINGS.en;
 const isSolidRecord=r=>r?.result===ELASTIC_RECORD||r?.result===MODES_RECORD||isNonlinearRecord(r)||isWaveRecord(r);   // W1: answered by their own modules too
@@ -1038,7 +1038,7 @@ export function createModel3dView(ctx){
   host.querySelector('[data-m3-stress-field]')?.addEventListener('change',e=>setStressField(e.target.value));
   host.querySelectorAll('[data-m3-mechanics]').forEach(b=>b.onclick=()=>{
    try{if(b.dataset.m3Mechanics==='add'){const next=addSolidMechanics(doc);if(next===doc)return;commit(next);selection='mech';lastNotice=null;}
-    else{const out=removeSolidMechanics(doc);if(out.doc===doc)return;commit(out.doc);selection='heat';lastNotice=out.notice?{text:out.notice,undo:true}:null;}
+    else{const out=changedPhysics(doc,removeSolidMechanics(doc));if(out.doc===doc)return;commit(out.doc);selection='heat';lastNotice=out.notice?{text:out.notice,undo:true}:null;}
     ctx.render();}
    catch(e){lastNotice={text:e.message,undo:false};renderDock();}});
   const addSupport=host.querySelector('[data-m3-add-support]');
@@ -1050,7 +1050,7 @@ export function createModel3dView(ctx){
   // E1, M1: Structure and Natural frequencies, their supports, loads, mode and mode shape quantity
   const solidEdit=(fn,next)=>{try{commit(fn());if(next)selection=next;ctx.render();}catch(err){lastNotice={text:err.message,undo:false};renderDock();}};
   host.querySelectorAll('[data-m3-solid]').forEach(b=>b.onclick=()=>{
-   const what=b.dataset.m3Solid,out=leaveMoisture(doc,what==='structure'?addStructure(doc):what==='modes'?addModes(doc):removeSolid(doc));
+   const what=b.dataset.m3Solid,out=changedPhysics(doc,what==='structure'?addStructure(doc):what==='modes'?addModes(doc):removeSolid(doc));
    if(out.doc===doc)return;commit(out.doc);selection=what==='remove'?'heat':'solid';lastNotice=out.notice?{text:out.notice,undo:true}:null;ctx.render();});
   const solidSupport=host.querySelector('[data-m3-add-solid-support]');
   if(solidSupport)solidSupport.onsubmit=e=>{e.preventDefault();const name=solidSupport.elements.name.value.trim();
@@ -1072,7 +1072,7 @@ export function createModel3dView(ctx){
   host.querySelector('[data-m3-mode-field]')?.addEventListener('change',e=>{heat.modeField=e.target.value;heat.cut=null;heat.viewer?.setCut(null);ctx.render();document.getElementById('m3-quantity')?.focus();});
   // N1: Contact, Plasticity and Large deformation, their keys, the quantity and the load step shown
   host.querySelectorAll('[data-m3-nl]').forEach(b=>b.onclick=()=>{
-   const what=b.dataset.m3Nl,out=leaveMoisture(doc,what==='contact'?addContact(doc):what==='plasticity'?addPlasticity(doc):what==='hyper'?addLargeDeformation(doc):removeNonlinear(doc));
+   const what=b.dataset.m3Nl,out=changedPhysics(doc,what==='contact'?addContact(doc):what==='plasticity'?addPlasticity(doc):what==='hyper'?addLargeDeformation(doc):removeNonlinear(doc));
    if(out.doc===doc)return;commit(out.doc);selection=what==='remove'?'heat':'solid';lastNotice=out.notice?{text:out.notice,undo:true}:null;ctx.render();});
   const nlEdit=(fn,next)=>{try{commit(fn());if(next)selection=next;ctx.render();}catch(err){lastNotice={text:err.message,undo:false};renderDock();}};
   const nlSupport=host.querySelector('[data-m3-nl-support]');
@@ -1103,7 +1103,7 @@ export function createModel3dView(ctx){
   // W1: the electromagnetic and acoustic kinds: add or remove, coils, conditions, the menu entry and the quantity shown
   const waveEdit=(fn,next)=>{try{commit(fn());if(next)selection=next;ctx.render();}catch(err){lastNotice={text:err.message,undo:false};renderDock();}};
   host.querySelectorAll('[data-m3-wave]').forEach(b=>b.onclick=()=>{
-   try{const what=b.dataset.m3Wave,out=leaveMoisture(doc,what==='remove'?removeWave(doc):addWave(doc,what));if(out.doc===doc)return;
+   try{const what=b.dataset.m3Wave,out=changedPhysics(doc,what==='remove'?removeWave(doc):addWave(doc,what));if(out.doc===doc)return;
     commit(out.doc);selection=what==='remove'?'heat':'wave';lastNotice=out.notice?{text:out.notice,undo:true}:null;ctx.render();}
    catch(err){lastNotice={text:err.message,undo:false};renderDock();}});
   // the moisture kinds: a humidity, a support, the temperatures, the stored times, impermeable, Delete
