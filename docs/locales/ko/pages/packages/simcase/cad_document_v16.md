@@ -1079,12 +1079,18 @@ Studio는 다른 실행 때 거부처럼 실행 전에 보이고, 추정 경로�
   fine; a model whose factorization fits the {limit_mb} MB limit is factored instead." 대각 전처리이면 마지막 문장이
   "…is factored instead; installing PyAMG (galerkin[amg]) on the server may also solve it."으로 끝납니다. 한도에서 멈춘
   심판의 메시지는 "factoring it would need more than the {limit_mb} MB limit", 실패한 심판의 것은 "the check of its
-  factorization's memory failed ({reason}), so it was not factored"라고 말합니다.
+  factorization's memory failed ({reason}), so it was not factored"라고 말합니다. 메모리 멈춤 다음(15.4절: 첫 풀이가 분해를
+  시작했다가 메모리 한도에서 멈춰 두 번째 풀이는 반복만으로 풂)에는 `factor_check`가 `"memory_stop"`, `factor_mb`는 분해가 멈춘
+  한도(그보다 더 필요했음)이고, 메시지는 일어난 일을 말합니다(영어 원문): "The elastic system of {n} second-order unknowns was
+  not solved: its factorization was stopped at the {limit_mb} MB memory limit, and its iteration ({preconditioner}
+  preconditioner) alone was not accepted." 그 뒤에 위의 조언이 옵니다. 그때 한도 아래일 수 있는 조밀 한계를 한도와 비교하지
+  않습니다.
 - **시간 때문에 멈춘 반복.** 2차 반복이 실행의 시간 안에 끝날 수 없어 멈추고(15.4절) 분해가 허락되지 않으면, 거부는 같은
   `unsolved`이며 그 `params`는 `factor_check` 앞에 `stopped` `"time"`, `elapsed_s`와 `at_least_s`(초, 소수 한 자리: 반복이 돈
   시간과, 시작부터 센 풀이 전체 시간의 하한), `iterations`를 더합니다. 메시지(영어 원문): "The elastic system of {n}
   second-order unknowns was not solved: its iteration ({preconditioner} preconditioner) would not finish within the
-  run's time: after {k} iterations in {e} s it needed at least {b} s." 뒤에 위의 권고가 오고, `factor_check`가 없거나
+  run's time: after {k} iterations in {e} s it needed at least {b} s."(메모리 멈춤 다음이면 "its factorization was stopped
+  at the {limit_mb} MB memory limit, and its iteration…") 뒤에 위의 권고가 오고, `factor_check`가 없거나
   `"referee"`이며 기계의 물리 메모리가 `factor_mb`를 담을 때만(서버가 메모리를 읽을 수 없으면, Windows처럼, 담지 않는 것으로 봄) " With a memory limit of at least {factor_mb} MB (the
   server's `OPENPHYSICS_CAD_MEMORY_LIMIT_MB`) it would be factored instead."가 붙습니다. 기록과 1차에서는 바뀌는 것이
   없습니다.
