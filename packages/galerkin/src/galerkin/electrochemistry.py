@@ -1484,8 +1484,15 @@ def _solid_start(asm, geo, u0, dirichlet):
     current, or floating) starts at U plus the mean start potential of the electrolyte over it, so that its start
     overpotential eta = phi_1 - phi - U is zero. A start at 0 V puts an electrode with U far from 0 V far from its
     solution (U = 3.9 V: a singular factorisation)."""
-    if asm.solid is None or _SOLID_START == "zero":
-        return
+    if _SOLID_START != "zero":
+        _zero_overpotential(asm, geo, u0, dirichlet)
+
+
+def _zero_overpotential(asm, geo, u0, dirichlet):
+    """``_solid_start`` whatever the start of the run is; returns u0. What sets an unknown is judged here: far from it one
+    huge reaction rate hides every other term in rounding errors."""
+    if asm.solid is None:
+        return u0
     N = asm.N
     held = [(np.asarray(nodes), np.broadcast_to(np.asarray(value, dtype=float), (len(nodes),)))
             for (field, nodes), value in dirichlet.items() if field == asm.solid]
@@ -1500,6 +1507,7 @@ def _solid_start(asm, geo, u0, dirichlet):
     phi0 = u0[asm.phi * N:(asm.phi + 1) * N]
     for nodes, U, v in regions:
         u0[asm.solid * N + nodes] = v if v is not None else U + float(np.mean(phi0[nodes]))
+    return u0
 
 
 def _velocity(geo, value, outflow):
@@ -1582,7 +1590,7 @@ def solve_secondary_current_distribution(mesh, *, electrical_conductivity, tempe
     solver.driven = _drives(asm, dirichlet)
     u0 = np.zeros(asm.fields * asm.N)
     _solid_start(asm, geo, u0, dirichlet)
-    solver.refuse_undetermined_parts(u0)
+    solver.refuse_undetermined_parts(_zero_overpotential(asm, geo, u0.copy(), dirichlet))
     u, it, rel = solver.solve(u0)
     return _result(asm, solver, u, it, rel, potential_tags=tuple(potential), solid_tags=tuple(solid_potential))
 
@@ -1727,7 +1735,7 @@ def solve_tertiary_current_distribution(mesh, *, species, temperature, bulk, ele
     stags = tuple(solid_potential)
     if time is None:
         _solid_start(asm, geo, u0, dirichlet)
-        solver.refuse_undetermined_parts(u0)
+        solver.refuse_undetermined_parts(_zero_overpotential(asm, geo, u0.copy(), dirichlet))
         u, it, rel = solver.solve(u0)
         return _result(asm, solver, u, it, rel, potential_tags=ptags, bulk_tags=btags, conc_tags=ctags,
                        solid_tags=stags)
@@ -1760,7 +1768,7 @@ def solve_tertiary_current_distribution(mesh, *, species, temperature, bulk, ele
         prev, _ = asm.split(u)
         prev = [p.copy() for p in prev]
         if k == 1:
-            solver.refuse_undetermined_parts(u, prev, dt)
+            solver.refuse_undetermined_parts(_zero_overpotential(asm, geo, u.copy(), dirichlet), prev, dt)
             (u, it, rel), restarted, first = _first_step(asm, geo, solver, dirichlet, u0, prev, dt)
         else:
             u, it, rel = solver.solve(u, prev, dt)
