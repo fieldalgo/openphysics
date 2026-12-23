@@ -43,7 +43,13 @@ The module also holds the solid's dynamics (`solve_st_venant_kirchhoff_dynamic_2
      fluid boundary stays fixed.
   2. The flow is solved on the moved mesh, with no-slip on the interface.
   3. The fluid force on the interface is the discrete momentum residual at its degrees of freedom (consistent nodal
-     forces). It is applied to the solid as nodal loads.
+     forces). It is applied to the solid as nodal loads. At an interface node that also lies on another fluid
+     boundary (an end of the interface) the residual is the reaction of the whole boundary around the node, so that
+     boundary's share is taken out: on a boundary with a prescribed velocity, the integral of its discrete traction
+     σ_h n = (−p_h I + μ(∇u_h + ∇u_hᵀ)) n against the node's P2 basis function over its edges; on a boundary without
+     data, zero (its traction). At the other interface nodes the load is the residual unchanged. An earlier version
+     handed the whole residual to the solid: where the solid let an end node move, the neighbouring wall's or
+     inflow's reaction loaded it too (gate A below).
   4. The solid is solved, and the interface displacement is relaxed. The iteration stops when its change is at most
      `relative_tolerance` (1e-8) of its size.
 - **Outflow:** a fluid boundary without data is stress free in the symmetric-gradient form,
@@ -92,6 +98,7 @@ Code verification (fast tests):
 | V2, rigid rotation by 90° | stress ≤ 1e-12 E | 1.3e-14 E | met |
 | V3, the CSM1 bar at 1e-4 of its load against linear plane strain | u_y(A) within 1e-3 | SVK / linear − 1 = −1.7e-9 | met |
 | I, N2 | input refusals; two FSI1 runs on B1 bit-identical | as registered | met |
+| A, a plug: a solid plug (1, 2) × (−1, 0) in the floor of a channel (0, 3) × (0, 1) with the exact Poiseuille flow (inflow and outflow prescribed, μ = 1, mean 1 m/s), its top (the interface) flush with the floor so that its end nodes lie on the floor, its sides free | the interface force of the steady coupling and of a transient step for the exact flow equals the consistent load of the exact traction (6μ, −p(x)) at every interface degree of freedom within 1e-10 of the largest | 2.6e-15 (steady), 1.2e-15 (transient step) (before the fix: nodal error 0.25; the plug took 1.17 times its shear load and 1.33 times its \|pressure\| load at 2 cells per metre, 1.08 and 1.17 at 4, 1.06 and 1.11 at 6) | met |
 
 V1 applies its load in 8 increments. In a single increment at n = 16 the Newton iteration settles on another
 discrete equilibrium (L2 error 1.84e-5 instead of 7.17e-6); this was found after registration.
@@ -121,7 +128,7 @@ Fault injections on the final sources: linear strain in place of Green–Lagrang
 traction left out of the force (FSI1 u_x 1.2e-6 against 2.27e-5) and gravity reversed (the CSM tip displacement
 changes sign).
 
-Tests: `tests/galerkin/test_fsi_solid.py` (V1–V3, I, N2) and the slow `tests/galerkin/test_fsi_turek_hron.py` (F1,
+Tests: `tests/galerkin/test_fsi_solid.py` (V1–V3, I, N2), `tests/galerkin/test_fsi_edges.py` (A; 2 s) and the slow `tests/galerkin/test_fsi_turek_hron.py` (F1,
 G1, M1, N1; about 13 min on one thread).
 
 ## Solid dynamics
@@ -236,7 +243,13 @@ nodes:
 1. The fluid mesh follows d by the Laplace extension of the steady coupling (`mesh_stiffness`).
 2. The fluid's velocity on the interface is the mesh velocity there, the scheme's difference of the interface
    positions. Interface nodes that do not move get exactly zero.
-3. The fluid's force on the interface is its step residual, including the scheme's inertia. It loads the solid.
+3. The fluid's force on the interface is its step residual, including the scheme's inertia. It loads the solid. At
+   an end node of the interface on a boundary with a prescribed velocity, that boundary's share, the integral of
+   its discrete traction on the new mesh, is taken out as in the steady coupling, so the reaction that holds a
+   moving wall or inflow node does not go to the solid; the inertia, a volume term, stays with the interface. On the
+   plate cavity the force at the plate's two end nodes on the left wall is then within 0.4–0.5 % of minus the integral
+   of the interface traction there (the residual's volume terms; the residual alone was 51 % off), and the force over
+   the other interface nodes equals the flow's own wall force to 1e-11 (`tests/galerkin/test_fsi_transient_inputs.py`).
 4. The solid's new interface displacement closes the loop.
 
 The prediction is d + Δt v in the first step and d + Δt(3vⁿ − vⁿ⁻¹)/2 after, from the solid's velocity.
