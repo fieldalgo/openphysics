@@ -70,14 +70,30 @@ bits. The direct solves of the 2D and 3D Navier–Stokes, non-Newtonian and two-
 
 Before 2026-12-23 the system was factored without this. A velocity in a 12×12 cavity was `3e-6` off at a viscosity over
 size of `1e13 Pa s/m` and wrong by 55 lid speeds at `1e15` (the Earth's mantle), without an error; so were flows in long
-thin gaps. An answer must also satisfy momentum and continuity, each to `1e-10` of its own terms; otherwise the solve
-raises `ValueError`.
+thin gaps.
+
+An answer is accepted only when both of these hold; otherwise the solve raises `ValueError`:
+- it satisfies momentum and continuity, each to `1e-10` of its own terms;
+- its velocity is estimated to be right to `1e-4` of the largest speed. The estimate is the correction of one more
+  refinement step, which is not added to the answer. In the cases below it was within a factor of about 3 of the error. It says
+  nothing about the pressure.
+
+**What the one scale cannot do.** The aspect ratio is that of the whole domain, so two kinds of problem stay ill-conditioned. Their
+accepted velocities are right to the estimate, and the others are refused:
+- **a thin channel joined to a bulk.** A flow squeezed from a unit square into a channel of height `h` had errors of `2e-11` at
+  `h = 1e-2`, `4e-7` at `1e-4` and `2e-5` at `1e-6`, and is refused at `1e-8`; with a channel 10 or 100 long it is refused from
+  `1e-6`. A lid-driven bulk, whose channel hardly moves, was right to `2e-6` at `1e-8`;
+- **a large viscosity contrast.** Two layers under a lid, on 6×6 to 40×40 cells, were accepted with errors of at most `1e-10` up to a
+  contrast of `1e12`. From `1e13` they can be refused, earlier on fine meshes and with the thin fluid on top. Units that
+  differ by powers of two always give the same verdict; with other units it can differ between `1e13` and `4e15`, but an accepted
+  velocity is right in every one.
 
 | Check (registered 2026-12-23) | Criterion | Measured |
 |---|---|---|
 | The same cavity in 2D and 3D from `1e-15` to `1e18 Pa s/m`, and `1e10 Pa s` over 1 µm, `1e21 Pa s` over 1000 km | velocity within `1e-12` | `3e-15`: met |
-| Developed channel flow, length over gap `r` from 1 to `1e12`, viscosity over gap `1e-9` to `1e15 Pa s/m`, three kinds of ends | velocity error at most `1e-15 r + 1e-12` | `3e-12` at `1e4`, `4e-10` at `1e6`, `3e-4` at `1e12`: met. **At `r = 1e8`: registered, not met** (`1.05e-7` against `1.00e-7`; the bound was set from a value rounded to one digit) |
+| Developed channel flow, length over gap `r` from 1 to `1e12`, viscosity over gap `1e-9` to `1e15 Pa s/m`, three kinds of ends | velocity error at most `1e-15 r + 1e-12`, or refused | `3e-12` at `1e4`, `4e-10` at `1e6`, `3e-6` at `1e10`; mostly refused at `1e12`: met. **At `r = 1e8`: registered, not met** (up to `1.34e-7` against `1.00e-7`; the bound was set from a value rounded to one digit) |
 | The channel turned by 0.3 rad and 45°, `r = 1e6` | `1e-8` | `1e-9`: met |
+| A thin channel on a bulk (`h` from `1e-2` to `1e-10`, length 1, 10, 100) and two layers (contrast `1e6` to `1e18`, five units), against the same system refined with 80-bit residuals | an accepted velocity within `1e-3`; contrast `1e14` on 12×12 cells accepted within `1e-12` | `2e-4`; `1e-15`: met |
 | Fill of the factors, 64×64 and 96×96 cavities and boxes to 8³ | not above the unscaled solve | with the mean pressure outside the factors 14.2 against 79.0 million (closed 64×64), 41.3 against 118.1 (closed 96×96), 14.6 against 20.4 (open 64×64), 15.7 against 20.7 (8³): met |
 
 ## Results
@@ -228,7 +244,7 @@ These diagnoses were made after results and do not replace the judgement:
 - Steady creeping flow only: no inertia (Navier–Stokes), no time dependence, no free surface.
 - Planar 2D or axisymmetric without swirl, Newtonian, incompressible; no 3D form; no slip or Navier-slip
   boundaries; no stabilised equal-order elements.
-- Thin domains: the velocity error of the direct solve grows with the length over the gap, about `3e-16` times it
+- Thin domains and large viscosity contrasts: the velocity error of the direct solve grows with the length over the gap, about `3e-16` times it
   ([Units and thin domains](#units-and-thin-domains)).
 - Straight-sided triangles (no curved isoparametric edges); NumPy only, no derivatives.
 - Very flat cells lose pressure digits to rounding. In an enclosed axisymmetric pipe flow (`8 × 8` rectangles split into
