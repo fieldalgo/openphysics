@@ -88,7 +88,7 @@ Re = ρUL/μ를 직접 확인하세요.
 요약의 `prescribed_flow`는 속도에 알짜 유량이 있는 이름마다 바깥 방향의 요청 유량(`requested`)과 실제 유량(`actual`), 바꾼 점의
 수(`corrected_points`)를 적습니다. 변 하나가 입구 전체이거나 바꿀 양이 지정한 속도의 절반을 넘으면 적은 값을 그대로
 둡니다(`uncorrected_points`). 그래서 실제 유량이 1 % 넘게 다르면 실행이 `W-PRESCRIBED-FLOW` 경고를 더합니다. `mesh.element_size`를
-줄이세요. [3D 유동 문서](flow3d.md)는 모서리 규칙이 같지만 이 보정이 없고 경고만 합니다.
+줄이세요. [3D 유동 문서](flow3d.md)는 대신 입구 전체에 비율 하나를 곱합니다.
 
 ## 입력
 
