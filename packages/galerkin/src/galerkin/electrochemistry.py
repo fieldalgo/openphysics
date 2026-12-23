@@ -30,7 +30,8 @@ state; there is no continuation in the applied potential.
   negative concentration is refused, and an ordinary step that does warns (take smaller steps).
 - The scale of the two current rows is at least the rounding floor of their terms at the absolute level, so that a
   potential far from 0 V converges; the floor's excess over the rows' own scale is reported per row and per porous
-  electrode, warned above 1e6 and refused above 1e10 (``ROUNDING_REFUSAL``) at an accepted state.
+  electrode, warned above 1e6, and refused above 1e10 (``ROUNDING_REFUSAL``) at an accepted state of a document
+  that drives a current (``_drives``).
 Boundary currents and species fluxes are read from the residual (a consistent flux), not from element gradients.
 Planar meshes only: currents are per metre of depth (A/m), fluxes in mol/(m s).
 
@@ -1100,7 +1101,7 @@ def _result(asm, solver, u, it, rel, prev=None, dt=None, potential_tags=(), bulk
         solid = _ro(solid)
     solver.scales(A, J, u, per_electrode=True)  # the floor of the current rows at the solution (solver.floor_excess)
     excess = dict(getattr(solver, "floor_excess", {}))
-    _refuse_rounding(excess, rel)
+    _refuse_rounding(excess, rel, getattr(solver, "driven", True))
     return CurrentDistributionResult(electric_potential=_ro(phi), electrode_potential=solid,
                                      concentration=MappingProxyType(conc),
                                      inward_current_per_depth=MappingProxyType(current),
@@ -1137,11 +1138,51 @@ def _electrodes(excess):
     return {key.split(":", 1)[1]: value for key, value in excess.items() if key.startswith("electrode_potential:")}
 
 
-def _refuse_rounding(excess, rel):
+#: offsets that differ by no more than DRIVE_ROUNDING eps times the largest potential of the document are equal
+DRIVE_ROUNDING = 64.0
+
+
+def _drives(asm, dirichlet):
+    """Whether the document drives a current: a nonzero prescribed current density, current source, species flux or
+    species source (by its nodal load), or offsets that differ by more than rounding. The offsets are each held porous
+    electrode's collector values minus its U, each kinetic boundary electrode's V_e - U_e and every given electrolyte
+    potential; rounding is DRIVE_ROUNDING eps times the largest of those potentials. A cell driven only by
+    concentration differences is not counted."""
+    loads = [*asm.current_flux_loads.values(), *asm.current_sources.values(), *asm.sources.values(),
+             *asm.fluxes.values()]
+    if any(np.any(np.asarray(load) != 0.0) for load in loads):
+        return True
+    offsets, sizes = [], [0.0]
+    for (field, nodes), value in dirichlet.items():
+        value = np.broadcast_to(np.asarray(value, dtype=float), (len(nodes),))
+        if field == asm.phi:
+            offsets.append(value)
+            sizes.append(float(np.max(np.abs(value))))
+        elif asm.solid is not None and field == asm.solid:
+            nodes = np.asarray(nodes)
+            for _name, tris, pe in asm.porous:
+                inside = np.isin(nodes, asm.geo.tris[tris])
+                if inside.any():
+                    U = _equilibrium(pe.reaction)
+                    offsets.append(value[inside] - U)
+                    sizes += [float(np.max(np.abs(value[inside]))), abs(U)]
+    for rx in asm.electrodes.values():
+        if rx.electrode_potential is not None:
+            V, U = float(rx.electrode_potential), _equilibrium(rx)
+            offsets.append(np.array([V - U]))
+            sizes += [abs(V), abs(U)]
+    if not offsets:
+        return False
+    every = np.concatenate([np.ravel(o) for o in offsets])
+    return bool(np.ptp(every) > DRIVE_ROUNDING * np.finfo(float).eps * max(sizes))
+
+
+def _refuse_rounding(excess, rel, driven=True):
     """Raise ElectrochemistryConvergenceError when a porous electrode's solid rows have a floor above
-    ROUNDING_REFUSAL times their own scale at an accepted state (``reason = "rounding"``)."""
+    ROUNDING_REFUSAL times their own scale at an accepted state of a document that drives a current
+    (``reason = "rounding"``); a cell with no drive is accepted at its zero current."""
     per = {k: v for k, v in _electrodes(excess).items() if v > ROUNDING_REFUSAL}
-    if not per:
+    if not per or not driven:
         return
     region = max(per, key=per.get)
     exc = ElectrochemistryConvergenceError(
@@ -1387,6 +1428,7 @@ def solve_secondary_current_distribution(mesh, *, electrical_conductivity, tempe
         dirichlet[(asm.phi, tuple(nodes))] = _at(v, geo.nodes[nodes], f"prescribed_electric_potential[{tag!r}]")
     dirichlet.update(_solid_dirichlet(asm, geo, solid_potential))
     solver = _Solver(asm, dirichlet)
+    solver.driven = _drives(asm, dirichlet)
     u0 = np.zeros(asm.fields * asm.N)
     _solid_start(asm, geo, u0, dirichlet)
     u, it, rel = solver.solve(u0)
@@ -1514,6 +1556,7 @@ def solve_tertiary_current_distribution(mesh, *, species, temperature, bulk, ele
         dirichlet[(asm.phi, tuple(nodes))] = _at(v, geo.nodes[nodes], f"prescribed_electric_potential[{tag!r}]")
     dirichlet.update(_solid_dirichlet(asm, geo, solid_potential))
     solver = _Solver(asm, dirichlet)
+    solver.driven = _drives(asm, dirichlet)
     first = next(iter(bulk.values()), None)
     u0 = np.zeros(asm.fields * N)
     for i in range(asm.unknown_species):
