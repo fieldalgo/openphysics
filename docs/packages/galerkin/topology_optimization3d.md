@@ -260,6 +260,7 @@ and M5 marked slow. It asserts M9's bar with the stop at 3e-4, and the units che
 
 ## Limitations
 
+- **Supports.** A part of the mesh that meets the rest only along a line or at a point, and that no support holds, is refused before the first solve.
 - **Scope.**
   - P1 tetrahedra on `galerkin.Mesh3D` only: no hexahedra and no quadratic tetrahedra.
   - One isotropic solid material and void.
