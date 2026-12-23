@@ -91,7 +91,8 @@ With β = (3λ + 2μ)α in each element, the mean stress of the cell held at zer
 Γ_I = ⟨β tr ε_I⟩ over the unit-strain solutions ε_I, and the expansion is C⁻¹Γ. One more solve with the thermal load and
 the same factorization gives `displacement` (N, 3) in m, the periodic fluctuation about the free strain, and `stress`
 (T, 6) in Pa, the microscopic stress of the cell heated by 1 K; its mean is zero. The coefficients are constants, and
-α of a region may be negative or zero.
+α of a region may be negative or zero. `homogenize_elasticity_and_expansion` takes the same arguments and gives the pair of
+results of `homogenize_elasticity` and `homogenize_thermal_expansion`, bit for bit, from one factorization.
 
 **Choosing the mesh for the expansion.** Its mesh error can be several times that of the stiffness. For a cube inclusion
 with moduli in the ratio of [E8](#thermal-expansion) it was about three times the error of the bulk modulus: 4.4, 1.5 and
