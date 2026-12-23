@@ -463,6 +463,9 @@ jobs:
       OPENBLAS_L2_SIZE: "2048"
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          # a pull request's merge commit and its first parent, the base, to list the changed files
+          fetch-depth: ${{ github.event_name == 'pull_request' && 2 || 1 }}
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: "3.12.14"
@@ -493,6 +496,22 @@ jobs:
             tests/refsol/test_fiber_fields.py \
             tests/galerkin/test_semiconductor.py \
             tests/galerkin/test_crosscheck_devsim_diode.py
+      # About one job in four gets the Haswell kernel, so a source part can pass here and fail on main. The fast
+      # tests of the changed test files, and of files that test a changed module, run with it for about four minutes.
+      - name: Run the tests nearest to the change with this kernel
+        if: ${{ github.event_name == 'pull_request' && matrix.core == 'Haswell' }}
+        env:
+          PYTHONPATH: tools/shards
+        run: |
+          git -c core.quotePath=false diff --name-only HEAD^1 HEAD > "$RUNNER_TEMP/changed-files.txt"
+          python tools/shards/kernel_tests.py "$RUNNER_TEMP/changed-files.txt" --seconds 240 > "$RUNNER_TEMP/kernel-tests.txt"
+          cat "$RUNNER_TEMP/kernel-tests.txt"
+          mapfile -t files < <(grep . "$RUNNER_TEMP/kernel-tests.txt")
+          if [ "${#files[@]}" -gt 0 ]; then
+            status=0
+            python -m pytest -q -ra -p openphysics_shard --fast --cad-worker=without "${files[@]}" || status=$?
+            [ "$status" -eq 0 ] || [ "$status" -eq 5 ]  # 5: every test of these files is left to main
+          fi
 
   pyodide-smoke:
     # The browser runtime (Pyodide: CPython on wasm32) has a 32-bit index type, numpy's intp.
