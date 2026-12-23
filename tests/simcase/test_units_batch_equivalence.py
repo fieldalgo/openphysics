@@ -907,7 +907,8 @@ if (HARNESS / "compare.py").is_file():
     #: 216 until the seven sound absorber ones
     #: 223 until the four electroquasistatics ones
     #: 198 until the nine published problems
-    PHASE3_CORPUS_SIZE = 236
+    #: 207 until the L-shaped frame
+    PHASE3_CORPUS_SIZE = 237
 
     def test_the_phase3_corpus_size_matches_its_documents():
         """P3-1's corpus count, checked on every run without solving (P3-1 itself runs only on manual
