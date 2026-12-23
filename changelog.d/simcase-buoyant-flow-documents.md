@@ -7,6 +7,7 @@
   - `W-NON-BOUSSINESQ` and `W-TURBULENCE-LIKELY`: the engine's warnings;
   - `W-REST-ABOVE-ONSET`: a fluid heated from below at rest above onset, with the recipe; `W-BACKFLOW-TEMPERATURE`: fluid entering without a temperature;
   - `I-LIBRARY-TEMPERATURE`: a constant library value at another temperature;
+  - `W-ROUNDING-RESOLUTION`: temperature differences below the rounding of their absolute level;
   - `E-CONTINUATION-STOPPED`: no result, with the largest fraction of gravity reached.
   
   The summary gives heat rates per boundary, a Nusselt number per enclosed gap, Rayleigh estimates, the fluid parts and the continuation path. Examples: a 50 mm air cavity and a double-glazing unit with 20 mm gaps. A run equals the direct engine call bit for bit, and the SI cavity equals the engine's nondimensional cavity to 3e-14. See [natural convection documents](docs/packages/simcase/buoyant_flow.md).
@@ -18,6 +19,7 @@
   - `W-NON-BOUSSINESQ`와 `W-TURBULENCE-LIKELY`: 엔진의 경고;
   - `W-REST-ABOVE-ONSET`: 임계값 위에서 정지한, 아래에서 데운 유체(방법을 알림); `W-BACKFLOW-TEMPERATURE`: 온도 없이 들어오는 유체;
   - `I-LIBRARY-TEMPERATURE`: 다른 온도의 라이브러리 상수 값;
+  - `W-ROUNDING-RESOLUTION`: 절대 수준 온도의 반올림보다 작은 온도 차이;
   - `E-CONTINUATION-STOPPED`: 결과 없음, 도달한 중력의 가장 큰 비율을 알림.
   
   요약에는 경계마다 열률, 닫힌 공기층마다 Nusselt 수, Rayleigh 추정, 유체 부분, 연속법 경로가 있습니다. 예제는 50 mm 공기 공동과 20 mm 공기층의 이중 유리입니다. 실행은 엔진을 직접 부른 결과와 비트 단위로 같고, SI 단위 공동은 엔진의 무차원 공동과 3e-14까지 같습니다. [자연 대류 문서](packages/simcase/buoyant_flow.md) 참고.
