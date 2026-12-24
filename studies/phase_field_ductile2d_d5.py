@@ -147,7 +147,8 @@ def stop_rule(args):
             if forces[-1] > p_f * (1 + 1e-3):
                 return f"the reaction {forces[-1]:.6g} passed P_f (1 + 1e-3) = {p_f * (1 + 1e-3):.6g}"
             peak = max(forces)
-            if forces[-1] < 0.5 * p_f and abs(peak / p_f - 1) > 0.05:
+            # fallen below 0.5 P_f after the peak: the reaction had passed 0.5 P_f before
+            if forces[-1] < 0.5 * p_f < peak and abs(peak / p_f - 1) > 0.05:
                 return f"past the peak (the reaction below 0.5 P_f) the peak {peak:.6g} is {peak / p_f - 1:+.4f} of P_f"
             return None
         return rule

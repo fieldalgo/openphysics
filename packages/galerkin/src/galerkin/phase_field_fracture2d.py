@@ -638,14 +638,16 @@ def _spd_solve(matrix, rhs):
     return spla.splu(sp.csc_matrix(matrix), permc_spec="MMD_AT_PLUS_A").solve(rhs)
 
 
-def _solve_u(body, u, d, s, load, fixed, values, rtol):
-    """Minimise E over u at fixed d (Newton with energy backtracking); u holds the prescribed values."""
+def _solve_u(body, u, d, s, load, fixed, values, rtol, limit=None):
+    """Minimise E over u at fixed d (Newton with energy backtracking, at most `limit` iterations, NEWTON_LIMIT if
+    None); u holds the prescribed values."""
     _SCHEME_STATS["displacement_solves"] = _SCHEME_STATS.get("displacement_solves", 0) + 1
     free = np.setdiff1d(np.arange(body.size), fixed)
     u = u.copy()
     u[fixed] = s * values
     state = body.elastic(u, d, tangent=False)
-    for _ in range(NEWTON_LIMIT):
+    limit = NEWTON_LIMIT if limit is None else limit
+    for _ in range(limit):
         residual = state["force"] - s * load
         norm = np.linalg.norm(residual[free])
         scale = max(np.linalg.norm(state["force"]), np.linalg.norm(s * load))
@@ -675,7 +677,7 @@ def _solve_u(body, u, d, s, load, fixed, values, rtol):
         # the spectral energy of a broken band is only piecewise smooth; a stiffer residual smooths the switch
         hint = (f"; with split 'spectral' and residual_stiffness {body.k:g} the broken band can stall Newton's "
                 "method: residual_stiffness 1e-4 converges on the shipped example")
-    raise _Failure(f"the displacement subproblem did not converge in {NEWTON_LIMIT} Newton iterations{hint}")
+    raise _Failure(f"the displacement subproblem did not converge in {limit} Newton iterations{hint}")
 
 
 class _Failure(Exception):
