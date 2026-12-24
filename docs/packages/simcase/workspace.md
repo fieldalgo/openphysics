@@ -627,7 +627,8 @@ defeature removes, needs the box *I have checked this change* before **Apply**.
   tolerance it leaves is within the bound the contract excuses (question Q14), and is refused as invalid beyond it.
 - **Enclosure** (`enclosure`): a box, cylinder or sphere around all bodies or the ones ticked, with one margin
   or, for a box, one per side, for a cylinder a radial and two axial margins about an axis; *Leave out the
-  enclosed bodies* is on by default. Under the face list, *Select the outer faces of enclosure5 (body6, 6)* selects an
+  enclosed bodies* is on by default. The margin starts empty, with a hint in the field and on a line: a quarter of the
+  chosen bodies' largest side, to two significant digits (78 mm for NIST STC-07); it is never filled in. Under the face list, *Select the outer faces of enclosure5 (body6, 6)* selects an
   enclosure's outer faces in one click (with Shift or Ctrl it adds them to the selection), for a condition on the
   outside of an air region. Every rebuild cuts the parts out of the block, which can take several times as long as
   the part alone: on a public part of about 300 faces a rebuild took 20 to 30 s before the enclosure and 55 to 66 s
