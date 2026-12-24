@@ -41,9 +41,9 @@ def validate(p, path) -> None:
         _vector3(position, f"{path}.response_points.{point}", "a response point")
 
 
-def nodes(doc, mesh) -> dict:
+def nodes(doc, mesh, elsewhere="") -> dict:
     """``{point name: node}`` in document order: the mesh node at each response point, within ``POINT_TOLERANCE`` of
-    the mesh's largest extent. A point that is no node is refused with the nearest node's position."""
+    the mesh's largest extent. A point that is no node is refused with the nearest node's position, and with ``elsewhere``: what reads other places."""
     name, p = next(iter(doc.si["physics"].items()))
     coordinates = np.asarray(mesh.nodes, dtype=float)
     tolerance = POINT_TOLERANCE * float(np.ptp(coordinates, axis=0).max())
@@ -56,7 +56,7 @@ def nodes(doc, mesh) -> dict:
             near = ", ".join(f"{v:.9g}" for v in coordinates[k])
             raise DocumentError(
                 f"{where}: no mesh node is at this point; the nearest is at [{near}] m, {distance[k]:.3g} m away. "
-                "Give a node's position: the corners of the geometry are nodes", path=where, code="E-DOMAIN")
+                f"Give a node's position: the corners of the geometry are nodes{elsewhere}", path=where, code="E-DOMAIN")
         out[point] = k
     return out
 
