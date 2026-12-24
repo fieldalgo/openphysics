@@ -513,8 +513,8 @@ def crack_tip_error_estimate(result, mesh, *, position, crack_direction, youngs_
     K is a linear functional of the displacement, so its error is the energy product of the error of the solution and
     the error of the solution loaded by that functional. Each is taken as the nodal average of the stress less the
     stress. ``sums`` adds the triangles' products and ``sizes`` their absolute values: where sizes is many times sums,
-    parts of the error cancel and sums says little. The estimate falls short: the error of K_I was mostly 1.4 to 2.2
-    times sums (docs/packages/galerkin/fracture2d.md). It is an indicator, not a bound, and it factors the body's
+    parts of the error cancel and sums says little. The estimate mostly falls short: how far, for
+    which loads, is in docs/packages/galerkin/fracture2d.md. It is an indicator, not a bound, and it factors the body's
     stiffness once more.
 
     The arguments are those of :func:`crack_tip_integrals`, which checks them; prescribed_displacement is the solve's own,

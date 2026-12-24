@@ -311,7 +311,7 @@ region documents refuse it. [More on cell diagonals](../galerkin/mesh_diagonals.
 
 ### Grids too coarse for the crack
 
-**A grid that is too coarse gives a K_I or a K_II that is off**, and J twice as far. K_I is nearly always too low. The run estimates
+**A grid that is too coarse gives a K_I or a K_II that is off**, and J up to about twice as far. K_I is nearly always too low. The run estimates
 both errors, for any load, as parts of the tip's K, √(K_I² + K_II²), and warns with `W-CRACK-GRID` at `mesh.subdivision_count` when one is
 above 4.5 %. It names a grid that should bring both below 5 %; where that is above 200,000 triangles it says so. The solve and its numbers
 are the same with and without the warning.
@@ -378,15 +378,19 @@ cells are 0.4 to 3 times as high as wide, and `poisson_ratio` is 0 to 0.499, in 
 | Criterion | Measured |
 |---|---|
 | no error of K_I or K_II above 5 % without the warning | none of 308 with the nine loads; none of 386 of the pulled strips |
-| at most 5 % warnings among documents within 1 % | **registered, not met**: 2 of 29 are warned |
+| at most 5 % warnings among documents within 1 % | **registered, not met**: 2 of 29 are warned; 9 of 21 with the loads of the review below |
 | the named grid brings both within 5 % | 75 of 75 |
 | arrays and summary unchanged | bit for bit in 40 documents |
 | added time at most that of the solve | 3.3 s beside 6.3 s at 192,000 triangles |
 | no warning on this page's own cases where they are within 5 % | **registered, not met**: a/b = 0.25 at n = 32, 4.7 and 4.8 % off, and a/b = 0.5 at n = 32 with alternating diagonals, 4.7 % off, warn |
 
 The estimate is not exact enough to part 4.7 % from 5 %, and an error above 5 % must not pass. The validation above therefore shows that case from
-n = 64 on, where nothing warns. Between 1 and 2.5 % off, 11 of 39 are warned, and between 2.5 and 5 %, 68 of 85. All needless warnings below
-2.5 % are on 2 to 7 cells with an end that is moved, where the errors cancel by luck. Next: nothing is planned; there the grid is in fact too coarse to trust.
+n = 64 on, where nothing warns. Between 1 and 2.5 % off, 11 of 39 are warned, and between 2.5 and 5 %, 68 of 85. The part 0.4 × `sizes` of the estimate takes errors that cancel for larger than they are.
+On a grid twice as fine the error of 10 of these 13 documents below 2.5 % fell, so most of them were right and not lucky. Next: nothing is planned: the rule is kept because it misses none.
+
+An independent review took 440 other documents (both ends held and moved askew, loads on the crack's own side, pull and shear with K_I near zero, bending that
+leaves 5 to 30 % of K, rollers, cracks off the middle, the far side held, loads on three sides). None of 295 that were more than 5 % off passed, the named grid was
+enough in all 192 cases, and 9 of 21 within 1 % and 26 of 48 between 1 and 2.5 % were warned, on up to 17 cells.
 
 **The overlap warning** (2026-12-24), against the same rule on a grid 4 times finer, criteria registered first. The first sample has 440 documents with nine
 loads, 202 of them overlapping. The second has 120,000 sums of four unit tractions on 60 geometries; in half of them the load was turned so that K_I is
