@@ -7,6 +7,7 @@ node to node and triangle to triangle. The field is a Fourier sum over the harmo
 is a separate problem on the one sector (:mod:`galerkin._cyclic3d`). An index n holds the circumferential orders n, N - n,
 N + n, ...: it is the number of nodal diameters only for the lowest family of modes.
 """
+import warnings
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from types import MappingProxyType
@@ -14,7 +15,7 @@ from types import MappingProxyType
 import numpy as np
 from scipy import sparse
 
-from . import _cyclic3d, _elasticity3d, _pencil3d, _structural_eigen, _thermal3d
+from . import _cyclic3d, _cyclic_preload3d, _elasticity3d, _pencil3d, _structural_eigen, _thermal3d
 from ._heat_balance import balance_decision
 from ._public import ResultSurface, refuse_tagged_text, refuse_text
 from ._quadratic_bulk3d import QuadraticBulk, applied_load
@@ -26,7 +27,7 @@ from .core.quadrature import triangle_symmetric_rule
 from .mesh3d import Mesh3D
 from .quadratic_mesh3d import QuadraticMesh3D
 
-__all__ = ["CyclicElasticity3DResult", "CyclicModes3DResult", "CyclicSteadyHeat3DResult", "CyclicWheel3D",
+__all__ = ["CoriolisWarning", "CyclicElasticity3DResult", "CyclicModes3DResult", "CyclicSteadyHeat3DResult", "CyclicWheel3D", "NearBucklingWarning",
            "OpenCutWarning", "WheelHeatLoad3D", "WheelLoad3D", "solve_cyclic_elasticity_3d", "solve_cyclic_modes_3d",
            "solve_cyclic_steady_heat_3d"]
 
@@ -34,11 +35,23 @@ __all__ = ["CyclicElasticity3DResult", "CyclicModes3DResult", "CyclicSteadyHeat3
 NO_LOAD = 1e-13
 #: largest accepted force imbalance relative to the nodal sum of absolute internal and applied forces
 IMBALANCE = 1e-9
+#: relative change of a frequency by the Coriolis force, as estimated, above which a result warns
+CORIOLIS = 0.01
+#: a mode warns when a preload leaves less than this part of its elastic stiffness
+LITTLE_STIFFNESS = 0.1
 #: shift for a free wheel, relative to the Rayleigh quotient of a uniform dilatation
 SHIFT = 1e-4
 
 
 _INSEPARABLE = _structural_eigen.CAUSES.replace("a body so", "a wheel so")
+
+
+class CoriolisWarning(RuntimeWarning):
+    """The Coriolis force, which the cyclic modes leave out, would change a frequency by about 1 % or more."""
+
+
+class NearBucklingWarning(RuntimeWarning):
+    """A preload has taken away nearly all the stiffness of a mode, so its frequency depends strongly on the load."""
 
 
 @dataclass(frozen=True, eq=False)
@@ -145,6 +158,12 @@ class CyclicModes3DResult(ResultSurface):
     generalized mass of that sector; sector j moves by R^j Re(w exp(2 pi i n j / N)). ``multiplicity`` is the number of
     wheel modes each frequency of an index stands for: 1 for the index 0 and N/2, otherwise 2. ``relative_residual`` is relative to
     the forces |K| |v|. ``relative_rounding_estimate`` estimates how far rounding can move each frequency; it grows for slender wheels.
+
+    With a preload, else None: ``displacement`` (node, xyz) of the static state on the meshed sector; it repeats in every sector, turned
+    with it. With ``angular_velocity``, else None: ``coriolis_shift`` (index, mode), the first-order change of the frequency by the Coriolis force, which
+    ``frequency`` does not contain, for the wave w exp(-2 pi i f t), which runs around the axis in the positive sense in the index 1 to N/2; the wave
+    against it changes by the opposite. ``relative_coriolis_size`` (index, mode) is the size, not the value, of the relative change by its terms
+    of second order. It is small for motion along the axis and not for motion across it.
     """
 
     harmonic_index: np.ndarray
@@ -154,11 +173,14 @@ class CyclicModes3DResult(ResultSurface):
     rigid_mode_count: np.ndarray
     relative_residual: np.ndarray
     relative_rounding_estimate: np.ndarray
+    displacement: np.ndarray | None = None
+    coriolis_shift: np.ndarray | None = None
+    relative_coriolis_size: np.ndarray | None = None
     _sector: object = field(repr=False, kw_only=True)
 
     BASIS = "3d"
     UNITS = MappingProxyType({"frequency": "Hz", "mass_normalized_displacement": "1/kg^(1/2)", "relative_residual": "1",
-                              "relative_rounding_estimate": "1"})
+                              "relative_rounding_estimate": "1", "displacement": "m", "coriolis_shift": "Hz", "relative_coriolis_size": "1"})
 
     def wheel(self):
         """The mesh of the whole wheel with its real modes: both of a pair, ascending over all solved indices."""
@@ -389,7 +411,9 @@ def _span(rows):
 
 
 def solve_cyclic_modes_3d(mesh, *, cut_faces, sector_count, rotation_axis, position, youngs_modulus, poisson_ratio,
-                          mass_density, prescribed_displacement=None, harmonic_indices=None, mode_count=1):
+                          mass_density, prescribed_displacement=None, harmonic_indices=None, mode_count=1, angular_velocity=None,
+                          traction=None, body_force_density=None, temperature=None, stress_free_temperature=None,
+                          linear_expansion_coefficient=None, prestress_displacement=None):
     """The ``mode_count`` lowest natural frequencies and modes in each harmonic index of a wheel of equal sectors.
 
     Geometry, materials and supports are those of ``solve_cyclic_elasticity_3d``; supports are zero and may be left out. Rigid
@@ -397,12 +421,24 @@ def solve_cyclic_modes_3d(mesh, *, cut_faces, sector_count, rotation_axis, posit
     connected wheel has, from parts that share no node, are refused. Very slender wheels give a
     ``FrequencyRoundingWarning`` above a rounding estimate of 1 % and are refused above 10 %. A ``LockingWarning`` tells when linear tetrahedra are much too stiff. ``harmonic_indices``
     selects indices from 0 to N/2 (default: all). Every index other than 0 and N/2 stands for two wheel modes of equal
-    frequency. The modes are those of the wheel at rest: no stress stiffening, spin softening or gyroscopic terms. The number of modes below the highest returned one is checked, so that no copy of a repeated one is missing.
+    frequency. The number of modes below the highest returned one is checked, so that no copy of a repeated one is missing.
+
+    A preload changes the frequencies through its static stress. ``angular_velocity`` (rad/s) adds the centrifugal stress and the spin softening, not
+    the Coriolis force: ``coriolis_shift`` and ``relative_coriolis_size`` of the result tell how much it matters, and a ``CoriolisWarning`` comes above
+    1 %. ``traction`` and ``body_force_density`` act on the meshed sector and turn with every copy; they keep their direction as the wheel moves.
+    ``temperature`` holds one value (K) per node and needs ``stress_free_temperature`` and ``linear_expansion_coefficient``. ``prestress_displacement``
+    gives other supports, all zero, for the static state. The static displacement must be small (``LargeStaticDeformationWarning``). Refused: loads that
+    buckle the wheel in any index, a speed above a critical speed of an index asked for, a load that differs between sectors, and a spinning wheel that
+    can move across its axis or tilt.
     """
     for name, value in (("youngs_modulus", youngs_modulus), ("poisson_ratio", poisson_ratio), ("mass_density", mass_density),
                         ("prescribed_displacement", prescribed_displacement), ("harmonic_indices", harmonic_indices),
-                        ("mode_count", mode_count)):
+                        ("mode_count", mode_count), ("angular_velocity", angular_velocity), ("body_force_density", body_force_density),
+                        ("temperature", temperature), ("stress_free_temperature", stress_free_temperature),
+                        ("linear_expansion_coefficient", linear_expansion_coefficient), ("prestress_displacement", prestress_displacement)):
         refuse_text(name, value)
+    refuse_tagged_text("traction", traction)
+    _cyclic_preload3d.refuse_wheel_load(traction, body_force_density)
     count = positive_integer(mode_count, "mode_count")
     sector = _cyclic3d.Sector(mesh, cut_faces, sector_count, rotation_axis, position)
     if harmonic_indices is None:
@@ -418,14 +454,34 @@ def solve_cyclic_modes_3d(mesh, *, cut_faces, sector_count, rotation_axis, posit
     held, values = _held(mesh, {} if prescribed_displacement is None else prescribed_displacement)
     if np.any(values):
         raise ValueError("structural dynamics require zero prescribed displacement")
-    stiffness = _Solid(mesh, youngs_modulus, poisson_ratio).stiffness
-    mass = _pencil3d.vector_mass(_pencil3d.scalar_mass(mesh, mass_density))
+    solid = _Solid(mesh, youngs_modulus, poisson_ratio)
+    stiffness, scalar_mass = solid.stiffness, _pencil3d.scalar_mass(mesh, mass_density)
+    mass = _pencil3d.vector_mass(scalar_mass)
     dilatation = sector.offsets.ravel()
     shift = SHIFT * float(dilatation @ (stiffness @ dilatation)) / float(dilatation @ (mass @ dilatation))
+    speed = 0.0 if angular_velocity is None else finite_scalar(angular_velocity, "angular_velocity")
+    preload, tangent = None, stiffness
+    if speed or any(value is not None for value in (traction, body_force_density, temperature, stress_free_temperature,
+                                                    linear_expansion_coefficient)):
+        _refuse_on_cut(sector, "traction", traction)
+        static = held
+        if prestress_displacement is not None:
+            static, values = _held(mesh, prestress_displacement)
+            if np.any(values):
+                raise ValueError("prestress_displacement takes zeros only")
+        preload = _cyclic_preload3d.Preload(
+            sector, solid, scalar_mass, mass, static, load=solid.load(traction, body_force_density), speed=speed, temperature=temperature,
+            stress_free_temperature=stress_free_temperature, linear_expansion_coefficient=linear_expansion_coefficient)
+        preload.refuse_unstable(stiffness, shift)
+        tangent = (stiffness + preload.stress - preload.softening).tocsr()
+        lumping = 3 * float(scalar_mass.sum()) / float(mass.diagonal().sum())
+    elif prestress_displacement is not None:
+        raise ValueError("prestress_displacement needs a preload")
 
     frequency, residual = np.zeros((len(indices), count)), np.zeros((len(indices), count))
     shapes = np.zeros((len(indices), count, mesh.num_nodes, 3), dtype=complex)
     rigid_count, rounding = np.zeros(len(indices), dtype=int), np.zeros((len(indices), count))
+    coriolis, second, weak = np.zeros((len(indices), count)), np.zeros((len(indices), count)), []
     for row, n in enumerate(indices):
         basis = sector.reduction(n, held).basis
         if count > basis.shape[1]:
@@ -439,15 +495,26 @@ def solve_cyclic_modes_3d(mesh, *, cut_faces, sector_count, rotation_axis, posit
             raise ValueError(f"harmonic index {n} has {motions.shape[1]} rigid motions where a connected wheel with these supports "
                              f"has {expected}: the sector mesh has {sector.part_count} parts that share no node; join them, or "
                              "solve them separately")
+        terms = (k,)
+        if preload is not None:
+            motions = preload.neutral(n, basis, motions, preload.stress - preload.softening)
+            terms = (k, _cyclic3d.hermitian(basis, preload.stress), -_cyclic3d.hermitian(basis, preload.softening))
         rigid = (_cyclic3d.adjoint(basis) @ motions) / weight[:, None]
         if sector.is_real(n):
             rigid = rigid.real
         try:
-            eigenvalues, vectors, zeros = _cyclic3d.lowest_modes(k, m, rigid, count, shift)
+            eigenvalues, vectors, zeros = _cyclic3d.lowest_modes(k if preload is None else _cyclic3d.hermitian(basis, tangent), m, rigid, count, shift)
+        except _pencil3d.Singular as exc:
+            if preload is None:
+                raise ValueError(f"harmonic index {n} cannot be told from singular beyond its rigid motions ({exc}): {_INSEPARABLE}") from None
+            if not speed or preload.unstable(n, basis, sector.free_motions(n, held), stiffness, shift):
+                raise ValueError(f"the loads have buckled the wheel on the supports of the vibration, in harmonic index {n} ({exc})") from None
+            raise ValueError(f"{abs(speed):.6g} rad/s is above a critical speed of harmonic index {n}: there the frequencies need the Coriolis terms, which are "
+                             "not in this problem; use solve_rotating_modes_3d on the whole wheel") from None
         except (_pencil3d.Singular, _pencil3d.Unresolved) as exc:
             raise ValueError(f"harmonic index {n} cannot be told from singular beyond its rigid motions ({exc}): {_INSEPARABLE}") from None
         rigid_count[row] = zeros
-        residual[row], moved = _structural_eigen.rounding((k,), m, eigenvalues, vectors)
+        residual[row], moved = _structural_eigen.rounding(terms, m, eigenvalues, vectors)
         if not np.all(residual[row] <= _structural_eigen.RESIDUAL):
             raise ValueError(f"eigenpair residual exceeds {_structural_eigen.RESIDUAL:g} in harmonic index {n}; check supports and mesh "
                              "conditioning")
@@ -459,13 +526,35 @@ def solve_cyclic_modes_3d(mesh, *, cut_faces, sector_count, rotation_axis, posit
             raise ValueError(f"harmonic index {n} has an elastic eigenvalue of {eigenvalues[worst] * SHIFT / shift:.1e} of that of a "
                              f"uniform dilatation, where rounding alone gives up to {moved * SHIFT / shift:.1e}: {_INSEPARABLE}")
         frequency[row] = np.sqrt(eigenvalues) / (2 * np.pi)
+        if preload is not None and zeros < count:
+            own, omega = vectors[:, zeros:], np.sqrt(eigenvalues[zeros:])
+            forces = k @ own
+            elastic_part = np.sum(own.real * forces.real + own.imag * forces.imag, axis=0)
+            weak += [(eigenvalues[mode] / part, n, frequency[row, mode]) for mode, part in enumerate(elastic_part, start=zeros)
+                     if eigenvalues[mode] < LITTLE_STIFFNESS * part]
+            if speed:
+                shifts, second[row, zeros:] = preload.coriolis(basis, own, omega, lumping * m.diagonal().real)
+                coriolis[row, zeros:] = shifts / (2 * np.pi)
         shapes[row] = (basis @ vectors).T.reshape(count, mesh.num_nodes, 3)
     _structural_eigen.warn_rounding(rounding)
+    if weak:
+        part, n, value = min(weak)
+        warnings.warn(f"the preload leaves {part:.1%} of the elastic stiffness of a mode of harmonic index {n} ({value:.4g} Hz): a few per cent more load "
+                      "change such a frequency strongly or buckle the wheel, and the linear static stress is hardly enough", NearBucklingWarning, stacklevel=2)
+    if speed:
+        with np.errstate(divide="ignore", invalid="ignore"):
+            change = np.maximum(np.abs(np.nan_to_num(coriolis / frequency)), second)
+        if change.max() > CORIOLIS:
+            row, mode = np.unravel_index(np.argmax(change), change.shape)
+            warnings.warn(f"the Coriolis force, which is not in these frequencies, may change them by about {change.max():.1%} (harmonic index {indices[row]}, "
+                          f"{frequency[row, mode]:.4g} Hz): motion across the axis is affected, motion along it is not. solve_rotating_modes_3d on the whole "
+                          "wheel contains it", CoriolisWarning, stacklevel=2)
     # The larger of the real and the imaginary part is a motion of the sector like any other.
     elastic = [w.real if np.linalg.norm(w.real) >= np.linalg.norm(w.imag) else w.imag for row in range(len(indices)) for w in shapes[row, rigid_count[row]:]]
     _structural_eigen.warn_locking(mesh, elastic, youngs_modulus, poisson_ratio)
     return CyclicModes3DResult(np.array(indices), np.array([1 if sector.is_real(n) else 2 for n in indices]), frequency, shapes,
-                               rigid_count, residual, rounding, _sector=sector)
+                               rigid_count, residual, rounding, displacement=None if preload is None else preload.displacement,
+                               coriolis_shift=coriolis if speed else None, relative_coriolis_size=second if speed else None, _sector=sector)
 
 
 def _wheel_heat(sector, load, volumes, natural):
