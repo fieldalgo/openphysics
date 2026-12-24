@@ -142,3 +142,30 @@ def test_a_wall_of_an_eighth_of_the_size_is_laid_at_the_size_wherever_it_lies(na
     h = 0.8
     assert locked_side(plate(0.1, 8.0, 6.0, PLACES[place])[0], h) >= 0.99 * h
     assert locked_side(plate(0.099, 8.0, 6.0, PLACES[place])[0], h) < 0.99 * h
+
+
+@pytest.mark.parametrize("t,floored", [(0.2, True), (1.0, False)])
+def test_a_thin_wall_s_face_with_a_size_of_its_own_takes_the_floor_of_that_size(native, t, floored):
+    """The upper face of a plate has a mesh size of 4 mm at h 11.18 mm (cad_document_v16.md section 23). The floor is taken
+    of the face's own size: four times 0.2 mm is less than half of 4 mm, so that face is laid at 2 mm; four times 1 mm is
+    not, so it is laid at 4 mm, although it is under half the run's size. The face below keeps the run's floor of 5.59 mm,
+    halved where the size growing from the face above asks for less."""
+    size, h = 4.0, 11.18
+    doc, _ = plate(t)
+    upper, lower = "body3/extrude2/sketch1/end", "body3/extrude2/sketch1/start"
+    doc["conditions"] = [{"id": "mesh_size90", "kind": "mesh_size", "size": size, "faces": [upper], "unresolved": []}]
+    prepared, refusal = cad_mesh.prepare(copy.deepcopy(doc), h, None)
+    assert refusal is None, refusal
+    plc = prepared["solid"]["plc"]
+    points, locked = np.asarray(plc["vertices_mm"]), set(plc["locked"])
+    inside = {}
+    for i, (facet, tag) in enumerate(zip(plc["facets"], plc["tags"])):
+        if i in locked and tag in (upper, lower):
+            corners = points[facet[0]]
+            # away from the rim, whose samples the two faces' rows meet
+            if corners[:, 0].min() > 15 and corners[:, 0].max() < 185 and corners[:, 1].min() > 15 and corners[:, 1].max() < 85:
+                inside.setdefault(tag, []).append(max(np.linalg.norm(corners - np.roll(corners, 1, axis=0), axis=1)))
+    assert len(inside[upper]) > 100 and len(inside[lower]) > 20
+    step = size / 2 if floored else size
+    assert 0.9 * step < min(inside[upper]) and max(inside[upper]) <= step * (1 + 1e-9), (min(inside[upper]), max(inside[upper]))
+    assert 0.9 * h / 4 < min(inside[lower]) and max(inside[lower]) <= h / 2 * (1 + 1e-9), (min(inside[lower]), max(inside[lower]))
