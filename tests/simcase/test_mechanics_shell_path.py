@@ -141,7 +141,8 @@ def test_a_document_gives_the_engine_s_path_bit_for_bit(case, tmp_path):
     got = result.arrays()
     for key in SAME:
         assert np.array_equal(got[key], getattr(path, key)), key
-    assert np.array_equal(got.get("prescribed_value_work"), path.prescribed_value_work)
+    for key in ("prescribed_value_work", "prescribed_value_stiffness"):
+        assert np.array_equal(got.get(key), getattr(path, key)) and (key in got) == ("prescribed" in inputs)
     for k, name in enumerate(result.support_names):
         assert np.array_equal(got["support_force"][:, k], path.support_force[name])
         assert np.array_equal(got["support_moment"][:, k], path.support_moment[name])
@@ -244,14 +245,14 @@ def arch(**path):
     return data
 
 
-def pushed_arch(factors=tuple(k / 20 for k in range(1, 21))):
-    """Half of a shallow arch between hinges, its crown pushed down by 0.8 of its rise."""
+def pushed_arch(factors=tuple(k / 20 for k in range(1, 21)), by=0.8):
+    """Half of a shallow arch between hinges, its crown pushed down by the part ``by`` of its rise."""
     radius, half = 500.0, 500 * float(np.arcsin(0.2))
     rise = radius - (radius ** 2 - 1e4) ** 0.5
     return document((1, 16), ((0, 20), (0, round(half, 6))), surface={"type": "cylinder", "radius": "500 mm"}, thickness="1.5 mm",
                     youngs_modulus="70 GPa", path={"control": "load", "load_factors": list(factors)},
                     held={"top": ["ux", "uy", "uz", "ry", "rz"],
-                          "bottom": {"uz": f"-{0.8 * rise:.6f} mm", "uy": "0 mm", "rx": "0 deg", "rz": "0 deg"}})
+                          "bottom": {"uz": f"-{by * rise:.6f} mm", "uy": "0 mm", "rx": "0 deg", "rz": "0 deg"}})
 
 
 def test_held_values_whose_force_peaks_are_reported_although_every_state_is_stable():
@@ -273,6 +274,36 @@ def test_few_load_factors_do_not_hide_the_peak_inside_a_step(factors):
     assert peak["state"] == np.argmax(result.solved.prescribed_value_work)
     assert low < 0.6 < high and "more load factors" in codes(result)["W-FORCE-PAST-PEAK"].message
     assert "not a strength" in next(n["en"] for n in result.summary()["notes"] if n["topic"] == "force_past_peak")
+
+
+@pytest.mark.parametrize("by, factors", [(0.55, [1]), (0.55, [0.5, 1]), (0.55, [0.25, 1]), (0.65, [0.25, 1])])
+def test_a_small_fall_at_the_end_of_a_long_step_is_reported(by, factors):
+    """The force ends a few percent below its peak, so its mean over every step still rises."""
+    result = solve(pushed_arch(factors, by))
+    peak = result.summary()["force_past_peak"]
+    low, high = peak["bracket"]["load_factor"]["values"]
+    assert low < 0.6 * 0.8 / by < high == 1.0 and "W-FORCE-PAST-PEAK" in codes(result)      # 0.6 of 0.8 is the peak of the arch above
+
+
+@pytest.mark.parametrize("factors", [[1], [k / 10 for k in range(1, 11)]])
+def test_an_arch_pushed_short_of_its_peak_is_not_reported(factors):
+    assert "W-FORCE-PAST-PEAK" not in codes(solve(pushed_arch(factors, 0.4)))
+
+
+def test_the_states_are_told_as_they_come_and_words_end_the_path_there():
+    data, events = pushed_arch((0.25, 0.5, 0.75, 1), 0.4), []
+    full = solve(data)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        told = run(Document.from_dict(copy.deepcopy(data)), verbose=False, on_event=events.append)
+        with pytest.raises(DocumentError) as stop:
+            run(Document.from_dict(copy.deepcopy(data)), verbose=False, on_event=lambda e: "enough" if e["state"] == 2 else None)
+    assert events == [{"event": "state_converged", "state": k, "load_factor": float(v)}
+                      for k, v in enumerate(full.solved.load_factor) if k]
+    one, two, part = full.arrays(), told.arrays(), stop.value.partial
+    assert all(np.array_equal(one[key], two[key]) for key in one)
+    assert stop.value.code == "E-PATH-STOPPED" and part.summary()["stopped"]["reason"] == "enough" and part.solved.end == "caller"
+    assert np.array_equal(part.solved.displacement, full.solved.displacement[:3]) and "enough" in str(stop.value)
 
 
 def test_a_force_that_only_rises_is_not_reported_with_one_load_factor():

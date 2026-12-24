@@ -206,7 +206,8 @@ def test_a_kind_without_accepts_on_event_runs_as_before_and_is_never_called_back
 
 def test_built_in_kinds_accept_events_only_for_optical_modes_and_large_displacement_frames():
     assert {k.name for k in registry.kinds() if k.accepts_on_event} == {"em.modes2d",
-                                                                         "frame_large_displacement3d"}
+                                                                         "frame_large_displacement3d",
+                                                                         "shell_large_displacement3d"}
 
 
 @pytest.mark.parametrize("value", [5, "print", object()])
