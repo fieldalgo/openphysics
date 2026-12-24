@@ -108,7 +108,8 @@ def run_region_joule(doc, verbose=True, *, mesh_limits=None):
     convection_corner.flag(doc, mesh, views.galerkin_heat_arguments(heat_kwargs), heat.temperature)
     fixed, held = electric_kwargs['dirichlet'], heat_kwargs['dirichlet']
     from . import edge_curvature
-    edge_curvature.flag(doc, mesh, views.galerkin_heat_arguments(heat_kwargs), heat.temperature, electric.joule_power_density)
+    edge_curvature.flag(doc, mesh, views.galerkin_heat_arguments(heat_kwargs), heat.temperature, electric.joule_power_density,
+                        [edge_curvature.sides(mesh, tag) for tag in doc.si['physics'][name].get('prescribed_temperature') or ()])
     arrays = result_arrays(mesh, electric, fixed, regions=mesh.regions, heat=heat, heat_fixed=held)
     balance = electric_balance(electric, fixed, mesh)
     balance['outward_current_per_depth'] = outward_terminal_currents(electric, fixed_by,

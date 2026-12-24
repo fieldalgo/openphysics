@@ -724,7 +724,7 @@ def run_electric_joule(doc, verbose=True, *, mesh_limits=None):
         from . import conductivity_resolution, convection_corner, edge_curvature, joule_runaway
         convection_corner.flag(doc, mesh, views.galerkin_heat_arguments(heat_args), coupled.thermal.temperature)
         edge_curvature.flag(doc, mesh, views.galerkin_heat_arguments(heat_args), coupled.thermal.temperature,
-                            electric.joule_power_density)
+                            electric.joule_power_density, [edge_curvature.sides(mesh, tag) for tag in p['prescribed_temperature']])
         if nonlinear is not None:
             conductivity_resolution.flag_electrical(doc, mesh, inputs.conductivity_model, electric.electric_field,
                                                     coupled.thermal.temperature)
