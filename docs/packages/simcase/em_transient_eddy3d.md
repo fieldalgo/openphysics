@@ -231,11 +231,11 @@ the Haswell and SkylakeX OpenBLAS kernels (one thread), equal to the digits show
 |---|---|---|---|
 | S1 | the example against the galerkin call made by the test (its own winding, curve and drive), and on the read-back mesh | SHA-256 equal | equal |
 | S2 | the example as it was until 2026-12-24 (to 3 τ0) on L0: max over time of \|λ − λ_ODE\| / max λ_ODE at 100, 200, 400 steps | ≤ 6e-2 at 200; decreasing | 7.7e-2, 2.87e-2, 1.69e-2 |
-| S3 | λ at the end against the closed λ(i), 200 steps, L0, L1, L2 (the mesh error) | ≤ 2e-2 on L0; decreasing | −7.5e-3, −4.1e-3, −2.2e-3 |
+| S3 | the document of S2: λ at the end against the closed λ(i), 200 steps, L0, L1, L2 (the mesh error) | ≤ 2e-2 on L0; decreasing | −7.5e-3, −4.1e-3, −2.2e-3 |
 | S3, reported | max current error over time (the saturation knee; the engine's N3r) | — | 0.104 at 200 steps |
 | S4 | the two linear examples before and after | arrays SHA-256 equal; summary: the old keys plus two, old values unchanged | arrays equal; **registered, not met** on the summary: `defaults_applied` lists `backward_euler_steps: 1` and the rod-step example, itself a 10 A current step from rest, now carries `W-CURRENT-STEP`; every other value is unchanged |
 | S5 | the rod conducting (σ = 2e6 S/m), a constant 20 A for 30 τ_rod, two start steps, against `em.magnetostatics3d` with the same curve | B ≤ 1e-8 | 2.9e-12 (Haswell), 2.7e-12 (SkylakeX) |
-| S6 | `maximum_magnetic_flux_density` against \|B\| over the rod recomputed by the test; `iteration_count` 0 at rest, ≥ 1 after; coenergy + energy = λ i at the end | equal; as stated; ≤ 1e-8 | equal; met; 6.1e-9 (peak 1.64 T, at most 6 Newton iterates) |
+| S6 | `maximum_magnetic_flux_density` against \|B\| over the rod recomputed by the test; `iteration_count` 0 at rest, ≥ 1 after; coenergy + energy = λ i at the end | equal; as stated; ≤ 1e-8 | equal; met; 2.3e-9 (peak 1.63 T, at most 5 Newton iterates); the example until 2026-12-24: 6.1e-9 (1.64 T, 6) |
 | S6b, post hoc | a case whose largest \|B\| is outside the iron (a weak curve in the outer shell, the rod air): the iron's peak against the mesh's | iron peak < 0.1 × the mesh's; `maximum_magnetic_flux_density` equal to the iron's | 2.7e-3 T against 5.2e-2 T; equal |
 | S7 | refusals (a curve with `relative_permeability`, an unknown curve type, a missing key, a table the engine refuses, a magnet) | one error each, code and path | met |
 | S8 | `W-CURRENT-STEP` for a constant current step, none for a voltage drive, a current from 0 (sine, ramp), two start steps or backward Euler | as stated | met |
@@ -244,7 +244,7 @@ the Haswell and SkylakeX OpenBLAS kernels (one thread), equal to the digits show
 | S10 | simcase's registry, slot, provider, result-type, Studio-unit, example-table, geometry, units and refusal tests, and `tools/capability_table.py --check` | pass | 2328 passed, 3 skipped (both kernels); the check passes |
 | S11 | injected faults (J1 the curve not passed to the engine; J2 the peak over every tetrahedron) | each detected | J1 detected (λ error 0.92); J2 **registered, not met** on S6: on the example the rod holds the largest \|B\|, so both maxima coincide; detected by S6b (post hoc) |
 | S12 | `backward_euler_steps: 2` equals the galerkin call with 2; 0 and 201 (`E-DOMAIN`), 1.5 (`E-DOMAIN`) and `true` (`E-VALUE-FORM`) refused | as stated | met; a fraction is refused by the document layer with `E-DOMAIN`, as every count, where the amendment named `E-CONTRACT` |
-| S13 | `relative_energy_balance` against the residual recomputed by the test; on the example | 1e-12; ≤ 1e-2 | met; −7.6e-4 |
+| S13 | `relative_energy_balance` against the residual recomputed by the test; on the example | 1e-12; ≤ 1e-2 | met; −1.4e-4; the example until 2026-12-24: −7.6e-4 |
 
 The new tests run in 42 s by default (one thread); S2's and S3's series and S5 are marked slow.
 

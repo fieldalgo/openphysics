@@ -114,12 +114,12 @@ Studio runs those documents. The last column links the page that holds its valid
 | Phase-field brittle fracture of 3D bodies (crack path not given) | 3D | steady (load steps) | nonlinear | `phase_field_fracture3d` | `mechanics.phase_field_fracture3d` | no | [page](packages/simcase/mechanics_phase_field_fracture3d.md#validation) |
 | Phase-field brittle-ductile fracture with J2 plasticity, plane strain | 2D | steady (load steps) | nonlinear | `phase_field_ductile2d` | Python only | no | [page](packages/galerkin/phase_field_ductile2d.md#validation) |
 | Cohesive-zone delamination | 3D | steady (load steps) | nonlinear | `cohesive_zone3d` | `mechanics.cohesive3d` | no | [page](packages/simcase/mechanics_cohesive3d.md#validation) |
-| Crack-tip J-integral and stress intensity | 2D | steady | linear | `fracture` | Python only | no | [page](packages/galerkin/fracture2d.md#validation) |
+| Crack-tip J-integral and stress intensity | 2D | steady | linear | `fracture` | `edge_crack` | no | [page](packages/galerkin/fracture2d.md#validation) |
 | J-integral and stress intensity along a 3D crack front | 3D | steady | linear | `fracture3d` | `mechanics.crack3d` | no | [page](packages/simcase/mechanics_crack3d.md#validation) |
 | Fatigue crack growth life | post-processing | — | — | `crack_growth` | `results.crack_growth` | no | [page](packages/simcase/crack_life.md#validation) |
 | Fatigue life from a load history | post-processing | — | — | `fatigue` | `results.fatigue` | no | [page](packages/simcase/fatigue_life.md#validation) |
 | Plates and shells | 2D plate, 3D shell | steady | linear | `mindlin_plate`, `laminated_plate`, `shell` | `mechanics.plate2d`, `mechanics.shell3d` | yes | [page](packages/simcase/mechanics_shell.md#validation) |
-| Failure of composite laminates: ply stresses, criteria, ply discount | laminate section, 3D shell | steady | nonlinear (ply discount) | `laminate_failure` | Python only | no | [page](packages/galerkin/laminate_failure.md#validation) |
+| Failure of composite laminates: ply stresses, criteria, ply discount | laminate section, 3D shell | steady | nonlinear (ply discount) | `laminate_failure` | `failure` | no | [page](packages/galerkin/laminate_failure.md#validation) |
 | Natural frequencies of plates and shells | 2D plate, 3D shell | modal | linear | `plate_shell_modes` | `mechanics.plate_modes2d`, `mechanics.shell_modes3d` | no | [page](packages/simcase/mechanics_shell_modes.md#validation) |
 | Linear buckling of plates and shells | 2D plate, 3D shell | modal | linear | `plate_shell_buckling` | `mechanics.plate_buckling2d`, `mechanics.shell_buckling3d` | no | [page](packages/simcase/mechanics_shell_modes.md#validation) |
 | Shells with large deflection, through buckling | 3D shell | steady | nonlinear (geometry) | `shell_path` | `mechanics.shell_large_displacement3d` | yes | [page](packages/galerkin/shell_path.md#validation) |
