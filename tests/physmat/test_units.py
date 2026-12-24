@@ -1730,7 +1730,9 @@ RICHARDS_MENUS = {"pressure_head": ("cm", "m"), "head_tolerance": ("cm", "m"), "
 # water content, the degree of saturation and the cumulative inflow of a boundary (outputs); the two soil alphas take
 # 1/cm as well.
 # The air-entry form of the van Genuchten-Mualem law (its registration): the air-entry head, in cm or m.
-RICHARDS_DOCUMENT_MENUS = {"rainfall_rate": ("mm/h", "mm/day", "cm/day", "m/day", "m/s"), "air_entry_head": ("cm", "m")}
+# The water level of the atmospheric registration: elevation, signed, along -gravity from the origin (post hoc).
+RICHARDS_DOCUMENT_MENUS = {"rainfall_rate": ("mm/h", "mm/day", "cm/day", "m/day", "m/s"), "air_entry_head": ("cm", "m"),
+                           "elevation": ("cm", "m")}
 RICHARDS_DOCUMENT_OUTPUT_ONLY = {"water_content": "1", "degree_of_saturation": "1", "cumulative_inflow_per_depth": "m^2"}
 #: galerkin.topology_optimization3d's MMA step: the optimality residual (output) and its stop tolerance (api)
 TOPOLOGY_MMA_OUTPUT_ONLY = {"optimality_residual": "1"}
@@ -2819,7 +2821,12 @@ def test_p2_names_are_legal_with_their_unit_and_places():
                  "unmet_evaporation_volumetric_flow_rate_per_depth", "seepage_volumetric_flow_rate_per_depth",
                  "runoff_fluid_volume_per_depth"):
         assert units.quantity(name).places == ("result",), name
-    assert len(units._ENTRIES) == 813 and len(names) == 1081
+    # Post hoc (review): the engine's level is the role word water_level_ of the new signed base elevation (m, cm; no
+    # domain, measured along -gravity from the origin), since height's domain refused a level at or below the origin:
+    # 806 and 1074 until then.
+    assert units.quantity("water_level_elevation").places == ("document", "api")
+    assert units.quantity("elevation").domain is None and convert("-2.5 m", "water_level_elevation").value == -2.5
+    assert len(units._ENTRIES) == 814 and len(names) == 1083
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal

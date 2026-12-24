@@ -5688,6 +5688,18 @@
    "qualifiers": {"role": ["water_level"]},
    "description": {"en": "Height (depth) of a cross-section along its local z axis.", "ko": "단면의 국소 z축 방향 높이(깊이)."}
   },
+  "elevation": {
+   "dimension": {"L": 1},
+   "unit": "m",
+   "menu": ["cm", "m"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": null,
+   "band": null,
+   "places": ["document", "api"],
+   "qualifiers": {"role": ["water_level"]},
+   "description": {"en": "Elevation of a point or a level, measured along -gravity (upwards) from the coordinate origin; signed: negative below the origin.", "ko": "점이나 수위의 표고. 좌표 원점에서 -중력 방향(위쪽)으로 잼. 부호가 있어 원점 아래는 음수."}
+  },
   "tube_outer_radius": {
    "dimension": {"L": 1},
    "unit": "m",
