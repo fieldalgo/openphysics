@@ -14,7 +14,7 @@ const load=name=>JSON.parse(fs.readFileSync(path.join(EXAMPLES,name),'utf8'));
 
 test('each shipped document opens on the page that runs its type, any other in the multiphysics view',()=>{
  const pages={'mechanics.contact3d':'model3d','mechanics.plasticity3d':'model3d','mechanics.hyperelasticity3d':'model3d','mechanics.topology3d':'model3d','mechanics.rotating_modes3d':'model3d',
-  'mechanics.prestressed_modes3d':'model3d',
+  'mechanics.prestressed_modes3d':'model3d','mechanics.elasticity3d':'model3d','mechanics.modes3d':'model3d','moisture.transient3d':'model3d',
   'em.driven3d':'model3d','em.magnetostatics3d':'model3d','em.eddy_current3d':'model3d','em.induction_heating3d':'model3d','acoustics.pressure3d':'model3d',
   'thermoelectric.steady3d':'model3d','thermoelectric.transient3d':'model3d',
   'acoustics.modes3d':'model3d','piezoelectric.modes3d':'model3d','piezoelectric.harmonic3d':'model3d','mechanics.homogenization3d':'model3d',
@@ -35,7 +35,7 @@ test('each shipped document opens on the page that runs its type, any other in t
  for(const type of Object.keys(pages))assert.ok(seen.has(type),type);
 });
 
-test('the three structural kinds without a shipped example open on the 3D page',()=>{
+test('three structural kinds open on the 3D page',()=>{
  const doc=load('plasticity_bar_cycle.json');
  for(const type of ['mechanics.elasticity3d','mechanics.modes3d','mechanics.thermoelastic3d'])
   assert.equal(R.documentRoute({...doc,physics:{load:{type}}}),'model3d');
