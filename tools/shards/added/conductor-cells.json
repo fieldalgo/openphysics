@@ -1,0 +1,7 @@
+{
+ "durations": {
+  "seconds": {
+   "tests/galerkin/test_conductor_cells.py": 20.0
+  }
+ }
+}

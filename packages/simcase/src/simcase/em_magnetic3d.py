@@ -575,10 +575,10 @@ def _solve(doc, mesh, route, built, t_mesh, verbose):
     t0 = time.perf_counter()
     try:
         if kind == EDDY:
-            from galerkin.eddy_current3d import SkinDepthWarning
+            from galerkin.eddy_current3d import ConductorLossWarning, SkinDepthWarning
 
-            from ._late_notes import SKIN, noted
-            with noted(doc, SkinDepthWarning, SKIN):
+            from ._late_notes import LOSS, SKIN, noted
+            with noted(doc, SkinDepthWarning, SKIN), noted(doc, ConductorLossWarning, LOSS):
                 eddy = solve_eddy(inputs, p["frequency"])
             solved = (eddy, *eddy_fields(eddy, inputs))
         else:
