@@ -160,6 +160,9 @@ Registered on 2026-12-24 before the element was in the engine, X1 to X11 there. 
   27 % off on every mesh, however fine.
 - X9, Newton with a B-H curve takes at most 2 more steps on the existing cases: **registered, not met**. N3 light takes 10 steps on every mesh, before 6, 8, 9 and 9. On the coarse
   meshes the core used to see too small a flux and stayed in the straight part of its curve.
+- The Newton check asks for a last residual of at most 0.01 of the one before. N3 light on one mesh went from 1.5e-14 to 1.8e-16, a ratio of 0.012, at the rounding of double
+  precision. After seeing this (post hoc) the check judges the last pair that starts above 1e-13, with the same 0.01, and asks a run that goes on to end at 1e-14 or below. There the
+  ratio is 1.8e-5.
 - The quadratic elements keep `A_phi`: their error around iron falls with the fourth power of the element size (0.01 % where the old linear elements had 18 %).
 
 ## Quadratic (P2) elements

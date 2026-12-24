@@ -48,13 +48,21 @@ def energy_density(B):
     return quad(field_at, 0.0, B, epsabs=0, epsrel=1e-12, limit=200)[0] if B > 0 else 0.0
 
 
+#: a residual at or below this is not the first of the judged pair: these cases stop between 9e-17 and 3.1e-14, the rounding of
+#: their residuals, so a hundredth of anything up to about 1e-13 may lie below what double precision reaches
+ROUNDING = 1e-13
+
+
 def check_newton(history):
     """Pre-registered criterion 3: at most 30 iterates; quadratic once the residual is <= 1e-3 (C recorded);
-    the last two residuals' ratio <= 1e-2."""
+    the last two residuals' ratio <= 1e-2. Post hoc (2026-12-24): the pair is the last one whose first residual is above
+    ``ROUNDING``; a run that goes on from there must also end at 1e-14 or below. One pair is always judged."""
     residuals = [h.relative_residual for h in history]
     assert len(residuals) <= 30
     if len(residuals) > 1:
-        assert residuals[-1] <= 1e-2*residuals[-2], residuals
+        k = max((i for i, r in enumerate(residuals[:-1]) if r > ROUNDING), default=len(residuals) - 2)
+        assert residuals[k + 1] <= 1e-2*residuals[k], residuals
+        assert k == len(residuals) - 2 or residuals[-1] <= 1e-14, residuals
     small = [r for r in residuals if r <= 1e-3]
     return max((b/a**2 for a, b in zip(small, small[1:]) if a > 0), default=0.0)
 
