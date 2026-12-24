@@ -2375,6 +2375,11 @@ def curved(doc) -> bool:
 
 
 def validate_finite_plasticity3d(doc) -> None:
+    from ._csv_names import check
+    for entry_name, entry in ((doc.si or {}).get("physics") or {}).items():
+        for key in ("supports", "prescribed_displacement"):     # force_displacement.csv: "<name>.mean_node_..."
+            for boundary in (entry.get(key) or {}) if isinstance(entry, dict) else ():
+                check(boundary, f"physics.{entry_name}.{key}.{boundary}")
     name, p, path, plan, _comp = _validate_common(doc, FINITE, PLASTIC_KEYS, _FINITE_BOUNDARY_KEYS)
     factors = load_factors(p)
     where = f"{path}.load_factors"

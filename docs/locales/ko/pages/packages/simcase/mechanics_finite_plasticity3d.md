@@ -50,6 +50,8 @@ result.summary()["steps"]                          # 계수별: Newton 갱신, �
 result.save("out/")                                # summary.json, fields.npz, model.json, log.txt, force_displacement.csv
 ```
 
+"=", "@", 탭, 캐리지 리턴으로 시작하는 이름은 거부합니다(`E-NAME-FORMULA`). 스프레드시트가 그런 칸을 수식으로 읽기 때문입니다. CSV에는 모든 이름을 적힌 그대로 씁니다. 이름은 "+"나 "-"로 시작할 수 있으며(`+x`, `-x face`), 스프레드시트가 이것도 수식으로 읽을 수 있습니다: 이름 열은 텍스트로 가져오세요.
+
 ## 키
 
 | 키 | 뜻 |
