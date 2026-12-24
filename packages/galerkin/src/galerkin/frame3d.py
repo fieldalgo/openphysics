@@ -1549,6 +1549,35 @@ def _geometric(model, ends, loads, torsional_buckling=True):
     return model.assemble_local(local)
 
 
+def _stress_limit(model, pre):
+    """The load factor at which the largest principal stress of the static state reaches its member's Young's modulus.
+
+    The stress is N/A and that of the moments at the section points (at the radii of gyration for a section without any),
+    with the shear stress of the torque taken as T/sqrt(J A): 1.4 times too small for a circle, 1.7 for a thin strip. The
+    shear forces are left out."""
+    worst = 0.0
+    for i, member in enumerate(model.members):
+        sec = member.section
+        area, (iy, iz) = sec.cross_section_area, sec.second_moment_of_area
+        y, z = sec.section_points.T if len(sec.section_points) else (
+            np.sqrt(iz / area) * np.array([1, 1, -1, -1]), np.sqrt(iy / area) * np.array([1, -1, 1, -1]))
+        my, mz = pre.bending_moment[i][:, :1], pre.bending_moment[i][:, 1:]
+        half = 0.5 * np.abs(pre.normal_force[i][:, None] / area - mz * y / iz + my * z / iy)
+        shear = pre.torsional_moment[i][:, None] / math.sqrt(sec.torsion_constant * area)
+        worst = max(worst, float(np.max(half + np.hypot(half, shear))) / member.youngs_modulus)
+    return 1.0 / worst if worst > 0 else math.inf
+
+
+def _definite(matrix):
+    """Whether a sparse symmetric matrix is positive definite: with diagonal pivots, their signs are its inertia."""
+    try:
+        lu = sp.linalg.splu(matrix.tocsc(), permc_spec="MMD_AT_PLUS_A", diag_pivot_thresh=0.0,
+                            options={"SymmetricMode": True})
+    except RuntimeError:                                                       # a pivot vanished
+        return False
+    return bool(np.array_equal(lu.perm_r, lu.perm_c) and np.all(lu.U.diagonal() > 0))
+
+
 def solve_frame_buckling_3d(nodes, members, *, held=None, prescribed=None, force=None, moment=None,
                             line_force_density=None, line_force_axes="global", temperature_change=None,
                             temperature_gradient=None, line_loads=None, point_forces=None, point_moments=None,
@@ -1562,7 +1591,10 @@ def solve_frame_buckling_3d(nodes, members, *, held=None, prescribed=None, force
     of the member has λ = G J A/(Ip |N|), one per free twist unknown, so on a section whose torsional load is the
     lower one (thin-walled open sections) the first modes can all be torsional. ``torsional_buckling=False``
     leaves the second term out, so the factors are those of bending alone; with the default, ask for more modes
-    than the member has free twist unknowns, or read ``torsion_energy_fraction`` to tell the modes apart."""
+    than the member has free twist unknowns, or read ``torsion_energy_fraction`` to tell the modes apart.
+
+    A frame whose lowest factor would take the largest stress of the static state beyond Young's modulus is refused as one
+    that does not buckle (``_stress_limit``)."""
     need_alpha = temperature_change is not None or temperature_gradient is not None
     model = _Model(nodes, members, need_alpha=need_alpha)
     h = _held(held, model.n)
@@ -1580,6 +1612,13 @@ def solve_frame_buckling_3d(nodes, members, *, held=None, prescribed=None, force
     _, sc, ks = _factor(kff, np.flatnonzero(free), model)
     gs = sp.diags(sc) @ gff @ sp.diags(sc)
     n = ks.shape[0]
+    # K + lambda K_G is positive definite up to the lowest factor. A factor beyond the limit follows the subdivision of
+    # the members, not the frame, and the search for it can take minutes.
+    limit = _stress_limit(model, pre)
+    nothing = ("no positive load factor: the loads do not buckle the frame before its largest stress reaches Young's modulus"
+               + (f", at {limit:.4g} times the loads" if math.isfinite(limit) else ""))
+    if n > 3000 and math.isfinite(limit) and _definite(ks + limit * gs):
+        raise ValueError(nothing)
     if n <= 3000:
         mu, vec = la.eigh(-gs.toarray(), ks.toarray())
     else:
@@ -1588,8 +1627,8 @@ def solve_frame_buckling_3d(nodes, members, *, held=None, prescribed=None, force
     vec = sc[:, None] * vec
     scale = max(float(np.max(np.abs(mu))), np.finfo(float).tiny)
     positive = np.flatnonzero(mu > 1e-12 * scale)
-    if positive.size == 0:
-        raise ValueError("no positive load factor: the loads do not buckle the frame")
+    if positive.size == 0 or np.max(mu[positive]) * limit < 1:
+        raise ValueError(nothing)
     order = positive[np.argsort(-mu[positive])][:count]
     lam = 1.0 / mu[order]
     full = np.zeros((model.size, len(order)))
