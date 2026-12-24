@@ -228,7 +228,7 @@ async function b13(browser, v) {
   d.records = seen.records.length;
   await page.screenshot({path: join(out, `b13-${v.name}.png`), fullPage: true});
   const ok = /Abrupt silicon pn diode/.test(d.opened) && /Abrupt silicon pn diode/.test(d.detail) &&
-    d.status === 'A run of an earlier document finished; its result was not kept.' && d.label === null && d.noRun && !d.refused &&
+    d.status === 'The run of the document open before was cancelled.' && d.label === null && d.noRun && !d.refused &&
     !seen.pageErrors.length;
   record(`B13 late answer ${v.name}`, ok, {...d, pageErrors: seen.pageErrors});
   await page.close();
