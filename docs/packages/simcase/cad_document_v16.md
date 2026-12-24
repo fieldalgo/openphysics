@@ -2406,3 +2406,19 @@ A larger mesh size or curve tolerance lowers the count, as for the element limit
 Limitation: a thin plate has only about 1.5 tetrahedra per surface triangle, about 450,000 at this limit, so a model of
 thin plates that would fit the element limit can be refused here first. Whether the limit changes is decided
 separately; it is unchanged here.
+
+### 21.2 The count before meshing
+
+`POST /api/model3d/cad/count` takes `{doc, h_mm, curve_tolerance_mm}`, as the mesh route does, and meshes nothing.
+It runs the mesh route's checks and the count, and answers `{ok: true, estimate, limit, margin}` with the keys of
+the table above, also when the count is over the limit. A refusal that comes before the count (a replay's,
+`CAD_MESH_SIZE`, `CAD_MESH`, a gap) is its answer. Like a mesh, it waits on the worker's replay at the given curve
+tolerance, so it can take tens of seconds on a large file and can be stopped.
+
+`margin` is the most a mesh has had over the estimate's tetrahedra on the parts measured: 1.39, on the board of
+the guide (CTC-04 1.25, the bar 0.81). It is set in one place, `cad_mesh.MESH_OVER_ESTIMATE`, and replaced when a
+better estimate or more parts are measured. Studio's mesh form has **Count tetrahedra** beside **Generate
+tetrahedra**. It shows the count at the fields' settings: **about** N, or **at least** N for a count that stopped.
+Over the limit, the mesh would be refused. Within it at `margin` times the count, it is expected to pass.
+Otherwise it may still be refused, and the line gives the count at the margin. A field changed since takes the
+line away.
