@@ -8,6 +8,8 @@ matrix. The solve is galerkin's [`solve_electrostatics_3d` and `capacitance_matr
 on linear (P1) tetrahedra: `−div(ε0 εr grad V) = 0`, with no free charge. Charges are in C, the
 stored energy in J and the matrix in F.
 
+Face names: for a `layers` body, `left` and `right` are the sides at x min and max, `bottom` and `top` the sides at y min and max, and `z0` and `z1` the ends at z min and max ([face names of a layers body in 3D](geometry_document.md#face-names-of-a-layers-body-in-3d)).
+
 ```json
 {
   "openphysics": "0.3",

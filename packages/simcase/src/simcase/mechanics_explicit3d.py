@@ -31,6 +31,7 @@ vector, or ``{"value": vector, "factor": drive}`` with a dimensionless drive. Th
 from __future__ import annotations
 
 import copy
+import json
 import math
 import re
 import time
@@ -78,6 +79,9 @@ MAXIMUM_OUTPUT_VALUES = 50_000_000
 ENERGY_LEVEL = ENERGY_BALANCE_LEVEL
 #: W-PENETRATION: the largest penetration above this fraction of the smallest edge of the contact faces
 PENETRATION_FRACTION = 0.05
+#: W-CONTACT-FACING: a contact boundary none of whose faces faces its surface within this angle (degrees) at the
+#: start: a vertical side named for a floor is at 90; a block tilted 45 degrees and a sphere face it within it
+FACING_ANGLE = 60.0
 #: W-CONTACT-SPHERE-SIZE: a rigid sphere's radius below this multiple of the median edge of its contact faces
 SPHERE_EDGE_FACTOR = 2.0
 HISTORY_FILE = "history.csv"
@@ -1150,6 +1154,82 @@ def _initial_contact(doc, mesh, built, kwargs):
                     f"deepest by {float(-gap.min()):.6g} m); start every contact node on or outside it", where)
 
 
+def _surface_gap(entry, x, d):
+    """The gap (..., ) of points x (..., 3) to a contact entry's rigid surface translated by d (3,) or (..., 3), and the
+    unit direction (..., 3) from each point toward the surface (minus the plane's normal; toward a sphere's centre)."""
+    if entry.get("rigid_plane") is not None:
+        plane = entry["rigid_plane"]
+        n = np.array([float(v) for v in plane["normal"]])
+        n /= np.linalg.norm(n)
+        gap = (x - np.array([float(v) for v in plane["point"]]) - d) @ n
+        return gap, np.broadcast_to(-n, x.shape)
+    sphere = entry["rigid_sphere"]
+    r = np.array([float(v) for v in sphere["center"]]) + d - x
+    dist = np.linalg.norm(r, axis=-1)
+    return dist - float(sphere["radius"]), r / np.maximum(dist, 1e-300)[..., None]
+
+
+def _surface_shift(entry, t):
+    """The translation (3,) of a contact entry's surface at time t."""
+    moved = _surface_displacement(entry.get("displacement"))
+    if moved is None:
+        return np.zeros(3)
+    return np.asarray(moved(t) if callable(moved) else moved, dtype=float)
+
+
+def _outward_normals(mesh, faces):
+    """Unit outward normals (F, 3) and centroids (F, 3) of exterior triangles (F, 3): each oriented away from the
+    fourth vertex of its tetrahedron."""
+    x = np.asarray(mesh.nodes, dtype=float)
+    tets = np.asarray(mesh.tets, dtype=np.int64)
+    n = len(x)
+    tri_all = np.concatenate([tets[:, [1, 2, 3]], tets[:, [0, 2, 3]], tets[:, [0, 1, 3]], tets[:, [0, 1, 2]]])
+    opposite = np.concatenate([tets[:, 0], tets[:, 1], tets[:, 2], tets[:, 3]])
+    srt = np.sort(tri_all, axis=1)
+    keys = (srt[:, 0] * n + srt[:, 1]) * n + srt[:, 2]
+    order = np.argsort(keys)
+    f = np.sort(np.asarray(faces, dtype=np.int64), axis=1)
+    want = (f[:, 0] * n + f[:, 1]) * n + f[:, 2]
+    at = order[np.searchsorted(keys[order], want)]
+    a, b, c = x[faces[:, 0]], x[faces[:, 1]], x[faces[:, 2]]
+    normal = np.cross(b - a, c - a)
+    centroid = (a + b + c) / 3.0
+    flip = np.einsum("fi,fi->f", normal, x[opposite[at]] - centroid) > 0
+    normal[flip] *= -1.0
+    return normal / np.linalg.norm(normal, axis=1, keepdims=True), centroid
+
+
+def contact_facing(doc, mesh, built, kwargs):
+    """W-CONTACT-FACING, before the solve: a contact boundary none of whose faces turns toward its surface within
+    FACING_ANGLE at the start (a vertical side named for a floor: only its lower edge can touch, and the body passes
+    through the surface beside it)."""
+    from physmat.units import Diagnostic
+    from .diagnostics import acknowledge
+    name, p, path = _entry(doc)
+    accepted = ((doc.data.get("physics") or {}).get(name, {}).get("accept")) or {}
+    u0 = kwargs["initial_displacement"]
+    t0 = float(output_times(doc)[0])
+    for cname, entry in (p.get("contact") or {}).items():
+        faces = np.asarray(thermal3d_natural.selection_faces(doc, mesh, built, entry["boundary"]))
+        if not len(faces):
+            continue
+        normal, centroid = _outward_normals(mesh, faces)
+        if u0 is not None:
+            centroid = centroid + np.asarray(u0, dtype=float)[faces].mean(axis=1)
+        _, toward = _surface_gap(entry, centroid, _surface_shift(entry, t0))
+        best = float(np.degrees(np.arccos(np.clip(np.max(np.einsum("fi,fi->f", normal, toward)), -1.0, 1.0))))
+        if best > FACING_ANGLE:
+            where = f"{path}.contact.{cname}.boundary"
+            found = Diagnostic("W-CONTACT-FACING", where,
+                               f"no face of {entry['boundary']!r} turns toward the surface of contact {cname!r} "
+                               f"within {FACING_ANGLE:g} degrees at the start (the closest is {best:.3g} degrees "
+                               "away): only its edge can touch, and the rest of the body passes through the surface "
+                               "unseen. Name the face that meets the surface (a layers body's faces: left and right "
+                               "at x min and max, bottom and top at y min and max, z0 and z1 at z min and max)")
+            reason = accepted.get("W-CONTACT-FACING")
+            doc.diagnostics.append(found if reason is None else acknowledge(found, reason))
+
+
 def sphere_sizes(doc, mesh, built):
     """W-CONTACT-SPHERE-SIZE, before the solve: a rigid sphere whose radius is below SPHERE_EDGE_FACTOR times the
     median edge of its boundary's faces. Node-to-surface contact checks the nodes only, so such a sphere can sit
@@ -1325,6 +1405,7 @@ def _solve(doc, mesh, route, built, t_mesh, verbose):
     if is_plastic(p):
         check_yielding_start(doc, mesh, kwargs, kwargs["model"], by_key)
         plastic_shock(doc, mesh, built, kwargs["model"])
+    contact_facing(doc, mesh, built, kwargs)
     t_mesh += time.perf_counter() - t0
     t0 = time.perf_counter()
     try:
@@ -1430,12 +1511,110 @@ class ExplicitDynamics3DRunResult:
         """(S, 3) N: the total contact force on the body at each output."""
         return np.asarray(self.solved.contact_force).sum(axis=1)
 
+    def averaging_time(self) -> float:
+        """One period of the oscillation of the element row at the contact faces (s): 2 pi h / c, h the mean height
+        of their elements and c the fastest dilatational speed of the materials (the face nodes ring against the
+        penalty springs and the row behind them at about c / h)."""
+        name, p, path = _entry(self.doc)
+        x = np.asarray(self.mesh.nodes, dtype=float)
+        tets = np.asarray(self.mesh.tets, dtype=np.int64)
+        heights = []
+        for entry in (p.get("contact") or {}).values():
+            faces = np.asarray(thermal3d_natural.selection_faces(self.doc, self.mesh, self.built, entry["boundary"]))
+            normal, centroid = _outward_normals(self.mesh, faces)
+            a, b, c = x[faces[:, 0]], x[faces[:, 1]], x[faces[:, 2]]
+            area = 0.5 * np.linalg.norm(np.cross(b - a, c - a), axis=1)
+            # the element of each face: its fourth vertex is the one farthest inside along the inward normal
+            tri_all = np.concatenate([tets[:, [1, 2, 3]], tets[:, [0, 2, 3]], tets[:, [0, 1, 3]], tets[:, [0, 1, 2]]])
+            opposite = np.concatenate([tets[:, 0], tets[:, 1], tets[:, 2], tets[:, 3]])
+            n = len(x)
+            srt = np.sort(tri_all, axis=1)
+            keys = (srt[:, 0] * n + srt[:, 1]) * n + srt[:, 2]
+            order = np.argsort(keys)
+            f = np.sort(faces.astype(np.int64), axis=1)
+            at = order[np.searchsorted(keys[order], (f[:, 0] * n + f[:, 1]) * n + f[:, 2])]
+            heights.append(np.abs(np.einsum("fi,fi->f", x[opposite[at]] - centroid, normal)))
+        h = float(np.mean(np.concatenate(heights)))
+        speeds = []
+        for m in self.doc.si["materials"].values():
+            e, nu, rho = (float(m[k]) for k in MATERIAL_KEYS)
+            speeds.append(math.sqrt(e * (1 - nu) / ((1 + nu) * (1 - 2 * nu)) / rho))
+        return 2.0 * math.pi * h / max(speeds)
+
+    def averaged_force(self, window):
+        """(S, 3) N: the total contact force averaged over a window of `window` s centred on each output (shortened
+        at the ends of the run): the change of the engine's contact impulse over the window, divided by it. The
+        impulse is integrated every step, so the average does not depend on the output spacing beyond its linear
+        interpolation between outputs."""
+        t = np.asarray(self.time, dtype=float)
+        impulse = np.asarray(self.solved.contact_impulse, dtype=float)
+        lo, hi = np.clip(t - window / 2, t[0], t[-1]), np.clip(t + window / 2, t[0], t[-1])
+        at = lambda q: np.stack([np.interp(q, t, impulse[:, i]) for i in range(3)], axis=1)
+        return (at(hi) - at(lo)) / np.maximum(hi - lo, 1e-300)[:, None]
+
+    def surface_checks(self):
+        """Per contact entry: (the nodes outside its boundary behind its surface: count, depth (m), time (s)), and,
+        when its boundary never carried a force, (the boundary's least gap at the end (m), its closing speed (m/s))."""
+        name, p, path = _entry(self.doc)
+        contact = p.get("contact") or {}
+        x0 = np.asarray(self.mesh.nodes, dtype=float)
+        u = np.asarray(self.solved.displacement)
+        v = np.asarray(self.solved.velocity)
+        force = np.linalg.norm(np.asarray(self.solved.contact_force), axis=2)
+        nodes_of = {c: np.unique(thermal3d_natural.selection_faces(self.doc, self.mesh, self.built, e["boundary"]))
+                    for c, e in contact.items()}
+        spec = lambda e: json.dumps({k: e.get(k) for k in ("rigid_plane", "rigid_sphere", "displacement")},
+                                    sort_keys=True, default=str)
+        out = {}
+        for cname, entry in contact.items():
+            # the nodes another entry presses against the same surface are covered there
+            covered = np.unique(np.concatenate([nodes_of[c] for c, e in contact.items() if spec(e) == spec(entry)]))
+            others = np.setdiff1d(np.arange(len(x0)), covered)
+            shifts = np.array([_surface_shift(entry, float(t)) for t in self.time])
+            gap, _ = _surface_gap(entry, x0[others][None] + u[:, others], shifts[:, None, :])
+            limit = -PENETRATION_FRACTION * (self.contact_edge or 0.0)
+            behind = gap < limit
+            outside = None
+            if behind.any():
+                k, i = np.unravel_index(int(np.argmin(gap)), gap.shape)
+                outside = (int(np.any(behind, axis=0).sum()), float(-gap[k, i]), float(self.time[k]))
+            untouched = None
+            mine = nodes_of[cname]
+            if not np.any(force[:, mine] > 0):
+                g, toward = _surface_gap(entry, x0[mine] + u[-1, mine], shifts[-1])
+                j = int(np.argmin(g))
+                step = float(self.time[-1] - self.time[-2]) if len(self.time) > 1 else 0.0
+                surface_v = (shifts[-1] - shifts[-2]) / step if step > 0 else np.zeros(3)
+                closing = float((v[-1, mine[j]] - surface_v) @ toward[j])
+                untouched = (float(g[j]), closing)
+            out[cname] = (outside, untouched)
+        return out
+
     def check_warnings(self):
         from physmat.units import Diagnostic
         _name, _p, path = _entry(self.doc)
 
         def add(code, where, words):
             self.doc.diagnostics.append(Diagnostic(code, where, words))
+        contact = p.get("contact") or {}
+        for cname, (outside, untouched) in (self.surface_checks().items() if contact else ()):
+            boundary = contact[cname]["boundary"]
+            if outside is not None:
+                count, depth, when = outside
+                add("W-CONTACT-OUTSIDE-FACE", f"{path}.contact.{cname}.boundary",
+                    f"{count} node(s) of the body outside {boundary!r} pass behind the surface of contact {cname!r}, "
+                    f"the deepest by {depth:.6g} m at t = {when:.6g} s: only {boundary!r} is pressed against that "
+                    "surface, so the body passes through it there, and smallest_gap (of the named faces only) does "
+                    "not show it. Name the face that meets the surface, or add a contact entry for the faces that "
+                    "reach it")
+            if untouched is not None:
+                gap, closing = untouched
+                end = float(self.time[-1])
+                when = (f"at that speed it would touch at about t = {end + gap / closing:.6g} s"
+                        if closing > 0 else "it is not closing on the surface")
+                add("I-CONTACT-NOT-TOUCHED", f"{path}.contact.{cname}",
+                    f"the surface of contact {cname!r} was never touched: at the end (t = {end:.6g} s) {boundary!r} "
+                    f"is {gap:.6g} m from it, closing at {closing:.6g} m/s; {when}")
         if self.energy_judged and self.energy_ratio > ENERGY_LEVEL:
             add("W-EXPLICIT-ENERGY-BALANCE", path,
                 f"the largest |energy_balance_error| over the steps is {self.energy_error:.6g} J at "
@@ -1545,8 +1724,23 @@ class ExplicitDynamics3DRunResult:
         if self.has_contact:
             force = self.contact_force_total()
             k = int(np.argmax(np.linalg.norm(force, axis=1)))
+            window = self.averaging_time()
+            averaged = self.averaged_force(window)
+            j = int(np.argmax(np.linalg.norm(averaged, axis=1)))
+            spacing = float(np.max(np.diff(np.asarray(self.time, dtype=float)))) if len(self.time) > 1 else 0.0
             result["contact"] = {"peak_total_force": ta(force[k].tolist(), "contact_force"),
                                  "peak_time": vo(float(self.time[k]), "time"),
+                                 "peak_averaged_total_force": ta(averaged[j].tolist(), "contact_force"),
+                                 "peak_averaged_time": vo(float(self.time[j]), "time"),
+                                 "averaging_time": vo(window, "time"),
+                                 "averaging_note": ("peak_averaged_total_force is the total contact force averaged "
+                                                    "over averaging_time, one period 2 pi h / c of the element row "
+                                                    "at the contact faces, from the contact impulse; "
+                                                    "peak_total_force is the largest single output, which carries "
+                                                    "the penalty chatter" + ("" if spacing <= window else
+                                                    f"; the outputs are {spacing:.3g} s apart, coarser than "
+                                                    "averaging_time, so the average is taken over at least that "
+                                                    "spacing")),
                                  "smallest_gap": vo(float(np.nanmin(np.asarray(s.minimum_gap))), "length"),
                                  "largest_penetration": vo(self.penetration, "length"),
                                  "smallest_contact_face_edge": vo(self.contact_edge, "length"),

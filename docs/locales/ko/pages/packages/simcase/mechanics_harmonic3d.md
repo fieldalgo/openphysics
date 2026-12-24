@@ -13,6 +13,8 @@
 [`galerkin.structural_harmonic3d.solve_structural_harmonic_3d`](../galerkin/structural_harmonic3d.md)입니다. Studio는 이 형식을
 열지 않습니다.
 
+면 이름: `layers` 물체에서 `left`와 `right`는 x 최소와 최대의 옆면, `bottom`과 `top`은 y 최소와 최대의 옆면, `z0`와 `z1`은 z 최소와 최대의 끝면입니다([3D에서 layers 물체의 면 이름](geometry_document.md#3d에서-layers-물체의-면-이름)).
+
 예제 [`examples/simcase/harmonic_plate.json`](../../../../../../examples/simcase/harmonic_plate.json)은 한 끝을 고정하고 윗면에
 1 kPa 압력 진폭을 준 100 × 20 × 5 mm 알루미늄 판이며 100, 500, 1000 Hz에서 풉니다(첫 고유진동수는
 417 Hz). 10절점 사면체를 씁니다:

@@ -8,6 +8,8 @@
 양해법 중앙 차분으로 시간에 따라 적분합니다. 충돌, 응력파, 낙하, 빠른 과도 현상이 대상입니다. 강체 평면과 구가
 Coulomb 마찰을 가지고 물체에 닿을 수 있고, 움직일 수도 있습니다. 이 kind는 엔진의 공개 함수와 클래스만 부릅니다.
 
+면 이름: `layers` 물체에서 `left`와 `right`는 x 최소와 최대의 옆면, `bottom`과 `top`은 y 최소와 최대의 옆면, `z0`와 `z1`은 z 최소와 최대의 끝면입니다([3D에서 layers 물체의 면 이름](geometry_document.md#3d에서-layers-물체의-면-이름)).
+
 ```python
 from simcase import Document, run
 from simcase.mechanics_explicit3d import explicit_dynamics3d_cost
@@ -93,7 +95,16 @@ result.save("out/impact")                          # summary.json, fields.npz, h
   메시 면을 공유하는 두 이름에 견인력이나 접촉을 함께 줄 수 없습니다.
 - `mass_proportional_damping_coefficient`(1/s).
 - **`contact: {name: {...}}`:**
-  - `boundary`;
+  - `boundary`, 면에 닿는 면. `layers` 물체에는 면 이름이 여섯 있습니다:
+
+    | 이름 | 면 | 바깥 법선 |
+    |---|---|---|
+    | `left`, `right` | x = xmin, x = xmax | −x, +x |
+    | `bottom`, `top` | y = ymin, y = ymax (2D 프로파일에서처럼 옆면) | −y, +y |
+    | `z0`, `z1` | z = zmin, z = zmax (쌓음의 바닥과 위) | −z, +z |
+
+    z = zmin의 바닥으로 떨어뜨린 물체는 `bottom`이 아니라 `z0`로 닿습니다
+    ([3D에서 layers 물체의 면 이름](geometry_document.md#3d에서-layers-물체의-면-이름));
   - `rigid_plane: {point, normal}`(법선은 물체 쪽을 향함)과 `rigid_sphere: {center, radius}`(물체가 그 밖에 머묾) 중
     하나;
   - `friction_coefficient`(기본값 0);
@@ -169,6 +180,18 @@ result.save("out/impact")                          # summary.json, fields.npz, h
   않습니다.
 - **`W-PENETRATION`**(`physics.<e>.contact`): 가장 큰 침투가 접촉면의 가장 짧은 변의 5 %를 넘음. 벌칙 접촉력은
   침투를 접촉을 일으키는 운동으로 나눈 만큼 낮게 나옵니다. `contact_penalty_factor`를 두 배로 하고 비교하세요.
+
+- **`W-CONTACT-OUTSIDE-FACE`**(`physics.<e>.contact.<c>.boundary`): 이름 붙인 경계 밖의 물체 절점이 어떤 출력에서 그 항목의
+  면 뒤로(접촉 면의 가장 짧은 변의 5 %보다 깊이) 지나감. 이름 붙인 면만 면에 눌리므로 물체가 그곳에서 면을 지나갔고, 이름 붙인
+  면만 다루는 `smallest_gap`은 이를 보여 주지 않습니다. 다른 항목이 같은 면에 누르는 절점은 그 항목이 다룹니다.
+  `simcase run --strict`는 이것에 3으로 끝납니다. 이를 낸 사례: 위 막대의 접촉을 `bottom`(y = ymin 옆면)으로 이름 붙이면
+  평면 속으로 0.25 mm 가라앉고 속도의 0.48로 튀었으며(`z0`이면 0.93) 전에는 0으로 끝났습니다.
+- **`I-CONTACT-NOT-TOUCHED`**(`physics.<e>.contact.<c>`): 그 항목의 경계가 어떤 출력에서도 힘을 받지 않음. 끝에서 경계의
+  틈, 다가오는 속도, 그 속도로 닿을 시각을 밝힙니다.
+
+풀기 전에, **`W-CONTACT-FACING`**(`physics.<e>.contact.<c>.boundary`): 시작에서 경계의 어느 면도 면 쪽으로 60° 안에 돌아
+있지 않음(평면은 법선의 반대, 구는 그 중심 쪽). 바닥에 이름 붙인 세로 옆면은 90°이며 모서리만 닿을 수 있습니다. 45° 기운
+블록과 구는 그 안에서 면을 향하므로 경고하지 않습니다.
 
 풀기 전에, **`W-CONTACT-SPHERE-SIZE`**(`physics.<e>.contact.<c>.rigid_sphere.radius`): 강체 구의 반지름이 그 경계
 면 변의 중앙값의 두 배보다 작음. 그런 구는 면 절점 사이에 앉습니다. 그러면 엔진이 면에 대해서도 확인하지만, 그렇게
@@ -247,13 +270,20 @@ result.save("out/impact")                          # summary.json, fields.npz, h
   - 에너지 확인;
   - 마지막 에너지와 운동량;
   - 가장 큰 변위와 속도;
-  - 접촉이 있으면 전체 접촉력의 최댓값, 가장 작은 틈, 침투 비;
+  - 접촉이 있으면 전체 접촉력의 최댓값, 평균한 전체 접촉력의 최댓값과 그 평균 시간, 가장 작은 틈, 침투 비;
   - `j2_plasticity`이면 `plasticity`: 경화, 절점 부피, 항복 응력, 마지막 소성 일과 그 에너지 척도에 대한 비, 가장 큰
     등가 소성 변형률과 그 시각, 사면체, 영역, 압력 범위.
 
 **접촉력은 충격량으로 읽으세요.** 비정렬 면에서는 접촉 절점이 벌칙 진동수로 붙었다 떨어졌다 합니다. 그래서
 출력에서 뽑은 접촉력, 그 평균, 그 중앙값은 접촉력이 아닙니다. 막대 예제에서 뽑은 최댓값은 ρcVA의 2.3배입니다.
 물체 운동량의 변화, 곧 충격량을 쓰세요.
+- **`peak_averaged_total_force`**가 그것입니다: 엔진의 `contact_impulse`가 `averaging_time` 동안 변한 양을 그 시간으로 나눈
+  값의 최댓값. `averaging_time`은 접촉 면의 요소 줄의 한 주기 2π h / c입니다(h는 그 요소들의 평균 높이, c는 가장 빠른 팽창파
+  속도); 면 절점은 이 주기로 울립니다. 충격량은 단계마다 적분하므로 평균은 출력에 매이지 않습니다.
+- **`peak_total_force`**는 그대로 한 출력의 최댓값이며 떨림을 지닙니다.
+- 10 × 10 × 50 mm 막대(E 3 GPa, ρ 1190 kg/m³)를 4.43 m/s로 평면에 `z0` 면으로 떨어뜨림, 2.5 mm 셀(평균 시간 7.8 µs):
+  ρcVA = 837 N. `peak_averaged_total_force`는 출력 31, 151, 1,501개에서 863, 873, 909 N이고, `peak_total_force`는
+  1,263, 2,367, 4,123 N입니다.
 
 ## 검증
 

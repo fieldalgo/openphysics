@@ -7,6 +7,8 @@
 종류 `acoustics3d`는 영역이 모두 유체인, 버전 1 형상 블록의 `3d` 구성 요소 하나에서 선형 음향을 풉니다. 형식은
 둘입니다.
 
+면 이름: `layers` 물체에서 `left`와 `right`는 x 최소와 최대의 옆면, `bottom`과 `top`은 y 최소와 최대의 옆면, `z0`와 `z1`은 z 최소와 최대의 끝면입니다([3D에서 layers 물체의 면 이름](geometry_document.md#3d에서-layers-물체의-면-이름)).
+
 - `acoustics.pressure3d`: 하나 이상의 주파수에서 구동한 정상 복소 음압 진폭(시간 의존 exp(−iωt)).
   [`galerkin.acoustics3d.solve_acoustic_pressure_3d`](../galerkin/acoustics3d.md)를 주파수마다 한 번 부릅니다.
 - `acoustics.modes3d`: 공동의 가장 낮은 고유 주파수와 그 압력 모드. `galerkin.acoustics3d.solve_acoustic_modes_3d`를
