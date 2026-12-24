@@ -150,6 +150,10 @@ CASES = [
 ]
 
 
+#: exit code of each case that test_tool_matches_the_command_line has called in this process
+_EXIT_CODES: dict = {}
+
+
 @pytest.mark.parametrize("name,arguments,argv", CASES, ids=[" ".join(c[2]) for c in CASES])
 def test_tool_matches_the_command_line(roots, name, arguments, argv):
     server_root, cli_root = roots
@@ -159,6 +163,7 @@ def test_tool_matches_the_command_line(roots, name, arguments, argv):
         (root / "spelling.json").write_text(text.replace(*SPELLING), encoding="utf-8")
     outcome = Workspace(server_root).call(name, arguments)
     assert outcome.refusal is None, outcome.refusal
+    _EXIT_CODES[" ".join(argv)] = outcome.exit_code
     assert outcome.argv == argv
     code, out, err = cli(cli_root, argv)
     assert (outcome.exit_code, outcome.stdout, outcome.stderr) == (code, out, err)
@@ -179,7 +184,8 @@ def test_tool_matches_the_command_line(roots, name, arguments, argv):
 
 def test_the_cases_cover_every_tool_and_exit_code(roots):
     assert {c[0] for c in CASES} == {s["name"] for s in tool_specs()}
-    codes = {Workspace(roots[0]).call(name, arguments).exit_code for name, arguments, _ in CASES}
+    codes = {_EXIT_CODES[" ".join(argv)] if " ".join(argv) in _EXIT_CODES
+             else Workspace(roots[0]).call(name, arguments).exit_code for name, arguments, argv in CASES}
     assert {0, 2} <= codes
 
 
