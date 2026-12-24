@@ -978,10 +978,10 @@ if(isPrestressedRecord(r))return noted+loadedModesRunPage(i,r);
    stop.earlier?`<p class="muted" id="m3-stopped-earlier">${esc(stop.earlier)}</p>`:
    same&&heat.failure?.message?`<p class="m3-refused">${esc(heat.failure.message)}</p>`:'';
   const del=k=>`<div class="m3-actions"><button type="button" data-m3-ex-del="${esc(k)}">Delete</button></div>`;
-  const vecIn=(name,label,value)=>`<label>${esc(label)} <input name="${name}" value="${esc(value)}" spellcheck="false" aria-label="${esc(label)}"></label>`;
+  const vecIn=(name,label,value,sample='')=>`<label>${esc(label)} <input name="${name}" value="${esc(value)}"${sample?` placeholder="${esc(sample)}"`:''} spellcheck="false" aria-label="${esc(label)}"></label>`;
   // the start the document gives the region the form names, and its body force
   const bfNow=e.body_force_density;
-  const startText=k=>{const v=e[k==='iv'?'initial_velocity':'initial_displacement']?.[Object.keys(e.initial_velocity||{})[0]];return v===undefined?k==='iv'?'1 m/s, 0 m/s, 0 m/s':'0 mm, 0 mm, 0 mm':explicitVectorText(v);};
+  const startText=k=>{const v=e[k==='iv'?'initial_velocity':'initial_displacement']?.[Object.keys(e.initial_velocity||{})[0]];return v===undefined?'':explicitVectorText(v);};   // a value the document does not have is a sample, not a value
   if(selection==='ex')return `<h3>${esc(XW.kind)}</h3><p class="muted">${esc(XW.what)}</p>`+refusedLine+banner+
    `<form class="m3-heat-add" data-m3-ex-form="support"><label>${esc(XW.supports)} on <input name="name" value="z0" spellcheck="false" aria-label="support boundary name"></label>`+
    `<label>as <select name="kind" aria-label="support kind"><option value="fixed">Fixed</option><option value="roller">Roller</option></select></label><button type="submit">Add support</button></form>`+
@@ -989,9 +989,9 @@ if(isPrestressedRecord(r))return noted+loadedModesRunPage(i,r);
     ['x','y','z'].map(a=>`<label>${a} <input name="${a}" value="" placeholder="free" spellcheck="false" aria-label="${k} ${a} drive"></label>`).join('')+`<button type="submit">Add</button></form>`).join('')+
    `<p class="muted" id="m3-ex-drive-help">${esc(XW.drive_help)}</p>`+
    ['iv','id'].map(k=>`<form class="m3-heat-add" data-m3-ex-form="${k}"><label>${esc(k==='iv'?XW.initial_velocity:XW.initial_displacement)} in <input name="region" value="${esc(Object.keys(e.initial_velocity||{})[0]??'')}" spellcheck="false" aria-label="${k} region"></label>`+
-    vecIn('vector','x, y, z',startText(k))+`<button type="submit">Set</button></form>`).join('')+
+    vecIn('vector','x, y, z',startText(k),k==='iv'?'1 m/s, 0 m/s, 0 m/s':'0 mm, 0 mm, 0 mm')+`<button type="submit">Set</button></form>`).join('')+
    `<form class="m3-heat-add" data-m3-ex-form="tr"><label>${esc(XW.traction)} on <input name="name" value="x1" spellcheck="false" aria-label="traction boundary name"></label>${vecIn('vector','x, y, z','1000 Pa, 0 Pa, 0 Pa')}${vecIn('factor','factor','')}<button type="submit">Add</button></form>`+
-   `<form class="m3-heat-add" data-m3-ex-form="bf"><label>${esc(XW.body_force)}</label>${vecIn('vector','x, y, z',bfNow===undefined?'0 N/m^3, 0 N/m^3, -76500 N/m^3':explicitVectorText(bfNow?.factor!==undefined?bfNow.value:bfNow))}${vecIn('factor','factor',bfNow?.factor!==undefined?driveText(bfNow.factor):'')}<button type="submit">Set</button></form>`+
+   `<form class="m3-heat-add" data-m3-ex-form="bf"><label>${esc(XW.body_force)}</label>${vecIn('vector','x, y, z',bfNow===undefined?'':explicitVectorText(bfNow?.factor!==undefined?bfNow.value:bfNow),'0 N/m^3, 0 N/m^3, -76500 N/m^3')}${vecIn('factor','factor',bfNow?.factor!==undefined?driveText(bfNow.factor):'')}<button type="submit">Set</button></form>`+
    `<p class="muted" id="m3-ex-factor-help">${esc(XW.factor_help)}</p>`+
    `<form class="m3-heat-add" data-m3-ex-form="contact"><label>${esc(XW.contact)} <input name="name" value="wall" spellcheck="false" aria-label="contact name"></label>`+
     `<label>on <input name="boundary" value="x0" spellcheck="false" aria-label="contact boundary"></label><label><select name="surface" aria-label="contact surface"><option value="plane">${esc(XW.plane)}</option><option value="sphere">${esc(XW.sphere)}</option></select></label>`+
@@ -1364,9 +1364,8 @@ if(isPrestressedRecord(r))return noted+loadedModesRunPage(i,r);
    const out=b.dataset.m3Ex==='add'?addExplicit(doc,editableRegions(check)):removeExplicit(doc);
    if(out.doc===doc)return;commit(out.doc);selection=b.dataset.m3Ex==='add'?'ex':'heat';lastNotice=out.notice?{text:out.notice,undo:true}:null;ctx.render();});
   host.querySelectorAll('[data-m3-ex-form]').forEach(f=>f.onsubmit=e=>{e.preventDefault();
-   const values=Object.fromEntries([...f.elements].filter(x=>x.name).map(x=>[x.name,x.value])),now=explicitOf(doc);
-   const given={iv:now.initial_velocity?.[values.region],id:now.initial_displacement?.[values.region],bf:now.body_force_density}[f.dataset.m3ExForm];
-   if(given!==undefined&&unchangedForm(f))return;      // the document's own value as it is shown
+   const values=Object.fromEntries([...f.elements].filter(x=>x.name).map(x=>[x.name,x.value]));
+   if(['iv','id','bf'].includes(f.dataset.m3ExForm)&&unchangedForm(f))return;      // the document's own value as it is shown, or none
    try{const out=explicitForm(doc,f.dataset.m3ExForm,values);commit(out.doc);selection=out.selection;ctx.render();}
    catch(err){lastNotice={text:err.message,undo:false};renderDock();}});
   host.querySelectorAll('[data-m3-ex-del]').forEach(b=>b.onclick=()=>{try{commit(deleteExplicit(doc,b.dataset.m3ExDel));selection='ex';
