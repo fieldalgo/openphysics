@@ -316,7 +316,7 @@ amendment 3:
   solid the same constraint there.
 - Squeezed fluid cells are only reported: a converged moved tetrahedron below 0.3 of its reference volume warns,
   nothing more.
-- There is no stability check of the steady state: the coupling finds a fixed point, not whether it is stable.
+- There is no stability check of the steady state: the coupling finds a fixed point, not whether it is stable, and the solid's own `unstable_modes` is None.
 - The only continuation is `load_steps` (a ramp of the inflow and the tractions); there is no path following
   through limit points.
 - The default 1/volume mesh stiffness does not reproduce an affine motion on unequal element volumes (2.5e-2 on a

@@ -234,6 +234,7 @@ export const KOREAN=Object.freeze({
  "W-TURBULENCE-LIKELY":"유체 영역의 Rayleigh 추정이 1e8을 넘음: 정상 층류 모델이 맞지 않을 수 있음.",
  "W-ULTIMATE-LOAD-MESH":"적층판 손상 경로의 최종 하중은 메시에 따라 달라짐. 더 촘촘한 메시로 다시 확인.",
  "W-ULTIMATE-NOT-REACHED":"힘이 최대값을 지나기 전에 경로가 끝나 최대 힘을 주지 않음.",
+ "W-UNSTABLE-EQUILIBRIUM":"계산한 큰 변형은 균형이지만 안정하지 않음. 실제 물체는 이 모양에 머물지 않고 휘거나 접히거나 다른 모양으로 넘어감.",
  "W-WAVEFORM-SAMPLING":"시간 간격이 구동 파형을 따라가지 못함.",
  "W-WAVELENGTH-MESH":"요소가 파나 모드의 파장에 비해 너무 김: 결과가 5 % 넘게 틀릴 수 있음.",
  "W-WEAK-SHOCK-LIMITER":"초기·경계 자료에 약한 충격파가 있는데(두 초기 영역 사이의 압력비, 또는 유입이 이웃 기체로 밀어 넣는 수직 충격파의 압력비가 1.3 미만) 기본(Venkatakrishnan) 제한자를 씀: 약한 충격파가 넘치고 모자람.",

@@ -116,6 +116,12 @@ E와 ν는 그대로 재료 키입니다. 모형의 수는 무차원이며 맨 �
 놓칠 수 있습니다([까닭](../galerkin/structural_harmonic3d.md#선형-사면체가-지나치게-뻣뻣할-때)). `element_order: 2`를 쓰십시오. 차수 2는 판단하지 않습니다. 굽는 두께에 요소가 하나이고
 ν가 0.45보다 크면 14 %까지 뻣뻣했습니다.
 
+**`W-UNSTABLE-EQUILIBRIUM`**(경고, `physics.<name>`). 하중계수 1의 모양은 균형이지만 실제 물체는 거기에 머물지 않습니다. 좌굴 하중을 넘겨
+누른 기둥이 곧은 채로 나오는 경우입니다. 실제로 갖는 모양의 변위, 응력, 반력은 크게 다를 수 있습니다. 배열은 전과 같은 엔진의 값입니다. 휠
+쪽으로 작은 하중을 더하거나 더 작은 하중을 푸십시오([어떻게 보고, 무엇을 보지 못하는가](../galerkin/hyperelasticity3d.md#균형이-안정한가)).
+요약의 `equilibrium_stability`는 `stable`(안정), `unstable`(불안정), 또는 `not checked`(보지 않음)입니다. 마지막은 분해의 메모리나 정확도가
+모자란 때이며, 로그에도 적습니다.
+
 ## 결과
 
 `mechanics.hyperelasticity3d-result-v1`, 배치 `hyperelasticity3d-p1-node-tet-regions-v1`(또는
@@ -136,7 +142,7 @@ E와 ν는 그대로 재료 키입니다. 모형의 수는 무차원이며 맨 �
 
 사면체별 값은 galerkin의 값입니다: 선형 사면체에서는 상수, 10절점 사면체에서는 네 점의 기준 부피 평균(Cauchy 응력
 평균도). 요약에는 `load_steps`, `load_factors`, `strain_energy`, `minimum_volume_ratio`, `maximum_volume_ratio`,
-하중계수 1의 이름별 반력, `steps`(수렴한 하중계수마다 값, Newton 갱신 수, 변형 에너지)가 더해집니다.
+`equilibrium_stability`, 하중계수 1의 이름별 반력, `steps`(수렴한 하중계수마다 값, Newton 갱신 수, 변형 에너지)가 더해집니다.
 
 예제: 꼭짓점 69개, 10절점 자유도 385개, 사면체 192개, 걸음마다 Newton 갱신 3–4번, 0.7 s(스레드 하나); 모든 곳에서
 J = 1.0350(균질한 늘임), `right`의 반력 107.6 N, 변형 에너지 0.5916 J.
