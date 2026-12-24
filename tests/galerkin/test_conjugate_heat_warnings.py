@@ -91,3 +91,44 @@ def test_a_flow_nearly_along_its_isotherms_is_silent_at_cell_peclet_4():
             prescribed_velocity=cases.plate_velocity, prescribed_temperature=left,
             inward_heat_flux={"bottom": c["q"], "top": c["q"], "right": c["k"] * gradient})
     assert result.peclet_number.max() > 4.0
+
+
+def _heated_channel(first_row):
+    """Inlet 300 K (without its corners), walls 310 K, Poiseuille flow along cells 30 x 1 long and from first_row high."""
+    from galerkin.mesh import Mesh
+    import galerkin._electrostatics_p2 as p2
+    half = np.concatenate([[0.0], np.geomspace(first_row, 1.0, 20)])
+    ys = np.concatenate([half, 2.0 - half[::-1][1:]])
+    xs = np.linspace(0.0, 30.0, 31)
+    X, Y = np.meshgrid(xs, ys, indexing="ij")
+    nodes = np.stack([X.ravel(), Y.ravel()], axis=1)
+    nx, ny = len(xs) - 1, len(ys) - 1
+    node = lambda i, j: i * (ny + 1) + j                                              # noqa: E731
+    tris = [t for i in range(nx) for j in range(ny) for t in (
+        [node(i, j), node(i + 1, j), node(i + 1, j + 1)], [node(i, j), node(i + 1, j + 1), node(i, j + 1)])]
+    edges = {"inlet": np.array([[node(0, j), node(0, j + 1)] for j in range(ny)]),
+             "bottom": np.array([[node(i, 0), node(i + 1, 0)] for i in range(nx)]),
+             "top": np.array([[node(i, ny), node(i + 1, ny)] for i in range(nx)])}
+    mesh = Mesh(nodes, np.array(tris), {k: np.unique(v) for k, v in edges.items()}, edges)
+    space = p2.space(mesh)
+    inlet = {int(i): 300.0 for i in np.flatnonzero(np.isclose(nodes[:, 0], 0) & (nodes[:, 1] > 0) & (nodes[:, 1] < 2))}
+    inlet.update({int(space.edge_dof[(min(a, b), max(a, b))]): 300.0 for a, b in edges["inlet"].tolist()})
+    return mesh, {**inlet, "bottom": 310.0, "top": 310.0}
+
+
+@pytest.mark.parametrize(("stabilization", "flat"), [("supg", True), ("none", False)])
+def test_quadratic_supg_in_flat_cells_advises_linear_elements(stabilization, flat):
+    # wall cells 1:200 along the flow: P2 SUPG rises to 315.59 K over 310 K walls, P2 without it stays at 310 K;
+    # the advice to use quadratic elements would be wrong there (docs/packages/galerkin/conjugate_heat.md, Limits)
+    mesh, held = _heated_channel(5e-3)
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        r = solve_conjugate_heat(mesh, thermal_conductivity=1.4e-4, volumetric_heat_capacity=1.0,
+                                 prescribed_velocity=lambda x, y: np.stack([1.5 * (1 - (y - 1) ** 2), 0 * y], axis=-1),
+                                 prescribed_temperature=held, element_order=2, stabilization=stabilization)
+    said = [w.message.outside for w in caught if issubclass(w.category, ConjugateHeatResolutionWarning) and w.message.outside]
+    if flat:
+        assert np.max(r.temperature) > 315.0
+        assert len(said) == 1 and "times longer along the flow" in said[0] and "element_order=1" in said[0]
+    else:
+        assert np.max(r.temperature) <= 310.0 + 1e-9 and not said
