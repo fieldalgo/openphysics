@@ -220,6 +220,16 @@ replaces the project: *Replace Heater study? Optical waveguide (2 runs) and Heat
 (1 run) have runs in no file. Save project first to keep them.*, with **Cancel**, **Save project,
 then open** and **Open without saving**.
 
+**Text typed and not applied.** On the pages of their own a value is written into the document by its form's
+**Apply**. **Run** applies first every value typed into a form and not applied (2D physics, Plates and shells,
+Transient magnetics, and the fields of 3D frames), as each Apply would, and Messages says so (*Applied first: …*). A
+value the page refuses stops the run: *Not run: … holds a value that is not applied and is refused: …*, with the
+text left in its field. On the 3D model page the times and the source window, which have their own Apply, stop the
+run with their names instead. Text typed into a form stays there when the page is drawn again (a run ending, a check
+answering) as long as its field still holds the value it held. Before, Run used the old value and the page said
+*Run 1 matches the model*. On 2D physics and 3D frames, another example, problem type, document or session over a
+model edited since it opened, or one with runs, asks first: *Opening another model replaces …. Open it?*; Cancel keeps it.
+
 **Save.** Each model's session is written by its own writer, so it is the session file Studio writes
 for that model. The 16 MiB question of a session file is asked for each model and names it (for
 example *Heated silicon waveguide: Session is 22 MB; the limit is 16 MiB. Keep the maps…*). The whole

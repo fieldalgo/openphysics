@@ -7,6 +7,7 @@
 // deformed surface coloured by a field in a three.js view (vendored three.js 0.186.1, as the 3D view), the probe, the
 // values, the laminate tables, the ply editor and the through-thickness sketch; saves and opens sessions
 // (workspace-shell-session.mjs) and the document (documentText).
+import {applyPending,keepTyped,notRunWords,appliedWords} from './workspace-pending-edits.mjs';
 import {warningsHtml} from './workspace-warnings.mjs';
 import * as THREE from '/vendor/three-0.186.1/three.module.js';
 import {W,words,PLATE,SHELL,SIDES,PLATE_SUPPORTS,MEMBRANE_SUPPORTS,COMPONENTS,SURFACES,EXAMPLES_URL,UNITS,entryOf,kindOf,kindWords,
@@ -92,7 +93,10 @@ export function createShellView(ctx){
   if(!reply.ok)throw new Error('The shipped examples could not be read.');
   examples=await reply.json();return examples;
  }
- async function check(){
+ // text typed and not applied: Run applies it first (pending edits); refused edits are counted, the latest check awaited
+ let checking=null,editFailures=0;
+ function check(){checking=checkNow();return checking;}
+ async function checkNow(){
   const asked=doc;refusal=null;                       // an answer about values the page no longer has is dropped
   try{const answer=await ctx.request('/api/shell/check',{doc:asked});if(asked!==doc)return;checked=answer;if(!answer.ok)refusal={detail:answer.detail,path:answer.path,code:answer.code};}
   catch(e){if(asked!==doc)return;refusal={detail:e.message};}
@@ -104,10 +108,10 @@ export function createShellView(ctx){
  }
  function edit(fn,announce=''){
   try{doc=fn(doc);message=announce;check();}
-  catch(e){say(e.message,'error');keepTyped(render);}
+  catch(e){editFailures++;say(e.message,'error');keepAllTyped(render);}
  }
  /** Draws the page again after a refused Apply with what the user had typed, ticked and chosen still in the settings. */
- function keepTyped(draw){
+ function keepAllTyped(draw){
   const fields=()=>[...$('inspector').querySelectorAll('input[name],select[name]')],before=fields().map(n=>[n.name,n.value,n.checked]);
   draw();const after=fields();
   if(after.length===before.length&&after.every((n,i)=>n.name===before[i][0]))after.forEach((n,i)=>{n.value=before[i][1];n.checked=before[i][2];});
@@ -116,6 +120,10 @@ export function createShellView(ctx){
   *  Its refusal is put at a row only while the document still has the values (`doc`) that were run. */
  async function run(){
   if(running)return say(W.running);
+  {let seen=editFailures;
+   const {refused,applied}=applyPending($('inspector'),()=>{const x=editFailures!==seen;seen=editFailures;return x;});
+   if(refused){say(notRunWords(refused.label,typeof message==='function'?message():message),'error');render();return;}
+   if(applied.length){await checking;say(appliedWords(applied));}}
   if(refusal)return say(refusal.detail,'error');
   const mine=running={started:Date.now(),estimate:checked?.estimated_seconds??null,opened,doc};render();
   try{
@@ -349,7 +357,7 @@ export function createShellView(ctx){
   $('breadcrumb').textContent=`${W.app} / ${selection}`;
   const note=document.querySelector('.workspace > .note');if(note)note.textContent=W.view_note;
   drawTree();
-  const inspector=$('inspector');inspector.innerHTML=settings();bindSettings(inspector);
+  const inspector=$('inspector');keepTyped(inspector,()=>{inspector.innerHTML=settings();bindSettings(inspector);});
   const host=$('canvas');
   if(page==='Applications'){surface?.dispose();surface=null;ctx.applications(host);return;}
   if(!examples)loadExamples().then(()=>render(),e=>say(e.message,'error'));
