@@ -274,7 +274,8 @@ def _solve(mesh, *, mass_density, dynamic_viscosity, time, initial_velocity, pre
                     u, pressure, multiplier, count = krylov.solve(jacobian, problem.setup.load + history + C @ u,
                                                                   _forcing(r), start=start)
                 except _krylov.LinearStall as exc:
-                    advice = _krylov.stall_advice(mesh, "use solver=\"direct\" or a smaller time step",
+                    advice = _krylov.stall_advice(mesh, _krylov.stall_remedies(
+                        velocity_block, bool(np.any(system.density > 0)), "a smaller time step"),
                                                   system.problem.viscosity)
                     raise TransientNavierStokes3DConvergenceError(
                         f"time step {step} (t = {t[step]:.6g} s): the iterative linear solve did not converge: {exc}; "
@@ -317,7 +318,7 @@ def solve_transient_navier_stokes_3d(mesh, *, mass_density, dynamic_viscosity, t
         470,799 unknowns; needs the optional PyAMG extra, otherwise galerkin's AMGUnavailableError).
     schur_complement: with "gmres" only, "lsc" (the default when None) or "pressure_mass".
     velocity_block: with "gmres" only, None (the default, one V-cycle) or "two_level", as in
-        galerkin.navier_stokes3d.solve_navier_stokes_3d.
+        galerkin.navier_stokes3d.solve_navier_stokes_3d (advised up to a cell Reynolds number of about 12.5).
 
     The result's pressure[k] and wall_force[tag][k] belong to time[k+1]. Raises
     TransientNavierStokes3DConvergenceError when a step's Newton iteration does not reach a normalized residual

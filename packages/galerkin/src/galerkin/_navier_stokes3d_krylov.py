@@ -201,6 +201,26 @@ def stall_advice(mesh, otherwise, viscosity=None):
     return "; ".join(found) + ', use solver="direct"'
 
 
+#: the cell Reynolds number rho U h / mu up to which velocity_block="two_level" needed fewer iterations than the
+#: single V-cycle on every measured duct row (docs/packages/galerkin/navier_stokes3d.md, Velocity block)
+TWO_LEVEL_CELL_REYNOLDS = 12.5
+
+
+def stall_remedies(velocity_block, moving, step):
+    """The remedies a GMRES stall on even cells names: solver="direct"; velocity_block=None when the two-level block
+    was used; ``step`` (raising the Reynolds number, a smaller time step) only when the fluid has inertia
+    (``moving``: some mass density is positive)."""
+    remedies = ['solver="direct"']
+    if velocity_block == "two_level":
+        reach = (f', which held up better above a cell Reynolds number rho U h / mu of about '
+                 f'{TWO_LEVEL_CELL_REYNOLDS:g}' if moving else "")
+        remedies.append(f'velocity_block=None (the single V-cycle{reach})')
+    if moving:
+        remedies.append(step)
+    head = ", ".join(remedies[:-1])
+    return "use " + (f"{head} or {remedies[-1]}" if head else remedies[-1])
+
+
 def velocity_mass_diagonal(problem):
     """The diagonal of the consistent P2 velocity mass, node-major (3 n2,)."""
     points, weights = common.duffy(4)                                        # exact for degree 4
