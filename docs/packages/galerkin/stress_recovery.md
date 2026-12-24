@@ -23,7 +23,7 @@ stiffest.deflection_ratio                                                   # 0.
 On a `Mesh3D` give the (T, 3, 3) stress and no `plane`. Isotropic materials as numbers or `{region name: value}`;
 on a `Mesh3D` an `elasticity_tensor`, a (6, 6) matrix or `{region name: matrix}`, takes the place of the two constants.
 Every connected body gets its own `LinearCellStiffness` (ratio, cells, root mean square stress, largest Poisson ratio, held
-share and [three more
+share and [two more
 numbers](#an-even-strain-that-hides-a-bending)), the stiffest first. Pass the `displacement` too when a body may move without strain: its stress is then only rounding, and
 its ratio 1.
 
@@ -51,16 +51,14 @@ It has no fitted constant. What it is a ratio of depends on what drives the solu
 ### An even strain that hides a bending
 
 A voltage stretches a piezoelectric layer evenly, with 95 to 99 % of the energy of a strip whose passive plate is soft. The bending that
-matters is in the rest, and the `ratio` stays above 0.98 with a deflection 0.6 of the true one. Three more numbers of each body show it:
+matters is in the rest, and the `ratio` stays above 0.98 with a deflection 0.6 of the true one. Two more numbers of each body show it:
 
-- `material_ratio`: 1 − e/U of its worst material taken alone;
 - `uneven_ratio`: 1 − e/(U − Ū), with Ū the energy of each region's mean stress;
 - `bent_share`: the part of its `displacement`, as a root mean square, that is not linear in the coordinates. It is small in a sandwich that only
   stretches, whose core is badly resolved near the ends without harm to the displacement. Without a `displacement` it is 1.
 
-`hides_bending` is true below 0.975, below 0.8 and above 0.065. The limits were chosen on some 800 piezoelectric strips and judged on 194 others
-([counts](../simcase/piezoelectric_static3d.md#limits)); only the piezoelectric kinds use them. A strong pull of a single material
-is not seen by them.
+`hides_bending` is true below 0.82 and above 0.055. The limits were chosen on 596 piezoelectric strips and judged on 121 others
+([counts](../simcase/piezoelectric_static3d.md#limits)); only the piezoelectric kinds use them.
 
 ## Validation
 

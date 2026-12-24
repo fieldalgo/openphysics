@@ -39,8 +39,8 @@ BUCKLING_LOCKING = 0.07
 RESPONSE_ERROR = 0.07
 #: the same for a piezoelectric one, whose even strain hides part of the error
 PIEZOELECTRIC_ERROR = 0.05
-#: ... and the error of its bending alone
-BENDING_ERROR = 0.2
+#: ... and the error of its bending alone, counted where more than the second part of the displacement is not linear in the coordinates
+BENDING_ERROR, BENDING_SHARE = 0.17, 0.04
 
 
 def solve_block(stiffness, mass, count, static_load=None):
@@ -252,18 +252,17 @@ def warn_piezoelectric_response(frequency, jumps, energy, inertia, work, stackle
     while the displacement is a bending. So the jumps are compared as well with the energy left without each layer's even strain, less
     the inertia, which stands for the work on the bending.
     """
-    from .stress_recovery import HIDDEN_MATERIAL
     part, error = response_error(np.array([1 - one.deflection_ratio for one in jumps]), energy, work)
     hidden = np.zeros(len(frequency), dtype=bool)
     for j, larger in enumerate(np.argmax(energy, axis=1)):
         one = jumps[j + len(frequency)*larger]
-        if one.material_ratio < HIDDEN_MATERIAL and one.uneven_ratio < 1:
+        if one.bent_share > BENDING_SHARE and one.uneven_ratio < 1:
             held = (1 - one.deflection_ratio)*energy[j, larger]
             hidden[j] = held > BENDING_ERROR*abs(held/(1 - one.uneven_ratio) - inertia[j, larger])
     wrong, k = np.count_nonzero((error > PIEZOELECTRIC_ERROR) | hidden), int(np.argmax(part))
     if 2*wrong < len(frequency):
         return
-    worst = min((one.uneven_ratio for one in jumps if one.material_ratio < HIDDEN_MATERIAL), default=1.0)
+    worst = min((one.uneven_ratio for one in jumps if one.bent_share > BENDING_SHARE), default=1.0)
     bending = f", or up to {1 - worst:.0%} without the even strain of each layer" if worst < 1 - part[k] else ""
     warnings.warn(f"linear tetrahedra are too stiff for this response at {wrong} of {len(frequency)} frequencies: the strain jumps between elements hold up "
                   f"to {part[k]:.0%} of the strain energy (at {frequency[k]:.6g} Hz){bending}. A layer bonded to a passive one can bend too little by that much or "

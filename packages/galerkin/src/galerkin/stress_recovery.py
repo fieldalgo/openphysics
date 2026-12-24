@@ -21,10 +21,8 @@ __all__ = ["LinearCellStiffness", "linear_cell_stiffness"]
 
 #: a stress below this part of the largest one, or of E times displacement/size, is rounding
 ROUNDING = 1e-9
-#: limits of ``LinearCellStiffness.hides_bending``, chosen on 477 piezoelectric strips and judged on others
-HIDDEN_MATERIAL, HIDDEN_UNEVEN, HIDDEN_BENT = 0.975, 0.8, 0.065
-#: a material with less than this part of its body's energy is not judged alone
-NEGLIGIBLE = 1e-6
+#: limits of ``LinearCellStiffness.hides_bending``, chosen on 596 piezoelectric strips and judged on others
+HIDDEN_UNEVEN, HIDDEN_BENT = 0.82, 0.055
 #: cells taken at once: arrays of every cell's components would be the largest of a big solve
 BLOCK = 65536
 
@@ -35,25 +33,22 @@ class LinearCellStiffness:
     that linear cells hold; ``cells`` are its cell indices; ``stress`` is the root mean square of its stress (Pa);
     ``largest_poisson_ratio`` that of its materials, NaN with an ``elasticity_tensor``. ``held_share`` is the part of its elastic
     energy in cells with every node in ``held_nodes``, 1 when all its cells are: the ratio leaves them out and says nothing of
-    them. ``material_ratio`` is the ratio of its worst material taken alone, and ``uneven_ratio`` that of the body with the energy of each
-    region's mean stress left out: both fall far below ``deflection_ratio`` where most of the energy strains one material evenly and hides
-    that the rest bends. ``bent_share`` is the part of its ``displacement`` (root mean square) that is not linear in the coordinates, 1 without
-    a ``displacement``: small in a body that only stretches."""
+    them. ``uneven_ratio`` is the ratio of the body with the energy of each region's mean stress left out: it falls far below
+    ``deflection_ratio`` where most of the energy strains one layer evenly and hides that the rest bends. ``bent_share`` is the part of its
+    ``displacement`` (root mean square) that is not linear in the coordinates, 1 without a ``displacement``: small in a body that only stretches."""
 
     deflection_ratio: float
     cells: np.ndarray
     stress: float
     largest_poisson_ratio: float
     held_share: float = 0.0
-    material_ratio: float = 1.0
     uneven_ratio: float = 1.0
     bent_share: float = 1.0
 
     @property
     def hides_bending(self) -> bool:
-        """Whether a bending on too few cells is hidden in an even strain: ``material_ratio`` below 0.975, ``uneven_ratio`` below 0.8
-        and ``bent_share`` above 0.065."""
-        return self.material_ratio < HIDDEN_MATERIAL and self.uneven_ratio < HIDDEN_UNEVEN and self.bent_share > HIDDEN_BENT
+        """Whether a bending on too few cells is hidden in an even strain: ``uneven_ratio`` below 0.82 and ``bent_share`` above 0.055."""
+        return self.uneven_ratio < HIDDEN_UNEVEN and self.bent_share > HIDDEN_BENT
 
 
 def _per_cell(mesh, value, name, count):
@@ -187,20 +182,16 @@ def linear_cell_stiffness(mesh, *, stress, youngs_modulus=None, poisson_ratio=No
         held[block] = size[block]/stiff[block]*energy(s, block)
         square[block] = np.sum(s[:, :normal]**2, axis=1) + 2*np.sum(s[:, normal:]**2, axis=1)
 
-    def alone(mine, whole):
-        """``material_ratio`` and ``uneven_ratio`` of a body's cells."""
-        worst, uneven = 1.0, whole
-        for number in np.unique(material[mine]):
-            here = mine[material[mine] == number]
-            own = held[here].sum()
-            if own > NEGLIGIBLE*whole:
-                worst = min(worst, 1 - error[here].sum()/own)
-        for number in np.unique(layer[mine]):                    # two layers of one stiffness poled against each other are strained evenly, each its own way
+    def uneven(mine, whole):
+        """``uneven_ratio`` of a body's cells. By region and not by material: two layers of one stiffness poled against each other are strained
+        evenly, each its own way."""
+        rest = whole
+        for number in np.unique(layer[mine]):
             here = mine[layer[mine] == number]
             share = size[here]
             total = sum(share[k:k + BLOCK] @ components(here[k:k + BLOCK]) for k in range(0, len(here), BLOCK))
-            uneven -= float(energy(total[None]/share.sum(), here[:1])[0])*share.sum()/stiff[here[0]]
-        return float(max(0.0, worst)), float(max(0.0, 1 - error[mine].sum()/uneven)) if uneven > ROUNDING*whole else 1.0
+            rest -= float(energy(total[None]/share.sum(), here[:1])[0])*share.sum()/stiff[here[0]]
+        return float(max(0.0, 1 - error[mine].sum()/rest)) if rest > ROUNDING*whole else 1.0
 
     def bent(mine):
         """``bent_share`` of a body's cells, its nodes weighted by their volume."""
@@ -234,6 +225,6 @@ def linear_cell_stiffness(mesh, *, stress, youngs_modulus=None, poisson_ratio=No
                         / np.linalg.norm(np.ptp(x[nodes], axis=0)))
         judged = whole > 0 and rms > ROUNDING*least
         deflection = float(max(0.0, 1 - error[solved].sum()/whole)) if judged else 1.0
-        found.append(LinearCellStiffness(deflection, mine, rms, float(poisson[mine].max()), share, *(alone(solved, whole) if judged else (1.0, 1.0)),
+        found.append(LinearCellStiffness(deflection, mine, rms, float(poisson[mine].max()), share, uneven(solved, whole) if judged else 1.0,
                                          1.0 if displacement is None else bent(mine)))
     return sorted(found, key=lambda one: one.deflection_ratio)
