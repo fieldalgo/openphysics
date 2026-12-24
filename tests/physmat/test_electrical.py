@@ -32,6 +32,7 @@ import numpy as np
 import pytest
 
 import physmat
+import thermomechanical_before
 from physmat import _electrical, _temperature_tables as tables
 from physmat.dispersion import OutOfRange
 from physmat.units import q, quantity
@@ -84,9 +85,9 @@ BASE_TABLES = {
 
 def test_n1_the_earlier_records_are_unchanged():
     for (file, block), digest in BASE_BLOCKS.items():
-        assert _digest(_raw(file)[block]) == digest, (file, block)
+        assert _digest(thermomechanical_before.raw(file)[block]) == digest, (file, block)
     for file, (count, digest) in BASE_MATERIALS.items():
-        assert _digest(_raw(file)["materials"][:count]) == digest, file
+        assert _digest(thermomechanical_before.raw(file)["materials"][:count]) == digest, file
     records = {r["name"]: r for r in _raw("temperature_tables.json")["materials"]}
     for key, digest in BASE_TABLES.items():
         name, _, part = key.partition(".")

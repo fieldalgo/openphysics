@@ -253,7 +253,7 @@
    "name": "aluminum_6061_t6",
    "class": "M",
    "description": "Aluminium alloy 6061 (UNS A96061, Al-Mg-Si-Cu) in T6 temper (solution heat treated and artificially aged); wrought, polycrystalline, treated as isotropic.",
-   "remarks": "NIST fits are for 6061-T6 and stated valid to 300 K (E fit to 295 K). Values are for the bulk isotropic polycrystal. k of 6xxx alloys depends on temper (O ~ 0.43, T4 0.37, T6 0.40 cal/cm s C per NASA handbook). Density and Poisson ratio have no NIST source; both found values trace to ASM/AA typical data.",
+   "remarks": "NIST fits are for 6061-T6 and stated valid to 300 K (E fit to 295 K). Values are for the bulk isotropic polycrystal. k of 6xxx alloys depends on temper (O ~ 0.43, T4 0.37, T6 0.40 cal/cm s C per NASA handbook). Density and Poisson ratio have no NIST source; both found values trace to ASM/AA typical data. The specific heat is probably about 5 % too high: the NIST fit states an error of 5 %, and the second source gives 896 J/(kg K) without a temperature.",
    "properties": {
     "density": {
      "value": 2700.0,
@@ -883,7 +883,7 @@
    "name": "structural_steel",
    "class": "A",
    "description": "Generic hot-rolled plain carbon / carbon-manganese structural steel (ASTM A36, EN 10025 S235-S355 class) as idealised by design codes (EN 1993-1-1, EN 1993-1-2, AISC 360); isotropic.",
-   "remarks": "These are nominal code values for design, not measurements of a particular heat. E is the main choice point: 210 GPa (Eurocode) vs 200 GPa (AISC). Thermal conductivity of real carbon steels at 20 C ranges ~45-80 W/(m K) with composition (QUT data); 53.3 W/(m K) is the EN 1993-1-2 model value. EN 1993-1-1 and EN 1993-1-2 themselves were not fetched (paywalled); their values were taken from NIST TN 1681 and the EC JRC report that reproduce them.",
+   "remarks": "These are nominal code values for design, not measurements of a particular heat. E is the main choice point: 210 GPa (Eurocode) vs 200 GPa (AISC). Thermal conductivity of real carbon steels at 20 C ranges ~45-80 W/(m K) with composition (QUT data); 53.3 W/(m K) is the EN 1993-1-2 model value. EN 1993-1-1 and EN 1993-1-2 themselves were not fetched (paywalled); their values were taken from NIST TN 1681 and the EC JRC report that reproduce them. Carbon steels lie on both sides of that design equation.",
    "properties": {
     "density": {
      "value": 7850.0,
@@ -904,7 +904,7 @@
     "thermal_conductivity": {
      "value": 53.334,
      "unit": "W/(m K)",
-     "condition": "20 degC (code equation)",
+     "condition": "20 degC (design equation of EN 1993-1-2, not a measurement)",
      "source": "L. T. Phan, T. P. McAllister, J. L. Gross, M. J. Hurley (eds.), 'Best Practice Guidelines for Structural Fire Resistance Design of Concrete and Steel Buildings', NIST Technical Note 1681, Nov. 2010, Sec. 5.2 (reproducing EN 1993-1-2 carbon-steel properties)",
      "url": "https://nvlpubs.nist.gov/nistpubs/TechnicalNotes/NIST.TN.1681.pdf",
      "stated_relative_uncertainty": null,
@@ -1581,7 +1581,7 @@
    "name": "fr4_in_plane",
    "class": "G",
    "description": "Woven E-glass/epoxy laminate of FR-4 / G-10 class, in-plane (warp, x/y) direction, below Tg, dry, room temperature",
-   "remarks": "Orthotropic: in-plane values are for the warp (length) direction; fill/cross direction is ~10-15% less stiff (Isola 3178 vs 3744 ksi) and slightly higher CTE (y 13-15 ppm/K). NIST data are for G-10CR (cryogenic-grade, non-flame-retardant G-10), a close relative of FR-4; PCB laminates vary with glass style and resin content. Values valid below Tg (~130-180 degC). Moisture absorption (~0.15%) slightly changes properties.",
+   "remarks": "Orthotropic: in-plane values are for the warp (length) direction; fill/cross direction is ~10-15% less stiff (Isola 3178 vs 3744 ksi) and slightly higher CTE (y 13-15 ppm/K). NIST data are for G-10CR (cryogenic-grade, non-flame-retardant G-10), a close relative of FR-4; PCB laminates vary with glass style and resin content. Values valid below Tg (~130-180 degC). Moisture absorption (~0.15%) slightly changes properties. Thermal conductivity is for heat along the plane of a laminate without copper: copper layers dominate a real board and must be modelled or averaged in. Specific heat: 976.8 J/(kg K) may be about 10 % too high for a printed-board laminate, and 29 % if the second source is right. That source (760, an abstract) is itself in doubt: its in-plane conductivity, 3.4 to 4.5 W/(m K), and in-plane expansion, 31.7e-6 1/K, are four and nearly three times those of this library. Measurements on ceramic-filled prepregs (Lechleiter and Jannot), another material and so not a second source, give 884 and 887 J/(kg K) at 20 degC.",
    "properties": {
     "density": {
      "value": 1850.0,
@@ -1598,6 +1598,22 @@
      },
      "independence": "Different manufacturers (Accurate Plastics, USA; Roechling, Germany). Both are industrial G10/FR4-type laminate sheet, not PCB laminate; density depends on resin/glass ratio. NIST G-10 CR page gives no density.",
      "how_obtained": "'Specific Gravity/Density 1.85 g/cm3' for Acculam Epoxyglas G10/FR4 sheet"
+    },
+    "thermal_conductivity": {
+     "value": 0.8512,
+     "unit": "W/(m K)",
+     "condition": "293 K (NIST fit, warp direction, heat along the laminate)",
+     "source": "NIST Cryogenic Technologies Group, Material Properties: G-10 CR (Fiberglass Epoxy), curve fits (data range 4-300 K)",
+     "url": "https://trc.nist.gov/cryogenics/materials/G-10%20CR%20Fiberglass%20Epoxy/G10CRFiberglassEpoxy_rev.htm",
+     "stated_relative_uncertainty": 0.05,
+     "second": {
+      "value": 0.81,
+      "condition": "sample PC5, no copper in the board, heat along the board; temperature not stated",
+      "source": "J. E. Graebner, 'Thermal conductivity of printed wiring boards', Electronics Cooling, October 1995",
+      "url": "https://www.electronics-cooling.com/1995/10/thermal-conductivity-of-printed-wiring-boards/"
+     },
+     "independence": "Independent (NIST cryogenic compilation of G-10CR vs. a measurement on a printed-board laminate). Not a blind comparison: both numbers were read before the value was proposed.",
+     "how_obtained": "coefficients a..i = -2.64827, 8.80228, -24.8998, 41.1625, -39.8754, 23.1778, -7.95635, 1.48806, -0.11701 (equation range 12-300 K, fit error 5%); log10(y)=sum_{n=0..8} c_n (log10 T)^n; python at T=293 K -> 0.85120 W/(m K) (293.15 K -> 0.85146)"
     },
     "specific_heat": {
      "value": 976.8,
@@ -1649,12 +1665,6 @@
     }
    },
    "not_entered": {
-    "thermal_conductivity": {
-     "reason": "no independent second source found",
-     "value": 0.8512,
-     "second_value": null,
-     "note": "coefficients a..i = -2.64827, 8.80228, -24.8998, 41.1625, -39.8754, 23.1778, -7.95635, 1.48806, -0.11701 (equation range 12-300 K, fit error 5%); log10(y)=sum_{n=0..8} c_n (log10 T)^n; python at T=293 K -> 0.85120 W/(m K) (293.15 K -> 0.85146)"
-    },
     "poisson_ratio": {
      "reason": "no independent second source found",
      "value": 0.177,
@@ -1667,7 +1677,7 @@
    "name": "fr4_through_thickness",
    "class": "G",
    "description": "Woven E-glass/epoxy laminate of FR-4 / G-10 class, through-thickness (normal, z) direction, below Tg, dry, room temperature",
-   "remarks": "Through-thickness z direction is resin-dominated: CTE ~3.5x in-plane, conductivity ~0.6x. Post-Tg z CTE rises to 180-230 ppm/K. Elastic constants E_z and nu_xz were not found; a model needing them should treat them as unknown (resin-dominated E_z is commonly much lower than in-plane). Density is a laminate property, same as in-plane.",
+   "remarks": "Through-thickness z direction is resin-dominated: CTE ~3.5x in-plane, conductivity ~0.6x. Post-Tg z CTE rises to 180-230 ppm/K. Elastic constants E_z and nu_xz were not found; a model needing them should treat them as unknown (resin-dominated E_z is commonly much lower than in-plane). Density is a laminate property, same as in-plane. Thermal conductivity differs between boards: the sources read give 0.4 (Isola 370HR) to 0.59 W/(m K) (the glass-epoxy of printed boards, J. E. Graebner, 'Thermal conductivity of printed wiring boards', Electronics Cooling, October 1995). Lower values are reported, but their original could not be read. For heat across a particular board use its maker's value. Specific heat: 976.8 J/(kg K) may be about 10 % too high for a printed-board laminate, and 29 % if the second source is right. That source (760, an abstract) is itself in doubt: its in-plane conductivity, 3.4 to 4.5 W/(m K), and in-plane expansion, 31.7e-6 1/K, are four and nearly three times those of this library. Measurements on ceramic-filled prepregs (Lechleiter and Jannot), another material and so not a second source, give 884 and 887 J/(kg K) at 20 degC.",
    "properties": {
     "density": {
      "value": 1850.0,

@@ -181,7 +181,7 @@ without an independent second source, it does not enter and the record lacks tha
 property. `relative_uncertainty` is the larger of `s` (for ν, `s` over the value) and the
 primary source's own stated uncertainty; where both sources give the same number and the
 primary states none it is 0, which says only that the two sources agree, not that the
-value is exact. Of the 132 values decided for the first 23 records, 89 entered, 15 entered *wide* and 28 did
+value is exact. Of the 132 values decided for the first 23 records, 90 entered, 15 entered *wide* and 27 did
 not enter. Of the 30 decided for the five records added later (tungsten to pet), 18 entered, 3 entered *wide*
 and 9 did not enter.
 
@@ -203,7 +203,7 @@ and 9 did not enter.
 | `alumina_96` | C | 3700 | 24 | 780 | 320 | 0.23 | 7.2 |
 | `aluminum_nitride` | C | 3300 | 170 | 734.3 | 320 | 0.21 | 4.6 |
 | `silicon_carbide` | C | 3160 | – | 715 w | 415 | 0.16 | – |
-| `fr4_in_plane` | G | 1850 | – | 976.8 w | 25.81 | – | 11.76 |
+| `fr4_in_plane` | G | 1850 | 0.8512 | 976.8 w | 25.81 | – | 11.76 |
 | `fr4_through_thickness` | G | 1850 | 0.5958 w | 976.8 w | – | – | 42.72 |
 | `polyimide` | G | 1420 | 0.1907 w | – | 2.5 w | 0.34 | – |
 | `epoxy_mold_compound_generic` | G | 2020 | 0.9 | – | 27 | – | – |
@@ -257,6 +257,14 @@ are means over a range, stated in `condition`.
   and laminate and mold compound moduli are flexural or DMA storage moduli. Solder moduli
   depend strongly on strain rate and microstructure: the SAC305 sources disagreed beyond
   the tolerance, so no modulus entered.
+- FR-4: the conductivities are those of the laminate without copper, along it (0.851) and across it (0.596 W/(m K)).
+  Boards differ across the thickness: the sources read give 0.4 to 0.59; lower values are reported, but their
+  original could not be read. The specific heat may be about 10 % too high for a printed-board laminate, and 29 %
+  if its second source, itself in doubt, is right.
+- The specific heat of `aluminum_6061_t6` is probably about 5 % too high: the fit states an error of 5 % and the
+  second source gives 896 J/(kg K). The conductivity of `structural_steel` is the design equation of
+  EN 1993-1-2, not a measurement; carbon steels lie on both sides of it. Each record's `remarks` in the data
+  file say the same with the sources.
 - Nickel's modulus depends on its magnetic state (the value is for the demagnetized state).
 
 ## Temperature tables (sourced, linear, not extrapolated)

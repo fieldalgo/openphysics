@@ -42,6 +42,7 @@ import numpy as np
 import pytest
 
 import physmat
+import thermomechanical_before
 from physmat import _temperature_tables as tables
 from physmat._thermomechanical import spread
 from physmat.dispersion import OutOfRange
@@ -214,7 +215,7 @@ BASE_FILES = {"temperature_tables.json": "dd60bfa8f8719b92fd288eb7221858b65726bc
 
 def test_m6_existing_data_files_are_byte_identical():
     for name, digest in BASE_FILES.items():
-        assert hashlib.sha256(resources.files("physmat").joinpath(name).read_bytes()).hexdigest() == digest, name
+        assert hashlib.sha256(thermomechanical_before.raw_bytes(name)).hexdigest() == digest, name
 
 
 # ---- M7 -----------------------------------------------------------------------------------------------------

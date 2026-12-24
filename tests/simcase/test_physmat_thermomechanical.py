@@ -49,9 +49,10 @@ def test_t5_library_reference_equals_typed_numbers_bit_for_bit():
     np.testing.assert_array_equal(library.heat_flux, local.heat_flux)
 
 
-def test_t6_two_layer_wall_against_the_series_resistance():
-    r = run(Document.from_dict(wall("physmat:copper", "physmat:fr4_through_thickness")), verbose=False)
-    k1, k2 = k("copper"), k("fr4_through_thickness")
+@pytest.mark.parametrize("board", ["fr4_through_thickness", "fr4_in_plane"])
+def test_t6_two_layer_wall_against_the_series_resistance(board):
+    r = run(Document.from_dict(wall("physmat:copper", f"physmat:{board}")), verbose=False)
+    k1, k2 = k("copper"), k(board)
     resistance = L_COPPER / k1 + L_FR4 / k2
     flux = (T_LEFT - T_RIGHT) / resistance
     x = r.mesh.nodes[:, 0]

@@ -30,6 +30,7 @@ import numpy as np
 import pytest
 
 import physmat
+import thermomechanical_before
 from physmat import _temperature_tables as tables
 from physmat.dispersion import OutOfRange
 from physmat.units import q, quantity
@@ -103,7 +104,7 @@ BASE_FILE = {
 
 
 def test_m1_the_earlier_entries_are_unchanged():
-    constants = _raw("thermomechanical.json")
+    constants = thermomechanical_before.raw("thermomechanical.json")
     by_name = {r["name"]: r for r in constants["materials"]}
     assert [r["name"] for r in constants["materials"]][:len(BASE)] == list(BASE)
     for name, digest in BASE.items():

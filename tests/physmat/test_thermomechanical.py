@@ -127,7 +127,7 @@ def test_t2_every_value_has_its_sources_and_meets_the_two_source_rule():
         for key, why in record.get("not_entered", {}).items():
             assert why["reason"].strip() and key not in physmat.material(record["name"]).properties
     assert zero == ZERO_UNCERTAINTY
-    assert counted == {"entered": 89, "wide": 15}
+    assert counted == {"entered": 90, "wide": 15}        # 89 as registered, and the in-plane conductivity of FR-4
     print("entered", counted)
 
 
@@ -185,3 +185,29 @@ def test_fluids_are_thermal_only_and_solids_carry_what_their_sources_support():
 def test_property_refuses_a_text_reference_temperature():
     with pytest.raises(TypeError, match="SI numbers only"):
         physmat.Property(1.0, "-", reference_temperature="293 K")
+
+
+def test_the_in_plane_conductivity_of_fr4_from_the_printed_coefficients():
+    """NIST's nine printed coefficients (G-10 CR, warp direction) at 293 K, against Graebner's board without copper."""
+    printed = (-2.64827, 8.80228, -24.8998, 41.1625, -39.8754, 23.1778, -7.95635, 1.48806, -0.11701)
+    fit = 10 ** sum(c * math.log10(293.0) ** n for n, c in enumerate(printed))
+    prop = physmat.material("fr4_in_plane").properties["thermal_conductivity"]
+    assert prop.value == round(fit, 4) == 0.8512
+    spread = (0.8512 - 0.81) / ((0.8512 + 0.81) / 2)
+    assert round(spread, 4) == 0.0496 and prop.relative_uncertainty == 0.05       # the fit's own 5 % is the larger
+    assert "warp direction" in prop.condition and "along the laminate" in prop.condition
+    across = physmat.material("fr4_through_thickness").properties["thermal_conductivity"]
+    assert "normal direction" in across.condition and across.value == 0.5958
+
+
+def test_records_say_how_far_a_value_may_be_off():
+    text = {r["name"]: r["remarks"] for r in _raw()["materials"]}
+    assert "0.4 (Isola 370HR) to 0.59 W/(m K)" in text["fr4_through_thickness"]
+    assert "their original could not be read" in text["fr4_through_thickness"]
+    assert "0.29" not in text["fr4_through_thickness"]                             # a number nobody here has read
+    for name in ("fr4_in_plane", "fr4_through_thickness"):
+        assert "may be about 10 % too high" in text[name]
+        assert round(976.8 / 887, 2) == 1.10 and round(976.8 / 760, 2) == 1.29
+    assert "about 5 % too high" in text["aluminum_6061_t6"] and round(942.911 / 896, 2) == 1.05
+    steel = physmat.material("structural_steel").properties["thermal_conductivity"]
+    assert "design equation" in steel.condition and steel.value == 53.334

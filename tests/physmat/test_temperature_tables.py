@@ -215,13 +215,17 @@ def test_p5_no_switch_to_extrapolate():
 REFUSED_SINCE = {("standard_air", "density", 400.0)}
 
 
+# Properties the registered records gained after the snapshot: new keys, not changed values. Any other new key fails.
+ADDED_SINCE = {"fr4_in_plane": {"thermal_conductivity"}}
+
+
 def test_p6_existing_records_unchanged():
     assert physmat.names() == SNAPSHOT["names"]
     earlier = SNAPSHOT["thermomechanical_names"]
     assert physmat.thermomechanical_names()[:len(earlier)] == earlier          # new records only follow them
     for name, props in SNAPSHOT["properties"].items():
         material = physmat.material(name)
-        assert sorted(material.properties) == sorted(props), name
+        assert sorted(material.properties) == sorted(set(props) | ADDED_SINCE.get(name, set())), name
         for key, stored in props.items():
             prop = material.properties[key]
             assert (prop.unit, prop.source) == (stored["unit"], stored["source"]), (name, key)
