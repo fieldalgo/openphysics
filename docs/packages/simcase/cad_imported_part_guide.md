@@ -134,6 +134,12 @@ larger, since heat has to spread from the die, and it is.
 
 - **Do not read peak stress at a corner where two materials meet.** In a linear model it grows without limit as the mesh is
   refined. Read deflections, average stresses or stresses away from the corner.
+- **Read the peak stress in a fillet with curved second-order elements, and cut the fillet finely.** In the study choose
+  second order under **Element order** and tick **Curve the edges along round faces**; in the mesh form set **Curve tolerance (mm, optional)** to at most 0.012 times the
+  fillet's radius: 0.012 mm for a radius of 1 mm. That cuts its quarter turn into 6 pieces or more. On the one stepped bar measured
+  the stress read at the nodes was then within 2 % of the reference. With the default tolerance a 1 mm fillet gets 2 pieces, and
+  first-order elements gave 9 to 32 % less than the reference over radii of 1 to 10 mm. The tolerance holds for every curved face
+  of the part, so the mesh grows; estimate its size first. [The measurements](workspace.md#element-order-of-a-structural-study-version-16).
 - **Curved parts can hide a poor convergence test.** Small holes and rounds set their own element size, so halving the target
   may leave the mesh almost unchanged. Compare the node counts, not just the results.
 - **A STEP file that writes flat faces as surfaces of revolution** can stop at *The CAD worker exceeded its time limit*.
