@@ -181,6 +181,32 @@ Held points and springs to ground count as supports. When the document has one, 
 stout flange, the distributing one for a load that a soft or unknown part passes on. The galerkin page has the
 [definitions](../galerkin/structural_connections3d.md#model).
 
+### The force in the bolts of a bracket
+
+**The reaction of a hole given `"fixed"` is not the force of its bolt.** A fixed hole cannot turn, so its wall takes part of the
+moment that real bolts take as a pair of pull and push. Hold each hole by a rigid link at its centre, which leaves the
+rotations free, and read `reaction_force` of the link:
+
+```json
+"supports": {},
+"connections": {"links": {
+  "low":  {"type": "rigid", "boundaries": ["low.side"],  "position": ["20 mm", "30 mm", "2 mm"], "held": ["ux", "uy", "uz", "ry"]},
+  "high": {"type": "rigid", "boundaries": ["high.side"], "position": ["20 mm", "80 mm", "2 mm"], "held": ["ux", "uy", "uz"]}}}
+```
+
+One link also holds the rotation about the line through the two holes, which nothing else stops. A steel plate of 40 × 100 × 4 mm
+with these two 6 mm holes along z, and an arm that carries 200 N at 148 mm from the plate's mid-plane, gives:
+
+| | Pull along the bolts | Moment about each hole's centre |
+|---|---:|---:|
+| both holes `"fixed"` | ±185 N | 23.4 and 3.1 N m |
+| rigid links | ±592 N | 0 |
+| by hand, 200 N × 148 mm / 50 mm | ±592 N | |
+
+`reaction_moment_by_support` in the summary shows what a fixed face takes besides its force
+([results](mechanics_elasticity3d.md#results)). Neither run knows that the plate also presses on the wall, which adds to the pull
+of a real bolt: see [a bolted joint](#a-bolted-joint).
+
 ## A motor on a bracket
 
 [`motor_bracket_modes.json`](../../../examples/simcase/motor_bracket_modes.json) finds the frequencies of a bracket that carries

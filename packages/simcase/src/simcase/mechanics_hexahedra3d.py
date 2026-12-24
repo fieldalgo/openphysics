@@ -63,16 +63,19 @@ class _HexResult:
         return {"hexahedra": np.asarray(self.mesh.hexes, dtype=np.int64),
                 "hexahedron_regions": np.asarray(self.mesh.regions, dtype=np.int64)}
 
-    def reaction_force_by_support(self) -> dict:
-        if getattr(self, "_support_forces", None) is None:
-            out = {key: np.zeros(3) for key in self.axes}
-            for c in range(3):
-                faces = {key: self.support_faces[key] for key, comps in self.axes.items() if c in comps}
-                for key, value in grid3.shares_by_name(self.mesh.nodes, faces, self.solid.reaction_force[:, c],
-                                                       self.mesh.order).items():
-                    out[key][c] = value
-            self._support_forces = out
-        return {key: force.copy() for key, force in self._support_forces.items()}
+    def _support_centres(self) -> dict:
+        def halves(f):                                        # a rectangle's corners come first, in order around it
+            return np.concatenate([f[:, [0, 1, 2]], f[:, [0, 2, 3]]])
+        return {key: m3.face_centre(self.mesh.nodes, halves(np.asarray(self.support_faces[key]))) for key in self.axes}
+
+    def _support_shares(self, weight) -> dict:
+        out = {key: np.zeros(3) for key in self.axes}
+        for c in range(3):
+            faces = {key: self.support_faces[key] for key, comps in self.axes.items() if c in comps}
+            for key, value in grid3.shares_by_name(self.mesh.nodes, faces, self.solid.reaction_force[:, c],
+                                                   self.mesh.order, weight).items():
+                out[key][c] = value
+        return out
 
 
 class _HexSolid(_HexResult):
