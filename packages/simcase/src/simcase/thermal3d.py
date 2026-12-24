@@ -587,8 +587,14 @@ def _footprint(comp, h):
 def _sub_layers(model, comp, h) -> tuple[list, dict, int]:
     """``(levels in m, the extrude table, solid sub-layers)``: meshine.extrude's ``size`` rule, the
     fewest sub-layers at most h thick, counted over the layers with a material."""
-    from .geometry_document import layer_stack
+    from .geometry_document import GeometryError, layer_stack
     stack = layer_stack(model, comp.name)
+    if stack.footprint is not None:                     # this route extrudes the whole domain rectangle, not a footprint
+        index = next(i for i, lay in enumerate(comp.features[0].data["layers"]) if "footprint" in lay)
+        path = f"geometry.components.{comp.name}.features[0].layers[{index}].footprint"
+        raise GeometryError(f"{path}: a component made of one 'layers' feature alone is meshed as slabs over its whole domain, "
+                            f"which would lose the outline of {stack.footprint!r}; layers with a footprint are not taken there "
+                            "yet. Write each region of the footprint as an 'extrude' feature with its profile, zmin and zmax.", path=path, code="E-CONTRACT")
     levels = [_metres(z) for z in stack.levels]
     table = stack.table_for(["plate"])
     counts = np.maximum(1, np.ceil(np.diff(np.asarray(levels, dtype=float)) / float(h) * (1 - 1e-12))).astype(np.int64)
