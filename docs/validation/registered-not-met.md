@@ -1144,6 +1144,18 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "D2 needs thousands of steps on a mesh whose smallest cell is a*/16"
   - **Next action:** "Next: fewer relaxation transits for D4 once the relaxation on its unlike meshes is measured; for D2, the mesh named in its note."
   - **Impact:** 3D explicit finite-strain dynamics (central difference, lumped mass): not established: "147 s, 580 s and 2,435 s against 300 s"
+- **Item** ([Self-contact](../packages/galerkin/explicit_dynamics3d.md#self-contact)): SC4; case: a tube (r 10 mm, wall 1 mm, 3,072 tetrahedra, E 1e5 Pa) thrown flat at 3 m/s per half, kappa 4, safety_factor 0.5; criterion: the inner walls above 1.5 times a slab pair's gap; no crossing warning; energy 1e-2; the control beyond 5 times the bound; one step's approach at most 0.5 `FIRST_DEPTH` of the reference length; result: −105 µm against −138 µm; none; 7.5e-3; −2.58 mm (18.7 times); **registered, not met**: 75 µm against 62 µm (the case is not changed)
+  - **Cause:** not documented
+  - **Next action:** not documented
+  - **Impact:** 3D explicit finite-strain dynamics (central difference, lumped mass): not established: "75 µm against 62 µm"
+- **Item** ([Self-contact](../packages/galerkin/explicit_dynamics3d.md#self-contact)): SC6; case: the cost; criterion: SC2's tag at most 2 times its pair per step; the cantilever at most 2 times no contact; 1e5 tetrahedra reported; result: **registered, not met**: 2.1 to 2.5 over repeated medians of three (a first measurement gave 1.55 with the pair timed cold); **registered, not met**: 3.83 (the reviewer expected it); 234 against 163 ms/step on 100,800 tetrahedra (1.44)
+  - **Cause:** not documented
+  - **Next action:** not documented
+  - **Impact:** 3D explicit finite-strain dynamics (central difference, lumped mass): not established: "3.83"
+- **Item** ([Self-contact](../packages/galerkin/explicit_dynamics3d.md#self-contact)): SC8; case: the V2 crossing beams as one tag; as one body, joined by a post; criterion: warns; result: warns (6 edges at 3 ms); **registered, not met, not built**: the beams' far ends are 50 mm apart in x and in y, which a straight post cannot join
+  - **Cause:** "the beams' far ends are 50 mm apart in x and in y, which a straight post cannot join"
+  - **Next action:** not documented
+  - **Impact:** 3D explicit finite-strain dynamics (central difference, lumped mass): not established: "not built"
 - **Item** ([Validation of bulk viscosity](../packages/galerkin/explicit_dynamics3d.md#validation-of-bulk-viscosity)): BV2; Check: 400 m/s, 100, 200, 400 cells; Bound: within 3 % on 400 cells; errors decreasing; Result: **registered, not met**: +13.4, +5.8, +3.44 % (decreasing); without the option +29.7, +17.0, +10.1 %
   - **Cause:** "The error on 400 cells is 3.44 % against 3 %, and the front is 7 cells wide: the defaults widen it more than registered."
   - **Next action:** not documented
