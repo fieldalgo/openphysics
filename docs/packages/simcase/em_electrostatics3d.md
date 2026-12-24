@@ -139,6 +139,6 @@ The positive sign of the ES3-3 error is not a theorem: the discretization raises
 spheres pull C both ways (a smaller inner sphere lowers it, a smaller outer one raises it). The criterion
 rests on galerkin's EC3 measurements on the same meshes.
 
-Not verified: Studio, VTU export, installed wheels, macOS and Windows; meshes above 26,000 nodes with
+Not verified: Studio, installed wheels, macOS and Windows; meshes above 26,000 nodes with
 the direct solve. With `"solver": "amg-pcg"` a two-layer document of 1,347,921 nodes, two matrix conductors, ran
 in 127 and 134 s with its files saved, at 6.6 GiB (one thread, 2026-12-23).
