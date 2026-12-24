@@ -54,7 +54,7 @@ def test_a_coarse_guide_is_reported_and_the_advised_size_mends_it():
     assert error(coarse, 4.0) > 0.05 and len(found) == 1
     assert found[0].path == "mesh.element_size" and "region 'glass'" in found[0].message
     advised = found[0].message.split("; try ")[1].split(" or less")[0]
-    assert "element_order 2" in found[0].message
+    assert "element_order 2 with" in found[0].message
     fine, again = solved(guide("4 mm", order=2))
     assert not again and error(fine, 4.0) < 0.01
     assert float(advised.split()[0]) < 0.004 and advised.endswith(" m")
@@ -72,6 +72,18 @@ def test_each_material_is_counted_by_its_own_wavelength():
             "relative_permittivity"], "glass": eps}})
     vacuum, dense, lossy = estimate(1.0), estimate(9.0), estimate(9.0 + 9.0j)
     assert vacuum[0] < 0.05 < dense[0] and dense[1] == "glass" and lossy[0] < dense[0]
+
+
+def test_one_document_run_twice_is_told_once():
+    doc = Document.from_dict(guide("5 mm"))
+    run(doc, verbose=False), run(doc, verbose=False)
+    assert [d.code for d in doc.diagnostics].count(WAVELENGTH) <= 1
+
+
+def test_the_advice_stays_under_the_limit_of_unknowns():
+    """At permittivity 9 order 1 needs more unknowns than the kind takes, so only order 2 is offered."""
+    _result, found = solved(guide("3 mm", 9.0))
+    assert "; try element_order 2 with" in found[0].message
 
 
 def test_strict_stops_on_it_and_accept_lets_it_pass(tmp_path, capsys):
