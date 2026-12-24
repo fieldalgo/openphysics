@@ -77,18 +77,19 @@ def _factor_free(stiffness, mass, k_weight, m_weight, hz, ordering, dissected=la
     scale = 1 / np.sqrt(diagonal)
     scaling = sparse.diags(scale)
     matrix = (scaling @ dynamic @ scaling).tocsc()
+    what = f"structural dynamic stiffness at {hz:g} Hz" if hz else "structural stiffness at 0 Hz"
     try:
         factor = dissected(splu, matrix)
         if factor is None:
             factor = splu(matrix, **ordering)
     except RuntimeError as exc:
-        raise ValueError(f"singular structural dynamic stiffness at {hz:g} Hz") from exc
+        raise ValueError(f"singular {what}") from exc
 
     # With real weights, check uniqueness independently of loading, including
     # unloaded resonant modes. The diagonal scaling also handles mixed materials.
     if (k_weight.imag == 0 and m_weight.imag == 0
             and _inverse_one_norm(factor) * (64 * np.finfo(float).eps) >= 1):
-        raise ValueError(f"numerically singular structural dynamic stiffness at {hz:g} Hz")
+        raise ValueError(f"numerically singular {what}" + ("" if hz else f". {_elasticity3d.ROUNDING_ADVICE}"))
     return lambda force: scale * factor.solve(scale * force)
 
 
@@ -147,7 +148,7 @@ class _ElementForces:
                 break
             step = missing(u)
         left = left + self.rounding(u, solve(k_weight * self(u)[self.free]))
-        return u, _elasticity3d.accepted_rounding(left, f"structural harmonic response at {hz:g} Hz", advice=_ADVICE)
+        return u, _elasticity3d.accepted_rounding(left, f"structural harmonic response at {hz:g} Hz", advice=_ADVICE if hz else _elasticity3d.ROUNDING_ADVICE)
 
 
 def _relative_residual(elastic, inertial, force, free, hz):

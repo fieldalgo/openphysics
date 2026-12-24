@@ -72,6 +72,21 @@ def test_a_run_warns_when_much_can_be_left(kind, key, monkeypatch, tmp_path, cap
     assert not warned(data)
 
 
+def test_a_refused_static_frequency_is_not_told_to_give_damping(monkeypatch):
+    """0 Hz on a bar too slender for ten-node tetrahedra: the words of a static solve."""
+    from galerkin import structural_harmonic3d
+    from simcase.diagnostics import DocumentError
+    monkeypatch.setattr(structural_harmonic3d, "_inverse_one_norm", lambda factor: 1e16)
+    said = {}
+    for hz in (0, 1):
+        with pytest.raises(DocumentError) as refused:
+            summary(bar("mechanics.harmonic3d", 40, frequency={"unit": "Hz", "values": [hz]}))
+        assert refused.value.code == "E-DOMAIN" and refused.value.path == "physics.bar.frequency"
+        said[hz] = str(refused.value)
+    assert "at 0 Hz. The body is too slender" in said[0] and "natural frequency" not in said[0] and "damping" not in said[0]
+    assert "at 1 Hz (a natural frequency without damping; move the frequency or give damping)" in said[1]
+
+
 def test_a_refusal_beside_a_resonance_says_what_to_do(monkeypatch):
     import numpy as np
     from galerkin import _elasticity3d
