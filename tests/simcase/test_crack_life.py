@@ -33,7 +33,7 @@ def grown(doc, final="0.6 m", count=3, load=(0, 1), periodic=True, law=LAW, **co
 
 def strip(**kwargs):
     """A crack across a strip, a/b = 0.5, on a coarse mesh."""
-    return through(**{"h": 0.1, "a": 0.5, **kwargs})
+    return through(**{"h": 0.1, "a": 0.5, "height": 1.0, **kwargs})
 
 
 def refused(make, code, path, *words):
@@ -200,7 +200,7 @@ def test_constants_without_the_request_and_tubes_with_it_are_refused():
 
 def test_a_length_the_mesh_cannot_take_is_refused_before_the_first_solve(monkeypatch):
     monkeypatch.setattr(c3, "_solved", lambda *a: pytest.fail("solved before every mesh was made"))
-    doc = grown(strip())
+    doc = grown(strip(height=2.0))
     monkeypatch.setattr(c3, "MAXIMUM_UNKNOWNS", 3 * c3.build_mesh(doc)[0].num_nodes)      # the longer cracks need more
     refused(lambda: run(doc, verbose=False), "E-MESH-COUNT", "final_crack_length", "at the crack length 0.")
 
@@ -247,12 +247,18 @@ def test_the_estimate_leaves_out_every_other_length_and_never_the_last(count, ke
 
 
 @pytest.mark.parametrize("doc, words", [
-    (lambda: strip(traction={"z0": (0, 0, 1.0), "z1": (0, 0, -1.0)}), ("close the crack",)),
     (lambda: strip(traction={**PULL, "z1": (0.2, 0, 1.0), "z0": (-0.2, 0, -1.0), "x1": (0, 0, 0.2),
                              "x0": (0, 0, -0.2)}), ("K_II or K_III", "leave its plane")),
 ])
 def test_refused_after_the_first_solve(doc, words):
     refused(lambda: run(grown(doc()), verbose=False), "E-DOMAIN", HERE, "at the crack length 0.5 m", *words)
+
+
+def test_loads_that_close_the_crack_are_refused(grew):
+    front = copy.copy(grew.front)
+    object.__setattr__(front, "opening_stress_intensity_factor", -front.opening_stress_intensity_factor)
+    refused(lambda: crack_life.grow(grew.doc, SimpleNamespace(front=front), [], None), "E-DOMAIN", HERE,
+            "at the crack length 0.5 m", "close the crack")
 
 
 def test_a_front_that_does_not_keep_its_shape_is_refused(grew):
@@ -270,7 +276,7 @@ def test_a_front_that_does_not_keep_its_shape_is_refused(grew):
 
 def test_ends_at_a_free_surface_are_left_out():
     """A strip with free sides: the ends have no K, and they and the vertices next to them count for nothing."""
-    data = copy.deepcopy(strip(width=1.6).data)
+    data = copy.deepcopy(strip(width=1.0).data)
     del data["physics"]["crack"]["supports"]
     free = run(Document.from_dict(data), verbose=False).front
     k, y = free.opening_stress_intensity_factor[0], free.position[:, 1]
@@ -281,13 +287,29 @@ def test_ends_at_a_free_surface_are_left_out():
                                  / np.ptp(y[inner]) * np.sign(y[-1] - y[0]), rel=1e-12)
 
 
+def _scaled(result, unit):
+    """The front of ``result`` for lengths ``unit`` times as long under the same stresses."""
+    front = copy.copy(result.front)
+    object.__setattr__(front, "position", unit * front.position)
+    for mode in ("opening", "sliding", "tearing"):
+        name = mode + "_stress_intensity_factor"
+        object.__setattr__(front, name, unit ** 0.5 * getattr(front, name))
+    return SimpleNamespace(front=front)
+
+
 # ---- L7: units ---------------------------------------------------------------------------------------------------------
 
 @pytest.mark.parametrize("unit", [1e-9, 1e3])
-def test_lengths_scale_out(unit, grew):
+def test_lengths_scale_out(unit, grew, table):
+    """Everything but the solves, whose scaling is C6: their fronts are scaled here."""
     law = dict(reference_growth_rate=f"{1e-11 * unit!r} m", paris_exponent=3,
                reference_stress_intensity_range=f"{1e6 * unit ** 0.5!r} N/m^(3/2)")
-    g = run(grown(strip(unit=unit), final=f"{0.6 * unit!r} m", law=law), verbose=False).growth
+    doc = grown(strip(unit=unit), final=f"{0.6 * unit!r} m", law=law)
+    lengths, runs = crack_life.lengths(doc), [_scaled(r, unit) for r in table[1]]
+    assert lengths == pytest.approx(unit * table[0], rel=1e-12)
+    longer = [(crack_life.at_length(doc, a), (i, None)) for i, a in enumerate(lengths) if i]
+    g = crack_life.grow(doc, runs[0], longer, lambda _doc, i: runs[i])
+    assert g.mean_stress_intensity_factor == pytest.approx(unit ** 0.5 * grew.growth.mean_stress_intensity_factor, rel=1e-12)
     assert g.life.repeats_to_end == pytest.approx(grew.growth.life.repeats_to_end, rel=1e-9)
 
 
@@ -327,7 +349,24 @@ def test_the_log_the_summary_and_the_files(grew, table, tmp_path):
             assert np.array_equal(f[name], value, equal_nan=True), name
 
 
-def test_values_in_another_unit_are_one_diagnostic(tmp_path):
+@pytest.fixture
+def stored(monkeypatch, table):
+    """Runs of the strip take its three solves from ``table`` instead of solving; returns them in that order."""
+    runs = [copy.copy(r) for r in table[1]]
+    sizes = [r.doc.si["mesh"]["element_size"] for r in runs]
+
+    def solved(doc, _mesh, _seconds):
+        at = int(np.argmin(np.abs(np.array(sizes) / doc.si["mesh"]["element_size"] - 1)))
+        assert sizes[at] == pytest.approx(doc.si["mesh"]["element_size"], rel=1e-12)
+        runs[at].doc = doc
+        return runs[at]
+    for r in runs:
+        r.warnings, r.timings = list(r.warnings), dict(r.timings)
+    monkeypatch.setattr(c3, "_solved", solved)
+    return runs
+
+
+def test_values_in_another_unit_are_one_diagnostic(stored):
     """The engine is called three times and would warn as often; the document has one diagnostic and its life."""
     slip = {**LAW, "reference_stress_intensity_range": "1 N/m^(3/2)"}
     with warnings.catch_warnings():
@@ -348,14 +387,10 @@ def test_a_right_document_has_no_scale_diagnostic_and_other_warnings_pass(grew, 
         crack_life.grow(grew.doc, None, (), None)
 
 
-def test_a_warning_at_another_length_is_told(monkeypatch):
+def test_a_warning_at_another_length_is_told(stored):
     """Every mesh of the strip but the first is told to disagree between its tubes."""
-    seen, own = [], c3.Crack3DRunResult._own_warnings
-
-    def warned(self):
-        seen.append(self)
-        return own(self) + ([] if len(seen) == 1 else ["K differs by 7 % between the integration tubes"])
-    monkeypatch.setattr(c3.Crack3DRunResult, "_own_warnings", warned)
+    for other in stored[1:]:
+        other.warnings.append("K differs by 7 % between the integration tubes")
     result = run(grown(strip()), verbose=False)
     assert result.warnings == ["at 2 of the 2 other crack sizes solved for the growth: K differs by 7 % between the "
                                "integration tubes"]
