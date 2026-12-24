@@ -448,19 +448,29 @@ def document(name) -> dict:
 
 
 def needs_meshloom(data) -> bool:
-    """Whether the document has a ``3d`` component that meshloom meshes: any but one ``layers`` feature."""
+    """Whether the document has a ``3d`` component that meshloom meshes: any but one ``layers`` feature, a grid of
+    hexahedra and the types that mesh their body themselves."""
+    from .geometry_engine3d import OWN_GRID_TYPES
     geometry = data["geometry"]
-    if geometry.get("version") != 1:
+    if (geometry.get("version") != 1 or (data.get("mesh") or {}).get("element_type") == "hexahedron"
+            or any(entry["type"] in OWN_GRID_TYPES for entry in data["physics"].values())):
         return False
     from .geometry_document import parse
     from .mesh3d_estimate import route_of
     return any(c.dimension == "3d" and route_of(c) != "extrude" for c in parse(data).components.values())
 
 
+def needs(data) -> list:
+    """The packages beyond simcase's own that the document's run needs: ``meshloom``, ``pyamg`` (a flow whose solver is not the direct one)."""
+    amg = any(entry["type"].startswith("flow.") and entry.get("solver", "direct") != "direct"
+                for entry in data["physics"].values())
+    return ["meshloom"] * needs_meshloom(data) + ["pyamg"] * amg
+
+
 def table() -> list:
-    """``[(name, [physics types], description, needs meshloom)]`` of every example, by name."""
+    """``[(name, [physics types], description, needs)]`` of every example, by name."""
     rows = []
     for name in names():
         data = document(name)
-        rows.append((name, [entry["type"] for entry in data["physics"].values()], data["name"], needs_meshloom(data)))
+        rows.append((name, [entry["type"] for entry in data["physics"].values()], data["name"], needs(data)))
     return rows
