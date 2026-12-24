@@ -70,7 +70,7 @@ r = solve_richards_3d(mesh, *, soil, gravity_direction, time, initial_pressure_h
 
 ## 거부
 
-2D 엔진의 거부를 면에 맞춘 것에 더해:
+2D 엔진의 거부를 면에 맞춘 것(수위를 정하는 조건이 없는 정상 몸체를 포함)에 더해:
 
 - `Mesh3D`가 아닌 메시(2D `Mesh`에는 `galerkin.richards`를 쓰라고 알림; `QuadraticMesh3D`는 P2로 거부); 어느
   사면체에도 속하지 않는 절점이나 부피 0인 사면체가 있는 메시;
@@ -158,7 +158,8 @@ r = solve_richards_3d(mesh, *, soil, gravity_direction, time, initial_pressure_h
 | NR | 2D 시험과 simcase의 Richards 시험; TR1(n = 16), C1, SP2(α = 5), AE7의 모든 배열 해시 | 그대로; 같음 | `richards.py`의 코드는 그대로(이름 공간 `ENGINE_INTERNALS` 하나를 덧붙임); 바꾸기 전후 네 해시가 `043989b16d`와 `b6468d3609` 두 바탕에서 모두 같음 | 충족 |
 
 정지 상태 EX3의 수지만 판정하지 않았습니다. 물을 주고받지 않는 몸체에는 수지 비율이 없습니다(2D 문서의 RED가 M1과
-M2에 대해 같은 것을 기록함). 지하수면 자체는 4.4e-16 m로 EX3를 충족합니다.
+M2에 대해 같은 것을 기록함). 지하수면 자체는 4.4e-16 m로 EX3를 충족합니다. 다음 조치: 유량이 `K_s` × 넓이의 반올림보다
+큰 곳에서만 수지를 판정합니다(검토의 제안; 아직 등록하지 않음).
 
 **TRSj의 추출.** 내부 절점마다 칸 크기의 ±0.2 안의 균등한 3-벡터를 각 n에서 `numpy.random.default_rng(20261224)`로 뽑아
 옮깁니다. 수정 1의 "두 n에서 모든 절점에 같은 추출"은 같은 씨앗과 규칙으로 읽습니다(사후: 첫 읽기, 곧 모든 절점에 벡터
