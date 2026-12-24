@@ -62,7 +62,7 @@ export function bindPath(host,record,ui,{View,say,redraw}){
  }
  at('state').addEventListener('input',ev=>show(Number(ev.target.value)));
  host.querySelectorAll('[data-shell-curve] circle[data-state]').forEach(c=>c.addEventListener('click',()=>show(Number(c.dataset.state))));
- const again=(name,set)=>at(name)?.addEventListener('change',ev=>{set(ev.target);redraw();requestAnimationFrame(()=>document.querySelector(`[data-shell-${name}]`)?.focus());});
+ const again=(name,set)=>at(name)?.addEventListener('change',ev=>{set(ev.target);redraw();});
  again('field',t=>{ui.field=t.value;});again('component',t=>{ui.component=t.value;});again('fixed',t=>{ui.fixed=t.checked;});
  again('curve-component',t=>{ui.curve={...ui.curve,component:t.value};});again('curve-axis',t=>{ui.curve={...ui.curve,axis:t.value};});
  at('curve-pick').addEventListener('click',()=>{if(ui.hit){ui.curve={...ui.curve,vertex:ui.hit.vertex,why:'picked'};redraw();}});
