@@ -59,10 +59,11 @@ def loss_error(eddy, currents, sigma, relative_permeability) -> float:
 
 def warn_skin_depth(doc, mesh, sigma, relative_permeability, angular_frequency, loss_density, error=0.0) -> None:
     """Add ``W-SKIN-DEPTH`` at ``mesh.element_size`` when ``loss_weighted_ratio`` is above ``SKIN_LIMIT`` or ``error``, the
-    ``loss_error`` of a harmonic solve, above ``LOSS_ERROR_LIMIT``."""
+    ``loss_error`` of a harmonic solve, above ``LOSS_ERROR_LIMIT``. It takes the place of the one that galerkin gives by the cells
+    alone: this one knows where the loss is, and says how far off it may be."""
     from physmat.units import Diagnostic
 
-    from .diagnostics import report_late
+    from .diagnostics import forget, report_late
     q, region, count, length = loss_weighted_ratio(mesh, sigma, relative_permeability, angular_frequency, loss_density)
     if q <= SKIN_LIMIT and not error > LOSS_ERROR_LIMIT:
         return
@@ -77,6 +78,7 @@ def warn_skin_depth(doc, mesh, sigma, relative_permeability, angular_frequency, 
               "kind has no second-order elements: solve a body of revolution with em.eddy_current_axisymmetric, or a part of the "
               "body cut at its planes of symmetry")
     why = "too long for the skin depth" if q > SKIN_LIMIT else "too long for the shape of the conductor and its field"
+    forget(doc, "W-SKIN-DEPTH")
     report_late(doc, Diagnostic("W-SKIN-DEPTH", "mesh.element_size", (
         f"the elements are {why}: where region {region!r} carries its loss it has {count:.2g} per skin depth "
         f"({length:.3g} m elements), and the loss and the resistance may be off by about {max(0.05 * q, error):.0%} or more. "

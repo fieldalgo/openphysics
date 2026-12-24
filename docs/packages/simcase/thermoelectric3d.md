@@ -216,7 +216,8 @@ with 2 elements along it, 1.10 times with 3, 1.05 with 4 and 1.01 with 8, withou
 **`W-THERMAL-RUNAWAY`** at `physics.<name>.inward_current`, or `prescribed_electric_potential`, now says so after a steady solve when the
 end on the document's own mesh is near compared with the share of the rise that one element hides. It does not decide whether a steady
 state exists: halve the elements along the current and see whether the solve still answers. The result is returned as it is, and
-`accept` acknowledges the warning. Transients are not checked.
+`accept` acknowledges the warning. Transients are not checked, and neither is a body that no given current and no difference of given
+voltages drives: a generator with an external resistor, or a short circuit.
 
 With one element between two given temperatures no temperature is free, and the answer shows no rise at any current. The warning says so
 where a property changes much over the hidden rise: for the leg above from 0.65 of its largest current. **Below that nothing is said.** Use
