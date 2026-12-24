@@ -69,13 +69,32 @@ def _one_stiff_strain(tensors) -> float:
     return max(float(v[-1]/v[-2]) for v in values)
 
 
+def _held_nodes(mesh, inputs, dimensions):
+    """Whether each node has every displacement component prescribed, None when no node has."""
+    fixed = inputs.get("prescribed_displacement")
+    if not fixed:
+        return None
+    held = np.zeros((len(mesh.nodes), dimensions), dtype=bool)
+    held[tuple(np.array(list(fixed), dtype=np.int64).T)] = True
+    held = held.all(axis=1)
+    return held if held.any() else None
+
+
+def _loaded(mesh, solved, cells, plane) -> bool:
+    """Whether a force acts on the nodes of ``cells``: held nodes take it without any stress."""
+    force = getattr(solved, "applied_force_per_depth" if plane else "applied_force", None)
+    corners = np.asarray(mesh.triangles if plane else mesh.tets)[cells]
+    return force is not None and bool(np.any(np.asarray(force)[corners]))
+
+
 def note(doc, mesh, solved, inputs, where, instead, *, plane=None, scale=0.0) -> None:
     """Append the diagnostic at ``where`` for the stiffest body of ``mesh``, unless the document has the code already. The
     stricter limit holds for every body when the solver took an elasticity tensor (an orthotropic material).
 
     solved: its result; inputs: the solver's arguments with youngs_modulus and poisson_ratio; instead: what solves it without the error,
     None when only a finer mesh does;
-    scale: a stress of which ``FREE_EXPANSION`` counts as none."""
+    scale: a stress of which ``FREE_EXPANSION`` counts as none. Cells whose every node ``inputs["prescribed_displacement"]`` holds in
+    every direction are left out of the estimate; a body with more of its energy in them than the limit allows as an error is told."""
     from galerkin.stress_recovery import linear_cell_stiffness
 
     from . import _small_strain
@@ -84,13 +103,26 @@ def note(doc, mesh, solved, inputs, where, instead, *, plane=None, scale=0.0) ->
     tensor = inputs.get("elasticity_tensor")
     law = ({"elasticity_tensor": tensor} if tensor is not None else
            {"youngs_modulus": inputs["youngs_modulus"], "poisson_ratio": inputs["poisson_ratio"]})
-    bodies = [b for b in linear_cell_stiffness(mesh, stress=solved.stress, plane=plane, displacement=solved.displacement, **law)
-              if b.deflection_ratio < (LEAST_RATIO if b.largest_poisson_ratio < NEARLY_INCOMPRESSIBLE else LEAST_RATIO_THERE)
-              and b.stress > FREE_EXPANSION*scale]                # NaN, an orthotropic body, takes the stricter limit
+    least = lambda b: LEAST_RATIO if b.largest_poisson_ratio < NEARLY_INCOMPRESSIBLE else LEAST_RATIO_THERE     # noqa: E731
+    found = [b for b in linear_cell_stiffness(mesh, stress=solved.stress, plane=plane, displacement=solved.displacement,
+                                              held_nodes=_held_nodes(mesh, inputs, 2 if plane else 3), **law)
+             if b.stress > FREE_EXPANSION*scale or b.stress == 0 and _loaded(mesh, solved, b.cells, plane)]
+    bodies = [b for b in found if b.deflection_ratio < least(b)]  # NaN, an orthotropic body, takes the stricter limit
+    cells = "triangles" if plane else "tetrahedra"
+    unseen = max((b.held_share for b in found if b.held_share > 1 - least(b)), default=0.0)
+    idle = any(b.stress == 0 for b in found)
+    where_held = "held by the supports or prescribed displacements"
+    left_out = (f"the loads on a body act only on nodes {where_held}, and its linear {cells} show no stress" if idle else
+                f"{'all' if unseen == 1 else f'{100*unseen:.0f} % of'} the elastic energy of a body is in linear {cells} with every "
+                f"node {where_held}")
+    left_out += (". A cell whose nodes are all held cannot follow the true deformation between them, and nothing in the solution shows "
+                 "how wrong it is: reactions and stresses can come out far too large, deflections too small. Use a smaller element size "
+                 f"there, at least 4 cells between the held faces; second-order {cells} alone do not cure it")
     if not bodies:
+        if unseen or idle:
+            _small_strain.add(doc, CODE, where, left_out)
         return
     worst = bodies[0]
-    cells = "triangles" if plane else "tetrahedra"
     mild = worst.largest_poisson_ratio >= NEARLY_INCOMPRESSIBLE
     short = f"{'at least' if mild else 'about'} {100*(1 - worst.deflection_ratio):.0f} %"
     others = "" if len(bodies) == 1 else f" ({len(bodies)} separate bodies are; this is the worst)"
@@ -105,4 +137,6 @@ def note(doc, mesh, solved, inputs, where, instead, *, plane=None, scale=0.0) ->
     if tensor is not None and (stiff := _one_stiff_strain(tensor.values())) >= ONE_STIFF_STRAIN:
         said += (f". An orthotropic material here is {stiff:.2g} times stiffer against one strain than against any other, and linear "
                  f"{cells} stay too stiff for that on much finer meshes")
+    if unseen or idle:
+        said += f". That leaves out what cannot be judged: {left_out}"
     _small_strain.add(doc, CODE, where, said)
