@@ -111,6 +111,38 @@ geometry lies on a 1 pm grid. Tests: `tests/galerkin/test_subnormal_volumes.py`.
 | `gmshio.to_fem3d(generate(geo))` | physical volume names, `-1` outside them (refused) | physical surface names, e.g. `pec` from `geo.box_cavity`; a group whose every face lies between two tetrahedra goes to `interior_faces`, which `from_mesher` stores as `interfaces` |
 | `galerkin.read_msh` (3D) | physical volume names when every tetrahedron has one | physical surface names, kept as written; a group whose every face lies between two tetrahedra goes to `interfaces`, as in `from_mesher` |
 
+## Round surfaces in a mesh file
+
+A mesh file holds flat faces, not the surface that they were made from. `galerkin.read_msh` (3D) and
+`simcase.mesh_formats.read_abaqus`, `read_nastran` and `read_exodus` warn (`galerkin.RoundSurfaceWarning`) when the faces cut off
+over 2 % of the volume of a region, **if they stand for a round surface**. The mesh is not changed. Two cases are worded apart:
+
+- all nodes of the smoothly joined faces lie on one sphere, cylinder or cone (within 1e-5 of its size): the warning names it and
+  gives the share of the volume from that surface;
+- otherwise the share is estimated from the angles between the faces, and the warning says so.
+
+A round region inside a body is judged by its own volume. A round hole makes the body around it larger; it is reported when that is
+over 2 % of the body, so a small hole in a large block is not. Faces that turn by more than 40° meet at a drawn edge.
+
+**A polygon with many sides is a false alarm.** A bar meant as a regular polygon of 10 or more sides, with one element per side, has
+the same nodes as a coarse cylinder: 16 sides are reported as 2.6 % smaller. Ignore the warning there
+(`warnings.simplefilter("ignore", galerkin.RoundSurfaceWarning)`). Prisms of 3 to 9 sides and boxes are quiet.
+
+Measured on 20 meshes that Gmsh 5.0 made of a cylinder, sphere, cone, torus and ellipsoid at four sizes, and on 72 faceted ones:
+
+| Check | Bound | Result |
+|---|---|---|
+| warned exactly where the volume lost is over 2 % | 20 of 20 | 20 of 20 (17 warned, the largest loss 53 %) |
+| the share where the sphere, cylinder or cone is recognized (11 meshes) | 0.1 percentage points | met |
+| the estimate from the angles, true loss 0.5 to 13 % (15 meshes) | within 25 % | 14 of 15 within 19 %; **registered, not met** on the coarsest cone: 5.8 % for 11.2 % |
+| boxes, their unions and differences, prisms of 3 to 9 sides (69 meshes) | quiet | quiet |
+| extra time on 201,159 tetrahedra | 25 % of reading | 18 to 22 % |
+
+Where neighbouring faces of a coarse mesh turn by more than 40° the estimate takes the bend for an edge, so it is too small on very
+coarse meshes (7 % for a ball of 20 tetrahedra that lost 39 %). The coarsest cone is recognized by its nodes, so the warning gives
+its 11 %. Planar meshes and `gmshio.to_fem3d` are not checked. Tests: `tests/galerkin/test_round_surfaces.py`,
+`tests/simcase/test_mesh_formats.py`.
+
 ## Naming the walls
 
 Three schemes coexist in the repository:
