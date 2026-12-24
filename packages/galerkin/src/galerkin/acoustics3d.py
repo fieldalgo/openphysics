@@ -1146,8 +1146,8 @@ def solve_acoustic_sample_3d(mesh, *, frequency, mass_density, speed_of_sound, d
     gas = np.ones(len(linear.tets), dtype=bool)
     for cells, *_fluid in fluids.values():
         gas[cells] = False
-    # the nodes of what sends waves off: absorbers, layers, and hard faces that are no part of the floor
-    whole, sample = linear, [np.unique(linear.tets[~gas]), _hard_faces_off_the_floor(linear, inside, travel, normal, middle, setup)]
+    # the faces of what sends waves off: absorbers, layers, and hard faces that are no part of the floor
+    whole, sample = linear, [linear.tets[~gas][:, [[0, 1, 2], [0, 1, 3], [0, 2, 3], [1, 2, 3]]].reshape(-1, 3), _hard_faces_off_the_floor(linear, inside, travel, normal, middle, setup)]
     cut, layers = None, {}
     if interior_impedances:
         refuse_tagged_text("interior_impedances", interior_impedances)
@@ -1160,10 +1160,9 @@ def solve_acoustic_sample_3d(mesh, *, frequency, mass_density, speed_of_sound, d
         _touch_absorbers(interior_impedances, layers, cut, fluids, rho, omega)
         if np.isin(cut.origin[(mesh.num_nodes if quad is None else quad.num_nodes):], faces).any():
             raise ValueError("interior_impedances: a layer meets enclosing_surface: draw the surface in the gas a little above it")
-        sample += [np.unique(_interior_tag_faces(linear, tag, "interior_impedances")) for tag in interior_impedances]
+        sample += [_interior_tag_faces(linear, tag, "interior_impedances") for tag in interior_impedances]
         linear, quad = cut.linear, cut.space
-    sample = np.unique(np.concatenate(sample))
-    unfit = _unfit_sample_mesh(whole, np.flatnonzero(gas), sample, order, setup, f, speed, travel, normal, middle)
+    unfit = _unfit_sample_mesh(whole, np.flatnonzero(gas), np.concatenate(sample), order, setup, f, speed, travel, normal, middle)
     nodes = np.asarray(linear.nodes if quad is None or cut is not None else quad.nodes)
     size = len(nodes)
     # inside: the sample and its gas; outside: the gas and the absorbing layer
@@ -1247,31 +1246,29 @@ SAMPLE_NEXT_EDGE = 0.7                  # of the gas elements at a piece of the 
 
 
 def _hard_faces_off_the_floor(linear, inside, travel, normal, point, setup):
-    """The nodes of the hard faces inside the surface that the waves ``travel`` meet and that do not lie in the floor through ``point``."""
+    """The hard faces inside the surface that the waves ``travel`` meet and that do not lie in the floor through ``point``."""
     every, both = linear.faces()
     walls = every[both == 1]
     walls = walls[inside[face_owners(linear.tets, linear.num_nodes, walls)[0].max(axis=1) // 4]]
     p = linear.nodes[walls]
     n = np.cross(p[:, 1] - p[:, 0], p[:, 2] - p[:, 0])
     met = np.abs(n @ travel.T).max(axis=1, initial=0) > 1e-9 * np.linalg.norm(n, axis=1)
-    return np.unique(walls[met & np.any(np.abs((p - point) @ normal) > setup[-1], axis=1)])
+    return walls[met & np.any(np.abs((p - point) @ normal) > setup[-1], axis=1)]
 
 
-def _sample_pieces(linear, sample, travel, normal, point, tol):
-    """``[(nodes, long axis, largest extent, second largest extent)]`` of the connected pieces of the nodes ``sample``, from what they have in or above
+def _sample_pieces(linear, faces, travel, normal, point, tol):
+    """``[(nodes, long axis, largest extent, second largest extent)]`` of the connected pieces of the ``faces`` (F, 3), from what they have in or above
     the floor. A side of the mesh that every direction lies in mirrors a piece that touches it; between two such sides it is endless."""
-    if not len(sample):
+    if not len(faces):
         return []
+    sample = np.unique(faces)
     every, both = linear.faces()
     p = linear.nodes[every[both == 1]]
     n = np.cross(p[:, 1] - p[:, 0], p[:, 2] - p[:, 0])
     n /= np.linalg.norm(n, axis=1)[:, None]
     n *= np.where(np.take_along_axis(n, np.abs(n).argmax(axis=1)[:, None], axis=1) < 0, -1, 1)
     sides = np.unique(np.round(n[np.abs(n @ travel.T).max(axis=1) <= 1e-9], 9) + 0.0, axis=0)
-    of = np.full(linear.num_nodes, -1)
-    of[sample] = np.arange(len(sample))
-    ends = of[linear.tets[:, [[0, 1], [0, 2], [0, 3], [1, 2], [1, 3], [2, 3]]]].reshape(-1, 2)
-    ends = ends[np.all(ends >= 0, axis=1)]
+    ends = np.searchsorted(sample, faces)[:, [[0, 1], [1, 2]]].reshape(-1, 2)
     count, label = connected_components(sp.coo_matrix((np.ones(len(ends)), ends.T), shape=(len(sample),) * 2), directed=False)
     out = []
     for i in range(count):
@@ -1297,15 +1294,15 @@ def _sample_pieces(linear, sample, travel, normal, point, tol):
     return out
 
 
-def _unfit_sample_mesh(linear, gas, sample, order, setup, frequency, speed, travel, normal, point):
-    """What is unfit for the wavelength and for the sample, whose nodes are ``sample``, in the cells ``gas`` and in the PML: a list of texts."""
+def _unfit_sample_mesh(linear, gas, faces, order, setup, frequency, speed, travel, normal, point):
+    """What is unfit for the wavelength and for the sample, whose faces are ``faces``, in the cells ``gas`` and in the PML: a list of texts."""
     wave, found = speed / frequency, []
     longest = _longest_edge(linear, gas)
     if longest > SAMPLE_EDGE[order] * wave:
         found.append(f"the longest edge in the gas is {longest:.3g} m, {longest / wave:.2g} wavelengths; keep it below {SAMPLE_EDGE[order] * wave:.3g} m")
-    at = linear.nodes[sample] if len(sample) else np.full((1, 3), np.nan)      # nothing in the gas: no comparison with nan holds
+    at = linear.nodes[np.unique(faces)] if len(faces) else np.full((1, 3), np.nan)      # nothing in the gas: no comparison with nan holds
     first, last = at.min(axis=0), at.max(axis=0)
-    for nodes, axis, largest, second in _sample_pieces(linear, sample, travel, normal, point, setup[-1]):
+    for nodes, axis, largest, second in _sample_pieces(linear, faces, travel, normal, point, setup[-1]):
         beside = linear.nodes[linear.tets[gas[np.isin(linear.tets[gas], nodes).any(axis=1)]]]
         edges = np.concatenate([beside[:, i] - beside[:, j] for i in range(4) for j in range(i)])
         longest, across = (float(np.linalg.norm(e, axis=1).max(initial=0.0)) for e in (edges, edges - (edges @ axis)[:, None] * axis))

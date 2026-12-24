@@ -465,17 +465,18 @@ def test_b15_the_extents_of_a_sample():
     turn = np.array([[np.cos(turn), -np.sin(turn), 0], [np.sin(turn), np.cos(turn), 0], [0, 0, 1]])
 
     def extents(low, high, travel, mesh=box, floor=0.0):
-        at = box.nodes
-        nodes = np.flatnonzero(np.any([np.all((at > np.array(a) - 1e-9) & (at < np.array(b) + 1e-9), axis=1) for a, b in zip(low, high)], axis=0))
-        return acoustics3d._sample_pieces(mesh, nodes, np.atleast_2d(travel), up, np.array([0, 0, floor]), 1e-9)
+        at = box.nodes[box.tets].mean(axis=1)
+        held = np.any([np.all((at > np.array(a)) & (at < np.array(b)), axis=1) for a, b in zip(low, high)], axis=0)
+        return acoustics3d._sample_pieces(mesh, box.tets[held][:, [[0, 1, 2], [0, 1, 3], [0, 2, 3], [1, 2, 3]]].reshape(-1, 3), np.atleast_2d(travel), up, np.array([0, 0, floor]), 1e-9)
     slant, across = waves((40, 20)), waves((40, 0))
     (_, axis, largest, second), = extents([(0.1, 0.4, 0)], [(0.9, 0.6, 0.1)], slant)
     assert (largest, second) == pytest.approx((0.8, 0.2)) and np.abs(axis) == pytest.approx((1, 0, 0))
     turned = Mesh3D(box.nodes @ turn.T, box.tets.copy())
     (_, axis, largest, second), = extents([(0.1, 0.4, 0)], [(0.9, 0.6, 0.1)], slant, turned)
     assert (largest, second) == pytest.approx((0.8, 0.2)) and np.abs(axis @ turn[:, 0]) == pytest.approx(1)
-    two = extents([(0.1, 0.1, 0), (0.1, 0.7, 0)], [(0.3, 0.3, 0.1), (0.3, 0.9, 0.1)], slant)
-    assert [p[2:] for p in two] == [pytest.approx((0.2, 0.2))] * 2
+    for start in (0.7, 0.4):                                                                       # also with one gas element between them
+        two = extents([(0.1, 0.1, 0), (0.1, start, 0)], [(0.3, 0.3, 0.1), (0.3, start + 0.2, 0.1)], slant)
+        assert [p[2:] for p in two] == [pytest.approx((0.2, 0.2))] * 2
     (_, axis, largest, second), = extents([(0.3, 0, 0)], [(0.6, 1, 0.1)], across)                 # from one side to the other
     assert largest == np.inf and second == pytest.approx(0.3) and np.abs(axis) == pytest.approx((0, 1, 0))
     assert extents([(0.3, 0, 0)], [(0.6, 1, 0.1)], slant)[0][2:] == pytest.approx((1, 0.3))      # no planes of symmetry for these waves
