@@ -8,7 +8,8 @@
   "tests": {
    "tests/galerkin/test_thermal_elastohydrodynamic.py::test_the_registered_criteria_not_met": 127.0,
    "tests/galerkin/test_thermal_elastohydrodynamic.py::test_t4_the_film_lost_to_heat_in_pure_rolling[7.575]": 81.3,
-   "tests/galerkin/test_thermal_elastohydrodynamic.py::test_t8_order_and_error_over_the_grids": 58.9
+   "tests/galerkin/test_thermal_elastohydrodynamic.py::test_t8_order_and_error_over_the_grids": 58.9,
+   "tests/galerkin/test_thermal_elastohydrodynamic.py::test_an_unresolved_spike_says_that_the_rise_there_is_uncertain": 58.5
   },
   "other_tests_seconds": {
    "tests/galerkin/test_thermal_elastohydrodynamic.py": 174.4
