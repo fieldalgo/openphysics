@@ -123,7 +123,7 @@ Then the requirements (`E-KEY-MISSING` at the missing path) and the defaults bel
 | tagged array | `{"unit": "s", "values": [0, 0.1, 0.3]}` | series (`study.time`, swept values) |
 | short list of at most 3 quantity strings | `["0 um", "0.11 um"]` | vectors (`position`, `traction`) |
 | component object | `{"x": "0 mm"}` | displacement components |
-| annotated value | `{"value": "4 J/(m^3 K)", "accept": {"W-MAGNITUDE": "manufactured solution"}}` | any quantity slot |
+| annotated value | `{"value": "4 J/(m^3 K)", "accept": {"W-MAGNITUDE": "manufactured solution"}}`; for a vector or an array around the whole value, `{"value": ["0 m/s^2", "-0.01 m/s^2"], "accept": {…}}` | any quantity slot |
 | bare number | `0.3`; a count `2` (never `2.0`) | dimensionless values and counts |
 | complex | `{"re": 4.0, "im": 0.04}`; `{"n": 3.48, "k": 0.01}` inside `refractive_index` | under exp(−iωt); a negative imaginary part is `E-GAIN` |
 
@@ -163,6 +163,10 @@ An annotated value acknowledges a warning: it is still printed and stored, marke
   `size`).
 - A geometry-level warning is acknowledged with `accept` on the flat block or the component
   (`{"W-GEOMETRY-SCALE": "<reason>"}`).
+- A warning the physics itself raises, in its checks, on the mesh, during the solve or in the result, is
+  acknowledged with `accept` in the physics entry: `physics.<name>.accept: {"W-THIN-FILM": "<reason>"}`. Every
+  physics type takes it. **It covers every warning of that code the entry raises**, also ones that come up only in a later run. A value outside its usual range
+  (`W-MAGNITUDE`) and the cross-checks below are not covered: accept those beside the value or on the geometry.
 
 ## Materials
 
@@ -229,21 +233,34 @@ A rectangle ends with `subdivision_count 32 x 16 = 1024 triangles`, a cavity wit
 | `W-CAVITY-SCALE` | cavity size × target frequency / c outside 0.1..100 |
 | `W-DEPTH-RATIO` | depth over the in-plane diagonal outside 1e-6..1e6 |
 | `W-MESHER-MISSING` | `simcase validate` only: a `3d` component is not one `layers` stack, so it needs meshloom, and meshloom is not installed; `run` would refuse it. The exit code stays 0 (3 under `--strict`, as for any warning). For a plain box the message gives the `layers` feature that needs no meshloom |
-| `W-LAMINAR-LIMIT` | after a `flow.navier_stokes2d` solve: the Reynolds number of a pipe, annulus or plane channel, on its mean speed and hydraulic diameter, is above 2300, so the laminar solution may not be the real pressure loss. The result is returned and the exit code stays 0, also under `--strict`, which looks at the document before the solve |
+| `W-LAMINAR-LIMIT` | after a `flow.navier_stokes2d` solve: the Reynolds number of a pipe, annulus or plane channel, on its mean speed and hydraulic diameter, is above 2300, so the laminar solution may not be the real pressure loss. The result is returned and the exit code stays 0 (3 under `--strict`, as for any warning) |
 | `W-PRESCRIBED-FLOW` | after a 2D or 3D flow solve: the solved flow rate through a boundary is more than 1 % off that of its `prescribed_velocity`, because the points it shares with a boundary written before it keep that one's velocity. On `flow.stokes2d` and `flow.navier_stokes2d` only an inlet of too few elements is left short, as on `thermal.conjugate2d`, `thermal.buoyant2d`, `thermal.transient_buoyant2d` and `species.transport2d`: use a smaller `mesh.element_size`. On `flow.stokes3d`, `flow.navier_stokes3d` and `thermal.conjugate3d` write the inlet before the walls, or refine the mesh near them. The result is returned |
+| `W-MESH-CHANGE` | a result with `results.mesh_check` whose displacement (with or without its rigid motion), temperature, or largest stress or heat flux away from every point without an upper limit changed by more than 5 % between two meshes: the mesh is not shown to be right; at `mesh.subdivision_count` or `mesh.element_size`, naming the next mesh to try ([plates and shells](mechanics_shell.md#is-the-mesh-fine-enough), [heat and elasticity](mesh_check.md)); in 3D only for the largest stress or heat flux |
+| `W-PEAK-UNBOUNDED` | a heat or elasticity result with `results.mesh_check` whose largest stress or heat flux is at a corner, a support end or a material corner (in 3D along an edge or a border) where the exact value has no upper limit, and grows as it must there: no finer mesh settles it, so it is not a number to quote ([the rule](mesh_check.md#the-largest-stress-and-heat-flux)) |
 | `W-CELSIUS-AS-KELVIN` | an absolute temperature written in K or mK below 150 K while another one is at least 250 K |
 | `E-TEMPERATURE-NONPOSITIVE` | a transient 3D result with a solved temperature at or below 0 K, refused at `physics.<name>` before it is returned; the message gives the lowest value, its time and its node position (a temperature that is not finite is refused first, with `E-CONTRACT`) |
 | `W-PHASE-STEP` | a `thermal.phase_change2d` result in which more than 5 % of the nodes (of the melting regions, in the region form) go from fully solid to fully liquid (or back) within one step; at `study.time`, naming the worst step's end time and share and how many steps are over 5 % ([phase change](thermal_phase_change2d.md#results)) |
 | `I-LAYER-CLIPPED` | a 3D component of one `layers` feature whose `domain` ends inside a layer or before it; at that layer, with its heights, what is left of it and the domain's heights ([the two routes](geometry_document.md)) |
 | `I-CIRCLE-SIDES` | a document meshed from geometry regions in which a circle, whole or cut, has only 16 sides, the fewest, because `mesh.element_size` is above 0.74 of its radius; at `mesh.element_size`, once for each circle, with the size below which it gets more ([the hand-off](geometry_engine.md#the-meshine-hand-off)) |
 | `I-CHECKED-AT-RUN` | `simcase validate` only, for a `thermal.phase_change2d` region document: a wall held at the isothermal melting temperature of a region, or two boundary names that may share mesh edges (a side and a selection on it, or a natural condition beside a prescribed temperature). Which regions a wall touches and which edges a name holds are known only on the mesh, so `run` checks them and refuses there; the exit code stays 0 ([phase change](thermal_phase_change2d.md#material-regions)) |
+| `W-P1-LOCKING` | a static mechanics document (`mechanics.elasticity2d`, `mechanics.thermoelastic2d`, `mechanics.elasticity3d`, `mechanics.thermoelastic3d`) whose linear cells are too stiff for its load, in bending or near incompressibility, or one of plasticity at `element_order` 1 (`mechanics.plasticity3d`, `mechanics.finite_strain_plasticity3d`) that [locks](../galerkin/plastic_locking.md#in-documents), at `physics.<name>.element_order`; otherwise at `mesh.element_size` or `mesh.subdivision_count`, after the solve, with the estimated error ([estimate and limits](../galerkin/stress_recovery.md#in-documents)) |
+| `W-SMALL-STRAIN` | a linear static, frame, plate, shell or `mechanics.transient3d` result that turns by more than 0.3 rad, strains by more than 5 %, or whose deflection large-deformation theory would change by more than about 10 %; at `physics.<name>`, after the solve ([small-strain theory](mechanics_elasticity3d.md#small-strain-theory)) |
+| `W-FEW-TIME-STEPS` | a `mechanics.transient3d` motion with fewer than 10 time steps per period; at `study.time`, after the solve ([too few time steps](../galerkin/structural_transient3d.md#too-few-time-steps)) |
+| `W-CELLS-ACROSS` | a 3D flow document (`flow.stokes3d`, `flow.navier_stokes3d`, `flow.transient_navier_stokes3d`, `thermal.conjugate3d`) whose mesh blocks a passage, has fewer than 1.5 cells across one between facing no-slip walls or fewer than 4 free velocity nodes in its narrowest section, or whose steady inlet brings no fluid because earlier names hold its every node; at `mesh.element_size`, after the solve, with the place ([3D flow](flow3d.md#limits)) |
 | `W-INFLOW-NO-INLET` | a `species.transport2d` document or result in which the velocity enters a boundary where a species has neither a prescribed concentration nor a mass transfer; at the boundary's `prescribed_concentration` path, naming the species ([species transport](species_transport2d.md#results)) |
 | `W-RADIATION-THIN`, `W-RADIATION-LAYER`, `W-RADIATION-NEGATIVE`, `W-RADIATION-ENGINE` | the engine's warnings on a `thermal.participating_radiation2d` solve: P1 in a thin medium, cells coarse for the boundary layers, negative radiation, any other ([refusals and warnings](participating_radiation2d.md#refusals-and-warnings)) |
 | `W-MHD-HARTMANN-LAYER`, `W-MHD-SIDE-LAYER`, `W-MHD-TURBULENT`, `W-MHD-WALL`, `W-MHD-ENGINE` | a `flow.mhd_duct2d` or `flow.mhd2d` solve: too few cells across a Hartmann or side layer, with the `mesh.controls` entry to add; laminar flow not certain; a thin wall that conducts too well for the arithmetic; any other engine warning ([liquid-metal documents](mhd2d.md#diagnostics)) |
-| `W-BOUNDARY-LAYER-MESH` | an `acoustics.thermoviscous2d` document whose mesh does not resolve the boundary layers at the walls or where a wall meets a driven or open end, or the wavelength; at `mesh.element_size`, judged at the highest frequency before the solve ([thermoviscous acoustics](acoustics_thermoviscous2d.md#which-wall-model)) |
+| `W-ENCLOSURE-BALANCE` | a `thermal.steady3d` result with `enclosure_radiation` in which a closed or almost closed enclosure exchanges with its ambient temperature more than 3 % of the heat its surfaces exchange with each other; at `physics.<name>.enclosure_radiation` ([radiation exchange](thermal_enclosure_radiation.md#results)) |
 | `W-BOUNDARY-LAYER-MESH` | an `acoustics.thermoviscous2d` document whose mesh does not resolve the boundary layers at the walls or where a wall meets a driven or open end, or the wavelength; at `mesh.element_size`, judged at the highest frequency before the solve; or, after it, a boundary whose mean velocity or end impedance is over 1 % from the one given ([thermoviscous acoustics](acoustics_thermoviscous2d.md#which-wall-model)) |
 | `W-WAVELENGTH-MESH` | an `em.driven3d` document whose elements are too long for the guided wave, so that the scattering parameters may be off by more than 0.05; at `mesh.element_size`, once the scattering matrix is solved ([driven guides](em_driven3d.md#is-the-mesh-fine-enough)) |
+| `W-CONTACT-LARGE-SLIDING` | a `mechanics.contact2d` result with small sliding in which a contact node moved farther along the surface than its master edge is long; at `physics.<name>.contact.<pair>` ([contact](mechanics_contact2d.md)) |
+| `W-ENGINE` | any run: a solver or a library under it gave a Python warning that has no code of its own; the message starts with its class |
+| `W-ROTOR-STEP` | an electric machine whose rotor turns by unequal steps on the sliding circle, so that induced voltages and currents can be wrong; the document types of this release, with one speed and even times, do not reach it ([rotating machines](em_rotating_machine2d.md)) |
+| `W-LENGTH-SCALE` | a `mechanics.phase_field_fracture2d` document whose `length_scale` is more than ten times the body, as with a wrong unit ([fracture](mechanics_phase_field_fracture2d.md)) |
+| `W-STATIC-MODES` | an `em.modes2d` run whose wavelength is at a cutoff of the box, so that static solutions can appear among the modes |
+| `W-THIN-FILM` | a `flow.thin_film2d` result outside a limit of the film model or its mesh; the message starts with the code in `film_warnings` ([thin films](thin_film2d.md)) |
 | `W-BOUNDARY-LAYER-RANGE` | an `acoustics.thermoviscous2d` document with `"wall_model": "boundary_layer"` whose walls are within ten boundary layers of each other or as tightly curved; at `physics.<name>.wall_model` ([thermoviscous acoustics](acoustics_thermoviscous2d.md#which-wall-model)) |
+| `W-SECTOR-ODD-CELLS` | an `em.rotating_machine2d` or `em.rotating_machine_static2d` document in which a sector, or a gap between two, spans an odd number of cells, so that even a symmetric machine gets a false torque; at the layer's `sectors`, naming the sectors and the doubled `angular_divisions` ([cell diagonals](em_rotating_machine2d.md#cell-diagonals)) |
 | `W-TRANSMISSION-END` | an `acoustics.thermoviscous2d` document whose `transmission.to` boundary has an impedance more than 1 % from the gas's ρc, so that the end reflects and the transmission loss is not the usual one, at `physics.<name>.transmission.to`; or whose power transmission coefficient is above 1, at `physics.<name>.transmission` ([thermoviscous acoustics](acoustics_thermoviscous2d.md#results)) |
 | `E-INFLOW-DIRECTION`, `E-INFLOW-SUBSONIC`, `E-EXTRAPOLATED-INFLOW` | a `flow.compressible2d` document whose subsonic inflow direction does not point into the domain at some edge, whose supersonic inflow state is subsonic (the message gives its total pressure and temperature), or whose initial state enters a supersonic outflow at a normal Mach number of 1 or more; refused before the first step at the condition's path ([compressible flow](compressible_flow2d.md#misuse-of-the-in--and-outflow-conditions)) |
 | `W-INFLOW-SUBSONIC-EDGES`, `W-EXTRAPOLATED-INFLOW`, `W-OUTFLOW-PRESSURE-IGNORED`, `W-OUTFLOW-BACKFLOW`, `W-OUTFLOW-SHOCK-HELD`, `W-INFLOW-CLIPPED` | a `flow.compressible2d` document or result in which an inflow or outflow condition is misused: from the initial state in validate where the document proves it, and from the engine's misuse counts per boundary tag in the run; at the condition's path ([compressible flow](compressible_flow2d.md#misuse-of-the-in--and-outflow-conditions)) |
@@ -258,7 +275,9 @@ millimetres-as-metres pattern show a mis-declared rectangle.
 ## Diagnostics
 
 The diagnostics of a document form one append-only list (`doc.diagnostics`): no stage
-removes or replaces an entry, and validating a document again appends only what is new.
+removes or replaces an entry of another, and validating a document again appends only what is new.
+Running a document again, also a `result.doc`, works on a copy with a new list from its current data: a note of the run before, such as a
+mesh too coarse, does not stay in the new result when it no longer holds, and the earlier result keeps its own.
 Codes are physmat's closed list. A **fix** keeps every SI value and may be applied
 without asking (`"25K"` → `"25 K"`, `"12 ppm/degC"` → `"12 ppm/K"`, `2.0` → `2` for a count,
 and a character alias `"1 µm"` → `"1 um"`); a **suggestion** may change the meaning (`"10 mPa"`
@@ -268,6 +287,27 @@ Severities: an error refuses the document; a warning is printed; an info is list
 codes of the command line: **0** valid (and the run succeeded), **1** run failure, **2**
 document errors (also unreadable JSON and a missing file), **3** refused only because of
 `--strict` (an unacknowledged warning, or `I-DATUM-ASSUMED`).
+
+`run --strict` checks twice, for every physics type and for multiphysics documents:
+
+- **Before the solve.** With an unacknowledged warning in the document, nothing is run and nothing is written.
+- **After the run.** When meshing, solving or checking the result added a warning nobody acknowledged, the results
+  are written and the exit code is 3. The message names the codes.
+
+Without `--strict` such a run ends with 0. Either way the warnings are in `summary.json` under `diagnostics`, and
+`run` prints them under "warnings raised by the run:" unless `--quiet` is set.
+`simcase optimize --strict` and `simcase uncertainty --strict` follow the same rule: the model is checked before
+the first run, and a warning raised by any of the runs gives 3 at the end, with the result written.
+
+A solver, or a library under it, can also give a plain Python warning. Each one a run meets becomes a diagnostic at
+`physics.<name>`, with its own code where there is one and `W-ENGINE` where there is none, so `--strict` counts it and
+`accept` can acknowledge it. `W-ENGINE` can be any warning of any library, so its `accept` names each one, by the class of
+the warning or by at least 12 characters of its text:
+`"accept": {"W-ENGINE": {"NewEngineWarning": "<reason>", "the colour map": "<reason>"}}`. Every other one stays open.
+The general codes of single kinds, `W-BUOYANT-ENGINE`, `W-LAMINATE-ENGINE`, `W-MHD-ENGINE`, `W-MOVING-ENGINE` and
+`W-RADIATION-ENGINE`, take the same form. Where a message does not start with a class, name a part of its text.
+Python shows the warnings as well. Notices to programmers, such as `DeprecationWarning`,
+and what matplotlib says about a picture, such as a letter its font lacks, are left out.
 
 `DocumentError` and `GeometryError` take `(message, *, path=None, code="E-CONTRACT",
 diagnostics=())`. A refusal raised from one message, as every kind refusal is, prints exactly
@@ -284,6 +324,8 @@ python -m simcase validate model.json [--json] [--strict]
 python -m simcase run model.json [-o out] [-q] [--strict]
 python -m simcase explain model.json [--json]
 python -m simcase fix model.json [--in-place]
+python -m simcase optimize spec.json [-o out] [--json] [--workers N] [--strict]
+python -m simcase uncertainty spec.json [-o out] [--plan] [--resume] [--workers N] [--json] [--strict]
 ```
 
 - `validate` prints the extent lines, the summary and every diagnostic; `--json` prints
@@ -356,5 +398,6 @@ on which built-in kinds read format 0.3 yet.
 - Each remaining code is raised by the kind that needs it, with its step (`E-SPECTRAL` is
   raised by `em.modes2d` for an entry with more than one spectral key, `I-DEFAULT-BOUNDARY` by
   heat, electric/Joule, mechanics and `em.modes2d`, `E-OUTSIDE-VALID` by `joule.temperature2d`,
-  `W-GAUGE-ATMOSPHERIC` and `E-ABSOLUTE-AS-LOAD` by mechanics).
+  `W-GAUGE-ATMOSPHERIC` and `E-ABSOLUTE-AS-LOAD` by mechanics). `I-DEFAULT-BOUNDARY` looks at the curves or faces and not at
+  the names: a side that a selection holds has its condition, and one that it holds in part is reported as "a part of" the side.
 - The JSON Schema and generated documentation tables of the slots.

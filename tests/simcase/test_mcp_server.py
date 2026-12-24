@@ -127,6 +127,7 @@ CASES = [
     ("simcase_derive", {"result": "result", "requests": "section.json"}, ["derive", "result", "section.json"]),
     ("simcase_derive", {"result": "result", "requests": "unknown.json"}, ["derive", "result", "unknown.json"]),
     ("simcase_optimize", {"spec": "optimize_spec.json"}, ["optimize", "optimize_spec.json"]),
+    ("simcase_optimize", {"spec": "optimize_spec.json", "strict": True}, ["optimize", "--strict", "optimize_spec.json"]),
 ]
 
 
@@ -401,7 +402,7 @@ EXPECTED_TOOLS = {
     "simcase_example": ({"name"}, ["name"], True),
     "simcase_geometry": ({"model", "component"}, ["model"], True),
     "simcase_derive": ({"result", "requests", "json"}, ["result", "requests"], False),
-    "simcase_optimize": ({"spec", "out", "json"}, ["spec"], False),
+    "simcase_optimize": ({"spec", "out", "strict", "json"}, ["spec"], False),
 }
 
 

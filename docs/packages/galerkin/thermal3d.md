@@ -303,6 +303,15 @@ the same bits; other thread counts, machines and platforms give results that dif
 digits (1 against 4 threads on card 1 at 7.5 um: 1e-14 of the increment, measured 2026-11-29 on the
 solve before the correction was added). macOS and Windows were not measured.
 
+### Without a factorization (`direct_fallback=False`)
+
+`solve_steady_heat_3d` takes `direct_fallback`, `True` by default. With `False`, a system of more than 10,000 free unknowns whose
+iteration is not accepted raises `ValueError` ("... direct_fallback is off, so nothing was factorised") instead of the direct
+solve, whose memory grows about as the unknowns to the power 4/3. Where the iteration is accepted the result is the same, bit
+for bit, and at or below 10,000 unknowns the argument changes nothing. Solves that factorise by nature refuse `False` by name: radiation,
+natural convection, a conductivity model, thermal contact, a motion, JAX or PyTorch values and `element_order=2`.
+simcase's [mesh check](../simcase/mesh_check.md#3d-documents) uses it.
+
 ### Optional AMG preconditioner
 
 `solve_steady_heat_3d(..., preconditioner="amg")` replaces the diagonal preconditioner of the

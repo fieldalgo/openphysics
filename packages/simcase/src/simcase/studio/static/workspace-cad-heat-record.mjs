@@ -783,12 +783,21 @@ const rangeOf=(entry,value,size)=>exactly(entry,['value','unit'])&&entry.unit===
  * thermal terms for thermo_structural), and for a structural study the stress work is twice the strain
  * energy.
  */
-function structureValues(v,d,bodies,thermo,strains=false,nodal=false){
- const supports=d.conditions.filter(c=>CAD_SUPPORT_KINDS.includes(c.kind));
- const loads=d.conditions.filter(c=>conditionCategory(c.kind)==='structural'&&!CAD_SUPPORT_KINDS.includes(c.kind));
+/** Version 16 section 18.4: the structural conditions whose faces all lie on bodies outside `solved`, by id in the
+ * document's order (a face's body is what comes before its first "/"). */
+export function studyUnusedConditions(d,solved){
+ const on=new Set(solved);
+ return d.conditions.filter(c=>conditionCategory(c.kind)==='structural'&&Array.isArray(c.faces)&&c.faces.length
+  &&c.faces.every(f=>!on.has(String(f).split('/')[0]))).map(c=>c.id);
+}
+function structureValues(v,d,bodies,thermo,strains=false,nodal=false,unused=null){
+ // version 16 section 18.4: the structural conditions on unlisted bodies take no part and are listed last instead
+ const out=new Set(unused??[]),taking=d.conditions.filter(c=>!out.has(c.id));
+ const supports=taking.filter(c=>CAD_SUPPORT_KINDS.includes(c.kind));
+ const loads=taking.filter(c=>conditionCategory(c.kind)==='structural'&&!CAD_SUPPORT_KINDS.includes(c.kind));
  const keys=['reactions_n','loads_n','force_balance_n',...(thermo?['load_time_s','thermal_force_n','thermal_work_j']:[]),
-  'overlaps','bodies','load_work_j','stress_work_j',...(strains?['thermal_strain_min','thermal_strain_max']:[])];
- if(!exactly(v,keys))return false;
+  'overlaps','bodies','load_work_j','stress_work_j',...(strains?['thermal_strain_min','thermal_strain_max']:[]),...(unused?.length?['unused_conditions']:[])];
+ if(!exactly(v,keys)||(unused?.length&&(Object.keys(v).at(-1)!=='unused_conditions'||JSON.stringify(v.unused_conditions)!==JSON.stringify(unused))))return false;
  if(strains&&!(finite(v.thermal_strain_min)&&finite(v.thermal_strain_max)&&v.thermal_strain_min<=v.thermal_strain_max))return false;
  if(!exactly(v.reactions_n,supports.map(c=>c.id))||!supports.every(c=>triple(v.reactions_n[c.id])))return false;
  if(!exactly(v.loads_n,loads.map(c=>c.id))||!loads.every(c=>triple(v.loads_n[c.id])))return false;
@@ -839,7 +848,8 @@ function structureValues(v,d,bodies,thermo,strains=false,nodal=false){
  * thermoelastic heat and the fields and surface per saved time with `saved_s`.
  */
 /** The record's `solver` at order 2 (section 15.5): {preconditioner, iterations, factorized}, or null when the
- * server's solve reported no path. Nothing was iterated when the preconditioner is null. `memory_stop`
+ * server's solve reported no path. Nothing was iterated when the preconditioner is null. `refinement`,
+ * "skipped" only, follows when the iteration's second solve was not made (`factorized` is then false). `memory_stop`
  * {limit_mb, peak_mb, mechanism} follows when the first solve was stopped at the memory limit and the structure was
  * solved again without factoring (section 15.4); `factorized` is then false. */
 const MEMORY_STOP_MECHANISMS=[null,'rss_watchdog','footprint_watchdog','working_set_watchdog','rlimit_as','job_object'];
@@ -864,10 +874,11 @@ export function isStraightFaces(x){
 }
 function solverPath(x){
  if(x===null)return true;
- const stop=isObject(x)&&Object.hasOwn(x,'memory_stop');
- return exactly(x,['preconditioner','iterations','factorized',...(stop?['memory_stop']:[])])
+ const stop=isObject(x)&&Object.hasOwn(x,'memory_stop'),skipped=isObject(x)&&Object.hasOwn(x,'refinement');
+ return exactly(x,['preconditioner','iterations','factorized',...(skipped?['refinement']:[]),...(stop?['memory_stop']:[])])
   &&[null,'diagonal','amg'].includes(x.preconditioner)
   &&Number.isSafeInteger(x.iterations)&&x.iterations>=0&&typeof x.factorized==='boolean'&&(x.preconditioner!==null||x.iterations===0)
+  &&(!skipped||(x.refinement==='skipped'&&x.factorized===false&&x.iterations>0))
   &&(!stop||(memoryStop(x.memory_stop)&&x.factorized===false));
 }
 
@@ -892,8 +903,13 @@ export function isCadStructuralRecord(r){
  const source=thermal&&Object.hasOwn(study,'heat')?d.studies.find(x=>x.id===study.heat):null;
  const time=source?.time??null,joule=source?.kind==='joule';
  const bodies=liveBodies(d),entry=new Map(effectiveBodyEntries(d).map(b=>[b.body,b])),mats=new Map(d.materials.map(m=>[m.id,m]));
+ // version 16 section 18: a study's `bodies` are the ones its elastic solve takes, in the model's order (every body
+ // without the key); the heat stays the whole model's
+ const listed=Object.hasOwn(study,'bodies'),solved=listed?bodies.filter(b=>study.bodies.includes(b)):bodies;
+ if(listed&&JSON.stringify(solved)!==JSON.stringify(study.bodies))return false;
+ const unused=listed?studyUnusedConditions(d,solved):null;
  const needs=['young_modulus','poisson_ratio',...(thermal?['thermal_expansion']:[])];
- if(!bodies.length||!bodies.every(b=>{const m=mats.get(entry.get(b)?.material);return m&&needs.every(k=>Object.hasOwn(m,k));}))return false;
+ if(!solved.length||!solved.every(b=>{const m=mats.get(entry.get(b)?.material);return m&&needs.every(k=>Object.hasOwn(m,k));}))return false;
  const conducting=joule?conductingBodies(d,bodies):[];
  if(joule&&!conducting.length)return false;
  // version 14 section 10: a table, a coupled Joule heat study or the coupled thermo-elasticity of a
@@ -918,6 +934,9 @@ export function isCadStructuralRecord(r){
  if(order2?m.element_order!==2||!Number.isSafeInteger(m.quadratic_nodes)||m.quadratic_nodes<0
     :Object.hasOwn(m,'element_order')||Object.hasOwn(m,'quadratic_nodes'))return false;
  const edges=order2?m.quadratic_nodes:0;
+ // section 18.5: the listed bodies' tetrahedra right after the mesh's, exactly with the key
+ if(listed?!count(m.solved_tetrahedra)||m.solved_tetrahedra>m.tetrahedra||Object.keys(m).indexOf('solved_tetrahedra')!==Object.keys(m).indexOf('tetrahedra')+1
+    :Object.hasOwn(m,'solved_tetrahedra'))return false;
  if(curved?!isMoved(m.moved)||!isStraightFaces(m.straight_faces):Object.hasOwn(m,'moved')||Object.hasOwn(m,'straight_faces'))return false;
  // a run on several meshes (version 15 section 10): its parts, the structure its own, and the fields that move
  const parts=[...(joule?['electric']:[]),...(thermal?['heat']:[]),'structure'];
@@ -937,13 +956,13 @@ export function isCadStructuralRecord(r){
   if(looped&&!couplingValues(v.coupling,thermoelastic?study.coupling:source.coupling,time,
    [...(thermoelastic?['displacement_change_rel']:[]),...(coupledJoule?['conductivity_change_rel']:[])]))return false;
  }
- if(!structureValues(sv,d,bodies,thermal?{load_time_s:time?time.end_s:null}:null,v3,curved))return false;
+ if(!structureValues(sv,d,solved,thermal?{load_time_s:time?time.end_s:null}:null,v3,curved,unused))return false;
  if(thermal&&time&&sv.load_time_s!==hv.times_s.at(-1)&&!agrees(sv.load_time_s,hv.times_s.at(-1),time.end_s))return false;
  // a split surface is a surface's: a record without its maps is analysis_adapter 2
- if(split&&(r.maps!=='kept'||bodies.length<2))return false;
+ if(split&&(r.maps!=='kept'||solved.length<2))return false;
  if(r.maps==='not kept')return true;
  if(r.maps!=='kept')return false;
- const f=r.field,nodes=bytesOf(f?.nodes_m)/24,tets=m.tetrahedra;
+ const f=r.field,nodes=bytesOf(f?.nodes_m)/24,tets=listed?m.solved_tetrahedra:m.tetrahedra;
  // a coupled thermo-elastic run keeps one temperature, displacement and stress per saved time (version 14
  // section 10), with the saved times
  const saved=thermoelastic?savedSteps(time.steps,time.save_every??1):null;
@@ -952,9 +971,10 @@ export function isCadStructuralRecord(r){
  const fieldKeys=['nodes_m','tetrahedra','regions','region_names','boundary_faces',...(thermal?['temperature_k']:[]),
   'displacement_m','von_mises_pa','principal_stress_pa',...(thermoelastic?['saved_s']:[]),...(order2?['quadratic_edges']:[]),...(curved?['edge_nodes_m']:[]),...takes];
  if(!exactly(f,fieldKeys)||!count(nodes)||bytesOf(f.tetrahedra)!==tets*16||bytesOf(f.regions)!==tets*4
-    ||JSON.stringify(f.region_names)!==JSON.stringify(bodies)||!isObject(f.boundary_faces))return false;
+    ||JSON.stringify(f.region_names)!==JSON.stringify(solved)||!isObject(f.boundary_faces))return false;
  const faces=Object.keys(f.boundary_faces);
- if(!faces.every(reference)||(hv&&!meshedFaces(f.boundary_faces,hv.outward_w)))return false;
+ // with `bodies` the field's faces are those exposed for the elastic solve, not the heat's (section 18.2)
+ if(!faces.every(reference)||(hv&&!listed&&!meshedFaces(f.boundary_faces,hv.outward_w)))return false;
  for(const k of takes)if(bytesOf(f[k])!==tets*8)return false;
  // edge node N + k sits between the two vertices of row k (galerkin's QuadraticMesh3D order)
  if(order2&&(bytesOf(f.quadratic_edges)!==edges*8||!unpack(f.quadratic_edges,'u4').every(i=>i<nodes)))return false;
@@ -982,9 +1002,9 @@ export function isCadStructuralRecord(r){
  const surf=r.surface,n=surf?.counts?.vertices,t=surf?.counts?.triangles;
  const surfaceKeys=[...SURFACE_BASE,...(thermal?['temperature','temperature_min','temperature_max']:[]),
   'displacement','von_mises','principal_max','principal_min','von_mises_min','von_mises_max','principal_min_min','principal_max_max'];
- if(!exactly(surf,surfaceKeys)||!triple(surf.origin_m)||surf.unit!=='mm'||!count(n)||!count(t)||n>(split?nodes*bodies.length:nodes)
+ if(!exactly(surf,surfaceKeys)||!triple(surf.origin_m)||surf.unit!=='mm'||!count(n)||!count(t)||n>(split?nodes*solved.length:nodes)
     ||bytesOf(surf.positions)!==n*12||bytesOf(surf.indices)!==t*12||bytesOf(surf.triangle_faces)!==t*4
-    ||!Array.isArray(surf.regions)||JSON.stringify(surf.regions.map(x=>x?.name))!==JSON.stringify(bodies)
+    ||!Array.isArray(surf.regions)||JSON.stringify(surf.regions.map(x=>x?.name))!==JSON.stringify(solved)
     ||!Array.isArray(surf.faces)||!surf.faces.length)return false;
  // coupled thermo-elasticity keeps the surface fields per saved time too, their ranges over all times
  const at=key=>saved?(Array.isArray(surf[key])&&surf[key].length===saved.length?surf[key]:null):[surf[key]];

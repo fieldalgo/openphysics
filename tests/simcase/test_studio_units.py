@@ -60,6 +60,8 @@ HEADLESS = {"electric.steady2d", "joule.steady2d", "joule.temperature2d", "mecha
             "electrochemistry.secondary2d", "electrochemistry.tertiary2d",
             "mechanics.frame3d", "mechanics.frame_modes3d", "mechanics.frame_buckling3d",
             "mechanics.response_spectrum3d", "mechanics.random_vibration3d",
+            # the large-displacement frame kind is a document for the command line and the API (Studio later)
+            "mechanics.frame_large_displacement3d",
             "thermal.conjugate2d", "thermal.conjugate3d",
             "thermal.buoyant2d", "thermal.transient_buoyant2d",
             # the transient magnetics page checks these through /api/magnetics2d/check, outside this round trip
@@ -80,6 +82,8 @@ HEADLESS = {"electric.steady2d", "joule.steady2d", "joule.temperature2d", "mecha
             "semiconductor.steady2d",
             # the phase-change kind is a document for the command line and the API (simcase.phase_change2d)
             "thermal.phase_change2d", "thermal.buoyant2d",
+            # the state-space kinds are documents for the command line and the API (simcase.state_space_documents)
+            "thermal.state_space3d", "mechanics.state_space3d",
             # the 3D run page checks the explicit dynamics kind through /api/model3d/check, outside this round trip
             "mechanics.explicit_dynamics3d",
             # the species kind is a document for the command line and the API (simcase.species_transport2d)

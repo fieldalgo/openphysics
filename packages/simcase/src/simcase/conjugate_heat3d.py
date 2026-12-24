@@ -271,7 +271,10 @@ def prepare(doc, kept=None) -> Prepared:
     fluids = c2.fluid_materials(doc)
     fluid_regions = [r for r in tagged.region_names if region_materials[r] in fluids]
     flow = p["flow"]
-    solve_mesh, split = split_fluid_corners(tagged, fluid_regions, [tag_of[b] for b in flow["prescribed_velocity"]])
+    # every exterior face has one tag, so a tag no flow key names is a wall at rest
+    outlets = {tag_of[b] for b in flow.get("traction") or {}}
+    named = outlets | {tag_of[b] for b in flow["prescribed_velocity"]}
+    solve_mesh, split = split_fluid_corners(tagged, fluid_regions, [t for t in tagged.tagged_faces if t not in outlets])
     fluid_mesh = region_submesh_3d(solve_mesh, fluid_regions, INTERFACE)
     for key in flow3d.BOUNDARY_KEYS:
         for b in flow.get(key) or {}:
@@ -279,6 +282,11 @@ def prepare(doc, kept=None) -> Prepared:
                 at = f"{path}.flow.{key}.{b}"
                 _refuse(f"{at}: {b!r} has no face on the fluid's border (it borders solids only); flow data go on "
                         "boundaries of the fluid", at, "E-SELECTION-UNKNOWN")
+    walls = sorted(set(fluid_mesh.tagged_faces) - named - {INTERFACE})
+    c2.note_default_walls(doc, path, [t.removeprefix("selection:") for t in walls], "[0, 0, 0]")
+    velocities = {tag_of[b]: tuple(float(c) for c in v) for b, v in flow["prescribed_velocity"].items()}
+    requested = flow3d.requested_flow(fluid_mesh, velocities)
+    c2.refuse_no_outlet(path, flow.get("traction"), list(requested.values()))
     quadratic = QuadraticMesh3D(fluid_mesh)
     flow3d.check_size(fluid_mesh, quadratic)
     order = int(p.get("element_order", 2))
@@ -288,9 +296,8 @@ def prepare(doc, kept=None) -> Prepared:
                 f"limit is {MAXIMUM_TEMPERATURE_UNKNOWNS:,}. Use a larger mesh.element_size or element_order 1.",
                 "mesh.element_size", "E-MESH-COUNT")
     materials = doc.si["materials"]
-    prescribed = {INTERFACE: (0.0, 0.0, 0.0)}
-    prescribed.update({tag_of[b]: tuple(float(c) for c in v) for b, v in flow["prescribed_velocity"].items()})
-    prescribed, taken = flow3d.corner_rule(quadratic, prescribed)
+    still = {tag: (0.0, 0.0, 0.0) for tag in (INTERFACE, *walls)}
+    prescribed, taken = flow3d.corner_rule(quadratic, still | velocities)
     traction = {tag_of[b]: tuple(float(c) for c in v) for b, v in (flow.get("traction") or {}).items()}
     body = flow.get("body_force_density")
     flow_kwargs = {"dynamic_viscosity": {r: float(materials[region_materials[r]]["dynamic_viscosity"])
@@ -317,9 +324,7 @@ def prepare(doc, kept=None) -> Prepared:
                        for b, c in (p.get("convection") or {}).items()} or None,
         "element_order": order, "stabilization": p.get("stabilization", "supg")}
     return Prepared(solve_mesh, route, region_materials, fluid_regions, fluid_mesh, quadratic, model, flow_kwargs,
-                    taken, heat_kwargs, tag_of, split, time.perf_counter() - t0,
-                    flow3d.requested_flow(fluid_mesh, {tag_of[b]: tuple(float(c) for c in v)
-                                                       for b, v in flow["prescribed_velocity"].items()}))
+                    taken, heat_kwargs, tag_of, split, time.perf_counter() - t0, requested)
 
 
 def solve_flow(model, quadratic, kwargs):
@@ -365,22 +370,28 @@ def check_conjugate_heat3d(document, mesh) -> None:
 
 def _solve(doc, prep, verbose):
     _name, _p, path = flow3d._entry(doc)
-    from galerkin.conjugate_heat3d import solve_conjugate_heat_3d
+    from galerkin.conjugate_heat3d import ConjugateHeat3DResolutionWarning, solve_conjugate_heat_3d
+    from .conjugate_common import solve_heat
     from galerkin.navier_stokes import NavierStokesConvergenceError
     start = time.perf_counter()
     try:
-        flow = solve_flow(prep.flow_model, prep.quadratic, prep.flow_kwargs)
+        authored = {b: tuple(float(c) for c in v) for b, v in _p["flow"]["prescribed_velocity"].items()}
+        with flow3d.cells_across_noted(doc, flow3d.dry_inlets(prep.quadratic, authored,
+                                                              prep.flow_kwargs["prescribed_velocity"], prep.tag_of)):
+            flow = solve_flow(prep.flow_model, prep.quadratic, prep.flow_kwargs)
     except NavierStokesConvergenceError as exc:
         c2.flow2d.convergence_refusal(exc, path)
     except ValueError as exc:
         raise DocumentError(f"{path}: {exc}", path=path, code="E-CONTRACT") from exc
     flow_seconds = time.perf_counter() - start
     try:
-        heat = solve_conjugate_heat_3d(prep.mesh, prescribed_velocity=flow, **prep.heat_kwargs)
+        heat, outside = solve_heat(solve_conjugate_heat_3d, ConjugateHeat3DResolutionWarning, prep.mesh,
+                                   prescribed_velocity=flow, **prep.heat_kwargs)
     except ValueError as exc:
         raise DocumentError(f"{path}: {exc}", path=path, code="E-CONTRACT") from exc
     result = Conjugate3DRunResult(doc, prep, flow, heat, {"mesh": prep.mesh_seconds, "flow": flow_seconds,
-                                                          "solve": time.perf_counter() - start}, [])
+                                                          "solve": time.perf_counter() - start}, [],
+                                  temperature_outside_data=outside)
     result.add_warnings()
     from .thermal import log_lines_03
     printed = [doc.summary(), *result.result_lines()]

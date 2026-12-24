@@ -66,6 +66,8 @@ As a document: [transient flow documents (`flow.transient_navier_stokes3d`)](../
   velocity linear in `x`, `u = (a + b x, -b y/2, -b z/2)`.
 - `newton_residuals` `(S,)`: the final normalized residual of every step.
 - `iteration_count`: the number of Newton solves over all steps.
+- `linear_iterations`: with `solver="gmres"`, the GMRES iteration count of every linear solve in order over all
+  steps; `None` with `"direct"`.
 
 Arrays are read-only.
 
@@ -88,7 +90,8 @@ the first step) and stops at the relative residual `max(1e-12, min(1e-4, 1e-2 r)
 `r` is the normalized residual of the iterate (inexact Newton). A solve that does not reach it in 1,000 iterations
 raises `TransientNavierStokes3DConvergenceError` for that step. Its advice names `solver="direct"`. When some
 tetrahedron's longest edge is more than 4 times its shortest, it states the stretched cells instead of suggesting a
-smaller time step. The result agrees with the direct solve's to about
+smaller time step; when the largest element viscosity is at least 1e3 times the smallest, it names the viscosity
+contrast as the likely cause (post hoc, as in [the steady solver](navier_stokes3d.md)). The result agrees with the direct solve's to about
 `1e-9` of the pressure scale or better (see Validation). Systems above 470,799 unknowns, the largest size measured within
 13 GiB and one hour, are refused.
 
@@ -162,6 +165,10 @@ Poiseuille tractions of G = 1 from rest, steps of 0.05).
 
 ## Limits
 
+- A passage that the mesh blocks, or that has fewer than 1.5 cells across or fewer than 4 free velocity nodes in a
+  section, gives a `CellsAcrossWarning` (exported by `galerkin.stokes3d`): with one cell across, a square duct's flow
+  rate is 36 % low and a triangular duct has none. See
+  [the Stokes limits](stokes3d.md#limits) for what is counted and missed.
 - Uniform time steps only: no variable-step BDF2 and no adaptive steps.
 - No projection or splitting method, and no stabilization; each step is a full coupled Newton solve.
 - Direct sparse LU: about 5 s per solve at 17,000 unknowns on one core, so long runs on fine meshes are

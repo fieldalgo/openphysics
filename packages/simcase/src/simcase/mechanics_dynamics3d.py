@@ -32,9 +32,11 @@ KIND_NAME = "structural_dynamics3d"
 SPECTRUM = "mechanics.response_spectrum3d"
 RESULT_FORMAT_SPECTRUM = "mechanics.response_spectrum3d-result-v1"
 FIELD_LAYOUT_SPECTRUM = "response-spectrum3d-p1-node-tet-regions-v1"
+FIELD_LAYOUT_SPECTRUM_P2 = "response-spectrum3d-p2-node-tet-regions-v1"      # element_order 2: every ten-node dof
 RANDOM = "mechanics.random_vibration3d"
 RESULT_FORMAT_RANDOM = "mechanics.random_vibration3d-result-v1"
 FIELD_LAYOUT_RANDOM = "random-vibration3d-p1-node-tet-regions-v1"
+FIELD_LAYOUT_RANDOM_P2 = "random-vibration3d-p2-node-tet-regions-v1"      # element_order 2: every ten-node dof
 MATERIAL_KEYS = m3.MODES_KEYS
 RAYLEIGH_KEYS = m3.DAMPING_KEYS
 #: galerkin's default number of integration points across the half-power bandwidth of the least damped mode
@@ -139,13 +141,12 @@ def _rows(kind, extra, refused_extra):
            {"pattern": f"{p}.supports.*", "kind": "enum", "values": list(m3.SUPPORT_KINDS)},
            q("mode_count", "mode_count", ("BC",), required=True),
            q("excitation_direction", "excitation_direction", ("SL",), required=True),
-           {"pattern": f"{p}.accept", "kind": "accept"}]
+           {"pattern": f"{p}.element_order", "kind": "enum", "values": list(m3.ELEMENT_ORDERS)}]
     out += extra(p, q, obj, refused)
     base = f"{kind} shakes the supports; it takes no load on the body"
     shared = {key: base for key in ("traction", "gauge_pressure", "body_force_density", "force",
                                     "gravitational_acceleration", "prescribed_displacement")}
     shared["plane"] = f"{kind} solves the 3d body; plane is a 2D key"
-    shared["element_order"] = f"{kind} solves on four-node (P1) tetrahedra only"
     out += [refused(key, message) for key, message in {**shared, **refused_extra}.items()]
     out.append(refused("absolute_pressure", "an absolute pressure is not a load; give the gauge_pressure (the "
                        "pressure above the surroundings)", "E-ABSOLUTE-AS-LOAD"))
@@ -405,15 +406,19 @@ def _check_modal_size(doc, mesh, per_mode):
 
 
 def _prepared(doc, mesh, route, built):
-    """The checks before a solve, shared by ``run`` and the ``check_`` helpers: ``(fixed, supports, axes)``."""
-    m3.check_size(mesh, m3._modes_bound())
-    nodes, tets = int(mesh.num_nodes), int(mesh.num_tets)
+    """The checks before a solve, shared by ``run`` and the ``check_`` helpers: ``(fixed, supports, axes, the
+    galerkin.QuadraticMesh3D of the mesh at element_order 2 or None)``. The supports and their rigid motions are
+    checked on the vertices; at element_order 2 a support then holds every ten-node dof of its faces."""
+    quadratic = m3.quadratic_space(doc, mesh)
+    nodes, tets = int((mesh if quadratic is None else quadratic).num_nodes), int(mesh.num_tets)
     # response spectrum: modal displacement, reaction and stress; random vibration: shapes and stress
     _check_modal_size(doc, mesh, 6 * nodes + 9 * tets if _type(doc) == SPECTRUM else 3 * nodes + 9 * tets)
     fixed, supports, axes = m3.support_inputs(doc, mesh, built)
     m3.check_rigid_motions(doc, mesh, fixed, route)
-    m3._check_mode_count(doc, mesh, fixed)
-    return fixed, supports, axes
+    if quadratic is not None:
+        fixed, supports, axes = m3.support_inputs(doc, mesh, built, quadratic)
+    m3._check_mode_count(doc, mesh, fixed, quadratic)
+    return fixed, supports, axes, quadratic
 
 
 def _engine_refusal(path, exc, what):
@@ -482,8 +487,8 @@ def check_random_vibration3d(document, mesh) -> None:
     """Refuse a ``mechanics.random_vibration3d`` document on a mesh as ``run`` refuses it before the solve, the
     response points included. The integration grid's limit needs the modes' damping, so ``run`` alone refuses it."""
     doc, mesh, route, built = m3._accepted(document, mesh, "check_random_vibration3d", RANDOM)
-    _prepared(doc, mesh, route, built)
-    response_point_nodes(doc, mesh)
+    quadratic = _prepared(doc, mesh, route, built)[-1]
+    response_point_nodes(doc, mesh if quadratic is None else quadratic)
 
 
 def _finish(doc, result, lines, verbose):
@@ -502,12 +507,13 @@ def _solve_spectrum(doc, mesh, route, built, t_mesh, verbose):
     path = f"physics.{name}"
     doc.diagnostics.extend(t3.mesh_diagnostics(doc, mesh, route, built))
     t0 = time.perf_counter()
-    fixed, supports, axes = _prepared(doc, mesh, route, built)
+    fixed, supports, axes, quadratic = _prepared(doc, mesh, route, built)
+    solve_mesh = mesh if quadratic is None else quadratic
     kwargs = spectrum_inputs(doc, mesh, fixed)
     t_mesh += time.perf_counter() - t0
     t0 = time.perf_counter()
     try:
-        response = solve_response_spectrum_3d(mesh, **kwargs)
+        response = solve_response_spectrum_3d(solve_mesh, **kwargs)
     except ValueError as exc:
         _engine_refusal(path, exc, "response spectrum solve")
     t_solve = time.perf_counter() - t0
@@ -518,7 +524,7 @@ def _solve_spectrum(doc, mesh, route, built, t_mesh, verbose):
                               "corrects for the rest; the peaks can be too small. Ask more modes or give "
                               "zero_period_acceleration")
     result = ResponseSpectrum3DRunResult(doc, mesh, response, route, supports, {"mesh": t_mesh, "solve": t_solve},
-                                         built, axes)
+                                         built, axes, quadratic)
     rows = [f"  {i + 1}: {f:.10g} Hz, effective mass {100 * r:.3f} %, Sa {sa:.6g} m/s^2"
             for i, (f, r, sa) in enumerate(zip(response.natural_frequency, response.effective_mass_ratio,
                                                response.spectral_acceleration))]
@@ -536,13 +542,14 @@ def _solve_random(doc, mesh, route, built, t_mesh, verbose):
     path = f"physics.{name}"
     doc.diagnostics.extend(t3.mesh_diagnostics(doc, mesh, route, built))
     t0 = time.perf_counter()
-    fixed, supports, axes = _prepared(doc, mesh, route, built)
-    points = response_point_nodes(doc, mesh)
+    fixed, supports, axes, quadratic = _prepared(doc, mesh, route, built)
+    solve_mesh = mesh if quadratic is None else quadratic
+    points = response_point_nodes(doc, solve_mesh)
     kwargs = random_inputs(doc, mesh, fixed, points)
     t_mesh += time.perf_counter() - t0
     t0 = time.perf_counter()
     try:
-        response = solve_random_vibration_3d(mesh, **kwargs)
+        response = solve_random_vibration_3d(solve_mesh, **kwargs)
     except ValueError as exc:
         _engine_refusal(path, exc, "random vibration solve")
     t_solve = time.perf_counter() - t0
@@ -552,7 +559,7 @@ def _solve_random(doc, mesh, route, built, t_mesh, verbose):
                               f"the end of the excitation at {end:.6g} Hz; modes inside the band may be missing. Ask "
                               "more modes")
     result = RandomVibration3DRunResult(doc, mesh, response, route, supports, {"mesh": t_mesh, "solve": t_solve},
-                                        built, axes, points)
+                                        built, axes, quadratic, points)
     rows = [f"  {i + 1}: {f:.10g} Hz, damping ratio {z:.4g}, effective mass {100 * m / response.total_mass:.3f} %"
             for i, (f, z, m) in enumerate(zip(response.natural_frequency, response.modal_damping_ratio,
                                               response.effective_mass))]
@@ -572,8 +579,9 @@ class _ModalResult:
 
     save = m3._SolidResult.save
 
-    def __init__(self, doc, mesh, response, route, supports, timings, built=None, axes=None):
+    def __init__(self, doc, mesh, response, route, supports, timings, built=None, axes=None, quadratic=None):
         self.doc, self.mesh, self.response, self.route = doc, mesh, response, route
+        self.quadratic = quadratic
         self.supports, self.axes, self.timings, self.built = supports, axes, timings, built
         self.log = []
 
@@ -584,13 +592,22 @@ class _ModalResult:
         spec = self.engine_fields().get(name)
         return getattr(response, spec[0] if spec else name)
 
+    @property
+    def field_layout(self):
+        return self.layouts[0 if self.quadratic is None else 1]
+
+    @property
+    def node_coordinates(self):
+        """m: the vertices, then at element_order 2 the edge midpoints."""
+        return (self.mesh if self.quadratic is None else self.quadratic).nodes
+
     def engine_fields(self) -> dict:
         raise NotImplementedError
 
     def arrays(self) -> dict:
         dofs = sorted(pair for pairs in self.supports.values() for pair in pairs)
-        out = {"node_coordinates": np.asarray(self.mesh.nodes, dtype=float),
-               "tetrahedra": np.asarray(self.mesh.tets, dtype=np.int64),
+        out = {"node_coordinates": np.asarray(self.node_coordinates, dtype=float),
+               "tetrahedra": np.asarray((self.mesh if self.quadratic is None else self.quadratic).tets, dtype=np.int64),
                "tetrahedron_regions": np.asarray(self.mesh.regions, dtype=np.int64)}
         for key, spec in self.engine_fields().items():
             out[key] = np.asarray(getattr(self.response, spec[0]))
@@ -624,7 +641,7 @@ class _ModalResult:
         """``largest_by_axis`` as the summary writes it."""
         from .results_common import tagged_array, value_object
         return {axis: {"value": value_object(v, name), "node": n,
-                       "position": tagged_array(np.asarray(self.mesh.nodes)[n], "position")}
+                       "position": tagged_array(np.asarray(self.node_coordinates)[n], "position")}
                 for axis, (v, n) in self.largest_by_axis(name).items()}
 
     def _common_summary(self, kind):
@@ -656,6 +673,10 @@ class _ModalResult:
                   "study": {"type": "single"},
                   "supports": dict(p["supports"]), "mode_count": int(p["mode_count"]),
                   "excitation_direction": ta(p["excitation_direction"], "excitation_direction")}
+        if "element_order" in p:
+            result["element_order"] = int(p["element_order"])
+        if self.quadratic is not None:
+            result["mesh"]["quadratic_nodes"] = int(self.quadratic.num_nodes)
         result["total_mass"] = vo(r.total_mass, "effective_mass")
         result["all_mode_effective_mass"] = vo(r.all_mode_effective_mass, "effective_mass")
         return result, p
@@ -667,7 +688,7 @@ class ResponseSpectrum3DRunResult(_ModalResult):
 
     result_format = RESULT_FORMAT_SPECTRUM
     stress_name = "stress"
-    field_layout = FIELD_LAYOUT_SPECTRUM
+    layouts = (FIELD_LAYOUT_SPECTRUM, FIELD_LAYOUT_SPECTRUM_P2)
 
     def engine_fields(self) -> dict:
         corrected = self.response.zero_period_acceleration is not None
@@ -715,10 +736,11 @@ class RandomVibration3DRunResult(_ModalResult):
 
     result_format = RESULT_FORMAT_RANDOM
     stress_name = "rms_stress"
-    field_layout = FIELD_LAYOUT_RANDOM
+    layouts = (FIELD_LAYOUT_RANDOM, FIELD_LAYOUT_RANDOM_P2)
 
-    def __init__(self, doc, mesh, response, route, supports, timings, built=None, axes=None, points=None):
-        super().__init__(doc, mesh, response, route, supports, timings, built, axes)
+    def __init__(self, doc, mesh, response, route, supports, timings, built=None, axes=None, quadratic=None,
+                 points=None):
+        super().__init__(doc, mesh, response, route, supports, timings, built, axes, quadratic)
         self.points = dict(points or {})
 
     def engine_fields(self) -> dict:
@@ -729,7 +751,7 @@ class RandomVibration3DRunResult(_ModalResult):
         vo, ta = results_common.value_object, results_common.tagged_array
         result, p = self._common_summary(RANDOM)
         r = self.response
-        nodes = np.asarray(self.mesh.nodes)
+        nodes = np.asarray(self.node_coordinates)
         result["base_excitation"] = {
             "frequency": ta(p["frequency"], "frequency"),
             "base_acceleration_spectral_density": ta(p["base_acceleration_spectral_density"],
@@ -783,7 +805,9 @@ def summary_response_spectrum3d(doc) -> str:
             f"{unit}, damping ratio {float(spec['modal_damping_ratio']):.6g}, log-log between them",
             f"  modal peaks combined by {p['combination'].upper()}; "
             + ("no missing-mass correction" if a0 is None else f"missing mass at {a0:.6g} m/s^2"),
-            f"  result: {RESULT_FORMAT_SPECTRUM}; layout: {FIELD_LAYOUT_SPECTRUM}"]
+            *(["  element_order 2 (ten-node tetrahedra)"] if m3.element_order(doc) == 2 else []),
+            f"  result: {RESULT_FORMAT_SPECTRUM}; layout: "
+            f"{FIELD_LAYOUT_SPECTRUM_P2 if m3.element_order(doc) == 2 else FIELD_LAYOUT_SPECTRUM}"]
     return "\n".join(out)
 
 
@@ -801,7 +825,9 @@ def summary_random_vibration3d(doc) -> str:
     out += [f"  base acceleration density at {len(f)} breakpoints from {f[0]:.6g} to {f[-1]:.6g} Hz, log-log between "
             f"them; {damping}",
             "  response densities at " + ", ".join(points) if points else "  no response points: RMS fields only",
-            f"  result: {RESULT_FORMAT_RANDOM}; layout: {FIELD_LAYOUT_RANDOM}"]
+            *(["  element_order 2 (ten-node tetrahedra)"] if m3.element_order(doc) == 2 else []),
+            f"  result: {RESULT_FORMAT_RANDOM}; layout: "
+            f"{FIELD_LAYOUT_RANDOM_P2 if m3.element_order(doc) == 2 else FIELD_LAYOUT_RANDOM}"]
     return "\n".join(out)
 
 

@@ -57,3 +57,48 @@ def test_a_shared_corner_counts_once_and_a_held_vertex_has_its_own_total():
     assert np.all(r.support_force[40][1:] == 0) and r.support_force[40][0] != 0
     assert np.abs(np.sum(list(r.support_force.values()), axis=0) + r.applied_force.sum(axis=0)).max() <= 1e-9 * np.abs(
         r.applied_force.sum(axis=0)).max()
+
+
+def roof(n):
+    return parametric_shell_mesh(lambda p: np.column_stack([np.sin(p[:, 0]), p[:, 1], np.cos(p[:, 0])]), u_range=(0.0, 0.8),
+                                 v_range=(0.0, 1.0), nx=n, ny=n)
+
+
+def inclined(n, degrees):
+    a = np.deg2rad(degrees)
+    return parametric_shell_mesh(lambda p: np.column_stack([p[:, 0] * np.cos(a), p[:, 1], p[:, 0] * np.sin(a)]),
+                                 u_range=(0.0, 1.0), v_range=(0.0, 1.0), nx=n, ny=n)
+
+
+def loaded(mesh, held):
+    r = solve_shell(mesh, youngs_modulus=1e9, poisson_ratio=0.3, thickness=0.01, held=held, traction=(1e-5, 2e-5, -1e-5))
+    points = mesh.nodes
+    for supports, loads in ((r.support_force, r.applied_force), (r.support_moment, np.cross(points, r.applied_force))):
+        assert np.abs(np.sum([*supports.values(), *loads], axis=0)).max() <= 1e-9 * np.linalg.norm(loads, axis=1).sum()
+    return r
+
+
+def test_the_share_of_a_side_inclined_to_its_held_direction_settles_as_the_mesh_is_refined():
+    # uz held on the curved side of a clamped roof. Half of a tie's force at the corner used to count for the clamped side:
+    # 6.32, 8.23 and 11.6 uN on 6, 12 and 24 cells. The large-deflection solver, which has no ties, gives 3.5589 and 3.4904
+    share = [loaded(roof(n), {"left": "clamped", "bottom": ("uz",)}).support_force["bottom"] for n in (6, 12, 24)]
+    print("uz share of the curved side (uN):", [round(1e6 * s[2], 4) for s in share])
+    assert all(np.all(s[:2] == 0) for s in share)                        # it holds uz alone
+    assert np.allclose([1e6 * s[2] for s in share[:2]], [3.5589, 3.4904], rtol=0, atol=1e-4)
+    assert abs(share[2][2] - share[1][2]) < 0.05 * share[1][2]
+
+
+@pytest.mark.parametrize("sides", [{"left": "clamped", "right": ("uz",), "top": ("uz",)},
+                                   {"left": "clamped", "right": ("uz",), "top": ("ux", "uz")}])
+def test_a_slight_tilt_of_the_plate_changes_the_shares_slightly(sides):
+    flat, tilted = (loaded(inclined(6, d), sides).support_force for d in (0.0, 0.01))
+    largest = max(np.linalg.norm(v) for v in flat.values())
+    change = max(np.abs(flat[k] - tilted[k]).max() for k in flat) / largest
+    print(f"largest change of a share: {change:.2g} of the largest support force")
+    assert change < 2e-3
+
+
+def test_sides_held_in_a_direction_the_edge_does_not_tie_keep_the_whole_force():
+    # a level plate: uz lies along the normal, ux and uy within the plane
+    r = loaded(inclined(6, 0.0), {"left": ("ux", "uy", "uz"), "right": ("uz",)})
+    assert np.all(r.support_force["right"][:2] == 0) and r.support_force["right"][2] > 0

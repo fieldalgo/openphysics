@@ -20,6 +20,7 @@ inf-sup stability). The P2 space is galerkin.QuadraticMesh3D's. The saddle-point
 LU, refused above 300,000 unknowns; solver="minres" and "minres-amg" are block-preconditioned MINRES options. See
 docs/packages/galerkin/stokes3d.md.
 """
+import warnings
 from dataclasses import dataclass
 from types import MappingProxyType
 
@@ -27,6 +28,7 @@ import numpy as np
 import scipy.sparse as sp
 from scipy.sparse.linalg import splu
 
+from . import _blocked_passages
 from . import _stokes3d_adapter as adapter
 from . import _stokes3d_common as common
 from ._public import ResultSurface, refuse_text
@@ -34,7 +36,7 @@ from ._saddle_point import refusal, unresolved
 from .quadratic_mesh3d import QuadraticMesh3D
 from ._stokes3d_common import tri6_basis  # noqa: F401  (public name kept here)
 
-__all__ = ["Stokes3DResult", "solve_stokes_3d"]
+__all__ = ["CellsAcrossWarning", "Stokes3DResult", "solve_stokes_3d"]
 
 MAX_UNKNOWNS = 300_000
 MAX_ITERATIVE_UNKNOWNS = 250_000
@@ -52,6 +54,13 @@ _boundary_flux = common.boundary_flux
 _wall_shear = common.wall_shear
 
 
+class CellsAcrossWarning(UserWarning):
+    """The mesh does not resolve a passage: it blocks the passage altogether, fewer than 1.5 cells lie between its facing
+    no-slip walls, or its whole flow crosses a section with fewer than 4 free velocity nodes. The flow rate or the
+    pressure drop can be wrong by tens of per cent. Given by solve_stokes_3d, galerkin.navier_stokes3d and
+    galerkin.transient_navier_stokes3d; the result does not change. No warning does not mean an accurate result."""
+
+
 @dataclass(frozen=True, eq=False)
 class Stokes3DResult(ResultSurface):
     """A 3D Stokes solution.
@@ -61,7 +70,9 @@ class Stokes3DResult(ResultSurface):
     volumetric_flow_rate {tag: m^3/s}, the outward flux int u . n dS through each face tag;
     wall_shear_stress {tag: (F_tag, 3) Pa}, the tangential part of the traction -sigma n that the fluid exerts
     on the wall (n the fluid's outward normal) at the centroid of each face of the tag, in the order of
-    mesh.tagged_faces[tag]; viscous_dissipation, int 2 mu eps(u):eps(u) in W. Arrays are read-only.
+    mesh.tagged_faces[tag]; viscous_dissipation, int 2 mu eps(u):eps(u) in W; linear_iterations and
+    linear_relative_residual, the MINRES iteration count and the true relative residual of solver="minres" and
+    "minres-amg" (None for "direct"). Arrays are read-only.
     """
 
     mesh: QuadraticMesh3D
@@ -71,11 +82,14 @@ class Stokes3DResult(ResultSurface):
     volumetric_flow_rate: dict
     wall_shear_stress: dict
     viscous_dissipation: float
+    linear_iterations: int | None = None
+    linear_relative_residual: float | None = None
 
     coordinate_system = "cartesian"
     BASIS = "3d"
     UNITS = MappingProxyType({"velocity": "m/s", "pressure": "Pa", "volumetric_flow_rate": "m^3/s",
-                              "wall_shear_stress": "Pa", "viscous_dissipation": "W"})
+                              "wall_shear_stress": "Pa", "viscous_dissipation": "W", "linear_iterations": "1",
+                              "linear_relative_residual": "1"})
 
 
 def solve_stokes_3d(mesh, *, dynamic_viscosity, prescribed_velocity=None, traction=None, body_force_density=None,
@@ -97,7 +111,8 @@ def solve_stokes_3d(mesh, *, dynamic_viscosity, prescribed_velocity=None, tracti
 
     Returns a Stokes3DResult. Refuses: P1-P1, a tetrahedron whose four vertices carry a fully prescribed
     velocity, a non-zero net flux with every component prescribed on the whole boundary, more than 300,000
-    unknowns (direct), a disconnected mesh, and text for a quantity (TypeError).
+    unknowns (direct), a disconnected mesh, and text for a quantity (TypeError). Warns (CellsAcrossWarning) when a
+    passage is blocked by the mesh or has too few cells across.
     """
     for name, value in (("dynamic_viscosity", dynamic_viscosity), ("prescribed_velocity", prescribed_velocity),
                         ("traction", traction), ("body_force_density", body_force_density)):
@@ -125,13 +140,18 @@ def solve_stokes_3d(mesh, *, dynamic_viscosity, prescribed_velocity=None, tracti
         from . import _amg
         _amg.require('solver="minres-amg"')
     setup = common.Setup(mesh, dynamic_viscosity, prescribed_velocity, traction, body_force_density)
+    found = _blocked_passages.notice(mesh, setup.keys, list(prescribed_velocity or ()), [setup.u])
+    if found:
+        warnings.warn(found, CellsAcrossWarning, stacklevel=2)
     problem, u, free, enclosed, load = setup.problem, setup.u, setup.free, setup.enclosed, setup.load
     A, B = problem.A, problem.B
     blocks = [[A[free][:, free], B[:, free].T], [B[:, free], None]]
     rhs = [(load - A @ u)[free], -(B @ u)]
     if solver != "direct":
         block = "amg" if solver == "minres-amg" else "ilu"
-        return _finish(problem, mesh, u, free, *_iterate(problem, mesh, blocks, rhs, free, enclosed, tolerance, block))
+        velocity_free, pressure, iterations, residual = _iterate(problem, mesh, blocks, rhs, free, enclosed, tolerance,
+                                                                 block)
+        return _finish(problem, mesh, u, free, velocity_free, pressure, int(iterations), float(residual))
     if enclosed:
         c = sp.csr_matrix(problem.mean[None, :])
         blocks = [[blocks[0][0], blocks[0][1], None], [blocks[1][0], None, c.T], [None, c, None]]
@@ -167,17 +187,17 @@ def _iterate(problem, mesh, blocks, rhs, free, enclosed, tolerance, velocity_blo
     pressure = x[len(free):]
     if enclosed:
         pressure = pressure - (problem.mean @ pressure)/np.sum(problem.mean)
-    return x[:len(free)], pressure
+    return x[:len(free)], pressure, iterations, residual
 
 
-def _finish(problem, mesh, u, free, velocity_free, pressure):
+def _finish(problem, mesh, u, free, velocity_free, pressure, iterations, residual):
     u[free] = velocity_free
-    return _result(problem, mesh, u, np.array(pressure))
+    return _result(problem, mesh, u, np.array(pressure), iterations, residual)
 
 
-def _result(problem, mesh, u, pressure):
+def _result(problem, mesh, u, pressure, iterations=None, residual=None):
     velocity, flow, shear, dissipation = common.summaries(problem, mesh, u, pressure)
     for array in (velocity, pressure, *shear.values()):
         array.setflags(write=False)
     return Stokes3DResult(mesh, velocity, mesh.edges, pressure, MappingProxyType(flow), MappingProxyType(shear),
-                          dissipation)
+                          dissipation, iterations, residual)

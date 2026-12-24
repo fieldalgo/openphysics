@@ -149,22 +149,40 @@ def _packed(values, dtype):
     return base64.b64encode(np.asarray(values, dtype=dtype).tobytes()).decode("ascii")
 
 
+def _file_lists(doc):
+    """The ``files`` lists ``doc`` carries: its own, and in an assembly each part definition's (version 13 section 1;
+    version 16 section 4.2.4 gives an assembly files of its own too)."""
+    if not isinstance(doc, dict):
+        return []
+    lists = [doc.get("files")]
+    parts = doc.get("parts")
+    if isinstance(parts, list):
+        lists += [p.get("files") for p in parts if isinstance(p, dict)]
+    return [files for files in lists if isinstance(files, list)]
+
+
 def _file_text_bytes(doc):
-    """The UTF-8 bytes of the files' text that ``doc`` carries (version 7 section 3); 0 without files."""
-    files = doc.get("files") if isinstance(doc, dict) else None
-    if not isinstance(files, list):
-        return 0
-    return sum(len(f["text"].encode("utf-8", "surrogatepass")) for f in files
+    """The UTF-8 bytes of the files' text that ``doc`` carries (version 7 section 3), each file entry once; 0 without
+    files."""
+    return sum(len(f["text"].encode("utf-8", "surrogatepass")) for files in _file_lists(doc) for f in files
                if isinstance(f, dict) and isinstance(f.get("text"), str))
 
 
+def _bare(files):
+    return [{k: v for k, v in f.items() if k != "text"} if isinstance(f, dict) else f for f in files]
+
+
 def _without_text(doc):
-    """``doc`` with its file entries written without ``text``: what the 128 KiB limit measures."""
-    files = doc.get("files") if isinstance(doc, dict) else None
-    if not isinstance(files, list):
+    """``doc`` with every file entry written without ``text`` (its own and, in an assembly, each part definition's):
+    what the 128 KiB limit measures."""
+    if not isinstance(doc, dict):
         return doc
-    return dict(doc, files=[{k: v for k, v in f.items() if k != "text"} if isinstance(f, dict) else f
-                            for f in files])
+    out = dict(doc, files=_bare(doc["files"])) if isinstance(doc.get("files"), list) else doc
+    parts = doc.get("parts")
+    if isinstance(parts, list):
+        out = dict(out, parts=[dict(p, files=_bare(p["files"])) if isinstance(p, dict) and isinstance(p.get("files"), list)
+                               else p for p in parts])
+    return out
 
 
 def _found_worker():
@@ -476,12 +494,13 @@ _SURVEY_BODY = re.compile(r"[A-Za-z0-9_.-]{1,64}")
 
 
 def replay(doc, *, for_mesh=False, h_mm=None, curve_tolerance_mm=None, edge_points=False, defeature_survey=None,
-           face_geometry=None):
+           face_geometry=None, contact_pairs=False):
     """Replay ``doc`` in the worker; with ``for_mesh``, ask for its PLC (version 6 section 8).
 
     ``h_mm`` is the run's target size and ``curve_tolerance_mm`` the optional chord tolerance on
     curved faces; both go to the worker's ``--plc`` request, which checks them. ``edge_points`` asks for the exact
-    middle points of the curved faces' edges as well (cad_document_v16.md section 17.2).
+    middle points of the curved faces' edges as well (cad_document_v16.md section 17.2). ``contact_pairs`` asks for each
+    contact facet's pair of faces and each pair's area (the worker's ``--contact-pairs``, section 18.2.1).
 
     ``defeature_survey`` (version 16 section 5.2, "The sizes a body has") names a body whose holes, fillets and
     chamfers the replay lists without removing any (the worker's ``--defeature-survey``). A value that is not of a
@@ -525,6 +544,8 @@ def replay(doc, *, for_mesh=False, h_mm=None, curve_tolerance_mm=None, edge_poin
                 args.append(f"--curve-tolerance-mm={float(curve_tolerance_mm)!r}")
             if edge_points:
                 args.append("--edge-points")
+            if contact_pairs:
+                args.append("--contact-pairs")
         job = run_process(args, input=raw, timeout=plc_time_limit(doc) if for_mesh else time_limit(doc),
                           env=worker_env(time_limit(doc)))
         result = json.loads(job.stdout)
@@ -541,6 +562,8 @@ def replay(doc, *, for_mesh=False, h_mm=None, curve_tolerance_mm=None, edge_poin
                 return worker_lacks("plc", "The installed CAD worker lacks the planar boundary adapter.")
             if edge_points and "edge_points" not in result["plc"]:
                 return worker_lacks("edge_points", "The installed CAD worker gives no points for curved edges.")
+            if contact_pairs and "facet_pairs" not in result["plc"]:
+                return worker_lacks("contact_pairs", "The installed CAD worker gives no pairs of faces in its contacts.")
         elif result.get("stage") not in ("empty", "sketch"):
             result["display"] = _display(result)
         return result

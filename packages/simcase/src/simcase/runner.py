@@ -648,6 +648,7 @@ def run(doc: Document, verbose: bool = True, *, max_nodes: int | None = None, ma
                         "Document.load(path), or a dict with Document.from_dict(data)")
     limits = _mesh_limits(max_nodes=max_nodes, max_triangles=max_triangles, max_input_vertices=max_input_vertices)
     doc.validate()
+    doc = doc._for_run()
     kind = kind_of(doc.data)
     extra = {"on_event": on_event} if on_event is not None and kind.accepts_on_event else {}
     if limits is not None and not _is_region_document(doc.data):
@@ -657,11 +658,17 @@ def run(doc: Document, verbose: bool = True, *, max_nodes: int | None = None, ma
         extra["mesh_limits"] = limits
     from .derived import attach, requests_of
     requests = requests_of(doc)
-    try:
-        result = kind.run(doc, verbose=verbose, **extra)
-    except _EventError as exc:
-        raise exc.__cause__.with_traceback(exc.__cause__.__traceback__) from None
-    attach(result, requests)
+    from .engine_warnings import collecting
+    with collecting(doc) as documents:
+        try:
+            result = kind.run(doc, verbose=verbose, **extra)
+        except _EventError as exc:
+            raise exc.__cause__.with_traceback(exc.__cause__.__traceback__) from None
+        except DocumentError as exc:                 # a load path that stopped early keeps its converged part
+            documents.append(getattr(getattr(exc, "partial", None), "doc", None))
+            raise
+        documents.append(getattr(result, "doc", None))
+        attach(result, requests)
     return result
 
 

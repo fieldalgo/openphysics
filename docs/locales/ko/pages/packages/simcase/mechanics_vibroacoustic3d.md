@@ -7,7 +7,7 @@
 `mechanics.vibroacoustic3d`는 영역이 탄성 고체와 음향 유체로 이루어지고 둘이 만나는 곳에서 결합된, 버전 1 형상 블록의
 `3d` 구성 요소 하나가 하나 이상의 주파수에서 exp(−iωt)로 변하는 구동에 내는 정상 조화 응답을 구합니다. 종류
 `mechanics3d`의 형식이며 [`mechanics.harmonic3d`](mechanics_harmonic3d.md)와 형상, 메시 경로, 경계 이름, 지지, 고체
-하중, 주파수, 감쇠를 함께 씁니다. 풀이는 선형 사면체(변위와 압력 모두 P1) 위의
+하중, 주파수, 감쇠를 함께 씁니다. 풀이는 선형 사면체(변위와 압력 모두 P1), `element_order: 2`에서는 10절점 사면체(둘 다 P2) 위의
 [`galerkin.vibroacoustics3d.solve_vibroacoustic_3d`](../galerkin/vibroacoustics3d.md)입니다. Studio는 이 형식을 열지
 않습니다.
 
@@ -18,7 +18,7 @@
 ```json
 {
   "openphysics": "0.3",
-  "name": "Aluminium plate on a water layer, vibro-acoustic response (coarse mesh: plate 12 times too stiff)",
+  "name": "Aluminium plate on a water layer, vibro-acoustic response",
   "geometry": {"version": 1, "components": {"cavity": {
     "dimension": "3d", "length_unit": "mm",
     "domain": {"xmin": 0, "xmax": 100, "ymin": 0, "ymax": 100, "zmin": 0, "zmax": 52},
@@ -32,7 +32,8 @@
                            "supports": {"left": "fixed", "right": "fixed", "bottom": "fixed", "top": "fixed"},
                            "gauge_pressure": {"z1": "1 kPa"},
                            "frequency": {"unit": "Hz", "values": [200, 800]},
-                           "stiffness_proportional_damping_coefficient": "1e-5 s"}},
+                           "stiffness_proportional_damping_coefficient": "1e-5 s",
+                           "element_order": 2}},
   "mesh": {"element_size": "10 mm"},
   "study": {"type": "single"},
   "results": {"save_fields": true, "plots": false}
@@ -63,6 +64,7 @@ result.maximum_pressure_amplitude        # (2,) Pa, 절점에 대한 최대 |p|
 | `physics.<name>.specific_acoustic_impedance` | `{경계: Z > 0}`(Z = ρc는 법선 방향으로 떠나는 파를 흡수), 유체 면에 |
 | `physics.<name>.frequency` | 필수: 주파수 하나 또는 1–100개의 태그 배열, 각각 0 Hz 초과, 한 번씩 |
 | `physics.<name>.mass_proportional_damping_coefficient`, `.stiffness_proportional_damping_coefficient` | 고체의 Rayleigh α ≥ 0(1/s), β ≥ 0(s); 없으면 0 |
+| `physics.<name>.element_order` | 1(선형 사면체, 기본) 또는 2(변위와 압력 모두 10절점 사면체, [요소 차수](#요소-차수)) |
 | `mesh.element_size` | 필수 |
 
 경계 이름은 `layers` 더미의 옆면처럼 두 매질에 걸칠 수 있습니다. 고체 키는 그 경계의 고체 사면체 면을, 유체 키는 유체
@@ -72,9 +74,29 @@ result.maximum_pressure_amplitude        # (2,) Pa, 절점에 대한 최대 |p|
 `E-KEY-MISSING`). 0 Hz는 거부합니다(유체에는 정적 응답이 없음). `prescribed_displacement`, `gravitational_acceleration`,
 `force`, `absolute_pressure`, `mode_count`, `plane`, 항목 위의 재료 키, 모든 열 키는 이름으로 거부합니다.
 
+## 요소 차수
+
+`element_order: 2`는 변위와 압력을 galerkin 10절점 `QuadraticMesh3D`의 모든 절점에 둡니다. 젖은 면의 연성은 그대로 하중과 그
+전치이며 6절점 면에서 정확히 적분합니다. `tetrahedra`는 (T, 10), 배치는 `vibroacoustic3d-p2-node-tet-regions-v1`이고, 요약에
+`element_order`와 `mesh.quadratic_nodes`가 더해집니다. 없거나 `1`이면 문서는 전과 비트까지 같게 돕니다.
+
+이때 연성 미지수의 상한은 76,000입니다. 최대 메모리 4 GiB와 인수분해 1,800초 안에 든 가장 큰 측정값을 내림한 것입니다
+(알루미늄 아래 물이 있는 100 mm 정육면체, 주파수 둘, 점마다 새 프로세스, BLAS 스레드 하나, VmHWM, 4코어 15 GiB Linux
+컨테이너, 2026-12-23):
+
+| 연성 미지수 | 두께 가운데 고체의 몫 | 최대 메모리 | 인수분해 한 번 |
+|---|---|---|---|
+| 65,340 | 50 % | 2,470 MiB | 51초 |
+| 67,518 | 65 % | 2,730 MiB | 60초 |
+| 69,696 | 80 % | 3,052 MiB | 81초 |
+| 74,052 | 90 % | 3,252 MiB | 95초 |
+| 76,230 | 83 % | 3,811 MiB | 132초 |
+
+더 큰 수는 측정하지 않았습니다. 주파수마다 인수분해하므로 상한 가까이에서 100개를 훑으면 몇 시간이 걸립니다.
+
 ## 실행
 
-풀기 전에 실행기는 연성 미지수(고체 절점마다 3, 유체 절점마다 1)를 100,000으로 제한하고(`mesh.element_size`에서
+풀기 전에 실행기는 연성 미지수(고체 절점마다 3, 유체 절점마다 1)를 100,000, `element_order: 2`에서는 76,000으로 제한하고(`mesh.element_size`에서
 `E-MESH-COUNT`), 돌려줄 배열을 F × 4N 복소값 ≤ 40,000,000으로 제한합니다. 그다음 고체 영역, 영역별 ρ, 고체 영역별 E와
 ν, 유체 영역별 c, 지지의 고체 면에 `prescribed_displacement = {(절점, 성분): 0.0}`, 면 견인력(계기 압력 p는 −p n),
 체적력, 경계 유체 면의 음향 조건, 주파수, α와 β로 엔진을 부릅니다. 실행과 이 직접 호출은 바이트까지 같은 배열을 줍니다.
@@ -117,12 +139,19 @@ result.maximum_pressure_amplitude        # (2,) Pa, 절점에 대한 최대 |p|
 임피던스 순서에서 뒤의 키(`specific_acoustic_impedance`)를 알리며, 시험은 그 경로를 단언합니다(등록은 코드와 경로로
 거부한다는 것만 정했습니다).
 
+`element_order: 2`에서(2026-12-23에 코드보다 먼저 등록; `tests/simcase/test_element_order_2_dynamics3d.py`):
+
+| 검사 | 경우 | 문턱 | 측정 |
+|---|---|---|---|
+| O1, O2 | [`mechanics.harmonic3d`](mechanics_harmonic3d.md#검증)와 같음 | SHA-256 동일 | 동일 |
+| V1 | 1e-6 kg/m³ 유체에서 판의 최대 \|u\|를 `mechanics.harmonic3d`와 비교 | 1e-4 | 3.2e-8 |
+| V2, E1 | 예제를 요소 크기 절반(미지수 126,750개, 상한 밖에서 한 번 실행, 10.2 GiB)과 비교: 200, 800 Hz의 최대 \|u\|와 최대 \|p\|; 물 없는 판의 첫 진동수 | 5 % | +0.8, +0.5 %와 −0.1, −0.1 %; 3.0 % 뻣뻣함 |
+
 ## 한계
 
-- 다른 3D 역학 형식처럼 P1만입니다. 선형 사면체는 굽힘에 뻣뻣하므로 얇은 판은 두께 방향 요소가 여럿 있어야 공진을 믿을
-  수 있습니다. 예제의 2 mm 판 위 10 mm 요소는 연성을 보여 줄 뿐 판을 보여 주지 않습니다. 물이 없을 때 첫 진동수가
-  이 메시에서 6,375 Hz, 10절점 사면체에서 1,820 Hz(얇은 판 이론 1,784 Hz)이므로 판이 12배 너무 뻣뻣하고 변위는 훨씬 작게
-  나옵니다. 5 mm에서도 5.6배 너무 뻣뻣합니다.
+- **선형 사면체는 굽힘에 뻣뻣하므로** `element_order: 1`에서는 얇은 판이 훨씬 너무 뻣뻣합니다. 예제의 10 mm 메시에서 물이 없는
+  판의 첫 진동수는 선형 사면체에서 6,375 Hz(12배 너무 뻣뻣함), 10절점 사면체에서 1,820 Hz, 5 mm에서 1,793 Hz(얇은 판 이론
+  1,784 Hz)이고, 200 Hz의 최대 변위는 선형에서 5.09e-8 m, 10절점에서 7.14e-8 m입니다.
 - 같은 위상 구동만: 각 값은 실수 진폭이고 비음향 임피던스는 양의 실수입니다.
 - 연성 모드, 완전 정합층, 응력 출력은 없습니다(엔진의 변위와 압력만). 지지는 성분을 0으로 붙잡습니다.
 - 헤드리스: Studio는 이 형식을 열지 않고, 다른 형식으로 내보내기는 이 배치를 거부합니다(`SUPPORTED_LAYOUTS`에 없음).

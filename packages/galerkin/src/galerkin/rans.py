@@ -51,8 +51,9 @@ from .core.quadrature import triangle_symmetric_rule
 from .mesh import Mesh
 from ._public import ResultSurface, refuse_tagged_text, refuse_text
 
-__all__ = ["CONSTANTS", "RansConvergenceError", "RansExperimentalWarning", "RansSpalartAllmarasResult",
-           "solve_rans_spalart_allmaras_2d", "wall_distance"]
+__all__ = ["CONSTANTS", "RansConvergenceError", "RansExperimentalWarning", "RansInflowWarning",
+           "RansResolutionWarning", "RansSpalartAllmarasResult", "solve_rans_spalart_allmaras_2d", "wall_distance",
+           "WALL_Y_PLUS_LIMIT"]
 
 CB1, SIGMA, CB2, KAPPA = 0.1355, 2.0 / 3.0, 0.622, 0.41
 CW2, CW3, CV1, CV2, CV3, CT3, CN1 = 0.3, 2.0, 7.1, 0.7, 0.9, 1.2, 16.0
@@ -90,6 +91,21 @@ EXPERIMENTAL_NOTE = ("galerkin.rans is experimental: on the turbulent flat plate
                      "(docs/packages/galerkin/rans.md#validation)")
 
 
+class RansInflowWarning(UserWarning):
+    """The velocity enters through a boundary tag that prescribed_spalart_allmaras_working_variable gives no value."""
+
+
+class RansResolutionWarning(UserWarning):
+    """The first wall vertex lies above y+ = WALL_Y_PLUS_LIMIT: the wall is resolved, not modelled."""
+
+
+# the largest first-vertex y+ before the solve warns. Measured (post hoc, 2026-12-23) on the flat plate M3 with its
+# first wall spacing stretched 2.7 to 10.8 times (largest first-vertex y+ 3.0 to 11.3) c_f(0.97) is within 1.4 % of
+# an independent marching solution of the same model, and 6.5 % above it at 21.6 times (y+ 20.9); 5 leaves a factor
+# of two
+WALL_Y_PLUS_LIMIT = 5.0
+
+
 class RansConvergenceError(RuntimeError):
     """The pseudo-transient iteration did not converge; ``history`` holds the normalized residual of every step."""
 
@@ -121,6 +137,7 @@ class RansSpalartAllmarasResult(ResultSurface):
     wall_points: dict
     wall_shear_stress: dict
     skin_friction_coefficient: dict
+    wall_y_plus: dict
     residual_history: tuple
     iteration_count: int
 
@@ -128,7 +145,7 @@ class RansSpalartAllmarasResult(ResultSurface):
     UNITS = MappingProxyType({
         "velocity": "m/s", "pressure": "Pa", "spalart_allmaras_working_variable": "m^2/s", "eddy_viscosity": "Pa s",
         "wall_distance": "m", "wall_points": "m", "wall_shear_stress": "Pa", "skin_friction_coefficient": "1",
-        "iteration_count": "1"})
+        "wall_y_plus": "1", "iteration_count": "1"})
 
     def evaluate(self, points):
         """{"velocity": (M, 2), "pressure": (M,), "spalart_allmaras_working_variable": (M,)} at points (M, 2) in
@@ -443,21 +460,20 @@ class _Problem:
             raise ValueError(f"{name} tag {tag!r} has no edges")
         return np.asarray(idx, dtype=int), edges
 
-    def held_flux(self):
-        """(net, absolute, rounding): int u . n ds over the exterior (m^2/s per metre of depth) of the given velocity
-        data, each tag's value on its own edges by 5-point Gauss quadrature (a component free on an edge left out;
-        walls carry none), int |u . n| ds, and the flux that rounded coordinates alone can make (4 eps times the root of
-        the summed squares of |u| |x| L per edge, as galerkin.navier_stokes). The given data, not their P2
-        interpolant: a divergence-free field given as a callable carries no net flux, while its interpolant does to
-        the interpolation error."""
+    def inflow_without_nt(self, prescribed_sa):
+        """{tag: inflow} for the prescribed-velocity tags through which the given velocity enters (int u . n ds < 0 by
+        more than 1e-9 of int |u . n| ds, 5-point Gauss) and that prescribed_sa does not name."""
         nodes = np.asarray(self.mesh.nodes, dtype=float)
         xi, wi = np.polynomial.legendre.leggauss(5)
         xi, wi = (xi + 1) / 2, wi / 2
-        net = absolute = squares = 0.0
+        named = set(prescribed_sa or {}) | set(self.wall_tags)
+        out = {}
         for tag, value in self.prescribed_velocity.items():
+            if tag in named:
+                continue
             idx, _e = self.tag_edges(tag, "prescribed_velocity")
-            a, b = nodes[self.exterior[idx, 0]], nodes[self.exterior[idx, 1]]            # (K, 2), counterclockwise
-            pts = a[:, None, :] + xi[None, :, None] * (b - a)[:, None, :]                 # (K, 5, 2)
+            a, b = nodes[self.exterior[idx, 0]], nodes[self.exterior[idx, 1]]
+            pts = a[:, None, :] + xi[None, :, None] * (b - a)[:, None, :]
             comps = (value if isinstance(value, (tuple, list)) and len(value) == 2 and not callable(value)
                      else None)
             if comps is not None and any(c is None for c in comps):
@@ -466,16 +482,53 @@ class _Problem:
                               for comp in comps], axis=-1)
             else:
                 u = _field_values(value, pts[..., 0], pts[..., 1], (2,), f"prescribed_velocity[{tag!r}]")
-            u = np.where(self.free_components[idx][:, None, :], 0.0, u)
             tangent = b - a
             length = np.linalg.norm(tangent, axis=1)
-            normal = np.stack([tangent[:, 1], -tangent[:, 0]], axis=1) / length[:, None]  # outward
-            un = np.einsum("kqc,kc->kq", u, normal)
-            net += float(np.sum(length * (un @ wi)))
-            absolute += float(np.sum(length * (np.abs(un) @ wi)))
-            reach = np.maximum(np.linalg.norm(a, axis=1), np.linalg.norm(b, axis=1))
-            squares += float(np.sum((np.linalg.norm(u, axis=2).max(axis=1) * reach * length) ** 2))
-        return net, absolute, 4 * np.finfo(float).eps * np.sqrt(squares)
+            normal = np.stack([tangent[:, 1], -tangent[:, 0]], axis=1) / length[:, None]
+            un = np.einsum("kqc,kc->kq", u, normal) @ wi * length
+            inflow = float(np.sum(np.minimum(un, 0.0)))
+            if inflow < -1e-9 * max(float(np.sum(np.abs(un))), np.finfo(float).tiny):
+                out[tag] = -inflow
+        return out
+
+    def held_flux(self):
+        """(net, absolute, rounding, quadrature): int u . n ds over the exterior (m^2/s per metre of depth) of the given
+        velocity data, each tag's value on its own edges by 5-point Gauss quadrature (a component free on an edge left
+        out; walls carry none), int |u . n| ds, the flux that rounded coordinates alone can make (4 eps times the root
+        of the summed squares of |u| |x| L per edge, as galerkin.navier_stokes), and the quadrature's own error, taken
+        as the difference of the 5-point and the 3-point net flux. The given data, not their P2 interpolant: a
+        divergence-free field given as a callable carries no net flux, while its interpolant does to the interpolation
+        error; a profile that is not a polynomial (the 1/7 power law, a table) carries the quadrature's error."""
+        nodes = np.asarray(self.mesh.nodes, dtype=float)
+        totals = {}
+        for points in (5, 3):
+            xi, wi = np.polynomial.legendre.leggauss(points)
+            xi, wi = (xi + 1) / 2, wi / 2
+            net = absolute = squares = 0.0
+            for tag, value in self.prescribed_velocity.items():
+                idx, _e = self.tag_edges(tag, "prescribed_velocity")
+                a, b = nodes[self.exterior[idx, 0]], nodes[self.exterior[idx, 1]]        # (K, 2), counterclockwise
+                pts = a[:, None, :] + xi[None, :, None] * (b - a)[:, None, :]             # (K, Q, 2)
+                comps = (value if isinstance(value, (tuple, list)) and len(value) == 2 and not callable(value)
+                         else None)
+                if comps is not None and any(c is None for c in comps):
+                    u = np.stack([np.zeros(pts.shape[:2]) if comp is None else
+                                  _field_values(comp, pts[..., 0], pts[..., 1], (), f"prescribed_velocity[{tag!r}]")
+                                  for comp in comps], axis=-1)
+                else:
+                    u = _field_values(value, pts[..., 0], pts[..., 1], (2,), f"prescribed_velocity[{tag!r}]")
+                u = np.where(self.free_components[idx][:, None, :], 0.0, u)
+                tangent = b - a
+                length = np.linalg.norm(tangent, axis=1)
+                normal = np.stack([tangent[:, 1], -tangent[:, 0]], axis=1) / length[:, None]  # outward
+                un = np.einsum("kqc,kc->kq", u, normal)
+                net += float(np.sum(length * (un @ wi)))
+                absolute += float(np.sum(length * (np.abs(un) @ wi)))
+                reach = np.maximum(np.linalg.norm(a, axis=1), np.linalg.norm(b, axis=1))
+                squares += float(np.sum((np.linalg.norm(u, axis=2).max(axis=1) * reach * length) ** 2))
+            totals[points] = (net, absolute, squares)
+        net, absolute, squares = totals[5]
+        return net, absolute, 4 * np.finfo(float).eps * np.sqrt(squares), abs(net - totals[3][0])
 
     def _edge_dofs(self, k):
         a, b = self.exterior[k]
@@ -695,6 +748,22 @@ def _wall_shear(problem, u, wall_tags, rho, characteristic_velocity):
     return pts, shear, cf
 
 
+def _wall_y_plus(problem, shear, wall_tags):
+    """{tag: (E_tag,)} y+ of the first wall vertex of every wall edge: the wall distance of the third vertex of the
+    edge's triangle times u_tau = sqrt(|tau_w| / rho), over nu."""
+    out = {}
+    for tag in wall_tags:
+        idx, listed = problem.tag_edges(tag, "wall_tags")
+        values = []
+        for k, tau in zip(idx.tolist(), np.asarray(shear[tag]).tolist()):
+            tri = problem.t[problem.exterior_owner[k]]
+            a, b = problem.exterior[k]
+            third = [v for v in tri.tolist() if v not in (a, b)][0]
+            values.append(problem.dofs_distance[third] * np.sqrt(abs(tau) / problem.rho) / problem.nu)
+        out[tag] = readonly_copy(np.asarray(values, dtype=float))
+    return out
+
+
 def _barycentric(p, x):
     d1, d2 = p[1] - p[0], p[2] - p[0]
     det = d1[0] * d2[1] - d1[1] * d2[0]
@@ -758,10 +827,17 @@ def solve_rans_spalart_allmaras_2d(mesh, *, mass_density, dynamic_viscosity, wal
                        body_force_density, spalart_allmaras_source)
     if len(problem.held_nt_values) and np.any(problem.held_nt_values < 0):
         raise ValueError("prescribed_spalart_allmaras_working_variable must be >= 0")
+    for tag, inflow in problem.inflow_without_nt(prescribed_spalart_allmaras_working_variable).items():
+        warnings.warn(f"the velocity enters through {tag!r} ({inflow:.3g} m^2/s per metre of depth) but "
+                      "prescribed_spalart_allmaras_working_variable gives it no value: nt has a natural (zero-flux) "
+                      "condition there, the inflow brings no turbulence and the flow can stay laminar (on the flat "
+                      "plate M1 c_f(0.97) is then the laminar 3.1e-4, 9 times too small); give the free-stream value, "
+                      "for example 3 nu",
+                      RansInflowWarning, stacklevel=2)
     if problem.gauge:
         # the gauge's multiplier would take up any defect of the held boundary flux and remove the mass silently
-        net, absolute, rounding = problem.held_flux()
-        if abs(net) > 1e-12 * max(absolute, np.finfo(float).tiny) and abs(net) > rounding:
+        net, absolute, rounding, quadrature = problem.held_flux()
+        if abs(net) > max(1e-12 * absolute, rounding, quadrature, np.finfo(float).tiny):
             raise ValueError("with velocity held on every boundary edge (at least its normal part) the held velocities "
                              f"must carry zero net flux (they carry {net:.3e} m^2/s per metre of depth of "
                              f"{absolute:.3e} through the boundary): incompressible flow has nowhere to go; leave an "
@@ -956,10 +1032,18 @@ def solve_rans_spalart_allmaras_2d(mesh, *, mass_density, dynamic_viscosity, wal
     chi = nt / problem.nu
     fv1 = np.where(nt >= 0, chi ** 3 / (chi ** 3 + CV1 ** 3), 0.0)
     pts, shear, cf = _wall_shear(problem, u, wall_tags, rho, characteristic_velocity)
+    y_plus = _wall_y_plus(problem, shear, wall_tags)
+    largest = max((float(np.max(v)) for v in y_plus.values() if len(v)), default=0.0)
+    if largest > WALL_Y_PLUS_LIMIT:
+        warnings.warn(f"the first wall vertex lies at y+ up to {largest:.3g}, above {WALL_Y_PLUS_LIMIT:g}: the wall is "
+                      "resolved, not modelled, and the wall shear loses accuracy (on the flat plate c_f is 6.5 % high "
+                      "at y+ 21); refine the mesh at the wall (wall_y_plus gives y+ per wall edge)",
+                      RansResolutionWarning, stacklevel=2)
     return RansSpalartAllmarasResult(
         mesh=mesh, edges=readonly_copy(problem.space.edges), velocity=readonly_copy(velocity),
         pressure=readonly_copy(pressure), spalart_allmaras_working_variable=readonly_copy(nt),
         eddy_viscosity=readonly_copy(rho * nt * fv1), wall_distance=readonly_copy(problem.dofs_distance),
         wall_points=MappingProxyType(pts), wall_shear_stress=MappingProxyType(shear),
-        skin_friction_coefficient=MappingProxyType(cf), residual_history=tuple(history),
+        skin_friction_coefficient=MappingProxyType(cf), wall_y_plus=MappingProxyType(y_plus),
+        residual_history=tuple(history),
         iteration_count=len(history) - 1)

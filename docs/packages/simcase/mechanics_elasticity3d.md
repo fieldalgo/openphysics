@@ -13,6 +13,8 @@ tetrahedra. The 2D sibling is [`mechanics.elasticity2d`](mechanics2d.md). Studio
 [3D model](studio_3d.md#structure-and-natural-frequencies) builds and runs models of this
 kind, and **File › Open** opens a JSON document of it there.
 
+Face names: for a `layers` body, `left` and `right` are the sides at x min and max, `bottom` and `top` the sides at y min and max, and `z0` and `z1` the ends at z min and max ([face names of a layers body in 3D](geometry_document.md#face-names-of-a-layers-body-in-3d)).
+
 ```json
 {
   "openphysics": "0.3",
@@ -48,7 +50,8 @@ result.summary()["reaction_force_by_support"]                 # {"z0": {"unit": 
 result.save("out/")                                           # summary.json, fields.npz, model.json, log.txt
 ```
 
-Linear tetrahedra are too stiff in bending, and the run does not warn. A 100 × 10 × 10 mm cantilever
+Linear tetrahedra are too stiff in bending. The run reports it as `W-P1-LOCKING` when it is off by about 10 % or more
+([what it counts and misses](../galerkin/stress_recovery.md#in-documents)). A 100 × 10 × 10 mm cantilever
 under an end shear deflects 17.3 % less at its tip than beam theory with 4 elements through its height, 5.2 % less with 8
 and 3.5 % less with 10. Refine until the result stops changing. This kind has no second-order elements;
 [`mechanics.plasticity3d`](mechanics_plasticity3d.md) with `element_order` 2 and a yield stress that is not reached
@@ -75,6 +78,7 @@ read-back, and returns the result `simcase.run` returns, bit for bit, with no me
 | `physics.<name>.traction` | `{boundary: [x, y, z]}` in Pa: the total traction σ·n, a global Cartesian vector |
 | `physics.<name>.gauge_pressure` | `{boundary: p}` in Pa, **positive into the body**: traction = −p n, n the outward normal |
 | `physics.<name>.body_force_density` | `[x, y, z]` in N/m³ over every region; absent: none |
+| `physics.<name>.accept` | `{"W-P1-LOCKING": "reason"}`: acknowledges the warning of [too stiff linear cells](../galerkin/stress_recovery.md#in-documents); `W-SMALL-STRAIN`, of [small-strain theory](#small-strain-theory), likewise |
 | `mesh.element_size` | required, as for `thermal.steady3d` |
 
 Every used material gives E and ν; a missing one is `E-PROPERTY-MISSING`, for example
@@ -145,6 +149,9 @@ scale is the largest, over tetrahedra, of max |σ_ij| · V^(2/3), a stress times
 With no load it is zero, and only an exactly zero residual is accepted: a document without loads
 answers zeros.
 
+`"results": {"mesh_check": true}` solves the document again with every tetrahedron split in eight and says how much the displacement
+changed, and whether a finer mesh would settle the largest stress ([3D documents](mesh_check.md#3d-documents)).
+
 ## Results
 
 The result format is `mechanics.elasticity3d-result-v1`, layout
@@ -167,6 +174,36 @@ regions, materials and mesh of `mechanics.thermoelastic3d`, the echoed `supports
 `residual_force`) and the held components (`prescribed_node_ids`, `prescribed_components`), as
 `mechanics.thermoelastic3d` names them, without the heat arrays. Export to other formats refuses
 this layout as unsupported; read `fields.npz`.
+
+## Small-strain theory
+
+`W-SMALL-STRAIN` (a warning, at `physics.<name>`) follows the solve when the solution itself turns or strains too much for
+the theory it was solved with. Results do not change.
+
+| Types | Reported when |
+|---|---|
+| `mechanics.elasticity2d`, `mechanics.thermoelastic2d`, `mechanics.elasticity3d`, `mechanics.thermoelastic3d`, `mechanics.transient3d` (at its largest deflection) | 1 % of the volume turns by more than 0.3 rad or strains by more than 5 % |
+| `mechanics.frame3d`, `mechanics.plate2d`, `mechanics.shell3d` | a rotation above 0.3 rad |
+| `mechanics.plate2d` with a temperature | also a deflection above half the thickness |
+| `mechanics.elasticity2d` (supports at zero), `mechanics.elasticity3d`, `mechanics.shell3d` and `mechanics.plate2d` without a temperature | also when large-deformation theory would change the deflection by more than about 10 % |
+
+A cantilever with an end load is about 4 % off in deflection at an end rotation of 0.3 rad and 10 % at 0.5. A document whose
+deflection reached 95 % of the length ran in silence before. `"accept": {"W-SMALL-STRAIN": "reason"}` acknowledges it.
+[`mechanics.hyperelasticity3d`](mechanics_hyperelasticity3d.md) follows large deformation.
+
+**No warning is not a proof against buckling.** A column above its buckling load is reported only when a side load bends it
+enough, and in `mechanics.frame3d` only when it turns by more than 0.3 rad. Use [`mechanics.buckling3d`](mechanics_buckling3d.md) or
+[`mechanics.frame_buckling3d`](frame3d.md).
+
+**A thin body whose ends cannot move in** stretches as it bends, at rotations far below the bound: a strip 20 times as long as thick,
+clamped at both ends, is given 32 % too much deflection by linear theory at a linear deflection of 0.93 thicknesses. The two
+elasticity types judge that too, at the cost of a second linear solve when the deflection of a slender body is large enough to matter.
+The message gives the ratio; [what it is and what it misses](../galerkin/large_deflection.md). **Heated shells and the thermoelastic
+types do not judge it.** Shells do, at 1 to 2 % of the solve.
+
+A plate document cannot state whether its edges can move in. The estimate takes the supported edges as unable to (a laminate's
+`membrane_supports` are used as given), so a plate between two opposite supports that can slide in is reported although linear
+theory is right for it. If the supports let the edges move in, accept the warning. Modes, buckling, contact and plasticity documents are not judged.
 
 ## Validation
 
@@ -212,7 +249,8 @@ engine's own scikit-fem check is `tests/galerkin/test_crosscheck_skfem_elasticit
 ## Limitations
 
 - **Linear tetrahedra are stiff in bending.** ME7's cantilever misses the Euler–Bernoulli tip
-  deflection by 45 %, 17 % and 5.2 % at 0.5, 0.25 and 0.125 mm. Check bending-dominated results by mesh refinement.
+  deflection by 45 %, 17 % and 5.2 % at 0.5, 0.25 and 0.125 mm. The run reports it as `W-P1-LOCKING`, but [not always](../galerkin/stress_recovery.md#limits):
+  check bending-dominated results by mesh refinement.
 - **The backstop's margin on a slender, traction-loaded cantilever is about 6×, against about
   100× for `mechanics.thermoelastic3d`.** The scale was registered as the largest applied nodal
   force; on a held strip that put the free residual 79 to 200 times above the 1e-8 line (ME8's stop

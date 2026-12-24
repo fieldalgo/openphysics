@@ -11,6 +11,26 @@ its constants (`creep_coefficient`, `creep_stress_scale`, `creep_stress_exponent
 adds a second law, and [3D creep](#3d-creep-on-linear-tetrahedra-galerkin_creep3d-private)
 joins both to linear tetrahedra.
 
+> **Bent parts are far too stiff here unless the cells are small in both directions.** [3D creep](#3d-creep-on-linear-tetrahedra-galerkin_creep3d-private) uses linear tetrahedra only. A clamped bar ten times as
+> long as thick deflects about `1/(1 + 2.4 h^1.7 + 1.15 l^2)` of beam theory, with `h` the cell size through the thickness and `l` along the bar, both over
+> the thickness (fitted to 32 meshes, within 0.03). Measured:
+>
+> | cells through the thickness | cells t/8 long | t/4 | t/2 | t | 5 t |
+> |---|---|---|---|---|---|
+> | 1 | 0.29 | 0.29 | 0.27 | 0.22 | 0.04 |
+> | 2 | 0.59 | 0.57 | 0.50 | 0.35 | 0.04 |
+> | 4 | 0.82 | 0.79 | 0.67 | 0.43 | 0.04 |
+> | 8 | 0.92 | 0.88 | 0.74 | 0.45 | 0.04 |
+>
+> Use at least 8 cells through the thickness, no longer than a quarter of it (about 12 % remains), and compare two meshes.
+> `CreepLayerWarning` names the part, its cells and the deflection to expect below 0.86; it does not change the result. It judges every connected
+> body that bends and is at least twice as long as thick (shorter ones deflect mostly in shear), measured along the normals of its own
+> faces, so a turned part counts too. In a bonded stack the whole is judged, and by itself only the layer that holds at least 80 % of the sum of E t³, so a
+> film of one cell on a well-meshed substrate is rightly silent. A part that is not one straight bar or plate, a ring or
+> a bracket, is reported without numbers when it bends across its smallest extent, and not judged when it bends in its own
+> plane. Not judged either: a stiff layer between softer ones that holds less than that share. Uniform stretching and shear
+> are not affected.
+
 ## Constitutive law
 
 Small strain, isotropic, SI units:
@@ -344,6 +364,7 @@ reported here with its number, and it is not asserted by any test; the threshold
   hardening other than Anand's resistance, and no damage.
 - Backward Euler is first order in time. Accuracy follows the step, as the
   relaxation and cycle tests show.
+- Linear tetrahedra only in 3D: bent parts need at least 8 cells through their thickness, no longer than a quarter of it (top of the page).
 - Each element's temperature is its nodal mean.
 
 [nist]: https://www.metallurgy.nist.gov/solder/clech/Sn-Ag-Cu_SACAnalysis.htm

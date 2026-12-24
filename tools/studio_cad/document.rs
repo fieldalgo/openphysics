@@ -139,6 +139,13 @@ pub struct Document {
     #[allow(dead_code)]
     pub studies: Vec<Study>,
 }
+impl Document {
+    /// The UTF-8 bytes of every file's text the document carries, an assembly's part definitions' included:
+    /// what the server's time limit of a request counts (cad_document_v7.md section 10, cad_replay.py).
+    pub fn file_text_bytes(&self) -> usize {
+        self.files.iter().chain(self.parts.iter().flat_map(|p| p.files.iter())).map(|f| f.text.len()).sum()
+    }
+}
 /// The kind of a version 13 document (section 1).
 #[derive(Deserialize, Clone, Copy, PartialEq, Eq, Debug, Default)]
 #[serde(rename_all = "snake_case")]
@@ -250,6 +257,9 @@ pub struct Study {
     /// A second-order structural or thermo_structural study's edge shape, "curved" (version 16 section
     /// 17.1); absent, the edges are straight.
     pub element_shape: Option<String>,
+    /// The bodies a structural or thermo_structural study's elastic solve takes (version 16 section 18.1);
+    /// absent, every body.
+    pub bodies: Option<Vec<String>>,
     /// The study's mesh settings, a joule study's electric part's and a thermo_structural study's own
     /// heat part's (version 15 section 5).
     pub mesh: Option<MeshSettings>,
@@ -1964,10 +1974,17 @@ const DOCUMENT_LIMIT: usize = 131072;
 /// last word, since number spellings can differ by a few bytes between writers.
 fn check_document_size(doc: &Value) -> Result<()> {
     let mut textless = doc.clone();
-    if let Some(files) = textless.get_mut("files").and_then(Value::as_array_mut) {
-        for f in files.iter_mut().filter_map(Value::as_object_mut) {
-            f.remove("text");
+    let bare = |holder: &mut Value| {
+        if let Some(files) = holder.get_mut("files").and_then(Value::as_array_mut) {
+            for f in files.iter_mut().filter_map(Value::as_object_mut) {
+                f.remove("text");
+            }
         }
+    };
+    bare(&mut textless);
+    // an assembly's part definitions hold files of their own (version 13 section 1)
+    for part in textless.get_mut("parts").and_then(Value::as_array_mut).into_iter().flatten() {
+        bare(part);
     }
     if serde_json::to_string(&textless).map(|t| t.len()).unwrap_or(usize::MAX) > DOCUMENT_LIMIT {
         return Err(Error::new("CAD_SIZE", "", "The CAD document exceeds 128 KiB."));
@@ -2476,9 +2493,63 @@ const ELEMENT_ORDER_SINCE: u64 = 16;
 /// should version 16 be released first, is one change.
 const ELEMENT_SHAPE_SINCE: u64 = 16;
 const ELEMENT_SHAPES: [&str; 1] = ["curved"];
-/// The keys that follow a study's `element_order`: its mesh settings, then its coupling (version 15
-/// section 5, version 16 section 15.1).
-const AFTER_ELEMENT_ORDER: [&str; 4] = ["mesh", "electric_mesh", "heat_mesh", "coupling"];
+/// The first document version whose structural and thermo_structural studies take `bodies` (version 16
+/// section 18.1). One constant, so that moving the key to version 17, should version 16 be released first, is
+/// one change.
+const STUDY_BODIES_SINCE: u64 = 16;
+/// The keys that follow a study's `bodies`: its mesh settings, then its coupling (version 16 section 18.1).
+const AFTER_STUDY_BODIES: [&str; 4] = ["mesh", "electric_mesh", "heat_mesh", "coupling"];
+/// The keys that follow a study's `element_order`: its mesh settings, then its coupling (version 15 section 5,
+/// version 16 section 15.1). Its `element_shape` and `bodies` come between and are checked on their own.
+const AFTER_ELEMENT_ORDER: [&str; 4] = AFTER_STUDY_BODIES;
+/// A structural or thermo_structural study's `bodies` (version 16 section 18.1), all CAD_SCHEMA: after the
+/// study's other keys, its `element_order` and `element_shape`, and before its mesh settings and coupling (at
+/// `q/bodies`, when the document being read gives its key order); a list of one or more (at `q/bodies`); each
+/// entry a string named once (at `q/bodies/<j>`). Whether each names a body of the model is checked with the
+/// bodies ([`check_study_body_names`]).
+fn check_study_bodies(map: &Map<String, Value>, q: &str) -> Result<()> {
+    let path = format!("{q}/bodies");
+    if let Some(keys) = written_order(q) {
+        let at = keys.iter().position(|k| k == "bodies").unwrap_or(0);
+        let after = |k: &String| AFTER_STUDY_BODIES.contains(&k.as_str());
+        if keys[..at].iter().any(after) || !keys[at + 1..].iter().all(after) {
+            return Err(Error::new(
+                "CAD_SCHEMA",
+                path,
+                "A study's bodies follow its other keys and its element order and shape, and come before its mesh settings and coupling.",
+            ));
+        }
+    }
+    let Some(list) = map["bodies"].as_array().filter(|l| !l.is_empty()) else {
+        return Err(Error::new("CAD_SCHEMA", path, "A study's bodies are a list of one or more bodies, or the key is left out."));
+    };
+    for (j, b) in list.iter().enumerate() {
+        let Some(b) = b.as_str() else {
+            return Err(Error::new("CAD_SCHEMA", format!("{path}/{j}"), "A study's bodies are body IDs."));
+        };
+        if list[..j].iter().any(|x| x.as_str() == Some(b)) {
+            return Err(Error::new("CAD_SCHEMA", format!("{path}/{j}"), format!("A study names the body {b} twice.")));
+        }
+    }
+    Ok(())
+}
+/// Each entry of every study's `bodies` names a body of the model, `live` the model's bodies (version 16
+/// section 18.1; in an assembly, `<instance>:<body>`), else CAD_SCHEMA at `/studies/<i>/bodies/<j>`.
+fn check_study_body_names(studies: &[Value], live: &HashSet<String>) -> Result<()> {
+    for (i, x) in studies.iter().enumerate() {
+        for (j, b) in x.get("bodies").and_then(Value::as_array).into_iter().flatten().enumerate() {
+            let b = b.as_str().unwrap_or_default();
+            if !live.contains(b) {
+                return Err(Error::new(
+                    "CAD_SCHEMA",
+                    format!("/studies/{i}/bodies/{j}"),
+                    format!("The study names {b:?}, which is no body of the model."),
+                ));
+            }
+        }
+    }
+    Ok(())
+}
 /// A structural or thermo_structural study's `element_order` at `q/element_order` (version 16 section
 /// 15.1): after the study's other keys and before its mesh settings and coupling, a whole number
 /// (CAD_SCHEMA), 1 or 2 (CAD_RANGE). A whole number is judged as a coupling's iterations are. The key
@@ -2486,7 +2557,7 @@ const AFTER_ELEMENT_ORDER: [&str; 4] = ["mesh", "electric_mesh", "heat_mesh", "c
 fn check_element_order(map: &Map<String, Value>, q: &str) -> Result<()> {
     let path = format!("{q}/element_order");
     if let Some(keys) = written_order(q) {
-        let keys: Vec<&String> = keys.iter().filter(|k| *k != "element_shape").collect();
+        let keys: Vec<&String> = keys.iter().filter(|k| *k != "element_shape" && *k != "bodies").collect();
         let at = keys.iter().position(|k| *k == "element_order").unwrap_or(0);
         let after = |k: &&String| AFTER_ELEMENT_ORDER.contains(&k.as_str());
         if keys[..at].iter().any(after) || !keys[at + 1..].iter().all(after) {
@@ -2641,6 +2712,9 @@ fn check_study(x: &Value, q: &str, grammar: u64, assembly: bool) -> Result<()> {
     if ordered && grammar >= ELEMENT_SHAPE_SINCE {
         optional.push("element_shape");
     }
+    if grammar >= STUDY_BODIES_SINCE && ELEMENT_ORDER_KINDS.contains(&kind) {
+        optional.push("bodies");
+    }
     optional.extend_from_slice(meshes);
     if allowed.is_some() {
         optional.push("coupling");
@@ -2652,6 +2726,9 @@ fn check_study(x: &Value, q: &str, grammar: u64, assembly: bool) -> Result<()> {
     }
     if map.contains_key("element_shape") {
         check_element_shape(map, q)?;
+    }
+    if map.contains_key("bodies") {
+        check_study_bodies(map, q)?;
     }
     for k in meshes {
         if let Some(m) = map.get(*k) {
@@ -3439,6 +3516,11 @@ fn validate(doc: &Value, grammar: u64) -> Result<()> {
     if v6 {
         check_bodies(map, scale, &consumed)?;
     }
+    if grammar >= STUDY_BODIES_SINCE {
+        let defs = definitions(map["commands"].as_array().unwrap());
+        let live: HashSet<String> = defs.bodies.keys().filter(|b| !consumed.contains_key(**b)).map(|b| b.to_string()).collect();
+        check_study_body_names(map["studies"].as_array().unwrap(), &live)?;
+    }
     check_conditions(map, scale)?;
     if v10 {
         let studies = map["studies"].as_array().unwrap();
@@ -3611,6 +3693,22 @@ fn validate_assembly(doc: &Value, grammar: u64) -> Result<()> {
             facts.insert(id, body_facts(&syn, grammar)?);
         }
     }
+    // version 7 section 3's 10 MiB holds for the document: every part definition's files together
+    let texts: u64 = map["parts"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .flat_map(|p| p["files"].as_array().into_iter().flatten())
+        .map(|f| f["bytes"].as_u64().unwrap_or(0))
+        .sum();
+    if texts > FILE_LIMIT {
+        return Err(Error::new(
+            "CAD_IMPORT",
+            "/files",
+            format!("The STEP files hold {texts} bytes, more than {FILE_LIMIT}."),
+        )
+        .with_params(json!({"reason": "size", "bytes": texts, "limit": FILE_LIMIT})));
+    }
     for (i, x) in list(&map["instances"], "/instances", usize::MAX)?.iter().enumerate() {
         let q = format!("/instances/{i}");
         let x = object(x, &q, &["id", "part"], &["name", "placement"])?;
@@ -3711,6 +3809,18 @@ fn validate_assembly(doc: &Value, grammar: u64) -> Result<()> {
         }
     }
     check_assembly_bodies(map, scale, &facts, &part_of)?;
+    if grammar >= STUDY_BODIES_SINCE {
+        let live: HashSet<String> = map["instances"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .flat_map(|x| {
+                let id = x["id"].as_str().unwrap();
+                facts[x["part"].as_str().unwrap()].live.iter().map(move |b| format!("{id}:{b}"))
+            })
+            .collect();
+        check_study_body_names(map["studies"].as_array().unwrap(), &live)?;
+    }
     for (i, c) in map["conditions"].as_array().unwrap().iter().enumerate() {
         let q = format!("/conditions/{i}");
         for (j, f) in c["faces"].as_array().unwrap().iter().enumerate() {
@@ -4740,7 +4850,7 @@ fn key_order(place: Place, map: &Map<String, Value>) -> Vec<&'static str> {
             keys
         }
         Place::Unresolved => vec!["face", "reason", "candidates", "part"],
-        Place::Study => vec!["id", "name", "kind", "initial_kelvin", "time", "reference_kelvin", "heat", "study", "parameter", "values", "element_order", "element_shape", "mesh", "electric_mesh", "heat_mesh", "coupling"],
+        Place::Study => vec!["id", "name", "kind", "initial_kelvin", "time", "reference_kelvin", "heat", "study", "parameter", "values", "element_order", "element_shape", "bodies", "mesh", "electric_mesh", "heat_mesh", "coupling"],
         // version 14 section 5
         Place::Coupling => vec!["thermoelastic", "tolerance_k", "iterations", "relaxation"],
         // version 15 section 5

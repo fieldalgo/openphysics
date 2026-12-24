@@ -817,6 +817,24 @@ def test_c_the_small_sliding_warning_on_both_sides_of_its_limit(example1):
             in w["message"]
 
 
+def test_a_patch_the_mesh_misses_is_refused_and_a_coarse_one_reported():
+    """The Hertz example 5 um deep, the cylinder midway between two nodes: 0 N/m at 2 mm, 2884 N/m on a fine mesh."""
+    def at(size):
+        cylinder = {"center": [f"{size / 2} mm", "50 mm"], "radius": "50 mm", "displacement": ["0 mm", "-0.005 mm"]}
+        data = x1(contact={"top": {"slave": "top", "rigid_cylinder": cylinder}})
+        data["mesh"]["element_size"] = f"{size} mm"
+        return data
+    with pytest.raises(DocumentError) as refused:
+        go(at(2))
+    assert (refused.value.code, refused.value.path) == ("E-DOMAIN", "physics.indent.contact.top")
+    assert "contact force is 0 N" in str(refused.value)
+    for size, code, start in ((1, "W-CONTACT-MISSED", "part of the contact is missed: with 2 active"),
+                              (.5, "W-CONTACT-COARSE", "the contact patch is fewer than 3 slave nodes across")):
+        (w,) = go(at(size)).summary()["warnings"]
+        assert (w["code"], w["path"]) == (code, "physics.indent.contact.top")
+        assert w["message"].startswith(f"contact.top: {start}")
+
+
 def corner(delta, depth_mm=0.2):
     """The Hertz block and a rigid cylinder placed beyond its right corner so that the circle passes through the corner
     at distance ``delta`` from the axis, then moved ``depth_mm`` down (small sliding, frictionless). The nodes left of
@@ -1076,8 +1094,8 @@ def test_c_the_run_warnings_are_diagnostics_refused_by_strict_unless_accepted(tm
     plain = two(master="bottom")
     accepted = copy.deepcopy(plain)
     accepted["physics"]["pair"]["accept"] = {"W-CONTACT-NO-PAIRED": "the pair is a placeholder"}
-    found = [d for d in go(accepted).doc.diagnostics if d.code == kind.NO_PAIRED_WARNING]
-    assert len(found) == 1 and found[0].acknowledged == "the pair is a placeholder"
+    found = [d for d in go(accepted).doc.diagnostics if d.severity == "warning"]
+    assert [d.code for d in found] == [kind.NO_PAIRED_WARNING] and found[0].acknowledged == "the pair is a placeholder"
     for label, data, want in (("plain", plain, 3), ("accepted", accepted, 0)):
         doc = tmp_path / f"{label}.json"
         doc.write_text(json.dumps(data), encoding="utf-8")

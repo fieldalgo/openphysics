@@ -45,10 +45,12 @@ result.velocity, result.pressure, result.newton_residuals
 ## 결과
 
 `NavierStokes3DResult`는 `Stokes3DResult`의 필드(`velocity`, `edges`, `pressure`, `volumetric_flow_rate`,
-`wall_shear_stress`, `viscous_dissipation`)에 두 필드를 더합니다.
+`wall_shear_stress`, `viscous_dissipation`)에 세 필드를 더합니다.
 
 - `newton_residuals`: 비선형 단계마다의 정규화 잔차입니다. Picard 단계가 먼저, 그다음 Newton 단계입니다.
 - `iteration_count`: 그 단계의 수입니다.
+- `linear_iterations`: `solver="gmres"`이면 선형 풀이마다의 GMRES 반복 수를 차례로 줍니다. Stokes 시작 풀이가
+  있으면 맨 앞입니다. `"direct"`이면 `None`입니다.
 
 ## 풀이
 
@@ -84,7 +86,11 @@ Re = 100까지 검증했습니다.
 
 오류의 안내는 셀에 따라 다릅니다. 어떤 사면체의 가장 긴 모서리가 가장 짧은 모서리의 4배를 넘으면, 메시지가 그 사실을
 알리고 `solver="direct"`를 권합니다. 이 풀이는 늘어난 셀에서 검증하지 않았기 때문입니다. 그렇지 않으면 직접 풀이나
-`initial_velocity`로 Reynolds 수를 서서히 올리기를 권합니다.
+`initial_velocity`로 Reynolds 수를 서서히 올리기를 권합니다. 가장 큰 요소 점도가 가장 작은 것의 1e3배 이상이면, 메시지는
+Reynolds 수가 아니라 점도 차이를 가장 그럴듯한 원인으로 들고 `solver="direct"`를 권합니다(사후 결정, 2026-12-23: 유체 층
+사이 점도비 1e2에서는 GMRES가 직접 풀이와 일치했고 1e4와 1e6에서는 멈췄습니다). 측정과 한계는 공개되어 있습니다. `cell_stretch(mesh)`는
+사면체의 가장 긴 모서리와 가장 짧은 모서리의 비 중 가장 큰 값을, `STRETCH_LIMIT`는 4.0을 주므로 호출하는 쪽이 풀이 전에
+경고할 수 있습니다.
 
 정규화 잔차는 운동량, 연속 방정식, 압력 게이지를 각각 자기 척도로 나누므로 멈춤이 단위에 따라 달라지지 않습니다
 ([잔차 척도](navier_stokes.md#잔차-척도-2026-12-22)). 같은 이유로 GMRES는 연속 행에 `c = max|F_ij| / max|B_ij|`를
@@ -324,6 +330,9 @@ rho = 10의 Beltrami 속도 차수는 n = 16까지도 공칭 3과 2보다 높습
 
 ## 한계
 
+- 메시가 통로를 막거나, 가로지르는 셀이 1.5개보다 적거나, 단면의 자유 속도 절점이 4개보다 적으면
+  `CellsAcrossWarning`(`galerkin.stokes3d`에 있음)을 냅니다. 가로지르는 셀이 하나면 정사각 덕트의 유량은 36 % 적고 삼각
+  덕트에는 흐름이 없습니다. 무엇을 세고 놓치는지는 [Stokes의 한계](stokes3d.md#한계)에 있습니다.
 - 정상 유동만 다룹니다. 난류 모델과 traction 경계의 역류 안정화는 없습니다.
 - 곧은 사면체만 다룹니다. 대류 구적은 아핀 요소에서만 정확합니다.
 - `"direct"`: 메모리가 메시에 따라 빠르게 늘어나며, 미지수가 300,000을 넘으면 거부합니다.

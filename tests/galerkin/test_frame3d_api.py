@@ -170,7 +170,7 @@ def test_text_values_raise_type_error(call):
 
 
 def test_live_arrays_raise_type_error():
-    import jax.numpy as jnp
+    jnp = pytest.importorskip("jax.numpy")
     with pytest.raises(TypeError, match="NumPy or Python numbers"):
         solve_frame_3d(NODES, MEMBERS, held={0: "clamped"}, force={2: jnp.array([1.0, 0.0, 0.0])})
 

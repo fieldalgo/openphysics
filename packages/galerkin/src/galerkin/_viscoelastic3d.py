@@ -21,6 +21,7 @@ takes the mean of its four nodal temperatures, as in ``_creep3d``, whose constra
 solver takes. The law is linear in the displacement: each step is one sparse direct solve with the step
 tangent, and the factorisation is reused while every element's Δξ is unchanged.
 """
+import warnings
 from dataclasses import dataclass
 
 import numpy as np
@@ -30,7 +31,7 @@ from scipy.sparse.linalg import splu
 from ._creep import array as _array
 from ._creep import scalar as _scalar
 from ._elasticity3d import applied_load, element_geometry
-from ._history3d import Constraints, strain_operator
+from ._history3d import Constraints, stiff_layer, strain_operator
 from .mesh3d import Mesh3D
 
 __all__ = []
@@ -39,6 +40,10 @@ GAS_CONSTANT = 8.314462618                              # J/(mol K)
 _ONE = np.array([1.0, 1.0, 1.0, 0.0, 0.0, 0.0])
 _VOL = np.outer(_ONE, _ONE)                             # tr e = _ONE . e; volumetric projector times 3
 _DEV = np.eye(6) - _VOL / 3.0
+
+
+class ViscoelasticLayerWarning(UserWarning):
+    """A thin layer that bends has too few linear tetrahedra through its thickness and is far too stiff."""
 
 
 @dataclass(frozen=True)
@@ -237,7 +242,8 @@ def solve_viscoelastic_history_3d(mesh, *, time, temperature, material, prescrib
     scalar or (K,) m}; tied [(nodes, component)]; body_force_density (3,) N/m^3 and traction {tag: (3,) Pa}
     scaled by load_factor (K,) (1 when omitted). The state at time[0] is the instantaneous (glassy) elastic
     response to the loads and temperatures there. Each step is one linear solve; the free-residual norms
-    before and after it are reported, not iterated on.
+    before and after it are reported, not iterated on. Issues one ViscoelasticLayerWarning when a body or
+    the stiffest layer of a stack bends on cells too large for linear tetrahedra.
     """
     if not isinstance(mesh, Mesh3D):
         raise TypeError("3D viscoelasticity takes a galerkin.Mesh3D")
@@ -325,5 +331,11 @@ def solve_viscoelastic_history_3d(mesh, *, time, temperature, material, prescrib
         disp[k], strain[k], stress[k] = u, eps, sig
         r = internal - external
         reaction[k, constraints.constrained] = r[constraints.constrained]
-    return ViscoelasticHistory(t.copy(), disp.reshape(count, -1, 3), strain, stress, xi,
+    disp = disp.reshape(count, -1, 3)
+    young = np.array([9*m.instantaneous_bulk_modulus*m.instantaneous_shear_modulus
+                      / (3*m.instantaneous_bulk_modulus + m.instantaneous_shear_modulus) for m in materials])
+    found = stiff_layer(mesh, disp, strain, young[index] if len(materials) > 1 else None)
+    if found:
+        warnings.warn(found, ViscoelasticLayerWarning, stacklevel=2)
+    return ViscoelasticHistory(t.copy(), disp, strain, stress, xi,
                                reaction.reshape(count, -1, 3), tuple(histories))

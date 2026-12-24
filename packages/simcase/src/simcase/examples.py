@@ -265,8 +265,9 @@ from .em_magnetostatics_examples import MAGNETOSTATICS_BUSBAR_PAIR, MAGNETOSTATI
 EXAMPLES.update(em_magnetostatics_busbar_pair=MAGNETOSTATICS_BUSBAR_PAIR,
                 em_magnetostatics_solenoid_axisymmetric=MAGNETOSTATICS_SOLENOID_AXISYMMETRIC)
 
-from .flow3d_examples import FLOW_DUCT_NAVIER_STOKES3D, FLOW_DUCT_STOKES3D
-EXAMPLES.update(flow_duct_stokes3d=FLOW_DUCT_STOKES3D, flow_duct_navier_stokes3d=FLOW_DUCT_NAVIER_STOKES3D)
+from .flow3d_examples import FLOW_DUCT_NAVIER_STOKES3D, FLOW_DUCT_NAVIER_STOKES3D_GMRES, FLOW_DUCT_STOKES3D
+EXAMPLES.update(flow_duct_stokes3d=FLOW_DUCT_STOKES3D, flow_duct_navier_stokes3d=FLOW_DUCT_NAVIER_STOKES3D,
+                flow_duct_navier_stokes3d_gmres=FLOW_DUCT_NAVIER_STOKES3D_GMRES)
 from .em_electrostatics3d_examples import ELECTROSTATICS3D_LAYERED_PLATE, ELECTROSTATICS3D_SPHERICAL_CAPACITOR
 EXAMPLES.update(em_electrostatics3d_layered_plate=ELECTROSTATICS3D_LAYERED_PLATE,
                 em_electrostatics3d_spherical_capacitor=ELECTROSTATICS3D_SPHERICAL_CAPACITOR)
@@ -311,6 +312,8 @@ EXAMPLES.update(homogenization_fiber_composite=HOMOGENIZATION_FIBER_COMPOSITE,
                 homogenization_via_sheet=HOMOGENIZATION_VIA_SHEET, homogenization_layer_stack=HOMOGENIZATION_LAYER_STACK)
 from .topology2d_examples import TOPOLOGY_CANTILEVER2D
 EXAMPLES.update(topology_cantilever2d=TOPOLOGY_CANTILEVER2D)
+from .mechanics_frame_large_examples import FRAME_LEE_LARGE_DISPLACEMENT
+EXAMPLES.update(frame_lee_large_displacement=FRAME_LEE_LARGE_DISPLACEMENT)
 from .conjugate_examples import CONJUGATE_HEAT_BLOCK_DUCT3D, CONJUGATE_HEAT_CHIP_CHANNEL
 EXAMPLES.update(conjugate_chip_channel=CONJUGATE_HEAT_CHIP_CHANNEL, conjugate_block_duct3d=CONJUGATE_HEAT_BLOCK_DUCT3D)
 from .buoyant_examples import BUOYANT_CAVITY, BUOYANT_DOUBLE_GLAZING
@@ -318,6 +321,8 @@ EXAMPLES.update(buoyant_cavity=BUOYANT_CAVITY, buoyant_double_glazing=BUOYANT_DO
 from .transient_buoyant_examples import TRANSIENT_BUOYANT_CAVITY, TRANSIENT_BUOYANT_GLAZING_WARMUP
 EXAMPLES.update(transient_buoyant_cavity=TRANSIENT_BUOYANT_CAVITY,
                 transient_buoyant_glazing_warmup=TRANSIENT_BUOYANT_GLAZING_WARMUP)
+from .state_space_examples import STATE_SPACE_ARM, STATE_SPACE_CHIP_PLATE
+EXAMPLES.update(state_space_chip_plate=STATE_SPACE_CHIP_PLATE, state_space_arm=STATE_SPACE_ARM)
 from .transient_flow_examples import TRANSIENT_CHANNEL_STARTUP, TRANSIENT_DUCT_STARTUP3D
 EXAMPLES.update(transient_channel_startup=TRANSIENT_CHANNEL_STARTUP, transient_duct_startup3d=TRANSIENT_DUCT_STARTUP3D)
 from .mechanics_contact2d_examples import CONTACT_CYLINDER_ON_BLOCK, SLIDING_CYLINDER_ON_BLOCK
@@ -325,8 +330,9 @@ EXAMPLES.update(contact_cylinder_on_block=CONTACT_CYLINDER_ON_BLOCK, sliding_cyl
 from .phase_change2d_examples import PHASE_CHANGE_NEUMANN_STRIP, PHASE_CHANGE_PARAFFIN_IN_ALUMINIUM
 EXAMPLES.update(phase_change_neumann_strip=PHASE_CHANGE_NEUMANN_STRIP)
 EXAMPLES.update(phase_change_paraffin_in_aluminium=PHASE_CHANGE_PARAFFIN_IN_ALUMINIUM)
-from .mechanics_explicit3d_examples import EXPLICIT_BAR_IMPACT, EXPLICIT_SPHERE_INDENTATION
-EXAMPLES.update(explicit_bar_impact=EXPLICIT_BAR_IMPACT, explicit_sphere_indentation=EXPLICIT_SPHERE_INDENTATION)
+from .mechanics_explicit3d_examples import EXPLICIT_BAR_IMPACT, EXPLICIT_SPHERE_INDENTATION, EXPLICIT_TAYLOR_BAR
+EXAMPLES.update(explicit_bar_impact=EXPLICIT_BAR_IMPACT, explicit_sphere_indentation=EXPLICIT_SPHERE_INDENTATION,
+                explicit_taylor_bar=EXPLICIT_TAYLOR_BAR)
 from .species_transport2d_examples import SPECIES_CHANNEL_STOKES_REACTOR, SPECIES_TUBULAR_REACTOR
 EXAMPLES.update(species_tubular_reactor=SPECIES_TUBULAR_REACTOR,
                 species_channel_stokes_reactor=SPECIES_CHANNEL_STOKES_REACTOR)

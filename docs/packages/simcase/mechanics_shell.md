@@ -30,13 +30,16 @@ stack); without Studio they run headless as any document. The sides of the recta
   "physics": {"roof": {"type": "mechanics.shell3d", "surface": {"type": "cylinder", "radius": "25 m"},
     "youngs_modulus": "432 MPa", "poisson_ratio": 0, "thickness": "0.25 m",
     "traction": ["0 Pa", "0 Pa", "-90 Pa"],
-    "held": {"left": ["uy", "uz"], "right": ["ux", "ry", "rz"], "bottom": ["uy", "rx", "rz"]}}}
+    "held": {"left": ["uy", "uz"], "right": ["ux", "ry", "rz"], "bottom": ["uy", "rx", "rz"]},
+    "accept": {"W-SMALL-STRAIN": "a linear benchmark: its deflection is 1.2 thicknesses, and a finite-deformation model gives 0.843 of it"}}}
 }
 ```
 
 This is `examples/simcase/shell_scordelis_lo_roof.json`: a quarter of the Scordelis–Lo roof (radius 25 m, half length
 25 m, the arc of 40° written as its length R θ), a rigid diaphragm at the end (`left`), symmetry at the middle
-(`right`) and along the crown (`bottom`); the edge `top` is free. The other examples are
+(`right`) and along the crown (`bottom`); the edge `top` is free. It is a linear benchmark: its deflection is 1.2 thicknesses, large
+deformation gives 0.84 of it, and the run reports that as [`W-SMALL-STRAIN`](mechanics_elasticity3d.md#small-strain-theory), which the
+document accepts. The other examples are
 `plate_mindlin_square.json` (an isotropic clamped plate), `plate_angle_ply_clamped.json` (a clamped [45/−45]
 laminate) and `shell_cross_ply_panel.json` (a clamped [0/90] cylindrical panel whose material axis is not along the
 cylinder's). The three examples with a named laminate and a failure criterion are on the
@@ -65,7 +68,8 @@ roof.summary()["strain_energy"]
 | `surface` | shell, required | `{"type": "plane"}`, `{"type": "cylinder", "radius": R}` or `{"type": "sphere", "radius": R}` |
 | `material_axis` | shell, layers only (required there) | `[x, y, z]`, global: projected on each facet it is the fibre angle zero |
 | `traction` | shell | `[x, y, z]` Pa per unit mid-surface area, global (self-weight, snow) |
-| `held` | shell, required | `{side: ["clamped"] or components}`, components of ux, uy, uz, rx, ry, rz (global axes), held at zero on every vertex and edge midpoint of the side |
+| `held` | shell, required | `{side: ["clamped"] or components}`, components of ux, uy, uz, rx, ry, rz (global axes), held at zero on every vertex and edge midpoint of the side; or an object with values, `{"ux": "0.1 mm", "ry": "0.5 deg"}`, which leaves the components it does not name free. **The run does not check that the values are small**: the theory is linear, so keep rotations below about 0.1 rad (6 deg) and deflections below about half the thickness |
+| `accept` | both | `{"W-SMALL-STRAIN": "reason"}`: acknowledges the warning of [small-strain theory](mechanics_elasticity3d.md#small-strain-theory) |
 | `laminate`, `failure` | both | a laminate named in `materials`, and a failure criterion: [laminates](mechanics_laminate.md) |
 | `materials.<m>` | layers | an isotropic ply (`youngs_modulus`, `poisson_ratio`, optional `linear_expansion_coefficient`) or `orthotropic` |
 | `materials.<m>.orthotropic` | layers | `{"youngs_modulus": [E1, E2], "poisson_ratio": ν12, "shear_modulus": [G12, G13, G23], "linear_expansion_coefficient": [α1, α2]}` (the last optional) |
@@ -95,7 +99,8 @@ Refused before any solve, each with one error diagnostic:
   orthotropic record with the wrong counts, or one galerkin's `OrthotropicPly` refuses (its message, for example
   ν12² E2/E1 ≥ 1);
 - in the loads and supports: temperatures or `membrane_supports` without layers; an unknown side or component;
-  `held` entries that repeat a component or mix `"clamped"` with components; a point force not at a mesh vertex
+  `held` entries that repeat a component or mix `"clamped"` with components, an empty object, or two
+  sides that give a component different values at their common corner; a point force not at a mesh vertex
   (within 1e-9 of the domain's size), or two at one vertex; a surface without its radius, a plane with one, or a
   parameter range beyond the surface (a cylinder's v outside ±πR, a sphere's u outside [0, πR]) or almost closed;
   `material_axis`
@@ -130,10 +135,76 @@ the moment about the origin for each held side. The array `reaction_force` holds
 The summary adds the engine function, the mesh counts, the strain energy, the largest displacement, the summed
 reaction and, for a laminate, the plies and the laminate's A, B, D and A_s (`galerkin.laminated_plate.laminate_stiffness`).
 
+## Is the mesh fine enough?
+
+One mesh cannot tell. On a coarse mesh of a thin curved shell the displacement can be wrong by tens of per cent and look smooth.
+`"results": {"mesh_check": true}` solves the document a second time on another grid and reports how much the displacement
+**changed**. It is off by default; a curved shell that runs without it says so in the summary and the log.
+The check finds coarse grids in the cases below, but **its 5 % limit is not validated**: the gates registered for it had too few
+cases to be judged.
+
+```json
+"results": {"mesh_check": true}
+```
+
+> between 8 x 8 and 16 x 16 cells the displacement changed by 2.11 % of its largest value after the closest rigid motion is taken
+> out, and by 0.918 % with it left in (the 5 % limit is for the larger): that speaks for the displacement on the 16 x 16 grid; the
+> largest von Mises stress changed by 11.7 % and is not judged
+
+- **The second grid** has half the cells. That needs even counts, every point force on a vertex of the half grid, and at least 2
+  cells left along a side (4 around a closed surface). Otherwise it has twice the cells, up to the limit of 200,000 triangles,
+  and the summary gives the reason. When neither is possible the document is refused at `results.mesh_check`.
+- **The results do not change.** They are those of the document's own grid, to the bit. With `failure` or a ply-discount study
+  only the linear solve is repeated.
+- **Two changes.** `displacement_change_with_rigid_motion` is the largest difference at the vertices both grids share, over the largest
+  displacement. `displacement_change` is the same after each field's closest rigid motion has been taken out of it, so that a large
+  motion does not hide the change of the deformation. The second can be far larger: a cantilever plate on 16 x 16 cells gives 1.4 %
+  and 10.6 %, and its displacement is 0.5 % off. The 5 % limit is for the larger of the two.
+
+| `verdict` | When | What it means |
+|---|---|---|
+| `speaks_for_displacement` | at most 5 % | it speaks for the *displacement* on the document's grid, and for nothing else |
+| `not_shown` | above 5 %, up to 15 % | the grid is *not shown to be right*, with `W-MESH-CHANGE`. With the half grid the change is mostly the coarser grid's error, so the document's grid may still be good enough |
+| `too_coarse` | above 15 % | the same warning; the grids are too coarse to judge: refine and check again |
+| `rounding` | the largest displacement is below 1e-10 of what the loads would give | no displacement to compare, for example a flat laminate clamped in its plane and heated evenly; no warning |
+
+- A warning names the next grid to try, with its estimated time and memory.
+- **Stresses are not judged.** `von_mises_stress_change` is the change of the largest von Mises stress at the facet centroids, for
+  isotropic sections. It settles more slowly than the displacement, and under a point force never: a clamped plate with a force at its
+  centre changes by 4.3 % in displacement and 21 % in stress on 32 x 32 cells. Stresses and reserve factors of laminates are not
+  compared.
+- **The change is not the error.** It can be much smaller. On a sphere part with every cell diagonal in one direction the change
+  from 8 to 16 cells was 9.9 % while the error at 8 cells was 101 %. Shell documents never build such a mesh; one given to
+  `galerkin.shell` directly may be one.
+- **Cost:** the half grid adds 12 to 24 % to the solve of a shell and 16 to 34 % to that of a plate (16 to 64 cells a side).
+- Studio does not show the check yet and refuses a document that asks for it.
+
+### Validation of the check
+
+The gates were registered before the code (2026-12-23). e₁ and e₂ are the largest displacement errors of the coarser and the finer grid
+of a pair, against a closed form or the same case at 64 cells, where 48 and 64 cells must agree within 0.5 %. The cases are clamped
+and half-loaded cylinders, a line load on a free edge, the pinched hemisphere, a hyperbolic paraboloid, a roof, clamped and simply
+supported plates and two laminates, at 8 → 16 and 16 → 32 cells and R/h = 25, 100, 400.
+
+| | Gate | Result |
+|---|---|---|
+| G1 | of the pairs with e₁ > 10 %, at least 95 % change by more than 5 %; all with e₁ > 20 % | 10 of 10; 4 of 4. **Not judged**: fewer than the 20 pairs registered |
+| G2 | of the pairs with e₁ < 5 %, at most 10 % change by more than 5 % | 0 of 18. **Not judged**, as G1 |
+| G3 | of the pairs that change by at most 5 %, none has e₂ > 10 % and at least 95 % have e₂ < 5 % | none; 19 of 19, the largest e₂ 2.5 %. **Not judged**, as G1 |
+| report | the eight combinations dropped because 48 and 64 cells differ by 0.5 to 4.4 % (16 pairs) counted as well | G1 25 of 25 and 16 of 16; G2 and G3 unchanged |
+| G4, G5 | a rigid motion 1000 times the deformation; rotation, shift and mm: the change agrees to 1e-6 | met |
+| G6 | arrays of the seven shipped plate and shell examples against the version before, SHA-256; the same with the check on and off | equal; the summaries differ by the note on curved shells only |
+| G7 | the reported change against that of two documents run separately | within 1e-12 |
+| G8 | choice of the second grid and its refusals | met |
+| report | after an independent review: the verdicts by the larger of the two changes, over all 48 pairs | G1 to G3 as above, `displacement_change` is the larger in every pair; largest e₂ 2.5 % up to a change of 5 %, 8.6 % from 5 to 15 %; above 15 % (17 pairs) e₂ is 1.0 % and more, so a finer grid that is right can still be called too coarse |
+
+The limit of 5 % comes from 60 earlier pairs, in which every error above 10 % changed the result by at least 8.1 % and no error below
+5 % changed it by more than 3.1 %. Tests: `tests/simcase/test_mechanics_mesh_check.py`, about 23 s; the pairs of G1 to G3 were run by hand.
+
 ## Validation
 
 Criteria were registered before the implementation (2026-12-22, amended the same day before any result). Tests:
-`tests/simcase/test_mechanics_shell.py` (46 tests, about 70 s at one thread).
+`tests/simcase/test_mechanics_shell.py` (55 tests, about 80 s at one thread).
 
 | | Check | Criterion | Measured |
 |---|---|---|---|
@@ -144,6 +215,7 @@ Criteria were registered before the implementation (2026-12-22, amended the same
 | V3 | the summary's A, B, D of [0/90] graphite/epoxy against D. Roylance's printed values (*Laminated Composite Plates*, MIT 3.11 notes, 2000) | half a unit of the last printed digit | within 0.97 of it |
 | I2 | the isotropic plate and the laminated panel written all in metres against all in millimetres (geometry, plate thickness, ply thickness and radius) | ≤ 1e-10 | 0 (identical) |
 | post hoc | a one-ply isotropic laminate with a temperature gradient, in mm, against the engine called directly (added after an injected error in the isotropic-ply path went uncaught: no example used an isotropic ply) | SHA-256 equal | equal |
+| P9 | values on held sides against the engine call; degrees against radians | SHA-256 equal; 1e-9 | met |
 | R | the refusals above, before any solve; an off-grid point force and an unsupported plate | one error each, its code and path | met |
 | S | `simcase fix` writes `"0.25mm"` as `"0.25 mm"`; `simcase explain` lists the plies, the surface radius, the orthotropic record and the material axis in SI; the saved arrays equal the result's | | met |
 | post hoc, poles | a sphere that stops 1e-9 m to 6 mm short of a pole (R = 1 m); circumferences rounded to twelve digits, R = 1 nm to 1 km, tube and sphere | refused, with the number to write; joined | met |
@@ -160,10 +232,12 @@ The same tests pass with the Haswell and SkylakeX OpenBLAS kernels (one thread).
 
 - Rectangles only: a plate is its rectangle, a shell the image of its rectangle on a plane, a cylinder about x or a
   sphere. Non-rectangular plates, shells from 3D geometry and branched shells are not documents.
-- Uniform pressure, traction and temperatures; point forces at grid vertices. No prescribed displacements or
-  rotations, no non-uniform (callable) loads, no dynamics, buckling or geometric nonlinearity.
+- Uniform pressure, traction and temperatures; point forces at grid vertices. Values on a shell's held sides are
+  uniform, and Studio does not open such a document; plates take none. No non-uniform (callable) loads, no dynamics, buckling or geometric nonlinearity.
   Ply stresses are not saved; `failure` gives [reserve factors, plies and modes](mechanics_laminate.md).
 - One section for the whole plate or shell.
+- A coarse grid on a thin curved shell can be wrong by tens of per cent without a warning. Run the document again with twice
+  the `subdivision_count` in both directions and compare ([measured errors](../galerkin/shell.md#how-large-the-facet-error-can-be)).
 - The engines' own limits apply: flat facets need small facet angles in bending boundary layers, coarse meshes of
   very thin bending-dominated shells lock, and rounding grows like (span/thickness)²
   ([shells](../galerkin/shell.md#limits), [laminated plates](../galerkin/laminated_plate.md#limits)).

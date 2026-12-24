@@ -24,7 +24,11 @@ final. The rule (docs/packages/galerkin/thermal3d.md):
 - then the residual ``b - K x`` is computed from K and x, the correction equation ``K e = r`` is
   solved by the same iteration, ``x`` becomes ``x + e``, and the result is accepted when
   ``max|e| <= correction_limit * max|x|`` (the caller's limit; x is the solver's own variable, the
-  increment from the reference temperature). Up to ``CORRECTION_ROUNDS`` corrections;
+  increment from the reference temperature). Up to ``CORRECTION_ROUNDS`` corrections. The elastic solve
+  (``RepeatedSolve``) then takes up to ``ACCURATE_ROUNDS`` more, each from the residual computed as if in twice the
+  working precision (``accurate_residual``), under the same test: in working precision the residual's own rounding,
+  about eps (|K| |x|), bounds how small a correction can get, and on stiff order 2 systems that floor lies above the
+  limit. A result an ordinary correction accepts is unchanged; the heat solve takes no such round;
 - every solve of one call together takes at most ``iteration_cap(n)`` iterations;
 - ``stop_early=True`` (the elastic solve, only while its direct factorization can follow) gives the
   first solve at most ``first_solve_limit(cap)``, three fifths of the cap. A result is accepted only
@@ -58,6 +62,9 @@ from .core import threads as _parallel
 ITERATIVE_ABOVE = 10_000
 CG_RTOL = 1e-13
 CORRECTION_ROUNDS = 3
+#: corrections whose residual is computed in twice the working precision (``accurate_residual``), taken by the
+#: elastic solve (``RepeatedSolve``) only after its ``CORRECTION_ROUNDS`` ordinary corrections did not meet the test
+ACCURATE_ROUNDS = 3
 RESIDUAL_LIMIT = 1e-12
 DIAGONAL_FLOOR = 2.0 ** -960
 
@@ -233,10 +240,53 @@ def _pcg_loop(matvec, diagonal, b, maxiter, apply, x, r, target, budget=None):
     return x, False, maxiter
 
 
-def _iterate(A, b, correction_limit, counts, preconditioner="diagonal", stop_early=False, cap=None, budget=None):
+_SPLIT = 134217729.0                              # 2^27 + 1, Dekker's splitting of a double into two halves
+
+
+def _two_product(a, b):
+    """``(p, e)`` with ``p = fl(a b)`` and ``p + e = a b`` exactly (Dekker; no fused multiply-add, no long double),
+    elementwise, for products that neither overflow nor underflow."""
+    p = a * b
+    t = _SPLIT * a
+    a_high = t - (t - a)
+    a_low = a - a_high
+    t = _SPLIT * b
+    b_high = t - (t - b)
+    b_low = b - b_high
+    return p, ((a_high * b_high - p) + a_high * b_low + a_low * b_high) + a_low * b_low
+
+
+def accurate_residual(A, x, b):
+    """``b - A x`` for a CSR matrix, as accurate as if computed in twice the working precision and rounded once:
+    each product split exactly (``_two_product``) and each row summed by Sum2 (Ogita, Rump and Oishi 2005: a chain
+    of error-free two-sums with the errors added in working precision). Same on every platform (only IEEE double
+    operations, in a fixed order)."""
+    indptr, indices = A.indptr, A.indices
+    product, error = _two_product(A.data, x[indices])
+    total = np.array(b, dtype=float, copy=True)
+    lost = np.zeros_like(total)
+    lengths = np.diff(indptr)
+    order = np.argsort(-lengths, kind="stable")       # rows by length, longest first: the rows still summing
+    longest = int(lengths[order[0]]) if len(order) else 0
+    live = np.searchsorted(-lengths[order], -np.arange(longest), side="left")    # rows longer than j
+    for j in range(longest):
+        rows = order[:live[j]]
+        k = indptr[rows] + j
+        a, y = total[rows], -product[k]
+        t = a + y
+        z = t - a
+        lost[rows] += ((a - (t - z)) + (y - z)) - error[k]
+        total[rows] = t
+    return total + lost
+
+
+def _iterate(A, b, correction_limit, counts, preconditioner="diagonal", stop_early=False, cap=None, budget=None,
+             accurate_rounds=0):
     """The accepted solution of ``A x = b`` or None; ``counts`` receives what was done. ``cap``: the
     iterations of the call, ``iteration_cap(n)`` when None. ``budget`` (``TimeBudget``): stopped when it is over
-    (``counts["stopped"]`` "time")."""
+    (``counts["stopped"]`` "time"). ``accurate_rounds``: after ``CORRECTION_ROUNDS`` ordinary corrections that did
+    not meet the test, up to that many more whose residual is ``accurate_residual`` (``counts["accurate"]`` how
+    many); a result accepted by an ordinary correction is the same as with 0."""
     n = A.shape[0]
     cap = iteration_cap(n) if cap is None else int(cap)
     first = first_solve_limit(cap) if stop_early else cap
@@ -269,8 +319,12 @@ def _iterate(A, b, correction_limit, counts, preconditioner="diagonal", stop_ear
         if budget is not None and budget.stopped is not None:
             counts["stopped"] = "time"
         return None
-    for _ in range(CORRECTION_ROUNDS):
-        residual = b - A @ x
+    for round_ in range(CORRECTION_ROUNDS + int(accurate_rounds)):
+        if round_ < CORRECTION_ROUNDS:
+            residual = b - A @ x
+        else:                                     # the ordinary corrections stalled at the residual's rounding
+            residual = accurate_residual(A, x, b)
+            counts["accurate"] = counts.get("accurate", 0) + 1
         if not np.all(np.isfinite(residual)):
             return None
         if not np.any(residual):
@@ -428,13 +482,23 @@ class RepeatedSolve:
         self.factorizations = self.iterations = self.iterated = 0
         self.last = {}
 
+    def negligible(self, b, load):
+        """Whether ``b`` need not be solved beside the ``load`` this instance has solved: iterated, not factored, and its
+        norm at most ``CG_RTOL`` times the load's, the residual that iteration was asked to leave in the load's own solve.
+        A factorization solves it at once, so there the answer is False."""
+        if self._factor is not None or self._failure is not None or not self.iterated:
+            return False
+        size = float(np.linalg.norm(load))
+        return bool(np.isfinite(size) and size > 0.0 and float(np.linalg.norm(b)) <= CG_RTOL * size)
+
     def solve(self, b):
         if self._factor is None and self._failure is None and self.iterations <= self.budget:
             self.last = {}
             options = () if self._build is None else (self._setup,)
             if self.stop_early:
                 options = (options or ("diagonal",)) + (True,)
-            extra = {} if self.cap is None else dict(cap=self.cap)
+            extra = dict(accurate_rounds=ACCURATE_ROUNDS) if self.cap is None else dict(cap=self.cap,
+                                                                                    accurate_rounds=ACCURATE_ROUNDS)
             if self.time_budget is not None:
                 extra["budget"] = self.time_budget
             x = _iterate(self.matrix, b, self.correction_limit, self.last, *options, **extra)

@@ -1,6 +1,6 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
-"""The shipped 3D flow examples (``examples/simcase/flow_duct_*3d.json``), as ``simcase.examples`` lists them.
+"""The shipped 3D flow examples (``examples/simcase/flow_duct_*3d*.json``), as ``simcase.examples`` lists them.
 
 A square duct along z, side 1 mm, meshed on the meshine.extrude route (its sides are left, right, bottom, top, z0 and
 z1). The inlet z0 is written before the walls, so the edges where they meet carry the inlet velocity (the shared-point
@@ -43,3 +43,9 @@ FLOW_DUCT_NAVIER_STOKES3D = _duct(
                              'top': _WALL},
      'traction': {'z1': ['0 Pa', '0 Pa', '0 Pa']}},
     {'water': {'dynamic_viscosity': '1e-3 Pa s', 'mass_density': '1000 kg/m^3', 'source': 'document value'}})
+
+#: the Navier-Stokes duct with the iterative solver (GMRES with an AMG velocity block); it needs PyAMG
+FLOW_DUCT_NAVIER_STOKES3D_GMRES = _duct(
+    'Entry flow in a square duct at Re 10, iterative solve (3D steady Navier-Stokes, GMRES)', 8,
+    {**FLOW_DUCT_NAVIER_STOKES3D['physics']['flow'], 'solver': 'gmres'},
+    FLOW_DUCT_NAVIER_STOKES3D['materials'])

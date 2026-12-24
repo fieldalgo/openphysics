@@ -464,7 +464,8 @@ gh workflow run validate.yml --ref <branch>
 
 **큰 파일은 시험별로 나눕니다.** 한 실행에서 5분이 넘는 시험 파일은 이제 통째로 한 부분에 가지 않습니다. 그 파일의 시험 중
 `slow_tests.json`에 적힌 것은 하나씩 따로, 나머지는 함께 배정합니다. 그래서 그런 파일을 바꾼 pull request가 한 부분이 그
-파일을 다 돌릴 때까지 기다리지 않습니다. 모든 시험은 전처럼 정확히 한 부분에서 돕니다. 시험들이 일을 함께 쓰는 파일(여러
+파일을 다 돌릴 때까지 기다리지 않습니다. 모든 시험은 전처럼 정확히 한 부분에서 돕니다. 설치 부분도 2026-12-24부터 같은 파일을 나눕니다.
+통째로 두면 시간표로 부분마다 24분인데 가장 긴 파일이 29분이었습니다. 설치 부분은 나눈 파일에서 자기 몫의 시험만 정확히 결과를 냈는지도 확인합니다. 시험들이 일을 함께 쓰는 파일(여러
 시험이 쓰는 module·session fixture, 캐시, 함수가 채우는 모듈 수준 컨테이너. 불러오는 시험 모듈의 것도 포함)은 부분마다 그 일을
 되풀이하게 되므로 통째로 둡니다. `tools/shards/split_files.json`에는 사람이 살펴본 파일을 적습니다. 나눌지, 어느 시험이나 시험의 어느 사례를 함께
 둘지, 그 이유입니다. 목록에 없는 시험도 `"rest": 3`처럼 나눌 수 있습니다. 시험마다 이름에 따라 세 덩어리 중 하나로
@@ -536,6 +537,15 @@ python tools/shards/refresh_from_runs.py <run id> --piece <topic>
 ```bash
 python tools/shards/refresh_from_runs.py --times <run id> <run id> <run id> <run id> <run id>
 ```
+
+목록의 시험은 `main`에서만 돕니다. 그래서 그 시험과 그 파일 전체의 시간은 `main`의 전체 실행으로 고칩니다. 값이 없거나 절반 넘게
+틀린 것만 바꿉니다.
+
+```bash
+python tools/shards/refresh_from_runs.py --main <main의 run id>
+```
+
+이런 실행을 `--main` 없이 주지 마십시오. 거기서는 같은 파일의 시험들이 함께 쓰는 일을 목록의 시험이 대신합니다.
 
 기준보다 짧은 시험도 pull request에서 뺄 수 있습니다. 한 파일의 짧은 시험 여럿이 쌓이는 경우입니다. 조각의 `tests`에 시간을,
 `listed_below_the_limit`에 까닭을 적으십시오. 목록을 다시 만들어도 이 항목은 남습니다.
@@ -1377,9 +1387,7 @@ step summary에는 CPU, 메모리, pytest 집계가 나옵니다.
   ([OpenMathLib/OpenBLAS#6021](https://github.com/OpenMathLib/OpenBLAS/issues/6021)).
   pull request에서는 Haswell job이 빠른 시험을 4분쯤 더 돌립니다. `tools/shards/kernel_tests.py`가
   바뀐 시험 파일을 먼저, 그다음 바뀐 모듈과 이름이 맞거나 그것을 import하는 파일을 빨리 끝나는
-  것부터 고릅니다. 새 시험 파일은 시간표에 없어서 고를 때 짐작한 것보다 오래 걸릴 수 있습니다. 그래서 7분이
-  지나면 거기서는 시험을 새로 시작하지 않습니다(`--stop-after`). 남긴 파일은 로그가 알려 주며, 소스 조각들이
-  모두 돌립니다. 2026-12-23의 실행 여덟 개에서 시험 job의 26 %가 Haswell을, 나머지가 SkylakeX를
+  것부터 고릅니다. 2026-12-23의 실행 여덟 개에서 시험 job의 26 %가 Haswell을, 나머지가 SkylakeX를
   받았으므로 시험이 어느 쪽을 만나는지는 우연입니다.
   고정한 numpy에 수정된 OpenBLAS가 들어오면 L2 설정을 지웁니다
   ([#78](https://github.com/fieldalgo/openphysics/issues/78)). 로컬 재현:

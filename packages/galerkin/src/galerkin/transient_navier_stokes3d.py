@@ -21,6 +21,7 @@ velocity with the previous step's pressure, zero before the first step), to the 
 max(1e-12, min(1e-4, 1e-2 r)) of that correction system, r the normalized residual of the iterate. See
 docs/packages/galerkin/transient_navier_stokes3d.md.
 """
+import warnings
 from collections.abc import Mapping
 from dataclasses import dataclass
 from types import MappingProxyType
@@ -28,6 +29,7 @@ from types import MappingProxyType
 import numpy as np
 import scipy.sparse as sp
 
+from . import _blocked_passages
 from . import _flow_residual
 from . import _navier_stokes3d_common as ns_common
 from . import _navier_stokes3d_krylov as _krylov
@@ -36,6 +38,7 @@ from ._public import ResultSurface, refuse_text
 from .core.checks import uniform_step
 from .navier_stokes3d import MAX_UNKNOWNS
 from .quadratic_mesh3d import QuadraticMesh3D
+from .stokes3d import CellsAcrossWarning
 
 __all__ = ["TransientNavierStokes3DConvergenceError", "TransientNavierStokes3DResult",
            "solve_transient_navier_stokes_3d"]
@@ -79,8 +82,9 @@ class TransientNavierStokes3DResult(ResultSurface):
     of the boundary at time[k+1], from the consistent reactions of its prescribed velocity components (a node
     shared by two tags counts in both); newton_residuals (S,) the final normalized residual of every step;
     iteration_count the number of Newton solves over all steps; volumetric_flow_rate {tag: (S+1,) m^3/s} for every
-    nonempty face tag, int u . n dS with n outward (positive leaving the domain), at every instant. Arrays are
-    read-only.
+    nonempty face tag, int u . n dS with n outward (positive leaving the domain), at every instant;
+    linear_iterations, with solver="gmres", the GMRES iteration count of every linear solve in order over all steps,
+    None for "direct". Arrays are read-only.
     """
 
     mesh: QuadraticMesh3D
@@ -92,11 +96,12 @@ class TransientNavierStokes3DResult(ResultSurface):
     newton_residuals: tuple
     iteration_count: int
     volumetric_flow_rate: Mapping = MappingProxyType({})
+    linear_iterations: tuple | None = None
 
     coordinate_system = "cartesian"
     BASIS = "3d"
     UNITS = MappingProxyType({"time": "s", "velocity": "m/s", "pressure": "Pa", "wall_force": "N",
-                              "iteration_count": "1", "volumetric_flow_rate": "m^3/s"})
+                              "iteration_count": "1", "volumetric_flow_rate": "m^3/s", "linear_iterations": "1"})
 
 
 def _at(value, t):
@@ -268,7 +273,8 @@ def _solve(mesh, *, mass_density, dynamic_viscosity, time, initial_velocity, pre
                     u, pressure, multiplier, count = krylov.solve(jacobian, problem.setup.load + history + C @ u,
                                                                   _forcing(r), start=start)
                 except _krylov.LinearStall as exc:
-                    advice = _krylov.stall_advice(mesh, "use solver=\"direct\" or a smaller time step")
+                    advice = _krylov.stall_advice(mesh, "use solver=\"direct\" or a smaller time step",
+                                                  system.problem.viscosity)
                     raise TransientNavierStokes3DConvergenceError(
                         f"time step {step} (t = {t[step]:.6g} s): the iterative linear solve did not converge: {exc}; "
                         f"{advice}", step, residuals) from exc
@@ -313,13 +319,17 @@ def solve_transient_navier_stokes_3d(mesh, *, mass_density, dynamic_viscosity, t
     The result's pressure[k] and wall_force[tag][k] belong to time[k+1]. Raises
     TransientNavierStokes3DConvergenceError when a step's Newton iteration does not reach a normalized residual
     of 1e-10 in 10 solves, or (solver="gmres") when a linear solve does not converge. Refuses what
-    solve_navier_stokes_3d refuses, and a time grid that is not uniform.
+    solve_navier_stokes_3d refuses, and a time grid that is not uniform. Warns (galerkin.stokes3d.CellsAcrossWarning)
+    when a passage is blocked by the mesh or has too few cells across.
     """
     mesh, problem, t, velocities, pressures, forces, finals, counts = _solve(
         mesh, mass_density=mass_density, dynamic_viscosity=dynamic_viscosity, time=time,
         initial_velocity=initial_velocity, prescribed_velocity=prescribed_velocity, traction=traction,
         body_force_density=body_force_density, element_order=element_order, solver=solver,
         schur_complement=schur_complement)
+    found = _blocked_passages.notice(mesh, problem.setup.keys, list(prescribed_velocity or ()), velocities[1:])
+    if found:
+        warnings.warn(found, CellsAcrossWarning, stacklevel=2)
     velocity = velocities.reshape(len(t), -1, 3)
     wall = {tag: np.array(values).reshape(-1, 3) for tag, values in forces.items()}
     flow = {tag: np.array([common.boundary_flux(problem.system.problem, np.asarray(faces), u)[0] for u in velocities])
@@ -327,4 +337,5 @@ def solve_transient_navier_stokes_3d(mesh, *, mass_density, dynamic_viscosity, t
     for array in (t, velocity, pressures, *wall.values(), *flow.values()):
         array.setflags(write=False)
     return TransientNavierStokes3DResult(mesh, t, velocity, mesh.edges, pressures, MappingProxyType(wall),
-                                         tuple(float(r) for r in finals), int(sum(counts)), MappingProxyType(flow))
+                                         tuple(float(r) for r in finals), int(sum(counts)), MappingProxyType(flow),
+                                         tuple(int(k) for k in LAST["gmres_iterations"]) if solver == "gmres" else None)

@@ -51,7 +51,7 @@ import scipy.sparse as sp
 import scipy.sparse.linalg as spla
 
 from . import _elasticity3d
-from ._contact_patch import pair_force
+from ._contact_patch import CoarseContactWarning, MissedContactError, MissedContactWarning, PatchCheck, facet_error, pair_force
 from .contact2d import MAX_ITERATIONS, ContactConvergenceError
 from .core.checks import contains_live, real_array
 from .mesh3d import Mesh3D
@@ -60,7 +60,8 @@ from ._public import ResultSurface, refuse_tagged_text, refuse_text
 __all__ = ["ElasticBody3D", "RigidSurface3D", "ContactPair3D", "ContactSurface3DResult",
            "FrictionlessContact3DResult", "ContactConvergenceError", "solve_frictionless_contact_3d",
            "ContactLoadStep3D", "FrictionalContactSurface3DResult", "FrictionalContactStep3DResult",
-           "FrictionalContact3DResult", "solve_frictional_contact_3d"]
+           "FrictionalContact3DResult", "solve_frictional_contact_3d", "MissedContactError", "MissedContactWarning",
+           "CoarseContactWarning"]
 
 #: the linear solvers of solve_frictionless_contact_3d
 LINEAR_SOLVERS = ("direct", "amg")
@@ -261,7 +262,8 @@ def _mortar(xs, faces, normals, master_nodes, master_faces, master_normals):
     """Integrals of every slave face paired with master faces.
 
     Returns per slave face (index, D (3, 3) = int phi_i phi_j, M (3, 3, mf) = int phi_i psi_m per
-    master face, master face indices, G0 (3,) = int phi_i g0, W (3,) = int phi_i, fan triangles in
+    master face, master face indices, G0 (3,) = int phi_i g0, W (3,) = int phi_i, the master face of every
+    fan triangle, fan triangles in
     the slave face's barycentric coordinates (K, 3, 3) with areas (K,)).
     """
     out = []
@@ -323,8 +325,59 @@ def _mortar(xs, faces, normals, master_nodes, master_faces, master_normals):
         if covered > area * (1 + 1e-9):
             raise ValueError("master projections overlap on a slave face (their areas exceed it): a folded or "
                              "doubled master surface is not supported in this first stage")
-        out.append((f, D, np.array(Ms), np.array(used), G0, W, np.concatenate(fans), np.concatenate(fan_area)))
+        out.append((f, D, np.array(Ms), np.array(used), G0, W,
+                    np.repeat(used, [len(fan) for fan in fans]), np.concatenate(fans), np.concatenate(fan_area)))
     return out
+
+
+def _corners(xs, faces, normals, master_nodes, mfaces, pieces):
+    """The vertices of every clipped piece, over which the linearised gap of a pair is least: slave nodes (V, 3) with their
+    shape functions, master nodes (V, 3) with theirs, and slave normals (V, 3)."""
+    if not pieces:
+        return np.zeros((0, 3), int), np.zeros((0, 3)), np.zeros((0, 3), int), np.zeros((0, 3)), np.zeros((0, 3))
+    face = np.repeat([pc[0] for pc in pieces], [3*len(pc[6]) for pc in pieces])
+    master = mfaces[np.concatenate([pc[6] for pc in pieces]).repeat(3)]
+    phi = np.concatenate([pc[7] for pc in pieces]).reshape(-1, 3)
+    slave, normal = faces[face], normals[face]
+    # the master point on the slave normal through each vertex: m0 + a (m1 - m0) + b (m2 - m0) = x + g n
+    m = master_nodes[master]
+    matrix = np.stack([m[:, 1] - m[:, 0], m[:, 2] - m[:, 0], -normal], axis=2)
+    a, b, _ = np.linalg.solve(matrix, (np.einsum("vi,vid->vd", phi, xs[slave]) - m[:, 0])[:, :, None])[:, :, 0].T
+    return slave, phi, master, np.column_stack([1 - a - b, a, b]), normal
+
+
+def _least_gap(pr, systems, offsets, u, free, rigid):
+    """The least pointwise gap (m) of one pair in the solution ``u``, the approach that the displacements made there,
+    its reference position and the facet error there; the largest overlap of the pair in the contact-free solution ``free`` and
+    the facet error there."""
+    slave, phi, master, psi, normal = pr["corners"]
+    xs, xm = systems[pr["si"]]["p"], systems[pr["mi"]]["p"] if rigid is None else rigid.nodes
+
+    def along(master_field, slave_field):
+        return np.einsum("vi,vid,vd->v", psi, master_field[master], normal) - np.einsum("vi,vid,vd->v", phi, slave_field[slave], normal)
+    def approach(v):
+        moved = (v[offsets[pr["mi"]]:offsets[pr["mi"] + 1]].reshape(-1, 3) if rigid is None
+                 else np.broadcast_to(rigid.prescribed_displacement, rigid.nodes.shape))
+        return 0.0 - along(moved, v[offsets[pr["si"]]:offsets[pr["si"] + 1]].reshape(-1, 3))
+    drawn, closing = along(xm, xs), approach(u)
+    gap = drawn - closing
+    k = int(np.argmin(gap))
+
+    def facets(v):
+        return sum(facet_error(points, surface, int(np.flatnonzero((surface == corner).all(axis=1))[0]), side)
+                   for points, surface, corner, side in ((xs, pr["faces"], slave[v], normal[v]), (xm, pr["mfaces"], master[v], -normal[v])))
+    apart = approach(free) - drawn
+    j = int(np.argmax(apart))
+    return float(gap[k]), float(closing[k]), phi[k] @ xs[slave[k]], facets(k), float(apart[j]), facets(j)
+
+
+def _judge(check, index, step, pr, systems, offsets, u, free, active, multiplier):
+    """Hands one pair at one step to the shared checks; free: the contact-free solution; active and multiplier are
+    those of its kept nodes."""
+    faces, keep = pr["faces"], pr["keep"]
+    check.add(index, step, nodes=pr["nodes"][keep], active=active, force=multiplier*pr["weight"][keep],
+              edges=faces[:, [0, 1, 1, 2, 2, 0]].reshape(-1, 2), shortest=pr["shortest"],
+              least_gap=lambda: _least_gap(pr, systems, offsets, u, free, pr["rigid"]))
 
 
 def _positive_area(values, area):
@@ -390,6 +443,7 @@ def _pair(index, pair, bodies, systems):
     pieces = _mortar(systems[si]["p"], faces, normals, mnodes, mfaces, _normals(mnodes, mfaces))
     edges = systems[si]["p"][faces][:, [1, 2, 0]] - systems[si]["p"][faces]
     return dict(si=si, mi=mi, faces=faces, normals=normals, mfaces=mfaces, pieces=pieces,
+                corners=_corners(systems[si]["p"], faces, normals, mnodes, mfaces, pieces),
                 shortest=float(np.linalg.norm(edges, axis=2).min()),
                 rigid=pair.master if mi is None else None)
 
@@ -403,7 +457,7 @@ def _assemble_pair(pr, offsets, size):
     so = offsets[pr["si"]]
     mo = None if pr["mi"] is None else offsets[pr["mi"]]
     shift = None if pr["rigid"] is None else pr["rigid"].prescribed_displacement
-    for f, D, Ms, used, G0, W, _, _ in pr["pieces"]:
+    for f, D, Ms, used, G0, W, *_ in pr["pieces"]:
         tri = pr["faces"][f]
         n = pr["normals"][f]
         r = np.array([row[int(v)] for v in tri])
@@ -467,7 +521,9 @@ def solve_frictionless_contact_3d(bodies, contact_pairs, *, linear_solver="direc
     indices refer to ``bodies``. linear_solver: "direct" (SuperLU, the default) or "amg"
     (conjugate gradients with a PyAMG V-cycle; pip install "galerkin[amg]"). Returns a
     FrictionlessContact3DResult. Raises ContactConvergenceError when the active set does not
-    settle within 50 iterations or revisits an earlier set, and ValueError for a body not held
+    settle within 50 iterations or revisits an earlier set, MissedContactError (a ValueError) when a
+    pair carries no force although the load presses its surfaces into each other between the slave
+    nodes (a MissedContactWarning for other overlaps without force), and ValueError for a body not held
     against rigid motion by its own prescribed_displacement or for master projections that
     overlap on a slave face.
     """
@@ -556,6 +612,13 @@ def solve_frictionless_contact_3d(bodies, contact_pairs, *, linear_solver="direc
         raise ValueError("contact solve failed its free-DOF residual tolerance")
     reaction = np.zeros(size)
     reaction[fixed] = residual[fixed]
+    check, start, without = PatchCheck(len(pairs)), 0, u.copy()
+    without[free] = u0
+    for index, pr in enumerate(pairs):
+        part = slice(start, start + int(pr["keep"].sum()))
+        _judge(check, index, 0, pr, systems, offsets, u, without, active[part], lam[part])
+        start = part.stop
+    check.report(path=False)
 
     surfaces, start = [], 0
     for pr in pairs:
@@ -706,7 +769,7 @@ def _frames(pr):
     """
     row = {int(v): r for r, v in enumerate(pr["nodes"])}
     normal = np.zeros((len(row), 3))
-    for f, _D, _Ms, _used, _G0, W, _fans, _area in pr["pieces"]:
+    for f, _D, _Ms, _used, _G0, W, *_ in pr["pieces"]:
         r = [row[int(v)] for v in pr["faces"][f]]
         normal[r] += W[:, None] * pr["normals"][f]
     length = np.linalg.norm(normal, axis=1)
@@ -728,7 +791,7 @@ def _assemble_tangential(pr, offsets, size, tangents):
     so = offsets[pr["si"]]
     mo = None if pr["mi"] is None else offsets[pr["mi"]]
     shift = None if pr["rigid"] is None else pr["rigid"].prescribed_displacement
-    for f, D, Ms, used, _G0, W, _fans, _area in pr["pieces"]:
+    for f, D, Ms, used, _G0, W, *_ in pr["pieces"]:
         tri = pr["faces"][f]
         r = np.array([row[int(v)] for v in tri])
         for alpha in range(2):
@@ -825,7 +888,9 @@ def solve_frictional_contact_3d(steps, *, friction_coefficient, linear_solver="d
     converged state, zero before the first). friction_coefficient: a scalar >= 0 or one value per
     contact pair. linear_solver: "direct" or "amg", as in solve_frictionless_contact_3d. Returns a
     FrictionalContact3DResult. Raises ContactConvergenceError when a step's Newton iteration (active,
-    stick and slip sets and multipliers) does not settle within 50 iterations, and ValueError for a
+    stick and slip sets and multipliers) does not settle within 50 iterations, MissedContactError when a
+    pair overlaps under the load without a force at any step (MissedContactWarning when some step finds
+    contact), and ValueError for a
     body not held against rigid motion by its own prescribed_displacement or for steps whose meshes,
     materials, prescribed DOFs or pairs differ.
     """
@@ -855,7 +920,7 @@ def solve_frictional_contact_3d(steps, *, friction_coefficient, linear_solver="d
     m = len(weight)
     # the complementarity constant: E_max / shortest slave edge, divided by the largest int phi_j dA because the gaps
     # and slips are weighted (m^3) while the multipliers are tractions (Pa)
-    cf = max(s["e_max"] for s in systems) / min(pr["shortest"] for pr in pairs) / weight.max()
+    cf = max(s["e_max"] for s in systems) / min(pr["shortest"] for pr in pairs) / (weight.max() if m else 1.0)
     solver = _Solver(K, free, fixed, np.concatenate([s["p"] for s in systems]), linear_solver)
     BNf, BNd, BTf, BTd = BN[:, free].tocsc(), BN[:, fixed], BT[:, free].tocsc(), BT[:, fixed]
     cache = {}
@@ -893,6 +958,8 @@ def solve_frictional_contact_3d(steps, *, friction_coefficient, linear_solver="d
 
     state = None
     results = []
+    bounds = np.concatenate([[0], np.cumsum([int(k.sum()) for k in keep])])
+    check = PatchCheck(len(pairs))
     for index, d in enumerate(data):
         f = np.concatenate([s["load"] for s in d["systems"]])
         values = np.concatenate([s["values"] for s in d["systems"]])
@@ -998,6 +1065,11 @@ def solve_frictional_contact_3d(steps, *, friction_coefficient, linear_solver="d
             raise ValueError(f"step {index}: frictional contact solve failed its free-DOF residual tolerance")
         reaction = np.zeros(size)
         reaction[fixed] = residual[fixed]
+        without = u.copy()
+        without[free] = u0
+        for k, pr in enumerate(d["pairs"]):
+            part = slice(bounds[k], bounds[k + 1])
+            _judge(check, k, index, pr, d["systems"], offsets, u, without, active[part], lam_n[part])
         dslip3 = np.einsum("ja,jac->jc", dslip, tangents)
         slip_total = slip_total + dslip3 / weight[:, None]
         codes = np.where(active, np.where(stick, 1, 2), 0)
@@ -1006,6 +1078,7 @@ def solve_frictional_contact_3d(steps, *, friction_coefficient, linear_solver="d
                                              history, iteration))
         s_prev = s_prev + dslip
         state = (active, stick)
+    check.report()
     return FrictionalContact3DResult(tuple(results), tuple(float(v) for v in mu_pair), linear_solver)
 
 

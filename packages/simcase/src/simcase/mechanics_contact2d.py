@@ -101,7 +101,6 @@ def _slots():
            {"pattern": f"{p}.sliding", "kind": "enum", "values": list(SLIDINGS), "default": "small",
             "default_reason": "absent: small sliding (the surfaces are paired once, in the reference configuration)"},
            {"pattern": f"{p}.multipliers", "kind": "enum", "values": list(MULTIPLIERS)},
-           {"pattern": f"{p}.accept", "kind": "accept"},
            obj("prescribed_displacement", required=True),
            q("prescribed_displacement.*", "prescribed_displacement", ("CO",), components=list(COMPONENTS)),
            obj("traction"), q("traction.*", "traction", ("SL", "TA")),
@@ -866,6 +865,7 @@ def solve_contact2d(document, mesh, region_materials, verbose=True):
 
 def _solve(doc, mesh, region_materials, verbose=True, *, mesh_time=0.0, minimum_angle=None):
     from galerkin.contact2d import ContactConvergenceError
+    from ._contact_checks import solve_contact
     name, p = next(iter(doc.si["physics"].items()))
     path = f"physics.{name}"
     t0 = time.perf_counter()
@@ -876,7 +876,7 @@ def _solve(doc, mesh, region_materials, verbose=True, *, mesh_time=0.0, minimum_
     t0 = time.perf_counter()
     try:
         with np.errstate(over="ignore", invalid="ignore"):
-            engine = function(*args, **kwargs)
+            engine, patch_notes = solve_contact(lambda: function(*args, **kwargs), path, list(p["contact"]))
     except ContactConvergenceError as exc:
         found = re.match(r"step (\d+)", str(exc))
         at = f" at step {found.group(1)}" if found else ""
@@ -884,6 +884,8 @@ def _solve(doc, mesh, region_materials, verbose=True, *, mesh_time=0.0, minimum_
         _refuse(f"{path}.contact: {what} of the contact solve does not settle{at} ({exc}); a surface much coarser "
                 "than the other or a large step of the load path causes this: refine the mesh or add steps",
                 f"{path}.contact", "E-DOMAIN")
+    except DocumentError:
+        raise
     except ValueError as exc:
         text = str(exc)
         if "nonfinite" in text or "floating-point range" in text or "not finite" in text:
@@ -933,14 +935,11 @@ def _solve(doc, mesh, region_materials, verbose=True, *, mesh_time=0.0, minimum_
             warnings.append({"code": NO_PAIRED_WARNING, "path": f"{path}.contact.{pair}",
                              "message": f"contact.{pair}: no slave node is paired with the master at any step, so the "
                                         "pair carries no force; check that the master faces the slave and overlaps it"})
-    # the run's warnings are also the document's diagnostics: --strict refuses them unless physics.<name>.accept names
-    # the code with a reason
+    never = {(w["code"], w["path"]) for w in warnings}               # such a pair is not also reported as missed
+    warnings += [{"code": code, "path": where, "message": f"contact.{where.rpartition('.')[2]}: {text}"}
+                 for code, where, text in patch_notes if (NO_PAIRED_WARNING, where) not in never]
     from physmat.units import Diagnostic
-    from .diagnostics import acknowledge
-    accepted = ((doc.data.get("physics") or {}).get(name, {}).get("accept")) or {}
-    for w in warnings:
-        found = Diagnostic(w["code"], w["path"], w["message"])
-        doc.diagnostics.append(found if accepted.get(w["code"]) is None else acknowledge(found, accepted[w["code"]]))
+    doc.diagnostics.extend(Diagnostic(w["code"], w["path"], w["message"]) for w in warnings)
     last = steps[-1]
     nu_t = np.zeros(len(mesh.triangles))
     materials = doc.si["materials"]

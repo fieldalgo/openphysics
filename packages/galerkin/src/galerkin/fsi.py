@@ -36,7 +36,8 @@ import scipy.sparse as sp
 from scipy.sparse.linalg import splu
 
 from . import _p2_geometry as _p2
-from ._public import ResultSurface, refuse_text
+from . import _stokes_common as _stokes
+from ._public import ResultSurface, refuse_tagged_text, refuse_text
 from .core.checks import readonly_copy, uniform_step
 from .core.quadrature import triangle_symmetric_rule
 from .mesh import Mesh, refuse_untagged
@@ -846,28 +847,99 @@ def _tag_dofs(mesh, edges, tags):
     return on
 
 
-def fluid_boundary_force(result, tags, *, mass_density, dynamic_viscosity):
+def _boundary_conditions(mesh, tags, prescribed_velocity, traction):
+    """The tags (a set) and the faces beside them: the prescribed-velocity and traction tags not in ``tags``, checked
+    against ``mesh.boundary_edges``."""
+    own = set(tags)
+    for name, given in (("prescribed_velocity", prescribed_velocity), ("traction", traction)):
+        refuse_tagged_text(name, given)
+        if given is not None and not isinstance(given, Mapping):
+            raise ValueError(f"{name} must map boundary tags to values")
+        for tag in given or {}:
+            if tag not in mesh.boundary_edges:
+                raise ValueError(f"{name} names {tag!r}, which is not a tag of the result's mesh.boundary_edges")
+    walls = tuple(t for t in (prescribed_velocity or {}) if t not in own)
+    loads = {t: v for t, v in (traction or {}).items() if t not in own}
+    return walls, loads
+
+
+def _traction_load(mesh, edges, traction, near, time=None):
+    """The consistent load int t phi_a ds (N + E, 2) of the tractions {tag: t} (a constant 2-vector or a callback
+    (x, y) -> (..., 2), or (x, y, t) -> (..., 2) at ``time``) over their edges that touch a node of ``near``, in the
+    numbering of ``edges``, on the flow solver's own edge rule (galerkin._stokes_common)."""
+    n = len(mesh.nodes)
+    out = np.zeros((n + len(edges), 2))
+    touch = np.zeros(n, dtype=bool)
+    touch[np.asarray(near, dtype=int)] = True
+    own = {tuple(e): n + k for k, e in enumerate(np.asarray(edges).tolist())}
+    nodes = np.asarray(mesh.nodes, dtype=float)
+    s, ws = _stokes.EDGE_POINTS, _stokes.EDGE_WEIGHTS
+    phi = np.stack([(1 - s) * (1 - 2 * s), s * (2 * s - 1), 4 * s * (1 - s)], axis=1)        # (Q, 3)
+    for tag, value in traction.items():
+        e = np.sort(np.asarray(mesh.boundary_edges[tag], dtype=int).reshape(-1, 2), axis=1)
+        e = e[touch[e].any(axis=1)]
+        if not len(e):
+            continue
+        a, b = nodes[e[:, 0]], nodes[e[:, 1]]
+        pts = a[:, None, :] + s[None, :, None] * (b - a)[:, None, :]                          # (B, Q, 2)
+        field = value if time is None or not callable(value) else (lambda x, y, f=value: f(x, y, time))
+        t = _stokes.vector_field(field, pts[..., 0], pts[..., 1], f"traction[{tag!r}]")
+        length = np.hypot(*(b - a).T)
+        dofs = np.stack([e[:, 0], e[:, 1], [own[tuple(x)] for x in e.tolist()]], axis=1)
+        np.add.at(out, dofs, np.einsum("q,b,qi,bqc->bic", ws, length, phi, t))
+    return out
+
+
+def _shares(mesh, velocity, pressure, edges, mu, on, walls, loads, time=None):
+    """N + B (N + E, 2) at the degrees of freedom ``on``: the loads of the neighbouring tractions and the discrete
+    traction of the neighbouring prescribed-velocity tags (both components: a 2D prescribed velocity holds both)."""
+    n = len(mesh.nodes)
+    near = np.flatnonzero(on[:n])
+    out = np.zeros((n + len(edges), 2))
+    if loads:
+        out = out + _traction_load(mesh, edges, loads, near, time)
+    if walls:
+        out = out + _wall_share(mesh, velocity, pressure, edges, mu, walls, near)
+    return out
+
+
+def fluid_boundary_force(result, tags, *, mass_density, dynamic_viscosity, prescribed_velocity=None, traction=None):
     """The force (F_x, F_y) in N per metre that the fluid of a ``galerkin.navier_stokes`` result exerts on the
     boundary ``tags`` (a tag or a sequence), from the discrete momentum residual tested with w = e on their degrees
     of freedom (consistent with the discrete solution). The residual has no body-force term: for a flow driven by
-    ``body_force_density`` the result leaves out the body force's share on those degrees of freedom."""
+    ``body_force_density`` the result leaves out the body force's share on those degrees of freedom.
+
+    prescribed_velocity and traction (the flow's own, {tag: value} on tags of ``mesh.boundary_edges``; the interface
+    of a coupled flow is a tag with the value (0, 0)): when either is given, the other faces' share is taken out at
+    the nodes the tags share with them, as the coupling does for its interface force: F = -sum_a (R_a - N_a - B_a),
+    with N the consistent load of the tractions on tags not in ``tags`` and B, on the prescribed-velocity tags not in
+    ``tags``, the integral of their discrete traction sigma_h n against the node's P2 basis. Without them (the
+    default) the residual at a shared node holds the neighbouring faces' reaction as well."""
     if isinstance(tags, str):
         tags = (tags,)
     rho = _positive(mass_density, "mass_density")
     mu = _positive(dynamic_viscosity, "dynamic_viscosity")
     on = _tag_dofs(result.mesh, result.edges, tags)
-    R, _cells = _fluid_element_residual(result.mesh, np.asarray(result.velocity), np.asarray(result.pressure),
-                                        result.edges, rho, mu, on.astype(float))
+    U, P = np.asarray(result.velocity), np.asarray(result.pressure)
+    R, _cells = _fluid_element_residual(result.mesh, U, P, result.edges, rho, mu, on.astype(float))
+    if prescribed_velocity is None and traction is None:
+        return -R[on].sum(axis=0)
+    walls, loads = _boundary_conditions(result.mesh, tags, prescribed_velocity, traction)
+    R = R - _shares(result.mesh, U, P, result.edges, mu, on, walls, loads)
     return -R[on].sum(axis=0)
 
 
-def fluid_boundary_force_history(result, tags, *, mass_density, dynamic_viscosity):
+def fluid_boundary_force_history(result, tags, *, mass_density, dynamic_viscosity, prescribed_velocity=None,
+                                 traction=None):
     """The forces (S, 2) in N per metre that the fluid of a ``galerkin.transient_navier_stokes`` result exerts on
     the boundary ``tags`` at time[1:], each from the discrete momentum residual of its time step tested with w = e
     on their degrees of freedom: the steady terms on the step's mesh (moved, if the result has node positions, with
     the convecting velocity u - w) plus the inertia rho D_t u of the scheme (backward Euler in the first step, BDF2
     after). The residual has no body-force term: for a flow driven by ``body_force_density`` the forces leave out the
-    body force's share on those degrees of freedom."""
+    body force's share on those degrees of freedom.
+
+    prescribed_velocity and traction: as in ``fluid_boundary_force``, each step's shares on its own mesh (a traction
+    callback takes (x, y, t), at the step's time). The inertia, a volume term, stays with ``tags``."""
     if isinstance(tags, str):
         tags = (tags,)
     rho = _positive(mass_density, "mass_density")
@@ -879,6 +951,9 @@ def fluid_boundary_force_history(result, tags, *, mass_density, dynamic_viscosit
     base = result.mesh
     on = _tag_dofs(base, result.edges, tags)
     edges = np.asarray(result.edges)
+    shared = prescribed_velocity is not None or traction is not None
+    if shared:
+        walls, loads = _boundary_conditions(base, tags, prescribed_velocity, traction)
     out = np.zeros((len(t) - 1, 2))
     for k in range(1, len(t)):
         if positions is None:
@@ -891,6 +966,9 @@ def fluid_boundary_force_history(result, tags, *, mass_density, dynamic_viscosit
         rate = (U[k] - U[k - 1]) / dt if k == 1 else (1.5 * U[k] - 2.0 * U[k - 1] + 0.5 * U[k - 2]) / dt
         R, _cells = _fluid_element_residual(mesh, U[k], np.asarray(result.pressure[k - 1]), edges, rho, mu,
                                             on.astype(float), advecting=adv, rate=rate)
+        if shared:
+            R = R - _shares(mesh, U[k], np.asarray(result.pressure[k - 1]), edges, mu, on, walls, loads,
+                            float(t[k]))
         out[k - 1] = -R[on].sum(axis=0)
     return out
 

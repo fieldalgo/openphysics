@@ -338,9 +338,6 @@ def pytest_addoption(parser):
     group.addoption("--changed-files", default=None, metavar="PATH",
                     help="with --fast, written --changed-files=PATH: a file naming changed files, "
                          "one per line; their tests all run")
-    group.addoption("--stop-after", type=float, default=None, metavar="SECONDS",
-                    help="start no test later than this many seconds after the first; the end of the run says how many "
-                         "were left out. Only for a job that runs tests again which other parts run in full")
 
 
 def _configure_cad_worker(config, choice):
@@ -365,36 +362,8 @@ def _left_to_other_parts(config, name):
     return choice is not None and (name in listed) != (choice == "only")
 
 
-def _first(hook):
-    import pytest
-    return pytest.hookimpl(tryfirst=True)(hook)
-
-
-class StopAfter:
-    """--stop-after: leave out the tests whose turn comes when the time is up."""
-
-    def __init__(self, seconds, clock=time.monotonic):
-        self.seconds, self.clock, self.start, self.left = seconds, clock, None, []
-
-    @_first
-    def pytest_runtest_protocol(self, item):
-        self.start = self.clock() if self.start is None else self.start
-        if self.clock() - self.start < self.seconds:
-            return None
-        self.left.append(item.nodeid)
-        return True                                  # said to be done: pytest neither runs nor reports it
-
-    def pytest_terminal_summary(self, terminalreporter):
-        if self.left:
-            files = sorted({test.partition("::")[0] for test in self.left})
-            terminalreporter.write_line(f"stopped after {self.seconds:g} s: {len(self.left)} tests of {len(files)} files "
-                                        f"were not run here ({', '.join(files)})")
-
-
 def pytest_configure(config):
     import pytest
-    if config.getoption("--stop-after") is not None:
-        config.pluginmanager.register(StopAfter(config.getoption("--stop-after")), "openphysics-stop-after")
     text, fast = config.getoption("--shard"), config.getoption("--fast")
     changed = config.getoption("--changed-files")
     if changed is not None and not fast:
@@ -453,9 +422,13 @@ def _make_plan(config, files):
 
 
 def _unit(config, test):
+    return unit_of(test, config._openphysics_split)
+
+
+def unit_of(test, split):
     """The unit of a test: a file, or for a split file the listed test itself, its group or the rest."""
     file = test.split("::")[0]
-    tests, groups, rest = config._openphysics_split.get(file, ({}, [], 1))
+    tests, groups, rest = split.get(file, ({}, [], 1))
     if test in tests:
         return tests[test]
     for number, group in enumerate(groups):
@@ -1099,6 +1072,49 @@ def set_fast_times(run_dirs, slow_tests=SLOW_TESTS, durations=DURATIONS, root=Pa
         if kept.get(file) != value:
             changed[file] = kept.get(file), value
             kept[file] = value
+    table["seconds"] = dict(sorted(table["seconds"].items()))
+    if piece:
+        add_to_piece(piece, "slow_tests", read_table(slow_tests), data)
+        add_to_piece(piece, "durations", read_table(durations), table)
+    else:
+        write_table(slow_tests, data)
+        write_table(durations, table)
+    return changed
+
+
+def set_main_times(run_dirs, slow_tests=SLOW_TESTS, durations=DURATIONS, root=Path("."), piece=None):
+    """Correct what only full runs of main measure: the times of the listed tests and of the whole files that hold one.
+    Return {name: (old, new)}.
+
+    The same test takes up to 1.24 times its mean on a slow runner and 0.76 times on a fast one, so a value stays unless
+    it is missing or off by more than MARGIN. The times of the unlisted tests stay too: there the listed ones pay for
+    the work they share."""
+    data, table = read_table(slow_tests), read_table(durations)
+    times = {}
+    for run_dir in run_dirs:
+        for xml_path in sorted(Path(run_dir).rglob("*.xml")):
+            for case in ET.parse(xml_path).getroot().iter("testcase"):
+                file = _case_file(case.get("classname", ""), root)
+                if file is not None:
+                    classes = case.get("classname").split(".")[len(Path(file).parts):]
+                    name = "::".join([file, *classes, case.get("name")])
+                    times.setdefault(name, []).append(float(case.get("time", 0) or 0))
+    ran = data["tests"].keys() & times.keys()
+    if 2 * len(ran) < len(data["tests"]):
+        raise SystemExit(f"{len(ran)} of {len(data['tests'])} listed tests ran: these are no full runs of main")
+    mean, whole, changed = {name: statistics.fmean(values) for name, values in times.items()}, {}, {}
+    for name, value in mean.items():
+        whole[name.split("::")[0]] = whole.get(name.split("::")[0], 0.0) + value
+    for kept, new in ((data["tests"], {name: mean[name] for name in ran}),
+                      (table["seconds"], {file: whole[file] for file in data["other_tests_seconds"] if file in whole})):
+        for name, value in sorted(new.items()):
+            old, value = kept.get(name), round(value, 1)
+            # below ten seconds a difference moves no part, and a listed test keeps a time that says why it is listed
+            if old is None or max(old, value) >= 10 and not old / MARGIN <= value <= old * MARGIN:
+                if kept is data["tests"] and value < data["limit_seconds"] and name not in data["listed_below_the_limit"]:
+                    continue
+                changed[name] = old, value
+                kept[name] = value
     table["seconds"] = dict(sorted(table["seconds"].items()))
     if piece:
         add_to_piece(piece, "slow_tests", read_table(slow_tests), data)

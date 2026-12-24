@@ -45,6 +45,7 @@ spin.current_density              # (T, 3) A/m^2, 사면체의 sigma (E + v x B)
 | `materials.<m>.relative_permeability` | 실수, > 0; 없으면 1 |
 | `study` | 없음, 또는 `{"type": "single"}`: 정상 상태 풀이 한 번 |
 | `mesh.element_size` | 필수. 구 경로와 `layers` 경로는 구성 요소 전체에 크기 하나를 받습니다 |
+| `mesh.cylinder_rings` | `"staggered"`(기본값, 이름으로 써도 받음) 또는 `"aligned"`. z축 원통에 적용됩니다. `"aligned"`이면 원통 옆면을 meshloom의 `aligned_rings`로 표본화해, 옆면의 모든 삼각형이 축에 평행합니다. 그래서 관이나 막대가 축 방향으로 병진할 수 있습니다. 옆면 가까이의 사면체는 모양이 덜 좋습니다([meshloom](../meshloom/overview.md)): meshloom이 가장 작은 이면각이 15°보다 작은 사면체를 남기면 실행에 그 개수와 함께 이 키에 `W-MESH-SLIVERS`가 붙고(반지름 30 mm 막대, 셀 7 mm: 72,823개 중 8개), 요약의 `mesh`가 `slivers`를 줍니다. 문서 대신 켜지는 일은 없습니다: 운동을 더해도 메시는 바뀌지 않습니다. 원통이 없는 구성 요소에서는 거부됩니다 |
 
 `coils`와 `applied_flux_density` 중 하나만 주세요. 엔진은 힘·토크·손실을 여기마다, 각각 자기 장의 이차식으로 돌려주므로
 두 여기의 값은 더해지지 않습니다.
@@ -76,6 +77,10 @@ spin.current_density              # (T, 3) A/m^2, 사면체의 sigma (E + v x B)
 - **이동하는 몸**은 v 방향 단면이 일정한 채 도메인 경계를 지나갑니다. 자속 벽으로 도메인을 나가면 면 개수와 함께
   `W-MOVING-FLUX-WALL-EXIT`가 붙습니다: 그 면은 자연 조건으로 두세요. `applied_flux_density`가 있으면 자연 출구 면은
   장에 수직이어야 합니다(아니면 위처럼 거부). 벽을 두고 경고와 함께 결과를 읽거나, 코일로 장을 거세요.
+- **축 방향으로 이동하는 원통.** 기본 고리에서는 원통 옆면의 삼각형이 축에 대해 기울어(잰 옆면에서
+  |v̂ · n|이 0.02~0.06), 엔진이 운동을 거부합니다.
+  - 거부가 가리키는 면이 원통 옆면 위에 있으면, 거부 메시지가 그 원통과 `mesh.cylinder_rings: "aligned"`를 알려 줍니다.
+  - z 방향으로 이동하는 구리관(r 30–40 mm, 셀 10 mm)은 기본값에서 거부되고, 이 키를 쓰면 받아들여집니다.
 - 표피층이 두 셀보다 적으면 `mesh.element_size`에 `W-MOVING-SKIN-CELLS`, 받은 Péclet 수가 1을 넘으면 `accept_peclet`에
   `W-MOVING-PECLET`이 붙습니다.
 - 절점을 공유하지 않고 다른 경계면 위에 놓인 경계면(공통 면에 몸마다 제 절점을 둔 메시로, 엔진은 n × H = 0인 틈으로

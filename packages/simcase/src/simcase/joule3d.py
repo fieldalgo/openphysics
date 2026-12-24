@@ -275,13 +275,14 @@ def validate_joule3d(doc) -> None:
     potentials = set(p.get("prescribed_electric_potential") or {})
     thermal = set().union(*(set(p.get(g) or {}) for g in ("prescribed_temperature", "inward_heat_flux",
                                                           "convection")))
+    electric, heat = (dict(t3.open_tags(plan, comp, given, path)) for given in (potentials, thermal))
     for tag in sorted(plan.tags):
-        for group, given, words in (
-                ("prescribed_electric_potential", potentials, "has no fixed potential: it is electrically insulating"),
-                ("prescribed_temperature", thermal, "has no heat condition: it is thermally insulated")):
-            if tag in given:
+        for group, unheld, words in (
+                ("prescribed_electric_potential", electric, "has no fixed potential: it is electrically insulating"),
+                ("prescribed_temperature", heat, "has no heat condition: it is thermally insulated")):
+            if tag not in unheld:
                 continue
-            found = Diagnostic("I-DEFAULT-BOUNDARY", f"{path}.{group}.{tag}", f"boundary {tag} {words}")
+            found = Diagnostic("I-DEFAULT-BOUNDARY", f"{path}.{group}.{tag}", f"{unheld[tag]} {words}")
             if not any(d.code == found.code and d.path == found.path for d in doc.diagnostics):
                 doc.diagnostics.append(found)
     if kind == PHYSICS and doc.si["study"] != {"type": "single"}:
@@ -1162,10 +1163,10 @@ class _Rows:
         self.shape, self.rows = tuple(shape), rows
 
 
-def _write_npz(f, items, extra):
+def _write_npz(f, items, extra, infinite=()):
     """``np.savez_compressed(f, **arrays, **extra)`` one array at a time: each ``(name, array)`` of ``items``
     is checked finite and written as ``name.npy`` into the deflated archive; a :class:`_Rows` value is
-    written row by row. The archive reads back with ``np.load`` as ``savez_compressed``'s does."""
+    written row by row. The arrays named in ``infinite`` may hold infinities, never NaN. The archive reads back with ``np.load`` as ``savez_compressed``'s does."""
     import itertools
     import zipfile
     fmt = np.lib.format
@@ -1182,7 +1183,7 @@ def _write_npz(f, items, extra):
                         entry.write(row.tobytes())
                     continue
                 a = np.asanyarray(value)
-                if a.dtype.kind in "iuf" and not np.isfinite(a).all():
+                if a.dtype.kind in "iuf" and (np.isnan(a).any() if key in infinite else not np.isfinite(a).all()):
                     raise ValueError(f"Joule raw array {key} must be finite")
                 fmt.write_array(entry, a, allow_pickle=False)
 

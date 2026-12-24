@@ -393,7 +393,7 @@ from galerkin.mesh3d import box_mesh
 
 # a 0.5 m duct, driven at x = 0 by a 0.5 ms sin^2 velocity pulse of 1 mm/s peak, anechoic at x = 0.5 m
 mesh = QuadraticMesh3D.from_mesh(box_mesh(0.5, 0.025, 0.025, 20, 1, 1))
-time = np.linspace(0.0, 2e-3, 113)                 # c dt = 0.245 element lengths
+time = np.linspace(0.0, 2e-3, 141)                 # c dt = 0.196 element lengths
 pulse = lambda t: 1e-3 * np.sin(np.pi * t / 5e-4) ** 2 if t <= 5e-4 else 0.0
 result = solve_acoustic_transient_3d(mesh, mass_density=1.2, speed_of_sound=343.0, time=time,
                                      outward_normal_velocity={"x0": pulse},
@@ -595,6 +595,28 @@ The R3 runs used OpenBLAS one thread on Linux.
   assembly instead (above).
 - The PML is a Cartesian box with a quadratic σ profile; the modes solver takes no PML.
   Layer tetrahedra are integrated with a degree-5 rule, not exactly.
+- **The time step delays the waves, and the delay grows with the time they stay in the domain.** A wave of angular frequency ω is late by the phase
+  ω T (ω dt)²/12 after a time T; the pressure is wrong by about that part of its size. The scheme is stable at any step, so nothing fails
+  visibly. The first mode of a rigid 1 m duct is wrong by 0.32 of its amplitude after 10 periods at 25 steps per period, 0.37 after 3 periods at 12, and
+  0.06 after 10 periods at 60. For N steps per period and M periods the part is about 21 M/N²: a short record can do with 20 steps per
+  period, a long one in a closed room cannot. A sin² pulse eight elements long is off by 0.39, 0.12 and 0.03 of its largest value after one round
+  trip at `h/(2c)`, `h/(4c)` and `h/(8c)`; for one half as long `h/(8c)` still leaves 0.11.
+- **The cells do the opposite: they advance the waves.** In 1D linear cells of length h lead by (kh)²/24 per radian travelled, quadratic ones by
+  (kh)⁴/1440. The two errors partly cancel, so **refining only the time step can make the result worse**. Linear tetrahedra with 8 cells per
+  wavelength over 10 wavelengths are wrong by 0.53 of the amplitude at 15 steps per period and by 1.32 at 100. Refine both, or use
+  `QuadraticMesh3D`: with 8 quadratic cells per wavelength and 100 steps the same wave is wrong by 0.015.
+- `AcousticDispersionWarning` states both parts when either reaches 0.1, says which dominates, and names the step and the cell length that
+  leave about 0.05 each, once per solve; the result is not changed. They are averaged over the spectrum of the computed
+  pressure, for the length of the record or, with absorbing faces, the mean time until they have taken the energy. Unconnected
+  parts of the mesh, and with absorbing faces up to ten parts of the record, are judged separately, each by its share of the largest pressure. The part of the
+  cells is computed along the directions in which the waves of the result travel. Compared with exact solutions the part of the step was within 25 %
+  for standing waves; that of the cells was up to 30 % too high for modes of a box, and up to twice for quadratic cells in a thin duct or on a Gmsh mesh.
+  The local error of the field between the nodes is not in it: modes with 4 to 5 quadratic cells per wavelength were off by 0.11 to 0.15 at single nodes with a drift below 0.1,
+  and the mode (2,2,2) of a cube with 3.5 cells per wavelength by 0.37 (0.12 in the root mean square), all silent.
+- **It can warn where nothing is wrong:** a field that does not travel, such as a duct driven below its cut-on frequency, is taken for a wave.
+  At 40 steps per period over 20 periods it stated 0.26 where the error of the time step was below 0.005.
+- **The error of a source switched on abruptly is not in it either:** a tone started at full strength in an absorbing duct is wrong by 0.18 at 24 steps per period
+  and 0.11 at 48, without a warning. Raise such a source over a few periods, or compare two time steps.
 - No flow; viscous and thermal losses only through the narrow-duct equivalent fluid above; no structural
   coupling. The time domain (above) has rigid, velocity and first-order absorbing faces only: no PML, narrow
   regions or prescribed pressure.

@@ -121,6 +121,30 @@ It also has `contact`, one `ContactSurface3DResult` per pair, and:
 - The weighted gaps are enforced at the multiplier nodes, so between nodes the
   pointwise gap can be slightly negative. A mesh whose slave triangles are larger
   than the contact patch resolves it with one or a few nodes.
+- **A contact patch smaller than the slave triangles can be missed altogether**, and the force is then exactly 0. A rigid sphere of
+  R = 50 mm pressed 5 µm into a 4 mm block off a node gives 0 N at an element size of 2 mm, against 3.66 N of Hertz. A pair without an
+  active node whose surfaces overlap between the nodes is therefore checked:
+  - `MissedContactError` (a ValueError) when the load made the overlap: it is at least half of the approach there, and the approach at least half of it
+    (and it is deeper than the facets of a hollow surface, below).
+  - `MissedContactWarning` otherwise, with the overlap and the approach: an overlap drawn into the geometry, or one small against the approach.
+  - With friction a pair is refused only when no load step finds contact; otherwise the warning names the steps.
+
+  Refine **both** surfaces until several slave nodes lie inside the patch. - **The facets of a hollow surface can be deeper than a clearance.** A facet of length h cuts about h²/8R into a hole of radius R. A shaft of
+  R = 10 mm in a hole with 20 µm clearance, shifted by 10 µm, does not touch, but overlaps the facets of a hole of 53 edges. An overlap no deeper than these facets is
+  never refused: a warning names their depth and says that a force of 0 may be right. Refining only the shaft then presses it against the chords: 794, 17,441
+  and 23,896 N at 96, 192 and 384 edges. `CoarseContactWarning` says that the whole force may be the mesh's error when the overlap without contact
+  is no deeper than the facets. Refine both surfaces, to facets well below the clearance. With as many facets on both, node on node, the warning can come although the force is right (4 % off for a pin with 24 facets).
+- **Part of a contact can be missed too**, for example a second bump of the same rigid surface that comes down between the nodes. A `MissedContactWarning` says so when the
+  surfaces of a pair with a force still overlap by at least a third of the largest overlap that the pair would have without contact. On cylinders and
+  spheres of R = 50 mm the forces with more left than that were from 78 % too low to 30 % too high; resolved contact left less than 5 %. A second bump
+  that comes in less than a third as deep as the first is not reported.
+- **Surfaces that do not face each other never touch.** A pair whose slave surface nowhere faces the master along its normal, because a rigid surface is wound the
+  wrong way round or lies beside the body, gives a force of 0 and a `MissedContactWarning`.
+- **A patch of one or a few nodes carries a force that can be far off either way.** The same sphere at 1 mm gave 0.45 and 0.89 N on a box mesh, by the facets of the sphere,
+  and 4.61 N on a Gmsh mesh. A `CoarseContactWarning` says so, unless one of the warnings above has, when the patch is fewer than 3 slave nodes across: none of its nodes has only
+  active neighbours on the slave surface (a symmetry plane is no edge of the patch, and gaps of one node are bridged), and such patches carry more than half of the force.
+  On a quarter model of the sphere, element size over contact radius 1, 0.5, 0.33 and 0.25 gave 1.53, 1.33, 1.21 and 1.19 of the Hertz force; the first two are
+  reported. Flat contact in which every slave node is active is never reported. No warning does not mean a converged force: compare two meshes.
 - With `linear_solver="direct"` the memory of the factorization grows fast in 3D:
   about 1.8 GB for 45,000 free unknowns on the machine of the validation below.
 - **The peak contact pressure converges slowly** (post hoc measurement, not a

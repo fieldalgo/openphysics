@@ -24,6 +24,7 @@ SI units, keyword-only registry names. JAX or PyTorch values raise TypeError.
 from __future__ import annotations
 
 import copy
+import warnings
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from types import MappingProxyType
@@ -36,6 +37,7 @@ from scipy.sparse.csgraph import connected_components
 from .core.checks import contains_live
 from . import _laminate_common
 from ._public import ResultSurface, refuse_text
+from .large_deflection import NEGLIGIBLE, amplitude
 from .laminated_plate import IsotropicPly, OrthotropicPly
 from .mesh import ShellMesh
 from ._plate_common import MID_RULE, SEVEN_RULE, PlateGeometry, bending_operator, refine, shear_operator
@@ -125,11 +127,15 @@ class ShellResult(ResultSurface):
     ``support_force`` (N) and ``support_moment`` (N m, about the origin) {tag or held vertex: (3,)} are what each support
     exerts on the shell in total, its edge midpoints included, so with the loads they balance; ``reaction_force`` leaves
     the midpoints out and does not. A component that several entries fix at a point counts at the first: held, then
-    prescribed, then held_vertices."""
+    prescribed, then held_vertices.
+
+    ``large_deflection_ratio`` estimates the deflection of large-deformation theory over this one
+    (galerkin.large_deflection), None with a prescribed displacement or a temperature load."""
     UNITS = MappingProxyType({"displacement": "m", "rotation": "rad", "membrane_force_per_width": "N/m",
                               "moment_per_width": "N", "shear_force_per_width": "N/m", "applied_force": "N",
                               "reaction_force": "N", "strain_energy": "J", "strain": "1", "curvature": "1/m",
-                              "support_force": "N", "support_moment": "N m"})
+                              "support_force": "N", "support_moment": "N m",
+                              "large_deflection_ratio": "1"})
     BASIS = "3d"
     PER_DEPTH_KIND = "forces"
 
@@ -147,6 +153,7 @@ class ShellResult(ResultSurface):
     curvature: np.ndarray | None = None
     support_force: Mapping | None = None
     support_moment: Mapping | None = None
+    large_deflection_ratio: float | None = None
 
 
 def _positive(value, name):
@@ -254,9 +261,48 @@ def _orientation_check(geo):
         raise ValueError("the mesh's triangles are not consistently oriented; a pressure needs one normal side")
 
 
+def _single_components(tag, entry, points):
+    """[(component index, (n,) values)] of a prescribed entry {component: number or callable(points) -> (n,)}."""
+    if not entry:
+        raise ValueError(f"prescribed[{tag!r}] is empty: name at least one of {COMPONENTS}")
+    out = []
+    for c, value in entry.items():
+        if c not in COMPONENTS:
+            raise ValueError(f"prescribed[{tag!r}]: unknown component {c!r}; use {COMPONENTS}")
+        if callable(value):
+            v = np.asarray(value(points), dtype=float)
+            if v.shape != (len(points),):
+                raise ValueError(f"prescribed[{tag!r}][{c!r}] must return shape (n,) for n points, not {v.shape}")
+        else:
+            if isinstance(value, (bool, np.bool_)) or np.ndim(value) != 0:
+                raise ValueError(f"prescribed[{tag!r}][{c!r}] must be a number or a function of the points")
+            v = np.full(len(points), float(value))
+        if not np.all(np.isfinite(v)):
+            raise ValueError(f"prescribed[{tag!r}][{c!r}] has non-finite values")
+        out.append((COMPONENTS.index(c), v))
+    return out
+
+
+def _largest_prescribed(prescribed, nodes_of, points):
+    """The largest size of the values that ``prescribed`` gives each of the six components anywhere; entries that are not
+    valid count as 0 and are refused where they are used."""
+    out = np.zeros(6)
+    for tag, entry in (prescribed or {}).items():
+        at = points[np.array(nodes_of(tag, "prescribed"))]
+        if isinstance(entry, Mapping):
+            for c, v in _single_components(tag, entry, at):
+                out[c] = max(out[c], np.abs(v).max())
+        elif isinstance(entry, tuple) and len(entry) == 2 and all(callable(f) for f in entry):
+            for first, f in zip((0, 3), entry):
+                v = np.asarray(f(at), dtype=float)
+                if v.shape == (len(at), 3) and np.all(np.isfinite(v)):
+                    out[first:first + 3] = np.maximum(out[first:first + 3], np.abs(v).max(axis=0))
+    return out
+
+
 def constraint_rows(mesh, geo, held, prescribed, held_vertices):
-    """Rows (dof list, coefficient list, value) of the midpoint ties, {fixed unknown: value} and {fixed unknown: the tag or
-    held vertex that fixed it first}."""
+    """Rows (dof list, coefficient list, value) of the midpoint ties, {fixed unknown: value} and
+    {fixed unknown: the tag or vertex that fixed it first}."""
     nn = len(geo.nodes3)
     rows = []
     p2 = geo.p2_points()
@@ -283,7 +329,28 @@ def constraint_rows(mesh, geo, held, prescribed, held_vertices):
     for name, value in (("held", held), ("prescribed", prescribed), ("held_vertices", held_vertices)):
         if value is not None and not isinstance(value, Mapping):
             raise ValueError(f"{name} must be a mapping, such as held={{'left': 'clamped'}}, not {type(value).__name__}")
-    fixed, owner = {}, {}                        # global dof -> value, first tag or vertex
+    fixed, owner, last, told = {}, {}, {}, set()       # global dof -> value, first entry, last entry; pairs warned of
+    largest = _largest_prescribed(prescribed, nodes_of, p2)     # values this much smaller are rounding, as sin(pi) for 0
+
+    def fix(entry, single, node, c, value):
+        """Entry ``entry`` = (argument, key) gives component ``c`` of a point a value; ``single``: named one by one."""
+        dof, value = 6 * node + c, float(value)
+        before = fixed.get(dof)
+        if before is not None and abs(value - before) > 1e-12 * max(abs(value), abs(before), largest[c]):
+            other, other_single = last[dof]
+            names = [f"{name}[{key!r}]" for name, key in (other, entry)]
+            place = ", ".join(f"{v:.6g}" for v in p2[node])
+            text = (f"{names[0]} and {names[1]} give {COMPONENTS[c]} different values, {before:.6g} and {value:.6g}, at "
+                    f"their common point ({place})")
+            if single or other_single:
+                raise ValueError(text + "; give that point one value")
+            if (other, entry, c) not in told:
+                told.add((other, entry, c))
+                warnings.warn(text + "; the second one is used there", UserWarning, stacklevel=2)
+        fixed[dof] = value
+        owner.setdefault(dof, entry[1])
+        last[dof] = (entry, single)
+
     for tag, comps in (held or {}).items():
         comps = COMPONENTS if comps == "clamped" else ((comps,) if isinstance(comps, str) else tuple(comps))
         for c in comps:
@@ -291,11 +358,17 @@ def constraint_rows(mesh, geo, held, prescribed, held_vertices):
                 raise ValueError(f"held[{tag!r}]: unknown component {c!r}; use {COMPONENTS} or 'clamped'")
         for node in nodes_of(tag, "held"):
             for c in comps:
-                fixed[6 * node + COMPONENTS.index(c)] = 0.0
-                owner.setdefault(6 * node + COMPONENTS.index(c), tag)
+                fix(("held", tag), False, node, COMPONENTS.index(c), 0.0)
     for tag, pair in (prescribed or {}).items():
+        if isinstance(pair, Mapping):
+            nodes = np.array(nodes_of(tag, "prescribed"))
+            for c, values in _single_components(tag, pair, p2[nodes]):
+                for node, value in zip(nodes, values):
+                    fix(("prescribed", tag), True, int(node), c, value)
+            continue
         if not (isinstance(pair, tuple) and len(pair) == 2 and all(callable(f) for f in pair)):
-            raise ValueError(f"prescribed[{tag!r}] must be (displacement, rotation) callables")
+            raise ValueError(f"prescribed[{tag!r}] must be (displacement, rotation) callables, or a mapping such as "
+                             "{'ux': 1e-3} that leaves the other components free")
         nodes = np.array(nodes_of(tag, "prescribed"))
         uv = np.asarray(pair[0](p2[nodes]), dtype=float)
         tv = np.asarray(pair[1](p2[nodes]), dtype=float)
@@ -305,10 +378,8 @@ def constraint_rows(mesh, geo, held, prescribed, held_vertices):
             raise ValueError(f"prescribed[{tag!r}] returned non-finite values")
         for node, u, th in zip(nodes, uv, tv):
             for c in range(3):
-                fixed[6 * node + c] = u[c]
-                fixed[6 * node + 3 + c] = th[c]
-                owner.setdefault(6 * node + c, tag)
-                owner.setdefault(6 * node + 3 + c, tag)
+                fix(("prescribed", tag), False, int(node), c, u[c])
+                fix(("prescribed", tag), False, int(node), 3 + c, th[c])
     for v, comps in (held_vertices or {}).items():
         if not (isinstance(v, (int, np.integer)) and not isinstance(v, bool) and 0 <= v < nn):
             raise ValueError(f"held_vertices: {v!r} is not a vertex index of the mesh")
@@ -316,8 +387,7 @@ def constraint_rows(mesh, geo, held, prescribed, held_vertices):
         for c in comps:
             if c not in COMPONENTS:
                 raise ValueError(f"held_vertices[{v}]: unknown component {c!r}")
-            fixed[6 * int(v) + COMPONENTS.index(c)] = 0.0
-            owner.setdefault(6 * int(v) + COMPONENTS.index(c), int(v))
+            fix(("held_vertices", int(v)), False, int(v), COMPONENTS.index(c), 0.0)
     return rows, fixed, owner
 
 
@@ -335,6 +405,58 @@ def _rigid_modes(geo):
     return r
 
 
+def _free_motions(cmat, points):
+    """In words, the rigid motions of a part that its fixed components ``cmat`` (rows, 6) leave free."""
+    middle = points.mean(axis=0)
+    size = max(float(np.linalg.norm(points - middle, axis=1).max()), 1e-300)
+    # unknowns: the motion of the middle and the rotation times the part's size, so that all have one unit
+    shift = np.eye(6)
+    for k in range(3):
+        shift[:3, 3 + k] = np.cross(middle, np.eye(3)[k]) / size
+    shift[3:, 3:] /= size
+    scaled = cmat @ shift if len(cmat) else np.zeros((1, 6))
+    norms = np.linalg.norm(scaled, axis=1)
+    scaled = scaled / np.where(norms > 0, norms, 1.0)[:, None]
+    values, basis = np.linalg.svd(scaled, full_matrices=True)[1:]
+    free = basis[int((values > 1e-9).sum()):]                         # (k, 6) rows
+    _, turning, mix = np.linalg.svd(free[:, 3:])
+    rank = int((turning > 1e-9).sum())
+    rotated = np.linalg.svd(free[:, 3:].T, full_matrices=True)[2] @ free
+    turns, moves = rotated[:rank], rotated[rank:, :3]
+
+    def direction(v):
+        v = v / np.linalg.norm(v)
+        axis = int(np.argmax(np.abs(v)))
+        if abs(v[axis]) > 1.0 - 1e-9:
+            return "xyz"[axis]
+        v = v * np.sign(v[axis])
+        return "(" + ", ".join(f"{c:.3g}" for c in v) + ")"
+
+    def aligned(rows):
+        """The same space by vectors along the axes where it contains them."""
+        space = np.linalg.svd(rows, full_matrices=False)[2]
+        inside = [e for e in np.eye(3) if np.linalg.norm(space @ e) > 1.0 - 1e-9]
+        rest = space - (space @ np.array(inside).T @ np.array(inside) if inside else 0.0)
+        left = np.linalg.svd(rest)[2][:len(space) - len(inside)]
+        return np.array([*inside, *left])
+
+    said = []
+    if len(moves):
+        moves = aligned(moves)
+        said += [f"it can move along {direction(v)}" for v in moves]
+    if rank:
+        axes = aligned(turns[:, 3:])
+        weights = axes @ np.linalg.pinv(turns[:, 3:])
+        for w, v in zip(axes, weights @ turns[:, :3]):
+            if len(moves):
+                v = v - moves.T @ (moves @ v)
+            at = middle + size * np.cross(w, v)
+            at[np.abs(at) < 1e-9 * (size + np.abs(middle).max())] = 0.0
+            text = f"it can turn about the axis along {direction(w)} through ({', '.join(f'{c + 0.0:.3g}' for c in at)})"
+            said.append(text + (" while it moves along it" if abs(w @ v) > 1e-9 else ""))
+    return "; ".join(said)
+
+
 def check_rigid(geo, fixed):
     """ValueError when the held components leave a rigid motion of some connected part free."""
     nn = len(geo.nodes3)
@@ -349,24 +471,27 @@ def check_rigid(geo, fixed):
         cmat = modes[mine]
         if cmat.size == 0 or np.linalg.matrix_rank(cmat, tol=1e-9 * max(np.max(np.abs(cmat)), 1e-300)) < 6:
             first = int(np.flatnonzero(label == comp)[0])
-            raise ValueError(f"supports leave a rigid motion of the shell free (the part containing node {first}): "
+            motions = _free_motions(cmat, geo.nodes3[label == comp])
+            raise ValueError(f"supports leave a rigid motion of the shell free (the part containing node {first}"
+                             + (f": {motions}" if motions else "") + "): "
                              "hold displacement and rotation components on enough edges or vertices")
 
 
-_QUANTITIES = ("youngs_modulus", "poisson_ratio", "thickness", "shear_correction_factor", "gauge_pressure",
-               "traction", "force", "prescribed")
+def _through_inclined_edge(pull, normal, held):
+    """(9,) what a midpoint hands on (its own three components, then those of its two vertices) where a support holds a part
+    of the edge's normal. ``pull``: the force that holds the facets there.
 
-
-def stiffness_matrix(mesh, *, youngs_modulus, poisson_ratio, thickness, shear_correction_factor=5.0 / 6.0):
-    """The unconstrained stiffness (6 unknowns per P2 node: u, theta) and the geometry; not in ``__all__``."""
-    geo = ShellGeometry(mesh)
-    ke, *_ = element_stiffness(geo, _positive(youngs_modulus, "youngs_modulus"), float(poisson_ratio),
-                                _positive(thickness, "thickness"), _positive(shear_correction_factor,
-                                                                              "shear_correction_factor"))
-    gd = (6 * geo.p2[:, :, None] + np.arange(6)).reshape(len(geo.tri), 36)
-    rows = np.repeat(gd, 36, axis=1).ravel()
-    cols = np.tile(gd, (1, 36)).ravel()
-    return sp.csr_matrix((ke.ravel(), (rows, cols)), shape=(6 * geo.n_p2, 6 * geo.n_p2)), geo
+    The hold and the tie then lock a shift within the edge's plane by two forces far larger than ``pull`` that nearly cancel.
+    At a corner half of the tie's force would count for the neighbouring side. So the support takes of ``pull`` only the held
+    components of its part along the locked shift, and the vertices take the rest in halves: all of it stays with the support
+    where the shift lies along the held components, and nothing where it lies across them."""
+    first = np.cross(normal, np.eye(3)[np.argmin(np.abs(normal))])
+    first /= np.linalg.norm(first)
+    plane = np.stack([first, np.cross(normal, first)], axis=1)
+    _, size, right = np.linalg.svd(plane[held], full_matrices=True)
+    locked = (plane @ right.T)[:, :int((size > 1e-9).sum())]
+    rest = pull - np.where(held, locked @ (locked.T @ pull), 0.0)
+    return np.concatenate([-rest, 0.5 * rest, 0.5 * rest])
 
 
 def _support_reactions(geo, owner, support):
@@ -386,12 +511,29 @@ def _support_reactions(geo, owner, support):
     return force, moment
 
 
+_QUANTITIES = ("youngs_modulus", "poisson_ratio", "thickness", "shear_correction_factor", "gauge_pressure",
+               "traction", "force", "prescribed")
+
+
+def stiffness_matrix(mesh, *, youngs_modulus, poisson_ratio, thickness, shear_correction_factor=5.0 / 6.0):
+    """The unconstrained stiffness (6 unknowns per P2 node: u, theta) and the geometry; not in ``__all__``."""
+    geo = ShellGeometry(mesh)
+    ke, *_ = element_stiffness(geo, _positive(youngs_modulus, "youngs_modulus"), float(poisson_ratio),
+                                _positive(thickness, "thickness"), _positive(shear_correction_factor,
+                                                                              "shear_correction_factor"))
+    gd = (6 * geo.p2[:, :, None] + np.arange(6)).reshape(len(geo.tri), 36)
+    rows = np.repeat(gd, 36, axis=1).ravel()
+    cols = np.tile(gd, (1, 36)).ravel()
+    return sp.csr_matrix((ke.ravel(), (rows, cols)), shape=(6 * geo.n_p2, 6 * geo.n_p2)), geo
+
+
 def solve_loaded(mesh, geo, ke, extra_load, gauge_pressure, traction, force, held, prescribed, held_vertices,
-           second_load=None):
+           second_load=None, estimate=None):
     """Assemble ke (T, 36, 36), the loads and the constraints, and solve: x (6 (N + E),), the stiffness, the
     vertex forces (N, 3), the reactions (N, 3), the element dof map and what each support exerts
     (_support_reactions). With ``second_load`` the last value is instead the x of that load alone, prescribed values at
-    zero, from the same factorization."""
+    zero, from the same factorization. ``estimate(x, stiffness, relax)`` is
+    called with the solution and with ``relax(load)``, the unrefined x of another load from the same factorization."""
     if gauge_pressure is not None:
         _orientation_check(geo)
     nn, ntri, npts = len(geo.nodes3), len(geo.tri), geo.n_p2
@@ -447,6 +589,12 @@ def solve_loaded(mesh, geo, ke, extra_load, gauge_pressure, traction, force, hel
     x[free] = sol[:len(free)]
     if not np.all(np.isfinite(x)):
         raise ValueError("the shell solve produced non-finite values")
+    if estimate is not None:
+        def relax(another):
+            out = np.zeros(ndof)
+            out[free] = lu(np.concatenate([another[free], np.zeros(len(t_rhs))]))[:len(free)]
+            return out
+        estimate(x, stiffness, relax)
     residual = stiffness @ x - load
     reaction = np.zeros((nn, 3))
     for c in range(3):
@@ -456,13 +604,60 @@ def solve_loaded(mesh, geo, ke, extra_load, gauge_pressure, traction, force, hel
         # a support also takes what the kept midpoint ties pass on to its points
         passed = np.zeros(ndof)
         for multiplier, (dofs, coef) in zip(sol[len(free):], kept):
-            passed[dofs] += multiplier * coef
+            if np.any(is_held[dofs[:3]] & (np.abs(coef[:3]) > 1e-12)):
+                passed[dofs] += _through_inclined_edge(residual[dofs[:3]], coef[:3], is_held[dofs[:3]])
+            else:
+                passed[dofs] += multiplier * coef
         return x, stiffness, fv, reaction, gd, _support_reactions(geo, owner, residual + passed)
     x2 = np.zeros(ndof)
     x2[free] = refine(lu, big, np.concatenate([second_load[free], np.zeros(len(t_rhs))]))[:len(free)]
     if not np.all(np.isfinite(x2)):
         raise ValueError("the shell solve produced non-finite values")
     return x, stiffness, fv, reaction, gd, x2
+
+
+class _Stretching:
+    """The estimate of ``galerkin.large_deflection`` for a shell: ``solve_loaded`` calls it, and ``ratio`` holds it. The strain
+    1/2 grad u^T grad u is taken at each facet's mean slope; a, b are its section matrices (3, 3) or (T, 3, 3)."""
+
+    def __init__(self, geo, tmap, a, b):
+        self.geo, self.tmap = geo, tmap
+        self.a, self.b = (np.broadcast_to(m, (len(geo.tri), 3, 3)) for m in (a, b))
+
+    def load(self, x, stiffness):
+        """The global load that relaxes that strain, or None while the ratio cannot be further than about 5 % from 1."""
+        geo = self.geo
+        gd = (6 * geo.p2[:, :, None] + np.arange(6)).reshape(len(geo.tri), 36)
+        local = np.einsum("tai,ti->ta", self.tmap, x[gd])
+        grads = geo.p2_gradients(np.full((1, 3), 1.0 / 3.0))
+        slope = np.stack([np.einsum("tk,tka->ta", local[:, :3], geo.grad),
+                          np.einsum("tk,tka->ta", local[:, 15:21], grads[:, 0]),
+                          np.einsum("tk,tka->ta", local[:, 21:27], grads[:, 0])], axis=1)          # (T, w u1 u2, d/dx1 d/dx2)
+        square = np.einsum("tca,tcb->tab", slope, slope)
+        extra = np.column_stack([square[:, 0, 0] / 2, square[:, 1, 1] / 2, square[:, 0, 1]])
+        operator = bending_operator(grads)[:, 0]
+        stretch = np.einsum("tai,ti->ta", operator, local[:, 15:27])
+        bend = np.einsum("tai,ti->ta", operator, local[:, 3:15])
+        force = np.einsum("tab,tb->ta", self.a, stretch) - np.einsum("tab,tb->ta", self.b, bend)
+        dropped = np.einsum("tab,tb->ta", self.a, extra)
+        self.whole = float(x @ (stiffness @ x))
+        if not self.whole > 0:
+            self.ratio = 1.0
+            return None
+        self.cubic = float(np.einsum("t,ta,ta->", geo.area, force, extra)) / self.whole
+        self.quartic = float(np.einsum("t,ta,ta->", geo.area, dropped, extra)) / self.whole + self.cubic**2
+        if 3 * abs(self.cubic) + 2 * self.quartic < NEGLIGIBLE:
+            self.ratio = 1.0
+            return None
+        element = np.zeros((len(geo.tri), 33))
+        element[:, 15:27] = -np.einsum("t,ta,tai->ti", geo.area, dropped, operator)
+        element[:, 3:15] = np.einsum("t,ta,tai->ti", geo.area, np.einsum("tab,tb->ta", self.b, extra), operator)
+        return np.bincount(gd.ravel(), np.einsum("ta,tai->ti", element, self.tmap).ravel(), len(x))
+
+    def __call__(self, x, stiffness, relax):
+        load = self.load(x, stiffness)
+        if load is not None:
+            self.ratio = amplitude(self.cubic, max(self.quartic - float(load @ relax(load)) / self.whole, 0.0))
 
 
 def solve_shell(mesh, *, youngs_modulus, poisson_ratio, thickness, shear_correction_factor=5.0 / 6.0,
@@ -473,7 +668,8 @@ def solve_shell(mesh, *, youngs_modulus, poisson_ratio, thickness, shear_correct
     youngs_modulus (Pa), poisson_ratio, thickness (m) scalars; gauge_pressure (Pa) acts on the facets' n side
     (traction -p n); traction (Pa = N/m^2 surface force density, global (3,) or callable(points (Q, 3)) -> (Q, 3));
     force = {vertex: (Fx, Fy, Fz)} N; held = {tag: component names or "clamped"}; prescribed = {tag:
-    (displacement(points) -> (n, 3), rotation(points) -> (n, 3))}; held_vertices = {vertex: components}.
+    (displacement(points) -> (n, 3), rotation(points) -> (n, 3))}, which fixes all six components, or {tag: {component:
+    number or callable(points) -> (n,)}} (m, rad), which leaves the others free; held_vertices = {vertex: components}.
     """
     for name, value in zip(_QUANTITIES, (youngs_modulus, poisson_ratio, thickness, shear_correction_factor,
                                          gauge_pressure, traction, force, prescribed)):
@@ -491,8 +687,9 @@ def solve_shell(mesh, *, youngs_modulus, poisson_ratio, thickness, shear_correct
     k = _positive(shear_correction_factor, "shear_correction_factor")
     geo = ShellGeometry(mesh)
     ke, tmap, bs, a_mat, d_mat, s_mat = element_stiffness(geo, e, nu, h, k)
+    stretching = None if prescribed else _Stretching(geo, tmap, a_mat, np.zeros((3, 3)))
     x, stiffness, fv, reaction, gd, supports = solve_loaded(mesh, geo, ke, None, gauge_pressure, traction, force, held, prescribed,
-                                            held_vertices)
+                                                            held_vertices, estimate=stretching)
     npts = geo.n_p2
     u = x.reshape(npts, 6)
     xe = x[gd]                                                       # (T, 36)
@@ -506,7 +703,7 @@ def solve_shell(mesh, *, youngs_modulus, poisson_ratio, thickness, shear_correct
     energy = 0.5 * float(x @ (stiffness @ x))
     return ShellResult(u[:, :3].copy(), u[:, 3:].copy(), geo.edges.copy(), geo.frame.copy(), ev @ a_mat.T,
                        -kv @ d_mat.T, gamma @ s_mat.T, fv, reaction, energy, ev * [1.0, 1.0, 0.5], kv * [1.0, 1.0, 0.5],
-                       *supports)
+                       *supports, None if stretching is None else stretching.ratio)
 
 
 def material_rotation(geo, material_axis):
@@ -924,8 +1121,9 @@ def solve_laminated_shell(mesh, *, layers, material_axis, shear_correction_facto
     extra, nt_c, mt_c = None, np.zeros((ntri, 3)), np.zeros((ntri, 3))
     if temperature_change is not None or temperature_gradient is not None:
         extra, nt_c, mt_c = _thermal(geo, tmap, gd, 6 * npts, thermal_t, temperature_change, temperature_gradient)
+    stretching = None if prescribed or extra is not None else _Stretching(geo, tmap, a_t, b_t)
     x, stiffness, fv, reaction, gd, supports = solve_loaded(mesh, geo, ke, extra, gauge_pressure, traction, force, held, prescribed,
-                                            held_vertices)
+                                                            held_vertices, estimate=stretching)
     u = x.reshape(npts, 6)
     loc = np.einsum("tai,ti->ta", tmap, x[gd])
     centroid = np.full((1, 3), 1.0 / 3.0)
@@ -938,7 +1136,8 @@ def solve_laminated_shell(mesh, *, layers, material_axis, shear_correction_facto
     energy = 0.5 * float(x @ (stiffness @ x))
     return ShellResult(u[:, :3].copy(), u[:, 3:].copy(), geo.edges.copy(), geo.frame.copy(),
                        mv(a_t, ev) - mv(b_t, kv) - nt_c, mv(b_t, ev) - mv(d_t, kv) - mt_c, mv(s_t, gamma), fv,
-                       reaction, energy, ev * [1.0, 1.0, 0.5], kv * [1.0, 1.0, 0.5], *supports)
+                       reaction, energy, ev * [1.0, 1.0, 0.5], kv * [1.0, 1.0, 0.5], *supports,
+                       None if stretching is None else stretching.ratio)
 
 
 def tied_basis(geo):

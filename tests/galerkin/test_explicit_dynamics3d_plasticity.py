@@ -229,3 +229,69 @@ def test_an_initial_displacement_beyond_yield_is_returned_at_the_start():
     assert r.equivalent_plastic_strain[0].min() > 0
     # 7.1e-4 J here (four steps at the stability bound); the old code was off by the first return's work, 108.7 J
     assert np.max(np.abs(r.energy_balance_error)) <= 1e-4*(r.kinetic_energy.max() + r.strain_energy.max())
+
+
+@pytest.mark.parametrize("nodal", [False, True])
+def test_the_step_estimate_forms_the_whole_mesh_once_and_the_chunks_agree(nodal, monkeypatch):
+    # review item 3: the estimate went chunk by chunk and formed the gradient and the nodal volume ratio of the
+    # whole mesh for every chunk. It now forms them once; the chunked bound equals the bound of each element
+    # evaluated on its own, to the bit.
+    m, law, r, _ = _compressed_cube(nodal)
+    body = ed._PlasticBody(m, E, NU, RHO, law)
+    for k in range(1, len(r.time)):
+        body.internal(r.displacement[k])
+        body.commit()
+    u = r.displacement[-1]
+    monkeypatch.setattr(ed, "_CHUNK", 7)
+    calls = []
+    gradient = body._gradient
+    monkeypatch.setattr(body, "_gradient", lambda v: calls.append(1) or gradient(v))
+    estimate = body.stable_step(u)
+    assert len(calls) == 1
+    whole = body.element_bounds(u)
+    assert estimate == 2.0/np.sqrt(float(np.max(whole)))
+    one = np.array([body.element_bounds(u, slice(e, e + 1))[0] for e in range(len(m.tets))])
+    assert np.array_equal(one, whole)
+
+
+def test_a_bad_model_is_refused_with_j2_plasticity_named():
+    # review item 4: the error text lists every model the solve takes
+    m = box_mesh(1.0, 1.0, 1.0, 1, 1, 1)
+    with pytest.raises(TypeError, match=r"J2Plasticity\(\.\.\.\)"):
+        ed.solve_explicit_dynamics_3d(m, youngs_modulus=E, poisson_ratio=NU, mass_density=RHO, time=[0.0, 1e-3],
+                                      model="j2")
+
+
+@pytest.mark.parametrize("nodal", [False, True])
+def test_the_screening_bound_is_above_every_element_and_keeps_the_estimate(nodal):
+    # piece E (registered 2026-12-23), CB1 and CB2 on a plastic state: the cheap bound is at least each element's
+    # 9 x 9 value, and the screened estimate is the exhaustive maximum to the bit
+    m, law, r, _ = _compressed_cube(nodal)
+    body = ed._PlasticBody(m, E, NU, RHO, law)
+    for k in range(1, len(r.time)):
+        body.internal(r.displacement[k])
+        body.commit()
+    assert np.any(body.ep > 0)
+    u = r.displacement[-1]
+    h = body._gradient(u)
+    j = 1.0 + ed.jacobian_excess(h)
+    _, _, p_bar, second = body._volumetric(j)
+    fields = (h, j, p_bar, second)
+    exact = body.element_bounds(u, slice(None), fields)
+    cheap = body.screening_bounds(u, fields)
+    assert np.all(cheap >= exact), float(np.min(cheap/exact))
+    assert body.stable_step(u) == 2.0/np.sqrt(float(np.max(exact)))
+
+
+@pytest.mark.parametrize("nodal", [False, True])
+def test_the_plain_element_warns_of_locking_once_it_yields(nodal):
+    # review of the J2 documents (2026-12-23): nodal_volume=False gave a Taylor foot spread of 1.59 mm against
+    # 4.18 mm without a word on locking
+    import warnings
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        _compressed_cube(nodal)
+    locking = [w for w in caught if issubclass(w.category, ed.PlasticLockingWarning)]
+    assert len(locking) == (0 if nodal else 1), [str(w.message) for w in caught]
+    if not nodal:
+        assert "nodal_volume=True" in str(locking[0].message)

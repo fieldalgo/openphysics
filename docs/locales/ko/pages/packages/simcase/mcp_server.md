@@ -75,7 +75,7 @@ Windows에서는 명령이 `C:\\path\\to\\venv\\Scripts\\simcase-mcp.exe`입니�
 | `simcase_example` | `name`(예제 이름 중 하나) | `simcase example NAME` | 없음. 파일을 읽지 않음 |
 | `simcase_geometry` | `model`, `component` | `simcase geometry [--component=C] MODEL` | 없음 |
 | `simcase_derive` | `result`, `requests`, `json` | `simcase derive [--json] RESULT REQUESTS` | 단면 VTU 파일(`RESULT` 기준 `output` 위치) |
-| `simcase_optimize` | `spec`, `out`, `json` | `simcase optimize [--json] [--out=OUT] SPEC` | `out`이 있을 때만 출력 폴더 |
+| `simcase_optimize` | `spec`, `out`, `strict`, `json` | `simcase optimize [--json] [--strict] [--out=OUT] SPEC` | `out`이 있을 때만 출력 폴더 |
 
 `model`, `out`, `spec`([설계 최적화](optimization.md) spec), `result`(저장된 결과 폴더), `requests`([파생값
 요청](overview.md#파생값-프로브-적분-플럭스-단면)의 JSON 목록)는 작업 공간 루트 기준 상대 경로이고, `json`,

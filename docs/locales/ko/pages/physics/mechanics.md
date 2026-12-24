@@ -12,6 +12,10 @@
 - [3D 하중과 변위 구속](../packages/galerkin/elasticity3d.md)
 - [구속된 고체의 고유진동수와 모드 형상](../packages/galerkin/structural_modes3d.md)
 - [축소한 부품을 이은 조립체의 고유진동(Craig–Bampton)](../packages/galerkin/substructuring3d.md)
+- [순환 대칭: 한 조각으로 푸는 바퀴](../packages/galerkin/cyclic_symmetry3d.md)
+- [부분 모델: 거친 모델의 한 부분을 곱게 풀기](../packages/galerkin/submodel3d.md)
+- [진동하는 부품의 상태 공간 모델과 결합](../packages/galerkin/structural_state_space3d.md)
+- [문서로 만드는 상태 공간 모델(`mechanics.state_space3d`)](../packages/simcase/state_space3d.md)
 - [정적 하중을 받는 고체의 고유진동수](../packages/galerkin/prestressed_modes3d.md)
 - [회전하는 고체의 모드, 캠벨 선도, 임계 속도](../packages/galerkin/rotating_modes3d.md)
 - [조화 하중에 대한 변위·응력의 크기와 위상](../packages/galerkin/structural_harmonic3d.md)
@@ -94,6 +98,8 @@
 - [실험 단계: 부서질 때까지 당긴 적층판(`mechanics.laminate_damage2d`)](../packages/simcase/mechanics_laminate_damage2d.md)
 - [3D 골조(`mechanics.frame3d`, `mechanics.frame_modes3d`, `mechanics.frame_buckling3d`)](../packages/simcase/frame3d.md):
   JSON으로 쓴 이름 붙은 절점·부재의 골조: 정적, 고유진동수, 선형 좌굴
+- [대변위 3D 골조(`mechanics.frame_large_displacement3d`)](../packages/simcase/frame_large_displacement3d.md):
+  같은 골조가 큰 변위와 회전에서 따라가는 정적 경로, 하중 제어나 호장법; 극한점, 분기점, 멈춘 경로
 
 ## Python 계약과 수식
 

@@ -67,6 +67,8 @@ result.velocity[-1], result.pressure[-1], result.wall_force["y0"][-1]
   `u = (a + b x, -b y/2, -b z/2)`에서 `1e-12` 안에서 정확.
 - `newton_residuals` `(S,)`: 단계마다의 최종 정규화 잔차.
 - `iteration_count`: 모든 단계의 Newton 풀이 수.
+- `linear_iterations`: `solver="gmres"`이면 모든 단계에 걸친 선형 풀이마다의 GMRES 반복 수를 차례로 줍니다.
+  `"direct"`이면 `None`입니다.
 
 배열은 읽기 전용입니다.
 
@@ -86,7 +88,8 @@ result.velocity[-1], result.pressure[-1], result.wall_force["y0"][-1]
     그 보정 계의 상대 잔차 `max(1e-12, min(1e-4, 1e-2 r))`에서 멈춥니다. `r`은 반복값의 정규화 잔차입니다(비정밀 Newton).
   - 1,000회 안에 닿지 못하면 그 단계의 `TransientNavierStokes3DConvergenceError`를 냅니다. 안내는 `solver="direct"`를
     권합니다. 어떤 사면체의 가장 긴 모서리가 가장 짧은 모서리의 4배를 넘으면, 더 작은 시간 간격 대신 셀이 늘어났다는
-    사실을 알립니다.
+    사실을 알립니다. 가장 큰 요소 점도가 가장 작은 것의 1e3배 이상이면 점도 차이를 가장 그럴듯한 원인으로 듭니다(사후 결정,
+    [정상 풀이](navier_stokes3d.md)와 같음).
   - 결과는 직접 풀이와 압력 규모의 약 `1e-9` 이내로 일치합니다(검증 참고).
   - 13 GiB·1시간 안에서 잰 가장 큰 크기인 미지수 470,799개를 넘으면 거부합니다.
 
@@ -157,6 +160,9 @@ y 점착, z 미끄럼, rho = 1, mu = 0.1, 정지 상태에서 G = 1 평면 Poise
 
 ## 한계
 
+- 메시가 통로를 막거나, 가로지르는 셀이 1.5개보다 적거나, 단면의 자유 속도 절점이 4개보다 적으면
+  `CellsAcrossWarning`(`galerkin.stokes3d`에 있음)을 냅니다. 가로지르는 셀이 하나면 정사각 덕트의 유량은 36 % 적고 삼각
+  덕트에는 흐름이 없습니다. 무엇을 세고 놓치는지는 [Stokes의 한계](stokes3d.md#한계)에 있습니다.
 - 균일 시간 간격만 다룹니다. 가변 간격 BDF2와 적응 간격은 없습니다.
 - 투영·분할법과 안정화가 없습니다. 각 단계는 완전 결합 Newton 풀이입니다.
 - 직접 희소 LU는 한 코어에서 미지수 17,000개에 풀이 한 번이 약 5 s 걸리므로, 고운 메시의 긴 실행은 느립니다.

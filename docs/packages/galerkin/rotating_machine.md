@@ -259,9 +259,13 @@ The tests assert the met clauses only; the assertions of the unmet ones are kept
   sign in the second step: 1 and −0.5 of `L I/dt` after a step at `time[0]`, 1.5 and −0.5 after a later one (checked on SL at rest);
   backward Euler gives 1 and 0. See the [transient solver's limits](transient_eddy_current.md#limits).
 - **Torque accuracy.** On the default (uniform) meshes the Arkkio torque has the mesh-orientation offset described
-  above; build both meshes with `diagonals="alternating"`. The exact cancellation needs a machine that is itself
-  symmetric about a node line; for a skewed or asymmetric design the alternating split removes the mesh's chirality,
-  but no exact cancellation is claimed.
+  above; build both meshes with `diagonals="alternating"`. The [documents](../simcase/em_rotating_machine2d.md#cell-diagonals) do
+  so by default. The mesh functions keep `"uniform"`: alternating diagonals halve the rotational symmetry of a disk (from
+  C_n to C_(n/2)), which other uses rely on, and an odd `n_theta` cannot take them. The exact cancellation needs a machine that is itself
+  symmetric about a node line; for any other design
+  no exact cancellation is claimed. The mesh is symmetric about node lines only: a magnet or slot that spans an odd number of
+  cells has its middle between two node lines, and a symmetric machine then gets a false torque
+  ([measured](../simcase/em_rotating_machine2d.md#cell-diagonals)). Use twice the `n_theta`.
 - **Not modelled.** Nonlinear iron, mechanical dynamics (the angle is prescribed), skew, end effects, external
   circuits beyond one resistance per winding (use [`galerkin.circuit_rotating_machine`](circuit_rotating_machine.md)), P2 elements and axisymmetric machines.
 - **Not validated against outside tools.** No commercial or third-party machine tool has been compared. The

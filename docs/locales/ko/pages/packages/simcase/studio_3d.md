@@ -384,7 +384,8 @@ heated by its current only. Undo restores them.*라는 알림과 함께 사라�
   불균형입니다. 필드는 열응력 실행의 필드에서 `temperature`를 뺀 것이고 기본은
   `displacement_magnitude`입니다. 기록(`mechanics-elasticity3d-run-v1`)은 표면 절점의 `u`와 표면
   삼각형의 von Mises 응력을 범위와 함께 둡니다.
-- **고유진동수(`mechanics.modes3d`).** `supports`와 `mode_count`(1–100). 하중은 받지 않습니다. 값은
+- **고유진동수(`mechanics.modes3d`).** `supports`와 `mode_count`(1–100). 하중은 받지 않습니다. `element_order` 2인
+  문서도 실행하며, 그때 화면, 탐침, 기록은 꼭짓점에서의 모드를 보입니다. 값은
   모드별 진동수(Hz)와 상대 잔차, 가까운 쌍, 전체 질량입니다. 필드 답(`surface`, `cut`, `probe`, CSV
   내보내기)은 한 모드의 것입니다: `mode`, 1부터 모드 수까지, 없으면 모드 1. 필드는
   `mode_shape`(벡터), `mode_shape_magnitude`(기본), `mode_shape_x`, `mode_shape_y`,
@@ -751,7 +752,8 @@ Fröhlich 막대, 표피 깊이 하나인 솔레노이드 속 막대, 두께 모
   들어맞는 요소 크기(후보를 8개까지 실행처럼 메싱하고 세어 한도 안에 든 첫 값. 찾지 못했거나 형상의 구성 요소가 여럿이면
   값을 대지 않습니다)를 말하며, Python API(`simcase.run`, `simcase.solve_flow3d`)와 명령줄에는 이런 한도가 없어
   문서를 그대로 엔진 자신의 한도(미지수 300,000개)까지 풀 수 있다고 덧붙입니다. 한도와 추정 계수는 풀이기마다 한
-  표에 있습니다(`flow3d_runs.LIMITS`; 지금은 문서가 닿는 유일한 풀이기인 galerkin의 희소 LU).
+  표에 있습니다(`flow3d_runs.LIMITS`; 지금은 galerkin의 희소 LU만). `solver`가 `"gmres"`나 `"minres-amg"`인 문서는 메싱
+  전에 `physics.<e>.solver`에서 거부하며, 그 문서는 Python이나 명령줄로 풉니다.
 - **추정.** 한도 안에서는 풀기 전에 한 컴퓨터에서 잰 실행에 맞춘 추정을 그렇게 밝혀 보여 줍니다: 메모리는 최대 115 MB
   + 사면체마다 0.19 MB(스토크스) 또는 0.21 MB(나비에–스토크스)(꽉 찬 블록 기준), 시간은 가는 관에서 꽉 찬 블록까지의
   범위 a × (사면체 / 1000)^b(스토크스 a 0.061–0.31, b = 2.6; 나비에–스토크스 a 0.16–0.49, b = 3.15, 뉴턴 반복이
@@ -879,8 +881,14 @@ Fröhlich 막대, 표피 깊이 하나인 솔레노이드 속 막대, 두께 모
 - **경고.** `W-EXPLICIT-ENERGY-BALANCE`는 스터디 행에, `W-PENETRATION`은 접촉 행에 보여 주며, 이 종류가 낼 때만
   나오고 `accept`가 이유를 주면 확인 표시를 곁들입니다. 접촉 실행에서는 에너지 경고에 이 종류의 문장(`contact_step_limit`를
   0.35나 0.25로 낮추라)을 붙입니다. 접촉 경고 `W-CONTACT-SPHERE-SIZE`, `W-CONTACT-RESOLUTION`, `W-CONTACT-STEP`은
-  실행 페이지와 그 경로가 가리키는 행(접촉의 행, `contact_penalty_factor`면 걸음 행)에 보입니다. 이 경고들이 없다고
+  실행 페이지와 그 경로가 가리키는 행(접촉의 행, `contact_penalty_factor`면 걸음 행)에 보입니다. 면 변 중앙값의 두 배보다
+  작은 구는 `W-CONTACT-SPHERE-SIZE`만, 그와 가장 긴 변의 두 배 사이인 구는 `W-CONTACT-RESOLUTION`만 보입니다. 이 경고들이 없다고
   정확한 것은 아니며 에너지 수지, 침투, 접촉의 공간·시간 분해만 확인한다는 줄이 함께 나옵니다.
+- **J2 소성.** `model: {"type": "j2_plasticity"}`인 문서는 이 종류가 실행하는 대로 실행합니다. 재료 행은 모델과 그
+  경화를 밝히고, `W-EXPLICIT-PLASTIC-SHOCK`은 실행 페이지와 그 경로가 가리키는 행(초기 속도, 지정 운동, 지지, 표면력)에
+  보입니다. 에너지 그래프에 소성 일 D_p를 더하므로 그린 에너지가 충돌 에너지를 지닙니다. 값에는 가장 큰 등가 소성
+  변형률과 그 시각, 사면체, 영역, 소성 일과 그 에너지 척도 대비 비, 압력 범위가 나옵니다. 표면에는 변위와 속도만
+  보이며, 소성 변형률과 압력 장은 CLI의 `fields.npz`에 있습니다.
 - **멈춘 실행.** `E-SOLVE-STOPPED`(뒤집힌 요소)는 아무것도 남기지 않는 오류이며, 띠에 도달한 시각과 요소를 담은
   이 종류의 말을 보여 줍니다. 모델을 고친 뒤에는 그 띠를 모델의 것으로 보이지 않고, 이전 판이 멈췄다고 말합니다.
 - **서버가 쥐는 실행.** 끝난 실행은 서버가 쥐는 단계 실행 512 MiB에 들어가며, 가장 오래된 것부터 놓습니다.

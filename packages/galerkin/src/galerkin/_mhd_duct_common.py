@@ -33,7 +33,9 @@ class DuctBoundary:
     ``edges`` (E, 3) start, end and midpoint unknowns, counterclockwise; ``tag`` (E,) index into ``tags``;
     ``length`` (E,), ``normal`` (E, 2) outward, ``owner`` (E,) the triangle on the edge;
     ``no_slip`` (E,) bool; ``conductance`` (E,) S of the thin wall, 0 elsewhere; ``electrodes`` is a list of
-    (label, unknowns, potential), the potential None for a floating group.
+    (label, unknowns, potential), the potential None for a floating group. Tags may share edges: ``tag`` gives each edge
+    to one of them, the one with a condition first, and ``members`` {tag: rows} has all the edges of every tag that
+    holds exterior edges only.
     """
 
     edges: np.ndarray
@@ -45,6 +47,7 @@ class DuctBoundary:
     no_slip: np.ndarray
     conductance: np.ndarray
     electrodes: list
+    members: dict
 
     def of(self, tag):
         return np.flatnonzero(self.tag == self.tags.index(tag))
@@ -91,7 +94,7 @@ def duct_boundary(mesh, space, points, conductance, potential, floating, symmetr
     row = np.full(space.size, -1)
     row[edges[:, 2]] = np.arange(len(edges))
 
-    names, owner = [], np.full(len(edges), -1)
+    names, owner, members = [], np.full(len(edges), -1), {}
 
     def rows(tag, name):
         if tag not in mesh.boundary_edges:
@@ -119,6 +122,7 @@ def duct_boundary(mesh, space, points, conductance, potential, floating, symmetr
             if conditioned:
                 raise
             continue                            # an interior or empty tag without a condition here
+        members[tag] = found
         taken = found[owner[found] >= 0]
         if len(taken) and conditioned:
             raise ValueError(f"the tags {names[owner[taken[0]]]!r} and {tag!r} share an edge")
@@ -144,7 +148,7 @@ def duct_boundary(mesh, space, points, conductance, potential, floating, symmetr
             raise ValueError(f"the electrode {tags!r} touches another electrode at a different or floating potential")
         held.update(dict.fromkeys(dofs.tolist(), value))
         electrodes.append((tags if value is None else tags[0], dofs, value))
-    return DuctBoundary(edges, tuple(names), owner, length, normal, triangle, ~slip, sheet, electrodes)
+    return DuctBoundary(edges, tuple(names), owner, length, normal, triangle, ~slip, sheet, electrodes, members)
 
 
 def symmetry_potentials(boundary, points, field):

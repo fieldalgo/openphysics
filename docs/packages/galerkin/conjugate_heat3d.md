@@ -28,7 +28,7 @@ from galerkin.conjugate_heat3d import region_submesh_3d, solve_conjugate_heat_3d
 | `heat_source_density` | `Q` in W/m³: a scalar, a region table or a callable of `(n, 3)` points returning `(n,)`; `None` is 0. |
 | `inward_heat_flux` | `{face tag: q}` in W/m², positive into the body. Scalars. A face with a prescribed temperature takes neither a flux nor a convection. |
 | `convection` | `{face tag: (h, ambient_temperature)}`, `h >= 0` in W/(m² K). Scalars. |
-| `element_order` | `1` (P1, the default) or `2` (P2). |
+| `element_order` | `1` (P1, the default) or `2` (P2). At equal unknowns `2` was faster, used less memory and was more accurate in all ten 2D and 3D cases measured; on the same mesh it takes 2 to 3 times as long. `temperature` then has N + E entries, the vertices first and then the edge midpoints, so `temperature.mean()` is no longer the mean over the nodes. |
 | `stabilization` | `"supg"` (the default) or `"none"`. |
 
 Exterior faces with no boundary data have zero conductive flux (an insulated wall; at an outlet, the usual outflow
@@ -130,6 +130,11 @@ the conjugate duct's axial gradient used the inner perimeter (V2e first gave 5.6
 exactly zero on the walls so that the flow solver accepts the inflow. V2e's solid inlet and outlet carry the
 developed conduction `-+k_s C`, as V2b's outlet does. A proposed helper for per-tag boundary heat flux was not added.
 
+**The reference of V2d and V2f is 0.12 % high** (found 2026-12-23; the verdicts stand). A cosine series of the developed problem, written apart
+from the engine, gives Nu = 3.08738 where the criteria use 3.091. Against it, at 3 mm, the quadratic errors with 4, 8 and 12 cells across are
+`-0.52%`, `-0.083%`, `-0.021%` and the linear ones with 8, 16 and 24 cells `+1.41%`, `+0.37%`, `+0.17%`. The linear values fall through 3.091 on their way
+down, so near it they looked better than the quadratic ones.
+
 ### Causes of the criteria not met
 
 Each stated cause above was tested on 2026-12-22, and each miss has a next action. E1 on V2b, G1 and H1 were
@@ -184,6 +189,16 @@ Finer graded meshes are the next setup to register.
 
 - Steady, one-way coupling: no buoyancy (Boussinesq), no time dependence, radiation or `k(T)`; NumPy only, no
   derivatives; straight-sided tetrahedra; direct sparse LU only, refused above 300,000 unknowns.
+- **A cell Péclet number `rho_c |u| h / (2 k)` above 1 needs smaller cells or quadratic elements.** The linear default does not
+  resolve a thin layer there, with or without SUPG. A 300 K stream over a 400 K plate falls to 273, 276, 280, 293 and
+  299.96 K at cell Péclet numbers 50, 25, 12.5, 4 and 2 (one cell in depth). Quadratic elements give 279, 285, 290, 299.9 and
+  300.0 K: they reduce the undershoot but do not remove it.
+- `ConjugateHeat3DResolutionWarning`, issued once per solve, says so in two cases; the result is not changed. (1) Linear elements, a cell
+  Péclet number above 1 and a temperature that changes by at least a tenth of its range inside such a cell: it names the number and
+  the cell size to use. (2) A temperature more than 1 % of the range below every prescribed and ambient temperature without a heat sink, or above
+  them without a heat source. A flow almost along its isotherms is not reported.
+  A field outside its data does not always spoil the wall flux: the Graetz case V2c at cell Péclet number 187 overshoots by 1.5 % of its range
+  and is reported, while its Nusselt number is right to 0.5 %. At cell Péclet number 1 a linear element is still 5 to 10 % off in a thin layer. No warning does not mean a converged result.
 - Without stabilization the solution oscillates once the cell Péclet number exceeds about 1 near a layer (V5 P1
   without SUPG dips to 115 K against inlet and ambient temperatures of 300 and 290 K).
 - SUPG adds streamline diffusion only; P1 SUPG loses accuracy where the solution has curvature at cell Péclet numbers

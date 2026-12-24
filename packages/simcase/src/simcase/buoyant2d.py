@@ -36,7 +36,7 @@ from . import conjugate_heat2d as heat2d
 from . import em_axisymmetric as common
 from . import flow2d
 from . import results_common
-from .diagnostics import DocumentError
+from .diagnostics import DocumentError, forget
 from .registry import PhysicsKind, register
 from .schema import Document
 
@@ -375,8 +375,8 @@ def validate_entry(doc, type_name=TYPE) -> None:
     # in time a domain with only flux or insulated sides is well posed (the stored heat fixes its level): the
     # transient kind takes it; the steady kind keeps the anchor it needs
     sides_03(p, name, sides, boundary_names(h), anchor=type_name == TYPE)
-    default_boundaries_03(doc, name, p, sides)
-    heat2d._refuse_inlet_without_temperature(p, path)
+    default_boundaries_03(doc, name, p, sides, h)
+    heat2d._refuse_inlet_without_temperature(p, path, h=h)
 
 
 def validate(doc) -> None:
@@ -663,6 +663,7 @@ class _FlowView:
 #: the engine's warnings, by their first words, and the codes they become
 WARNING_CODES = (("non-Boussinesq", "W-NON-BOUSSINESQ"), ("turbulence likely", "W-TURBULENCE-LIKELY"),
                  ("at rest above onset", "W-REST-ABOVE-ONSET"),
+                 ("temperature outside its data", "W-TEMPERATURE-OUTSIDE-DATA"),
                  ("rounding limits the resolution", "W-ROUNDING-RESOLUTION"))
 
 
@@ -722,6 +723,7 @@ class BuoyantRunResult(heat2d.ConjugateRunResult):
                 text = document_rest_recipe(text)
             where = {"W-NON-BOUSSINESQ": f"{path}.reference_temperature",
                      "W-REST-ABOVE-ONSET": f"{path}.flow",
+                     "W-TEMPERATURE-OUTSIDE-DATA": "mesh.element_size",
                      "W-ROUNDING-RESOLUTION": f"{path}.prescribed_temperature",
                      ENGINE_WARNING: path}.get(code, f"{path}.gravitational_acceleration")
             notes.append(Diagnostic(code, where, text))
@@ -737,9 +739,11 @@ class BuoyantRunResult(heat2d.ConjugateRunResult):
             notes.append(Diagnostic("W-ENERGY-BALANCE", "mesh.element_size",
                                     f"the relative energy balance is {imbalance:.3g}, above {ENERGY_BALANCE_LIMIT:g}: "
                                     "the heat entering and leaving disagree by that share, so the mesh is too coarse "
-                                    "for this flow; solve again on a finer mesh (a smaller element_size) and compare"))
+                                    "for this flow; solve again on a finer mesh (a smaller element_size) and compare "
+                                    "the temperatures"))
         notes += material_notes(self.doc, self.prepared)
         self.warnings = notes
+        forget(self.doc, "W-TEMPERATURE-OUTSIDE-DATA")                         # of an earlier run of this document
         self.doc.diagnostics.extend(notes)
 
     def gap_nusselt(self):

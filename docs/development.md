@@ -555,7 +555,8 @@ gh workflow run validate.yml --ref <branch>
 **Large files are split by test.** A test file that takes more than five minutes in a run no longer goes to
 one part as a whole: each of its tests listed in `slow_tests.json` is assigned on its own, and the rest of
 the file together, so a pull request that changes such a file does not wait for one part to run all of it. Every
-test still runs in exactly one part. A file whose tests share work (a module or session fixture that several
+test still runs in exactly one part. The installed parts split the same files since 2026-12-24: whole, the longest took 29 minutes
+by the table, where a part has 24. There a part also checks that exactly its own tests of a split file gave results. A file whose tests share work (a module or session fixture that several
 tests use, a cache, or a module-level container that functions fill, also in the test modules it imports)
 stays whole, because each part would repeat the work. `tools/shards/split_files.json` records the files
 somebody has looked at: whether to split them, which tests, or single cases of a test, to keep together, and why. An entry may also divide the tests
@@ -636,6 +637,15 @@ longer than the others, set them from the newest runs, five or more because the 
 ```bash
 python tools/shards/refresh_from_runs.py --times <run id> <run id> <run id> <run id> <run id>
 ```
+
+The listed tests run on `main` only, so full runs of `main` correct their times and those of their whole files, where a
+value is missing or off by more than half:
+
+```bash
+python tools/shards/refresh_from_runs.py --main <run id of main>
+```
+
+Do not give such a run without `--main`: there the listed tests do the work the others of their file share.
 
 A test below the limit can be kept off pull requests too, for instance one of several in a file that add up:
 give its time in `tests` and the reason in `listed_below_the_limit` of the piece. Rebuilding the list keeps these entries.
@@ -1709,9 +1719,7 @@ differ for the same commit, pins and seeds, even with one thread.
   ([OpenMathLib/OpenBLAS#6021](https://github.com/OpenMathLib/OpenBLAS/issues/6021)).
   On a pull request the Haswell job then runs about four minutes of fast tests more, chosen by
   `tools/shards/kernel_tests.py`: the changed test files, then the files named after a changed
-  module or importing it, the quickest first. New test files are in no table of times and can take
-  longer than the choice assumed, so no test starts there after seven minutes (`--stop-after`); the
-  log names the files left out, which the source parts run in full. In eight runs of 2026-12-23, 26 % of the test jobs
+  module or importing it, the quickest first. In eight runs of 2026-12-23, 26 % of the test jobs
   got the Haswell kernel and the others SkylakeX, so which of the two a test meets is chance.
   Remove the L2 setting once the pinned numpy bundles a fixed OpenBLAS
   ([#78](https://github.com/fieldalgo/openphysics/issues/78)). To reproduce locally:

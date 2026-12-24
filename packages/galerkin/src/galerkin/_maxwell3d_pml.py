@@ -16,6 +16,8 @@ complex symmetric like the unstretched form. Tetrahedra with every vertex in the
 matrices of the unstretched form (``edge3d`` closed forms for Whitney edges, ``Nedelec2Space3D`` for order 2);
 the other tetrahedra, which must be vacuum, are integrated with the Grundmann-Moeller degree-5 rule.
 """
+import warnings
+
 import numpy as np
 import scipy.sparse as sp
 from scipy.sparse.linalg import splu as _splu
@@ -29,7 +31,19 @@ from .core.spaces import TET_LOCAL_EDGES as _LOCAL_EDGES
 from .core.tets import tet_gradients as _tet_gradients
 from .edge3d import assemble_curlcurl_3d as _assemble_curlcurl_3d, assemble_edge_mass_3d as _assemble_edge_mass_3d
 
-__all__ = ["PMLBox"]
+__all__ = ["AbsorbingLayerWarning", "PMLBox"]
+
+#: fewer cells through the layer than this are reported (Whitney edges). A graded layer counts by its largest cells: the
+#: thickness over the largest mean extent, along the normal, of the tetrahedra at one depth
+LEAST_CELLS = 5.5
+#: that count over the number of cells of the size asked for, on Gmsh meshes with 3 to 7 cells: 0.72 to 0.77
+_GMSH_FACTOR = 0.74
+_DEPTHS = 40
+
+
+class AbsorbingLayerWarning(UserWarning):
+    """Too few cells through a perfectly matched layer: it reflects, and the result depends on the box."""
+
 
 #: the largest backward error ||A x - b|| / (||A|| ||x|| + ||b||) (max norms) accepted from the symmetric-mode
 #: factor on its check solve; measured 8e-16 to 6e-15 on the PML and second-order cases
@@ -95,6 +109,41 @@ class Layer:
             if np.any(points < lower - tol) or np.any(points > upper + tol):
                 raise ValueError(f"face tag {tag!r} reaches into the perfectly matched layer: ports and absorbing "
                                  "faces must lie in the layer's inner box")
+
+
+def warn_thin_layer(layer, mesh, stacklevel):
+    """One warning naming the side with the fewest cells through its layer, below LEAST_CELLS. Read over the
+    face of the inner box, not over the layer's edges and corners. A side whose tetrahedra cross that face is not
+    judged: their extent says nothing about the layer."""
+    lower, upper, thickness, sigma, tolerance = layer.setup
+    corners = mesh.nodes[mesh.tets[layer.outer]]                              # (T', 4, 3)
+    centre = corners.mean(axis=1)
+    within = (centre > lower) & (centre < upper)
+    counts = {}
+    for axis, end in zip(*np.nonzero(sigma > 0)):
+        away = corners[:, :, axis] - upper[axis] if end else lower[axis] - corners[:, :, axis]
+        beyond = centre[:, axis] > upper[axis] if end else centre[:, axis] < lower[axis]
+        beyond &= np.delete(within, axis, axis=1).all(axis=1)
+        if not beyond.any() or np.any(away[beyond].min(axis=1) < -tolerance):     # the mesh ignores the inner face
+            continue
+        near, far = away[beyond].min(axis=1), away[beyond].max(axis=1)
+        depths = (np.arange(_DEPTHS) + 0.5) / _DEPTHS * thickness[axis, end]
+        means, spreads = [], []
+        for depth in depths:
+            here = (far - near)[(near <= depth) & (far > depth)]
+            if len(here):
+                means.append(here.mean())
+                spreads.append(np.ptp(here))
+        regular = max(spreads) <= 1e-6 * thickness[axis, end]
+        counts["xyz"[axis] + str(end)] = thickness[axis, end] / max(means) / (1.0 if regular else _GMSH_FACTOR)
+    if not counts:
+        return
+    side = min(counts, key=counts.get)
+    if counts[side] < LEAST_CELLS * (1 - 1e-9):
+        warnings.warn(f"the perfectly matched layer has about {counts[side]:.2g} cells through its thickness on side {side!r}, "
+                      "counted by its largest ones: it reflects, and input power or cross-sections can be wrong by 5 to "
+                      "15 %. Use at least 6 even cells through the layer, where about 7 % remained for a sphere, and "
+                      "compare two box sizes", AbsorbingLayerWarning, stacklevel=stacklevel)
 
 
 def _points(corners, bary):

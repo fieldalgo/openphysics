@@ -505,14 +505,11 @@ pub fn replay(doc: Document, request: Option<plc::Request>, kept: Option<mesh_in
     reply["unresolved_sources"] = json!(replayed.iter().flat_map(|r| r.part.unresolved_sources.iter().map(move |s| format!("{}:{}", r.id, s))).collect::<Vec<_>>());
     let prescribed: Map<String, Value> = fixed.iter().map(|c| (c.face.clone(), json!(format!("{} K", c.kelvin)))).collect();
     reply["prescribed_temperature"] = Value::Object(prescribed);
-    reply["contacts"] = plc::contacts_json(&meeting, &ids, &name);
+    reply["contacts"] = plc::contacts_json(&meeting, &ids, &name, request.as_ref().is_some_and(|r| r.contact_pairs));
     for (k, b) in out.iter_mut().enumerate() {
-        for (face, covered) in plc::covered(&meeting, k) {
+        for (face, covered, whole) in plc::covered(&meeting, k) {
             if let Some(n) = tables[k].iter().position(|f| f.0 == face) {
-                let area = tables[k][n].2;
-                let exposed = (area - covered).max(0.);
-                let exposed = if exposed <= 1e-9 * area { 0. } else { exposed };
-                b["face_table"][n]["exposed_area_mm2"] = json!(exposed);
+                b["face_table"][n]["exposed_area_mm2"] = json!(plc::exposed(tables[k][n].2, covered, whole));
             }
         }
     }
@@ -562,7 +559,7 @@ pub fn replay(doc: Document, request: Option<plc::Request>, kept: Option<mesh_in
                     .with_params(json!({"reason": "contact", "constraint": c.id, "faces": c.faces})));
             }
         }
-        let sizing = plc::Sizing { h: request.h_mm, tolerance: Some(request.curve_tolerance_mm.unwrap_or(plc::DEFAULT_CURVE_TOLERANCE_MM.min(request.h_mm))), edge_points: request.edge_points };
+        let sizing = plc::Sizing { h: request.h_mm, tolerance: Some(request.curve_tolerance_mm.unwrap_or(plc::DEFAULT_CURVE_TOLERANCE_MM.min(request.h_mm))), edge_points: request.edge_points, contact_pairs: request.contact_pairs };
         return match plc::plc(&ids, &kernels, &meeting, &name, sizing)? {
             Ok(built) => {
                 reply["bodies"] = json!(out);
@@ -571,6 +568,12 @@ pub fn replay(doc: Document, request: Option<plc::Request>, kept: Option<mesh_in
                     kept.keep(&reply, &fixed, &others);
                 }
                 Ok(reply)
+            }
+            // the sampling and the contacts above do not agree on a shared face
+            Err(plc::Unsampled(k, face, Some(plc::UNSHARED), _)) => {
+                let pair = meeting.contact_at(k, face).map_or([ids[k], ids[k]], |c| [ids[c.a], ids[c.b]]);
+                Err(Error::coded("CAD_MESH_UNSUPPORTED", format!("The contact area of two bodies cannot be computed at face {}.", name(k, face)))
+                    .with_params(json!({"reason": "contact", "bodies": pair, "face": name(k, face)})))
             }
             // A thin penetration (section 7): the face that cannot be sampled lies in a contact.
             Err(plc::Unsampled(k, face, cause, off)) => match meeting.contacts.iter().find(|c| {

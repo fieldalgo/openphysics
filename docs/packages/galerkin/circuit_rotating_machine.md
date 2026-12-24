@@ -166,6 +166,9 @@ No machine program was compared.
 
 - Everything of the [machine solver](rotating_machine.md#limits) and the [circuit solver](circuit_eddy_current.md#limits): linear materials, given motion, no
   skew or end effects, whole pitches, uniform steps, switches at given instants.
+- **The step must resolve the ringing of a capacitor with the windings, period about `2 pi sqrt(L C)`: at least 25 steps.** With the 3.3 steps of
+  G3 at N = 192 the phase currents were wrong by 0.40 of their peak (M4). One step is one pitch, so this needs more nodes on the sliding
+  circle. `CircuitStepWarning` says so, as in the [circuit solver](circuit_eddy_current.md#limits).
 - **Pulse-width modulation** is practical only when its period spans several pitches.
 - A switch in series with a solid conductor is not checked for an interrupted current: the conductor keeps its flux by eddy currents.
 - macOS and Windows were not measured.

@@ -142,6 +142,9 @@ def raw_preflight(raw, kind, limits):
     if isinstance(mesh, dict) and "subdivision_count" in mesh:
         raise common.ThermalAPIError("invalid_document", SUBDIVISIONS, path="mesh.subdivision_count")
     if kind == common.KIND:
+        results = raw.get("results")
+        if isinstance(results, dict) and results.get("mesh_check") is True:
+            raise common.ThermalAPIError("invalid_document", common.MESH_CHECK_REFUSED, path="results.mesh_check")
         return None
     # The rectangle time checks (transient_thermal_api.preflight), same codes and messages.
     study = raw.get("study")

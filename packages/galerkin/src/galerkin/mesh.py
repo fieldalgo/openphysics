@@ -148,12 +148,19 @@ class Mesh:
             - (p[:, 2, 0] - p[:, 0, 0]) * (p[:, 1, 1] - p[:, 0, 1]))
 
 
-def rectangle_mesh(width: float, height: float, nx: int, ny: int) -> Mesh:
+def rectangle_mesh(width: float, height: float, nx: int, ny: int, diagonals="uniform") -> Mesh:
     """Structured triangulation of [0,width] x [0,height].
 
     Each grid cell is split into two triangles along a diagonal.
     Boundary tags: 'left', 'right', 'bottom', 'top'.
+
+    diagonals: 'uniform' (the default) cuts every cell along the same diagonal, so a symmetric problem does not
+    give an exactly symmetric answer. 'alternating' cuts cells whose column and row indices have an odd sum along
+    the other one; with an even nx (ny) the mesh is its own mirror image left to right (bottom to top).
+    Only with nx and ny both even does it also leave no corner triangle, one with all three vertices on the boundary.
+    Sizes of the effect: docs/packages/galerkin/mesh_diagonals.md.
     """
+    alternating = _diagonals(diagonals)
     x = np.linspace(0.0, width, nx + 1)
     y = np.linspace(0.0, height, ny + 1)
     X, Y = np.meshgrid(x, y, indexing="xy")
@@ -167,8 +174,12 @@ def rectangle_mesh(width: float, height: float, nx: int, ny: int) -> Mesh:
         for i in range(nx):
             n00, n10 = nid(i, j), nid(i + 1, j)
             n01, n11 = nid(i, j + 1), nid(i + 1, j + 1)
-            tris.append([n00, n10, n11])
-            tris.append([n00, n11, n01])
+            if alternating and (i + j) % 2:
+                tris.append([n00, n10, n01])
+                tris.append([n10, n11, n01])
+            else:
+                tris.append([n00, n10, n11])
+                tris.append([n00, n11, n01])
 
     boundary = {
         "left":   np.array([nid(0, j) for j in range(ny + 1)]),
@@ -185,12 +196,14 @@ def rectangle_mesh(width: float, height: float, nx: int, ny: int) -> Mesh:
     return Mesh(nodes, np.array(tris), boundary, boundary_edges)
 
 
-def annulus_mesh(r_inner: float, r_outer: float, n_r: int, n_theta: int) -> Mesh:
+def annulus_mesh(r_inner: float, r_outer: float, n_r: int, n_theta: int, diagonals="uniform") -> Mesh:
     """Structured triangulation of an annulus (coaxial-cable cross-section).
 
     A polar grid split into triangles; periodic in the theta direction.
     Boundary tags: 'inner' (inner conductor), 'outer' (outer conductor).
+    diagonals: 'uniform' (default) or 'alternating' (even n_theta), as in disk_mesh.
     """
+    alternating = _diagonals(diagonals, n_theta)
     r = np.linspace(r_inner, r_outer, n_r + 1)
     theta = np.linspace(0.0, 2.0 * np.pi, n_theta, endpoint=False)
     R, TH = np.meshgrid(r, theta, indexing="ij")
@@ -204,8 +217,12 @@ def annulus_mesh(r_inner: float, r_outer: float, n_r: int, n_theta: int) -> Mesh
         for it in range(n_theta):
             n00, n01 = nid(ir, it), nid(ir, it + 1)
             n10, n11 = nid(ir + 1, it), nid(ir + 1, it + 1)
-            tris.append([n00, n01, n11])
-            tris.append([n00, n11, n10])
+            if alternating and (ir + it) % 2:
+                tris.append([n00, n01, n10])
+                tris.append([n01, n11, n10])
+            else:
+                tris.append([n00, n01, n11])
+                tris.append([n00, n11, n10])
 
     boundary = {
         "inner": np.array([nid(0, it) for it in range(n_theta)]),
@@ -218,10 +235,11 @@ def annulus_mesh(r_inner: float, r_outer: float, n_r: int, n_theta: int) -> Mesh
     return Mesh(nodes, np.array(tris), boundary, boundary_edges)
 
 
-def _diagonals(diagonals, n_theta):
+def _diagonals(diagonals, n_theta=None):
+    """Whether the diagonals alternate; ``n_theta``: the cells around a circle, None for an open grid."""
     if not isinstance(diagonals, str) or diagonals not in ("uniform", "alternating"):
         raise ValueError(f"diagonals must be 'uniform' or 'alternating', not {diagonals!r}")
-    if diagonals == "alternating" and n_theta % 2:
+    if diagonals == "alternating" and n_theta is not None and n_theta % 2:
         raise ValueError("diagonals='alternating' needs an even n_theta, so that the pattern closes around the circle")
     return diagonals == "alternating"
 
@@ -355,7 +373,7 @@ def _names(region_names, count):
 
 
 def layered_rectangle_mesh(x_interfaces, height: float, nx, ny: int,
-                           region_names=None) -> Mesh:
+                           region_names=None, diagonals="uniform") -> Mesh:
     """Structured triangulation of [0, x_interfaces[-1]] x [0, height] in x-layers.
 
     x_interfaces: increasing right-hand x of each layer (m); layer i spans
@@ -365,12 +383,13 @@ def layered_rectangle_mesh(x_interfaces, height: float, nx, ny: int,
     the mesh. Boundary tags as rectangle_mesh ('left', 'right', 'bottom',
     'top'). Regions are the layers, named 'layer0', ... unless region_names;
     layers given one name become one region.
+    diagonals: 'uniform' (default) or 'alternating', as in rectangle_mesh.
     """
     x, band, count = _layer_coordinates(0.0, x_interfaces, nx, "x_interfaces")
     if ny < 1 or not np.isfinite(height) or height <= 0:
         raise ValueError("height must be positive and ny >= 1")
     names, number = _names(region_names, count)
-    base = rectangle_mesh(1.0, height, len(x) - 1, ny)
+    base = rectangle_mesh(1.0, height, len(x) - 1, ny, diagonals)
     nodes = base.nodes.copy()
     column = np.rint(nodes[:, 0] * (len(x) - 1)).astype(int)
     nodes[:, 0] = x[column]
@@ -445,16 +464,8 @@ def _structured(nu, nv):
     The cell diagonals alternate in a checkerboard: one diagonal direction throughout couples a uniform
     stretch of a thin curved surface to a soft bending wave (a cylinder under pressure then shows a
     circumferential ripple of 10 % and more at R/h = 100)."""
-    nu, nv = int(nu), int(nv)
-    m = rectangle_mesh(1.0, 1.0, nu, nv)
-    j, i = np.divmod(np.arange(nu * nv), nu)
-    a = j * (nu + 1) + i
-    b, c, d = a + 1, a + nu + 2, a + nu + 1
-    flip = (i + j) % 2 == 1
-    first = np.where(flip[:, None], np.stack([a, b, d], 1), np.stack([a, b, c], 1))
-    second = np.where(flip[:, None], np.stack([b, c, d], 1), np.stack([a, c, d], 1))
-    triangles = np.stack([first, second], 1).reshape(-1, 3)
-    return m.nodes, triangles, m.boundary_edges
+    m = rectangle_mesh(1.0, 1.0, int(nu), int(nv), "alternating")
+    return m.nodes, m.triangles, m.boundary_edges
 
 
 def parametric_shell_mesh(surface, *, u_range, v_range, nx, ny) -> ShellMesh:

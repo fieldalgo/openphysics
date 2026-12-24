@@ -70,10 +70,33 @@ function ordered(doc,a,b){
 const samePair=(x,a,b)=>(x.bodies[0]===a&&x.bodies[1]===b)||(x.bodies[0]===b&&x.bodies[1]===a);
 
 /**
- * `after`, a feature edit of `before`, with `bodies` and `interfaces` kept consistent (section 7): a
- * body renamed by the edit (`rename` old -> new) is renamed in its entry and its interfaces; the entry
- * and interfaces of a body that is no longer made, or is consumed, are removed. Returns {doc, removed},
- * removed = {bodies, interfaces} as they were in `before`.
+ * `studies` with each study's `bodies` (version 16 section 18.1) kept to the bodies of `live` (a Set): a body
+ * renamed by the edit (`rename` {from, to}, or a Map from old to new) is renamed in place; an entry whose body is
+ * gone is dropped; a list left empty is removed, so the study takes every body again. Returns {studies, removed},
+ * removed = [{study, name, bodies, emptied}] per study that lost entries (its ID and name), `bodies` the entries dropped and `emptied`
+ * true where the key went; `studies` is the input itself when nothing changed.
+ */
+export function keepStudyBodies(studies,live,rename=null){
+ const map=rename instanceof Map?rename:new Map(rename&&rename.from!==rename.to?[[rename.from,rename.to]]:[]);
+ const removed=[];let changed=false;
+ const out=(studies??[]).map(x=>{
+  if(!Array.isArray(x.bodies))return x;
+  const renamed=x.bodies.map(b=>map.get(b)??b),kept=renamed.filter(b=>live.has(b)),gone=renamed.filter(b=>!live.has(b));
+  if(!gone.length&&renamed.every((b,k)=>b===x.bodies[k]))return x;
+  changed=true;
+  if(gone.length)removed.push({study:x.id,name:x.name,bodies:gone,emptied:!kept.length});
+  if(kept.length)return {...x,bodies:kept};
+  const {bodies:_,...rest}=x;return rest;
+ });
+ return {studies:changed?out:studies,removed};
+}
+
+/**
+ * `after`, a feature edit of `before`, with `bodies`, `interfaces` and the studies' `bodies` kept consistent
+ * (section 7, version 16 section 18.1): a body renamed by the edit (`rename` old -> new) is renamed in its entry,
+ * its interfaces and every study that names it; the entry, interfaces and study entries of a body that is no
+ * longer made, or is consumed, are removed, and a study list left empty goes. Returns {doc, removed}, removed =
+ * {bodies, interfaces, studies}: the first two as they were in `before`, `studies` as keepStudyBodies gives it.
  */
 export function keepBodiesConsistent(before,after,rename=null){
  let bodies=after.bodies??[],interfaces=after.interfaces??[];
@@ -83,15 +106,19 @@ export function keepBodiesConsistent(before,after,rename=null){
   interfaces=interfaces.map(x=>x.bodies.includes(rename.from)?{...x,bodies:x.bodies.map(to)}:x);
  }
  const live=new Set(liveBodies(after)),named=new Set(entryBodies(after));
- const removed={bodies:bodies.filter(b=>!named.has(b.body)),interfaces:interfaces.filter(x=>!x.bodies.every(b=>live.has(b)))};
- if(!removed.bodies.length&&!removed.interfaces.length&&bodies===(after.bodies??[])&&interfaces===(after.interfaces??[]))
+ const study=keepStudyBodies(after.studies,live,rename);
+ const removed={bodies:bodies.filter(b=>!named.has(b.body)),interfaces:interfaces.filter(x=>!x.bodies.every(b=>live.has(b))),studies:study.removed};
+ if(!removed.bodies.length&&!removed.interfaces.length&&bodies===(after.bodies??[])&&interfaces===(after.interfaces??[])&&study.studies===after.studies)
   return {doc:after,removed};
- return {doc:{...after,bodies:bodies.filter(b=>named.has(b.body)),interfaces:interfaces.filter(x=>x.bodies.every(b=>live.has(b)))},
-  removed:structuredClone(removed)};
+ return {doc:{...after,bodies:bodies.filter(b=>named.has(b.body)),interfaces:interfaces.filter(x=>x.bodies.every(b=>live.has(b))),
+  ...(after.studies?{studies:study.studies}:{})},removed:structuredClone(removed)};
 }
-/** Mark a feature edit's result with what it removed, when it removed anything. */
+/** Mark a feature edit's result with what it removed, when it removed anything: {bodies, interfaces} and, where a
+ * study lost entries (version 16 section 18.1), `studies`. */
 export function noteRemovals(doc,removed){
- return removed.bodies.length||removed.interfaces.length?withNotice(doc,{bodies:removed.bodies,interfaces:removed.interfaces}):doc;
+ const studies=removed.studies??[];
+ if(!removed.bodies.length&&!removed.interfaces.length&&!studies.length)return doc;
+ return withNotice(doc,{bodies:removed.bodies,interfaces:removed.interfaces,...(studies.length?{studies}:{})});
 }
 
 // ---- materials -------------------------------------------------------------------------------------
@@ -336,7 +363,7 @@ export function resolveConditionItem(doc,id,index,chosen){
 // ---- studies (version 10 section 5) -----------------------------------------------------------------
 /** The keys a study may hold, in the writers' order, and those of its time grid. */
 const STUDY_ORDER=['id','name','kind','initial_kelvin','time','reference_kelvin','heat','study','parameter','values',
- 'element_order','element_shape','mesh','electric_mesh','heat_mesh','coupling'],TIME_ORDER=['end_s','steps','save_every'];
+ 'element_order','element_shape','bodies','mesh','electric_mesh','heat_mesh','coupling'],TIME_ORDER=['end_s','steps','save_every'];
 /** A study's fields in the writers' order; a `save_every` of 1, its default, set by an operation is not
  * written (version 6 section 1), nor a coupling field set to its default, nor a coupling left empty
  * (version 14 section 7), nor empty mesh settings (version 15 section 7), nor an `element_order` of 1, its
@@ -384,9 +411,10 @@ function studyIndex(doc,id){
  return i;
 }
 /**
- * Add a study {name, kind, initial_kelvin?, time?, reference_kelvin?, heat?, element_order?, element_shape?, mesh?,
- * electric_mesh?, heat_mesh?, coupling?} (section 5; `reference_kelvin` and `heat` of version 11 section 5,
- * `element_order` of version 16 section 15.1, not written at 1, `element_shape` of section 17.1, the mesh
+ * Add a study {name, kind, initial_kelvin?, time?, reference_kelvin?, heat?, element_order?, element_shape?, bodies?,
+ * mesh?, electric_mesh?, heat_mesh?, coupling?} (section 5; `reference_kelvin` and `heat` of version 11 section 5,
+ * `element_order` of version 16 section 15.1, not written at 1, `element_shape` of section 17.1, `bodies` of
+ * section 18.1, the mesh
  * settings of version 15 section 5, written even when equal to a run's and not at all when empty,
  * `coupling` of version 14 section 5, whose fields set to their defaults are not written). Its ID comes from next_id (prefix
  * study) unless `id` gives one; it goes last. The fields are checked by the reader (a field of another
@@ -400,11 +428,12 @@ export function addStudy(doc,{id:given,...fields}){
 }
 /**
  * Edit a study (section 7): `changes` maps `name`, `kind`, `initial_kelvin`, `time`, `reference_kelvin`,
- * `heat`, `element_order` (version 16 section 15.1), `element_shape` (version 16 section 17.1), `mesh`,
+ * `heat`, `element_order` (version 16 section 15.1), `element_shape` (version 16 section 17.1), `bodies`
+ * (version 16 section 18.1), `mesh`,
  * `electric_mesh`, `heat_mesh` (version 15) or `coupling` (version 14) to a value, or any but the first two to
  * null to clear them; an `element_order` of 1 given here removes the key, and an `element_order` of 1 or null
  * also clears `element_shape` unless `changes` gives it a value (one left beside an order other than 2 is
- * refused by the reader), and a kind change keeps both on the structural kinds; a coupling given here is written without its fields set to
+ * refused by the reader), and a kind change keeps both, and `bodies`, on the structural kinds; a coupling given here is written without its fields set to
  * their defaults, and not at all when none is left; mesh settings left empty are not written. Changing
  * the kind keeps `id` and `name` and drops the fields the new kind does not take (and the coupling fields
  * it does not take; `mesh` stays unless the new kind is a sweep); setting `heat` drops `heat_mesh` unless
@@ -418,7 +447,7 @@ export function editStudy(doc,id,changes){
  let fields={...old,...changes,id};
  const kind=fields.kind;
  if(Object.hasOwn(CAD_STUDY_KEYS,kind)&&kind!==old.kind){
-  const takes=[...CAD_STUDY_KEYS[kind],...(CAD_STUDY_OPTIONAL[kind]??[]),...(CAD_ELEMENT_ORDER_KINDS.includes(kind)?['element_order','element_shape']:[]),
+  const takes=[...CAD_STUDY_KEYS[kind],...(CAD_STUDY_OPTIONAL[kind]??[]),...(CAD_ELEMENT_ORDER_KINDS.includes(kind)?['element_order','element_shape','bodies']:[]),
    ...CAD_STUDY_MESH_KEYS[kind],...(CAD_COUPLING_KEYS[kind]?['coupling']:[])];
   fields=Object.fromEntries(Object.entries(fields).filter(([k])=>takes.includes(k)));
   if(isPlain(fields.coupling)&&!Object.hasOwn(changes,'coupling')){

@@ -706,6 +706,32 @@ def test_the_mean_times_of_fast_runs_replace_the_old_ones(tmp_path):
     assert (slow.read_text(encoding="utf-8"), durations.read_text(encoding="utf-8")) == before
 
 
+def test_full_runs_correct_the_listed_times_and_leave_the_others(tmp_path):
+    (tmp_path / "test_a.py").write_text("", encoding="utf-8")
+    (tmp_path / "test_b.py").write_text("", encoding="utf-8")
+    slow, durations = tmp_path / "slow.json", tmp_path / "durations.json"
+    slow.write_text(json.dumps({"limit_seconds": 30, "listed_below_the_limit": {}, "tests": {
+        "test_a.py::test_far": 100.0, "test_a.py::test_near": 100.0, "test_a.py::test_now_short": 60.0},
+        "other_tests_seconds": {"test_a.py": 40.0}}), encoding="utf-8")
+    durations.write_text(json.dumps({"seconds": {"test_a.py": 900.0, "test_b.py": 50.0}}), encoding="utf-8")
+
+    def run(**cases):
+        body = "".join(f'<testcase classname="{name[:6]}" name="{name[7:]}" time="{t}"/>' for name, t in cases.items())
+        (tmp_path / "run").mkdir(exist_ok=True)
+        (tmp_path / "run" / "source-tests-1.xml").write_text(f"<testsuite>{body}</testsuite>", encoding="utf-8")
+        return shard.set_main_times([tmp_path / "run"], slow, durations, root=tmp_path)
+
+    # 130 s is within what runners differ; the quick test and the file without a listed test keep their times
+    assert run(test_a_test_far=200.0, test_a_test_near=130.0, test_a_test_now_short=2.0, test_a_test_quick=1.0,
+               test_b_test_quick=500.0) == {"test_a.py::test_far": (100.0, 200.0), "test_a.py": (900.0, 333.0)}
+    data = json.loads(slow.read_text(encoding="utf-8"))
+    assert data["tests"] == {"test_a.py::test_far": 200.0, "test_a.py::test_near": 100.0, "test_a.py::test_now_short": 60.0}
+    assert data["other_tests_seconds"] == {"test_a.py": 40.0}
+    assert json.loads(durations.read_text(encoding="utf-8"))["seconds"] == {"test_a.py": 333.0, "test_b.py": 50.0}
+    with pytest.raises(SystemExit, match="no full runs of main"):
+        run(test_a_test_quick=1.0)
+
+
 def cad_suite(tree):
     """A suite in which test_cad.py runs the worker and test_hidden.py does too, unlisted."""
     plugin = tree / "plugin"
@@ -920,21 +946,3 @@ def test_a_group_may_name_single_cases():
     units = shard.split_units("t/test_a.py", tests, [{"test_x[False]", "test_y"}, {"test_z"}])
     assert units == {tests[0]: "t/test_a.py::group 0", tests[1]: tests[1], tests[2]: "t/test_a.py::group 0",
                      tests[3]: "t/test_a.py::group 1", tests[4]: "t/test_a.py::group 1"}
-
-
-def test_no_test_starts_after_the_time_is_up_and_the_run_says_which_were_left_out(tmp_path):
-    (tmp_path / "pytest.ini").write_text("[pytest]\n", encoding="utf-8")
-    (tmp_path / "test_a.py").write_text(
-        "import time, pytest\n@pytest.fixture(scope='module')\ndef held():\n    yield\n    print('given back')\n"
-        "def test_long(held):\n    time.sleep(1.5)\ndef test_late(held):\n    assert False\n", encoding="utf-8")
-    (tmp_path / "test_b.py").write_text("def test_late():\n    assert False\n", encoding="utf-8")
-
-    def run(*more):
-        return subprocess.run([sys.executable, "-m", "pytest", "-q", "-s", "-p", "no:cacheprovider", "-p", "openphysics_shard",
-                               *more], cwd=tmp_path, env={**os.environ, "PYTHONPATH": str(ROOT / "tools" / "shards")},
-                              capture_output=True, text=True)
-    stopped = run("--stop-after", "1")
-    assert stopped.returncode == 0 and "1 passed" in stopped.stdout and "given back" in stopped.stdout
-    assert "stopped after 1 s: 2 tests of 2 files were not run here (test_a.py, test_b.py)" in stopped.stdout
-    full = run("--stop-after", "60")
-    assert full.returncode == 1 and "2 failed, 1 passed" in full.stdout and "stopped after" not in full.stdout

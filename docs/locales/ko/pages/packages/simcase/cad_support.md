@@ -6,14 +6,14 @@
 
 Studio CAD가 만들고 푸는 범위와 모든 한도·기본값을 한곳에 모은 페이지입니다. 읽기와 작업기는 이
 절이, 메시·연구·실행은 서버의 절이 다룹니다. 각 한도에는 그 한도를 넘는 문서나 실행이 받는
-거부 코드를 적었습니다. 규범은 버전 4~12 계약이며, 이 페이지는 계약을 따릅니다.
+거부 코드를 적었습니다. 규범은 버전 4~16 계약이며, 이 페이지는 계약을 따릅니다.
 
 ## 모델 만들기: 읽기와 작업기
 
 작업기(`openphysics-cad-worker`)는 선택 기능이며 소스에서 빌드합니다
 ([워크스페이스](workspace.md#치수-스케치-cad-문서), [고지](../../third-party.md#소스에서-빌드하는-실행-파일)).
 Studio와 작업기는 같은 문서 문법을 읽습니다. 작업기는 SolidCraft v0.55.0으로 문서를 다시 만들고
-바디·면과, 메시용 PLC를 돌려줍니다(작업기 프로토콜 8). 실행 사이에 상태를 두지 않으므로 실행마다,
+바디·면과, 메시용 PLC를 돌려줍니다(작업기 프로토콜: 재생 10, 파일의 솔리드 나열 8). 실행 사이에 상태를 두지 않으므로 실행마다,
 그리고 훑기의 점마다 문서 전체를 다시 만듭니다.
 
 ### Studio가 실행하는 작업기
@@ -175,6 +175,8 @@ PATH 순서로 찾았다는 것을 덧붙입니다.
 | 전기(전위 전극)와 Joule 가열(정상 또는 과도) | v10 | `cad-electric-v2`, `cad-joule-v2` |
 | 선형 구조, 열 연구의 온도를 받는 열-구조 | v11 | `cad-structural-v2` |
 | 위 연구 하나를 값 2~16개로 바꾸는 매개변수 훑기 | v12 | `cad-sweep-v2` |
+| 양방향 결합: 전도도 표가 있는 Joule 고리, 결합된 열탄성, E와 α의 온도 표 | v14 | `cad-joule-v3`, `cad-structural-v3` |
+| 요소 차수 2의 구조 연구(곡선 모서리는 골라 씀), 연구가 지정한 바디의 구조 연구 | v16 | 위와 같이 `cad-structural-v2` 또는 `cad-structural-v3` |
 
 버전 13부터 붙잡힌 면(`fixed_temperature`, `potential`)의 열량·전류를 모든 바디에 걸쳐 조립한 잔차에서 읽으므로
 실행은 위 기록 이름을 씁니다. 예전 이름(`cad-steady-heat-v3`, `cad-transient-heat-v1`, `cad-electric-v1`,
@@ -189,7 +191,7 @@ PATH 순서로 찾았다는 것을 덧붙입니다.
 | 시간: 작업기의 메시용 재생에서 센 구멍 도구와 패턴 복사본의 해석 곡면 수 F | 400 이하 | `CAD_MESH_LIMIT` `reason` `time`, `params` `{estimate: F, limit: 400}` |
 | 요소: 예상 사면체 수(버전 6 8절) | 600,000 이하 | `CAD_MESH_LIMIT` `reason` `elements` |
 | 메모리: 메시 전 보정한 풀이 최대 메모리 | 메모리 한도 이하 | `CAD_MESH_LIMIT` `reason` `memory` |
-| 메시 품질: 양의 부피, 모든 바디와 면이 있음, 면 넓이 10⁻⁶ 이내, 바디 부피 10⁻⁶에 곡면 편차를 더한 값 이내, 슬리버 없음(`V / h³` 10⁻¹² 이상. 납작한 사면체는 가능하면 먼저 없앰, 버전 9 7절), 격자로 표본을 뜬 원뿔 면의 각 15도 이상 | 버전 6과 9대로 | `CAD_MESH_QUALITY` `reason` `orientation`, `missing`, `area`, `volume`, `sliver`, `angle`, `mesher` |
+| 메시 품질: 양의 부피, 모든 바디와 면이 있음, 면 넓이 10⁻⁶ 이내, 바디 부피 10⁻⁶에 곡면 편차를 더한 값 이내, 슬리버 없음(`V / h³` 10⁻¹² 이상. 납작한 사면체는 가능하면 먼저 없앰, 버전 9 7절), 격자로 표본을 뜬 원뿔이나 구 면의 각 15도 이상 | 버전 6과 9대로 | `CAD_MESH_QUALITY` `reason` `orientation`, `missing`, `area`, `volume`, `sliver`, `angle`, `mesher` |
 | 한도보다 긴 작업기 요청 | 60 s와 파일 텍스트 MiB당 3 s | `CAD_WORKER` `timeout` |
 | 답 없이 끝난 작업기(프로그램의 결함), 모든 요청에서 | — | `CAD_WORKER` `stopped`, `params` `{exit}`. 작업기가 남긴 글은 서버 로그에 있음 |
 
@@ -234,6 +236,20 @@ PATH 순서로 찾았다는 것을 덧붙입니다.
 | 동시 실행 | 계산 슬롯 하나 | `CAD_HEAT_BUSY` |
 | CAD 요청 본문(문서와 파일) | 128 KiB + 20 MiB | HTTP 413 |
 | 내보내기 요청 본문(맵을 담은 기록) | 256 MiB | HTTP 413 |
+
+**버전 14부터 16까지 더해진 검사.**
+
+| 검사 | 값 | 거부 |
+|---|---|---|
+| 재료 표의 온도(버전 14) | 표의 첫 온도와 끝 온도 사이. 온도를 풀지 않는 연구의 표는 거부 | `CAD_MATERIAL_RANGE` `range`, `no_temperature` |
+| 결합된 열탄성의 변형률 일정 열용량(버전 14) | `ρc − 3 T₀ α β`가 양수 | `CAD_MATERIAL_PROPERTY` `capacity` |
+| 결합 고리(버전 14) | 연구의 `iterations` 안에 수렴 | `CAD_COUPLING` `iterations` |
+| 요소 차수 2(버전 16 15.3절) | `heat`가 없는 `thermo_structural` 연구, 재료 표 없음, 열과 구조가 한 메시 | `CAD_ELEMENT_ORDER` `heat_study`, `tables`, `meshes` |
+| 요소 차수 2의 변위 미지수(버전 16 15.6절) | 820,000 이하, 잠정(엔진의 한계) | 메시 전 `CAD_MESH_LIMIT` `unknowns`, 메시 뒤 `CAD_RESULT_LIMIT` `unknowns` |
+| 조건의 면이 체적 메시에 있음(버전 16 11절) | 삼각형 하나 이상 | `CAD_MESH_UNSUPPORTED` `no_triangle` |
+| 메시를 위한 작업기의 표본(버전 16 10절) | 지금까지 가장 긴 회차의 1.1배가 남아 있을 때만 다음 회차, 요청 한도 2 s 전에 멈춤 | `CAD_WORKER` `timeout`, `during` `sampling` |
+| 연구의 바디(버전 16 18절) | 지정한 바디와 빠진 바디의 면에 걸친 구조 조건 없음, 구조로 되돌아오는 결합 열 없음, 연구가 한 메시 | `CAD_STUDY_BODIES` `condition`, `coupled`, `not_built` |
+| 실행에 필요한 선택 사항이 없는 작업기(버전 16 17절과 18절) | 작업기가 `edge_points`나 `contact_pairs`를 줌 | `CAD_VERSION` `worker_feature` |
 
 메모리 모형은 사면체 T개, 절점 N개일 때 MB 단위로 145 + k T / 1000이고, k는 정상 열 1.851, 과도 열
 2.493(10걸음을 넘는 걸음마다 절점당 8 × 10⁻⁶ 추가), 전기 3.262, 구조 9.061입니다. Joule과 열-구조

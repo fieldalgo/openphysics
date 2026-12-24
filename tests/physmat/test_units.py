@@ -929,6 +929,8 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # resolved; the wall condition near its limits; a reflecting end): 103 and 33 until then.
     # W-STRENGTH-LOW, W-LAMINATE-ENGINE, W-DEFLECTION-LARGE and W-ULTIMATE-LOAD-MESH of simcase's laminate documents:
     # 103 and 33 until then.
+    # E-DEPENDENCY-MISSING and W-DIRECT-SOLVE-COST of the 3D flow documents (an optional package missing; a direct
+    # solve estimated to take long): 123, 52 and 49 until then.
     # locking): 77 until then.
     # The conjugate heat kinds add W-CELL-PECLET-UNSTABILIZED, W-CELL-PECLET-P1-SUPG (the engine's documented
     # Peclet limits) and W-BACKFLOW-TEMPERATURE (fluid entering where no temperature is given): 79 and 20 until then;
@@ -1001,10 +1003,77 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # I-LAYER-CLIPPED (a 3d component of one layers feature whose domain cuts a layer or leaves it out): 145 and 28
     # until then.
     # W-WAVELENGTH-MESH of em.driven3d (elements too long for the wavelength): 188 and 100 until then.
-    assert len(codes) == 189
-    assert sum(1 for c in codes.values() if c["severity"] == "error") == 57
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 101
-    assert sum(1 for c in codes.values() if c["severity"] == "info") == 31
+    # W-TEMPERATURE-OUTSIDE-DATA of the conjugate heat and buoyant kinds (a solved temperature outside its data): 187 and 100 until then.
+    # W-TEMPERATURE-OUTSIDE-DATA of the conjugate heat and buoyant kinds (a solved temperature outside its data): 137 and 61 until then.
+    # W-TEMPERATURE-OUTSIDE-DATA of the conjugate heat and buoyant kinds (a solved temperature outside its data): 188 and 101 until then.
+    # W-CONTACT-MISSED of mechanics.contact2d and contact3d (a contact between the slave nodes): 188 and 101 until then.
+    # W-CONTACT-COARSE of mechanics.contact2d and contact3d (a patch of too few nodes): 188 and 101 until then.
+    # W-TEMPERATURE-OUTSIDE-DATA of the conjugate heat and buoyant kinds (a solved temperature outside its data): 138 and 62 until then.
+    # W-CONTACT-MISSED of mechanics.contact2d and contact3d (a contact between the slave nodes): 138 and 62 until then.
+    # W-CONTACT-COARSE of mechanics.contact2d and contact3d (a patch of too few nodes): 138 and 62 until then.
+    # W-TEMPERATURE-OUTSIDE-DATA of the conjugate heat and buoyant kinds (a solved temperature outside its data): 190 and 103 until then.
+    # W-CONTACT-MISSED of mechanics.contact2d and contact3d (a contact between the slave nodes): 190 and 103 until then.
+    # W-CONTACT-COARSE of mechanics.contact2d and contact3d (a patch of too few nodes): 190 and 103 until then.
+    # W-ENCLOSURE-BALANCE of thermal.steady3d (a closed enclosure that loses heat): 190 and 103 until then.
+    # W-TEMPERATURE-OUTSIDE-DATA of the conjugate heat and buoyant kinds (a solved temperature outside its data): 140 and 64 until then.
+    # W-CONTACT-MISSED of mechanics.contact2d and contact3d (a contact between the slave nodes): 140 and 64 until then.
+    # W-CONTACT-COARSE of mechanics.contact2d and contact3d (a patch of too few nodes): 140 and 64 until then.
+    # W-ENCLOSURE-BALANCE of thermal.steady3d (a closed enclosure that loses heat): 140 and 64 until then.
+    # W-TEMPERATURE-OUTSIDE-DATA of the conjugate heat and buoyant kinds (a solved temperature outside its data): 191 and 104 until then.
+    # W-CONTACT-MISSED of mechanics.contact2d and contact3d (a contact between the slave nodes): 191 and 104 until then.
+    # W-CONTACT-COARSE of mechanics.contact2d and contact3d (a patch of too few nodes): 191 and 104 until then.
+    # W-ENCLOSURE-BALANCE of thermal.steady3d (a closed enclosure that loses heat): 191 and 104 until then.
+    # W-CELLS-ACROSS of the 3D flow kinds (too few cells across a passage): 191 and 104 until then.
+    # W-CELLS-ACROSS of the 3D flow kinds (too few cells across a passage): 141 and 65 until then.
+    # W-SMALL-STRAIN of the linear mechanics kinds and W-FEW-TIME-STEPS of mechanics.transient3d: 192 and 105 until then.
+    # W-ITERATIVE-STRETCHED-CELLS of the 3D flow kinds (an iterative solve on cells stretched beyond the engine's
+    # limit): 196 and 108 until then.
+    # limit): 125 and 50 until then.
+    # W-ITERATIVE-VISCOSITY-CONTRAST of the 3D flow kinds (an iterative solve across a viscosity ratio of 1e7 or more):
+    # 197 and 109 until then.
+    # W-ITERATIVE-VISCOSITY-CONTRAST of the 3D flow kinds (an iterative solve across a viscosity ratio of 1e6 or more):
+    # 126 and 51 until then.
+    # W-MESH-CHANGE of results.mesh_check (a large change between two grids): 198 and 110 until then.
+    # W-MESH-CHANGE of results.mesh_check (a large change between two meshes) and W-PEAK-UNBOUNDED of the same key (the
+    # largest stress or heat flux at a point without an upper limit): 129 and 53 until then.
+    # W-EXPLICIT-PLASTIC-SHOCK of mechanics.explicit_dynamics3d (a velocity step above the Hugoniot elastic limit's
+    # particle velocity in a J2 plasticity run): 129 and 53 until then.
+    # W-SECTOR-ODD-CELLS of em.rotating_machine2d and em.rotating_machine_static2d (a sector or gap of an odd number
+    # of cells): 201 and 113 until then.
+    # W-THIN-FILM of flow.thin_film2d (its warnings were in the summary only, without a diagnostic): 182 and 95 until
+    # then.
+    # W-ENGINE (any engine warning without a code), W-ROTOR-STEP, W-LENGTH-SCALE and W-STATIC-MODES of
+    # simcase.engine_warnings: 183 and 96 until then.
+    # W-THIN-FILM of flow.thin_film2d (its warnings were in the summary only, without a diagnostic): 187 and 100 until
+    # simcase.engine_warnings: 188 and 101 until then.
+    # W-MESH-SLIVERS (slivers next to cylinder sides with aligned rings): 208 and 119 until then.
+    # W-FREQUENCY-ROUNDING and W-MODEL-ERROR of mechanics.state_space3d (a slender body; the estimated error of the
+    # reduced model): 209 and 61 until then.
+    # reduced model): 187 and 100 until then. W-NO-EFFECT of the same kind (an input or output that supports hold): 211 and 122.
+    # reduced model): 187 and 100 until then. W-NO-EFFECT of the same kind (an input or output that supports hold): 189 and 102.
+    # I-RESONANCES-UNCHECKED of the same kind (no damping): 212 and 23 until then.
+    # W-LOAD-ABOVE-LIMIT, W-PATH-JUMP and W-YIELD-EXCEEDED of mechanics.frame_large_displacement3d (a limit point below
+    # the full load; a load-controlled step that jumped; an elastic fibre stress past yield): 137 and 61 until then.
+    # W-COARSE-COMPRESSED-MEMBER of the same kind (a compressed beam in fewer elements than
+    # galerkin.frame3d.BUCKLING_ELEMENTS_PER_MEMBER): 215 and 126 until then.
+    # galerkin.frame3d.BUCKLING_ELEMENTS_PER_MEMBER): 140 and 64 until then.
+    # W-CRITICAL-POINT-PASSED of the same kind (critical-point indicators that changed under load control): 141 and 65
+    # until then.
+    # W-CRITICAL-POINT-UNPLACED of the same kind (a critical point the engine could not place, with its bracket): 142
+    # and 66 until then.
+    # W-FRAME-ENGINE of the same kind (any other warning of the frame engine, its text verbatim): 143 and 67 until then.
+    # W-BIFURCATION-BELOW-LOAD of the same kind (a bifurcation below the full load): 219 and 130 until then.
+    # W-BIFURCATION-BELOW-LOAD of the same kind (a bifurcation below the full load): 144 and 68 until then.
+    # W-PATH-END-UNSTABLE and W-PATH-BRANCH-UNSURE of the same kind (an arc-length path that ends on an unstable
+    # state; an arc-length step at the minimum arc length that fails the branch-continuity test): 220 and 131 until
+    # then.
+    # W-CONTACT-FACING, W-CONTACT-OUTSIDE-FACE and I-CONTACT-NOT-TOUCHED of mechanics.explicit_dynamics3d (a contact
+    # face that does not face its surface, the body passing behind it outside the face, a surface never touched): 187,
+    # 100 and 30 until then.
+    assert len(codes) == 226
+    assert sum(1 for c in codes.values() if c["severity"] == "error") == 58
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 136
+    assert sum(1 for c in codes.values() if c["severity"] == "info") == 32
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
         assert c["en"] and c["ko"]
@@ -1354,6 +1423,9 @@ OUTPUT_AND_API = ("membrane_force_per_width", "moment_per_width",   # also the s
                   "electrode_potential",                        # also the applied potential of galerkin.electrochemistry
                   "capacitance",                                # also a lumped capacitor of a circuit
                   "pressure",                                   # also the boundary and initial pressures of galerkin.compressible_flow
+                  "extensional_stiffness", "deflection",        # also the plate solution of galerkin.large_deflection
+                  "strain_energy",                              # likewise
+                  "applied_force",                              # also the loads of galerkin.plastic_locking
                   "equivalent_plastic_strain")                  # also the strain column of an explicit TabularHardening
 # The registry addition of L3 commit 11d0 (spec rule R(3), map M3 Q18's first name): the fiber core and
 # scattering cylinder radii.
@@ -1496,7 +1568,9 @@ REACTING_SPECIES_MENUS = {"first_order_rate_constant": ("1/s", "1/min"),
                           "surface_second_order_rate_constant": ("m^4/(mol s)", "cm^4/(mol s)"),
                           "surface_third_order_rate_constant": ("m^7/(mol^2 s)", "cm^7/(mol^2 s)")}
 # simcase's species.transport2d saves each reaction's rate per unit volume (output only).
-REACTING_SPECIES_OUTPUT_ONLY = {"reaction_rate_density": "mol/(m^3 s)"}
+REACTING_SPECIES_OUTPUT_ONLY = {"reaction_rate_density": "mol/(m^3 s)",
+                                # galerkin.species_transport's count of steps the time-data probe cut
+                                "probe_cut_steps": "1"}
 # The registry additions of galerkin.compressible_flow (api inputs; pressure and mass_density gain the initial_ role).
 # total_pressure takes the menu of pressure (simcase's flow.compressible2d review).
 COMPRESSIBLE_FLOW_MENUS = {"heat_capacity_ratio": ("1",), "specific_gas_constant": ("J/(kg K)", "kJ/(kg K)"),
@@ -1534,6 +1608,12 @@ SHELL_DOCUMENT_MENUS = {"material_axis": ("1",)}
 # The registry addition of simcase's mechanics.finite_strain_plasticity3d documents: the plastic metric Cp^-1 they
 # save (a result).
 FINITE_PLASTICITY_DOCUMENT_MENUS = {"inverse_plastic_right_cauchy_green": ("1",)}
+# The registry addition of simcase's mechanics.frame_large_displacement3d documents: the end forces and moments of
+# each member per state, and the load factor of each critical point (results).
+FRAME_LARGE_DISPLACEMENT_MENUS = {"end_force": ("mN", "N", "kN"), "end_moment": ("N mm", "N m"),
+                                  "critical_point_load_factor": ("1",),
+                                  "critical_point_displacement": ("pm", "nm", "um", "mm", "m", "in", "mil"),
+                                  "negative_eigenvalue_count": ("1",)}
 #: galerkin.thin_film: the inputs of a liquid or gas film, and its outputs
 THIN_FILM_MENUS = {**dict.fromkeys(("pressure", "cavitation_pressure"), ("Pa", "kPa", "MPa", "bar", "psi")), "film_fraction": ("1",), "film_gap_rate": ("m/s",), "accommodation_coefficient": ("1",),
                    "mean_free_path": ("pm", "nm", "Angstrom", "um", "mm", "cm", "m", "km", "in", "mil")}
@@ -1541,6 +1621,9 @@ THIN_FILM_OUTPUT_ONLY = {"film_friction_force": "N", "film_stiffness": "N/m", "f
                          "sommerfeld_number": "1"}
 #: simcase's flow.thin_film2d documents: the journal's clearance and eccentricity, the gradient of a linear gap and the attitude angle
 THIN_FILM_DOCUMENT_MENUS = {"radial_clearance": L_MENU, "eccentricity_ratio": ("1",), "gap_gradient": ("1",), "attitude_angle": ("deg", "rad")}
+#: galerkin.elastohydrodynamic: the inputs of a lubricated line contact, and its outputs
+EHL_MENUS = {"reduced_radius": L_MENU, "inlet_length": L_MENU, "pressure_viscosity_coefficient": ("1/Pa",)}
+EHL_OUTPUT_ONLY = {"hertz_pressure": "Pa", "film_friction_force_per_depth": "N/m"}
 # The registry additions of galerkin's Chaboche and Drucker-Prager solvers: the hardening constants of the first, the
 # angles and cohesion of the second (all api; the cohesion is a result as well).
 # The registry addition of galerkin.participating_radiation.
@@ -1597,6 +1680,10 @@ MOVING_CONDUCTOR3D_OUTPUT_ONLY = {"lorentz_force": "N", "magnetic_peclet_number"
 # The registry additions of galerkin.mhd_duct (the Hartmann number is also a result), and the flow rate of
 # refsol.stokes, which this solver also takes.
 MHD_DUCT_MENUS = {"wall_sheet_conductance": ("S",), "hartmann_number": ("1",), "volumetric_flow_rate": ("m^3/s",)}
+#: galerkin.duct_heat: the heat per metre of duct through walls of one temperature, and what it returns
+DUCT_HEAT_MENUS = {"axially_uniform_heat": ("W/m",)}
+DUCT_HEAT_OUTPUT_ONLY = {"axial_temperature_gradient": "K/m", "wall_temperature_rise": "K", "nusselt_number": "1",
+                         "wall_nusselt_number": "1"}
 MHD_FLOW_MENUS = {"spanwise_electric_field": ("V/m",)}            # galerkin.mhd (api, result)
 MHD_FLOW_OUTPUT_ONLY = {"wall_joule_power": "W"}                    # galerkin.mhd3d
 MHD_DUCT_OUTPUT_ONLY = {"axial_velocity": "m/s", "wall_sheet_current_density": "A/m",
@@ -1627,6 +1714,20 @@ EXPLICIT_CONTACT_CAP_MENUS = {"contact_step_limit": ("1",), "contact_step_produc
 EXPLICIT_PLASTICITY_MENUS = {"flow_stress": ("Pa", "kPa", "MPa", "GPa", "psi", "ksi"),
                              "saturation_stress": ("Pa", "kPa", "MPa", "GPa", "psi", "ksi"),
                              "saturation_rate": ("1",), "plastic_dissipated_energy": ("mJ", "J", "kJ")}
+#: galerkin.state_space3d: the times between which a reduced model must be accurate (api and result)
+STATE_SPACE_MENUS = {"time_range": ("us", "ms", "s", "min", "h"), "load_direction": ("1",)}
+#: contact between deformable bodies in explicit dynamics: the Gershgorin frequency of the pair springs (result)
+EXPLICIT_PAIR_CONTACT_MENUS = {"contact_frequency": ("rad/s",)}
+#: bulk viscosity in explicit dynamics: its two factors (api) and its dissipated work (result)
+EXPLICIT_BULK_VISCOSITY_MENUS = {"linear_bulk_viscosity_coefficient": ("1",),
+                                 "quadratic_bulk_viscosity_coefficient": ("1",),
+                                 "viscous_dissipated_energy": ("mJ", "J", "kJ")}
+#: the energy balance warning of explicit dynamics: the largest error over the steps, its time and the energy scale
+EXPLICIT_ENERGY_CHECK_MENUS = {"largest_energy_balance_error": ("mJ", "J", "kJ"),
+                               "largest_energy_balance_error_time": ("ns", "us", "ms", "s"),
+                               "energy_scale": ("mJ", "J", "kJ")}
+#: explicit dynamics: the impulse of the contact forces alone (result), for the averaged contact force
+EXPLICIT_CONTACT_IMPULSE_OUTPUT_ONLY = {"contact_impulse": "N s"}
 #: galerkin.piezoelectric3d's harmonic loss: the mechanical loss factor (material and api)
 PIEZO_LOSS_MENUS = {"mechanical_loss_factor": ("1",)}
 #: galerkin.topology_optimization3d: the compliance of a solid and its design derivative (output only)
@@ -1705,6 +1806,8 @@ PHASE_FIELD_OUTPUT_ONLY = {"fracture_energy_per_depth": "J/m", "fracture_energy"
 #: powers, per metre of depth (results)
 FSI_DOCUMENT_OUTPUT_ONLY = {"kinetic_energy_per_depth": "J/m", "kinetic_energy_flux_per_depth": "W/m",
                             "interface_power_per_depth": "W/m"}
+#: galerkin's 3D flow results: the iterative linear solve's iteration counts and true relative residual (results)
+FLOW3D_LINEAR_OUTPUT_ONLY = {"linear_iterations": "1", "linear_relative_residual": "1"}
 
 
 # The registry addition of refsol.buckling: column and plate geometry, the shear correction factor, the load ratio
@@ -1872,10 +1975,12 @@ def test_r11_every_menu_equals_the_design_table():
               SHELL_SUPPORT_OUTPUT_ONLY,
               THIN_FILM_OUTPUT_ONLY, THIN_FILM_DOCUMENT_MENUS, THERMOVISCOUS_MENUS, THERMOVISCOUS_OUTPUT_ONLY,
               EXPLICIT_PLASTICITY_MENUS, FSI_DOCUMENT_OUTPUT_ONLY, RICHARDS_MENUS, RICHARDS_DOCUMENT_MENUS,
-              RICHARDS_DOCUMENT_OUTPUT_ONLY, COMPRESSIBLE_FLOW_DOCUMENT_MENUS,
-              COMPRESSIBLE_FLOW_OUTPUT_ONLY, MOVING_CONDUCTOR3D_MENUS,
-              MOVING_CONDUCTOR3D_OUTPUT_ONLY, MHD_DUCT_MENUS, MHD_DUCT_OUTPUT_ONLY,
-              MHD_FLOW_MENUS, MHD_FLOW_OUTPUT_ONLY)
+              RICHARDS_DOCUMENT_OUTPUT_ONLY, COMPRESSIBLE_FLOW_DOCUMENT_MENUS, COMPRESSIBLE_FLOW_OUTPUT_ONLY,
+              MOVING_CONDUCTOR3D_MENUS, MOVING_CONDUCTOR3D_OUTPUT_ONLY, MHD_DUCT_MENUS, MHD_DUCT_OUTPUT_ONLY,
+              DUCT_HEAT_MENUS, DUCT_HEAT_OUTPUT_ONLY, MHD_FLOW_MENUS, MHD_FLOW_OUTPUT_ONLY,
+              FLOW3D_LINEAR_OUTPUT_ONLY, STATE_SPACE_MENUS, FRAME_LARGE_DISPLACEMENT_MENUS,
+              EXPLICIT_PAIR_CONTACT_MENUS, EXPLICIT_BULK_VISCOSITY_MENUS, EXPLICIT_ENERGY_CHECK_MENUS,
+              EHL_MENUS, EHL_OUTPUT_ONLY, EXPLICIT_CONTACT_IMPULSE_OUTPUT_ONLY)
     assert set().union(*tables) == set(BASES) and sum(len(t) for t in tables) == len(BASES)
     for base, menu in {**DESIGN_MENUS, **PHASE2_MENUS, **PHASE3_MENUS, **PHASE3_L3_MENUS,
                        **PHASE3_L3_RADIUS_MENUS, **GROUP_INDEX_MENUS, **PML_SEARCH_MENUS, **MAGNETOSTATICS_MENUS,
@@ -1903,14 +2008,17 @@ def test_r11_every_menu_equals_the_design_table():
                        **FRACTURE_ANGLE_MENUS,
                        **THIN_FILM_MENUS, **THIN_FILM_DOCUMENT_MENUS, **THERMOVISCOUS_MENUS,
                        **EXPLICIT_PLASTICITY_MENUS, **RICHARDS_MENUS, **RICHARDS_DOCUMENT_MENUS,
-                       **DESIGN_AMENDMENTS, **COMPRESSIBLE_FLOW_DOCUMENT_MENUS, **MOVING_CONDUCTOR3D_MENUS, **MHD_DUCT_MENUS, **MHD_FLOW_MENUS}.items():
+                       **DESIGN_AMENDMENTS, **COMPRESSIBLE_FLOW_DOCUMENT_MENUS, **MOVING_CONDUCTOR3D_MENUS,
+                       **MHD_DUCT_MENUS, **MHD_FLOW_MENUS, **DUCT_HEAT_MENUS, **STATE_SPACE_MENUS,
+                       **FRAME_LARGE_DISPLACEMENT_MENUS, **EXPLICIT_PAIR_CONTACT_MENUS,
+                       **EXPLICIT_BULK_VISCOSITY_MENUS, **EXPLICIT_ENERGY_CHECK_MENUS, **EHL_MENUS}.items():
         want = menu + ((CANONICAL_ADDED[base],) if base in CANONICAL_ADDED else ())
         assert units.menu(base) == want, (base, units.menu(base), want)
     for base, menu in DESIGN_AMENDMENTS.items():            # an amendment only adds units to a design menu
         assert menu[:len(DESIGN_MENUS[base])] == DESIGN_MENUS[base], base
     for base, unit in CANONICAL_ADDED.items():
         assert units.quantity(base).unit == unit and unit not in DESIGN_MENUS[base], base
-    for base, unit in {**OUTPUT_ONLY, **RAY_OUTPUT_ONLY, **PARTICIPATING_RADIATION_OUTPUT_ONLY, **MHD_DUCT_OUTPUT_ONLY, **MHD_FLOW_OUTPUT_ONLY, **PHASE2_OUTPUT_ONLY, **PHASE3_OUTPUT_ONLY, **PHASE3_L3_OUTPUT_ONLY,
+    for base, unit in {**OUTPUT_ONLY, **RAY_OUTPUT_ONLY, **PARTICIPATING_RADIATION_OUTPUT_ONLY, **MHD_DUCT_OUTPUT_ONLY, **DUCT_HEAT_OUTPUT_ONLY, **MHD_FLOW_OUTPUT_ONLY, **PHASE2_OUTPUT_ONLY, **PHASE3_OUTPUT_ONLY, **PHASE3_L3_OUTPUT_ONLY,
                        **AXISYMMETRIC_CHARGE_OUTPUT_ONLY, **MAGNETOSTATICS_OUTPUT_ONLY,
                        **NONLINEAR_MAGNETOSTATICS_OUTPUT_ONLY, **BUCKLING_OUTPUT_ONLY,
                        **STOKES_OUTPUT_ONLY,
@@ -1929,7 +2037,8 @@ def test_r11_every_menu_equals_the_design_table():
                        **CRACK_BAND_OUTPUT_ONLY,
                        **FSI_DOCUMENT_OUTPUT_ONLY, **SHELL_SUPPORT_OUTPUT_ONLY,
                        **RICHARDS_DOCUMENT_OUTPUT_ONLY, **COMPRESSIBLE_FLOW_OUTPUT_ONLY,
-                       **MOVING_CONDUCTOR3D_OUTPUT_ONLY}.items():
+                       **MOVING_CONDUCTOR3D_OUTPUT_ONLY, **FLOW3D_LINEAR_OUTPUT_ONLY,
+                       **EXPLICIT_CONTACT_IMPULSE_OUTPUT_ONLY}.items():
         assert units.menu(base) == (unit,), (base, units.menu(base), unit)
         assert units.quantity(base).places == ("result",) or base in OUTPUT_AND_API, base
 
@@ -2151,6 +2260,7 @@ P2_NAMES = {  # name: (canonical unit, places) for every name R-2..R-22 makes le
                     ("applied_body_force", "N"), ("applied_traction_force", "N"), ("thermal_equivalent_force", "N"),
                     ("residual_force", "N"), ("maximum_residual_force", "N"), ("stiffness_energy_functional", "J"))
        for d in ("", "_per_depth")},
+    "applied_force": ("N", ("api", "result")),                          # also the loads of galerkin.plastic_locking
     "relative_electrical_conductivity_change": ("1", ("result",)),
     # the four Sellmeier names gained an api place in L1 commit 3 (physmat.sellmeier_model)
     **{n: ("1", ("material", "api")) for n in _names("strength constant")},
@@ -2610,7 +2720,12 @@ def test_p2_names_are_legal_with_their_unit_and_places():
         assert units.quantity(name).places == ("result",), name
     # explicit-dynamics J2 plasticity adds the four bases of EXPLICIT_PLASTICITY_MENUS, and equivalent_plastic_strain
     # gains the api place (the strain column of TabularHardening): 659 and 851 until then.
-    assert units.quantity("equivalent_plastic_strain").places == ("api", "result")
+    # simcase's mechanics.explicit_dynamics3d documents read a material's J2 hardening: equivalent_plastic_strain,
+    # flow_stress (its flow_stress_table), saturation_stress and saturation_rate gain the material place ("api",
+    # "result" and "api" until then).
+    assert units.quantity("equivalent_plastic_strain").places == ("material", "api", "result")
+    for name in ("flow_stress", "saturation_stress", "saturation_rate"):
+        assert units.quantity(name).places == ("material", "api"), name
     # galerkin.thermoviscous_acoustics adds bulk_viscosity (material, api) and fifteen results: 660 and 852 until then.
     # simcase's fsi.steady2d and fsi.transient2d documents add kinetic_energy_per_depth, kinetic_energy_flux_per_depth
     # and interface_power_per_depth (results) and the document place of spectral_radius: 634 and 821 until then.
@@ -2624,7 +2739,7 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # galerkin.shell adds support_force and support_moment (results): 741 and 993 until then.
     # galerkin.species_transport bounds its steps and takes the times no step crosses (time_step_limit,
     # breakpoint_times; api): 743 and 995 until then.
-    assert units.quantity("time_step_limit").places == ("api",) == units.quantity("breakpoint_times").places
+    assert units.quantity("breakpoint_times").places == ("api",)
     # galerkin.richards adds the 12 bases of RICHARDS_MENUS and the roles prescribed_ and initial_pressure_head:
     # 745 and 997 until then.
     assert {"prescribed_pressure_head", "initial_pressure_head"} <= names
@@ -2682,7 +2797,47 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     for name in ("prandtl_number", "sutherland_temperature"):
         assert units.quantity(name).places == ("api",), name
     assert units.quantity("prandtl_number").unit == "1" and units.quantity("sutherland_temperature").unit == "K"
-    assert len(units._ENTRIES) == 798 and len(names) == 1054
+    # galerkin.species_transport's result reports the bound of each output interval and the steps the time-data probe
+    # cut (result): 798 and 1054 until then
+    assert units.quantity("time_step_limit").places == ("api", "result")
+    assert units.quantity("probe_cut_steps").places == ("result",)
+    # galerkin's 3D flow results add linear_iterations and linear_relative_residual (results): 721 and 916 until then.
+    assert units.quantity("linear_iterations").places == ("result",)
+    # galerkin.duct_heat adds the five bases of its tables, two of them also as a maximum with temperature_rise: 798 and
+    # 1054 until then.
+    assert units.quantity("maximum_temperature_rise").unit == units.quantity("maximum_wall_temperature_rise").unit == "K"
+    # galerkin.state_space3d adds time_range (api, result): 798 and 1054 until then.
+    assert units.quantity("time_range").places == ("api", "result")
+    # simcase's mechanics.state_space3d documents add load_direction (document) and the document place of
+    # modal_damping_ratio: 807 and 1065 until then.
+    assert units.quantity("load_direction").places == ("document",)
+    assert units.quantity("modal_damping_ratio").places == ("document", "api", "result")
+    # simcase's mechanics.frame_large_displacement3d documents add end_force, end_moment and
+    # critical_point_load_factor (results): 745 and 997 until then.
+    for name in ("end_force", "end_moment", "critical_point_load_factor"):
+        assert units.quantity(name).places == ("result",), name
+    # and critical_point_displacement, the nodal displacement at each critical point (a result): 811 and 811 until
+    # then.
+    assert units.quantity("critical_point_displacement").places == ("result",)
+    # and negative_eigenvalue_count, the number of negative eigenvalues of the symmetric tangent at each state, -1
+    # where not determined (a result): 812 and 812 until then.
+    assert units.quantity("negative_eigenvalue_count").places == ("result",)
+    # contact between deformable bodies in explicit dynamics adds contact_frequency (result): 798 and 1054 until then.
+    assert units.quantity("contact_frequency").places == ("result",)
+    # bulk viscosity in explicit dynamics adds linear_bulk_viscosity_coefficient and
+    # quadratic_bulk_viscosity_coefficient (api) and viscous_dissipated_energy (result): 799 and 1055 until then.
+    assert units.quantity("viscous_dissipated_energy").places == ("result",)
+    assert units.quantity("linear_bulk_viscosity_coefficient").places == ("api",)
+    # the energy balance warning of explicit dynamics adds largest_energy_balance_error, its time and energy_scale
+    # (results): 802 and 1058 until then.
+    assert units.quantity("energy_scale").places == ("result",)
+    # galerkin.elastohydrodynamic adds reduced_radius, inlet_length and pressure_viscosity_coefficient (api),
+    # hertz_pressure and film_friction_force_per_depth (results): 799 and 1055 until then.
+    assert units.quantity("hertz_pressure").places == ("result",) != units.quantity("reduced_radius").places
+    # explicit dynamics adds contact_impulse (result), the averaged contact force of the documents: 805 and 1061 until
+    # then.
+    assert units.quantity("contact_impulse").places == ("result",)
+    assert len(units._ENTRIES) == 826 and len(names) == 1084
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal

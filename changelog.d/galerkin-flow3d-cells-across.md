@@ -1,0 +1,9 @@
+# Changed
+
+## English
+
+- `galerkin`, `simcase`: **3D flow solves say when a passage has too few cells across.** `solve_stokes_3d`, `solve_navier_stokes_3d` and `solve_transient_navier_stokes_3d` raise `CellsAcrossWarning` when fewer than 1.5 cells, counted with the largest ones there, lie across a passage between facing no-slip walls. One cell across was silent before: flow rate −36 % in a square duct and −29 % through a neck between chambers (two cells: −5.5 % and −5 %). The documents `flow.stokes3d`, `flow.navier_stokes3d`, `flow.transient_navier_stokes3d` and `thermal.conjugate3d` report it as `W-CELLS-ACROSS` at `mesh.element_size`. No result changes. It can warn where one cell is enough (wide parallel walls) and a silent solve can still be wrong: a pipe's coarse outline, for one, is not judged. The same warning reports a passage that the mesh blocks altogether, such as a triangular duct with one cell across (flow rate −100 %), and one whose whole flow crosses a section with fewer than 4 free velocity nodes. Steady documents also report an inlet that brings no fluid because boundaries named earlier hold its every node. [Limits](docs/packages/galerkin/stokes3d.md#limits).
+
+## 한국어
+
+- `galerkin`, `simcase`: **3D 흐름 풀이가 통로를 가로지르는 셀이 모자라면 알립니다.** `solve_stokes_3d`, `solve_navier_stokes_3d`, `solve_transient_navier_stokes_3d`는 마주 보는 점착 벽 사이의 통로를 가로지르는 셀이, 그곳의 가장 큰 셀로 세어 1.5개보다 적으면 `CellsAcrossWarning`을 냅니다. 전에는 한 셀이어도 말이 없었습니다: 유량이 정사각 덕트에서 −36 %, 방 사이의 목에서 −29 %(두 셀이면 −5.5 %와 −5 %). `flow.stokes3d`, `flow.navier_stokes3d`, `flow.transient_navier_stokes3d`, `thermal.conjugate3d` 문서는 이를 `mesh.element_size`의 `W-CELLS-ACROSS`로 알립니다. 결과는 바뀌지 않습니다. 한 셀로 충분한 곳(넓은 평행 벽)에서도 경고할 수 있고, 경고가 없어도 틀릴 수 있습니다: 이를테면 관의 거친 윤곽은 판단하지 않습니다. 같은 경고가 메시가 완전히 막은 통로(가로지르는 셀이 하나인 삼각 덕트, 유량 −100 %)와, 흐름 전체가 자유 속도 절점이 4개보다 적은 단면을 지나는 통로도 알립니다. 정상 문서는 앞서 적은 경계가 모든 절점을 가져가 유체를 들이지 않는 입구도 알립니다. [한계](packages/galerkin/stokes3d.md#한계).

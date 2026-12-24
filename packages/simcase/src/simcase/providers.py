@@ -436,6 +436,9 @@ _BUILTIN_MANIFEST = {
     "topology2d": {"field": "structure", "engine": "galerkin", "process": "in_process",
                    "ports": [_out("filtered_density", "filtered_density", "1", "element"),
                              _out("displacement", "displacement", "m", "node")]},
+    # 3D frames under large displacements: the reaction forces at the nodes, per state of the path
+    "frame_large_displacement3d": {"field": "structure", "engine": "galerkin", "process": "in_process",
+                                   "ports": [_out("reaction_force", "reaction_force", "N", "node")]},
     # 2D rotating machine: rotor and stator in one node set (rotor first, in its own frame)
     "rotating_machine2d": {"field": "electromagnetics", "engine": "galerkin", "process": "in_process",
                            "ports": [_out("magnetic_vector_potential", "magnetic_vector_potential", "Wb/m", "node"),
@@ -460,6 +463,9 @@ _BUILTIN_MANIFEST = {
     "thermal.transient_buoyant2d": {"field": "heat", "engine": "galerkin", "process": "in_process",
                                     "ports": [_out("temperature", "temperature", "K", "node"),
                                               _out("velocity", "velocity", "m/s", "node")]},
+    # a state-space model: saved as files, no field to pass on
+    "thermal.state_space3d": {"field": "heat", "engine": "galerkin", "process": "in_process", "ports": []},
+    "mechanics.state_space3d": {"field": "structure", "engine": "galerkin", "process": "in_process", "ports": []},
     # 2D contact: node displacement and element stress, as mechanics
     "mechanics_contact2d": {"field": "structure", "engine": "galerkin", "process": "in_process",
                             "ports": [_out("displacement", "displacement", "m", "node"),

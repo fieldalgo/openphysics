@@ -163,26 +163,26 @@ def validate(doc) -> None:
     from .thermal_regions import boundary_names
     voids = any(r["material"] is None for r in h.regions())
     tags = sorted(t for t in boundary_names(h)[0] if t != "outer" or voids)     # outer borders a void feature
-    _default_stress_free(doc, name, p, [s for s in exterior_sides(h)[1] if s != axis] + tags)
+    _default_stress_free(doc, name, p, [s for s in exterior_sides(h)[1] if s != axis] + tags, h)
     if doc.si["study"] != {"type": "single"}:
         common.refuse(f"study: {kind} supports only {{\"type\": \"single\"}}", "study.type")
     if doc.si["results"].get("plots"):
         common.refuse(f"results.plots: {kind} is headless; set results.plots to false", "results.plots")
 
 
-def _default_stress_free(doc, name, p, sides):
+def _default_stress_free(doc, name, p, sides, h=None):
     """``I-DEFAULT-BOUNDARY`` for each domain side and boundary tag (the border of a void feature is
     ``outer``) that no flow key names: it is stress-free, so fluid may cross it."""
     from physmat.units import Diagnostic
+    from ._unheld_boundaries import open_boundaries
     named = set(p.get("prescribed_velocity") or {}) | set(p.get("traction") or {})
-    for side in sides:
-        if side not in named:
-            where = f"physics.{name}.traction.{side}"
-            found = Diagnostic("I-DEFAULT-BOUNDARY", where,
-                               f"boundary {side!r} has no condition: it is stress-free (traction 0 Pa), so fluid "
-                               "may cross it; give a wall prescribed_velocity [0, 0] m/s")
-            if not any(d.code == found.code and d.path == found.path for d in doc.diagnostics):
-                doc.diagnostics.append(found)
+    for side, what in open_boundaries(h, sides, named):
+        where = f"physics.{name}.traction.{side}"
+        found = Diagnostic("I-DEFAULT-BOUNDARY", where,
+                           f"{what} has no condition: it is stress-free (traction 0 Pa), so fluid "
+                           "may cross it; give a wall prescribed_velocity [0, 0] m/s")
+        if not any(d.code == found.code and d.path == found.path for d in doc.diagnostics):
+            doc.diagnostics.append(found)
 
 
 # ----------------------------------------------------------------------------- solving

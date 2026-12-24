@@ -9,7 +9,8 @@ the IGES listing and import, the listing's `issues`, per-solid keys and open-she
 `defeature`, `enclosure` and `cavity` commands. Not built yet: a STEP assembly imported as an assembly document
 (sections 4.2 and 4.3, planned), the enclosure around an assembly (section 6.1,
 planned) and the import preview (section 10, planned, Q11). Second-order elements (section 15) are built;
-curved second-order elements (section 17) are built, with the key opt-in. This page is the contract for stage 8 of Studio CAD, its
+curved second-order elements (section 17) are built, with the key opt-in, and a
+study's bodies (section 18) is built. This page is the contract for stage 8 of Studio CAD, its
 first round: what a STEP file brings into a model (stage 8b), the operations that prepare an imported or
 built shape for analysis (stage 8c), and the regions an analysis needs beside the parts (stage 8d).
 The parts of section 13 implement it, and
@@ -198,7 +199,11 @@ cache, a later listing of the same text gives the judgments of the first listing
 those, it judges by the time the first read took when it was made, not the moment it takes to fetch. Without a
 cache, a listing judges by its own time. Near the limit the keys can therefore differ between machines, and
 between a listing with the cache and one without. Every other key, and every import, replay and record, is the
-same with or without the cache. The import itself always judges. A `repair` whose kernel repair did only the gap step gives its face
+same with or without the cache. An import under `accept` (section 4.9) takes, from the import cache, the verdict a
+listing kept for it: the listing keeps each solid's `acceptable` tests under the name the import keeps its own
+verdict under (the kernel, the worker's build, the protocol, the text's SHA-256, the item, the occurrence, the
+reading without `surfaces`, with and without a following `repair`), so it answers only an import of that same solid,
+read that way, by that worker. Every other import judges for itself. The reply is the same bytes either way. A `repair` whose kernel repair did only the gap step gives its face
 history as section 5.1 sets out. Measured on NIST FTC-11 (AP242 edition 2): gaps of 0.0025 to 0.00375 mm,
 `hand_over_gap_mm` 0.001876; a `repair` at 0.01, 0.004 or 0.002 mm is accepted, its 42 faces each its own STEP
 face in order (face 7 still a torus); at 0.0015 mm, below `hand_over_gap_mm`, the reply is the import's own
@@ -660,7 +665,7 @@ size is not found and not listed): `[{"group", "kind", "size_mm", "faces", "kept
 face order of its first face, `kind` `hole`, `fillet` or `chamfer`, `size_mm` the diameter, radius or
 width, `faces` its faces by reference or tag, `kept` true for a group `keep` holds; so Studio can show each
 and let the user keep it. The list is `bodies[i].defeatures`, one entry `{"id", "groups", "params"}` per
-`defeature` of the body in order, `params` the recognition's settings,
+`defeature` of the body in order (with `regrouped` after a second try, below), `params` the recognition's settings,
 `{"tangent_deg": 0.5, "axis_point": 0.5}`.
 
 Refusals, `CAD_DEFEATURE` with `params.reason`: `too_many` (more than the limit of section 7; `count`,
@@ -679,6 +684,22 @@ undecided" with both, and without the second clause when nothing is undecided; w
 budget is the request's time left (section 7's worker time, derived as the server derives it) less 2 s, or
 58 s (the replay's 60 s less 2 s) where the request records no limit. A refusal with `"complete": false` can differ between machines, so
 neither the server nor Studio stores or reuses it. Nothing found is not refused: `"groups": []`.
+
+**A second try.** Where the kernel refuses the groups found at the asked sizes (`reason` `kernel`, `complete`
+true), the worker tries once more with the survey's groups (below: this section's rules with each size the body's
+bounding-box diagonal) of the kinds the `defeature` names whose `size_mm` is at most its size for that kind: a
+hole's diameter, a chamfer's width, a fillet group's largest radius. A small round on a larger one is a group of
+its own at a small size, and the kernel refuses to delete part of a tangent chain of rounds; the survey's group
+holds the chain whole, so the second try leaves it. The second try uses what is left of the removal's time. Where
+it has no group, has the same groups as the first, is refused, or runs out of time, the first refusal stands. A
+result of the second try has `groups` as the second try found them, numbered (`group`) by their rows in the body's
+survey, and `regrouped`: `{"refused", "left"}`, `refused` the first try's kernel message and `left` each group
+found at the asked sizes that the second try did not take whole, `{"kind", "size_mm", "faces", "with"}`, `with` the
+survey group that holds its first face, named by its row too (`{"group", "kind", "size_mm", "faces"}`, or `null`).
+A first try's result and a refusal keep their own numbering, the place among the groups found at the asked sizes. A removal the kernel accepts the first time is answered as before,
+without `regrouped`. Measured on 144 public NIST cases (0.3, 1 and 3 mm): 10 refusals become results (FTC-08
+rc, FTC-10 rb and STC-08 edition 3 at 1 and 3 mm), no result changes and none becomes a refusal. No hand-made part
+reproduces the kernel's refusal of part of a tangent chain, so this is confirmed on public files only.
 
 **Kept results.** The import cache ([version 7 section 4](cad_document_v7.md)) also holds the result of
 each `defeature` that succeeds (the body, its faces' sources and the reply), keyed by the worker's build,
@@ -717,7 +738,8 @@ search and removes nothing.
   no deletion. The same body gives the same groups in the same order. The search takes holes, then fillets, then
   chamfers, and a face taken by an earlier kind is not offered to a later one, so the survey reports the groups as
   found at those sizes: a `defeature` at smaller sizes can group a face differently (a cylindrical face taken as a
-  hole here can be a fillet there). Studio reads the sizes from it, not the groups a `defeature` will remove.
+  hole here can be a fillet there). Studio reads the sizes from it. A `defeature` takes the groups it finds at its own sizes, and the
+  survey's only for a second try after the kernel refuses (above).
 - **Reply.** The replay's reply, unchanged, with `defeature_survey`:
   `{"body", "complete", "groups", "kinds", "params"}`, its objects' keys sorted as in the rest of the worker's
   reply. `groups` lists `[{"faces", "group", "kind", "size_mm"}]` in face order, as a `defeature`'s groups are
@@ -869,6 +891,15 @@ one) stay refused as in version 6. A mesh with such a piece settles within 16 ro
 8 (the coordinator's approval): its sampling chains run longer on free-form surfaces; every other mesh keeps
 8, and a face still changing after its rounds is `surface`, as before.
 
+**A face the construction covers whole reads no exposed area (amends version 6 section 8).** Version 6 gives a
+face's `exposed_area_mm2` as its exact area less its pieces' areas, 0 only within 1e-9. A face that a region's
+construction covers whole (an enclosure made with `subtract` against the bodies of its `around`, a cavity's walls
+against its `from`), as the construction finds it (every region face that lies on a body matched by whole body
+faces, their areas within 1e-6), reads 0 whatever the two integrals give, so that a condition on it is refused as on
+a contact area and a fixed temperature or potential there anchors no body, as on any face the contact covers. A
+face the construction covers only in part, and a contact the imprint finds (assemblies included), keep version 6's
+rule.
+
 ## 7. Limits
 
 | Limit | Value | Refusal |
@@ -939,9 +970,9 @@ with `params.reason`, and leaves the model editable, as version 7's feature refu
 its code and `params`. Two kinds are not refusals of a command: the defeature survey's (section 5.2): `CAD_ID_UNKNOWN` at
 `/defeature_survey` with `params` `{"body"}`, and `CAD_DEFEATURE` `kernel` with no path; and `CAD_ELEMENT_SHAPE` (section 17.3), whose `params` carry no `reason`.
 
-## 10. Worker protocol 11
+## 10. Worker protocol 10, extended
 
-Protocol 11 keeps protocol 10's requests ([stage 7c section 1.1](cad_stage7c.md)) and replies and adds: the features of sections 5 and 6 in a
+Version 16 keeps worker protocol 10 ([stage 7c section 1.1](cad_stage7c.md)), its number, requests and replies, and extends it with: the features of sections 5 and 6 in a
 replay; in `--step-list` and `--iges-list` (section 4.6), per solid `name`, `color`, `instance`, `hidden`, `layer`, `unit`, `measure_reliable`, `face_colors`, the open-shell keys
 of section 4.4, then the closed-solid hand-over's `hand_over`, `checks` and `hand_over_gap_mm` (section 4.4, only on a
 solid handed over) `acceptable` (section 4.9, `null` on any other solid) and `judged` (section 4.4: `false`, only on a solid not judged for want of time), in `--iges-list` alone `naming` (section 4.6), the structured `issues` of section 4.5 (beside version 7's `warnings` strings), and the file's product tree (each node's name, its transform in mm and its children); and
@@ -952,12 +983,29 @@ the replies of sections 5 and 6 (`repaired`, with `tolerance_excused` and `large
 the face's surface than the curve tolerance, so no split brings it within; `distance_mm` (a number, the farther
 such end's distance from the surface) and `edge_faces` (the faces of that edge, as face references) follow. They are
 absent with any other cause, in parts and assemblies alike.
-Studio and the Python side check protocol 11 and the pinned kernel, as before. Without a worker, a request is refused
-`CAD_WORKER` with `params` `{"reason": "missing"}`. A worker of another release is refused `CAD_VERSION` with `params`
+The number stayed 10 because no worker had been released with protocol 10, so nothing answers in its earlier form,
+and raising it would only change the protocol every stored record and cache key carries; from here on, the first
+change of the requests or replies after a released worker raises it. A worker of protocol 10 without one of these
+extensions is refused by name where a request needs it: a version 16 document it cannot read with its reader's
+`CAD_VERSION_NEWER`, an option it does not know with `CAD_WORKER` (*Unknown worker option …*), and a `--plc` reply
+without the keys its option asks for with `CAD_VERSION` `worker_feature` (below). It is answered without them, and
+not refused, in three places: a listing without the per-solid keys, `issues` or the product tree (Studio then reads
+a solid's measure as reliable and an open solid without its diagnosis), a `surface` refusal without `cause`, and a
+sampling that runs into the limit, which the server stops as `CAD_WORKER` `timeout` without `during`.
+Studio and the Python side check protocol 10 and the pinned kernel, as before. Without a worker, a request is refused
+`CAD_WORKER` with `params` `{"reason": "missing"}`. A replay for meshing whose sampling needs another round when too
+little of the request's time is left for it (version 7 section 8, section 6.3's rounds; another round begins only
+while 1.1 times the longest sampling so far is left), or whose sampling runs into the request's limit less 2 s for
+the reply (it stops before its next refinement pass), is refused `CAD_WORKER`
+with `params` `{"reason": "timeout", "during": "sampling"}`, the same refusal as a worker the server stops at its
+limit, rather than answered with an earlier sampling: which samplings run depends on their results only, never on
+the clock, so a request gives its one answer or this refusal. The refusal can differ between machines and their
+load, so neither the server nor Studio keeps or reuses it, and it never enters the cache of the meshing input; the
+same request asked again with time to spare meshes as any other. A worker of another release is refused `CAD_VERSION` with `params`
 `{"reason": "worker", "protocol", "kernel", "expected_protocol", "expected_kernel"}`: the worker's protocol and kernel
 commit as its reply gives them (`null` where it gives none), then this server's. A worker that answers but lacks the
 planar boundary adapter or the curved edges' points is refused `CAD_VERSION` with
-`{"reason": "worker_feature", "feature"}`, `feature` `"plc"` or `"edge_points"`. Each message names what to install.
+`{"reason": "worker_feature", "feature"}`, `feature` `"plc"`, `"edge_points"` or `"contact_pairs"`. Each message names what to install.
 
 **The import cache.** Version 7's cache of STEP reads ([version 7 section 10](cad_document_v7.md)) holds as
 there, and no result depends on it. With a cache
@@ -984,7 +1032,7 @@ record depends on it; refusals are not kept, and an entry whose checksum fails i
 ([stage 7d2 section 6](cad_stage7d2.md)) makes its mesh and its solves again, and reads the cache as any
 request does. A server without a cache (`OPENPHYSICS_CAD_CACHE` empty) replays every time.
 
-**Changed in protocol 11: `surface_model` → `open_kind`.** The boolean `surface_model` of earlier drafts of
+**Changed in this extension: `surface_model` → `open_kind`.** The boolean `surface_model` of earlier drafts of
 section 4.4 is replaced by `open_kind` (`"surface_model"` or `"open_solid"`), and the free-edge keys are
 `null` for a surface model. A reader of the earlier key breaks, so the worker's listing and Studio's reading
 of it change together, in one change.
@@ -1040,9 +1088,31 @@ with its implementation; the worker does not implement it yet.
   `current`; heat: `fixed_temperature`, `heat_flux`, `convection`; structure: `fixed`, `displacement`,
   `symmetry`, `pressure`, `force`), on the steady heat route and every study run, at element order 1 and 2. The
   message says what to do: take the face out of the condition, or mesh with a smaller size.
+- **An assembly's file texts.** The 128 KiB of a document without its texts leaves out every part definition's
+  file text, as a part document's own, and the 10 MiB of version 7 section 3 holds for all of them together; the
+  server's time limit counts them all, and so does the limit the worker gives its own steps (section 5.2), so both
+  stop a request at the same time. Readers before this counted a part definition's text in the 128 KiB, so an
+  assembly whose part imported a file of more than about 128 KiB was refused `CAD_SIZE`, and checked 10 MiB per part
+  definition.
 - **Older Studio builds** read at most version 15 and refuse version 16 with `CAD_VERSION_NEWER`.
 - **Freezing.** A document version freezes when the first release whose Studio writes it is published; a key
   or command that lands on main after that belongs to the next version.
+- **A tilted plane left inexact by its neighbours (amends version 7 section 8).** A planar face that version 7 puts
+  on its lattice but whose own points no longer lie in one plane by the exact orientation test once its neighbours'
+  points are placed is given as the locked triangles of its own boundary points, joined in its plane, with no
+  interior point. It is listed in `curved` as a plane sampled into triangles (surface `plane`, sampling `projection`),
+  `deviation_mm` the largest distance of its points from the kernel's exact plane, and the area and volume checks use it as version 7 says. Without an exact
+  plane the face is refused `surface` as before. The mesher cannot refine those triangles, so the elements next to
+  such a face can be larger than the size there. Measured on NIST CTC-01 (AP242 rd) face 398 at h 7 mm: it meshes,
+  the volume within 0.015 %.
+- **A plane laid on its lattice late (amends version 7 section 8).** A tilted planar face that goes on its lattice
+  late, after a neighbour's refinement has moved its samples off exact coplanarity, first samples each of its
+  straight edges that nothing has sampled yet (no triangle has a side on it, it bounds no piece with kernel
+  triangles, and no other body's edge lies along it): to the size, or, on a face narrower than the size, to the
+  face's width (the largest distance of its boundary from the edge's line). Before, such an edge was left whole and
+  the lattice was refined into needles from its two ends. Measured on NIST FTC-07 (AP242 rd) face 730 and STC-07
+  (AP242 e3) face 8528 at their registered sizes: 5,472 triangles with a smallest angle of 0.005° become 582 with
+  11.0°. This does not by itself make those parts mesh.
 - **Mesh key.** The features of sections 5 and 6 are part of the geometry, so they enter the mesh key as
   every feature does, and so does an import's `surfaces` (section 4.8), which changes the geometry; `name` and
   `appearance` do not.
@@ -1070,8 +1140,8 @@ area or count from the file's construction, or a closed form for the analysis af
 | Part | Changes |
 |---|---|
 | Contract and readers | this page and its Korean counterpart; the readers (JS, Rust, Python) for version 16, the new keys and features, and the upgrade |
-| Worker | the import tree, names and colours; the open-shell diagnostics; `repair`, `defeature`, `enclosure`, `cavity`; protocol 11; the measurements of section 7 |
-| Server | the protocol 11 check; meshing of region bodies and shared faces; the limits |
+| Worker | the import tree, names and colours; the open-shell diagnostics; `repair`, `defeature`, `enclosure`, `cavity`; protocol 10's extensions; the measurements of section 7 |
+| Server | the protocol 10 check; meshing of region bodies and shared faces; the limits |
 | Studio | the import dialog for assemblies and open solids; the clean-up and region features' forms, their replies and notices |
 | Acceptance | the corpus of section 12 |
 | IGES survey | IGES coverage (section 4.6) and the test that fixes the restatement order |
@@ -1229,7 +1299,9 @@ As version 11 section 9 on the ten-node mesh, with these changes:
   version 11's mean of the four nodal temperatures applies at order 1 only.
 - **The rigid-motion rule** and the other checks before the solve are those of order 1, on the same faces.
 - **Solver path.** As at order 1: the iteration first, a body whose supports reach far factored at once,
-  and a factorization when the iteration is not accepted. A factorization is used only where its memory
+  and a factorization when the iteration is not accepted. An answer whose ordinary corrections fail the
+  acceptance test is first corrected up to three more times from a residual in twice the working precision, under
+  the same test ([solver](../galerkin/elasticity3d.md)). A factorization is used only where its memory
   bound is within the run's memory limit: the smaller of the compact model, 145 + 6.269 × 10⁻⁷ n² MB for n
   unknowns (the most compact body measured; about 113,000 unknowns at 8,192 MB), and the referee, 145 + 2.35 ×
   10⁻⁵ MB per estimated factor entry (`simcase.factor_entries_estimate_p2`), which runs only where the compact
@@ -1270,8 +1342,13 @@ to the bit:
   when at least 120 s of the run's time limit remain as the first refusal arrives; otherwise the first refusal is
   the answer, its params unchanged, its message followed by " It was not solved again with the iteration alone:
   only {N} s of the run's time remained." (N the whole seconds left, at least 0); a refusal of the second
-  solve (such as `unsolved`) is the run's answer. Without the key every record is as before. An order 1 record
-  has no `solver`;
+  solve (such as `unsolved`) is the run's answer. Without the key every record is as before. `solver` gains
+  `refinement`, after `factorized` and before `memory_stop`, whose one value `"skipped"` says that the iteration's
+  second solve was not run because the imbalance the solution's element stresses leave was at most 1e-13 of the load.
+  The tests on the result keep their numbers, but it is one check fewer
+  ([what that can hide](../galerkin/elasticity3d.md#the-second-solve-of-a-ten-node-call-refinement)). It appears only on
+  such a record, never with `factorized` `true` (a factorization always solves it), so every other record stays as it
+  is to the byte. An order 1 record has no `solver`;
 - `values` are defined as at order 1, over every node of the ten-node mesh:
   - `reactions_n`: per support, the reaction summed over the held components of every vertex and edge node
     of its faces, each component counting for the first support in document order that holds it, as at
@@ -1587,3 +1664,182 @@ A record of a run with the key gives, besides the fields of section 15.5:
 Key order: in `field`, `edge_nodes_m` comes right after `quadratic_edges`; in `mesh`, after the mesher's `stats` and
 section 15.5's `element_order` and `quadratic_nodes`, `moved` and then `straight_faces` (section 17.3), both always
 present with the key (`straight_faces` empty when every middle node is at its exact point).
+
+## 18. A study's bodies
+
+**Status: accepted; built: the readers, Studio's edit rule, the worker's contact pairs, the server and Studio's study panel.** Studio's reader and the worker's take the key and give its refusals, and Studio's edits keep the lists (section 18.1). The worker gives the contact pairs with `--contact-pairs` (section 18.2.1). The server solves on the listed bodies at element order 1 and 2 (section 18.2: their own node numbering, contacts with left-out bodies free, anchor groups of listed bodies; section 18.3: the whole model's heat read at the listed nodes and edge nodes). It asks for the contact pairs, so a support or load on a face that left-out bodies cover, wholly or in part, acts on all of that face except the part another listed body covers, and the face is in the record's surface; a symmetry face takes its plane from its paired facets too. It gives the refusals of section 18.4 before meshing (`CAD_STUDY_BODIES` `condition`, a structural condition on faces of listed and left-out bodies; `coupled`, coupled heat and structure), sets aside the structural conditions wholly on left-out bodies, writes the record of section 18.5 (`mesh.solved_tetrahedra`, `values.unused_conditions`), keeps the list in the elastic solve's reuse key only, and estimates as on several meshes (section 18.5). Studio's study panel lists the model's bodies with a box each (every box ticked writes no key), names before the run the structural conditions a study leaves out and a condition the run refuses, and shows the result's bodies and unused conditions and the estimate's share. Not built: a study with the key on several meshes (version 15 section 8), refused with `CAD_STUDY_BODIES` `{"reason": "not_built", "study"}`. The coordinator accepted this section on 2026-12-23, after the
+readings of the server, the worker and Studio. It comes from a customer walk: a model with
+an air box cannot run a structural study today. The air covers every face of the part, so the part's supports and
+loads no longer lie on exposed faces (`CAD_CONDITION_INTERFACE`), and the air has no elastic values
+(`CAD_MATERIAL_PROPERTY`). A structural study may therefore name the bodies that take part in its elastic solve. The
+mesh, and the heat of a thermo-structural study, stay the whole model's.
+
+### 18.1 The key
+
+A `structural` or `thermo_structural` study takes an optional `bodies`, a list of body identifiers of the model,
+after `element_order` and `element_shape` (sections 15.1 and 17.1) and before `mesh` (version 15 section 5).
+Absent, every body takes part, so every document of today means what it meant. In an assembly document each entry
+is a qualified body, `<instance>:<body>` (version 13 section 6); an instance's bodies are listed one by one.
+Writers write the list in the model's body order and leave the key out when it names every body; readers accept a
+list that names every body, which solves as without the key. A sweep (version 12) solves every point of a swept
+study that carries the key with the same list; `bodies` is not a swept parameter.
+
+An edit that removes a body drops that body's entries from every study's `bodies`, in the same step, in Studio's
+editor as in any writer. Such edits are: deleting the feature that makes the body; a `boolean` that consumes it as
+a tool; a `defeature` or other feature that leaves fewer bodies; in an assembly, taking out an instance (a study's
+list does not keep an instance in use, unlike a condition or a constraint), giving an instance a part definition
+with no body of that ID, and a part edit after which the part makes no body of that ID, each for every qualified
+entry it removes. An edit that renames a body (a feature's `body` key) renames its entries in place, and says
+nothing. A file's replacement keeps the import's body IDs and refuses a file without a solid it had, so in a part
+it removes no body; in an assembly it is a part edit. Undo and redo give back each document whole, list included.
+Where an edit empties a list, it removes the key, so the study takes every body again, and its notice says so in
+words, by the study's name ("Study S now takes every body: the bodies it named are gone"), so that the change is
+not missed; where entries go and some stay, the notice names them ("Study S no longer names B, since that body no
+longer exists"). A document that still
+names a missing body is refused by the reader as below.
+
+Refusals, in the reader, with S the path `/studies/<i>`:
+
+1. `CAD_SCHEMA` at `S/bodies`: the key on another study kind (`transient_heat`, `electric`,
+   `joule`, `sweep`), on a document of version 15 or earlier (an unknown key there, as before), a value that is
+   not a list, an empty list, or the key out of order;
+2. `CAD_SCHEMA` at `S/bodies/<j>`: an entry that is not a string, that names no body of the model, or that repeats
+   an earlier entry.
+
+### 18.2 The mesh and the elastic solve
+
+- **The mesh is the whole model's.** The key is not in the mesh key (version 12 section 8), so a heat study and a
+  structural study of one model share their mesh. It is in the solve's reuse key (stage 7d2 section 5): two runs
+  that differ only in `bodies` share the mesh and the heat and solve the elastic part each.
+- **The elastic solve uses the listed bodies' tetrahedra only.** A node that no listed tetrahedron uses carries no
+  unknown; at element order 2 the edge nodes likewise (section 15.2).
+- **Exposed faces.** For the elastic solve, a face of a listed body counts as exposed wherever no other listed body
+  lies behind it: its exposed part (version 13 section 7) gains the parts it shares with unlisted bodies. Supports,
+  symmetry, pressure and force may be placed there. A face shared by two listed bodies is a contact as before,
+  bonded or separated as the document's `interfaces` say. This needs the worker: today a contact is one PLC tag
+  per pair of bodies, its triangles and its one area for the whole pair (version 6 section 8), so the server cannot
+  tell which covered triangles belong to which face. The worker therefore gives, on request, each contact facet its
+  pair of faces and each pair of faces its area (section 18.2.1). Every check that
+  reads a face's exposed area (the interface refusal, the anchor groups, the symmetry check and the area a total
+  force is spread over) then reads, for the study, the area exposed or covered only by unlisted bodies. Whether a
+  face is wholly covered for the study is decided by the pairs it lies in, never by comparing a pair's area with
+  the face's area, which can differ by a few per cent on a file whose boundaries do not close (3 % on small faces
+  of NIST FTC-11): a face with no exposed part is covered for the study when every pair it lies in is with a listed
+  body.
+- **18.2.1 The worker's contact pairs.** A `--plc` replay with the new option `--contact-pairs` (an extension of
+  protocol 10, as `--edge-points`) gives two keys more; without the option neither is written and the reply is byte for byte
+  today's. Each `contacts` entry (version 6 section 8) gains `pair_areas_mm2` beside `faces` (the worker writes its keys in sorted order): a list as long as
+  `faces`, the area in mm² of the contact between each pair of faces, integrated as `area_mm2` is, the sum of
+  the areas of the pieces on that pair, the list summing to `area_mm2` within its precision; where `faces` is empty
+  (`area_mm2` `null`) it is empty too. The PLC gains `facet_pairs` beside `tags`: a list as long as `facets`,
+  `null` for a facet in no contact, else the index in its contact's `faces` of the pair it lies on. Every contact
+  facet lies on one pair, found by the same answer that gives `faces`; a contact facet whose pair is not among them
+  is refused as a pair whose contact cannot be computed (`CAD_MESH_UNSUPPORTED` `contact`, version 6 section 8),
+  with `params.face` the face it lies on, never written `null` or guessed. A worker that answers but lacks the option is
+  refused `CAD_VERSION` `worker_feature` with `feature` `"contact_pairs"` (section 10). The server asks for the option
+  for a study with `bodies` only. The keys do not change the mesh and do not enter the mesh key: the server keeps
+  them beside the mesh, and carries each contact triangle's pair from its facet.
+- **Contacts with left-out bodies.** A contact between a listed and an unlisted body is a free surface for the
+  elastic solve: the unlisted body neither holds nor pushes. A contact between two unlisted bodies plays no part.
+- **Rigid motion.** The listed bodies must be held as today: `CAD_STRUCTURE_ANCHOR` names a group of listed bodies,
+  joined by bonded contacts between listed bodies only, that nothing holds.
+
+### 18.3 Thermal expansion
+
+A `thermo_structural` study takes its temperature from the heat solve of the whole model: its own steady heat
+(version 14 section 9) on every body, the air included, or the heat study it names in `heat`, also on every body.
+The elastic solve reads that temperature at the listed bodies' nodes (and edge nodes at element order 2). A node on
+a face that a listed body shares with an unlisted one takes the heat solve's value there. The heat solve's
+conditions, materials and refusals are the whole model's, as today: an unlisted body still needs its thermal
+conductivity.
+
+### 18.4 Conditions and materials
+
+- A listed body without `young_modulus` or `poisson_ratio`, or without `thermal_expansion` in a
+  `thermo_structural` study, is refused as today with `CAD_MATERIAL_PROPERTY`. An unlisted body needs none of them.
+- Conditions belong to the document, not to a study, as a structural study passes over the heat conditions
+  today. A structural condition (`fixed`, `displacement`, `symmetry`, `pressure`, `force`) whose faces all belong
+  to unlisted bodies takes no part in the study and is not refused, so that a document may hold one structural
+  study per part, each with its own supports and loads. It is said: the record lists it (section 18.5), and
+  Studio shows such conditions before the run and with the result.
+- A structural condition with faces on listed and on unlisted bodies is refused before meshing with
+  `CAD_STUDY_BODIES` (new), since a total force would otherwise be shared over fewer faces than the user chose:
+  `params` `{"reason": "condition", "condition", "face", "body"}`, the first such condition in the document's
+  order, its first face on an unlisted body, and that face's body. A study left without any support keeps
+  `CAD_STRUCTURE_ANCHOR` (section 18.2). A face of a listed body that other listed bodies cover wholly stays refused with
+  `CAD_CONDITION_INTERFACE`, as today.
+- A study whose structure takes part in a two-way coupling (a `thermo_structural` study with
+  `coupling.thermoelastic`, version 14 section 5, or a structure inside a coupled Joule loop) is refused with
+  `CAD_STUDY_BODIES`, `params` `{"reason": "coupled"}`, before meshing: the heat would read a mechanical term that is
+  missing outside the listed bodies. A later version may allow it with that term zero there.
+- Thermal conditions belong to the heat solve and are checked on the whole model, as today. Section 11's
+  `no_triangle` check takes the structural conditions of the listed bodies.
+
+### 18.5 Records and the estimate
+
+- **Record.** A structural record's `field` and `surface` hold the listed bodies only: `region_names` the listed
+  bodies in the model's order, the nodes their tetrahedra use, and the faces exposed for the elastic solve (section
+  18.2). `values.bodies` has the listed bodies, and `values.unused_conditions`, the last key of `values`, lists by id
+  the structural conditions that took no part (section 18.4), in the document's order, only with the key and only
+  when there are any. A thermo-structural record keeps its structure's values under `values.structure`, so there
+  the two are `values.structure.bodies` and `values.structure.unused_conditions`, the last key of
+  `values.structure`; `values` itself keeps its keys. The embedded document carries the key, so the record says which
+  bodies were solved. `mesh` keeps the whole mesh's figures and gains `solved_tetrahedra`, the listed bodies'
+  tetrahedra, right after `tetrahedra`, only with a key that leaves a body out (a list of every body gives the
+  record without the key, SB4). A thermo-structural record's temperature is on the same
+  listed nodes, also where the study solves its own heat on the whole model: the heat of the unlisted bodies is
+  kept in no record of the run, and a heat study gives it. `accepted_bodies` (section 4.9) still names every
+  accepted body of the run's model.
+- **What a reader checks.** A record reader may refuse a record of a study with or without the key unless:
+  `values.bodies` names the embedded study's `bodies` (every body of the model without the key) in the model's
+  order; `field.region_names` is that list; `mesh.solved_tetrahedra` is present exactly with a key that leaves a body out and is at most
+  `mesh.tetrahedra`; and `values.unused_conditions` is present exactly with the key and a structural condition whose
+  faces all lie on unlisted bodies, and then lists exactly those conditions in the document's order (in a thermo-structural record, both under
+  `values.structure`).
+- **Estimate.** The estimate and `CAD_RESULT_LIMIT` count as for a run on several meshes (version 15 sections 8
+  to 10): the heat on the whole mesh, the structure on the listed part of it. Before meshing, `CAD_MESH_LIMIT`
+  `elements` counts the whole model, since the mesh is the whole model's, and the elastic solve's unknowns and
+  memory (version 12 section 8, section 15.6) count the listed bodies' share of the expected tetrahedra, each body's
+  part of version 12's count, computed in full for each body. The estimate's reply gives that share as
+  `solved_tetrahedra`, right after its `tetrahedra`, only with a key that leaves a body out, so that Studio can say why the structure's
+  figures are smaller than the mesh's. After meshing, the structure counts the listed
+  bodies' tetrahedra and the nodes they use.
+
+### 18.6 Registered cases (proposed)
+
+- **SB1**: a bar in tension inside an air box, the bar listed and the air not. Its displacement is exact (a field
+  linear in space) at every node of the bar, at element order 1 and 2, and equals scikit-fem's elastic solve on the
+  bar's tetrahedra of that very mesh within 1e-9 of the largest value: the part's own result on the same mesh.
+- **SB2**: a cantilever inside an air box, against scikit-fem on the bar's tetrahedra of the same mesh, at element
+  order 1 and 2.
+- **SB3**: a uniformly heated free bar inside an air box (`thermo_structural`; the air with a conductivity and no
+  elastic values): the free thermal expansion is exact, with the heat solved on the whole model.
+- **SB4**: `bodies` naming every body gives the record of the same study without the key, apart from the embedded
+  document.
+- **SB5**: the refusals in order: the reader's (kind, empty list, unknown body, repeated body, order), a structural
+  condition with faces on the part and on the air, the key on a coupled study, a listed body without `young_modulus`; and an unlisted body without elastic values is
+  accepted.
+- **SB6**: two parts and two structural studies in one document, each study listing one part and the document
+  holding each part's own support and load. Each study gives the result of its part solved alone on the same mesh,
+  and lists the other part's conditions in `unused_conditions`.
+- A Studio scenario: the air box document of the customer walk runs with the part listed.
+
+### 18.7 Who changes what
+
+| Part | Changes |
+|---|---|
+| Readers (JavaScript, the worker's Rust reader, Python) | the key, its place and its refusals (section 18.1) |
+| Worker | `--contact-pairs`: `pair_areas_mm2` and `facet_pairs` (section 18.2.1) |
+| Server | the elastic solve on the listed tetrahedra (its own numbering of their nodes, at order 1 and 2, curved included), the exposed faces, the refusals of section 18.4, the reuse key, the record and the estimate |
+| Studio | the study panel's list of bodies, the conditions a study leaves out (before the run and with the result), the record reader, the estimate |
+| Acceptance | the cases of section 18.6 |
+
+### 18.8 Questions for review
+
+1. The record holds the listed bodies only. The other choice, the whole mesh with the left-out bodies at zero
+   displacement, would show the air as if it were held still; this section does not take it.
+2. Heat and electric studies do not take the key. A later version may, for instance to leave a body out of a heat
+   solve; nothing here depends on it.
+3. `CAD_STUDY_BODIES` is a new code, for a condition that spans listed and unlisted bodies. The coordinator kept
+   it over a new reason of `CAD_CONDITION_INTERFACE`, which today speaks of contacts only.
+4. A sweep cannot sweep `bodies`. A study per list serves where several lists are wanted.

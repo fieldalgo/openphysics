@@ -99,7 +99,7 @@ node (h_e the longest edge).
   a node in no triangle, a part of the body free to move rigidly (a translation or the rotation not held by
   `prescribed_displacement`), and **a mesh too coarse for l**: no triangle with a longest edge of at most l/2
   (`RESOLUTION_LIMIT`).
-- `UserWarning` when l is more than 10 times the body's size (`LENGTH_SCALE_WARNING`): a unit slip such as mm for
+- `PhaseFieldLengthScaleWarning` (a `UserWarning`) when l is more than 10 times the body's size (`LENGTH_SCALE_WARNING`): a unit slip such as mm for
   m; a homogeneous bar of half a length scale is a valid body.
 - `PhaseFieldResolutionWarning` after a step in which a triangle with d ≥ 0.5 at a node is longer than l/2: the
   band is not resolved there.

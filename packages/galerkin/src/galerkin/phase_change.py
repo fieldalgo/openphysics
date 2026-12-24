@@ -33,7 +33,7 @@ from ._heat_balance import balance_accepted
 from .core import kernels
 from .core.boundary import scalar_boundary_geometry
 from ._phase_change_regions import STALL_ROUNDING, refuse_unresolved_drive
-from ._rounding_floor import at_rounding, floored_ratio
+from ._rounding_floor import at_rounding, floored_ratio, rounding_stop
 from ._public import ResultSurface, refuse_text
 
 __all__ = ["PhaseChangeConvergenceError", "PhaseChangeHeatResult", "PhaseChangeRegionsHeatResult",
@@ -605,7 +605,7 @@ def solve_phase_change_heat(mesh, *, thermal_conductivity, volumetric_heat_capac
                     break
                 alpha *= 0.5
             if not accepted:
-                if r <= FLOOR_TARGET and at_floor(R, scale):
+                if rounding_stop(norms, RESIDUAL_TARGET, r <= FLOOR_TARGET and at_floor(R, scale), last=True) is not None:
                     if not balanced(R, scale, storage, conv, H, H_old, dt):
                         unbalanced(i, R, scale, storage, conv, r, norms)
                     break                      # at the rounding floor: no descent left
@@ -616,9 +616,11 @@ def solve_phase_change_heat(mesh, *, thermal_conductivity, volumetric_heat_capac
             r_new = normalized(R_t, scale_t)
             H, R, scale, storage, conv = trial, R_t, scale_t, storage_t, conv_t
             norms.append(r_new)
-            stalled = r_new <= FLOOR_TARGET and r_new > 0.5 * r and at_floor(R_t, scale_t)
+            # the floor accepts only a stalled iteration (galerkin._rounding_floor.rounding_stop): the residual at most
+            # RESIDUAL_TARGET, or below FLOOR_TARGET at rounding of its terms and no longer halving
+            stop = rounding_stop(norms, RESIDUAL_TARGET, r_new <= FLOOR_TARGET and at_floor(R_t, scale_t))
             r = r_new
-            if stalled and balanced(R, scale, storage, conv, H, H_old, dt):
+            if stop is not None and balanced(R, scale, storage, conv, H, H_old, dt):
                 break                          # stagnating at the rounding floor
         if r > FLOOR_TARGET:
             raise PhaseChangeConvergenceError(i, time=times[i], history=norms, reason="residual above 1e-8")

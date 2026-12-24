@@ -8,13 +8,15 @@
 - 메시 전체의 대역 RMS
 - 모드의 참여 계수와 유효 질량
 
+메시는 `Mesh3D`(선형 사면체, 굽힘에 너무 뻣뻣하다) 또는 모서리가 곧은 `QuadraticMesh3D`(10절점 사면체, 응력은 요소마다의 부피 평균)이다.
+
 ```python
 import numpy as np
 from galerkin.mesh3d import box_mesh
 from galerkin.random_vibration3d import solve_random_vibration_3d
 
 g = 9.80665
-mesh = box_mesh(.12, .018, .012, 32, 4, 4)
+mesh = box_mesh(.12, .018, .012, 32, 4, 4, diagonals="alternating")
 clamp = {(n, a): 0.0 for n in mesh.boundary["x0"] for a in range(3)}
 response = solve_random_vibration_3d(
     mesh, youngs_modulus=70e9, poisson_ratio=.33, mass_density=2700., prescribed_displacement=clamp,
@@ -108,8 +110,8 @@ R4c·R5 메시는 합쳐 약 7초 걸려 그 시험은 `slow`로 표시했다. R
 
 [예제](../../../../../../examples/galerkin/cantilever_random_vibration_3d.py)는 120 × 18 × 12 mm 알루미늄 보를 6.06 g RMS NAVMAT형 프로파일로 수직 가진한다. 사면체 3,072개, 모드 6개, 감쇠 2 %를 쓴다.
 
-- 788 Hz 첫 모드가 질량의 60.5 %를 담는다.
-- 평균 끝단은 기저에 대해 14.7 µm RMS 움직인다.
+- 752 Hz 첫 모드가 질량의 61.1 %를 담는다.
+- 평균 끝단은 기저에 대해 16.2 µm RMS 움직인다.
 - 6개 모드는 전 모드 유효 질량의 81 %를 담는다.
 
 ## 한계

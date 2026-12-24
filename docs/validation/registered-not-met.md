@@ -376,6 +376,10 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "With the velocity inlet (+1) and the pressure outlet (−1) the box rings"
   - **Next action:** not documented
   - **Impact:** 2D compressible flow: the Euler and Navier–Stokes equations of an ideal gas: not established: "VI4, not met: the resonator."
+- **Item** ([Velocity inlet validation](../packages/galerkin/compressible_flow.md#velocity-inlet-validation)): Id: VI4m; Case: VI4's case (mesh A, velocity form, M 0.2 and 0.1), to t = 80 D/U; the mean of C_D and L_r over the last 20 D/U, outputs every 0.2 D/U, extrapolated in M² (amendment 3; not a replacement for VI4); Gate: C_D within 2 % of 1.7013; L_r within 3 % of 1.983 D; Measured: **C_D 1.8318 and 1.8029, so 1.7933 (+5.4 %); L_r 2.147 and 2.105 D, so 2.091 D (+5.5 %): registered, not met.** Predicted: C_D about +5.8 %, not met; L_r +2–3 %, met (wrong). 1,080 and 1,423 s; the first run had test runs beside it for 8 minutes
+  - **Cause:** "the error of the mean is mostly the mesh"
+  - **Next action:** "a relaxed pressure outlet is the next registration (before any code)"
+  - **Impact:** 2D compressible flow: the Euler and Navier–Stokes equations of an ideal gas: not established: "so 1.7933 (+5.4 %)"
 
 ### [conjugate_heat.md](../packages/galerkin/conjugate_heat.md)
 
@@ -557,6 +561,30 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "The sentence contradicts itself"
   - **Next action:** "The rule was then changed to the reference configuration."
   - **Impact:** Frictionless contact of planar elastic bodies: not established: "F2's registered verdict stays not met"
+- **Item** ([Validation of finite strain](../packages/galerkin/contact2d.md#validation-of-finite-strain)): Criterion: B2, against hyperelasticity3d; Registered: displacements to 1e-9 on a Kuhn extrusion; Result: **registered, not met**: 1.7e-2 for a clamped block sheared by its top; a design error of the criterion (a Kuhn split is not mirror symmetric through the thickness, so the 3D discrete solution of a non-uniform state differs between the layers). Post hoc: the lifted force and tangent summed through the thickness equal the 2D ones (1e-12); a uniform state agrees to 1e-9
+  - **Cause:** "a Kuhn split is not mirror symmetric through the thickness"
+  - **Next action:** not documented
+  - **Impact:** Frictionless contact of planar elastic bodies: not established: "displacements to 1e-9 on a Kuhn extrusion"
+- **Item** ([Validation of finite strain](../packages/galerkin/contact2d.md#validation-of-finite-strain)): Criterion: Q2, rate; Registered: order ≥ 1.8 over residual triples above 1e3 × tolerance; Result: met on P_f (smallest 2.21), Cattaneo–Mindlin (3.98) and Hertz (2.77); **registered, not met** on R1 with friction: in its rotation steps the full-step tail stalls (1.40e-4, 1.42e-4, then 1.2e-9), observed orders −979 and −30; cause not established. Post hoc: a pair without end crossings gives ≥ 1.8. Without the geometric stiffness (E1) P_f stops converging and the orders fall to 0.6–1.5
+  - **Cause:** not documented
+  - **Next action:** not documented
+  - **Impact:** Frictionless contact of planar elastic bodies: not established: "order ≥ 1.8 over residual triples above 1e3 × tolerance"
+- **Item** ([Validation of finite strain](../packages/galerkin/contact2d.md#validation-of-finite-strain)): Criterion: H1; Registered: at 0.001 R within 1 % of plane-strain Hertz; Result: **registered, not met** on the H1 meshes: 7.8 % at k = 3 (5 active nodes across the 0.19 mm contact). Post hoc, a fine zone only around the contact: 3.2 % (h = 31 µm), 0.58 % (h = 16 µm). The Hertz force is taken from the second moment of the contact force, P = π E* a²/(4R) with a² = 4 Σ x² f / Σ f (how a is obtained was not registered)
+  - **Cause:** "5 active nodes across the 0.19 mm contact"
+  - **Next action:** not documented
+  - **Impact:** Frictionless contact of planar elastic bodies: not established: "at 0.001 R within 1 % of plane-strain Hertz"
+- **Item** ([Validation of finite strain](../packages/galerkin/contact2d.md#validation-of-finite-strain)): Criterion: S1; Registered: energy balance W − ΔE = D to 1e-3 per step; Result: **registered, not met**: 0.68 % median, 0.73 % largest after the first slide step (18.7 % there, the stick-to-slip transition), at k = 2. Cause: the step discretisation of the work and dissipation; with twice the steps (k = 0) the median halves (0.77 % to 0.35 %)
+  - **Cause:** "the step discretisation of the work and dissipation"
+  - **Next action:** not documented
+  - **Impact:** Frictionless contact of planar elastic bodies: not established: "energy balance W − ΔE = D to 1e-3 per step"
+- **Item** ([Validation of finite strain](../packages/galerkin/contact2d.md#validation-of-finite-strain)): Criterion: S1; Registered: steady force: max − min ≤ 1 % at k = 2; Result: **registered, not met**: 1.9 % (tangential), 1.4 % (normal), a monotone drift of the force towards the end of the slide (k = 0: 194.4 to 191.6 N/m); likely the front of the contact reaching the graded mesh (the fine zone ends 4 mm ahead of the final position); not established
+  - **Cause:** "likely the front of the contact reaching the graded mesh"
+  - **Next action:** not documented
+  - **Impact:** Frictionless contact of planar elastic bodies: not established: "steady force: max − min ≤ 1 % at k = 2"
+- **Item** ([Validation of finite strain](../packages/galerkin/contact2d.md#validation-of-finite-strain)): Criterion: K1, rolling (registered after the result); Registered: T/N at the end and half way within 10 % of an independent reference, and the two choices of the slave within 10 % of each other; Result: **registered, not met**: with a first step that turns the wheel by 0.3 rad and slides it 0.3 m in contact, −0.179 (−0.197) at 60 × 8 cells, while the two independent references of that case differ, −0.125 (−0.098) and −0.047 (+0.049), and the slave choices give −0.148 (−0.180) and −0.014 (+0.068). Cause: the slip of a step with a large rotation depends on its frame. With the wheel turned before it touches: within 4 % (9 % half way) of the node-to-plane reference at 120 × 16, met; the two choices of the slave 15 % apart, not met
+  - **Cause:** "Cause: the slip of a step with a large rotation depends on its frame."
+  - **Next action:** not documented
+  - **Impact:** Frictionless contact of planar elastic bodies: not established: "K1, rolling (registered after the result); Registered: T/N at the end and half way within 10 % of an independent reference, and the two choices of the slave within 10 % of each other"
 
 ### [contact3d.md](../packages/galerkin/contact3d.md)
 
@@ -630,6 +658,17 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "By the reading registered with the criteria, C1 (a) and (b) both met means the cause is (i): P1's pre-asymptotic range, not a model difference."
   - **Next action:** not documented
   - **Impact:** Garofalo creep at a material point (first step, private): not established: "C3 stays registered, not met"
+
+### [cyclic_symmetry3d.md](../packages/galerkin/cyclic_symmetry3d.md)
+
+- **Item** ([Validation](../packages/galerkin/cyclic_symmetry3d.md#validation)): Case: The same with two and with seven waves; Criterion: 1e-2, order ≥ 1.7; Measured: not met, see below
+  - **Cause:** "their tetrahedra became more and more stretched"
+  - **Next action:** not documented
+  - **Impact:** Cyclic symmetry: a wheel from one sector: not established: "The same with two and with seven waves"
+- **Item** ([Validation](../packages/galerkin/cyclic_symmetry3d.md#validation)): **Registered, not met:** a heat flux with two and with seven waves around the rim was to converge with order 1.7 to within 1 %. Two waves reached 0.12 % with order 1.31, seven waves 2.2 % with order 1.23. The registered meshes were refined in the plane but kept one axial cell 0.1 thick, so their tetrahedra became more and more stretched. The whole wheel, assembled independently on the same mesh, has the same error to 6e-15, so it does not come from the cyclic symmetry. With a thickness that falls with the cells (chosen after the result) the orders were 2.00 and 1.94 and the errors 0.05 % and 0.97 %. **Refine through the thickness too**: a single layer of cells that stays thick while the plane is refined costs most of an order.
+  - **Cause:** "their tetrahedra became more and more stretched"
+  - **Next action:** "Refine through the thickness too"
+  - **Impact:** Cyclic symmetry: a wheel from one sector: not established: "a heat flux with two and with seven waves around the rim was to converge with order 1.7 to within 1 %"
 
 ### [drucker_prager3d.md](../packages/galerkin/drucker_prager3d.md)
 
@@ -749,8 +788,35 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** not documented
   - **Impact:** Quadratic (P2) plane elasticity, straight-sided or curved: not established: "ratio **registered, not met** for E-2 (2.7, 2.9 times) and E-3 (5.9, 4.8 times)"
 
+### [elastohydrodynamic_point.md](../packages/galerkin/elastohydrodynamic_point.md)
+
+- **Item** ([Validation](../packages/galerkin/elastohydrodynamic_point.md#validation)): Gate: P6 case A, `D` = 0.125, (221.6, 12.74); Bound: 3 % of 1.268 and 1.436 µm; Result: **registered, not met**: 1.330 and 1.518 µm, 4.9 and 5.7 % higher
+  - **Cause:** "the published grid starts 2.5 half widths upstream, which starves this contact of oil"
+  - **Next action:** not documented
+  - **Impact:** Elastohydrodynamic lubrication: the point contact: not established: "P6 case A, `D` = 0.125, (221.6, 12.74)"
+- **Item** ([Validation](../packages/galerkin/elastohydrodynamic_point.md#validation)): Gate: P7, the row `L` = 0, constant viscosity; Bound: 5 %; Result: **registered, not decidable**: 0.2 to 1.7 % off at the wall speed used for the line contact, 4.3 to 5.8 % at that of `L` = 2
+  - **Cause:** "the registration did not fix the wall speed that sets it"
+  - **Next action:** not documented
+  - **Impact:** Elastohydrodynamic lubrication: the point contact: not established: "P7, the row `L` = 0, constant viscosity"
+- **Item** ([Validation](../packages/galerkin/elastohydrodynamic_point.md#validation)): Gate: P9, order of the smallest film; Bound: 1.5; Result: **registered, not met**: 1.33
+  - **Cause:** "the smallest film is taken at a node, and the nodes do not fall on its place in the same way on every grid"
+  - **Next action:** not documented
+  - **Impact:** Elastohydrodynamic lubrication: the point contact: not established: "P9, order of the smallest film"
+- **Item** ([Validation](../packages/galerkin/elastohydrodynamic_point.md#validation)): Gate: P13.1, bilinear pressure at 65 nodes, (30, 2), (100, 5), (30, 10), and (100, 5) with `D` = 0.2; Bound: 1e-3 of the approach; Result: **registered, not met**: 1.4e-3, 1.8e-3, 5.8e-3, 1.5e-3
+  - **Cause:** "It contains the error of the solver's own rule, a uniform pressure in each cell"
+  - **Next action:** "below 1e-3 at 129 nodes for three of the four contacts"
+  - **Impact:** Elastohydrodynamic lubrication: the point contact: not established: "P13.1, bilinear pressure at 65 nodes"
+- **Item** ([Validation](../packages/galerkin/elastohydrodynamic_point.md#validation)): Gate: P13.2, order of the flow left over, (100, 5) and (30, 10); Bound: 1.50, 0.8 of P9's order; Result: **registered, not met**: 1.46 and 1.32
+  - **Cause:** "at (30, 10) the spike is steep on a uniform grid"
+  - **Next action:** not documented
+  - **Impact:** Elastohydrodynamic lubrication: the point contact: not established: "P13.2, order of the flow left over"
+
 ### [electrochemistry.md](../packages/galerkin/electrochemistry.md)
 
+- **Item** ([Formulation](../packages/galerkin/electrochemistry.md#formulation)): - **Iterations of the new start and the rounding floor: registered, not met.** "No call takes more iterations" holds for the calls above only. In the porous electrode tests, `test_ep6b_manufactured_three_ions` takes 3 → 4 iterations in each of its five steady calls (the start; results within 1.58e-10 relative), and `test_ep2_tafel_limit` at 1.0 takes 14 → 17 and 11 → 18 (the rounding floor; within 9.8e-13); `test_ep4_current_split_and_conservation` changes by at most 1.0e-13 in the same iterations. In ep2 the floor raises the scale that also weights the line search, which then accepts shorter steps while the iterate is far from the solution; the stopping test does not delay the stop. Weighting the line search by the rows' own scales instead stopped two other cells at their first iteration, so the line search was not changed.
+  - **Cause:** "the floor raises the scale that also weights the line search, which then accepts shorter steps while the iterate is far from the solution"
+  - **Next action:** not documented
+  - **Impact:** 2D electrochemical current distributions: not established: "No call takes more iterations"
 - **Item** ([Validation](../packages/galerkin/electrochemistry.md#validation)): Id: j6; Case: Electroneutrality written with \|z_i\|; Gate: EC5b or EC7c fails; Measured: **both pass: registered, not met.** For any two-ion electrolyte, \|z_i\|/\|z_S\| equals −z_i/z_S, and every registered case has two ions.
   - **Cause:** "every registered case has two ions"
   - **Next action:** "`test_electroneutrality_with_two_anions` now guards it"
@@ -894,10 +960,62 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "without its volumetric part the bound is still above the true top frequency"
   - **Next action:** "Post hoc, after the judgement, two checks catch them:"
   - **Impact:** 3D explicit finite-strain dynamics (central difference, lumped mass): not established: "five caught"
-- **Item** ([Validation of plasticity](../packages/galerkin/explicit_dynamics3d.md#validation-of-plasticity)): P11; Check: cost; Criterion: non-slow tests ≤ 60 s; slow ≤ 15 min, files ≤ 900 s; one step at 1e5 tetrahedra ≤ 1 s; Measured: non-slow 9.8 s; slow **registered, not met**, 1,100 s against 900 s in total; each file within 900 s (411 s, 688 s); one step at 104,544 tetrahedra 0.58 s, setup included
-  - **Cause:** "They ran on four cores with three one-thread studies running beside them."
-  - **Next action:** "Next: measure the slow files again without other jobs; if they stay above 15 min, move the P7 Taylor case (325 s) to the study."
+- **Item** ([Validation of plasticity](../packages/galerkin/explicit_dynamics3d.md#validation-of-plasticity)): P11; Check: cost; Criterion: non-slow tests ≤ 60 s; slow ≤ 15 min, files ≤ 900 s; one step at 1e5 tetrahedra ≤ 1 s; Measured: non-slow 9.8 s; slow **registered, not met**, 1,100 s against 900 s in total; each file within 900 s (411 s, 688 s); one step at 104,544 tetrahedra: met on average (0.71 to 0.84 s; corrected after a review, first reported as 0.58 s); **registered, not met** for the step that carries the step estimate (5.1 s)
+  - **Cause:** "The rest is the elastic Hencky tangent of the 9 × 9 bound, evaluated on every element"
+  - **Next action:** "Next: a tighter bound of the material part, which dominates on uniform meshes."
   - **Impact:** 3D explicit finite-strain dynamics (central difference, lumped mass): not established: "1,100 s against 900 s in total"
+- **Item** ([Validation of plasticity](../packages/galerkin/explicit_dynamics3d.md#validation-of-plasticity)): - On a uniform mesh the element values lie within that factor of each other, so the bound rules out none: 3.2 s at 105,456 tetrahedra, **registered, not met** against 1.0 s (CB3). On a graded cube (cells about 50 times apart) it evaluates 1,024 of 105,456 elements: 0.31 s.
+  - **Cause:** "On a uniform mesh the element values lie within that factor of each other, so the bound rules out none"
+  - **Next action:** "Next: a tighter bound of the material part, which dominates on uniform meshes."
+  - **Impact:** 3D explicit finite-strain dynamics (central difference, lumped mass): not established: "3.2 s at 105,456 tetrahedra"
+- **Item** ([Validation of plasticity](../packages/galerkin/explicit_dynamics3d.md#validation-of-plasticity)): - The registered injection, the bound times 0.9, leaves a valid bound (smallest ratio 1.12), so neither CB1 nor CB2 can catch it: **registered, not met** (CB4); a factor below about 0.8 is caught by CB1.
+  - **Cause:** "The registered injection, the bound times 0.9, leaves a valid bound (smallest ratio 1.12), so neither CB1 nor CB2 can catch it"
+  - **Next action:** "a factor below about 0.8 is caught by CB1"
+  - **Impact:** 3D explicit finite-strain dynamics (central difference, lumped mass): not established: "the bound times 0.9"
+- **Item** ([Validation of contact between deformable bodies](../packages/galerkin/explicit_dynamics3d.md#validation-of-contact-between-deformable-bodies)): D2; Check: Hertz impact of two equal elastic quarter balls, R = 1, approaching at 1e-3 c_0, graded toward the poles at a*/h = 4, 8 and 16; Criterion: finest: t_c within 3 % of 2.868 (m^2/(R* E*^2 V))^(1/5), 4 times the quarter peak within 5 % of 1.283 (E*^2 R* m^3 V^6)^(1/5), both errors decreasing; Measured: **registered, not met**: a*/h = 4: −35.8 % and +40.8 %; 8: −29.6 % and +41.1 %; 16: −18.5 % and +21.0 %; from 8 to 16 both errors decrease, from 4 to 8 the peak's does not; energy ≤ 5.4e-7 of the impact energy, restitution 0.991 to 1.001
+  - **Cause:** "the elastic field under the contact is likely under-resolved, which stiffens it"
+  - **Next action:** "Next: a mesh fine and uniform up to about 5 a* around the pole, graded beyond."
+  - **Impact:** 3D explicit finite-strain dynamics (central difference, lumped mass): not established: "16: −18.5 % and +21.0 %"
+- **Item** ([Validation of contact between deformable bodies](../packages/galerkin/explicit_dynamics3d.md#validation-of-contact-between-deformable-bodies)): D4; Check: the contact patch test: two stacked blocks under a uniform pressure, started from the exact state; P_zz and the traction abs(sum of pair forces) over tributary area; Criterion: on 3 x 3 on 4 x 4, 4 x 4 on 6 x 6 and 6 x 6 on 9 x 9 cells: stress within 6 %, traction RMS within 8 %; matching meshes within 1e-6; Measured: 5.4 % and 4.3 %; **registered, not met** for the stress on 4 x 4 on 6 x 6, 6.39 % (traction 7.5 %); 4.0 % and 7.1 %; matching 3.6e-8 and 8.2e-8
+  - **Cause:** "the half-weight passes load the other side at interpolated points, which is not the exact load"
+  - **Next action:** "Next: a mortar formulation is the remedy the literature gives (Puso and Laursen 2004); it is not planned now."
+  - **Impact:** 3D explicit finite-strain dynamics (central difference, lumped mass): not established: "6.39 %"
+- **Item** ([Validation of contact between deformable bodies](../packages/galerkin/explicit_dynamics3d.md#validation-of-contact-between-deformable-bodies)): D8; Check: a rigid sphere smaller than the faces (0.1 m cube, 0.05 m cells, R = 0.02 m pressed 0.02 m); Criterion: a: the force within 25 % of the node-resolved mesh (0.05/8 m cells); b: no ContactResolutionWarning; Measured: a: **registered, not met**, 2,693 N against 913 N; b: met (faces are checked; the warning is removed)
+  - **Cause:** "one face point carries the whole indentation"
+  - **Next action:** "Next: refine the faces to edges of at most half the radius, as Limits says."
+  - **Impact:** 3D explicit finite-strain dynamics (central difference, lumped mass): not established: "2,693 N against 913 N"
+- **Item** ([Validation of contact between deformable bodies](../packages/galerkin/explicit_dynamics3d.md#validation-of-contact-between-deformable-bodies)): D11; Check: seven injected defects; Criterion: each caught by its criterion; Measured: five caught; **registered, not met** for (d) and (f), below
+  - **Cause:** "without the pair term the injected run's step is not cut, and at D7's instant no pair is closed, so D7 sees only the element bound"
+  - **Next action:** "Next: judge D7 at an instant with closed pairs chosen from the run, and give D3 a corner impact."
+  - **Impact:** 3D explicit finite-strain dynamics (central difference, lumped mass): not established: "five caught"
+- **Item** ([Validation of contact between deformable bodies](../packages/galerkin/explicit_dynamics3d.md#validation-of-contact-between-deformable-bodies)): - Under amendment 3 the gate (n = 4, kappa = 1: <= 5e-3 K0, not growing as the step is refined) is **registered, not met**: 4.45, 4.44 and 4.48 % at steps 1, 1/2 and 1/4. The hold removes the losses (0.06 % of K0 left) and uncovers late first detections: nodes off the footprint and below the other face's plane slide under its rim as the faces spread and arrive penetrated (+4.6 %). Reported: 2.90 % (n = 2), 3.20 % (n = 8), 0.11 % (kappa = 0.25), 3.66 % (kappa = 4).
+  - **Cause:** "The hold removes the losses (0.06 % of K0 left) and uncovers late first detections"
+  - **Next action:** not documented
+  - **Impact:** 3D explicit finite-strain dynamics (central difference, lumped mass): not established: "4.45, 4.44 and 4.48 % at steps 1, 1/2 and 1/4"
+- **Item** ([Validation of contact between deformable bodies](../packages/galerkin/explicit_dynamics3d.md#validation-of-contact-between-deformable-bodies)): - D16, a block sliding off a table's edge under gravity: support force +0.58 % of m g while its centre of mass is over the table (bound 2 %; +0.22 % without the hysteresis), free fall after the last pair to 5e-12, balance 1.9e-5 of the work of gravity, three pairs released with 1.1e-6 J. The registered sentence for b was ambiguous: read as "no force once the footprints overlap by at most RELEASE", forces of up to 1.9 N remain while the block pivots on the edge (not met; 2.2 N without the hysteresis); read as "no force once the footprints are apart by more than RELEASE", it is met (the last force at 0.757 s, as the trailing edge clears the table's edge).
+  - **Cause:** "The registered sentence for b was ambiguous"
+  - **Next action:** not documented
+  - **Impact:** 3D explicit finite-strain dynamics (central difference, lumped mass): not established: "forces of up to 1.9 N remain while the block pivots on the edge"
+- **Item** ([Validation of contact between deformable bodies](../packages/galerkin/explicit_dynamics3d.md#validation-of-contact-between-deformable-bodies)): - Slow tests, 211 s in all: D1 66 s (budget 240 s), D6 59 s (120 s), D7 18 s (60 s); **registered, not met** for D4 with D4-g, 68 s against 30 s.
+  - **Cause:** "The D4 test relaxes five mesh pairs for 60 axial transit times each"
+  - **Next action:** "Next: fewer relaxation transits for D4 once the relaxation on its unlike meshes is measured"
+  - **Impact:** 3D explicit finite-strain dynamics (central difference, lumped mass): not established: "68 s against 30 s"
+- **Item** ([Validation of contact between deformable bodies](../packages/galerkin/explicit_dynamics3d.md#validation-of-contact-between-deformable-bodies)): - D2: **registered, not met**, 147 s, 580 s and 2,435 s against 300 s; the finest runs as a study.
+  - **Cause:** "D2 needs thousands of steps on a mesh whose smallest cell is a*/16"
+  - **Next action:** "Next: fewer relaxation transits for D4 once the relaxation on its unlike meshes is measured; for D2, the mesh named in its note."
+  - **Impact:** 3D explicit finite-strain dynamics (central difference, lumped mass): not established: "147 s, 580 s and 2,435 s against 300 s"
+- **Item** ([Validation of bulk viscosity](../packages/galerkin/explicit_dynamics3d.md#validation-of-bulk-viscosity)): BV2; Check: 400 m/s, 100, 200, 400 cells; Bound: within 3 % on 400 cells; errors decreasing; Result: **registered, not met**: +13.4, +5.8, +3.44 % (decreasing); without the option +29.7, +17.0, +10.1 %
+  - **Cause:** "The error on 400 cells is 3.44 % against 3 %, and the front is 7 cells wide: the defaults widen it more than registered."
+  - **Next action:** not documented
+  - **Impact:** 3D explicit finite-strain dynamics (central difference, lumped mass): not established: "+13.4, +5.8, +3.44 %"
+- **Item** ([Validation of bulk viscosity](../packages/galerkin/explicit_dynamics3d.md#validation-of-bulk-viscosity)): BV3; Check: width of the front, 400 cells, 400 m/s; Bound: 10-90 % rise over 3 to 5 cells; Result: **registered, not met**: 7 cells (5 without the option)
+  - **Cause:** "The error on 400 cells is 3.44 % against 3 %, and the front is 7 cells wide: the defaults widen it more than registered."
+  - **Next action:** not documented
+  - **Impact:** 3D explicit finite-strain dynamics (central difference, lumped mass): not established: "7 cells (5 without the option)"
+- **Item** ([Validation of bulk viscosity](../packages/galerkin/explicit_dynamics3d.md#validation-of-bulk-viscosity)): BV4; Check: smooth elastic pulse, 20 cells per wavelength, 10 wavelengths; Bound: amplitude loss < 1 %; arrival within 1 %; Result: **registered, not met**: 0.829 of the peak, arrival +1.13 %; without the option 0.905 and +1.35 %
+  - **Cause:** "Without the option the scheme keeps only 0.905 of the pulse (its dispersion at 20 cells per wavelength), so a 1 % bound cannot be met with any viscosity."
+  - **Next action:** "Use it for shocks, not to carry waves."
+  - **Impact:** 3D explicit finite-strain dynamics (central difference, lumped mass): not established: "0.829 of the peak"
 
 ### [fatigue.md](../packages/galerkin/fatigue.md)
 
@@ -938,6 +1056,14 @@ workflow and fails when this page and the documentation disagree in either direc
 
 ### [frame3d.md](../packages/galerkin/frame3d.md)
 
+- **Item** ([Validation of the nonlinear solve](../packages/galerkin/frame3d.md#validation-of-the-nonlinear-solve)): gate: G10; case: Newton order on the bend, 8 elements, 6 steps, the last iteration triple above 100 times the rounding floor F; registered threshold: ≥ 1.8 in every step; measured (the larger of the two kernels): **registered, not met**: 0.33, −4.67, −0.19, −0.03, 0.12, 0.26; verdict: not met
+  - **Cause:** "No triple above the floor lies in that last phase, so the estimate measures the pre-asymptotic iterations"
+  - **Next action:** "a convergence-order measure that does not rest on the pre-asymptotic residual, registered before it is used"
+  - **Impact:** 3D frames: beams and truss bars: not established: "Newton order on the bend, 8 elements, 6 steps"
+- **Item** ([Validation of the nonlinear solve](../packages/galerkin/frame3d.md#validation-of-the-nonlinear-solve)): **G10 is registered, not met.** The order estimate needs three successive scaled residuals above 100 F.
+  - **Cause:** "No triple above the floor lies in that last phase, so the estimate measures the pre-asymptotic iterations"
+  - **Next action:** "a convergence-order measure that does not rest on the pre-asymptotic residual, registered before it is used"
+  - **Impact:** 3D frames: beams and truss bars: not established: "The order estimate needs three successive scaled residuals above 100 F"
 - **Item** ([Validation](../packages/galerkin/frame3d.md#validation)): check: S9; case: cantilever, L/h = 1000, against Euler–Bernoulli; result: **registered, not met**: 1.9e-7 (gate 1e-9). The difference is exactly the shear term E/(4κG)(h/L)², which a correct Timoshenko element keeps. Against the Timoshenko closed form: 4e-16 and 5e-13 with 1 and 10 elements (post hoc)
   - **Cause:** "The difference is exactly the shear term E/(4κG)(h/L)², which a correct Timoshenko element keeps"
   - **Next action:** not documented
@@ -1935,6 +2061,18 @@ workflow and fails when this page and the documentation disagree in either direc
 
 ### [species_transport.md](../packages/galerkin/species_transport.md)
 
+- **Item** ([Solution](../packages/galerkin/species_transport.md#solution)): - **Measured (closed unit box, uniform source, amount added per unit area).** The pulse above, by the probe alone: 1.000000015 (86 steps cut); with breakpoints [5, 6]: 1 to 1e-15 and no cut, adaptive or fixed. With `time_step_limit=2`, which added 0 before the probe: 1.00000003. A source of 1 for 30 ≤ t ≤ 40 s in outputs [0, 100]: 9.9999995. Square waves of period h/8 and h/4 (h = `time_step_limit` = 0.125 s, mean 1/2) over [0, 2h]: the mean within 1.6e-7 and 4.7e-7 of it. sin² t over [0, 10] s at `time_step_limit` from 0.05 s to 10 s: no warning, and with both tolerances 1e-3 the amount within 6.5e-4 of exact (9.9e-4 without the probe). At the default tolerances the amount is 1.3e-6 to 1.0e-5 of exact, with the probe or without it: within the scheme's tolerance (`relative_tolerance` 1e-6) is **registered, not met** there; the step control bounds the local error of each step, not the run's accumulated one. 200 seeded pulses of 0.2-0.5 h at a uniform phase in a step of h = `time_step_limit` = 1 s: all 200 cut, the amount within 4.8e-7 of exact; of 200 pulses of 0.05-0.2 h, 176 were detected. The registered cost check on shipped transient examples has no case: every shipped species.transport2d example is steady. Measured instead (CPU time, minimum of 6 runs): constant data +0.4 % (median +1.0 %), a smooth callable source and flux ×1.075 (median ×1.066). A fixed run of 34 steps over the pulse above adds 0.88 and warns once.
+  - **Cause:** "the step control bounds the local error of each"
+  - **Next action:** not documented
+  - **Impact:** 2D transport of diluted species with reactions: not established: "tolerances the amount is 1.3e-6 to 1.0e-5 of exact"
+- **Item** ([Solution](../packages/galerkin/species_transport.md#solution)): - **Measured for the probe's amendment (same box, 4 × 4 cells unless said, outputs [0, 10] s).** Data that are zero up to rounding (`sin(t)**2 + cos(t)**2 - 1` and `exp(-t)*exp(t) - 1`, values 0 and a few 1e-16) never resolved against their own scale, so every step was halved to the floor (t = 5.7e-7 s after 20 s of wall time); now 0.1 s, no cut, no warning, adaptive or fixed. As the source of a species A beside 1 + 0.5 sin(0.5 t) on a species B: 0.6 s, B within 4.4e-6 of exact, no warning. For `sin(t)**2 + cos(t)**2 - 1` no warning there was first **registered, not met**: its sparse rounding spikes localize in one re-test after its 32-step window (4 cuts), which warned that it changed within [2.14, 5.47] s. It is met after addendum 3 (post hoc): such a re-test warns only when the step's unresolved part also exceeds the datum's tolerance; the P6 pulses, 1e-18 sin² t and the registered amounts are unchanged by it. Since the noise-window change above, such a re-test does not warn at all. 1e-18 sin² t (1 × 1 cell): no warning, −4.65e-4 of exact (−3.1e-3 without the probe). Square waves of 10 Hz and 1000 Hz warn that they switch often after 3.4 s and 3.9 s of wall time; the 10 Hz run goes on to its end in 18 s (11.8 s before), 1.96e-6 off. A pulse of 9 for 0.05 s in one region beside 1000 in the other: 34 cuts, the pulse's amount within 2.5e-5 (missed, −1, against one scale for the body). A flux pulse and a velocity pulse of 0.3 s (the latter in a 2 × 1 channel of 8 × 4 cells, c = 1 at its inlet): within 2.0e-7 and 2.3e-8 (73 and 49 cuts). Hourly outputs and a heater on from 9:00 (2 × 2 cells): the same amount to the bit with the breakpoint or without, 5e-15 of exact (both stopped at the floor before). Rounding noise and then 1 from t = 5 s, inside the noise's window: 3.4e-14, the jump's step leaving the window and the probe cutting for it (50 cuts), no warning (before that change: −4.6e-13 by the error control and one warning naming [0, 5.00001] s).
+  - **Cause:** "its sparse rounding spikes localize in one re-test after its 32-step window (4 cuts)"
+  - **Next action:** "It is met after addendum 3 (post hoc): such a re-test warns only when the step's unresolved part also exceeds the datum's tolerance"
+  - **Impact:** 2D transport of diluted species with reactions: not established: "For `sin(t)**2 + cos(t)**2 - 1` no warning there was first **registered, not met**"
+- **Item** ([Solution](../packages/galerkin/species_transport.md#solution)): - **Measured after the noise-window change (post hoc).** Rounding noise `sin(t)**2 + cos(t)**2 - 1` with a pulse of 1 for 2, 3 or 5 s at 12 positions from 20.3 s to 85.1 s, outputs [0, 100] s (4 × 4 cells): as one source, every pulse within 3.5e-7 (it was lost in 35 of 36 runs, without a warning), at most 103 cuts; with the noise in one region and the pulse in the other region of one source, within 1.7e-6, at most 163 cuts; noise alone: no cut, no warning. The only warnings are the step-floor ones that the same runs without the noise give too. As an inward flux of 1 on a tag the case is **registered, not met**: 33 of the 36 runs stop at the step floor with the probe's sentence, with the noise or without it (the flux into the boundary cells jumps by more than the error control accepts at the floor), and the other 3 are within 1.3e-8; a flux pulse of 1e-3 is within 8.4e-8 in all
+  - **Cause:** "the flux into the boundary cells jumps by more than the error control accepts at the floor"
+  - **Next action:** "What to do at that stop: declare the jump. With the pulse's two switching times as `breakpoint_times`, all"
+  - **Impact:** 2D transport of diluted species with reactions: not established: "As an inward flux of 1 on a tag the case is **registered, not met**"
 - **Item** ([Validation](../packages/galerkin/species_transport.md#validation)): Id: V8b; Case: Outflow layer, cell Péclet 10, 50 × 1 strip of square cells; Gate: SUPG: nodal values within [0, 1] by 1e-3, nodal error ≤ 1e-2; Galerkin: a node below 0 is the expected observation; Measured: SUPG: min −0.1375, max nodal error 0.1925: **registered, not met**; Galerkin min −1.392: observed as expected
   - **Cause:** "V8b cause: the nodal exactness of SUPG is a 1D property."
   - **Next action:** "Next action: a crosswind or element-diagonal-aware τ, registered as a stage-2 case"
@@ -1977,6 +2115,47 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "The cause is the fill cap, not the drop tolerance"
   - **Next action:** "Iteration growth with the factor without dropping (registered after the two failures above)."
   - **Impact:** 3D Stokes flow on Taylor–Hood tetrahedra: not established: "Iteration growth: 118, 145, 590 for n = 4, 8, 16 (gate: at most 3 times from n = 4 to 16, **not met**"
+
+### [structural_modes3d.md](../packages/galerkin/structural_modes3d.md)
+
+- **Item** ([Slender bodies](../packages/galerkin/structural_modes3d.md#slender-bodies)): **Registered, not met:** the estimate was to agree within 1e-3 when the same bar is solved in metres, millimetres and micrometres. It contains the residual that rounding happens to leave, and that differs: the estimates differ by up to 50 %, and at a ratio of 1000 by 0.85 % against 1.01 %, so that the warning can depend on the unit. No bar in the table was accepted in one unit and refused in another.
+  - **Cause:** "It contains the residual that rounding happens to leave, and that differs"
+  - **Next action:** not documented
+  - **Impact:** Natural frequencies of a supported 3D solid: not established: "the estimate was to agree within 1e-3 when the same bar is solved in metres, millimetres and micrometres"
+
+### [structural_state_space3d.md](../packages/galerkin/structural_state_space3d.md)
+
+- **Item** ([Validation](../packages/galerkin/structural_state_space3d.md#validation)): Case: The same, beam with a tip mass; Reference: beam theory; Measured: 9 %; Criterion: 1e-2: not met, see below
+  - **Cause:** "beam theory leaves out shear and the held cross-section"
+  - **Next action:** not documented
+  - **Impact:** State-space models of structures: not established: "The same, beam with a tip mass"
+- **Item** ([Validation](../packages/galerkin/structural_state_space3d.md#validation)): **Registered, not met:** the response of the beam with a tip mass was to agree with beam theory within 1 % of its largest value. It is off by 9 % on 40 cells and 19 % on 20, at the first resonance. The first frequencies differ by 0.24 %, since beam theory leaves out shear and the held cross-section, and a resonance with 2 % damping amplifies that difference many times.
+  - **Cause:** "beam theory leaves out shear and the held cross-section"
+  - **Next action:** not documented
+  - **Impact:** State-space models of structures: not established: "the response of the beam with a tip mass was to agree with beam theory within 1 % of its largest value"
+- **Item** ([Validation](../packages/galerkin/structural_state_space3d.md#validation)): **Registered, not met:** a finer linear mesh of the pad, 20 × 50 × 50 cells at a Poisson ratio of 0.49 (about 164,000 components), was expected to give a `LockingWarning`. It gave none. The expectation was wrong: with that mesh the plate moves only 1.2 % less than with quadratic tetrahedra on 4 × 24 × 24 cells. With 4 × 16 × 16 linear cells it moves 11 % less, also without a warning (it gives one since the limit was lowered, see below); with 2 × 8 × 8 it moves 29 % less, with one. The large mesh was run once, outside the tests, without the error estimate, whose factors did not fit in 11 GB.
+  - **Cause:** "The expectation was wrong"
+  - **Next action:** not documented
+  - **Impact:** State-space models of structures: not established: "With 4 × 16 × 16 linear cells it moves 11 % less, also without a warning"
+- **Item** ([Linear tetrahedra](../packages/galerkin/structural_state_space3d.md#linear-tetrahedra)): **Registered, not met:** every case that is 10 % or more too stiff was to warn, also those held out. The pad at 0.47 is 12 % too stiff and gives no warning, since the estimate is 9 %. The limit was not moved after this result.
+  - **Cause:** "since the estimate is 9 %"
+  - **Next action:** not documented
+  - **Impact:** State-space models of structures: not established: "every case that is 10 % or more too stiff was to warn"
+- **Item** ([Very slender bodies](../packages/galerkin/structural_state_space3d.md#very-slender-bodies)): **Registered, not met:** no estimate was to become smaller when the lowest resonance was added. For the shipped arm with a limit of 30 kHz the largest fell from 2.2e-5 to 1.6e-5. The estimate is relative to the largest response, which is at that resonance and was not seen before.
+  - **Cause:** "The estimate is relative to the largest response, which is at that resonance and was not seen before"
+  - **Next action:** not documented
+  - **Impact:** State-space models of structures: not established: "no estimate was to become smaller when the lowest resonance was added"
+- **Item** ([Very slender bodies](../packages/galerkin/structural_state_space3d.md#very-slender-bodies)): **Registered, not met:** the responses of the shipped example `state_space_arm` were to stay within 1e-9 of those before this change. One differs by 1.2e-9 at the first resonance. The earlier result is itself 1.1e-9 away from the 80-bit one, the new one 2.9e-10.
+  - **Cause:** "The earlier result is itself 1.1e-9 away from the 80-bit one"
+  - **Next action:** not documented
+  - **Impact:** State-space models of structures: not established: "were to stay within 1e-9 of those before this change"
+
+### [submodel3d.md](../packages/galerkin/submodel3d.md)
+
+- **Item** ([Validation](../packages/galerkin/submodel3d.md#validation)): **Registered, not met:** the flux error at the insulated hole was to fall at each refinement. With the cut at 1.5a it went 5.1e-4, 1.6e-4, 2.0e-4. The flux was averaged over the two sides of the plate, whose errors of about 0.7 % have opposite signs and nearly cancel, so the small remainder does not show the convergence. The worse side alone (a reading chosen after the result) falls at every refinement and stays within 1 % for all three cuts.
+  - **Cause:** "whose errors of about 0.7 % have opposite signs and nearly cancel"
+  - **Next action:** not documented
+  - **Impact:** Submodelling: a fine piece of a coarse model: not established: "the flux error at the insulated hole was to fall at each refinement"
 
 ### [thermal3d.md](../packages/galerkin/thermal3d.md)
 
@@ -2507,6 +2686,17 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** not documented
   - **Impact:** Steady 2D flow documents (`flow.stokes2d`, `flow.navier_stokes2d`): not established: "a downstream gradient of a developing Navier–Stokes channel changes by half or less at each halving of the element"
 
+### [flow3d.md](../packages/simcase/flow3d.md)
+
+- **Item** ([Verification of the solver choice (2026-12-23)](../packages/simcase/flow3d.md#verification-of-the-solver-choice-2026-12-23)): Gate: V1a (R7): two equal layers of a 3 × 2 × 1 mm box (19,881 unknowns; first run on 24,273 unknowns: 1.3e-5, 1.8e-6, 1.7e-4), viscosity ratio r, `"minres-amg"` at the largest tolerance the rule allows, against direct; Bound: each ≤ 1e-4; Measured: r = 1e2: 1.0e-5; r = 1e4: 3.1e-6; r = 1e6: 2.1e-4, **registered, not met**
+  - **Cause:** not documented
+  - **Next action:** not documented
+  - **Impact:** Steady 3D flow documents (`flow.stokes3d`, `flow.navier_stokes3d`): not established: "r = 1e6: 2.1e-4"
+- **Item** ([Verification of the solver choice (2026-12-23)](../packages/simcase/flow3d.md#verification-of-the-solver-choice-2026-12-23)): Gate: V3 (R7): a 0.25 mm cube 1e4 times more viscous in the duct, `"minres-amg"` at the default tolerance (slow); Bound: each ≤ 1e-4; Measured: refused: MINRES stops at 5,000 iterations (residual 1.8e-8 against 1e-9), `E-DOMAIN` at the solver; no wrong field returned. **Registered, not met**
+  - **Cause:** "MINRES stops at 5,000 iterations (residual 1.8e-8 against 1e-9)"
+  - **Next action:** not documented
+  - **Impact:** Steady 3D flow documents (`flow.stokes3d`, `flow.navier_stokes3d`): not established: "a 0.25 mm cube 1e4 times more viscous in the duct"
+
 ### [fsi2d.md](../packages/simcase/fsi2d.md)
 
 - **Item** ([Validation](../packages/simcase/fsi2d.md#validation)): Case: K2: FSI1 (Turek, Hron, Razzaq, Wobker and Schäfer 2010, Table 2) on a document mesh of B1 size (2,096 triangles; the bar finer than B1's), the parabolic inflow given to the engine; Criterion: u_y(A) within 3 %, u_x(A) within 5 %, drag within 1.0 %, lift within 5 %; Measured: u_x −0.62 %, drag −0.08 %, lift −1.35 %; u_y +5.88 %, **registered, not met** (see below for the earlier −8.56 %)
@@ -2652,6 +2842,21 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "There the run's temperature rise is exactly 0 (the solve works on the rise), while scikit-fem's is 2e-12 K of rounding (it solves for the absolute 300 K), so those four times give 1.0."
   - **Next action:** "After that result a run-wide normalisation was added, by the largest reference value over all times (post hoc, gate 1e-9)."
   - **Impact:** Transient heat, then thermal stress at every time, on a 3D component (`mechanics.transient_thermoelastic3d`): not established: "TT4: scikit-fem 12.0.2 P1 with its own backward Euler, then elasticity at every time, same mesh (card 1, case T); Gate: T, u, σ, reactions per time ≤ 1e-9"
+
+### [mesh_check.md](../packages/simcase/mesh_check.md)
+
+- **Item** ([Validation](../packages/simcase/mesh_check.md#validation)): ; Gate: fillets of 1 and 3 mm: `elsewhere`; Result: as arcs 2 of 2. **As 24 straight sides, as registered, not met**: `at_point`, since the amendment lists every such corner
+  - **Cause:** "since the amendment lists every such corner"
+  - **Next action:** not documented
+  - **Impact:** Is the mesh fine enough? Heat and elasticity documents (`results.mesh_check`): not established: "Gate: fillets of 1 and 3 mm: `elsewhere`"
+- **Item** ([Validation](../packages/simcase/mesh_check.md#validation)): 3D G3; Gate: of the pairs that change by at most 5 %, none has e > 15 % and at least 95 % have e < 10 %; Result: none; **registered, not met**: 29 of 31 (93.5 %), the largest e 12.0 %. As registered for this case, the changes are numbers only
+  - **Cause:** "Both misses of G3 are heat at a 270° edge with one face held and one insulated (L = 1/3)"
+  - **Next action:** not documented
+  - **Impact:** Is the mesh fine enough? Heat and elasticity documents (`results.mesh_check`): not established: "of the pairs that change by at most 5 %, none has e > 15 % and at least 95 % have e < 10 %"
+- **Item** ([Validation](../packages/simcase/mesh_check.md#validation)): 3D G6; Gate: ten whole documents get the rule written by hand; Result: **registered, not met**: 8 of 10. A thin L prism and a clamped bar are at the right line, but their peak grew too little: `at_point` for `unbounded`, so they too are not sent to a finer mesh
+  - **Cause:** "their peak grew too little"
+  - **Next action:** not documented
+  - **Impact:** Is the mesh fine enough? Heat and elasticity documents (`results.mesh_check`): not established: "ten whole documents get the rule written by hand"
 
 ### [optimization.md](../packages/simcase/optimization.md)
 

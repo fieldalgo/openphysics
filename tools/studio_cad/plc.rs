@@ -18,7 +18,7 @@ use solidcraft_kernel as kernel;
 
 #[path = "sample.rs"]
 mod sample;
-pub use sample::{OffSurface, Sizing, Unsampled, set_time_limit};
+pub use sample::{OffSurface, Sizing, UNSHARED, Unsampled, set_time_limit};
 
 /// A `--plc` request (section 8): the run's target size and, optionally, the curve tolerance.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -31,6 +31,9 @@ pub struct Request {
     /// `--edge-points` (cad_document_v16.md section 17.2): the PLC gives each locked facet edge's point
     /// on the exact geometry.
     pub edge_points: bool,
+    /// `--contact-pairs` (cad_document_v16.md section 18.2.1): each contact gives the area of each of its pairs of
+    /// faces, and the PLC the pair each contact facet lies on.
+    pub contact_pairs: bool,
 }
 
 /// The curve tolerance a meshing request without one is sampled with (cad_document_v9.md section 7,
@@ -50,10 +53,14 @@ impl Request {
             Some("--plc") => {}
             Some(other) => return Err(bad(format!("Unknown worker request {other}"))),
         }
-        let mut request = Request { h_mm: f64::INFINITY, curve_tolerance_mm: None, edge_points: false };
+        let mut request = Request { h_mm: f64::INFINITY, curve_tolerance_mm: None, edge_points: false, contact_pairs: false };
         for arg in args {
             if arg == "--edge-points" {
                 request.edge_points = true;
+                continue;
+            }
+            if arg == "--contact-pairs" {
+                request.contact_pairs = true;
                 continue;
             }
             let (key, value) = arg.split_once('=').ok_or_else(|| bad(format!("Unknown worker option {arg}")))?;
@@ -113,6 +120,10 @@ pub struct Contact {
     /// (`whole_faces`). Imprinting either body with the other then cuts no face at the contact, so the
     /// PLC need not imprint them with each other.
     pub whole: bool,
+    /// Taken from a region's construction ([`construction`]): each piece of a is a whole face of a, and every face of
+    /// the region with a piece is covered whole by the pieces on it (their areas to 10⁻⁶ of its own), so each face
+    /// with a piece in this contact is covered whole and its exposed area is 0, whichever integral measured it.
+    pub from_construction: bool,
 }
 
 /// What the worker finds between the bodies of a model.
@@ -121,6 +132,26 @@ pub struct Meeting {
     pub contacts: Vec<Contact>,
     /// Pairs whose volumes overlap (positions, a before b).
     pub overlaps: Vec<(usize, usize)>,
+}
+
+impl Contact {
+    /// The pairs of faces it lies on (the first body's face, the second's), each once and in order: the reply's
+    /// `faces`, whose positions `facet_pairs` gives.
+    pub fn pairs(&self) -> Vec<(usize, usize)> {
+        let mut pairs: Vec<(usize, usize)> = self.pieces_a.iter().map(|p| (p.face, p.other)).collect();
+        pairs.sort();
+        pairs.dedup();
+        pairs
+    }
+}
+
+impl Meeting {
+    /// The contact that face `face` of body `k` lies in, else the first of that body: whose pair a refusal of the face
+    /// for its contact names (`UNSHARED`).
+    pub fn contact_at(&self, k: usize, face: usize) -> Option<&Contact> {
+        let on = |c: &&Contact| (c.a == k && c.pieces_a.iter().any(|p| p.face == face)) || (c.b == k && c.pieces_b.iter().any(|p| p.face == face));
+        self.contacts.iter().find(on).or_else(|| self.contacts.iter().find(|c| c.a == k || c.b == k))
+    }
 }
 
 fn add(a: Vec3, b: Vec3) -> Vec3 {
@@ -261,19 +292,47 @@ pub fn face_points_by(body: &kernel::Body, fast: bool) -> Result<Vec<Option<Vec3
 /// [`face_points_by`]'s points, each with the face's normal there when the search found one
 /// (`face_normal_at` at that point, as asked again later: the same call on the same point).
 pub fn face_points_normals(body: &kernel::Body, fast: bool) -> Result<Vec<Option<(Vec3, Option<Vec3>)>>, String> {
+    points_normals(body, fast, false)
+}
+
+/// [`face_points_normals`] of a body nothing has asked the kernel about and little asks after: the faces are asked of
+/// copies of the body, on several threads.
+pub fn face_points_normals_apart(body: &kernel::Body, fast: bool) -> Result<Vec<Option<(Vec3, Option<Vec3>)>>, String> {
+    points_normals(body, fast, true)
+}
+
+fn points_normals(body: &kernel::Body, fast: bool, apart: bool) -> Result<Vec<Option<(Vec3, Option<Vec3>)>>, String> {
     // A kernel query copies the whole body it asks for its rollback, so on a body of many faces (an
     // underfill round hundreds of bumps) each face's normals are asked of that face alone, copied once
     // into a body of its own, as the sampling does (sample.rs `face_body`); the whole body is asked
     // where the kernel refuses the copy.
     let alone = body.face_count() >= sample::FACE_COPY_FACES;
-    face_samples(body)?
-        .into_iter()
-        .enumerate()
-        .map(|(f, (candidates, corners))| {
+    // The first question about a face makes the kernel fit its trims, on an imported part up to 0.3 s a face (NIST STC-07:
+    // 304 faces, 10 s), so with `apart` the faces are asked `FACE_RUN` at a time, each run of a copy of its own of the
+    // kernel's body and the runs on as many threads as the machine has cores. The runs are the same whatever the machine,
+    // so a face's answer never depends on which thread took it. The body itself keeps no fit then: where it was asked
+    // before, or is asked about its faces after, it is asked here as well (`apart` false) and each fit is made once.
+    let samples = face_samples(body)?;
+    let form = if !apart || samples.len() <= FACE_RUN { None } else { body.ops_body() };
+    let runs: Vec<&[(Vec<Vec3>, Vec<Vec3>)]> = samples.chunks(FACE_RUN).collect();
+    let answer = |r: usize| -> Vec<Result<Option<(Vec3, Option<Vec3>)>, String>> {
+        let copy = form.as_ref().and_then(|form| form.0.copy_with_order(&form.1).ok());
+        let ask = |k: usize| {
+            let f = r * FACE_RUN + k;
+            let (candidates, corners) = &runs[r][k];
             let one = if alone { sample::face_alone(body, f) } else { None };
-            let normal_at = |q: Vec3| match &one {
-                Some(one) => one.face_normal_at(0, q),
-                None => body.face_normal_at(f, q),
+            let normal_at = |q: Vec3| match (&one, &copy) {
+                (Some(one), _) => one.face_normal_at(0, q).ok().flatten(),
+                (None, Some((copy, order))) => copy.face_normal_at_point(order, f, [q.x, q.y, q.z]).ok().flatten().map(|n| Vec3::from(n.value)),
+                (None, None) => body.face_normal_at(f, q).ok().flatten(),
+            };
+            let onto = |p: Vec3| match &copy {
+                Some((copy, order)) => match copy.closest_to_point(order, &[f], &[], [p.x, p.y, p.z]) {
+                    Ok(c) => Ok(c.map_or(p, |c| Vec3::new(c.to[0], c.to[1], c.to[2]))),
+                    // the refusal in the words of the body's own answer
+                    Err(_) => onto_face(body, f, p),
+                },
+                None => onto_face(body, f, p),
             };
             // The centroid of the face's largest triangle, moved onto the face; where the face has
             // no normal there (the point lies outside its trim: on an imported near-horn torus of
@@ -281,28 +340,36 @@ pub fn face_points_normals(body: &kernel::Body, fast: bool) -> Result<Vec<Option
             // the next largest triangle's, up to 8; then a corner of the face's mesh with a normal;
             // failing all, the first as before.
             let mut first = None;
-            for &p in &candidates {
+            for &p in candidates {
                 let q = match fast.then(|| onto_surface(body, f, p)).flatten() {
                     Some(q) => q,
-                    None => onto_face(body, f, p)?,
+                    None => onto(p)?,
                 };
                 if first.is_none() {
                     first = Some(q);
                 }
-                if let Ok(Some(n)) = normal_at(q) {
+                if let Some(n) = normal_at(q) {
                     return Ok(Some((q, Some(n))));
                 }
             }
             // last, a corner of the face's mesh (on its boundary) where the face has a normal
-            for q in corners {
-                if let Ok(Some(n)) = normal_at(q) {
+            for &q in corners {
+                if let Some(n) = normal_at(q) {
                     return Ok(Some((q, Some(n))));
                 }
             }
             Ok(first.map(|q| (q, None)))
-        })
-        .collect()
+        };
+        (0..runs[r].len()).map(ask).collect()
+    };
+    if form.is_none() {
+        return (0..runs.len()).flat_map(answer).collect();
+    }
+    each_at_once(runs.len(), answer).into_iter().flatten().collect()
 }
+
+/// How many faces `face_points_normals_apart` asks of one copy of a body.
+const FACE_RUN: usize = 16;
 
 /// The starting points of `face_points`, unmoved: `seed` moves only the ones it tries.
 pub fn face_starts(body: &kernel::Body) -> Result<Vec<Option<Vec3>>, String> {
@@ -609,7 +676,7 @@ fn construction(bodies: &[&kernel::Body], r: usize, from: &[usize]) -> Option<Ve
         }
         if !pa.is_empty() {
             let area = pa.iter().map(|p| p.area).sum();
-            out.push(Contact { a: i, b: r, area: Some(area), pieces_a: pa, pieces_b: pb, whole: false });
+            out.push(Contact { a: i, b: r, area: Some(area), pieces_a: pa, pieces_b: pb, whole: false, from_construction: true });
         }
     }
     own_surfaces(bodies, r, &own, &on_body, &mut mapped, &mut out);
@@ -667,11 +734,15 @@ fn own_surfaces(bodies: &[&kernel::Body], r: usize, own: &[Option<(Vec3, Option<
     }
 }
 
-/// Whether face `f` of `a` and face `g` of `b` lie on one plane, cylinder, cone, sphere or torus, to `tol`; `None` where
-/// either is on another surface.
+/// Whether face `f` of `a` and face `g` of `b` lie on one plane, cylinder, cone, sphere or torus, to `tol`: not when only
+/// one of them is such a surface and the other free-form; `None` where both are free-form.
 fn same_surface(a: &kernel::Body, f: usize, b: &kernel::Body, g: usize, tol: f64) -> Option<bool> {
     use kernel::{FaceSurface as S, FaceSurfaceKind as K};
-    let (K::Analytic(x), K::Analytic(y)) = (kernel::face_surface_kind(a, f), kernel::face_surface_kind(b, g)) else { return None };
+    let (x, y) = match (kernel::face_surface_kind(a, f), kernel::face_surface_kind(b, g)) {
+        (K::Analytic(x), K::Analytic(y)) => (x, y),
+        (K::Analytic(_), _) | (_, K::Analytic(_)) => return Some(false),
+        _ => return None,
+    };
     let size = a.size().max(b.size());
     let len = |v: Vec3| dot(v, v).sqrt();
     let cross = |m: Vec3, n: Vec3| Vec3::new(m.y * n.z - m.z * n.y, m.z * n.x - m.x * n.z, m.x * n.y - m.y * n.x);
@@ -895,9 +966,9 @@ pub fn meeting(bodies: &[&kernel::Body], made_from: &[Vec<usize>]) -> Result<Mee
             Ok((pa, pb)) => {
                 let area = pa.iter().map(|p| p.area).sum();
                 let whole = whole_faces(bodies[i], &pa, bodies[j], &pb);
-                found.contacts.push(Contact { a: i, b: j, area: Some(area), pieces_a: pa, pieces_b: pb, whole });
+                found.contacts.push(Contact { a: i, b: j, area: Some(area), pieces_a: pa, pieces_b: pb, whole, from_construction: false });
             }
-            Err(_) => found.contacts.push(Contact { a: i, b: j, area: None, pieces_a: Vec::new(), pieces_b: Vec::new(), whole: false }),
+            Err(_) => found.contacts.push(Contact { a: i, b: j, area: None, pieces_a: Vec::new(), pieces_b: Vec::new(), whole: false, from_construction: false }),
         }
     }
     Ok(found)
@@ -988,16 +1059,17 @@ pub fn tag(a: &str, b: &str) -> String {
 /// that meet in it, named by `name(body position, kernel face)`. Protocol 10 (stage 7c section 1.1)
 /// adds `patches`, one per piece of the first body in the order of its faces: area, centroid, normal
 /// (null where a curved patch's mean normal cancels) and surface kind.
-pub fn contacts_json(meeting: &Meeting, ids: &[&str], name: &dyn Fn(usize, usize) -> String) -> Value {
+///
+/// With `areas` (`--contact-pairs`, version 16 section 18.2.1) each contact also gives `pair_areas_mm2`: for each pair of
+/// `faces` the sum of its pieces' areas.
+pub fn contacts_json(meeting: &Meeting, ids: &[&str], name: &dyn Fn(usize, usize) -> String, areas: bool) -> Value {
     Value::Array(
         meeting
             .contacts
             .iter()
             .map(|c| {
-                let mut faces: Vec<(usize, usize)> = c.pieces_a.iter().map(|p| (p.face, p.other)).collect();
-                faces.sort();
-                faces.dedup();
-                let faces: Vec<_> = faces.iter().map(|&(fa, fb)| json!([name(c.a, fa), name(c.b, fb)])).collect();
+                let pairs = c.pairs();
+                let faces: Vec<_> = pairs.iter().map(|&(fa, fb)| json!([name(c.a, fa), name(c.b, fb)])).collect();
                 let mut order: Vec<&Piece> = c.pieces_a.iter().collect();
                 order.sort_by_key(|p| p.face);
                 let patches: Vec<_> = order
@@ -1008,16 +1080,21 @@ pub fn contacts_json(meeting: &Meeting, ids: &[&str], name: &dyn Fn(usize, usize
                             "normal": q.normal.map(|n| [n.x, n.y, n.z]), "surface": q.surface})
                     })
                     .collect();
-                json!({"bodies":[ids[c.a], ids[c.b]],"tag":tag(ids[c.a], ids[c.b]),"area_mm2":c.area,"faces":faces,
-                    "patches":patches})
+                let mut entry = json!({"bodies":[ids[c.a], ids[c.b]],"tag":tag(ids[c.a], ids[c.b]),"area_mm2":c.area,"faces":faces,
+                    "patches":patches});
+                if areas {
+                    let on = |&pair: &(usize, usize)| c.pieces_a.iter().filter(|p| (p.face, p.other) == pair).map(|p| p.area).sum::<f64>();
+                    entry["pair_areas_mm2"] = json!(pairs.iter().map(on).collect::<Vec<f64>>());
+                }
+                entry
             })
             .collect(),
     )
 }
 
 /// The area of each face of body `body` (kernel index) covered by contact areas.
-pub fn covered(meeting: &Meeting, body: usize) -> Vec<(usize, f64)> {
-    let mut out: Vec<(usize, f64)> = Vec::new();
+pub fn covered(meeting: &Meeting, body: usize) -> Vec<(usize, f64, bool)> {
+    let mut out: Vec<(usize, f64, bool)> = Vec::new();
     for c in &meeting.contacts {
         let side = if c.a == body {
             &c.pieces_a
@@ -1027,13 +1104,27 @@ pub fn covered(meeting: &Meeting, body: usize) -> Vec<(usize, f64)> {
             continue;
         };
         for p in side {
-            match out.iter_mut().find(|(f, _)| *f == p.face) {
-                Some((_, a)) => *a += p.area,
-                None => out.push((p.face, p.area)),
+            match out.iter_mut().find(|(f, _, _)| *f == p.face) {
+                Some((_, a, whole)) => {
+                    *a += p.area;
+                    *whole |= c.from_construction;
+                }
+                None => out.push((p.face, p.area, c.from_construction)),
             }
         }
     }
     out
+}
+
+/// The exposed area of a face of `area` (mm², the face table's) that contacts cover by `covered` (mm²): 0 for a face a
+/// region's construction covers whole (`whole`, [`covered`]), else what is left, clipped to 0 below 10⁻⁹ of the face
+/// (the face table's integral and the contacts' are two readings of one boundary).
+pub fn exposed(area: f64, covered: f64, whole: bool) -> f64 {
+    if whole {
+        return 0.;
+    }
+    let exposed = (area - covered).max(0.);
+    if exposed <= 1e-9 * area { 0. } else { exposed }
 }
 
 // ---- PLC version 2 (contract version 6, section 8) ----
@@ -1123,9 +1214,24 @@ pub fn plc(
 #[cfg(test)]
 mod tests {
     use super::{Contact, construction, face_points_normals, own_surfaces, same_surface};
+
     use kernel::api::BoolOp;
     use kernel::api::record::Vec3;
     use solidcraft_kernel as kernel;
+
+    #[test]
+    fn a_face_the_construction_covers_whole_reads_no_exposed_area() {
+        // the face table's integral and the contact's read one boundary two ways (NIST FTC-11 face 1226: 0.529201
+        // against 0.522901 mm2, vertices 0.0025 mm off their edges' lines): whole from the construction, it is 0
+        assert_eq!(super::exposed(0.529201, 0.522901, true), 0.0);
+        assert_eq!(super::exposed(0.529201, 0.0, true), 0.0);
+        // a contact the imprint found: what is left, as before
+        assert!((super::exposed(0.529201, 0.522901, false) - 0.0063).abs() < 1e-12);
+        // within 1e-9 of the face: rounding, 0
+        assert_eq!(super::exposed(1.0, 1.0 - 5e-10, false), 0.0);
+        assert_eq!(super::exposed(1.0, 1.5, false), 0.0);
+        assert_eq!(super::exposed(2.0, 0.5, false), 1.5);
+    }
 
     /// A cylinder of radius 5 and height 10 and the box around it with the cylinder cut out.
     fn cylinder_in_box() -> (kernel::Body, kernel::Body) {
@@ -1133,6 +1239,32 @@ mod tests {
         let around = kernel::box_solid(Vec3::new(-8., -8., -3.), Vec3::new(8., 8., 13.)).expect("a box");
         let region = kernel::boolean(&around, &body, BoolOp::Cut).expect("the cut").expect("a region");
         (body, region)
+    }
+
+    #[test]
+    fn a_region_s_contacts_from_its_construction_cover_their_faces_whole_and_an_imprint_s_do_not() {
+        let (body, region) = cylinder_in_box();
+        let bodies = [&body, &region];
+        // the region made from the cylinder: its contacts are taken from the construction, every face whole
+        let built = super::meeting(&bodies, &[vec![], vec![0]]).expect("the meeting");
+        assert!(!built.contacts.is_empty() && built.contacts.iter().all(|c| c.from_construction));
+        for k in 0..2 {
+            let faces = super::covered(&built, k);
+            assert_eq!(faces.len(), 3, "the cylinder's three faces and the region's three inner faces");
+            for (face, covered, whole) in faces {
+                assert!(whole, "body {k} face {face}");
+                // whatever the face table's own integral reads (here 1 % more than the contact's), the face is covered
+                assert_eq!(super::exposed(covered * 1.01, covered, whole), 0.0);
+            }
+        }
+        // the same two bodies, the region not said to be made from the cylinder: the imprint finds the contact, and a
+        // face table area above the contact's leaves that much exposed, as before
+        let found = super::meeting(&bodies, &[vec![], vec![]]).expect("the meeting");
+        assert!(!found.contacts.is_empty() && found.contacts.iter().all(|c| !c.from_construction));
+        for (face, covered, whole) in super::covered(&found, 0) {
+            assert!(!whole, "face {face}");
+            assert!((super::exposed(covered * 1.01, covered, whole) - covered * 0.01).abs() <= 1e-12 * covered);
+        }
     }
 
     /// `own_surfaces` on `contacts`, with the areas mapped as they lie there and the region's inner faces on the body.

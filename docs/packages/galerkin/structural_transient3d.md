@@ -6,7 +6,10 @@ Use `galerkin.structural_transient3d.solve_structural_transient_3d` to calculate
 how a solid moves under a time-dependent mechanical load or after release from
 an initial displacement. The model uses small-strain isotropic linear
 elasticity, consistent tetrahedral mass and optional Rayleigh damping. A pulse
-can excite several modes at once.
+can excite several modes at once. The mesh is a `Mesh3D` (linear tetrahedra, which
+are too stiff in bending) or a straight-sided `QuadraticMesh3D` (ten-node
+tetrahedra); on the latter N counts the edge nodes too, supports must hold them, the
+stress is the volume mean of each element, and `section_resultant` is refused.
 
 ```python
 import numpy as np
@@ -72,6 +75,24 @@ equals initial kinetic plus strain energy plus signed external work, up to
 solver roundoff. Work uses mean endpoint load times step displacement.
 Dissipation uses midpoint velocity and the Rayleigh damping matrix over
 each step. This balance includes steps between the selected outputs.
+
+## Too few time steps
+
+`FewStepsWarning` follows the solve when the motion has fewer than 10 time steps per period (`steps` on the warning). The
+method then lengthens the period by π/N / atan(π/N) − 1, for N steps per period, and the times saved can miss the peaks:
+
+| Steps per period | 4 | 5 | 8 | 10 | 20 | 40 |
+|---|---|---|---|---|---|---|
+| Period too long by | 18 % | 12 % | 4.9 % | 3.2 % | 0.8 % | 0.2 % |
+
+The method keeps the velocity and displacement amplitudes of a mode in the exact ratio ω at any step, so the period is read from
+the solution itself, weighted by displacement. On a bar with a step load it read 3.85, 9.94 and 19.65 steps for a true 4,
+10 and 20.
+
+- **The error adds up in silence.** At 20 steps per period a history is a sixth of a period late after 20 periods.
+- One number is given for the whole model: a fast part that moves little beside a slow one is not reported.
+- A run shorter than half a period reads too few steps (9.5 for a true 20 in a quarter period), and a run that is meant to
+  reach rest in a few long steps is reported.
 
 ## Pulse and release of a cantilever
 

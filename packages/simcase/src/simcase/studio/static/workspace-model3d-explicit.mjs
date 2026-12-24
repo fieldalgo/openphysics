@@ -32,10 +32,11 @@ export const STRINGS=Object.freeze({
  en:Object.freeze({
   kind:'Explicit dynamics (3D)',add:'Add Explicit dynamics',remove:'Remove Explicit dynamics',
   removed:'Explicit dynamics settings removed; Undo restores them.',
-  what:'Large-deformation dynamics in time by the central difference (mechanics.explicit_dynamics3d): a lumped mass, an automatic stable step, a Neo-Hookean, Mooney-Rivlin or Ogden solid; rigid planes and spheres by a penalty. No heat. Every outer face without a support, a motion or a load is free.',
+  what:'Large-deformation dynamics in time by the central difference (mechanics.explicit_dynamics3d): a lumped mass, an automatic stable step, a Neo-Hookean, Mooney-Rivlin or Ogden solid or J2 plasticity; rigid planes and spheres by a penalty. No heat. Every outer face without a support, a motion or a load is free.',
   nothing_moves:'nothing would move: give an initial velocity, a prescribed motion, a load or a moving contact surface',
   material:'Material (E, ν ≤ 0.45, ρ)',material_note:'Each region\'s Young\'s modulus, Poisson ratio (above −1, at most 0.45) and mass density come from its material.',
-  model:'Material model',neo_hookean:'Neo-Hookean',mooney_rivlin:'Mooney-Rivlin',ogden:'Ogden',
+  model:'Material model',neo_hookean:'Neo-Hookean',mooney_rivlin:'Mooney-Rivlin',ogden:'Ogden',j2_plasticity:'J2 plasticity',hardening:'hardening',
+  plasticity:'Plasticity',largest_ep:'Largest equivalent plastic strain',plastic_work:'Plastic work D_p',pressure_range:'Pressure range (tension positive)',
   supports:'Support',prescribed_displacement:'Prescribed displacement',prescribed_velocity:'Prescribed velocity',
   initial_displacement:'Initial displacement',initial_velocity:'Initial velocity',traction:'Traction',body_force:'Body force density',
   damping:'Mass-proportional damping',contact:'Contact',plane:'rigid plane',sphere:'rigid sphere',friction:'μ',
@@ -56,16 +57,17 @@ export const STRINGS=Object.freeze({
   hint:'In a contact run with this warning, lower contact_step_limit to 0.35 or 0.25. The energy is made where face nodes enter and leave contact, and it grows steeply with omega_c dt.',
   steps_taken:'Steps taken',rollbacks:'rollbacks',largest_u:'Largest |u| (every output)',largest_v:'Largest |v| (every output)',
   final_k:'Kinetic energy at the end',outputs:'Outputs',stopped:'The run stopped',stopped_earlier:'An earlier version of this model stopped; the model has been edited since',
-  K:'K (kinetic)',W:'W (strain)',W_ext:'W_ext (external work)',D:'D (damping)',E_c:'E_c (contact)',D_f:'D_f (friction)',W_s:'W_s (rigid surfaces)',
+  K:'K (kinetic)',W:'W (strain)',D_p:'D_p (plastic work)',W_ext:'W_ext (external work)',D:'D (damping)',E_c:'E_c (contact)',D_f:'D_f (friction)',W_s:'W_s (rigid surfaces)',
   fields:'Colour by',u:'|u|',v:'|v|',fc:'Contact force |f| per node',
   probe_time:'Probe at this time',probe_all:'Probe over time',export_history:'History (CSV)',export_surface:'Surface at this time (CSV)',export_probe:'Probe over time (CSV)'}),
  ko:Object.freeze({
   kind:'양해법 동역학 (3D)',add:'양해법 동역학 추가',remove:'양해법 동역학 제거',
   removed:'양해법 동역학 설정을 제거했습니다. 실행 취소로 되돌립니다.',
-  what:'중앙 차분으로 시간을 따라 푸는 대변형 동역학(mechanics.explicit_dynamics3d): 집중 질량, 자동 안정 시간 간격, Neo-Hookean·Mooney-Rivlin·Ogden 고체, 벌칙법으로 다루는 강체 평면과 구. 열은 없습니다. 지지·운동·하중이 없는 바깥 면은 자유입니다.',
+  what:'중앙 차분으로 시간을 따라 푸는 대변형 동역학(mechanics.explicit_dynamics3d): 집중 질량, 자동 안정 시간 간격, Neo-Hookean·Mooney-Rivlin·Ogden 고체나 J2 소성, 벌칙법으로 다루는 강체 평면과 구. 열은 없습니다. 지지·운동·하중이 없는 바깥 면은 자유입니다.',
   nothing_moves:'움직이는 것이 없음: 초기 속도, 지정 운동, 하중, 움직이는 접촉면 가운데 하나를 주십시오',
   material:'재료 (E, ν ≤ 0.45, ρ)',material_note:'각 영역의 영률, 푸아송 비(−1 초과, 0.45 이하), 밀도는 그 재료에서 가져옵니다.',
-  model:'재료 모델',neo_hookean:'Neo-Hookean',mooney_rivlin:'Mooney-Rivlin',ogden:'Ogden',
+  model:'재료 모델',neo_hookean:'Neo-Hookean',mooney_rivlin:'Mooney-Rivlin',ogden:'Ogden',j2_plasticity:'J2 소성',hardening:'경화',
+  plasticity:'소성',largest_ep:'최대 등가 소성 변형률',plastic_work:'소성 일 D_p',pressure_range:'압력 범위 (인장이 양수)',
   supports:'지지',prescribed_displacement:'지정 변위',prescribed_velocity:'지정 속도',
   initial_displacement:'초기 변위',initial_velocity:'초기 속도',traction:'표면력',body_force:'체적력 밀도',
   damping:'질량 비례 감쇠',contact:'접촉',plane:'강체 평면',sphere:'강체 구',friction:'μ',
@@ -86,7 +88,7 @@ export const STRINGS=Object.freeze({
   hint:'접촉 실행에서 이 경고가 나오면 contact_step_limit를 0.35나 0.25로 낮추세요. 에너지는 면 절점이 접촉에 드나드는 곳에서 생기고, omega_c dt에 따라 가파르게 커집니다.',
   steps_taken:'진행한 단계',rollbacks:'되돌림',largest_u:'최대 |u| (모든 출력)',largest_v:'최대 |v| (모든 출력)',
   final_k:'끝의 운동 에너지',outputs:'출력',stopped:'실행이 멈췄습니다',stopped_earlier:'이 모델의 이전 판이 멈췄고, 그 뒤 모델이 고쳐졌습니다',
-  K:'K (운동)',W:'W (변형)',W_ext:'W_ext (외부 일)',D:'D (감쇠)',E_c:'E_c (접촉)',D_f:'D_f (마찰)',W_s:'W_s (강체면)',
+  K:'K (운동)',W:'W (변형)',D_p:'D_p (소성 일)',W_ext:'W_ext (외부 일)',D:'D (감쇠)',E_c:'E_c (접촉)',D_f:'D_f (마찰)',W_s:'W_s (강체면)',
   fields:'색 기준',u:'|u|',v:'|v|',fc:'절점별 접촉력 |f|',
   probe_time:'이 시각에서 탐침',probe_all:'시간에 따른 탐침',export_history:'이력 (CSV)',export_surface:'이 시각의 표면 (CSV)',export_probe:'시간에 따른 탐침 (CSV)'})});
 const W=STRINGS.en;
@@ -289,8 +291,10 @@ export function explicitRows(doc,check=null,run=null){
  const missing=Object.entries(doc.materials||{}).filter(([,p])=>isObject(p)&&keys.some(k=>p[k]===undefined)).map(([n])=>n);
  const moves=somethingMoves(e);
  const rows=[{key:'ex',label:W.kind,level:2,note:moves?'':W.nothing_moves,problem:!moves||path===`physics.${keyOf(doc)}`},
-  {key:'ex:material',label:W.material,level:3,note:`${W[e.model?.type??'neo_hookean']}${missing.length?`; not set for ${missing.join(', ')}`:''}`,problem:marked('materials.')||!!missing.length}];
- const each=(key,kind,label,note)=>Object.entries(e[key]||{}).forEach(([n,v])=>rows.push({key:`ex:${kind}:${n}`,label:`${label} · ${n}`,level:3,note:note(v),problem:marked(`physics.${keyOf(doc)}.${key}.${n}`)}));
+  {key:'ex:material',label:W.material,level:3,note:`${W[e.model?.type??'neo_hookean']??e.model?.type}${e.model?.type==='j2_plasticity'?` (${e.model.hardening??'linear'} ${W.hardening})`:''}${missing.length?`; not set for ${missing.join(', ')}`:''}`,problem:marked('materials.')||!!missing.length}];
+ // each entry's own warnings (W-EXPLICIT-PLASTIC-SHOCK) by their paths
+ const each=(key,kind,label,note)=>Object.entries(e[key]||{}).forEach(([n,v])=>{const own=at(`physics.${keyOf(doc)}.${key}.${n}`);
+  rows.push({key:`ex:${kind}:${n}`,label:`${label} · ${n}`,level:3,note:note(v)+words(own),warning:own[0]??null,problem:marked(`physics.${keyOf(doc)}.${key}.${n}`)});});
  each('supports','support',W.supports,v=>String(v));
  each('prescribed_displacement','pd',W.prescribed_displacement,v=>Object.entries(v).map(([a,d])=>`${a} ${driveText(d)}`).join(', '));
  each('prescribed_velocity','pv',W.prescribed_velocity,v=>Object.entries(v).map(([a,d])=>`${a} ${driveText(d)}`).join(', '));
@@ -401,12 +405,16 @@ export function explicitValueRows(v,doc=null){
  if(v.final_energy)rows.push([W.final_k,q(v.final_energy.kinetic_energy,'J')]);
  if(v.contact){rows.push([`${W.contact_force} (peak)`,`(${(v.contact.peak_total_force?.values||[]).map(x=>sig(x,4)).join(', ')}) N`]);
   rows.push([W.gap,q(v.contact.smallest_gap,'m')]);}
+ if(v.plasticity){const p=v.plasticity,ep=p.largest_equivalent_plastic_strain;
+  rows.push([W.largest_ep,`${sig(ep.value.value,4)} at ${sig(ep.time.value,4)} s, tetrahedron ${ep.tetrahedron} (${ep.region})`],
+   [W.plastic_work,`${q(p.final_plastic_work,'J')} = ${sig(p.plastic_work_ratio,3)} ${W.ratio}`],
+   [W.pressure_range,`${q(p.pressure_range.minimum,'Pa')} to ${q(p.pressure_range.maximum,'Pa')}`]);}
  if(v.impulse){rows.push([W.impulse,`(${v.impulse.value.map(x=>sig(x,5)).join(', ')}) N s`]);   // B4: what it is, and when it is not the contact's
   const others=doc?otherForces(doc):[];if(others.length)rows.push([W.other_forces,W.not_contact.replace('{list}',others.map(k=>W[`force_${k}`]??k).join(', '))]);}
  return rows;
 }
 const ENERGY=[['kinetic_energy','K'],['strain_energy','W'],['external_work','W_ext'],['dissipated_energy','D'],['contact_energy','E_c'],
- ['frictional_dissipated_energy','D_f'],['rigid_surface_work','W_s']];
+ ['frictional_dissipated_energy','D_f'],['rigid_surface_work','W_s'],['plastic_dissipated_energy','D_p']];
 const series=(h,name)=>h.x.values.map((x,k)=>[x,h.series[name]?.values?.[k]??NaN]);
 /** The graphs of the histories (every output time): the energies, the balance error, the contact force and gap. */
 export function historyGraphs(r,k){
@@ -426,7 +434,8 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 /** The warning rows of a run, as the kind raised them, with the acknowledgement and (energy, contact) the hint. */
 /** The page's element id of each warning the kind raises (one per code). */
 export const WARNING_IDS=Object.freeze({'W-EXPLICIT-ENERGY-BALANCE':'energy-warning','W-PENETRATION':'penetration',
- 'W-CONTACT-SPHERE-SIZE':'sphere-size','W-CONTACT-RESOLUTION':'contact-resolution','W-CONTACT-STEP':'contact-step'});
+ 'W-CONTACT-SPHERE-SIZE':'sphere-size','W-CONTACT-RESOLUTION':'contact-resolution','W-CONTACT-STEP':'contact-step',
+ 'W-EXPLICIT-PLASTIC-SHOCK':'plastic-shock'});
 export function warningRows(r){
  const list=r?.values?.warnings||[];
  return list.map(w=>`<p class="m3-warning" id="m3-ex-${WARNING_IDS[w.code]??'energy-warning'}" role="note">${esc(W.warning)} ${esc(w.code)}: ${esc(w.message)}`+

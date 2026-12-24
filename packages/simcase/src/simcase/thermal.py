@@ -12,7 +12,7 @@ import time
 
 import numpy as np
 
-from . import results_common, views
+from . import rectangle_mesh_check, results_common, views
 from .schema import DocumentError
 from .registry import PhysicsKind, register
 
@@ -404,6 +404,7 @@ class ThermalRunResult:
     diagnostics: dict
     timings: dict
     log: list
+    mesh_check: object = None       # the rectangle_mesh_check.FieldCheck of results.mesh_check
 
     def __post_init__(self):
         # Bind ordinary public-result mutations to the calculation that ran.
@@ -622,6 +623,8 @@ class ThermalRunResult:
             result['load_definition'] = LOAD_DEFINITION_03
         from .steady_boundary_contract import rect_geometry_03
         results_common.add_depth_totals(result, rect_geometry_03(doc)[2])
+        if self.mesh_check is not None:
+            result['mesh_check'] = self.mesh_check.summary()
         results_common.dumps_summary(result)            # finite JSON only
         return result
 
@@ -789,11 +792,18 @@ def run_thermal(doc, verbose=True, *, mesh_limits=None):
                               f'{solution.temperature.max():.12g} K',
                f'generated_heat_rate_per_depth {source_heat:.12g} W/m; '
                f'outward_heat_rate_per_depth {outward:.12g} W/m']
+    check = None
+    if rectangle_mesh_check.asked(doc):
+        read = lambda mesh_, s: rectangle_mesh_check.Solved(      # noqa: E731
+            mesh_, np.asarray(s.temperature), np.asarray(s.reaction_heat_rate_per_depth), flux=np.asarray(s.heat_flux))
+        again = lambda d: (lambda r: read(r.mesh, r.solution))(run_thermal(d, verbose=False))      # noqa: E731
+        check = rectangle_mesh_check.run(doc, read(mesh, solution), again)
+        printed.append('mesh check: ' + check.statement())
     log = log_lines_03(doc, printed)
     if verbose:
         print('\n'.join(printed))
     result = ThermalRunResult(doc, mesh, solution, fixed, np.array(list(prescribed.values())), diagnostics,
-                              {'mesh': t_mesh, 'solve': t_solve}, log)
+                              {'mesh': t_mesh, 'solve': t_solve}, log, check)
     result.summary()  # Validate complete output even without saving raw fields.
     return result
 

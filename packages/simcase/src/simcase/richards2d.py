@@ -167,7 +167,6 @@ def richards_slots():
              "forms": ["QS", "AV"]},
             {"pattern": f"{p}.initial_water_table", "kind": "quantity", "quantity": "position", "forms": ["SL"]},
             {"pattern": f"{p}.nonlinear_solver", "kind": "enum", "values": ["picard", "newton"]},
-            {"pattern": f"{p}.accept", "kind": "accept"},
             {"pattern": f"{p}.resolution_check", "kind": "bool"},
             {"pattern": f"{p}.head_tolerance", "kind": "quantity", "quantity": "head_tolerance", "forms": ["QS", "AV"]},
             {"pattern": f"{p}.residual_tolerance", "kind": "quantity", "quantity": "residual_tolerance",

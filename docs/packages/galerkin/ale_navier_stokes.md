@@ -38,12 +38,14 @@ the time index.
 
 Velocity and pressure live on the mesh of their instant.
 
-`fluid_boundary_force_history(result, tags, *, mass_density, dynamic_viscosity)` returns the `(S, 2)` forces in
+`fluid_boundary_force_history(result, tags, *, mass_density, dynamic_viscosity, prescribed_velocity=None, traction=None)` returns the `(S, 2)` forces in
 N/m that the fluid exerts on boundary `tags` at `time[1:]`. Each force comes from the discrete momentum residual of
 its step, tested with w = e on the tags' degrees of freedom: the steady terms on that step's mesh, with the
 convecting velocity u − w, plus the scheme's inertia. This is the method of the steady
 [`fluid_boundary_force`](fsi.md), extended to time steps. It works on fixed and moving meshes alike. The residual has no
 body-force term, so for a flow driven by `body_force_density` the forces leave out the body force's share.
+`prescribed_velocity` and `traction` take the neighbouring faces' share out at each step, as in
+[`fluid_boundary_force`](fsi.md) (a traction callback takes the step's time).
 
 ## Solver
 

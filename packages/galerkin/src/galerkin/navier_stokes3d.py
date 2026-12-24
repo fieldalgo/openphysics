@@ -17,19 +17,26 @@ stabilization. The nonlinear system is solved as galerkin.navier_stokes does in 
 Every linear system (non-symmetric) is solved by sparse LU, refused above 300,000 unknowns. See
 docs/packages/galerkin/navier_stokes3d.md.
 """
+import warnings
 from dataclasses import dataclass
 from types import MappingProxyType
 
 import numpy as np
 
+from . import _blocked_passages
 from . import _navier_stokes3d_common as ns_common
 from . import _navier_stokes3d_krylov as _krylov
 from . import _stokes3d_common as common
 from ._public import ResultSurface, refuse_text
 from .navier_stokes import NavierStokesConvergenceError
 from .quadratic_mesh3d import QuadraticMesh3D
+from .stokes3d import CellsAcrossWarning
 
-__all__ = ["NavierStokes3DResult", "solve_navier_stokes_3d"]
+__all__ = ["NavierStokes3DResult", "STRETCH_LIMIT", "cell_stretch", "solve_navier_stokes_3d"]
+
+#: the edge ratio above which the iterative solvers are not validated (the stall advice names it)
+STRETCH_LIMIT = _krylov.STRETCH_LIMIT
+cell_stretch = _krylov.cell_stretch
 
 MAX_UNKNOWNS = 300_000
 MAX_ITERATIVE_UNKNOWNS = 1_000_000
@@ -57,7 +64,9 @@ class NavierStokes3DResult(ResultSurface):
     (vertices, then edge midpoints in the order of ``edges``), edges (E, 2), pressure (N,) Pa at the vertices,
     volumetric_flow_rate {tag: m^3/s} (outward flux), wall_shear_stress {tag: (F_tag, 3) Pa} and
     viscous_dissipation (W, ``int 2 mu eps:eps``); plus newton_residuals, the normalized residuals after every
-    nonlinear step (Picard, then Newton), and iteration_count, the number of those steps. Arrays are read-only.
+    nonlinear step (Picard, then Newton), and iteration_count, the number of those steps; linear_iterations, with
+    solver="gmres", the GMRES iteration count of every linear solve in order (the Stokes start, when there is one,
+    first), None for "direct". Arrays are read-only.
     """
 
     mesh: QuadraticMesh3D
@@ -69,11 +78,13 @@ class NavierStokes3DResult(ResultSurface):
     viscous_dissipation: float
     newton_residuals: tuple
     iteration_count: int
+    linear_iterations: tuple | None = None
 
     coordinate_system = "cartesian"
     BASIS = "3d"
     UNITS = MappingProxyType({"velocity": "m/s", "pressure": "Pa", "volumetric_flow_rate": "m^3/s",
-                              "wall_shear_stress": "Pa", "viscous_dissipation": "W", "iteration_count": "1"})
+                              "wall_shear_stress": "Pa", "viscous_dissipation": "W", "iteration_count": "1",
+                              "linear_iterations": "1"})
 
 
 def _forcing(r):
@@ -96,7 +107,8 @@ def _iterate(system, initial_velocity, krylov=None):
             u, pressure, multiplier, count = krylov.solve(matrix, rhs, eta)
         except _krylov.LinearStall as exc:
             advice = _krylov.stall_advice(system.problem.mesh, "use solver=\"direct\" or raise the Reynolds number "
-                                                                "gradually through initial_velocity")
+                                                                "gradually through initial_velocity",
+                                          system.problem.viscosity)
             raise NavierStokesConvergenceError(
                 f"the iterative linear solve did not converge: {exc}; {advice}", history) from exc
         iterations.append(count)
@@ -175,6 +187,7 @@ def solve_navier_stokes_3d(mesh, *, mass_density, dynamic_viscosity, prescribed_
     in 1,000 iterations (validated for Reynolds numbers up to about 100). Refuses what solve_stokes_3d refuses (direct
     solve), a negative mass density, an initial_velocity of the wrong shape, an unknown solver or Schur complement,
     and more unknowns than the solver's limit; raises galerkin's AMGUnavailableError for "gmres" without PyAMG.
+    Warns (galerkin.stokes3d.CellsAcrossWarning) when a passage is blocked by the mesh or has too few cells across.
     """
     for name, value in (("mass_density", mass_density), ("dynamic_viscosity", dynamic_viscosity),
                         ("prescribed_velocity", prescribed_velocity), ("traction", traction),
@@ -200,12 +213,20 @@ def solve_navier_stokes_3d(mesh, *, mass_density, dynamic_viscosity, prescribed_
                          f"{MAX_ITERATIVE_UNKNOWNS}")
     density = ns_common.density(mesh, mass_density)
     setup = common.Setup(mesh, dynamic_viscosity, prescribed_velocity, traction, body_force_density)
+    found = _blocked_passages.notice(mesh, setup.keys, list(prescribed_velocity or ()), [setup.u])
+    if found:
+        warnings.warn(found, CellsAcrossWarning, stacklevel=2)
     system = ns_common.System(setup, density)
     krylov = None if solver == "direct" else _krylov.Krylov(system, schur_complement or "lsc")
     u, pressure, history = _iterate(system, initial_velocity, krylov)
+    linear = None
+    if krylov is not None:
+        start = LAST.get("gmres_start_iterations")
+        linear = tuple(int(k) for k in ([start] if start is not None else []) + list(LAST["gmres_iterations"]))
     pressure = np.array(pressure)
     velocity, flow, shear, dissipation = common.summaries(system.problem, mesh, u, pressure)
     for array in (velocity, pressure, *shear.values()):
         array.setflags(write=False)
     return NavierStokes3DResult(mesh, velocity, mesh.edges, pressure, MappingProxyType(flow),
-                                MappingProxyType(shear), dissipation, tuple(float(r) for r in history), len(history))
+                                MappingProxyType(shear), dissipation, tuple(float(r) for r in history), len(history),
+                                linear)

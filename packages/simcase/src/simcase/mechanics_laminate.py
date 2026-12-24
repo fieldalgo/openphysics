@@ -54,13 +54,9 @@ def _refuse(message, path=None, code="E-CONTRACT"):
 
 
 def note(doc, code, path, message):
-    """Add a diagnostic to ``doc``, acknowledged when the physics entry's ``accept`` names its code."""
+    """Add a diagnostic to ``doc``, whose list acknowledges it when the physics entry's ``accept`` names it."""
     from physmat.units import Diagnostic
-
-    from .diagnostics import acknowledge
-    found, (entry,) = Diagnostic(code, path, message), (doc.data.get("physics") or {}).values()
-    reason = (entry.get("accept") or {}).get(code)
-    doc.diagnostics.append(found if reason is None else acknowledge(found, reason))
+    doc.diagnostics.append(Diagnostic(code, path, message))
 
 
 # ----------------------------------------------------------------------------- slots
@@ -98,8 +94,7 @@ def material_slots(m, types):
 def physics_slots(p, kind):
     return [{"pattern": f"{p}.laminate", "kind": "ref"},
             {"pattern": f"{p}.failure", "kind": "structural", "forms": ["OBJECT"]},
-            {"pattern": f"{p}.failure.criterion", "kind": "enum", "values": list(CRITERIA), "required": True},
-            {"pattern": f"{p}.accept", "kind": "accept"}]
+            {"pattern": f"{p}.failure.criterion", "kind": "enum", "values": list(CRITERIA), "required": True}]
 
 
 def study_slots():
@@ -235,8 +230,9 @@ class Failure:
     """The failure output of a run: galerkin's ``PlyFailure`` at the document's loads (``points``) and, for the study,
     its ``ProgressiveShellFailure`` (``path``)."""
 
-    def __init__(self, plies, criterion, points, path, loaded):
+    def __init__(self, plies, criterion, points, path, loaded, moved=False):
         self.plies, self.criterion, self.points, self.path, self.loaded = plies, criterion, points, path, loaded
+        self.moved = moved                                # edges with values other than zero
         factor = points.mechanical_reserve_factor.reshape(len(points.mode), -1)
         index = points.failure_index.reshape(factor.shape)
         # the lowest reserve factor; among equal ones, as where all are 0 or infinite, the highest index
@@ -264,8 +260,10 @@ class Failure:
         _, ply = self.plies[self.ply[t]]
         low = float(self.factor[t])
         out = {"criterion": self.criterion,
-               "scaled_load": "the pressure, traction and point forces; the temperatures and the reactions to them are held"
-               if self.loaded else "none: there is no load to scale, only temperatures",
+               "scaled_load": "the " + " and ".join(["pressure, traction and point forces"] * self.loaded
+                                                        + ["values of the held edges"] * self.moved)
+               + "; the temperatures and the reactions to them are held"
+               if self.loaded or self.moved else "none: there is no load to scale, only temperatures",
                "failure_mode_numbers": {str(i): name for i, name in enumerate(MODES)},
                "governing_height_numbers": {str(i): name for i, name in enumerate(HEIGHTS)},
                "notes": list(self.points.notes),
@@ -309,7 +307,7 @@ class Failure:
             said = f"lowest reserve factor {low:.6g} on the mechanical loads" + (
                 "" if low else f" (the temperatures alone fail a ply), {index}")
         else:
-            said = ("no load reaches the criterion" if self.loaded else "no load to scale") + f", {index}"
+            said = ("no load reaches the criterion" if self.loaded or self.moved else "no load to scale") + f", {index}"
         out = [f"failure ({self.criterion}): {said}, triangle {t}, ply "
                f"{self.ply[t]} ({ply['material']}, {np.rad2deg(float(ply.get('rotation', 0.0))):.6g} deg), "
                f"{HEIGHTS[self.height[t]]}, {MODES[self.mode[t]]}"]
@@ -332,9 +330,11 @@ def _ply_stresses(solve, mesh, solved, inputs):
     if not heat:
         return recover_ply_stresses(solved, layers, **axis)
     rest = {k: v for k, v in inputs.items() if k not in ("temperature_change", "temperature_gradient")}
-    loads = ("gauge_pressure", "traction", "force")
-    hot = recover_ply_stresses(solve(mesh, **{k: v for k, v in rest.items() if k not in loads}, **heat), layers, **axis,
-                               **heat)
+    loads = ("gauge_pressure", "traction", "force", "prescribed")
+    still = {k: v for k, v in rest.items() if k not in loads}
+    if "prescribed" in rest:                              # the edges' values are loads; the temperatures act with them at zero
+        still["prescribed"] = {side: dict.fromkeys(values, 0.0) for side, values in rest["prescribed"].items()}
+    hot = recover_ply_stresses(solve(mesh, **still, **heat), layers, **axis, **heat)
     if not any(k in rest for k in loads):
         cold = 0.0 * hot.stress
     else:
@@ -374,7 +374,8 @@ def evaluate(doc, p, path, kind, mesh, solve, solved, inputs, plies):
             note(doc, "W-LAMINATE-ENGINE", path, f"{w.category.__name__}: {text}")
     loaded = any(np.any(np.asarray(v, dtype=float)) for key in ("gauge_pressure", "traction", "force") if key in inputs
                  for v in (inputs[key].values() if key == "force" else (inputs[key],)))
-    out = Failure(plies, criterion, points, result, loaded)
+    driven = any(v for values in inputs.get("prescribed", {}).values() for v in values.values())
+    out = Failure(plies, criterion, points, result, loaded, driven)
     if result is not None and result.steps:
         note(doc, "W-ULTIMATE-LOAD-MESH", "mesh.subdivision_count", MESH_WARNING.format(count=len(mesh.triangles)))
         thickness = sum(float(ply["thickness"]) for _, ply in plies)

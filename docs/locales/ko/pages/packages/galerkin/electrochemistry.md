@@ -112,14 +112,20 @@ f = F/(R T)를 쓰고, T는 `temperature`입니다.
   - **시간에 따른 실행**은 주어진 초기 상태(다공 고체는 0 V)에서 시작합니다. 첫 단계가 거기서 멈출 때만(Newton의 오류나 특이한
     분해) 그 단계를 과전압 0인 시작에서 한 번 더 풀며, 농도는 초기 상태 그대로입니다. 결과의 `first_step_restarted`가 이를
     알리고, 두 번째로 멈추면 오류에 `first_step_restarted = True`를 달아 그대로 냅니다. `first_attempt`는 첫 시도가 멈춘 까닭을
-    줍니다. 이후 단계는 앞 단계에서 시작합니다. 잰 결과: 전해질 전위를 주는, 시험과 배포 예제의 수렴한 호출은 비트까지
-    같습니다(정상 265, 시간 29). 주지 않는 정상 호출은 많아야 7.1e-10 바뀌었고(103 가운데 21) 반복은 늘지 않았으며, 다시
-    시작한 시간 실행은 많아야 9.3e-12 바뀌었습니다. 0 V에서 수렴하는 실행은 비트까지 같습니다.
+    줍니다. 이후 단계는 앞 단계에서 시작합니다. 전기화학 시험과 배포 예제에서 잰 결과(아래 다공 전극 시험은 빼고): 전해질
+    전위를 주는 수렴한 호출은 비트까지 같습니다(정상 265, 시간 29). 주지 않는 정상 호출은 많아야 7.1e-10 바뀌었고(103 가운데
+    21) 반복은 늘지 않았으며, 다시 시작한 시간 실행은 많아야 9.3e-12 바뀌었습니다. 0 V에서 수렴하는 실행은 비트까지 같습니다.
+  - **새 시작과 반올림 바닥의 반복 수: 등록, 미충족.** "반복이 느는 호출이 없다"는 위의 호출에만 맞습니다. 다공 전극 시험에서
+    `test_ep6b_manufactured_three_ions`는 정상 호출 다섯 모두 반복이 3 → 4로 늘고(새 시작; 결과는 상대 1.58e-10 안),
+    `test_ep2_tafel_limit`의 1.0은 14 → 17, 11 → 18로 늡니다(반올림 바닥; 9.8e-13 안).
+    `test_ep4_current_split_and_conservation`은 같은 반복 수에서 많아야 1.0e-13 바뀝니다. ep2에서는 바닥이 올린 척도가 선
+    탐색의 가중에도 들어가, 반복값이 해에서 멀 때 선 탐색이 더 짧은 걸음을 받아들입니다. 멈춤 판정이 멈춤을 늦추지는 않습니다.
+    선 탐색을 행들 자신의 척도로 가중하게 바꾸면 다른 두 셀이 첫 반복에서 멈추었기에, 선 탐색은 바꾸지 않았습니다.
   - **한 단계의 해가 여럿일 수 있습니다.** 전위는 대수 변수이므로, 후진 Euler 단계의 해가 하나일 때는 시작이 해를 고르지
     않습니다. 생성물이 제 반응을 빠르게 하는 반응 속도는 한 단계에 해를 둘 줄 수 있고, 그중 하나는 0 아래 농도와 반대 부호의
     전류를 가집니다. 받아들인 단계마다 판정합니다. 가장 큰 초기 농도의 −1e-3배(`NEGATIVE_STEP`)보다 작은 농도는 뚜렷이
     음입니다. 다시 시작한 첫 단계에서는 멈춤입니다(`ElectrochemistryConvergenceError`, `reason = "negative-concentration"`:
-    시간 단계를 줄이라는 뜻). 다른 단계에서는 `UserWarning`입니다("the step may have several solutions; take smaller steps").
+    시간 단계를 줄이라는 뜻). 다른 단계에서는 `NegativeConcentrationStepWarning`입니다("the step may have several solutions; take smaller steps").
     환원 M + 2e → P의 음극 차수가 M 1, P 1인 다공 전극은 첫 단계 10 s에서 다시 시작해 P −3.84 mol/m³, 음극 집전체인데
     +7.4e-4 A/m에 닿았습니다. 100단계로는 −0.0586 A/m을 줍니다. 이 규칙이 둘째 해를 모두 잡지는 않습니다. 집전체가 U보다
     0.4 V 낮을 때 같은 전지는 P가 −0.008 mol/m³에 그친 채 양의 전류에 닿았고, 이는 문턱보다 위입니다.
@@ -146,7 +152,7 @@ f = F/(R T)를 쓰고, T는 `temperature`입니다.
       12.4 mV 다릅니다.
     - **결과.** 다시 시작한 첫 단계에서 어긋나거나 반 단계가 멈추면 멈춤입니다(`reason = "step-halving"`: "the step does
       not resolve the current; it may be too coarse, or have more than one solution"). 판정한 다른 단계에서는
-      `UserWarning`과 상태 경고입니다("the step to t = … s and the same interval in two half steps disagree at …: … take
+      `StepHalvesWarning`과 상태 경고입니다("the step to t = … s and the same interval in two half steps disagree at …: … take
       smaller steps throughout, or refine the steps where the current changes"). 반 단계는 판정만 하며, 실행은 자신의
       상태를 지닙니다.
     - **성긴 단계와 둘째 해는 가려지지 않습니다.** 해가 하나인데 성기기만 한 단계도 반 단계와 어긋납니다. 전류가 100 s에

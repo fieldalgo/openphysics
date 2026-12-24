@@ -65,12 +65,17 @@ one solid region.
 | `stabilization` | `supg` (default) or `none` |
 
 Names that share mesh edges must give them the same velocity, and a traction on edges with a prescribed velocity is refused.
-Every fluid face without a `flow.prescribed_velocity` or a `flow.traction` is a no-slip wall; the fluid–solid
+Every fluid face without a `flow.prescribed_velocity` or a `flow.traction` is a no-slip wall, also the rest of a side
+that a selection names in part; `I-DEFAULT-BOUNDARY` names these boundaries. It keeps the points it shares with a named
+boundary at rest. Only a `flow.traction` opens a face, so an inlet without one is refused (`E-CONTRACT` at
+`physics.<n>.flow.traction`). This differs from [`flow.navier_stokes2d`](flow2d.md) and [`3d`](flow3d.md), where such a
+face is stress-free. Before 2026-12-24 the runs left it open too, against this rule: a document that relied on it needs
+a zero `flow.traction` there, and gives the earlier result with it. The fluid–solid
 interface is always no-slip (the name `interface` is reserved). Every outer face without a heat condition is
 insulated. The flow's corner rule is the flow kinds' (a fluid element with all its vertices on walls is split;
 an inlet edge beside a wall carries the flow rate it prescribes, in 2D).
 
-A boundary through which fluid enters needs a `prescribed_temperature`; a document whose inlet has none is refused
+A boundary through which fluid enters needs a `prescribed_temperature`, under its own name or that of a selection which holds it; a document whose inlet has none is refused
 before meshing (`E-CONTRACT` at `physics.<n>.prescribed_temperature`, naming the boundary). If the solved flow also
 enters through an outlet (backflow), the run warns `W-BACKFLOW-TEMPERATURE` with that boundary's share of the
 inflow, and the mixing-cup temperature is taken on the net flow.
@@ -110,6 +115,11 @@ temperature has curvature). `W-ENERGY-BALANCE` (at `mesh.element_size`) is raise
 exceeds 1e-2, with the value: the mesh is too coarse for the flow, and the run should be repeated on a finer mesh and
 compared. The limit was fixed before measuring; the 3D example at 1.6 mm (0.232) raises it, the 2D example (2.2e-3)
 and the 3D example at its own 0.4 mm (5.25e-3) do not.
+`W-TEMPERATURE-OUTSIDE-DATA` (at `mesh.element_size`) is raised when the temperature falls more than 1 % of its range below every
+prescribed and ambient temperature without a heat sink, or rises above them without a heat source: the mesh does not resolve a layer. The 2D
+example at 1 mm (299.84 K beside a 300 K inlet) and the 3D example at its own size (299.23 K) raise it. The 3D example is kept as
+an example of the warning: at 0.33 mm it takes 105 s instead of 42 s and the temperature falls to 298.87 K, so a slightly
+finer mesh does not remove it. The 2D example at its own size does not raise the warning. See the engine's [Limits](../galerkin/conjugate_heat.md#limits).
 
 `fields.npz` holds the region mesh, `temperature`, `heat_flux` and `cell_peclet_number` per element, and the
 flow on its sub-mesh: `flow_triangles` (2D) or `flow_tetrahedra` (3D), `flow_edges`, `flow_node_to_node` (each flow

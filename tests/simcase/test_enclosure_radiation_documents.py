@@ -266,3 +266,38 @@ def test_an_empty_object_is_an_absent_key():
     b = run(Document.from_dict(without), verbose=False)
     assert sha(a.temperature) == sha(b.temperature)
     assert "outward_enclosure_radiative_heat_rate_per_depth" not in a.summary()
+
+
+def test_the_balance_note_is_that_of_the_last_run(monkeypatch):
+    """galerkin's EnclosureBalanceWarning is the W-ENCLOSURE-BALANCE of the result, at the key, and not also a Python
+    warning. The leak is made: 1 % of every view factor of an exact cavity is taken away.
+
+    A run solves a copy, the result's own document. Running that document again keeps one note while it leaks and
+    none after a silent run, also when the key is gone; the first result keeps its note, and every document its other
+    diagnostics in an append-only list."""
+    import warnings
+
+    import galerkin._enclosure_radiation3d as engine
+    from simcase.diagnostics import DiagnosticList
+    original = engine.view_factor_areas
+    leak = [0.99]
+    monkeypatch.setattr(engine, "view_factor_areas", lambda *args, **kwargs: leak[0]*original(*args, **kwargs))
+
+    def notes(result):
+        assert type(result.doc.diagnostics) is DiagnosticList
+        codes = [d["code"] for d in result.summary()["diagnostics"]]
+        assert "I-MESH-ESTIMATE" in codes
+        return codes.count("W-ENCLOSURE-BALANCE")
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", galerkin.thermal3d.EnclosureBalanceWarning)
+        first = run(Document.from_dict(cavity(size="4 mm")), verbose=False)
+    note = [d for d in first.doc.diagnostics if d.code == "W-ENCLOSURE-BALANCE"][0]
+    assert note.path == "physics.h.enclosure_radiation" and note.severity == "warning"
+    assert "enclose a cavity without an opening" in note.message
+    second = run(first.doc, verbose=False)
+    assert (notes(first), notes(second)) == (1, 1)
+    leak[0] = 1.0
+    assert notes(run(second.doc, verbose=False)) == 0
+    assert (notes(first), notes(second)) == (1, 1)
+    del second.doc.data["physics"]["h"]["enclosure_radiation"]          # read again by the next run
+    assert notes(run(second.doc, verbose=False)) == 0

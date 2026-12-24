@@ -154,6 +154,9 @@ class LinearStall(RuntimeError):
 
 #: the edge ratio above which a GMRES stall is reported as a stretched-cell limit (docs/packages/galerkin/navier_stokes3d.md)
 STRETCH_LIMIT = 4.0
+#: the viscosity ratio from which a GMRES stall is reported as a viscosity contrast (post hoc, 2026-12-23: GMRES
+#: matched the direct solve at a layer ratio of 1e2 and stalled at 1e4 and 1e6)
+VISCOSITY_CONTRAST_LIMIT = 1e3
 
 
 def cell_stretch(mesh):
@@ -165,14 +168,23 @@ def cell_stretch(mesh):
     return float(np.max(lengths.max(axis=1)/lengths.min(axis=1)))
 
 
-def stall_advice(mesh, otherwise):
+def stall_advice(mesh, otherwise, viscosity=None):
     """The advice of a GMRES stall: the stretched-cell limit and solver="direct" when a tetrahedron's edge ratio
-    exceeds STRETCH_LIMIT, else ``otherwise``."""
+    exceeds STRETCH_LIMIT; the viscosity contrast and solver="direct" when the largest element viscosity is at least
+    VISCOSITY_CONTRAST_LIMIT times the smallest; else ``otherwise``."""
+    found = []
     stretch = cell_stretch(mesh)
     if stretch > STRETCH_LIMIT:
-        return (f"the mesh has a tetrahedron whose longest edge is {stretch:.3g} times its shortest (above "
-                f"{STRETCH_LIMIT:g}); this iterative solver is not validated on stretched cells, use solver=\"direct\"")
-    return otherwise
+        found.append(f"the mesh has a tetrahedron whose longest edge is {stretch:.3g} times its shortest (above "
+                     f"{STRETCH_LIMIT:g}); this iterative solver is not validated on stretched cells")
+    if viscosity is not None and np.size(viscosity):
+        ratio = float(np.max(viscosity)) / float(np.min(viscosity))
+        if ratio >= VISCOSITY_CONTRAST_LIMIT:
+            found.append(f"the regions' viscosities differ by a factor {ratio:.3g} (from {VISCOSITY_CONTRAST_LIMIT:g} "
+                         "on), the likely cause of the stall rather than the Reynolds number or the step")
+    if not found:
+        return otherwise
+    return "; ".join(found) + ', use solver="direct"'
 
 
 def velocity_mass_diagonal(problem):

@@ -162,6 +162,88 @@ def test_d4_units(solved):
     assert np.array_equal(a.solved.event_mode, b.solved.event_mode)
 
 
+# -- D13 to D17: a moving side that may get narrower ----------------------------------------------------------------
+
+FREE = {PULL+"prescribed_displacement": {"top": {"y": "0.01 mm"}}, PULL+"held": {"bottom": ["y"], "left": ["x"]}}
+
+
+def test_d13_a_ply_pulled_across_its_fibres_breaks_at_its_strength(solved):
+    """62.3 MPa on 4 mm x 0.131 mm. The clamped grip of the shipped strip starts 2 % lower, at its corner."""
+    r = run(changed(STRIP, FREE))
+    strength = 62.3e6*4e-3*0.131e-3
+    assert r.force[0] == pytest.approx(strength, rel=1e-9) and r.force.max() == pytest.approx(strength, rel=1e-9)
+    assert r.first_damage()["at_grip"] is None and r.summary()["moving_side_free"] == ["x"]
+    assert "top moves by y 0.01 mm, x free at load factor 1" in r.doc.summary()
+    assert solved["strip"].force.max() < 0.99*strength and solved["strip"].first_damage()["at_grip"]
+    assert solved["strip"].summary()["moving_side_free"] == []
+
+
+@pytest.mark.parametrize("angles", [(0, 90, 90, 0), (0, 45, -45, 90, 90, -45, 45, 0)])
+@pytest.mark.parametrize("cooling", [0.0, -155.0])
+def test_d14_first_damage_of_a_laminate_in_plain_tension(angles, cooling):
+    """Against laminate theory written out here: no force across the pull, Hashin-Rotem in every ply."""
+    r = run(changed(STRIP, {**FREE, PLIES+"plies": [ply(a) for a in angles], PULL+"step_limit": 1,
+                            PULL+"temperature_change": f"{cooling} K"}))
+    e1, e2, nu, g, t = 171.42e9, 9.08e9, 0.32, 5.29e9, 0.131e-3
+    d = 1-nu**2*e2/e1
+    q = np.array([[e1/d, nu*e2/d, 0], [nu*e2/d, e2/d, 0], [0, 0, g]])
+    plies = []
+    for a in np.deg2rad(angles):                          # strain (along the pull, across it, shear) to the ply's axes
+        c, s = np.cos(a), np.sin(a)
+        plies.append(np.array([[c*c, s*s, c*s], [s*s, c*c, -c*s], [-2*c*s, 2*c*s, c*c-s*s]]))
+    free = cooling*np.array([-5.5e-6, 25.8e-6, 0])
+    stiffness = sum(t*m.T@q@m for m in plies)
+    heat = sum(t*m.T@q@free for m in plies)
+
+    def strain(pull):
+        across = np.linalg.solve(stiffness[1:, 1:], heat[1:]-stiffness[1:, 0]*pull)
+        return np.array([pull, *across])
+    fixed, whole = strain(0.0), strain(1.0)
+    found = []
+    for m in plies:
+        s0, s1 = q@(m@fixed-free), q@(m@(whole-fixed))
+        for sign, x in ((1, 2326.2e6), (-1, 1200.1e6)):
+            found.append((sign*x-s0[0])/s1[0])
+        for sign, y in ((1, 62.3e6), (-1, 199.8e6)):
+            a, b, c = (sum(k) for k in zip(*((s1[i]**2/w**2, 2*s0[i]*s1[i]/w**2, s0[i]**2/w**2) for i, w in ((1, y), (2, 92.3e6)))))
+            found += [z for z in np.roots([a, b, c-1]).real if sign*(s0[1]+z*s1[1]) > 0]
+    pull = min(z for z in found if z > 0)
+    force = 4e-3*(stiffness[0]@strain(pull)-heat[0])
+    assert r.force[0] == pytest.approx(force, rel=1e-9)
+    assert r.grip_displacement[0] == pytest.approx(pull*6e-3, rel=1e-9)
+
+
+def test_d15_d16_the_object_is_the_engines_and_the_unit_does_not_matter():
+    r = run(changed(STRIP, FREE))
+    same(r.solved, by_hand(r, [90], [0.131e-3], held={"all": ("uz", "rx", "ry"), "bottom": ("uy",), "left": ("ux",)},
+                           prescribed={"top": {"uy": 1e-5}}))
+    metres = run(changed(STRIP, {**FREE, PULL+"prescribed_displacement": {"top": {"y": "1e-5 m"}}}))
+    assert np.abs(metres.force/r.force-1).max() <= 1e-9
+
+
+def test_d17_a_part_that_can_still_slide_is_refused_with_the_motion():
+    with pytest.raises(DocumentError, match="it can move along x"):
+        run(changed(STRIP, {**FREE, PULL+"held": {"bottom": ["y"]}}))
+
+
+# -- D18, D19: a strip sheared between its short sides -------------------------------------------------------------
+
+@pytest.mark.parametrize("size, poisson", [(0.5, 0.0), (0.5, 0.32), (0.25, 0.32)])
+def test_d18_d19_sides_that_may_turn_shear_a_strip_to_its_strength(size, poisson):
+    """Uniform shear: S/(G12 gamma) and S w t. Between clamped grips it starts early beside one, and that is said."""
+    def sheared(top, bottom):
+        r = run(changed(STRIP, {COUPON+"domain": dict(xmin=0, xmax=12, ymin=0, ymax=4.5), PULL+"step_limit": 2,
+                                CARBON+"orthotropic.poisson_ratio": poisson, "mesh": {"element_size": f"{size} mm"},
+                                PULL+"prescribed_displacement": {"top": top},
+                                PULL+"held": {"bottom": bottom, "left": ["y"], "right": ["y"]}}))
+        return r, r.solved.load_factor[0]*1e-5/4.5e-3*5.29e9/92.3e6, r.force[0]/(92.3e6*12e-3*0.131e-3)
+    free, factor, force = sheared({"x": "0.01 mm", "y": "0 mm"}, {"x": "0 mm", "y": "0 mm"})
+    assert factor == pytest.approx(1, abs=1e-9) and force == pytest.approx(1, abs=1e-9)
+    assert "bottom x+y, free to turn" in free.doc.summary()
+    clamped, factor, _ = sheared(["0.01 mm", "0 mm"], ["x", "y"])
+    assert factor < 0.95 and clamped.first_damage()["at_grip"] in ("top", "bottom")
+
+
 # -- D6: refusals -------------------------------------------------------------------------------------------------
 
 HOLES = HOLE["geometry"]["components"]["coupon"]["features"]
@@ -185,6 +267,15 @@ REFUSED = [
      PULL+"prescribed_displacement.top"),
     (STRIP, {PULL+"prescribed_displacement": {"top": ["0 mm", "1 um"], "left": ["0 mm", "2 um"]}}, "E-CONTRACT",
      PULL+"prescribed_displacement.left"),
+    (STRIP, {PULL+"prescribed_displacement": {"top": {}}}, "E-KEY-MISSING", PULL+"prescribed_displacement.top"),
+    (STRIP, {PULL+"prescribed_displacement": {"top": {"z": "1 um"}}}, "E-KEY-UNKNOWN", PULL+"prescribed_displacement.top.z"),
+    (STRIP, {PULL+"prescribed_displacement": {"top": {"y": "0 mm"}}}, "E-DOMAIN", PULL+"prescribed_displacement.top"),
+    (STRIP, {PULL+"prescribed_displacement": {"top": ["1 um"]}}, "E-VALUE-FORM", PULL+"prescribed_displacement.top"),
+    (STRIP, {PULL+"prescribed_displacement": {"top": {"y": "1 um"}}, PULL+"held": {"bottom": ["y"], "right": ["y"]}},
+     "E-CONTRACT", PULL+"held.right"),
+    (STRIP, {PULL+"held": {"bottom": {}}}, "E-KEY-MISSING", PULL+"held.bottom"),
+    (STRIP, {PULL+"held": {"bottom": {"y": "0 mm", "rz": "0 rad"}}}, "E-KEY-UNKNOWN", PULL+"held.bottom.rz"),
+    (STRIP, {PULL+"held": {"bottom": {"x": "0 mm", "y": "1 um"}}}, "E-DOMAIN", PULL+"held.bottom.y"),
     (STRIP, {PULL+"held": {"top": ["x"]}}, "E-CONTRACT", PULL+"held.top"),
     (STRIP, {PULL+"held": {"lid": ["x"]}}, "E-SELECTION-UNKNOWN", PULL+"held.lid"),
     (STRIP, {COUPON+"depth": "1 mm"}, "E-CONTRACT", COUPON+"depth"),
@@ -316,7 +407,8 @@ def test_strict_stops_on_every_warning_of_a_run_and_accept_with_a_reason_lets_it
     del tree["physics"]["pull"]["accept"]
     raised = CODES - {"W-CRACKS-SIDE-BY-SIDE"} | {
         d.code for d in run(tree).doc.diagnostics if d.severity == "warning"}
-    accepted = {code: f"reason for {code}" for code in raised}
+    engine = dict.fromkeys(("CrackBandExperimentalWarning", "with fewer than 28 teeth", "are too large to soften"), "reason for W-LAMINATE-ENGINE")
+    accepted = {code: engine if code == "W-LAMINATE-ENGINE" else f"reason for {code}" for code in raised}
     one_left = {code: reason for code, reason in accepted.items() if code != "W-ULTIMATE-NOT-REACHED"}
     for name, accept, code in (("plain", None, 3), ("accepted", accepted, 0), ("one", one_left, 3)):
         path = tmp_path/f"{name}.json"
@@ -327,20 +419,14 @@ def test_strict_stops_on_every_warning_of_a_run_and_accept_with_a_reason_lets_it
         for found in raised:
             assert (f"{found}" in stderr.split("refused under --strict")[-1]) == (code == 3 and found not in (accept or {})), found
     saved = json.loads((tmp_path/"accepted"/"summary.json").read_text())["diagnostics"]
-    assert all(d["acknowledged"] == accepted[d["code"]] for d in saved if d["severity"] == "warning")
+    assert all(d["acknowledged"] == f"reason for {d['code']}" for d in saved if d["severity"] == "warning")
 
 
 def test_the_examples_accept_what_they_raise(solved):
-    from simcase.cli import LATE_WARNINGS
     for name, r in solved.items():
-        late = [d for d in r.doc.diagnostics if d.code in LATE_WARNINGS]
+        late = [d for d in r.doc.diagnostics if d.severity == "warning"]
         assert late and all(d.acknowledged for d in late), name
         assert set(r.doc.data["physics"]["pull"]["accept"]) == {d.code for d in late}, name
-
-
-def test_every_code_of_this_kind_that_comes_after_the_solve_is_late():
-    from simcase.cli import LATE_WARNINGS
-    assert CODES <= LATE_WARNINGS
 
 
 def test_the_strip_says_where_it_breaks_first(solved):

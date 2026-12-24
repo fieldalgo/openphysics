@@ -14,6 +14,8 @@ It is a type of the kind `mechanics_nonlinear3d`, beside its small-strain counte
 prescribed displacements are those of `mechanics.plasticity3d`; the loads are those of
 [`mechanics.hyperelasticity3d`](mechanics_hyperelasticity3d.md) (dead, nominal). Studio runs it, with its force–displacement curve: [Studio 3D](studio_3d.md#large-strain-plasticity-and-the-load-path-curve).
 
+Face names: for a `layers` body, `left` and `right` are the sides at x min and max, `bottom` and `top` the sides at y min and max, and `z0` and `z1` the ends at z min and max ([face names of a layers body in 3D](geometry_document.md#face-names-of-a-layers-body-in-3d)).
+
 ```json
 {
   "openphysics": "0.3",
@@ -120,11 +122,22 @@ Two other rules end a path:
 
 ## The P1 warning
 
-At `element_order: 1`, `W-P1-LOCKING` (a warning, at `physics.<name>.element_order`) follows the solve when a
-tetrahedron's equivalent plastic strain exceeds 10 σ_y/E of its material (ten yield strains). It gives the count
-and the share: "384 of 384 tetrahedra (100 %) exceed 10 yield strains of equivalent plastic strain (largest 0.385,
-tetrahedron 153, material steel); linear tetrahedra lock under isochoric plastic flow …; use element_order 2". It
-never fires at order 2. `accept` acknowledges it; `simcase run --strict` exits 3 when it is not acknowledged.
+At `element_order: 1`, `W-P1-LOCKING` (a warning, at `physics.<name>.element_order`) follows the solve in two cases:
+
+- **The force is wrong.** [An estimate along the path](../galerkin/plastic_locking.md#in-documents) finds the linear tetrahedra too
+  stiff. Locking keeps the plastic strain small there, so the second rule does not see it.
+- **The force may be right and the local fields wrong.** A tetrahedron's equivalent plastic strain exceeds 10 σ_y/E of its
+  material (ten yield strains) and the state is not uniform: the mean stress of such a tetrahedron is more than 5 % of σ_y from
+  its neighbours' average. One tetrahedron is enough, so a small defect in a long body counts. It gives the count and the share: "61 of 1185 tetrahedra (5 %) exceed 10 yield strains of equivalent
+  plastic strain (largest 0.01436, tetrahedron 320, material steel) …; use element_order 2". Around the cavity of
+  `finite_plasticity_cavity_block.json` the force is 2 % off at order 1, the largest mean stress 4.55 σ_y instead of 2.80 σ_y.
+
+**The local mean stress can be wrong without a warning below ten yield strains:** in a clamped bar 40 × 10 × 2 mm pulled by 1 % it is
+1.37 σ_y at order 1 against 0.65 σ_y at order 2. Read local stresses at order 2.
+
+A uniform state, such as a bar pulled between rollers, does not lock and is not reported. Neither rule fires at order 2. `accept`
+acknowledges the warning; `simcase run --strict` exits 3 when it is not acknowledged. The summary's `p1_locking` holds the figures, or
+`checked: false` when the mesh is too large for the estimate.
 
 ## Results
 
@@ -179,7 +192,7 @@ Criteria were registered before the implementation (2026-12-22, with one amendme
 | V2 | plane-strain compression to 0.7, P2, against the return mapping in principal log strains with the free lateral strain found by root finding | ≤ 1e-10 | met |
 | V3 | a nominal end traction of 400 MPa, P1 and P2, against the closed form solved for the stretch | ≤ 1e-10 | met |
 | T1, S1 | the table and the summary against the saved arrays | bit for bit; 1e-15 for the prescribed mean displacement | met |
-| W1 | the P1 warning: fires with the count, not below ten yield strains nor at order 2; `accept`; `--strict` | as stated | met |
+| W1 | the P1 warning: fires with the count, not below ten yield strains, in a uniform state nor at order 2; `accept`; `--strict` | as stated | met |
 | X1, X1b | a stopped path: the error, the partial result equal to the engine's, the saved files, the CLI's exit 2; the converged prefix equal bit for bit to the runs along its factors | as stated | met |
 | C1 | curved cavity nodes on their sphere; two cavities, two tags; straight faces with `curved_faces: false` or at order 1 | ≤ 1e-12 of the radius | met |
 | R | refusals before the solve (the engine replaced by a function that fails if called) | code and path | met |

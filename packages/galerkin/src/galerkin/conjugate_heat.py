@@ -16,6 +16,7 @@ solved on the fluid part (``region_submesh``). The default ``stabilization="supg
 upwind Petrov–Galerkin term; ``"none"`` is the plain Galerkin form. NumPy only. See
 docs/packages/galerkin/conjugate_heat.md.
 """
+import warnings
 from collections.abc import Mapping
 from dataclasses import dataclass
 from types import MappingProxyType
@@ -25,11 +26,13 @@ import scipy.sparse as sp
 from scipy.sparse.linalg import splu
 from scipy.spatial import cKDTree
 
+from . import _conjugate_resolution as _resolution
 from . import _electrostatics_p2 as _p2
 from .core.backend import is_live
 from .core.checks import finite_scalar, readonly_copy
 from .core.triangles import triangle_geometry
 from .mesh import Mesh, refuse_untagged
+from .mhd import MhdFlowResult
 from .navier_stokes import NavierStokesResult
 from .stokes import StokesResult
 from ._public import ResultSurface, refuse_tagged_text, refuse_text
@@ -40,11 +43,16 @@ from ._conjugate_heat_common import (EDGE_POINTS as _EDGE_POINTS, EDGE_WEIGHTS a
                                      source_values as _source, tag_edges as _tag_edges, supg_tau as _tau,
                                      enthalpy_terms as _enthalpy_terms)
 
-__all__ = ["ConjugateHeatResult", "region_submesh", "solve_conjugate_heat"]
+__all__ = ["ConjugateHeatResolutionWarning", "ConjugateHeatResult", "region_submesh", "solve_conjugate_heat"]
 
 _RESIDUAL_TOLERANCE = 1e-10       # normalized free residual, as galerkin.thermal
 _MATCH = 1e-12                    # coordinate match of a sub-mesh, relative to the mesh extent
 _NO_SLIP = 1e-12                  # interface speed, relative to the largest speed of the sub-mesh result
+
+
+class ConjugateHeatResolutionWarning(_resolution.ResolutionWarning):
+    """The mesh does not resolve the temperature: linear elements above cell Peclet number 1 across a change of
+    temperature (``coarse``), or a temperature outside the range its data allow (``outside``). The result is unchanged."""
 
 
 @dataclass(frozen=True)
@@ -173,7 +181,7 @@ def _check_velocity_array(array, shape, name):
 
 def _velocity(mesh, velocity, p, t, space):
     """The velocity as (T, 6, 2) values at every triangle's P2 points."""
-    if isinstance(velocity, (StokesResult, NavierStokesResult)):
+    if isinstance(velocity, (StokesResult, NavierStokesResult, MhdFlowResult)):
         return _from_flow_result(mesh, velocity, p, t, space)
     if callable(velocity):
         points = _local_points(p, t)
@@ -184,10 +192,9 @@ def _velocity(mesh, velocity, p, t, space):
         return _check_velocity_array(array, (space.size, 2), "prescribed_velocity")[space.cells].copy()
     if getattr(array, "shape", None) == (2,):
         return np.broadcast_to(_check_velocity_array(array, (2,), "prescribed_velocity"), (len(t), 6, 2)).copy()
-    raise ValueError(f"prescribed_velocity must be a galerkin.stokes or galerkin.navier_stokes result, a "
-                     f"({space.size}, 2) "
-                     "array at the P2 dofs of the mesh (the nodes, then the edge midpoints), a callable "
-                     "(x, y) -> (..., 2) or a constant 2-vector")
+    raise ValueError(f"prescribed_velocity must be a StokesResult, a NavierStokesResult or an MhdFlowResult, a "
+                     f"({space.size}, 2) array at the P2 dofs of the mesh (the nodes, then the edge midpoints), a "
+                     "callable (x, y) -> (..., 2) or a constant 2-vector")
 
 
 def _from_flow_result(mesh, result, p, t, space):
@@ -252,7 +259,8 @@ def solve_conjugate_heat(mesh, *, thermal_conductivity, volumetric_heat_capacity
     volumetric_heat_capacity: rho_c >= 0 J/(m^3 K), a scalar or {region name: rho_c} (0 in a solid is fine:
         the velocity is zero there anyway).
     prescribed_velocity (m/s): the given flow field everywhere (not boundary values, as it is in galerkin.stokes):
-        a galerkin.stokes StokesResult or galerkin.navier_stokes NavierStokesResult, planar, solved
+        a galerkin.stokes StokesResult, galerkin.navier_stokes NavierStokesResult or galerkin.mhd MhdFlowResult,
+        planar, solved
         on ``mesh`` or on a sub-mesh of it (for example ``region_submesh(mesh, ["fluid"])``; nodes matched by
         coordinates to 1e-12 of the mesh extent; the velocity is zero on the triangles outside it, and a
         nonzero velocity at a dof shared with them is refused: the interface must be a no-slip wall); a
@@ -262,7 +270,8 @@ def solve_conjugate_heat(mesh, *, thermal_conductivity, volumetric_heat_capacity
     prescribed_temperature: {boundary tag: K} (every temperature dof on the tag's exterior edges) and
         {dof index: K} (a node, or with element_order=2 a midpoint N + e). With element_order=2, naming both
         ends of an exterior edge by index and not its midpoint is refused.
-    heat_source_density: Q W/m^3, a scalar, {region name: Q} or a callback (Q, 2) positions -> (Q,); None is 0.
+    heat_source_density: Q W/m^3, a scalar, {region name: Q}, a callback (Q, 2) positions -> (Q,), or a (triangles,
+        quadrature points) array such as MhdFlowResult.heat_source_density() gives; None is 0.
     inward_heat_flux: {tag: q W/m^2 entering the body}; convection: {tag: (h W/(m^2 K) >= 0, ambient K)};
         scalars. Untagged exterior edges have zero conductive flux (an insulated wall; at an outlet the usual
         outflow condition).
@@ -270,13 +279,14 @@ def solve_conjugate_heat(mesh, *, thermal_conductivity, volumetric_heat_capacity
     stabilization: "supg" (the default; zero where u = 0 or rho_c = 0) or "none".
 
     Every connected part of the mesh needs a prescribed temperature or a positive convection coefficient.
-    Raises ValueError for invalid input, a singular system, or a normalized free residual above 1e-10.
+    Raises ValueError for invalid input, a singular system, or a normalized free residual above 1e-10. Issues one
+    ConjugateHeatResolutionWarning when the mesh does not resolve the temperature (see the Limits of the page).
     """
     for name, value in (("thermal_conductivity", thermal_conductivity),
                         ("volumetric_heat_capacity", volumetric_heat_capacity),
                         ("heat_source_density", heat_source_density)):
         refuse_text(name, value)
-    if not isinstance(prescribed_velocity, (StokesResult, NavierStokesResult)):
+    if not isinstance(prescribed_velocity, (StokesResult, NavierStokesResult, MhdFlowResult)):
         refuse_text("prescribed_velocity", prescribed_velocity)
     for name, value in (("prescribed_temperature", prescribed_temperature), ("inward_heat_flux", inward_heat_flux),
                         ("convection", convection)):
@@ -295,6 +305,7 @@ def solve_conjugate_heat(mesh, *, thermal_conductivity, volumetric_heat_capacity
     grad, area, bary, weights, points = _p2.affine_geometry(mesh)
     w = area[:, None] * weights[None, :]                                           # (T, Q)
     q_source = _source(mesh, heat_source_density, points)                         # (T, Q)
+    source_range = [float(q_source.min()), float(q_source.max())]
     u_local = _velocity(mesh, prescribed_velocity, p, t, space)                               # (T, 6, 2)
 
     p2_values = _p2.basis(bary)                                                    # (Q, 6)
@@ -453,6 +464,13 @@ def solve_conjugate_heat(mesh, *, thermal_conductivity, volumetric_heat_capacity
     temperature = increment + anchor
     reaction = np.zeros(n_dof)
     reaction[fixed] = residual[fixed]
+    sources = source_range + [float(q) for q in (inward_heat_flux or {}).values()]
+    found = _resolution.finding(
+        cells, temperature, order, peclet, h_stream,
+        list(fixed_values.values()) + [float(pair[1]) for pair in (convection or {}).values() if pair[0] > 0],
+        (min(sources), max(sources)))
+    if any(found):
+        warnings.warn(ConjugateHeatResolutionWarning(*found), stacklevel=2)
     advective = (C + S) @ increment - F_supg
     convective = None if B is None else H @ increment - (B - held)
 

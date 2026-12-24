@@ -24,8 +24,9 @@
       "base_acceleration_spectral_density": {"unit": "m^2/s^3", "values": [0.9617, 3.847, 3.847, 0.6732]},
       "modal_damping_ratio": 0.02,
       "mode_count": 6,
-      "response_points": {"tip": ["120 mm", "0 mm", "0 mm"]}
+      "response_points": {"tip": ["120 mm", "0 mm", "0 mm"]},
+      "element_order": 2
     }
   },
-  "mesh": {"element_size": "1.6 mm"}
+  "mesh": {"element_size": "4 mm"}
 }

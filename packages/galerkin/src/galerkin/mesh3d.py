@@ -509,12 +509,20 @@ def tag_faces_by_node_sets(mesh: Mesh3D, node_sets: dict[str, np.ndarray]) -> di
 
 
 def box_mesh(lx: float, ly: float, lz: float,
-             nx: int, ny: int, nz: int) -> Mesh3D:
+             nx: int, ny: int, nz: int, diagonals="uniform") -> Mesh3D:
     """Kuhn subdivision of [0,lx] x [0,ly] x [0,lz] into 6 nx ny nz tetrahedra.
 
     Boundary tags: 'x0', 'x1', 'y0', 'y1', 'z0', 'z1', as node sets (``boundary``)
     and outward-wound faces (``tagged_faces``).
+
+    diagonals: "uniform" (the default) gives every cube the same body diagonal, so a symmetric problem does not give
+    an exactly symmetric answer; galerkin.adaptive3d needs it. "alternating" reflects a cube along each axis on which
+    its index is odd: neighbours still share their face diagonals, and an even count along an axis makes the mesh
+    its own mirror image along it. Same nodes, tetrahedron shapes and tags. Sizes of the effect:
+    docs/packages/galerkin/mesh_diagonals.md.
     """
+    if not isinstance(diagonals, str) or diagonals not in ("uniform", "alternating"):
+        raise ValueError(f"diagonals must be 'uniform' or 'alternating', not {diagonals!r}")
     x = np.linspace(0.0, lx, nx + 1)
     y = np.linspace(0.0, ly, ny + 1)
     z = np.linspace(0.0, lz, nz + 1)
@@ -534,7 +542,8 @@ def box_mesh(lx: float, ly: float, lz: float,
         for s, axis in enumerate(order):
             step[s + 1:] += np.eye(3, dtype=int)[axis]
         for v, d in enumerate(step):
-            tets[p * cubes:(p + 1) * cubes, v] = nid(I + d[0], J + d[1], K + d[2])
+            corner = [np.where(a % 2, 1 - e, e) if diagonals == "alternating" else e for a, e in zip((I, J, K), d)]
+            tets[p * cubes:(p + 1) * cubes, v] = nid(I + corner[0], J + corner[1], K + corner[2])
 
     i, j, k = (np.arange(nx + 1), np.arange(ny + 1), np.arange(nz + 1))
     JJ, KK = (a.ravel() for a in np.meshgrid(j, k, indexing="ij"))

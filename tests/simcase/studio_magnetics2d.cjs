@@ -158,6 +158,15 @@ test('S5: the series panel draws the record\'s arrays',()=>{
  }
 });
 
+test('the torque note says what the machine\'s cell diagonals and sectors do to it',()=>{
+ const r=read(FIXTURES,RECORDS.m3),note=mesh=>M.valueRows({...r,values:{...r.values,mesh}}).at(-1)[1];
+ assert.equal(note(r.values.mesh),M.W.torque_note_one_direction);       // the fixture's stored meshes are cut one way
+ assert.equal(note({}),M.W.torque_note_one_direction);                  // a record from before the key
+ assert.equal(note({cell_diagonals:'alternating'}),M.W.torque_note);
+ assert.equal(note({cell_diagonals:'alternating',odd_sector_layers:['rotor.layers[1]']}),M.W.torque_note_odd);
+ for(const t of [M.STRINGS.en,M.STRINGS.ko])for(const k of ['torque_note','torque_note_odd','torque_note_one_direction'])assert.ok(t[k]);
+});
+
 test('K5: version 2 digests; a Studio without these rows refuses each session in its own words',async()=>{
  const source=fs.readFileSync(path.join(STATIC_DIR,'workspace-magnetics2d-session.mjs'),'utf8');
  const older=source.replace(/^ \{kind:(EDDY|MACHINE|STATIC),fields:.*$/gm,'').replace(/from '\.\//g,`from '${STATIC}`);

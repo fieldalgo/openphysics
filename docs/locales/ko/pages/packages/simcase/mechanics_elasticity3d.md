@@ -11,6 +11,8 @@
 [`mechanics.elasticity2d`](mechanics2d.md)입니다. Studio의
 [3D 모델](studio_3d.md#구조와-고유진동수)은 이 종류의 모델을 만들어 실행하고, **File › Open**은 이 종류의 JSON 문서를 그 화면에서 엽니다.
 
+면 이름: `layers` 물체에서 `left`와 `right`는 x 최소와 최대의 옆면, `bottom`과 `top`은 y 최소와 최대의 옆면, `z0`와 `z1`은 z 최소와 최대의 끝면입니다([3D에서 layers 물체의 면 이름](geometry_document.md#3d에서-layers-물체의-면-이름)).
+
 ```json
 {
   "openphysics": "0.3",
@@ -46,7 +48,8 @@ result.summary()["reaction_force_by_support"]                 # {"z0": {"unit": 
 result.save("out/")                                           # summary.json, fields.npz, model.json, log.txt
 ```
 
-1차 사면체는 굽힘에서 지나치게 뻣뻣하고, 실행은 경고하지 않습니다. 끝에 전단을 받는 100 × 10 × 10 mm 외팔보의
+1차 사면체는 굽힘에서 지나치게 뻣뻣합니다. 오차가 10 % 안팎을 넘으면 실행이 `W-P1-LOCKING`으로 알립니다
+([무엇을 보고 무엇을 놓치는지](../galerkin/stress_recovery.md#문서에서)). 끝에 전단을 받는 100 × 10 × 10 mm 외팔보의
 끝 처짐은 높이에 요소 4개면 보 이론보다 17.3 %, 8개면 5.2 %, 10개면 3.5 % 작습니다. 결과가 더 바뀌지 않을 때까지 메시를
 세분하세요. 이 종류에는 2차 요소가 없습니다. [`mechanics.plasticity3d`](mechanics_plasticity3d.md)에 `element_order` 2와
 도달하지 않을 항복 응력을 주면 선형 해가 나오고, 높이에 요소 2개로도 보 이론과 0.2 % 안에서 맞습니다.
@@ -71,6 +74,7 @@ result.save("out/")                                           # summary.json, fi
 | `physics.<name>.traction` | `{boundary: [x, y, z]}` Pa: 전체 견인력 σ·n, 전역 직교 좌표 벡터 |
 | `physics.<name>.gauge_pressure` | `{boundary: p}` Pa, **물체 안쪽이 양**: 견인력 = −p n, n은 바깥 법선 |
 | `physics.<name>.body_force_density` | 모든 영역에 걸친 `[x, y, z]` N/m³, 없으면 체적력 없음 |
+| `physics.<name>.accept` | `{"W-P1-LOCKING": "이유"}`: [지나치게 뻣뻣한 1차 요소](../galerkin/stress_recovery.md#문서에서)의 경고를 인정함. [작은 변형률 이론](#작은-변형률-이론)의 `W-SMALL-STRAIN`도 같음 |
 | `mesh.element_size` | 필수, `thermal.steady3d`와 같음 |
 
 쓰이는 재료마다 E와 ν를 줍니다. 빠지면 `E-PROPERTY-MISSING`입니다. 예: "copper gives no Young's modulus;
@@ -132,6 +136,9 @@ elastic system is too ill-conditioned to solve accurately …"). 여기서 척�
 V^(2/3)의 최댓값, 즉 응력 × 요소 면적입니다. 하중이 없으면 척도는 0이고 정확히 0인 잔차만 받으므로, 하중 없는
 문서는 0을 답합니다.
 
+`"results": {"mesh_check": true}`는 모든 사면체를 여덟으로 나누어 문서를 다시 풀고, 변위가 얼마나 달라졌는지와 메시를 더 곱게 하면 최대
+응력이 자리 잡을지 알려 줍니다([3D 문서](mesh_check.md#3d-문서)).
+
 ## 결과
 
 결과 형식은 `mechanics.elasticity3d-result-v1`, 배치는 `elasticity3d-p1-node-tet-regions-v1`입니다.
@@ -152,6 +159,36 @@ V^(2/3)의 최댓값, 즉 응력 × 요소 면적입니다. 하중이 없으면 
 `stress`, `von_mises_stress`, `applied_force`, `reaction_force`, `residual_force`), 붙잡힌 성분
 (`prescribed_node_ids`, `prescribed_components`)이 `mechanics.thermoelastic3d`의 이름대로, 열 배열 없이
 있습니다. 다른 형식으로 내보내기는 이 배치를 지원하지 않는다고 거부하므로 `fields.npz`를 읽습니다.
+
+## 작은 변형률 이론
+
+`W-SMALL-STRAIN`(경고, `physics.<name>`)은 해 자체가, 그 해를 구한 이론에 비해 너무 크게 돌거나 변형되면 풀이 뒤에 납니다.
+결과는 바뀌지 않습니다.
+
+| 형식 | 알리는 때 |
+|---|---|
+| `mechanics.elasticity2d`, `mechanics.thermoelastic2d`, `mechanics.elasticity3d`, `mechanics.thermoelastic3d`, `mechanics.transient3d`(처짐이 가장 클 때) | 부피의 1 %가 0.3 rad보다 크게 돌거나 5 %보다 크게 변형됨 |
+| `mechanics.frame3d`, `mechanics.plate2d`, `mechanics.shell3d` | 회전이 0.3 rad보다 큼 |
+| 온도가 있는 `mechanics.plate2d` | 처짐이 두께의 절반보다 클 때도 |
+| `mechanics.elasticity2d`(지지가 0), `mechanics.elasticity3d`, 온도가 없는 `mechanics.shell3d`와 `mechanics.plate2d` | 큰 변형 이론이 처짐을 10 %쯤보다 크게 바꿀 때도 |
+
+끝에 하중을 받는 외팔보의 처짐은 끝 회전 0.3 rad에서 약 4 %, 0.5 rad에서 10 % 틀립니다. 전에는 처짐이 길이의 95 %에 이른 문서도
+말없이 풀렸습니다. `"accept": {"W-SMALL-STRAIN": "이유"}`가 이를 인정합니다.
+[`mechanics.hyperelasticity3d`](mechanics_hyperelasticity3d.md)는 큰 변형을 따라갑니다.
+
+**경고가 없다고 좌굴하지 않는다는 뜻은 아닙니다.** 좌굴 하중을 넘은 기둥은 옆 하중이 충분히 굽힐 때만 알리고, `mechanics.frame3d`에서는
+0.3 rad보다 크게 돌 때만 알립니다. [`mechanics.buckling3d`](mechanics_buckling3d.md)나
+[`mechanics.frame_buckling3d`](frame3d.md)를 쓰십시오.
+
+**끝이 안으로 움직일 수 없는 얇은 물체**는 회전이 기준보다 훨씬 작을 때도 굽으면서 늘어납니다. 길이가 두께의 20배이고 양 끝을 고정한
+띠는 선형 처짐이 두께의 0.93배일 때 선형 이론이 처짐을 32 % 크게 줍니다. 탄성 형식 둘은 이것도 판단하며, 가는 물체의 처짐이
+영향을 줄 만큼 크면 선형 풀이를 한 번 더 합니다. 메시지에 비율이 있습니다: [무엇이고 무엇을 놓치는지](../galerkin/large_deflection.md).
+**가열한 쉘과 열탄성 형식은 판단하지 않습니다.** 쉘은 풀이 시간의 1~2 %로 판단합니다.
+
+판 문서에는 가장자리가 안으로 움직일 수 있는지를 적을 수 없습니다. 추정은 지지한 가장자리가 움직일 수 없다고 봅니다(적층판의
+`membrane_supports`는 그대로 씁니다). 그래서 안으로 미끄러지는 두 맞은편 지지 사이의 판은 선형 이론이 맞는데도 알립니다. 지지가 가장자리를
+안으로 움직이게 두면 이 경고를 인정하십시오. 모드, 좌굴,
+접촉, 소성 문서는 판단하지 않습니다.
 
 ## 검증
 
@@ -193,7 +230,8 @@ scikit-fem 검사는 `tests/galerkin/test_crosscheck_skfem_elasticity3d.py`입�
 ## 한계
 
 - **선형 사면체는 굽힘에 뻣뻣합니다.** ME7의 외팔보는 0.5, 0.25, 0.125 mm에서 Euler–Bernoulli 끝 처짐과
-  45 %, 17 %, 5.2 % 차이가 납니다. 굽힘이 주된 결과는 메시를 세분해 확인합니다.
+  45 %, 17 %, 5.2 % 차이가 납니다. 실행이 `W-P1-LOCKING`으로 알리지만
+  [놓칠 때도 있으므로](../galerkin/stress_recovery.md#한계) 굽힘이 주된 결과는 메시를 세분해 확인합니다.
 - **가는 외팔보에 견인력을 주면 백스톱의 여유가 약 6배로, `mechanics.thermoelastic3d`의 약 100배보다 작습니다.**
   척도는 가장 큰 가한 절점력으로 등록했습니다. 그러면 지지된 띠의 자유 잔차가 1e-8 선보다 79–200배 위였습니다
   (ME8의 중단 조건). 굽힘에서는 내부 힘이 가한 절점력보다 약 길이 / 두께배 크기 때문입니다. 측정 뒤 척도를

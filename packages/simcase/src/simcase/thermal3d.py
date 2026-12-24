@@ -27,6 +27,7 @@ from __future__ import annotations
 import math
 import re
 import time
+import warnings
 from fractions import Fraction
 
 import numpy as np
@@ -472,15 +473,17 @@ def validate_thermal3d(doc) -> None:
     if isinstance(source, dict):
         source_keys(comp, plan.route, set(plan.regions), plan.complex, source, path)
     enclosure = p.get("enclosure_radiation") or {}
-    for tag in sorted(plan.tags - set(prescribed) - set(convection) - set(radiation) - set(natural) - set(enclosure)):
+    for tag, what in open_tags(plan, comp, set(prescribed) | set(convection) | set(radiation) | set(natural) | set(enclosure), path):
         where = f"{path}.prescribed_temperature.{tag}"
-        found = Diagnostic("I-DEFAULT-BOUNDARY", where, f"boundary {tag} has no condition: it is insulated")
+        found = Diagnostic("I-DEFAULT-BOUNDARY", where, f"{what} has no condition: it is insulated")
         if not any(d.code == found.code and d.path == found.path for d in doc.diagnostics):
             doc.diagnostics.append(found)
     if doc.si["study"] != {"type": "single"}:
         _refuse('study: thermal.steady3d supports only {"type": "single"}', "study.type")
     if doc.si["results"].get("plots"):
         _refuse("results.plots: thermal.steady3d is headless; plots=true is not supported", "results.plots")
+    from . import solid_mesh_check
+    solid_mesh_check.validate(doc)
 
 
 # ----------------------------------------------------------------------------- meshing and solving
@@ -1022,6 +1025,12 @@ def default_boundaries(plan, comp, keys, where) -> dict:
     return out
 
 
+def open_tags(plan, comp, keys, where) -> list:
+    """``[(tag, "boundary <tag>" or "a part of boundary <tag>")]``, sorted, of the tags with faces no key selects."""
+    return [(tag, f"boundary {tag}" if free == total else f"a part of boundary {tag}")
+            for tag, (free, total) in sorted(default_boundaries(plan, comp, keys, where).items()) if tag not in keys and (free or not total)]
+
+
 def bodies(mesh):
     """The separate bodies of a mesh: the label of each node's body (tetrahedra joined by a shared node are
     one body, as galerkin's heat solve groups them) and the body of each tetrahedron."""
@@ -1174,9 +1183,29 @@ def _check_enclosure_size(name, solver_mesh, enclosure) -> None:
                 "mesh.element_size on those boundaries or list fewer of them", where, "E-DOMAIN")
 
 
-def _solve(doc, mesh, route, built, t_mesh, verbose):
+def _solve_noting(doc, name, solve):
+    """``solve()``; galerkin's ``EnclosureBalanceWarning`` becomes the document's ``W-ENCLOSURE-BALANCE`` and every
+    other warning is given again."""
+    from galerkin.thermal3d import EnclosureBalanceWarning
+    from physmat.units import Diagnostic
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        solution = solve()
+    for w in caught:
+        if not issubclass(w.category, EnclosureBalanceWarning):
+            warnings.warn_explicit(w.message, w.category, w.filename, w.lineno)
+            continue
+        where = f"physics.{name}.enclosure_radiation"
+        doc.diagnostics.append(Diagnostic("W-ENCLOSURE-BALANCE", where, str(w.message)))
+    return solution
+
+
+def _solve(doc, mesh, route, built, t_mesh, verbose, direct=True):
+    """``direct`` False: the linear solve may not factorise (``solid_mesh_check``'s second solve)."""
     from galerkin.thermal3d import solve_steady_heat_3d
+    from .diagnostics import forget
     name, _p = doc.sole_physics()
+    forget(doc, "W-ENCLOSURE-BALANCE")                  # of an earlier run of this document
     doc.diagnostics.extend(mesh_diagnostics(doc, mesh, route, built))
     t0 = time.perf_counter()
     kwargs, by_key = solver_inputs(doc, mesh, built)
@@ -1203,7 +1232,10 @@ def _solve(doc, mesh, route, built, t_mesh, verbose):
     if refusal is not None:
         raise refusal
     try:
-        solution = solve_steady_heat_3d(solver_mesh, **kwargs)
+        if kwargs.get("enclosure_radiation"):
+            solution = _solve_noting(doc, name, lambda: solve_steady_heat_3d(solver_mesh, **kwargs))
+        else:
+            solution = solve_steady_heat_3d(solver_mesh, **kwargs, **({} if direct else {"direct_fallback": False}))
     except HeatNewtonError as exc:
         from .thermal_conductivity_table import is_table, range_refusal
         refusal = range_refusal(exc, _region_materials(doc, solver_mesh), doc.si["materials"], solver_mesh)
@@ -1222,12 +1254,25 @@ def _solve(doc, mesh, route, built, t_mesh, verbose):
                f"temperature: {solution.temperature.min():.6g} K to {solution.temperature.max():.6g} K",
                f"generated_heat_rate {float(solution.generated_heat_rate.sum()):.6g} W; "
                f"outward_reaction_heat_rate {-float(solution.reaction_heat_rate.sum()):.6g} W"]
-    from .thermal import log_lines_03
-    result.log = log_lines_03(doc, printed)
-    if verbose:
-        print("\n".join(printed))
+    _finish(doc, result, printed, verbose, lambda d, m, b, direct: _solve(d, m, route, b, 0.0, False, direct))
     result.summary()                    # validate complete output even without saving raw fields
     return result
+
+
+def _finish(doc, result, printed, verbose, again):
+    """Print and log the lines of a run, with its mesh check when the document asks for one."""
+    from . import solid_mesh_check
+    from .thermal import log_lines_03
+    if verbose:
+        print("\n".join(printed))
+    if solid_mesh_check.asked(doc):
+        def say(line):
+            printed.append(line)
+            if verbose:
+                print(line, flush=True)
+        result.mesh_check = solid_mesh_check.run(doc, result, again, say=say)
+        say("mesh check: " + result.mesh_check.statement())
+    result.log = log_lines_03(doc, printed)
 
 
 # ----------------------------------------------------------------------------- the result
@@ -1239,6 +1284,8 @@ class Thermal3DRunResult:
     field_layout = FIELD_LAYOUT_03
     #: how ``heat_rates_by_boundary`` reads a name that shares an edge with another (``heat_rates_by_name``)
     heat_rate_rule = HEAT_RATE_RULE
+    #: the ``rectangle_mesh_check.FieldCheck`` of ``results.mesh_check``
+    mesh_check = None
 
     def __init__(self, doc, mesh, solution, route, inputs, by_key, timings, built=None):
         self.doc = doc
@@ -1400,6 +1447,8 @@ class Thermal3DRunResult:
         result["heat_rate_imbalance"] = vo(outward - source_heat, "heat_rate_imbalance")
         result["relative_conservation_residual"] = vo(abs(outward - source_heat) / scale,
                                                       "relative_conservation_residual")
+        if self.mesh_check is not None:
+            result["mesh_check"] = self.mesh_check.summary()
         results_common.dumps_summary(result)            # finite JSON only
         return result
 

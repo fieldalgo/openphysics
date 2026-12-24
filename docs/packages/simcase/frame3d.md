@@ -15,7 +15,9 @@ Three document types write a 3D frame of straight members as JSON and solve it w
 
 A frame has no meshed regions. Its geometry is a `geometry.frame` block of named nodes, named cross-sections and
 named members; the other geometry forms (a rectangle, regions, version 1 components, a machine block) are not read
-by these types, and the other types refuse a frame block (`E-CONTRACT` at `geometry.frame`). Studio's **3D frames**
+by these types, and the other types refuse a frame block (`E-CONTRACT` at `geometry.frame`), except
+[large-displacement frames](frame_large_displacement3d.md) (`mechanics.frame_large_displacement3d`), which read the
+same block. Studio's **3D frames**
 page opens, edits and runs them ([3D frames in the workspace](workspace.md#3d-frames)); `simcase.run` and the
 command line run them without it.
 
@@ -84,7 +86,7 @@ portal.summary()["end_forces"]["left"]["end"]
 |---|---|
 | `version` | 1 |
 | `length_unit` | the unit of the node coordinates, as in every geometry block |
-| `nodes` | `{name: [x, y, z]}`, bare numbers in `length_unit`; at least two, no two at one position, every one used by a member; a name may not contain `#` |
+| `nodes` | `{name: [x, y, z]}`, bare numbers in `length_unit`; at least two, no two at one position, every one used by a member; a name may not contain `#`. Each number is stored on the picometre grid; when numbers move by 1e-3 pm or more, a frame document gives one `W-PM-ROUNDING`, with their count and the largest move at its path (one warning per number buried the others) |
 | `sections` | `{name: {"shape": ..., ...}}`, see below |
 | `members` | `{name: {...}}`, see below |
 | `subdivision_count` | each member is split into this many equal galerkin members (absent 1); required for modes and buckling, which converge with it |
@@ -136,6 +138,7 @@ The types read `youngs_modulus`, `poisson_ratio`, `shear_modulus`, `mass_density
 | Key | Types | Meaning |
 |---|---|---|
 | `held` | all | `{node: ["clamped"] or ["pinned"] or components}`, held at zero |
+| `accept` | all | `{"W-SMALL-STRAIN": "reason"}`: acknowledges the warning of [small-strain theory](mechanics_elasticity3d.md#small-strain-theory), which `mechanics.frame3d` can give. A member above its Euler load turns little and gets no warning: use `mechanics.frame_buckling3d` |
 | `springs` | all | `{node: {"uz": "5 kN/mm", "ry": "2 kN m"}}`: elastic supports in global axes (translational N/m, rotational N m per radian); refused on a held or prescribed component |
 | `prescribed` | static, buckling | `{node: {"uz": "2 mm", "ry": "0.01 rad"}}` |
 | `nodal_loads` | static, buckling | `[{"node": n, "force": [..], "moment": [..]}]` in global axes; one entry per node |

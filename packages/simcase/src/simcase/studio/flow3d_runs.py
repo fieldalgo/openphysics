@@ -48,7 +48,7 @@ HEAT = False
 ERROR_PATH = True
 #: Studio's limits per solver, the one place a bound or a coefficient lives (a solver a document can choose later
 #: adds its row; the screen reads the run's estimate and refusal words, not this table). "direct" is galerkin's sparse
-#: LU, the solver every document reaches today.
+#: LU, the only one with a row today; a document with another solver is refused before it is meshed.
 #:   max_tetrahedra: the bound after the corner split;
 #:   base_mb, per_tet_mb: memory = base_mb + per_tet_mb × tetrahedra, fitted to compact blocks near the bound (the
 #:     largest per tetrahedron measured, rounded up);
@@ -89,7 +89,6 @@ FACE_RULE = (np.array([[_A, _A, 1 - 2 * _A], [_A, 1 - 2 * _A, _A], [1 - 2 * _A, 
                        [_B, _B, 1 - 2 * _B], [_B, 1 - 2 * _B, _B], [1 - 2 * _B, _B, _B]]),
              np.array([_C, _C, _C, _D, _D, _D]))
 
-read = w.read
 studio_words = w.studio_words
 
 
@@ -110,6 +109,16 @@ def limits_of(doc) -> dict:
         raise ValueError(f"Studio has no bound for the {solver!r} solver yet; the document runs with Python or the "
                          "command line")
     return LIMITS[solver]
+
+
+def read(doc: dict, refused) -> None:
+    """The document as its kind reads it, and a solver Studio has no bound for refused at once, before any mesh."""
+    w.read(doc, refused)
+    try:
+        limits_of(doc)
+    except ValueError as exc:
+        path = f"physics.{next(iter(doc['physics']))}.solver"
+        raise refused(400, f"{path}: {exc}.", code="E-CONTRACT", path=path) from exc
 
 
 def estimate(kind: str, tetrahedra: int, solver: str = "direct") -> dict:
@@ -186,10 +195,7 @@ def solve_check(doc: dict, mesh) -> tuple[str | None, dict | None]:
     """``(refusal words or None, estimate or None)`` on the kept mesh, before the solve child starts."""
     counts = simcase.check_flow3d(Document.from_dict(copy.deepcopy(doc)), mesh)
     tets, solver = counts["tetrahedra"], solver_of(doc)
-    try:
-        bound = limits_of(doc)["max_tetrahedra"]
-    except ValueError as exc:
-        return f"physics: {exc}.", None
+    bound = limits_of(doc)["max_tetrahedra"]
     if tets > bound:
         fit = fitting_size(doc, tets, bound)
         larger = (f"A mesh.element_size of {fit[0]} fits ({fit[1]:,} tetrahedra, meshed and counted)" if fit is not None

@@ -79,6 +79,50 @@ a blocker smaller than the spacing of the piece centroids can pass between rays,
 target piece counts as wholly visible or hidden. The row sums of hidden pairs converge at first order
 in the face size (W7).
 
+## Balance of a closed enclosure
+
+In a closed enclosure every row sum is 1 and no heat reaches `ambient_temperature`. Where one surface hides part of
+another the row sums miss 1 by the error of step 4, and the solve takes the difference as a view of the ambient, so the
+enclosure loses heat to it, or takes heat from it where a row sum exceeds 1. The error does not depend on how much the
+surfaces exchange, so it is worst when they are close in temperature and far from the ambient. A black cube of side 0.5
+in a unit cube, n x n squares (2 n² triangles) a wall, 1000 K inside and an ambient of 300 K; error of the net heat into
+the outer wall against sigma (T1⁴ − T2⁴) A1, which is exact here:
+
+| Outer wall | n = 1 | n = 2 | n = 3 |
+| --- | --- | --- | --- |
+| Row sums | 0.9913 to 1 | 0.9974 to 1 | 0.9983 to 1.0050 |
+| 990 K | −84 % (warned) | −14 % (warned) | +5.0 % (warned) |
+| 900 K | −6.6 % (warned) | −1.1 % | +0.4 % |
+| 600 K | −0.5 % | −0.1 % | < 0.1 % |
+
+Two icospheres (0.5 and 1.0 m, emissivity 0.8, 1000 and 990 K) lose 39 % of their exchange to the ambient at level 0 and
+15 % at level 1.
+
+A narrow gap is worse than its open fraction suggests: at 1000 and 950 K a gap of 0.05 (side 0.9) gives −42 % at n = 1 and
++7.3 % at n = 2; a gap of 0.02 gives −37 % at n = 1 and 2 and −1.3 % at n = 3 (black
+cube centred in the unit cube, ambient 300 K, error of the heat into the outer wall; at 350, 300 and 280 K −2.4 % at n = 1 and 2, silent).
+
+`solve_steady_heat_3d` then gives an `EnclosureBalanceWarning` (a `UserWarning`, in `galerkin.thermal3d`); no result
+changes. Faces are judged in groups that see each other. A group is warned about when all three hold:
+
+1. it is closed: the exterior faces around the empty region it looks into are all listed and that region is bounded; or
+   its open area fraction, `sum(A_i f_i) / sum(A_i)`, is at most 2 % (a negative one is impossible, so it counts too);
+2. a row sum before symmetrization differs from 1 by more than 1e-6 (they agree to 1e-9 where nothing is hidden);
+3. the heat between its faces and the ambient, netted per tag, exceeds 3 % of the heat the faces exchange with each
+   other; or that of one tag exceeds 3 % of what the tag exchanges, if it exchanges at least 1 % of what it emits.
+
+Closed is read from the mesh: faces joined by shared edges form surfaces, a surface of negative volume (wound out of the
+solid) is the wall of a cavity, and any other lies in the smallest cavity around it or in open space. For the black cube
+the first two heats in 3 are in the ratio of the error of the wall's heat, to the digits shown. If sigma T⁴ varies by less
+than 1 % over the group (T by 0.25 %), its loss is compared with 1 % of its emission when it exchanges less: isothermal
+surfaces exchange nothing, and are warned about when the loss exceeds 3e-4 of their emission. One warning is given a solve,
+for the largest ratio; it names the tags and says how many other enclosures have the same problem.
+
+**Faces that are not closed by the mesh may have a real opening**, so the message then asks: if there is one of up to
+2 %, the heat through it is real and the warning can be ignored. Otherwise use smaller faces on and around the partly
+hidden surfaces, no larger than a narrow gap is wide, or give an `ambient_temperature` close to the temperature of the
+surfaces: with 990 K instead of 300 K the errors of the 990 K row are below 1e-9.
+
 ## Cost and size
 
 The view factors take O(P²) pair work for P listed faces, plus ray tests for the pairs with candidate
@@ -137,9 +181,24 @@ view factor matrix as a shared input: temperatures agree to 4.0e-15 and exchange
 
 ## Limits
 
+- **Hidden faces beside a real opening above 2 %, or beside a face that is not listed, can be far off without a warning.** A black cube of side 0.9 in a
+  unit cube, half of one outer wall not listed, 1000 and 950 K: the heat into the listed wall is 24.7 kW at n = 1 and 45.5 kW at n = 3. Compare two
+  meshes in such an enclosure.
 - Ray occlusion: a blocker smaller than the piece spacing of a pair can be missed, and partly hidden
   pieces count as wholly visible or hidden; hidden row sums converge at first order (W7).
 - Pairs that share an edge or a vertex stop at the depth limit of the outer quadrature (W5).
 - The radiosity is resolved per face, not per surface; patch-constant radiosity.
+- A closed enclosure with hidden parts exchanges heat with the ambient temperature through the error of its row sums:
+  −84 %, −14 % and +5 % of the net heat in the example [above](#balance-of-a-closed-enclosure).
+  `EnclosureBalanceWarning` does not see:
+  - an error under 3 % (a cube of side 0.35, off centre, 800 and 790 K, n = 2: +1.8 %);
+  - surfaces within 0.25 % in temperature whose loss is under 3e-4 of their emission (the cube of side 0.5 at 300.7 and
+    300 K, ambient 280 K, n = 3: +5.4 %);
+  - bodies that touch without sharing nodes: their surfaces are not joined, so only the 2 % decides (the −42 % above is
+    then silent);
+  - errors that cancel within one tag, and a tag that exchanges less than 1 % of what it emits.
+
+  With emissivities of 0.1 its ratio is a sign of a large error, not its size: 350 % where the heats are off by +180 % and
+  −800 %. `enclosure_view_factors_3d` gives no warning.
 - Steady 3D heat only: no transient solve, no participating medium, no spectral or directional
   properties, no specular reflection.

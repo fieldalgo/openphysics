@@ -246,6 +246,9 @@ Refused by name:
   material and boundary values for numbers far apart in size.`), and `E-CONTRACT` for any other refusal of the solve (`physics.<n>: the thermal.steady3d solve cannot use these
   inputs (<galerkin's sentence>).`).
 
+`"results": {"mesh_check": true}` solves the document again with every tetrahedron split in eight and says how much the temperature changed,
+and whether a finer mesh would settle the largest heat flux ([3D documents](mesh_check.md#3d-documents)).
+
 ## Results
 
 `summary.json` has `result_format` `thermal.steady3d-result-v2` and `field_layout`

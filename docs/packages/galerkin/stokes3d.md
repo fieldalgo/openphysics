@@ -39,7 +39,9 @@ result.velocity, result.pressure, result.volumetric_flow_rate["x1"]
   Gauss–Legendre rules (5 × 5 × 5 in volume, 6 × 6 on faces).
 - **Result.** `Stokes3DResult` holds the velocity at the vertices and edge midpoints and the pressure at the
   vertices. It also gives the outward `volumetric_flow_rate` per face tag, the `wall_shear_stress` (the
-  tangential part of `-sigma n` at each face centroid) and the `viscous_dissipation` in W.
+  tangential part of `-sigma n` at each face centroid) and the `viscous_dissipation` in W. With `"minres"` or
+  `"minres-amg"`, `linear_iterations` is the MINRES iteration count and `linear_relative_residual` the true relative
+  residual of the solve; both are `None` with `"direct"`.
 - **Solver.** `solver="direct"` (the default) is a sparse LU of the saddle-point system (COLAMD ordering, two
   refinement steps). `solver="minres"` is block-preconditioned MINRES for systems whose LU does not fit in memory:
   - The preconditioner is `diag(P_v, P_p)`. `P_v` is an `L D L^T` of the viscosity-weighted scalar P2 stiffness,
@@ -116,6 +118,32 @@ elasticity, through one adapter, `galerkin/_stokes3d_adapter.py`.
     inside the 1e-6 bound but above the predicted 1e-8.
   - The condition estimate `kappa_1` in the agreement gate comes from scipy's randomized `onenormest`; unseeded it
     varied by up to about 18 percent between runs. The tests seed it; the gate margins are large either way.
+- **Cells across a passage.** A passage between facing no-slip walls needs at least three cells across. The
+  solvers here and in `navier_stokes3d` and `transient_navier_stokes3d` warn with `CellsAcrossWarning` below 1.5 cells,
+  and change no number.
+  - **Measured flow rate errors:** a square duct on box meshes −36 % at one cell, −5.5 % at two, −1.6 % at three; a
+    square neck between two chambers −29 %, −5 % and −1.5 % (post hoc measurements, 2026-12-23).
+  - **What is counted:** the gap over the largest cell along it, so small cells at the walls do not hide a large one
+    between them (cells of 0.1, 0.8 and 0.1 of the gap count 1.25; that duct is 10 % off). The warning needs three
+    quarters of the wall area around a place in the same passage to be short of cells, so a resolved duct beside a
+    coarse one does not hide it. Walls face each other within 30°.
+  - **Gmsh tetrahedra** of the nominal size of n cells count between about 0.6 n and n, a few lower. At a nominal
+    1.5 and below nearly every duct and pipe warned; at 2 some did; from 2.2 none did.
+  - **It can warn where the result is good.** One P2 cell carries the parabola between wide parallel walls: a 1 × 10 slot
+    is 3 % off with one cell, a concentric annulus 0.1 %. A narrow gap that carries little of the flow warns too: an
+    eccentric annulus with gaps from 0.1 to 0.9 warned while its flow rate was 0.7 % off.
+  - **A blocked passage** gives the same warning, whatever the angles between its walls. An interior face whose three edge
+    midpoints all lie on walls passes no net flow, so a duct with such a section cannot carry any: an equilateral
+    triangular duct with one cell across has a flow rate of −100 %. A triangular neck between chambers was −52 % (mass
+    is conserved only weakly, so the ends can still report some flow). A dead-end pocket gives no warning.
+  - **Few free velocity nodes.** The warning also comes when the whole flow crosses a section with fewer than 4 free
+    velocity nodes: a right-angled triangular duct was −14 % with one, triangular necks −10 to −27 % with two or three. Some
+    ducts with three were only 5 to 6 % off. A rhombic duct one cell across, −50 % at 45°, is caught here: its slanted
+    neighbours hide the facing wall from the count above. Beside another, open passage only a section with one free node is found.
+  - **No warning does not mean an accurate result.** A right-angled triangular duct with 4 or 5 free nodes was 10 to 11 %
+    off in silence, rhombic ducts two cells across 7 to 13 % (2 to 5 % at three), and two walls that meet at an edge below 30° are not counted across. The coarse outline of a round pipe
+    is not judged: with 8 points around, the octagon alone carries 19 % less than the circle. Near two cells a square neck
+    meshed by Gmsh was still 8 to 13 % off without a warning. Compare with a finer mesh.
 - Taylor–Hood is weakly, not locally, divergence free. The element integrals of `div u` are about 1e-2 of
   `|u| h^2` (duct, n = 4).
 

@@ -18,3 +18,16 @@ def unheld_boundaries(h, names):
     for i in exterior:
         curves.setdefault(rc.curves[i].tag, set()).add(i)
     return [(tag, not own & held) for tag, own in sorted(curves.items()) if own - held]
+
+
+def open_boundaries(h, sides, names, word="boundary"):
+    """``[(side, what)]``, in the order of ``sides``, of those that no name of ``names`` holds in full; ``what`` is "boundary 'left'", or "a part of
+    boundary 'left'" when a selection holds the rest. ``word``: what a side is called. Without a version 1 complex there are no curves to compare,
+    and a side is judged by its name."""
+    if not getattr(h, "is_version_1", False):
+        return [(side, f"{word} {side!r}") for side in sides if side not in names]
+    rc = h.complex()
+    drawn = {rc.curves[i].tag for i in rc.exterior_curves()}
+    unheld = dict(unheld_boundaries(h, names))
+    return [(side, f"{word} {side!r}" if unheld.get(side, True) else f"a part of {word} {side!r}")
+            for side in sides if side not in names and (side in unheld or side not in drawn)]

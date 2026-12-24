@@ -15,7 +15,7 @@ JSON/CLI 규범 원본은 위 영문 문서다. 이 페이지는 같은 계약�
 이름 있는 physics 하나, `study:{"type":"single"}`(기본값), 평면 직사각형 `geometry`를 쓴다.
 `geometry`에는 `length_unit`(예: `m`, `mm`, `um`), `depth`(깊이 1 m당 결과면 `null`, `"10 mm"` 같은
 길이면 총량이 더해진다. 평면응력에서는 판 두께다), 그 단위의 일반 숫자인 네 `domain` 경계가 있다.
-`mesh`는 양의 정수 `subdivision_count:[nx,ny]`, `materials`는 `{}`다. sweep·재메시는 없다. 형상이 재료
+`mesh`는 양의 정수 `subdivision_count:[nx,ny]`(`mechanics.elasticity2d`는 선택 키 [`cell_diagonals`](#칸의-대각선)도 받는다), `materials`는 `{}`다. sweep·재메시는 없다. 형상이 재료
 영역을 선언하는 문서는 대신 [영역 계약](#재료-영역과-이름-있는-경계)을 따른다. 이 절과 다음 절은 직사각형
 문서를 설명한다. 알 수 없는 키(`E-KEY-UNKNOWN`), 비유한 수, 숫자 대신 boolean, 모서리의 상충 조건은
 거부한다. 할당 전 최대 200,000 삼각형을 검사한다. results 기본값은 `save_fields:true,plots:false`이며
@@ -27,10 +27,14 @@ plot과 Studio 실행은 지원하지 않는다.
 |---|---|
 | `plane` | `"stress"` 또는 `"strain"`(필수) |
 | `youngs_modulus` | 양수, 예: `"200 GPa"`(메뉴 `Pa kPa MPa GPa psi ksi`; `"200 mPa"`는 밀리파스칼이라 거부). `young_modulus`, `E`는 "did you mean youngs_modulus"와 함께 알 수 없는 키다 |
-| `poisson_ratio` | 단위 없는 수, −1 < ν < 0.5(양 끝 제외). 문자열은 거부한다. 0 미만과 0.49 초과는 경고(`W-MAGNITUDE`). 평면변형률 P1 요소는 ν가 0.5에 가까워지면 locking이 생기므로 범위 통과가 정확도 보증은 아니다 |
+| `poisson_ratio` | 단위 없는 수, −1 < ν < 0.5(양 끝 제외). 문자열은 거부한다. 0 미만과 0.49 초과는 경고(`W-MAGNITUDE`). 평면변형률 P1 요소는 ν가 0.5에 가까워지면 locking이 생기며, 실행이 응력에서 이를 알아보면 `W-P1-LOCKING`을 낸다 |
+| `accept` | `{"W-P1-LOCKING": "이유"}`: [지나치게 뻣뻣한 1차 요소](../galerkin/stress_recovery.md#문서에서)의 경고를 인정함. [작은 변형률 이론](mechanics_elasticity3d.md#작은-변형률-이론)의 `W-SMALL-STRAIN`도 같음 |
 | `prescribed_displacement` | 필수: `{변: {"x": "0 mm", "y": "0 mm"}}`. 변은 `left,right,bottom,top`, 적은 변마다 `x`, `y` 중 하나 이상(메뉴 `pm nm um mm m in mil`; `"0 mm"`도 써야 한다). 적은 성분은 그 변의 모든 절점에 지정되고 다른 성분은 자유다. 인접한 두 변이 같은 성분을 지정하면 공유 모서리에서 값이 같아야 한다(SI 값으로 비교). `z`, `r`, `"fixed"`는 거부한다 |
 | `traction` | 선택: `{변: ["1 MPa", "0 MPa"]}` 또는 `{변: {"unit": "MPa", "values": [1, 0]}}`. 정확히 두 성분인 전역 직교좌표 벡터이며 변을 따라 상수다(법선/접선 성분이 아님). 성분 객체는 거부한다: 빠진 성분이 자유로 읽힐 수 있다. 같은 변에서 변위가 지정된 성분의 traction은 0이어야 한다(반력에 흡수될 뿐이기 때문) |
 | `body_force_density` | 선택: `["0 N/m^3", "-77000 N/m^3"]`(메뉴 `N/m^3 kN/m^3 N/mm^3`). 없으면 체적력이 없으며 `defaults_applied`에 기록한다 |
+
+이 실행은 좌굴을 찾아내지 못합니다. 좌굴 하중을 넘었어도 거의 처지지 않은 기둥에는 경고가 없습니다([작은 변형률 이론](mechanics_elasticity3d.md#작은-변형률-이론)).
+2차원 좌굴 형식은 없으므로 [`mechanics.buckling3d`](mechanics_buckling3d.md)의 3차원 물체를 쓰십시오.
 
 변위도 traction도 없는 변은 traction이 없으며 `physics.<name>.traction.<side>`에 `I-DEFAULT-BOUNDARY`로
 한 번 보고한다. 이름을 밝혀 거부하는 것: 직사각형의 `gauge_pressure`(traction을 쓰거나 영역 문서를 쓸 것),
@@ -89,6 +93,10 @@ traction으로 보정하지 않는다. 연계는 단방향이다: 열로 되먹�
 | `convection.<side>.{h_w_m2k, ambient_temperature_k}` | `convection.<side>.{heat_transfer_coefficient, ambient_temperature}` |
 | `heat_source_w_m3` | `heat_source_density` |
 | `mesh.size`, `mesh.min_angle`(영역) | `mesh.element_size`(단위를 쓴 길이), `mesh.minimum_angle`(기본 `"28 deg"`) |
+
+`"results": {"mesh_check": true}`는 문서를 두 번째 메시에서 다시 풀어 변위가 얼마나 달라졌는지, 메시를 더 곱게 하면 최대 응력이
+자리 잡을지 알려 준다([메시가 충분히
+고운가?](mesh_check.md)).
 
 ## 실행·저장
 
@@ -243,6 +251,27 @@ true(풀이의 체적력과 견인력을 검사에 넘김). `log.txt`에 값 한
 격자 간격의 정수배가 아니거나 맞은편 변에 닿는 길이, 입구 변의 변위 지정, 0이 아닌 체적력, 위 범위를 벗어난
 고리.
 
+### 칸의 대각선
+
+`"mesh": {"subdivision_count": [32, 128], "cell_diagonals": "alternating"}`는 `mechanics.elasticity2d` 직사각형의 이웃한
+칸을 서로 다른 대각선으로 자른다. 키가 없거나 `"one_direction"`이면 예전처럼 모두 같은 쪽으로 자르며 결과는 비트까지 그대로다.
+균열을 벌리기만 하는 하중에서는 K_II가 0에 가까워야 한다. 한 방향으로 자르면 가짜 K_II가 생기고 K_I도 기준값에서 조금 더
+멀다. 다음 절의 띠, 평면변형률, 첫째 고리:
+
+| a/b | n | K_II/K_I, 한 방향 | K_II/K_I, 번갈아 | Tada 대비 K_I, 한 방향 | Tada 대비 K_I, 번갈아 |
+|---|---|---|---|---|---|
+| 0.5 | 16 | 4.3e-3 | 1.0e-5 | −11.7 % | −9.4 % |
+| 0.5 | 32 | 3.5e-3 | 9.0e-6 | −5.9 % | −4.7 % |
+| 0.5 | 64 | 1.9e-3 | 9.0e-6 | −2.8 % | −2.2 % |
+| 0.5 | 128 | 1.0e-3 | 8.9e-6 | −1.25 % | −0.95 % |
+| 0.25 | 32 | 3.5e-3 | 2.5e-5 | −4.7 % | −3.9 % |
+| 0.25 | 64 | 2.4e-3 | 2.4e-5 | −2.65 % | −2.25 % |
+| 0.25 | 128 | 1.2e-3 | 2.4e-5 | −1.59 % | −1.39 % |
+
+K_II가 중요하면 `"alternating"`을 쓴다. 남는 1e-5는 n을 늘려도 줄지 않는다. 띠를 한쪽 끝에서만 잡으므로 균열에 대해 정확히
+대칭은 아니다. 키를 주면 요약의 `mesh`에도 나온다. 다른 직사각형 종류와 영역 문서는 이 키를 거부한다.
+[칸의 대각선 더 보기](../galerkin/mesh_diagonals.md).
+
 ### 균열 끝 값 검증
 
 `tests/simcase/test_mechanics_edge_crack.py`, 첫 결과 전에 사전 등록; 2026-12-16 측정(Linux, Python 3.12).
@@ -369,7 +398,8 @@ Timoshenko 바이메탈 식(보 이론)과 1.3 % 이내이며 2 %로 검사한�
 메시의 정상 열전도에서 단방향으로만 온다: 역학 되먹임, 온도 의존 물성, 과도 온도, 외부에서 처방한 온도장은
 없다(Python [과도](../galerkin/transient_thermal_mechanical.md)·[처방 온도](../galerkin/prescribed_temperature_thermoelasticity.md)
 흐름은 Python 전용). 구조적으로 유효한 모델도 수치적으로 실패할 수 있다(비압축성에 가까운 평면변형률,
-극단적 종횡비). 입력 검증 통과는 정확도 보증이 아니다.
+극단적 종횡비). 입력 검증 통과는 정확도 보증이 아니다. 굽힘이나 비압축성 근처에서 지나치게 뻣뻣한 1차 삼각형은
+`W-P1-LOCKING`으로 알리지만 [놓치는 경우](../galerkin/stress_recovery.md#한계)가 있다.
 
 ## 플랫폼 한계
 

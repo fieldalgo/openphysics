@@ -240,6 +240,23 @@ def test_k6_backflow_through_a_boundary_without_a_temperature_is_warned():
     assert any("'outer'" in d.message for d in result.warnings)
 
 
+def test_a_temperature_outside_its_data_is_a_diagnostic_and_no_python_warning_is_left():
+    # 1 mm elements: the P2 chip falls to 299.84 K below its 300 K inlet; at the example's own size it does not
+    import warnings
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", UserWarning)
+        coarse = run(with_(CHIP, lambda d: d["mesh"].update(element_size="1 mm")))
+        fine = run(CHIP)
+    found = [d for d in coarse.warnings if d.code == "W-TEMPERATURE-OUTSIDE-DATA"]
+    assert len(found) == 1 and found[0].path == "mesh.element_size"
+    assert f"falls to {coarse.heat.temperature.min():.6g} K" in found[0].message and coarse.heat.temperature.min() < 300
+    assert "W-TEMPERATURE-OUTSIDE-DATA" not in fine.summary()["warnings"]
+    document = coarse.doc                                    # the same document on the finer mesh: the old note goes
+    document.data["mesh"].update(fine.doc.data["mesh"])
+    codes = [d.code for d in simcase.run(document, verbose=False).doc.diagnostics]
+    assert "W-TEMPERATURE-OUTSIDE-DATA" not in codes
+
+
 def test_a_coarse_3d_mesh_warns_that_the_energy_balance_is_off_and_the_2d_example_does_not():
     # the 1e-2 limit was fixed before this check; the 3D example at 1.6 mm (two elements across its 2 mm duct)
     # balances to 0.232 in K5's ladder
@@ -331,3 +348,39 @@ def test_k7e_a_solid_source_applied_to_the_fluid_is_caught(monkeypatch):
     bad = solid_balances(p.mesh, injected.temperature, 2, p.heat_kwargs, p.fluid_regions, 2)["chip"]
     assert good["relative_balance"] <= 1e-10
     assert bad["relative_balance"] > 1e-3
+
+
+def test_one_layer_of_cells_across_the_fluid_is_a_diagnostic():
+    """A water layer 0.8 mm high between a copper slab and the duct's top, with 0.8 mm elements."""
+    tree = copy.deepcopy(BLOCK)
+    tree["physics"]["cooling"]["flow"]["model"] = "flow.stokes3d"
+    component = tree["geometry"]["components"]["duct"]
+    component["domain"].update(xmax=4, zmax=1.4)
+    component["features"][0].update(xmin=0, xmax=4)
+    component["selections"]["walls"] = {"boundary": {"any": ["domain.y0", "domain.y1", "domain.z1"]}}
+    tree["mesh"]["element_size"] = "0.8 mm"
+    [found] = [d for d in run(tree).summary()["diagnostics"] if d["code"] == "W-CELLS-ACROSS"]
+    assert (found["path"], found["severity"]) == ("mesh.element_size", "warning")
+    assert "(gap 0.0008 m near" in found["message"]
+
+
+@pytest.mark.parametrize("walls_first, size, text", [(True, "1.5 mm", "no fluid enters or leaves through 'z0'"),
+                                                     (False, "1 mm", "a passage is blocked by the mesh")])
+def test_a_triangular_duct_document_with_one_cell_across_is_a_diagnostic(walls_first, size, text):
+    """flow.stokes3d; here because only meshloom meshes the triangle."""
+    rest = ["0 m/s"]*3
+    held = [("void", rest), ("z0", ["0 m/s", "0 m/s", "1 mm/s"])]
+    tree = {"openphysics": "0.3", "name": "triangular duct",
+            "geometry": {"version": 1, "components": {"duct": {
+                "dimension": "3d", "length_unit": "mm",
+                "domain": {"xmin": 0, "xmax": 2, "ymin": 0, "ymax": 2, "zmin": 0, "zmax": 3},
+                "background": {"material": None},
+                "features": [{"name": "fluid", "type": "extrude", "zmin": 0, "zmax": 3, "material": "water", "profile": {
+                    "type": "polygon", "points": [[0.5, 0.5], [1.5, 0.5], [1.0, 1.366]]}}]}}},
+            "materials": {"water": {"dynamic_viscosity": "1e-3 Pa s"}},
+            "physics": {"flow": {"type": "flow.stokes3d", "traction": {"z1": ["0 Pa"]*3},
+                                 "prescribed_velocity": dict(held if walls_first else held[::-1])}},
+            "mesh": {"element_size": size}, "study": {"type": "single"},
+            "results": {"save_fields": False, "plots": False}}
+    [found] = [d for d in run(tree).summary()["diagnostics"] if d["code"] == "W-CELLS-ACROSS"]
+    assert found["path"] == "mesh.element_size" and text in found["message"]

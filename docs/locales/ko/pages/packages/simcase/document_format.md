@@ -116,7 +116,7 @@ python -m simcase.slots --write      # regenerate it (deterministic, sorted)
 | 태그 배열 | `{"unit": "s", "values": [0, 0.1, 0.3]}` | 계열(`study.time`, sweep 값) |
 | 물리량 문자열 3개 이하의 짧은 목록 | `["0 um", "0.11 um"]` | 벡터(`position`, `traction`) |
 | 성분 객체 | `{"x": "0 mm"}` | 변위 성분 |
-| 주석 값 | `{"value": "4 J/(m^3 K)", "accept": {"W-MAGNITUDE": "manufactured solution"}}` | 모든 물리량 자리 |
+| 주석 값 | `{"value": "4 J/(m^3 K)", "accept": {"W-MAGNITUDE": "manufactured solution"}}`; 벡터나 배열은 값 전체에 `{"value": ["0 m/s^2", "-0.01 m/s^2"], "accept": {…}}` | 모든 물리량 자리 |
 | 맨 숫자 | `0.3`; 개수는 `2`(`2.0`은 안 됨) | 무차원 값과 개수 |
 | 복소수 | `{"re": 4.0, "im": 0.04}`; `refractive_index` 안에서는 `{"n": 3.48, "k": 0.01}` | exp(−iωt) 규약; 허수부가 음수면 `E-GAIN` |
 
@@ -151,6 +151,10 @@ python -m simcase.slots --write      # regenerate it (deterministic, sorted)
   `element_size`(오늘의 `mesh_size`와 `size`)입니다.
 - 형상 수준의 경고는 평면 블록이나 구성 요소의 `accept`(`{"W-GEOMETRY-SCALE": "<이유>"}`)로
   확인합니다.
+- 물리 항목이 스스로 내는 경고(확인, 메시, 해석, 결과에서 나는 것)는 그 물리 항목의 `accept`로 인정합니다:
+  `physics.<name>.accept: {"W-THIN-FILM": "<이유>"}`. 모든 물리 종류가 받습니다. **그 항목이 내는 같은 코드의 경고를
+  모두 인정하며**, 나중 실행에서 처음 나오는 것도 포함합니다. 보통 범위를 벗어난 값(`W-MAGNITUDE`)과 아래의 교차 검사에는 미치지 않으므로, 그것은 값 옆이나
+  형상에서 인정하십시오.
 
 ## 재료
 
@@ -213,21 +217,34 @@ geometry (length_unit mm): 40 mm x 20 mm = 0.04 m x 0.02 m; depth per metre (nul
 | `W-CAVITY-SCALE` | 공진기 크기 × 목표 주파수 / c가 0.1..100 밖 |
 | `W-DEPTH-RATIO` | 깊이와 면내 대각선의 비가 1e-6..1e6 밖 |
 | `W-MESHER-MISSING` | `simcase validate`에서만: `3d` 구성 요소가 `layers` 한 벌이 아니어서 meshloom이 필요한데 설치되어 있지 않음. `run`은 거부함. 종료 코드는 0 그대로(다른 경고처럼 `--strict`에서는 3). 단순한 상자면 meshloom 없이 되는 `layers` 피처를 문구에 적음 |
-| `W-LAMINAR-LIMIT` | `flow.navier_stokes2d`를 푼 뒤: 관, 환형관, 평면 채널의 레이놀즈 수(평균 속력과 수력 지름)가 2300을 넘어, 층류 답이 실제 압력 손실이 아닐 수 있음. 결과는 그대로 돌려주고 종료 코드도 0입니다. `--strict`는 풀이 전의 문서를 보므로 거기서도 0입니다 |
+| `W-LAMINAR-LIMIT` | `flow.navier_stokes2d`를 푼 뒤: 관, 환형관, 평면 채널의 레이놀즈 수(평균 속력과 수력 지름)가 2300을 넘어, 층류 답이 실제 압력 손실이 아닐 수 있음. 결과는 그대로 돌려주고 종료 코드도 0 그대로임(다른 경고처럼 `--strict`에서는 3) |
 | `W-PRESCRIBED-FLOW` | 2D나 3D 유동을 푼 뒤: 경계를 지나는 풀린 유량이 `prescribed_velocity`의 유량과 1 % 넘게 다름. 먼저 적힌 경계와 함께 갖는 점이 그 경계의 속도를 갖기 때문입니다. `flow.stokes2d`와 `flow.navier_stokes2d`, `thermal.conjugate2d`, `thermal.buoyant2d`, `thermal.transient_buoyant2d`, `species.transport2d`에서는 입구의 요소가 너무 적을 때만 모자라니 `mesh.element_size`를 줄이세요. `flow.stokes3d`, `flow.navier_stokes3d`, `thermal.conjugate3d`에서는 입구를 벽보다 먼저 적거나 벽 근처 메시를 촘촘히 하세요. 결과는 돌려줍니다 |
+| `W-MESH-CHANGE` | `results.mesh_check`가 있는 결과의 변위(강체 운동을 넣거나 뺀 채로)나 온도, 또는 상한이 없는 점에서 떨어진 최대 응력이나 최대 열유속이 두 메시 사이에서 5 % 넘게 달라짐: 메시가 옳다고 확인되지 않음. `mesh.subdivision_count`나 `mesh.element_size` 경로에서 다음에 시도할 메시를 알림([판과 쉘](mechanics_shell.md#메시가-충분히-고운가), [열·탄성](mesh_check.md)). 3D에서는 최대 응력이나 최대 열유속에만 |
+| `W-PEAK-UNBOUNDED` | `results.mesh_check`가 있는 열·탄성 결과의 최대 응력이나 최대 열유속이, 정확한 값에 상한이 없는 모서리·지지의 끝·재료 경계의 모서리(3D에서는 모서리선이나 경계선)에 있고 그곳에서 커져야 하는 만큼 커짐: 메시를 곱게 해도 자리 잡지 않으므로 인용할 수가 아님([규칙](mesh_check.md#최대-응력과-최대-열유속)) |
 | `W-CELSIUS-AS-KELVIN` | 다른 절대 온도가 250 K 이상인데 K나 mK로 쓴 절대 온도가 150 K 미만 |
 | `E-TEMPERATURE-NONPOSITIVE` | 과도 3D 결과의 풀이 온도가 0 K 이하. 돌려주기 전에 `physics.<name>`에서 거부하며, 메시지는 가장 낮은 값, 그 시각, 그 절점 위치를 알림(유한하지 않은 온도는 그 전에 `E-CONTRACT`로 거부) |
 | `W-PHASE-STEP` | 한 걸음 안에서 절점(영역 형식에서는 녹는 영역의 절점)의 5 %보다 많이 완전 고체에서 완전 액체로(또는 그 반대로) 바뀐 `thermal.phase_change2d` 결과. `study.time`에서, 가장 나쁜 걸음의 끝 시각과 비율, 5 %를 넘은 걸음 수를 밝힘([상변화](thermal_phase_change2d.md#결과)) |
 | `I-LAYER-CLIPPED` | `layers` 피처 하나뿐인 3D 구성 요소에서 `domain`이 층 안이나 층 앞에서 끝남. 그 층의 경로에서, 층의 높이와 남은 두께, 도메인의 높이를 알림([두 경로](geometry_document.md)) |
 | `I-CIRCLE-SIDES` | 기하 영역에서 메시한 문서에서, `mesh.element_size`가 반지름의 0.74배보다 커서 온전하거나 잘린 원의 변이 가장 적은 16개뿐임. `mesh.element_size` 경로에서 원마다 한 번, 변이 늘기 시작하는 크기와 함께 알림([넘기기](geometry_engine.md#meshine-넘기기)) |
 | `I-CHECKED-AT-RUN` | `simcase validate`에서만, `thermal.phase_change2d` 영역 문서에서: 영역의 등온 녹는점에 고정한 벽, 또는 메시 변을 함께 쓸 수 있는 두 경계 이름(변과 그 위의 selection, 또는 고정 온도 옆의 자연 조건). 벽이 어느 영역에 닿는지, 이름이 어느 변을 갖는지는 메시에서만 알 수 있으므로 `run`이 확인하고 거기서 거부합니다. 종료 코드는 0 그대로입니다([상변화](thermal_phase_change2d.md#재료-영역)) |
+| `W-P1-LOCKING` | 1차 셀이 하중에 비해 지나치게 뻣뻣한(굽힘이나 비압축성 근처) 정적 역학 문서(`mechanics.elasticity2d`, `mechanics.thermoelastic2d`, `mechanics.elasticity3d`, `mechanics.thermoelastic3d`), 또는 `element_order` 1에서 [잠기는](../galerkin/plastic_locking.md#문서에서) 소성 문서(`mechanics.plasticity3d`, `mechanics.finite_strain_plasticity3d`; `physics.<name>.element_order`에). 풀이 뒤 `mesh.element_size`나 `mesh.subdivision_count`에, 추정한 오차와 함께 ([추정과 한계](../galerkin/stress_recovery.md#문서에서)) |
+| `W-SMALL-STRAIN` | 0.3 rad보다 크게 돌거나, 5 %보다 크게 변형되거나, 큰 변형 이론이라면 처짐이 10 %쯤 넘게 달라질 선형 정적·골조·판·쉘·`mechanics.transient3d` 결과. 풀이 뒤 `physics.<name>`에 ([작은 변형률 이론](mechanics_elasticity3d.md#작은-변형률-이론)) |
+| `W-FEW-TIME-STEPS` | 한 주기에 시간 단계가 10개보다 적은 `mechanics.transient3d` 운동. 풀이 뒤 `study.time`에 ([시간 단계가 모자랄 때](../galerkin/structural_transient3d.md#시간-단계가-모자랄-때)) |
+| `W-CELLS-ACROSS` | 메시가 통로를 막거나, 마주 보는 점착 벽 사이를 가로지르는 셀이 1.5개보다 적거나, 가장 좁은 단면의 자유 속도 절점이 4개보다 적거나, 앞선 이름이 모든 절점을 가져가 정상 입구가 유체를 들이지 않는 3D 흐름 문서(`flow.stokes3d`, `flow.navier_stokes3d`, `flow.transient_navier_stokes3d`, `thermal.conjugate3d`); 풀이 뒤 `mesh.element_size`에 위치를 적음([3D 흐름](flow3d.md#한계)) |
 | `W-INFLOW-NO-INLET` | 지정 농도도 물질 전달도 없는 화학종이 있는 경계로 속도가 들어오는 `species.transport2d` 문서나 결과; 그 경계의 `prescribed_concentration` 경로에서 화학종을 이름으로 댐([화학종 수송](species_transport2d.md#결과)) |
 | `W-RADIATION-THIN`, `W-RADIATION-LAYER`, `W-RADIATION-NEGATIVE`, `W-RADIATION-ENGINE` | `thermal.participating_radiation2d` 풀이에 대한 엔진의 경고: 얇은 매질의 P1, 경계층에 비해 거친 셀, 음의 복사, 그 밖의 것([거부와 경고](participating_radiation2d.md#거부와-경고)) |
 | `W-MHD-HARTMANN-LAYER`, `W-MHD-SIDE-LAYER`, `W-MHD-TURBULENT`, `W-MHD-WALL`, `W-MHD-ENGINE` | `flow.mhd_duct2d`나 `flow.mhd2d`의 풀이: Hartmann 층이나 측벽층의 칸이 모자람(더할 `mesh.controls` 항목 포함), 층류라고 확신할 수 없음, 전도도가 계산에 너무 큰 얇은 벽, 엔진의 그 밖의 경고([액체금속 문서](mhd2d.md#진단)) |
-| `W-BOUNDARY-LAYER-MESH` | 메시가 벽이나 벽이 구동 끝·열린 끝과 만나는 곳의 경계층, 또는 파장을 분해하지 못하는 `acoustics.thermoviscous2d` 문서; `mesh.element_size` 경로, 풀기 전에 가장 높은 주파수로 판정([열점성 음향](acoustics_thermoviscous2d.md#어떤-벽-모델을-쓸까)) |
+| `W-ENCLOSURE-BALANCE` | `enclosure_radiation`이 있는 `thermal.steady3d` 결과에서, 닫혔거나 거의 닫힌 함체가 면끼리 교환하는 열의 3 %를 넘는 열을 주변 온도와 주고받음; `physics.<name>.enclosure_radiation` 경로([면 사이 복사 교환](thermal_enclosure_radiation.md#결과)) |
 | `W-BOUNDARY-LAYER-MESH` | 메시가 벽이나 벽이 구동 끝·열린 끝과 만나는 곳의 경계층, 또는 파장을 분해하지 못하는 `acoustics.thermoviscous2d` 문서; `mesh.element_size` 경로, 풀기 전에 가장 높은 주파수로 판정. 또는 푼 뒤 평균 속도나 끝 임피던스가 입력과 1 % 넘게 다른 경계([열점성 음향](acoustics_thermoviscous2d.md#어떤-벽-모델을-쓸까)) |
 | `W-WAVELENGTH-MESH` | 요소가 도파관 파에 비해 너무 길어 산란 계수가 0.05 넘게 틀릴 수 있는 `em.driven3d` 문서; 산란 행렬을 푼 뒤, `mesh.element_size` 경로([구동 도파관](em_driven3d.md#메시가-충분히-고운가)) |
+| `W-CONTACT-LARGE-SLIDING` | 작은 미끄럼의 `mechanics.contact2d` 결과에서 접촉 절점이 상대 모서리 길이보다 멀리 표면을 따라 움직임, `physics.<name>.contact.<pair>` 경로([접촉](mechanics_contact2d.md)) |
+| `W-ENGINE` | 모든 실행: 해석기나 그 아래 라이브러리가 따로 코드가 없는 Python 경고를 냄. 메시지는 경고의 클래스로 시작함 |
+| `W-ROTOR-STEP` | 회전자가 미끄럼 원에서 고르지 않은 걸음으로 도는 전기 기계. 유도 전압과 전류가 틀릴 수 있음. 속력 하나와 고른 시간을 쓰는 이 릴리스의 문서에서는 나오지 않음([회전기](em_rotating_machine2d.md)) |
+| `W-LENGTH-SCALE` | `length_scale`이 물체의 10배를 넘는 `mechanics.phase_field_fracture2d` 문서. 단위를 잘못 쓴 경우 등([파괴](mechanics_phase_field_fracture2d.md)) |
+| `W-STATIC-MODES` | 파장이 상자의 차단 파장에 있는 `em.modes2d` 실행. 정적 해가 모드에 섞일 수 있음 |
+| `W-THIN-FILM` | 막 모델이나 메시의 한계를 벗어난 `flow.thin_film2d` 결과. 메시지는 `film_warnings`의 코드로 시작함([얇은 막](thin_film2d.md)) |
 | `W-BOUNDARY-LAYER-RANGE` | `"wall_model": "boundary_layer"`인 `acoustics.thermoviscous2d` 문서에서 벽 사이나 벽의 곡률 반지름이 경계층 10개보다 작음; `physics.<name>.wall_model` 경로([열점성 음향](acoustics_thermoviscous2d.md#어떤-벽-모델을-쓸까)) |
+| `W-SECTOR-ODD-CELLS` | 섹터나 두 섹터 사이의 틈이 홀수 칸에 걸쳐 대칭인 기계에도 가짜 토크가 생기는 `em.rotating_machine2d`나 `em.rotating_machine_static2d` 문서. 그 층의 `sectors` 경로에서 섹터 이름과 두 배로 한 `angular_divisions`를 알림([칸의 대각선](em_rotating_machine2d.md#칸의-대각선)) |
 | `W-TRANSMISSION-END` | `transmission.to` 경계의 임피던스가 기체의 ρc와 1 % 넘게 달라 그 끝이 반사하고 투과 손실이 보통의 값이 아닌 `acoustics.thermoviscous2d` 문서, `physics.<name>.transmission.to` 경로; 또는 파워 투과 계수가 1보다 큰 문서, `physics.<name>.transmission` 경로([열점성 음향](acoustics_thermoviscous2d.md#결과)) |
 | `E-INFLOW-DIRECTION`, `E-INFLOW-SUBSONIC`, `E-EXTRAPOLATED-INFLOW` | 아음속 유입 방향이 어떤 모서리에서 영역 안을 향하지 않거나, 초음속 유입 상태가 아음속이거나(메시지가 그 전압과 전온도를 알림), 초기 상태가 수직 마하수 1 이상으로 초음속 유출에 들어오는 `flow.compressible2d` 문서; 첫 걸음 전에 조건의 경로에서 거부([압축성 유동](compressible_flow2d.md#유입유출-조건의-오용)) |
 | `W-INFLOW-SUBSONIC-EDGES`, `W-EXTRAPOLATED-INFLOW`, `W-OUTFLOW-PRESSURE-IGNORED`, `W-OUTFLOW-BACKFLOW`, `W-OUTFLOW-SHOCK-HELD`, `W-INFLOW-CLIPPED` | 유입·유출 조건을 잘못 쓴 `flow.compressible2d` 문서나 결과: 문서가 증명하는 곳은 검증에서 초기 상태로, 실행에서는 경계 태그별 엔진의 오용 계수로; 조건의 경로([압축성 유동](compressible_flow2d.md#유입유출-조건의-오용)) |
@@ -241,8 +258,9 @@ geometry (length_unit mm): 40 mm x 20 mm = 0.04 m x 0.02 m; depth per metre (nul
 
 ## 진단
 
-문서의 진단은 덧붙이기만 하는 목록 하나(`doc.diagnostics`)입니다. 어떤 단계도 항목을 지우거나
-바꾸지 않으며, 문서를 다시 검증하면 새 항목만 덧붙습니다. 코드는 physmat의 닫힌 목록입니다.
+문서의 진단은 덧붙이기만 하는 목록 하나(`doc.diagnostics`)입니다. 어떤 단계도 다른 단계의
+항목을 지우거나 바꾸지 않으며, 문서를 다시 검증하면 새 항목만 덧붙습니다. 문서를 다시 실행하면(`result.doc`도 같습니다)
+현재 데이터로 새 목록을 시작하는 사본에서 실행합니다. 메시가 너무 거칠다는 것 같은 지난 실행의 진단은 더 맞지 않으면 새 결과에 남지 않고, 앞선 결과는 자기 진단을 지킵니다. 코드는 physmat의 닫힌 목록입니다.
 **fix**는 모든 SI 값을 지키며 묻지 않고 적용해도 됩니다(`"25K"` → `"25 K"`, `"12 ppm/degC"` →
 `"12 ppm/K"`, 개수의 `2.0` → `2`, 문자 별칭 `"1 µm"` → `"1 um"`). **suggestion**은 뜻을 바꿀 수
 있어(`"10 mPa"` → `"10 MPa"`) 사람만 적용합니다.
@@ -250,6 +268,26 @@ geometry (length_unit mm): 40 mm x 20 mm = 0.04 m x 0.02 m; depth per metre (nul
 심각도: 오류는 문서를 거부하고, 경고는 출력하며, 정보는 나열합니다. 명령줄의 종료 코드는 **0**
 유효(실행도 성공), **1** 실행 실패, **2** 문서 오류(읽을 수 없는 JSON과 없는 파일 포함), **3**
 `--strict` 때문에만 거부(확인하지 않은 경고나 `I-DATUM-ASSUMED`)입니다.
+
+`run --strict`는 모든 물리 종류와 다중물리 문서에서 두 번 확인합니다.
+
+- **해석 전.** 문서에 인정하지 않은 경고가 있으면 아무것도 실행하지 않고 아무것도 쓰지 않습니다.
+- **실행 후.** 메시 생성, 해석, 결과 확인에서 아무도 인정하지 않은 경고가 새로 나면 결과를 쓰고 종료 코드 3을
+  냅니다. 메시지에 코드가 나옵니다.
+
+`--strict`가 없으면 그런 실행은 0으로 끝납니다. 어느 쪽이든 경고는 `summary.json`의 `diagnostics`에 있고,
+`--quiet`가 아니면 `run`이 "warnings raised by the run:" 아래에 출력합니다.
+`simcase optimize --strict`와 `simcase uncertainty --strict`도 같은 규칙을 따릅니다. 첫 실행 전에 모델을 확인하고,
+실행 가운데 하나라도 경고를 내면 결과를 쓴 뒤 3으로 끝납니다. 
+
+해석기나 그 아래 라이브러리가 Python 경고를 낼 수도 있습니다. 실행에서 나는 이런 경고는 모두 `physics.<name>`의 진단이 됩니다.
+따로 코드가 있으면 그 코드, 없으면 `W-ENGINE`이므로 `--strict`가 세고 `accept`로 인정할 수 있습니다. `W-ENGINE`은 어느 라이브러리의
+어떤 경고든 될 수 있으므로, 경고의 클래스나 글의 12자 이상으로 하나씩 지정해 인정합니다:
+`"accept": {"W-ENGINE": {"NewEngineWarning": "<이유>", "the colour map": "<이유>"}}`. 지정하지 않은 것은 인정되지 않습니다.
+종류마다 있는 일반 코드 `W-BUOYANT-ENGINE`, `W-LAMINATE-ENGINE`, `W-MHD-ENGINE`, `W-MOVING-ENGINE`, `W-RADIATION-ENGINE`도 같은 꼴로 씁니다.
+메시지가 클래스로 시작하지 않으면 글의 일부를 쓰십시오.
+Python 경고로도 보입니다. `DeprecationWarning`처럼 프로그래머에게 알리는 것과, 글꼴에 없는 글자처럼 matplotlib이 그림에 대해
+알리는 것은 뺍니다.
 
 `DocumentError`와 `GeometryError`는 `(message, *, path=None, code="E-CONTRACT",
 diagnostics=())`를 받습니다. 모든 종류의 거부처럼 메시지 하나로 낸 거부는 그 메시지를 그대로
@@ -265,6 +303,8 @@ python -m simcase validate model.json [--json] [--strict]
 python -m simcase run model.json [-o out] [-q] [--strict]
 python -m simcase explain model.json [--json]
 python -m simcase fix model.json [--in-place]
+python -m simcase optimize spec.json [-o out] [--json] [--workers N] [--strict]
+python -m simcase uncertainty spec.json [-o out] [--plan] [--resume] [--workers N] [--json] [--strict]
 ```
 
 - `validate`는 extent 줄, 요약, 모든 진단을 출력합니다. `--json`은
@@ -335,5 +375,6 @@ doc, diagnostics = reader.check(text)    # without raising: for validate, explai
 
 - 남은 코드는 그것이 필요한 종류가 그 단계에서 냅니다(`E-SPECTRAL`은 분광 키를 둘 이상 준 항목에
   `em.modes2d`가, `I-DEFAULT-BOUNDARY`는 열, 전기·Joule, 역학, `em.modes2d`가, `E-OUTSIDE-VALID`는 `joule.temperature2d`가, `W-GAUGE-ATMOSPHERIC`과 `E-ABSOLUTE-AS-LOAD`는
-  역학이 냅니다).
+  역학이 냅니다). `I-DEFAULT-BOUNDARY`는 이름이 아니라 곡선과 면을 봅니다. 선택이 잡은 옆면은 조건이 있는 것이고, 일부만 잡은 옆면은
+  그 옆면의 일부("a part of")라고 알립니다.
 - 슬롯의 JSON Schema와 생성 문서 표.

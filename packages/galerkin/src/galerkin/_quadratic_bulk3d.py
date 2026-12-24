@@ -28,8 +28,8 @@ def tet10_basis(barycentric):
 
 # Positive four-point degree-two rule for the stiffness. The symmetric
 # degree-three rule integrates quadratic eigenstrain times a linear test gradient.
-_GAUSS2 = (1 - 1 / np.sqrt(5)) / 4 + np.eye(4) / np.sqrt(5)
-_, _D2 = tet10_basis(_GAUSS2)
+STIFFNESS_POINTS = (1 - 1 / np.sqrt(5)) / 4 + np.eye(4) / np.sqrt(5)
+_, _D2 = tet10_basis(STIFFNESS_POINTS)
 _GAUSS3 = np.vstack((np.full(4, 1 / 4), (1 + 2 * np.eye(4)) / 6))
 _N3, _D3 = tet10_basis(_GAUSS3)
 _W3 = np.array([-4 / 5, 9 / 20, 9 / 20, 9 / 20, 9 / 20])
@@ -87,10 +87,11 @@ def assemble_blocks(mesh, blocks_of):
     return matrix
 
 
-def _applied_load(mesh, volumes, body_force_density, traction):
-    applied = np.zeros_like(mesh.nodes)
+def applied_load(mesh, volumes, body_force_density, traction, *, complex_amplitude=False):
+    """(N, 3) consistent nodal forces; ``complex_amplitude`` takes constant phasors."""
+    applied = np.zeros(mesh.nodes.shape, dtype=complex if complex_amplitude else float)
     if body_force_density is not None:
-        body = load_vector(body_force_density, "body_force_density")
+        body = load_vector(body_force_density, "body_force_density", complex_amplitude)
         weights = volumes[:, None] * _BODY_WEIGHTS
         np.add.at(applied, mesh.tets, weights[:, :, None] * body)
     if traction is not None:
@@ -101,9 +102,11 @@ def _applied_load(mesh, volumes, body_force_density, traction):
                 raise ValueError(f"traction requires a nonempty exterior face tag, got {tag!r}")
             faces = mesh.tagged_faces[tag]
             if callable(value):
+                if complex_amplitude:
+                    raise ValueError("traction callbacks are not taken by harmonic solves; give constant amplitudes")
                 applied += callable_traction_load(mesh.nodes, mesh.tets[:, :4], faces, value, quadratic=True)
                 continue
-            load = load_vector(value, "traction")
+            load = load_vector(value, "traction", complex_amplitude)
             points = mesh.nodes[faces[:, :3]]
             area = np.linalg.norm(np.cross(points[:, 1] - points[:, 0],
                                            points[:, 2] - points[:, 0]), axis=1) / 2
@@ -135,7 +138,7 @@ class QuadraticBulk:
             self.tensor = _anisotropic3d.tensor_table(mesh.linear_mesh, elasticity_tensor)
             self.shear = self.lame = None
         self.stiffness = bulk_stiffness(mesh, self.gradients, self.volumes, self.shear, self.lame, self.tensor)
-        self.applied = _applied_load(mesh, self.volumes, body_force_density, traction)
+        self.applied = applied_load(mesh, self.volumes, body_force_density, traction)
 
     def thermal_strain(self, delta, alpha):
         """Expansion strain at the ten local nodes of every element: (T, 10) isotropic, (T, 10, 6) for alpha (T, 6)."""

@@ -26,7 +26,7 @@ import time
 
 import numpy as np
 
-from . import mechanics_laminate, views
+from . import mechanics_laminate, mechanics_mesh_check, views
 from .diagnostics import Diagnostic, DocumentError
 from .registry import PhysicsKind, register
 
@@ -40,6 +40,7 @@ SIDES = ("left", "right", "bottom", "top")
 PLATE_SUPPORTS = ("clamped", "simply_supported", "simply_supported_soft")
 MEMBRANE_SUPPORTS = ("fixed", "normal", "tangential")
 SHELL_COMPONENTS = ("ux", "uy", "uz", "rx", "ry", "rz")
+ROTATIONS = SHELL_COMPONENTS[3:]
 SURFACES = ("plane", "cylinder", "sphere")
 #: a point force's position must be a mesh vertex to this fraction of the domain's largest extent
 VERTEX_TOLERANCE = 1e-9
@@ -59,6 +60,8 @@ ENTRY_KEYS = {
     SHELL: frozenset({"type", "surface", "youngs_modulus", "poisson_ratio", "thickness", "shear_correction_factor",
                       "layers", "laminate", "failure", "material_axis", "held", "gauge_pressure", "traction", "point_forces",
                       "temperature_change", "temperature_gradient"})}
+#: the reserve factor of a triangle that no load brings to the criterion is infinite
+INFINITE = ("mechanical_reserve_factor",)
 #: a run warns W-FORCE-BALANCE when the supports and the loads differ by more than this share of their size
 FORCE_BALANCE_LIMIT = 1e-6
 #: result array -> (registry quantity or None for a structural array, location, components)
@@ -80,6 +83,11 @@ FIELDS = {
     "reaction_force": ("reaction_force", "nodes", None),
     **mechanics_laminate.FIELDS,
 }
+
+
+def _values(held):
+    """{component: value} of a side's ``held``, a list of components at zero or an object with values."""
+    return dict(held) if isinstance(held, dict) else dict.fromkeys(SHELL_COMPONENTS if "clamped" in held else held, 0.0)
 
 
 def _refuse(message, path=None, code="E-CONTRACT"):
@@ -136,7 +144,9 @@ def _slots(kind):
                 q("surface.radius", "radius"),
                 q("material_axis", "material_axis", ("SL",)),
                 q("traction", "traction", ("SL",)),
-                obj("held", required=True), lst("held.*"),
+                obj("held", required=True),
+                {"pattern": f"{p}.held.*", "kind": "structural", "forms": ["LIST", "OBJECT"]},
+                *[q(f"held.*.{c}", "rotation" if c in ROTATIONS else "prescribed_displacement") for c in SHELL_COMPONENTS],
                 {"pattern": f"{p}.held.*[]", "kind": "enum", "values": [*SHELL_COMPONENTS, "clamped"]},
                 refused("supports", f"{SHELL} holds global components per side (held); plate supports belong to "
                         f"{PLATE}"),
@@ -352,16 +362,30 @@ def validate_shell(doc) -> None:
             if side not in SIDES:
                 _refuse(f"a rectangle has the sides {list(SIDES)}", f"{path}.held.{side}", "E-SELECTION-UNKNOWN")
             other = {"bottom": "top", "top": "bottom"}.get(side)
-            if side == "bottom" and other in p["held"] and _closed(doc, p) and set(comps) != set(p["held"][other]):
+            if side == "bottom" and other in p["held"] and _closed(doc, p) and _values(comps) != _values(p["held"][other]):
                 _refuse(f"the {p['surface']['type']} closes on itself, so bottom and top are one edge: hold it once, or "
-                        "give both the same components", f"{path}.held.{other}")
+                        "give both the same components and values", f"{path}.held.{other}")
+            if isinstance(comps, dict):
+                if not comps:
+                    _refuse('name at least one component with its value, such as {"ux": "0.1 mm"}', f"{path}.held.{side}")
+                continue
             if not comps or ("clamped" in comps and len(comps) > 1) or len(set(comps)) != len(comps):
                 _refuse('give ["clamped"] or distinct components of ux, uy, uz, rx, ry, rz', f"{path}.held.{side}")
+        for end in ("left", "right"):
+            for side in ("bottom", "top"):
+                one, two = (_values((p.get("held") or {}).get(s, [])) for s in (end, side))
+                for c in one:
+                    if c in two and float(one[c]) != float(two[c]):
+                        _refuse(f"{end} and {side} share a corner and give {c} different values there, "
+                                f"{float(one[c]):.6g} and {float(two[c]):.6g} (m, rad); give both sides one value, or leave "
+                                "the component out of one", f"{path}.held.{side if isinstance(p['held'][side], dict) else end}.{c}")
         for i, pf in enumerate(p.get("point_forces") or []):
             if len(pf["position"]) != 3 or len(pf["force"]) != 3:
                 key = "position" if len(pf["position"]) != 3 else "force"
                 _refuse("give [x, y, z]", f"{path}.point_forces[{i}].{key}")
     mechanics_laminate.validate(doc, p, path, kind, stack)
+    if doc.si["results"].get("mesh_check"):
+        _second_grid(doc)
     if doc.si["results"].get("plots"):
         _refuse(f"results.plots: {kind} is headless; plots=true is not supported", "results.plots")
 
@@ -466,6 +490,30 @@ def surface_map(surface):
                                radius * np.cos(q[:, 0] / radius)], 1)
 
 
+def _second_grid(doc):
+    """The ``mechanics_mesh_check.SecondGrid`` of a document that asks for the check, or its refusal."""
+    name, p, path, kind = _entry(doc)
+    grid = views.rectangle_mesh(doc, "corners")
+    around = kind == SHELL and _closed(doc, p)
+
+    def on_vertices(cells):
+        forces = p.get("point_forces") or []
+        if not forces:
+            return True
+        x, y = (np.linspace(a, b, n + 1) for a, b, n in zip(grid.origin, grid.upper, cells))
+        points = np.stack(np.meshgrid(x, y, indexing="ij"), -1).reshape(-1, 2)
+        if kind == SHELL:
+            points = surface_map(p["surface"])(points)
+        reach = VERTEX_TOLERANCE * float(np.ptp(points, axis=0).max())
+        return all(np.linalg.norm(points - [float(v) for v in pf["position"]], axis=1).min() <= reach for pf in forces)
+    found = mechanics_mesh_check.second_grid(tuple(int(n) for n in grid.subdivisions), around=around,
+                                             on_vertices=on_vertices, triangle_limit=MAX_TRIANGLES)
+    if isinstance(found, str):
+        _refuse(f"results.mesh_check: there is no second grid: {found}. Change mesh.subdivision_count, or remove "
+                "mesh_check", "results.mesh_check", "E-DOMAIN")
+    return found
+
+
 def build_mesh(doc):
     """The plate's ``galerkin.Mesh`` or the shell's ``ShellMesh`` of a validated document."""
     name, p, path, kind = _entry(doc)
@@ -526,7 +574,10 @@ def solver_inputs(doc, mesh):
     if layered:
         kw["material_axis"] = tuple(float(v) for v in p["material_axis"])
     kw["held"] = {side: ("clamped" if list(comps) == ["clamped"] else tuple(comps))
-                  for side, comps in p["held"].items()}
+                  for side, comps in p["held"].items() if not isinstance(comps, dict)}
+    values = {side: {c: float(v) for c, v in comps.items()} for side, comps in p["held"].items() if isinstance(comps, dict)}
+    if values:
+        kw["prescribed"] = values
     return ("solve_laminated_shell" if layered else "solve_shell"), kw
 
 
@@ -536,6 +587,53 @@ def _engine(function):
     import galerkin.shell as sh
     return {"solve_mindlin_plate": mp.solve_mindlin_plate, "solve_laminated_plate": lp.solve_laminated_plate,
             "solve_shell": sh.solve_shell, "solve_laminated_shell": sh.solve_laminated_shell}[function]
+
+
+def _membrane_stiffness(kw):
+    """A (3, 3) N/m, in the order xx, yy, xy, of the section in the solver's arguments."""
+    if "layers" in kw:
+        from galerkin.laminated_plate import laminate_stiffness
+        return laminate_stiffness(kw["layers"]).extensional_stiffness
+    nu = kw["poisson_ratio"]
+    return kw["youngs_modulus"]*kw["thickness"]/(1 - nu**2)*np.array([[1, nu, 0], [nu, 1, 0], [0, 0, (1 - nu)/2]])
+
+
+def _solve(doc):
+    """``(mesh, engine result)`` of a document's linear solve."""
+    mesh = build_mesh(doc)
+    function, kw = solver_inputs(doc, mesh)
+    return mesh, _engine(function)(mesh, **kw)
+
+
+def vertex_displacement(mesh, solved):
+    """The displacement at the vertices: (N, 3), or the deflection (N,) of an isotropic plate."""
+    n = len(mesh.nodes)
+    if not hasattr(solved, "deflection"):
+        return np.asarray(solved.displacement)[:n]
+    if hasattr(solved, "displacement"):
+        return np.column_stack([np.asarray(solved.displacement)[:n], np.asarray(solved.deflection)[:n]])
+    return np.asarray(solved.deflection)[:n]
+
+
+def _mesh_check(doc, mesh, solved, kw):
+    """The ``MeshCheck`` a document asks for, with its warning on the document; None otherwise."""
+    if not doc.si["results"].get("mesh_check"):
+        return None
+    name, p, path, kind = _entry(doc)
+    section = "shell" if kind == SHELL else "laminated_plate" if "layers" in kw else "isotropic_plate"
+    try:
+        check = mechanics_mesh_check.run(doc, mesh, solved, kw, _second_grid(doc), solve=_solve,
+                                         displacement=vertex_displacement, kind=section, triangle_limit=MAX_TRIANGLES,
+                                         linear_only="failure" in p)
+    except ValueError as exc:
+        if isinstance(exc, DocumentError):
+            raise
+        raise DocumentError(f"results.mesh_check: the second solve failed: {exc}", path="results.mesh_check",
+                            code="E-CONTRACT") from exc
+    if check.large:
+        from physmat.units import Diagnostic
+        doc.diagnostics.append(Diagnostic(mechanics_mesh_check.CODE, "mesh.subdivision_count", check.statement()))
+    return check
 
 
 def run_shell(doc, verbose=True):
@@ -557,7 +655,19 @@ def run_shell(doc, verbose=True):
     if "failure" in p:
         failure = mechanics_laminate.evaluate(doc, p, path, kind, mesh, _engine(function), solved, kw,
                                               mechanics_laminate.stack(doc, p, path))
-    result = ShellRunResult(doc, mesh, solved, function, kw, {"mesh": t_mesh, "solve": time.perf_counter() - t0}, failure)
+    from . import _small_strain
+    _small_strain.note(doc, float(np.linalg.norm(np.asarray(solved.rotation), axis=-1).max(initial=0.0)))
+    if kind == SHELL:
+        if solved.large_deflection_ratio is not None:
+            _small_strain.note_ratio(doc, solved.large_deflection_ratio, _small_strain.FOLLOW)
+    elif p.get("temperature_change") or p.get("temperature_gradient"):
+        thickness = kw["thickness"] if "thickness" in kw else sum(ply.thickness for ply in kw["layers"])
+        _small_strain.note_heated_plate(doc, float(np.abs(np.asarray(solved.deflection)).max())/float(thickness))
+    else:
+        _small_strain.note_plate(doc, mesh, solved, _membrane_stiffness(kw))
+    t_solve = time.perf_counter() - t0
+    check = _mesh_check(doc, mesh, solved, kw)
+    result = ShellRunResult(doc, mesh, solved, function, kw, {"mesh": t_mesh, "solve": t_solve}, failure, check)
     if result.imbalance() > FORCE_BALANCE_LIMIT:
         doc.diagnostics.append(Diagnostic(
             "W-FORCE-BALANCE", path, f"the supports' force and the loads differ by {result.imbalance():.3g} of their size, more "
@@ -570,6 +680,9 @@ def run_shell(doc, verbose=True):
         printed += failure.lines()
     else:                                               # with failure every warning is printed below
         printed += [f"warning {d.code} at {d.path}: {d.message}" for d in doc.diagnostics if d.code == "W-FORCE-BALANCE"]
+    entry = result.mesh_check_entry()
+    if entry is not None:
+        printed.append("mesh check: " + (entry["statement"] if entry["checked"] else entry["note"]))
     from .thermal import log_lines_03
     result.log = log_lines_03(doc, printed)
     if verbose:
@@ -585,9 +698,10 @@ def run_shell(doc, verbose=True):
 class ShellRunResult:
     """The result of a ``mechanics.plate2d`` or ``mechanics.shell3d`` run: the mesh (metres), galerkin's result
     (``solved``: ``MindlinPlateResult``, ``LaminatedPlateResult`` or ``ShellResult``), the engine function and its
-    keyword arguments, and with ``failure`` its ``mechanics_laminate.Failure``."""
+    keyword arguments, with ``failure`` its ``mechanics_laminate.Failure`` and with ``results.mesh_check`` the
+    ``mechanics_mesh_check.MeshCheck``."""
 
-    def __init__(self, doc, mesh, solved, function, inputs, timings, failure=None):
+    def __init__(self, doc, mesh, solved, function, inputs, timings, failure=None, mesh_check=None):
         self.doc = doc
         self.mesh = mesh
         self.solved = solved
@@ -595,6 +709,7 @@ class ShellRunResult:
         self.inputs = inputs
         self.timings = timings
         self.failure = failure
+        self.mesh_check = mesh_check
         self.log = []
         self.physics_type = _entry(doc)[3]
         self.result_format = RESULT_FORMATS[self.physics_type]
@@ -613,9 +728,22 @@ class ShellRunResult:
         return float(sum(np.abs(v).sum() for v in parts)) + float(np.abs(np.asarray(s.applied_force)).sum())
 
     def imbalance(self) -> float:
-        """The supports' force plus the loads, over ``force_size``."""
+        """The supports' force plus the loads, over ``force_size`` or, if more, the strain energy over the largest
+        displacement: a shell that only expands has no forces but rounding, which is no imbalance. Where loads or moved
+        supports do the work, that quotient stays below their force."""
         difference = self.reaction_total() + np.sum(np.asarray(self.solved.applied_force, dtype=float), axis=0)
-        return float(np.abs(difference).max()) / self.force_size() if self.force_size() > 0 else 0.0
+        moved = max(self.peak(), float(np.abs(getattr(self.solved, "displacement", 0.0)).max()))
+        size = max(self.force_size(), abs(float(self.solved.strain_energy)) / moved if moved > 0 else 0.0)
+        return float(np.abs(difference).max()) / size if size > 0 else 0.0
+
+    def mesh_check_entry(self) -> dict | None:
+        """The summary's ``mesh_check``: the comparison, one note on a curved shell that was not checked, else None."""
+        if self.mesh_check is not None:
+            return self.mesh_check.summary()
+        p = _entry(self.doc)[1]
+        if self.physics_type == SHELL and p["surface"]["type"] != "plane":
+            return dict(mechanics_mesh_check.NOT_CHECKED)
+        return None
 
     def peak(self) -> float:
         s = self.solved
@@ -692,6 +820,9 @@ class ShellRunResult:
                                               "transverse_shear_stiffness")}
         if self.failure is not None:
             result["failure"] = self.failure.summary(self.mesh)
+        entry = self.mesh_check_entry()
+        if entry is not None:
+            result["mesh_check"] = entry
         results_common.dumps_summary(result)
         return result
 
@@ -715,7 +846,7 @@ class ShellRunResult:
             if self.doc.si["results"]["save_fields"]:
                 extra = {"result_format": self.result_format, "field_layout": self.field_layout,
                          "metadata_json": results_common.metadata_json(summary)}
-                owned.write("fields.npz", lambda f: _write_npz(f, self._array_items(), extra))
+                owned.write("fields.npz", lambda f: _write_npz(f, self._array_items(), extra, INFINITE))
             owned.write("summary.json", lambda f: f.write(encoded))
             owned.finish()
         except Exception:
@@ -739,7 +870,8 @@ def summary_shell(doc) -> str:
            f"  physics {name}: {kind}, {what}; {section}; {nx} x {ny} cells ({2 * nx * ny} triangles)"]
     held = p.get("supports") if kind == PLATE else p.get("held")
     out.append("  " + ("supports " if kind == PLATE else "held ") + ", ".join(
-        f"{side} {v if isinstance(v, str) else '/'.join(v)}" for side, v in (held or {}).items()))
+        f"{side} " + (v if isinstance(v, str) else ", ".join(f"{c} = {_authored(doc, f'{path}.held.{side}.{c}')}" for c in v)
+                      if isinstance(v, dict) else "/".join(v)) for side, v in (held or {}).items()))
     loads = [k for k in ("gauge_pressure", "traction", "point_forces", "temperature_change", "temperature_gradient")
              if k in p]
     out.append("  loads " + (", ".join(loads) if loads else "none"))

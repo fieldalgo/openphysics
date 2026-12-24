@@ -13,6 +13,8 @@
 되먹임되지 않습니다. Studio의
 [3D 모델](studio_3d.md#고체-역학열응력)은 이 종류의 모델을 만들어 실행하고, **File › Open**은 이 종류의 JSON 문서를 그 화면에서 엽니다.
 
+면 이름: `layers` 물체에서 `left`와 `right`는 x 최소와 최대의 옆면, `bottom`과 `top`은 y 최소와 최대의 옆면, `z0`와 `z1`은 z 최소와 최대의 끝면입니다([3D에서 layers 물체의 면 이름](geometry_document.md#3d에서-layers-물체의-면-이름)).
+
 ```json
 {
   "openphysics": "0.3",
@@ -82,6 +84,7 @@ via.z0 is inside".
 | `physics.<name>.heat_source_density` | 값 하나, 또는 메시한 영역에 대한 `{영역: 값}`; 없으면 열원 없음 |
 | `physics.<name>.supports` | 필수: `{경계: "fixed" \| "roller"}` |
 | `physics.<name>.element_order` | `1`(선형 사면체, 없을 때의 기본) 또는 `2`(10절점 사면체): [요소 차수](#요소-차수) |
+| `physics.<name>.accept` | `{"W-P1-LOCKING": "이유"}`: [지나치게 뻣뻣한 1차 요소](../galerkin/stress_recovery.md#문서에서)의 경고를 인정함. [작은 변형률 이론](mechanics_elasticity3d.md#작은-변형률-이론)의 `W-SMALL-STRAIN`도 같음 |
 | `mesh.element_size` | 필수, `thermal.steady3d`와 같음 |
 
 사용한 재료는 모두 네 상수를 줍니다. 빠지면 `E-PROPERTY-MISSING`입니다. 예: "copper gives no thermal expansion
@@ -485,7 +488,8 @@ XS4의 첫 실행 전에 열전달률 기준의 정규화 값을 바로잡았습
 
 ## 한계
 
-- P1(선형) 사면체는 굽힘에 뻣뻣하고 얇은 층에서 잠깁니다. TS5에서는 층마다 요소가 서너 개 있어도 띠 곡률이
+- P1(선형) 사면체는 굽힘에 뻣뻣하고 얇은 층에서 잠깁니다. 실행은 [응력에서 이를 알아보면](../galerkin/stress_recovery.md#문서에서)
+  `W-P1-LOCKING`을 냅니다. TS5에서는 층마다 요소가 서너 개 있어도 띠 곡률이
   3 % 어긋납니다. 굽힘이 지배하는 결과는 메시를 세분하거나 `element_order: 2`로 확인하십시오. `2`는 가장 성긴 메시에서 곡률을 1.23 %
   어긋납니다(TQ8). 메시보다 얇은 층은 `thermal.steady3d`처럼 모든 경로에서 `I-THIN-LAYER`로 알립니다.
 - 10절점 사면체는 곧은 변입니다. 곡면은 어느 차수에서든 메시의 다각형 면입니다.

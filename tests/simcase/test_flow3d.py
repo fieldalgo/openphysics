@@ -41,6 +41,7 @@ import galerkin.stokes3d
 from galerkin import QuadraticMesh3D
 from simcase import Document, DocumentError, run
 from simcase import flow3d
+from simcase.diagnostics import DiagnosticList
 
 MU = 1e-3            # Pa s
 RHO = 1000.0         # kg/m^3
@@ -318,7 +319,8 @@ CASES = {
     "two entries": (lambda d: d["physics"]["flow"]["prescribed_velocity"].update(z0=["0 m/s", "1 mm/s"]),
                     ("E-VALUE-FORM", f"{P}.prescribed_velocity.z0")),
     "element_order": (lambda d: d["physics"]["flow"].update(element_order=2), ("E-CONTRACT", f"{P}.element_order")),
-    "solver": (lambda d: d["physics"]["flow"].update(solver="gmres"), ("E-CONTRACT", f"{P}.solver")),
+    # the solver key (registration "iterative solvers for the 3D flow documents"): a value of another type's solver
+    "solver": (lambda d: d["physics"]["flow"].update(solver="cg"), ("E-DOMAIN", f"{P}.solver")),
     "initial_velocity": (lambda d: d["physics"]["flow"].update(initial_velocity=ZERO),
                          ("E-CONTRACT", f"{P}.initial_velocity")),
     "schur_complement": (lambda d: d["physics"]["flow"].update(schur_complement="lsc"),
@@ -378,3 +380,42 @@ def test_f6_save_writes_four_files_and_refuses_a_second(tmp_path):
         assert f["velocity"].shape == (len(r.mesh.nodes) + len(r.edges), 3)
     with pytest.raises(FileExistsError):
         r.save(tmp_path)
+
+
+# ----------------------------------------------------------------------------- cells across a passage (2026-12-23)
+
+def cells_across(doc):
+    return [d for d in solve(doc).summary()["diagnostics"] if d["code"] == "W-CELLS-ACROSS"]
+
+
+@pytest.mark.parametrize("kind", BOTH)
+def test_one_cell_across_the_duct_is_a_diagnostic_and_two_are_none(kind):
+    """The duct's pressure drop is 12.5 % too high with one cell across it, 1.6 % with two."""
+    doc = duct(kind)
+    doc["mesh"]["element_size"] = "1 mm"
+    [found] = cells_across(doc)
+    assert (found["path"], found["severity"]) == ("mesh.element_size", "warning")
+    assert "about 1.0 cells across (gap 0.001 m near" in found["message"]
+    doc["mesh"]["element_size"] = "0.5 mm"
+    assert cells_across(doc) == []
+
+
+def test_a_transient_document_reports_one_cell_across():
+    doc = shipped("transient_duct_startup3d")
+    doc["mesh"]["element_size"] = "1 mm"
+    doc["study"]["time"]["values"] = [0.0, 0.1, 0.2]
+    assert [d["path"] for d in cells_across(doc)] == ["mesh.element_size"]
+
+
+def test_a_second_run_of_a_document_replaces_its_cells_across_diagnostic():
+    """``result.doc`` carries the first run's diagnostics into the next one: coarse twice, then fine."""
+    doc = duct()
+    doc["mesh"]["element_size"] = "1 mm"
+    counted = lambda r: sum(d.code == "W-CELLS-ACROSS" for d in r.doc.diagnostics)     # noqa: E731
+    first = solve(doc)
+    second = run(first.doc, verbose=False)
+    assert (counted(first), counted(second)) == (1, 1)
+    second.doc.data["mesh"]["element_size"] = "0.5 mm"
+    fine = run(second.doc, verbose=False)
+    assert len(fine.mesh.tets) > len(second.mesh.tets) and counted(fine) == 0
+    assert type(fine.doc.diagnostics) is type(first.doc.diagnostics) is DiagnosticList

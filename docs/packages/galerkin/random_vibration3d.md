@@ -2,7 +2,7 @@
 
 [한국어](../../locales/ko/pages/packages/galerkin/random_vibration3d.md)
 
-Use `galerkin.random_vibration3d.solve_random_vibration_3d` when the supports of a solid are shaken by a random acceleration, as on a shaker table. You give a one-sided base-acceleration power spectral density (PSD). The function returns response PSDs of displacement, acceleration and stress at chosen points, RMS values over the band for the whole mesh, and the participation factors and effective masses of the modes.
+Use `galerkin.random_vibration3d.solve_random_vibration_3d` when the supports of a solid are shaken by a random acceleration, as on a shaker table. You give a one-sided base-acceleration power spectral density (PSD). The function returns response PSDs of displacement, acceleration and stress at chosen points, RMS values over the band for the whole mesh, and the participation factors and effective masses of the modes. The mesh is a `Mesh3D` (linear tetrahedra, which are too stiff in bending) or a straight-sided `QuadraticMesh3D` (ten-node tetrahedra, whose stresses are the volume means of each element).
 
 ```python
 import numpy as np
@@ -10,7 +10,7 @@ from galerkin.mesh3d import box_mesh
 from galerkin.random_vibration3d import solve_random_vibration_3d
 
 g = 9.80665
-mesh = box_mesh(.12, .018, .012, 32, 4, 4)
+mesh = box_mesh(.12, .018, .012, 32, 4, 4, diagonals="alternating")
 clamp = {(n, a): 0.0 for n in mesh.boundary["x0"] for a in range(3)}
 response = solve_random_vibration_3d(
     mesh, youngs_modulus=70e9, poisson_ratio=.33, mass_density=2700., prescribed_displacement=clamp,
@@ -78,7 +78,7 @@ Compare `effective_mass.sum()` with `all_mode_effective_mass` to see how much of
 
 R3 also reports, without a gate, what ten modes miss on a 3,072-tetrahedron cantilever below half the tenth frequency. The tip displacement PSD differs by 2.1 % from the full harmonic response, and the ten modes carry 90.4 % of the all-mode effective mass. The R4c and R5 meshes take about 7 s together, so that test is marked `slow`. The R5 solid sits 3.3 % below beam theory. The 3D first frequency is still above the beam value at that mesh, and the solid includes shear deformation.
 
-The [example](../../../examples/galerkin/cantilever_random_vibration_3d.py) shakes the 120 × 18 × 12 mm aluminium beam vertically with a 6.06 g RMS NAVMAT-type profile. It uses 3,072 tetrahedra, six modes and 2 % damping. The first mode at 788 Hz carries 60.5 % of the mass. The mean tip moves 14.7 µm RMS relative to the base, and the six modes carry 81 % of the all-mode effective mass.
+The [example](../../../examples/galerkin/cantilever_random_vibration_3d.py) shakes the 120 × 18 × 12 mm aluminium beam vertically with a 6.06 g RMS NAVMAT-type profile. It uses 3,072 tetrahedra, six modes and 2 % damping. The first mode at 752 Hz carries 61.1 % of the mass. The mean tip moves 16.2 µm RMS relative to the base, and the six modes carry 81 % of the all-mode effective mass.
 
 ## Limitations
 

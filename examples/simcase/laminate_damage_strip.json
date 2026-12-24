@@ -95,7 +95,10 @@
         "W-LAMINATE-DAMAGE-EXPERIMENTAL": "an example of the document, not a strength for design",
         "W-ULTIMATE-LOAD-MESH": "a small strip that shows how a ply splits, not a force to use",
         "W-CRACK-MESH-LINES": "the strip is pulled across its fibres, where a crack that crosses the mesh lines costs what it should",
-        "W-LAMINATE-ENGINE": "the engine's own note that the method is experimental"
+        "W-LAMINATE-ENGINE": {
+          "CrackBandExperimentalWarning": "the engine's own note that the method is experimental",
+          "with fewer than 28 teeth": "accepted with W-TOOTH-COUNT"
+        }
       }
     }
   },

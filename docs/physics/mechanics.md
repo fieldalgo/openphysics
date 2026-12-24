@@ -12,6 +12,10 @@ Choose plane stress or plane strain and define displacement constraints and load
 - [3D loads and displacement constraints](../packages/galerkin/elasticity3d.md)
 - [Natural frequencies and mode shapes of a supported solid](../packages/galerkin/structural_modes3d.md)
 - [Modes of an assembly of reduced parts (Craig–Bampton)](../packages/galerkin/substructuring3d.md)
+- [Cyclic symmetry: a wheel from one sector](../packages/galerkin/cyclic_symmetry3d.md)
+- [Submodelling: a fine piece of a coarse model](../packages/galerkin/submodel3d.md)
+- [State-space models of vibrating parts, and joining them](../packages/galerkin/structural_state_space3d.md)
+- [State-space models from documents (`mechanics.state_space3d`)](../packages/simcase/state_space3d.md)
 - [Natural frequencies of a solid under static load](../packages/galerkin/prestressed_modes3d.md)
 - [Modes, Campbell diagram and critical speeds of a spinning solid](../packages/galerkin/rotating_modes3d.md)
 - [Displacement and stress under harmonic loading](../packages/galerkin/structural_harmonic3d.md)
@@ -102,6 +106,8 @@ Mechanics is linear and small-strain; heat-to-mechanics is one-way, with no mech
 - [Experimental: a laminate pulled until it breaks (`mechanics.laminate_damage2d`)](../packages/simcase/mechanics_laminate_damage2d.md)
 - [3D frames (`mechanics.frame3d`, `mechanics.frame_modes3d`, `mechanics.frame_buckling3d`)](../packages/simcase/frame3d.md):
   frames of named nodes and members, written as JSON: statics, natural frequencies and linear buckling
+- [Large-displacement 3D frames (`mechanics.frame_large_displacement3d`)](../packages/simcase/frame_large_displacement3d.md):
+  the static path of the same frames under large displacements and rotations, by load control or arc length; limit points, bifurcations and stopped paths
 
 ## Python contracts and formulations
 

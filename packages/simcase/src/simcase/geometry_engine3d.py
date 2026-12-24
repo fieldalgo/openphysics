@@ -1623,9 +1623,33 @@ def _is_selection(expr) -> bool:
     return isinstance(key, str)
 
 
+#: ``mesh.cylinder_rings``: meshloom's rings rotated by half a step (strictly Delaunay), or all at the same
+#: directions so that every side triangle is parallel to the axis (``aligned_rings``; worse tetrahedra near
+#: the side). Never chosen for the document: only what it writes.
+CYLINDER_RINGS = ("staggered", "aligned")
+
+
+def sliver_warnings(raw: dict, opts_or_rings) -> list:
+    """``W-MESH-SLIVERS`` when cylinder sides were sampled with aligned rings and meshloom left tetrahedra
+    whose smallest dihedral angle is below its 15 degree sliver bound (its ``slivers_left``). With the default
+    rings nothing is reported: meshloom's count is the mesh report there."""
+    from physmat.units import Diagnostic
+    rings = opts_or_rings.get("cylinder_rings") if isinstance(opts_or_rings, dict) else opts_or_rings
+    n = int((raw.get("stats") or {}).get("slivers_left", 0))
+    if rings != "aligned" or n <= 0:
+        return []
+    total = len(raw["tetrahedra"])
+    return [Diagnostic("W-MESH-SLIVERS", "mesh.cylinder_rings",
+                       f"{n} of {total} tetrahedra have a smallest dihedral angle below 15 degrees (meshloom's count "
+                       "of the slivers it could not remove). Cylinder sides sampled with aligned rings "
+                       "(mesh.cylinder_rings) leave them, and the solution near them is less accurate. Another "
+                       "mesh.element_size may avoid them; use the default rings when nothing translates along a "
+                       "cylinder's axis")]
+
+
 def _mesh_options(document: dict, comp: Component) -> dict:
-    """``mesh.element_size``, ``mesh.element_count_limit`` and ``mesh.controls`` of a format 0.3
-    document, lengths in pm."""
+    """``mesh.element_size``, ``mesh.element_count_limit``, ``mesh.controls`` and ``mesh.cylinder_rings``
+    of a format 0.3 document, lengths in pm."""
     mesh = document.get("mesh") or {}
     if not isinstance(mesh, dict):
         raise GeometryError("mesh: expected an object", path="mesh", code="E-VALUE-FORM")
@@ -1639,6 +1663,13 @@ def _mesh_options(document: dict, comp: Component) -> dict:
     if isinstance(limit, bool) or not isinstance(limit, int) or limit <= 0:
         raise GeometryError("mesh.element_count_limit: a positive integer", path="mesh.element_count_limit",
                             code="E-VALUE-FORM")
+    rings = mesh.get("cylinder_rings", "staggered")
+    if rings not in CYLINDER_RINGS:
+        raise GeometryError(f"mesh.cylinder_rings: one of {', '.join(map(repr, CYLINDER_RINGS))}, got {written(rings)}",
+                            path="mesh.cylinder_rings", code="E-VALUE-FORM")
+    if rings == "aligned" and not any(f.type == "cylinder" for f in comp.features):
+        raise GeometryError(f'mesh.cylinder_rings: "aligned" lays out the rings of cylinder sides, and component '
+                            f"{comp.name!r} has no cylinder", path="mesh.cylinder_rings", code="E-CONTRACT")
     controls, gradings = [], []
     raw = mesh.get("controls") or []
     if not isinstance(raw, list):
@@ -1681,7 +1712,8 @@ def _mesh_options(document: dict, comp: Component) -> dict:
         if control <= 0:                            # a size of at most half a picometre has the count 0
             raise GeometryError(f"{where}.element_size: must be positive", path=f"{where}.element_size", code="E-DOMAIN")
         controls.append({"select": entry["select"], "size": control, "path": where})
-    return {"size": size, "element_count_limit": limit, "controls": controls, "gradings": gradings}
+    return {"size": size, "element_count_limit": limit, "controls": controls, "gradings": gradings,
+            "cylinder_rings": rings}
 
 
 def region_sizes(cx: Complex3D, comp: Component, opts: dict) -> tuple[dict, dict]:

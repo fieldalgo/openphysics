@@ -14,7 +14,8 @@
 
 골조에는 격자를 만드는 영역이 없습니다. 기하는 이름 붙은 절점·단면·부재로 된 `geometry.frame` 블록입니다. 다른
 기하 형태(직사각형, 영역, 버전 1 구성요소, 기계 블록)는 이 유형이 읽지 않고, 다른 유형은 골조 블록을 거부합니다
-(`geometry.frame`에서 `E-CONTRACT`). Studio의 **3D 골조** 화면이 이 유형을 열고 고치고 실행합니다
+(`geometry.frame`에서 `E-CONTRACT`). 같은 블록을 읽는 [대변위 골조](frame_large_displacement3d.md)
+(`mechanics.frame_large_displacement3d`)는 예외입니다. Studio의 **3D 골조** 화면이 이 유형을 열고 고치고 실행합니다
 ([작업 공간의 3D 골조](workspace.md#3d-골조)). `simcase.run`과 명령줄은 화면 없이 실행합니다.
 
 ```json
@@ -82,7 +83,7 @@ portal.summary()["end_forces"]["left"]["end"]
 |---|---|
 | `version` | 1 |
 | `length_unit` | 절점 좌표의 단위(모든 기하 블록과 같음) |
-| `nodes` | `{이름: [x, y, z]}`, `length_unit`의 맨 숫자. 둘 이상이어야 하고, 두 절점이 한 위치에 있으면 안 되며, 모두 어떤 부재가 써야 합니다. 이름에 `#`은 쓸 수 없습니다 |
+| `nodes` | `{이름: [x, y, z]}`, `length_unit`의 맨 숫자. 둘 이상이어야 하고, 두 절점이 한 위치에 있으면 안 되며, 모두 어떤 부재가 써야 합니다. 이름에 `#`은 쓸 수 없습니다. 숫자는 피코미터 격자에 저장합니다. 1e-3 pm 이상 옮겨진 숫자가 있으면 골조 문서는 `W-PM-ROUNDING`을 하나 내며, 그 수와 가장 큰 이동을 그 경로에서 말합니다(숫자마다 하나씩 내던 경고는 다른 경고를 묻었습니다) |
 | `sections` | `{이름: {"shape": ..., ...}}`, 아래 참고 |
 | `members` | `{이름: {...}}`, 아래 참고 |
 | `subdivision_count` | 부재마다 이만큼 같은 길이의 galerkin 부재로 나눕니다(없으면 1). 결과가 이 값에 따라 수렴하므로 고유진동·좌굴에서는 꼭 줘야 합니다 |
@@ -133,6 +134,7 @@ physmat이 상수로 주는 E, ν, 밀도, 열팽창을 씁니다.
 | 키 | 유형 | 뜻 |
 |---|---|---|
 | `held` | 모두 | `{절점: ["clamped"] 또는 ["pinned"] 또는 성분 목록}`, 0으로 잡음 |
+| `accept` | 모두 | `{"W-SMALL-STRAIN": "이유"}`: [작은 변형률 이론](mechanics_elasticity3d.md#작은-변형률-이론)의 경고를 인정함. `mechanics.frame3d`가 낼 수 있음. Euler 하중을 넘은 부재는 거의 돌지 않아 경고가 없습니다. `mechanics.frame_buckling3d`를 쓰십시오 |
 | `springs` | 모두 | `{절점: {"uz": "5 kN/mm", "ry": "2 kN m"}}`: 전역 축의 탄성 지지(병진 N/m, 회전 rad당 N m). 잡거나 지정한 성분에는 거부 |
 | `prescribed` | 정적, 좌굴 | `{절점: {"uz": "2 mm", "ry": "0.01 rad"}}` |
 | `nodal_loads` | 정적, 좌굴 | 전역 축의 `[{"node": n, "force": [..], "moment": [..]}]`, 절점마다 한 항목 |

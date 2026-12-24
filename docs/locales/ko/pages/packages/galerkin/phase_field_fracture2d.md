@@ -92,7 +92,7 @@ H = max ψ⁺로 d를 구동)은 제공하지 않습니다. 그것은 E의 최�
   1보다 큰 `damage_tolerance`, 1보다 작은 반복 한도, 어느 삼각형에도 없는 절점, 강체 운동이 자유로운 몸체의 부분
   (`prescribed_displacement`가 병진이나 회전을 잡지 않음), 그리고 **l에 비해 너무 거친 메시**: 가장 긴 변이
   l/2(`RESOLUTION_LIMIT`) 이하인 삼각형이 없을 때.
-- l이 몸체 크기의 10배를 넘으면 `UserWarning`(`LENGTH_SCALE_WARNING`): mm와 m를 바꾼 단위 실수 같은 경우입니다. 길이
+- l이 몸체 크기의 10배를 넘으면 `PhaseFieldLengthScaleWarning`(`UserWarning`의 하위 클래스, `LENGTH_SCALE_WARNING`): mm와 m를 바꾼 단위 실수 같은 경우입니다. 길이
   척도의 절반인 균일 막대는 맞는 몸체입니다.
 - `PhaseFieldResolutionWarning`: 절점에 d ≥ 0.5가 있는 삼각형이 l/2보다 긴 단계 뒤에 냅니다. 그곳의 띠가 분해되지
   않았다는 뜻입니다.

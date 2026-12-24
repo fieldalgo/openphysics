@@ -11,6 +11,8 @@
 [`mechanics.plasticity3d`](mechanics_plasticity3d.md)와 형상, 지지, `prescribed_displacement`를 함께 씁니다. Studio의
 [3D 모델](studio_3d.md#접촉-소성-대변형)은 이 종류의 모델을 만들어 실행하고, **File › Open**은 이 종류의 JSON 문서를 그 화면에서 엽니다.
 
+면 이름: `layers` 물체에서 `left`와 `right`는 x 최소와 최대의 옆면, `bottom`과 `top`은 y 최소와 최대의 옆면, `z0`와 `z1`은 z 최소와 최대의 끝면입니다([3D에서 layers 물체의 면 이름](geometry_document.md#3d에서-layers-물체의-면-이름)).
+
 ```json
 {
   "openphysics": "0.3",
@@ -95,6 +97,11 @@ result.summary()["contact"]["ball"]                   # 힘, 면적, 가장 큰 
 풀이의 거부: galerkin의 `ContactConvergenceError`(능동 집합이 50번 안에 자리 잡지 않거나 앞 집합으로 돌아옴) →
 `physics.<name>.contact`에서 `E-DOMAIN`; 그 `ValueError`(주 면 투영이 종속 면에서 겹침 등) → 거기서 `E-CONTRACT`;
 유한하지 않은 결과 → `E-DOMAIN`.
+
+**메시가 놓친 접촉.** 하중이 두 면을 종속 절점 사이에서 서로 눌러 넣는데 짝의 접촉력이 0이면 실행을 거부합니다:
+`physics.<name>.contact.<pair>`에서 겹침을 적은 `E-DOMAIN`. 그 밖에 힘 없이 겹치거나 접촉을 일부만 찾거나 두 면이 마주 보지 않으면 같은 자리에 경고 **`W-CONTACT-MISSED`**를, 접촉 영역의 폭이 종속 절점 세 개보다 좁으면 **`W-CONTACT-COARSE`**를 냅니다. 두 접촉 경계의
+요소 크기를 함께 줄이십시오([한계](../galerkin/contact3d.md#한계)). `physics.<name>.accept`에 코드와 이유를 적지 않으면
+`simcase run --strict`는 둘 다 종료 코드 3으로 끝냅니다.
 
 ## Coulomb 마찰
 

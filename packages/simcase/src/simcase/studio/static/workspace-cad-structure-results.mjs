@@ -223,7 +223,64 @@ const rangeText=(lo,hi,unit)=>unit==='Pa'?`${stressText(lo.value)} — ${stressT
  * Mount the results of one structural record in `host`. state keeps, per record run ID, the map shown
  * and the deformation scale the user gave (state.map, state.scale). word(en, ko) gives the page's language.
  */
-export function mountStructureResults(host,record,state,{word,render=()=>{},title='',stale=null,onFaces=null}){
+/**
+ * The bodies a run of a study that lists its bodies solved, and the structural conditions that took no part (version
+ * 16 sections 18.4 and 18.5: the embedded study's `bodies`, `values.unused_conditions`), {en, ko}, or null for a study
+ * that solves every body.
+ */
+export function studyBodiesResultText(record){
+ const study=(record?.document?.studies??[]).find(x=>x.id===record?.study);
+ if(!Array.isArray(study?.bodies))return null;
+ const v=record.values?.structure??record.values,unused=Array.isArray(v?.unused_conditions)?v.unused_conditions:[];
+ const list=study.bodies.join(', ');
+ const en=`Solved on the bodies the study lists: ${list}; the mesh and the heat are the whole model's.`+
+  (unused.length?` Structural conditions on bodies it leaves out took no part: ${unused.join(', ')}.`:'');
+ const ko=`스터디가 나열한 바디에서 풀었습니다: ${list}. 메시와 열은 모델 전체의 것입니다.`+
+  (unused.length?` 빼낸 바디에 있는 구조 조건은 쓰이지 않았습니다: ${unused.join(', ')}.`:'');
+ return {en,ko};
+}
+/**
+ * The loads of a study that lists its bodies which act on a face a left-out body covers (version 16 section 18.2):
+ * there the left-out body neither holds nor pushes, so the load acts on all of the face, the part that body covers
+ * included, except a part another listed body covers (a contact between solved bodies, which takes no load).
+ * [{load, en, ko}], one per load (pressure or force) the run used, in the record's order; empty without a list or
+ * without the model's contact pairs. contacts: the `contacts` of the model's reply, given only while the record's
+ * geometry is the current model's (version 6 section 8: each pair of touching faces in `faces`).
+ */
+export function coveredLoadTexts(record,contacts){
+ const study=(record?.document?.studies??[]).find(x=>x.id===record?.study);
+ if(!Array.isArray(study?.bodies)||!Array.isArray(contacts))return [];
+ const listed=new Set(study.bodies),v=structureValues(record),used=Object.keys(v?.loads_n??{});
+ const bodyOf=ref=>String(ref).replace(/^\?/,'').split('/')[0];
+ const coverOf=face=>{
+  const out={left:[],listed:[]};
+  for(const c of contacts)for(const pair of c?.faces??[]){
+   const k=pair.indexOf(face);if(k<0)continue;
+   const other=bodyOf(pair[1-k]);if(other===bodyOf(face))continue;
+   const to=listed.has(other)?out.listed:out.left;if(!to.includes(other))to.push(other);
+  }
+  return out;
+ };
+ const en=(a,b)=>a,ko=(a,b)=>b;
+ const label=(f,w)=>{const l=cadFaceLabel(f,w,record.document);return l===f?f:`${bodyOf(f)} · ${l}`;};
+ const names=(list,and)=>list.length<2?list.join(''):`${list.slice(0,-1).join(', ')}${and}${list.at(-1)}`;
+ const rows=[];
+ for(const id of used){
+  const c=conditionOf(record,id);if(!c||!['pressure','force'].includes(c.kind))continue;
+  const parts=(c.faces??[]).filter(f=>listed.has(bodyOf(f))).map(f=>({face:f,...coverOf(f)})).filter(p=>p.left.length);
+  if(!parts.length)continue;
+  const clauseEn=p=>{const cover=p.left.length>1?`including the parts ${names(p.left,' and ')} cover`:`including the part ${p.left[0]} covers`;
+   return p.listed.length?`face ${label(p.face,en)} except ${p.listed.length>1?`the parts ${names(p.listed,' and ')} cover`:`the part ${p.listed[0]} covers`} (a contact between solved bodies, which takes no load), ${cover}`
+    :`all of face ${label(p.face,en)}, ${cover}`;};
+  const clauseKo=p=>{const cover=`빼낸 바디 ${names(p.left,', ')}이(가) 덮은 부분도 포함합니다`;
+   return p.listed.length?`면 ${label(p.face,ko)}에서 함께 푼 바디 ${names(p.listed,', ')}이(가) 덮은 부분(하중을 받지 않는 푼 바디 사이의 접촉)을 뺀 나머지에 작용하며, ${cover}.`
+    :`면 ${label(p.face,ko)} 전체에 작용하며, ${cover}.`;};
+  rows.push({load:id,en:`Load ${id} acts on ${parts.map(clauseEn).join('; and on ')}: a body the study leaves out neither holds nor pushes.`,
+   ko:`하중 ${id}은(는) ${parts.map(clauseKo).join(' ')} 스터디가 빼낸 바디는 붙잡지도 밀지도 않습니다.`});
+ }
+ return rows;
+}
+export function mountStructureResults(host,record,state,{word,render=()=>{},title='',stale=null,onFaces=null,contacts=null}){
  const el=(tag,props={},...children)=>{const n=document.createElement(tag);for(const [k,v] of Object.entries(props)){if(k==='dataset')Object.assign(n.dataset,v);else if(k in n)n[k]=v;else n.setAttribute(k,v);}n.append(...children);return n;};
  const table=(caption,head,rows)=>{const t=el('table',{},el('caption',{},caption));t.append(el('tr',{},...head.map(h=>el('th',{},h))));
   for(const r of rows)t.append(el('tr',{},...r.map(c=>el('td',{translate:false},c))));return t;};
@@ -259,6 +316,11 @@ export function mountStructureResults(host,record,state,{word,render=()=>{},titl
  if(solver){const p=el('p',{className:'cad-structure-solver'});cadText(p,solver);box.append(p);}
  const load=loadTimeText(record);
  if(load){const p=el('p',{className:'cad-structure-load'});cadText(p,load);box.append(p);}
+ // version 16 section 18: the bodies a study that lists them solved, and the conditions that took no part
+ const listed=studyBodiesResultText(record);
+ if(listed){const p=el('p',{className:'cad-structure-bodies'});cadText(p,listed);box.append(p);}
+ // section 18.2: a load on a face a left-out body covers acts on that part too, while the record's model is current
+ for(const t of coveredLoadTexts(record,contacts)){const p=el('p',{className:'cad-structure-covered',dataset:{load:t.load}});cadText(p,t);box.append(p);}
  const {reactions,loads}=forceRows(record);
  box.append(table(word('Reactions at the supports (the force each support exerts on the solid)','지지 반력(지지 조건이 입체에 주는 힘)'),
   [word('Support','지지'),word('Kind','종류'),word('Force','힘')],reactions.map(r=>[r.condition,kindWord(r.kind),forceText(r.n)])));

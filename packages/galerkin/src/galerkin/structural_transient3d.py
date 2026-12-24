@@ -1,6 +1,8 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
-"""Average-acceleration Newmark dynamics of linear elastic P1 tetrahedra."""
+"""Average-acceleration Newmark dynamics of linear elastic solids on linear or ten-node tetrahedra."""
+import math
+import warnings
 from collections import OrderedDict
 from collections.abc import Mapping
 from dataclasses import dataclass, field
@@ -11,15 +13,67 @@ from scipy import sparse
 from scipy.sparse.linalg import splu
 
 from . import _elasticity3d
+from ._dynamic_stiffness import SYMMETRIC_ORDERING
 from ._public import ResultSurface, refuse_text
 from ._rigid_motion3d import RigidCoordinates
+from ._solid_operators3d import QUADRATIC_BODY_SHARES, QUADRATIC_FACE_SHARES, SolidOperators, accepts
 from ._solid_section3d import measure_section
 from ._solid_section_field3d import snapshot_geometry
 from .elasticity3d import SectionResultant3D
-from ._tetra_materials import region_property
 from .core.checks import optional_nonnegative_scalar, real_array, sample_indices as _sample_indices
 
-__all__ = ["StructuralTransient3DResult", "solve_structural_transient_3d"]
+__all__ = ["FewStepsWarning", "StructuralTransient3DResult", "solve_structural_transient_3d"]
+
+#: fewer time steps than this per period of the motion are reported: its period then comes out 3.2 % long or more
+STEPS_PER_PERIOD = 10
+
+
+class FewStepsWarning(UserWarning):
+    """The motion solved has fewer than 10 time steps per period: the method lengthens the period, by 3.2 % at 10 steps and
+    12 % at 5, and the times saved can miss the peaks. Given by solve_structural_transient_3d; the result does not change.
+    ``steps_per_period`` is the number of steps per period."""
+
+    def __init__(self, steps_per_period):
+        super().__init__(f"the motion has only {steps_per_period:.2g} time steps per period: its period comes out about "
+                         f"{100*_lengthening(steps_per_period):.2g} % too long, and the times can miss its peaks; use at least 20 steps "
+                         "per period")
+        self.steps_per_period = steps_per_period
+
+
+def _lengthening(steps):
+    """How much longer average acceleration makes a period, as a fraction."""
+    half = math.pi/steps
+    return half/math.atan(half) - 1
+
+
+class _Pace:
+    """The steps per period of a motion, from its own displacement u and velocity v: the method keeps their amplitudes in the
+    exact ratio omega at any step. Sums over the steps, with the mass matrix and without a body's rigid motion."""
+
+    def __init__(self, mass, elastic):
+        self.mass, self.elastic = mass, elastic
+        self.weight = self.moving = self.square = 0.0
+        self.mean = np.zeros(len(elastic))
+        self.last = None
+
+    def add(self, dt, u, v):
+        u, v = u*self.elastic, v*self.elastic
+        speed = float(v @ (self.mass @ v))
+        if self.last is not None:
+            self.moving += dt**3*(self.last + speed)/2
+            self.mean += dt*u
+            self.square += dt*float(u @ (self.mass @ u))
+            self.weight += dt
+        self.last = speed
+
+    def steps(self):
+        """None without a motion."""
+        if not self.weight:
+            return None
+        spread = self.square - float(self.mean @ (self.mass @ self.mean))/self.weight
+        if not (self.moving > 0 and spread > 0):
+            return None
+        return 2*math.pi*math.sqrt(spread/self.moving)
 
 
 @dataclass(frozen=True, eq=False)
@@ -50,10 +104,11 @@ class StructuralTransient3DResult(ResultSurface):
         """Integrate the elastic stress at a saved input time index on an oriented plane.
 
         Position and moment origin are in metres. The returned tractions are from
-        the physical elastic Cauchy stress of this P1 solid.
+        the physical elastic Cauchy stress of a solid on linear tetrahedra. On ten-node
+        tetrahedra only the element means are kept, so it is refused.
         """
         if self._section_mesh is None:
-            raise ValueError("section_resultant requires a solved three-dimensional solid")
+            raise ValueError("section_resultant requires a solved three-dimensional solid on linear tetrahedra")
         if isinstance(sample_index, (bool, np.bool_)) or not isinstance(sample_index, (int, np.integer)):
             raise ValueError("sample_index must be an integer from the saved time indices")
         try:
@@ -73,19 +128,22 @@ class _Loads:
     def __init__(self, mesh, volumes, steps, body, traction):
         self.constant = np.zeros((mesh.num_nodes, 3))
         self.varying = []
+        quadratic = mesh.tets.shape[1] == 10
         if body is not None:
-            self._add(mesh.tets, volumes, steps, body, "body_force_density")
+            self._add(mesh.tets, volumes, steps, body, "body_force_density", QUADRATIC_BODY_SHARES if quadratic else None)
         if traction is not None:
             if not isinstance(traction, Mapping):
                 raise ValueError("traction must map exterior face tags to Cartesian loads")
             for tag, value in traction.items():
                 faces, areas = _elasticity3d.traction_geometry(mesh, tag)
-                self._add(faces, areas, steps, value, f"traction[{tag!r}]")
+                self._add(faces, areas, steps, value, f"traction[{tag!r}]", QUADRATIC_FACE_SHARES if quadratic else None)
 
-    def _add(self, cells, measure, steps, value, name):
+    def _add(self, cells, measure, steps, value, name, shares):
+        """A constant load on the cells: an equal share for each node, or ``shares`` of the local nodes."""
         nodes, inverse = np.unique(cells, return_inverse=True)
         size = cells.shape[1]
-        weights = np.bincount(inverse.ravel(), weights=np.repeat(measure / size, size))[:, None]
+        local = np.repeat(measure / size, size) if shares is None else np.outer(measure, shares).ravel()
+        weights = np.bincount(inverse.ravel(), weights=local)[:, None]
         if not callable(value):
             value = real_array(value, name)
             if value.shape == (3,):
@@ -112,14 +170,14 @@ class _Loads:
         return force.ravel()
 
 
-def _factor(matrix):
+def _factor(matrix, ordering):
     diagonal = matrix.diagonal()
     if not np.all(np.isfinite(matrix.data)) or not np.all(diagonal > 0.):
         raise ValueError("structural time integration needs finite operators with positive diagonal")
     scale = 1. / np.sqrt(diagonal)
     scaling = sparse.diags(scale)
     try:
-        lu = splu((scaling @ matrix @ scaling).tocsc())
+        lu = splu((scaling @ matrix @ scaling).tocsc(), **ordering)
     except RuntimeError as exc:
         raise ValueError("structural time integration operator is numerically singular") from exc
 
@@ -160,19 +218,20 @@ def _uniform_interval(times, intervals):
 class _Dynamics:
     def __init__(self, mesh, young, poisson, density, prescribed, alpha, beta, nominal):
         self.mesh = mesh
-        self.gradients, self.volumes = _elasticity3d.element_geometry(mesh)
-        young, poisson, self.shear, self.lame = _elasticity3d.elastic_moduli(mesh, young, poisson)
-        self.bulk = young / (3 * (1 - 2 * poisson))
-        density = region_property(mesh, density, "mass_density", positive=True)
+        accepts(mesh, "the transient response")
+        self.solid = solid = SolidOperators(mesh, young, poisson, density)
+        self.gradients, self.volumes, self.shear, self.lame = solid.gradients, solid.volumes, solid.shear, solid.lame
+        self.bulk = solid.young / (3 * (1 - 2 * solid.poisson))
+        self.ordering = SYMMETRIC_ORDERING if solid.quadratic else {}
         self.fixed, self.free = _elasticity3d.supported_dofs(mesh, prescribed, allow_rigid_modes=True)
-        self.k = _elasticity3d.stiffness_matrix(mesh, self.gradients, self.volumes, self.shear, self.lame)[:, self.free]
-        self.m = _elasticity3d.mass_matrix(mesh, density)[:, self.free]
+        self.k, self.m = solid.stiffness[:, self.free], solid.mass[:, self.free]
+        solid.stiffness = solid.mass = None
         self.nodal_mass = self.m
         self.coordinates = RigidCoordinates(mesh, self.free)
         self.kf, self.mf = self.k[self.free], self.m[self.free]
         # Endpoint equilibrium already supplies physical nodal forces. Its
         # mass solve is best conditioned in the original nodal coordinates.
-        self.mass_solve = _factor(self.mf) if self.free.size else None
+        self.mass_solve = _factor(self.mf, self.ordering) if self.free.size else None
         transform = self.coordinates.transform
         if transform is not None:
             # Prescribed displacements are zero. Test physical mass forces on
@@ -213,7 +272,7 @@ class _Dynamics:
         small = q * self.alpha <= unit and np.all(kw * self.kf.diagonal() <= unit * self.mf.diagonal())
         if len(self.factors) == 2:
             self.factors.popitem(last=False)
-        entry = _factor(mw * self.mf + kw * self.kf), mw, kw, small
+        entry = _factor(mw * self.mf + kw * self.kf, self.ordering), mw, kw, small
         self.factors[dt] = entry
         return entry
 
@@ -238,6 +297,9 @@ class _Dynamics:
             # matrix perturbation is O(1e-10) or less on this path.
             correction = (reference_m - mw) * (self.mf @ solution) + (reference_k - kw) * (self.kf @ solution)
             solution += solve(correction)
+        if self.solid.quadratic:
+            # One correction with the residual: the energy balance is the work of that residual, summed over the steps.
+            solution += solve(rhs - mw * (self.mf @ solution) - kw * (self.kf @ solution))
         inertia = mw * (self.mf @ solution)
         elastic = kw * (self.kf @ solution)
         scale = np.max(np.abs(inertia) + np.abs(elastic) + np.abs(rhs))
@@ -258,6 +320,9 @@ class _Dynamics:
         return vector.reshape(-1, 3)
 
     def elasticity(self, x, *, stress=False):
+        if self.solid.quadratic:
+            energy, sigma = self.solid.energy_and_stress(self.nodal(x, elastic=True))
+            return (energy, sigma) if stress else energy
         values = self.nodal(x, elastic=True)[self.mesh.tets]
         differences = values[:, 1:] - values[:, :1]
         gradient = np.einsum("tai,taj->tij", differences, self.gradients[:, 1:])
@@ -294,7 +359,10 @@ def solve_structural_transient_3d(
     initial_velocity=None, body_force_density=None, traction=None, mass_proportional_damping_coefficient=None,
     stiffness_proportional_damping_coefficient=None, sample_indices=None,
 ):
-    """Integrate M a + C v + K u = f with average-acceleration Newmark on P1 tetrahedra.
+    """Integrate M a + C v + K u = f with average-acceleration Newmark.
+
+    ``mesh`` is a Mesh3D (linear tetrahedra, which lock in bending) or a straight-sided
+    QuadraticMesh3D, whose stress is the volume mean in each element, in metres.
 
     Supply finite, strictly increasing times in s. At each endpoint a body load
     in N/m³ and each exterior tag's traction in Pa can be a constant (3,) vector,
@@ -345,6 +413,8 @@ def solve_structural_transient_3d(
     if not np.isfinite(initial_energy):
         raise ValueError("initial structural energy exceeds floating-point range")
     previous_force = None
+    pace = _Pace(system.mf, system.coordinates.elastic)
+    pace.add(0.0, u, v)
     for i, t in enumerate(times):
         force = loads.at(i, t)
         free_force = system.coordinates.load(force[system.free])
@@ -361,6 +431,7 @@ def solve_structural_transient_3d(
             updated = total + increments
             compensation = (updated - total) - increments
             total = updated
+            pace.add(dt, u, v)
             if not all(np.all(np.isfinite(x)) for x in (u, v, total, absolute_work)):
                 raise ValueError(f"transient structural solution exceeds floating-point range at {t:g} s")
         previous_force = free_force
@@ -382,6 +453,11 @@ def solve_structural_transient_3d(
             outputs["kinetic_energy"][row], outputs["strain_energy"][row] = kinetic, energy
             outputs["dissipated_energy"][row], outputs["external_work"][row] = total
     outputs["time"] = times[list(indices)]
+    steps = pace.steps()
+    if steps is not None and steps < STEPS_PER_PERIOD:
+        warnings.warn(FewStepsWarning(steps), stacklevel=2)
     for array in outputs.values():
         array.flags.writeable = False
-    return StructuralTransient3DResult(sample_indices=indices, _section_mesh=snapshot_geometry(mesh), **outputs)
+    return StructuralTransient3DResult(sample_indices=indices,
+                                        _section_mesh=None if system.solid.quadratic else snapshot_geometry(mesh),
+                                        **outputs)

@@ -397,6 +397,43 @@ pub fn sphere_patch(
     (!out.is_empty()).then_some(out)
 }
 
+/// The triangles of a planar polygon with holes: `loops` (outer loop and holes, each a ring of vertices with their
+/// plane coordinates) joined by a constrained Delaunay triangulation of their vertices alone, the triangles inside
+/// the loops kept. No point is added. Their sense is the caller's to set. `None` where the loops cross each other or
+/// meet a vertex twice in the plane.
+pub fn polygon_triangles(loops: &[Vec<(u32, (f64, f64))>]) -> Option<Vec<[u32; 3]>> {
+    let mut cdt: ConstrainedDelaunayTriangulation<Point2<f64>> = ConstrainedDelaunayTriangulation::new();
+    let mut vertex_of: HashMap<usize, u32> = HashMap::new();
+    let mut polys: Vec<Vec<(f64, f64)>> = Vec::new();
+    for l in loops {
+        let mut handles = Vec::new();
+        for &(v, (x, y)) in l {
+            let h = cdt.insert(Point2::new(level(x), level(y))).ok()?;
+            if *vertex_of.entry(h.index()).or_insert(v) != v {
+                return None;
+            }
+            handles.push(h);
+        }
+        for k in 0..handles.len() {
+            let (a, b) = (handles[k], handles[(k + 1) % handles.len()]);
+            if a == b || !cdt.can_add_constraint(a, b) {
+                return None;
+            }
+            cdt.add_constraint(a, b);
+        }
+        polys.push(l.iter().map(|&(_, xy)| xy).collect());
+    }
+    let mut out = Vec::new();
+    for face in cdt.inner_faces() {
+        let [a, b, c] = face.vertices();
+        let (pa, pb, pc) = (a.position(), b.position(), c.position());
+        if inside(&polys, (pa.x + pb.x + pc.x) / 3., (pa.y + pb.y + pc.y) / 3.) {
+            out.push([vertex_of[&a.fix().index()], vertex_of[&b.fix().index()], vertex_of[&c.fix().index()]]);
+        }
+    }
+    (!out.is_empty()).then_some(out)
+}
+
 /// Even-odd test of `(x, y)` against polygons.
 fn inside(polys: &[Vec<(f64, f64)>], x: f64, y: f64) -> bool {
     let mut inside = false;
@@ -1650,6 +1687,26 @@ mod tests {
     use super::level;
     use solidcraft_kernel as kernel;
     use spade::{ConstrainedDelaunayTriangulation, Point2, Triangulation};
+
+    #[test]
+    fn a_planar_polygon_with_a_hole_is_joined_by_its_own_vertices() {
+        use super::polygon_triangles;
+        // a 10 x 6 rectangle (vertices 0..4) round a 2 x 2 hole (vertices 4..8)
+        let outer = vec![(0, (0., 0.)), (1, (10., 0.)), (2, (10., 6.)), (3, (0., 6.))];
+        let hole = vec![(4, (4., 2.)), (5, (4., 4.)), (6, (6., 4.)), (7, (6., 2.))];
+        let at = |v: u32| -> (f64, f64) { [(0., 0.), (10., 0.), (10., 6.), (0., 6.), (4., 2.), (4., 4.), (6., 4.), (6., 2.)][v as usize] };
+        let tris = polygon_triangles(&[outer.clone(), hole]).expect("joined");
+        let area: f64 = tris.iter().map(|t| {
+            let [a, b, c] = t.map(at);
+            ((b.0 - a.0) * (c.1 - a.1) - (b.1 - a.1) * (c.0 - a.0)).abs() / 2.
+        }).sum();
+        assert!((area - 56.).abs() < 1e-12, "area {area}");
+        let used: std::collections::HashSet<u32> = tris.iter().flatten().copied().collect();
+        assert_eq!(used.len(), 8, "no point added, every vertex used");
+        // two vertices at one place in the plane: not joined
+        let twice = vec![(0, (0., 0.)), (1, (10., 0.)), (2, (10., 6.)), (9, (10., 6.)), (3, (0., 6.))];
+        assert_eq!(polygon_triangles(&[twice]), None);
+    }
 
     #[test]
     fn a_sphere_patch_is_triangulated_from_its_boundary_and_its_inner_points_on_it() {

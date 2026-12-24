@@ -884,7 +884,27 @@ if (HARNESS / "compare.py").is_file():
     #: 185 until those pieces were joined with the species examples
     #: 194 until the two laminate damage ones
     #: 196 until the four liquid-metal ones
-    PHASE3_CORPUS_SIZE = 200
+    #: 145 until the two conjugate heat ones, 147 until the two transient flow ones,
+    #: 149 until the saturable em.transient_eddy3d one,
+    #: 150 until the two semiconductor ones,
+    #: 152 until the two 2D contact ones,
+    #: 154 until the phase-change one,
+    #: 155 until the two explicit dynamics ones,
+    #: 157 until the species-transport one,
+    #: 158 until the phase-field fracture one,
+    #: 159 until the species channel with its flow block
+    #: 160 until the three thin film ones,
+    #: 163 until the three thermoviscous acoustics ones,
+    #: 166 until the two buoyant flow ones,
+    #: 168 until the phase-change region one,
+    #: 169 until the three laminate ones,
+    #: 172 until the two fluid–structure ones,
+    #: 174 until those pieces were joined with the species examples,
+    #: 200 until the iterative Navier–Stokes duct
+    #: 200 until the state-space model of heat conduction
+    #: 200 until the two state-space models
+    #: 202 until the large-displacement frame one
+    PHASE3_CORPUS_SIZE = 205
 
     def test_the_phase3_corpus_size_matches_its_documents():
         """P3-1's corpus count, checked on every run without solving (P3-1 itself runs only on manual

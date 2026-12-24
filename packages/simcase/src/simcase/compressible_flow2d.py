@@ -149,8 +149,7 @@ def compressible_slots():
             q("max_steps", "maximum_steps", ("BC",), default=None,
               default_reason="absent: 3 x the predicted steps (6 x with a region at rest)"),
             q("maximum_cell_steps", "maximum_cell_steps", ("BC",), default=DEFAULT_MAXIMUM_CELL_STEPS,
-              default_reason="the default limit of an explicit run's work (about 2.7 h at the Euler rate)"),
-            {"pattern": f"{p}.accept", "kind": "accept"}]
+              default_reason="the default limit of an explicit run's work (about 2.7 h at the Euler rate)")]
     out += [{"pattern": f"{p}.{key}", "kind": "refused", "code": "E-CONTRACT", "message": f"{key} {_VISCOUS}"}
             for key in VISCOUS_KEYS]
     out += [{"pattern": "materials.*", "kind": "override", "library": "none", "reads": {PHYSICS: list(GAS_KEYS)}}]

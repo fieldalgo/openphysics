@@ -28,13 +28,15 @@ Studio는 [판과 셸](workspace.md#판과-셸) 화면에서 두 형식을 실�
   "physics": {"roof": {"type": "mechanics.shell3d", "surface": {"type": "cylinder", "radius": "25 m"},
     "youngs_modulus": "432 MPa", "poisson_ratio": 0, "thickness": "0.25 m",
     "traction": ["0 Pa", "0 Pa", "-90 Pa"],
-    "held": {"left": ["uy", "uz"], "right": ["ux", "ry", "rz"], "bottom": ["uy", "rx", "rz"]}}}
+    "held": {"left": ["uy", "uz"], "right": ["ux", "ry", "rz"], "bottom": ["uy", "rx", "rz"]},
+    "accept": {"W-SMALL-STRAIN": "a linear benchmark: its deflection is 1.2 thicknesses, and a finite-deformation model gives 0.843 of it"}}}
 }
 ```
 
 `examples/simcase/shell_scordelis_lo_roof.json`입니다: Scordelis–Lo 지붕의 4분의 1(반지름 25 m, 반길이 25 m, 40°의
 호를 그 길이 R θ로 적음)이며, 끝(`left`)에 강체 격벽, 가운데(`right`)와 마루(`bottom`)에 대칭 조건을 두고 `top` 변은
-자유입니다. 다른 예제는 `plate_mindlin_square.json`(등방 고정판), `plate_angle_ply_clamped.json`(고정된 [45/−45]
+자유입니다. 이 예제는 선형 벤치마크입니다. 처짐이 두께의 1.2배여서 큰 변형 이론의 처짐은 그 0.84배이고, 실행이 이를
+[`W-SMALL-STRAIN`](mechanics_elasticity3d.md#작은-변형률-이론)으로 알리며, 문서가 그 경고를 인정합니다. 다른 예제는 `plate_mindlin_square.json`(등방 고정판), `plate_angle_ply_clamped.json`(고정된 [45/−45]
 적층), `shell_cross_ply_panel.json`(재료 축이 원통 축과 다른 고정 [0/90] 원통 패널)입니다. 이름 붙인 적층과 파손 기준을
 쓰는 세 예제는 [적층](mechanics_laminate.md) 페이지에 있습니다.
 
@@ -61,7 +63,8 @@ roof.summary()["strain_energy"]
 | `surface` | 쉘, 필수 | `{"type": "plane"}`, `{"type": "cylinder", "radius": R}`, `{"type": "sphere", "radius": R}` |
 | `material_axis` | 쉘, 층만(그때 필수) | `[x, y, z]`, 전역: 각 면에 투영하면 섬유 각 0 |
 | `traction` | 쉘 | `[x, y, z]` 중립면 단위 면적당 Pa, 전역(자중, 눈) |
-| `held` | 쉘, 필수 | `{변: ["clamped"] 또는 성분}`, 성분은 ux, uy, uz, rx, ry, rz(전역 축)이며 그 변의 모든 꼭짓점과 모서리 중점에서 0으로 고정 |
+| `held` | 쉘, 필수 | `{변: ["clamped"] 또는 성분}`, 성분은 ux, uy, uz, rx, ry, rz(전역 축)이며 그 변의 모든 꼭짓점과 모서리 중점에서 0으로 고정. 값을 주려면 객체 `{"ux": "0.1 mm", "ry": "0.5 deg"}`로 쓰며, 쓰지 않은 성분은 자유. **값이 작은지는 검사하지 않습니다.** 선형 이론이므로 회전은 약 0.1 rad(6도), 처짐은 두께의 절반쯤보다 작게 두십시오 |
+| `accept` | 둘 다 | `{"W-SMALL-STRAIN": "이유"}`: [작은 변형률 이론](mechanics_elasticity3d.md#작은-변형률-이론)의 경고를 인정함 |
 | `laminate`, `failure` | 둘 다 | `materials`에 이름 붙인 적층과 파손 기준: [적층](mechanics_laminate.md) |
 | `materials.<m>` | 층 | 등방 층(`youngs_modulus`, `poisson_ratio`, 선택 `linear_expansion_coefficient`) 또는 `orthotropic` |
 | `materials.<m>.orthotropic` | 층 | `{"youngs_modulus": [E1, E2], "poisson_ratio": ν12, "shear_modulus": [G12, G13, G23], "linear_expansion_coefficient": [α1, α2]}`(마지막은 선택) |
@@ -88,7 +91,7 @@ roof.summary()["strain_energy"]
   등방 성질도 `orthotropic`도 없거나, 둘 다 있는 층; 개수가 틀리거나 galerkin `OrthotropicPly`가 거부하는(그
   메시지, 예: ν12² E2/E1 ≥ 1) 직교 이방 기록;
 - 하중과 지지: 층 없는 온도나 `membrane_supports`; 모르는 변이나 성분; 성분을 반복하거나 `"clamped"`와 성분을
-  섞은 `held`; 메시 꼭짓점(영역 크기의 1e-9 안)에 있지 않거나 한 꼭짓점에 둘인 점하중; 반지름 없는 곡면, 반지름 있는
+  섞은 `held`, 빈 객체, 공통 모서리에서 한 성분에 다른 값을 주는 두 변; 메시 꼭짓점(영역 크기의 1e-9 안)에 있지 않거나 한 꼭짓점에 둘인 점하중; 반지름 없는 곡면, 반지름 있는
   평면, 곡면을 넘는 매개변수 범위(원통 v가 ±πR 밖, 구면 u가 [0, πR] 밖)와 거의 닫힌 범위; 등방 쉘의 `material_axis`, 그것이 없는
   적층 쉘;
 - 다른 키: 다른 형식의 키(쉘의 `supports`, 판의 `held`·`traction`·`surface`), `element_order`,
@@ -118,9 +121,72 @@ roof.summary()["strain_energy"]
 요약은 엔진 함수, 메시 개수, 변형 에너지, 가장 큰 변위, 반력 합과, 적층이면 층과 적층의 A, B, D, A_s
 (`galerkin.laminated_plate.laminate_stiffness`)를 더합니다.
 
+## 메시가 충분히 고운가
+
+메시 하나로는 알 수 없습니다. 얇은 곡면 쉘의 성긴 메시에서는 변위가 수십 % 틀리면서도 매끄러워 보일 수 있습니다.
+`"results": {"mesh_check": true}`는 문서를 다른 격자에서 한 번 더 풀어 변위가 얼마나 **달라졌는지** 알려 줍니다. 기본값은
+꺼짐이며, 이것 없이 실행한 곡면 쉘은 요약과 로그에 그 사실을 적습니다. 아래 경우들에서 성긴 격자를 찾아내지만 **5 % 한도는
+검증되지 않았습니다**. 이를 위해 등록한 기준은 경우가 너무 적어 판정하지 못했습니다.
+
+```json
+"results": {"mesh_check": true}
+```
+
+> between 8 x 8 and 16 x 16 cells the displacement changed by 2.11 % of its largest value after the closest rigid motion is taken
+> out, and by 0.918 % with it left in (the 5 % limit is for the larger): that speaks for the displacement on the 16 x 16 grid; the
+> largest von Mises stress changed by 11.7 % and is not judged
+
+- **두 번째 격자**는 칸 수가 절반입니다. 두 칸 수가 짝수이고, 모든 점하중이 절반 격자의 꼭짓점에 있고, 변마다 2칸(닫힌 곡면의
+  둘레는 4칸) 이상 남아야 합니다. 아니면 삼각형 200,000개 한도 안에서 두 배의 칸을 쓰고 요약에 이유를 적습니다. 둘 다 안 되면
+  문서를 `results.mesh_check`에서 거부합니다.
+- **결과는 바뀌지 않습니다.** 문서 자신의 격자에서 푼 결과이며 비트까지 같습니다. `failure`나 층 감쇠 연구가 있으면 선형 풀이만
+  되풀이합니다.
+- **두 가지 변화량.** `displacement_change_with_rigid_motion`은 두 격자가 공유하는 꼭짓점에서의 최대 차이를 최대 변위로 나눈
+  값입니다. `displacement_change`는 각 장에서 가장 가까운 강체 운동을 뺀 뒤의 같은 값이며, 큰 강체 운동이 변형의 변화를 가리지
+  않게 합니다. 뒤의 값이 훨씬 클 수 있습니다. 16 x 16칸의 외팔 판은 1.4 %와 10.6 %이고 변위의 오차는 0.5 %입니다. 5 % 한도는 둘 중
+  큰 값에 씁니다.
+
+| `verdict` | 언제 | 뜻 |
+|---|---|---|
+| `speaks_for_displacement` | 5 % 이하 | 문서 격자의 *변위*를 뒷받침하며, 다른 것은 뒷받침하지 않음 |
+| `not_shown` | 5 % 초과 15 % 이하 | 격자가 *옳다고 확인되지 않음*, `W-MESH-CHANGE`. 절반 격자에서는 변화의 대부분이 성긴 격자의 오차이므로 문서의 격자는 그래도 충분할 수 있음 |
+| `too_coarse` | 15 % 초과 | 같은 경고. 격자가 너무 성겨 판단할 수 없음: 더 곱게 하고 다시 검사 |
+| `rounding` | 최대 변위가 하중이 줄 변위의 1e-10보다 작음 | 비교할 변위가 없음. 예: 면 안에서 고정하고 고르게 가열한 평평한 적층. 경고 없음 |
+
+- 경고는 다음에 시도할 격자를 예상 시간, 메모리와 함께 알려 줍니다.
+- **응력은 판정하지 않습니다.** `von_mises_stress_change`는 facet 무게중심의 최대 von Mises 응력의 변화이며 등방 단면에만 있습니다.
+  응력은 변위보다 늦게 자리 잡고, 점하중 아래에서는 끝내 자리 잡지 않습니다. 가운데에 힘을 받는 고정 판은 32 x 32칸에서 변위가
+  4.3 %, 응력이 21 % 변합니다. 적층의 응력과 여유 계수는 비교하지 않습니다.
+- **변화량은 오차가 아닙니다.** 훨씬 작을 수 있습니다. 모든 칸의 대각선이 한 방향인 구면 조각에서 8칸과 16칸 사이의 변화는
+  9.9 %였는데 8칸의 오차는 101 %였습니다. 쉘 문서는 그런 메시를 만들지 않지만, `galerkin.shell`에 직접 준 메시는 그럴 수
+  있습니다.
+- **비용:** 절반 격자는 쉘 풀이에 12–24 %, 판 풀이에 16–34 %를 더합니다(한 변 16–64칸).
+- Studio는 아직 이 검사를 보여 주지 않으며, 이를 요청하는 문서를 거부합니다.
+
+### 검사의 검증
+
+기준은 코드보다 먼저 등록했습니다(2026-12-23). e₁과 e₂는 한 쌍의 성긴 격자와 고운 격자의 최대 변위 오차이며, 닫힌 해나 같은
+경우의 64칸 해와 비교합니다. 64칸 해는 48칸 해와 0.5 % 안에서 같아야 합니다. 경우는 고정 원통과 절반만 누른 원통, 자유 변의
+선하중, 집힌 반구, 쌍곡 포물면, 지붕, 고정·단순 지지 판, 적층 둘이며, 8 → 16칸과 16 → 32칸, R/h = 25, 100, 400입니다.
+
+| | 기준 | 결과 |
+|---|---|---|
+| G1 | e₁ > 10 %인 쌍의 95 % 이상이 5 % 넘게 변함, e₁ > 20 %는 모두 | 10 중 10, 4 중 4. **판정하지 않음**: 등록한 20쌍보다 적음 |
+| G2 | e₁ < 5 %인 쌍 가운데 5 % 넘게 변하는 것은 10 % 이하 | 18 중 0. G1처럼 **판정하지 않음** |
+| G3 | 변화가 5 % 이하인 쌍에 e₂ > 10 %가 없고 95 % 이상이 e₂ < 5 % | 없음, 19 중 19, 가장 큰 e₂ 2.5 %. G1처럼 **판정하지 않음** |
+| 보고 | 48칸과 64칸이 0.5–4.4 % 달라 뺀 여덟 조합(16쌍)까지 셈 | G1 25 중 25, 16 중 16; G2와 G3은 그대로 |
+| G4, G5 | 변형의 1000배인 강체 운동, 회전·이동·mm: 변화량이 1e-6 안에서 같음 | 충족 |
+| G6 | 판과 쉘 예제 일곱의 배열을 이전 버전과 SHA-256으로 비교, 검사를 켠 것과 끈 것도 비교 | 같음. 요약은 곡면 쉘의 한 줄만 다름 |
+| G7 | 보고한 변화량을 따로 실행한 두 문서의 변화량과 비교 | 1e-12 안 |
+| G8 | 두 번째 격자의 선택과 거부 | 충족 |
+| 보고 | 독립 검토 뒤: 두 변화량 중 큰 값으로 내린 판단, 48쌍 전체 | G1–G3은 위와 같고, 모든 쌍에서 `displacement_change`가 큰 쪽임. 가장 큰 e₂는 변화 5 % 이하에서 2.5 %, 5–15 %에서 8.6 %. 15 % 초과(17쌍)에서는 e₂가 1.0 %부터이므로, 옳은 고운 격자도 너무 성기다고 할 수 있음 |
+
+5 % 한도는 앞서 잰 60쌍에서 나왔습니다. 오차가 10 %를 넘으면 늘 8.1 % 이상 변했고, 5 % 미만이면 3.1 %보다 많이 변하지
+않았습니다. 시험: `tests/simcase/test_mechanics_mesh_check.py`, 약 23초. G1–G3의 쌍은 손으로 실행했습니다.
+
 ## 검증
 
-기준은 구현 전(2026-12-22, 같은 날 결과 전에 수정)에 등록했습니다. 시험: `tests/simcase/test_mechanics_shell.py`(46개,
+기준은 구현 전(2026-12-22, 같은 날 결과 전에 수정)에 등록했습니다. 시험: `tests/simcase/test_mechanics_shell.py`(55개,
 스레드 하나로 약 70초).
 
 | | 검사 | 기준 | 측정 |
@@ -132,6 +198,7 @@ roof.summary()["strain_energy"]
 | V3 | 요약의 [0/90] 흑연/에폭시 A, B, D를 D. Roylance의 인쇄 값(*Laminated Composite Plates*, MIT 3.11 노트, 2000)과 비교 | 마지막 인쇄 자리의 반 단위 | 그 0.97 안 |
 | I2 | 등방 판과 적층 패널을 모두 m로 쓴 문서와 모두 mm로 쓴 문서 비교(기하, 판 두께, 층 두께, 반지름) | ≤ 1e-10 | 0(동일) |
 | 사후 | 온도 기울기가 있는 등방 단일 층 적층(mm)을 엔진 직접 호출과 비교(등방 층 경로에 넣은 오류가 잡히지 않은 뒤 더함: 등방 층을 쓰는 예제가 없었음) | SHA-256 같음 | 같음 |
+| P9 | 고정한 변의 값과 엔진 호출의 비교, 도와 라디안의 비교 | SHA-256 같음, 1e-9 | 충족 |
 | R | 위의 거부(풀이 전), 격자 밖 점하중과 지지 없는 판 | 오류 하나씩, 그 코드와 경로 | 충족 |
 | S | `simcase fix`가 `"0.25mm"`를 `"0.25 mm"`로; `simcase explain`이 층, 곡면 반지름, 직교 이방 기록, 재료 축을 SI로 나열; 저장 배열이 결과와 같음 | | 충족 |
 | 사후, 극 | 극에서 1e-9 m~6 mm 못 미친 구면(R = 1 m); 열두 자리로 반올림한 둘레, R = 1 nm~1 km, 관과 구면 | 적을 수를 알려 주며 거부; 붙음 | 충족 |
@@ -147,8 +214,11 @@ roof.summary()["strain_energy"]
 
 - 직사각형만: 판은 그 직사각형, 쉘은 그 직사각형을 평면·x축 원통·구면에 옮긴 상입니다. 직사각형이 아닌 판, 3D
   기하에서 나온 쉘, 갈라지는 쉘은 문서가 아닙니다.
-- 균일한 압력·표면력·온도, 격자 꼭짓점의 점하중. 변위·회전 지정, 균일하지 않은(호출 가능) 하중, 동역학·좌굴·기하
+- 균일한 압력·표면력·온도, 격자 꼭짓점의 점하중. 쉘의 고정한 변에 주는 값은
+  균일하며, Studio는 그런 문서를 열지 않습니다. 판에는 줄 수 없습니다. 균일하지 않은(호출 가능) 하중, 동역학·좌굴·기하
   비선형은 없습니다. 층 응력은 저장하지 않으며, `failure`가 [파손 여유 배수와 층과 모드](mechanics_laminate.md)를 줍니다.
 - 판이나 쉘 전체에 단면 하나.
+- 얇은 곡면 쉘의 성긴 격자는 경고 없이 수십 % 틀릴 수 있습니다. `subdivision_count`를 두 방향 모두 두 배로 해 다시 실행하고
+  비교하십시오([잰 오차](../galerkin/shell.md#facet-오차가-얼마나-클-수-있나)).
 - 엔진의 한계가 그대로입니다: 평면 면은 굽힘 경계층에서 면 각이 작아야 하고, 아주 얇은 굽힘 지배 쉘의 거친 메시는
   잠기며, 반올림은 (폭/두께)²처럼 커집니다([쉘](../galerkin/shell.md#한계), [적층판](../galerkin/laminated_plate.md#한계)).

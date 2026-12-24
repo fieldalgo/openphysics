@@ -116,7 +116,10 @@
         "W-ULTIMATE-LOAD-MESH": "the example shows the first 60 steps and gives no largest force",
         "W-CRACK-MESH-LINES": "one mesh cannot follow both fibre directions of a cross-ply",
         "W-ULTIMATE-NOT-REACHED": "step_limit 60 keeps the example short",
-        "W-LAMINATE-ENGINE": "the engine's own note that the method is experimental"
+        "W-LAMINATE-ENGINE": {
+          "CrackBandExperimentalWarning": "the engine's own note that the method is experimental",
+          "with fewer than 28 teeth": "accepted with W-TOOTH-COUNT"
+        }
       }
     }
   },

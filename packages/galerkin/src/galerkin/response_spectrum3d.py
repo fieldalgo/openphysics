@@ -20,7 +20,8 @@ from scipy.sparse.linalg import splu
 
 from . import _elasticity3d, _structural_eigen
 from ._public import ResultSurface, refuse_text
-from ._tetra_materials import region_property
+from ._dynamic_stiffness import SYMMETRIC_ORDERING
+from ._solid_operators3d import SolidOperators, accepts
 from .core.checks import finite_scalar, positive_integer, real_array
 
 __all__ = ["DesignSpectrum", "ResponseSpectrum3DResult", "cqc_correlation", "combine_modal_responses",
@@ -231,6 +232,8 @@ def solve_response_spectrum_3d(mesh, *, youngs_modulus, poisson_ratio, mass_dens
                                zero_period_acceleration=None):
     """Peak response of a supported solid to a design spectrum along one base direction.
 
+    ``mesh`` is a Mesh3D (linear tetrahedra, which lock in bending) or a straight-sided QuadraticMesh3D,
+    whose stresses are the volume means in each element, in metres.
     Every prescribed (zero) displacement component moves with the base, a rigid translation along
     ``excitation_direction`` (normalized here). ``spectrum`` is a DesignSpectrum; every natural
     frequency of the lowest ``mode_count`` modes must lie within its breakpoints. Modal peaks are
@@ -257,14 +260,12 @@ def solve_response_spectrum_3d(mesh, *, youngs_modulus, poisson_ratio, mass_dens
         raise ValueError("excitation_direction must be a finite nonzero Cartesian 3-vector")
     direction = direction / np.linalg.norm(direction)
 
-    gradients, volumes = _elasticity3d.element_geometry(mesh)
-    _, _, shear, lame = _elasticity3d.elastic_moduli(mesh, youngs_modulus, poisson_ratio)
-    density = region_property(mesh, mass_density, "mass_density", positive=True)
+    accepts(mesh, "the response spectrum analysis")
+    solid = SolidOperators(mesh, youngs_modulus, poisson_ratio, mass_density)
     fixed, free = _elasticity3d.supported_dofs(mesh, prescribed_displacement)
     if count > free.size:
         raise ValueError(f"mode_count must not exceed the number of free displacement components ({free.size})")
-    mass_full = _elasticity3d.mass_matrix(mesh, density).tocsr()
-    stiffness_full = _elasticity3d.stiffness_matrix(mesh, gradients, volumes, shear, lame).tocsr()
+    mass_full, stiffness_full = solid.mass.tocsr(), solid.stiffness.tocsr()
     stiffness = stiffness_full[free][:, free]
     mass = mass_full[free][:, free]
 
@@ -272,8 +273,10 @@ def solve_response_spectrum_3d(mesh, *, youngs_modulus, poisson_ratio, mass_dens
     inertia = mass_full @ influence
     total_mass = float(influence @ inertia)
     load = inertia[free]
-    mass_lu = splu(mass.tocsc())
+    ordering = SYMMETRIC_ORDERING if solid.quadratic else {}
+    mass_lu = splu(mass.tocsc(), **ordering)
     all_mode_mass = float(load @ mass_lu.solve(load))
+    del mass_lu                                       # not held while the stiffness is factored
 
     eigenvalues, vectors = _structural_eigen.lowest_modes(stiffness, mass, count)
     if not np.all(np.isfinite(eigenvalues) & (eigenvalues > 0)):
@@ -303,7 +306,7 @@ def solve_response_spectrum_3d(mesh, *, youngs_modulus, poisson_ratio, mass_dens
     modal_displacement = shapes * coordinate[:, None, None]
     modal_stress = np.empty((count, mesh.num_tets, 3, 3))
     for i in range(count):
-        _, modal_stress[i] = _elasticity3d.strain_stress(mesh, modal_displacement[i], gradients, shear, lame)
+        modal_stress[i] = solid.stress(modal_displacement[i])
     supported = np.zeros(3 * mesh.num_nodes, dtype=bool)
     supported[fixed] = True
 
@@ -324,12 +327,12 @@ def solve_response_spectrum_3d(mesh, *, youngs_modulus, poisson_ratio, mass_dens
 
     residual_fields = (None, None, None, None)
     if a0 is not None:
-        static = splu(stiffness.tocsc()).solve(load)
+        static = splu(stiffness.tocsc(), **ordering).solve(load)
         rest = static - vectors @ (participation / eigenvalues)
         rest_full = np.zeros(3 * mesh.num_nodes)
         rest_full[free] = rest * a0
         rest_displacement = rest_full.reshape(mesh.num_nodes, 3)
-        _, rest_stress = _elasticity3d.strain_stress(mesh, rest_displacement, gradients, shear, lame)
+        rest_stress = solid.stress(rest_displacement)
         rest_reaction = reactions(rest_full)
         free_force = np.zeros(3 * mesh.num_nodes)
         free_force[free] = stiffness @ rest_full[free]

@@ -32,7 +32,9 @@ from ._heat_newton import HeatNewtonError
 from ._radiation import RadiationNewtonError
 from ._radiation3d import solve_steady_radiating as _solve_steady_radiating
 from ._radiation3d import surface_radiation_3d as _surface_radiation_3d
+from ._enclosure_radiation3d import EnclosureBalanceWarning
 from ._enclosure_radiation3d import enclosure_radiation_3d as _enclosure_radiation_3d
+from ._enclosure_radiation3d import warn_closure as _warn_closure
 from ._natural_convection3d import NonlinearFaces as _NonlinearFaces
 from ._natural_convection3d import natural_convection_3d as _natural_convection_3d
 from ._thermal3d import boundary_system, element_source, natural_faces, prescribed_nodes
@@ -60,7 +62,7 @@ def _solve_dirichlet(K, f, dirichlet):
 
 # Public names. The source load and face-tag map are internal: galerkin.kernels re-exports them.
 __all__ = ["SteadyHeat3DResult", "QuadraticSteadyHeat3DResult", "solve_steady_heat_3d", "HeatNewtonError", "RadiationNewtonError",
-           "EnclosureViewFactors3D", "enclosure_view_factors_3d"]
+           "EnclosureViewFactors3D", "enclosure_view_factors_3d", "EnclosureBalanceWarning"]
 
 _RESIDUAL_TOLERANCE = 1e-10
 _BALANCE_TOLERANCE = 1e-10
@@ -121,7 +123,7 @@ def solve_steady_heat_3d(mesh: Mesh3D, *, thermal_conductivity, prescribed_tempe
                          heat_source_density=None, motion=None, inward_heat_flux=None,
                          convection=None, thermal_contact_conductance=None, radiation=None,
                          natural_convection=None, preconditioner="diagonal",
-                         enclosure_radiation=None, element_order=1) -> SteadyHeat3DResult:
+                         enclosure_radiation=None, element_order=1, direct_fallback=True) -> SteadyHeat3DResult:
     """Solve -div(k grad T) = Q with Dirichlet, flux and Robin boundaries.
 
     mesh: ``galerkin.Mesh3D`` in metres (``from_mesher`` of a meshine or gmshio
@@ -171,7 +173,9 @@ def solve_steady_heat_3d(mesh: Mesh3D, *, thermal_conductivity, prescribed_tempe
         the ambient temperature through what they do not see of each other. Solved with radiation's
         Newton method (in one solve with radiation, natural convection and a conductivity model);
         thermal contact and motion are refused; at most 3000 listed faces. Every emissivity 0 gives the
-        solve without it bit for bit. See docs/packages/galerkin/enclosure_radiation_3d.md.
+        solve without it bit for bit. EnclosureBalanceWarning if a closed or almost closed enclosure
+        exchanges with its ambient temperature more than 3 % of what its faces exchange with each other.
+        See docs/packages/galerkin/enclosure_radiation_3d.md.
 
     preconditioner: "diagonal" (the default) or "amg". Above 10,000 free unknowns, without
         thermal contact, radiation, natural convection or motion, the solve is conjugate
@@ -192,6 +196,11 @@ def solve_steady_heat_3d(mesh: Mesh3D, *, thermal_conductivity, prescribed_tempe
         refused by name. It returns a ``QuadraticSteadyHeat3DResult``: the fields above on the mesh nodes
         (temperature at the vertices, rates lumped by halving each edge dof's value to its ends) and the
         same quantities on every ten-node dof. See docs/packages/galerkin/thermal3d.md.
+    direct_fallback: True (the default) as above. False changes only a system of more than 10,000 free
+        unknowns: an iteration that is not accepted raises ValueError ("... direct_fallback is off")
+        instead of a factorization, whose memory grows as the unknowns to the power 4/3. It is for the
+        linear solve on linear tetrahedra with NumPy inputs; radiation, natural convection, a conductivity
+        model, thermal contact, a motion, live values and element_order=2 with False raise ValueError.
     motion: ``galerkin.shape.MeshMotion(design_velocity=W, t=t)`` with W (N, 3) solves on
         the nodes X0 + t W and carries the derivative with respect to the JAX or PyTorch
         scalar t (a shape derivative; docs/packages/galerkin/shape_derivative.md). The
@@ -210,6 +219,20 @@ def solve_steady_heat_3d(mesh: Mesh3D, *, thermal_conductivity, prescribed_tempe
     """
     if not (type(element_order) is int and element_order in (1, 2)):
         raise ValueError("element_order must be 1 (linear) or 2 (quadratic)")
+    if not isinstance(direct_fallback, bool):
+        raise TypeError("direct_fallback must be True or False")
+    if not direct_fallback:
+        # conditions the iteration does not solve: refused by name, never factored
+        other = [name for name, given in (
+            ("element_order=2", element_order == 2), ("radiation", radiation is not None),
+            ("natural_convection", natural_convection is not None),
+            ("enclosure_radiation", enclosure_radiation is not None),
+            ("a thermal conductivity model", has_model(thermal_conductivity)), ("motion", motion is not None),
+            ("thermal_contact_conductance", bool(thermal_contact_conductance)),
+            ("JAX or PyTorch values", any(_live_leaves(v) for v in (
+                thermal_conductivity, prescribed_temperature, inward_heat_flux, convection)))) if given]
+        if other:
+            raise ValueError(f"direct_fallback=False does not take {' or '.join(other)}: that solve factorises")
     if element_order == 2:
         return _solve_quadratic(mesh, thermal_conductivity=thermal_conductivity,
                                 prescribed_temperature=prescribed_temperature, heat_source_density=heat_source_density,
@@ -250,7 +273,7 @@ def solve_steady_heat_3d(mesh: Mesh3D, *, thermal_conductivity, prescribed_tempe
         heat_source_density=heat_source_density, motion=motion, inward_heat_flux=inward_heat_flux,
         convection=convection, thermal_contact_conductance=thermal_contact_conductance, radiation=radiation,
         natural_convection=natural_convection, preconditioner=preconditioner,
-        enclosure_radiation=enclosure_radiation)
+        enclosure_radiation=enclosure_radiation, direct_fallback=direct_fallback)
 
 
 @dataclass(frozen=True, eq=False)
@@ -312,7 +335,7 @@ def _solve_quadratic(mesh, *, thermal_conductivity, prescribed_temperature, heat
 def _solve_steady_heat_3d(mesh, *, iterate, thermal_conductivity, prescribed_temperature, heat_source_density=None,
                           motion=None, inward_heat_flux=None, convection=None, thermal_contact_conductance=None,
                           radiation=None, natural_convection=None, preconditioner="diagonal",
-                          enclosure_radiation=None):
+                          enclosure_radiation=None, direct_fallback=True):
     """``solve_steady_heat_3d``. ``iterate=False`` keeps the direct solve at every size: the base solve
     of the shape-derivative path (``_moving``) asks for it."""
     if not (isinstance(preconditioner, str) and preconditioner in ("diagonal", "amg")):
@@ -509,6 +532,9 @@ def _solve_steady_heat_3d(mesh, *, iterate, thermal_conductivity, prescribed_tem
                     return finish(accepted, accepted, None, False)
                 except ValueError:
                     pass
+            if not direct_fallback:
+                raise ValueError(f"the heat system of {mesh.num_nodes - len(fixed_values):,} unknowns was not solved: the "
+                                 "iteration was not accepted, and direct_fallback is off, so nothing was factorised")
         solved.clear()
         contact_rate = None
         try:
@@ -609,6 +635,8 @@ def _radiating_3d(mesh, iterate, thermal_conductivity, prescribed_temperature, h
                                         samples=samples, labels=labels, offsets=offsets, anchored=anchored,
                                         balance_tolerance=_BALANCE_TOLERANCE,
                                         residual_tolerance=_RESIDUAL_TOLERANCE)
+    if enclosure is not None:
+        _warn_closure(enclosure, temperature, stacklevel=4)           # the caller of solve_steady_heat_3d
     if natural is None and enclosure is None and enclosure_radiation is None:
         return SteadyHeat3DResult(temperature, flux, load, reaction, residual, k, source, balance_error, fixed,
                                   outward, convective, None, radiative, history)
@@ -668,6 +696,8 @@ def _model_3d(mesh, thermal_conductivity, prescribed_temperature, heat_source_de
      history) = solve_steady_model(mesh, law, faces, load=load, prescribed=prescribed, samples=samples, labels=labels,
                                    offsets=offsets, anchored=anchored, balance_tolerance=_BALANCE_TOLERANCE,
                                    residual_tolerance=_RESIDUAL_TOLERANCE, error=error)
+    if enclosure is not None:
+        _warn_closure(enclosure, temperature, stacklevel=4)           # the caller of solve_steady_heat_3d
     return SteadyHeat3DResult(temperature, flux, load, reaction, residual, k, source, balance_error, fixed,
                               outward, convective, None, *_part_rates(mesh, temperature, radiant, natural, enclosure,
                                                                       radiation, natural_convection,

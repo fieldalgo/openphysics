@@ -352,6 +352,13 @@ def _large_sliding_frictional_contact_2d():
     return solve_large_sliding_frictional_contact_2d, kwargs
 
 
+def _finite_strain_frictional_contact_2d():
+    from galerkin.contact2d import solve_finite_strain_frictional_contact_2d
+    _, kwargs = _frictional_contact_2d()
+    kwargs.pop("plane")
+    return solve_finite_strain_frictional_contact_2d, kwargs
+
+
 def _frictional_contact_3d():
     from galerkin.contact3d import (ContactLoadStep3D, ContactPair3D, ElasticBody3D, RigidSurface3D,
                                     solve_frictional_contact_3d)
@@ -537,6 +544,16 @@ def _rigid_plane_3d():
                               friction_coefficient=0.3)
 
 
+def _surface_pair_3d():
+    from galerkin.explicit_dynamics3d import SurfacePair3D
+    return SurfacePair3D, dict(friction_coefficient=0.3)
+
+
+def _artificial_viscosity():
+    from galerkin.explicit_dynamics3d import ArtificialViscosity
+    return ArtificialViscosity, dict(linear_bulk_viscosity_coefficient=0.06, quadratic_bulk_viscosity_coefficient=1.2)
+
+
 def _rigid_sphere_3d():
     from galerkin.explicit_dynamics3d import RigidSphere3D
     return RigidSphere3D, dict(center=[0.0, 0.0, 1.0], radius=0.5, displacement=[0.0, 0.0, -1e-3],
@@ -640,6 +657,147 @@ def _structural_modes_3d():
     fixed = {(node, axis): 0.0 for node in mesh.boundary["x0"] for axis in range(3)}
     return solve_structural_modes_3d, dict(mesh=mesh, youngs_modulus=1e6, poisson_ratio=.25,
                                           mass_density=1000., prescribed_displacement=fixed, mode_count=2)
+
+
+def _wheel_load_3d():
+    from galerkin.cyclic_symmetry3d import WheelLoad3D
+    return WheelLoad3D, dict(traction={"z1": (1., 0., 0.)}, body_force_density=(1., 0., 0.))
+
+
+def _wheel_heat_load_3d():
+    from galerkin.cyclic_symmetry3d import WheelHeatLoad3D
+    return WheelHeatLoad3D, dict(inward_heat_flux={"z1": 1.}, heat_source_density=1.)
+
+
+def _cyclic_modes_3d():
+    import numpy as np
+    from galerkin import box_mesh
+    from galerkin.cyclic_symmetry3d import solve_cyclic_modes_3d
+    from galerkin.mesh3d import Mesh3D
+    # A quarter of a square ring: the box's x becomes the radius 1..2 and its y the angle.
+    box = box_mesh(1., 1., 1., 1, 2, 1)
+    r, angle = 1. + box.nodes[:, 0], np.pi / 2 * box.nodes[:, 1]
+    mesh = Mesh3D(np.column_stack((r * np.cos(angle), r * np.sin(angle), box.nodes[:, 2])), box.tets,
+                  tagged_faces=box.tagged_faces)
+    held = {(int(i), c): 0. for i in mesh.boundary["z0"] for c in range(3)}
+    return solve_cyclic_modes_3d, dict(mesh=mesh, cut_faces=("y0", "y1"), sector_count=4, rotation_axis=(0., 0., 1.),
+                                       position=(0., 0., 0.), youngs_modulus=1e5, poisson_ratio=.3, mass_density=1000.,
+                                       prescribed_displacement=held, mode_count=2)
+
+
+def _cyclic_elasticity_3d():
+    from galerkin.cyclic_symmetry3d import solve_cyclic_elasticity_3d
+    _, kwargs = _cyclic_modes_3d()
+    del kwargs["mode_count"]
+    return solve_cyclic_elasticity_3d, dict(kwargs, traction={"z1": (1., 0., 0.)}, body_force_density=(1., 0., 0.),
+                                            angular_velocity=1.)
+
+
+def _cyclic_steady_heat_3d():
+    from galerkin.cyclic_symmetry3d import solve_cyclic_steady_heat_3d
+    _, kwargs = _cyclic_modes_3d()
+    geometry = {name: kwargs[name] for name in ("mesh", "cut_faces", "sector_count", "rotation_axis", "position")}
+    held = {int(i): 300. for i in kwargs["mesh"].boundary["z0"]}
+    return solve_cyclic_steady_heat_3d, dict(geometry, thermal_conductivity=2., prescribed_temperature=held,
+                                             heat_source_density=5., inward_heat_flux={"z1": 3.})
+
+
+def _submodel_elasticity_3d():
+    from galerkin import box_mesh
+    from galerkin.elasticity3d import solve_elasticity_3d
+    from galerkin.submodel3d import solve_submodel_elasticity_3d
+    whole, material = box_mesh(1., 1., 1., 1, 1, 1), dict(youngs_modulus=1e5, poisson_ratio=.3)
+    held = {(int(i), c): 0. for i in whole.boundary["x0"] for c in range(3)}
+    coarse = solve_elasticity_3d(whole, prescribed_displacement=held, traction={"x1": (1., 0., 0.)}, **material)
+    return solve_submodel_elasticity_3d, dict(material, mesh=box_mesh(.5, 1., 1., 1, 1, 1), cut_faces="x1", global_mesh=whole,
+                                              global_result=coarse, prescribed_displacement=held,
+                                              traction={"y0": (0., 0., 0.)}, body_force_density=(0., 0., 0.),
+                                              outside_distance_limit=0.)
+
+
+def _compare_submodel_stress_3d():
+    from galerkin import box_mesh
+    from galerkin.submodel3d import compare_submodel_stress_3d
+    solve, kwargs = _submodel_elasticity_3d()
+    larger = box_mesh(.75, 1., 1., 1, 1, 1)
+    return compare_submodel_stress_3d, dict(first=solve(**kwargs), second=solve(**dict(kwargs, mesh=larger)), position=[.2, .5, .5],
+                                            outside_distance_limit=0.)
+
+
+def _submodel_steady_heat_3d():
+    from galerkin import box_mesh
+    from galerkin.submodel3d import solve_submodel_steady_heat_3d
+    from galerkin.thermal3d import solve_steady_heat_3d
+    whole = box_mesh(1., 1., 1., 1, 1, 1)
+    coarse = solve_steady_heat_3d(whole, thermal_conductivity=2., prescribed_temperature={0: 300.}, heat_source_density=5.)
+    return solve_submodel_steady_heat_3d, dict(mesh=box_mesh(.5, 1., 1., 1, 1, 1), cut_faces="x1", global_mesh=whole,
+                                               global_result=coarse, thermal_conductivity=2., prescribed_temperature={0: 300.},
+                                               heat_source_density=5., inward_heat_flux={"y0": 1.}, outside_distance_limit=0.)
+def _reduce_heat_3d():
+    from galerkin import box_mesh
+    from galerkin.state_space3d import HeatFluxInput, PointTemperatureOutput, reduce_heat_3d
+    return reduce_heat_3d, dict(mesh=box_mesh(1., 1., 1., 1, 1, 1), thermal_conductivity=2., volumetric_heat_capacity=1e6,
+                                inputs={"q": HeatFluxInput("x1")}, outputs={"t": PointTemperatureOutput(position=(1., 0., 0.))},
+                                time_range=(1., 1e6), initial_temperature=300., prescribed_temperature={0: 300.},
+                                heat_source_density=5., inward_heat_flux={"z1": 3.}, relative_tolerance=.1)
+
+
+def _ambient_temperature_input():
+    from galerkin.state_space3d import AmbientTemperatureInput
+    return AmbientTemperatureInput, dict(faces="x1", heat_transfer_coefficient=5.)
+
+
+def _point_temperature_output():
+    from galerkin.state_space3d import PointTemperatureOutput
+    return PointTemperatureOutput, dict(position=(1., 0., 0.))
+
+
+def _state_space_frequency_response():
+    reduce, kwargs = _reduce_heat_3d()
+    return reduce(**kwargs).frequency_response, dict(frequency=1e-6)
+
+
+def _state_space_simulate():
+    reduce, kwargs = _reduce_heat_3d()
+    return reduce(**kwargs).simulate, dict(time=[0., 10.], inputs={"q": 1.})
+
+
+def _reduce_structure_3d():
+    from galerkin import box_mesh
+    from galerkin.structural_state_space3d import RigidInterface, reduce_structure_3d
+    mesh = box_mesh(1., 1., 1., 2, 1, 1)
+    return reduce_structure_3d, dict(mesh=mesh, rigid_interfaces={"a": RigidInterface("x1")}, youngs_modulus=1e9, poisson_ratio=.3, mass_density=1000.,
+                                     mode_count=2, modal_damping_ratio=.02, mass_proportional_damping_coefficient=0.,
+                                     stiffness_proportional_damping_coefficient=0.,
+                                     prescribed_displacement={(int(n), c): 0. for n in mesh.boundary["x0"] for c in range(3)})
+
+
+def _rigid_interface():
+    from galerkin.structural_state_space3d import RigidInterface
+    return RigidInterface, dict(faces="x1", position=(1., 0., 0.))
+
+
+def _point_displacement_output():
+    from galerkin.structural_state_space3d import PointDisplacementOutput
+    return PointDisplacementOutput, dict(position=(1., 0., 0.), direction=(0., 0., 1.))
+
+
+def _structural_state_space_frequency_response():
+    reduce, kwargs = _reduce_structure_3d()
+    return reduce(**kwargs).frequency_response, dict(frequency=1.)
+
+
+def _structural_state_space_simulate():
+    reduce, kwargs = _reduce_structure_3d()
+    model = reduce(**kwargs)
+    return model.simulate, dict(time=[0., 10.], inputs={name: 1. for name in model.input_names})
+
+
+def _join_state_space():
+    from galerkin.structural_state_space3d import RigidInterface, join_state_space
+    reduce, kwargs = _reduce_structure_3d()
+    model = reduce(**dict(kwargs, rigid_interfaces={"a": RigidInterface("x1")}))
+    return join_state_space, dict(models={"p": model, "q": model}, connections=[("p.a", "q.a")], modal_damping_ratio=.02)
 
 
 def _prestressed_modes_3d():
@@ -1335,6 +1493,14 @@ def _frame_static():
                                 temperature_gradient={0: (1.0, 0.0)})
 
 
+def _frame_nonlinear():
+    from galerkin.frame3d import solve_frame_3d_nonlinear
+    nodes, members, _ = _frame_parts()
+    return solve_frame_3d_nonlinear, dict(nodes=nodes, members=members, held={0: "clamped"},
+                                          force={1: (0.0, 1.0, 0.0)}, moment={1: (0.0, 0.0, 1.0)},
+                                          load_factors=[1e-3], relative_tolerance=1e-10, iteration_limit=25)
+
+
 def _frame_modes():
     from galerkin.frame3d import solve_frame_modes_3d
     nodes, members, _ = _frame_parts()
@@ -1556,6 +1722,14 @@ def _mhd_flow_3d():
         magnetic_flux_density=(0.0, 0.0, 0.1), prescribed_velocity={"z0": (0.0, 0.0, 0.0)},
         traction={"z1": (1.0, 0.0, 0.0)}, body_force_density=(1.0, 0.0, 0.0), prescribed_electric_potential={"x0": 0.0},
         wall_sheet_conductance={"x1": 1.0})
+
+
+def _duct_heat():
+    from galerkin.duct_heat import solve_duct_heat
+    solve, arguments = _mhd_duct()
+    return solve_duct_heat, dict(
+        flow=solve(**arguments), thermal_conductivity=40.0, volumetric_heat_capacity=2e6,
+        inward_heat_flux={"top": 1e3}, axially_uniform_heat={"bottom": 10.0}, heat_source_density=1e3)
 
 
 def _mhd_pressure_drop():
@@ -2198,6 +2372,30 @@ def _film_squeeze():
         vented_tags=("left",), slip_model="first-order", mean_free_path=1e-5, accommodation_coefficient=0.9, mass_density=1.0)
 
 
+def _line_contact():
+    from galerkin.elastohydrodynamic import solve_line_contact
+    return solve_line_contact, dict(
+        reduced_radius=0.01, force_per_depth=1e4, wall_velocity=(1.0, 1.0), dynamic_viscosity=0.04, youngs_modulus=(2e11, 2e11),
+        poisson_ratio=(0.3, 0.3), inlet_length=0.005, node_count=100)
+
+
+def _point_contact():
+    from galerkin.elastohydrodynamic import solve_point_contact
+    return solve_point_contact, dict(
+        reduced_radius=(0.01, 0.01), force=10.0, wall_velocity=(1.0, 1.0), dynamic_viscosity=0.04, youngs_modulus=(2e11, 2e11),
+        poisson_ratio=(0.3, 0.3), inlet_length=0.001, node_count=33)
+
+
+def _barus_viscosity():
+    from galerkin.elastohydrodynamic import BarusViscosity
+    return BarusViscosity, dict(dynamic_viscosity=0.04, pressure_viscosity_coefficient=2e-8)
+
+
+def _roelands_viscosity():
+    from galerkin.elastohydrodynamic import RoelandsViscosity
+    return RoelandsViscosity, dict(dynamic_viscosity=0.04, pressure_viscosity_coefficient=2e-8)
+
+
 def _film_resultant():
     import numpy as np
     from galerkin.thin_film import film_resultant
@@ -2672,6 +2870,45 @@ def _optimize_compliance_3d():
                                         relative_tolerance=1e-2, iteration_limit=2)
 
 
+def _linear_solution_3d():
+    from galerkin.elasticity3d import solve_elasticity_3d
+    from galerkin.mesh3d import box_mesh
+    mesh = box_mesh(2.0, 1.0, 1.0, 2, 1, 1)
+    given = dict(youngs_modulus=100.0, poisson_ratio=0.3)
+    held = {(int(n), c): 0.0 for n in mesh.boundary["x0"] for c in range(3)}
+    return mesh, given, held, solve_elasticity_3d(mesh, prescribed_displacement=held, traction={"x1": [0.0, 0.0, -1.0]}, **given)
+
+
+def _linear_cell_stiffness():
+    from galerkin.stress_recovery import linear_cell_stiffness
+    mesh, given, _held, solved = _linear_solution_3d()
+    return linear_cell_stiffness, dict(mesh=mesh, stress=solved.stress, displacement=solved.displacement, **given)
+
+
+def _estimate_large_deflection():
+    from galerkin.large_deflection import estimate_large_deflection
+    mesh, given, held, solved = _linear_solution_3d()
+    return estimate_large_deflection, dict(mesh=mesh, displacement=solved.displacement, prescribed_displacement=held, **given)
+
+
+def _estimate_plate_large_deflection():
+    import numpy as np
+    from galerkin.large_deflection import estimate_plate_large_deflection
+    from galerkin.mesh import rectangle_mesh
+    mesh = rectangle_mesh(1.0, 1.0, 2, 2)
+    centre = np.all(np.abs(mesh.nodes - 0.5) < 1e-9, axis=1)
+    return estimate_plate_large_deflection, dict(mesh=mesh, deflection=0.1*centre, extensional_stiffness=np.eye(3), strain_energy=1.0,
+                                                 held=[(0, 0), (0, 1), (2, 1)])
+
+
+def _estimate_plastic_locking():
+    from galerkin.plastic_locking import estimate_plastic_locking
+    mesh, given, held, solved = _linear_solution_3d()
+    return estimate_plastic_locking, dict(mesh=mesh, displacement=solved.displacement[None], load_factors=[1.0], prescribed_displacement=held,
+                                          applied_force=solved.applied_force, yield_stress=1.0, isotropic_hardening_modulus=1.0,
+                                          kinematic_hardening_modulus=1.0, **given)
+
+
 def _transfer_meshes():
     from galerkin.mesh3d import box_mesh
     return box_mesh(1.0, 1.0, 1.0, 2, 2, 2), box_mesh(1.0, 1.0, 1.0, 3, 3, 3)
@@ -2748,6 +2985,11 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 "galerkin.reduced_basis:reduce_steady_heat": _reduce_steady_heat,
                 **{f"galerkin.reduced_basis:ReducedSteadyHeat.{name}": _reduced_model_method(name)
                    for name in ("solve", "check")},
+                # what a solution leaves out, estimated from it (2026-12-24)
+                "galerkin.stress_recovery:linear_cell_stiffness": _linear_cell_stiffness,
+                "galerkin.large_deflection:estimate_large_deflection": _estimate_large_deflection,
+                "galerkin.large_deflection:estimate_plate_large_deflection": _estimate_plate_large_deflection,
+                "galerkin.plastic_locking:estimate_plastic_locking": _estimate_plastic_locking,
                 # CAD stage 7d: the field transfer between tetrahedral meshes (cad_document_v15.md section 9)
                 "galerkin.coupling.transfer3d:interpolate_p1": _interpolate_p1,
                 "galerkin.coupling.transfer3d:transfer_conservative": _transfer_conservative,
@@ -2836,12 +3078,33 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 "galerkin.rotating_modes3d:solve_rotating_modes_3d": _rotating_modes_3d,
                 "galerkin.rotating_modes3d:campbell_diagram_3d": _campbell_diagram_3d,
                 "galerkin.rotating_modes3d:critical_speeds_3d": _critical_speeds_3d,
+    "galerkin.cyclic_symmetry3d:solve_cyclic_elasticity_3d": _cyclic_elasticity_3d,
+    "galerkin.cyclic_symmetry3d:solve_cyclic_modes_3d": _cyclic_modes_3d,
+    "galerkin.cyclic_symmetry3d:WheelLoad3D": _wheel_load_3d,
+    "galerkin.submodel3d:solve_submodel_elasticity_3d": _submodel_elasticity_3d,
+    "galerkin.submodel3d:compare_submodel_stress_3d": _compare_submodel_stress_3d,
+    "galerkin.submodel3d:solve_submodel_steady_heat_3d": _submodel_steady_heat_3d,
+    "galerkin.cyclic_symmetry3d:solve_cyclic_steady_heat_3d": _cyclic_steady_heat_3d,
+    "galerkin.cyclic_symmetry3d:WheelHeatLoad3D": _wheel_heat_load_3d,
+                "galerkin.state_space3d:reduce_heat_3d": _reduce_heat_3d,
+                "galerkin.state_space3d:AmbientTemperatureInput": _ambient_temperature_input,
+                "galerkin.state_space3d:PointTemperatureOutput": _point_temperature_output,
+                "galerkin.state_space3d:StateSpaceModel.frequency_response": _state_space_frequency_response,
+                "galerkin.state_space3d:StateSpaceModel.simulate": _state_space_simulate,
+                "galerkin.structural_state_space3d:reduce_structure_3d": _reduce_structure_3d,
+                "galerkin.structural_state_space3d:RigidInterface": _rigid_interface,
+                "galerkin.structural_state_space3d:PointDisplacementOutput": _point_displacement_output,
+                "galerkin.structural_state_space3d:StructuralStateSpaceModel.frequency_response": _structural_state_space_frequency_response,
+                "galerkin.structural_state_space3d:StructuralStateSpaceModel.simulate": _structural_state_space_simulate,
+                "galerkin.structural_state_space3d:join_state_space": _join_state_space,
                 # frictionless contact 2D (2026-12-15): the body and rigid-surface records take the quantities
                 "galerkin.contact2d:ElasticBody2D": _contact_body_2d,
                 "galerkin.contact2d:RigidSurface2D": _rigid_surface_2d,
                 "galerkin.contact2d:solve_frictional_contact_2d": _frictional_contact_2d,
                 # large-sliding frictional contact 2D (2026-12-22): the load-path solver takes friction_coefficient
                 "galerkin.contact2d:solve_large_sliding_frictional_contact_2d": _large_sliding_frictional_contact_2d,
+                # finite-strain frictional contact 2D (2026-12-23): the load-path solver takes friction_coefficient
+                "galerkin.contact2d:solve_finite_strain_frictional_contact_2d": _finite_strain_frictional_contact_2d,
                 # cohesive zone 2D (2026-12-16): the law record, its evaluation and the load-path solver
                 "galerkin.cohesive_zone2d:CohesiveLaw2D": _cohesive_law_2d,
                 "galerkin.cohesive_zone2d:CohesiveLaw2D.evaluate": _cohesive_law_2d_evaluate,
@@ -2884,6 +3147,8 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 "galerkin.explicit_dynamics3d:RigidPlane3D": _rigid_plane_3d,
                 "galerkin.explicit_dynamics3d:RigidSphere3D": _rigid_sphere_3d,
                 "galerkin.explicit_dynamics3d:contact_step_cap": _contact_step_cap,
+                "galerkin.explicit_dynamics3d:SurfacePair3D": _surface_pair_3d,
+                "galerkin.explicit_dynamics3d:ArtificialViscosity": _artificial_viscosity,
                 "galerkin.hyperelasticity3d:MooneyRivlin": _mooney_rivlin,
                 # explicit-dynamics J2 plasticity (2026-12-22): the law and its hardening rules
                 "galerkin._explicit_plasticity:J2Plasticity": _j2_plasticity,
@@ -2950,6 +3215,7 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 "galerkin.mhd_duct:solve_mhd_duct": _mhd_duct,
                 "galerkin.mhd:solve_mhd_flow": _mhd_flow,
                 "galerkin.mhd3d:solve_mhd_flow_3d": _mhd_flow_3d,
+                "galerkin.duct_heat:solve_duct_heat": _duct_heat,
                 "galerkin.mhd_duct:rectangular_duct_mesh": _mhd_duct_mesh,
                 "galerkin.mhd_duct:MhdDuctResult.pressure_drop": _mhd_pressure_drop,
                 "galerkin.navier_stokes:solve_navier_stokes": _navier_stokes,
@@ -3061,6 +3327,7 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 "galerkin.plate_shell_buckling:solve_laminated_shell_buckling": _laminated_shell_buckling,
                 # 3D frames (2026-12-22)
                 "galerkin.frame3d:solve_frame_3d": _frame_static,
+                "galerkin.frame3d:solve_frame_3d_nonlinear": _frame_nonlinear,
                 "galerkin.frame3d:solve_frame_modes_3d": _frame_modes,
                 "galerkin.frame3d:solve_frame_buckling_3d": _frame_buckling,
                 "galerkin.frame3d:Member": _frame_member,
@@ -3112,6 +3379,11 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 "galerkin.thin_film:solve_gas_film": _film_gas,
                 "galerkin.thin_film:solve_squeeze_film": _film_squeeze,
                 "galerkin.thin_film:film_resultant": _film_resultant,
+                # elastohydrodynamic line contact (2026-12-23)
+                "galerkin.elastohydrodynamic:solve_line_contact": _line_contact,
+                "galerkin.elastohydrodynamic:solve_point_contact": _point_contact,
+                "galerkin.elastohydrodynamic:BarusViscosity": _barus_viscosity,
+                "galerkin.elastohydrodynamic:RoelandsViscosity": _roelands_viscosity,
                 # 2D electrochemistry (2026-12-22)
                 "galerkin.electrochemistry:Species": _ec_species,
                 "galerkin.electrochemistry:ElectrodeReaction": _ec_reaction,

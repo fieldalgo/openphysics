@@ -5,78 +5,96 @@ on:
 permissions:
   contents: read
 jobs:
-  blas-kernels:
-    # Hosted runners change CPU model between runs, and OpenBLAS picks its kernel
-    # from the CPU, so last-bit results can differ for the same commit. Force two
-    # kernels that round differently (Haswell: AVX2, also used on AMD Zen;
-    # Sandybridge: AVX) so numerically sensitive tests cannot depend on whichever
-    # runner the job happened to get.
+  cad-worker:
+    # The optional Studio CAD worker (openphysics-cad-worker) that tests/simcase/test_studio_cad_heat.py,
+    # test_studio_cad_mesh.py and studio_cad_document.cjs drive. It is built from the SolidCraft commit
+    # pinned in tools/studio_cad/build.py, kept in the Actions cache under a key of that folder's files,
+    # and handed to the jobs that need it as an artifact; without it those tests skip, and the installed parts
+    # fail on any skip. A pull request reads the cache main wrote, so only a change under
+    # tools/studio_cad/ (or an evicted entry) rebuilds it.
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    # A cache hit takes well under a minute; a rebuild compiles SolidCraft (5-6.5 min on an Apple M4,
+    # 2026-12-08, not yet measured on a hosted Linux runner). The limit only stops hung jobs.
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: ./.github/actions/cad-worker
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: cad-worker
+          path: |
+            ${{ runner.temp }}/cad-worker/openphysics-cad-worker
+            ${{ runner.temp }}/cad-worker/openphysics-cad-worker.notices.txt
+          if-no-files-found: error
+
+  installed-tests:
+    # The whole tests/ folder against wheels built from the sdists and installed
+    # outside the checkout, in twenty-eight parts on as many runners at once. Each part builds and
+    # installs its own wheels (about 2 min) and runs the test files, and of the large ones the tests, that
+    # tools/shards/openphysics_shard.py assigns to it from every copied test file, so the
+    # parts together run every test once. No test is selected by name. Main pushes and manual
+    # dispatch only: on a pull request linux-py312 still builds the nine distributions and checks the wheels.
+    name: installed-tests (${{ matrix.shard }}/${{ strategy.job-total }})
+    needs: cad-worker
+    runs-on: ubuntu-24.04
+    # In one job the step took 39-71 min on 2026-11-20, following the runner CPU (EPYC
+    # 9V45 39, Xeon 8573C 51, EPYC 7763 63 and over 74, Xeon 8370C 71); the eight parts of
+    # the 63-min run would be 7.1-10.9 min, the longest being one test
+    # (test_cavity_mesh_slab_refinement.py). 60 min, like the source parts, for the slow
+    # runners with the corner-panel tests; 90 min since 2026-12-10, like the source parts, for the
+    # registered MINRES test (tests/galerkin/test_stokes3d_minres.py, 40 min on one thread locally;
+    # its part did not finish within 60 min in run 48649842429). The limit only stops hung jobs, and it
+    # took the log with it in run 51434332266 (part 25), so the script stops 15 min before it and says
+    # which tests ran (--minutes). 75 min goes with --processes 2, by which the longest part takes about 30 min;
+    # with one process it took up to 70, so change the two together.
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
-        core: [Haswell]
-        ref: ['ef064f33087bf47039f8c6ea8e3c53e81ceddb59', 'e0eec76a7ce5b599a8fb7400a240b491aa3f4136']
-        copy: [1, 2, 3]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28]
     env:
       MPLBACKEND: Agg
       OPENBLAS_NUM_THREADS: "1"
       OMP_NUM_THREADS: "1"
-      OPENBLAS_CORETYPE: ${{ matrix.core }}
-      # OpenBLAS 0.3.34 enlarges GEMM blocking on AVX-512 AMD hosts (Zen 4/5)
-      # even when the core type is forced, which overflows a stack buffer in
-      # the Haswell DGEMM kernel and crashes (OpenMathLib/OpenBLAS#6021).
-      # An L2 size other than 1024 KB turns that override off, so the forced
-      # kernel runs with its own blocking, as on a real Haswell or Sandybridge
-      # CPU. Remove this once the pinned numpy bundles an OpenBLAS with the
-      # fix (OpenMathLib/OpenBLAS#6027, planned for 0.3.35); see #78.
-      OPENBLAS_L2_SIZE: "2048"
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
-          # a pull request's merge commit and its first parent, the base, to list the changed files
-          fetch-depth: 1
-          ref: ${{ matrix.ref }}
-      # The tests nearest to a change (the last step) can be any fast test, so they get what the source parts have.
-      - uses: ./.github/actions/source-environment
-      - name: Confirm the forced OpenBLAS kernel and record the CPU
-        run: python tools/report_numeric_runtime.py --expect-core "${{ matrix.core }}"
-      - name: Numerically sensitive tracking, eigenspace, cavity, acoustics, fiber reference and semiconductor tests
+          name: cad-worker
+          path: ${{ runner.temp }}/cad-worker
+      # The CAD worker tests run with the worker the cad-worker job built, instead of skipping.
+      - name: Point the CAD worker tests at the worker
         run: |
-          python -m pytest -q -ra -m "not slow" \
-            tests/simcase/test_tracking.py \
-            tests/simcase/test_subspace_tracking.py \
-            tests/simcase/test_subspace_sweep.py \
-            tests/simcase/test_vector_sweep.py \
-            tests/simcase/test_length_canonical.py \
-            tests/simcase/test_thermal_length_canonical.py \
-            tests/galerkin/test_eigenspace_reliability.py \
-            tests/galerkin/test_structural_transient3d_steps.py \
-            tests/galerkin/test_material_cavity.py \
-            tests/galerkin/test_material_cavity_pivot.py \
-            tests/galerkin/test_cavity_wall_loss.py \
-            tests/galerkin/test_acoustics3d_independent_assembly.py \
-            tests/refsol/test_fiber_group_index.py \
-            tests/refsol/test_fiber_fields.py \
-            tests/galerkin/test_semiconductor.py \
-            tests/galerkin/test_crosscheck_devsim_diode.py
-      # About one job in four gets the Haswell kernel, so a source part can pass here and fail on main. The fast
-      # tests of the changed test files, and of files that test a changed module, run with it for about four minutes.
-      # A new test file is in no table of times, so the choice can take longer: no test starts after seven minutes.
-      # The source parts run every one of them in any case.
-      - name: Run the tests nearest to the change with this kernel
+          chmod +x "$RUNNER_TEMP/cad-worker/openphysics-cad-worker"
+          echo "OPENPHYSICS_CAD_WORKER=$RUNNER_TEMP/cad-worker/openphysics-cad-worker" >> "$GITHUB_ENV"
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: "3.12.14"
+      - name: Install Gmsh system libraries
+        timeout-minutes: 8
+        uses: ./.github/actions/gmsh-libraries
+      # meshloom's compiled kernel: the toolchain pinned in packages/meshloom/rust-toolchain.toml.
+      - name: Install the Rust toolchain
+        run: rustup toolchain install 1.97.0 --profile minimal --component rust-src --no-self-update
+      - name: Install pinned build and validation tools
+        run: python -m pip install -r tools/requirements-py312-linux.txt
+      - name: Record CPU model and BLAS kernel
+        run: |
+          mkdir -p .validation
+          python tools/report_numeric_runtime.py --json .validation/installed-numeric-runtime.json
+      - name: Fetch pinned RII database
+        run: python tools/fetch_rii.py "$RUNNER_TEMP/rii"
+      - name: Run part ${{ matrix.shard }} of ${{ strategy.job-total }} of the installed wheel tests
         env:
-          PYTHONPATH: tools/shards
           PHYSMAT_RII_PATH: ${{ runner.temp }}/rii/database
-        run: |
-          cp .github/probe/changed.txt "$RUNNER_TEMP/changed-files.txt"
-          python tools/shards/kernel_tests.py "$RUNNER_TEMP/changed-files.txt" --seconds 240 > "$RUNNER_TEMP/kernel-tests.txt"
-          cat "$RUNNER_TEMP/kernel-tests.txt"
-          mapfile -t files < <(grep . "$RUNNER_TEMP/kernel-tests.txt")
-          if [ "${#files[@]}" -gt 0 ]; then
-            status=0
-            python -m pytest -q -ra -p openphysics_shard --fast --cad-worker=without --stop-after 420 "${files[@]}" || status=$?
-            [ "$status" -eq 0 ] || [ "$status" -eq 5 ]  # 5: every test of these files is left to main
-          fi
+          OPENPHYSICS_REQUIRE_CROSSCHECK: "1"
+          OPENPHYSICS_CROSSCHECK_DIR: .validation/installed-crosscheck
+        run: python tools/run_installed_tests.py --output .validation/installed --shard ${{ matrix.shard }}/${{ strategy.job-total }} --processes 2 --minutes 75
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        if: always()
+        with:
+          name: installed-test-results-${{ matrix.shard }}-of-${{ strategy.job-total }}
+          path: .validation/
+          include-hidden-files: true
+          if-no-files-found: warn
 

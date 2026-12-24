@@ -58,6 +58,13 @@ the body); `outward_heat_rate` and the heat balance count it. galerkin gives the
 per face, so a total per boundary name is not reported. The saved nodal arrays do not hold the
 exchange: their nodal balance closes only with it, which the summary holds as a total.
 
+A 3D run adds the diagnostic `W-ENCLOSURE-BALANCE` at `physics.<n>.enclosure_radiation` when galerkin gives its
+`EnclosureBalanceWarning`: surfaces that enclose a cavity, or close on themselves but for at most 2 % of their view, exchange with the ambient
+temperature more than 3 % of the heat they exchange with each other. If they do not enclose the cavity it asks whether
+there is a real opening that small; otherwise the heat is an error of the view factors. Running `result.doc` again
+takes the entry back first
+([rule and measured errors](../galerkin/enclosure_radiation_3d.md#balance-of-a-closed-enclosure)).
+
 ## Studio
 
 Studio's screens have no payload for the exchange yet. The server refuses a nonempty
@@ -94,4 +101,6 @@ heat balance of both test documents closes to ≤ 1e-12 relative with the exchan
   or multiphysics documents, not in Studio.
 - One total per document, not per boundary name.
 - At most 3000 listed faces in 3D; in 2D galerkin's cost grows as the square of the listed edges.
+- A closed 3D enclosure in which one surface hides part of another loses heat to the ambient temperature through the
+  error of the view factors; `W-ENCLOSURE-BALANCE` says when that is large (Results).
 - Grey, diffuse, opaque surfaces; no participating medium.

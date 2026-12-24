@@ -102,6 +102,8 @@ class Document:
     _resolution: object = field(default=None, init=False, repr=False, compare=False)
     #: format 0.3: the canonical JSON of ``data`` when it was read; a changed tree is read again
     _read_json: str | None = field(default=None, init=False, repr=False, compare=False)
+    #: ``simcase.run`` has run this document, or the one it is a copy of: its diagnostics may hold notes of that run
+    _was_run: bool = field(default=False, init=False, repr=False, compare=False)
     #: a multiphysics document: each physics entry's single-physics view (``simcase.multiphysics``)
     views: dict | None = field(default=None, init=False, repr=False, compare=False)
 
@@ -167,11 +169,27 @@ class Document:
         if fresh is None:
             raise DocumentError(refusal, diagnostics=list(again.diagnostics))
         seen = {(d.code, d.path, d.message) for d in self.diagnostics}
+        self.diagnostics.accepts = dict(fresh.diagnostics.accepts)
         self.diagnostics.extend(d for d in fresh.diagnostics if (d.code, d.path, d.message) not in seen)
         self.si, self.defaults_applied, self._resolution = fresh.si, fresh.defaults_applied, fresh._resolution
         self.geometry_model, self.geometry_flat, self.source_bytes = fresh.geometry_model, fresh.geometry_flat, None
         self.views = fresh.views
         self._read_json = self.canonical_json()
+
+    def _for_run(self) -> "Document":
+        """The document that ``simcase.run`` runs: this one the first time, else a copy whose list of diagnostics starts anew
+        with what reading the current data says. The notes of an earlier run (a mesh too coarse, a contact missed) then
+        do not stay in the new result when they no longer hold, and the earlier result, which may share this document, keeps
+        its own."""
+        if not self._was_run or self.si is None or self._resolution is None:
+            self._was_run = True
+            return self
+        from .resolve import resolve_tree
+        again = self.copy()
+        fresh = resolve_tree(copy.deepcopy(self.data), coupled_inputs=self._resolution.coupled_inputs).document()
+        again.diagnostics = DiagnosticList(fresh.diagnostics if fresh is not None else ())
+        again.validate()
+        return again
 
     # -- format 0.3 ----------------------------------------------------------
 
@@ -294,6 +312,7 @@ class Document:
             other.geometry_flat = copy.deepcopy(self.geometry_flat)
             other._resolution = self._resolution
             other._read_json = self._read_json
+            other._was_run = self._was_run
             other.views = None if self.views is None else {n: v.copy() for n, v in self.views.items()}
         return other
 

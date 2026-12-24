@@ -62,11 +62,16 @@ s["energy_balance"]["relative_energy_balance"]
 | `stabilization` | `supg`(기본) 또는 `none` |
 
 메시 변을 공유하는 이름은 그 변에 같은 속도를 주어야 하며, 속도를 지정한 변의 견인력은 거부합니다.
-`flow.prescribed_velocity`도 `flow.traction`도 없는 유체 면은 미끄럼 없는 벽이고, 유체–고체 경계면은 언제나 미끄럼이
+`flow.prescribed_velocity`도 `flow.traction`도 없는 유체 면은 미끄럼 없는 벽입니다. 선택이 변의 일부만 가리키면 그
+나머지도 벽이며, `I-DEFAULT-BOUNDARY`가 이런 경계의 이름을 알립니다. 이름 붙은 경계와 공유하는 점은 벽의 속도 0을 갖습니다.
+면을 여는 것은 `flow.traction`뿐이므로, 그것이 없는 입구는 거부합니다(`physics.<n>.flow.traction`에서 `E-CONTRACT`).
+[`flow.navier_stokes2d`](flow2d.md)와 [`3d`](flow3d.md)는 이런 면을 응력 없는 면으로 두므로 서로 다릅니다. 2026-12-24
+전에는 실행이 이 규칙과 달리 이 면도 열어 두었습니다. 그것에 기댄 문서는 그 면에 0인 `flow.traction`을 적어야 하며, 그러면
+이전과 같은 결과를 줍니다. 유체–고체 경계면은 언제나 미끄럼이
 없습니다(이름 `interface`는 예약). 열 조건이 없는 바깥 면은 단열입니다. 유동의 모서리 규칙은 유동 종류의 것입니다
 (꼭짓점이 모두 벽에 있는 유체 요소는 나누고, 2D에서 벽 옆의 입구 변은 지정한 유량을 나릅니다).
 
-유체가 들어오는 경계에는 `prescribed_temperature`가 필요합니다. 입구에 그것이 없는 문서는 메시 전에 거부합니다
+유체가 들어오는 경계에는 그 이름이나 그 경계를 잡는 선택의 이름으로 준 `prescribed_temperature`가 필요합니다. 입구에 그것이 없는 문서는 메시 전에 거부합니다
 (`physics.<n>.prescribed_temperature`에서 `E-CONTRACT`, 경계 이름을 밝힘). 풀린 유동이 출구로도 들어오면(역류) 실행은
 그 경계의 유입 몫과 함께 `W-BACKFLOW-TEMPERATURE`를 경고하고, 혼합 평균 온도는 순유량으로 잡습니다.
 
@@ -99,6 +104,10 @@ s["energy_balance"]["relative_energy_balance"]
 `W-ENERGY-BALANCE`(`mesh.element_size`에서)를 냅니다: 메시가 유동에 비해 너무 거치므로 더 고운 메시로 다시 풀어 비교해야
 합니다. 이 한계는 측정 전에 정했습니다. 1.6 mm의 3D 예제(0.232)는 이 경고를 받고, 2D 예제(2.2e-3)와 자기 크기 0.4 mm의
 3D 예제(5.25e-3)는 받지 않습니다.
+`W-TEMPERATURE-OUTSIDE-DATA`(`mesh.element_size`에서)는 열 흡수원이 없는데 온도가 모든 지정·주변 온도보다 범위의 1 % 넘게 낮거나, 열원이
+없는데 그만큼 높을 때 냅니다. 메시가 얇은 층을 풀지 못한다는 뜻입니다. 1 mm의 2D 예제(입구 300 K에 299.84 K)와 자기 크기의 3D
+예제(299.23 K)는 이 경고를 받습니다. 3D 예제는 경고의 예로 그대로 둡니다. 0.33 mm로 하면 42 s 대신 105 s가 걸리고 온도가 298.87 K까지 내려가므로, 조금 촘촘한
+메시로는 없어지지 않습니다. 자기 크기의 2D 예제는 받지 않습니다. 엔진의 [한계](../galerkin/conjugate_heat.md#한계)를 보십시오.
 
 `fields.npz`에는 영역 메시, `temperature`, 요소마다 `heat_flux`와 `cell_peclet_number`, 그리고 부분 메시 위의 유동이
 있습니다: `flow_triangles`(2D) 또는 `flow_tetrahedra`(3D), `flow_edges`, `flow_node_to_node`(유동 절점마다 영역

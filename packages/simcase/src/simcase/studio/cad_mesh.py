@@ -113,6 +113,7 @@ class Plc:
         self.inward = {}  # what near_contact_gap leaves of _inward_surface for thin_wall_excess, by body
         self.measures = {b["id"]: b["measure"] for b in solid["bodies"]}
         self.contacts = {c["tag"]: c for c in solid.get("contacts", [])}
+        self.facet_pairs = plc.get("facet_pairs")  # cad_document_v16.md section 18.2.1, with --contact-pairs
         if self.version == 1:
             if len(set(self.tags)) != len(self.tags):
                 raise ValueError("Each CAD facet needs a unique boundary name.")
@@ -158,10 +159,12 @@ class Plc:
 
     def tag_areas(self):
         """The area in mm² of each tag's facets."""
-        out = {}
+        p = self.points[np.concatenate(self.triangles)]                    # all at once: most facets are one triangle
+        each = np.linalg.norm(np.cross(p[:, 1] - p[:, 0], p[:, 2] - p[:, 0]), axis=1)
+        out, start = {}, 0
         for tag, tri in zip(self.tags, self.triangles):
-            p = self.points[tri]
-            out[tag] = out.get(tag, 0.0) + 0.5 * float(np.linalg.norm(np.cross(p[:, 1] - p[:, 0], p[:, 2] - p[:, 0]), axis=1).sum())
+            out[tag] = out.get(tag, 0.0) + 0.5 * float(each[start] if len(tri) == 1 else each[start:start + len(tri)].sum())
+            start += len(tri)
         return out
 
     def body_triangles(self, body):
@@ -599,6 +602,27 @@ def estimate_tetrahedra(plc, sizes, limit=DEFAULT_ELEMENT_COUNT_LIMIT):
     grading = {b: SURFACE_GRADING_TETRAHEDRA * surface_grading(plc, b, sizes.body_size(b)) for b in plc.bodies}
     if not sizes.faces:
         return base + sum(grading.values())
+    excess = _face_excess(plc, sizes, lambda e: base + sum(max(TETRAHEDRA_PER_VOLUME * e[b], grading[b])
+                                                           for b in plc.bodies), limit)
+    return base + sum(max(TETRAHEDRA_PER_VOLUME * excess[b], grading[b]) for b in plc.bodies)
+
+
+def body_shares(plc, sizes):
+    """Each body's part of ``estimate_tetrahedra``'s count, integrated in full (no stop at a limit): its volume
+    term, its thin-wall excess and the larger of its mesh_size face excess and its surface grading. They add up to
+    the estimate whenever the estimate stays under its limit. A study listing its bodies counts the listed bodies'
+    share for its elastic solve (cad_document_v16.md section 18.5)."""
+    share = {b: TETRAHEDRA_PER_VOLUME * plc.measures[b]["volume"] / sizes.body_size(b) ** 3 for b in plc.bodies}
+    for b in plc.bodies:
+        share[b] += TETRAHEDRA_PER_VOLUME * thin_wall_excess(plc, b, sizes.body_size(b))[0]
+    grading = {b: SURFACE_GRADING_TETRAHEDRA * surface_grading(plc, b, sizes.body_size(b)) for b in plc.bodies}
+    excess = _face_excess(plc, sizes, lambda e: 0.0, math.inf) if sizes.faces else dict.fromkeys(plc.bodies, 0.0)
+    return {b: share[b] + max(TETRAHEDRA_PER_VOLUME * excess[b], grading[b]) for b in plc.bodies}
+
+
+def _face_excess(plc, sizes, total, limit):
+    """Each body's excess integral of (1 / size³ - 1 / s_b³) near the mesh_size faces (``estimate_tetrahedra``),
+    on an octree; stops once ``total(excess)`` passes ``limit``."""
     largest = max(sizes.body_size(b) for b in plc.bodies)
     lo = np.min([plc.measures[b]["bbox"]["min"] for b in plc.bodies], axis=0) - 1e-9
     hi = np.max([plc.measures[b]["bbox"]["max"] for b in plc.bodies], axis=0) + 1e-9
@@ -606,7 +630,6 @@ def estimate_tetrahedra(plc, sizes, limit=DEFAULT_ELEMENT_COUNT_LIMIT):
     centres = (lo + edge / 2)[None, :]
     surfaces = {b: plc.body_triangles(b) for b in plc.bodies}
     excess = dict.fromkeys(plc.bodies, 0.0)
-    total = lambda: base + sum(max(TETRAHEDRA_PER_VOLUME * excess[b], grading[b]) for b in plc.bodies)
     while len(centres):
         half_diag = edge * math.sqrt(3) / 2
         field = sizes.faces_at(centres)
@@ -630,14 +653,14 @@ def estimate_tetrahedra(plc, sizes, limit=DEFAULT_ELEMENT_COUNT_LIMIT):
                 inside = winding_inside(leaves[active], surfaces[b])
                 term = (1 / np.minimum(s_face[active][inside], s_b) ** 3 - 1 / s_b ** 3).mean(axis=1)
                 excess[b] += float(edge ** 3 * term.sum())
-            if total() > limit:
+            if total(excess) > limit:
                 break
         if len(centres) * 8 > 50_000_000:
             raise ValueError("The mesh size field is too fine to estimate.")
         edge /= 2
         offsets = np.array([[i, j, k] for i in (-1, 1) for j in (-1, 1) for k in (-1, 1)]) * (edge / 2)
         centres = (centres[:, None, :] + offsets[None]).reshape(-1, 3)
-    return total()
+    return excess
 
 
 def _exact_volume6(points):
@@ -726,6 +749,17 @@ def _exact_area(solid, tag):
     return sum(areas)
 
 
+#: the most threads a mesh takes; the mesh is the same for any number
+MESH_THREADS = 4
+
+
+def mesh_threads():
+    """The mesher's threads: the processors this process may use, at most MESH_THREADS. Studio runs one mesh or solve at a
+    time (mesh3d_jobs.claim_slot), so they are not wanted elsewhere."""
+    usable = len(os.sched_getaffinity(0)) if hasattr(os, "sched_getaffinity") else os.cpu_count() or 1
+    return min(MESH_THREADS, usable)
+
+
 def build(solid, doc, settings):
     """Mesh a worker PLC (cad_document_v6.md section 8): every body a region seeded inside it, the
     size field of ``doc`` with ``settings["h_mm"]``, curved facets locked; then the checks after
@@ -753,7 +787,7 @@ def build(solid, doc, settings):
                                   region_points=[(seeds[b], b) for b in plc.bodies] + [(p, None) for p in plc.holes],
                                   locked_facets=plc.locked or None, h_field=sizes.field_mm(),
                                   quality=settings["quality"], alpha=settings["alpha"],
-                                  max_points=point_cap(DEFAULT_ELEMENT_COUNT_LIMIT))
+                                  max_points=point_cap(DEFAULT_ELEMENT_COUNT_LIMIT), threads=mesh_threads())
     except ValueError as exc:
         kind = type(exc).__name__
         if kind == "RefineError" and not str(exc).startswith("refinement:"):
@@ -905,9 +939,16 @@ def _checked(solid, plc, sizes, raw):
             raise Quality("orientation", b)
     regions = np.asarray([plc.bodies.index(n) for n in names])[regions]    # region i is plc.bodies[i]
     by_tag = {}
-    for tag, faces in zip(plc.tags, raw["facet_faces"]):
-        by_tag.setdefault(tag, []).append(np.asarray(faces, dtype=np.int64).reshape(-1, 3))
+    facet_pairs = solid["plc"].get("facet_pairs")       # cad_document_v16.md section 18.2.1, with --contact-pairs
+    pair_rows = {}
+    for k, (tag, faces) in enumerate(zip(plc.tags, raw["facet_faces"])):
+        faces = np.asarray(faces, dtype=np.int64).reshape(-1, 3)
+        by_tag.setdefault(tag, []).append(faces)
+        if facet_pairs is not None and tag.startswith("~"):
+            # each contact triangle carries the pair of faces of its facet, in the tag's row order
+            pair_rows.setdefault(tag, []).append(np.full(len(faces), -1 if facet_pairs[k] is None else facet_pairs[k]))
     by_tag = {t: np.concatenate(v) for t, v in by_tag.items()}
+    contact_pairs = {t: np.concatenate(v).astype(np.int64) for t, v in pair_rows.items()}
     plc_areas = plc.tag_areas()
     for tag, faces in by_tag.items():
         if not len(faces):
@@ -934,6 +975,7 @@ def _checked(solid, plc, sizes, raw):
     areas = {t: 0.5 * float(np.linalg.norm(np.cross(*(nodes_mm[f][:, k] - nodes_mm[f][:, 0] for k in (1, 2))), axis=1).sum())
              for t, f in by_tag.items()}
     return dict(nodes_m=nodes, tetrahedra=cells, regions=regions, bodies=list(plc.bodies), faces=by_tag,
+                **({} if facet_pairs is None else dict(contact_pairs=contact_pairs)),
                 volumes_mm3=body_volume, min_signed_volume_mm3=float(volumes.min()), areas_mm2=areas)
 
 
@@ -1158,15 +1200,25 @@ PART_CONDITIONS = {"electric": ("potential", "current"), "heat": THERMAL,
                    "structure": ("fixed", "displacement", "symmetry", "pressure", "force")}
 
 
-def no_triangle_refusal(doc, volume_mesh, parts):
+def no_triangle_refusal(doc, volume_mesh, parts, contacts=None):
     """CAD_MESH_UNSUPPORTED ``no_triangle`` (cad_document_v16.md section 11), or None: a condition of one of ``parts``
     (``PART_CONDITIONS``) whose face got no triangle of ``volume_mesh``. A face with an exposed area can get none (a
     very small face the mesher leaves without one), and a condition on it would act on nothing: the solve would
     fail without naming it. Checked after meshing, before the solve, in the document's order of conditions and
-    faces."""
+    faces. ``contacts`` (the reply's, with the contact pairs of cad_document_v16.md section 18.2.1): a face also
+    carries the contact triangles of the pairs it lies in."""
     kinds = {k for p in parts for k in PART_CONDITIONS.get(p, ())}
     faces = volume_mesh.get("boundary_faces", {})
-    carried = lambda face: bool(faces.get(face)) and len(base64.b64decode(faces[face])) > 0
+    carried_own = lambda face: bool(faces.get(face)) and len(base64.b64decode(faces[face])) > 0
+    paired = set()
+    rows = volume_mesh.get("contact_pairs", {})
+    for contact in contacts or []:
+        if contact["tag"] in rows:
+            present = set(np.frombuffer(base64.b64decode(rows[contact["tag"]]), dtype="<i4").tolist())
+            for k, pair in enumerate(contact.get("faces", [])):
+                if k in present:
+                    paired.update(pair)
+    carried = lambda face: carried_own(face) or face in paired
     for c in doc.get("conditions", []) if isinstance(doc, dict) else []:
         if c.get("kind", "fixed_temperature") not in kinds:
             continue
@@ -1178,7 +1230,7 @@ def no_triangle_refusal(doc, volume_mesh, parts):
     return None
 
 
-def prepare(doc, h_mm=None, curve_tolerance_mm=None, model=None, edge_points=False):
+def prepare(doc, h_mm=None, curve_tolerance_mm=None, model=None, edge_points=False, contact_pairs=False):
     """The checks before meshing that the mesh and heat routes share (cad_document_v6.md section 9):
     CAD_UNRESOLVED, the settings, the worker's --plc replay of ``doc`` (CAD_MESH_UNSUPPORTED and the
     document's own refusals), CAD_CONDITION_INTERFACE. ``model`` is the version 6 form whose sizes and
@@ -1198,7 +1250,8 @@ def prepare(doc, h_mm=None, curve_tolerance_mm=None, model=None, edge_points=Fal
         return None, _refused("CAD_MESHER", "Install meshloom with its compiled kernel to generate a mesh.")
     if not meshloom.kernel_available():
         return None, _refused("CAD_MESHER", "The compiled meshloom kernel is unavailable.")
-    solid = _replay_plc(doc, settings, **(dict(edge_points=True) if edge_points else {}))
+    solid = _replay_plc(doc, settings, **(dict(edge_points=True) if edge_points else {}),
+                        **(dict(contact_pairs=True) if contact_pairs else {}))
     if not solid["ok"]:
         return None, solid
     refusal = interface_refusal(model, solid)
@@ -1229,7 +1282,9 @@ def _identity(prepared):
     versions = dict(cad_kernel=solid["kernel_commit"], cad_protocol=solid["protocol"],
                     plc=solid["plc"].get("version", 1), adapter=ADAPTER_VERSION,
                     meshloom=meshloom.__version__, meshloom_kernel=meshloom.kernel_version())
-    return dict(versions=versions, settings=settings, plc=solid["plc"], sizes=_size_inputs(prepared["doc"])), versions
+    # the contact pairs (cad_document_v16.md section 18.2.1) do not change the mesh and stay out of its key
+    plc = {k: v for k, v in solid["plc"].items() if k != "facet_pairs"}
+    return dict(versions=versions, settings=settings, plc=plc, sizes=_size_inputs(prepared["doc"])), versions
 
 
 def mesh_key(prepared):
@@ -1278,6 +1333,8 @@ def _pack_mesh(mesh, solid, key):
                                  regions=pack(mesh["regions"], "<u4"), region_names=bodies,
                                  boundary_faces={t: pack(f, "<u4") for t, f in mesh["faces"].items()},
                                  volumes_mm3=mesh["volumes_mm3"],
+                                 **({} if "contact_pairs" not in mesh else dict(contact_pairs={
+                                     t: pack(v, "<i4") for t, v in mesh["contact_pairs"].items()})),
                                  **({} if "edge_points" not in mesh else dict(edge_points=dict(
                                      edges=pack(mesh["edge_points"]["edges"], "<u4"),
                                      points_m=pack(mesh["edge_points"]["points_m"], "<f8"),
@@ -1292,6 +1349,8 @@ def unpack_mesh(volume_mesh):
                 regions=arr(volume_mesh["regions"], "<u4").astype(np.int64), bodies=list(volume_mesh["region_names"]),
                 faces={t: arr(f, "<u4").astype(np.int64).reshape(-1, 3) for t, f in volume_mesh["boundary_faces"].items()},
                 volumes_mm3=volume_mesh["volumes_mm3"],
+                **({} if "contact_pairs" not in volume_mesh else dict(contact_pairs={
+                    t: arr(v, "<i4").astype(np.int64) for t, v in volume_mesh["contact_pairs"].items()})),
                 **({} if "edge_points" not in volume_mesh else dict(edge_points=dict(
                     edges=arr(volume_mesh["edge_points"]["edges"], "<u4").astype(np.int64).reshape(-1, 2),
                     points_m=arr(volume_mesh["edge_points"]["points_m"], "<f8").reshape(-1, 3),
@@ -1306,7 +1365,32 @@ def edge_count(tetrahedra):
     return int(len(np.unique(pairs[:, 0] * (int(tets.max(initial=0)) + 1) + pairs[:, 1])))
 
 
-def limits_before_meshing(prepared, solve=None):
+def listed_share(prepared, listed):
+    """The expected tetrahedra of the ``listed`` bodies (``body_shares``; a curved study's times
+    ``cad_limits.CURVED_TETRAHEDRA``, as the whole estimate) and their volume term: ``(share, volume)``."""
+    key = _counts_key(prepared)
+    counted = _counted(key)
+    if "shares" not in counted:
+        plc = _plc_of(prepared)
+        sizes = SizeField(prepared["doc"], plc, prepared["settings"]["h_mm"])
+        shares = body_shares(plc, sizes)
+        volumes = {b: TETRAHEDRA_PER_VOLUME * plc.measures[b]["volume"] / sizes.body_size(b) ** 3 for b in plc.bodies}
+        counted = dict(counted, shares=shares, volumes=volumes)
+        _keep_counts(key, **counted)
+    keep = set(listed)
+    share = sum(v for b, v in counted["shares"].items() if b in keep)
+    if "edge_points" in prepared["solid"]["plc"]:
+        from . import cad_limits
+        share *= cad_limits.CURVED_TETRAHEDRA
+    return share, sum(v for b, v in counted["volumes"].items() if b in keep)
+
+
+def split_kinds(kinds):
+    """``(heat and electric kinds, structure kinds)`` of a run's ``cad_limits.solve_kinds``."""
+    return [k for k in kinds if not k.startswith("structural")], [k for k in kinds if k.startswith("structural")]
+
+
+def limits_before_meshing(prepared, solve=None, listed=None):
     """``(estimate, None)`` or ``(None, refusal)``: CAD_MESH for a PLC that cannot be estimated, then
     CAD_MESH_LIMIT ``elements`` (the expected tetrahedra against DEFAULT_ELEMENT_COUNT_LIMIT) and, with
     ``solve`` ``(kinds, steps)``, ``memory`` (cad_document_v12.md section 8). A curved study's estimate (its PLC
@@ -1335,26 +1419,37 @@ def limits_before_meshing(prepared, solve=None):
                               reason="elements", estimate=math.ceil(estimate), limit=DEFAULT_ELEMENT_COUNT_LIMIT)
     if solve is not None:
         from . import cad_limits
-        refusal = cad_limits.before_meshing_refusal(estimate, *solve, volume=counted["volume"])
+        if listed is None:
+            refusal = cad_limits.before_meshing_refusal(estimate, *solve, volume=counted["volume"])
+        else:
+            # cad_document_v16.md section 18.5, as on several meshes: the heat on the whole model, the elastic solve
+            # on the listed bodies' share
+            kinds, steps = solve
+            heat, structure = split_kinds(kinds)
+            share, volume = listed_share(prepared, listed)
+            refusal = (cad_limits.before_meshing_refusal(estimate, heat, steps, volume=counted["volume"]) if heat
+                       else None) or cad_limits.before_meshing_refusal(share, structure, steps, volume=volume)
         if refusal:
             return None, refusal
     return estimate, None
 
 
-def mesh(prepared, *, jobs, solve=None, fresh=False):
+def mesh(prepared, *, jobs, solve=None, fresh=False, listed=None):
     """CAD_MESH_LIMIT, then the mesh (cached by its key) and CAD_MESH_QUALITY (section 8). With ``solve``
     ``(kinds, steps)`` of the run (``cad_limits.solve_kinds``), CAD_MESH_LIMIT ``memory`` follows the
     element check (cad_document_v12.md section 8). ``fresh`` (a run asked to reuse nothing, cad_stage7d2.md
     section 6) makes the mesh again even when one of its key is kept, and keeps the new one."""
     solid, settings, doc = prepared["solid"], prepared["settings"], prepared["doc"]
-    estimate, refusal = limits_before_meshing(prepared, solve)
+    estimate, refusal = limits_before_meshing(prepared, solve, listed)
     if refusal:
         return refusal
     key, versions = mesh_key(prepared)
     metadata = dict(key=key, versions=versions, settings=settings, estimate=estimate)
     owner = "cad-mesh-" + key
     with _lock:
-        if key in _cache and not fresh:
+        # a mesh kept without its contact pairs does not serve a replay that has them (section 18.2.1): made again
+        if key in _cache and not fresh and ("facet_pairs" not in solid["plc"]
+                                            or "contact_pairs" in _cache[key]["volume_mesh"]):
             _cache.move_to_end(key)
             return dict(**_cache[key], reused=True, **metadata)
         if not jobs.claim_slot(owner):

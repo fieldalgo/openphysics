@@ -15,6 +15,8 @@ shares. Studio's
 [3D model](studio_3d.md#contact-plasticity-and-large-deformation) builds and runs models of this
 kind, and **File › Open** opens a JSON document of it there.
 
+Face names: for a `layers` body, `left` and `right` are the sides at x min and max, `bottom` and `top` the sides at y min and max, and `z0` and `z1` the ends at z min and max ([face names of a layers body in 3D](geometry_document.md#face-names-of-a-layers-body-in-3d)).
+
 ```json
 {
   "openphysics": "0.3",
@@ -103,6 +105,11 @@ direct call give byte-identical results.
 Refusals of the solve: galerkin's `ContactConvergenceError` (the active set does not settle within 50 iterations or
 revisits a set) → `E-DOMAIN` at `physics.<name>.contact`; its `ValueError` (master projections that overlap on a
 slave face, …) → `E-CONTRACT` there; a result that is not finite → `E-DOMAIN`.
+
+**A contact that the mesh misses.** When a pair carries no force although the load presses its surfaces into each other between the
+slave nodes, the run is refused: `E-DOMAIN` at `physics.<name>.contact.<pair>`, with the overlap. Other overlaps without a force give the warning
+**`W-CONTACT-MISSED`** there, as do a contact found only in part and surfaces that do not face each other, and a patch of fewer than 3 slave nodes across **`W-CONTACT-COARSE`**. Give both contact boundaries a smaller element size ([limits](../galerkin/contact3d.md#limits)).
+`simcase run --strict` exits 3 on both unless `physics.<name>.accept` names the code with a reason.
 
 ## Coulomb friction
 

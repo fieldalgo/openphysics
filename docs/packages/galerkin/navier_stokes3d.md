@@ -46,10 +46,12 @@ backflow stabilization, so an outlet with inflow through it may not converge.
 ## Results
 
 `NavierStokes3DResult` has the fields of `Stokes3DResult` (`velocity`, `edges`, `pressure`,
-`volumetric_flow_rate`, `wall_shear_stress`, `viscous_dissipation`) and two more:
+`volumetric_flow_rate`, `wall_shear_stress`, `viscous_dissipation`) and three more:
 
 - `newton_residuals`: the normalized residuals after every nonlinear step, Picard steps first, then Newton.
 - `iteration_count`: the number of those steps.
+- `linear_iterations`: with `solver="gmres"`, the GMRES iteration count of every linear solve in order, the Stokes
+  start (when there is one) first; `None` with `"direct"`.
 
 ## Solver
 
@@ -88,7 +90,11 @@ iterations raises `NavierStokesConvergenceError`. The iterative solver is valida
 
 The error's advice depends on the cells. When some tetrahedron's longest edge is more than 4 times its shortest,
 the message says so and names `solver="direct"`, since this solver is not validated on stretched cells. Otherwise it
-suggests the direct solve or raising the Reynolds number gradually through `initial_velocity`.
+suggests the direct solve or raising the Reynolds number gradually through `initial_velocity`. When the largest
+element viscosity is at least 1e3 times the smallest, the message names the viscosity contrast as the likely cause,
+not the Reynolds number, and names `solver="direct"` (post hoc, 2026-12-23: GMRES matched the direct solve across
+fluid layers at a ratio of 1e2 and stalled at 1e4 and 1e6). The measure and the limit are public: `cell_stretch(mesh)` gives the largest ratio of a
+tetrahedron's longest edge to its shortest, and `STRETCH_LIMIT` is 4.0, so a caller can warn before the solve.
 
 The normalized residual divides momentum, continuity and the pressure gauge each by its own scale, so the stop
 does not depend on the units ([Residual scales](navier_stokes.md#residual-scales-2026-12-22)). For the same reason
@@ -339,6 +345,10 @@ Its iteration counts grow with the mesh (above), so its time grows faster than t
 
 ## Limits
 
+- A passage that the mesh blocks, or that has fewer than 1.5 cells across or fewer than 4 free velocity nodes in a
+  section, gives a `CellsAcrossWarning` (exported by `galerkin.stokes3d`): with one cell across, a square duct's flow
+  rate is 36 % low and a triangular duct has none. See
+  [the Stokes limits](stokes3d.md#limits) for what is counted and missed.
 - Steady flow only; no turbulence model and no backflow stabilization at traction boundaries.
 - Straight tetrahedra; the convective rule is exact only for affine elements.
 - `"direct"`: memory grows quickly with the mesh; above 300,000 unknowns the solver refuses. `"gmres"`: the
