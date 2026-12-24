@@ -126,6 +126,8 @@ NOT_MADE_WORDS = "the odd-curvature check along {direction} could not be made: a
 SKEW_WORDS = " (an estimate: {names} {verb} skewed)"
 SUPPORT_WORDS = "the step μ ± {h:g} σ of {name} leaves its distribution's support"
 FLAT_WORDS = "the output does not vary at the surrogate's points"
+NO_SLOPE_WORDS = ("the output has no slope at the inputs' means, so the delta method cannot estimate its spread; "
+                  "sample the inputs")
 FAILED_WORDS = "a surrogate run failed ({roles}); the surrogate is withheld"
 DISAGREE_WORDS = "the delta method disagrees with the samples: {which}"
 RANK_WORDS = "the surrogate and the samples rank {a} and {b} differently"
@@ -1349,8 +1351,11 @@ def _delta(y, ok, designed, roles, steps, inputs, outputs, moments, surrogate, s
         minus = np.array([v(f"{x}-") for x in names])
         jac = (plus - minus) / (2 * h * sds)
         lin = float(np.sqrt(np.sum((jac * sds) ** 2)))
-        if not lin > 0 or _flat([v(r) for r in first]):
+        if _flat([v(r) for r in first]):
             out[o.name] = {"withheld": FLAT_WORDS}
+            continue
+        if not lin > 0:                 # it varies, but not to first order (an even output at its centre)
+            out[o.name] = {"withheld": NO_SLOPE_WORDS}
             continue
         second = plus + minus - 2 * f0
         ratio = [0.0 if s == 0 else float(abs(s) / (2 * h * h * lin)) for s in second]
