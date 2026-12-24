@@ -200,8 +200,8 @@ def _log_rest(a, n):
         return np.where(a > 1.0, -np.log1p(a ** (-n)), n * np.log(a) - np.log1p(a ** n))
 
 
-def _vg_k(soil, h):
-    """(K, dK/dh). 1 - Se^(1/m) is a^n / (1 + a^n) exactly (Se = (1 + a^n)^-m), so it is evaluated from a = alpha |h|,
+def _vg_k(soil, h, derivative=True):
+    """(K, dK/dh or, without ``derivative``, None). 1 - Se^(1/m) is a^n / (1 + a^n) exactly (Se = (1 + a^n)^-m), so it is evaluated from a = alpha |h|,
     not from Se: through Se it cancels near saturation, and for n < 2 K then jumps by about eps^m between heads one
     rounding apart (5 % for m = 0.083; amendment 3, 15.1)."""
     n = soil.van_genuchten_exponent
@@ -214,6 +214,8 @@ def _vg_k(soil, h):
     log_rest = _log_rest(a, n)                               # log(1 - Se^(1/m)) = log(a^n / (1 + a^n))
     bracket = -np.expm1(m * log_rest)                        # 1 - (1 - Se^(1/m))^m without cancellation
     k = np.where(wet, ks * s ** ell * bracket ** 2, ks)
+    if not derivative:
+        return k, None
     dbracket = np.exp((m - 1.0) * log_rest) * s ** (1.0 / m - 1.0)
     dk_dse = ks * (ell * s ** (ell - 1.0) * bracket ** 2 + 2.0 * s ** ell * bracket * dbracket)
     span = soil.saturated_water_content - soil.residual_water_content
@@ -236,9 +238,9 @@ def _gardner_capacity(soil, h):
     return np.where(h < 0, soil.gardner_alpha * span * _gardner_kr(soil, h), 0.0)
 
 
-def _gardner_k(soil, h):
+def _gardner_k(soil, h, derivative=True):
     k = soil.saturated_hydraulic_conductivity * _gardner_kr(soil, h)
-    return k, np.where(h < 0, soil.gardner_alpha * k, 0.0)
+    return k, None if not derivative else np.where(h < 0, soil.gardner_alpha * k, 0.0)
 
 
 def _air_entry(soil):
@@ -266,13 +268,14 @@ def _air_capacity(soil, h):
     return np.where(h < soil.air_entry_head, _vg_capacity(soil, h) / sc, 0.0)
 
 
-def _air_k(soil, h):
+def _air_k(soil, h, derivative=True):
     if soil.air_entry_head is None:
-        return _vg_k(soil, h)
+        return _vg_k(soil, h, derivative)
     _, factor = _air_entry(soil)
-    k, dk = _vg_k(soil, h)
+    k, dk = _vg_k(soil, h, derivative)
     wet = h < soil.air_entry_head
-    return (np.where(wet, factor * k, soil.saturated_hydraulic_conductivity), np.where(wet, factor * dk, 0.0))
+    return (np.where(wet, factor * k, soil.saturated_hydraulic_conductivity),
+            np.where(wet, factor * dk, 0.0) if derivative else None)
 
 
 _LAWS = {VanGenuchtenMualem: (_air_theta, _air_capacity, _air_k),
@@ -292,10 +295,10 @@ def _capacity(soil, h):
         return _LAWS[type(soil)][1](soil, h)
 
 
-def _k_and_derivative(soil, h):
-    """(K, dK/dh) at h."""
+def _k_and_derivative(soil, h, derivative=True):
+    """(K, dK/dh) at h; (K, None) without ``derivative``."""
     with np.errstate(**_QUIET):
-        return _LAWS[type(soil)][2](soil, h)
+        return _LAWS[type(soil)][2](soil, h, derivative)
 
 
 def _head_array(value):
@@ -881,18 +884,19 @@ class _Problem:
 
     # soils at the element nodes
     def local(self, h, need_derivatives=True):
-        """(W, C, K, dK), each (M, 3): the element's own soil at its three nodes."""
+        """(W, C, K, dK), each (M, 3): the element's own soil at its three nodes. Without ``need_derivatives`` C and dK
+        are zero."""
         H = h[self.tris]
         W = np.empty_like(H)
-        C = np.empty_like(H)
+        C = np.zeros_like(H)
         K = np.empty_like(H)
-        dK = np.empty_like(H)
+        dK = np.zeros_like(H)
         for soil, idx in zip(self.soils, self.groups):
             x = H[idx]
             W[idx] = _theta(soil, x)
-            K[idx], dK[idx] = _k_and_derivative(soil, x)
+            K[idx], slope = _k_and_derivative(soil, x, need_derivatives)
             if need_derivatives:
-                C[idx] = _capacity(soil, x)
+                C[idx], dK[idx] = _capacity(soil, x), slope
         if self.ss is not None:
             sat = H > 0
             W += self.ss[:, None] * np.maximum(H, 0.0)
@@ -1074,7 +1078,7 @@ class _Problem:
         """(R, storage rate, drainage rates, W, matrix, absolute): the full residual (N,) and, with ``fixed`` (an (N,)
         bool mask), the Picard or Newton matrix with those rows and columns made identity and the rows' absolute
         size (``absolute``)."""
-        W, C, K, dK = self.local(h)
+        W, C, K, dK = self.local(h, need_derivatives=fixed is not None)
         Ke = K.mean(axis=1)
         e = np.einsum("tij,tj->ti", self.stiff, h[self.tris]) - self.gload
         R = self.scatter(Ke[:, None] * e)
