@@ -125,4 +125,8 @@ def test_f_400_passes_the_replay_for_meshing():
     runs = cad_runs.CadRuns(Jobs())
     started = runs.start(model(False), "study92", 10)
     assert started["ok"], started
+    run = runs.runs[started["run"]]
     runs.cancel(started["run"])
+    # a cancelled run's thread goes on to its next step (cad_runs._RunSlot): wait for it to end, so that its
+    # checks before meshing do not run in the tests after this one
+    assert run.ended.wait(120)
