@@ -33,7 +33,7 @@ The same list is in `summary.json` under `diagnostics`, and on most Studio pages
 3. Compare the number you care about, not only whether the warning is gone.
 
 A missing warning does not prove that a result is right. Each check looks for one kind of error, and most have a limit
-below which they stay silent. The table shows this in four runs of shipped documents:
+below which they stay silent. The table shows this in five runs of shipped documents:
 
 | Warning | What was run | With the warning | After the change |
 |---|---|---|---|
@@ -41,9 +41,12 @@ below which they stay silent. The table shows this in four runs of shipped docum
 | `W-TIME-STEP` | `transient_thermal_boundary.json` with one step of 80 s | cooled side at 373.1 K | the shipped steps of 5 s: 370.5 K |
 | `W-SKIN-DEPTH` | `eddy_current_busbar_pair.json` at 100 kHz | 0.5 mm elements: 9.42 mW/m loss | `element_size` 0.1 mm on both bars: 8.71 mW/m; 0.05 mm: 8.66 mW/m |
 | `W-PEAK-UNBOUNDED` | `elastic_plate.json`, held at the left side, with `"mesh_check": true` in `results` | largest stress 1.083 MPa | twice the cells: 1.181 MPa, and it keeps growing |
+| `W-CONTACT-LARGE-SLIDING` | `sliding_cylinder_on_block.json`, slid by 2 mm, with `"sliding": "small"` | contact at −0.05 mm, largest pressure 5.49 MPa | the shipped `"large"`: contact at 1.95 mm, 5.50 MPa |
 
 In the first row the warning is gone at 40 × 8, and the deflection is still 5 % below that of 160 × 32. So compare two
-meshes even without a warning. In the last row no mesh helps: read the stress at a stated distance from the corner instead.
+meshes even without a warning. For
+`W-PEAK-UNBOUNDED` no mesh helps: read the stress at a stated distance from the corner instead. The last row shows why to read
+a warning even when the number looks right: the pressures agree, and the contact is 2 mm away from its place.
 
 ## 3. Accept a warning that you have judged
 
@@ -74,6 +77,18 @@ is saved with the result, so a reader can judge it too.
   accepted, and writes the results. If the document has such a warning before the solve, nothing is run.
 
 [Diagnostics](../packages/simcase/document_format.md#diagnostics) has the full rules, also for `W-ENGINE`.
+
+**When to accept**
+
+- A second run, with a finer mesh or shorter steps, gave the same number for your purpose. Write that number into the reason.
+- You do not use the number that the warning is about, such as a deflection when you only need the temperature.
+
+**When not to accept**
+
+- The number goes into a decision and you have not compared a second run.
+- The answer is not one of your model: `W-FORCE-BALANCE`, `W-ENERGY-BALANCE`, `W-CONTACT-MISSED`, and `W-PIECE-DROPPED` for a part you
+  need. Follow the remedy in the list below.
+- You want to quote the largest stress of `W-PEAK-UNBOUNDED`. The rest of that result can be used.
 
 ## Find your code
 
