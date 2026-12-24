@@ -909,7 +909,8 @@ if (HARNESS / "compare.py").is_file():
     #: 227 until the nine published problems
     #: 236 until the L-shaped frame
     #: 237 until seven more
-    PHASE3_CORPUS_SIZE = 244
+    #: 244 until the two lubricated contacts
+    PHASE3_CORPUS_SIZE = 246
 
     def test_the_phase3_corpus_size_matches_its_documents():
         """P3-1's corpus count, checked on every run without solving (P3-1 itself runs only on manual
