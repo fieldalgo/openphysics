@@ -197,7 +197,10 @@ Two implementation changes were made after a gated run, as post-hoc items:
 - The symmetric diagonal equilibration. Without it the open via at 1 kHz was refused at
   `kappa_1` = 4.0e14, because the port's rank-one term grows as `1/(omega C Z0)` against the
   Laplace block.
-- A symmetric minimum-degree ordering in the factorisation, chosen for fill.
+- A symmetric minimum-degree ordering in the factorisation, chosen for fill. SuperLU's symmetric mode was off with it
+  until 2026-12-24, and SuperLU stored mostly zeros: 4.9 million entries instead of 0.7 million at 28,025 unknowns of a
+  graded mesh, and 319 to 364 s for one frequency at 107,836. On 139 solves from 1 Hz to 600 GHz the change moved S by at most
+  `3.0e-12`, and the same frequencies beside the resonances of a closed patch were refused.
 
 Rules and thresholds did not change.
 
