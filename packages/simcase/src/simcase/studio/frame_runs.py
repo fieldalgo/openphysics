@@ -26,7 +26,7 @@ local axes (float64, rows x̂ ŷ ẑ); for a static run (and a buckling run's pr
 array the page shows or draws, float64: ``position``, ``station_displacement``, ``station_rotation`` and the six section
 forces, with the nodal displacement, rotation, reactions, applied loads and spring forces; for modes and buckling the
 factors (float64) and the shape vectors (float32, drawn only). ``result_sha256`` is the SHA-256 of every full-precision
-result array; ``warnings`` (code, path and message), when the run raised any that the document does not accept.
+result array; ``warnings`` (``run_warnings``), when the document or the run raised any.
 """
 from __future__ import annotations
 
@@ -265,8 +265,6 @@ def record_body(result) -> dict:
     """The run's arrays and values (the parent adds the run id and the document)."""
     kind = result.physics_type
     a = result.arrays()
-    warnings = [{"code": d.code, "path": d.path, "message": d.message} for d in result.doc.diagnostics
-                if d.severity == "warning" and d.acknowledged is None]
     m = result.model
     parts = np.array([m.element_part[i] for i in range(len(m.members))], dtype=np.int64).reshape(-1, 2)
     out = {"kind": kind, "values": _values(result), "result_sha256": digests(result),
@@ -274,8 +272,6 @@ def record_body(result) -> dict:
            "model": {**drawn_model(m, result.doc), "connectivity": b64(a["member_connectivity"], "i4"),
                      "member_of_element": b64(a["member_of_element"], "i4"), "element_part": b64(parts, "i4"),
                      "galerkin_members": int(len(m.members))}}
-    if warnings:                         # no key without a warning
-        out["warnings"] = warnings
     if kind == STATIC:
         stations = int(a["position"].shape[1])
         out["stations"] = {"count": stations, **{k: {"shape": list(a[k].shape), "values": b64(a[k], "f8")}
