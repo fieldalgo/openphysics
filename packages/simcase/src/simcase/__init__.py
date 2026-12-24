@@ -45,6 +45,7 @@ __all__ = ["Document", "DocumentError", "FORMAT", "examples", "__version__",
            "providers", "multiphysics", "registry", "result_types", "slots", "sweep_point", "sweep_values", "export",
            "frame_model", "frame_member_axes",
            "optimize", "OptimizationResult", "OptimizationError",
+           "too_stiff_bodies",
            "uncertainty", "uncertainty_plan", "UncertaintyResult", "UncertaintyError",
            "run_points", "RunPointsError",
            "homogenized_material", "HomogenizedMaterial", "HomogenizedMaterialError"]
@@ -104,6 +105,7 @@ def _import_runner() -> None:
     from .thermal3d import FACE_LOAD_P2, FACE_MASS_P2, heat_rates_by_name_p2
     from .thermal_transient3d import solve_transient_heat3d, solve_transient_thermal3d
     from .joule3d import solve_electric3d
+    from ._stiff_cells import too_stiff_bodies
     from .coupled3d import CouplingError, TableRangeError, TemperatureTable, element_values, solve_joule3d_coupled
     from .factorizations import record_factorizations
     from .coupled3d import solve_transient_joule3d_coupled
