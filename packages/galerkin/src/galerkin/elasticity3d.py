@@ -114,6 +114,11 @@ class Elasticity3DResult(ResultSurface):
             return None
         return 1 if self._section_field.space.basis is None else 2
 
+    @property
+    def stress_field(self):
+        """The solved stress inside the tetrahedra, ``stress_at(tetrahedra, barycentric)`` in Pa; None when not available."""
+        return self._section_field
+
     def section_resultant(self, *, position, outward_normal, moment_origin=None, regions=None):
         """Integrate stress on the plane through position (m), oriented out of the negative side.
 
