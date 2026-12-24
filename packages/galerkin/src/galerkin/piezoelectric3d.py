@@ -692,6 +692,10 @@ class _Placed:
     factor fails its checks, in SuperLU's minimum-degree order with partial pivoting."""
 
     def __init__(self, problem, P):
+        if not P.shape[1]:
+            raise ValueError("piezoelectric: the supports and electrodes hold every node, so nothing is left to solve. One layer of linear elements "
+                             "between held faces cannot follow the bulging of its sides, and its force would come out 5 to 17 % too small: use two "
+                             "or more layers of elements between them, or element_order 2")
         columns = P.tocsc()
         # a floating electrode's one potential takes the place of its first node
         self.nodes = columns.indices[columns.indptr[:-1]] % problem.n

@@ -1,0 +1,7 @@
+{
+ "durations": {
+  "seconds": {
+   "tests/galerkin/test_piezoelectric3d_all_held.py": 1.0
+  }
+ }
+}
