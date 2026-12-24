@@ -1,0 +1,40 @@
+{
+ "durations": {
+  "seconds": {
+   "tests/galerkin/test_absorbing_layer_warning.py": 5.5,
+   "tests/galerkin/test_acoustics3d_dispersion_warning.py": 18.6,
+   "tests/galerkin/test_cells_across.py": 1.2,
+   "tests/galerkin/test_circuit_step_warning.py": 3.7,
+   "tests/galerkin/test_conjugate_heat_warnings.py": 6.0,
+   "tests/galerkin/test_contact2d_missed_contact.py": 3.2,
+   "tests/galerkin/test_contact3d_missed_contact.py": 7.7,
+   "tests/galerkin/test_enclosure_balance_warning.py": 21.9,
+   "tests/galerkin/test_large_deflection.py": 12.4,
+   "tests/galerkin/test_layer_bending_warning.py": 2.1,
+   "tests/galerkin/test_plastic_locking.py": 2.4,
+   "tests/galerkin/test_stress_recovery.py": 0.4,
+   "tests/galerkin/test_structural_transient3d_few_steps.py": 0.1,
+   "tests/simcase/test_plastic_locking_diagnostic.py": 20.7,
+   "tests/simcase/test_run_again_diagnostics.py": 15.4,
+   "tests/simcase/test_small_strain_diagnostic.py": 7.9,
+   "tests/simcase/test_stiff_cells_diagnostic.py": 10.9,
+   "tests/simcase/test_two_meshes.py": 5.0
+  }
+ },
+ "slow_tests": {
+  "tests": {
+   "tests/galerkin/test_species_transport_time_probe.py::test_g4_the_10_hz_run_goes_on_with_one_warning": 18.0,
+   "tests/galerkin/test_species_transport_time_probe.py::test_gw_a_flux_pulse_inside_a_noise_window_behaves_as_without_the_noise": 120.1,
+   "tests/galerkin/test_species_transport_time_probe.py::test_gw_a_pulse_inside_a_noise_window_is_resolved[2.0-regions-0.5]": 58.7,
+   "tests/galerkin/test_species_transport_time_probe.py::test_gw_a_pulse_inside_a_noise_window_is_resolved[3.0-regions-0.5]": 57.6,
+   "tests/galerkin/test_species_transport_time_probe.py::test_gw_a_pulse_inside_a_noise_window_is_resolved[5.0-regions-0.5]": 50.2,
+   "tests/galerkin/test_species_transport_time_probe.py::test_p6_seeded_pulses_of_a_fifth_to_half_a_step_are_detected": 132.0
+  },
+  "other_tests_seconds": {
+   "tests/galerkin/test_species_transport_time_probe.py": 40.0
+  },
+  "listed_below_the_limit": {
+   "tests/galerkin/test_species_transport_time_probe.py::test_g4_the_10_hz_run_goes_on_with_one_warning": "the longest of the file's other tests, which take about 40 s without it"
+  }
+ }
+}
