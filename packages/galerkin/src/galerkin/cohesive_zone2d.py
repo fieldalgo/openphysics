@@ -488,6 +488,47 @@ def _warn_of_work_defect(steps, work, strain_energy, dissipated, stacklevel):
                   f"damage with a run in smaller steps{first}", RuntimeWarning, stacklevel=stacklevel)
 
 
+class _BorderedSolver:
+    """Solves [[K + K_i, -f], [r, c]] x = b with SuperLU for one stiffness K, interface pattern and load f, and changing K_i, r and c.
+
+    The pattern keeps the entries of K_i that happen to be zero, so it changes only with that of r and c: the places of the entries
+    and the column order are found once for each."""
+
+    def __init__(self, stiffness, rows, cols, free, load):
+        stiffness = stiffness.tocsr()[free][:, free].tocoo()
+        place = np.full(max(rows.max(), cols.max(), free.max()) + 1, -1)
+        place[free] = np.arange(len(free))
+        self.taken = (place[rows] >= 0) & (place[cols] >= 0)
+        self.size, self.stiffness = len(free) + 1, stiffness.data
+        loaded = np.flatnonzero(load)
+        self.load = -load[loaded]
+        self.rows = np.concatenate([stiffness.row, place[rows[self.taken]], loaded])
+        self.cols = np.concatenate([stiffness.col, place[cols[self.taken]], np.full(len(loaded), len(free))])
+        self.known = {}
+
+    def _pattern(self, border, corner, columns):
+        """(index of each entry's place, row indices, column starts) with the columns at the places ``columns``."""
+        last = self.size - 1
+        rows = np.concatenate([self.rows, np.full(len(border), last), [last] if corner else []]).astype(int)
+        cols = np.concatenate([self.cols, border, [last] if corner else []]).astype(int)
+        keys, entry = np.unique(columns[cols] * self.size + rows, return_inverse=True)
+        return entry, keys % self.size, np.searchsorted(keys, np.arange(self.size + 1) * self.size)
+
+    def solve(self, interface, row, corner, b):
+        border = np.flatnonzero(row)
+        key = border.tobytes(), corner != 0.0
+        values = np.concatenate([self.stiffness, interface.ravel()[self.taken], self.load, row[border], [corner] if corner else []])
+        known = self.known.get(key)
+        if known is None:
+            entry, indices, starts = self._pattern(border, corner, np.arange(self.size))
+            matrix = sp.csc_matrix((np.bincount(entry, weights=values), indices, starts), shape=(self.size, self.size))
+            columns = spla.splu(matrix).perm_c.astype(int)
+            known = self.known[key] = (columns, *self._pattern(border, corner, columns))
+        columns, entry, indices, starts = known
+        matrix = sp.csc_matrix((np.bincount(entry, weights=values), indices, starts), shape=(self.size, self.size))
+        return spla.splu(matrix, permc_spec="NATURAL").solve(b)[columns]
+
+
 def solve_cohesive_zone_2d(mesh, *, youngs_modulus, poisson_ratio, plane, interface, cohesive_law,
                            prescribed_displacement, load_pattern, control_pattern, control_displacement,
                            initial_damage=None, relative_tolerance=1e-8, iteration_limit=30):
@@ -577,10 +618,6 @@ def solve_cohesive_zone_2d(mesh, *, youngs_modulus, poisson_ratio, plane, interf
     rows = np.repeat(pdofs, 4, axis=1).ravel()
     cols = np.tile(pdofs, (1, 4)).ravel()
 
-    def tangent_matrix(ke):
-        k_if = sp.csr_matrix((ke.ravel(), (rows, cols)), shape=(n_dof, n_dof))
-        return (k_bulk + k_if)
-
     ff = f_pat[free]
 
     def internal(u, hist, surface_softens=True):
@@ -589,6 +626,8 @@ def solve_cohesive_zone_2d(mesh, *, youngs_modulus, poisson_ratio, plane, interf
         np.add.at(fi, pdofs, state[3])
         return fi, state
 
+    bordered = _BorderedSolver(k_bulk, rows, cols, free, ff)
+
     def newton(u, lam, hist, row_u, row_lam, rhs, limit, predictor_softens):
         """Solve equilibrium with the constraint row_u . u + row_lam P = rhs from (u, P) with the damage
         history ``hist``; return (u, P, state, iterations) or None when not converged in ``limit``."""
@@ -596,14 +635,11 @@ def solve_cohesive_zone_2d(mesh, *, youngs_modulus, poisson_ratio, plane, interf
         ru = row_u[free]
         for it in range(1, limit + 1):
             fi, state = internal(u, hist, predictor_softens or it > 1)
-            k_t = tangent_matrix(state[4])[free][:, free]
             r = fi[free] - lam * ff
             g = row_u @ u + row_lam * lam - rhs
-            corner = sp.csr_matrix([[row_lam]]) if row_lam != 0.0 else None
-            aug = sp.bmat([[k_t, sp.csr_matrix(-ff[:, None])], [sp.csr_matrix(ru[None, :]), corner]], format="csc")
             try:
                 with np.errstate(all="ignore"):
-                    sol = spla.splu(aug).solve(-np.concatenate([r, [g]]))
+                    sol = bordered.solve(state[4], ru, row_lam, -np.concatenate([r, [g]]))
             except RuntimeError:
                 return None
             if not np.all(np.isfinite(sol)):
@@ -642,11 +678,9 @@ def solve_cohesive_zone_2d(mesh, *, youngs_modulus, poisson_ratio, plane, interf
         du = np.zeros(n_dof)
         fi, ke = secant_state(u, hist)
         for it in range(1, FIXED_DAMAGE_ITERATIONS + 1):
-            k_t = tangent_matrix(ke)[free][:, free]
-            aug = sp.bmat([[k_t, sp.csr_matrix(-ff[:, None])], [sp.csr_matrix(ru[None, :]), None]], format="csc")
             try:
                 with np.errstate(all="ignore"):
-                    sol = spla.splu(aug).solve(-np.concatenate([fi[free] - lam * ff, [c_pat @ u - target]]))
+                    sol = bordered.solve(ke, ru, 0.0, -np.concatenate([fi[free] - lam * ff, [c_pat @ u - target]]))
             except RuntimeError:
                 return None
             if not np.all(np.isfinite(sol)):
