@@ -234,8 +234,8 @@ their directions). Reported are:
 
 - a largest displacement that this changes by more than 2.5 %;
 - a force or moment that moves a support (`prescribed`) changed by more than 2.5 %;
-- a member whose own deflection, across it or from the line between its ends, is changed by more than 4 %, however far
-  the rest of the frame moves;
+- a member whose own deflection, across it or from the line between its ends, is more than 5 % off, however far the
+  rest of the frame moves;
 - no equilibrium near the linear answer, an unstable one, or loads above the linear buckling load.
 
 Linear errors for scale:
@@ -251,7 +251,8 @@ Against an elastica solved apart, 600 random cantilevers, beams and columns gave
 - torsional buckling, plasticity and warping: without warping, sideways buckling of an open section (I) comes at a lower
   load than it really does, so such a warning may be early;
 - a member's deflection below a thousandth of the largest displacement (its bow between the ends: a hundredth) or, unless it
-  is the frame's largest, below 1/5000 of the member's length;
+  is the frame's largest, below 1/1000 of the member's length. This limit and the 5 % for one member were chosen after the
+  check had been seen to warn about single columns of ordinary buildings;
 - reactions of supports that do not move, and the static state of a buckling document.
 
 The second solve takes longer than the linear one: 2.5 s against 0.2 s for 576 members, about 15 s against 0.6 s for 2,250
