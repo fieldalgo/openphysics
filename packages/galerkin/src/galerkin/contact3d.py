@@ -1082,6 +1082,10 @@ LARGE_TIE_TOLERANCE = 1e-9
 FLOOR_LIMIT = 1e-9
 #: a slave node whose mortar weight int phi_j dA is at most this fraction of the largest is held inactive
 WEIGHT_FLOOR = 1e-12
+#: the per-node scale of a tangential residual: its own round-off at most NODE_FLOOR of it, and at least
+#: NODE_SCALE_FRACTION of the largest multiplier (the gain over the single scale is at most 1 / NODE_SCALE_FRACTION)
+NODE_FLOOR = 1e-10
+NODE_SCALE_FRACTION = 1e-3
 
 
 @dataclass(frozen=True)
@@ -1722,12 +1726,16 @@ def _large_solve(steps, mu_value, linear_solver):
                           float(np.abs(force[free]).max(initial=0.0)), np.finfo(float).tiny)
             scale_l = max(float(np.abs(lam_n).max(initial=0.0)), float(np.abs(lam_t).max(initial=0.0)),
                           np.finfo(float).tiny)
+            # the tangential rows of the active nodes over each node's own scale (frictional only)
+            node_scale, node_floor = (_node_scales(eng, u, d, lam_n, lam_t, geo["weight"], active, scale_l)
+                                      if frictional else (np.full(m, scale_l), 0.0))
             with np.errstate(over="ignore", divide="ignore"):
                 r = max(float(np.abs(R[free]).max(initial=0.0)) / scale_u,
-                        max(float(np.abs(res_n).max(initial=0.0)), float(np.abs(res_t).max(initial=0.0))) / scale_l)
+                        float(np.abs(res_n).max(initial=0.0)) / scale_l,
+                        float((np.abs(res_t).max(axis=1, initial=0.0) / node_scale).max(initial=0.0)))
             # rounding floor of this residual: one unit of round-off in K x and in c g (x the current positions);
             # with bodies moved far relative to their deformation the stop tolerance alone is not reachable
-            floor = _large_floor(eng, u, d, scale_u, scale_l, geo["weight"])
+            floor = max(_large_floor(eng, u, d, scale_u, scale_l, geo["weight"]), node_floor)
             sets = (active.copy(), stick.copy())
             residuals.append(r)
             history.append((active.copy(), stick.copy(), (active & ~stick).copy()))
@@ -1815,6 +1823,29 @@ def _line_search(eng, d, u, du, dln, dlt, lam_n, lam_t, xbar_u, prev_shift, axes
             return theta
         theta /= 2
     return None
+
+
+def _node_scales(eng, u, d, lam_n, lam_t, weight, active, scale_l):
+    """Scale of each node's tangential residual and the largest floor it gives.
+
+    An active node's scale is max(mu lambda_N, |lambda_t|, rho / NODE_FLOOR, NODE_SCALE_FRACTION scale_l), at most
+    scale_l, with rho = eps c |x_j| int phi_j dA the node's own round-off of c times its slip (x_j its position
+    relative to the slave body's mean); an inactive node keeps scale_l. A node at the edge of the contact, whose
+    multiplier tends to zero, would otherwise have its direction stopped only relative to the largest multiplier."""
+    eps, tiny = np.finfo(float).eps, np.finfo(float).tiny
+    s = np.full(len(lam_n), scale_l)
+    if scale_l <= 1e3 * tiny or not active.any():
+        return s, 0.0
+    extent = np.zeros(len(lam_n))
+    for pk, pr in enumerate(eng.pairs):
+        xs, _ = eng.positions(u, d, pk)
+        extent[eng.starts[pk]:eng.starts[pk + 1]] = np.abs(xs[pr["nodes"]]).max(axis=1)
+    rho = eps * eng.c * extent * weight
+    own = np.maximum(eng.mu * np.abs(lam_n), np.linalg.norm(lam_t, axis=1))
+    s_act = np.minimum(scale_l, np.maximum.reduce([own, rho / NODE_FLOOR, np.full(len(own), NODE_SCALE_FRACTION
+                                                                                    * scale_l)]))
+    s = np.where(active, s_act, s)
+    return s, float((rho[active] / s[active]).max(initial=0.0))
 
 
 def _large_floor(eng, u, d, scale_u, scale_l, weight):
