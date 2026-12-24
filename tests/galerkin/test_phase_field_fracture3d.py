@@ -718,18 +718,50 @@ def test_a_closing_crack_warns_with_the_splits_that_lose_its_contact(split, clos
     assert bool(found) == closing and bool(locks) == locking
     if closing:
         assert found[0].step_indices == [0] and "pressed shut" in str(found[0]) and "split='spectral'" in str(found[0])
-        assert "warns that the band locks" in str(found[0]) and "only a bound" in str(found[0])
+        assert "5 to 27 % too stiff" in str(found[0]) and "only a bound" in str(found[0])
+
+
+def _open_slab():
+    """B4: a slab 1 x 2 x 0.1 mm on cells of 0.1 mm (1,200 tetrahedra), an edge crack of 0.3 mm held on three node
+    layers across y = 1 mm, the bottom clamped, both faces held in z and the top raised 20 nm; AT2, l = 0.36 mm."""
+    from galerkin.mesh3d import box_mesh
+    mm = 1e-3
+    mesh = box_mesh(1 * mm, 2 * mm, 0.1 * mm, 10, 20, 1)
+    p = mesh.nodes
+    band = (np.abs(p[:, 1] - 1 * mm) <= 0.1 * mm + 1e-12) & (p[:, 0] <= 0.3 * mm + 1e-12)
+    pull = {("y0", 0): 0.0, ("y0", 1): 0.0, ("y0", 2): 0.0, ("z0", 2): 0.0, ("z1", 2): 0.0, ("y1", 1): 20e-9}
+    return mesh, dict(length_scale=0.36 * mm, model="AT2", prescribed_displacement=pull,
+                      prescribed_damage={int(i): 1.0 for i in np.flatnonzero(band)})
+
+
+@pytest.mark.parametrize("split,warns", [("spectral", True), ("volumetric-deviatoric", False)])
+def test_b4_an_open_edge_crack_with_the_spectral_split_warns_that_it_is_too_stiff(split, warns):
+    """B4 (the planar amendment-4 rule on the tetrahedra): no crack is closed, so the response is compared with one
+    more displacement solve with the same damage and split "none". Spectral differs by 13.2 % and warns
+    PhaseFieldBandLockingWarning; volumetric-deviatoric keeps nothing across the open band and is silent."""
+    mesh, base = _open_slab()
+    _, found, locks = _closure_warnings(mesh, [1.0], split=split, **base)
+    assert not found and bool(locks) == warns, [str(w) for w in locks]
+    if warns:
+        assert "the crack is open" in str(locks[0]) and "differs by 13.2" in str(locks[0]), str(locks[0])
+        assert locks[0].step_indices == [0]
 
 
 def test_a_crack_broken_through_and_unloaded_does_not_warn_of_closure():
-    """A block broken through, pulled 100 nm and unloaded: no split warns (the unloaded step has no energy to judge,
-    CLOSURE_FLOOR)."""
+    """A block broken through, pulled 100 nm and unloaded: no split warns of closure (the unloaded step has no energy
+    to judge, CLOSURE_FLOOR). B4 makes spectral warn at the pulled step, a false alarm (registered, not met): its top
+    reaction is within 0.04 % of split "none" with the same damage, both 1.3e-5 of the intact block's, and the norm
+    over the prescribed dofs differs by 37 % in their lateral components."""
     mesh, _, through, base = _pressed_block()
     pull = {("y0", 0): 0.0, ("y0", 1): 0.0, ("y0", 2): 0.0, ("y1", 0): 0.0, ("y1", 1): 100e-9, ("y1", 2): 0.0}
     for split in SPLITS:
         _, found, locks = _closure_warnings(mesh, [1.0, 0.0], split=split, prescribed_displacement=pull,
                                             prescribed_damage=through, **base)
-        assert not found and not locks, split
+        assert not found, split
+        if split == "spectral":
+            assert [w.step_indices for w in locks] == [[0]] and "the crack is open" in str(locks[0]), split
+        else:
+            assert not locks, split
 
 
 def test_a_sheared_and_slightly_pressed_through_crack_locks_with_spectral():
@@ -745,7 +777,9 @@ def test_a_sheared_and_slightly_pressed_through_crack_locks_with_spectral():
     r, found, locks = _closure_warnings(mesh, [1.0], split="spectral", prescribed_displacement=held,
                                         prescribed_damage=through, **base)
     assert locks and not found
-    assert "no split of this engine releases a sliding crack" in str(locks[0]) and locks[0].step_indices == [0]
+    # the locking share and the B4 comparison with split "none" both note step 0
+    assert "no split of this engine releases a sliding crack" in str(locks[0]) and locks[0].step_indices == [0, 0]
+    assert "the crack is open" in str(locks[0])
     assert r.reaction_force_history[-1][top, 1].sum() / normal > 5
     r, found, locks = _closure_warnings(mesh, [1.0], split="none", prescribed_displacement=held,
                                         prescribed_damage=through, **base)
