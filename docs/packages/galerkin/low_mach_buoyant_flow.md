@@ -91,7 +91,8 @@ Constant Prandtl number is the recommended conductivity of air: physmat holds no
   (rho/P_k) in the inertia, the buoyancy, the continuity, the energy advection and the mass rows, mu'(T) in the
   viscous term (with its −(2/3) mu div u part), k'(T) in the conduction. The P_k unknowns are ordered last; each
   has a column and a mass row that are dense over its part. They are kept as a bordered system and factored with the
-  rest (SciPy `splu` with COLAMD); `factor_fill` reports nnz(L + U)/nnz(J) of the last factorization. With
+  rest, as in [buoyant flow](buoyant_flow.md#discretization-and-solve): nested dissection with diagonal pivots for the larger systems,
+  else COLAMD; `factor_fill` reports nnz(L + U)/nnz(J) of the last factorization. With
   `stabilization="none"` the Jacobian is exact; with SUPG (rho c_p in its strong residual) tau is lagged.
 - Convergence is the normalized residual of `galerkin.buoyant_flow` (per part and row group, with its rounding floor)
   and the mass row relative to m_k, at 1e-10. A trial step whose temperature leaves a law's range or reaches 0 K at a
@@ -209,8 +210,8 @@ and 0.8532 (−2.3e-3); T2 Nu(y = 0.5) 7.4497 (−1.3e-3) and 8.7057 (+7.9e-3), 
 (−4.1e-4), Numin 1.0644 (−2.1e-3) and 0.7604 (+3.8e-3). The local Nu is each wall dof's reaction over its share of
 the wall (1/6, 2/3, 1/6 of each edge). The largest speeds on the mid-lines, in alpha_0/L (no reference was found):
 T1 u 89.767 at y = 0.852 L on x = L/2 and v 253.336 at x = 0.047 L on y = L/2; T2 84.570 at 0.852 L and 227.078 at
-0.055 L. The cavity's mass is held to ≤ 8.0e-13 on every mesh. The factor fill on 1/64 is 19.6 (T1); a 1/64 run with
-its continuation takes 4–6 minutes and 2.4 GB.
+0.055 L. The cavity's mass is held to ≤ 8.0e-13 on every mesh. The factor fill on 1/64 is 6.9 (T1); a 1/64 run with
+its continuation takes 1.5–2 minutes and 0.8 GB (19.6, 4–6 minutes and 2.1–2.4 GB with the COLAMD order).
 
 Notes:
 
@@ -306,6 +307,6 @@ Notes:
 - **Taylor–Hood.** The discrete continuity holds against P1 functions only. The energy balance is not zero (V10:
   2.9e-4 on 1/64 for T2), and the −(2/3) mu div u term acts on that divergence (V5).
 - **Cost.** The bordered P_k column and mass row are dense over their part and factored with the rest. A 1/64 cavity
-  (about 54,000 unknowns) takes 4–6 minutes with its continuation and 2.4 GB; the study set's 1/128 is in V7.
+  (about 54,000 unknowns) takes 1.5–2 minutes with its continuation and 0.8 GB; the study set's 1/128 is in V7.
 - **Table laws** are piecewise linear: Newton is not quadratic at their breakpoints (V4b converges as the
   Sutherland law there).
