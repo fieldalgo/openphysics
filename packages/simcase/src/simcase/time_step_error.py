@@ -112,4 +112,5 @@ def time_step_note(time, values, *, span, path="study.time", what="value", unit=
     return Diagnostic(CODE, path, (
         f"at t = {float(time[k]):.6g} s the {what} is off by an estimated {worst:.3g}{' ' + unit if unit else ''} ({worst / span:.2g} of its range) "
         f"because the steps are long (this one {step:.3g} s), judged from the change of the rate between neighbouring steps. "
-        f"{large}Compare with a run at half the steps; steps of {advised:.2g} s would bring the estimate to about {0.4 * limit:.1%}"))
+        f"{large}Compare with a run at half the steps; steps of {advised:.2g} s would bring the estimate to about {0.4 * limit:.1%}. "
+        "Only the steps up to that time have to be so short: let them grow where the change slows down, and shorten them again after a switch"))
