@@ -3732,10 +3732,6 @@ workflow and fails when this page and the documentation disagree in either direc
 
 ### [thermal_phase_change3d.md](../packages/simcase/thermal_phase_change3d.md)
 
-- **Item** ([Validation](../packages/simcase/thermal_phase_change3d.md#validation)): Criterion: K2 liquid fraction, isothermal; Case: as K2; Threshold: mean f within 1e-9 of f(H̄); Measured: 0.179 and 0.333 at t = 1200 s, where H̄ = L exactly; Verdict: **registered, not met** (see Limitations)
-  - **Cause:** not documented
-  - **Next action:** not documented
-  - **Impact:** Phase change in 3D (`thermal.phase_change3d`): not established: "0.179 and 0.333 at t = 1200 s, where H̄ = L exactly"
 - **Item** ([Validation](../packages/simcase/thermal_phase_change3d.md#validation)): Criterion: K3 (b); Case: as (a), n = 128; Threshold: e_s ≤ 1.5e-2; Measured: refused before the solve: 151 × (10,449 + 3 × 49,152) = 23,843,655 saved values, over the 20,000,000 limit; Verdict: **registered, not met**: not runnable
   - **Cause:** "the registered limit counts the heat flux, so the registered case is over it"
   - **Next action:** not documented
@@ -3756,10 +3752,6 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** not documented
   - **Next action:** not documented
   - **Impact:** Phase change in 3D (`thermal.phase_change3d`): not established: "G1 and injection (d) among them"
-- **Item** ([Limitations](../packages/simcase/thermal_phase_change3d.md#limitations)): - **Registered, not met: K2's liquid fraction in the isothermal box.** At t = 1200 s the mean enthalpy is exactly the latent heat. Some nodes (7 of 39 with SkylakeX, 13 with Haswell) end the step 1.5e-8 J/m³ above the plateau; their temperature rounds to the melting temperature, and the engine then reports their liquid fraction as 0 instead of 1, so the mean is off by 0.179 and 0.333. Their enthalpy, temperature and stored heat are right (K2 (a)–(c) met), and so is every other time.
-  - **Cause:** "their temperature rounds to the melting temperature, and the engine then reports their liquid fraction as 0 instead of 1"
-  - **Next action:** not documented
-  - **Impact:** Phase change in 3D (`thermal.phase_change3d`): not established: "so the mean is off by 0.179 and 0.333"
 - **Item** ([Limitations](../packages/simcase/thermal_phase_change3d.md#limitations)): - **Registered, not met: K10 (a)'s count.** The engine's case W6 warns once, on the upper side, on its own `box_mesh`. Rebuilt as a document on the extrude route, the engine warns twice on the kind's mesh: the upper side (28.48 K above the ambient, convection named) and the lower side (5.9e-3 K below the start, at time index 5), with `obtuse` named too. The kind passes on both, as registered; only the expected count differs.
   - **Cause:** "the engine warns twice on the kind's mesh"
   - **Next action:** not documented
