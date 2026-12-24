@@ -892,6 +892,25 @@ class _Loads:
             fl = fl + _extra_loads(model.props[i], model.lengths[i], model.elements[i][2], self.extra[i])
         return fl
 
+    def turning(self, model, i):
+        """``(A, steady)``: the member's load vector is A · Q + steady after its frame has turned by Q (3 x 3, flattened
+        row by row; the unit matrix here) from the frame it was given in, the loads keeping their directions."""
+        p, length, planes, extra = model.props[i], model.lengths[i], model.elements[i][2], self.extra[i]
+        zero, out = np.zeros(3), np.zeros((12, 9))
+        steady = _element_loads(p, length, planes, zero, self.d_t[i], self.grad[i])
+        for r in range(3):
+            if np.any(self.q_local[i]):
+                unit = _element_loads(p, length, planes, np.eye(3)[r], 0.0, (0.0, 0.0))
+                out[:, 3 * r:3 * r + 3] += np.outer(unit, self.q_local[i])
+            for c in range(3) if self.has_extra[i] else ():
+                def turn(v, r=r, c=c):
+                    return np.eye(3)[r] * v[c]
+                out[:, 3 * r + c] += _extra_loads(p, length, planes, {
+                    "points": [(a, turn(v)) for a, v in extra["points"]],
+                    "moments": [(a, turn(v)) for a, v in extra["moments"]],
+                    "segments": [(a, b, turn(v), turn(w)) for a, b, v, w in extra["segments"]]})
+        return out, steady
+
     def breaks(self, model, i):
         """The member's piece ends: 0, L and every load position and segment end inside it, sorted."""
         e = self.extra[i]
@@ -1308,6 +1327,20 @@ def _springs(springs, model, held, prescribed):
     return out
 
 
+@dataclass
+class _State:
+    """What a static solve worked with, for the check of its answer (``galerkin._frame_second_order``);
+    not part of the public result."""
+    model: _Model
+    loads: _Loads
+    stiffness: sp.csr_matrix
+    free: np.ndarray
+    fixed: np.ndarray
+    value: np.ndarray
+    spring: np.ndarray
+    solve: object
+
+
 def _static(model, held, prescribed, loads, stations, spring=None):
     k = model.assemble(0)
     if spring is not None and np.any(spring):
@@ -1381,6 +1414,8 @@ def _static(model, held, prescribed, loads, stations, spring=None):
     object.__setattr__(result, "spring_force", spring_f)
     object.__setattr__(result, "spring_moment", spring_m)
     object.__setattr__(result, "_ends", ends)
+    object.__setattr__(result, "solve_state", _State(model, loads, k, free, fixed, value,
+                                                     np.zeros(model.size) if spring is None else spring, solve))
     object.__setattr__(result, "_loads", loads)
     object.__setattr__(result, "_breaks", [loads.breaks(model, i) if loads.has_extra[i] else None
                                            for i in range(m_count)])
