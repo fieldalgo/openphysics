@@ -61,7 +61,8 @@ a frequency is above 0 Hz and no support is needed: inertia holds a free body.
 
 A load or an incident wave is required. Every region is solid; the walls of a closed cavity touch a vacuum. A point in the
 solid, on its surface or in a cavity is refused before the solve, and so is a mesh over 100,000 displacement unknowns
-(76,000 at order 2) or fluid matrices over 4 GiB (about 9,000 wet nodes).
+(76,000 at order 2) or fluid matrices over 4 GiB (about 9,000 wet nodes). `response_points` of `mechanics.harmonic3d` is
+refused here: read the motion of the solid from the saved fields.
 
 ## Warnings
 
