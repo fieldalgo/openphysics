@@ -39,7 +39,7 @@ and the names and units, with the `notes` of the model if it has any. In MATLAB,
 
 `export_fmu` writes an FMU for **Co-Simulation, FMI 3.0 or 2.0, with C sources and no binaries**. The importing tool must be able to compile it.
 
-- **Take 3.0, the default, when your tool reads it, else `version="2.0"`.** Both compute the same bits. The unit of 2.0 also holds `documentation/index.html` with the command that builds a
+- **Take 3.0, the default, when your tool reads it, else `version="2.0"`.** Both compute the same bits and refuse the same calls. The unit of 2.0 also holds `documentation/index.html` with the command that builds a
   shared library by hand; not every tool that reads FMI 2.0 compiles sources itself.
 
 - The names of inputs and outputs are those of the model, with their units.
@@ -53,6 +53,7 @@ and the names and units, with the `notes` of the model if it has any. In MATLAB,
 - The C file needs no library beyond the C99 mathematics functions. It carries the Apache-2.0 notice of galerkin. The headers of FMI are not inside, as the
   standard asks. The signatures of the FMI functions were generated from `fmi3FunctionTypes.h` of FMI 3.0.2 or `fmi2FunctionTypes.h` of FMI 2.0.5 (2-clause BSD), whose notice is in the C file; see
   [third-party components](../../third-party.md#data-and-published-numbers).
+- Errors are always logged, also when the tool has switched debug logging off.
 - After a refused call or step the unit goes on from its unchanged state. After inputs that made the state infinite or not a number it needs a reset.
 - Not supported: Model Exchange, saving and restoring the state of the unit, derivatives.
 

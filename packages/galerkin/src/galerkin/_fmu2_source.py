@@ -104,8 +104,9 @@ fmi2Status fmi2SetReal(fmi2Component c, const fmi2ValueReference vr[], size_t nv
     for (i = 0; i < nvr; i++) {
         size_t r = vr[i];
         if (r < 1 || r > INPUTS) return fail(m, "fmi2SetReal: only inputs can be set");
-        m->u[r - 1] = value[i];
+        if (!(fabs(value[i]) <= 1e300)) return fail(m, "fmi2SetReal: an input is not a finite number; none was set");
     }
+    for (i = 0; i < nvr; i++) m->u[vr[i] - 1] = value[i];
     return fmi2OK;
 }
 
@@ -115,7 +116,9 @@ fmi2Status fmi2DoStep(fmi2Component c, fmi2Real currentCommunicationPoint, fmi2R
     size_t n;
     (void)noSetFMUStatePriorToCurrentPoint;
     if (m->failed) return fail(m, "fmi2DoStep: the state is not finite since an earlier step; reset the unit");
-    if (!(communicationStepSize > 0)) return fail(m, "fmi2DoStep: the step size must be positive");
+    if (!(communicationStepSize > 0 && communicationStepSize <= 1e300)) return fail(m, "fmi2DoStep: the step size must be positive and finite");
+    if (!(fabs(currentCommunicationPoint - m->time) <= 1e-6 * communicationStepSize + 1e-15 * fabs(m->time)))
+        return fail(m, "fmi2DoStep: the step must start at the time that the unit has reached; reset the unit to start again");
     if (past(m, currentCommunicationPoint + communicationStepSize, communicationStepSize))
         return fail(m, "fmi2DoStep: the step ends after the stop time");
     advance(m, communicationStepSize);
