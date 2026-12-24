@@ -194,6 +194,7 @@ STRUCTURAL = {"triangles", "tetrahedra", "regions", "region_names", "triangle_re
               "ports", "element_order",   # em.driven3d's saved fields: the port names in order and the element order
               "member_connectivity", "member_of_element", "section_point_offsets",   # the frame documents' members
               "prestress_prescribed_node_ids", "prestress_prescribed_components",    # the static supports of prestressed modes
+              "multiplicity", "nodal_diameters", "nodal_diameter_share",   # mechanics.cyclic_modes3d: counts and a part of one
               "response_node_ids",  # the nodes of mechanics.random_vibration3d's response points
               "critical_point_kind",   # mechanics.frame_large_displacement3d: "limit" or "bifurcation" per point
               "critical_point_after_step",   # mechanics.shell_large_displacement3d: the state before each point

@@ -1083,8 +1083,8 @@ class _ModalResult:
                   "mesh": {"nodes": int(self.mesh.num_nodes), "tetrahedra": int(self.mesh.num_tets),
                            "boundary_tags": sorted(self.mesh.tagged_faces)},
                   "study": {"type": "single"},
-                  "supports": dict(p["supports"]), "mode_count": int(p["mode_count"])}
-        if kind in (PRESTRESSED, ROTATING):
+                  "supports": dict(p.get("supports") or {}), "mode_count": int(p["mode_count"])}
+        if "excitation_direction" not in p:
             return result, p
         result["excitation_direction"] = ta(p["excitation_direction"], "excitation_direction")
         if "element_order" in p:

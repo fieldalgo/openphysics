@@ -1,0 +1,134 @@
+{
+  "openphysics": "0.3",
+  "name": "Thin steel ring held at its rim and heated by 30 K, from one of 24 sectors",
+  "geometry": {
+    "version": 1,
+    "components": {
+      "plan": {
+        "dimension": "2d",
+        "depth": null,
+        "length_unit": "mm",
+        "domain": {
+          "xmin": -10,
+          "xmax": 110,
+          "ymin": -10,
+          "ymax": 110
+        },
+        "background": {
+          "material": null
+        },
+        "features": [
+          {
+            "name": "disc",
+            "type": "polygon",
+            "points": [
+              [
+                28.977775,
+                7.764571
+              ],
+              [
+                30.0,
+                0.0
+              ],
+              [
+                100.0,
+                0.0
+              ],
+              [
+                96.592583,
+                25.881905
+              ]
+            ],
+            "edges": [
+              "bore1",
+              "start",
+              "rim1",
+              "end"
+            ],
+            "material": "steel"
+          }
+        ],
+        "boundary_tags": [
+          {
+            "tag": "rim",
+            "select": {
+              "boundary": {
+                "any": [
+                  "disc.rim1"
+                ]
+              }
+            }
+          }
+        ]
+      },
+      "sector": {
+        "dimension": "3d",
+        "length_unit": "mm",
+        "domain": {
+          "xmin": -10,
+          "xmax": 110,
+          "ymin": -10,
+          "ymax": 110,
+          "zmin": 0,
+          "zmax": 3
+        },
+        "background": {
+          "material": null
+        },
+        "features": [
+          {
+            "name": "sector",
+            "type": "layers",
+            "z0": 0,
+            "layers": [
+              {
+                "name": "disc",
+                "thickness": 3,
+                "footprint": "plan"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  "materials": {
+    "steel": {
+      "youngs_modulus": "200 GPa",
+      "poisson_ratio": 0.3,
+      "mass_density": "7850 kg/m^3",
+      "linear_expansion_coefficient": "12e-6 1/K"
+    }
+  },
+  "physics": {
+    "disc": {
+      "type": "mechanics.cyclic_modes3d",
+      "sector_count": 24,
+      "rotation_axis": [
+        0,
+        0,
+        1
+      ],
+      "position": [
+        "0 mm",
+        "0 mm",
+        "0 mm"
+      ],
+      "supports": {
+        "rim": "fixed"
+      },
+      "temperature_rise": "30 K",
+      "harmonic_indices": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "mode_count": 2,
+      "element_order": 2
+    }
+  },
+  "mesh": {
+    "element_size": "6 mm"
+  }
+}
