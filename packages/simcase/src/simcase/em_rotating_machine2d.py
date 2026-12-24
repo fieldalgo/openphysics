@@ -47,7 +47,7 @@ import numpy as np
 
 from . import em_axisymmetric as common
 from . import em_transient_eddy2d as te
-from . import results_common
+from . import results_common, torque_resolution
 from .registry import PhysicsKind, register
 
 TYPE = "em.rotating_machine2d"
@@ -655,7 +655,6 @@ def _result(doc, meshes, mesh_seconds, verbose):
     start = time.perf_counter()
     solved, kwargs = solve(doc, meshes)
     solve_seconds = time.perf_counter() - start
-    from . import torque_resolution
     torque_resolution.flag(doc, meshes, kwargs, solved)
     result = RotatingMachine2DRunResult(doc, meshes[0], meshes[1], kwargs, solved,
                                         {"mesh": mesh_seconds, "solve": solve_seconds}, [])
@@ -799,6 +798,12 @@ class RotatingMachine2DRunResult:
             specs["magnetic_coenergy"] = {"quantity": "magnetic_coenergy", "location": "angles", "shape": [s]}
         return specs
 
+    def _not_compared(self) -> str:
+        """What is said of a mesh too large for ``W-TORQUE-MESH``."""
+        if not torque_resolution.too_large((self.rotor, self.stator)):
+            return ""
+        return f" Not compared with quadratic elements: the mesh has more than {torque_resolution.MOST_NODES:,} nodes."
+
     def result_lines(self) -> list:
         steps = (f"{len(self.rotor_angle) - 1} steps of {float(self.time[1] - self.time[0]):.8g} s "
                  f"({self.solver_arguments['time_integration']})" if self.transient
@@ -806,7 +811,7 @@ class RotatingMachine2DRunResult:
         lines = [f"mesh: rotor {len(self.rotor.nodes)} nodes, {len(self.rotor.triangles)} triangles; stator "
                  f"{len(self.stator.nodes)} nodes, {len(self.stator.triangles)} triangles (P1); {steps}",
                  f"torque {float(self.torque[-1]):.8g} N m at the end, largest |T| "
-                 f"{float(np.abs(self.torque).max()):.8g} N m (Arkkio; see the summary's torque note)"]
+                 f"{float(np.abs(self.torque).max()):.8g} N m (Arkkio; see the summary's torque note){self._not_compared()}"]
         lam = self._series("flux_linkage")
         for j, name in enumerate(self.windings):
             lines.append(f"{name}: flux linkage {float(lam[-1, j]):.8g} Wb at the end, largest "
@@ -847,7 +852,7 @@ class RotatingMachine2DRunResult:
                "windings": windings,
                "torque_at_end": vo(float(torque[-1]), "torque"),
                "largest_torque": vo(float(np.abs(torque).max()), "torque"),
-               "torque_note": TORQUE_NOTES["odd" if odd else cell_diagonals(doc)],
+               "torque_note": TORQUE_NOTES["odd" if odd else cell_diagonals(doc)] + self._not_compared(),
                "magnetic_energy_at_end": vo(float(np.asarray(self.solved.magnetic_energy)[-1]), "magnetic_energy"),
                "save_fields": doc.si["results"]["save_fields"]}
         if self.transient:
