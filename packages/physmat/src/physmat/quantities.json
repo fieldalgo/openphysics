@@ -1961,6 +1961,41 @@
    "places": ["api"],
    "description": {"en": "Added source on the right side of the Spalart-Allmaras transport equation (rate of change of nu-tilde, as in a manufactured solution).", "ko": "Spalart-Allmaras 수송 방정식 오른쪽에 더하는 원천(nu-tilde의 변화율, 제작 해에서처럼)."}
   },
+  "turbulent_kinetic_energy": {
+   "dimension": {"L": 2, "T": -2},
+   "unit": "m^2/s^2",
+   "menu": ["m^2/s^2"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": {"min": "0"},
+   "band": null,
+   "places": ["api", "result"],
+   "qualifiers": {"role": ["initial", "prescribed"]},
+   "description": {"en": "Turbulent kinetic energy k per unit mass of the k-omega SST model.", "ko": "k-omega SST 모델의 단위 질량당 난류 운동에너지 k."}
+  },
+  "specific_dissipation_rate": {
+   "dimension": {"T": -1},
+   "unit": "1/s",
+   "menu": ["1/s"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": {"min_exclusive": "0"},
+   "band": null,
+   "places": ["api", "result"],
+   "qualifiers": {"role": ["initial", "prescribed"]},
+   "description": {"en": "Specific dissipation rate omega of the k-omega SST model; infinite on a no-slip wall.", "ko": "k-omega SST 모델의 비소산율 omega. 미끄럼 없는 벽에서 무한대."}
+  },
+  "inverse_root_dissipation_rate": {
+   "dimension": {"T": 0.5},
+   "unit": "s^(1/2)",
+   "menu": ["s^(1/2)"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": {"min": "0"},
+   "band": null,
+   "places": ["result"],
+   "description": {"en": "omega^(-1/2), the unknown that the k-omega SST solver uses in place of omega; 0 on a no-slip wall (output).", "ko": "k-omega SST 풀이기가 omega 대신 푸는 미지수 omega^(-1/2). 미끄럼 없는 벽에서 0(출력)."}
+  },
   "thermal_diffusivity": {
    "dimension": {"L": 2, "T": -1},
    "unit": "m^2/s",

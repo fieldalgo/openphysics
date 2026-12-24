@@ -33,7 +33,7 @@ from .mesh import Mesh
 from .rans import RansConvergenceError, RansExperimentalWarning, RansInflowWarning, RansResolutionWarning
 
 __all__ = ["CONSTANTS", "RansConvergenceError", "RansExperimentalWarning", "RansInflowWarning", "RansKOmegaSstResult",
-           "RansResolutionWarning", "SstTerms", "solve_rans_k_omega_sst_2d", "sst_terms"]
+           "RansResolutionWarning", "solve_rans_k_omega_sst_2d"]
 
 BETA_STAR, KAPPA, A1 = 0.09, 0.41, 0.31
 SIGMA_K1, SIGMA_K2 = 0.85, 1.0
