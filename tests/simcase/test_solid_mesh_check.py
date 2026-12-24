@@ -159,6 +159,7 @@ def test_the_exact_fields_of_the_cases_solve_their_equations():
 SECTORS = {("stress", "steel"): documents.E_STEEL, ("stress", "soft"): documents.E_SOFT, ("heat flux", "steel"): 10.0}
 #: what the registered documents got: two that should be "unbounded" are at the right line, but their peak grew too little
 LATE = {"L prism, thin", "clamped bar"}
+STIFF = {"L prism", "L prism, thin", "clamped bar"}
 
 
 def same_lines(found, wanted, field):
@@ -181,7 +182,8 @@ def test_g6_g16_documents(name):
     assert q["rule"] in (("at_point",) if name in LATE else rules)                       # G6: 8 of 10, registered 10 of 10
     assert ("Do not refine" in e["statement"]) == (q["rule"] == "unbounded")
     codes = [w["code"] for w in result.summary()["diagnostics"] if w["code"].startswith("W-")]
-    assert codes == {"unbounded": ["W-PEAK-UNBOUNDED"], "at_point": [], "elsewhere": ["W-MESH-CHANGE"]}[q["rule"]]
+    stiff = ["W-P1-LOCKING"] if name in STIFF else []                                    # bending on linear tetrahedra
+    assert codes == stiff + {"unbounded": ["W-PEAK-UNBOUNDED"], "at_point": [], "elsewhere": ["W-MESH-CHANGE"]}[q["rule"]]
     assert ("a finer mesh there helps" in e["statement"]) == (q["rule"] == "elsewhere")
     assert e["verdict"] == "not_judged" and "In 3D this change is not judged" in e["statement"]
 
