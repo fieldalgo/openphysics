@@ -14,7 +14,7 @@
 - **Headless:** Python and the CLI. Studio refuses the document with *Studio unsupported: thermal.phase_change3d is
   headless Python/CLI only*.
 - **Limits:** P1 only; constant flux, convection, radiation and source; the engine is validated only on `box_mesh`
-  and mapped-octant meshes; its heavy tier has not been run ([Limitations](#limitations)).
+  and mapped-octant meshes; this kind does not rerun its heavy tier ([Limitations](#limitations)).
 
 ```json
 {"openphysics": "0.3", "name": "k1_core_in_block",
@@ -261,8 +261,8 @@ Injections 4 and 5 change the inputs, not the balance of the saved rates, so K4 
 - The engine is validated only on `box_mesh` and mapped-octant meshes ([its limitations](../galerkin/phase_change3d.md#limitations)).
   K3 (f) is this kind's one check on an unstructured `build_mesh3d` mesh.
 - The engine's own gates include items it records as **registered, not met** (G1 and injection (d) among them, see
-  [its gates](../galerkin/phase_change3d.md#gates)), and its heavy tier (meshes of 74,000 to 1,000,000 nodes) has
-  [not been run yet](../galerkin/phase_change3d.md#not-run-yet).
+  [its gates](../galerkin/phase_change3d.md#gates)), and its [heavy tier](../galerkin/phase_change3d.md#heavy-tier) (meshes of 36,000 to 1,000,000 nodes)
+  is the engine's; this kind's tests do not rerun it.
 - **Registered, not met: K10 (a)'s count.** The engine's case W6 warns once, on the upper side, on its own
   `box_mesh`. Rebuilt as a document on the extrude route, the engine warns twice on the kind's mesh: the upper side
   (28.48 K above the ambient, convection named) and the lower side (5.9e-3 K below the start, at time index 5),
