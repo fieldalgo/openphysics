@@ -1258,7 +1258,7 @@ def run_region_thermal(doc, verbose=True, *, mesh_limits=None, prepared=None, el
                f'temperature: {solution.temperature.min():.12g} K to {solution.temperature.max():.12g} K',
                f'generated_heat_rate{rate} {source_heat:.12g} {unit}; outward_heat_rate{rate} {outward:.12g} {unit}'
                + (' (full revolution)' if axisymmetric else ''),
-               through_boundary(np.asarray(G)+np.asarray(C)-np.asarray(reaction)+sum(map(np.asarray, nonlinear.values())), unit)]
+               through_boundary(unit, G, C, -np.asarray(reaction), *nonlinear.values())]
     from . import rectangle_mesh_check
     check = None
     if rectangle_mesh_check.asked(doc):

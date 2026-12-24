@@ -51,6 +51,49 @@ def test_a_library_name_in_place_of_a_record_says_where_it_goes(written):
         Document.from_dict(wall).validate()
 
 
+def test_a_refusal_that_says_no_record_is_needed_is_right():
+    """In one shipped document of each physics: written as told, the library name is taken; elsewhere the message says
+    to write values. (It used to promise it for every physics, and 5 in 92 took it.)"""
+    told, seen = 0, set()
+    for path in sorted(EXAMPLES.glob("*.json")):
+        data = json.loads(path.read_text(encoding="utf-8"))
+        types = tuple(entry["type"] for entry in data["physics"].values())
+        records = [name for name, record in (data.get("materials") or {}).items() if isinstance(record, dict)]
+        if types in seen or not records:
+            continue
+        seen.add(types)
+        for library in ("physmat:copper", "physmat:Si"):
+            tree = {**data, "materials": {**data["materials"], records[0]: library}}
+            with pytest.raises(DocumentError) as caught:
+                Document.from_dict(tree).validate()
+            if "needs no record" not in str(caught.value):
+                assert "write the values" in str(caught.value).lower(), path.name
+                continue
+            told += 1
+            follow = {**data, "materials": {k: v for k, v in data["materials"].items() if k != records[0]},
+                      "geometry": json.loads(json.dumps(data["geometry"]).replace(f'"material": {json.dumps(records[0])}',
+                                                                                  f'"material": "{library}"'))}
+            Document.from_dict(follow).validate()
+    assert told >= 5 and len(seen) > 80
+
+
+def test_heat_that_enters_and_leaves_through_one_face_is_counted_both_ways():
+    """1000 W/m^2 of sunlight on a face that convection cools: 10 W/m in and 10 W/m out of a 10 mm face, not nothing."""
+    slab = {"openphysics": "0.3", "name": "sun", "materials": {},
+            "geometry": {"length_unit": "mm", "depth": None, "domain": {"xmin": 0, "xmax": 20, "ymin": 0, "ymax": 10}},
+            "physics": {"heat": {"type": "thermal.steady2d", "thermal_conductivity": "1 W/(m K)", "prescribed_temperature": {},
+                                 "inward_heat_flux": {"right": "1000 W/m^2"},
+                                 "convection": {"right": {"heat_transfer_coefficient": "10 W/(m^2 K)", "ambient_temperature": "300 K"}}}},
+            "mesh": {"subdivision_count": [8, 4]}}
+    assert through(slab) == pytest.approx([10, 10], rel=1e-5)
+    slab["geometry"] = {"version": 1, "components": {"c": {"dimension": "2d", "length_unit": "mm", "depth": None,
+                        "domain": slab["geometry"]["domain"], "background": {"material": "brick"}}}}
+    slab["materials"] = {"brick": {"thermal_conductivity": "1 W/(m K)"}}
+    del slab["physics"]["heat"]["thermal_conductivity"], slab["physics"]["heat"]["prescribed_temperature"]
+    slab["mesh"] = {"element_size": "2 mm"}
+    assert through(slab) == pytest.approx([10, 10], rel=1e-5)
+
+
 def test_a_source_on_a_material_name_lists_the_regions():
     wall = example("layered_wall")
     wall["physics"]["heat"]["heat_source_density"] = {"high_k": "2e5 W/m^3"}
