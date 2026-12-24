@@ -65,6 +65,13 @@ def test_the_totals_are_over_the_revolution(mesh):
     exact = (RHO * w * w + P) * math.pi * 0.25 ** 2 * t                 # the axial momentum out through z = 0.5
     assert r.boundary_impulse[out, 1] == pytest.approx(exact, rel=1e-12)
     assert r.boundary_impulse[out, 0] == 0.0
+    # the per-step records, also over the revolution (the last step's values)
+    area = math.pi * 0.25 ** 2
+    assert r.boundary_mass_flow[-1, out] == pytest.approx(RHO * w * area, rel=1e-12)
+    assert r.boundary_force[-1, out, 1] == pytest.approx((RHO * w * w + P) * area, rel=1e-12)
+    assert np.all(r.boundary_force[:, :, 0] == 0.0)
+    assert r.boundary_pressure_integral[-1, out] == pytest.approx(P * area, rel=1e-12)
+    assert r.UNITS["boundary_mass_flow"] == "kg/s" and len(r.step_time) == r.step_count
 
 
 @pytest.mark.parametrize("key, value", [("axis_source_sign", 0.0), ("axis_source_sign", -1.0),
