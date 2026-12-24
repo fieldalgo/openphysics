@@ -72,7 +72,7 @@
 - [층류 유동 속 공액 열전달(`thermal.conjugate2d`, `thermal.conjugate3d`)](../packages/simcase/conjugate_heat.md)
 - [2D 문서의 자연 대류(`thermal.buoyant2d`)](../packages/simcase/buoyant_flow.md)
 - [2D 문서의 시간에 따른 자연 대류(`thermal.transient_buoyant2d`)](../packages/simcase/transient_buoyant_flow.md)
-- [문서로 만드는 상태 공간 모델(`thermal.state_space3d`)](../packages/simcase/state_space3d.md)
+- [문서로 만드는 상태 공간 모델(`thermal.state_space3d`, `mechanics.state_space3d`)](../packages/simcase/state_space3d.md)
 - [3D 구성 요소의 과도 Joule 가열(`joule.transient3d`)](../packages/simcase/joule_transient3d.md)
 - [3D 구성 요소의 열전 냉각기와 발전 소자(`thermoelectric.steady3d`, `thermoelectric.transient3d`)](../packages/simcase/thermoelectric3d.md)
 - [3D 구성 요소의 유도 가열(`em.induction_heating3d`)](../packages/simcase/em_induction_heating3d.md)

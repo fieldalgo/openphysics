@@ -1,12 +1,18 @@
-# 문서로 만드는 상태 공간 모델(`thermal.state_space3d`)
+# 문서로 만드는 상태 공간 모델(`thermal.state_space3d`, `mechanics.state_space3d`)
 
 [English](../../../../../packages/simcase/state_space3d.md) | **한국어**
 
 [문서 홈](../../index.md)
 
-이 유형의 문서는 온도장을 풀지 않습니다. 3D 메시에서 **입력과 출력에 이름이 있는 작은 모델**을 만듭니다. 온도 수천 개 대신 상태 몇 개만 남으므로,
-제어나 시스템 도구가 어떤 이력이든 수 밀리초에 계산할 수 있습니다. 엔진은 [`galerkin.state_space3d`](../galerkin/state_space3d.md)이며,
-방법과 정확도는 그 문서에서 설명합니다.
+이 유형의 문서는 온도장이나 변위장을 풀지 않습니다. 3D 메시에서 **입력과 출력에 이름이 있는 작은 모델**을 만듭니다. 온도나 변위 수천 개 대신 상태 몇 개만 남으므로,
+제어나 시스템 도구가 어떤 이력이든 수 밀리초에 계산할 수 있습니다.
+
+- `thermal.state_space3d`: 열전도. 엔진은 [`galerkin.state_space3d`](../galerkin/state_space3d.md).
+- `mechanics.state_space3d`: 부품의 작은 진동. 엔진은 [`galerkin.structural_state_space3d`](../galerkin/structural_state_space3d.md).
+
+방법과 정확도는 그 문서들에서 설명합니다.
+
+## 열
 
 예제 [`state_space_chip_plate.json`](../../../../../../examples/simcase/state_space_chip_plate.json)은 알루미늄 판 위의 실리콘 칩을 가열합니다.
 입력은 발열량과 냉각수 온도이고, 출력은 칩의 평균 온도와 모서리 온도입니다.
@@ -23,7 +29,7 @@ answer = model.simulate(time=[0, 1, 10, 100], inputs={"power": 10.0, "coolant": 
 answer.output                            # (time, output): the chip's mean and corner temperature in K
 ```
 
-## 키
+### 키
 
 형상, 메시 경로, 경계 이름, 재료와 `prescribed_temperature`, `heat_source_density`, `inward_heat_flux`, `convection`은
 [`thermal.transient3d`](thermal_transient3d.md)와 같고 모두 일정한 값입니다. 고정 온도는 초기 온도와 달라도 됩니다.
@@ -51,7 +57,47 @@ answer.output                            # (time, output): the chip's mean and c
 | `temperature` | K | `position`: 물체 안의 점, 길이 세 개 |
 | `mean_temperature` | K | `boundary` 또는 `region` |
 
-- **이름**은 입력과 출력을 통틀어 한 번만 씁니다. 점을 넣을 수 없고 `time`은 쓸 수 없습니다.
+## 진동하는 부품
+
+예제 [`state_space_arm.json`](../../../../../../examples/simcase/state_space_arm.json)은 왼쪽 끝을 고정한 알루미늄 팔입니다. 오른쪽 끝은 강체 인터페이스 `tip`이며, 힘과 모멘트
+6개가 들어가고 변위와 회전 6개가 나옵니다. 윗면의 표면 힘과 가운데의 변위도 입력과 출력입니다.
+
+```python
+from simcase import Document, run
+
+result = run(Document.load("examples/simcase/state_space_arm.json"))
+model = result.model
+model.natural_frequency[:2]              # 417 and 1605 Hz
+model.frequency_response(frequency=[100, 400])[model.output_names.index("tip.displacement_z"), model.input_names.index("tip.force_z")]
+```
+
+형상, 메시 경로, 경계 이름, 재료와 `supports`는 [`mechanics.harmonic3d`](mechanics_harmonic3d.md)와 같습니다.
+
+| 키 | 뜻 |
+|---|---|
+| `physics.<n>.frequency_limit` | 필수: 필요한 가장 높은 진동수. 이를 만족하는 가장 적은 모드 수를 실행이 찾습니다(최대 200개). 모델이 실제로 쓸 수 있는 진동수는 요약에 있습니다 |
+| `physics.<n>.supports` | `{경계: "fixed" \| "roller"}`. 지지가 없는 물체에는 인터페이스가 있어야 하며, 그러면 자유롭게 움직입니다 |
+| `physics.<n>.interfaces` | `{이름: {"boundary": ..., "position": [...]}}`. 그 면이 하나의 강체로 움직이므로 **부품이 더 뻣뻣해집니다.** 단단한 플랜지나 볼트로 조인 블록이 있는 곳에 쓰십시오. `position`이 없으면 면의 중심이 기준점입니다. 입력은 `이름.force_x` ... `이름.moment_z`(N, N m), 출력은 `이름.displacement_x` ... `이름.rotation_z`(m, rad) |
+| `physics.<n>.inputs` | `{이름: {...}}`: `traction`(Pa, `boundary`와 `direction`) 또는 `body_force`(N/m³, `direction`과 `region`, 물체 전체이면 `region` 생략) |
+| `physics.<n>.outputs` | `{이름: {"type": "displacement", "position": [...], "direction": [...]}}`(m) |
+| `physics.<n>.modal_damping_ratio` | 모든 모드에 쓰는 감쇠비 하나. 대신 `mass_proportional_damping_coefficient`와 `stiffness_proportional_damping_coefficient`를 줄 수 있습니다. 아무것도 없으면 감쇠가 없습니다 |
+| `physics.<n>.element_order` | 2(기본) 또는 1. 1차 사면체는 굽힘에서 지나치게 뻣뻣합니다 |
+| `physics.<n>.accept` | `{코드: 이유}`: 아래 표의 경고를 인정합니다 |
+
+`direction`의 길이는 상관없습니다. 인터페이스는 다른 인터페이스나 지지와 변이나 점을 공유할 수 없습니다. 인터페이스가 있으면 입력과 출력은 없어도 됩니다.
+인터페이스마다 6개씩인 입력과 출력도 50개와 200개의 한도에 들어갑니다.
+
+| 경고 | 언제 |
+|---|---|
+| `W-P1-LOCKING` | 어떤 모드나 하중에서 1차 사면체가 지나치게 뻣뻣함. `element_order` 2를 쓰십시오 |
+| `W-FREQUENCY-ROUNDING` | 아주 가늘고 긴 물체의 고유 진동수가 반올림으로 1 % 넘게 달라질 수 있음 |
+| `W-MODEL-ERROR` | 입력과 출력의 한 쌍에서 오차 추정이 가장 큰 응답의 1 %를 넘음. 아주 가늘고 긴 물체에서는 반올림이 원인이고 모드를 늘려도 나아지지 않습니다. 2 m × 40 mm × 1 mm의 띠에서는 모드가 1개이든 23개이든 40 %였습니다 |
+
+인정하지 않은 경고가 있으면 `python -m simcase run --strict`는 오류로 끝납니다.
+
+## 두 유형의 이름
+
+- **이름**은 입력, 출력, 인터페이스를 통틀어 한 번만 씁니다. 점을 넣을 수 없고 `time`은 쓸 수 없습니다.
 - **면 하나에는 이름 하나를 씁니다.** 입력, 출력, 조건에 쓴 서로 다른 경계 이름은 면을 공유할 수 없습니다. 같은 이름은 여러 번 써도 됩니다.
 - **영역 이름**은 피처나 층의 `region`이며, 없으면 재료 이름입니다.
 
@@ -67,11 +113,18 @@ answer.output                            # (time, output): the chip's mean and c
 - 입력으로 쓴 고정 온도와, 출력으로 쓴 최고·최저 온도. 메시지가 다른 방법을 알려 줍니다.
 - 온도에 따라 변하는 전도율, 복사, 자연 대류, `heat_source_window`. 모델은 선형이고 물성은 일정합니다.
 - 정상 온도를 정하는 조건이 없는 물체. 고정 온도, 대류, `ambient_temperature` 입력 중 하나를 주십시오.
-- 절점이 50,000개를 넘는 메시(`E-MESH-COUNT`). 속이 찬 물체가 비용이 가장 큽니다. 절점 46,656개의 정육면체는 코어 하나로 6분과 1.7 GB가 들었습니다.
+- 진동하는 부품: 아무것도 잡아 주지 않는 물체, 서로 닿는 인터페이스, 고정한 면의 표면 힘, 두 가지 감쇠를 함께 쓴 것, 일정한 하중.
+- 열에서는 절점 50,000개, 부품에서는 변위 성분(변의 절점을 포함한 모든 절점의 3배) 50,000개를 넘는 메시(`E-MESH-COUNT`). 속이 찬 물체가 비용이 가장 큽니다.
+  코어 하나에서 절점 46,656개의 정육면체는 6분과 1.7 GB, 변위 성분 46,875개의 2차 정육면체는 6분과 3.2 GB가 들었습니다.
+
+한 가지 거부는 계산을 조금 한 뒤에 나옵니다. 모드 200개로도 `frequency_limit`에 이르지 못한다는 것은 그 모드들을 계산한 뒤에 알 수 있습니다. 메시지가 어디까지 이르는지 알려 줍니다.
 
 ## 검증
 
-판정 기준은 코드를 쓰기 전에 등록했습니다. 시험은 `tests/simcase/test_thermal_state_space3d.py`입니다.
+판정 기준은 코드를 쓰기 전에 등록했습니다. 시험은 `tests/simcase/test_thermal_state_space3d.py`와
+`tests/simcase/test_mechanics_state_space3d.py`입니다.
+
+열:
 
 | 경우 | 판정 기준 | 측정 |
 |---|---|---|
@@ -84,9 +137,23 @@ answer.output                            # (time, output): the chip's mean and c
 E3에서는 전체 해석의 단계를 반으로 줄이면 차이도 반이 되므로, 차이의 대부분은 그 단계의 오차입니다.
 E3은 2 mm 요소를, 나머지는 예제의 1 mm 요소를 씁니다.
 
+진동하는 부품:
+
+| 경우 | 판정 기준 | 측정 |
+|---|---|---|
+| E1. 예제와, 인터페이스 둘과 체적력이 있는 자유로운 물체를 엔진을 직접 부른 결과와 비교 | 모든 배열이 비트까지 같음 | 같음 |
+| E2. 미터로 쓰고 입력과 출력의 순서를 뒤집은 예제 | 가장 큰 응답의 1e-9 | 1.5e-10 |
+| E4. 인터페이스 없는 1차 사면체의 정적 응답을 `mechanics.elasticity3d`와 비교 | 1e-6 | 충족 |
+| E4. 같은 모델의 900 Hz까지의 응답(첫 공진 포함)을 `mechanics.harmonic3d`와 비교 | 가장 큰 응답의 1 % | 1.3e-9 |
+| E5. 저장한 파일 | 실행의 값과 같음 | 같음 |
+| E6. 위의 거부 | 코드와 경로, 행렬 분해 없음 | 모두 |
+| E7. 세 경고, 인정한 것과 하지 않은 것 | 요약, 두 파일, FMU에 있음 | 모두 |
+| E8. 100 Hz, 5 kHz, 30 kHz를 요구 | 만족하고, 모드가 하나 적으면 만족하지 않음 | 모드 1, 5, 32개 |
+
 ## 한계
 
 - **가장 큰 응답보다 훨씬 작은 출력은 오차 추정이 작아도 틀릴 수 있습니다.** FMU는 시간 범위를 벗어나 써도 경고하지 않습니다. 둘 다 [엔진의 문서](../galerkin/state_space3d.md#한계)에서 설명합니다.
 - 메시의 오차는 모델에 들어 있지 않습니다. 요소 크기 둘을 비교하십시오.
-- 구성 요소 하나와 1차 사면체만 씁니다. 열 문제에서는 여러 물체의 모델을 결합할 수 없습니다.
-- Studio는 아직 이 유형을 열지 않습니다.
+- **거의 비압축성인 물체에서는 1차 사면체가 경고 없이 10 %쯤 더 뻣뻣할 수 있습니다.** [엔진의 문서](../galerkin/structural_state_space3d.md#검증)를 보십시오.
+- 구성 요소 하나만 씁니다. 열에는 1차 사면체를 씁니다. 진동하는 여러 부품의 모델은 Python에서 `join_state_space`로 결합합니다. 열 모델은 결합할 수 없습니다.
+- Studio는 아직 이 유형들을 열지 않습니다.

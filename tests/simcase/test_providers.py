@@ -119,7 +119,7 @@ def test_builtin_manifest_is_valid_json_data():
 
 
 #: kinds that save a model and no field, so that they have no port
-NO_FIELD = {"thermal.state_space3d"}
+NO_FIELD = {"thermal.state_space3d", "mechanics.state_space3d"}
 
 
 def test_builtin_ports_are_registry_quantities_with_their_si_unit():
@@ -206,8 +206,8 @@ def test_a_fake_provider_adds_a_kind_a_document_runs_on(fresh):
                                                   "mechanics.explicit_dynamics3d", "mechanics_contact2d", "fsi2d",
                                                   "participating_radiation2d", "acoustics_thermoviscous2d",
                                                   "thermal.buoyant2d", "mhd_duct2d", "mhd2d", "thermal.transient_buoyant2d",
-                                                  "em.moving_conductor3d", "thermal.state_space3d", "laminate_damage2d",
-                                                  "em.modes2d", "compressible_flow2d"]
+                                                  "em.moving_conductor3d", "thermal.state_space3d",
+                                                  "mechanics.state_space3d", "laminate_damage2d", "em.modes2d", "compressible_flow2d"]
     doc = Document.from_dict(_echo_document())
     assert doc.summary() == "echo count 2"
     assert isinstance(run(doc, verbose=False), _EchoResult)

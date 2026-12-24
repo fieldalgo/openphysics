@@ -23,8 +23,8 @@ OpenPhysics는 열전도, 전기 전도와 줄 가열, 전자기, 구조, 음향
 
 <!-- capability-summary:begin -->
 - [기능 표](capabilities.md)의 **기능 119개**: 열, 전기 전도와 줄 가열, 전자기, 구조, 음향, 압전, 유체, 화학, 그리고 사용자 정의 약형식.
-- Python이나 명령줄에서 실행하는 **JSON 문서 유형 91개**가 그중 74개를 다루고, 나머지 45개는 Python 엔진으로만 씁니다.
-- **Studio**는 문서 유형 91개 중 44개를 실행합니다(기능 31개는 전부). CAD 작업 공간의 study는 따로 실행합니다.
+- Python이나 명령줄에서 실행하는 **JSON 문서 유형 92개**가 그중 75개를 다루고, 나머지 44개는 Python 엔진으로만 씁니다.
+- **Studio**는 문서 유형 92개 중 44개를 실행합니다(기능 31개는 전부). CAD 작업 공간의 study는 따로 실행합니다.
 - 각 행은 차원, 시간 거동, 선형성을 적고 검증이 실린 문서로 연결합니다.
 - **3D 형상과 meshloom.** 구성 요소가 평평한 층 한 벌(`layers` 피처 하나)인 3D 문서에는 추가 메셔가 필요 없습니다. `layers` 없이 쓴 단순한 상자를 포함해 그 밖의 3D 형상에는 [meshloom](packages/meshloom/overview.md)이 필요하고 소스에서 빌드해야 합니다. PyPI에는 빈 이름 예약만 있습니다. [meshloom이 필요한 예제](capabilities.md#meshloom이-필요한-3d-형상).
 <!-- capability-summary:end -->

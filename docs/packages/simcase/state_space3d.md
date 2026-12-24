@@ -1,13 +1,19 @@
-# State-space models from documents (`thermal.state_space3d`)
+# State-space models from documents (`thermal.state_space3d`, `mechanics.state_space3d`)
 
 **English** | [한국어](../../locales/ko/pages/packages/simcase/state_space3d.md)
 
 [Documentation home](../../README.md)
 
-A document of this type does not solve for a field. It makes a **small model with named inputs and outputs** from the 3D
-mesh, a few states instead of thousands of temperatures. A control or system tool then runs any history through it in
-milliseconds. The engine is [`galerkin.state_space3d`](../galerkin/state_space3d.md); that page explains the method and
-its accuracy.
+A document of these types does not solve for a field. It makes a **small model with named inputs and outputs** from the 3D
+mesh, a few states instead of thousands of temperatures or displacements. A control or system tool then runs any history through it in
+milliseconds.
+
+- `thermal.state_space3d`: heat conduction, on [`galerkin.state_space3d`](../galerkin/state_space3d.md).
+- `mechanics.state_space3d`: small vibrations of a part, on [`galerkin.structural_state_space3d`](../galerkin/structural_state_space3d.md).
+
+Those pages explain the methods and their accuracy.
+
+## Heat
 
 The example [`state_space_chip_plate.json`](../../../examples/simcase/state_space_chip_plate.json) heats a silicon chip on
 an aluminium plate. The heating power and the coolant temperature go in, the mean and the corner temperature of the chip
@@ -25,7 +31,7 @@ answer = model.simulate(time=[0, 1, 10, 100], inputs={"power": 10.0, "coolant": 
 answer.output                            # (time, output): the chip's mean and corner temperature in K
 ```
 
-## Keys
+### Keys
 
 Geometry, mesh routes, boundary names, materials, `prescribed_temperature`, `heat_source_density`, `inward_heat_flux` and
 `convection` are those of [`thermal.transient3d`](thermal_transient3d.md), all constant. A fixed temperature may differ
@@ -55,7 +61,47 @@ Other inputs start at 0.
 | `temperature` | K | `position`, three lengths, inside the body |
 | `mean_temperature` | K | `boundary` or `region` |
 
-- **A name** is used once over all inputs and outputs. It has no point, and `time` is reserved.
+## Vibrating parts
+
+The example [`state_space_arm.json`](../../../examples/simcase/state_space_arm.json) is an aluminium arm held at its left end. Its right end is a rigid
+interface `tip`: six forces and moments go in there, six motions come out. A traction on the top and the displacement in the middle are further ones.
+
+```python
+from simcase import Document, run
+
+result = run(Document.load("examples/simcase/state_space_arm.json"))
+model = result.model
+model.natural_frequency[:2]              # 417 and 1605 Hz
+model.frequency_response(frequency=[100, 400])[model.output_names.index("tip.displacement_z"), model.input_names.index("tip.force_z")]
+```
+
+Geometry, mesh routes, boundary names, materials and `supports` are those of [`mechanics.harmonic3d`](mechanics_harmonic3d.md).
+
+| Key | Meaning |
+|---|---|
+| `physics.<n>.frequency_limit` | required: the highest frequency you need. The run finds the fewest modes that serve it, at most 200. The summary gives the frequency the model really serves |
+| `physics.<n>.supports` | `{boundary: "fixed" \| "roller"}`. A body without supports needs interfaces and can then move freely |
+| `physics.<n>.interfaces` | `{name: {"boundary": ..., "position": [...]}}`. The face moves as one rigid body, **which stiffens the part**: use it where a stiff flange or a bolted block sits. Without `position` the reference point is the centroid of the face. Input `name.force_x` ... `name.moment_z` (N, N m), output `name.displacement_x` ... `name.rotation_z` (m, rad) |
+| `physics.<n>.inputs` | `{name: {...}}`: `traction` (Pa; `boundary`, `direction`) or `body_force` (N/m³; `direction`, and `region` or none for the whole body) |
+| `physics.<n>.outputs` | `{name: {"type": "displacement", "position": [...], "direction": [...]}}` (m) |
+| `physics.<n>.modal_damping_ratio` | one ratio for every mode; or, instead, `mass_proportional_damping_coefficient` and `stiffness_proportional_damping_coefficient`. No damping without them |
+| `physics.<n>.element_order` | 2 (default) or 1. Linear tetrahedra are far too stiff in bending |
+| `physics.<n>.accept` | `{code: reason}`: acknowledges a warning of the table below |
+
+The length of a `direction` does not count. Interfaces must not share an edge or a point with each other or with a support. Inputs and outputs are optional when there is an
+interface; the six of each interface count towards the limits of 50 and 200.
+
+| Warning | When |
+|---|---|
+| `W-P1-LOCKING` | linear tetrahedra are much too stiff in a mode or under a load; use `element_order` 2 |
+| `W-FREQUENCY-ROUNDING` | rounding may move a natural frequency of a very slender body by more than 1 % |
+| `W-MODEL-ERROR` | the estimated error of a pair of input and output is above 1 % of their largest responses. In a very slender body rounding causes it, and more modes do not help: a strip of 2 m × 40 mm × 1 mm gave 40 % whether 1 or 23 modes were kept |
+
+`python -m simcase run --strict` ends with an error when one of them is not acknowledged.
+
+## Names of both types
+
+- **A name** is used once over all inputs, outputs and interfaces. It has no point, and `time` is reserved.
 - **A face has one name.** Two different boundary names in the inputs, outputs and conditions must not share faces; the same name may be used
   several times.
 - **A region** is the `region` name of a feature or layer, or the name of its material when it has none.
@@ -76,11 +122,18 @@ Other inputs start at 0.
 - A prescribed temperature as input, and a largest or smallest temperature as output. The message names the way around.
 - Temperature-dependent conductivity, radiation, natural convection and `heat_source_window`: the model is linear with constant properties.
 - A body whose steady temperature nothing sets: give a fixed temperature, a convection or an `ambient_temperature` input.
-- More than 50,000 nodes (`E-MESH-COUNT`). Compact bodies cost most: a cube with 46,656 nodes took 6 minutes and 1.7 GB on one core.
+- For vibrating parts: a body that nothing holds, interfaces that touch, a traction on a fixed face, both kinds of damping, a constant load.
+- More than 50,000 nodes for heat, or 50,000 displacement components (three times all nodes, with those on the edges) for parts (`E-MESH-COUNT`). Compact bodies cost most, on one core:
+  a cube with 46,656 nodes took 6 minutes and 1.7 GB, and a quadratic one with 46,875 components 6 minutes and 3.2 GB.
+
+One refusal needs part of the work: a `frequency_limit` that 200 modes do not serve is found after those modes were computed. The message says how far they reach.
 
 ## Validation
 
-The criteria were registered before the code. Tests: `tests/simcase/test_thermal_state_space3d.py`.
+The criteria were registered before the code. Tests: `tests/simcase/test_thermal_state_space3d.py` and
+`tests/simcase/test_mechanics_state_space3d.py`.
+
+Heat:
 
 | Case | Criterion | Measured |
 |---|---|---|
@@ -93,10 +146,24 @@ The criteria were registered before the code. Tests: `tests/simcase/test_thermal
 In E3 the difference halves with the steps of the full solve, so most of it is the error of those steps.
 E3 uses 2 mm elements, the others the example's 1 mm.
 
+Vibrating parts:
+
+| Case | Criterion | Measured |
+|---|---|---|
+| E1. The example, and a free body with two interfaces and body forces, against the engine called directly | every array bit for bit | the same |
+| E2. The example in metres, inputs and outputs reversed | 1e-9 of the largest response | 1.5e-10 |
+| E4. Linear tetrahedra without interfaces: static response against `mechanics.elasticity3d` | 1e-6 | met |
+| E4. The same, up to 900 Hz with the first resonance, against `mechanics.harmonic3d` | 1 % of the largest response | 1.3e-9 |
+| E5. The saved archives | the numbers of the run | the same |
+| E6. The refusals above | code and path, no matrix factored | all |
+| E7. The three warnings, acknowledged or not | in the summary, both archives and the FMU | all |
+| E8. 100 Hz, 5 kHz and 30 kHz asked | served, and not with one mode fewer | 1, 5 and 32 modes |
+
 ## Limits
 
 - **An output far below the largest response can be wrong although the estimate is small**, and the FMU gives no warning when it is used outside its time range. Both are explained
   on the [engine's page](../galerkin/state_space3d.md#limits).
 - The model does not contain the error of the mesh. Compare two element sizes.
-- One component, linear tetrahedra. Joining models of several bodies is not offered for heat.
-- Studio does not open this type yet.
+- **Linear tetrahedra can be about 10 % too stiff without a warning** in nearly incompressible bodies; see the [engine's page](../galerkin/structural_state_space3d.md#validation).
+- One component. Heat uses linear tetrahedra. Models of several vibrating parts are joined in Python with `join_state_space`; heat models cannot be joined.
+- Studio does not open these types yet.

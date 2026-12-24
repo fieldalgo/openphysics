@@ -269,7 +269,7 @@ REFUSED = {
     "the name time": (outputs(time=CORNER), "E-CONTRACT", "outputs.time"),
     "no input": (document(inputs={}), "E-KEY-MISSING", "inputs"),
     "no output": (document(outputs={}), "E-KEY-MISSING", "outputs"),
-    "a point outside": (outputs(x={"type": "temperature", "position": ["0 mm", "0 mm", "8 mm"]}), "E-SELECTION-UNKNOWN", "outputs.x"),
+    "a point outside": (outputs(x={"type": "temperature", "position": ["0 mm", "0 mm", "8 mm"]}), "E-SELECTION-UNKNOWN", "outputs.x.position"),
     "two coordinates": (outputs(x={"type": "temperature", "position": ["0 mm", "0 mm"]}), "E-VALUE-FORM", "outputs.x.position"),
     "no steady temperature": (document(convection=None, inputs={"power": POWER}), "E-CONTRACT", ""),
     "a temperature table": (table(), "E-CONTRACT", "materials.silicon.thermal_conductivity"),

@@ -318,8 +318,8 @@ EXAMPLES.update(buoyant_cavity=BUOYANT_CAVITY, buoyant_double_glazing=BUOYANT_DO
 from .transient_buoyant_examples import TRANSIENT_BUOYANT_CAVITY, TRANSIENT_BUOYANT_GLAZING_WARMUP
 EXAMPLES.update(transient_buoyant_cavity=TRANSIENT_BUOYANT_CAVITY,
                 transient_buoyant_glazing_warmup=TRANSIENT_BUOYANT_GLAZING_WARMUP)
-from .state_space_examples import STATE_SPACE_CHIP_PLATE
-EXAMPLES.update(state_space_chip_plate=STATE_SPACE_CHIP_PLATE)
+from .state_space_examples import STATE_SPACE_ARM, STATE_SPACE_CHIP_PLATE
+EXAMPLES.update(state_space_chip_plate=STATE_SPACE_CHIP_PLATE, state_space_arm=STATE_SPACE_ARM)
 from .transient_flow_examples import TRANSIENT_CHANNEL_STARTUP, TRANSIENT_DUCT_STARTUP3D
 EXAMPLES.update(transient_channel_startup=TRANSIENT_CHANNEL_STARTUP, transient_duct_startup3d=TRANSIENT_DUCT_STARTUP3D)
 from .mechanics_contact2d_examples import CONTACT_CYLINDER_ON_BLOCK, SLIDING_CYLINDER_ON_BLOCK
