@@ -279,7 +279,7 @@ def built(doc, h_mm):
     return cad_mesh.build(prepared["solid"], doc, prepared["settings"])
 
 
-@pytest.mark.parametrize("layers, h_mm", [((1, 0.1), 0.8), ((1, 0.1, 0.5), 1.0), ((1, 0.1, 0.5), 0.8)])
+@pytest.mark.parametrize("layers, h_mm", [((1, 0.1), 0.8), ((1, 0.1, 0.5), 1.2), ((1, 0.1, 0.5), 0.8)])
 def test_a_stack_with_a_thin_layer_meshes_and_keeps_its_faces(native, monkeypatch, layers, h_mm):
     doc = stack(layers, 5)
     mesh = built(doc, h_mm)
