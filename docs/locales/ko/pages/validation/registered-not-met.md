@@ -3866,6 +3866,13 @@
   - **다음 조치:** "푼 K로 경로를 다시 적분하는 것은 Heun 방법만으로 S3의 문턱을 넘은 뒤, S4를 돌리기 전에 더했습니다."
   - **영향:** 상자 안 균열의 피로 수명 (`results.crack_growth`): 확립되지 않음: "같음, 등록한 대로 Heun 방법만"
 
+### [document_format.md](../packages/simcase/document_format.md)
+
+- **항목** ([함께 있을 수 없는 물성](../packages/simcase/document_format.md#함께-있을-수-없는-물성)): 기준: 실제 재료에 필요 없이 알림; 문턱: 1 % 이하; 첫 목록 294종: 9종, **3.1 %, 미충족**; 한 번 고친 뒤 새 목록 461종: 3종, 0.65 %
+  - **원인:** "고친 것은 고무의 강도, 아주 가벼운 고체, 케블라입니다"
+  - **다음 조치:** "한 번 고친 뒤 새 목록 461종"
+  - **영향:** 문서 형식 0.3: 정확한 읽기, 슬롯 표, 진단: 확립되지 않음: "실제 재료에 필요 없이 알림"
+
 ### [elastohydrodynamic_contact.md](../packages/simcase/elastohydrodynamic_contact.md)
 
 - **항목** ([측정한 원판](../packages/simcase/elastohydrodynamic_contact.md#측정한-원판)): 기준: M1, 열을 넣은 가장 얇은 막을 측정값으로 나눈 비. 구름, 1.0 GPa, 65와 90 °C, 속력 셋; 한계: 여섯 모두 0.6~1.4; 결과: **등록됨, 미충족**: 1.24, 1.52, 1.36; 1.17, 1.32, 1.25
@@ -3876,13 +3883,6 @@
   - **원인:** "65 °C의 네 점에서는 해석기가 멈춤"
   - **다음 조치:** "해석기를 바꿨습니다"
   - **영향:** 윤활 접촉 문서(`mechanics.elastohydrodynamic_contact`): 확립되지 않음: "M3, 열을 넣은 마찰의 미끄럼 부분"
-
-### [document_format.md](../packages/simcase/document_format.md)
-
-- **항목** ([함께 있을 수 없는 물성](../packages/simcase/document_format.md#함께-있을-수-없는-물성)): 기준: 실제 재료에 필요 없이 알림; 문턱: 1 % 이하; 첫 목록 294종: 9종, **3.1 %, 미충족**; 한 번 고친 뒤 새 목록 461종: 3종, 0.65 %
-  - **원인:** "고친 것은 고무의 강도, 아주 가벼운 고체, 케블라입니다"
-  - **다음 조치:** "한 번 고친 뒤 새 목록 461종"
-  - **영향:** 문서 형식 0.3: 정확한 읽기, 슬롯 표, 진단: 확립되지 않음: "실제 재료에 필요 없이 알림"
 
 ### [electric_joule.md](../packages/simcase/electric_joule.md)
 

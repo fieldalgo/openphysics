@@ -2,6 +2,9 @@
  "durations": {
   "seconds": {
    "tests/simcase/test_mechanics_explicit3d_viscosity.py": 34.0
+  },
+  "longest_test": {
+   "tests/simcase/test_mechanics_explicit3d_viscosity.py": 7.8
   }
  }
 }
