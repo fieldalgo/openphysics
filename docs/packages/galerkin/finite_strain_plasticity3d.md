@@ -174,7 +174,8 @@ much; with 2 elements up to 10 %, with 3 at most about 3 %
 `discarded_volume_change(mesh, displacement=result.displacement_history)` measures it from the displacement, one value per load factor: with
 e = ½ ln(FᵀF), the integral of (tr e − its element mean)²/3 over that of e : e. It is 0 in a uniform state, 0.2 to 0.8 in bending
 with one element and below 0.05 with three. Above `SOFT_VOLUME_CHANGE` (0.06, chosen after the measurement) use at least 3 elements
-through the thickness. With curved faces give the result's `geometry_nodes` as `nodes`.
+through the thickness; `solve_finite_strain_j2_plasticity_3d` then issues one `SoftMeanDilatationWarning`, also for the converged part of a path that
+stops. The result does not change. With curved faces give the result's `geometry_nodes` as `nodes`.
 
 A bar one element thick also moves sideways when it is only pulled, by up to 0.57 of its largest displacement (alternating diagonals,
 Poisson ratio 0.45), and neither this measure (at most 0.056 there) nor the warning of documents sees it. **Registered, not met:** a

@@ -26,6 +26,7 @@ from __future__ import annotations
 import copy
 import inspect
 import time
+import warnings
 from types import SimpleNamespace
 
 import numpy as np
@@ -2963,8 +2964,7 @@ def _stop(doc, result, path, reached, target, reason):
 
 
 def _solve_finite(doc, mesh, route, built, t_mesh, verbose):
-    from galerkin.finite_strain_plasticity3d import (FiniteStrainPlasticityConvergenceError,
-                                                     solve_finite_strain_j2_plasticity_3d)
+    from galerkin.finite_strain_plasticity3d import FiniteStrainPlasticityConvergenceError
     name, p = doc.sole_physics()
     path = f"physics.{name}"
     doc.diagnostics.extend(t3.mesh_diagnostics(doc, mesh, route, built, curved_holes=curved(doc)))
@@ -2982,8 +2982,7 @@ def _solve_finite(doc, mesh, route, built, t_mesh, verbose):
                  "the prescribed displacements")
     stopped = None
     try:
-        solid = solve_finite_strain_j2_plasticity_3d(_solve_mesh(load_mesh, quadratic), traction=traction or None,
-                                                     curved_faces=spheres or None, **kwargs)
+        solid = _quiet_finite(_solve_mesh(load_mesh, quadratic), traction=traction or None, curved_faces=spheres or None, **kwargs)
     except FiniteStrainPlasticityConvergenceError as exc:
         solid = exc.result
         stopped = (float(exc.load_factor), _target(kwargs["load_factors"], solid), str(exc))
@@ -3001,7 +3000,7 @@ def _solve_finite(doc, mesh, route, built, t_mesh, verbose):
                 _refuse(nonfinite, path, "E-DOMAIN")
         if stopped is None:
             solid, stopped = _backstop(doc, path, solid, load_mesh, quadratic, traction, spheres, kwargs,
-                                       solve_finite_strain_j2_plasticity_3d)
+                                       _quiet_finite)
     t_solve = time.perf_counter() - t0
     if solid is None:
         _refuse(f"{path}.load_factors: the path stopped before its first load factor ({stopped[2]}); nothing "
@@ -3039,6 +3038,15 @@ def _target(factors, solid):
         if k < len(factors) and value == factors[k]:
             k += 1
     return float(factors[min(k, len(factors) - 1)])
+
+
+def _quiet_finite(mesh, **options):
+    """``solve_finite_strain_j2_plasticity_3d`` without its warning of a soft mean dilatation: ``_note_soft_cells`` says it of the
+    path that is kept."""
+    from galerkin.finite_strain_plasticity3d import SoftMeanDilatationWarning, solve_finite_strain_j2_plasticity_3d
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", SoftMeanDilatationWarning)
+        return solve_finite_strain_j2_plasticity_3d(mesh, **options)
 
 
 def _backstop(doc, path, solid, load_mesh, quadratic, traction, spheres, kwargs, solve):

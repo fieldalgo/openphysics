@@ -52,6 +52,7 @@ CODES = {
     "RotorStepWarning": "W-ROTOR-STEP",
     "SkinDepthWarning": "W-SKIN-DEPTH",
     "ConductorLossWarning": "W-CONDUCTOR-LOSS-MESH",
+    "SoftMeanDilatationWarning": "W-MEAN-DILATATION-SOFT",
     "StaticFamilyNearCutoffWarning": "W-STATIC-MODES",
     "StepErrorEstimateWarning": "W-STEP-ERROR-ESTIMATE",
     "StepHalvesWarning": "W-STEP-HALVES-DISAGREE",
@@ -59,7 +60,7 @@ CODES = {
     "ThinFilmWarning": "W-THIN-FILM",
 }
 #: the kind itself sums up all of a run's warnings of these classes in its own diagnostic with the code, in other words
-_SUMMED_UP = {"NegativeConcentrationStepWarning", "StepErrorEstimateWarning", "StepHalvesWarning", "LockingWarning"}
+_SUMMED_UP = {"NegativeConcentrationStepWarning", "StepErrorEstimateWarning", "StepHalvesWarning", "LockingWarning", "SoftMeanDilatationWarning"}
 ENGINE = "W-ENGINE"
 #: notices to programmers, not about a result
 _NOTICES = (DeprecationWarning, PendingDeprecationWarning, FutureWarning, ImportWarning, ResourceWarning)

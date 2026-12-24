@@ -8,10 +8,12 @@
 """
 import copy
 import json
+import warnings as python_warnings
 
 import numpy as np
 import pytest
 
+from galerkin import finite_strain_plasticity3d as engine_module
 from galerkin.finite_strain_plasticity3d import SOFT_VOLUME_CHANGE, discarded_volume_change
 from galerkin.mesh3d import Mesh3D, box_mesh
 from galerkin.quadratic_mesh3d import QuadraticMesh3D
@@ -102,3 +104,53 @@ def test_studio_records_it():
     result = run(Document.from_dict(copy.deepcopy(cantilever())), verbose=False)
     (warning,) = recorded(result)
     assert warning["code"] == CODE and warning["acknowledged"] is None
+
+
+# ----------------------------------------------------------------------------- the engine called from Python
+
+def engine(across, order=2, stop=False, **options):
+    """A cantilever pushed down at its end: the engine's warnings and its result, or the error of a path that stops."""
+    mesh = box_mesh(4.0, 1.0, 1.0, 4*across, across, across)
+    mesh = QuadraticMesh3D(mesh) if order == 2 else mesh
+    held = {(int(n), c): 0.0 for n in np.flatnonzero(mesh.nodes[:, 0] < 1e-9) for c in range(3)}
+    held |= {(int(n), 2): -0.02 for n in np.flatnonzero(mesh.nodes[:, 0] > 4 - 1e-9)}
+    with python_warnings.catch_warnings(record=True) as caught:
+        python_warnings.simplefilter("always")
+        try:
+            result = engine_module.solve_finite_strain_j2_plasticity_3d(
+                mesh, youngs_modulus=E, poisson_ratio=0.3, yield_stress=4e8, prescribed_displacement=held,
+                load_factors=[0.5, 1.0, 1e4] if stop else [0.5, 1.0], **options)
+        except engine_module.FiniteStrainPlasticityConvergenceError as error:
+            result = error.result
+    return [w for w in caught if w.category is engine_module.SoftMeanDilatationWarning], result
+
+
+def test_the_engine_warns_once_by_the_same_measure_and_changes_nothing(monkeypatch):
+    (warning,), soft = engine(1)
+    part = discarded_volume_change(QuadraticMesh3D(box_mesh(4.0, 1.0, 1.0, 4, 1, 1)), displacement=soft.displacement_history)
+    assert f"{100*part.max():.0f} % of the strain" in str(warning.message) and warning.filename == __file__
+    assert not engine(3)[0] and not engine(1, mean_dilatation=False)[0] and not engine(1, order=1)[0]
+    monkeypatch.setattr(engine_module, "_warn_soft", lambda *args: None)
+    none, plain = engine(1)
+    assert not none
+    for name in ("displacement_history", "cauchy_stress", "reaction_force", "equivalent_plastic_strain"):
+        assert getattr(plain, name).tobytes() == getattr(soft, name).tobytes()
+
+
+def test_the_engine_warns_of_a_path_that_stops():
+    found, partial = engine(1, stop=True, iteration_limit=4)
+    assert len(found) == 1 and partial.load_factor[-1] < 1e4
+
+
+def test_a_document_says_it_once(monkeypatch):
+    """One diagnostic at the document's own path and no Python warning; a warning that comes from elsewhere takes the same code."""
+    from simcase.engine_warnings import collecting
+    with python_warnings.catch_warnings(record=True) as caught:
+        python_warnings.simplefilter("always")
+        result = run(Document.from_dict(cantilever()), verbose=False)
+    assert len(warnings(result)) == 1 and not [d for d in result.doc.diagnostics if d.code == "W-ENGINE"]
+    assert not [w for w in caught if w.category is engine_module.SoftMeanDilatationWarning]
+    doc = Document.from_dict(cantilever())
+    with pytest.warns(engine_module.SoftMeanDilatationWarning), collecting(doc):
+        python_warnings.warn("too soft", engine_module.SoftMeanDilatationWarning, stacklevel=1)
+    assert [d.code for d in doc.diagnostics if d.severity == "warning"] == [CODE]
