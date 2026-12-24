@@ -140,6 +140,7 @@ def solve_stokes_3d(mesh, *, dynamic_viscosity, prescribed_velocity=None, tracti
         from . import _amg
         _amg.require('solver="minres-amg"')
     setup = common.Setup(mesh, dynamic_viscosity, prescribed_velocity, traction, body_force_density)
+    _saddle_point.refuse_free_motion(mesh.nodes[setup.keys // 3], setup.keys % 3)
     found = _blocked_passages.notice(mesh, setup.keys, list(prescribed_velocity or ()), [setup.u])
     if found:
         warnings.warn(found, CellsAcrossWarning, stacklevel=2)
