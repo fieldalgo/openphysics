@@ -73,7 +73,7 @@ def one_solve():
         for mode in ("opening", "sliding", "tearing"):
             name = mode + "_stress_intensity_factor"
             object.__setattr__(front, name, getattr(front, name) * axes["y"] ** 0.4 * axes["x"] ** 0.1)
-        return SimpleNamespace(front=front, warnings=[])
+        return SimpleNamespace(front=front, warnings=[], overlap=None)
     with pytest.MonkeyPatch.context() as patch:
         patch.setattr(c3, "_solved", stretched)
         return run(grown(small()), verbose=False)

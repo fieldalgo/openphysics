@@ -1003,9 +1003,10 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # W-LOAD-ON-SUPPORT of mechanics.shell_buckling3d (an edge force on a component that its support holds): 166 until then.
     # W-CRACK-GROWTH-SCALE of results.crack_growth (K and the material constants look like different units): 167 and 88 until
     # then. W-CRACK-LENGTHS of the same (too few crack lengths solved): 168 and 89 until then.
-    assert len(codes) == 169
+    # W-CRACK-FACES-OVERLAP of mechanics.crack3d (loads that close the crack): 169 and 90 until then.
+    assert len(codes) == 170
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 53
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 90
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 91
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 26
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])

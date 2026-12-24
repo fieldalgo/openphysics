@@ -56,6 +56,9 @@ MAXIMUM_UNKNOWNS = 360_000
 NODES_PER_VERTEX = 6
 #: K of the two default tubes may differ by this part of the largest |K| before the run warns
 TUBE_AGREEMENT = 5e-3
+#: a pair of face vertices whose opening is below minus this part of the largest relative displacement of the pairs overlaps
+FACE_OVERLAP = 0.02
+OVERLAP = "W-CRACK-FACES-OVERLAP"
 #: loads are balanced along a free motion within this part of the largest nodal force sum
 BALANCED = 1e-9
 #: the condition of each end of the front: the code of the array ``front_end_condition``
@@ -547,8 +550,11 @@ def _solve(doc, quadratic, mesh_seconds, verbose, longer=()):
 
     def solve(document, mesh):
         other = _solved(document, mesh, 0.0)
-        told.append([text for text in other.warnings if not text.startswith("no K at")])
+        told.append([text for text in (other.overlap, *other.warnings) if text and not text.startswith("no K at")])
         return other
+    if result.overlap:
+        from physmat.units import Diagnostic
+        doc.diagnostics.append(Diagnostic(OVERLAP, f"{common.entry(doc)[2]}.crack", result.overlap))
     result.growth = crack_life.grow(doc, result, longer, solve)
     if any(told):
         first = next(texts[0] for texts in told if texts)
@@ -567,7 +573,7 @@ def _solve(doc, quadratic, mesh_seconds, verbose, longer=()):
 
 def _solved(doc, quadratic, mesh_seconds):
     from galerkin.elasticity3d import solve_elasticity_3d
-    from galerkin.fracture3d import CrackEndWarning, crack_front_integrals
+    from galerkin.fracture3d import CrackClosureWarning, CrackEndWarning, crack_front_integrals
     name, _p, path = common.entry(doc)
     start = time.perf_counter()
     solve, integrals, extra = solver_arguments(doc, quadratic)
@@ -593,9 +599,30 @@ def _solved(doc, quadratic, mesh_seconds):
     except ValueError as exc:
         at = f"{path}.crack.integration_annulus_radii"
         raise DocumentError(f"{at}: {exc}", path=at, code="E-CONTRACT") from exc
-    notes = [str(w.message) for w in caught if not issubclass(w.category, CrackEndWarning)]
+    notes = [str(w.message) for w in caught if not issubclass(w.category, (CrackEndWarning, CrackClosureWarning))]
+    closed = next((str(w.message) for w in caught if issubclass(w.category, CrackClosureWarning)), None)
     return Crack3DRunResult(doc, quadratic, solid, front, solve, extra, notes, beside,
-                            {"mesh": mesh_seconds, "solve": time.perf_counter() - start})
+                            {"mesh": mesh_seconds, "solve": time.perf_counter() - start},
+                            closed or overlap_behind_the_front(quadratic, solid.displacement))
+
+
+def overlap_behind_the_front(quadratic, displacement):
+    """What is said of crack faces that pass through each other away from the front, or None: the opening of a pair of
+    face vertices is below -``FACE_OVERLAP`` of the largest relative displacement of the pairs."""
+    mesh = quadratic.linear_mesh
+    upper, lower = (np.unique(mesh.tagged_faces[f"crack_{side}"]) for side in ("upper", "lower"))
+    upper, lower = np.setdiff1d(upper, lower), np.setdiff1d(lower, upper)          # without the front, which they share
+    upper, lower = (ids[np.lexsort(mesh.nodes[ids].T)] for ids in (upper, lower))  # the pairs lie at the same places
+    if not len(upper) or not np.array_equal(mesh.nodes[upper], mesh.nodes[lower]):
+        raise AssertionError("the vertices of the two crack faces do not pair")
+    apart = np.asarray(displacement, dtype=float)[upper] - np.asarray(displacement, dtype=float)[lower]
+    axis = int(np.argmin(np.ptp(mesh.nodes[upper], axis=0)))
+    worst = int(np.argmin(apart[:, axis]))
+    if not apart[worst, axis] < -FACE_OVERLAP * np.linalg.norm(apart, axis=1).max():
+        return None
+    at = ", ".join(f"{v:.3g}" for v in mesh.nodes[upper[worst]])
+    return (f"the crack faces overlap by up to {-apart[worst, axis]:.3g} m at ({at}) m, although K_I is not negative at the "
+            "front: contact between them is not modelled")
 
 
 def _second_tube(solid, quadratic, integrals):
@@ -625,10 +652,11 @@ class Crack3DRunResult:
     save = m3._SolidResult.save
     growth = None
 
-    def __init__(self, doc, mesh, solid, front, solver_arguments_, held_at_corners, notes, second_tube, timings):
+    def __init__(self, doc, mesh, solid, front, solver_arguments_, held_at_corners, notes, second_tube, timings,
+                 overlap=None):
         self.doc, self.mesh, self.solid, self.front = doc, mesh, solid, front
         self.solver_arguments, self.held_at_corners, self.timings = solver_arguments_, held_at_corners, timings
-        self.second_tube = second_tube
+        self.second_tube, self.overlap = second_tube, overlap
         self.von_mises_stress = m3.von_mises(solid.stress)
         self.warnings = [*notes, *self._own_warnings()]
         self.log = []
@@ -770,7 +798,7 @@ class Crack3DRunResult:
             value, i = self.largest(key)
             out[f"largest_{key}"] = {**vo(value, key), "front_vertex": i, "position": ta(f.position[i], "position")}
         out["front_vertices_without_values"] = int(np.isnan(f.j_integral[0]).sum())
-        out["crack_faces_overlap"] = bool(f.faces_overlap.any())
+        out["crack_faces_overlap"] = self.overlap is not None
         out["published_comparison"] = self.comparison()
         out["maximum_displacement"] = vo(float(np.linalg.norm(s.displacement, axis=1).max()), "maximum_displacement")
         out["force_imbalance"] = ta(total, "force_imbalance")

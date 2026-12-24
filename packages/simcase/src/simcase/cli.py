@@ -259,7 +259,7 @@ LATE_WARNINGS = frozenset({"W-P1-LOCKING", "W-P2-THIN-PLATE", "W-CELL-MEAN-STRES
                            "W-CONTACT-NO-PAIRED", "W-CONTACT-CIRCLE-SIDES", "W-NEGATIVE-CONCENTRATION", "W-PRESTRESS-UNSTABLE",
                            "W-PRESTRESS-SUPPORT-RELEASED", "W-LARGE-STATIC-DEFORMATION", "W-SKIN-DEPTH", "W-PERIODIC-STATE",
                            "W-JOINT-OPENS", "W-BOLT-PUSHES", "W-CRACK-GROWTH-SCALE",
-                           "W-CRACK-LENGTHS"})
+                           "W-CRACK-LENGTHS", "W-CRACK-FACES-OVERLAP"})
 
 
 # -- format 0.3 -----------------------------------------------------------------------------------

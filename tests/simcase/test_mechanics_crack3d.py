@@ -445,3 +445,49 @@ def test_the_saved_files_hold_the_front(plate, tmp_path):
         assert np.array_equal(f["node_coordinates"][f["front_node_ids"]], f["front_position"])
     summary = json.loads((tmp_path / "out" / "summary.json").read_text())
     assert summary["front_end_conditions"]["2"] == "free_surface" and summary["physics_type"] == c3.TYPE
+
+
+# ---- faces that overlap -------------------------------------------------------------------------------------------------
+BEHIND = {"z1": (0, 0, 1.0), "x1": (-0.24, 0, 0)}
+
+
+def overlapping(traction, turn=(0, 1, 2)):
+    """A crack across a strip fixed at its foot, coarse; ``turn`` names the axes that x, y and z become."""
+    axis = lambda side: "xyz"[turn["xyz".index(side[0])]] + side[1:]
+    vector = lambda v: tuple(float(v[turn.index(i)]) for i in range(3))
+    box = ((0, 0, -1.5), (1, 0.3, 1.5))
+    return document(dict(shape="through", normal=axis("z"), mouth_face=axis("x0"), mouth_position=(0, 0, 0), length=0.5),
+                    tuple(vector(end) for end in box), 0.1, {axis("z0"): "fixed"},
+                    {axis(side): vector(t) for side, t in traction.items()})
+
+
+def overlaps(doc):
+    result = run(doc, verbose=False)
+    return result, [d for d in result.doc.diagnostics if d.code == "W-CRACK-FACES-OVERLAP"]
+
+
+@pytest.mark.parametrize("turn", [(0, 1, 2), (2, 0, 1)])
+def test_faces_that_overlap_only_behind_the_front_are_told(turn):
+    """The front is open, so K_I does not show it (silent until 2026-12-24)."""
+    result, told = overlaps(overlapping(BEHIND, turn))
+    assert np.nanmin(result.front.opening_stress_intensity_factor[0]) > 0 and not result.front.faces_overlap.any()
+    assert len(told) == 1 and "although K_I is not negative" in told[0].message
+    assert result.summary()["crack_faces_overlap"] is True and any("W-CRACK-FACES-OVERLAP" in line for line in result.log)
+
+
+def test_a_negative_opening_at_the_front_is_the_same_diagnostic_and_an_open_crack_has_none(plate):
+    result, told = overlaps(overlapping({"z1": (0, 0, -1.0)}))
+    assert len(told) == 1 and "K_I < 0 at" in told[0].message and not any("K_I < 0" in w for w in result.warnings)
+    assert told[0].path == "physics.crack.crack" and result.summary()["crack_faces_overlap"] is True
+    result, told = overlaps(overlapping({"z1": (0, 0, 1.0)}))
+    assert not told and result.summary()["crack_faces_overlap"] is False
+    assert plate.overlap is None
+
+
+@pytest.mark.parametrize("least, told", [(-0.019, False), (-0.021, True)])
+def test_the_overlap_behind_the_front_is_told_from_two_percent_on(plate, least, told):
+    mesh = plate.mesh.linear_mesh
+    upper = np.setdiff1d(mesh.tagged_faces["crack_upper"], mesh.tagged_faces["crack_lower"])
+    moved = np.zeros((plate.mesh.num_nodes, 3))
+    moved[upper[:2]] = [[0.0, 0.8, 0.6], [0.0, 0.0, least]]                      # the faces are 1 apart at the first vertex
+    assert (c3.overlap_behind_the_front(plate.mesh, moved) is not None) == told
