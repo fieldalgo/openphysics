@@ -10,6 +10,8 @@ import numpy as np
 #: change with half the step, as a fraction of the size of the path, that is reported. The methods are of
 #: second order, so the error of the longer step is then about 4/3 of it
 STEP_CHANGE = 0.02
+#: a change below this fraction of the way the path covers is rounding, or too small to matter
+LEAST_CHANGE = 1e-6
 
 
 def again(function, given, **finer):
@@ -19,10 +21,11 @@ def again(function, given, **finer):
         return function(**{**given, "check_steps": False, **finer})
 
 
-def report(change, reach, other, what, scale, end, remedy):
-    """Warn when a path moved by more than ``STEP_CHANGE``. change: (P,) m; reach: (P,) m, the length it is judged by, ``scale`` in
+def report(change, covered, reach, other, what, scale, end, remedy):
+    """Warn when a path moved by more than ``STEP_CHANGE``. change: (P,) m; covered: (P,) m, the largest
+    distance from the start, against which a change can be nothing; reach: (P,) m, the length it is judged by, ``scale`` in
     words; other: (P,) a second change that counts by itself, as a fraction: that of ``end``."""
-    part = np.divide(change, reach, out=np.zeros(len(change)), where=reach > 0)
+    part = np.divide(change, reach, out=np.zeros(len(change)), where=change > LEAST_CHANGE * covered)
     bad = np.flatnonzero(np.maximum(part, other) > STEP_CHANGE)
     if len(bad):
         worst = bad[int(np.argmax(np.maximum(part, other)[bad]))]

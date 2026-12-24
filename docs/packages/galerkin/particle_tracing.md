@@ -101,10 +101,11 @@ Every particle ends with one `status`:
 - **Particles settling on a mirror.** With drag, a particle pressed against a reflecting wall bounces ever faster
   and ends as `reflection_limit`. Use `"stop"` where particles should come to rest.
 - **Steps that are too long give a wrong path without a word** unless `check_steps=True`. It traces once more with every step halved
-  (three times the cost in all), gives the change as `half_step_change` and warns when a path moves by more than 2 % of its
-  largest distance from the start or ends more than 2 % earlier or later. In 120 random cases (a trap, a gyration, a shaken and a
-  rotating flow, a graded rod; 1 to 64 steps a period) none of the 78 that were more than 5 % off passed, and none of the 12
-  within 1 % was reported. It cannot see a thin layer of the field that both runs step over.
+  (three times the cost in all), gives the change as `half_step_change` and warns when a path moves by more than 2 % of
+  its size, or ends more than 2 % earlier or later. The size is the smaller of its largest distance from the start and the
+  most that it leaves the straight flight at its first velocity; a change below a millionth of the way is ignored. In 120 random cases (a trap, a gyration, a shaken and a rotating flow, a graded rod, a beam through a short lens
+  field) 1 of the 78 that were more than 5 % off passed, a ray in a graded rod 5.1 % of its amplitude
+  off, and none of the 25 within 1 % was reported. It cannot see a thin layer of the field that both runs step over.
 - **Small particles in gas.** Drag is that of a continuum: the slip correction (Cunningham) is left out. In air at room
   conditions a sphere of 5 µm settles about 3 % too slowly, one of 1 µm 15 %, 0.5 µm 25 % and 0.1 µm 66 %. No warning says so,
   because the mean free path is not an input.
