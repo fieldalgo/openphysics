@@ -1529,6 +1529,10 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "T4 measures no growth, its amendment-4 bar breaks unstably, and T5 was not run"
   - **Next action:** not documented
   - **Impact:** Phase-field brittle fracture of 3D bodies: not established: "(b) ≤ 0.02 W"
+- **Item** ([Limits](../packages/galerkin/phase_field_fracture3d.md#limits)): Where the table names no warning, the run is silent. On the tests' coarser block (cells of 0.1 mm, l = 0.4 mm, above a quarter of the body) the warnings are the same, except that spectral on the pressed edge crack also warns locking (0.024 of the energy near the crack) at 0.92 of the intact reaction: a false alarm, since its reaction is below the intact one (registered, not met). Volumetric-deviatoric keeps no traction across the opened and slid crack here (tr ε > 0 in the open band), unlike the irregular planar mesh.
+  - **Cause:** not documented
+  - **Next action:** not documented
+  - **Impact:** Phase-field brittle fracture of 3D bodies: not established: "spectral on the pressed edge crack also warns locking (0.024 of the energy near the crack) at 0.92 of the intact reaction"
 
 ### [piezoelectric.md](../packages/galerkin/piezoelectric.md)
 

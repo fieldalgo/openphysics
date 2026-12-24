@@ -34,6 +34,7 @@ from types import MappingProxyType
 import numpy as np
 import scipy.sparse as sp
 import scipy.sparse.linalg as spla
+from scipy.sparse import csgraph
 
 from ._public import ResultSurface, refuse_tagged_text, refuse_text
 from .core.checks import contains_live, one_of
@@ -44,7 +45,8 @@ from .phase_field_fracture2d import (ACTIVE_SET_BAND, ENERGY_CHECK_ROUNDING, ENE
                                      SPLITS, PhaseFieldConvergenceError, PhaseFieldResolutionWarning)
 from .phase_field_fracture2d import DRIVING_SHARE, PIECE_DAMAGE, pieces_held_by_broken_nodes
 from .phase_field_fracture2d import JUMP_LENGTH, JUMP_LOAD, PhaseFieldLoadStepWarning
-from .phase_field_fracture2d import CLOSURE_LOSS, PhaseFieldCrackClosureWarning
+from .phase_field_fracture2d import (CLOSURE_FLOOR, CLOSURE_LOSS, CLOSURE_REACH, LOCKING_SHARE, NORMAL_REACH,
+                                     PhaseFieldBandLockingWarning, PhaseFieldCrackClosureWarning)
 from .phase_field_fracture2d import C_W as _C_W
 from .phase_field_fracture2d import SubproblemFailure as _Failure
 from .phase_field_fracture2d import check_load_factors as _load_factors
@@ -65,10 +67,16 @@ _EPS = np.finfo(float).eps
 #: does not measure) while the load factor rises by more than JUMP_LOAD of its size. The area is the volume of
 #: the tetrahedra with mean d >= 0.5 over the band's width there (2 l ln 2 for AT2, 4 l (1 - 1/sqrt 2) for AT1, as
 #: planar): diffuse damage below 0.5 (AT2 damages from zero load) does not count
-#: split "none" or "volumetric-deviatoric": a step warns (PhaseFieldCrackClosureWarning) when the compressive energy
-#: the split drops in the broken tetrahedra (mean d >= 0.9) pressed shut (tr eps < 0), sum vol max(psi-_spectral -
-#: psi-_split, 0) (psi-_split = 0 for "none"), is at least CLOSURE_LOSS (0.01, the planar value, set post hoc on planar
-#: cases) of the step's strain energy: a closing crack whose contact those splits lose. The spectral split never warns
+#: the closing and locking rules of the planar engine on the tetrahedra, with its constants (set on planar cases,
+#: post hoc for 3D). In a connected piece of broken tetrahedra (mean d >= 0.9, sharing a node), n is the principal
+#: direction of the damage-gradient structure tensor sum vol grad d grad d^T over the tetrahedra within NORMAL_REACH
+#: l, and a tetrahedron is closed where s = n.(C eps).n < 0 (C undamaged; per tetrahedron, not a band mean). Split
+#: "none" or "volumetric-deviatoric" warns (PhaseFieldCrackClosureWarning) when the contact it drops,
+#: sum vol max(s^2 / 2M - psi-_split, 0) where closed (M = lam + 2 mu, psi-_split = 0 for "none"), is at least
+#: CLOSURE_LOSS of the strain energy within CLOSURE_REACH l of the piece; every split warns
+#: (PhaseFieldBandLockingWarning) when the undegraded kept stress sigma- puts on the band a traction a frictionless
+#: crack cannot carry, sum vol (t_t^2 / 2 mu + t_n^2 / 2M) (t = sigma- n; t_n only its tension where closed), at least
+#: LOCKING_SHARE of that energy. A step whose strain energy is at most CLOSURE_FLOOR of the run's largest is not judged
 #: a private hook for long study runs, not part of the API (None in normal use): an object whose start(step) returns
 #: None or (iteration, displacement (N, 3), damage (N,)) to resume that step's staggered loop from a saved iterate,
 #: and whose iteration(step, iteration, displacement, damage) is called after every staggered iteration
@@ -79,7 +87,7 @@ __all__ = ["MODELS", "SPLITS", "LINEAR_SOLVERS", "RESOLUTION_LIMIT", "KKT_TOLERA
            "ACCEPT_TOLERANCE", "STRENGTH_WARNING", "STRENGTH_DAMAGE", "POISSON_LOCKING_WARNING",
            "PhaseFieldFracture3DResult", "PhaseFieldConvergenceError",
            "PhaseFieldResolutionWarning", "PhaseFieldStrengthWarning", "PhaseFieldLoadStepWarning",
-           "PhaseFieldCrackClosureWarning", "solve_phase_field_fracture_3d"]
+           "PhaseFieldCrackClosureWarning", "PhaseFieldBandLockingWarning", "solve_phase_field_fracture_3d"]
 
 LINEAR_SOLVERS = ("auto", "direct", "amg-cg")
 #: free displacement unknowns up to which "auto" factorises by SuperLU (about 2.5 GB of fill)
@@ -418,6 +426,7 @@ class _Body:
         grads, vol = _tet_gradients(mesh)
         if np.any(~np.isfinite(vol)) or np.any(vol <= 0):
             raise ValueError("mesh: every tetrahedron must have a positive volume")
+        self.grad = grads
         n_t = len(self.t)
         # the volume, named as in the planar body so the shared damage QP applies
         self.area = vol
@@ -691,6 +700,69 @@ def _solve_u(body, linear, u, d, s, load, fixed, values, rtol):
     raise _Failure(f"the displacement subproblem did not converge in {NEWTON_LIMIT} Newton iterations")
 
 
+def _band_shares(body, d, u, state, split):
+    """Per connected piece of broken tetrahedra: (closure loss share, locking share of this split), each over the
+    strain energy within CLOSURE_REACH * l of the piece; the planar rule on the tetrahedra."""
+    from scipy.spatial import cKDTree
+    broken = np.flatnonzero(d[body.t].mean(axis=1) >= 0.9)
+    if not len(broken):
+        return []
+    ell = body.ell
+    centre = body.p[body.t].mean(axis=1)
+    tree = cKDTree(centre)
+    grad = np.einsum("tid,ti->td", body.grad, d[body.t])
+    w = (body.area[:, None, None] * grad[:, :, None] * grad[:, None, :]).reshape(-1, 9)
+
+    def near(points, reach):
+        lists = tree.query_ball_point(points, reach)
+        rows = np.repeat(np.arange(len(lists)), [len(x) for x in lists])
+        cols = np.concatenate([np.asarray(x, dtype=int) for x in lists])
+        return sp.csr_matrix((np.ones(len(cols)), (rows, cols)), shape=(len(points), len(centre)))
+
+    tensor = (near(centre[broken], NORMAL_REACH * ell) @ w).reshape(-1, 3, 3)
+    tensor = 0.5 * (tensor + np.swapaxes(tensor, 1, 2))
+    n = np.linalg.eigh(tensor)[1][:, :, 2]                          # the principal direction (largest eigenvalue)
+    framed = np.trace(tensor, axis1=1, axis2=2) > 0                 # a broken tetrahedron with no gradient near it
+    material = dict(youngs_modulus=body.material["youngs_modulus"], poisson_ratio=body.material["poisson_ratio"])
+    lam, mu = _lame(material["youngs_modulus"], material["poisson_ratio"])
+    m = lam + 2 * mu
+    e = body.strain(u)[broken]
+
+    def normal(sig):
+        t = np.einsum("tij,tj->ti", _stress_tensor(sig), n)
+        tn = np.einsum("ti,ti->t", t, n)
+        return tn, np.linalg.norm(t - tn[:, None] * n, axis=1)
+
+    s0, _t0 = normal(energy_density(e, split="none", tangent=False, **material)[2])
+    # closed per tetrahedron: read over the band (a mean over 2 l) the compressive and tensile elements of a sliding
+    # band cancel, and a planar oblique crack pressed to 4 % of its reaction went silent
+    closed = (s0 < 0) & framed
+    if split == "none":
+        kept, lock = np.zeros(len(e)), np.zeros(len(e))
+    else:
+        out = energy_density(e, split=split, tangent=False, **material)
+        tn, tt = normal(out[3])
+        tn = np.where(closed, np.maximum(tn, 0.0), tn)
+        kept, lock = out[1], np.where(framed, tt ** 2 / (2 * mu) + tn ** 2 / (2 * m), 0.0)
+    lost = np.where(closed, np.maximum(s0 ** 2 / (2 * m) - kept, 0.0), 0.0)
+    # pieces: broken tetrahedra sharing a node
+    incidence = sp.csr_matrix((np.ones(4 * len(broken)), (np.repeat(np.arange(len(broken)), 4),
+                                                          body.t[broken].ravel())), shape=(len(broken), len(body.p)))
+    count, label = csgraph.connected_components(incidence @ incidence.T, directed=False)
+    energy = body.area * (body.degradation(d) * state["psi_p"] + state["psi_m"])
+    reach = near(centre[broken], CLOSURE_REACH * ell)
+    piece = sp.csr_matrix((np.ones(len(broken)), (label, np.arange(len(broken)))), shape=(count, len(broken)))
+    around = ((piece @ reach) > 0).astype(float) @ energy
+    vol = body.area[broken]
+    found = []
+    for c in range(count):
+        if around[c] <= 0:
+            continue
+        mine = label == c
+        found.append((float(vol[mine] @ lost[mine]) / around[c], float(vol[mine] @ lock[mine]) / around[c]))
+    return found
+
+
 def solve_phase_field_fracture_3d(mesh, *, youngs_modulus, poisson_ratio, critical_energy_release_rate,
                                   length_scale, prescribed_displacement, load_factors, model="AT2", split="none",
                                   traction=None, prescribed_damage=None, initial_damage=None,
@@ -714,7 +786,8 @@ def solve_phase_field_fracture_3d(mesh, *, youngs_modulus, poisson_ratio, critic
     (UserWarning), a mean largest principal stress of the tetrahedra before their peak above STRENGTH_WARNING of
     uniform_strength (PhaseFieldStrengthWarning), a step that grows the crack by more than (2 l)^2 while raising
     the load factor by more than 10 % (PhaseFieldLoadStepWarning), a crack compressed shut with split "none" or
-    "volumetric-deviatoric" (PhaseFieldCrackClosureWarning); these three are emitted once per run, also when it
+    "volumetric-deviatoric" (PhaseFieldCrackClosureWarning), a broken band that carries a traction a
+    frictionless crack cannot, with any split (PhaseFieldBandLockingWarning); these are emitted once per run, also when it
     stops, with step_indices and load_factors. The staggered loop and its
     stopping rule, the damage QP and the errors are those of solve_phase_field_fracture_2d; an iterative solve
     that is not accepted and a step that separated under a traction raise PhaseFieldConvergenceError.
@@ -811,7 +884,9 @@ def solve_phase_field_fracture_3d(mesh, *, youngs_modulus, poisson_ratio, critic
         return float(body.area[damage[body.t].mean(axis=1) >= 0.5].sum()) / band_width
     cracked_before, s_before = cracked_area(relaxed), 0.0
     # the resolution and load-step notes of every step, one warning of each kind per run, also when it stops
-    notes = {PhaseFieldResolutionWarning: [], PhaseFieldLoadStepWarning: [], PhaseFieldCrackClosureWarning: []}
+    notes = {PhaseFieldResolutionWarning: [], PhaseFieldLoadStepWarning: [], PhaseFieldCrackClosureWarning: [],
+             PhaseFieldBandLockingWarning: []}
+    largest_energy = 0.0
     try:
         for step, s in enumerate(factors):
             lower = d.copy()
@@ -911,27 +986,27 @@ def solve_phase_field_fracture_3d(mesh, *, youngs_modulus, poisson_ratio, critic
                      f"{jump_area / ell ** 2:.3g} l^2: the "
                      "crack path and area then depend on the load step, so load in smaller steps where the crack grows"))
             cracked_before, s_before = cracked, float(s)
-            if split != "spectral":
-                broken = d[body.t].mean(axis=1) >= 0.9
-                if broken.any() and state["energy"] > 0:
-                    e = body.strain(u)[broken]
-                    material = dict(youngs_modulus=body.material["youngs_modulus"],
-                                    poisson_ratio=body.material["poisson_ratio"])
-                    kept = (energy_density(e, split=split, tangent=False, **material)[1] if split != "none"
-                            else np.zeros(len(e)))
-                    full = energy_density(e, split="spectral", tangent=False, **material)[1]
-                    # only where the band is pressed shut (negative volumetric strain): an open band keeps compressive
-                    # principal energy with the spectral split too (shear, Poisson), which is no lost contact
-                    shut = (e[:, 0] + e[:, 1] + e[:, 2]) < 0
-                    lost = float(body.area[broken][shut] @ np.maximum(full - kept, 0.0)[shut]) / state["energy"]
-                    if lost >= CLOSURE_LOSS:
-                        notes[PhaseFieldCrackClosureWarning].append(
-                            (step, float(s), f"load factor {s:g}: the broken band is pressed shut, and split {split!r} "
-                             f"drops compressive energy {lost:.3g} of the strain energy there ("
-                             + ("none of the contact is kept" if split == "none" else
-                                "only its volumetric part is kept")
-                             + "): the reaction is too low, so use split='spectral' (with residual_stiffness 1e-4 "
-                               "if its displacement solve does not converge)"))
+            largest_energy = max(largest_energy, state["energy"])
+            if state["energy"] > CLOSURE_FLOOR * largest_energy:
+                shares = _band_shares(body, d, u, state, split)
+                loss = max((c[0] for c in shares), default=0.0)
+                lock = max((c[1] for c in shares), default=0.0)
+                if split != "spectral" and loss >= CLOSURE_LOSS:
+                    advice = ("use split='spectral' (with residual_stiffness 1e-4 if its displacement solve does not "
+                              "converge); if that run warns that the band locks (the faces slide), no split of this "
+                              "engine models the contact and the reaction is only a bound")
+                    notes[PhaseFieldCrackClosureWarning].append(
+                        (step, float(s), f"load factor {s:g}: the broken band is pressed shut, and split {split!r} "
+                                         f"drops contact energy {loss:.3g} of the strain energy near the crack ("
+                                         + ("none of the contact is kept" if split == "none" else
+                                            "only its volumetric part is kept")
+                                         + f"): the reaction is too low; {advice}"))
+                if lock >= LOCKING_SHARE:
+                    notes[PhaseFieldBandLockingWarning].append(
+                        (step, float(s), f"load factor {s:g}: the broken band carries a traction a frictionless crack "
+                                         f"cannot (shear, or across an open band), energy {lock:.3g} of the strain "
+                                         f"energy near the crack, kept undegraded by split {split!r}: the reaction "
+                                         "there is too large; no split of this engine releases a sliding crack"))
             reaction = np.where(fixed_mask, state["force"] - s * load, 0.0)
             external = np.where(fixed_mask, state["force"], s * load)
             work += 0.5 * float((external + prev_ext) @ (u - (hist["u"][-1].ravel() if hist["u"] else 0.0)))
