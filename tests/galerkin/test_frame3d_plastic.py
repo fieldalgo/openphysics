@@ -463,14 +463,27 @@ def test_result_shapes_events_and_summary():
         r.load_factor = 0.0
 
 
-def test_a_mode_that_never_passes_the_kinematic_check_ends_with_a_lower_bound(monkeypatch):
-    """The fallback: when no mode of a λ passes the kinematic check and no further event is found there, the run
-    ends with the last mode and says that λ is a lower bound (here forced on C1, whose λ stays exact)."""
+def test_a_mode_that_never_passes_the_kinematic_check_ends_inexact(monkeypatch):
+    """The ending of a mode that fails the kinematic check with no further event at its λ: stop_reason
+    "inexact_mechanism", and a warning that checks the state before calling λ a lower bound (forced on C1, whose λ
+    stays exact and whose state is in equilibrium)."""
     import galerkin.frame3d as f3
     monkeypatch.setattr(f3._PlasticRun, "kinematic", lambda self, work, dtp: None)
     nodes, members = line_beam(4.0, 2)
     with pytest.warns(RuntimeWarning, match="not an exact mechanism"):
         r = solve_frame_plastic_3d(nodes, members, held={0: "clamped", 2: "clamped"}, force={1: (0.0, 0.0, -1.0)},
                                    plastic_moment={0: (None, MP, None), 1: (None, MP, None)})
-    assert rel(r.load_factor, 8 * MP / 4.0) <= 1e-9 and r.stop_reason == "mechanism"
-    assert any("lower bound" in w for w in r.warnings)
+    assert rel(r.load_factor, 8 * MP / 4.0) <= 1e-9 and r.stop_reason == "inexact_mechanism"
+    assert any("is a lower bound" in w and "in equilibrium" in w for w in r.warnings)
+
+
+def test_max_events_is_a_stop_even_after_a_failed_mode(monkeypatch):
+    """Reaching max_events is cycling: a stop with the partial result, never a "mechanism" ending, also when a mode
+    of that λ failed the kinematic check."""
+    import galerkin.frame3d as f3
+    monkeypatch.setattr(f3._PlasticRun, "kinematic", lambda self, work, dtp: None)
+    nodes, members = line_beam(4.0, 2)
+    with pytest.raises(FramePlasticError, match="max_events") as info:
+        solve_frame_plastic_3d(nodes, members, held={0: "clamped", 2: "clamped"}, force={1: (0.0, 0.0, -1.0)},
+                               plastic_moment={0: (None, MP, None), 1: (None, MP, None)}, max_events=3)
+    assert info.value.partial.stop_reason == "max_events" and info.value.partial.mechanism is None
