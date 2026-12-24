@@ -121,3 +121,27 @@ def test_a_body_that_moves_without_strain_is_not_judged():
     r = solve_elasticity(one, prescribed_displacement=moved, **steel)
     assert linear_cell_stiffness(one, stress=r.stress, **steel)[0].deflection_ratio < .9
     assert linear_cell_stiffness(one, stress=r.stress, displacement=r.displacement, **steel)[0].deflection_ratio == 1
+
+
+def test_blocks_of_cells_change_nothing_and_keep_the_memory_small(monkeypatch):
+    """The same bits whatever the block, two materials and two bodies included, and at most 300 bytes a cell: a sparse matrix of
+    the averages and a copy of the stress took about 500."""
+    import tracemalloc
+
+    from galerkin import stress_recovery
+    box = box_mesh(1.0, 1.0, 1.0, 14, 14, 14)
+    nodes, tets = np.vstack([box.nodes, box.nodes + [2.0, 0, 0]]), np.vstack([box.tets, box.tets + box.num_nodes])
+    mesh = Mesh3D(nodes, tets, regions=(nodes[tets].mean(axis=1)[:, 2] > 0.5).astype(int), region_names=["low", "high"])
+    stress = np.random.default_rng(1).normal(size=(len(tets), 3, 3))*1e6
+    given = dict(stress=stress + stress.swapaxes(1, 2), youngs_modulus={"low": 2e11, "high": 1e9},
+                 poisson_ratio={"low": 0.3, "high": 0.45}, displacement=np.sin(nodes)*1e-5)
+    found = []
+    for block in (len(tets), 1000, 7):
+        monkeypatch.setattr(stress_recovery, "BLOCK", block)
+        found.append([(one.deflection_ratio, one.stress, one.cells.tobytes()) for one in linear_cell_stiffness(mesh, **given)])
+    assert len(found[0]) == 2 and found[0] == found[1] == found[2]
+    monkeypatch.setattr(stress_recovery, "BLOCK", 1000)
+    tracemalloc.start()
+    linear_cell_stiffness(mesh, **given)
+    assert tracemalloc.get_traced_memory()[1] <= 300*len(tets)
+    tracemalloc.stop()

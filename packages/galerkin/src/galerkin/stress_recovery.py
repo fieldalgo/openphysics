@@ -10,7 +10,7 @@ deflections are, in bending on few cells as in a nearly incompressible material.
 from dataclasses import dataclass
 
 import numpy as np
-from scipy.sparse import coo_array, csr_array
+from scipy.sparse import coo_array
 from scipy.sparse.csgraph import connected_components
 
 from ._mechanics_kernels import PLANES
@@ -21,6 +21,8 @@ __all__ = ["LinearCellStiffness", "linear_cell_stiffness"]
 
 #: a stress below this part of the largest one, or of E times displacement/size, is rounding
 ROUNDING = 1e-9
+#: cells taken at once: arrays of every cell's components would be the largest of a big solve
+BLOCK = 65536
 
 
 @dataclass(frozen=True)
@@ -43,6 +45,17 @@ def _per_cell(mesh, value, name, count):
     if missing:
         raise ValueError(f"{name}: no value for the region {names[missing[0]]!r}")
     return np.array([float(value.get(region, np.nan)) for region in names])[regions]
+
+
+def _sums(at, values, count):
+    """The sum of the ``values`` at each of ``count`` places, added as SciPy sums the rows of a sparse matrix (``np.add.reduceat``):
+    another order moves the last bit."""
+    order = np.argsort(at, kind="stable")
+    at = at[order]
+    first = np.flatnonzero(np.diff(at, prepend=-1))
+    out = np.zeros(count)
+    out[at[first]] = np.add.reduceat(values[order], first)
+    return out
 
 
 def linear_cell_stiffness(mesh, *, stress, youngs_modulus, poisson_ratio, plane=None, displacement=None):
@@ -71,42 +84,53 @@ def linear_cell_stiffness(mesh, *, stress, youngs_modulus, poisson_ratio, plane=
     if solid and stress.shape != (len(cells), 3, 3) or not solid and (stress.ndim != 2 or stress.shape[0] != len(cells)
                                                                       or stress.shape[1] < 3):
         raise ValueError("stress must hold one value per cell of the mesh: (T, 3, 3) on tetrahedra, (T, 3) on triangles")
-    if solid:
-        stress = stress[:, (0, 1, 2, 1, 0, 0), (0, 1, 2, 2, 2, 1)]
-    else:
-        stress = stress[:, :3]
     young = _per_cell(mesh, youngs_modulus, "youngs_modulus", len(cells))
     poisson = _per_cell(mesh, poisson_ratio, "poisson_ratio", len(cells))
     normal, corners = (3, 4) if solid else (2, 3)
     stiff, ratio = (young/(1 - poisson**2), poisson/(1 - poisson)) if plane == "strain" else (young, poisson)
-    side = [x[cells[:, k]] - x[cells[:, 0]] for k in range(1, corners)]
-    size = np.abs(np.einsum("ti,ti->t", np.cross(side[0], side[1]), side[2]) if solid                # to a common factor
-                  else side[0][:, 0]*side[1][:, 1] - side[0][:, 1]*side[1][:, 0])
     kind = young + 1j*poisson
     _, material = np.unique(kind, return_inverse=True) if np.any(kind != kind[:1]) else (None, np.zeros(len(cells), dtype=np.int64))
-    node = cells + material.reshape(-1, 1)*len(x)                                         # averages stay within a material
-    adjacent = csr_array((np.repeat(size, corners), (node.ravel(), np.repeat(np.arange(len(cells)), corners))),
-                         shape=(int(node.max()) + 1, len(cells)))
-    averaged = adjacent @ stress/np.maximum(adjacent.sum(axis=1), np.finfo(float).tiny)[:, None]
+    del kind
+    rows = (int(material.max(initial=0)) + 1)*len(x)                                      # averages stay within a material
+    blocks = [slice(start, start + BLOCK) for start in range(0, len(cells), BLOCK)]
 
-    def energy(s):
+    def components(block):
+        return stress[block][:, (0, 1, 2, 1, 0, 0), (0, 1, 2, 2, 2, 1)] if solid else stress[block, :3]
+
+    size, averaged = np.empty(len(cells)), np.zeros((rows, 6 if solid else 3))
+    for block in blocks:
+        here = cells[block]
+        side = [x[here[:, k]] - x[here[:, 0]] for k in range(1, corners)]
+        size[block] = np.abs(np.einsum("ti,ti->t", np.cross(side[0], side[1]), side[2]) if solid     # to a common factor
+                             else side[0][:, 0]*side[1][:, 1] - side[0][:, 1]*side[1][:, 0])
+        node, share = (here + material[block, None]*len(x)).ravel(), np.repeat(size[block], corners)
+        for k, one in enumerate(components(block).T):
+            np.add.at(averaged[:, k], node, share*np.repeat(one, corners))
+    weight = _sums((cells + material[:, None]*len(x)).ravel(), np.repeat(size, corners), rows)
+    averaged /= np.maximum(weight, np.finfo(float).tiny)[:, None]
+
+    def energy(s, ratio):
         """Twice the energy density times ``stiff`` of (T, components)."""
         trace = s[:, :normal].sum(axis=1)
         return (1 + ratio)*(np.einsum("ti,ti->t", s, s) + np.einsum("ti,ti->t", s[:, normal:], s[:, normal:])) - ratio*trace**2
 
     # int phi_i phi_j = volume (1 + delta_ij)/((d + 1)(d + 2))
-    error, total = np.zeros(len(cells)), 0.0
-    for k in range(corners):
-        jump = averaged[node[:, k]] - stress
-        error += energy(jump)
-        total = total + jump
     size = size/size.max()
-    error = size/stiff*(error + energy(total))/(corners*(corners + 1))
-    held = size/stiff*energy(stress)
+    error, held, square = (np.empty(len(cells)) for _ in range(3))
+    for block in blocks:
+        s, node = components(block), cells[block] + material[block, None]*len(x)
+        jumps, total = 0.0, 0.0
+        for k in range(corners):
+            jump = averaged[node[:, k]] - s
+            jumps = jumps + energy(jump, ratio[block])
+            total = total + jump
+        error[block] = size[block]/stiff[block]*(jumps + energy(total, ratio[block]))/(corners*(corners + 1))
+        held[block] = size[block]/stiff[block]*energy(s, ratio[block])
+        square[block] = np.sum(s[:, :normal]**2, axis=1) + 2*np.sum(s[:, normal:]**2, axis=1)
 
-    links = coo_array((np.ones(cells[:, 1:].size), (np.repeat(cells[:, 0], corners - 1), cells[:, 1:].ravel())), shape=(len(x),)*2)
+    links = coo_array((np.ones(cells[:, 1:].size, dtype=np.int8), (np.repeat(cells[:, 0], corners - 1), cells[:, 1:].ravel())),
+                      shape=(len(x),)*2)
     body = connected_components(links, directed=False)[1][cells[:, 0]]
-    square = np.sum(stress[:, :normal]**2, axis=1) + 2*np.sum(stress[:, normal:]**2, axis=1)
     parts = [np.flatnonzero(body == number) for number in np.unique(body)]
     level = [float(np.sqrt(np.average(square[mine], weights=size[mine]))) for mine in parts]
     found = []

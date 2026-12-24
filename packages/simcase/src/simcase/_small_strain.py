@@ -20,6 +20,8 @@ LARGEST_CHANGE = 0.1
 LARGEST_DEFLECTION = 0.5
 #: the part of the volume that must be above a bound, so that one cell at a singular corner is not enough
 LEAST_PART = 0.01
+#: cells taken at once: the gradients of a big mesh would be larger than its stress
+BLOCK = 65536
 
 
 def add(doc, code, where, said) -> None:
@@ -57,22 +59,29 @@ def _gradient(nodes, cells, displacement):
     return gradient/size[:, None, None], np.abs(size)
 
 
-def _measures(gradient, size):
+def _by_blocks(nodes, cells, displacement):
+    """``_gradient`` of ``BLOCK`` cells after another."""
+    return (_gradient(nodes, cells[start:start + BLOCK], displacement) for start in range(0, len(cells), BLOCK))
+
+
+def _measures(gradient):
     turn = (gradient - gradient.swapaxes(1, 2))/2
     strain = np.abs(np.linalg.eigvalsh((gradient + gradient.swapaxes(1, 2))/2)).max(axis=1)
-    return _exceeded(np.sqrt(np.sum(turn**2, axis=(1, 2))/2), size), _exceeded(strain, size)
+    return np.sqrt(np.sum(turn**2, axis=(1, 2))/2), strain
 
 
 def deformation(nodes, cells, displacement):
     """``(rotation in rad, strain)`` that 1 % of the volume of the linear cells reaches or exceeds."""
-    return _measures(*_gradient(nodes, cells, displacement))
+    turn, strain, size = (np.concatenate(part) for part in zip(*(
+        (*_measures(gradient), size) for gradient, size in _by_blocks(nodes, cells, displacement))))
+    return _exceeded(turn, size), _exceeded(strain, size)
 
 
 def note_cells(doc, nodes, cells, displacement, **words) -> None:
     """``note`` of the deformation of linear cells."""
-    gradient, size = _gradient(nodes, cells, displacement)
-    if np.einsum("tij,tij->t", gradient, gradient).max() > min(LARGEST_ROTATION, LARGEST_STRAIN)**2:   # above both measures
-        note(doc, *_measures(gradient, size), **words)
+    largest = max(np.einsum("tij,tij->t", gradient, gradient).max() for gradient, _ in _by_blocks(nodes, cells, displacement))
+    if largest > min(LARGEST_ROTATION, LARGEST_STRAIN)**2:                                          # above both measures
+        note(doc, *deformation(nodes, cells, displacement), **words)
 
 
 def note(doc, rotation, strain=0.0, instead="mechanics.hyperelasticity3d, which follows large deformation") -> None:
