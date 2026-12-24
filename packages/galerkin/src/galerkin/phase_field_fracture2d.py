@@ -29,6 +29,7 @@ See docs/packages/galerkin/phase_field_fracture2d.md.
 """
 from __future__ import annotations
 
+import re
 import warnings
 from collections.abc import Mapping
 from dataclasses import dataclass
@@ -37,6 +38,7 @@ from types import MappingProxyType
 import numpy as np
 import scipy.sparse as sp
 import scipy.sparse.linalg as spla
+from scipy.sparse import csgraph
 
 from ._mechanics_kernels import PLANES, constitutive as _constitutive, lame as _lame
 from ._public import ResultSurface, refuse_tagged_text, refuse_text
@@ -45,7 +47,9 @@ from .core.triangles import vector_strain
 from .mesh import Mesh
 
 __all__ = ["MODELS", "SPLITS", "RESOLUTION_LIMIT", "KKT_TOLERANCE", "PhaseFieldFracture2DResult",
-           "PhaseFieldConvergenceError", "PhaseFieldLengthScaleWarning", "PhaseFieldResolutionWarning", "solve_phase_field_fracture_2d"]
+           "PhaseFieldConvergenceError", "PhaseFieldLengthScaleWarning", "PhaseFieldResolutionWarning",
+           "PhaseFieldLoadStepWarning", "PhaseFieldCrackClosureWarning", "PhaseFieldBandLockingWarning",
+           "solve_phase_field_fracture_2d"]
 
 MODELS = ("AT1", "AT2")
 SPLITS = ("none", "volumetric-deviatoric", "spectral")
@@ -74,9 +78,42 @@ ACTIVE_SET_BAND = 1e-12
 #: the residual stiffness, k sum(area psi+) / sum(area (g psi+ + psi-)): 1 in every separated case measured (k 1e-6
 #: and 1e-3), at most 0.05 in valid ones (a closed crack in compression, a crack mouth on the loaded side)
 SEPARATION_SHARE = 0.5
-#: a length scale above this multiple of the body's size warns (a unit slip such as mm for m is a factor 1000; a
-#: homogeneous bar of half a length scale, as in the closed-form checks, is a valid body)
-LENGTH_SCALE_WARNING = 10.0
+#: a length scale above this fraction of the body's smaller extent warns: the damage band no longer fits across a
+#: crack, whose surface energy falls to about tanh(H / (2 l)) of Gc for AT2 (H the extent across the crack; 0.965 to
+#: 0.124 Gc at l/H = 0.25 to 4); a uniform state that does not localise is not affected
+LENGTH_SCALE_WARNING = 0.25
+#: a step that grows the crack by more than JUMP_LENGTH * l (the growth of the area with d >= 0.5 over the band's
+#: width there, 2 l ln 2 for AT2 and 4 l (1 - 1/sqrt 2) for AT1) while raising the load factor by more than JUMP_LOAD
+#: of its size warns: the crack path and length then depend on the load step. Diffuse damage below 0.5 (AT2 damages
+#: from zero load) does not count
+JUMP_LENGTH, JUMP_LOAD = 2.0, 0.1
+#: the elements whose damage driving force (1 - d) psi+ is at least this fraction of the largest are the ones a
+#: crack starts from; any of them longer than RESOLUTION_LIMIT * l warns after a step (a coarse crack tip carries
+#: a larger load, up to 34 % at 2 l, before any damage reaches 0.5)
+DRIVING_SHARE = 0.5
+#: split "none" or "volumetric-deviatoric": a step warns when, in a connected piece of broken triangles (mean
+#: d >= 0.9), the contact energy the split drops where the band is closed (the undamaged normal stress across it,
+#: s = n.C eps.n, negative), sum area * max(s^2 / 2M - psi-_split, 0), is at least this fraction of the strain energy
+#: within CLOSURE_REACH * l of the piece: a closing crack whose contact the split loses
+CLOSURE_LOSS = 0.01
+#: every split: a step warns when the stress the split keeps undegraded in a piece of broken triangles puts a
+#: traction on the band that a frictionless crack cannot carry (shear, tension, or any traction across an open band),
+#: sum area * (t_t^2 / 2 mu + t_n^2 / 2M), at least this fraction of the strain energy within CLOSURE_REACH * l
+LOCKING_SHARE = 0.01
+#: the band normal of a broken triangle: the principal direction of the damage-gradient structure tensor over the
+#: triangles within this many l
+NORMAL_REACH = 2.0
+#: the strain energy a piece is measured against: the triangles within this many l of it
+CLOSURE_REACH = 3.0
+#: a step whose strain energy is below this fraction of the run's largest is not judged (a body unloaded)
+CLOSURE_FLOOR = 1e-8
+#: split "volumetric-deviatoric" or "spectral" with no crack closed (every piece's contact share below
+#: CLOSURE_LOSS): a step warns when its response differs by more than this fraction from one more displacement solve
+#: with the same damage and split "none", the reference for an open crack (spectral is 5 to 27 % too stiff on open
+#: oblique or sheared cracks, with a locking share below 1 %)
+SPLIT_STIFFNESS = 0.05
+#: a node at or above this damage cuts the body into pieces for the separation check of each piece
+PIECE_DAMAGE = 0.99
 #: active-set sweeps of one damage subproblem
 ACTIVE_SET_SWEEPS = 100
 #: sweeps from the previous damage before the interior-point start
@@ -91,6 +128,23 @@ ENERGY_INCREASE = 1e-12
 ENERGY_CHECK_ROUNDING = 16
 _C_W = {"AT1": 8.0 / 3.0, "AT2": 2.0}
 _EPS = np.finfo(float).eps
+
+
+class PhaseFieldLoadStepWarning(UserWarning):
+    """A load step in which the crack grew by more than JUMP_LENGTH * l while the load factor rose by more than
+    JUMP_LOAD of its size: the crack path and length depend on the step."""
+
+
+class PhaseFieldCrackClosureWarning(UserWarning):
+    """A crack pressed shut with split "none" or "volumetric-deviatoric": in a piece of the broken band, the contact
+    energy those splits drop (the undamaged normal compression across the band) is at least CLOSURE_LOSS of the strain
+    energy near the piece."""
+
+
+class PhaseFieldBandLockingWarning(UserWarning):
+    """The broken band carries a traction a frictionless crack cannot: the stress a split keeps undegraded (split
+    "spectral" under sliding, "volumetric-deviatoric" across an open band) shears the band or acts across an open
+    one, with energy at least LOCKING_SHARE of the strain energy near the piece; the reaction there is too large."""
 
 
 class PhaseFieldConvergenceError(RuntimeError):
@@ -368,6 +422,49 @@ def _damage_field(name, value, mesh, *, per_node):
     return fixed
 
 
+def _holds_rigid_motions(p, members, fixed):
+    """Whether the prescribed displacement dofs `fixed` (node * 2 + component) on the nodes `members` hold the three
+    planar rigid motions of those nodes (the rank test of galerkin's elasticity)."""
+    fixed = np.asarray(fixed, dtype=int)
+    node, comp = fixed // 2, fixed % 2
+    mine = np.isin(node, members)
+    n, k = node[mine], comp[mine]
+    if len(n) < 3:
+        return False
+    centre, scale = p[members].mean(axis=0), max(float(np.ptp(p[members], axis=0).max()), 1e-300)
+    xy = (p[n] - centre) / scale
+    rigid = np.column_stack([k == 0, k == 1, np.where(k == 0, -xy[:, 1], xy[:, 0])]).astype(float)
+    return bool(np.linalg.matrix_rank(rigid, tol=1e-10) == 3)
+
+
+def _drives_free_motion(p, members, fixed, load):
+    """Whether the nodal load on the nodes `members` does work on a rigid motion that their prescribed components
+    (`fixed`, node * 2 + component) leave free: the planar rigid motions projected on the null space of the held
+    components, against the load (relative 1e-9 of its size)."""
+    members = np.asarray(members, dtype=int)
+    f = load.reshape(-1, 2)[members]
+    size = float(np.abs(f).sum())
+    if size == 0:
+        return False
+    centre, scale = p[members].mean(axis=0), max(float(np.ptp(p[members], axis=0).max()), 1e-300)
+    xy = (p[members] - centre) / scale
+    modes = np.stack([np.column_stack([np.ones(len(members)), np.zeros(len(members))]),
+                      np.column_stack([np.zeros(len(members)), np.ones(len(members))]),
+                      np.column_stack([-xy[:, 1], xy[:, 0]])])                       # (3, n, 2)
+    fixed = np.asarray(fixed, dtype=int)
+    node, comp = fixed // 2, fixed % 2
+    where = {int(m): i for i, m in enumerate(members)}
+    rows = [modes[:, where[int(n)], int(c)] for n, c in zip(node, comp) if int(n) in where]
+    if rows:
+        _u, sv, vt = np.linalg.svd(np.array(rows), full_matrices=True)
+        rank = int(np.count_nonzero(sv > 1e-10 * max(sv.max(), 1e-300)))
+        free = vt[rank:]
+    else:
+        free = np.eye(3)
+    work = [abs(float(np.einsum("k,knc,nc->", c, modes, f))) for c in free]
+    return bool(work) and max(work) > 1e-9 * size
+
+
 def _check_supports(mesh, fixed):
     """Every node in a triangle, and every connected part of the mesh held against its three planar rigid motions
     by the prescribed displacements (the rank test of galerkin's elasticity)."""
@@ -381,15 +478,9 @@ def _check_supports(mesh, fixed):
     rows, cols = t.ravel(), np.roll(t, -1, axis=1).ravel()
     graph = sp.coo_matrix((np.ones(len(rows)), (rows, cols)), shape=(len(p), len(p)))
     count, labels = connected_components(graph, directed=False)
-    node, comp = fixed // 2, fixed % 2
     for c in range(count):
         members = np.flatnonzero(labels == c)
-        mine = labels[node] == c
-        n, k = node[mine], comp[mine]
-        centre, scale = p[members].mean(axis=0), max(float(np.ptp(p[members], axis=0).max()), 1e-300)
-        xy = (p[n] - centre) / scale
-        rigid = np.column_stack([k == 0, k == 1, np.where(k == 0, -xy[:, 1], xy[:, 0])]).astype(float)
-        if len(n) < 3 or np.linalg.matrix_rank(rigid, tol=1e-10) < 3:
+        if not _holds_rigid_motions(p, members, fixed):
             raise ValueError(f"prescribed_displacement: the part of the body with node {int(members[0])} is free to "
                              "move rigidly (a translation or the rotation is not held); prescribe displacements "
                              "that hold x, y and the rotation of every part")
@@ -451,6 +542,7 @@ class _Body:
         self.rows, self.cols = rows, cols
         lap = np.einsum("t,tid,tjd->tij", self.area, grad, grad)
         self.laplacian = sp.csr_matrix((lap.ravel(), (rows, cols)), shape=(len(self.p),) * 2)
+        self.grad = grad
         self.laplacian_abs = abs(self.laplacian)
         self.mass_hat = (np.ones((3, 3)) + np.eye(3)) / 12.0                           # M_e / area
         mass = self.area[:, None, None] * self.mass_hat
@@ -534,7 +626,12 @@ def _solve_u(body, u, d, s, load, fixed, values, rtol):
         if norm <= rtol * scale or norm <= floor:
             return u, state
         k = body.elastic(u, d, tangent=True)["matrix"][free][:, free]
-        step = _spd_solve(k, -residual[free])
+        try:
+            step = _spd_solve(k, -residual[free])
+        except RuntimeError as exc:      # SuperLU: an exactly singular factor
+            raise _Failure(f"the displacement matrix is singular ({exc}): with residual_stiffness "
+                           f"{body.k:g} a fully broken band carries no stiffness; use a residual_stiffness above "
+                           "0") from None
         energy = state["energy"] - s * float(load @ u)
         alpha = 1.0
         while True:
@@ -546,7 +643,12 @@ def _solve_u(body, u, d, s, load, fixed, values, rtol):
                 break
             alpha /= 2
         u, state = trial, trial_state
-    raise _Failure(f"the displacement subproblem did not converge in {NEWTON_LIMIT} Newton iterations")
+    hint = ""
+    if body.material["split"] == "spectral" and body.k < 1e-4:
+        # the spectral energy of a broken band is only piecewise smooth; a stiffer residual smooths the switch
+        hint = (f"; with split 'spectral' and residual_stiffness {body.k:g} the broken band can stall Newton's "
+                "method: residual_stiffness 1e-4 converges on the shipped example")
+    raise _Failure(f"the displacement subproblem did not converge in {NEWTON_LIMIT} Newton iterations{hint}")
 
 
 class _Failure(Exception):
@@ -671,6 +773,189 @@ def _solve_d(body, psi_p, d_start, lower, fixed_nodes, fixed_values):
     return d
 
 
+def _components(n, cells, keep):
+    """Connected components of the nodes joined by the cells in `keep` (a bool per cell): (count, label (n,))."""
+    sel = cells[keep]
+    k = cells.shape[1]
+    rows = np.repeat(sel, k, axis=1).ravel()
+    cols = np.tile(sel, (1, k)).ravel()
+    graph = sp.csr_matrix((np.ones(len(rows)), (rows, cols)), shape=(n, n))
+    return csgraph.connected_components(graph, directed=False)
+
+
+def pieces_held_by_broken_nodes(cells, damage, supported, holds=None):
+    """Pieces of a body cut by its broken nodes (damage >= PIECE_DAMAGE): (cells (E, k) node indices, damage (N,),
+    supported (N,) bool, the nodes with a prescribed displacement) -> list of (piece_nodes, piece_cells, band_cells),
+    one per connected set of unbroken nodes (joined by cells with no broken node) that holds no supported node, or,
+    with `holds` (piece_nodes -> bool), that `holds` does not call held: a piece on a symmetry plane, held in one
+    component only, can still move rigidly along it.
+    band_cells are the cells with a broken node that touch the piece and the cells of broken nodes only that are
+    joined to them through broken nodes (the band that holds the piece)."""
+    n = len(damage)
+    broken = damage >= PIECE_DAMAGE
+    if not broken.any():
+        return []
+    has_broken = broken[cells].any(axis=1)
+    all_broken = broken[cells].all(axis=1)
+    _, label = _components(n, cells, ~has_broken)
+    label = np.where(broken, -1, label)
+    _, band_label = _components(n, cells, has_broken)       # broken nodes joined through cells that hold one
+    out = []
+    for c in np.unique(label[label >= 0]):
+        members = label == c
+        if (holds(np.flatnonzero(members)) if holds is not None else supported[members].any()):
+            continue
+        touching = members[cells].any(axis=1)
+        edge = touching & has_broken
+        groups = np.unique(band_label[cells[edge]][broken[cells[edge]]])
+        inner = all_broken & np.isin(band_label[cells[:, 0]], groups)
+        out.append((np.flatnonzero(members), np.flatnonzero(touching & ~has_broken), np.flatnonzero(edge | inner)))
+    return out
+
+
+def _separated_piece(body, d, state, fixed, load):
+    """(nodes, share) of a piece under a traction held only through broken nodes whose residual stiffness carries more
+    than SEPARATION_SHARE of the energy of the piece and its band (k psi+ of the band over that energy; with k = 0 the
+    share of k = 1e-6, and any such piece when its displacement solve failed, state None), else None. A piece counts as held when its prescribed components
+    hold all its rigid motions or the traction does no work on those they leave free."""
+    supported = np.zeros(len(body.p), dtype=bool)
+    supported[np.asarray(fixed, dtype=int) // 2] = True
+    loaded = np.abs(load.reshape(-1, 2)).sum(axis=1) > 0
+    density = None
+    def held(members):
+        # held when its prescribed components hold every rigid motion, or the traction drives none of those they
+        # leave free (a piece on rollers loaded across them is in equilibrium through the rollers)
+        return (_holds_rigid_motions(body.p, members, fixed)
+                or not _drives_free_motion(body.p, members, fixed, load))
+    for nodes, cells, band in pieces_held_by_broken_nodes(body.t, d, supported, held):
+        if not loaded[nodes].any():
+            continue
+        if body.k == 0 and state is None:    # the displacement solve failed: nothing holds the piece
+            return len(nodes), 1.0
+        if density is None:
+            density = body.degradation(d) * state["psi_p"] + state["psi_m"]
+        energy = float(body.area[cells] @ density[cells] + body.area[band] @ density[band])
+        # with k = 0 the share the default residual stiffness would carry: a crack pressed shut (no psi+ in the
+        # band) holds the piece, one pulled open has no equilibrium
+        k = body.k if body.k > 0 else 1e-6
+        share = k * float(body.area[band] @ state["psi_p"][band]) / energy if energy > 0 else 0.0
+        if share > SEPARATION_SHARE:
+            return len(nodes), share
+    return None
+
+
+def _raise_cut_off(body, d_k, fixed, load, step, s, s_done, u, d, state=None):
+    """Raise PhaseFieldConvergenceError for a piece cut off under a traction (see _separated_piece); without a state
+    (a failed displacement solve) only with residual_stiffness 0, where such a piece has no equilibrium."""
+    if not load.any() or (state is None and body.k > 0):
+        return
+    piece = _separated_piece(body, d_k, state, fixed, load)
+    if piece is None:
+        return
+    nodes, share = piece
+    raise PhaseFieldConvergenceError(
+        f"load step {step} (factor {s:g}): a piece of {nodes} node(s) separated under the traction: it is held only "
+        f"through broken nodes (d >= {PIECE_DAMAGE:g}), "
+        + (f"whose residual stiffness carries {share:.3g} of the energy of the piece and its band" if body.k > 0
+           else "and residual_stiffness 0 leaves nothing to hold it")
+        + "; a traction cannot follow a crack through the body (prescribe a displacement instead)", step_index=step,
+        load_factor=s_done, displacement=u.reshape(-1, 2).copy(), damage=d.copy(), iterate_damage=d_k.copy())
+
+
+def _band_shares(body, d, u, state, split):
+    """Per connected piece of broken triangles: (closure loss share, locking share of this split, contact share), each
+    over the strain energy within CLOSURE_REACH * l; the contact share is the normal compression s^2 / 2M of the
+    closed triangles. Locking is judged on the split's own strains only: the band of another split
+    slides differently (volumetric-deviatoric shears it freely)."""
+    from scipy.spatial import cKDTree
+    broken = np.flatnonzero(d[body.t].mean(axis=1) >= 0.9)
+    if not len(broken):
+        return []
+    ell = body.ell
+    centre = body.p[body.t].mean(axis=1)
+    tree = cKDTree(centre)
+    grad = np.einsum("tid,ti->td", body.grad, d[body.t])
+    w = body.area[:, None] * np.stack([grad[:, 0] ** 2, grad[:, 0] * grad[:, 1], grad[:, 1] ** 2], axis=1)
+
+    def near(points, reach):
+        lists = tree.query_ball_point(points, reach)
+        rows = np.repeat(np.arange(len(lists)), [len(x) for x in lists])
+        cols = np.concatenate([np.asarray(x, dtype=int) for x in lists])
+        return sp.csr_matrix((np.ones(len(cols)), (rows, cols)), shape=(len(points), len(centre)))
+
+    frame = near(centre[broken], NORMAL_REACH * ell)
+    sxx, sxy, syy = (frame @ w).T
+    angle = 0.5 * np.arctan2(2 * sxy, sxx - syy)                   # principal direction of [[sxx, sxy], [sxy, syy]]
+    nx, ny = np.cos(angle), np.sin(angle)
+    framed = (sxx + syy) > 0                                        # a broken triangle with no gradient near it: no frame
+    material = dict(youngs_modulus=body.material["youngs_modulus"], poisson_ratio=body.material["poisson_ratio"],
+                    plane=body.material["plane"])
+    lam, mu = _lame(material["youngs_modulus"], material["poisson_ratio"], material["plane"])
+    m = lam + 2 * mu
+    e = body.strain(u)[broken]
+
+    def normal(sig):
+        tx, ty = sig[:, 0] * nx + sig[:, 2] * ny, sig[:, 2] * nx + sig[:, 1] * ny
+        return tx * nx + ty * ny, -tx * ny + ty * nx
+
+    s0, _t0 = normal(energy_density(e, split="none", tangent=False, **material)[2])
+    # closed per triangle: read over the band (a mean over 2 l) the compressive and tensile triangles of a sliding
+    # band cancel, and an oblique crack pressed to 4 % of its reaction went silent
+    closed = (s0 < 0) & framed
+
+    def spurious(kept_stress):
+        tn, tt = normal(kept_stress)
+        tn = np.where(closed, np.maximum(tn, 0.0), tn)
+        return np.where(framed, tt ** 2 / (2 * mu) + tn ** 2 / (2 * m), 0.0)
+
+    if split == "none":
+        kept, lock = np.zeros(len(e)), np.zeros(len(e))
+    else:
+        out = energy_density(e, split=split, tangent=False, **material)
+        kept, lock = out[1], spurious(out[3])
+    lost = np.where(closed, np.maximum(s0 ** 2 / (2 * m) - kept, 0.0), 0.0)
+    # pieces: broken triangles sharing a node
+    n_nodes = len(body.p)
+    incidence = sp.csr_matrix((np.ones(3 * len(broken)), (np.repeat(np.arange(len(broken)), 3),
+                                                          body.t[broken].ravel())), shape=(len(broken), n_nodes))
+    count, label = csgraph.connected_components(incidence @ incidence.T, directed=False)
+    energy = body.area * (body.degradation(d) * state["psi_p"] + state["psi_m"])
+    reach = near(centre[broken], CLOSURE_REACH * ell)
+    piece = sp.csr_matrix((np.ones(len(broken)), (label, np.arange(len(broken)))), shape=(count, len(broken)))
+    around = ((piece @ reach) > 0).astype(float) @ energy
+    area = body.area[broken]
+    out = []
+    for c in range(count):
+        if around[c] <= 0:
+            continue
+        mine = label == c
+        shut = mine & closed
+        out.append((float(area[mine] @ lost[mine]) / around[c], float(area[mine] @ lock[mine]) / around[c],
+                    float(area[shut] @ (s0[shut] ** 2 / (2 * m))) / around[c]))
+    return out
+
+
+def _flush_step_warnings(notes):
+    """One warning per kind for the steps collected in `notes` ({warning class: [(step, factor, text)]}): the first
+    step's text, the others counted; ``warning.step_indices`` and ``warning.load_factors`` list them all."""
+    for category, found in notes.items():
+        if not found:
+            continue
+        steps, factors = [f[0] for f in found], [f[1] for f in found]
+        texts, kinds = [], set()
+        for _step, _factor, text in found:        # each different message once (its numbers aside)
+            for part in text.split(": ", 1)[-1].split("; "):
+                kind = re.sub(r"[-+.0-9e]+", "#", part)
+                if kind not in kinds:
+                    kinds.add(kind)
+                    texts.append((_factor, part))
+        body = "; ".join(f"{part} (first at load factor {factor:g})" for factor, part in texts)
+        warning = category(f"load factors {factors}: {body}")
+        warning.step_indices, warning.load_factors = steps, factors
+        warnings.warn(warning, stacklevel=3)
+        found.clear()
+
+
 def solve_phase_field_fracture_2d(mesh, *, youngs_modulus, poisson_ratio, plane, critical_energy_release_rate,
                                   length_scale, prescribed_displacement, load_factors, model="AT2", split="none",
                                   traction=None, prescribed_damage=None, initial_damage=None,
@@ -733,10 +1018,15 @@ def solve_phase_field_fracture_2d(mesh, *, youngs_modulus, poisson_ratio, plane,
     start = _damage_field("initial_damage", initial_damage, mesh, per_node=True)
     _check_supports(mesh, fixed)
     body = _Body(mesh, e, nu, plane, split, gc, ell, model, k)
-    size = float(np.ptp(mesh.nodes, axis=0).max())
+    reference_body = (lambda: _Body(mesh, e, nu, plane, "none", gc, ell, model, k)) if split != "none" else None
+    reference = None
+    size = float(np.ptp(mesh.nodes, axis=0).min())
     if ell > LENGTH_SCALE_WARNING * size:
-        warnings.warn(f"length_scale {ell:g} m is {ell / size:.3g} times the body ({size:g} m across): check its "
-                      "unit (lengths are in m); the damage band is about 2 to 4 l wide", PhaseFieldLengthScaleWarning, stacklevel=2)
+        warnings.warn(f"length_scale {ell:g} m is {ell / size:.3g} times the body's smaller extent ({size:g} m): "
+                      "the damage band (about 2 to 4 l wide) does not fit across it, and a crack across that extent "
+                      f"keeps about tanh(H / (2 l)) of Gc (AT2; {np.tanh(size / (2 * ell)):.3g} here); check the unit "
+                      "(lengths are in m); a uniform state that does not localise is not affected", PhaseFieldLengthScaleWarning,
+                      stacklevel=2)
     if start is not None:
         for node, value in held.items():
             if start[node] > value:
@@ -757,121 +1047,216 @@ def solve_phase_field_fracture_2d(mesh, *, youngs_modulus, poisson_ratio, plane,
     fixed_mask[fixed] = True
     history = {name: [] for name in ("s", "u", "d", "r", "el", "fr", "w", "it", "dd", "rej", "res")}
     s_done = 0.0
+    # the crack-growth baseline of the first step: the held and initial damage relaxed at zero load (a held line
+    # alone has the gradient energy of a step in d, several times that of its band)
+    try:
+        relaxed = _solve_d(body, np.zeros(len(body.t)), d, d, held_nodes, held_values)
+    except _Failure:
+        relaxed = d
+    band_width = ell * (2 * np.log(2.0) if model == "AT2" else 4 * (1 - 1 / np.sqrt(2.0)))
+
+    def cracked_area(damage):
+        return float(body.area[damage[body.t].mean(axis=1) >= 0.5].sum())
+    fracture_before, s_before = cracked_area(relaxed), 0.0
     stats = _SCHEME_STATS
     stats.update(accepted=0, rejected=0, within_margin=0, displacement_solves=0)
-    for step, s in enumerate(factors):
-        lower = d.copy()
-        lower[held_nodes] = held_values
-        u_k, d_k = u, d
-        e_prev = None            # the energy the next displacement half-step must not rise above
-        e_last = None            # the energy of the last alternate-minimisation update, for the stopping rule
-        converged = False
-        omega = OVER_RELAXATION[0]
-        rejected_before = stats["rejected"]
-        last_change = None
-        pending = None           # (d_hat, its energy, its margin) while d_k is an over-relaxed move
-        try:
-            for it in range(1, int(staggered_iteration_limit) + 1):
-                u_k, state = _solve_u(body, u_k, d_k, s, load, fixed, values, rtol)
-                work_term = s * float(load @ u_k)
-                e_u = state["energy"] + body.fracture_energy(d_k) - work_term
-                scale = max(abs(e_u), 1e-300)
-                if pending is not None:
-                    d_hat, e_hat, margin = pending
-                    pending = None
-                    if e_u <= e_hat + margin:
-                        omega = min(OVER_RELAXATION[1], omega + OVER_RELAXATION[2])
-                        stats["accepted"] += 1
-                        stats["within_margin"] += int(e_u > e_hat)
+    notes = {PhaseFieldResolutionWarning: [], PhaseFieldLoadStepWarning: [], PhaseFieldCrackClosureWarning: [],
+             PhaseFieldBandLockingWarning: []}
+    largest_energy = 0.0
+    try:
+        for step, s in enumerate(factors):
+            lower = d.copy()
+            lower[held_nodes] = held_values
+            u_k, d_k = u, d
+            e_prev = None            # the energy the next displacement half-step must not rise above
+            e_last = None            # the energy of the last alternate-minimisation update, for the stopping rule
+            converged = False
+            omega = OVER_RELAXATION[0]
+            rejected_before = stats["rejected"]
+            last_change = None
+            pending = None           # (d_hat, its energy, its margin) while d_k is an over-relaxed move
+            try:
+                for it in range(1, int(staggered_iteration_limit) + 1):
+                    u_k, state = _solve_u(body, u_k, d_k, s, load, fixed, values, rtol)
+                    work_term = s * float(load @ u_k)
+                    e_u = state["energy"] + body.fracture_energy(d_k) - work_term
+                    scale = max(abs(e_u), 1e-300)
+                    if pending is not None:
+                        d_hat, e_hat, margin = pending
+                        pending = None
+                        if e_u <= e_hat + margin:
+                            omega = min(OVER_RELAXATION[1], omega + OVER_RELAXATION[2])
+                            stats["accepted"] += 1
+                            stats["within_margin"] += int(e_u > e_hat)
+                        else:
+                            omega = 1 + (omega - 1) / 2
+                            stats["rejected"] += 1
+                            d_k = d_hat
+                            u_k, state = _solve_u(body, u_k, d_k, s, load, fixed, values, rtol)
+                            work_term = s * float(load @ u_k)
+                            e_u = state["energy"] + body.fracture_energy(d_k) - work_term
+                            scale = max(abs(e_u), 1e-300)
+                    allowed = max(ENERGY_INCREASE * scale, body.rounding(state, d_k, work_term))
+                    if e_prev is not None and e_u > e_prev + allowed:
+                        raise _Failure(f"the energy rose in the displacement half-step ({float(e_prev)!r} to "
+                                       f"{float(e_u)!r})")
+                    d_new = _solve_d(body, state["psi_p"], d_k, lower, held_nodes, held_values)
+                    e_el = float(body.area @ (body.degradation(d_new) * state["psi_p"] + state["psi_m"]))
+                    e_fr = body.fracture_energy(d_new)
+                    e_d = e_el + e_fr - work_term
+                    if e_d > e_u + max(allowed, body.rounding(state, d_new, work_term)):
+                        raise _Failure(f"the energy rose in the damage half-step ({float(e_u)!r} to {float(e_d)!r})")
+                    change = float(np.abs(d_new - d_k).max()) if nodes else 0.0
+                    decrease = (e_last if e_last is not None else e_u) - e_d
+                    e_last = e_d
+                    measure = change
+                    if _STOP_RULE == "estimate":
+                        q = change / last_change if last_change else np.inf
+                        measure = change * q / (1 - q) if q < 1 else np.inf
+                    last_change = change
+                    if measure <= dtol and decrease <= etol * max(abs(e_d), 1e-300):
+                        d_k = d_new
+                        converged = True
+                        break
+                    if staggered_scheme == "over-relaxed" and omega > 1:
+                        margin = ENERGY_ROUNDING * _EPS * (abs(e_el) + abs(e_fr) + abs(work_term))
+                        pending = (d_new, e_d, margin)
+                        d_k = np.clip(d_k + omega * (d_new - d_k), lower, 1.0)
+                        # the energy test of the next half-step compares with d_hat's energy
+                        e_prev = e_d + margin
                     else:
-                        omega = 1 + (omega - 1) / 2
-                        stats["rejected"] += 1
-                        d_k = d_hat
-                        u_k, state = _solve_u(body, u_k, d_k, s, load, fixed, values, rtol)
-                        work_term = s * float(load @ u_k)
-                        e_u = state["energy"] + body.fracture_energy(d_k) - work_term
-                        scale = max(abs(e_u), 1e-300)
-                allowed = max(ENERGY_INCREASE * scale, body.rounding(state, d_k, work_term))
-                if e_prev is not None and e_u > e_prev + allowed:
-                    raise _Failure(f"the energy rose in the displacement half-step ({float(e_prev)!r} to "
-                                   f"{float(e_u)!r})")
-                d_new = _solve_d(body, state["psi_p"], d_k, lower, held_nodes, held_values)
-                e_el = float(body.area @ (body.degradation(d_new) * state["psi_p"] + state["psi_m"]))
-                e_fr = body.fracture_energy(d_new)
-                e_d = e_el + e_fr - work_term
-                if e_d > e_u + max(allowed, body.rounding(state, d_new, work_term)):
-                    raise _Failure(f"the energy rose in the damage half-step ({float(e_u)!r} to {float(e_d)!r})")
-                change = float(np.abs(d_new - d_k).max()) if nodes else 0.0
-                decrease = (e_last if e_last is not None else e_u) - e_d
-                e_last = e_d
-                measure = change
-                if _STOP_RULE == "estimate":
-                    q = change / last_change if last_change else np.inf
-                    measure = change * q / (1 - q) if q < 1 else np.inf
-                last_change = change
-                if measure <= dtol and decrease <= etol * max(abs(e_d), 1e-300):
-                    d_k = d_new
-                    converged = True
-                    break
-                if staggered_scheme == "over-relaxed" and omega > 1:
-                    margin = ENERGY_ROUNDING * _EPS * (abs(e_el) + abs(e_fr) + abs(work_term))
-                    pending = (d_new, e_d, margin)
-                    d_k = np.clip(d_k + omega * (d_new - d_k), lower, 1.0)
-                    # the energy test of the next half-step compares with d_hat's energy
-                    e_prev = e_d + margin
-                else:
-                    d_k = d_new
-                    e_prev = e_d
-        except _Failure as exc:
-            raise PhaseFieldConvergenceError(
-                f"load step {step} (factor {s:g}): {exc}{_broken_band_hint(exc, d_k, split)}", step_index=step,
-                load_factor=s_done, displacement=u.reshape(-1, 2).copy(), damage=d.copy(),
-                iterate_damage=d_k.copy()) from None
-        if not converged:
-            raise PhaseFieldConvergenceError(
-                f"load step {step} (factor {s:g}): no convergence in {staggered_iteration_limit} staggered "
-                f"iterations (last damage change {change:.3g})", step_index=step, load_factor=s_done,
-                displacement=u.reshape(-1, 2).copy(), damage=d.copy(), iterate_damage=d_k.copy())
-        # the converged displacement for the final damage
-        try:
-            u_k, state = _solve_u(body, u_k, d_k, s, load, fixed, values, rtol)
-        except _Failure as exc:
-            raise PhaseFieldConvergenceError(
-                f"load step {step} (factor {s:g}): {exc}{_broken_band_hint(exc, d_k, split)}", step_index=step,
-                load_factor=s_done, displacement=u.reshape(-1, 2).copy(), damage=d.copy(),
-                iterate_damage=d_k.copy()) from None
-        share = (k * float(body.area @ state["psi_p"]) / state["energy"]
-                 if s != 0 and load.any() and state["energy"] > 0 else 0.0)
-        if share > SEPARATION_SHARE:
-            raise PhaseFieldConvergenceError(
-                f"load step {step} (factor {s:g}): the body separated under the traction: the residual stiffness "
-                f"carries {share:.3g} of the strain energy, so it alone carries the load; a traction cannot follow a "
-                "crack through the body (prescribe a displacement instead)", step_index=step,
-                load_factor=s_done, displacement=u.reshape(-1, 2).copy(), damage=d.copy(),
-                iterate_damage=d_k.copy())
-        u, d, s_done = u_k, d_k, float(s)
-        reaction = np.where(fixed_mask, state["force"] - s * load, 0.0)
-        external = np.where(fixed_mask, state["force"], s * load)
-        work += 0.5 * float((external + prev_ext) @ (u - (history["u"][-1].ravel() if history["u"] else 0.0)))
-        prev_ext = external
-        damaged = (d[body.t] >= 0.5).any(axis=1)
-        resolution = float((body.h[damaged] / ell).max()) if damaged.any() else 0.0
-        if resolution > RESOLUTION_LIMIT:
-            coarse = int(np.count_nonzero(damaged & (body.h > RESOLUTION_LIMIT * ell)))
-            warnings.warn(f"load factor {s:g}: {coarse} damaged triangle(s) longer than {RESOLUTION_LIMIT:g} "
-                          f"length_scale (largest {resolution:.3g} l); refine the mesh where the crack runs",
-                          PhaseFieldResolutionWarning, stacklevel=2)
-        history["s"].append(float(s))
-        history["u"].append(u.reshape(-1, 2).copy())
-        history["d"].append(d.copy())
-        history["r"].append(reaction.reshape(-1, 2))
-        history["el"].append(state["energy"])
-        history["fr"].append(body.fracture_energy(d))
-        history["w"].append(work)
-        history["it"].append(it)
-        history["dd"].append(change)
-        history["rej"].append(stats["rejected"] - rejected_before)
-        history["res"].append(resolution)
+                        d_k = d_new
+                        e_prev = e_d
+            except _Failure as exc:
+                _raise_cut_off(body, d_k, fixed, load, step, s, s_done, u, d)
+                raise PhaseFieldConvergenceError(
+                    f"load step {step} (factor {s:g}): {exc}{_broken_band_hint(exc, d_k, split)}", step_index=step,
+                    load_factor=s_done, displacement=u.reshape(-1, 2).copy(), damage=d.copy(),
+                    iterate_damage=d_k.copy()) from None
+            if not converged:
+                raise PhaseFieldConvergenceError(
+                    f"load step {step} (factor {s:g}): no convergence in {staggered_iteration_limit} staggered "
+                    f"iterations (last damage change {change:.3g})", step_index=step, load_factor=s_done,
+                    displacement=u.reshape(-1, 2).copy(), damage=d.copy(), iterate_damage=d_k.copy())
+            # the converged displacement for the final damage
+            try:
+                u_k, state = _solve_u(body, u_k, d_k, s, load, fixed, values, rtol)
+            except _Failure as exc:
+                _raise_cut_off(body, d_k, fixed, load, step, s, s_done, u, d)
+                raise PhaseFieldConvergenceError(
+                    f"load step {step} (factor {s:g}): {exc}{_broken_band_hint(exc, d_k, split)}", step_index=step,
+                    load_factor=s_done, displacement=u.reshape(-1, 2).copy(), damage=d.copy(),
+                    iterate_damage=d_k.copy()) from None
+            share = (k * float(body.area @ state["psi_p"]) / state["energy"]
+                     if s != 0 and load.any() and state["energy"] > 0 else 0.0)
+            if share > SEPARATION_SHARE:
+                raise PhaseFieldConvergenceError(
+                    f"load step {step} (factor {s:g}): the body separated under the traction: the residual stiffness "
+                    f"carries {share:.3g} of the strain energy, so it alone carries the load; a traction cannot follow a "
+                    "crack through the body (prescribe a displacement instead)", step_index=step,
+                    load_factor=s_done, displacement=u.reshape(-1, 2).copy(), damage=d.copy(),
+                    iterate_damage=d_k.copy())
+            if s != 0 and load.any():
+                _raise_cut_off(body, d_k, fixed, load, step, s, s_done, u, d, state)
+            u, d, s_done = u_k, d_k, float(s)
+            driving = (1.0 - d[body.t].mean(axis=1)) * state["psi_p"]
+            top = float(driving.max()) if driving.size else 0.0
+            tip_parts = []
+            if top > 0:
+                tip = driving >= DRIVING_SHARE * top
+                coarse = int(np.count_nonzero(tip & (body.h > RESOLUTION_LIMIT * ell)))
+                if coarse:
+                    tip_parts.append(f"{coarse} of the {int(tip.sum())} triangle(s) with the largest damage driving "
+                                     f"force (1 - d) psi+ are longer than {RESOLUTION_LIMIT:g} length_scale (largest "
+                                     f"{float(body.h[tip].max() / ell):.3g} l): a crack starting there carries a larger "
+                                     "load than on a fine mesh")
+            reaction = np.where(fixed_mask, state["force"] - s * load, 0.0)
+            external = np.where(fixed_mask, state["force"], s * load)
+            work += 0.5 * float((external + prev_ext) @ (u - (history["u"][-1].ravel() if history["u"] else 0.0)))
+            prev_ext = external
+            damaged = (d[body.t] >= 0.5).any(axis=1)
+            resolution = float((body.h[damaged] / ell).max()) if damaged.any() else 0.0
+            coarse_parts = list(tip_parts)
+            if resolution > RESOLUTION_LIMIT:
+                coarse = int(np.count_nonzero(damaged & (body.h > RESOLUTION_LIMIT * ell)))
+                coarse_parts.insert(0, f"{coarse} damaged triangle(s) longer than {RESOLUTION_LIMIT:g} length_scale "
+                                       f"(largest {resolution:.3g} l)")
+            if coarse_parts:
+                notes[PhaseFieldResolutionWarning].append(
+                    (step, float(s), f"load factor {s:g}: " + "; ".join(coarse_parts) + "; refine the mesh where the "
+                                     "crack starts and runs"))
+            fracture = cracked_area(d)
+            grown = (fracture - fracture_before) / band_width
+            raised = abs(float(s) - s_before) > JUMP_LOAD * max(abs(float(s)), abs(s_before))
+            if grown > JUMP_LENGTH * ell and raised:
+                notes[PhaseFieldLoadStepWarning].append(
+                    (step, float(s), f"load factor {s:g}: the crack grew by about {grown / ell:.3g} l (damaged area "
+                                     f"over the band width) in one step from load factor {s_before:g}: the crack path and length then "
+                                     "depend on the load step; load in smaller steps where the crack grows"))
+            fracture_before, s_before = fracture, float(s)
+            largest_energy = max(largest_energy, state["energy"])
+            if state["energy"] > CLOSURE_FLOOR * largest_energy:
+                shares = _band_shares(body, d, u, state, split)
+                loss = max((c[0] for c in shares), default=0.0)
+                lock = max((c[1] for c in shares), default=0.0)
+                if split != "spectral" and loss >= CLOSURE_LOSS:
+                    advice = ("use split='spectral' (with residual_stiffness 1e-4 if its displacement solve does not "
+                              "converge); spectral is itself 5 to 27 % too stiff where a crack is open and oblique or "
+                              "sheared, and that run warns then, as it does when the band locks (the faces slide): no "
+                              "split of this engine models the contact there, and the reaction is only a bound")
+                    notes[PhaseFieldCrackClosureWarning].append(
+                        (step, float(s), f"load factor {s:g}: the broken band is pressed shut, and split {split!r} "
+                                         f"drops contact energy {loss:.3g} of the strain energy near the crack ("
+                                         + ("none of the contact is kept" if split == "none" else
+                                            "only its volumetric part is kept")
+                                         + f"): the reaction is too low; {advice}"))
+                contact = max((c[2] for c in shares), default=0.0)
+                if reference_body is not None and shares and contact < CLOSURE_LOSS:
+                    # no crack closed: an open crack's faces carry nothing, so split "none" with the same damage is the
+                    # reference; one more displacement solve, from the converged displacement
+                    if reference is None:
+                        reference = reference_body()
+                    try:
+                        u_none, state_none = _solve_u(reference, u, d, s, load, fixed, values, rtol)
+                    except _Failure:
+                        u_none = None
+                    if u_none is not None:
+                        parts = []
+                        if np.any(values != 0):
+                            r_none = (state_none["force"] - s * load)[fixed]
+                            size = float(np.linalg.norm(r_none))
+                            if size > 0:
+                                parts.append(float(np.linalg.norm(reaction[fixed] - r_none)) / size)
+                        if np.any(load != 0):
+                            size = abs(float(load @ u_none))
+                            if size > 0:
+                                parts.append(abs(float(load @ (u - u_none))) / size)
+                        stiff = max(parts, default=0.0)
+                        if stiff > SPLIT_STIFFNESS:
+                            notes[PhaseFieldBandLockingWarning].append(
+                                (step, float(s), f"load factor {s:g}: the crack is open, and the response with split "
+                                                 f"{split!r} differs by {100 * stiff:.3g} % from split 'none' with the "
+                                                 "same damage, whose broken band carries nothing: the reaction is too "
+                                                 "large (a sharp crack is softer still)"))
+                if lock >= LOCKING_SHARE:
+                    notes[PhaseFieldBandLockingWarning].append(
+                        (step, float(s), f"load factor {s:g}: the broken band carries a traction a frictionless crack "
+                                         f"cannot (shear, or across an open band), energy {lock:.3g} of the strain "
+                                         f"energy near the crack, kept undegraded by split {split!r}: the reaction "
+                                         "there is too large; no split of this engine releases a sliding crack"))
+            history["s"].append(float(s))
+            history["u"].append(u.reshape(-1, 2).copy())
+            history["d"].append(d.copy())
+            history["r"].append(reaction.reshape(-1, 2))
+            history["el"].append(state["energy"])
+            history["fr"].append(body.fracture_energy(d))
+            history["w"].append(work)
+            history["it"].append(it)
+            history["dd"].append(change)
+            history["rej"].append(stats["rejected"] - rejected_before)
+            history["res"].append(resolution)
+    finally:
+        _flush_step_warnings(notes)
     stress = np.zeros((len(mesh.triangles), 2, 2))
     stress[:, 0, 0], stress[:, 1, 1] = state["stress"][:, 0], state["stress"][:, 1]
     stress[:, 0, 1] = stress[:, 1, 0] = state["stress"][:, 2]
