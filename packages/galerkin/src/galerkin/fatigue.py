@@ -291,16 +291,33 @@ def equivalent_stress(*, stress, measure):
     return np.where(trace >= 0, vm, -vm)
 
 
-def reference_stress(*, stress, measure):
-    """The history of ``measure`` with the sign taken from one state of the history: stress (S, ..., 3, 3), Pa, over S
-    times gives (S, ...), Pa.
+def _largest_change(s, size):
+    """The change between the two states of each point's history that lie farthest apart by ``size``: from the state
+    farthest from the first one, twice over. Exact for a stress that moves along one line, whatever constant stress is added;
+    for several that move out of step it can fall short, by up to a quarter where measured."""
+    start = s[:1]
+    for _ in range(3):
+        at = np.argmax(size(s - start), axis=0)
+        found = np.take_along_axis(s, at[None, ..., None, None], axis=0)
+        start, before = found, start
+    return (start - before)[0]
 
-    ``equivalent_stress`` gives each time's sign without looking at the others, and cannot follow every reversal:
-    "maximum_principal" reads compression as 0, and "signed_von_mises" reads both senses of a pure shear as positive. Here
-    the state with the largest principal stress in magnitude is the reference of each point. "maximum_principal" gives the
-    normal stress on the plane of that principal stress, "signed_von_mises" the von Mises stress, negative while the
-    deviator points against the reference's and with the trace's sign at the reference. For a stress that keeps its
-    direction, s(t) = f(t) s0, both follow f(t), so the range is the true one. A comparison, not a critical-plane criterion.
+
+def _von_mises(s):
+    dev = s - (np.trace(s, axis1=-2, axis2=-1) / 3.0)[..., None, None] * np.eye(3)
+    return dev, np.sqrt(1.5 * np.sum(dev * dev, axis=(-2, -1)))
+
+
+def reference_stress(*, stress, measure):
+    """The history of a stress along its largest change: stress (S, ..., 3, 3), Pa, over S times gives (S, ...), Pa.
+
+    ``equivalent_stress`` looks at one time alone and cannot follow every change: "maximum_principal" reads compression as
+    0, "signed_von_mises" reads both senses of a pure shear as positive, and a constant stress across the one that swings
+    hides a part of either. Here the two states of each point that lie farthest apart give a change D. "maximum_principal"
+    gives the normal stress on the plane of D's largest principal value in magnitude; "signed_von_mises" gives the part of the
+    deviator along D's, in von Mises stress, positive in the sense in which D pulls. The range is that of D: the true
+    one for a stress that swings along one direction, with any constant stress added. A comparison, not a critical-plane
+    criterion.
     """
     refuse_text("stress", stress)
     if not isinstance(measure, str) or measure not in MEASURES:
@@ -309,16 +326,16 @@ def reference_stress(*, stress, measure):
     if s.ndim < 3 or s.shape[-2:] != (3, 3) or s.shape[0] == 0:
         raise ValueError("stress must have shape (S, ..., 3, 3) with S >= 1 times")
     s = 0.5 * (s + np.swapaxes(s, -1, -2))
-    principal = np.linalg.eigvalsh(s)
-    at = np.argmax(np.maximum(np.abs(principal[..., 0]), np.abs(principal[..., -1])), axis=0)
-    reference = np.take_along_axis(s, at[None, ..., None, None], axis=0)[0]
     if measure == "maximum_principal":
-        value, vector = np.linalg.eigh(reference)
+        change = _largest_change(s, lambda d: np.abs(np.linalg.eigvalsh(d)[..., [0, -1]]).max(axis=-1))
+        value, vector = np.linalg.eigh(change)
         column = np.where(np.abs(value[..., 0]) > np.abs(value[..., -1]), 0, 2)
         normal = np.take_along_axis(vector, column[..., None, None], axis=-1)[..., 0]
         return np.einsum("...i,s...ij,...j->s...", normal, s, normal)
-    dev = s - (np.trace(s, axis1=-2, axis2=-1) / 3.0)[..., None, None] * np.eye(3)
-    along = np.sum(dev * np.take_along_axis(dev, at[None, ..., None, None], axis=0), axis=(-2, -1))
-    vm = np.sqrt(1.5 * np.sum(dev * dev, axis=(-2, -1)))
-    sign = np.where(np.trace(reference, axis1=-2, axis2=-1) >= 0, 1.0, -1.0)
-    return sign * np.where(along >= 0, vm, -vm)
+    moved = _largest_change(s, lambda d: _von_mises(d)[1])
+    change, size = _von_mises(moved)
+    along = 1.5 * np.sum(_von_mises(s)[0] * change, axis=(-2, -1)) / np.where(size > 0, size, 1.0)
+    # D and -D are the same change: the sense that pulls (a shear has none, and takes its larger side as positive)
+    pull = np.trace(moved, axis1=-2, axis2=-1)
+    larger = np.take_along_axis(along, np.argmax(np.abs(along), axis=0)[None], axis=0)[0]
+    return along * np.where(np.where(np.abs(pull) <= 1e-9 * size, larger, pull) >= 0, 1.0, -1.0)
