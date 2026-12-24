@@ -21,7 +21,7 @@ Open [`modes_arm3d.json`](../../../examples/simcase/modes_arm3d.json) and read i
 
 | Part | Meaning |
 |---|---|
-| `geometry`, `supports` | the arm of [the first 3D stress document](mechanics_elasticity3d_tutorial.md), held at the face `left` |
+| `geometry`, `supports` | the arm of [the first 3D stress document](mechanics_elasticity3d_tutorial.md), held at the face `left`. The plain numbers of the geometry are in its `length_unit`, mm |
 | `materials` | Young's modulus 200 GPa, Poisson ratio 0.3 and `mass_density` 7850 kg/m³ |
 | `mode_count` | the six lowest frequencies |
 | `element_order` | 2: ten-node elements, which bend correctly on a coarse mesh |

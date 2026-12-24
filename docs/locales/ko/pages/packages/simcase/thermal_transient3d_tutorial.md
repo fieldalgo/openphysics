@@ -25,7 +25,7 @@ python -m pip install -e packages/galerkin -e packages/meshine -e packages/physm
 | `initial_temperature` | 첫 순간에는 어디나 300 K |
 | `study.time` | 계산할 시각(초). 처음에는 촘촘하고 갈수록 성깁니다 |
 
-값은 근사 예제 입력입니다.
+`thickness`, `zmax`처럼 단위 없이 적은 형상의 수는 `length_unit`, 여기서는 mm 단위입니다. 값은 근사 예제 입력입니다.
 
 ## 2. 손으로 계산하기
 
