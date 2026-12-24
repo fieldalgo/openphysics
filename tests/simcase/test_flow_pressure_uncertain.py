@@ -118,6 +118,10 @@ def test_a_flow_inside_another_document_says_it_too(name, monkeypatch, recwarn):
     assert not [w for w in recwarn if "pressure is uncertain" in str(w.message)]
 
 
+#: kinds that print the warning after their own lines, from Python and from the command line
+PRINT_IT_THEMSELVES = ("flow_duct_stokes3d", "fsi_flap_steady", "conjugate_block_duct3d")
+
+
 @pytest.mark.parametrize("name, size", [("flow_stokes2d", None), ("flow_duct_stokes3d", "0.5 mm"), ("fsi_flap_steady", None),
                                         ("conjugate_chip_channel", None), ("conjugate_block_duct3d", "4 mm"),
                                         ("species_channel_stokes_reactor", None)])
@@ -139,5 +143,20 @@ def test_the_command_line_prints_it_once_and_strict_ends_with_3(name, size, monk
         assert code == 0
     else:
         assert code == 3 and "W-PRESSURE-UNCERTAIN" in printed.err
-    # the 2D kinds also have it in the summary they print after the solve, as every diagnostic of the document
-    assert printed.out.partition("warnings raised by the run:")[2].count("warning W-PRESSURE-UNCERTAIN") == 1
+    told = printed.out.count("warning W-PRESSURE-UNCERTAIN")
+    if name in PRINT_IT_THEMSELVES:
+        assert told == 1
+    else:                      # these print it with the document's summary after the solve, as every diagnostic
+        assert printed.out.partition("warnings raised by the run:")[2].count("warning W-PRESSURE-UNCERTAIN") == 1
+
+
+@pytest.mark.parametrize("name, size", list(zip(PRINT_IT_THEMSELVES, ("0.5 mm", None, "4 mm"))))
+def test_a_run_from_python_prints_it_once(name, size, monkeypatch, capsys):
+    import json
+    from pathlib import Path
+    monkeypatch.setattr(_pressure_error, "LEVEL", 1e-16)
+    document = json.loads((Path(__file__).resolve().parents[2] / "examples" / "simcase" / f"{name}.json").read_text())
+    if size:
+        document["mesh"]["element_size"] = size
+    run(Document.from_dict(document))
+    assert capsys.readouterr().out.count("warning W-PRESSURE-UNCERTAIN") == 1

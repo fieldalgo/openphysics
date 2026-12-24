@@ -104,6 +104,8 @@ class Document:
     _read_json: str | None = field(default=None, init=False, repr=False, compare=False)
     #: ``simcase.run`` has run this document, or the one it is a copy of: its diagnostics may hold notes of that run
     _was_run: bool = field(default=False, init=False, repr=False, compare=False)
+    #: the warnings of the run that the kind itself has printed; the command line does not print them again
+    told: list = field(default_factory=list, init=False, repr=False, compare=False)
     #: a multiphysics document: each physics entry's single-physics view (``simcase.multiphysics``)
     views: dict | None = field(default=None, init=False, repr=False, compare=False)
 

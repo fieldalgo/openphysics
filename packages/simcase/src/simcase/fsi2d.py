@@ -824,7 +824,7 @@ def run(doc, verbose=True):
     from .thermal import log_lines_03
     result.log = log_lines_03(doc, printed)
     if verbose:
-        print("\n".join(printed))
+        flow2d.print_run(doc, printed)
     result.summary()
     return result
 
