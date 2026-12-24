@@ -284,6 +284,8 @@ def main():
             ROOT / "tests/meshloom/test_thin_gap.py": tests / "test_meshloom_thin_gap.py",
             # Save/I-O robustness consumers (see the module docstring).
             ROOT / "tests/simcase/test_thermal.py": tests / "test_shipped_thermal_io.py",
+            # galerkin's factor on SciPy's LAPACK and BLAS, and whether each platform's BLAS lets its threads be set
+            ROOT / "tests/galerkin/test_core_cholesky.py": tests / "test_core_cholesky.py",
             ROOT / "tests/simcase/test_transient_headless_windows.py":
                 tests / "test_transient_headless_windows.py",
             ROOT / "tests/simcase/test_steady_boundary_platform.py":
@@ -412,6 +414,7 @@ def check_commands(python, tests, output, work):
             tests / "test_meshloom_refine.py",
             tests / "test_meshloom_generate3d.py",
             tests / "test_export_regions.py",
+            tests / "test_core_cholesky.py",
             tests / "test_studio_mesh3d_process.py",
             tests / "test_studio_heat3d_process.py",
             str(tests / "original_scalar.py")+"::test_slab_te_matches_refsol_through_the_whole_chain"),
