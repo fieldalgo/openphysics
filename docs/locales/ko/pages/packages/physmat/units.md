@@ -289,10 +289,13 @@ error E-UNIT-NOT-ACCEPTED at physics.solid.conditions.bore.gauge_pressure
 `acoustics.pressure3d`의 `W-PERFORATED-PLATE-RIM`,
 `mechanics.phase_field_fracture2d`의 `W-RESOLUTION`, `mechanics.plate2d`의 `W-PLATE-MESH`, `results.mesh_check`를 받는 문서의 `W-MESH-CHANGE`와 `W-PEAK-UNBOUNDED`, `fsi.steady2d`·`fsi.transient2d`의 `W-FSI-INTERFACE-POWER`와
 `I-FSI-THIN-SOLID`, `flow.richards2d`의 `W-RICHARDS-PONDING`·`W-RICHARDS-HEAD-NOT-LEVEL`·`I-RICHARDS-SUBSTEPS`, `flow.compressible2d`의 오용·저마하·끝 시각·약한 충격파 코드 11개(`E-INFLOW-DIRECTION`부터
-`W-WEAK-SHOCK-LIMITER`까지), `flow.mhd_duct2d`·`flow.mhd2d`의 `W-MHD-HARTMANN-LAYER`·`W-MHD-SIDE-LAYER`·`W-MHD-TURBULENT`·`W-MHD-WALL`·`W-MHD-ENGINE`, 축대칭 자기장 종류의 `W-AXISYMMETRIC-FLUX` 등이고, 그 밖에 문서 종류와 함께 더한 것들입니다. 이 모듈은 그중 16개를
-냅니다(`E-VALUE-FORM`과 `E-GAIN`은 `convert_array`와 `convert_complex`에서). 영역 문서의
-`I-CIRCLE-SIDES`(가장 적은 변으로 메시한 원)와 `simcase validate`의 `I-CHECKED-AT-RUN`(메시가 있어야 하는 `thermal.phase_change2d` 확인으로, 문서를 실행할 때 함),
-`thermal.steady3d`의 `W-ENCLOSURE-BALANCE`, 선형 역학 형식의 `W-SMALL-STRAIN`, `mechanics.plasticity3d`의 `W-LOAD-STEPS`, `mechanics.transient3d`의 `W-FEW-TIME-STEPS`, 3D 흐름 문서의 `W-CELLS-ACROSS`(메시가 막거나 거의 풀지 못하는 통로)도 등록부에 있습니다.
+`W-WEAK-SHOCK-LIMITER`까지), `flow.mhd_duct2d`·`flow.mhd2d`의 `W-MHD-HARTMANN-LAYER`·`W-MHD-SIDE-LAYER`·`W-MHD-TURBULENT`·`W-MHD-WALL`·`W-MHD-ENGINE`, 축대칭 자기장 종류의 `W-AXISYMMETRIC-FLUX` 등이고, 그 밖에
+문서 종류와 함께 더한 것들입니다. 이 모듈은 그중 16개를 냅니다(`E-VALUE-FORM`과 `E-GAIN`은 `convert_array`와
+`convert_complex`에서). 영역 문서의 `I-CIRCLE-SIDES`(가장 적은 변으로 메시한 원)와 `simcase validate`의
+`I-CHECKED-AT-RUN`(메시가 있어야 하는 `thermal.phase_change2d` 확인으로, 문서를 실행할 때 함),
+`thermal.steady3d`의 `W-ENCLOSURE-BALANCE`, 선형 역학 형식의 `W-SMALL-STRAIN`, `mechanics.plasticity3d`의 `W-LOAD-STEPS`, `mechanics.transient3d`의 `W-FEW-TIME-STEPS`, `mechanics.harmonic3d`의 `W-RESONANCE-SKIPPED`와 `I-RESONANCE-SKIPPED`, 3D 흐름 문서의 `W-CELLS-ACROSS`(메시가 막거나 거의 풀지 못하는 통로)도 등록부에
+있습니다.
+
 `mechanics.frame_large_displacement3d`도 `E-PATH-STOPPED`(멈춘 하중 경로, 수렴한 부분은 오류와 함께 남음)를 내며,
 `W-LOAD-ABOVE-LIMIT`(전체 하중 아래의 극한점), `W-PATH-JUMP`(다른 가지로 건너뛰었을 수 있는 하중 제어 단계),
 `W-YIELD-EXCEEDED`(재료의 항복 응력을 넘은 탄성 섬유 응력), `W-COARSE-COMPRESSED-MEMBER`(골조 엔진이 좌굴·극한 하중을

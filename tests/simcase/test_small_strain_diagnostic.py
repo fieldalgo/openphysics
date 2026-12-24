@@ -110,7 +110,20 @@ def test_a_transient_with_few_time_steps():
     data["physics"]["response"]["accept"] = {"W-FEW-TIME-STEPS": "a trial"}
     [note] = found(data, "W-FEW-TIME-STEPS")
     assert note.path == "study.time" and note.acknowledged == "a trial"
-    assert "time steps per period" in note.message
+    assert "only" in note.message and "time steps per period" in note.message and "can miss its peaks" in note.message
+
+
+def test_a_transient_whose_history_runs_late():
+    """The example has 53 steps in each of its 1.5 periods and says nothing. With 20 steps over 20 periods the peak is right and the history is not."""
+    assert not found(example("transient_plate"), "W-FEW-TIME-STEPS")
+    data = example("transient_plate")
+    data["study"]["time"]["values"] = [120*i for i in range(401)]
+    [note] = found(data, "W-FEW-TIME-STEPS")
+    assert note.path == "study.time" and "the history runs late" in note.message and "The largest displacement is not affected" in note.message
+    assert "more than the 2001" not in note.message
+    data["study"]["time"]["values"] = [240*i for i in range(1201)]
+    [note] = found(data, "W-FEW-TIME-STEPS")
+    assert "more than the 2001 one document takes" in note.message
 
 
 def test_a_check_too_large_to_make_is_said(monkeypatch):
