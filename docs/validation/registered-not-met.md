@@ -3022,6 +3022,17 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** not documented
   - **Impact:** Linear viscoelasticity on linear tetrahedra (private): not established: "W2; Check: relaxation after a cooling step to 398 K, 20×20×8; Measured: 0.207 against the envelope 0.185; shape 0.032; Registered: ≤ envelope; shape ≤ 1e-2"
 
+### [wave_cells.md](../packages/galerkin/wave_cells.md)
+
+- **Item** ([Thin sheets](../packages/galerkin/wave_cells.md#thin-sheets)): Case (truth: closed forms, or 48 cells across): Sheets up to one skin depth thick in regular cells: estimate / true; Threshold: ≥ 0.9; Measured: **not met:** 0.94 to 1.02, but 0.61 to 0.84 with cells as long as the sheet is thick and 2 or 4 through it
+  - **Cause:** "The direction of the current is read from the cells around, which is far off in cells as long as the sheet is thick"
+  - **Next action:** not documented
+  - **Impact:** Cells for waves and for the skin depth: not established: "but 0.61 to 0.84 with cells as long as the sheet is thick"
+- **Item** ([Thin sheets](../packages/galerkin/wave_cells.md#thin-sheets)): Case (truth: closed forms, or 48 cells across): 40 sheets in irregular cells: between 0.6 and 1.6; Threshold: 38; Measured: **not met: 35.** The other five have more than twice the true loss, and 0.35 to 0.51; below a true error of 50 %, 1.05 to 1.25
+  - **Cause:** "The direction of the current is read from the cells around, which is far off in cells as long as the sheet is thick"
+  - **Next action:** not documented
+  - **Impact:** Cells for waves and for the skin depth: not established: "The other five have more than twice the true loss"
+
 ### [weak_form.md](../packages/galerkin/weak_form.md)
 
 - **Item** ([Validation](../packages/galerkin/weak_form.md#validation)): C6; Criterion: 2D P2 elasticity (a 2 x 0.5 cantilever, 8 x 3 cells) against `element_order=2`; Registered bound: rel ≤ 1e-12; Measured: **registered, not met: 1.02e-11**

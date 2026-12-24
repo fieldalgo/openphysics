@@ -1196,9 +1196,10 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # I-PHASE-CONDUCTION-ONLY of thermal.phase_change3d (a melt modelled by conduction alone): 277 and 37 until then.
     # I-PHASE-HEAT-STEP and I-PHASE-NOT-REACHED of thermal.phase_change3d (the largest step's share of the heat moved at
     # the nodes; a melting range never reached): 328 and 44 until then.
-    assert len(codes) == 330
+    # W-CONDUCTOR-LOSS-MESH of the 3D eddy-current kinds (cells that make the loss of a sheet too high): 330 and 224 until then.
+    assert len(codes) == 331
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 60
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 224
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 225
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 46
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])

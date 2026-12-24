@@ -34,6 +34,7 @@ export const KOREAN=Object.freeze({
  "W-CONCENTRATION-JUMP":"농도가 다른 두 경계가 틈 없이 맞닿아, 그곳의 확산 플럭스가 메시에 따라 달라짐.",
  "W-CONCENTRATION-OVERSHOOT":"풀린 화학종 농도가 그 화학종에 준 값들의 범위를 벗어남.",
  "W-CONDUCTIVITY-RESOLUTION":"요소는 평균 온도의 열전도도를 쓰는데 온도 표의 열전도도가 요소 하나 안에서 너무 많이 바뀜: 열량이 몇 % 이상, 때로는 훨씬 크게 틀릴 수 있음.",
+ "W-CONDUCTOR-LOSS-MESH":"도체 안의 전류에 비해 셀이 너무 큼. 면을 따르는 자기장 속의 얇은 판 등에서 손실이 크게 나옴.",
  "W-CONTACT-CIRCLE-SIDES":"곧은 면이 접촉 폭의 4분의 1보다 긴 굽은 2D 접촉 종속면: 압력이 면을 따르므로 원의 변을 늘릴 것(circle_segment_count).",
  "W-CONTACT-COARSE":"접촉 영역의 폭이 종속 절점 세 개보다 좁거나, 오목한 면의 평평한 조각이 힘을 만들었을 수 있음.",
  "W-CONTACT-FACING":"시작에서 어느 면도 강체 면 쪽으로 60도 안에 돌아 있지 않은 접촉 경계: 그 모서리만 닿을 수 있고, 물체의 나머지는 보이지 않게 면을 지나감.",

@@ -134,7 +134,8 @@ def test_the_height_of_a_conductor_s_surface_cells(monkeypatch):
 
 def test_the_stated_error_of_a_thin_sheet_in_a_field_along_it():
     """The loss is too high by (1/n^2 + (l/d)^2)/2 with n cells through the thickness d and cells of length l along the current: the
-    numbers of the page, against the closed form of the sheet at 0.4 skin depths. Nothing warns."""
+    numbers of the page, against the closed form of the sheet at 0.4 skin depths. The skin depth rule says nothing; ``loss_excess`` does
+    (test_conductor_cells.py)."""
     d, sigma, omega = 1e-3, 5.8e7, 2/(4e-7*np.pi*5.8e7*(1e-3/.4)**2)
     k, z = (1 + 1j)*.4/d, np.linspace(-d/2, d/2, 2001)
     edge = np.sinh(k*d/2) + k*np.cosh(k*d/2)*d                                                       # at the wall, d from the sheet

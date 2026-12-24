@@ -224,11 +224,12 @@ def skin_message(found):
 
 
 def note_skin(mesh, electrical_conductivity, relative_permeability, angular_frequency, stacklevel, *, left_out=()):
-    """One SkinDepthWarning when ``skin_message`` has words about a region other than those ``left_out``."""
+    """One SkinDepthWarning when ``skin_message`` has words about a region other than those ``left_out``; the names of all regions with too large cells."""
     found = skin_cells(mesh, electrical_conductivity, relative_permeability, angular_frequency)
     said = skin_message({name: pair for name, pair in found.items() if name not in left_out})
     if said:
         warnings.warn(SkinDepthWarning(said), stacklevel=stacklevel + 1)
+    return [name for name, (height, depth) in found.items() if height > SKIN_CELLS*depth]
 
 
 def note_absorbing_faces(wavenumber, guides, ends, light_speed, stacklevel):
