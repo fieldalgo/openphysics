@@ -264,6 +264,9 @@ keyword only.
 | `mach_number` | 1 | (K, T) |
 | `density_residual` | kg/(m^3 s) | (steps,) area-weighted RMS of `d rho/dt` at the start of each step |
 | `boundary_impulse_per_depth`, `boundary_tags` | N s/m, — | (B, 2) the momentum passed out through each tag over the run (on a slip wall, the time integral of the pressure force on it) |
+| `step_time` | s | (steps,) the end of each step |
+| `step_boundary_force_per_depth` | N/m | (steps, B, 2) the rate at which momentum passes out through each tag at the start of each step: on a wall, the force of the gas on it |
+| `step_boundary_normal_momentum_flux` | Pa | (steps, B) its normal part over the tag's length: on a slip wall, the mean pressure |
 | `step_count`, `first_order_cell_stages`, `first_order_cells` | — | as above |
 | `wall_edge_midpoints` | m | (W, 2) the NoSlipWall edges |
 | `wall_traction` | Pa | (K, W, 2) force per area of the gas on the wall, pressure and viscous |
