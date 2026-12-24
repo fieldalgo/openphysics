@@ -115,26 +115,28 @@ def test_f1_a_unit_switch_saves_the_texts_physmat_writes(client):
 
 
 def test_f1_a_unit_switch_takes_values_in_the_readers_other_notations(client):
-    """A load written {"unit", "values"} and a width with an accepted warning had no unit menu and stayed in their units."""
+    """A load written {"unit", "values"} and a modulus with an accepted warning had no unit menu and stayed in their units."""
     base, _group, _unit = c.UNIT_SCRIPT
     plain = c.case(base)
+    plain["materials"] = {"own_steel": {"youngs_modulus": "210 GPa", "poisson_ratio": 0.3, "mass_density": "7850 kg/m^3"}}
+    plain["geometry"]["frame"]["members"]["top"]["material"] = "own_steel"
     doc, loads = copy.deepcopy(plain), plain["physics"]["frame"]["nodal_loads"]
     for load in doc["physics"]["frame"]["nodal_loads"]:
         numbers, given = zip(*(text.split(" ", 1) for text in load["force"]), strict=True)
         assert len(set(given)) == 1
         load["force"] = {"unit": given[0], "values": [json.loads(n) for n in numbers]}
-    reason, beam = {"W-MAGNITUDE": "checked"}, doc["geometry"]["frame"]["sections"]["beam"]
-    beam["width"] = {"value": beam["width"], "accept": reason}
+    reason = {"W-MAGNITUDE": "checked"}
+    doc["materials"]["own_steel"]["youngs_modulus"] = {"value": "210 GPa", "accept": reason}
     form = client.get(f"/api/form/{STATIC}").json()
     menus = c.page({"action": "groups", "form": form, "doc": doc})["groups"]
     assert menus == c.page({"action": "groups", "form": form, "doc": plain})["groups"]
     out = doc
-    for group, unit in (("force", "N"), ("width", "cm")):
+    for group, unit in (("force", "N"), ("youngs_modulus", "MPa")):
         asked = c.page({"action": "units", "form": form, "doc": out, "group": [group], "unit": unit})
         answers = client.post("/api/form/convert", json=asked["request"]).json()["items"]
         out = json.loads(c.page({"action": "apply", "doc": out, "items": asked["items"], "answers": answers})["text"])
     assert [load["force"]["unit"] for load in out["physics"]["frame"]["nodal_loads"]] == ["N"] * len(loads)
-    assert out["geometry"]["frame"]["sections"]["beam"]["width"] == {"value": "20 cm", "accept": reason}
+    assert out["materials"]["own_steel"]["youngs_modulus"] == {"value": "210000 MPa", "accept": reason}
     assert Document.from_dict(out).si == Document.from_dict(plain).si
 
 
