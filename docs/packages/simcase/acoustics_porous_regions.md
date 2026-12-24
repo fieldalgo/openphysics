@@ -83,7 +83,7 @@ slip walls and its backing rigid.
 
 ## A frame that moves
 
-By default the frame of an absorber stands still, or drifts with the air where the material gives a `frame_mass_density`. In a planar [`acoustics.thermoviscous2d`](acoustics_thermoviscous2d.md) document it can also have stiffness: it rings, follows a vibrating wall and carries a film
+By default the frame of an absorber stands still, or drifts with the air where the material gives a `frame_mass_density`. In a planar or axisymmetric [`acoustics.thermoviscous2d`](acoustics_thermoviscous2d.md) document it can also have stiffness: it rings, follows a vibrating wall and carries a film
 ([when that matters](../galerkin/porous_acoustics.md#when-the-frame-matters), [the model](../galerkin/moving_frame.md)). [`bonded_film_absorber.json`](../../../examples/simcase/bonded_film_absorber.json) is 50 mm of stiff foam with a film glued to its face:
 
 ```json
@@ -110,7 +110,7 @@ It absorbs 0.042, 0.962 and 0.235 of the sound at 200, 367 and 1000 Hz; without 
 
 - `moving` needs `frame_mass_density`, `frame_youngs_modulus`, `poisson_ratio` (0 to 0.45) and `mechanical_loss_factor` (0 to 1) of the **dry foam as a whole**, not of the solid it is made of. Outside 1 kPa to 10 MPa `frame_youngs_modulus` gives `W-MAGNITUDE`. A `youngs_modulus` in a porous material is refused.
 - The results gain `frame_dissipation_per_depth`, a part of `porous_dissipation_per_depth`, and `frame_displacement` in the saved fields (nan where no frame moves).
-- Axisymmetric and 3D documents refuse `moving`, and a plate or a screen on a moving frame is refused.
+- In an axisymmetric document the axis takes no `frame_mounting`. 3D documents refuse `moving`, and a plate or a screen on a moving frame is refused.
 
 ## Warnings and refusals
 
