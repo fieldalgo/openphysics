@@ -111,7 +111,7 @@ test('R5: every warning is text beside the downloads',()=>{
  assert.ok(html.lastIndexOf('data-m3-rd-warning')<html.indexOf('m3-rd-downloads')&&html.indexOf('m3-rd-downloads')<html.indexOf('m3-rd-errors'));
  for(const k of ['npz','mat','fmu'])assert.ok(html.includes(`href="/api/model3d/runs/run-1/export/state_space.${k}" download`));
  const opened=X.runHtml(r,{pair:{input:0,output:0}});assert.ok(!opened.includes('/export/')&&opened.includes(X.STRINGS.en.recompute));
- for(const checked of [true,false]){const q=record('part');q.values.resonances_checked=checked;assert.equal(visible(X.runHtml(q,{pair:{input:0,output:0}})).includes(X.STRINGS.en.unchecked),!checked);}
+ for(const trial of [undefined,0.02]){const q=record('part');q.values.trial_damping_ratio=trial;assert.equal(visible(X.runHtml(q,{pair:{input:0,output:0}})).includes(X.STRINGS.en.trial_damping),trial===0.02);}
  const clean=visible(X.runHtml(record('heat'),{pair:{input:0,output:0}}));assert.match(clean,/no warnings/);assert.ok(!clean.includes(X.STRINGS.en.inside));
 });
 

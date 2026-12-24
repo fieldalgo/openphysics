@@ -43,7 +43,7 @@ export const STRINGS=Object.freeze({
   downloads:'Download the model',npz:'NumPy (.npz)',mat:'MATLAB (.mat)',fmu:'FMU 3.0, C sources (.fmu)',recompute:'Recompute this run to download the model.',
   errors:'Estimated error of each output (row) for each input (column)',errors_note:'Choose a cell to see its curve. ▲ marks more than 1 %.',above:'above 1 %',
   curve_step:'{o} after a unit step of {i}',curve_size:'{o} per unit of {i}: size',curve_phase:'{o} per unit of {i}: phase',natural:'natural frequencies',
-  range_note:'The curve ends where the range of the model ends.',unchecked:'No damping: the estimated errors were not checked at the resonances.',curve_zero:'The answer is 0 in the whole range.',curve_missing:'This run keeps no curves; recompute it to see them.',
+  range_note:'The curve ends where the range of the model ends.',trial_damping:'No damping: the errors were estimated with a trial damping ratio of 2 %.',curve_zero:'The answer is 0 in the whole range.',curve_missing:'This run keeps no curves; recompute it to see them.',
   shown_input:'Input shown in the view',shown_output:'Output of the curve',view_steady:'Steady answer to 1 {u} of {i}. Check that it acts where you meant.',
   view_mode:'This part can move freely, so a steady force has no steady answer. The view shows its lowest elastic mode, scaled to 1.',
   temperature_change:'Temperature change per unit input',displacement_magnitude:'Displacement per unit input',mode_shape_magnitude:'Lowest elastic mode',
@@ -82,7 +82,7 @@ export const STRINGS=Object.freeze({
   downloads:'모델 내려받기',npz:'NumPy 파일 (.npz)',mat:'MATLAB 파일 (.mat)',fmu:'FMU 3.0, C 소스 (.fmu)',recompute:'모델을 내려받으려면 이 실행을 다시 계산하십시오.',
   errors:'입력(열)에 대한 출력(행)의 추정 오차',errors_note:'칸을 고르면 곡선을 보여 줍니다. ▲는 1 % 초과입니다.',above:'1 % 초과',
   curve_step:'{i}의 단위 계단 뒤 {o}',curve_size:'{i} 한 단위에 대한 {o}: 크기',curve_phase:'{i} 한 단위에 대한 {o}: 위상',natural:'고유 진동수',
-  range_note:'곡선은 모델의 범위가 끝나는 곳에서 끝납니다.',unchecked:'감쇠가 없어 추정 오차를 공진에서 확인하지 않았습니다.',curve_zero:'범위 전체에서 응답이 0입니다.',curve_missing:'이 실행에는 곡선이 남아 있지 않습니다. 보려면 다시 계산하십시오.',
+  range_note:'곡선은 모델의 범위가 끝나는 곳에서 끝납니다.',trial_damping:'감쇠가 없어 시험용 감쇠비 2 %로 오차를 추정했습니다.',curve_zero:'범위 전체에서 응답이 0입니다.',curve_missing:'이 실행에는 곡선이 남아 있지 않습니다. 보려면 다시 계산하십시오.',
   shown_input:'보기에 나타낼 입력',shown_output:'곡선의 출력',view_steady:'{i} 1 {u}에 대한 정상 응답입니다. 의도한 곳에 작용하는지 확인하십시오.',
   view_mode:'이 부품은 자유롭게 움직이므로 일정한 힘에 정상 응답이 없습니다. 보기는 1로 맞춘 가장 낮은 탄성 모드입니다.',
   temperature_change:'입력 한 단위당 온도 변화',displacement_magnitude:'입력 한 단위당 변위',mode_shape_magnitude:'가장 낮은 탄성 모드',
@@ -483,7 +483,7 @@ export function reducedCompareRows(a,b){
 export function runHtml(r,{pair,live=null,curve=null}){
  const ins=inputNames(r),outs=outputNames(r),rows=valueRows(r);
  const pick=(which,label,names,at)=>`<label class="m3-field">${esc(label)} <select id="m3-rd-${which}" data-m3-rd-pick="${which}">${names.map((n,k)=>`<option value="${k}" translate="no"${k===at?' selected':''}>${esc(n)}</option>`).join('')}</select></label>`;
- return `<p id="m3-rd-verdict"><strong>${esc(verdictText(r))}</strong></p>`+(r.values.resonances_checked===false?`<p class="m3-notice" id="m3-rd-unchecked" role="note">${esc(W.unchecked)}</p>`:'')+warningRows(r)+downloadsHtml(r,live)+errorTable(r,pair)+
+ return `<p id="m3-rd-verdict"><strong>${esc(verdictText(r))}</strong></p>`+(r.values.trial_damping_ratio!=null?`<p class="m3-notice" id="m3-rd-trial" role="note">${esc(W.trial_damping)}</p>`:'')+warningRows(r)+downloadsHtml(r,live)+errorTable(r,pair)+
   `<div class="m3-rd-picks">${pick('input',W.shown_input,ins,pair.input)}${pick('output',W.shown_output,outs,pair.output)}</div>`+
   `<p class="muted" id="m3-rd-view">${esc(viewNote(r,pair.input))}</p>`+curveHtml(r,curve)+
   (rows.length?`<table class="m3-values" id="m3-values"><tbody>${rows.map(([a,b])=>`<tr><th scope="row">${esc(a)}</th><td>${esc(b)}</td></tr>`).join('')}</tbody></table>`:'');
