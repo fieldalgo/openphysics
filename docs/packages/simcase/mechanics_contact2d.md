@@ -200,6 +200,14 @@ largest pressure stands more than 12 % above the average around its node, becaus
 happens on finer meshes too at a Poisson's ratio near 0.5. Fewer than 2 elements below the surface, to a depth of half the contact width,
 raise it as well, and less than 1 `W-CONTACT-COARSE` ([more](mechanics_contact3d.md#elements-across-the-contact)). Accept it when only the force is used.
 
+**The bodies behind the contact.** The triangles are linear, so a body that bends on few of them, or that is nearly incompressible, is
+too stiff and the contact force too large: 2.4 times for a cantilever pressed at its end with one element through its thickness, up to
+7 times for a thin block with ν near 0.5. The run says so with `W-P1-LOCKING` at `mesh.element_size`, judged from the stress of each
+body at the step with the largest one ([estimate and limits](../galerkin/stress_recovery.md#in-documents)). There is no second-order
+element here: use a smaller `element_size`, at least 8 elements through a wall that bends. In 139 random beams and thin blocks it
+reported all 48 whose force was more than 10 % off and 57 of the 60 more than 5 % off. It also reported 4 of the 60 right within 2 %:
+their bending was 10 to 19 % too stiff, but the cylinder's lowest point lay between two nodes, and the two errors cancelled.
+
 On the Hertz example, large sliding differs from small sliding by 4.1 × 10⁻³ of the displacement (a/R = 0.02); with
 the problem scaled down by 10 and 100 (R → R/σ, the depth × σ) the difference falls to 4.1 × 10⁻⁴ and 4.1 × 10⁻⁵,
 with the same active set.
