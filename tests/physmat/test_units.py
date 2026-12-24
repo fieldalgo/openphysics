@@ -1070,9 +1070,10 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # W-CONTACT-FACING, W-CONTACT-OUTSIDE-FACE and I-CONTACT-NOT-TOUCHED of mechanics.explicit_dynamics3d (a contact
     # face that does not face its surface, the body passing behind it outside the face, a surface never touched): 187,
     # 100 and 30 until then.
-    assert len(codes) == 226
+    # W-AXISYMMETRIC-FLUX of the axisymmetric magnetic kinds: 226 and 136 until then.
+    assert len(codes) == 227
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 58
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 136
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 137
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 32
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
