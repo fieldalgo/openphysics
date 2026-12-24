@@ -865,9 +865,7 @@ are those of the judged runs.
     edge-to-edge overlap of the stated limit below. None of the pair tests warns.
   - Cost: 0.35 % of D17a (786 outputs), 0.45 % of D2 at a*/h = 4 (401 outputs); 7.2 % of D1 at 40 cells, whose 1,301 outputs of a small mesh come every second step.
 - **Refused:**
-  - a tag paired with itself, or two tags of one connected body (self-contact is not supported), or two tags that
-    share a node. Two tags of one body used to pass this check and be refused at the start as a deep overlap of
-    every node; the refusal now says what it is;
+  - two self-contact entries that share a face;
   - unknown or empty tags, a key that is not a tuple of two tags, a value that is not a `SurfacePair3D`, a pair
     declared twice (in either order);
   - mu < 0, text and live inputs;
@@ -1095,6 +1093,63 @@ rigid block on a fixed frictionless edge (planar dynamics, stiff penalty, RK4). 
 - Next: fewer relaxation transits for D4 once the relaxation on its unlike meshes is measured; for D2, the mesh
   named in its note.
 
+### Self-contact
+
+```python
+# a U whose arms close on each other: one tag holding the whole skin, paired with itself
+contact = {("skin", "skin"): ed.SurfacePair3D()}
+```
+
+- **Use.** A tag paired with itself is in contact with itself. Two tags of one connected body, `("arm_a", "arm_b")`,
+  are self-contact on their union (named `"arm_a+arm_b"` in the messages). Tag every face that can touch; one tag
+  over the whole skin is the simplest. Two self-contact entries may not share a face. Friction is as for pairs.
+- **Method** (registration SC, version 3 and its final amendments; the rules marked post hoc came while the cases
+  below crashed, before their criteria were judged):
+  - each node of the tag against the tag's triangles except those that contain it, at half weight (each touching
+    pair of nodes meets both ways, as the two passes of a pair);
+  - only the triangles the node looks toward count: -n_v . n_T >= `FACING` (0.05), with n_v the node's
+    angle-weighted normal. A node on the edge of two coplanar sides does not look toward the other part's side in
+    their plane, and a corner landing on a corner looks toward the other's face (post hoc);
+  - of those, the nearest decides. Behind it, the node pairs only if it lies in a tetrahedron that does not have it
+    as a vertex and shares a vertex with the triangle (inside the body there), or within `FIRST_DEPTH` of the
+    face's reference length behind the face, inside its footprint or beside it by at most `BESIDE` (0.02) of that
+    length; beside it, it is taken against the face's plane (post hoc: the rims of coplanar sides, which the
+    Poisson bulge sets about 1 % of a cell beside each other). Otherwise it is behind a face it is not inside of,
+    as on the far side of a thin wall, and stays unpaired;
+  - the spring is set as the pair forms and kept until it is released: k = kappa omega_0^2 (m/A)_min A_s / 2, with
+    A_s the sum over the node's triangles of (A_i/3) max(0, -n_i . n_T) at the current normals and (m/A)_min the
+    smallest m_a/A_a over the tag, A_a the node's largest projected area. Flat faces pressed face to face get the
+    declared pair's springs; tagging more faces does not soften the contact;
+  - a node that was in front of a face it looks toward at the step before and pairs deeper than `FIRST_DEPTH` of
+    its reference length passed in one step: the run stops (`ExplicitDynamicsError`, "first found ... inside another
+    part of its body"). A node that comes inside sideways, from beside the body, pairs at its depth (post hoc). A
+    formed pair deeper than `STOP_DEPTH` stops the run, as for pairs;
+  - the crossing check leaves out the faces at an edge's own ends; `contact_impulse` stays the net over the mesh,
+    zero for self-contact as for pairs: there is no per-body impulse.
+- **Validation** (`tests/galerkin/test_explicit_dynamics3d_self_contact.py`; SC3(b), SC6 and SC9 run with
+  `OPENPHYSICS_EXPLICIT_SELF_CONTACT_LARGE=1`):
+
+| | case | criterion | result |
+|---|---|---|---|
+| SC1 | U 30 × 5 × 30 mm, 2.5 mm cells, mirrored about its middle, arms closing at 3 m/s each, E 1 MPa; against its half model on a rigid plane at kappa 2 | the left half's momentum change within 3 %; its 5–95 % window within 5 %; the arm's final velocity within 3 % of 3 m/s; momentum to 1e-12 | −5.131e-3 against −5.139e-3 N s (0.16 %); 2.646 ms both; −1.8155 against −1.8140 m/s; 7.7e-16 |
+| SC2 | the D3 cubes as one tag against the declared pair, mu = 0 and 0.3 | each cube's impulse within 1 %; centre velocities within 1 % of 1 m/s; displacements within 2 %; momentum; energy 1e-2; largest frequency within 1 %; the tag in the other order within 1e-6; the springs' sum at the largest force within 1 % | 2.7e-6 / 1.7e-5; 4.0e-6 / 2.9e-5 m/s; 0.04 / 0.07 %; 4e-16, angular 3.1e-16 / 6.71e-5 under its bound 6.87e-5; 1.0e-3; 0.0 %; 0; 0.10 %. Post hoc: `BESIDE` was 0.25 first, which paired nodes of the larger face beside the smaller and missed (c), (f), (h); 0.02 was set from the U's bulge |
+| SC3 | a cantilever 20 × 2 × 2 cells thrown at its tip (and graded 1 to 5 mm), a plate one element thick bent, an L at rest; a 1 mm skin pressed 1.35 mm into a 5 mm face, dished and domed | no pair, motion as without contact to 1e-12; no force; every pressed node paired with the face below | no pair and no difference in all; L: no force over 460 steps; 100 % of the fine nodes paired at 1.35 mm, both shapes |
+| SC4 | a tube (r 10 mm, wall 1 mm, 3,072 tetrahedra, E 1e5 Pa) thrown flat at 3 m/s per half, kappa 4, safety_factor 0.5 | the inner walls above 1.5 times a slab pair's gap; no crossing warning; energy 1e-2; the control beyond 5 times the bound; one step's approach at most 0.5 `FIRST_DEPTH` of the reference length | −105 µm against −138 µm; none; 7.5e-3; −2.58 mm (18.7 times); **registered, not met**: 75 µm against 62 µm (the case is not changed) |
+| SC5 | U arms overlapping at the start by 0.2, 0.6, 1.5 cells; arms at kappa 0.01; arms one step apart at 0.5 and 2 times the speed of a step of `FIRST_DEPTH` | refused with the depth; stopped; pairs form at the slow speed, the fast run stops at its first step | refused (0.49, 1.47, 1.34 mm); stopped at 1.37 mm; 24 slots at 5.2 m/s, stopped at 1.06 mm at 20.9 m/s |
+| SC6 | the cost | SC2's tag at most 2 times its pair per step; the cantilever at most 2 times no contact; 1e5 tetrahedra reported | **registered, not met**: 2.1 to 2.5 over repeated medians of three (a first measurement gave 1.55 with the pair timed cold); **registered, not met**: 3.83 (the reviewer expected it); 234 against 163 ms/step on 100,800 tetrahedra (1.44) |
+| SC7 | runs without self-contact | bit for bit | the digests of an elastic, a rigid-contact, a pair and a plastic run are unchanged |
+| SC8 | the V2 crossing beams as one tag; as one body, joined by a post | warns | warns (6 edges at 3 ms); **registered, not met, not built**: the beams' far ends are 50 mm apart in x and in y, which a straight post cannot join |
+| SC9 | a flat strip 100 × 10 × 2 mm (40 × 4 × 2 cells, E 1e5 Pa) folded by turning its halves (3 m/s at the ends, chosen on the control and the slab reference) | above 1.5 times a slab pair's gap; energy 1e-2; the control beyond 5 times the bound | −0.26 mm against −0.52 mm; 2.6e-4; −24 mm (46 times) |
+
+- **Faults injected.** Each named test fails under its fault: the element test removed (SC3(c)); springs at full
+  weight (SC2); the force on the slave node only (SC1, SC2); the crossing exclusion widened to every face (SC8);
+  the nearest taken before the facing test (SC3(e)); the area over the whole skin (SC2). **Not caught**: no
+  one-ring exclusion, since a node does not look toward its own triangles and the facing test leaves them out too.
+- **Limits.** No edge-to-edge self-contact (named by the crossing warning). A node does not pair with a triangle
+  that contains it, nor with one it does not look toward (-n_v . n_T below 0.05): the flanks of a fold sharper than
+  a cell at a vertex, or of a notch that meets at its root, are not seen. The facing and beside tolerances are
+  fixed numbers, set on the cases above.
+
 ## Bulk viscosity
 
 `solve_explicit_dynamics_3d(..., artificial_viscosity=ArtificialViscosity())` adds a bulk (artificial) viscosity for
@@ -1230,8 +1285,8 @@ Post hoc, after the first review:
   `equivalent_plastic_strain[0]` and the books start from the returned elastic energy. The plastic work of that
   return is done before `time[0]` and is not booked.
 - **Contact** is node-to-surface penalty contact with prescribed rigid planes and spheres, and two-pass
-  node-to-face penalty contact between declared pairs of face tags (deformable bodies, above). There is no
-  self-contact, no edge-to-edge contact (two crossing edges with no node inside a face pass each other without
+  node-to-face penalty contact between declared pairs of face tags (deformable bodies, above). Self-contact
+  (below) leaves out what its node's own faces do not look toward. There is no edge-to-edge contact (two crossing edges with no node inside a face pass each other without
   force; a deep crossing is named, below), no mortar formulation, no triangulated or rotating rigid surfaces, no free rigid impactor and no
   adhesion. Between unlike meshes the interface traction is not exact (up to 6.4 % in the patch test, above).
   Only the declared tags are searched: a body that slides in sideways past the rim of the other tag is never
