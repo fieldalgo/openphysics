@@ -250,6 +250,14 @@ def test_an_elastic_cell_is_judged_by_its_conductivity_and_expansion_too():
     assert max(np.diag(result.conductivity.thermal_conductivity)/exact) > 1.02
 
 
+def test_two_errors_that_cancel_are_told():
+    """A stiff sphere on few elements: linear cells make it too stiff by about as much as its flat faces make it too soft. Second-order
+    elements on a finer mesh, with the volume of the sphere kept, put the moduli 7 to 17 % lower."""
+    _, [said] = solve(cell(4, {"type": "sphere", "cx": 5, "cy": 5, "cz": 5, "r": 2.61}, (23.5, .3), (1, .3), kind="mechanics.homogenization3d",
+                           form="mirrored_octant"))
+    assert "two errors of the effective stiffness" in said.message and "nearly cancel" in said.message
+
+
 @pytest.mark.parametrize("size, warned", [(2.5, True), (1.5, False)])
 def test_the_expansion_misses_what_flat_faces_cut_off_a_sphere(size, warned):
     """Two materials of one stiffness: the effective expansion is exactly their mean over the volume."""
