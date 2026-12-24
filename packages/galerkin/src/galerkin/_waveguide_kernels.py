@@ -763,7 +763,7 @@ def _static_projector(B, free, n_e, k0, M):
     node_ids = free[nodes] - n_e
     nodal = B[nodes][:, nodes].tocsc()
     try:
-        N = spla.splu(nodal)
+        N = core_solve.pencil_factor(nodal)
     except RuntimeError:
         delta = 0.0
     else:
@@ -834,7 +834,7 @@ def _solve_modes_numpy(mesh: Mesh, eps_r, k0: float, n_target: float | complex,
     # Shift-invert as a standard problem: nu = 1 / (lam - sigma), lam = -beta^2
     sigma = -(k0 * n_target) ** 2
     shifted = (A - sigma * B).tocsc()
-    lu = spla.splu(shifted)
+    lu = core_solve.pencil_factor(shifted)
     dtype = core_solve.factor_dtype(shifted.dtype)
     project = _static_projector(B, free, n_e, k0, M)
     if project is None:     # no free node, or k0^2 near a TM cutoff: today's search
