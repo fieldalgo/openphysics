@@ -81,7 +81,8 @@ def test_gp1_documents_with_the_answer_written_by_hand(seed):
     found = [(axis, low, high, (b - a) * 1e-9, length * 1e-9) for axis, low, high, a, b, length, *_ in strips(d)]
     assert [f[:3] for f in found] == [w[:3] for w in wanted]
     assert np.allclose([f[3:] for f in found], [w[3:] for w in wanted], rtol=1e-9, atol=1e-9)
-    assert len(told(d)) == (sum(6 * w[4] / w[3] + 40 for w in wanted) >= 1000)
+    assert len(told(d)) == (sum((12 if w[2].startswith("two") and d["geometry"]["components"]["c"]["features"][1]["material"] else 7) * w[4] / w[3] + 60
+                                 for w in wanted) >= 1000)
 
 
 def test_gp1_an_axisymmetric_component_and_several_strips():
@@ -89,8 +90,7 @@ def test_gp1_an_axisymmetric_component_and_several_strips():
     d = document(boxes, dimension="axisymmetric")
     found = strips(d)
     assert {f[1:3] for f in found} == {("low.right", "domain.right"), ("low.top", "high.bottom"), ("high.right", "domain.right")}
-    length = [f[5] / (f[4] - f[3]) for f in found]
-    assert length == sorted(length, reverse=True) and found[0][1] == "low.top"
+    assert [f[8] for f in found] == sorted((f[8] for f in found), reverse=True) and found[0][1] == "low.top"
     assert "(2 more such strips)" in told(d)[0].message
 
 
@@ -111,14 +111,27 @@ def test_gp2_the_shipped_examples_and_meant_widths_are_quiet():
 
 
 def test_short_strips_count_together():
-    boxes = lambda width: [rect(f"b{i}", 50, 2 + 4.5 * i, width, 0.57) for i in range(20)]                # noqa: E731
-    assert not told(document(boxes(Decimal("49.97"))[:3]))
-    d, meet = document(boxes(Decimal("49.97"))), document(boxes(50))
+    """Chips 0.15 mm wide 0.01 mm under a lid, 15 times as long as wide each: the review's document, with 10 chips."""
+    chips = lambda h: [rect("lid", 0, 50, 100, 50)] + [rect(f"b{i}", round(3.2 * i + 1, 3), 30, 0.15, h) for i in range(10)]   # noqa: E731
+    assert not told(document(chips(19.99)[:3]))
+    d, meet = document(chips(19.99)), document(chips(20))
     (said,) = told(d)
-    assert "(19 more such strips)" in said.message and not told(meet)
+    assert "(9 more such strips)" in said.message and not told(meet)
     count = float(said.message.split("about ")[1].split(" triangles")[0].replace(",", ""))
     made, plain = (triangles(q) for q in (d, meet))
     assert 0.5 * (made - plain) <= count <= 2 * (made - plain)
+
+
+@pytest.mark.parametrize("a, b", [("wall", "wall"), ("wall", None), (None, None)])
+def test_the_number_of_triangles_between_two_shapes(a, b):
+    boxes = lambda g: [rect("a", 30, 30, 40, 20, a), rect("b", 30, 50 + g, 40, 20 - g, b)]              # noqa: E731
+    made, plain = triangles(document(boxes(0.02))), triangles(document(boxes(0)))
+    assert 0.5 * (made - plain) <= thin_gaps.triangles(strips(document(boxes(0.02)))) <= 2 * (made - plain)
+
+
+def test_a_cheap_strip_does_not_stop_strict():
+    """The review's document: about 600 triangles more, well under a second."""
+    assert not told(document([rect("a", 50, 50, 1, 0.5), rect("b", 50, 50.52, 1, 0.5)]))
 
 
 def test_reading_evaluates_the_geometry_once(monkeypatch):
