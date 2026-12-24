@@ -253,23 +253,6 @@ def spanning_refusal(doc, study):
     return None
 
 
-#: coupled heat and structure on a study's listed bodies (cad_document_v16.md section 18.4) is solved; until it is
-#: switched on, such a study is refused with CAD_STUDY_BODIES coupled
-COUPLED_LISTED = False
-
-
-def coupled_refusal(doc, study, heat):
-    """CAD_STUDY_BODIES ``coupled`` before meshing (section 18.4): coupled thermo-elasticity, or a structure inside
-    a coupled Joule loop (a Joule heat study with an electrical conductivity given as a table)."""
-    if COUPLED_LISTED:
-        return None
-    loop = heat is not None and heat.get("kind") == "joule" and any(
-        study_runs.is_table(m.get("electrical_conductivity")) for m in doc.get("materials", []))
-    if thermoelastic(study, heat) or (study["kind"] == "thermo_structural" and loop):
-        return bodies_coupled(study)
-    return None
-
-
 def used_conditions(doc, study):
     """``(doc, unused)``: the document without the structural conditions whose faces all lie on left-out bodies
     (section 18.4: they take no part in the study and are not refused), and their ids in the document's order."""
@@ -429,9 +412,8 @@ def check(doc, study, h_mm=None, curve_tolerance_mm=None, several_meshes=False):
     unused = []
     if study.get("bodies") is not None:
         # cad_document_v16.md section 18.4, before meshing: a structural condition across listed and left-out
-        # bodies, then a heat coupled back to the structure; a structural condition wholly on left-out bodies
-        # takes no part in the study
-        refusal = spanning_refusal(model, study) or coupled_refusal(model, study, heat)
+        # bodies; a structural condition wholly on left-out bodies takes no part in the study
+        refusal = spanning_refusal(model, study)
         if refusal:
             return dict(refusal=refusal)
         model, unused = used_conditions(model, study)
@@ -705,14 +687,6 @@ def listed_record(result, mesh, inputs):
         else:
             result["values"] = dict(result["values"], structure=dict(result["values"]["structure"], **unused))
     return result
-
-
-def bodies_coupled(study):
-    """CAD_STUDY_BODIES ``coupled`` (cad_document_v16.md section 18.4): a study that lists its bodies and whose heat
-    reads the structure back (coupled thermo-elasticity, or a structure inside a coupled Joule loop)."""
-    return dict(ok=False, code="CAD_STUDY_BODIES", refused=f"Study {study['id']} lists the bodies of its elastic "
-                "solve, and its heat is coupled to the structure; the heat would read a mechanical term only on the "
-                "listed bodies. Remove the list, or the coupling.", params=dict(reason="coupled"))
 
 
 def _elastic_refusal(exc):
