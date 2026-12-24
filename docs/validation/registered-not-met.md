@@ -3964,10 +3964,10 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "ESM-3 fails on flat electrodes because the field's singularity at their edge is not smooth from element to element, which the estimate assumes."
   - **Next action:** not documented
   - **Impact:** 3D electrostatics documents (`em.electrostatics3d`): not established: "where the error is over 1 %, the estimate is 0.5 to 2 times it in at least 85 % of the quantities"
-- **Item** ([Validation (2026-12-16)](../packages/simcase/em_electrostatics3d.md#validation-2026-12-16)): Check: ESM-4: the check takes at most as long again as the solve; Conductors with a volume, and slabs: median 1.6 times, at most 1.9: **registered, not met**; Flat electrodes: median 1.2 times, at most 1.7: **registered, not met**
-  - **Cause:** "ESM-4 fails because each conductor needs a solve of its own and these meshes are small, so that the factor costs little."
+- **Item** ([Validation (2026-12-16)](../packages/simcase/em_electrostatics3d.md#validation-2026-12-16)): Check: ESM-5: after an iteration the check takes at most 0.5 times the solve; Result: 0.09 to 0.24 with a matrix; without one 0.36 to 0.46 for two and three electrodes, but 0.47, 0.51 and 0.53 for seven: **registered, not met**
+  - **Cause:** "ESM-5 fails because the passes over the elements take time beside the iterations, which alone are counted."
   - **Next action:** not documented
-  - **Impact:** 3D electrostatics documents (`em.electrostatics3d`): not established: "the check takes at most as long again as the solve"
+  - **Impact:** 3D electrostatics documents (`em.electrostatics3d`): not established: "after an iteration the check takes at most 0.5 times the solve"
 
 ### [em_induction_heating_axisymmetric.md](../packages/simcase/em_induction_heating_axisymmetric.md)
 

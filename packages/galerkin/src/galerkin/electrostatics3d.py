@@ -19,7 +19,6 @@ import warnings
 from collections.abc import Mapping
 from dataclasses import dataclass
 from types import MappingProxyType
-from weakref import WeakKeyDictionary
 
 import numpy as np
 import scipy.sparse as sp
@@ -29,6 +28,7 @@ from scipy.sparse.csgraph import connected_components
 from . import _electrostatics3d_iterate as _iterate
 from . import _electrostatics3d_p2 as _p2
 from . import _electrostatics_common as common
+from . import _electrostatics3d_shared as _shared
 from ._conventions import to_kernel, to_public
 from ._elimination import Elimination
 from ._potential_differences import edge_differences as _edge_differences, flux as _flux
@@ -159,11 +159,6 @@ def _stiffness(mesh, gradients, volumes, eps_r):
     return K
 
 
-#: What each ElectrostaticFactor3D holds (mesh, its nodes and tetrahedra, permittivity, geometry, stiffness, factors).
-#: Kept here and not on the object: a caller who changed it would get wrong numbers without an error.
-_HELD = WeakKeyDictionary()
-
-
 class ElectrostaticFactor3D:
     """The stiffness and SuperLU factors that several solves on one mesh and permittivity share.
 
@@ -171,28 +166,28 @@ class ElectrostaticFactor3D:
     ``capacitance_matrix_3d``. The first call assembles and factors; a later call whose conductors, ground and
     reference nodes together hold the same nodes solves with that factor, and one that holds other nodes adds
     its own. The results are those of separate calls, bit for bit. A call with another mesh object, with this
-    mesh after its nodes or tetrahedra changed, or with another permittivity raises ValueError. The factors
-    stay in memory as long as this object does, and cannot be reached or changed through it. Calls with
+    mesh after its nodes or tetrahedra changed, or with another permittivity raises ValueError. The factors,
+    and the potentials of a matrix's columns, stay in memory as long as this object does, and cannot be reached or changed through it. Calls with
     ``solver="amg-pcg"`` share their AMG hierarchies through it in the same way.
     """
 
     def __init__(self):
-        _HELD[self] = {}
+        _shared.HELD[self] = {}
 
     @property
     def factorizations(self) -> int:
         """The number of factors held."""
-        return sum(len(entry[3]) for entry in _HELD[self].get("factors", {}).values())
+        return sum(len(entry[3]) for entry in _shared.HELD[self].get("factors", {}).values())
 
     @property
     def hierarchies(self) -> int:
         """The number of AMG hierarchies held (``solver="amg-pcg"``)."""
-        return sum(kept is not None for kept in _HELD[self].get("hierarchies", {}).values())
+        return sum(kept is not None for kept in _shared.HELD[self].get("hierarchies", {}).values())
 
     @property
     def direct_fallbacks(self) -> int:
         """The number of sets of held nodes whose iteration was given up for a factorization."""
-        return len(_HELD[self].get("given up", {}))
+        return len(_shared.HELD[self].get("given up", {}))
 
 
 def _claim(storage, mesh, eps_r):
@@ -223,7 +218,7 @@ def _shared_for(shared_factor, mesh, relative_permittivity):
     if not isinstance(mesh, Mesh3D):
         raise TypeError("the 3D electrostatic solve takes a galerkin.Mesh3D (use from_mesher)")
     eps_r = _permittivity(mesh, relative_permittivity)
-    return _claim(_HELD[shared_factor], mesh, eps_r), eps_r
+    return _claim(_shared.HELD[shared_factor], mesh, eps_r), eps_r
 
 
 def _refuse_text(*values):
@@ -459,6 +454,10 @@ def capacitance_matrix_3d(mesh: Mesh3D, *, relative_permittivity, conductors, gr
         spec = {name: (nodes, 1.0 if name == excited else 0.0) for name, nodes in conductors.items()}
         results.append(_solve(mesh, eps_r=eps_r, conductors=spec, ground=ground, density=density,
                               reference_potential=None, shared=shared, solver=solver, direct_fallback=direct_fallback))
+    if shared_factor is not None:
+        fixed = _shared.held_nodes({**conductors, "ground": ground})
+        shared.setdefault("alone", {}).update({(fixed.tobytes(), _shared.held_nodes({name: conductors[name]}).tobytes()): readonly_copy(r["potential"])
+                                               for name, r in zip(names, results)})
     # The energy route integrates E_i . D_j over the tetrahedra: it reads neither the stiffness nor the reactions.
     volumes = shared["geometry"][1]
     energy = np.array([[volumes @ np.einsum("tj,tj->t", a["electric"], b["displacement"]) for b in results]
