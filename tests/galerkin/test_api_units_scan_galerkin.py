@@ -2222,6 +2222,26 @@ def _richards_soil(which, method=None):
     return case
 
 
+def _richards_3d():
+    from galerkin.mesh3d import box_mesh
+    from galerkin.richards3d import solve_richards_3d
+    vg, kw, _, _ = _richards_soils()
+    return solve_richards_3d, dict(mesh=box_mesh(1.0, 1.0, 1.0, 1, 1, 2), soil=vg(**kw), gravity_direction=(0.0, 0.0, -1.0),
+                                   time=[0.0, 1.0], initial_pressure_head=-1.0, prescribed_pressure_head={"z0": -1.0},
+                                   inward_volumetric_flux={"z1": 1e-7}, specific_storage=1e-4, head_tolerance=1e-8,
+                                   residual_tolerance=1e-10, iteration_limit=100)
+
+
+def _steady_richards_3d():
+    from galerkin.mesh3d import box_mesh
+    from galerkin.richards3d import solve_steady_richards_3d
+    vg, kw, _, _ = _richards_soils()
+    return solve_steady_richards_3d, dict(mesh=box_mesh(1.0, 1.0, 1.0, 1, 1, 2), soil=vg(**kw),
+                                          gravity_direction=(0.0, 0.0, -1.0), prescribed_pressure_head={"z0": -1.0},
+                                          inward_volumetric_flux={"z1": 1e-7}, initial_pressure_head=-1.0,
+                                          head_tolerance=1e-8, residual_tolerance=1e-10, iteration_limit=100)
+
+
 def _transient_darcy():
     from galerkin.porous_flow import solve_transient_darcy
     solve, arguments = _darcy()
@@ -3609,6 +3629,9 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 "galerkin.richards:ExponentialGardner.water_content": _richards_soil("gardner", "water_content"),
                 "galerkin.richards:ExponentialGardner.conductivity": _richards_soil("gardner", "conductivity"),
                 "galerkin.richards:ExponentialGardner.capacity": _richards_soil("gardner", "capacity"),
+                # 3D Richards equation (2026-12-24)
+                "galerkin.richards3d:solve_richards_3d": _richards_3d,
+                "galerkin.richards3d:solve_steady_richards_3d": _steady_richards_3d,
                 "galerkin.poroelasticity:solve_poroelasticity": _poroelasticity,
 
 

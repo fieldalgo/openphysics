@@ -63,6 +63,7 @@
 | 2D 정상 공액 열전달, 깊이 1 m당: P1·P2 삼각형 위에서 고체와 유체 영역을 함께 지나는 열의 대류–확산, 주어진 속도(유체 부분 메시의 Navier–Stokes·Stokes 결과, 배열 또는 호출 가능 객체), SUPG 또는 순수 Galerkin 형식, 엔탈피 유량과 열률 항등식 | `galerkin.conjugate_heat.solve_conjugate_heat` | [계약과 검증](conjugate_heat.md) | — |
 | 2D 다공성 매질의 다르시 유동, 깊이 1 m당: P1·P2 삼각형 위의 정상·과도(BE, BDF2) 간극수압, 영역별 비등방 투수율, 중력, 태그별 유량과 유체 수지 | `galerkin.porous_flow.solve_darcy`, `solve_transient_darcy` | [계약과 검증](porous_flow.md) | — |
 | 2D 변포화 유동(Richards 방정식), 깊이 1 m당: P1 삼각형 위의 과도(후진 오일러, 혼합형)·정상 압력 수두, 영역별 van Genuchten–Mualem·Gardner 토양, 지정 수두, 유속, 자유 배수, 침출면, 질량 수지 | `galerkin.richards.solve_richards`, `solve_steady_richards` | [계약과 검증](richards.md) | — |
+| 3D 변포화 유동(Richards 방정식), 총량: P1 사면체 위의 과도·정상 압력 수두, 2D 엔진의 토양·경계 조건·규칙; 대기 경계와 수위는 아직 없음 | `galerkin.richards3d.solve_richards_3d`, `solve_steady_richards_3d` | [계약과 검증](richards3d.md) | — |
 | Reynolds 방정식의 얇은 막: 질량을 보존하는(JFO) 또는 Swift–Stieber 공동 조건의 액체 베어링, 정상과 과도; 미끄럼이 있는 기체 막; 조화 압착막(MEMS 판의 강성과 감쇠); 얇은 막 가정이 깨질 때의 경고 | `galerkin.thin_film.solve_liquid_film`, `solve_transient_liquid_film`, `solve_gas_film`, `solve_squeeze_film` | [계약과 검증](thin_film.md) | — |
 | 선접촉의 탄성유체윤활, 깊이 1 m당: 정한 하중에서 두 탄성 원통 사이의 막, 스파이크가 있는 압력, 출구, 마찰; Barus·Roelands 점성, Dowson–Higginson 밀도; 정상, 등온, 매끄러운 표면 | `galerkin.elastohydrodynamic.solve_line_contact` | [계약과 검증](elastohydrodynamic.md) | — |
 | 열을 함께 푸는 선접촉의 탄성유체윤활, 깊이 1 m당: 전단과 압축이 만드는 기름막과 두 벽의 온도, 점성·막·마찰에 주는 영향; 정상, 뉴턴 유체, 매끄러운 표면 | `galerkin.elastohydrodynamic.solve_thermal_line_contact` | [계약과 검증](thermal_elastohydrodynamic.md) | — |
@@ -570,7 +571,8 @@ Gmsh는 GPL-2.0-or-later의 별도 프로그램입니다. 이 엔진에 배포�
 
 [2D 다르시 유동: 정상과 과도, 비등방, 중력, 검증](porous_flow.md).
 
-[2D 변포화 유동(Richards 방정식): 토양, 침출면, 질량 수지, 검증](richards.md).
+[2D 변포화 유동(Richards 방정식): 토양, 침출면, 질량 수지, 검증](richards.md);
+[3D 변포화 유동(Richards 방정식): 사면체, 총량, 검증](richards3d.md).
 [얇은 막 유동: 공동이 있는 베어링, 미끄럼이 있는 기체 막, 압착막, 검증](thin_film.md).
 [탄성유체윤활: 선접촉, 검증](elastohydrodynamic.md),
 [열을 함께 푸는 선접촉, 검증](thermal_elastohydrodynamic.md),
