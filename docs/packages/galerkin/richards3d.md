@@ -74,7 +74,7 @@ than the node count. No iterative solver is offered.
 
 ## Refusals
 
-The refusals of the 2D engine, adapted to faces, plus:
+The refusals of the 2D engine, adapted to faces (a steady body without a level-setting condition among them), plus:
 
 - a mesh that is not a `Mesh3D` (a 2D `Mesh` is told to use `galerkin.richards`; a `QuadraticMesh3D` is refused as
   P2); a mesh with a node in no tetrahedron, or a tetrahedron of zero volume;
@@ -165,7 +165,8 @@ reported, not gated.
 | NR | the 2D suite and simcase's Richards tests; hashes of every array of TR1 (n = 16), C1, SP2 (α = 5), AE7 | unchanged; identical | `richards.py`'s code unchanged (one namespace, `ENGINE_INTERNALS`, appended); the four hashes identical on the base before and after, at `043989b16d` and again at `b6468d3609` | met |
 
 EX3's balance at rest is the one item not decided: a body that exchanges no water has no balance ratio (the 2D
-page's RED records the same for M1 and M2). The water table itself meets EX3 at 4.4e-16 m.
+page's RED records the same for M1 and M2). The water table itself meets EX3 at 4.4e-16 m. Next action: judge the
+balance only where the rates are above the rounding of `K_s` × area (the review's suggestion; not registered yet).
 
 **TRSj's draw.** Every interior node moves by its own 3-vector, uniform in ±0.2 of the cell size, drawn from
 `numpy.random.default_rng(20261224)` at each n. "The same draw for every node at both n" in amendment 1 is read as

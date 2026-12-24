@@ -896,6 +896,9 @@ def solve_steady_richards_3d(mesh, *, soil, gravity_direction, prescribed_pressu
     if not len(problem.fixed_heads) and not problem.seepage_tags and not problem.drainage:
         raise ValueError("a steady solve needs a prescribed_pressure_head, seepage_face or free_drainage tag: "
                          "without one the head has no level")
+    level_nodes = [problem.fixed_heads] + list(problem.seepage_nodes.values())
+    level_nodes += [np.asarray(item[0]).ravel() for item in problem.drainage.values()]
+    body_count = _r2.refuse_bodies_without_level(problem, np.concatenate(level_nodes), "solve_steady_richards_3d")
     head_tol = _r2.positive(head_tolerance, "head_tolerance", _r2.HEAD_TOLERANCE)
     res_tol = _r2.positive(residual_tolerance, "residual_tolerance", None)
     limit = _r2.count(iteration_limit, "iteration_limit", 1)
@@ -959,7 +962,8 @@ def solve_steady_richards_3d(mesh, *, soil, gravity_direction, prescribed_pressu
                      "converge: give initial_pressure_head, for example -1 m")
         raise RichardsConvergenceError(
             f"solve_steady_richards_3d: no converged solution at continuation step {why.step} of {steps}: {why}{air}"
-            f"{_r2.outward_flux_hint(problem)}{_drainage_saturation_hint(problem, drainage_guess)}{tried}") from why
+            f"{_r2.outward_flux_hint(problem)}{_drainage_saturation_hint(problem, drainage_guess)}{tried}"
+            f"{_r2.bodies_hint(body_count, initial_pressure_head)}") from why
     rates = problem.rates(R, st, given, drain_rates)[0]
     terms = list(rates.values())
     absolute = sum(abs(v) for v in terms)
