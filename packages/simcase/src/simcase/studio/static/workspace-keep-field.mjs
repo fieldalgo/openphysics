@@ -68,6 +68,8 @@ const FOCUSABLE='input,select,textarea,button,a[href],summary';
 const focusables=host=>[...host.querySelectorAll(FOCUSABLE)].filter(e=>!e.disabled&&e.tabIndex>=0&&e.getClientRects().length>0);
 /** The host has the focus in a text field whose text is not applied yet, or that was only just come to. */
 const inUse=host=>{const el=host.ownerDocument?.activeElement;return !!el&&host.contains(el)&&el.matches(TEXT)&&!applied?.contains(el);};
+/** Gives an element the focus after an answer, unless the user went on to a text field meanwhile. */
+export const focusAfterAnswer=el=>{if(!el?.ownerDocument.activeElement?.matches(TEXT))el?.focus();};
 const drawn=new WeakMap();                      // host → [the document, what its panel shows]
 const waiting=new WeakMap();                    // host → the drawing that waits, or null
 
@@ -91,7 +93,7 @@ const APPLIED_WHOLE='form,[data-shell-ply]';
 /** The fields of those: [form, field, its key in the panel]. */
 function formFields(host){
  const seen=new Map(),out=[];
- for(const form of host.querySelectorAll?.(APPLIED_WHOLE)??[])for(const field of form.querySelectorAll('input[name],select[name],textarea[name]')){
+ for(const form of host?.querySelectorAll?.(APPLIED_WHOLE)??[])for(const field of form.querySelectorAll('input[name],select[name],textarea[name]')){
   const name=[...form.attributes].filter(a=>a.name.startsWith('data-')).map(a=>a.name+'='+a.value).join(' ')+' '+field.name,n=seen.get(name)??0;
   seen.set(name,n+1);out.push([form,field,name+' '+n]);}
  return out;
