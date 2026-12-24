@@ -134,8 +134,8 @@ prisms extruded from planar meshes. The 1e-6 checks of T1 use damage_tolerance 1
 | T8 | resolution and size | (a) refuse every longest edge > l/2; (b) warn on a damaged coarse tetrahedron, `resolution` > 0.5; (c) no warning in the runs of T1–T6; (d) the size, history and memory refusals come before the solve | (a) refused (longest edges √3 l); (b) warned, resolution above 0.5; (c) the test files turn the warning into an error; (d) refused with lowered limits before any assembly | met |
 | T9 | direct against AMG-CG: a bar (1,536 tetrahedra) and the T1 prism (before the onset) | energy-norm difference ≤ 1e-8; displacement and damage ≤ 1e-8 outside d > 0.95; staggered iterations ±1 | within the criteria in both (the prism test takes 474 s) | met |
 | T10 | eleven error injections | each caught by a test | all eleven caught by the CI selection: I1 (no bound) 21 failures, I2 (AT1 c_w = 2) 5, I3 (ψ⁻ degraded) 14, I4 (one staggered iteration) 4, I5 (no resolution check) 1, I6 (g = 1 − d) 15, I7 (reaction sign in the work) 2, I8 (no l in the gradient term) 2, I9 (eigenvectors reversed in ε⁺) 3, I10 (tetrahedron integral over 12) 5, I11 (AMG-CG without the backward-error check, rtol 1e-4) 1 | met |
-| T11 | OpenBLAS Haswell and SkylakeX, one thread, and Haswell with `NPY_DISABLE_CPU_FEATURES="AVX512_SPR AVX512_ICL X86_V4"` | the CI selection passes in each | 84 passed in each | met |
-| cost | the default selection of this engine's tests | ≤ 60 s; tests above 30 s marked slow | 34–53 s for 84 tests (one core shared with other jobs); 8 slow tests (T1 spectral and full path, T9 prism, T6 notched block) about 14 min | met |
+| T11 | OpenBLAS Haswell and SkylakeX, one thread, and Haswell with `NPY_DISABLE_CPU_FEATURES="AVX512_SPR AVX512_ICL X86_V4"` | the CI selection passes in each | 85 passed in each | met |
+| cost | the default selection of this engine's tests | ≤ 60 s; tests above 30 s marked slow | 34–64 s for 85 tests (one core shared with other jobs); 8 slow tests (T1 spectral and full path, T9 prism, T6 notched block) about 14 min | met |
 
 Post hoc notes:
 
@@ -212,14 +212,14 @@ the iteration count grows near a crack's onset (hundreds to thousands in one ste
 - A traction cannot follow a crack through the body (the separation check stops the step): prescribe a displacement.
 - The split `"none"` damages in compression as in tension, and a closed crack then carries nothing;
   `"volumetric-deviatoric"` carries only the volumetric part of its contact. `PhaseFieldCrackClosureWarning` (the
-  planar class, once per run) warns with those two splits when at least `CLOSURE_SHARE` = 0.1 of the broken volume
-  (tetrahedra of mean d ≥ 0.9) is compressed across the crack: the smallest principal strain negative, larger in
-  size than the largest, and more than `CLOSURE_STRAIN` = 2 times the intact body's largest principal strain; a
-  step at rounding-level strain (1e-8 of the run's largest) is not judged. A block 1 × 1 × 0.3 mm with an edge
-  crack of 0.3 mm (two broken node layers, l = 0.2 mm, cells of 0.05 mm) pressed 100 nm: top reaction 6.44 N
-  intact, 4.32 N with none (60 % of the broken volume compressed, warned), 4.69 N with volumetric-deviatoric
-  (52.8 %, warned), 6.24 N with spectral (no warning); a block broken through, pulled and unloaded, does not warn.
-  Use `"spectral"` where a crack closes.
+  planar class and rule, once per run) warns with those two splits when the compressive energy they drop in the
+  broken tetrahedra (mean d ≥ 0.9) pressed shut (tr ε < 0), Σ vol max(ψ⁻_spectral − ψ⁻_split, 0) (ψ⁻_split = 0 for
+  "none"), is at least `CLOSURE_LOSS` = 0.01 of the step's strain energy; the spectral split never warns. The rule
+  and its threshold were set post hoc on planar cases. A block 1 × 1 × 0.3 mm with an edge crack of 0.3 mm (two
+  broken node layers, l = 0.2 mm, cells of 0.05 mm) pressed 100 nm: top reaction 6.44 N intact, 4.32 N with none
+  (dropped energy 8.96 of the strain energy, warned), 4.69 N with volumetric-deviatoric (0.544, warned), 6.24 N
+  with spectral (no warning). The same crack pulled open 100 nm (4.43 N) and a block broken through, pulled and
+  unloaded do not warn. Use `"spectral"` where a crack closes.
 - A split does not release all shear across a crack: a block sheared purely across a through crack (6,144
   tetrahedra, two node layers at d = 1) keeps 54 % of its intact shear stiffness with the spectral split, and 2e-5
   with volumetric-deviatoric and none.
