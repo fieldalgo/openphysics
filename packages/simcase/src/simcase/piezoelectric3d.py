@@ -30,6 +30,8 @@ TYPE = "piezoelectric.static3d"
 KIND_NAME = "piezoelectric3d"
 RESULT_FORMAT = "piezoelectric.static3d-result-v1"
 FIELD_LAYOUT = "piezoelectric3d-p1-node-tet-regions-v1"
+#: element_order 2: node arrays over every ten-node dof, ``tetrahedra`` (T, 10), the stress and the fields the volume mean of each
+FIELD_LAYOUT_P2 = "piezoelectric3d-p2-node-tet-regions-v1"
 MATERIAL_KEYS = ("elasticity_tensor", "piezoelectric_stress_coefficient", "relative_permittivity")
 LOAD_KEYS = ("traction", "gauge_pressure")
 _BOUNDARY_KEYS = (("supports", "A support"), ("traction", "A load"), ("gauge_pressure", "Pressure"),
@@ -81,6 +83,7 @@ def _slots():
             "default_reason": "structural default: no floating electrode"},
            {"pattern": f"{p}.floating_electrodes[]", "kind": "string"},
            obj("surface_charge_density"), q("surface_charge_density.*", "surface_charge_density"),
+           {"pattern": f"{p}.element_order", "kind": "enum", "values": list(m3.ELEMENT_ORDERS)},
            obj("traction"), q("traction.*", "traction", ("SL", "TA")),
            obj("gauge_pressure"), q("gauge_pressure.*", "gauge_pressure"),
            q("body_force_density", "body_force_density", ("SL", "TA"), default=None,
@@ -245,9 +248,21 @@ def validate_piezoelectric3d(doc) -> None:
 
 # ----------------------------------------------------------------------------- solver inputs
 
-def solver_inputs(doc, mesh, built, fixed, axes):
+def _spaces(doc, mesh, route, built):
+    """``(the QuadraticMesh3D at element_order 2 or None, fixed, {support: pairs}, {support: components})``, after the size and the
+    rigid motions are checked."""
+    quadratic = m3.quadratic_space(doc, mesh)            # the coupled system is factored
+    fixed, supports, axes = m3.support_inputs(doc, mesh, built)
+    m3.check_rigid_motions(doc, mesh, fixed, route)
+    if quadratic is not None:
+        fixed, supports, axes = m3.support_inputs(doc, mesh, built, quadratic)
+    return quadratic, fixed, supports, axes
+
+
+def solver_inputs(doc, mesh, built, fixed, axes, quadratic=None):
     """``(keyword arguments of solve_piezoelectric_3d, the mesh its tags are on)``: materials per region,
-    supports per node, electrodes as node ids per boundary, traction and surface charge by face tag."""
+    supports per node, electrodes as node ids per boundary, traction and surface charge by face tag. With ``quadratic`` the ids are
+    those of every ten-node dof of the faces."""
     name, p = next(iter(doc.si["physics"].items()))
     path = f"physics.{name}"
     traction, load_mesh = m3._load_inputs(doc, mesh, built, axes)
@@ -259,9 +274,9 @@ def solver_inputs(doc, mesh, built, fixed, axes):
         held.setdefault(int(node), [None, None, None])[c] = 0.0
     electrodes = {}
     for key, value in (p.get("electric_potential") or {}).items():
-        electrodes[key] = (_electrode_nodes(doc, mesh, built, key, f"{path}.electric_potential.{key}"), float(value))
+        electrodes[key] = (_electrode_nodes(doc, mesh, built, key, f"{path}.electric_potential.{key}", quadratic), float(value))
     for i, key in enumerate(p.get("floating_electrodes") or []):
-        electrodes[key] = (_electrode_nodes(doc, mesh, built, key, f"{path}.floating_electrodes[{i}]"), None)
+        electrodes[key] = (_electrode_nodes(doc, mesh, built, key, f"{path}.floating_electrodes[{i}]", quadratic), None)
     body = p.get("body_force_density")
     kwargs = {"elasticity_tensor": {r: t[0] for r, t in tensors.items()},
               "piezoelectric_stress_coefficient": {r: t[1] for r, t in tensors.items()},
@@ -269,7 +284,8 @@ def solver_inputs(doc, mesh, built, fixed, axes):
               "electrodes": electrodes,
               "prescribed_displacement": {n: tuple(v) for n, v in sorted(held.items())},
               "traction": traction or None, "surface_charge_density": charge or None,
-              "body_force_density": None if body is None else [float(v) for v in body], "element_order": 1}
+              "body_force_density": None if body is None else [float(v) for v in body],
+              "element_order": 1 if quadratic is None else 2}
     return kwargs, load_mesh
 
 
@@ -313,11 +329,11 @@ def _charge_inputs(doc, mesh, built, traction, load_mesh, path):
     return traction, charge, m3.with_face_tags(load_mesh, extra)
 
 
-def _electrode_nodes(doc, mesh, built, key, where):
+def _electrode_nodes(doc, mesh, built, key, where, quadratic=None):
     faces = thermal3d_natural.selection_faces(doc, mesh, built, key)
     if not len(faces):
         _refuse("selects no mesh face", where, "E-SELECTION-UNKNOWN")
-    return np.unique(np.asarray(faces, dtype=np.int64))
+    return np.unique(np.asarray(faces, dtype=np.int64) if quadratic is None else m3.lift_faces(quadratic, faces))
 
 
 def _electrode_paths(p, name):
@@ -360,10 +376,8 @@ def check_piezoelectric3d(document, mesh) -> None:
     """Refuse a ``piezoelectric.static3d`` document on a mesh as ``run`` refuses it before the solve. Nothing is
     solved."""
     doc, mesh, route, built = m3._accepted(document, mesh, "check_piezoelectric3d", TYPE)
-    m3.check_size(mesh, m3._modes_bound())
-    fixed, _by_key, axes = m3.support_inputs(doc, mesh, built)
-    m3.check_rigid_motions(doc, mesh, fixed, route)
-    solver_inputs(doc, mesh, built, fixed, axes)
+    quadratic, fixed, _by_key, axes = _spaces(doc, mesh, route, built)
+    solver_inputs(doc, mesh, built, fixed, axes, quadratic)
 
 
 def _solve(doc, mesh, route, built, t_mesh, verbose):
@@ -371,10 +385,8 @@ def _solve(doc, mesh, route, built, t_mesh, verbose):
     name, p = doc.sole_physics()
     doc.diagnostics.extend(t3.mesh_diagnostics(doc, mesh, route, built))
     t0 = time.perf_counter()
-    m3.check_size(mesh, m3._modes_bound())          # the coupled system is factored
-    fixed, supports, axes = m3.support_inputs(doc, mesh, built)
-    m3.check_rigid_motions(doc, mesh, fixed, route)
-    kwargs, load_mesh = solver_inputs(doc, mesh, built, fixed, axes)
+    quadratic, fixed, supports, axes = _spaces(doc, mesh, route, built)
+    kwargs, load_mesh = solver_inputs(doc, mesh, built, fixed, axes, quadratic)
     t_mesh += time.perf_counter() - t0
     t0 = time.perf_counter()
     try:
@@ -395,7 +407,7 @@ def _solve(doc, mesh, route, built, t_mesh, verbose):
                 f"physics.{name}", "E-DOMAIN")
     t_solve = time.perf_counter() - t0
     result = Piezoelectric3DRunResult(doc, mesh, solid, route, supports, {"mesh": t_mesh, "solve": t_solve}, built,
-                                      axes)
+                                      axes, quadratic)
     i = result.maximum_displacement_node
     charges = "; ".join(f"{k} {v:.12g} C at {solid.electrode_potential[k]:.12g} V" for k, v in solid.charge.items())
     printed = [doc.summary(), f"maximum_displacement {result.maximum_displacement:.12g} m at node {i}",
@@ -422,12 +434,20 @@ class Piezoelectric3DRunResult:
     tags), the solution (``galerkin.piezoelectric3d.Piezoelectric3DResult``) and the route."""
 
     result_format = RESULT_FORMAT
-    field_layout = FIELD_LAYOUT
 
-    def __init__(self, doc, mesh, solid, route, supports, timings, built=None, axes=None):
+    def __init__(self, doc, mesh, solid, route, supports, timings, built=None, axes=None, quadratic=None):
         self.doc, self.mesh, self.solid, self.route = doc, mesh, solid, route
-        self.supports, self.timings, self.built, self.axes = supports, timings, built, axes
+        self.supports, self.timings, self.built, self.axes, self.quadratic = supports, timings, built, axes, quadratic
         self.log = []
+
+    @property
+    def field_layout(self):
+        return FIELD_LAYOUT if self.quadratic is None else FIELD_LAYOUT_P2
+
+    @property
+    def node_coordinates(self):
+        """m: the vertices, then at element_order 2 the edge midpoints."""
+        return self.mesh.nodes if self.quadratic is None else self.quadratic.nodes
 
     @property
     def displacement(self):
@@ -461,12 +481,15 @@ class Piezoelectric3DRunResult:
     def reaction_force_by_support(self) -> dict:
         axes = self.axes if self.axes is not None else m3.support_inputs(self.doc, self.mesh, self.built)[2]
         faces = {key: thermal3d_natural.selection_faces(self.doc, self.mesh, self.built, key) for key in axes}
+        if self.quadratic is not None:
+            faces = {key: m3.lift_faces(self.quadratic, value) for key, value in faces.items()}
+            return m3.support_forces_p2(self.quadratic.nodes, faces, axes, self.solid.reaction_force)
         return m3.support_forces(self.mesh.nodes, faces, axes, self.solid.reaction_force)
 
     def arrays(self) -> dict:
         dofs = sorted(pair for pairs in self.supports.values() for pair in pairs)
-        return {"node_coordinates": np.asarray(self.mesh.nodes, dtype=float),
-                "tetrahedra": np.asarray(self.mesh.tets, dtype=np.int64),
+        return {"node_coordinates": np.asarray(self.node_coordinates, dtype=float),
+                "tetrahedra": np.asarray((self.mesh if self.quadratic is None else self.quadratic).tets, dtype=np.int64),
                 "tetrahedron_regions": np.asarray(self.mesh.regions, dtype=np.int64),
                 "displacement": np.asarray(self.solid.displacement, dtype=float),
                 "electric_potential": np.asarray(self.solid.electric_potential, dtype=float),
@@ -504,6 +527,10 @@ class Piezoelectric3DRunResult:
                   "mesh": {"nodes": int(self.mesh.num_nodes), "tetrahedra": int(self.mesh.num_tets),
                            "boundary_tags": sorted(self.mesh.tagged_faces)},
                   "study": {"type": "single"}}
+        if "element_order" in p:
+            result["element_order"] = int(p["element_order"])
+        if self.quadratic is not None:
+            result["mesh"]["quadratic_nodes"] = int(self.quadratic.num_nodes)
         result["supports"] = dict(p["supports"])
         result["electric_potential"] = {k: vo(v, "electric_potential")
                                         for k, v in (p.get("electric_potential") or {}).items()}
@@ -520,7 +547,7 @@ class Piezoelectric3DRunResult:
         i = self.maximum_displacement_node
         result["maximum_displacement"] = vo(self.maximum_displacement, "maximum_displacement")
         result["maximum_displacement_node"] = i
-        result["maximum_displacement_position"] = ta(self.mesh.nodes[i], "position")
+        result["maximum_displacement_position"] = ta(self.node_coordinates[i], "position")
         result["reaction_force_by_support"] = {key: ta(v, "reaction_force")
                                                for key, v in self.reaction_force_by_support().items()}
         result["reaction_force"] = ta(np.asarray(self.solid.reaction_force).sum(axis=0), "reaction_force")
@@ -544,10 +571,11 @@ def summary_piezoelectric3d(doc) -> str:
            f"  physics {name}: static piezoelectricity (full c^E, e, eps^S) on a 3d component",
            f"  component {comp.name}: {len(comp.features)} feature(s), mesh route {route}; element_size "
            f"{_authored(doc, 'mesh.element_size')}",
+           *(["  element_order 2 (ten-node tetrahedra)"] if p.get("element_order") == 2 else []),
            f"  supports {dict(p.get('supports') or {})}",
            f"  electrodes {volts}; floating {list(p.get('floating_electrodes') or [])}; other exterior faces "
            "have zero normal D",
-           f"  result: {RESULT_FORMAT}; layout: {FIELD_LAYOUT}"]
+           f"  result: {RESULT_FORMAT}; layout: {FIELD_LAYOUT_P2 if p.get('element_order') == 2 else FIELD_LAYOUT}"]
     return "\n".join(out)
 
 

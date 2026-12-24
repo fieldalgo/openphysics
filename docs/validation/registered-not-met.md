@@ -4511,6 +4511,13 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** "A serial run that must match a parallel one runs at one thread"
   - **Impact:** Design optimization: not established: "the 3-variable multi-start and the finishing-order check are"
 
+### [piezoelectric_static3d.md](../packages/simcase/piezoelectric_static3d.md)
+
+- **Item** ([Validation](../packages/simcase/piezoelectric_static3d.md#validation)): Row: E2d; Check: a bimorph as wide as it is thick, 20 thicknesses long, within 3 % of the beam formula below; Result: **registered, not met**: 0.90; 0.996 where the formula's even field holds
+  - **Cause:** "the formula takes the field as even through each layer"
+  - **Next action:** not documented
+  - **Impact:** Static piezoelectricity of a supported 3D component (`piezoelectric.static3d`): not established: "within 3 % of the beam formula below"
+
 ### [porous2d.md](../packages/simcase/porous2d.md)
 
 - **Item** ([Wrong answers without a warning (2026-12-24)](../packages/simcase/porous2d.md#wrong-answers-without-a-warning-2026-12-24)): Criterion: at most 5 % of the documents within 1 % warn of long steps; 354 new documents: one and two layers, Darcy flow with gravity, flux and source, Biot columns, two-layer Biot, strip footings: **registered, not met**: 11 of 64. The estimate is too large at the first instant after a sudden change and where a boundary value turns
