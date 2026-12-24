@@ -66,7 +66,7 @@ PHASE_ERROR_LIMIT = 0.05
 HIGHER_MODE_LIMIT = 0.03
 #: the largest error of the scattering parameters with element_order 1 beside sharp conductor edges in the registered
 #: cases, meshed by default at an element size of 1/5 of the guide's width (W-EDGE-ORDER)
-ORDER_1_EDGE_ERROR = 0.05
+ORDER_1_EDGE_ERROR = 0.14
 _CSV_HEADER = ("frequency_hz", "port_out", "port_in", "magnitude", "phase_degrees", "re", "im")
 _PERMEABILITY = ("em.driven3d takes non-magnetic materials (relative_permeability 1): the guide solver has no "
                  "permeability; remove relative_permeability")
