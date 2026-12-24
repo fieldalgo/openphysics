@@ -27,15 +27,13 @@ import time
 
 import numpy as np
 import pytest
-import scipy.sparse as sp
-from scipy.sparse.linalg import splu
 
 from galerkin import QuadraticMesh3D, box_mesh
 from galerkin.elasticity3d import solve_elasticity_3d
 from galerkin.mesh3d import Mesh3D
 from process_memory import limit_address_space, peak_rss_bytes, spawn_call
-from test_elasticity3d_refsol_convergence import (EDGES_LOCAL, LAM, MU, E, NU, errors, exact, geometry, norms_of,
-                                                   shape, tet_rule)
+from test_elasticity3d_refsol_convergence import (EDGES_LOCAL, LAM, MU, E, NU, errors, exact, norms_of,
+                                                   off_the_discrete_solution, stiffness)
 
 FACE = {"K1": ("x1", np.array([1.0, 0.0, 0.0])), "B1": ("z1", np.array([0.0, 0.0, 1.0])),
         "patch1": ("x1", np.array([1.0, 0.0, 0.0]))}
@@ -102,26 +100,8 @@ def build_mixed(order, n, case):
     return quad, nodes, elem, dn, tri, tri_mid
 
 
-def direct_mixed(order, nodes, elem, dn, values, tri, tri_mid, tvec):
-    """The test's own assembly and direct solve: stiffness as in the Dirichlet cases, consistent loads of the constant
-    triangle tractions (P1: |T|/3 to each vertex; P2: 0 to vertices, |T|/3 to each edge midpoint)."""
-    lam, w = tet_rule(5 if order == 2 else 2)
-    _, dphi = shape(order, lam)
-    glam, vol = geometry(nodes, elem)
-    k = elem.shape[1]
-    N = 3 * len(nodes)
-    K = sp.csr_matrix((N, N))
-    for s0 in range(0, len(elem), 8192):
-        el, gl, vo = elem[s0:s0 + 8192], glam[s0:s0 + 8192], vol[s0:s0 + 8192]
-        gphi = np.einsum("qkl,tld->tqkd", dphi, gl)
-        wt = 6 * vo[:, None] * w[None, :]
-        gg = np.einsum("tq,tqad,tqbd->tab", wt, gphi, gphi)
-        ga_gb = np.einsum("tq,tqai,tqbj->taibj", wt, gphi, gphi)
-        Ke = (MU * (np.einsum("tab,ij->taibj", gg, np.eye(3)) + np.swapaxes(ga_gb, 2, 4)) + LAM * ga_gb)
-        Ke = Ke.reshape(len(el), 3 * k, 3 * k)
-        dof = (3 * el[:, :, None] + np.arange(3)[None, None, :]).reshape(len(el), 3 * k)
-        K = K + sp.csr_matrix((Ke.ravel(), (np.repeat(dof, 3 * k, axis=1).ravel(), np.tile(dof, (1, 3 * k)).ravel())),
-                              shape=(N, N))
+def consistent_load(order, nodes, tri, tri_mid, tvec):
+    """The loads of the constant triangle tractions (P1: |T|/3 to each vertex; P2: 0 to vertices, |T|/3 to each edge midpoint)."""
     f = np.zeros((len(nodes), 3))
     P = nodes[tri]
     area = 0.5 * np.linalg.norm(np.cross(P[:, 1] - P[:, 0], P[:, 2] - P[:, 0]), axis=1)
@@ -129,13 +109,7 @@ def direct_mixed(order, nodes, elem, dn, values, tri, tri_mid, tvec):
     ids = tri if order == 1 else tri_mid
     for c in range(3):
         np.add.at(f[:, c], ids.ravel(), np.repeat(share[:, c], 3))
-    fixed = (3 * dn[:, None] + np.arange(3)[None, :]).ravel()
-    free = np.setdiff1d(np.arange(N), fixed)
-    u = np.zeros(N)
-    u[fixed] = values[dn].ravel()
-    rhs = f.ravel()[free] - K[free][:, fixed] @ u[fixed]
-    u[free] = splu(K[free][:, free].tocsc()).solve(rhs)
-    return u.reshape(-1, 3)
+    return f
 
 
 def run_mixed(case, order, n, floor=False, checks=False, scale=1.0):
@@ -159,8 +133,9 @@ def run_mixed(case, order, n, floor=False, checks=False, scale=1.0):
         t8 = traction_averages(case, nodes, tri, n_rule=8)
         out["load_change"] = float(np.max(np.abs(t8 * scale - tvec)) / np.max(np.abs(tvec)))
     if floor:
-        ud = direct_mixed(order, nodes, elem, dn, ue, tri, tri_mid, tvec)
-        out["floor_l2"], out["floor_h1"] = norms_of(order, nodes, elem, uh - ud)
+        load = consistent_load(order, nodes, tri, tri_mid, tvec)
+        difference = off_the_discrete_solution(stiffness(order, nodes, elem), load, dn, uh)
+        out["floor_l2"], out["floor_h1"] = norms_of(order, nodes, elem, difference)
     out["peak_rss_mb"] = peak_rss_bytes() / 2 ** 20
     out["wall_s"] = time.perf_counter() - t0
     return out
