@@ -83,7 +83,7 @@ That the largest K leaves out an end at a free surface is a line of the log only
 
 A linear solution lets the crack's faces pass through each other. The run warns with `W-CRACK-FACES-OVERLAP` at `physics.<n>.crack` when
 
-- K_I is below −1 % of the front's largest |K| at a vertex of the front, or
+- K_I is below −2 % of the front's largest |K| at a vertex of the front, or
 - the front is open, but two facing vertices behind it overlap by more than 2 % of the largest relative displacement of the faces. This happens near
   the mouth of a crack across the width when bending closes a crack that a pull opens.
 
@@ -107,7 +107,7 @@ Registered on 2026-12-23, before the implementation. Tests: `tests/simcase/test_
 | C9 | the equation answers just inside its range and not just outside | all | all |
 | C10 | ends marked as free surface and as symmetry plane | all | all |
 
-**Mixed loads and overlap** (2026-12-24, criteria registered first). Under a pull, shears and side tractions together, each of K_I, K_II and K_III was within 1.3 % of the front's largest |K| of a run with elements 1.6 times smaller, in 28 random cracks across the width and 9 surface cracks (ν up to 0.499; the ends of a front and the vertices next to them left out). The overlap was judged on 24,000 sums of five unit loads on 8 cracks across the width, against elements 1.5 times smaller: 3 of 10,948 overlaps pass without the warning (at most 2 % were allowed), and 9 of 13,052 open cracks are warned (at most 2 %). Of the 609 that overlap behind the front only, all are told; the check of K_I alone told 1.
+**Mixed loads and overlap** (2026-12-24, criteria registered first). Under a pull, shears and side tractions together, each of K_I, K_II and K_III was within 1.3 % of the front's largest |K| of a run with elements 1.6 times smaller, in 28 random cracks across the width and 9 surface cracks (ν up to 0.499; the ends of a front and the vertices next to them left out). The overlap was judged on 24,000 sums of five unit loads on 8 cracks across the width, against elements 1.5 times smaller: 3 of 10,948 overlaps pass without the warning (at most 2 % were allowed), and 9 of 13,052 open cracks are warned (at most 2 %). Of the 609 that overlap behind the front only, all are told; the check of K_I alone told 1. These counts are with the first limit of K_I, −1 %. It was raised to −2 % the same day, after a review had found cracks in pure shear warned because the mesh alone gave K_I = −1.1 %. With −2 %, on new cracks: in 9 ellipses in pure shear (ν 0 to 0.49) none is warned, with −1 % 2 were; squeezed until K_I should be below −2 %, all are told. On 60,000 sums of unit loads on 20 surface cracks, 12 of 28,907 overlaps are silent and 16 of 31,093 others warned.
 
 **Flat ellipses in shear** (2026-12-24, criterion registered first: 2 %). In 24 random ellipses inside the box, axes 0.45 to 1, pulled and sheared along either axis, with 0.7 to 1 of the largest `element_size` that the run takes, every K was within 1.2 % of the front's largest |K| of a run with elements 1.6 times smaller. With the default tubes kept as before, 7 of the 24 are 9 to 176 % off. In 8 circular cracks under a random uniform stress, in boxes of 3 to 4 radii, K was within 2.4 % of the closed form of an infinite body.
 

@@ -67,7 +67,7 @@ __all__ = ["CrackFrontResult", "CrackClosureWarning", "CrackCurvatureWarning", "
 
 _PLANAR = 1e-6          # crack faces and end faces: distance from their plane / element size at the front
 _CONSISTENT = 1e-9      # stress against E, nu times strain, relative to the largest stress
-_OVERLAP = 1e-2         # K_I below -_OVERLAP max|K| on the front is marked as overlapping faces
+_OVERLAP = 2e-2         # K_I below -_OVERLAP max|K| on the front is marked as overlapping faces
 _CENTRE = 0.1           # least distance of an integration point from the front's centre of curvature / radius of curvature
 _LAYERS = 1.0           # r_in must reach this many times the size of the elements at the front
 _CURVED = 1.0           # factor of the curvature terms; tests inject 0
@@ -104,7 +104,7 @@ class CrackFrontResult(ResultSurface):
 
     ``j_integral`` and the three stress intensity factors are averages along the front, a straight line fitted to the
     vertex values within ``front_averaging_length`` of each vertex. ``energy_release_rate``,
-    (K_I^2 + K_II^2) (1 - nu^2) / E + K_III^2 (1 + nu) / E, and ``faces_overlap`` (R, P), K_I < 0 beyond 1 % of the
+    (K_I^2 + K_II^2) (1 - nu^2) / E + K_III^2 (1 + nu) / E, and ``faces_overlap`` (R, P), K_I < 0 beyond 2 % of the
     front's largest |K|, are taken from the averages. The fields that begin with ``vertex_`` hold the values of single
     vertices, which scatter with the shape of the elements around them, and ``front_scatter`` (R,) is the largest
     difference of any vertex K from its average, relative to the largest |K|: a large value asks for a better mesh.
@@ -627,7 +627,7 @@ def crack_front_integrals(result, mesh, *, crack_faces, youngs_modulus, poisson_
     radius of curvature is refused.
 
     The tube of radius r_out may meet only the crack faces and the flat faces at which the front ends, and r_in must
-    lie outside the first layer of elements at the front. ``CrackClosureWarning`` is issued when K_I < 0 beyond 1 %
+    lie outside the first layer of elements at the front. ``CrackClosureWarning`` is issued when K_I < 0 beyond 2 %
     of the largest |K|: the values stay, but the crack faces overlap there.
     """
     for name, value in (("youngs_modulus", youngs_modulus), ("poisson_ratio", poisson_ratio),
