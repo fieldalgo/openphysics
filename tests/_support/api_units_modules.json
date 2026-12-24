@@ -90,6 +90,7 @@
       "galerkin.acoustics3d_boundary",
       "galerkin.thermoviscous_acoustics",
       "galerkin.porous_acoustics",
+      "galerkin.layered_acoustics",
       "galerkin.perforated_plates",
       "galerkin.vibroacoustics3d",
       "galerkin.structural_transient3d",

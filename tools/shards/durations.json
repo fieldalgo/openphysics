@@ -1495,6 +1495,8 @@
     "tests/galerkin/test_species_transport_levels.py": 1.0,
     "tests/galerkin/test_perforated_plates.py": 45.0,
     "tests/galerkin/test_porous_acoustics.py": 4.0,
+    "tests/galerkin/test_layered_acoustics.py": 22.0,
+    "tests/galerkin/test_double_wall.py": 2.0,
     "tests/galerkin/test_moving_frame.py": 9.0,
     "tests/galerkin/test_thermoviscous_acoustics.py": 35.0,
     "tests/simcase/test_acoustics_porous_regions.py": 15.0,

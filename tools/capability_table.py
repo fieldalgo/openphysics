@@ -353,6 +353,8 @@ ROWS: tuple[Row, ...] = (
     Row("acoustics", "Perforated and microperforated plates", "타공판과 미세 타공판", ("perforated_plates",), (),
         "2D, axisymmetric, 3D", "frequency", "linear", G + "perforated_plates.md#validation",
         keys_of=("acoustics.pressure3d", "acoustics.thermoviscous2d")),
+    Row("acoustics", "Layered absorbers and walls: angles, diffuse field, finite sample (closed forms)", "층상 흡음재와 벽: 각도, 확산 음장, 유한한 시편(닫힌 식)", ("layered_acoustics",), (),
+        "layers; strip or rectangle", "frequency", "linear", G + "layered_acoustics.md#validation"),
     Row("acoustics", "Vibroacoustics (structure and air)", "진동음향(구조와 공기)", ("vibroacoustics3d",),
         ("mechanics.vibroacoustic3d",), "3D", "frequency", "linear", S + "mechanics_vibroacoustic3d.md#validation"),
     # Piezoelectricity

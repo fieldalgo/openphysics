@@ -852,6 +852,24 @@ def _delany_bazley_miki():
     return DelanyBazleyMiki, dict(airflow_resistivity=1.8e4)
 
 
+def _acoustic_layer():
+    from galerkin.layered_acoustics import AcousticLayer
+    return AcousticLayer, dict(thickness=0.05)
+
+
+def _acoustic_sheet():
+    from galerkin.layered_acoustics import AcousticSheet
+    return AcousticSheet, dict(specific_acoustic_impedance=400.0, surface_mass_density=0.2, coincidence_frequency=2500.0, mechanical_loss_factor=0.01)
+
+
+def _acoustic_stack(method=None, **given):
+    def case():
+        from galerkin.layered_acoustics import AcousticSheet, AcousticStack
+        parts = dict(layers=[AcousticSheet(specific_acoustic_impedance=400.0), _acoustic_layer()[0](thickness=0.05)], mass_density=1.2, speed_of_sound=343.0)
+        return (AcousticStack, parts) if method is None else (getattr(AcousticStack(**parts), method), dict(frequency=500.0, **given))
+    return case
+
+
 def _porous_method(material, method):
     def case():
         target, kwargs = material()
@@ -2878,6 +2896,18 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                     _porous_method(_johnson_champoux_allard, "effective_fluid"),
                 "galerkin.porous_acoustics:DelanyBazleyMiki.effective_fluid": _porous_method(_delany_bazley_miki, "effective_fluid"),
                 "galerkin.porous_acoustics:_Porous.surface_impedance": _porous_method(_delany_bazley_miki, "surface_impedance"),
+                # layered acoustics (2026-12-24)
+                "galerkin.layered_acoustics:AcousticLayer": _acoustic_layer,
+                "galerkin.layered_acoustics:AcousticSheet": _acoustic_sheet,
+                "galerkin.layered_acoustics:AcousticStack": _acoustic_stack(),
+                **{f"galerkin.layered_acoustics:AcousticStack.{name}": _acoustic_stack(name, incidence_angle=0.5)
+                   for name in ("surface_impedance", "sound_absorption_coefficient", "transmission_loss")},
+                **{f"galerkin.layered_acoustics:AcousticStack.{name}": _acoustic_stack(name, incidence_angle_limit=1.3)
+                   for name in ("diffuse_absorption_coefficient", "diffuse_transmission_loss")},
+                "galerkin.layered_acoustics:AcousticStack.finite_sample_absorption":
+                    _acoustic_stack("finite_sample_absorption", width=0.5, length=0.4, incidence_angle=0.5, azimuth_angle=0.2),
+                "galerkin.layered_acoustics:AcousticStack.diffuse_finite_sample_absorption":
+                    _acoustic_stack("diffuse_finite_sample_absorption", width=0.5, length=0.4),
                 # thermoviscous acoustics, planar and axisymmetric (2026-12-23)
                 "galerkin.thermoviscous_acoustics:solve_thermoviscous_acoustics": _thermoviscous_acoustics,
                 "galerkin.thermoviscous_acoustics:solve_boundary_layer_acoustics": _boundary_layer_acoustics,
