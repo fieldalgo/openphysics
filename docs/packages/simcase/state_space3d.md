@@ -126,7 +126,7 @@ interface; the six of each interface count towards the limits of 50 and 200.
 python -m simcase state-space chip --format fmu --name chip_on_plate -o chip.fmu
 ```
 
-This writes the model of a result folder again, as `npz`, `mat` or `fmu`, without reducing the mesh again. The FMU keeps the starts and the warnings; `--name` defaults to
+This writes the model of a result folder again, as `npz`, `mat` or `fmu`, without reducing the mesh again. `--fmi 2.0` writes the FMU for tools that do not read FMI 3.0. The FMU keeps the starts and the warnings; `--name` defaults to
 the name of the document. Without `-o` the file is `state_space.<format>` in the folder. A file that exists is not replaced.
 
 ## Refused before any solve

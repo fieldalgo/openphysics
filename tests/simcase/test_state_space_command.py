@@ -4,6 +4,7 @@
 hold the numbers of the run's own files, and the FMU is the same byte for byte; and its refusals."""
 import copy
 import json
+import zipfile
 
 import numpy as np
 import pytest
@@ -53,6 +54,17 @@ def test_the_name_and_the_place_of_the_file(saved, tmp_path, capsys):
     before = (copy_of / "state_space.fmu").read_bytes()
     assert main(["state-space", str(copy_of), "--format", "fmu"]) == 2
     assert "exists" in capsys.readouterr().err and (copy_of / "state_space.fmu").read_bytes() == before
+
+
+def test_the_version_of_fmi(saved, tmp_path, capsys):
+    for version in ("2.0", "3.0"):
+        path = tmp_path / f"{version[0]}.fmu"
+        assert main(["state-space", str(saved), "--format", "fmu", "--fmi", version, "-o", str(path)]) == 0
+        with zipfile.ZipFile(path) as archive:
+            assert f'fmiVersion="{version}"' in archive.read("modelDescription.xml").decode()
+    assert path.read_bytes() == (saved / "state_space.fmu").read_bytes()
+    assert main(["state-space", str(saved), "--format", "mat", "--fmi", "2.0", "-o", str(tmp_path / "x.mat")]) == 2
+    assert "for an FMU only" in capsys.readouterr().err
 
 
 def test_refusals(saved, tmp_path, capsys):

@@ -36,8 +36,10 @@ text is reproduced in docs/third-party.md of the repository.
 
 The C text that ``galerkin.state_space_export.export_fmu`` writes holds the
 signatures of the functions of the Functional Mock-up Interface, generated from
-fmi3FunctionTypes.h of FMI 3.0.2 (https://fmi-standard.org). No header or schema
-of FMI is distributed with this package. The notice of that file:
+fmi3FunctionTypes.h of FMI 3.0.2 or, for a unit of FMI 2.0, from
+fmi2FunctionTypes.h of FMI 2.0.5 (https://fmi-standard.org). No header or schema
+of FMI is distributed with this package. The notice of these files, whose first
+line is "Copyright (C) 2008-2011 MODELISAR consortium," in the second one:
 
 Copyright (C) 2011 MODELISAR consortium,
               2012-2024 Modelica Association Project "FMI"
