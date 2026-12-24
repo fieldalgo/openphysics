@@ -716,3 +716,18 @@ def test_an_initial_crack_is_held_as_long_as_written():
     short = example()
     entry(short)["initial_cracks"] = [{"from": ["0.2 mm", "0.5 mm"], "to": ["0.205 mm", "0.5 mm"]}]
     assert codes(refused(short, run_it=True)) == [("E-DOMAIN", "physics.crack.initial_cracks[0]")]
+
+
+def test_a_crack_written_as_joined_pieces_is_held_like_one():
+    """Recheck of the crack-length repair: an end that lies on another initial crack is a joint, not an end, and is
+    not moved in. The example's crack written as two collinear pieces joined at 0.15 mm holds the same nodes as one
+    piece."""
+    data = example()
+    mesh = kind.fracture2d_mesh(data)[0]
+    one, _ = kind.crack_hold(Document.from_dict(data), mesh)
+    two = example()
+    entry(two)["initial_cracks"] = [{"from": ["0 mm", "0 mm"], "to": ["0.15 mm", "0 mm"]},
+                                    {"from": ["0.15 mm", "0 mm"], "to": ["0.3 mm", "0 mm"]}]
+    held, report = kind.crack_hold(Document.from_dict(two), mesh)
+    assert held == one
+    assert [r["inner_ends_moved"] for r in report] == [0, 1]
