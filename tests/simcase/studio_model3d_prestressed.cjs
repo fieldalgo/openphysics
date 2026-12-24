@@ -188,12 +188,12 @@ test('SP6, SP17: a frequency of a buckled static state has its mark everywhere, 
  // the count alone, or the warning alone (accepted by the document or not), is enough
  const count=structuredClone(bad);delete count.warnings;assert.ok(P.isUnstable(count));
  const accepted=structuredClone(bad);accepted.values.unstable_static_modes=0;accepted.warnings.find(w=>w.code==='W-PRESTRESS-UNSTABLE').acknowledged='a jig holds it';assert.ok(P.isUnstable(accepted));
- for(const csv of [P.prestressedFrequenciesCsv(bad),P.prestressedShapeCsv(bad,1)])assert.match(csv,/^# WARNING W-P1-LOCKING at mesh\.element_size: [^\n]+\n# WARNING W-PRESTRESS-UNSTABLE at physics\.bar\.prestress_supports: [^\n]+\n/);
+ for(const csv of [P.prestressedFrequenciesCsv(bad),P.prestressedShapeCsv(bad,1)])assert.match(csv,/^# WARNING W-PRESTRESS-UNSTABLE at physics\.bar\.prestress_supports: [^\n]+\n# WARNING W-P1-LOCKING at physics\.bar: [^\n]+\n/);
  assert.match(P.prestressedFrequenciesCsv(good),/^mode,frequency_Hz,relative_residual\n1,/);
 });
 
 test('SP7: a run with something to check is finished, not complete',()=>{
- const twice=record('unstable'),r={...twice,warnings:twice.warnings.slice(1)};assert.equal(twice.warnings.length,2);
+ const twice=record('unstable'),r={...twice,warnings:twice.warnings.slice(0,1)};assert.equal(twice.warnings.length,2);
  assert.match(P.prestressedCompleteText(1,r,'en'),/^Run 2 finished — 1 thing to check\. The lowest of 3/);
  assert.match(P.prestressedCompleteText(1,twice,'en'),/^Run 2 finished — 2 things to check\. /);
  assert.match(P.prestressedCompleteText(0,twice,'ko'),/^해석 1 끝남 — 확인할 것 2개\. /);

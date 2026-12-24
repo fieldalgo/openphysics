@@ -151,7 +151,7 @@ def test_sp6_sp17_the_warnings_are_the_run_s_and_go_with_every_frequency(client,
     fresh = json.loads(client.get(f"/api/model3d/runs/{run_id}/record").text.replace(run_id, stored_id))
     # the unstable bar has one linear element across its 10 mm, which does lock: unloaded, its first frequency is 19.6 kHz,
     # and 12.6 kHz on ten-node elements of 5 mm
-    assert [w["code"] for w in fresh["warnings"]] == ["W-P1-LOCKING"] * (code == "W-PRESTRESS-UNSTABLE") + [code]
+    assert [w["code"] for w in fresh["warnings"]] == [code] + ["W-P1-LOCKING"] * (code == "W-PRESTRESS-UNSTABLE")
     assert_same_record(fresh, json.loads((fx.FIXTURES / fixture).read_text(encoding="utf-8")))   # the page's checks read it
     exported = json.loads(client.get(f"/api/model3d/runs/{run_id}/export/run.json").text)
     for record in (client.get(f"/api/model3d/runs/{run_id}/record").json(),
