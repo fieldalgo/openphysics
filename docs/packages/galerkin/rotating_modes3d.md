@@ -179,8 +179,10 @@ It is not an error of this module: a second large-displacement code, written for
 also gives −2.622 Hz, and the other five shifts to every digit compared (0.001 Hz). What CalculiX does differently is not
 known. CalculiX's own first mode moves by up
 to 0.4 Hz with the number of modes in its Coriolis step (20 to 50, all stored). The first comparison, with 60 modes on several
-threads, therefore also missed three bending shifts at 1000 rad/s (1.2 %, 1.5 %, 7.2 %); with 60 modes on one thread CalculiX
-crashes in one case, so the stored values use 40.
+threads, also missed three bending shifts at 1000 rad/s (1.2 %, 1.5 %, 7.2 %). The threads were the cause, not the 60 modes: on one
+thread, 60 modes miss no bending shift in the five cases that CalculiX solves. It crashes in the sixth, so the stored values
+use 40. On four threads CalculiX 2.21 gave some frequency of this block wrong by 0.01 Hz to 4.8 kHz, without a message, in
+18 of 72 repeated runs, so both generators hold it to one thread.
 
 ### Reading the checks
 

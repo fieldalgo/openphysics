@@ -8,8 +8,8 @@ frequency at rest). CalculiX is not installed or imported here.
 
 Registered, not met (measured, not asserted; the criterion is unchanged): the shift of the torsional mode for the oblique
 axis at 2000 rad/s, -2.6 Hz here and -1.4 Hz in CalculiX. The first comparison, with 60 modes in CalculiX's basis and
-several threads, also missed the shift criterion for three bending modes at 1000 rad/s (1.2 %, 1.5 % and 7.2 %); CalculiX's
-own values move by more than that with its basis and thread count. See the module's documentation.
+several threads, also missed the shift criterion for three bending modes at 1000 rad/s (1.2 %, 1.5 % and 7.2 %). The threads
+were the cause: 60 modes on one thread miss none of the bending shifts it solves. See the module's documentation.
 """
 import warnings
 from pathlib import Path

@@ -40,10 +40,10 @@
  ],
  "generator": {
   "path": "tests/galerkin/reference_values/calculix/generate_rotating_block_nlgeom.py",
-  "sha256": "98fec6431df3055a8c93ee4fb70f5f8c5f901aab2d9d4dec829b5fc1d6997c18",
+  "sha256": "c978d93be55a53acd70f3ff108b47f01a6bce27fcc434d61c042a8d48a0d36a7",
   "command": "python generate_rotating_block_nlgeom.py OUTPUT.json --product-commit SHA",
-  "product_commit": "ab18def8ee7ebfa35c678de10a0c46950e087664",
-  "clean": true
+  "product_commit": "f09397885f96cf8b4f9a35d563cf0a332d7147f1",
+  "clean": false
  },
  "generated_utc": "2026-12-23T06:10:18Z",
  "environment": {
@@ -4880,5 +4880,16 @@
   "cost.compute_s": "only the wall time was recorded; source: generator",
   "cost.peak_rss_mb": "not measured; source: generator"
  },
- "regeneration": []
+ "regeneration": [
+  {
+   "date": "2026-12-24",
+   "mode": "restamp",
+   "reason": "re-pin after a generator edit; the recorded command regenerated identical values in 41 s; uncommitted tracked changes at product_commit: tests/galerkin/reference_values/calculix/calculix_rotating_block.json, tests/galerkin/reference_values/calculix/generate_rotating_block.py, tests/galerkin/reference_values/calculix/generate_rotating_block_nlgeom.py (CalculiX is held to one thread inside the generator, because 2.21 on several threads does not repeat itself on these decks; the stored values are those of one thread) (generator sha256 98fec6431df3055a8c93ee4fb70f5f8c5f901aab2d9d4dec829b5fc1d6997c18 -> c978d93be55a53acd70f3ff108b47f01a6bce27fcc434d61c042a8d48a0d36a7; generator clean true -> false; generator product_commit \"ab18def8ee7ebfa35c678de10a0c46950e087664\" -> \"f09397885f96cf8b4f9a35d563cf0a332d7147f1\")",
+   "previous_content_sha256": "17a9853ba6db520139aaaaf0bc22d94ccfd8e602173e980fab16865b6b356287",
+   "content_sha256": "17a9853ba6db520139aaaaf0bc22d94ccfd8e602173e980fab16865b6b356287",
+   "tool_version": "calculix-ccx 2.21",
+   "review": "every stored array recomputed on one thread and compared bit for bit by tools/repin_reference.py",
+   "approval": "the coordinator of this work, 2026-12-24, for equal values only"
+  }
+ ]
 }

@@ -150,7 +150,9 @@ vector (ARPACK without a fixed `v0`) can differ from run to run. Then the tool
 refuses, and the choice is between reverting the edit and a reviewed
 rebaseline. Write new generators to be deterministic (fixed seeds and start
 vectors, fixed thread counts) and record that in `reference_self_check` after
-two identical runs.
+two identical runs. Set the thread count inside the generator: CalculiX 2.21 on
+four threads gave wrong frequencies, without a message, in 18 of 72 runs of one
+[spinning block](packages/galerkin/rotating_modes3d.md#bent-by-the-spin).
 
 Keep generators cheap to keep: a new generator should drive the reference tool
 or external libraries directly, not product APIs. Every product call a
