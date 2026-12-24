@@ -233,6 +233,7 @@ REFUSALS = [
      "physics.response.specific_acoustic_impedance"),
     (lambda d, p: p.update(gravitational_acceleration=["0 m/s^2", "0 m/s^2", "9.8 m/s^2"]), "E-CONTRACT",
      "physics.response.gravitational_acceleration"),
+    (lambda d, p: p.update(response_points={"top": ["0.5 m", "0.4 m", "0.3 m"]}), "E-CONTRACT", "physics.response.response_points"),
     (lambda d, p: d["mesh"].update(element_size="20 mm"), "E-MESH-COUNT", "mesh.element_size"),
 ]
 
