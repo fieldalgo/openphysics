@@ -2183,13 +2183,15 @@ The estimate does not change: the vector adds no unknowns.
 
 ### 19.7 Registered cases (proposed)
 
-Steel, `E` 200 GPa, `ν` 0.3, `ρ` 7 800 kg/m³, `g` 9.80665 m/s². Each test writes its answer by hand.
+Steel, `E` 200 GPa, `ρ` 7 800 kg/m³, `g` 9.80665 m/s², and `ν` 0 in SW1 to SW6. Each test writes its answer by
+hand. A roller is exact only with `ν` 0: with `ν` ≠ 0 the exact field's `u_z` varies by `ν ρ g (x² + y²) / (2E)`
+over the held face, which a roller holds flat, so no face support makes the hanging bar's closed form hold.
 
 - **SW1**: a hanging bar 10 × 10 × 100 mm, z up, its top face on a roller (`u_z = 0`) and rollers on x = 0 and
-  y = 0, under `[0, 0, -g]`. Then `σ_zz = ρ g z` (z from the free end), `σ_xx = σ_yy = 0`, the free end moves by
-  `ρ g L² / (2E)` = 1.912e-9 m and the largest stress is `ρ g L` = 7 649 Pa. Exact at element order 2 (the
-  displacement is quadratic); at order 1 the error falls at order 2 in h over three sizes. A clamped top is not
-  exact (the lateral contraction is held there), so the case uses the roller.
+  y = 0, under `[0, 0, -g]`. Then `σ_zz = ρ g z` (z from the free end), every other stress 0,
+  `u_z = ρ g (z² − L²) / (2E)`, the free end moves by `ρ g L² / (2E)` = 1.912e-9 m and the largest stress is
+  `ρ g L` = 7 649 Pa. Exact at element order 2 (the displacement is quadratic); at order 1 the error falls at
+  order 2 in h over three sizes. A clamped top is not exact, nor a roller with `ν` ≠ 0.
 - **SW2**: at order 1 and 2, the reactions sum to `ρ g V` within 1e-12 relative, and `weight_n` equals it.
 - **SW3**: SW1's bar listed, with a steel block bonded under its free end and left out: the listed bar's stress
   and displacement are SW1's exactly, and `weight_n` is `ρ g V_bar`.
@@ -2199,7 +2201,7 @@ Steel, `E` 200 GPa, `ν` 0.3, `ρ` 7 800 kg/m³, `g` 9.80665 m/s². Each test wr
   `[0, 0, 0]` gives the record without the key; a body without `density` is refused with `bodies`.
 - **SW6**: `thermo_structural`: SW1 with uniform heating, the free expansion `α ΔT` added to SW1's displacement;
   and the coupled thermo-elastic study, the weight constant at every step.
-- **SW7**: a comparison with an independent tool: a stored value from CalculiX on the same geometry, run with one
+- **SW7**: a comparison with an independent tool, with `ν` 0.3: a stored value from CalculiX on the same geometry, run with one
   thread (`OMP_NUM_THREADS=1`, `CCX_NPROC_EQUATION_SOLVER=1`), whose results can differ silently with more.
 - **SW8**: a study whose only load is its weight reaches the iteration's stop and passes the record's checks at
   order 1 and 2, on a mesh large enough to iterate.
