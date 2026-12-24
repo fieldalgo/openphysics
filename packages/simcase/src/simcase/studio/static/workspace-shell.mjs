@@ -11,7 +11,6 @@
 import {writtenNumber} from './workspace-number.mjs';
 import {chosenLanguage} from './workspace-warnings.mjs';
 import {unitsOf} from './workspace-units.mjs';
-import {writtenNumber} from './workspace-number.mjs';
 export const RECORD='studio-shell-run-v1';
 export const PLATE='mechanics.plate2d',SHELL='mechanics.shell3d';
 export const PATH='mechanics.shell_large_displacement3d';
