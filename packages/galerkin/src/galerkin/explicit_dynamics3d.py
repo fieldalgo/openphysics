@@ -887,7 +887,7 @@ class _Body:
         self.g = g
 
     def deformation(self, u, part):
-        return _EYE + np.einsum("tai,taj->tij", u[self.tets[part]], self.gradients[part])
+        return _EYE + np.matmul(np.swapaxes(u[self.tets[part]], 1, 2), self.gradients[part])
 
     def _parts(self):
         for first in range(0, len(self.tets), _CHUNK):
@@ -1465,6 +1465,10 @@ def _solve(mesh, *, youngs_modulus, poisson_ratio, mass_density, time, model=Non
     free = np.ones(3*n, dtype=bool)
     free[list(pd) + list(pv)] = False
     pd_keys, pv_keys = np.array(sorted(pd), dtype=int), np.array(sorted(pv), dtype=int)
+    pd_histories = [pd[k] for k in pd_keys]
+
+    def prescribed_at(time):
+        return np.array([history(time) for history in pd_histories], dtype=float)
 
     t = float(times[0])
     scale = max(float(np.ptp(times)), np.finfo(float).tiny)*1e-6
@@ -1850,9 +1854,9 @@ def _solve(mesh, *, youngs_modulus, poisson_ratio, mass_density, time, model=Non
         for k in pv_keys:
             v_half[k] = pv[k](t_mid)
             u_new[k] = u[k] + dt*v_half[k]
-        for k in pd_keys:
-            u_new[k] = pd[k](t_new)
-            v_half[k] = (u_new[k] - u[k])/dt
+        if pd_histories:
+            u_new[pd_keys] = prescribed_at(t_new)
+            v_half[pd_keys] = (u_new[pd_keys] - u[pd_keys])/dt
         try:
             f_int_new, energy_new = body.internal(u_new.reshape(-1, 3))
             if visc is not None:
@@ -1952,13 +1956,13 @@ def _solve(mesh, *, youngs_modulus, poisson_ratio, mass_density, time, model=Non
         v_new = np.where(free, ((1 - damp)*v_half + 0.5*dt*a_new)/(1 + damp), v_half + 0.5*dt*a_new)
         for k in pv_keys:
             v_new[k] = pv[k](t_new)
-        for k in pd_keys:
+        if pd_histories:
             # the velocity of a prescribed displacement: a central difference of its history (second order)
             if final:
                 # one-sided, second order at the last output: the history is never evaluated after time[-1]
-                v_new[k] = (3*u_new[k] - 4*pd[k](t_new - 0.5*dt) + pd[k](t_new - dt))/dt
+                v_new[pd_keys] = (3*u_new[pd_keys] - 4*prescribed_at(t_new - 0.5*dt) + prescribed_at(t_new - dt))/dt
             else:
-                v_new[k] = (pd[k](t_new + 0.5*dt) - pd[k](t_new - 0.5*dt))/dt
+                v_new[pd_keys] = (prescribed_at(t_new + 0.5*dt) - prescribed_at(t_new - 0.5*dt))/dt
         # reaction forces on prescribed components over each half-step, and the bookkeeping
         if not contact_on:
             r1 = np.where(free, 0.0, mass*(v_half - v)/(0.5*dt) - (f_ext - f_int))
@@ -2003,8 +2007,8 @@ def _solve(mesh, *, youngs_modulus, poisson_ratio, mass_density, time, model=Non
             tau = float(times[output])
             q = (tau - t)/dt
             u_i, v_i = _hermite(u, v, u_new, v_new, dt, q)
-            for k in pd_keys:
-                u_i[k] = pd[k](tau)
+            if pd_histories:
+                u_i[pd_keys] = prescribed_at(tau)
             for k in pv_keys:
                 v_i[k] = pv[k](tau)
             try:
