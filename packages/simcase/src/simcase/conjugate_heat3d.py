@@ -16,6 +16,7 @@ totals in W. See docs/packages/simcase/conjugate_heat.md.
 from __future__ import annotations
 
 import copy
+import dataclasses
 import time
 from dataclasses import dataclass
 
@@ -280,6 +281,8 @@ class Prepared:
     held_temperatures: dict
     #: ``flow3d.requested_flow`` of the prescribed velocities, by face tag
     requested_flow: dict
+    #: the velocities of the fluid's borders as written, by face tag
+    velocities: dict
 
 
 def prepare(doc, kept=None) -> Prepared:
@@ -359,7 +362,7 @@ def prepare(doc, kept=None) -> Prepared:
     held = entering_temperatures(solve_mesh, heat_kwargs["prescribed_temperature"], {*requested, *outlets}, order,
                                  fluid_regions, 3)
     return Prepared(solve_mesh, route, region_materials, fluid_regions, fluid_mesh, quadratic, model, flow_kwargs,
-                    taken, heat_kwargs, tag_of, split, time.perf_counter() - t0, held, requested)
+                    taken, heat_kwargs, tag_of, split, time.perf_counter() - t0, held, requested, still | velocities)
 
 
 def solve_flow(model, quadratic, kwargs):
@@ -600,6 +603,12 @@ class Conjugate3DRunResult(c2.ConjugateRunResult):
             out.append(float(np.einsum("f,q,fq,fq->", rho_c, _FACE_WEIGHTS, part, at)) / c if c > 0 else None)
         return (*out, c2._entering_range(-un, at))
 
+    def corner_pressures(self) -> dict:
+        from .corner_pressure import corners_3d
+        prep = self.prepared
+        return corners_3d(prep.fluid_mesh, prep.velocities, prep.flow_kwargs["dynamic_viscosity"],
+                          prep.flow_kwargs.get("mass_density"))
+
     def prescribed_flow(self, flows=None) -> dict:
         """``{boundary name: {"requested", "actual"}}``, outward m^3/s, of each name whose prescribed velocity has a net
         flow."""
@@ -793,6 +802,7 @@ class Conjugate3DRunResult(c2.ConjugateRunResult):
                "prescribed_flow": c2.flow2d.flow_rate_values(self.prescribed_flow(flows), "volumetric_flow_rate"),
                "mean_pressure": {shown(t): vo(v["mean_pressure"], "pressure") for t, v in flows.items() if t != INTERFACE},
                "pressure_drop": vo(self.pressure_drop(flows), "pressure"),
+               "mesh_dependent_mean_pressure": self.pressure_corner_values(flows),
                "mixing_cup_temperature": {},
                "backflow": {shown(t): {"inflow": vo(v["inflow"], "volumetric_flow_rate"), "share": v["share"]}
                             for t, v in backflow.items()},
@@ -838,15 +848,12 @@ class Conjugate3DRunResult(c2.ConjugateRunResult):
         results_common.dumps_summary(out)
         return out
 
-    def add_warnings(self):
-        c2.ConjugateRunResult.add_warnings(self)
-        names = {t: b for b, t in self.prepared.tag_of.items()}
-        for d in self.warnings:                     # the warning names the document's boundary, not a mesh tag
-            for tag, b in names.items():
-                if tag != b and d.path.endswith(f".{tag}"):
-                    object.__setattr__(d, "path", d.path.removesuffix(tag) + b)
-                if tag != b and repr(tag) in d.message:
-                    object.__setattr__(d, "message", d.message.replace(repr(tag), repr(b)))
+    def in_document_names(self, note):
+        for b, tag in self.prepared.tag_of.items():
+            if tag != b:
+                path = note.path.removesuffix(tag) + b if note.path.endswith(f".{tag}") else note.path
+                note = dataclasses.replace(note, path=path, message=note.message.replace(repr(tag), repr(b)))
+        return note
 
 
 def summary_text(doc) -> str:

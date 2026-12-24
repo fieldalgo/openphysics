@@ -34,7 +34,11 @@ CONJUGATE_HEAT_CHIP_CHANNEL = {'openphysics': '0.3',
                                                           'left': ['5 mm/s', '0 m/s']},
                                   'traction': {'right': ['0 Pa', '0 Pa']}},
                          'prescribed_temperature': {'left': '300 K'},
-                         'heat_source_density': {'chip': '1e7 W/m^3'}}},
+                         'heat_source_density': {'chip': '1e7 W/m^3'},
+                         'accept': {
+                             'W-PRESSURE-DROP-MESH':
+                                 'the example shows temperatures; its pressure drop of 0.23 Pa grows by about 2.4 % with '
+                                 'every halving of the mesh'}}},
  'mesh': {'element_size': '0.25 mm'},
  'study': {'type': 'single'},
  'results': {'save_fields': True, 'plots': False}}
@@ -76,14 +80,13 @@ CONJUGATE_HEAT_BLOCK_DUCT3D = {'openphysics': '0.3',
                          'prescribed_temperature': {'inlet': '300 K'},
                          'heat_source_density': {'block': '1e8 W/m^3'},
                          'accept': {
-                             'W-PRESCRIBED-FLOW':
-                                 'the mesh keeps the example under a minute; the inlet carries 9.0 % less than '
-                                 "prescribed, and the block's rise of 16.8 K is 2.2 % below that of a 0.2 mm mesh, "
-                                 'which takes 18 minutes',
+                             'W-PRESSURE-DROP-MESH':
+                                 'the example shows temperatures; its pressure drop of 1.09 Pa grows by about 3.6 % with '
+                                 'every halving of the mesh',
                              'W-TEMPERATURE-OUTSIDE-DATA':
-                                 "48 of 9,499 temperatures dip below the inlet's 300 K, by 0.8 K at most (5 % of the "
-                                 "block's rise), at the edge of the warm layer over the block's front; 0.3 mm elements "
-                                 'dip by 1.3 K'}}},
+                                 "1,302 of 9,499 temperatures dip below the inlet's 300 K, by 0.9 K at most (6 % of the "
+                                 "block's rise of 16.2 K), at the edge of the warm layer over the block's front; 0.3 mm "
+                                 'elements dip by 1.4 K'}}},
  'mesh': {'element_size': '0.4 mm'},
  'study': {'type': 'single'},
  'results': {'save_fields': True, 'plots': False}}
