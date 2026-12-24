@@ -851,6 +851,51 @@ def stiff_cells(el, solution, temperature, element):
                 of="energy" if energy else "deflection", poisson_ratio=float(worst.largest_poisson_ratio))
 
 
+#: cad_document_v16.md section 22: a tetrahedron whose shape is below this is near-flat, and its stress is not to be trusted
+FLAT_SHAPE = 0.05
+#: the same section: a body is noted when its largest stress falls by at least this fraction without its near-flat elements
+FLAT_DROP = 0.01
+
+
+def tetrahedron_shapes(nodes, cells):
+    """The shape 6 sqrt(2) V / L³ of each tetrahedron (section 22), V its volume and L its longest edge: 1 for a regular
+    one, 0 for a flat one. ``cells`` are the four corners, so a curved element is taken as the straight one through them."""
+    corners = np.asarray(nodes, dtype=float)[np.asarray(cells)[:, :4]]
+    volume = np.abs(np.linalg.det(corners[:, 1:] - corners[:, :1])) / 6
+    longest = np.max([np.linalg.norm(corners[:, i] - corners[:, j], axis=1) for i in range(4) for j in range(i)], axis=0)
+    return 6 * math.sqrt(2) * volume / longest ** 3
+
+
+def flat_maxima(mesh, von_mises):
+    """The record's optional ``flat_maxima`` (section 22) from the mesh and the von Mises stress per tetrahedron that the
+    values and the field hold: the bodies whose largest one sits in a near-flat element, each with that element's shape, the
+    number of its near-flat elements and the largest over its others. None when there is no such body."""
+    shapes = tetrahedron_shapes(mesh.nodes, mesh.cells)
+    flat, found = shapes < FLAT_SHAPE, {}
+    for i, b in enumerate(mesh.bodies):
+        mine = np.flatnonzero(mesh.regions == i)
+        out = mine[flat[mine]]
+        if not len(out):
+            continue
+        top = mine[int(von_mises[mine].argmax())]
+        if not von_mises[top] > 0:
+            continue
+        kept = von_mises[mine[~flat[mine]]]
+        if len(kept) and not float(kept.max()) <= (1 - FLAT_DROP) * float(von_mises[top]):
+            continue
+        found[b] = dict(shape=float(shapes[top]), elements=int(len(out)),
+                        **(dict(max_von_mises_without_flat_pa=float(kept.max())) if len(kept) else {}))
+    return dict(shape_limit=FLAT_SHAPE, bodies=found) if found else None
+
+
+def _with_flat_maxima(result, mesh, von_mises):
+    """A solve's answer with the note of ``flat_maxima``, when there is one."""
+    found = flat_maxima(mesh, von_mises)
+    if found is not None:
+        result["flat_maxima"] = found
+    return result
+
+
 def _thermal_strain(el, temperature, element):
     """The extremes of the thermal strain over the tetrahedra (section 10, ``cad-structural-v3``)."""
     thermal = _strain_of(el, temperature, element)
@@ -1008,6 +1053,7 @@ def solve(volume_mesh, inputs, report, kept=None):
     stiff = stiff_cells(el, solution, temperature, element)
     if stiff is not None:
         result["stiff_cells"] = stiff
+    _with_flat_maxima(result, mesh, vm)
     if v3:
         result["result"] = "cad-structural-v3"
     listed_record(result, mesh, inputs)
@@ -1254,7 +1300,7 @@ def _solve_thermoelastic(mesh, inputs, heat_inputs, el, report, meshes=None, who
     except cad_transfer.Refused as refused:
         return refused.answer
     element = el.values(on[end]) if el.tabled else None
-    structure, _, _, _ = _structure_values(mesh, inputs, el, structures[end], on[end], element, float(times[end]))
+    structure, _, vm_end, _ = _structure_values(mesh, inputs, el, structures[end], on[end], element, float(times[end]))
     structure.update(_thermal_strain(el, on[end], element))
     values["structure"] = structure
     maps = []
@@ -1266,6 +1312,7 @@ def _solve_thermoelastic(mesh, inputs, heat_inputs, el, report, meshes=None, who
     _maps(mesh, inputs, out, maps)
     result = dict(result="cad-structural-v3", solver_version=step["version"], values=values, field=out["field"],
                   surface=out["surface"])
+    _with_flat_maxima(result, mesh, vm_end)
     if meshes is not None:
         # each other mesh keeps its geometry and its parts' fields; the heat mesh keeps the heat it received
         # (cad_document_v15.md section 10), the structure's (the top-level field) the interpolated temperature
