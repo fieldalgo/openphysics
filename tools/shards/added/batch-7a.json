@@ -1,0 +1,37 @@
+{
+ "durations": {
+  "seconds": {
+   "tests/galerkin/test_crack_growth.py": 0.1,
+   "tests/galerkin/test_crosscheck_skfem_fracture3d.py": 0.9,
+   "tests/galerkin/test_elasticity3d_memory.py": 0.4,
+   "tests/galerkin/test_fracture3d.py": 13.5,
+   "tests/galerkin/test_fracture3d_accuracy.py": 393.2,
+   "tests/galerkin/test_reference_bempp_vibrating_solid.py": 2.2,
+   "tests/galerkin/test_vibroacoustics3d_exterior.py": 35.4,
+   "tests/simcase/test_effective_thermoelastic.py": 2.3,
+   "tests/simcase/test_em_core_loss_document.py": 11.1,
+   "tests/simcase/test_em_eddy2d.py": 6.6,
+   "tests/simcase/test_em_induction_heating_axisymmetric.py": 3.1,
+   "tests/simcase/test_em_rotating_machine2d_circuit.py": 3.7,
+   "tests/simcase/test_em_transient_eddy2d_circuit.py": 24.1,
+   "tests/simcase/test_em_transient_eddy2d_switching.py": 2.1,
+   "tests/simcase/test_em_transient_eddy3d_circuit.py": 8.3,
+   "tests/simcase/test_mechanics_component_supports3d.py": 3.4,
+   "tests/simcase/test_transient_buoyant_velocity_profile.py": 1.3,
+   "tests/simcase/test_velocity_profile.py": 56.2
+  }
+ },
+ "slow_tests": {
+  "other_tests_seconds": {
+   "tests/galerkin/test_fracture3d_accuracy.py": 88.7,
+   "tests/simcase/test_velocity_profile.py": 8.0
+  },
+  "tests": {
+   "tests/galerkin/test_fracture3d_accuracy.py::test_a_straight_front_in_each_mode[3]": 77.0,
+   "tests/galerkin/test_fracture3d_accuracy.py::test_a_surface_crack_against_newman_and_raju[0.4-0.6]": 94.9,
+   "tests/galerkin/test_fracture3d_accuracy.py::test_poisson_ratio_in_shear[0.45]": 42.2,
+   "tests/galerkin/test_fracture3d_accuracy.py::test_the_life_of_a_circular_crack": 90.4,
+   "tests/simcase/test_velocity_profile.py::test_v7_fsi1_as_a_document": 48.2
+  }
+ }
+}
