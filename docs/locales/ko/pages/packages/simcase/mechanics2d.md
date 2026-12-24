@@ -374,7 +374,7 @@ n = 64부터 적는다. 다음 할 일: 어떤 하중에서도 K_I과 K_II 자�
 둘은 한 이름이다). 빠진 성질은 `E-PROPERTY-MISSING`, 이번 실행이 읽지 않는 성질(탄성 문서의
 `thermal_conductivity` 등)은 `I-UNUSED-PROPERTY`로 보고한다. `shear_modulus`, `bulk_modulus`,
 `elasticity_tensor`와 평균·체적 팽창 계수는 이름을 밝혀 거부한다. `materials` 표는 다른 영역 물리와
-공유한다. 라이브러리 재료(`physmat:...`)는 아직 이 종류의 역학 성질을 갖지 않아 이름을 밝혀 거부한다.
+공유한다. 이 종류에서 라이브러리 재료(`physmat:...`)는 이름을 밝혀 거부한다. [수치를 옮긴다](../../modeling/materials.md#라이브러리-재료를-문서에-넣기).
 `physics`의 `youngs_modulus`, `poisson_ratio`, `linear_expansion_coefficient`, `thermal_conductivity`는
 이름을 밝혀 거부한다("from materials.<m>").
 

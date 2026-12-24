@@ -94,7 +94,7 @@ component is refused by name.
 
 Every used material gives all four constants, or the conductivity and an `orthotropic` record; a missing one is `E-PROPERTY-MISSING`, for
 example "copper gives no thermal expansion coefficient". Library materials (`physmat:...`)
-carry no mechanical constants and are refused by name. The material constants on the physics
+are refused by name: [copy their numbers](../../modeling/materials.md#put-a-library-material-into-a-document). The material constants on the physics
 entry, `prescribed_displacement`, `traction`, `gauge_pressure`, `body_force_density`,
 `gravitational_acceleration`, `force` and `plane` are refused by name: this kind takes no loads
 yet, and the thermal strain is its only source of stress. `outward_heat_flux` is refused with

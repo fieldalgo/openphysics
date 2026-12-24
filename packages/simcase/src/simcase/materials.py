@@ -70,6 +70,12 @@ def _folded_library_name(name: str) -> str | None:
     return found
 
 
+def _named_with(word: str) -> list[str]:
+    """The library names that hold ``word`` as one of their words (``steel``: ``stainless_steel_304``,
+    ``structural_steel``): a general name is a common first try, and it is too short for a close match."""
+    return [n for n in library_names() if word.lower() in n.lower().split("_")]
+
+
 def _gives(name: str, keys) -> bool:
     """Whether a kind that reads ``keys`` from the library takes ``name``: the record gives each as a constant or a
     temperature table; a kind that reads none takes the optical records only."""
@@ -95,6 +101,7 @@ def _library_hints(name: str, keys=None) -> list[str]:
     if name.lower() == "air":
         hints += ["vacuum", "standard_air"]
     hints += difflib.get_close_matches(name, library_names(), n=2, cutoff=0.6)
+    hints += _named_with(name)
     hints = list(dict.fromkeys(hints))
     if keys is None:
         return hints
