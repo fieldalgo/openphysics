@@ -96,12 +96,12 @@ def test_every_kind_warns_once_and_the_warning_changes_no_array(kind, monkeypatc
     warned = solve(document(kind))
     only, = found(warned)
     assert (only.code, only.path, only.acknowledged) == (P1, "mesh.element_size", None)
-    assert ("Only the starting shape is checked" in only.message) == (kind == "topology3d")
+    assert ("starting shape" in only.message) == (kind == "topology3d")
     accepted, = found(solve(document(kind, accept={P1: "checked by hand"})))
     assert accepted.acknowledged == "checked by hand"
     monkeypatch.setattr(mesh3d_locking, "warn", lambda *args, **more: None)
     plain = solve(document(kind))
-    assert not found(plain)
+    assert not [d for d in found(plain) if " thick along " in d.message]     # what a design says of itself stays
     a, b = warned.arrays(), plain.arrays()
     assert list(a) == list(b) and all(np.array_equal(a[k], b[k]) for k in a)
 

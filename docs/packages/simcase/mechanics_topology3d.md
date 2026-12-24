@@ -27,8 +27,9 @@ result.compliance                 # (n + 1,) J, at the start and after every upd
 result.summary()["reason"]        # "converged" or "iteration_limit"
 ```
 
-**The example's mesh is coarse.** The run warns ([`W-P1-LOCKING`](mechanics_elasticity3d.md#warning-of-too-few-elements-in-bending)): it has
-5 elements across the 0.5 m thickness, fewer than 6. The document accepts the warning and says how much it matters here: the load bends the
+**The example's mesh is coarse.** The run warns ([`W-P1-LOCKING`](#limitations)) for two reasons. Its elements are too stiff for
+the thin members of the final design. And the starting shape has
+5 elements across the 0.5 m thickness, fewer than [6](mechanics_elasticity3d.md#warning-of-too-few-elements-in-bending). The document accepts the warning and says how much each matters here: the load bends the
 1 m depth, 10 elements, and the starting deflection is 1.6 % below that of 27-node cells. With 6 elements
 across it the run takes over 90 s.
 
@@ -94,5 +95,6 @@ Linux, 2026-12-21:
   0.125 m has 1,570 J there, so the finer mesh finds a better design, not a smoother copy. Compare layouts of two
   mesh sizes before using one. From an estimated 3.75 % on the run [says so](mechanics_topology2d.md#what-a-run-says-about-its-design)
   (`W-P1-LOCKING`). The example is such a case, estimated at 3.9 %, and
-  accepts the warning with its reason. A mesh of 0.08 m leaves 6 % and takes about four times as long. It also says when the design is still uniform (`W-DESIGN-UNIFORM`).
+  accepts the warning with its reason. A mesh of 0.08 m leaves 6 % and takes about four times as long. A [slender starting shape](mechanics_elasticity3d.md#warning-of-too-few-elements-in-bending) with too few elements across
+  gives the same warning before the optimization; a run gives one that holds both, and one `accept` covers both. The run also says when the design is still uniform (`W-DESIGN-UNIFORM`).
 - One solid material, fixed supports, P1 tetrahedra, linear elasticity, compliance only.

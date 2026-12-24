@@ -20,11 +20,12 @@ def reported(solve):
     return quiet
 
 
-def warn(doc, mesh, fixed, instead=None, note=None) -> None:
+def warn(doc, mesh, fixed, instead=None, note=None, into=None) -> None:
     """Append the warning at ``mesh.element_size`` for the worst slender solid of ``mesh`` (``Mesh3D`` or
-    ``QuadraticMesh3D``). ``instead`` names what solves the same problem without the error; ``note`` ends the message."""
+    ``QuadraticMesh3D``). ``instead`` names what solves the same problem without the error; ``note`` ends the message.
+    ``into``: a list that takes the warning in place of the document."""
     from galerkin.slender_solid3d import slender_solids
-    report(doc, slender_solids(mesh, prescribed_displacement=fixed), instead, note)
+    report(doc, slender_solids(mesh, prescribed_displacement=fixed), instead, note, into)
 
 
 @contextlib.contextmanager
@@ -39,7 +40,7 @@ def from_solver(doc, instead=None):
            "Parts that a bolt or a rigid link joins count as one body where that is worse")
 
 
-def report(doc, found, instead=None, note=None) -> None:
+def report(doc, found, instead=None, note=None, into=None) -> None:
     """Append the warning for the first of ``found``, galerkin's ``slender_solids``; nothing when it is empty."""
     from galerkin.slender_solid3d import MIN_ACROSS
     from physmat.units import Diagnostic
@@ -72,4 +73,4 @@ def report(doc, found, instead=None, note=None) -> None:
     name = next(iter(doc.si["physics"]))
     reason = ((doc.data.get("physics") or {}).get(name, {}).get("accept") or {}).get(code)
     diagnostic = Diagnostic(code, "mesh.element_size", said)
-    doc.diagnostics.append(diagnostic if reason is None else acknowledge(diagnostic, reason))
+    (doc.diagnostics if into is None else into).append(diagnostic if reason is None else acknowledge(diagnostic, reason))

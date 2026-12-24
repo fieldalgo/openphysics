@@ -72,8 +72,8 @@ def _refuse(message, path=None, code="E-CONTRACT"):
 
 # ----------------------------------------------------------------------------- slots
 
-#: the end of ``W-P1-LOCKING`` here: thin members appear during the optimization and are not looked at
-STARTING_SHAPE = "Only the starting shape is checked; the optimized design can have thinner members"
+#: the end of ``W-P1-LOCKING`` before the optimization; ``flag_design`` looks at the thin members that it makes
+STARTING_SHAPE = "This is said of the starting shape; the final design is judged by its own strains"
 
 
 def _slots():
@@ -263,9 +263,10 @@ LEAST_DESIGN_STIFFNESS = 0.9625
 UNIFORM_DESIGN = 0.2
 
 
-def flag_design(doc, path, mesh, opt, kwargs) -> None:
+def flag_design(doc, path, mesh, opt, kwargs, start=()) -> None:
     """``W-P1-LOCKING`` when the linear elements are too stiff for the final design, ``W-DESIGN-UNIFORM`` when it is still the
-    uniform one that the run starts from. Neither changes the result."""
+    uniform one that the run starts from. Neither changes the result. ``start``: the ``W-P1-LOCKING`` of the starting shape, which goes
+    into that of the design, so that a document has one."""
     from galerkin.stress_recovery import design_stiffness
 
     from . import _small_strain
@@ -275,10 +276,13 @@ def flag_design(doc, path, mesh, opt, kwargs) -> None:
                              plane=kwargs.get("plane"))
     if ratio < LEAST_DESIGN_STIFFNESS:
         few, most = 100*(1 - ratio), 100*(1 - ratio**2)                                     # the estimate sees half of a small error
+        shape = "".join(f". The starting shape is coarse too: {d.message.removesuffix('. ' + STARTING_SHAPE)}" for d in start)
         _small_strain.add(doc, "W-P1-LOCKING", "mesh.element_size", (
             f"the strain jumps between neighbouring linear elements are large: they are too stiff for the final design, which bends in "
             f"members a few elements wide. Its compliance is about {few:.0f} to {most:.0f} % too small. Use a smaller element size at the same "
-            "filter_radius"))
+            f"filter_radius{shape}"))
+    else:
+        doc.diagnostics.extend(start)
     volume, tolerance = kwargs["volume_fraction"], kwargs["relative_tolerance"]
     far = float(np.abs(density - volume).max())
     if opt.iteration_count and kwargs["penalization_exponent"] > 1 and volume < 1 and far < UNIFORM_DESIGN:
@@ -371,17 +375,19 @@ def _solve(doc, mesh, route, built, t_mesh, verbose):
     load_mesh, kwargs, supports, axes = solver_inputs(doc, mesh, built, route)
     flag_filter_radius(doc, path, mean_neighbours(mesh.nodes, mesh.tets, kwargs["filter_radius"]), LEAST_NEIGHBOURS,
                        "tetrahedra")
-    mesh3d_locking.warn(doc, mesh, kwargs["prescribed_displacement"], note=STARTING_SHAPE)
+    start: list = []
+    mesh3d_locking.warn(doc, mesh, kwargs["prescribed_displacement"], note=STARTING_SHAPE, into=start)
     t_mesh += time.perf_counter() - t0
     t0 = time.perf_counter()
     try:
         opt = optimize_compliance_3d(load_mesh, **kwargs)
     except ValueError as exc:
+        doc.diagnostics.extend(start)
         raise DocumentError(f"{path}: {exc}", path=path, code="E-CONTRACT") from exc
     arrays = (opt.design_density, opt.filtered_density, opt.displacement, opt.compliance, opt.volume_fraction)
     if not all(np.isfinite(np.asarray(a)).all() for a in arrays):
         _refuse(f"{path}: the optimization is not finite; check youngs_modulus and the loads", path, "E-DOMAIN")
-    flag_design(doc, path, mesh, opt, kwargs)
+    flag_design(doc, path, mesh, opt, kwargs, start)
     result = Topology3DRunResult(doc, mesh, opt, route, supports, {"mesh": t_mesh, "solve": time.perf_counter() - t0},
                                  built, axes)
     flag_iteration_limit(doc, path, result, kwargs["iteration_limit"], kwargs["relative_tolerance"])
