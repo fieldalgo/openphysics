@@ -414,7 +414,7 @@ def lowest_modes(stiffness, mass, rigid, count, shift):
     if negative:
         raise _pencil3d.Singular(f"{negative} negative eigenvalue(s)")
     found, values = np.empty((size, 0), dtype=k.dtype), np.empty(0)
-    rng, search = np.random.default_rng(0), wanted
+    rng, search, before = np.random.default_rng(0), wanted, None
     while True:
         basis = np.column_stack([null, found])
         weighted = adjoint(m @ basis)
@@ -435,6 +435,6 @@ def lowest_modes(stiffness, mass, rigid, count, shift):
         missing = _pencil3d.factorize(k - cut * m)[1] - zeros - int(np.sum(values < cut))
         if missing <= 0:
             return finish(values[:wanted], found[:, :wanted])
-        if found.shape[1] + missing >= size - 2:
-            raise ValueError(f"{missing} mode(s) below the highest returned frequency were not found")
-        search = missing
+        if (before is not None and missing >= before) or found.shape[1] + missing >= size - 2:
+            raise _pencil3d.Unresolved(f"{missing} mode(s) below the highest returned frequency were not found")
+        search = before = missing
