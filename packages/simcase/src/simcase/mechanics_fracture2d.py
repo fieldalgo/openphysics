@@ -442,12 +442,20 @@ def crack_hold(doc, mesh):
         # the radius; an end on the body's boundary stays
         length = float(np.linalg.norm(b - a))
         direction = (b - a) / length
-        inner = [not _on_boundary(end, nodes, border_edges, counts_boundary) for end in (a, b)]
+        # an end that lies on another initial crack (its end or its line: a joint, a T or an X) is not an end of the
+        # crack, so it stays too
+        others = [(np.asarray(c["from"], dtype=float), np.asarray(c["to"], dtype=float))
+                  for j, c in enumerate(cracks) if j != i]
+        scale = float(np.ptp(nodes, axis=0).max())
+        inner = [not _on_boundary(end, nodes, border_edges, counts_boundary)
+                 and not any(float(_segment_distance(end[None, :], p, q)[0]) <= 1e-9 * scale for p, q in others)
+                 for end in (a, b)]
         cut = radius * (inner[0] + inner[1])
         if cut >= length:
-            _refuse(f"{at}: the crack ({length:.6g} m) is not longer than its hold radius {radius:.6g} m at each end "
-                    "inside the body; refine the mesh along it (the radius is the longest edge of the triangles it "
-                    "crosses)", at, "E-DOMAIN")
+            _refuse(f"{at}: the crack ({length:.6g} m) is not longer than {cut:.6g} m, its hold radius "
+                    f"{radius:.6g} m at each of its {inner[0] + inner[1]} end(s) inside the body (each such end is "
+                    "moved in by the radius); refine the mesh along it (the radius is the longest edge of the "
+                    "triangles it crosses)", at, "E-DOMAIN")
         a_held = a + (radius * direction if inner[0] else 0.0)
         b_held = b - (radius * direction if inner[1] else 0.0)
         close = np.flatnonzero(_segment_distance(nodes, a_held, b_held) <= radius * (1 + 1e-12))
