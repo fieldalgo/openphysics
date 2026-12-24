@@ -10,6 +10,7 @@ from scipy.sparse.linalg import splu
 
 from . import _elasticity3d
 from ._dynamic_stiffness import SYMMETRIC_ORDERING, inverse_one_norm as _inverse_one_norm
+from ._elimination import of_components
 from ._public import ResultSurface, refuse_text
 from ._solid_operators3d import SolidOperators, accepts
 from .core.checks import optional_nonnegative_scalar, real_array
@@ -37,7 +38,11 @@ class StructuralHarmonic3DResult(ResultSurface):
                               "reaction_force": "N", "relative_residual": "1"})
 
 
-def _solve_free(stiffness, mass, k_weight, m_weight, force, hz, ordering):
+#: The dynamic stiffness is factored by nested dissection (``_elimination``) from this many couplings in a section on.
+DISSECTION_COUPLINGS = 8000
+
+
+def _solve_free(stiffness, mass, k_weight, m_weight, force, hz, ordering, dissected=lambda factor, matrix: None):
     dynamic = k_weight * stiffness + m_weight * mass
     # Scale with the *uncancelled* stiffness and inertia. At a one-DOF
     # resonance a rounded K - omega² M may be nonzero and have condition
@@ -49,7 +54,9 @@ def _solve_free(stiffness, mass, k_weight, m_weight, force, hz, ordering):
     scaling = sparse.diags(scale)
     matrix = (scaling @ dynamic @ scaling).tocsc()
     try:
-        factor = splu(matrix, **ordering)
+        factor = dissected(splu, matrix)
+        if factor is None:
+            factor = splu(matrix, **ordering)
     except RuntimeError as exc:
         raise ValueError(f"singular structural dynamic stiffness at {hz:g} Hz") from exc
 
@@ -102,6 +109,7 @@ def solve_structural_harmonic_3d(mesh, *, youngs_modulus, poisson_ratio, mass_de
     k_free, m_free, f_free = stiffness[free], mass[free], force[free]
 
     ordering = SYMMETRIC_ORDERING if solid.quadratic else {}
+    dissected = of_components(mesh.nodes, free, DISSECTION_COUPLINGS, refine=True)
     count = frequencies.size
     displacement = np.zeros((count, mesh.num_nodes, 3), dtype=complex)
     stress = np.empty((count, mesh.num_tets, 3, 3), dtype=complex)
@@ -114,7 +122,7 @@ def solve_structural_harmonic_3d(mesh, *, youngs_modulus, poisson_ratio, mass_de
         if not np.isfinite(k_weight) or not np.isfinite(m_weight):
             raise ValueError(f"frequency or damping exceeds floating-point range at {hz:g} Hz")
         if free.size:
-            u = _solve_free(k_free, m_free, k_weight, m_weight, f_free, hz, ordering)
+            u = _solve_free(k_free, m_free, k_weight, m_weight, f_free, hz, ordering, dissected)
             displacement[j].ravel()[free] = u
         else:
             u = np.empty(0, dtype=complex)
