@@ -1447,6 +1447,10 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** not documented
   - **Next action:** not documented
   - **Impact:** Perforated and microperforated plates: not established: "The form registered beforehand, β∞ + c/x"
+- **Item** ([Validation](../packages/galerkin/perforated_plates.md#validation)): Check: A2 a meshed loss-free hole with foam behind it, d 0.5, 1, 3 mm, φ 1, 4, 8 %, 500 and 2000 Hz: what the foam adds; Threshold: 10 %; Measured: **registered, not met**: 11.5 % at worst, over 10 % in 3 of 18 cases, all at 8 % and 500 Hz
+  - **Cause:** "A2 as registered counts the spring of the gas in the hole as a part of the plate's impedance."
+  - **Next action:** not documented
+  - **Impact:** Perforated and microperforated plates: not established: "11.5 % at worst, over 10 % in 3 of 18 cases"
 
 ### [phase_change.md](../packages/galerkin/phase_change.md)
 

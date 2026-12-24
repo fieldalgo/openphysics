@@ -4433,6 +4433,7 @@
   "interface_traction": "interface_traction",
   "interior_impedance_dissipation": "interior_impedance_dissipation",
   "interior_impedance_dissipation_per_depth": "interior_impedance_dissipation_per_depth",
+  "interior_transfer_impedance": "interior_transfer_impedance",
   "intrinsic_carrier_concentration": "intrinsic_carrier_concentration",
   "inverse_plastic_right_cauchy_green": "inverse_plastic_right_cauchy_green",
   "inward_current": "current",

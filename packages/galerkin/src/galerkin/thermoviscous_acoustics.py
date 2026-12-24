@@ -30,7 +30,7 @@ from ._thermoviscous2d import warn as _warn
 from .core.checks import finite_scalar, readonly_copy
 from ._interior_interfaces2d import cut as _cut
 from .mesh import Mesh
-from .perforated_plates import LARGEST_SPACING, PerforatedPlate, PerforatedPlateWarning, spacing as _hole_spacing
+from .perforated_plates import LARGEST_SPACING, PerforatedPlate, PerforatedPlateWarning, contact_impedance as _contact_impedance, spacing as _hole_spacing
 from .porous_acoustics import GAS_TOLERANCE, PorousMaterialWarning, region_fluids as _region_fluids
 
 __all__ = ["AxisymmetricBoundaryLayerAcousticResult", "AxisymmetricThermoviscousResult",
@@ -71,6 +71,7 @@ def _units(names, per_depth, porous=False):
     if porous:
         for name in ("porous_dissipation", "interior_impedance_dissipation"):
             out[name + ("_per_depth" if per_depth else "")] = "W/m" if per_depth else "W"
+        out["interior_transfer_impedance"] = "Pa s/m"
     out[_FLOW + ("_per_depth" if per_depth else "")] = "m^2/s" if per_depth else "m^3/s"
     return MappingProxyType(out)
 
@@ -141,7 +142,7 @@ class AxisymmetricThermoviscousResult(ResultSurface):
 class BoundaryLayerAcousticResult(ResultSurface):
     """A planar solution with the wall condition, per metre of depth: acoustic_pressure (N + E,) at the nodes, then
     the midpoints of ``edges``. The powers are time averages: input = viscous + thermal + impedance-absorbed + porous +
-    every interior impedance's;
+    every interior impedance's; interior_transfer_impedance is the {tag: Z} that was solved with;
     acoustic_volume_velocity_per_depth is the complex flow out of the gas through each driven or impedance tag."""
     mesh: Mesh
     edges: np.ndarray
@@ -155,6 +156,7 @@ class BoundaryLayerAcousticResult(ResultSurface):
     thermal_boundary_layer_thickness: float
     porous_dissipation_per_depth: float = 0.0
     interior_impedance_dissipation_per_depth: dict = field(default_factory=dict)
+    interior_transfer_impedance: dict = field(default_factory=dict)
 
     coordinate_system = "cartesian"
     BASIS = "planar"
@@ -177,6 +179,7 @@ class AxisymmetricBoundaryLayerAcousticResult(ResultSurface):
     thermal_boundary_layer_thickness: float
     porous_dissipation: float = 0.0
     interior_impedance_dissipation: dict = field(default_factory=dict)
+    interior_transfer_impedance: dict = field(default_factory=dict)
 
     coordinate_system = "axisymmetric"
     BASIS = "axisymmetric"
@@ -357,18 +360,30 @@ def _interior(value, gas):
     return out
 
 
-def _refuse_plates_on_absorbers(given, interfaces, triangles, porous):
-    """A PerforatedPlate holds for gas on both sides: an absorber that touches it multiplies its resistance."""
-    for tag, plate in _tag_mapping("interior_impedances", given).items():
-        if not isinstance(plate, PerforatedPlate):
-            continue
-        pairs = {frozenset(pair) for side in interfaces[tag] for pair in side.tolist()}
-        for name, (cells, _rho, _bulk) in porous.items():
-            if any(frozenset((t[i], t[i - 1])) in pairs for t in triangles[cells].tolist() for i in range(3)):
-                raise ValueError(f"interior_impedances[{tag!r}]: the plate touches the porous region {name!r}. The gas at its holes then moves "
-                                 "inside the absorber, which can multiply the plate's resistance, and PerforatedPlate does not hold that yet: "
-                                 "leave a gap of gas of at least a hole diameter, or give the impedance of the plate on that absorber "
-                                 "as a number")
+def _touch_absorbers(given, interior, interfaces, triangles, porous, gas):
+    """Add to ``interior`` {tag: Z} what the absorbers that touch a PerforatedPlate do to it, by its ``porous_contact``."""
+    density = np.full(len(triangles), gas.rho, dtype=complex)
+    for cells, rho, _bulk in porous.values():
+        density[cells] = rho
+    plates = {tag: plate for tag, plate in _tag_mapping("interior_impedances", given).items() if isinstance(plate, PerforatedPlate)}
+    wanted = {frozenset(pair) for tag in plates for side in interfaces[tag] for pair in side.tolist()}
+    beside = {pair: density[i] for i, t in enumerate(triangles.tolist()) for k in range(3)
+              if (pair := frozenset((t[k], t[k - 1]))) in wanted}
+    for tag, plate in plates.items():
+        where, excess = f"interior_impedances[{tag!r}]", np.array(
+            [[beside[frozenset(pair)] - gas.rho for pair in side.tolist()] for side in interfaces[tag]])
+        touching = bool(np.any(excess))
+        if touching and plate.porous_contact is None:
+            raise ValueError(f"{where}: the plate lies on a porous region. Give PerforatedPlate porous_contact=True when the absorber touches "
+                             "it, which can multiply its resistance, or False when a gap of about a hole diameter or more is between them")
+        if plate.porous_contact:
+            if not touching:
+                raise ValueError(f"{where} has porous_contact=True, and no porous region lies beside the plate")
+            total = excess.sum(axis=0)                               # Z depends on the sum of both sides only
+            if np.any(np.abs(total - total[0]) > 1e-12 * np.abs(total).max()):
+                raise ValueError(f"{where}: the absorbers beside the plate change along it, so it has no single impedance: give each part "
+                                 "a tag of its own")
+            interior[tag] += _contact_impedance(plate, gas.omega, total[0])
 
 
 def _check_pore_gas(porous_regions, gas):
@@ -399,8 +414,8 @@ def solve_boundary_layer_acoustics(mesh, *, frequency, mass_density, speed_of_so
     adiabatic_walls keep the viscous part of the condition only. porous_regions {region name: material of
     galerkin.porous_acoustics} fills mesh regions with sound absorbers; a wall beside one is plain rigid. interior_impedances
     {tag of edges inside the mesh: a PerforatedPlate, or a complex Z = (p1 - p2) / v_n, v_n from side 1 to side 2} puts a
-    thin layer there across which the pressure jumps; the result's mesh has its nodes doubled. A PerforatedPlate that touches one of
-    ``porous_regions`` is refused. The losses at
+    thin layer there across which the pressure jumps; the result's mesh has its nodes doubled. A PerforatedPlate beside
+    one of ``porous_regions`` needs its ``porous_contact``. The losses at
     corners and edges are not covered. ThermoviscousResolutionWarning says when two walls, or the radius of curvature of
     one, are within ten layer thicknesses. Returns a BoundaryLayerAcousticResult or an
     AxisymmetricBoundaryLayerAcousticResult.
@@ -423,11 +438,11 @@ def solve_boundary_layer_acoustics(mesh, *, frequency, mass_density, speed_of_so
         refuse_tagged_text("porous_regions", porous_regions)
         porous = _region_fluids(porous_regions, mesh.regions, mesh.region_names, boundary.longest_edge_of,
                                 gas.omega / (2 * np.pi), lambda cells: (gas.rho, gas.c), 2, 3)
-        if interior:
-            _refuse_plates_on_absorbers(interior_impedances, interfaces, np.asarray(mesh.triangles), porous)
         _check_pore_gas(porous_regions, gas)
         for cells, _rho, _bulk in porous.values():
             boundary.back_with(cells)
+    if interior:
+        _touch_absorbers(interior_impedances, interior, interfaces, np.asarray(mesh.triangles), porous or {}, gas)
     limit = LAYER_CLEARANCE * max(gas.delta_v, gas.delta_t)
     for what, size in (("distance between walls", boundary.least_wall_distance()),
                        ("radius of curvature of a wall", boundary.least_curvature_radius())):
@@ -439,4 +454,4 @@ def solve_boundary_layer_acoustics(mesh, *, frequency, mass_density, speed_of_so
     cls = AxisymmetricBoundaryLayerAcousticResult if axisymmetric else BoundaryLayerAcousticResult
     return cls(_snapshot(mesh), readonly_copy(boundary.space.edges), readonly_copy(p),
                *(powers[name] for name in _POWERS), flow, gas.delta_v, gas.delta_t, powers["porous_dissipation"],
-               powers["interior_impedance_dissipation"])
+               powers["interior_impedance_dissipation"], interior)

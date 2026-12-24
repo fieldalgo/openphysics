@@ -91,6 +91,13 @@ def spacing(plate):
     return plate.hole_diameter * np.sqrt(np.pi / (4 * plate.open_area_ratio))
 
 
+def contact_impedance(plate, omega, excess_density):
+    """What an absorber that touches one side of ``plate`` adds to Z: the gas that moves outside the holes, half of
+    0.85 psi rho d for potential flow, has ``excess_density`` = rho_absorber - rho (complex) more. For the solvers; not in
+    ``__all__``."""
+    return -1j * omega * excess_density * 0.425 * _interaction(plate.open_area_ratio) * plate.hole_diameter / plate.open_area_ratio
+
+
 @dataclass(frozen=True, init=False)
 class PerforatedPlate:
     """A rigid plate with round holes: hole_diameter and plate_thickness (m), open_area_ratio (0 to 1), the gas's
@@ -99,16 +106,21 @@ class PerforatedPlate:
     end_resistance_factor is beta, the friction of both ends over sqrt(2 eta omega rho) / 2: a number, or a callable such as
     ``computed_sharp_edge_end_resistance_factor``, called with the keyword perforation_constant = x = hole_diameter
     sqrt(omega rho / (4 eta)). Required. end_mass_factor is the mass of both ends over rho hole_diameter: a number, or a
-    callable of the keywords perforation_constant and open_area_ratio. None is the literature's 0.85 psi, which is too small for x under about 10."""
+    callable of the keywords perforation_constant and open_area_ratio. None is the literature's 0.85 psi, which is too small for x under about 10.
+
+    porous_contact says whether a porous absorber beside the plate touches it: True adds the resistance and mass of the gas
+    that moves inside the absorber at the holes, False stands for a gap of about a hole diameter or more that the mesh leaves
+    out. A plate beside a porous region needs one of them; ``transfer_impedance`` is without that part."""
     hole_diameter: float
     plate_thickness: float
     open_area_ratio: float
     dynamic_viscosity: float
     end_resistance_factor: float | Callable
     end_mass_factor: float | Callable | None = None
+    porous_contact: bool | None = None
 
     def __init__(self, *, hole_diameter, plate_thickness, open_area_ratio, dynamic_viscosity, end_resistance_factor,
-                 end_mass_factor=None):
+                 end_mass_factor=None, porous_contact=None):
         for name, value in (("hole_diameter", hole_diameter), ("plate_thickness", plate_thickness),
                             ("open_area_ratio", open_area_ratio), ("dynamic_viscosity", dynamic_viscosity)):
             refuse_text(name, value)
@@ -120,6 +132,9 @@ class PerforatedPlate:
             if value is None and name == "end_resistance_factor":
                 raise ValueError("end_resistance_factor has no default: published values run from 1 to 8")
             object.__setattr__(self, name, value if value is None or callable(value) else _factor(name, value))
+        if porous_contact is not None and not isinstance(porous_contact, (bool, np.bool_)):
+            raise ValueError(f"porous_contact must be True, False or None, not {porous_contact!r}")
+        object.__setattr__(self, "porous_contact", None if porous_contact is None else bool(porous_contact))
         if self.hole_diameter < NARROWEST_HOLE:
             warnings.warn(f"hole_diameter, {self.hole_diameter:.3g} m, is under ten mean free paths of air at 1 atm: the gas slips "
                           "along the walls, which the model leaves out", PerforatedPlateWarning, stacklevel=2)
