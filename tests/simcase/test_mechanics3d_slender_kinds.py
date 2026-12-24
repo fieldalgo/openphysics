@@ -105,7 +105,10 @@ def test_every_kind_warns_once_and_the_warning_changes_no_array(kind, monkeypatc
 
 @pytest.mark.parametrize("kind", FIRST_ORDER)
 def test_a_body_held_on_its_base_does_not_warn(kind):
-    assert found(solve(document(kind, support={"z0": "fixed"}))) == []
+    # on two elements this short body buckles at 3.17e6 times its load, beyond Young's modulus (1.81e6), and is refused;
+    # on four it does at 1.05e6
+    size = 0.25 if kind == "buckling3d" else 0.5
+    assert found(solve(document(kind, support={"z0": "fixed"}, size=size))) == []
 
 
 @pytest.mark.parametrize("kind", ["buckling3d", "prestressed_modes3d", "rotating_modes3d"])
