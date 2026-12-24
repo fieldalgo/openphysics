@@ -1,0 +1,845 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+"""``thermal.phase_change3d``: melting and freezing by the enthalpy method on a ``3d`` component (format 0.3).
+
+The geometry, the mesh routes (``meshine.extrude`` for a lone slab ``layers`` component, otherwise ``build_mesh3d``)
+and the boundary selector rules are those of ``thermal.transient3d`` (``simcase.thermal3d``). Each region's material
+is a phase-change record (``materials.<m>.phase_change``, the record of ``thermal.phase_change2d``) or an inert
+record (``thermal_conductivity``, a constant or a temperature table, and ``volumetric_heat_capacity``); it is handed
+to the engine as the 2D region form's material dict (``phase_change2d_regions.engine_material``).
+
+The physics entry takes ``initial_temperature`` (uniform, or one value per region), ``prescribed_temperature`` per
+boundary (a constant, or one value per study time), constant ``inward_heat_flux``, ``convection`` and ``radiation``
+per boundary, one constant ``heat_source_density`` and ``mass`` (``"lumped"``, the default, or ``"consistent"``);
+every other exterior face is insulated. The study is ``{"type": "transient", "time": ...}``.
+
+The solve is ``galerkin.phase_change3d.solve_phase_change_heat_3d`` (P1, every study time stored). The result
+(``thermal.phase_change3d-result-v1``) gives the nodal temperature, liquid fraction and enthalpy, the heat flux per
+tetrahedron, the engine's nodal step rates and per-step totals, the stored heat and, per region, its latent and
+sensible parts and the melted volume. ``W-PHASE-STEP`` warns when more than ``PHASE_STEP_SHARE`` of the melting
+regions' nodes go from fully solid to fully liquid, or back, within one step; ``W-PHASE-INEXACT`` when a step took an
+inexact Newton direction. Headless (Python and CLI). See docs/packages/simcase/thermal_phase_change3d.md.
+"""
+from __future__ import annotations
+
+import time
+
+import numpy as np
+
+from . import thermal3d, thermal3d_natural
+from .diagnostics import DocumentError
+from .phase_change2d import PHASE_KEYS, PHASE_STEP_SHARE, _plain, _validate_record, melting_range
+from .phase_change2d_regions import engine_material
+from .registry import PhysicsKind, register
+
+PHYSICS = "thermal.phase_change3d"
+KIND_NAME = "thermal_phase_change3d"
+RESULT_FORMAT = "thermal.phase_change3d-result-v1"
+FIELD_LAYOUT = "thermal-phase-change3d-p1-node-tet-regions-v1"
+ENGINE = "galerkin.phase_change3d.solve_phase_change_heat_3d"
+ENTRY_KEYS = frozenset({"type", "initial_temperature", "prescribed_temperature", "inward_heat_flux", "convection",
+                        "radiation", "heat_source_density", "mass"})
+INERT_KEYS = ("thermal_conductivity", "volumetric_heat_capacity")
+#: the most study times a document takes, and the most saved values a run holds: times x (nodes + 3 x tetrahedra),
+#: the nodal temperature history and the heat flux per tetrahedron (the numbers of thermal.transient3d)
+MAXIMUM_TIMES = 200
+MAXIMUM_VALUES = 20_000_000
+NATURAL = thermal3d_natural.NATURAL
+NATURAL_RADIATING = {**NATURAL, "radiation": "Radiation"}
+RATES = ("generated_heat_rate", "reaction_heat_rate", "residual_heat_rate", "heat_storage_rate",
+         "outward_prescribed_heat_rate", "outward_convective_heat_rate", "outward_radiative_heat_rate")
+#: array name -> (registry quantity or None (structural), location, time axis or None, components)
+FIELDS = {
+    "node_coordinates": ("node_coordinates", "nodes", None, ["x", "y", "z"]),
+    "tetrahedra": (None, "tetrahedron_connectivity", None, None),
+    "tetrahedron_regions": (None, "tetrahedra", None, None),
+    "time": ("time", "requested_times", "time", None),
+    "temperature": ("temperature", "nodes", "time", None),
+    "liquid_fraction": ("liquid_fraction", "nodes", "time", None),
+    "volumetric_enthalpy": ("volumetric_enthalpy", "nodes", "time", None),
+    "heat_flux": ("heat_flux", "tetrahedron_centroids", "time", ["x", "y", "z"]),
+    **{name: (name, "nodes", "time[1:]", None) for name in RATES},
+    "heat_rate_imbalance": ("heat_rate_imbalance", "domain", "time[1:]", None),
+    "heat_rate_magnitude": ("heat_rate_magnitude", "domain", "time[1:]", None),
+    "iteration_count": ("iteration_count", "domain", "time[1:]", None),
+    "linear_iterations": ("linear_iterations", "domain", "time[1:]", None),
+    "inexact_directions": ("inexact_directions", "domain", "time[1:]", None),
+    "stored_heat": ("stored_heat", "domain", "time", None),
+    "latent_heat": ("latent_heat", "regions", "time", None),
+    "sensible_heat": ("sensible_heat", "regions", "time", None),
+    "melted_volume": ("melted_volume", "regions", "time", None),
+}
+BALANCE_EQUATION = ("heat_rate_imbalance = sum(heat_storage_rate) - sum(generated_heat_rate) - sum(reaction_heat_rate) "
+                    "+ sum(outward_prescribed_heat_rate) + sum(outward_convective_heat_rate) "
+                    "+ sum(outward_radiative_heat_rate), per step; heat_rate_magnitude is the sum of the absolute "
+                    "nodal values of those six rates")
+LATENT_DEFINITION = ("per region r and time: latent_heat = sum_i w_i^r L_r f_r,i (w^r the lumped nodal volumes V/4 of "
+                     "the region's tetrahedra, f the liquid fraction); sensible_heat = the region's stored heat "
+                     "sum_i w_i^r H_r,i minus that; stored_heat = the sum over regions")
+MELTED_DEFINITION = ("melted_volume = sum_i w_i^r f_r,i (m^3) per melting region, 0 for an inert region; at a node "
+                     "shared by regions all share one temperature")
+#: the enthalpy datum the engine uses (stored_heat is relative to it)
+ENTHALPY_DATUM = ("H = 0 at a melting region's solidus_temperature (its melting_temperature when isothermal), solid; "
+                  "H = 0 at an inert region's own initial temperature")
+
+
+def _refuse(message, path=None, code="E-CONTRACT"):
+    raise DocumentError(message, path=path, code=code)
+
+
+# ----------------------------------------------------------------------------- reading
+
+def _slots():
+    p = "physics.*{" + PHYSICS + "}"
+
+    def q(key, quantity, forms=("QS", "AV"), **extra):
+        return {"pattern": f"{p}.{key}", "kind": "quantity", "quantity": quantity, "forms": list(forms), **extra}
+
+    def obj(key, **extra):
+        return {"pattern": f"{p}.{key}", "kind": "structural", "forms": ["OBJECT"], **extra}
+
+    def refused(key, message, code="E-CONTRACT"):
+        return {"pattern": f"{p}.{key}", "kind": "refused", "code": code, "message": message}
+
+    out = [{"pattern": f"{p}.type", "kind": "enum", "values": [PHYSICS], "required": True},
+           q("initial_temperature", "initial_temperature", ("QS", "AV", "OBJECT"), required=True),
+           q("initial_temperature.*", "initial_temperature"),
+           obj("prescribed_temperature", default={},
+               default_reason="structural default: no fixed temperature; every exterior face without a condition "
+                              "is insulated"),
+           q("prescribed_temperature.*", "prescribed_temperature", ("QS", "AV", "TA")),
+           obj("inward_heat_flux"), q("inward_heat_flux.*", "inward_heat_flux"),
+           obj("convection"), obj("convection.*"),
+           q("convection.*.heat_transfer_coefficient", "heat_transfer_coefficient", required=True),
+           q("convection.*.ambient_temperature", "ambient_temperature", required=True),
+           obj("radiation"), obj("radiation.*"),
+           q("radiation.*.emissivity", "emissivity", ("BD", "AV"), required=True),
+           q("radiation.*.ambient_temperature", "ambient_temperature", required=True),
+           q("heat_source_density", "heat_source_density"),
+           {"pattern": f"{p}.mass", "kind": "enum", "values": ["lumped", "consistent"], "default": "lumped",
+            "default_reason": "the engine's default: a lumped mass keeps a sharp front monotone"},
+           refused("element_order", f"{PHYSICS} solves on four-node (P1) tetrahedra only")]
+    out += [{"pattern": "materials.*", "kind": "override", "library": "none",
+             "reads": {PHYSICS: ["thermal_conductivity", "volumetric_heat_capacity"]}},
+            {"pattern": "name", "kind": "override", "default": "untitled",
+             "default_reason": "structural default: the document has no name"},
+            {"pattern": "results", "kind": "override", "default": {"save_fields": True, "plots": False},
+             "default_reason": "structural default of heat documents"},
+            {"pattern": "results.save_fields", "kind": "override", "default": True,
+             "default_reason": "structural default of heat documents"},
+            {"pattern": "results.plots", "kind": "override", "default": False,
+             "default_reason": "structural default of heat documents (headless)"}]
+    return tuple(out)
+
+
+#: physics keys of the other heat kinds this solve does not take, refused by name (before the slots)
+NOT_TAKEN = {"heat_source_window": "galerkin's 3D phase-change solve takes one constant source; a source window is "
+                                   "not taken",
+             "natural_convection": "galerkin's 3D phase-change solve takes constant convection only",
+             "enclosure_radiation": "galerkin's 3D phase-change solve takes surface radiation to the surroundings "
+                                    "only; radiation between surfaces is not taken"}
+
+
+def refuse_03(tree):
+    """Before the slots, by name: the keys this solve does not take, an initial temperature with a type, k or c on the
+    entry, a source per region, ``results.plots: true``, ``mesh.element_order`` 2 and a 2d or axisymmetric component."""
+    physics = tree.get("physics") if isinstance(tree, dict) else None
+    for name, entry in (physics.items() if isinstance(physics, dict) else ()):
+        if not (isinstance(entry, dict) and entry.get("type") == PHYSICS):
+            continue
+        at = f"physics.{name}"
+        for key, why in NOT_TAKEN.items():
+            if key in entry:
+                return (f"{at}.{key}", f"{at}.{key}: {PHYSICS} does not take {key}; {why}")
+        initial = entry.get("initial_temperature")
+        if isinstance(initial, dict) and "type" in initial:
+            return (f"{at}.initial_temperature",
+                    f"{PHYSICS} takes a uniform initial temperature or one per region; an {initial['type']!r} "
+                    "initial_temperature is not taken")
+        for key in ("thermal_conductivity", "volumetric_heat_capacity"):
+            if key in entry:
+                return (f"{at}.{key}", f"{PHYSICS} reads {key} from each region's material (materials.<m>, or the "
+                                       "solid and liquid of its phase_change object); remove it here")
+        source = entry.get("heat_source_density")
+        if isinstance(source, dict) and not ({"value", "unit"} & set(source)):
+            return (f"{at}.heat_source_density",
+                    f"{PHYSICS} takes one constant heat_source_density for the whole body (galerkin's 3D "
+                    "phase-change solve takes no source per region here)")
+    results = tree.get("results") if isinstance(tree, dict) else None
+    if isinstance(results, dict) and results.get("plots") is True:
+        return ("results.plots", f"results.plots: {PHYSICS} is headless; plots=true is not supported")
+    mesh = tree.get("mesh") if isinstance(tree, dict) else None
+    if isinstance(mesh, dict) and "element_order" in mesh and mesh["element_order"] != 1:
+        return ("mesh.element_order", f"mesh.element_order: {PHYSICS} solves on four-node (P1) tetrahedra only; "
+                                      "galerkin's 3D phase-change solve is P1")
+    geometry = tree.get("geometry") if isinstance(tree, dict) else None
+    components = geometry.get("components") if isinstance(geometry, dict) else None
+    if not isinstance(components, dict) or len(components) != 1:
+        return ("geometry", f"{PHYSICS} is three-dimensional: give one 3d component (a version 1 geometry block with "
+                            "exactly one component)")
+    (cname, comp), = components.items()
+    if not isinstance(comp, dict) or comp.get("dimension") != "3d":
+        return (f"geometry.components.{cname}.dimension",
+                f"{PHYSICS} is three-dimensional: give one 3d component (thermal.phase_change2d takes 2d ones)")
+    return None
+
+
+def _entry(doc):
+    doc.sole_physics()
+    name, p = next(iter(doc.si["physics"].items()))
+    path = f"physics.{name}"
+    if not isinstance(name, str) or not name.isidentifier():
+        _refuse("physics: name must be an identifier", path)
+    extra = sorted(set(p) - ENTRY_KEYS)
+    if extra:
+        _refuse(f"{PHYSICS} does not take {extra[0]}; it takes {', '.join(sorted(ENTRY_KEYS - {'type'}))}",
+                f"{path}.{extra[0]}", "E-KEY-UNKNOWN")
+    return name, p, path
+
+
+def study_times(doc):
+    from .transient_thermal_contract import study_times_03
+    times = study_times_03(doc)
+    check_times(len(times))
+    return times
+
+
+def check_times(count):
+    """Refuse more than ``MAXIMUM_TIMES`` study times."""
+    if count > MAXIMUM_TIMES:
+        _refuse(f"study.time: {count} times; {PHYSICS} takes at most {MAXIMUM_TIMES}", "study.time")
+
+
+def check_values(times, nodes, tetrahedra):
+    """Refuse, before the solve, a run whose saved values, times x (nodes + 3 x tetrahedra) (the temperature history
+    and the heat flux per tetrahedron), exceed ``MAXIMUM_VALUES``."""
+    values = int(times) * (int(nodes) + 3 * int(tetrahedra))
+    if values > MAXIMUM_VALUES:
+        _refuse(f"{times} times × ({nodes:,} nodes + 3 × {tetrahedra:,} tetrahedra) = {values:,} saved values (the "
+                f"temperature history and the heat flux per tetrahedron); the limit is {MAXIMUM_VALUES:,}. Use fewer "
+                "study times or a larger mesh.element_size.", "study.time")
+    return values
+
+
+def material_kind(doc, mname) -> str:
+    record = (doc.si.get("materials") or {}).get(mname) or {}
+    return "phase_change" if "phase_change" in record else "inert"
+
+
+def _validate_materials(doc, plan):
+    materials = doc.si.get("materials") or {}
+    for region, mname in plan.regions.items():
+        where = f"materials.{mname}"
+        if mname is None or mname not in materials:
+            _refuse(f"region {region} names material {mname}, which materials does not give", where,
+                    "E-MATERIAL-UNKNOWN")
+        record = materials[mname]
+        has_pc = "phase_change" in record
+        has_inert = any(k in record for k in INERT_KEYS)
+        if has_pc and has_inert:
+            _refuse(f"{where}: give a phase_change object (a melting material) or thermal_conductivity and "
+                    "volumetric_heat_capacity (an inert one), not both", where)
+        if has_pc:
+            _check_melting_form(doc, mname)
+            _validate_record(doc, mname)
+            for phase in ("solid", "liquid"):
+                k = record["phase_change"][phase]["thermal_conductivity"]
+                if isinstance(k, dict):
+                    _refuse(f"{where}.phase_change.{phase}.thermal_conductivity: {PHYSICS} takes one constant k per "
+                            "phase (tables of k by phase are not taken in documents)",
+                            f"{where}.phase_change.{phase}.thermal_conductivity")
+            continue
+        for key in INERT_KEYS:
+            if key not in record:
+                _refuse(f"{where}.{key}: " + thermal3d.property_missing(
+                    key, mname, region, PHYSICS, "or give a phase_change object for a melting material"),
+                        f"{where}.{key}")
+
+
+def _check_melting_form(doc, mname):
+    """The melting form of a phase-change record, refused in thermal.phase_change2d's words: neither or both of
+    melting_temperature and the solidus-liquidus pair, a pair with one end, and solidus_temperature >=
+    liquidus_temperature."""
+    pc = doc.si["materials"][mname]["phase_change"]
+    at = f"materials.{mname}.phase_change"
+    has_melt = "melting_temperature" in pc
+    has_range = "solidus_temperature" in pc or "liquidus_temperature" in pc
+    if has_melt == has_range:
+        _refuse(f"{at}: give melting_temperature (isothermal) or solidus_temperature and liquidus_temperature (a mushy "
+                "range), not both and not neither", f"{at}.melting_temperature" if has_melt else at)
+    if has_range:
+        for key in ("solidus_temperature", "liquidus_temperature"):
+            if key not in pc:
+                _refuse(f"{at}.{key}: a mushy range needs both ends", f"{at}.{key}")
+        if not float(pc["solidus_temperature"]) < float(pc["liquidus_temperature"]):
+            _refuse(f"{at}.liquidus_temperature: must be above solidus_temperature (equal values: give "
+                    "melting_temperature)", f"{at}.liquidus_temperature")
+
+
+def _isothermal_melting(doc, plan) -> dict:
+    """``{melting temperature: [regions]}`` of the isothermal phase-change regions."""
+    out = {}
+    for region, mname in plan.regions.items():
+        if material_kind(doc, mname) == "phase_change":
+            solidus, liquidus = melting_range(doc.si["materials"][mname]["phase_change"])
+            if solidus == liquidus:
+                out.setdefault(solidus, []).append(region)
+    return out
+
+
+def _check_name(plan, comp, key, where, label):
+    from .thermal_transient3d import _check_name as check
+    check(plan, comp, key, where, label)
+
+
+def prescribed_values(p, times) -> dict:
+    """``{boundary: [K per study time]}`` of an SI entry's ``prescribed_temperature`` (lengths unchecked)."""
+    return {key: ([float(v) for v in value] if isinstance(value, list) else [float(value)] * len(times))
+            for key, value in (p.get("prescribed_temperature") or {}).items()}
+
+
+def validate_phase_change3d(doc) -> None:
+    from physmat.units import Diagnostic
+    if doc.si is None:
+        _refuse(f'{PHYSICS} reads format 0.3 documents only ("openphysics": "0.3")', "openphysics", "E-FORMAT")
+    name, p, path = _entry(doc)
+    mesh = doc.si.get("mesh") or {}
+    if "element_size" not in mesh:
+        _refuse(f'required by {PHYSICS} (for example "0.5 mm")', "mesh.element_size", "E-KEY-MISSING")
+    for key in ("subdivision_count", "minimum_angle", "grading"):
+        if key in (doc.data.get("mesh") or {}):
+            _refuse(f"{PHYSICS} does not take {key}", f"mesh.{key}", "E-KEY-UNKNOWN")
+    times = study_times(doc)
+    plan = thermal3d._plan(doc, PHYSICS)
+    comp = doc.component
+    _validate_materials(doc, plan)
+    regions = list(plan.regions)
+    if p.get("mass", "lumped") == "consistent":
+        for region, mname in plan.regions.items():
+            if material_kind(doc, mname) != "phase_change":
+                continue
+            pc = doc.si["materials"][mname]["phase_change"]
+            solidus, liquidus = melting_range(pc)
+            if float(pc["volumetric_latent_heat"]) != 0.0 or solidus != liquidus:
+                _refuse(f"{path}.mass: a consistent mass is taken only without latent heat and without a melting "
+                        f"range; region {region} (material {mname}) has "
+                        + ("latent heat" if float(pc["volumetric_latent_heat"]) != 0.0 else "a melting range")
+                        + ' (galerkin refuses it). Use "lumped"', f"{path}.mass")
+    initial = p["initial_temperature"]
+    if isinstance(initial, dict):
+        unknown = [r for r in initial if r not in regions]
+        missing = [r for r in regions if r not in initial]
+        if unknown:
+            _refuse(f"{path}.initial_temperature.{unknown[0]}: no region of that name; the regions are {regions}",
+                    f"{path}.initial_temperature.{unknown[0]}")
+        if missing:
+            _refuse(f"{path}.initial_temperature: give a value for every region; missing {missing}",
+                    f"{path}.initial_temperature")
+        starts = {r: float(initial[r]) for r in regions}
+    else:
+        starts = {r: float(initial) for r in regions}
+    melting = _isothermal_melting(doc, plan)
+    for T, at in melting.items():
+        for region in at:
+            if starts[region] == T:
+                where = f"{path}.initial_temperature" + (f".{region}" if isinstance(initial, dict) else "")
+                _refuse(f"{where}: {_plain(T)} K is the melting temperature of region {region!r}; the melted share is "
+                        "not determined. Give a temperature just below (solid) or above (liquid)", where)
+    prescribed = p.get("prescribed_temperature") or {}
+    samples = prescribed_values(p, times)
+    for key, value in prescribed.items():
+        where = f"{path}.prescribed_temperature.{key}"
+        _check_name(plan, comp, key, where, "Fixed temperature")
+        if isinstance(value, list) and len(value) != len(times):
+            _refuse(f"{where}: give one value per study time ({len(times)})", where, "E-VALUE-FORM")
+        for T, at in sorted(melting.items()):
+            if any(v == T for v in samples[key]):
+                _refuse(f"{where}: {_plain(T)} K is the isothermal melting temperature of region(s) {at}; a fixed "
+                        "node there has no single enthalpy (galerkin refuses it). Hold it slightly above or below",
+                        where)
+    groups = NATURAL_RADIATING if p.get("radiation") else NATURAL
+    named = set(prescribed)
+    for kind, label in groups.items():
+        for key in p.get(kind) or {}:
+            where = f"{path}.{kind}.{key}"
+            _check_name(plan, comp, key, where, label)
+            if key in prescribed:
+                _refuse(f"{where}: {key} has a fixed temperature; a {label.lower()} cannot act on a fully "
+                        "prescribed-temperature face", where)
+            named.add(key)
+    for key, c in (p.get("radiation") or {}).items():
+        where = f"{path}.radiation.{key}"
+        if not 0.0 <= float(c["emissivity"]) <= 1.0:
+            _refuse(f"{where}.emissivity: must lie in [0, 1]", f"{where}.emissivity", "E-DOMAIN")
+        if not float(c["ambient_temperature"]) > 0.0:
+            _refuse(f"{where}.ambient_temperature: an absolute temperature above 0 K", f"{where}.ambient_temperature",
+                    "E-DOMAIN")
+    for key, c in (p.get("convection") or {}).items():
+        if not float(c["heat_transfer_coefficient"]) >= 0:
+            _refuse("must not be negative", f"{path}.convection.{key}.heat_transfer_coefficient", "E-DOMAIN")
+    steps = np.diff(np.asarray(times, dtype=float))
+    sizes = distinct_step_sizes(steps)
+    if sizes > 1:
+        found = Diagnostic("I-STEP-SIZES", "study.time",
+                           f"{sizes} distinct step sizes (sizes that differ only by rounding count as one); galerkin's "
+                           "phase-change solve factors its Newton matrices per iteration, whatever the step size")
+        if not any(d.code == found.code for d in doc.diagnostics):
+            doc.diagnostics.append(found)
+    for tag, what in thermal3d.open_tags(plan, comp, named, path):
+        where = f"{path}.prescribed_temperature.{tag}"
+        found = Diagnostic("I-DEFAULT-BOUNDARY", where, f"{what} has no condition: it is insulated")
+        if not any(d.code == found.code and d.path == found.path for d in doc.diagnostics):
+            doc.diagnostics.append(found)
+    if doc.si["results"].get("plots"):
+        _refuse(f"results.plots: {PHYSICS} is headless; plots=true is not supported", "results.plots")
+
+
+def distinct_step_sizes(steps) -> int:
+    """The number of step sizes that differ by more than rounding (32 eps of the larger)."""
+    out = []
+    for dt in sorted(float(s) for s in steps):
+        if not out or abs(dt - out[-1]) > 32 * np.finfo(float).eps * max(dt, out[-1]):
+            out.append(dt)
+    return len(out)
+
+
+# ----------------------------------------------------------------------------- the solve
+
+def _table_lookup(times, values, where):
+    table = dict(zip(map(float, times), values))
+
+    def value(t):
+        try:
+            return table[float(t)]
+        except KeyError:
+            raise ValueError(f"{where}: the prescribed temperature is given at the study times only; {float(t)!r} s "
+                             "is not one") from None
+    return value
+
+
+def prescribed_callbacks(doc, fixed, by_key) -> dict:
+    """The engine's ``prescribed_temperature``: node -> K, or callback(time) for a boundary with one value per study
+    time (it raises at a time that is not a study time)."""
+    name, p, path = _entry(doc)
+    times = [float(t) for t in doc.si["study"]["time"]]
+    entries = {}
+    out = {}
+    for node, value in fixed.items():
+        if not isinstance(value, list):
+            out[node] = float(value)
+            continue
+        values = tuple(float(v) for v in value)
+        if values not in entries:
+            key = next(k for k, nodes in by_key.items() if node in set(nodes.tolist()))
+            entries[values] = _table_lookup(times, values, f"{path}.prescribed_temperature.{key}")
+        out[node] = entries[values]
+    return out
+
+
+def initial_argument(p, mesh):
+    initial = p["initial_temperature"]
+    if isinstance(initial, dict):
+        return {r: float(initial[r]) for r in mesh.region_names}
+    return np.full(mesh.num_nodes, float(initial))
+
+
+def canonical_faces(faces) -> np.ndarray:
+    """A face set in the form the engine is called with: each triangle rotated (its winding kept) to start at its
+    smallest node, the rows in increasing order."""
+    rows = np.asarray(faces, dtype=np.int64).reshape(-1, 3)
+    if not len(rows):
+        return rows
+    shift = np.argmin(rows, axis=1)
+    rows = np.take_along_axis(rows, (shift[:, None] + np.arange(3)[None, :]) % 3, axis=1)
+    return rows[np.lexsort(rows.T[::-1])]
+
+
+def solver_inputs(doc, mesh, built):
+    """``(solver mesh, keyword arguments of solve_phase_change_heat_3d, fixed nodes by key, natural faces,
+    {region: material})``."""
+    from galerkin.mesh3d import Mesh3D
+    name, p, path = _entry(doc)
+    table = thermal3d._region_materials(doc, mesh)
+    try:
+        fixed, by_key = thermal3d.prescribed_nodes(doc, mesh, built)
+        groups = NATURAL_RADIATING if p.get("radiation") else NATURAL
+        tagged, faces_of = thermal3d_natural.natural(doc, mesh, built, groups=groups)
+    except DocumentError as exc:
+        if exc.code == "E-SELECTION-UNKNOWN" and str(exc).startswith("selects no mesh"):
+            _refuse(f"{exc.path}: {exc} (a boundary name without faces on this mesh)", exc.path)
+        raise
+    solver_mesh = Mesh3D(np.array(tagged.nodes, dtype=float), np.array(tagged.tets, dtype=int),
+                         regions=tagged.regions, region_names=tagged.region_names,
+                         tagged_faces={k: canonical_faces(f) for k, f in tagged.tagged_faces.items()},
+                         interior_faces=tagged.interior_faces)
+    faces_of = {k: canonical_faces(f) for k, f in faces_of.items()}
+    times = np.array(doc.si["study"]["time"], dtype=float)
+    kw = {"regions": {r: engine_material(doc, table[r]) for r in mesh.region_names},
+          "time": times, "initial_temperature": initial_argument(p, mesh),
+          "prescribed_temperature": prescribed_callbacks(doc, fixed, by_key),
+          "heat_source_density": float(p["heat_source_density"]) if "heat_source_density" in p else None,
+          "inward_heat_flux": ({k: float(v) for k, v in p["inward_heat_flux"].items()}
+                               if p.get("inward_heat_flux") else None),
+          "convection": ({k: (float(c["heat_transfer_coefficient"]), float(c["ambient_temperature"]))
+                          for k, c in p["convection"].items()} if p.get("convection") else None),
+          "radiation": ({k: (float(c["emissivity"]), float(c["ambient_temperature"]))
+                         for k, c in p["radiation"].items()} if p.get("radiation") else None),
+          "lumped_mass": p.get("mass", "lumped") == "lumped"}
+    return solver_mesh, kw, by_key, faces_of, table
+
+
+def check_radiating_temperatures(doc, mesh, kw, by_key) -> None:
+    """Refuse, before the solve, a temperature at or below 0 K on a radiating node: the initial temperature of a
+    region holding one, or a prescribed value, at any study time, of a boundary holding one."""
+    if not kw.get("radiation"):
+        return
+    name, p, path = _entry(doc)
+    nodes = np.unique(np.concatenate([np.asarray(mesh.tagged_faces[k]).ravel() for k in kw["radiation"]]))
+    initial = kw["initial_temperature"]
+    if isinstance(initial, dict):
+        tets, regions = np.asarray(mesh.tets), np.asarray(mesh.regions)
+        held = {mesh.region_names[int(r)] for r in np.unique(regions[np.any(np.isin(tets, nodes), axis=1)])}
+        low = [r for r in mesh.region_names if r in held and not initial[r] > 0.0]
+        if low:
+            where = f"{path}.initial_temperature.{low[0]}"
+            _refuse(f"{where}: region {low[0]} holds radiating nodes and starts at {_plain(initial[low[0]])} K; "
+                    "radiation needs absolute temperatures above 0 K", where)
+    elif np.any(~(np.asarray(initial)[nodes] > 0.0)):
+        _refuse(f"{path}.initial_temperature: radiation needs absolute temperatures above 0 K on the radiating nodes",
+                f"{path}.initial_temperature")
+    radiating = set(nodes.tolist())
+    for key, values in prescribed_values(p, doc.si["study"]["time"]).items():
+        if radiating & set(np.asarray(by_key.get(key, ()), dtype=int).tolist()) and any(not v > 0.0 for v in values):
+            where = f"{path}.prescribed_temperature.{key}"
+            _refuse(f"{where}: {key} holds radiating nodes; radiation needs absolute temperatures above 0 K", where)
+
+
+def run_phase_change3d(doc, verbose=True):
+    doc.validate()
+    given, doc = doc, doc.copy()
+    doc.validate()
+    t0 = time.perf_counter()
+    from .geometry_document import GeometryError
+    try:
+        mesh, route, built = thermal3d.build(doc)
+    except GeometryError as exc:
+        raise DocumentError(str(exc), path=exc.path, code=exc.code) from exc
+    return _solve(given, doc, mesh, route, built, time.perf_counter() - t0, verbose)
+
+
+def _solve(given, doc, mesh, route, built, t_mesh, verbose):
+    from galerkin.phase_change3d import PhaseChange3DConvergenceError, solve_phase_change_heat_3d
+    name, p, path = _entry(doc)
+    for d in thermal3d.mesh_diagnostics(doc, mesh, route, built):
+        doc.diagnostics.append(d)
+        if d not in given.diagnostics:
+            given.diagnostics.append(d)
+    check_values(len(doc.si["study"]["time"]), mesh.num_nodes, mesh.num_tets)
+    t0 = time.perf_counter()
+    solver_mesh, kw, by_key, faces_of, table = solver_inputs(doc, mesh, built)
+    check_radiating_temperatures(doc, solver_mesh, kw, by_key)
+    t_mesh += time.perf_counter() - t0
+    t0 = time.perf_counter()
+    try:
+        solved = solve_phase_change_heat_3d(solver_mesh, **kw)
+    except PhaseChange3DConvergenceError as exc:
+        _refuse(f"study.time: the phase-change step ending at time index {exc.time_index} ({exc.time:.6g} s) did not "
+                f"converge: {exc.reason}", "study.time", "E-SOLVE")
+    except ValueError as exc:
+        _refuse(f"{path}: the 3D phase-change solve refused the document: {exc}", path)
+    result = PhaseChange3DRunResult(doc, solver_mesh, solved, route, kw, table, by_key,
+                                    {"mesh": t_mesh, "solve": time.perf_counter() - t0})
+    warnings = [w for w in (result.step_warning(), result.inexact_warning()) if w is not None]
+    for warning in warnings:
+        for target in (given, doc):
+            target.diagnostics.append(warning)
+    melted = result.region_arrays()["melted_volume"][-1]
+    printed = [doc.summary(), f"phase change in 3D: {mesh.num_nodes} nodes, {mesh.num_tets} tetrahedra, regions "
+               f"{list(mesh.region_names)}, {len(kw['time']) - 1} steps; melted volume "
+               + ", ".join(f"{r} {float(v):.6g} m^3" for r, v in zip(mesh.region_names, melted)),
+               *(w.message for w in warnings)]
+    from .thermal import log_lines_03
+    result.log = log_lines_03(doc, printed)
+    if verbose:
+        print("\n".join(printed))
+    result.summary()
+    return result
+
+
+# ----------------------------------------------------------------------------- the result
+
+def phase_jumps(liquid_fraction, nodes) -> np.ndarray:
+    """Per step, the share of ``nodes`` (a mask) that went from fully solid to fully liquid, or back, within it."""
+    f = np.asarray(liquid_fraction)[:, nodes]
+    if f.shape[1] == 0:
+        return np.zeros(f.shape[0] - 1)
+    jumped = ((f[:-1] == 0.0) & (f[1:] == 1.0)) | ((f[:-1] == 1.0) & (f[1:] == 0.0))
+    return jumped.sum(axis=1) / f.shape[1]
+
+
+def step_warning_of(share, times):
+    """``W-PHASE-STEP`` at ``study.time`` when a step's share exceeds ``PHASE_STEP_SHARE``, naming the worst; None
+    otherwise."""
+    from physmat.units import Diagnostic
+    share = np.asarray(share, dtype=float)
+    over = np.flatnonzero(share > PHASE_STEP_SHARE)
+    if not over.size:
+        return None
+    worst = int(over[np.argmax(share[over])])
+    t = np.asarray(times)
+    return Diagnostic("W-PHASE-STEP", "study.time",
+                      f"in the step ending at {t[worst + 1]:.6g} s, {100 * share[worst]:.3g} % of the melting regions' "
+                      f"nodes went from solid to liquid (or back) within the step ({over.size} such step"
+                      f"{'s' if over.size != 1 else ''} over {100 * PHASE_STEP_SHARE:g} %); the front position is "
+                      "resolved by the steps, not inside them; take smaller steps")
+
+
+def inexact_warning_of(inexact, times):
+    """``W-PHASE-INEXACT`` at ``study.time`` when a step took an inexact Newton direction; None otherwise."""
+    from physmat.units import Diagnostic
+    inexact = np.asarray(inexact, dtype=np.int64)
+    steps = np.flatnonzero(inexact > 0)
+    if not steps.size:
+        return None
+    t = np.asarray(times)
+    shown = ", ".join(f"{int(i) + 1} ({t[int(i) + 1]:.6g} s)" for i in steps[:10])
+    return Diagnostic("W-PHASE-INEXACT", "study.time",
+                      f"{int(inexact.sum())} Newton direction{'s' if inexact.sum() != 1 else ''} in {steps.size} "
+                      f"step{'s' if steps.size != 1 else ''} came from an iterative solve that was not accepted "
+                      "(above the engine's direct fallback size), and the line search took them as inexact "
+                      f"directions; steps ending at time index {shown}{' ...' if steps.size > 10 else ''}. Each step "
+                      "still met the engine's convergence and balance tests")
+
+
+def tetrahedron_volumes(nodes, tets) -> np.ndarray:
+    pts = np.asarray(nodes, dtype=float)[np.asarray(tets)]
+    return np.abs(np.einsum("ti,ti->t", pts[:, 1] - pts[:, 0],
+                            np.cross(pts[:, 2] - pts[:, 0], pts[:, 3] - pts[:, 0]))) / 6.0
+
+
+class PhaseChange3DRunResult:
+    """The result of a ``thermal.phase_change3d`` run: the solver mesh (``galerkin.Mesh3D``, metres, each boundary
+    name a face tag), galerkin's ``PhaseChange3DResult`` (``solved``), the route, the keyword arguments and the region
+    materials."""
+
+    result_format = RESULT_FORMAT
+    field_layout = FIELD_LAYOUT
+
+    def __init__(self, doc, mesh, solved, route, inputs, region_materials, by_key, timings):
+        self.doc, self.mesh, self.solved, self.route, self.inputs = doc, mesh, solved, route, inputs
+        self.region_materials, self.by_key, self.timings = region_materials, by_key, timings
+        self.log = []
+        self._flux = None
+
+    @property
+    def time(self):
+        return self.solved.time
+
+    @property
+    def temperature(self):
+        return self.solved.temperature
+
+    def heat_flux(self) -> np.ndarray:
+        """(Nt, T, 3) W/m^2 at the tetrahedron centroids, the engine's ``heat_flux(i)`` at every time."""
+        if self._flux is None:
+            self._flux = np.stack([self.solved.heat_flux(i) for i in range(len(self.solved.time))])
+        return self._flux
+
+    def region_arrays(self) -> dict:
+        s = self.solved
+        return {"latent_heat": np.asarray(s.latent_heat, dtype=float),
+                "sensible_heat": np.asarray(s.sensible_heat, dtype=float),
+                "melted_volume": np.asarray(s.melted_volume, dtype=float)}
+
+    def phase_nodes(self) -> np.ndarray:
+        """The nodes of the regions that melt (inert regions have no phase to change)."""
+        tets, reg = np.asarray(self.mesh.tets), np.asarray(self.mesh.regions)
+        out = np.zeros(self.mesh.num_nodes, dtype=bool)
+        for r, rname in enumerate(self.mesh.region_names):
+            if "solidus_temperature" in self.inputs["regions"][rname]:
+                out[np.unique(tets[reg == r])] = True
+        return out
+
+    def phase_jumps(self) -> np.ndarray:
+        return phase_jumps(self.solved.liquid_fraction, self.phase_nodes())
+
+    def step_warning(self):
+        return step_warning_of(self.phase_jumps(), self.solved.time)
+
+    def inexact_warning(self):
+        return inexact_warning_of(self.solved.inexact_directions, self.solved.time)
+
+    def arrays(self) -> dict:
+        s = self.solved
+        out = {"node_coordinates": np.asarray(self.mesh.nodes, dtype=float),
+               "tetrahedra": np.asarray(self.mesh.tets, dtype=np.int64),
+               "tetrahedron_regions": np.asarray(self.mesh.regions, dtype=np.int64),
+               "time": np.asarray(s.time, dtype=float),
+               "temperature": np.asarray(s.temperature, dtype=float),
+               "liquid_fraction": np.asarray(s.liquid_fraction, dtype=float),
+               "volumetric_enthalpy": np.asarray(s.volumetric_enthalpy, dtype=float),
+               "heat_flux": self.heat_flux()}
+        out.update({k: np.asarray(getattr(s, k), dtype=float) for k in RATES})
+        out["heat_rate_imbalance"] = np.asarray(s.heat_imbalance, dtype=float)
+        out["heat_rate_magnitude"] = np.asarray(s.heat_rate_magnitude, dtype=float)
+        for key in ("iteration_count", "linear_iterations", "inexact_directions"):
+            out[key] = np.asarray(getattr(s, key), dtype=np.int64)
+        out["stored_heat"] = np.asarray(s.stored_heat, dtype=float)
+        out.update(self.region_arrays())
+        return out
+
+    def summary(self) -> dict:
+        from . import results_common
+        vo, ta = results_common.value_object, results_common.tagged_array
+        doc = self.doc
+        name, p, path = _entry(doc)
+        s = self.solved
+        arrays = self.arrays()
+        fields = {k: {"quantity": FIELDS[k][0], "location": FIELDS[k][1], "shape": list(a.shape),
+                      "time_axis": FIELDS[k][2], "components": FIELDS[k][3]} for k, a in arrays.items()}
+        volumes = tetrahedron_volumes(self.mesh.nodes, self.mesh.tets)
+        regional = self.region_arrays()
+        regions = {}
+        for r, rname in enumerate(self.mesh.region_names):
+            mname = self.region_materials[rname]
+            record = doc.si["materials"][mname]
+            entry = {"material": mname, "kind": "phase_change" if "phase_change" in record else "inert",
+                     "tetrahedra": int(np.sum(self.mesh.regions == r)),
+                     "volume": vo(float(volumes[self.mesh.regions == r].sum()), "volume"),
+                     "latent_heat": vo(float(regional["latent_heat"][-1, r]), "latent_heat"),
+                     "sensible_heat": vo(float(regional["sensible_heat"][-1, r]), "sensible_heat"),
+                     "melted_volume": vo(float(regional["melted_volume"][-1, r]), "melted_volume")}
+            if "phase_change" in record:
+                pc = record["phase_change"]
+                solidus, liquidus = melting_range(pc)
+                entry["phase_change"] = {
+                    "solid": {k: vo(float(pc["solid"][k]), k) for k in PHASE_KEYS},
+                    "liquid": {k: vo(float(pc["liquid"][k]), k) for k in PHASE_KEYS},
+                    "volumetric_latent_heat": vo(float(pc["volumetric_latent_heat"]), "volumetric_latent_heat"),
+                    "solidus_temperature": vo(solidus, "solidus_temperature"),
+                    "liquidus_temperature": vo(liquidus, "liquidus_temperature"), "isothermal": solidus == liquidus}
+            regions[rname] = entry
+        totals = {"heat_storage_rate": s.total_heat_storage_rate, "generated_heat_rate": s.total_generated_heat_rate,
+                  "reaction_heat_rate": s.total_reaction_heat_rate,
+                  "outward_prescribed_heat_rate": s.total_outward_prescribed_heat_rate,
+                  "outward_convective_heat_rate": s.total_outward_convective_heat_rate,
+                  "outward_radiative_heat_rate": s.total_outward_radiative_heat_rate}
+        imbalance, magnitude = arrays["heat_rate_imbalance"], arrays["heat_rate_magnitude"]
+        relative = np.abs(imbalance) / np.where(magnitude > 0, magnitude, 1.0)
+        share = self.phase_jumps()
+        T = np.asarray(s.temperature)
+        default = f"{path}.prescribed_temperature."
+        result = {"name": doc.si["name"], "physics_name": name, "physics_type": PHYSICS,
+                  **results_common.envelope(doc, result_format=RESULT_FORMAT, field_layout=FIELD_LAYOUT,
+                                            timing_=results_common.timing(self.timings["mesh"],
+                                                                          self.timings["solve"])),
+                  **results_common.field_maps(fields),
+                  "engine": ENGINE, "mesh_route": self.route,
+                  "mesh": {"nodes": int(self.mesh.num_nodes), "tetrahedra": int(self.mesh.num_tets),
+                           "regions": list(self.mesh.region_names),
+                           "prescribed_nodes": int(len(s.prescribed_node_ids))},
+                  "mass": "lumped" if self.inputs["lumped_mass"] else "consistent",
+                  "regions": regions,
+                  "study": {"type": "transient", "steps": int(len(s.time) - 1), "time": ta(s.time.tolist(), "time")},
+                  "insulated": sorted({d.path[len(default):] for d in doc.diagnostics
+                                       if d.code == "I-DEFAULT-BOUNDARY" and str(d.path).startswith(default)}),
+                  "totals": {k: ta(np.asarray(v).tolist(), k) for k, v in totals.items()},
+                  "heat_rate_imbalance": ta(imbalance.tolist(), "heat_rate_imbalance"),
+                  "heat_rate_magnitude": ta(magnitude.tolist(), "heat_rate_magnitude"),
+                  "stored_heat": ta(np.asarray(s.stored_heat).tolist(), "stored_heat"),
+                  "final": {"stored_heat": vo(float(s.stored_heat[-1]), "stored_heat"),
+                            "latent_heat": vo(float(regional["latent_heat"][-1].sum()), "latent_heat"),
+                            "melted_volume": vo(float(regional["melted_volume"][-1].sum()), "melted_volume"),
+                            "minimum_temperature": vo(float(T[-1].min()), "temperature"),
+                            "maximum_temperature": vo(float(T[-1].max()), "temperature")},
+                  "energy": {"balance_equation": BALANCE_EQUATION,
+                             "largest_relative_step_imbalance": float(relative.max()) if relative.size else 0.0,
+                             "latent_definition": LATENT_DEFINITION, "enthalpy_datum": ENTHALPY_DATUM},
+                  "melted_definition": MELTED_DEFINITION,
+                  "phase_step": {"share_limit": PHASE_STEP_SHARE,
+                                 "largest_share": float(share.max()) if share.size else 0.0,
+                                 "steps_over_limit": int(np.sum(share > PHASE_STEP_SHARE))},
+                  "iterations": [int(v) for v in np.asarray(s.iteration_count)],
+                  "inexact_directions": int(np.sum(s.inexact_directions)),
+                  "save_fields": doc.si["results"]["save_fields"]}
+        results_common.dumps_summary(result)
+        return result
+
+    def _array_items(self):
+        yield from self.arrays().items()
+
+    def save(self, outdir):
+        """``summary.json``, ``fields.npz`` (with ``result_format``, ``field_layout`` and ``metadata_json``),
+        ``model.json`` and ``log.txt``, written as thermal.transient3d writes them."""
+        from . import results_common
+        from .thermal import _OwnedOutput, model_bytes_03
+        owned = _OwnedOutput(outdir)
+        try:
+            owned.write(".incomplete", lambda f: f.write(b"incomplete phase-change result\n"))
+            summary = self.summary()
+            encoded = results_common.dumps_summary(summary).encode("utf-8")
+            model = model_bytes_03(self.doc)
+            owned.write("model.json", lambda f: f.write(model))
+            owned.write("log.txt", lambda f: f.write(("\n".join(self.log) + "\n").encode("utf-8")))
+            if self.doc.si["results"]["save_fields"]:
+                arrays = dict(self.arrays(), result_format=RESULT_FORMAT, field_layout=FIELD_LAYOUT,
+                              metadata_json=results_common.metadata_json(summary))
+                for key, value in arrays.items():
+                    a = np.asarray(value)
+                    if a.dtype.kind in "iuf" and not np.isfinite(a).all():
+                        raise ValueError(f"phase-change raw array {key} must be finite")
+                owned.write("fields.npz", lambda f: np.savez_compressed(f, **arrays))
+            owned.write("summary.json", lambda f: f.write(encoded))
+            owned.finish()
+        except Exception:
+            owned.cleanup()
+            raise
+        finally:
+            owned.close()
+        return owned.path
+
+
+def summary_phase_change3d(doc) -> str:
+    doc.validate()
+    from .thermal import _authored
+    name, p, path = _entry(doc)
+    comp = doc.component
+    plan = thermal3d._plan(doc, PHYSICS)
+    route = "meshine.extrude" if thermal3d.is_extrude_route(comp) else "build_mesh3d"
+    times = doc.si["study"]["time"]
+    out = [f'{doc.si["name"]} (openphysics 0.3)',
+           f"  physics {name}: {PHYSICS}, melting and freezing by the enthalpy method on a 3d component; "
+           f"{p.get('mass', 'lumped')} mass",
+           f"  component {comp.name}: {len(comp.features)} feature(s), mesh route {route}; element_size "
+           f"{_authored(doc, 'mesh.element_size')}"]
+    for region, mname in plan.regions.items():
+        record = doc.si["materials"][mname]
+        if "phase_change" in record:
+            solidus, liquidus = melting_range(record["phase_change"])
+            melt = (f"melting at {solidus:.6g} K" if solidus == liquidus else
+                    f"mushy from {solidus:.6g} K to {liquidus:.6g} K")
+            out.append(f"  region {region}: material {mname}, phase change ({melt})")
+        else:
+            out.append(f"  region {region}: material {mname}, inert")
+    initial = p["initial_temperature"]
+    if isinstance(initial, dict):
+        out.append("  initial_temperature by region: " + ", ".join(
+            f"{r} {_authored(doc, f'{path}.initial_temperature.{r}')}" for r in initial))
+    else:
+        out.append(f"  initial_temperature {_authored(doc, f'{path}.initial_temperature')}")
+    out.append(f"  {len(times)} study times from {times[0]:.6g} s to {times[-1]:.6g} s")
+    for group in ("prescribed_temperature", "inward_heat_flux", "convection", "radiation"):
+        if p.get(group):
+            out.append(f"  {group} on " + ", ".join(p[group]))
+    out.append("  heat_source_density given" if "heat_source_density" in p else "  no heat_source_density")
+    out.append("  other exterior faces insulated")
+    out.append(f"  result: {RESULT_FORMAT}; layout: {FIELD_LAYOUT}")
+    return "\n".join(out)
+
+
+KIND = register(PhysicsKind(
+    name=KIND_NAME, types=frozenset({PHYSICS}), precedence=112,
+    validate=validate_phase_change3d, run=run_phase_change3d, summary=summary_phase_change3d,
+    result_types=(PhaseChange3DRunResult,), fresh_output=True,
+    stage_refusal="{stage} is an EM 2D stage; use run(document) for thermal.phase_change3d",
+    slots=_slots(), forms_03=frozenset({"v1"}), refuse_03=refuse_03, geometry_3d=True))

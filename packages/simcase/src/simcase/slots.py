@@ -294,7 +294,7 @@ MATERIAL_ARRAYS = {
 #: the physics types that read a ``temperature_table`` of ``thermal_conductivity``
 THERMAL_CONDUCTIVITY_TABLE_TYPES = ["thermal.steady2d", "thermal.steady3d", "thermal.transient2d",
                                     "thermal.transient3d", *THERMOELECTRIC_TYPES,
-                                    "thermal.phase_change2d"]
+                                    "thermal.phase_change3d", "thermal.phase_change2d"]
 #: material properties whose model form only some physics types read (``model_types``)
 MATERIAL_MODELS = {
     "thermal_conductivity": {
@@ -543,15 +543,16 @@ def orthotropic_slots(m: str) -> list[dict]:
 
 
 #: the physics types that read a material's ``phase_change`` record
-PHASE_CHANGE_TYPES = ["thermal.phase_change2d"]
+PHASE_CHANGE_TYPES = ["thermal.phase_change2d", "thermal.phase_change3d"]
 
 
 def phase_change_slots(m: str) -> list[dict]:
-    """A material's ``phase_change`` record, read by thermal.phase_change2d only: the solid and liquid
+    """A material's ``phase_change`` record, read by thermal.phase_change2d and thermal.phase_change3d: the solid and liquid
     ``thermal_conductivity`` and ``volumetric_heat_capacity``, the ``volumetric_latent_heat`` and either a
     ``melting_temperature`` or a ``solidus_temperature`` and ``liquidus_temperature`` (the kind checks which)."""
     out = [_obj(m, read_types=PHASE_CHANGE_TYPES,
-                unread_message="phase_change (melting and freezing) is read by thermal.phase_change2d only; give the "
+                unread_message="phase_change (melting and freezing) is read by thermal.phase_change2d and "
+                               "thermal.phase_change3d only; give the "
                                "properties the physics reads")]
     for phase in ("solid", "liquid"):
         out += [_obj(f"{m}.{phase}", required=True),

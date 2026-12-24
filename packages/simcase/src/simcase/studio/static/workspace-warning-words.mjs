@@ -157,6 +157,8 @@ export const KOREAN=Object.freeze({
  "W-PERFORATED-PLATE-LEVEL":"소리가 커서 타공판 구멍의 제트가 저항을 늘리는 수준임.",
  "W-PERFORATED-PLATE-RANGE":"타공판이 모델의 적용 범위 밖에 있음.",
  "W-PERFORATED-PLATE-RIM":"3D 문서의 타공판이나 스크린이 기체 안에서 끝나며, 거기서는 선형 요소가 부정확함.",
+ "W-PHASE-BOUNDS":"풀이한 온도가 열원이나 열유속이 열을 더하거나 빼지 않는 쪽에서 시작·고정·주위 온도의 범위를 벗어남. 메시지가 해당하는 원인을 알림.",
+ "W-PHASE-INEXACT":"시간 걸음 하나가 받아들여지지 않은 반복 선형 풀이의 Newton 방향을 썼음. 그 걸음은 수렴과 균형 검사를 통과함.",
  "W-PHASE-STEP":"한 시간 걸음 안에서 많은 절점이 완전히 녹거나 얼었음.",
  "W-PIECE-DROPPED":"가는 조각 한도보다 작은 조각을 메시에서 뺌.",
  "W-PM-ROUNDING":"형상 값이 pm 격자로 1e-3 pm 이상 옮겨짐.",
