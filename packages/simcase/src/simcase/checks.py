@@ -16,8 +16,9 @@ is visible before any warning. Then the scale checks the tagged element size mak
   every shape number a whole number, a diagonal above 10 m); for waveguide modes, a smallest
   feature outside 1e-3..1e3 vacuum wavelengths or a domain above 1e4 of them;
 - ``W-CAVITY-SCALE``: cavity size times target frequency over c outside 0.1..100;
-- ``I-SHAPE-CLIPPED``: a rectangle or trapezoid reaches outside the domain, which cuts it; ``W-REGION-COVERED``: such a
-  rectangle covers the whole domain, so that the background or an earlier shape has no part of it;
+- ``I-SHAPE-CLIPPED``: a rectangle or trapezoid reaches outside the domain, which cuts it; ``W-REGION-COVERED``: a shape
+  larger than the domain covers all of it, so that the background or an earlier shape has no part of it;
+  ``I-REGION-COVERED``: the same of a rectangle of just the domain's size;
 - ``W-DEPTH-RATIO``: depth over the in-plane diagonal outside 1e-6..1e6;
 - ``W-TOP-IS-A-SIDE``: the sides of a stack of layers named where its ends may be meant, at the key that
   names them (``stack_sides``); acknowledged at the component;
@@ -362,26 +363,47 @@ def _line(result, comp: _Component) -> str:
 
 
 def _boxes(result, comp: _Component) -> list[tuple]:
-    """``(path, region name, material, type, (xmin, xmax, ymin, ymax) in pm)`` of each 2D shape, in the document's order;
-    the box is None for another type: a circle or a polygon cut by a symmetry side is how such a part is written."""
-    out = []
+    """``(path, region name, material, type, (xmin, xmax, ymin, ymax) in pm, covers)`` of each 2D shape, in the document's
+    order; the box is None for a shape other than a rectangle or trapezoid: a circle or a polygon cut by a symmetry side is
+    how such a part is written. ``covers``: the shape holds the whole domain."""
+    (x0, x1), (y0, y1) = comp.extents_pm
+    corners, out = [(x0, y0), (x1, y0), (x1, y1), (x0, y1)], []
     if comp.features or result.geometry_model is not None:
         shapes = [(f"{comp.path}.features[{i}]", f.name, f.material, f.type, f.data) for i, f in enumerate(comp.features)]
     else:
         def pm(i, s):
             at = f"geometry.shapes[{i}]."
-            return {k: result.pm[at + k] for k in ("x", "y", "w", "h") if at + k in result.pm}
+            data = {k: result.pm[at + k] for k in ("x", "y", "w", "h", "cx", "cy", "r", "w_top") if at + k in result.pm}
+            points = s.get("points")
+            if isinstance(points, list):
+                data["points"] = [[result.pm.get(f"{at}points[{j}][{k}]") for k in (0, 1)] for j in range(len(points))]
+            return data
         shapes = [(f"geometry.shapes[{i}]", s.get("name"), s.get("material"), s.get("type"), pm(i, s))
                   for i, s in enumerate((result.si.get("geometry") or {}).get("shapes") or []) if isinstance(s, dict)]
     for path, name, material, kind, d in shapes:
-        box = None
-        if kind == "rect" and {"x", "y", "w", "h"} <= d.keys():      # a missing number is the kind's to refuse
+        box, covers = None, False                                    # a missing number is the kind's to refuse
+        if kind == "rect" and {"x", "y", "w", "h"} <= d.keys():
             box = (d["x"], d["x"] + d["w"], d["y"], d["y"] + d["h"])
-        elif kind == "trapezoid":
+            covers = all(box[0] <= x + 1 and x - 1 <= box[1] and box[2] <= y + 1 and y - 1 <= box[3] for x, y in corners)
+        elif kind == "trapezoid" and {"cx", "y", "w", "w_top", "h"} <= d.keys():
             half = max(d["w"], d["w_top"]) / 2
             box = (d["cx"] - half, d["cx"] + half, d["y"], d["y"] + d["h"])
-        out.append((path, name, material, kind, box))
+            covers = d["h"] > 0 and all(-1 <= y - d["y"] <= d["h"] + 1 and abs(x - d["cx"]) <= 1 + (
+                d["w"] + (d["w_top"] - d["w"]) * (y - d["y"]) / d["h"]) / 2 for x, y in corners)
+        elif kind == "circle" and {"cx", "cy", "r"} <= d.keys():
+            covers = all((x - d["cx"]) ** 2 + (y - d["cy"]) ** 2 <= d["r"] ** 2 for x, y in corners)
+        elif kind == "polygon" and d.get("points") and not any(None in q for q in d["points"]):
+            covers = _polygon_covers([tuple(q) for q in d["points"]], corners)
+        out.append((path, name, material, kind, box, covers))
     return out
+
+
+def _polygon_covers(points, corners) -> bool:
+    if not all(min(q[k] for q in points) <= c[k] + 1 and c[k] - 1 <= max(q[k] for q in points) for c in corners for k in (0, 1)):
+        return False                                                 # most polygons: no geometry package is loaded
+    from shapely.geometry import Polygon
+    polygon = Polygon([(float(x), float(y)) for x, y in points])
+    return polygon.is_valid and polygon.buffer(1.0).covers(Polygon([(float(x), float(y)) for x, y in corners]))
 
 
 def _outside(result, comp: _Component) -> list[Diagnostic]:
@@ -397,25 +419,27 @@ def _outside(result, comp: _Component) -> list[Diagnostic]:
 
     def shown(lo, hi):
         return f"{_g(Fraction(lo) / 10 ** 12 / scale)} to {_g(Fraction(hi) / 10 ** 12 / scale)} {comp.unit}"
-    for i, (path, name, material, kind, box) in enumerate(boxes):
-        if box is None:
-            continue
-        beyond = [(a, box[2 * k:2 * k + 2], comp.extents_pm[k]) for k, a in enumerate("xy")
-                  if box[2 * k] < comp.extents_pm[k][0] - 1 or box[2 * k + 1] > comp.extents_pm[k][1] + 1]
+    for i, (path, name, material, _kind, box, covers) in enumerate(boxes):
+        beyond = [] if box is None else [
+            (a, box[2 * k:2 * k + 2], comp.extents_pm[k]) for k, a in enumerate("xy")
+            if box[2 * k] < comp.extents_pm[k][0] - 1 or box[2 * k + 1] > comp.extents_pm[k][1] + 1]
         # one wholly outside is left to the mesh step, which drops it with a warning (W-SHAPE-DROPPED)
-        apart = any(box[2 * k] >= hi or box[2 * k + 1] <= lo for k, (lo, hi) in enumerate(comp.extents_pm))
-        if not beyond or apart:
+        if beyond and any(box[2 * k] >= hi or box[2 * k + 1] <= lo for k, (lo, hi) in enumerate(comp.extents_pm)):
             continue
         where = " and ".join(f"{a} = {shown(*own)}, the domain {a} = {shown(*domain)}" for a, own, domain in beyond)
         lost = []
-        if kind == "rect" and all(box[2 * k] <= lo + 1 and box[2 * k + 1] >= hi - 1 for k, (lo, hi) in enumerate(comp.extents_pm)):
-            lost = [("background", background.get("material"))] + [(b[1], b[2]) for b in boxes[:i]]
-            lost = [f"{n!r} ({m})" for n, m in lost if isinstance(m, str) and m != material]
+        if covers:
+            lost = [f"'background' ({background['material']})"] if isinstance(background.get("material"), str) \
+                and background["material"] != material else []
+            lost += [f"{b[1]!r} ({b[2] if isinstance(b[2], str) else 'a hole'})" for b in boxes[:i] if b[2] != material]
         if lost:
-            out.append(Diagnostic("W-REGION-COVERED", path, (
-                f"shape {name!r} reaches outside the domain ({where}) and covers all of it: nothing is left of {' and '.join(lost)}. "
-                "Check its size and the domain")))
-        else:
+            gone = f"nothing is left of {' and '.join(lost)}"
+            if beyond or box is None:                                # a circle or polygon is never just the domain's size
+                how = f"reaches outside the domain ({where}) and covers all of it" if beyond else "covers the whole domain"
+                out.append(Diagnostic("W-REGION-COVERED", path, f"shape {name!r} {how}: {gone}. Check its size and the domain"))
+            else:
+                out.append(Diagnostic("I-REGION-COVERED", path, f"shape {name!r} is as large as the domain: {gone}"))
+        elif beyond:
             out.append(Diagnostic("I-SHAPE-CLIPPED", path, (
                 f"shape {name!r} reaches outside the domain, which cuts it: it has {where}")))
     return out

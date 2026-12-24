@@ -1232,6 +1232,9 @@ def run_region_thermal(doc, verbose=True, *, mesh_limits=None, prepared=None, el
     rates = (*NONLINEAR_RATES, ('enclosure_radiation', 'outward_enclosure_radiative_heat_rate'))
     nonlinear = {field: views.heat_field(solution, field + '_per_depth') for key, field in rates
                  if doc.si['physics'][name].get(key)}
+    # what the faces of a cavity send to each other stays in the body: only its sum, which leaves through an opening, crosses
+    ways = [G, C, -np.asarray(reaction), *(np.array([a.sum()]) if field == 'outward_enclosure_radiative_heat_rate' else a
+                                           for field, a in nonlinear.items())]
     source_heat = float(load.sum())
     outward = float(G.sum())+float(C.sum())-float(reaction.sum())+sum(float(a.sum()) for a in nonlinear.values())
     scale = max(float(sum(np.sum(abs(a)) for a in (load, reaction, G, C, *nonlinear.values()))),
@@ -1258,7 +1261,7 @@ def run_region_thermal(doc, verbose=True, *, mesh_limits=None, prepared=None, el
                f'temperature: {solution.temperature.min():.12g} K to {solution.temperature.max():.12g} K',
                f'generated_heat_rate{rate} {source_heat:.12g} {unit}; outward_heat_rate{rate} {outward:.12g} {unit}'
                + (' (full revolution)' if axisymmetric else ''),
-               through_boundary(unit, G, C, -np.asarray(reaction), *nonlinear.values())]
+               through_boundary(unit, *ways)]
     from . import rectangle_mesh_check
     check = None
     if rectangle_mesh_check.asked(doc):

@@ -1269,11 +1269,12 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # W-MATERIAL-PAIR of simcase.material_pairs (properties no ordinary material has together): 312 and 214 until then.
     # W-TOP-IS-A-SIDE (a stack of layers whose sides may be meant as its ends): 289 and 192 until then.
     # W-MODE-WINDOW of em.modes2d (a box whose walls press on a mode): 312 and 214 until then.
-    # W-REGION-COVERED and I-SHAPE-CLIPPED (a 2D shape larger than its domain): 312, 214 and 39 until then.
-    assert len(codes) == 426
+    # W-REGION-COVERED, I-REGION-COVERED and I-SHAPE-CLIPPED (a 2D shape larger than, or as large as, its domain): 312, 214
+    # and 39 until then.
+    assert len(codes) == 427
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 66
     assert sum(1 for c in codes.values() if c["severity"] == "warning") == 300
-    assert sum(1 for c in codes.values() if c["severity"] == "info") == 60
+    assert sum(1 for c in codes.values() if c["severity"] == "info") == 61
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
         assert c["en"] and c["ko"]
