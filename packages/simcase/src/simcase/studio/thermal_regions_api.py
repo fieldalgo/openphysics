@@ -445,7 +445,7 @@ def check_regions(summary, names, ids, nodes, triangles, doc, rlimits, kind):
 
 def _mesh_summary(summary, n, m, doc):
     mesh = summary.get("mesh")
-    size = summary.get("resolved_inputs", {}).get("mesh.element_size", {})
+    size = common.size_input(summary)
     _require(isinstance(mesh, dict) and set(mesh) == MESH_KEYS
              and type(mesh["nodes"]) is int and mesh["nodes"] == n
              and type(mesh["triangles"]) is int and mesh["triangles"] == m

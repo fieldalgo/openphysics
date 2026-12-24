@@ -153,7 +153,8 @@ def fitting_size(doc, tetrahedra: int, bound: int = MAX_TETRAHEDRA, *, count=Non
     is not searched (the run's component is the shell's)."""
     import time
     clock = clock or time.monotonic
-    size = str((doc.get("mesh") or {}).get("element_size", ""))
+    size = (doc.get("mesh") or {}).get("element_size", "")
+    size = str(size.get("value", "") if isinstance(size, dict) else size)          # {"value", "accept"}
     number, _, unit = size.partition(" ")
     try:
         value = float(number)
