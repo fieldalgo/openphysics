@@ -9,6 +9,12 @@ fluid is at T_ref. With outside fluid at T_in, rho beta (T_ref - T_in) |g| dh is
 Thresholds, set before the cases ran: the advised fix returns the flow at T_ref = T_in to 1e-10 relative; the
 missing pressure is that of the document's numbers to 1e-9 relative; quiet means no W-OPEN-REFERENCE. The rule
 warns when that pressure exceeds 1 % of rho beta (T_max - T_min) |g| dh of the solved temperature range.
+
+The registered cases (the 10 x 200 mm channel on 2 mm and the others below) take minutes and run with the slow
+tests; the channel's solves at 303.15 K and 293.15 K are shared through ``registered``. The tests named ``fast``
+are added after the registered cases ran (post hoc, not registered cases): the same channel 50 mm tall on 2.5 mm,
+and coarser versions of the horizontal channel, so that the default run covers the warning and the quiet cases in
+seconds with the same criteria.
 """
 
 import copy
@@ -80,6 +86,25 @@ def two_top_openings(t_ref):
     return tree
 
 
+@pytest.fixture(scope="module")
+def registered():
+    """The registered channel's solves, each once per module: ``registered(t_ref)``."""
+    cache = {}
+
+    def solved(t_ref):
+        if t_ref not in cache:
+            cache[t_ref] = run(channel(t_ref))
+        return cache[t_ref]
+    return solved
+
+
+def short(t_ref, size="2.5 mm"):
+    """The channel 50 mm tall (fast cases, post hoc)."""
+    tree = channel(t_ref, size)
+    tree["geometry"]["components"]["channel"]["domain"]["ymax"] = 50
+    return tree
+
+
 def found(result):
     return [d for d in result.warnings if d.code == "W-OPEN-REFERENCE"]
 
@@ -109,9 +134,30 @@ def apply(tree, t_ref=None, tractions=None):
 
 # ---------------------------------------------------------------------------------------------- warns, and the fix
 
-def test_the_open_channel_warns_and_either_fix_returns_the_flow_at_the_entering_temperature():
+def test_fast_a_short_open_channel_warns_with_the_missing_pressure_and_both_fixes():
+    # post hoc: the registered channel 50 mm tall on 2.5 mm, the warning only
+    (warning,) = found(run(short(303.15)))
+    assert (warning.code, warning.path) == ("W-OPEN-REFERENCE", "physics.convection.reference_temperature")
+    text = warning.message
+    assert "the fluid entering through 'bottom' is at 293.15 K" in text and "span 0.05 m along g" in text, text
+    expected = RHO * BETA * 10.0 * G * 0.05
+    stated = float(re.search(r"up to ([0-9.e+-]+) Pa", text).group(1))
+    assert stated == pytest.approx(expected, rel=1e-5)                  # the message's 6 digits
+    t_ref, tractions = fixes(text)
+    assert t_ref == "293.15 K" and list(tractions) == ["bottom"]
+    assert float(tractions["bottom"][1].split()[0]) == pytest.approx(expected, rel=1e-9)
+
+
+def test_fast_a_short_open_channel_at_the_entering_temperature_is_quiet():
+    result = run(short(293.15))
+    assert not found(result)
+    (entry,) = result.summary()["open_boundary_reference"]
+    assert entry["warned"] is False and entry["share_of_buoyancy"] < 1e-9
+
+
+def test_the_open_channel_warns_and_either_fix_returns_the_flow_at_the_entering_temperature(registered):
     # the flow was 0.610e-3 m^2/s at 303.15 K against 1.186e-3 at 293.15 K, with no word
-    wrong = run(channel(303.15))
+    wrong = registered(303.15)
     (warning,) = found(wrong)
     assert warning.path == "physics.convection.reference_temperature"
     text = warning.message
@@ -122,7 +168,7 @@ def test_the_open_channel_warns_and_either_fix_returns_the_flow_at_the_entering_
     assert entry["missing_pressure_difference"]["value"] == pytest.approx(expected, rel=1e-9)
     t_ref, tractions = fixes(text)
     assert t_ref == "293.15 K" and list(tractions) == ["bottom"], (t_ref, tractions)
-    right = run(apply(channel(303.15), t_ref=t_ref))
+    right = registered(float(t_ref.split()[0]))
     pushed = run(apply(channel(303.15), tractions=tractions))
     reference = flow_out(right)
     assert abs(flow_out(wrong) - reference) > 0.3 * reference
@@ -197,6 +243,16 @@ def test_the_outside_temperature_an_opening_states_comes_before_a_hot_inlet():
     assert float(tractions["bottom"][1].split()[0]) == pytest.approx(RHO * BETA * (350.0 - 293.15) * G * 0.2, rel=1e-9)
 
 
+def test_fast_a_horizontal_channel_on_2_mm_warns_and_only_the_reference_is_advised():
+    # post hoc: the registered horizontal channel on 2 mm cells
+    tree = horizontal(303.15)
+    tree["mesh"]["element_size"] = "2 mm"
+    (warning,) = found(run(tree))
+    text = warning.message
+    assert "the fluid entering through 'left' is at 293.15 K" in text and "spans 0.01 m along g" in text, text
+    assert "flow.traction" not in text and fixes(text)[0] == "293.15 K", text
+
+
 def test_a_horizontal_channel_with_its_outlet_in_a_vertical_face_warns_and_only_the_reference_is_advised():
     # largest speed 0.031 m/s at 293.15 K, 0.049 at 303.15 K, with backflow through the outlet blamed on its
     # missing temperature only
@@ -211,6 +267,12 @@ def test_a_horizontal_channel_with_its_outlet_in_a_vertical_face_warns_and_only_
 
 # ---------------------------------------------------------------------------------------------- quiet
 
+def test_fast_openings_at_one_height_in_a_horizontal_face_are_quiet():
+    # post hoc: one solve of the case below, away from the openings' temperature
+    result = run(two_top_openings(303.15))
+    assert not found(result) and result.summary()["open_boundary_reference"] == []
+
+
 def test_openings_at_one_height_in_a_horizontal_face_are_quiet_and_the_flow_does_not_move():
     # T_ref then shifts only the pressure: the flows agree to round-off
     low, high = run(two_top_openings(293.15)), run(two_top_openings(298.15))
@@ -220,8 +282,8 @@ def test_openings_at_one_height_in_a_horizontal_face_are_quiet_and_the_flow_does
     assert abs(a) > 0 and abs(a - b) <= 1e-10 * abs(a), (a, b)
 
 
-def test_inflow_at_the_reference_temperature_is_quiet():
-    result = run(channel(293.15))
+def test_inflow_at_the_reference_temperature_is_quiet(registered):
+    result = registered(293.15)
     assert not found(result)
     (entry,) = result.summary()["open_boundary_reference"]
     assert entry["warned"] is False and entry["share_of_buoyancy"] < 1e-9
@@ -235,6 +297,7 @@ def test_a_temperature_mismatch_below_one_percent_of_the_buoyancy_is_quiet_and_k
 
 @pytest.mark.parametrize("name", [n for n, tree in examples.EXAMPLES.items()
                                   if any("buoyant" in str(p.get("type")) for p in tree["physics"].values())])
+# the steady examples run in seconds; the transient ones are listed with the slow tests
 def test_every_shipped_buoyant_example_is_quiet(name):
     # all closed: no traction, so the rule does not apply; as shipped
     result = run(examples.EXAMPLES[name])
@@ -257,6 +320,13 @@ def in_time(tree, steps=4, dt=0.25):
 
 def last_flow(result, tag="top"):
     return result.instant(result.instants[-1]).boundary_flows()[tag]["flow"]
+
+
+def test_fast_in_time_a_short_open_channel_warns():
+    # post hoc: the short channel, 2 steps of 0.25 s
+    (warning,) = found(run(in_time(short(303.15), steps=2, dt=0.25)))
+    assert warning.path == "physics.convection.reference_temperature"
+    assert "at t = 0.25, 0.5 s" in warning.message and fixes(warning.message)[0] == "293.15 K", warning.message
 
 
 def test_in_time_the_open_channel_warns_and_the_fix_returns_the_flow():
