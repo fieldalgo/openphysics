@@ -175,7 +175,7 @@ SOLVERS = {
     "connected modes": lambda m, u: solve_connected_modes_3d(m, prescribed_displacement=u, **DENSE),
     "harmonic": lambda m, u: solve_structural_harmonic_3d(m, prescribed_displacement=u, frequency=[10.0], **DENSE,
                                                           **WEIGHT),
-    "transient": lambda m, u: solve_structural_transient_3d(m, time=[0.0, 1e-3], prescribed_displacement=u, **DENSE,
+    "transient": lambda m, u: solve_structural_transient_3d(m, time=np.linspace(0.0, 6e-5, 201), prescribed_displacement=u, **DENSE,
                                                             **WEIGHT),
     "buckling": lambda m, u: solve_linear_buckling_3d(m, prescribed_displacement=u, **ELASTIC, **WEIGHT),
     "thermal buckling": lambda m, u: solve_linear_buckling_3d(
@@ -201,7 +201,11 @@ def arrays(result):
     return [v for v in (getattr(result, n) for n in names) if isinstance(v, np.ndarray)]
 
 
-@pytest.mark.parametrize("name", SOLVERS)
+#: these judge four-node tetrahedra by their own modes (``LockingWarning``)
+OWN = {"modes", "prestressed modes", "modes without a prestress"}
+
+
+@pytest.mark.parametrize("name", [name for name in SOLVERS if name not in OWN])
 def test_every_solver_warns_once_where_it_is_called_and_gives_the_same_arrays(name, monkeypatch):
     mesh = box(0.05, 0.01, 0.01, 10, 2, 2)
     clamp = hold(mesh, 0, 0.0)

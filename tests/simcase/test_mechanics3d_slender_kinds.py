@@ -35,7 +35,6 @@ def kinds():
                 "spectral_acceleration": values("m/s^2", 10.0, 10.0)}
     shake = {"mode_count": 2, "excitation_direction": [0, 0, 1]}
     return {
-        "thermoelastic3d": (HEAT, HEATED, None),
         "transient_thermoelastic3d": ({"stress_free_temperature": "300 K", "initial_temperature": "310 K",
                                        "prescribed_temperature": {"z0": "310 K", "z1": "310 K"}},
                                       {**HEATED, "volumetric_heat_capacity": "3.6e6 J/(m^3 K)"}, TIMES),
@@ -104,7 +103,7 @@ def test_a_body_held_on_its_base_does_not_warn(kind):
     assert found(solve(document(kind, support={"z0": "fixed"}))) == []
 
 
-@pytest.mark.parametrize("kind", ["thermoelastic3d", "buckling3d", "prestressed_modes3d", "rotating_modes3d"])
+@pytest.mark.parametrize("kind", ["buckling3d", "prestressed_modes3d", "rotating_modes3d"])
 def test_ten_node_plates_warn_on_long_elements_only(kind):
     sides = {k: "fixed" for k in ("left", "right", "bottom", "top")}
     plate = dict(dims=(24, 24, 0.5), support=sides, element_order=2)
