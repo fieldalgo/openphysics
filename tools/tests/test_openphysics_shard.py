@@ -809,6 +809,21 @@ def test_the_speed_of_each_runner_is_taken_out_of_the_times(tmp_path):
     assert speeds == {"x": pytest.approx(2 / 3), "y": pytest.approx(4 / 3), "z": 1.0}
 
 
+def test_a_same_process_group_takes_its_times_from_the_source_parts(tmp_path):
+    slow, durations = tmp_path / "slow.json", tmp_path / "durations.json"
+    slow.write_text(json.dumps({"limit_seconds": 30, "listed_below_the_limit": {}, "tests": {}, "other_tests_seconds": {}}), encoding="utf-8")
+    durations.write_text(json.dumps({"seconds": {}}), encoding="utf-8")
+    (tmp_path / "run").mkdir()
+    for part, second in (("source", 5.0), ("installed", 200.0)):  # installed, test_b.py makes the solve again
+        body = "".join(f'<testcase classname="{file}" name="test_x" time="{t}"/>'
+                       for file, t in (("test_a", 200.0), ("test_b", second), ("test_c", 40.0)))
+        (tmp_path / "run" / f"{part}-tests-1.xml").write_text(f"<testsuite>{body}</testsuite>", encoding="utf-8")
+    for name in "abc":
+        (tmp_path / f"test_{name}.py").write_text("", encoding="utf-8")
+    shard.set_main_times([tmp_path / "run"], slow, durations, root=tmp_path, groups=[["test_a.py", "test_b.py"]])
+    assert json.loads(durations.read_text(encoding="utf-8"))["seconds"] == {"test_a.py": 200.0, "test_b.py": 5.0, "test_c.py": 40.0}
+
+
 def test_several_runs_are_averaged_from_the_last_change_of_each_test():
     runs = {"a.py::steady": {0: [90.0, 110.0], 1: [120.0], 2: [100.0]},
             "a.py::faster": {0: [300.0], 1: [100.0], 2: [110.0]},          # changed after run 0
