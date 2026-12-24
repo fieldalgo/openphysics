@@ -21,7 +21,7 @@ is visible before any warning. Then the scale checks the tagged element size mak
   another one of the document is at least 250 K;
 - ``W-MESH-INPUT-UNUSED``: a mesh input without effect: ``mesh.grading`` in a document none of whose physics reads
   it, and the ``element_size`` of a segment or of a void that no meshed region touches (``unmeshed_sizes``);
-- ``W-MATERIAL-PAIR``: properties of one material that no real material has together
+- ``W-MATERIAL-PAIR``: properties of one material that no ordinary uniform material has together
   (``material_pairs``), such as a density of 7.85 kg/m^3 beside a Young's modulus of 200 GPa.
 
 A geometry-level warning is acknowledged by ``accept`` on its block or component; a value's

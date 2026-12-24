@@ -1,17 +1,21 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
 
-"""``W-MATERIAL-PAIR``: properties that no real material has together.
+"""``W-MATERIAL-PAIR``: properties that no ordinary uniform material has together.
 
 ``W-MAGNITUDE`` judges one value at a time, so its bands must hold a gas and a metal, a rubber and a diamond: 7.85 kg/m^3
 and 200 MPa both pass, and steel written with either has a wrong answer without a word. Here the properties of one material
-(or of one physics entry) are judged together, by a combination whose range over real materials is narrow: the speed of sound
+(or of one physics entry) are judged together, by a combination whose range over ordinary materials is narrow: the speed of sound
 of a solid, the thermal diffusivity, the ratio of the two conductivities, and so on (``pairs``). Nothing about the solve changes.
 
 The bands and what they were judged on are in docs/packages/simcase/document_format.md. A combination is not judged when one
 of its values is already outside its own band, and one is left alone where a real use cannot be told from a slip: a density of
 exactly 1, the way dimensionless flow benchmarks are written. Below 100 K the heat capacities fall to zero and so does the
-ratio of the two conductivities, so a document with such a temperature gets no combination with either.
+ratio of the two conductivities, so a document with such a temperature gets no combination with either, nor one with the
+viscosity of a gas, which is that of helium and hydrogen vapour there.
+
+What stands for several materials at once (a winding, a filled polymer, a foam) or is no ordinary matter (a plasma) can lie outside a
+band and be right. The message says so, and ``accept`` on one of the values settles it.
 """
 
 from __future__ import annotations
@@ -114,7 +118,7 @@ def pairs(r: dict, thermal: bool = True) -> list[tuple]:
     if has(G, K) and r[K][0] >= 2:
         judge("the density of so good a heat conductor", "kg/m^3", (G, K), density, 30.0, INF)
     if has(NU, G) and density != (1.0, 1.0):
-        if density[1] < 100:
+        if density[1] < 100 and thermal:
             judge("the viscosity of so light a fluid", "Pa s", (NU, G), r[NU], 3e-6, 3e-4)
         elif density[0] >= 100:
             judge("the viscosity of so dense a fluid", "Pa s", (NU, G), r[NU], 3e-5 if density[0] >= 600 else 2e-6, INF)
@@ -180,7 +184,7 @@ def _band(low, high, unit) -> str:
 def _message(r, wrong, mend) -> str:
     what, unit, names, x, low, high = wrong[0]
     written = " and ".join(f"{n} {_span(r[n])} {units.quantity(n).unit}" for n in names)
-    text = f"with {written}, {what} is {_span(x)}{f' {unit}' if unit else ''}; real materials have {_band(low, high, unit)}."
+    text = f"with {written}, {what} is {_span(x)}{f' {unit}' if unit else ''}; ordinary uniform materials have {_band(low, high, unit)}."
     if len(wrong) > 1:
         text += f" {len(wrong) - 1} more combination{'s' if len(wrong) > 2 else ''} of this material's values " \
                 f"{'are' if len(wrong) > 2 else 'is'} as unlikely."
@@ -188,7 +192,7 @@ def _message(r, wrong, mend) -> str:
         text += " Is " + " or ".join(f"{n} {_span((r[n][0] * f, r[n][1] * f))} {units.quantity(n).unit}" for n, f in mend) + " meant?"
     else:
         text += " Check the units of these values."
-    return text + (' If they are right, acknowledge it on one of them with a reason: {"value": ..., "accept": '
+    return text + (' They can be right for a homogenized winding, a filled polymer, a foam, a plasma and the like: then acknowledge it on one of them with a reason: {"value": ..., "accept": '
                    f'{{"{CODE}": "<reason>"}}}}.')
 
 
