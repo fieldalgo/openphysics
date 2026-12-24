@@ -43,7 +43,7 @@
 
 | `physics.<name>`의 키 | 뜻 |
 |---|---|
-| `frequency` | 필수. 주파수 하나 또는 1–100개의 태그 배열. 모두 0 Hz보다 크고 한 번씩만 |
+| `frequency` | 필수. 주파수 하나 또는 1–100개의 태그 배열. 모두 0 Hz보다 크고 한 번씩만. 또는 [1/3 옥타브 대역](acoustic_bands.md) |
 | `ambient_temperature` | 필수 |
 | `prescribed_acoustic_pressure` | `{경계: 압력}` |
 | `outward_normal_velocity` | `{경계: v_n}`, 양수는 기체에서 나가는 방향. 기체 쪽으로 움직이는 벽은 음수. 곧은 경계만. 한 이름의 평행한 면들은 각자의 법선을 따라 움직임 |
