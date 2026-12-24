@@ -130,7 +130,7 @@ the solve sees a gap with n × H = 0 there.
 | `conductor_voltage`, `conductor_current` | (S+1, n) V and A |
 | `coil_current`, `coil_voltage` | (S+1, m) A and V |
 | `joule_power` | (S+1,) W: `int sigma \|E\|^2` plus `sum R_c I_c^2` |
-| `magnetic_energy` | (S+1,) J: `1/2 a^T K a` |
+| `magnetic_energy` | (S+1,) J: half the integral of `nu \|B\|^2` |
 | `source_work` | (S+1,) J: the work of the conductor and coil sources from rest (see [A current step](#a-current-step)) |
 | `backward_euler_steps`, `time_integration` | The step rule used |
 | `solver_info` | `None` on the direct path; with `"hx-pcg"`: `path` (`"hx-pcg"` or `"direct-fallback"`), the iterations and corrections of every step solve, the port columns' iterations, the AMG levels, the steps stopped at the increment floor (`floor_steps`, `floor_residuals`, `floor_residual_max`), and the setup, solve, matrix-product, preconditioner and projection times |
@@ -506,6 +506,8 @@ without a fallback; all were):
   one that dropped to 1e-12 only to 6.4e-3 of itself without a conductor; both within 3e-14 of the largest field.
 - A very weak conductor in contact with a good one loses relative accuracy. In one bar with a weak and a good half, the electric fields of the weak half from the
   direct solve and from `hx-pcg` differed by 6e-10 of the largest at a conductivity ratio of 1e8, by 2e-6 at 1e11 and by 2e-3 at 1e13. Above 1e12 a `ConductorPotentialWarning` says so.
+- `magnetic_energy` and the flux density lose digits where `A` is almost only a gradient: after steps far longer than the time constants under a voltage. On 671 random problems the energy was more than 1e-3 off in 9,
+  mostly posts driven by a current that has no return path, whose voltage has no solution either.
 - `fallback` applies to `solver="hx-pcg"` only: `"raise"` or `"direct"` with the direct solver is refused.
 - A port voltage that falls to almost nothing after a ramp is known only to rounding, with either solver. On G9's
   current transformer the secondary voltage after the ramp is about 1e-13 V, against 1.1e-4 V during it. Changing σ

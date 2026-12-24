@@ -74,10 +74,10 @@ within 2e-5, with a relative permeability of 1e8 or more on elements whose sizes
 
 Very poor conductors can still be refused, `factorizations="one"` much sooner than `"two"`.
 
-**Limits.** `magnetic_energy` is formed from A, so it loses digits where the gradient part of A is much the largest. A solid conductor whose conductivity varies inside it,
-under a steady voltage for thousands of time constants, does that: in 4 of 279 random problems the energy was wrong by 14 % or more, and could be negative. Currents
-and flux densities were right to 2e-4 there. With conductivities that differ by 1e8 between elements, the flux density of one problem was lost as well. The vector potential
-kept 7 digits up to that ratio and 5 up to 1e12; where conductors that touch are further apart, a `ConductorPotentialWarning` says so. At steps where the electric field has nearly died out, it is accurate relative to its largest value of the run, not to itself.
+**Limits.** `magnetic_energy` is half the integral of `nu |B|^2`. Until 2026-12-24 it was `1/2 a^T K a`, which cancels where the gradient part of A is much the largest: in a solid conductor whose
+conductivity varies inside it, under a steady voltage for thousands of time constants. There it could be wrong by any factor and negative. The flux density itself loses digits in this way, only later: on 660
+random problems the energy is within 1.5e-4 of a reference in extended precision, but for one whose conductivities differ by 3e10, where it is lost. The vector potential
+kept 7 digits up to a ratio of 1e8 between elements and 5 up to 1e12; where conductors that touch are further apart, a `ConductorPotentialWarning` says so. At steps where the electric field has nearly died out, it is accurate relative to its largest value of the run, not to itself.
 
 ## Inputs
 
@@ -179,7 +179,7 @@ The causes of the misses were found after the result (*post hoc*); no gate was c
   first assumes every diode blocking, which puts the coil's current through the blocking resistance; with 1e4, 1e6 and 1e8 Ohm the identity is off by 2e-13, 3e-10 and
   2e-8. In V8 the node voltages across a resistance of 1.7e-7 Ohm round: two elements in series differ by 1.5e-10 in the run without conjugate gradients too.
 - *Poor conductors (V16).* The three potentials belong to a relative permeability of 1e8 or more on elements whose sizes differ by 1e4: the digits are lost in the curl-curl part. The
-  currents differ because those before the change were wrong; the new ones are within 2e-11 of the reference. The energy loses its digits as under Limits above. The net currents
+  currents differ because those before the change were wrong; the new ones are within 2e-11 of the reference. The energy before the change had lost its digits, as under Limits above. The net currents
   are off where the electric field has nearly died out and is the rounding of the difference of two potentials.
 - *Ramped walls (V7).* The field counts as one group, and the walls' own field is most of its energy. **A cut of a current that varying walls drive is not
   detected.** Look at the current itself: `numerical_dissipation` holds the walls' work and does not show the cut. For a circuit with `L/R` below about 1/40 of a step the trial would miss it as well, because it holds the walls still.

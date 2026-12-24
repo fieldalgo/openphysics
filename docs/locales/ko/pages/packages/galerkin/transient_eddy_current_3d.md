@@ -122,7 +122,7 @@ r.conductor_current[:, 0]                             # A, 시각마다 한 값
 | `conductor_voltage`, `conductor_current` | (S+1, n) V, A |
 | `coil_current`, `coil_voltage` | (S+1, m) A, V |
 | `joule_power` | (S+1,) W: `int sigma \|E\|^2`에 `sum R_c I_c^2`를 더함 |
-| `magnetic_energy` | (S+1,) J: `1/2 a^T K a` |
+| `magnetic_energy` | (S+1,) J: `nu \|B\|^2`의 적분의 반 |
 | `source_work` | (S+1,) J: 정지 상태부터 도체와 코일 원천이 한 일([전류 계단](#전류-계단) 참고) |
 | `backward_euler_steps`, `time_integration` | 쓴 걸음 규칙 |
 | `solver_info` | 직접 경로에서는 `None`. `"hx-pcg"`에서는 `path`(`"hx-pcg"` 또는 `"direct-fallback"`), 걸음 풀이마다의 반복과 보정, 포트 열의 반복, AMG 단계 수, 증분 하한에서 멈춘 걸음(`floor_steps`, `floor_residuals`, `floor_residual_max`), 준비·풀이·행렬 곱·전처리·사영 시간 |
@@ -454,6 +454,8 @@ max |hx-pcg − direct| / max |direct|입니다. B, 손실, 에너지, 원천 �
   같았습니다. 둘 다 가장 큰 장의 3e-14 안입니다.
 - 좋은 도체에 닿은 아주 약한 도체는 상대 정확도를 잃습니다. 반은 약하고 반은 좋은 막대에서 약한 쪽의 전기장은 직접 풀이와 `hx-pcg` 사이에
   가장 큰 값의 6e-10(전도도 비 1e8), 2e-6(1e11), 2e-3(1e13)만큼 달랐습니다. 비가 1e12를 넘으면 `ConductorPotentialWarning`이 알립니다.
+- `A`가 거의 기울기뿐이면 `magnetic_energy`와 자속밀도가 자릿수를 잃습니다. 전압이 걸린 채 시간 상수보다 훨씬 긴 걸음을 지난 뒤입니다. 무작위 문제 671개 가운데 9개에서 에너지가 1e-3 넘게
+  틀렸고, 대부분은 돌아올 길이 없는 전류로 구동한 기둥입니다. 그런 구동은 전압에도 해가 없습니다.
 - `fallback`은 `solver="hx-pcg"`에만 적용됩니다. 직접 풀이에 `"raise"`나 `"direct"`를 주면 거부합니다.
 - 경사 뒤 거의 0으로 떨어지는 포트 전압은 어느 풀이로든 반올림 수준까지만 알 수 있습니다. G9 변류기에서 경사 뒤 2차
   전압은 약 1e-13 V로, 경사 중 1.1e-4 V에 비해 작습니다. σ를 2^52분의 1만큼 바꾸면 직접 풀이의 그 값이 최대 전압의

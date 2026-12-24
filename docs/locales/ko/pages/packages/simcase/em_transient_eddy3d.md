@@ -90,7 +90,7 @@ rod.voltage[:, 0]                 # 10 A 계단 뒤 솔레노이드 단자 전�
 | `magnetic_flux_density` | (K + 1, T, 3) | T | 사면체와 시각마다 |
 | `current_density` | (K + 1, T, 3) | A/m² | 사면체의 σE(다발 코일 전류는 넣지 않음) |
 | `current`, `electric_potential`(포트 전압) | (K + 1, 포트) | A, V | 포트와 시각마다 |
-| `joule_power`, `magnetic_energy` | (K + 1,) | W, J | 손실 ∫σ\|E\|²에 코일 저항의 R I²를 더한 값, ½ aᵀKa |
+| `joule_power`, `magnetic_energy` | (K + 1,) | W, J | 손실 ∫σ\|E\|²에 코일 저항의 R I²를 더한 값, ½ ∫ν\|B\|² |
 
 요약은 포트마다 구동, 마지막 시각의 전류·전압과 가장 큰 크기, 마지막 시각의 손실·에너지와 가장 큰 손실,
 `source_work_at_end`(엔진의 `source_work`: 정지 상태부터 원천이 한 일), `relative_energy_balance`(손실을 시간 사다리꼴로 잰

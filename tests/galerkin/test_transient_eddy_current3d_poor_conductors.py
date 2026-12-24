@@ -111,3 +111,21 @@ def test_conductors_that_touch_with_a_huge_contrast_are_said(case, recwarn):
         solve_transient_eddy_current_3d(mesh, time=[0.0, 1.0], electrical_conductivity=sigma, flux_walls=g3.BOX_WALLS,
                                         stranded_coils=[coil], coil_current={0: 1.0})
         assert said == bool([w for w in recwarn if w.category is gradients.ConductorPotentialWarning])
+
+
+def test_the_magnetic_energy_under_a_long_steady_voltage(case):
+    """In a post of uneven conductivity the potential grows with time as a gradient, which stores no energy. ``a^T K a`` gave
+    a value of either sign; the energy settles with the currents and is never negative."""
+    mesh, _, _ = case
+    post = mesh.regions == 1
+    sigma = np.where(post, 1e3*np.where(mesh.nodes[mesh.tets].mean(axis=1)[:, 2] > 0.3, 1.0, 30.0), 0.0)
+    ends = g3.region_faces(mesh, "p", "z0"), g3.region_faces(mesh, "p", "z1")
+
+    def solve(dt):
+        return solve_transient_eddy_current_3d(
+            mesh, time=np.linspace(0, 3*dt, 4), flux_walls=g3.BOX_WALLS, conductors=[Conductor("p", ends)],
+            conductor_voltage={0: 1.0}, electrical_conductivity=sigma)
+    settled, long = solve(1e2), solve(1e6)
+    old = 0.5*np.einsum("se,se->s", long.vector_potential, (long.stiffness @ long.vector_potential.T).T)
+    assert long.magnetic_energy[1:] == pytest.approx(settled.magnetic_energy[-1], rel=1e-4)
+    assert np.max(np.abs(old[1:]/settled.magnetic_energy[-1] - 1)) > 1e-3
