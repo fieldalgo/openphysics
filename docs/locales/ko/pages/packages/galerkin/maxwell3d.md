@@ -395,6 +395,78 @@ ValueError: GMRES stopped after 3000 iterations at a relative residual of 4.893e
 주입한 결함(한 번씩 돌리고 커밋하지 않음): σ 부호 반전(W1a 97), 회전 항의 Λ(W1a 1.03), 늘리지 않은 질량 항
 (W1a 11.4)은 모두 W1a와 W2에서 걸리고, 층 없이 층 코드로 조립한 기본 경로는 B0 해시를 바꿉니다.
 
+## 날카로운 금속 모서리: 메시를 모서리에서 촘촘하게
+
+날카로운 금속 모서리에서는 장이 특이합니다. 고른 요소는 제 차수를 잃어, 크기를 반으로 줄여도 산란 계수의 오차는 1차든 2차든 2.5–3분의 1로만 줄어듭니다. 장이
+매끄러우면 약 4분의 1과 16분의 1입니다.
+**요소를 더 늘리거나 다른 풀이기를 쓰기 전에, `element_order=2`로 모서리에서는 작고 다른 곳에서는 큰 요소를 쓰십시오.** 2026-12-24에 `solver="direct"`,
+1스레드, 실행마다 단독으로 쟀습니다. 오차는 구동 포트의 S 항목 가운데 가장 큰 |ΔS|입니다.
+
+| 사례 | 요소 | 미지수 | S의 오차 | 풀이 |
+|---|---|---|---|---|
+| 창, 1차 | 고름, 1 mm | 62,102 | 0.042 | 7.6 s, 0.6 GiB |
+| | 고름, 0.5 mm | 477,844 | 0.017 | 229 s, 7.9 GiB |
+| | **차등 0.25 → 1.25 mm** | 67,269 | 0.014 | 7.2 s, 0.6 GiB |
+| 창, 2차 | 고름, 2 mm | 42,882 | 0.021 | 4.1 s, 0.5 GiB |
+| | 고름, 1 mm | 327,164 | 0.0085 | 129 s, 6.3 GiB |
+| | **차등 1 → 5 mm** | 16,232 | 0.0078 | 1.0 s, 0.2 GiB |
+| | **차등 0.25 → 5 mm** | 42,582 | 0.0011 | 2.8 s, 0.4 GiB |
+| | **meshloom, 0.5 → 4 mm** | 42,906 | 0.0037 | 8.3 s |
+| 열린 상자, 1차 | 고름, 1.25 mm | 334,768 | 0.014 | 179 s, 7.1 GiB |
+| | **차등 0.5 → 2.5 mm** | 120,231 | 0.011 | 24 s, 1.4 GiB |
+| 열린 상자, 2차 | 고름, 2.5 mm | 229,072 | 0.010 | 113 s, 4.3 GiB |
+| | **차등 2 → 5 mm** | 63,998 | 0.008 | 12 s, 0.8 GiB |
+| | **차등 0.5 → 5 mm** | 268,574 | 0.002, 기준해 자체의 0.004보다 작음 | 172 s, 5.7 GiB |
+
+2차에서 차등 메시는 고른 요소로 129 s 걸리는 정확도를 1 s에 냅니다. "차등 1 → 5 mm"는 모서리에서 1 mm이고 요소마다 1.6배씩 커져 최대 5 mm라는 뜻입니다.
+미지수에는 도체 위의 것도 들어 있습니다.
+
+- **창:** 1.5 f_c의 0.02 × 0.01 m 도파관이며, 두께 0.002 m인 벽 가운데가 0.01 m 너비로 열려 있습니다. 기준해는 모드 정합입니다
+  (`tests/galerkin/test_maxwell3d_graded_window.py`, 차등 메시 세 행도 단언합니다).
+- **열린 상자:** 도체 평면에 0.02 × 0.01 m 포트가 있고, 진공 0.04 × 0.03 × 0.02 m와 나머지 다섯 쪽의 0.01 m 층이 있습니다. 1.7 f_c입니다. 특이한 모서리는
+  포트 자신의 것입니다. 기준해는 무한 평면에서 포트 모드에 대한 스펙트럼 적분이며, 다른 방법으로 0.004까지 확인했습니다.
+
+**이런 메시를 만드는 방법.** `box_mesh`는 고른 요소만 만듭니다. 시험에서처럼 절점 평면을 옮기면 됩니다. 다른 모양에는
+[meshloom](../meshloom/overview.md)에 크기 함수를 주십시오.
+
+```python
+import meshloom
+import numpy as np
+
+from galerkin.maxwell3d import scattering_matrix_3d
+from galerkin.mesh3d import Mesh3D
+
+a, b, z0, z1, end = 0.02, 0.01, 0.02, 0.022, 0.042        # guide; the window between z0 and z1 is open for x0 < x < x1
+x0, x1 = 0.005, 0.015
+outline = [(0, 0), (a, 0), (a, z0), (x1, z0), (x1, z1), (a, z1), (a, end), (0, end), (0, z1), (x0, z1), (x0, z0), (0, z0)]
+n = len(outline)
+points = np.array([(x, y, z) for y in (0.0, b) for x, z in outline])
+facets = [[[i, i + n, (i + 1) % n + n, (i + 1) % n]] for i in range(n)] + [[list(range(n))], [list(range(2 * n - 1, n - 1, -1))]]
+tags = ["in" if i == 0 else "out" if i == 6 else "wall" for i in range(n + 2)]
+edges = np.array([(x, z) for x in (x0, x1) for z in (z0, z1)])
+
+
+def size(p):                                              # 0.5 mm at the four edges, growing to 4 mm away from them
+    distance = np.linalg.norm(p[:, None, [0, 2]] - edges, axis=2).min(axis=1)
+    return np.minimum(4e-3, 0.5e-3 + 0.6 * distance)
+
+
+raw = meshloom.generate3d(points, facets, facet_tags=tags, h=size)
+mesh = Mesh3D(raw["nodes"], raw["tetrahedra"], tagged_faces=raw["facet_faces_by_tag"])
+mesh.check()
+result = scattering_matrix_3d(mesh, frequency=11.24e9, relative_permittivity=1.0, port_faces=["in", "out"], element_order=2)
+print(np.abs(result.scattering_parameter[:, 0]))
+```
+
+|S11| = 0.844, |S21| = 0.537이 나옵니다. 모드 정합은 0.842와 0.539입니다.
+
+**아직 없는 것.** 날카로운 모서리를 대신 찾아 주는 기능도, 이 풀이기의 오차를 보고 메시를 나누는 기능도 없습니다. simcase의
+[`em.driven3d`](../simcase/em_driven3d.md) 문서에서 `mesh.controls`는 모서리나 경계가 아니라 영역 쪽으로만 촘촘하게 합니다. 이 종류는 도파관 안의 금속 물체(재질이 null인 피처)와
+정합층을 받지 않으므로, 위의 두 사례는 문서로 쓸 수 없습니다.
+
+**포트를 열린 끝에 두지 마십시오.** 포트 조건은 모든 모드에 TE10 상수를 씁니다. 위의 열린 상자에서는 열린 끝 뒤로 도파관이 이어지는 경우와 S11이 0.04 다릅니다
+(유한요소 없이 계산). 포트는 도파관 안쪽으로 들여 두십시오.
+
 ## 한계
 
 - 곧은 변 사면체의 1차·2차 모서리 요소만 있고 곡면 기하는 없습니다.
