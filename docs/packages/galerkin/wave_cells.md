@@ -10,6 +10,7 @@ solvers report this from their own solution. No result changes.
 | Solver | Warning | In documents |
 |---|---|---|
 | `solve_acoustic_pressure_3d`, `solve_acoustic_modes_3d` | `AcousticCellsWarning` | `W-WAVELENGTH-MESH`: `acoustics.pressure3d`, `acoustics.modes3d` |
+| `solve_acoustic_pressure_3d` | `AcousticEndWarning` | `W-ABSORBING-GUIDE`: `acoustics.pressure3d` |
 | `solve_eddy_current_3d` | `SkinDepthWarning` | `W-SKIN-DEPTH`: `em.eddy_current3d`, `em.induction_heating3d`, and `em.transient_eddy3d` when every drive is a sine |
 | `solve_eddy_current_3d`, without motion | `ConductorLossWarning` | `W-CONDUCTOR-LOSS-MESH`: `em.eddy_current3d`, `em.induction_heating3d` |
 | `scattering_matrix_3d`, `solve_time_harmonic_electric_field_3d` | `AbsorbingFaceWarning` | `W-ABSORBING-GUIDE`: `em.driven3d` |
@@ -113,6 +114,30 @@ The absorbing condition of the 3D Maxwell solver takes in a wave of free space a
 **When an absorbing face has the cross-section of a port and reflects more than 0.05, the solver warns.** Within the single-mode band of a
 port that is always so. End the guide with a port.
 
+## The impedance ρc at the end of a duct
+
+`specific_acoustic_impedance` of ρc takes in a plane wave along the normal. Above its cut-on a duct carries other shapes too, and of a shape with the
+wavenumber kₙ along the duct (1 − c)/(1 + c) comes back, c = kₙ/k, on any mesh: 0.53 / 0.29 / 0.15 at 1.05 / 1.2 / 1.5 times its cut-on frequency.
+**`solve_acoustic_pressure_3d` warns when such an end sends back 5 % or more** of the amplitude of the waves that meet it.
+
+- It takes the pressure on the end apart into the section's own shapes, so a small share counts by what it does: 1 % of the squared pressure in a shape 1.02 times above its cut-on is a returning wave of 20 %.
+- **An end too near a step or a source** is reported with a text of its own: a near field that does not travel reaches it, and at least half of that comes back.
+- A face counts as such an end when its impedance is within 5 % of ρc of the gas before it. If it is a real surface with this impedance, nothing is wrong: `accept` it.
+- Remedies: a `PMLBox` in place of the end, a frequency below the cut-on, or a longer duct for the near field.
+- Judged are flat faces, as ends of ducts with rigid sides. The sides of a box count one by one, also under one name. One warning speaks of the worst and names the others.
+- **Before open space** the impedance ρc is a rough stand-in: for a small piston in a floor with five such sides around it the pressure was off by 38 to 63 % where the warning said 15 to 29 %. Use a `PMLBox`.
+- Above 150 travelling shapes the number is a lower bound, and the text says so.
+- **Not judged:** curved faces, ends in a porous or narrow region, `solve_acoustic_transient_3d` and `solve_vibroacoustic_3d`.
+
+| Check, fixed before the code | Threshold | Measured |
+|---|---|---|
+| W1 first cross shape at 1.05, 1.2, 1.5 times its cut-on, against the closed form | 5 % | 0.02 % |
+| W2 the same against both waves fitted to the field | 5 % | 0.05 % |
+| W3 plane waves, and every acoustic test and example of the repository | silent, or explained | 1,200 tests and three examples: silent but for seven tests, whose faces are side walls made absorbing or lie beside plates or the source |
+| W4 1 % of the squared pressure at 1.02 times the cut-on: 0.196 | 5 % | met |
+| AE1 the five sides of a box under one name, or named one by one (after a review) | the same | met |
+| W5 an end 5 mm behind a step, and 200 mm | warns; silent | met |
+
 ## Not reported
 
 - Round walls made flat, a thin PML, and what happens in a PML, a narrow duct or a [porous region](porous_acoustics.md). A mesh with a moving frame is not judged at all.
@@ -122,4 +147,5 @@ port that is always so. End the guide with a port.
 - A conductor whose surface is the outer boundary of the mesh, with no non-conductor beside it.
 - Saturated iron: the depth uses the given permeability, and regions with a `bh_model` are not judged. A conductor thinner than its cells is judged by those cells only.
 
-Tests: `tests/galerkin/test_wave_cells.py`, `tests/galerkin/test_conductor_cells.py`, `tests/simcase/test_wave_cells_diagnostic.py`.
+Tests: `tests/galerkin/test_wave_cells.py`, `tests/galerkin/test_acoustic_ends.py`, `tests/galerkin/test_conductor_cells.py`,
+`tests/simcase/test_wave_cells_diagnostic.py`.
