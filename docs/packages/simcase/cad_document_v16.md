@@ -2536,6 +2536,10 @@ Limits:
   0.99 times on flat slabs, with a pocket that leaves a thin spot or without. The factor of 1 on the edges is not fitted.
 - This is the second form tried. The first, which also fitted the numbers of the thin walls, was no better than before on the parts and
   was dropped. The second was checked on plates and sizes that had not been meshed before; the parts themselves had been.
+- **A body that lies round others, an enclosure of air or a block a part is set in, is counted too low.** The volume between the part's
+  fine triangles and the target size is counted as if it lay inside the part, and outside there is more of it. On 13 public parts in
+  a box of air 0.1 to 0.5 of their diagonal wider, the whole mesh had 1.05 to 2.7 times the count, and on 5 of them more than the
+  safety factor of 1.86 covers: a model said to fit can be refused after meshing, or need more memory and time than was said.
 - A flat sheet meets another limit first: the worker fixes at most 300,000 triangles over all bodies, about 450,000 tetrahedra of
   sheet, and refuses more with `CAD_MESH_UNSUPPORTED` `reason` `triangles`.
 
