@@ -296,7 +296,8 @@ def test_the_screens_module(client, solved, tmp_path):
                                  for field in ("temperature", "electric_potential")}
     (tmp_path/"records.json").write_text(json.dumps(out), encoding="utf-8")
     done = subprocess.run([node, "--test", str(Path(__file__).with_name("studio_model3d_thermoelectric.cjs"))], text=True,
-                          capture_output=True, encoding="utf-8", env={**os.environ, "THERMO_RECORDS": str(tmp_path/"records.json")})
+                          capture_output=True, encoding="utf-8", env={**os.environ, "THERMO_RECORDS": str(tmp_path/"records.json"),
+                                                                      "STUDIO_STATIC": str(Path(server.__file__).with_name("static"))})
     assert done.returncode == 0 and "# skipped 0" in done.stdout, done.stdout[-6000:]
 
 
