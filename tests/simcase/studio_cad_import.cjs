@@ -52,7 +52,7 @@ test('a new model is named after the file; an export after the model; repair lin
  assert.deepEqual(I.repairLines(null),[]);
  // B's example: a vertex 4.3e-4 mm off its edges
  assert.deepEqual(I.repairLines({rebuilt:0,refused:0,sewn:0,healed:false,moved_vertices:1,grown_vertices:1,grown_edges:0,largest_gap_mm:0.000433}).map(l=>l.en),
-  ['Vertices moved onto their curves: 1','Vertex tolerances grown: 1','Largest gap closed: 0.000433 mm']);
+  ['Corners moved onto their edges: 1','Vertex tolerances grown: 1','Largest gap closed: 0.000433 mm']);
  assert.deepEqual(I.repairLines({rebuilt:2,refused:0,sewn:5,healed:true,moved_vertices:0,grown_vertices:0,grown_edges:3,largest_gap_mm:null}).map(l=>l.ko),
   ['허용오차 규모의 결함을 먼저 고침','다시 만든 면: 2','꿰맨 열린 모서리 쌍: 5','허용오차를 늘린 모서리: 3']);
 });
