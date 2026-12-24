@@ -12,7 +12,8 @@ import random
 import numpy as np
 import pytest
 
-from simcase import Document, run, thin_gaps
+from simcase import Document, geometry_engine, thin_gaps
+from simcase.thermal_regions import handoff_03, region_mesh_um
 
 ROOT = Path(__file__).resolve().parents[2]
 NAMES = {(0, 0): "domain.left", (0, 1): "domain.right", (1, 0): "domain.bottom", (1, 1): "domain.top"}
@@ -40,6 +41,10 @@ def told(d):
 
 def strips(d):
     return thin_gaps.find(Document.from_dict(copy.deepcopy(d)).complex())
+
+
+def triangles(d):
+    return len(region_mesh_um(handoff_03(Document.from_dict(d)))[0].triangles)
 
 
 def drawn(rng):
@@ -76,7 +81,7 @@ def test_gp1_documents_with_the_answer_written_by_hand(seed):
     found = [(axis, low, high, (b - a) * 1e-9, length * 1e-9) for axis, low, high, a, b, length, *_ in strips(d)]
     assert [f[:3] for f in found] == [w[:3] for w in wanted]
     assert np.allclose([f[3:] for f in found], [w[3:] for w in wanted], rtol=1e-9, atol=1e-9)
-    assert len(told(d)) == bool(wanted)
+    assert len(told(d)) == (sum(6 * w[4] / w[3] + 40 for w in wanted) >= 1000)
 
 
 def test_gp1_an_axisymmetric_component_and_several_strips():
@@ -100,7 +105,27 @@ def test_gp2_the_shipped_examples_and_meant_widths_are_quiet():
         assert not [x for x in doc.diagnostics if x.code == "W-GEOMETRY-GAP"], path
     assert seen >= 40
     assert not told(document([rect("film", 0, 50, 100, 0.01)]))
-    assert not told(document([rect("one", 0, 0, 99.9, 50)])) and not told(document([rect("one", 0, 0, 99.99, 0.15)]))
+    assert not told(document([rect("one", 0, 0, 99.9, 50)])) 
+    assert not told(document([rect("one", 0, 0, 99.99, 0.5)])) and not told(document([rect("one", 0, 0, 99.99, 0.005)]))     # few triangles
+    assert told(document([rect("one", 0, 0, 99.97, 50)])) and not told(document([rect("one", 0, 0, 99.969999999, 50)]))       # 3e-4 itself, and 1 pm more
+
+
+def test_short_strips_count_together():
+    boxes = lambda width: [rect(f"b{i}", 50, 2 + 4.5 * i, width, 0.57) for i in range(20)]                # noqa: E731
+    assert not told(document(boxes(Decimal("49.97"))[:3]))
+    d, meet = document(boxes(Decimal("49.97"))), document(boxes(50))
+    (said,) = told(d)
+    assert "(19 more such strips)" in said.message and not told(meet)
+    count = float(said.message.split("about ")[1].split(" triangles")[0].replace(",", ""))
+    made, plain = (triangles(q) for q in (d, meet))
+    assert 0.5 * (made - plain) <= count <= 2 * (made - plain)
+
+
+def test_reading_evaluates_the_geometry_once(monkeypatch):
+    d, calls, real = document([rect("wall", 0, 0, 99.98, 50)]), [], geometry_engine.evaluate_component
+    monkeypatch.setattr(geometry_engine, "evaluate_component", lambda comp, *a, **k: calls.append(comp.name) or real(comp, *a, **k))
+    doc = Document.from_dict(d)
+    assert calls == ["c"] and [x.code for x in doc.diagnostics].count("W-GEOMETRY-GAP") == 1
 
 
 @pytest.mark.parametrize("gap, length", [(0.029, 40), (0.02, 20), (0.01, 2), (0.01, 10), (0.005, 5)])
@@ -111,7 +136,7 @@ def test_gp3_gp4_the_number_of_triangles_and_the_advice(gap, length):
     count = float(said.message.split("about ")[1].split(" triangles")[0].replace(",", ""))
     meet = document([rect("wall", 0, 0, 100, length)])                 # as the warning advises
     assert not told(meet)
-    made, plain = (len(run(Document.from_dict(q), verbose=False).mesh.triangles) for q in (d, meet))
+    made, plain = (triangles(q) for q in (d, meet))
     assert 0.5 * (made - plain) <= count <= 2 * (made - plain)
 
 

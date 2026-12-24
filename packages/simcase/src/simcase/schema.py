@@ -389,15 +389,27 @@ class Document:
             else:
                 from .geometry_engine import evaluate
                 self.geometry_complex = evaluate(self.geometry_model)
+                result = getattr(self._source_document(), "_resolution", None)
+                if result is not None and result.evaluated is None:
+                    result.evaluated = (self.geometry_model, self.geometry_complex)
                 if shared is not None:
                     shared[key] = self.geometry_complex
         return self.geometry_complex
 
+    def evaluated_complex(self):
+        """The region complex that this document, or a hand-off made from it, evaluated while it was read; evaluated here when none
+        did. For the cross-checks of the reader, which come after the kind's own: they keep no complex for later."""
+        model, complex_ = self._resolution.evaluated or (None, None)
+        return complex_ if model is self.geometry_model else self.complex()
+
+    def _source_document(self):
+        owner = getattr(self, "source", None)
+        return owner if isinstance(owner, Document) else self
+
     def _shared_complexes(self):
         """``(cache, key)`` of the complexes shared by the views of one multiphysics document, or
         ``(None, None)``. A region hand-off reads the cache of the document it was made from."""
-        owner = getattr(self, "source", None)
-        owner = owner if isinstance(owner, Document) else self
+        owner = self._source_document()
         shared = getattr(getattr(owner, "_resolution", None), "geometry_complexes", None)
         if shared is None or self.geometry_model is not owner.geometry_model:
             return None, None
