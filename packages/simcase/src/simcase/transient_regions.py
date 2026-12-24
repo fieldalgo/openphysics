@@ -17,6 +17,7 @@ import time
 import numpy as np
 
 from . import views
+from .heat_range import add_range_note, diffusivities
 from .schema import DocumentError
 from .thermal_regions import (NAMES_03, _refuse, _region_entry_03, boundary_names, build_region_mesh,
                               component_03, covered_shapes, default_boundaries_03, depth_03, exterior_sides,
@@ -397,6 +398,8 @@ def run_transient_region_thermal(doc, verbose=True, *, mesh_limits=None):
                f'regions {mesh.region_names}',
                *([f'shapes fully covered by later shapes (no triangles): {covered}'] if covered else []),
                f'transient heat: {len(solution.time)} requested times; full histories retained')
+    add_range_note((given, doc), next(iter(doc.si['physics'].values())), solution.time, solution.temperature,
+                   mesh.nodes, mesh.triangles, diffusivities(doc.si['materials'], region_materials, mesh))
     log = tuple(log_lines_03(doc, printed))
     cls = AxisymmetricTransientRegionRunResult if axisymmetric else TransientRegionRunResult
     result = cls(doc, solution, {'mesh': mesh_seconds, 'solve': solve_seconds}, log,
