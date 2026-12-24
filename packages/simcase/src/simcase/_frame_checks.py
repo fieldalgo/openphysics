@@ -22,6 +22,9 @@ MOST_TIMES, MOST_MEMBERS = 64, 20_000
 #: relative change of the largest displacement or of the force that moves a support that is reported, the linear error of
 #: one member's own deflection that is, and the parts of a member the check solves with
 DISPLACEMENT, MEMBER, PARTS = 0.025, 0.05, 8
+#: the change of a displacement in any direction, as a fraction of the largest, that is reported (chosen after a review):
+#: a cantilever that an end moment turns by 0.3 rad draws its end in by that much of its deflection
+VECTOR = 0.1
 #: torsion energy fraction above which a buckling shape is pure twist (its factor does not depend on the split)
 PURE_TWIST = 1.0 - 1e-6
 
@@ -192,6 +195,9 @@ def _large_displacement(doc, model, solved):
             change, what = found["members"][member], deflection
         if abs(change) > DISPLACEMENT if what != deflection else abs(_error(change)) > MEMBER:
             text = f"{what} {_off(change)}: equilibrium on the deformed frame changes it"
+        elif found["vector"] > VECTOR:
+            text = (f"displacements are off by up to about {100.0 * found['vector']:.2g} % of the largest one, in directions "
+                    "the linear answer leaves out: a member that turns draws its ends in")
         if text and found["near"]:
             text = (f"the loads are above the frame's linear buckling load, and {text}" if not found["below"] else
                     f"the loads are more than 0.9 of the frame's linear buckling load, and {text}")

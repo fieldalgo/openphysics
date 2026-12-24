@@ -215,6 +215,30 @@ def test_a_member_near_its_buckling_load_is_judged_however_small_its_bow(ratio):
     assert ("more than 0.9 of the frame's linear buckling load" in said) is (ratio > 0.9)
 
 
+@pytest.mark.parametrize("angle, warns", [(0.2, False), (0.31, True), (0.5, True)])
+def test_an_end_that_is_drawn_in(angle, warns):
+    # an end moment bends a cantilever into an arc: its end comes in by L (1 - sin a/a), which the linear answer leaves out
+    data = _bar("frame3d", {"a": ["clamped"]}, parts=8,
+                nodal_loads=[{"node": "b", "moment": ["0 N m", f"{angle * EI!r} N m", "0 N m"]}])
+    said = _said(_run(data))
+    assert bool(said) is warns
+    if warns:
+        off = math.hypot(1.0 - math.sin(angle) / angle, angle / 2.0 - (1.0 - math.cos(angle)) / angle) / (angle / 2.0)
+        assert float(re.search(r"up to about ([\d.]+) %", said)[1]) == pytest.approx(100.0 * off, rel=0.05)
+
+
+@pytest.mark.parametrize("arm", [0.05, 1.0])
+def test_a_twisted_shaft_that_turns_its_arms(arm):
+    twist = 0.31 * E / 2.6 * 0.1406 * SIDE ** 4
+    data = _bar("frame3d", {"a": ["clamped"]}, parts=4, nodal_loads=[{"node": "b", "moment": [f"{twist!r} N m", "0 N m", "0 N m"]}])
+    assert not _said(_run(data))                                   # a twist alone moves nothing
+    block = data["geometry"]["frame"]
+    for name, side in (("c", arm), ("d", -arm)):
+        block["nodes"][name] = [1.0, side, 0]
+        block["members"][f"to_{name}"] = {**block["members"]["m"], "start": "b", "end": name, "orientation": [0, 0, 1]}
+    assert "displacements are off by up to about" in _said(_run(data))
+
+
 def test_a_heated_beam_above_its_buckling_load_is_told_so():
     heat = 1.05 * math.pi ** 2 * EI / (E * AREA) / 1e-5
     data = _bar("frame3d", {"a": ["pinned"], "b": ["ux", "uy", "uz", "rx"]}, parts=4,
