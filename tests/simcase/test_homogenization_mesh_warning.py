@@ -38,7 +38,12 @@ def solve(data):
 
 
 def estimated(result, mirrored=True):
-    return mesh_error.estimate(result, result.doc.component, 1e-12, mirrored)
+    """What each part adds to the diagonal entries, as shares of them, and the gap."""
+    from simcase.homogenization import solver_arguments
+    solution, shape, gap = mesh_error.estimate(result, result.doc.component, 1e-12, mirrored,
+                                               solver_arguments(result.doc, result.region_materials))
+    whole = np.diag(result.tensor)
+    return np.diag(solution) / whole, np.diag(shape) / whole, gap
 
 
 @pytest.mark.parametrize("feature, inside, outside", [
@@ -197,3 +202,33 @@ def test_the_warning_can_be_accepted():
     data["physics"]["h"]["accept"] = {"W-CELL-MESH": "a first look"}
     _result, said = solve(data)
     assert said[0].acknowledged == "a first look"
+
+
+# ----------------------------------------------------------------------------- the moduli, and what stays the same
+
+def test_thin_walls_are_told_by_a_shear_value():
+    """Walls 1000 times as stiff as the filling, less than an element thick: the cell resists shear by bending them."""
+    data = cell(1.6, {"type": "rect", "x": 0, "y": 0, "w": 10, "h": .67}, (3000, .3), (3, .35))
+    data["geometry"]["components"]["c"]["features"].append({"name": "j", "material": "i", "type": "rect", "x": 0, "y": 0, "w": .67, "h": 10})
+    walls, [found] = solve(data)
+    data["mesh"]["element_size"] = "0.2 um"
+    fine, none = solve(data)
+    assert not none and walls.tensor[2, 2] > 1.1*fine.tensor[2, 2] and "xy" in found.message
+
+
+def test_the_worst_value_can_be_a_modulus():
+    tensor = np.array([[2., 1.9, 0], [1.9, 2., 0], [0, 0, 1.]])                            # nearly rigid in area, soft along one axis
+    name, off = mesh_error.worst_value(tensor, np.diag([.02, .02, 0]), ("xx", "yy", "xy"), True)
+    better = np.linalg.inv(tensor - np.diag([.02, .02, 0]))[0, 0]
+    assert name.startswith("modulus along") and off == pytest.approx(np.linalg.inv(tensor)[0, 0]**-1*better - 1) and off > .05
+    assert mesh_error.worst_value(tensor, tensor, ("xx", "yy", "xy"), True)[1] == 1
+
+
+@pytest.mark.parametrize("data", [cell(4, circle(6), (70, .22), (3, .45)), cell(5, circle(9.97), 1e4, 1, "thermal.homogenization2d")])
+def test_the_warning_changes_no_array(monkeypatch, data):
+    after, said = solve(data)
+    monkeypatch.setattr(mesh_error, "warn", lambda *args: None)
+    before, none = solve(data)
+    assert said and not none and before.arrays().keys() == after.arrays().keys()
+    for name, value in before.arrays().items():
+        assert np.array_equal(value, after.arrays()[name]), name
