@@ -620,6 +620,8 @@ try {
     await tab.waitForSelector('#cad-step-dialog[open]', {timeout: 120000}).catch(() => {});
     await tab.click('#cad-step-import').catch(() => {});
     await tab.waitForSelector('#cad-prep-editor', {timeout: 120000}).catch(() => {}); await tab.waitForTimeout(1500);
+    // the size this case is written for: an import chooses one from the part's size
+    await tab.fill('#cad-mesh-form [name=mesh-size-mm]', '2').catch(() => {}); await tab.press('#cad-mesh-form [name=mesh-size-mm]', 'Tab').catch(() => {}); await tab.waitForTimeout(800);
     const read = () => tab.evaluate(() => ({holes: document.getElementById('cad-defeature-holes')?.value, fillets: document.getElementById('cad-defeature-fillets')?.value,
       hint: document.getElementById('cad-defeature-hint')?.textContent ?? ''}));
     const mp = {before: await read()};
@@ -2434,6 +2436,8 @@ try {
       await tab.setInputFiles('#session-file', {name: 'gap.json', mimeType: 'application/json',
         buffer: Buffer.from(JSON.stringify({format: 'openphysics-studio-session', version: 1, application: 'model3d', document: gapDoc}))});
       await tab.waitForSelector('#cad-mesh-generate', {timeout: 60000}).catch(() => {}); await tab.waitForTimeout(1000);
+      // the size this case is written for (h 2 mm): a document opened without a run chooses one from the part's size
+      await tab.fill('#cad-mesh-form [name=mesh-size-mm]', '2').catch(() => {}); await tab.press('#cad-mesh-form [name=mesh-size-mm]', 'Tab').catch(() => {}); await tab.waitForTimeout(800);
       await tab.click('#cad-mesh-generate').catch(() => {});
       await tab.waitForFunction(() => (document.querySelector('#cad-mesh-form p[role=status]')?.textContent ?? '') !== '', null, {timeout: 240000}).catch(() => {});
       const pressed = () => tab.evaluate(() => [...document.querySelectorAll('#cad-face-list button[aria-pressed=true]')].map(b => b.dataset.face));
@@ -2498,6 +2502,8 @@ try {
       await tab.setInputFiles('#session-file', {name: 'prep.json', mimeType: 'application/json',
         buffer: Buffer.from(JSON.stringify({format: 'openphysics-studio-session', version: 1, application: 'model3d', document: two}))});
       await tab.waitForSelector('#cad-prep-editor', {timeout: 120000}).catch(() => {});
+      // the size this case is written for: a document opened without a run chooses one from the part's size
+      await tab.fill('#cad-mesh-form [name=mesh-size-mm]', '2').catch(() => {}); await tab.press('#cad-mesh-form [name=mesh-size-mm]', 'Tab').catch(() => {}); await tab.waitForTimeout(800);
       r.editor = await tab.evaluate(() => ({sizes: ['holes', 'fillets', 'chamfers'].map(k => document.getElementById(`cad-defeature-${k}`)?.value ?? null),
         hint: document.getElementById('cad-defeature-hint')?.textContent ?? null, kinds: [...(document.getElementById('cad-prep-kind')?.options ?? [])].map(o => o.textContent)}));
       await tab.selectOption('#cad-prep-kind', 'enclosure').catch(() => {});
