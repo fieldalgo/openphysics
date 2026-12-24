@@ -717,7 +717,8 @@ def _model_increment(law, unit, cells, radiating, K_numbers, H_numbers, stiffnes
                         "node at a nonpositive temperature")
     return _heat_newton(offsets, to_numpy(first).copy(), fixed, free, residual_of, solve_increment, scale_of,
                         tangent_of=tangent_of, admissible=admissible, subject=subject, inadmissible=inadmissible,
-                        error=error, max_iterations=_heat_newton_module.MAX_ITERATIONS)
+                        error=error, max_iterations=_heat_newton_module.MAX_ITERATIONS,
+                        softened=law.softened)
 
 
 def _radiating_increment(radiating, K_numbers, H_numbers, stiffness, H, xp, offsets, shifted_rhs, shifted_bc,

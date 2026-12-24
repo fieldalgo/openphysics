@@ -133,6 +133,38 @@ temperature outside the table in their own words (`E-OUTSIDE-VALID`). Refused by
   use, `E-DOMAIN` at `physics.<n>`, with the iteration count; the words then name the conductivity
   tables too. The code is kept for consistency with that refusal.
 
+## Tables that change steeply
+
+A conductivity that changes tenfold or more within a few kelvin was often refused with *extend the table* although the solution
+lay inside the table. The steady kinds now [try again by way of milder tables](../galerkin/thermal_nonlinear_conductivity.md#solve);
+a solve that worked before is the same bit for bit. Where the second try fails too, the refusal says that *the conductivity changes too
+steeply with the temperature for these elements*. *Extend the table* is said only when the temperatures reach its end.
+
+An element has one conductivity, that of its mean temperature. Where the table changes much between an element's lowest and highest
+temperature, the solve converges to a wrong heat rate: −64 % in one 2D case. **`W-CONDUCTIVITY-RESOLUTION`** says so at
+`materials.<m>.thermal_conductivity`. It compares each element's conductivity with the mean over its temperatures, weighted by k |∇T|², and warns
+above 0.25. The message names the region and the temperatures of the worst element. Use a smaller `element_size` there and compare the heat
+rates. The result is returned as it is. Transient documents have neither the second try nor the warning.
+
+The gates were registered before the code (2026-12-24). Each case is a 10 mm bar between 300 and 400 K whose conductivity changes 10 to 300
+times within 1 to 50 K, against the exact heat rate (Kirchhoff's integral of the table). The limit 0.25 was chosen after 238 such solves and judged on 104 new cases:
+
+| Gate | Measured |
+|---|---|
+| Documents that solved before keep every bit | 34 of 34 random cases, and the examples: met |
+| No refusal blames the table when the solution is inside it | 0 of 104 (68 other cases: 13 before, 0 now): met |
+| At least 90 % solve | 70 of 104: registered, not met |
+| Within 5 % of the exact heat rate at the smallest elements, for changes over 30 K or more | at most 0.1 % off at 0.05 mm for ratios of 10 to 100; a ratio of 100 within 30 K does not solve at 0.25 mm or 0.1 mm: registered, not met |
+| Every heat rate more than 5 % off warns | 43 of 43: met |
+| No warning where the heat rate is less than 1 % off | 1 of 13 warned: registered, not met |
+| At most 200 corrections in the second try | 200 allowed: met |
+
+- The share that solves is **registered, not met.** Smaller elements did not help: in 2D 4, 8 and 16 of 24 cases were refused at 1, 0.5 and
+  0.25 mm. The likely cause, not proved, is that an element's single conductivity jumps from one correction to the next.
+  A conductivity averaged over each element's temperatures would remove the jump; it changes every result and is not done here.
+- The false warning is **registered, not met.** Errors of single elements can cancel in the total heat rate, which the measure does not see.
+  The limit is kept low so that no large error is missed.
+
 ## Results
 
 Result formats, layouts and array names are those of the constant-k document. The summary adds

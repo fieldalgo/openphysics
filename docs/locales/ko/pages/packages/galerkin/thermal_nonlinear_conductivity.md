@@ -40,6 +40,11 @@ result.newton_residuals           # Newton 수렴 기록
 복사와 공유합니다(`galerkin._heat_newton`). 모델 삼각형의 절점이 범위를 벗어나면(또는 복사 절점이 0 K에 닿으면) 단계를
 반으로 줄입니다. 그 뒤 풀이 자신의 정규화 잔차·열 수지 검사(1e-10)가 따릅니다.
 
+**급히 바뀌는 법칙의 두 번째 시도**(정상 2D와 3D). k가 몇 K 안에서 10배 넘게 바뀌면 Newton 걸음이 범위 밖으로 나가거나 바뀌는 곳을 오갑니다.
+위 루프가 실패하면 더 완만한 법칙 k(T)^p k_0^(1−p)로 처음부터 다시 풉니다. k_0은 범위 가운데의 값이고, p를 0(선형)에서 1(법칙 자체)까지 올리며 단계마다 앞 단계의 해에서 시작합니다.
+p의 걸음은 수렴한 뒤 1.5배로 늘고 실패하면 반으로 줄며, 보정은 모두 합해 200번까지입니다. 마지막 단계의 멈춤 시험은 같습니다.
+첫 시도로 끝난 풀이는 그대로 돌려줍니다. 과도 풀이에는 두 번째 시도가 없습니다.
+
 ## 거부
 
 | 경우 | 오류 |
@@ -47,6 +52,7 @@ result.newton_residuals           # Newton 수렴 기록
 | 절점을 가진 삼각형의 모델 범위 밖 고정 온도; 모델 범위 밖 시작 온도 T_s | 풀이 전 `ValueError` |
 | 범위 밖 반복값(첫 반복값, 또는 반감 30회 뒤), 유한·양수가 아닌 모델 값, 모양이 틀린 derivative | `HeatNewtonError`(`reason`, `history`, `last_temperature`; 모델의 거부가 `__cause__`) |
 | 50회 안에 수렴하지 않음 | 기록을 가진 `HeatNewtonError` |
+| 두 시도가 모두 끝나지 않고, 마지막 온도가 범위 끝에 있지 않음 | `HeatNewtonError`: "the conductivity changes too steeply with the temperature for these elements" |
 | 복사와 함께인 모델의 실패 | `HeatNewtonError`인 `RadiationNewtonError` |
 | 자연 대류만 함께인 모델의 실패 | `HeatNewtonError` |
 | 모델과 `motion` | `ValueError` |
@@ -248,8 +254,8 @@ result.newton_residuals           # Newton 수렴 기록
 
 ## 한계
 
-- 정상·과도, 2D·3D, c 상수; 삼각형·사면체마다 등방 k(T) 하나, 3D는 직접 풀이만. 시작이 고정(온도·하중 연속법 없음)이라 시작 온도에서 멀리 크게 바뀌는 k는
-  반감이 필요하거나 실패할 수 있습니다.
+- 정상·과도, 2D·3D, c 상수; 삼각형·사면체마다 등방 k(T) 하나, 3D는 직접 풀이만. 시작은 고정입니다. 크게 바뀌는 k는
+  과도 풀이에서, 그리고 요소가 너무 굵은 정상 풀이에서 아직 실패할 수 있습니다.
 - 한 방향으로만 세분한 메시는 변하는 k에서 1차로 수렴합니다(위).
 - 자연 대류와 함께(정상 2D): 돌지만 참조해로 검증하지 않았습니다(runs, not validated against a reference). 이를 다루는
   등록 관문은 없고, 스모크 확인만 했습니다(상수 모델 대 상수 k, 보정 4번에 3.4e-16).
