@@ -252,12 +252,15 @@ def test_a_strip_that_bends_as_it_swells_is_reported_on_linear_cells(material):
     down = [np.abs(r.displacement[-1][:, 2]).max() for r in (first, second)]
     assert down[0] < .9*down[1]
     [found] = [d for d in first.doc.diagnostics if d.code == "W-P1-LOCKING"]
-    assert "Use element_order 2" in found.message and not [d for d in second.doc.diagnostics if d.code == "W-P1-LOCKING"]
+    # the check of the mesh before the solve (mesh3d_locking) has told it, so the estimate after it stays silent
+    assert "elements across the thickness" in found.message and "use element_order 2" in found.message and not [d for d in second.doc.diagnostics if d.code == "W-P1-LOCKING"]
 
 
 def test_an_unresolved_uptake_is_told_as_that_and_names_the_bending():
     said = {d.code: d.message for d in run(Document.from_dict(swelling(1, hours=5, maximum="0.1 h")), verbose=False).doc.diagnostics}
-    assert "W-P1-LOCKING" not in said and "bending can come out too small instead: use element_order 2" in said["W-EXPOSURE-MESH"]
+    # the strip is thin for its cells, which the check of the mesh says before the solve; the estimate from the stress stays silent
+    assert "elements across the thickness" in said["W-P1-LOCKING"] and "stress jumps" not in said["W-P1-LOCKING"]
+    assert "bending can come out too small instead: use element_order 2" in said["W-EXPOSURE-MESH"]
     said = {d.code: d.message for d in run(Document.from_dict(swelling(2, hours=5, maximum="0.1 h")), verbose=False).doc.diagnostics}
     assert "largest stress at the surface can be too low" in said["W-EXPOSURE-MESH"] and "element_order" not in said["W-EXPOSURE-MESH"]
 
