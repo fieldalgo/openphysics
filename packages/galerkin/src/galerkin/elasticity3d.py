@@ -95,6 +95,7 @@ class Elasticity3DResult(ResultSurface):
     _bond_sides: dict | None = field(default=None, repr=False, kw_only=True)
     _section_field: object | None = field(default=None, repr=False, kw_only=True)
     _solver_path: object | None = field(default=None, repr=False, kw_only=True)
+    _refinement: str | None = field(default=None, repr=False, kw_only=True)
 
     BASIS = "3d"
     UNITS = MappingProxyType({"displacement": "m", "strain": "1", "stress": "Pa",
@@ -106,6 +107,13 @@ class Elasticity3DResult(ResultSurface):
         preconditioner ("diagonal" or "amg", None when nothing was iterated), its iterations over the solve's
         right-hand sides, and whether a factorization solved it. None where the solve does not report it."""
         return self._solver_path
+
+    @property
+    def refinement(self):
+        """What became of the second solve, against the forces of the element stresses, that a bonded or ten-node call
+        makes: "solved", "skipped" (ten-node tetrahedra, iterated: its forces were at most 1e-13 of the load's, what the
+        load's own iteration may leave), or None where there is none."""
+        return self._refinement
 
     @property
     def displacement_order(self):
