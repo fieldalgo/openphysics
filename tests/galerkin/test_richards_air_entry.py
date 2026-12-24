@@ -233,9 +233,13 @@ def test_ae15_refusals():
 
 
 def test_ae16_the_hint_names_the_air_entry_head():
-    # None and 0.0 make the same soil (AE6), so one refusal covers both
+    # None and 0.0 make the same soil (AE6), so one refusal covers both. The review's clay at 40 cells and 200 steps
+    # completes since the near-saturation map of Newton's step (post hoc), so the refusal is forced: one iteration
     with pytest.raises(RichardsConvergenceError) as info:
-        clay_column(40, 200, hs=None)
+        solve_richards(rectangle_mesh(0.05, 2.0, 1, 40), soil=soil(CLAY, None), gravity_direction=(0.0, -1.0),
+                       time=np.linspace(0.0, 12 * 3600.0, 201), initial_pressure_head=-3.0,
+                       prescribed_pressure_head={"top": 0.0}, free_drainage=("bottom",), iteration_limit=1,
+                       step_halvings=0)
     assert "air_entry_head" in str(info.value) and "-0.02 m" in str(info.value)
     loam = dict(residual_water_content=0.078, saturated_water_content=0.43, van_genuchten_alpha=3.6,
                 van_genuchten_exponent=1.56, saturated_hydraulic_conductivity=0.2496 / DAY, pore_connectivity=0.5)
