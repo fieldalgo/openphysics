@@ -3,9 +3,10 @@
 """``flow.richards2d``: what the steps of the atmospheric boundary and the water level do not see (post hoc, review of
 the atmospheric boundary; added after the review found silent wrong answers, no bound of the registration changed).
 
-- AK12: a rain table whose peak inside a step is well above the step's mean and above the soil's saturated
-  conductivity raises W-RICHARDS-STEP-PEAK at the table, naming the step, the peak, the mean and the table times to
-  add; with study times at those times it is silent and the storm runs off. --strict exits 3, and 0 when accepted.
+- AK12: a rain table whose part above the soil's saturated conductivity that a step's mean hides is above 1 % of
+  its total (after the re-check; first a peak well above the step's mean) raises W-RICHARDS-STEP-PEAK at the table,
+  naming the step, the peak, the mean and the table times to add; with study times at those times it is silent and
+  the storm runs off. --strict exits 3, and 0 when accepted.
 - AK13: a table R - E that changes sign inside a step raises W-RICHARDS-SIGN-CHANGE at the name (the summary line
   stays); a water-level table whose peak falls inside a step raises W-RICHARDS-STEP-PEAK at the level (F1).
 - AK14: resolution_check compares the inflow through a ponding atmospheric name (B2), and the evaporated amount of a
@@ -13,9 +14,15 @@ the atmospheric boundary; added after the review found silent wrong answers, no 
 - AK15: the evaporation limit on thick surface elements (B3): W-RICHARDS-EVAPORATION-RESOLUTION above 10 % by the
   measured rule, I-RICHARDS-EVAPORATION-RESOLUTION with the size below it; the estimate against the refined runs.
 - AK16: a water level that starts away from the initial state is I-RICHARDS-LEVEL-START (F3).
+- AK17, AK18: the re-check's rules, registered before the code (the hidden part of a step's mean; evaporation that a
+  thick surface element supplies while a resolved surface would be limited), on the registered cases C1-C9 and
+  E1-E9 (richards2d_recheck_cases.py) against their stored references. Registered, not met: C6 and C9, a rain below
+  the surface soil's K_s on a body that fills (silent at errors of 14.5 % and 15.4 %).
 """
 import copy
 import json
+import sys
+from pathlib import Path
 
 import pytest
 
@@ -165,7 +172,7 @@ def test_ak15_the_evaporation_limit_on_thick_surface_elements(record_property):
     coarse, fine = solved(column(days, EVAPORATION, cells=10)), solved(column(days, EVAPORATION, cells=400))
     w = found(coarse, "W-RICHARDS-EVAPORATION-RESOLUTION")
     assert [x.path for x in w] == ["physics.column.atmospheric_boundary.top"]
-    assert "surface elements up to 0.1 m high" in w[0].message and "bring the bound to about 10 %" in w[0].message
+    assert "surface elements up to 0.1 m high" in w[0].message and "refine the elements at that surface" in w[0].message
     # the review's case on its four meshes (0.1 to 0.01 m): warned on each; the true excess there is +157 % to +19 %
     for cells in (20, 50, 100):
         assert found(solved(column(days, EVAPORATION, cells=cells)), "W-RICHARDS-EVAPORATION-RESOLUTION"), cells
@@ -200,3 +207,51 @@ def test_ak16_a_level_that_starts_away_from_the_initial_state_is_said():
                   initial_water_table=["0 m", "0.3 m"])
     data["physics"]["column"].pop("initial_pressure_head")
     assert not found(solved(data), "I-RICHARDS-LEVEL-START")
+
+
+# -- AK17, AK18: the re-check's registered rules and cases (registered before the code) ------------------------------
+
+RECHECK = json.loads((Path(__file__).resolve().parent / "richards2d_recheck_references.json").read_text())
+#: registered, not met: a rain below the surface soil's K_s on a body that fills during the step (C9 predicted, C6 not)
+HIDDEN_NOT_MET = {"C6", "C9"}
+
+
+def recheck_cases():
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    import richards2d_recheck_cases
+    return richards2d_recheck_cases
+
+
+def test_ak17_the_hidden_part_of_a_step_on_the_registered_cases(record_property):
+    cases = recheck_cases()
+    outcomes = {}
+    for key, data in cases.hidden_cases().items():
+        warned = bool(found(solved(data), "W-RICHARDS-STEP-PEAK"))
+        stored = RECHECK["hidden"][key]
+        assert warned == stored["warned"], key                                    # the stored run's outcome
+        error = stored.get("e")
+        differs = error > 0.01 if error is not None else stored["ponding_coarse"] != stored["ponding_fine"]
+        outcomes[key] = {"warned": warned, "e": error}
+        if key in HIDDEN_NOT_MET:
+            assert differs and not warned, key                                    # registered, not met
+        elif differs:
+            assert warned, key                                                    # (a)
+    assert not outcomes["C3"]["warned"]                                           # (b)
+    report(record_property, "ak17", {"outcomes": outcomes, "registered_not_met": sorted(HIDDEN_NOT_MET)})
+
+
+def test_ak18_evaporation_on_thick_surface_elements_on_the_registered_cases(record_property):
+    cases = recheck_cases()
+    outcomes, false = {}, []
+    for key, data in cases.evaporation_cases().items():
+        codes = {d.code for d in solved(data).doc.diagnostics}
+        warned = "W-RICHARDS-EVAPORATION-RESOLUTION" in codes
+        stored = RECHECK["evaporation"][key]
+        assert warned == stored["warned"], key
+        if stored["e"] > 0.10:
+            assert warned, key                                                    # (a)
+        if warned and abs(stored["e"]) < 0.02:
+            false.append(key)
+        outcomes[key] = {"warned": warned, "e": stored["e"]}
+    assert len(false) <= 2, false                                                 # (b)
+    report(record_property, "ak18", {"outcomes": outcomes, "false_warnings": false})
