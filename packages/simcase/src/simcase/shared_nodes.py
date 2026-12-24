@@ -8,11 +8,13 @@ node, as ``galerkin.electrochemistry`` divides it. Two terminals side by side on
 import numpy as np
 
 
-def measures(nodes, facets):
-    """Length of the edges (F, 2), or area of the triangles (F, 3), of ``facets`` in the coordinates ``nodes``."""
+def measures(nodes, facets, axisymmetric=False):
+    """Length of the edges (F, 2), or area of the triangles (F, 3), of ``facets`` in the coordinates ``nodes``; the area
+    an edge sweeps around the axis when ``axisymmetric``."""
     p = np.asarray(nodes, dtype=float)[np.asarray(facets, dtype=np.int64)]
     if p.shape[1] == 2:
-        return np.linalg.norm(p[:, 1] - p[:, 0], axis=1)
+        length = np.linalg.norm(p[:, 1] - p[:, 0], axis=1)
+        return length * 2.0 * np.pi * p[:, :, 0].mean(axis=1) if axisymmetric else length
     a, b = p[:, 1] - p[:, 0], p[:, 2] - p[:, 0]
     return 0.5 * np.linalg.norm(np.cross(a, b), axis=1)
 

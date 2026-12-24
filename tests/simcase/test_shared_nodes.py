@@ -118,3 +118,5 @@ def test_the_division_follows_the_lengths_and_leaves_other_names_out():
     assert shared_nodes.divided(edges, sizes, values, {"a": 0, "b": 1, "c": 1}) == {"a": 9.0, "b": 5.0}
     triangle = np.array([[0.0, 0, 0], [2, 0, 0], [0, 3, 0]])
     assert shared_nodes.measures(triangle, [[0, 1, 2]]) == pytest.approx([3.0])
+    ring = shared_nodes.measures(nodes, edges["b"], axisymmetric=True)
+    assert ring == pytest.approx([np.pi * (4.0 ** 2 - 1.0 ** 2)])                    # the annulus from r = 1 to 4
