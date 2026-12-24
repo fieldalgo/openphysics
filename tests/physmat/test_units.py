@@ -1198,8 +1198,10 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # the nodes; a melting range never reached): 328 and 44 until then.
     # W-FORCE-PAST-PEAK, W-UNSTABLE-BEFORE-LOAD and W-FACET-ROTATION of mechanics.shell_large_displacement3d (a pushing force that
     # peaks; temperatures that buckle the shell; a mesh too coarse for its turning): 330 and 224 until then.
-    assert len(codes) == 333
-    assert sum(1 for c in codes.values() if c["severity"] == "error") == 60
+    # E-NAME-FORMULA of simcase (a point, port, contact or coil name a spreadsheet reads as a formula): 309 and 59
+    # until then.
+    assert len(codes) == 334
+    assert sum(1 for c in codes.values() if c["severity"] == "error") == 61
     assert sum(1 for c in codes.values() if c["severity"] == "warning") == 227
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 46
     for code, c in codes.items():
