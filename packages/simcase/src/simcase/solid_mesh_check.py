@@ -34,7 +34,7 @@ SMALL = 10_000
 #: on cantilevers of 7:1 (docs/packages/galerkin/elasticity3d.md)
 FAR, TOO_FAR = 3.5, 7.0
 #: MiB that the process reaches in the second solve, a + b n ** c, n the nodes (heat) or displacement unknowns (elasticity) of
-#: the finer mesh. Upper bounds of the 16 calibration points of studies/solid_mesh_check_memory.py (2026-12-23), a cube the
+#: the finer mesh. Upper bounds of the 16 calibration points of tests/simcase/solid_mesh_check_memory.py (2026-12-23), a cube the
 #: costliest; ``_slenderness`` lowers a factorisation's part for plates and bars
 MEMORY = {("heat", "iteration"): (220.0, 2.3e-3, 1.0), ("heat", "factorisation"): (150.0, 7.2e-4, 4 / 3),
           ("elasticity", "iteration"): (800.0, 2.35e-3, 1.0), ("elasticity", "factorisation"): (150.0, 7.0e-4, 4 / 3)}

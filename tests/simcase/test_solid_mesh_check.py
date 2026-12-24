@@ -36,7 +36,7 @@ from simcase.mechanics_mesh_check import CHANGE_LIMIT, compare  # noqa: E402
 from simcase.mesh_check_peaks import FLUX, STRESS, judge  # noqa: E402
 from simcase.thermal3d import build  # noqa: E402
 
-STUDY = Path(__file__).resolve().parents[2] / "studies" / "solid_mesh_check_memory.py"
+STUDY = Path(__file__).with_name("solid_mesh_check_memory.py")
 
 
 def solved(d):

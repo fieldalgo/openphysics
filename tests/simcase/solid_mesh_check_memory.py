@@ -6,9 +6,9 @@ One document per process: a body of one material on the extrude route (or, with 
 check. It prints one JSON line: the peak resident memory of the process from the start of the second solve (VmHWM, set back to
 the present by writing 5 to /proc/self/clear_refs, Linux), the estimate for the way it was solved, and the time.
 
-    python studies/solid_mesh_check_memory.py heat cube 1.0            # iteration
-    python studies/solid_mesh_check_memory.py heat cube 2.0 --factorise    # radiation: Newton's method factorises
-    python studies/solid_mesh_check_memory.py elasticity bar 0.5 [--factorise]
+    python tests/simcase/solid_mesh_check_memory.py heat cube 1.0            # iteration
+    python tests/simcase/solid_mesh_check_memory.py heat cube 2.0 --factorise    # radiation: Newton's method factorises
+    python tests/simcase/solid_mesh_check_memory.py elasticity bar 0.5 [--factorise]
 
 ``set`` runs the calibration points or the gate points of 2026-12-23 one after another: ``... set calibration``."""
 

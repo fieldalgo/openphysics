@@ -220,4 +220,4 @@ G4에서 두 쌍은 `at_point`였습니다. ν = 0.499에서 고정한 변이 �
 
 시험: `tests/simcase/test_rectangle_mesh_check.py` 약 15초, `test_region_mesh_check.py` 약 40초, `test_solid_mesh_check.py` 약 50초와 slow로
 표시한 35초. 경우는 `rectangle_mesh_check_cases.py`, `mesh_check_documents.py`, `solid_mesh_check_cases.py`, `solid_mesh_check_documents.py`에,
-메모리 점은 `studies/solid_mesh_check_memory.py`에 있습니다.
+메모리 점은 `tests/simcase/solid_mesh_check_memory.py`에 있습니다.
