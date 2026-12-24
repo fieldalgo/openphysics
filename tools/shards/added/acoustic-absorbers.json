@@ -1,0 +1,23 @@
+{
+ "durations": {
+  "seconds": {
+   "tests/galerkin/test_interior_impedances3d.py": 21.0,
+   "tests/galerkin/test_mesh3d_interior_faces.py": 1.0,
+   "tests/galerkin/test_moving_frame.py": 9.0,
+   "tests/galerkin/test_moving_frame_3d.py": 27.0,
+   "tests/galerkin/test_moving_frame_covered.py": 6.0,
+   "tests/galerkin/test_moving_frame_round.py": 8.0,
+   "tests/galerkin/test_perforated_plates.py": 45.0,
+   "tests/galerkin/test_porous_acoustics.py": 4.0,
+   "tests/simcase/test_acoustic_bands.py": 7.0,
+   "tests/simcase/test_acoustic_screens.py": 8.0,
+   "tests/simcase/test_acoustics3d_perforated_plates.py": 10.0,
+   "tests/simcase/test_acoustics_moving_frame.py": 7.5,
+   "tests/simcase/test_acoustics_moving_frame_3d.py": 8.0,
+   "tests/simcase/test_acoustics_moving_frame_covered.py": 5.5,
+   "tests/simcase/test_acoustics_perforated_plates.py": 8.0,
+   "tests/simcase/test_acoustics_porous_regions.py": 15.0,
+   "tests/simcase/test_interior_faces_kept.py": 1.5
+  }
+ }
+}

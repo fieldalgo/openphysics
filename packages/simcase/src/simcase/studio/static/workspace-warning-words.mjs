@@ -3,6 +3,7 @@
 // Generated from physmat's diagnostic codes: python tools/studio_warning_words.py --write
 // The Korean sentence of each warning code.
 export const KOREAN=Object.freeze({
+ "W-ABSORPTION-PLANE-WAVE":"평면파가 아닐 수 있는 곳에서 흡음 계수를 구함.",
  "W-ACTUATION-ABOVE-LIMIT":"요청한 전압에 곡선 위의 안정한 상태가 없음. 변위를 내지 않음.",
  "W-ACTUATION-CORNERS":"무른 구동 고체의 표면에 전기장이 특이한 모서리가 있음. 한계가 메시를 따라 수렴하지 않을 수 있음.",
  "W-ACTUATION-EARLY-INSTABILITY":"구동되는 고체가 전압의 최댓값보다 먼저 안정성을 잃음. 최댓값은 안전한 한계가 아님.",
@@ -11,6 +12,7 @@ export const KOREAN=Object.freeze({
  "W-ACTUATION-UNJUDGED-MOTION":"구동되는 고체를 안정하다고 했으나, 메시가 너무 거칠어 판정하지 못한 운동이 이미 강성을 잃음. 한계가 실제보다 높을 수 있음.",
  "W-ANISOTROPY-MISSING":"이방성 데이터가 없음.",
  "W-BACKFLOW-TEMPERATURE":"지정 온도가 없는 경계로 유체가 들어옴.",
+ "W-BAND-RESOLUTION":"대역 값이 틀릴 수 있음: 푼 주파수 사이에 공진이 있거나, 있는지 알 수 없음.",
  "W-BENDING-BUCKLING":"하중이 골조를 굽히거나 비트는 정도가 커서 골조가 옆으로 휘며 비틀리는 좌굴을 일으킬 수 있으나, 이 좌굴 풀이는 그것을 뺌. 참된 하중 계수가 훨씬 낮을 수 있음.",
  "W-BIFURCATION-BELOW-LOAD":"하중 경로가 전체 하중 아래(0 < 하중 계수 < 1)에서 분기점을 지남. 완전한 골조는 좌굴하지 않은 가지에서만 하중을 견디며 그 가지는 분기점 너머에서 불안정함. 불완전한 골조는 그곳에서 좌굴함.",
  "W-BOUNDARY-LAYER-MESH":"메시가 음향 경계층이나 파장을 분해하지 못함.",
@@ -111,9 +113,15 @@ export const KOREAN=Object.freeze({
  "W-PATH-JUMP":"하중 제어 단계가 극한점을 지나 경로의 다른 가지로 건너뛰었을 수 있음. 호장법으로 경로를 따라갈 것.",
  "W-PEAK-UNBOUNDED":"최대 응력이나 열유속이 정확한 값에 상한이 없는 점에 있고 메시와 함께 커짐: 인용할 수 있는 수가 아님.",
  "W-PENETRATION":"벌칙 접촉의 침투가 접촉면 크기의 정해진 비율을 넘음.",
+ "W-PERFORATED-PLATE-LEVEL":"소리가 커서 타공판 구멍의 제트가 저항을 늘리는 수준임.",
+ "W-PERFORATED-PLATE-RANGE":"타공판이 모델의 적용 범위 밖에 있음.",
+ "W-PERFORATED-PLATE-RIM":"3D 문서의 타공판이나 스크린이 기체 안에서 끝나며, 거기서는 선형 요소가 부정확함.",
  "W-PHASE-STEP":"한 시간 걸음 안에서 많은 절점이 완전히 녹거나 얼었음.",
  "W-PIECE-DROPPED":"가는 조각 한도보다 작은 조각을 메시에서 뺌.",
  "W-PM-ROUNDING":"형상 값이 pm 격자로 1e-3 pm 이상 옮겨짐.",
+ "W-POROUS-FRAME":"진동할 수 있는 벽이, 골격이 벽을 따라 움직이지 않는 모델의 다공성 흡음재에 닿아 있음.",
+ "W-POROUS-MESH":"메시가 다공성 흡음재 안의 음파를 분해하지 못함.",
+ "W-POROUS-RANGE":"다공성 흡음재가 모델의 적용 범위 밖에 있음.",
  "W-PRESCRIBED-FLOW":"경계를 지나는 풀린 유량이 지정한 속도의 유량과 다름.",
  "W-PRESTRESS-SUPPORT-RELEASED":"초기 응력의 정적 해가 잡은 성분을 좌굴이나 진동에서는 잡지 않음. 그 반력이 일정한 하중으로 남는다고 봄.",
  "W-PRESTRESS-UNSTABLE":"초기 응력의 정적 하중이 정적 해의 지지만으로는 이미 물체를 좌굴시킴. 선형 정적 응력은 물체가 유지할 수 있는 상태가 아님.",
