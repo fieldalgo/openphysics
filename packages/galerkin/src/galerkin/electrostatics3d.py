@@ -30,6 +30,7 @@ from . import _electrostatics3d_iterate as _iterate
 from . import _electrostatics3d_p2 as _p2
 from . import _electrostatics_common as common
 from ._conventions import to_kernel, to_public
+from ._elimination import Elimination
 from ._potential_differences import edge_differences as _edge_differences, flux as _flux
 from ._public import ResultSurface, refuse_text
 from ._tetra_materials import refuse_live_3d
@@ -251,6 +252,12 @@ def _iterated(K, load, held, shared, direct_fallback, parts):
     return increment, correction, info
 
 
+#: A direct solve of a real permittivity is factored by nested dissection (``_elimination``) from this many couplings in
+#: a section of the mesh on. Between concentric spheres it took 0.8 s against 0.7 s at 25,350 couplings, 1.2 s against
+#: 2.3 s at 27,830 and 10.4 s against 73.5 s at 85,218 (48,678 unknowns).
+DISSECTION_COUPLINGS = 27000
+
+
 def _solve(mesh, *, eps_r, conductors, ground, density, reference_potential, shared=None, solver="direct",
            direct_fallback=True):
     """The solve in the kernel convention; returns the raw outputs (all exp(+i omega t))."""
@@ -312,13 +319,18 @@ def _solve(mesh, *, eps_r, conductors, ground, density, reference_potential, sha
             # symmetric positive definite: a symmetric ordering (spd_splu) fills it far less. A lossy (complex
             # symmetric) one keeps the default ordering with pivoting.
             real = K.dtype.kind == "f"
-            increment = _scipy_solve_dirichlet(K, load.astype(K.dtype), bc, factor=True, cache=cache, spd=real)
+
+            def ordered(free):
+                return Elimination(mesh.nodes[free], DISSECTION_COUPLINGS)
+            increment = _scipy_solve_dirichlet(K, load.astype(K.dtype), bc, factor=True, cache=cache, spd=real,
+                                               ordered=ordered if real else None)
             # One correction with the same factor, from the residual of the potential differences. The potential
             # stays the sum of two arrays: next to a large permittivity its differences are smaller than the
             # rounding of one array.
             differences = _edge_differences(K, increment)
             correction = _scipy_solve_dirichlet(K, load - _flux(K, differences), dict.fromkeys(bc, 0.0),
-                                                factor=True, cache=cache, spd=real)
+                                                factor=True, cache=cache, spd=real,
+                                                ordered=ordered if real else None)
         except (RuntimeError, ValueError) as exc:
             raise ValueError("singular or ill-conditioned electrostatic system") from exc
     differences = differences + _edge_differences(K, correction)
