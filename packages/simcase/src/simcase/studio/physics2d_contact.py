@@ -337,6 +337,8 @@ def record(result) -> dict:
     warnings = [{"code": w["code"], "path": w.get("path") or None, "message": w["message"]} for w in s.get("warnings") or []]
     warnings += [{"code": d["code"], "path": d.get("path") or None, "message": d["message"]}
                  for d in s.get("diagnostics") or [] if d.get("severity") in ("warning", "info")]
+    # the kind's warnings are registered diagnostics as well: one row per warning, not one per list
+    warnings = list({(w["code"], w["path"], w["message"]): w for w in warnings}.values())
     out = {"mesh": {"nodes": b64(x, "f8"), "node_count": int(n), "triangles": b64(tris, "u4"),
                     "triangle_count": int(len(tris)),
                     "boundary": {t: b64(np.asarray(e, dtype=int).reshape(-1, 2), "u4")
