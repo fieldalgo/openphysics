@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>OpenPhysics Studio · Uncertainty</title>
+<link rel="stylesheet" href="/uncertainty-assets/uncertainty.css"></head>
+<body>
+<header><strong>OpenPhysics <span>Studio</span></strong><span data-words="app">Uncertainty</span>
+ <label><span data-words="language">Language</span> <select id="language"><option value="en" lang="en">English</option><option value="ko" lang="ko">한국어</option></select></label></header>
+<div class="actions">
+ <button id="open-file" data-words="open">Open uncertainty.json</button><input id="file" type="file" accept=".json,application/json" hidden>
+ <span id="status" role="status" data-words="none">Open an uncertainty.json that simcase.uncertainty wrote.</span>
+</div>
+<p class="note" data-words="scope">Read-only: this page shows a saved record of simcase.uncertainty. It runs nothing and stores nothing.</p>
+<section id="refusal" role="alert" hidden></section>
+<main id="record"></main>
+<script type="module" src="/uncertainty-assets/uncertainty-app.mjs"></script>
+</body></html>
