@@ -1797,6 +1797,22 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "carries the rounding of two doubles, about eps over the excess"
   - **Next action:** not documented
   - **Impact:** 2D variably saturated flow (Richards equation): not established: "2.2e-11, 1.5e-9, 8.2e-8 and 3.9e-6"
+- **Item** ([The atmospheric boundary and the water level](../packages/galerkin/richards.md#the-atmospheric-boundary-and-the-water-level)): Gate: AE1 (c), registered rung; Check: the order 40 → 80; Bound: ≥ 1.9; Measured: 1.896 (errors 6.339e-4 and 1.703e-4 m); Verdict: **registered, not met**
+  - **Cause:** "The order approaches 2 slowly from below (1.795, 1.896, 1.904)"
+  - **Next action:** "Amendment 1 kept the threshold 1.9 and moved the gate to the rung 80 → 160 (1.904)"
+  - **Impact:** 2D variably saturated flow (Richards equation): not established: "Check: the order 40 → 80; Bound: ≥ 1.9"
+- **Item** ([The atmospheric boundary and the water level](../packages/galerkin/richards.md#the-atmospheric-boundary-and-the-water-level)): AE1 (c) is **registered, not met** on its registered rung: the order of the largest error against (G2) between nz = 40 and 80 is 1.896, below the bound 1.9 (errors 6.339e-4 and 1.703e-4 m). The order approaches 2 slowly from below (1.795, 1.896, 1.904). Amendment 1 kept the threshold 1.9 and moved the gate to the rung 80 → 160 (1.904).
+  - **Cause:** "The order approaches 2 slowly from below (1.795, 1.896, 1.904)"
+  - **Next action:** "Amendment 1 kept the threshold 1.9 and moved the gate to the rung 80 → 160 (1.904)"
+  - **Impact:** 2D variably saturated flow (Richards equation): not established: "the order of the largest error against (G2) between nz = 40 and 80 is 1.896, below the bound 1.9"
+- **Item** ([The atmospheric boundary and the water level](../packages/galerkin/richards.md#the-atmospheric-boundary-and-the-water-level)): Id: F-A5; Fault: no start-of-step release of limited nodes; Gate: AE4 (e), AE5 (a); Result: **registered, not met**: AE4 (e) and AE5 (a) pass with the fault. In both the limited node gives water at its held head (`R_i < 0`), so the release after convergence frees it in the step's first pass, not kept at `h_crit` as section 9 predicted; only AE5 (b) fails, by 2.9e-11 m against 1e-12
+  - **Cause:** "In both the limited node gives water at its held head (`R_i < 0`), so the release after convergence frees it in the step's first pass"
+  - **Next action:** not documented
+  - **Impact:** 2D variably saturated flow (Richards equation): not established: "AE4 (e) and AE5 (a) pass with the fault"
+- **Item** ([The atmospheric boundary and the water level](../packages/galerkin/richards.md#the-atmospheric-boundary-and-the-water-level)): Id: F-A7; Fault: the lower limit without `b_i < 0`; Gate: AE5 (a); Result: **registered, not met**: AE5 passes with the fault (the rain lifts the surface above −150 m in its first iterate); the post-hoc AE5b fails with it (a node limited under rain)
+  - **Cause:** "the rain lifts the surface above −150 m in its first iterate"
+  - **Next action:** "the post-hoc AE5b fails with it (a node limited under rain)"
+  - **Impact:** 2D variably saturated flow (Richards equation): not established: "AE5 passes with the fault"
 - **Item** ([Limits](../packages/galerkin/richards.md#limits)): - 2D planar, isotropic scalar `K`, no hysteresis and no air entry. For `n < 2`, `dK/dh` is unbounded as `h → 0−` (Ippisch et al. 2006). For the clay with `n = 1.09`, Newton is refused at some resolutions (amendment 3: registered, not met); an air-entry form of the law is the proposed remedy and is not offered.
   - **Cause:** "For `n < 2`, `dK/dh` is unbounded as `h → 0−`"
   - **Next action:** "an air-entry form of the law is the proposed remedy and is not offered"
