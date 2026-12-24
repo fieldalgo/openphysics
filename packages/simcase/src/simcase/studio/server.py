@@ -61,6 +61,7 @@ from . import form_api
 from . import frame_runs
 from . import tracing_runs
 from . import multiphysics_api
+from . import uncertainty_page
 
 STATIC = Path(__file__).parent / "static"
 # No OpenAPI schema and no interactive API pages: nothing reads the schema, and /docs and /redoc load
@@ -1433,6 +1434,7 @@ async def transient_history(job_id: str, request: Request):
 
 
 geometry_api.install(app)    # the experimental geometry lab, /geometry-lab
+uncertainty_page.install(app)   # the read-only uncertainty page, /uncertainty
 model3d_api.install(app)     # its experimental 3D view: /api/model3d/display and /section
 magnetics2d_runs.install(app)  # 2D transient magnetics: /api/magnetics2d/run and /runs/...
 shell_runs.install(app)  # plates and shells: /api/shell/check, /api/shell/run and /runs/...
