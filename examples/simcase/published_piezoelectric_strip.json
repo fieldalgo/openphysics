@@ -1,0 +1,256 @@
+{
+  "openphysics": "0.3",
+  "name": "Piezoelectric strip in bending",
+  "geometry": {
+    "version": 1,
+    "components": {
+      "strip": {
+        "dimension": "3d",
+        "length_unit": "mm",
+        "domain": {
+          "xmin": 0,
+          "xmax": 6,
+          "ymin": 0,
+          "ymax": 0.25,
+          "zmin": 0,
+          "zmax": 1
+        },
+        "background": {
+          "material": null
+        },
+        "features": [
+          {
+            "name": "l0",
+            "type": "box",
+            "xmin": 0,
+            "xmax": 6,
+            "ymin": 0,
+            "ymax": 0.25,
+            "zmin": 0.0,
+            "zmax": 0.125,
+            "material": "pzt4"
+          },
+          {
+            "name": "l1",
+            "type": "box",
+            "xmin": 0,
+            "xmax": 6,
+            "ymin": 0,
+            "ymax": 0.25,
+            "zmin": 0.125,
+            "zmax": 0.25,
+            "material": "pzt4"
+          },
+          {
+            "name": "l2",
+            "type": "box",
+            "xmin": 0,
+            "xmax": 6,
+            "ymin": 0,
+            "ymax": 0.25,
+            "zmin": 0.25,
+            "zmax": 0.375,
+            "material": "pzt4"
+          },
+          {
+            "name": "l3",
+            "type": "box",
+            "xmin": 0,
+            "xmax": 6,
+            "ymin": 0,
+            "ymax": 0.25,
+            "zmin": 0.375,
+            "zmax": 0.5,
+            "material": "pzt4"
+          },
+          {
+            "name": "l4",
+            "type": "box",
+            "xmin": 0,
+            "xmax": 6,
+            "ymin": 0,
+            "ymax": 0.25,
+            "zmin": 0.5,
+            "zmax": 0.625,
+            "material": "pzt4"
+          },
+          {
+            "name": "l5",
+            "type": "box",
+            "xmin": 0,
+            "xmax": 6,
+            "ymin": 0,
+            "ymax": 0.25,
+            "zmin": 0.625,
+            "zmax": 0.75,
+            "material": "pzt4"
+          },
+          {
+            "name": "l6",
+            "type": "box",
+            "xmin": 0,
+            "xmax": 6,
+            "ymin": 0,
+            "ymax": 0.25,
+            "zmin": 0.75,
+            "zmax": 0.875,
+            "material": "pzt4"
+          },
+          {
+            "name": "l7",
+            "type": "box",
+            "xmin": 0,
+            "xmax": 6,
+            "ymin": 0,
+            "ymax": 0.25,
+            "zmin": 0.875,
+            "zmax": 1.0,
+            "material": "pzt4"
+          }
+        ]
+      }
+    }
+  },
+  "materials": {
+    "pzt4": {
+      "elasticity_tensor": {
+        "unit": "GPa",
+        "values": [
+          139,
+          77.8,
+          74.3,
+          0,
+          0,
+          0,
+          77.8,
+          139,
+          74.3,
+          0,
+          0,
+          0,
+          74.3,
+          74.3,
+          115,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          25.6,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          25.6,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          30.6
+        ]
+      },
+      "piezoelectric_stress_coefficient": {
+        "unit": "C/m^2",
+        "values": [
+          0,
+          0,
+          0,
+          0,
+          12.7,
+          0,
+          0,
+          0,
+          0,
+          12.7,
+          0,
+          0,
+          -5.2,
+          -5.2,
+          15.1,
+          0,
+          0,
+          0
+        ]
+      },
+      "relative_permittivity": {
+        "values": [
+          728.5,
+          0,
+          0,
+          0,
+          728.5,
+          0,
+          0,
+          0,
+          634.7
+        ]
+      }
+    }
+  },
+  "physics": {
+    "strip": {
+      "type": "piezoelectric.static3d",
+      "supports": {
+        "domain.x0": "fixed",
+        "domain.y0": "roller"
+      },
+      "electric_potential": {
+        "domain.z0": "0 V"
+      },
+      "traction": {
+        "l0.x1": [
+          "8.88888888888889 MPa",
+          "0 Pa",
+          "0 Pa"
+        ],
+        "l1.x1": [
+          "6.349206349206349 MPa",
+          "0 Pa",
+          "0 Pa"
+        ],
+        "l2.x1": [
+          "3.8095238095238093 MPa",
+          "0 Pa",
+          "0 Pa"
+        ],
+        "l3.x1": [
+          "1.2698412698412698 MPa",
+          "0 Pa",
+          "0 Pa"
+        ],
+        "l4.x1": [
+          "-1.2698412698412698 MPa",
+          "0 Pa",
+          "0 Pa"
+        ],
+        "l5.x1": [
+          "-3.8095238095238093 MPa",
+          "0 Pa",
+          "0 Pa"
+        ],
+        "l6.x1": [
+          "-6.349206349206349 MPa",
+          "0 Pa",
+          "0 Pa"
+        ],
+        "l7.x1": [
+          "-8.88888888888889 MPa",
+          "0 Pa",
+          "0 Pa"
+        ]
+      }
+    }
+  },
+  "mesh": {
+    "element_size": "0.0625 mm"
+  },
+  "results": {
+    "save_fields": true,
+    "plots": false
+  }
+}

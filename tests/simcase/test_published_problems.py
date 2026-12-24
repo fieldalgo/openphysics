@@ -12,7 +12,7 @@ import pytest
 
 EXAMPLES = Path(__file__).resolve().parents[2] / "examples" / "simcase"
 NAMES = sorted(path.stem.removeprefix("published_") for path in EXAMPLES.glob("published_*.json"))
-SLOW = {"duct_startup", "pollu", "square_cylinder_shedding"}
+SLOW = {"duct_startup", "pollu", "square_cylinder_shedding", "taylor_cylinder"}
 
 
 @pytest.fixture

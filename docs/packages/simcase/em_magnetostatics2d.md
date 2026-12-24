@@ -117,3 +117,5 @@ Registered before the implementation; `tests/simcase/test_em_magnetostatics2d.py
 | M5: `save` writes `summary.json`, `model.json`, `log.txt`, `fields.npz`, and refuses a second save into the same directory | met |
 
 Not verified: Studio, VTU export, installed wheels, macOS and Windows.
+
+[Published problems as documents](published_problems.md) compares this page's documents with published values.

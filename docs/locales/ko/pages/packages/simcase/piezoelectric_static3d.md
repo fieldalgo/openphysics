@@ -78,3 +78,5 @@
   [`piezoelectric.harmonic3d`](piezoelectric_harmonic3d.md)입니다.
 - 결합 계를 분해하므로 메시는 변위 미지수 100,000개까지입니다(`E-MESH-COUNT`).
 - 전극은 경계 하나입니다. 물체 안(층 사이)의 전극은 쓸 수 없습니다.
+
+[공개된 문제를 문서로 풀기](published_problems.md)에서 이 쪽의 문서를 공개된 값과 비교합니다.
