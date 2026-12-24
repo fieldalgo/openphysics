@@ -197,7 +197,8 @@ The new tests run in 57 s by default (one thread); three that repeat a mesh are 
   grows with the distance from the axis. The example's sphere in such a field loses 2.4e-5 W on the 40 mm mesh and
   1.3e-5 W on the 28.3 mm one, 22 % and 11 % of its 1.13e-4 W in a transverse field of the same strength, falling about
   as h². The false loss grows as the square of the axial field, and the torque about the axis with it. A run computes it
-  from the mesh, and where it is more than 5 % of the rest of the body's loss carries `W-MOVING-AXIAL-FIELD` at
+  from the mesh and the axial field that it solved in the body (up to three times the applied one in a sphere of high
+  permeability), and where it is more than 5 % of the rest of the body's loss carries `W-MOVING-AXIAL-FIELD` at
   `physics.<n>.motion.<entry>`. Leave the axial part out of `applied_flux_density`: it changes neither the loss nor the
   torque about the axis. Only a uniform applied field is judged; the axial part of a coil's field is not.
 - **Forces, torques and losses are those of the meshed bodies.** A model of half a body cut on a symmetry plane
