@@ -139,6 +139,31 @@ def test_the_centroid_layout_exports_real_and_imaginary_parts(tmp_path):
     assert np.array_equal(mesh.cell_data["E_re_a"][0], field[0].real)
     assert np.array_equal(mesh.cell_data["E_im_b"][0], field[1].imag)
     assert export.SUPPORTED_LAYOUTS[17] == "em-driven3d-centroid-v1"                      # later layouts go after it
+    assert "tetrahedron_regions" not in mesh.cell_data and "region_names" not in meta["conventions"]   # an earlier file
+
+
+def test_a_saved_run_exports_the_region_of_each_tetrahedron(tmp_path):
+    import json
+    from pathlib import Path
+    import numpy as np
+    meshio = pytest.importorskip("meshio")
+    from simcase import export, run
+    example = Path(__file__).resolve().parents[2] / "examples" / "simcase" / "em_driven3d_dielectric_slab.json"
+    result = run(Document.load(example), verbose=False)
+    out = result.save(tmp_path / "out")
+    with np.load(out / "fields.npz", allow_pickle=False) as saved:
+        regions, names = saved["tetrahedron_regions"], [str(n) for n in saved["region_names"]]
+    assert names == list(result.mesh.region_names) == json.loads((out / "summary.json").read_text(encoding="utf-8"))["region_names"]
+    vtu = export.export_fields(out / "fields.npz", tmp_path / "e.vtu")
+    meta = export.read_field_data(vtu)
+    assert meta["conventions"]["region_names"] == names and "tetrahedron_regions" not in meta["units"]
+    cells = meshio.read(vtu)
+    assert np.array_equal(cells.cell_data["tetrahedron_regions"][0], regions)
+    slab = next(i for i, name in enumerate(names) if name in result.solver_arguments["relative_permittivity"]
+                and result.solver_arguments["relative_permittivity"][name] != 1.0)
+    z = result.mesh.nodes[result.mesh.tets][regions == slab].mean(axis=1)[:, 2]
+    other = result.mesh.nodes[result.mesh.tets][regions != slab].mean(axis=1)[:, 2]
+    assert len(z) and not np.any((other > z.min()) & (other < z.max()))
 
 
 def test_a_square_port_is_refused_after_meshing_as_a_coded_kind_refusal():

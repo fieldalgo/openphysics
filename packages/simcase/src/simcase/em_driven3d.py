@@ -666,7 +666,9 @@ class DrivenRunResult:
         out = {"node_coordinates": np.asarray(self.mesh.nodes, dtype=float),
                "tetrahedra": np.asarray(self.mesh.tets, dtype=np.int64),
                "scattering_parameter": self.scattering_parameter, "ports": np.array(self.ports, dtype=str),
-               "frequency": np.float64(self.frequency), "element_order": np.int64(self.element_order)}
+               "frequency": np.float64(self.frequency), "element_order": np.int64(self.element_order),
+               "tetrahedron_regions": np.asarray(self.mesh.regions, dtype=np.int64),
+               "region_names": np.array(list(self.mesh.region_names), dtype=str)}
         if self.fields:
             out["field_layout"] = np.array(FIELD_LAYOUT)
             out["electric_field"] = np.stack([np.asarray(f.electric_field) for f in self.fields])
@@ -686,7 +688,7 @@ class DrivenRunResult:
                "frequency": results_common.value_object(self.frequency, "frequency"),
                "element_order": self.element_order, "ports": self.ports,
                "absorbing": _names(p, "absorbing"), "other_faces": "pec",
-               "mesh_route": self.route,
+               "mesh_route": self.route, "region_names": list(self.mesh.region_names),
                "mesh": {"nodes": int(len(self.mesh.nodes)), "tetrahedra": int(len(self.mesh.tets))},
                "scattering_parameter": [[{"re": float(z.real), "im": float(z.imag)} for z in row] for row in s],
                "scattering_parameter_layout": "S[q][d]: port q of ports, driven at port d of ports",

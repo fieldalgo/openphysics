@@ -238,7 +238,8 @@ S[q, d] = S[d, q]이고, 손실이 없으면 각 열의 합은 1입니다. 산�
 진공, 단일 모드 대역 안)는 풀이 때 종류의 `E-CONTRACT`로 나옵니다.
 
 `save`는 `summary.json`(결과 형식 `simcase-em-driven3d-result/1`, `{re, im}` 쌍의 S 행렬, 시간 규약, 포트,
-메시 개수, 저장한 배열마다의 단위인 `field_units`), `log.txt`, `model.json`, `fields.npz`(절점 좌표, 사면체, S 행렬, 포트, 주파수, 요소 차수, 저장했다면
+메시 개수, 저장한 배열마다의 단위인 `field_units`), `log.txt`, `model.json`, `fields.npz`(절점 좌표, 사면체, 사면체마다의 영역 번호 `tetrahedron_regions`와
+그 번호가 가리키는 이름 `region_names`, S 행렬, 포트, 주파수, 요소 차수, 저장했다면
 구동 포트별로 쌓은 장)와 산란 배치를 씁니다.
 
 **산란 배치 `em-driven3d-s-v1`:** `scattering.json`에는 포트, 주파수(Hz), 요소 차수, 시간 규약과 주파수마다
@@ -249,8 +250,8 @@ S[q, d] = S[d, q]이고, 손실이 없으면 각 열의 합은 1입니다. 산�
 "=", "@", 탭, 캐리지 리턴으로 시작하는 이름은 거부합니다(`E-NAME-FORMULA`). 스프레드시트가 그런 칸을 수식으로 읽기 때문입니다. CSV에는 모든 이름을 적힌 그대로 씁니다. 이름은 "+"나 "-"로 시작할 수 있으며(`+x`, `-x face`), 스프레드시트가 이것도 수식으로 읽을 수 있습니다: 이름 열은 텍스트로 가져오세요.
 
 **장 배치 `em-driven3d-centroid-v1`:** 장을 저장했다면 `simcase.export.export_fields`가 사면체의 VTU를
-쓰고, 구동 포트마다 셀 데이터 `E_re_<port>`와 `E_im_<port>`(무게중심의 V/m, exp(−iωt))를 둡니다. FieldData
-블록에는 단위와 규약(시간 규약, 요소 차수, 포트 순서)이 들어갑니다.
+쓰고, 구동 포트마다 셀 데이터 `E_re_<port>`와 `E_im_<port>`(무게중심의 V/m, exp(−iωt)), 그리고 `tetrahedron_regions`를 둡니다. FieldData
+블록에는 단위와 규약(시간 규약, 요소 차수, 포트 순서, 영역 이름)이 들어갑니다. 영역을 저장하기 전의 파일은 영역 없이 내보냅니다.
 
 ## 한계
 

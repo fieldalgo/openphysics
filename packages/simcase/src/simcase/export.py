@@ -56,8 +56,9 @@ Supported layouts:
   are not per cell and stay in ``fields.npz`` and ``summary.json``
 - driven 3D guide, format 0.3 (``em-driven3d-centroid-v1``, ``em.driven3d`` with saved fields):
   tetrahedra on the saved ``node_coordinates`` (m) with cell data ``E_re_<port>`` and
-  ``E_im_<port>`` per driven port (V/m at centroids, exp(-i omega t)); the FieldData block holds
-  ``units`` and ``conventions`` (time convention, element order, port order)
+  ``E_im_<port>`` per driven port (V/m at centroids, exp(-i omega t)) and the static integer
+  ``tetrahedron_regions``; the FieldData block holds ``units`` and ``conventions`` (time convention,
+  element order, port order, region names)
 - 3D electromagnetics and acoustics, format 0.3 (``simcase.export3d``: ``acoustics.pressure3d`` and ``modes3d``, ``em.electrostatics3d``,
   ``electroquasistatic3d``, ``transient_electroquasistatic3d``, ``magnetostatics3d``, ``eddy_current3d``, ``transient_eddy3d``,
   ``moving_conductor3d`` and ``induction_heating3d``): every saved array at the nodes or the tetrahedra under its saved name, with the
@@ -303,7 +304,7 @@ def _heat_03(data, layout, time_index):
 
 
 #: exported arrays without a unit: the static region ids of a region layout
-_STRUCTURAL = ("triangle_regions",)
+_STRUCTURAL = ("triangle_regions", "tetrahedron_regions")
 
 
 def _unit_metadata(names, complex_names=()):
@@ -437,7 +438,9 @@ def _cavity_complex(data):
 
 def _driven(data):
     """em-driven3d-centroid-v1: tetrahedra on the saved nodes with, per driven port p in the saved port order,
-    cell data ``E_re_<p>`` and ``E_im_<p>`` (the complex centroid field of unit TE10 incidence at p, V/m)."""
+    cell data ``E_re_<p>`` and ``E_im_<p>`` (the complex centroid field of unit TE10 incidence at p, V/m), and
+    ``tetrahedron_regions``, each an index into the saved ``region_names``. Files from before the regions were saved
+    have none."""
     points = _points(data["node_coordinates"])
     tetrahedra = np.asarray(data["tetrahedra"], dtype=np.int64)
     ports = [str(p) for p in data["ports"]]
@@ -449,15 +452,23 @@ def _driven(data):
         real, imag = _real_imag(field)
         cell_data[f"E_re_{port}"] = [real]
         cell_data[f"E_im_{port}"] = [imag]
+    if "tetrahedron_regions" in data:
+        regions = np.asarray(data["tetrahedron_regions"])
+        if regions.shape != (len(tetrahedra),) or regions.dtype.kind not in "iu" or np.any(regions < 0) \
+                or np.any(regions >= len(data["region_names"])):
+            raise ValueError("tetrahedron_regions must contain one index into region_names per tetrahedron")
+        cell_data["tetrahedron_regions"] = [regions]
     return points, [("tetra", tetrahedra)], {}, cell_data
 
 
 def _driven_metadata(data, names):
     from .results_common import TIME_CONVENTION
-    units = {name: "V/m" for name in names}
+    units = {name: "V/m" for name in names if name not in _STRUCTURAL}
     conventions = {"time_convention": TIME_CONVENTION, "element_order": int(data["element_order"]),
                    "ports": [str(p) for p in data["ports"]], "electric_field_location": "tetrahedron_centroid",
                    "driven": "E_re_<p>, E_im_<p>: the field for unit TE10 incidence at port p, other ports matched"}
+    if "tetrahedron_regions" in data:
+        conventions["region_names"] = [str(name) for name in data["region_names"]]
     return units, conventions
 
 
