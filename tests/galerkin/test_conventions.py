@@ -236,11 +236,13 @@ def test_the_allowlist_is_closed_and_complete():
     # galerkin._small_signal), listed when that module met this check.
     # One-third octave bands add one right singular vector (simcase._acoustic_bands._null_vector), listed when that
     # module met this check.
-    assert sites == {"galerkin": 51, "simcase": 21, "refsol": 2}, sites
-    assert len(entries) == 67
+    # The sweeping solve of 3D Maxwell with a matched layer adds the two conjugations of A^-H v = conj(A^-1 conj(v)) in
+    # its inverse iteration (galerkin._maxwell3d_sweeping), listed when that module met this check.
+    assert sites == {"galerkin": 53, "simcase": 21, "refsol": 2}, sites
+    assert len(entries) == 69
     boundary = simcase_boundary()
     listed = {(s.package, s.file, s.lineno) for s in package_sites() if not allowed_place(s, boundary)}
-    assert Counter(package for package, _, _ in listed) == {"galerkin": 49, "simcase": 18, "refsol": 2}
+    assert Counter(package for package, _, _ in listed) == {"galerkin": 51, "simcase": 18, "refsol": 2}
     conventions = [s for s in package_sites() if s.file == CONVENTIONS]
     # galerkin._conventions (L3 commit 10) and refsol._conventions (L3 commit 11c), each converting in exactly
     # to_kernel and to_public
