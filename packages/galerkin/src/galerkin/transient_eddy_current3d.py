@@ -111,7 +111,7 @@ class TransientEddyCurrent3DResult:
     time (S+1,) s; vector_potential (S+1, E) edge dofs of A in Wb; magnetic_flux_density (S+1, T, 3) T per
     tetrahedron; electric_field (S+1, E) edge dofs of E in V; conductor_voltage, conductor_current (S+1, n) V and A
     of the solid conductors; coil_current, coil_voltage (S+1, m) A and V of the stranded coils; joule_power (S+1,) W,
-    int sigma |E|^2 plus sum R_c I_c^2; magnetic_energy (S+1,) J, 1/2 a^T K a; source_work (S+1,) J, the work of
+    int sigma |E|^2 plus sum R_c I_c^2; magnetic_energy (S+1,) J, 1/2 int nu |B|^2; source_work (S+1,) J, the work of
     the conductor and coil sources from rest (see the module docstring). potentials (N, n) the unit DC
     potentials, coil_load (E, m) the coil loads b_c, conductance (E, E) the sigma edge mass and stiffness K (for
     post-processing). Arrays are read-only.
@@ -774,14 +774,14 @@ def _solve(mesh, *, time, electrical_conductivity, relative_permeability, flux_w
     work = _source_work(schedule, np.hstack([V, Vc]), np.hstack([I, Ic]))
     e = -dadt - V @ d.T
     power = np.einsum("se,se->s", e, (M @ e.T).T) + (Ic ** 2) @ res
-    energy = 0.5 * np.einsum("se,se->s", a, (K @ a.T).T)
     g, vol = tet_gradients(mesh)
     curl = _curls(g, space.signs)
     B = np.einsum("ste,ted->std", a[:, space.tet_edges], curl)
     _conductor_gradients.warn_rounding(a, np.max(np.abs(a), axis=0)[space.tet_edges], curl, B, 4)
+    energy = 0.5 * np.einsum("std,std,t->s", B, B, nu * vol)      # a^T K a would cancel where a is mostly a gradient
     extra = {}
     if material is not None:
-        # W = 1/2 a.K0 a + sum_iron V (w(|B|) - nu0 |B|^2/2): int H dB on iron, 1/2 nu |B|^2 elsewhere
+        # W = 1/2 int nu |B|^2 with nu0 on iron + sum_iron V (w(|B|) - nu0 |B|^2/2): int H dB on iron, 1/2 nu |B|^2 elsewhere
         lin = np.ones(mesh.num_tets, dtype=bool)
         lin[material.tets] = False
         nu_lin = nu[lin]

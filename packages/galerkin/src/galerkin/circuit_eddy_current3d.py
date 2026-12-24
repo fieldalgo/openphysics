@@ -71,7 +71,7 @@ class CircuitEddyCurrent3DResult:
     magnetic_flux_density (S+1, T, 3) T per tetrahedron. Per element of the circuit, dicts of (S+1,): current A,
     electric_potential V, electric_power W absorbed; node_electric_potential {node: V}; flux_linkage {coil: Wb};
     stored_energy {inductor or capacitor: J}. joule_power (S+1,) W, int sigma |E|^2 of every conducting body, with or
-    without a branch; magnetic_energy (S+1,) J, 1/2 a^T K a; numerical_dissipation (S+1,) J per step, conducting,
+    without a branch; magnetic_energy (S+1,) J, 1/2 int nu |B|^2; numerical_dissipation (S+1,) J per step, conducting,
     state_change_count and backward_euler_step as in galerkin.circuit_eddy_current. factorization_count: sparse LU
     factorizations made; iteration_count: the most conjugate-gradient iterations of one solve (0: none).
     mesh, space, gauge: for post-processing. Arrays are read-only.
@@ -349,11 +349,11 @@ def solve_circuit_eddy_current_3d(mesh: Mesh3D, *, time, circuit, coils=None, co
     for name, d in gradients.items():
         e -= np.outer(volts[name], d)
     joule = np.einsum("se,se->s", e, (mass @ e.T).T)
-    energy = 0.5*np.einsum("se,se->s", a, (stiffness @ a.T).T)
-    g, _ = tet_gradients(mesh)
+    g, volume = tet_gradients(mesh)
     curl = curls(g, space.signs)
     density = np.einsum("ste,ted->std", a[:, space.tet_edges], curl)
     _conductor_gradients.warn_rounding(a, system.model.summed[space.tet_edges], curl, density, 3)
+    energy = 0.5*np.einsum("std,std,t->s", density, density, nu*volume)   # a^T K a would cancel where a is mostly a gradient
     return CircuitEddyCurrent3DResult(
         mesh=mesh, space=space, gauge=gauge, time=readonly_copy(t), vector_potential=readonly_copy(a),
         electric_field=readonly_copy(e), magnetic_flux_density=readonly_copy(density), joule_power=readonly_copy(joule),
