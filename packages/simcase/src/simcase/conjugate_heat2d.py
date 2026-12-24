@@ -772,7 +772,7 @@ class ConjugateRunResult:
                       "mean": float(np.sum(area[mask] * cell_mean[mask]) / area[mask].sum())}
         return out
 
-    def heat_by_tag(self) -> dict:
+    def heat_by_tag(self, reaction=None) -> dict:
         """Per heat boundary name: the heat entering the body through it (W/m of depth)."""
         from .conjugate_common import held_only
         prep = self.prepared
@@ -794,7 +794,7 @@ class ConjugateRunResult:
                 dofs = [a, b] + ([edge_dof[(min(a, b), max(a, b))]] if order == 2 else [])
                 total += float(h * np.linalg.norm(nodes[b] - nodes[a]) * (_EDGE_WEIGHTS @ (ambient - shape @ T[dofs])))
             out[tag] = total
-        reaction = np.asarray(self.heat.reaction_heat_rate_per_depth, dtype=float)
+        reaction = np.asarray(self.heat.reaction_heat_rate_per_depth if reaction is None else reaction, dtype=float)
         rows, sizes = {}, {}
         for tag in hk["prescribed_temperature"]:
             rows[tag] = np.array([[a, b] + ([edge_dof[(min(a, b), max(a, b))]] if order == 2 else [])
@@ -835,24 +835,29 @@ class ConjugateRunResult:
         largest = self.largest_heat_rate()
         return {t: flows[t]["entering_deviation"] / largest for t in self.freed_inlets() if t in flows}
 
-    def heat_into_held_solids(self, tags) -> dict:
-        """``conjugate_common.heat_into_held_solids`` of this result."""
-        from .conjugate_common import heat_into_held_solids
-        return heat_into_held_solids(self.mesh, self._rate("reaction_heat_rate_per_depth"), tags, self.heat.element_order,
-                                     self.prepared.fluid_regions, self.dimension)
+    def inlet_heat(self, tags) -> dict:
+        """``{tag: {"solid": heat, "fluid": heat}}``: what the prescribed temperature of each tag puts into the solid that it
+        also holds (the residual of the solids' own elements), and the rest, into the fluid."""
+        from .conjugate_common import heat_into_solids, sides_held
+        prep, h = self.prepared, self.heat
+        by_name, names = self.heat_by_tag(), {t: b for b, t in getattr(prep, "tag_of", {}).items()}
+        holding, into = [t for t in tags if all(sides_held(self.mesh, t, prep.fluid_regions, self.dimension))], {}
+        if holding:
+            into = self.heat_by_tag(heat_into_solids(self.mesh, h.temperature, h.element_order, prep.heat_kwargs,
+                                                     prep.fluid_regions, self.dimension))
+        solid = {t: into[names.get(t, t)] if t in holding else 0.0 for t in tags}
+        return {t: {"solid": solid[t], "fluid": by_name[names.get(t, t)] - solid[t]} for t in tags}
 
     def inlet_conduction(self, flows) -> dict:
-        """``{tag: (heat put in by conduction, share, whether into a solid)}``: the boundaries where fluid enters whose
+        """``{tag: {"solid": (heat put in, share), "fluid": (heat put in, share)}}``: the boundaries where fluid enters whose
         prescribed temperature conducts more than ``HELD_SOLID_SHARE`` of the run's largest heat rate through a solid it
-        also holds, or ``INLET_FLUID_SHARE`` through the fluid alone."""
-        prep = self.prepared
-        tags = [t for t in prep.heat_kwargs["prescribed_temperature"] if t in flows and flows[t]["flow"] < -self.floor(flows)]
-        solids = self.heat_into_held_solids(tags)
-        by_name, names = self.heat_by_tag(), {t: b for b, t in getattr(prep, "tag_of", {}).items()}
-        largest = max(self.largest_heat_rate(), 0.0, *map(abs, solids.values()))
-        rates = {t: (solids.get(t, by_name[names.get(t, t)]), t in solids) for t in tags}
-        return {t: (rate, abs(rate) / largest, solid) for t, (rate, solid) in rates.items()
-                if abs(rate) >= (HELD_SOLID_SHARE if solid else INLET_FLUID_SHARE) * largest}
+        also holds, or ``INLET_FLUID_SHARE`` through the fluid. Each part is there when it passes its own limit."""
+        parts = self.inlet_heat([t for t in self.prepared.heat_kwargs["prescribed_temperature"]
+                                 if t in flows and flows[t]["flow"] < -self.floor(flows)])
+        largest = max(self.largest_heat_rate(), *(abs(v) for p in parts.values() for v in p.values()), 0.0)
+        limits = {"solid": HELD_SOLID_SHARE, "fluid": INLET_FLUID_SHARE}
+        out = {t: {k: (v, abs(v) / largest) for k, v in p.items() if abs(v) >= limits[k] * largest} for t, p in parts.items()}
+        return {t: p for t, p in out.items() if p}
 
     def inlet_notes(self, flows, path) -> list:
         """``W-INLET-TEMPERATURE`` and ``W-INLET-CONDUCTION`` of the entry at ``path``."""
@@ -866,15 +871,22 @@ class ConjugateRunResult:
                                         "of the run's largest heat rate. The share falls with the elements there; use a "
                                         "smaller element_size at the inlet and compare the temperatures, or start the "
                                         "duct before the solid"))
-        for tag, (rate, share, solid) in self.inlet_conduction(flows).items():
-            heat = f"{abs(rate):.3g} {self.heat_rate_unit}, {100 * share:.2g} % of the largest heat rate"
-            notes.append(Diagnostic("W-INLET-CONDUCTION", f"{path}.prescribed_temperature.{tag}", (
-                f"fluid enters through {tag!r}, whose prescribed_temperature also holds the solid that ends there: it "
-                f"{'takes' if rate < 0 else 'gives'} {heat}, {'out of' if rate < 0 else 'into'} the solid. If only the "
-                "entering fluid has this temperature, name the fluid's part of the boundary") if solid else (
-                f"the prescribed_temperature of the inlet {tag!r} {'takes' if rate < 0 else 'gives'} {heat}, by "
-                "conduction through the entering fluid: the heated part is too close to the inlet. Start the duct "
-                "before the solid, so that the fluid enters where nothing is heated")))
+        def told(rate, share):
+            return ("takes", "out of") if rate < 0 else ("gives", "into"), (
+                f"{abs(rate):.3g} {self.heat_rate_unit}, {100 * share:.2g} % of the largest heat rate")
+        for tag, parts in self.inlet_conduction(flows).items():
+            text = ""
+            if "solid" in parts:
+                (verb, way), heat = told(*parts["solid"])
+                text = (f"fluid enters through {tag!r}, whose prescribed_temperature also holds the solid that ends there: it "
+                        f"{verb} {heat}, {way} the solid. If only the entering fluid has this temperature, name the fluid's part "
+                        "of the boundary")
+            if "fluid" in parts:
+                (verb, _way), heat = told(*parts["fluid"])
+                text += (f". It also {verb} " if text else f"the prescribed_temperature of the inlet {tag!r} {verb} ") + (
+                    f"{heat}, by conduction through the entering fluid: the heated part is too close to the inlet. Start the duct "
+                    "before the solid, so that the fluid enters where nothing is heated")
+            notes.append(Diagnostic("W-INLET-CONDUCTION", f"{path}.prescribed_temperature.{tag}", text))
         return notes
 
     def _rate(self, name):

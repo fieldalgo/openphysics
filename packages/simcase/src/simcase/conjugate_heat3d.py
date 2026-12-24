@@ -646,7 +646,7 @@ class Conjugate3DRunResult(c2.ConjugateRunResult):
                       "mean": float(np.sum(volume[mask] * cell_mean[mask]) / volume[mask].sum())}
         return out
 
-    def heat_by_tag(self) -> dict:
+    def heat_by_tag(self, reaction=None) -> dict:
         """Per heat boundary name: the heat entering the body through it (W)."""
         from galerkin import QuadraticMesh3D
         from .conjugate_common import held_only
@@ -671,7 +671,7 @@ class Conjugate3DRunResult(c2.ConjugateRunResult):
             area = 0.5 * np.linalg.norm(np.cross(nodes[f[:, 1]] - nodes[f[:, 0]], nodes[f[:, 2]] - nodes[f[:, 0]]), axis=1)
             Tq = _face_values(T[:n], T[n:], f, mid, order)
             out[names.get(tag, tag)] = float(h * np.einsum("f,q,fq->", area, _FACE_WEIGHTS, ambient - Tq))
-        reaction = np.asarray(self.heat.reaction_heat_rate, dtype=float)
+        reaction = np.asarray(self.heat.reaction_heat_rate if reaction is None else reaction, dtype=float)
         quad = QuadraticMesh3D(self.mesh) if order == 2 else None
         faces, sizes = {}, {}
         for tag in hk["prescribed_temperature"]:

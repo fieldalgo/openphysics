@@ -749,11 +749,13 @@ class _Instant(steady.BuoyantRunResult):
     def largest_heat_rate(self):
         return max(abs(self.generated), *map(abs, self.heat_by_tag().values()), np.finfo(float).tiny)
 
-    def heat_into_held_solids(self, tags):
-        """The engine gives the heat of a whole boundary at an instant, so the fluid's small part is in it."""
+    def inlet_heat(self, tags):
+        """The engine gives the heat of a whole boundary at an instant: that of a boundary on a solid too is counted as the
+        solid's, the fluid's part in it."""
         from .conjugate_common import sides_held
         heat = self.heat_by_tag()
-        return {t: heat[t] for t in tags if all(sides_held(self.mesh, t, self.prepared.fluid_regions, 2))}
+        held = {t: all(sides_held(self.mesh, t, self.prepared.fluid_regions, 2)) for t in tags}
+        return {t: {"solid": heat[t] if held[t] else 0.0, "fluid": 0.0 if held[t] else heat[t]} for t in tags}
 
 
 @dataclass
