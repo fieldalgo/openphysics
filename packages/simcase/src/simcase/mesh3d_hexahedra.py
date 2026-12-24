@@ -156,7 +156,8 @@ class Blocks:
         else:
             from . import geometry_engine3d as engine
             self.complex = cx = engine._evaluate(self.comp, through_meshloom=False)
-            xs, ys = engine._grid_lines(cx)
+            # the domain cuts a box that reaches outside it (I-SHAPE-CLIPPED), in x and y as in z
+            xs, ys = ([v for v in lines if d[a + "min"] <= v <= d[a + "max"]] for a, lines in zip("xy", engine._grid_lines(cx)))
             self.edges = [list(xs), list(ys), list(cx.levels)]
             present = {c.region for c in cx.cells if not c.void}
             self.names = [r for r in cx.region_names() if r in present]

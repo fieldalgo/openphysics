@@ -22,8 +22,8 @@ highest temperature by region: regulator 356.314 K (83.16 degC), copper_plane 35
 
 ## Put your own board in
 
-- **Shape.** Each part is a `box` with its corners in millimetres. The boxes must touch: a part starts at the height where the board ends.
-- **Power.** `heat_source_density` is the power over the volume of the part: 2 W / (15 × 15 × 1 mm³) = 8.889e6 W/m³.
+- **Shape.** Each part is a `box` with its corners in millimetres. Make `domain` as large as the board and its tallest part: it cuts what reaches outside. The boxes must touch: a part starts at the height where the board ends, 1.635 mm here. A part that starts lower takes the place of the copper there and gets hotter.
+- **Power.** `heat_source_density` is the power over the volume of the part: 2 W / (15 × 15 × 1 mm³) = 8.889e6 W/m³. Work it out again when a part changes its size. The run prints the watts: `heat made in the body: processor 2 W, regulator 1 W; together 3 W`.
 - **Air.** `z0` is the underside, `z1` the top of the tallest parts and `void` the rest of the board's top and the sides of the parts. If two parts differ in height, the top of the lower one is in `void`. The four edges of the board are `x0`, `x1`, `y0` and `y1`; the example leaves them insulated. With air on them too the regulator is at 81.4 °C.
 - **Copper.** Do not leave it out. The same board with no copper at all comes out at about 300 °C, because plain FR-4 (0.3 W/(m K)) does not spread the heat. For a plane with gaps, scale the conductivity by the share that is covered.
 - **Element size.** 8, 4, 3 and 2 mm give 83.0, 83.2, 83.2 and 83.3 °C. Finer is not needed, and with a layer as thin as this copper the run is refused below about 2 mm: the stress that follows no longer solves.
@@ -46,5 +46,5 @@ is not that of a real board: it lies on a table that never lets go, and solder j
 
 Studio does not run this document yet and says so: run it with `simcase run`.
 
-With `meshloom` the same boxes run as [`thermal.steady3d`](thermal_steady3d.md). In Python,
-[`meshine.extrude`](../meshine/overview.md) and `galerkin.thermal3d.solve_steady_heat_3d` give 83.0 °C for this board without it.
+[`thermal.steady3d`](thermal_steady3d.md) refuses this board with `meshloom` too: tetrahedra would have to be as small as the 0.035 mm of copper, about 50 million of them. In Python,
+[`meshine.extrude`](../meshine/overview.md) and `galerkin.thermal3d.solve_steady_heat_3d` give 83.0 °C for this board.

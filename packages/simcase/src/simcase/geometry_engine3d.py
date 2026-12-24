@@ -157,6 +157,16 @@ def grid_hint(comp, document=None) -> str:
     return ""
 
 
+def _fewer_cells(comp, document) -> str:
+    """What the refusal of too many tetrahedra adds for a body of boxes: cells of a grid may be flat in a thin layer."""
+    if ((getattr(document, "data", document) or {}).get("mesh") or {}).get("controls"):
+        return ""                                               # the grid takes no mesh.controls, whose fine cells may be the reason
+    hint = grid_hint(comp, document)
+    return "" if not hint else ". Thin layers need far fewer cells" + (
+        hint.replace(". A body of boxes needs no meshloom", "") if hint.startswith(". A body")
+        else hint.replace(". The temperatures of a body of boxes need no meshloom as", " for the same temperatures as"))
+
+
 #: the physics types whose runs mesh a plain box themselves
 OWN_MESH_TYPES = frozenset({"mechanics.crack3d"})
 
@@ -2223,7 +2233,7 @@ def _prepare(document, component=None, *, through_meshloom: bool = False):
         error = GeometryError(f"component {comp.name!r}: {about} {ho.estimate:.0f} tetrahedra from the element sizes "
                               f"(T = 6.3 sum(V/s^3), s the element size, smaller in thin layers and gaps{stopped}); "
                               f"the limit is {opts['element_count_limit']} "
-                              "(mesh.element_count_limit)", path="mesh.element_count_limit", code="E-MESH-ESTIMATE")
+                              "(mesh.element_count_limit)" + _fewer_cells(comp, document), path="mesh.element_count_limit", code="E-MESH-ESTIMATE")
         # for callers that show their own words: the number of the message, and whether it is a lower bound
         error.tetrahedra, error.lower_bound = int(f"{ho.estimate:.0f}"), ho.estimate_is_lower_bound
         raise error
