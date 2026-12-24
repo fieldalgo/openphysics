@@ -287,8 +287,10 @@ class SurfacePair3D:
     Declared as contact={("tag_a", "tag_b"): SurfacePair3D(...)}. friction_coefficient is Coulomb's mu (0, the
     default, is frictionless). Two-pass penalty node-to-face contact at half weight per pass: the nodes of each tag
     against the triangles of the other, the springs kappa omega_0^2 (m/A)_min A_s / 2 (A_s the node's tributary
-    area, (m/A)_min the smallest lumped mass per tributary area of both tags). Self-contact (a tag with itself, or
-    two tags of one connected body) and tags that share a node are refused.
+    area, (m/A)_min the smallest lumped mass per tributary area of both tags). A tag paired with itself, or two tags
+    of one connected body (tags that share a node are), is self-contact on that tag (or their union): each
+    node against the triangles of the tag it looks toward, at half weight, paired only where it is inside the body
+    (galerkin._pair_contact).
     """
     _: KW_ONLY
     friction_coefficient: float = 0.0
@@ -468,7 +470,8 @@ def _patch_peaks(peaks, touch, faces_on, pairs, pstate, t):
             counts = [int(np.count_nonzero(formed[sl])) for sl in sides]
             nonzero = [c for c in counts if c > 0]
             n_pick = min(nonzero) if nonzero else 0
-            force = float(sum(np.sum(pairs.k[sl]*depth[sl]) for sl in sides))
+            springs = pstate["k"] if "k" in pstate else pairs.k
+            force = float(sum(np.sum(springs[sl]*depth[sl]) for sl in sides))
             # curved if either side's formed nodes are, or if the faces do not press face to face (an edge or a
             # corner on a face): the slave nodes' reference normals against their master faces' reference normals
             curved = any(_patch(depth[sl], pairs.slot_normal[sl], pairs.slot_span[sl])[1] for sl in sides)
@@ -496,7 +499,9 @@ def _warn_crossings(times, counts, pairs):
                 first, most = by_pair.get(key, (t, 0))
                 by_pair[key] = (first, max(most, k))
     for (a, b), (first, most) in by_pair.items():
-        warnings.warn(f"edges of the pair ({a!r}, {b!r}) pass through the other body's faces with no node in contact, "
+        what = (f"edges of the self-contact tag {a!r} pass through its body's faces" if a == b else
+                f"edges of the pair ({a!r}, {b!r}) pass through the other body's faces")
+        warnings.warn(f"{what} with no node in contact, "
                       f"first at the output t = {first:.9g} s, up to {most} edge(s) at an output: the bodies pass "
                       "through each other between their nodes (node-to-face contact does not see edge-to-edge "
                       "crossings); refine the faces so that nodes fall inside the overlap", EdgeCrossingWarning,
@@ -521,7 +526,8 @@ def _warn_coarse_patches(peaks, touch, pairs):
                           ContactResolutionWarning, stacklevel=4)
         else:
             a, b = pairs.passes[2*key[1]]
-            warnings.warn(f"the contact patch of the pair ({a!r}, {b!r}) has {n} formed nodes at its largest force "
+            what = f"the self-contact tag {a!r}" if a == b else f"the pair ({a!r}, {b!r})"
+            warnings.warn(f"the contact patch of {what} has {n} formed nodes at its largest force "
                           f"(t = {t:.9g} s): {advice}",
                           PairResolutionWarning, stacklevel=4)
 
@@ -765,14 +771,28 @@ def _least_gap(a, b):
     return min(a, b)
 
 
+def _bodies(mesh):
+    """The connected part of the mesh (an int label) of each node."""
+    from scipy.sparse import coo_matrix
+    from scipy.sparse.csgraph import connected_components
+    tets = np.asarray(mesh.tets)
+    rows = np.repeat(tets, 4, axis=1).ravel()
+    cols = np.tile(tets, (1, 4)).ravel()
+    n = len(mesh.nodes)
+    return connected_components(coo_matrix((np.ones(len(rows)), (rows, cols)), shape=(n, n)), directed=False)[1]
+
+
 def _split_contact(contact, mesh):
-    """The rigid-surface entries (str keys) and the declared pairs ({(tag_a, tag_b): mu}) of contact."""
+    """The rigid-surface entries (str keys), the declared pairs ({(tag_a, tag_b): mu}) and the self-contact tags
+    ({name: (faces, mu)}: a tag paired with itself, or the union of two tags of one connected body, named
+    "tag_a+tag_b") of contact."""
     if contact is None:
-        return None, None
+        return None, None, None
     if not isinstance(contact, Mapping) or not contact:
         raise ValueError("contact must map exterior face tags to RigidPlane3D or RigidSphere3D surfaces (or lists of "
                          "them), or pairs of tags (tag_a, tag_b) to SurfacePair3D")
-    rigid, declared, seen = {}, {}, set()
+    rigid, declared, selfs, seen = {}, {}, {}, set()
+    label = None
     for key, value in contact.items():
         if isinstance(key, tuple):
             if len(key) != 2 or not all(isinstance(k, str) for k in key):
@@ -780,8 +800,6 @@ def _split_contact(contact, mesh):
             if not isinstance(value, SurfacePair3D):
                 raise TypeError(f"contact[{key!r}] must be a SurfacePair3D")
             a, b = key
-            if a == b:
-                raise ValueError(f"contact pair {key!r} pairs a tag with itself: self-contact is not supported")
             for tag in key:
                 if tag not in mesh.tagged_faces or not len(mesh.tagged_faces[tag]):
                     raise ValueError(f"contact requires a nonempty exterior face tag, got {tag!r}")
@@ -789,14 +807,30 @@ def _split_contact(contact, mesh):
             if canonical in seen:
                 raise ValueError(f"contact pair {key!r} is declared twice")
             seen.add(canonical)
-            shared = np.intersect1d(np.asarray(mesh.tagged_faces[a]).ravel(), np.asarray(mesh.tagged_faces[b]).ravel())
-            if shared.size:
-                raise ValueError(f"contact pair {key!r}: the tags share node(s) "
-                                 f"{', '.join(str(int(k)) for k in shared[:10])}; paired tags must be apart")
-            declared[key] = float(value.friction_coefficient)
+            mu = float(value.friction_coefficient)
+            if a == b:
+                selfs[a] = (np.asarray(mesh.tagged_faces[a]), mu)
+                continue
+            if label is None:
+                label = _bodies(mesh)
+            if np.intersect1d(label[np.asarray(mesh.tagged_faces[a]).ravel()],
+                              label[np.asarray(mesh.tagged_faces[b]).ravel()]).size:
+                # two tags of one connected body: self-contact on their union
+                faces = np.unique(np.concatenate([np.asarray(mesh.tagged_faces[t]) for t in canonical]), axis=0)
+                selfs[f"{canonical[0]}+{canonical[1]}"] = (faces, mu)
+                continue
+            declared[key] = mu
         else:
             rigid[key] = value
-    return rigid, declared
+    # a face in two self-contact entries would be pressed twice against itself
+    names = sorted(selfs)
+    for i, p in enumerate(names):
+        for q in names[i + 1:]:
+            fp = {tuple(f) for f in np.sort(selfs[p][0], axis=1)}
+            if any(tuple(f) in fp for f in np.sort(selfs[q][0], axis=1)):
+                raise ValueError(f"the self-contact entries {p!r} and {q!r} share faces: declare each face's "
+                                 "self-contact once")
+    return rigid, declared, selfs
 
 
 def _stress_function(model):
@@ -1461,7 +1495,7 @@ def _solve(mesh, *, youngs_modulus, poisson_ratio, mass_density, time, model=Non
     extra = 0.0
     omega_c = np.nan
     contact_cap = np.inf
-    rigid, declared = _split_contact(contact, mesh)
+    rigid, declared, selfs = _split_contact(contact, mesh)
     omega0_sq = (2.0/estimate)**2
     if rigid:
         body_estimate = estimate
@@ -1505,8 +1539,9 @@ def _solve(mesh, *, youngs_modulus, poisson_ratio, mass_density, time, model=Non
     faces_on = touch is not None and bool(touch.faces)
     if not faces_on:
         face_force0, face_omega_sq = None, 0.0
-    if declared:
-        pairs = _pair_contact.PairContact(mesh, body.mass, declared, float(contact_penalty_factor), omega0_sq)
+    if declared or selfs:
+        pairs = _pair_contact.PairContact(mesh, body.mass, declared, float(contact_penalty_factor), omega0_sq,
+                                          selfs)
         u3 = u.reshape(-1, 3)
         # the initial state is a first detection: searched to the largest edge, a node inside the other body within
         # FIRST_DEPTH of its face's shortest edge forms a pair; deeper ones would be ignored, so they are refused
@@ -1514,6 +1549,9 @@ def _solve(mesh, *, youngs_modulus, poisson_ratio, mass_density, time, model=Non
             pair_state, pair_force0, pair_energy0, _, pair_gap, pair_omega_sq = pairs.step(
                 u3, u3, pairs.initial_state(pairs.initial_reach))
         except _pair_contact.PairTooDeep as exc:
+            if exc.kind == "spring":
+                raise ValueError(f"the initial state pairs self-contact node {exc.node} with a face it has no area "
+                                 "facing") from None
             raise ValueError(f"the initial state has node {exc.node} {exc.depth:.3g} m inside a paired surface: start "
                              "with the paired bodies apart, touching or overlapping by less than "
                              f"{_pair_contact.FIRST_DEPTH:g} of the shortest face edge") from None
@@ -1865,6 +1903,17 @@ def _solve(mesh, *, youngs_modulus, poisson_ratio, mass_density, time, model=Non
                     pstate_new, f_p, e_p, d_pair, g_p, omega_p = pairs.step(u.reshape(-1, 3), u_new.reshape(-1, 3),
                                                                             cs["pstate"], _pair_contact.SKIN_SEARCH)
                 except _pair_contact.PairTooDeep as exc:
+                    if exc.kind == "first":
+                        raise ExplicitDynamicsError(
+                            f"self-contact node {exc.node} was first found {exc.depth:.3g} m inside another part of "
+                            f"its body in the step from t = {t:.9g} s, beyond {_pair_contact.FIRST_DEPTH:g} of the "
+                            f"face's reference length ({exc.edge:.3g} m): it passed in one step; use a smaller "
+                            "time_step or safety_factor", result=failed(t, u, v, energy, estimate)) from None
+                    if exc.kind == "spring":
+                        raise ExplicitDynamicsError(
+                            f"self-contact node {exc.node} pairs in the step from t = {t:.9g} s with a face that none "
+                            "of its own faces looks toward (no area for its spring)",
+                            result=failed(t, u, v, energy, estimate)) from None
                     raise ExplicitDynamicsError(
                         f"contact node {exc.node} went {exc.depth:.3g} m into a paired surface in the step from "
                         f"t = {t:.9g} s, beyond {_pair_contact.STOP_DEPTH:g} of its face's reference length "
