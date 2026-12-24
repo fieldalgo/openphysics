@@ -2884,6 +2884,18 @@
   - **원인:** "0번에서는 아직 전도가 없으므로 모형이 말하는 그대로이고, 이 시각을 넣은 등록이 잘못이었습니다."
   - **다음 조치:** "시험은 첫 걸음부터 확인합니다(post hoc)."
   - **영향:** 2D 준정전 문서(`em.transient_electroquasistatic2d`, `em.electroquasistatic2d`): 확립되지 않음: "0번에서도 한 전위"
+- **항목** ([검증 (2026-12-24)](../packages/simcase/em_electroquasistatic2d.md#검증-2026-12-24)): - 1 % 이내의 경고는 5 % 이하: 579개에서 6.6 %로 **등록·미충족**. 15개 중 9개에서 경고가 가리킨 것은 가장 큰 것의 1 %보다 작으면서 2.5~48 % 틀린 양이고, 이 셈은 그렇게 작은 것을 뺍니다.
+  - **원인:** "15개 중 9개에서 경고가 가리킨 것은 가장 큰 것의 1 %보다 작으면서 2.5~48 % 틀린 양이고, 이 셈은 그렇게 작은 것을 뺍니다."
+  - **다음 조치:** 문서에 없음
+  - **영향:** 2D 준정전 문서(`em.transient_electroquasistatic2d`, `em.electroquasistatic2d`): 확립되지 않음: "1 % 이내의 경고는 5 % 이하"
+- **항목** ([검증 (2026-12-24)](../packages/simcase/em_electroquasistatic2d.md#검증-2026-12-24)): - 적어 준 메시와 걸음이 5 % 이내: **등록·미충족**. 요소 크기 344개 중 3개가 5.2~6.2 %, 걸음 335개 중 2개가 5.3 %와 5.6 %를 남겼습니다. 고친 뒤 경고를 다시 보세요.
+  - **원인:** 문서에 없음
+  - **다음 조치:** "고친 뒤 경고를 다시 보세요."
+  - **영향:** 2D 준정전 문서(`em.transient_electroquasistatic2d`, `em.electroquasistatic2d`): 확립되지 않음: "적어 준 메시와 걸음이 5 % 이내"
+  - **영향:** 2D 준정전 문서(`em.transient_electroquasistatic2d`, `em.electroquasistatic2d`): 확립되지 않음: "어림의 시간은 풀이 이하"
+  - **원인:** 문서에 없음
+  - **다음 조치:** 문서에 없음
+  - **영향:** 3D 준정전 문서: 확립되지 않음: "어림의 시간은 풀이 이하"
 
 ### [em_electroquasistatic3d.md](../packages/simcase/em_electroquasistatic3d.md)
 

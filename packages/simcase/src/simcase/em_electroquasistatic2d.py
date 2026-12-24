@@ -39,6 +39,7 @@ from . import em_axisymmetric as common
 from . import em_harmonic as harmonic
 from . import em_transient_eddy2d as drives
 from . import results_common
+from ._electroquasistatic_errors import SMALL, harmonic_mesh_errors, transient_mesh_errors
 from ._shared_boundaries import refuse_contradictions
 from .em_electrostatics2d import conductor_nodes
 from .registry import PhysicsKind, register
@@ -65,8 +66,15 @@ WAVELENGTH_PART = 1 / 20
 IMPEDANCE_PART = 0.05
 #: the estimated error of the time steps above which W-CHARGE-TIME-STEP is given: 5 % must not pass unseen
 TIME_ERROR = 0.03
+#: the time error that the named division of the steps aims at, and the orders of the two schemes
+TIME_AIM, ORDERS = 0.01, {"sdirk2": 2, "backward_euler": 1}
+#: the estimated error of the mesh above which W-FIELD-RESOLUTION is given: an estimate may be less than half the error
+FIELD_ERROR = 0.02
+#: the error that the named element size aims at, and the order it counts on: the error falls with the second power of the size
+#: at smooth fields, and with 4/3 and 1 at the corner and the edge of a conductor
+FIELD_AIM, FIELD_ORDER = 0.02, 4 / 3
 #: the change in one step, over the largest value, up to which the time error is small without a look at half the steps
-QUIET_CHANGE = {"sdirk2": 0.4, "backward_euler": 0.1}
+QUIET_CHANGE = {"sdirk2": 0.2, "backward_euler": 0.04}
 #: the fewest steps in a period of a sine without W-WAVEFORM-SAMPLING
 STEPS_PER_PERIOD = 20
 CURRENT_NOTE = ("current is the conduction current alone; the charge a conductor delivers contains the displacement "
@@ -522,14 +530,17 @@ def _solve_transient(doc, mesh, region_materials, kwargs, taken, touching, solve
     if result.time_error is not None and result.time_error > TIME_ERROR:
         harmonic.warn(doc, "W-CHARGE-TIME-STEP", "study.time", (
             f"with every step halved a charge or a conduction current differs by so much that its largest error is about "
-            f"{100 * result.time_error:.2g} % of its largest value: the steps are too long for {kwargs['time_integration']!r} "
-            "where the charge changes fast. Take shorter steps there" + (
-                ", or 'sdirk2', which is of second order" if kwargs["time_integration"] == "backward_euler" else "")))
-    result.field_error = _flag_field(doc, result, [(result.electric_field[k], {r: table[r] for r in mesh.region_names})
-                                                   for k, table in (
-                                                       (0, kwargs["relative_permittivity"]), (-1, kwargs["relative_permittivity"]),
-                                                       (-1, kwargs["electrical_conductivity"]))])      # no loss at index 0: see K7
+            f"{_percent(min(result.time_error, 1.0))} of its largest value: the steps are too long for {kwargs['time_integration']!r} "
+            f"where the charge changes fast. Try steps {_step_divisor(result)} times shorter there, and see "
+            "that this warning goes" + (
+                "; or take 'sdirk2', which is of second order" if kwargs["time_integration"] == "backward_euler" else "")))
+    _flag_field(doc, result, transient_mesh_errors)
     return result
+
+
+def _step_divisor(result) -> int:
+    """How many times shorter steps should bring the time error to ``TIME_AIM``, by the scheme's order."""
+    return math.ceil((result.time_error / TIME_AIM) ** (1.0 / ORDERS[result.solver_arguments["time_integration"]]))
 
 
 def _time_error(result, solve):
@@ -543,11 +554,13 @@ def _time_error(result, solve):
         signed = [column for pair in r.interface_charge_by_sign.values() for column in pair]
         return np.concatenate([r.charge, r.current, *[c[:, None] for c in signed]], axis=1)
     mine = judged(result)
-    # charges and currents are judged apart: a column that is rounding against its kind says nothing
     largest, n = np.max(np.abs(mine), axis=0), len(result.conductors)
     current = (np.arange(len(largest)) >= n) & (np.arange(len(largest)) < 2 * n)
-    top = np.where(current, np.max(largest[current], initial=0.0), np.max(largest[~current], initial=0.0))
-    counts = largest > 1e-9 * top
+
+    def counted(size):
+        """Charges and currents are judged apart: one that is small against the largest of its kind is not judged."""
+        return size > SMALL * np.where(current, np.max(size[current], initial=0.0), np.max(size[~current], initial=0.0))
+    counts = counted(largest)
     if not counts.any():
         return 0.0, "nothing moves"
     if np.max(np.abs(np.diff(mine[:, counts], axis=0)) / largest[counts]) <= QUIET_CHANGE[kwargs["time_integration"]]:
@@ -559,46 +572,49 @@ def _time_error(result, solve):
         return None, "not checked: the run with half the steps would hold too much"
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
-        halved = judged(replace(result, solved=solve(result.mesh, **{**kwargs, "time": fine})))[::2]
-    order = 2 if kwargs["time_integration"] == "sdirk2" else 1
-    difference = np.max(np.abs(mine - halved)[:, counts] / np.max(np.abs(halved), axis=0)[counts])
+        try:
+            halved = judged(replace(result, solved=solve(result.mesh, **{**kwargs, "time": fine})))[::2]
+        except ValueError as exc:                               # the result stands; its check does not
+            return None, f"not checked: the run with half the steps was refused: {exc}"
+    order = ORDERS[kwargs["time_integration"]]
+    # a sign of an interface's charge may show in one of the two runs alone
+    largest = np.maximum(largest, np.max(np.abs(halved), axis=0))
+    counts = counted(largest)
+    difference = np.max(np.abs(mine - halved)[:, counts] / largest[counts])
     return float(difference) * 2 ** order / (2 ** order - 1), "from a run with every step halved"
 
 
-def _flag_field(doc, result, fields):
-    """``W-FIELD-RESOLUTION``, and the estimate behind it: the relative error of the energy or the loss, and so of the charge
-    or the current that a conductor carries, for the worst of ``fields`` [(field per element, {region: weight})].
-
-    In each region the field is averaged at the nodes; what the elements' own fields differ from that by, squared and
-    weighted, is the estimate. It costs no solve. A field that is rounding, in the whole model or in a region (floating
-    metal), is left out."""
-    x, cells, regions = result.node_coordinates, result.cells, np.asarray(result.mesh.regions)
-    measure, corners, worst = result._measure(), cells.shape[1], (0.0, None)
-    volts = max(float(np.max(np.abs(v))) for v in result.voltages.values())
-    for field, weights in fields:
-        lost, whole = {}, 0.0
-        size = np.linalg.norm(np.asarray(field), axis=1)
-        if not size.max() * np.ptp(x, axis=0).max() > 1e-9 * volts:
-            continue
-        for i, name in enumerate(result.mesh.region_names):
-            mine = regions == i
-            if not size[mine].max(initial=0.0) > 1e-9 * size.max():
-                continue
-            e, t, w = np.asarray(field)[mine], cells[mine], measure[mine]
-            total, share = np.zeros((len(x), e.shape[1]), dtype=e.dtype), np.zeros(len(x))
-            np.add.at(total, t, (e * w[:, None])[:, None, :])
-            np.add.at(share, t, w[:, None])
-            off = total[t] / share[t][:, :, None] - e[:, None, :]
-            square = np.sum(np.abs(off) ** 2, axis=(1, 2)) + np.sum(np.abs(off.sum(axis=1)) ** 2, axis=1)
-            lost[name] = weights[name] * float(w @ square) / (corners * (corners + 1))
-            whole += weights[name] * float(w @ np.sum(np.abs(e) ** 2, axis=1))
-        if whole > 0 and sum(lost.values()) / whole > worst[0]:
-            worst = sum(lost.values()) / whole, max(lost, key=lost.get)
-    if worst[0] > result.FIELD_LIMIT:
+def _flag_field(doc, result, estimate):
+    """``W-FIELD-RESOLUTION`` for the ``estimate`` of ``_electroquasistatic_errors``; keeps the largest in ``result``."""
+    try:
+        found = estimate(result)
+    except RuntimeError as exc:                                 # a singular factor: the result stands, its check does not
+        result.field_error_of = f"not estimated: {exc}"
+        return
+    result.field_error, result.field_error_of = max(found.values(), default=(0.0, None))
+    over = [f"{what} {_about(part)}" for part, what in sorted(found.values(), reverse=True) if part > FIELD_ERROR]
+    if over:
+        size = float(doc.si["mesh"]["element_size"])
+        times = (result.field_error / FIELD_AIM) ** (1.0 / FIELD_ORDER)
+        nodes = len(result.node_coordinates) * times ** result.node_coordinates.shape[1]
         harmonic.warn(doc, "W-FIELD-RESOLUTION", "mesh.element_size", (
-            f"the field changes so much from element to element, most in region {worst[1]!r}, that the charges, the currents and "
-            f"the loss are off by about {100 * worst[0]:.2g} %. Give a smaller element_size, there or everywhere"))
-    return worst[0]
+            f"the field changes much from element to element: because of the mesh {' and '.join(over)}. An element_size of about "
+            f"{_rounded_down(size / times)} m (some {float(f'{nodes:.1g}'):,.0f} nodes) should bring this to about "
+            f"{100 * FIELD_AIM:.0f} %; see that this warning goes"))
+
+
+def _percent(part) -> str:
+    return f"{float(f'{100 * part:.2g}'):g} %"
+
+
+def _about(part) -> str:
+    return f"is off by about {_percent(part)}" if part < 1 else "is off by as much as its size"
+
+
+def _rounded_down(value) -> str:
+    """``value`` with two digits, not above it."""
+    step = 10.0 ** (math.floor(math.log10(value)) - 1)
+    return f"{math.floor(value / step * (1 + 1e-12)) * step:.2g}"
 
 
 def _flag_sampling(doc, p, time):
@@ -642,10 +658,7 @@ def _solve_harmonic(doc, mesh, region_materials, kwargs, taken, touching, solve,
                           {n: complex(v[0]) for n, v in volts.items()}, np.array(frequencies), matrices,
                           names if matrices is not None else [])
     result.relative_permeability = _permeability(doc, region_materials)
-    from scipy.constants import epsilon_0
-    result.field_error = _flag_field(doc, result, [(s.electric_field, {r: abs(
-        kwargs["electrical_conductivity"][r] - 2j * np.pi * f * epsilon_0 * kwargs["relative_permittivity"][r])
-        for r in mesh.region_names}) for s, f in zip(solved, frequencies)])
+    _flag_field(doc, result, harmonic_mesh_errors)
     _flag_quasistatic(doc, result, f"{path}.frequency", lambda volts: solve(mesh, frequency=max(frequencies), **{
         **kwargs, "conductors": {n: (ids, volts[n]) for n, (ids, _v) in kwargs["conductors"].items()}}))
     return result
@@ -703,10 +716,8 @@ class _Electroquasistatic2DRunResult:
     voltages: dict
 
     kind = ""
-    #: the estimated relative error that the mesh leaves in the charges, the currents and the loss (``_flag_field``)
-    field_error = None
-    #: the estimate above which W-FIELD-RESOLUTION is given; it is low on a mesh of one or two elements across a gap
-    FIELD_LIMIT = 0.02
+    #: the largest estimated relative error that the mesh leaves in a charge, a current, a loss or an admittance, and of which
+    field_error, field_error_of = None, None
     #: the element's name in arrays and summaries, singular and plural
     CELL = ("triangle", "triangles")
 
@@ -796,7 +807,7 @@ class _Electroquasistatic2DRunResult:
                 "mesh": {"nodes": len(self.mesh.nodes), self.CELL[1]: len(self.cells),
                          "boundary_tags": self._boundary_tags()},
                 "corner_nodes_taken_from": self.corner_nodes_taken_from,
-                "estimated_mesh_error": self.field_error,
+                "estimated_mesh_error": self.field_error, "estimated_mesh_error_of": self.field_error_of,
                 "other_boundaries": "insulated (no current crosses them)", "limits": LIMIT_NOTE,
                 f"region_{self.CELL[1]}": {r: int(np.sum(regions == i)) for i, r in enumerate(self.mesh.region_names)}}
 

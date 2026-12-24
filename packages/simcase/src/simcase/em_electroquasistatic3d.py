@@ -132,8 +132,6 @@ class _Solid:
     """What a 3D result has in place of the 2D one's: tetrahedra, totals, tagged faces and the mesh route."""
 
     CELL = ("tetrahedron", "tetrahedra")
-    #: higher than in 2D, where the estimate is closer to the error
-    FIELD_LIMIT = 0.03
     route = None
 
     @property
