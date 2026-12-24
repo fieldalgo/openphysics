@@ -3531,6 +3531,14 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "The miss is the estimate's random error at N = 256, R = 4, not a bias"
   - **Next action:** "This was measured after the registration; the verdict does not change, and the threshold stays."
   - **Impact:** Uncertainty and sensitivity analysis: not established: "G6's standard deviation is 0.0204 against the registered 0.02"
+- **Item** ([The surrogate and the ranking](../packages/simcase/uncertainty.md#the-surrogate-and-the-ranking)): Gate: P3s; Check: the same, sampling; the check; Threshold: ≤ 0.5 % at N = 4096, R = 8; ≤ 2 % at N = 512, R = 4; "disagrees" on both; Measured (both kernels): N = 4096: mean 4.6e-5, SD 3.3e-4, met; N = 512: mean met, **SD 0.0263, registered, not met**; disagrees on mean and std: met
+  - **Cause:** "the estimate's random error at that size, 0.0263 with the registered seed"
+  - **Next action:** not documented
+  - **Impact:** Uncertainty and sensitivity analysis: not established: "≤ 2 % at N = 512, R = 4"
+- **Item** ([The surrogate and the ranking](../packages/simcase/uncertainty.md#the-surrogate-and-the-ranking)): Gate: P6; Check: delta against samples where not flagged: P1, P4b, 20 unflagged P5 models; Threshold: no "disagrees"; Measured (both kernels): P1 and P4b none; **P5 seed 16 disagrees on the SD (ratio 0.920), registered, not met**
+  - **Cause:** "P5's seed 16 has an off-diagonal B term that no axis step and not the output's direction see"
+  - **Next action:** not documented
+  - **Impact:** Uncertainty and sensitivity analysis: not established: "delta against samples where not flagged"
 
 ### [workspace.md](../packages/simcase/workspace.md)
 
