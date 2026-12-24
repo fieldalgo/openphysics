@@ -448,4 +448,7 @@ the Haswell and SkylakeX kernels; the plate runs used SkylakeX only.
   no wall function, no compressibility and no rotation or curvature correction, and no simcase document type.
 - Every validation case runs at ρ = 1. A change of units by powers of two gives bit-identical results; other changes
   of units agree to the stopping tolerance (velocity within 2e-8, ν̃ within 1e-7 on the flat plate; U2 above).
-- Each Newton step factors the coupled system directly, so the cost grows quickly with the mesh.
+- Each Newton step factors the coupled system directly, so the cost grows quickly with the mesh. Systems of 12,000
+  unknowns or more (7,000 after the first step) are factored in the elimination order of
+  [2D Stokes](stokes.md#formulation), at 27,300 unknowns in 0.8 s instead of 3.0 s; when such a solution leaves more than
+  `1e-10` of the terms of a block of equations, the solve goes back to partial pivoting with a `RuntimeWarning`.
