@@ -216,3 +216,20 @@ def test_the_pulse_cooling_example_steps_finely_enough():
     from pathlib import Path
     example = Path(__file__).resolve().parents[2]/"examples"/"simcase"/"thermoelectric_pulse_cooling.json"
     assert told(json.loads(example.read_text()))[1] == []
+
+
+def test_the_advice_can_be_followed_within_the_study_times_of_a_document():
+    """Even steps of the advised length would ask for more times than a document takes. Steps that grow by 5 % from it do not, and
+    the warning goes within two runs: after steps as long as the first ones here the advice is still too long."""
+    times, steps = np.linspace(0, 1000, 51), []
+    for _ in range(3):
+        note = told(electrothermal("joule", times))[1]
+        if not note:
+            break
+        assert "let them grow" in note[0]["message"]
+        steps.append(float(note[0]["message"].split("; steps of ")[1].split(" s ")[0]))
+        times = [0.0]
+        while times[-1] < 1000:
+            times.append(times[-1]+steps[-1]*1.05**(len(times)-1))
+        assert len(times) <= 200 < 1000/steps[-1]                         # the most a joule.transient3d document takes
+    assert note == [] and len(steps) == 2 and steps[1] < steps[0]
