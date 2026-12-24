@@ -62,7 +62,7 @@ Use `QuadraticMesh3D`. On the same mesh, linear tetrahedra are far less accurate
 
 ## Choosing the radii
 
-The tube between r_in and r_out may meet only the crack faces and the faces at the ends of the front. r_out must also stay below 0.9 of the front's smallest radius of curvature. r_in must lie outside the first layer of elements at the front (`front_element_size`), otherwise the call is refused.
+The tube between r_in and r_out may meet only the crack faces and the faces at the ends of the front. r_out must also stay below 0.9 of the front's smallest radius of curvature R, or the call is refused. The elements that r_out cuts reach beyond it. Where an integration point comes nearer than 0.1 R to the centre of curvature, a `CrackCurvatureWarning` says so: the auxiliary fields are singular there. K_II and K_III at the ends of flat ellipses in shear were up to 1.5 times the front's largest K off, while J was right. Take a smaller r_out or smaller elements then. In the cracks measured, K was within 0.5 % of a smaller tube's wherever the points stayed 0.06 R away. r_in must lie outside the first layer of elements at the front (`front_element_size`), otherwise the call is refused.
 
 Measured on P2 meshes (with the refusal switched off): with r_in inside the first layer, K is up to 4.0 % off where r_in at one layer gives 1.2 %. On the circular crack below it is 1.9 % against 0.13 %. From one layer outward, K changes by less than 0.05 %. **Take r_in at 1 to 2 layers and r_out at 2 to 4 layers**, and give two pairs to see that they agree. On linear tetrahedra K keeps drifting with the radius.
 

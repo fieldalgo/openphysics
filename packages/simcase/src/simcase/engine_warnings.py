@@ -34,6 +34,7 @@ CODES = {
     "ContactStepWarning": "W-CONTACT-STEP",
     "CoriolisWarning": "W-CORIOLIS-LEFT-OUT",
     "CrackClosureWarning": "W-CRACK-FACES-OVERLAP",
+    "CrackCurvatureWarning": "W-CRACK-TUBES",
     "CrackEndWarning": "W-CRACK-END",
     "CrackGrowthScaleWarning": "W-CRACK-GROWTH-SCALE",
     "FrequencyRoundingWarning": "W-FREQUENCY-ROUNDING",
