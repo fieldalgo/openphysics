@@ -619,6 +619,10 @@ class _Piezo3D:
 
 
 def _factor_solve(system, rhs, what):
+    if not len(rhs):
+        raise ValueError(f"{what}: the supports and electrodes hold every node, so nothing is left to solve. One layer of linear elements between held "
+                         "faces cannot follow the bulging of its sides, and its force would come out 9 to 17 % too small: use two or more "
+                         "layers of elements between them, or element_order 2")
     lu = splu(system, permc_spec=_ORDERING)
     y = lu.solve(rhs)
     for _ in range(_REFINEMENT_STEPS):
