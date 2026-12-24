@@ -43,7 +43,8 @@
 
 This is K1 of the [validation](#validation): a melting core in an inert block, on the `build_mesh3d` route (369
 nodes, 1,260 tetrahedra), with a wall temperature per study time, convection, radiation, a flux and a source. It runs
-in about a second on one thread (`python -m simcase run k1.json`).
+in about a second on one thread (`python -m simcase run k1.json`). The summary's `mesh_route` names the route:
+`"extrude"`, or `"meshloom"` for the `build_mesh3d` route.
 
 ```python
 from simcase import Document, run
@@ -60,7 +61,7 @@ result.save("out/")                 # summary.json, fields.npz, model.json, log.
 | `mesh.element_size` | Required. `mesh.element_order` 2 is refused: the engine is P1. |
 | `materials.<m>` | Each region's material is a **phase-change record** (`phase_change` with `solid` and `liquid` k and c, `volumetric_latent_heat` ≥ 0 and either `melting_temperature` or `solidus_temperature` < `liquidus_temperature`, and the record's `source`), as [`thermal.phase_change2d`](thermal_phase_change2d.md#document) takes it, or an **inert record** (`thermal_conductivity`, a constant or a [temperature table](thermal_conductivity_table.md), and `volumetric_heat_capacity`). The record is handed to the engine as the 2D region form's material. |
 | `physics.<n>.initial_temperature` | A uniform K, or `{region: K}` naming every region. With one value per region each node starts at the mixture enthalpy of its regions' own values, as the engine takes it. |
-| `physics.<n>.prescribed_temperature` | `{boundary: value}`: a constant, or one value per study time (`{"unit": "K", "values": [...]}`). The engine asks for it at the study times only; at any other time the kind's callback raises. |
+| `physics.<n>.prescribed_temperature` | `{boundary: value}`: a constant, or one value per study time (`{"unit": "K", "values": [...]}`). A constant must equal the initial temperature of every region the boundary touches; a hot wall is written per study time, starting at the initial temperature, so that it steps up in the first step. The engine asks for the values at the study times only; at any other time the kind's callback raises. |
 | `physics.<n>.inward_heat_flux`, `convection`, `radiation` | Constants per boundary, as `thermal.transient3d` takes them (`radiation`: `emissivity` in [0, 1], `ambient_temperature` > 0 K). Every other exterior face is insulated. |
 | `physics.<n>.heat_source_density` | One constant W/m³. |
 | `physics.<n>.mass` | `"lumped"` (default) or `"consistent"`; consistent only without latent heat and without a melting range in every region. |
@@ -77,16 +78,23 @@ The engine's `preconditioner`, `monitor` and `stored_steps` are not exposed: the
 - by value, before meshing (`E-CONTRACT` unless the shared reader refuses first): a phase-change record with neither
   or both melting forms, or `solidus_temperature` ≥ `liquidus_temperature`; a region material of neither form, or
   missing a property (in `thermal.transient3d`'s words); `mass: "consistent"` with latent heat or a melting range
-  (at `physics.<n>.mass`); a prescribed value equal to an isothermal melting temperature (at that boundary); an
-  `initial_temperature` by region naming an unknown region or missing one; more than 200 times. The reader's
+  (at `physics.<n>.mass`); an `initial_temperature` by region naming an unknown region or missing one; more than
+  200 times. The reader's
   quantity ranges refuse a negative `volumetric_latent_heat`, an `emissivity` outside [0, 1] and an ambient or initial
   temperature at or below 0 K first, with `E-DOMAIN`.
 - after meshing, before the solve (`E-CONTRACT`): a boundary name that selects no face; more than 20,000,000 saved
   values, counted as times × (nodes + 3 × tetrahedra) (the temperature history and the heat flux); a temperature at or
-  below 0 K on a radiating node. Any other `ValueError` of the engine (an interior prescribed node, a temperature
+  below 0 K on a radiating node; a constant `prescribed_temperature` that differs (beyond 32 eps) from the initial
+  temperature of a region its boundary touches, with the array to write instead (*initial t0 mismatch*); a prescribed
+  value equal to the isothermal melting temperature of a material whose region the boundary touches (a wall on
+  aluminium at the wax's melting point is taken while it touches no wax node). The mesher's own limits
+  (`mesh.element_count_limit`) are refused with their code at the component. Any other `ValueError` of the engine (an interior prescribed node, a temperature
   leaving a k(T) table) is `E-CONTRACT` at `physics.<n>`, the engine's text kept.
 - during the solve: a step that does not converge (`PhaseChange3DConvergenceError`) is `E-SOLVE` at `study.time`,
   naming the time index, the time and the engine's reason.
+
+On the command line, `simcase run` prints a refusal raised during the run as it prints those found before it: the
+code and path (`error E-CONTRACT at physics.<n>.prescribed_temperature.<b>`), then the message; the exit status is 1.
 
 ## Results
 
@@ -108,6 +116,9 @@ The engine's `preconditioner`, `monitor` and `stored_steps` are not exposed: the
   = Σᵢ wᵢʳ f_r,ᵢ m³ (0 for an inert region). Their sum over regions is `stored_heat`.
 - The enthalpy datum is the engine's: H = 0 at a melting region's solidus (its melting temperature when
   isothermal), solid, and at an inert region's own initial temperature.
+- Per time: `heat_gained` = `stored_heat` − `stored_heat` at the first time (also in `final`), and `melted_share`,
+  the melted volume of the melting regions over their volume (also per melting region, in its `regions` entry). The
+  share falls in a freezing run.
 - The summary gives the region table (material, `phase_change` or `inert`, volume, the last time's latent and
   sensible heat and melted volume), the per-step totals, the balance equation and the latent and melted definitions
   in words, and `insulated`, the boundaries without a condition.
@@ -118,8 +129,6 @@ The engine's `preconditioner`, `monitor` and `stored_steps` are not exposed: the
 
 **Warnings and notes.**
 
-- `W-PHASE-STEP`, as in the 2D kind: more than `PHASE_STEP_SHARE` = 0.05 of the melting regions' nodes go from fully
-  solid to fully liquid, or back, within one step. Exactly 0.05 gives no warning.
 - `W-PHASE-BOUNDS` at `physics.<n>`, one for each `PhaseChange3DBoundWarning` of the engine, with its text: a solved
   temperature left the range of the start, prescribed and ambient temperatures on a side where no source or flux adds
   or removes heat. The text names the causes that apply (`obtuse` dihedral angles, `convection` with h dx/k > 1, the
@@ -129,8 +138,46 @@ The engine's `preconditioner`, `monitor` and `stored_steps` are not exposed: the
   on it unless the entry's `accept` names `W-PHASE-BOUNDS`.
 - `W-PHASE-INEXACT`: some step took an inexact Newton direction (an iterative solve that was not accepted, above the
   engine's `DIRECT_FALLBACK_NODES` free nodes). It names the count and the steps.
+- `I-PHASE-CONDUCTION-ONLY` at `physics.<n>` when a region is melted at some time ([below](#conduction-only)).
 - `I-DEFAULT-BOUNDARY` for each insulated boundary and `I-STEP-SIZES` for more than one step size, as
   `thermal.transient3d` gives them.
+- An `accept` in the physics entry acknowledges a warning of the run, under `--strict` as well. This kind raises no
+  step-size warning (no `W-PHASE-STEP`, which the 2D kind has): an `accept` of it gives `I-ACCEPT-UNUSED`.
+
+**Stored heat and heat gained.** `stored_heat` is measured from the engine's enthalpy datum (H = 0 at a melting
+region's solidus, solid, and at an inert region's own start), so it is not the energy put in: a store that starts
+below its solidus has a negative stored heat. The heat put in since the first time is `heat_gained`. On the wax cube
+below, the last `stored_heat` is 755 J and `heat_gained` 4,211 J. A wall prescribed from the start at its hot value
+is written as one value per study time, starting at the initial temperature; the wall nodes' heat is then counted
+from the first step.
+
+<a id="conduction-only"></a>**Conduction only.** The melt is modelled by conduction alone: the liquid does not flow.
+A melt heated from the side or from below can melt several times faster by natural convection than the result says;
+a melt heated from above stays at rest and is described well. The materials give no viscosity or expansion
+coefficient, so the kind forms no Rayleigh number; `I-PHASE-CONDUCTION-ONLY` says this on every run in which some
+region melts.
+
+**Choosing steps and cells.** This kind gives no step-size warning: a share of nodes that melt within one step tracks
+the mesh rather than the time error, so none is used. Choose the step short against the first output time you read,
+at least about twenty steps before it, and the cells several per melt depth. The melted volume includes, from the
+first step, the half cell next to a wall held above melting. Measured on a 160 × 40 × 40 mm wax store (wall at 343 K
+on a 40 × 40 mm end from the first step, h = 5 W/(m² K) on the other faces, from 295 K; value limit lifted for the
+measurement), melted volume in m³:
+
+| cells | step | 1 h | 3 h | 10 h |
+|---|---|---|---|---|
+| 4 mm (5,329 nodes) | 3600 s | 6.571e-6 | 9.684e-6 | 1.0404e-5 |
+| 4 mm | 90 s (to 3 h) / 200 s | 8.262e-6 / 8.189e-6 | 1.0141e-5 / 1.0127e-5 | – / 1.0411e-5 |
+| 2 mm (33,022 nodes) | 3600 s | 6.197e-6 | 9.481e-6 | 1.0434e-5 |
+| 2 mm | 90 s (to 3 h) / 200 s | 8.095e-6 / 8.016e-6 | 1.0124e-5 / 1.0105e-5 | – / 1.0441e-5 |
+
+At 4 mm against 90 s steps at 1 h: one step of 1 h gives −20.5 %, ten steps of 360 s −2.2 % (8.080e-6 m³), 18 steps
+of 200 s −0.9 %. At fixed 90 s steps, halving the cells changes the 1 h volume by −2.0 %. The 20 % is the first long
+step, in which the solid warms instead of melting, not the mesh.
+
+**Solve time** (one thread, a rough guide; nodes × steps): the K1 document above, 369 × 10, about 1 s; the K3 (a)
+bar, 1,625 × 150, about 3 s; the K10 (a) bar, 861 × 10, under 1 s; a 40 mm wax cube heated on one face at 2.5 mm,
+5,082 × 120, about 66 s.
 
 ## Validation
 
@@ -154,14 +201,18 @@ differ, both are given (SkylakeX first).
 | K4 (i), (ii), cumulative | K1, K2 (both) and K3 (a), from the saved rates | (i) ≤ 1e-12, (ii) ≤ 1e-10 of `heat_rate_magnitude` per step; cumulative ≤ 1e-10 | at most 2.5e-17; 2.3e-13; 6.3e-14 | met |
 | K5 regions | K1 | inert latent heat and melted volume 0, f = 0 at inert-only nodes; Σ_r (latent + sensible) = stored and region volumes ≤ 1e-12 | 0, 0, 0; 9.9e-17 and 2.0e-16; 0 | met |
 | K6 saved files | K1 through `python -m simcase run` | the four files; `fields.npz` = the result bit for bit; every array a registry quantity or structural | met | met |
-| K7 refusals | each item of "Refused"; the engine's interior-node and table refusals; a one-iteration cap | path and code; `E-CONTRACT` at the entry; `E-SOLVE` with the time index | met (the codes as listed above) | met |
-| K8 warnings | a one-step melt; K3 (a); 4, 5 and 6 of 100 nodes flipping; inexact directions forced; K1's insulated faces | `W-PHASE-STEP` there and not in K3 (a), share > 0.05; `W-PHASE-INEXACT` only when forced; `I-DEFAULT-BOUNDARY` on y1 and z0 | met | met |
+| K7 refusals | each item of "Refused"; the engine's interior-node and table refusals; a one-iteration cap; after meshing: the value limit, the mesher's tetrahedron limit, a selection with no faces, an engine `ValueError`, a convergence error, a constant wall unlike the start; `simcase run` on that wall; an error with a partial result; a wall at the wax's melting point on aluminium, and the same wall touching wax | path and code; `E-CONTRACT` at the entry; `E-SOLVE` with the time index; each after-meshing refusal coded at its path; the CLI prints `error E-CONTRACT at physics.pc.prescribed_temperature.x0` and exits 1; the partial-result output unchanged; the wall on aluminium accepted, on wax refused | met (the codes as listed above) | met |
+| K8 warnings | inexact directions forced; K1's insulated faces | `W-PHASE-INEXACT` only when forced; `I-DEFAULT-BOUNDARY` on y1 and z0 | met | met |
 | K10 (a) bound warning | the engine's case W6 as a document: 8 × 8 × 40 mm bar, extrude route, 2 mm, k 0.55 W/(m K), c 4e6 J/(m³ K), 293.15 K, z0 held at 293.15 K, convection 5000 W/(m² K) to 393.15 K on `top` (the engine's y1), times 0, 1, …, 10 s | every `W-PHASE-BOUNDS` with the engine's text; `temperature_bounds` = the engine's (floats bitwise), times = `time[time index]`; `causes` has `convection`, maximum > upper = 393.15 K | as registered: texts equal, floats bitwise, times right; causes `obtuse` and `convection`; 28.48 K above | met |
 | K10 (a) count | as above | exactly one `W-PHASE-BOUNDS`, on the upper side | two: the upper side (28.48 K above) and the lower side (5.9e-3 K below 293.15 K at time index 5), as the engine itself warns on this mesh | **registered, not met** (see Limitations) |
 | K10 (b) | K1 (both runs), K2 (both), K3 (a) | the kind's count = the direct engine call's count, expected 0 | 0 = 0 in every case | met |
 | K10 (c) | K10 (a), and a patched engine that also issues a `UserWarning` | no `PhaseChange3DBoundWarning` escapes `run()`; the foreign warning escapes with its category, text and file | none escapes; the foreign one does | met |
 | K10 (d) | K10 (a) through `simcase run --strict` | exit 3; with `accept` for `W-PHASE-BOUNDS` exit 0 | 3; 0 | met |
 | K6 for K10 (a) | the K10 (a) run saved | `summary.json` parses with `json.loads` and has `temperature_bounds` | met | met |
+| K11 no step-size warning | every run of the tests, the 40 mm wax cube heated on one face (5,082 nodes, 120 steps of 90 s) and the 160 mm store with 1 h steps included; an `accept` of `W-PHASE-STEP`; the store table | no `W-PHASE-STEP`; `I-ACCEPT-UNUSED`; the table on the page in both languages | none (the cube gave 8.85 % before this change, its 450 wall nodes of 5,082); `I-ACCEPT-UNUSED` at `physics.pc.accept.W-PHASE-STEP`; the table is on both pages | met |
+| K12 heat gained | the wax cube; also K1 | `heat_gained` = Σ Δt × (generated + reaction − outward) within 1e-10 of Σ Δt × `heat_rate_magnitude`, and = stored_heat[−1] − stored_heat[0] exactly | cube: 4,211.08 J (stored heat 755.08 J), 3.8e-16, exact; K1: 144.28 J, 6.3e-14, exact | met |
+| K13 melted share | K1 (an inert block and a melting core), K2 | = the melted volume over the melting regions' volume, exactly, in total and per region; 1 at K2's last time; 0 at its first | equal; no share for the inert region; 1.0 and 0.0 | met |
+| K14 conduction only | the wax cube, K3 (a); a box that never reaches its solidus; the inert consistent-mass K1 | `I-PHASE-CONDUCTION-ONLY` once at `physics.pc` in the first two, absent in the others | once, once; absent, absent | met |
 | K9 repository | the slot table, the units and registry tests, the rules and preflight checks | pass | pass | met |
 
 **K3 (b), (c) and (e) post hoc.** With the value limit lifted in a scratch run (not a test), the n = 128 bar gives
@@ -181,7 +232,7 @@ registered case is over it.
 | 6 | region order of the per-region arrays reversed | K5 | K5, K1 |
 | 7 | `heat_flux` sign flipped | K1 | K1 |
 | 8 | outward radiative rate left out of the saved rates | K4 | K4, K1 |
-| 9 | `W-PHASE-STEP` share at 0.5 | K8 | K8 |
+| 9 | `W-PHASE-STEP` share at 0.5 | K8 | fell away with the rule: the kind raises no `W-PHASE-STEP` (K11) |
 | 10 | `mass: "consistent"` passed as lumped | K1 (consistent run) | K1 (consistent run) |
 | 11 | time 0 dropped from the nodal fields | K6, K2 | K6, K2, K1 |
 | 12 | per-region initial temperature given to the other region | K1 | K1, K4, K5, K6 |
@@ -194,6 +245,15 @@ registered case is over it.
 | 19 | `minimum_at`'s time taken as `time[i + 1]` | K10 (a) | K10 (a) |
 | 20 | `--strict` ignoring `W-PHASE-BOUNDS` (simulated: the kind writes the diagnostic as already acknowledged, since `--strict` has no list of its own to leave the code out of) | K10 (d) | K10 (d) |
 
+| 21 | the old `W-PHASE-STEP` rule left in | K11 (the wax cube) | K11 |
+| 24 | the CLI prints the message without the code | K7 CLI test | K7 CLI test |
+| 25 | the wall mismatch left to the engine | K7 (code and path) | K7 |
+| 26 | `heat_gained` taken as stored_heat[−1] | K12 | K12 |
+| 27 | `melted_share` over all regions, not the melting ones | K13 (K1's two regions) | K13 |
+| 28 | the note raised for an inert-only run | K14 | K14 |
+| 29 | the melting-temperature rule over every boundary | K7 (the wall on aluminium) | K7 |
+
+Injections 22 and 23 were registered against a step-share rule that this kind no longer has, and fell away with it.
 Injections 4 and 5 change the inputs, not the balance of the saved rates, so K4 still holds; K1 catches both.
 
 ## Limitations
