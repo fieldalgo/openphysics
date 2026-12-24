@@ -330,7 +330,7 @@ class CompressibleFlow2DResult(ResultSurface):
     counts per boundary tag, {count name: {tag: edge-stages}} (tags with none left out; the totals are the fields above);
     misuse_edge_stages_by_tag_at_times: the same, cumulative from the start, at each instant of ``time``;
     misuse_last_time_by_tag: {count name: {tag: t}}, the end time (s) of the last step in which each count grew there;
-    step_time (S,) s: the time at the end of each step; boundary_mass_flow_per_depth (S, B) kg/(s m) and
+    step_time (S,) s: the time at the end of each step; step_signal_speed (S,) m/s: the largest |u| + c at its start; boundary_mass_flow_per_depth (S, B) kg/(s m) and
     boundary_force_per_depth (S, B, 2) N/m: per step and boundary tag, the SSP-RK3-weighted mass and momentum flux out
     through the tag (sum dt * force = boundary_impulse_per_depth; sum dt * mass flow = the mass that left);
     its sound speed (gas entering through an outflow; 0 in a correct use);
@@ -370,6 +370,7 @@ class CompressibleFlow2DResult(ResultSurface):
     misuse_edge_stages_by_tag_at_times: tuple
     velocity_inflow_backflow_edge_stages: int
     step_time: np.ndarray = None
+    step_signal_speed: np.ndarray = None
     boundary_mass_flow_per_depth: np.ndarray = None
     boundary_force_per_depth: np.ndarray = None
     misuse_last_time_by_tag: Mapping = None
@@ -381,7 +382,7 @@ class CompressibleFlow2DResult(ResultSurface):
                               "pressure": "Pa", "temperature": "K", "mach_number": "1",
                               "density_residual": "kg/(m^3 s)", "boundary_impulse_per_depth": "N s/m",
                               "wall_edge_midpoints": "m", "wall_traction": "Pa", "wall_shear_stress": "Pa",
-                              "inward_heat_flux": "W/m^2", "step_time": "s",
+                              "inward_heat_flux": "W/m^2", "step_time": "s", "step_signal_speed": "m/s",
                               "boundary_mass_flow_per_depth": "kg/(s m)", "boundary_force_per_depth": "N/m"})
 
 
@@ -1069,6 +1070,7 @@ class _Scheme:
     def time_step(self, U, courant):
         rho, u, v, p = _primitive(U, self.g)
         c = np.sqrt(self.g * p / rho)
+        self.signal_speed = float(np.max(np.sqrt(u * u + v * v) + c))
         if self.transport is None:
             return courant * float(np.min(self.geo.inscribed / (np.sqrt(u * u + v * v) + c)))
         mu, k = _coefficients(self.transport, p / (rho * self.R), self.cp)
@@ -1316,7 +1318,7 @@ def solve_compressible_flow_2d(mesh, *, gas=None, initial_mass_density, initial_
     walls = []
     impulse = np.zeros((len(boundary.groups), 2))
     residuals = []
-    step_times, mass_flows, forces = [], [], []           # per step: the end time and the RK3-weighted fluxes
+    step_times, mass_flows, forces, signal = [], [], [], []   # per step: end time, RK3-weighted fluxes, max |u| + c
     last_growth = {name: {} for name in _MISUSE_COUNTS}   # count -> tag -> end time of the last step it grew
     before = {name: dict(counts) for name, counts in boundary.by_tag.items()}
     t, step, w2 = 0.0, 0, _stage_two_weight()
@@ -1393,6 +1395,7 @@ def solve_compressible_flow_2d(mesh, *, gas=None, initial_mass_density, initial_
             t += dt
             step += 1
             step_times.append(t)
+            signal.append(scheme.signal_speed)
             forces.append(m1 / 6.0 + m2 / 6.0 + 2.0 / 3.0 * scheme.boundary_momentum)
             mass_flows.append(q1 / 6.0 + q2 / 6.0 + 2.0 / 3.0 * scheme.boundary_mass)
             for name, counts in boundary.by_tag.items():
@@ -1446,7 +1449,7 @@ def solve_compressible_flow_2d(mesh, *, gas=None, initial_mass_density, initial_
     arrays = dict(time=times, cell_centroids=geo.centroid, density=rho, velocity=np.stack([u, v], axis=-1),
                   pressure=p, temperature=p / (rho * R), mach_number=np.sqrt(u * u + v * v) / c,
                   density_residual=np.asarray(residuals), boundary_impulse_per_depth=impulse,
-                  step_time=np.asarray(step_times, dtype=float),
+                  step_time=np.asarray(step_times, dtype=float), step_signal_speed=np.asarray(signal, dtype=float),
                   boundary_mass_flow_per_depth=np.asarray(mass_flows, dtype=float).reshape(len(step_times), len(boundary.groups)),
                   boundary_force_per_depth=np.asarray(forces, dtype=float).reshape(len(step_times), len(boundary.groups), 2))
     nw = len(scheme.walls.edges) if transport_model is not None else 0

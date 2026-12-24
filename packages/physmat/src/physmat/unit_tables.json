@@ -4886,6 +4886,7 @@
   "station_displacement": "station_displacement",
   "station_rotation": "station_rotation",
   "step_length": "step_length",
+  "step_signal_speed": "step_signal_speed",
   "step_time": "step_time",
   "stiffness_energy_functional": "stiffness_energy_functional",
   "stiffness_energy_functional_per_depth": "stiffness_energy_functional_per_depth",

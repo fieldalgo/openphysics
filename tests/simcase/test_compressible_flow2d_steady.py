@@ -65,6 +65,16 @@ def nozzle(exit_condition):
     return document(entry, (1.2, 0.31), features=[lid])
 
 
+def closed_box(transits):
+    """Registration amendment 1, V1/V2: a closed 1 m x 0.1 m box, slip walls, a weak pulse (1.1 bar left half)."""
+    a = math.sqrt(G * R * 300.0)
+    entry = {"initial_per_region": {"left_half": at_rest(1.1e5), "background": at_rest(1e5)},
+             "slip_wall": ["left", "right", "bottom", "top"], "end_time": f"{transits / a!r} s"}
+    return document(entry, (1.0, 0.1), element_size="20 mm",
+                    features=[{"name": "left_half", "type": "rect", "x": 0, "y": 0, "w": 0.5, "h": 0.1,
+                               "material": "air"}])
+
+
 def codes(doc):
     return {(d.code, d.path) for d in doc.diagnostics}
 
@@ -193,7 +203,10 @@ def test_u2_one_transit_is_not_steady_and_its_start_up_is_information(short_duct
     info = [d.message for d in doc.diagnostics if d.code == "I-STARTUP-MISUSE"][0]
     assert "last at t = " in info and "not in the last tenth" in info
     summary = result.summary()
-    assert summary["steady_state"]["settled"] is False and summary["misuse_in_last_interval"] == []
+    # one inflow transit is about four acoustic transits: not judged (amendment 1), still warned
+    assert summary["steady_state"]["settled"] is None and summary["misuse_in_last_interval"] == []
+    assert summary["steady_state"]["line"] == "not judged: shorter than 10 acoustic transits"
+    assert summary["steady_state"]["acoustic_transits"] < 10
     assert summary["misuse_judged_part"] == "the last tenth of the run"
 
 
@@ -223,6 +236,22 @@ def test_a4_the_boundary_summary(short_duct):
     assert 0 < summary["boundary_mean_mach_number"]["right"] < 1
     assert summary["boundary_force_per_depth"]["bottom"]["unit"] == "N/m"
     assert summary["boundary_window"]["part"] == "the last tenth of the run"
+
+
+def test_v5_the_transit_rule_at_its_boundary():
+    t_a = 2.88e-3
+    assert not kind.transit_judged(kind.ACOUSTIC_TRANSITS * t_a * (1 - 1e-9), t_a)
+    assert kind.transit_judged(kind.ACOUSTIC_TRANSITS * t_a * (1 + 1e-9), t_a)
+
+
+def test_injection_g_the_transit_uses_the_longer_side():
+    doc = validated(closed_box(5.0))
+    g, r, _m = kind.gas(doc)
+    _n, p, _path = kind.common.entry(doc)
+    states = {"left_half": kind._state(p["initial_per_region"]["left_half"]),
+              "background": kind._state(p["initial_per_region"]["background"])}
+    t_a, speed, length = kind.acoustic_transit(doc, p, g, r, states)
+    assert length == 1.0 and t_a == pytest.approx(1.0 / math.sqrt(G * R * 300.0), rel=1e-12)
 
 
 def test_misuse_in_last_tenth_reads_the_last_growth():
@@ -264,3 +293,13 @@ def test_u5_injection_a_a_transient_study_keeps_the_interval_rule():
     assert not any(c == "I-STARTUP-MISUSE" for c, _p in codes(doc))
     assert result.summary()["misuse_judged_part"] == "the last output interval"
     assert result.summary()["steady_state"] is None
+
+
+@pytest.mark.slow
+def test_v1_five_acoustic_transits_are_not_judged():
+    doc = Document.from_dict(closed_box(5.0))
+    result = run(doc, verbose=False)
+    m = result.summary()["steady_state"]
+    assert m["settled"] is None and m["acoustic_transits"] == pytest.approx(5.0)
+    words = [d.message for d in doc.diagnostics if d.code == "W-NOT-STEADY"]
+    assert len(words) == 1 and words[0].startswith("not judged")
