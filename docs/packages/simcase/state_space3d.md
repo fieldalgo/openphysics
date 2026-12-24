@@ -132,7 +132,7 @@ the name of the document. Without `-o` the file is `state_space.<format>` in the
 - A prescribed temperature as input, and a largest or smallest temperature as output. The message names the way around.
 - Temperature-dependent conductivity, radiation, natural convection and `heat_source_window`: the model is linear with constant properties.
 - A body whose steady temperature nothing sets: give a fixed temperature, a convection or an `ambient_temperature` input.
-- For vibrating parts: a body that nothing holds, interfaces that touch, a traction on a fixed face, both kinds of damping, a constant load.
+- For vibrating parts: a body that nothing holds, interfaces that touch, a traction on a fixed face or on faces of a support with another name, both kinds of damping, a constant load.
 - More than 50,000 nodes for heat, or 50,000 displacement components (three times all nodes, with those on the edges) for parts (`E-MESH-COUNT`). Compact bodies cost most, on one core:
   a cube with 46,656 nodes took 6 minutes and 1.7 GB, and a quadratic one with 46,875 components 6 minutes and 3.2 GB.
 
