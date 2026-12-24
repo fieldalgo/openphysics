@@ -209,6 +209,7 @@ async function language(browser) {
   await page.$eval('[data-frame-canvas]', cv => cv.scrollIntoView({block: 'center'})); await settle(page);
   const spot = await drawnSpot(page); if (spot) await page.mouse.move(spot.x, spot.y);
   await settle(page); await page.mouse.move(2, 2);
+  const drawnWidth = await page.inputValue(`${field('width')} [name="value"]`);
   await page.fill(`${field('width')} [name="value"]`, '222 mm');              // typed, not applied
   const state = () => page.evaluate(() => { const at = s => document.querySelector(s);
     const typed = n => at(`[data-frame-field="geometry.frame.sections.beam.${n}"] [name="value"]`).value;
@@ -222,6 +223,7 @@ async function language(browser) {
   await page.selectOption('#cad-language', 'ko'); await page.waitForTimeout(500);
   const after = await state(), ko = await words(), numbers = t => (t.match(/\d[\d.]*(?:e[+-]?\d+)?/g) || []).sort().join(' ');
   await page.screenshot({path: join(out, 'language-ko-1440.png')});
+  await page.fill(`${field('width')} [name="value"]`, drawnWidth);              // a typed value that is not applied stops Save
   const koFiles = await files('ko');
   await page.selectOption('#cad-language', 'en'); await page.waitForTimeout(500);
   const enFiles = await files('en'), left = await page.evaluate(() => /[\uac00-\ud7a3]/.test(['#tree', '#inspector', '#canvas'].map(s => document.querySelector(s).textContent).join('')));
@@ -312,10 +314,12 @@ async function undo(browser) {
   await library(page); steps.covered = await undoOff(page); await pressUndo(page);
   await page.click('[data-template="frames"]'); await page.waitForTimeout(700); await page.click('[data-frame-select="members"]'); await page.waitForTimeout(300);
   steps.stillRemoved = (await page.$$('[data-frame-remove="member"][data-name="left"]')).length === 0;
+  const own = page.waitForEvent('download'); await page.evaluate(() => document.querySelector('#menu-save').click());      // the frame shown is saved itself
+  steps.own = (await own).suggestedFilename(); await library(page, 'optical');                 // from another page the project is, without it
   await page.evaluate(() => document.querySelector('#menu-save').click()); await page.waitForTimeout(500);
   steps.left = await page.$eval('#save-name-left', e => (e.hidden ? '' : e.textContent)); await page.click('#save-name-cancel');
   record('F12 undo', steps.edited === '640' && steps.before !== '640' && steps.on && pages.every(c => steps[c][0] === true && steps[c][1] === '640') &&
-    steps.back && JSON.stringify(steps.optical) === '[true,"640","500","640"]' && steps.frame && steps.frameEdited && steps.covered && steps.stillRemoved && /not in this file/.test(steps.left) && !errors.length, {...steps, errors});
+    steps.back && JSON.stringify(steps.optical) === '[true,"640","500","640"]' && steps.frame && steps.frameEdited && steps.covered && steps.stillRemoved && steps.own.endsWith('.json') && /not in this file/.test(steps.left) && !errors.length, {...steps, errors});
   await page.close();
 }
 
