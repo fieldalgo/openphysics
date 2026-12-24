@@ -2,7 +2,7 @@
 
 [한국어](../../locales/ko/pages/packages/galerkin/structural_harmonic3d.md)
 
-Use `galerkin.structural_harmonic3d.solve_structural_harmonic_3d` to calculate the steady periodic displacement and elastic stress produced by a sinusoidal load. Each frequency solves a linear system on the tetrahedral mesh.
+Use `galerkin.structural_harmonic3d.solve_structural_harmonic_3d` to calculate the steady periodic displacement and elastic stress produced by a sinusoidal load. Each frequency solves a linear system on the tetrahedral mesh: a `Mesh3D` (linear tetrahedra, which are too stiff in bending) or a straight-sided `QuadraticMesh3D` (ten-node tetrahedra; then N counts edge nodes too, supports must hold them, and the stress is each element's volume mean).
 
 ```python
 import numpy as np

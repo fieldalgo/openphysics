@@ -1,6 +1,6 @@
 {
   "openphysics": "0.3",
-  "name": "Aluminium cantilever plate, harmonic response (coarse mesh: first resonance 34 % too high)",
+  "name": "Aluminium cantilever plate, harmonic response",
   "geometry": {
     "version": 1,
     "components": {
@@ -25,10 +25,11 @@
       "supports": {"left": "fixed"},
       "gauge_pressure": {"z1": "1 kPa"},
       "frequency": {"unit": "Hz", "values": [100, 500, 1000]},
-      "stiffness_proportional_damping_coefficient": "1e-5 s"
+      "stiffness_proportional_damping_coefficient": "1e-5 s",
+      "element_order": 2
     }
   },
-  "mesh": {"element_size": "2.5 mm"},
+  "mesh": {"element_size": "5 mm"},
   "study": {"type": "single"},
   "results": {"save_fields": true, "plots": false}
 }

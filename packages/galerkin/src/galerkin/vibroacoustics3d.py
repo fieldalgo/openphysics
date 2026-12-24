@@ -41,7 +41,7 @@ from ._thermal3d_p2 import assemble as _assemble_p2, unit_stiffness as _p2_unit_
 from ._acoustics3d_common import P1_FACE_LOAD as _P1_FACE_LOAD, P1_FACE_MASS as _P1_FACE_MASS
 from ._acoustics3d_common import P2_UNIT_MASS as _P2_UNIT_MASS, boundary_matrices as _boundary
 from ._acoustics3d_common import complex_value as _complex_value, face_areas as _face_areas, space as _space
-from ._dynamic_stiffness import inverse_one_norm as _inverse_one_norm
+from ._dynamic_stiffness import SYMMETRIC_ORDERING, inverse_one_norm as _inverse_one_norm
 from .assembly3d import assemble_mass_3d as _assemble_mass_3d, assemble_stiffness_3d as _assemble_stiffness_3d
 from .core.checks import optional_nonnegative_scalar, positive_integer, real_array
 from .core.eigen import arpack_rng
@@ -403,16 +403,20 @@ def solve_vibroacoustic_3d(mesh, *, frequency, solid_region_names, mass_density,
         scaled = (scaling @ system @ scaling).tocsc()
         singular = ValueError(f"singular vibro-acoustic system at {hz:g} Hz: the frequency is a resonance")
         try:
-            lu = splu(scaled)
+            lu = splu(scaled, **({} if quad is None else SYMMETRIC_ORDERING))
         except RuntimeError as exc:
             raise singular from exc
-        pivots = np.abs(lu.U.diagonal())
-        if not pivots.size or pivots.min() <= 1e3 * np.finfo(float).eps * pivots.max():
-            raise singular
+        if quad is None:
+            pivots = np.abs(lu.U.diagonal())
+            if not pivots.size or pivots.min() <= 1e3 * np.finfo(float).eps * pivots.max():
+                raise singular
+        # ``lu.U`` copies both factors, which doubles the peak memory: on ten-node tetrahedra the estimate of the
+        # inverse alone decides, with losses too
         lossless = alpha == 0 and beta == 0 and not imp_groups
-        if lossless and _inverse_one_norm(lu) * (64 * np.finfo(float).eps) >= 1:
+        if (lossless or quad is not None) and _inverse_one_norm(lu) * (64 * np.finfo(float).eps) >= 1:
             raise singular
         x = scale * lu.solve(scale * rhs)
+        del lu                              # not held while the next frequency is factored
         if not np.all(np.isfinite(x)):
             raise singular
         residual = system @ x - rhs

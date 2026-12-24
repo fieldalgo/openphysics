@@ -32,7 +32,7 @@ def clamped_plate(kind):
     (entry,), (component,) = d["physics"].values(), d["geometry"]["components"].values()
     if kind == "mechanics.elasticity3d":
         entry["type"] = kind
-        for gone in [k for k in entry if k == "frequency" or "damping" in k]:
+        for gone in [k for k in entry if k in ("frequency", "element_order") or "damping" in k]:
             del entry[gone]
     for gone in ("prescribed_displacement", "traction", "gauge_pressure"):
         entry.pop(gone, None)

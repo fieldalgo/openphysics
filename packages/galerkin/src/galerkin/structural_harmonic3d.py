@@ -9,9 +9,9 @@ from scipy import linalg, sparse
 from scipy.sparse.linalg import splu
 
 from . import _elasticity3d
-from ._dynamic_stiffness import inverse_one_norm as _inverse_one_norm
+from ._dynamic_stiffness import SYMMETRIC_ORDERING, inverse_one_norm as _inverse_one_norm
 from ._public import ResultSurface, refuse_text
-from ._tetra_materials import region_property
+from ._solid_operators3d import SolidOperators, accepts
 from .core.checks import optional_nonnegative_scalar, real_array
 
 __all__ = ["StructuralHarmonic3DResult", "solve_structural_harmonic_3d"]
@@ -23,6 +23,7 @@ class StructuralHarmonic3DResult(ResultSurface):
 
     The leading axis follows the input frequency order. Displacements and reactions
     have shape (F, N, 3), stresses (F, T, 3, 3), and free-equation residuals (F,).
+    N counts the nodes of the mesh's space, edge midpoints included for a QuadraticMesh3D.
     """
 
     frequency: np.ndarray
@@ -36,7 +37,7 @@ class StructuralHarmonic3DResult(ResultSurface):
                               "reaction_force": "N", "relative_residual": "1"})
 
 
-def _solve_free(stiffness, mass, k_weight, m_weight, force, hz):
+def _solve_free(stiffness, mass, k_weight, m_weight, force, hz, ordering):
     dynamic = k_weight * stiffness + m_weight * mass
     # Scale with the *uncancelled* stiffness and inertia. At a one-DOF
     # resonance a rounded K - omega² M may be nonzero and have condition
@@ -48,7 +49,7 @@ def _solve_free(stiffness, mass, k_weight, m_weight, force, hz):
     scaling = sparse.diags(scale)
     matrix = (scaling @ dynamic @ scaling).tocsc()
     try:
-        factor = splu(matrix)
+        factor = splu(matrix, **ordering)
     except RuntimeError as exc:
         raise ValueError(f"singular structural dynamic stiffness at {hz:g} Hz") from exc
 
@@ -66,7 +67,8 @@ def solve_structural_harmonic_3d(mesh, *, youngs_modulus, poisson_ratio, mass_de
                                  stiffness_proportional_damping_coefficient=None):
     """Solve [K - omega² M - i omega (alpha M + beta K)] u = f on free components.
 
-    Use a Mesh3D in metres and a nonempty 1D sequence of nonnegative frequencies
+    Use a Mesh3D (linear tetrahedra, which lock in bending) or a straight-sided
+    QuadraticMesh3D in metres, and a nonempty 1D sequence of nonnegative frequencies
     in Hz. Young's modulus (Pa), Poisson ratio and density (kg/m³) may be scalars
     or region mappings. Prescribe zero displacement for enough (node, component)
     pairs to remove the rigid motions of each connected solid.
@@ -74,7 +76,8 @@ def solve_structural_harmonic_3d(mesh, *, youngs_modulus, poisson_ratio, mass_de
     The constant volume load (N/m³) and the traction (Pa) on each exterior face
     tag are Cartesian phasors under exp(-i omega t). The Rayleigh coefficients
     alpha (1/s) and beta (s) are nonnegative; None means zero damping for that
-    coefficient. Stress is the elastic Cauchy stress.
+    coefficient. Stress is the elastic Cauchy stress, on a QuadraticMesh3D its volume
+    mean in each element.
     Reactions include damping, inertia and external loads on constrained components.
     An undamped frequency with a numerically singular system raises ValueError.
     """
@@ -90,15 +93,15 @@ def solve_structural_harmonic_3d(mesh, *, youngs_modulus, poisson_ratio, mass_de
         raise ValueError("frequency must be a nonempty 1D array of nonnegative frequencies in Hz")
     alpha = optional_nonnegative_scalar(mass_proportional_damping_coefficient, "mass_proportional_damping_coefficient")
     beta = optional_nonnegative_scalar(stiffness_proportional_damping_coefficient, "stiffness_proportional_damping_coefficient")
-    gradients, volumes = _elasticity3d.element_geometry(mesh)
-    _, _, shear, lame = _elasticity3d.elastic_moduli(mesh, youngs_modulus, poisson_ratio)
-    density = region_property(mesh, mass_density, "mass_density", positive=True)
+    accepts(mesh, "the harmonic response")
+    solid = SolidOperators(mesh, youngs_modulus, poisson_ratio, mass_density)
     fixed, free = _elasticity3d.supported_dofs(mesh, prescribed_displacement)
-    force = _elasticity3d.applied_load(mesh, volumes, body_force_density, traction, complex_amplitude=True).ravel()
-    stiffness = _elasticity3d.stiffness_matrix(mesh, gradients, volumes, shear, lame)[:, free]
-    mass = _elasticity3d.mass_matrix(mesh, density)[:, free]
+    force = solid.load(body_force_density, traction, complex_amplitude=True).ravel()
+    stiffness, mass = solid.stiffness[:, free], solid.mass[:, free]
+    solid.stiffness = solid.mass = None              # not held through the factorizations
     k_free, m_free, f_free = stiffness[free], mass[free], force[free]
 
+    ordering = SYMMETRIC_ORDERING if solid.quadratic else {}
     count = frequencies.size
     displacement = np.zeros((count, mesh.num_nodes, 3), dtype=complex)
     stress = np.empty((count, mesh.num_tets, 3, 3), dtype=complex)
@@ -111,7 +114,7 @@ def solve_structural_harmonic_3d(mesh, *, youngs_modulus, poisson_ratio, mass_de
         if not np.isfinite(k_weight) or not np.isfinite(m_weight):
             raise ValueError(f"frequency or damping exceeds floating-point range at {hz:g} Hz")
         if free.size:
-            u = _solve_free(k_free, m_free, k_weight, m_weight, f_free, hz)
+            u = _solve_free(k_free, m_free, k_weight, m_weight, f_free, hz, ordering)
             displacement[j].ravel()[free] = u
         else:
             u = np.empty(0, dtype=complex)
@@ -119,7 +122,7 @@ def solve_structural_harmonic_3d(mesh, *, youngs_modulus, poisson_ratio, mass_de
         inertial = m_weight * (mass @ u)
         residual = elastic + inertial - force
         reaction[j].ravel()[fixed] = residual[fixed]
-        _, stress[j] = _elasticity3d.strain_stress(mesh, displacement[j], gradients, shear, lame)
+        stress[j] = solid.stress(displacement[j])
         if not all(np.all(np.isfinite(field)) for field in (u, residual, stress[j])):
             raise ValueError(f"structural harmonic solve produced nonfinite results at {hz:g} Hz")
         denominator = linalg.norm(elastic[free]) + linalg.norm(inertial[free]) + linalg.norm(f_free)

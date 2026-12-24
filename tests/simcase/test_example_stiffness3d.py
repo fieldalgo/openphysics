@@ -7,8 +7,7 @@ and f that of galerkin's modes on ten-node tetrahedra of the same body.
 
 - E1: random_vibration_cantilever and response_spectrum_cantilever are at most 5 % too stiff.
 - E2: the first load factor of buckling_column is within 1 % of the shear-corrected (Engesser) column.
-- E3: the examples whose mesh stays coarse (harmonic_plate, transient_plate, vibroacoustic_plate_cavity) say so in
-  their name.
+- E3: the examples whose mesh stays coarse (transient_plate) say so in their name.
 """
 
 from __future__ import annotations
@@ -62,6 +61,6 @@ def test_e2_the_buckling_example_is_near_the_shear_corrected_column():
     assert abs(result.load_factor[0] / reference - 1) <= 0.01
 
 
-@pytest.mark.parametrize("name", ["harmonic_plate", "transient_plate", "vibroacoustic_plate_cavity"])
+@pytest.mark.parametrize("name", ["transient_plate"])
 def test_e3_a_coarse_example_says_so_in_its_name(name):
     assert "(coarse mesh: " in shipped(name)["name"]

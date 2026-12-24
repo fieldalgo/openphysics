@@ -42,8 +42,11 @@ SIDES = ("left", "right", "bottom", "top")
 
 
 def cavity(**physics):
+    """The shipped document with the linear elements it had when these checks were registered; it is shipped at
+    element_order 2."""
     data = json.loads(EXAMPLE.read_text(encoding="utf-8"))
     entry = data["physics"]["response"]
+    del entry["element_order"]
     for key, value in physics.items():
         if value is None:
             entry.pop(key, None)
