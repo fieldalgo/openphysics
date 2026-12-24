@@ -2776,6 +2776,7 @@ async function checkReadable(text){
 function openPageSession(session,fileName){
  const card=PAGE_SESSIONS[session.application].card,view={'transient-magnetics':magView,'plates-shells':shellView,physics2d:p2dView,frames:frameView}[card];
  if(view===frameView&&!frameView.mayReplace())return;
+ if(view===p2dView&&!p2dView.mayReplace())return;
  guardLeave(fileName,false,()=>{
   for(const other of [magView,shellView,p2dView,frameView])if(other.active())other.leave();
   if(!leaveMultiphysics())return;
@@ -2786,6 +2787,7 @@ function openPageSession(session,fileName){
 }
 function openRoutedDocument(tree,route,fileName){
  if(route==='frames'&&!frameView.mayReplace())return;
+ if(route==='physics2d'&&!p2dView.mayReplace())return;
  guardLeave(fileName,route==='model3d'?'model3d':false,()=>{
   for(const view of [magView,shellView,p2dView,frameView,traceView])if(view.active())view.leave();
   if(!leaveMultiphysics())return;
