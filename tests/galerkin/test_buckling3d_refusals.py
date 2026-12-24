@@ -3,9 +3,8 @@
 """Acceptance of galerkin.buckling3d's refusals, and of a prestress of mixed sign that must not be refused.
 
 R1: no load, or a load that gives sigma0 = 0, is refused as "the prestress is zero". R2: a prestress
-that compresses no mode is refused as "no positive load factor"; the refusal says how many of the largest
-|1/load factor| it searched and down to what magnitude, so a positive factor above 1/that magnitude is
-not excluded. The sign-flip injection and the large tension cases ran into ARPACK's iteration limit on
+that compresses no mode is refused as "no positive load factor up to s", s the load at which the
+prestress reaches Young's modulus; a larger factor of the discrete equations is not excluded. The sign-flip injection and the large tension cases ran into ARPACK's iteration limit on
 the first implementation; the search was then capped and widened, and these cases, together with the
 column, plate and shear cases below that were not used in its development, were checked after the fix.
 """
@@ -19,7 +18,7 @@ from galerkin.mesh3d import box_mesh
 from galerkin.quadratic_mesh3d import QuadraticMesh3D
 
 R1 = "the prestress is zero: there is no buckling load"
-R2 = "no positive load factor: the prestress does not compress any mode"
+R2 = "no positive load factor up to "
 
 
 @pytest.fixture(scope="module")
