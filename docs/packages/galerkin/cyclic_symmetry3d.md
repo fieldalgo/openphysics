@@ -5,7 +5,7 @@
 `galerkin.cyclic_symmetry3d` solves a body made of N equal sectors around an axis, such as a bladed disc or a flange, on the
 mesh of one sector. `solve_cyclic_elasticity_3d` gives the static displacement and stress, `solve_cyclic_modes_3d` the natural
 frequencies per harmonic index and `solve_cyclic_steady_heat_3d` the steady temperature. Nothing is approximated by the symmetry: the result is that of the whole wheel meshed with N copies
-of the sector. Natural frequencies also run from a JSON document: [`mechanics.cyclic_modes3d`](../simcase/mechanics_cyclic3d.md).
+of the sector. Natural frequencies and static loads also run from JSON documents: [`mechanics.cyclic_modes3d` and `mechanics.cyclic_elasticity3d`](../simcase/mechanics_cyclic3d.md).
 
 ```python
 import numpy as np

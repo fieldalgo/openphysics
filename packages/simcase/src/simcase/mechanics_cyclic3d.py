@@ -126,10 +126,10 @@ def _slots():
     return tuple(out)
 
 
-def _refuse_03(tree):
+def refuse_03(tree, kind=MODES):
     g = tree.get("geometry") if isinstance(tree, dict) else None
     comps = g.get("components") if isinstance(g, dict) else None
-    words = (f"{MODES} takes a version 1 geometry block with two components: the sector's footprint, of dimension 2d, and a 3d component of one layers "
+    words = (f"{kind} takes a version 1 geometry block with two components: the sector's footprint, of dimension 2d, and a 3d component of one layers "
              "feature that names it in every layer")
     if not isinstance(comps, dict) or len(comps) != 2:
         return ("geometry", words)
@@ -181,9 +181,9 @@ def side_names(doc, stack) -> set:
     return {*SECTOR_TAGS, "outer", *tags}
 
 
-def _check_names(doc, p, path, stack):
+def _check_names(doc, p, path, stack, loads):
     names = side_names(doc, stack)
-    for key in ("supports", "prestress_supports", "traction", "gauge_pressure"):
+    for key in loads:
         for boundary in p.get(key) or {}:
             where = f"{path}.{key}.{boundary}"
             if boundary in cyclic_sector.CUT:
@@ -193,29 +193,41 @@ def _check_names(doc, p, path, stack):
                         "E-SELECTION-UNKNOWN")
 
 
-def validate_cyclic(doc) -> None:
+def check_sector(doc, kind, keys, loads):
+    """The checks that the cyclic types share, but for the geometry of the cut: ``(name, entry, path, check of the cut)``."""
     if doc.si is None:
-        _refuse(f"{MODES} reads format 0.3 documents only (\"openphysics\": \"0.3\")", "openphysics", "E-FORMAT")
+        _refuse(f"{kind} reads format 0.3 documents only (\"openphysics\": \"0.3\")", "openphysics", "E-FORMAT")
     doc.sole_physics()
     name, p = next(iter(doc.si["physics"].items()))
     if not isinstance(name, str) or not name.isidentifier():
         _refuse("physics: name must be an identifier", f"physics.{name}")
     path = f"physics.{name}"
     if "element_size" not in (doc.si.get("mesh") or {}):
-        _refuse(f'mesh.element_size: required by {MODES} (for example "5 mm")', "mesh.element_size", "E-KEY-MISSING")
+        _refuse(f'mesh.element_size: required by {kind} (for example "5 mm")', "mesh.element_size", "E-KEY-MISSING")
     for key in (doc.data.get("mesh") or {}):
         if key not in ("element_size", "element_count_limit"):
-            _refuse(f"mesh.{key}: {MODES} takes element_size only", f"mesh.{key}", "E-KEY-UNKNOWN")
+            _refuse(f"mesh.{key}: {kind} takes element_size only", f"mesh.{key}", "E-KEY-UNKNOWN")
     count, where = int(p["sector_count"]), f"{path}.sector_count"
     if not 2 <= count <= MAXIMUM_SECTORS:
         _refuse(f"{where}: give 2 to {MAXIMUM_SECTORS} sectors; a whole body has no cut faces", where, "E-DOMAIN")
     sense = cyclic_sector.sense_of(m3._vector3(p["rotation_axis"], f"{path}.rotation_axis", "rotation_axis"), f"{path}.rotation_axis")
     position = m3._vector3(p["position"], f"{path}.position", "position (a point on the axis)")
     stack = _stack(doc)
-    keys = MATERIAL_KEYS + ((EXPANSION,) if p.get("temperature_rise") is not None else ())
     used = {n for row in stack.table.values() for n in row if n is not None}
-    m3.check_materials(doc, SimpleNamespace(regions={r: m for r, m in stack.materials.items() if r in used}), keys, MODES)
-    _check_names(doc, p, path, stack)
+    m3.check_materials(doc, SimpleNamespace(regions={r: m for r, m in stack.materials.items() if r in used}), tuple(keys), kind)
+    _check_names(doc, p, path, stack, loads)
+    if doc.si["study"] != {"type": "single"}:
+        _refuse(f'study.type: {kind} supports only {{"type": "single"}}', "study.type")
+    if doc.si["results"].get("plots"):
+        _refuse(f"results.plots: {kind} is headless; plots=true is not supported", "results.plots")
+    return name, p, path, lambda: cyclic_sector.sector_footprint(doc.geometry_model, doc.component, position, count, sense, path)
+
+
+def validate_cyclic(doc) -> None:
+    given = next(iter(((doc.si or {}).get("physics") or {}).values()), {})
+    name, p, path, check_cut = check_sector(doc, MODES, MATERIAL_KEYS + ((EXPANSION,) if given.get("temperature_rise") is not None else ()),
+                                             ("supports", "prestress_supports", "traction", "gauge_pressure"))
+    count = int(p["sector_count"])
     m3._validate_loads(p, path)
     if "prestress_supports" in p and not p["prestress_supports"]:
         where = f"{path}.prestress_supports"
@@ -233,11 +245,7 @@ def validate_cyclic(doc) -> None:
     if rows > MAXIMUM_ROWS:
         _refuse(f"{path}: {len(speeds_of(p))} speeds x {len(given)} harmonic indices x {int(p['mode_count'])} modes are {rows:,} frequencies, more than "
                 f"{MAXIMUM_ROWS:,}; ask for fewer of one of them", path, "E-DOMAIN")
-    if doc.si["study"] != {"type": "single"}:
-        _refuse(f'study.type: {MODES} supports only {{"type": "single"}}', "study.type")
-    if doc.si["results"].get("plots"):
-        _refuse(f"results.plots: {MODES} is headless; plots=true is not supported", "results.plots")
-    cyclic_sector.sector_footprint(doc.geometry_model, doc.component, position, count, sense, path)
+    check_cut()
     if _loaded(p):
         released = md.released_supports({"supports": p.get("supports") or {}, "prestress_supports": p.get("prestress_supports")})
         prestress_notes.warn_released(doc, name, "prestress_supports", "supports", released)
@@ -263,23 +271,22 @@ def _check_speeds(p, path):
 # ----------------------------------------------------------------------------- running
 
 def build_cyclic_sector(doc):
-    """The ``galerkin.Mesh3D`` (m) of the sector that a ``mechanics.cyclic_modes3d`` document describes, with the exterior face tags ``cut_low`` and
+    """The ``galerkin.Mesh3D`` (m) of the sector that a ``mechanics.cyclic_modes3d`` or ``mechanics.cyclic_elasticity3d`` document describes, with the exterior face tags ``cut_low`` and
     ``cut_high``: the rotation by 360/N degrees about rotation_axis takes the first to the second, node for node."""
-    doc = _document(doc)
-    return _build(doc)
+    return build(accepted(doc, (MODES, "mechanics.cyclic_elasticity3d")))
 
 
-def _document(document):
+def accepted(document, kinds):
     import copy
     from .schema import Document
     doc = document if isinstance(document, Document) else Document.from_dict(copy.deepcopy(document))
     doc.validate()
-    if doc.sole_physics()[1].get("type") != MODES:
-        raise DocumentError(f"a {MODES} document is needed", path="physics", code="E-CONTRACT")
+    if doc.sole_physics()[1].get("type") not in kinds:
+        raise DocumentError(f"a {' or '.join(kinds)} document is needed", path="physics", code="E-CONTRACT")
     return doc
 
 
-def _build(doc):
+def build(doc):
     name, p = next(iter(doc.si["physics"].items()))
     path = f"physics.{name}"
     limit = 10 * MAXIMUM_NODES                                  # far more than a mesh with so few nodes can have; more would be refused once it is built
@@ -287,14 +294,20 @@ def _build(doc):
                                      int(p["sector_count"]), cyclic_sector.sense_of(p["rotation_axis"], path), path, limit)[0]
 
 
-def solve_cyclic_modes3d(document, mesh, verbose=True):
-    """Solve a ``mechanics.cyclic_modes3d`` document on its mesh (``build_cyclic_sector``'s result): ``simcase.run``'s result, bit for bit, with no
-    mesh time."""
-    doc = _document(document).copy()
+def given_mesh(document, mesh, kind):
+    """A copy of the document that owns its diagnostics, checked against the mesh it is to be solved on."""
+    doc = accepted(document, (kind,)).copy()
     doc.validate()
     for tag in cyclic_sector.CUT:
         if tag not in mesh.tagged_faces:
             _refuse(f"the mesh has no faces {tag!r}; give the mesh of build_cyclic_sector", "geometry")
+    return doc
+
+
+def solve_cyclic_modes3d(document, mesh, verbose=True):
+    """Solve a ``mechanics.cyclic_modes3d`` document on its mesh (``build_cyclic_sector``'s result): ``simcase.run``'s result, bit for bit, with no
+    mesh time."""
+    doc = given_mesh(document, mesh, MODES)
     return _solve(doc, mesh, 0.0, verbose)
 
 
@@ -303,15 +316,19 @@ def run_cyclic(doc, verbose=True):
     doc = doc.copy()
     doc.validate()
     t0 = time.perf_counter()
-    mesh = _build(doc)
+    mesh = build(doc)
     return _solve(doc, mesh, time.perf_counter() - t0, verbose)
+
+
+def check_nodes(nodes):
+    if nodes > MAXIMUM_NODES:
+        _refuse(f"mesh.element_size: the sector has {nodes:,} nodes; the limit is {MAXIMUM_NODES:,}, for about 6 GB of memory. Use a larger mesh.element_size",
+                "mesh.element_size", "E-MESH-COUNT")
 
 
 def _check_size(p, nodes):
     """Refuse a sector or a list of speeds and indices that would take too long, before any solve."""
-    if nodes > MAXIMUM_NODES:
-        _refuse(f"mesh.element_size: the sector has {nodes:,} nodes; the limit is {MAXIMUM_NODES:,}, for about 6 GB of memory. Use a larger mesh.element_size",
-                "mesh.element_size", "E-MESH-COUNT")
+    check_nodes(nodes)
     speeds, asked = len(speeds_of(p)), len(indices_of(p))
     times = speeds * (int(p["sector_count"]) // 2 + 1) * _loaded(p) + 2.5 * speeds * asked
     seconds = SECONDS * times * nodes ** 2
@@ -446,6 +463,25 @@ def _solve(doc, mesh, t_mesh, verbose):
     return md._finish(doc, result, result.report(), verbose)
 
 
+def wheel_entries(doc, mesh, p) -> dict:
+    """The summary's entries on the sector, its cut and the wheel's mass."""
+    from . import results_common
+    vo, ta = results_common.value_object, results_common.tagged_array
+    count = int(p["sector_count"])
+    density = {name: doc.si["materials"][m].get("mass_density") for name, m in t3._region_materials(doc, mesh).items()}
+    mass = None                                                 # a static type without a spin does not need the density
+    if None not in density.values():
+        mass = float(mesh.volumes() @ np.array([float(density[n]) for n in mesh.region_names])[mesh.regions])
+    low = np.asarray(mesh.tagged_faces[cyclic_sector.CUT[0]])
+    corner = np.asarray(mesh.nodes)[low]
+    start = (corner[..., :2] - [float(v) for v in p["position"][:2]]).reshape(-1, 2)
+    start = start[np.argmax(np.hypot(*start.T))]
+    return {"sector_count": count, "rotation_axis": ta(p["rotation_axis"], "rotation_axis"), "position": ta(p["position"], "position"),
+            "cut": {"start_degrees": math.degrees(math.atan2(start[1], start[0])), "nodes": int(len(np.unique(low))),
+                    "area": vo(float(np.linalg.norm(np.cross(corner[:, 1] - corner[:, 0], corner[:, 2] - corner[:, 0]), axis=1).sum() / 2), "area")},
+            "mass": None if mass is None else {"sector": vo(mass, "effective_mass"), "wheel": vo(count * mass, "effective_mass")}}
+
+
 def possible_diameters(index, count) -> list:
     """The numbers of nodal diameters that a harmonic index holds, up to 3 N / 2."""
     return sorted({abs(index + j * count) for j in (-1, 0, 1)} - {m for m in (index + count, count - index) if m > 1.5 * count})
@@ -502,18 +538,8 @@ class CyclicModes3DRunResult(md._PrestressResult):
         result, p = self._common_summary(MODES)
         self._static_echo(result, p)
         r, count = self.response, int(p["sector_count"])
-        density = {name: float(self.doc.si["materials"][m]["mass_density"]) for name, m in t3._region_materials(self.doc, self.mesh).items()}
-        mass = float(self.mesh.volumes() @ np.array([density[n] for n in self.mesh.region_names])[self.mesh.regions])
-        low = np.asarray(self.mesh.tagged_faces[cyclic_sector.CUT[0]])
-        corner = np.asarray(self.mesh.nodes)[low]
-        start = (corner[..., :2] - [float(v) for v in p["position"][:2]]).reshape(-1, 2)
-        start = start[np.argmax(np.hypot(*start.T))]
-        result.update(
-            sector_count=count, rotation_axis=ta(p["rotation_axis"], "rotation_axis"), position=ta(p["position"], "position"),
-            cut={"start_degrees": math.degrees(math.atan2(start[1], start[0])), "nodes": int(len(np.unique(low))),
-                 "area": vo(float(np.linalg.norm(np.cross(corner[:, 1] - corner[:, 0], corner[:, 2] - corner[:, 0]), axis=1).sum() / 2), "area")},
-            mass={"sector": vo(mass, "effective_mass"), "wheel": vo(count * mass, "effective_mass")}, harmonic_indices=[int(n) for n in r.harmonic_index],
-            notes=[LOADS_TURN, INDEX_NOTE] + ([NO_CORIOLIS] if np.any(r.angular_velocity) else []) + ([SPEED_NOTE] if len(r.angular_velocity) > 1 else []))
+        result.update(wheel_entries(self.doc, self.mesh, p), harmonic_indices=[int(n) for n in r.harmonic_index],
+                      notes=[LOADS_TURN, INDEX_NOTE] + ([NO_CORIOLIS] if np.any(r.angular_velocity) else []) + ([SPEED_NOTE] if len(r.angular_velocity) > 1 else []))
         if p.get("temperature_rise") is not None:
             result["temperature_rise"] = vo(p["temperature_rise"], "temperature_rise")
 
@@ -574,4 +600,4 @@ KIND = register(PhysicsKind(
     name=KIND_NAME, types=frozenset({MODES}), precedence=113, validate=validate_cyclic, run=run_cyclic, summary=summary_cyclic,
     result_types=(CyclicModes3DRunResult,), fresh_output=True,
     stage_refusal="{stage} is an EM 2D stage; use run(document) for cyclic wheel documents",
-    slots=_slots(), forms_03=frozenset({"v1"}), refuse_03=_refuse_03, geometry_3d=True))
+    slots=_slots(), forms_03=frozenset({"v1"}), refuse_03=refuse_03, geometry_3d=True))
