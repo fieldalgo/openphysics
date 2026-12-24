@@ -54,7 +54,7 @@ result.save("out/")                                           # summary.json, fi
 Linear tetrahedra are too stiff in bending. The run reports it as `W-P1-LOCKING` when it is off by about 10 % or more
 ([what it counts and misses](../galerkin/stress_recovery.md#in-documents)). A 100 × 10 × 10 mm cantilever
 under an end shear deflects 17.3 % less at its tip than beam theory with 4 elements through its height, 5.2 % less with 8
-and 3.5 % less with 10. The run warns of it ([`W-P1-LOCKING`](#warning-of-too-few-elements-in-bending)).
+and 3.5 % less with 10.
 Refine until the result stops changing. Or use [hexahedra](#hexahedra) if every
 face is normal to x, y or z. This kind has no second-order tetrahedra;
 [`mechanics.plasticity3d`](mechanics_plasticity3d.md) with `element_order` 2 and a yield stress that is not reached
@@ -81,9 +81,8 @@ read-back, and returns the result `simcase.run` returns, bit for bit, with no me
 | `physics.<name>.supports` | required: `{boundary: "fixed" \| "roller"}` |
 | `physics.<name>.traction` | `{boundary: [x, y, z]}` in Pa: the total traction σ·n, a global Cartesian vector |
 | `physics.<name>.gauge_pressure` | `{boundary: p}` in Pa, **positive into the body**: traction = −p n, n the outward normal |
-| `physics.<name>.accept` | `{"W-P1-LOCKING": "reason"}`: acknowledges the [warning](#warning-of-too-few-elements-in-bending); `W-JOINT-OPENS` likewise |
 | `physics.<name>.body_force_density` | `[x, y, z]` in N/m³ over every region; absent: none |
-| `physics.<name>.accept` | `{"W-P1-LOCKING": "reason"}`: acknowledges the warning of [too stiff linear cells](../galerkin/stress_recovery.md#in-documents); `W-SMALL-STRAIN`, of [small-strain theory](#small-strain-theory), likewise |
+| `physics.<name>.accept` | `{"W-P1-LOCKING": "reason"}`: acknowledges the warning of [too stiff linear cells](../galerkin/stress_recovery.md#in-documents); `W-SMALL-STRAIN`, of [small-strain theory](#small-strain-theory), likewise; `W-JOINT-OPENS`, `W-JOINT-SLIPS` and `W-BOLT-PUSHES`, of [bolted joints](mechanics_connections3d.md), too |
 | `physics.<name>.bolts`, `.joints`, `.connections` | [bolt preload, the state of a joint, links and springs](mechanics_connections3d.md) |
 | `mesh.element_size` | required, as for `thermal.steady3d` |
 | `mesh.element_type`, `physics.<name>.element_order` | `"hexahedron"` with 1 or 2: a grid of [hexahedra](#hexahedra). Tetrahedra take order 1 only |
@@ -161,7 +160,12 @@ changed, and whether a finer mesh would settle the largest stress ([3D documents
 
 ## Warning of too few elements in bending
 
-`W-P1-LOCKING` (a warning, at `mesh.element_size`) is raised before the solve when, along x, y or z, a body
+Static documents (`elasticity3d`, `thermoelastic3d`) and `modes3d` on linear tetrahedra are judged by
+[their own stress](../galerkin/stress_recovery.md#in-documents) after the solve, and those with
+[bolts or links](mechanics_connections3d.md#how-accurate-is-a-bolted-joint) for the tightening and the loads apart. This section is about the
+other 3D structure kinds, and frequencies with `connections`.
+
+There `W-P1-LOCKING` (a warning, at `mesh.element_size`) is raised from the mesh and the supports alone when, along x, y or z, a body
 
 - reaches at least 2 thicknesses from its supports: the distance, in the plane normal to that axis, from its
   farthest node to the nearest node whose displacement along the axis is held. It is 0 for a body fixed over its base; and
@@ -180,7 +184,7 @@ The reference is a mesh of 27-node hexahedra. The thresholds were chosen from th
 used for it (a beam held at both ends, a plate held on its sides, a strip of ten layers), 4 elements left the
 deflection 7 to 17 % short, with the warning, and 7 elements 4 to 7 %, without it.
 
-The other 3D structure kinds on linear tetrahedra raise it too: `thermoelastic3d`, `transient_thermoelastic3d`, `buckling3d`,
+The kinds that raise it on linear tetrahedra: `transient_thermoelastic3d`, `buckling3d`,
 `harmonic3d`, `transient3d`, `response_spectrum3d`, `random_vibration3d`, `topology3d`, `hygrothermal3d`,
 `prestressed_modes3d` and `rotating_modes3d`. At `element_order: 2`,
 `thermoelastic3d`, `buckling3d`, `hygrothermal3d`, `prestressed_modes3d` and `rotating_modes3d` raise `W-P2-THIN-PLATE` instead, for a thin plate on long ten-node tetrahedra: the
