@@ -487,3 +487,33 @@ def test_max_events_is_a_stop_even_after_a_failed_mode(monkeypatch):
         solve_frame_plastic_3d(nodes, members, held={0: "clamped", 2: "clamped"}, force={1: (0.0, 0.0, -1.0)},
                                plastic_moment={0: (None, MP, None), 1: (None, MP, None)}, max_events=3)
     assert info.value.partial.stop_reason == "max_events" and info.value.partial.mechanism is None
+
+
+# ----------------------------------------------------------------------------------------------- the guard (contrived)
+
+def test_the_guard_warns_when_a_kept_hinge_turns_against_its_moment(monkeypatch):
+    """A contrived case: no frame met so far reaches this guard, so C1's collapse is altered on its way out. The
+    first active hinge is marked as kept by the cycle rule and made to turn against its moment, with twice its
+    rotation. The signed kinematic load does not see that; the unsigned one, Σ capacity |θ_p| / (f·φ), is then above
+    λ_c by more than 1e-6, and the run warns with the bracket. λ_c itself is unchanged."""
+    from galerkin import frame3d
+    finish = frame3d._PlasticRun.finish
+
+    def contrived(self, dU, dtp, lam, work):
+        k = sorted(self.active)[0]
+        self.kept.add(k)
+        dtp = np.array(dtp, copy=True)
+        dtp[k] = -2.0 * dtp[k]
+        return finish(self, dU, dtp, lam, work)
+    monkeypatch.setattr(frame3d._PlasticRun, "finish", contrived)
+    length = 4.0
+    nodes, members = line_beam(length, 2)
+    pm = {0: (None, MP, None), 1: (None, MP, None)}
+    with pytest.warns(RuntimeWarning, match=r"kept active by the cycle rule turns against its moment .* lies between "
+                                            r"λ = (\S+) and the mechanism's unsigned kinematic load (\S+)$") as rec:
+        r = solve_frame_plastic_3d(nodes, members, held={0: "clamped", 2: "clamped"}, force={1: (0.0, 0.0, -1.0)},
+                                   plastic_moment=pm)
+    assert rel(r.load_factor, 8 * MP / length) <= 1e-9 and r.stop_reason == "mechanism"
+    (w,) = [x for x in rec if "kept active by the cycle rule" in str(x.message)]
+    lo, hi = (float(v) for v in str(w.message).rsplit("λ = ", 1)[1].split(" and the mechanism's unsigned kinematic load "))
+    assert rel(lo, r.load_factor) <= 1e-9 and hi > lo * (1.0 + 1e-6)
