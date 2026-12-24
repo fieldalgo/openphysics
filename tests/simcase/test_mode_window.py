@@ -79,7 +79,8 @@ def test_a_warning_is_accepted_and_stays_with_its_run():
 
 
 def test_a_plane_of_symmetry_is_no_wall_of_the_box():
-    """A slab across the box: the walls that the film touches have no part, and the width between them is not the box's."""
+    """A slab across the box: magnetic walls that the film touches have no part, and for a vector mode the width between
+    such walls is not the box's. A scalar mode is zero at an electric wall, film or not."""
     nodes = np.array([[x, y] for y in np.linspace(-3, 3, 13) for x in (0.0, 0.5)])
     triangles = np.array([t for i in range(0, 24, 2) for t in ((i, i + 1, i + 3), (i, i + 3, i + 2))])
     centre = nodes[triangles].mean(axis=1)[:, 1]
@@ -90,10 +91,12 @@ def test_a_plane_of_symmetry_is_no_wall_of_the_box():
     out = errors(nodes, triangles, np.zeros(len(triangles), dtype=int), eps, 2.0, 1.5, field, planes, "scalar")
     assert set(out["walls"]) == {"bottom", "top"}
     empty = deficit(nodes, triangles, np.ones(len(eps)), 2.0, 1.0, np.sqrt(0.9), walls, "scalar")
-    crossed = deficit(nodes, triangles, eps, 2.0, 1.0, np.sqrt(0.9), walls, "scalar")
+    assert deficit(nodes, triangles, eps, 2.0, 1.0, np.sqrt(0.9), walls, "scalar") == pytest.approx(empty)
+    crossed = deficit(nodes, triangles, eps, 2.0, 1.0, np.sqrt(0.9), walls, "vector")
     assert crossed == pytest.approx(0.1 * 4 / (np.pi / 6) ** 2)
     assert empty == pytest.approx(0.1 * 4 / ((np.pi / 6) ** 2 + (np.pi / 0.5) ** 2))
-    magnetic = {**walls, "bottom": "pmc"}
+    assert deficit(nodes, triangles, eps, 2.0, 1.0, np.sqrt(0.9), planes, "scalar") == pytest.approx(crossed)
+    magnetic = {**planes, "bottom": "pmc"}
     assert deficit(nodes, triangles, eps, 2.0, 1.0, np.sqrt(0.9), magnetic, "scalar") == pytest.approx(4 * crossed)
     assert deficit(nodes, triangles, eps, 2.0, 1.0, np.sqrt(0.9), dict.fromkeys(walls, "pmc"), "scalar") is None
 
@@ -159,3 +162,12 @@ def test_the_layers_along_a_wall_give_the_index_of_their_own_mode(along):
     exact = brentq(even, clad + 1e-9, core - 1e-9)
     for ends in ((True, True), (False, True), (False, False)):
         assert np.sqrt(_film_beta2(corner, eps, k, 0, on, beside, ends, along)) / k == pytest.approx(exact, abs=1e-4)
+
+
+def test_a_rib_mode_pressed_below_the_substrate_is_told():
+    """The film goes through the side walls and not through the bottom one, which gives the index that a guided mode lies above."""
+    far = solved(rib(9.0, film=0.3))[0]
+    assert float(np.real(far.effective_index[0, 0])) > SUBSTRATE
+    near, found = solved(rib(1.1, film=0.3))
+    assert float(np.real(near.effective_index[0, 0])) < SUBSTRATE
+    assert found[WINDOW].path == "physics.em1.mode_count" and "larger" in found[WINDOW].message
