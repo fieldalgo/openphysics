@@ -1649,16 +1649,8 @@ impl State<'_> {
         owner.is_some()
     }
 
-    /// Moves facet point v to (about) p, keeping it exactly in its plane: p as
-    /// a + s (b - a) + r (c - a) on v's own three input points, least squares in doubles.
-    fn set_facet_point(&mut self, v: u32, sp: SPoint) {
-        self.memo.clear(&self.cx.star[v as usize]);
-        let n = self.g.input.len();
-        self.g.set_s(v as usize - n, sp);
-        let m = self.g.view();
-        self.xyz[v as usize] = m.rounded(m.from_id(v));
-    }
-
+    /// The place nearest p that keeps facet point v exactly in its plane: a + s (b - a) +
+    /// r (c - a) on v's own three input points, least squares in doubles.
     fn facet_point_at(&self, v: u32, p: P3) -> Option<SPoint> {
         let n = self.g.input.len();
         let old = self.g.s[v as usize - n];
@@ -1675,64 +1667,58 @@ impl State<'_> {
     /// tetrahedra inside the domain; every tetrahedron around the point keeps its orientation.
     fn slide_facets(&mut self) {
         let n = self.g.input.len();
-        for _pass in 0..5 {
-            let mut moved = 0u32;
-            for v in n as u32..(n + self.g.s.len()) as u32 {
-                if !self.slidable(v) {
-                    continue;
-                }
-                let all: Vec<u32> = self.cx.star[v as usize].iter().copied()
-                    .filter(|&u| self.cx.alive[u as usize]).collect();
-                let star: Vec<u32> = all.iter().copied().filter(|&u| self.inside[u as usize]).collect();
-                if star.is_empty() {
-                    continue;
-                }
-                // the target: the centroid of v's neighbours in the facet (the other vertices
-                // of its subfacets), which lies in the facet's plane
-                let mut ring: Vec<u32> = Vec::new();
-                for &u in &all {
-                    let w = self.cx.tets[u as usize];
-                    for i in 0..4 {
-                        let k = key(face(&w, i));
-                        if k.contains(&v) && self.sub.contains_key(&k) {
-                            ring.extend(k.iter().copied().filter(|&x| x != v));
-                        }
+        // no tetrahedron changes here, so what may slide, its star and its neighbours stay:
+        // (point, its tetrahedra, the other vertices of its subfacets), one after the other
+        let (mut points, mut held): (Vec<(u32, usize, usize)>, Vec<u32>) = (Vec::new(), Vec::new());
+        for v in n as u32..(n + self.g.s.len()) as u32 {
+            if !self.slidable(v) {
+                continue;
+            }
+            let all: Vec<u32> = self.cx.star[v as usize].iter().copied().filter(|&u| self.cx.alive[u as usize]).collect();
+            if !all.iter().any(|&u| self.inside[u as usize]) {
+                continue;
+            }
+            let mut ring: Vec<u32> = Vec::new();
+            for &u in &all {
+                let w = self.cx.tets[u as usize];
+                for i in 0..4 {
+                    let k = key(face(&w, i));
+                    if k.contains(&v) && self.sub.contains_key(&k) {
+                        ring.extend(k.iter().copied().filter(|&x| x != v));
                     }
                 }
-                ring.sort_unstable();
-                ring.dedup();
-                if ring.len() < 3 {
-                    continue;
-                }
+            }
+            ring.sort_unstable();
+            ring.dedup();
+            if ring.len() < 3 {
+                continue;
+            }
+            held.extend(&all);
+            points.push((v, held.len(), held.len() + ring.len()));
+            held.extend(&ring);
+        }
+        for _pass in 0..5 {
+            let (mut moved, mut start) = (0u32, 0);
+            for &(v, mid, end) in &points {
+                let (all, ring) = (&held[start..mid], &held[mid..end]);
+                start = end;
+                // the target: the centroid of v's neighbours in the facet, which lies in the
+                // facet's plane
                 let mut cen = [0.0; 3];
-                for &w in &ring {
+                for &w in ring {
                     for k in 0..3 {
                         cen[k] += self.xyz[w as usize][k] / ring.len() as f64;
                     }
                 }
-                let worst = |st: &Self| star.iter().map(|&u| st.tet_q(u)).fold(1.0f64, f64::min);
-                let mean = |st: &Self| star.iter().map(|&u| st.tet_q(u)).sum::<f64>();
-                let dmin = |st: &Self| star.iter().map(|&u| st.min_dihedral(u)).fold(180.0f64, f64::min);
-                let (base, mbase, dbase) = (worst(self), mean(self), dmin(self).min(DIHEDRAL_MIN));
-                let rcap = self.rho_cap(&star);
-                let old = self.g.s[v as usize - n];
                 let p0 = self.xyz[v as usize];
-                for f in [1.0, 0.5, 0.25] {
-                    let c: P3 = std::array::from_fn(|k| p0[k] + f * (cen[k] - p0[k]));
-                    let Some(sp) = self.facet_point_at(v, c) else { break };
-                    self.set_facet_point(v, sp);
-                    let ok = all.iter().all(|&u| {
-                        let w = self.cx.tets[u as usize];
-                        self.orient(w) > 0
-                    });
-                    let w = if ok { worst(self) } else { 0.0 };
-                    if ok && (w > base + 1e-12 || (w >= base.min(SMOOTH_FLOOR) && mean(self) > mbase + 1e-9)) && dmin(self) >= dbase
-                        && star.iter().all(|&u| self.tet_rho(u) <= rcap) {
-                        moved += 1;
+                let mut places = [None; 3];
+                for (place, f) in places.iter_mut().zip([1.0, 0.5, 0.25]) {
+                    *place = self.facet_point_at(v, std::array::from_fn(|k| p0[k] + f * (cen[k] - p0[k])));
+                    if place.is_none() {
                         break;
                     }
-                    self.set_facet_point(v, old);
                 }
+                moved += self.slide(v, all, places) as u32;
             }
             self.stats.smooth_moves += moved;
             if moved == 0 {
@@ -1746,26 +1732,32 @@ impl State<'_> {
     /// strictly between the two vertices next to it on the segment.
     fn slide_segments(&mut self) {
         let n = self.g.input.len();
+        // as in slide_facets: (point, the vertices next to it on the segment, its tetrahedra,
+        // its neighbours)
+        let (mut points, mut held): (Vec<(u32, [u32; 2], usize, usize)>, Vec<u32>) = (Vec::new(), Vec::new());
+        for v in n as u32..(n + self.g.s.len()) as u32 {
+            if self.g.s[v as usize - n].kind() != crate::mixed::Kind::Segment {
+                continue;
+            }
+            let all: Vec<u32> = self.cx.star[v as usize].iter().copied().filter(|&u| self.cx.alive[u as usize]).collect();
+            if !all.iter().any(|&u| self.inside[u as usize]) {
+                continue;
+            }
+            let mut nb: Vec<u32> = all.iter().flat_map(|&u| self.cx.tets[u as usize]).filter(|&x| x != v).collect();
+            nb.sort_unstable();
+            nb.dedup();
+            let ends: Vec<u32> = nb.iter().copied().filter(|&x| self.seg.contains_key(&ekey(v, x))).collect();
+            let &[e0, e1] = &ends[..] else { continue };
+            held.extend(&all);
+            points.push((v, [e0, e1], held.len(), held.len() + nb.len()));
+            held.extend(&nb);
+        }
         for _pass in 0..5 {
-            let mut moved = 0u32;
-            for v in n as u32..(n + self.g.s.len()) as u32 {
+            let (mut moved, mut start) = (0u32, 0);
+            for &(v, ends, mid, end) in &points {
+                let (all, nb) = (&held[start..mid], &held[mid..end]);
+                start = end;
                 let old = self.g.s[v as usize - n];
-                if old.kind() != crate::mixed::Kind::Segment {
-                    continue;
-                }
-                let all: Vec<u32> = self.cx.star[v as usize].iter().copied()
-                    .filter(|&u| self.cx.alive[u as usize]).collect();
-                let star: Vec<u32> = all.iter().copied().filter(|&u| self.inside[u as usize]).collect();
-                if star.is_empty() {
-                    continue;
-                }
-                let mut nb: Vec<u32> = all.iter().flat_map(|&u| self.cx.tets[u as usize]).filter(|&x| x != v).collect();
-                nb.sort_unstable();
-                nb.dedup();
-                let ends: Vec<u32> = nb.iter().copied().filter(|&x| self.seg.contains_key(&ekey(v, x))).collect();
-                if ends.len() != 2 {
-                    continue;
-                }
                 let (pa, pb) = (self.xyz[old.a as usize], self.xyz[old.b as usize]);
                 let d = sub3(&pb, &pa);
                 let dd = dot(&d, &d);
@@ -1775,37 +1767,81 @@ impl State<'_> {
                     (u.min(w), u.max(w))
                 };
                 let tc = nb.iter().map(|&x| par(&self.xyz[x as usize])).sum::<f64>() / nb.len() as f64;
-                let worst = |st: &Self| star.iter().map(|&u| st.tet_q(u)).fold(1.0f64, f64::min);
-                let mean = |st: &Self| star.iter().map(|&u| st.tet_q(u)).sum::<f64>();
-                let dmin = |st: &Self| star.iter().map(|&u| st.min_dihedral(u)).fold(180.0f64, f64::min);
-                let (base, mbase, dbase) = (worst(self), mean(self), dmin(self).min(DIHEDRAL_MIN));
-                let rcap = self.rho_cap(&star);
-                for f in [1.0, 0.5, 0.25] {
+                let places = [1.0, 0.5, 0.25].map(|f| {
                     let t = old.t + f * (tc - old.t);
                     let lo = t0 + 0.1 * (t1 - t0);
                     let hi = t1 - 0.1 * (t1 - t0);
-                    if !(t > lo && t < hi && t > 0.0 && t < 1.0) {
-                        continue;
-                    }
-                    self.set_facet_point(v, SPoint::seg(old.a, old.b, t));
-                    let ok = all.iter().all(|&u| {
-                        let w = self.cx.tets[u as usize];
-                        self.orient(w) > 0
-                    });
-                    let w = if ok { worst(self) } else { 0.0 };
-                    if ok && (w > base + 1e-12 || (w >= base.min(SMOOTH_FLOOR) && mean(self) > mbase + 1e-9)) && dmin(self) >= dbase
-                        && star.iter().all(|&u| self.tet_rho(u) <= rcap) {
-                        moved += 1;
-                        break;
-                    }
-                    self.set_facet_point(v, old);
-                }
+                    (t > lo && t < hi && t > 0.0 && t < 1.0).then(|| SPoint::seg(old.a, old.b, t))
+                });
+                moved += self.slide(v, all, places) as u32;
             }
             self.stats.smooth_moves += moved;
             if moved == 0 {
                 break;
             }
         }
+    }
+
+    /// Moves the facet or segment point v to the first of `places` that the rules of `smooth`
+    /// accept; `all` are its tetrahedra. The rules are a conjunction, so the cheap one (the
+    /// quality, in doubles) is asked first, and what the others compare with is computed only
+    /// once it holds.
+    fn slide(&mut self, v: u32, all: &[u32], places: [Option<SPoint>; 3]) -> bool {
+        #[cfg(test)]
+        let plain = self.plain_slide(v, all, places);
+        let moved = self.slide_to(v, all, places);
+        #[cfg(test)]
+        {
+            assert_eq!(moved.then(|| self.xyz[v as usize].map(f64::to_bits)), plain.map(|p| p.map(f64::to_bits)), "point {v}");
+            let [n, m] = SLID.get();
+            SLID.set([n + 1, m + moved as u32]);
+        }
+        moved
+    }
+
+    fn slide_to(&mut self, v: u32, all: &[u32], places: [Option<SPoint>; 3]) -> bool {
+        let n = self.g.input.len();
+        let p0 = self.xyz[v as usize];
+        // the star inside the domain: where v is in each tetrahedron, and its vertices
+        let mut star: Vec<(usize, [P3; 4])> = all.iter().filter(|&&u| self.inside[u as usize]).map(|&u| {
+            let w = self.cx.tets[u as usize];
+            (w.iter().position(|&x| x == v).unwrap(), w.map(|x| self.xyz[x as usize]))
+        }).collect();
+        let (base, mbase) = star.iter().map(|t| Self::q_at(&t.1)).fold((1.0f64, 0.0f64), |(w, m), q| (w.min(q), m + q));
+        let floor = base.min(SMOOTH_FLOOR);
+        let mut now: Option<(f64, f64)> = None;
+        for sp in places.into_iter().flatten() {
+            let c = self.g.rounded_at(&sp);
+            let (mut w, mut mean) = (1.0f64, 0.0f64);
+            for t in &mut star {
+                t.1[t.0] = c;
+                let q = Self::q_at(&t.1);
+                w = w.min(q);
+                mean += q;
+                if w < floor {
+                    break; // neither a better worst tetrahedron nor one good enough
+                }
+            }
+            if w >= floor && (w > base + 1e-12 || mean > mbase + 1e-9) {
+                let (dbase, rcap) = *now.get_or_insert_with(|| {
+                    let at = |t: &(usize, [P3; 4])| { let mut x = t.1; x[t.0] = p0; x };
+                    let d = star.iter().map(|t| Self::dihedral_at(&at(t))).fold(180.0f64, f64::min).min(DIHEDRAL_MIN);
+                    let r = if self.opt.ratio > 0.0 { star.iter().map(|t| Self::rho_at(at(t))).fold(0.0f64, f64::max).max(self.opt.ratio) } else { f64::INFINITY };
+                    (d, r)
+                });
+                if star.iter().all(|t| Self::dihedral_at(&t.1) >= dbase) && star.iter().all(|t| Self::rho_at(t.1) <= rcap) {
+                    let old = self.g.kept_s(v as usize - n);
+                    self.g.set_s(v as usize - n, sp);
+                    if all.iter().all(|&u| self.orient(self.cx.tets[u as usize]) > 0) {
+                        self.memo.clear(&self.cx.star[v as usize]);
+                        self.xyz[v as usize] = c;
+                        return true;
+                    }
+                    self.g.put_s(v as usize - n, old);
+                }
+            }
+        }
+        false
     }
 
     fn set_volume_point(&mut self, v: u32, p: P3) {
@@ -4309,12 +4345,40 @@ impl State<'_> {
 thread_local! {
     /// Cavities checked, those with a subfacet p encroaches, and those with a subsegment.
     static CHECKED: std::cell::Cell<[u32; 3]> = const { std::cell::Cell::new([0; 3]) };
+    /// Facet and segment points `slide` was asked for, and those it moved.
+    static SLID: std::cell::Cell<[u32; 2]> = const { std::cell::Cell::new([0; 2]) };
 }
 
 /// The cavity search and the encroachment tests as they are defined, with hashed sets and every
 /// face looked up when it is read: the tests hold each cavity of each refinement against them.
 #[cfg(test)]
 impl State<'_> {
+    /// Where `slide` puts v by its rules as they are defined: every tetrahedron of the star
+    /// measured for each of them, the point moved for each place. Leaves v where it was.
+    fn plain_slide(&mut self, v: u32, all: &[u32], places: [Option<SPoint>; 3]) -> Option<P3> {
+        let k = v as usize - self.g.input.len();
+        let star: Vec<u32> = all.iter().copied().filter(|&u| self.inside[u as usize]).collect();
+        let quality = |st: &Self| (star.iter().map(|&u| st.tet_q(u)).fold(1.0f64, f64::min), star.iter().map(|&u| st.tet_q(u)).sum::<f64>());
+        let angle = |st: &Self| star.iter().map(|&u| st.min_dihedral(u)).fold(180.0f64, f64::min);
+        let ((base, mbase), dbase, rcap) = (quality(self), angle(self).min(DIHEDRAL_MIN), self.rho_cap(&star));
+        let (old, p0) = (self.g.s[k], self.xyz[v as usize]);
+        let mut to = None;
+        for sp in places.into_iter().flatten() {
+            self.g.set_s(k, sp);
+            let m = self.g.view();
+            self.xyz[v as usize] = m.rounded(m.from_id(v));
+            let ((w, mean), positive) = (quality(self), all.iter().all(|&u| self.orient(self.cx.tets[u as usize]) > 0));
+            if positive && (w > base + 1e-12 || (w >= base.min(SMOOTH_FLOOR) && mean > mbase + 1e-9)) && angle(self) >= dbase
+                && star.iter().all(|&u| self.tet_rho(u) <= rcap) {
+                to = Some(self.xyz[v as usize]);
+                break;
+            }
+        }
+        self.g.set_s(k, old);
+        self.xyz[v as usize] = p0;
+        to
+    }
+
     fn check_cavity(&mut self, p: u32, seeds: &[u32], plane: &[[u32; 3]], list: &[u32]) {
         let plain = self.plain_cavity(p, seeds, plane);
         assert_eq!(list, plain);
@@ -5330,6 +5394,20 @@ mod tests {
             refine(&plc, &mut b, opt, &[], &[], &[], None).unwrap();
             let [n, faces, edges] = CHECKED.get();
             assert!(n > 1000 && faces > 100 && edges > 100, "{n} cavities, {faces} and {edges} encroached");
+        }
+    }
+
+    /// Every slide of a facet or segment point ends where the plain rules put it (`plain_slide`,
+    /// which runs in every test of this file).
+    #[test]
+    fn slides_end_where_the_plain_rules_put_them() {
+        for (plc, h) in [(cube(1.0), 0.1), (wedge(), 0.2)] {
+            SLID.set([0; 2]);
+            let mut b = crate::facetrec::recover_boundary(&plc, 60).unwrap();
+            let opt = RefineOptions { h, alpha: 1.0, ratio: 2.0, protect: true, max_points: 1_000_000, threads: 1 };
+            refine(&plc, &mut b, opt, &[], &[], &[], None).unwrap();
+            let [asked, moved] = SLID.get();
+            assert!(moved > 100 && asked > moved + 100, "{asked} asked, {moved} moved");
         }
     }
 
