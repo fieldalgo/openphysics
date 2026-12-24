@@ -34,7 +34,9 @@ from simcase.cli import main  # noqa: E402
 from structural_dynamics_reference import consistent_mass  # noqa: E402
 
 KIND = "mechanics.response_spectrum3d"
-EXAMPLE = Path(__file__).resolve().parents[2] / "examples" / "simcase" / "response_spectrum_cantilever.json"
+#: the example as it was shipped until 2026-12-24: every mode above the frequency where the spectrum comes down
+EXAMPLE = Path(__file__).with_name("response_spectrum_rigid_cantilever.json")
+SHIPPED = Path(__file__).resolve().parents[2] / "examples" / "simcase" / "response_spectrum_cantilever.json"
 MESH_ARRAYS = {"node_coordinates", "tetrahedra", "tetrahedron_regions", "prescribed_node_ids", "prescribed_components"}
 #: saved name -> the engine's, where they differ
 ENGINE_NAMES = {"frequency": "natural_frequency",
@@ -44,7 +46,7 @@ BEAM_MASS_RATIOS = (0.6131, 0.1883, 0.0647)
 
 
 def example():
-    """The shipped document on the linear 25 mm mesh it had when these checks were registered; it is shipped on 20 mm
+    """The former example on the linear 25 mm mesh it had when these checks were registered; it was shipped on 20 mm
     at element_order 2."""
     data = json.loads(EXAMPLE.read_text(encoding="utf-8"))
     data["mesh"]["element_size"] = "25 mm"
@@ -375,3 +377,17 @@ def test_the_size_bound_counts_the_modal_arrays(monkeypatch, no_solve):
     monkeypatch.setattr(mechanics_dynamics3d, "MAXIMUM_MODAL_VALUES", 1000)
     code, path, message = refusal(example())
     assert (code, path) == ("E-DOMAIN", "physics.quake.mode_count") and "above 1,000" in message
+
+
+# ----------------------------------------------------------------------------- the shipped example
+
+def test_the_shipped_example_says_nothing_and_the_former_one_names_its_rigid_modes():
+    """The former example's base shear is 2/3 of the static answer; the shipped one's first mode is amplified."""
+    def codes(path):
+        result = solved(json.loads(path.read_text(encoding="utf-8")))
+        return result, [d.code for d in result.doc.diagnostics if d.code.startswith("W-")]
+    result, found = codes(SHIPPED)
+    assert found == [] and result.spectral_acceleration[0] > 2 * 3
+    former, found = codes(EXAMPLE)
+    assert found == ["W-RIGID-MODES"]
+    assert former.base_shear[1] < 0.7 * 3 * former.response.all_mode_effective_mass
