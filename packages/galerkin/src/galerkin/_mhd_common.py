@@ -262,6 +262,11 @@ class WallSurface:
         local = potential[self.dofs]
         return local-local[:, :1]                              # a constant carries no current, not even by rounding
 
+    def drops(self, potential):
+        """The gradients of ``potential``, scaled so that the sum of the squares is ``joule``."""
+        slope = np.einsum("wqni,wn->wqi", self._slopes, self._differences(potential))
+        return (np.sqrt(self.conductance[:, None]*self._weights)[..., None]*slope).ravel()
+
     def joule(self, potential):
         slope = np.einsum("wqni,wn->wqi", self._slopes, self._differences(potential))
         return float(np.sum(self.conductance[:, None]*self._weights*np.sum(slope**2, axis=-1)))
@@ -424,8 +429,8 @@ class PotentialTrace:
                          shape=(len(self.index), int(self.index.max(initial=-1))+1)).tocsr()
 
     def unbalanced(self, local):
-        """Two (k, k) powers, int sigma e_i . e_j, for velocities ``local`` (T, unknowns, k) of the cells: of the part of
-        e = u x B that is not linear in the cell, which no potential here can balance, and of e itself."""
+        """(k, k) int sigma e_i . e_j for velocities ``local`` (T, unknowns, k) of the cells, e being the part of u x B that is
+        not linear in the cell, which no potential here can balance."""
         cross, basis, barycentric, weights = self._rule
         d = self.dimension
         velocity = np.einsum("qn,tnck->tqck", basis, local.reshape(len(local), basis.shape[1], d, -1))
@@ -434,7 +439,7 @@ class PotentialTrace:
         moments = np.einsum("tq,qa,tqck->tack", weights/self.measure[:, None], barycentric, field)
         rest = field-np.einsum("qa,ab,tbck->tqck", barycentric, np.linalg.inv(mass), moments, optimize=True)
         scale = weights*self.conductivity[:, None]
-        return tuple(np.einsum("tq,tqci,tqcj->ij", scale, e, e, optimize=True) for e in (rest, field))
+        return np.einsum("tq,tqci,tqcj->ij", scale, rest, rest, optimize=True)
 
     def values(self, trace):
         """The potential's trace on every face, the walls' included, and the surface potential after it."""
@@ -567,6 +572,10 @@ class PotentialTrace:
     def wall_joule(self, trace):
         """W, the Joule power of the thin walls."""
         return 0.0 if self.surface is None else self.surface.joule(self._deviation(trace))
+
+    def wall_drops(self, trace):
+        """The thin walls' currents, scaled so that the sum of the squares is ``wall_joule``."""
+        return self.surface.drops(self._deviation(trace))
 
     def wall_heat(self, trace):
         """{tag: W/m^2} the mean Joule heat of each thin wall."""
