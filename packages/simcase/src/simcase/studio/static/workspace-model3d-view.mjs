@@ -2367,7 +2367,7 @@ if(isPrestressedRecord(r))return noted+loadedModesRunPage(i,r);
   followNode();
   drawTree();
   const inspector=$('inspector'),keeps=ctx.kept&&selection==='materials'&&!isCadDocument(doc);
-  drawPanel(inspector,`${page}/${selection}/${title}`,()=>{
+  drawPanel(inspector,title,`${page}/${selection}`,()=>{
    keepTyped(inspector,()=>{inspector.innerHTML=settings()+(keeps?keptHtml(ctx.kept.list(),{esc,problem:keptProblem}):'');bindSettings(inspector);});
    if(!keeps)keptProblem='';
    else{const model=history;bindKept(inspector,ctx.kept,{doc:()=>history===model?doc:null,commit,notice:t=>ctx.notice(t),render:()=>{if(shown)ctx.render();},problem:t=>{keptProblem=t;},save:saveText});}

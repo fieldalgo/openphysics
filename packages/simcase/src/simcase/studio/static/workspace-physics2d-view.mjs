@@ -334,12 +334,18 @@ export function createPhysics2dView(ctx){
   let seen=editFailures;
   return applyAll($('inspector'),typedRows,()=>{const f=editFailures!==seen;seen=editFailures;return f;},'form',row=>{selection=row;ctx.render();});
  }
- function saveSession(){
+ /** Save and Export write the document shown: its typed text applied first, or null: nothing is written. */
+ function beforeWriting(){
   const {refused,applied}=applyTyped();
-  if(refused){say(notSavedWords(refused.label,message),'error');render();return;}
+  if(refused){say(notSavedWords(refused.label,message),'error');render();return null;}
+  return applied.length?' '+words('applied_first',{what:applied.join(', ')}):'';
+ }
+ /** What it said when the file was written, or null. */
+ function saveSession(){
+  const first=beforeWriting();if(first===null)return null;
   try{const text=writePhysics2dSession(written(),records),name=sessionFileName(title);download(text,name);
-   say(words('saved',{file:name})+(applied.length?' '+words('applied_first',{what:applied.join(', ')}):''));render();}
-  catch(e){say(e.message,'error');render();}
+   const said=words('saved',{file:name})+first;say(said);render();return said;}
+  catch(e){say(e.message,'error');render();return null;}
  }
  async function openFile(file,asSession){
   try{
@@ -638,7 +644,7 @@ export function createPhysics2dView(ctx){
   $('breadcrumb').textContent=`${W.app} / ${selection}`;
   const note=document.querySelector('.workspace > .note');if(note)note.textContent=words('page_scope',{types:typesOf().join(', ')});
   drawTree();
-  const inspector=$('inspector');drawPanel(inspector,`${page}/${selection}/${title}`,()=>keepTyped(inspector,()=>{inspector.innerHTML=settings();if(doc)adapter().bindSettingsOf(inspector,edit);},typedRows,selection),()=>render());
+  const inspector=$('inspector');drawPanel(inspector,title,`${page}/${selection}`,()=>keepTyped(inspector,()=>{inspector.innerHTML=settings();if(doc)adapter().bindSettingsOf(inspector,edit);},typedRows,selection),()=>render());
   markRows($('tree'),typedRows,'data-p2d-select');   // the rows left with text typed and not applied
   const host=$('canvas');
   if(page==='Applications'){resize?.disconnect();ctx.applications(host);return;}
@@ -655,7 +661,7 @@ export function createPhysics2dView(ctx){
   leave(){visible=false;resize?.disconnect();resize=null;},
   renderPage,run,cancel,mayReplace,
   selection:()=>selection,status:()=>message,edit,asking:()=>asking,instant:()=>instant,showInstant,
-  saveSession,document:()=>doc&&written(),records:()=>records.slice(),runNumbers:()=>numbers.slice(),refusal:()=>refusal,checked:()=>checked,
+  saveSession,beforeWriting,document:()=>doc&&written(),records:()=>records.slice(),runNumbers:()=>numbers.slice(),refusal:()=>refusal,checked:()=>checked,
   sessionText:()=>writePhysics2dSession(written(),records),
   streamlines:()=>lines.slice(),progress:()=>running?.progress??"",
   isolines:()=>{const rec=record();if(!rec)return [];const at=shownAt(rec);

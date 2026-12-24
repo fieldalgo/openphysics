@@ -24,7 +24,7 @@ import {MP_RUNS_KEPT_TEXT,MP_COMPACT_RESULTS_TEXT,mpRunsKeptNote,mpRunsNodeLabel
  mapsNotKeptResultsText,recomputeMapsLabel,recomputeMapsEstimate,recomputingMapsText,recomputeStoppedText,recomputedMapsText,notRecomputedMapsText,cannotRecomputeMapsText,mapsValuesAgainText,
  predictedMapsLetGo,unestimatedMapRisk} from './workspace-multiphysics-retention.mjs';
 import {matchesAgainText} from './workspace-multiphysics.mjs';
-import {updatePanel} from './workspace-keep-field.mjs';
+import {updatePanel,waits} from './workspace-keep-field.mjs';
 
 const clone=x=>JSON.parse(JSON.stringify(x));
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -167,7 +167,7 @@ export function createMultiphysicsView(ctx){
  function removeCouplingNamed(name){const title=couplingTitle(doc,name);commit(removeCoupling(doc,name),`Coupling ${title} removed. Undo restores it.`,'model');lastRemoval={title};ctx.render();}
  // ---- the live check ----
  // Drawn when an answer arrives, not by the user's own step: a field in use stays, with what is typed in it.
- let background=false,drawnPanel=null;
+ let background=false,drawnPanel=null,drawnOf=null;
  const renderAround=()=>{background=true;try{ctx.render();}finally{background=false;}};
  function validate(now=false){
   // the sequence moves now, so a reply for an earlier document is dropped even if it arrives
@@ -801,7 +801,9 @@ const runTime=run=>new Date(run.completedAt).toLocaleTimeString([],{hour:'2-digi
   document.querySelector('.workspace > .note').textContent=page==='Results'?'A result belongs to its run; editing the model does not change it.':lengthsNote(doc);
   $('solver-log').hidden=true;$('workflow').hidden=true;
   drawTree();
-  const inspector=$('inspector');const panel=page+'/'+selection;updatePanel(inspector,settings(),{same:panel===drawnPanel,typing:background});drawnPanel=panel;bindSettings(inspector);
+  const inspector=$('inspector');const panel=page+'/'+selection;
+  // the run is done, and its results are to be shown, while a value is being typed: the field stays until it is left
+  if(!(drawnPanel!==null&&panel!==drawnPanel&&doc.name===drawnOf&&waits(inspector,()=>ctx.render()))){updatePanel(inspector,settings(),{same:panel===drawnPanel,typing:background});drawnPanel=panel;drawnOf=doc.name;bindSettings(inspector);}
   const canvas=$('canvas');let maps=[];
   if(page==='Applications')ctx.applications(canvas);
   else if(page==='Connections'){canvas.innerHTML=connections();bindFields(canvas);canvas.querySelectorAll('[data-mp-select]').forEach(b=>b.onclick=()=>choose(b.dataset.mpSelect));canvas.querySelector('[data-mp-action=add-coupling]').onclick=()=>couplingDialog();installGraph(canvas);}

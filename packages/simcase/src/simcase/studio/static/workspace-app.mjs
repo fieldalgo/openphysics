@@ -1168,8 +1168,9 @@ function completeLoad(pending){
  }else{loadedSession=null;newModelInputs=null;const left=applyProject(pending.input,{saved:pending.saved});rememberOpened(pending.fileName);refreshPersistence();notice(`Model inputs restored · ${pending.label}. Results and CAD geometry are not included.${left}`);}
 }
 $('save-project').onclick=()=>{if(multiView.active()){multiView.saveInputs();return;}
- const own=ownPage();if(own){const name=`${String(own.document().name||'model').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'model'}.json`;
-  downloadFile(new Blob([own.documentText?.()??JSON.stringify(own.document(),null,2)+'\n'],{type:'application/json'}),name);notice(`Saved ${name}: the model only, without runs.`);return;}
+ const own=ownPage();if(own){const first=own.beforeWriting();if(first===null)return;      // what is typed and not applied is applied first, or the page says why not
+  const name=`${String(own.document().name||'model').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'model'}.json`;
+  downloadFile(new Blob([own.documentText?.()??JSON.stringify(own.document(),null,2)+'\n'],{type:'application/json'}),name);notice(`Saved ${name}: the model only, without runs.${first}`);return;}
  try{
   rejectInvalidInput();const doc=inputsFile();const blob=new Blob([JSON.stringify(doc,null,2)+'\n'],{type:'application/json'});
   const name=modelFileName(applicationSlug());downloadFile(blob,name);
@@ -2723,7 +2724,7 @@ function deliverProject(makeText,{saveAs}){
 }
 // On a page of its own Save writes that page's session; the project's other models, if any, are saved from their own pages.
 const saveShown=({saveAs})=>{const own=ownPage();if(!own){saveProjectFile({saveAs});return;}
- saveOwn(own);if(projectModels().length)notice($('file-status').textContent+'. The other models of this project are not in it; Save on their pages keeps them.');};
+ const said=saveOwn(own);if(said&&projectModels().length)notice(said+'. The other models of this project are not in it; Save on their pages keeps them.');};
 $('save-session').onclick=()=>saveShown({saveAs:false});
 $('menu-save').onclick=()=>saveShown({saveAs:false});
 $('menu-save-as').onclick=()=>saveShown({saveAs:true});
