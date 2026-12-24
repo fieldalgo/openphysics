@@ -571,13 +571,22 @@ one-dimensional solve that shares no code with the engine. The rule was chosen o
 | At most 1 % of the answers at 0.97 V\* or less warn | 311 answers | 1 of 311, on one element: met |
 | Stored fields unchanged | one document | bit for bit: met |
 | No shipped example warns | the three Joule examples | met |
-| At most 10 % more time | documents near the end, and 3D bars of 1,248 to 11,520 tetrahedra | 5 % in the median, but up to 4.4 times the run on small meshes near the end; 2 to 10 % on the two finer 3D bars, 45 % (Picard) and 271 % (Newton) on the coarsest: **registered, not met** |
+| At most 10 % more time | documents near the end, and 3D bars of 1,248 to 11,520 tetrahedra | 1 to 10 % on the bars and 5 % in the median of the documents, but over 10 % on 37 % of them and up to 7.2 times the run: **registered, not met** |
 
 101 plane conductors with a neck, against the end on a mesh 6 or more elements across the neck, gave no answer above V\* to judge: all 54 such
 documents were refused. None of their 35 answers at 0.97 V\* or less was told of.
 
 Between 0.97 V\* and V\*, which was not judged, 10 of 70 warned. All 50 answers above V\* came from the mesh: each was found again with a
 tolerance of 1e-8 K. None came from a loose tolerance.
+
+In seconds, that worst document took 0.27 s and the check added 1.9 s (3D, 8 elements along the bar, 1.4 % above V\*). The most time added was 93 s
+to a run of 20 s, 1.3 % below V\* in 3D with 24 elements along the bar. Both need the quadratic elements: they are near the end.
+
+When these elements may be left out was narrowed after the table was measured, to a linear distance above 3 times the hidden share of the
+rise plus 0.01 (5 times plus 0.03 before). The 608 documents, on which it was chosen, and 1,228 new ones give the same warnings either
+way. The new ones: 1 of 96 answers above V\* without a warning, 4 of 629 at 0.97 V\* or less with one, 20 of 159 between. The times above
+are of the new documents and the narrower rule. Leaving the check out where the conductivity changes less (0.6 instead of 0.5 over the
+rise) was tried and not taken: it missed one more answer above V\* in each set.
 
 Under a given current, a bar between cold ends has the closed form J\* = (π/L) (k/(ρ₀ a))^(1/2) for a resistivity ρ₀ (1 + a θ). With 2 to 24
 elements every current of 1.01 to 1.2 J\* was told of or refused, and none at 0.9 J\* or less was told of. With one element the check
