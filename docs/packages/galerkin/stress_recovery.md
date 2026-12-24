@@ -74,13 +74,15 @@ Tests: `tests/galerkin/test_stress_recovery.py`, `tests/simcase/test_stiff_cells
 In a design of topology optimization the stiffness changes from cell to cell, and the stress with it, so its jumps say nothing. `design_stiffness(mesh,
 displacement=…, youngs_modulus=…, poisson_ratio=…)` takes the jumps of the strain instead, averaged at the nodes with the stiffness as the weight. On
 a body of one stiffness it is the ratio above. It gave about half of the true error on random designs (0.95 for a true 0.88 in 2D; 0.77, 0.89 and 0.46 for 0.68,
-0.80 and 0.34 in 3D), so [topology documents](../simcase/mechanics_topology2d.md#what-a-run-says-about-its-design) warn below 0.96.
+0.80 and 0.34 in 3D), so [topology documents](../simcase/mechanics_topology2d.md#what-a-run-says-about-its-design) warn below 0.9625.
 
 ## A periodic cell
 
 `recovered_cell_tensor(mesh, result, …)` takes the result of [`homogenize_elasticity` or `homogenize_conductivity`](homogenization.md) and the material
 values of that call, and gives the effective tensor with the estimated error taken off. The energy of the jumps is taken for every pair of unit loads,
 with averages across the sides of the cell, so the inverse, with the engineering constants, can be read from it too.
+`recovered_cell_expansion(mesh, result, …)`, with the pair of `homogenize_elasticity_and_expansion`, does the same for the linear expansion of a 3D cell: the jumps of the unit loads are paired with
+those of the free heated cell.
 [Homogenization documents](../simcase/homogenization.md#the-mesh-warning) use it; the check on random cells is there.
 
 ## In documents
