@@ -580,34 +580,41 @@ def estimate_tetrahedra(plc, sizes, limit=DEFAULT_ELEMENT_COUNT_LIMIT, parts=Non
 
 
 def count_tetrahedra(plc, sizes, limit=DEFAULT_ELEMENT_COUNT_LIMIT):
-    """``estimate_tetrahedra`` with its parts: ``{estimate, volume, fixed, graded, whole}``. ``volume`` is the
-    volume term, ``graded`` the surface grading of the bodies (K G_b summed) and ``fixed`` the rest of the count
-    that the curve tolerance does not change (the volume term, the thin walls and the mesh_size faces' excess).
-    ``whole`` is False when the count stopped part way past ``limit``: ``estimate`` is then a lower bound, and
-    ``fixed`` and ``graded`` are not given (None)."""
+    """``estimate_tetrahedra`` with its parts: ``{estimate, volume, fixed, graded, graded_share, whole}``. ``volume``
+    is the volume term, ``graded`` the surface grading of the bodies (K G_b summed), counted in full even where the
+    count stops (it is one pass over the triangles), and ``fixed`` the rest: the volume term, the thin walls and the
+    mesh_size faces' excess. ``graded_share`` is ``graded`` over the count with it (the curved surfaces' share,
+    cad_document_v16.md section 21). ``whole`` is False when the count stopped part way past ``limit``: ``estimate``
+    is then a lower bound, and ``fixed`` is not given (None)."""
     volume = volume_tetrahedra(plc, sizes)
-    part = dict(volume=volume, fixed=None, graded=None, whole=False)
+    grading = {b: SURFACE_GRADING_TETRAHEDRA * surface_grading(plc, b, sizes.body_size(b)) for b in plc.bodies}
+    graded = sum(grading.values())
+
+    def stopped(counted):
+        # the grading is not in a count that stopped before it was added
+        return dict(volume=volume, fixed=None, graded=graded, whole=False, estimate=counted,
+                    graded_share=graded / (counted + graded) if counted + graded > 0 else 0.0)
+
     base = volume
     # cad_document_v8.md section 7: a wall thinner than about the size has cells of about its thickness
-    if base <= limit:
-        base += sum(TETRAHEDRA_PER_VOLUME * thin_wall_excess(plc, b, sizes.body_size(b))[0] for b in plc.bodies)
-    else:
-        return dict(part, estimate=base)
     if base > limit:
-        return dict(part, estimate=base)
-    grading = {b: SURFACE_GRADING_TETRAHEDRA * surface_grading(plc, b, sizes.body_size(b)) for b in plc.bodies}
+        return stopped(base)
+    base += sum(TETRAHEDRA_PER_VOLUME * thin_wall_excess(plc, b, sizes.body_size(b))[0] for b in plc.bodies)
+    if base > limit:
+        return stopped(base)
     if not sizes.faces:
-        total = base + sum(grading.values())
-        return dict(part, estimate=total, fixed=base, graded=sum(grading.values()), whole=True)
+        total = base + graded
+        return dict(volume=volume, estimate=total, fixed=base, graded=graded, whole=True,
+                    graded_share=graded / total if total > 0 else 0.0)
     excess = _face_excess(plc, sizes, lambda e: base + sum(max(TETRAHEDRA_PER_VOLUME * e[b], grading[b])
                                                            for b in plc.bodies), limit)
     total = base + sum(max(TETRAHEDRA_PER_VOLUME * excess[b], grading[b]) for b in plc.bodies)
+    # each body's grading is in the total where it is larger than its faces' excess
+    share = sum(g for b, g in grading.items() if g >= TETRAHEDRA_PER_VOLUME * excess[b]) / total if total > 0 else 0.0
     if total > limit:                                    # _face_excess may have stopped part way
-        return dict(part, estimate=total)
-    # the grading of a body under its faces' excess is counted whole, so that a coarser tolerance is never
-    # credited with more than it can remove
-    return dict(part, estimate=total, fixed=base + sum(TETRAHEDRA_PER_VOLUME * excess[b] for b in plc.bodies),
-                graded=sum(grading.values()), whole=True)
+        return dict(volume=volume, fixed=None, graded=graded, whole=False, estimate=total, graded_share=share)
+    return dict(volume=volume, estimate=total, fixed=base + sum(TETRAHEDRA_PER_VOLUME * excess[b] for b in plc.bodies),
+                graded=graded, whole=True, graded_share=share)
 
 
 def body_shares(plc, sizes):
@@ -1423,11 +1430,18 @@ def resolved_curve_tolerance(settings):
 
 def limit_counts(prepared, counted):
     """The keys cad_document_v16.md section 21 adds to CAD_MESH_LIMIT ``elements``: the counts behind the estimate
-    (before a curved study's factor), whether the count is whole, and the run's target size and curve tolerance."""
+    (before a curved study's factor), whether the count is whole, the curved surfaces' share of it, and the run's
+    target size and curve tolerance."""
     settings = prepared["settings"]
     return dict(tetrahedra=math.ceil(counted["estimate"]), volume_tetrahedra=math.ceil(counted["volume"]),
                 whole=bool(counted.get("whole", False)), h_mm=settings["h_mm"],
-                curve_tolerance_mm=resolved_curve_tolerance(settings))
+                curve_tolerance_mm=resolved_curve_tolerance(settings), **_share_key(counted))
+
+
+def _share_key(counted):
+    """``{graded_share}``, the curved surfaces' share of the count rounded to three digits, when it was counted."""
+    share = counted.get("graded_share")
+    return {} if share is None else {"graded_share": round(float(share), 3)}
 
 
 def limits_before_meshing(prepared, solve=None, listed=None):
@@ -1458,15 +1472,17 @@ def limits_before_meshing(prepared, solve=None, listed=None):
     if solve is not None:
         from . import cad_limits
         if listed is None:
-            refusal = cad_limits.before_meshing_refusal(estimate, *solve, volume=counted["volume"])
+            refusal = cad_limits.before_meshing_refusal(estimate, *solve, volume=counted["volume"], **_share_key(counted))
         else:
             # cad_document_v16.md section 18.5, as on several meshes: the heat on the whole model, the elastic solve
             # on the listed bodies' share
             kinds, steps = solve
             heat, structure = split_kinds(kinds)
             share, volume = listed_share(prepared, listed)
-            refusal = (cad_limits.before_meshing_refusal(estimate, heat, steps, volume=counted["volume"]) if heat
-                       else None) or cad_limits.before_meshing_refusal(share, structure, steps, volume=volume)
+            refusal = (cad_limits.before_meshing_refusal(estimate, heat, steps, volume=counted["volume"],
+                                                         **_share_key(counted)) if heat
+                       else None) or cad_limits.before_meshing_refusal(share, structure, steps, volume=volume,
+                                                                       **_share_key(counted))
         if refusal:
             return None, refusal
     return estimate, None

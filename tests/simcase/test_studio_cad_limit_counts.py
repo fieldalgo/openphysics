@@ -53,6 +53,7 @@ def test_the_count_says_whether_it_is_whole(native):
     assert whole["fixed"] + whole["graded"] >= whole["estimate"] - 1e-9 * whole["estimate"]
     stopped = cad_mesh.count_tetrahedra(plc, sizes, limit=whole["volume"] / 2)
     assert not stopped["whole"] and stopped["fixed"] is None and stopped["estimate"] <= whole["estimate"]
+    assert stopped["graded"] == whole["graded"]
     parts = {}
     assert cad_mesh.estimate_tetrahedra(plc, sizes, math.inf, parts) == whole["estimate"] and parts == whole
 
@@ -67,7 +68,7 @@ def test_the_refusal_keeps_its_keys_and_adds_the_counts(native, monkeypatch):
     assert refusal["code"] == "CAD_MESH_LIMIT"
     p = refusal["params"]
     assert set(p) == {"reason", "estimate", "limit", "tetrahedra", "volume_tetrahedra", "whole", "h_mm",
-                      "curve_tolerance_mm"}
+                      "curve_tolerance_mm", "graded_share"}
     assert p["reason"] == "elements" and p["limit"] == limit
     assert p["estimate"] == math.ceil(estimate) == p["tetrahedra"] and p["whole"] is True
     assert p["volume_tetrahedra"] <= p["tetrahedra"]
@@ -91,3 +92,44 @@ def test_other_limit_refusals_are_unchanged(native, monkeypatch):
     _, refusal = cad_mesh.limits_before_meshing(prepared_of("box_in_box", 2.0), (cad_limits.solve_kinds(None), 0))
     assert refusal["params"]["reason"] == "memory"
     assert not {"whole", "h_mm", "curve_tolerance_mm"} & set(refusal["params"])
+
+
+def flat_plate():
+    """A flat 600 x 600 x 1 mm plate: no curved face, and its count at h 3 mm is the thin walls'."""
+    return dict(D.doc([D.rect("s1", "XY", 0, 0, 600, 600, "A"), D.ext("e2", "s1", "body3", "new", 1.0)]),
+                version=7, materials=[], bodies=[], interfaces=[], files=[])
+
+
+def test_a_flat_thin_plate_is_set_by_its_thin_walls_not_its_surfaces(native):
+    prepared, refusal = cad_mesh.prepare(flat_plate(), 3.0, None)
+    assert refusal is None, refusal
+    _, refusal = cad_mesh.limits_before_meshing(prepared)
+    p = refusal["params"]
+    # far over the volume term, but the curved surfaces' share is small: a larger size, not the tolerance, lowers it
+    assert p["reason"] == "elements" and p["tetrahedra"] >= 2 * p["volume_tetrahedra"]
+    assert p["graded_share"] < 0.2
+    cad_mesh._counts.clear()
+    prepared, _ = cad_mesh.prepare(flat_plate(), 6.0, None)
+    estimate, refusal = cad_mesh.limits_before_meshing(prepared)
+    assert refusal is None and estimate <= cad_mesh.DEFAULT_ELEMENT_COUNT_LIMIT
+
+
+def test_curved_small_features_have_a_large_share(native, monkeypatch):
+    prepared = prepared_of("sphere_in_sphere", 4.0)
+    estimate, _ = cad_mesh.limits_before_meshing(prepared)
+    monkeypatch.setattr(cad_mesh, "DEFAULT_ELEMENT_COUNT_LIMIT", math.floor(estimate * 0.8))
+    cad_mesh._counts.clear()
+    _, refusal = cad_mesh.limits_before_meshing(prepared_of("sphere_in_sphere", 4.0))
+    p = refusal["params"]
+    assert p["whole"] is True and p["tetrahedra"] >= 2 * p["volume_tetrahedra"] and p["graded_share"] >= 0.5
+
+
+def test_the_share_is_counted_where_the_count_stops(native):
+    prepared = prepared_of("sphere_in_sphere", 4.0)
+    plc = cad_mesh._plc_of(prepared)
+    sizes = cad_mesh.SizeField(prepared["doc"], plc, 4.0)
+    whole = cad_mesh.count_tetrahedra(plc, sizes)
+    stopped = cad_mesh.count_tetrahedra(plc, sizes, limit=whole["volume"] / 2)
+    assert stopped["graded"] == whole["graded"] > 0
+    assert stopped["graded_share"] == pytest.approx(whole["graded"] / (stopped["estimate"] + whole["graded"]))
+    assert whole["graded_share"] == pytest.approx(whole["graded"] / whole["estimate"])

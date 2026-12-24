@@ -8,6 +8,11 @@ import {faceRole, PATTERN_LIMIT} from './workspace-cad-v8.mjs';
 /** The estimate's tetrahedra over what the target sizes alone give at and above which small features set the mesh
  * (stage 8: CAD_MESH_LIMIT then points to clean-up rather than to a larger mesh size). */
 export const FEATURE_BOUND = 2;
+/** Version 16 section 21: the curved surfaces' share of the count (the reply's graded_share) from which small features
+ * are taken to be curved surfaces, which a larger curve tolerance coarsens and a larger mesh size does not. Below it,
+ * thin walls (or local mesh sizes) set the count, and the sentence is the plain one. Measured: 22 to 79 % on 21 public
+ * parts, 54 to 59 % on the two over the limit, 0.7 % on a flat 600 x 600 x 1 mm plate. The one place it is set. */
+export const TOLERANCE_SHARE = 0.2;
 const labels = new Map(Object.entries({
   Material: '재료', 'Waiting for a solid': '입체 생성 대기 중',
   'Place the first corner on the XY grid.': 'XY 격자를 클릭해 첫 꼭짓점을 찍으세요.',
@@ -1562,8 +1567,11 @@ export function cadRefusal({code, params = {}, path = null} = {}, doc = null, {k
       // stage 8: when small features, not the target size, set the mesh (the estimate's tetrahedra at least
       // FEATURE_BOUND times what the target sizes alone give), a larger size changes little: say so and point to
       // clean-up; without the two counts, or below that ratio, the sentence is as before
+      // version 16 section 21: where the reply gives the curved surfaces' share and it is under TOLERANCE_SHARE, thin
+      // walls set the count, which a larger size does lower (a flat plate), so that sentence is not said
+      const thin = Number.isFinite(p.graded_share) && p.graded_share < TOLERANCE_SHARE;
       const bound = Number.isFinite(p.tetrahedra) && Number.isFinite(p.volume_tetrahedra) && p.volume_tetrahedra > 0
-        && p.tetrahedra >= FEATURE_BOUND * p.volume_tetrahedra;
+        && p.tetrahedra >= FEATURE_BOUND * p.volume_tetrahedra && !thin;
       const held = bound
         ? [` Small features (holes, fillets, thin walls) hold the mesh fine: at the target size alone it would have about ${n(p.volume_tetrahedra)} tetrahedra, with them about ${n(p.tetrahedra)}, so a larger mesh size changes little.`,
           ` 작은 형상(구멍, 필렛, 얇은 벽)이 메시를 잘게 만들고 있습니다: 목표 크기만으로는 사면체가 약 ${nk(p.volume_tetrahedra)}개인데 그것들 때문에 약 ${nk(p.tetrahedra)}개가 되므로, 메시 크기를 키워도 거의 바뀌지 않습니다.`]
@@ -1585,7 +1593,8 @@ export function cadRefusal({code, params = {}, path = null} = {}, doc = null, {k
         return pair(`Meshing this model would take too long${has ? `: it has about ${n(p.estimate)} curved faces to sample after its patterns, more than the ${n(p.limit)} a mesh may take` : ''}. Use fewer pattern copies or holes.`,
           `이 모델의 메시를 만드는 데 너무 오래 걸립니다${has ? `. 패턴을 적용한 뒤 나눌 곡면이 약 ${nk(p.estimate)}개로, 메시가 받을 수 있는 ${nk(p.limit)}개를 넘습니다` : ''}. 패턴 복사본이나 구멍 수를 줄이세요.`, false);
       // version 16 section 21: a count that stopped once it passed the limit is a lower bound ("at least"); where the
-      // surfaces set the count and the reply names the curve tolerance, a larger one helps (twice the present one, as
+      // curved surfaces set the count (bound, at or above TOLERANCE_SHARE) and the reply names the curve tolerance, a
+      // larger one helps (twice the present one, as
       // measured on three parts, is an example, not a promise), at the cost of fewer pieces round small fillets
       const count = !has ? ['', '']
         : p.whole === false

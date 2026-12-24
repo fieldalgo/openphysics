@@ -1668,7 +1668,8 @@ model that runs at 1 can be refused at 2. Both are known before meshing:
   `{"reason", "estimate", "limit", "element_order", "tetrahedra", "volume_tetrahedra"}` (`tetrahedra` the
   expected tetrahedra e rounded up, `volume_tetrahedra` the estimate's volume term 6.3 Σ V_b / s_b³ at the
   target sizes rounded up; where the first is much larger than the second, thin walls, graded surfaces or local
-  sizes set the mesh, and a larger mesh size barely lowers the unknowns), and after meshing with `CAD_RESULT_LIMIT` `reason`
+  sizes set the mesh, and a larger mesh size barely lowers the unknowns; the reply's `graded_share` of section 21
+  says whether those are curved surfaces or thin walls, which a larger size does lower), and after meshing with `CAD_RESULT_LIMIT` `reason`
   `unknowns` when the counted unknowns exceed it. The number is provisional: it is the engine's bound, and
   the user has not decided it.
 - **Memory and time.** The models of version 12 section 8, fitted separately for order 2 by its rule (the
@@ -2365,13 +2366,22 @@ keys (`reason`, `estimate`, `limit`) are unchanged, and no other refusal changes
 | `whole` | `false` when the count stopped once it passed the limit: `estimate` and `tetrahedra` are then lower bounds |
 | `h_mm` | the run's target size |
 | `curve_tolerance_mm` | the curve tolerance the PLC was built at: the run's, else the worker's default, 0.1 mm or h where h is smaller |
+| `graded_share` | the curved surfaces' share of the count, rounded to 3 digits: the surface grading K Σ G_b over the count with it, counted in full even where the count stops |
 
 The count stops in three places, each once the total has passed the limit: after the volume term, after the thin
 walls (version 8 section 7), and inside the integral near `mesh_size` faces. A count that reaches the end is whole.
 
-Studio says **at least** for a count that is not whole. Where small features set the count (`tetrahedra` at least
-twice `volume_tetrahedra`), it says that a larger mesh size changes little and that a larger curve tolerance helps.
-It gives twice the present tolerance as an example, if that is at most the target size, and names the cost: small
+Studio says **at least** for a count that is not whole. Small features set the count where `tetrahedra` is at least
+twice `volume_tetrahedra`. They are curved surfaces where `graded_share` is at least 0.2 (Studio's `TOLERANCE_SHARE`,
+the one place it is set): there Studio says that a larger mesh size changes little and that a larger curve
+tolerance helps. Below 0.2, thin walls or local mesh sizes set the count, which a larger size can lower. A flat
+600 × 600 × 1 mm plate at h 3 mm has 688,276 tetrahedra or more with a share of 0.007, the same count at tolerances
+0.1, 0.2 and 0.4 mm, and 168,286 at h 6 mm. Studio then gives the plain sentence: use a larger size, or larger body
+and face mesh sizes. The 21 public parts measured have shares of 0.22 to 0.79, so a curved part can fall just under
+the line. It then reads the plain sentence and is not told that a larger curve tolerance would help. The same rule
+applies to the `unknowns` refusal of section 15.6, which carries `graded_share` too. Before, both said "a larger
+mesh size changes little" for any count at least twice the volume term, which was wrong for thin walls.
+With curved surfaces setting the count, Studio gives twice the present tolerance as an example, if that is at most the target size, and names the cost: small
 fillets get fewer pieces, so a peak stress in them reads lower. Where the target sizes set the count, it says to
 use a larger size. It gives no number for either setting. The reply carries no advised value: on three parts a
 setting advised by the estimate failed to mesh, as the mesh had 1.25 to 1.39 times the estimate's tetrahedra
