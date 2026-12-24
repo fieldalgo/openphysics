@@ -19,7 +19,7 @@ import time
 
 import numpy as np
 
-from . import mechanics_shell as shell, prestress_notes
+from . import _layer_shear_check, mechanics_shell as shell, prestress_notes
 from .diagnostics import DocumentError
 from .registry import PhysicsKind, register
 
@@ -312,6 +312,7 @@ def run_shell_modes(doc, verbose=True):
         solved = getattr(modes if kind in MODES else buckling, function)(mesh, **kw)
     except ValueError as exc:
         raise _engine_refusal(exc, path, kind) from exc
+    _layer_shear_check.after_solve(doc, solved, mesh, kw, getattr(modes if kind in MODES else buckling, function), path)
     result = ShellModesRunResult(doc, mesh, solved, function, kw, {"mesh": t_mesh, "solve": time.perf_counter() - t0})
     printed = [doc.summary(), *result.headline()]
     from .thermal import log_lines_03

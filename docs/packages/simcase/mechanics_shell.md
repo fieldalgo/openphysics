@@ -90,13 +90,16 @@ The same board with other supports, w being the load per metre of length:
   `mechanics.plate_modes2d` are not checked.
 - **How far off a thick plate of one material is.** The limit of 0.5 and the bound of 10 % were set before measuring, and the bound is registered,
   not met: of 200 random plates below the limit, on four supported sides under a sine load, one was 16 % off exact 3D elasticity
-  (thickness 0.486 of the span, Poisson's ratio 0.446). The other 199 were within 10 %. From a thickness equal to the span on, all
-  of 200 were 18 % or more off. Solve a plate near the limit as a body, with `mechanics.elasticity3d`.
+  (thickness 0.486 of the span, Poisson's ratio 0.446). The other 199 were within 10 %. In an independent sample 3 of 299 plates below
+  the limit were 10.6 to 11.5 % off in the deflection of the middle surface, all too soft (thickness 0.44 to 0.46 of the span, Poisson's ratio 0.42 to 0.49).
+  From a thickness equal to the span on, all of 200 were 18 % or more off; between the two, 0.5 to 0.6 of the span, up to 13 %. On
+  a thick plate it matters which surface you mean: at 0.4 to 0.5 of the span the underside was 7 to 38 % off. Solve a plate near the limit as a body, with `mechanics.elasticity3d`.
 
 ### A sandwich panel: give the shear factor
 
-**With a soft core between stiff faces the deflection comes out several times too small, however thin the panel is, and no
-warning says so.** The default `shear_correction_factor` of 5/6 lets the faces carry the shear, which the core carries. Give the factor yourself:
+**With a soft core between stiff faces the deflection comes out several times too small, however thin the panel is.** The default
+`shear_correction_factor` of 5/6 lets the faces carry the shear, which the core carries. The run warns `W-LAYER-SHEAR` and
+[names the factor to write](mechanics_laminate.md#soft-cores-the-shear-stiffness-of-the-layers), for any stack of layers. By hand, for a panel:
 
 k = G_c d² / t_c ÷ (sum of G t over all plies)
 
@@ -117,7 +120,7 @@ soft. It is good to about 5 % while 2 E_f t_f³ / (12 (1 − ν²)) · (π²/a²
 |---|---|---|
 | `youngs_modulus`, `poisson_ratio`, `thickness` | both | an isotropic section, on the physics entry (no `layers`) |
 | `layers` | both | `[{"material": m, "thickness": t, "rotation": θ}]`, plies bottom to top; θ (absent 0) from x (plates) or from the projected `material_axis` (shells) |
-| `shear_correction_factor` | both | k, absent 5/6; a panel with a soft core needs [its own](#a-sandwich-panel-give-the-shear-factor) |
+| `shear_correction_factor` | both | k, absent 5/6, which is right for one material through the thickness; a panel with a soft core needs [its own](#a-sandwich-panel-give-the-shear-factor) |
 | `gauge_pressure` | both | Pa, uniform. Plates: on the top face, the load −p along z. Shells: on the side the facet normals point away from, the load −p n |
 | `point_forces` | both | `[{"position": [x, y], "force": Fz}]` (plates, N along z) or `[{"position": [x, y, z], "force": [Fx, Fy, Fz]}]` (shells); each position must be a mesh vertex |
 | `temperature_change`, `temperature_gradient` | both, layers only | K at the mid-surface and K/m through the thickness, uniform; every ply material must give `linear_expansion_coefficient` (0 for a ply that does not expand) |

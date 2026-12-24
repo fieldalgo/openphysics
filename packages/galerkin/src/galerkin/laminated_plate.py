@@ -15,7 +15,8 @@ lowest-order Nedelec reduction) plus the in-plane displacement u in P2: 27 unkno
 B = 0 and nothing loads or holds the in-plane displacement, u is left out (it would be zero) and the
 system is the bending one alone.
 
-SI units, keyword-only registry names. layers: a sequence of IsotropicPly / OrthotropicPly. gauge_pressure
+SI units, keyword-only registry names. layers: a sequence of IsotropicPly / OrthotropicPly. shear_correction_factor: k, or
+None for the shear stiffness that the equilibrium of the plies gives (equilibrium_shear_stiffness). gauge_pressure
 acts on the top face (q = -p along +z), force = {vertex: N along +z}; temperature_change (K) and
 temperature_gradient (K/m) are scalars or callable(points (Q, 2)) -> (Q,). supports as in
 galerkin.mindlin_plate; membrane_supports = {tag: "fixed" | "normal" | "tangential"} holds u, u . n or
@@ -41,7 +42,7 @@ from ._plate_common import (CORNER, MID_RULE, SEVEN_RULE, SUPPORTS, PlateGeometr
                             element_unknowns, plate_constraints, positive_solver, pressure_load, settle, shear_operator, strain_forces, tag_edges)
 
 __all__ = ["SUPPORTS", "MEMBRANE_SUPPORTS", "HELD_COMPONENTS", "IsotropicPly", "OrthotropicPly",
-           "LaminateStiffness", "laminate_stiffness", "LaminatedPlateResult", "solve_laminated_plate"]
+           "LaminateStiffness", "laminate_stiffness", "equilibrium_shear_stiffness", "LaminatedPlateResult", "solve_laminated_plate"]
 
 #: in-plane support kinds: hold u, its normal component, or its tangential component
 MEMBRANE_SUPPORTS = ("fixed", "normal", "tangential")
@@ -128,8 +129,8 @@ def laminate_section(layers, shear_correction_factor):
     for ply in layers:
         if not isinstance(ply, (IsotropicPly, OrthotropicPly)):
             raise ValueError("layers must hold IsotropicPly or OrthotropicPly")
-    k = _positive(shear_correction_factor, "shear_correction_factor")
-    return _laminate_common.section(layers, k)
+    k = shear_correction_factor
+    return _laminate_common.section(layers, None if k is None else _positive(k, "shear_correction_factor"))
 
 
 @dataclass(frozen=True)
@@ -150,6 +151,16 @@ def laminate_stiffness(layers, *, shear_correction_factor=5.0 / 6.0) -> Laminate
     _plain("shear_correction_factor", shear_correction_factor)
     a, b, d, s, _, _ = laminate_section(layers, shear_correction_factor)
     return LaminateStiffness(a, b, d, s)
+
+
+def equilibrium_shear_stiffness(layers) -> np.ndarray:
+    """(2, 2) N/m for (xz, yz): the transverse shear stiffness whose energy is that of the shear stresses in equilibrium
+    with the bending stresses of the plies (listed from the bottom).
+
+    ``shear_correction_factor=None`` in the solvers of laminates uses it; a number k scales the plain sum of G t instead. 5/6
+    of the sum is right for one material through the
+    thickness, where the two agree to the bit; stiff skins on a soft core carry the sum and not the shear."""
+    return laminate_section(layers, None)[3]
 
 
 @dataclass(frozen=True)

@@ -955,7 +955,8 @@ def layer_section(layers, shear_correction_factor):
     for ply in layers:
         if not isinstance(ply, (IsotropicPly, OrthotropicPly)):
             raise ValueError("layers must hold galerkin.laminated_plate.IsotropicPly or OrthotropicPly")
-    return _laminate_common.section(layers, _positive(shear_correction_factor, "shear_correction_factor"))
+    k = shear_correction_factor
+    return _laminate_common.section(layers, None if k is None else _positive(k, "shear_correction_factor"))
 
 
 def check_laminated(mesh, material_axis, values, caller):
