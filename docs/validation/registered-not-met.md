@@ -209,14 +209,6 @@ workflow and fails when this page and the documentation disagree in either direc
 
 ### [buoyant_flow.md](../packages/galerkin/buoyant_flow.md)
 
-- **Item** ([Validation](../packages/galerkin/buoyant_flow.md#validation)): Check: B7; Case: beta = 0 with a body force, solid layer: against galerkin.navier_stokes on the fluid sub-mesh, then galerkin.conjugate_heat; Threshold: u, p, T within 1e-10 relative; Measured: u 1.6e-9, p 2.6e-9, T 1.0e-10: registered, not met (see below)
-  - **Cause:** "galerkin.navier_stokes stops at a normalized residual just under 1e-10, which leaves its own solution 1.6e-9 from converged"
-  - **Next action:** "Post hoc, against navier_stokes restarted once from its result, the agreement is u 9.8e-11, p 8.5e-11, T 9.4e-12."
-  - **Impact:** Buoyant flow in 2D: steady laminar natural convection (Boussinesq): not established: "u 1.6e-9, p 2.6e-9, T 1.0e-10"
-- **Item** ([Validation](../packages/galerkin/buoyant_flow.md#validation)): - **B7, registered, not met.** galerkin.navier_stokes stops at a normalized residual just under 1e-10, which leaves its own solution 1.6e-9 from converged: restarted from its own result it moves by that much. Post hoc, against navier_stokes restarted once from its result, the agreement is u 9.8e-11, p 8.5e-11, T 9.4e-12. The threshold of 1e-10 was tighter than the comparison's own solver.
-  - **Cause:** "galerkin.navier_stokes stops at a normalized residual just under 1e-10, which leaves its own solution 1.6e-9 from converged"
-  - **Next action:** "Post hoc, against navier_stokes restarted once from its result, the agreement is u 9.8e-11, p 8.5e-11, T 9.4e-12."
-  - **Impact:** Buoyant flow in 2D: steady laminar natural convection (Boussinesq): not established: "which leaves its own solution 1.6e-9 from converged"
 - **Item** ([Convergence of the velocity and the temperature](../packages/galerkin/buoyant_flow.md#convergence-of-the-velocity-and-the-temperature)): Check: V2: more solves per Newton run; Threshold: at most 2; Before: ; Now: 5 of 200 steady runs took more (3, 3, 3, 4 and 21), and 3 of 507 transient steps (3, 3 and 4): registered, not met (see below)
   - **Cause:** "The bound was set from the first look, where two solves were enough."
   - **Next action:** "It is kept, and the iteration limit bounds the cost."
@@ -1752,10 +1744,6 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** not documented
   - **Next action:** not documented
   - **Impact:** Reissner–Mindlin plates: not established: "Reaction balance"
-- **Item** ([Validation](../packages/galerkin/mindlin_plate.md#validation)): Case: Central point force, hard simply supported square, t/a = 1e-3; Reference: Navier (Kirchhoff); Mindlin differs by 4.2e-6 at (a/4, a/4); Result: at (a/4, a/4) 8.2e-4 at n = 64, order 2.00; ∫w dA within 3.4e-4. **Registered, not met: reaction balance 2.9e-10 at n = 64 (bound 1e-10).** At the load point w grows with refinement (log singular in Mindlin theory; reported only)
-  - **Cause:** not documented
-  - **Next action:** not documented
-  - **Impact:** Reissner–Mindlin plates: not established: "**Registered, not met: reaction balance 2.9e-10 at n = 64 (bound 1e-10).**"
 
 ### [mode_overlap.md](../packages/galerkin/mode_overlap.md)
 

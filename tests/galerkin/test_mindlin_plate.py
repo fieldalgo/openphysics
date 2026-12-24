@@ -199,6 +199,14 @@ def test_point_force_away_from_the_load_and_the_integral():
 
 
 # -------------------------------------------------------------------------- result surface and M7 inputs
+def test_point_force_reactions_balance_on_the_registered_mesh():
+    """The registered n = 64 at 1e-10: 2.9e-10 when first judged, 8.1e-12 now."""
+    mesh = rectangle_mesh(1, 1, 64, 64)
+    centre = int(np.argmin(np.hypot(mesh.nodes[:, 0] - 0.5, mesh.nodes[:, 1] - 0.5)))
+    r = solve_mindlin_plate(mesh, **MAT, thickness=1e-3, force={centre: 1.0}, supports=SS)
+    assert abs(r.reaction_force.sum() + 1.0) <= 1e-10
+
+
 def test_result_fields_and_units():
     mesh = rectangle_mesh(1, 1, 2, 2)
     r = solve_mindlin_plate(mesh, **MAT, thickness=0.05, gauge_pressure=2.0, supports={"left": "clamped"})

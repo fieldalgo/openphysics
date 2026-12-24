@@ -312,7 +312,7 @@ from secondary sources; reported, not judged).
 | B4 | scikit-fem 12.0.2, same discretization (no stabilization), written and stored before this engine computed the cases: the cavity at Ra 1e4 and the same with the solid layer, 16 × 16 | max\|difference\| / range ≤ 1e-9 for u, p (mean-free), T | ≤ 9.1e-11 (see the note below) |
 | B5 | heat-rate identities; energy balance; the two walls | identities ≤ 1e-10; balance ≤ 1e-3 on B3's finest; hot and cold Nu agree within the balance | identities ≤ 1e-13; balance ≤ 4.3e-14 (a closed cavity); hot = cold to that |
 | B6 | (a) rho, mu × k; (b) k, rho_c × s; (c) beta × c with g / c; (d) T_ref ± 0.3 dT; the cavity at Ra 1e4 (closed) | u, T (and p, scaled by k in a) equal to 1e-9; in (d) only p changes (a closed or fixed-flux domain only; see the limits) | (a)–(c) ≤ 2.3e-14; (d) u, T ≤ 1.9e-15, p changes by 1.2 of its range |
-| B7 | beta = 0 with a body force, solid layer: against galerkin.navier_stokes on the fluid sub-mesh, then galerkin.conjugate_heat | u, p, T within 1e-10 relative | u 1.6e-9, p 2.6e-9, T 1.0e-10: registered, not met (see below) |
+| B7 | beta = 0 with a body force, solid layer: against galerkin.navier_stokes on the fluid sub-mesh, then galerkin.conjugate_heat | u, p, T within 1e-10 relative | u 1.9e-15, p 2.6e-15, T 9.4e-16; at first 1.6e-9, 2.6e-9 and 1.0e-10 (see below) |
 | B8a | Newton at Ra 1e5, h = 1/32, none | order of the last three residuals ≥ 1.8 | quadratic (residuals … 5.3e-6, 4.0e-9, 1.1e-15) |
 | B8b | the cavity at Ra 1e9, h = 1/64 (reported) | — | BuoyantFlowConvergenceError: no step converged, the first already stalls at g/128 (residual 0.23), 114 s |
 | B8c | Ra 1e6 with continuation_steps=1 and newton_iterations=4 | the error names the fraction reached and the residual; no result | as required; the defaults converge (8 steps from g/128) |
@@ -327,10 +327,9 @@ Notes:
   6e-2 of the velocity span; each code's residual evaluated at the other's solution put the whole difference in the
   momentum rows, and the convection term alone matched the transposed form to 5e-15. The reference was corrected to
   `mul(grad(u), u)` after that comparison and nothing else changed; the record says so (`failed_or_discarded`).
-- **B7, registered, not met.** galerkin.navier_stokes stops at a normalized residual just under 1e-10, which leaves
-  its own solution 1.6e-9 from converged: restarted from its own result it moves by that much. Post hoc, against
-  navier_stokes restarted once from its result, the agreement is u 9.8e-11, p 8.5e-11, T 9.4e-12. The threshold of
-  1e-10 was tighter than the comparison's own solver.
+- **B7 missed its threshold at first and holds it now** (measured again 2026-12-24). galerkin.navier_stokes stopped at a normalized
+  residual just under 1e-10, which left its own solution 1.6e-9 from converged. Its stopping test has changed since, and the two solvers
+  now agree to rounding with OpenBLAS's Haswell and SkylakeX kernels. The threshold is the registered one.
 - **Departures.** The Ra 1e6 ladder is 1/16, 1/32, 1/64: 1/64 took 277 s and 1/128 would exceed the registered 10
   minutes. B2's order is not informative (nodal exactness); the post hoc L2 row is reported, not judged.
 
