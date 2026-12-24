@@ -135,7 +135,12 @@ def test_a_refusals_estimate_is_the_routes_value(monkeypatch):
     answer = cad_study.estimate(doc, study, h)
     monkeypatch.setenv(cad_limits.LIMIT_VARIABLE, str(answer["memory_mb"] - 1))
     refused = cad_study.estimate(doc, study, h)
-    assert refused["params"] == {"reason": "memory", "estimate": answer["memory_mb"], "limit": answer["memory_mb"] - 1}
+    p = refused["params"]
+    assert {k: p[k] for k in ("reason", "estimate", "limit")} == {"reason": "memory", "estimate": answer["memory_mb"],
+                                                                 "limit": answer["memory_mb"] - 1}
+    # section 21.3: with the count's keys beside them
+    assert set(p) - {"reason", "estimate", "limit"} == {"tetrahedra", "volume_tetrahedra", "whole", "h_mm",
+                                                        "curve_tolerance_mm", "graded_share"}
     monkeypatch.setenv(cad_limits.LIMIT_VARIABLE, str(answer["memory_mb"]))
     assert cad_study.estimate(doc, study, h)["ok"] is True
     monkeypatch.delenv(cad_limits.LIMIT_VARIABLE)

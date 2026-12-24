@@ -21,8 +21,8 @@ test('within the element limit at the margin: expected to fit it, and only it',(
 test('within the limit, not at the margin: may still exceed it, with the count at the margin',()=>{
  const t=K.cadMeshCount(reply({estimate:433902}));
  assert.equal(t.verdict,'maybe');
- assert.equal(t.en,'At 7.5 mm, curve tolerance 0.2 mm: counted about 433,902 tetrahedra, limit 600,000. The mesh may still exceed the element limit: with the safety factor 1.86 the count is about 807,058, over the limit.');
- assert.match(t.ko,/메시가 요소 한도를 넘을 수 있습니다: 안전 배수 1\.86을 곱하면 약 807,058개로 한도를 넘습니다\.$/);
+ assert.equal(t.en,'At 7.5 mm, curve tolerance 0.2 mm: counted about 433,902 tetrahedra, limit 600,000. The mesh may still exceed the element limit: with the safety factor 1.86 the count is about 807,058, over the limit. Generating the mesh tells for sure.');
+ assert.match(t.ko,/메시가 요소 한도를 넘을 수 있습니다: 안전 배수 1\.86을 곱하면 약 807,058개로 한도를 넘습니다\. 메시를 만들어 보면 확실히 알 수 있습니다\.$/);
  // the margin is the reply's: a smaller one fits the same count
  assert.equal(K.cadMeshCount(reply({estimate:433902,margin:1.25})).verdict,'fits');
 });
