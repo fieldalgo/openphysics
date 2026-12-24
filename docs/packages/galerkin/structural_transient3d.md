@@ -95,7 +95,8 @@ the solution itself, weighted by displacement. On a bar with a step load it read
   runs it was within 3.2 %. The estimate takes the lag of each step at the period of the motion and the amplitude that damping has left. Of 620
   new runs that were off by more than 20 % one stayed silent, and 5 of 372 within 10 % were told (2026-12-24). It is
   not made for a load that varies in time, which the motion can follow without a lag.
-- `time_step` on the warning is the longest step advised: 20 per period, or fewer seconds where the history should come within about 10 %.
+- `time_step` on the warning is the longest step advised: 20 per period, or fewer seconds where the history should come within about 10 %. It is an
+  estimate: solved again with it, 185 late runs came within 7 % in the median and 27 % at worst. Halve it once and compare.
 - **Support reactions can miss their peak without a warning.** Faster modes set them than the displacement, by which the period is
   weighted: of 246 runs whose largest reaction was off by more than 10 %, 60 were silent, by up to 39 % in another sample. Halve the step once and
   compare when they matter.
