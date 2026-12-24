@@ -8,7 +8,7 @@
 import {dropMapViewer} from './workspace-cad-map-viewers.mjs';
 import {drawCentreMap} from './workspace-cad-result-view.mjs';
 import {claimCentre,ownsCentre,releaseCentre} from './workspace-cad-centre.mjs';
-import {cadRefusal,cadText} from './workspace-cad-ko.mjs';
+import {cadRefusal,cadSummaryName,cadText} from './workspace-cad-ko.mjs';
 import {compareCadRecords,cadSummaryUnit} from './workspace-cad-summary.mjs';
 import {cadResultName} from './workspace-cad-heat-record.mjs';
 
@@ -87,7 +87,11 @@ export function mountCompare(host,records,r,state,{word,render=()=>{},title=''})
   if(c.rows.length){
    const t=el('table',{},el('caption',{},word(`This run against run ${n} (difference: this − run ${n})`,`이 실행과 결과 ${n} (차이: 이것 − 결과 ${n})`)));
    t.append(el('tr',{},...[word('Value','값'),word(`Run ${n}`,`결과 ${n}`),word('This run','이 실행'),word('Difference','차이')].map(h=>el('th',{},h))));
-   for(const s of c.rows){const u=s.unit?` ${s.unit}`:'';t.append(el('tr',{},...[s.name,s.a===null?'—':g(s.a)+u,s.b===null?'—':g(s.b)+u,s.difference===null?'—':g(s.difference)+u].map(v=>el('td',{translate:false},v))));}
+   // version 16 section 22.3: a name with words is shown in the page language, its summary name as the cell's title
+   for(const s of c.rows){const u=s.unit?` ${s.unit}`:'',named=cadSummaryName(s.name);
+    const cells=[named?word(named.en,named.ko):s.name,s.a===null?'—':g(s.a)+u,s.b===null?'—':g(s.b)+u,s.difference===null?'—':g(s.difference)+u].map(v=>el('td',{translate:false},v));
+    if(named)cells[0].title=s.name;
+    t.append(el('tr',{},...cells));}
    out.append(t);
   }
   if(!c.fields)return;

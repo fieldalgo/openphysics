@@ -146,6 +146,10 @@ export function nodalAverageText(record,shown,barMax){
  if(!peaks.length||!Number.isFinite(barMax))return null;
  const peak=Math.max(...peaks);
  if(!(peak>barMax*(1+1e-6)))return null;
+ // version 16 section 22: where the table's largest value sits in a nearly flat element, the spreading of a peak is not
+ // why the colours are lower; the warning is said instead
+ const flat=flatMaximaText(record),holder=(shown??Object.keys(bodies)).find(b=>bodies[b]?.max_von_mises_pa===peak);
+ if(flat&&holder&&Object.hasOwn(flat.bodies,holder))return {en:flat.en,ko:flat.ko};
  return {en:`The table's largest von Mises stress, ${stressText(peak)}, is one tetrahedron's mean; the colours average the tetrahedra around each surface node, which spreads such a peak, so their top is lower (${stressText(barMax)}).`,
   ko:`표의 최대 폰 미제스 응력 ${stressText(peak)}은(는) 사면체 하나의 평균입니다. 색은 표면 절점마다 둘레 사면체를 평균하므로 그런 최댓값이 퍼져 색의 최댓값이 더 낮습니다(${stressText(barMax)}).`};
 }
@@ -310,6 +314,29 @@ export const stiffFactor=r=>r>0?Number((1/r).toPrecision(2)).toLocaleString('en-
  * deflection. Both name the bodies and advise second-order elements or a finer mesh. No key gives no words: its
  * absence is no proof of accuracy (the guide says so).
  */
+/**
+ * Version 16 section 22: the bodies whose largest von Mises stress sits in a nearly flat element (the record's
+ * flat_maxima), {bodies: {body: {without}}, en, ko}, or null. The shown largest value stays; beside it the largest
+ * value without nearly flat elements, never called the right one, and the advice to check with a smaller mesh size.
+ * The shape limit is the record's, not written here.
+ */
+export function flatMaximaText(record){
+ const noted=record?.flat_maxima?.bodies;
+ if(!noted||typeof noted!=='object')return null;
+ const v=structureValues(record),names=Object.keys(noted).filter(b=>Number.isFinite(v?.bodies?.[b]?.max_von_mises_pa));
+ if(!names.length)return null;
+ const en=[],ko=[];
+ for(const b of names){
+  const peak=stressText(v.bodies[b].max_von_mises_pa),w=noted[b]?.max_von_mises_without_flat_pa;
+  const without=Number.isFinite(w)?[` Without nearly flat elements its largest value is ${stressText(w)}.`,` 납작한 요소를 빼면 ${stressText(w)}입니다.`]
+   :[` All its elements are nearly flat, so there is no value without them.`,` 모든 요소가 거의 납작해 그것을 뺀 값이 없습니다.`];
+  en.push(`The largest von Mises stress of ${b}, ${peak}, sits in a nearly flat element, so it is hard to trust; stresses in such elements, principal stresses included, cannot be trusted.${without[0]}`);
+  ko.push(`${b}의 최댓값 ${peak}이(가) 거의 납작한 요소에 있어 믿기 어렵습니다(그런 요소의 응력은 주응력도 믿기 어렵습니다).${without[1]}`);
+ }
+ return {bodies:Object.fromEntries(names.map(b=>[b,{without:noted[b]?.max_von_mises_without_flat_pa??null}])),
+  en:`${en.join(' ')} Solve again with a smaller mesh size to check.`,ko:`${ko.join(' ')} 메시 크기를 줄여 다시 풀어 확인하세요.`};
+}
+
 export function stiffCellsText(record){
  const s=record?.stiff_cells;
  if(!s||typeof s!=='object'||!Array.isArray(s.bodies)||!s.bodies.length||!Number.isFinite(s.ratio))return null;
@@ -387,6 +414,12 @@ export function mountStructureResults(host,record,state,{word,render=()=>{},titl
   box.append(div);
  }
  const bendsLittle=new Set(stiff?.key==='deflection'?stiff.bodies:[]);
+ // version 16 section 22: a largest stress in a nearly flat element, beside the table; the value stays
+ const flat=flatMaximaText(record);
+ if(flat){const div=el('div',{className:'cad-structure-flat validation-warning',role:'note'}),p=el('p',{});cadText(p,flat);div.append(p);box.append(div);}
+ const flatCell=b=>{const f=flat?.bodies?.[b.body];if(!f)return '';
+  return Number.isFinite(f.without)?' '+word(`(in a nearly flat element; without them ${stressText(f.without)})`,`(거의 납작한 요소; 빼면 ${stressText(f.without)})`)
+   :' '+word('(in a nearly flat element)','(거의 납작한 요소)');};
  const bodies=bodyRows(record),energy=bodies.some(b=>Number.isFinite(b.strain_energy_j));
  const weighs=bodies.some(b=>Array.isArray(b.weight_n));
  // version 16 section 17.4: on curved edges each body also has its largest von Mises read at the nodes, and where
@@ -395,7 +428,7 @@ export function mountStructureResults(host,record,state,{word,render=()=>{},titl
  box.append(table(word('Bodies','바디'),[word('Body','바디'),word('Largest displacement','최대 변위'),nodal?word('Largest von Mises (element mean)','최대 폰 미제스(요소 평균)'):word('Largest von Mises','최대 폰 미제스'),
   ...nodal?[word('Largest von Mises read at the nodes','절점에서 읽은 최대 폰 미제스')]:[],
   word('Principal stress range','주응력 범위'),...energy?[word('Strain energy','변형 에너지')]:[],...weighs?[word('Weight','무게')]:[]],
-  bodies.map(b=>[b.body,lengthMm(b.max_displacement_mm)+(bendsLittle.has(b.body)?' '+word('(bends too little)','(덜 휨)'):''),stressText(b.max_von_mises_pa),
+  bodies.map(b=>[b.body,lengthMm(b.max_displacement_mm)+(bendsLittle.has(b.body)?' '+word('(bends too little)','(덜 휨)'):''),stressText(b.max_von_mises_pa)+flatCell(b),
    ...nodal?[Number.isFinite(b.max_von_mises_nodal_pa)?`${stressText(b.max_von_mises_nodal_pa)} ${word('at','위치')} ${at(b.max_von_mises_nodal_at_mm)}`:'—']:[],
    `${stressText(b.min_principal_pa)} — ${stressText(b.max_principal_pa)}`,...energy?[`${g(b.strain_energy_j)} J`]:[],...weighs?[Array.isArray(b.weight_n)?`${g(Math.hypot(...b.weight_n))} N`:'—']:[]])));
  // section 15.5 (Q15): the stresses listed are element means, at either order; on curved edges the nodal value is beside
