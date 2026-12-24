@@ -203,7 +203,7 @@ r = solve_frame_3d_nonlinear(nodes, members, held=held, force=force, control="ar
 ### API
 
 `solve_frame_3d_nonlinear(nodes, members, *, held=None, force=None, moment=None, control="load", load_factors=None,
-arc_length=None, relative_tolerance=1e-10, iteration_limit=25, critical_points=True, confirm_returns=True)`는
+arc_length=None, relative_tolerance=1e-10, iteration_limit=25, critical_points=True, confirm_returns=True, on_state=None)`는
 `FrameNonlinearResult`를 돌려줍니다.
 
 | 키워드 | 뜻 |
@@ -216,7 +216,8 @@ arc_length=None, relative_tolerance=1e-10, iteration_limit=25, critical_points=T
 | `arc_length` | 호장법: {`"initial"`, `"minimum"`, `"maximum"`: 걸음 Δs(m, 척도 변위); `"max_steps"`(100); `"desired_iterations"`(5); `"stop_load_factor"`; `"stop_displacement"`: (절점, `"ux"` \| `"uy"` \| `"uz"`, m)} |
 | `relative_tolerance`, `iteration_limit` | 아래 수렴 판정, 그리고 상태마다 최대 Newton 반복 수(25) |
 | `critical_points` | 모든 수렴 상태에서 임계점 지표를 계산합니다(기본 `True`). 호장법에서는 임계점의 위치를 정합니다 |
-| `confirm_returns` | 되돌아감 검사가 걸리면 걸음을 반으로 줄여 경로를 다시 풀어, 닫힌 고리와 되돌아감을 가립니다(기본 `True`, 아래 참고). `False`면 다시 풀지 않으며, 경고가 그렇게 말합니다 |
+| `confirm_returns` | 되돌아감 검사가 걸리면 걸음을 반으로 줄여 경로를 다시 풀어, 닫힌 고리와 되돌아감을 가립니다(기본 `True`, 아래 참고). `False`이거나 `on_state`가 끝낸 경로면 다시 풀지 않으며, 경고가 그렇게 말합니다 |
+| `on_state` | 호출 가능한 객체. 수렴 상태를 하나 보관할 때마다 `on_state(index, load_factor)`로 부릅니다(index 1, 2, ...; 0은 변형 전 상태). 호출하는 스레드에서 부르므로 진행 상황을 보여 줄 수 있습니다. `None`이면 계속하고, 비어 있지 않은 `str`이면 경로가 거기서 끝나며 `stop_reason`은 `"caller"`, 그때까지의 상태는 모두 남습니다. 경로의 마지막 상태(마지막 하중 계수, 또는 호장법 멈춤 조건 위의 상태)에서는 돌려준 값을 무시합니다. 이 함수가 일으킨 예외는 그대로 전달됩니다. 있든 없든 경로는 같습니다 |
 
 **`FrameNonlinearResult`**는 수렴 상태 S개를 담습니다. 첫 상태는 λ = 0의 변형 전 상태입니다. 수렴하지 않은 상태는
 돌려주지 않습니다.
@@ -236,7 +237,7 @@ arc_length=None, relative_tolerance=1e-10, iteration_limit=25, critical_points=T
   ‖K − Kᵀ‖/‖K‖입니다;
 - `stop_reason`: 경로가 끝난 이유. `"load_factors"`(하중 제어, 모든 하중 계수를 풂), `"stop_load_factor"` 또는
   `"stop_displacement"`(호장법: 마지막 상태가 그 목표 위), `"max_steps"`(호장법: 걸음 수가 먼저 다함),
-  `"error"`(`FrameNonlinearError`의 `path`);
+  `"caller"`(`on_state`가 경로를 끝냄), `"error"`(`FrameNonlinearError`의 `path`);
 - `critical_points`: `FrameCriticalPoint`의 튜플(호장법만). `warnings`: 메시지 튜플. 각 경고는
   `RuntimeWarning`으로도 냅니다;
 - `path_return`: 되돌아감 검사가 걸렸을 때, 반 걸음으로 다시 푼 기록(`state`, `earlier`, `rerun_came_back`,

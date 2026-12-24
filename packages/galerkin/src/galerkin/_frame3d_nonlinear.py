@@ -975,7 +975,7 @@ class Run:
         self.records.append(conv)
 
 
-def run(system, *, control, load_factors, arc, tol, limit, critical, check_state):
+def run(system, *, control, load_factors, arc, tol, limit, critical, check_state, on_state=None):
     """Follow the path; returns a Run (its ``error`` set to the PathError that stopped it, if any)."""
     out = Run()
     x0 = system.x0.copy()
@@ -997,9 +997,9 @@ def run(system, *, control, load_factors, arc, tol, limit, critical, check_state
         linear = float(np.linalg.norm(system.free_disp(fac.solve(system.q[system.free]))))
         out.scale = linear
         if control == "load":
-            _load_path(system, out, load_factors, linear, tol, limit, critical, check_state)
+            _load_path(system, out, load_factors, linear, tol, limit, critical, check_state, on_state)
         else:
-            _arc_path(system, out, arc, linear, tol, limit, critical, check_state)
+            _arc_path(system, out, arc, linear, tol, limit, critical, check_state, on_state)
     except PathError as exc:
         out.error = exc
         out.stop_reason = "error"
@@ -1084,9 +1084,22 @@ def secant_check(system, a, c, tol, limit, depth=0):
             or secant_check(system, m, c2, tol, limit, depth + 1))
 
 
-def _load_path(system, out, load_factors, linear, tol, limit, critical, check_state):
+def _caller_stop(out, on_state):
+    """True when ``on_state`` (given) asks to end the path after the state just kept: stop_reason "caller"."""
+    if on_state is None:
+        return False
+    words = on_state(len(out.records) - 1, float(out.records[-1].load_factor))
+    if words is None:
+        return False
+    if not isinstance(words, str) or not words:
+        raise TypeError(f"on_state must return None or a non-empty str (got {words!r})")
+    out.stop_reason = "caller"
+    return True
+
+
+def _load_path(system, out, load_factors, linear, tol, limit, critical, check_state, on_state=None):
     rate_prev = linear                                    # the first linear increment per unit load factor
-    for lam in load_factors:
+    for i, lam in enumerate(load_factors):
         a = out.records[-1]
         try:
             c = newton_load(system, a, lam, tol, limit)
@@ -1112,6 +1125,12 @@ def _load_path(system, out, load_factors, linear, tol, limit, critical, check_st
         rate_prev = rate
         out.append(system, c)
         check_singular(system, c)
+        if i + 1 == len(load_factors):
+            if on_state is not None:
+                on_state(len(out.records) - 1, float(c.load_factor))     # progress only: the path is complete
+            return
+        if _caller_stop(out, on_state):
+            return
 
 
 def default_arc_length(system):
@@ -1226,7 +1245,7 @@ class _Returns:
         return best
 
 
-def _arc_path(system, out, arc, linear, tol, limit, critical, check_state):
+def _arc_path(system, out, arc, linear, tol, limit, critical, check_state, on_state=None):
     ds = arc["initial"] if arc["initial"] is not None else default_arc_length(system)
     ds_min = arc["minimum"] if arc["minimum"] is not None else 1e-3 * ds
     ds_max = arc["maximum"] if arc["maximum"] is not None else 10.0 * ds
@@ -1307,7 +1326,11 @@ def _arc_path(system, out, arc, linear, tol, limit, critical, check_state):
                                 "followed, or the equilibrium path may be a closed loop")
         check_singular(system, c)
         if reached is not None:
+            if on_state is not None:
+                on_state(len(out.records) - 1, float(c.load_factor))     # progress only: the path is complete
             out.stop_reason = reached
+            return
+        if _caller_stop(out, on_state):
             return
         ds = min(max(ds * math.sqrt(desired / max(c.iterations, 1)), ds_min), ds_max)
     out.stop_reason = "max_steps"
@@ -1333,7 +1356,8 @@ def confirm_return(system, out, arc, tol, limit, critical, check_state, enabled=
     whether it comes back there too. It never takes R4's warning away: its outcome is added to the warning's text.
 
     When the negative-eigenvalue count at i is not the count at j, or either is not determined, no rerun is made
-    (it could not show a closed loop) and the warning says so. Otherwise the path is run again from the start with
+    (it could not show a closed loop) and the warning says so; nor after a path that ``on_state`` ended (a caller out of
+    time cannot wait for another path). Otherwise the path is run again from the start with
     ``initial``, ``minimum`` and ``maximum`` RETURN_RERUN_SCALE times the first run's first accepted arc length, its
     minimum and the largest of its accepted arc lengths up to state i (``arc_lengths[:i]``, the steps into states 1
     … i: nothing after the return), up to RETURN_RERUN_STEPS i states (its other options as given). The rerun came
@@ -1349,6 +1373,8 @@ def confirm_return(system, out, arc, tol, limit, critical, check_state, enabled=
     a, b = out.records[i], out.records[j]
     if not enabled:
         rec["reason"] = "no rerun with half the step was made (confirm_returns=False)"
+    elif out.stop_reason == "caller":
+        rec["reason"] = "no rerun with half the step was made: the caller ended the path"
     elif not (_determined(a) and _determined(b) and a.count == b.count):
         rec["reason"] = (f"no rerun with half the step was made: the negative-eigenvalue count at state {i} "
                          f"({_count_text(a)}) is not the count at state {j} ({_count_text(b)})")

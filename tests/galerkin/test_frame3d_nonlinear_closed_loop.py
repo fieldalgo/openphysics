@@ -24,12 +24,12 @@ LINE = ("arc-length state {i} came back to state {j}; rerunning with half the st
         "too")
 
 
-def _arch(confirm=True, **arc):
+def _arch(confirm=True, on_state=None, **arc):
     nodes, members, held, force, crown = shallow_arch()
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", RuntimeWarning)
         return solve_frame_3d_nonlinear(nodes, members, held=held, force=force, control="arc_length",
-                                        arc_length=arc, confirm_returns=confirm)
+                                        arc_length=arc, confirm_returns=confirm, on_state=on_state)
 
 
 def _returns(r):
@@ -82,6 +82,17 @@ def test_switched_off_there_is_no_rerun_and_the_path_is_the_same(caplog):
         assert np.array_equal(getattr(on, name), getattr(off, name)), name
     assert [(c.kind, c.load_factor, c.after_step) for c in on.critical_points] == \
         [(c.kind, c.load_factor, c.after_step) for c in off.critical_points]
+
+
+def test_a_path_that_the_caller_ended_is_not_rerun(caplog):
+    """The path comes back at state 84; on_state ends it there. A caller out of time is not kept waiting for the
+    rerun, which costs up to another solve of the path; the warning stays and says so."""
+    caplog.set_level(logging.INFO, logger="galerkin.frame3d")
+    r = _arch(on_state=lambda k, lam: "out of time" if k == 84 else None)
+    assert r.stop_reason == "caller" and len(r.load_factor) == 85
+    assert _logged(caplog) == [] and r.path_return["rerun"] is False
+    (w,) = _returns(r)
+    assert w.endswith("; no rerun with half the step was made: the caller ended the path")
 
 
 def test_a_path_that_does_not_come_back_is_not_rerun(caplog):
