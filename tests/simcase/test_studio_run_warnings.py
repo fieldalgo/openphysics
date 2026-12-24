@@ -150,6 +150,16 @@ def test_a_frame_run_keeps_the_warnings_of_its_document(client, case):
     assert record(client, "frame", doc)["warnings"] == [{"code": code, "path": path, "message": said.message, "acknowledged": None}]
 
 
+def cell(kind) -> dict:
+    """A periodic cell of two layers for a 3D homogenization kind."""
+    return {"openphysics": "0.3", "name": "layers", "geometry": {"version": 1, "components": {"c": {
+                "dimension": "3d", "length_unit": "um", "domain": {"xmin": 0, "xmax": 2, "ymin": 0, "ymax": 2, "zmin": 0, "zmax": 2},
+                "background": {"material": None}, "features": [{"name": "s", "type": "layers", "z0": 0, "layers": [
+                    {"name": "low", "thickness": 1, "material": "a"}, {"name": "high", "thickness": 1, "material": "b"}]}]}}},
+            "materials": {n: {"youngs_modulus": f"{e} GPa", "poisson_ratio": 0.3, "thermal_conductivity": f"{e} W/(m K)"} for n, e in (("a", 10), ("b", 70))},
+            "physics": {"p": {"type": kind, "cell": "whole"}}, "mesh": {"element_size": "1 um"}}
+
+
 def solved_in_a_child() -> dict:
     """A document per kind of the 3D page that is solved in a process of its own, with the warnings of its run."""
     from simcase.flow3d import NAVIER_STOKES, STOKES
@@ -163,7 +173,13 @@ def solved_in_a_child() -> dict:
             NAVIER_STOKES: (heavy(ordered_duct("walls first", "2 mm", NAVIER_STOKES)), [spare, inlet]),
             "moisture.transient3d": (heavy(package(DIFFUSION)), [spare]),
             "mechanics.hygrothermal3d": (heavy(package(STRESS)), [spare]),
-            "mechanics.explicit_dynamics3d": (heavy(example("explicit_bar_impact")), [spare])}
+            "mechanics.explicit_dynamics3d": (heavy(example("explicit_bar_impact")), [spare]),
+            "mechanics.prestressed_modes3d": (heavy(example("prestressed_modes_tension_bar")), [spare]),
+            "mechanics.rotating_modes3d": (heavy(example("rotating_blade_oblique")), [spare]),
+            "thermoelectric.steady3d": (heavy(example("thermoelectric_generator_leg")), [spare]),
+            "thermoelectric.transient3d": (heavy(example("thermoelectric_pulse_cooling")), [spare]),
+            "mechanics.homogenization3d": (heavy(cell("mechanics.homogenization3d")), [spare]),
+            "thermal.homogenization3d": (heavy(cell("thermal.homogenization3d")), [spare])}
 
 
 def test_a_run_solved_in_its_own_process_keeps_every_warning(client):
@@ -195,6 +211,37 @@ def test_every_kind_of_the_3d_page_returns_a_result_with_its_document():
         fields = {name for base in c.__mro__ for name in getattr(base, "__annotations__", {})}
         sets = any(re.search(r"self\.doc\b(, self\.\w+)* = ", inspect.getsource(base)) for base in c.__mro__ if base.__module__.startswith("simcase"))
         assert "doc" in fields or sets, c
+
+
+def test_the_page_leaves_out_the_registry_s_own_sentence_on_how_to_accept_a_warning():
+    """``warningLines`` drops it from an accepted warning by its words: both of physmat's sentences must fit the page's pattern."""
+    from physmat import units
+    text = (STATIC / "workspace-warnings.mjs").read_text(encoding="utf-8")
+    pattern = re.search(r"const HOW_TO_ACCEPT=/(.*)/;", text).group(1)
+    for value, name in (("1e9 W/(m K)", "thermal_conductivity"), ("101325 Pa", "gauge_pressure")):
+        (found,) = units.convert(value, name, path="p").diagnostics
+        assert "acknowledge" in found.message and "acknowledge" not in re.sub(pattern, "", found.message)
+
+
+def moisture(kind) -> dict:
+    if not pytest.importorskip("meshloom").kernel_available():
+        pytest.skip("the 3D page meshes with meshloom's kernel")
+    from test_moisture3d_documents import package
+    doc = package(kind)
+    doc["study"]["time"].pop("maximum_step", None)           # the solve's W-STEP-UNBOUNDED
+    if kind == "mechanics.hygrothermal3d":
+        assert put(doc, "youngs_modulus", "2e12 Pa")         # the reader's W-MAGNITUDE (diffusion alone reads no value with a range)
+    return doc
+
+
+@pytest.mark.parametrize("kind", ["moisture.transient3d", "mechanics.hygrothermal3d"])
+def test_a_moisture_run_keeps_its_warnings(client, kind):
+    """The solve runs in a process of its own; the held run has the engine's summary, not the document."""
+    doc = moisture(kind)
+    engine = simcase.run(Document.from_dict(copy.deepcopy(doc)), verbose=False)
+    expected = run_warnings.of_diagnostics(engine.summary()["diagnostics"])
+    assert {w["code"] for w in expected} == {"W-STEP-UNBOUNDED", *(["W-MAGNITUDE"] if "hygro" in kind else [])}
+    assert record(client, "model3d", doc)["warnings"] == expected
 
 
 def test_the_korean_sentences_are_the_registry_s():

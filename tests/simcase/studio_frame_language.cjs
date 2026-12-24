@@ -46,7 +46,9 @@ test('the refusals of the page are Korean in Korean, and those of the kind have 
  F.setLanguage('ko');for(const t of ops.map(said))assert.match(t,/[가-힣].*[.]?$/);
  for(const t of ops.map(said))assert.doesNotMatch(t,/the |Fill|There|Give/);
  const refusal={detail:'width must be > 0 m',korean:'값이 허용 범위를 벗어남.'};
- assert.equal(F.refusalText(refusal),'값이 허용 범위를 벗어남. width must be > 0 m');F.setLanguage('en');assert.equal(F.refusalText(refusal),refusal.detail);
+ assert.equal(F.refusalText(refusal),'값이 허용 범위를 벗어남. width must be > 0 m');
+ assert.equal(F.refusalText({code:'E-CONTRACT',korean:'단위·이름 코드가 다루지 않는 문서 종류별 거부.',detail:'node A belongs to no member'}),'이 골조는 이대로 풀 수 없습니다. node A belongs to no member');
+ F.setLanguage('en');assert.equal(F.refusalText(refusal),refusal.detail);
 });
 
 test('no Korean word of the page calls a station a support, and what is held is a support',()=>{
@@ -69,13 +71,28 @@ test('removing a member takes its member loads with it, says so, and leaves its 
  const one=F.edit(doc,{op:'remove_member',name:'bc'});assert.equal(JSON.stringify(doc),before);
  assert.deepEqual(one.physics.f,{...doc.physics.f,member_loads:[doc.physics.f.member_loads[0]]});
  assert.deepEqual(one.geometry.frame,{...doc.geometry.frame,members:{ab:doc.geometry.frame.members.ab}});
+ assert.deepEqual(F.memberRemoval(one,'ab'),{loads:1,loose:['A','B','C']});                 // C has been loose since bc went
  const none=F.edit(one,{op:'remove_member',name:'ab'});assert.ok(!('member_loads' in none.physics.f));assert.deepEqual(none.physics.f.held,doc.physics.f.held);
  assert.throws(()=>F.memberRemoval(doc,'x'),/There is no member named x\./);assert.throws(()=>F.edit(doc,{op:'remove_member',name:'x'}),/There is no member named x\./);
 });
 
-test('Undo and Redo of the workspace act on the open frame',()=>{
- const app=text('workspace-app.mjs');
- for(const way of ['undo','redo'])assert.ok(app.includes(`$('${way}-edit').onclick=()=>{if(frameView.active())frameView.${way}();`),way);
- assert.match(app,/const canUndo=frameView\.active\(\)\?frameView\.canUndo\(\)/);
+test('Undo and Redo act on the model on screen, and on nothing where a page has no edits',()=>{
+ const app=text('workspace-app.mjs'),body=app.slice(app.indexOf('function shownEdits('),app.indexOf('\n}\n',app.indexOf('function shownEdits('))+2);
+ const page=(shown,library=false)=>{
+  const view=name=>({name,active:()=>name===shown}),names=['magView','shellView','p2dView','traceView','frameView','m3View','multiView'];
+  return new Function(...names,'ui','NO_EDITS','WORKSPACE_EDITS',body+'\nreturn shownEdits();')(...names.map(view),{page:library?'Applications':'Model'},{name:'none'},{name:'workspace'}).name;
+ };
+ for(const name of ['magView','shellView','p2dView','traceView'])for(const library of [false,true])assert.equal(page(name,library),'none',name);
+ for(const name of ['frameView','m3View','multiView']){assert.equal(page(name),name);assert.equal(page(name,true),'none',name);}
+ assert.equal(page(''),'workspace');assert.equal(page('',true),'none');
+ for(const way of ['undo','redo'])assert.ok(app.includes(`$('${way}-edit').onclick=()=>shownEdits().${way}();`),way);
+ assert.match(app,/const shown=shownEdits\(\),canUndo=shown\.canUndo\(\),canRedo=shown\.canRedo\(\);/);
+ assert.match(app,/renderPanels\(\);updateHistory\(\);/);
  assert.match(app,/function trackEdit\(group=null\)\{if\([^)]*\)[^{]*frameView\.active\(\)\)return;/);
+});
+
+test('a unit switch answered after the frame changed writes nothing',()=>{
+ const view=text('workspace-frame-view.mjs'),at=view.indexOf('async function switchUnits('),body=view.slice(at,view.indexOf('\n }\n',at));
+ assert.match(body,/sent=doc,[^;]*unitRequest\(f,sent,/);
+ assert.ok(body.indexOf('if(sent!==doc)return')>body.indexOf('await ctx.request')&&body.indexOf('if(sent!==doc)return')<body.indexOf('change('),body);
 });

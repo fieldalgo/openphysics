@@ -8,8 +8,9 @@
 구합니다. 당겨진 볼트, 틀에 눌린 판, 단단한 벽 사이에서 데워진 봉이 그 예입니다. 인장은 굽힘 진동수를 올리고 압축은
 내리며, 좌굴 하중에서 가장 낮은 진동수가 0이 됩니다.
 [`galerkin.prestressed_modes3d.solve_prestressed_modes_3d`](../galerkin/prestressed_modes3d.md)에 방법과 한계가 있습니다.
-기하, 메시 경로, 경계 이름, 하중, 열응력은 [`mechanics.buckling3d`](mechanics_buckling3d.md)와 같습니다. Studio는 이 유형을
-열지 않습니다. 같은 물체가 조화 하중에 답하는 응답은
+기하, 메시 경로, 경계 이름, 하중, 열응력은 [`mechanics.buckling3d`](mechanics_buckling3d.md)와 같습니다. [Studio](studio_3d.md#하중을-받는-고유진동수)의
+3D 화면이 이 유형을 실행합니다.
+같은 물체가 조화 하중에 답하는 응답은
 [`mechanics.prestressed_harmonic3d`](mechanics_prestressed_harmonic3d.md)가 구합니다.
 
 예제 [`prestressed_modes_tension_bar.json`](../../../../../../examples/simcase/prestressed_modes_tension_bar.json)은
@@ -123,8 +124,10 @@ result.mass_normalized_displacement     # (4, N, 3), 1/kg^(1/2)
 `element_order`, `modes`(번호, 진동수, 잔차), `maximum_relative_residual`, `close_pairs`(1e-4 안에서 이웃한 모드. 이들의
 형상은 그 공간의 아무 기저), `unstable_static_modes`, 위 안내인 `unloaded_frequencies`가 있습니다.
 
-정적 응력은 저장하지 않습니다. 보려면 같은 하중과 정적 지지를 [`mechanics.elasticity3d`](mechanics_elasticity3d.md)나
-[`mechanics.thermoelastic3d`](mechanics_thermoelastic3d.md)로 푸십시오.
+응력을 주는 정적 해도 저장합니다. `static_displacement`(절점, 3)와 `static_stress`(사면체, 3, 3)이며, `element_order: 2`에서
+응력은 요소의 부피 평균입니다. 요약의 `static_state`가 변위와 von Mises 응력의 최댓값과 그 자리를 줍니다. 같은 하중과 정적
+지지를 준 [`mechanics.elasticity3d`](mechanics_elasticity3d.md)나 [`mechanics.thermoelastic3d`](mechanics_thermoelastic3d.md)
+문서의 값과 같습니다(그 유형이 받는 문서에서 1e-12 안). 모드 형상에는 크기가 없으므로 응력도 없습니다.
 
 같은 메시에서 문서의 실행과 엔진의 직접 호출은 똑같은 배열을 냅니다. `simcase.solve_prestressed_modes3d(doc, mesh)`는 이미
 있는 메시나 되읽은 메시에서 풀고, `simcase.check_prestressed_modes3d`는 `run`이 풀기 전에 거부하는 것을 거부합니다. 다른
@@ -167,4 +170,4 @@ P6은 같은 날 나중에 등록한 성분별 지지의 기준입니다. 나머
   압력은 방향을 지키며 변형을 따라가지 않습니다.
 - 지지는 면의 모든 절점을 잡습니다. [양 끝이 핀인 막대](#양-끝이-핀인-막대)는 대칭 모드만 풀 수 있습니다.
 - 크기 한도는 변위 미지수 100,000개, `element_order: 2`에서는 76,000개입니다.
-- 등방 상수 재료이며 모든 경계면은 붙어 있습니다. 화면 없이만 돕니다. Linux에서 검증했습니다.
+- 등방 상수 재료이며 모든 경계면은 붙어 있습니다. Linux에서 검증했습니다.

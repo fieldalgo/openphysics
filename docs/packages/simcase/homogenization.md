@@ -7,7 +7,8 @@
 Four document types compute the effective stiffness or thermal conductivity of a periodic microstructure from one unit
 cell: fibres, vias, layers, filled composites. They call
 [`galerkin.homogenization`](../galerkin/homogenization.md) on P1 triangles or tetrahedra. They run from Python and the
-command line; Studio does not open them.
+command line; Studio opens the 2D ones on its [2D physics page](workspace.md#2d-physics-topology-optimization-and-periodic-cells) and
+the 3D ones on the [3D model page](studio_3d.md#periodic-cells).
 
 | Type | Component | Result |
 |---|---|---|
@@ -143,12 +144,13 @@ it, or `None`.
   `material_axes` turns them with the record. A cell that also couples these axes by more than 1 % gives none: a
   conductivity result is refused, and a stiffness result leaves it out, with the reason in `source` and on the error stream.
 - **Documents that read one value.** Three values are read by `thermal.steady3d`, `thermal.transient3d` and
-  `mechanics.thermoelastic3d`. Added to a document of another type (`--into`), the material has no
+  `mechanics.thermoelastic3d`. Added to a document of another type (`--into`, or in Studio), the material has no
   `thermal_conductivity`, and the reason is given in the same places; give one yourself if the document needs it. A
   conductivity result has nothing else to add and is refused there. A stiffness
   result goes into `mechanics.elasticity3d`, `mechanics.thermoelastic3d` and `mechanics.hygrothermal3d` documents only: its
   record is that of a 3D solid. Any other type is refused before anything is written, the plates and shells too, whose
   plies take two moduli. For a heat document, run the cell as `thermal.homogenization3d`.
+- **In Studio**, a 3D run is [kept as a material](studio_3d.md#periodic-cells) and added to the document opened next.
 - **How well it fits** is stated in `source`. The number is the largest relative error of the strain energy that any strain
   can meet with the record instead of the cell's tensor (for a conductivity, of ∇T·K∇T). Above 1 % the cell is refused. The
   message names the largest coupling, and gives the turned axes along which the cell is orthotropic, in the digits `material_axes` takes. If

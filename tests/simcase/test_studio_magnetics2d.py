@@ -222,7 +222,7 @@ def test_p_the_route_refuses_in_its_own_words_before_solving(client):
     assert "Studio solves at most 50000" in status["error"]["detail"]
     other = json.loads((ROOT / "examples" / "simcase" / "topology_cantilever3d.json").read_text(encoding="utf-8"))
     reply = client.post("/api/magnetics2d/run", json={"doc": other})
-    assert reply.status_code == 400 and reply.json()["detail"].startswith("Transient magnetics runs ")
+    assert reply.status_code == 400 and reply.json()["detail"].startswith("2D magnetics runs ")
     circuit = json.loads((ROOT / "examples" / "simcase" / "transient_eddy_capacitor_discharge.json")
                          .read_text(encoding="utf-8"))
     turning = copy.deepcopy(DOCUMENTS["m1"])
@@ -245,6 +245,6 @@ def test_the_shipped_examples_are_the_example_files():
                          .read_text(encoding="utf-8"))
     assert [x["file"] for x in shipped] == [f"examples/simcase/{n}.json" for n in (
         "transient_eddy_busbar_pair", "transient_eddy_coil_over_plate", "machine_slotless_4pole",
-        "machine_cogging_12s8p")]
+        "machine_cogging_12s8p", "eddy_current_busbar_pair", "eddy_current_core_loss", "induction_rod_axisymmetric")]
     for x in shipped:
         assert x["document"] == json.loads((ROOT / x["file"]).read_text(encoding="utf-8")), x["file"]

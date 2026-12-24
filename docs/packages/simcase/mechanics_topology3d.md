@@ -45,7 +45,7 @@ material is refused at `materials`). `physics.<n>`:
 | `minimum_stiffness_ratio` | default 1e-9 |
 | `move_limit` | default 0.2; at or below `relative_tolerance` it is refused, because every update would count as converged |
 | `relative_tolerance` | default 1e-2: the run stops when an update's largest design change is at most this |
-| `iteration_limit` | 0 to 1000, default 200 |
+| `iteration_limit` | 0 to 1000, default 200. A run that ends here instead of converging warns (`W-ITERATION-LIMIT`): its design is not an optimum |
 
 A document needs a load (a traction or a body force; `E-KEY-MISSING` at `physics.<n>`). A load on a component a
 support holds is refused in the engine's words. The study is `{"type": "single"}`; `mesh.element_size` is required.

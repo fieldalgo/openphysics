@@ -119,11 +119,11 @@ python -m simcase.studio            # 그다음 http://127.0.0.1:8765/geometry-l
   문서, 이 종류의 읽기가 거부하는 문서(그 코드와 함께), `mesh.element_count_limit`를 넘는 메시 추정.
 - **종류에 따라.** 실행, 확인의 `run` 부분, 메시 자식 프로세스는 문서의 종류를 표 하나
   (`simcase.studio.run_kinds.RUN_KINDS`)에서 찾습니다: 기록 형식, 메셔, 솔버, 그리고 풀이를 자식 프로세스에서
-  돌리는지. 표에는 `thermal.steady3d`, `thermal.transient3d`, `joule.steady3d`, `mechanics.thermoelastic3d`, 그다음 `mechanics.elasticity3d`, `mechanics.modes3d`, [비선형 고체 종류](#접촉-소성-대변형), [전자기와 음향 종류](#전자기와-음향-종류), [공액 열전달](#공액-열전달)이 있습니다. 물리 항목 하나가 다른 종류인 문서는
+  돌리는지. 표에는 `thermal.steady3d`, `thermal.transient3d`, `joule.steady3d`, `mechanics.thermoelastic3d`, 그다음 `mechanics.elasticity3d`, `mechanics.modes3d`, [비선형 고체 종류](#접촉-소성-대변형), [전자기와 음향 종류](#전자기와-음향-종류), [공액 열전달](#공액-열전달), [하중을 받는 고유진동수](#하중을-받는-고유진동수)가 있습니다. 물리 항목 하나가 다른 종류인 문서는
   확인과 실행 모두 아무것도 시작하기 전에 거부합니다(400, `E-CONTRACT`): *Studio's 3D run does not take
-  thermal.transient2d documents yet; it takes acoustics.modes3d, acoustics.pressure3d, em.driven3d, em.eddy_current3d, em.induction_heating3d, em.magnetostatics3d, joule.steady3d, mechanics.contact3d, mechanics.elasticity3d, mechanics.explicit_dynamics3d, mechanics.finite_strain_plasticity3d, mechanics.hygrothermal3d, mechanics.hyperelasticity3d, mechanics.modes3d, mechanics.plasticity3d, mechanics.thermoelastic3d, mechanics.topology3d, moisture.transient3d, piezoelectric.harmonic3d, piezoelectric.modes3d, thermal.conjugate3d, thermal.steady3d, thermal.transient3d.* 문자열이 아닌 `type`은
+  thermal.transient2d documents yet; it takes acoustics.modes3d, acoustics.pressure3d, em.driven3d, em.eddy_current3d, em.induction_heating3d, em.magnetostatics3d, joule.steady3d, mechanics.contact3d, mechanics.elasticity3d, mechanics.explicit_dynamics3d, mechanics.finite_strain_plasticity3d, mechanics.homogenization3d, mechanics.hygrothermal3d, mechanics.hyperelasticity3d, mechanics.modes3d, mechanics.plasticity3d, mechanics.prestressed_modes3d, mechanics.rotating_modes3d, mechanics.thermoelastic3d, mechanics.topology3d, moisture.transient3d, piezoelectric.harmonic3d, piezoelectric.modes3d, thermal.conjugate3d, thermal.homogenization3d, thermal.steady3d, thermal.transient3d, thermoelectric.steady3d, thermoelectric.transient3d.* 문자열이 아닌 `type`은
 JSON으로(40자까지) 보입니다: *Studio's 3D run takes a physics type written as a name in quotes; this entry's type
-is 5. It takes acoustics.modes3d, acoustics.pressure3d, em.driven3d, em.eddy_current3d, em.induction_heating3d, em.magnetostatics3d, joule.steady3d, mechanics.contact3d, mechanics.elasticity3d, mechanics.explicit_dynamics3d, mechanics.finite_strain_plasticity3d, mechanics.hygrothermal3d, mechanics.hyperelasticity3d, mechanics.modes3d, mechanics.plasticity3d, mechanics.thermoelastic3d, mechanics.topology3d, moisture.transient3d, piezoelectric.harmonic3d, piezoelectric.modes3d, thermal.conjugate3d, thermal.steady3d, thermal.transient3d.* 메시만 있는 문서는 전처럼
+is 5. It takes acoustics.modes3d, acoustics.pressure3d, em.driven3d, em.eddy_current3d, em.induction_heating3d, em.magnetostatics3d, joule.steady3d, mechanics.contact3d, mechanics.elasticity3d, mechanics.explicit_dynamics3d, mechanics.finite_strain_plasticity3d, mechanics.homogenization3d, mechanics.hygrothermal3d, mechanics.hyperelasticity3d, mechanics.modes3d, mechanics.plasticity3d, mechanics.prestressed_modes3d, mechanics.rotating_modes3d, mechanics.thermoelastic3d, mechanics.topology3d, moisture.transient3d, piezoelectric.harmonic3d, piezoelectric.modes3d, thermal.conjugate3d, thermal.homogenization3d, thermal.steady3d, thermal.transient3d, thermoelectric.steady3d, thermoelectric.transient3d.* 메시만 있는 문서는 전처럼
   `thermal.steady3d` 메셔로 메시합니다.
 - **두 단계.** `mesh`: 구성 요소에 보관한 메시의 재사용 키가 같으면 바로 씁니다(`reused: true`, 프로세스
   없음). 아니면 [메시](#메시) 작업 그 자체를 자식 프로세스에서 돌리고, **Mesh**처럼 그 구성 요소의 메시로
@@ -136,6 +136,12 @@ is 5. It takes acoustics.modes3d, acoustics.pressure3d, em.driven3d, em.eddy_cur
   실행은 자식 프로세스가 필요 없으므로 도는 메시 작업 옆에서 풉니다. 다만 시간 의존 실행은 풀이 자식 프로세스가
   그 자리 하나를 차지하므로, 메시 작업이 도는 동안 거부하고(메시 작업의 문구) 그것이 푸는 동안 메시 작업은
   시작하지 않습니다.
+- **답은 물어본 문서의 것입니다.** 다른 문서를 먼저 열면, 서버가 번호를 주는 대로 메시나 실행의 시작을 취소하고, 늦게 온
+  단면, 점 값, 장은 버립니다. 그 전에 **Mesh**나 **Run**을 한 번 더 눌러도 아무것도 시작하지 않습니다.
+- **값은 적힌 대로 둡니다.** 칸은 문서를 읽는 쪽이 그 값에 받는 모든 단위(25 degC, 2 GHz, 0.4 W/(cm K))를 받고, 그 단위로
+  적습니다. 형상의 길이는 m, mm, um, nm를 받습니다. 아무것도 고치지 않은 칸을 적용하는 것은 편집이 아닙니다.
+- **경고를 받아들인 값.** `{"value": …, "accept": {…}}`로 적은 값은 값만 보여 주고 값만 고칩니다. 보내고 저장하는 모델은 그
+  값이 그대로인 동안 까닭을 지닙니다. 값을 바꾸면 까닭이 빠지고, 실행 취소하면 둘 다 돌아옵니다.
 - **Cancel**은 mesh 단계에서 **Cancel meshing**처럼 자식 프로세스를 끝냅니다. 정상 실행의 풀이는 중단할 수 없으므로
   solve 단계의 Cancel은 실행을 취소로 표시하고("Run cancelled; nothing kept.") 풀이가 돌아오면 결과를
   버립니다.
@@ -182,6 +188,8 @@ characters, with a power of ten from -300 to 300)"(또는 "point: …")로 답�
   40 steps*로 읽힙니다.
 - **시각.** 범위(시작, 끝, 걸음 수)나 목록으로 넣고, `study.time` `{"unit": "s", "values": […]}`로 씁니다.
   많아야 200개(엔진 상한), 증가해야 합니다.
+  문서의 시각은 fs부터 h까지 어느 단위여도 됩니다. 칸을 고치지 않고 **Set times**를 누르면 문서가 그대로 남습니다.
+  간격이 고르지 않은 시각은 목록 칸에 들어 있고, 옆에 범위를 적으면 범위가 그 자리를 대신합니다.
 - **Studio의 가드**는 엔진의 읽기보다 먼저, 화면과 실행 경로가 같은 문구로 검사합니다:
   - *The study has 201 times; the 3D transient run takes at most 200 times.*
   - *Study times must increase; 2 ms comes after 3 ms.*
@@ -910,17 +918,26 @@ Fröhlich 막대, 표피 깊이 하나인 솔레노이드 속 막대, 두께 모
 
 3D 실행은 `moisture.transient3d`와 `mechanics.hygrothermal3d`([수분과 팽윤 응력](moisture3d.md)), 그리고
 [직교이방성 재료](mechanics_thermoelastic3d.md#직교이방성-재료)가 있는 `mechanics.elasticity3d`와
-`mechanics.thermoelastic3d` 문서도 받습니다. **File › Open**으로 열며, 수분 모델은
-화면에서 만들 수도 있습니다. 직교이방성 기록과 재료 축에는 편집란이 없습니다. 파일에 적힌 대로 보이고, 다른 값을 고쳐도
-그대로 남습니다.
+`mechanics.thermoelastic3d` 문서도 받습니다. **File › Open**으로 열거나
+화면에서 만듭니다.
 
 - **입력.** Heat transfer 화면의 **Add Moisture diffusion**과 **Add Swelling stress**는 모델의 물리를 그 형식으로 바꿉니다.
   초기 습도 0 %만 넣고, 빠진 것은 트리에 표시합니다. 초기 습도, 이름을 준 면마다 유지하는 습도(그 면에서 흡습인지 건조인지
-  알립니다), 재료마다 D와 C_sat 또는 *수분을 흡수하지 않음*, 저장 시각(범위나 목록, 일은 시간으로 저장), 풀이의 가장 긴
+  알립니다), 재료마다 D(값 하나, 또는 `8e-12, 8e-12, 1e-12 m^2/s`처럼 재료 축을
+  따른 값 셋)와 C_sat 또는 *수분을 흡수하지 않음*, 저장 시각(범위나 목록, 일은 시간으로 저장), 풀이의 가장 긴
   시간 간격을 고칩니다. 가장 긴 간격이 없으면 리더의 권고(`W-STEP-UNBOUNDED`)가 시각 옆에 보입니다. 팽윤 응력에는 지지,
   팽윤이 없는 습도, 온도와 무응력 온도의 짝, 요소 차수, 재료마다 β·E·ν·α가 더 있습니다. 두 형식을 서로 바꿔도 습도 조건은
   남습니다. 편집 하나는 Undo 한 단계이고 자기 키만 바꿉니다.
-- **함께 지워지는 값.** 재료를 수분을 흡수하지 않는 것으로 표시하면 D, C_sat, β가 지워지고, 수분 물리를 지우면 재료의 수분
+- **재료 축을 따른 값.** Structure, Solid mechanics, 팽윤 응력의 재료 화면에는 재료마다 *orthotropic* 전환이 있습니다. 켜면
+  재료가 그대로이도록 E1·E2·E3, ν12·ν13·ν23, G12·G13·G23, α1·α2·α3을 채웁니다(같은 값 셋과 G = E / (2 (1 + ν))). 그 뒤
+  `140, 10, 10 GPa`처럼 값 셋으로 고칩니다. 끄면 기록을 지우고 E와 ν를 비워 둡니다. 화면이 셋 가운데 하나를 고르지
+  않습니다. 정상 열, 시간에 따른 열, Solid mechanics의 열전도율 k와 D는 값 하나 또는 셋을 받습니다.
+- **재료 축.** 이런 값이 있는 재료 아래에 그 영역들이 나옵니다. z축 둘레로 돌릴 각도(도)를 주거나, 축 1과 축 2를
+  `x, y, z`로 줍니다. 고치고 지울 수 있습니다. 90°의 배수는 정확한 방향으로 씁니다. 한 항목이 그 영역의 강성, 팽창,
+  열전도율, 확산을 함께 돌립니다. 없는 것: 축을 3D 화면에 그리기, 면을 눌러 방향 잡기, 균질화 결과를 재료로
+  불러오기([`simcase material`](homogenization.md#결과를-재료로-쓰기)이 써 줍니다).
+- **함께 지워지는 값.** 물리를 바꾸면 새 물리가 읽지 않는 직교이방성 기록과 값 셋인 열전도율, 거기서 아무것도 돌리지 않는
+  축을 지웁니다. 재료를 수분을 흡수하지 않는 것으로 표시하면 D, C_sat, β가 지워지고, 수분 물리를 지우면 재료의 수분
   값과 저장 시각이 모두 지워집니다. 리더가 그 자리에서 거부하는 값이기 때문입니다. 지웠다고 알리며 Undo로 되돌립니다.
 - **풀이.** 수분 두 형식은 `thermal.steady3d`처럼 메시를 만들고, 시간에 따른 열 실행처럼 따로 띄운 프로세스에서
   `simcase.solve_moisture3d`로 풉니다. 그래서 **Cancel**은 풀이를 끝내고 아무것도 남기지 않습니다. 엔진의 크기 한계는
@@ -942,9 +959,141 @@ Fröhlich 막대, 표피 깊이 하나인 솔레노이드 속 막대, 두께 모
 `studio_model3d_moisture.cjs`(화면의 함수). 손으로 돌리는 `tools/studio_browser/model3d_moisture_browser.mjs`는 문서 셋을
 File › Open으로 열어 Chromium에서 풀고, 보이는 값을 같은 파일의 `simcase run`과 비교하며, 풀이 중 취소를 확인합니다(검사
 4개, 약 25초). 입력은 `tests/simcase/test_studio_moisture_editing.py`(화면의 함수로 만든 문서와 손으로 쓴 문서의 비교, 값
-63개를 문서 리더와 비교)와 `studio_model3d_moisture_edit.cjs`, 그리고 손으로 돌리는
-`tools/studio_browser/model3d_moisture_edit_browser.mjs`(빈 모델에서 흡습·건조·팽윤 모델을 만들어 풀고, 편집 20가지의 Undo와
-Redo, 복구를 봅니다. 검사 5개, 약 2분)가 확인합니다.
+69개를 문서 리더와 비교)와 `studio_model3d_moisture_edit.cjs`, 그리고 손으로 돌리는
+`tools/studio_browser/model3d_moisture_edit_browser.mjs`(빈 모델에서 흡습·건조·팽윤 모델을 만들어 풀고, 확산 계수 셋,
+편집 20가지의 Undo와 Redo, 복구를 봅니다. 검사 6개, 약 2분)가 확인합니다. 재료 축을 따른 값은
+`tests/simcase/test_studio_directions.py`(화면의 함수로 만든 문서 셋과 손으로 쓴 문서의 비교, 값 47개를 문서 리더와 비교,
+직교이방성으로 바꾼 재료와 등방 재료의 비교 5.1e-15, 결함 넷의 주입)와 `studio_model3d_directions.cjs`, 그리고 손으로 돌리는
+`tools/studio_browser/model3d_directions_browser.mjs`(빈 모델에서 교차 적층판을 만들어 풀고 이어서 이방성 열전도를 풀어
+`simcase run`과 비교, 거부된 값, 편집 9가지의 Undo와 Redo, 복구, 지운 Structure가 남긴 직교이방성 기록. 검사 5개, 약 1분)가 확인합니다.
+
+### 하중을 받는 고유진동수
+
+3D 실행은 `mechanics.prestressed_modes3d`([정적 하중을 받는 고유진동수](mechanics_prestressed_modes3d.md))도 받습니다. 정적
+하중으로 이미 응력이 생긴 물체의 가장 낮은 고유진동수입니다. 문서를 **File › Open**으로 열거나 Heat transfer 화면에서 **하중을
+받는 고유진동수 추가**를 누릅니다. 구조 모델을 이 종류로 바꾸면 지지와 하중이 남습니다.
+
+- **입력.** 진동할 때의 지지, 하중을 줄 때의 지지(둘이 다를 때), 표면력, 게이지 압력, 체적력, 모드 수, 요소 차수, 재료마다
+  E·ν·밀도를 고칩니다. 온도가 있는 문서에서는 k와 α도 고칩니다. 온도장의 키는 보이고 그대로 남지만 파일에서 고칩니다. 거부는
+  그 값의 자리에 보입니다.
+- **실행의 두 보기.** *모드 모양*은 고른 모드를 그립니다. 크기가 상대값이라 단위도 응력도 없습니다. *하중을 받은 정적 상태*는
+  하중을 줄 때의 지지에서 생긴 변위(m)와 응력(Pa)이며 어느 모드에도 속하지 않습니다. 10절점 사면체는 꼭짓점 값을 그립니다.
+- **진동수를 쓸 수 없을 때.** 하중을 줄 때의 지지에서 이미 물체를 좌굴시키는 하중(`W-PRESTRESS-UNSTABLE`)의 진동수는 실제
+  상태의 값이 아닙니다. 표 위에 그렇게 적고, 그 실행의 진동수마다 *(실제 상태의 값이 아님)*을 붙입니다. 표, 모드 메뉴, 그림 아래
+  글, 점 조회, 목록, 비교가 모두 그렇고, 비교는 차이를 내지 않습니다. 그 정적 상태의 변위와 응력에도 같은 말을 붙입니다. `W-PRESTRESS-SUPPORT-RELEASED`는 어떤 조건에서 진동수가
+  맞는지 알립니다. 두 경고는 CSV 파일의 머리, 실행의 JSON, 저장한 기록에도 있습니다.
+- **완료가 아니라 끝남.** 경고가 있는 실행은 *해석 1 끝남 — 확인할 것 1개*로 끝나며 성공의 색을 쓰지 않습니다. 다른 종류의
+  말은 그대로입니다.
+- **풀이.** `simcase.solve_prestressed_modes3d`를 따로 띄운 프로세스에서 돌리므로 **Cancel**이 풀이를 끝냅니다.
+- **크기.** 풀이에 4 GB가 넘게 드는 모델은 시작하기 전에 거부하고, `simcase run`으로는 풀 수 있다고 알립니다. 메모리는 행렬의
+  띠 너비로 어림하므로 가는 봉은 정육면체보다 절점이 많아도 됩니다.
+  한도 바로 아래에서 10 × 10 × 200 mm 봉은 메시 절점 3,485개와 10절점 요소로 25초와 3.6 GB, 절점 23,925개와 1차 요소, 모드
+  100개로 177초와 3.6 GB가 들었습니다. 60 mm 정육면체는 절점 1,160개와 10절점 요소, 모드 100개로 52초와 2.5 GB입니다(x86-64,
+  스레드 하나).
+- **하중이 없을 때와의 비교.** 화면이 두 번 풀지 않습니다. 요약의 안내대로 체적력 0만 준 같은 문서를 풀어 비교합니다.
+- **기록.** `mechanics-prestressed-modes3d-run-v1`은 모든 모드와 정적 상태 전체를 표면에 담아 버전 2 세션에 저장합니다. 연
+  파일은 다시 풀지 않고 모두 보입니다. 이전 Studio는 이런 파일을 자기 문장으로 거부합니다.
+- **낱말.** 이 종류의 낱말은 작업 공간의 언어를 따라 영어나 한국어로 보입니다.
+
+검사: `tests/simcase/test_studio_prestressed_modes3d.py`(`simcase.run`과 비트 비교, 경고, 거부, 취소, 크기 한도),
+`studio_model3d_prestressed.cjs`(화면의 함수). 손으로 돌리는 `tools/studio_browser/model3d_prestressed_browser.mjs`는
+Chromium에서 10가지를 봅니다(약 1분 30초). 하중을 줄 때의 지지에서 좌굴하는 하중의 0.99배와 1.01배, 창 크기 셋, 키보드만으로
+쓰기가 들어 있습니다.
+
+### 주기 셀
+
+3D 실행은 `mechanics.homogenization3d`와 `thermal.homogenization3d` 문서도 받습니다([셀의 유효 물성](homogenization.md)). **File › Open**으로 엽니다. 셀과 재료는 파일에 있는 그대로 보여 주고, 모양과 요소 크기는 다른 3D 모델처럼 고칩니다.
+
+- **풀이.** 별도 프로세스에서 `simcase.solve_homogenization3d`로 풀며 **Cancel**이 그것을 끝냅니다. 셀 전체의 미지수는 20,577개까지입니다(엔진은 110,000개). 재기 전에 정한 규칙은 10,125, 20,577, 41,472, 81,000개 가운데 120초와 2 GB 안에 풀리는 가장 큰 값입니다. 차례로 4초와 0.4 GB, 22초와 0.9 GB, 165초와 3.0 GB였고 마지막은 끝까지 돌리지 않았습니다. 더 큰 셀은 명령줄로 돌리고 아래처럼 두 파일을 고르십시오.
+- **결과.** 유효 텐서 표, 지역마다의 부피 비, 셀 크기, 상대 비대칭을 보여 줍니다. **Load**에서 단위 변형률이나 단위 기울기를 고릅니다. 재료가 열팽창을 주면 1 K 데운 자유로운 셀도 있습니다. **Colour by**에는 von Mises 응력과 주기 성분의 |u|, 또는 |열류|와 온도의 주기 성분이 있습니다. 거울 복사한 셀에서는 문서가 그린 8분의 1을 그리며, 텐서는 셀 전체의 값입니다.
+- **Keep as material**은 실행을 재료로 둡니다. 항목과 거부 문장은 `simcase material`과 같습니다. 부품 문서를 열고 아래처럼 **Materials**에서 넣습니다. 파일에서 읽은 실행은 먼저 다시 계산해야 합니다.
+- **기록.** `mechanics-homogenization3d-run-v1`과 `thermal-homogenization3d-run-v1`은 모든 하중의 표면 장을 담고, `values.result_sha256`에 결과 배열마다 SHA-256이 있습니다.
+
+HS1–HS11 기준은 구현 전인 2026-12-23에 정했고 Linux, Python 3.12에서 모두 충족했습니다. 결과 배열은 `simcase.run`과 SHA-256이 같고, 표는 요약의 수를 여섯 자리로 적은 것입니다. 재료와 그것을 넣은 문서는 실행에서 얻든 두 파일에서 얻든 명령줄과 글자까지 같습니다. 거부 문장, 실행 취소와 다시 실행, 믿을 수 없는 압축 파일의 거부, 취소 2초 안에 풀이 프로세스가 사라지는 것도 확인했습니다. Chromium 두 크기에서 영어와 한국어로, 키보드만으로 셀을 돌려 재료로 두고 부품에 넣어 실행했으며 반력이 명령줄과 비트까지 같습니다. 일부러 넣은 오류 여섯은 모두 잡힙니다. 다른 브라우저, Windows, macOS에서는 돌리지 않았습니다.
+
+검사: `tests/simcase/test_studio_homogenization3d.py`, `studio_model3d_cell.cjs`, 다음 절의 파일들.
+
+### 주기 셀에서 온 재료
+
+**Materials**(재료)에 **주기 셀에서** 구역이 있습니다. [3D 균질화 문서](homogenization.md#결과를-재료로-쓰기)의 결과 폴더에서 `summary.json`과 `fields.npz`를 고르면 `simcase material`이 출력하는 것과 같은 항목이 됩니다. 명령줄이 거부하는 셀은 여기서도 같은 문장으로 거부합니다. 폴더 이름 자리에는 "the result"가 나옵니다. 항목에서, 또는 값을 하나만 읽는 문서에 넣으면서 열전도도가 빠지면 이유를 보여 줍니다.
+
+- 재료는 실행에서 둔 것과 합쳐 이 탭에 여덟 개까지 남으며 다른 문서를 열어도 그대로입니다. 프로젝트나 세션에는 저장하지 않습니다. **JSON으로 내려받기**로 항목을 파일로 받을 수 있습니다.
+- **이 문서에 넣기**는 적은 이름으로 재료를 더합니다. 편집 하나이므로 실행 취소로 되돌립니다. 이미 있는 이름은 거부하고 문서는 그대로 둡니다. 피처에 그 이름을 적기 전에는 어느 지역도 이 재료를 쓰지 않습니다.
+- `POST /api/model3d/material/files`는 `{"summary_bytes": n}` 한 줄, 요약, 압축 파일을 차례로 받으며 합쳐서 128 MB까지입니다. `POST /api/model3d/material/add`는 `{doc, name, material}`을 받아 `{doc, omitted}`를 돌려줍니다. 압축 파일은 믿지 않습니다. 목록의 크기를 먼저 검사한 뒤 열고, 텐서만 풀며, 디스크에는 아무것도 쓰지 않습니다.
+
+검사: `tests/simcase/test_studio_homogenized_material.py`(항목과 문서를 명령줄과 글자까지 비교, 거부, 다른 파일과 지나치게 큰 파일), `studio_model3d_material.cjs`, `tools/studio_browser/homogenized_material_browser.mjs`(로컬 브라우저 검사: 넣은 재료를 쓴 부품의 반력이 명령줄과 비트까지 같음. Chromium 두 크기, 영어와 한국어).
+
+### 열전 소자
+
+3D 실행은 `thermoelectric.steady3d`와 `thermoelectric.transient3d` 문서도 받습니다([키와 부호](thermoelectric3d.md)).
+**열기…**로 문서를 엽니다. 새로 만드는 양식은 없습니다.
+
+- **풀이.** 두 종류 모두 `simcase.solve_thermoelectric3d`로 자식 프로세스에서 풀므로, 취소하면 풀이가 끝납니다. 그 프로세스를
+  띄우는 데 실행마다 약 1 s가 듭니다(측정 0.9~1.3 s). 명령줄 실행에는 없는 시간입니다.
+- **값.** 실행의 값은 엔진의 요약에서 `timing`만 뺀 것이고, `diagnostics`도 들어 있습니다.
+- **장.** 절점마다 온도와 전위. 정상 실행에는 사면체마다 값이 하나인 |J|와 |q|도 있습니다. 과도 실행의 전위는 구간의 값이며
+  그 구간이 끝나는 study 시각으로 부르므로, 첫 시각에는 전위가 없습니다.
+- **접촉.** [접촉](thermoelectric3d.md#접촉-저항)에서 온도와 전위는 값이 둘입니다. 접촉 면은 양쪽 값으로 하나씩 두 번 담고, 두 값을
+  섞은 삼각형은 없습니다. 한 영역을 숨기면 반대쪽이 보입니다.
+- **기록.** `thermoelectric-steady3d-run-v1`은 표면의 네 장을 모두 남깁니다. `thermoelectric-transient3d-run-v1`은 처음과 마지막
+  시각의 온도 지도와 요약의 숫자 전부를 남깁니다. 다른 시각의 지도와 전위는 서버에 실행이 있어야 하며, 없으면 **다시 계산**을
+  권합니다.
+- **거부.** 메시 전이든 풀이 중이든 엔진 자신의 말, 코드, 경로로 거부합니다.
+
+#### 화면에서(열전 소자)
+
+- **수정.** 네 종류의 값을 그 자리에서 고칩니다: 상수 단자 전류, 고정 전위, 고정 온도, 접촉의 두 전도도. 숫자를 단위와 함께
+  적으면 문서에 그 단위가 그대로 남고, 한 번의 수정이 실행 취소 한 단계입니다. 계단 전류, 저항, 열유속, 대류, 재료, 표, 시각은
+  보여 주기만 하며 파일에서 고칩니다.
+- **실행 페이지.** 단자(전위, 들어오는 전류), 전기 입력, 저항의 소비 전력, 경계마다 나가는 열량, 접촉의 양쪽, 에너지 수지의 오차.
+  표 아래에 부호의 뜻을 적습니다. 시간 실행에는 시각 막대와 최고 온도·열량 그래프가 있습니다.
+- **성능.** 열이 들어오는 쪽을 고르면 수치와 정의를 함께 보여 줍니다. 성능 계수(COP) = 그쪽으로 들어온 열 ÷ 전기 입력,
+  효율 = 외부 저항의 소비 전력 ÷ 그쪽으로 들어온 열. 어느 쪽인지는 파일에 없으므로 고르기 전에는 계산하지 않고, 수치는 저장하지
+  않습니다. 그쪽으로 들어오는 열이 없을 때, 전력이 그 열의 1e-9배 이하일 때, 외부 저항 없이 전력을 내보낼 때, 그리고 시간
+  실행에서는 숫자 대신 까닭을 적습니다.
+- **낱말.** 한국어 페이지에서 이 화면은 한국어입니다. 엔진의 거부 문구는 영어로 남습니다.
+- **경고와 알림.** 실행의 경고는 페이지 맨 위에 있습니다. 알림(예: 아무것도 주지 않아 단열·절연인 면)은 개수와 함께 표 아래에 접어
+  둡니다. 자세한 문장은 엔진의 것이며 영어로 남습니다.
+- **아직 받지 않는 것:** 비교와 VTU 내보내기.
+
+검사: `tests/simcase/test_studio_thermoelectric3d.py`(일곱 문서의 값이 `simcase.run`과 비트까지 같음, 표면·단면·점 값과 푼 배열의
+비교, 접촉의 양쪽, 취소하면 2 s 안에 자식이 끝남, 거부, 경고, 기록), `studio_model3d_thermoelectric.cjs`(페이지, 두 언어, 수정, 세션),
+그리고 손으로 돌리는 `tools/studio_browser/model3d_thermoelectric_browser.mjs`(페이지의 숫자와 명령줄의 비교, 취소, 거부, 경고, 수정,
+한국어 페이지). 이들은 화면까지의 전달을 확인하며, 물리는 [따로 확인합니다](thermoelectric3d.md#검증).
+
+### 도는 구성 요소
+
+3D 실행은 `mechanics.rotating_modes3d`([도는 구성 요소의 진동](mechanics_rotating_modes3d.md))도 받습니다. **File › Open**으로
+문서를 엽니다. 화면에서 회전수, 회전축과 축 위의 한 점, 모드와 임계 회전수의 개수, 모드 모양을 볼 회전수, 정적 변형의 방식,
+`axisymmetric_rotor`, 지지, 재료를 고칩니다. 정적 하중과 `prestress_supports`,
+성분별 지지(`prescribed_displacement`, `prestress_displacement`)는 파일에 적힌 대로 보이며 파일에서 고칩니다.
+
+- **두 좌표계.** 진동수는 먼저 물체와 함께 도는 좌표계의 값으로 보입니다. **정지 좌표계**는 문서가 `axisymmetric_rotor`를
+  밝힌 때만 고를 수 있습니다. 거기서 값이 하나로 정해지는 모드만 보이고, 그리지 않은 점의 개수를 적습니다.
+- **선도.** 회전수마다 모드를 표식으로 그립니다. 위쪽 삼각형은 회전과 같은 방향의 선회, 아래쪽 삼각형은 반대 방향, 동그라미는
+  원 선회가 아닌 모드, 가위표는 불안정한 모드입니다. 정적 변형 방식의 범위를 벗어난 회전수는 바탕을 칠합니다. 점은 잇지 않으며,
+  그 까닭을 선도 옆에 적습니다. 회전수마다 따로 정렬하므로 번호가 같아도 같은 모드가 아닐 수 있습니다.
+- **모드 모양.** `mode_shape_speed`에서만 저장됩니다. 다른 회전수에서는 그렇다고 알리고 모양을 그리지 않습니다. 모드와
+  위상(0°–345°, 15° 간격)을 고르며, 위상을 늘리면 모드의 선회 방향으로 돕니다. 모양은 길이가 아닌 상대값이고, 그린 배율을
+  적습니다. 정적 변위는 실제 크기로 그립니다. 모양이 없는 실행은 쉬고 있는 물체를 그립니다.
+- **확인할 것.** 불안정한 회전수가 있거나 정적 상태가 범위를 벗어났거나 좌굴한 실행은 «완료»가 아니라 «해석 1 끝남 — 확인할
+  것 1개»로 끝나고, 문서가 받아들인 경고까지 하나씩 적습니다. 안정한지는 준 회전수에서만 압니다.
+- **풀이.** `thermal.steady3d`처럼 메시를 만들고, 따로 띄운 프로세스에서 `simcase.solve_rotating_modes3d`로 풉니다.
+  **Cancel**이 그 프로세스를 끝냅니다. 값은 `simcase run`과 비트까지 같습니다.
+- **Studio의 한도.** 메시를 만든 뒤, 5분이나 4 GB를 넘을 것으로 추정한 실행은 풀기 전에 거부합니다. 거부 문장은 추정값을
+  적고, 엔진의 더 큰 한도만 있는 명령줄을 안내합니다. 절점 수가 같아도 뭉툭한 물체가 가는 물체보다 훨씬 많이 들므로 메시에서
+  추정합니다. 추정은 넉넉합니다. 78–311초로 추정한 실행이 45–127초, 1.4–2.2 GB가 0.9–1.6 GB였습니다(Linux, BLAS 스레드
+  하나). 느린 컴퓨터에서는 추정보다 오래 걸립니다.
+- **기록과 파일.** `mechanics-rotating-modes3d-run-v1`은 모든 회전수의 값과 표면의 모든 모드의 복소 모양을 담으므로, 연
+  세션은 다시 풀지 않고 모두 보입니다. 이전 Studio는 이런 세션을 거부합니다. 내보내기는 `campbell.csv`,
+  `critical_speeds.csv`, 표면의 모드 모양 CSV입니다.
+
+없는 것: 움직이는 그림, 회전수 사이에서 모드 잇기, 여러 회전수의 모양, 멈춰 있는 베어링, 불평형 응답.
+
+검사: `tests/simcase/test_studio_rotating_modes3d.py`(두 예제와 `simcase.run`의 비교, 거부, 경고, 취소, 한도),
+`studio_model3d_rotating.cjs`(화면의 함수). 손으로 돌리는 `tools/studio_browser/model3d_rotating_browser.mjs`는 Chromium의 세 창
+크기에서 문서를 열고, 고치고, 풀고, 키보드로 읽고, 저장하고 다시 엽니다. 보이는 값을 `simcase run`과 비교하고, 거부된
+실행·취소한 실행·불안정한 실행과 한국어 화면도 봅니다(검사 11개, 약 90초).
 
 ## 원통과 구
 
@@ -1220,6 +1369,8 @@ node tools/studio_browser/model3d_view_browser.mjs http://127.0.0.1:8765 out-dir
 node tools/studio_browser/model3d_mesh_browser.mjs http://127.0.0.1:8765 out-dir-mesh
 node tools/studio_browser/model3d_transient_browser.mjs http://127.0.0.1:8765 out-dir-transient [http://127.0.0.1:8766]
 node tools/studio_browser/model3d_joule_browser.mjs http://127.0.0.1:8765 out-dir-joule
+node tools/studio_browser/model3d_thermoelectric_browser.mjs http://127.0.0.1:8765 out-dir-thermoelectric
+node tools/studio_browser/model3d_late_answers_browser.mjs http://127.0.0.1:8765 out-dir-late
 ```
 
 W14(실행), 2026-11-28 Linux(Xeon 2.1 GHz, CPU 4개)에서 TestClient로 기록:
@@ -1281,8 +1432,8 @@ macOS, Windows)는 HTTP 없이 mesh 단계의 실행을 취소합니다.
   것이고, meshloom 안의 진행은 보여 줄 수 없습니다.
 - 보관한 메시는 서버 메모리에 있고 서버와 함께 사라집니다. 모델 작업 공간은 아직 메시를
   보여 주지 않습니다.
-- 정상 실행의 풀이는 중단할 수 없습니다. 풀이 중 Cancel은 풀이가 돌아오면 결과를 버립니다. 시간 의존 실행의
-  풀이는 Cancel이 끝내는 자식 프로세스입니다. 서버는 최근 성공한 실행 열 개의 메시, 해, 응답을 메모리에 두며,
+- 정상 실행의 풀이는 중단할 수 없습니다. 풀이 중 Cancel은 풀이가 돌아오면 결과를 버립니다. 시간 의존 실행과
+  [열전](#열전-소자) 실행의 풀이는 Cancel이 끝내는 자식 프로세스입니다. 서버는 최근 성공한 실행 열 개의 메시, 해, 응답을 메모리에 두며,
   이 열 개는 서버의 모든 탭을 합해 셉니다. 시간 의존 실행은 모두 합해 512 MiB 안에서 둡니다. 다른 탭의 실행이
   어떤 기록의 실행을 밀어내면, 그 기록을 보일 때나 그 기록의 단면·탐침이 거부될 때 그렇다고 말하고, 단면, 탐침,
   CSV 내보내기 대신 Recompute를 내놓습니다: *Run 1 is no longer on the server (the server keeps the newest 10

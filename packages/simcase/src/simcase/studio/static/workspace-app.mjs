@@ -49,6 +49,7 @@ import {createModel3dView} from './workspace-model3d-view.mjs';
 import {createMagnetics2dView} from './workspace-magnetics2d-view.mjs';
 import {warningsAmong,warningsHtml} from './workspace-warnings.mjs';
 import {createShellView} from './workspace-shell-view.mjs';
+import {createKeptMaterials} from './workspace-model3d-material.mjs';
 import {createPhysics2dView} from './workspace-physics2d-view.mjs';
 import {createFrameView} from './workspace-frame-view.mjs';
 import {createTracingView} from './workspace-tracing-view.mjs';
@@ -58,6 +59,7 @@ import {importStepFile,exportStepFile} from './workspace-cad-import.mjs';
 import {contactSavePrompt} from './workspace-cad-contacts.mjs';
 import * as cadFeatureOps from './workspace-cad-features.mjs';
 import {cadRefusal,korean} from './workspace-cad-ko.mjs';
+import {thermoOf,thermoLine,put} from './workspace-model3d-thermoelectric.mjs';
 import {createCadTasks} from './workspace-cad-task.mjs';
 import {BLANK3D,blankDocument} from './workspace-sketch-solid.mjs';
 import {CARD3D,CARDS3D,NOT_SAVED_NOT_REPLACED,OTHER_CARD_ACTION,card3dOf,fileHeading,freshCard,newTabUrl,openOtherQuestion} from './workspace-model3d.mjs';
@@ -77,7 +79,7 @@ if('scrollRestoration' in history)history.scrollRestoration='manual';
 // U6: a tab opened at /workspace?card=<3D card>&fresh=1 (Open in a new tab): it starts with that card,
 // offers no browser recovery and writes none, so the recovery of the tab it came from stays as it is.
 const cadLanguage=installCadLanguage($('cad-language'));
-$('cad-language').addEventListener('change',()=>{if(m3View.active()&&isCadDocument(m3View.document()))render();});
+$('cad-language').addEventListener('change',()=>{if(m3View.active())render();});
 const FRESH_CARD=freshCard(location.search);
 const ui={page:'Applications',selection:'Geometry',view:'Perspective',body:'Core',shape:0,snap:5,reference:null};const state={height:220,width:500,wavelength:1550,coreMesh:30,modeCount:DEFAULT_MODE_COUNT,groupIndex:false,openBoundary:null,searchTarget:null,shapes:[{name:'Core',type:'rect',material:'Silicon',x:-250,y:0,w:500,h:220}],thermal:validateThermal(DEFAULT_THERMAL),joule:validateJoule(DEFAULT_JOULE),voltage:1,heat:true,structure:true,optics:true};const setup={materials:{Core:'Silicon',Oxide:'Silica',Heater:''},cooling:'',temperature:293.15,fixed:'',terminal:''};const pick={mode:'Bodies',boundary:null};const names=['Geometry','Materials','Electric currents','Heat transfer','Solid mechanics','Optical modes','Couplings','Mesh','Study'];
 // round 29 (L1): the count the slab shortcut replaced (shortcutModesMemory, workspace-closed-target.mjs)
@@ -209,8 +211,8 @@ const jouleView=createJouleView({$,pair,ui,escapeHtml:text=>escapeHtml(text),not
  request:studioRequest,active:()=>isJoule(),otherBusy:()=>heatState.busy,onIdle:()=>refreshHeatControls(),beforeRun:()=>edits.record(inputsFile())});
 // A multiphysics model (contract D2) keeps its document in its own view; the other applications
 // do not see it. Names used before their declaration are wrapped.
-// One page at a time: a model opened from a file or a card closes the other views with a page of their own (renderPanels
-// draws the first active one). The multiphysics view closes with its own question: leaveMultiphysics.
+// One page at a time: a view that comes up, whichever way it was opened, closes the other views with a page of their own
+// (renderPanels draws the first active one). The multiphysics view closes with its own question: leaveMultiphysics.
 function onlyPage(view){for(const other of [m3View,magView,shellView,p2dView,frameView,traceView])if(other!==view&&other.active())other.leave();}
 const multiView=createMultiphysicsView({$,ui,notice:(text,more,action)=>notice(text,more,action),announceResult:(text,action)=>announceResult(text,action),request:studioRequest,render:()=>render(),
  // a raw body: the server's reader sees a file's text as written (duplicate keys, digits)
@@ -239,23 +241,28 @@ const m3Slots=[{view:null,savedRuns:'',savedMapless:null,askedMapless:[]}];
 let m3Current=0;
 const m3Slot=()=>m3Slots[m3Current];
 const m3Key=()=>model3dKey(m3Current);
-const m3View=m3Slots[0].view=createModel3dView({$,ui,notice:text=>notice(text),render:()=>render(),request:(url,body)=>cadTasks.request(url,body),get:url=>studioRequest('GET',url),
+// A periodic cell's result as a material: kept for every 3D document this tab opens
+const keptMaterials=createKeptMaterials({request:(url,body)=>studioRequest('POST',url,body),
+ async upload(url,blob){const r=await fetch(url,{method:'POST',headers:{'Content-Type':'application/octet-stream'},body:blob}),reply=await r.json();if(!r.ok)throw new Error(reply.detail||'HTTP '+r.status);return reply;}});
+const m3View=m3Slots[0].view=createModel3dView({$,ui,onShow:()=>onlyPage(m3View),kept:keptMaterials,notice:text=>notice(text),render:()=>render(),request:(url,body)=>cadTasks.request(url,body),get:url=>studioRequest('GET',url),
  onDraft:()=>refreshInputIssues(),onHistory:()=>{updateHistory();refreshPersistence();},projectLine:()=>projectLine(),onOpened:()=>{m3Baseline=m3View.contentStamp();},
  applications:host=>{renderApplications(host,resumeOffer(),null,libraryOptions());host.querySelectorAll('[data-template]').forEach(b=>b.onclick=()=>chooseTemplate(b.dataset.template));library3d(host);}});
-// Transient magnetics (2D): its own page, like the 3D view's; Save and Open of its sessions are its own.
-const magView=createMagnetics2dView({$,ui,notice:(text,kind)=>notice(text,kind),render:()=>render(),request:(url,body)=>studioRequest('POST',url,body),get:url=>studioRequest('GET',url),
+// 2D magnetics: its own page, like the 3D view's; Save and Open of its sessions are its own.
+const magView=createMagnetics2dView({$,ui,onShow:()=>onlyPage(magView),notice:(text,kind)=>{if(magView.active())notice(text,kind);},render:()=>render(),request:(url,body)=>studioRequest('POST',url,body),get:url=>studioRequest('GET',url),
  applications:host=>{renderApplications(host,resumeOffer(),null,libraryOptions());host.querySelectorAll('[data-template]').forEach(b=>b.onclick=()=>chooseTemplate(b.dataset.template));library3d(host);}});
 // Plates and shells: its own page too; Save and Open of its sessions and documents are its own.
-const shellView=createShellView({$,ui,notice:(text,kind)=>notice(text,kind),render:()=>render(),request:(url,body)=>studioRequest('POST',url,body),get:url=>studioRequest('GET',url),
+const shellView=createShellView({$,ui,onShow:()=>onlyPage(shellView),notice:(text,kind)=>{if(shellView.active())notice(text,kind);},render:()=>render(),request:(url,body)=>studioRequest('POST',url,body),get:url=>studioRequest('GET',url),
  applications:host=>{renderApplications(host,resumeOffer(),null,libraryOptions());host.querySelectorAll('[data-template]').forEach(b=>b.onclick=()=>chooseTemplate(b.dataset.template));library3d(host);}});
-const p2dView=createPhysics2dView({$,ui,notice:(text,kind)=>notice(text,kind),render:()=>render(),request:(url,body)=>studioRequest('POST',url,body),get:url=>studioRequest('GET',url),
+const p2dView=createPhysics2dView({$,ui,onShow:()=>onlyPage(p2dView),notice:(text,kind)=>{if(p2dView.active())notice(text,kind);},render:()=>render(),request:(url,body)=>studioRequest('POST',url,body),get:url=>studioRequest('GET',url),
  applications:host=>{renderApplications(host,resumeOffer(),null,libraryOptions());host.querySelectorAll('[data-template]').forEach(b=>b.onclick=()=>chooseTemplate(b.dataset.template));library3d(host);}});
 // 3D frames: its own page too; Save and Open of its sessions and documents are its own.
-const frameView=createFrameView({$,ui,notice:text=>notice(text),onState:()=>{refreshSaveIndicator();updateHistory();},render:()=>render(),request:(url,body)=>studioRequest('POST',url,body),get:url=>studioRequest('GET',url),
+const frameView=createFrameView({$,ui,onShow:()=>onlyPage(frameView),notice:text=>{if(frameView.active())notice(text);},onState:()=>{refreshSaveIndicator();updateHistory();},render:()=>render(),request:(url,body)=>studioRequest('POST',url,body),get:url=>studioRequest('GET',url),
  applications:host=>{renderApplications(host,resumeOffer(),null,libraryOptions());host.querySelectorAll('[data-template]').forEach(b=>b.onclick=()=>chooseTemplate(b.dataset.template));library3d(host);}});
 // Particles and rays: its own page too; it opens and runs documents and edits none.
-const traceView=createTracingView({$,ui,notice:(text,kind)=>notice(text,kind),render:()=>render(),request:(url,body)=>studioRequest('POST',url,body),get:url=>studioRequest('GET',url),
+const traceView=createTracingView({$,ui,onShow:()=>onlyPage(traceView),notice:(text,kind)=>{if(traceView.active())notice(text,kind);},render:()=>render(),request:(url,body)=>studioRequest('POST',url,body),get:url=>studioRequest('GET',url),
  applications:host=>{renderApplications(host,resumeOffer(),null,libraryOptions());host.querySelectorAll('[data-template]').forEach(b=>b.onclick=()=>chooseTemplate(b.dataset.template));library3d(host);}});
+// The cards of the pages of their own. Their documents are in no project file: a card returns to the one its page holds.
+const OWN_PAGES={'transient-magnetics':magView,'plates-shells':shellView,physics2d:p2dView,frames:frameView,tracing:traceView};
 // The Library's 3D group: its own cards, after the application cards (not an application card).
 function library3d(host){
  const cards=host.querySelector('.cards');if(!cards||host.querySelector('.library-3d'))return;
@@ -264,7 +271,14 @@ function library3d(host){
  const group=document.createElement('div');group.className='cards-3d';
  // X3: while the project holds one 3D model, another 3D card reads "Open model" and opens a question that
  // names the held model and what Replace drops: save and replace, replace, open in a new tab, or cancel
- const held=m3View.inProject()?m3View.card():null;
+ const held=m3View.inProject()?m3View.card():null;let wayBack='';
+ // a 3D model without a card of its own (a file, a blank model): the way back to it
+ if(m3View.inProject()&&!held){
+  const back=document.createElement('p'),button=document.createElement('button'),name=document.createElement('span');
+  button.type='button';button.dataset.m3Return='';button.textContent='Return to the 3D model';name.translate=false;name.textContent=` ${m3View.projectTitle()}`;
+  button.onclick=()=>{if(multiView.busy()){notice('Wait for the multiphysics run to finish, or stop it under Study.');return;}if(!leaveMultiphysics())return;m3View.show();topOfPage();};
+  back.append(button,name);wayBack=back;
+ }
  for(const card of CARDS3D){
   const other=!!held&&held!==card.id,cell=document.createElement('div');cell.className='card-3d-cell';
   const button=document.createElement('button');button.type='button';button.dataset.model3dCard=card.id;
@@ -284,7 +298,7 @@ function library3d(host){
  blank.onclick=()=>{blank.href=cadLanguage.cardUrl(newTabUrl(BLANK3D));};
  const draw=document.createElement('a');draw.textContent=CAD_BLANK.title;draw.href=cadLanguage.cardUrl(newTabUrl(CAD_BLANK));draw.target='_blank';draw.rel='noopener';
  const cad=document.createElement('a');cad.textContent='Dimensioned sketch';cad.href=cadLanguage.cardUrl(newTabUrl(CAD_CARD));cad.target='_blank';cad.rel='noopener';
- section.append(heading,draw,document.createTextNode(' · '),blank,document.createTextNode(' · '),cad,group);cards.after(section);
+ section.append(heading,wayBack,draw,document.createTextNode(' · '),blank,document.createTextNode(' · '),cad,group);cards.after(section);
 }
 // A 3D card: the model in the project as it was left when it came from this card, else the card's
 // document. A project holds one 3D model: another card's model is not replaced. The other models stay.
@@ -477,10 +491,16 @@ function leaveText(target,model=false){
  if(model==='multiphysics')return multiView.inProject()?leaveConfirmText({from:'multiphysics',runs:multiView.projectUnsavedRuns(),target}):null;
  return projectLeaveText({name:project.name,models:unsavedModels()});
 }
+/** Leaving the 3D page ends its run or mesh: while one is going, nothing that leaves the page starts, and it is said. */
+function heldBy3d(){
+ const going=m3View.going();if(!going)return false;
+ notice(going==='run'?'Wait for the 3D run to finish, or cancel it.':'Wait for the 3D mesh to finish, or cancel it.');return true;
+}
 // a model file being read after its confirmation: no second open starts until it is done
 let openingModel=false;
 function guardLeave(target,model,proceed){
  if(openingModel){notice('Wait until the model file has been opened.');return;}
+ if(model!=='model3d'&&heldBy3d())return;      // another 3D model takes the place of this one and its run
  const text=leaveText(target,model);if(!text){proceed();return;}
  // Save cannot run over an invalid input draft: then only Keep and Continue are offered
  if(['session','project'].includes(text.save?.kind)&&$('save-session').disabled)text.save=null;
@@ -513,6 +533,7 @@ function libraryOptions(){
  if(multiView.inProject()&&!multiView.active())inProject['heated-waveguide']=multiView.projectRuns();
  // round 18 (X10): every model of the project, shown or not, with its runs: its card reads "Return to model"
  const returnTo={};if(workspaceInProject()&&workspaceCard())returnTo[workspaceCard()]=workspaceCard()==='optical'?runs.length:0;if(multiView.inProject())returnTo['heated-waveguide']=multiView.projectRuns();
+ for(const [id,view] of Object.entries(OWN_PAGES))if(view.document())returnTo[id]=view.records?view.records().length:view.record()?1:0;
  return {onOpenFile:()=>$('open-session').click(),inProject,returnTo,kept:cardKept(),project:{line:projectLine(),name:project.name,onRename:renameProject},model3d:model3dResume()};
 }
 // A browser restore of a record saved to a project file (S4, round 16): the project names that file
@@ -556,6 +577,7 @@ function renameProject(value){
 // Switching models inside a project asks nothing (P3): a card whose model is in the project shows
 // it as it was left; the other cards add their model.
 function chooseTemplate(id){
+ if(heldBy3d())return;
  if(m3View.active())m3View.leave();
  if(magView.active())magView.leave();
  if(shellView.active())shellView.leave();
@@ -679,7 +701,7 @@ function renderConnectionOverview(){return renderConnectionGraph(state,ui.select
 let panelKey=null;
 // Round 16 (S9): the page each model was last shown on (not the Library), so its Library card returns there
 function rememberReturn(){if(ui.page==='Applications')return;if(multiView.active())multiView.rememberPage(ui.page);else if(workspaceInProject())workspaceReturn={page:ui.page,run:solverRun?.job||null};}
-function render(){groupCarry.seen(state.groupIndex);cadLanguage.show(m3View.active()||frameView.active()||traceView.active()||ui.page==='Applications');rememberReturn();if(ui.page!=='Compare')compareOpen=false;const key=ui.page+'/'+ui.selection,inspectorScroll=key===panelKey?$('inspector').scrollTop:0,before=document.activeElement;panelKey=key;renderPanels();$('inspector').scrollTop=inspectorScroll;
+function render(){groupCarry.seen(state.groupIndex);updateHistory();cadLanguage.show(m3View.active()||frameView.active()||traceView.active()||ui.page==='Applications'||magView.korean(),magView.korean()?'magnetics2d':p2dView.korean()?'physics2d':null);rememberReturn();if(ui.page!=='Compare')compareOpen=false;const key=ui.page+'/'+ui.selection,inspectorScroll=key===panelKey?$('inspector').scrollTop:0,before=document.activeElement;panelKey=key;renderPanels();updateHistory();$('inspector').scrollTop=inspectorScroll;
  // only a field whose focus was restored onto a new element is brought into view; a background redraw does not move a panel the user scrolled
  const focused=document.activeElement;if(focused&&focused!==before&&$('inspector').contains(focused)&&focused!==$('inspector'))focused.scrollIntoView({block:'nearest'});}
 function renderPanels(){if(shellView.active()){disposeConnectionGraph();disposeConnectionGraph=()=>{};profileResize?.disconnect();heatResize?.disconnect();jouleView.disconnect();disposeWidthEditor();disposeWidthEditor=()=>{};if(typeof fieldResize!=='undefined'&&fieldResize)fieldResize.disconnect();$('run-optical').hidden=true;$('run-heat').hidden=true;$('run-joule').hidden=true;$('input-problems').hidden=true;$('solver-log').hidden=true;shellView.renderPage();return;}if(p2dView.active()){disposeConnectionGraph();disposeConnectionGraph=()=>{};profileResize?.disconnect();heatResize?.disconnect();jouleView.disconnect();disposeWidthEditor();disposeWidthEditor=()=>{};if(typeof fieldResize!=='undefined'&&fieldResize)fieldResize.disconnect();$('run-optical').hidden=true;$('run-heat').hidden=true;$('run-joule').hidden=true;$('input-problems').hidden=true;$('solver-log').hidden=true;p2dView.renderPage();return;}if(frameView.active()){disposeConnectionGraph();disposeConnectionGraph=()=>{};profileResize?.disconnect();heatResize?.disconnect();jouleView.disconnect();disposeWidthEditor();disposeWidthEditor=()=>{};if(typeof fieldResize!=='undefined'&&fieldResize)fieldResize.disconnect();$('run-optical').hidden=true;$('run-heat').hidden=true;$('run-joule').hidden=true;$('input-problems').hidden=true;$('solver-log').hidden=true;frameView.renderPage();return;}if(traceView.active()){disposeConnectionGraph();disposeConnectionGraph=()=>{};profileResize?.disconnect();heatResize?.disconnect();jouleView.disconnect();disposeWidthEditor();disposeWidthEditor=()=>{};if(typeof fieldResize!=='undefined'&&fieldResize)fieldResize.disconnect();$('run-optical').hidden=true;$('run-heat').hidden=true;$('run-joule').hidden=true;$('input-problems').hidden=true;$('solver-log').hidden=true;traceView.renderPage();return;}if(magView.active()){disposeConnectionGraph();disposeConnectionGraph=()=>{};profileResize?.disconnect();heatResize?.disconnect();jouleView.disconnect();disposeWidthEditor();disposeWidthEditor=()=>{};if(typeof fieldResize!=='undefined'&&fieldResize)fieldResize.disconnect();$('run-optical').hidden=true;$('run-heat').hidden=true;$('run-joule').hidden=true;$('input-problems').hidden=true;$('solver-log').hidden=true;magView.renderPage();return;}if(m3View.active()){disposeConnectionGraph();disposeConnectionGraph=()=>{};profileResize?.disconnect();heatResize?.disconnect();jouleView.disconnect();disposeWidthEditor();disposeWidthEditor=()=>{};if(typeof fieldResize!=='undefined'&&fieldResize)fieldResize.disconnect();$('run-optical').hidden=true;$('run-heat').hidden=true;$('run-joule').hidden=true;$('input-problems').hidden=true;m3View.renderPage();refreshInputIssues();return;}if(multiView.active()){disposeConnectionGraph();disposeConnectionGraph=()=>{};profileResize?.disconnect();heatResize?.disconnect();jouleView.disconnect();disposeWidthEditor();disposeWidthEditor=()=>{};if(typeof fieldResize!=='undefined'&&fieldResize)fieldResize.disconnect();$('run-optical').hidden=true;$('run-heat').hidden=true;$('run-joule').hidden=true;$('input-problems').hidden=true;multiView.renderPage();return;}document.querySelector('main').dataset.page=ui.page;$('view-title').textContent=({Model:'Graphics',Connections:'Physics connections',Results:'Results',Compare:'Comparison',Applications:'Model library'})[ui.page];$('view-detail').textContent=ui.page==='Model'?'Interactive model view':ui.page==='Connections'?(isJoule()?'Solved together':isHeat()||isOptical()?'Single physics':'One-way setup'):ui.page==='Applications'?projectLine():'';document.querySelectorAll('[data-command-node]').forEach(b=>b.disabled=ui.page==='Applications');disposeConnectionGraph();disposeConnectionGraph=()=>{};if(!isJoule())$('solver-log').hidden=true;document.querySelector('main').classList.toggle('connecting',ui.page==='Connections'&&!isOptical()&&!isHeat());const focused=document.activeElement,focusId=focused?.id;const focusData=['port','joule-node','select','toggle','node','body','pick-mode','pick-body','pick-shape','shape','handle','pick-edge','run'].map(key=>[key,focused?.getAttribute('data-'+key)]).find(([,value])=>value!==null&&value!==undefined);profileResize?.disconnect();heatResize?.disconnect();jouleView.disconnect();profileRedraw=()=>{};disposeWidthEditor();disposeWidthEditor=()=>{};if(isHeat()){if(!HEAT_NODES.includes(ui.selection))ui.selection='Geometry';ui.view='Section';pick.mode='Bodies';pick.boundary=null;}if(isJoule()){if(!JOULE_NODES.includes(ui.selection))ui.selection='Geometry';ui.view='Section';pick.mode='Bodies';pick.boundary=null;}if(isOptical()){if(ui.page==='Model'&&['Electric currents','Heat transfer','Solid mechanics','Couplings'].includes(ui.selection))ui.selection='Geometry';ui.view='Section';if(ui.body==='Heater')ui.body='Core';if(pick.boundary&&!pick.boundary.startsWith('optical-'))pick.boundary=null;}else if(pick.boundary?.startsWith('optical-'))pick.boundary=null;document.querySelector('[data-view=Perspective]').disabled=isOptical()||isHeat();if(typeof fieldResize!=='undefined'&&fieldResize)fieldResize.disconnect();document.querySelectorAll('[data-command-node]').forEach(b=>b.onclick=()=>select(b.dataset.commandNode));markPageTabs(document.querySelector('.page-tabs'),ui.page);document.querySelectorAll('[data-view]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.view===ui.view));$('breadcrumb').textContent=ui.page+' / '+ui.selection;document.querySelectorAll('[data-view]').forEach(b=>b.hidden=ui.page!=='Model');drawModelTree();
@@ -733,8 +755,8 @@ function refreshInputIssues(){
  }
  for(const id of ['save-project','save-draft','save-session','open-session','restore-draft','menu-open','menu-save','menu-save-as','menu-export-session'])$(id).disabled=numericDrafts.invalid||m3View.drafts()>0||((multiView.active()||m3View.active())&&id==='save-draft');
  $('run-optical').disabled=solverBusy||!!pendingJob||!!opticalBlock()||!!retentionBlock()||numericDrafts.invalid;refreshRunOptions();
- if(m3View.active())$('status').textContent=m3View.blockText()||'3D steady heat · Mesh 1 and Run';
- else if(!applicationChosen()&&!numericDrafts.invalid)$('status').textContent='Choose a model to start';
+ if(m3View.active()){const line=thermoOf(m3View.document())&&!m3View.blockText()?thermoLine('status'):null;put($('status'),line?.en??(m3View.blockText()||'3D steady heat · Mesh 1 and Run'),line?.ko??null);}
+ else if($('status').removeAttribute('data-cad-ko'),!applicationChosen()&&!numericDrafts.invalid)$('status').textContent='Choose a model to start';
  else $('status').textContent=opticalHold()||opticalReadyStatus(opticalFreshness(current(),runs,viewedRun(),state.modeCount,state.groupIndex,pmlNow(),closedTargetNow()));
  refreshSequenceHeading();refreshPersistence();jouleView.refreshControls();
  // the Study panel's next-run line follows every accepted edit (a numeric edit does not redraw the panel)
@@ -1040,6 +1062,7 @@ const DEFAULT_INPUTS=current();
 const applicationChosen=()=>state.electric!==undefined;
 function requestLoad(doc,options={}){
   if(multiView.busy()){notice('Wait for the multiphysics run to finish, or stop it under Study.');return;}
+  if(heldBy3d())return;
   if(!options.opener)options={...options,opener:document.activeElement};
   // a file opened with File › Open replaces the project (P3): the models whose runs no file holds
   // are named first, and the open question is not asked again after that question
@@ -1158,7 +1181,15 @@ function checkpointRecovery(){
 try{recoverable=readRecovery(localStorage);showRecovery();}catch(error){$('recovery-status').textContent='Recovery could not be read: '+error.message+' Current inputs kept.';}
 $('recover-inputs').onclick=()=>{try{rejectInvalidInput();if(recoverable)requestLoad(recoverable.input,{saved:false,label:'Recent valid inputs'});}catch(error){notice(error.message);}};
 
-function updateHistory(){ $('undo-edit').disabled=frameView.active()?!frameView.canUndo():m3View.active()?!m3View.canUndo():multiView.active()?!multiView.canUndo():!edits.canUndo;$('redo-edit').disabled=frameView.active()?!frameView.canRedo():m3View.active()?!m3View.canRedo():multiView.active()?!multiView.canRedo():!edits.canRedo;
+// What Undo and Redo act on: the edits of the model on screen. A page without edits to take back (plates, magnetics, 2D
+// physics, particles) has none, nor has any model while the Library covers it, so that no model out of sight changes.
+const NO_EDITS=Object.freeze({canUndo:()=>false,canRedo:()=>false,undo(){},redo(){}});
+const WORKSPACE_EDITS=Object.freeze({canUndo:()=>edits.canUndo,canRedo:()=>edits.canRedo,undo(){restoreEdit(edits.undo(),'Undo');offerMatchingRun();},redo(){restoreEdit(edits.redo(),'Redo');offerMatchingRun();}});
+function shownEdits(){
+ if(ui.page==='Applications'||[magView,shellView,p2dView,traceView].some(view=>view.active()))return NO_EDITS;
+ return frameView.active()?frameView:m3View.active()?m3View:multiView.active()?multiView:WORKSPACE_EDITS;
+}
+function updateHistory(){const shown=shownEdits();$('undo-edit').disabled=!shown.canUndo();$('redo-edit').disabled=!shown.canRedo();
  // a labelled entry (CAD) names itself on the button: "Undo: Split side" (the Korean page translates it)
  for(const [id,action,label] of [['undo-edit','Undo',m3View.active()?m3View.undoLabel():null],['redo-edit','Redo',m3View.active()?m3View.redoLabel():null]]){
   const button=$(id);button.dataset.defaultTitle??=button.title;button.title=historyButtonTitle(action,label)??button.dataset.defaultTitle;} }
@@ -1219,8 +1250,8 @@ function restoreEdit(doc,label){
  Object.assign(state,doc.model);setStudy(doc);Object.assign(setup,doc.setup);pick.boundary=null;
  checkpointRecovery();render();updateHistory();refreshPersistence();if(label!==null)notice(label+' · input changes only; no solver executed.');
 }
-$('undo-edit').onclick=()=>{if(frameView.active())frameView.undo();else if(m3View.active())m3View.undo();else if(multiView.active())multiView.undo();else{restoreEdit(edits.undo(),'Undo');offerMatchingRun();}};
-$('redo-edit').onclick=()=>{if(frameView.active())frameView.redo();else if(m3View.active())m3View.redo();else if(multiView.active())multiView.redo();else{restoreEdit(edits.redo(),'Redo');offerMatchingRun();}};
+$('undo-edit').onclick=()=>shownEdits().undo();
+$('redo-edit').onclick=()=>shownEdits().redo();
 document.addEventListener('input',event=>trackEdit(event.target));
 document.addEventListener('change',()=>{trackEdit();edits.endGroup();if(offerDue)setTimeout(offerMatchingRun,0);});
 document.addEventListener('click',()=>{trackEdit();edits.endGroup();if(offerDue)setTimeout(offerMatchingRun,0);});
@@ -1235,7 +1266,7 @@ document.addEventListener('keydown',event=>{
   if(document.activeElement?.matches('input,textarea,select'))document.activeElement.blur();
  const item=$(fileKey==='o'?'menu-open':event.shiftKey?'menu-save-as':'menu-save');if(!item.disabled)item.click();else notice('Fix or discard the invalid inputs first.');return;}
  if(event.target.closest('input,textarea,select,[contenteditable="true"]'))return;
- const canUndo=frameView.active()?frameView.canUndo():m3View.active()?m3View.canUndo():multiView.active()?multiView.canUndo():edits.canUndo,canRedo=frameView.active()?frameView.canRedo():m3View.active()?m3View.canRedo():multiView.active()?multiView.canRedo():edits.canRedo;
+ const shown=shownEdits(),canUndo=shown.canUndo(),canRedo=shown.canRedo();
  if(event.key.toLowerCase()==='z'){event.preventDefault();if(event.shiftKey){if(canRedo)$('redo-edit').click();}else if(canUndo)$('undo-edit').click();}
  else if(event.key.toLowerCase()==='y'){event.preventDefault();if(canRedo)$('redo-edit').click();}
 });
@@ -2044,7 +2075,7 @@ const recoveredFileName=(savedFile,openedFile,openedCurrent)=>savedFile?.current
 // The name dialog, where the browser has no save picker or the picker could not be used: the
 // file name (letters, digits, spaces, . _ - ( ) only; .json added), then a download.
 const nameDialog=document.createElement('dialog');nameDialog.id='save-name-dialog';nameDialog.setAttribute('aria-labelledby','save-name-title');nameDialog.setAttribute('aria-describedby','save-name-note');
-nameDialog.innerHTML='<form method="dialog"><h2 id="save-name-title">Save As</h2><p id="save-name-contents" hidden></p><p id="save-name-unavailable" hidden></p><label for="save-name-input">File name</label><input id="save-name-input" type="text" autocomplete="off" spellcheck="false" maxlength="200" aria-describedby="save-name-hint"><small id="save-name-hint">Letters, digits, spaces and . _ - ( ) only; .json is added if missing.</small><p id="save-name-note">Your browser saves to its Downloads folder, or asks where if you set it to.</p><div class="leave-actions"><button type="button" id="save-name-cancel">Cancel</button> <button type="submit" id="save-name-download" class="primary">Download</button></div></form>';
+nameDialog.innerHTML='<form method="dialog"><h2 id="save-name-title">Save As</h2><p id="save-name-contents" hidden></p><p id="save-name-unavailable" hidden></p><p id="save-name-left" hidden></p><label for="save-name-input">File name</label><input id="save-name-input" type="text" autocomplete="off" spellcheck="false" maxlength="200" aria-describedby="save-name-hint"><small id="save-name-hint">Letters, digits, spaces and . _ - ( ) only; .json is added if missing.</small><p id="save-name-note">Your browser saves to its Downloads folder, or asks where if you set it to.</p><div class="leave-actions"><button type="button" id="save-name-cancel">Cancel</button> <button type="submit" id="save-name-download" class="primary">Download</button></div></form>';
 document.body.append(nameDialog);
 // Round 16: the Save As note on the download path (the Chrome and Edge sentence is in the docs only)
 const DOWNLOAD_SAVE_AS_NOTE='This browser cannot write to the file, so later saves download again under this name and may add “ (1)”.';
@@ -2053,12 +2084,15 @@ let nameAnswer=null;
 // nameDialogContents: what a project file will hold (round 18, X5), set for the time of a project save
 // (deliverProject), so the dialog says it on every project save; null for other files
 let nameDialogContents=null;
+// a frame is saved on its own page: the project's dialog and its notice say that it is not in the file
+const FRAME_NOT_IN_PROJECT='The 3D frame is not in this file: save it on its page.';
 function askFileName(suggested,{saveAs,unavailable=null,why=null}){
  return new Promise(resolve=>{
   const opener=document.activeElement;
   nameAnswer=value=>{nameAnswer=null;if(nameDialog.open)nameDialog.close();restoreDialogFocus(opener);resolve(value);};
   $('save-name-title').textContent=saveAs?'Save As':'Save';
   const contents=nameDialogContents;$('save-name-contents').hidden=!contents;$('save-name-contents').textContent=contents||'';
+  const left=contents&&frameView.document()?FRAME_NOT_IN_PROJECT:'';$('save-name-left').hidden=!left;$('save-name-left').textContent=left;
   // why: the reason Save asks (round 17, U8), in the same line as an unavailable picker's
   $('save-name-unavailable').hidden=!unavailable&&!why;$('save-name-unavailable').textContent=[why,unavailable?`The browser's save dialog was not available (${unavailable}), so the file is downloaded instead.`:''].filter(Boolean).join(' ');
   $('save-name-note').textContent='Your browser saves to its Downloads folder, or asks where if you set it to.'+(saveAs?' '+DOWNLOAD_SAVE_AS_NOTE:' If that folder already has a file of this name, the browser may add “ (1)” to the new one.');
@@ -2600,7 +2634,7 @@ function saveProject({saveAs,keep}){
   refreshPersistence();
   // every stored record of a model just written names this project file, shown or not (round 16)
   relinkRecovery(parts.flatMap(p=>[p.text,p.recovery].filter(t=>typeof t==='string')),{name:result.name,savedAt,current:true,projectName:name});
-  notice(projectSavedNotice({name,file:result.name,via:result.via,known:result.known===true,again:result.again===true,after:noRun+result.after,
+  notice(projectSavedNotice({name,file:result.name,via:result.via,known:result.known===true,again:result.again===true,after:noRun+result.after+(frameView.document()?' '+FRAME_NOT_IN_PROJECT:''),
    models:parts.map(p=>({title:p.model.title,parts:p.words})),notKept:parts.filter(p=>p.notKept.length).map(p=>({title:p.model.title,kind:p.model.kind,runs:p.notKept}))}));
   return {written:true};
  });
@@ -2784,7 +2818,7 @@ function openRoutedDocument(tree,route,fileName){
    notice(`Opened model file ${fileName}: it holds the model but no runs.`+(renamed===null?'':` Its physics entry ${renamed} is named heat here.`));return;
   }
   if(m3View.active())m3View.leave();
-  fileScope++;({'transient-magnetics':magView,'plates-shells':shellView,physics2d:p2dView,frames:frameView,tracing:traceView})[route].open(tree);topOfPage();
+  fileScope++;OWN_PAGES[route].open(tree);topOfPage();
   notice(`Opened model file ${fileName}: it holds the model but no runs.`);
  });
 }

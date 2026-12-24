@@ -7,7 +7,8 @@
 `thermoelectric.steady3d` and `thermoelectric.transient3d` solve DC conduction and heat conduction together on one
 `3d` component of a version 1 geometry block, with the Seebeck, Peltier and Thomson effects. The equations and the
 solver are [galerkin's](../galerkin/thermoelectric3d.md). The geometry, mesh routes and boundary names are those of
-[`joule.steady3d`](joule_steady3d.md). Studio does not open these kinds.
+[`joule.steady3d`](joule_steady3d.md). [Studio](studio_3d.md#thermoelectric-devices)
+opens and runs both.
 
 ```json
 {
@@ -70,8 +71,8 @@ With a positive Seebeck coefficient (p-type), the end where the current **enters
 heats up; with a negative one (n-type) it is the other way round.
 
 Heat is **not** divided into Joule, Peltier and Thomson parts: the solver gives only the total heat flux q = −k∇T + S T J.
-No coefficient of performance is given either, because it depends on which side is meant to be cold. For a cooler it is
-the heat taken from the cold side divided by `inward_electric_power`.
+The summary gives no coefficient of performance either, because it depends on which side is meant to be cold. For a cooler it is
+the heat taken from the cold side divided by `inward_electric_power`; Studio shows it for the side you choose.
 
 ## Keys
 
@@ -136,6 +137,9 @@ converts. When a refused temperature would lie inside the table as degrees Celsi
 
 > 25 K lies outside the 290 to 315 K of material leg's seebeck_coefficient; the property is not extrapolated. 25 K would
 > be inside the range as 25 degC: write a temperature in degrees Celsius with its unit, "25 degC".
+
+A temperature that only the solution reaches brings no such advice. An ambient temperature may lie outside a table, so one
+that looks like degrees Celsius written as kelvin is named when the solution leaves the table.
 
 With constant properties only, no range exists and `"25 K"` is solved as 25 K.
 

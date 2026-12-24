@@ -100,9 +100,19 @@ def sha(a) -> str:
 
 
 def test_the_types_route_names_the_flow_adapter(client):
-    got = client.get("/api/physics2d/types").json()
-    assert got["adapters"][0] == {"adapter": "flow2d", "title": physics2d_flow.TITLE,
-                                  "types": ["flow.stokes2d", "flow.navier_stokes2d"], "max_triangles": 40_000}
+    """And those after it: the page's own list (``workspace-physics2d-*.mjs``) is held to the same names and types in
+    ``studio_physics2d.cjs``."""
+    assert client.get("/api/physics2d/types").json() == {"adapters": [
+        {"adapter": "flow2d", "title": "Steady flow (Stokes, Navier–Stokes)",
+         "types": ["flow.stokes2d", "flow.navier_stokes2d"], "max_triangles": 40_000},
+        {"adapter": "conjugate2d", "title": "Conjugate heat (solid and fluid)", "types": ["thermal.conjugate2d"], "max_triangles": 20_000},
+        {"adapter": "porous2d", "title": "Porous media (Darcy flow)",
+         "types": ["flow.darcy2d", "flow.darcy_transient2d", "mechanics.poroelasticity2d"], "max_triangles": 100_000},
+        {"adapter": "semiconductor2d", "title": "Semiconductor (drift–diffusion)", "types": ["semiconductor.steady2d"], "max_triangles": 110_000},
+        {"adapter": "topology2d", "title": "Topology optimization (minimum compliance)", "types": ["mechanics.topology2d"], "max_triangles": 40_000},
+        {"adapter": "homogenization2d", "title": "Effective properties of a periodic cell",
+         "types": ["mechanics.homogenization2d", "thermal.homogenization2d"], "max_triangles": 40_000},
+        {"adapter": "actuation2d", "title": "Electrostatic actuation", "types": ["em.electrostatic_actuation2d"], "max_triangles": 5_000}]}
 
 
 def test_the_shipped_examples_are_the_example_files():
@@ -603,6 +613,7 @@ def test_f2_the_page_shows_the_records_numbers_to_six_digits(client):
 
 
 def test_k1_every_unit_the_setters_accept_is_the_readers():
+    from physmat.units import q
     units = c.page({"action": "units"})
     base = c.example("flow_lid_cavity")
     put = {"viscosity": lambda d, u: d["materials"]["water"].update({"dynamic_viscosity": f"1e-3 {u}"}),
@@ -611,7 +622,7 @@ def test_k1_every_unit_the_setters_accept_is_the_readers():
            "stress": lambda d, u: _flow(d).update({"traction": {"left": [f"0 {u}", f"0 {u}"]}}) or
            _flow(d)["prescribed_velocity"].pop("left"),
            "body": lambda d, u: _flow(d).update({"body_force_density": [f"1 {u}", f"0 {u}"]}),
-           "length": lambda d, u: d["mesh"].update({"element_size": f"{ {'m': 1e-4, 'mm': 0.1, 'cm': 0.01}[u]} {u}"})}
+           "length": lambda d, u: d["mesh"].update({"element_size": f"{1e-4 / q(f'1 {u}', 'element_size'):.6g} {u}"})}
     for kind, spellings in units.items():
         for u in spellings:
             d = _edit(base, lambda x: put[kind](x, u))

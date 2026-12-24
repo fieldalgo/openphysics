@@ -26,8 +26,8 @@ HERE = Path(__file__).resolve().parent
 STATIC = Path(studio.__file__).resolve().parent / "static"      # of the simcase under test, installed or not
 NAMES = sorted(p.stem for p in (HERE.parents[1] / "examples" / "simcase").glob("*.json"))
 #: the long ones, about 4 to 26 s each on the machine that wrote this
-LONG = {"contact_sphere_on_block", "em_driven3d_dielectric_slab", "flow_lid_cavity", "plate_angle_ply_clamped", "shell_scordelis_lo_roof",
-        "topology_cantilever3d"}
+LONG = {"contact_sphere_on_block", "em_actuated_beam", "em_driven3d_dielectric_slab", "flow_lid_cavity", "plate_angle_ply_clamped",
+        "shell_scordelis_lo_roof", "topology_cantilever3d"}
 BASE = {"physics2d": "physics2d", "transient-magnetics": "magnetics2d", "plates-shells": "shell", "model3d": "model3d", "tracing": "tracing",
         "frames": "frame"}
 #: how the page of a route says that it does not run a document
@@ -78,7 +78,7 @@ def test_the_page_of_an_example_runs_it_or_says_that_it_does_not(client, routes,
                                         for f in c.get("features", []))
     if (route == "model3d" or curved) and not pytest.importorskip("meshloom").kernel_available():
         pytest.skip("3D shapes are meshed with meshloom's kernel")
-    base = BASE.get(route, "multiphysics")
+    base = BASE[route] if route != "multiphysics" else route        # a new page has its route added to BASE
     # "confirmed": the user's answer to the 3D page's question before a long solve
     reply = client.post(f"/api/{base}/run", json={"doc": doc, **({"confirmed": True} if route == "model3d" else {})})
     if name in NOT_ON_THE_3D_PAGE:

@@ -13,6 +13,7 @@
 // order, and the element size or the subdivision count. A tensor permeability (a tagged array {unit, values: [k_xx,
 // k_yy, k_xy]}), a time table and gravity are shown and kept as written; the page does not edit them. The unit spellings accepted are the reader's
 // own (each is checked against Document.validate by the tests).
+import {writtenNumber} from './workspace-number.mjs';
 
 export const ID='porous2d';
 export const DARCY='flow.darcy2d',TRANSIENT='flow.darcy_transient2d',BIOT='mechanics.poroelasticity2d';
@@ -75,7 +76,7 @@ export function quantity(raw,kind,what,{sign='any'}={}){
  if(!u)fail(`Give ${what} a unit (${Object.keys(units).join(', ')}).`);
  if(!(u in units))fail(`${u} is not a unit of ${what} (${Object.keys(units).join(', ')}).`);
  if(sign==='positive'&&!(v>0))fail(`${what[0].toUpperCase()+what.slice(1)} must be above 0.`);
- return {text:`${m[1]} ${u}`,si:v*units[u]};
+ return {text:`${writtenNumber(m[1])} ${u}`,si:v*units[u]};
 }
 const blank=v=>v===null||v===undefined||String(v).trim()==='';
 const isTensor=v=>isObject(v)&&Array.isArray(v.values)&&v.waveform===undefined;

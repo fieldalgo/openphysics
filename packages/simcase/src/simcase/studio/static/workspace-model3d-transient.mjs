@@ -13,8 +13,10 @@
 //   - The heat source window: always, or on from t_on to t_off (both study times). It is set on a heat
 //     source node; every heat source shares the one window the engine takes.
 
+import {writtenNumber} from './workspace-number.mjs';
 export const STEADY='thermal.steady3d';
 import {isMoistureKind,storedTimesWords} from './workspace-model3d-moisture.mjs';
+import {unitsOf,inSi} from './workspace-units.mjs';
 export const TRANSIENT='thermal.transient3d';
 export const MAX_TIMES=200;
 /** Studio's ranges, equal to heat3d_transient.CAPACITY_RANGE and INITIAL_RANGE (a check keeps them so) */
@@ -25,6 +27,10 @@ export const REMOVED_TEXT='Time settings removed; Undo restores them.';
 /** the keys only the time-dependent kind takes (the steady reader refuses them) */
 const TRANSIENT_ONLY=Object.freeze(['initial_temperature','heat_source_window','inward_heat_flux','convection']);
 const UNITS=Object.freeze([['s',1],['ms',1e-3],['µs',1e-6],['ns',1e-9]]);
+/** Every time unit a document may use (the engine's unit menu), in seconds; µ has two code points. */
+const SECONDS=Object.freeze({...unitsOf(['time'],['s','ms','us']),'\u00b5s':1e-6,'\u03bcs':1e-6});
+/** A value of a unit in seconds, without the digits the product adds (0.3 ms is 0.0003 s, as the engine reads it). */
+const inSeconds=(value,unit)=>unit==='s'?value:Number((value*SECONDS[unit]).toPrecision(12));
 const isObject=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
 const copy=x=>JSON.parse(JSON.stringify(x));
 const fail=m=>{throw new Error(m);};
@@ -44,10 +50,10 @@ export function studyKind(doc){
 }
 export const isTransient=doc=>studyKind(doc)==='transient';
 
-/** The study times in seconds (numbers), or [] when the document has none. */
+/** The study times in seconds (numbers), or [] when the document has none (or a unit the check refuses). */
 export function timesOf(doc){
  const t=doc?.study?.time;
- if(isObject(t)&&Array.isArray(t.values))return t.values.map(v=>Number(v)*(t.unit==='ms'?1e-3:t.unit==='us'||t.unit==='µs'?1e-6:1));
+ if(isObject(t)&&Array.isArray(t.values)&&Object.hasOwn(SECONDS,t.unit))return t.values.map(v=>inSeconds(Number(v),t.unit));
  return [];
 }
 /** The display unit of a list of times: the largest of s, ms, µs, ns in which the last time is at least 1. */
@@ -59,9 +65,15 @@ export function displayUnit(times){
 /** A time in the study's display unit: "1.5 ms" (the server's words use the same rule). */
 export function showTime(t,times){const u=displayUnit(times);return `${g6(Number(t)/u.scale)} ${u.name}`;}
 
+// the kinds whose study is a search for natural frequencies, and those solved at given frequencies
+const NATURAL=['mechanics.modes3d','acoustics.modes3d','piezoelectric.modes3d','mechanics.prestressed_modes3d'];
+const AT_FREQUENCIES=['em.driven3d','em.induction_heating3d','em.eddy_current3d','acoustics.pressure3d','piezoelectric.harmonic3d'];
 /** The Study 1 row's label and note: "Study 1 · Time dependent", "0–20 ms · 40 steps". */
 export function studyRow(doc){
  const type=Object.values(doc?.physics||{})[0]?.type;
+ if(type==='mechanics.rotating_modes3d')return {label:'Study 1 · Rotation speeds',note:''};
+ if(NATURAL.includes(type))return {label:'Study 1 · Natural frequencies',note:''};
+ if(AT_FREQUENCIES.includes(type))return {label:'Study 1 · Frequency',note:''};
  if(isMoistureKind(type))return {label:'Study 1 · Time dependent',note:storedTimesWords(doc.study)};
  if(!isTransient(doc))return {label:'Study 1 · Steady',note:''};
  const t=timesOf(doc);
@@ -110,22 +122,31 @@ export function switchStudy(doc,to){
 function rangeValues(start,stop,steps){
  return Array.from({length:steps+1},(_,k)=>Number((start+(stop-start)*k/steps).toPrecision(12)));
 }
-const TIME=/^\s*([+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?)\s*(s|ms|us|µs|ns)?\s*$/;
-/** A time typed in a field ("2 ms", "0.002", a plain number in seconds) in seconds. */
+const TIME=/^\s*([+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?)\s*([a-z\u00b5\u03bc]+)?\s*$/;
+/** A time typed in a field ("2 ms", "1.5 min", "0.002", a plain number in seconds) in seconds. */
 export function parseTime(raw){
- const m=TIME.exec(String(raw??''));if(!m)fail(`Enter a time such as 2 ms or 0.5 s; "${raw}" is not one.`);
- const scale={s:1,ms:1e-3,us:1e-6,'µs':1e-6,ns:1e-9}[m[2]||'s'];
- return Number((Number(m[1])*scale).toPrecision(12));
+ const m=TIME.exec(String(raw??''));if(!m||!Object.hasOwn(SECONDS,m[2]||'s'))fail(`Enter a time such as 2 ms or 0.5 s; "${raw}" is not one.`);
+ return Number(inSeconds(Number(m[1]),m[2]||'s').toPrecision(12));
 }
-/** Set the times from a range: start, stop and a whole number of steps (at most 199). */
+/** A typed time in seconds; text that still shows one of the times `known` is that time, with all its digits. */
+const typedTime=(raw,times,known=times)=>known.find(t=>showTime(t,times)===String(raw??'').trim())??parseTime(raw);
+/** Set the times from a range: start, stop and a whole number of steps (at most 199). The document's own times are no edit. */
 export function setTimesRange(doc,startRaw,stopRaw,stepsRaw){
- const start=parseTime(startRaw),stop=parseTime(stopRaw),steps=Number(stepsRaw);
+ const now=timesOf(doc),start=typedTime(startRaw,now,now.slice(0,1)),stop=typedTime(stopRaw,now,now.slice(-1)),steps=Number(stepsRaw);
  if(!Number.isInteger(steps)||steps<1)fail('Steps: a whole number, at least 1.');
- return setTimes(doc,rangeValues(start,stop,steps));
+ const values=rangeValues(start,stop,steps);
+ if(stop>start&&now.length===values.length&&now.every((t,k)=>Math.abs(t-values[k])<=1e-9*stop))return doc;
+ return setTimes(doc,values);
+}
+/** The study times as a list with their units, "0 min, 2 min, 10 min", when they are not equal steps; else ''. */
+export function unevenTimesText(doc){
+ const t=timesOf(doc),end=t.at(-1);
+ if(t.length<3||t.every((v,k)=>Math.abs(v-(t[0]+(end-t[0])*k/(t.length-1)))<=1e-9*Math.abs(end)))return '';
+ return doc.study.time.values.map(v=>`${v} ${doc.study.time.unit}`).join(', ');
 }
 /** Set the times from a list: times separated by commas or spaces, each with or without a unit. */
 export function setTimesList(doc,raw){
- const parts=String(raw??'').split(/[,;\s]+(?![a-zµ])/i).map(s=>s.trim()).filter(Boolean);
+ const parts=String(raw??'').split(/[,;\s]+(?![a-z\u00b5\u03bc])/i).map(s=>s.trim()).filter(Boolean);
  return setTimes(doc,parts.map(parseTime));
 }
 function setTimes(doc,values){
@@ -135,39 +156,42 @@ function setTimes(doc,values){
 }
 
 const QNUM=/^\s*([+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?)\s*(\S.*)?$/;
-function quantityOf(raw,units,label){
+/** A typed quantity: {si, text} in one of `units` (the first for a bare number); `aliases` are other spellings of the first. */
+function quantityOf(raw,units,label,aliases=[]){
  const m=QNUM.exec(String(raw??''));if(!m)fail(`Enter ${label} as a number or a quantity.`);
- if(m[2]!==undefined&&!units.includes(m[2].trim()))fail(`${m[2].trim()} is not a unit of ${label} (${units[0]}).`);
- return Number(m[1]);
+ const names=Object.keys(units),given=m[2]===undefined||aliases.includes(m[2].trim())?names[0]:m[2].trim();
+ if(!names.includes(given))fail(`${given} is not a unit of ${label} (${names.join(', ')}).`);
+ return {si:inSi(Number(m[1]),given),text:`${writtenNumber(m[1])} ${given}`};
 }
 /** Set the uniform initial temperature: "300" or "300 K", 1 to 2000 K. */
 export function setInitialTemperature(doc,raw){
- const v=quantityOf(raw,['K'],'the initial temperature');
+ const {si:v,text}=quantityOf(raw,unitsOf(['initial_temperature'],['K']),'the initial temperature');
  if(!(v>=INITIAL_RANGE[0]&&v<=INITIAL_RANGE[1]))fail(`Initial temperature ${g6(v)} K is outside ${g6(INITIAL_RANGE[0])} to ${g6(INITIAL_RANGE[1])} K.`);
- const out=copy(doc);out.physics.heat.initial_temperature=`${String(raw).trim().replace(/\s*K$/,'')} K`;
+ const out=copy(doc);out.physics.heat.initial_temperature=text;
  return out;
 }
-const C_UNITS=['J/(m^3 K)','J/(m³ K)','J/(m^3*K)','J/m^3/K'];
+const C_UNITS=unitsOf(['volumetric_heat_capacity'],['J/(m^3 K)']),C_SPELLINGS=['J/(m³ K)','J/(m^3*K)','J/m^3/K'];
 /** Set a material's heat capacity: "1.66e6" or "1.66e6 J/(m^3 K)", 1e3 to 1e8 J/(m³ K). */
 export function setHeatCapacity(doc,material,raw){
- const v=quantityOf(raw,C_UNITS,'heat capacity');
+ const {si:v,text}=quantityOf(raw,C_UNITS,'heat capacity',C_SPELLINGS);
  if(!(v>=CAPACITY_RANGE[0]&&v<=CAPACITY_RANGE[1]))fail(`Heat capacity of ${material} is ${g6(v)} J/(m³ K); Studio takes ${e0(CAPACITY_RANGE[0])} to ${e0(CAPACITY_RANGE[1])}.`);
  const out=copy(doc);
  if(!isObject(out.materials?.[material]))fail(`No material ${material}.`);
- out.materials[material].volumetric_heat_capacity=`${String(raw).trim().replace(/\s*J\/.*$/,'')} J/(m^3 K)`;
+ out.materials[material].volumetric_heat_capacity=text;
  return out;
 }
 /** The materials whose heat capacity is missing, in document order. */
 export const capacityMissing=doc=>Object.entries(doc?.materials||{}).filter(([,p])=>isObject(p)&&p.volumetric_heat_capacity===undefined).map(([n])=>n);
 
-/** The heat source window: null (always on) or [t_on, t_off] in seconds. */
+/** The heat source window: null (always on, or not two times: the check refuses it) or [t_on, t_off] in seconds. */
 export function sourceWindow(doc){
  const w=doc?.physics?.heat?.heat_source_window;
- return Array.isArray(w)&&w.length===2?w.map(parseTime):null;
+ try{return Array.isArray(w)&&w.length===2?w.map(parseTime):null;}catch{return null;}
 }
 /** A heat source row's window note: "on 0–2 ms" or "always on". */
 export function windowNote(doc){
- const w=sourceWindow(doc);if(!w)return 'always on';
+ const w=sourceWindow(doc),written=doc?.physics?.heat?.heat_source_window;
+ if(!w)return written===undefined?'always on':`on ${[written].flat().map(String).join('–')}`;
  const u=displayUnit([...timesOf(doc),...w]);
  return `on ${g6(w[0]/u.scale)}–${g6(w[1]/u.scale)} ${u.name}`;
 }
@@ -186,12 +210,13 @@ export function windowsProblem(windows){
 export function setSourceWindow(doc,onRaw,offRaw){
  const out=copy(doc),h=out.physics.heat;
  if(onRaw==='always'){delete h.heat_source_window;return out;}
- const on=parseTime(onRaw),off=parseTime(offRaw);
+ const times=timesOf(doc),on=typedTime(onRaw,times),off=typedTime(offRaw,times);
  if(!(off>on))fail('The heat source turns off after it turns on.');
- const times=timesOf(doc);
  for(const [side,t] of [['on',on],['off',off]])
   if(times.length&&!times.includes(t))fail(`Heat source 1 turns ${side} at ${showTime(t,times)}, which is not a study time; add it to the times.`);
- h.heat_source_window=[`${on} s`,`${off} s`];
+ // as the document writes that time: the engine compares the exact values, and seconds of a third of a minute are rounded
+ const own=t=>{const s=out.study?.time,k=times.indexOf(t);return k<0?`${t} s`:`${s.values[k]} ${s.unit}`;};
+ h.heat_source_window=[own(on),own(off)];
  return out;
 }
 

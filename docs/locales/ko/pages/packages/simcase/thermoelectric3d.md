@@ -6,7 +6,8 @@
 
 `thermoelectric.steady3d`와 `thermoelectric.transient3d`는 버전 1 형상 블록의 `3d` 구성 요소 하나에서 직류 전도와
 열전도를 함께 풀며, 제베크·펠티에·톰슨 효과를 넣습니다. 식과 풀이는 [galerkin의 것](../galerkin/thermoelectric3d.md)이고,
-형상, 메시 경로, 경계 이름은 [`joule.steady3d`](joule_steady3d.md)와 같습니다. Studio는 이 종류를 열지 않습니다.
+형상, 메시 경로, 경계 이름은 [`joule.steady3d`](joule_steady3d.md)와 같습니다. [Studio](studio_3d.md#열전-소자)가
+두 종류를 열고 실행합니다.
 
 ```json
 {
@@ -67,9 +68,9 @@ result.save("out/")
 
 제베크 계수가 양수(p형)이면 전류가 **들어가는** 끝이 식고 나가는 끝이 뜨거워집니다. 음수(n형)이면 반대입니다.
 
-열은 줄열, 펠티에 열, 톰슨 열로 **나누지 않습니다**. 풀이가 주는 것은 전체 열유속 q = −k∇T + S T J뿐입니다. 성능 계수도 주지
-않습니다. 어느 쪽을 차게 하려는지에 따라 달라지기 때문입니다. 냉각기라면 찬 쪽에서 빼낸 열을 `inward_electric_power`로
-나눈 값입니다.
+열은 줄열, 펠티에 열, 톰슨 열로 **나누지 않습니다**. 풀이가 주는 것은 전체 열유속 q = −k∇T + S T J뿐입니다. 요약에는 성능 계수도
+없습니다. 어느 쪽을 차게 하려는지에 따라 달라지기 때문입니다. 냉각기라면 찬 쪽에서 빼낸 열을 `inward_electric_power`로
+나눈 값이며, Studio는 고른 쪽의 값을 보여 줍니다.
 
 ## 키
 
@@ -129,6 +130,9 @@ result.save("out/")
 
 > 25 K lies outside the 290 to 315 K of material leg's seebeck_coefficient; the property is not extrapolated. 25 K would
 > be inside the range as 25 degC: write a temperature in degrees Celsius with its unit, "25 degC".
+
+풀이가 닿은 온도만으로는 그렇게 말하지 않습니다. 주위 온도는 표 밖이어도 되므로, 풀이가 표를 벗어났을 때 섭씨를 켈빈으로 적은
+것으로 보이는 주위 온도가 있으면 그 자리를 밝힙니다.
 
 물성이 모두 상수이면 범위가 없으므로 `"25 K"`는 25 K로 풉니다.
 

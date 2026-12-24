@@ -9,6 +9,7 @@
 // largest shape magnitude 5 % of the domain diagonal. The record (mechanics-modes3d-run-v1) keeps every
 // mode's shape at the surface nodes (mode_shapes: modes × nodes × 3, float32), so a run opened from a
 // file draws every mode.
+import {writtenNumber} from './workspace-number.mjs';
 import {keepElementOrder,recordKind} from './workspace-model3d-cells.mjs';
 import {replacePhysics,solidOf,STRINGS} from './workspace-model3d-structure.mjs';
 import {domainDiagonal} from './workspace-model3d-stress.mjs';
@@ -59,7 +60,7 @@ export function setMassDensity(doc,material,raw){
  if(!(v>0))fail('The mass density must be positive.');
  const out=copy(doc);
  if(!isObject(out.materials?.[material]))fail(`No material ${material}.`);
- out.materials[material].mass_density=`${m[1]} ${unit}`;return out;
+ out.materials[material].mass_density=`${writtenNumber(m[1])} ${unit}`;return out;
 }
 
 // ---- results ------------------------------------------------------------------------------------

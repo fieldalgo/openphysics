@@ -15,7 +15,10 @@
 // stress or a stress component (the record keeps T, u per surface node and the von Mises stress per
 // surface triangle; the stress components come from a run the server holds).
 
+import {writtenNumber} from './workspace-number.mjs';
 import {orthotropicWords} from './workspace-model3d-moisture.mjs';
+import {unitsOf,inSi} from './workspace-units.mjs';
+import {axesNote} from './workspace-model3d-directions.mjs';
 export const STRESS='mechanics.thermoelastic3d';
 export const STEADY='thermal.steady3d';
 export const STRESS_RECORD='mechanics-thermoelastic3d-run-v1';
@@ -67,14 +70,14 @@ function quantity(raw,units,what,bareUnit){
  const v=Number(m[1]);if(!Number.isFinite(v))fail(`${m[1]} is not a finite number.`);
  const unit=m[2]===undefined?bareUnit:m[2].trim();
  if(!units.includes(unit))fail(`${unit} is not a unit of ${what} (${units.join(', ')}).`);
- return {value:v,text:m[1],unit};
+ return {value:v,text:writtenNumber(m[1]),unit};
 }
-const E_UNITS=['Pa','kPa','MPa','GPa'],E_SCALE={Pa:1,kPa:1e3,MPa:1e6,GPa:1e9};
-const ALPHA_UNITS=['1/K','ppm/K'];
+const E_UNITS=Object.keys(unitsOf(['youngs_modulus'],['Pa','kPa','MPa','GPa']));
+const ALPHA_UNITS=Object.keys(unitsOf(['linear_expansion_coefficient'],['1/K','ppm/K']));
 /** Set a material's Young's modulus: "170e9", "170e9 Pa" or "170 GPa" (positive). */
 export function setYoungsModulus(doc,material,raw){
  const q=quantity(raw,E_UNITS,"Young's modulus",'Pa');
- if(!(q.value*E_SCALE[q.unit]>0))fail("Young's modulus must be positive.");
+ if(!(q.value>0))fail("Young's modulus must be positive.");
  return setMaterial(doc,material,'youngs_modulus',`${q.text} ${q.unit}`);
 }
 /** Set a material's Poisson ratio: a number with −1 < ν < 0.5. */
@@ -98,9 +101,9 @@ function setMaterial(doc,material,key,value){
 /** Set the stress-free temperature: "300" or "300 K" (1 to 2000 K). */
 export function setStressFree(doc,raw){
  if(!isStress(doc))fail('Add Solid mechanics first.');
- const q=quantity(raw,['K'],'the stress-free temperature','K');
- if(!(q.value>=1&&q.value<=2000))fail('The stress-free temperature must be between 1 K and 2000 K.');
- const out=copy(doc);out.physics.heat.stress_free_temperature=`${q.text} K`;
+ const q=quantity(raw,Object.keys(unitsOf(['stress_free_temperature'],['K'])),'the stress-free temperature','K'),si=inSi(q.value,q.unit);
+ if(!(si>=1&&si<=2000))fail('The stress-free temperature must be between 1 K and 2000 K.');
+ const out=copy(doc);out.physics.heat.stress_free_temperature=`${q.text} ${q.unit}`;
  return out;
 }
 /** Set (or change) a support on a boundary name: "fixed" or "roller". */
@@ -152,7 +155,7 @@ export function stressRows(doc,check=null,failure=null){
  const missing=Object.entries(doc.materials||{}).filter(([,p])=>isObject(p)&&!isObject(p.orthotropic)&&keys.some(k=>p[k]===undefined)).map(([n])=>n);
  const rows=[{key:'mech',label:'Solid mechanics (3D)',level:2,note:Object.keys(labels).length?'':'not set: add a support',
    problem:marks.has('mech')||!Object.keys(labels).length},
-  {key:'mech:material',label:'Elastic material',level:3,note:(missing.length?`from Materials (E, ν, α); not set for ${missing.join(', ')}`:'from Materials (E, ν, α)')+orthotropicWords(doc),problem:marks.has('mech:material')}];
+  {key:'mech:material',label:'Elastic material',level:3,note:(missing.length?`from Materials (E, ν, α); not set for ${missing.join(', ')}`:'from Materials (E, ν, α)')+orthotropicWords(doc)+axesNote(doc),problem:marks.has('mech:material')}];
  for(const [key,kind] of Object.entries(h.supports||{})){
   if(!labels[key])continue;
   const axis=rollerAxis(key);

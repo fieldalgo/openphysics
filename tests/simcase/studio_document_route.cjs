@@ -13,15 +13,19 @@ test.before(async()=>{await import(root+'workspace-physics2d-view.mjs');R=await 
 const load=name=>JSON.parse(fs.readFileSync(path.join(EXAMPLES,name),'utf8'));
 
 test('each shipped document opens on the page that runs its type, any other in the multiphysics view',()=>{
- const pages={'mechanics.contact3d':'model3d','mechanics.plasticity3d':'model3d','mechanics.hyperelasticity3d':'model3d','mechanics.topology3d':'model3d',
+ const pages={'mechanics.contact3d':'model3d','mechanics.plasticity3d':'model3d','mechanics.hyperelasticity3d':'model3d','mechanics.topology3d':'model3d','mechanics.rotating_modes3d':'model3d',
+  'mechanics.prestressed_modes3d':'model3d','mechanics.elasticity3d':'model3d','mechanics.modes3d':'model3d','moisture.transient3d':'model3d',
   'em.driven3d':'model3d','em.magnetostatics3d':'model3d','em.eddy_current3d':'model3d','em.induction_heating3d':'model3d','acoustics.pressure3d':'model3d',
-  'acoustics.modes3d':'model3d','piezoelectric.modes3d':'model3d','piezoelectric.harmonic3d':'model3d',
+  'thermoelectric.steady3d':'model3d','thermoelectric.transient3d':'model3d',
+  'acoustics.modes3d':'model3d','piezoelectric.modes3d':'model3d','piezoelectric.harmonic3d':'model3d','mechanics.homogenization3d':'model3d',
   'em.transient_eddy2d':'transient-magnetics','em.rotating_machine2d':'transient-magnetics','em.rotating_machine_static2d':'transient-magnetics',
+  'em.eddy_current2d':'transient-magnetics','em.induction_heating_axisymmetric':'transient-magnetics',
   'mechanics.plate2d':'plates-shells','mechanics.shell3d':'plates-shells','flow.stokes2d':'physics2d','flow.navier_stokes2d':'physics2d',
   'mechanics.finite_strain_plasticity3d':'model3d','mechanics.explicit_dynamics3d':'model3d','flow.stokes3d':'model3d','flow.navier_stokes3d':'model3d','thermal.conjugate3d':'model3d',
   'flow.darcy2d':'physics2d','thermal.conjugate2d':'physics2d','flow.darcy_transient2d':'physics2d',
   'mechanics.poroelasticity2d':'physics2d','semiconductor.steady2d':'physics2d',
   'mechanics.frame3d':'frames','mechanics.frame_modes3d':'frames','mechanics.frame_buckling3d':'frames',
+  'mechanics.topology2d':'physics2d','mechanics.homogenization2d':'physics2d','thermal.homogenization2d':'physics2d','em.electrostatic_actuation2d':'physics2d',
   'em.charged_particles3d':'tracing','flow.particles3d':'tracing','em.rays3d':'tracing'};
  const seen=new Set();
  for(const name of fs.readdirSync(EXAMPLES).filter(f=>f.endsWith('.json'))){
@@ -31,7 +35,7 @@ test('each shipped document opens on the page that runs its type, any other in t
  for(const type of Object.keys(pages))assert.ok(seen.has(type),type);
 });
 
-test('the three structural kinds without a shipped example open on the 3D page',()=>{
+test('three structural kinds open on the 3D page',()=>{
  const doc=load('plasticity_bar_cycle.json');
  for(const type of ['mechanics.elasticity3d','mechanics.modes3d','mechanics.thermoelastic3d'])
   assert.equal(R.documentRoute({...doc,physics:{load:{type}}}),'model3d');
@@ -73,4 +77,33 @@ test('only a heat entry of another name is renamed for the 3D page',()=>{
 test('a region without material has a label',()=>{
  for(const ref of [null,undefined,''])assert.equal(M.materialLabel(ref),'no material');
  assert.equal(M.materialLabel('steel'),'Steel');
+});
+
+test('a view that comes up closes the other pages, whichever way it was opened',()=>{
+ // every pair is opened in a browser by tools/studio_browser/open_document_browser.mjs, check P
+ const fs=require('node:fs'),path=require('node:path'),dir=path.join(__dirname,'../../packages/simcase/src/simcase/studio/static');
+ const read=name=>fs.readFileSync(path.join(dir,name),'utf8'),app=read('workspace-app.mjs');
+ const list=/function onlyPage\(view\)\{for\(const other of \[([^\]]+)\]\)/.exec(app)[1].split(',');
+ const drawn=[...app.slice(app.indexOf('function renderPanels(){')).split('\n')[0].matchAll(/(?:^|[;}{])if\((\w+)\.active\(\)\)\{/g)].map(m=>m[1]);
+ assert.deepEqual([...list,'multiView'].sort(),drawn.sort());                      // every view renderPanels may draw
+ for(const view of list)assert.ok(app.includes(`onShow:()=>onlyPage(${view})`),view);
+ assert.ok(app.includes('onOpen:()=>{onlyPage(multiView);'));
+ for(const name of ['magnetics2d','shell','physics2d','tracing','model3d']){
+  const shows=[...read(`workspace-${name}-view.mjs`).matchAll(/[;{ ](?:shown|visible)=true;(.{0,16})/g)].map(m=>m[1]);
+  assert.ok(shows.length>=2,name);for(const next of shows)assert.equal(next,'ctx.onShow?.();'+next.slice(15),name);
+ }
+});
+
+test('leaving a page loses and changes nothing unseen',()=>{
+ // done in a browser by tools/studio_browser/leave_page_browser.mjs
+ const fs=require('node:fs'),path=require('node:path'),dir=path.join(__dirname,'../../packages/simcase/src/simcase/studio/static');
+ const app=fs.readFileSync(path.join(dir,'workspace-app.mjs'),'utf8'),body=name=>app.slice(app.indexOf(`function ${name}(`)).split(/\n}\n/)[0];
+ const own=Object.fromEntries([.../const OWN_PAGES=\{([^}]+)\}/.exec(app)[1].matchAll(/'?([\w-]+)'?:(\w+)/g)].map(m=>[m[1],m[2]]));
+ assert.deepEqual(Object.keys(own).sort(),['frames','physics2d','plates-shells','tracing','transient-magnetics']);
+ for(const view of Object.values(own))assert.ok(app.includes(`notice:(text,kind)=>{if(${view}.active())notice(text,kind);}`)||app.includes(`notice:text=>{if(${view}.active())notice(text);}`),view);   // a run of a page that was left
+ assert.match(body('openTemplateCard'),/if\(viewCardAction\(view\)==='show'\)\{view\.show\(\);topOfPage\(\);/);          // the document it holds, not the example
+ for(const name of ['chooseTemplate','requestLoad','guardLeave'])assert.match(body(name),/heldBy3d\(\)\)return;/,name);
+ assert.ok(body('chooseTemplate').indexOf('heldBy3d()')<body('chooseTemplate').indexOf('.leave()'));
+ assert.match(body('library3d'),/m3View\.inProject\(\)&&!held/);assert.match(body('updateHistory'),/const shown=shownEdits\(\);/);
+ for(const key of ['undo','redo'])assert.ok(app.includes(`$('${key}-edit').onclick=()=>shownEdits().${key}();`),key);
 });

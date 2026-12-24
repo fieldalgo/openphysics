@@ -180,14 +180,14 @@ test('R2: the setters refuse values outside their form in named words before the
  assert.throws(()=>V.setElementOrder(d,'0'),{message:'The element order is 1 or 2.'});
  assert.throws(()=>V.setMaterialValue(c,'pzt4','mass_density','-7500 kg/m^3'),{message:'Mass density ρ must be positive.'});
  assert.throws(()=>V.setSupport(c,'left','pinned'),{message:'A support is fixed or roller.'});
- assert.throws(()=>V.setElectrodePotential(d,'z1','1 A'),{message:'A is not a unit of electrode voltage (V, mV, kV).'});
+ assert.throws(()=>V.setElectrodePotential(d,'z1','1 A'),{message:'A is not a unit of electrode voltage (V, mV, kV, uV).'});
  assert.throws(()=>V.setGroundElectrodes(d,'z0'),{message:'Add Piezoelectric modes (3D) first (Ground electrodes).'});
  assert.deepEqual([a,b,c,d].map(text),before);
 });
 
 test('K5: version 2 digests; a Studio before this change refuses each new session in its own words',async()=>{
  const source=fs.readFileSync(path.join(STATIC_DIR,'workspace-model3d-session.mjs'),'utf8');
- const before=source.split('\n').filter(l=>!/^ \{kind:(MAGNETOSTATICS|EDDY|PIEZO_MODES|PIEZO_HARMONIC|TOPOLOGY|CONJUGATE|STOKES3D|NAVIER_STOKES3D|EXPLICIT|MOISTURE|HYGROTHERMAL)_KIND,/.test(l)&&!/^ \/\/ (M2|R12|C1|3D flow|X1): /.test(l)).join('\n')
+ const before=source.split('\n').filter(l=>!/^ \{kind:(MAGNETOSTATICS|EDDY|PIEZO_MODES|PIEZO_HARMONIC|TOPOLOGY|CONJUGATE|STOKES3D|NAVIER_STOKES3D|EXPLICIT|MOISTURE|HYGROTHERMAL|PRESTRESSED|CELL_STIFFNESS|CELL_CONDUCTIVITY|THERMO_STEADY|THERMO_TRANSIENT|ROTATING)_KIND,/.test(l)&&!/^ \/\/ (M2|R12|C1|3D flow|X1|thermoelectric): /.test(l)).join('\n')
   .replace(/^( \{kind:AMODES_KIND,.*\}),$/m,'$1]);')
   .replace(/from '\.\//g,`from '${pathToFileURL(STATIC_DIR).href}/`);
  assert.notEqual(before,source);
@@ -195,7 +195,7 @@ test('K5: version 2 digests; a Studio before this change refuses each new sessio
  try{
   const file=path.join(dir,'session-before.mjs');fs.writeFileSync(file,before);
   const Old=await import(pathToFileURL(file).href);
-  assert.equal(Old.MODEL3D_KINDS.length,S.MODEL3D_KINDS.length-11);   // the four kinds of M2, since R12 topology and since C1 conjugate heat, the two flow kinds and X1 explicit dynamics
+  assert.equal(Old.MODEL3D_KINDS.length,S.MODEL3D_KINDS.length-17);   // the four kinds of M2, since R12 topology and since C1 conjugate heat, the two flow kinds, X1 explicit dynamics, the two moisture, two cell and two thermoelectric kinds, and a spinning component
   for(const [k,name] of Object.entries(RECORDS)){
    const r=read(FIXTURES,name),t=S.writeModel3dSession(r.document,null,[r]),back=S.readModel3dSession(JSON.parse(t));
    const again=S.writeModel3dSession(back.document,back.view,back.runs);

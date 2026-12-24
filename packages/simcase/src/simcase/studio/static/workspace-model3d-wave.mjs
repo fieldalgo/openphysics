@@ -47,11 +47,18 @@
 // velocity boundaries share, the one written first holds), a body force, each material's dynamic viscosity and,
 // for Navier–Stokes, its mass density. The record keeps |u|, u_x, u_y, u_z and p per surface node; the values list
 // each boundary's flow rate and force, the mass balance and, for Stokes, the force balance.
-// The moisture kinds (moisture.transient3d, mechanics.hygrothermal3d) go to workspace-model3d-moisture.mjs.
+// The moisture kinds (moisture.transient3d, mechanics.hygrothermal3d) go to workspace-model3d-moisture.mjs, a spinning component
+// (mechanics.rotating_modes3d) to workspace-model3d-rotating.mjs.
+import {writtenNumber,componentsOf} from './workspace-number.mjs';
 import {perTriangle} from './workspace-model3d-fields.mjs';
 import {modesSurface} from './workspace-model3d-modes.mjs';
 import {MOISTURE,HYGROTHERMAL,MOISTURE_RECORD,HYGROTHERMAL_RECORD,MOISTURE_QUANTITIES,PACKED,TIME_WORD,isMoistureKind,isMoistureRecord,moistureName,
  moistureRunWords,moistureRows,markedMoistureRows,moistureMenu,moistureValues,moistureValueRows,moistureProbeText,moistureCompareRows} from './workspace-model3d-moisture.mjs';
+import {CELL_STIFFNESS,CELL_CONDUCTIVITY,CELL_STIFFNESS_RECORD,CELL_CONDUCTIVITY_RECORD,CELL_QUANTITIES,CELL_PACKED,CASE_WORD,isCellKind,isCellRecord,cellName,cellRunWords,
+ cellRows,markedCellRows,cellMenu,cellValues,cellValueRows,cellProbeText,cellCompareRows} from './workspace-model3d-cell.mjs';
+import {ROTATING,ROTATING_RECORD,ROTATING_QUANTITIES,isRotating,isRotatingRecord,rotatingName,rotatingRunWords,rotatingRows,markedRotatingRows,rotatingMenu,MODE_WORD,
+ rotatingSurface,rotatingValueRows,rotatingProbeText,rotatingCompareRows,PACKED_ROTATING} from './workspace-model3d-rotating.mjs';
+import {unitsOf,inSi} from './workspace-units.mjs';
 
 export const DRIVEN='em.driven3d';
 export const INDUCTION='em.induction_heating3d';
@@ -79,9 +86,9 @@ export const STOKES3D_RECORD='flow-stokes3d-run-v1';
 export const NAVIER_STOKES3D_RECORD='flow-navier-stokes3d-run-v1';
 const FLOW=Object.freeze([STOKES3D,NAVIER_STOKES3D]);
 const FLOW_RECORDS=Object.freeze([STOKES3D_RECORD,NAVIER_STOKES3D_RECORD]);
-export const WAVE_KINDS=Object.freeze([DRIVEN,INDUCTION,PRESSURE,AMODES,MAGNETOSTATICS,EDDY,PIEZO_MODES,PIEZO_HARMONIC,TOPOLOGY,CONJUGATE,...FLOW,MOISTURE,HYGROTHERMAL]);
+export const WAVE_KINDS=Object.freeze([DRIVEN,INDUCTION,PRESSURE,AMODES,MAGNETOSTATICS,EDDY,PIEZO_MODES,PIEZO_HARMONIC,TOPOLOGY,CONJUGATE,...FLOW,MOISTURE,HYGROTHERMAL,CELL_STIFFNESS,CELL_CONDUCTIVITY,ROTATING]);
 export const WAVE_RECORDS=Object.freeze([DRIVEN_RECORD,INDUCTION_RECORD,PRESSURE_RECORD,AMODES_RECORD,MAGNETOSTATICS_RECORD,EDDY_RECORD,
- PIEZO_MODES_RECORD,PIEZO_HARMONIC_RECORD,TOPOLOGY_RECORD,CONJUGATE_RECORD,...FLOW_RECORDS,MOISTURE_RECORD,HYGROTHERMAL_RECORD]);
+ PIEZO_MODES_RECORD,PIEZO_HARMONIC_RECORD,TOPOLOGY_RECORD,CONJUGATE_RECORD,...FLOW_RECORDS,MOISTURE_RECORD,HYGROTHERMAL_RECORD,CELL_STIFFNESS_RECORD,CELL_CONDUCTIVITY_RECORD,ROTATING_RECORD]);
 export const isFlowKind=type=>FLOW.includes(type);
 export const isFlowRecord=r=>FLOW_RECORDS.includes(r?.result);
 /** The physics entry name Studio writes for each kind. */
@@ -249,7 +256,7 @@ export const waveOf=doc=>{const e=entryOf(doc);return e&&WAVE_KINDS.includes(e.t
 export const kindName=type=>({[DRIVEN]:W.driven,[INDUCTION]:W.induction,[PRESSURE]:W.pressure,[AMODES]:W.modes,
  [MAGNETOSTATICS]:W.magnetostatics,[EDDY]:W.eddy,[PIEZO_MODES]:W.piezo_modes,[PIEZO_HARMONIC]:W.piezo_harmonic,
  [TOPOLOGY]:W.topology,[CONJUGATE]:W.conjugate,
-  [STOKES3D]:W.stokes3d,[NAVIER_STOKES3D]:W.navier_stokes3d})[type]??moistureName(type);
+  [STOKES3D]:W.stokes3d,[NAVIER_STOKES3D]:W.navier_stokes3d,[ROTATING]:rotatingName()})[type]??moistureName(type)??cellName(type);
 export const isWaveRecord=r=>WAVE_RECORDS.includes(r?.result);
 
 // ---- adding and removing a kind --------------------------------------------------------------------
@@ -273,14 +280,16 @@ const MOISTURE_SHARED=Object.freeze(['initial_relative_humidity','prescribed_rel
 /** Add one of the kinds in place of the model's physics entry: {doc, notice}; a document already of the kind
  * is returned as it is. */
 export function addWave(doc,type){
- if(!(type in DEFAULTS))fail(`Not a kind this page adds: ${type}.`);   // conjugate heat and the moisture kinds are opened from files
+ if(!(type in DEFAULTS))fail(`Not a kind this page adds: ${type}.`);   // conjugate heat and the moisture kinds are opened from files   // the moisture kinds and a spinning component are opened from files
  if(entryOf(doc)?.type===type)return {doc,notice:null};
  const out=copy(doc),old=entryOf(doc);
  if(isMoistureKind(type)&&isMoistureKind(old?.type)){
-  const entry={type},lost=Object.keys(old).some(k=>k!=='type'&&!MOISTURE_SHARED.includes(k));
-  for(const k of MOISTURE_SHARED)if(old[k]!==undefined)entry[k]=copy(old[k]);
+  const entry={type},lost=k=>k!=='type'&&entry[k]===undefined;
+  // the axes also turn a D of three values: dropping them would change the diffusion without a word
+  const turned=type===HYGROTHERMAL||Object.values(doc.materials||{}).some(m=>Array.isArray(m?.diffusion_coefficient));
+  for(const k of [...MOISTURE_SHARED,...(turned?['material_axes']:[])])if(old[k]!==undefined)entry[k]=copy(old[k]);
   out.physics={[keyOf(doc)]:entry};
-  return {doc:out,notice:lost?W.removed:null};
+  return {doc:out,notice:Object.keys(old).some(lost)?W.removed:null};
  }
  out.physics={[ENTRY_KEY[type]]:DEFAULTS[type]()};
  return {doc:out,notice:old!==null?W.removed:null};
@@ -302,31 +311,32 @@ function withEntry(doc,types,what){
 
 const NUMBER=String.raw`[+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?`;
 const QNUM=new RegExp(String.raw`^\s*(${NUMBER})\s*(\S.*)?$`);
+// units the document reader takes (tests/simcase/test_studio_model3d_units.py)
 const UNITS=Object.freeze({
- frequency:{Hz:1,kHz:1e3,MHz:1e6,GHz:1e9},
- length:{m:1,mm:1e-3,um:1e-6,'µm':1e-6,cm:1e-2,nm:1e-9},
- current:{A:1,mA:1e-3,kA:1e3},
- temperature:{K:1},
- conductivity:{'S/m':1,'MS/m':1e6},
- thermal:{'W/(m K)':1},
- flux:{'W/m^2':1,'kW/m^2':1e3},
- htc:{'W/(m^2 K)':1},
- speed:{'m/s':1},
- density:{'kg/m^3':1,'g/cm^3':1e3},
- pressure:{Pa:1,kPa:1e3,MPa:1e6},
- velocity:{'m/s':1,'mm/s':1e-3},
- impedance:{'Pa s/m':1},
- flux_density:{T:1,mT:1e-3},
- viscosity:{'Pa s':1,'mPa s':1e-3},
- flow_viscosity:{'Pa s':1},
- flow_stress:{Pa:1,kPa:1e3,MPa:1e6},
- heat_capacity:{'J/(kg K)':1,'kJ/(kg K)':1e3},
- stress:{Pa:1,kPa:1e3,MPa:1e6,GPa:1e9},
- force_density:{'N/m^3':1,'kN/m^3':1e3},
- voltage:{V:1,mV:1e-3,kV:1e3}});
+ frequency:unitsOf(['frequency'],['Hz','kHz','MHz','GHz']),
+ length:unitsOf(['length','position','filter_radius'],['m','mm','um','cm','nm']),
+ current:unitsOf(['current'],['A','mA','kA']),
+ temperature:unitsOf(['prescribed_temperature','ambient_temperature'],['K']),
+ conductivity:unitsOf(['electrical_conductivity'],['S/m','MS/m']),
+ thermal:unitsOf(['thermal_conductivity'],['W/(m K)']),
+ flux:unitsOf(['inward_heat_flux'],['W/m^2','kW/m^2']),
+ htc:unitsOf(['heat_transfer_coefficient'],['W/(m^2 K)']),
+ speed:unitsOf(['speed_of_sound'],['m/s']),
+ density:unitsOf(['mass_density'],['kg/m^3','g/cm^3']),
+ pressure:unitsOf(['prescribed_acoustic_pressure'],['Pa','kPa']),
+ velocity:unitsOf(['outward_normal_velocity'],['m/s','mm/s']),
+ impedance:unitsOf(['specific_acoustic_impedance'],['Pa s/m']),
+ flux_density:unitsOf(['saturation_flux_density','remanent_flux_density'],['T','mT']),
+ viscosity:unitsOf(['dynamic_viscosity'],['Pa s']),
+ flow_viscosity:unitsOf(['dynamic_viscosity'],['Pa s']),
+ flow_stress:unitsOf(['traction'],['Pa','kPa','MPa']),
+ heat_capacity:unitsOf(['specific_heat_capacity'],['J/(kg K)','kJ/(kg K)']),
+ stress:unitsOf(['traction'],['Pa','kPa','MPa','GPa']),
+ force_density:unitsOf(['body_force_density'],['N/m^3','kN/m^3']),
+ voltage:unitsOf(['electric_potential'],['V','mV','kV'])});
 const SPELLINGS=Object.freeze({'W/(m·K)':'W/(m K)','W/m²':'W/m^2','kW/m²':'kW/m^2','W/(m² K)':'W/(m^2 K)','W/(m²·K)':'W/(m^2 K)',
- 'kg/m³':'kg/m^3','g/cm³':'g/cm^3','Pa·s/m':'Pa s/m','um':'um','Pa·s':'Pa s','mPa·s':'mPa s','J/(kg·K)':'J/(kg K)',
- 'kJ/(kg·K)':'kJ/(kg K)','N/m³':'N/m^3','kN/m³':'kN/m^3'});
+ 'kg/m³':'kg/m^3','g/cm³':'g/cm^3','Pa·s/m':'Pa s/m','Pa·s':'Pa s','mPa·s':'mPa s','J/(kg·K)':'J/(kg K)',
+ 'kJ/(kg·K)':'kJ/(kg K)','µm':'um','°C':'degC','N/m³':'N/m^3','kN/m³':'kN/m^3'});
 /** A quantity as the document writes it ("<number> <unit>") and its SI value: {text, si, value, unit}. */
 function quantity(raw,kind,what,{sign='positive',unit=null}={}){
  const m=QNUM.exec(String(raw??''));
@@ -335,9 +345,10 @@ function quantity(raw,kind,what,{sign='positive',unit=null}={}){
  const v=Number(m[1]);if(!Number.isFinite(v))fail(`${m[1]} is not a finite number.`);
  const u=(m[2]===undefined?unit??Object.keys(UNITS[kind])[0]:SPELLINGS[m[2].trim()]??m[2].trim());
  if(!(u in UNITS[kind]))fail(`${u} is not a unit of ${what.toLowerCase()} (${Object.keys(UNITS[kind]).join(', ')}).`);
- if(sign==='positive'&&!(v>0))fail(`${what} must be positive.`);
- if(sign==='nonnegative'&&v<0)fail(`${what} must not be negative.`);
- return {text:`${m[1]} ${u}`,si:v*UNITS[kind][u],value:v,unit:u};
+ const si=inSi(v,u);
+ if(sign==='positive'&&!(si>0))fail(u==='degC'?`${what} must be above absolute zero.`:`${what} must be positive.`);
+ if(sign==='nonnegative'&&si<0)fail(`${what} must not be negative.`);
+ return {text:`${writtenNumber(m[1])} ${u}`,si,value:v,unit:u};
 }
 const NAMES=/^[A-Za-z_][A-Za-z0-9_.\-]*$/;
 /** Boundary names, comma or space separated, each once. */
@@ -384,13 +395,13 @@ export function setFrequency(doc,raw){
  const text=String(raw??'').trim(),m=new RegExp(String.raw`^((?:${NUMBER})(?:\s*,\s*(?:${NUMBER}))*)\s*([A-Za-z]+)?$`).exec(text);
  if(!m)fail('Enter the frequency as a positive number and a unit, such as 10 GHz; Acoustic pressure takes a list such as 200, 300, 343 Hz.');
  const values=m[1].split(/\s*,\s*/),unit=m[2]??'Hz';
- if(!(unit in UNITS.frequency))fail(`${unit} is not a unit of frequency (Hz, kHz, MHz, GHz).`);
+ if(!(unit in UNITS.frequency))fail(`${unit} is not a unit of frequency (${Object.keys(UNITS.frequency).join(', ')}).`);
  const zero=e.type===PIEZO_HARMONIC;
  for(const v of values){const x=Number(v);if(!Number.isFinite(x))fail(`${v} is not a finite number.`);
   if(zero?x<0:!(x>0))fail(zero?'A frequency must not be negative.':'A frequency must be positive.');}
  if(values.length>1&&e.type!==PRESSURE&&e.type!==PIEZO_HARMONIC)fail(`${kindName(e.type)} takes one frequency.`);
  if(values.length>MAXIMUM_FREQUENCIES)fail(`At most ${MAXIMUM_FREQUENCIES} frequencies.`);
- e.frequency=values.length===1?`${values[0]} ${unit}`:{unit,values:values.map(Number)};
+ e.frequency=values.length===1?`${writtenNumber(values[0])} ${unit}`:{unit,values:values.map(Number)};
  return out;
 }
 /** The ports of a driven guide, in order: one or more boundary names, each once, none also absorbing. */
@@ -765,6 +776,8 @@ const frequencyWords=f=>isObject(f)?`${(f.values||[]).join(', ')} ${f.unit??''}`
 export function markedWaveRows(check,type=null){
  const marks=new Set(),path=check?.run?.ok===false?check.run.path||'':'';
  if(isMoistureKind(type))return markedMoistureRows(path);
+ if(isCellKind(type))return markedCellRows(path);
+ if(isRotating(type))return markedRotatingRows(path);
  let m=/^physics\.[^.]+\.coils\.([^.]+)/.exec(path);if(m)marks.add(`wave:coil:${m[1]}`);
  m=/^physics\.[^.]+\.conductors\.([^.]+)/.exec(path);if(m)marks.add(`wave:conductor:${m[1]}`);
  m=/^physics\.[^.]+\.(supports|electric_potential)\.([^.\[]+)/.exec(path);if(m)marks.add(`wave:${m[1]==='supports'?'support':'potential'}:${m[2]}`);
@@ -791,6 +804,8 @@ export function waveRows(doc,check=null){
  const marks=markedWaveRows(check,e.type),rows=[];
  const row=(key,label,level,note,problem=false)=>rows.push({key,label,level,note,problem:problem||marks.has(key)});
  if(isMoistureKind(e.type))moistureRows(doc,e,row,usedMaterials(doc));
+ else if(isCellKind(e.type))cellRows(doc,e,row);
+ else if(isRotating(e.type))rotatingRows(doc,e,row);
  else if(e.type===DRIVEN){
   const ports=e.ports||[];
   row('wave',W.driven,2,ports.length?`${ports.length} port${ports.length===1?'':'s'} · ${W.other_faces_pec}`:W.no_port,!ports.length);
@@ -820,16 +835,16 @@ export function waveRows(doc,check=null){
  }else if(isFlowKind(e.type)){
   const velocities=Object.entries(e.prescribed_velocity||{});
   row('wave',kindName(e.type),2,velocities.length?W.other_faces_stress_free:W.no_velocity,!velocities.length);
-  velocities.forEach(([b,v],k)=>row(`wave:velocity:${b}`,W.prescribed_velocity,3,`${b} · (${v.join(', ')})${k===0&&velocities.length>1?` · ${W.first_holds}`:''}`));
-  for(const [b,v] of Object.entries(e.traction||{}))row(`wave:traction:${b}`,W.traction,3,`${b} · (${v.join(', ')})`);
-  if(e.body_force_density)row('wave:body_force_density',W.body_force,3,`(${e.body_force_density.join(', ')})`);
+  velocities.forEach(([b,v],k)=>row(`wave:velocity:${b}`,W.prescribed_velocity,3,`${b} · (${componentsOf(v).join(', ')})${k===0&&velocities.length>1?` · ${W.first_holds}`:''}`));
+  for(const [b,v] of Object.entries(e.traction||{}))row(`wave:traction:${b}`,W.traction,3,`${b} · (${componentsOf(v).join(', ')})`);
+  if(e.body_force_density)row('wave:body_force_density',W.body_force,3,`(${componentsOf(e.body_force_density).join(', ')})`);
   row('wave:material',W.materials,3,usedMaterials(doc).map(n=>`${n} η ${doc.materials?.[n]?.dynamic_viscosity??'—'}${e.type===NAVIER_STOKES3D?`, ρ ${doc.materials?.[n]?.mass_density??'—'}`:''}`).join(' · '));
  }else if(e.type===TOPOLOGY){
   const supports=Object.keys(e.supports||{}),loads=Object.keys(e.traction||{}).length+(e.body_force_density?1:0);
   row('wave',W.topology,2,!supports.length?W.no_support:!loads?W.no_load:`f ${e.volume_fraction??'—'} · ${W.other_faces_traction_free}`,!supports.length||!loads);
   for(const [b,v] of Object.entries(e.supports||{}))row(`wave:support:${b}`,W.support,3,`${b} · ${W[v]??v}`);
-  for(const [b,v] of Object.entries(e.traction||{}))row(`wave:traction:${b}`,W.traction,3,`${b} · (${v.join(', ')})`);
-  if(e.body_force_density)row('wave:body_force_density',W.body_force,3,`(${e.body_force_density.join(', ')})`);
+  for(const [b,v] of Object.entries(e.traction||{}))row(`wave:traction:${b}`,W.traction,3,`${b} · (${componentsOf(v).join(', ')})`);
+  if(e.body_force_density)row('wave:body_force_density',W.body_force,3,`(${componentsOf(e.body_force_density).join(', ')})`);
   row('wave:volume_fraction',W.volume_fraction,3,String(e.volume_fraction??'—'),e.volume_fraction===undefined);
   row('wave:filter_radius',W.filter_radius,3,String(e.filter_radius??'—'),e.filter_radius===undefined);
   row('wave:optimizer',W.optimizer,3,`p ${e.penalization_exponent??3} · ${W.iteration_limit.toLowerCase()} ${e.iteration_limit??200}`);
@@ -838,8 +853,8 @@ export function waveRows(doc,check=null){
   const f=isObject(e.flow)?e.flow:{},inlets=Object.keys(f.prescribed_velocity||{}),fixed=Object.keys(e.prescribed_temperature||{});
   const model=/(^|\.)stokes(2d|3d)?$/.test(f.model??'')?W.stokes:W.navier_stokes;
   row('wave',W.conjugate,2,inlets.length?`${model} · ${W.other_faces_insulated}`:W.no_inlet,!inlets.length);
-  for(const [b,v] of Object.entries(f.prescribed_velocity||{}))row(`wave:velocity:${b}`,W.conjugate_velocity,3,`${b} · ${Array.isArray(v)?`(${v.join(', ')})`:v}`);
-  for(const [b,v] of Object.entries(f.traction||{}))row(`wave:traction:${b}`,W.traction,3,`${b} · ${Array.isArray(v)?`(${v.join(', ')})`:v}`);
+  for(const [b,v] of Object.entries(f.prescribed_velocity||{}))row(`wave:velocity:${b}`,W.conjugate_velocity,3,`${b} · ${typeof v==='string'?v:`(${componentsOf(v).join(', ')})`}`);
+  for(const [b,v] of Object.entries(f.traction||{}))row(`wave:traction:${b}`,W.traction,3,`${b} · ${typeof v==='string'?v:`(${componentsOf(v).join(', ')})`}`);
   for(const key of ['prescribed_temperature','inward_heat_flux'])
    for(const [b,v] of Object.entries(e[key]||{}))row(`wave:bc:${key}:${b}`,CONDITION_LABEL[key],3,`${b} · ${v}`);
   for(const [b,v] of Object.entries(e.convection||{}))row(`wave:bc:convection:${b}`,W.convection,3,`${b} · ${v.heat_transfer_coefficient}, ${v.ambient_temperature}`);
@@ -861,7 +876,7 @@ export function waveRows(doc,check=null){
   row('wave:material',W.materials,3,`ρ, ${W.tensors}`);
  }else{
   const modes=e.type===AMODES,drive=Object.keys(e.outward_normal_velocity||{}).length+Object.keys(e.prescribed_acoustic_pressure||{}).length;
-  row('wave',modes?W.modes:W.pressure,2,modes?`${e.mode_count??''} modes · ${W.other_faces_rigid}`:drive?W.other_faces_rigid:W.no_drive,!modes&&!drive);
+  row('wave',modes?W.modes:W.pressure,2,modes?`${e.mode_count??''} mode${e.mode_count===1?'':'s'} · ${W.other_faces_rigid}`:drive?W.other_faces_rigid:W.no_drive,!modes&&!drive);
   if(modes)row('wave:mode_count',W.mode_count,3,String(e.mode_count??''));
   else row('wave:frequency',W.frequencies,3,frequencyWords(e.frequency));
   for(const key of ['prescribed_acoustic_pressure','outward_normal_velocity','specific_acoustic_impedance'])
@@ -881,7 +896,7 @@ function magneticWords(m,type){
  return `μr ${m.relative_permeability??1}${Array.isArray(m.remanent_flux_density)?`, B_r (${m.remanent_flux_density.join(', ')})`:''}`;
 }
 /** The run row's words of a record. */
-export const runWords=r=>isMoistureRecord(r)?moistureRunWords(r):({[DRIVEN_RECORD]:W.run_driven,[INDUCTION_RECORD]:W.run_induction,[PRESSURE_RECORD]:W.run_pressure,
+export const runWords=r=>isMoistureRecord(r)?moistureRunWords(r):isCellRecord(r)?cellRunWords(r):isRotatingRecord(r)?rotatingRunWords():({[DRIVEN_RECORD]:W.run_driven,[INDUCTION_RECORD]:W.run_induction,[PRESSURE_RECORD]:W.run_pressure,
  [AMODES_RECORD]:W.run_modes,[MAGNETOSTATICS_RECORD]:W.run_magnetostatics,[EDDY_RECORD]:W.run_eddy,[PIEZO_MODES_RECORD]:W.run_piezo_modes,
  [PIEZO_HARMONIC_RECORD]:W.run_piezo_harmonic,[TOPOLOGY_RECORD]:W.run_topology,[CONJUGATE_RECORD]:W.run_conjugate,
   [STOKES3D_RECORD]:W.run_flow,[NAVIER_STOKES3D_RECORD]:W.run_flow})[r?.result]??'';
@@ -914,7 +929,7 @@ export const QUANTITIES=Object.freeze({
  [TOPOLOGY_RECORD]:Object.freeze([q('filtered_density',W.filtered_density,'1','triangles'),q('design_density',W.design_density,'1','triangles'),
   q('displacement_magnitude',W.displacement_final,'m','nodes')]),
  [CONJUGATE_RECORD]:Object.freeze([q('temperature',W.temperature,'K','nodes'),q('velocity_magnitude',W.flow_speed,'m/s','nodes')]),
- [STOKES3D_RECORD]:FLOW_QUANTITIES,[NAVIER_STOKES3D_RECORD]:FLOW_QUANTITIES,...MOISTURE_QUANTITIES});
+ [STOKES3D_RECORD]:FLOW_QUANTITIES,[NAVIER_STOKES3D_RECORD]:FLOW_QUANTITIES,...MOISTURE_QUANTITIES,...CELL_QUANTITIES,[ROTATING_RECORD]:ROTATING_QUANTITIES});
 export const quantitiesOf=r=>QUANTITIES[r?.result]??[];
 export const quantityOf=(r,field)=>quantitiesOf(r).find(x=>x.field===field)??quantitiesOf(r)[0]??null;
 
@@ -934,13 +949,15 @@ const range=values=>{let lo=Infinity,hi=-Infinity;for(const v of values){if(!Num
  * kinds). */
 export function menuOf(r){
  if(isMoistureRecord(r))return moistureMenu(r);
+ if(isCellRecord(r))return cellMenu(r);
+ if(isRotatingRecord(r))return rotatingMenu(r);
  if(r?.result===DRIVEN_RECORD)return (r.values.ports||[]).map((p,k)=>({index:k+1,label:`${W.port} ${k+1} · ${p}`}));
  if(r?.result===PIEZO_MODES_RECORD)return (r.values.modes||[]).map(m=>({index:m.index,label:`${W.mode} ${m.index} · f_r ${frequencyText(m.resonant_frequency.value)}`}));
  if(r?.result===PRESSURE_RECORD||r?.result===PIEZO_HARMONIC_RECORD)return (r.values.frequencies||[]).map(f=>({index:f.index,label:`${W.frequency} ${f.index} · ${frequencyText(f.frequency.value)}`}));
  if(r?.result===AMODES_RECORD)return (r.values.frequencies||[]).map(f=>({index:f.mode,label:`${W.mode} ${f.mode} · ${frequencyText(f.frequency.value)}`}));
  return [];
 }
-export const menuWord=r=>isMoistureRecord(r)?TIME_WORD:({[DRIVEN_RECORD]:W.port,[PRESSURE_RECORD]:W.frequency,[AMODES_RECORD]:W.mode,[PIEZO_MODES_RECORD]:W.mode,
+export const menuWord=r=>isMoistureRecord(r)?TIME_WORD:isCellRecord(r)?CASE_WORD:isRotatingRecord(r)?MODE_WORD:({[DRIVEN_RECORD]:W.port,[PRESSURE_RECORD]:W.frequency,[AMODES_RECORD]:W.mode,[PIEZO_MODES_RECORD]:W.mode,
  [PIEZO_HARMONIC_RECORD]:W.frequency})[r?.result]??null;
 /** The words of a menu index outside 1..N, as the run route says them. */
 export const menuRefusal=(r,n)=>`${({[DRIVEN_RECORD]:'port',[PRESSURE_RECORD]:'frequency',[AMODES_RECORD]:'mode',[PIEZO_MODES_RECORD]:'mode',
@@ -954,6 +971,7 @@ function entryRow(r,packed,per,entry,k){
 /** One field's values at the surface from the record: per surface node or per surface triangle. */
 export function recordValues(r,field,entry=1){
  if(isMoistureRecord(r))return moistureValues(r,field,entry);
+ if(isCellRecord(r))return cellValues(r,field,entry);
  const s=r.surface;
  if(r.result===DRIVEN_RECORD){
   if(typeof s.port_fields!=='string')return null;
@@ -982,8 +1000,9 @@ export function recordValues(r,field,entry=1){
 /** The surface the result view loads for a quantity and a menu entry: values per vertex (a triangle field gets
  * its own three vertices per triangle), the finite range as the colour range; null when the record has no such
  * field (a driven run that saved no fields). */
-export function waveSurface(r,field,entry=1){
+export function waveSurface(r,field,entry=1,phase=0){
  const s=r.surface,quantity=quantityOf(r,field);if(!quantity)return null;
+ if(isRotatingRecord(r))return rotatingSurface(r,quantity.field,entry,phase);
  if(r.result===PIEZO_MODES_RECORD){   // drawn deformed, as a natural frequency (its words and scale)
   if(typeof s?.mode_shapes!=='string')return null;
   const n=menuOf(r).length;if(!Number.isInteger(entry)||entry<1||entry>n)fail(menuRefusal(r,n));
@@ -994,7 +1013,7 @@ export function waveSurface(r,field,entry=1){
  const span=range(values)??{lo:0,hi:0};
  const base={...s,temperature_min:{value:span.lo,unit:quantity.unit},temperature_max:{value:span.hi,unit:quantity.unit},field:quantity.field,entry};
  for(const k of ['port_fields','frequency_fields','mode_pressures','port_field_names','frequency_field_names','values','minimum','maximum',
-  'magnetic_flux_density_magnitude','loss_density','heat_flux_magnitude',...quantitiesOf(r).map(x=>x.field),...PACKED])delete base[k];
+  'magnetic_flux_density_magnitude','loss_density','heat_flux_magnitude',...quantitiesOf(r).map(x=>x.field),...PACKED,...CELL_PACKED,...PACKED_ROTATING])delete base[k];
  if(quantity.where==='triangles')return {...base,...perTriangle(s,values)};
  return {...base,temperature:encode(Float32Array.from(values))};
 }
@@ -1037,6 +1056,8 @@ export function waveValueRows(values,result){
    ...(values.warnings||[]).map(w=>[W.warning,typeof w==='string'?w:`${w.code??''} ${w.message??''}`.trim()])];
  }
  if(isMoistureRecord({result}))return moistureValueRows(values);
+ if(isCellRecord({result}))return cellValueRows(values);
+ if(isRotatingRecord({result}))return rotatingValueRows(values);
  if(result===DRIVEN_RECORD)return [[W.frequency,frequencyText(values.frequency.value)],[W.element_order,String(values.element_order)],
   [W.ports,(values.ports||[]).join(', ')],
   ...(values.lost_power_fraction||[]).map(l=>[`${W.lost_power}, ${W.port.toLowerCase()} ${l.port}`,String(sig(l.value,6))]),
@@ -1103,6 +1124,8 @@ function flowValueRows(values){
 export function waveProbeText(answer,unitShown){
  const at=`at (${answer.point.map(x=>sig(x,4)).join(', ')}) ${unitShown}, in ${answer.region}.`;
  if(answer.time_index!==undefined)return moistureProbeText(answer,at);
+ if(answer.case_index!==undefined)return cellProbeText(answer,at);
+ if(answer.static_displacement)return rotatingProbeText(answer,at);
  if(answer.electric_field_magnitude)return `${W.port} ${answer.port_index} (${answer.port}): |E| = ${sig(answer.electric_field_magnitude.value,4)} V/m, `+
   `phases ${answer.electric_field_phase.value.map(v=>v===null?'—':`${sig(v,4)}°`).join(', ')} ${at}`;
  if(answer.velocity&&answer.speed)return `u = ${vectorText(answer.velocity.value,'m/s')}, |u| = ${sig(answer.speed.value,4)} m/s, p = ${sig(answer.pressure.value,4)} Pa ${at}`;
@@ -1128,6 +1151,8 @@ export function waveCompareRows(a,b){
  const row=(label,x,y,unit)=>[label,x===undefined?'—':`${sig(x)}${unit}`,y===undefined?'—':`${sig(y)}${unit}`,x===undefined||y===undefined?'—':`${sig(y-x)}${unit}`];
  if(a.result!==b.result)return [[W.mixed,'—','—','—']];
  if(isMoistureRecord(a))return moistureCompareRows(a,b,row);
+ if(isCellRecord(a))return cellCompareRows(a,b,row);
+ if(isRotatingRecord(a))return rotatingCompareRows(a,b,row);
  const va=a.values,vb=b.values;
  if(a.result===DRIVEN_RECORD){
   const by=v=>Object.fromEntries((v.scattering_parameter||[]).map(s=>[`S[${s.port_out}, ${s.port_in}]`,s.magnitude]));
@@ -1172,8 +1197,8 @@ export function waveCompleteText(i,r){
  return `Run ${i+1} done: ${kindName(r.document&&entryOf(r.document)?.type)??''}${first?`, ${first[0]} ${first[1]}`:''}.`;
 }
 /** Whether a kind's values are complex (a static or modal kind has no exp(−iωt) note). */
-export const isComplexKind=type=>![MAGNETOSTATICS,PIEZO_MODES,TOPOLOGY,CONJUGATE,...FLOW,MOISTURE,HYGROTHERMAL].includes(type);
-export const isComplexRecord=r=>![MAGNETOSTATICS_RECORD,PIEZO_MODES_RECORD,TOPOLOGY_RECORD,CONJUGATE_RECORD,...FLOW_RECORDS,MOISTURE_RECORD,HYGROTHERMAL_RECORD].includes(r?.result);
+export const isComplexKind=type=>![MAGNETOSTATICS,PIEZO_MODES,TOPOLOGY,CONJUGATE,...FLOW,MOISTURE,HYGROTHERMAL,CELL_STIFFNESS,CELL_CONDUCTIVITY,ROTATING].includes(type);
+export const isComplexRecord=r=>![MAGNETOSTATICS_RECORD,PIEZO_MODES_RECORD,TOPOLOGY_RECORD,CONJUGATE_RECORD,...FLOW_RECORDS,MOISTURE_RECORD,HYGROTHERMAL_RECORD,CELL_STIFFNESS_RECORD,CELL_CONDUCTIVITY_RECORD,ROTATING_RECORD].includes(r?.result);
 /** The words under a result quantity (the phase and level notes), or ''. */
 export function quantityNote(field){
  if(/phase/.test(field))return W.phase_note;

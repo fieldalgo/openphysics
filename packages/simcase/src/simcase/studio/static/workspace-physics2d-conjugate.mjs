@@ -7,6 +7,7 @@
 // traction or neither) and its heat condition (a temperature, an inward flux, convection or insulated); the heat
 // source of each region; the flow model, the temperature's element order and stabilization; the element size.
 // The unit spellings accepted are the reader's own (each is checked against Document.validate by the tests).
+import {writtenNumber} from './workspace-number.mjs';
 
 import {W as FLOW_WORDS,isProfile,profileText} from './workspace-physics2d-flow.mjs';
 export const ID='conjugate2d';
@@ -82,7 +83,7 @@ export function quantity(raw,kind,what,{sign='any'}={}){
  if(!(u in units))fail(`${u} is not a unit of ${what} (${Object.keys(units).join(', ')}).`);
  if(sign==='positive'&&!(v>0))fail(`${what[0].toUpperCase()+what.slice(1)} must be above 0.`);
  if(sign==='nonnegative'&&!(v>=0))fail(`${what[0].toUpperCase()+what.slice(1)} must be 0 or above.`);
- return {text:`${m[1]} ${u}`,si:v*units[u]};
+ return {text:`${writtenNumber(m[1])} ${u}`,si:v*units[u]};
 }
 const vector=(raw,kind,what)=>{
  if(!Array.isArray(raw)||raw.length!==2)fail(`${what[0].toUpperCase()+what.slice(1)} has two components.`);

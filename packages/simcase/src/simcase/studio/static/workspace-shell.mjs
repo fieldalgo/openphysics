@@ -7,6 +7,8 @@
 // their form in named words before the document changes; the document text is JSON.stringify(doc, null, 2) and a
 // final newline, the layout of the shipped examples.
 
+import {unitsOf} from './workspace-units.mjs';
+import {writtenNumber} from './workspace-number.mjs';
 export const RECORD='studio-shell-run-v1';
 export const PLATE='mechanics.plate2d',SHELL='mechanics.shell3d';
 export const TYPES=Object.freeze([PLATE,SHELL]);
@@ -95,9 +97,9 @@ export const kindWords=kind=>({[PLATE]:W.kind_plate,[SHELL]:W.kind_shell})[kind]
 export const layered=doc=>Array.isArray(entryOf(doc).e.layers);
 
 export const UNITS=Object.freeze({
- length:{m:1,cm:1e-2,mm:1e-3,um:1e-6},modulus:{Pa:1,kPa:1e3,MPa:1e6,GPa:1e9},pressure:{Pa:1,kPa:1e3,MPa:1e6},
- force:{N:1,mN:1e-3,kN:1e3},angle:{deg:Math.PI/180,rad:1},temperature_change:{K:1},
- temperature_gradient:{'K/m':1,'K/mm':1e3},expansion:{'1/K':1,'ppm/K':1e-6}});
+ length:unitsOf(['thickness','length'],['m','cm','mm','um']),modulus:unitsOf(['youngs_modulus','shear_modulus'],['Pa','kPa','MPa','GPa']),pressure:unitsOf(['gauge_pressure'],['Pa','kPa','MPa']),
+ traction:unitsOf(['traction'],['Pa','kPa','MPa']),force:unitsOf(['force'],['N','mN','kN']),angle:unitsOf(['rotation'],['deg','rad']),temperature_change:unitsOf(['temperature_change'],['K']),
+ temperature_gradient:unitsOf(['temperature_gradient'],['K/m','K/mm']),expansion:unitsOf(['linear_expansion_coefficient'],['1/K','ppm/K'])});
 /** each quantity key of a physics entry: its unit kind and sign rule */
 export const ENTRY_QUANTITIES=Object.freeze({youngs_modulus:['modulus','positive'],thickness:['length','positive'],
  gauge_pressure:['pressure','any'],temperature_change:['temperature_change','any'],temperature_gradient:['temperature_gradient','any']});
@@ -110,7 +112,7 @@ export function quantity(raw,kind,what,{sign='any'}={}){
  const u=(m[2]??first).trim();
  if(!(u in units))fail(`${u} is not a unit of ${what} (${Object.keys(units).join(', ')}).`);
  if(sign==='positive'&&!(v>0))fail(`${what[0].toUpperCase()+what.slice(1)} must be positive.`);
- return {text:`${m[1]} ${u}`,si:v*units[u],unit:u,number:v};
+ return {text:`${writtenNumber(m[1])} ${u}`,si:v*units[u],unit:u,number:v};
 }
 const plainNumber=(raw,what)=>{
  const v=typeof raw==='number'?raw:Number(String(raw??'').trim());
@@ -290,7 +292,7 @@ export function setTraction(doc,list){
  if(e.type!==SHELL)fail('A plate takes a pressure; a traction belongs to a shell.');
  if(list===null){delete e.traction;return out;}
  if(!Array.isArray(list)||list.length!==3)fail('Give the traction as x, y and z.');
- e.traction=list.map((v,k)=>quantity(v,'pressure',`the traction ${'xyz'[k]}`).text);return out;
+ e.traction=list.map((v,k)=>quantity(v,'traction',`the traction ${'xyz'[k]}`).text);return out;
 }
 const r12=v=>Number(Number(v).toPrecision(12));
 /** The grid vertex (i, j) (0 <= i <= nx, 0 <= j <= ny) as numbers in the document's length unit: [x, y] on a
@@ -324,9 +326,10 @@ export function removePointForce(doc,k){
 
 // -- unit switching (P4): the document rewritten in another unit, the same case
 /** The length unit of the rectangle (point force positions carry their own unit). */
+export const PLANFORM_UNITS=Object.freeze(['m','cm','mm','um']);
 export function setLengthUnit(doc,unit){
+ if(!PLANFORM_UNITS.includes(unit))fail(`${unit} is not a length unit (${PLANFORM_UNITS.join(', ')}).`);
  const out=copy(doc),from=UNITS.length[out.geometry.length_unit??'m'],to=UNITS.length[unit];
- if(to===undefined)fail(`${unit} is not a length unit (${Object.keys(UNITS.length).join(', ')}).`);
  const f=from/to;
  for(const k of ['xmin','xmax','ymin','ymax'])out.geometry.domain[k]=clean(out.geometry.domain[k]*f);
  out.geometry.length_unit=unit;
@@ -344,7 +347,8 @@ export function switchUnits(doc,kind,unit){
  const at=(obj,key)=>{if(obj&&obj[key]!==undefined)obj[key]=Array.isArray(obj[key])?obj[key].map(conv):conv(obj[key]);};
  if(kind==='modulus'){at(e,'youngs_modulus');for(const m of Object.values(out.materials||{})){if(m.orthotropic){at(m.orthotropic,'youngs_modulus');at(m.orthotropic,'shear_modulus');}else at(m,'youngs_modulus');}}
  else if(kind==='length'){at(e,'thickness');for(const l of e.layers??[])at(l,'thickness');if(e.surface?.radius)at(e.surface,'radius');for(const p of e.point_forces??[])at(p,'position');}
- else if(kind==='pressure'){at(e,'gauge_pressure');at(e,'traction');}
+ else if(kind==='pressure'){at(e,'gauge_pressure');if(unit in UNITS.traction)at(e,'traction');}      // a traction has no gauge unit
+ else if(kind==='traction')at(e,'traction');
  else if(kind==='force'){for(const p of e.point_forces??[])at(p,'force');}
  else if(kind==='angle'){for(const l of e.layers??[])at(l,'rotation');}
  else if(kind==='temperature_gradient')at(e,'temperature_gradient');

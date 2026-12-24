@@ -139,13 +139,15 @@ the server.
   `joule.steady3d` and `mechanics.thermoelastic3d`, then `mechanics.elasticity3d`, `mechanics.modes3d`
   the [nonlinear solid kinds](#contact-plasticity-and-large-deformation), the
   [electromagnetic and acoustic kinds](#electromagnetic-and-acoustic-kinds),
-  [conjugate heat](#conjugate-heat) and the
-  [moisture kinds](#moisture-swelling-and-orthotropic-materials).
+  [conjugate heat](#conjugate-heat), the
+  [moisture kinds](#moisture-swelling-and-orthotropic-materials) and
+  [spinning components](#spinning-components), and
+  [natural frequencies under load](#natural-frequencies-under-load).
   A document whose one physics entry is of another kind is refused before anything starts, by the
   check and by Run (400, `E-CONTRACT`): *Studio's 3D run does not take thermal.transient2d documents
-  yet; it takes acoustics.modes3d, acoustics.pressure3d, em.driven3d, em.eddy_current3d, em.induction_heating3d, em.magnetostatics3d, joule.steady3d, mechanics.contact3d, mechanics.elasticity3d, mechanics.explicit_dynamics3d, mechanics.finite_strain_plasticity3d, mechanics.hygrothermal3d, mechanics.hyperelasticity3d, mechanics.modes3d, mechanics.plasticity3d, mechanics.thermoelastic3d, mechanics.topology3d, moisture.transient3d, piezoelectric.harmonic3d, piezoelectric.modes3d, thermal.conjugate3d, thermal.steady3d, thermal.transient3d.* A `type` that is not a string is shown as JSON
+  yet; it takes acoustics.modes3d, acoustics.pressure3d, em.driven3d, em.eddy_current3d, em.induction_heating3d, em.magnetostatics3d, joule.steady3d, mechanics.contact3d, mechanics.elasticity3d, mechanics.explicit_dynamics3d, mechanics.finite_strain_plasticity3d, mechanics.homogenization3d, mechanics.hygrothermal3d, mechanics.hyperelasticity3d, mechanics.modes3d, mechanics.plasticity3d, mechanics.prestressed_modes3d, mechanics.rotating_modes3d, mechanics.thermoelastic3d, mechanics.topology3d, moisture.transient3d, piezoelectric.harmonic3d, piezoelectric.modes3d, thermal.conjugate3d, thermal.homogenization3d, thermal.steady3d, thermal.transient3d, thermoelectric.steady3d, thermoelectric.transient3d.* A `type` that is not a string is shown as JSON
   (cut to 40 characters): *Studio's 3D run takes a physics type written as a name in quotes; this
-  entry's type is 5. It takes acoustics.modes3d, acoustics.pressure3d, em.driven3d, em.eddy_current3d, em.induction_heating3d, em.magnetostatics3d, joule.steady3d, mechanics.contact3d, mechanics.elasticity3d, mechanics.explicit_dynamics3d, mechanics.finite_strain_plasticity3d, mechanics.hygrothermal3d, mechanics.hyperelasticity3d, mechanics.modes3d, mechanics.plasticity3d, mechanics.thermoelastic3d, mechanics.topology3d, moisture.transient3d, piezoelectric.harmonic3d, piezoelectric.modes3d, thermal.conjugate3d, thermal.steady3d, thermal.transient3d.* A mesh-only document meshes with the
+  entry's type is 5. It takes acoustics.modes3d, acoustics.pressure3d, em.driven3d, em.eddy_current3d, em.induction_heating3d, em.magnetostatics3d, joule.steady3d, mechanics.contact3d, mechanics.elasticity3d, mechanics.explicit_dynamics3d, mechanics.finite_strain_plasticity3d, mechanics.homogenization3d, mechanics.hygrothermal3d, mechanics.hyperelasticity3d, mechanics.modes3d, mechanics.plasticity3d, mechanics.prestressed_modes3d, mechanics.rotating_modes3d, mechanics.thermoelastic3d, mechanics.topology3d, moisture.transient3d, piezoelectric.harmonic3d, piezoelectric.modes3d, thermal.conjugate3d, thermal.homogenization3d, thermal.steady3d, thermal.transient3d, thermoelectric.steady3d, thermoelectric.transient3d.* A mesh-only document meshes with the
   `thermal.steady3d` mesher, as before.
 - **Two steps.** `mesh`: when the component's kept mesh has the same reuse key it is taken at once
   (`reused: true`, no process); otherwise it is the [Mesh](#mesh) job itself, in its child process
@@ -160,6 +162,15 @@ the server.
   job's words). A run whose mesh is kept needs no child and solves beside a running mesh job, except
   a time-dependent run: its solve child takes the one child slot, so it is refused while a mesh job
   runs (the mesh job's words), and no mesh job starts while it solves.
+- **Answers belong to the document they were asked for.** When another document is opened first, the start of a mesh or
+  a run is cancelled as soon as the server names it, and a late section, cut, probe or field is dropped. A second press of
+  **Mesh** or **Run** before that starts nothing.
+- **Values as they are written.** A field takes every unit the document reader takes for its value (25 degC, 2 GHz,
+  0.4 W/(cm K)) and writes it with that unit. The lengths of the geometry take m, mm, um and nm. Applying a form in which
+  nothing was changed is no edit.
+- **Accepted values.** A value written `{"value": …, "accept": {…}}` is shown and edited as the value alone. The model
+  that is sent and saved keeps the reason while the value is the accepted one: another value loses it, and Undo brings
+  both back.
 - **Cancel** in the mesh step ends the child as **Cancel meshing** does. A steady run's solve cannot
   be interrupted: Cancel in the solve step marks the run cancelled ("Run cancelled; nothing kept.")
   and its result is discarded when the solve returns.
@@ -211,6 +222,8 @@ with *Time settings removed; Undo restores them.* Earlier runs keep their own do
   0–2 ms*). Study 1 reads *Time dependent 0–20 ms · 40 steps*.
 - **Times.** A range (from, to, steps) or a list, written as `study.time`
   `{"unit": "s", "values": […]}`. At most 200 times (the engine's cap), increasing.
+  A document's own times may be in any unit from fs to h; **Set times** leaves them as they are when
+  the form is unchanged. Times that are not equal steps stand in the list; a range typed beside them takes their place.
 - **Studio's guards**, checked before the engine's reader, by the page and by the run route in the
   same words:
   - *The study has 201 times; the 3D transient run takes at most 200 times.*
@@ -1073,19 +1086,30 @@ load or a moving contact surface is given.
 
 The 3D run also takes `moisture.transient3d` and `mechanics.hygrothermal3d`
 ([moisture and swelling stress](moisture3d.md)), and `mechanics.elasticity3d` and `mechanics.thermoelastic3d` documents
-with [orthotropic materials](mechanics_thermoelastic3d.md#orthotropic-materials). They are opened with **File › Open**;
-a moisture model is also made on the page. Studio has no fields for orthotropic records and material axes: it shows them
-as the file has them, and keeps them through every edit.
+with [orthotropic materials](mechanics_thermoelastic3d.md#orthotropic-materials). They are opened with **File › Open**
+or made on the page.
 
 - **Inputs.** **Add Moisture diffusion** and **Add Swelling stress** (Heat transfer page) put the type in place of the model's
   physics, with an initial humidity of 0 % and nothing else: the tree marks what is missing. The page has the initial
   humidity, the humidity held on each named face (it says whether the solid takes up moisture there or dries), each
-  material's D, C_sat or *takes up no moisture*, the stored times (a range or a list; days are written as hours) and the
+  material's D (one value, or three along the material axes, such as `8e-12, 8e-12, 1e-12 m^2/s`), C_sat or *takes up no
+  moisture*, the stored times (a range or a list; days are written as hours) and the
   solver's longest step. Without a longest step the reader's advice (`W-STEP-UNBOUNDED`) shows beside the times.
   Swelling stress adds the supports, the humidity without swelling, a temperature with its stress-free temperature, the
   element order and each material's β, E, ν and α. One type takes the place of the other and keeps the exposure. An edit
   is one Undo step and changes its own keys only.
-- **What goes with an edit.** Marking a material as taking up no moisture removes its D, C_sat and β, and removing the
+- **Values along the material axes.** The material pages of Structure, Solid mechanics and Swelling stress have a switch
+  *orthotropic* per material. It fills E1, E2, E3, ν12, ν13, ν23, G12, G13, G23 and α1, α2, α3 so that the material stays the
+  same (three equal values and G = E / (2 (1 + ν))); each is then edited as three values, `140, 10, 10 GPa`. Switching back
+  removes the record and leaves E and ν empty, because the page does not choose one of three. The conductivity k of a steady or
+  time-dependent heat model or of Solid mechanics, and D, take one value or three.
+- **Material axes.** Below the materials that have such values, the page lists their regions: turn one about z by an
+  angle in degrees, or give axis 1 and axis 2 as `x, y, z`; edit or delete an entry. A multiple of 90° is written
+  as exact directions. One entry turns the stiffness, the expansion, the conductivity and the diffusion of its region together.
+  Not offered: axes drawn in the view, directions picked from faces, and a homogenization result as a material
+  ([`simcase material`](homogenization.md#use-the-result-as-a-material) writes one).
+- **What goes with an edit.** Changing the physics removes orthotropic records and conductivities of three values that the
+  new physics does not read, and axes that turn nothing there. Marking a material as taking up no moisture removes its D, C_sat and β, and removing the
   moisture physics removes every moisture value of the materials and the stored times, because the reader refuses them
   there. A message says so, and Undo restores them.
 - **Solving.** The two moisture types mesh as `thermal.steady3d` and are solved by `simcase.solve_moisture3d` in a
@@ -1110,9 +1134,189 @@ bound), `studio_model3d_moisture.cjs` (the screen's functions) and, by hand,
 `tools/studio_browser/model3d_moisture_browser.mjs`: three documents opened with File › Open and run in Chromium, the
 shown values against `simcase run` of the same files, and Cancel during a solve (4 checks, about 25 s). The inputs:
 `tests/simcase/test_studio_moisture_editing.py` (documents made with the page's functions against ones written by hand, and
-63 values against the document reader), `studio_model3d_moisture_edit.cjs` and, by hand,
+69 values against the document reader), `studio_model3d_moisture_edit.cjs` and, by hand,
 `tools/studio_browser/model3d_moisture_edit_browser.mjs` (uptake, drying and swelling models made from the blank model and
-run, Undo and Redo of 20 edits, recovery; 5 checks, about 2 minutes).
+run, three diffusion coefficients, Undo and Redo of 20 edits, recovery; 6 checks, about 2 minutes). The values along the
+material axes: `tests/simcase/test_studio_directions.py` (three documents made with the page's functions against ones written
+by hand, 47 values against the document reader, a material made orthotropic against the isotropic one: 5.1e-15, and four
+injected faults), `studio_model3d_directions.cjs` and, by hand, `tools/studio_browser/model3d_directions_browser.mjs` (a cross-ply
+laminate made from the blank model and run, then its anisotropic heat conduction, against `simcase run`; a refused value; Undo and
+Redo of 9 edits, recovery; an orthotropic record left behind by a removed Structure; 5 checks, about a minute).
+
+### Natural frequencies under load
+
+The 3D run also takes `mechanics.prestressed_modes3d`
+([frequencies under static load](mechanics_prestressed_modes3d.md)): the lowest natural frequencies of a body that a
+static load has already stressed. Open such a document with **File › Open**, or press **Add Natural frequencies under
+load** on the Heat transfer page. A structure keeps its supports and loads when it becomes this kind.
+
+- **Inputs.** The supports of the vibration, the static supports (what holds the body while it is loaded, when that
+  differs), tractions, gauge pressures, a body force, the mode count, the element order and each material's E, ν and
+  density, with k and α when the document has a temperature. The keys of a temperature field are shown and kept; they
+  are edited in the file. A refusal is said at the value it is about.
+- **Two views of a run.** *Mode shape* draws the chosen mode, whose size is relative: it has no unit and no stress.
+  *Static state under the load* draws the displacement (m) and the stress (Pa) on the static supports; it belongs to no
+  mode. With ten-node tetrahedra the values at the corner nodes are drawn.
+- **When the frequencies are not usable.** Loads that already buckle the body on the static supports
+  (`W-PRESTRESS-UNSTABLE`) give numbers that belong to no real state. The page says so above the table and writes *(not
+  of a real state)* after every frequency of such a run: the table, the mode menu, the caption, the probe, the lists and
+  Compare, which gives no difference for them. The displacement and stress of that static state carry the same words. `W-PRESTRESS-SUPPORT-RELEASED` says on what condition the frequencies
+  hold. Both stand in the head of every CSV file, in the run's JSON and in the saved record.
+- **Finished, not complete.** A run with warnings ends as *Run 1 finished — 1 thing to check*, not in the colour of
+  success. Other kinds keep their words.
+- **Solving.** `simcase.solve_prestressed_modes3d` runs in a process of its own, so **Cancel** ends it.
+- **Size.** A model whose solve would need more than 4 GB is refused before it starts, and the words say that `simcase
+  run` takes it. The memory is estimated from the bandwidth of the matrix, so a slender bar may have more nodes than a
+  cube. Just under the bound a 10 × 10 × 200 mm bar (3,485 mesh nodes, ten-node elements) took 25 s and 3.6 GB, the same bar
+  with 23,925 nodes, linear elements and 100 modes 177 s and 3.6 GB, and a 60 mm cube (1,160 nodes, ten-node elements,
+  100 modes) 52 s and 2.5 GB (x86-64, one thread).
+- **Without the load.** The page does not solve twice. It repeats the summary's advice: run the same document with a zero
+  body force as its only load, and use Compare.
+- **Records.** `mechanics-prestressed-modes3d-run-v1` keeps every mode and the whole static state at the surface in a
+  version 2 session, so an opened file shows them without a solve. An earlier Studio refuses such a file in its own words.
+- **Words.** The kind's own words are English or Korean, as the workspace's language.
+
+Checks: `tests/simcase/test_studio_prestressed_modes3d.py` (the bits of `simcase.run`, warnings, refusals, Cancel, the
+size bound), `studio_model3d_prestressed.cjs` (the page's functions) and, by hand,
+`tools/studio_browser/model3d_prestressed_browser.mjs`: 10 checks in Chromium, about 1.5 minutes, among them 0.99 and 1.01
+times the load that buckles the bar on its static supports, three window sizes and the keyboard alone.
+
+### Periodic cells
+
+The 3D run takes `mechanics.homogenization3d` and `thermal.homogenization3d` documents
+([effective properties of a cell](homogenization.md)), opened with **File › Open**. The page runs them; the cell and the
+materials are shown as the file has them, and shapes and the element size are edited as for any 3D model.
+
+- **Solving.** `simcase.solve_homogenization3d` in a process of its own, which **Cancel** ends. The full cell may have 20,577
+  unknowns (engine: 110,000). The rule was fixed before measuring: of 10,125, 20,577, 41,472 and 81,000 unknowns, the largest
+  solved within 120 s and 2 GB. They took 4 s and 0.4 GB, 22 s and 0.9 GB, and 165 s and 3.0 GB; the last was not finished.
+  Run a larger cell from the command line and take its two files, as below.
+- **Results.** The effective tensors as tables, the volume fraction of each region, the cell and the relative asymmetry.
+  **Load** chooses the unit strain or gradient (and the free cell heated by 1 K, if the materials give their expansion).
+  **Colour by** gives the von Mises stress and |u| of the periodic part, or |heat flux| and the periodic part of the
+  temperature. Of a mirrored cell the view draws the octant of the document; the tensors are the full cell's.
+- **Keep as material** makes the run a material, in the words and with the refusals of `simcase material`. Open the part's
+  document and add it under **Materials**, as below. A run read from a file must be recomputed first.
+- **Records.** `mechanics-homogenization3d-run-v1` and `thermal-homogenization3d-run-v1` keep every load's fields at the
+  surface; `values.result_sha256` has the SHA-256 of every result array.
+
+Criteria HS1 to HS11, fixed on 2026-12-23 before the implementation, are met on Linux with Python 3.12: result arrays by
+SHA-256 as `simcase.run`; tables the summary's numbers to six digits; the material and the document with it letter for
+letter those of the command line, from a run and from the two files; every refusal in its words; Undo and Redo; untrusted
+archives refused; no solve process 2 s after Cancel; and in Chromium at two sizes, in English and Korean and by keyboard, a
+cell run, kept, added to a part and the part run, with reactions equal to the command line's bit for bit. Six injected
+faults are each caught. Not run: other browsers, Windows, macOS.
+
+Checks: `tests/simcase/test_studio_homogenization3d.py`, `studio_model3d_cell.cjs` and the files of the next section.
+
+### Materials from a periodic cell
+
+**Materials** has a section **From a periodic cell**. Choose `summary.json` and `fields.npz` of the results folder of a
+[3D homogenization document](homogenization.md#use-the-result-as-a-material): the entry is the one `simcase material` prints,
+and a cell it refuses is refused here in the same words, with "the result" in place of the folder's name. If the conductivity
+is left out, from the entry or from a document that reads one value only, the reason is shown.
+
+- The material stays in the tab, up to eight of them with those kept from runs, also when another document is opened. It is not saved in a project or
+  session; **Download as JSON** gives the entry as a file.
+- **Add to this document** adds it under the name you type, as one edit that Undo takes back. A name in use is refused and
+  the document stays as it is. No region uses the material until you name it in the feature.
+- `POST /api/model3d/material/files` takes a line `{"summary_bytes": n}`, the summary and the archive, at most 128 MB
+  together; `POST /api/model3d/material/add` takes `{doc, name, material}` and answers `{doc, omitted}`. The archive is not trusted:
+  its directory is bounded before it is opened, only the tensors are unpacked, and nothing is written to disk.
+
+Checks: `tests/simcase/test_studio_homogenized_material.py` (the entry and the document against the command line, letter for
+letter; the refusals; foreign and oversized archives), `studio_model3d_material.cjs` and
+`tools/studio_browser/homogenized_material_browser.mjs` (a local browser check: the reactions of a part with the added
+material are the command line's bit for bit, in Chromium at two sizes, English and Korean).
+
+### Thermoelectric devices
+
+The 3D run also takes `thermoelectric.steady3d` and `thermoelectric.transient3d` documents
+([keys and signs](thermoelectric3d.md)). Open one from **Open…**; there is no form that starts one.
+
+- **Solve.** Both types are solved by `simcase.solve_thermoelectric3d` in a child process, so Cancel ends the solve.
+  Starting that process takes about 1 s per run (0.9 to 1.3 s measured), which a command line run does not pay.
+- **Values.** The run's values are the engine's summary, unchanged, without its `timing`; its `diagnostics` are
+  included.
+- **Fields.** Temperature and electric potential per node; a steady run also has |J| and |q|, one value per
+  tetrahedron. In a transient run the potential belongs to an interval and is asked for by the study time the interval
+  ends at, so the first study time has none.
+- **Contacts.** The temperature and the potential have two values at a [contact](thermoelectric3d.md#contact-resistance).
+  Each contact face is held twice, once with each side's values, and no triangle mixes them. Hide one region to see the
+  other side.
+- **Records.** `thermoelectric-steady3d-run-v1` keeps all four fields at the surface.
+  `thermoelectric-transient3d-run-v1` keeps the temperature maps of the first and last times and every
+  number of the summary; the map of another time, or the potential, needs the run on the server and otherwise offers **Recompute**.
+- **Refusals.** The engine's own words, code and path, before the mesh or from the solve.
+
+#### On the screen (thermoelectric devices)
+
+- **Edit.** Four kinds of value can be changed in place: a constant terminal current, a fixed potential, a fixed
+  temperature and the two conductances of a contact. Write the number with its unit; the document keeps the unit as
+  written, and one edit is one Undo step. Stepped currents, the resistor, heat flux, convection, materials, tables and
+  times are shown and changed in the file.
+- **Run page.** Terminals (potential, current in), electric power in, the resistor's power, the heat rate out of each
+  boundary, both sides of each contact, and the energy balance residual. The meaning of each sign is written below the
+  tables. A run in time has a slider and graphs of the highest temperature and of the heat rates.
+- **Performance.** Choose the side the heat is taken from, and the page shows the figure and its definition:
+  coefficient of performance (COP) = heat taken in through that side ÷ electric power in; efficiency = power in the
+  external resistor ÷ heat taken in through that side. The file does not say which side is meant, so nothing is computed
+  until you choose, and the figure is not saved. The page gives the reason and no number when no heat enters through that
+  side, when the electric power is at most 1e-9 of that heat, when power is given out without an external resistor, and
+  for a run in time.
+- **Words.** On the Korean page these screens are in Korean. The engine's refusals stay in English.
+- **Warnings and notices.** A run's warnings stand above its page. Its notices, such as a face that is insulated because
+  nothing is given for it, are folded below the tables with their number. The detailed messages are the engine's and stay
+  in English.
+- **Not taken yet:** Compare and the VTU export.
+
+Checks: `tests/simcase/test_studio_thermoelectric3d.py` (the values of seven documents equal those of `simcase.run`, bit
+for bit; the surface, cut and probe against the solved arrays; both sides of a contact; Cancel ends the child within
+2 s; refusals; warnings; records) and `studio_model3d_thermoelectric.cjs` (the page, both languages, editing, sessions), and, run
+by hand, `tools/studio_browser/model3d_thermoelectric_browser.mjs` (the numbers on the page against the command line's,
+Cancel, refusals, warnings, editing, the Korean page). They check what reaches the screen; the physics is checked
+[elsewhere](thermoelectric3d.md#validation).
+
+### Spinning components
+
+The 3D run also takes `mechanics.rotating_modes3d` ([vibration of a spinning component](mechanics_rotating_modes3d.md)).
+Open a document with **File › Open**. The page then edits the speeds, the axis and a point on it, the counts, the speed of the
+mode shapes, the form of the static deformation, `axisymmetric_rotor`, the supports and the materials. Static loads,
+`prestress_supports` and supports by component (`prescribed_displacement`, `prestress_displacement`) are shown as the file
+has them and edited there.
+
+- **Two frames.** Every frequency is first shown in the frame that turns with the body. The **Stationary frame** is offered
+  only when the document declares `axisymmetric_rotor`. It shows a value only for the modes that have one there, and says
+  how many points it leaves out.
+- **Diagram.** Each speed's modes are marks: a triangle up whirls with the spin, a triangle down against it, a circle has no
+  circular whirl, and a cross is unstable. Speeds beyond the range of the static form are shaded. The
+  points are not joined, and a line beside the diagram says why: each speed is sorted on its own, so the same number at two
+  speeds need not be the same mode.
+- **Mode shapes.** They are saved at `mode_shape_speed` only. At another speed the page says so and draws no shape. Choose the
+  mode and the phase, 0° to 345° in steps of 15°; the shape turns as the mode whirls. It is relative, not a length, and the
+  page gives the factor it is drawn with. The static displacement is drawn to scale. A run without shapes draws the body
+  at rest.
+- **Things to check.** A run with an unstable speed, or with a static state that is out of range or has buckled, ends as
+  *Run 1 finished — 1 thing to check*, not as *complete*, and lists each one, also a warning that the document accepts. Stability is known at the listed speeds only.
+- **Solving.** The run meshes as `thermal.steady3d` does and solves with `simcase.solve_rotating_modes3d` in a process of its
+  own, which **Cancel** ends. The numbers equal those of `simcase run` bit for bit.
+- **Studio's own limit.** Once the mesh is made, a run estimated above 5 minutes or 4 GB is refused before the solve. The
+  refusal gives the estimate and names the command line, which has the larger limit of the engine alone. The estimate comes
+  from the mesh, because a compact body costs far more than a slender one with as many nodes. It errs on the high side: runs
+  estimated at 78 to 311 s took 45 to 127 s, and 1.4 to 2.2 GB were 0.9 to 1.6 GB (Linux, one BLAS thread). A slower
+  computer needs longer than the estimate.
+- **Records and files.** `mechanics-rotating-modes3d-run-v1` keeps the values of every speed and the complex shape of every
+  mode on the surface, so an opened session shows them all without a new run. An earlier Studio refuses such a session.
+  Exports: `campbell.csv`, `critical_speeds.csv`, and the mode shape on the surface as CSV.
+
+Not here: a moving picture, modes followed from speed to speed, shapes at several speeds, bearings that stand still, and an
+unbalance response.
+
+Checks: `tests/simcase/test_studio_rotating_modes3d.py` (both examples against `simcase.run`, refusals, warnings, Cancel, the
+limit), `studio_model3d_rotating.cjs` (the page's functions) and, by hand,
+`tools/studio_browser/model3d_rotating_browser.mjs`: a document opened, edited, run, read by keyboard, saved and opened
+again in Chromium at three window sizes, the shown numbers against `simcase run`, a refused, a cancelled and an unstable
+run, and the Korean page (11 checks, about 90 s).
 
 ## Cylinders and spheres
 
@@ -1444,6 +1648,8 @@ node tools/studio_browser/model3d_view_browser.mjs http://127.0.0.1:8765 out-dir
 node tools/studio_browser/model3d_mesh_browser.mjs http://127.0.0.1:8765 out-dir-mesh
 node tools/studio_browser/model3d_transient_browser.mjs http://127.0.0.1:8765 out-dir-transient [http://127.0.0.1:8766]
 node tools/studio_browser/model3d_joule_browser.mjs http://127.0.0.1:8765 out-dir-joule
+node tools/studio_browser/model3d_thermoelectric_browser.mjs http://127.0.0.1:8765 out-dir-thermoelectric
+node tools/studio_browser/model3d_late_answers_browser.mjs http://127.0.0.1:8765 out-dir-late
 ```
 
 ## Limits
@@ -1494,7 +1700,7 @@ node tools/studio_browser/model3d_joule_browser.mjs http://127.0.0.1:8765 out-di
 - The kept meshes live in the server's memory and end with it; the model workspace does
   not show the mesh yet.
 - A steady run's solve cannot be interrupted; Cancel during it discards the result when it returns.
-  A time-dependent run's solve is a child process that Cancel ends. The server holds the mesh, the
+  The solve of a time-dependent run or a [thermoelectric](#thermoelectric-devices) one is a child process that Cancel ends. The server holds the mesh, the
   solution and its answers in memory for the last ten successful runs, counted over every tab of the
   server, and time-dependent ones within 512 MiB in total. When another tab's runs push out a record's
   run, the record says so when it is shown, or when a cut or probe of it is refused, and offers

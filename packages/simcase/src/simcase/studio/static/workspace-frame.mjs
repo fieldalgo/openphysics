@@ -60,7 +60,7 @@ export const STRINGS=Object.freeze({
   hint_units:'units {menu}',unit_of:'{names} unit',node:'node',member:'member',section:'section',shape:'shape',material:'material',component:'component',
   components:'components',stiffness:'stiffness',force_field:'force',nodal_load_n:'nodal load {n}',member_load_n:'member load {n}',point:'point {n}',
   under_second:'under 1 s',seconds:'{s} s',probe_deformed:'{member}, part {part} of {parts}, {distance} m: u = [{u}] m',
-  examples_failed:'The shipped examples could not be read.',units_written:'{count} values written in {unit}.',run_timeout:'The run did not finish within 30 minutes.',
+  examples_failed:'The shipped examples could not be read.',units_written:'{count} values written in {unit}.',units_late:'The frame changed before the values in {unit} came back, so none was written. Choose the unit again.',run_timeout:'The run did not finish within 30 minutes.',
   run_failed:'The run failed.',complete:'Run {n} complete: {kind}, {members} galerkin members in {seconds} s.',saved:'Saved {name}',opened:'Opened {name}',
   scale_number:'The scale is a number, 0 or more.',view_failed:'The 3D view could not start ({reason}); the tables and the probe text are unchanged.',
   start:'start',end:'end',axes:'Local axes',sections_drawn:'Sections',
@@ -78,8 +78,9 @@ export const STRINGS=Object.freeze({
   member_removed:'Removed member {name} and its {loads} member load(s). The supports and loads of its nodes stay. Undo brings it back.',
   member_removed_loose:'Removed member {name} and its {loads} member load(s). No member holds {nodes} now: connect or remove it before the run. Undo brings the member back.',
   undone:'Undone.',redone:'Redone.',
-  replace_runs:'{title} has {count} run(s) that no file holds. Opening another frame removes them. Open it?',kept:'{title} and its runs are kept.',
-  state_empty:'No frame is open',state_document:'3D frames: Save document writes the frame to a file',state_unsaved:'3D frames: {count} run(s) that no file holds · Save session keeps them',state_saved:'3D frames: the runs are in the last session file'}),
+  replace_runs:'{title} has {count} run(s) that no file holds. Opening another frame removes them. Open it?',
+  replace_edits:'{title} has edits that no file holds. Opening another frame removes them. Open it?',replace_both:'{title} has {count} run(s) and edits that no file holds. Opening another frame removes them. Open it?',kept:'{title} is kept as it is.',
+  state_empty:'No frame is open',state_document:'3D frames: Save document writes the frame to a file',state_unsaved:'3D frames: {count} run(s) that no file holds · Save session keeps them',state_edited:'3D frames: edits that no file holds · Save document keeps them',state_saved:'3D frames: the runs are in the last session file'}),
  ko:Object.freeze({app:'3D 골조',card_status:'골조와 트러스 · 부재력, 모드, 좌굴',
   card_description:'3D 골조를 만들거나 열고 하중을 준 뒤 실행해 단면력도나 모드를 읽습니다.',
   card_scope:'곧은 보와 트러스 부재 · 정적, 모드, 좌굴 · 부재 안 하중, 스프링',
@@ -105,7 +106,7 @@ export const STRINGS=Object.freeze({
   hint_units:'단위 {menu}',unit_of:'{names} 단위',node:'절점',member:'부재',section:'단면',shape:'모양',material:'재료',component:'성분',
   components:'성분',stiffness:'강성',force_field:'힘',nodal_load_n:'절점 하중 {n}',member_load_n:'부재 하중 {n}',point:'점 {n}',
   under_second:'1초 미만',seconds:'{s}초',probe_deformed:'{member}, {parts}조각 중 {part}번째, {distance} m: u = [{u}] m',
-  examples_failed:'예제를 읽지 못했습니다.',units_written:'값 {count}개를 {unit}(으)로 적었습니다.',run_timeout:'실행이 30분 안에 끝나지 않았습니다.',
+  examples_failed:'예제를 읽지 못했습니다.',units_written:'값 {count}개를 {unit}(으)로 적었습니다.',units_late:'{unit}(으)로 바꾼 값이 오기 전에 골조가 바뀌어 아무것도 적지 않았습니다. 단위를 다시 고르세요.',run_timeout:'실행이 30분 안에 끝나지 않았습니다.',
   run_failed:'실행이 실패했습니다.',complete:'실행 {n} 완료: {kind}, 나눈 조각 {members}개, {seconds}초.',saved:'{name} 파일을 저장했습니다.',opened:'{name} 파일을 열었습니다.',
   scale_number:'배율은 0 이상의 수입니다.',view_failed:'3D 보기를 시작하지 못했습니다({reason}). 표와 읽은 값은 그대로입니다.',
   start:'시작',end:'끝',axes:'국소 축',sections_drawn:'단면',
@@ -123,8 +124,9 @@ export const STRINGS=Object.freeze({
   member_removed:'부재 {name}과(와) 그 부재 하중 {loads}개를 삭제했습니다. 절점의 지지와 하중은 그대로입니다. 실행 취소로 되돌릴 수 있습니다.',
   member_removed_loose:'부재 {name}과(와) 그 부재 하중 {loads}개를 삭제했습니다. 이제 {nodes}에 닿은 부재가 없습니다. 실행하기 전에 잇거나 삭제하세요. 실행 취소로 부재를 되돌릴 수 있습니다.',
   undone:'되돌렸습니다.',redone:'다시 적용했습니다.',
-  replace_runs:'{title}에는 파일로 저장하지 않은 실행이 {count}개 있습니다. 다른 골조를 열면 없어집니다. 열까요?',kept:'{title}과(와) 그 실행을 그대로 두었습니다.',
-  state_empty:'열린 골조가 없습니다',state_document:'3D 골조: «문서 저장»이 골조를 파일로 저장합니다',state_unsaved:'3D 골조: 저장하지 않은 실행 {count}개 · «세션 저장»이 실행까지 저장합니다',state_saved:'3D 골조: 실행이 마지막 세션 파일에 있습니다'}),
+  replace_runs:'{title}에는 파일로 저장하지 않은 실행이 {count}개 있습니다. 다른 골조를 열면 없어집니다. 열까요?',
+  replace_edits:'{title}에는 파일로 저장하지 않은 편집이 있습니다. 다른 골조를 열면 없어집니다. 열까요?',replace_both:'{title}에는 파일로 저장하지 않은 실행 {count}개와 편집이 있습니다. 다른 골조를 열면 없어집니다. 열까요?',kept:'{title}을(를) 그대로 두었습니다.',
+  state_empty:'열린 골조가 없습니다',state_document:'3D 골조: «문서 저장»이 골조를 파일로 저장합니다',state_unsaved:'3D 골조: 저장하지 않은 실행 {count}개 · «세션 저장»이 실행까지 저장합니다',state_edited:'3D 골조: 저장하지 않은 편집이 있습니다 · «문서 저장»이 저장합니다',state_saved:'3D 골조: 실행이 마지막 세션 파일에 있습니다'}),
 });
 let LANGUAGE='en';
 export const setLanguage=l=>{if(!(l in STRINGS))throw new Error(`No words for language ${JSON.stringify(l)}.`);LANGUAGE=l;};
@@ -156,7 +158,7 @@ const FAIL_KO=[[/^A frame document has one physics entry\.$/,()=>'골조 문서�
 export const failText=message=>{if(LANGUAGE!=='ko')return message;for(const [pattern,ko] of FAIL_KO){const m=pattern.exec(message);if(m)return ko(...m);}return message;};
 const fail=message=>{throw new Error(failText(message));};
 /** A refusal as the page shows it: in Korean the code's short sentence first, then the kind's own words (English). */
-export const refusalText=r=>!r?'':LANGUAGE==='ko'&&r.korean?`${r.korean} ${r.detail}`:r.detail;
+export const refusalText=r=>!r?'':LANGUAGE==='ko'&&r.korean?`${r.code==='E-CONTRACT'?'이 골조는 이대로 풀 수 없습니다.':r.korean} ${r.detail}`:r.detail;   // E-CONTRACT's own sentence is about the registry
 const isObject=v=>v!==null&&typeof v==='object'&&!Array.isArray(v);
 const copy=doc=>JSON.parse(JSON.stringify(doc));
 /** The document's text as the page saves it: the shipped examples' layout. */
@@ -275,11 +277,11 @@ export function edit(doc,op){
  }
 }
 /** What removing a member does: {loads: its member loads, which go with it; loose: the nodes that no member then
- * holds, in the document's order}. The supports, springs and loads of its nodes stay. */
+ * holds, those of earlier removals too, in the document's order}. The supports, springs and loads of its nodes stay. */
 export function memberRemoval(doc,name){
  const members=getAt(doc,[...BLOCK,'members'])??{},m=members[name],{e}=entryOf(doc);if(!m)fail(`There is no member named ${name}.`);
  const others=Object.entries(members).filter(([n])=>n!==name).flatMap(([,x])=>[x.start,x.end]);
- return {loads:(Array.isArray(e.member_loads)?e.member_loads:[]).filter(l=>l?.member===name).length,loose:[...new Set([m.start,m.end])].filter(n=>!others.includes(n))};
+ return {loads:(Array.isArray(e.member_loads)?e.member_loads:[]).filter(l=>l?.member===name).length,loose:Object.keys(getAt(doc,[...BLOCK,'nodes'])??{}).filter(n=>!others.includes(n))};
 }
 export const applyEdits=(doc,ops)=>ops.reduce((d,op)=>edit(d,op),doc);
 

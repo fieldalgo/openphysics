@@ -120,7 +120,7 @@ MATERIAL_PROPERTIES = {
     "hole_auger_coefficient": LENGTH, "critical_energy_release_rate": LENGTH,
     "absorption_coefficient": LENGTH, "scattering_coefficient": LENGTH,
     "bulk_viscosity": LENGTH, "isobaric_expansion_coefficient": LENGTH,
-"diffusion_coefficient": ("QS", "SL", "AV"), "saturated_moisture_concentration": LENGTH,
+    "diffusion_coefficient": ("QS", "SL", "AV"), "saturated_moisture_concentration": LENGTH,
     "hygroscopic_expansion_coefficient": LENGTH,
 }
 

@@ -51,7 +51,7 @@ test('K2: supports and loads write the engine keys; values outside the form are 
  d=E.setBodyForce(d,['0','0','-77000 N/m^3']);
  assert.deepEqual(d.physics.solid,{type:'mechanics.elasticity3d',supports:{z0:'fixed',x0:'roller'},
   traction:{x1:['1 MPa','0 Pa','-2.5e5 Pa']},gauge_pressure:{z1:'0.5 MPa'},body_force_density:['0 N/m^3','0 N/m^3','-77000 N/m^3']});
- assert.throws(()=>E.setTraction(d,'x1',['1 K','0','0']),{message:'K is not a unit of a traction component (Pa, kPa, MPa, GPa, N/m^2).'});
+ assert.throws(()=>E.setTraction(d,'x1',['1 K','0','0']),{message:'K is not a unit of a traction component (Pa, kPa, MPa, GPa, psi, ksi).'});
  assert.throws(()=>E.setTraction(d,'x1',['1 MPa','0']),{message:'A traction has three components: x, y and z.'});
  assert.throws(()=>E.setGaugePressure(d,'z1','high'),{message:'Enter a gauge pressure as a number and a unit such as 1 Pa.'});
  assert.throws(()=>E.setSolidSupport(d,'z0','pinned'),{message:'A support is Fixed or Roller.'});
@@ -112,7 +112,7 @@ test('K5: a Studio before this change refuses the structure file in its own word
  // the session module as it was before this change: the same module without the two new rows of its
  // kind table, its imports pointed at this checkout's static folder
  const source=fs.readFileSync(path.join(STATIC_DIR,'workspace-model3d-session.mjs'),'utf8');
- const before=source.split('\n').filter(l=>!/^ \{kind:(ELASTIC|MODES|CONTACT|PLASTIC|HYPER)_KIND,/.test(l)&&!/^ \{kind:(DRIVEN|INDUCTION|PRESSURE|AMODES|MAGNETOSTATICS|EDDY|PIEZO_MODES|PIEZO_HARMONIC|TOPOLOGY|CONJUGATE|STOKES3D|NAVIER_STOKES3D|EXPLICIT|MOISTURE|HYGROTHERMAL)_KIND,|^ \/\/ (W1|M2|R12|C1|3D flow|X1): /.test(l)).join('\n')   // N1: and its three rows
+ const before=source.split('\n').filter(l=>!/^ \{kind:(ELASTIC|MODES|CONTACT|PLASTIC|HYPER)_KIND,/.test(l)&&!/^ \{kind:(DRIVEN|INDUCTION|PRESSURE|AMODES|MAGNETOSTATICS|EDDY|PIEZO_MODES|PIEZO_HARMONIC|TOPOLOGY|CONJUGATE|STOKES3D|NAVIER_STOKES3D|EXPLICIT|MOISTURE|HYGROTHERMAL|PRESTRESSED|CELL_STIFFNESS|CELL_CONDUCTIVITY|THERMO_STEADY|THERMO_TRANSIENT|ROTATING)_KIND,|^ \/\/ (W1|M2|R12|C1|3D flow|X1|thermoelectric): /.test(l)).join('\n')   // N1: and its three rows
   .replace(/^ \{kind:STRESS_KIND,(.*)\},$/m,' {kind:STRESS_KIND,$1}]);')
   .replace(/from '\.\//g,`from '${pathToFileURL(STATIC_DIR).href}/`);
  assert.notEqual(before,source);

@@ -49,6 +49,10 @@ to no real one. The call does not refuse it. The count takes one more factorizat
 28.7 s for a slender bar with 69,333 components), and none when the static supports hold all
 that the vibration's do.
 
+`static_displacement` (nodes, 3) in m and `static_stress` (tetrahedra, 3, 3) in Pa are the static
+solution that gives σ₀; on ten-node tetrahedra the stress is the volume mean of each element, while
+K_σ uses its values inside. Both are zero without a load.
+
 ## Method
 
 The problem is (K + K_σ(σ₀)) φ = ω² M φ, with the static stress σ₀ and

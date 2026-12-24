@@ -40,7 +40,7 @@ const labels = new Map(Object.entries({
   'The section could not be drawn.': '단면을 그릴 수 없습니다.', 'Browser recovery': '브라우저 복구',
   'Use this run\'s inputs': '이 해석의 입력값 사용', 'Recompute this run to cut, probe or export CSV.': '단면, 지점 값 조회 또는 CSV 내보내기를 사용하려면 다시 계산하세요.',
   'Nodes': '절점', 'Tetrahedra': '사면체', 'Surface triangles': '표면 삼각형', 'Quality, min': '요소 품질 최솟값', 'Quality, median': '요소 품질 중앙값',
-  'Meshing': '메시 생성 중', 'Solving': '해석 중', 'Running': '실행 중', 'Done': '완료', 'Ready': '준비 완료',
+  'Meshing': '메시 생성 중', 'Solving': '해석 중', 'Running': '실행 중', 'Done': '완료', 'Finished': '끝남', 'Ready': '준비 완료',
   'Forming geometry': '형상 생성 중', 'Checking the mesh': '메시 검사 중', 'taking longer than the estimate': '예상 시간 초과',
   'A mesh job is running; wait for it or cancel it.': '메시 생성 중입니다. 완료될 때까지 기다리거나 취소하세요.',
   'Meshing cancelled; nothing kept.': '메시 생성을 취소했습니다. 메시를 저장하지 않았습니다.',
@@ -58,6 +58,7 @@ const labels = new Map(Object.entries({
   'Correct the highlighted field or restore its last valid value first.': '강조된 입력란을 수정하거나 이전 유효 값을 복원하세요.',
   'Correct the highlighted fields or restore their last valid values first.': '강조된 입력란을 수정하거나 이전 유효 값을 복원하세요.',
   'Save As': '다른 이름으로 저장', 'Download again?': '다시 다운로드할까요?', 'Download again': '다시 다운로드',
+  'The 3D frame is not in this file: save it on its page.': '3D 골조는 이 파일에 들어가지 않습니다. 골조 화면에서 따로 저장하세요.',
   'Letters, digits, spaces and . _ - ( ) only; .json is added if missing.': '영문자, 숫자, 공백, . _ - ( )를 사용하세요. 확장자가 없으면 .json을 붙입니다.',
   'Your browser saves to its Downloads folder, or asks where if you set it to.': '브라우저의 다운로드 폴더에 저장합니다. 브라우저 설정에 따라 저장 위치를 물어볼 수 있습니다.',
   'Your browser saves to its Downloads folder, or asks where if you set it to. If that folder already has a file of this name, the browser may add “ (1)” to the new one.': '브라우저 설정에 따라 다운로드 폴더에 저장하거나 위치를 물어봅니다. 같은 이름의 파일이 있으면 새 파일 이름에 “ (1)”이 붙을 수 있습니다.',
@@ -79,10 +80,11 @@ const labels = new Map(Object.entries({
   'Add physics': '물리 추가', 'Add coupling': '연성 추가', Run: '실행', Compute: '계산',
   'Model builder': '모델 트리', 'Model tree': '모델 트리', '3D model': '3D 모델',
   Parameters: '매개변수', 'Geometry 1': '형상 1', Domain: '해석 영역', 'Form result': '형상 생성 결과',
-  'Heat transfer (3D)': '열전달 (3D)', 'Thermal conductivity': '열전도율', 'from Materials': '재료에서 가져옴',
+  'Heat transfer (3D)': '열전달 (3D)', 'Solid mechanics (3D)': '고체역학 (3D)', 'not set: add a fixed potential': '미설정: 고정 전위를 추가하세요',
+  'not set: Add a fixed temperature': '미설정: 고정 온도를 추가하세요', 'Thermal conductivity': '열전도율', 'from Materials': '재료에서 가져옴',
   'Fixed temperature': '고정 온도', 'Heat source': '열원', 'Heat source density': '열원 밀도',
   Insulated: '단열', 'every other outer face': '나머지 모든 외부 면', 'Mesh 1': '메시 1',
-  'Study 1 · Steady': '해석 1 · 정상 상태', 'Study 1 · Time dependent': '해석 1 · 시간 의존',
+  'Study 1 · Output times': '해석 1 · 출력 시각', 'Study 1 · Rotation speeds': '해석 1 · 회전수', 'Study 1 · Natural frequencies': '해석 1 · 고유진동수', 'Study 1 · Frequency': '해석 1 · 주파수', 'Study 1 · Steady': '해석 1 · 정상 상태', 'Study 1 · Time dependent': '해석 1 · 시간 의존',
   'no run yet': '아직 실행 기록 없음', '3D steady heat (experimental)': '3D 정상 상태 열전도 (실험 기능)',
   Settings: '설정', 'Selected object': '선택한 항목', 'Selected object settings': '선택한 항목 설정',
   Box: '직육면체', Layers: '적층', Extrude: '돌출', Cylinder: '원기둥', Sphere: '구',
@@ -138,6 +140,7 @@ const labels = new Map(Object.entries({
   'Last shape that could be formed': '마지막으로 생성에 성공한 형상', 'Show a 3d component first.': '먼저 3D 구성요소를 여세요.',
   'Model library': '모델 라이브러리', 'Choose a starting model': '시작 모델 선택', 'Open model': '모델 열기',
   'Project name': '프로젝트 이름', Rename: '이름 변경', 'Return to the 3D model': '3D 모델로 돌아가기',
+  'Wait for the 3D run to finish, or cancel it.': '3D 해석이 끝날 때까지 기다리거나 취소하세요.', 'Wait for the 3D mesh to finish, or cancel it.': '3D 메시가 만들어질 때까지 기다리거나 취소하세요.',
   '3D models (experimental)': '3D 모델 (실험 기능)', 'What this workspace supports': '지원 기능',
   'Choose a model': '모델 선택', 'Choose a model to start': '시작 모델을 선택하세요',
   'One workspace for model setup, studies and results. Check what can run before you start.': '모델 설정, 해석, 결과를 한곳에서 확인합니다. 시작할 모델을 선택하세요.',
@@ -202,6 +205,7 @@ const labels = new Map(Object.entries({
   "Electric potential": "전위",
   "Fixed potential on": "고정 전위 경계",
   "Ground on": "접지 경계",
+  "Compare of thermoelectric runs comes later.": "열전 해석의 비교는 아직 지원하지 않습니다.",
   "Add fixed potential": "고정 전위 추가",
   "Add ground": "접지 추가",
   "Remove Electric currents": "전류 해석 제거",
@@ -239,12 +243,12 @@ const labels = new Map(Object.entries({
   "Place conductors in a rectangle, set potentials and cooling, then compute Joule heating.": "직사각형에 도체를 놓고 전위와 냉각을 정한 뒤 줄 발열을 계산합니다.",
   "2D named material regions in mm · constant or linear-resistivity σ(T) · potential or current and temperature, flux or convection per side": "mm 단위 2D 재료 영역 · 상수 또는 선형 비저항 σ(T) · 면별 전위 또는 전류, 온도 또는 열유속·대류",
   "Steady heat under a heater gives n(T) to a silicon core's optical modes on one mesh.": "히터 아래 정상 열전달이 한 메시에서 실리콘 코어의 광 모드에 n(T)를 줍니다.",
-  "Run eddy-current or machine examples, then step through their fields in time or angle.": "와전류나 회전기 예제를 실행한 뒤, 시각이나 각도마다 장을 넘겨 봅니다.",
+  "Run eddy-current, induction heating or machine examples, then step through their fields in time, by frequency or by angle.": "와전류, 유도 가열, 회전기 예제를 실행한 뒤, 시각, 주파수, 각도마다 장을 넘겨 봅니다.",
   "Edit a plate's or shell's plies, edges and loads, then read deflection and forces.": "판이나 셸의 플라이, 가장자리, 하중을 고친 뒤 처짐과 힘을 읽습니다.",
-  "Open a 2D flow, conjugate heat, Darcy flow or consolidation example or document, edit its values, run it, and read its fields, flows, forces and heat rates.": "2D 유동, 고체·유체 열전달, 다르시 유동, 압밀 예제나 문서를 열고 값을 고쳐 실행한 뒤, 장과 유량, 힘, 열량을 읽습니다.",
-  "Transient magnetics": "과도 자기",
-  "Transient eddy currents and rotating machines · 2D": "과도 와전류와 회전기 · 2D",
-  "2D planar or axisymmetric · eddy currents in time · machines turning or swept by angle · shapes edited in the document": "2D 평면 또는 축대칭 · 시간 영역 와전류 · 회전하거나 각도로 훑는 회전기 · 모양은 문서에서 고침",
+  "Open a 2D flow, heat, porous-media, semiconductor, topology, periodic-cell or actuator document, edit its values, run it, and read its fields.": "2D 유동, 열전달, 다공성 매질, 반도체, 위상 최적화, 주기 셀, 정전 구동 문서를 열고 값을 고쳐 실행한 뒤 장을 읽습니다.",
+  "2D magnetics": "2D 자기",
+  "Eddy currents, induction heating and rotating machines · 2D": "와전류, 유도 가열, 회전기 · 2D",
+  "2D planar or axisymmetric · eddy currents in time or at frequencies · core loss · machines turning or swept by angle · shapes edited in the document": "2D 평면 또는 축대칭 · 시간 영역이나 주파수의 와전류 · 철손 · 회전하거나 각도로 훑는 회전기 · 모양은 문서에서 고침",
   "Plates and shells": "판과 셸",
   "Static plates and shells · laminates": "정적 판과 셸 · 적층",
   "Rectangular plates · cylinder, sphere or plane shells · isotropic or ply stacks · static only": "직사각형 판 · 원통, 구, 평면 셸 · 등방성 또는 플라이 적층 · 정적만",
@@ -254,11 +258,11 @@ const labels = new Map(Object.entries({
   "Build or open a 3D frame, load it, run it, and read the section-force diagrams or its modes.": "3D 골조를 만들거나 열고 하중을 준 뒤 실행해 단면력도나 모드를 읽습니다.",
   "Straight beams and truss bars · static, modes, buckling · loads inside members, springs": "곧은 보와 트러스 부재 · 정적, 모드, 좌굴 · 부재 안 하중, 스프링",
   "3D frames: straight beams and truss bars in space, static with loads inside members and springs, modes and buckling; section-force diagrams with every point-load jump marked, reactions, end forces and the largest normal stress; Cancel ends a run.": "3D 골조: 공간의 곧은 보와 트러스 부재. 부재 안 하중과 스프링이 있는 정적 해석, 모드와 좌굴; 모든 집중 하중의 불연속을 표시한 단면력도, 반력, 부재 끝 힘과 가장 큰 수직 응력; 취소로 실행을 멈춥니다.",
-  "Transient magnetics: 2D planar or axisymmetric eddy currents in time, rotating machines turning in time or swept by rotor angle; shapes are edited in the document, the page edits values.": "과도 자기: 시간 영역의 2D 평면 또는 축대칭 와전류, 시간에 따라 돌거나 회전자 각도로 훑는 회전기. 모양은 문서에서 고치고, 페이지는 값을 고칩니다.",
+  "2D magnetics: planar or axisymmetric eddy currents in time or at frequencies, core loss, induction heating of a body of revolution, rotating machines turning in time or swept by rotor angle; shapes are edited in the document, the page edits values.": "2D 자기: 시간 영역이나 주파수에서의 평면 또는 축대칭 와전류, 철손, 회전체의 유도 가열, 시간에 따라 돌거나 회전자 각도로 훑는 회전기. 모양은 문서에서 고치고, 페이지는 값을 고칩니다.",
   "Plates and shells: static rectangular plates and cylinder, sphere or plane shells, isotropic or ply stacks, with their edges and loads.": "판과 셸: 정적 직사각형 판과 원통, 구, 평면 셸. 등방성 또는 플라이 적층, 가장자리와 하중.",
-  "2D physics: steady Stokes or Navier–Stokes flow, planar or axisymmetric, conjugate heat in solids cooled by a fluid, Darcy flow in porous media, steady or in time, Biot consolidation, and steady drift–diffusion in semiconductors with a bias sweep, with arrows, streamlines, per-boundary flow rates, forces, heat rates and contact currents, the mass, energy or current balance, warnings, the convergence or time history or the current–voltage curve, and a time or bias slider; Cancel ends a run.": "2D 물리: 평면 또는 축대칭의 정상 스토크스·나비에–스토크스 유동, 유체가 식히는 고체의 열전달, 다공성 매질의 정상 또는 시간에 따른 다르시 유동, Biot 압밀, 바이어스를 훑는 반도체의 정상 드리프트–확산. 화살표, 유선, 경계별 유량·힘·열량과 접점 전류, 질량·에너지·전류 수지, 경고, 수렴 또는 시간 이력이나 전류–전압 곡선, 시간 또는 바이어스 슬라이더; 취소로 실행을 멈춥니다.",
-  "Flow, conjugate heat, Darcy flow and consolidation on a 2D mesh": "2D 메시 위의 유동, 고체·유체 열전달, 다르시 유동, 압밀",
-  "Stokes or Navier–Stokes · planar or axisymmetric · conjugate heat in solids and a fluid · Darcy flow in porous media, steady or in time, and Biot consolidation · arrows, streamlines, boundary forces and heat rates, a time slider": "스토크스 또는 나비에–스토크스 · 평면 또는 축대칭 · 고체와 유체의 열전달 · 다공성 매질의 다르시 유동, 정상 또는 시간에 따라, 그리고 Biot 압밀 · 화살표, 유선, 경계 힘과 열량, 시간 슬라이더",
+  "2D physics: steady Stokes or Navier–Stokes flow, planar or axisymmetric, conjugate heat in solids cooled by a fluid, Darcy flow in porous media, steady or in time, Biot consolidation, and steady drift–diffusion in semiconductors with a bias sweep, minimum-compliance topology optimization, the effective stiffness or conductivity of a periodic cell, and the voltage up to which an elastic electrode is stable, with arrows, streamlines, per-boundary flow rates, forces, heat rates and contact currents, the mass, energy or current balance, warnings, the convergence or time history or the current–voltage curve, and a time or bias slider; Cancel ends a run.": "2D 물리: 평면 또는 축대칭의 정상 스토크스·나비에–스토크스 유동, 유체가 식히는 고체의 열전달, 다공성 매질의 정상 또는 시간에 따른 다르시 유동, Biot 압밀, 바이어스를 훑는 반도체의 정상 드리프트–확산, 순응도 최소 위상 최적화, 주기 셀의 유효 강성 또는 열전도도, 탄성 전극이 안정한 전압의 한계. 화살표, 유선, 경계별 유량·힘·열량과 접점 전류, 질량·에너지·전류 수지, 경고, 수렴 또는 시간 이력이나 전류–전압 곡선, 시간 또는 바이어스 슬라이더; 취소로 실행을 멈춥니다.",
+  "Flow, heat, porous media, semiconductors, topology, periodic cells, actuators · 2D": "유동, 열전달, 다공성 매질, 반도체, 위상 최적화, 주기 셀, 정전 구동 · 2D",
+  "Stokes or Navier–Stokes · planar or axisymmetric · conjugate heat in solids and a fluid · Darcy flow in porous media, steady or in time, and Biot consolidation · minimum-compliance topology · effective stiffness or conductivity of a cell · the voltage an elastic electrode survives · arrows, streamlines, boundary forces and heat rates, a time slider": "스토크스 또는 나비에–스토크스 · 평면 또는 축대칭 · 고체와 유체의 열전달 · 다공성 매질의 다르시 유동, 정상 또는 시간에 따라, 그리고 Biot 압밀 · 순응도 최소 위상 최적화 · 셀의 유효 강성 또는 열전도도 · 탄성 전극이 견디는 전압 · 화살표, 유선, 경계 힘과 열량, 시간 슬라이더",
 "Particles and rays": "입자와 광선",
   "Paths of particles and light in 3D": "3D 속 입자와 빛의 경로",
   "Open a particle or ray document, run it, and follow its paths in time to where they arrive.": "입자나 광선 문서를 열어 실행한 뒤, 경로가 어디에 도착하는지 시각을 따라 봅니다.",
@@ -498,11 +502,17 @@ function estimateKorean(text) {
   return ` · 사면체 ${m[1]}개의 추정: 약 ${span}, 최대 ${m[3]} MB (한 컴퓨터에서 잰 실행으로 낸 추정${m[4] ? '; 뉴턴 반복이 많으면 더 걸림' : ''})`;
 }
 
-export function korean(source) {
+// Sentences with a {name} in them that only one page writes (addWords) are read on that page alone: elsewhere they would
+// put Korean into part of another page's English. The language switch says which page is shown.
+let shownPage = null;
+export function showPageWords(page) { shownPage = page ?? null; }
+
+export function korean(source, page = shownPage) {
   const key = source.trim();
   let translation = labels.get(key);
   if (translation === undefined) {
-    for (const [pattern, format] of patterns) {
+    for (const [pattern, format, only] of patterns) {
+      if (only && only !== page) continue;
       const match = pattern.exec(key);
       if (match) {
         translation = format(...match);
@@ -511,6 +521,19 @@ export function korean(source) {
     }
   }
   return translation === undefined ? source : source.replace(key, () => translation);
+}
+
+/** Teach the language switch a page module's words: {key: English} and {key: Korean} with the same keys. A {name} stands
+ * for any text and is carried over; a text that already has its Korean keeps it. Texts with a {name} belong to `page` and
+ * are read there only; a text without one is the same words on every page. */
+export function addWords(en, ko, page) {
+  for (const [key, text] of Object.entries(en)) {
+    const names = [...text.matchAll(/\{(\w+)\}/g)].map(m => m[1]);
+    if (!names.length) { if (!labels.has(text)) labels.set(text, ko[key]); continue; }
+    const escaped = text.split(/\{\w+\}/).map(part => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+    patterns.push([new RegExp(`^${escaped.join('(.+?)')}$`), (_, ...found) =>
+      ko[key].replace(/\{(\w+)\}/g, (_match, name) => { const value = found[names.indexOf(name)]; return labels.get(value) ?? value; }), page]);
+  }
 }
 
 // ---- CAD version 5 refusals and sketch diagnostics ------------------------------------------------

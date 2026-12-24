@@ -23,6 +23,7 @@ if not meshloom.kernel_available():
 from simcase import Document, run  # noqa: E402
 from simcase.studio import app, heat3d_transient, model3d_api, moisture3d_runs  # noqa: E402
 from test_anisotropic3d_documents import ELASTIC, THERMO, two_regions  # noqa: E402
+from test_anisotropic_conductivity_documents import board  # noqa: E402
 from test_moisture3d_documents import DIFFUSION, STRESS, column, package, solve  # noqa: E402
 from test_studio_em_acoustics3d import answer, decoded, started, surface_points  # noqa: E402
 
@@ -119,6 +120,14 @@ def test_orthotropic_documents_run_with_the_von_mises_note(client, kind):
     values = client.get(f"/api/model3d/runs/{run_id}/values").json()
     assert values["von_mises_note"] == direct.summary()["von_mises_note"]
     assert values["maximum_displacement"]["value"] == direct.maximum_displacement
+
+
+@pytest.mark.parametrize("kind", ["thermal.steady3d", "thermal.transient3d", THERMO])
+def test_conductivities_along_turned_axes_run_as_simcase_solves_them(client, kind):
+    data = board(kind)
+    run_id, direct = done(client, data), solve(data)
+    held = model3d_api.runs.get(run_id).result
+    np.testing.assert_array_equal(np.asarray(held.temperature), direct.temperature)
 
 
 def test_d13_cancel_ends_the_solve_process_and_keeps_nothing(client):

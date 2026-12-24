@@ -8,7 +8,8 @@
 under its loads with a prescribed volume fraction, in plane stress or plane strain. It calls
 [`galerkin.topology_optimization.optimize_compliance`](../galerkin/topology_optimization.md) on P1 triangles, per metre
 of depth. Every meshed region is the design domain; a void feature (`"material": null`) is a hole the design cannot
-fill. It runs from Python and the command line; Studio does not open it. The 3D type is
+fill. It runs from Python, the command line and
+Studio's [2D physics page](workspace.md#2d-physics-topology-optimization-and-periodic-cells). The 3D type is
 [`mechanics.topology3d`](mechanics_topology3d.md).
 
 The example [`topology_cantilever2d.json`](../../../examples/simcase/topology_cantilever2d.json) is a steel plate
@@ -47,7 +48,7 @@ required. `physics.<n>`:
 | `minimum_stiffness_ratio` | default 1e-9 |
 | `move_limit` | default 0.2; at or below `relative_tolerance` it is refused, because every update would count as converged |
 | `relative_tolerance` | default 1e-2: the run stops when an update's largest design change is at most this |
-| `iteration_limit` | 0 to 1000, default 200 |
+| `iteration_limit` | 0 to 1000, default 200. A run that ends here instead of converging warns (`W-ITERATION-LIMIT`): its design is not an optimum |
 
 A document needs a load. `supports` (a 3D key), `gauge_pressure`, point loads, imposed motion and heat keys are refused
 by name. The mesh may have 200,000 triangles (`E-MESH-COUNT`), and the filter may couple 2e7 pairs of triangles, which

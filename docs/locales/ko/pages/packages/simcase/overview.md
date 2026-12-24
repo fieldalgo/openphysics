@@ -37,9 +37,9 @@ python -m simcase uncertainty spec.json -o uq             # 불확도와 민감�
 | `em.tm0_axisymmetric` | `axisymmetric` 구성 요소에서 동축·방사형 포트의 TM0 산란 파라미터, 빈 영역인 완전 도체, 선택적 열린 구(exp(−iωt)) | `tm0_coax_slab` | [축대칭 전자기 문서](em_axisymmetric.md) |
 | `em.electrostatics2d` | `2d` 또는 `axisymmetric` 구성 요소의 재료 영역에서 정전기: 선형 유전체 안의 지정 전위 도체(키 순서가 공유 모서리를 정함); 도체별 전하와 저장 에너지; P1 | `em_electrostatics_two_layer_capacitor`, `em_electrostatics_coax_axisymmetric` | [2D 정전기 문서](em_electrostatics2d.md) |
 | `em.magnetostatics2d` | `2d`(A_z) 또는 `axisymmetric`(A_phi) 구성 요소의 재료 영역에서 선형 정자기: 전체 전류를 가진 도체, 지정 퍼텐셜(자속 벽; 키 순서가 공유 모서리를 정함); 에너지와 도체별 자속 쇄교; P1 | `em_magnetostatics_busbar_pair`, `em_magnetostatics_solenoid_axisymmetric` | [2D 정자기 문서](em_magnetostatics2d.md) |
-| `em.transient_eddy2d` | `2d`(A_z, 전류나 전기장으로 구동하는 고체 도체) 또는 `axisymmetric`(A_phi, 전류나 전압으로 구동하는 권선 코일) 구성 요소의 재료 영역에서 정지 상태부터 시간 영역 선형 와전류: 상수·사인·표 구동 또는 집중 소자 회로, 자속 벽, BDF2 또는 후진 Euler; 시각마다 퍼텐셜·B·J·전류·구동 값·손실·에너지; P1; Studio에 없음 | — | [2D 과도 와전류](em_transient_eddy2d.md) |
-| `em.eddy_current2d` | `2d` 구성 요소의 긴 도체에서 하나 이상의 주파수에 대한 시간 조화 와전류: 위상이 있는 최댓값 전류, 자속 벽 또는 귀환 도체, 균일 외부장; 1 m당 장·손실·에너지와 임피던스 행렬; P1 또는 P2; Studio에 없음 | — | [주파수에서의 2D 와전류](em_eddy_current2d.md) |
-| `em.induction_heating_axisymmetric` | `axisymmetric` 구성 요소의 정상 유도 가열, 일정한 물성의 한 방향 결합: 최댓값 전류의 다발 코일 또는 균일한 축방향 자기장, 자속 벽; 지정 온도, 들어오는 열유속, 대류; 영역별 손실, 온도, 한 바퀴 전체의 열 수지; P1; Studio에 없음 | — | [회전체의 유도 가열](em_induction_heating_axisymmetric.md) |
+| `em.transient_eddy2d` | `2d`(A_z, 전류나 전기장으로 구동하는 고체 도체) 또는 `axisymmetric`(A_phi, 전류나 전압으로 구동하는 권선 코일) 구성 요소의 재료 영역에서 정지 상태부터 시간 영역 선형 와전류: 상수·사인·표 구동 또는 집중 소자 회로, 자속 벽, BDF2 또는 후진 Euler; 시각마다 퍼텐셜·B·J·전류·구동 값·손실·에너지; P1; Studio에서 실행 | — | [2D 과도 와전류](em_transient_eddy2d.md) |
+| `em.eddy_current2d` | `2d` 구성 요소의 긴 도체에서 하나 이상의 주파수에 대한 시간 조화 와전류: 위상이 있는 최댓값 전류, 자속 벽 또는 귀환 도체, 균일 외부장; 1 m당 장·손실·에너지와 임피던스 행렬; P1 또는 P2; Studio에서 실행 | — | [주파수에서의 2D 와전류](em_eddy_current2d.md) |
+| `em.induction_heating_axisymmetric` | `axisymmetric` 구성 요소의 정상 유도 가열, 일정한 물성의 한 방향 결합: 최댓값 전류의 다발 코일 또는 균일한 축방향 자기장, 자속 벽; 지정 온도, 들어오는 열유속, 대류; 영역별 손실, 온도, 한 바퀴 전체의 열 수지; P1; Studio에서 실행 | — | [회전체의 유도 가열](em_induction_heating_axisymmetric.md) |
 | `em.rotating_machine2d` | 축 방향 길이를 가진 회전자가 도는 2D 기계: 기계 기하 블록(각도로 섹터를 나눈 층으로 된 회전자 원판과 고정자 고리, 미끄럼 원에서 만남), 선형 철심과 자석, 전류나 전압으로 구동하거나 집중 소자 회로에 이은 권선, 고체 도체, 피치 격자 위의 회전자 속도; 시각마다 토크(Arkkio)·쇄교 자속·전압·손실·에너지; P1 | — | [2D 회전기](em_rotating_machine2d.md) |
 | `em.rotating_machine_static2d` | 같은 기계를 권선 전류를 상수로 두고 회전자 각도로 정자기 훑기: 각도마다 코깅 토크·쇄교 자속·에너지·공에너지; P1 | — | [2D 회전기](em_rotating_machine2d.md) |
 | `electrochemistry.secondary2d` | `2d` 성분의 재료 영역에서 1차 또는 2차 전류 분포: 옴 전해질, Butler–Volmer·선형 전극과 다공성 전극; 전극마다의 전류, 전하 균형, 최대 과전압; P1 | — | [2D 전기화학](electrochemistry2d.md) |
@@ -73,8 +73,8 @@ python -m simcase uncertainty spec.json -o uq             # 불확도와 민감�
 | `joule.temperature2d` | 온도 의존 정상 Joule heating | `joule_temperature` | [JSON/CLI](electric_joule.md) |
 | 영역이 있는 `joule.temperature2d` | 이름 있는 재료 영역의 온도 의존 정상 Joule heating(재료마다 상수 또는 `linear_resistivity` 전기전도도) | `joule_temperature_regions` | [영역 문서](electric_joule.md#재료-영역-온도-의존-joule-가열) |
 | `joule.steady3d` | `3d` 구성 요소 하나의 같은 메시에서 정상 DC 전도 후 J·E에 의한 정상 열전도: 단방향 연성, 재료마다 상수 σ 하나, 고정 전위·온도, 내향 열유속·대류 | — | [3D Joule 가열](joule_steady3d.md) |
-| `thermoelectric.steady3d` | `3d` 구성 요소 하나에서 직류 전도와 열전도를 함께 풀이, 제베크·펠티에·톰슨 효과 포함: σ, k, S는 상수나 온도 표, 고정 전위, 단자 전류, 외부 저항 하나, 영역 사이의 접촉 저항; Studio에 없음 | — | [열전 소자](thermoelectric3d.md) |
-| `thermoelectric.transient3d` | 같은 문제의 시간 풀이(후진 오일러), 계단 전류(펄스 냉각); Studio에 없음 | — | [열전 소자](thermoelectric3d.md) |
+| `thermoelectric.steady3d` | `3d` 구성 요소 하나에서 직류 전도와 열전도를 함께 풀이, 제베크·펠티에·톰슨 효과 포함: σ, k, S는 상수나 온도 표, 고정 전위, 단자 전류, 외부 저항 하나, 영역 사이의 접촉 저항 | — | [열전 소자](thermoelectric3d.md) |
+| `thermoelectric.transient3d` | 같은 문제의 시간 풀이(후진 오일러), 계단 전류(펄스 냉각) | — | [열전 소자](thermoelectric3d.md) |
 | `em.induction_heating3d` | `3d` 구성 요소 하나의 정상 유도 가열: 다발 솔레노이드 코일이 3D 와전류(최저차 Nédélec)를 구동하고 그 시간 평균 손실이 같은 메시를 한 방향으로 가열; 재료마다 상수 σ·μr·k, 고정 온도, 내향 열유속·대류 | `induction_rod_in_solenoid` † | [3D 유도 가열](em_induction_heating3d.md) |
 | `em.magnetostatics3d` | `3d` 구성 요소 하나의 3D 정자기(최저차 Nédélec): 직류 전류의 다발 솔레노이드 코일과 자속 벽 단자 사이 고체 도체; 선형 μr, Frohlich 또는 표 B-H 곡선(포트 하나), 선형 영구 자석; B, H, 에너지, 쇄교 자속, 인덕턴스 행렬 | `magnetostatics_iron_rod_in_solenoid` † | [3D 정자기와 와전류](em_magnetic3d.md) |
 | `em.eddy_current3d` | 주파수 하나에서 `3d` 구성 요소 하나의 시간 조화 3D 와전류: 같은 코일과 도체를 실수 전류 진폭으로, 재료마다 상수 σ·μr; σE, B, 손실 밀도, 포트 임피던스 R − iωL | `eddy_current_coaxial_line` † | [3D 정자기와 와전류](em_magnetic3d.md) |
@@ -136,7 +136,7 @@ python -m simcase uncertainty spec.json -o uq             # 불확도와 민감�
 | `thermal.steady3d` | 버전 1 형상 블록의 `3d` 구성 요소 하나에서 정상 열전도: 고정 온도와 체적 열원, 나머지 외곽 면은 단열 | — | [3D 정상 열](thermal_steady3d.md) |
 | `thermal.transient3d` | `3d` 구성 요소 하나의 과도 열전도: P1 사면체, 후진 Euler, 명시 시간, 균일 초기 온도와 같은 상수 고정 온도, 내향 열유속, 대류, 선택적 켜짐·꺼짐 구간이 있는 체적 열원 | — | [3D 과도 열](thermal_transient3d.md) |
 
-Studio는 2D 광학 모델을 편집·실행하고, 직사각형이거나 재료 영역이 있는(Studio 영역 한도 안의) 정상·과도 열전도 문서의 전용 화면을 제공하고, 재료 영역이 있는 `joule.steady2d`·`joule.temperature2d` 문서를 Joule route에서 실행하며([Studio](electric_joule.md#studio-영역-문서), 작업 공간의 [Joule 가열 애플리케이션](workspace.md#이름-붙은-영역의-joule-가열)), 2D 경로는 공진기·기계해석 문서를 거절하고 형상·메시·재료 sweep이 없습니다. 작업 공간의 다중물리 모델은 정상 열전도를 광학 모드에 연결합니다. 3D 보기는 `thermal.steady3d`, `thermal.transient3d`, `joule.steady3d`, `mechanics.thermoelastic3d` 문서와 그 밖에 `mechanics.topology3d`, 좁은 관로가 있는 `acoustics.pressure3d`를 실행하고([Studio 3D](studio_3d.md)), 작업 공간의 CAD 문서는 자체 열·전기·Joule·구조 study와 매개변수 sweep을 갖습니다([Studio CAD](cad_support.md)). `em.cavity3d`는 손실 직육면체 재료를 받습니다.
+Studio는 2D 광학 모델을 편집·실행하고, 직사각형이거나 재료 영역이 있는(Studio 영역 한도 안의) 정상·과도 열전도 문서의 전용 화면을 제공하고, 재료 영역이 있는 `joule.steady2d`·`joule.temperature2d` 문서를 Joule route에서 실행하며([Studio](electric_joule.md#studio-영역-문서), 작업 공간의 [Joule 가열 애플리케이션](workspace.md#이름-붙은-영역의-joule-가열)), 2D 경로는 공진기·기계해석 문서를 거절하고 형상·메시·재료 sweep이 없습니다. 작업 공간의 다중물리 모델은 정상 열전도를 광학 모드에 연결합니다. 3D 보기는 `thermal.steady3d`, `thermal.transient3d`, `mechanics.rotating_modes3d`, `joule.steady3d`, `mechanics.thermoelastic3d` 문서와 그 밖에 `mechanics.topology3d`, 좁은 관로가 있는 `acoustics.pressure3d`, 열전 두 종류를 실행하고([Studio 3D](studio_3d.md)), 작업 공간의 CAD 문서는 자체 열·전기·Joule·구조 study와 매개변수 sweep을 갖습니다([Studio CAD](cad_support.md)). `em.cavity3d`는 손실 직육면체 재료를 받습니다.
 
 ## 문서
 
@@ -311,6 +311,8 @@ result = solve_point(model, point.si["physics"]["em1"])   # effective_index, vec
 ```
 
 `build_domain(doc)`은 meshine이 메시하는 종류(열, 전기 전도, 정상 줄 가열, 기계의 재료 영역과 모든 `em.modes2d` 형태)의 형식 0.3 문서를 읽고, `run`이 `meshine.generate`에 넘기는 것과 똑같은 `(Domain, namer, materials)`를 문서가 선언한 `length_unit`과 관계없이 마이크로미터 메시 기준틀로 반환합니다. galerkin이 구조 격자로 메시하는 사각형·공진기 상자 문서는 이름을 밝혀 거부하고(`E-CONTRACT`), 다른 형식의 문서도 거부합니다(`E-FORMAT`). `MeshedModel.solver_mesh`는 마이크로미터 커널 메시(내부)입니다. `run`과 `solve_point`는 모드 커널에 같은 double을 넘깁니다(`soi_strip`에서 테스트로 확인). 추적 sweep은 `search_mode_count`개 후보를 탐색하고 `solve_point`는 `mode_count`개를 요청합니다. `simcase.physics_em_modes2d.solve`와 `simcase.mode_postprocessing`은 커널 기준틀(마이크로미터, exp(+iωt))의 내부 구현이며 공개 API가 아닙니다.
+
+`preview_mesh2d(doc)`는 풀기 전에 2D 문서를 풀 메시를 미터 단위로 `(mesh, {영역: 재료})`로 돌려줍니다. 버전 1 `2d`나 `axisymmetric` 구성 요소의 유동, 주기 셀(homogenization), 위상 최적화, 정전 구동, 정전기, 정자기, 와전류 종류를 받고(`simcase.preview.TYPES`), 다른 종류는 이름을 밝혀 거부합니다(`E-CONTRACT`). 주기 셀 문서는 셀의 4분의 1만 그렸어도 셀 전체를 돌려줍니다. 유동 문서는 이 메시의 모서리를 나눈 뒤 풉니다. Studio의 2D 물리 화면은 이것으로 실행의 크기를 확인합니다.
 
 영역이 있는 열전도 문서, 영역 전기 전도·정상 줄 가열 문서, 영역 기계 문서에서는 `run`이 선택적인 메시 상한(`max_input_vertices`, `max_nodes`, `max_triangles`)도 받고, `check_mesh_limits`는 메시하지 않고 문서가 메시 생성기에 넘기는 루프 꼭짓점 수를 셉니다. 둘 다 `MeshLimitError`를 발생시킵니다. `region_complexity`는 `Document.from_dict` 전에 원시 JSON에서 도형, 원, 다각형 점, 경계 교차를 셉니다. [호출자를 위한 메시 상한](thermal_regions2d.md#호출자를-위한-메시-상한)을 참고하세요.
 

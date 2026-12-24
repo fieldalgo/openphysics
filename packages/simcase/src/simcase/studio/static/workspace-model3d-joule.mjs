@@ -11,6 +11,8 @@
 //   - The tree marks a reader refusal at its path (the check's run part) and a mesh-time refusal (shared
 //     nodes, a group without a fixed potential) after the failed run.
 
+import {writtenNumber} from './workspace-number.mjs';
+import {unitsOf} from './workspace-units.mjs';
 export const JOULE='joule.steady3d';
 export const STEADY='thermal.steady3d';
 export const JOULE_RECORD='joule-steady3d-run-v1';
@@ -53,15 +55,16 @@ const QNUM=/^\s*([+-]?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?)\s*(\S.*)?$/;
 function quantity(raw,units,what){
  const m=QNUM.exec(String(raw??''));if(!m)fail(`Enter ${what} as a number or a quantity such as 1 ${units[0]}.`);
  const v=Number(m[1]);if(!Number.isFinite(v))fail(`${m[1]} is not a finite number.`);
- if(m[2]!==undefined&&!units.includes(m[2].trim()))fail(`${m[2].trim()} is not a unit of ${what} (${units[0]}).`);
- return {value:v,text:m[1]};
+ const unit=m[2]===undefined?units[0]:m[2].trim();
+ if(!units.includes(unit))fail(`${unit} is not a unit of ${what} (${units.join(', ')}).`);
+ return {value:v,text:`${writtenNumber(m[1])} ${unit}`};
 }
 /** Set (or add) a fixed potential on a boundary name: "1" or "1 V". 0 V makes it a Ground. */
 export function setPotential(doc,name,raw){
  if(!isJoule(doc))fail('Add Electric currents first.');
  if(!String(name??'').trim())fail('Enter the boundary name of the fixed potential.');
- const q=quantity(raw,['V'],'the fixed potential');
- const out=copy(doc);out.physics.heat.prescribed_electric_potential[String(name).trim()]=`${q.text} V`;
+ const q=quantity(raw,Object.keys(unitsOf(['prescribed_electric_potential'],['V','mV','kV','uV'])),'the fixed potential');
+ const out=copy(doc);out.physics.heat.prescribed_electric_potential[String(name).trim()]=q.text;
  return out;
 }
 export const addGround=(doc,name)=>setPotential(doc,name,'0');
@@ -72,9 +75,9 @@ export function removePotential(doc,name){
 }
 /** Set a material's electrical conductivity: "1e6" or "1e6 S/m" (constant). */
 export function setElectricalConductivity(doc,material,raw){
- const q=quantity(raw,['S/m'],'electrical conductivity'),out=copy(doc);
+ const q=quantity(raw,Object.keys(unitsOf(['electrical_conductivity'],['S/m','MS/m'])),'electrical conductivity'),out=copy(doc);
  if(!isObject(out.materials?.[material]))fail(`No material ${material}.`);
- out.materials[material].electrical_conductivity=`${q.text} S/m`;
+ out.materials[material].electrical_conductivity=q.text;
  return out;
 }
 

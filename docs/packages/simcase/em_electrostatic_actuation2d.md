@@ -116,7 +116,8 @@ The summary gains `vibration` (`unbiased_natural_frequencies` at zero voltage an
 - **`mode_count`** (optional): 1 to 20 natural frequencies; the solid then needs `mass_density`.
 
 Refused by name: mechanical loads, free charge, `plane` (always plane strain), an axisymmetric component, a moved support,
-a study other than single, plots. Studio does not open these documents.
+a study other than single, plots. Studio opens these documents on its
+[2D physics page](workspace.md#2d-physics-electrostatic-actuation).
 
 ## Results
 
@@ -169,4 +170,4 @@ mesh, and the critical ones are as short as its elements, where the electric fie
 reason: without a mesh the limit is 0.8715 for every width from 0.5 g to 8 g. The engine now judges those short waves point by
 point, see [the ripple limit](../galerkin/electrostatic_actuation.md#the-ripple-limit).
 
-Not verified: Studio, VTU export, installed wheels, macOS and Windows.
+Not verified: VTU export, installed wheels, macOS and Windows.

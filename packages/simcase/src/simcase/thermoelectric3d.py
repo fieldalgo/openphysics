@@ -574,11 +574,15 @@ def refusal(doc, mesh, exc) -> DocumentError:
         low, high, lo, hi = (float(re.sub(r"^np\.float64\(|\)$", "", v)) for v in (low, high, lo, hi))
         material = t3._region_materials(doc, mesh).get(region, region)
         reached = high if high > hi else low
+        # what the solution reaches is no mix-up of units, and the start and the fixed temperatures were checked; an
+        # ambient temperature may lie outside a table, so a mix-up can still be in one
+        hint = next((f" physics.{name}.convection.{k}.ambient_temperature:{said}" for k, c in (p.get("convection") or {}).items()
+                     if (said := celsius_hint(float(c["ambient_temperature"]), lo, hi))), "")
         told = told_apart(lo, hi, reached, spec=(".6g", ".6g", ".4g"))
         return DocumentError(
             f"{when}the solution leaves the {told[0]} to {told[1]} K of material {material}'s {prop} (a Newton step reached "
             f"{told[2]} K in region {region}); the property is not extrapolated. Give values that cover the "
-            f"temperatures, or lower the current or voltage.{celsius_hint(reached, lo, hi)}",
+            f"temperatures, or lower the current or voltage.{hint}",
             path=f"materials.{material}.{prop}", code="E-OUTSIDE-VALID")
     limit = int(p["iteration"]["iteration_limit"])
     if len(exc.history) >= limit:

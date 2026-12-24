@@ -45,6 +45,7 @@ export const KOREAN=Object.freeze({
  "W-GAUGE-ATMOSPHERIC":"게이지 압력이 대기압에 가까움.",
  "W-GEOMETRY-SCALE":"형상 축척이 이상해 보임.",
  "W-INFLOW-NO-INLET":"화학종의 유입 값이 없는 경계로 속도가 들어옴.",
+ "W-ITERATION-LIMIT":"최적화가 수렴하기 전에 반복 한도에서 멈춤. 결과는 최적해가 아님.",
  "W-JOINT-OPENS":"붙여서 푼 두 부품의 이음에 인장인 곳이 있음. 실제로는 그곳이 벌어지는데 이 풀이에는 접촉이 없음.",
  "W-LAMINAR-LIMIT":"관이나 채널의 레이놀즈 수가 층류 범위를 넘어, 층류 답이 실제 압력 손실이 아닐 수 있음.",
  "W-LAMINATE-ENGINE":"적층 파손 엔진이 이 실행에 대해 경고함. 내용은 메시지에 있음.",

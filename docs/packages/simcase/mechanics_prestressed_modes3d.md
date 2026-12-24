@@ -9,7 +9,8 @@ component that carries the stress of static loads: a bolt under tension, a plate
 between rigid walls. Tension raises bending frequencies, compression lowers them, and the lowest one reaches zero
 at the buckling load. [`galerkin.prestressed_modes3d.solve_prestressed_modes_3d`](../galerkin/prestressed_modes3d.md)
 holds the method and its limits. Geometry, mesh routes, boundary names, loads and the thermal prestress are those of
-[`mechanics.buckling3d`](mechanics_buckling3d.md). Studio does not open this type.
+[`mechanics.buckling3d`](mechanics_buckling3d.md). [Studio](studio_3d.md#natural-frequencies-under-load)
+runs this type on its 3D page.
 The response of the same body to harmonic loads is
 [`mechanics.prestressed_harmonic3d`](mechanics_prestressed_harmonic3d.md).
 
@@ -129,9 +130,12 @@ supports, the loads as given (SI), `element_order`, `modes` (index, frequency, r
 `close_pairs` (consecutive modes within 1e-4, whose shapes are any basis of their space), `unstable_static_modes` and `unloaded_frequencies`, the
 note above.
 
-The static stress is not saved: solve the same loads and static supports with
-[`mechanics.elasticity3d`](mechanics_elasticity3d.md) or
-[`mechanics.thermoelastic3d`](mechanics_thermoelastic3d.md) to see it.
+The static solution that gives the stress is saved too: `static_displacement` (nodes, 3) and `static_stress`
+(tetrahedra, 3, 3), the volume mean of each element at `element_order: 2`. `static_state` in the summary gives the
+largest displacement and von Mises stress and where they are. They are those of a
+[`mechanics.elasticity3d`](mechanics_elasticity3d.md) or [`mechanics.thermoelastic3d`](mechanics_thermoelastic3d.md)
+document with the same loads and the static supports (within 1e-12 where these types take the document). The mode shapes
+have no size, so they have no stress.
 
 A run and the direct engine call on the same mesh give identical arrays.
 `simcase.solve_prestressed_modes3d(doc, mesh)` solves on an existing mesh or its read-back, and
@@ -177,4 +181,4 @@ orders. The count of unstable modes equals that of a dense eigensolve ([engine p
 - Supports hold every node of a face. A bar on [two pinned ends](#a-bar-on-two-pinned-ends) can only be solved for its
   symmetric modes.
 - The size bound is 100,000 displacement unknowns, or 76,000 at `element_order: 2`.
-- Constant isotropic materials, bonded at every interface. Headless only. Verified on Linux.
+- Constant isotropic materials, bonded at every interface. Verified on Linux.

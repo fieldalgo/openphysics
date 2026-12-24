@@ -10,7 +10,7 @@ A_phi on (r, z), over the full revolution). It calls
 [`galerkin.transient_eddy_current`](../galerkin/transient_eddy_current.md) (`solve_transient_eddy_current`,
 `solve_transient_axisymmetric_eddy_current`) on P1 triangles over the study's uniform times, with BDF2 (the
 default) or backward Euler. The mesh is the region mesh of the heat documents. Studio's
-[Transient magnetics](workspace.md#transient-magnetics-2d) page opens, edits values of and runs it.
+[2D magnetics](workspace.md#2d-magnetics) page opens, edits values of and runs it.
 
 ```python
 from simcase import Document, run
@@ -252,5 +252,5 @@ document lists its times (the examples write them out).
 - Switches turn over at given instants only, not on a voltage or current. A circuit reads no netlist. Studio does not run
   a document with a circuit.
 - Linear materials only (no B-H curve), P1 triangles, from rest; the time step is uniform.
-- Studio runs a document with a `core_loss` block but does not show the core loss.
+- Studio shows a `core_loss` block and its results; the loss law and the period are edited in the document.
 - Studio edits values, not shapes; it keeps field maps at its kept instants (every instant in the series).
