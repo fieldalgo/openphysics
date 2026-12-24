@@ -195,7 +195,7 @@ test('K5: version 2 digests; a Studio before this change refuses each new sessio
  try{
   const file=path.join(dir,'session-before.mjs');fs.writeFileSync(file,before);
   const Old=await import(pathToFileURL(file).href);
-  assert.equal(Old.MODEL3D_KINDS.length,S.MODEL3D_KINDS.length-17);   // the four kinds of M2, since R12 topology and since C1 conjugate heat, the two flow kinds, moving conductors and X1 explicit dynamics, and a spinning component
+  assert.equal(Old.MODEL3D_KINDS.length,S.MODEL3D_KINDS.length-18);   // the four kinds of M2, since R12 topology and since C1 conjugate heat, the two flow kinds, moving conductors and X1 explicit dynamics, and a spinning component
   for(const [k,name] of Object.entries(RECORDS)){
    const r=read(FIXTURES,name),t=S.writeModel3dSession(r.document,null,[r]),back=S.readModel3dSession(JSON.parse(t));
    const again=S.writeModel3dSession(back.document,back.view,back.runs);

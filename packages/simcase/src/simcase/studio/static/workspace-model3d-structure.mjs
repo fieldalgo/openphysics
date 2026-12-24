@@ -15,7 +15,6 @@
 import {writtenNumber,componentsOf} from './workspace-number.mjs';
 import {keepElementOrder,recordKind} from './workspace-model3d-cells.mjs';
 import {orthotropicWords} from './workspace-model3d-moisture.mjs';
-import {writtenNumber} from './workspace-number.mjs';
 import {axesNote} from './workspace-model3d-directions.mjs';
 import {stressSurface,stressCut,deformation,lengthText,supportLabels,rollerAxis,
  QUANTITIES as STRESS_QUANTITIES} from './workspace-model3d-stress.mjs';
