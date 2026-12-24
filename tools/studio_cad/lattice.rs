@@ -1646,6 +1646,9 @@ pub struct Plane {
     o: Vec3,
     e1: Vec3,
     e2: Vec3,
+    /// Test branch (not for landing): a step shared with the face across a thin wall, the lattice then on one grid
+    /// about `o` in the frame (e1, e2) that both faces share, not fitted to the face's own outline.
+    grid: Option<f64>,
 }
 
 impl Plane {
@@ -1653,7 +1656,17 @@ impl Plane {
         let n = unit(normal)?;
         let seed = if n.x.abs() < 0.9 { Vec3::new(1., 0., 0.) } else { Vec3::new(0., 1., 0.) };
         let e1 = unit(seed - n * dot(seed, n))?;
-        Some(Plane { o: point, e1, e2: cross(n, e1) })
+        Some(Plane { o: point, e1, e2: cross(n, e1), grid: None })
+    }
+
+    /// Test branch: the plane through `point` laid on the grid of step `step` in the frame of the plane through
+    /// `origin` with normal `normal` (the face across a thin wall), so that both faces' lattices face each other.
+    pub fn shared(point: Vec3, origin: Vec3, normal: Vec3, step: f64) -> Option<Plane> {
+        let n = unit(normal)?;
+        let seed = if n.x.abs() < 0.9 { Vec3::new(1., 0., 0.) } else { Vec3::new(0., 1., 0.) };
+        let e1 = unit(seed - n * dot(seed, n))?;
+        let o = origin - n * dot(origin - point, n);
+        Some(Plane { o, e1, e2: cross(n, e1), grid: Some(step) })
     }
 }
 
@@ -1718,7 +1731,7 @@ pub fn fill_plane(
         .collect();
     lengths.sort_by(f64::total_cmp);
     let spacing = lengths.get(lengths.len() / 2).copied().unwrap_or(h);
-    let step = (2. * spacing).clamp(h / 2., h);
+    let step = plane.grid.unwrap_or((2. * spacing).clamp(h / 2., h));
     let mut cdt: ConstrainedDelaunayTriangulation<Point2<f64>> = ConstrainedDelaunayTriangulation::new();
     let mut vertex_of: Vec<u32> = Vec::new();
     let put = |cdt: &mut ConstrainedDelaunayTriangulation<Point2<f64>>, vertex_of: &mut Vec<u32>, x: f64, y: f64, v: u32| {
@@ -1746,13 +1759,18 @@ pub fn fill_plane(
         .iter()
         .flat_map(|p| (0..p.len()).map(move |i| (p[i], p[(i + 1) % p.len()])))
         .collect();
-    let rows = (((y1 - y0) / (step * 3f64.sqrt() / 2.)).ceil() as usize).max(1);
-    for j in 1..rows {
-        let y = y0 + (y1 - y0) * j as f64 / rows as f64;
-        let shift = if j % 2 == 1 { step / 2. } else { 0. };
-        let mut k: i64 = 0;
+    // test branch: on the shared grid, rows at whole multiples of the row spacing about o, each row's points at whole
+    // steps, every second row half a step on
+    let dy = step * 3f64.sqrt() / 2.;
+    let rows = (((y1 - y0) / dy).ceil() as usize).max(1);
+    let (first, last) = if plane.grid.is_some() { ((y0 / dy).ceil() as i64, (y1 / dy).floor() as i64) } else { (1, rows as i64 - 1) };
+    for j in first..=last {
+        let y = if plane.grid.is_some() { j as f64 * dy } else { y0 + (y1 - y0) * j as f64 / rows as f64 };
+        let shift = if j.rem_euclid(2) == 1 { step / 2. } else { 0. };
+        let mut k: i64 = if plane.grid.is_some() { ((x0 - shift) / step).floor() as i64 } else { 0 };
+        let start = if plane.grid.is_some() { 0. } else { x0 };
         loop {
-            let x = x0 + shift + k as f64 * step;
+            let x = start + shift + k as f64 * step;
             k += 1;
             if x > x1 {
                 break;

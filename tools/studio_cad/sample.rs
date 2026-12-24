@@ -2776,6 +2776,7 @@ fn build_with(
         // without such a partner is sampled as before.
         // test branch: each thin wall face's thickness (its least gap to a facing partner)
         let mut thin_gap: HashMap<usize, f64> = HashMap::new();
+        let mut thin_partner: HashMap<usize, usize> = HashMap::new();
         let thin: std::collections::HashSet<usize> = {
             use kernel::{FaceSurface as S, FaceSurfaceKind as K};
             let mut faces: Vec<(usize, Vec3, Vec3, Vec<Vec3>, f64)> = Vec::new();
@@ -2823,8 +2824,11 @@ fn build_with(
                     if over > gap {
                         out.insert(*fa);
                         out.insert(*fb);
-                        for f in [*fa, *fb] {
+                        for (f, other) in [(*fa, *fb), (*fb, *fa)] {
                             let g = thin_gap.entry(f).or_insert(f64::INFINITY);
+                            if gap < *g {
+                                thin_partner.insert(f, other);
+                            }
                             *g = g.min(gap);
                         }
                     }
@@ -2850,6 +2854,24 @@ fn build_with(
             let Some(rings) = rings(&s, topo, &lines, f) else { continue };
             let normal = normal.vec();
             let Some(plane) = lattice::Plane::new(point, normal) else { continue };
+            // test branch: G (OPENPHYSICS_CAD_THIN_ALIGN), a thin wall's two faces laid on one grid, in the frame of the
+            // lower-numbered one and at one step: that of the size, or of OPENPHYSICS_CAD_THIN_TEST's variant
+            let plane = match (std::env::var_os("OPENPHYSICS_CAD_THIN_ALIGN").is_some(), thin_partner.get(&f)) {
+                (true, Some(&other)) if thin.contains(&f) => {
+                    let frame = f.min(other);
+                    let g = thin_gap.get(&f).copied().unwrap_or(s.sizing.h);
+                    let step = match thin_test() {
+                        Some(('A', k)) | Some(('W', k)) => s.sizing.h.min(k * g),
+                        Some(('F', n)) => s.sizing.h.min((4. * g).max(s.sizing.h / n)),
+                        _ => s.sizing.h,
+                    };
+                    match kernel::face_surface_kind(&cut, frame) {
+                        K::Analytic(S::Plane { normal: fnormal, point: fpoint }) => lattice::Plane::shared(point, fpoint, fnormal.vec(), step).unwrap_or(plane),
+                        _ => plane,
+                    }
+                }
+                _ => plane,
+            };
             // The sense from the face's outward normal at its interior point, as for a curved face.
             let Some(inner) = points[f] else { continue };
             let Some(outward) = normals[f].or_else(|| cut.face_normal_at(f, inner).ok().flatten()) else { continue };
