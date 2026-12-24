@@ -21,7 +21,7 @@ python -m pip install -e packages/galerkin -e packages/meshine -e packages/physm
 
 | 부분 | 뜻 |
 |---|---|
-| `geometry`, `supports` | [첫 3D 응력 문서](mechanics_elasticity3d_tutorial.md)의 팔. `left` 면을 붙잡습니다 |
+| `geometry`, `supports` | [첫 3D 응력 문서](mechanics_elasticity3d_tutorial.md)의 팔. `left` 면을 붙잡습니다. 단위 없이 적은 형상의 수는 `length_unit`, 곧 mm 단위입니다 |
 | `materials` | 영률 200 GPa, 푸아송 비 0.3, `mass_density` 7850 kg/m³ |
 | `mode_count` | 가장 낮은 진동수 여섯 개 |
 | `element_order` | 2: 10절점 요소라서 거친 메시에서도 바르게 휩니다 |

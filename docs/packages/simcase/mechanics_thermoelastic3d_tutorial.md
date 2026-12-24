@@ -22,6 +22,7 @@ Open [`thermoelastic_bimetal3d.json`](../../../examples/simcase/thermoelastic_bi
 
 | Part | Meaning |
 |---|---|
+| `length_unit` | mm: the plain numbers of the geometry, such as `thickness` and `xmax`, are in it |
 | `layers` | 1 mm steel, then 1 mm brass on top of it |
 | `materials` | Young's modulus 200 and 100 GPa, Poisson ratio 0.3 and 0.34, `linear_expansion_coefficient` 12 and 19 ppm/K, and the thermal conductivity |
 | `stress_free_temperature` | 293 K: the temperature at which nothing pulls or pushes |
@@ -57,7 +58,7 @@ python examples/simcase/bimetal_strip.py --output bimetal_strip.png
 ![Deflection along the strip, and the stress through steel and brass, run and by hand](../../gallery/bimetal_strip.png)
 
 **Left:** the run bends 211.1 µm at the tip, 3.7 % more than the 203.6 µm by hand. A finer mesh does not remove this, because it is real: the
-held end cannot get wider, and that tilts the strip a little. The longer the strip, the less it matters: 2.5 % at 60 mm and 2.1 % at 80 mm.
+held end cannot get wider, and that tilts the strip a little. The longer the strip, the less it matters: 2.5 % at 60 mm and 1.9 % at 80 mm.
 
 **Right:** nothing pulls on the strip, and still there is stress in it. The steel is stretched where it meets the brass and the brass is
 pressed there. The narrow-strip formula lets each metal change its width freely. In this strip the two also hold each other sideways, and the
