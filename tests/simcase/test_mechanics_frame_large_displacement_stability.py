@@ -67,7 +67,7 @@ def test_without_the_critical_point_search_the_end_state_is_not_determined_and_r
 
 def test_an_end_count_that_was_not_determined_says_so_never_stable(monkeypatch):
     from galerkin import _frame3d_nonlinear as nl
-    monkeypatch.setattr(nl, "inertia", lambda k, dense_limit=None: -1)
+    monkeypatch.setattr(nl, "inertia", lambda k, dense_limit=None, sign=None: -1)
     r = _arch("-0.02 m")
     (w,) = [x for x in r.doc.diagnostics if x.code == "W-PATH-END-UNSTABLE"]
     assert w.message.startswith("the final state's stability was not determined")
