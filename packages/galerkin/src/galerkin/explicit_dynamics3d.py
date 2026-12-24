@@ -864,34 +864,38 @@ class _Body:
 
     def internal(self, u):
         """(N, 3) internal force, strain energy (J); raises _Inverted with the first inverted element."""
-        f = np.matmul(np.swapaxes(u[self.tets], 1, 2), self.gradients)
+        # in chunks whose arrays stay in the cache; the sums over all elements are taken at the end
+        forces, density, kinematics = np.empty((len(self.tets), 4, 3)), np.empty(len(self.tets)), []
+        for part in self._parts():
+            local, density[part], *rest = self._element_forces(u, part)
+            forces[part] = np.swapaxes(local, 1, 2)
+            kinematics.append(rest)
+        if self.keep_kinematics:
+            # F, cof F and J of this evaluation, for the bulk viscosity
+            self.kinematics = tuple(np.concatenate(values) for values in zip(*kinematics))
+        return self.scatter @ forces.reshape(-1, 3), float(self.volumes @ density)
+
+    def _element_forces(self, u, part):
+        """V P g_a (T, 3, 4) and the energy density of the elements ``part``, with cof F and J (cof F None where not needed)."""
+        f = np.matmul(np.swapaxes(u[self.tets[part]], 1, 2), self.gradients[part])
         f[:, 0, 0] += 1.0
         f[:, 1, 1] += 1.0
         f[:, 2, 2] += 1.0
+        mu, lam = self.shear[part], self.lame[part]
+        cof, j = _cofactor(f) if self.neo_hookean else (None, np.linalg.det(f))
+        bad = np.flatnonzero(~(j > 0))
+        if bad.size:
+            raise _Inverted(int(part.start + bad[0]))
         if self.neo_hookean:
-            cof, j = _cofactor(f)
-            bad = np.flatnonzero(~(j > 0))
-            if bad.size:
-                raise _Inverted(int(bad[0]))
             # W = mu/2 (F:F - 3) - mu ln J + lambda/2 ln^2 J and P = mu (F - F^-T) + lambda ln J F^-T, F^-T = cof/J
             log_j = np.log(j)
-            mu, lam = self.shear, self.lame
             w = 0.5*mu*(np.einsum("tij,tij->t", f, f) - 3.0) - mu*log_j + 0.5*lam*log_j*log_j
             p = mu[:, None, None]*f + ((lam*log_j - mu)/j)[:, None, None]*cof
         else:
-            j = np.linalg.det(f)
-            bad = np.flatnonzero(~(j > 0))
-            if bad.size:
-                raise _Inverted(int(bad[0]))
-            w, p = self.stress(f, self.shear, self.lame)
+            w, p = self.stress(f, mu, lam)
             if self.keep_kinematics:
                 cof = _cofactor(f)[0]
-        if self.keep_kinematics:
-            # F, cof F and J of this evaluation, for the bulk viscosity
-            self.kinematics = (cof, j)
-        energy = float(self.volumes @ w)
-        local = np.matmul(p*self.volumes[:, None, None], self.gradients_t)      # (T, 3, 4): V P g_a
-        return self.scatter @ np.swapaxes(local, 1, 2).reshape(-1, 3), energy
+        return np.matmul(p*self.volumes[part, None, None], self.gradients_t[part]), w, cof, j
 
     def element_bounds(self, u, part=slice(None)):
         """omega_e^2 = lambda_max(K_e(u), M_e) of the elements ``part`` by the 9 x 9 route of the estimate."""
