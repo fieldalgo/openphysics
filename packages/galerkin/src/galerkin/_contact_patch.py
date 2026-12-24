@@ -147,7 +147,7 @@ class PatchCheck:
                     warnings.warn(f"{at}: the contact patch has about {highest:.2g} elements {edge}. That is enough "
                                   "for the stiffness of the contact itself (not for bending elsewhere in the bodies) but not for the "
                                   f"largest pressure, which can be {range_} (at a Poisson's ratio of 0.45 and more it can be "
-                                  f"twice too high, and the force about 10 %); {PRESSURE_ELEMENTS:g} are enough. Do not use the largest "
+                                  f"twice too high, and the force up to about 16 %); {PRESSURE_ELEMENTS:g} are enough. Do not use the largest "
                                   f"pressure, or {_REFINE}", ContactPressureWarning, stacklevel=stacklevel)
                 elif below(layers, PRESSURE_LAYERS):
                     warnings.warn(f"{at}: the surface is fine enough, but the bodies have only about {layers:.2g} elements below it to the "
