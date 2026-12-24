@@ -6,11 +6,13 @@ explicit_dynamics3d.md) and their references.
 ``python tests/galerkin/explicit_plasticity_cases.py all OUT.json [p1b p2 p3 p4 ...]`` runs the judged cases and
 writes their numbers.
 """
+import contextlib
 import json
 import sys
 import time as _time
 
 import numpy as np
+import scipy.sparse as sp
 
 from galerkin import _explicit_plasticity as xp
 from galerkin import explicit_dynamics3d as ed
@@ -459,23 +461,36 @@ def taylor_bar(radial_cells, case=TAYLOR, outputs=9, hook=None):
 
 # -- P7: the stable step at a plastic state ------------------------------------------------------------------------
 
-def _shadow(mesh, E, nu, rho, law, stop_time):
-    """A body that replays the run's commits through the test hook, so that its plastic state is the run's; it
-    keeps the displacement at the first step at or after stop_time."""
-    body = ed._PlasticBody(mesh, E, nu, rho, law)
-    seen = {"t": -np.inf, "u": None}
+@contextlib.contextmanager
+def _run_body():
+    """The list of the bodies that the runs inside the block integrate: after a run, its body holds the plastic state of
+    the last step."""
+    made, real = [], ed._PlasticBody
 
-    def hook(t, u, v):
-        if t <= seen["t"]:
-            raise RuntimeError("the run returned to a checked state; the shadow cannot follow it")
-        seen["t"] = t
-        if seen["u"] is None:
-            body.internal(u.reshape(-1, 3))
-            body.commit()
-            if t >= stop_time:
-                seen["u"] = u.reshape(-1, 3).copy()
+    def kept(*args, **options):
+        made.append(real(*args, **options))
+        return made[-1]
+    ed._PlasticBody = kept
+    try:
+        yield made
+    finally:
+        ed._PlasticBody = real
 
-    return body, seen, hook
+
+def _apart(body, nodes):
+    """``nodes`` in groups whose members can be displaced at once: no node's force depends on two of them. The force on a
+    node depends on the nodes up to four edges away (the nodal volumes couple the elements around an element's nodes)."""
+    n = body.n
+    rows, cols = np.repeat(body.tets, 4, axis=1).ravel(), np.tile(body.tets, (1, 4)).ravel()
+    edge = sp.csr_matrix((np.ones(rows.size), (rows, cols)), shape=(n, n))
+    two = edge @ edge                                       # a force depends on nodes within two edges
+    reach = two @ two                                       # two nodes seen by one force are within four
+    color = np.full(n, -1)
+    for node in nodes:
+        used = set(color[reach.indices[reach.indptr[node]:reach.indptr[node + 1]]].tolist())
+        color[node] = next(c for c in range(n) if c not in used)
+    groups = [np.flatnonzero(color == c) for c in range(color.max() + 1)]
+    return groups, [two[g].astype(bool) for g in groups]
 
 
 def step_check(body, u, held, contact_nodes=(), contact_axis=2, kappa=1.0, omega0_sq=None):
@@ -487,14 +502,20 @@ def step_check(body, u, held, contact_nodes=(), contact_axis=2, kappa=1.0, omega
     free[list(held)] = False
     base = u.ravel()
     scale = max(1e-12, 1e-7*float(np.max(np.abs(base))))
-    columns = []
-    for k in np.flatnonzero(free):
-        du = np.zeros(base.size)
-        du[k] = scale
-        plus = body.internal((base + du).reshape(-1, 3), keep=False)[0].ravel()
-        minus = body.internal((base - du).reshape(-1, 3), keep=False)[0].ravel()
-        columns.append((plus - minus)[free]/(2*scale))
-    K = np.array(columns).T
+    # central differences of the internal force, the unknowns of far-apart nodes in one evaluation
+    K = np.zeros((base.size, base.size))
+    groups, seen = _apart(body, np.flatnonzero(free.reshape(-1, 3).any(axis=1)))
+    for group, near in zip(groups, seen):
+        for axis in range(3):
+            du = np.zeros((n, 3))
+            du[group, axis] = scale
+            plus = body.internal(u + du, keep=False)[0]
+            minus = body.internal(u - du, keep=False)[0]
+            change = (plus - minus)/(2*scale)
+            for row, node in enumerate(group):
+                hit = near.indices[near.indptr[row]:near.indptr[row + 1]]
+                K[(3*hit[:, None] + np.arange(3)).ravel(), 3*node + axis] = change[hit].ravel()
+    K = K[np.ix_(free, free)]
     K = 0.5*(K + K.T)
     diag = np.zeros(3*n)
     for node in contact_nodes:
@@ -503,6 +524,7 @@ def step_check(body, u, held, contact_nodes=(), contact_axis=2, kappa=1.0, omega
     m = np.repeat(body.mass, 3)[free]
     a = K/np.sqrt(np.outer(m, m))
     lam = float(np.linalg.eigvalsh(a)[-1])
+    a = sp.csr_matrix(a)
     dt_true = 2/np.sqrt(lam)
     estimate = body.stable_step(u, kappa*omega0_sq if len(contact_nodes) else 0.0)
     growth = {}
@@ -531,9 +553,10 @@ def step_check_taylor(radial_cells=4, at=40e-6):
     mesh.nodes[:, 2] += 1e-9
     H = p["E"]*p["ET"]/(p["E"] - p["ET"])
     law = ed.J2Plasticity(yield_stress=p["sy"], hardening=xp.LinearHardening(isotropic_hardening_modulus=H))
-    body, seen, hook = _shadow(mesh, p["E"], p["nu"], p["rho"], law, at)
-    taylor_bar(radial_cells, dict(p, end=at), outputs=2, hook=hook)
-    u = seen["u"]
+    last = {}
+    with _run_body() as bodies:
+        taylor_bar(radial_cells, dict(p, end=at), outputs=2, hook=lambda t, u, v: last.update(t=t, u=u))
+    body, u = bodies[0], last["u"].reshape(-1, 3).copy()
     held = [3*int(k) for k in np.flatnonzero(np.isclose(mesh.nodes[:, 0], 0.0))]
     held += [3*int(k) + 1 for k in np.flatnonzero(np.isclose(mesh.nodes[:, 1], 0.0))]
     face = np.unique(mesh.tagged_faces["z0"].ravel())
@@ -550,13 +573,14 @@ def step_check_cylinder(nr=8):
     c = np.sqrt(p["E"]*(1 - p["nu"])/((1 + p["nu"])*(1 - 2*p["nu"]))/p["rho"])
     T = 640.0*(p["b"] - p["a"])/c
     law = ed.J2Plasticity(yield_stress=p["sy"])
-    body, seen, hook = _shadow(mesh, p["E"], p["nu"], p["rho"], law, T*(1 - 1e-9))
     pd, inner = _cylinder_supports(mesh, r, th, lambda t: 0.01*min(t/T, 1.0))
-    ed._solve(mesh, youngs_modulus=p["E"], poisson_ratio=p["nu"], mass_density=p["rho"], time=np.linspace(0.0, T, 11),
-              model=law, prescribed_displacement=pd,
-              mass_proportional_damping_coefficient=0.2*np.pi*c/(4*(p["b"] - p["a"])), _hook=hook)
+    with _run_body() as bodies:
+        r = ed._solve(mesh, youngs_modulus=p["E"], poisson_ratio=p["nu"], mass_density=p["rho"],
+                      time=np.linspace(0.0, T, 11), model=law, prescribed_displacement=pd,
+                      mass_proportional_damping_coefficient=0.2*np.pi*c/(4*(p["b"] - p["a"])))
+    body = bodies[0]
     held = [3*node + comp for node, comp in pd]
-    out = step_check(body, seen["u"], held)
+    out = step_check(body, r.displacement[-1], held)
     out.update(case="cylinder", plastic_fraction=float(np.mean(body.ep > 0)))
     return out
 
