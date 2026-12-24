@@ -200,10 +200,6 @@ beside an absorbing wall among them, the diffusive flux beside the corner is D �
 (2 D Δc/π · ln 2 at a right angle): each is a value of the mesh. Their sum, the advective inflow and the concentrations
 away from the corner are not affected. Use the sum, or leave a gap between the two boundaries.
 
-**`W-CONCENTRATION-OVERSHOOT`.** A species that takes part in no reaction and has no prescribed diffusive flux cannot
-leave the range of its prescribed, bulk and initial concentrations. It gets this warning when the solution does, at any
-output time, by more than 5 % of the width of that range: the mesh is too coarse where the concentration changes fast.
-The solution is returned as it is. A species that reacts has no such range and is not checked.
 **`W-CONCENTRATION-LAYER`.** A fast reaction confines the change of a concentration to a layer of thickness sqrt(D/k), and a flow against a
 held value to one of D/u. A linear element as thick as the layer is straight where the concentration bends, so concentrations and the total
 rate are wrong although the solve converges and the balance closes: 2 A → B with D = 1e-8 m²/s and k = 0.1 m³/(mol s) below 1 mol/m³
