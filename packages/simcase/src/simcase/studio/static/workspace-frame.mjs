@@ -259,6 +259,14 @@ export function typedValue(form,segs,text){
  const field=fieldOf(form,segs),item=field?.kind==='structural'?itemFieldOf(form,segs):null;
  return valueOfText(field,text,{numbers:readsAsNumbers(form,item??field),points:isPoints(field,item)});
 }
+/** The value Apply writes at a path, or undefined when the document keeps its own: nothing was typed, and the value is
+ * not text where the field reads another kind (a count "4", a list written as one text), which Apply puts right. */
+export function appliedValue(form,doc,segs,text){
+ const now=getAt(doc,segs),next=typedValue(form,segs,text);
+ if(text!==textOfValue(now))return next;
+ const wrong=(a,b)=>Array.isArray(a)&&Array.isArray(b)?a.some((x,i)=>wrong(x,b[i])):typeof a==='string'&&typeof b!=='string';
+ return !wrong(now,next)?undefined:Array.isArray(now)&&!now.every(x=>x===null||typeof x!=='object'||Array.isArray(x))?undefined:next;
+}
 
 // -- the structure the page adds and removes (every other check is the reader's)
 const needName=(name,what)=>{if(typeof name!=='string'||!name.trim())fail(`Give the ${what} a name.`);return name.trim();};
