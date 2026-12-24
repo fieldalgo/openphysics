@@ -53,7 +53,8 @@ result.relative_energy_balance, result.continuation, result.warnings
   terms, SUPG stabilization (`stabilization="supg"`, the default, or `"none"`) and boundary conditions are
   `galerkin.conjugate_heat`'s with `element_order=2`; the flow terms are `galerkin.navier_stokes`'s.
 - **Newton.** One system in (u, p, T), solved by Newton's method with the full Jacobian: the convection, the
-  buoyancy's dependence on T and the heat advection's dependence on u. Only the SUPG parameter tau is evaluated at
+  buoyancy's dependence on T and the heat advection's dependence on u. Its factor is chosen as in
+  [2D Stokes](stokes.md#formulation): nested dissection with diagonal pivots for the larger systems, else COLAMD. Only the SUPG parameter tau is evaluated at
   the current iterate and not differentiated, so with `stabilization="none"` the Jacobian is exact (quadratic
   convergence, check B8a). Converged at a normalized residual of 1e-10: each group of rows (a fluid part's
   momentum rows, its continuity rows, the free temperature rows) has max|r| over the largest row scale, the

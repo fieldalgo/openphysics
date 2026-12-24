@@ -1,13 +1,19 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
-"""Acceptance of a direct solve of the Stokes saddle-point system [[A, B^T, 0], [B, 0, c], [0, c^T, 0]].
+"""Direct solves of the flow solvers' saddle-point systems: the elimination order and the acceptance of a solution of
+[[A, B^T, 0], [B, 0, c], [0, c^T, 0]].
 
-Package-private: galerkin._stokes_common and galerkin.stokes3d share it.
+Package-private: the 2D and 3D Taylor-Hood flow solvers share it.
 """
 import numpy as np
 
+from .core.dissection import OrderedFactor, nested_dissection
+
 _TOLERANCE = 1e-10
 _TINY = np.finfo(float).tiny
+#: In 2D the order takes about as long as two factors save at 9,000 unknowns, and one saves it at 12,000 (measured on
+#: regular and distorted meshes): a system is dissected from ALWAYS on, and from REPEATED on after a first solve.
+REPEATED, ALWAYS = 7_000, 12_000
 
 
 def unresolved(system, x, b, velocities, pressures):
@@ -47,3 +53,44 @@ def refusal(part):
             "radius) is too large or too small for the direct solve in these units. Divide the viscosity (every stress "
             "and viscosity of a non-Newtonian law), the density, the tractions and the body forces by one number that "
             "brings it near 1 Pa s/m: the velocity stays the same and the pressure is divided by that number")
+
+
+class Elimination:
+    """The factors of a flow's systems, which share a pattern, by nested dissection with diagonal pivots.
+
+    Within every part of the dissection the pressures are eliminated last, so a pressure's zero diagonal has been
+    filled by the velocities around it when its turn comes, and SuperLU needs no row exchanges, which would fill the
+    factor. The matrix need not be symmetric; its pattern is. Nothing bounds the pivots from below, so the caller checks
+    the solution, not the factor, and factors with partial pivoting when it is not good enough.
+
+    places: (N, 2 or 3) positions of the unknowns; nodes: (N,) equal integers for the unknowns of one node; pressure:
+    (N,) booleans. The order is made from the first matrix."""
+
+    def __init__(self, places, nodes, pressure):
+        self.places = np.column_stack([places, np.zeros((len(places), 3 - places.shape[1]))])
+        self.nodes, self.pressure, self.order, self.solves, self.failed = nodes, pressure, None, 0, False
+
+    def pays(self):
+        """Whether the next system of a 2D flow is worth dissecting; called once for each. Not after one has failed:
+        the caller sets ``failed`` when a solution was not good enough."""
+        self.solves += 1
+        return not self.failed and len(self.nodes) >= (ALWAYS if self.solves == 1 else REPEATED)
+
+    def factor(self, splu, matrix):
+        """The factor of the CSC ``matrix``; RuntimeError when it is singular. ``splu``: SciPy's, as the calling module
+        names it."""
+        if self.order is None:
+            self.order = nested_dissection(matrix, self.places, self.nodes, last=self.pressure)
+        lu = splu(matrix[self.order][:, self.order].tocsc(), permc_spec="NATURAL", diag_pivot_thresh=0.0,
+                  options={"SymmetricMode": True})
+        return OrderedFactor(lu, self.order)
+
+
+def balanced(matrix, x, b, sizes):
+    """Whether x solves ``matrix`` x = b to 1e-10 of the largest terms in each block of ``sizes`` consecutive rows."""
+    if not np.all(np.isfinite(x)):
+        return False
+    residual, terms = np.abs(matrix @ x - b), abs(matrix) @ np.abs(x) + np.abs(b)
+    ends = np.cumsum(sizes)
+    return all(np.max(residual[end - size:end]) <= _TOLERANCE * max(np.max(terms[end - size:end]), _TINY)
+               for size, end in zip(sizes, ends) if size)

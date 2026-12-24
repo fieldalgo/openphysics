@@ -13,8 +13,8 @@ from galerkin.stokes import solve_stokes
 WALLS = ("bottom", "right", "top", "left")
 
 
-def _whole(system, first_pressure, mean):
-    return splu(system, permc_spec="COLAMD")
+def _whole(system, first_pressure, mean, factor):
+    return factor(system)
 
 
 def _cavity(n=12, axisymmetric=False):
@@ -59,8 +59,8 @@ def test_one_application_solves_the_whole_system(monkeypatch):
     seen = []
 
     class Spy(common.EnclosedFactor):
-        def __init__(self, system, first_pressure, mean):
-            super().__init__(system, first_pressure, mean)
+        def __init__(self, system, first_pressure, mean, factor):
+            super().__init__(system, first_pressure, mean, factor)
             seen.append((system, self))
 
     monkeypatch.setattr(common, "EnclosedFactor", Spy)
