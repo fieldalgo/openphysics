@@ -544,8 +544,8 @@ the runs, a κ above the limit at every contrast, is refuted by the contrast-1 n
 When the mesh has at least about 5 cells through its thinnest direction and 110 in the section of its two
 shorter ones (a cube of 11 cells a side; the cells are counted along each axis, whatever their shape), the direct
 solve, every Newton step and both passes of the derivative factor the cotree block with diagonal pivots in a
-nested-dissection order made from the edge midpoints. A factor with a rounding-sized pivot, or with a backward
-error above 1e-10 on a check solve, is made again as before: in SuperLU's minimum-degree order without pivoting, or
+nested-dissection order made from the edge midpoints. A factor with a rounding-sized pivot, with a backward
+error above 1e-10 on a check solve, or of a system within 1e-12 of singular, is made again as before: in SuperLU's minimum-degree order without pivoting, or
 in SciPy's default ordering for the derivative. Those are also the factors of smaller, thinner and slender meshes,
 whose results are bit-for-bit those before 2026-12-24.
 
