@@ -35,23 +35,32 @@ that integrand. Linear tetrahedra lock in bending: use the quadratic mesh for
 slender members.
 
 Small pencils (at most 96 free components) are solved densely. Larger ones use
-ARPACK for the largest algebraic θ with an iteration cap of 300; past it, the
-largest |θ| are taken in growing sets (up to 256) and a positive θ is accepted
-once it exceeds the smallest |θ| of its set.
+ARPACK for the largest algebraic θ. If it has not converged after 20 iterations,
+one factorization of K + λ K_σ at the load where the largest principal prestress
+reaches Young's modulus tells whether a load factor lies below it: the matrix is
+positive definite up to the lowest one. If none does, the solid is refused.
+Otherwise the search goes on to 300 iterations, then to the largest |θ| in
+growing sets (up to 256; a positive θ is accepted once it exceeds the smallest
+|θ| of its set), then to inverse iteration from a shift just below the lowest
+factor.
 
 ## Refusals
 
 - No load, or loads that give σ₀ = 0: "the prestress is zero: there is no
   buckling load".
-- No positive θ found: "no positive load factor: the prestress does not
-  compress any mode (none among the N largest |1/load factor|, down to d)".
-  The refusal is about the searched range only: a positive factor λ > 1/d is
-  not excluded. Measured depths: a pinned steel column of L/b = 20 with
-  K_σ's sign flipped, N = 448, d = 9.9e-8 (λ > 1.0e7 not excluded); a
-  10 mm square column 0.2 m long with a fixed base in tension at 10 kPa,
-  N = 320, d = 4.6e-8; a 0.3 m × 6 m column with a fixed base in tension at 1 MPa,
-  N = 320, d = 1.1e-5 (λ > 9.3e4 not excluded). In that last case the fixed
-  base leaves compressive principal stresses near it (down to −0.18 MPa).
+- The lowest load factor lies above the load at which the largest principal
+  prestress reaches Young's modulus, or there is none: "no positive load factor:
+  the prestress does not compress any mode before its largest principal stress
+  reaches Young's modulus, at s times the loads". Linear elasticity ends long
+  before that load; the columns, plates and shear panels below buckle at 0.035
+  of it or less.
+  The discrete problem often has such factors. A bar held on one face and pulled
+  on the other keeps compression beside the held face, and its pencil has a
+  factor of 909,219 at a mean stress of 13 times Young's modulus. On finer meshes
+  it wanders between 1.19e6 and 1.25e6, still at 17 to 18 times. With ν = 0,
+  where the held face stops no contraction, there is none.
+  The refusal does not depend on the numbering of the nodes. Before 2026-12-23 it
+  did: two numberings of that bar in twelve were refused and ten gave 909,219.
 - Nonzero buckling supports, temperature options without a temperature, fewer
   positive factors than `mode_count`, and a relative residual above 1e-6.
 
@@ -92,5 +101,5 @@ run. Criteria marked "registered, not met" are measured and reported, not assert
   holds back: with ν = 0 the L/b = 20 column converges at order 3.57 and lies 0.051 % below Engesser.
 - Linear buckling only: no imperfections, no post-buckling path, no follower
   loads, and σ₀ from linear statics.
-- The refusal of a prestress without a positive factor covers the searched
-  range only (above).
+- Factors above the first one are returned as the discrete problem gives them, also where they
+  lie beyond the stress limit of the refusal.
