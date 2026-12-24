@@ -605,7 +605,8 @@
   "tests/galerkin/test_rans_unit_invariance.py::test_u2_powers_of_ten_regression_pins[T=0.001]": "22 solves of about 30 s in one file, 15 min together, near its limit each",
   "tests/galerkin/test_rans_unit_invariance.py::test_u2_powers_of_ten_regression_pins[T=1000]": "22 solves of about 30 s in one file, 15 min together, near its limit each",
   "tests/galerkin/test_rans_unit_invariance.py::test_u4_real_density[air]": "22 solves of about 30 s in one file, 15 min together, near its limit each",
-  "tests/galerkin/test_rans_unit_invariance.py::test_u4_real_density[water]": "22 solves of about 30 s in one file, 15 min together, near its limit each"
+  "tests/galerkin/test_rans_unit_invariance.py::test_u4_real_density[water]": "22 solves of about 30 s in one file, 15 min together, near its limit each",
+  "tests/galerkin/test_species_transport_time_probe.py::test_g4_the_10_hz_run_goes_on_with_one_warning": "the longest of the file's other tests, which take about 40 s without it"
  },
  "slow_only_in_the_fast_tier": [
   "tests/galerkin/test_buckling3d_columns.py::test_the_clamped_columns_low_order_comes_from_poissons_ratio",
@@ -1029,6 +1030,7 @@
   "tests/simcase/test_studio_flow3d.py": 83.0,
   "tests/simcase/test_studio_run_examples.py": 124.1,
   "tests/galerkin/test_fsi_transient_regression.py": 49.3,
+  "tests/galerkin/test_species_transport_time_probe.py": 40.0,
   "tests/galerkin/test_species_transport_transport.py": 32.3,
   "tests/galerkin/test_transient_eddy_current3d_current_step.py": 67.9,
   "tests/galerkin/test_transient_eddy_current3d_hx.py": 104.0,
