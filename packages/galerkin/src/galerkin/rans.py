@@ -963,14 +963,12 @@ def _march(problem, x, held, *, label, max_steps, stokes_start, growth=1.0, watc
 
     history = []
     cfl = _CFL_START
-    previous, accepted, saved = None, None, None
+    previous, saved = None, None
     for step in range(max_steps + 1):
         R, scale = assemble(x)
         res = normalized(R, scale)
         control = control_norm(R, scale)
-        # with watch_scalars also a residual that jumps in a few rows, as at a leading edge, which the norms over all rows do not show
-        jumped = previous is not None and (control > _REJECT * previous or watch_scalars and res > _REJECT * accepted)
-        if not (np.isfinite(res) and np.isfinite(control)) or jumped:
+        if not (np.isfinite(res) and np.isfinite(control)) or (previous is not None and control > _REJECT * previous):
             if saved is None:
                 raise RansConvergenceError(f"the {label} residual is not finite at step {step}", history + [res])
             history.append(res)
@@ -982,7 +980,7 @@ def _march(problem, x, held, *, label, max_steps, stokes_start, growth=1.0, watc
             history.append(res)
             if previous is not None:
                 cfl = min(_CFL_MAX, cfl * min(max(growth * previous / control, 0.1), _CFL_GROWTH))
-            previous, accepted, saved = control, res, x.copy()
+            previous, saved = control, x.copy()
         if res <= _TOLERANCE:
             break
         if step == max_steps:
