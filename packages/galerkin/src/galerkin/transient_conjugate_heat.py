@@ -98,7 +98,7 @@ HEAT_CAPACITY_RANGE = (1e2, 1e7)
 #: the run totals (J/m), in the order of the step rows: each is the sum of its rate times the step sizes
 _TOTALS = ("stored_heat_per_depth", "generated_heat_per_depth", "reaction_heat_per_depth",
            "outward_prescribed_heat_per_depth", "outward_convective_heat_per_depth", "advective_heat_per_depth",
-           "balance_closure_heat_per_depth")
+           "balance_closure_heat_per_depth", "exterior_enthalpy_outflow_heat_per_depth")
 
 
 class ExcursionWarning(UserWarning):
@@ -118,15 +118,20 @@ class TransientConjugateHeatResult(ResultSurface):
     element_order 2 the midpoints of ``edges``). Per accepted step (S,): step_size (s), and the step-averaged heat
     rates summed over the mesh, W/m: heat_storage_rate (d/dt int rho_c T), generated_heat_rate (int Q),
     reaction_heat_rate (injected by the prescribed temperatures), outward_prescribed_heat_rate (-int q_in),
-    outward_convective_heat_rate (int h (T - T_amb)) and advective_heat_rate (int rho_c u . grad T, the net enthalpy
-    leaving through the flow). Each step closes: storage = generated + reaction - prescribed - convective -
-    advective, up to ``balance_closure_per_depth`` (W/m, the solve's own residual). temperature_excursion (K): the
+    outward_convective_heat_rate (int h (T - T_amb)) and advective_heat_rate (int rho_c u . grad T, the operator's
+    own advection term). Each step closes: storage = generated + reaction - prescribed - convective -
+    advective, up to ``balance_closure_per_depth`` (W/m, the solve's own residual).
+    exterior_enthalpy_outflow_rate_per_depth (S,) W/m: the net enthalpy int rho_c T u . n leaving through the exterior
+    edges, step-averaged as the other rates; it is the heat that leaves with the flow, and differs from
+    advective_heat_rate by int rho_c T div u and the jumps of rho_c u . n between regions (galerkin.conjugate_heat's
+    exterior_enthalpy_outflow_per_depth, the same terms). reaction_heat_rate_at_output (Nt, n) W/m: the heat each
+    prescribed dof puts in, averaged over the step that ends at each output time (zero at time[0] and at free dofs). temperature_excursion (K): the
     largest amount by which T at the output times leaves [T_min, T_max] of the initial field, the prescribed
     temperatures and the ambients over the run. initial_prescribed_mismatch (K): the largest difference between the initial field given and
     the prescribed values at time[0] (the prescribed dofs take the latter; the free ones are kept as given). The run
     totals (J/m) are each rate summed with the step sizes: stored_heat_per_depth, generated_heat_per_depth,
     reaction_heat_per_depth, outward_prescribed_heat_per_depth, outward_convective_heat_per_depth,
-    advective_heat_per_depth and balance_closure_heat_per_depth. accepted_steps, rejected_steps (adaptive steps;
+    advective_heat_per_depth, balance_closure_heat_per_depth and exterior_enthalpy_outflow_heat_per_depth. accepted_steps, rejected_steps (adaptive steps;
     they include the probe_cut_steps, the steps the time-data probe cut); time_step_limit (K,) s, the bound of the
     steps in each output interval (a fixed run without time_step_limit: the interval); factorization_count: the
     sparse LU factorizations made. peclet_number (M,): each triangle's cell Peclet number rho_c |u| h / (2 k), as
@@ -147,6 +152,8 @@ class TransientConjugateHeatResult(ResultSurface):
     outward_convective_heat_rate_per_depth: np.ndarray
     advective_heat_rate_per_depth: np.ndarray
     balance_closure_per_depth: np.ndarray
+    exterior_enthalpy_outflow_rate_per_depth: np.ndarray
+    reaction_heat_rate_at_output: np.ndarray
     temperature_excursion: float
     initial_prescribed_mismatch: float
     stored_heat_per_depth: float
@@ -156,6 +163,7 @@ class TransientConjugateHeatResult(ResultSurface):
     outward_convective_heat_per_depth: float
     advective_heat_per_depth: float
     balance_closure_heat_per_depth: float
+    exterior_enthalpy_outflow_heat_per_depth: float
     accepted_steps: int
     rejected_steps: int
     probe_cut_steps: int
@@ -171,7 +179,8 @@ class TransientConjugateHeatResult(ResultSurface):
         **{name: "W/m" for name in (
             "heat_storage_rate_per_depth", "generated_heat_rate_per_depth", "reaction_heat_rate_per_depth",
             "outward_prescribed_heat_rate_per_depth", "outward_convective_heat_rate_per_depth",
-            "advective_heat_rate_per_depth", "balance_closure_per_depth")}})
+            "advective_heat_rate_per_depth", "balance_closure_per_depth",
+            "exterior_enthalpy_outflow_rate_per_depth", "reaction_heat_rate_at_output")}})
 
 
 def _takes_time(f, frozen, label, forms):
@@ -650,6 +659,32 @@ class _System:
         h_stream = np.where(projected > 0, 2 * speed / np.where(projected > 0, projected, 1.0), 0.0)
         return speed, h_stream
 
+    def enthalpy_vector(self, time):
+        """(n_dof,) e with e . T = the net enthalpy int rho_c T u . n leaving through the exterior edges at ``time``
+        (W/m), by the quadrature of galerkin.conjugate_heat's enthalpy terms; kept for a frozen flow."""
+        if not self.velocity_of_time and getattr(self, "_enthalpy", None) is not None:
+            return self._enthalpy
+        u_local = self.u_local(time)
+        s = _EDGE_POINTS
+        exterior_local = _exterior_mask(self.t)
+        all_local = _local_edges(self.t)
+        vertex_bary = np.eye(3)
+        e = np.zeros(self.n_dof)
+        for k, (i, j) in enumerate(_p2.LOCAL_EDGES):
+            rows = np.flatnonzero(exterior_local[:, k])
+            if not len(rows):
+                continue
+            b = (1 - s)[:, None] * vertex_bary[i] + s[:, None] * vertex_bary[j]
+            tangent = self.p[all_local[rows, k, 1]] - self.p[all_local[rows, k, 0]]
+            normal = np.stack([tangent[:, 1], -tangent[:, 0]], axis=1)
+            un = np.einsum("qi,tic,tc->tq", _p2.basis(b), u_local[rows], normal)
+            shape = b if self.order == 1 else _p2.basis(b)
+            local = self.rho_c[rows, None] * np.einsum("q,tq,qi->ti", _EDGE_WEIGHTS, un, shape)
+            e += np.bincount(self.cells[rows].ravel(), weights=local.ravel(), minlength=self.n_dof)
+        if not self.velocity_of_time:
+            self._enthalpy = e
+        return e
+
     def peclet(self, time):
         """(T,) the cell Peclet number rho_c |u| h / (2 k) at ``time``, as galerkin.conjugate_heat."""
         speed, h_stream = self.streamline(self.u_local(time))
@@ -739,7 +774,8 @@ class _Stepper:
             (F, F_supg), (B, G) = self._static_sources, self.s.boundary_loads(time)
         else:
             F, F_supg, B, G = self.s.loads(time, weight)
-        return A, C, H, F, F_supg, B, G
+        E = self.s.enthalpy_vector(time)
+        return A, C, H, F, F_supg, B, G, (E, float(E @ getattr(self.s, "offset", 0.0 * E)))
 
     def solve(self, key, matrix, rhs, values):
         s = self.s
@@ -778,14 +814,15 @@ def _key(value):
 
 
 def _residual(state, T):
-    A, C, H, F, F_supg, B, G = state
+    A, C, H, F, F_supg, B, G, _E = state
     return A @ T - (F + F_supg + B - G)
 
 
 def _parts(state, T):
-    """The summed heat rates of a state, W/m: generated, prescribed (outward), convective (outward), advective."""
-    A, C, H, F, F_supg, B, G = state
-    return np.array([F.sum(), G.sum(), (H @ T - B).sum(), (C @ T).sum()])
+    """The summed heat rates of a state, W/m: generated, prescribed (outward), convective (outward), advective, and the
+    enthalpy leaving through the exterior (E: its vector and the part of the insulated parts' offset)."""
+    A, C, H, F, F_supg, B, G, E = state
+    return np.array([F.sum(), G.sum(), (H @ T - B).sum(), (C @ T).sum(), float(E[0] @ T) + E[1]])
 
 
 def solve_transient_conjugate_heat(mesh, *, thermal_conductivity, volumetric_heat_capacity, prescribed_velocity,
@@ -905,6 +942,7 @@ def solve_transient_conjugate_heat(mesh, *, thermal_conductivity, volumetric_hea
     low, high = system.data_range(times, T)
     out = [T.copy()]
     sizes, rows, bounds = [], [], []
+    reactions, last_reaction = [np.zeros(len(T))], np.zeros(len(T))
     accepted = rejected = cut = 0
     heating = cooling = 0.0
     hottest, coldest = float(np.max(T)), float(np.min(T))
@@ -914,6 +952,7 @@ def solve_transient_conjugate_heat(mesh, *, thermal_conductivity, volumetric_hea
         dofs = np.flatnonzero(system.dof_labels == part)
         offset[dofs] = T[dofs[0]]
     T = T - offset
+    system.offset = offset                  # the enthalpy outflow is of the absolute temperature
     # the time-dependent data are sampled within every candidate step (see _time_data): an adaptive step that does
     # not resolve them is halved while halving resolves them, down to the step floor, where it is accepted and
     # flagged; a fixed run's steps are judged at its end
@@ -979,9 +1018,9 @@ def solve_transient_conjugate_heat(mesh, *, thermal_conductivity, volumetric_hea
                             continue
                         probe.flag(worst, t)
                 if time_integration == "backward_euler":
-                    T_new, row = _backward_euler(system, stepper, T, t, h_step, end_time=ends[1])
+                    T_new, row, by_dof = _backward_euler(system, stepper, T, t, h_step, end_time=ends[1])
                 else:
-                    T_new, row, estimate = _tr_bdf2(system, stepper, T, t, h_step, *ends)
+                    T_new, row, by_dof, estimate = _tr_bdf2(system, stepper, T, t, h_step, *ends)
                     if adaptive:
                         free = system.free
                         weight = atol + rtol * np.maximum(np.abs(T[free] + offset[free]),
@@ -1008,6 +1047,7 @@ def solve_transient_conjugate_heat(mesh, *, thermal_conductivity, volumetric_hea
                 accepted += 1
                 sizes.append(h_step)
                 rows.append(row)
+                last_reaction = by_dof
                 if probe.active:
                     probe.step_accepted(t, h_step)
                 if system.velocity_of_time:
@@ -1024,12 +1064,13 @@ def solve_transient_conjugate_heat(mesh, *, thermal_conductivity, volumetric_hea
                 stage_low, stage_high = system.data_range(stages, T[:0])
                 low, high = min(low, stage_low), max(high, stage_high)
         out.append(T + offset)
+        reactions.append(last_reaction)
         # the excursion is judged on the output states: the first steps after an initial field that disagrees with a
         # prescribed temperature (a quench) overshoot with the Galerkin mass for a few diffusion times of a cell, and
         # refining does not remove that (the adaptive steps shrink with the cells)
         hottest, coldest = max(hottest, float(np.max(out[-1]))), min(coldest, float(np.min(out[-1])))
     probe.warn(not adaptive, stacklevel=2)
-    rows = np.array(rows).reshape(-1, 7)
+    rows = np.array(rows).reshape(-1, 8)
     # the range the data and the source explain: the data's range widened by the most the source can heat or cool
     low, high = low - cooling, high + heating
     excursion = max(0.0, hottest - high, low - coldest)
@@ -1050,7 +1091,8 @@ def solve_transient_conjugate_heat(mesh, *, thermal_conductivity, volumetric_hea
         heat_storage_rate_per_depth=ro(rows[:, 0]), generated_heat_rate_per_depth=ro(rows[:, 1]),
         reaction_heat_rate_per_depth=ro(rows[:, 2]), outward_prescribed_heat_rate_per_depth=ro(rows[:, 3]),
         outward_convective_heat_rate_per_depth=ro(rows[:, 4]), advective_heat_rate_per_depth=ro(rows[:, 5]),
-        balance_closure_per_depth=ro(rows[:, 6]), temperature_excursion=max(excursion, 0.0),
+        balance_closure_per_depth=ro(rows[:, 6]), exterior_enthalpy_outflow_rate_per_depth=ro(rows[:, 7]),
+        reaction_heat_rate_at_output=ro(np.array(reactions)), temperature_excursion=max(excursion, 0.0),
         initial_prescribed_mismatch=mismatch, **{name: float(np.dot(rows[:, i], sizes)) for i, name in enumerate(
             _TOTALS)},
         accepted_steps=accepted, rejected_steps=rejected, probe_cut_steps=cut, time_step_limit=ro(bounds),
@@ -1060,12 +1102,15 @@ def solve_transient_conjugate_heat(mesh, *, thermal_conductivity, volumetric_hea
 
 def _row(system, M, T0, T1, h, step_residual, parts):
     """The step's balance row: storage, generated, reaction, outward prescribed, outward convective, advective
-    (step-averaged rates, W/m) and the closure (the free rows' residual, W/m)."""
+    (step-averaged rates, W/m), the closure (the free rows' residual, W/m) and the exterior enthalpy outflow (W/m);
+    and the reaction of each dof (W/m, zero at the free ones)."""
     storage = float((M @ (T1 - T0)).sum()) / h
+    by_dof = np.zeros(len(T1))
+    by_dof[system.fixed] = step_residual[system.fixed] / h
     reaction = float(step_residual[system.fixed].sum()) / h
-    generated, prescribed, convective, advective = parts
+    generated, prescribed, convective, advective, enthalpy = parts
     closure = storage - (generated + reaction - prescribed - convective - advective)
-    return [storage, generated, reaction, prescribed, convective, advective, closure]
+    return [storage, generated, reaction, prescribed, convective, advective, closure, enthalpy], by_dof
 
 
 def _backward_euler(system, stepper, T0, t, h, end_time=None):
@@ -1076,12 +1121,12 @@ def _backward_euler(system, stepper, T0, t, h, end_time=None):
     t1 = t + h if end_time is None else end_time
     state = stepper.state(t1, weight)
     A = state[0]
-    F, F_supg, B, G = state[3:]
+    F, F_supg, B, G = state[3:7]
     rhs = M @ T0 + h * (F + F_supg + B - G)
     key = ("be", _key(h)) if system.static else None
     T1, _ = stepper.solve(key, (M + h * A).tocsr(), rhs, system.fixed_values(t1))
     step_residual = M @ (T1 - T0) + h * _residual(state, T1)
-    return T1, _row(system, M, T0, T1, h, step_residual, _parts(state, T1))
+    return (T1, *_row(system, M, T0, T1, h, step_residual, _parts(state, T1)))
 
 
 def _tr_bdf2(system, stepper, T0, t, h, start_time=None, end_time=None):
@@ -1128,4 +1173,4 @@ def _tr_bdf2(system, stepper, T0, t, h, start_time=None, end_time=None):
     wn = wg = _A1 * GAMMA / 2
     w1 = GAMMA / 2
     parts = wn * _parts(s0, T0) + wg * _parts(sg1, Tg) + w1 * _parts(s1, T1)
-    return T1, _row(system, system.M, T0, T1, h, step_residual, parts), estimate
+    return (T1, *_row(system, system.M, T0, T1, h, step_residual, parts), estimate)

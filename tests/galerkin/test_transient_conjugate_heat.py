@@ -390,6 +390,38 @@ def test_the_cell_peclet_number_is_the_steady_engines():
     assert result.UNITS["peclet_number"] == "1"
 
 
+def test_the_enthalpy_outflow_and_the_reactions_at_the_outputs():
+    """Registered (TC2 G2.3, TC1): the run total of the exterior enthalpy outflow is its rates times the steps to 1e-12;
+    settled, its last rate is the steady engine's exterior_enthalpy_outflow to 1e-6 (the chip). The plates: the reaction of
+    each dof at the last output is the steady engine's to 1e-6 of the largest; at every output the reactions sum to the reaction rate of
+    the step that ends there."""
+    steady, result = chip(2)
+    rate = result.exterior_enthalpy_outflow_rate_per_depth
+    total = result.exterior_enthalpy_outflow_heat_per_depth
+    assert abs(total - float(np.dot(rate, result.step_size))) <= 1e-12 * abs(total)
+    assert abs(rate[-1] - steady.exterior_enthalpy_outflow_per_depth) <= 1e-6 * abs(steady.exterior_enthalpy_outflow_per_depth)
+    assert rate[-1] != result.advective_heat_rate_per_depth[-1]                     # not int rho_c u . grad T
+    assert result.UNITS["exterior_enthalpy_outflow_rate_per_depth"] == "W/m"
+    assert result.UNITS["exterior_enthalpy_outflow_heat_per_depth"] == "J/m"
+    # the reactions: the plates, whose walls are held (the chip's held points carry round-off only)
+    mesh, common = plates(4, None, 2)
+    steady = solve_conjugate_heat(mesh, volumetric_heat_capacity={"solid": 0.0, "fluid": cases.PLATES["rho_c"]},
+                                  element_order=2, **common)
+    result = solve_transient_conjugate_heat(
+        mesh, time_stepping="fixed", volumetric_heat_capacity={"solid": 2.4e6, "fluid": cases.PLATES["rho_c"]},
+        time=np.concatenate([[0.0], np.geomspace(1.0, 1e12, 25)]),
+        initial_temperature=np.full(len(steady.temperature), 300.0), element_order=2, **common)
+    at_output = result.reaction_heat_rate_at_output
+    assert at_output.shape == result.temperature.shape and not at_output[0].any()
+    reaction = np.asarray(steady.reaction_heat_rate_per_depth)
+    assert np.max(np.abs(reaction)) > 1.0
+    assert np.max(np.abs(at_output[-1] - reaction)) <= 1e-6 * np.max(np.abs(reaction))
+    ends = np.cumsum(result.step_size) + result.time[0]
+    for k, t in enumerate(result.time[1:], start=1):
+        last = int(np.argmin(np.abs(ends - t)))
+        assert np.isclose(at_output[k].sum(), result.reaction_heat_rate_per_depth[last], rtol=1e-12, atol=0)
+
+
 @pytest.mark.parametrize("order, ny, U_m", [(1, 8, None), (2, 4, None), (1, 4, 2.0)])
 def test_g2_long_time_equals_the_steady_engine(order, ny, U_m):
     """Resolved plates (P1, P2), and G2c: a coarse mesh at a cell Peclet number above 10 with SUPG, where the
