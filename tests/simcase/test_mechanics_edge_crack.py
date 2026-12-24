@@ -264,7 +264,7 @@ def test_a_coarse_grid_is_told_and_the_named_grid_is_enough(n, a, plane, nu):
     result, told = grid_warnings(document)
     error = k_error(result, a)
     assert error < -0.05 and len(told) == 1 and told[0].path == 'mesh.subdivision_count'
-    said = float(told[0].message.split('is about ')[1].split(' %')[0]) / 100
+    said = float(told[0].message.split('is off by about ')[1].split(' %')[0]) / 100
     assert 0.8 < said / -error < 2.5
     assert ('too stiff in plane strain' in told[0].message) == (nu == 0.45)
     named = [int(v) for v in told[0].message.split('About [')[1].split(']')[0].split(',')]
@@ -315,3 +315,27 @@ def test_the_error_estimate_against_its_definition(nu, plane):
     locking = 1.3 * (1 / math.sqrt(1 - 2 * nu) - 1) / 4 if plane == 'strain' else 0.0
     assert crack_error_estimate(mesh, stress, crack, tip, poisson_ratio=nu, plane=plane) == pytest.approx(
         error / whole * (1 + locking), rel=1e-12)
+
+
+def test_loads_that_close_the_crack_are_told_and_can_be_accepted():
+    """K_I < 0 came without a word: the faces pass through each other."""
+    document = strip(32, 0.5)
+    told = lambda d: [x for x in run(Document(d), verbose=False).doc.diagnostics if x.code == 'W-CRACK-FACES-OVERLAP']
+    assert not told(document)
+    document['physics']['strip']['traction'] = {'top': ['0 MPa', '-1 MPa']}
+    found, = told(document)
+    assert found.path == 'physics.strip.edge_crack' and 'the crack faces overlap' in found.message and found.acknowledged is None
+    document['physics']['strip']['accept'] = {'W-CRACK-FACES-OVERLAP': 'the sign of the load is studied'}
+    assert told(document)[0].acknowledged == 'the sign of the load is studied'
+
+
+def test_a_small_negative_k_beside_shear_is_not_an_overlap():
+    from simcase.mechanics import warn_crack_closed
+    document = Document(strip(32, 0.5))
+    document.validate()
+    block = lambda k1, k2: {f'{m}_stress_intensity_factor': {'values': v} for m, v in (('opening', k1), ('sliding', k2))}
+    count = lambda: sum(d.code == 'W-CRACK-FACES-OVERLAP' for d in document.diagnostics)
+    warn_crack_closed(document, block([1.0, -0.0099], [1.0, 1.0]))
+    assert count() == 0
+    warn_crack_closed(document, block([1.0, -0.0102], [1.0, 1.0]))
+    assert count() == 1

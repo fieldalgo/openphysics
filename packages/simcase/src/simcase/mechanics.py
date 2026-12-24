@@ -372,6 +372,7 @@ CRACK_ERROR_WARNED = 0.042
 #: the grid the warning names is to bring the estimate to this
 CRACK_ERROR_AIM = 0.03
 CRACK_GRID = 'W-CRACK-GRID'
+CRACK_CLOSED = 'W-CRACK-FACES-OVERLAP'
 
 
 def shorter_side_of_tip(crack):
@@ -381,7 +382,7 @@ def shorter_side_of_tip(crack):
 
 
 def crack_error_estimate(mesh, stress, crack, tip, *, poisson_ratio, plane):
-    """Estimated part by which the grid makes K_I too low.
+    """Estimated part by which the grid puts K_I off, nearly always too low.
 
     The energy of the difference between each triangle's stress and its nodal average, over the energy of the stress,
     in the disc around the tip that reaches the mouth or the far side, whichever is nearer. In plane strain the
@@ -413,6 +414,16 @@ def crack_error_estimate(mesh, stress, crack, tip, *, poisson_ratio, plane):
     return float((energy(between).mean(axis=1) * area)[near].sum()) / whole * (1 + locking)
 
 
+def warn_crack_closed(doc, block):
+    """``W-CRACK-FACES-OVERLAP`` where K_I < 0 beyond 1 % of the crack tip's K, on any annulus: as for a 3D front."""
+    from physmat.units import Diagnostic
+    opening, sliding = (np.asarray(block[f'{mode}_stress_intensity_factor']['values'], dtype=float)
+                        for mode in ('opening', 'sliding'))
+    if np.any(opening < -0.01 * np.hypot(opening, sliding)):
+        doc.diagnostics.append(Diagnostic(CRACK_CLOSED, f'physics.{next(iter(doc.si["physics"]))}.{EDGE_CRACK}', (
+            'K_I < 0 at the crack tip: the crack faces overlap there, because contact between them is not modelled')))
+
+
 def warn_crack_grid(doc, mesh, solved, inputs, crack, tip):
     """``W-CRACK-GRID`` where the grid is too coarse for the K_I of the document's edge crack."""
     from physmat.units import Diagnostic
@@ -423,12 +434,13 @@ def warn_crack_grid(doc, mesh, solved, inputs, crack, tip):
     cells, _size = shorter_side_of_tip(crack)
     times = int(np.ceil(error / CRACK_ERROR_AIM))
     nx, ny = (times * int(n) for n in crack['grid'])
-    much = f'about {100 * error:.2g} %' if error < 0.5 else 'by about half or more'
-    text = (f'K_I at the crack tip is {much} too low, and J twice as far: the shorter of the crack '
+    much = f'by about {100 * error:.2g} %' if error < 0.5 else 'by about half or more'
+    text = (f'K_I at the crack tip is off {much}, nearly always too low, and J twice as far: the shorter of the crack '
             f'and the width ahead of it has {cells} cell{"s" * (cells > 1)}. ')
     if plane == 'strain' and nu > 0.4:
-        text += f'These triangles are also too stiff in plane strain at a poisson_ratio of {nu:g}. '
-    text += f'About [{nx}, {ny}] brings the error below 5 %'
+        text += f'These triangles are also too stiff in plane strain at a poisson_ratio of {nu:g}'
+        text += '. ' if doc.si['mesh'].get('cell_diagonals') == 'alternating' else '; mesh.cell_diagonals "alternating" helps. '
+    text += f'About [{nx}, {ny}] should bring the error below 5 %; double it to check, above all when the crack is not simply pulled open'
     if 2 * nx * ny > MAX_TRIANGLES:
         text += (f', but the limit is {MAX_TRIANGLES:,} triangles: shorten the body along the load where the ends do not '
                  'matter, or do not use these values')
@@ -987,6 +999,7 @@ def run_mechanics(doc, verbose=True, *, mesh_limits=None):
     if crack is not None:
         extra = {'crack_tip': crack_tip_block(mesh, solved, inputs, crack, tip)[1]}
         warn_crack_grid(doc, mesh, solved, inputs, crack, tip)
+        warn_crack_closed(doc, extra['crack_tip'])
     solve_time = time.perf_counter()-start
     checked = note_limits(doc, mesh, solved, inputs, snapshot, 'mesh.subdivision_count')
     fixed = inputs['prescribed_displacement']
