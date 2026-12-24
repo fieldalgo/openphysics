@@ -44,13 +44,13 @@ test('over the limit with curved surfaces setting it: the tolerance, and no size
 test('may still exceed: the same hint, and that meshing tells',()=>{
  const t=K.cadMeshCount(count({estimate:496000,h_mm:26,tetrahedra:496000,volume_tetrahedra:1500,graded_share:0.6}));
  assert.equal(t.verdict,'maybe');
- assert.ok(t.en.endsWith(`about 922,560 here.${TOL} Generating the mesh tells for sure.`));
+ assert.ok(t.en.endsWith(`about 922,560, over the limit.${TOL} Generating the mesh tells for sure.`));
  assert.ok(t.ko.endsWith('메시를 만들어 보면 확실히 알 수 있습니다.'));
  const v=K.cadMeshCount(count({estimate:400000,h_mm:5,tetrahedra:400000,volume_tetrahedra:380000,graded_share:0.05}));
- assert.ok(v.en.endsWith('about 744,000 here. A larger mesh size lowers the count. Generating the mesh tells for sure.'));
- assert.ok(v.ko.endsWith('여기서는 약 744,000개입니다. 메시 크기를 키우면 셈이 줄어듭니다. 메시를 만들어 보면 확실히 알 수 있습니다.'));
+ assert.ok(v.en.endsWith('about 744,000, over the limit. A larger mesh size lowers the count. Generating the mesh tells for sure.'));
+ assert.ok(v.ko.endsWith('곱하면 약 744,000개로 한도를 넘습니다. 메시 크기를 키우면 셈이 줄어듭니다. 메시를 만들어 보면 확실히 알 수 있습니다.'));
  // without the counts, no remedy is named
- assert.ok(K.cadMeshCount({ok:true,limit:600000,margin:1.86,estimate:400000}).en.endsWith('about 744,000 here. Generating the mesh tells for sure.'));
+ assert.ok(K.cadMeshCount({ok:true,limit:600000,margin:1.86,estimate:400000}).en.endsWith('about 744,000, over the limit. Generating the mesh tells for sure.'));
 });
 
 test('the mesher\'s own cap: what passed, what was counted, and the same remedy',()=>{
