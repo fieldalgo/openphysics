@@ -71,6 +71,7 @@ def slots(p, between=False):
             {"pattern": f"{e}.hole_pattern", "kind": "enum", "values": list(PATTERNS)},
             {"pattern": f"{e}.hole_ends", "kind": "enum", "values": [COMPUTED, GIVEN], "required": True},
             bare("end_resistance_factor"), bare("end_mass_factor"), {"pattern": f"{e}.porous_contact", "kind": "bool"},
+            {"pattern": f"{e}.frame_contact", "kind": "enum", "values": list(screens.CONTACTS)},
             {"pattern": f"{e}.accept", "kind": "accept"},
             *_between(between)(e), *screens.slots(p, _between(between))]
 
@@ -102,7 +103,7 @@ def plate(entry, dynamic_viscosity):
             end_resistance_factor=(engine.computed_sharp_edge_end_resistance_factor if computed else
                                    float(entry["end_resistance_factor"])),
             end_mass_factor=(engine.computed_sharp_edge_end_mass_factor if computed else None if mass is None else float(mass)),
-            porous_contact=entry.get("porous_contact"))
+            porous_contact=touches(entry))
 
 
 def plates(p, gas):
@@ -135,10 +136,7 @@ def validate(doc, h, p, path, gas, frequencies):
             if owner.setdefault(i, (key, name)) != (key, name):
                 _refuse(f"{name!r} and {owner[i][1]!r} of {owner[i][0]} share a part; one plate or screen lies at one place", where)
         beside = [[rc.cells[k].region for k in (rc.curves[i].left, rc.curves[i].right)] for i in curves]
-        held = sorted(porous_moving(p) & set(sum(beside, [])))
-        if held:
-            _refuse(f"region {held[0]!r} has a moving frame; an airtight sheet glued to it goes into bonded_sheets, and a perforated plate or a cloth on it is not modelled",
-                    where)
+        _check_frame_contact(key, name, entry, where, beside, p)
         if key == "acoustic_screens":
             screens.check_entry(entry, where)
             screens.check_frame(doc, p, path, name, entry, sum(beside, []), frequencies)
@@ -184,18 +182,47 @@ def _check_entry(entry, where):
         _refuse(f'"hole_ends": "{GIVEN}" needs it (published values run from 1 to 8)', f"{where}.end_resistance_factor", "E-KEY-MISSING")
 
 
+def _check_frame_contact(key, name, entry, where, beside, p):
+    """How a plate or a screen meets a moving frame. ``beside``: the two regions at every piece of it."""
+    moving, absorbers, at = porous_moving(p), set(p.get("porous_regions") or {}), f"{where}.frame_contact"
+    held, screen = sorted(moving & set(sum(map(list, beside), []))), key == "acoustic_screens"
+    if not held:
+        if "frame_contact" in entry:
+            _refuse('no region with "frame": "moving" lies beside it', at)
+        return
+    if any(len(moving & set(pair)) != 1 for pair in beside) or len(held) > 1:
+        _refuse(f"it lies on the moving frame of {held[0]!r} with only a part of it, or between two moving frames: give each part a place of its own", where)
+    if screen and "specific_acoustic_impedance" not in entry:
+        _refuse("without a specific_acoustic_impedance it is airtight: such a sheet, glued to a moving frame, goes into bonded_sheets", where)
+    if "frame_contact" not in entry:
+        _refuse(f"it lies on the moving frame of {held[0]!r}. " + ('"bonded" for a cloth that is glued to it and moves with it; one that stands off is drawn with its gap'
+                if screen else '"bonded" for a plate at rest that the frame is glued to, "gap" for one at rest with a narrow gap, not drawn, before a free frame'), at, "E-KEY-MISSING")
+    if screen:
+        if entry["frame_contact"] != "bonded":
+            _refuse('a cloth on a moving frame is "bonded" to it; one that stands off is drawn with its gap', at)
+        if any(set(pair) - moving & absorbers for pair in beside):
+            _refuse(f"{name!r} must lie between a region with a moving frame and the gas", where)
+    elif "porous_contact" in entry:
+        _refuse("on a moving frame frame_contact says it: the holes end in the pores where it is bonded, in the gas of the gap where it is not", f"{where}.porous_contact")
+
+
+def touches(entry):
+    """Whether the absorber beside a plate touches it, as written or by its ``frame_contact``; None without either."""
+    return entry["frame_contact"] == "bonded" if "frame_contact" in entry else entry.get("porous_contact")
+
+
 def _check_contact(entry, where, beside, p, material_of):
     """``beside``: the two regions at every curve of the plate."""
     absorbers = p.get("porous_regions") or {}
     kinds = {tuple(sorted((material_of[r], absorbers[r]["model"]) for r in pair if r in absorbers)) for pair in beside}
     touching = sorted({r for pair in beside for r in pair if r in absorbers})
     at = f"{where}.porous_contact"
-    if touching and "porous_contact" not in entry:
+    if touching and touches(entry) is None:
         _refuse(f"the plate lies on the porous region {', '.join(map(repr, touching))}: write true when the absorber touches it, which can multiply its "
                 "resistance, or false when a gap of about a hole diameter or more, not drawn, is between them", at, "E-KEY-MISSING")
     if "porous_contact" in entry and not touching:
         _refuse("no porous region lies beside this plate", at)
-    if entry.get("porous_contact") and len(kinds) > 1:
+    if touches(entry) and len(kinds) > 1:
         _refuse("the absorbers beside the plate change along it, so it has no single impedance: give each part a selection of its own", at)
 
 
@@ -246,7 +273,7 @@ def check_pores(doc, p, path, h):
 def _check_pores(doc, p, path, material_of, beside):
     records = doc.si.get("materials") or {}
     for name, entry in (p.get("perforated_plates") or {}).items():
-        if not entry.get("porous_contact"):
+        if not touches(entry):
             continue
         for region in sorted(beside(name)):
             length = (records.get(material_of[region]) or {}).get("viscous_characteristic_length")
@@ -287,10 +314,7 @@ def validate3d(doc, regions, p, path, frequencies):
             _refuse(f"{name!r} and {owner[frozenset(pair)][1]!r} of {owner[frozenset(pair)][0]} lie between the same regions; one plate or screen lies at one place", at)
         if key == "bonded_sheets":                                                 # the rest is ``_moving_frames.validate3d``'s
             continue
-        held = sorted(porous_moving(p) & set(pair))
-        if held:
-            _refuse(f"region {held[0]!r} has a moving frame; an airtight sheet glued to it goes into bonded_sheets, and a perforated plate or a cloth on it is not modelled",
-                    where)
+        _check_frame_contact(key, name, entry, where, [pair], p)
         if key == "acoustic_screens":
             screens.check_entry(entry, where)
             screens.check_frame(doc, p, path, name, entry, pair, frequencies)
@@ -477,5 +501,7 @@ def summary(p):
         row.update({key: vo(float(entry[key]), key) for key in ("end_resistance_factor", "end_mass_factor") if key in entry})
         if "porous_contact" in entry:
             row["porous_contact"] = bool(entry["porous_contact"])
+        if "frame_contact" in entry:
+            row["frame_contact"] = entry["frame_contact"]
         out[name] = row
     return out

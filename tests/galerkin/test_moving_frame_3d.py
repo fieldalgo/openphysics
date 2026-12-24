@@ -377,10 +377,10 @@ def test_b7_a_solve_that_stays_inaccurate_gives_no_field(monkeypatch):
     (dict(surface_mass_density={"face": 0.0}), "> 0"),
     (dict(surface_mass_density=0.5), "must map tags"),
     (dict(surface_mass_density={"nowhere": 0.5}), "surface_mass_density: unknown tag 'nowhere'"),
-    (dict(surface_mass_density={"face": 0.5}, interior_impedances={"face": 100.0}), "is in interior_impedances and in surface_mass_density"),
-    (dict(interior_impedances={"face": 100.0}), "goes into surface_mass_density"),
+    (dict(surface_mass_density={"face": 0.5}, interior_impedances={"face": 100.0}), "frame_contact has to say how it meets the frame"),
+    (dict(interior_impedances={"face": 100.0}), "goes into surface_mass_density alone"),
     (dict(interior_impedances={"face": PerforatedPlate(hole_diameter=1e-3, plate_thickness=1e-3, open_area_ratio=0.05, end_resistance_factor=4.0,
-                                                       dynamic_viscosity=AIR.eta, porous_contact=True)}), "perforated plate on a moving frame is not modelled"),
+                                                       dynamic_viscosity=AIR.eta, porous_contact=True)}), "frame_contact has to say how it meets the frame"),
     (dict(solver="gmres"), 'porous_regions needs solver="direct"'),
 ])
 def test_solves_refused(changes, match):
