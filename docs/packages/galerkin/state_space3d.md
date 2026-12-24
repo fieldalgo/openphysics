@@ -93,6 +93,7 @@ The full solver's error halves with its time step in the ramp, sine and pulse ca
 
 Time on one core (reported, no criterion), 400 steps: with 3,213 nodes 0.6 s to build, then 6 ms per history against 0.6 s for the full solve; with
 17,589 nodes 14 s, then 6 ms against 7.4 s. Building costs about as much as two full solves.
+A solid cube is the costly shape: 46,656 nodes took 6 minutes and 1.7 GB, and 132,651 nodes were not finished after 25 minutes.
 
 ## Limits
 
