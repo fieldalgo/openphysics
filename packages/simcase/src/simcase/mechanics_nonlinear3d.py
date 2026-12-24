@@ -2400,8 +2400,8 @@ def note_load_steps(doc, mesh, solid, inputs, path, key):
     ``load_step_error``, None without a warning.
 
     The check takes about half as long as the solve. J2 plasticity whose loads only grow, all in one proportion, goes without it
-    when the plastic strain grows in ``UNCHECKED_STEPS`` steps or more, and the summary says so: 3 of 408 such random paths were more
-    than 5 % off, and the second solve would have told none of them."""
+    when the plastic strain grows in ``UNCHECKED_STEPS`` steps or more, and the summary says so: 14 of 1,241 such random paths were more
+    than 5 % off, and the second solve would have told 3 of them."""
     from galerkin.plastic_steps import estimate_load_step_error
     if not np.any(np.asarray(solid.equivalent_plastic_strain) > 0):
         return None

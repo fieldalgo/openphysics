@@ -81,7 +81,7 @@ with 1 to 8 factors:
 | Chaboche | 24 of 150 | 46 % | yes |
 
 Reviews then found J2 paths of few steps more than 5 % off: up to 15 % with one single factor, and 54 of 556 with two plastic steps, most
-of them twisted. Hence the four steps: from there on the second solve would have told none of the 5 in 454 that were off (1.1 %, by up to 7 %). On 800 new random paths,
+of them twisted. Hence the four steps: from there on 5 of 454 were off, by up to 7 %, and the second solve would have told one of them. On 800 new random paths,
 pulled, sheared, bent, twisted, and pulled while twisted, cubes and bars, 1 to 8 factors, against 16 times as many steps:
 
 | J2 paths by their plastic steps | More than 5 % off | Largest error | Told, where checked |
@@ -91,8 +91,14 @@ pulled, sheared, bent, twisted, and pulled while twisted, cubes and bars, 1 to 8
 | 3 | 4 of 137 | 6 % | 4 |
 | 4 or more, not checked | 3 of 408 (0.7 %) | 6 % | – |
 
-Registered before this sample, unchanged from before: at most 1 % of the paths that go without the check are more than 5 % off; met (from two steps on it was 12
-of 677, 1.8 %). That at least 95 % of the checked paths more than 10 % off are told could not be judged: there was none. The second solve took
+Two criteria were registered before this sample. With the paths of the reviews, plates with holes and wide plates among them, neither is met:
+
+- **Registered, not met:** at most 1 % of the paths that go without the check are more than 5 % off. It was 3 of 408 above (0.7 %), 5 of 454 and 6 of 379 in the reviews, by up to
+  8 %: 14 of 1,241 (1.1 %). The check would have told 3 of the 14. From two plastic steps on it was 12 of 677 above (1.8 %).
+- **Registered, not met:** at least 95 % of the checked paths more than 10 % off are told. There was none above; in the reviews 39 of 43 were told (91 %), and the four others
+  were 10 to 11 % off.
+
+The second solve took
 47 % of the time of the first in the middle of the checked paths, and 12 % of the time of all 793 plastic ones, against 3 % when paths of two and three steps went without it.
 
 `mechanics.finite_strain_plasticity3d` is not checked.
