@@ -1,3 +1,3 @@
-# uv installs the pinned environment of the source parts (.github/actions/source-tests): 20 s instead of pip's 54 s,
+# uv installs the pinned environment of the source parts (.github/actions/source-environment): 20 s instead of pip's 54 s,
 # with the same versions. Installed with --require-hashes, outside that environment.
 uv==0.14.0 --hash=sha256:db600d1278ae358b79cad74f956e1e147a9d234303dbf67c2749bb9f0446bb66

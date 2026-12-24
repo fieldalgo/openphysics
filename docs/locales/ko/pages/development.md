@@ -1377,7 +1377,9 @@ step summary에는 CPU, 메모리, pytest 집계가 나옵니다.
   ([OpenMathLib/OpenBLAS#6021](https://github.com/OpenMathLib/OpenBLAS/issues/6021)).
   pull request에서는 Haswell job이 빠른 시험을 4분쯤 더 돌립니다. `tools/shards/kernel_tests.py`가
   바뀐 시험 파일을 먼저, 그다음 바뀐 모듈과 이름이 맞거나 그것을 import하는 파일을 빨리 끝나는
-  것부터 고릅니다. 2026-12-23의 실행 여덟 개에서 시험 job의 26 %가 Haswell을, 나머지가 SkylakeX를
+  것부터 고릅니다. 새 시험 파일은 시간표에 없어서 고를 때 짐작한 것보다 오래 걸릴 수 있습니다. 그래서 7분이
+  지나면 거기서는 시험을 새로 시작하지 않습니다(`--stop-after`). 남긴 파일은 로그가 알려 주며, 소스 조각들이
+  모두 돌립니다. 2026-12-23의 실행 여덟 개에서 시험 job의 26 %가 Haswell을, 나머지가 SkylakeX를
   받았으므로 시험이 어느 쪽을 만나는지는 우연입니다.
   고정한 numpy에 수정된 OpenBLAS가 들어오면 L2 설정을 지웁니다
   ([#78](https://github.com/fieldalgo/openphysics/issues/78)). 로컬 재현:
