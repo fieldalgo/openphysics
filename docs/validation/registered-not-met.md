@@ -1441,6 +1441,13 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** not documented
   - **Impact:** Thermal radiation in participating media (2D): not established: "**no order to observe at N = 1 and order 1.76 at N = 0.1, NOT MET**"
 
+### [perforated_plates.md](../packages/galerkin/perforated_plates.md)
+
+- **Item** ([Friction at the hole ends](../packages/galerkin/perforated_plates.md#friction-at-the-hole-ends)): `computed_sharp_edge_end_resistance_factor(x)` = √(3.458² + (12.788/x)²) and `computed_sharp_edge_end_mass_factor(x, φ)` = 0.85ψ + 0.4708/[1 + (x/4.117)^1.502] fit the runs within 3 % and 2 %. They warn outside x = 0.3 to 30 and φ = 1 to 4 %; the runs had h/d = 0.5 to 2. The form registered beforehand, β∞ + c/x, was off by up to 17 % against 5 % (not met). The root form was found afterwards and then checked on six new cases (x 0.6 to 60, h/d 0.5 to 3, φ 0.5 to 8 %), where it is within 1.9 %.
+  - **Cause:** not documented
+  - **Next action:** not documented
+  - **Impact:** Perforated and microperforated plates: not established: "The form registered beforehand, β∞ + c/x"
+
 ### [phase_change.md](../packages/galerkin/phase_change.md)
 
 - **Item** ([Validation](../packages/galerkin/phase_change.md#validation)): Gate: P1; Case: one phase, k = c = 1, L = 10 (St = 1), n = 25 … 400; Threshold: finest e_s, L2 ≤ 5e-3, max ≤ 2e-2; orders ≥ 0.8; Measured: e_s 3.1e-7, L2 1.3e-4, max 2.3e-4; e_s orders 1.56, 2.04, 0.789, 9.76; L2 orders 1.79, 0.38, −0.15, 1.41; **registered, not met**: orders 0.789 (e_s) and −0.154 (L2); the magnitudes pass

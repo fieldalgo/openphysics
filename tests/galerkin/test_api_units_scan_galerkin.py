@@ -855,6 +855,26 @@ def _porous_method(material, method):
     return case
 
 
+def _perforated_plate():
+    from galerkin.perforated_plates import PerforatedPlate
+    return PerforatedPlate, dict(hole_diameter=8e-4, plate_thickness=8e-4, open_area_ratio=0.02, dynamic_viscosity=1.81e-5,
+                                 end_resistance_factor=4.0, end_mass_factor=0.8)
+
+
+def _perforated_plate_impedance():
+    target, kwargs = _perforated_plate()
+    return target(**kwargs).transfer_impedance, dict(frequency=1e3, mass_density=1.2)
+
+
+def _computed_end(mass):
+    def case():
+        from galerkin import perforated_plates as module
+        kwargs = dict(perforation_constant=3.0)
+        return ((module.computed_sharp_edge_end_mass_factor, dict(kwargs, open_area_ratio=0.02)) if mass else
+                (module.computed_sharp_edge_end_resistance_factor, kwargs))
+    return case
+
+
 def _acoustic_modes_3d():
     from galerkin.acoustics3d import solve_acoustic_modes_3d
     from galerkin.mesh3d import box_mesh
@@ -2840,6 +2860,11 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 # exterior acoustics by boundary elements (2026-12-23)
                 "galerkin.acoustics3d_boundary:PlaneWave": _plane_wave,
                 "galerkin.acoustics3d_boundary:solve_acoustic_exterior_3d": _acoustic_exterior_3d,
+                # perforated plates (2026-12-23)
+                "galerkin.perforated_plates:PerforatedPlate": _perforated_plate,
+                "galerkin.perforated_plates:PerforatedPlate.transfer_impedance": _perforated_plate_impedance,
+                "galerkin.perforated_plates:computed_sharp_edge_end_resistance_factor": _computed_end(False),
+                "galerkin.perforated_plates:computed_sharp_edge_end_mass_factor": _computed_end(True),
                 # porous absorbers (2026-12-23)
                 "galerkin.porous_acoustics:JohnsonChampouxAllard": _johnson_champoux_allard,
                 "galerkin.porous_acoustics:DelanyBazleyMiki": _delany_bazley_miki,

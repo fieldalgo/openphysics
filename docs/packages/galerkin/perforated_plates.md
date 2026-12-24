@@ -1,0 +1,121 @@
+# Perforated and microperforated plates
+
+[한국어](../../locales/ko/pages/packages/galerkin/perforated_plates.md)
+
+`galerkin.perforated_plates.PerforatedPlate` turns a plate with small round holes into an impedance between the gas on its two sides. `interior_impedances` of
+[`solve_boundary_layer_acoustics`](thermoviscous_acoustics.md) puts it on edges inside a planar or axisymmetric mesh; no hole is meshed.
+
+## Example
+
+A plate with 0.8 mm holes, 50 mm before a rigid wall. The test suite runs this code.
+
+```python
+import numpy as np
+from galerkin.mesh import Mesh, rectangle_mesh
+from galerkin.perforated_plates import (PerforatedPlate, computed_sharp_edge_end_mass_factor,
+                                        computed_sharp_edge_end_resistance_factor)
+from galerkin.thermoviscous_acoustics import solve_boundary_layer_acoustics
+
+air = dict(frequency=800.0, mass_density=1.2043, speed_of_sound=343.2, dynamic_viscosity=1.814e-5,
+           thermal_conductivity=0.02587, specific_heat_capacity=1006.0, ambient_temperature=293.15)
+plate = PerforatedPlate(hole_diameter=0.8e-3, plate_thickness=0.8e-3, open_area_ratio=0.02, dynamic_viscosity=1.814e-5,
+                        end_resistance_factor=computed_sharp_edge_end_resistance_factor,
+                        end_mass_factor=computed_sharp_edge_end_mass_factor)
+
+mesh = rectangle_mesh(80e-3, 10e-3, 32, 4)
+column = np.flatnonzero(np.isclose(mesh.nodes[:, 0], 30e-3))                   # the plate: the mesh line x = 30 mm
+column = column[np.argsort(mesh.nodes[column, 1])]
+mesh = Mesh(mesh.nodes, mesh.triangles, mesh.boundary, {**mesh.boundary_edges, "plate": np.stack([column[:-1], column[1:]], 1)})
+result = solve_boundary_layer_acoustics(mesh, **air, outward_normal_velocity={"left": -1e-3},
+                                        slip_walls=("bottom", "top", "right"), interior_impedances={"plate": plate})
+zc = air["mass_density"] * air["speed_of_sound"]
+z = result.acoustic_pressure[:len(result.mesh.nodes)][result.mesh.nodes[:, 0] == 0].mean() / 1e-3
+print(f"absorbed share of the sound: {1 - abs((z - zc) / (z + zc)) ** 2:.3f}")                          # 0.654
+```
+
+## The plate
+
+exp(−iωt), Z = (p₁ − p₂)/v_n, with v_n from side 1 to side 2, averaged over the plate; swapping the sides changes nothing:
+
+φZ = −iωρh/[1 − 2J₁(b)/(b J₀(b))] + β·½√(2ηωρ) − iωρ m d, b = x√i, **x = d√(ωρ/4η)**.
+
+d is `hole_diameter`, h `plate_thickness`, φ `open_area_ratio`. The first term is the exact impedance of a length h of a long tube. β, `end_resistance_factor`, is the friction at both ends of a hole, and m, `end_mass_factor`, the gas that moves outside them.
+
+- `end_resistance_factor` is **required and has no default**: a number ≥ 0, or a callable that takes x as the keyword `perforation_constant`.
+- `end_mass_factor` is a number ≥ 0, a callable of the keywords `perforation_constant` and `open_area_ratio`, or `None`: the literature's 0.85ψ(√φ), with ψ Fok's series for the interaction of neighbouring holes. It is too small for narrow holes: Z is then 10 % off at x = 3 and 5 % at x = 10.
+- `transfer_impedance(*, frequency, mass_density)` returns Z in Pa s/m.
+
+## Friction at the hole ends
+
+Published values, all in the β of this page:
+
+| Source | β | Stated for | Read in |
+|---|---|---|---|
+| Ingard; Maa 1998 | 1 | | Ruiz 2012 |
+| Maa 1997 | 4 | | Li and others 2016 |
+| Guo, Allam, Åbom 2008 | 4 rounded, 8 sharp edges | fitted to measurements | Bolton and Kim 2010, whose α = 2, 4 multiply twice the surface resistance |
+| Bolton, Kim 2010, correlation | 2(14.1 h/d + 117)/√f | computed; sharp edges, d 0.10 to 0.61 mm, h 0.10 to 0.91 mm, φ 0.5 to 4 % | the paper |
+
+`studies/perforated_plate_ends.py` **computed** β with [`solve_thermoviscous_acoustics`](thermoviscous_acoustics.md) on one hole and its cell of gas:
+
+| x | sharp edges | edges rounded by 0.1 d |
+|---|---|---|
+| 0.3 | 43.4 | 34.8 |
+| 1 | 13.2 | 10.6 |
+| 3 | 5.4 | 4.5 |
+| 10 | 3.8 | 3.1 |
+| 30 | 3.5 | 2.8 |
+
+- **No constant is right.** By a rule fixed beforehand (within 10 % at every thickness and open share run) 4 holds for sharp edges at x = 10 only, 1 and 8 nowhere. In slow flow the friction tends to 6πη/d, which no constant β gives.
+- Plate thickness, 0.5 to 2 diameters, changes β by 0.4 %; the open share, 1 to 4 %, by 2 %.
+- It matters for wide holes: 3 mm holes in a 1 mm plate, 5 % open, 50 mm before a wall, absorb at most 0.11 with β = 1, 0.23 with 4, 0.37 with 8 and 0.21 with the computed value. For 0.3 mm holes all give about 1.
+
+**How to choose:** pass the computed functions for sharp, clean edges; for rounded, burred or painted edges use a value measured on the plate or on one like it.
+
+`computed_sharp_edge_end_resistance_factor(x)` = √(3.458² + (12.788/x)²) and `computed_sharp_edge_end_mass_factor(x, φ)` = 0.85ψ + 0.4708/[1 + (x/4.117)^1.502] fit the runs within 3 % and 2 %. They warn outside x = 0.3 to 30 and φ = 1 to 4 %; the runs had h/d = 0.5 to 2.
+The form registered beforehand, β∞ + c/x, was off by up to 17 % against 5 % (not met). The root form was found afterwards and then checked on six new cases (x 0.6 to 60, h/d 0.5 to 3, φ 0.5 to 8 %), where it is within 1.9 %.
+
+**An independent computation agrees.** Bolton and Kim's figure 4 shows their flow computation for d = h = 0.1016 mm, φ = 2 %, sharp edges. Read from a figure, their flow resistance rises from about 450 to about 500 Pa s/m between 100 and 8000 Hz; the same hole here gives 450 to 504. Their fitted
+correlation lies below their own computed curve for this plate, and their reactance lies above the one here (both read from a figure); the gas in their inlet and outlet channels may be the reason. **No measurement was compared.**
+
+## Interior impedances
+
+`interior_impedances={tag: plate or Z}`, with `tag` one of `mesh.boundary_edges` whose edges lie **inside** the mesh. Z is any complex number with Re Z ≥ 0 and Z ≠ 0; a resistive screen is a real Z, a mass per area M is −iωM.
+
+- The solver cuts the mesh along the tag, and the result's `mesh` is the cut one: its nodes on the plate are doubled (tripled where three plates meet), once at a rim inside the gas. That mesh has coincident nodes, so the solvers do not take it as an input.
+- A tag of a single edge with both ends in the gas is refused: nothing would separate its two faces.
+- `interior_impedance_dissipation` (W), or `_per_depth` (W/m) in the planar case, is {tag: time-averaged power lost}, part of the power balance.
+- The faces of the plate carry no boundary-layer loss of their own; β holds it. A plate counts as a wall in the warning about close walls.
+
+## Limits
+
+Rigid plate, round holes, gas at rest, small amplitudes (no jets), no flow along the plate. `PerforatedPlateWarning` reports holes under ten mean free paths (0.7 µm), holes further apart than a tenth of a wavelength, and a plate made with another viscosity than the solve's.
+**A `PerforatedPlate` that touches a region of `porous_regions` is refused.** The gas that moves outside the holes then moves inside the absorber, which adds resistance: by an estimate from the absorber's density and half
+of the end mass, on a foam of 18.7 kPa s/m² the resistance of a plate with 0.5 mm holes and 4 % open area about doubles, and with 3 mm holes and 8 % it grows about 9 to 23 times. Leave a gap of gas of at least a hole diameter
+between them, or give the impedance of the plate on that absorber as a number.
+The model has no thermal loss of its own; an adiabatic plate changed the computed friction by at most 0.1 %. The full thermoviscous model, 3D and JSON documents do not take interior impedances yet.
+
+## Validation
+
+The criteria were fixed before the code was written.
+
+| Check | Threshold | Measured |
+|---|---|---|
+| B1 the plate's formula against one written separately, 40 digits | 1e-12 | met |
+| B2 plate, air or foam and air (Z as a number on the foam), rigid wall, planar and axisymmetric, 500 and 2000 Hz, against transfer matrices | 1e-3 | 7.1e-6 |
+| B3 a vanishing Z against no plate; a huge Z against a wall | 1e-7 | 7.4e-9; 2.2e-9 |
+| B4 power balance; plate loss against ½ Re Z \|v\|² | 1e-10; 1e-6 | met |
+| B5 a plate, as a number Z, on the lining of a duct, 250 to 2000 Hz: transmission loss against mode matching | 0.1 dB | 0.0008 dB |
+| B6 a plate over half of a duct, against half the element size (L2) | 3e-3 | 9.4e-4 |
+| B7 three plates that meet: balance; triangles renumbered | 1e-10; 1e-9 | met |
+| B8 the plate against a hole solved in full, x = 3 and 10: end factors of a plate twice as thick; the two functions | 5e-2 | 2.9e-4; 3.9e-3 |
+| B9 refusals and warnings | exact | all |
+| B10 without `interior_impedances` nothing changes | identical bytes | identical |
+
+- Eight errors put into the code each fail a check. One of them, p₁ + p₂ in place of p₁ − p₂, passed the registered checks B2 and B3, since the sound in front of a plate that parts the gas does not see the sign behind it. Checks of the pressure behind the plate were added and catch it.
+- Checks of the study itself: slow flow against 6πη/d 2.4 % (threshold 5 %), halved elements 0.4 % (2 %), a rounded edge against the wall condition 4.6 % (5 %).
+
+## Sources
+
+J. S. Bolton, N. Kim, *Acoustics Australia* **38**, 134 (2010), [PDF](https://www.acoustics.asn.au/journal/2010/2010_38_3_Bolton_Kim.pdf); C. Li, B. Cazzolato, A. Zander, *J. Acoust. Soc. Am.* **139**, 93 (2016), [HAL](https://hal.archives-ouvertes.fr/hal-02345729/file/Li2016.pdf); H. Ruiz Villamil, thesis, Universidad
+Politécnica de Madrid (2012), [PDF](https://oa.upm.es/14758/1/HEIDI_RUIZ_VILLAMIL_2.pdf); Fok's series after A. Javareshkian, thesis, TU Munich (2022). The papers of Maa and of Guo were not available and are quoted through these.

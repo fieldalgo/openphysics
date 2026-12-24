@@ -4272,6 +4272,8 @@
   "enclosure_radiative_heat_rate": "enclosure_radiative_heat_rate",
   "enclosure_radiative_heat_rate_per_depth": "enclosure_radiative_heat_rate_per_depth",
   "end_load_ratio": "end_load_ratio",
+  "end_mass_factor": "end_mass_factor",
+  "end_resistance_factor": "end_resistance_factor",
   "end_time": "end_time",
   "energy_balance_error": "energy_balance_error",
   "energy_release_rate": "energy_release_rate",
@@ -4376,6 +4378,7 @@
   "hole_auger_coefficient": "hole_auger_coefficient",
   "hole_concentration": "hole_concentration",
   "hole_current_per_depth": "hole_current_per_depth",
+  "hole_diameter": "hole_diameter",
   "hole_lifetime": "hole_lifetime",
   "hole_mobility": "hole_mobility",
   "hole_quasi_fermi_potential": "hole_quasi_fermi_potential",
@@ -4428,6 +4431,8 @@
   "interface_separation": "interface_separation",
   "interface_tangential_stiffness": "interface_tangential_stiffness",
   "interface_traction": "interface_traction",
+  "interior_impedance_dissipation": "interior_impedance_dissipation",
+  "interior_impedance_dissipation_per_depth": "interior_impedance_dissipation_per_depth",
   "intrinsic_carrier_concentration": "intrinsic_carrier_concentration",
   "inverse_plastic_right_cauchy_green": "inverse_plastic_right_cauchy_green",
   "inward_current": "current",
@@ -4662,6 +4667,7 @@
   "offset": "offset",
   "ogden_exponent": "ogden_exponent",
   "ogden_relative_weight": "ogden_relative_weight",
+  "open_area_ratio": "open_area_ratio",
   "opening_stress_intensity_factor": "opening_stress_intensity_factor",
   "optical_path_length": "optical_path_length",
   "optimality_residual": "optimality_residual",
@@ -4704,6 +4710,7 @@
   "particle_velocity": "particle_velocity",
   "path_length": "path_length",
   "penalization_exponent": "penalization_exponent",
+  "perforation_constant": "perforation_constant",
   "perimeter": "perimeter",
   "period": "period",
   "periodicity_gap": "periodicity_gap",
@@ -4723,6 +4730,7 @@
   "plastic_strain": "plastic_strain",
   "plastic_viscosity": "plastic_viscosity",
   "plate_buckling_coefficient": "plate_buckling_coefficient",
+  "plate_thickness": "plate_thickness",
   "pml_absorption_rate": "pml_absorption_rate",
   "pml_l2_fraction": "pml_l2_fraction",
   "pml_minimum_physical_fraction": "pml_minimum_physical_fraction",
@@ -5155,6 +5163,6 @@
   "rms_stress": {"complex": false}
  },
  "display_groups": {
-  "length": {"menu": ["pm", "nm", "Angstrom", "um", "mm", "cm", "m", "in", "mil"], "quantities": ["air_entry_head", "air_wavelength", "beam_waist_radius", "bend_origin", "bend_radius", "box_size", "centroid", "control_displacement", "deflection", "delaminated_length", "depth", "design_velocity", "displacement", "displacement_r", "displacement_x", "displacement_y", "displacement_z", "element_size", "expected_extent", "filter_radius", "flange_thickness", "flange_width", "gap", "head_tolerance", "height", "huray_sphere_radius", "hydraulic_diameter", "initial_displacement", "initial_displacement_r", "initial_displacement_x", "initial_displacement_y", "initial_displacement_z", "initial_level_set", "initial_pressure_head", "integration_annulus_radii", "interface_separation", "length", "length_scale", "level_set", "line_length", "load_point_displacement", "lower_corner_position", "maximum_displacement", "maximum_displacement_r", "maximum_displacement_x", "maximum_displacement_y", "maximum_displacement_z", "maximum_path_length", "maximum_pressure_head", "mean_displacement", "mean_displacement_r", "mean_displacement_x", "mean_displacement_y", "mean_displacement_z", "mean_free_path", "melted_length", "minimum_gap", "missing_mass_displacement", "missing_mass_displacement_r", "missing_mass_displacement_x", "missing_mass_displacement_y", "missing_mass_displacement_z", "modal_displacement", "modal_displacement_r", "modal_displacement_x", "modal_displacement_y", "modal_displacement_z", "mode_field_diameter", "moment_origin", "node_coordinates", "offset", "optical_path_length", "outside_distance_limit", "particle_diameter", "path_length", "perimeter", "pml_thickness", "position", "prescribed_displacement", "prescribed_displacement_r", "prescribed_displacement_x", "prescribed_displacement_y", "prescribed_displacement_z", "prescribed_pressure_head", "pressure_head", "prestress_displacement", "process_zone_length", "radial_clearance", "radius", "refinement_distance", "resonance_wavelength", "rms_displacement", "rms_displacement_r", "rms_displacement_x", "rms_displacement_y", "rms_displacement_z", "rms_roughness", "separation", "sheet_thickness", "skin_depth", "slip", "slip_increment", "spectral_displacement", "station_displacement", "step_length", "thermal_boundary_layer_thickness", "thermal_characteristic_length", "thickness", "translation", "tube_inner_radius", "tube_outer_radius", "unnormalized_electric_field_line_integral", "upper_corner_position", "vacuum_wavelength", "viscous_boundary_layer_thickness", "viscous_characteristic_length", "wavelength_step", "web_thickness", "width"], "shape_numbers": true}
+  "length": {"menu": ["pm", "nm", "Angstrom", "um", "mm", "cm", "m", "in", "mil"], "quantities": ["air_entry_head", "air_wavelength", "beam_waist_radius", "bend_origin", "bend_radius", "box_size", "centroid", "control_displacement", "deflection", "delaminated_length", "depth", "design_velocity", "displacement", "displacement_r", "displacement_x", "displacement_y", "displacement_z", "element_size", "expected_extent", "filter_radius", "flange_thickness", "flange_width", "gap", "head_tolerance", "height", "hole_diameter", "huray_sphere_radius", "hydraulic_diameter", "initial_displacement", "initial_displacement_r", "initial_displacement_x", "initial_displacement_y", "initial_displacement_z", "initial_level_set", "initial_pressure_head", "integration_annulus_radii", "interface_separation", "length", "length_scale", "level_set", "line_length", "load_point_displacement", "lower_corner_position", "maximum_displacement", "maximum_displacement_r", "maximum_displacement_x", "maximum_displacement_y", "maximum_displacement_z", "maximum_path_length", "maximum_pressure_head", "mean_displacement", "mean_displacement_r", "mean_displacement_x", "mean_displacement_y", "mean_displacement_z", "mean_free_path", "melted_length", "minimum_gap", "missing_mass_displacement", "missing_mass_displacement_r", "missing_mass_displacement_x", "missing_mass_displacement_y", "missing_mass_displacement_z", "modal_displacement", "modal_displacement_r", "modal_displacement_x", "modal_displacement_y", "modal_displacement_z", "mode_field_diameter", "moment_origin", "node_coordinates", "offset", "optical_path_length", "outside_distance_limit", "particle_diameter", "path_length", "perimeter", "plate_thickness", "pml_thickness", "position", "prescribed_displacement", "prescribed_displacement_r", "prescribed_displacement_x", "prescribed_displacement_y", "prescribed_displacement_z", "prescribed_pressure_head", "pressure_head", "prestress_displacement", "process_zone_length", "radial_clearance", "radius", "refinement_distance", "resonance_wavelength", "rms_displacement", "rms_displacement_r", "rms_displacement_x", "rms_displacement_y", "rms_displacement_z", "rms_roughness", "separation", "sheet_thickness", "skin_depth", "slip", "slip_increment", "spectral_displacement", "station_displacement", "step_length", "thermal_boundary_layer_thickness", "thermal_characteristic_length", "thickness", "translation", "tube_inner_radius", "tube_outer_radius", "unnormalized_electric_field_line_integral", "upper_corner_position", "vacuum_wavelength", "viscous_boundary_layer_thickness", "viscous_characteristic_length", "wavelength_step", "web_thickness", "width"], "shape_numbers": true}
  }
 }

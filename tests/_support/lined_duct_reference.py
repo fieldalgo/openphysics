@@ -10,7 +10,7 @@ from thermoviscous_reference import Air
 
 
 class LinedDuct:
-    def __init__(self, foam, h, d, length, air=Air(), lining_modes=36, duct_modes=18, degree=40):
+    def __init__(self, foam, h, d, length, air=Air(), lining_modes=36, duct_modes=18, degree=40, plate=None):
         w, (rho, bulk) = air.omega, foam.fluid(air)
         (rho0, bulk0), g = plain(air), np.polynomial.legendre.leggauss(degree + 4)
         x, weight = g
@@ -20,9 +20,10 @@ class LinedDuct:
         # the two hat functions, then polynomials that vanish at both ends
         shape = np.column_stack([(1 - x) / 2, (1 + x) / 2, value[:, 2:] - value[:, :-2]])
         steep = np.column_stack([np.full(len(x), -0.5), np.full(len(x), 0.5), slope[:, 2:] - slope[:, :-2]])
-        n = 2 * degree + 1
+        # with a plate of impedance ``plate`` on the lining the two layers have their own value at y = h
+        n, own = 2 * degree + 1 + (plate is not None), 1 if plate is None else 2 * degree + 1
         inner = np.arange(degree - 1)
-        layers = ((np.r_[0, 1, 3 + inner], h, rho0, bulk0), (np.r_[1, 2, degree + 2 + inner], d, rho, bulk))
+        layers = ((np.r_[0, 1, 3 + inner], h, rho0, bulk0), (np.r_[own, 2, degree + 2 + inner], d, rho, bulk))
         light, stiff, soft = (np.zeros((n, n), dtype=complex) for _ in range(3))
         for dofs, size, r, k in layers:
             at = np.ix_(dofs, dofs)
@@ -30,6 +31,8 @@ class LinedDuct:
             light[at] += mass / r
             soft[at] += mass / k
             stiff[at] += (steep.T * weight) @ steep * 2 / size / r
+        if plate is not None:
+            stiff[np.ix_([1, own], [1, own])] += -1j * w / plate * np.array([[1, -1], [-1, 1]])
         square, modes = scipy.linalg.eig(w * w * soft - stiff, light)
         wave = np.sqrt(square + 0j)
         wave = np.where(wave.imag < 0, -wave, wave)
