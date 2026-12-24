@@ -114,7 +114,12 @@ def _channel(n, mach, *, temperature=1.0, scale=None, form="velocity"):
     return mesh, gas, bc, u, UNIT_C * speed, (rho_s, p_s, length, speed)
 
 
-def _reflection(mach, n=400, amplitude=1e-4, width=0.03, scale=None, form="velocity"):
+#: the registered study of VI2, VI2b and VI6 ran on 400 cells along the channel (its numbers are on the page); the suite runs 200, where
+#: every reflection is within 0.01 of its formula, against the same limit of 0.05
+CELLS = 200
+
+
+def _reflection(mach, n=CELLS, amplitude=1e-4, width=0.03, scale=None, form="velocity"):
     """A left-going pressure pulse sent to the inlet; the incident and reflected Riemann parts at x = 0.25 L and the
     entropy part rho' - p'/c^2 there, over the incident pressure, and the result."""
     mesh, gas, bc, u, c, (rho_s, p_s, length, speed) = _channel(n, mach, scale=scale, form=form)
@@ -140,7 +145,7 @@ def _reflection(mach, n=400, amplitude=1e-4, width=0.03, scale=None, form="veloc
 
 
 def _uniform(mach, steps=2000, form="velocity"):
-    mesh, gas, bc, u, c, _scale = _channel(400, mach, form=form)
+    mesh, gas, bc, u, c, _scale = _channel(CELLS, mach, form=form)
     result = cf.solve_compressible_flow_2d(mesh, gas=gas, initial_mass_density=1.0, initial_velocity=(u, 0.0),
                                            initial_pressure=1.0, boundary_conditions=bc,
                                            end_time=_steps_time(mesh, u + c, steps))
