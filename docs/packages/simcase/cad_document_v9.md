@@ -600,14 +600,23 @@ derivation.
   where that does not work and its nodes form a convex quadrilateral, one node goes where the diagonals cross and the
   tetrahedra round both diagonals are cut there. Where one diagonal lies on a facet, as when the flat tetrahedron lies on
   a tilted face whose samples are off its plane by rounding, that one stays, and the tetrahedra round the other are
-  replaced by those from one node inside them to each of their outer triangles. An edge on a body's face or a contact is never removed or cut, so faces,
+  replaced by those from one node inside them to each of their outer triangles. Where none of this works, the nodes inside
+  the body round the flat tetrahedra left are moved, once: round by round, each to where the worst tetrahedron it belongs to
+  is best (the mesher can leave nodes 1e-8 mm from a face, in a row beside the long edge of a narrow triangle). A
+  tetrahedron still flat is taken out with the flat ones beside it and those over them that a new node inside does not
+  see whole, and the hollow is filled from that node (three flat ones side by side on one face). No node on a face or a
+  contact ever moves. With more than 200 flat tetrahedra left neither is tried. An edge on a body's face or a contact is never removed or cut, so faces,
   contacts, areas and names stay as they were. The floor of 10⁻¹² is unchanged. Every check of version 6 section 8 then
   runs again on the result, and a mesh that cannot be cleaned, or fails a check, is refused as it was. The mesh's `stats`
-  gain `flat_removed` `{"flips", "nodes"}`, the edge removals made and the nodes added; a mesh that passed the checks as
+  gain `flat_removed` `{"flips", "nodes"}`, the edge removals made and the nodes added, and `"moved"`, the nodes moved, where
+  any were; a mesh that passed the checks as
   the mesher made it has no such key and is not changed. Measured on a chip package (16 × 16 × 1.6 mm, a 0.1 mm attach
   layer): a quarter of it meshes at all of 15 sizes from 0.25 to 3 mm (before: 4), the whole at 7 of 10 (before: none), with 0 to 6
   nodes added. Limit: at h 1.6, 1.5 and 0.8 mm the whole package is still refused; where examined (1.5 and 0.8) the mesh holds nodes
-  the mesher put 1e-15 to 1e-14 mm off a plane.
+  the mesher put 1e-15 to 1e-14 mm off a plane (measured before nodes were moved). With moved nodes and refilled hollows
+  two public parts mesh that were refused: CTC-04 at h 93.57 mm (746,312 tetrahedra, 173 nodes moved, smallest V / h³
+  1.9e-12, about 30 s more) and CTC-02 at h 9 mm (1,067,043, one node added), both measured with the element limit
+  lifted in the test.
 - **X3 and the K2 floor (stage 7c section 3.3, user's decision).** The K2 floor of `V / h³` at least 1e-6
   is not applied to X3 (NIST CTC-05). Its smallest `V / h³` is recorded per size: 1.85e-6 at h 8,
   9.61e-7 at h 10, and 6.73e-8 to 1.31e-7 at h 12 to 20, set by a 0.205 mm feature beside its curved
