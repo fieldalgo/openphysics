@@ -74,6 +74,7 @@ steady motion: [3D steady moving conductors (`em.moving_conductor3d`)](em_moving
 | `physics.<name>.conductors` | both | solid conductors `{name: {"region": r, "terminals": [inflow, outflow], "current": I}}` ([Conductors](#conductors)) |
 | `physics.<name>.flux_walls` | both | boundary names where n × A = 0; every other outer face is natural (n × H = 0) |
 | `physics.<name>.frequency` | eddy | Hz, > 0, required |
+| `physics.<name>.accept` | eddy | `{"W-SKIN-DEPTH": "reason"}`: acknowledges the warning of [cells too large for the skin depth](../galerkin/wave_cells.md#skin-depth) |
 | `materials.<m>.relative_permeability` | both | real, > 0; absent: 1. In a magnet, the recoil permeability |
 | `materials.<m>.electrical_conductivity` | eddy | S/m, ≥ 0; absent: 0 S/m. A constant only |
 | `materials.<m>.bh_model` | magnetostatics | a nonlinear B-H curve ([B-H curves](#b-h-curves)) |

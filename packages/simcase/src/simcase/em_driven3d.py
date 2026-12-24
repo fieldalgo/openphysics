@@ -430,16 +430,18 @@ def _solve(doc, mesh, route, built, start, verbose):
     solve_mesh, kwargs, tags = solver_call(doc, mesh, built)
     check_size(solve_mesh, kwargs)                       # E-MESH-COUNT, before any assembly
     meshed = start if given else time.perf_counter()
-    try:
-        matrix = maxwell3d.scattering_matrix_3d(solve_mesh, **kwargs)
-    except ValueError as exc:
-        _geometry_refusal(exc, doc, tags)
+    from ._late_notes import GUIDE, noted
+    fields = []
+    with noted(doc, maxwell3d.AbsorbingFaceWarning, GUIDE, f"{entry(doc)[2]}.absorbing", names=tags):
+        try:
+            matrix = maxwell3d.scattering_matrix_3d(solve_mesh, **kwargs)
+        except ValueError as exc:
+            _geometry_refusal(exc, doc, tags)
+        if doc.si["results"]["save_fields"]:
+            for tag in kwargs["port_faces"]:
+                fields.append(maxwell3d.solve_time_harmonic_electric_field_3d(solve_mesh, driven_port=tag, **kwargs))
     warn_wavelength(doc, solve_mesh, kwargs)
     warn_near_ports(doc, solve_mesh, kwargs, matrix.higher_mode_error)
-    fields = []
-    if doc.si["results"]["save_fields"]:
-        for tag in kwargs["port_faces"]:
-            fields.append(maxwell3d.solve_time_harmonic_electric_field_3d(solve_mesh, driven_port=tag, **kwargs))
     timings = {"mesh": meshed - start, "solve": time.perf_counter() - meshed}
     result = DrivenRunResult(doc, solve_mesh, route, kwargs, tags, np.asarray(matrix.scattering_parameter),
                              fields, timings, [])

@@ -79,9 +79,10 @@ from ._nedelec2_3d import Nedelec2Space3D as _Nedelec2Space3D
 from . import _maxwell3d_pml as _pml
 from ._maxwell3d_pml import AbsorbingLayerWarning, PMLBox
 from .mesh3d import Mesh3D
+from ._wave_cells import AbsorbingFaceWarning, note_absorbing_faces
 
-__all__ = ["AbsorbingLayerWarning", "PMLBox", "TimeHarmonicElectricField3DResult", "ScatteringMatrix3DResult",
-           "ModalPorts3DResult", "ScatteringSweep3DResult", "solve_time_harmonic_electric_field_3d", "scattering_matrix_3d",
+__all__ = ["AbsorbingFaceWarning", "AbsorbingLayerWarning", "PMLBox", "TimeHarmonicElectricField3DResult",
+           "ScatteringMatrix3DResult", "ModalPorts3DResult", "ScatteringSweep3DResult", "solve_time_harmonic_electric_field_3d", "scattering_matrix_3d",
            "solve_modal_ports_3d", "sweep_scattering_3d", "tangential_face_mass_3d"]
 
 _FACE_EDGES = ((0, 1), (0, 2), (1, 2))
@@ -341,6 +342,14 @@ def _validate(mesh, frequency, relative_permittivity, port_faces, absorbing_face
         tets = _touching_tets(mesh, mesh.tagged_faces[tag])
         if np.any(eps[tets] != 1.0):
             raise ValueError(f"the tetrahedra touching face tag {tag!r} must be vacuum (relative_permittivity 1)")
+    ends = {}
+    for tag in absorbing:
+        try:
+            face = _port(mesh, tag)
+        except ValueError:                                           # not a rectangle: not the end of a guide
+            continue
+        ends[tag] = face.a, face.b
+    note_absorbing_faces(k0, {tag: (p.a, p.b) for tag, p in zip(ports, geometry)}, ends, _C0, stacklevel=4)
     return k0, eps, ports, absorbing, geometry, betas
 
 

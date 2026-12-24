@@ -1,0 +1,8 @@
+{
+ "durations": {
+  "seconds": {
+   "tests/galerkin/test_wave_cells.py": 1.5,
+   "tests/simcase/test_wave_cells_diagnostic.py": 9.0
+  }
+ }
+}

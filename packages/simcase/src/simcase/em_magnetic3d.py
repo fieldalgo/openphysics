@@ -575,7 +575,11 @@ def _solve(doc, mesh, route, built, t_mesh, verbose):
     t0 = time.perf_counter()
     try:
         if kind == EDDY:
-            eddy = solve_eddy(inputs, p["frequency"])
+            from galerkin.eddy_current3d import SkinDepthWarning
+
+            from ._late_notes import SKIN, noted
+            with noted(doc, SkinDepthWarning, SKIN):
+                eddy = solve_eddy(inputs, p["frequency"])
             solved = (eddy, *eddy_fields(eddy, inputs))
         else:
             solved = solve_magnetostatics(inputs)
