@@ -2800,7 +2800,7 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # and negative_eigenvalue_count, the number of negative eigenvalues of the symmetric tangent at each state, -1
     # where not determined (a result): 812 and 812 until then.
     assert units.quantity("negative_eigenvalue_count").places == ("result",)
-    assert len(units._ENTRIES) == 813 and len(names) == 813
+    assert len(units._ENTRIES) == 813 and len(names) == 1071
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal
