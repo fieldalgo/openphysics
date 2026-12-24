@@ -3241,13 +3241,6 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** "no check is added for it"
   - **Impact:** Conjugate heat transfer in a laminar flow (`thermal.conjugate2d`, `thermal.conjugate3d`): not established: "not caught: the temperature is identical bit for bit"
 
-### [document_format.md](../packages/simcase/document_format.md)
-
-- **Item** ([Celsius written as kelvin in lists](../packages/simcase/document_format.md#celsius-written-as-kelvin-in-lists)): C1 (g), the three cryogenic tables, is registered, not met in one respect: the registration asked for real tables, each written over the range its source gives with the source named in the test. The test writes the temperature ranges of copper (4 to 300 K), silicon (77 to 400 K) and bismuth telluride (100 to 400 K) with made-up property values, and names no source, as the project decided before the test was written: the rule reads the temperature axis only. The three give no warning beside a 300 K boundary temperature, as registered.
-  - **Cause:** "the rule reads the temperature axis only"
-  - **Next action:** not documented
-  - **Impact:** Document format 0.3: the exact reader, the slot table and diagnostics: not established: "names no source"
-
 ### [electrochemistry2d.md](../packages/simcase/electrochemistry2d.md)
 
 - **Item** ([Validation](../packages/simcase/electrochemistry2d.md#validation)): Check: T3; Case: Cottrell (a concentration step), dt ∝ h²; Threshold: ≤ 1e-3 at T on the finer level, order ≥ 1.8 at T and T/4; Measured: **at the levels first chosen (h = 0.02, 0.01 mm), 1.19e-3: registered, not met**; orders 2.13 and 2.09. Post hoc, h = 0.005 mm: 3.0e-4, orders 1.99 and 2.00
