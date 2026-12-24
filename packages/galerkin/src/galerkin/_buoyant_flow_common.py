@@ -148,6 +148,13 @@ def fluid_parts(fluid, rho, mu, prescribed, traction, force, flow_class=NavierSt
     return parts
 
 
+def _products(weights, rows, columns):
+    """Per triangle the sum over the quadrature points of weight * row_i * column_j, (T, 6, 6). The functions are
+    (Q, 6), the same on every triangle, or (T, Q, 6). A matrix product: an einsum of three and more operands runs
+    through every index at once and took half of a transient run."""
+    return np.swapaxes(weights[..., None] * rows, 1, 2) @ columns
+
+
 def stacked(blocks, horizontal=False):
     if len(blocks) == 1:
         return blocks[0]
@@ -482,9 +489,9 @@ class CoupledSystem:
         dT = np.einsum("tqjd,tj->tqd", self.dphi, T_local)                         # grad T
         lap_T = np.einsum("tj,tj->t", self.lap, T_local)                           # Laplacian of T (constant)
         rc = self.rho_c
-        advection = np.einsum("t,tq,qi,tqj->tij", rc, self.w, self.phi, stream)
+        advection = _products(rc[:, None] * self.w, self.phi, stream)
         # d/du of int rho_c phi_i (u . grad T): component c, column N_j (u's P2 basis = phi)
-        d_adv = [np.einsum("t,tq,qi,qj,tq->tij", rc, self.w, self.phi, self.phi, dT[..., c]) for c in range(2)]
+        d_adv = [_products(rc[:, None] * self.w * dT[..., c], self.phi, self.phi) for c in range(2)]
         if self.stabilization == "supg":
             centroid = _p2.basis(np.full((1, 3), 1.0 / 3.0))[0]
             u_c = np.einsum("i,tic->tc", centroid, u_local)
@@ -501,9 +508,9 @@ class CoupledSystem:
                 operator = operator + c * rc[:, None, None] * self.phi[None]
                 supg_load = supg_load + np.einsum("t,tq,tqi,tq->ti", tau * rc, self.w, stream, h_q - c * anchor)
                 strong = strong + rc[:, None] * (c * np.einsum("qi,ti->tq", self.phi, T_local) - h_q)
-            supg = np.einsum("t,tq,tqi,tqj->tij", tau, self.w, stream, operator)
-            d_supg = [np.einsum("t,tq,qj,tqi,tq->tij", tau, self.w, self.phi, self.dphi[..., c], strong)
-                      + np.einsum("t,tq,tqi,qj,tq->tij", tau * rc, self.w, stream, self.phi, dT[..., c])
+            supg = _products(tau[:, None] * self.w, stream, operator)
+            d_supg = [_products(tau[:, None] * self.w * strong, self.dphi[..., c], self.phi)
+                      + _products((tau * rc)[:, None] * self.w * dT[..., c], stream, self.phi)
                       for c in range(2)]
         else:
             supg = np.zeros_like(advection)
