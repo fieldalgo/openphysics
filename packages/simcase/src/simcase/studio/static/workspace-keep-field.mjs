@@ -56,7 +56,9 @@ const sent=new WeakSet();                       // every field whose text was ap
 /** Coming to a text field and typing in it change nothing yet: an answer that comes at that moment is still an answer. */
 const onlyTyping=ev=>(ev.type==='click'||ev.type==='keydown'&&ev.key!=='Enter')&&!!ev.target.matches?.(TEXT);
 function follow(ev){
- if(ev.type==='input'){if(applied?.contains(ev.target))applied=null;sent.delete(ev.target);typed=ev.target;return;}
+ if(ev.type==='input'){if(applied?.contains(ev.target))applied=null;sent.delete(ev.target);typed=ev.target;
+  for(let host=ev.target;host;host=host.parentElement)if(keeps.has(host)){record(host);break;}
+  return;}
  if(ev.type==='change'||ev.type==='submit'||ev.type==='keydown'&&ev.key==='Enter'&&!ev.isComposing)if(ev.target===typed||ev.target.contains?.(typed))typed=null;
  if(ev.type==='submit')for(const field of ev.target.elements??[])sent.add(field);
  if(ev.type==='change'||ev.type==='submit')applied=ev.target;
@@ -114,8 +116,53 @@ function formFields(host){
 const boxed=el=>el.type==='checkbox'||el.type==='radio',shows=el=>boxed(el)?el.checked:el.value;
 const drawnWith=new WeakMap();                  // field → what it showed when the panel was drawn
 const changed=el=>drawnWith.has(el)&&drawnWith.get(el)!==shows(el);
+/** Forms that add a new thing: what is typed in them is in no model yet, and nobody takes it for the model's. */
+const ADDS='[data-frame-op],[data-frame-add-key]';
+/**
+ * What is typed on one page and not applied: kept while another row, tab or page is shown, until it is applied, set back
+ * or ``clear`` is called (another document is opened). row(): the row its panel shows; show(row): shows another one;
+ * over(text): what notApplied said does not hold any longer.
+ */
+export function keptTexts({row,show,over}){
+ return {rows:new Map(),opening:0,told:null,row,show,over,
+  clear(){this.rows.clear();this.opening++;this.quiet();},
+  /** The page is left, or what was asked for is no longer asked. */
+  quiet(){const told=this.told;this.told=null;if(told)over(told.text);},
+  any(){return [...this.rows.values()].some(texts=>[...texts.values()].some(t=>!t.adds));}};
+}
+const keeps=new WeakMap();                      // host → [the keptTexts of the page drawn in it, the row, its opening]
+const plies=host=>host.querySelectorAll('[data-shell-ply]').length;
+/** Takes down what is typed in the panel of ``host`` and not applied. */
+function record(host){
+ const [kept,row,opening]=keeps.get(host)??[];if(!kept||opening!==kept.opening)return;
+ const texts=kept.rows.get(row)??new Map();
+ for(const [form,el,key] of formFields(host)){
+  if(!drawnWith.has(el))continue;                          // of another page, drawn since
+  if(changed(el)&&!sent.has(el))texts.set(key,{was:drawnWith.get(el),now:shows(el),adds:form.matches(ADDS),plies:form.nodeName==='FORM'?null:plies(host)});
+  else texts.delete(key);
+ }
+ if(texts.size)kept.rows.set(row,texts);else kept.rows.delete(row);
+ const told=kept.told;
+ if(told&&!(kept.row()===told.row&&told.keys.some(k=>kept.rows.get(told.row)?.has(k)))){
+  kept.quiet();for(const p of host.querySelectorAll('[role=status]'))if(p.textContent===told.text)p.remove();}
+}
+/** Draws, and puts what was typed at this row and not applied in its fields again, where the model's value is as it was. */
+function drawKept(host,draw,kept){
+ record(host);keeps.delete(host);draw();
+ const row=kept.row(),texts=kept.rows.get(row),seen=new Set(),count=plies(host);
+ for(const [,el,key] of formFields(host)){
+  drawnWith.set(el,shows(el));const t=texts?.get(key);
+  // a ply goes by its place: with a ply more or less another one may have come there
+  if(!t||t.was!==shows(el)||t.plies!==null&&t.plies!==count)continue;
+  seen.add(key);if(boxed(el))el.checked=t.now;else el.value=t.now;}
+ for(const key of [...texts?.keys()??[]])if(!seen.has(key))texts.delete(key);
+ if(texts&&!texts.size)kept.rows.delete(row);
+ keeps.set(host,[kept,row,kept.opening]);
+}
 /** Draws; keep: the fields typed in and not applied get their text again, where the model's value is as it was. */
-function drawForms(host,draw,keep){
+function drawForms(host,draw,keep,kept){
+ if(kept)return drawKept(host,draw,kept);
+ keeps.delete(host);
  // a ply goes by its place, and another ply may have come there
  const typed=new Map(keep?formFields(host).filter(([form,el])=>form.nodeName==='FORM'&&!sent.has(el)&&changed(el)).map(([,el,key])=>[key,[drawnWith.get(el),shows(el)]]):[]);
  draw();
@@ -123,36 +170,55 @@ function drawForms(host,draw,keep){
   drawnWith.set(el,shows(el));const was=typed.get(key);if(!was||was[0]!==shows(el))continue;
   if(boxed(el))el.checked=was[1];else el.value=was[1];}
 }
-/** Forms that add a new thing: what is typed in them is in no model yet, and nobody takes it for the model's. */
-const ADDS='[data-frame-op],[data-frame-add-key]';
 const NOT_APPLIED={en:(does,names)=>`${does}: ${names} on this page ${names.includes(', ')?'are':'is'} changed but not applied. Press its Apply button, then try again.`,
  ko:(does,names)=>`${does}: 이 화면에서 고친 ${names} 값이 아직 적용되지 않았습니다. 그 칸의 Apply(적용) 단추를 누른 뒤 다시 하십시오.`};
-const DOES={save:{en:'Nothing was saved',ko:'저장하지 않았습니다'},run:{en:'Not run',ko:'실행하지 않았습니다'}};
+const DOES={save:{en:'Nothing was saved',ko:'저장하지 않았습니다'},run:{en:'Not run',ko:'실행하지 않았습니다'},plies:{en:'The plies are as they were',ko:'층을 그대로 두었습니다'}};
 /**
  * What the page says instead of saving or running while a form of its panel shows a value the model does not have, or
- * null. The first such field gets the focus.
+ * null. The first such field gets the focus. kept: the page's keptTexts; its other rows are looked at too, and the first
+ * one with such a value is shown.
  */
-export function notApplied(host,does){
+export function notApplied(host,does,kept=null){
  if(!host)return null;
- const go=waiting.get(host);if(go){waiting.set(host,null);const mine=step=step??{field:null};try{go();}finally{if(step===mine)step=null;}}
- const fields=formFields(host).filter(([form,el])=>!form.matches(ADDS)&&changed(el)).map(([,el])=>el);
- if(!fields.length)return null;
- fields[0].focus();
+ const asStep=f=>{const mine=step=step??{field:null};try{f();}finally{if(step===mine)step=null;}};
+ const go=waiting.get(host);if(go){waiting.set(host,null);asStep(go);}
+ // a text that was applied is the model's, though its panel is drawn anew only with the server's answer
+ const ofPlies=does==='plies';                     // moving, adding or removing a ply: only the plies' own fields are in the way
+ // a text that was applied is the model's already, though its panel is drawn anew only with the server's answer
+ const find=()=>formFields(host).filter(([form,el])=>!form.matches(ADDS)&&changed(el)&&!sent.has(el)&&!(ofPlies&&form.nodeName==='FORM'));
+ let found=find();
+ if(kept){
+  record(host);const here=kept.row();
+  if(!ofPlies)for(const [row,texts] of [...kept.rows]){
+   if(found.length)break;
+   if(row===here||![...texts.values()].some(t=>!t.adds))continue;
+   try{asStep(()=>kept.show(row));}catch{kept.rows.delete(row);}        // a row that the model no longer has
+   found=find();
+  }
+  if(!found.length&&kept.row()!==here)asStep(()=>kept.show(here));
+ }
+ if(!found.length)return null;
+ found[0][1].focus();
+ if(kept&&host.ownerDocument.activeElement!==found[0][1]){asStep(()=>kept.show(kept.row()));found=find();found[0]?.[1].focus();}   // its page is not shown
+ const fields=found.map(([,el])=>el);
  const lang=globalThis.document?.documentElement?.lang==='ko'?'ko':'en';
  const label=el=>(el.getAttribute('aria-label')||el.labels?.[0]?.textContent||el.name).replace(/\s+/g,' ').trim();
- return NOT_APPLIED[lang](DOES[does][lang],[...new Set(fields.map(label))].map(n=>`“${n}”`).join(', '));
+ const text=NOT_APPLIED[lang](DOES[does][lang],[...new Set(fields.map(label))].map(n=>`“${n}”`).join(', '));
+ if(kept)kept.told={text,row:kept.row(),keys:found.map(([,,key])=>key)};
+ return text;
 }
 
 /**
  * Draws a panel with ``draw``. of: the document it is of; what: a text naming what it shows. An answer of the server
  * that arrives while a text field of the panel is in use does not draw it: the field, its text and the focus stay, and
  * ``later`` is called once the field was left. A step of the user draws at once; when it was Tab out of a changed
- * field, the focus goes on to the next field of the new panel. Text typed in a form and not applied stays in it.
+ * field, the focus goes on to the next field of the new panel. Text typed in a form and not applied stays in it;
+ * kept: the page's keptTexts, which hold it while another row, tab or page is shown.
  */
-export function drawPanel(host,of,what,draw,later){
+export function drawPanel(host,of,what,draw,later,kept=null){
  const was=drawn.get(host);if(was&&was[0]===of&&waits(host,later))return false;
  const from=tab&&step?.field&&host.contains(step.field)?{at:focusables(host).indexOf(step.field),by:tab}:null;
- if(waiting.has(host))waiting.set(host,null);drawForms(host,draw,!!was&&was[0]===of&&was[1]===what);drawn.set(host,[of,what]);
+ if(waiting.has(host))waiting.set(host,null);drawForms(host,draw,!!was&&was[0]===of&&was[1]===what,kept);drawn.set(host,[of,what]);
  if(from&&from.at>=0)setTimeout(()=>{const active=host.ownerDocument.activeElement;if(active&&active!==host.ownerDocument.body&&active.isConnected)return;
   const next=focusables(host)[from.at+from.by];next?.focus();if(next?.matches('input'))next.select?.();},0);
  return true;

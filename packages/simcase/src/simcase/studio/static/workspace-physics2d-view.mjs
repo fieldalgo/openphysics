@@ -26,7 +26,8 @@ import {SEMICONDUCTOR_ADAPTER} from './workspace-physics2d-semiconductor.mjs';
 import {TOPOLOGY_ADAPTER,HOMOGENIZATION_ADAPTER} from './workspace-physics2d-solids.mjs';
 import {ACTUATION_ADAPTER} from './workspace-physics2d-actuation.mjs';
 import {writePhysics2dSession,readPhysics2dSession,sessionFileName} from './workspace-physics2d-session.mjs';
-import {drawPanel,notApplied} from './workspace-keep-field.mjs';
+import {drawPanel,notApplied,keptTexts} from './workspace-keep-field.mjs';
+import {unsavedWork,savedRefused} from './workspace-unsaved.mjs';
 
 registerAdapter(FLOW_ADAPTER);
 registerAdapter(CONJUGATE_ADAPTER);
@@ -118,6 +119,14 @@ export function createPhysics2dView(ctx){
   selection='type',probe='',showArrows=true,showMesh=null,clickMode='probe',seeds=[],lines=[],zoom=1,center=null,resize=null,instant=null,colourRange='all',group=0,point=null,
   leaving=Promise.resolve();   // settles once the server has ended the run open() left behind; a new run waits for it (one run at a time)
  const say=(text,kind='')=>{message=text;ctx.notice?.(text,kind);};
+ // what is typed and not applied, by row: kept while another row, tab or page is shown
+ const texts=keptTexts({row:()=>selection,show:row=>{selection=row;if(ctx.ui.page==='Applications')ctx.ui.page='Model';ctx.render();},
+  over:text=>{if(message===text)message='';if($('file-status')?.firstChild?.data===text)ctx.notice?.('');}});
+ const work=unsavedWork({text:()=>doc?JSON.stringify(written()):null,records:()=>records,typed:()=>texts.any(),title:()=>title,say:text=>{say(text);render();}});
+ /** What Save says; again when the check of the document, asked before it, comes back with a refusal. */
+ let savedFile=null;
+ const saySaved=file=>{const said=savedRefused(file,refusal)??words('saved',{file});savedFile={file,said};say(said);return said;};
+ const saveChecked=()=>{if(savedFile&&message===savedFile.said&&savedRefused(savedFile.file,refusal))saySaved(savedFile.file);};
  const adapter=()=>doc?adapterFor(doc):adapters()[0];
  async function loadExamples(){
   if(examples)return examples;
@@ -132,12 +141,12 @@ export function createPhysics2dView(ctx){
   try{const answer=await ctx.request('/api/physics2d/check',{doc:written()});if(asked!==doc||within!==model)return;checked=answer;
    if(!answer.ok)refusal={detail:answer.detail,path:keeper.shownPath(answer.path),code:answer.code};}
   catch(e){if(asked===doc&&within===model)refusal={detail:e.message};}
-  render();
+  saveChecked();render();
  }
  function open(next,{asTitle=null,runs=[]}={}){
   adapterFor(next);const left=leaveRun();resize?.disconnect();resize=null;
   model={};message=left?W.run_left:'';doc=keeper.open(JSON.parse(JSON.stringify(next)));title=asTitle||doc.name||W.app;records=runs.slice();viewed=records.length?records.length-1:null;
-  numbers=records.map((_,i)=>i+1);runCount=records.length;
+  numbers=records.map((_,i)=>i+1);runCount=records.length;texts.clear();work.opened();
   field=null;probe='';seeds=[];lines=[];zoom=1;center=null;showMesh=null;point=null;visible=true;ctx.onShow?.();selection='type';checked=null;ctx.ui.page='Model';if(left)ctx.notice?.(message,'');check();render();
   return left;
  }
@@ -161,7 +170,7 @@ export function createPhysics2dView(ctx){
  async function run(){
   if(running)return say(W.running);
   if(!doc)return;
-  const kept=notApplied($('inspector'),'run');if(kept)return say(kept,'error');
+  const kept=notApplied($('inspector'),'run',texts);if(kept)return say(kept,'error');
   if(refusal)return say(refusal.detail,'error');
   const job=running={model,doc,sent:written(),id:null,stop:false,since:Date.now()},before=leaving;let cancelled=false;job.left=new Promise(r=>{job.ended=r;});render();
   const elsewhere=()=>job.model!==model,lateSay=()=>{if(!running){say(W.run_elsewhere);render();}};
@@ -219,13 +228,14 @@ export function createPhysics2dView(ctx){
  const download=(text,name)=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type:'application/json'}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);};
  /** What it said when the file was written, or null. */
  function saveSession(){
-  const kept=notApplied($('inspector'),'save');if(kept){say(kept,'error');return null;}
-  try{const text=writePhysics2dSession(written(),records),name=sessionFileName(title);download(text,name);const said=words('saved',{file:name});say(said);return said;}
+  const kept=notApplied($('inspector'),'save',texts);if(kept){say(kept,'error');return null;}
+  try{const text=writePhysics2dSession(written(),records),name=sessionFileName(title);download(text,name);work.saved();return saySaved(name);}
   catch(e){say(e.message,'error');return null;}
  }
  async function openFile(file,asSession){
   try{
    const tree=JSON.parse(await file.text()),s=asSession?readPhysics2dSession(tree):{document:tree,runs:[]};
+   adapterFor(s.document);if(!work.mayReplace())return;
    const left=open(s.document,{asTitle:file.name,runs:s.runs});
    say(words('opened',{file:file.name})+(left?`. ${W.run_left}`:''));
   }catch(e){say(e.message,'error');}
@@ -373,7 +383,7 @@ export function createPhysics2dView(ctx){
   if(rec)html+=results(rec);else if(doc)html+=`<p class="note">${esc(W.no_run)}</p>`;
   host.innerHTML=html;
   host.querySelector('[data-p2d-type]')?.addEventListener('change',ev=>chooseType(ev.target.value));
-  host.querySelector('[data-p2d-example]')?.addEventListener('change',ev=>{const i=ev.target.value;if(i!=='')open(examples[Number(i)].document,{asTitle:examples[Number(i)].title});});
+  host.querySelector('[data-p2d-example]')?.addEventListener('change',ev=>{const i=ev.target.value;if(i!==''&&work.mayReplace())open(examples[Number(i)].document,{asTitle:examples[Number(i)].title});});
   host.querySelector('[data-p2d-file]')?.addEventListener('change',ev=>{const f=ev.target.files?.[0];if(f)openFile(f,false);});
   host.querySelector('[data-p2d-session]')?.addEventListener('change',ev=>{const f=ev.target.files?.[0];if(f)openFile(f,true);});
   host.querySelector('[data-p2d-run]')?.addEventListener('click',()=>run());
@@ -436,7 +446,7 @@ export function createPhysics2dView(ctx){
   $('breadcrumb').textContent=`${W.app} / ${selection}`;
   const note=document.querySelector('.workspace > .note');if(note)note.textContent=words('page_scope',{types:typesOf().join(', ')});
   drawTree();
-  const inspector=$('inspector');drawPanel(inspector,title,`${page}/${selection}`,()=>{inspector.innerHTML=settings();if(doc)adapter().bindSettingsOf(inspector,edit);},()=>render());
+  const inspector=$('inspector');drawPanel(inspector,title,`${page}/${selection}`,()=>{inspector.innerHTML=settings();if(doc)adapter().bindSettingsOf(inspector,edit);},()=>render(),texts);
   const host=$('canvas');
   if(page==='Applications'){resize?.disconnect();ctx.applications(host);return;}
   if(!examples)loadExamples().then(()=>render(),e=>say(e.message,'error'));
@@ -449,8 +459,11 @@ export function createPhysics2dView(ctx){
   async openExample(index=0){const list=await loadExamples();open(list[index].document,{asTitle:list[index].title});},
   open,
   show(){visible=true;ctx.onShow?.();ctx.ui.page='Model';ctx.render();},
-  leave(){visible=false;resize?.disconnect();resize=null;},
+  leave(){texts.quiet();visible=false;resize?.disconnect();resize=null;},
   renderPage,run,cancel,
+  /** whether the page holds what no file does (a reload asks), and the question before another document is opened;
+   * documentSaved(file): a file with the document alone was written: what to say of a refusal in it, or null */
+  unsaved:()=>work.any(),mayReplace:()=>work.mayReplace(),documentSaved:file=>{work.saved({runs:false});return savedRefused(file,refusal);},notApplied:does=>notApplied($('inspector'),does,texts),
   saveSession,document:()=>doc&&written(),records:()=>records.slice(),runNumbers:()=>numbers.slice(),refusal:()=>refusal,checked:()=>checked,
   selection:()=>selection,status:()=>message,edit,
   sessionText:()=>writePhysics2dSession(written(),records),
