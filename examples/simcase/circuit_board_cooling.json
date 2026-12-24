@@ -1,0 +1,124 @@
+{
+  "openphysics": "0.3",
+  "name": "Circuit board with a processor and a regulator in still air",
+  "geometry": {
+    "version": 1,
+    "components": {
+      "board": {
+        "dimension": "3d",
+        "length_unit": "mm",
+        "domain": {
+          "xmin": 0,
+          "xmax": 80,
+          "ymin": 0,
+          "ymax": 60,
+          "zmin": 0,
+          "zmax": 2.635
+        },
+        "background": {
+          "material": null
+        },
+        "features": [
+          {
+            "name": "pcb",
+            "type": "box",
+            "xmin": 0,
+            "ymin": 0,
+            "zmin": 0,
+            "xmax": 80,
+            "ymax": 60,
+            "zmax": 1.6,
+            "material": "fr4"
+          },
+          {
+            "name": "copper_plane",
+            "type": "box",
+            "xmin": 0,
+            "ymin": 0,
+            "zmin": 1.6,
+            "xmax": 80,
+            "ymax": 60,
+            "zmax": 1.635,
+            "material": "copper"
+          },
+          {
+            "name": "processor",
+            "type": "box",
+            "xmin": 32,
+            "ymin": 22,
+            "zmin": 1.635,
+            "xmax": 47,
+            "ymax": 37,
+            "zmax": 2.635,
+            "material": "package"
+          },
+          {
+            "name": "regulator",
+            "type": "box",
+            "xmin": 8,
+            "ymin": 8,
+            "zmin": 1.635,
+            "xmax": 14,
+            "ymax": 14,
+            "zmax": 2.635,
+            "material": "package"
+          }
+        ]
+      }
+    }
+  },
+  "materials": {
+    "fr4": {
+      "thermal_conductivity": "0.3 W/(m K)",
+      "youngs_modulus": "22 GPa",
+      "poisson_ratio": 0.15,
+      "linear_expansion_coefficient": "16e-6 1/K"
+    },
+    "copper": {
+      "thermal_conductivity": "390 W/(m K)",
+      "youngs_modulus": "120 GPa",
+      "poisson_ratio": 0.34,
+      "linear_expansion_coefficient": "17e-6 1/K"
+    },
+    "package": {
+      "thermal_conductivity": "100 W/(m K)",
+      "youngs_modulus": "100 GPa",
+      "poisson_ratio": 0.25,
+      "linear_expansion_coefficient": "8e-6 1/K"
+    }
+  },
+  "physics": {
+    "cooling": {
+      "type": "mechanics.thermoelastic3d",
+      "element_order": 2,
+      "stress_free_temperature": "25 degC",
+      "heat_source_density": {
+        "processor": "8.889e6 W/m^3",
+        "regulator": "2.778e7 W/m^3"
+      },
+      "convection": {
+        "z0": {
+          "heat_transfer_coefficient": "10 W/(m^2 K)",
+          "ambient_temperature": "25 degC"
+        },
+        "z1": {
+          "heat_transfer_coefficient": "10 W/(m^2 K)",
+          "ambient_temperature": "25 degC"
+        },
+        "void": {
+          "heat_transfer_coefficient": "10 W/(m^2 K)",
+          "ambient_temperature": "25 degC"
+        }
+      },
+      "supports": {
+        "x0": "roller",
+        "y0": "roller",
+        "z0": "roller"
+      }
+    }
+  },
+  "mesh": {
+    "element_type": "hexahedron",
+    "element_size": "4 mm"
+  }
+}
