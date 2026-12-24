@@ -17,7 +17,7 @@ import numpy as np
 import pytest
 import cad_worker
 
-from simcase.studio import cad_heat, cad_limits, cad_mesh, cad_study
+from simcase.studio import cad_heat, cad_limits, cad_mesh, cad_structure_p2, cad_study
 
 DATA = json.loads((Path(__file__).parent / "data" / "cad_memory_calibration_p2.json").read_text())
 RUNS = [r for r in DATA["runs"] if r["order"] == 2]
@@ -79,11 +79,63 @@ def test_the_calibration_covers_each_order_2_kind_and_fixture():
 
 
 @pytest.mark.parametrize("run", RUNS, ids=lambda r: f"{r['fixture']}-{r['h']}-{r['kind']}")
-def test_every_order_2_run_is_at_or_below_its_model(run):
+def test_every_order_2_run_is_at_or_below_its_model(run, monkeypatch):
+    monkeypatch.setattr(cad_structure_p2, "preconditioner", lambda: "diagonal")   # these runs' iteration, without PyAMG
     kinds = ["steady_heat_p2", "structural_p2"] if run["kind"] == "thermo" else ["structural_p2"]
     model = cad_limits.memory_mb(kinds, run["tetrahedra"], run["nodes"])
     assert run["peak_children_mb"] <= model + 1e-9, (run, model)
     assert run["seconds"] <= cad_limits.time_s(kinds, run["tetrahedra"]) + 1e-9, run
+
+
+TWO_LEVEL = json.loads((Path(__file__).parent / "data" / "cad_order2_two_level.json").read_text())["runs"]
+
+
+def test_every_run_of_the_two_level_cycle_is_at_or_below_its_model(monkeypatch):
+    """data/cad_order2_two_level.json: the calibration again and public parts up to 162,160 tetrahedra, with PyAMG. The time
+    slope is the largest measured but for the repeat that shows the machine's spread, which passes its line by 12 %."""
+    monkeypatch.setattr(cad_structure_p2, "preconditioner", lambda: "amg")
+    iterated = [r for r in TWO_LEVEL if not r["factorized"]]
+    assert len(TWO_LEVEL) >= 50 and max(r["tetrahedra"] for r in iterated) > 160_000
+
+    def line(r):
+        return cad_limits.time_s(["steady_heat_p2", "structural_p2"] if r["kind"] == "thermo" else ["structural_p2"], r["tetrahedra"])
+    for r in iterated:
+        assert r["peak_mb"] <= cad_limits.BASE_MB_P2 + cad_limits.SLOPES_P2["structural_p2"] * r["tetrahedra"] / 1000 + 1e-9, r
+    repeat = [r for r in TWO_LEVEL if "again" in r["model"]]
+    assert all(r["seconds"] <= line(r) for r in TWO_LEVEL if r not in repeat)
+    assert [1 < r["seconds"] / line(r) < 1.2 for r in repeat] == [True]
+    # neither slope is looser than its rule: the largest measured, rounded up
+    large = [r for r in iterated if r["tetrahedra"] > 5000]
+    assert 0 <= cad_limits.SLOPES_P2["structural_p2"] - max((r["peak_mb"] - cad_limits.BASE_MB_P2) / r["tetrahedra"] * 1000
+                                                          for r in large) < 1e-3
+    assert 0 <= cad_limits.TIME_SLOPE_P2_AMG - max((r["seconds"] - cad_limits.TIME_BASE_S) / r["tetrahedra"] * 1000
+                                                  for r in large if r not in repeat) < 1e-3
+
+
+def test_no_mesh_the_unknowns_let_through_is_refused_before_meshing_for_memory(monkeypatch):
+    """At the default limit: the count times 1.86 alone would refuse from about 179,500 tetrahedra counted, the unknowns' limit
+    from about 201,700, and a mesh within that limit has at most 211,340 tetrahedra."""
+    monkeypatch.delenv(cad_limits.LIMIT_VARIABLE, raising=False)
+    most = cad_limits.MAXIMUM_UNKNOWNS_P2 / cad_limits.LEAST_UNKNOWNS_PER_TETRAHEDRON
+    assert all(r["unknowns"] / r["tetrahedra"] > cad_limits.LEAST_UNKNOWNS_PER_TETRAHEDRON for r in TWO_LEVEL + ROUTE)
+    line = cad_limits.BASE_MB_P2 + cad_limits.SLOPES_P2["structural_p2"] * most / 1000
+    assert cad_limits.memory_mb(["structural_p2"], most, 0, unknowns=0) == pytest.approx(line) and line < 5300
+    for e in (100_000, 180_000, 201_000):
+        assert cad_limits.before_meshing_refusal(e, ["structural_p2"]) is None
+    monkeypatch.setenv(cad_limits.LIMIT_VARIABLE, "4096")              # a lower limit still refuses, by the capped line
+    refused = cad_limits.before_meshing_refusal(201_000, ["structural_p2"])
+    assert refused["params"] == dict(reason="memory", estimate=math.ceil(line), limit=4096)
+    # order 1 has no such bound
+    assert cad_limits.expected_memory_mb(["structural"], 9e5, 0) == cad_limits.memory_mb(["structural"], 9e5, 0)
+
+
+def test_the_time_without_pyamg_and_at_order_1_is_as_before(monkeypatch):
+    monkeypatch.setattr(cad_structure_p2, "preconditioner", lambda: "diagonal")
+    assert cad_limits.time_s(["structural_p2"], 100_000) == pytest.approx(2.2 + 492.5)
+    for name in ("diagonal", "amg"):
+        monkeypatch.setattr(cad_structure_p2, "preconditioner", lambda name=name: name)
+        assert cad_limits.time_s(["steady_heat", "structural"], 100_000) == pytest.approx(2.2 + 45.1)
+    assert cad_limits.time_s(["steady_heat_p2", "structural_p2"], 100_000) == pytest.approx(2.2 + 66.5 + 380.1)
 
 
 ROUTE = json.loads((Path(__file__).parent / "data" / "cad_memory_route_p2.json").read_text())["runs"]

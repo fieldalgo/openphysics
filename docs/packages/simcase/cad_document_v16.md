@@ -1677,10 +1677,15 @@ model that runs at 1 can be refused at 2. Both are known before meshing:
 - **Memory and time.** The models of version 12 section 8, fitted separately for order 2 by its rule (the
   largest excess over the base per 1000 tetrahedra, over runs above 5000) from 33 measured order 2 runs
   (`tests/simcase/data/cad_memory_calibration_p2.json`). Memory is the larger of the order 2 base, 190 MB, plus
-  20.522 MB per 1000 tetrahedra for the structure (20.759 MB for a `thermo_structural` study's own heat solve)
+  23.969 MB per 1000 tetrahedra for the structure (20.759 MB for a `thermo_structural` study's own heat solve)
   and the factorization's model of section 15.4 on that base, at most the limit. The base: a multi-body chip
   package of 1,531 tetrahedra peaked at 199.7 MB, 168 MB above its slope, plus the 22 MB CI's runner measures
-  above the calibration's processor, rounded up to 5 MB. Every run of the calibration and of
+  above the calibration's processor, rounded up to 5 MB. The structure's 23.969 is the largest need of the runs
+  that the two-level AMG cycle solved, in a set of 54 (`tests/simcase/data/cad_order2_two_level.json`: 36 on generated parts, 18 on public
+  parts up to 162,160 tetrahedra; the public ones reach 20.3 to 24.0), and covers the 20.522 that the runs without
+  PyAMG need. Before meshing, the structure's memory counts at most 820,000 / 3.88 = 211,340 tetrahedra, more than
+  any mesh within the unknowns' limit holds (269 meshes have at least 4.25 unknowns per tetrahedron, and one of 27
+  tetrahedra per vertex 3.89): the estimate's factor of 1.86 would otherwise refuse for memory meshes that fit. Every run of the calibration and of
   `tests/simcase/data/cad_memory_route_p2.json` (public parts and the package, straight and curved) is then at
   most 0.90 of its estimate. Before meshing, a curved study (section 17) expects 1.11 times the tetrahedra of
   the straight study on the same part and size, and the unknowns, memory and time that follow from them: its mesh
@@ -1694,9 +1699,12 @@ model that runs at 1 can be refused at 2. Both are known before meshing:
   measured on a bimetal cantilever; compact parts reach it sooner). Under a lower limit the refusing line can lie
   below what an AMG run needs: at 2,048 MB from 51,600 tetrahedra (a 56,023-tetrahedron beam peaked at 1,658 to
   1,732 MB) and at 4,096 MB from 108,500 (a 112,416-tetrahedron cantilever at 3,282 MB). Such runs are not refused
-  for it; the watchdog and the second solve of section 15.4 cover one that outgrows the limit. Time is 4.925 s per
-  1000 tetrahedra for the
-  structure and 0.665 s for the own heat solve. The order 1 coefficients are unchanged. The memory limit and its refusals are version 12's.
+  for it; the watchdog and the second solve of section 15.4 cover one that outgrows the limit. Time is 3.801 s per
+  1000 tetrahedra for the structure where PyAMG loads and 4.925 s where it does not, and 0.665 s for the own heat
+  solve. 3.801 is the largest of that set but for one repeat; the generated parts reach 2.182 and the public parts of
+  over 100,000 tetrahedra need 1.9 to 3.8, as their iterations differ (50 to 643 in all), so it cannot be read
+  from the generated parts alone. The repeat took 619 s against 510 s, 12 % above this line: a spread of about 20 %
+  between runs is not in the number. The order 1 coefficients are unchanged. The memory limit and its refusals are version 12's.
 - **A system that is not solved.** Where the iteration is not accepted and a factorization would not fit the
   memory limit (section 15.4), the run is refused with `CAD_STRUCTURE` `reason` `unsolved`, `params`
   `{"reason", "unknowns", "factor_mb", "limit_mb", "preconditioner", "element_order"}` (`factor_mb` the
