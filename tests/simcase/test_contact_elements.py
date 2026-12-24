@@ -146,3 +146,38 @@ def test_strict_stops_and_accepting_the_pressure_leaves_the_force_code(tmp_path,
         data["physics"]["indent"]["accept"] = {PRESSURE: "only the force is used"}
         source.write_text(json.dumps(data))
         assert main(["run", str(source), "--strict", "--out", str(tmp_path / f"accepted{size}")]) == code
+
+
+# ----------------------------------------------------------------------------- two elastic bodies
+
+def cap_on_block(size_cap, size_block, swap):
+    """The engine's bodies, pair and result of a rounded cap (radius 30) pressed on a block, each with its own element size."""
+    from galerkin import Mesh, rectangle_mesh
+    from galerkin.contact2d import ContactPair2D, ElasticBody2D, solve_frictionless_contact_2d
+
+    def body(size, low, rounded, held, moved):
+        unit = rectangle_mesh(8.0, 4.0, round(8 / size), round(4 / size))
+        x = unit.nodes + [-4.0, low]
+        if rounded:
+            x[:, 1] += x[:, 0] ** 2 / 60 * (4 - x[:, 1]) / 4
+        ends = np.unique(np.asarray(unit.boundary_edges[held]))
+        mesh = Mesh(x, unit.triangles, boundary=unit.boundary, boundary_edges=unit.boundary_edges)
+        return ElasticBody2D(mesh, youngs_modulus=1.0, poisson_ratio=0.3,
+                             prescribed_displacement={(int(k), c): moved * c for k in ends for c in (0, 1)})
+    bodies = [body(size_cap, 0.0, True, "top", -0.06), body(size_block, -4.0, False, "bottom", 0.0)]
+    pair = ContactPair2D((1, "top"), (0, "bottom")) if swap else ContactPair2D((0, "bottom"), (1, "top"))
+    return bodies, pair, solve_frictionless_contact_2d(bodies, [pair], plane="strain")
+
+
+@pytest.mark.parametrize("swap", [False, True])
+def test_the_summary_counts_the_coarser_of_two_elastic_surfaces(swap):
+    from galerkin.contact2d import CoarseContactWarning
+    from simcase._contact_checks import elements_to_edge
+    with pytest.warns(CoarseContactWarning, match="on the coarser of its two surfaces") as caught:
+        bodies, pair, result = cap_on_block(0.5 if swap else 0.1, 0.1 if swap else 0.5, swap)       # the slave is the fine one
+    count = elements_to_edge(bodies, pair, result.contact[0], result.displacement)
+    assert 1 < count < 3 and any(f"only about {count:.2g} elements" in str(w.message) for w in caught)
+    slave_only = patch_elements(bodies[pair.slave[0]].mesh.nodes, bodies[pair.slave[0]].mesh.boundary_edges[pair.slave[1]],
+                                result.contact[0].nodes, np.isin(result.contact[0].nodes, result.contact[0].active),
+                                result.contact[0].contact_pressure, result.contact[0].contact_pressure)
+    assert slave_only[1] == pytest.approx(5 * count, rel=0.05)

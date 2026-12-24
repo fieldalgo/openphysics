@@ -1636,7 +1636,7 @@ class Contact3DRunResult(_NonlinearResult):
                          "maximum_contact_pressure": vo(float(pressure.max(initial=0.0)), "maximum_contact_pressure"),
                          "multiplier_nodes": int(len(c.nodes)), "active_nodes": int(len(c.active)),
                          "elements_to_edge": None if self.elastic is None else elements_to_edge(
-                             self.elastic[pr.slave[0]], pr.slave[1], c)})
+                             self.elastic, pr, c, self.engine.displacement)})
             pairs[pair] = item
         result["contact"] = pairs
         result["active_set_iterations"] = int(self.engine.iterations)
@@ -1747,7 +1747,7 @@ class FrictionalContact3DRunResult(Contact3DRunResult):
                                                            "maximum_contact_pressure"),
                          "multiplier_nodes": int(len(c.nodes)), "active_nodes": int(np.count_nonzero(state > 0)),
                          "elements_to_edge": None if self.elastic is None else elements_to_edge(
-                             self.elastic[pr.slave[0]], pr.slave[1], c),
+                             self.elastic, pr, c, self.engine.steps[-1].displacement),
                          "stick_nodes": int(np.count_nonzero(state == 1)),
                          "slip_nodes": int(np.count_nonzero(state == 2))})
             pairs[pair] = item
