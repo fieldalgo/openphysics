@@ -301,6 +301,13 @@ export function runBlockText(errorCount,refusal){
  return errorCount?`Fix ${errorCount} problem${errorCount===1?'':'s'} in Messages to run`:'';
 }
 
+/** The Study sequence of a model with no run yet: its groups are Ready, or not run here when this workspace refuses the model. */
+export function idleRows(order,refusal){
+ return order.map(g=>({group:g,label:g.length>1?g.map(physicsLabel).join(' ⇄ '):physicsLabel(g[0]),...(refusal?{state:'not-run',text:'Not run by this workspace'}:{state:'ready',text:'Ready'})}));
+}
+/** The Messages line of a model without a message of its own. */
+export function quietWords(refusal){return refusal?`The document passes the check. ${refusal}`:'No problems: the model passes the check.';}
+
 // ---- the Connections view -------------------------------------------------------------------
 // Nodes in solve-order columns, a wire per coupling (red and dashed when its check failed, with
 // the short cause), and a box around each cycle (amber without its loop, blue with it).
