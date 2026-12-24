@@ -36,7 +36,7 @@ import numpy as np
 
 from physmat.kernels import told_apart
 
-from . import _response_points, anisotropic3d, mechanics3d as m3, mesh3d_locking, prestress_notes, thermal3d as t3
+from . import _response_points, _stiff_cells, anisotropic3d, mechanics3d as m3, mesh3d_locking, prestress_notes, thermal3d as t3
 from .diagnostics import DocumentError
 from .registry import PhysicsKind, register
 
@@ -831,7 +831,8 @@ def _solve_prestressed(doc, mesh, route, built, t_mesh, verbose):
         heat, thermal = m3.solve_prestress_heat(doc, mesh, *heat_inputs, quadratic)
         kwargs.update(thermal)
     try:
-        modes = solve_prestressed_modes_3d(solve_mesh, **kwargs)
+        with _stiff_cells.engine_locking(doc, f"{path}.element_order"):
+            modes = solve_prestressed_modes_3d(solve_mesh, **kwargs)
     except ValueError as exc:
         text = str(exc)
         if "negative eigenvalue" in text:
@@ -995,7 +996,8 @@ def _solve_spectrum(doc, mesh, route, built, t_mesh, verbose):
     t_mesh += time.perf_counter() - t0
     t0 = time.perf_counter()
     try:
-        response = solve_response_spectrum_3d(solve_mesh, **kwargs)
+        with _stiff_cells.engine_locking(doc, f"{path}.element_order"):
+            response = solve_response_spectrum_3d(solve_mesh, **kwargs)
     except ValueError as exc:
         _engine_refusal(path, exc, "response spectrum solve")
     t_solve = time.perf_counter() - t0
@@ -1034,7 +1036,8 @@ def _solve_random(doc, mesh, route, built, t_mesh, verbose):
     t_mesh += time.perf_counter() - t0
     t0 = time.perf_counter()
     try:
-        response = solve_random_vibration_3d(solve_mesh, **kwargs)
+        with _stiff_cells.engine_locking(doc, f"{path}.element_order"):
+            response = solve_random_vibration_3d(solve_mesh, **kwargs)
     except ValueError as exc:
         _engine_refusal(path, exc, "random vibration solve")
     t_solve = time.perf_counter() - t0
