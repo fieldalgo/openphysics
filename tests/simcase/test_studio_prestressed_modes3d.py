@@ -149,6 +149,11 @@ def test_sp6_sp17_the_warnings_are_the_run_s_and_go_with_every_frequency(client,
             for d in direct.doc.diagnostics if d.severity == "warning"]
     assert ([w["code"] for w in want if w["code"].startswith("W-PRESTRESS")]) == [code]
     fresh = json.loads(client.get(f"/api/model3d/runs/{run_id}/record").text.replace(run_id, stored_id))
+    # the unstable bar's mesh is coarse and its run says so since the structures were joined; the kept record is older than that
+    coarse = [w for w in fresh.get("warnings", []) if w["code"] == "W-P1-LOCKING"]
+    assert len(coarse) == (code == "W-PRESTRESS-UNSTABLE")
+    if coarse:
+        fresh["warnings"] = [w for w in fresh["warnings"] if w not in coarse]
     assert_same_record(fresh, json.loads((fx.FIXTURES / fixture).read_text(encoding="utf-8")))   # the page's checks read it
     exported = json.loads(client.get(f"/api/model3d/runs/{run_id}/export/run.json").text)
     for record in (client.get(f"/api/model3d/runs/{run_id}/record").json(),

@@ -328,11 +328,11 @@ def test_strict_sees_a_support_that_only_the_static_solve_has(tmp_path, capsys):
 
 
 #: warnings of the document itself: --strict refuses them before the solve
-BEFORE = {"W-CAVITY-SCALE", "W-CELSIUS-AS-KELVIN", "W-DEPTH-RATIO", "W-GEOMETRY-SCALE", "W-MAGNITUDE", "W-MESHER-MISSING",
+BEFORE = {"W-CAVITY-SCALE", "W-CELSIUS-AS-KELVIN", "W-DEPTH-RATIO", "W-GEOMETRY-SCALE", "W-LOAD-ON-SUPPORT", "W-MAGNITUDE", "W-MESHER-MISSING",
           "W-PM-ROUNDING", "W-STEP-UNBOUNDED", "W-WAVEFORM-SAMPLING"}
 #: warnings of a run that --strict does not see yet: the run ends with 0
 UNSEEN = {"W-ACTUATION-ABOVE-LIMIT", "W-ACTUATION-CORNERS", "W-ACTUATION-EARLY-INSTABILITY", "W-ACTUATION-MESH-MODES", "W-ACTUATION-NEAR-LIMIT",
-          "W-FILTER-RADIUS", "W-LAMINAR-LIMIT", "W-MESH-ASPECT", "W-PIECE-DROPPED", "W-PRESCRIBED-FLOW",
+          "W-FILTER-RADIUS", "W-ITERATION-LIMIT", "W-LAMINAR-LIMIT", "W-MESH-ASPECT", "W-PIECE-DROPPED", "W-PRESCRIBED-FLOW",
           "W-SHAPE-DROPPED", "W-TRACE-LIMITED"}
 #: warnings of other types, listed here before anyone read which of the two sets above is theirs. None is in ``LATE_WARNINGS``.
 UNSORTED = {"W-BACKFLOW-TEMPERATURE", "W-BOUNDARY-LAYER-MESH", "W-BOUNDARY-LAYER-RANGE", "W-CELL-PECLET-P1-SUPG",
