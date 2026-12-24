@@ -306,10 +306,11 @@ SILT_DOC = {"type": "van_genuchten_mualem", "residual_water_content": 0.034, "sa
             "saturated_hydraulic_conductivity": "0.06 m/day"}
 
 
-def test_rc12_steady_evaporation_is_not_applicable(record_property):
+def test_rc12_steady_evaporation_is_judged_by_the_head(record_property):
     """Review 6 (post hoc): steady evaporation over a water table. The head name's inflow equals the given outflow on
     any mesh (first run: change 3.5e-14, reported as "stayed below 5 %" while the top head was 38 % off), so the
-    check reports not applicable and solves once."""
+    amount is not compared. The two-mesh head (registered before its code: the head of a steady run is watched)
+    judges it instead: the head changes by 18 % of its range, warned."""
     data = column("loam", -1, 10, 1, length=1.0)
     data["physics"]["column"] = {"type": "flow.richards2d", "soil_model": dict(SILT_DOC), "gravity_direction": [0, -1],
                                  "prescribed_pressure_head": {"bottom": "0 m"},
@@ -319,5 +320,7 @@ def test_rc12_steady_evaporation_is_not_applicable(record_property):
     result = solved(data)
     check = result.summary()["resolution_check"]
     report(record_property, "rc12", check)
-    assert check["applicable"] is False and "head can still be far off" in check["reason"]
-    assert not [d for d in result.doc.diagnostics if d.code == "W-RICHARDS-RESOLUTION"]
+    assert check["applicable"] is True and check["compared"] == ["the largest change of the pressure head"]
+    assert check["quantity"] == "the largest change of the pressure head" and check["resolved"] is False
+    warned_ = [d for d in result.doc.diagnostics if d.code == "W-RICHARDS-RESOLUTION"]
+    assert len(warned_) == 1 and warned_[0].message.startswith("the largest change of the pressure head changes by")
