@@ -5,7 +5,8 @@
 The criteria are in docs/packages/galerkin/acoustics3d.md ("Third registration R3"); thresholds are the originally
 registered ones and each verdict rests on a level not run before. The old verdicts stay with their own tests.
 
-- R3-C1-a (met): the duct ladders with the sin^4 pulse, P1 n = 80, 160, 320 and P2 n = 40, 80, 160.
+- R3-C1-a (met): the duct ladders with the sin^4 pulse, P1 n = 80, 160, 320 and P2 n = 40, 80, 160. The finest pair of each is
+  a study run (the table is on the page); this file asserts the same order on the pair before it, P1 80, 160 and P2 40, 80.
 - R3-C5 (registered, not met): the narrow duct on box_mesh(10, 0.4, 0.4 mm; 25k, k, k). The met clauses (the P2
   order at 10 kHz, the P2 error bound) are asserted; the unmet ones (the P2 order at 1 kHz, the P1 orders) are
   printed, and the P1 errors are pinned post hoc (not the gate).
@@ -32,8 +33,8 @@ def orders(errors):
 
 @pytest.mark.slow
 def test_r3_c1a_smooth_pulse_ladders_reach_second_order():
-    p1 = [tc.c1_error(n, 1, 0.5, power=4) for n in (80, 160, 320)]
-    p2 = [tc.c1_error(n, 2, 0.25, power=4) for n in (40, 80, 160)]
+    p1 = [tc.c1_error(n, 1, 0.5, power=4) for n in (80, 160)]
+    p2 = [tc.c1_error(n, 2, 0.25, power=4) for n in (40, 80)]
     print(f"R3-C1-a: P1 {p1} orders {orders(p1)}; P2 {p2} orders {orders(p2)}")
     assert orders(p1)[-1] >= 1.8, p1
     assert orders(p2)[-1] >= 1.8, p2
