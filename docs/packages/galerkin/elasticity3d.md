@@ -459,6 +459,14 @@ load (3.8e-7 with the earlier ordering), while the backward error of either solv
 difference is the conditioning of the slender body, the same with either ordering. The factored bounds
 (100,000 and 76,000 unknowns in `simcase`) were set with the earlier ordering and are unchanged.
 
+Since 2026-12-24 the elastic free block of all but small, thin and slender meshes is eliminated by nested dissection of the
+node positions, also without pivoting: a cube of ten-node tetrahedra with 46,875 displacement components took 11 s and 0.77 GiB
+instead of 35 s and 1.13 GiB. A factor that fails its pivot test or a check solve, or is of a system within 1e-12 of singular, is
+made again in the minimum-degree ordering. The answers of 72 compared solves changed by rounding: at most 5.6e-12, but for one
+slender bar of linear tetrahedra whose displacement changed by 1.4e-10; the criterion registered for the change, 1e-10, is
+**registered, not met** there. Against the solution refined with 80-bit residuals the previous factor was 6.4e-11 off on that bar
+and the new one 7.3e-11.
+
 ### Assembly memory
 
 Above 131,072 tetrahedra the P1 stiffness is assembled straight into CSR: the pattern comes from the
