@@ -26,7 +26,7 @@ HERE = Path(__file__).resolve().parent
 STATIC = Path(studio.__file__).resolve().parent / "static"      # of the simcase under test, installed or not
 NAMES = sorted(p.stem for p in (HERE.parents[1] / "examples" / "simcase").glob("*.json"))
 #: the long ones, about 4 to 26 s each on the machine that wrote this
-LONG = {"contact_sphere_on_block", "em_actuated_beam", "em_driven3d_dielectric_slab", "flow_lid_cavity", "plate_angle_ply_clamped",
+LONG = {"contact_sphere_on_block", "em_actuated_beam", "em_driven3d_dielectric_slab", "flow_lid_cavity", "plate_angle_ply_clamped", "published_piezoelectric_strip", "published_strip_load_consolidation", "published_taylor_cylinder",
         "shell_scordelis_lo_roof", "topology_cantilever3d"}
 BASE = {"physics2d": "physics2d", "transient-magnetics": "magnetics2d", "plates-shells": "shell", "model3d": "model3d", "tracing": "tracing",
         "frames": "frame"}

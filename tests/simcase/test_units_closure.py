@@ -232,7 +232,7 @@ SUMMARY_NAMED = {"materials", "outward_current_per_depth", "outward_current"}
 #: minutes of solving, with the types and layouts of transient_channel_startup.json, transient_duct_startup3d.json,
 #: cohesive3d_double_cantilever_beam.json and surface_crack_plate.json
 TOO_LONG = {"published_duct_startup", "published_square_cylinder_shedding", "verification_peeled_beam",
-            "verification_surface_crack_semi_ellipse"}
+            "verification_surface_crack_semi_ellipse", "published_taylor_cylinder"}
 EXAMPLES = sorted(p for p in (ROOT / "examples" / "simcase").glob("*.json") if p.stem not in TOO_LONG)
 
 
