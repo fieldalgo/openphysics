@@ -1032,7 +1032,21 @@ result.doubtful_steps        # large steps whose two-sub-step answer differs
   surface wraps the corners onto them and the solve stops with the overlap error
   (at 14 % depth on a 20 × 10 block). Without walls, a flat punch with sharp corners
   did not converge either, at 6 % depth (the active set flips at the node next to the
-  corner); this is open.
+  corner); this is open. Make the body with the corners the slave: with a wide lower
+  block as the slave under sharp corners the solve stopped with an error in all 8 runs
+  of one comparison, and with the other choice all 8 passed.
+- **Rolling between two deformable bodies: the tangential force is not validated; one
+  independent comparison was off.** An elastic wheel sector (R 1 m, half angle
+  0.6 rad, height 0.35 m, E 1 MPa, ν 0.3, μ 0.5) rolled by 0.3 rad gave T/N at the
+  end (half way) of −0.179 (−0.197) on 60 × 8 cells, −0.164 at 120 and −0.154 at 240
+  cells against an independent −0.125 (−0.098); on an elastic block three times
+  stiffer −0.148 (−0.180) with the wheel as the slave and −0.014 (+0.068) with the
+  block as the slave. More steps did not help, and the normal force was right. With
+  the rolling prescribed by displacement on a rigid plane (pressed 10 mm, then the top
+  turned and moved rigidly) the solver agrees with an independent node-to-plane
+  solution: −0.0571 (−0.0991) against −0.0574 (−0.1001) at 120 × 16 cells. Compare
+  both choices of the slave. On that wheel the first press step did not converge at
+  240 × 32 cells on the rigid plane, nor at 120 × 16 on the elastic block.
 - **Small contact forces** were checked down to 10⁻⁶ of the bulk stress elsewhere.
 - **Mesh distortion.** Under the 0.3 R cylinder of H1 the smallest current angle falls
   with h (11.5° to 1.8° at k = 0 to 3), about 3.3 contact half-widths from the
@@ -1075,6 +1089,7 @@ outputs outside the repository). "Post hoc" marks a check added after the result
 | E1–E7, injected errors | each fails ≥ 1 test of the new file | met: E1 17, E2 26, E3 11, E4 3, E5 8, E6 11, E7 33 failing tests; each fails its target (E1 Q1 and Q2, E2 Q1 and B1, E3 R1, E4 R2, E5 P_s, E6 Q0, E7 B1) |
 | K, kernels | the new tests and B0 under Haswell and SkylakeX: same verdicts; H1 at k = 0, 1 within 1e-9 and the same sets | met: the new tests pass under the default, Haswell and SkylakeX kernels; B0 identical under each; H1 at k = 0, 1 (both modes): forces within 2.5e-16 and the same sets in every step |
 | I1, ironing | — | removed by amendment 1 (no legal copy of the article) |
+| K1, rolling (registered after the result) | T/N at the end and half way within 10 % of an independent reference, and the two choices of the slave within 10 % of each other | **registered, not met**: −0.179 (−0.197) at 60 × 8 cells against −0.125 (−0.098) on a rigid plane; on an elastic block −0.148 (−0.180) with the wheel and −0.014 (+0.068) with the block as the slave. On a rigid plane with the rolling prescribed by displacement: within 1 % at 120 × 16 (−0.0571 against −0.0574 half way, −0.0991 against −0.1001 at the end) |
 
 Review checks, added after an independent review of the first stage (post hoc):
 
