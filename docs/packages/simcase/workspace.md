@@ -93,6 +93,11 @@ What each kind of file holds:
 | Browser draft | The optical inputs, in this browser only (not a file). | — | **File › Browser copy › Save browser draft** |
 | Browser recovery | The newest sessions with completed runs, in this browser only (not a file). | — | Automatic ([notebook recovery](#automatic-notebook-recovery)) |
 
+Transient magnetics, Plates and shells, 2D physics and 3D frames have pages of their own, whose documents are in no
+project file. While such a page shows a document, **File › Save**, **Save As…** and **Export › Model with runs** write
+that page's session file (as its own **Save session** does, without asking for a name), and **Export › Model file…**
+writes its document.
+
 Session files and model files are byte for byte what Studio wrote before project files for the same
 model and runs. Messages calls an inputs-only file a *model file*, one model with its runs a
 *session file* and the file of the whole tab a *project file*; "project" on screen means only that
