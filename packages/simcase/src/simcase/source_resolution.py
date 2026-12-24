@@ -63,6 +63,15 @@ def bends(mesh, conductivity, source, temperature):
     return out
 
 
+def _main_axis(mesh, cells, temperature, here) -> int:
+    """The axis along which the temperature changes most over the elements whose nodes are all ``here``."""
+    inside = cells[np.isin(cells, here).all(axis=1)]
+    x, t = np.asarray(mesh.nodes, dtype=float)[inside], temperature[inside]
+    sides = x[:, 1:] - x[:, :1]
+    gradient = np.linalg.solve(sides, (t[:, 1:] - t[:, :1])[..., None])[..., 0]
+    return int(np.argmax(np.abs(np.linalg.det(sides)) @ np.abs(gradient)))
+
+
 def ambients(entry):
     """The ambient temperatures, K, of a physics entry's convection, natural convection, radiation and enclosure radiation
     entries, but for those that carry no heat (a coefficient or emissivity of 0)."""
@@ -99,11 +108,11 @@ def flag(doc, mesh, arguments, temperature):
     cells = np.asarray(mesh.tets if np.asarray(mesh.nodes).shape[1] == 3 else mesh.triangles)
     height = float(heights(mesh.nodes, cells[worst:worst + 1])[0])
     here = np.unique(cells[np.asarray(mesh.regions, dtype=int) == int(mesh.regions[worst])] if regions else cells)
-    across = float(np.min(np.ptp(np.asarray(mesh.nodes, dtype=float)[here], axis=0)))                   # the region's smallest side
+    across = float(np.ptp(np.asarray(mesh.nodes, dtype=float)[here], axis=0)[_main_axis(mesh, cells, temperature, here)])
     finer = 1.25 * (bend[worst] / (BEND_LIMIT * span)) ** 0.5               # a margin: the span moves with the answer
     note = Diagnostic(CODE, path, (
         f"the heat generated in {f'region {region!r}' if region else 'the body'} bends the temperature by {bend[worst]:.3g} K within "
         f"one element ({height:.3g} m thick), {100 * bend[worst] / span:.3g} % of the temperature span of {span:.4g} K, and a linear element "
         "is straight: the temperatures in and beside it are off by about as much. Use elements of about "
-        f"{height / finer:.2g} m there: {int(np.ceil(across * finer / height - 1e-9))} or more through its {across:.3g} m"))
+        f"{height / finer:.2g} m there: {int(np.ceil(across * finer / height - 1e-9))} or more along the heat flow, through its {across:.3g} m"))
     add_late(doc, note)
