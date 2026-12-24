@@ -370,6 +370,11 @@ estimate is 0.54 to 0.58 times the change in four cases (errors of 8.7 to 56 %),
 error of 8.7 % (estimate 4.4 %), gave no warning. On the finer 3D meshes the estimate is 0.7 to 1.2 times the change. Where two
 convective sides with different ambient temperatures meet, the same kind of error arises and is not counted.
 
+The warning is too strict beside a fixed temperature on a flat convective side when the body has a uniform source, T₀ is within
+10 K of T_amb and h_c e/k is above 1. In a separate set of 92 such pads with an error below 3 %, 29 warned (none of 35 below
+h_c e/k = 1), with estimates of 5 to 31 % where the change was 0.3 to 2.9 %. In a 3D pad whose conductivity tensor is turned
+against the sides, an error of 13.8 % gave no warning (estimate 3.2 %).
+
 ## Named boundaries
 
 A document with a [version 1 geometry block](geometry_document.md) may give
