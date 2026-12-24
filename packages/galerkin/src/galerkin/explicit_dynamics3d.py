@@ -63,6 +63,9 @@ DEFAULT_CONTACT_STEP_LIMIT = 0.5
 _CHUNK = 4096
 #: elements per batch of the screened stable-step search
 _SCREEN = 1024
+#: an element whose bound is proved below this part of the largest one found is left out of the stable-step search; the
+#: margin covers the rounding of the proof and of the eigenvalue, about 1e-14
+_BELOW = 1.0 - 1e-10
 _EYE = np.eye(3)
 _NONE = np.zeros(0)
 
@@ -889,15 +892,18 @@ class _Body:
 
     def element_bounds(self, u, part=slice(None)):
         """omega_e^2 = lambda_max(K_e(u), M_e) of the elements ``part`` by the 9 x 9 route of the estimate."""
-        f = self.deformation(u, part)
+        return np.linalg.eigvalsh(self._bound_matrix(u, part))[:, -1]*4.0/self.density[part]
+
+    def _bound_matrix(self, u, part, factors=None):
+        """The symmetric 9 x 9 matrices of ``element_bounds``; ``factors``: _bound_factors at u of every element."""
         if self.neo_hookean:
-            c = self._neo_hookean_bound_matrix(f, part)
+            c = self._neo_hookean_bound_matrix(None if factors else self.deformation(u, part), part, factors)
         else:
+            f = self.deformation(u, part)
             a = self.stress(f, self.shear[part], self.lame[part], tangent=True)[2]
             s = self.g_half[part]
             c = np.einsum("tLN,tiMkL->tiMkN", s, np.einsum("tMJ,tiJkL->tiMkL", s, a)).reshape(-1, 9, 9)
-        c = 0.5*(c + np.swapaxes(c, 1, 2))
-        return np.linalg.eigvalsh(c)[:, -1]*4.0/self.density[part]
+        return 0.5*(c + np.swapaxes(c, 1, 2))
 
     def _bound_factors(self, f, part):
         """B = G^1/2 F^-1 and c2 = mu - lambda ln J of the Neo-Hookean tangent A = mu I + c2 T + lambda a a^T."""
@@ -908,9 +914,9 @@ class _Body:
         b = np.matmul(self.g_half[part], np.swapaxes(cof, 1, 2)/j[:, None, None])
         return b, self.shear[part] - self.lame[part]*np.log(j)
 
-    def _neo_hookean_bound_matrix(self, f, part):
+    def _neo_hookean_bound_matrix(self, f, part, factors=None):
         """(I x G^1/2) A (I x G^1/2) in closed form: mu d_ik G_MN + c2 B_Mk B_Ni + lambda B_Mi B_Nk."""
-        b, c2 = self._bound_factors(f, part)
+        b, c2 = self._bound_factors(f, part) if factors is None else (factors[0][part], factors[1][part])
         mu, lam = self.shear[part], self.lame[part]
         bt = np.swapaxes(b, 1, 2)                                           # bt[t, i, M] = B[t, M, i]
         c = c2[:, None, None, None, None]*(b[:, None, :, :, None]*bt[:, :, None, None, :])
@@ -919,6 +925,24 @@ class _Body:
         for i in range(3):
             c[:, i, :, i, :] += g
         return c.reshape(-1, 9, 9)
+
+    def _may_exceed(self, largest, factors, part):
+        """Which elements of ``part`` are not proved to have a bound below ``largest``: theta I - C is formed from the closed form of
+        ``_neo_hookean_bound_matrix`` for all of them together, its upper triangle alone, and its pivots are looked at."""
+        b, c2 = np.ascontiguousarray(np.moveaxis(factors[0][part], 0, 2)), factors[1][part]
+        g = np.moveaxis(self.g[part], 0, 2)
+        mu, lam = self.shear[part], self.lame[part]
+        twice, volumetric = c2*b, lam*b
+        a = np.empty((9, 9, len(part)))
+        for row in range(9):
+            i, m = divmod(row, 3)
+            for column in range(row, 9):
+                k, n = divmod(column, 3)
+                a[row, column] = -(twice[m, k]*b[n, i] + volumetric[m, i]*b[n, k])
+                if i == k:
+                    a[row, column] -= mu*g[m, n]
+            a[row, row] += _BELOW*largest*self.density[part]/4.0
+        return ~_positive_definite(a)
 
     def energy(self, u):
         return self.internal(u)[1]
@@ -939,28 +963,34 @@ class _Body:
         (1/s^2) is added to that maximum: the bound of the contact springs.
         """
         if self.neo_hookean:
-            cheap = self.screening_bounds(u)
+            factors = self._bound_factors(self.deformation(u, slice(None)), slice(None))
+            cheap = self.screening_bounds(u, factors)
             order = np.argsort(-cheap, kind="stable")
             largest = 0.0
             for first in range(0, len(order), _SCREEN):
                 if first and cheap[order[first]] <= largest:
                     break
                 part = np.sort(order[first:first + _SCREEN])
-                largest = max(largest, float(np.max(self.element_bounds(u, part))))
+                if largest > 0:
+                    part = part[self._may_exceed(largest, factors, part)]
+                if len(part):
+                    largest = max(largest, float(np.max(np.linalg.eigvalsh(self._bound_matrix(u, part, factors))[:, -1]
+                                                        *4.0/self.density[part])))
         else:
             largest = 0.0
             for part in self._parts():
                 j = np.linalg.det(self.deformation(u, part))
                 if not np.all(j > 0):
                     raise _Inverted(int(part.start + np.flatnonzero(~(j > 0))[0]))
-                largest = max(largest, float(np.max(self.element_bounds(u, part))))
+                largest = _largest_bound(largest, self._bound_matrix(u, part), self.density[part])
         largest += extra
         if not largest > 0:
             return np.inf
         return 2.0/np.sqrt(largest)
 
-    def screening_bounds(self, u):
-        """An upper bound of each element's omega_e^2 for the Neo-Hookean law (raises _Inverted).
+    def screening_bounds(self, u, factors=None):
+        """An upper bound of each element's omega_e^2 for the Neo-Hookean law (raises _Inverted); ``factors``: _bound_factors at u
+        of every element.
 
         The 9 x 9 matrix is mu (I x G) + c2 P + lambda b b^T with B = G^1/2 F^-1, c2 = mu - lambda ln J,
         P X = B^T X^T B^T in the index pairs (iM), (kN) (norm at most sigma_max(B)^2) and b = vec B^T, so
@@ -968,7 +998,7 @@ class _Body:
         lambda_max(B^T B) is bounded by its largest absolute row sum (Gershgorin). A relative margin of 1e-9
         covers the rounding of this bound against the 9 x 9 eigenvalue.
         """
-        b, c2 = self._bound_factors(self.deformation(u, slice(None)), slice(None))
+        b, c2 = self._bound_factors(self.deformation(u, slice(None)), slice(None)) if factors is None else factors
         btb = np.matmul(np.swapaxes(b, 1, 2), b)
         sigma2 = np.max(np.sum(np.abs(btb), axis=2), axis=1)
         frob2 = np.einsum("tij,tij->t", b, b)
@@ -982,6 +1012,37 @@ class _Body:
         g = self.gradients[element]
         k = self.volumes[element]*np.einsum("aJ,iJkL,bL->aibk", g, a, g)
         return k.reshape(12, 12)
+
+
+def _positive_definite(a):
+    """Whether each symmetric matrix a[:, :, e] has positive pivots only; ``a`` (n, n, E), of which the upper triangle is read
+    and overwritten."""
+    n = len(a)
+    positive = np.ones(a.shape[2], dtype=bool)
+    with np.errstate(all="ignore"):                                         # past a pivot that is not positive nothing counts
+        for i in range(n):
+            positive &= a[i, i] > 0
+            row = a[i, i + 1:]/a[i, i]
+            for k in range(i + 1, n):
+                a[k, k:] -= a[i, k]*row[k - i - 1:]
+    return positive
+
+
+def _largest_bound(largest, c, density):
+    """max(largest, 4 lambda_max(c_e)/density_e) over the symmetric 9 x 9 matrices ``c``, to the bit.
+
+    An eigenvalue is computed only where it can matter: where theta I - c_e is positive definite, every eigenvalue of c_e is
+    below theta, here ``largest`` less the margin of _BELOW.
+    """
+    if largest > 0:
+        n = c.shape[1]
+        a = -np.moveaxis(c, 0, 2)
+        a[range(n), range(n)] += _BELOW*largest*density/4.0
+        below = _positive_definite(a)
+        c, density = c[~below], density[~below]
+        if not len(c):
+            return largest
+    return max(largest, float(np.max(np.linalg.eigvalsh(c)[:, -1]*4.0/density)))
 
 
 def _hermite(u0, v0, u1, v1, dt, q):
@@ -1138,6 +1199,10 @@ class _PlasticBody(_Body):
         """omega_e^2 bound with the elastic Hencky tangent at the committed plastic state: the deviatoric part from
         the trial return without yielding, the volumetric part from p_bar and the mean nodal U'' (section 3).
         fields: _bound_fields(u), when the caller evaluates several parts at the same u."""
+        return np.linalg.eigvalsh(self._bound_matrix(u, part, fields))[:, -1]*4.0/self.density[part]
+
+    def _bound_matrix(self, u, part, fields=None):
+        """The symmetric 9 x 9 matrices of ``element_bounds``."""
         h, j, p_bar, second = self._bound_fields(u) if fields is None else fields
         h, j, p_bar, second = h[part], j[part], p_bar[part], second[part]
         mu = self.shear[part]
@@ -1149,8 +1214,7 @@ class _PlasticBody(_Body):
         a = a - (p_bar*j)[:, None, None, None, None]*np.einsum("til,tkj->tijkl", f_inv_t, f_inv_t)
         s = self.g_half[part]
         c = np.einsum("tLN,tiMkL->tiMkN", s, np.einsum("tMJ,tiJkL->tiMkL", s, a)).reshape(-1, 9, 9)
-        c = 0.5*(c + np.swapaxes(c, 1, 2))
-        return np.linalg.eigvalsh(c)[:, -1]*4.0/self.density[part]
+        return 0.5*(c + np.swapaxes(c, 1, 2))
 
     def screening_bounds(self, u, fields):
         """An upper bound of each element's omega_e^2 of element_bounds, from 3 x 3 quantities (registered
@@ -1206,7 +1270,7 @@ class _PlasticBody(_Body):
             if first and cheap[order[first]] <= largest:
                 break
             part = np.sort(order[first:first + _SCREEN])
-            largest = max(largest, float(np.max(self.element_bounds(u, part, fields))))
+            largest = _largest_bound(largest, self._bound_matrix(u, part, fields), self.density[part])
         largest += extra
         return np.inf if not largest > 0 else 2.0/np.sqrt(largest)
 
