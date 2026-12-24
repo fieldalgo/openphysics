@@ -161,6 +161,9 @@ def validate(doc, plan, comp, p, path, check_name) -> None:
         given = t3.plain(key for key in KEYS if p.get(key))
         _refuse(f"{path}.element_order: a document with {given} is solved on linear tetrahedra; leave out element_order",
                 f"{path}.element_order")
+    if p.get("preconditioner") is not None and uses(p):
+        given = t3.plain(key for key in KEYS if p.get(key))
+        _refuse(f"{path}.preconditioner: the solve of a document with {given} takes none; leave it out", f"{path}.preconditioner")
     materials = doc.si["materials"]
     for region, name in plan.regions.items() if uses(p) else ():
         if anisotropic3d.RECORD in materials.get(name, {}):
