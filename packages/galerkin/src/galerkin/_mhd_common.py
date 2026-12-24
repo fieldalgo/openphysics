@@ -349,6 +349,7 @@ class PotentialTrace:
         self.trace_dofs = trace_dofs.reshape(len(cells), -1)
         self.emf = np.einsum("tq,qa,tqcd,qn->tacnd", weights, barycentric, cross, basis, optimize=True).reshape(
             len(cells), (d+1)*d, -1)
+        self._rule = cross, basis, barycentric, weights
         self.source = np.zeros(self.response.shape[:2]) if source is None else np.einsum(
             "tq,qa,tqc->tac", weights, barycentric, source).reshape(len(cells), -1)
         driven = self.response@self.emf
@@ -415,6 +416,25 @@ class PotentialTrace:
         out = trace[self.trace_size:].copy()
         out[self._levels] = 0.0
         return out
+
+    def reduction(self):
+        """(potential unknowns, independent ones) which of them move together, the given ones left out."""
+        rows = np.flatnonzero(self.index >= 0)
+        return coo_array((np.ones(len(rows)), (rows, self.index[rows])),
+                         shape=(len(self.index), int(self.index.max(initial=-1))+1)).tocsr()
+
+    def unbalanced(self, local):
+        """Two (k, k) powers, int sigma e_i . e_j, for velocities ``local`` (T, unknowns, k) of the cells: of the part of
+        e = u x B that is not linear in the cell, which no potential here can balance, and of e itself."""
+        cross, basis, barycentric, weights = self._rule
+        d = self.dimension
+        velocity = np.einsum("qn,tnck->tqck", basis, local.reshape(len(local), basis.shape[1], d, -1))
+        field = np.einsum("tqcd,tqdk->tqck", cross, velocity)
+        mass = (1+np.eye(d+1))/((d+1)*(d+2))
+        moments = np.einsum("tq,qa,tqck->tack", weights/self.measure[:, None], barycentric, field)
+        rest = field-np.einsum("qa,ab,tbck->tqck", barycentric, np.linalg.inv(mass), moments, optimize=True)
+        scale = weights*self.conductivity[:, None]
+        return tuple(np.einsum("tq,tqci,tqcj->ij", scale, e, e, optimize=True) for e in (rest, field))
 
     def values(self, trace):
         """The potential's trace on every face, the walls' included, and the surface potential after it."""

@@ -22,6 +22,7 @@ from . import _p2_geometry as _p2
 from . import _stokes_common as _stokes
 from ._mhd_common import (FlowSystem, MhdConvergenceError, MhdWallWarning, PotentialTrace, SpanwiseField, face_table,
                           power_imbalance, read_electrodes, read_walls, solve_coupled, wall_scale, warn_walls)
+from ._mhd_free_motion import refuse_unopposed_motion
 from ._mhd_heat import HeatOfFlow, PlaneHeat
 from ._mhd_layers import MhdLayerWarning, count_layers, impermeable, moves_the_flow, warn_layers
 from ._public import ResultSurface, refuse_text
@@ -261,6 +262,7 @@ def _solve(mesh, *, mass_density, dynamic_viscosity, electrical_conductivity, ma
         raise ValueError(f"the system has {unknowns} unknowns, above the direct-solve limit of {MAX_UNKNOWNS}")
     layers = plane_layers(mesh, problem, used, conductivity)
     warn_walls(electric, stacklevel=3)
+    refuse_unopposed_motion(flow, electric, problem.coords, np.arange(2*problem.n2).reshape(2, -1).T)
     try:
         solution = solve_coupled(flow, electric, initial_velocity=start)
     except (ValueError, MhdConvergenceError):

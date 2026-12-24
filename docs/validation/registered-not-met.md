@@ -1967,6 +1967,10 @@ workflow and fails when this page and the documentation disagree in either direc
 
 ### [mhd.md](../packages/galerkin/mhd.md)
 
+- **Item** ([API and units](../packages/galerkin/mhd.md#api-and-units)): This was checked on 1,200 random boxes and rectangles, each solved three times in different units without the check. Of the 537 refused, the three answers agreed only for the 11 without any load. The 625 solved keep every bit. For each of them the three answers had to agree within 1e-3; for 3, with inertia at Reynolds numbers of 6e4 to 4e5, the solves gave different flows or none: registered, not met. A weak field holds a motion only at a large velocity, so check the Reynolds number of such a result.
+  - **Cause:** "A weak field holds a motion only at a large velocity"
+  - **Next action:** "check the Reynolds number of such a result"
+  - **Impact:** Liquid-metal flow in a magnetic field (2D and 3D): not established: "gave different flows or none"
 - **Item** ([Validation](../packages/galerkin/mhd.md#validation)): Gate: F2; Case: Hartmann flow, Ha 10 and 100, spanwise field found or zero: largest error of the velocity over its maximum; Measured: **1.2e-3 to 1.6e-3, NOT MET** on the registered mesh; 1.8e-4 to 3.2e-4 refined once; Limit: 1e-3
   - **Cause:** "the registered mesh has cells of half a Hartmann layer at the wall"
   - **Next action:** "Refine the mesh once where local velocities matter."
