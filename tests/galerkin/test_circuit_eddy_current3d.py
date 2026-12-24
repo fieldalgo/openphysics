@@ -17,6 +17,7 @@ import hashlib
 import re
 import subprocess
 import sys
+import warnings
 from collections.abc import Mapping
 from pathlib import Path
 
@@ -482,6 +483,64 @@ def test_a_conductor_that_leads_the_current_of_a_coil_back():
                 Resistor("r", "b", "0", resistance=1/(sigma*0.04))]))
         assert r.current["p"][1:] == pytest.approx(-1.0, rel=1e-6)
         assert r.joule_power[-1] == pytest.approx(1/(sigma*0.04), rel=1e-3)
+
+
+def test_a_flux_density_lost_beside_a_gradient_is_said(posts):
+    """Two halves of a post of different conductivity on a voltage: the potential between them grows with time as a gradient. The
+    settled flux density does not change with the step, until the rounding of that gradient reaches it."""
+    mesh, field, _ = posts
+    z = mesh.nodes[mesh.tets].mean(axis=1)[:, 2]
+    sigma = field["electrical_conductivity"]*np.where(z > 0.3, 1.0, 0.1)*(mesh.regions == 1)
+
+    def run(dt):
+        return solve_circuit_eddy_current_3d(
+            mesh, time=np.linspace(0, 2*dt, 3), electrical_conductivity=sigma, flux_walls=field["flux_walls"],
+            conductors={"p": field["conductors"]["p"]}, time_integration="backward_euler", circuit=Circuit([
+                VoltageSource("v", "s", "0", electric_potential=1.0), Resistor("r", "s", "a", resistance=1e-6), FieldBranch("p", "a", "0")]))
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        settled = run(1e3)
+    with pytest.warns(c3.ConductorPotentialWarning, match="flux density and the magnetic energy can be wrong"):
+        lost = run(1e12)
+    assert lost.current["p"][-1] == pytest.approx(settled.current["p"][-1], rel=1e-6)
+    assert off(lost.magnetic_flux_density[-1], settled.magnetic_flux_density[-1]) > 1e-6
+
+
+def test_responses_that_cancel_are_said():
+    """Two windings between the walls lead each other's current back. Alone, each would send it through the poor post."""
+    base = g3.toroid_mesh(7)
+    x, y, _ = base.nodes[base.tets].mean(axis=1).T
+    regions = sum(k*((abs(x - at) < .1) & (abs(y) < .1)) for k, at in ((1, -.4), (2, 0.), (3, .4)))
+    mesh = Mesh3D(base.nodes, base.tets, regions=regions, region_names=["air", "p", "c", "d"], tagged_faces=base.tagged_faces)
+    coils = {n: StrandedCoil(conduction_current_density(mesh, n, current=1.0, terminals=(
+        g3.region_faces(mesh, n, "z0"), g3.region_faces(mesh, n, "z1")))[0]) for n in "cd"}
+    one = {"both": StrandedCoil(coils["c"].current_density - coils["d"].current_density)}
+
+    def run(sigma, windings):
+        sources = [e for k, (n, sign) in enumerate(windings) for e in (
+            CurrentSource(f"i{k}", "0", f"a{k}", current=sign), FieldBranch(n, f"a{k}", "0"))]
+        return solve_circuit_eddy_current_3d(mesh, time=np.linspace(0, 3, 4), flux_walls=["z0", "z1"], circuit=Circuit(sources),
+                                             electrical_conductivity=np.where(regions == 1, sigma, 0.0),
+                                             coils=coils if len(windings) == 2 else one)
+    apart = [("c", 1.0), ("d", -1.0)]
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        good, joined = run(1e4, apart), run(1e-3, [("both", 1.0)])
+        assert off(good.magnetic_flux_density, run(1e4, [("both", 1.0)]).magnetic_flux_density) < 1e-9
+        assert joined.joule_power[1] > 0
+    with pytest.warns(c3.ConductorPotentialWarning, match="nearly cancel.* as one coil"):
+        run(1e-3, apart)
+
+
+def test_the_corrected_solution_is_checked_itself(monkeypatch):
+    """A correction that spoils the field is refused, though the solution before it was right (found by an independent review)."""
+    corrected = c3._Gradients.corrected
+
+    def spoiled(self, c, x, load):
+        return corrected(self, c, x, load)*(1 + 0.1*np.sin(np.arange(len(x))).reshape(-1, *[1]*(x.ndim - 1)))
+    monkeypatch.setattr(c3._Gradients, "corrected", spoiled)
+    with pytest.raises(CircuitFieldSolveError, match="relative residual"):
+        _poor_metal(1.0)
 
 
 def test_the_field_in_a_poor_conductor_injected_faults(monkeypatch):
