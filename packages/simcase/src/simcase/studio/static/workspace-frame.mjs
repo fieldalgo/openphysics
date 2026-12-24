@@ -56,7 +56,7 @@ export const STRINGS=Object.freeze({
   estimate:'{members} galerkin members; solving takes {time} (estimated from runs on one machine).',
   time_under:'under 1 s',time_about:'about {seconds} s',
   too_many:'{members} galerkin members: Studio runs at most {max}.',information:'Information',
-  start:'start',end:'end',axes:'Local axes',sections_drawn:'Sections',
+  points_hint:'a semicolon between points',start:'start',end:'end',axes:'Local axes',sections_drawn:'Sections',
   rows_note:'End forces of {shown} of {total} member ends; the largest normal stress of the same members.',member_filter:'Members containing',show_all:'Show all rows',
   run_elsewhere:'The run of {title} ended after another document was opened; its result was not kept.',
   drawn_items:'Drawn on the model',drawn_rows_note:'The first {shown} of {total} rows.',legend_release:'release',legend_spring:'spring',legend_envelope:'line load (envelope)',
@@ -85,7 +85,7 @@ export const STRINGS=Object.freeze({
   estimate:'galerkin 부재 {members}개. 푸는 데 {time} 걸립니다(한 기계에서 잰 실행으로 어림).',
   time_under:'1초 안',time_about:'약 {seconds}초',
   too_many:'galerkin 부재 {members}개: Studio는 최대 {max}개를 실행합니다.',information:'알림',
-  start:'시작',end:'끝',axes:'국소 축',sections_drawn:'단면',
+  points_hint:'점 사이는 세미콜론',start:'시작',end:'끝',axes:'국소 축',sections_drawn:'단면',
   rows_note:'부재 끝 {total}개 중 {shown}개의 끝단력과, 같은 부재의 가장 큰 수직 응력입니다.',member_filter:'다음을 포함하는 부재',show_all:'모든 행 보기',
   run_elsewhere:'다른 문서를 연 뒤에 {title}의 실행이 끝났습니다. 그 결과는 남기지 않았습니다.',
   drawn_items:'모델에 그린 것',drawn_rows_note:'{total}행 중 처음 {shown}행입니다.',legend_release:'해제',legend_spring:'스프링',legend_envelope:'선하중(포락선)',
@@ -186,23 +186,30 @@ export const itemFieldOf=(form,segs)=>fieldOf(form,[...segs,0]);
 export const readsAsNumbers=(form,field)=>!!field&&(field.kind==='shape'||field.kind==='index'||(field.forms??[]).some(f=>f==='BC'||f==='BD')||
  quantityOf(form,field)?.unit==='1'||(field.kind==='enum'&&(field.values??[]).length>0&&field.values.every(v=>typeof v==='number')));
 const isList=field=>field.kind==='structural'||((field.forms??[]).includes('SL')&&!(field.forms??[]).includes('QS'));
+/** True when a field is a list of points: its items are vectors themselves. */
+const isPoints=(field,item)=>field?.kind==='structural'&&item?.kind==='quantity'&&(item.forms??[]).includes('SL');
+/** The item field of a list of points at a document path, or null. */
+export const pointFieldOf=(form,segs)=>{const item=itemFieldOf(form,segs);return isPoints(fieldOf(form,segs),item)?item:null;};
 /** The value an input's text is written as: by the field's slot kind and forms (the reader judges it next). numbers:
- * the value, or each item of a list, is a bare number (readsAsNumbers). */
-export function valueOfText(field,text,{numbers=readsAsNumbers({quantities:{}},field)}={}){
+ * the value, or each item of a list, is a bare number (readsAsNumbers). points: a list of lists, one after each ";". */
+export function valueOfText(field,text,{numbers=readsAsNumbers({quantities:{}},field),points=false}={}){
  const t=String(text??'').trim();
  const one=x=>{const v=Number(x);return numbers&&x!==''&&Number.isFinite(v)?v:x;};
  if(!field)return t;
  if(field.kind==='bool')return t==='true'?true:t==='false'?false:t;
+ if(points)return t===''?[]:t.split(';').map(p=>valueOfText({forms:['SL']},p,{numbers}));
  if(isList(field))return t===''?[]:t.split(',').map(x=>one(x.trim()));
  return one(t);
 }
-/** The text an input shows for a value; a vector written {unit, values} reads as the list "0 kN, 0 kN, -20 kN". */
-export const textOfValue=v=>Array.isArray(v)?v.join(', '):v===undefined||v===null?'':
- typeof v==='object'&&Array.isArray(v.values)?v.values.map(x=>v.unit===undefined?String(x):`${x} ${v.unit}`).join(', '):String(v);
+/** The text an input shows for a value: a vector written {unit, values} reads as the list "0 kN, 0 kN, -20 kN", a list
+ * of points as "0 mm, 150 mm; 0 mm, -150 mm", and an object the page has no text for as its JSON. */
+export const textOfValue=v=>Array.isArray(v)?(v.length>0&&v.every(Array.isArray)?v.map(textOfValue).join('; '):v.map(textOfValue).join(', ')):
+ v===undefined||v===null?'':typeof v!=='object'?String(v):
+ Array.isArray(v.values)?v.values.map(x=>v.unit===undefined?textOfValue(x):`${textOfValue(x)} ${v.unit}`).join(', '):JSON.stringify(v);
 /** The value typed at a document path, by the form's field there and its list items. */
 export function typedValue(form,segs,text){
  const field=fieldOf(form,segs),item=field?.kind==='structural'?itemFieldOf(form,segs):null;
- return valueOfText(field,text,{numbers:readsAsNumbers(form,item??field)});
+ return valueOfText(field,text,{numbers:readsAsNumbers(form,item??field),points:isPoints(field,item)});
 }
 
 // -- the structure the page adds and removes (every other check is the reader's)
