@@ -670,6 +670,13 @@ def model_bytes_03(doc):
     return (dumps(doc.data, indent=2, ensure_ascii=False)+'\n').encode('utf-8')
 
 
+def in_celsius(doc, temperature) -> str:
+    """`` (93.8 to 96.1 degC)`` after the kelvin range of a run whose document writes a temperature in degC, else nothing."""
+    if 'degC"' not in doc.canonical_json():
+        return ""
+    return f" ({float(temperature.min()) - 273.15:.4g} to {float(temperature.max()) - 273.15:.4g} degC)"
+
+
 def through_boundary(unit: str, *outward) -> str:
     """The run's line on the heat that crosses the boundary, from the outward rate of each node by each way it crosses
     (a given flux, convection, a fixed temperature, radiation): what goes in and what comes out, which the net
@@ -805,7 +812,7 @@ def run_thermal(doc, verbose=True, *, mesh_limits=None):
                                                     if len(free) else 0.)}
     diagnostics = {BALANCE_03[key]: value for key, value in diagnostics.items()}
     printed = [doc.summary(), f'temperature: {solution.temperature.min():.12g} K to '
-                              f'{solution.temperature.max():.12g} K',
+                              f'{solution.temperature.max():.12g} K' + in_celsius(doc, solution.temperature),
                f'generated_heat_rate_per_depth {source_heat:.12g} W/m; '
                f'outward_heat_rate_per_depth {outward:.12g} W/m',
                through_boundary('W/m', *ways)]

@@ -771,6 +771,8 @@ def run_shell(doc, verbose=True):
     peak = result.peak()
     printed = [doc.summary(), f"{function}: {len(mesh.triangles)} triangles; largest |displacement| {peak:.6g} m; "
                f"strain energy {float(solved.strain_energy):.6g} J"]
+    if result.von_mises() is not None:
+        printed.append(f"largest von Mises stress on the faces {result.von_mises():.6g} Pa (at the centres of the triangles)")
     if failure is not None:
         printed += failure.lines()
     else:                                               # with failure every warning is printed below
@@ -848,6 +850,11 @@ class ShellRunResult:
             return float(np.max(np.abs(s.deflection)))
         return float(np.max(np.linalg.norm(s.displacement[:len(self.mesh.nodes)], axis=1)))
 
+    def von_mises(self) -> float | None:
+        """The largest von Mises stress (Pa) of an isotropic section, None for a laminate."""
+        thickness = self.inputs.get("thickness")
+        return None if thickness is None else mechanics_mesh_check.largest_von_mises(self.solved, float(thickness))
+
     def arrays(self) -> dict:
         s = self.solved
         out = {"node_coordinates": np.asarray(self.mesh.nodes, dtype=float),
@@ -884,6 +891,8 @@ class ShellRunResult:
         s = self.solved
         return {"strain_energy": vo(float(s.strain_energy), "strain_energy"),
                 "maximum_displacement": vo(self.peak(), "maximum_displacement"),
+                **({} if self.von_mises() is None else
+                   {"maximum_von_mises_stress": vo(self.von_mises(), "maximum_von_mises_stress")}),
                 # a component below 1e-9 of the forces' size is round-off
                 "reaction_force_total": [float(v) if abs(v) > 1e-9 * self.force_size() else 0.0
                                          for v in np.atleast_1d(self.reaction_total())],

@@ -21,7 +21,7 @@ import numpy as np
 from . import views
 from .mesh_limits import MESH_ORDER
 from .schema import Document, DocumentError
-from .thermal import PHYSICS, ThermalRunResult, _number, through_boundary
+from .thermal import PHYSICS, ThermalRunResult, _number, in_celsius, through_boundary
 
 SIDES = ('left', 'right', 'bottom', 'top')
 
@@ -1258,7 +1258,8 @@ def run_region_thermal(doc, verbose=True, *, mesh_limits=None, prepared=None, el
     printed = [doc.summary(),
                f'mesh: {mesh.num_nodes} nodes, {len(mesh.triangles)} triangles, regions {mesh.region_names}',
                *([f'shapes fully covered by later shapes (no triangles): {covered}'] if covered else []),
-               f'temperature: {solution.temperature.min():.12g} K to {solution.temperature.max():.12g} K',
+               f'temperature: {solution.temperature.min():.12g} K to {solution.temperature.max():.12g} K'
+               + in_celsius(doc, solution.temperature),
                f'generated_heat_rate{rate} {source_heat:.12g} {unit}; outward_heat_rate{rate} {outward:.12g} {unit}'
                + (' (full revolution)' if axisymmetric else ''),
                through_boundary(unit, *ways)]

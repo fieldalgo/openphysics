@@ -147,7 +147,7 @@ roof.summary()["strain_energy"]
 배열 `reaction_force`에는 꼭짓점만 있으므로 쉘에서 그 합은 [이보다 작습니다](../galerkin/shell.md#결과). 지지와 하중이 그 크기의 1e-6보다
 더 어긋나면 `W-FORCE-BALANCE`로 경고합니다.
 
-요약은 엔진 함수, 메시 개수, 변형 에너지, 가장 큰 변위, 반력 합, `rounding_error_estimate`(반올림이 처짐과 회전에 아직 남긴 만큼의
+요약은 엔진 함수, 메시 개수, 변형 에너지, 가장 큰 변위, 등방성 단면이면 `maximum_von_mises_stress`(두 면, 삼각형 중심에서의 값이라 변의 실제 최댓값보다 조금 작음), 반력 합, `rounding_error_estimate`(반올림이 처짐과 회전에 아직 남긴 만큼의
 비, [판](../galerkin/mindlin_plate.md#풀이와-반올림))와, 적층이면 층과 적층의 A, B, D, A_s
 (`galerkin.laminated_plate.laminate_stiffness`)를 더합니다.
 

@@ -53,6 +53,9 @@ Re = ρUL/μ를 직접 확인하세요.
 | `annulus` | 축대칭, `left`와 `right`가 벽 | 2 (R_o − R_i) |
 | `plane channel` | `2d`, 마주 보는 두 변이 벽 | 2 H |
 
+`pressure_loss`는 유체가 들어오는 끝의 평균 압력에서 다른 끝의 것을 뺀 값이며, 입구 손실이 들어 있습니다. `flow.stokes2d` 문서는
+풀이가 밀도를 읽지 않아 `duct_flow`가 없지만, 재료에 `mass_density`가 있으면 같은 경고를 받습니다.
+
 벽은 변 전체가 [0, 0]으로 고정된 변입니다. `mean_speed`는 풀린 유량을 유동 단면적으로 나눈 값이고, `reynolds_number`는
 ρ v D_h / μ입니다. **`laminar_limit`인 2300을 넘으면 `simcase validate`와 실행이 `W-LAMINAR-LIMIT`으로 경고합니다.** 한쪽 끝에 고른 속도를 주었으면 풀기 전에 나옵니다. 층류 답이 실제 압력 손실이
 아닐 수 있다는 뜻입니다. 아무것도 거부하지 않으며, 경고가 있든 없든 답은 같습니다. 2300은 천이가 시작되는 값으로
@@ -196,7 +199,8 @@ Re = ρUL/μ를 직접 확인하세요.
 }
 ```
 
-`pipe.json`으로 저장하고 `python -m simcase run pipe.json`으로 실행하면 관을 따라 발달하는 유동이 나옵니다. 1 m당 손실은
+이것은 `examples/simcase/flow_pipe_pressure_loss.json`입니다. `python -m simcase example flow_pipe_pressure_loss -o pipe.json`과
+`python -m simcase run pipe.json`을 실행하면 `pressure loss between the ends of the pipe: 9.63301 Pa`가 찍히고, 관을 따라 발달하는 유동이 나옵니다. 1 m당 손실은
 양 끝에서 떨어진 곳의 압력에서 구하고, Hagen–Poiseuille 식 128 μ Q / (π D⁴)과 비교합니다.
 
 ```python
@@ -221,7 +225,7 @@ flow over the inlet's v A 1.0
   모서리](#공유-모서리-prescribed_velocity의-순서가-정함)를 보세요. 두 수의 마지막 자리는 컴퓨터에 따라 다를 수 있습니다.
 - **기울기가 Hagen–Poiseuille보다 0.4 % 큽니다.** 그곳에서 유동이 아직 조금 발달하는 중이기 때문입니다. 층류 분포가
   발달하는 데는 약 0.06 Re D, 여기서는 0.3 m가 필요합니다.
-- **전체 압력 강하는** 기울기 곱하기 길이보다 입구 손실만큼 큽니다. 입구에서는 속도 분포가 발달하기 때문입니다.
+- **전체 압력 강하**(여기서는 9.63 Pa)**는** 기울기 곱하기 길이보다 입구 손실만큼 큽니다. 입구에서는 속도 분포가 발달하기 때문입니다.
 - **층류에만 맞습니다.** 요약이 풀린 유동의 Re = ρ v D / μ를 적습니다(`duct_flow`, 여기서는 498). 약 2300을
   넘으면 실제 관 유동은 난류지만, 풀이는 층류로 수렴하고 `W-LAMINAR-LIMIT` 경고를 더합니다. 1 m/s(Re 9960)에서
   길이 1 m인 이 관은 두 끝의 평균 압력 사이에서 750 Pa를 잃는데, Blasius 마찰 계수로는 1580 Pa입니다.

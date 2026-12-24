@@ -662,7 +662,10 @@ def _resolve(unit_text: str, qo: Quantity, number_text: str | None, shown: str, 
         takers = _hint_order(_TAKERS.get(canonical, []), qo) if canonical is not None else []
         if takers:                                       # an accepted spelling: name the quantities taking it
             msg += f", a unit of {_or(takers[:4])}; {qo.name} needs {qo.unit}."
-            if _hinted(takers[0], qo):
+            way = _WAYS.get((canonical, qo.name))
+            if way is not None:
+                msg += f" {way}"
+            elif _hinted(takers[0], qo):
                 msg += f" Did you mean {takers[0]}?"
         elif refused is not None and "note" in refused:  # what to do says more than the names of its dimension
             msg += f"; {qo.name} needs {qo.unit}."
@@ -730,6 +733,15 @@ def _resolve(unit_text: str, qo: Quantity, number_text: str | None, shown: str, 
         sugg = case_suggestions(before) + _reexpress(n, factor, offset, angle, qo, number_text is None)
         return Diagnostic("E-UNIT-NOT-ACCEPTED", path, msg, suggestions=_unique(sugg))
     return canonical
+
+
+#: how a number in a unit of another quantity becomes the asked one, for what is often at hand instead
+_WAYS = {("W", "heat_source_density"): "Divide the power of the part by its volume.",
+         ("mW", "heat_source_density"): "Divide the power of the part by its volume.",
+         ("kW", "heat_source_density"): "Divide the power of the part by its volume.",
+         ("kg", "gauge_pressure"): "The weight of a mass is 9.81 N per kg; divide it by the area that carries it.",
+         ("N", "gauge_pressure"): "Divide the force by the area that carries it.",
+         ("kN", "gauge_pressure"): "Divide the force by the area that carries it."}
 
 
 def _as_written(n: Fraction | None, factor: Fraction | None, offset: Fraction, angle: int,
