@@ -2343,6 +2343,19 @@ The record gains the optional top-level key `stiff_cells`, right after `versions
 `ratio` is an estimate. On the CAD models measured (section 20.3) it was within 0.03 of the ratio against second-order
 elements where that ratio is above 0.8, and up to 0.16 away below.
 
+**The stresses of the bending are too low as well**, which the key does not measure and Studio says without a number. On two strips
+60 mm long and 10 mm thick, bent by a force at the end, the von Mises stress on the surface one thickness from the root was,
+as each element's mean:
+
+| Size over thickness | `ratio` | Stress below the true one |
+|---|---|---|
+| 1 | 0.48 and 0.52 | 66 and 67 % |
+| 1/2 | 0.71 and 0.70 | 24 and 24 % |
+| 1/4 | 0.89 and 0.88 | 9 and 14 % |
+
+The surface colours, which average those means at each vertex, were 69 and 67, 44 and 49, and 20 and 19 % below it. At a sharp inner
+corner or the edge of a fixed face the largest stress has no true value to compare with.
+
 ### 20.2 When it is written
 
 - Only for a `structural` study, or a `thermo_structural` study without `coupling.thermoelastic`, solved with first-order
