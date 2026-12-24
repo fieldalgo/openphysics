@@ -6,7 +6,7 @@
 
 `piezoelectric.modes3d` computes the undamped natural frequencies of one `3d` component of a version 1 geometry
 block twice: once with a terminal electrode shorted to ground (the resonance frequencies `f_r`) and once with it
-open (the antiresonance frequencies `f_a`). It pairs the two lists by index and reports the effective coupling
+open (the antiresonance frequencies `f_a`). It pairs the two lists by mode shape and reports the effective coupling
 factor `k_eff = sqrt(1 - (f_r / f_a)^2)` of each pair. It is the type of the kind `piezoelectric_dynamic3d`.
 Geometry, mesh routes, boundary names and supports (`"fixed"`, `"roller"`) are those of
 [`piezoelectric.static3d`](piezoelectric_static3d.md). Each solve is
@@ -52,19 +52,19 @@ the entry, `youngs_modulus`, `poisson_ratio`, the heat keys and `plane`. `study`
 
 ## Pairing
 
-The two solves have the same mass and stiffness, and opening one electrode adds one rank-one stiffening, so the
-`k`-th resonance and the `k`-th antiresonance belong to the same mode family when the shapes agree. Each pair is
-checked by the modal assurance criterion of its flattened displacement shapes,
-`MAC = |a.b|^2 / (|a|^2 |b|^2)`:
+The two solves have the same mass and stiffness, and opening the terminal adds one rank-one stiffening. A mode without coupling keeps its
+frequency and its shape. A strongly coupled one rises, and can pass others on the way: the radial mode of a PZT-4 disc 10 mm wide and 2 mm
+thick goes from 225.7 to 263.5 kHz, past two modes at 232.2 kHz. So the modes are paired by their displacement shapes and not by their
+order, with the largest sum of the modal assurance criterion `MAC = |a.b|^2 / (|a|^2 |b|^2)` over all pairs:
 
-- `"paired"`: MAC ≥ 0.9; `k_eff` is reported.
-- `"pairing ambiguous"`: MAC < 0.9 (the open circuit reordered nearby modes, or two modes are degenerate);
-  `k_eff` is not reported, and the summary gives the reason with the MAC.
+- `"paired"`: MAC ≥ 0.9; `k_eff` is reported. Modes of one frequency, as a square or round plate has them, are taken together.
+- `"pairing ambiguous"`: no open-circuit mode of that shape; `k_eff` is not reported, and the log and the summary say why. Either the
+  partner lies above the modes computed: **raise `mode_count`**. Or opening the terminal mixes the mode with another, as in a disc 10 mm wide
+  and 5 mm thick (MAC 0.72 and 0.27 with two modes): read both frequencies from the impedance of
+  [`piezoelectric.harmonic3d`](piezoelectric_harmonic3d.md).
 - `"rigid-body mode"`: `f_r` below 1e-6 of the largest `f_a`; no `k_eff`.
 
-The MAC of **every** pair is reported, including paired ones. Pairing is by index only: a mode whose partner
-falls outside the `mode_count` window of the other circuit is reported as ambiguous, not matched across indices.
-Ask for more modes than the family you need.
+`antiresonant_frequency` lists the partner of each resonance, so it need not ascend. The MAC of **every** pair is reported.
 
 ## Results
 
@@ -115,6 +115,6 @@ per region, bit for bit.
 ## Limits
 
 - Lossless: no damping, so no quality factor or peak width; damping is a planned engine extension.
-- Pairing is by index within the computed window; see [Pairing](#pairing).
+- A partner is looked for among the `mode_count` modes computed; see [Pairing](#pairing).
 - `k_eff` is the coupling of the chosen terminal; another electrode configuration is another document.
 - The size bound is that of 3D mechanics modes (`E-MESH-COUNT`).

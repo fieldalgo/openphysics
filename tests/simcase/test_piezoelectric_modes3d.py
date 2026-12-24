@@ -260,15 +260,74 @@ def test_le31_the_length_mode_of_a_bar_electroded_on_its_faces():
 
 def test_pa_the_pairing_rule_on_constructed_shapes():
     rng = np.random.default_rng(0)
-    a, b = rng.standard_normal((5, 3)), rng.standard_normal((5, 3))
-    shapes = np.stack([a, b, a])
-    mac, status, k2 = pair_modes(shapes, shapes, [0.0, 2.0, 3.0], [0.0, 2.5, 3.2])
-    assert status.tolist() == [RIGID, PAIRED, PAIRED] and np.allclose(mac, 1.0, rtol=0, atol=1e-15)
+    a, b, c = np.linalg.qr(rng.standard_normal((15, 3)))[0].T
+    shapes = np.stack([a, b, c])
+    mac, status, k2, partner, _ = pair_modes(shapes, shapes, [0.0, 2.0, 3.0], [0.0, 2.5, 3.2])
+    assert status.tolist() == [RIGID, PAIRED, PAIRED] and np.allclose(mac, 1.0, rtol=0, atol=1e-15) and partner.tolist() == [0, 1, 2]
     assert abs(k2[1] - (1 - 0.8 ** 2)) <= 1e-15 and k2[0] == 0
-    swapped = np.stack([a, a, b])
-    mac, status, k2 = pair_modes(shapes, swapped, [1.0, 2.0, 3.0], [1.1, 2.5, 3.2])
-    assert status[0] == PAIRED and status[1] == AMBIGUOUS and status[2] == AMBIGUOUS and k2[1] == 0
-    assert mac[1] < 0.9
+    # The first mode rises past the two others when the terminal opens.
+    mac, status, k2, partner, _ = pair_modes(shapes, np.stack([b, c, a]), [1.0, 1.1, 1.2], [1.1, 1.2, 1.3])
+    assert partner.tolist() == [2, 0, 1] and status.tolist() == [PAIRED]*3 and np.allclose(k2, [1 - 1/1.69, 0, 0], atol=1e-15)
+    # A shape that no open-circuit mode has, and one whose only partner is lower than it.
+    d = np.linalg.qr(np.column_stack([a, b, c, rng.standard_normal(15)]))[0][:, 3]
+    _, status, k2, _, _ = pair_modes(shapes, np.stack([b, c, d]), [1.0, 1.1, 1.2], [1.1, 1.2, 1.3])
+    assert status.tolist() == [AMBIGUOUS, PAIRED, PAIRED] and k2[0] == 0
+    assert pair_modes(shapes[:1], shapes[:1], [2.0], [1.9])[1].tolist() == [AMBIGUOUS]
+
+
+def test_pa_modes_of_one_frequency_are_taken_together():
+    """Any rotation of the two shapes is as good; a third, coupled mode keeps its own partner."""
+    a, b, c = np.linalg.qr(np.random.default_rng(1).standard_normal((15, 3)))[0].T
+    turned = np.stack([(a + b)/np.sqrt(2), (a - b)/np.sqrt(2), c])
+    mac, status, k2, _, _ = pair_modes(np.stack([a, b, c]), turned, [1.0, 1.0, 1.5], [1.0, 1.0, 1.8])
+    assert status.tolist() == [PAIRED]*3 and np.allclose(mac, 1.0, atol=1e-12) and np.allclose(k2, [0, 0, 1 - (1.5/1.8)**2], atol=1e-12)
+    # With a coupled mode of another frequency they stay apart.
+    assert pair_modes(np.stack([a, b, c]), turned, [1.0, 1.0, 1.5], [1.0, 1.1, 1.8])[1].tolist() == [AMBIGUOUS, AMBIGUOUS, PAIRED]
+
+
+def _disc(mode_count, diameter=10.0, thickness=2.0, size=1.0):
+    data = resonator(supports=None)
+    radius = diameter/2
+    data["geometry"]["components"] = {"disc": {
+        "dimension": "3d", "length_unit": "mm", "domain": {"xmin": -1.2*radius, "xmax": 1.2*radius, "ymin": -1.2*radius, "ymax": 1.2*radius,
+                                                           "zmin": 0, "zmax": thickness}, "background": {"material": None},
+        "features": [{"name": "plate", "type": "cylinder", "cx": 0, "cy": 0, "r": radius, "zmin": 0, "zmax": thickness, "axis": "z",
+                      "material": "pzt4"}]}}
+    data["physics"]["thickness"].update(ground_electrodes=["plate.bottom"], terminal_electrode="plate.top", mode_count=mode_count)
+    data["mesh"] = {"element_size": f"{size} mm"}
+    return run(Document.from_dict(data), verbose=False)
+
+
+def test_oq2_the_radial_mode_of_a_disc_finds_its_partner():
+    """It passes two modes when the terminal opens; paired by order it had no coupling factor."""
+    result = _disc(24)
+    [radial] = np.flatnonzero(result.coupling_squared > 0.05)
+    assert result.resonant_frequency[radial] == pytest.approx(225.65e3, rel=1e-3) and result.partner[radial] == radial + 2
+    assert result.antiresonant_frequency[radial] == pytest.approx(263.5e3, rel=1e-3) and result.mac[radial] > 0.97
+    assert not np.any(result.status == AMBIGUOUS)
+    few = _disc(20)
+    assert few.status[19] == AMBIGUOUS and few.summary()["modes"][19]["reason"].endswith("raise mode_count")
+    assert any("20: f_r" in line and "raise mode_count" in line for line in few.log)
+
+
+@pytest.mark.slow
+def test_oq2_a_thin_disc_against_the_plane_stress_solution():
+    """Radial mode of a thin disc: eta J0(eta) = (1 - s) J1(eta) shorted; ((1 - s) J1 - eta J0)/((1 + s) J1) = kp^2/(1 - kp^2) open."""
+    from scipy.optimize import brentq
+    from scipy.special import j0, j1
+    material = resonator()["materials"]["pzt4"]
+    c = 1e9*np.reshape(material["elasticity_tensor"]["values"], (6, 6))
+    e = np.reshape(material["piezoelectric_stress_coefficient"]["values"], (3, 6))
+    s = np.linalg.inv(c)
+    d31, eps = (e @ s)[2, 0], material["relative_permittivity"]["values"][8]*8.8541878128e-12 + e[2] @ s @ e[2]
+    ratio, planar = -s[0, 1]/s[0, 0], 2*d31**2/((s[0, 0] + s[0, 1])*eps)
+    shorted = brentq(lambda x: x*j0(x) - (1 - ratio)*j1(x), 1.5, 2.4)
+    opened = brentq(lambda x: ((1 - ratio)*j1(x) - x*j0(x))/((1 + ratio)*j1(x)) - planar/(1 - planar), shorted + 1e-9, 3.8)
+    result = _disc(50, 15.0, 1.0, 1.2)
+    [radial] = np.flatnonzero(result.coupling_squared > 0.05)
+    exact = shorted/(np.pi*15e-3)/np.sqrt(7500*s[0, 0]*(1 - ratio**2))
+    assert result.resonant_frequency[radial] == pytest.approx(exact, rel=0.02)
+    assert np.sqrt(result.coupling_squared[radial]) == pytest.approx(np.sqrt(1 - (shorted/opened)**2), rel=0.02)
 
 
 def test_pa_the_summary_reports_every_pair_with_its_mac(example):
@@ -358,7 +417,7 @@ def test_the_saved_files(example, tmp_path):
     assert summary["field_layout"] == "piezoelectric-modes3d-p2-node-tet-regions-v1"
     assert summary["field_units"]["resonant_frequency"] == "Hz"
     assert summary["field_units"]["modal_assurance_criterion"] == "1"
-    assert summary["pairing"] == {"rule": "index", "mac_threshold": 0.9, "rigid_fraction": 1e-6}
+    assert summary["pairing"] == {"rule": "shape", "mac_threshold": 0.9, "rigid_fraction": 1e-6}
     with np.load(Path(out) / "fields.npz") as z:
         assert z["resonant_frequency"].shape == (2,) and z["pairing_status"].tolist() == [RIGID, PAIRED]
         assert z["mass_normalized_displacement"].shape == (2, example.quadratic.num_nodes, 3)
