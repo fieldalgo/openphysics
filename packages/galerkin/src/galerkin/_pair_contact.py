@@ -76,8 +76,9 @@ NONE, OUTSIDE, PAIRED, REJECTED = 0, 1, 2, 3
 
 class PairTooDeep(Exception):
     """A pair the run cannot carry: kind "stop" (a formed pair deeper than STOP_DEPTH), "first" (a self-contact
-    node found inside another part of its body deeper than FIRST_DEPTH as it pairs) or "spring" (a self-contact
-    pair whose node has no area facing the triangle)."""
+    node found inside another part of its body deeper than FIRST_DEPTH as it pairs), "spring" (a self-contact
+    pair whose node has no area facing the triangle) or "lost" (a self-contact node inside another part of its
+    body behind a face with which it cannot pair: no face of that part was found)."""
 
     def __init__(self, node, depth, edge, kind="stop"):
         super().__init__(node, depth, edge)
@@ -754,7 +755,17 @@ class PairContact:
         if behind.any():
             good = self._element_test(x1, name, nodes[pt[behind]], tag.tri[tb[behind]])
             near = ((ft[behind] == 0) | beside[behind]) & (-g[behind] <= FIRST_DEPTH*shortest[tb[behind]])
-            self.self_rejected[idx[behind]] = ~(good | near)
+            bad = ~(good | near)
+            self.self_rejected[idx[behind]] = bad
+            if bad.any():
+                # a node behind its nearest face with no face to pair, yet inside another part of the body (in an
+                # element that does not have it as a vertex): that part's faces were not found, a passage in silence
+                lost = nodes[pt[behind][bad]]
+                inside = self._inside_own_body(x1, name, lost)
+                if inside.any():
+                    k = int(np.flatnonzero(inside)[0])
+                    raise PairTooDeep(int(lost[k]), float(-g[behind][bad][k]), float(shortest[tb[behind][bad][k]]),
+                                      kind="lost")
         tri_of[idx] = tb
         masters[idx] = tag.tri[tb]
         phi[idx] = w_pick

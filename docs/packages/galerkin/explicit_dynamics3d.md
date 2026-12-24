@@ -1115,7 +1115,11 @@ contact = {("skin", "skin"): ed.SurfacePair3D()}
     face's reference length behind the face, inside its footprint or beside it by at most `BESIDE` (0.02) of that
     length; beside it, it is taken against the face's plane (post hoc: the rims of coplanar sides, which the
     Poisson bulge sets about 1 % of a cell beside each other). Otherwise it is behind a face it is not inside of,
-    as on the far side of a thin wall, and stays unpaired;
+    as on the far side of a thin wall, and stays unpaired; but if it lies inside another part of the body all the
+    same (in a tetrahedron that does not have it as a vertex), no face of that part was found and the run stops
+    (`ExplicitDynamicsError`, or a refusal at the start). The test per candidate triangle, stricter than the
+    registered test per node, was agreed with the reviewer before the first run: per node, the node's own dished
+    neighbour would have been kept as the nearest. A node with no candidate at all is not looked for;
   - the spring is set as the pair forms and kept until it is released: k = kappa omega_0^2 (m/A)_min A_s / 2, with
     A_s the sum over the node's triangles of (A_i/3) max(0, -n_i . n_T) at the current normals and (m/A)_min the
     smallest m_a/A_a over the tag, A_a the node's largest projected area. Flat faces pressed face to face get the
@@ -1135,7 +1139,7 @@ contact = {("skin", "skin"): ed.SurfacePair3D()}
 | SC2 | the D3 cubes as one tag against the declared pair, mu = 0 and 0.3 | each cube's impulse within 1 %; centre velocities within 1 % of 1 m/s; displacements within 2 %; momentum; energy 1e-2; largest frequency within 1 %; the tag in the other order within 1e-6; the springs' sum at the largest force within 1 % | 2.7e-6 / 1.7e-5; 4.0e-6 / 2.9e-5 m/s; 0.04 / 0.07 %; 4e-16, angular 3.1e-16 / 6.71e-5 under its bound 6.87e-5; 1.0e-3; 0.0 %; 0; 0.10 %. Post hoc: `BESIDE` was 0.25 first, which paired nodes of the larger face beside the smaller and missed (c), (f), (h); 0.02 was set from the U's bulge |
 | SC3 | a cantilever 20 × 2 × 2 cells thrown at its tip (and graded 1 to 5 mm), a plate one element thick bent, an L at rest; a 1 mm skin pressed 1.35 mm into a 5 mm face, dished and domed | no pair, motion as without contact to 1e-12; no force; every pressed node paired with the face below | no pair and no difference in all; L: no force over 460 steps; 100 % of the fine nodes paired at 1.35 mm, both shapes |
 | SC4 | a tube (r 10 mm, wall 1 mm, 3,072 tetrahedra, E 1e5 Pa) thrown flat at 3 m/s per half, kappa 4, safety_factor 0.5 | the inner walls above 1.5 times a slab pair's gap; no crossing warning; energy 1e-2; the control beyond 5 times the bound; one step's approach at most 0.5 `FIRST_DEPTH` of the reference length | −105 µm against −138 µm; none; 7.5e-3; −2.58 mm (18.7 times); **registered, not met**: 75 µm against 62 µm (the case is not changed) |
-| SC5 | U arms overlapping at the start by 0.2, 0.6, 1.5 cells; arms at kappa 0.01; arms one step apart at 0.5 and 2 times the speed of a step of `FIRST_DEPTH` | refused with the depth; stopped; pairs form at the slow speed, the fast run stops at its first step | refused (0.49, 1.47, 1.34 mm); stopped at 1.37 mm; 24 slots at 5.2 m/s, stopped at 1.06 mm at 20.9 m/s |
+| SC5 | U arms overlapping at the start by 0.2, 0.6, 1.5 cells; arms at kappa 0.01; arms one step apart at 0.5 and 2 times the speed of a step of `FIRST_DEPTH` | refused with the depth; stopped; pairs form at the slow speed, the fast run stops at its first step | refused (0.49, 1.47 mm; at 1.5 cells 2.83 mm, no face of the other part found); stopped at 1.37 mm; 24 slots at 5.2 m/s, stopped at 1.06 mm at 20.9 m/s |
 | SC6 | the cost | SC2's tag at most 2 times its pair per step; the cantilever at most 2 times no contact; 1e5 tetrahedra reported | **registered, not met**: 2.1 to 2.5 over repeated medians of three (a first measurement gave 1.55 with the pair timed cold); **registered, not met**: 3.83 (the reviewer expected it); 234 against 163 ms/step on 100,800 tetrahedra (1.44) |
 | SC7 | runs without self-contact | bit for bit | the digests of an elastic, a rigid-contact, a pair and a plastic run are unchanged |
 | SC8 | the V2 crossing beams as one tag; as one body, joined by a post | warns | warns (6 edges at 3 ms); **registered, not met, not built**: the beams' far ends are 50 mm apart in x and in y, which a straight post cannot join |
@@ -1148,7 +1152,8 @@ contact = {("skin", "skin"): ed.SurfacePair3D()}
 - **Limits.** No edge-to-edge self-contact (named by the crossing warning). A node does not pair with a triangle
   that contains it, nor with one it does not look toward (-n_v . n_T below 0.05): the flanks of a fold sharper than
   a cell at a vertex, or of a notch that meets at its root, are not seen. The facing and beside tolerances are
-  fixed numbers, set on the cases above.
+  fixed numbers, set on the cases above. Next to the root of a fold the element holding a node can share a
+  vertex with the node's own neighbours, and then the nearest of them may be taken.
 
 ## Bulk viscosity
 
