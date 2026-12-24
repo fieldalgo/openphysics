@@ -12,7 +12,7 @@ import scipy.sparse.linalg as spla
 from .assembly import assemble_mass, assemble_stiffness
 from .core.checks import refuse_live
 from .core.eigen import arpack_rng, arpack_search
-from .core.solve import factor_dtype
+from .core.solve import factor_dtype, pencil_factor
 
 
 @dataclass(frozen=True)
@@ -129,7 +129,7 @@ def solve_scalar_coordinates(mesh, eps_r, k0, n_target, factors, *, num_modes=6,
         raise ValueError("too few free nodes for a scalar mode search")
     shift = (k0*n_target)**2
     shifted = (Af-shift*Bf).tocsc()
-    lu = spla.splu(shifted)
+    lu = pencil_factor(shifted)
     op = spla.LinearOperator(Af.shape, matvec=lambda x: lu.solve(Bf@x), dtype=factor_dtype(shifted.dtype))
     val, vec = arpack_search(spla.eigs, op, k=count, which="LM", v0=np.ones(len(free)),
                              ncv=min(len(free), max(4*count, 40)), maxiter=20000, **arpack_rng())
