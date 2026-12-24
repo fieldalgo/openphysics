@@ -410,11 +410,20 @@ def test_a_korean_name_on_a_picture_is_no_warning_of_the_run(tmp_path):
     assert got == 0 and warnings_in(summary) == []
 
 
-@pytest.mark.parametrize("name", ["conjugate_block_duct3d", "phase_field_edge_crack", "shell_ply_discount_panel"])
+@pytest.mark.parametrize("name", ["conjugate_block_duct3d", "shell_ply_discount_panel"])
 def test_the_examples_that_warn_say_why_they_accept_it(name, tmp_path):
     """The warnings are real findings of a mesh kept small; the accept gives their size."""
     got, summary = strict_run(copy.deepcopy(examples.EXAMPLES[name]), tmp_path / "run", "--strict")
     assert got == 0 and all("%" in d["acknowledged"] or "2.2" in d["acknowledged"] for d in warnings_in(summary))
+
+
+@pytest.mark.slow
+def test_the_edge_crack_example_runs_strict_without_a_warning(tmp_path):
+    """Its mesh resolves the damage band wherever the crack runs, so it has nothing to accept."""
+    tree = copy.deepcopy(examples.EXAMPLES["phase_field_edge_crack"])
+    assert "accept" not in json.dumps(tree)
+    got, summary = strict_run(tree, tmp_path / "run", "--strict")
+    assert got == 0 and warnings_in(summary) == []
 
 
 @pytest.mark.filterwarnings("ignore")
