@@ -46,7 +46,8 @@ def test_a_run_with_an_accepted_element_size(client, name):
     data["mesh"]["element_size"] = {"value": plain["mesh"]["element_size"], "accept": {"W-MAGNITUDE": "checked"}}
     want, got = result(client, KINDS[name], plain), result(client, KINDS[name], data)
     assert got["summary"]["mesh"] == want["summary"]["mesh"]
-    own = {"summary", "job", "doc", "document"}                # the job's name, and what repeats the document's notation
+    # the names of the job, and the summary, which names the size at its own place
+    own = {"summary", "job", "result_id", *(k for k in want if k.endswith("_url"))}
     differ = [k for k in want if k not in own and got[k] != want[k]]
     assert want.keys() == got.keys() and len(want.keys() - own) > 3 and differ == []
 
