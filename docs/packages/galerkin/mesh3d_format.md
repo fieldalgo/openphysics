@@ -128,7 +128,9 @@ over 2 % of the volume of a region, **if they stand for a round surface**. The m
 - otherwise the share is estimated from the angles between the faces, and the warning says so.
 
 A round region inside a body is judged by its own volume. A round hole makes the body around it larger; it is reported when that is
-over 2 % of the body, so a small hole in a large block is not. Faces that turn by more than 40° meet at a drawn edge.
+over 2 % of the body, so a small hole in a large block is not. Faces that turn by more than 39° meet at a drawn edge.
+Where such edges turn by up to 75° and would act the other way, as in a coarse hole of 5 to 9 sides in a round bar, the warning says that they were not
+counted: the body can then even be larger where it names a smaller one.
 
 **A polygon with many sides is a false alarm.** A bar meant as a regular polygon of 10 or more sides, with one element per side, has
 the same nodes as a coarse cylinder: 16 sides are reported as 2.6 % smaller. Ignore the warning there
@@ -144,7 +146,7 @@ Measured on 20 meshes that Gmsh 5.0 made of a cylinder, sphere, cone, torus and 
 | boxes, their unions and differences, prisms of 3 to 9 sides (69 meshes) | quiet | quiet |
 | extra time on 201,159 tetrahedra | 25 % of reading | 18 to 22 % |
 
-Where neighbouring faces of a coarse mesh turn by more than 40° the estimate takes the bend for an edge, so it is too small on very
+Where neighbouring faces of a coarse mesh turn by more than 39° the estimate takes the bend for an edge, so it is too small on very
 coarse meshes (7 % for a ball of 20 tetrahedra that lost 39 %). The coarsest cone is recognized by its nodes, so the warning gives
 its 11 %. Planar meshes and `gmshio.to_fem3d` are not checked. Tests: `tests/galerkin/test_round_surfaces.py`,
 `tests/simcase/test_mesh_formats.py`.
