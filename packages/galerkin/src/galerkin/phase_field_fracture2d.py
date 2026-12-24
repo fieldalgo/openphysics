@@ -48,7 +48,7 @@ from .mesh import Mesh
 
 __all__ = ["MODELS", "SPLITS", "RESOLUTION_LIMIT", "KKT_TOLERANCE", "PhaseFieldFracture2DResult",
            "PhaseFieldConvergenceError", "PhaseFieldResolutionWarning", "PhaseFieldLoadStepWarning",
-           "PhaseFieldCrackClosureWarning",
+           "PhaseFieldCrackClosureWarning", "PhaseFieldBandLockingWarning",
            "solve_phase_field_fracture_2d"]
 
 MODELS = ("AT1", "AT2")
@@ -91,12 +91,22 @@ JUMP_LENGTH, JUMP_LOAD = 2.0, 0.1
 #: crack starts from; any of them longer than RESOLUTION_LIMIT * l warns after a step (a coarse crack tip carries
 #: a larger load, up to 34 % at 2 l, before any damage reaches 0.5)
 DRIVING_SHARE = 0.5
-#: split "none" or "volumetric-deviatoric": a step warns when the compressive energy the split drops in the broken
-#: triangles (mean d >= 0.9) pressed shut (negative volumetric strain), sum area * max(psi-_spectral - psi-_split, 0),
-#: is at least this fraction of the strain
-#: energy: a closing crack whose contact those splits lose (the reaction 6 to 17 % low on a punched or side-held
-#: plate measured 0.023 to 1.35)
+#: split "none" or "volumetric-deviatoric": a step warns when, in a connected piece of broken triangles (mean
+#: d >= 0.9), the contact energy the split drops where the band is closed (the undamaged normal stress across it,
+#: s = n.C eps.n, negative), sum area * max(s^2 / 2M - psi-_split, 0), is at least this fraction of the strain energy
+#: within CLOSURE_REACH * l of the piece: a closing crack whose contact the split loses
 CLOSURE_LOSS = 0.01
+#: every split: a step warns when the stress the split keeps undegraded in a piece of broken triangles puts a
+#: traction on the band that a frictionless crack cannot carry (shear, tension, or any traction across an open band),
+#: sum area * (t_t^2 / 2 mu + t_n^2 / 2M), at least this fraction of the strain energy within CLOSURE_REACH * l
+LOCKING_SHARE = 0.01
+#: the band normal of a broken triangle: the principal direction of the damage-gradient structure tensor over the
+#: triangles within this many l
+NORMAL_REACH = 2.0
+#: the strain energy a piece is measured against: the triangles within this many l of it
+CLOSURE_REACH = 3.0
+#: a step whose strain energy is below this fraction of the run's largest is not judged (a body unloaded)
+CLOSURE_FLOOR = 1e-8
 #: a node at or above this damage cuts the body into pieces for the separation check of each piece
 PIECE_DAMAGE = 0.99
 #: active-set sweeps of one damage subproblem
@@ -121,8 +131,15 @@ class PhaseFieldLoadStepWarning(UserWarning):
 
 
 class PhaseFieldCrackClosureWarning(UserWarning):
-    """A crack pressed shut with split "none" or "volumetric-deviatoric": the compressive energy those splits drop in
-    the broken triangles (against the spectral split's) is at least CLOSURE_LOSS of the strain energy."""
+    """A crack pressed shut with split "none" or "volumetric-deviatoric": in a piece of the broken band, the contact
+    energy those splits drop (the undamaged normal compression across the band) is at least CLOSURE_LOSS of the strain
+    energy near the piece."""
+
+
+class PhaseFieldBandLockingWarning(UserWarning):
+    """The broken band carries a traction a frictionless crack cannot: the stress a split keeps undegraded (split
+    "spectral" under sliding, "volumetric-deviatoric" across an open band) shears the band or acts across an open
+    one, with energy at least LOCKING_SHARE of the strain energy near the piece; the reaction there is too large."""
 
 
 class PhaseFieldConvergenceError(RuntimeError):
@@ -516,6 +533,7 @@ class _Body:
         self.rows, self.cols = rows, cols
         lap = np.einsum("t,tid,tjd->tij", self.area, grad, grad)
         self.laplacian = sp.csr_matrix((lap.ravel(), (rows, cols)), shape=(len(self.p),) * 2)
+        self.grad = grad
         self.laplacian_abs = abs(self.laplacian)
         self.mass_hat = (np.ones((3, 3)) + np.eye(3)) / 12.0                           # M_e / area
         mass = self.area[:, None, None] * self.mass_hat
@@ -835,6 +853,76 @@ def _raise_cut_off(body, d_k, fixed, load, step, s, s_done, u, d, state=None):
         load_factor=s_done, displacement=u.reshape(-1, 2).copy(), damage=d.copy(), iterate_damage=d_k.copy())
 
 
+def _band_shares(body, d, u, state, split):
+    """Per connected piece of broken triangles: (closure loss share, locking share of this split), each over the strain
+    energy within CLOSURE_REACH * l. Locking is judged on the split's own strains only: the band of another split
+    slides differently (volumetric-deviatoric shears it freely)."""
+    from scipy.spatial import cKDTree
+    broken = np.flatnonzero(d[body.t].mean(axis=1) >= 0.9)
+    if not len(broken):
+        return []
+    ell = body.ell
+    centre = body.p[body.t].mean(axis=1)
+    tree = cKDTree(centre)
+    grad = np.einsum("tid,ti->td", body.grad, d[body.t])
+    w = body.area[:, None] * np.stack([grad[:, 0] ** 2, grad[:, 0] * grad[:, 1], grad[:, 1] ** 2], axis=1)
+
+    def near(points, reach):
+        lists = tree.query_ball_point(points, reach)
+        rows = np.repeat(np.arange(len(lists)), [len(x) for x in lists])
+        cols = np.concatenate([np.asarray(x, dtype=int) for x in lists])
+        return sp.csr_matrix((np.ones(len(cols)), (rows, cols)), shape=(len(points), len(centre)))
+
+    frame = near(centre[broken], NORMAL_REACH * ell)
+    sxx, sxy, syy = (frame @ w).T
+    angle = 0.5 * np.arctan2(2 * sxy, sxx - syy)                   # principal direction of [[sxx, sxy], [sxy, syy]]
+    nx, ny = np.cos(angle), np.sin(angle)
+    framed = (sxx + syy) > 0                                        # a broken triangle with no gradient near it: no frame
+    material = dict(youngs_modulus=body.material["youngs_modulus"], poisson_ratio=body.material["poisson_ratio"],
+                    plane=body.material["plane"])
+    lam, mu = _lame(material["youngs_modulus"], material["poisson_ratio"], material["plane"])
+    m = lam + 2 * mu
+    e = body.strain(u)[broken]
+
+    def normal(sig):
+        tx, ty = sig[:, 0] * nx + sig[:, 2] * ny, sig[:, 2] * nx + sig[:, 1] * ny
+        return tx * nx + ty * ny, -tx * ny + ty * nx
+
+    s0, _t0 = normal(energy_density(e, split="none", tangent=False, **material)[2])
+    # closed per triangle: read over the band (a mean over 2 l) the compressive and tensile triangles of a sliding
+    # band cancel, and an oblique crack pressed to 4 % of its reaction went silent
+    closed = (s0 < 0) & framed
+
+    def spurious(kept_stress):
+        tn, tt = normal(kept_stress)
+        tn = np.where(closed, np.maximum(tn, 0.0), tn)
+        return np.where(framed, tt ** 2 / (2 * mu) + tn ** 2 / (2 * m), 0.0)
+
+    if split == "none":
+        kept, lock = np.zeros(len(e)), np.zeros(len(e))
+    else:
+        out = energy_density(e, split=split, tangent=False, **material)
+        kept, lock = out[1], spurious(out[3])
+    lost = np.where(closed, np.maximum(s0 ** 2 / (2 * m) - kept, 0.0), 0.0)
+    # pieces: broken triangles sharing a node
+    n_nodes = len(body.p)
+    incidence = sp.csr_matrix((np.ones(3 * len(broken)), (np.repeat(np.arange(len(broken)), 3),
+                                                          body.t[broken].ravel())), shape=(len(broken), n_nodes))
+    count, label = csgraph.connected_components(incidence @ incidence.T, directed=False)
+    energy = body.area * (body.degradation(d) * state["psi_p"] + state["psi_m"])
+    reach = near(centre[broken], CLOSURE_REACH * ell)
+    piece = sp.csr_matrix((np.ones(len(broken)), (label, np.arange(len(broken)))), shape=(count, len(broken)))
+    around = ((piece @ reach) > 0).astype(float) @ energy
+    area = body.area[broken]
+    out = []
+    for c in range(count):
+        if around[c] <= 0:
+            continue
+        mine = label == c
+        out.append((float(area[mine] @ lost[mine]) / around[c], float(area[mine] @ lock[mine]) / around[c]))
+    return out
+
+
 def _flush_step_warnings(notes):
     """One warning per kind for the steps collected in `notes` ({warning class: [(step, factor, text)]}): the first
     step's text, the others counted; ``warning.step_indices`` and ``warning.load_factors`` list them all."""
@@ -958,7 +1046,9 @@ def solve_phase_field_fracture_2d(mesh, *, youngs_modulus, poisson_ratio, plane,
     fracture_before, s_before = cracked_area(relaxed), 0.0
     stats = _SCHEME_STATS
     stats.update(accepted=0, rejected=0, within_margin=0, displacement_solves=0)
-    notes = {PhaseFieldResolutionWarning: [], PhaseFieldLoadStepWarning: [], PhaseFieldCrackClosureWarning: []}
+    notes = {PhaseFieldResolutionWarning: [], PhaseFieldLoadStepWarning: [], PhaseFieldCrackClosureWarning: [],
+             PhaseFieldBandLockingWarning: []}
+    largest_energy = 0.0
     try:
         for step, s in enumerate(factors):
             lower = d.copy()
@@ -1090,27 +1180,27 @@ def solve_phase_field_fracture_2d(mesh, *, youngs_modulus, poisson_ratio, plane,
                                      f"over the band width) in one step from load factor {s_before:g}: the crack path and length then "
                                      "depend on the load step; load in smaller steps where the crack grows"))
             fracture_before, s_before = fracture, float(s)
-            if split != "spectral":
-                broken = d[body.t].mean(axis=1) >= 0.9
-                if broken.any() and state["energy"] > 0:
-                    e = body.strain(u)[broken]
-                    material = dict(youngs_modulus=body.material["youngs_modulus"],
-                                    poisson_ratio=body.material["poisson_ratio"], plane=body.material["plane"])
-                    kept = (energy_density(e, split=split, tangent=False, **material)[1] if split != "none"
-                            else np.zeros(len(e)))
-                    full = energy_density(e, split="spectral", tangent=False, **material)[1]
-                    # only where the band is pressed shut (negative volumetric strain): an open band keeps compressive
-                    # principal energy with the spectral split too (shear, Poisson), which is no lost contact
-                    shut = (e[:, 0] + e[:, 1]) < 0
-                    lost = float(body.area[broken][shut] @ np.maximum(full - kept, 0.0)[shut]) / state["energy"]
-                    if lost >= CLOSURE_LOSS:
-                        notes[PhaseFieldCrackClosureWarning].append(
-                            (step, float(s), f"load factor {s:g}: the broken band is pressed shut, and split {split!r} "
-                                             f"drops compressive energy {lost:.3g} of the strain energy there ("
-                                             + ("none of the contact is kept" if split == "none" else
-                                                "only its volumetric part is kept")
-                                             + "): the reaction is too low; use split='spectral' (with "
-                                               "residual_stiffness 1e-4 if its displacement solve does not converge)"))
+            largest_energy = max(largest_energy, state["energy"])
+            if state["energy"] > CLOSURE_FLOOR * largest_energy:
+                shares = _band_shares(body, d, u, state, split)
+                loss = max((c[0] for c in shares), default=0.0)
+                lock = max((c[1] for c in shares), default=0.0)
+                if split != "spectral" and loss >= CLOSURE_LOSS:
+                    advice = ("use split='spectral' (with residual_stiffness 1e-4 if its displacement solve does not "
+                              "converge); if that run warns that the band locks (the faces slide), no split of this "
+                              "engine models the contact and the reaction is only a bound")
+                    notes[PhaseFieldCrackClosureWarning].append(
+                        (step, float(s), f"load factor {s:g}: the broken band is pressed shut, and split {split!r} "
+                                         f"drops contact energy {loss:.3g} of the strain energy near the crack ("
+                                         + ("none of the contact is kept" if split == "none" else
+                                            "only its volumetric part is kept")
+                                         + f"): the reaction is too low; {advice}"))
+                if lock >= LOCKING_SHARE:
+                    notes[PhaseFieldBandLockingWarning].append(
+                        (step, float(s), f"load factor {s:g}: the broken band carries a traction a frictionless crack "
+                                         f"cannot (shear, or across an open band), energy {lock:.3g} of the strain "
+                                         f"energy near the crack, kept undegraded by split {split!r}: the reaction "
+                                         "there is too large; no split of this engine releases a sliding crack"))
             history["s"].append(float(s))
             history["u"].append(u.reshape(-1, 2).copy())
             history["d"].append(d.copy())

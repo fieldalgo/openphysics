@@ -75,7 +75,7 @@ decide the answer, so a document states them.
 | `physics.<name>.residual_stiffness` | k in [0, 0.01], absent 1e-6: a broken element keeps k times its stiffness |
 | `physics.<name>.damage_tolerance`, `energy_tolerance` | the staggered stopping rule, absent 1e-5 and 1e-8 (the engine's over-relaxed scheme, its default) |
 | `physics.<name>.staggered_iteration_limit` | at least 1, absent 2000: the iterations of one load step |
-| `physics.<name>.accept` | `{code: reason}`: acknowledges this kind's warnings (`W-RESOLUTION`, `W-LOAD-STEP`, `W-LENGTH-SCALE`, `W-CRACK-CLOSING`) for `--strict` |
+| `physics.<name>.accept` | `{code: reason}`: acknowledges this kind's warnings (`W-RESOLUTION`, `W-LOAD-STEP`, `W-LENGTH-SCALE`, `W-CRACK-CLOSING`, `W-BAND-LOCKING`) for `--strict` |
 | `mesh.element_size`, `mesh.controls`, `mesh.minimum_angle` | the region route; refine where a crack may run (a `segment` feature on the path with a distance grading, or a region with its own `element_size`) |
 
 The component has one material (void features are holes). A second material, `supports`, `gauge_pressure`, a
@@ -144,8 +144,10 @@ forces lie in coarse triangles (a coarse crack tip carries a larger load), `W-LO
 which the crack grew by more than 2 l while the load rose by more than 10 % (the crack path and length then depend
 on the step), `W-LENGTH-SCALE` at `physics.<name>.length_scale` when l is above a quarter of the body's smaller extent, and
 `W-CRACK-CLOSING` at `physics.<name>.split` when a crack is pressed shut and split `"none"` or
-`"volumetric-deviatoric"` drops at least 1 % of the strain energy as lost contact (the reaction there is too low;
-use `"spectral"`, with `residual_stiffness` 1e-4 if its displacement solve does not converge). They are kept also when the path stops,
+`"volumetric-deviatoric"` drops at least 1 % of the strain energy near it as lost contact (the reaction there is too
+low; use `"spectral"`, with `residual_stiffness` 1e-4 if its displacement solve does not converge), and
+`W-BAND-LOCKING` there when the broken band carries a traction a frictionless crack cannot (shear, or across an open
+band; split `"spectral"` under sliding): the reaction is too large, and no split of the engine models that contact. They are kept also when the path stops,
 and `simcase run --strict` refuses a run that raised any of them unacknowledged. `physics.<name>.accept`,
 `{code: reason}`, acknowledges them with the reason, for example
 `"accept": {"W-RESOLUTION": "the far field is coarse on purpose"}`; an acknowledged warning is still printed and

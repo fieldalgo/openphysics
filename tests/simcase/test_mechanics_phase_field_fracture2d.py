@@ -543,7 +543,7 @@ def test_s5_a_path_that_stops_at_its_first_factor_keeps_the_engine_warnings():
 def test_the_run_warnings_of_this_kind_fail_strict():
     """Review R4: the warnings this kind raises after its solve are refused under --strict."""
     from simcase.cli import LATE_WARNINGS
-    assert {"W-RESOLUTION", "W-LOAD-STEP", "W-LENGTH-SCALE", "W-CRACK-CLOSING"} <= LATE_WARNINGS
+    assert {"W-RESOLUTION", "W-LOAD-STEP", "W-LENGTH-SCALE", "W-CRACK-CLOSING", "W-BAND-LOCKING"} <= LATE_WARNINGS
 
 
 def test_s5_a_path_that_stops_keeps_its_converged_steps(gate_run, tmp_path):

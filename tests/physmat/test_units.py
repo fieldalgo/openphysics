@@ -1004,9 +1004,11 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # body's smaller extent; a crack that jumped more than 2 l in a step that raised the load): 188 and 100 until then.
     # W-CRACK-CLOSING of mechanics.phase_field_fracture2d (a crack closing under compression with a split that keeps
     # too little of it): 190 and 102 until then.
-    assert len(codes) == 191
+    # W-BAND-LOCKING of mechanics.phase_field_fracture2d (a broken band carrying a traction a frictionless crack
+    # cannot): 191 and 103 until then.
+    assert len(codes) == 192
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 57
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 103
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 104
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 31
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
