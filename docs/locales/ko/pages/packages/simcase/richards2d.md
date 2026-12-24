@@ -259,7 +259,7 @@ Celia 모래의 짠 기둥을 이틀 동안 깨끗한 비로 씻은 뒤, 지하�
 - 어떤 이름으로든 나가는 물은 그 자리 농도로 나갑니다. 바깥 방향 `inward_volumetric_flux`는 양수이며
   `I-RICHARDS-SOLUTE-WITHDRAWAL`이 알려 줍니다.
 - 진단: `I-RICHARDS-SOLUTE-SUBSTEPS`(어떤 단계가 Courant 한계 1에서 수송 부분 단계를 둘 이상 씀),
-  `W-RICHARDS-SOLUTE-DISPERSION`(흐름을 따라, 또는 농도가 흐름을 가로질러 변하는 곳에서 흐름을 가로질러 수치 분산과
+  `W-RICHARDS-SOLUTE-DISPERSION`(농도가 변하는 곳에서 흐름을 따라, 또는 농도가 흐름을 가로질러 변하는 곳에서 흐름을 가로질러 수치 분산과
   물리 분산의 비가 0.22를 넘음, 그 수와 방향과 더해지는 넓이와 함께; 그리고 화학종에서, 증발하는 표면 아래 상류 기법의
   종방향 비가 염이 쌓인 증발 표면 아래에서 0.1을 넘음, 그 염은 최대 약 50 `r` % 낮을 수 있음: [엔진](../galerkin/richards_solute.md#결과와-경고)),
   `W-RICHARDS-SOLUTE-RANGE`(화학종에서: 무엇도 올리거나 내릴 수 없는 곳에서 농도가 초기·유입·지정 값의 범위를 벗어남,
