@@ -588,7 +588,7 @@ def test_a_pulse_between_two_study_times_is_said_before_the_solve():
     even = [0.1 * k for k in range(5)]
     doc = Document.from_dict(lid(even, pulse))
     (found,) = [d for d in doc.diagnostics if d.code == "W-WAVEFORM-SAMPLING"]
-    assert found.path == "study.time" and "physics.flow.prescribed_velocity.top.x" in found.message and "1e+02 %" in found.message
+    assert found.path == "study.time" and "physics.flow.prescribed_velocity.top.x" in found.message and "100 % of its impulse" in found.message
     assert not np.any(run(doc, verbose=False).velocity)
     good = Document.from_dict(lid(sorted([*even, *pulse[0]]), pulse))
     assert "W-WAVEFORM-SAMPLING" not in {d.code for d in good.diagnostics}

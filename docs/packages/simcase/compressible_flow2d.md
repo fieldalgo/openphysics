@@ -250,7 +250,8 @@ fast the density still changes inside at the end, and `W-NOT-STEADY` says so. Th
 subsonic and supersonic runs compared with runs at least 2.5 times longer, it named 50 of the 52 that were more than 5 % off (the other two were 6 % off) and spoke up for 3 of the 77 within 1 %.
 Where the flow does settle, a longer `end_time` ends the warning. In ten of the 62 it named the flow had not settled in the longer run either: such a flow has no steady answer to read.
 
-- The message says how far the wall that moved most did so in the last transit: its mean pressure and the gas's force on it, before and now. A 35.5° wedge in place of the shipped
+- The message says how far the wall that moved most did so in the last transit: its mean pressure and the gas's force on it, before and now, and the larger
+  change as a share of the pressure (for the force, of the pressure times the wall's length). A 35.5° wedge in place of the shipped
   10° one stops with the pressure on the floor up from 2.3e5 to 3.6e5 Pa and still rising.
 - It says whether to look, not how far off the state is. In 120 further runs it named all 33 whose fields, wall pressure or wall force were more than 5 % off, and 1 of the 66 within 1 %. The error
   left on the walls was mostly 0.4 to 4 times the change it gave, and far more in one flow that broke up later. Compare with a longer `end_time`.

@@ -916,6 +916,14 @@ def test_a_gas_at_rest_is_steady():
     assert not [d for d in result.doc.diagnostics if "still changing" in d.message]
 
 
+def test_the_change_of_a_force_that_cancels_counts_against_the_pressure_on_the_wall():
+    """Floor and ceiling under one name: the net force goes from -7 to 12 N/m while the pressure moves by 9 %."""
+    still = lambda **c: kind._still_moving({"walls": {"pressure": 1.1e5, "pressure_before": 1e5, "pressure_range": 1e4, "length": 2.0,      # noqa: E731
+                                                      "force": [0.0, 12.0], "force_before": [0.0, -7.0], "force_range": [0.0, 19.0]} | c}, 1.0)
+    assert "along y from -7 to 12 N per metre" in still() and "a range of up to 9.1 % of the pressure" in still()
+    assert "a range of up to 9.1 %" in still(force=[0.0, 0.0]) and "a range of up to 20 %" in still(force_range=[0.0, 4.4e4])
+
+
 def test_a_wedge_too_steep_for_its_end_time_says_how_far_its_walls_still_move():
     """The shipped wedge turned to 35.5 degrees pushes its shock off the tip: at end_time the density residual is still 0.15 of
     the first, and the pressure on the floor has grown by half in the last transit. The numbers are those of the last state."""
