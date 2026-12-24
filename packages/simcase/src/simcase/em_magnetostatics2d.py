@@ -274,6 +274,9 @@ def run(doc, verbose=True):
     result = Magnetostatics2DRunResult(doc, mesh, region_materials, kwargs, taken, solved,
                                        {"mesh": mesh_seconds, "solve": time.perf_counter() - start}, [])
     _flag_saturation(result)
+    from . import static_mesh2d
+    from .em_electroquasistatic2d import _flag_field
+    _flag_field(doc, result, static_mesh2d.magnetostatic)
     result.log = [results_common.log_header(doc).rstrip("\n"), *result.result_lines()]
     if verbose:
         print("\n".join(result.log))
@@ -310,6 +313,9 @@ class Magnetostatics2DRunResult:
     solved: object
     timings: dict
     log: list
+    #: the largest error the mesh is estimated to leave, relative, and what it is of
+    field_error: float | None = None
+    field_error_of: str | None = None
 
     @property
     def axisymmetric(self) -> bool:
@@ -435,6 +441,7 @@ class Magnetostatics2DRunResult:
                 out["flux_linkage"] = {c: vo(float(v) * depth, "flux_linkage") for c, v in self.flux_linkage.items()}
                 out["secant_inductance"] = {c: vo(float(v) * depth, "secant_inductance")
                                             for c, v in self.secant_inductance.items()}
+        out.update(estimated_mesh_error=self.field_error, estimated_mesh_error_of=self.field_error_of)
         out["save_fields"] = doc.si["results"]["save_fields"]
         results_common.dumps_summary(out)
         return out

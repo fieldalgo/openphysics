@@ -129,6 +129,18 @@ revolution on an axisymmetric one. Studio does not open these documents.
 On an axisymmetric component `W-AXISYMMETRIC-FLUX` says that the mesh is too coarse for the flux beside a large permeability: inductance and energy are too low, roughly by the
 share it names ([why, and how large](../galerkin/magnetostatics.md#flux-beside-a-large-permeability)).
 
+## Warning: a coarse mesh
+
+**`W-FIELD-RESOLUTION`** (`mesh.element_size`): because of the mesh a conductor's flux linkage or the magnetic energy is estimated to be off by more than 2 %. The message says which
+and by how much, and names an element size to use, with one for each shape that has a size of its own. `--strict` ends with 3; once you have
+judged it, give the reason: `"accept": {"W-FIELD-RESOLUTION": "only the ratio counts"}`. The summary has `estimated_mesh_error` (relative) and
+`estimated_mesh_error_of`.
+
+- The estimate is that of [electroquasistatics](em_electroquasistatic2d.md#warnings): the product of the errors of two solutions, the second with
+  that conductor alone at 1 A. It is not a bound. Values below 0.5 % of the largest of their kind are not judged, nor is the field at a point.
+- Around the corners of a large permeability the field is singular, and flux linkages converge slowly: with a relative permeability of 200 the linkage of a coil was 32 % off with elements of 1.6 mm, and 24 % with 0.8 mm. There the estimate can be less than half the error, 0.25 times in the lowest case below.
+- The check solves once more for each conductor.
+
 ## Validation (2026-12-16)
 
 Registered before the implementation; `tests/simcase/test_em_magnetostatics2d.py`.
@@ -140,6 +152,20 @@ Registered before the implementation; `tests/simcase/test_em_magnetostatics2d.py
 | M3: long solenoid (shell a = 2 mm < r < b = 2.5 mm, L = 10 mm, 1 A, r ≤ 4 mm, natural boundaries) against B_z = μ0 I / L inside and the closed-form flux linkage: at h = 0.05 mm both within 1e-3; order of the flux-linkage error ≥ 1.8 | met: mean B_z inside 4.7e-4, 1.5e-4, 3.5e-5; flux linkage 2.5e-3, 7.9e-4, 1.8e-4 at 0.2, 0.1, 0.05 mm (order 2.14 over the last pair) |
 | M4: each refusal above, by code and path, the engine not called | met |
 | M5: `save` writes `summary.json`, `model.json`, `log.txt`, `fields.npz`, and refuses a second save into the same directory | met |
+
+The mesh warning, registered before the run on new seeds (2026-12-24); `tests/simcase/test_static_mesh2d.py`. 150 random documents, half of them axisymmetric, with two conductors and a block of relative permeability 1 to 10,000,
+with elements 0.15 to 2 times their smallest side. True values are extrapolated from elements a quarter and an eighth of the size. Before, 20 of 20 documents that were more than 5 % off gave no warning.
+
+| Check | Registered | Measured | Verdict |
+|---|---|---|---|
+| documents more than 5 % off that are not told | at most 5 % | 1 of 24, 5.2 % off with an estimate of 1.6 % | met |
+| documents within 1 % that are told | at most 5 % | 0 of 60 | met |
+| estimate 0.5 to 2 times the error, where that is over 1 % | at least 85 % | 183 of 211 quantities (86.7 %), median 0.93 | met |
+| at the named element size within 5 % | at least 95 % | 49 of 49; one more needed too fine a mesh to try | met |
+| time of the check over that of the solve, median | at most 1 | 1.30, at most 2.26 | **registered, not met** |
+| shipped documents; arrays | quiet; the same | quiet; the same to the last bit | met |
+
+The check takes long because every conductor is assembled and factored anew. Documents 1 to 5 % off were told in 27 of 66.
 
 Not verified: Studio, VTU export, installed wheels, macOS and Windows.
 
