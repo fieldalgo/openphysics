@@ -73,6 +73,13 @@ def _fingerprint(metadata, arrays):
     return total.hexdigest()
 
 
+def _notes(notes):
+    """The notes of a model as a list. They go into XML and C text, so each is one line."""
+    if isinstance(notes, str) or not isinstance(notes, (tuple, list)) or any(not isinstance(n, str) or not n or not n.isprintable() for n in notes):
+        raise ValueError("notes of a model must be a sequence of printable texts of one line")
+    return list(notes)
+
+
 def _archive_type(path):
     suffix = Path(path).suffix.lower()
     if suffix not in (".npz", ".mat"):
@@ -84,10 +91,12 @@ def save_state_space(model, path):
     """Write a model to ``path``, a NumPy ``.npz`` or a MATLAB ``.mat`` archive (version 5).
 
     It holds the arrays of the model under their names, and ``metadata``, a JSON text with the format, its version, the kind of model and the
-    names and units, and a SHA-256 of it all, which shows damage and not intent. The shapes of the mesh are left out, so ``rebuild`` does not work on the model read back.
+    names and units, the ``notes`` if the model has any, and a SHA-256 of it all, which shows damage and not intent. The shapes of the mesh are left out, so ``rebuild`` does not work on the model read back.
     """
     kind, suffix = _kind(model), _archive_type(path)
     metadata = {"format": FORMAT, "version": FORMAT_VERSION, "kind": kind, **{name: list(getattr(model, name)) for name in _NAMES}}
+    if model.notes:
+        metadata["notes"] = _notes(model.notes)
     entries = {name: getattr(model, name) for name in _ARRAYS[kind] if name != "interface_position"}
     if kind == "structure":
         metadata["interface_names"] = list(model.interface_position)
@@ -182,7 +191,10 @@ def load_state_space(path):
             refuse(f"{side}_units holds the unknown units {unknown}")
     if np.any(arrays["checked_frequency"] < 0):
         refuse("a checked frequency is negative")
-    common = {name: names[name] for name in _NAMES}
+    try:
+        common = {**{name: names[name] for name in _NAMES}, "notes": tuple(_notes(metadata.get("notes", [])))}
+    except ValueError as exc:
+        refuse(str(exc))
     if kind == "heat":
         if not np.all(arrays["decay_rate"] > 0):
             refuse("a decay rate is not positive")
@@ -228,9 +240,11 @@ def _c_source(model, kind, identifier, start):
         tables |= {"stiffness": (2 * np.pi * model.natural_frequency) ** 2, "damping_rate": model.damping_rate,
                    "output_offset": np.zeros(len(model.output_names)), "initial_state": np.zeros(model.order)}
     data = "".join(_c_table(name, values) for name, values in tables.items())
-    marks = {"DESCRIPTION": _description(model, kind), "ID": identifier, "INPUTS": len(model.input_names), "OUTPUTS": len(model.output_names),
+    marks = {"ID": identifier, "INPUTS": len(model.input_names), "OUTPUTS": len(model.output_names),
              "MODES": tables["input_matrix"].shape[0], "DATA": f"#define STATES {model.order}\n\n" + data,
-             "STEP": _fmu_source.HEAT_STEP if kind == "heat" else _fmu_source.STRUCTURE_STEP}
+             "STEP": _fmu_source.HEAT_STEP if kind == "heat" else _fmu_source.STRUCTURE_STEP,
+             # Last, since notes are free text: a mark in them stays as it is, and they cannot end the comment.
+             "DESCRIPTION": _description(model, kind).replace("*/", "* /").replace("/*", "/ *")}
     text = _fmu_source.SOURCE
     for mark, value in marks.items():
         text = text.replace(f"@{mark}@", str(value).strip() + ("\n" if mark in ("DATA", "STEP") else ""))
@@ -239,9 +253,11 @@ def _c_source(model, kind, identifier, start):
 
 def _description(model, kind):
     if kind == "heat":
-        return (f"State-space model of heat conduction, built for responses {model.time_range[0]:.6g} s to {model.time_range[1]:.6g} s after a "
+        text = (f"State-space model of heat conduction, built for responses {model.time_range[0]:.6g} s to {model.time_range[1]:.6g} s after a "
                 "change of an input")
-    return f"State-space model of structural vibration, built for frequencies up to {model.frequency_limit:.6g} Hz"
+    else:
+        text = f"State-space model of structural vibration, built for frequencies up to {model.frequency_limit:.6g} Hz"
+    return ". ".join([text, *_notes(model.notes)])
 
 
 def _model_description(model, kind, model_name, identifier, token, start):

@@ -27,7 +27,7 @@ export_fmu(model, "plate.fmu", model_name="plate", input_start={"air": 300.0})
 
 ## NumPy와 MATLAB 파일
 
-`save_state_space`는 모델의 배열을 그 이름으로, 형식과 버전, 모델의 종류, 이름과 단위를 JSON 텍스트 `metadata`로 저장합니다. MATLAB에서는 `load plate.mat`과 `jsondecode(metadata)`로 모두 읽을 수
+`save_state_space`는 모델의 배열을 그 이름으로, 형식과 버전, 모델의 종류, 이름과 단위, 모델에 `notes`가 있으면 그것까지 JSON 텍스트 `metadata`로 저장합니다. MATLAB에서는 `load plate.mat`과 `jsondecode(metadata)`로 모두 읽을 수
 있으며, 방정식은 각 모델의 문서에 있습니다.
 
 - `load_state_space`는 모델을 비트까지 똑같이 돌려줍니다. 파일 안의 코드를 실행하지 않으며, 모르는 형식, 버전, 항목, 서로 맞지 않는 내용, SHA-256이
@@ -43,6 +43,7 @@ export_fmu(model, "plate.fmu", model_name="plate", input_start={"air": 300.0})
 - **입력은 통신 간격 동안 일정합니다.** `simulate(..., hold=True)`와 같습니다. 그러면 간격이 얼마이든, 간격이 변해도 계산은 정확합니다. 매끄럽게 변하는 입력은 그 변화를 따라갈 만큼
   간격이 짧아야 합니다.
 - `simulate`와 달리 **모델의 범위를 벗어나 써도 FMU는 경고하지 않습니다.** 범위는 FMU의 설명에 적혀 있습니다.
+- 모델의 `notes`(경고와 같은 글)도 설명에 들어갑니다: `dataclasses.replace(model, notes=("mesh not checked",))`.
 - `input_start`는 도구가 값을 주기 전의 입력입니다. 주위 온도에는 반드시 주어야 합니다. 주지 않으면 0 K에서 시작하기 때문입니다. 다른 입력은 0에서 시작합니다.
 - C 파일은 C99 수학 함수 말고는 라이브러리가 필요 없습니다. galerkin의 Apache-2.0 고지가 들어 있습니다. 표준이 요구하는 대로 FMI 헤더는 넣지 않습니다.
   FMI 함수의 선언은 FMI 3.0.2의 `fmi3FunctionTypes.h`(2-Clause BSD)에서 생성했고 그 고지는 C 파일에 있습니다.
