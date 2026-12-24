@@ -1,7 +1,7 @@
 {
  "durations": {
   "seconds": {
-   "tests/galerkin/test_explicit_dynamics3d_self_contact.py": 58.7
+   "tests/galerkin/test_explicit_dynamics3d_self_contact.py": 55.0
   }
  }
 }

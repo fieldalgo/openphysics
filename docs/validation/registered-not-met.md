@@ -1152,6 +1152,10 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "D2 needs thousands of steps on a mesh whose smallest cell is a*/16"
   - **Next action:** "Next: fewer relaxation transits for D4 once the relaxation on its unlike meshes is measured; for D2, the mesh named in its note."
   - **Impact:** 3D explicit finite-strain dynamics (central difference, lumped mass): not established: "147 s, 580 s and 2,435 s against 300 s"
+- **Item** ([Self-contact](../packages/galerkin/explicit_dynamics3d.md#self-contact)): - **Held out** (HO, registered after the review and before any run, not used to set the constants; behind the switch): a 10 mm cube in 2 × 2 × 2 cells dropped at 1 m/s onto a block 30 × 30 × 10 mm as one tag, against the declared pair (the cube's skin, the block's top); its final velocity within 0.03 m/s of the pair's (HO-a) and both energy errors at most 1e-2 (HO-b). Tilted 3 degrees twice: 0.0048 m/s; on an edge: 0.0147 m/s; on a corner: 0.0002 m/s. **Registered, not met**: flat, 0.038 m/s (0.828 against 0.790 m/s); tilted, the self-contact run's energy error 2.4e-2 (the pair's 1.1e-3).
+  - **Cause:** not documented
+  - **Next action:** not documented
+  - **Impact:** 3D explicit finite-strain dynamics (central difference, lumped mass): not established: "0.038 m/s"
 - **Item** ([Self-contact](../packages/galerkin/explicit_dynamics3d.md#self-contact)): SC4; case: a tube (r 10 mm, wall 1 mm, 3,072 tetrahedra, E 1e5 Pa) thrown flat at 3 m/s per half, kappa 4, safety_factor 0.5; criterion: the inner walls above 1.5 times a slab pair's gap; no crossing warning; energy 1e-2; the control beyond 5 times the bound; one step's approach at most 0.5 `FIRST_DEPTH` of the reference length; result: −105 µm against −138 µm; none; 7.5e-3; −2.58 mm (18.7 times); **registered, not met**: 75 µm against 62 µm (the case is not changed)
   - **Cause:** not documented
   - **Next action:** not documented
@@ -1164,6 +1168,10 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "the beams' far ends are 50 mm apart in x and in y, which a straight post cannot join"
   - **Next action:** not documented
   - **Impact:** 3D explicit finite-strain dynamics (central difference, lumped mass): not established: "not built"
+- **Item** ([Self-contact](../packages/galerkin/explicit_dynamics3d.md#self-contact)): - **Limits.** No edge-to-edge self-contact. A crossing between the nodes is often not reported: the crossing check counts a crossing only farther than 0.25 of the shortest edge from all three sides of the triangle, about 2 % of a right triangle's area. A review found two plates crossing in an X, with no node of one inside the other, silent in 10 of 12 placements (1, 2 and 4 cells across), and a square bar of one cell through a block silent in 6 of 18 placements; a declared pair does the same (10 of 12, 6 of 19). **Registered, not met** (a review's case): the X plates. Widening the check made correct runs warn too; a better check needs its own registration. A node does not pair with a triangle that contains it, nor with one it does not look toward (-n_v . n_T below 0.05): the flanks of a fold sharper than a cell at a vertex, or of a notch that meets at its root, are not seen. The facing and beside tolerances are fixed numbers, set on the cases above. Next to the root of a fold the element holding a node can share a vertex with the node's own neighbours, and then the nearest of them may be taken.
+  - **Cause:** "Widening the check made correct runs warn too"
+  - **Next action:** "a better check needs its own registration"
+  - **Impact:** 3D explicit finite-strain dynamics (central difference, lumped mass): not established: "10 of 12 placements"
 - **Item** ([Validation of bulk viscosity](../packages/galerkin/explicit_dynamics3d.md#validation-of-bulk-viscosity)): BV2; Check: 400 m/s, 100, 200, 400 cells; Bound: within 3 % on 400 cells; errors decreasing; Result: **registered, not met**: +13.4, +5.8, +3.44 % (decreasing); without the option +29.7, +17.0, +10.1 %
   - **Cause:** "The error on 400 cells is 3.44 % against 3 %, and the front is 7 cells wide: the defaults widen it more than registered."
   - **Next action:** not documented
