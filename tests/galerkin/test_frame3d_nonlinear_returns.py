@@ -107,10 +107,11 @@ def test_the_development_arch_with_default_steps_comes_back_to_its_first_branch_
 
 
 def test_the_doubling_back_test_reads_the_states_only(monkeypatch):
-    """R4 changes no state and factors nothing: the path with it switched off is bitwise the same."""
+    """R4 changes no state and factors nothing: the path with it switched off is bitwise the same. (The rerun that
+    tells a closed loop from a doubling back, made when R4 fires, is counted apart: ``path_return``.)"""
     before = nl.factorization_count()
     on = _arch(max_steps=90)
-    used_on = nl.factorization_count() - before
+    used_on = nl.factorization_count() - before - on.path_return["factorizations"]
     monkeypatch.setattr(nl._Returns, "check", lambda self, system, records: None)
     before = nl.factorization_count()
     off = _arch(max_steps=90)

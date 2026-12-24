@@ -1636,7 +1636,10 @@ class FrameNonlinearResult(ResultSurface):
     load factor solved), "stop_load_factor" or "stop_displacement" (arc length: the last state is on that target),
     "max_steps" (arc length: the step budget ran out first; a warning too when a stop condition was given) or
     "error" (the path of a FrameNonlinearError); critical_points, a tuple of FrameCriticalPoint (arc length only);
-    warnings, a tuple of messages (also issued as RuntimeWarning).
+    warnings, a tuple of messages (also issued as RuntimeWarning); path_return, when the doubling-back test fired
+    on an arc-length path, the record of the check that tells a closed loop from a doubling back (``confirm_returns``
+    of ``solve_frame_3d_nonlinear``): state, earlier, closed_loop, rerun, rerun_state, rerun_earlier, rerun_states,
+    seconds, factorizations, log (the logged line) and reason; else None.
 
     No warning does not prove the path stayed on one branch: a jump to another branch that is small against the
     continuous motion of its own step goes undetected, and so does a bifurcation passed on the primary branch (only
@@ -1667,6 +1670,7 @@ class FrameNonlinearResult(ResultSurface):
     critical_points: tuple = ()
     warnings: tuple = ()
     negative_eigenvalue_count_determined: np.ndarray | None = None
+    path_return: Mapping | None = None
 
 
 class FrameNonlinearError(RuntimeError):
@@ -1796,7 +1800,7 @@ def _corotational_matrices(model, i):
     return k12[np.ix_(_ROT, _ROT)].copy(), h12[np.ix_(_ROT, _ROT)].copy()
 
 
-def _nonlinear_result(system, model, out, control):
+def _nonlinear_result(system, model, out, control, path_return=None):
     from . import _frame3d_nonlinear as nl
     recs = out.records
     s_count, n, m_count = len(recs), model.n, len(model.members)
@@ -1851,7 +1855,8 @@ def _nonlinear_result(system, model, out, control):
         np.array([r.floors for r in recs]), np.array([r.count for r in recs], int),
         np.array([r.sign for r in recs], int), np.array([r.asymmetry for r in recs]),
         np.array(out.disagreement, bool), out.stop_reason, tuple(points), tuple(out.warnings),
-        np.array([r.count_determined for r in recs], bool))
+        np.array([r.count_determined for r in recs], bool),
+        None if path_return is None else MappingProxyType(dict(path_return)))
 
 
 def _bar_frame(reference, axis):
@@ -1872,7 +1877,7 @@ def solve_frame_3d_nonlinear(nodes, members, *, held=None, force=None, moment=No
                              load_factors=None, arc_length=None, relative_tolerance=1e-10, iteration_limit=25,
                              critical_points=True, prescribed=None, springs=None, line_force_density=None,
                              line_loads=None, point_forces=None, point_moments=None, temperature_change=None,
-                             temperature_gradient=None) -> FrameNonlinearResult:
+                             temperature_gradient=None, confirm_returns=True) -> FrameNonlinearResult:
     """Geometrically nonlinear statics of a frame under λ times the given nodal loads: large displacements and
     rotations, small strain (docs/packages/galerkin/frame3d.md, "Geometrically nonlinear statics").
 
@@ -1887,7 +1892,13 @@ def solve_frame_3d_nonlinear(nodes, members, *, held=None, force=None, moment=No
     every converged state (and place critical points under arc length). prescribed, springs, member loads and
     temperature loads are refused by name. Raises FrameNonlinearError, carrying the converged path, when a step
     fails, and with solve_frame_3d's words when the frame is a mechanism (before the path starts) or a converged
-    state's tangent is singular by the same test."""
+    state's tangent is singular by the same test.
+
+    confirm_returns: when the doubling-back test fires on an arc-length path (state i back at an earlier state j),
+    run the path again from the start with half the step (initial, minimum and maximum halved, up to 2 i states) to
+    tell a closed loop of the equilibrium path from a path that doubled back; the rerun is logged (logger
+    ``galerkin.frame3d``, INFO), costs up to another solve of the path, and changes none of the returned states. Its
+    record is ``path_return``. False: no rerun (the warning says so)."""
     from . import _frame3d_nonlinear as nl
     for name, value in (("force", force), ("moment", moment), ("relative_tolerance", relative_tolerance),
                         ("iteration_limit", iteration_limit), ("load_factors", load_factors)):
@@ -1910,6 +1921,8 @@ def solve_frame_3d_nonlinear(nodes, members, *, held=None, force=None, moment=No
         raise ValueError(f"iteration_limit must be an integer >= 1 (got {iteration_limit!r})")
     if not isinstance(critical_points, bool):
         raise ValueError("critical_points must be True or False")
+    if not isinstance(confirm_returns, bool):
+        raise ValueError("confirm_returns must be True or False")
     members = list(members)
     for i, mbr in enumerate(members):
         if isinstance(mbr, Member) and mbr.released:
@@ -1955,7 +1968,11 @@ def solve_frame_3d_nonlinear(nodes, members, *, held=None, force=None, moment=No
         raise ValueError("the reference load acts only on held components: there is nothing to solve")
     out = nl.run(system, control=control, load_factors=lf, arc=opts, tol=tol, limit=int(iteration_limit),
                  critical=critical_points, check_state=check_state)
-    result = _nonlinear_result(system, model, out, control)
+    path_return = None
+    if out.returned is not None:
+        path_return = nl.confirm_return(system, out, opts, tol, int(iteration_limit), critical_points, check_state,
+                                        confirm_returns)
+    result = _nonlinear_result(system, model, out, control, path_return)
     for message in result.warnings:
         warnings.warn(message, RuntimeWarning, stacklevel=2)
     if out.error is not None:

@@ -200,7 +200,7 @@ r = solve_frame_3d_nonlinear(nodes, members, held=held, force=force, control="ar
 ### API
 
 `solve_frame_3d_nonlinear(nodes, members, *, held=None, force=None, moment=None, control="load", load_factors=None,
-arc_length=None, relative_tolerance=1e-10, iteration_limit=25, critical_points=True)` returns a
+arc_length=None, relative_tolerance=1e-10, iteration_limit=25, critical_points=True, confirm_returns=True)` returns a
 `FrameNonlinearResult`.
 
 | keyword | meaning |
@@ -213,6 +213,7 @@ arc_length=None, relative_tolerance=1e-10, iteration_limit=25, critical_points=T
 | `arc_length` | arc length: {`"initial"`, `"minimum"`, `"maximum"`: the step Δs (m, scaled displacement); `"max_steps"` (100); `"desired_iterations"` (5); `"stop_load_factor"`; `"stop_displacement"`: (node, `"ux"` \| `"uy"` \| `"uz"`, m)} |
 | `relative_tolerance`, `iteration_limit` | the convergence test below, and at most this many Newton iterations per state (25) |
 | `critical_points` | evaluate the critical-point indicators at every converged state (default `True`); under arc length, place the critical points |
+| `confirm_returns` | when the doubling-back test fires, run the path again with half the step to tell a closed loop from a doubling back (default `True`; below). `False` makes no rerun, and the warning says so |
 
 **`FrameNonlinearResult`** holds S converged states. The first is the undeformed state, at λ = 0. No unconverged state is
 ever returned.
@@ -235,7 +236,10 @@ ever returned.
   `"stop_load_factor"` or `"stop_displacement"` (arc length: the last state is on that target), `"max_steps"` (arc
   length: the step budget ran out first) or `"error"` (the `path` of a `FrameNonlinearError`);
 - `critical_points`, a tuple of `FrameCriticalPoint` (arc length only), and `warnings`, a tuple of messages. Each
-  warning is also issued as a `RuntimeWarning`.
+  warning is also issued as a `RuntimeWarning`;
+- `path_return`, when the doubling-back test fired: the record of the check that tells a closed loop from a doubling
+  back (`state`, `earlier`, `closed_loop`, `rerun`, `rerun_state`, `rerun_earlier`, `rerun_states`, `seconds`,
+  `factorizations`, `log`, `reason`); `None` otherwise.
 
 **`FrameCriticalPoint`** holds:
 - `kind`, `"limit"` or `"bifurcation"`;
@@ -410,6 +414,21 @@ A step that cannot be completed raises **`FrameNonlinearError`**. Its message sa
     3 or 5), measured on the tests' arch with the default steps (it comes back at state 84, near its states before
     the limit) and on the 72 development arches. A closed equilibrium path warns too; a return farther than
     0.25 ds does not, nor does a path that moves to another branch without coming back to its own states.
+  - **Closed loop or doubling back (when the doubling-back test fires).** The engine runs the path again from the
+    start with half the step: `initial`, `minimum` and `maximum` are half the first run's first accepted arc
+    length, its minimum and its largest accepted arc length, up to 2 i states; the other options are as given. It
+    logs one line first (logger `galerkin.frame3d`, INFO: "arc-length state i came back to state j; rerunning with
+    half the step to tell a closed loop from a doubling back"). The return is a **confirmed closed loop** when the
+    negative-eigenvalue count at i equals the count at j (counts not determined never count) and the rerun comes
+    back too, at a state i′ whose nearest qualifying j′, with the same count as i′, lies within 0.25 ds_i of state j.
+    Then the doubling-back warning is taken out (`path_return["closed_loop"]`; `mechanics.frame_large_displacement3d`
+    gives `I-PATH-CLOSED-LOOP`). Otherwise the warning stands, with the reason (the rerun stopped, reached its stop
+    condition or 2 i states without coming back, came back elsewhere, or the counts differ). The rerun is made only
+    when the test fires, changes none of the returned states and costs up to another solve of the path: its time,
+    factorizations and states are in `path_return`. `confirm_returns=False` switches it off. A loop confirmed with
+    half the step can still be a doubling back that also happens with half the step: confirmed, not proved. Halving
+    the options as given is not enough: a path that cut its first step and never reached its maximum is the same
+    path with them halved (the tests' arch).
   - **Kind.** With ψ the left null vector of K and q the reference load, |ψᵀq| > 1e-3 ‖ψ‖‖q‖ makes a limit
     point, anything else a bifurcation. With a symmetric K (asymmetry ≤ 1e-8: dead loads) ψ is the eigenvector of
     K_s that crossed zero, so the kind does not depend on how close the bracket's end is; otherwise ψ comes from

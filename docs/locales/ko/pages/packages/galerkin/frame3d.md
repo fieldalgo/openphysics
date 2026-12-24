@@ -186,7 +186,7 @@ r = solve_frame_3d_nonlinear(nodes, members, held=held, force=force, control="ar
 ### API
 
 `solve_frame_3d_nonlinear(nodes, members, *, held=None, force=None, moment=None, control="load", load_factors=None,
-arc_length=None, relative_tolerance=1e-10, iteration_limit=25, critical_points=True)`는
+arc_length=None, relative_tolerance=1e-10, iteration_limit=25, critical_points=True, confirm_returns=True)`는
 `FrameNonlinearResult`를 돌려줍니다.
 
 | 키워드 | 뜻 |
@@ -199,6 +199,7 @@ arc_length=None, relative_tolerance=1e-10, iteration_limit=25, critical_points=T
 | `arc_length` | 호장법: {`"initial"`, `"minimum"`, `"maximum"`: 걸음 Δs(m, 척도 변위); `"max_steps"`(100); `"desired_iterations"`(5); `"stop_load_factor"`; `"stop_displacement"`: (절점, `"ux"` \| `"uy"` \| `"uz"`, m)} |
 | `relative_tolerance`, `iteration_limit` | 아래 수렴 판정, 그리고 상태마다 최대 Newton 반복 수(25) |
 | `critical_points` | 모든 수렴 상태에서 임계점 지표를 계산합니다(기본 `True`). 호장법에서는 임계점의 위치를 정합니다 |
+| `confirm_returns` | 되돌아감 검사가 걸리면 걸음을 반으로 줄여 경로를 다시 풀어, 닫힌 고리와 되돌아감을 가립니다(기본 `True`, 아래 참고). `False`면 다시 풀지 않으며, 경고가 그렇게 말합니다 |
 
 **`FrameNonlinearResult`**는 수렴 상태 S개를 담습니다. 첫 상태는 λ = 0의 변형 전 상태입니다. 수렴하지 않은 상태는
 돌려주지 않습니다.
@@ -220,7 +221,10 @@ arc_length=None, relative_tolerance=1e-10, iteration_limit=25, critical_points=T
   `"stop_displacement"`(호장법: 마지막 상태가 그 목표 위), `"max_steps"`(호장법: 걸음 수가 먼저 다함),
   `"error"`(`FrameNonlinearError`의 `path`);
 - `critical_points`: `FrameCriticalPoint`의 튜플(호장법만). `warnings`: 메시지 튜플. 각 경고는
-  `RuntimeWarning`으로도 냅니다.
+  `RuntimeWarning`으로도 냅니다;
+- `path_return`: 되돌아감 검사가 걸렸을 때, 닫힌 고리와 되돌아감을 가리는 검사의 기록(`state`, `earlier`,
+  `closed_loop`, `rerun`, `rerun_state`, `rerun_earlier`, `rerun_states`, `seconds`, `factorizations`, `log`,
+  `reason`). 걸리지 않았으면 `None`.
 
 **`FrameCriticalPoint`**가 담는 것:
 - `kind`: `"limit"` 또는 `"bifurcation"`;
@@ -381,6 +385,19 @@ arc_length=None, relative_tolerance=1e-10, iteration_limit=25, critical_points=T
     작은 반지름이며, 기본 걸음의 시험 아치(상태 84에서 극한점 앞의 상태 가까이로 돌아옴)와 개발용 아치 72개에서
     쟀습니다. 닫힌 평형 경로도 경고하며, 0.25 ds보다 먼 귀환과 자기 상태로 돌아오지 않고 다른 가지로 옮겨 가는 경로는
     경고하지 않습니다.
+  - **닫힌 고리인가 되돌아감인가(되돌아감 검사가 걸렸을 때).** 엔진은 걸음을 반으로 줄여 경로를 처음부터 다시
+    풉니다: `initial`, `minimum`, `maximum`은 첫 풀이에서 받아들인 첫 호장, 그 최솟값, 받아들인 가장 큰 호장의
+    절반이고, 최대 2 i 상태까지이며, 나머지 옵션은 준 그대로입니다. 먼저 한 줄을 기록합니다(로거
+    `galerkin.frame3d`, INFO: "arc-length state i came back to state j; rerunning with half the step to tell a
+    closed loop from a doubling back"). i의 음의 고유값 수가 j의 수와 같고(정해지지 않은 수는 세지 않음), 다시 푼
+    경로도 돌아오되, 상태 i′와 같은 수를 가진 가장 가까운 j′가 상태 j에서 0.25 ds_i 안에 있으면 **확인된 닫힌
+    고리**입니다. 그러면 되돌아감 경고를 뺍니다(`path_return["closed_loop"]`; `mechanics.frame_large_displacement3d`는
+    `I-PATH-CLOSED-LOOP`을 냄). 그렇지 않으면 경고가 이유와 함께 남습니다(다시 푼 경로가 멈추었거나, 돌아오지 않고
+    멈춤 조건이나 2 i 상태에 이르렀거나, 다른 곳으로 돌아왔거나, 수가 다름). 다시 풀기는 검사가 걸릴 때만 하고,
+    돌려주는 상태는 하나도 바꾸지 않으며, 경로를 한 번 더 푸는 만큼까지 듭니다: 그 시간, 분해 수, 상태 수가
+    `path_return`에 있습니다. `confirm_returns=False`로 끕니다. 반 걸음으로 확인된 고리도 반 걸음에서 똑같이
+    일어나는 되돌아감일 수 있습니다: 확인이지 증명이 아닙니다. 준 옵션을 반으로 줄이는 것만으로는 모자랍니다:
+    첫 걸음을 어차피 줄였고 최댓값에 닿지 않은 경로는 옵션을 반으로 줄여도 같은 경로입니다(시험 아치).
   - **종류.** ψ를 K의 왼쪽 영벡터, q를 기준 하중이라 할 때 |ψᵀq| > 1e-3 ‖ψ‖‖q‖이면 극한점, 아니면
     분기점입니다. K가 대칭이면(비대칭도 ≤ 1e-8: 사하중) ψ는 0을 지난 K_s의 고유벡터이므로, 종류는 구간 끝이
     얼마나 가까운지에 따르지 않습니다. 그렇지 않으면 ψ는 0에 더 가까운 구간 끝에서 LU로 역반복해 얻습니다.
