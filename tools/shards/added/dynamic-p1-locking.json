@@ -1,0 +1,8 @@
+{
+ "durations": {
+  "seconds": {
+   "tests/galerkin/test_dynamic_locking.py": 1.5,
+   "tests/simcase/test_dynamic_locking_diagnostic.py": 4.0
+  }
+ }
+}

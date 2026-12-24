@@ -40,7 +40,7 @@ import warnings
 import numpy as np
 from galerkin.explicit_dynamics3d import ENERGY_BALANCE_LEVEL
 
-from . import mechanics3d as m3, mechanics_nonlinear3d as nl, thermal3d as t3, thermal3d_natural
+from . import _small_strain, mechanics3d as m3, mechanics_nonlinear3d as nl, thermal3d as t3, thermal3d_natural
 from .diagnostics import DocumentError
 from .em_transient_eddy2d import _check_drive, _drive_slots, waveform
 from .registry import PhysicsKind, register
@@ -1267,7 +1267,7 @@ def engine_warnings(doc, caught, contact_tags, engine):
     W-CONTACT-RESOLUTION at the sphere's radius (none for a sphere the kind's W-CONTACT-SPHERE-SIZE already names:
     one warning per sphere), W-CONTACT-STEP at contact_penalty_factor or at the moving surface's displacement. The
     engine's EnergyBalanceWarning becomes the kind's W-EXPLICIT-ENERGY-BALANCE, made from the same judgement (the
-    result's largest_energy_balance_error and energy_scale). Any other warning is raised again as it came."""
+    result's largest_energy_balance_error and energy_scale). Its LockingWarning becomes W-P1-LOCKING. Any other warning is raised again as it came."""
     from physmat.units import Diagnostic
     _name, p, path = _entry(doc)
     contact = p.get("contact") or {}
@@ -1309,6 +1309,8 @@ def engine_warnings(doc, caught, contact_tags, engine):
                 add("W-CONTACT-STEP", f"{path}.contact", words)
         elif issubclass(w.category, engine.EnergyBalanceWarning):
             pass        # the kind names the engine's judgement itself (W-EXPLICIT-ENERGY-BALANCE): one warning per run
+        elif w.category.__name__ == "LockingWarning":
+            _small_strain.add(doc, "W-P1-LOCKING", "mesh.element_size", words)
         else:
             warnings.warn_explicit(w.message, w.category, w.filename, w.lineno)
 
@@ -1413,6 +1415,7 @@ def _solve(doc, mesh, route, built, t_mesh, verbose):
             warnings.simplefilter("always", engine.ContactResolutionWarning)
             warnings.simplefilter("always", engine.ContactStepWarning)
             warnings.simplefilter("always", engine.EnergyBalanceWarning)
+            warnings.simplefilter("always", engine.LockingWarning)
             solved = engine.solve_explicit_dynamics_3d(run_mesh, **kwargs)
     except engine.ExplicitDynamicsError as exc:
         _stopped(path, exc, mesh)

@@ -24,10 +24,11 @@ from typing import Any
 import numpy as np
 from scipy import sparse
 
-from . import _elasticity3d
+from . import _elasticity3d, _structural_eigen
 from ._finite_strain_j2 import jacobian_excess
 from ._finite_strain_j2 import point_update as _implicit_point_update
 from ._public import ResultSurface, refuse_text
+from ._structural_eigen import LockingWarning
 from ._tetra_materials import region_property
 from .core.checks import optional_nonnegative_scalar, real_array, refuse_live
 from .hyperelasticity3d import (MooneyRivlin, NeoHookean, Ogden, mooney_rivlin_stress, neo_hookean_stress,
@@ -39,7 +40,7 @@ from .mesh3d import Mesh3D
 
 __all__ = ["ArtificialViscosity", "ContactResolutionWarning", "ContactStepWarning", "EdgeCrossingWarning", "EnergyBalanceWarning", "ENERGY_BALANCE_LEVEL", "ExplicitDynamics3DResult", "ExplicitDynamicsError", "J2Plasticity",
            "LinearHardening", "RigidPlane3D", "RigidSphere3D", "SurfacePair3D", "TabularHardening", "VoceHardening",
-           "PairResolutionWarning", "PlasticLockingWarning", "contact_step_cap", "solve_explicit_dynamics_3d"]
+           "LockingWarning", "PairResolutionWarning", "PlasticLockingWarning", "contact_step_cap", "solve_explicit_dynamics_3d"]
 
 #: largest supported Poisson ratio (linear tetrahedra lock volumetrically as nu -> 0.5)
 MAX_POISSON_RATIO = 0.45
@@ -52,6 +53,9 @@ ESTIMATE_INTERVAL = 20
 #: grows without bound). An error of a fraction r of it changes the energies, and what follows from them, by about
 #: r (review of 2026-12-23, V1); the simcase document kind uses the same
 ENERGY_BALANCE_LEVEL = 1e-2
+#: part of the energy scale that the strain energy must reach for the check of too stiff elements: a body that all but moves as a rigid one
+#: does not depend on them
+ELASTIC_PART = 0.1
 #: the energy balance is not judged when the run's energy scale is below the strain energy, (lambda + 2 mu)/2 e^2 V
 #: over the mesh, of the strain e that rounding of the positions makes, ENERGY_BALANCE_ROUNDING_MARGIN times
 #: eps (the largest |coordinate|) / (the smallest element height): a body at rest has error and scale of that size
@@ -2024,4 +2028,8 @@ def _solve(mesh, *, youngs_modulus, poisson_ratio, mass_density, time, model=Non
                       f"{len(body.ep)} elements: the element volume ratio locks linear tetrahedra in plastic flow (on "
                       "the Taylor bar a review found a foot spread of 1.59 mm against 4.18 mm with the nodal volume); "
                       "use nodal_volume=True, the default, unless comparing", PlasticLockingWarning, stacklevel=3)
+    if not (plastic and np.any(body.ep > 0)) and not any(_coarse_patch(n, curved) for _f, n, curved, _t in cs["peaks"].values()):
+        k = int(np.argmax(record["w"]))
+        if record["w"][k] > ELASTIC_PART*acc["scale_max"]:
+            _structural_eigen.warn_large_motion_locking(mesh, record["u"][k], record["time"][k], youngs_modulus, poisson_ratio)
     return result()

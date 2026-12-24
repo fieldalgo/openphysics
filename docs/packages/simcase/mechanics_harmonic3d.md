@@ -95,6 +95,9 @@ edge node of its faces. The displacement and the reactions are on every ten-node
 stress is the volume mean of each tetrahedron, the layout is `harmonic3d-p2-node-tet-regions-v1`, and the summary adds
 `element_order` and `mesh.quadratic_nodes`. Absent or `1`, a document runs as before, to the bit.
 
+At order 1 the run reports `W-P1-LOCKING` when its linear tetrahedra are too stiff, in bending or on too few elements to a wavelength
+([estimate and limits](../galerkin/structural_harmonic3d.md#when-linear-tetrahedra-are-too-stiff)).
+
 The size bound is 76,000 displacement unknowns, as for the other factored types at order 2. Measured with this type
 on a compact cube (one frequency, one fresh process per point, one BLAS thread, VmHWM, 4-core 15 GiB Linux container,
 2026-12-23): 66,528 free unknowns 3,168 MiB and 87 s a factorization, 72,864 (75,141 in all) 3,833 MiB and 141 s,

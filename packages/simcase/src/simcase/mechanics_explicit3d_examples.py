@@ -43,7 +43,8 @@ EXPLICIT_SPHERE_INDENTATION = {
                                               "factor": {"waveform": "table",
                                                          "time": {"unit": "ms", "values": [0, 20]},
                                                          "values": {"values": [0, 1]}}}}},
-        "mass_proportional_damping_coefficient": "50 1/s"}},
+        "mass_proportional_damping_coefficient": "50 1/s",
+        "accept": {"W-P1-LOCKING": "the force is about 6 % above that of elements of half the size, which take 13 times as long"}}},
     "study": {"type": "transient", "time": {"unit": "ms", "values": list(range(21))}},
     "mesh": {"element_size": "2.5 mm"},
 }

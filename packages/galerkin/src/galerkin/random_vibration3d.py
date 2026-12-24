@@ -228,6 +228,7 @@ def solve_random_vibration_3d(mesh, *, youngs_modulus, poisson_ratio, mass_densi
     shapes = np.zeros((count, 3 * mesh.num_nodes))
     shapes[:, free] = vectors.T
     shapes = shapes.reshape(count, mesh.num_nodes, 3)
+    _structural_eigen.warn_locking(mesh, shapes, youngs_modulus, poisson_ratio)
     modal_stress = np.empty((count, mesh.num_tets, 3, 3))
     for i in range(count):
         modal_stress[i] = solid.stress(shapes[i])

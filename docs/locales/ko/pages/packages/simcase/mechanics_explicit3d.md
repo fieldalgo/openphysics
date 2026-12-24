@@ -210,6 +210,10 @@ result.save("out/impact")                          # summary.json, fields.npz, h
   `physics.<e>.contact_penalty_factor`에. 강체 면이 한 걸음에 그 면의 가장 짧은 변보다 멀리 움직여 힘 없이 절점을
   지나칠 수 있을 때도 `physics.<e>.contact.<c>.displacement`에 냅니다.
 
+- **`W-P1-LOCKING`**: 선형 사면체가 지나치게 뻣뻣할 때 `mesh.element_size`에. 두께에 요소가 하나인 막대는 참값의 3분의 1쯤만 굽었습니다. 굽는
+  두께에 요소를 8개 이상 두십시오([판단하는 때](../galerkin/explicit_dynamics3d.md#한계)). `explicit_sphere_indentation.json`은 이를
+  인정합니다. 힘이 요소를 절반으로 줄인 것보다 약 6 % 큽니다.
+
 풀기 전에, `j2_plasticity`에서 **`W-EXPLICIT-PLASTIC-SHOCK`**: 위고니오 탄성 한계의 입자 속도를 넘는 속도 계단.
 엔진에는 인공 점성이 없어서, 소성 충격파 뒤의 중앙 차분 떨림이 `equivalent_plastic_strain`에 고정되고 에너지 수지는
 그것을 보여 주지 않습니다(한계).
