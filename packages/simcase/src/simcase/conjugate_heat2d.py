@@ -577,6 +577,7 @@ class ConjugateRunResult:
 
     physics_type = TYPE
     flow_rate_unit = "m^2/s"
+    flow_in_3d = False
     result_format = RESULT_FORMAT
     field_layout = FIELD_LAYOUT
 
@@ -727,7 +728,7 @@ class ConjugateRunResult:
                                     "the heat entering and leaving disagree by that share, so the mesh is too coarse "
                                     "for this flow; solve again on a finer mesh (a smaller element_size) and compare "
                                     "the temperatures"))
-        notes += flow2d.flow_rate_notes(self.prescribed_flow(flows), f"{path}.flow", self.flow_rate_unit)
+        notes += flow2d.flow_rate_notes(self.prescribed_flow(flows), f"{path}.flow", self.flow_rate_unit, self.flow_in_3d)
         if self.temperature_outside_data:
             notes.append(Diagnostic("W-TEMPERATURE-OUTSIDE-DATA", "mesh.element_size", self.temperature_outside_data))
         for tag, v in self.backflow(flows).items():

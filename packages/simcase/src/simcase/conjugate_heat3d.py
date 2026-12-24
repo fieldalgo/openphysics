@@ -488,6 +488,7 @@ class Conjugate3DRunResult(c2.ConjugateRunResult):
 
     physics_type = TYPE
     flow_rate_unit = "m^3/s"
+    flow_in_3d = True
     result_format = RESULT_FORMAT
     field_layout = FIELD_LAYOUT
 
