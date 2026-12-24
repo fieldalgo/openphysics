@@ -554,7 +554,9 @@ export const writtenTime=({end_s,steps,save_every})=>save_every!==undefined&&sav
    el('p',{className:'cad-mesh-help'},word(ACCELERATION_SIGN.en,ACCELERATION_SIGN.ko)),accelNote);
   const accelFields=()=>({on:accelOn.checked,direction:accelDir.value,magnitude:accelSize.value===''?NaN:accelSize.valueAsNumber,
    vector:accelXyz.map(x=>x.value===''?NaN:x.valueAsNumber)});
-  gravity.onclick=()=>{accelOn.checked=true;accelDir.value='-z';accelSize.value=String(CAD_GRAVITY_M_S2);sync();};
+  // set in code, so a change event says so: its listener syncs the form, and the form keeps the entries not yet applied
+  // across a redraw (an event-less change would leave the kept entries without the gravity)
+  gravity.onclick=()=>{accelOn.checked=true;accelDir.value='-z';accelSize.value=String(CAD_GRAVITY_M_S2);accelOn.dispatchEvent(new Event('change',{bubbles:true}));};
   const meshLine=el('p',{id:'cad-study-meshes'});
   const meshFields=key=>{const {h,t}=meshInputs[key];return meshOf({h_mm:h.value===''?undefined:h.valueAsNumber,curve_tolerance_mm:t.value===''?undefined:t.valueAsNumber});};
   const size=el('p',{id:'cad-study-size'});
