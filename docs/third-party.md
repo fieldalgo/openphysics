@@ -435,6 +435,10 @@ job checks it on every rebuild. `build.py` puts a copy beside the executable
 | C. Y. Ho, R. W. Powell and P. E. Liley, *Thermal conductivity of the elements*, J. Phys. Chem. Ref. Data 1, 279 (1972), [doi:10.1063/1.3253100](https://doi.org/10.1063/1.3253100) | © 1972 the U.S. Secretary of Commerce on behalf of the United States; published numerical values (facts), quoted with citation | The recommended solid-phase values of copper (p. 332, 150–1357.6 K) and aluminum (p. 305, 150–933.52 K) are the points of physmat's temperature tables (`physmat/temperature_tables.json`); silicon's (p. 394) are kept there as not entered. Only those numbers are copied, with the page, no figure or text. See [physmat NOTICE](../packages/physmat/NOTICE) |
 | R. A. Matula, J. Phys. Chem. Ref. Data 8, 1147 (1979), [doi:10.1063/1.555614](https://doi.org/10.1063/1.555614); P. D. Desai, H. M. James and C. Y. Ho, J. Phys. Chem. Ref. Data 13, 1131 (1984), [doi:10.1063/1.555725](https://doi.org/10.1063/1.555725) | © the U.S. Secretary of Commerce on behalf of the United States, assigned to AIP and ACS; published numerical values (facts), quoted with citation | The resistivity of copper (Matula Table 2, p. 1161, 150–1357.6 K) and aluminum (Desai Table 1, corrected column, p. 1133, 150–933.52 K) are the points of physmat's electrical conductivity tables. Only those numbers are copied, with the page, no figure or text. See [physmat NOTICE](../packages/physmat/NOTICE) |
 
+**FMI function signatures.** The C text that [`galerkin.state_space_export.export_fmu`](packages/galerkin/state_space_export.md) writes holds the signatures of the
+functions of the Functional Mock-up Interface, generated from `fmi3FunctionTypes.h` of FMI 3.0.2 (BSD-2-Clause, MODELISAR consortium and Modelica Association Project "FMI"). No header or schema of FMI is
+in this repository. The notice of that file is in every exported C file and in `packages/galerkin/NOTICE`.
+
 ## Reference tools for comparisons
 
 Solver comparisons that run other finite-element tools are recorded separately
