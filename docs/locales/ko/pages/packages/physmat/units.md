@@ -278,7 +278,7 @@ error E-UNIT-NOT-ACCEPTED at physics.solid.conditions.bore.gauge_pressure
 `mechanics.response_spectrum3d`와 `mechanics.random_vibration3d`의 `W-MODES-INCOMPLETE`,
 `results.fatigue`의 `W-FATIGUE-UNBOUNDED`, `mechanics.prestressed_modes3d`와 `mechanics.rotating_modes3d`의 `W-PRESTRESS-SUPPORT-RELEASED`와
 `W-PRESTRESS-UNSTABLE`(앞의 것은 `mechanics.shell_buckling3d`도), `mechanics.shell_buckling3d`의 `W-LOAD-ON-SUPPORT`, `mechanics.rotating_modes3d`의 `W-LARGE-STATIC-DEFORMATION`, `simcase validate`의 `W-MESHER-MISSING`, 준정전 종류의 `W-CHARGE-REVERSAL`·`W-QUASISTATIC`·`W-WAVEFORM-SAMPLING`·`W-POTENTIAL-JUMP`,
-`mechanics.state_space3d`의 `W-FREQUENCY-ROUNDING`, `W-MODEL-ERROR`, `W-NO-EFFECT`(이 유형은 `W-P1-LOCKING`도 냄), 유동 문서의 `W-LAMINAR-LIMIT`, `W-PRESCRIBED-FLOW`, `W-PRESSURE-UNCERTAIN`, `mechanics.elasticity2d` 모서리 균열의 `W-CRACK-GRID`와 `W-CRACK-FACES-OVERLAP`(뒤의 것은 `mechanics.crack3d`도), `mechanics.crack3d`의 `W-CRACK-END`와 `W-CRACK-TUBES`, 그 `results.crack_growth`의 `W-CRACK-GROWTH-SCALE`과 `W-CRACK-LENGTHS`,
+`mechanics.state_space3d`의 `W-FREQUENCY-ROUNDING`, `W-MODEL-ERROR`, `W-NO-EFFECT`(이 유형은 `W-P1-LOCKING`도 냄), 유동 문서의 `W-LAMINAR-LIMIT`, `W-PRESCRIBED-FLOW`, `W-PRESSURE-UNCERTAIN`, `I-CORNER-MAXIMA`, `mechanics.elasticity2d` 모서리 균열의 `W-CRACK-GRID`와 `W-CRACK-FACES-OVERLAP`(뒤의 것은 `mechanics.crack3d`도), `mechanics.crack3d`의 `W-CRACK-END`와 `W-CRACK-TUBES`, 그 `results.crack_growth`의 `W-CRACK-GROWTH-SCALE`과 `W-CRACK-LENGTHS`,
 직교이방성 3D 고체의 `I-DEFAULT-AXES`, 수분 문서의 `W-STEP-UNBOUNDED`,
 위상 최적화 문서의 `W-FILTER-RADIUS`와 `W-ITERATION-LIMIT`,
 `em.electrostatic_actuation2d`의 `W-ACTUATION-EARLY-INSTABILITY`·`W-ACTUATION-CORNERS`·`W-ACTUATION-MESH-MODES`·`W-ACTUATION-ABOVE-LIMIT`·`W-ACTUATION-NEAR-LIMIT`, 추적 문서의 `W-TRACE-LIMITED`,

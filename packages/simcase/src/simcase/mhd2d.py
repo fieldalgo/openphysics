@@ -500,6 +500,10 @@ def run(doc, verbose=True):
     _check_mesh(doc, mesh)
     start = time.perf_counter()
     solved, kwargs, taken, mesh, split = solve(doc, mesh, region_materials)
+    _name, p, path = common.entry(doc)
+    note = flow2d.velocity_jump_note(taken, p.get("prescribed_velocity") or {}, f"{path}.prescribed_velocity")
+    if note is not None and not getattr(solved, "is_duct", False):
+        _note(doc, note.code, note.path, note.message)
     result = MhdRunResult(doc, mesh, region_materials, kwargs, taken, solved,
                           {"mesh": mesh_seconds, "solve": time.perf_counter()-start}, [], split)
     result.log = [results_common.log_header(doc).rstrip("\n"), *result.result_lines()]
