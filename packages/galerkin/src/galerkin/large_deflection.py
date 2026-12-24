@@ -29,6 +29,9 @@ NEGLIGIBLE = 0.1
 LEAST_DEFLECTION = 1/3
 #: with more displacement unknowns than this the second solve is not made
 UNKNOWNS = 300_000
+#: the relative residual at which the second solve stops inside ``solve_elasticity_3d``, where that solve iterates: the energy it
+#: enters by is a minimum, so its error falls with the square of this
+SECOND_RTOL = 1e-5
 
 
 @dataclass(frozen=True)
@@ -113,7 +116,7 @@ def _relaxed(mesh, cells, gradients, size, stiffness, extra, held, direct_fallba
     """The strain of the displacement that relaxes the strain ``extra`` most, with the ``held`` components at zero. ``system``: the
     ``ElasticEquilibrium`` of the solution, whose factor then serves again, or None."""
     if system is not None:
-        return _components(system.relaxed_strain(_anisotropic3d.stress_tensor(stiffness, extra)))
+        return _components(system.relaxed_strain(_anisotropic3d.stress_tensor(stiffness, extra), SECOND_RTOL))
     if cells.shape[1] == 4:
         system = ElasticEquilibrium(mesh, elasticity_tensor=stiffness, prescribed_displacement=dict.fromkeys(held, 0.0),
                                      direct_fallback=direct_fallback)
