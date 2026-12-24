@@ -874,12 +874,12 @@ export function waveRows(doc,check=null){
   row('wave',W.moving,2,W.other_faces_natural);
   for(const [n,m] of Object.entries(isObject(e.motion)?e.motion:{})){
    const t=isObject(m.translation)?m.translation:null,r=isObject(m.rotation)?m.rotation:null;
-   const how=t?`${W.translation} (${(t.velocity||[]).join(', ')})`:r?`${W.rotation} ${r.angular_velocity??''} · (${(r.axis_direction||[]).join(', ')})`:'—';
+   const how=t?`${W.translation} (${componentsOf(t.velocity).join(', ')})`:r?`${W.rotation} ${r.angular_velocity??''} · (${componentsOf(r.axis_direction).join(', ')})`:'—';
    row(`wave:motion:${n}`,W.motion_body,3,`${n} · ${m.region??''} · ${how}`);
   }
   for(const [c,v] of Object.entries(isObject(e.coils)?e.coils:{}))row(`wave:coil:${c}`,W.coil,3,`${c} · ${v.current??''} · ${v.turns??''}`);
-  if(Array.isArray(e.applied_flux_density))row('wave:applied',W.applied_field,3,`(${e.applied_flux_density.join(', ')})`);
-  row('wave:flux_walls',W.flux_walls,3,walls.length?walls.join(', '):'—');
+  const applied=componentsOf(e.applied_flux_density);if(applied.length)row('wave:applied',W.applied_field,3,`(${applied.join(', ')})`);
+  if(walls.length||applied.length)row('wave:flux_walls',W.flux_walls,3,walls.length?walls.join(', '):'—');   // only an applied field needs them
  }else if(e.type===CONJUGATE){   // C1
   const f=isObject(e.flow)?e.flow:{},inlets=Object.keys(f.prescribed_velocity||{}),fixed=Object.keys(e.prescribed_temperature||{});
   const model=/(^|\.)stokes(2d|3d)?$/.test(f.model??'')?W.stokes:W.navier_stokes;
