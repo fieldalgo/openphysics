@@ -1652,7 +1652,7 @@ distributions list the 3.13 and 3.14 classifiers. What was checked is the full t
 The `CAD on macOS and Windows` workflow (`.github/workflows/cad-platforms.yml`)
 builds the optional Studio CAD worker with `tools/studio_cad/build.py` from the
 pinned SolidCraft commit on `macos-15` (arm64) and `windows-2022`, then runs
-221 CAD tests there, among them a steady heat run and a save and reopen
+225 CAD tests there, among them a steady heat run and a save and reopen
 (stage 4, `H2`, `B4`), a steady Joule heat run (stage 6a, `EJ2`), an elastic and
 a thermoelastic run (stage 6b, `EL1`, `TE2`), a STEP round trip and a document
 save (stage 5a, `R2`, `V2`), an electric sweep and an MSH export (stage 6c,
