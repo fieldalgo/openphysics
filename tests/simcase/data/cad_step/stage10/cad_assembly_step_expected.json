@@ -7207,7 +7207,7 @@
    }
   ]
  },
- "ia1_replaced (generated, not stored)": {
+ "replacing/ia1_replaced.step": {
   "sha256": "67536e0f5d1d372c480b58a2bc7039b5fbc47f94f8a22ca4b6dc0cc4ae61a66f",
   "bytes": 16135,
   "products": [

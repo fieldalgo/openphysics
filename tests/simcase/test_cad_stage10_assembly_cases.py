@@ -36,7 +36,6 @@ they are skipped, not passed.
 """
 import copy
 import hashlib
-import importlib.util
 import json
 import math
 import os
@@ -223,13 +222,8 @@ def boxes_size(boxes):
 
 
 def replacing_file():
-    """IA1 with pin-pair and block moved, written at test time by the fixture script (not stored)."""
-    spec = importlib.util.spec_from_file_location("cad_assembly_step_fixtures",
-                                                  HERE.parents[1] / "studies" / "cad_assembly_step_fixtures.py")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    text, _ = module.ia1_replaced()
-    return text
+    """IA1 with pin-pair and block moved: the stored replacing file."""
+    return (STEP / "stage10" / REPLACING).read_bytes().decode("utf-8")
 
 
 @pytest.mark.parametrize("case", ["IA18", "IA19", "IA20"])
@@ -244,7 +238,7 @@ def test_a_replacing_file_lists_the_new_placements_and_kept_placements_replay(ca
         placement = found[name]["placement"]
         for row, w in zip(A.rotation_matrix(placement), want["rotation_matrix"]):
             assert row == pytest.approx(w, abs=1e-12)
-        assert placement.get("translation", [0.0, 0.0, 0.0]) == pytest.approx(want["translation_mm"], abs=1e-9 * listing_size(GENERATED))
+        assert placement.get("translation", [0.0, 0.0, 0.0]) == pytest.approx(want["translation_mm"], abs=1e-9 * listing_size(REPLACING))
     # the placements the case's rules give, put into the document built from the replacing file, replay to them
     # IA18 and IA19: no instance keeps its placement; IA20: the moved block_1 and pin_b without its fixed constraint
     keep = {n: c["expect"][n] for n in ("block_1", "pin_b")} if case == "IA20" else {}
@@ -304,7 +298,7 @@ def test_ia21_a_unit_change_then_a_replacing_file():
 
 
 EXPECTED = json.loads((STEP / "stage10" / "cad_assembly_step_expected.json").read_text(encoding="utf-8"))
-GENERATED = "ia1_replaced (generated, not stored)"
+REPLACING = "replacing/ia1_replaced.step"
 
 
 def step_name(raw):
@@ -320,10 +314,10 @@ def step_name(raw):
 @pytest.mark.parametrize("name", sorted(EXPECTED))
 def test_every_fixture_s_tree_is_its_expected_listing(name):
     """Section 4.2.1's tree of each stage 10 fixture, against the construction's listing in
-    cad_assembly_step_expected.json, within section 12's tolerances; the generated replacing file is made by the
-    fixture script and checked against its SHA-256 first."""
+    cad_assembly_step_expected.json, within section 12's tolerances; the stored replacing file is checked against
+    its SHA-256 first."""
     want = EXPECTED[name]
-    if name == GENERATED:
+    if name == REPLACING:
         text = replacing_file()
         assert hashlib.sha256(text.encode()).hexdigest() == want["sha256"]
         _, listing = listed("ia1_two_levels.step", text)

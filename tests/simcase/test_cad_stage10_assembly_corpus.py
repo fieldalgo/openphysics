@@ -1,12 +1,12 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
 """The stage 10 assembly corpus (cad_stage10_assembly_cases.json) checked apart from any reader of contract
-version 16 section 4.2: the stored STEP files are the generator's bytes with the SHA-256 the cases name, every case
+version 16 section 4.2: the stored STEP files have the SHA-256 the cases name (tools/tests/test_cad_part_files.py
+compares them with their generator), every case
 has its required keys, and each file's product tree, read back here by regular expressions from its own
 NEXT_ASSEMBLY_USAGE_OCCURRENCE, ITEM_DEFINED_TRANSFORMATION and CARTESIAN_TRANSFORMATION_OPERATOR_3D entities,
 composes to the placements and placed boxes the cases record. Registered cases are not run here."""
 import hashlib
-import importlib.util
 import json
 import math
 import re
@@ -15,20 +15,11 @@ from pathlib import Path
 import pytest
 
 HERE = Path(__file__).parent
-ROOT = HERE.parent.parent
 DATA = HERE / "data" / "cad_step" / "stage10"
 CORPUS = json.loads((HERE / "cad_stage10_assembly_cases.json").read_text(encoding="utf-8"))
 CASES = {c["id"]: c for c in CORPUS["cases"]}
 EXPECTED = json.loads((DATA / "cad_assembly_step_expected.json").read_text(encoding="utf-8"))
 STORED = sorted(p.name for p in DATA.glob("*.step"))
-
-
-def generator():
-    spec = importlib.util.spec_from_file_location("cad_assembly_step_fixtures",
-                                                  ROOT / "studies" / "cad_assembly_step_fixtures.py")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
 
 
 def test_ids_and_required_keys():
@@ -52,16 +43,6 @@ def test_stored_files_are_named_by_the_cases_with_their_sha256():
         data = (DATA / name).read_bytes()
         assert hashlib.sha256(data).hexdigest() == named[name] == EXPECTED[name]["sha256"], name
         assert len(data) == EXPECTED[name]["bytes"], name
-
-
-def test_files_are_the_generators_bytes():
-    g = generator()
-    for name, make in g.CASES.items():
-        text, listing = make()
-        assert (DATA / name).read_bytes() == g.encode(text), name
-        assert listing["products"] == EXPECTED[name]["products"], name
-    text, _ = g.ia1_replaced()
-    assert hashlib.sha256(g.encode(text)).hexdigest() == EXPECTED["ia1_replaced (generated, not stored)"]["sha256"]
 
 
 def test_public_fixtures_are_named_not_stored():
