@@ -109,6 +109,9 @@ cross-section makes no higher modes and may be as near as you like.
 | they change it by less than 0.01, with it | ≤ 5 % | 0 of 119 |
 | 58 warned guides solved again with the lengths to try | no warning, change ≤ 0.05 | **not met**: 1 still warns; the largest change is 0.042 |
 
+**Near the next cutoff the estimate is too small.** Above 0.97 of it a thin slab at 14.716 GHz (cutoff 14.99 GHz) had
+|S11| = 0.081 for 0.495 without the warning. Move the ports away and compare there, warned or not.
+
 The length assumes that the obstacle sends out the same modes when the port moves, which a strong one near a resonance need
 not do. Solve again with the lengths: a warning that stays names what is left. No run changes its scattering matrix for this.
 
