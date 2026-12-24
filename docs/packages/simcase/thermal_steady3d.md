@@ -220,6 +220,7 @@ array round trip, both bitwise, on all three routes, and the three refusals.
 | `physics.<name>.heat_source_density` | one value, or `{key: value}`. A key is a region string of the [selector rules](geometry_document.md#selector-rules-frozen): a named region selection (meshloom route), a region name, or a feature id (the regions it owns; a `layers` id: all its layers). Every key names whole regions. To heat one layer, give it a `region` (`{"name": "top", "material": "Si", "region": "Si_top"}`). Absent: no source |
 | `physics.<name>.enclosure_radiation` | `{boundary name: {"emissivity": <number in [0, 1]>, "ambient_temperature": "<K>"}}`, the names as for `radiation`: the listed faces exchange radiation with each other and the surroundings ([radiation exchange between surfaces](thermal_enclosure_radiation.md)); at most 3000 listed faces. Absent or `{}`: none |
 | `physics.<name>.accept` | `{code: reason}`: acknowledges the `W-SOURCE-RESOLUTION` and `W-CONDUCTIVITY-RESOLUTION` warnings of the run, so that `run --strict` passes them |
+| `physics.<name>.preconditioner` | `"diagonal"` (default) or `"amg"`: what preconditions the iteration of a large model. [Below](#large-models-and-the-amg-preconditioner) |
 | `materials.<m>.thermal_conductivity` | the conductivity of every region whose material is `m`: one value, or a [temperature table](thermal_conductivity_table.md) (k(T), solved by Newton) |
 | `mesh.element_size` | required; `mesh.element_count_limit` on every route (default 600,000 tetrahedra; on the extrude route checked against the exact count after the footprint mesh and before extruding); on the meshloom route also `mesh.controls`, as [build_mesh3d](geometry_engine3d.md#use) takes them. A component that holds only a `layers` feature (the extrude route) takes no `mesh.controls` entry: each is refused by name (`E-CONTRACT` at `mesh.controls[i]`: "a 3d component that holds only a layers feature takes no mesh.controls entry; set mesh.element_size or the layers feature's element_size, or add a feature"; a distance grading in its own words with the same remedy) by `estimate_mesh3d`, `build_thermal3d_mesh` and the run |
 
@@ -269,6 +270,28 @@ Refused by name:
 
 `"results": {"mesh_check": true}` solves the document again with every tetrahedron split in eight and says how much the temperature changed,
 and whether a finer mesh would settle the largest heat flux ([3D documents](mesh_check.md#3d-documents)).
+
+### Large models and the AMG preconditioner
+
+Above 10,000 free temperatures the heat system is solved by iteration. `"preconditioner": "amg"` preconditions it with galerkin's
+[algebraic multigrid](../galerkin/thermal3d.md#optional-amg-preconditioner). It needs the optional PyAMG (`galerkin[amg]`); without it
+the document is refused before meshing. What is accepted, and the factorization that follows an iteration that is not, stay as
+they are, and a document without the key gives the same bits.
+
+A 10 mm cube between two temperatures, the whole run with its files, one thread of a 4-core Linux x86-64 machine:
+
+| Nodes | Iterations, `"diagonal"` / `"amg"` | Time | Peak memory |
+|---|---|---|---|
+| 73,955 | 743 / 51 | 4.0 to 5.0 s / 3.8 to 5.7 s (nine runs each) | 0.27 / 0.32 GiB |
+| 1,297,998 | 1,985 / 79 | 178 and 180 s / 123 s twice | 2.7 / 3.3 GiB |
+
+So it makes no difference at 70,000 nodes. A chip stack of 565,794 nodes with thin layers was solved in 71 s instead of 110 (one run each).
+
+The summary of a document that gives the key says in `solver` what the solve did: `requested`, the `preconditioner` its iteration used
+(null when it was factorized without one), `iterations` and `factorized`. A line is printed too.
+
+A document with `radiation`, `natural_convection`, `enclosure_radiation` or a conductivity table is solved by Newton steps that are
+factorized, and does not take the key. Neither do `thermal.transient3d` and `joule.steady3d`.
 
 ## Results
 

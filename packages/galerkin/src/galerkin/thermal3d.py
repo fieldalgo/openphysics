@@ -11,7 +11,7 @@ The source load and the face-tag Dirichlet map live in the package-private
 ``galerkin._heat_kernels`` and are re-exported by ``galerkin.kernels``.
 """
 from collections.abc import Mapping
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from types import MappingProxyType
 
 import numpy as np
@@ -107,6 +107,7 @@ class SteadyHeat3DResult(ResultSurface):
     newton_residuals: tuple | None = None
     outward_natural_convective_heat_rate: np.ndarray | None = None
     outward_enclosure_radiative_heat_rate: np.ndarray | None = None
+    _solver_path: object | None = field(default=None, repr=False, kw_only=True)
 
     BASIS = "3d"
     UNITS = MappingProxyType({"temperature": "K", "heat_flux": "W/m^2", "generated_heat_rate": "W",
@@ -117,6 +118,13 @@ class SteadyHeat3DResult(ResultSurface):
                               "outward_radiative_heat_rate": "W",
                               "outward_natural_convective_heat_rate": "W",
                               "outward_enclosure_radiative_heat_rate": "W"})
+
+    @property
+    def solver_path(self):
+        """What the linear solve did, ``{preconditioner, iterations, factorized}`` (read-only): the iteration's
+        preconditioner ("diagonal" or "amg", None when nothing was iterated), its iterations, and whether a
+        factorization solved the system. None where the solve does not report it (a Newton solve, motion)."""
+        return self._solver_path
 
 
 def solve_steady_heat_3d(mesh: Mesh3D, *, thermal_conductivity, prescribed_temperature,
@@ -340,7 +348,8 @@ def _solve_quadratic(mesh, *, thermal_conductivity, prescribed_temperature, heat
         full_temperature=heat.full_temperature, full_generated_heat_rate=heat.full_generated_heat_rate,
         full_reaction_heat_rate=heat.full_reaction_heat_rate, full_residual_heat_rate=heat.full_residual_heat_rate,
         full_outward_prescribed_heat_rate=heat.full_outward_prescribed_heat_rate,
-        full_outward_convective_heat_rate=heat.full_outward_convective_heat_rate, prescribed_dof_ids=fixed)
+        full_outward_convective_heat_rate=heat.full_outward_convective_heat_rate, prescribed_dof_ids=fixed,
+        _solver_path=heat.solver_path)
 
 
 def _solve_steady_heat_3d(mesh, *, iterate, thermal_conductivity, prescribed_temperature, heat_source_density=None,
@@ -458,6 +467,7 @@ def _solve_steady_heat_3d(mesh, *, iterate, thermal_conductivity, prescribed_tem
     fixed_temperatures = [prescribed[node] for node in fixed]
     free = np.setdiff1d(np.arange(mesh.num_nodes), fixed)
     solved = {}
+    path = _spd_solve.SolverPath(preconditioner)
 
     def attempt(labels, offsets, regional, final=False):
         robin, outward, ambient = boundary_system(samples, labels, offsets)
@@ -526,7 +536,8 @@ def _solve_steady_heat_3d(mesh, *, iterate, thermal_conductivity, prescribed_tem
             local = bulk_increment[mesh.tets] + (node_offsets[mesh.tets] - node_offsets[mesh.tets[:, :1]])
             flux = conduction_flux(k, np.einsum("tnd,tn->td", gradients, local))
             result = SteadyHeat3DResult(temperature, flux, load, reaction, residual, k, source,
-                                        balance_error, fixed, outward, convective, contact_rate)
+                                        balance_error, fixed, outward, convective, contact_rate,
+                                        _solver_path=path.report())
             if decision == "floor" and not final:
                 raise FloorOnlyAcceptance(result)
             return result
@@ -538,7 +549,8 @@ def _solve_steady_heat_3d(mesh, *, iterate, thermal_conductivity, prescribed_tem
             # the default call is the one of earlier releases; "amg" adds only the keyword
             extra = {} if preconditioner == "diagonal" else {"preconditioner": preconditioner}
             accepted = _spd_solve.iterate_dirichlet(stiffness, rhs, fixed_values,
-                                                    correction_limit=_CORRECTION_LIMIT, **extra)
+                                                    correction_limit=_CORRECTION_LIMIT, counts=path.counts, **extra)
+            path.iterated()
             if accepted is not None:
                 try:
                     return finish(accepted, accepted, None, False)
@@ -548,6 +560,7 @@ def _solve_steady_heat_3d(mesh, *, iterate, thermal_conductivity, prescribed_tem
                 raise ValueError(f"the heat system of {mesh.num_nodes - len(fixed_values):,} unknowns was not solved: the "
                                  "iteration was not accepted, and direct_fallback is off, so nothing was factorised")
         solved.clear()
+        path.factorized = True
         contact_rate = None
         try:
             if contact is None:

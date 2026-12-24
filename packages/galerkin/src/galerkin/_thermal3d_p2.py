@@ -356,6 +356,7 @@ class Tet10Heat:
     relative_conservation_residual: float
     prescribed_dofs: np.ndarray
     unknowns: int
+    solver_path: object = None          # ``SteadyHeat3DResult.solver_path``
 
 
 def solve_steady_heat(mesh, *, thermal_conductivity, prescribed_temperature, heat_source_density=None,
@@ -443,6 +444,7 @@ def solve_steady_heat(mesh, *, thermal_conductivity, prescribed_temperature, hea
     centroid = (_curved_heat3d.centroid_gradients(space_) if curved                          # (T, 10, 3)
                 else basis_gradients(tet_gradients(linear)[0], np.full((1, 4), 0.25))[:, 0])
     solved = {}
+    path = _spd_solve.SolverPath(preconditioner)
 
     def attempt(offsets, final=False):
         robin, outward, ambient = boundary_system(space_, samples, dof_labels, offsets)
@@ -469,13 +471,16 @@ def solve_steady_heat(mesh, *, thermal_conductivity, prescribed_temperature, hea
             # balance that only the rounding floor accepts is not final (galerkin._heat_balance).
             accepted = _spd_solve.iterate_dirichlet(stiffness, rhs, dict(zip(fixed.tolist(),
                                                                              (values - dof_offsets[fixed]).tolist())),
-                                                    correction_limit=_CORRECTION_LIMIT, preconditioner=preconditioner)
+                                                    correction_limit=_CORRECTION_LIMIT, counts=path.counts,
+                                                    preconditioner=preconditioner)
+            path.iterated()
             if accepted is not None:
                 try:
                     return finish(accepted, False)
                 except ValueError:
                     pass
             solved.clear()
+        path.factorized = True
         try:
             # for the rise above each region's reference, with or without natural faces (the linear
             # solver's rule): K annihilates constants, so the shift is exact, and K T at T ~ 300 K, whose
@@ -520,7 +525,7 @@ def solve_steady_heat(mesh, *, thermal_conductivity, prescribed_temperature, hea
         result = Tet10Heat(space_, temperature, temperature[:vertices].copy(), flux, load, reaction, residual,
                            outward, convective, lump(space_, load), lump(space_, reaction), lump(space_, residual),
                            lump(space_, outward), lump(space_, convective), k, source, balance_error, fixed,
-                           len(free))
+                           len(free), path.report())
         if decision == "floor" and not final:
             raise FloorOnlyAcceptance(result)
         return result
