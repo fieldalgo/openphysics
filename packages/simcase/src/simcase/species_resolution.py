@@ -114,11 +114,13 @@ def _given(result, name):
 
 def range_notes(result, path):
     """``W-CONCENTRATION-RANGE`` of each species that leaves the range of its given concentrations on a side where nothing makes or
-    uses it. Below zero is left to W-NEGATIVE-CONCENTRATION."""
+    uses it. Where W-NEGATIVE-CONCENTRATION tells of the species, the low side is left to it."""
+    from galerkin.species_transport import NEGATIVE_CONCENTRATION_TOLERANCE
     from physmat.units import Diagnostic
     given, notes = result.solver_arguments, []
     states = result.solved.states if result.transient else (result.solved,)
     reactions = [*given["reactions"], *(r for rs in (given["surface_reactions"] or {}).values() for r in rs)]
+    rounding = 64 * np.finfo(float).eps * max(float(np.abs(c).max(initial=0.0)) for s in states for c in s.concentration.values())
     for species in given["species"]:
         name, limits = species.name, _given(result, species.name)
         if not limits:
@@ -131,7 +133,8 @@ def range_notes(result, path):
         sides = []
         if max(signs, default=0) <= 0:
             sides.append((float(c.max()) - highest, "above", "highest", highest, int(np.argmax(c.max(axis=1))), float(c.max()), "source"))
-        if min(signs, default=0) >= 0 and c.min() >= 0:
+        negative = c.min() < -max(NEGATIVE_CONCENTRATION_TOLERANCE * float(np.abs(c).max()), rounding)      # the engine's own rule
+        if min(signs, default=0) >= 0 and not negative:
             sides.append((lowest - float(c.min()), "below", "lowest", lowest, int(np.argmin(c.min(axis=1))), float(c.min()), "sink"))
         off, side, end, limit, state, reached, cause = max(sides, default=(0.0, *[None] * 6), key=lambda s: s[0])
         if not off > max(RANGE_LIMIT * span, ROUNDING * float(np.abs(c).max())):
