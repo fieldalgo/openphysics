@@ -1122,9 +1122,11 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # W-CRACK-FACES-OVERLAP of the same crack (loads that close it): 241 and 150 until then.
     # W-WAVEFORM-SAMPLING, W-POTENTIAL-JUMP, W-CHARGE-REVERSAL and W-QUASISTATIC of the electroquasistatics documents: 249
     # until then.
-    assert len(codes) == 274
-    assert sum(1 for c in codes.values() if c["severity"] == "error") == 58
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 179
+    # E-SOLVE and W-PHASE-INEXACT of thermal.phase_change3d (a step that did not converge; a step that took an inexact
+    # Newton direction): 274, 58 and 179 until then.
+    assert len(codes) == 276
+    assert sum(1 for c in codes.values() if c["severity"] == "error") == 59
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 180
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 37
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
@@ -1973,6 +1975,11 @@ PHASE_CHANGE_OUTPUT_ONLY = {"liquid_fraction": "1", "volumetric_enthalpy": "J/m^
 # and its length (results).
 PHASE_CHANGE_DOCUMENT_MENUS = {"latent_heat_per_depth": ("J/m",), "sensible_heat_per_depth": ("J/m",),
                                "melted_area": ("mm^2", "cm^2", "m^2"), "melted_length": ("um", "mm", "cm", "m")}
+# simcase's thermal.phase_change3d documents: per region the latent and sensible parts of the stored heat and the
+# melted volume, and per step the scale of the heat balance and the inexact Newton directions (results).
+PHASE_CHANGE3D_DOCUMENT_MENUS = {"latent_heat": ("J", "kJ"), "sensible_heat": ("J", "kJ"),
+                                 "melted_volume": ("mm^3", "cm^3", "m^3")}
+PHASE_CHANGE3D_DOCUMENT_OUTPUT_ONLY = {"heat_rate_magnitude": "W", "inexact_directions": "1"}
 
 # The registry addition of galerkin.random_vibration3d: the base-acceleration PSD (api and result), the modal
 # damping ratio (api and result) and the excitation direction (api).
@@ -2109,7 +2116,8 @@ def test_r11_every_menu_equals_the_design_table():
               EHL_MENUS, EHL_OUTPUT_ONLY, EXPLICIT_CONTACT_IMPULSE_OUTPUT_ONLY, ORTHOTROPIC_DOCUMENT_MENUS,
               ACTUATION_MENUS, ROTATING_MODES_MENUS, ROTATING_MODES_OUTPUT_ONLY, LOW_MACH_MENUS,
               SMALL_SIGNAL_MENUS, SMALL_SIGNAL_OUTPUT_ONLY, POROUS_MENUS, POROUS_OUTPUT_ONLY, PLATE_HOLE_MENUS,
-              PLATE_HOLE_OUTPUT_ONLY, MOVING_FRAME_OUTPUT_ONLY, MOVING_FRAME_MENUS, ACOUSTIC_BAND_MENUS)
+              PLATE_HOLE_OUTPUT_ONLY, MOVING_FRAME_OUTPUT_ONLY, MOVING_FRAME_MENUS, ACOUSTIC_BAND_MENUS,
+              PHASE_CHANGE3D_DOCUMENT_MENUS, PHASE_CHANGE3D_DOCUMENT_OUTPUT_ONLY)
     assert set().union(*tables) == set(BASES) and sum(len(t) for t in tables) == len(BASES)
     for base, menu in {**DESIGN_MENUS, **PHASE2_MENUS, **PHASE3_MENUS, **PHASE3_L3_MENUS,
                        **PHASE3_L3_RADIUS_MENUS, **GROUP_INDEX_MENUS, **PML_SEARCH_MENUS, **MAGNETOSTATICS_MENUS,
@@ -2155,7 +2163,7 @@ def test_r11_every_menu_equals_the_design_table():
                        **EXPLICIT_BULK_VISCOSITY_MENUS, **EXPLICIT_ENERGY_CHECK_MENUS, **EHL_MENUS,
                        **ORTHOTROPIC_DOCUMENT_MENUS, **ROTATING_MODES_MENUS, **LOW_MACH_MENUS,
                        **SMALL_SIGNAL_MENUS, **POROUS_MENUS, **PLATE_HOLE_MENUS, **MOVING_FRAME_MENUS,
-                       **ACOUSTIC_BAND_MENUS}.items():
+                       **ACOUSTIC_BAND_MENUS, **PHASE_CHANGE3D_DOCUMENT_MENUS}.items():
         want = menu + ((CANONICAL_ADDED[base],) if base in CANONICAL_ADDED else ())
         assert units.menu(base) == want, (base, units.menu(base), want)
     for base, menu in DESIGN_AMENDMENTS.items():            # an amendment only adds units to a design menu
@@ -2191,7 +2199,7 @@ def test_r11_every_menu_equals_the_design_table():
                        **FLOW3D_LINEAR_OUTPUT_ONLY,
                        **EXPLICIT_CONTACT_IMPULSE_OUTPUT_ONLY,
                        **ROTATING_MODES_OUTPUT_ONLY,
-                       **SMALL_SIGNAL_OUTPUT_ONLY}.items():
+                       **SMALL_SIGNAL_OUTPUT_ONLY, **PHASE_CHANGE3D_DOCUMENT_OUTPUT_ONLY}.items():
         assert units.menu(base) == (unit,), (base, units.menu(base), unit)
         assert units.quantity(base).places == ("result",) or base in OUTPUT_AND_API, base
 
@@ -3088,7 +3096,11 @@ def test_p2_names_are_legal_with_their_unit_and_places():
         assert units.quantity(name).places == ("result",) and units.quantity(name).unit == unit, name
     assert units.quantity("minimum_electric_potential").unit == units.quantity("maximum_electric_potential").unit == "V"
     assert units.quantity("admittance_per_depth").complex
-    assert len(units._ENTRIES) == 884 and len(names) == 1173
+    # simcase's thermal.phase_change3d documents save latent_heat, sensible_heat and melted_volume per region and
+    # heat_rate_magnitude and inexact_directions per step (results): 884 and 1173 until then.
+    for name in (*PHASE_CHANGE3D_DOCUMENT_MENUS, *PHASE_CHANGE3D_DOCUMENT_OUTPUT_ONLY):
+        assert units.quantity(name).places == ("result",), name
+    assert len(units._ENTRIES) == 889 and len(names) == 1178
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal
