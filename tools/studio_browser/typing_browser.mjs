@@ -111,6 +111,30 @@ for (const [title, name, select, second, b, read] of CASES.slice(0, 2).map(([tit
   record(`${title} · a run done meanwhile`, typed === b && document === value(b), {typed, document});
   await page.close();
 }
+// the pages that store a value as it is typed, or as its field is left: a run done or refused meanwhile
+for (const [title, card, run, field, text] of [['Optical modes', 'optical', '#run-optical', '#shape-w', '505.12'],
+  ['Heat transfer', 'heat', '#run-heat', '#inspector [data-heat="width"]', '30.425'], ['Joule heating', 'joule', '#run-joule', '#inspector input[type=number]', '2.145']]) {
+  for (const refused of [false, true]) {
+    const page = await browser.newPage({viewport: {width: 1440, height: 900}, acceptDownloads: true}), errors = [];
+    page.on('pageerror', e => errors.push(String(e)));
+    await page.goto(base + '/workspace'); await page.waitForSelector('[data-model3d-card]');
+    await page.locator(`[data-template="${card}"]`).first().click(); await page.waitForTimeout(800);
+    if (refused) await slow(page, true);
+    let answers = 0; page.on('response', r => { if (/\/api\//.test(r.url())) answers++; });
+    await page.locator(run).click(); await page.waitForTimeout(100);
+    await page.locator(field).first().click(); await page.keyboard.press('Control+a'); await page.keyboard.type(text.slice(0, -2));
+    if (refused) await page.waitForTimeout(1500);
+    else await page.waitForFunction(() => document.getElementById('breadcrumb').textContent.startsWith('Results'), null, {timeout: 120000});
+    await page.waitForTimeout(400); await page.keyboard.type(text.slice(-2), {delay: 60});
+    const typed = await page.evaluate(() => document.activeElement.value);
+    await page.keyboard.press('Tab'); await page.waitForTimeout(600);
+    const waiting = page.waitForEvent('download', {timeout: 8000});
+    await page.evaluate(() => document.getElementById('save-project').click());
+    const file = readFileSync(await (await waiting).path(), 'utf8'), numbers = (file.match(/-?\d+(\.\d+)?(e-?\d+)?/g) ?? []);
+    record(`${title} · a run ${refused ? 'refused' : 'done'} meanwhile`, typed === text && numbers.includes(text) && answers > 0 && !errors.length, {typed, answers, errors, numbers: numbers.slice(0, 40)});
+    await page.close();
+  }
+}
 // Tab alone, from one changed field to the next, where a field is applied as it is left
 for (const [title, name, select, first, a, second, b, , read] of CASES.slice(0, 2)) {
   const page = await open(browser, name);

@@ -324,7 +324,7 @@ before, and the server's answers had changed under both unseen. Since 2026-12-04
 `model3d_recovery_browser.mjs` (the 3D model in browser recovery: RC6, RC7, RC9, RC10; 22 to 23 s).
 Since 2026-12-23 it also runs `open_document_browser.mjs` (bare JSON documents opened with File › Open and run;
 every kind of file from every page; 15 checks, 52 s). Since 2026-12-24 it also runs `typing_browser.mjs` (a field typed in while the server answers at
-once, late or with an error, or when a run is done, and values typed but not applied; 31 checks) and `page_files_browser.mjs` (Save and Export on the pages of their own;
+once, late or with an error, or when a run is done, and values typed but not applied, on every page; 37 checks) and `page_files_browser.mjs` (Save and Export on the pages of their own;
 15 checks, 20 s).
 Each of the seven steps starts its own Studio server on its own port (8765 to 8771), fails if
 that port already answers before it starts the server or if the server exits while it waits, and stops
