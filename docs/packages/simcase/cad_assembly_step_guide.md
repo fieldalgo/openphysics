@@ -6,9 +6,8 @@
 
 A STEP file written from a CAD assembly places parts: one bolt used six times, a bracket used twice. Studio can open
 such a file as an **assembly**: each part once, placed as many times as the file places it. This guide says what you
-see and what to check. It describes CAD document version 16 section 4.2, which is a draft: until its acceptance
-cases pass, Studio's import dialog keeps **Chosen solids into a part** as the default, and the assembly is the choice
-beside it.
+see and what to check. It describes CAD document version 16 section 4.2. Studio's import dialog has
+**Chosen solids into a part** as the default, and the assembly is the choice beside it.
 
 ## 1. Choose how to open it
 
