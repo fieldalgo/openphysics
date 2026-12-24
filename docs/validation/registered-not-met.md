@@ -3836,6 +3836,10 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "P5's seed 16 has an off-diagonal B term that no axis step and not the output's direction see"
   - **Next action:** not documented
   - **Impact:** Uncertainty and sensitivity analysis: not established: "delta against samples where not flagged"
+- **Item** ([The surrogate and the ranking](../packages/simcase/uncertainty.md#the-surrogate-and-the-ranking)): Gate: H1, H2, H3; Check: 300 held-out functions per group: A (random centres) and B (centres 0); Threshold: flagged gentle ≤ 0.10 N + 3 √(0.09 N); unflagged severe ≤ 0.05 N + 3 √(0.0475 N); middle reported; Measured (both kernels): A: gentle 4 of 85 flagged, severe 0 of 68 missed, middle 114 of 147 flagged: met. B: gentle 5 of 88 flagged, met; **H2: 11 of 69 severe missed against 8.88 (the 11 withheld count as missed), registered, not met**; middle 119 of 143
+  - **Cause:** "all 11 withheld functions are in group B, with every term 1/(1 + x²). At centre 0 that term's slope is 0, so the linear SD is 0 and the surrogate is withheld, with no flag warning"
+  - **Next action:** not documented
+  - **Impact:** Uncertainty and sensitivity analysis: not established: "unflagged severe ≤ 0.05 N + 3 √(0.0475 N)"
 
 ### [workspace.md](../packages/simcase/workspace.md)
 
