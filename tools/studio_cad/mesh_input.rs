@@ -101,21 +101,22 @@ pub fn keys(doc: &Value) -> Option<Keys> {
 }
 
 /// The name of an entry of `kind` for the geometry `key` and a request (`asked`, as Rust prints it: every field, each
-/// number to the bit): with `--face-geometry`, the kernel, the reply protocol, this worker's own sources (build.py) and
+/// number to the bit; `faces`, `--face-geometry`): with the kernel, the reply protocol, this worker's own sources (build.py) and
 /// the kind of machine it was built for. `None` for a worker built without the hash of its sources.
-fn entry_name(key: &str, asked: String, kind: &str) -> Option<String> {
+fn entry_name(key: &str, asked: String, faces: bool, kind: &str) -> Option<String> {
     let sources = option_env!("OPENPHYSICS_CAD_WORKER_SOURCES")?;
-    let faces = super::placement::FACE_GEOMETRY.load(std::sync::atomic::Ordering::Relaxed);
     let machine = [std::env::consts::ARCH, std::env::consts::OS];
     let all = json!([sources, env!("SOLIDCRAFT_REVISION"), machine, PROTOCOL, asked, faces, key]);
     Some(format!("{}.{kind}.json", step::sha256_hex(all.to_string().as_bytes())))
 }
 
-/// Where the model of this request's geometry is kept (model.rs): under everything a reply is but the sizes.
-pub fn model_entry(keys: Option<&Keys>, requests: Option<&Vec<plc::Request>>) -> Option<(std::path::PathBuf, String)> {
-    let (keys, request) = (keys?, requests?.first()?);
-    let asked = plc::Request { h_mm: 0., curve_tolerance_mm: None, ..*request };
-    let name = entry_name(&keys.shape, format!("{asked:?}"), "model")?;
+fn faces_asked() -> bool {
+    super::placement::FACE_GEOMETRY.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// Where the model of this geometry is kept ([`super::model::Place::of`]).
+pub fn model_entry(keys: Option<&Keys>, assembly: bool) -> Option<(std::path::PathBuf, String)> {
+    let name = entry_name(&keys?.shape, "model".into(), assembly && faces_asked(), "model")?;
     Some((step::cache()?, name))
 }
 
@@ -130,7 +131,7 @@ impl MeshInput {
     /// without a cache, or for a worker built without the hash of its sources.
     pub fn of(keys: Option<&Keys>, request: Option<&plc::Request>) -> Option<MeshInput> {
         let (keys, request) = (keys?, request?);
-        let name = entry_name(&keys.geometry, format!("{request:?}"), "plc")?;
+        let name = entry_name(&keys.geometry, format!("{request:?}"), faces_asked(), "plc")?;
         Some(MeshInput { dir: step::cache()?, name })
     }
 
