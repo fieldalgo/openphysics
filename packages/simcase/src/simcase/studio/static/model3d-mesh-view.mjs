@@ -6,7 +6,7 @@
 // camera, controls, sections and hidden regions, and picking on the same face ids, so a pick
 // gives the same face names.
 import * as THREE from '/vendor/three-0.186.1/three.module.js';
-import {View3D} from '/model3d-assets/model3d-view.mjs';
+import {View3D,DIM_TOWARD,DIM_SHARE} from '/model3d-assets/model3d-view.mjs';
 import {SHADE,decode,faceRegion,regionColor,viewCamera} from '/model3d-assets/model3d-model.mjs';
 import {triangleColors} from '/model3d-assets/model3d-mesh-model.mjs';
 
@@ -43,7 +43,7 @@ export class MeshView3D extends View3D{
   const v=this.view,shown=this.shownFaces(),names=v.region_names;
   const rgb={};const c=new THREE.Color();
   const colorOf=name=>{if(name===SELECTED)return [SELECTED.r,SELECTED.g,SELECTED.b];
-   if(!(name in rgb)){c.set(regionColor(v,name));rgb[name]=[c.r,c.g,c.b];}return rgb[name];};
+   if(!(name in rgb)){c.set(regionColor(v,name));if(this.dimmed.has(name))c.lerp(DIM_TOWARD,DIM_SHARE);rgb[name]=[c.r,c.g,c.b];}return rgb[name];};
   const regionOf=t=>{
    const f=v.faces[this.owner[t]];
    if(this.isLit(f.id))return SELECTED;
