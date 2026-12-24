@@ -72,6 +72,8 @@ a − 1 + 3 C3 a² + 2 K4 a³ = 0
 | 쉘로 만든 얕은 아치, 누름 / 위로 당김 | 1.31 / 0.64 | 1.41 / 0.61 |
 | Scordelis–Lo 지붕, 선형 1.2 t(10절점 사면체 2,400개) | 0.84 | 0.86 |
 
+어림하는 대신 쉘을 큰 처짐까지 따라가려면 [`galerkin.shell_path`](shell_path.md)를 쓰십시오.
+
 가장자리가 안으로 움직일 수 없는 단순지지 정사각 판은 처짐이 두께의 절반일 때 이미 19 % 틀립니다(추정).
 
 시험: `tests/galerkin/test_large_deflection.py`, `tests/simcase/test_small_strain_diagnostic.py`.
