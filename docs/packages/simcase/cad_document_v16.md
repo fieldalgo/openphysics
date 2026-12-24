@@ -2386,3 +2386,18 @@ fillets get fewer pieces, so a peak stress in them reads lower. Where the target
 use a larger size. It gives no number for either setting. The reply carries no advised value: on three parts a
 setting advised by the estimate failed to mesh, as the mesh had 1.25 to 1.39 times the estimate's tetrahedra
 ([workspace guide](workspace.md)).
+
+### 21.1 The surface-triangle limit of the sampling
+
+**Status: built in the worker.** The worker samples at most 300,000 surface triangles, all faces of all bodies
+together; a closed boundary of that many already bounds about as many tetrahedra as Studio's element limit allows.
+A model that needed more was refused with `CAD_MESH_UNSUPPORTED` `reason` `surface` and the last face sampled, which
+samples well: six plates of 250 × 250 × 0.8 mm, 1.6 mm apart, at h 2.4 mm were refused at the last plate's start face.
+It is now refused with `CAD_MESH_UNSUPPORTED` `reason` `triangles`, and no face is named. The limit is unchanged.
+
+| Key | Meaning |
+|---|---|
+| `triangles` | the number of surface triangles when the sampling stopped, more than `limit`: a lower bound of what the model needs, since the sampling stops once the count has passed the limit |
+| `limit` | the worker's limit, 300,000 |
+
+A larger mesh size or curve tolerance lowers the count, as for the element limit above.

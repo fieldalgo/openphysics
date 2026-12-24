@@ -18,7 +18,7 @@ use solidcraft_kernel as kernel;
 
 #[path = "sample.rs"]
 mod sample;
-pub use sample::{APART, OffSurface, RIM, Sizing, UNSHARED, Unsampled, set_time_limit};
+pub use sample::{APART, OffSurface, RIM, Sizing, TRIANGLES, UNSHARED, Unsampled, set_time_limit, too_many_triangles};
 
 /// Per body, the faces sampled on their splines although the kernel reads them as tori (version 16 section 11,
 /// [`sample::loose_tori`]), each with how far its torus lies off it, for the bodies in a contact of `meeting`: with the request's curve tolerance and the first

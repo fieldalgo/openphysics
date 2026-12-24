@@ -1,0 +1,12 @@
+{
+ "cad_worker_files": {
+  "files": [
+   "tests/simcase/test_studio_cad_triangle_limit.py"
+  ]
+ },
+ "durations": {
+  "seconds": {
+   "tests/simcase/test_studio_cad_triangle_limit.py": 6.4
+  }
+ }
+}
