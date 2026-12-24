@@ -15,7 +15,7 @@ import plastic_models_cases as cases
 import plastic_models_reference as reference
 import test_plasticity3d as sphere
 from galerkin._plasticity_models3d import von_mises
-from galerkin.chaboche_plasticity3d import _ChabocheBody, solve_chaboche_plasticity_3d
+from galerkin.chaboche_plasticity3d import ChabocheBody, solve_chaboche_plasticity_3d
 from galerkin.plasticity3d import solve_j2_plasticity_3d
 from galerkin.quadratic_mesh3d import QuadraticMesh3D
 
@@ -26,7 +26,7 @@ SPHERE_PATH = np.concatenate([np.linspace(0, 1, 9)[1:], np.linspace(1, -1, 17)[1
 
 
 def body_of(mesh, model=MODEL):
-    return _ChabocheBody(mesh, *model.inputs.values(), None, None, None)
+    return ChabocheBody(mesh, *model.inputs.values(), None, None, None)
 
 
 def check_bounds(model, stress, state):
@@ -183,7 +183,7 @@ def sphere_run(n, factors, **options):
 
 def test_t2_assembled_tangent_is_consistent_and_not_symmetric():
     mesh = QuadraticMesh3D(sphere.sphere_octant(4))
-    body = _ChabocheBody(mesh, *MODEL.inputs.values(), None, None, cases.CURVED)
+    body = ChabocheBody(mesh, *MODEL.inputs.values(), None, None, cases.CURVED)
     _, up = sphere_run(4, [.5, 1.])
     state = body.internal(up.displacement_history[0].ravel(), body.initial_state())[1]
     # A reversal after plastic flow: the recovered back stress is no longer along the flow.

@@ -238,6 +238,7 @@
   "W-FATIGUE-UNBOUNDED": {"severity": "warning", "en": "The fatigue damage is infinite somewhere: the mean stress of a counted cycle reaches the ultimate tensile strength, or the sum exceeds the largest number.", "ko": "피로 손상이 무한대인 곳이 있음. 센 사이클의 평균 응력이 인장 강도에 이르거나 합이 표현할 수 있는 가장 큰 수를 넘음."},
   "W-P1-LOCKING": {"severity": "warning", "en": "Linear triangles or tetrahedra lock, in large isochoric plastic flow, in bending or in a nearly incompressible material; the result can be far too stiff.", "ko": "큰 등적 소성 흐름, 굽힘, 거의 비압축성인 재료에서 선형 삼각형이나 사면체가 잠김. 결과가 크게 지나치게 뻣뻣할 수 있음."},
   "W-MEAN-DILATATION-SOFT": {"severity": "warning", "en": "Ten-node tetrahedra with the mean dilatation are too coarse for the bending they carry; the result can be far too soft.", "ko": "평균 팽창을 쓴 10절점 사면체가 굽힘에 비해 너무 거침. 결과가 크게 지나치게 무를 수 있음."},
+  "W-LOAD-STEPS": {"severity": "warning", "en": "A plastic path has too few load factors: its displacements or reactions are off by more than 5 %.", "ko": "소성 하중 경로의 하중 계수가 너무 적음. 변위나 반력이 5 % 넘게 틀림."},
   "W-FREQUENCY-ROUNDING": {"severity": "warning", "en": "Rounding may move a natural frequency of a slender body by more than 1 %.", "ko": "가늘고 긴 물체의 고유 진동수가 반올림으로 1 % 넘게 달라질 수 있음.", "raised_by": ["simcase.mechanics_state_space3d"]},
   "W-MODEL-ERROR": {"severity": "warning", "en": "The estimated error of a reduced model is above 1 % for a pair of input and output.", "ko": "축소 모델의 오차 추정이 어떤 입력과 출력의 쌍에서 1 %를 넘음.", "raised_by": ["simcase.mechanics_state_space3d"]},
   "W-NO-EFFECT": {"severity": "warning", "en": "An input of a reduced model changes nothing, or an output cannot change, because supports or prescribed temperatures hold every node that it acts on.", "ko": "지지나 지정 온도가 닿는 절점을 모두 잡고 있어, 축소 모델의 어떤 입력이 아무것도 바꾸지 못하거나 어떤 출력이 변할 수 없음.", "raised_by": ["simcase.mechanics_state_space3d", "simcase.thermal_state_space3d"]},
@@ -3649,7 +3650,7 @@
    "rank": ["scalar"],
    "domain": {"min": "0"},
    "band": null,
-   "places": ["api"],
+   "places": ["material", "api", "result"],
    "hint": false,
    "description": {"en": "Modulus C_k of one Armstrong-Frederick back stress: it grows by 2/3 of it times the plastic strain increment, less the recovery.", "ko": "Armstrong-Frederick 배응력 하나의 계수 C_k: 배응력은 소성 변형률 증분에 이 값의 2/3를 곱한 만큼 커지고 회복만큼 줄어든다."}
   },
@@ -3661,7 +3662,7 @@
    "rank": ["scalar"],
    "domain": {"min": "0"},
    "band": null,
-   "places": ["api"],
+   "places": ["material", "api", "result"],
    "hint": false,
    "description": {"en": "Dynamic recovery coefficient gamma_k of one Armstrong-Frederick back stress, per unit of accumulated plastic strain; the back stress saturates at C_k/gamma_k.", "ko": "Armstrong-Frederick 배응력 하나의 동적 회복 계수 gamma_k(누적 소성 변형률 1당). 배응력은 C_k/gamma_k에서 포화한다."}
   },
@@ -3673,7 +3674,7 @@
    "rank": ["scalar"],
    "domain": null,
    "band": null,
-   "places": ["api"],
+   "places": ["material", "api", "result"],
    "hint": false,
    "description": {"en": "Change Q of the yield stress at saturation of isotropic hardening, sigma_y + Q (1 - exp(-b p)); negative for cyclic softening.", "ko": "등방 경화가 포화할 때의 항복 응력 변화 Q, sigma_y + Q (1 - exp(-b p)). 반복 연화면 음수."}
   },
@@ -3685,7 +3686,7 @@
    "rank": ["scalar"],
    "domain": {"min": "0"},
    "band": null,
-   "places": ["api"],
+   "places": ["material", "api", "result"],
    "hint": false,
    "description": {"en": "Rate b of saturating isotropic hardening, sigma_y + Q (1 - exp(-b p)), per unit of accumulated plastic strain.", "ko": "포화하는 등방 경화 sigma_y + Q (1 - exp(-b p))의 속도 b(누적 소성 변형률 1당)."}
   },
@@ -3697,7 +3698,7 @@
    "rank": ["scalar"],
    "domain": {"min_exclusive": "0"},
    "band": null,
-   "places": ["api"],
+   "places": ["material", "api", "result"],
    "hint": false,
    "description": {"en": "Mohr-Coulomb internal friction angle phi of soil, rock or concrete.", "ko": "흙·암석·콘크리트의 Mohr-Coulomb 내부 마찰각 phi."}
   },
@@ -3709,7 +3710,7 @@
    "rank": ["scalar"],
    "domain": {"min": "0"},
    "band": null,
-   "places": ["api"],
+   "places": ["material", "api", "result"],
    "hint": false,
    "description": {"en": "Dilation angle psi of the plastic flow of soil, rock or concrete; equal to the friction angle in associative flow.", "ko": "흙·암석·콘크리트 소성 흐름의 팽창각 psi. 연관 흐름이면 마찰각과 같다."}
   },
@@ -3721,7 +3722,7 @@
    "rank": ["scalar"],
    "domain": {"min_exclusive": "0"},
    "band": null,
-   "places": ["api", "result"],
+   "places": ["material", "api", "result"],
    "hint": false,
    "description": {"en": "Mohr-Coulomb cohesion c: the shear strength at zero normal stress.", "ko": "Mohr-Coulomb 점착력 c: 수직 응력이 0일 때의 전단 강도."}
   },
@@ -3733,7 +3734,7 @@
    "rank": ["scalar"],
    "domain": {"min": "0"},
    "band": null,
-   "places": ["api"],
+   "places": ["material", "api", "result"],
    "hint": false,
    "description": {"en": "Slope of the cohesion against the hardening variable of Drucker-Prager plasticity.", "ko": "Drucker-Prager 소성의 경화 변수에 대한 점착력의 기울기."}
   },

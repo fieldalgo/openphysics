@@ -150,6 +150,7 @@
       "galerkin.phase_field_fracture2d",
       "galerkin.stress_recovery",
       "galerkin.plastic_locking",
+      "galerkin.plastic_steps",
       "galerkin.large_deflection"
     ],
     "refsol": [

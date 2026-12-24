@@ -1,0 +1,90 @@
+# Too few load factors on a plastic path
+
+**English** | [한국어](../../locales/ko/pages/packages/galerkin/plastic_steps.md)
+
+The backward Euler update of plastic flow is exact when the flow keeps one direction and hardens linearly. Otherwise it has a
+first-order error in the step: a bar with [Chaboche hardening](chaboche_plasticity3d.md) loaded in one go, or any plastic body whose
+load turns, comes out wrong with few load factors, and nothing in the result says so. `galerkin.plastic_steps` estimates the error at
+the last load factor by solving the path again with other steps, for [`solve_j2_plasticity_3d`](plasticity3d.md),
+[`solve_chaboche_plasticity_3d`](chaboche_plasticity3d.md) and [`solve_drucker_prager_3d`](drucker_prager3d.md), on linear and
+ten-node tetrahedra. It changes no result, and the solvers do not call it.
+
+```python
+import numpy as np
+from galerkin.chaboche_plasticity3d import solve_chaboche_plasticity_3d
+from galerkin.mesh3d import box_mesh
+from galerkin.plastic_steps import estimate_load_step_error
+
+mesh = box_mesh(0.04, 0.01, 0.01, 4, 1, 1)                   # a bar on rollers, pulled to 380 MPa in 5 steps
+held = {(int(n), c): 0.0 for c, tag in enumerate(("x0", "y0", "z0")) for n in np.unique(mesh.tagged_faces[tag])}
+steel = {"youngs_modulus": 200e9, "poisson_ratio": 0.3, "yield_stress": 250e6,
+         "back_stress_modulus": [60e9, 5e9], "back_stress_recovery": [400.0, 50.0]}
+result = solve_chaboche_plasticity_3d(mesh, prescribed_displacement=held, load_factors=[0.2, 0.4, 0.6, 0.8, 1.0],
+                                      traction={"x1": np.array([380e6, 0.0, 0.0])}, **steel)
+found = estimate_load_step_error(mesh, displacement=result.displacement_history, load_factors=result.load_factor,
+                                 applied_force=result.applied_force, prescribed_displacement=held, **steel)
+found.displacement                                           # about 0.21; 16 times as many steps change it by 0.19
+```
+
+`displacement` is the largest change of the displacements over the largest displacement of the path, `reaction` the norm of the
+change of the reactions over their largest norm. Give the materials, `prescribed_displacement`, `load_cases` and `curved_faces` given
+to the solver.
+
+## Method
+
+The path is solved once more with other steps, and the difference at the end, scaled for a first-order error, is the estimate. Where
+every straight part of the load path has at least four plastic steps, they are joined in pairs. Otherwise every plastic step is
+halved, or its plastic part when it starts elastic. The second solve starts every step from the given solution and uses its factors
+again, so it takes about one factorization per step.
+
+## Validation
+
+The first estimate followed the strains of the solution without solving again. A review found it silent in 32 of 126 cases that were
+10 % or more off, where the load turns or comes back: yielding spreads within a step, which the strains at its ends do not show. The
+present one was judged against criteria registered on 2026-12-24, on new random cases. The true value comes from the same solve with
+every step in 16. Beams, pads, bars and blocks of up to 130 nodes, the three models in equal parts:
+
+| Criterion | 60 cases, 1 to 8 factors | 600 cases that turn or come back, 1 to 4 factors for each part |
+|---|---|---|
+| True error 10 % or more: a warning in ≥ 95 % | none that large | 25 of 26 (96 %) |
+| True error 2.5 % or less: a warning in ≤ 5 % | 1 of 49 | 0 of 434 |
+| Median time ≤ 40 % of the solve | **registered, not met**: 48 % | **registered, not met**: 56 % |
+
+Of the 84 among the 600 with a true error above 5 %, 75 got a warning; there the estimate was 0.98 of the true error in the median, 0.79
+to 1.31 in the middle 80 %. The case missed was a perfectly plastic Drucker–Prager pad beside its limit load, 14 % off with an estimate of
+5 %. On cubes of 1,331 and 4,913 nodes the second solve took 7 to 52 % of the first.
+
+| Case | Load factors | True | Estimate |
+|---|---|---|---|
+| Bar above | 1 / 5 / 10 / 20 | 0.27 / 0.19 / 0.11 / 0.06 | 0.33 / 0.21 / 0.13 / 0.07 |
+| Cube pulled, then sheared, J2 | 2 / 4 / 10 | 0.16 / 0.09 / 0.04 | 0.14 / 0.09 / 0.04 |
+| The same, Chaboche | 2 / 4 / 10 | 0.10 / 0.06 / 0.03 | 0.09 / 0.05 / 0.02 |
+| The same, Drucker–Prager | 2 / 4 / 10 | 0.15 / 0.08 / 0.04 | 0.14 / 0.08 / 0.03 |
+
+The [plasticity page](../simcase/mechanics_plasticity3d.md#limitations) gives the materials and supports of the cube. Tests:
+`tests/galerkin/test_plastic_steps.py`.
+
+## In documents
+
+`mechanics.plasticity3d` reports `W-LOAD-STEPS` at `physics.<name>.load_factors`, or `load_cases`, when either value is above 0.05, and says
+how many times as many load factors to give at least. That many were enough in 71 of 84 random cases; in the others the error was still
+5 to 17 %, so run again until the warning is gone. `accept` acknowledges it. The summary's `load_step_error` holds the figures.
+
+The second solve is left out for J2 plasticity whose loads only grow, all in one proportion, and `load_step_error` then says so
+(`checked: false`, `skipped`). This was decided on 150 new random paths of that kind for each model, with 1 to 8 factors, by a rule
+registered before: only a model with at most 1 % of them more than 5 % off goes without it.
+
+| Loads that only grow | More than 5 % off | Largest error | Checked |
+|---|---|---|---|
+| J2 | 1 of 150 | 6 % | no |
+| Drucker–Prager | 6 of 150 | 11 % | yes |
+| Chaboche | 24 of 150 | 46 % | yes |
+
+`mechanics.finite_strain_plasticity3d` is not checked.
+
+## Limits
+
+- It judges the last load factor, not the steps on the way, and not local fields such as the largest plastic strain.
+- It is a first-order estimate: where the error is large it can be too small or too large by a half.
+- Beside the limit load of a perfectly plastic body it can miss an error, or the path cannot be solved again: both values are then `None`,
+  and documents say so.

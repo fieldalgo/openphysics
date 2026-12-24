@@ -99,7 +99,8 @@ G1의 문턱은 이 모형을 재기 전에 J2 풀이의 결과에서 정했습�
   맞춥니다.
 - 라체팅 결과는 하중 걸음에 민감합니다(위 표).
 - 소성 흐름이 지배적이면 선형 사면체는 잠깁니다. 10절점 사면체를 씁니다.
-- 시험 곡선에서 상수를 구하는 기능, simcase 문서, Studio 화면은 없습니다. JAX와 PyTorch 값은 거부합니다.
+- [`mechanics.plasticity3d`](../simcase/mechanics_plasticity3d.md#다른-재료-모형-model) 문서가 이 모형을 받습니다. Studio 화면과 시험 곡선에서
+  상수를 구하는 기능은 없습니다. JAX와 PyTorch 값은 거부합니다.
 - Linux에서 확인했습니다.
 
 [라체팅 실행 예제](../../../../../../examples/galerkin/ratcheting_bar_3d.py)

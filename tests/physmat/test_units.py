@@ -1123,9 +1123,10 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # concentration outside the given ones): 226 and 136 until then.
     # W-MEAN-DILATATION-SOFT of mechanics.finite_strain_plasticity3d (too few ten-node elements through a bending
     # thickness): 249 and 155 until then.
-    assert len(codes) == 271
+    # W-LOAD-STEPS of mechanics.plasticity3d (too few load factors on a plastic path): 271 and 176 until then.
+    assert len(codes) == 272
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 58
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 176
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 177
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 37
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
@@ -1682,7 +1683,8 @@ THIN_FILM_DOCUMENT_MENUS = {"radial_clearance": L_MENU, "eccentricity_ratio": ("
 EHL_MENUS = {"reduced_radius": L_MENU, "inlet_length": L_MENU, "pressure_viscosity_coefficient": ("1/Pa",)}
 EHL_OUTPUT_ONLY = {"hertz_pressure": "Pa", "film_friction_force_per_depth": "N/m"}
 # The registry additions of galerkin's Chaboche and Drucker-Prager solvers: the hardening constants of the first, the
-# angles and cohesion of the second (all api; the cohesion is a result as well).
+# angles and cohesion of the second (all api, material properties of
+# simcase's mechanics.plasticity3d, and echoed in its results).
 # The registry addition of galerkin.participating_radiation.
 PARTICIPATING_RADIATION_MENUS = {"absorption_coefficient": ("1/m", "1/cm"), "scattering_coefficient": ("1/m", "1/cm"),
                                  "radiative_heat_source_density": ("W/m^3", "W/cm^3", "W/mm^3"),
@@ -2762,7 +2764,7 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     assert units.quantity("reference_magnetic_flux_density").unit == "T"
     # galerkin's Chaboche and Drucker-Prager solvers take eight new quantities: 597 and 783 until then.
     for name in PLASTIC_MODELS_MENUS:
-        assert units.quantity(name).places == (("api", "result") if name == "cohesion" else ("api",)), name
+        assert units.quantity(name).places == ("material", "api", "result"), name
     # galerkin.circuit_eddy_current's diodes and switches add blocking_resistance (api): 605 and 791 until then.
     assert units.quantity("blocking_resistance").places == ("api",)
     # galerkin.thermoelectric3d takes the Seebeck coefficient and the electrical contact conductance: 606 and
