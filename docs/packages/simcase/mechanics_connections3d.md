@@ -100,12 +100,21 @@ their own weight; the message then says that the bolt is not tightened.
 
 A bonded joint also carries any force along its face; a real one carries it by friction, and beyond that by the shank of the
 bolt. The summary gives that force as `shear_force` and its ratio to the force that presses the parts as
-`shear_to_normal_ratio`. In a document with bolts the run warns with `W-JOINT-SLIPS` when the ratio is above the joint's
+`shear_to_normal_ratio`. Loads can also twist the parts against each other: such forces cancel in `shear_force`, and
+`twisting_moment` gives their moment about the normal. `required_friction_coefficient` counts both. It is the smallest coefficient
+with which friction, at most that times the pressure at each place, can hold the force and the moment together. Without a moment
+it is the ratio.
+
+In a document with bolts the run warns with `W-JOINT-SLIPS` when the required coefficient is above the joint's
 `friction_coefficient`, or when nothing presses the joint. Without a `friction_coefficient` the limit is 0.2, a usual value of dry
 steel that was chosen, not measured; oil or paint can halve it.
 
-The key changes nothing in the solution: friction is not solved. The ratio is of the whole face. Part of a face can slip earlier,
-where it is pressed less.
+The key changes nothing in the solution: friction is not solved. The warning is of the whole face sliding or turning. Part of a face can slip earlier,
+where it is pressed less. The pressure is that of the bonded solution; where that pulls, the pressure elsewhere is reduced to the
+same total. For two bolts of 10 kN, 60 mm apart, and 100 N m the run gives 0.159; two points give 0.167.
+
+When a link, a support or a third region at the edge of the face leaves the force along the joint unknown, the note
+`I-JOINT-UNCHECKED` at that joint says that the slip is not judged, and why.
 
 All three warnings can be acknowledged with `accept`, for example `{"W-JOINT-OPENS": "wide plates, tightening only"}`. That covers
 every joint of the document, so read `opened_area_fraction` in the summary afterwards.
@@ -142,7 +151,7 @@ The problem is linear, so the order in which bolts are tightened changes nothing
 `joints.<j>.between` names two regions that share a plane face, and `joints.<j>.friction_coefficient` (optional, positive) the friction
 that the [warning of a slip](#will-the-joint-slip) is held to. A joint changes no bit of the solution. It works with or
 without bolts, and with orthotropic materials when the document has neither bolts nor connections. A document with bolts and
-no joints gets the note `I-JOINT-UNCHECKED`.
+no joints gets the note `I-JOINT-UNCHECKED`, and so does a joint whose [slip cannot be judged](#will-the-joint-slip).
 
 **Faces you did not name.** The run also watches the faces that a bolt clamps and no joint names: those across the bolt's axis
 on the way from the parts bonded to one end of its shank to those bonded to the other, such as under the head and the nut.
@@ -203,6 +212,8 @@ section are stored twice, once per side, and `result.bonded_mesh` is the mesh wi
 | `bolts.<b>.axial_force`, `.axial_force_change` | the bolt force under the loads, positive in tension, and its change |
 | `joints.<j>.normal_force` | the force between the two regions along the normal, negative when they press on each other |
 | `joints.<j>.shear_force`, `.shear_to_normal_ratio` | the size of the force along the face, and its ratio to the pressing force; the ratio is null when nothing presses |
+| `joints.<j>.twisting_moment` | the size of the moment of those forces about the normal, through the centre of pressure |
+| `joints.<j>.required_friction_coefficient` | the friction coefficient that holds the force and the moment together; null when nothing presses |
 | `joints.<j>.maximum_normal_stress` | the largest normal stress of the tetrahedra on either side |
 | `joints.<j>.tensile_area_fraction`, `.opens` | the part of the area in tension on either side; `opens` is true when there is any |
 | `joints.<j>.tightened_tensile_area_fraction` | the same with the bolts tightened and no load; null without a bolt that gives its `axial_force` |
@@ -210,9 +221,10 @@ section are stored twice, once per side, and `result.bonded_mesh` is the mesh wi
 | `connections.links.<l>` | `displacement`, `rotation`, the `force` and `moment` the link passes to its faces, and `reaction_force` and `reaction_moment` of the held components; moments are about the point |
 | `connections.springs.<s>` | `force` and `moment` on the first of `between`, the moment about the spring's position |
 
-`joints.<j>.normal_force` and `shear_force` are null when a link or a third region acts on a node of the joint's edge, or when supports along the
-normal reach that edge from both regions: the two sides then share a force that nothing divides between them. A support
-that reaches it from one region only leaves both defined, from the other region. The stress and the warning are still given.
+`joints.<j>.normal_force` and `shear_force` are null when a link or a third region acts on a node of the joint's edge, or when supports
+reach that edge from both regions (for `normal_force`, supports along the normal): the two sides then share a force that nothing
+divides between them. A support that reaches it from one region only leaves both defined, from the other region. The moment and the
+required coefficient are null with `shear_force`. The stress and `W-JOINT-OPENS` are still given.
 `force_imbalance` counts the forces of links and springs to ground too.
 
 For `mechanics.modes3d` the summary lists the links, springs and masses. `mass_total` is that of the mesh alone.
