@@ -162,7 +162,7 @@ def test_d2_the_published_cavity_at_ra_1e6_and_epsilon_0_6():
 
 # --------------------------------------------------------------------------------------- D3 small temperature differences
 
-def pair(epsilon, ra=1e4, size=20):
+def pair(epsilon, ra=1e4, size=14):
     """The same square cavity as a document of this kind and of thermal.buoyant2d, constant mu and k."""
     t0, p0, mu = 300.0, 101325.0, 1.85e-5
     rho0, hot, cold = p0 / (R * t0), t0 * (1 + epsilon), t0 * (1 - epsilon)
@@ -352,6 +352,33 @@ def test_d8_the_engine_s_warnings_reach_the_document():
     assert [d.acknowledged for d in run(accepted).doc.diagnostics if d.code == "W-LOW-MACH-GAS-DENSITY"] == ["a rough vacuum"]
     wide = run(box(10, 10, 1000.0, 200.0, gravity=0.0))
     assert "W-LOW-MACH-RANGE" in codes(wide)
+
+
+def upright(width, height, bottom, top, **more):
+    """A box heated and cooled at the bottom and the top, its sides insulated."""
+    tree = box(width, height, 0.0, 0.0, **more)
+    tree["physics"]["convection"]["prescribed_temperature"] = {"bottom": f"{bottom!r} K", "top": f"{top!r} K"}
+    return tree
+
+
+def fast_lid():
+    # a lid at 50 m/s over 10 mm of a very viscous gas: Mach 0.14
+    return with_(box(10, 10, 300.0, 301.0, viscosity="1 Pa s", size="2.5 mm"), f"{ENTRY}.flow.prescribed_velocity.top", ["50 m/s", "0 m/s"])
+
+
+@pytest.mark.parametrize("tree, code, path", [
+    (fast_lid, "W-LOW-MACH-SPEED", f"{ENTRY}.gravitational_acceleration"),
+    (lambda: upright(10000, 100000, 300.0, 301.0, viscosity="1000 Pa s", size="5000 mm"), "W-LOW-MACH-HYDROSTATIC",
+     f"{ENTRY}.gravitational_acceleration"),
+    (lambda: box(20, 20, 500.0, 300.0, size="6 mm"), "W-LOW-MACH-HEAT-BALANCE", "mesh.element_size"),
+    (lambda: upright(2500, 2500, 300.0, 300.1, size="250 mm"), "W-TURBULENCE-LIKELY", f"{ENTRY}.gravitational_acceleration"),
+    (lambda: upright(20, 20, 320.0, 300.0), "W-REST-ABOVE-ONSET", f"{ENTRY}.flow"),
+    (lambda: box(20, 20, 300.00000001, 300.0), "W-ROUNDING-RESOLUTION", f"{ENTRY}.prescribed_temperature"),
+], ids=["speed", "hydrostatic", "heat balance", "turbulence", "rest", "rounding"])
+def test_d8_each_warning_is_raised_by_a_document(tree, code, path):
+    result = run(tree())
+    assert (code, path) in [(d.code, d.path) for d in result.warnings], codes(result)
+    assert not any("buoyant_flow.solve_buoyant_flow" in d.message for d in result.warnings)
 
 
 @pytest.mark.parametrize("beta, named", [("0.003411 1/K", True), ("2.1e-4 1/K", False)], ids=["a gas", "a liquid"])
