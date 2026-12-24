@@ -54,7 +54,7 @@ python -m simcase uncertainty spec.json -o uq             # 불확도와 민감�
 | `mechanics.phase_field_fracture2d` | `2d` 구성 요소 하나의 준정적 상장(phase-field) 취성 파괴를 하중계수 경로를 따라 풂: AT1 또는 AT2, 인장–압축 분할, 기본값 없는 길이 척도와 인성, 지정 변위와 견인력, 곧은 초기 균열; 단계마다 손상, 변위, 경계별 반력, 에너지 | `phase_field_edge_crack` | [상장 파괴 문서](mechanics_phase_field_fracture2d.md) |
 | `mechanics.laminate_damage2d` | 실험 단계: 윤곽이 자유롭고 구멍이 있어도 되는 평평한 적층판을 한 변으로 부서질 때까지 면내에서 당김; 파손 모드마다 파괴 에너지, 냉각, 대칭; 경로의 힘, 첫 손상, 층별 손상 | `laminate_damage_strip`, `laminate_damage_open_hole` | [적층판 손상](mechanics_laminate_damage2d.md) |
 | `flow.stokes3d` | `3d` 구성요소 하나의 정상 크리핑(Stokes) 유동: 지정 속도(공유 모서리는 키 순서), 견인력, 체적력; Taylor–Hood P2–P1 사면체, 직접 풀이 | `flow_duct_stokes3d` | [3D 유동 문서](flow3d.md) |
-| `flow.navier_stokes3d` | 같은 문서에 `mass_density`를 더한 정상 Navier–Stokes 유동: Stokes 유동에서 시작하는 Picard, 이어서 Newton | `flow_duct_navier_stokes3d` | [3D 유동 문서](flow3d.md) |
+| `flow.navier_stokes3d` | 같은 문서에 `mass_density`를 더한 정상 Navier–Stokes 유동: Stokes 유동에서 시작하는 Picard, 이어서 Newton | `flow_duct_navier_stokes3d`, `flow_duct_navier_stokes3d_gmres` | [3D 유동 문서](flow3d.md) |
 | `thermal.conjugate2d` | 2D 재료 영역의 정상 공액 열전달: 같은 문서에서 유체 영역의 유동(Stokes 또는 Navier–Stokes)을 먼저 풀고, 이어 유체와 고체의 온도를 한 방향으로 풂; 일정 물성, 층류, 부력 없음 | `conjugate_chip_channel` | [공액 열전달 문서](conjugate_heat.md) |
 | `thermal.conjugate3d` | 같은 것을 `3d` 구성 요소 하나에서(Taylor–Hood 유동, P1 또는 P2 온도, 직접 풀이) | `conjugate_block_duct3d` | [공액 열전달 문서](conjugate_heat.md) |
 | `thermal.buoyant2d` | 2D 재료 영역의 정상 층류 자연 대류(Boussinesq): 유체 영역의 유동과 유체·고체의 온도를 함께 풀며 중력 연속법을 씀; 서로 떨어진 유체 부분(이중 유리)은 저마다 압력 수준을 가짐 | `buoyant_cavity`, `buoyant_double_glazing` | [부력 유동 문서](buoyant_flow.md) |

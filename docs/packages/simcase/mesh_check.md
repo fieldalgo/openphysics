@@ -231,4 +231,4 @@ prism in heat, in the plane and along the edge (27). 12 pairs with a finite peak
 
 Tests: `tests/simcase/test_rectangle_mesh_check.py`, about 15 s, `test_region_mesh_check.py`, about 40 s, and `test_solid_mesh_check.py`, about
 50 s, and 35 s more marked slow. The cases are in `rectangle_mesh_check_cases.py`, `mesh_check_documents.py`, `solid_mesh_check_cases.py` and
-`solid_mesh_check_documents.py`; the memory points are in `studies/solid_mesh_check_memory.py`.
+`solid_mesh_check_documents.py`; the memory points are in `tests/simcase/solid_mesh_check_memory.py`.
