@@ -237,8 +237,8 @@ Passed to the engine only when the document gives them; the summary's `engine_op
 | `continuation_steps` | steady | 4 |
 
 `accept` (`{code: reason}`) on the physics entry acknowledges `W-RICHARDS-PONDING`, `W-RICHARDS-HEAD-NOT-LEVEL`,
-`W-RICHARDS-RESOLUTION`, `W-RICHARDS-STEP-PEAK`, `W-RICHARDS-SIGN-CHANGE`, `W-RICHARDS-EVAPORATION-RESOLUTION` and
-`W-RICHARDS-RUNOFF-NOT-JUDGED`.
+`W-RICHARDS-RESOLUTION`, `W-RICHARDS-STEP-PEAK`, `W-RICHARDS-SIGN-CHANGE`, `W-RICHARDS-EVAPORATION-RESOLUTION`,
+`W-RICHARDS-FRONT-RESOLUTION` and `W-RICHARDS-RUNOFF-NOT-JUDGED`.
 These warnings are raised during the run, and `simcase run --strict` exits 3 while one is
 unacknowledged. The results are still written.
 
@@ -318,6 +318,7 @@ the table's interpolant), SK6 (a stored check of the example) and SK8 (a bulk de
 | `seepage` | `{name: {nodes, active_nodes, first_active_time}}` |
 | `ponding`, `engine_warnings` | the warnings below and their numbers |
 | `front_resolution`, `front_conductivity_ratio`, `front_resolution_judged`, `front_resolution_note` | the engine's two front measures (reported, not judged); `front_resolution_judged` is `true` only after the resolution check; the note is there when water enters unsaturated soil |
+| `estimated_infiltration_error` | `{name: value}`, the estimated relative error of the infiltrated amount of each boundary with a given head at the last instant |
 | `resolution_check` | with `resolution_check: true`: `{applicable, coarse, refined, relative_change, evaporated_coarse, evaporated_refined, evaporated_relative_change, runoff, head_change, head_scale, compared, changes, not_judged, quantity, resolved, refined_nodes, refined_steps}` (the quantities compared, by name; `runoff` is `{name: {coarse, refined, relative_change}}`, post hoc, review R1), or `{applicable: false, reason}` |
 | `engine_options` | the options as used |
 | `atmospheric` | with `atmospheric_boundary`: `{name: {nodes, ponded_nodes, limited_nodes, potential_inward_volumetric_flow_rate_per_depth, runoff_volumetric_flow_rate_per_depth, unmet_evaporation_volumetric_flow_rate_per_depth, runoff_fluid_volume_per_depth}}`: the counts per instant, the potential inflow, the runoff and the evaporation deficit (m²/s) and the cumulative runoff (m²); the name's outward rate is minus its actual inflow, potential − runoff + deficit |
@@ -345,7 +346,8 @@ would exceed 2 GiB are refused before the solve.
 | `W-RICHARDS-RESOLUTION` | with `resolution_check: true`, the infiltrated or the evaporated amount, the runoff of an atmospheric name (post hoc, review R1), or (steady) the pressure head, changes by more than 5 % on the refined run | `physics.<n>.resolution_check` |
 | `W-RICHARDS-HEAD-NOT-LEVEL` | a prescribed head on a name whose height along `g_hat` spans more than `10 × head_tolerance`: one value over a height is not a pool or a water table | `physics.<n>.prescribed_pressure_head.<name>` |
 | `I-RICHARDS-SUBSTEPS` | some step was solved in substeps | `physics.<n>` |
-| `I-RICHARDS-FRONT-NOT-JUDGED` | water enters unsaturated soil and `resolution_check` is not set (post hoc, review 4) | `physics.<n>` |
+| `W-RICHARDS-FRONT-RESOLUTION` | the infiltrated amount of a boundary with a given head is estimated more than 5 % off (*Is the wetting front resolved?*) | `physics.<n>.prescribed_pressure_head.<name>` or `….water_level_elevation.<name>` |
+| `I-RICHARDS-FRONT-NOT-JUDGED` | water enters unsaturated soil where nothing is estimated (a given flux, an atmospheric name, a steady run) and `resolution_check` is not set (post hoc, review 4) | `physics.<n>` |
 | `I-RICHARDS-RAIN-SIDEWAYS` | some edges of a rain name lie along gravity (`|g_hat · n| ≤ 1e-12`) and take no rain (post hoc, review 4) | `physics.<n>.rainfall_rate.<name>` |
 | `W-RICHARDS-RUNOFF-NOT-JUDGED` | post hoc (review R1): an atmospheric name ran off and `resolution_check` is not set: the statement of `I-RICHARDS-ATMOSPHERIC-LIMIT`, the runoff's share of the rain, the measured errors on coarse surface elements and what to do (smaller surface elements, or `resolution_check: true`) | `physics.<n>.atmospheric_boundary.<name>` |
 | `I-RICHARDS-ATMOSPHERIC-LIMIT` | a node of an atmospheric name was ponded or limited at some step (the steady state): the counts, and the cumulative runoff (steady: the runoff rate); with runoff and without `resolution_check` it is `W-RICHARDS-RUNOFF-NOT-JUDGED` | `physics.<n>.atmospheric_boundary.<name>` |
@@ -358,14 +360,38 @@ would exceed 2 GiB are refused before the solve.
 `W-RICHARDS-PONDING` is never raised for an atmospheric name, whose ponding is modelled, nor
 `W-RICHARDS-HEAD-NOT-LEVEL` for a water level.
 
-**Front resolution is not judged.** A mesh or a time step too coarse across a wetting front can overestimate the
-infiltration by tens of percent, and no single-run measure tested judged it reliably (the engine's
-[amendment 3](../galerkin/richards.md#amendment-3-after-the-second-independent-review)). A run in which water enters
-unsaturated soil therefore says so in its summary text: "front resolution not judged: …; the water balance does not
-reveal this error (it closes to 4e-15 in a run 43 % too high); compare with the same document on a mesh refined
-across the front, with the time steps halved, or set resolution_check". Without `resolution_check` the same sentence
-is the info `I-RICHARDS-FRONT-NOT-JUDGED` at the physics entry (post hoc, review 4). That comparison is the
-recommended check, and the document can ask for it.
+**Is the wetting front resolved?** Where a given head or a water level lets the water in (transient), each run estimates how far off the
+infiltrated amount is, without a second solve (`estimated_infiltration_error` in the summary). Above 5 % it warns with
+**`W-RICHARDS-FRONT-RESOLUTION`** at that boundary, with the error, the depth of the wet soil in elements, and the element height and
+steps that should bring it to about 3 %. The water balance does not show this error: it closes to 4e-15 in a run 43 % too high.
+
+- The element at the front lets the water run ahead by a part `c` of its height `dz`. The amount is then off by `c dz/d`, mostly too
+  high, with `d` the depth of the wet soil: twice the mean distance of the gained water from the boundary.
+- `c` is at least 0.2. It is a polynomial, fitted to 1,054 finer runs, in the logarithms of `dz/L`, of `K₀/K_wet` and of `|h₀|/dz`. `L` = ∫K dh/(K_wet − K₀)
+  is the capillary length between the initial head `h₀` and the head at the boundary.
+- Where the boundary ends on a straight side the flux is singular: 0.2 `dz` over the boundary's length is added for each such end. Few
+  steps count as 0.12 over their number.
+- The estimate is for the last instant. Earlier, with the front less deep, the amount was further off.
+- **A given flux or rain** fixes the amount. A coarse mesh then moves the water: on 160 columns with elements of 0.04 to 0.6 of the wet
+  depth, that depth was off by at most 5 %, but the depth at which the pressure head is halfway by up to 56 %. Read the water
+  content for the front. `I-RICHARDS-FRONT-NOT-JUDGED` says this at the physics entry.
+- Atmospheric boundaries and steady runs are not estimated and keep that info with its older text. Compare with a mesh refined once and
+  half the steps, or set `resolution_check`; where that compares the amount it takes the place of the estimate.
+
+Judged on 368 new documents (2026-12-24): 200 columns of random soils, 56 of two layers, 112 strips of water on dry ground. The reference
+is a mesh 3 to 5 times finer with 3 to 4 times the steps, extrapolated:
+
+| Criterion, registered first | Result |
+|---|---|
+| no document more than 10 % off passes | none of 68: met |
+| at most 5 % of those 5 to 10 % off pass | **registered, not met**: 5 of 66 |
+| at most 10 % of those within 2 % are warned | **registered, not met**: 42 of 155 |
+| the estimate is within a factor of 2 in 80 %, and of 3 in 95 %, of those more than 5 % off | **registered, not met** for the first: 77 %; 96 %, met |
+| the named height and steps leave at most 5 % in 90 % of the documents | 193 of 198: met |
+
+This is the third form. The first judgement, on 293 documents, let 3 of 65 pass above 10 %; the free ends, the count of steps and the
+reading of `h₀` above a water table were changed after it (post hoc). The engine's
+[two earlier measures](../galerkin/richards.md#amendment-3-after-the-second-independent-review) failed because the depth of the front was not in them.
 
 **`resolution_check: true`** (opt-in, the engine's amendment 4) solves the document a second time with the mesh refined
 once and the time steps halved:

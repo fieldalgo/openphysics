@@ -32,7 +32,7 @@ never loosened:
   column with a no-flow base, at its path, and says that the flux is still forced in, that the head there is not
   physical and that the water that could not enter is not estimated; silent on the example and for an upward flux
   through the bottom of a column holding a water table; W-RICHARDS-FRONT is withdrawn (the engine's amendment 3,
-  15.10) and the summary text says "front resolution not judged" exactly when water enters unsaturated soil; I-RICHARDS-SUBSTEPS is present exactly when some interval has more
+  15.10) and the summary text has a front note exactly when water enters unsaturated soil; I-RICHARDS-SUBSTEPS is present exactly when some interval has more
   than one substep (every transient run here and VG2D-D).
 - G: determinism of the example and of K1b, twice in a process and once in a fresh process (one thread).
 
@@ -169,19 +169,22 @@ def assert_balances(summary, record_property, key):
 def assert_notes(result):
     """K9c: I-RICHARDS-SUBSTEPS is present exactly when some interval was solved in more than one substep, and
     the front note in the summary text exactly when water enters unsaturated soil (the engine's amendment 3, 15.10:
-    W-RICHARDS-FRONT is withdrawn), with I-RICHARDS-FRONT-NOT-JUDGED at the physics entry exactly then (review 4)."""
+    W-RICHARDS-FRONT is withdrawn). It estimates the infiltrated amount where a given head lets the water in (2026-12-24,
+    simcase.richards_front) and says elsewhere that it is not judged, with I-RICHARDS-FRONT-NOT-JUDGED exactly then (review 4)."""
     codes = {d.code for d in result.doc.diagnostics}
     halved = bool(np.any(np.asarray(result.solved.substeps) > 1)) if not result.steady else False
     assert ("I-RICHARDS-SUBSTEPS" in codes) == halved, halved
     assert "W-RICHARDS-FRONT" not in codes
-    noted = richards2d.FRONT_NOTE in result.result_lines()
-    assert noted == result.infiltrates_unsaturated()
+    note = result.front_note()
+    assert (note is not None) == result.infiltrates_unsaturated() and (note is None or note in result.result_lines())
+    unjudged = result.unjudged_front() if note else None
     info = [d for d in result.doc.diagnostics if d.code == "I-RICHARDS-FRONT-NOT-JUDGED"]
-    assert bool(info) == noted
+    assert bool(info) == bool(unjudged) and (not unjudged or unjudged in (richards2d.FRONT_NOTE, richards2d.FRONT_FLUX_NOTE))
+    assert note is None or unjudged or result.fronts
     assert all(d.path == f"physics.{richards2d._entry(result.doc)[0]}" for d in info)
     summary = result.summary()
     assert summary["front_resolution_judged"] is False
-    assert (summary.get("front_resolution_note") == richards2d.FRONT_NOTE) == noted
+    assert summary.get("front_resolution_note") == note
     return halved
 
 
@@ -1068,7 +1071,8 @@ def test_k9c_front_note_on_a_coarse_dry_column(record_property):
     report(record_property, "k9c_front", float(result.solved.front_resolution))
     report(record_property, "k9c_front_conductivity_ratio", float(result.solved.front_conductivity_ratio))
     assert not [d for d in result.doc.diagnostics if d.code == "W-RICHARDS-FRONT"]
-    assert richards2d.FRONT_NOTE in result.result_lines() and result.infiltrates_unsaturated()
+    assert result.infiltrates_unsaturated() and [d.path for d in result.doc.diagnostics if d.code == "W-RICHARDS-FRONT-RESOLUTION"] == [
+        f"physics.{richards2d._entry(result.doc)[0]}.prescribed_pressure_head.top"]
     assert_notes(result)
 
 
@@ -1290,14 +1294,13 @@ def test_ae16_the_kind_refusal_names_the_air_entry_head():
     assert info.value.code == "E-DOMAIN" and "air_entry_head" in str(info.value)
 
 
-def test_fn1_the_front_info_says_the_balance_does_not_reveal_the_error():
+def test_fn1_the_front_info_says_what_rain_leaves_open():
     """Review 4 (post hoc): a run that takes water into unsaturated soil without resolution_check carries
-    I-RICHARDS-FRONT-NOT-JUDGED at the physics entry, and its text says the water balance does not show the error."""
+    I-RICHARDS-FRONT-NOT-JUDGED at the physics entry; under rain the amount is given, and the text says what a coarse mesh moves."""
     result = solved(short_example(4))
     info = [d for d in result.doc.diagnostics if d.code == "I-RICHARDS-FRONT-NOT-JUDGED"]
     assert len(info) == 1 and info[0].path == "physics.flow" and info[0].severity == "info"
-    assert "the water balance does not reveal this error" in info[0].message
-    assert "resolution_check" in info[0].message
+    assert "the given flux fixes how much water enters" in info[0].message and result.fronts == {}
 
 
 def test_fn2_no_front_info_without_infiltration_into_unsaturated_soil():

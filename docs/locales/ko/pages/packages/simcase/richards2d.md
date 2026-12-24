@@ -220,7 +220,7 @@
 | `continuation_steps` | 정상 | 4 |
 
 물리 항목의 `accept`(`{코드: 이유}`)는 `W-RICHARDS-PONDING`, `W-RICHARDS-HEAD-NOT-LEVEL`,
-`W-RICHARDS-RESOLUTION`, `W-RICHARDS-STEP-PEAK`, `W-RICHARDS-SIGN-CHANGE`, `W-RICHARDS-EVAPORATION-RESOLUTION`,
+`W-RICHARDS-RESOLUTION`, `W-RICHARDS-STEP-PEAK`, `W-RICHARDS-SIGN-CHANGE`, `W-RICHARDS-EVAPORATION-RESOLUTION`, `W-RICHARDS-FRONT-RESOLUTION`,
 `W-RICHARDS-RUNOFF-NOT-JUDGED`를
 인정합니다. 이 경고들은 해석 중에 나오며, 인정하지 않은 경고가 하나라도 있으면 `simcase run --strict`는 3으로 끝납니다.
 결과는 그래도 씁니다.
@@ -294,6 +294,7 @@ SM2는 1e-11 이내), SK5와 SK10 거부와 그 코드·경로, SK7 각 진단�
 | `seepage` | `{이름: {nodes, active_nodes, first_active_time}}` |
 | `ponding`, `engine_warnings` | 아래의 경고와 그 수치 |
 | `front_resolution`, `front_conductivity_ratio`, `front_resolution_judged`, `front_resolution_note` | 엔진의 두 전선 척도(보고만 하고 판단하지 않음); `front_resolution_judged`는 해상도 점검 뒤에만 `true`; 불포화 흙으로 물이 들면 알림이 있음 |
+| `estimated_infiltration_error` | `{이름: 값}`, 주어진 수두가 있는 경계마다 마지막 시각의 침투량에 대한 상대 오차의 어림 |
 | `resolution_check` | `resolution_check: true`일 때: `{applicable, coarse, refined, relative_change, evaporated_coarse, evaporated_refined, evaporated_relative_change, runoff, head_change, head_scale, compared, changes, not_judged, quantity, resolved, refined_nodes, refined_steps}`(비교한 양, 이름으로; `runoff`는 `{name: {coarse, refined, relative_change}}`, 사후, 검토 R1), 또는 `{applicable: false, reason}` |
 | `engine_options` | 쓴 선택 사항 |
 | `atmospheric` | `atmospheric_boundary`가 있을 때: `{이름: {nodes, ponded_nodes, limited_nodes, potential_inward_volumetric_flow_rate_per_depth, runoff_volumetric_flow_rate_per_depth, unmet_evaporation_volumetric_flow_rate_per_depth, runoff_fluid_volume_per_depth}}`: 시각마다의 개수, 잠재 유입·유출·증발 부족분(m²/s)과 누적 유출(m²). 이름의 바깥 유량은 실제 유입(잠재 − 유출 + 부족분)의 음수 |
@@ -319,7 +320,8 @@ SM2는 1e-11 이내), SK5와 SK10 거부와 그 코드·경로, SK7 각 진단�
 | `W-RICHARDS-RESOLUTION` | `resolution_check: true`일 때, 다듬은 해석에서 침투량이나 증발량, 대기 이름의 유출(사후, 검토 R1), 또는 (정상) 압력 수두가 5 %보다 많이 바뀜 | `physics.<n>.resolution_check` |
 | `W-RICHARDS-HEAD-NOT-LEVEL` | `g_hat` 방향 높이가 `10 × head_tolerance`보다 넓게 걸친 이름에 지정 수두: 높이에 걸친 값 하나는 웅덩이도 지하수면도 아님 | `physics.<n>.prescribed_pressure_head.<이름>` |
 | `I-RICHARDS-SUBSTEPS` | 어떤 단계를 하위 단계로 나누어 풂 | `physics.<n>` |
-| `I-RICHARDS-FRONT-NOT-JUDGED` | 불포화 흙으로 물이 들고 `resolution_check`를 주지 않음(사후, 검토 4) | `physics.<n>` |
+| `W-RICHARDS-FRONT-RESOLUTION` | 주어진 수두가 있는 경계의 침투량이 5 % 넘게 틀린 것으로 어림됨(*젖음 전선을 메시가 담는가*) | `physics.<n>.prescribed_pressure_head.<name>` 또는 `….water_level_elevation.<name>` |
+| `I-RICHARDS-FRONT-NOT-JUDGED` | 어림하지 않는 곳(지정 유속, 대기 경계, 정상 해석)에서 불포화 흙으로 물이 들고 `resolution_check`를 주지 않음(사후, 검토 4) | `physics.<n>` |
 | `W-RICHARDS-RUNOFF-NOT-JUDGED` | 사후(검토 R1): 대기 이름에서 유출이 생겼고 `resolution_check`를 주지 않음: `I-RICHARDS-ATMOSPHERIC-LIMIT`의 진술, 유출이 비에서 차지하는 몫, 성긴 표면 요소에서 측정한 오차와 할 일(더 작은 표면 요소, 또는 `resolution_check: true`) | `physics.<n>.atmospheric_boundary.<name>` |
 | `I-RICHARDS-ATMOSPHERIC-LIMIT` | 대기 이름의 절점이 어느 단계(정상 상태)에서 담수 또는 한계였음: 개수와 누적 유출(정상: 유출 유량); 유출이 있고 `resolution_check`가 없으면 `W-RICHARDS-RUNOFF-NOT-JUDGED` | `physics.<n>.atmospheric_boundary.<name>` |
 | `W-RICHARDS-STEP-PEAK` | 표가 단계 안에서 그 단계가 받는 값보다 크게 치솟음(사후, 검토; *단계가 보지 못하는 것*) | 그 표의 경로 |
@@ -331,13 +333,33 @@ SM2는 1e-11 이내), SK5와 SK10 거부와 그 코드·경로, SK7 각 진단�
 
 `W-RICHARDS-PONDING`은 담수를 모형화하는 대기 이름에 내지 않고, `W-RICHARDS-HEAD-NOT-LEVEL`은 수위에 내지 않습니다.
 
-**전선 해상도는 판단하지 않습니다.** 젖음 전선에 걸쳐 너무 성긴 메시나 시간 간격은 침투량을 수십 퍼센트 넘게 잡을 수
-있으며, 시험한 어떤 단일 해석 척도도 이를 믿을 만하게 판단하지 못했습니다(엔진의
-[수정 3](../galerkin/richards.md#수정-3두-번째-독립-검토-뒤)). 그래서 불포화 흙으로 물이 드는 해석은 요약 본문에 그렇게
-적습니다: "front resolution not judged: …; the water balance does not reveal this error (it closes to 4e-15 in a run
-43 % too high); compare with the same document on a mesh refined across the front, with the time steps halved, or set
-resolution_check". 물 수지는 이 오차를 드러내지 않습니다. `resolution_check`가 없으면 같은 문장이 물리 항목의 정보
-`I-RICHARDS-FRONT-NOT-JUDGED`로도 나옵니다(사후, 검토 4). 그 비교가 권하는 점검이며, 문서가 이를 요청할 수 있습니다.
+**젖음 전선을 메시가 담는가.** 주어진 수두나 수위로 물이 들어가는 과도 해석은 침투량이 얼마나 틀렸는지를 다시 풀지 않고 어림합니다(요약의
+`estimated_infiltration_error`). 5 %를 넘으면 그 경계에서 **`W-RICHARDS-FRONT-RESOLUTION`**을 냅니다. 오차, 젖은 흙의 깊이가 요소 몇 개인지, 오차를 3 %쯤으로 줄일 요소 높이와
+걸음 수를 적습니다. 물 수지는 이 오차를 드러내지 않습니다. 43 % 크게 나온 해석에서도 4e-15로 닫힙니다.
+
+- 전선의 요소는 물을 자기 높이 `dz`의 일부 `c`만큼 앞질러 보냅니다. 그래서 침투량이 `c dz/d`만큼, 대개 크게 틀립니다. `d`는 젖은 흙의 깊이로, 늘어난 물이 경계에서
+  떨어진 평균 거리의 두 배입니다.
+- `c`는 0.2 이상이고, `dz/L`, `K₀/K_wet`, `|h₀|/dz`의 로그에 대한 다항식을 더 촘촘한 풀이 1,054개에 맞춘 값입니다. `L` = ∫K dh/(K_wet − K₀)는 처음 수두 `h₀`와 경계 수두 사이의
+  모세관 길이입니다.
+- 경계가 곧은 변 중간에서 끝나면 그 끝의 유속이 특이합니다. 끝마다 경계 길이에 대한 `dz`의 0.2배를 더합니다. 걸음이 적으면 0.12를 걸음 수로 나눈 값으로 봅니다.
+- 어림은 마지막 시각의 것입니다. 전선이 얕던 앞선 시각에는 더 많이 틀렸습니다.
+- **지정 유속이나 비**는 침투량을 정합니다. 성긴 메시는 물의 자리를 옮깁니다. 요소가 젖은 깊이의 0.04~0.6배인 기둥 160개에서 그 깊이는 5 % 이내로
+  맞았지만, 압력 수두가 절반이 되는 깊이는 56 %까지 틀렸습니다. 전선은 함수율로 읽으세요. `I-RICHARDS-FRONT-NOT-JUDGED`가 물리 항목에서 이를 말합니다.
+- 대기 경계와 정상 해석은 어림하지 않으며, 예전 문장의 정보를 그대로 냅니다. 한 번 다듬은 메시와 절반 걸음으로 견주거나 `resolution_check`를 주세요. 그 점검이 침투량을
+  비교하면 어림을 대신합니다.
+
+새 문서 368개로 판정했습니다(2026-12-24). 무작위 흙의 기둥 200개, 두 층 56개, 마른 땅 위의 물 띠 112개이고, 기준은 3~5배 촘촘한 메시와 3~4배 많은 걸음의 외삽입니다.
+
+| 먼저 등록한 기준 | 결과 |
+|---|---|
+| 10 % 넘게 틀린 문서가 지나가지 않음 | 68개 중 0: 충족 |
+| 5~10 % 틀린 문서는 5 % 이하만 지나감 | **등록·미충족**: 66개 중 5 |
+| 2 % 이내의 문서는 10 % 이하만 경고 | **등록·미충족**: 155개 중 42 |
+| 5 % 넘게 틀린 문서의 80 %에서 어림이 2배 안, 95 %에서 3배 안 | 앞의 것은 **등록·미충족**: 77 %. 뒤의 것은 96 %로 충족 |
+| 적어 준 높이와 걸음이 문서의 90 %에서 5 % 이내 | 198개 중 193: 충족 |
+
+세 번째 꼴입니다. 문서 293개로 한 첫 판정에서는 10 % 넘게 틀린 65개 중 3개가 지나갔습니다. 그 뒤 경계의 끝, 걸음 수, 지하수면 위의 `h₀`를 읽는 법을 고쳤습니다(post hoc). 엔진의
+[앞선 두 척도](../galerkin/richards.md#수정-3두-번째-독립-검토-뒤)가 실패한 것은 전선의 깊이가 들어 있지 않았기 때문입니다.
 
 **`resolution_check: true`**(선택, 엔진의 수정 4)는 메시를 한 번 다듬고 시간 단계를 반으로 줄여 문서를 한 번 더 풉니다.
 - 다듬기는 직사각형에서 `subdivision_count`를 두 배로, 영역 문서에서 `element_size`를 반으로 합니다.

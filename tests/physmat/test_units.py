@@ -1276,9 +1276,10 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # W-CHARGE-NOT-JUDGED of em.electrostatics3d (a conductor whose charge the mesh was not judged for): 341 and 238 until then.
     # W-GEOMETRY-GAP (a very thin strip between two shapes of a 2D component): 342 and 239 until then.
     # W-PLATE-THICK of mechanics.plate2d (a plate too thick for the length between its held sides): 343 and 240 until then.
-    assert len(codes) == 433
+    # W-RICHARDS-FRONT-RESOLUTION of flow.richards2d (elements too high for the depth of the wet soil): 344 and 241 until then.
+    assert len(codes) == 434
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 66
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 305
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 306
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 62
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])

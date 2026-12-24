@@ -40,6 +40,7 @@ See docs/packages/simcase/richards2d.md.
 
 from __future__ import annotations
 
+import functools
 import inspect
 import math
 import time
@@ -92,6 +93,10 @@ FRONT_NOTE = ("front resolution not judged: water enters unsaturated soil in thi
               "mesh too coarse across the wetting front can be tens of percent too high, and the water "
               "balance does not reveal this error (it closes to 4e-15 in a run 43 % too high); compare with the same "
               "document on a mesh refined across the front, with the time steps halved, or set resolution_check")
+#: a run whose water all comes from given fluxes or rain (160 columns of five soils, elements of 0.04 to 0.6 of the depth)
+FRONT_FLUX_NOTE = ("front resolution not judged: the given flux fixes how much water enters unsaturated soil, and a coarse mesh "
+                   "changes where it is: on 160 columns with elements of 0.04 to 0.6 of the wet depth that depth was off "
+                   "by at most 5 %, but the depth at which the pressure head is halfway by up to 56 %")
 #: rain on an edge whose normal is perpendicular to gravity (|g_hat . n| at most this) is zero
 SIDEWAYS = 1e-12
 #: W-RICHARDS-STEP-PEAK (registered after the re-check, before the code): a rate table whose part above the soil's
@@ -1862,12 +1867,37 @@ class Richards2DRunResult:
               "the halving.")
 
     def check_front(self):
-        """``I-RICHARDS-FRONT-NOT-JUDGED`` at the physics entry when water enters unsaturated soil and the document
-        does not ask for the resolution check (review 4, post hoc)."""
+        """``W-RICHARDS-FRONT-RESOLUTION`` where the infiltrated amount of a boundary with a given head is estimated more than
+        ``richards_front.LIMIT`` off, and ``I-RICHARDS-FRONT-NOT-JUDGED`` at the physics entry when water enters unsaturated soil
+        elsewhere; neither where the document's resolution check compared the amount (review 4, post hoc)."""
+        from . import richards_front
         _name, p, path = _entry(self.doc)
         if self.front_judged() or not self.infiltrates_unsaturated():
             return
-        _note(self.doc, "I-RICHARDS-FRONT-NOT-JUDGED", path, FRONT_NOTE[0].upper() + FRONT_NOTE[1:] + ".")
+        for name, front in self.fronts.items():
+            if max(richards_front.estimated_error(front)) > richards_front.LIMIT:
+                key = "prescribed_pressure_head" if name in (p.get("prescribed_pressure_head") or {}) else LEVEL_KEY
+                message = richards_front.text(name, front)
+                _note(self.doc, "W-RICHARDS-FRONT-RESOLUTION", f"{path}.{key}.{name}", f"{message[0].upper()}{message[1:]}; the "
+                      "water balance does not reveal this error.")
+        note = self.unjudged_front()
+        if note is not None:
+            _note(self.doc, "I-RICHARDS-FRONT-NOT-JUDGED", path, note[0].upper() + note[1:] + ".")
+
+    @functools.cached_property
+    def fronts(self) -> dict:
+        """The fronts whose error is estimated (``richards_front.fronts``); none in a steady run."""
+        from . import richards_front
+        return {} if self.steady else richards_front.fronts(self)
+
+    def unjudged_front(self):
+        """The note on the water that enters unsaturated soil without an estimate, or None."""
+        if self.steady:
+            return FRONT_NOTE
+        p = _entry(self.doc)[1]
+        given = {*(p.get("inward_volumetric_flux") or {}), *(p.get("rainfall_rate") or {})}
+        entering = {n for n, c in self.solved.cumulative_inflow_per_depth.items() if float(np.max(c)) > 0} - set(self.fronts)
+        return None if not entering else FRONT_FLUX_NOTE if entering <= given else FRONT_NOTE
 
     def engine_options(self) -> dict:
         """Every option as used: the document's, else the engine function's own default read from its signature now
@@ -2053,7 +2083,9 @@ class Richards2DRunResult:
                        else f"the change exceeds {limit} (W-RICHARDS-RESOLUTION)")
             return (f"front resolution check: {verdict}: the infiltrated amount changes by {100.0 * relative:.3g} % on "
                     f"the same document with the mesh refined once and the time steps halved; {RESOLUTION_ERROR_NOTE}")
-        return FRONT_NOTE
+        from . import richards_front
+        parts = [richards_front.text(name, front) for name, front in self.fronts.items()]
+        return "; ".join([*parts, *([note] if (note := self.unjudged_front()) else [])])
 
     def result_lines(self) -> list:
         s = self.solved
@@ -2143,6 +2175,9 @@ class Richards2DRunResult:
         out["front_resolution"] = float(s.front_resolution)
         out["front_conductivity_ratio"] = float(s.front_conductivity_ratio)
         out["front_resolution_judged"] = self.front_judged()
+        if self.fronts:
+            from . import richards_front
+            out["estimated_infiltration_error"] = {n: float(max(richards_front.estimated_error(f))) for n, f in self.fronts.items()}
         if self.front_note():
             out["front_resolution_note"] = self.front_note()
         if self.resolution is not None:
