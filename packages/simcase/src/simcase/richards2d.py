@@ -1021,11 +1021,11 @@ def _knots_text(knots):
 def check_step_tables(doc, mesh, region_materials=None):
     """Post hoc (review): the engine takes a rate table's mean over each step and reads a level or head table at
     each step's end, so what a table does inside a step is not seen. W-RICHARDS-STEP-PEAK at a rain or inward-flux
-    table whose part above the saturated conductivity of the soil at the name that the steps' means hide
-    (hidden_parts, the rain projected by the name's largest projection) is above STEP_HIDDEN_SHARE of its total
-    (registered after the re-check), and at a level or head table that goes beyond its step-end values inside
-    a step; W-RICHARDS-SIGN-CHANGE at an atmospheric name whose R - E changes sign inside a step. Each names the
-    steps and the table times to add as study times (the study's times are not changed)."""
+    table whose part above the saturated conductivity of the soil that the steps' means hide (hidden_parts, edge
+    by edge with the edge's projection and its element's soil, summed over the edges' lengths) is above
+    STEP_HIDDEN_SHARE of its total (registered after the re-check), and at a level or head table that goes beyond
+    its step-end values inside a step; W-RICHARDS-SIGN-CHANGE at an atmospheric name whose R - E changes sign inside
+    a step. Each names the steps and the table times to add as study times (the study's times are not changed)."""
     _name, p, path = _entry(doc)
     times = [float(v) for v in doc.si["study"]["time"]]
     gravity = tuple(float(v) for v in p["gravity_direction"])
@@ -1037,28 +1037,42 @@ def check_step_tables(doc, mesh, region_materials=None):
     for bname, at, spec, rain in rates:
         if not isinstance(spec, dict):
             continue
+        # per edge (addendum 1 of the re-check): its projection and the K_s of its element's soil
         cells, _heights = edge_cells(mesh, bname)
-        ks = max(float(m["saturated_hydraulic_conductivity"]) for m in _soil_models(doc, mesh, region_materials, cells))
-        reach = float(np.max(rain_factor(outward_normals(mesh, bname), gravity))) if rain else 1.0
-        hidden, total = hidden_parts(spec, times, reach, ks)
+        nodes = np.asarray(mesh.nodes, dtype=float)
+        edges = np.asarray(mesh.boundary_edges[bname], dtype=int).reshape(-1, 2)
+        lengths = np.hypot(*(nodes[edges[:, 1]] - nodes[edges[:, 0]]).T)
+        factors = rain_factor(outward_normals(mesh, bname), gravity) if rain else np.ones(len(edges))
+        ks = np.array([float(_soil_models(doc, mesh, region_materials, np.array([c]))[0]
+                             ["saturated_hydraulic_conductivity"]) for c in cells.tolist()])
+        groups = {}
+        for f, k, length in zip(np.round(factors, 12).tolist(), ks.tolist(), lengths.tolist()):
+            groups[(f, k)] = groups.get((f, k), 0.0) + length
+        hidden, total = np.zeros(len(times) - 1), 0.0
+        for (f, k), length in groups.items():
+            part, whole_part = hidden_parts(spec, times, f, k)
+            hidden += length * part
+            total += length * whole_part
         whole = float(np.sum(hidden))
         if not (total > 0 and whole > STEP_HIDDEN_SHARE * total):
             continue
         k = int(np.argmax(hidden)) + 1
         t0, t1 = times[k - 1], times[k]
         tt, values = _table(spec)
-        peak = reach * float(max(np.interp(_instants(tt, t0, t1), tt, values)))
-        mean = reach * TableFlux(tt, values).table_integral(t0, t1) / (t1 - t0)
+        peak = float(max(np.interp(_instants(tt, t0, t1), tt, values)))
+        mean = TableFlux(tt, values).table_integral(t0, t1) / (t1 - t0)
         steps = [j + 1 for j in np.flatnonzero(hidden > 0).tolist()]
         knots = _knots_text([float(x) for j in steps for x in tt if times[j - 1] < x < times[j]])
         what = "rain" if rain else "inward flux"
+        conductivity = (f"{ks.min():.4g} m/s" if ks.min() == ks.max()
+                        else f"{ks.min():.4g} to {ks.max():.4g} m/s on its edges")
         _note(doc, "W-RICHARDS-STEP-PEAK", at,
-              f"the steps' means hide {whole:.4g} m of the {what} table of {bname!r} above the soil's saturated "
-              f"conductivity {ks:.4g} m/s ({100 * whole / total:.3g} % of its {total:.4g} m, above "
-              f"{100 * STEP_HIDDEN_SHARE:g} %), which the engine does not see: the water the surface could not take "
-              f"(runoff, or the ponding warning) is lost; most at step {k} ({t0:.6g} to {t1:.6g} s), "
-              f"{float(hidden[k - 1]):.4g} m, the table reaching {peak:.4g} m/s against a step mean of {mean:.4g} "
-              f"m/s; {len(steps)} step(s) hide some; take shorter steps there"
+              f"the steps' means hide {whole:.4g} m^2 per m of the {what} table of {bname!r} above the soil's "
+              f"saturated conductivity ({conductivity}), {100 * whole / total:.3g} % of its {total:.4g} m^2 per m "
+              f"(above {100 * STEP_HIDDEN_SHARE:g} %), which the engine does not see: the water the surface could not "
+              f"take (runoff, or the ponding warning) is lost; most at step {k} ({t0:.6g} to {t1:.6g} s), "
+              f"{float(hidden[k - 1]):.4g} m^2 per m, the table reaching {peak:.4g} m/s against a step mean of "
+              f"{mean:.4g} m/s; {len(steps)} step(s) hide some; take shorter steps there"
               + (f", with study times at the table's times inside them ({knots} s)" if knots else ""))
     levels = [(b, f"{path}.{LEVEL_KEY}.{b}", v, "water level") for b, v in (p.get(LEVEL_KEY) or {}).items()]
     levels += [(b, f"{path}.prescribed_pressure_head.{b}", v, "pressure head")

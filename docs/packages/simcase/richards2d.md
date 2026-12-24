@@ -135,8 +135,9 @@ or head table is read at each step's end. A storm of 60 mm/h for one hour on a l
 solve the document now raises:
 - `W-RICHARDS-STEP-PEAK` at a rain or inward-flux table (top level or atmospheric) whose part above the saturated
   conductivity `K` of the soil at the name that the steps' means hide is more than 1 % of the table's total:
-  `H = Σ_k [∫ max(f R − K, 0) dt − Δt max(f R̄_k − K, 0)] > 0.01 ∫ f R dt`, `f` the name's largest rain projection
-  (1 for a flux), the integral exact for the table (registered after the re-check, before the code; it replaced a
+  `H = Σ_e L_e Σ_k [∫ max(f_e R − K_e, 0) dt − Δt max(f_e R̄_k − K_e, 0)] > 0.01 Σ_e L_e f_e ∫ R dt`, edge by
+  edge with its length `L_e`, its rain projection `f_e` (1 for a flux) and the `K_s` of its element's soil `K_e`
+  (so a name over two soils is judged on each), the integral exact for the table (registered after the re-check, before the code; it replaced a
   rule of 2 times the step's mean, which missed 20 mm/h for 13 h in a daily step, 0.0 against 64.5 mm of runoff,
   and warned the same rain on hourly steps, whose hidden part is 0.02 mm);
 - `W-RICHARDS-STEP-PEAK` at a water-level or head table that goes beyond both its step-end values inside a step by
@@ -461,8 +462,8 @@ thread; the review's cases are 1 m loam columns from −1 m with free drainage, 
 
 | Gate | Cases | Criteria | Measured |
 |---|---|---|---|
-| AK17 | C1–C9: the storm, 20 mm/h for 13 h on daily and hourly steps, 30 mm/h for 30 min and two 10 min bursts in 6 h steps, 14 mm/h on the 45° hill, a forced 50 mm/h pulse, sand over loam and loam over clay loam | (a) each case whose runoff differs from 6 min steps by more than 1 % of the rain (or whose ponding warning differs) is warned; (b) the hourly case is silent | (b) holds (error 0.33 %). (a) holds on C1, C2, C7 (errors 53 % and 40 %, the ponding warning); **registered, not met** on C6 and C9: errors 14.5 % and 15.4 %, silent (a body that fills during the step takes less than `K_s`, which no table part hides; C9 was predicted). C4 and C5 are warned with no runoff even on fine steps (the early infiltration capacity is above `K_s`) |
-| AK18 | E1–E9: the review's soil on 0.2 and 0.1 m elements, sandy loam, the review's soil on 0.01 m, loam over a water table, silt loam, clay loam, sand over loam and loam over sand | (a) each case whose evaporated amount is more than 10 % above the reference is warned; (b) at most two warnings on cases within 2 % | holds: errors +60 %, +28 % (both meshes), +235 %, +22 % (0.01 m), +103 % and +1674 % all warned; one false warning (silt loam from −0.3 m, error 0, at risk 28 %); the water table and loam over sand silent or the info |
+| AK17 | C1–C10: the storm, 20 mm/h for 13 h on daily and hourly steps, 30 mm/h for 30 min and two 10 min bursts in 6 h steps, 14 mm/h on the 45° hill, a forced 50 mm/h pulse, sand over loam, loam over clay loam, and (addendum 1, the rule edge by edge) one rain name over loam and clay loam side by side on 0.05 m elements (on 0.1 m its 6 min reference stalls in the engine) | (a) each case whose runoff differs from 6 min steps by more than 1 % of the rain (or whose ponding warning differs) is warned; (b) the hourly case is silent | (b) holds (error 0.33 %). (a) holds on C1, C2, C7 and C10 (errors 53 %, 40 %, the ponding warning, 12 %; C10 was silent under the largest `K_s` of the name); **registered, not met** on C6 and C9: errors 14.5 % and 15.4 %, silent (a body that fills during the step takes less than `K_s`, which no table part hides; C9 was predicted). C4 and C5 are warned with no runoff even on fine steps (the early infiltration capacity is above `K_s`) |
+| AK18 | E1–E9: the review's soil (`θ_r` 0.05 and `θ_s` 0.43 assumed: the review gave none) on 0.2 and 0.1 m elements, sandy loam, the review's soil on 0.01 m, loam over a water table, silt loam, clay loam, sand over loam and loam over sand | (a) each case whose evaporated amount is more than 10 % above the reference is warned; (b) at most two warnings on cases within 2 % | holds: errors +60 %, +28 % (both meshes), +235 %, +22 % (0.01 m), +103 % and +1674 % all warned; one false warning (silt loam from −0.3 m, error 0, at risk 28 %); the water table and loam over sand silent or the info |
 
 **Fault injections** (each in a scratch copy of the kind):
 
@@ -496,5 +497,6 @@ potential with a fixed limiting head (no vapour flow, heat or humidity-driven li
 are node by node and mesh dependent; a potential that changes sign inside a step is seen through its mean only
 (warned); the evaporated amount at the critical head is first order in the surface elements' height (estimated and
 warned, not corrected); an evaporation table's peaks inside a step are not judged; a rain below the surface soil's
-`K_s` on a body that fills, or over a less permeable layer, is not judged by the step rule (AK17, C6 and C9). A water level is a signed
+`K_s` on a body that fills, or over a less permeable layer, is not judged by the step rule (AK17, C6 and C9: a peak hidden inside a step at a nearly saturated surface; take
+steps no longer than the table's intervals there). A water level is a signed
 elevation along −gravity from the coordinate origin.
