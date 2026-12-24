@@ -133,3 +133,11 @@ def test_an_outlet_on_the_side_of_the_inlet_is_no_backflow():
     flows = result.boundary_flows()
     assert flows["left"]["inflow"] == pytest.approx(flows["entry"]["inflow"], rel=1e-12) and flows["exit"]["flow"] > 0
     assert "W-BACKFLOW-TEMPERATURE" not in summary["warnings"] and not summary["backflow"]
+
+
+def test_a_profile_takes_its_place_by_its_fastest_vector():
+    from simcase.conjugate_heat2d import slowest_first
+    profile = {"profile": "fully_developed", "mean_velocity": (0.2, 0.0)}
+    given = {"fast": (0.3, 0.0), "inlet": profile, "wall": (0.0, 0.0), "slow": (0.1, 0.0)}
+    for names in (list(given), list(given)[::-1]):
+        assert list(slowest_first({n: given[n] for n in names})) == ["wall", "slow", "inlet", "fast"]
