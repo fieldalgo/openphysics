@@ -1314,6 +1314,15 @@ async def model3d_cad_estimate(request: Request):
     return await _cad_request(request, cad_study.estimate, optional=("study", "h_mm", "curve_tolerance_mm"))
 
 
+@router.post("/api/model3d/cad/estimate-sizes")
+async def model3d_cad_estimate_sizes(request: Request):
+    """The estimate at two to four sizes in one request (``cad_study.estimate_sizes``): ``{doc, h_list, study,
+    curve_tolerance_mm}``, ``study`` and ``curve_tolerance_mm`` optional, answered with one estimate or refusal
+    per size; the worker replays the document once for all of them."""
+    from . import cad_study
+    return await _cad_request(request, cad_study.estimate_sizes, optional=("study", "h_list", "curve_tolerance_mm"))
+
+
 #: cad_document_v12.md section 10: an export request carries a whole record (its maps in base64), so its
 #: body may be larger than a document's (cad_replay.REQUEST_BYTES); HTTP 413 above this, as for a document
 EXPORT_REQUEST_BYTES = 256 * 1024 * 1024

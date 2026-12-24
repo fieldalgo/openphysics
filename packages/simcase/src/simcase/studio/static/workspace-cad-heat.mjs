@@ -9,7 +9,7 @@ import {refusalText} from './workspace-cad-boundaries.mjs';
 import {refusalError,refusalFacesButton} from './workspace-cad-mesh.mjs';
 import {cadRefusal,cadText} from './workspace-cad-ko.mjs';
 import {bodyRows,runStatus} from './workspace-cad-materials.mjs';
-import {startCadRun,isStudyRecord,estimateCadRun} from './workspace-cad-run.mjs';
+import {startCadRun,isStudyRecord,estimateCadRun,estimateCadSizes,sizeLine} from './workspace-cad-run.mjs';
 import {keepAmounts} from './workspace-cad-amounts.mjs';
 import {studyText} from './workspace-cad-studies.mjs';
 import {cadContacts,cadContactWarning,cadContactWarningText} from './workspace-cad-contacts.mjs';
@@ -38,6 +38,8 @@ export function createCadHeatControls(){
  let job=null,jobState=null,jobNotice=null;
  // version 12: the last estimate asked for, by the run it is for (document, study and settings)
  let estimate=null;
+ // the size button's answer: the run settings it was asked for, and the two sizes' estimates and verdict
+ let sizes=null;
  function reset(record){
   active=null;generation++;busy=false;error='';errorFaces=null;shown=null;releaseCentre('heat');hiddenBodies.clear();loaded=null;job?.cancel();job=null;jobState=null;jobNotice=null;
   conductivity=String(record?.settings?.conductivity??10);
@@ -131,6 +133,30 @@ export function createCadHeatControls(){
    const r=await estimateCadRun({post:ctx.request,doc:ran,study,settings});
    estimate={doc:ran,key:JSON.stringify([study?.id??null,settings]),...r};ctx.render();};
   const out2=warn?[ask,out,warn]:[ask,out];
+  // the size button (cad_document_v16.md section 18.5's estimate, at two sizes in one request): the run's size and
+  // twice it; it never suggests a size from the estimate's direction alone (the coordinator's decision of 2026-12-23)
+  const h=Number(runSettings()?.h_mm);
+  if(Number.isFinite(h)&&h>0){
+   const sameSizes=sizes&&sizes.doc===doc&&sizes.key===key;
+   const two=element('button',word('Compare with twice the size','두 배 크기와 비교'));two.title=word('Estimates the run at its size and at twice it, in one request','실행을 지금 크기와 그 두 배에서 한 번의 요청으로 추정합니다');two.type='button';two.id=`${prefix}-sizes`;two.disabled=busy||isChecking();
+   two.onclick=async()=>{two.disabled=true;const settings=runSettings(),ran=doc,hh=Number(settings.h_mm);
+    const r=await estimateCadSizes({post:ctx.request,doc:ran,study,settings,sizes:[hh,2*hh]});
+    sizes={doc:ran,key:JSON.stringify([study?.id??null,settings]),...r};ctx.render();};
+   out2.push(two);
+   if(sameSizes){
+    const box=element('div','');box.id=`${prefix}-sizes-text`;box.setAttribute('role','status');
+    const p=t=>{const x=element('p','');cadText(x,t);return x;};
+    if(sizes.refusal)box.append(p(sizes.words));
+    else{for(const e of sizes.sizes)box.append(p(sizeLine(e,doc)));if(sizes.verdict){const v=p(sizes.verdict);v.dataset.verdict=sizes.verdict.key;box.append(v);}}
+    if(sizes.verdict?.key==='fewer'){
+     const use=element('button',word(`Use ${sizes.verdict.h_mm} mm`,`${sizes.verdict.h_mm} mm 쓰기`));use.type='button';use.id=`${prefix}-sizes-use`;
+     use.onclick=()=>{const input=document.querySelector('#cad-mesh-form [name=mesh-size-mm]');if(!input)return;
+      input.value=String(sizes.verdict.h_mm);input.dispatchEvent(new Event('input',{bubbles:true}));ctx.render();};
+     box.append(use);
+    }
+    out2.push(box);
+   }
+  }
   if(same&&estimate.offerFirstOrder&&toFirstOrder&&study){
    const first=element('button',word('Solve at first order','1차로 풀기'));first.type='button';first.id=`${prefix}-first-order`;
    first.disabled=busy||isChecking();first.onclick=()=>toFirstOrder(study);out2.push(first);
