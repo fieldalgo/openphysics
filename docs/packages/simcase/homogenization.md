@@ -81,6 +81,12 @@ small stiffness or conductivity. The full cell may have 500,000 unknowns in 2D a
 `relative_asymmetry`, max |C − Cᵀ| / max |C|. The exact tensor is symmetric, so this shows rounding: it is below
 1e-12 in the checks below and grows with a very large contrast between the materials (1.2e-5 was seen at 1e10:1).
 
+**A mesh that is too coarse** makes the tensor's diagonal entries too large, or, where flat faces cut off a stiff curved
+inclusion, too small. The run estimates by how much and warns with `W-CELL-MESH` above 3 %, with an element size to try
+([how, and how well](#the-mesh-warning)). It also warns where flat faces widen the gap between two curved surfaces of very
+different materials by a tenth or so: such a gap can carry or block most of the load. Spheres suffer most: at four elements across
+the cell some are drawn with 12 to 42 points and lose up to 40 % of their volume. `accept` acknowledges the warning.
+
 **Engineering constants.** The run gives the tensor, not Young's moduli. For a 3D cell they are in its inverse, the
 compliance; here for the layer stack, run with `-o stack`:
 
@@ -151,6 +157,29 @@ Registered before the implementation (2026-12-23); tests in `tests/simcase/test_
 H3 was registered without an element size. The first size tried, 0.02, was refused because the shifted cell's sides did
 not match; 0.04 was chosen afterwards. A sphere cell in 3D (refused whole, solved mirrored) was added afterwards and is
 not a registered check. H7 has no 3D case.
+
+### The mesh warning
+
+Two shares are estimated for each macroscopic load. The energy of the difference between each element's stress (or flux)
+and its nodal average, region by region, over the energy: for a diagonal entry the energy of the error is its relative
+error. And the slivers between flat faces and the circles, cylinders and spheres of the drawing, with the strains on both
+sides. `W-CELL-MESH` appears when their sum passes 3 %, or when flat faces lie 0.07 of the gap between two curved surfaces, or
+more, away from the curves and the materials differ ten times or more. The rule was chosen on 152 random cells. The
+criteria were then fixed and judged on others (2026-12-24): circles, rectangles and layers in 2D, layers, boxes and spheres in 3D,
+contrasts 1e-6 to 1e6, `poisson_ratio` 0 to 0.499, 4 to 30 elements across, against exact laminates or meshes 2 to 4 times
+finer. Tests: `tests/simcase/test_homogenization_mesh_warning.py`.
+
+| Criterion | Measured |
+|---|---|
+| an entry more than 5 % off without the warning: at most 5 %, none above 20 % | first **registered, not met**: 2 of 35, both near 7 % with almost touching circles. The gap's share was then lowered from 0.15 to 0.07; on 160 new 2D documents none of 20, and none of the 19 in 3D |
+| at most 5 % warnings where the error is below 2 % | 2 of 116 (2D), 0 of 24 (3D) |
+| the stated size of the error is within 0.5 to 2 times the true one in at least 85 % | 87.5 % (28 of 32; 14 of 16 on the new documents). Where the message names a gap it can be far too small |
+| the named element size gives at most 5 % in every one of 40 cells | **registered, not met**: 3 of the 31 that name a size were 6.2 to 6.4 % off; all three warned again |
+| arrays and summary unchanged | bit for bit in 33 documents |
+| no warning on the shipped examples | none |
+| at most 5 % more solve time | **registered, not met** in 2D conductivity: 0.1 s, 5.3 and 9.3 % of a solve of 1.2 to 2.4 s (54,000 nodes); 2.7 % in 2D stiffness (78,000 nodes). Not measured in 3D |
+
+The references of spheres are themselves drawn with flat faces, so the true errors there are somewhat larger than judged.
 
 ### As a material
 
