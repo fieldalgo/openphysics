@@ -86,6 +86,15 @@ def test_sc3e_a_fine_skin_pressed_deep_into_a_coarse_face_stays_paired_with_it(s
     assert r["depth"] >= 1.1e-3 and r["share"] == 1.0
 
 
+def test_sc3f_a_tapered_blade_one_element_thick_forms_no_pair_with_its_own_back():
+    # added after a review (post hoc): a blade whose back face belongs to thicker elements than the node's was
+    # refused at the start (t0 = 0.2 mm) and formed false pairs when squeezed (t0 = 0.25 mm at 2 m/s)
+    start = sc.blade(0.0002)
+    assert start["refused"] is None and start["formed"] == 0
+    squeezed = sc.blade(0.00025, squeeze=2.0)
+    assert squeezed["formed"] == 0 and squeezed["difference"] <= 1e-12
+
+
 def test_sc4_a_tube_thrown_flat_does_not_pass_through_itself():
     bound = 1.5*sc.slabs()["gap"]
     r = sc.tube()
