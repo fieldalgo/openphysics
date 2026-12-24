@@ -677,7 +677,8 @@ def _snapshot(mesh):
                   region_names=mesh.region_names,
                   tagged_faces={k: v.copy() for k, v in mesh.tagged_faces.items()},
                   interfaces={k: v.copy() for k, v in mesh.interfaces.items()},
-                  interface_names=mesh.interface_names)
+                  interface_names=mesh.interface_names,
+                  interior_faces={k: v.copy() for k, v in mesh.interior_faces.items()})
 
 
 def solve_piezoelectric_3d(mesh, *, elasticity_tensor, piezoelectric_stress_coefficient, relative_permittivity,

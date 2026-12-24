@@ -76,7 +76,8 @@ def tagged(mesh, claims):
             out[owner.get(tuple(f), tag)].append(row)
     return Mesh3D(np.array(mesh.nodes, dtype=float), np.array(mesh.tets, dtype=int), regions=mesh.regions,
                   region_names=mesh.region_names,
-                  tagged_faces={t: np.asarray(v, dtype=int).reshape(-1, 3) for t, v in out.items()})
+                  tagged_faces={t: np.asarray(v, dtype=int).reshape(-1, 3) for t, v in out.items()},
+                  interior_faces=mesh.interior_faces)
 
 
 def check(doc, mesh, built, fixed="prescribed_temperature", groups=NATURAL) -> dict:

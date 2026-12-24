@@ -1524,6 +1524,8 @@
     "tests/simcase/test_em_moving_conductor3d.py": 81.0,
     "tests/simcase/test_mhd2d.py": 36.0,
     "tests/galerkin/test_buoyant_flow_variable_properties.py": 424.0,
-    "tests/galerkin/test_crosscheck_skfem_buoyant_flow_variable_properties.py": 2.2
+    "tests/galerkin/test_crosscheck_skfem_buoyant_flow_variable_properties.py": 2.2,
+    "tests/galerkin/test_mesh3d_interior_faces.py": 1.0,
+    "tests/simcase/test_interior_faces_kept.py": 1.5
   }
 }

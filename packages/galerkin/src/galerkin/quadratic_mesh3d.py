@@ -24,6 +24,7 @@ class QuadraticMesh3D:
     endpoint IDs. A tetrahedron lists vertices 0,1,2,3 then midpoints of edges
     01,12,20,03,13,23. An outward-wound face lists 0,1,2 then 01,12,20.
     Coincident vertices on distinct material traces retain distinct IDs.
+    ``tagged_faces`` and ``interior_faces`` hold the lifted (F, 6) faces.
     """
 
     @classmethod
@@ -46,7 +47,8 @@ class QuadraticMesh3D:
             region_names=mesh.region_names,
             tagged_faces={k: readonly_copy(v) for k, v in mesh.tagged_faces.items()},
             interfaces={k: readonly_copy(v) for k, v in mesh.interfaces.items()},
-            interface_names=mesh.interface_names)
+            interface_names=mesh.interface_names,
+            interior_faces={k: readonly_copy(v) for k, v in mesh.interior_faces.items()})
         linear = self.linear_mesh
         linear.tets.flags.writeable = False
         pairs = np.sort(linear.tets[:, TET10_EDGES].reshape(-1, 2), axis=1)
@@ -63,6 +65,7 @@ class QuadraticMesh3D:
         self.nodes = np.vstack((linear.nodes, midpoints))
         self.tets = np.column_stack((linear.tets, linear.num_nodes + inverse.reshape(-1, 6)))
         faces = {tag: self.lift_faces(f) for tag, f in linear.tagged_faces.items()}
+        interior = {tag: self.lift_faces(f) for tag, f in linear.interior_faces.items()}
         boundary = {tag: np.unique(f) for tag, f in faces.items()}
         if linear.boundary and not faces:
             # A node-only boundary may describe a line or a single vertex.
@@ -74,9 +77,10 @@ class QuadraticMesh3D:
                     raise ValueError(f"invalid node IDs in boundary {tag!r}")
                 selected = np.isin(self.edges[exterior_edge_ids], ids).all(axis=1)
                 boundary[tag] = np.union1d(ids, linear.num_nodes + exterior_edge_ids[selected])
-        for array in (self.edges, self.nodes, self.tets, *faces.values(), *boundary.values()):
+        for array in (self.edges, self.nodes, self.tets, *faces.values(), *interior.values(), *boundary.values()):
             array.flags.writeable = False
         self.tagged_faces = MappingProxyType(faces)
+        self.interior_faces = MappingProxyType(interior)
         self.boundary = MappingProxyType(boundary)
 
     def lift_faces(self, triangles):
