@@ -188,7 +188,7 @@ used for it (a beam held at both ends, a plate held on its sides, a strip of ten
 deflection 7 to 17 % short, with the warning, and 7 elements 4 to 7 %, without it.
 
 The kinds that raise it on linear tetrahedra: `transient_thermoelastic3d`, `buckling3d`,
-`harmonic3d`, `transient3d`, `response_spectrum3d`, `random_vibration3d`, `topology3d`, `hygrothermal3d`,
+`harmonic3d`, `transient3d`, `response_spectrum3d`, `random_vibration3d`, `hygrothermal3d`,
 `prestressed_modes3d` and `rotating_modes3d`. At `element_order: 2`,
 `thermoelastic3d`, `buckling3d`, `hygrothermal3d`, `prestressed_modes3d` and `rotating_modes3d` raise `W-P2-THIN-PLATE` instead, for a thin plate on long ten-node tetrahedra: the
 element size squared exceeds the thickness times the reach. The rule of both is

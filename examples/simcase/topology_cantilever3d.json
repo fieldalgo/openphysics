@@ -28,7 +28,7 @@
       "filter_radius": "0.15 m",
       "iteration_limit": 60,
       "accept": {
-        "W-P1-LOCKING": "The load bends the 1 m depth, 10 elements: the starting deflection is 1.6 % below that of 27-node cells. The thin members of the layout come out 8 to 10 % too stiff on this mesh."
+        "W-P1-LOCKING": "a first layout: on elements of 0.1 m its compliance is about 10 % too small"
       }
     }
   },

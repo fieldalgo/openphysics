@@ -66,3 +66,22 @@ def test_the_warnings_change_no_array(monkeypatch):
     assert not none
     for name, value in before.arrays().items():
         assert np.array_equal(value, result.arrays()[name]), name
+
+
+def bar3d(size, traction, **physics):
+    """400 mm x 100 mm x 100 mm, held at x = 0 and loaded at the other end."""
+    return {"openphysics": "0.3", "name": "bar", "materials": {"steel": {"youngs_modulus": "200 GPa", "poisson_ratio": 0.3}},
+            "geometry": {"version": 1, "components": {"part": {
+                "dimension": "3d", "length_unit": "mm", "domain": {f"{a}{e}": v for a, length in zip("xyz", (400, 100, 100))
+                                                                  for e, v in (("min", 0), ("max", length))},
+                "background": {"material": "steel"}, "features": []}}},
+            "physics": {"design": {"type": "mechanics.topology3d", "supports": {"x0": "fixed"}, "traction": {"x1": traction},
+                                   "volume_fraction": 0.4, "filter_radius": f"{2*size} mm", "iteration_limit": 5, **physics}},
+            "mesh": {"element_size": f"{size} mm"}, "study": {"type": "single"}}
+
+
+def test_a_3d_design_is_judged_and_not_its_starting_shape():
+    """Three elements across a slender bar: only the bent design is told, once."""
+    _, [found] = said(bar3d(35, ["0 MPa", "-1 MPa", "0 MPa"], accept={"W-P1-LOCKING": "a first look"}), "W-P1-LOCKING")
+    assert "too stiff for the final design" in found.message and found.acknowledged == "a first look"
+    assert not said(bar3d(35, ["1 MPa", "0 MPa", "0 MPa"], iteration_limit=0), "W-P1-LOCKING")[1]

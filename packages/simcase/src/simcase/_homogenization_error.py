@@ -116,13 +116,11 @@ def _slivers(points, centre, radius, axis):
     return on, segment * (along / 2 if axis is not None else 1.0), radius * (1 - np.cos(angle / 2))
 
 
-def shape_error(mesh, cells, sizes, stress, laws, curved, interfaces) -> np.ndarray:
-    """(loads, loads) what the flat faces on the ``curved`` surfaces add to the tensor. ``laws``: a matrix per region."""
-    out = np.zeros((len(stress),) * 2)
+def _wrong_volumes(mesh, cells, curved, interfaces) -> tuple:
+    """``(size, cell within, cell beyond)`` per face between two regions: the area or volume between the face and the ``curved``
+    surface that it stands for, which holds the material beyond instead of the one within."""
     nodes, regions = np.asarray(mesh.nodes, dtype=float), np.asarray(mesh.regions)
     faces, one, other = interfaces
-    if not len(faces):
-        return out
     points = nodes[faces]
     size, owner = np.zeros(len(faces)), np.full(len(faces), -1)
     for i, surface in enumerate(curved):
@@ -134,12 +132,46 @@ def shape_error(mesh, cells, sizes, stress, laws, curved, interfaces) -> np.ndar
         away = [np.delete(nodes[cells[c[mine]]].mean(axis=1) - centre, axis, axis=1) if axis is not None else
                 nodes[cells[c[mine]]].mean(axis=1) - centre for c in (one, other)]
         inside[mine] = np.linalg.norm(away[0], axis=1) < np.linalg.norm(away[1], axis=1)
-    within, beyond = np.where(inside, one, other), np.where(inside, other, one)
+    return size, np.where(inside, one, other), np.where(inside, other, one)
+
+
+def shape_error(mesh, cells, sizes, stress, laws, curved, interfaces) -> np.ndarray:
+    """(loads, loads) what the flat faces on the ``curved`` surfaces add to the tensor. ``laws``: a matrix per region."""
+    if not len(interfaces[0]):
+        return np.zeros((len(stress),) * 2)
+    regions = np.asarray(mesh.regions)
+    size, within, beyond = _wrong_volumes(mesh, cells, curved, interfaces)
     compliance = np.linalg.inv(laws)
     e_in = np.einsum("eij,aej->aei", compliance[regions[within]], stress[:, within])
     e_out = np.einsum("eij,aej->aei", compliance[regions[beyond]], stress[:, beyond])
     lost = np.einsum("e,aei,eij,bej->ab", size / sizes.sum(), e_out, laws[regions[within]] - laws[regions[beyond]], e_in)
     return -(lost + lost.T) / 2
+
+
+def expansion_shape_error(mesh, cells, sizes, tensor, stress, free_stress, laws, alpha, curved, interfaces) -> np.ndarray:
+    """(3,) what the flat faces on the ``curved`` surfaces add to the effective linear expansion along x, y and z.
+
+    ``stress`` (6, cells, 6): of the unit strains; ``free_stress`` (cells, 6): of the free cell one kelvin warmer. An entry is the
+    energy that a unit mean stress shares with the warming. A sliver with the wrong material changes it by its size times the product
+    of the strains on its two sides with the differences of stiffness and of stiffness times expansion."""
+    if not len(interfaces[0]):
+        return np.zeros(3)
+    regions = np.asarray(mesh.regions)
+    size, within, beyond = _wrong_volumes(mesh, cells, curved, interfaces)
+    compliance, thermal = np.linalg.inv(laws), np.outer(alpha, [1.0, 1, 1, 0, 0, 0])
+    unit = np.linalg.inv(tensor)[:, :3]                                      # the strains whose mean stress is 1 along x, y or z
+
+    def strains(side):
+        law = compliance[regions[side]]
+        return (np.einsum("eij,aej,ab->bei", law, stress[:, side], unit),
+                np.einsum("eij,ej->ei", law, free_stress[side]) + thermal[regions[side]])
+    (load_in, warm_in), (load_out, warm_out) = strains(within), strains(beyond)
+    step = laws[regions[within]] - laws[regions[beyond]]
+    heat = np.einsum("rij,rj->ri", laws, thermal)
+    heat = heat[regions[within]] - heat[regions[beyond]]
+    share = size / sizes.sum()
+    return sum(np.einsum("e,aei,ei->a", share, load, np.einsum("eij,ej->ei", step, warm) - heat)
+               for load, warm in ((load_out, warm_in), (load_in, warm_out))) / 2
 
 
 def _spans(count, links) -> bool:
@@ -224,14 +256,24 @@ def estimate(result, component, scale, mirrored, given) -> tuple:
             narrow_gap(mesh, cells, laws, curved, interfaces))
 
 
-def _shape_of(result, component, mirrored, stress, laws) -> np.ndarray:
-    """``shape_error`` of another solution on the cell of ``result``."""
-    curved = curved_features(component, 1e-12, mirrored)
-    if not curved:
-        return np.zeros((len(stress),) * 2)
-    cells = np.asarray(result._cells(), dtype=np.int64)
-    return shape_error(result.mesh, cells, np.asarray(result._measures(), dtype=float), stress, laws, curved,
-                       _interfaces(cells, np.asarray(result.mesh.regions)))
+def _thermal_shape(result, curved, given) -> tuple:
+    """What the flat faces add to the conductivity (3, 3) and to the expansion (3,) of an elastic cell; 0 without a solution."""
+    conductivity, expansion = getattr(result, "conductivity", None), getattr(result, "expansion", None)
+    if not curved or conductivity is None and expansion is None:
+        return 0.0, 0.0
+    mesh, cells, sizes = result.mesh, np.asarray(result._cells(), dtype=np.int64), np.asarray(result._measures(), dtype=float)
+    interfaces, names, flow, growth = _interfaces(cells, np.asarray(mesh.regions)), mesh.region_names, 0.0, 0.0
+    if conductivity is not None:
+        flux = np.asarray(conductivity.heat_flux, dtype=float)
+        laws = np.array([np.eye(3) * given["thermal_conductivity"].get(r, 1.0) for r in names])
+        flow = shape_error(mesh, cells, sizes, flux, laws, curved, interfaces)
+    if expansion is not None:
+        laws = np.array(_laws([(given["youngs_modulus"].get(r, 1.0), given["poisson_ratio"].get(r, 0.0)) for r in names], result.kind, None))
+        growth = expansion_shape_error(
+            mesh, cells, sizes, np.asarray(result.tensor, dtype=float), np.asarray(result.solution.stress, dtype=float),
+            np.asarray(expansion.stress, dtype=float), laws,
+            np.array([given["linear_expansion_coefficient"].get(r, 0.0) for r in names]), curved, interfaces)
+    return flow, growth
 
 
 def effective_values(tensor, order, elastic) -> dict:
@@ -266,26 +308,29 @@ def worst_value(tensor, error, order, elastic) -> tuple:
 LEAST_EXPANSION = 0.1
 
 
-def thermal_values(result, given, shape) -> dict:
+def thermal_values(result, given, curved) -> dict:
     """``{name: share}`` for what a 3D elastic cell gives beside its stiffness, the conductivity and the free expansion of
-    ``result.conductivity`` and ``result.expansion``. ``shape(stress, laws)``: the part of the flat faces, of the conductivity only."""
+    ``result.conductivity`` and ``result.expansion``. ``curved``: see ``curved_features``."""
     from galerkin.stress_recovery import recovered_cell_expansion, recovered_cell_tensor
     materials, mesh, out = result.doc.si["materials"], result.mesh, {}
     value = lambda key: {region: float(materials[m][key]) for region, m in result.region_materials.items()}
     conductivity, expansion = getattr(result, "conductivity", None), getattr(result, "expansion", None)
+    given = {**given, **{key: value(key) for key, there in (("thermal_conductivity", conductivity), ("linear_expansion_coefficient", expansion))
+                         if there is not None}}
+    flow, growth = _thermal_shape(result, curved, given)
     if conductivity is not None:
-        k = value("thermal_conductivity")
+        k = given["thermal_conductivity"]
         tensor = np.asarray(conductivity.thermal_conductivity, dtype=float)
         error = tensor - recovered_cell_tensor(mesh, conductivity, thermal_conductivity=k)
-        error = error + shape(np.asarray(conductivity.heat_flux, dtype=float), [np.eye(3) * k.get(r, 1.0) for r in mesh.region_names])
-        out.update(_off(tensor, error, "xyz", False))
+        out.update(_off(tensor, error + flow, "xyz", False))
     if expansion is not None:
-        alpha = value("linear_expansion_coefficient")
+        alpha = given["linear_expansion_coefficient"]
         found = np.asarray(expansion.linear_expansion_coefficient, dtype=float)
         left = recovered_cell_expansion(mesh, (result.solution, expansion), linear_expansion_coefficient=alpha,
                                         **{k: given[k] for k in ("youngs_modulus", "poisson_ratio")})
+        left = left[:3] - growth
         least = LEAST_EXPANSION * max(abs(a) for a in alpha.values())
-        out.update({f"linear expansion along {'xyz'[i]}": float((found[i] - left[i]) / max(abs(found[i]), least, 1e-300)) for i in range(3)})
+        out.update({f"linear expansion along {'xyz'[i]}": float((found[i] - left[i]) / max(abs(left[i]), least, 1e-300)) for i in range(3)})
     return out
 
 
@@ -299,7 +344,7 @@ def warn(doc, result, element_size, order, given) -> None:
     tensor, what = np.asarray(result.tensor), "stiffness" if result.elastic else "conductivity"
     name, off = worst_value(tensor, solution + shape, order, result.elastic)
     flat = off - _off(tensor, solution, order, result.elastic)[name]
-    thermal = thermal_values(result, given, lambda stress, laws: _shape_of(result, doc.component, mirrored, stress, np.array(laws)))
+    thermal = thermal_values(result, given, curved_features(doc.component, 1e-12, mirrored))
     other = max(thermal, key=lambda k: abs(thermal[k]), default=None)
     if other is not None and abs(thermal[other]) > abs(off):
         name, off, flat = other, thermal[other], 0.0

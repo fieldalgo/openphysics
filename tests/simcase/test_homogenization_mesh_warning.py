@@ -248,3 +248,21 @@ def test_an_elastic_cell_is_judged_by_its_conductivity_and_expansion_too():
     assert "the effective conductivity in (" in said.message and "too high" in said.message
     exact = np.diag(solve({**d, "mesh": {"element_size": "2 um"}})[0].conductivity.thermal_conductivity)
     assert max(np.diag(result.conductivity.thermal_conductivity)/exact) > 1.02
+
+
+@pytest.mark.parametrize("size, warned", [(2.5, True), (1.5, False)])
+def test_the_expansion_misses_what_flat_faces_cut_off_a_sphere(size, warned):
+    """Two materials of one stiffness: the effective expansion is exactly their mean over the volume."""
+    from simcase import homogenization
+    if not hasattr(homogenization, "THERMAL_KEYS"):
+        pytest.skip("this simcase gives no thermal values of an elastic cell")
+    d = cell(size, {"type": "sphere", "cx": 5, "cy": 5, "cz": 5, "r": 4.6}, (3, .3), (3, .3), kind="mechanics.homogenization3d", form="mirrored_octant")
+    for name, alpha in (("i", 8e-5), ("m", 5e-6)):
+        d["materials"][name].update(thermal_conductivity="1 W/(m K)", linear_expansion_coefficient=f"{alpha} 1/K")
+    result, said = solve(d)
+    part = 4*math.pi/3*4.6**3/1000
+    off = np.asarray(result.expansion.linear_expansion_coefficient)[:3]/(8e-5*part + 5e-6*(1 - part)) - 1
+    given = {k: dict.fromkeys(result.mesh.region_names, v) for k, v in (("youngs_modulus", 3e9), ("poisson_ratio", .3))}
+    estimated = mesh_error.thermal_values(result, given, mesh_error.curved_features(result.doc.component, 1e-12, True))
+    assert [v for k, v in estimated.items() if "expansion" in k] == pytest.approx(off, rel=.05) and off.max() < -.02
+    assert len(said) == warned and all("linear expansion along" in m.message and "too low" in m.message for m in said)
