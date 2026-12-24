@@ -14,7 +14,8 @@ Reddy, Theory and Analysis of Elastic Plates and Shells, 2007); the lowest is th
 
 Criteria fixed before the first run: at m = 32 within 0.5 % (t/b = 0.03) or 1 % (0.06) of the reference,
 order >= 3 over the three meshes, and the mode with two half waves along x and one along y. Replacing the
-support by w = 0 alone (a soft support), or scaling sigma0 by 1.02, must break the accuracy band.
+support by w = 0 alone (a soft support), or scaling sigma0 by 1.02, must break the accuracy band. Since 2026-12-24
+these two are solved at m = 16, where the right plate is already inside the band (asserted), instead of m = 32.
 """
 import hashlib
 import math
@@ -128,16 +129,22 @@ def test_the_mode_has_two_half_waves_along_x_and_one_along_y(solved, key):
     assert counts == [1, 0]
 
 
-@pytest.mark.parametrize("key", list(CASES))
-def test_a_soft_support_breaks_the_band(key):
+def assert_only_the_defect_breaks_the_band(solved, key, defective):
+    """At m = 16 the right plate is inside the band and the defective one outside it."""
     ratio, band = CASES[key]
-    rel = plate(key, 32, support="soft")[1].load_factor[0] / mindlin(ratio * B_LEN)[0] - 1
-    assert abs(rel) > band, rel
+    right, wrong = (r.load_factor[0] / mindlin(ratio * B_LEN)[0] - 1 for r in (solved[key][16][1], defective))
+    print(f"{key} at m = 16: {right:.3e} right, {wrong:.3e} with the defect, band {band}")
+    assert abs(right) <= band, right
+    assert abs(wrong) > band, wrong
 
 
 @pytest.mark.parametrize("key", list(CASES))
-def test_a_wrong_prestress_scale_breaks_the_band(key, monkeypatch):
-    ratio, band = CASES[key]
+def test_a_soft_support_breaks_the_band(solved, key):
+    assert_only_the_defect_breaks_the_band(solved, key, plate(key, 16, support="soft")[1])
+
+
+@pytest.mark.parametrize("key", list(CASES))
+def test_a_wrong_prestress_scale_breaks_the_band(solved, key, monkeypatch):
     original = buckling3d.prestress_state
 
     def scaled(*a, **k):
@@ -145,5 +152,4 @@ def test_a_wrong_prestress_scale_breaks_the_band(key, monkeypatch):
         return 1.02 * sigma, static
 
     monkeypatch.setattr(buckling3d, "prestress_state", scaled)
-    rel = plate(key, 32)[1].load_factor[0] / mindlin(ratio * B_LEN)[0] - 1
-    assert abs(rel) > band, rel
+    assert_only_the_defect_breaks_the_band(solved, key, plate(key, 16)[1])
