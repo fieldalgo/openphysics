@@ -4591,7 +4591,7 @@ mod tests {
         let post = kernel::cylinder(Vec3::new(15., 5., 5.), Vec3::new(0., 0., 1.), 2., 3.).expect("a cylinder");
         for bodies in [&[&low, &high][..], &[&low, &high, &post][..]] {
             let kept = super::super::meeting(bodies, &vec![Vec::new(); bodies.len()]).unwrap_or_else(|_| panic!("the contacts"));
-            assert_eq!(kept.imprints.len(), 2 * (bodies.len() - 1));
+            assert_eq!(kept.imprints.keys().copied().collect::<Vec<_>>(), [(0, 1), (1, 0), (2, 0)][..bodies.len()]);
             let again = super::Meeting { imprints: Default::default(), ..super::super::meeting(bodies, &vec![Vec::new(); bodies.len()]).unwrap_or_else(|_| panic!("the contacts")) };
             for i in 0..bodies.len() {
                 let of = |m: &super::Meeting| super::cut_with_neighbours(bodies, m, i, 1e-5).unwrap_or_else(|e| panic!("{e}"));
