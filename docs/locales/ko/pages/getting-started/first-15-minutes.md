@@ -155,6 +155,10 @@ Studio는 로컬 도구이니 신뢰할 수 없는 네트워크에 두지 마세
 **Download JSON**은 고친 문서를 저장합니다. 2절처럼 `python -m simcase run`으로 실행할 수 있습니다.
 Studio는 그 터미널에서 Ctrl+C로 멈춥니다.
 
+이 화면은 광 모드와 2D 열을 편집합니다. `examples/simcase`의 대부분처럼 다른 종류의 문서를 **Open…**으로 고르면
+작업 공간(`http://127.0.0.1:8765/workspace`)에서 열라고 안내합니다. 작업 공간은 그 문서를 실행하거나, `python -m simcase run`으로
+실행하라고 알려 줍니다.
+
 ## 실패할 때
 
 아래 메시지는 따로 적지 않으면 Linux에서 재현한 것입니다.

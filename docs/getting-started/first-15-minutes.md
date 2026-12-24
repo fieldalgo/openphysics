@@ -160,6 +160,10 @@ Studio is a local tool: keep it off untrusted networks.
 **Download JSON** saves the edited document; `python -m simcase run` runs it the same
 way as in step 2. Stop Studio with Ctrl+C in its terminal.
 
+This page edits optical modes and heat in 2D. **Open…** offers a document of any other type, such as most of
+`examples/simcase`, to the workspace (`http://127.0.0.1:8765/workspace`), which runs it or says that
+`python -m simcase run` does.
+
 ## If something fails
 
 Each message below was reproduced, on Linux unless said otherwise.

@@ -168,6 +168,42 @@ function isHeadlessThermalType(type) {
 function isHeadlessThermal(data = doc) {
   return Object.values(data?.physics || {}).some(p => isHeadlessThermalType(p?.type));
 }
+// The documents this page edits: one physics entry of heat in 2D, or of an optical type on flat shapes. Every other
+// document is opened in the workspace, which runs its type or says why it does not.
+const EDITED_OPTICS = ['em.modes2d', 'em.cavity3d'], HANDOFF_KEY = 'openphysics.studio.handed-file.v1';
+let fileName = 'model.json';
+const isRecord = v => v !== null && typeof v === 'object' && !Array.isArray(v);
+function editedHere(data) {
+  const entries = isRecord(data?.physics) ? Object.values(data.physics) : [], g = data?.geometry;
+  if (data?.format !== undefined || entries.length > 1) return false;                    // a session, a project or a coupled model
+  return entries.every(p => isHeadlessThermalType(p?.type) || EDITED_OPTICS.includes(p?.type) && isRecord(g?.domain) &&
+    Array.isArray(g.shapes) && g.shapes.every(shape => ['rect', 'circle', 'polygon'].includes(shape?.type)));
+}
+const openedElsewhere = () => doc !== null && !editedHere(doc);
+/** The document of a JSON text; a value that is no model, session or project is refused by name. */
+function readDocument(text) {
+  const data = JSON.parse(text);
+  if (!isRecord(data) || !isRecord(data.physics) && !isRecord(data.geometry) && !String(data.format).startsWith('openphysics')) throw new Error('this JSON holds no OpenPhysics model: a model document starts with "openphysics": "0.3"');
+  return data;
+}
+function elsewhereWords() {
+  const types = isRecord(doc.physics) ? Object.values(doc.physics).map(p => p?.type).filter(Boolean) : [];
+  const why = types.length && types.every(type => EDITED_OPTICS.includes(type) || isHeadlessThermalType(type)) ? `This page does not draw the geometry of this ${types.join(' and ')} document.`
+    : `${types.length ? types.join(' and ') : 'This file'} is not edited on this page, which edits optical modes and heat in 2D.`;
+  return why + ' The workspace opens it.';
+}
+function showElsewhere() {
+  clearResultViews(); $('tree').innerHTML = ''; $('geoInfo').textContent = ''; $('geoLegend').innerHTML = '';
+  $('props').innerHTML = `<h3>${esc(fileName)}</h3><p>${esc(elsewhereWords())}</p><div class="actions"><button id="openInWorkspace">Open in the workspace →</button></div>`;
+  $('openInWorkspace').onclick = openInWorkspace;
+  $('runBtn').disabled = $('meshBtn').disabled = true; status('opens in the workspace'); redrawAll();
+}
+/** Hands the file's own text to the workspace through this tab's storage; workspace-handed-file.mjs takes it. */
+function openInWorkspace() {
+  try { sessionStorage.setItem(HANDOFF_KEY, JSON.stringify({ name: fileName, text: rawDocumentText ?? JSON.stringify(doc) })); }
+  catch (error) { log(`could not hand the file over (${error.message}): follow the link at the top and choose it there with Open…`, 'err'); return; }
+  location.href = '/workspace';
+}
 function clearResultViews() {
   $('transientControls').hidden=$('transientHistory').hidden=true;
   $('transientH').textContent=$('transientV').textContent='';
@@ -905,7 +941,7 @@ function showTab(name) { document.querySelectorAll('.tabs button').forEach(b => 
 function redrawAll() {
   if(transientSupported()){drawTransientViews();return;}
   if (thermalSupported()) { drawThermalViews(); return; }
-  if (isHeadlessThermal()) {
+  if (isHeadlessThermal() || openedElsewhere()) {
     for (const id of ['geoCanvas', 'meshCanvas', 'fieldCanvas', 'sweepCanvas']) {
       const cv = $(id); cv.getContext('2d').clearRect(0, 0, cv.width, cv.height);
     }
@@ -914,6 +950,7 @@ function redrawAll() {
   drawGeometry(); drawMesh(); drawField(); drawSweep();
 }
 function refresh() {
+  if (openedElsewhere()) { if (!editorDirty) $('json').value = rawDocumentText ?? JSON.stringify(doc, null, 2); showElsewhere(); return; }
   if(transientSupported()){
     if(transientController.result()){
       $('transientControls').hidden=$('transientHistory').hidden=false;$('thermalControls').hidden=false;
@@ -945,10 +982,11 @@ async function loadExample(name) {
   try {
     const data=await api.get('/api/examples/'+name);
     if(revision!==documentRevision||sequence!==inputSequence)return;
-    editorDirty=false;rawDocumentText=null;doc=data;selected='model';refresh();log('loaded example '+name);
+    editorDirty=false;rawDocumentText=null;fileName=name+'.json';doc=data;selected='model';refresh();log('loaded example '+name);
   } catch(error) { if(revision===documentRevision&&sequence===inputSequence){log('example failed: '+error.message,'err');status('example failed');} }
 }
 async function doValidate() {
+  if (!editorDirty && openedElsewhere()) { showElsewhere(); return false; }
   if(editorDirty) {
     try {
       const candidate=JSON.parse($('json').value);
@@ -978,7 +1016,7 @@ async function doValidate() {
   } catch(error) {if(revision===documentRevision&&sequence===inputSequence){log('validation failed: '+error.message,'err');status('validation failed');}return false;}
 }
 async function doMesh() {
-  if (isHeadlessThermal()) { invalidateDocument(); refresh(); return; }
+  if (isHeadlessThermal() || openedElsewhere()) { invalidateDocument(); refresh(); return; }
   const revision = invalidateDocument(); status('meshing…'); $('meshBtn').disabled = true;
   try { const data = await api.post('/api/mesh', { doc }); if (revision !== documentRevision) return;
     meshData = withDisplayNodes(data); (data.diagnostics || []).forEach(d => log(`${d.severity} ${d.code} at ${d.path}: ${d.message}`, d.severity === 'info' ? undefined : 'err')); showTab('mesh'); status(`mesh: ${meshData.stats.triangles} triangles`); log(`mesh: ${meshData.stats.nodes} nodes, ${meshData.stats.triangles} triangles, min angle ${meshData.stats.min_angle}°`); }
@@ -989,7 +1027,7 @@ async function doRun() {
   if (editorDirty) { status('Validate current JSON before run'); return; }
   if (isTransientDoc() && transientSupported()) { await transientController.run(); return; }
   if (isHeadlessThermal() && thermalSupported()) { await thermalController.run(); return; }
-  if (isHeadlessThermal()) { invalidateDocument(); refresh(); return; }
+  if (isHeadlessThermal() || openedElsewhere()) { invalidateDocument(); refresh(); return; }
   const revision = invalidateDocument();
   status('running…'); $('runBtn').disabled = true;
   try { const r = await api.post('/api/run', { doc }); if (revision !== documentRevision) return;
@@ -1032,15 +1070,17 @@ $('fileInput').onchange = async e => {
   const f=e.target.files[0];if(!f)return;editorDirty=true;const revision=invalidateDocument(),sequence=++inputSequence;
   try{
     const text=await f.text();if(revision!==documentRevision||sequence!==inputSequence)return;
-    rawDocumentText=text;$('json').value=text;const data=JSON.parse(text);
-    doc=data;selected='model';editorDirty=false;refresh();await doValidate();
+    rawDocumentText=text;$('json').value=text;const data=readDocument(text);
+    fileName=f.name;doc=data;selected='model';editorDirty=false;refresh();
+    if(openedElsewhere()){log(f.name+': '+elsewhereWords());return;}
+    await doValidate();
     if(revision===documentRevision&&sequence===inputSequence)log('opened '+f.name);
   }catch(error){if(revision===documentRevision&&sequence===inputSequence){editorDirty=true;$('runBtn').disabled=true;log('could not open: '+error.message,'err');}}
 };
 $('applyJson').onclick = async () => {
   const text=$('json').value;editorDirty=true;const revision=invalidateDocument();
   try{
-    const data=JSON.parse(text);rawDocumentText=text;doc=data;selected='model';editorDirty=false;refresh();await doValidate();
+    const data=readDocument(text);rawDocumentText=text;doc=data;selected='model';editorDirty=false;refresh();await doValidate();
   }catch(error){if(revision===documentRevision){editorDirty=true;$('runBtn').disabled=true;log('JSON error: '+error.message,'err');status('invalid JSON');}}
 };
 $('json').oninput = () => {rawDocumentText=$('json').value;editorDirty=true;invalidateDocument();$('runBtn').disabled=$('meshBtn').disabled=true;};

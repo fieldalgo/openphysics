@@ -6,7 +6,8 @@
 설치한 뒤 `simcase-studio --workspace`를 실행하면 이 작업공간이 브라우저에 바로 열립니다. 포트는 `simcase-studio --workspace --port 8770`으로
 지정하며, `--no-browser`를 추가하면 브라우저를 열지 않고 주소만 출력합니다.
 기존 첫 화면의 **Open experimental model workspace**를 누르거나 같은 서버의
-`/workspace`를 직접 열어도 됩니다. 기존 광학·열 편집기는 `/`에 있습니다.
+`/workspace`를 직접 열어도 됩니다. 기존 광학·열 편집기는 `/`에 있으며, 거기서 **Open…**으로
+고른 다른 종류의 문서는 이 작업공간으로 넘어옵니다.
 별도 프록시, JavaScript 빌드, CDN 또는 새 의존성은 필요하지 않습니다.
 
 처음이면 [빠른 시작](workspace_quickstart.md)부터 따라 하세요. 빌드 검토와 첫 사용자 점검에는 [수용 점검표](workspace_acceptance.md)를 사용하세요.
