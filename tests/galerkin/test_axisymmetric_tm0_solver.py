@@ -20,7 +20,7 @@ import numpy as np
 import pytest
 from scipy.constants import c as LIGHT, epsilon_0, mu_0
 from scipy.optimize import brentq
-from scipy.special import hankel1, hankel2, j0, j1, lpmv, spherical_jn, spherical_yn, y0, y1
+from scipy.special import hankel1, hankel2, j0, j1, lpmv, roots_legendre, spherical_jn, spherical_yn, y0, y1
 from scipy.spatial import Delaunay
 
 from galerkin import axisymmetric_tm0 as tm
@@ -204,10 +204,16 @@ def _modes(a, b, count, r):
 
 
 @lru_cache(maxsize=None)
+def _gauss():
+    """Gauss-Legendre points and weights, 6000 of them: from the tridiagonal eigenvalues, a dense solve takes 100 times as long."""
+    return roots_legendre(6000)
+
+
+@lru_cache(maxsize=None)
 def _coax_step(a, b1, b2, k, n2, l1, l2):
     """S11, S21, S22 of a coax step b1 -> b2 at z = 0 (ports at -l1, +l2), mode matching, exp(-i omega t)."""
     n1 = max(1, int(round(n2*(b1 - a)/(b2 - a))))
-    x, w = np.polynomial.legendre.leggauss(6000)
+    x, w = _gauss()
     r1 = a + (b1 - a)*(x + 1)/2
     w1 = w*(b1 - a)/2*r1
     r2 = a + (b2 - a)*(x + 1)/2
