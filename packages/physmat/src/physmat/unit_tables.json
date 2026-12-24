@@ -4349,6 +4349,8 @@
   "height": "height",
   "hertz_pressure": "hertz_pressure",
   "high_frequency_relative_permittivity": "high_frequency_relative_permittivity",
+  "higher_mode_attenuation_constant": "higher_mode_attenuation_constant",
+  "higher_mode_error": "higher_mode_error",
   "hole_auger_coefficient": "hole_auger_coefficient",
   "hole_concentration": "hole_concentration",
   "hole_current_per_depth": "hole_current_per_depth",
