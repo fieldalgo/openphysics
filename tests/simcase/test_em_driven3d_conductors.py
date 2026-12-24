@@ -214,7 +214,7 @@ def test_an_iris_is_right_by_default_and_not_without_the_grading():
     result = run(guide(IRIS, 41, 1.3))
     default, plain = off(result, *ref), off(run(guide(IRIS, 41, 1.3, conductor_edge_size="4 mm")), *ref)
     assert default <= 0.015 and plain >= 1.5 * default, (default, plain)
-    assert result.summary()["mesh"]["conductor_edges"] == {"sharp_edges": 2, "edge_size": 0.0005}
+    assert result.summary()["mesh"]["conductor_edges"] == {"sharp_edges": 2, "edge_size": {"value": 0.0005, "unit": "m"}}
     assert "sharp conductor edges: 2; the mesh is graded to 0.0005 m there" in result.log
     assert [d.code for d in result.doc.diagnostics] == ["I-MESH-CONDUCTOR-EDGES"]
 
