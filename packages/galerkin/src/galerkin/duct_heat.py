@@ -34,13 +34,15 @@ from .materials import region_property
 from .mesh import Mesh
 from .mhd_duct import MhdDuctResult
 
-__all__ = ["AxialConductionWarning", "DuctHeatEntryResult", "DuctHeatResult", "solve_duct_heat",
-           "solve_duct_heat_entry"]
+__all__ = ["AxialConductionWarning", "DuctHeatEntryResult", "DuctHeatResult", "HeatingSamplingWarning",
+           "solve_duct_heat", "solve_duct_heat_entry"]
 
 #: a net flow below this share of int rho_c |u| cannot carry the heat away
 NET_FLOW = 1e-9
 #: a heat below this share of all heats, or a temperature difference below it of the largest, is rounding
 ROUNDING = 1e-11
+#: the same behind many steps of a march
+MARCHED_ROUNDING = 1e-8
 _SIMPSON = np.array([1.0, 1.0, 4.0])/6
 #: ``solve_duct_heat_entry``: a speed against the net flow above this share of the largest speed is refused
 BACKWARD = 1e-6
@@ -51,6 +53,9 @@ LEAST_PECLET, JUMP = 50.0, 0.5
 GRADING = 32.0
 #: ``developed_length``: the share of the developed wall temperature above the bulk
 DEVELOPED = 0.05
+#: a callback is integrated in this many parts of an interval, by 4 Gauss points each, and compared with what the
+#: steps put in; a difference above MISSED of the whole is warned of
+PARTS, MISSED = 16, 0.01
 #: the two-stage SDIRK method of order 2 whose last stage is the step's end
 _GAMMA = 1-np.sqrt(0.5)
 
@@ -171,6 +176,18 @@ class AxialConductionWarning(UserWarning):
         self.peclet, self.jump = peclet, jump
 
 
+class HeatingSamplingWarning(UserWarning):
+    """The steps of ``solve_duct_heat_entry`` missed a part of a heating, or of a wall temperature, given as a callback.
+
+    ``name`` is the argument and its tag, ``interval`` the two places in m between which most is missing, and
+    ``missed`` that part, signed, over the whole (what was put in minus what the callback holds).
+    """
+
+    def __init__(self, message, name=None, interval=None, missed=None):
+        super().__init__(message)
+        self.name, self.interval, self.missed = name, interval, missed
+
+
 @dataclass(frozen=True)
 class DuctHeatEntryResult(ResultSurface):
     """The temperature of ``solve_duct_heat_entry`` at P positions downstream of the inlet.
@@ -183,8 +200,9 @@ class DuctHeatEntryResult(ResultSurface):
     local, defined as in ``DuctHeatResult``; NaN at the inlet and where a wall is as warm as the bulk. Of a corner
     between two walls of given temperature each takes half the heat.
     ``peclet_number`` is rho_c U D/k on the mean velocity and the hydraulic diameter. ``developed_length`` is the first
-    of the positions from which on the walls' mean temperature above the bulk stays within 5 % of its developed value,
-    that of ``solve_duct_heat``; None where it does not get there, where the heating changes along the duct or where a
+    of the positions from which on every heated wall's mean temperature above the bulk, and that of the hottest wall
+    point, stay within 5 % of their developed values, those of ``solve_duct_heat``; without a heated wall the mean of
+    all walls stands in. It is None where they do not get there, where the heating changes along the duct or where a
     wall temperature is given. ``relative_energy_balance`` is the largest gap, over the positions, between the heat put
     in since the inlet and the heat the flow carries, over the sum of their sizes.
     """
@@ -347,9 +365,9 @@ class _Section:
         return float((self.weights[liquid]*(self.joule[liquid]*self.joule_heating
                                             + self.viscous[liquid]*self.viscous_heating)).sum())
 
-    def nusselt(self, heat, perimeter, over, gross, largest):
+    def nusselt(self, heat, perimeter, over, gross, largest, rounding=ROUNDING):
         """None where the heat, of ``gross`` in all, or the difference ``over``, of ``largest``, is mere rounding."""
-        if abs(heat) <= ROUNDING*gross or abs(over) <= ROUNDING*largest:
+        if abs(heat) <= rounding*gross or abs(over) <= ROUNDING*largest:
             return None
         return float(heat/perimeter*self.flow.hydraulic_diameter/(self.mean_conductivity()*over))
 
@@ -492,8 +510,13 @@ def solve_duct_heat_entry(flow, *, positions, inlet_temperature, thermal_conduct
 
     Every other exterior edge is insulated. Conduction along the duct is left out, in the solid walls too;
     ``AxialConductionWarning`` names a Peclet number below 50, and a wall whose heating changes from one step to the
-    next by more than half of its largest value. ``DuctHeatEntryResult.developed_length`` uses 5 % of the developed wall
-    temperature above the bulk. Raises TypeError for text and for JAX or PyTorch values, ValueError for other bad input.
+    next by more than half of its largest value; a given temperature or the source counts too.
+    ``HeatingSamplingWarning`` appears when the steps put in more than 1 % too much or too little of what a callback
+    holds in an interval: a peak between two positions is not seen otherwise, and one narrower than a fiftieth of an
+    interval not even so.
+    ``DuctHeatEntryResult.developed_length`` uses 5 % of the developed temperature above the bulk of every heated wall
+    and of the hottest wall point. Raises TypeError for text and for JAX or PyTorch values, ValueError for other bad
+    input.
     """
     refuse_text("inlet_temperature", inlet_temperature)
     if not callable(heat_source_density):
@@ -533,17 +556,27 @@ def solve_duct_heat_entry(flow, *, positions, inlet_temperature, thermal_conduct
             return steady_source
         return section.source(lambda p: heat_source_density(p, z))
 
+    asked = {**{f"inward_heat_flux[{tag!r}]": value for tag, value in fluxes.items()},
+             **{f"axially_uniform_heat[{tags if len(tags) > 1 else tags[0]!r}]": value for tags, value in groups},
+             **{f"prescribed_temperature[{tag!r}]": lambda z, value=value: value(z)-inlet
+                for tag, value in fixed.items()}}
+    if steady_source is None:
+        asked["heat_source_density"] = lambda z: float(source_at(z)[0].sum())
+
     def heating_at(z):
-        """(the walls' heating {name: value}, held temperatures, W/m in the liquid, load) at z."""
+        """(the walls' heating {name: value}, held temperatures, W/m in the liquid, load, values of ``asked``) at z."""
         walls = {tag: value(z) for tag, value in fluxes.items()}
         uniform = [value(z) for _tags, value in groups]
         source, liquid_source = source_at(z)
+        given = [*walls.values(), *uniform, *(value(z)-inlet for value in fixed.values())]
+        if steady_source is None:
+            given.append(float(source.sum()))
         load = constant+source+section.flux_load(walls)
         for unknown, value in zip(first, uniform, strict=True):
             load[unknown] += value
         levels = np.array([value(z) for value in fixed.values()])
         walls.update({tags: v for (tags, _f), v in zip(groups, uniform, strict=True)})
-        return walls, levels[holder[held]] if len(held) else np.zeros(0), own_heat+liquid_source, load
+        return walls, levels[holder[held]] if len(held) else np.zeros(0), own_heat+liquid_source, load, given
 
     temperature = np.full(size, inlet)
     bulk_row = section.advection/section.net
@@ -552,7 +585,7 @@ def solve_duct_heat_entry(flow, *, positions, inlet_temperature, thermal_conduct
     wall_nusselt = {tag: np.full(shape, np.nan)
                     for tag in [*fluxes, *(t for tags, _f in groups for t in tags), *fixed]}
     supplied, gross, gap, z = 0.0, 0.0, 0.0, 0.0
-    history = []                                                          # (z, {wall: heating}) of every step's end
+    history = []                                   # (interval, step, end, the values of ``asked`` at the two stages)
     last = None
     for k, place in enumerate(places):
         if place > 0:
@@ -562,13 +595,13 @@ def solve_duct_heat_entry(flow, *, positions, inlet_temperature, thermal_conduct
                                          for name in start)
             for step in _steps(length, int(steps_per_interval), graded):
                 inner = _GAMMA*step
-                _w, level, _s, load = heating_at(z+inner)
+                _w, level, _s, load, before = heating_at(z+inner)
                 right = march.transport@temperature/inner
                 stage = march.stage(inner, right+load, level)
                 slope = march.transport@(stage-temperature)/inner                                  # M dT/dz
                 early = slope+march.stiffness@stage                       # what the walls and sources give
                 end = z+step*(1-1e-9)
-                last, level, in_liquid, load = heating_at(end)
+                last, level, in_liquid, load, now = heating_at(end)
                 carried = march.transport@temperature/inner+(1-_GAMMA)/_GAMMA*slope
                 new = march.stage(inner, carried+load, level)
                 rate = march.transport@(new-temperature)/inner-(1-_GAMMA)/_GAMMA*slope
@@ -576,13 +609,13 @@ def solve_duct_heat_entry(flow, *, positions, inlet_temperature, thermal_conduct
                 heat = step*((1-_GAMMA)*early+_GAMMA*late)
                 supplied, gross = supplied+float(heat.sum()), gross+float(abs(heat.sum()))
                 temperature, z = new, z+step
-                history.append((end, last))
+                history.append((k, step, end, before, now))
             z = float(place)
             march.forget()
             bulk = float(bulk_row@temperature)
             reaction = np.zeros(size)
             reaction[held] = (late-load)[held]
-            scales = float(abs(load).sum()+abs(reaction).sum()), float(abs(temperature-bulk).max())
+            scales = float(abs(load).sum()+abs(reaction).sum()), float(abs(temperature-bulk).max()), MARCHED_ROUNDING
             total = section.nusselt(float(rate.sum())-in_liquid, section.wetted, section.mean_wall(temperature)-bulk,
                                     *scales)
             out["nusselt"][k] = np.nan if total is None else total
@@ -594,21 +627,23 @@ def solve_duct_heat_entry(flow, *, positions, inlet_temperature, thermal_conduct
 
     area = float(section.area[section.liquid].sum())
     peclet = abs(section.net)/area*flow.hydraulic_diameter/section.mean_conductivity()
-    _warn(peclet, history)
+    _warn_of_conduction(peclet, history, list(asked))
+    _warn_of_sampling(places, history, asked)
     values = out["temperature"]
     bulk = values@bulk_row
     walls = [section.wall_means(value) for value in values]
-    above = np.array([section.mean_wall(value) for value in values])-bulk
-    steady = not fixed and steady_source is not None and all(
-        abs(now[name]-history[0][1][name]) <= 1e-12*abs(now[name]) for _z, now in history for name in now)
+    given = np.array([now for *_rest, now in history])
+    steady = not fixed and steady_source is not None and bool(np.all(abs(given-given[:1]) <= 1e-12*abs(given)))
     developed = None
     if steady:
-        developed = _developed_length(places, above, solve_duct_heat(
+        rise = solve_duct_heat(
             flow, thermal_conductivity=thermal_conductivity, volumetric_heat_capacity=volumetric_heat_capacity,
             inward_heat_flux={tag: last[tag] for tag in fluxes},
             axially_uniform_heat={tags: last[tags] for tags, _f in groups},
             heat_source_density=heat_source_density, joule_heating=bool(joule_heating),
-            viscous_heating=bool(viscous_heating)).temperature_rise, section)
+            viscous_heating=bool(viscous_heating)).temperature_rise
+        heated = [name if isinstance(name, tuple) else (name,) for name, value in last.items() if value != 0]
+        developed = _developed_length(places, values-bulk[:, None], rise, section, heated)
     return DuctHeatEntryResult(
         mesh, readonly_copy(section.space.edges), readonly_copy(places), readonly_copy(values), readonly_copy(bulk),
         MappingProxyType({name: readonly_copy(np.array([w[name] for w in walls])) for name in walls[0]}),
@@ -640,16 +675,16 @@ def _local_nusselt(section, out, k, walls, fixed, holder, reaction, temperature,
             out[tag][k] = np.nan if number is None else number
 
 
-def _warn(peclet, history):
+def _warn_of_conduction(peclet, history, names):
     reasons, position = [], None
     if peclet < LEAST_PECLET:
         reasons.append(f"the Peclet number is {peclet:.3g}, below {LEAST_PECLET:g}")
-    for name in history[0][1]:
-        values = np.array([now[name] for _z, now in history])
-        jumps = np.flatnonzero(abs(np.diff(values)) > JUMP*abs(values).max())
+    values = np.array([now for *_rest, now in history]).reshape(len(history), len(names))
+    for name, value in zip(names, values.T, strict=True):
+        jumps = np.flatnonzero(abs(np.diff(value)) > JUMP*abs(value).max())
         if len(jumps):
-            position = history[jumps[0]][0]
-            reasons.append(f"the heating of {name!r} jumps at about {position:.4g} m")
+            position = history[jumps[0]][2]
+            reasons.append(f"{name} jumps at about {position:.4g} m")
             break
     if reasons:
         warnings.warn(AxialConductionWarning(
@@ -658,8 +693,46 @@ def _warn(peclet, history):
             peclet, position), stacklevel=3)
 
 
-def _developed_length(places, above, rise, section):
-    target = section.mean_wall(rise)
-    far = np.flatnonzero(abs(above-target) > DEVELOPED*abs(target))
+def _warn_of_sampling(places, history, asked):
+    """Compare what the steps put in with the callbacks themselves, interval by interval."""
+    if not asked:
+        return
+    t, w = np.polynomial.legendre.leggauss(4)
+    inside = ((np.arange(PARTS)[:, None]+(1+t)/2)/PARTS).ravel()
+    weight = np.tile(w, PARTS)/(2*PARTS)
+    starts, ends = np.concatenate([[0.0], places[:-1]]), places
+    put = np.zeros((len(places), len(asked)))
+    for k, step, _end, before, now in history:
+        put[k] += step*((1-_GAMMA)*np.array(before)+_GAMMA*np.array(now))
+    worst = None
+    for j, (name, value) in enumerate(asked.items()):
+        held, size, largest = np.zeros(len(places)), 0.0, 0.0
+        for k in np.flatnonzero(ends > starts):
+            sampled = np.array([value(starts[k]+(ends[k]-starts[k])*x) for x in inside])
+            held[k] = (ends[k]-starts[k])*float(weight@sampled)
+            size += (ends[k]-starts[k])*float(weight@abs(sampled))
+            largest = max(largest, float(abs(sampled).max()))
+        whole = largest*ends[-1] if name.startswith("prescribed_temperature") else size
+        missed = (put[:, j]-held)/whole if whole > 0 else np.zeros(len(places))
+        k = int(np.argmax(abs(missed)))
+        if abs(missed[k]) > MISSED and (worst is None or abs(missed[k]) > abs(worst[2])):
+            worst = name, k, float(missed[k])
+    if worst is not None:
+        name, k, missed = worst
+        interval = float(starts[k]), float(ends[k])
+        warnings.warn(HeatingSamplingWarning(
+            f"the steps did not follow {name} between {interval[0]:.4g} and {interval[1]:.4g} m: they put in "
+            f"about {100*abs(missed):.2f} % of the whole too {'much' if missed > 0 else 'little'}. Give more positions "
+            "there, at least four across a peak and one at every jump", name, interval, missed), stacklevel=3)
+
+
+def _developed_length(places, above, rise, section, heated):
+    """The first place from which on every heated wall and the hottest point of all walls are near their targets."""
+    def quantities(value):
+        means = [section.mean_on(section.rows(tags)[0], value) for tags in heated] or [section.mean_wall(value)]
+        return np.array([*means, float(value[section.record.wall_edges].max())])
+    target = quantities(rise)
+    found = np.array([quantities(value) for value in above])
+    far = np.flatnonzero(np.any(abs(found-target) > DEVELOPED*abs(target), axis=1))
     start = far[-1]+1 if len(far) else 0
     return float(places[start]) if start < len(places) else None
