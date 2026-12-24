@@ -1,0 +1,109 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+"""``thermal.conjugate2d`` and ``thermal.conjugate3d`` with a solid that reaches the inlet: the inlet's temperature is that of
+the entering fluid and takes no heat out of the solid beside it. Water at 20 mm/s over a 1 mm copper plate, 2e4 W/m^2 from
+below, 10 mm long: all of the heat leaves with the water, so its mixing-cup temperature rises by q L / (rho c U H)."""
+import copy
+
+import pytest
+
+import simcase
+from simcase import Document
+from simcase.diagnostics import DocumentError
+
+INLET = ["20 mm/s", "0 m/s", "0 m/s"]
+RISE = 2e4 * 0.01 / (4.18e6 * 0.02 * 0.002)                         # 1.196 K
+SIDE = "stack.channel.domain.x0"
+
+
+def channel(dimension, inlet, temperature, element):
+    box = {"xmin": 0, "xmax": 10, "ymin": 0, "ymax": 3 if dimension == 2 else 2}
+    if dimension == 2:
+        block = {"dimension": "2d", "depth": None, "domain": box, "background": {"material": "copper"},
+                 "features": [{"name": "duct", "type": "rect", "x": 0, "y": 1, "w": 10, "h": 2, "material": "water"}],
+                 "selections": {"entry": {"boundary": "duct.left"}}}
+    else:
+        block = {"dimension": "3d", "domain": {**box, "zmin": 0, "zmax": 3}, "background": {"material": None},
+                 "features": [{"name": "stack", "type": "layers", "z0": 0, "layers": [
+                     {"name": "plate", "thickness": 1, "material": "copper"},
+                     {"name": "channel", "thickness": 2, "material": "water"}]}]}
+    n = dimension
+    return {"openphysics": "0.3", "name": "a plate that reaches the inlet", "geometry": {
+                "version": 1, "components": {"channel": {"length_unit": "mm", **block}}},
+            "materials": {"water": {"dynamic_viscosity": "1e-3 Pa s", "mass_density": "1000 kg/m^3",
+                                    "thermal_conductivity": "0.6 W/(m K)", "volumetric_heat_capacity": "4.18e6 J/(m^3 K)"},
+                          "copper": {"thermal_conductivity": "400 W/(m K)"}},
+            "physics": {"cooling": {
+                "type": f"thermal.conjugate{n}d",
+                "flow": {"model": f"flow.stokes{n}d", "prescribed_velocity": {inlet: INLET[:n]},
+                         "traction": {"right": ["0 Pa"] * n}},
+                "prescribed_temperature": temperature,
+                "inward_heat_flux": {"bottom" if n == 2 else "z0": "2e4 W/m^2"}}},
+            "mesh": {"element_size": element}}
+
+
+def solved(tree):
+    result = simcase.run(Document.from_dict(copy.deepcopy(tree)), verbose=False)
+    return result, result.summary(), [d for d in result.doc.diagnostics if d.code == "W-INLET-CONDUCTION"]
+
+
+def test_the_water_takes_the_heat_in_2d():
+    result, summary, held = solved(channel(2, "entry", {"entry": "300 K"}, "0.125 mm"))
+    assert summary["mixing_cup_temperature"]["right"]["value"] - 300 == pytest.approx(RISE, rel=0.04)
+    assert abs(summary["inward_heat_rate_per_depth"]["entry"]["value"]) < 0.02 * 200     # 159 of 200 W/m before
+    assert not held and result.temperature.max() - 300 == pytest.approx(12.38, rel=0.05) # 0.0625 mm; 3.0 K before
+    assert "W-BACKFLOW-TEMPERATURE" not in summary["warnings"]           # "left" holds the edges of "entry" too
+
+
+def test_a_layers_side_is_an_inlet_of_its_own_in_3d():
+    """The part of "left" on the channel's layer, by the name the meshloom route gives it."""
+    result, summary, held = solved(channel(3, SIDE, {SIDE: "300 K"}, "1 mm"))
+    share = summary["prescribed_flow"][SIDE]
+    carried = share["actual"]["value"] / share["requested"]["value"]
+    rise = summary["mixing_cup_temperature"]["right"]["value"] - 300
+    excess = result.entering_excess(result.boundary_flows())            # the inlet's elements beside the hot plate
+    assert rise * carried * (1 - excess) == pytest.approx(RISE, rel=0.06) and not held
+    assert 0.2 < excess < 0.3 and any("the fluid enters with 27 % of the run's heat rate more" in d.message
+                                      for d in result.doc.diagnostics if d.code == "W-ENERGY-BALANCE")
+    assert set(summary["volumetric_flow_rate"]) == {SIDE, "right", "bottom", "top", "z1"}      # the copper end is not fluid's
+
+
+@pytest.mark.parametrize("dimension", [2, 3])
+def test_an_inlet_temperature_that_also_holds_the_solid_is_reported(dimension):
+    _result, summary, held = solved(channel(dimension, "left", {"left": "300 K"}, "1 mm"))
+    assert [d.path for d in held] == ["physics.cooling.prescribed_temperature.left"]
+    assert "also holds the solid that ends there: it takes" in held[0].message
+    assert "W-INLET-CONDUCTION" in summary["warnings"]
+    assert summary["mixing_cup_temperature"]["right"]["value"] - 300 < 0.3 * RISE
+
+
+def test_the_solids_end_keeps_its_own_temperature():
+    """A temperature written for the plate's end holds the point it shares with the inlet, also another one."""
+    tree = channel(3, SIDE, {SIDE: "300 K", "stack.plate.domain.x0": "310 K"}, "2 mm")
+    result, _summary, held = solved(tree)
+    nodes = result.mesh.nodes
+    corner = (nodes[:, 0] < 1e-9) & (abs(nodes[:, 2] - 1e-3) < 1e-9)
+    assert corner.sum() > 1 and set(result.temperature[corner]) == {310.0}
+    assert not any("holds the solid" in d.message for d in held)
+
+
+@pytest.mark.parametrize("change, match", [
+    (lambda e: e["prescribed_temperature"].pop(SIDE), "fluid enters through 'stack.channel.domain.x0'"),
+    (lambda e: e["prescribed_temperature"].update(left="300 K"), "shares mesh faces with"),
+    (lambda e: e["prescribed_temperature"].update({"stack.lid.domain.x0": "300 K"}), "no tag of that name")])
+def test_layer_names_are_checked(change, match):
+    tree = channel(3, SIDE, {SIDE: "300 K", "z1": "300 K"}, "2 mm")
+    change(tree["physics"]["cooling"])
+    with pytest.raises(DocumentError, match=match):
+        simcase.run(Document.from_dict(tree), verbose=False)
+
+
+def test_an_inlet_that_conducts_heat_through_the_water_is_reported():
+    """At a tenth of the speed about 10 % of the heat goes upstream through the water, out at the inlet."""
+    tree = channel(2, "entry", {"entry": "300 K"}, "0.125 mm")
+    tree["physics"]["cooling"]["flow"]["prescribed_velocity"]["entry"] = ["2 mm/s", "0 m/s"]
+    result = simcase.run(Document.from_dict(tree), verbose=False)
+    found = [d for d in result.doc.diagnostics if d.code == "W-INLET-CONDUCTION"]
+    assert [d.path for d in found] == ["physics.cooling.prescribed_temperature.entry"]
+    assert "by conduction through the entering fluid" in found[0].message and "Start the duct" in found[0].message
+    assert result.inlet_conduction(result.boundary_flows())["entry"][1] == pytest.approx(0.1, abs=0.02)

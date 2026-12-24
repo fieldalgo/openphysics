@@ -94,6 +94,58 @@ def fixed_dofs(mesh, order, dimension, tags) -> set:
     return out
 
 
+def sides_held(mesh, tag, fluid_regions, dimension) -> tuple:
+    """``(on the fluid, on a solid)``: the exterior edges or faces of ``tag`` by the region they bound."""
+    if dimension == 2:
+        from .conjugate_heat2d import tag_edge_rows
+        cells = tag_edge_rows(mesh, tag)[:, 2]
+    else:
+        from .conjugate_heat3d import _face_owner
+        owner = _face_owner(mesh.tets)
+        cells = np.array([owner[f] for f in map(tuple, np.sort(mesh.tagged_faces[tag], axis=1).tolist())], dtype=int)
+    fluid = np.isin(np.asarray(mesh.regions)[cells], [mesh.region_names.index(r) for r in fluid_regions])
+    return int(fluid.sum()), int((~fluid).sum())
+
+
+def solid_dofs(mesh, order, dimension, fluid_regions) -> np.ndarray:
+    """(n_dof,) True at the temperature dofs of the solid cells."""
+    cells = _dof_cells(mesh, order, dimension)
+    fluid = np.isin(np.asarray(mesh.regions), [mesh.region_names.index(r) for r in fluid_regions])
+    out = np.zeros(int(cells.max()) + 1, dtype=bool)
+    out[cells[~fluid].ravel()] = True
+    return out
+
+
+def entering_temperatures(mesh, prescribed, openings, order, fluid_regions, dimension) -> dict:
+    """The engine's ``prescribed_temperature`` for ``{tag: K}``. The temperature of a tag in ``openings`` (fluid crosses
+    it) that lies on the fluid alone is that of the entering fluid. The points it shares with a solid belong to the
+    wall, where no fluid enters, and are left free: a fixed one would take the solid's heat out through a line, which
+    has no width, and the more so the better the solid conducts. A tag left with no point keeps them."""
+    out, solid = {}, None
+    for tag, value in prescribed.items():
+        if tag in openings and not sides_held(mesh, tag, fluid_regions, dimension)[1]:
+            solid = solid_dofs(mesh, order, dimension, fluid_regions) if solid is None else solid
+            dofs = np.array(sorted(fixed_dofs(mesh, order, dimension, [tag])), dtype=int)
+            free = solid[dofs]
+            if free.any() and not free.all():
+                out.update({int(d): value for d in dofs[~free]})
+                continue
+        out[tag] = value
+    return out
+
+
+def heat_into_held_solids(mesh, reaction, tags, order, fluid_regions, dimension) -> dict:
+    """``{tag: W, or W/m in 2D}``: the heat that the prescribed temperature of each tag of ``tags`` puts into the solids
+    it also holds, for the tags on both the fluid and a solid (the points on both count to the solid)."""
+    out, solid = {}, None
+    for tag in tags:
+        if all(sides_held(mesh, tag, fluid_regions, dimension)):
+            solid = solid_dofs(mesh, order, dimension, fluid_regions) if solid is None else solid
+            dofs = np.array(sorted(fixed_dofs(mesh, order, dimension, [tag])), dtype=int)
+            out[tag] = float(np.asarray(reaction, dtype=float)[dofs[solid[dofs]]].sum())
+    return out
+
+
 def solid_balances(mesh, temperature, order, heat_kwargs, fluid_regions, dimension) -> dict:
     """``{solid region: {source, inward_flux, convective_in, prescribed_in, exterior_intake, to_fluid,
     to_other_solids, relative_balance}}`` (W per metre of depth in 2D, W in 3D)."""

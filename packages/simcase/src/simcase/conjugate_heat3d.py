@@ -65,6 +65,31 @@ def _refuse_03(tree):
 
 # ----------------------------------------------------------------------------- reading
 
+#: the sides of a layers stack as the geometry names them, and the tags of the extrude route
+LAYER_SIDES = {"x0": "left", "x1": "right", "y0": "bottom", "y1": "top"}
+
+
+def layer_sides(doc) -> dict:
+    """``{"<feature>.<layer>.domain.<x0|x1|y0|y1>": (tag, z0, z1)}``, z in m: the side of one layer of a lone layers
+    feature (the extrude route, whose tags hold the whole side), as the meshloom route names it."""
+    from .geometry_document import clipped_layers
+    if not t3.is_extrude_route(doc.component):
+        return {}
+    return {f"{doc.component.features[0].name}.{layer['name']}.domain.{side}": (tag, z0 * 1e-12, z1 * 1e-12)
+            for z0, z1, layer in clipped_layers(doc.component)[0] for side, tag in LAYER_SIDES.items()}
+
+
+def _boundary_faces(doc, mesh, built, boundary):
+    """The faces of a boundary name: ``thermal3d_natural.selection_faces``, or a layer's side."""
+    found = layer_sides(doc).get(boundary)
+    if found is None:
+        return thermal3d_natural.selection_faces(doc, mesh, built, boundary)
+    tag, z0, z1 = found
+    faces = np.asarray(mesh.tagged_faces.get(tag, np.zeros((0, 3))), dtype=int).reshape(-1, 3)
+    z = np.asarray(mesh.nodes, dtype=float)[faces, 2].mean(axis=1)
+    return faces[(z > z0) & (z < z1)]
+
+
 def _names(p):
     """``[(group, key, name)]`` of every boundary name of the entry, flow first."""
     out = [("flow", key, b) for key in flow3d.BOUNDARY_KEYS for b in (p["flow"].get(key) or {})]
@@ -115,12 +140,13 @@ def validate(doc) -> None:
     if not flow.get("prescribed_velocity"):
         _refuse(f"{path}.flow.prescribed_velocity: name at least one boundary with a prescribed velocity (a wall is "
                 "[0, 0, 0] m/s)", f"{path}.flow.prescribed_velocity", "E-KEY-MISSING")
-    owner = {}
+    owner, sides = {}, layer_sides(doc)
     for group, key, boundary in _names(p):
         at = f"{path}.flow.{key}.{boundary}" if group == "flow" else f"{path}.{key}.{boundary}"
         if boundary == INTERFACE:
             _refuse(f"{at}: {INTERFACE!r} is the fluid–solid wall {TYPE} adds; it takes no data", at)
-        m3._check_name(plan, comp, boundary, at, "A boundary of this kind")
+        if boundary not in sides:
+            m3._check_name(plan, comp, boundary, at, "A boundary of this kind")
         mine = (group, boundary)
         if mine in owner:
             _refuse(f"{at}: {boundary!r} is also in {owner[mine]}; give each boundary one {group} condition", at)
@@ -144,10 +170,12 @@ def validate(doc) -> None:
     if isinstance(source, dict):
         t3.source_keys(comp, plan.route, set(plan.regions), plan.complex, source, path)
     if plan.route == "extrude":
-        c2._refuse_inlet_without_temperature(p, path, SIDE_NORMALS)
+        c2._refuse_inlet_without_temperature(p, path, SIDE_NORMALS | {n: SIDE_NORMALS[t] for n, (t, _a, _b) in sides.items()})
     for tag in sorted(plan.tags - set(prescribed) - set(convection) - set(p.get("inward_heat_flux") or {})):
         where = f"{path}.prescribed_temperature.{tag}"
-        found = Diagnostic("I-DEFAULT-BOUNDARY", where, f"boundary {tag} has no heat condition: it is insulated")
+        part = [b for _group, _key, b in _names(p) if _group == "heat" and sides.get(b, ("",))[0] == tag]
+        found = Diagnostic("I-DEFAULT-BOUNDARY", where, f"boundary {tag} has no heat condition"
+                           + (f" beside {', '.join(part)}: the rest of it is insulated" if part else ": it is insulated"))
         if not any(d.code == found.code and d.path == found.path for d in doc.diagnostics):
             doc.diagnostics.append(found)
     if doc.si["study"] != {"type": "single"}:
@@ -167,7 +195,7 @@ def tagged_mesh(doc, mesh, built):
         if boundary in faces_of:
             continue
         at = f"{path}.flow.{key}.{boundary}" if group == "flow" else f"{path}.{key}.{boundary}"
-        faces = thermal3d_natural.selection_faces(doc, mesh, built, boundary)
+        faces = _boundary_faces(doc, mesh, built, boundary)
         if not len(faces):
             _refuse("selects no mesh face", at, "E-SELECTION-UNKNOWN")
         faces_of[boundary] = (faces, at)
@@ -246,6 +274,8 @@ class Prepared:
     tag_of: dict
     split: int
     mesh_seconds: float
+    #: the engine's ``prescribed_temperature`` (``conjugate_common.entering_temperatures``)
+    held_temperatures: dict
     #: ``flow3d.requested_flow`` of the prescribed velocities, by face tag
     requested_flow: dict
 
@@ -255,6 +285,7 @@ def prepare(doc, kept=None) -> Prepared:
     ``(mesh, route, built)`` of a mesh built before (``thermal3d._accept``)."""
     from galerkin import QuadraticMesh3D
     from galerkin.conjugate_heat3d import region_submesh_3d
+    from .conjugate_common import entering_temperatures
     from .geometry_document import GeometryError
     name, p, path = flow3d._entry(doc)
     t0 = time.perf_counter()
@@ -323,8 +354,10 @@ def prepare(doc, kept=None) -> Prepared:
         "convection": {tag_of[b]: (float(c["heat_transfer_coefficient"]), float(c["ambient_temperature"]))
                        for b, c in (p.get("convection") or {}).items()} or None,
         "element_order": order, "stabilization": p.get("stabilization", "supg")}
+    held = entering_temperatures(solve_mesh, heat_kwargs["prescribed_temperature"], {*requested, *outlets}, order,
+                                 fluid_regions, 3)
     return Prepared(solve_mesh, route, region_materials, fluid_regions, fluid_mesh, quadratic, model, flow_kwargs,
-                    taken, heat_kwargs, tag_of, split, time.perf_counter() - t0, requested)
+                    taken, heat_kwargs, tag_of, split, time.perf_counter() - t0, held, requested)
 
 
 def solve_flow(model, quadratic, kwargs):
@@ -386,7 +419,8 @@ def _solve(doc, prep, verbose):
     flow_seconds = time.perf_counter() - start
     try:
         heat, outside = solve_heat(solve_conjugate_heat_3d, ConjugateHeat3DResolutionWarning, prep.mesh,
-                                   prescribed_velocity=flow, **prep.heat_kwargs)
+                                   prescribed_velocity=flow,
+                                   **{**prep.heat_kwargs, "prescribed_temperature": prep.held_temperatures})
     except ValueError as exc:
         raise DocumentError(f"{path}: {exc}", path=path, code="E-CONTRACT") from exc
     result = Conjugate3DRunResult(doc, prep, flow, heat, {"mesh": prep.mesh_seconds, "flow": flow_seconds,
@@ -488,6 +522,8 @@ class Conjugate3DRunResult(c2.ConjugateRunResult):
 
     physics_type = TYPE
     flow_rate_unit = "m^3/s"
+    heat_rate_unit = "W"
+    dimension = 3
     result_format = RESULT_FORMAT
     field_layout = FIELD_LAYOUT
 
@@ -722,6 +758,8 @@ class Conjugate3DRunResult(c2.ConjugateRunResult):
         names = {t: b for b, t in self.prepared.tag_of.items()}
         for d in self.warnings:                     # the warning names the document's boundary, not a mesh tag
             for tag, b in names.items():
+                if tag != b and d.path.endswith(f".{tag}"):
+                    object.__setattr__(d, "path", d.path.removesuffix(tag) + b)
                 if tag != b and repr(tag) in d.message:
                     object.__setattr__(d, "message", d.message.replace(repr(tag), repr(b)))
 

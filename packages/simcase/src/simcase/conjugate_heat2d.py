@@ -56,6 +56,10 @@ PECLET_LIMIT = 1.0
 #: above this relative_energy_balance the run warns W-ENERGY-BALANCE (fixed before measuring; the examples' P2
 #: balances on their own meshes are a few 1e-3, a 3D mesh too coarse for its duct gives 1e-1)
 ENERGY_BALANCE_LIMIT = 1e-2
+#: W-INLET-CONDUCTION: the heat an inlet's prescribed temperature conducts, as a share of the largest heat rate of the
+#: run, from which it is reported: in a solid it also holds, and in the fluid alone
+HELD_SOLID_SHARE = 0.01
+INLET_FLUID_SHARE = 0.05
 #: inflow below this share of the largest boundary throughput is round-off on a wall (amendment A1)
 BACKFLOW_FLOOR = 1e-9
 _EDGE_POINTS, _EDGE_WEIGHTS = np.polynomial.legendre.leggauss(5)
@@ -385,6 +389,8 @@ class Prepared:
     heat_kwargs: dict
     split: int
     mesh_seconds: float
+    #: the engine's ``prescribed_temperature`` (``conjugate_common.entering_temperatures``)
+    held_temperatures: dict = field(default_factory=dict)
     #: ``flow2d.boundary_values``'s flow of each name whose prescribed velocity has a net flow
     requested_flow: dict = field(default_factory=dict)
 
@@ -393,6 +399,7 @@ def prepare(doc, meshed=None) -> Prepared:
     """The split meshes and both solves' arguments; ``meshed`` = ``conjugate_heat2d_mesh(doc)`` reuses a region mesh
     (as ``run`` would mesh it), otherwise the document is meshed here."""
     from galerkin.conjugate_heat import region_submesh
+    from .conjugate_common import entering_temperatures
     _name, p, path = common.entry(doc)
     if meshed is None:
         region_mesh, region_materials, mesh_seconds = common.mesh(doc)
@@ -428,8 +435,17 @@ def prepare(doc, meshed=None) -> Prepared:
     refuse_no_outlet(path, flow.get("traction"), [v["requested"] for v in requested.values()])
     flow_kwargs, taken = flow_arguments(doc, fluid_mesh, region_materials)
     heat_kwargs = heat_arguments(doc, mesh, region_materials, fluid_regions)
+    held = entering_temperatures(mesh, heat_kwargs["prescribed_temperature"], {*requested, *(flow.get("traction") or {})},
+                                 heat_kwargs["element_order"], fluid_regions, 2)
+    for tag in set(heat_kwargs["prescribed_temperature"]) - set(held):      # the engine no longer sees these names
+        for key in ("inward_heat_flux", "convection"):
+            for other in heat_kwargs[key] or {}:
+                if edge_keys(mesh.boundary_edges[tag]) & edge_keys(mesh.boundary_edges[other]):
+                    at = f"{path}.{key}.{other}"
+                    common.refuse(f"{at}: {other!r} shares edges with {tag!r}, which has a prescribed_temperature; the "
+                                  f"{key} would have no effect there. Give each edge one condition", at, "E-CONTRACT")
     return Prepared(mesh, region_materials, fluid_regions, fluid_mesh, flow.get("model", FLOW_MODELS[0]), flow_kwargs,
-                    taken, heat_kwargs, split, mesh_seconds, requested)
+                    taken, heat_kwargs, split, mesh_seconds, held, requested)
 
 
 def conjugate_heat2d_mesh(doc):
@@ -471,7 +487,8 @@ def _finish(doc, prep, verbose):
     flow_seconds = time.perf_counter() - start
     try:
         heat, outside = solve_heat(solve_conjugate_heat, ConjugateHeatResolutionWarning, prep.mesh,
-                                   prescribed_velocity=flow, **prep.heat_kwargs)
+                                   prescribed_velocity=flow,
+                                   **{**prep.heat_kwargs, "prescribed_temperature": prep.held_temperatures})
     except ValueError as exc:
         common.solver_refusal(exc, path)
     result = ConjugateRunResult(doc, prep, flow, heat,
@@ -583,6 +600,8 @@ class ConjugateRunResult:
 
     physics_type = TYPE
     flow_rate_unit = "m^2/s"
+    heat_rate_unit = "W/m"
+    dimension = 2
     result_format = RESULT_FORMAT
     field_layout = FIELD_LAYOUT
 
@@ -693,17 +712,54 @@ class ConjugateRunResult:
                 "interior_jump": float(h.interior_jump_heat_rate_per_depth),
                 "heat_rate_identity": identity, "advective_identity": split}
 
+    def entering_excess(self, flows) -> float:
+        """The heat that enters above that of the prescribed temperatures, through the inlets whose points on a solid are
+        free (``conjugate_common.entering_temperatures``), as a share of the largest term of the energy balance."""
+        prep, balance = self.prepared, self.energy_balance(flows)
+        written = prep.heat_kwargs["prescribed_temperature"]
+        excess = sum(written[t] * flows[t]["rho_c_flow"] - flows[t]["enthalpy_flow"]
+                     for t in written if t not in prep.held_temperatures and t in flows)
+        return float(excess) / max(abs(balance["source"]), abs(balance["conductive_in"]), abs(balance["enthalpy_outflow"]),
+                                   np.finfo(float).tiny)
+
+    def inlet_conduction(self, flows) -> dict:
+        """``{tag: (heat put in by conduction, share, whether into a solid)}``: the boundaries where fluid enters whose
+        prescribed temperature conducts more than ``HELD_SOLID_SHARE`` of the run's largest heat rate through a solid it
+        also holds, or ``INLET_FLUID_SHARE`` through the fluid alone."""
+        from .conjugate_common import heat_into_held_solids
+        prep, h = self.prepared, self.heat
+        tags = [t for t in prep.heat_kwargs["prescribed_temperature"] if t in flows and flows[t]["flow"] < -self.floor(flows)]
+        solids = heat_into_held_solids(self.mesh, self._rate("reaction_heat_rate_per_depth"), tags, h.element_order,
+                                       prep.fluid_regions, self.dimension)
+        by_name, names = self.heat_by_tag(), {t: b for b, t in getattr(prep, "tag_of", {}).items()}
+        source = float(np.sum(np.abs(self._rate("generated_heat_rate_per_depth"))))
+        largest = max(source, *map(abs, by_name.values()), *map(abs, solids.values()), np.finfo(float).tiny)
+        rates = {t: (solids.get(t, by_name[names.get(t, t)]), t in solids) for t in tags}
+        return {t: (rate, abs(rate) / largest, solid) for t, (rate, solid) in rates.items()
+                if abs(rate) >= (HELD_SOLID_SHARE if solid else INLET_FLUID_SHARE) * largest}
+
+    def _rate(self, name):
+        return getattr(self.heat, name)
+
     def backflow(self, flows) -> dict:
         """Amendment A1: the flow boundaries without a prescribed temperature through which fluid enters."""
         prescribed = set(self.prepared.heat_kwargs["prescribed_temperature"])
+        edges = getattr(self.flow.mesh, "boundary_edges", {})             # 2D: a side also holds the edges of a selection on it
+        named = set().union(*(edge_keys(edges[t]) for t in prescribed if t in edges))
         floor = self.floor(flows)
         out = {}
         for tag, v in flows.items():
-            if tag in prescribed or tag == INTERFACE:
+            if tag in prescribed or tag == INTERFACE or (tag in edges and self._enters_only(edges[tag], named)):
                 continue
             if v["inflow"] > floor:
                 out[tag] = {"inflow": v["inflow"], "share": v["inflow"] / (v["inflow"] + v["outflow"])}
         return out
+
+    def _enters_only(self, edges, named) -> bool:
+        """Whether every edge of ``edges`` through which fluid enters is in ``named``."""
+        index = {tuple(sorted(e)): k for k, e in enumerate(np.asarray(self.flow.edges, dtype=int).tolist())}
+        moving = np.linalg.norm(np.asarray(self.flow.velocity, dtype=float)[len(self.flow.mesh.nodes):], axis=1)
+        return all(e in named or not moving[index[e]] for e in edge_keys(edges))
 
     def add_warnings(self):
         from physmat.units import Diagnostic
@@ -733,9 +789,25 @@ class ConjugateRunResult:
                                     "the heat entering and leaving disagree by that share, so the mesh is too coarse "
                                     "for this flow; solve again on a finer mesh (a smaller element_size) and compare "
                                     "the temperatures"))
+        excess = self.entering_excess(flows)
+        if abs(excess) > ENERGY_BALANCE_LIMIT:
+            notes.append(Diagnostic("W-ENERGY-BALANCE", "mesh.element_size",
+                                    f"the fluid enters with {100 * abs(excess):.2g} % of the run's heat rate "
+                                    f"{'more' if excess > 0 else 'less'} than its prescribed_temperature gives it: the inlet's "
+                                    "elements beside a solid take part of the solid's temperature. The share falls with "
+                                    "their size; use a smaller element_size at the inlet and compare the temperatures"))
         notes += flow2d.flow_rate_notes(self.prescribed_flow(flows), f"{path}.flow", self.flow_rate_unit)
         if self.temperature_outside_data:
             notes.append(Diagnostic("W-TEMPERATURE-OUTSIDE-DATA", "mesh.element_size", self.temperature_outside_data))
+        for tag, (rate, share, solid) in self.inlet_conduction(flows).items():
+            heat = f"{abs(rate):.3g} {self.heat_rate_unit}, {100 * share:.2g} % of the largest heat rate"
+            notes.append(Diagnostic("W-INLET-CONDUCTION", f"{path}.prescribed_temperature.{tag}", (
+                f"fluid enters through {tag!r}, whose prescribed_temperature also holds the solid that ends there: it "
+                f"{'takes' if rate < 0 else 'gives'} {heat}, {'out of' if rate < 0 else 'into'} the solid. If only the "
+                "entering fluid has this temperature, name the fluid's part of the boundary") if solid else (
+                f"the prescribed_temperature of the inlet {tag!r} {'takes' if rate < 0 else 'gives'} {heat}, by "
+                "conduction through the entering fluid: the heated part is too close to the inlet. Start the duct "
+                "before the solid, so that the fluid enters where nothing is heated")))
         for tag, v in self.backflow(flows).items():
             notes.append(Diagnostic("W-BACKFLOW-TEMPERATURE", f"{path}.flow",
                                     f"fluid enters through {tag!r} ({v['share']:.3g} of its flow) and {tag!r} has no "
