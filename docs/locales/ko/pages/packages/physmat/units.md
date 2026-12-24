@@ -269,7 +269,7 @@ error E-UNIT-NOT-ACCEPTED at physics.solid.conditions.bore.gauge_pressure
 `mechanics.finite_strain_plasticity3d`의 `E-PATH-STOPPED`와 `W-P1-LOCKING`,
 `mechanics.response_spectrum3d`와 `mechanics.random_vibration3d`의 `W-MODES-INCOMPLETE`,
 `results.fatigue`의 `W-FATIGUE-UNBOUNDED`, `simcase validate`의 `W-MESHER-MISSING`, 유동 문서의 `W-LAMINAR-LIMIT`과 `W-PRESCRIBED-FLOW`,
-`mechanics.state_space3d`의 `W-FREQUENCY-ROUNDING`, `W-MODEL-ERROR`, `W-NO-EFFECT`(이 유형은 `W-P1-LOCKING`도 냄), 유동 문서의 `W-LAMINAR-LIMIT`과 `W-PRESCRIBED-FLOW`,
+`em.transient_eddy3d`의 `W-CURRENT-STEP`, `thermal.phase_change2d`의 `W-PHASE-STEP`, `thermal.transient2d`와 `thermal.transient3d`의 `W-TRANSIENT-OVERSHOOT`, `thermal.steady2d`와 `thermal.steady3d`의 `W-SOURCE-RESOLUTION`, `species.transport2d`의
 `em.transient_eddy3d`의 `W-CURRENT-STEP`, `thermal.phase_change2d`의 `W-PHASE-STEP`, `species.transport2d`의
 `W-INFLOW-NO-INLET`, `em.driven3d`의 `W-WAVELENGTH-MESH`, `acoustics.thermoviscous2d`의 `W-BOUNDARY-LAYER-MESH`·`W-BOUNDARY-LAYER-RANGE`·`W-TRANSMISSION-END`,
 `mechanics.phase_field_fracture2d`의 `W-RESOLUTION`, `results.mesh_check`를 받는 문서의 `W-MESH-CHANGE`와 `W-PEAK-UNBOUNDED`, `fsi.steady2d`·`fsi.transient2d`의 `W-FSI-INTERFACE-POWER`와
