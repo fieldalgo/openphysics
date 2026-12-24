@@ -996,6 +996,7 @@ def _summary(doc, mesh, region_materials, inputs, engine, steps, rows, arrays, p
              timings, minimum_angle):
     import galerkin
     import scipy
+    from ._contact_checks import elements_to_edge
     from . import __version__
     vo, ta = results_common.value_object, results_common.tagged_array
     name, p = next(iter(doc.si["physics"].items()))
@@ -1053,12 +1054,13 @@ def _summary(doc, mesh, region_materials, inputs, engine, steps, rows, arrays, p
         if hasattr(step, "geometry_iterations"):
             entry["geometry_iterations"] = int(step.geometry_iterations)
             entry["geometry_change"] = float(step.geometry_change)
-        for q in p["contact"]:
+        for q, pair, c in zip(p["contact"], inputs["steps"][k].contact_pairs, step.contact):
             state = r[q]["state"]
             block = {"force_per_depth": ta(r[q]["force_per_depth"], "force_per_depth"),
                      "contact_width": vo(r[q]["width"], "length"),
                      "maximum_contact_pressure": vo(float(r[q]["pressure"].max(initial=0.0)), "contact_pressure"),
                      "active_nodes": int(np.count_nonzero(state > 0)),
+                     "elements_to_edge": elements_to_edge(inputs["steps"][k].bodies[pair.slave[0]], pair.slave[1], c),
                      "unpaired_slave_nodes": int(r[q]["unpaired"])}
             if frictional(p):
                 block["stick_nodes"] = int(np.count_nonzero(state == 1))

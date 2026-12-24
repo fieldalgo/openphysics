@@ -6,14 +6,34 @@ from __future__ import annotations
 import re
 import warnings
 
+import numpy as np
+
 from .diagnostics import DocumentError
+
+
+#: the codes of these notes
+CODES = ("W-CONTACT-MISSED", "W-CONTACT-COARSE", "W-CONTACT-PRESSURE")
+
+
+def elements_to_edge(body, tag, contact):
+    """The elements from the middle to the edge of the patch with the largest pressure, for a summary: None without contact and
+    for a patch that covers its whole slave surface."""
+    from galerkin.kernels import patch_elements
+    mesh, nodes = body.mesh, np.asarray(contact.nodes, dtype=int)
+    active = (np.asarray(contact.state) > 0 if hasattr(contact, "state")
+              else np.isin(nodes, np.asarray(contact.active)))
+    facets = mesh.tagged_faces[tag] if np.shape(mesh.nodes)[1] == 3 else mesh.boundary_edges[tag]
+    pressure = np.asarray(contact.contact_pressure, dtype=float)
+    found = patch_elements(mesh.nodes, facets, nodes, active, pressure, pressure)
+    return None if found is None or not np.isfinite(found[1]) else float(found[1])
 
 
 def solve_contact(solve, path, pairs):
     """``(solve(), [(code, path, message), ...])``. pairs: the names of the contact pairs in the engine's order. A missed
     contact is refused with ``E-DOMAIN`` at its pair; other warnings pass through."""
-    from galerkin.contact3d import CoarseContactWarning, MissedContactError, MissedContactWarning
-    codes = {MissedContactWarning: "W-CONTACT-MISSED", CoarseContactWarning: "W-CONTACT-COARSE"}
+    from galerkin.contact3d import CoarseContactWarning, ContactPressureWarning, MissedContactError, MissedContactWarning
+    codes = {MissedContactWarning: "W-CONTACT-MISSED", CoarseContactWarning: "W-CONTACT-COARSE",
+             ContactPressureWarning: "W-CONTACT-PRESSURE"}
 
     def at_pair(message):
         found = re.match(r"contact pair (\d+)", message)

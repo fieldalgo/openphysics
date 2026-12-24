@@ -46,6 +46,8 @@ matrices these assembly functions place, for galerkin's own modules.
   ``verify_snapshot`` (those of ``galerkin.thermoelasticity``); all from the
   package-private ``galerkin._mechanics_kernels`` since L2 commit 8, so that the clean
   public mechanics modules hold no removed name;
+- contact: ``patch_elements``, the elements across a contact patch and how its largest pressure stands out (of the
+  package-private ``galerkin._contact_patch``);
 - the moving-mesh solves ``solve_steady_heat_moving``, ``solve_transient_heat_moving``,
   ``solve_steady_electric_moving``, ``solve_elasticity_moving``,
   ``solve_thermoelasticity_moving`` and ``solve_steady_thermoelasticity_moving`` (the
@@ -102,6 +104,7 @@ from .solver import solve_dirichlet
 from ._heat_kernels import dirichlet_from_faces, scalar_boundary_system, source_load_3d
 from ._p2_geometry import space as p2_space
 from ._thermoviscous2d import Boundary as ThermoviscousBoundary
+from ._contact_patch import patch_elements
 from ._mechanics_kernels import (at_fixed, body_load, check_solution, constitutive, displacement,
                                  element_constitutive, element_materials, lame, physical_energy,
                                  stiffness_and_stress, stress_of, thermal_coefficient, vector_stiffness,
@@ -127,6 +130,8 @@ __all__ = [
     "lame", "constitutive", "element_materials", "element_constitutive", "stiffness_and_stress", "stress_of",
     "body_load", "check_solution", "displacement", "at_fixed", "vector_stiffness",
     "thermal_coefficient", "physical_energy", "verify_snapshot",
+    # contact: the elements across a patch
+    "patch_elements",
     # moving-mesh solves
     "solve_steady_heat_moving", "solve_transient_heat_moving", "solve_steady_electric_moving",
     "solve_elasticity_moving", "solve_thermoelasticity_moving", "solve_steady_thermoelasticity_moving",
