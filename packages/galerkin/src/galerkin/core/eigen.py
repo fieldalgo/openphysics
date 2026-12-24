@@ -69,6 +69,51 @@ def arpack_rng(solver="eigs") -> dict:
     return {"rng": np.random.default_rng(0)} if _takes_rng(function) else {}
 
 
+class EigenSearchError(spla.ArpackNoConvergence, ValueError):
+    """ARPACK did not find the wanted eigenvalues, in a wider search either. ``eigenvalues`` and ``eigenvectors`` hold
+    those that the last search did find."""
+
+    def __str__(self):
+        return super().__str__().removeprefix("ARPACK error -1: ")
+
+
+#: the Krylov spaces of the searches after one that did not converge: at least so many vectors, and so many times ``k``
+WIDER = ((60, 4), (160, 8))
+#: the restarts of each; a search that converges needs a few dozen
+WIDER_RESTARTS = 1000
+
+
+def arpack_search(solver, operator, **options):
+    """``solver(operator, **options)``, SciPy's eigs or eigsh, repeated in wider Krylov spaces when it does not converge.
+
+    One starting vector holds one direction of a repeated eigenvalue; the others enter by rounding, and a search among
+    many equal ones can stall by chance. A search that converges at once is SciPy's to the bit. Raises
+    ``EigenSearchError``, which is SciPy's ``ArpackNoConvergence`` and a ValueError, when the wider ones stall too."""
+    try:
+        return solver(operator, **options)
+    except spla.ArpackNoConvergence as exc:
+        failed = exc
+    k, size, used = options["k"], operator.shape[0], options.get("ncv") or 0
+    for least, times in WIDER:
+        vectors = min(size, max(least, times * k, used + 1))
+        try:
+            return solver(operator, **{**options, "ncv": vectors, "maxiter": WIDER_RESTARTS, **_fresh(options)})
+        except spla.ArpackNoConvergence as exc:
+            failed = exc
+        used = vectors
+    values = failed.eigenvalues
+    raise EigenSearchError(
+        f"the search for eigenvalues found only {len(values)} of {k}, in wider searches too. It stalls when many are "
+        "equal or nearly so, as in a model of many identical parts or one that is symmetric in several directions. Ask "
+        "for another number of modes (a few more, or fewer), or model one of the identical parts, or the symmetric part "
+        f"({failed})", values, failed.eigenvectors) from failed
+
+
+def _fresh(options):
+    """The restart generator of ``arpack_rng`` anew: the search that stalled has drawn from the other."""
+    return {"rng": np.random.default_rng(0)} if "rng" in options else {}
+
+
 def dominant_eigenvalue(operator, tol):
     """The eigenvalue of largest modulus of ``operator`` (ARPACK, v0 = ones, seeded), or None when
     ARPACK does not converge. It calls SciPy's eigs as imported, so a test that replaces

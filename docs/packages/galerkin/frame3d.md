@@ -55,6 +55,10 @@ r.reaction_force[0], r.reaction_moment[0]
     sections), the first modes can then all be torsional and hide the bending load. To get the bending load,
     either ask for more modes than the members have free twist unknowns and read `torsion_energy_fraction`
     (≈ 1 torsional, ≈ 0 bending), or pass `torsional_buckling=False`, which leaves the torsional term out.
+  - Up to 3,000 free unknowns the factors come from a dense solve. Above that ARPACK searches for them, and the factors below
+    the highest returned one are counted from a factorization, so copies that identical columns share are not left out.
+    Among many equal factors a search can stall; wider ones follow. If these stall too, a `ValueError` says how many of
+    the factors found are equal and what to change. Such a solve can take minutes before the wider searches start.
   - **Left out:**
     - the geometric terms of bending and twisting moments, so there is no lateral–torsional buckling. **The true load
       factor can then be much lower.** The L-shaped strip of Code_Aster's SSLL105, loaded in its plane, buckles
@@ -168,7 +172,8 @@ the member. Shear stresses are not reported.
 - a component that is both held and prescribed;
 - `mode_count` < 1 or above the free unknowns;
 - `stations` < 2;
-- buckling without any compressed member, or without a positive factor.
+- buckling without any compressed member, or without a positive factor;
+- buckling of more than 3,000 free unknowns whose search stalls among equal factors.
 
 Text values and JAX or PyTorch values raise `TypeError`.
 

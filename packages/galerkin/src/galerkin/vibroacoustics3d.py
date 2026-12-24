@@ -44,7 +44,7 @@ from ._acoustics3d_common import complex_value as _complex_value, face_areas as 
 from ._dynamic_stiffness import SYMMETRIC_ORDERING, inverse_one_norm as _inverse_one_norm
 from .assembly3d import assemble_mass_3d as _assemble_mass_3d, assemble_stiffness_3d as _assemble_stiffness_3d
 from .core.checks import optional_nonnegative_scalar, positive_integer, real_array
-from .core.eigen import arpack_rng
+from .core.eigen import arpack_rng, arpack_search
 
 __all__ = ["Vibroacoustic3DResult", "VibroacousticModes3DResult", "solve_vibroacoustic_3d",
            "solve_vibroacoustic_modes_3d"]
@@ -524,7 +524,7 @@ def solve_vibroacoustic_modes_3d(mesh, *, solid_region_names, mass_density, youn
     except RuntimeError as exc:
         raise ValueError("singular shifted vibro-acoustic pencil") from exc
     operator = sp.linalg.LinearOperator((size, size), matvec=lambda v: lu.solve(mass @ v), dtype=float)
-    theta, vectors = eigs(operator, k=count, which="LM", v0=np.ones(size), **arpack_rng("eigs"))
+    theta, vectors = arpack_search(eigs, operator, k=count, which="LM", v0=np.ones(size), **arpack_rng("eigs"))
     values = (shift + 1.0 / theta) * unit
     shift *= unit
     order = np.argsort(values.real)

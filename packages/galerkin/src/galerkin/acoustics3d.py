@@ -55,7 +55,7 @@ from ._acoustics3d_common import complex_value as _complex_value, face_areas as 
 from ._pivot_check import pivots_accepted as _pivots_accepted
 from ._public import ResultSurface, refuse_tagged_text, refuse_text
 from . import _thermoviscous
-from .core.eigen import arpack_rng
+from .core.eigen import arpack_rng, arpack_search
 from ._tetra_materials import refuse_live_3d, region_property
 from ._thermal3d_p2 import assemble as _assemble_p2, unit_stiffness as _p2_unit_stiffness
 from ._thermal3d_p2 import basis as _p2_basis, basis_gradients as _p2_basis_gradients
@@ -602,8 +602,8 @@ def solve_acoustic_modes_3d(mesh, *, mass_density, speed_of_sound, mode_count=1,
     scale = abs(kf.diagonal()).max() / abs(mf.diagonal()).max()
     # a fixed start vector and a seeded restart generator (as cavity.py): without them ARPACK starts from
     # operating-system entropy and the result differs from run to run in the last bits
-    values, vectors = eigsh(kf, k=int(mode_count), M=mf, sigma=-1e-6 * scale, which="LM",
-                            v0=np.random.default_rng(0).standard_normal(free.size), **arpack_rng("eigsh"))
+    values, vectors = arpack_search(eigsh, kf, k=int(mode_count), M=mf, sigma=-1e-6 * scale, which="LM",
+                                    v0=np.random.default_rng(0).standard_normal(free.size), **arpack_rng("eigsh"))
     order_ = np.argsort(values)
     values, vectors = values[order_], vectors[:, order_]
     shapes = np.zeros((n, int(mode_count)))
