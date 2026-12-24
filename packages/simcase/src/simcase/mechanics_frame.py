@@ -81,7 +81,7 @@ def _slots(kind):
     def refused(key, message, code="E-CONTRACT"):
         return {"pattern": f"{p}.{key}", "kind": "refused", "code": code, "message": message}
 
-    out = [leaf("type", "enum", values=[kind], required=True), leaf("accept", "accept"),
+    out = [leaf("type", "enum", values=[kind], required=True),
            obj("held"), lst("held.*"), leaf("held.*[]", "enum", values=[*COMPONENTS, "clamped", "pinned"]),
            obj("springs"), obj("springs.*")]
     out += [q(f"springs.*.{c}", "translational_spring_stiffness") for c in COMPONENTS[:3]]
