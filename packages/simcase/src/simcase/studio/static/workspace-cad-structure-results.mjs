@@ -12,7 +12,7 @@ import {claimCentre,ownsCentre,releaseCentre} from './workspace-cad-centre.mjs';
 import {cadText,STRUCTURAL_KINDS} from './workspace-cad-ko.mjs';
 import {timeText} from './workspace-cad-studies.mjs';
 import {cadResultName} from './workspace-cad-heat-record.mjs';
-import {ELEMENT_MEANS,NODAL_MEANS,recordMemoryStopText,recordOrderText,recordShapeText,recordSolverText,straightFaceText,straightFacesWarning} from './workspace-cad-element-order.mjs';
+import {recordMemoryStopText,recordOrderText,recordShapeText,recordSolverText,straightFaceText,straightFacesWarning,stressReadingText} from './workspace-cad-element-order.mjs';
 import {cadFaceLabel} from './workspace-cad-boundaries.mjs';
 import {bodyFieldSurface,bodyChoice,shownBodies,partialScaleText,NO_BODY_TEXT,HIDDEN_BODIES} from './workspace-cad-body-surface.mjs';
 
@@ -345,7 +345,7 @@ export function mountStructureResults(host,record,state,{word,render=()=>{},titl
    `${stressText(b.min_principal_pa)} — ${stressText(b.max_principal_pa)}`,...energy?[`${g(b.strain_energy_j)} J`]:[]])));
  // section 15.5 (Q15): the stresses listed are element means, at either order; on curved edges the nodal value is beside
  // them, and the colours still come from the means
- {const p=el('p',{className:'cad-structure-means'});cadText(p,nodal?NODAL_MEANS:ELEMENT_MEANS);box.append(p);}
+ {const p=el('p',{className:'cad-structure-means'});cadText(p,stressReadingText(record,nodal));box.append(p);}
  const overlaps=overlapRows(record);
  if(overlaps.length){
   const over=overlaps.filter(o=>o.max_overlap_mm>0);

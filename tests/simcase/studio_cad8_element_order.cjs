@@ -46,6 +46,13 @@ test('curved faces that carry conditions are named at second order; flat ones ar
 test('the results: element means at either order, and a run at second order',()=>{
  assert.match(O.ELEMENT_MEANS.en,/^Stresses are each tetrahedron's mean, and the largest listed is the largest mean: not a peak at a point or a node\./);
  assert.match(O.ELEMENT_MEANS.ko,/^응력은 사면체마다의 평균이며/);
+ // how far a listed stress may be from a peak: said of a first-order run and of the nodal value, with what was measured
+ const first=O.stressReadingText({mesh:{nodes:100}},false),straight=O.stressReadingText({mesh:{element_order:2}},false),curved=O.stressReadingText({mesh:{element_order:2}},true);
+ assert.deepEqual(first,{en:`${O.ELEMENT_MEANS.en} In the fillet of the one stepped bar measured, first-order elements gave 9 to 32 % less than the reference at the default curve tolerance. To read a peak stress, use second order with curved edges.`,
+  ko:`${O.ELEMENT_MEANS.ko} 측정한 단 붙은 판 하나의 필렛에서 1차 요소의 값은 기본 곡선 허용오차에서 기준보다 9~32 % 낮았습니다. 최대 응력은 휘어진 2차 요소로 보십시오.`});
+ assert.deepEqual(straight,O.ELEMENT_MEANS);
+ assert.deepEqual(curved,{en:`${O.NODAL_MEANS.en} In the fillet of the one stepped bar measured, the nodal value was within 2 % of the reference with six or more pieces in the quarter turn, and 2 to 31 % low with two. A smaller curve tolerance of the mesh gives more pieces.`,
+  ko:`${O.NODAL_MEANS.ko} 측정한 단 붙은 판 하나의 필렛에서 절점 값은 90도를 여섯 조각 이상으로 나누면 기준과 2 % 안이었고, 두 조각이면 2~31 % 낮았습니다. 메시의 곡선 허용오차를 줄이면 조각이 늘어납니다.`});
  assert.equal(O.recordOrderText({mesh:{nodes:100,tetrahedra:400}}),null);
  assert.deepEqual(O.recordOrderText({mesh:{nodes:3831,tetrahedra:16891,element_order:2,quadratic_nodes:20722}}),
   {en:'Solved at second order: ten-node tetrahedra, 20,722 edge nodes added to the mesh\'s 3,831.',ko:'2차로 풀었습니다: 10절점 사면체, 메시의 절점 3,831개에 모서리 절점 20,722개를 더함.'});
