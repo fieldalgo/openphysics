@@ -492,7 +492,7 @@ function guardLeave(target,model,proceed){
 }
 function endLeave(go){
  const pending=pendingLeave;pendingLeave=null;leaveDialog.close();if(!pending)return;
- if(go===false){restoreDialogFocus(pending.opener);notice(pending.kind==='project'?'Kept the current project and its runs.':'Kept the current model and its runs.');return;}
+ if(go===false){pairRestoring=null;restoreDialogFocus(pending.opener);notice(pending.kind==='project'?'Kept the current project and its runs.':'Kept the current model and its runs.');return;}
  if(go==='save'){
   (pending.kind==='project'?saveProjectFile({saveAs:false}):saveSessionFile({saveAs:false})).then(()=>{
    // the file was not written (the 16 MiB question, a cancel or a refusal): stay, and say so
@@ -1068,7 +1068,7 @@ const dialog=document.createElement('dialog');dialog.id='load-confirm';dialog.se
 dialog.innerHTML='<h2 id="load-confirm-title">Replace current inputs?</h2><p id="load-confirm-description">Save your current design first if you want to keep it.</p><dl id="load-summary" class="load-summary"></dl><button id="cancel-load">Keep current</button> <button id="confirm-load">Replace inputs</button>';
 document.body.append(dialog);
 function restoreDialogFocus(opener){if(opener?.isConnected&&!opener.disabled)opener.focus({preventScroll:true});}
-function cancelLoad(){const opener=pendingLoad?.opener;pendingLoad=null;workspaceLoads.invalidate();dialog.close();restoreDialogFocus(opener);notice('Open cancelled. Current inputs kept.');}
+function cancelLoad(){const opener=pendingLoad?.opener;pendingLoad=null;pairRestoring=null;workspaceLoads.invalidate();dialog.close();restoreDialogFocus(opener);notice('Open cancelled. Current inputs kept.');}
 $('cancel-load').onclick=cancelLoad;
 dialog.oncancel=event=>{event.preventDefault();cancelLoad();};
 $('confirm-load').onclick=()=>{
@@ -1541,23 +1541,30 @@ function resumeOffer(){
 // Replace; Cancel stops both), the other model's record, found again by its model, time and file
 // (the first restore moves the stored records). The tab then shows the newest record's model.
 // A failed second restore keeps the first and says so; that model's card offer stays.
+// A pair restore between its first model and its second (the time it began): the first model is in the tab and the
+// second still being read and checked by the server, so a project saved then would hold the first alone. Saves wait.
+let pairRestoring=null;
+const PAIR_WAIT_MS=120000;   // a restore that never ends (its second model failed to open) does not hold saves for ever
+const pairPending=()=>pairRestoring!==null&&Date.now()-pairRestoring<PAIR_WAIT_MS;
 function restorePair(index,opener){
  const first=recoveryList().find(e=>e.index===index);if(!first)return;
  const entry=recoveredEntry(first.recovered,first.file),other=entry.also?.[0];
  const own=options=>index<0?recoverLatest(opener,options):recoverEarlier(index,opener,options);
  if(!other||other.inTab||!other.record){own();return;}
+ pairRestoring=Date.now();
+ const end=()=>{pairRestoring=null;};
  const card=first.recovered.session.application==='multiphysics'?'heated-waveguide':'optical',firstFile=first.recovered.savedFile,record=other.record;
  // the optical model's title as pairLine names it (round 34, M2)
  const opticalTitle=card==='heated-waveguide'?other.model:entry.model||'Optical waveguide';
  const then=async()=>{
   await renderEarlierSessions();
   const again=recoveryList().find(e=>e.recovered.session.application===record.application&&e.recovered.savedAt===record.savedAt&&entryFile(e)===record.file);
-  if(!again){notice(`${other.model} was not restored: its browser record is no longer stored.`);return;}
-  const done=()=>{chooseTemplate(card);notice(`Restored ${pairLine(entry,{model:other.model,runs:record.runs})} from this browser, not recomputed.`);};
-  const options={then:()=>{done();appendCurrentInputs(opticalTitle);},failed:message=>notice(`${other.model} was not restored: ${message}`),projectMatched:firstFile?.current===true&&firstFile.name===record.file};
+  if(!again){end();notice(`${other.model} was not restored: its browser record is no longer stored.`);return;}
+  const done=()=>{end();chooseTemplate(card);notice(`Restored ${pairLine(entry,{model:other.model,runs:record.runs})} from this browser, not recomputed.`);};
+  const options={then:()=>{done();appendCurrentInputs(opticalTitle);},failed:message=>{end();notice(`${other.model} was not restored: ${message}`);},projectMatched:firstFile?.current===true&&firstFile.name===record.file};
   if(again.kind==='latest')recoverLatest(opener,options);else recoverEarlier(again.index,opener,options);
  };
- own({then});
+ own({then,failed:message=>{end();notice((index<0?'Session recovery failed: ':'Earlier session not recovered: ')+message+(index<0?' Current inputs and results kept.':''));}});
 }
 function restoredFrom(index){if(!Number.isInteger(index))return;restoredIndex=index;renderEarlierSessions();}
 // A later call supersedes an earlier one still reading storage, so the list is never doubled.
@@ -2552,6 +2559,7 @@ function saveSessionFile({saveAs=false,keepSelected=false}={}){
 function saveProjectFile({saveAs=false,keep=[]}={}){
  const failed=e=>{notice('Project not saved: '+e.message);return {written:false};};
  if(savingFile){notice('A save is already in progress.');return Promise.resolve({written:false});}
+ if(pairPending()){notice('Project not saved: both models are still being restored from this browser; save once they are both back. Nothing was written.');return Promise.resolve({written:false});}
  try{return saveProject({saveAs,keep:new Set(keep)}).catch(failed);}catch(e){return Promise.resolve(failed(e));}
 }
 function saveProject({saveAs,keep}){
