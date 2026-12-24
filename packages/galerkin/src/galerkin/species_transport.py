@@ -231,7 +231,9 @@ class TransientSpeciesTransportResult(ResultSurface):
     """``time (K+1,)`` and ``states`` (index 0 the initial state), the accepted step sizes, the accepted and
     rejected step counts (``rejected_steps`` includes the ``probe_cut_steps``, the adaptive steps the time-data
     probe cut), ``time_step_limit (K,)``, the bound of the steps in each output interval (a fixed run without
-    ``time_step_limit``: the interval), and ``balance`` summed over the run's steps."""
+    ``time_step_limit``: the interval), and ``balance`` over the run, with ``first_instant_inflow``:
+    what the prescribed nodes took up at the first time because the given initial state differs there (part of
+    ``diffusive_inflow``)."""
     time: np.ndarray
     states: tuple
     step_sizes: np.ndarray
@@ -1596,6 +1598,7 @@ def solve_species_transport(mesh, *, species, reactions=(), advection_velocity=N
         warnings.warn(f"initial_concentration does not give {', '.join(missing)}: "
                       f"{'it starts' if len(missing) == 1 else 'they start'} at 0 mol/m^3", MissingInitialConcentrationWarning,
                       stacklevel=2)
+    given = c.copy()
     c[problem.fixed] = problem.fixed_values[problem.fixed]
     states = [_state(problem, c, {}, 0, 0.0, 0.0)]
     totals = None
@@ -1705,7 +1708,37 @@ def solve_species_transport(mesh, *, species, reactions=(), advection_velocity=N
     probe.warn(time_stepping == "fixed", stacklevel=2)
     return TransientSpeciesTransportResult(time=times.copy(), states=tuple(states), step_sizes=np.array(sizes),
                                            accepted_steps=accepted, rejected_steps=rejected, probe_cut_steps=cut,
-                                           time_step_limit=np.array(bounds), balance=MappingProxyType(totals or {}))
+                                           time_step_limit=np.array(bounds),
+                                           balance=MappingProxyType(_run_balance(problem, totals or {}, given, c)))
+
+
+def _run_balance(problem, totals, given, last):
+    """The run's balance from the sum of its steps. The steps start from the prescribed values; where those differ from
+    the given initial state, the prescribed nodes take up ``int (c - given) dA`` in the first instant, which no step
+    counts: it is ``first_instant_inflow``, part of ``diffusive_inflow``. ``accumulation`` is the content of the last state
+    minus that of the given one, not the sum of the steps, so that ``closure`` compares two separate counts."""
+    share = np.bincount(problem.geo.triangles.ravel(), np.repeat(problem.geo.area / 3.0, 3), problem.N)
+    names = {**{n: {n: 1.0} for n in problem.names},
+             **{f"element {e}": {n: float(problem.composition[i, k]) for i, n in enumerate(problem.names)}
+                for k, e in enumerate(problem.element_names or ())}}
+    first = {n: {} for n in problem.names}
+    for dof, tag in _dirichlet_tags(problem).items():
+        i, node = divmod(dof, problem.N)
+        taken = first[problem.names[i]]
+        taken[tag] = taken.get(tag, 0.0) + float(share[node] * (problem.fixed_values[dof] - given[dof]))
+    change = dict(zip(problem.names, _integral(problem, last) - _integral(problem, given)))
+    out = {}
+    for key, table in totals.items():
+        table, parts = dict(table), names[key]
+        tags = [tag for tag in table["diffusive_inflow"] if any(tag in first[n] for n in parts)]
+        instant = {tag: sum(v * first[n].get(tag, 0.0) for n, v in parts.items()) for tag in tags}
+        table["diffusive_inflow"] = {tag: value + instant.get(tag, 0.0) for tag, value in table["diffusive_inflow"].items()}
+        table["first_instant_inflow"] = instant
+        table["accumulation"] = float(sum(v * change[n] for n, v in parts.items()))
+        table["closure"] = (sum(table["diffusive_inflow"].values()) - table["assembled_advection"] + table["production"]
+                            + table["source"] - table["accumulation"])
+        out[key] = table
+    return out
 
 
 def _add_balance(a, b):

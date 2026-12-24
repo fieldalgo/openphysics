@@ -251,3 +251,54 @@ def test_the_default_step_bound_no_longer_misses_a_pulse():
     assert _pulse(time_step_limit=0.5).step_sizes.max() <= 0.5 * (1 + 1e-12)
     fixed = _pulse(time_stepping="fixed", time_step_limit=0.3)
     assert fixed.accepted_steps == 34 and np.allclose(fixed.step_sizes, 10.0 / 34)
+
+
+# ---- what a held boundary takes up at the first time ----------------------------------------------------------------
+
+def content(result, name):
+    mesh = MESH
+    return float(np.sum(mesh.areas()*result.states[-1].concentration[name][mesh.triangles].mean(axis=1)))
+
+
+MESH = rectangle_mesh(1.0, 0.25, 8, 2)
+
+
+@pytest.mark.parametrize("stepping", ["adaptive", "fixed"])
+def test_the_inflow_counts_what_a_held_end_takes_up_at_the_first_time(stepping):
+    """A slab at 0 with an end held at 1 from time 0. The steps start from the held value: half a cell of it was in no
+    reported term, the inflow was 22 % low at 8 cells, and the closure was at rounding."""
+    result = st.solve_species_transport(MESH, species=[one()], time=np.linspace(0.0, 0.05, 6), time_stepping=stepping,
+                                        initial_concentration={"A": 0.0}, prescribed_concentration={"left": {"A": 1.0}})
+    b = result.balance["A"]
+    assert b["first_instant_inflow"] == pytest.approx({"left": 0.5*0.125*0.25}, rel=1e-14)
+    assert b["diffusive_inflow"]["left"] == pytest.approx(content(result, "A"), rel=1e-12)
+    assert abs(b["closure"]) <= 1e-12*b["accumulation"]
+    k = np.pi*(np.arange(200) + 0.5)
+    exact = 0.25*(1 - 2*np.sum(np.exp(-k**2*0.05)/k**2))
+    assert abs(b["diffusive_inflow"]["left"] - exact) <= 0.04*exact < 0.2*exact < exact - (b["diffusive_inflow"]["left"] - b["first_instant_inflow"]["left"])
+
+
+def test_the_first_instant_belongs_to_the_side_that_holds_the_value_and_to_the_elements():
+    """Two held sides, one of them at the initial value; an element table adds its species with their counts."""
+    species = [st.DilutedSpecies(name="A", diffusion_coefficient=1.0, elements={"X": 1}),
+               st.DilutedSpecies(name="B", diffusion_coefficient=0.5, elements={"X": 2})]
+    result = st.solve_species_transport(
+        MESH, species=species, time=[0.0, 0.02], initial_concentration={"A": 0.5, "B": 0.1},
+        reactions=[st.MassActionReaction(stoichiometry={"A": -2, "B": 1}, forward_rate_constant=1.0)],
+        prescribed_concentration={"left": {"A": 2.0, "B": 0.0}, "right": {"A": 0.5}})
+    a, b, x = result.balance["A"], result.balance["B"], result.balance["element X"]
+    cell = 0.5*0.125*0.25
+    assert a["first_instant_inflow"] == pytest.approx({"left": 1.5*cell, "right": 0.0}, rel=1e-13)
+    assert b["first_instant_inflow"] == pytest.approx({"left": -0.1*cell}, rel=1e-13)
+    assert x["first_instant_inflow"] == pytest.approx({"left": 1.3*cell, "right": 0.0}, rel=1e-13)
+    for name, start in (("A", 0.5), ("B", 0.1)):
+        assert result.balance[name]["accumulation"] == pytest.approx(content(result, name) - 0.25*start, rel=1e-12)
+    for table in (a, b, x):
+        assert abs(table["closure"]) <= 1e-11*max(map(abs, a["diffusive_inflow"].values()))
+
+
+def test_a_run_that_starts_at_the_held_value_has_no_first_instant():
+    result = st.solve_species_transport(MESH, species=[one()], time=[0.0, 0.05], initial_concentration={"A": 1.0},
+                                        prescribed_concentration={"left": {"A": 1.0}}, inward_species_flux={"right": {"A": 1.0}})
+    b = result.balance["A"]
+    assert b["first_instant_inflow"] == {"left": 0.0} and abs(b["closure"]) <= 1e-12
