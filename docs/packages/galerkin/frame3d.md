@@ -824,7 +824,8 @@ a linear system.
 | P1 | the propped cantilever's deflection under the load at collapse, 0.0625 M_p L²/(EI), shear made negligible (κ = 1e6, I/A = 5e-5 m²) | 1.9e-10 (gate 1e-9) |
 | P2 | clamped beam under uniform q, 16 M_p/L², n = 2 to 32 elements | ≤ 9.4e-15 (gate 1e-9) |
 | P2 | propped cantilever under uniform q against 2(L + x)M_p/(x L (L − x)) at its best node (x from the propped end), n = 2 to 32; and against 11.657 M_p/L² | ≤ 1.6e-14 (gate 1e-9); 2.6e-4 at n = 32 (gate 0.5 %) |
-| P3 | 40 held-out frames (15 planar portals of 1–3 bays and 1–4 storeys, 15 space frames with turned columns and random T_p, M_py, M_pz, 10 grillages of 3 × 3 to 4 × 4 beams) and 10 with ties (6 symmetric with equal capacities, 3 pitched portals, a braced bay), each solved once per kernel, against the LP | ≤ 3.9e-11 (gate 1e-8) |
+| P3 | 40 held-out frames (15 planar portals of 1–3 bays and 1–4 storeys, 15 space frames with turned columns and random T_p, M_py, M_pz, 10 grillages of 3 × 3 to 4 × 4 beams) and 10 with ties (6 symmetric with equal capacities, 3 pitched portals, a braced bay), each solved once per kernel, against the LP | ≤ 3.9e-11 on these 50 frames (gate 1e-8) |
+| P3, post hoc | random space frames, before the kinematic check of the mode: a review's 415 (its own LP) and 200 development frames; after it: the 200, the 500 development portals and grids, and the 50 frames above again | before: 10 of the 415 low by 1e-5 to 1.2e-4, 2 of the 200 low by 1.4e-4 and 3.1e-4; after: ≤ 6.6e-10, ≤ 4.1e-11 and ≤ 3.9e-11 (both kernels), no run left with a lower bound |
 | P4 | those frames: the loads' work on the mechanism against Σ capacity × \|plastic rotation\|, and the sign of every active hinge's moment × plastic rotation | ≤ 1.5e-11 (gate 1e-8); smallest product −7.5e-13 of the largest (gate −1e-12) |
 | P5 | those frames at λ_c: every component within its capacity, every active hinge at it | exceeded by 1.3e-13 at most (gate 1e-9) |
 | P6 | the first event against the smallest capacity/\|moment\| of `solve_frame_3d` under the loads, three frames | ≤ 1.1e-15 (gate 1e-12) |
@@ -840,6 +841,9 @@ a linear system.
 Found on development frames and changed before the held-out run: `_factor`'s pivot test alone passed an exactly
 singular released portal (13 % too high a collapse load), so the singularity test has the eigenvalue estimate; and
 a grid cycled between an unloading and its re-yield at one λ, so the rule for an active set met again was added.
+Changed after it (post hoc, from the review above): that eigenvalue estimate also took nearly singular space frames
+for mechanisms, too low by up to 3.1e-4, so a mode must pass the kinematic check; and the rule for an active set met
+again keeps only a hinge whose product is above −1e-9 of the largest.
 
 Not covered by a gate: distributed loads other than the two uniform ones, the squash-load stop and the axial
 warning beyond one column frame (no held-out frame has squash loads), the free-motion branch on its own, and frames
