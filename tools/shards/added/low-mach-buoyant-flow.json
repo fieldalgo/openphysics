@@ -29,11 +29,25 @@
     "files": {
       "tests/galerkin/test_low_mach_buoyant_flow.py": {
         "split": true,
-        "why": "the caches only spare repeats within a process: a part that needs a value (the V6 cavities, the V5 pairs, the V11 base run, the manufactured fields) computes it itself, as each test does when run alone; the slow tests' times here are those of single runs (the V6 injections and injection m include the 1/64 cavities they read)",
+        "why": "the solves of the benchmark cavity at one Rayleigh number stay together: the tests at 1e6 read the same 1/32 and 1/64 cavities, about two minutes each, and those at 1e5 the same 1/32 one; the other caches (the V5 pairs, the V11 base run, the manufactured fields) hold quick solves, which a part that needs one makes itself",
+        "together": [
+          [
+            "test_v6_the_judging_cases_at_ra_1e6",
+            "test_injection_m_nu_normalized_by_k_of_the_wall_is_caught_by_v6",
+            "test_injections_caught_by_v6",
+            "test_v14_reported_the_low_mach_column[1000000.0]",
+            "test_v16_the_vented_cavity_with_its_thermodynamic_pressure_prescribed"
+          ],
+          [
+            "test_v2b_newton_is_quadratic_on_32_x_32_at_ra_1e5",
+            "test_v8_the_sutherland_cavity_at_lower_rayleigh_numbers[100000.0]",
+            "test_v14_reported_the_low_mach_column[100000.0]"
+          ]
+        ],
         "shares": [
           "cache test_low_mach_buoyant_flow.py:_V11_BASE",
           "cache test_low_mach_buoyant_flow.py:_V5",
-          "cache test_low_mach_buoyant_flow.py:_V6",
+          "cache test_low_mach_buoyant_flow.py:_CAVITIES",
           "cache buoyant_low_mach_cases.py:_MMS_CACHE",
           "cache buoyant_flow_variable_cases.py:_MMS_CACHE"
         ]

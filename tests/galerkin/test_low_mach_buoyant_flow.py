@@ -104,6 +104,18 @@ def test_v2a_the_jacobian_against_central_differences():
     assert max(worst) <= 1e-6
 
 
+_CAVITIES = {}
+
+
+def _cavity(n, ra, eps=0.6, case="T2"):
+    """The benchmark cavity as the engine solves it, made once; the tests only read it. Never the first call for a
+    cavity while something is patched: the patched solve would be kept."""
+    key = n, float(ra), eps, case
+    if key not in _CAVITIES:
+        _CAVITIES[key] = lcases.benchmark(n, ra, eps, case=case)
+    return _CAVITIES[key]
+
+
 def _v2b(n, ra=1e4, **kwargs):
     _m, result, _s = lcases.benchmark(n, ra, **kwargs)
     return _order(result.newton_residuals), result
@@ -125,7 +137,8 @@ def test_v2b_newton_is_quadratic_without_stabilization(n):
 
 @pytest.mark.slow
 def test_v2b_newton_is_quadratic_on_32_x_32_at_ra_1e5():
-    order, result = _v2b(32, 1e5)
+    result = _cavity(32, 1e5)[1]
+    order = _order(result.newton_residuals)
     print(f"V2b 32 x 32 Ra 1e5: continuation {[(f, i) for f, i, _r, _ok in result.continuation]}; residuals "
           f"{', '.join(f'{x:.1e}' for x in result.newton_residuals)}; order {order:.2f}")
     # registered, not met (docs/validation/registered-not-met.md): 1.47; the last residual, 2.7e-16, is at the
@@ -632,13 +645,8 @@ def test_v13_the_turbulence_warning_is_kept_with_the_part_s_mean_state():
 
 # ------------------------------------------------------------------------------------------------- V6 judging cases
 
-_V6 = {}
-
-
 def _v6(case, n):
-    if (case, n) not in _V6:
-        _V6[case, n] = lcases.benchmark(n, 1e6, case=case)
-    return _V6[case, n]
+    return _cavity(n, 1e6, case=case)
 
 
 def _v6_record(case, n):
@@ -719,8 +727,7 @@ def test_injection_m_nu_normalized_by_k_of_the_wall_is_caught_by_v6(monkeypatch)
     assert max(abs(hot / nu_ref - 1), abs(cold / nu_ref - 1)) > 5e-4
 
 
-def _v6_injected(case, label):
-    _m, honest, _s = _v6(case, 64)
+def _v6_injected(case, label, honest):
     _m, result, scales = lcases.benchmark(64, 1e6, case=case, initial=honest)
     hot, cold = lcases.mean_nusselt(result, scales)
     ratio = lcases.pressure_ratio(result, scales)
@@ -732,27 +739,28 @@ def _v6_injected(case, label):
 
 @pytest.mark.slow
 def test_injections_caught_by_v6(monkeypatch):
+    honest = {case: _v6(case, 64)[1] for case in ("T1", "T2")}          # solved before anything is patched
     caught = {}
     with monkeypatch.context() as patch:
         patch.setattr(laws, "_sutherland", _sutherland_exponent_half)
         patch.setattr(laws, "_sutherland_slope", lambda T, value, s: value * (0.5 / T - 1 / (T + s)))
-        caught["a"] = _v6_injected("T2", "a")
+        caught["a"] = _v6_injected("T2", "a", honest["T2"])
     with monkeypatch.context() as patch:
         patch.setattr(laws, "_sutherland", _sutherland_celsius)
         patch.setattr(laws, "_sutherland_slope", lambda T, value, s: value * (1.5 / T - 1 / (T + s - 273.15)))
-        caught["b"] = _v6_injected("T2", "b")
+        caught["b"] = _v6_injected("T2", "b", honest["T2"])
     with monkeypatch.context() as patch:
         patch.setattr(lm._System, "conductivity", _k_at_reference)
-        caught["c"] = _v6_injected("T2", "c")
+        caught["c"] = _v6_injected("T2", "c", honest["T2"])
     with monkeypatch.context() as patch:
         _pressure_at_fill(patch)
-        caught["g"] = _v6_injected("T1", "g")
+        caught["g"] = _v6_injected("T1", "g", honest["T1"])
     with monkeypatch.context() as patch:
         patch.setattr(lm._System, "energy_density", _energy_density_at_fill)
-        caught["n"] = _v6_injected("T2", "n")
+        caught["n"] = _v6_injected("T2", "n", honest["T2"])
     with monkeypatch.context() as patch:
         patch.setattr(lm._System, "buoyancy_terms", _boussinesq_buoyancy)
-        caught["o"] = _v6_injected("T1", "o")
+        caught["o"] = _v6_injected("T1", "o", honest["T1"])
     print(f"injections against V6: {caught}")
     assert all(caught.values()), caught
 
@@ -764,7 +772,7 @@ def test_injections_caught_by_v6(monkeypatch):
 def test_v8_the_sutherland_cavity_at_lower_rayleigh_numbers(ra):
     rows = {}
     for n in (16, 32, 64):
-        _m, result, scales = lcases.benchmark(n, ra)
+        _m, result, scales = _cavity(n, ra)
         hot, cold = lcases.mean_nusselt(result, scales)
         rows[n] = (hot, cold, lcases.pressure_ratio(result, scales), result)
         u = np.asarray(result.velocity) / (scales["alpha0"] / scales["length"])
@@ -824,7 +832,7 @@ def test_v4b_reported_injection_q_the_table_derivative_taken_as_zero():
 @pytest.mark.parametrize("ra", [1e5, 1e6])
 def test_v14_reported_the_low_mach_column(ra):
     for eps in (0.083, 0.2, 0.33, 0.6):
-        _m, result, scales = lcases.benchmark(32, ra, eps)
+        _m, result, scales = _cavity(32, ra, eps)
         hot, cold = lcases.mean_nusselt(result, scales)
         u = np.asarray(result.velocity) / (scales["alpha0"] / scales["length"])
         points = cases.velocity_points(result) / scales["length"]
@@ -842,7 +850,7 @@ def test_v14_reported_the_low_mach_column(ra):
 @pytest.mark.slow
 def test_v16_the_vented_cavity_with_its_thermodynamic_pressure_prescribed():
     mesh, data, scales = lcases.benchmark_data(32, 1e6, case="T1")
-    constrained = solve_low_mach_buoyant_flow(mesh, **data)
+    constrained = _v6("T1", 32)[1]                   # the solve of these data
     vented = {k: v for k, v in data.items() if not k.startswith("fill_")}
     m_k = constrained.fill_mass[0]
     out = {}
