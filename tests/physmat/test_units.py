@@ -1026,10 +1026,16 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # W-SMALL-STRAIN of the linear mechanics kinds and W-FEW-TIME-STEPS of mechanics.transient3d: 192 and 105 until then.
     # I-RICHARDS-ATMOSPHERIC-LIMIT of flow.richards2d (an atmospheric name held at its ponding or critical head): 196,
     # 108 and 31 until then.
-    assert len(codes) == 197
+    # I-RICHARDS-ATMOSPHERIC-LIMIT of flow.richards2d (an atmospheric name held at its ponding or critical head): 197, 108 and 32
+    # until then.
+    # W-RICHARDS-STEP-PEAK, W-RICHARDS-SIGN-CHANGE, W-RICHARDS-EVAPORATION-RESOLUTION, I-RICHARDS-LEVEL-START and
+    # I-RICHARDS-EVAPORATION-RESOLUTION of flow.richards2d (a table peak inside a step; rain minus evaporation changing
+    # sign inside a step; the evaporation limit on thick surface elements; a level that starts away from the initial
+    # state): 197, 108 and 32 until then.
+    assert len(codes) == 202
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 57
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 108
-    assert sum(1 for c in codes.values() if c["severity"] == "info") == 32
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 111
+    assert sum(1 for c in codes.values() if c["severity"] == "info") == 34
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
         assert c["en"] and c["ko"]
