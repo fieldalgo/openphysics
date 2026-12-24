@@ -583,9 +583,44 @@ def _tension(mesh, faces, first, second, normal, solid, tightened) -> dict:
             "opened_area_fraction": None if before is None else part(tensile & ~before)}
 
 
+def friction_needed(points, pressing, along) -> float:
+    """The smallest friction coefficient with which a pressed plane can hold the forces ``along`` it (N, 2) at ``points`` (N, 2):
+    no nodal friction above the coefficient times ``pressing`` (N,), not negative and with a positive sum.
+
+    By the theorem of limit analysis it is the largest, over all rigid motions of the plane, of the power of the forces over
+    the integral of pressing times speed. A motion without rotation gives force over pressing force."""
+    points, pressing, along = (np.asarray(a, dtype=float) for a in (points, pressing, along))
+    whole = along.sum(axis=0)
+    arm = points - pressing @ points / pressing.sum()
+    size = float(np.sqrt(pressing @ (arm**2).sum(axis=1) / pressing.sum()))
+    if not size > 0:
+        return float(np.linalg.norm(whole) / pressing.sum())
+    arm = arm / size
+    load = np.array([*whole, float(np.sum(arm[:, 0]*along[:, 1] - arm[:, 1]*along[:, 0]))])
+    if not np.any(load):
+        return 0.0
+    shape = np.zeros((len(points), 2, 3))                        # nodal velocity from (vx, vy, rotation)
+    shape[:, 0, 0] = shape[:, 1, 1] = 1.0
+    shape[:, 0, 2], shape[:, 1, 2] = -arm[:, 1], arm[:, 0]
+    used = pressing > 0
+    shape, pressing = shape[used], pressing[used]
+    best, weight = float(np.linalg.norm(whole) / pressing.sum()), pressing / 1.0
+    for step in range(300):                                       # reweighted least squares: each motion is a lower bound
+        motion = np.linalg.lstsq(np.einsum("n,nij,nik->jk", weight, shape, shape), load, rcond=1e-14)[0]
+        speed = np.linalg.norm(shape @ motion, axis=1)
+        now = float(load @ motion / (pressing @ speed))
+        if now <= best*(1 + 1e-9) and step > 20:
+            break
+        best = max(best, now)
+        weight = pressing / np.maximum(speed / speed.max(), 1e-9)
+    return best
+
+
 def joint_states(p, mesh, solid, held, traction=None, touched=(), tightened=None) -> dict:
     """Per joint ``normal_force`` (N, of the second region on the first, positive in tension), ``shear_force`` (N, along the
-    plane, a size) and what ``_tension`` gives.
+    plane, a size), ``twisting_moment`` (N m, a size, about the normal through the centre of pressure, or of the plane's nodes
+    where nothing presses), ``required_friction_coefficient`` (``friction_needed``), ``unjudged`` (why there is no
+    shear force, or None) and what ``_tension`` gives.
 
     The force on a region is what its tetrahedra carry at the nodes of the plane less the loads on them. A support along
     the normal (``held``, of ``support_faces``) adds a force nothing else gives, so the force is taken from the region that
@@ -597,8 +632,8 @@ def joint_states(p, mesh, solid, held, traction=None, touched=(), tightened=None
     regions, body, out = np.asarray(mesh.regions), p.get("body_force_density"), {}
 
     def force_on(mine, plane, normal):
-        """``(along, across)``: the force that the tetrahedra ``mine`` pass through the plane, along ``normal`` and the size
-        of the rest. Both are None at a support along the normal, the second at any support."""
+        """``(along, across)``: the force that the tetrahedra ``mine`` pass through the plane, along ``normal``, and the (N, 3)
+        force at each node of the plane. Both are None at a support along the normal, the second at any support."""
         owned = {tuple(f) for f in np.sort(tets[mine][:, OUTWARD_FACES].reshape(-1, 3), axis=1).tolist()}
 
         def reached(faces):
@@ -619,14 +654,29 @@ def joint_states(p, mesh, solid, held, traction=None, touched=(), tightened=None
             carried -= (volume * (np.asarray(body, dtype=float) @ normal) / 4)[:, None]
             nodal -= (volume[:, None] * np.asarray(body, dtype=float) / 4)[:, None]
         on = plane[tets[mine]]
-        force, whole = float(carried[on].sum()), nodal[on].sum(axis=0)
+        force, at_node = float(carried[on].sum()), np.zeros((len(x), 3))
+        np.add.at(at_node, tets[mine][on], nodal[on])
         for tag, load in (traction or {}).items():
             loaded = reached(mesh.tagged_faces[tag])
-            area = float(_areas(x[loaded]) / 3 @ plane[loaded].sum(axis=1))
-            force -= area * (np.asarray(load, dtype=float) @ normal)
-            whole = whole - area * np.asarray(load, dtype=float)
-        across = whole - (whole @ normal) * normal
-        return force, None if supported else float(np.linalg.norm(across))
+            share = _areas(x[loaded]) / 3
+            area, load = float(share @ plane[loaded].sum(axis=1)), np.asarray(load, dtype=float)
+            force -= area * (load @ normal)
+            np.add.at(at_node, loaded, -(share[:, None] * load)[:, None])
+        return force, None if supported else at_node[plane]
+
+    def friction(plane, normal, at_node, force):
+        """``(shear force, twisting moment, friction coefficient needed)`` of the (N, 3) forces at the nodes of a plane."""
+        first = np.eye(3)[np.argmin(np.abs(normal))]
+        first = np.cross(normal, first) / np.linalg.norm(np.cross(normal, first))
+        axes = np.stack([first, np.cross(normal, first)])
+        points, along, pressing = x[plane] @ axes.T, at_node @ axes.T, np.maximum(-(at_node @ normal), 0.0)
+        presses = force is not None and force < 0
+        centre = pressing @ points / pressing.sum() if presses else points.mean(axis=0)
+        arm = points - centre
+        # the bonded face also pulls somewhere; the parts press with what is left
+        needed = friction_needed(points, pressing * (-force / pressing.sum()), along) if presses else None
+        return (float(np.linalg.norm(along.sum(axis=0))), abs(float(np.sum(arm[:, 0]*along[:, 1] - arm[:, 1]*along[:, 0]))),
+                needed)
 
     for name, joint in p["joints"].items():
         faces, first, second, normal = interface(mesh, joint["between"], None)
@@ -634,14 +684,26 @@ def joint_states(p, mesh, solid, held, traction=None, touched=(), tightened=None
         plane[faces] = True
         ids = [list(mesh.region_names).index(region) for region in joint["between"]]
         near = plane[tets].any(axis=1)
-        force = shear = None
-        if not (near & ~np.isin(regions, ids)).any() and not plane[np.asarray(touched, dtype=np.int64)].any():
-            force, shear = force_on(np.flatnonzero(near & (regions == ids[0])), plane, normal)
-            if force is None or shear is None:
-                other = force_on(np.flatnonzero(near & (regions == ids[1])), plane, -normal)
-                force, shear = other[0] if force is None else force, other[1] if shear is None else shear
+        force = at_node = shear = twist = needed = unjudged = None
+        third = sorted({list(mesh.region_names)[k] for k in regions[near & ~np.isin(regions, ids)]})
+        if third:
+            unjudged = f"{' and '.join(third)} also touches the edge of the joint and may carry a part of the force"
+        elif plane[np.asarray(touched, dtype=np.int64)].any():
+            unjudged = "a link acts on nodes at the edge of the joint, and which part takes its force there is not known"
+        else:
+            out_of = normal
+            force, at_node = force_on(np.flatnonzero(near & (regions == ids[0])), plane, normal)
+            if at_node is None:
+                other, at_node = force_on(np.flatnonzero(near & (regions == ids[1])), plane, -normal)
+                force, out_of = other if force is None else force, -normal
+            if at_node is None:
+                unjudged = "supports act on both parts at the edge of the joint, and how much each takes there is not known"
+            else:
+                shear, twist, needed = friction(plane, out_of, at_node, force)
         ratio = shear / -force if shear is not None and force is not None and force < 0 else None
-        out[name] = {"normal_force": force, "shear_force": shear, "shear_to_normal_ratio": ratio,
+        out[name] = {"normal_force": force, "shear_force": shear, "shear_to_normal_ratio": ratio, "twisting_moment": twist,
+                     "required_friction_coefficient": needed, "unjudged": unjudged,
+                     "extent": float(np.linalg.norm(np.ptp(x[plane], axis=0))),
                      **_tension(mesh, faces, first, second, normal, solid, tightened)}
     return out
 
@@ -801,20 +863,23 @@ def note_stiffness(doc, model, inputs, tightened, solid, instead) -> None:
 
 def _slip(joint, state, floor) -> str | None:
     """What to say of a joint whose friction may not hold the force along it, or None."""
-    shear, force, ratio = state["shear_force"], state["normal_force"], state["shear_to_normal_ratio"]
+    shear, force, twist, needed = (state[k] for k in (
+        "shear_force", "normal_force", "twisting_moment", "required_friction_coefficient"))
     given = joint.get("friction_coefficient")
     limit = USUAL_FRICTION if given is None else float(given)
-    if shear is None or force is None or not shear > floor or (ratio is not None and ratio <= limit):
+    if shear is None or not (shear > floor or twist > floor * state["extent"]) or needed is not None and needed <= limit:
         return None
-    pressed = (f"{ratio:.3g} times the {-force:.4g} N that press it" if ratio is not None else "and nothing presses it")
+    acts = f"{shear:.4g} N along the joint and a moment of {twist:.4g} N m about its normal act on it"
+    pressed = (f"pressed with {-force:.4g} N it needs a friction coefficient of {needed:.3g} to hold them" if needed is not None else
+               "nothing presses it")
     of = "its friction_coefficient" if given is not None else "a usual friction coefficient of dry steel; give the joint its own friction_coefficient"
-    return (f"{shear:.4g} N act along the joint, {pressed}; the limit is {limit:g}, {of}. The parts are solved as bonded and cannot "
-            "slip: real ones would, and the bolts would then carry the force across their shanks")
+    return (f"{acts}, and {pressed}; the limit is {limit:g}, {of}. The parts are solved as bonded and cannot "
+            "slip: real ones would, and the bolts would then carry the load across their shanks")
 
 
 def warn(doc, path, joints, clamped, pushed, loaded, scale=0.0) -> None:
     """``W-JOINT-OPENS`` once per joint, or face that a bolt clamps, with tension anywhere, ``W-JOINT-SLIPS`` once per joint
-    of a bolted document that friction may not hold, and ``W-BOLT-PUSHES`` once per bolt that pushes. ``scale`` (N): a force
+    of a bolted document that friction may not hold (``I-JOINT-UNCHECKED`` where that cannot be told), and ``W-BOLT-PUSHES`` once per bolt that pushes. ``scale`` (N): a force
     along a joint below ``TENSION_TOLERANCE`` of it is rounding."""
     from physmat.units import Diagnostic
     name = path.split(".", 1)[1]
@@ -836,6 +901,9 @@ def warn(doc, path, joints, clamped, pushed, loaded, scale=0.0) -> None:
         slips = _slip(doc.si["physics"][name]["joints"][key], state, TENSION_TOLERANCE * scale) if has_bolts else None
         if slips is not None:
             add(SLIPS, f"{path}.joints.{key}", slips)
+        if has_bolts and state["unjudged"] is not None:
+            add(UNCHECKED, f"{path}.joints.{key}", f"whether this joint slips is not judged, and its shear_force is null: "
+                f"{state['unjudged']}. Keep supports, links and other parts off the edge of the joint's face, or check the slip by hand")
     for state in clamped:
         opens(f"{path}.bolts.{state['bolt']}", f"the face between {' and '.join(state['between'])}, which this bolt clamps "
               "and no joint names,", state, more=". Small faces such as a nut's can be in tension on a coarse mesh only: "
@@ -881,6 +949,8 @@ def summary_entries(p, tightened, solid, joints) -> dict:
                                 else vo(state["normal_force"], "normal_force"),
                                 "shear_force": None if state["shear_force"] is None else vo(state["shear_force"], "shear_force"),
                                 "shear_to_normal_ratio": state["shear_to_normal_ratio"],
+                                "twisting_moment": None if state["twisting_moment"] is None else vo(state["twisting_moment"], "moment"),
+                                "required_friction_coefficient": state["required_friction_coefficient"],
                                 "maximum_normal_stress": vo(state["maximum_normal_stress"], "normal_stress"),
                                 "tensile_area_fraction": state["tensile_area_fraction"],
                                 "tightened_tensile_area_fraction": state["tightened_tensile_area_fraction"],

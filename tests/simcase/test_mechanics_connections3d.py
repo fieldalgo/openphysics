@@ -334,7 +334,9 @@ def test_the_force_along_a_joint_is_what_the_support_takes_from_the_lower_plate(
 
 
 def test_a_joint_slips_beyond_its_friction():
-    ratio = solve(pushed(3000.0)).summary()["joints"]["flange"]["shear_to_normal_ratio"]
+    state = solve(pushed(3000.0)).summary()["joints"]["flange"]
+    ratio = state["required_friction_coefficient"]                              # the push is hardly off the centre of pressure
+    assert state["shear_to_normal_ratio"] <= ratio < 1.05*state["shear_to_normal_ratio"]
     assert 0.02 < ratio < 0.2
     warned = {k: codes(solve(pushed(3000.0, friction_coefficient=k*ratio)), "W-JOINT-SLIPS") for k in (1 - 1e-6, 1 + 1e-6)}
     assert warned == {1 - 1e-6: ["physics.load.joints.flange"], 1 + 1e-6: []}
@@ -845,3 +847,94 @@ def test_studio_does_not_run_them_on_the_3d_page():
         with pytest.raises(Refused) as err:
             module.read(data, Refused)
         assert err.value.path == f"physics.load.{key}" and "simcase run" in str(err.value)
+
+
+# ----------------------------------------------------------------------------- a joint that is twisted, or cannot be judged
+
+def two_bolts(moment, force=(0.0, 0.0), **joint):
+    """Two 20 mm plates on two 10 mm square bolts 60 mm apart, 10 kN each, with nuts and heads; the upper plate is twisted
+    through a link on its lug, the lower one is held at its foot."""
+    features = [box("lower", (0, 100), (0, 40), (0, 20)), box("upper", (0, 100), (0, 40), (20, 40))]
+    entry = {"type": "mechanics.elasticity3d", "supports": {"foot.z0": "fixed"}, "bolts": {}, "joints": {"flange": {"between": ["lower", "upper"], **joint}},
+             "connections": {"links": {"lug": {"type": "distributing", "boundaries": ["lug.z1"], "position": ["50 mm", "20 mm", "50 mm"],
+                                               "force": [f"{force[0]} N", f"{force[1]} N", "0 N"], "moment": ["0 N m", "0 N m", f"{moment} N m"]}}}}
+    features += [box("foot", (35, 65), (0, 40), (-20, 0)), box("lug", (35, 65), (0, 40), (40, 50))]
+    for name, x in (("a", 20), ("b", 80)):
+        features += [box(f"hole_{name}", (x - 7, x + 7), (13, 27), (0, 40), None), box(f"low_{name}", (x - 5, x + 5), (15, 25), (-8, 20)),
+                     box(f"high_{name}", (x - 5, x + 5), (15, 25), (20, 48)), box(f"nut_{name}", (x - 10, x + 10), (10, 30), (-8, 0)),
+                     box(f"head_{name}", (x - 10, x + 10), (10, 30), (40, 48))]
+        entry["bolts"][name] = {"between": [f"low_{name}", f"high_{name}"], "axial_force": "10 kN"}
+    return document(features, (0, 100, 0, 40, -20, 50), entry, 0.3)
+
+
+def test_the_moment_that_twists_a_joint_counts():
+    """100 N m on two bolts 60 mm apart ask 1.67 kN of each: 0.167 of their 10 kN, were they points. As forces they cancel."""
+    result = solve(two_bolts(100.0, friction_coefficient=0.15))
+    state = result.summary()["joints"]["flange"]
+    assert state["shear_to_normal_ratio"] < 0.002 and 0.15 < state["required_friction_coefficient"] < 0.167
+    [message] = [d.message for d in result.doc.diagnostics if d.code == "W-JOINT-SLIPS"]
+    assert "a moment of" in message and "the limit is 0.15, its friction_coefficient" in message
+    # the same from the other side of the plane
+    turned = two_bolts(100.0, friction_coefficient=0.17)
+    turned["physics"]["load"]["joints"]["flange"]["between"] = ["upper", "lower"]
+    other = solve(turned)
+    assert codes(other, "W-JOINT-SLIPS") == []
+    other = other.summary()["joints"]["flange"]
+    for name in ("twisting_moment", "required_friction_coefficient"):
+        a, b = (one[name]["value"] if isinstance(one[name], dict) else one[name] for one in (state, other))
+        assert a == pytest.approx(b, rel=1e-6)
+
+
+def test_force_and_moment_together_need_more_friction_than_either():
+    needed = [solve(two_bolts(m, (0.0, f))).summary()["joints"]["flange"]["required_friction_coefficient"]
+              for m, f in ((60.0, 0.0), (0.0, 3000.0), (60.0, 3000.0))]
+    assert max(needed[:2]) < needed[2] < needed[0] + needed[1]
+
+
+def test_the_friction_a_plane_needs():
+    from scipy.optimize import linprog
+
+    from simcase.mechanics_connections3d import friction_needed
+    # two points: a couple, a force through the middle, and a force on one of them that the other cannot help with
+    pair, press = np.array([[-1.0, 0.0], [1.0, 0.0]]), np.array([2.0, 2.0])
+    assert friction_needed(pair, press, [[0, -1.0], [0, 1.0]]) == pytest.approx(0.5, rel=1e-6)
+    assert friction_needed(pair, press, [[1.0, 0], [1.0, 0]]) == pytest.approx(0.5, rel=1e-6)
+    assert friction_needed(pair, press, [[0, 0], [0, 1.0]]) == pytest.approx(0.5, rel=1e-6)
+    assert friction_needed(pair, press, np.zeros((2, 2))) == 0
+    # a uniformly pressed disc of radius R holds a moment of 2/3 mu N R, a square of side a 0.3826 mu N a
+    line = (np.arange(200) + 0.5)/100 - 1
+    square = np.stack(np.meshgrid(line, line), axis=-1).reshape(-1, 2)
+    disc = square[np.hypot(*square.T) < 1]
+    for points, arm in ((disc, 2/3), (square, 2*0.382598)):
+        along = np.zeros_like(points)
+        along[0], along[-1] = (0, 1), (0, -1)
+        moment = abs(float(np.sum(points[:, 0]*along[:, 1])))
+        assert friction_needed(points, np.full(len(points), 1/len(points)), along) == pytest.approx(moment/arm, rel=2e-3)
+    # against the other side of the theorem, the friction forces themselves, with a polygon for the circle
+    rng, angle = np.random.default_rng(4), 2*np.pi*(np.arange(240) + 0.5)/240
+    for _ in range(8):
+        count = int(rng.integers(3, 9))
+        points, press, along = rng.normal(size=(count, 2)), rng.uniform(0.01, 1, count), rng.normal(size=(count, 2))
+        bound = np.zeros((count*240, 2*count + 1))
+        for k in range(count):
+            bound[k*240:(k + 1)*240, 2*k], bound[k*240:(k + 1)*240, 2*k + 1] = np.cos(angle), np.sin(angle)
+            bound[k*240:(k + 1)*240, -1] = -press[k]
+        balance = np.zeros((3, 2*count + 1))
+        balance[0, :-1:2] = balance[1, 1:-1:2] = 1
+        balance[2, :-1:2], balance[2, 1:-1:2] = -points[:, 1], points[:, 0]
+        best = linprog(np.eye(2*count + 1)[-1], bound, np.zeros(len(bound)), balance, balance[:, :-1] @ along.ravel(),
+                       bounds=[(None, None)]*(2*count + 1)).fun
+        assert friction_needed(points, press, along) == pytest.approx(best, rel=3e-4)
+
+
+def test_a_joint_whose_slip_cannot_be_judged_says_so():
+    linked, held = two_bolts(0.0, (0.0, 3000.0)), two_bolts(0.0)
+    linked["physics"]["load"]["connections"]["links"]["lug"].update(boundaries=["upper.x1"], position=["100 mm", "20 mm", "30 mm"])
+    held["physics"]["load"]["supports"].update({"lower.x0": "roller", "upper.x0": "roller"})
+    for data, why in ((linked, "a link acts on nodes at the edge"), (held, "supports act on both parts at the edge")):
+        result = solve(data)
+        state = result.summary()["joints"]["flange"]
+        assert state["shear_force"] is None and state["required_friction_coefficient"] is None and state["twisting_moment"] is None
+        [note] = [d for d in result.doc.diagnostics if d.code == "I-JOINT-UNCHECKED"]
+        assert note.path == "physics.load.joints.flange" and why in note.message and "not judged" in note.message
+    assert codes(solve(clamped()), "I-JOINT-UNCHECKED") == []
