@@ -85,6 +85,9 @@ coupling on a wet face stays a load and its transpose, integrated exactly over t
 (T, 10), the layout `vibroacoustic3d-p2-node-tet-regions-v1`, and the summary adds `element_order` and
 `mesh.quadratic_nodes`. Absent or `1`, a document runs as before, to the bit.
 
+At order 1 the run reports `W-P1-LOCKING` when the solid's linear tetrahedra are too stiff ([estimate and limits](../galerkin/structural_harmonic3d.md#when-linear-tetrahedra-are-too-stiff)). It does
+not judge the mesh of the fluid.
+
 The bound on the coupled unknowns is then 76,000. It is the largest measured count that keeps the peak memory within
 4 GiB and a factorization within 1,800 s, rounded down (a 100 mm cube of water under aluminium, two frequencies, one
 fresh process per point, one BLAS thread, VmHWM, 4-core 15 GiB Linux container, 2026-12-23):

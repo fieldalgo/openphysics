@@ -3,6 +3,9 @@
 """``W-P1-LOCKING`` of a static solve on linear cells, from its own stress (``galerkin.stress_recovery``)."""
 from __future__ import annotations
 
+import warnings
+from contextlib import contextmanager
+
 import numpy as np
 
 CODE = "W-P1-LOCKING"
@@ -22,6 +25,22 @@ def thermal_stress(inputs, temperature):
     largest = lambda v: max(abs(float(x)) for x in (v.values() if isinstance(v, dict) else (v,)))     # noqa: E731
     change = np.abs(np.asarray(temperature, dtype=float) - float(inputs["stress_free_temperature"])).max()
     return largest(inputs["youngs_modulus"])*largest(inputs["linear_expansion_coefficient"])*float(change)
+
+
+@contextmanager
+def engine_locking(doc, where):
+    """Record the engine's ``LockingWarning`` raised inside as the diagnostic at ``where``, and give every warning again as it came."""
+    from . import _small_strain
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        try:
+            yield
+        finally:
+            told = list(caught)
+    for w in told:
+        if w.category.__name__ == "LockingWarning":
+            _small_strain.add(doc, CODE, where, str(w.message))
+        warnings.warn_explicit(w.message, w.category, w.filename, w.lineno)
 
 
 def note(doc, mesh, solved, inputs, where, instead, *, plane=None, scale=0.0) -> None:
