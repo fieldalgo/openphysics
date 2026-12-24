@@ -37,11 +37,13 @@ USABLE = 1 / 3
 RANK, UNCOUPLED = 1e-9, 1e-8
 #: part of an input's root mean square above the frequency limit that warns
 FAST = 0.1
+#: a loaded history shorter than this many periods of the frequency limit warns
+SHORT = 0.2
 #: at most this many elastic modes are examined for locking of linear tetrahedra
 EXAMINED = 10
 _AXES = "xyz"
-_FORCES = tuple(f"{kind}_{axis}" for kind in ("force", "moment") for axis in _AXES)
-_MOTIONS = tuple(f"{kind}_{axis}" for kind in ("displacement", "rotation") for axis in _AXES)
+FORCES = tuple(f"{kind}_{axis}" for kind in ("force", "moment") for axis in _AXES)
+MOTIONS = tuple(f"{kind}_{axis}" for kind in ("displacement", "rotation") for axis in _AXES)
 
 
 def _unit_vector(value):
@@ -172,12 +174,16 @@ class StructuralStateSpaceModel(ResultSurface):
 
         The equations are solved exactly for inputs that vary linearly between the times, or with ``hold`` stay at the value of the
         earlier time. An input that jumps faster than the model can follow warns, and so does one with more than a tenth of its root mean
-        square above ``frequency_limit``.
+        square above ``frequency_limit``, and a history shorter than a fifth of a period of it. This does not bound the error: a small part of an
+        input that meets a lightly damped resonance left out of the model can dominate the true response.
         """
         t, table = _state_space3d.history(self.input_names, time, inputs)
         names = _state_space3d.jumping(self.input_names, t, table, 1 / (2 * np.pi * self.frequency_limit))
         if names:
             self._warn_fast(f"the input(s) {names} jump within {np.diff(t).min():.3g} s")
+        elif table.any() and t[-1] - t[0] < SHORT / self.frequency_limit:
+            self._warn_fast(f"the history lasts {t[-1] - t[0]:.3g} s, less than {SHORT:g} periods of the limit, and starts from rest: the modes left "
+                            "out are still under way")
         else:
             share = _state_space3d.share_above(t, table, self.frequency_limit)
             if np.any(share > FAST):
@@ -246,7 +252,7 @@ class _Structure:
         self.centers, self.nodes = {}, {}
         owner = np.full(mesh.num_nodes, -1)
         for number, (name, record) in enumerate(interfaces.items()):
-            faces, area = self.faces(record.faces, f"interfaces[{name!r}]")
+            faces, area = self.faces(record.faces, f"rigid_interfaces[{name!r}]")
             nodes = np.unique(faces)
             if np.any(owner[nodes] >= 0):
                 raise ValueError(f"interfaces {list(interfaces)[owner[nodes].max()]!r} and {name!r} share nodes; leave elastic faces between them")
@@ -349,13 +355,13 @@ def _relative_errors(reduced, full, inputs):
     return (np.abs(reduced - full).max(axis=2) / np.outer(own, own))[inputs:, :inputs]
 
 
-def reduce_structure_3d(mesh, *, youngs_modulus, poisson_ratio, mass_density, interfaces, mode_count, inputs=None, outputs=None,
+def reduce_structure_3d(mesh, *, youngs_modulus, poisson_ratio, mass_density, rigid_interfaces, mode_count, inputs=None, outputs=None,
                         prescribed_displacement=None, mass_proportional_damping_coefficient=None,
                         stiffness_proportional_damping_coefficient=None, modal_damping_ratio=None):
     """A state-space model of the small vibrations of a solid with rigid interfaces.
 
     ``mesh`` is a ``Mesh3D`` or a straight-sided ``QuadraticMesh3D`` in metres. E (Pa), Poisson's ratio and the density (kg/m^3) are scalars
-    or region mappings. ``interfaces`` {name: RigidInterface} may be empty; each makes its faces rigid, which stiffens the body, and gives six
+    or region mappings. ``rigid_interfaces`` {name: RigidInterface} may be empty; each makes its faces rigid, which stiffens the body, and gives six
     inputs and six outputs. ``inputs`` {name: TractionInput or BodyForceInput} and ``outputs`` {name: PointDisplacementOutput} are further ones.
     ``prescribed_displacement`` {(node, component): 0} holds the body; each connected part needs supports or an interface.
 
@@ -375,8 +381,8 @@ def reduce_structure_3d(mesh, *, youngs_modulus, poisson_ratio, mass_density, in
     alpha = optional_nonnegative_scalar(mass_proportional_damping_coefficient, "mass_proportional_damping_coefficient")
     beta = optional_nonnegative_scalar(stiffness_proportional_damping_coefficient, "stiffness_proportional_damping_coefficient")
     _damping(np.zeros(1), alpha, beta, modal_damping_ratio)
-    interfaces, inputs, outputs = ({} if value is None else value for value in (interfaces, inputs, outputs))
-    for value, what, kinds in ((interfaces, "interfaces", RigidInterface), (inputs, "inputs", (TractionInput, BodyForceInput)),
+    interfaces, inputs, outputs = ({} if value is None else value for value in (rigid_interfaces, inputs, outputs))
+    for value, what, kinds in ((interfaces, "rigid_interfaces", RigidInterface), (inputs, "inputs", (TractionInput, BodyForceInput)),
                                (outputs, "outputs", PointDisplacementOutput)):
         if not isinstance(value, Mapping) or len(value):
             _state_space3d.check_records(value, what, kinds if isinstance(kinds, tuple) else (kinds,))
@@ -460,18 +466,18 @@ def reduce_structure_3d(mesh, *, youngs_modulus, poisson_ratio, mass_density, in
     _structural_eigen.warn_locking(mesh, basis[:body.size, zeros + np.asarray(shown)].T.reshape(len(shown), -1, 3), youngs_modulus, poisson_ratio)
     return StructuralStateSpaceModel(
         np.sqrt(squares) / (2 * np.pi), _damping(squares, alpha, beta, modal_damping_ratio), gain, read, zeros,
-        (*(f"{name}.{part}" for name in interfaces for part in _FORCES), *inputs),
+        (*(f"{name}.{part}" for name in interfaces for part in FORCES), *inputs),
         (*(("N",) * 3 + ("N*m",) * 3) * len(interfaces), *(r.unit for r in inputs.values())),
-        (*(f"{name}.{part}" for name in interfaces for part in _MOTIONS), *outputs),
+        (*(f"{name}.{part}" for name in interfaces for part in MOTIONS), *outputs),
         (*(("m",) * 3 + ("rad",) * 3) * len(interfaces), *(r.unit for r in outputs.values())),
         MappingProxyType(dict(body.centers)), float(limit), float(np.ptp(mesh.nodes, axis=0).max()), omega / (2 * np.pi), _relative_errors(reduced, full, load.shape[1]),
         mode_shapes=MappingProxyType({None: basis[:body.size]}))
 
 
-def join_state_space(models, *, interfaces, modal_damping_ratio=None):
+def join_state_space(models, *, connections, modal_damping_ratio=None):
     """One model of several bodies ``models`` {name: StructuralStateSpaceModel}, joined rigidly at pairs of interfaces.
 
-    ``interfaces`` is a sequence of pairs ("body.interface", "body.interface") whose reference points coincide. Inputs, outputs and
+    ``connections`` is a sequence of pairs ("body.interface", "body.interface") whose reference points coincide. Inputs, outputs and
     interfaces of the result are called ``body.name``; both names of a joined pair stay in use and mean the same motion. The result serves up to
     the lowest ``frequency_limit`` of the bodies. The damping of the bodies is kept when all have the same proportional coefficients;
     otherwise give ``modal_damping_ratio`` for the modes of the result.
@@ -494,16 +500,16 @@ def join_state_space(models, *, interfaces, modal_damping_ratio=None):
     def motion(interface):
         name, _, key = interface.partition(".")
         model, rows = models[name], np.zeros((6, size))
-        first = model.output_names.index(f"{key}.{_MOTIONS[0]}")
+        first = model.output_names.index(f"{key}.{MOTIONS[0]}")
         rows[:, start[name]:start[name] + len(model.natural_frequency)] = model.output_matrix[first:first + 6]
         return rows
 
-    if isinstance(interfaces, str) or not isinstance(interfaces, (tuple, list)) or not interfaces:
-        raise ValueError('interfaces must be a sequence of pairs ("body.interface", "body.interface")')
+    if isinstance(connections, str) or not isinstance(connections, (tuple, list)) or not connections:
+        raise ValueError('connections must be a sequence of pairs ("body.interface", "body.interface")')
     rows, used = [], set()
-    for pair in interfaces:
+    for pair in connections:
         if not isinstance(pair, (tuple, list)) or len(pair) != 2:
-            raise ValueError('interfaces must be a sequence of pairs ("body.interface", "body.interface")')
+            raise ValueError('connections must be a sequence of pairs ("body.interface", "body.interface")')
         for interface in pair:
             if interface not in centers:
                 raise ValueError(f"{interface!r} is not an interface; there are {list(centers)}")
@@ -536,7 +542,8 @@ def join_state_space(models, *, interfaces, modal_damping_ratio=None):
     flexible, turn = linalg.eigh(moved.T @ moved, strain.T @ strain)
     flexible, turn = flexible[::-1], turn[:, ::-1]
     if len(flexible) and not flexible[-1] > 0:
-        raise ValueError("the joined mass is not positive")
+        raise ValueError("the joined mass is not positive: rounding hides the mass of some part, because the natural "
+                         "frequencies of the parts are too far apart (more than about 1e8 times); leave out the part that does not matter")
     values = np.concatenate([np.zeros(still.shape[1]), 1 / flexible])
     basis = np.column_stack([still, moved @ turn / np.sqrt(flexible)])
     if modal_damping_ratio is None:

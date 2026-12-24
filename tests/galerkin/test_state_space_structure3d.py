@@ -83,7 +83,7 @@ def problem(free):
 
 def model(free, count, **more):
     mesh, interfaces, held, _ = problem(free)
-    return reduce_structure_3d(mesh, interfaces=interfaces, prescribed_displacement=held, mode_count=count, **ALUMINIUM, **more)
+    return reduce_structure_3d(mesh, rigid_interfaces=interfaces, prescribed_displacement=held, mode_count=count, **ALUMINIUM, **more)
 
 
 # ---- D1, D2 ---------------------------------------------------------------------------------------------------------
@@ -111,7 +111,7 @@ def test_d2_the_static_response_is_that_of_the_full_model(quadratic):
     linear, mesh = mesh, QuadraticMesh3D(mesh) if quadratic else mesh
     held, corner = clamp(mesh), int(np.flatnonzero(np.all(np.abs(mesh.nodes - [0.2, 0.03, 0.02]) < 1e-9, axis=1))[0])
     small = reduce_structure_3d(
-        mesh, interfaces={"tip": RigidInterface("x1")}, prescribed_displacement=held, mode_count=6, **ALUMINIUM,
+        mesh, rigid_interfaces={"tip": RigidInterface("x1")}, prescribed_displacement=held, mode_count=6, **ALUMINIUM,
         inputs={"push": TractionInput("z1", direction=(1, 0, 2)), "weight": BodyForceInput(region="far", direction=(0, -1, 0))},
         outputs={"edge": PointDisplacementOutput(position=(0.2, 0.03, 0.02), direction=(1, 1, 0))})
     full = Full(mesh, [(np.unique(mesh.boundary["x1"]), np.array([0.4, 0.015, 0.01]))], held)
@@ -152,7 +152,7 @@ def test_d3_a_clamped_beam_with_a_tip_mass():
     errors = []
     for cells in ((20, 2, 2), (40, 2, 2)):
         mesh = bar(cells, (0.4, width, width))
-        small = reduce_structure_3d(mesh, interfaces={"tip": RigidInterface("x1")}, prescribed_displacement=clamp(mesh), mode_count=10,
+        small = reduce_structure_3d(mesh, rigid_interfaces={"tip": RigidInterface("x1")}, prescribed_displacement=clamp(mesh), mode_count=10,
                                     **ALUMINIUM)
         moved = small.output_matrix[:3]
         row = []
@@ -202,7 +202,7 @@ def test_d4_the_response_of_the_beam_with_a_tip_mass():
     exact = alone / (1 - square * mass * alone)
     for cells in ((20, 2, 2), (40, 2, 2)):
         mesh = bar(cells, (length, width, width))
-        small = reduce_structure_3d(mesh, interfaces={"tip": RigidInterface("x1")}, prescribed_displacement=clamp(mesh), mode_count=10,
+        small = reduce_structure_3d(mesh, rigid_interfaces={"tip": RigidInterface("x1")}, prescribed_displacement=clamp(mesh), mode_count=10,
                                     **ALUMINIUM)
         moved = small.output_matrix[:3]
         stiff = (2 * np.pi * small.natural_frequency) ** 2
@@ -232,7 +232,7 @@ def test_d4_a_rod_in_tension():
     exact = np.tan(k * 0.4) / (70e9 * area * k)
     for cells in (5, 10):
         mesh = bar((cells, 1, 1))
-        small = reduce_structure_3d(mesh, interfaces={"tip": RigidInterface("x1")}, prescribed_displacement=clamp(mesh), mode_count=30,
+        small = reduce_structure_3d(mesh, rigid_interfaces={"tip": RigidInterface("x1")}, prescribed_displacement=clamp(mesh), mode_count=30,
                                     mass_proportional_damping_coefficient=alpha, **material)
         assert small.frequency_limit > frequency[-1]
         worst.append(np.abs(small.frequency_response(frequency=frequency)[0, 0] - exact).max() / np.abs(exact).max())
@@ -263,9 +263,9 @@ def test_d10_the_estimate_is_honest(free, count, damping):
 def halves(count, **more):
     left, right = bar((5, 2, 2), (0.2, 0.03, 0.02)), bar((5, 2, 2), (0.2, 0.03, 0.02), start=0.2)
     middle = (0.2, 0.0, 0.0)
-    first = reduce_structure_3d(left, interfaces={"end": RigidInterface("x0"), "seam": RigidInterface("x1", position=middle)}, mode_count=count,
+    first = reduce_structure_3d(left, rigid_interfaces={"end": RigidInterface("x0"), "seam": RigidInterface("x1", position=middle)}, mode_count=count,
                                 **ALUMINIUM, **more)
-    second = reduce_structure_3d(right, interfaces={"seam": RigidInterface("x0", position=middle), "end": RigidInterface("x1")},
+    second = reduce_structure_3d(right, rigid_interfaces={"seam": RigidInterface("x0", position=middle), "end": RigidInterface("x1")},
                                  mode_count=count, **ALUMINIUM, **more)
     return first, second
 
@@ -277,7 +277,7 @@ def test_d5_two_joined_bodies_are_one_body_with_a_rigid_section():
                        ((0.0, [0, 0.015, 0.01]), (0.2, [0.2, 0, 0]), (0.4, [0.4, 0.015, 0.01]))])
     beta = 1e-6
     joined = join_state_space(dict(zip(("a", "b"), halves(15, stiffness_proportional_damping_coefficient=beta, mass_proportional_damping_coefficient=60.0))),
-                              interfaces=[("a.seam", "b.seam")])
+                              connections=[("a.seam", "b.seam")])
     exact = full.frequencies(60)
     inside = exact[6:][exact[6:] <= joined.frequency_limit]
     error = joined.natural_frequency[6:][:len(inside)] / inside - 1
@@ -296,8 +296,8 @@ def test_d5_two_joined_bodies_are_one_body_with_a_rigid_section():
 
 def test_joining_closes_a_loop_and_keeps_named_places():
     first, second = halves(6)
-    whole = join_state_space({"a": first, "b": second}, interfaces=[("a.seam", "b.seam")])
-    again = join_state_space({"pair": whole, "c": first}, interfaces=[("pair.b.seam", "c.seam")])
+    whole = join_state_space({"a": first, "b": second}, connections=[("a.seam", "b.seam")])
+    again = join_state_space({"pair": whole, "c": first}, connections=[("pair.b.seam", "c.seam")])
     assert again.rigid_mode_count == 6 and "pair.a.end" in again.interface_position
     time = np.linspace(0, 1e-2, 21)
     push = {name: 1.0 if name == "a.end.force_x" else 0.0 for name in whole.input_names}
@@ -339,7 +339,7 @@ def test_d9_the_stored_energy_never_exceeds_the_work():
         free = case % 2 == 0
         damping = dict(modal_damping_ratio=rng.uniform(0, 0.3)) if case % 3 == 0 else dict(
             mass_proportional_damping_coefficient=rng.uniform(0, 100), stiffness_proportional_damping_coefficient=rng.uniform(0, 1e-6))
-        small = reduce_structure_3d(mesh, interfaces={"a": RigidInterface("x1"), **({"b": RigidInterface("x0")} if free else {})},
+        small = reduce_structure_3d(mesh, rigid_interfaces={"a": RigidInterface("x1"), **({"b": RigidInterface("x0")} if free else {})},
                                     prescribed_displacement={} if free else clamp(mesh), mode_count=3, youngs_modulus=10 ** rng.uniform(9, 11),
                                     poisson_ratio=rng.uniform(0, 0.4), mass_density=rng.uniform(1000, 8000), **damping)
         assert np.all(small.natural_frequency >= 0) and np.all(small.damping_rate >= 0)
@@ -363,7 +363,7 @@ def test_d11_units_and_the_order_of_names_do_not_matter():
         interfaces = {"left": RigidInterface("x0"), "right": RigidInterface("x1")}
         # Lengths in mm with kg and s: a force unit is 1e-3 N, so E in kg/(mm s^2).
         small = reduce_structure_3d(
-            mesh, interfaces=dict(list(interfaces.items())[::order]), mode_count=8, youngs_modulus=70e9 / unit, poisson_ratio=0.33,
+            mesh, rigid_interfaces=dict(list(interfaces.items())[::order]), mode_count=8, youngs_modulus=70e9 / unit, poisson_ratio=0.33,
             mass_density=2700.0 / unit ** 3, modal_damping_ratio=0.02,
             inputs={"p": TractionInput("z1", direction=(0, 0, 1))}, outputs={"q": PointDisplacementOutput(position=np.array([0.2, 0, 0]) * unit, direction=(0, 0, 1))})
         rows = [small.output_names.index(n) for n in ("right.displacement_z", "left.rotation_y", "q")]
@@ -395,6 +395,27 @@ def test_a_well_sampled_input_above_the_limit_warns(part, warns, points):
         assert "'x1.force_z'" in str(caught[0].message) and caught[0].filename == __file__
 
 
+@pytest.mark.parametrize("periods,warns", [(0.004, True), (0.02, True), (0.1, True), (0.3, False), (5.0, False)])
+def test_a_very_short_history_warns(periods, warns):
+    """A constant force from rest, seen for a small part of a period of the limit: up to 42 % off without a word."""
+    small = model(False, 3, modal_damping_ratio=0.02)
+    time = np.linspace(0, periods / small.frequency_limit, 11)
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        small.simulate(time=time, inputs={**{name: 0.0 for name in small.input_names}, "x1.force_z": 1.0})
+        small.simulate(time=time, inputs={name: 0.0 for name in small.input_names})
+    assert len(caught) == warns and (not warns or "the history lasts" in str(caught[0].message))
+
+
+@pytest.mark.parametrize("poisson_ratio", [0.499, 0.4999])
+@pytest.mark.parametrize("count", [1, 2])
+def test_a_nearly_incompressible_part_that_locks_warns(count, poisson_ratio):
+    mesh = box_mesh(0.1, 0.02, 0.02, 10, 2, 2)
+    with pytest.warns(LockingWarning, match="nearly incompressible"):
+        reduce_structure_3d(mesh, rigid_interfaces={"tip": RigidInterface("x1")}, prescribed_displacement=clamp(mesh), mode_count=count, youngs_modulus=5e6,
+                            poisson_ratio=poisson_ratio, mass_density=1100.0)
+
+
 def test_the_share_of_an_input_above_a_frequency():
     rng = np.random.default_rng(8)
     time = np.sort(np.concatenate([[0.0, 2.0], rng.uniform(0, 2, 60000)]))
@@ -416,11 +437,11 @@ def test_a_tiny_stiff_part_does_not_spoil_a_slender_one():
     chip = box_mesh(1e-4, 1e-4, 1e-4, 1, 1, 1)
     chip = QuadraticMesh3D(Mesh3D(chip.nodes + place, chip.tets, tagged_faces=chip.tagged_faces))
     damping = dict(mass_proportional_damping_coefficient=0.1, stiffness_proportional_damping_coefficient=1e-4)
-    long = reduce_structure_3d(boom, interfaces={"tip": RigidInterface("x1", position=place)}, prescribed_displacement=clamp(boom), mode_count=6,
+    long = reduce_structure_3d(boom, rigid_interfaces={"tip": RigidInterface("x1", position=place)}, prescribed_displacement=clamp(boom), mode_count=6,
                                youngs_modulus=2e11, poisson_ratio=0.3, mass_density=7850.0, **damping)
-    small = reduce_structure_3d(chip, interfaces={"tip": RigidInterface("x0", position=place)}, mode_count=4, youngs_modulus=1.6e11, poisson_ratio=0.22,
+    small = reduce_structure_3d(chip, rigid_interfaces={"tip": RigidInterface("x0", position=place)}, mode_count=4, youngs_modulus=1.6e11, poisson_ratio=0.22,
                                 mass_density=2330.0, **damping)
-    joined = join_state_space({"boom": long, "chip": small}, interfaces=[("boom.tip", "chip.tip")])
+    joined = join_state_space({"boom": long, "chip": small}, connections=[("boom.tip", "chip.tip")])
     assert joined.rigid_mode_count == 0
     np.testing.assert_allclose(joined.natural_frequency[:6], long.natural_frequency[:6], rtol=1e-8)
     alone, both = (m.frequency_response(frequency=[0.0, 0.5, 0.8]) for m in (long, joined))
@@ -430,13 +451,13 @@ def test_a_tiny_stiff_part_does_not_spoil_a_slender_one():
     # The reference points must agree within the size of the parts, not within their distance from the origin.
     away = replace(small, interface_position={"tip": np.array([10.0, 0.05, 0.05 + 5e-6])})
     with pytest.raises(ValueError, match="5e-06 m apart"):
-        join_state_space({"boom": replace(long, extent=1.0), "chip": away}, interfaces=[("boom.tip", "chip.tip")])
+        join_state_space({"boom": replace(long, extent=1.0), "chip": away}, connections=[("boom.tip", "chip.tip")])
 
 
 def test_linear_tetrahedra_that_lock_warn():
     mesh = bar((20, 1, 1), quadratic=False)
     with pytest.warns(LockingWarning, match="linear tetrahedra are too stiff"):
-        reduce_structure_3d(mesh, interfaces={"tip": RigidInterface("x1")}, prescribed_displacement=clamp(mesh), mode_count=6, **ALUMINIUM)
+        reduce_structure_3d(mesh, rigid_interfaces={"tip": RigidInterface("x1")}, prescribed_displacement=clamp(mesh), mode_count=6, **ALUMINIUM)
     with warnings.catch_warnings():
         warnings.simplefilter("error")
         model(False, 6)
@@ -459,17 +480,17 @@ def test_requests_outside_the_range_warn_and_free_bodies_have_no_static_response
 def test_d16_refusals():
     mesh = bar((3, 1, 1), quadratic=False)
     ends = {"left": RigidInterface("x0"), "right": RigidInterface("x1")}
-    good = dict(interfaces=ends, mode_count=3, **ALUMINIUM)
+    good = dict(rigid_interfaces=ends, mode_count=3, **ALUMINIUM)
     two = Mesh3D(np.vstack([mesh.nodes, mesh.nodes + [1, 0, 0]]), np.vstack([mesh.tets, mesh.tets + mesh.num_nodes]),
                  tagged_faces={"x0": mesh.tagged_faces["x0"], "x1": mesh.tagged_faces["x1"]})
     top = {"faces": "z1", "direction": (0, 0, 1)}
     for body, change, error, text in (
             (two, {}, ValueError, "each connected part needs an interface or enough supports"),
-            (mesh, dict(interfaces={}), ValueError, "needs inputs and outputs"),
-            (mesh, dict(interfaces={"a": RigidInterface("none")}), ValueError, "'none' is not a nonempty exterior face tag"),
-            (mesh, dict(interfaces={"a": RigidInterface("x0"), "b": RigidInterface("y0")}), ValueError, "'a' and 'b' share nodes"),
-            (mesh, dict(interfaces={"a.b": RigidInterface("x0")}), ValueError, "must not contain a point"),
-            (mesh, dict(interfaces={"a": "x0"}), TypeError, "RigidInterface"),
+            (mesh, dict(rigid_interfaces={}), ValueError, "needs inputs and outputs"),
+            (mesh, dict(rigid_interfaces={"a": RigidInterface("none")}), ValueError, "'none' is not a nonempty exterior face tag"),
+            (mesh, dict(rigid_interfaces={"a": RigidInterface("x0"), "b": RigidInterface("y0")}), ValueError, "'a' and 'b' share nodes"),
+            (mesh, dict(rigid_interfaces={"a.b": RigidInterface("x0")}), ValueError, "must not contain a point"),
+            (mesh, dict(rigid_interfaces={"a": "x0"}), TypeError, "RigidInterface"),
             (mesh, dict(prescribed_displacement=clamp(mesh)), ValueError, "belongs to the rigid interface 'left'"),
             (mesh, dict(inputs={"p": RigidInterface("x0")}), TypeError, "TractionInput, BodyForceInput"),
             (mesh, dict(inputs={"p": BodyForceInput(region="none", **{"direction": (0, 0, 1)})}), ValueError, "'none' is not a region"),
@@ -485,7 +506,7 @@ def test_d16_refusals():
     first, second = halves(3)
     pair = [("a.seam", "b.seam")]
     apart = reduce_structure_3d(mesh, **good)
-    ratio = reduce_structure_3d(bar((5, 2, 2), (0.2, 0.03, 0.02), start=0.2), interfaces={"seam": RigidInterface("x0", position=(0.2, 0, 0))},
+    ratio = reduce_structure_3d(bar((5, 2, 2), (0.2, 0.03, 0.02), start=0.2), rigid_interfaces={"seam": RigidInterface("x0", position=(0.2, 0, 0))},
                                 mode_count=3, modal_damping_ratio=0.05, **ALUMINIUM)
     for models, joints, error, text in (
             ({"a": first, "b": second}, [("a.seam", "b.none")], ValueError, "'b.none' is not an interface"),
@@ -496,8 +517,8 @@ def test_d16_refusals():
             ({"a": first, "b": ratio}, pair, ValueError, "the bodies have different damping"),
             ({"a.x": first}, pair, ValueError, "text without a point"), ({"a": 1}, pair, TypeError, "StructuralStateSpaceModel")):
         with pytest.raises(error, match=text):
-            join_state_space(models, interfaces=joints)
-    whole = join_state_space({"a": first, "b": ratio}, interfaces=pair, modal_damping_ratio=0.03)
+            join_state_space(models, connections=joints)
+    whole = join_state_space({"a": first, "b": ratio}, connections=pair, modal_damping_ratio=0.03)
     np.testing.assert_allclose(whole.damping_rate, 2 * 0.03 * 2 * np.pi * whole.natural_frequency)
     with pytest.raises(ValueError, match="body must be one of"):
         whole.rebuild(np.zeros(whole.order))

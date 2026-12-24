@@ -30,7 +30,9 @@ export_fmu(model, "plate.fmu", model_name="plate", input_start={"air": 300.0})
 `save_state_space`는 모델의 배열을 그 이름으로, 형식과 버전, 모델의 종류, 이름과 단위를 JSON 텍스트 `metadata`로 저장합니다. MATLAB에서는 `load plate.mat`과 `jsondecode(metadata)`로 모두 읽을 수
 있으며, 방정식은 각 모델의 문서에 있습니다.
 
-- `load_state_space`는 모델을 비트까지 똑같이 돌려줍니다. 파일 안의 코드를 실행하지 않으며, 모르는 형식, 버전, 항목은 거부합니다.
+- `load_state_space`는 모델을 비트까지 똑같이 돌려줍니다. 파일 안의 코드를 실행하지 않으며, 모르는 형식, 버전, 항목, 서로 맞지 않는 내용, SHA-256이
+  맞지 않는 파일은 거부합니다. 이 값은 손상을 드러낼 뿐 고의로 고친 것을 막지는 못합니다.
+- **`.mat` 파일은 믿을 수 있는 곳에서 온 것만 읽으십시오.** 손상된 파일은 galerkin이 검사하기 전에 SciPy의 읽기 함수가 Python을 멈추게 할 수 있습니다. 모델을 보관할 때는 `.npz`를 쓰십시오.
 - 메시의 형상은 저장하지 않으므로 읽어 온 모델에서는 `rebuild`를 쓸 수 없습니다.
 
 ## FMU
