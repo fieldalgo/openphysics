@@ -1,0 +1,90 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+"""Steady MHD flows with a rigid motion that neither a held velocity nor an induced current resists are refused.
+
+They used to return an arbitrary velocity, up to 1e21 m/s. What the current does hold is solved: its velocity is that of
+the balance between the push and the Lorentz force.
+"""
+import mhd_cases as cases
+import numpy as np
+import pytest
+
+from galerkin.mesh3d import box_mesh
+from galerkin.mhd import solve_mhd_flow
+from galerkin.mhd3d import solve_mhd_flow_3d
+
+SLIP = {"z0": (None, None, 0.0), "y0": (None, 0.0, None)}                   # free along x alone
+SHORTED = {"y0": 0.0, "y1": 0.0}
+
+
+def box(field, held=None, n=2, **more):
+    arguments = dict(mass_density=0.0, dynamic_viscosity=1.0, electrical_conductivity=1.0, magnetic_flux_density=field,
+                     prescribed_velocity=held, traction={"x1": (1.0, 0.0, 0.0)})
+    return solve_mhd_flow_3d(box_mesh(1.0, 1.0, 1.0, n, n, n), **{**arguments, **more})
+
+
+def test_a_field_does_not_hold_the_motion_along_itself():
+    with pytest.raises(ValueError, match="nothing holds a uniform velocity along x of the fluid"):
+        box((5.0, 0.0, 0.0), SLIP, prescribed_electric_potential=SHORTED)
+    with pytest.raises(ValueError, match="nothing holds a uniform velocity along z of the fluid"):
+        box((0.0, 0.0, 5.0), prescribed_electric_potential=SHORTED)
+
+
+def test_a_field_does_not_hold_the_motion_across_itself_between_insulating_walls():
+    with pytest.raises(ValueError, match="nothing holds a uniform velocity along x of the fluid"):
+        box((0.0, 0.0, 5.0), SLIP)
+    with pytest.raises(ValueError, match="uniform velocity along x or a uniform velocity along y or a uniform velocity "
+                                         "along z or a rotation about z of the fluid"):
+        box((0.0, 0.0, 5.0))
+
+
+@pytest.mark.parametrize("conditions", [dict(prescribed_electric_potential=SHORTED),
+                                        dict(wall_sheet_conductance={f: 1e6 for f in ("x0", "x1", "y0", "y1")})])
+@pytest.mark.parametrize("strength", [1e-2, 5.0])
+def test_a_field_holds_the_motion_whose_current_returns(conditions, strength):
+    """A body force that is uniform balances sigma B^2 u without any viscous stress: u = f/(sigma B^2)."""
+    result = box((0.0, 0.0, strength), SLIP, traction=None, body_force_density=(1.0, 0.0, 0.0), **conditions)
+    exact = np.array([1.0/strength**2, 0.0, 0.0])
+    if "wall_sheet_conductance" in conditions:                           # the walls' own resistance is about 1e-6
+        assert np.allclose(result.velocity, exact, atol=1e-5/strength**2)
+    else:
+        assert np.allclose(result.velocity, exact, atol=1e-9/strength**2)
+
+
+def test_no_field_and_no_conductivity_hold_nothing():
+    for more in (dict(field=(0.0, 0.0, 0.0)), dict(field=(0.0, 0.0, 5.0), electrical_conductivity=0.0)):
+        with pytest.raises(ValueError, match="nothing holds a uniform velocity along x of the fluid"):
+            box(held=SLIP, prescribed_electric_potential=SHORTED, **more)
+
+
+@pytest.mark.parametrize("n", [2, 4])
+def test_a_resistance_that_only_the_mesh_makes_does_not_count(n):
+    """Along x nothing changes in Bz(y), so a potential balances u x B exactly; the elements hold it only nearly."""
+    def across(p):
+        return np.stack([0*p[:, 0], 0*p[:, 0], 5+4*np.sin(3*p[:, 1])], axis=1)
+
+    def along(p):
+        return np.stack([0*p[:, 0], 0*p[:, 0], 5+0.05*np.sin(3*p[:, 0])], axis=1)
+    with pytest.raises(ValueError, match="nothing holds a uniform velocity along x of the fluid"):
+        box(across, SLIP, n)
+    assert 1e3 < np.abs(box(along, SLIP, n).velocity).max() < 1e4                # 1 % along the motion does hold it
+
+
+def plane(field, held=None, **more):
+    arguments = dict(mass_density=0.0, dynamic_viscosity=1.0, electrical_conductivity=1.0, magnetic_flux_density=field,
+                     prescribed_velocity=held, body_force_density=(1.0, 0.0))
+    return solve_mhd_flow(cases.square(4), **{**arguments, **more})
+
+
+def test_a_plane_flow_across_a_field_in_its_plane_needs_a_return_for_the_current():
+    with pytest.raises(ValueError, match="uniform velocity along x or a uniform velocity along y of the fluid"):
+        plane((0.0, 3.0, 0.0))                                                    # no net current: E = -u x B
+    with pytest.raises(ValueError, match="nothing holds a uniform velocity along y of the fluid"):
+        plane((0.0, 3.0, 0.0), spanwise_electric_field=0.0)
+
+
+def test_a_plane_flow_across_a_normal_field():
+    with pytest.raises(ValueError, match="uniform velocity along x or a uniform velocity along y or a rotation about z"):
+        plane((0.0, 0.0, 3.0))
+    result = plane((0.0, 0.0, 3.0), prescribed_electric_potential={s: 0.0 for s in cases.SIDES})
+    assert np.all(np.isfinite(result.velocity)) and np.abs(result.velocity).max() < 1.0

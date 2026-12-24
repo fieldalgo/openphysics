@@ -56,6 +56,17 @@ As in every Taylor–Hood flow solver here, a triangle or tetrahedron with all i
 refused, and the message says to split or flip it (in 3D, to refine). `galerkin.mesh.rectangle_mesh` makes two such triangles, in opposite corners, when
 the velocity is prescribed on all sides that meet there: flip the diagonal of those two corner cells.
 
+**A motion that nothing holds is refused.** A uniform velocity or a rotation of the whole liquid has no viscous stress. Where the velocity conditions leave one, only
+the current that it drives can resist it, and often there is none: along a uniform field, or across it between insulating walls, where a potential balances
+`u × B`. The steady flow is then not unique; until 2026-12-24 it came back with an arbitrary velocity, up to 1e21 m/s. The solvers now compute the power of that
+current for each such motion and raise a `ValueError` that names the motion. Electrodes or conducting walls that close the current's path hold it, however weak the field:
+the velocity is then that of the balance. In a field that is not uniform, a resistance that only the mesh makes does not count. Hold the motion with
+`prescribed_velocity` (a wall, an inflow or a symmetry plane).
+
+This was checked on 1,200 random boxes and rectangles, each solved three times in different units without the check. Of the 537 refused, the three answers agreed only for the 11
+without any load. The 625 solved keep every bit. For each of them the three answers had to agree within 1e-3; for 3, with inertia at Reynolds numbers of 6e4 to 4e5, the solves gave different flows or none:
+registered, not met. A weak field holds a motion only at a large velocity, so check the Reynolds number of such a result.
+
 ## Equations
 
     rho (u · grad) u = -grad p + div(2 mu eps(u)) + J × B + f,    div u = 0,
