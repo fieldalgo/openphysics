@@ -8,7 +8,8 @@
    "tests/galerkin/test_frame3d_stress_limit.py": 1.5,
    "tests/galerkin/test_magnetostatics3d_direct_fallback.py": 2.4,
    "tests/galerkin/test_magnetostatics3d_hx_permeability.py": 8.3,
-   "tests/physmat/test_dielectric_tables.py": 0.0
+   "tests/physmat/test_dielectric_tables.py": 0.0,
+   "tests/simcase/test_eddy_depth_and_steps.py": 12.0
   }
  },
  "slow_tests": {
