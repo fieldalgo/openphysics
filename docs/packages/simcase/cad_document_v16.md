@@ -2401,7 +2401,7 @@ Studio says **at least** for a count that is not whole. Small features set the c
 twice `volume_tetrahedra`. They are curved surfaces where `graded_share` is at least 0.2 (Studio's `TOLERANCE_SHARE`,
 the one place it is set): there Studio says that a larger mesh size changes little and that a larger curve
 tolerance helps. Below 0.2, thin walls or local mesh sizes set the count, which a larger size can lower. A flat
-600 × 600 × 1 mm plate counts 350,840 at h 3 mm and 82,817 at h 6 mm, the same at any tolerance, and next to nothing of it is
+600 × 600 × 1 mm plate counts 347,376 at h 3 mm and 80,836 at h 6 mm, the same at any tolerance, and next to nothing of it is
 curved. These are counts, not meshes (section 21.3). For a refused plate Studio then gives the plain sentence: use a larger size, or larger body
 and face mesh sizes. The 21 public parts measured have shares of 0.22 to 0.79, so a curved part can fall just under
 the line. It then reads the plain sentence and is not told that a larger curve tolerance would help. The same rule
@@ -2466,7 +2466,7 @@ smaller of the target size and its `mesh_size`:
 | A | the area of the faces that the mesher may cut itself. Beside a flat face it makes more tetrahedra than the volume alone gives, and a body only a few sizes thick is mostly beside a face |
 | B | the triangles the worker fixes: curved faces, and the flat faces of thin walls (version 9 section 7) |
 | W | the walls thinner than size / 1.26: 6.3 times the integral of version 8 section 7 where the mesher cuts the wall itself, else for each fixed triangle of the wall 3.2 tetrahedra on a curved face and 0.879 on a flat one. With the 0.621 of B a flat sheet one prism thick has 1.5 for each triangle: 3 tetrahedra between 2 triangles. Where two such flat walls of a body meet at an angle, one more for each wall thickness of the edge's length |
-| G | the grading from the fine triangles of a curved face up to the size ([stage 7c](cad_stage7c.md) section 3.1). The flat faces of walls thinner than size / 8, which the worker lays at half the size (version 9 section 7), are left out: W already counts their triangles, and there is no volume behind them to grade |
+| G | the grading from the fine triangles of a curved face up to the size ([stage 7c](cad_stage7c.md) section 3.1). The fixed flat faces of thin walls, thin over at least half of their area, are left out: W already counts their triangles, and there is no volume behind them to grade |
 | F | near `mesh_size` faces, what 6.3 times the integral of 1 / size³ − 1 / s³ has above 20 G |
 
 The four fitted numbers come from 192 meshes of the CAD tests, on which the mesh has 0.58 to 1.60 times the count. Before, e was
@@ -2475,10 +2475,10 @@ plate about as thick as the size too low:
 
 | Flat plates (mm) | Size (mm) | Mesh | Count now | Count before |
 |---|---|---|---|---|
-| 600 × 600 × 1 | 3 | 285,328 | 350,840 | over 688,276, refused |
-| 600 × 600 × 1 | 6 | 72,848 | 82,817 | 168,286 |
-| four of 200 × 200 × 1, 2 apart | 2 | 286,094 | 383,347 | over 733,540, refused |
-| 400 × 400 × 1 | 2.5 | 183,191 | 234,852 | 458,155 |
+| 600 × 600 × 1 | 3 | 285,328 | 347,376 | over 688,276, refused |
+| 600 × 600 × 1 | 6 | 72,848 | 80,836 | 168,286 |
+| four of 200 × 200 × 1, 2 apart | 2 | 286,094 | 381,437 | over 733,540, refused |
+| 400 × 400 × 1 | 2.5 | 183,191 | 231,713 | 458,155 |
 | 200 × 200 × 1 | 1 | 421,806 | 384,492 | 252,000 |
 | 100 × 100 × 1 | 1.2 | 66,029 | 61,608 | 36,458 |
 | 250 × 250 × 1 | 1 | over 600,000 | 600,165, refused | 393,750, refused only after meshing |
@@ -2488,9 +2488,9 @@ Limits:
 - Most of the gain is on plates and boards. On imported parts with many small curved faces the count is about as far off as before: on
   the public parts tried a mesh had 0.38 to 1.37 times it, and NIST FTC-11 is still counted up to 2.7 times too high.
 - Flat sheets are still counted high, by up to a half, since the volume term counts them once more.
-- **Boxes, tubes and ribs with very thin flat walls can still be counted too low**, by up to 1.1 times on 38 such walls of 0.1 to
-  0.9 mm, 10 of them meshed for the first time after the rule was set. Walls thinner than size / 8 are counted within
-  10 % of the mesh, thicker ones up to a third too high. The factor of 1 on the edges is not fitted.
+- **Boxes, tubes and ribs with very thin flat walls can still be counted too low**, by up to 1.14 times on 48 such walls of 0.1 to
+  1.1 mm, 10 of them meshed for the first time after the rule was set. The mesh had 0.84 to 1.14 times the count on them, and 0.76 to
+  0.99 times on flat slabs, with a pocket that leaves a thin spot or without. The factor of 1 on the edges is not fitted.
 - This is the second form tried. The first, which also fitted the numbers of the thin walls, was no better than before on the parts and
   was dropped. The second was checked on plates and sizes that had not been meshed before; the parts themselves had been.
 - A flat sheet meets another limit first: the worker fixes at most 300,000 triangles over all bodies, about 450,000 tetrahedra of
