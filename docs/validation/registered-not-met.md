@@ -2358,10 +2358,6 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** not documented
   - **Next action:** not documented
   - **Impact:** Too few load factors on a plastic path: not established: "Median time ≤ 40 % of the solve"
-- **Item** ([In documents](../packages/galerkin/plastic_steps.md#in-documents)): A review then found 7 of 23 such J2 paths with one single factor more than 5 % off, up to 15 %, and none of 61 with more; hence the two steps. **Registered, not met:** at most 1 % of the paths that go without it were to be more than 5 % off; on a new sample it was 2 of 139 (1.4 %), by 7 and 9 %.
-  - **Cause:** not documented
-  - **Next action:** not documented
-  - **Impact:** Too few load factors on a plastic path: not established: "at most 1 % of the paths that go without it were to be more than 5 % off"
 
 ### [plasticity3d.md](../packages/galerkin/plasticity3d.md)
 
