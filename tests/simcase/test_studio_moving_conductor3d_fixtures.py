@@ -3,7 +3,7 @@
 """The moving-conductor run record fixtures are the run route's records, solved on stored meshes.
 
 studio_session_fixtures/model3d-moving-sphere-run-record.json and model3d-moving-plate-run-record.json are the /record
-of examples/simcase/moving_conductor3d_rotating_sphere.json and moving_conductor3d_plate_under_coil.json as shipped,
+of moving_sphere_40mm.json and examples/simcase/moving_conductor3d_plate_under_coil.json as they are,
 solved on the stored meshes beside them (``model3d-moving-<name>-mesh.npz``: the mesh job's own files, made once on
 Linux), which the test puts in the kept meshes through the job's reader so that Run reuses them. ``write`` made them
 once; a fixture is never regenerated silently.
@@ -34,15 +34,15 @@ import test_studio_structure3d_fixtures as rules  # noqa: E402
 
 FIXTURES = Path(__file__).parent / "studio_session_fixtures"
 EXAMPLES = Path(__file__).parents[2] / "examples" / "simcase"
-CASES = {"model3d-moving-sphere-run-record.json": ("moving_conductor3d_rotating_sphere.json", "h3d-00000000d001"),
-         "model3d-moving-plate-run-record.json": ("moving_conductor3d_plate_under_coil.json", "h3d-00000000d002")}
+CASES = {"model3d-moving-sphere-run-record.json": (Path(__file__).with_name("moving_sphere_40mm.json"), "h3d-00000000d001"),
+         "model3d-moving-plate-run-record.json": (EXAMPLES / "moving_conductor3d_plate_under_coil.json", "h3d-00000000d002")}
 #: the record's solve-derived float32 arrays at the surface
 SINGLE = ("values", "magnetic_flux_density_magnitude", "current_density_magnitude", "joule_power_density", "speed",
           "magnetic_peclet_number")
 
 
 def make(name):
-    return lambda: json.loads((EXAMPLES / CASES[name][0]).read_text(encoding="utf-8"))
+    return lambda: json.loads(CASES[name][0].read_text(encoding="utf-8"))
 
 
 @pytest.fixture
