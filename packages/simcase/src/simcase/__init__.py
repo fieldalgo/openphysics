@@ -191,7 +191,6 @@ def _import_runner() -> None:
     from .flow3d import check_flow3d, solve_flow3d
     from .preview import preview_mesh2d
     from .engine_warnings import solve_with_warnings
-    from .velocity_profile import vectors as prescribed_velocity_vectors
     from .em_transient_eddy3d import build_transient_eddy3d_mesh, solve_transient_eddy3d
     from .em_moving_conductor3d import build_moving_conductor3d_mesh, solve_moving_conductor3d
     from .mesh3d_arrays import mesh3d_from_arrays, mesh3d_to_arrays
