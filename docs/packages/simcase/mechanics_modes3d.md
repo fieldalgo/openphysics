@@ -4,6 +4,8 @@
 
 [Documentation home](../../README.md)
 
+New to this? Start with the [guided example](mechanics_modes3d_tutorial.md).
+
 `mechanics.modes3d` finds the lowest undamped natural frequencies and mass-normalized mode shapes
 of one supported `3d` component of a version 1 geometry block: K φ = (2πf)² M φ, with
 small-strain isotropic elasticity and a consistent mass matrix on linear or ten-node tetrahedra. It is the

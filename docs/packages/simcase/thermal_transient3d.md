@@ -4,6 +4,8 @@
 
 [Documentation home](../../README.md)
 
+New to this? Start with the [guided example](thermal_transient3d_tutorial.md).
+
 `thermal.transient3d` solves transient heat conduction, C ∂T/∂t − ∇·(k∇T) = Q, on one `3d`
 component of a version 1 geometry block ([geometry document](geometry_document.md)), in format
 0.3 documents. It meshes the component on the routes of

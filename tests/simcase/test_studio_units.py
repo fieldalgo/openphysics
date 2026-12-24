@@ -44,6 +44,7 @@ HEADLESS = {"electric.steady2d", "joule.steady2d", "joule.temperature2d", "mecha
             "mechanics.thermoelastic2d", "em.eddy_current_axisymmetric", "em.tm0_axisymmetric",
             # the 3D page opens and runs these through its own routes
             "thermal.steady3d", "mechanics.elasticity3d",
+            "thermal.transient3d", "mechanics.thermoelastic3d", "mechanics.modes3d",
             "mechanics.buckling3d", "mechanics.harmonic3d", "mechanics.transient3d",
             "mechanics.transient_thermoelastic3d",
             "flow.stokes2d",

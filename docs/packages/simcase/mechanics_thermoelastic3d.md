@@ -4,6 +4,8 @@
 
 [Documentation home](../../README.md)
 
+New to this? Start with the [guided example](mechanics_thermoelastic3d_tutorial.md).
+
 `mechanics.thermoelastic3d` solves steady heat conduction on one `3d` component of a version 1
 geometry block, then small-strain thermoelasticity (isotropic or [orthotropic](#orthotropic-materials)
 materials) on the same mesh with the solved nodal temperature. It is a thin kind, like [`thermal.steady3d`](thermal_steady3d.md): the

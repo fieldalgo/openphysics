@@ -10,6 +10,8 @@ Choose plane stress or plane strain and define displacement constraints and load
 
 - [Tutorial: stress in a bracket from a STEP file](../packages/galerkin/step_stress_tutorial.md)
 - [First 3D stress document: a loaded steel arm](../packages/simcase/mechanics_elasticity3d_tutorial.md)
+- [First 3D thermal stress document: a strip of two metals](../packages/simcase/mechanics_thermoelastic3d_tutorial.md)
+- [First 3D vibration document: how a steel arm rings](../packages/simcase/mechanics_modes3d_tutorial.md)
 - [Tutorial: effective properties of one cell, against laminate theory](../packages/galerkin/unit_cell_tutorial.md)
 - [3D loads and displacement constraints](../packages/galerkin/elasticity3d.md)
 - [Natural frequencies and mode shapes of a supported solid](../packages/galerkin/structural_modes3d.md)
