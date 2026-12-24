@@ -175,8 +175,6 @@ def freezing_square(document, fields, result):
     return {"time to freeze through": float(document["study"]["time"]["values"][int(np.argmax(liquid <= 0))])/100}
 
 
-#: document: (its values, {value: (published, unit, bound)}, change to its fine mesh or None, seconds as shipped).
-#: A bound is a share of the published value, or a number with the unit if it is a string.
 def triangle_values(fields, values, points):
     """A linear field at points of a triangle mesh."""
     nodes, cells = fields["node_coordinates"], fields["triangles"]
@@ -218,11 +216,11 @@ def piezoelectric_strip(document, fields, result):
 
 
 def strip_load_consolidation(document, fields, result):
-    pressure, tenth = fields["pore_pressure"]/1e5, (len(fields["time"]) - 1)//10
+    pressure, clock = fields["pore_pressure"]/1e5, fields["time"]/fields["time"][-1]
     depths, times = (1, 1.5, 2, 2.5, 3, 3.5, 4, 4.5, 5), (0.01, 0.02, 0.03, 0.05, 0.09, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1)
-    values = triangle_values(fields, pressure[tenth], [(0.0, -z) for z in depths])
+    values = triangle_values(fields, pressure[abs(clock - 0.1).argmin()], [(0.0, -z) for z in depths])
     return ({f"depth {z}": value for z, value in zip(depths, values)}
-            | {f"time {t}": triangle_values(fields, pressure[round(10*tenth*t)], [(0.0, -0.5)])[0] for t in times})
+            | {f"time {t}": triangle_values(fields, pressure[abs(clock - t).argmin()], [(0.0, -0.5)])[0] for t in times})
 
 
 def current_heated_wire(document, fields, result):
@@ -295,6 +293,8 @@ def tesla_cell(document, fields, result):
             "surface E over accelerating field": surface_e, "surface B over accelerating field": surface_b}
 
 
+#: document: (its values, {value: (published, unit, bound)}, change to its fine mesh or None, seconds as shipped).
+#: A bound is a share of the published value, or a number with the unit if it is a string.
 CASES = {
     "conjugate_channel": (conjugate_channel, {"Nusselt number": (5.385, "", 0.01)}, {"": "0.25 mm"}, 1),
     "conjugate_square_duct": (conjugate_square_duct, {"Nusselt number": (3.608, "", 0.03)}, {"": "0.4 mm"}, 30),
@@ -342,11 +342,11 @@ CASES = {
         "potential at 3 mm, 1 period": (-0.867, "A", "0.0756"), "potential at 6 mm, 1 period": (0.0, "A", "0.0756")}, None, 1),
     "microstrip": (microstrip, {"capacitance": (176.92, "pF/m", 0.015)}, None, 1),
     "flat_bars": (flat_bars, {"force on the left bar": (9.716, "mN/m", 0.005), "force on the right bar": (9.716, "mN/m", 0.005)}, None, 1),
-    "piezoelectric_strip": (piezoelectric_strip, {"voltage from the face to the middle": (27.379, "V", 0.03), "curvature": (0.2191, "1/m", 0.03)}, None, 25),
+    "piezoelectric_strip": (piezoelectric_strip, {"voltage from the face to the middle": (27.379, "V", 0.03), "curvature": (0.2191, "1/m", 0.03)}, None, 10),
     "strip_load_consolidation": (strip_load_consolidation, {
         **{f"depth {z}": (p, "", "0.04") for z, p in ((1, 0.57), (1.5, 0.44), (2, 0.35), (2.5, 0.295), (3, 0.26), (3.5, 0.236), (4, 0.22), (4.5, 0.208), (5, 0.2))},
         **{f"time {t}": (p, "", "0.04") for t, p in ((0.01, 0.77), (0.02, 0.8), (0.03, 0.79), (0.05, 0.73), (0.09, 0.615), (0.1, 0.59), (0.2, 0.42), (0.3, 0.33),
-                                                      (0.4, 0.27), (0.5, 0.23), (0.6, 0.2), (0.7, 0.175), (0.8, 0.16), (0.9, 0.145), (1, 0.135))}}, None, 25),
+                                                      (0.4, 0.27), (0.5, 0.23), (0.6, 0.2), (0.7, 0.175), (0.8, 0.16), (0.9, 0.145), (1, 0.135))}}, None, 10),
     "current_heated_wire": (current_heated_wire, {"rise of the centre": (349.65, "degF", 0.01), "rise of the surface": (347.56, "degF", 0.01),
                                                   "heat": (341.21, "Btu/(h ft)", 0.01)}, None, 1),
     "water_table_recharge": (water_table_recharge, {f"{hour} h, {x:g} cm": (height, "cm", "6") for hour, points in RECHARGE.items()

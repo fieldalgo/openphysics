@@ -91,6 +91,7 @@
   "physics": {
     "impact": {
       "type": "mechanics.explicit_dynamics3d",
+      "accept": {"W-EXPLICIT-PLASTIC-SHOCK": "only the final length and radius are compared, and at this speed they moved by 0.4 % or less when the mesh was halved"},
       "model": {
         "type": "j2_plasticity",
         "hardening": "table"

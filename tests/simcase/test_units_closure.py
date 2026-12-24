@@ -221,7 +221,7 @@ STRUCTURAL = {"triangles", "tetrahedra", "regions", "region_names", "triangle_re
 #: summary maps keyed by names the document chooses (materials, regions, terminals)
 SUMMARY_NAMED = {"materials", "outward_current_per_depth", "outward_current"}
 #: minutes of solving, with the types and layouts of transient_channel_startup.json and transient_duct_startup3d.json
-TOO_LONG = {"published_duct_startup", "published_square_cylinder_shedding"}
+TOO_LONG = {"published_duct_startup", "published_square_cylinder_shedding", "published_taylor_cylinder"}
 EXAMPLES = sorted(p for p in (ROOT / "examples" / "simcase").glob("*.json") if p.stem not in TOO_LONG)
 
 
