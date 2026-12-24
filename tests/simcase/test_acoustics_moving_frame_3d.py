@@ -201,7 +201,11 @@ def test_the_mesh_is_judged_by_the_frames_slowest_wave():
     assert [(d.code, "slowest wave" in str(d.message)) for d in r.doc.diagnostics.of_severity("warning")] == [("W-POROUS-MESH", True)]
 
 
-@pytest.mark.parametrize("changes", [{}, {SHEET: FILM}])
+PLATE = {"plate": {"between": ["gas", "foam"], "hole_diameter": "0.5 mm", "plate_thickness": "0.5 mm", "open_area_ratio": 0.03, "hole_ends": "computed_sharp_edges",
+                   "frame_contact": "gap"}}
+
+
+@pytest.mark.parametrize("changes", [{}, {SHEET: FILM}, {f"{SOUND}.perforated_plates": PLATE}])
 def test_the_studio_s_3d_page_runs_the_document_as_it_is(changes):
     """The page has no controls for the frame; its route solves the document and shows the pressure, and changes none of it."""
     pytest.importorskip("fastapi")
@@ -227,6 +231,12 @@ def test_the_studio_s_3d_page_runs_the_document_as_it_is(changes):
         assert surface.status_code == values.status_code == 200, surface.text + values.text
         largest = values.json()["frequencies"][0]["maximum_acoustic_pressure_amplitude"]["value"]
         assert abs(largest / whole.maximum_pressure_amplitude[0] - 1) <= 1e-12
+        record = client.get(f"{at}/record", params={"maps": "kept"})
+        assert record.status_code == 200 and record.json()["document"] == tree, record.text[:300]
+        run_ = model3d_api.runs.get(reply.json()["run"])
+        opened, kept = result.mesh, run_.kept
+        assert np.array_equal(opened.nodes[opened.tets], kept.nodes[kept.tetrahedra])                 # the same tetrahedra in the same order
+        assert (opened.num_nodes > len(kept.nodes)) == bool(changes)
     finally:
         model3d_api.runs.shutdown()
         model3d_api.jobs.shutdown()

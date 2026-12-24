@@ -82,7 +82,7 @@ with u the peak velocity averaged over the hole. The limit depends on the plate 
 
 - Per frequency and plate: `interior_transfer_impedance`, the complex impedance used, with the absorber's part; `interior_impedance_dissipation_per_depth` (W/m), or `interior_impedance_dissipation` (W; axisymmetric and 3D), the power lost in the plate; and the two velocities. The printed power balance has the plates' share.
 - `perforated_plates` in the summary repeats each plate with its open share and spacing; without a given pattern the spacing is that of a square one.
-- The saved mesh is cut open along the plates: a node on a plate is there twice, once for each side with its own pressure.
+- The saved mesh is cut open along the plates: a node on a plate is there twice, once for each side with its own pressure. The 3D page of Studio runs such a document without controls for the plate: a probe and a cut read the side they are on, the surface shows one side at the plate and within one triangle of it.
 
 ## Warnings and refusals
 
@@ -131,7 +131,7 @@ Twelve errors put into the 3D code each fail a check. The meshloom route was not
 
 ## Limits
 
-Flat jump across the plate, round holes, rigid plate, gas at rest, no flow along the plate, no level-dependent resistance. No Studio screen. A cloth or a film is a [screen](acoustic_screens.md). No measurement was compared. macOS and Windows are not verified.
+Flat jump across the plate, round holes, rigid plate, gas at rest, no flow along the plate, no level-dependent resistance. No Studio controls. A cloth or a film is a [screen](acoustic_screens.md). No measurement was compared. macOS and Windows are not verified.
 
 ## Sources
 

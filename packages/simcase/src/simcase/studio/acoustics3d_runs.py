@@ -6,8 +6,7 @@ The kind's answers module (``run_kinds.RunKind.answers``). It has no temperature
 menu of the document's frequencies (``MODES = True``): a field answer is of one frequency (``mode``, 1 to the
 frequency count, in the document's order; the first when none is named).
 
-- Reading: the engine's reader, in the engine's words and path (``wave3d_common.read``); a document with a plate, a
-  screen or a bonded sheet is refused (``read``).
+- Reading: the engine's reader, in the engine's words and path (``wave3d_common.read``).
 - Mesh check: ``simcase.check_acoustics3d`` on a kept mesh (the size bound, every condition's faces).
 - Solving: ``simcase.solve_acoustics3d`` on a server thread; a resonance of the lossless cavity is refused at
   the solve, in the engine's words, at ``physics.<name>.frequency``.
@@ -18,6 +17,8 @@ frequency count, in the document's order; the first when none is named).
   default), ``acoustic_pressure_phase`` (arg p, degrees; no value where |p| is below 1e-6 of
   the frequency's largest) and ``sound_pressure_level`` (SPL =
   20 log10(|p| / (sqrt(2) * 20 uPa)) dB; NaN where |p| = 0, outside the colour range).
+- A plate, a screen or a bonded sheet parts the pressure: a probe and a cut read the side they are on; the surface has
+  each node once and shows one side there, and beside it over the width of one triangle.
 - The record (``acoustics-pressure3d-run-v1``) keeps the three fields of every frequency at the surface nodes
   (``frequency_fields``: frequencies x 3 x surface nodes, float32, in the order of ``FREQUENCY_FIELDS``) and
   their ranges per frequency.
@@ -25,12 +26,13 @@ frequency count, in the document's order; the first when none is named).
 
 from __future__ import annotations
 
+from types import SimpleNamespace
+
 import numpy as np
 
 import simcase
 
-from . import wave3d_common as w
-from .joule3d_runs import triangle_tetrahedra  # noqa: F401  (the same surface triangle -> tetrahedron map)
+from . import joule3d_runs, wave3d_common as w
 
 PHYSICS = "acoustics.pressure3d"
 RECORD = "acoustics-pressure3d-run-v1"
@@ -50,22 +52,15 @@ MODE_WORDS = "frequency: 1 to {count}"
 EXPORTS = ()
 NO_SUCH_EXPORT = "no such export: cut.csv, surface.csv or run.json"
 
-#: what a 3D page would show wrong: the pressure jumps across these faces, and the page's surface holds each of their nodes once
-THIN_LAYERS = {"perforated_plates": "a perforated plate", "acoustic_screens": "a screen", "bonded_sheets": "a bonded sheet"}
-NO_THIN_LAYER = "{path}: Studio does not show the pressure on both sides of {what} yet. Run the document with simcase run."
-
-
-def read(doc: dict, refused) -> None:
-    """The engine's reading (``wave3d_common.read``), then the refusal of the layers this page cannot show."""
-    w.read(doc, refused)
-    for name, physics in doc["physics"].items():
-        for key, what in THIN_LAYERS.items():
-            if physics.get(key):
-                path = f"physics.{name}.{key}"
-                raise refused(400, NO_THIN_LAYER.format(path=path, what=what), code="E-CONTRACT", path=path)
-
-
+read = w.read
 studio_words = w.studio_words
+
+
+def triangle_tetrahedra(mesh, kept) -> np.ndarray:
+    """``joule3d_runs.triangle_tetrahedra`` on the kept mesh. A plate, a screen or a bonded sheet opens the solved mesh: the same
+    tetrahedra in the same order, some with a copy of a node, which the kept surface does not name."""
+    return joule3d_runs.triangle_tetrahedra(SimpleNamespace(nodes=kept.nodes, tets=kept.tetrahedra, regions=mesh.regions,
+                                                            region_names=mesh.region_names), kept)
 
 
 def check_on_mesh(doc: dict, mesh, refused) -> None:
