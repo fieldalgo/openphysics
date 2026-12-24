@@ -545,8 +545,18 @@ def _solve(doc, mesh, route, built, t_mesh, verbose):
     cls = AcousticPressure3DRunResult if kind == PRESSURE else AcousticModes3DRunResult
     result = cls(doc, mesh, response, route, {"mesh": t_mesh, "solve": t_solve}, built)
     if kind == PRESSURE:
-        printed = [doc.summary()] + [f"{fj:.12g} Hz: max |p| {a:.6g} Pa" for fj, a in
-                                     zip(result.frequency, result.maximum_pressure_amplitude)]
+        lost, taken = response.get("porous_dissipation"), response.get("absorption")
+
+        def line(j, fj, a):
+            out = f"{fj:.12g} Hz: max |p| {a:.6g} Pa"
+            if lost is not None:
+                out += f"; porous dissipation {lost[j]:.6g} W"
+            if taken is not None:
+                out += ("; absorption coefficient not given (see W-ABSORPTION-PLANE-WAVE)" if taken[0][j] is None
+                        else f"; absorption coefficient {taken[0][j]:.6g}")
+            return out
+        printed = [doc.summary()] + [line(j, fj, a) for j, (fj, a) in
+                                     enumerate(zip(result.frequency, result.maximum_pressure_amplitude))]
     else:
         printed = [doc.summary()] + [f"mode {j + 1}: {fj:.12g} Hz" for j, fj in enumerate(result.frequency)]
     from .thermal import log_lines_03
