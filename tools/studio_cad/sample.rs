@@ -154,14 +154,19 @@ impl Surf {
                 }
                 let found = (|| {
                     let cut = &cuts[body];
-                    let c = match face_body(cut, face) {
+                    let c = match face_body(cut, body, face) {
                         Some(one) => one.closest_to_point(&[0], &[], [p.x, p.y, p.z]).ok()??,
                         None => cut.closest_to_point(&[face], &[], [p.x, p.y, p.z]).ok()??,
                     };
                     let q = Vec3::new(c.to[0], c.to[1], c.to[2]);
-                    Some((q, normal_at(cut, face, q)?))
+                    Some((q, normal_at(cut, body, face, q)?))
                 })();
-                PROJECTED.with(|m| m.borrow_mut().insert(key, found));
+                PROJECTED.with(|m| {
+                    let mut m = m.borrow_mut();
+                    if m.len() < KEPT_CAP {
+                        m.insert(key, found);
+                    }
+                });
                 found
             }
             Surf::Plane { point, normal } => Some((p - normal * dot(p - point, normal), normal)),
@@ -294,6 +299,48 @@ fn level(cut: &kernel::Body, face: usize) -> Option<(usize, f64)> {
     (0..3).all(|k| k == axis || n[k].abs() < 1e-12).then_some((axis, at))
 }
 
+/// The chord of a sampling's first samples (the kernel's tessellation), at most a quarter of the size `h`, the curve
+/// tolerance and a hundredth of `size` (the bodies' largest), at least 1e-5 of `size`.
+pub fn first_chord(sizing: &Sizing, size: f64) -> f64 {
+    [sizing.h * 0.25, sizing.tolerance.unwrap_or(f64::INFINITY), size * 0.01].into_iter().fold(f64::INFINITY, f64::min).max(size * 1e-5)
+}
+
+/// The faces of `body` held as splines that the kernel reads as tori lying farther than `tol` from the face's own
+/// points: the points of the kernel's tessellation at `chord` (cad_document_v16.md section 11, a torus the kernel
+/// fits loosely). The kernel takes a spline for a torus when circles through its points agree within 1e-4 of the body's
+/// size (NIST CTC-02 AP242 e2: 0.117 mm, its torus 0.131 mm off the face at a patch corner); such a face is sampled on
+/// its spline, as a free-form face, not on that torus. The body is tessellated only when it has a candidate.
+pub fn loose_tori(body: &kernel::Body, tol: f64, chord: f64) -> HashSet<usize> {
+    use kernel::{FaceSurface as S, FaceSurfaceKind as K};
+    let tori: HashMap<usize, Surf> = (0..body.face_count())
+        .filter(|&f| kernel::face_label(body, f) == kernel::FaceLabel::Spline)
+        .filter_map(|f| match kernel::face_surface_kind(body, f) {
+            K::Analytic(S::Torus { center, axis, major, minor }) => Some((f, Surf::Torus { center, axis: axis.vec(), major, minor })),
+            _ => None,
+        })
+        .collect();
+    if tori.is_empty() {
+        return HashSet::new();
+    }
+    let Ok(mesh) = body.mesh(&kernel::MeshTolerance::chord(chord)) else { return HashSet::new() };
+    let mut loose = HashSet::new();
+    for (t, &f) in mesh.triangles.iter().zip(&mesh.tri_face) {
+        let f = f as usize;
+        let Some(torus) = tori.get(&f) else { continue };
+        if loose.contains(&f) {
+            continue;
+        }
+        let far = t.iter().any(|&k| {
+            let q = mesh.positions[k as usize];
+            torus.project(&[], q).is_some_and(|(foot, _)| len(foot - q) > tol)
+        });
+        if far {
+            loose.insert(f);
+        }
+    }
+    loose
+}
+
 /// What stops a PLC from being built: the face (body position, face of the original body) the
 /// worker cannot sample (contract section 8, `surface`), and the cause when the contract names one
 /// (`Some("display")`: the kernel's tessellation gives the face no triangle, contract version 6
@@ -325,6 +372,9 @@ struct Sampler {
     /// The lattice step of the pieces a sampled polyline bounds (the size, shortened on a
     /// curved piece to meet the curve tolerance), at which it is sampled again.
     line_step: Vec<f64>,
+    /// The longest a piece of each polyline may be, below the size: a free-form band laid on the lattice of the
+    /// cylinder fitted to it caps its edges at its rows' spacing ([`fitted_band`]); infinite on every other line.
+    line_cap: Vec<f64>,
     /// A cone's seam: where it is sampled, as fractions from its first point to its last (the
     /// cone's graded rows, lattice::seam_rows), instead of evenly at its step.
     line_rows: Vec<Option<Vec<f64>>>,
@@ -352,6 +402,10 @@ struct Sampler {
     found: std::cell::RefCell<HashMap<(usize, usize, [u64; 3]), [f64; 2]>>,
     /// The foot on a chart of each segment's midpoint, once found: (uv, point).
     feet: std::cell::RefCell<HashMap<(usize, usize, u32, u32), Option<([f64; 2], Vec3)>>>,
+    /// Each side's deviation ([`Sampler::deviation`]) once found: a side keeps its two points, its edge curve or the
+    /// face it lies in until it is split away (refine passes ask again for every side, changed or not); emptied
+    /// where points move (the free-form faces' moves).
+    deviations: std::cell::RefCell<HashMap<(u32, u32), Option<f64>>>,
     /// Points along each free-form edge with their parameters (by line), for starts of
     /// [`Sampler::curve_gap`].
     along: std::cell::RefCell<HashMap<usize, Option<Vec<(f64, Vec3)>>>>,
@@ -584,14 +638,14 @@ impl Chart {
         })
     }
 
-    fn inside(&self, cut: &kernel::Body, face: usize, uv: [f64; 2], q: Vec3) -> bool {
+    fn inside(&self, cut: &kernel::Body, body: usize, face: usize, uv: [f64; 2], q: Vec3) -> bool {
         let uv = self.wrap(uv);
         match self.rect {
             Some(r) => (0..2).all(|d| {
                 let e = (r[d][1] - r[d][0]) * 1e-9;
                 (r[d][0] - e..=r[d][1] + e).contains(&uv[d])
             }),
-            None => normal_at(cut, face, q).is_some(),
+            None => normal_at(cut, body, face, q).is_some(),
         }
     }
 }
@@ -689,7 +743,22 @@ impl Sampler {
         let bits = [p.x.to_bits(), p.y.to_bits(), p.z.to_bits()];
         let uv = match self.found.borrow().get(&(body, face, bits)) {
             Some(&uv) => uv,
-            None => chart.uv(p)?,
+            None => {
+                let key = (body, face, bits);
+                match UVS.with(|m| m.borrow().get(&key).copied()) {
+                    Some(known) => known?,
+                    None => {
+                        let read = chart.uv(p);
+                        UVS.with(|m| {
+                            let mut m = m.borrow_mut();
+                            if m.len() < KEPT_CAP {
+                                m.insert(key, read);
+                            }
+                        });
+                        read?
+                    }
+                }
+            }
         };
         self.uv.borrow_mut().insert((body, face, v), uv);
         Some(uv)
@@ -727,7 +796,7 @@ impl Sampler {
         let reach = ps.iter().flat_map(|&x| ps.iter().map(move |&y| len(y - x))).fold(0., f64::max);
         for start in std::iter::once(mean).chain(uvs.iter().copied()) {
             let Some((uv, q)) = chart.foot(m, start) else { continue };
-            if len(q - m) <= reach && chart.inside(&self.cuts[body], face, uv, q) {
+            if len(q - m) <= reach && chart.inside(&self.cuts[body], body, face, uv, q) {
                 return Some((chart.wrap(uv), q));
             }
         }
@@ -786,6 +855,17 @@ impl Sampler {
     /// segment of an edge, else the surface of the face it lies in.
     fn deviation(&self, a: u32, b: u32) -> Option<f64> {
         let k = key(a, b);
+        if let Some(&d) = self.deviations.borrow().get(&k) {
+            return d;
+        }
+        let d = self.deviation_of(a, b);
+        self.deviations.borrow_mut().insert(k, d);
+        d
+    }
+
+    /// [`Sampler::deviation`] found again.
+    fn deviation_of(&self, a: u32, b: u32) -> Option<f64> {
+        let k = key(a, b);
         let (pa, pb) = (self.p(a), self.p(b));
         let mut d: f64 = 0.;
         if let Some(&l) = self.segs.get(&k).and_then(|v| v.first()) {
@@ -839,7 +919,9 @@ impl Sampler {
             for (a, b) in self.segments() {
                 let (pa, pb) = (self.p(a), self.p(b));
                 let l = len(pb - pa);
-                let long = l > self.sizing.at(mid(pa, pb)) * (1. + 1e-9);
+                // a piece of an edge of a fitted free-form band: no longer than its cap ([`fitted_band`])
+                let cap = self.segs.get(&key(a, b)).into_iter().flatten().map(|&l| self.line_cap[l]).fold(f64::INFINITY, f64::min);
+                let long = l > self.sizing.at(mid(pa, pb)).min(cap) * (1. + 1e-9);
                 let off = match self.sizing.tolerance {
                     Some(tol) => self.deviation(a, b).ok_or_else(|| self.unsampled(a, b))? > tol,
                     None => false,
@@ -883,8 +965,10 @@ impl Sampler {
                 if m == a || m == b {
                     // The segment is shorter than the welding distance: it cannot be split. Where an end
                     // of it is a sample of an edge farther from the face's surface than the curve
-                    // tolerance (the file's edge lies off its face: NIST CTC-02 face 2893, 0.1165 mm off
-                    // at a tolerance of 0.1), no split could bring the side within it: the refusal says so.
+                    // tolerance, no split could bring the side within it: the refusal says so. (NIST
+                    // CTC-02 AP242 e2 was refused so at face 2893, 0.1165 mm off: not the file, whose edge
+                    // lies on the face, but the kernel's loose torus for it, which a face sampled on its
+                    // spline no longer meets: `loose_tori`.)
                     return Err(self.off_surface(a, b).unwrap_or_else(|| self.unsampled(a, b)));
                 }
                 self.split(a, b, m);
@@ -1157,12 +1241,27 @@ impl Sampler {
             _ => false,
         };
         let mut flipped = false;
-        for _ in 0..64 {
+        // A triangle's test reads its own three points, the point across each of its sides and whether a side joins
+        // its point to that one: a flip changes those only at the four points it touches. From the second round on, a
+        // triangle tested already whose points and neighbours' points no flip has touched since gives the same answer
+        // (no flip) and is not tested again; every flip is made as before, in the same order.
+        let mut clock: u64 = 0;
+        let mut touched: Vec<u64> = vec![0; self.pool.points.len()];
+        let mut tested: Vec<u64> = vec![0; self.tris.len()];
+        for round in 0..64 {
             let mut changed = false;
             for t in 0..self.tris.len() {
                 if !self.alive[t] {
                     continue;
                 }
+                if round > 0 && tested.get(t).is_some_and(|&at| at > 0 && self.unmoved(t, at, &touched)) {
+                    continue;
+                }
+                clock += 1;
+                if tested.len() <= t {
+                    tested.resize(t + 1, 0);
+                }
+                tested[t] = clock;
                 for k in 0..3 {
                     if !self.alive[t] {
                         break;
@@ -1213,6 +1312,10 @@ impl Sampler {
                     self.drop_tri(u);
                     self.add_tri([q, b, d], piece);
                     self.add_tri([b, p, d], piece);
+                    clock += 1;
+                    for v in [p, q, b, d] {
+                        touched[v as usize] = clock;
+                    }
                     changed = true;
                     flipped = true;
                 }
@@ -1222,6 +1325,24 @@ impl Sampler {
             }
         }
         flipped
+    }
+
+    /// Whether no flip has touched, since `at` ([`Sampler::flip`]'s clock), a point of triangle `t` or the point across
+    /// any of its sides.
+    fn unmoved(&self, t: usize, at: u64, touched: &[u64]) -> bool {
+        let tri = self.tris[t];
+        if tri.iter().any(|&v| touched[v as usize] >= at) {
+            return false;
+        }
+        for k in 0..3 {
+            let side = key(tri[k], tri[(k + 1) % 3]);
+            for &u in self.sides.get(&side).into_iter().flatten() {
+                if u != t && self.tris[u].iter().any(|&v| touched[v as usize] >= at) {
+                    return false;
+                }
+            }
+        }
+        true
     }
 
     /// Whether [`Sampler::refine`] would split a side (b, d) inside piece `piece`: longer than the size
@@ -1490,13 +1611,27 @@ thread_local! {
     /// the point's bits: every sampling of a request has copies of the same cut bodies, so the answers hold for
     /// all of them; emptied when a request's samplings start.
     static ON_EDGES: std::cell::RefCell<HashMap<(usize, usize, [u64; 3]), Option<Vec3>>> = std::cell::RefCell::new(HashMap::new());
-    /// The projections of points onto free-form faces in the current sampling (`Surf::project`), by
-    /// cut body, face and the point's bits: a pure function of them for the sampling's cut bodies,
-    /// emptied when a sampling starts.
+    /// The projections of points onto free-form faces (`Surf::project`), by cut body, face and the point's bits: a
+    /// pure function of them for one request's cut bodies, which every sampling of one size starts from
+    /// ([`Prepared`]). Emptied when the samplings of a size start ([`build`]), kept from one sampling to the next
+    /// (the second asks most of the first's questions again: NIST FTC-07 rd at h 20.32, its second sampling 11.5 s
+    /// with the map emptied, 6.1 s kept), and given to the third sampling made beside the second. At most
+    /// [`KEPT_CAP`] entries: past it a projection is asked of the kernel each time, the same answer slower.
     static PROJECTED: std::cell::RefCell<HashMap<(usize, usize, [u64; 3]), Option<(Vec3, Vec3)>>> = std::cell::RefCell::new(HashMap::new());
-    /// The kernel's outward normals of faces at points in the current sampling (`normal_at`), by the
-    /// cut body's address, face and the point's bits; emptied when a sampling starts.
+    /// The kernel's outward normals of faces at points (`normal_at`), by cut body, face and the point's bits; kept
+    /// and emptied as [`PROJECTED`] is.
     static NORMALS: std::cell::RefCell<HashMap<(usize, usize, [u64; 3]), Option<Vec3>>> = std::cell::RefCell::new(HashMap::new());
+    /// The kernel's parameters of points on free-form faces' charts ([`Chart::uv`]), by cut body, face and the
+    /// point's bits: a pure function of them, the chart being made from the face alone. Kept and emptied as
+    /// [`PROJECTED`] is.
+    static UVS: std::cell::RefCell<HashMap<(usize, usize, [u64; 3]), Option<[f64; 2]>>> = std::cell::RefCell::new(HashMap::new());
+    /// The deviation and boundary sag of a triangle on a plane or an analytic surface (the PLC's `curved`), by its
+    /// face, its corners' bits and its sides' curves: a pure function of them. Kept and emptied as [`PROJECTED`]
+    /// is; a free-form face's triangles are not kept.
+    static MEASURED: std::cell::RefCell<HashMap<Vec<u64>, (f64, f64)>> = std::cell::RefCell::new(HashMap::new());
+    /// Whether the whole cut body gives a face a normal at a point ([`on_face`]), by cut body, face and the point's
+    /// bits; kept and emptied as [`PROJECTED`] is.
+    static ON_FACE: std::cell::RefCell<HashMap<(usize, usize, [u64; 3]), bool>> = std::cell::RefCell::new(HashMap::new());
 }
 
 /// The first face the sampling's pieces `named` (body, its face, the body it touches there) leave out: a face of a
@@ -1544,25 +1679,69 @@ fn pair_at(
 /// a contact that cannot be computed (contract version 6 section 8, `contact`), with the face.
 pub const UNSHARED: &str = "unshared";
 
+/// The most entries each of [`PROJECTED`], [`NORMALS`], [`UVS`], [`MEASURED`] and [`ON_FACE`] keeps (tens of MB at most); past it a
+/// question is asked of the kernel (a triangle measured) each time, the same answer slower. The corpus requests keep
+/// a few thousand kernel answers and as many measures as triangles.
+const KEPT_CAP: usize = 1 << 18;
+
+/// Empties the kernel answers kept across samplings ([`PROJECTED`], [`NORMALS`], [`UVS`]).
+fn forget_kernel_answers() {
+    PROJECTED.with(|m| m.borrow_mut().clear());
+    NORMALS.with(|m| m.borrow_mut().clear());
+    UVS.with(|m| m.borrow_mut().clear());
+    MEASURED.with(|m| m.borrow_mut().clear());
+    ON_FACE.with(|m| m.borrow_mut().clear());
+    FACE_BODIES.with(|m| m.borrow_mut().clear());
+}
+
+/// Whether the whole cut body `cut` (body `body` of the sampling) gives face `face` a normal at `q`: the point lies on
+/// the face. Each query copies the whole body for its rollback (13.6 ms on a 663-face part); the answer is kept
+/// ([`ON_FACE`]). The whole body is asked, not the face alone, whose answer can differ in the last bits.
+fn on_face(cut: &kernel::Body, body: usize, face: usize, q: Vec3) -> bool {
+    let key = (body, face, [q.x.to_bits(), q.y.to_bits(), q.z.to_bits()]);
+    if let Some(known) = ON_FACE.with(|m| m.borrow().get(&key).copied()) {
+        return known;
+    }
+    let found = matches!(cut.face_normal_at(face, q), Ok(Some(_)));
+    ON_FACE.with(|m| {
+        let mut m = m.borrow_mut();
+        if m.len() < KEPT_CAP {
+            m.insert(key, found);
+        }
+    });
+    found
+}
+
+/// Whether [`PROJECTED`] is emptied at each sampling as before (`OPENPHYSICS_CAD_TEST_SAMPLING_CACHE_OFF`: for
+/// tests only, which compare a request's answer with the map kept and emptied).
+fn projections_per_sampling() -> bool {
+    std::env::var_os("OPENPHYSICS_CAD_TEST_SAMPLING_CACHE_OFF").is_some()
+}
+
 /// The kernel's outward normal of face `face` of `cut` at `q` (`None` off the face or where it has
 /// none), asked once per point and face in a sampling: each query copies the whole body for its
 /// rollback.
-fn normal_at(cut: &kernel::Body, face: usize, q: Vec3) -> Option<Vec3> {
-    let key = (cut as *const kernel::Body as usize, face, [q.x.to_bits(), q.y.to_bits(), q.z.to_bits()]);
+fn normal_at(cut: &kernel::Body, body: usize, face: usize, q: Vec3) -> Option<Vec3> {
+    let key = (body, face, [q.x.to_bits(), q.y.to_bits(), q.z.to_bits()]);
     if let Some(known) = NORMALS.with(|m| m.borrow().get(&key).copied()) {
         return known;
     }
-    let found = match face_body(cut, face) {
+    let found = match face_body(cut, body, face) {
         Some(one) => one.face_normal_at(0, q).ok().flatten(),
         None => cut.face_normal_at(face, q).ok().flatten(),
     };
-    NORMALS.with(|m| m.borrow_mut().insert(key, found));
+    NORMALS.with(|m| {
+        let mut m = m.borrow_mut();
+        if m.len() < KEPT_CAP {
+            m.insert(key, found);
+        }
+    });
     found
 }
 
 thread_local! {
-    /// Each free-form face asked in the current sampling, copied once into a body of its own
-    /// (`face_body`), by the cut body's address and the face; emptied when a sampling starts.
+    /// Each free-form face asked, copied once into a body of its own (`face_body`), by cut body and face; kept and
+    /// emptied as [`PROJECTED`] is, on its own thread (the third sampling made beside the second makes its own).
     static FACE_BODIES: std::cell::RefCell<HashMap<(usize, usize), Option<std::rc::Rc<kernel::Body>>>> = std::cell::RefCell::new(HashMap::new());
 }
 
@@ -1577,11 +1756,11 @@ pub(crate) const FACE_COPY_FACES: usize = 400;
 /// loops and their edges and vertices as `cut` has them. A kernel query copies the whole body it
 /// asks for its rollback, so the face's own body is asked in its place. `None` when the kernel
 /// refuses the copy; the whole body is asked then.
-fn face_body(cut: &kernel::Body, face: usize) -> Option<std::rc::Rc<kernel::Body>> {
+fn face_body(cut: &kernel::Body, body: usize, face: usize) -> Option<std::rc::Rc<kernel::Body>> {
     if cut.face_count() < FACE_COPY_FACES {
         return None;
     }
-    let key = (cut as *const kernel::Body as usize, face);
+    let key = (body, face);
     if let Some(known) = FACE_BODIES.with(|m| m.borrow().get(&key).cloned()) {
         return known;
     }
@@ -1707,6 +1886,36 @@ fn originals(cut: &kernel::Body, body: &kernel::Body, points: &[Option<Vec3>], t
     found
 }
 
+/// The fewest neighbours cutting a body for which those apart from one another cut it as one tool. Fewer cut one after
+/// another, as in every document recorded before, whose replies are kept to the byte; past it a joined tool can only
+/// list a curved contact's facets in another order (a package of 81 round bumps), never change them.
+const TOGETHER_FROM: usize = 64;
+
+/// `body` imprinted with each group of `together` joined as one tool, then with each other body of `tools` in turn, and
+/// whether any of them cut it. `together` lists positions of `tools` pairwise apart (`apart_groups`).
+fn imprinted_in_turn(body: &kernel::Body, bodies: &[&kernel::Body], tools: &[usize], together: &[Vec<usize>]) -> Result<(kernel::Body, bool), String> {
+    let (mut cut, mut imprinted) = (body.clone(), false);
+    let mut by = |tool: &kernel::Body| -> Result<(), String> {
+        let tool = tool.smlib().map_err(|e| e.to_string())?;
+        if let Some(next) = cut.smlib().map_err(|e| e.to_string())?.imprint(&tool).map_err(|e| e.to_string())? {
+            cut = kernel::body_from_smlib(&next).map_err(|e| e.to_string())?;
+            imprinted = true;
+        }
+        Ok(())
+    };
+    for group in together {
+        if super::forced_group_failure() {
+            return Err("a grouped imprint failed (forced)".into());
+        }
+        let members: Vec<kernel::Body> = group.iter().map(|&j| bodies[j].clone()).collect();
+        by(&kernel::join_apart(&members).map_err(|e| e.to_string())?.ok_or("tools that cannot be joined")?)?;
+    }
+    for &j in tools.iter().filter(|j| !together.iter().any(|g| g.contains(j))) {
+        by(bodies[j])?;
+    }
+    Ok((cut, imprinted))
+}
+
 /// [`Cut`] of body `i`, with points on a body's boundary within `tol`.
 fn cut_with_neighbours(bodies: &[&kernel::Body], meeting: &Meeting, i: usize, tol: f64) -> Result<Cut, String> {
     let body = bodies[i];
@@ -1726,16 +1935,15 @@ fn cut_with_neighbours(bodies: &[&kernel::Body], meeting: &Meeting, i: usize, to
         .collect();
     // One tool after another: a run of neighbours joined into one tool cuts the same pieces, but the last bits of
     // some points, and with them some triangles, came out otherwise (a stack of 38 bodies with overhanging pads).
-    let mut cut = body.clone();
-    let mut imprinted = false;
-    for &j in neighbours.iter().filter(|j| !whole.contains(j)) {
-        let tool = bodies[j].smlib().map_err(|e| e.to_string())?;
-        let next = cut.smlib().map_err(|e| e.to_string())?.imprint(&tool).map_err(|e| e.to_string())?;
-        if let Some(next) = next {
-            cut = kernel::body_from_smlib(&next).map_err(|e| e.to_string())?;
-            imprinted = true;
-        }
-    }
+    // Each imprint walks the whole body as cut so far, so the time grows as the square of the neighbours (196 blocks
+    // on a plate: 9 s): from `TOGETHER_FROM` neighbours on, those apart from one another cut as one tool.
+    let tools: Vec<usize> = neighbours.iter().copied().filter(|j| !whole.contains(j)).collect();
+    let together = if tools.len() < TOGETHER_FROM { Vec::new() } else { super::apart_groups(bodies, &tools) };
+    let (cut, imprinted) = match imprinted_in_turn(body, bodies, &tools, &together) {
+        // a kernel failure on a joined tool: one tool after another decides
+        Err(_) if !together.is_empty() => imprinted_in_turn(body, bodies, &tools, &[]),
+        done => done,
+    }?;
     // Each neighbour's exact box, grown by more than either tolerance: a point outside it is not on
     // that body's boundary, so the neighbour is not asked about it, and it is asked about the points
     // inside in one call (a body with hundreds of neighbours asked every one of them for every piece,
@@ -1877,6 +2085,8 @@ pub fn build(
     // point and normal in each face, and the normals across each contact, made once and given to each sampling
     // (their own copies of the same bodies) rather than made again for it.
     let timing = std::env::var_os("OPENPHYSICS_CAD_TIMING").is_some();
+    // the kernel's answers for this size's samplings start empty: another size (`--h-list`) cuts its bodies again
+    forget_kernel_answers();
     let started = std::time::Instant::now();
     ON_EDGES.with(|m| m.borrow_mut().clear());
     let pre = Prepared::new(bodies, meeting);
@@ -1903,11 +2113,14 @@ pub fn build(
                 Err(_) => "failed".to_string(),
             };
             eprintln!(
-                "sampling {tries} (laid again {}, rims {}, seeded {}): {:.3} s, {answer}",
+                "sampling {tries} (laid again {}, rims {}, seeded {}): {:.3} s, {answer}, kernel answers kept {} {} {}",
                 relay.faces.len(),
                 relay.rims.len(),
                 relay.seed.len(),
-                at.elapsed().as_secs_f64()
+                at.elapsed().as_secs_f64(),
+                PROJECTED.with(|m| m.borrow().len()),
+                NORMALS.with(|m| m.borrow().len()),
+                UVS.with(|m| m.borrow().len())
             );
         }
         out
@@ -1982,8 +2195,22 @@ pub fn build(
         let copies: Vec<kernel::Body> = bodies.iter().map(|b| (*b).clone()).collect();
         let pre_copy = pre.clone();
         let names: Vec<Vec<String>> = bodies.iter().enumerate().map(|(k, b)| (0..b.face_count()).map(|f| name(k, f)).collect()).collect();
+        // the projections asked so far, for the third's own thread: the same bodies by position, so the same answers
+        let known = (
+            PROJECTED.with(|m| m.borrow().clone()),
+            NORMALS.with(|m| m.borrow().clone()),
+            UVS.with(|m| m.borrow().clone()),
+            MEASURED.with(|m| m.borrow().clone()),
+            ON_FACE.with(|m| m.borrow().clone()),
+        );
         std::thread::scope(|scope| {
             let spare = scope.spawn(move || {
+                let (projected, normals, uvs, measured, on_face) = known;
+                MEASURED.with(|m| *m.borrow_mut() = measured);
+                ON_FACE.with(|m| *m.borrow_mut() = on_face);
+                PROJECTED.with(|m| *m.borrow_mut() = projected);
+                NORMALS.with(|m| *m.borrow_mut() = normals);
+                UVS.with(|m| *m.borrow_mut() = uvs);
                 let at = std::time::Instant::now();
                 let refs: Vec<&kernel::Body> = copies.iter().collect();
                 let named = |k: usize, f: usize| names.get(k).and_then(|n| n.get(f)).cloned().unwrap_or_default();
@@ -2075,8 +2302,18 @@ pub fn set_time_limit(started: std::time::Instant, limit_s: f64) {
 /// that left of the request's (always where no limit is known). Begun without the time for it, the request would end
 /// in the server's timeout; [`build`] refuses it by name instead ([`out_of_time`]).
 fn time_for_another(took: std::time::Duration) -> bool {
+    // a test's own switch: no time for a second sampling, the first one unhurried (never set by Studio)
+    if std::env::var_os(NO_SECOND_SAMPLING_TEST_ENV).is_some() {
+        return false;
+    }
     enough_for_another(took, time_left())
 }
+
+/// A test's switch (tests/simcase/test_studio_cad_h_list.py): set, every sampling again finds no time for it and the
+/// request is refused for time ([`out_of_time`]), while a first sampling runs under the server's limit as ever. It
+/// shows a refusal for time on one size of a request without making the other sizes race the clock. Studio never sets
+/// it (cad_replay.WORKER_TEST_ONLY_ENV).
+const NO_SECOND_SAMPLING_TEST_ENV: &str = "OPENPHYSICS_CAD_TEST_NO_SECOND_SAMPLING";
 
 /// What is left of the request's time for sampling: up to the server's limit less [`AFTER_SAMPLING`] (`None`: no
 /// limit known).
@@ -2167,9 +2404,11 @@ fn build_with(
     relay: &Relay,
     pre: &Prepared,
 ) -> Result<Result<Value, Unsampled>, Error> {
-    PROJECTED.with(|m| m.borrow_mut().clear());
-    NORMALS.with(|m| m.borrow_mut().clear());
-    FACE_BODIES.with(|m| m.borrow_mut().clear());
+    // The kernel's answers on the cut bodies, keyed by the body's position, are kept across a size's samplings: each
+    // starts from copies of the same cut bodies ([`Prepared`]).
+    if projections_per_sampling() {
+        forget_kernel_answers();
+    }
     let size = bodies.iter().map(|b| b.size()).fold(0., f64::max);
     let mut s = Sampler {
         centroids_from: 0,
@@ -2182,6 +2421,7 @@ fn build_with(
         curved_line: Vec::new(),
         line_sampled: Vec::new(),
         line_step: Vec::new(),
+        line_cap: Vec::new(),
         line_rows: Vec::new(),
         line_graded: Vec::new(),
         line_body: Vec::new(),
@@ -2197,15 +2437,16 @@ fn build_with(
         uv: Default::default(),
         found: Default::default(),
         feet: Default::default(),
+        deviations: Default::default(),
     };
     // The first samples: the kernel's tessellation, no coarser than a quarter of the size or the
     // curve tolerance, and refined below.
-    let chord = [sizing.h * 0.25, sizing.tolerance.unwrap_or(f64::INFINITY), size * 0.01]
-        .into_iter()
-        .fold(f64::INFINITY, f64::min)
-        .max(size * 1e-5);
+    let chord = first_chord(&sizing, size);
     // Per body: its pieces (by cut face) and the first polyline of each of its edges.
     let mut body_pieces: Vec<Vec<usize>> = Vec::new();
+    // The faces (body, original face) sampled on their splines although the kernel reads them as tori ([`loose_tori`]):
+    // the PLC's `curved` gives them the kernel's kind, `torus`, with sampling `projection` (version 16 section 11).
+    let mut loose_pieces: HashSet<(usize, usize)> = HashSet::new();
     // Tilted planar pieces kept as one facet so far: (body, face, piece, plane, frame, sense).
     let mut late: Vec<(usize, usize, usize, Surf, lattice::Plane, f64)> = Vec::new();
     let mut body_lines: Vec<Vec<Option<usize>>> = Vec::new();
@@ -2222,6 +2463,8 @@ fn build_with(
     let mut cuts = pre.cuts.clone().into_iter();
     for (i, body) in bodies.iter().enumerate() {
         let Cut { cut, neighbours, found, originals, on_boundary, paired } = cuts.next().expect("one for each body")?;
+        // the faces the kernel reads as tori that lie off them by more than the curve tolerance: sampled on their splines
+        let loose = s.sizing.tolerance.map_or_else(HashSet::new, |tol| loose_tori(&cut, tol, chord));
         let against = against.next().expect("one for each body");
         let points: Vec<Option<Vec3>> = found.iter().map(|p| p.map(|(q, _)| q)).collect();
         // the face's normal at its point, asked of the kernel only where the search did not ask it already
@@ -2239,7 +2482,10 @@ fn build_with(
                 };
             };
             let original = originals[f].ok_or_else(|| format!("a face piece of {} lies on no face", ids[i]))?;
-            let surf = Surf::of(&cut, i, f);
+            let surf = if loose.contains(&f) { Some(Surf::Other { body: i, face: f }) } else { Surf::of(&cut, i, f) };
+            if loose.contains(&f) {
+                loose_pieces.insert((i, original));
+            }
             let outward = match normals[f] {
                 Some(n) => n,
                 None => cut.face_normal_at(f, p).map_err(|e| e.to_string())?.ok_or("a face has no normal")?,
@@ -2332,6 +2578,7 @@ fn build_with(
             s.curved_line.push(curved);
             s.line_sampled.push(false);
             s.line_step.push(f64::INFINITY);
+            s.line_cap.push(f64::INFINITY);
             s.line_rows.push(None);
             s.line_body.push(i);
             s.line_face.push(face);
@@ -2512,7 +2759,7 @@ fn build_with(
                 let inner = |rev: &lattice::Revolution| {
                     let on: Vec<f64> = [1., -1.]
                         .into_iter()
-                        .filter(|&side| matches!(cut.face_normal_at(f, center + rev.axis() * (side * radius)), Ok(Some(_))))
+                        .filter(|&side| on_face(&cut, i, f, center + rev.axis() * (side * radius)))
                         .collect();
                     (on.len() == 1).then(|| on[0])
                 };
@@ -2541,6 +2788,29 @@ fn build_with(
                             _ => step,
                         };
                         s.line_step[l] = s.line_step[l].min(edge_step);
+                    }
+                }
+                continue;
+            }
+            // A free-form band shaped as a cylinder ([`fitted_band`]): laid on the lattice of the cylinder fitted to
+            // it, every point of which is put on the face's own surface; its edges capped at the lattice's step, so
+            // that the rows meet samples of their spacing along them (and a planar band beside it sees that step).
+            if let Surf::Other { .. } = surf {
+                let triangles: Vec<[Vec3; 3]> =
+                    mesh.triangles.iter().zip(&mesh.tri_face).filter(|(_, g)| **g as usize == f).map(|(t, _)| t.map(|k| mesh.positions[k as usize])).collect();
+                let Some((rev, step)) = fitted_band(&s, &triangles, &rings) else { continue };
+                let Some(area) = cut.face_area(f).ok().flatten() else { continue };
+                let loops: Vec<Vec<(u32, Vec3)>> = rings.iter().map(|r| r.iter().map(|&v| (v, s.p(v))).collect()).collect();
+                if lattice::eligible(&rev, &loops, size, area).is_err() {
+                    continue;
+                }
+                if s.pieces[piece].kept {
+                    s.pieces[piece].lattice = Some(lattice::Domain::Revolution(rev));
+                }
+                for (edge, _) in topo.face_edge_loops(f).into_iter().flatten().flatten() {
+                    if let Some(l) = lines[edge as usize] {
+                        s.line_cap[l] = s.line_cap[l].min(step);
+                        s.line_step[l] = s.line_step[l].min(step);
                     }
                 }
                 continue;
@@ -2653,7 +2923,7 @@ fn build_with(
                 for &k in t {
                     let q = mesh.positions[k as usize];
                     let edge = s.pool.find(q).is_some_and(|v| on_line.contains(&v));
-                    if !edge && !matches!(cut.face_normal_at(f, q), Ok(Some(_))) {
+                    if !edge && !on_face(&cut, i, f, q) {
                         off.insert(k);
                     }
                 }
@@ -2684,7 +2954,7 @@ fn build_with(
                 }
                 for &k in t {
                     let q = mesh.positions[k as usize];
-                    if asked.insert(k) && !s.pool.find(q).is_some_and(|v| on_line.contains(&v)) && matches!(cut.face_normal_at(f, q), Ok(Some(_))) {
+                    if asked.insert(k) && !s.pool.find(q).is_some_and(|v| on_line.contains(&v)) && on_face(&cut, i, f, q) {
                         inner.push(q);
                     }
                 }
@@ -2807,7 +3077,24 @@ fn build_with(
             let chord = |l: usize| len(s.p(*s.lines[l].last().expect("a polyline has points")) - s.p(s.lines[l][0]));
             let mut narrowed: Vec<(usize, f64)> = Vec::new();
             for &l in &sides {
-                let Curve::Line { point, along } = s.curves[l] else { continue };
+                // a straight side: a line, or a free-form curve whose samples all lie on its chord (a loft's or a
+                // file's straight edge stored as a B-spline), which is capped rather than sampled again
+                let ends = (s.p(s.lines[l][0]), s.p(*s.lines[l].last().expect("a polyline has points")));
+                let (point, along) = match s.curves[l] {
+                    Curve::Line { point, along } => (point, along),
+                    Curve::Other { .. } => {
+                        let Some(along) = unit(ends.1 - ends.0) else { continue };
+                        let off = s.lines[l].iter().map(|&v| {
+                            let d = s.p(v) - ends.0;
+                            len(d - along * dot(d, along))
+                        });
+                        if off.fold(0f64, f64::max) > 1e-9 * len(ends.1 - ends.0).max(1.) {
+                            continue;
+                        }
+                        (ends.0, along)
+                    }
+                    _ => continue,
+                };
                 let width = rings
                     .iter()
                     .flatten()
@@ -2816,7 +3103,6 @@ fn build_with(
                         len(d - along * dot(d, along))
                     })
                     .fold(0f64, f64::max);
-                let ends = (s.p(s.lines[l][0]), s.p(*s.lines[l].last().expect("a polyline has points")));
                 let own = s.line_step[l].min(s.sizing.at(mid(ends.0, ends.1)));
                 if !(width > 0. && width < own) {
                     continue;
@@ -2830,6 +3116,9 @@ fn build_with(
             }
             for (l, width) in narrowed {
                 s.line_step[l] = s.line_step[l].min(width);
+                if let Curve::Other { .. } = s.curves[l] {
+                    s.line_cap[l] = s.line_cap[l].min(width);
+                }
             }
         }
     }
@@ -2937,9 +3226,11 @@ fn build_with(
             let Some(rings) = found else { return Ok(Err(Unsampled(face.0, face.1, None, None))) };
             let loops: Vec<Vec<(u32, Vec3)>> = rings.iter().map(|r| r.iter().map(|&v| (v, s.p(v))).collect()).collect();
             let (h, tolerance) = (s.sizing.h, s.sizing.tolerance);
-            let pool = &mut s.pool;
             let again = relay.faces.contains(&s.pieces[piece].tag);
-            let Ok(tris) = domain.fill(&loops, h, tolerance, size, again, &mut |q| pool.at(q)) else {
+            // a free-form band on its fitted cylinder's lattice ([`fitted_band`]): each new point on the face itself
+            let onto = s.pieces[piece].surf.filter(|sf| matches!(sf, Surf::Other { .. }));
+            let (pool, cuts) = (&mut s.pool, &s.cuts);
+            let Ok(tris) = domain.fill(&loops, h, tolerance, size, again, &mut |q| pool.at(onto.and_then(|sf| sf.project(cuts, q)).map_or(q, |(p, _)| p))) else {
                 return Ok(Err(Unsampled(face.0, face.1, None, None)));
             };
             let (surf, sense) = (s.pieces[piece].surf.expect("a lattice piece is curved"), s.pieces[piece].sense);
@@ -3044,7 +3335,7 @@ fn build_with(
             let d = 0.01 * l;
             let moved = [uv[0] + d * angle.cos() / lu, uv[1] + d * angle.sin() / lv];
             let Some((q, ..)) = chart.at(moved) else { continue };
-            if chart.inside(&s.cuts[body], face, moved, q) {
+            if chart.inside(&s.cuts[body], body, face, moved, q) {
                 moves.push((v, q, (body, face), moved));
             }
         }
@@ -3055,6 +3346,7 @@ fn build_with(
         let moved: std::collections::HashSet<u32> = moves.iter().map(|m| m.0).collect();
         s.uv.borrow_mut().retain(|k, _| !moved.contains(&k.2));
         s.feet.borrow_mut().retain(|k, _| !moved.contains(&k.2) && !moved.contains(&k.3));
+        s.deviations.borrow_mut().retain(|k, _| !moved.contains(&k.0) && !moved.contains(&k.1));
         for (v, q, (body, face), uv) in moves {
             s.pool.points[v as usize] = q;
             s.uv.borrow_mut().insert((body, face, v), uv);
@@ -3176,39 +3468,76 @@ fn build_with(
         let piece = &s.pieces[s.tri_piece[t]];
         let surf = piece.surf.expect("curved piece");
         let (a, b, c) = (s.p(tri[0]), s.p(tri[1]), s.p(tri[2]));
-        let centroid = (a + b + c) / 3.;
-        let mut d = match s.chart_centroid(surf, *tri).or_else(|| surf.project(&s.cuts, centroid)) {
-            Some((q, _)) => len(q - centroid),
-            None => return Ok(Err(Unsampled(piece.face.0, piece.face.1, None, None))),
-        };
-        // On a plane sampled into triangles (version 7 section 8): also each sample point's
-        // distance from the exact plane, as written in the PLC.
-        if let Surf::Plane { point, normal } = surf {
+        // On a plane or an analytic surface the triangle's deviation and sag below are a pure function of its
+        // corners, its face and the curves of its sides: kept across the samplings of a size ([`MEASURED`]), where
+        // the second and third meet most of the first's triangles again. A free-form face's measure reads the
+        // chart parameters the sampling kept for its points, so it is measured each time.
+        let curve_of = |k: usize| s.segs.get(&key(tri[k], tri[(k + 1) % 3])).and_then(|v| v.first()).filter(|&&l| s.curved_line[l]).map(|&l| s.curves[l]);
+        let memo_key = (!matches!(surf, Surf::Other { .. })).then(|| {
+            let mut k: Vec<u64> = vec![piece.face.0 as u64, piece.face.1 as u64];
             for x in [a, b, c] {
-                d = d.max(dot(x - point, normal).abs());
+                k.extend([x.x.to_bits(), x.y.to_bits(), x.z.to_bits()]);
             }
-        }
-        // A side along a curved edge of the face: its chord's sag from the exact curve at its
-        // midpoint (cad_document_v9.md section 7, decided for stage 5d). It bounds how far the
-        // face's sampled boundary, and that of a planar face sharing the edge (a cap on a cone's
-        // rim), lies from the exact one; the deviation above is measured from the surface only.
-        let mut sag: f64 = 0.;
-        for (k, (x, y)) in [(a, b), (b, c), (c, a)].into_iter().enumerate() {
-            let on_chart = s.chart_foot(surf, tri[k], tri[(k + 1) % 3]).map(|(_, q)| len(q - mid(x, y)));
-            match on_chart.or_else(|| surf.sagitta(&s.cuts, x, y)) {
-                Some(e) => d = d.max(e),
-                None => return Ok(Err(Unsampled(piece.face.0, piece.face.1, None, None))),
-            }
-            if let Some(&l) = s.segs.get(&key(tri[k], tri[(k + 1) % 3])).and_then(|v| v.first()) {
-                if s.curved_line[l] {
-                    let m = mid(x, y);
-                    match s.curves[l].project(&s.cuts, m) {
-                        Some(q) => sag = sag.max(len(q - m)),
-                        None => return Ok(Err(Unsampled(piece.face.0, piece.face.1, None, None))),
+            for side in 0..3 {
+                match curve_of(side) {
+                    None => k.push(0),
+                    Some(Curve::Line { point, along }) => k.extend([1, point.x.to_bits(), point.y.to_bits(), point.z.to_bits(), along.x.to_bits(), along.y.to_bits(), along.z.to_bits()]),
+                    Some(Curve::Circle { center, axis, radius }) => {
+                        k.extend([2, center.x.to_bits(), center.y.to_bits(), center.z.to_bits(), axis.x.to_bits(), axis.y.to_bits(), axis.z.to_bits(), radius.to_bits()])
                     }
+                    Some(Curve::Other { body, edge }) => k.extend([3, body as u64, edge as u64]),
                 }
             }
-        }
+            k
+        });
+        let known = memo_key.as_ref().and_then(|k| MEASURED.with(|m| m.borrow().get(k).copied()));
+        let (d, sag) = match known {
+            Some(found) => found,
+            None => {
+                let centroid = (a + b + c) / 3.;
+                let mut d = match s.chart_centroid(surf, *tri).or_else(|| surf.project(&s.cuts, centroid)) {
+                    Some((q, _)) => len(q - centroid),
+                    None => return Ok(Err(Unsampled(piece.face.0, piece.face.1, None, None))),
+                };
+                // On a plane sampled into triangles (version 7 section 8): also each sample point's
+                // distance from the exact plane, as written in the PLC.
+                if let Surf::Plane { point, normal } = surf {
+                    for x in [a, b, c] {
+                        d = d.max(dot(x - point, normal).abs());
+                    }
+                }
+                // A side along a curved edge of the face: its chord's sag from the exact curve at its
+                // midpoint (cad_document_v9.md section 7, decided for stage 5d). It bounds how far the
+                // face's sampled boundary, and that of a planar face sharing the edge (a cap on a cone's
+                // rim), lies from the exact one; the deviation above is measured from the surface only.
+                let mut sag: f64 = 0.;
+                for (k, (x, y)) in [(a, b), (b, c), (c, a)].into_iter().enumerate() {
+                    let on_chart = s.chart_foot(surf, tri[k], tri[(k + 1) % 3]).map(|(_, q)| len(q - mid(x, y)));
+                    match on_chart.or_else(|| surf.sagitta(&s.cuts, x, y)) {
+                        Some(e) => d = d.max(e),
+                        None => return Ok(Err(Unsampled(piece.face.0, piece.face.1, None, None))),
+                    }
+                    if let Some(&l) = s.segs.get(&key(tri[k], tri[(k + 1) % 3])).and_then(|v| v.first()) {
+                        if s.curved_line[l] {
+                            let m = mid(x, y);
+                            match s.curves[l].project(&s.cuts, m) {
+                                Some(q) => sag = sag.max(len(q - m)),
+                                None => return Ok(Err(Unsampled(piece.face.0, piece.face.1, None, None))),
+                            }
+                        }
+                    }
+                }
+                if let Some(k) = memo_key {
+                    MEASURED.with(|m| {
+                        let mut m = m.borrow_mut();
+                        if m.len() < KEPT_CAP {
+                            m.insert(k, (d, sag));
+                        }
+                    });
+                }
+                (d, sag)
+            }
+        };
         // the triangle's smallest angle (version 9 section 7: cad_mesh refuses a curved face with
         // one below 15 degrees)
         let corner = |p: Vec3, q: Vec3, r: Vec3| {
@@ -3224,6 +3553,7 @@ fn build_with(
             Surf::Cone { .. } => "cone",
             Surf::Sphere { .. } => "sphere",
             Surf::Torus { .. } => "torus",
+            Surf::Other { .. } if loose_pieces.contains(&piece.face) => "torus",
             Surf::Other { .. } => "other",
         };
         match curved.iter_mut().find(|(g, ..)| *g == piece.tag) {
@@ -3782,6 +4112,53 @@ fn edge_faces(topo: kernel::topology::BodyTopology<'_>) -> Vec<Option<usize>> {
 /// locked triangles are split, and refined and shared again, until none is left (8 rounds at most,
 /// else the face is `surface`). The face named is one whose triangles the last round still changed
 /// (the first triangle it added that is alive), not merely the first face of the body.
+/// The cylinder a free-form face is laid out by, with its lattice step, when the face is a narrow band shaped as one
+/// (NIST FTC-07 e2 face 6691, a fillet of radius about 0.43 mm stored as a B-spline, 232 mm long and 0.4 mm wide, laid
+/// on the version 6 sampling in 154 triangles down to 0.56 degrees, which left flat tetrahedra where the same fillet
+/// stored as a cylinder gets 2,744 at 27.8): narrower than the size over [`BAND_NARROW`] (twice its kernel triangles'
+/// area over its boundary's length), longer than the size (half that length), its kernel triangles with one under
+/// [`BAND_NEEDLE_DEG`], and every point of its kernel triangles and its boundary within [`FIT_SHARE`] of the curve
+/// tolerance of the cylinder fitted to them (`lattice::fit_cylinder`), of a radius at most ten widths. The cylinder only
+/// places the lattice's points: each is put on the face's own surface, and the face keeps its kind. Any other face:
+/// None, and it is sampled as before.
+fn fitted_band(s: &Sampler, triangles: &[[Vec3; 3]], rings: &[Vec<u32>]) -> Option<(lattice::Revolution, f64)> {
+    let h = s.sizing.h;
+    let area: f64 = triangles.iter().map(|[a, b, c]| len(cross(*b - *a, *c - *a)) / 2.).sum();
+    let perimeter: f64 = rings.iter().map(|r| (0..r.len()).map(|k| len(s.p(r[(k + 1) % r.len()]) - s.p(r[k]))).sum::<f64>()).sum();
+    if !(area > 0. && perimeter > 0.) {
+        return None;
+    }
+    let width = 2. * area / perimeter;
+    if !(width * BAND_NARROW < h && perimeter / 2. > h) {
+        return None;
+    }
+    let corner = |p: Vec3, q: Vec3, r: Vec3| {
+        let (u, v) = (q - p, r - p);
+        let c = dot(u, v) / (len(u) * len(v));
+        if c.is_finite() { c.clamp(-1., 1.).acos().to_degrees() } else { 0. }
+    };
+    let flattest = triangles.iter().map(|&[a, b, c]| corner(a, b, c).min(corner(b, c, a)).min(corner(c, a, b))).fold(180., f64::min);
+    if !(flattest < BAND_NEEDLE_DEG) {
+        return None;
+    }
+    let mut points: Vec<Vec3> = triangles.iter().flatten().copied().collect();
+    points.extend(rings.iter().flatten().map(|&v| s.p(v)));
+    let (origin, axis, radius, residual) = lattice::fit_cylinder(&points)?;
+    let tol = s.sizing.tolerance.unwrap_or(h);
+    if !(residual <= FIT_SHARE * tol && radius <= 10. * width) {
+        return None;
+    }
+    let rev = lattice::Revolution::cylinder(origin, axis, radius)?;
+    Some((rev, h.min((8. * radius * tol).sqrt())))
+}
+
+/// A free-form piece narrower than the size over this is a band ([`fitted_band`]).
+const BAND_NARROW: f64 = 8.;
+/// The share of the curve tolerance within which a free-form band's points must lie of the cylinder fitted to them
+/// ([`fitted_band`]): the lattice it places is then off the face by far less than the tolerance before its points are
+/// put on the face.
+const FIT_SHARE: f64 = 0.01;
+
 fn settle(s: &mut Sampler) -> Result<(), Unsampled> {
     let mut from = 0;
     // 8 rounds; 16 where a contact area lies on a free-form surface (version 16 section 6.3; coordinator
@@ -3987,7 +4364,7 @@ mod tests {
     fn a_body_of_fewer_faces_is_asked_whole() {
         let body = u7_box();
         assert!(body.face_count() < FACE_COPY_FACES);
-        assert!((0..body.face_count()).all(|face| face_body(&body, face).is_none()));
+        assert!((0..body.face_count()).all(|face| face_body(&body, 0, face).is_none()));
     }
 
     #[test]

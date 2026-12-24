@@ -61,6 +61,7 @@ After running, follow [results, export and trust](../results/index.md).
 - [Transient heat in Studio](../packages/simcase/thermal_transient_studio.md)
 - [Tutorial: your first 3D heat model in Studio](../packages/simcase/studio_3d_tutorial.md)
 - [Guide: from a STEP file to a checked heat and stress result](../packages/simcase/cad_imported_part_guide.md)
+- [Guide: opening an assembly STEP file](../packages/simcase/cad_assembly_step_guide.md)
 - [Tutorial: stress in a bracket from a STEP file](../packages/galerkin/step_stress_tutorial.md)
 - [Tutorial: effective properties of one cell, against laminate theory](../packages/galerkin/unit_cell_tutorial.md)
 

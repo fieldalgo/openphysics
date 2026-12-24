@@ -485,6 +485,33 @@ def estimate(doc, study=None, h_mm=None, curve_tolerance_mm=None):
     return _with_time_warning(_estimate_one(doc, study, h_mm, curve_tolerance_mm))
 
 
+#: the sizes one request of ``estimate_sizes`` compares: Studio's size button asks two
+SIZES_PER_REQUEST = (2, 4)
+
+
+def estimate_sizes(doc, study=None, h_list=None, curve_tolerance_mm=None):
+    """``POST /api/model3d/cad/estimate-sizes``: ``estimate`` at each size of ``h_list`` (2 to 4 sizes in mm),
+    ``{ok, sizes: [{h_mm, ...the estimate or its refusal}]}`` in the list's order. The worker replays the document
+    once for every size (``cad_replay.replay`` with ``h_list``), which fills its import cache, so each estimate
+    after it reads the document again from that cache instead of replaying it: two sizes of NIST FTC-11 take
+    about 6 s together, against about 11 s asked one at a time. A list of another length or holding anything but
+    a positive number is refused with ``CAD_SCHEMA`` at ``/h_list``; a refusal of the whole replay (the worker
+    busy, missing or stopped) stands for every size."""
+    low, high = SIZES_PER_REQUEST
+    if not (isinstance(h_list, list) and low <= len(h_list) <= high
+            and all(isinstance(h, (int, float)) and not isinstance(h, bool) and math.isfinite(h) and h > 0
+                    for h in h_list)):
+        return dict(ok=False, code="CAD_SCHEMA", path="/h_list",
+                    refused=f"h_list is {low} to {high} positive sizes in mm.")
+    if isinstance(doc, dict):
+        warmed = cad_replay.replay(doc, for_mesh=True, h_list=list(h_list), curve_tolerance_mm=curve_tolerance_mm)
+        whole = {(r.get("code"), r.get("refused")) for r in warmed if not r.get("ok")}
+        if len(whole) == 1 and all(not r.get("ok") for r in warmed) and next(iter(whole))[0] in (
+                "CAD_WORKER", "CAD_CANCELLED", "CAD_BUSY"):
+            return warmed[0]
+    return dict(ok=True, sizes=[dict(h_mm=h, **estimate(doc, study, h, curve_tolerance_mm)) for h in h_list])
+
+
 def time_warning(out, values=None):
     """The time warning of an estimate (cad_document_v14.md section 9, "Time warning"), or None: ``{key
     "time_over_limit", params {time_s, limit_s}}`` when the typical time is over the study time limit, a run's
@@ -596,14 +623,24 @@ def _estimate_listed(checked, kinds, steps):
     tetrahedra, nodes = cad_limits.before_meshing(expected)
     solved = cad_limits.before_meshing(share)
     parts = ([(heat, tetrahedra, nodes)] if heat else []) + [(structure, *solved)]
+    counts = coupled_iterations(checked)          # section 18.4: a coupled loop repeats both parts' solve terms
     # solved_tetrahedra, right after tetrahedra: the listed bodies' share, so that Studio can say why the structure's
     # figures are smaller than the mesh's
     out = dict(ok=True, tetrahedra=math.ceil(tetrahedra), solved_tetrahedra=math.ceil(solved[0]), nodes=math.ceil(nodes),
                memory_mb=math.ceil(max(cad_limits.memory_mb(k, t, n, steps) for k, t, n in parts)),
-               memory_advice_mb=math.ceil(cad_limits.advice_meshes(parts, steps, kept=kept_profile(checked))))
-    _put_paths(out, cad_limits.advice_paths_meshes(parts, steps, kept=kept_profile(checked)))
-    out["time_s"] = _tenths(sum(cad_limits.time_s(k, t, steps) for k, t, _ in parts) -
-                            (len(parts) - 1) * cad_limits.TIME_BASE_S)
+               memory_advice_mb=math.ceil(cad_limits.advice_meshes(parts, steps, coupled=counts is not None,
+                                                                   kept=kept_profile(checked))))
+    _put_paths(out, cad_limits.advice_paths_meshes(parts, steps, coupled=counts is not None, kept=kept_profile(checked)))
+    once = sum(cad_limits.time_s(k, t, steps) for k, t, _ in parts) - (len(parts) - 1) * cad_limits.TIME_BASE_S
+    if counts is None:
+        out["time_s"] = _tenths(once)
+    else:
+        # as on one mesh (one base), the structure's terms on the listed bodies' share
+        typical, worst = counts
+        intervals = kept_intervals(checked)
+        out["time_s"] = _tenths(_coupled_time(once, typical, intervals, *solved))
+        out["coupling"] = dict(iterations=typical, iterations_worst=worst,
+                               time_worst_s=_tenths(_coupled_time(once, worst, intervals, *solved)))
     if cad_limits.second_order(kinds):
         unknowns = cad_limits.unknowns_before_meshing(share)
         _, part_nodes = cad_limits.before_meshing(share)
@@ -872,6 +909,7 @@ class Mesh:
         renumber[[index[b] for b in keep]] = np.arange(len(keep))
         out.regions, out.bodies = renumber[self.regions[cells_kept]], keep
         out.source, out.whole, out.bonded = self.source[used], used, self.bonded
+        out.whole_cells = np.flatnonzero(cells_kept)           # each kept tetrahedron's number in the whole mesh
         pair = lambda tag: tuple(tag[1:].split("|", 1)) if tag.startswith("~") else None
         inside = lambda tag: pair(tag) is not None and all(b in keep for b in pair(tag))
         out.sides = {b: {t: number[tri] for t, tri in self.sides.get(b, {}).items()} for b in keep}

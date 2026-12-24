@@ -18,14 +18,16 @@ test is skipped or expected to fail (xfail), or if a test file produced no
 results. Run it with Gmsh and the pinned RII data (PHYSMAT_RII_PATH) available:
 tests that need them skip otherwise, and a skip fails the run.
 
-With --shard K/N only part K of the test files runs, assigned by
-tools/shards/openphysics_shard.py from the copied test files (whole files,
-balanced by tools/shards/durations.json); the N parts together run every test
-file once, and shard.json in the output names the part's files. Each part
-builds and installs its own wheels.
+With --shard K/N only part K of the tests runs, assigned by
+tools/shards/openphysics_shard.py from the copied test files (whole files, the
+large ones by test as in the source parts, balanced by tools/shards/durations.json);
+the N parts together run every test once, without those listed in tools/shards/slow_tests.json
+if --without-slow-tests is given, and shard.json in the output names the
+part's files and tests. Each part builds and installs its own wheels.
 """
 
 import argparse
+import functools
 import hashlib
 import importlib.util
 from email.parser import BytesParser
@@ -90,31 +92,57 @@ def load_shards():
     return module
 
 
-def shard_files(tests, shard, processes=1):
+@functools.lru_cache(maxsize=None)
+def plan_parts(tests, parts, processes, without_slow=False):
+    """({unit: part}, seconds per unit, every test file, how the large files are split), the same for every part."""
+    shards = load_shards()
+    every = [p.relative_to(tests.parent).as_posix() for p in collected_files(tests)]
+    seconds, (slow, rest) = shards.load_durations(), shards.load_slow_tests()
+    alone, one_at_a_time = shards.load_memory_files()
+    if without_slow:  # as on a pull request: what is left of a file weighs less and needs no runner to itself
+        seconds, slow = {**seconds, **{file: max(value, 1.0) for file, value in rest.items()}}, {}
+        alone, one_at_a_time = set(), alone | one_at_a_time
+    seconds, split, _ = shards.split_large_files(set(every), seconds, slow, shards.load_split_files(), tests.parent)
+    units = (set(every) - set(split)) | {unit for file in split for unit in shards._file_units(file, split[file])}
+    if processes == 1:
+        plan = shards.assign(units, seconds, parts)
+    else:
+        plan = shards.assign_lanes(units, seconds, parts // (processes + 1), processes, (alone, one_at_a_time))
+    return plan, shards.weights(units, seconds), every, split
+
+
+def shard_files(tests, shard, processes=1, without_slow=False):
     """The test files of part K of N under tests/, as paths relative to its parent.
 
-    Whole files are assigned from every file pytest collects by default, so the parts
-    cover every file once; returns (files, estimated seconds, all files). With two or more processes per
+    Every file pytest collects by default is assigned, whole or, for a large one, by test, so the parts
+    cover every test once; returns (files, estimated seconds, all files, plan of the split files). The plan is
+    {file: (how openphysics_shard.py split it, its units of this part)}; without the slow tests it also has every
+    file with some of them, whole. With two or more processes per
     runner the parts are its shares, one more than processes: the first is run alone, then the others at the
     same time; a share may be empty."""
-    shards = load_shards()
-    part, parts = shards.parse_shard(shard)
-    every = [p.relative_to(tests.parent).as_posix() for p in collected_files(tests)]
-    seconds = shards.load_durations()
-    if processes == 1:
-        plan = shards.assign(every, seconds, parts)
-    else:
-        plan = shards.assign_lanes(every, seconds, parts // (processes + 1), processes, shards.load_memory_files())
-    mine = sorted(f for f in every if plan[f] == part - 1)
+    part, parts = load_shards().parse_shard(shard)
+    plan, weight, every, split = plan_parts(tests, parts, processes, without_slow)
+    mine = sorted(unit for unit in plan if plan[unit] == part - 1)
     if not mine and processes == 1:
         raise RuntimeError(f"shard {shard} has no test files")
-    weight = shards.weights(every, seconds)
-    return mine, sum(weight[f] for f in mine), every
+    files = sorted({unit.split("::")[0] for unit in mine})
+    split = {**{file: ({}, [], 1) for file in files if without_slow and file in slow_tests()}, **split}
+    kept = {file: (split[file], [unit for unit in mine if unit.split("::")[0] == file]) for file in files if file in split}
+    return files, sum(weight[unit] for unit in mine), every, kept
 
 
-def check_results(junit, tests, files=None):
+@functools.lru_cache(maxsize=None)
+def slow_tests():
+    """{file: [its tests in slow_tests.json]}."""
+    found = {}
+    for test in load_shards().load_slow_tests()[0]:
+        found.setdefault(test.split("::")[0], []).append(test)
+    return found
+
+
+def check_results(junit, tests, files=None, kept=None):
     """Every test file (of the part, if files is given) produced results, and nothing was
-    skipped or xfailed."""
+    skipped or xfailed. Of a split file exactly the tests in kept, {file: [test]}, produced them."""
     root = ET.parse(junit).getroot()
     cases = list(root.iter("testcase"))
     # pytest writes both skips and xfails as <skipped>.
@@ -122,11 +150,19 @@ def check_results(junit, tests, files=None):
     if skipped:
         raise RuntimeError(f"{len(skipped)} tests were skipped or xfailed against the installed "
                            f"packages: {skipped[:20]}")
-    if not cases:
+    kept = kept or {}
+    if not cases and (not kept or any(kept.values()) or set(files) - set(kept)):
         raise RuntimeError("no test results")
     reported = {c.get("classname", "") for c in cases}
+    for file, expected in kept.items():
+        module = Path(file).with_suffix("").as_posix().replace("/", ".")
+        # an error in a test's teardown is a second case of the test
+        got = {(c.get("classname"), c.get("name")) for c in cases
+               if c.get("classname", "") == module or c.get("classname", "").startswith(module + ".")}
+        if len(got) != len(expected):
+            raise RuntimeError(f"{file}: {len(got)} tests with results, {len(expected)} assigned to this part")
     silent = []
-    paths = collected_files(tests) if files is None else [tests.parent / f for f in files]
+    paths = collected_files(tests) if files is None else [tests.parent / f for f in files if f not in kept]
     for path in paths:
         module = path.relative_to(tests.parent).with_suffix("").as_posix().replace("/", ".")
         if not any(name == module or name.startswith(module + ".") for name in reported):
@@ -168,6 +204,73 @@ class Failures:
             out.write_line(report.longreprtext)
             out.flush()
 '''
+
+
+# A pytest plugin for the same place: of the split files it keeps the tests of this part's units. --split-plan names
+# a folder outside the suite with openphysics_shard.py and plan.json; the tests kept are written there, to kept.json.
+KEEP_UNITS = '''"""Keep the tests of a split file that this part runs."""
+import importlib.util
+import json
+from pathlib import Path
+
+
+def pytest_addoption(parser):
+    parser.addoption("--split-plan", type=Path, required=True)
+
+
+def pytest_collection_modifyitems(config, items):
+    folder = config.getoption("--split-plan")
+    spec = importlib.util.spec_from_file_location("openphysics_shard", folder / "openphysics_shard.py")
+    shards = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(shards)
+    plan = json.loads((folder / "plan.json").read_text(encoding="utf-8"))
+    split = {file: how for file, (how, _) in plan.items()}
+    slow = set(json.loads((folder / "left-out.json").read_text(encoding="utf-8")))
+    kept, keep, drop, left_out = {file: [] for file in plan}, [], [], 0
+    for item in items:
+        test = shards._test_id(item, Path(config.rootpath))
+        file = test.split("::")[0]
+        if file not in plan:
+            keep.append(item)
+            continue
+        if test in slow:
+            drop.append(item)
+            left_out += 1
+            continue
+        unit = shards.unit_of(test, split)
+        if unit not in shards._file_units(file, split[file]):
+            raise RuntimeError(f"no part runs {test}: {unit} is not in the plan")
+        if unit in plan[file][1]:
+            keep.append(item)
+            kept[file].append(test)
+        else:
+            drop.append(item)
+    items[:] = keep
+    config.hook.pytest_deselected(items=drop)
+    config._openphysics_only_the_empty_rest = not keep and bool(drop)
+    (folder / "kept.json").write_text(json.dumps(kept), encoding="utf-8")
+    config._openphysics_left_out = left_out
+
+
+def pytest_terminal_summary(terminalreporter, config):
+    if config._openphysics_left_out:
+        terminalreporter.write_line(f"{config._openphysics_left_out} slow tests of these files left out; the source parts run them")
+
+
+def pytest_sessionfinish(session, exitstatus):
+    # a share of a runner may hold only the rest of a split file whose tests all have parts of their own
+    if exitstatus == 5 and getattr(session.config, "_openphysics_only_the_empty_rest", False):
+        session.exitstatus = 0
+'''
+
+
+def write_plan(folder, kept, left_out=()):
+    """The folder KEEP_UNITS reads, for one pytest process."""
+    folder.mkdir(parents=True)
+    shutil.copy2(ROOT / "tools" / "shards" / "openphysics_shard.py", folder)
+    (folder / "plan.json").write_text(json.dumps(kept, default=sorted), encoding="utf-8")  # a group is a set of names
+    (folder / "left-out.json").write_text(json.dumps(sorted(left_out)), encoding="utf-8")
+    return folder
 
 
 def stop(process):
@@ -231,12 +334,17 @@ def main():
     parser.add_argument("--processes", type=int, default=1, metavar="P",
                         help="with --shard K/N: run the part in P processes at the same time, after the files "
                              "that need the memory to themselves (tools/shards/memory_files.json)")
+    parser.add_argument("--without-slow-tests", action="store_true",
+                        help="with --shard: leave out the tests listed in tools/shards/slow_tests.json, which the source "
+                             "parts of the same commit run")
     parser.add_argument("--minutes", type=float, default=None, metavar="M",
                         help="stop the tests M minutes after this script began, and say which ones were running")
     args = parser.parse_args()
     until = None if args.minutes is None else time.monotonic() + 60 * args.minutes
     if args.processes < 1 or (args.processes > 1 and args.shard is None):
         parser.error("--processes needs --shard and a number from 1")
+    if args.without_slow_tests and args.shard is None:
+        parser.error("--without-slow-tests needs --shard")
     if args.shard is not None:
         try:
             load_shards().parse_shard(args.shard)
@@ -336,28 +444,32 @@ def main():
         site = subprocess.run([python, "-I", "-c", "import sysconfig; print(sysconfig.get_path('purelib'))"], check=True,
                               capture_output=True, text=True, env=env).stdout.strip()
         (Path(site) / "failures_at_once.py").write_text(FAILURES_AT_ONCE, encoding="utf-8")
+        (Path(site) / "keep_units.py").write_text(KEEP_UNITS, encoding="utf-8")
 
-        runs = [(None, output / "installed-tests.xml")]
+        runs = [(None, output / "installed-tests.xml", None)]
         if args.shard is not None:
             part, parts = map(int, args.shard.split("/"))
             width = args.processes + 1 if args.processes > 1 else 1
             runs, report = [], []
             for number in range((part - 1) * width + 1, part * width + 1):
                 shard = f"{number}/{parts * width}"
-                files, estimate, every = shard_files(suite / "tests", shard, args.processes)
-                report.append({"shard": shard, "estimated_seconds": round(estimate, 1),
-                               "all_files": len(every), "files": files})
+                files, estimate, every, kept = shard_files(suite / "tests", shard, args.processes, args.without_slow_tests)
+                left_out = [test for file in kept for test in slow_tests().get(file, ())] if args.without_slow_tests else []
+                report.append({"shard": shard, "estimated_seconds": round(estimate, 1), "all_files": len(every),
+                               "files": files, "split_files": {file: units for file, (_, units) in kept.items()}})
                 print(f"shard {shard}: {len(files)} of {len(every)} test files, "
                       f"about {estimate / 60:.1f} min by durations.json", flush=True)
-                runs.append((files, output / f"installed-tests{f'-{number}' if width > 1 else ''}.xml"))
-            if not any(files for files, _ in runs):
+                runs.append((files, output / f"installed-tests{f'-{number}' if width > 1 else ''}.xml",
+                             write_plan(work / "plans" / str(number), kept, left_out) if kept else None))
+            if not any(files for files, _, _ in runs):
                 raise RuntimeError(f"part {args.shard} has no test files")
             (output / "shard.json").write_text(json.dumps(report if args.processes > 1 else report[0], indent=2)
                                                + "\n", encoding="utf-8")
         # Keep what passing tests print (numerical diagnostics) in the JUnit file.
-        def command(files, junit):
+        def command(files, junit, plan):
             # -v names each test before it runs, so that the log of a hung one ends with its name
             return [python, "-I", "-m", "pytest", "-v", "-ra", "-p", "no:cacheprovider", "-p", "failures_at_once",
+                    *(("-p", "keep_units", f"--split-plan={plan}") if plan else ()),
                     "-o", "junit_logging=all", "-o", "junit_log_passing_tests=true",
                     "--confcutdir", suite / "tests", f"--junitxml={junit}", *(files or ["tests"])]
 
@@ -373,7 +485,10 @@ def main():
                 run_at_once([command(*run) for run in step], logs, cwd=suite, env=env, until=until)
         finally:
             done.set()
-        count = sum(check_results(junit, suite / "tests", files) for files, junit in runs)
+        count = 0
+        for files, junit, plan in runs:
+            kept = json.loads((plan / "kept.json").read_text(encoding="utf-8")) if plan else None
+            count += check_results(junit, suite / "tests", files, kept)
     part = f" (shard {args.shard})" if args.shard else ""
     print(f"{count} tests passed against {len(wheels)} installed wheels{part}; artifacts: {output}")
 

@@ -23,7 +23,7 @@ per tetrahedron (`region_permeability` builds it from region names).
   of a spanning tree of the node graph are set to zero, which removes exactly those. The nodes of
   each connected flux wall form one super node of the graph, so the tree has (free nodes + wall
   components − 1) edges, the dimension of the gradient kernel; the remaining cotree block is
-  symmetric positive definite and is factorised by SuperLU. Chosen over a small mass
+  symmetric positive definite and is factorised by SuperLU ([factorization order](#factorization-order)). Chosen over a small mass
   regularisation `eps M` because it has no parameter, so `K a = b` holds on the cotree and the
   energy `a.K a / 2` equals half the source work `b.a` to solver precision (with `eps M` they differ
   by `O(eps)`), and because its block is smaller and fills less (below). A breadth-first and a
@@ -443,12 +443,13 @@ returns live values.
 The ordinary NumPy solve runs first on the numbers and decides every number and check: compatibility,
 gauge, and the `"direct"` or `"hx-pcg"` path. One more solve then attaches the derivative. K(ν) with
 ν = 1/(μ0 μ_r) per tetrahedron, the load and the wall line integrals are formed in the inputs' library,
-and a = a0 + δ is solved on the cotree edges by SciPy's sparse LU with its adjoint. The tree edges are held
+and a = a0 + δ is solved on the cotree edges by SciPy's sparse LU with its adjoint, both in the
+[order](#factorization-order) of the NumPy solve. The tree edges are held
 and the wall edges take their live values. This correction factors the cotree block whatever path the
 NumPy solve took, so its memory is that of the direct solve:
 
 Time and peak memory of the gradient of W with respect to μ_core, μ_rest and I on the T1 toroid with the
-μ_r = 50 core (one process per run, one BLAS thread, Linux, 15 GiB, 2026-12-08):
+μ_r = 50 core (one process per run, one BLAS thread, Linux, 15 GiB, 2026-12-08, before the [order](#factorization-order) below):
 
 | Mesh (tetrahedra) | NumPy solve | JAX gradient | PyTorch gradient |
 |---|---|---|---|
@@ -534,9 +535,44 @@ would have been decidable only at contrast 1 in the normal orientation. So the r
 choice of case, not by a defect of the solve, whose errors were ≤ 1.7e-15. The hypothesis written before
 the runs, a κ above the limit at every contrast, is refuted by the contrast-1 normal box.
 
+## Factorization order
+
+When the mesh has at least about 5 cells through its thinnest direction and 110 in the section of its two
+shorter ones (a cube of 11 cells a side; the cells are counted along each axis, whatever their shape), the direct
+solve, every Newton step and both passes of the derivative factor the cotree block with diagonal pivots in a
+nested-dissection order made from the edge midpoints. A factor with a rounding-sized pivot, or with a backward
+error above 1e-10 on a check solve, is made again as before: in SuperLU's minimum-degree order without pivoting, or
+in SciPy's default ordering for the derivative. Those are also the factors of smaller, thinner and slender meshes,
+whose results are bit-for-bit those before 2026-12-24.
+
+Energy of the T1 toroid with the μ_r = 50 core and its gradient with respect to μ_core, μ_rest and I, before → after
+(one process per run, one BLAS thread, Linux, 2026-12-24, with other work on the machine):
+
+| Mesh (tetrahedra) | NumPy solve | JAX gradient | PyTorch gradient |
+|---|---|---|---|
+| n = 14 (11,760) | 0.4 → 0.4 s | 6.6 → 5.3 s | 2.1 → 1.7 s |
+| n = 20 (33,600) | 2.5 → 1.6 s | 20 → 11 s | 9.5 → 4.4 s |
+| n = 28 (94,080) | 26 → 6.7 s, 1,736 → 757 MiB | 164 → 35 s, 2,558 → 2,057 MiB | 101 → 19 s, 2,310 → 1,801 MiB |
+
+The results of the larger meshes changed by rounding: by at most 3.5e-11 of the largest value in the tests, and their
+derivatives there by at most 2.4e-12 of the largest input-scaled one, except for a permeability ratio of 1e6 on the T1
+toroid. There the potential differs by up to 8.6e-7 and the flux density by up to 4.4e-7: the criterion registered for
+the change, 1e-10, is **registered, not met** there. That block is ill-conditioned, so neither factor reaches 1e-10.
+Against an iteratively refined solution (residuals in extended precision):
+
+| Tree | Potential, former factor | new factor | Flux density, former factor | new factor |
+|---|---|---|---|---|
+| breadth-first | 4.9e-10 | 1.4e-9 | 2.0e-9 | 8.3e-9 |
+| depth-first | 5.7e-7 | 3.2e-7 | 3.1e-7 | 1.3e-7 |
+
+The derivatives pass 1e-10 earlier. On a box of 14³ cells the gradient of a weighted sum of B changed by 3.6e-13,
+3.0e-12, 6.7e-11 and 6.2e-10 (input-scaled) at permeability ratios of 1e2, 1e3, 1e4 and 1e5. On meshes of this size
+the peak memory of a gradient can also grow a little: by 9 % for four gradients in a row on that box, by 2.5 % for the
+JAX gradient on the n = 14 toroid.
+
 ## Size limits
 
-SuperLU on the cotree block, peak resident memory of the whole process:
+SuperLU on the cotree block in the minimum-degree order, before the order above; peak resident memory of the whole process:
 
 | Mesh | Cotree unknowns | Factor and solve | Peak memory |
 |---|---|---|---|

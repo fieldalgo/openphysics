@@ -40,6 +40,10 @@ workflow and fails when this page and the documentation disagree in either direc
 
 ### [acoustics3d.md](../packages/galerkin/acoustics3d.md)
 
+- **Item** ([Discretization](../packages/galerkin/acoustics3d.md#discretization)): The largest measured differences, relative to the largest pressure, are 8.2e-11 in the tests, except the narrow ducts of R3-C5 on their finest meshes at 1 kHz: 1.0e-9 with the rigid end and 2.3e-10 with the anechoic one in P2, 3.8e-10 with the rigid end in P1. The criterion registered for the change, 1e-10, is **registered, not met** there. Those meshes sit on the rounding floor of the previous solve (below): against an iteratively refined solution the previous one is off by 1.0e-9, 2.1e-10 and 3.8e-10, the new one by 3.1e-11, 1.4e-11 and 5.5e-12.
+  - **Cause:** "Those meshes sit on the rounding floor of the previous solve"
+  - **Next action:** not documented
+  - **Impact:** Time-harmonic 3D acoustics: not established: "1.0e-9 with the rigid end and 2.3e-10 with the anechoic one in P2, 3.8e-10 with the rigid end in P1"
 - **Item** ([Validation](../packages/galerkin/acoustics3d.md#validation)): Criterion: (b) tube 1 × 0.1 × 0.1 m, f = 343 Hz, Z = ρc, 2ρc, ρc(0.5 + 0.5i); Reference: p = A e^{ikx} + B e^{−ikx}; Threshold: nodal L2 order P1 2 ± 0.2 (N 80 → 160), P2 ≥ 2.7 (N 40 → 80); Result: **not met**: P1 1.12, 1.41, 1.18; P2 2.50, 2.57, 2.47
   - **Cause:** "That variation decays only as h, so it caps the observed order of (b) and the P2 ratios of (d)."
   - **Next action:** not documented
@@ -785,6 +789,10 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "builder is far cheaper than the check"
   - **Next action:** not documented
   - **Impact:** 3D eddy currents and impedance: not established: "structured TEAM 30a mesh of 152,928 tetrahedra built in 0.18 s it is 36 %"
+- **Item** ([Factorization order](../packages/galerkin/eddy_current_3d.md#factorization-order)): The other results changed by rounding: by at most 5.8e-11 of the largest value in the tests, except a conductor around a void at 1e-3 rad/s, close to the static problem that has no solution there. Its potential, electric field and impedance differ by 6.3e-10 and its flux density by 3.5e-9: the criterion registered for the change, 1e-10, is **registered, not met** there. Against an iteratively refined solution the previous factor is off by up to 7.7e-10 in the potential and 2.7e-9 in the flux density, the new one by 2.4e-10 and 9.6e-10.
+  - **Cause:** "close to the static problem that has no solution there"
+  - **Next action:** not documented
+  - **Impact:** 3D eddy currents and impedance: not established: "potential, electric field and impedance differ by 6.3e-10 and its flux density by 3.5e-9"
 
 ### [eddy_current_axisymmetric.md](../packages/galerkin/eddy_current_axisymmetric.md)
 
@@ -1512,6 +1520,10 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "The registered case, contrast 50 on 6³, therefore sits 15 to 25 times above the limit"
   - **Next action:** not documented
   - **Impact:** 3D magnetostatics and the inductance matrix: not established: "Layered boxes against their closed forms; Criterion: 1e-10, if κε·100 ≤ 1e-10; Measured: κ = 6.7e4 and 1.1e5"
+- **Item** ([Factorization order](../packages/galerkin/magnetostatics_3d.md#factorization-order)): The results of the larger meshes changed by rounding: by at most 3.5e-11 of the largest value in the tests, and their derivatives there by at most 2.4e-12 of the largest input-scaled one, except for a permeability ratio of 1e6 on the T1 toroid. There the potential differs by up to 8.6e-7 and the flux density by up to 4.4e-7: the criterion registered for the change, 1e-10, is **registered, not met** there. That block is ill-conditioned, so neither factor reaches 1e-10. Against an iteratively refined solution (residuals in extended precision):
+  - **Cause:** "That block is ill-conditioned, so neither factor reaches 1e-10"
+  - **Next action:** not documented
+  - **Impact:** 3D magnetostatics and the inductance matrix: not established: "the potential differs by up to 8.6e-7 and the flux density by up to 4.4e-7"
 
 ### [maxwell3d.md](../packages/galerkin/maxwell3d.md)
 
@@ -1767,6 +1779,10 @@ workflow and fails when this page and the documentation disagree in either direc
 
 ### [piezoelectric3d.md](../packages/galerkin/piezoelectric3d.md)
 
+- **Item** ([Formulation](../packages/galerkin/piezoelectric3d.md#formulation)): The criterion registered for the change, a difference of at most 1e-10 between the two factors, is **registered, not met** on seven of the 28 meshes it was judged on, all thin plates. Their stiffness is ill-conditioned, so the former solution is not accurate to 1e-10 either (except on the second mesh, barely): the errors below are against an iteratively refined solution, for a right-hand side sin(1 + 1.3 k), relative to the largest entry. Neither factor is the better one throughout.
+  - **Cause:** "Their stiffness is ill-conditioned"
+  - **Next action:** not documented
+  - **Impact:** 3D piezoelectricity: not established: "a difference of at most 1e-10 between the two factors"
 - **Item** ([Validation](../packages/galerkin/piezoelectric3d.md#validation)): Row: S2; Case: quadratic patch with constant body force and free charge; Criterion: P2 `u`, `phi` `<= 1e-10`; P1 control error `> 1e-6`; Measured: P2 met (`7.4e-14`); P1 control (b) `0.23` met; **(a) `1.8e-16`, not met** (see below)
   - **Cause:** "The `3 × 2 × 2` Kuhn mesh has two interior vertices, and the constant-coefficient P1 stencil of this translation-invariant mesh reproduces the quadratic field there."
   - **Next action:** not documented
@@ -2263,6 +2279,13 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "The cause is the fill cap, not the drop tolerance"
   - **Next action:** "Iteration growth with the factor without dropping (registered after the two failures above)."
   - **Impact:** 3D Stokes flow on Taylor–Hood tetrahedra: not established: "Iteration growth: 118, 145, 590 for n = 4, 8, 16 (gate: at most 3 times from n = 4 to 16, **not met**"
+
+### [structural_harmonic3d.md](../packages/galerkin/structural_harmonic3d.md)
+
+- **Item** ([Forced vibration of a supported 3D solid](../packages/galerkin/structural_harmonic3d.md#forced-vibration-of-a-supported-3d-solid)): On all but small and slender meshes the complex symmetric matrix of each frequency is factored with diagonal pivots in a nested-dissection order made once from the node positions, and every solve takes one step of iterative refinement: one frequency on 11,000 nodes went from 18 to 6.7 s and from 1.19 to 0.83 GB. A factor that fails its pivot test or a check solve is made again in SciPy's default ordering, as before 2026-12-24. The refusals at an undamped natural frequency were the same in 144 cases within 1e-9 of one. Results changed by rounding, by at most 7e-13 of the largest value on compact solids. On thin plates (thickness 0.002 to 0.03 of the length) they changed by up to 4.5e-7: the criterion registered for the change, 1e-10, is **registered, not met** there. Those systems are ill-conditioned: in 60 plate solves the previous factor was off by up to 5.0e-7 and the new one by up to 3.0e-7 from an iteratively refined solution, the new one closer in 37 and more than twice as far in 8 (on another processor kernel 35 and 11).
+  - **Cause:** "Those systems are ill-conditioned"
+  - **Next action:** not documented
+  - **Impact:** Forced vibration of a supported 3D solid: not established: "On thin plates (thickness 0.002 to 0.03 of the length) they changed by up to 4.5e-7"
 
 ### [structural_modes3d.md](../packages/galerkin/structural_modes3d.md)
 

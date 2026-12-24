@@ -17,7 +17,8 @@ const MIB=1024*1024;
 export const WORKER_BASE_S=60,PLC_BASE_S=60,PER_MIB_S=3,MESHING_S=180;
 
 const ROUTES={
- '/api/model3d/cad/replay':'replay','/api/model3d/cad/step-list':'list','/api/model3d/cad/step-export':'export','/api/model3d/cad/mesh':'mesh'};
+ '/api/model3d/cad/replay':'replay','/api/model3d/cad/step-list':'list','/api/model3d/cad/step-export':'export','/api/model3d/cad/mesh':'mesh',
+ '/api/model3d/cad/estimate-sizes':'sizes'};
 /** The kind of a CAD request that waits on the worker ('replay' | 'list' | 'export' | 'mesh'), or null. */
 export const cadTaskKind=url=>ROUTES[String(url).split('?')[0]]??null;
 
@@ -40,6 +41,7 @@ export function cadTaskWords(kind,body){
   case 'list':return name?{en:`Reading ${name}`,ko:`${name} 읽는 중`}:{en:'Reading the file',ko:'파일 읽는 중'};
   case 'export':return {en:'Writing the STEP file',ko:'STEP 파일 쓰는 중'};
   case 'mesh':return {en:'Preparing the faces and meshing',ko:'면을 준비하고 메시를 만드는 중'};
+  case 'sizes':return {en:'Estimating at two sizes',ko:'두 크기로 추정하는 중'};
   default:return {en:'Rebuilding the model',ko:'모델을 다시 만드는 중'};
  }
 }

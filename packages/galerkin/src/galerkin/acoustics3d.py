@@ -52,15 +52,17 @@ from scipy.sparse.linalg import eigsh, splu
 
 from ._acoustics3d_common import P2_UNIT_MASS as _P2_UNIT_MASS, boundary_matrices as _boundary
 from ._acoustics3d_common import complex_value as _complex_value, face_areas as _face_areas, space as _space
-from ._pivot_check import pivots_accepted as _pivots_accepted
+from ._elimination import Elimination
 from ._public import ResultSurface, refuse_tagged_text, refuse_text
 from . import _thermoviscous
+from ._pivot_check import pivots_accepted as _pivots_accepted
 from .core.eigen import arpack_rng
 from ._tetra_materials import refuse_live_3d, region_property
 from ._thermal3d_p2 import assemble as _assemble_p2, unit_stiffness as _p2_unit_stiffness
 from ._thermal3d_p2 import basis as _p2_basis, basis_gradients as _p2_basis_gradients
 from .assembly3d import assemble_mass_3d as _assemble_mass_3d, assemble_stiffness_3d as _assemble_stiffness_3d
 from .core.checks import refuse_live
+from .core.dissection import cross_section, dissected_factor
 from .core.tets import tet_gradients as _tet_gradients
 
 __all__ = ["AcousticPressure3DResult", "AcousticModes3DResult", "AcousticTransient3DResult", "AcousticDispersionWarning",
@@ -457,6 +459,43 @@ def _p2_prolongation(linear, quad, free):
     return R[free][:, vertices].tocsr()
 
 
+#: Without a perfectly matched layer, a mesh with fewer couplings than this in a section (``core.dissection.
+#: cross_section``) keeps SciPy's default ordering: making the nested-dissection order takes longer than it saves. Set
+#: on 32 P1 and P2 meshes and judged on 28 others, flat, long and graded cells among them: none above lost more than
+#: 0.1 s, and none below would have gained 0.2 s.
+DISSECTION_COUPLINGS = 6200
+
+
+#: The same limit for the real step matrix of the transient solve.
+TRANSIENT_COUPLINGS = 11000
+
+
+def _dissects(matrix, points):
+    return cross_section(matrix, points)[1] >= DISSECTION_COUPLINGS
+
+
+def _direct_factor(matrix, points, layered):
+    """SuperLU's factor of the free block, refused as singular (a resonance) by a zero or rounding-sized pivot.
+
+    points: the free nodes' positions; layered: whether the solve has a perfectly matched layer. The complex-symmetric
+    matrix is factored in a nested-dissection order with diagonal pivots preferred (``core.dissection``); without a
+    layer on a small or slender mesh (``DISSECTION_COUPLINGS``), and when that factor fails its checks, in SciPy's
+    default ordering with partial pivoting."""
+    singular = "singular acoustic system: the frequency is a resonance of the cavity"
+    if layered or _dissects(matrix, points):
+        lu = dissected_factor(splu, matrix, points, refine=True, accepted=_pivots_accepted)
+        if lu is not None:
+            return lu
+    try:
+        lu = splu(matrix)
+    except RuntimeError as exc:
+        raise ValueError(singular) from exc
+    # a pivot at rounding level of the largest marks a singular system: the frequency is a resonance
+    if not _pivots_accepted(matrix, lu):
+        raise ValueError(singular)
+    return lu
+
+
 def solve_acoustic_pressure_3d(mesh, *, frequency, mass_density, speed_of_sound, prescribed_acoustic_pressure=None,
                                outward_normal_velocity=None, specific_acoustic_impedance=None, pml=None,
                                solver="direct", relative_tolerance=1e-10, narrow_regions=None):
@@ -557,14 +596,8 @@ def solve_acoustic_pressure_3d(mesh, *, frequency, mass_density, speed_of_sound,
         p[free] = sol
         p.flags.writeable = False
         return AcousticPressure3DResult(acoustic_pressure=p)
-    try:
-        matrix = system[free][:, free].tocsc()
-        lu = splu(matrix)
-    except RuntimeError as exc:
-        raise ValueError("singular acoustic system: the frequency is a resonance of the cavity") from exc
-    # a pivot at rounding level of the largest marks a singular system: the frequency is a resonance
-    if not _pivots_accepted(matrix, lu):
-        raise ValueError("singular acoustic system: the frequency is a resonance of the cavity")
+    nodes = linear.nodes if quad is None else quad.nodes
+    lu = _direct_factor(system[free][:, free].tocsc(), nodes[free], pml is not None)
     sol = lu.solve(rhs[free])
     if not np.all(np.isfinite(sol)):
         raise ValueError("singular acoustic system: the frequency is a resonance of the cavity")
@@ -831,8 +864,11 @@ def solve_acoustic_transient_3d(mesh, *, mass_density, speed_of_sound, time, ini
     k_mat, m_mat = k_mat.tocsr(), m_mat.tocsr()
     step = (m_mat / dt + 0.5 * c_mat + 0.25 * dt * k_mat).tocsc()
     keep = (m_mat / dt - 0.5 * c_mat - 0.25 * dt * k_mat).tocsr()
+    points = (linear if quad is None else quad).nodes
     try:
-        lu = splu(step)
+        lu = Elimination(points, TRANSIENT_COUPLINGS)(splu, step)
+        if lu is None:
+            lu = splu(step)
     except RuntimeError as exc:
         raise ValueError("singular transient acoustic system") from exc
     constant = c_mat @ p - load[0]

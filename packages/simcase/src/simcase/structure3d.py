@@ -139,9 +139,31 @@ def _by_tet(mesh, value):
     return np.full(len(mesh.tets), float(value))
 
 
+#: free unknowns from which a problem solved once takes AMG where the diagonal does not converge: the smallest
+#: measured size from which AMG was never more than 10 % slower than the factorization on any model (the slowest of
+#: three runs each). NIST CTC-05 sets it: AMG 1.64, 1.40 and 1.18 times the factorization's time at 139,227, 190,656
+#: and 210,552 free unknowns, 1.01 at 262,116 and 0.68 at 374,655. The other models measured agree from far smaller
+#: sizes (a compact cube from 45,000, NIST FTC-11 at 0.4 to 0.7 mm and a thin plate within 10 % throughout), and the
+#: larger value is taken where models disagree. The only factorizations measured not to fit (the cube at 267,300 and
+#: 438,204, killed above 8 GB) lie above it.
+AMG_FROM_FREE = 262_116
+
+
+def one_solve_preconditioner(free):
+    """The ``preconditioner`` for a problem solved once with ``free`` free unknowns: the diagonal, and where that does
+    not converge AMG before a factorization from ``AMG_FROM_FREE`` free unknowns on, where PyAMG loads; below it the
+    factorization, which was faster there. What the diagonal solves keeps its bits. A problem solved at many
+    temperatures is better left with ``"diagonal"``: where the diagonal does not converge, its later solves reuse the
+    factorization, which costs less than AMG's iteration each time. Below the threshold a compact body factors at a
+    cost AMG would beat (a cube of 147,852 free unknowns: 281 s and 6.0 GB factored, 78 s and 0.8 GB with AMG), and a
+    factorization over the run's memory limit is refused as before."""
+    from .structure3d_p2 import amg_available
+    return "diagonal_then_amg" if amg_available() and free >= AMG_FROM_FREE else "diagonal"
+
+
 def solve_linear_elastic3d(mesh, prescribed_displacement, youngs_modulus, poisson_ratio, traction=None,
                            temperature=None, stress_free_temperature=None, linear_expansion_coefficient=None,
-                           thermal_strain=None):
+                           thermal_strain=None, preconditioner="diagonal"):
     """Static small-strain elasticity on ``mesh`` (``mesh3d_from_mesher``, metres; P1 tetrahedra).
 
     ``prescribed_displacement`` maps ``(node, component)`` (component 0, 1 or 2 along x, y, z) to metres;
@@ -168,6 +190,9 @@ def solve_linear_elastic3d(mesh, prescribed_displacement, youngs_modulus, poisso
     ``linear_expansion_coefficient (T̄_e - stress_free_temperature)``: the temperature-dependent modulus and
     the integral of an instantaneous expansion coefficient of cad_document_v14.md section 9.
 
+    ``preconditioner`` is galerkin's (``solve_elasticity_3d``): ``"diagonal"``, ``"amg"`` or ``"diagonal_then_amg"``
+    (``one_solve_preconditioner``).
+
     Returns ``(solution, solver_version)``: galerkin's ``Elasticity3DResult`` (displacement (N, 3) m,
     total strain and physical stress (T, 3, 3), applied, reaction and residual forces (N, 3) N) and
     galerkin's version.
@@ -176,7 +201,7 @@ def solve_linear_elastic3d(mesh, prescribed_displacement, youngs_modulus, poisso
     prescribed = {(int(n), int(c)): float(v) for (n, c), v in prescribed_displacement.items()}
     _check_supports(mesh, prescribed)
     common = dict(youngs_modulus=youngs_modulus, poisson_ratio=poisson_ratio, prescribed_displacement=prescribed,
-                  traction=traction or None)
+                  traction=traction or None, preconditioner=preconditioner)
     if temperature is None:
         from galerkin.elasticity3d import solve_elasticity_3d
         solution = solve_elasticity_3d(mesh, **common)
@@ -198,12 +223,15 @@ class LinearElastic3D:
     returns what ``solve_linear_elastic3d`` returns for the same arguments, to the bit, with the same errors
     (those of the supports and the operator come at the first solve, before the temperature's). The supports
     are checked and galerkin's operator (``ThermoelasticOperator3D``) is built once, at the first solve, and
-    reused: only the temperature or the thermal strain may differ between solves."""
+    reused: only the temperature or the thermal strain may differ between solves. ``preconditioner`` is that of
+    ``solve_linear_elastic3d``."""
 
-    def __init__(self, mesh, prescribed_displacement, youngs_modulus, poisson_ratio, traction=None):
+    def __init__(self, mesh, prescribed_displacement, youngs_modulus, poisson_ratio, traction=None,
+                 preconditioner="diagonal"):
         self.mesh = mesh
         self.prescribed = {(int(n), int(c)): float(v) for (n, c), v in prescribed_displacement.items()}
         self.youngs_modulus, self.poisson_ratio, self.traction = youngs_modulus, poisson_ratio, traction
+        self.preconditioner = preconditioner
         self._operator = None
 
     def solve(self, temperature, stress_free_temperature, linear_expansion_coefficient, thermal_strain=None):
@@ -213,7 +241,8 @@ class LinearElastic3D:
             _check_supports(self.mesh, self.prescribed)
             self._operator = ThermoelasticOperator3D(
                 self.mesh, youngs_modulus=self.youngs_modulus, poisson_ratio=self.poisson_ratio,
-                prescribed_displacement=self.prescribed, traction=self.traction or None)
+                prescribed_displacement=self.prescribed, traction=self.traction or None,
+                preconditioner=self.preconditioner)
         extra = {} if thermal_strain is None else dict(thermal_strain=np.asarray(thermal_strain, dtype=float))
         solution = self._operator.solve(temperature=np.asarray(temperature, dtype=float),
                                         stress_free_temperature=float(stress_free_temperature),

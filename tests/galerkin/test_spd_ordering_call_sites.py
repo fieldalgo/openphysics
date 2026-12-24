@@ -14,7 +14,7 @@ options when called without options, so the spy watches ``_scipy_splu`` there.
 import numpy as np
 import pytest
 
-from galerkin import _elasticity3d, _thermal3d, stokes3d
+from galerkin import _elasticity3d, _stokes3d_dissection, _thermal3d, stokes3d
 from galerkin.core import solve as core_solve
 from galerkin.core.solve import spd_options
 from galerkin.elasticity3d import solve_elasticity_3d
@@ -106,10 +106,15 @@ def test_an_elastic_spring_interface_keeps_the_default_options(calls):
     assert calls["elastic"] and all(options == DEFAULT for options in calls["elastic"])
 
 
-def test_stokes_keeps_its_own_ordering(calls):
+def test_stokes_keeps_its_own_ordering(calls, monkeypatch):
     from test_stokes3d import solve_duct
     solve_duct(2, 1.0)
-    assert calls["stokes"] and all(options == {"permc_spec": stokes3d._ORDERING} for options in calls["stokes"])
+    dissected = {"permc_spec": "NATURAL", "diag_pivot_thresh": 0.0, "options": {"SymmetricMode": True}}
+    assert calls["stokes"] == [dissected]                     # already in the order of _stokes3d_dissection
+    calls["stokes"].clear()
+    monkeypatch.setattr(_stokes3d_dissection, "solve", lambda *args: (None, None))
+    solve_duct(2, 1.0)                                        # the retry when that factor fails
+    assert calls["stokes"] == [{"permc_spec": stokes3d._ORDERING}]
     assert not calls["elastic"] and not calls["transient"]
 
 

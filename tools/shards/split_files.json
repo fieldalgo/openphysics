@@ -40,6 +40,31 @@
    "split": false,
    "why": "its two tests use the same cached solves (_calculated of test_laplace_corner_linear_field.py)"
   },
+  "tests/galerkin/test_low_mach_buoyant_flow.py": {
+   "split": true,
+   "why": "the solves of the benchmark cavity at one Rayleigh number stay together: the tests at 1e6 read the same 1/32 and 1/64 cavities, about two minutes each, and those at 1e5 the same 1/32 one; the other caches (the V5 pairs, the V11 base run, the manufactured fields) hold quick solves, which a part that needs one makes itself",
+   "together": [
+    [
+     "test_v6_the_judging_cases_at_ra_1e6",
+     "test_injection_m_nu_normalized_by_k_of_the_wall_is_caught_by_v6",
+     "test_injections_caught_by_v6",
+     "test_v14_reported_the_low_mach_column[1000000.0]",
+     "test_v16_the_vented_cavity_with_its_thermodynamic_pressure_prescribed"
+    ],
+    [
+     "test_v2b_newton_is_quadratic_on_32_x_32_at_ra_1e5",
+     "test_v8_the_sutherland_cavity_at_lower_rayleigh_numbers[100000.0]",
+     "test_v14_reported_the_low_mach_column[100000.0]"
+    ]
+   ],
+   "shares": [
+    "cache test_low_mach_buoyant_flow.py:_V11_BASE",
+    "cache test_low_mach_buoyant_flow.py:_V5",
+    "cache test_low_mach_buoyant_flow.py:_CAVITIES",
+    "cache buoyant_low_mach_cases.py:_MMS_CACHE",
+    "cache buoyant_flow_variable_cases.py:_MMS_CACHE"
+   ]
+  },
   "tests/galerkin/test_magnetostatics3d_derivatives.py": {
    "split": true,
    "why": "the cache only spares repeats within a process: a part that needs a value computes it itself, as every test did before the cache",
@@ -71,11 +96,16 @@
   },
   "tests/galerkin/test_rans_unit_invariance.py": {
    "split": true,
-   "why": "the tests of a density compare with one shared solve at density 1, about as long as their own; those of the units L, T and M share another base solve and stay together",
+   "why": "every test compares with the solve at density 1, about as long as its own; another mass unit is another density, so the four densities that the units test repeats stay with it",
    "together": [
     [
      "test_u1_powers_of_two_are_bit_identical",
-     "test_u2_powers_of_ten_regression_pins"
+     "test_u2_powers_of_ten_regression_pins",
+     "test_u1_mass_unit_more_scales"
+    ],
+    [
+     "test_u1_mass_unit",
+     "test_u4_real_density"
     ]
    ],
    "shares": [

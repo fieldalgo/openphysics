@@ -119,8 +119,35 @@ The modes stay undamped.
 The weak form and the symmetric indefinite system `[[K, G], [G^T, -M]] [u; phi] = [F; -Q]` are
 those of the plane-strain solver, with the 6-component Voigt strain. The potential is scaled by
 `s = sqrt(max|c| / max|eps|)`, floating electrodes are condensed into one unknown each, and the
-system is solved by sparse LU (SuperLU, `MMD_AT_PLUS_A` ordering) with two iterative-refinement
-steps and a normalised residual check (`1e-10`). Stiffness integrals use the one-point rule (P1)
+system is solved by sparse LU (SuperLU) with two iterative-refinement steps and a normalised
+residual check (`1e-10`). From a certain mesh size on (a cube of 7 P1 or 4 P2 cells a side; the
+cells are counted along each axis, whatever their shape), the matrix, and those of the modal solve, are
+factored with diagonal pivots in a nested-dissection order of the node positions, made once for
+all the frequencies of a harmonic solve. A factor with a rounding-sized pivot, or with a backward
+error above `1e-10` on a check solve, is made again in SuperLU's `MMD_AT_PLUS_A` order with
+partial pivoting. That is also the factor of smaller and slender meshes, whose results are
+bit-for-bit those before 2026-12-23; the others changed by rounding. In thin plates rounding is
+large: a bent second-order plate one cell thick changed by 5e-12 of its largest displacement at a
+length of 20 thicknesses, 4e-9 at 100 and 1.1e-6 at 300, where the errors against an iteratively
+refined solution are 2e-9 (former) and 5e-9 (new) at 100, and 3e-7 and 8e-7 at 300.
+
+The criterion registered for the change, a difference of at most 1e-10 between the two factors, is
+**registered, not met** on seven of the 28 meshes it was judged on, all thin plates. Their stiffness
+is ill-conditioned, so the former solution is not accurate to 1e-10 either (except on the second mesh,
+barely): the errors below are against an iteratively refined solution, for a right-hand side
+sin(1 + 1.3 k), relative to the largest entry. Neither factor is the better one throughout.
+
+| Plate (sides; cells; order) | Error, former factor | Error, new factor |
+|---|---|---|
+| 1:1:0.01; 28 × 28 × 3; P1 | 1.5e-10 | 3.3e-10 |
+| 4:1:0.05; 42 × 13 × 4; P1 | 7.7e-11 | 5.2e-10 |
+| 2:1:0.02; 25 × 13 × 6; P1 | 1.7e-9 | 4.7e-10 |
+| 1:1:0.02; 13 × 13 × 3; P2 | 5.5e-10 | 1.7e-9 |
+| 1:1:0.01; 18 × 18 × 2; P2 | 9.8e-9 | 8.9e-9 |
+| 4:1:0.05; 27 × 8 × 2; P2 | 7.0e-9 | 3.2e-9 |
+| 2:1:0.02; 16 × 8 × 4; P2 | 6.7e-8 | 1.5e-7 |
+
+Stiffness integrals use the one-point rule (P1)
 or the positive four-point degree-2 rule (P2), both exact for element-constant materials. Loads
 and callbacks use collapsed Gauss rules: degree 5 in the volume and degree 6 on faces. An
 electrode's charge is the sum of `M phi - G^T u - q` over its degrees of freedom, with the sign
@@ -211,6 +238,7 @@ textbook relation is claimed for the piezoelectrically stiffened mode.
   There is no viscous (Rayleigh) damping and no piezoelectric loss factor. A lossless harmonic solve at an
   undamped resonance is refused. Straight-sided tetrahedra only; NumPy and SciPy only, with no derivatives.
 - The direct solve's fill grows quickly in 3D. The P2 manufactured case at `n = 12` (48,668
-  unknowns) takes about 35 s and about 1 GB in SuperLU on one thread. There is no iterative path.
+  unknowns) and its half-size mesh take 17 s and 2.1 GB for the whole test on one thread (70 s before the
+  nested-dissection order). There is no iterative path.
 - An electrode is an equipotential set of mesh degrees of freedom; it has no thickness or
   stiffness of its own.

@@ -91,7 +91,7 @@ shear, lift, _ = fluid_boundary_force_3d(result.flow, ("interface",), mass_densi
 예약됨); 처방 속도로 둘러싸인 유체, 즉 모든 유체 태그가 법선 속도를 고정한 경우(ValueError; 자료가 없거나, 견인력이
 있거나, x에 수직인 면의 `(None, 0.0, 0.0)`처럼 법선 성분이 빈 면이 있으면 열린 유체); 맞는 영역의 외부 면이 아닌 태그.
 유동이나 고체 풀이가 실패하면 그 오류를 이어 붙인 `FsiConvergenceError`를 냅니다. 유동 미지수 150,000개를 넘는
-"direct" 요청은 예상 메모리와 함께 경고합니다(`ResourceWarning`). 예상치는 115,700개에서 잰 9.2 GiB를 미지수의
+"direct" 요청은 예상 메모리와 함께 경고합니다(`ResourceWarning`). 예상치는 115,700개에서 잰 2.7 GiB를 미지수의
 제곱으로 늘린 값입니다. 변 비가 4를 넘는 유체 격자의 "gmres"는 첫 풀이 전에 경고하고, 수렴한 움직인 유체 사면체가 기준
 부피의 0.3 아래로 눌리면 경고합니다(`UserWarning`, `SQUEEZE_WARNING`).
 

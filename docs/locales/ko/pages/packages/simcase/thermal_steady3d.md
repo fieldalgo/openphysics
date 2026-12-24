@@ -128,12 +128,16 @@ result.save("out/")                               # summary.json, fields.npz, mo
   Σ V_e σ_e : ε_e`를 각 척도의 1e-9로 검사합니다. 척도는 반력과 하중, 그리고 두 일이며, 각각에 열 변형률이 만드는
   내력과 일을 더합니다(자유 열팽창에도 척도가 있도록). 열 변형률 없이 정확한 일이 0인 해(지지가 바디를 강체로
   옮기는 경우)는 척도가 없어 반올림 때문에 거부됩니다. 실패하면 `balance_error`를 가진 `ValueError`를 던집니다. `(solution, solver_version)`을 돌려주며 해는 galerkin의 `Elasticity3DResult`입니다.
-  Studio의 CAD 구조 경로가 이 함수로 풉니다(CAD 문서 버전 11).
+  Studio의 CAD 구조 경로가 이 함수로 풉니다(CAD 문서 버전 11). `preconditioner`(기본값 `"diagonal"`)는
+  [galerkin의 것](../galerkin/elasticity3d.md#대각으로-수렴하지-않을-때만-amg-diagonal_then_amg)입니다.
+  `simcase.one_solve_preconditioner(free)`는 Studio의 CAD 구조가 한 번만 푸는 문제에 쓰는 값을 줍니다.
+  PyAMG가 있고 자유 미지수가 `AMG_FROM_FREE`(262,116개) 이상이면 `"diagonal_then_amg"`, 아니면 `"diagonal"`입니다.
 - `simcase.LinearElastic3D(mesh, prescribed_displacement, youngs_modulus, poisson_ratio, traction=None)`는 그런
   탄성 문제 하나를 여러 온도에서 풉니다. `solve(temperature, stress_free_temperature,
   linear_expansion_coefficient, thermal_strain=None)`는 같은 인수의 `solve_linear_elastic3d`와 바이트까지 같은
   결과를 같은 검사와 함께 돌려줍니다. 지지 검사와 galerkin의 `ThermoelasticOperator3D`는 첫 풀이에서 한 번
-  만들고 다시 쓰므로, 풀이 사이에는 온도나 열 변형률만 바뀔 수 있습니다. Studio의 결합 열탄성 실행은 영률에
+  만들고 다시 쓰므로, 풀이 사이에는 온도나 열 변형률만 바뀔 수 있습니다. `preconditioner`도 받으며, 위의 비교는 같은 값을 준 풀이와의
+  비교입니다. Studio의 결합 열탄성 실행은 영률에
   표가 없을 때 이것을 씁니다.
 - `simcase.interpolate_nodal3d(source, values, target, *, outside_distance_limit)`,
   `simcase.project_density3d(source, density, target, *, outside_distance_limit)`,

@@ -319,6 +319,7 @@ const labels = new Map(Object.entries({
   'The CAD document exceeds 128 KiB.': 'CAD 문서가 128 KiB를 넘습니다.',
   'The CAD document, without its files\' text, exceeds 128 KiB.': 'CAD 문서가 파일 텍스트를 빼고도 128 KiB를 넘습니다.',
   'The CAD worker exceeded its time limit.': 'CAD 작업기가 제한 시간을 넘었습니다.',
+  'h_list is 1 to 16 sizes in mm, for a mesh, in place of h_mm.': 'h_list는 메시에서 h_mm 대신 주는 1~16개의 크기(mm)입니다.',
   'The CAD worker stopped unexpectedly before it could answer.': 'CAD 작업기가 답하기 전에 예기치 않게 멈췄습니다.',
   'The CAD request was stopped.': 'CAD 요청을 멈췄습니다.',
   'The SolidCore worker could not return a valid reply.': 'SolidCore 작업기가 올바른 응답을 돌려주지 못했습니다.',
@@ -1079,6 +1080,21 @@ const materialName = (doc, id) => { const m = (doc?.materials ?? []).find(x => x
 /** What to do when the server has no CAD worker or one of another release (cad_replay.WORKER_INSTALL), EN and KO. */
 const WORKER_INSTALL = Object.freeze(['Install the openphysics-cad-worker wheel built from the same commit (tools/studio_cad/build_wheel.py), or set OPENPHYSICS_CAD_WORKER to the path of a worker built from these sources (tools/studio_cad/build.py).',
   '같은 커밋으로 지은 openphysics-cad-worker 휠(tools/studio_cad/build_wheel.py)을 설치하거나, OPENPHYSICS_CAD_WORKER에 이 소스로 지은 작업기의 경로를 지정하세요(tools/studio_cad/build.py).']);
+/**
+ * Why a STEP file cannot open as an assembly (cad_document_v16.md section 4.2.2), {en, ko}, as the import dialog says it
+ * beside the part import, which stays open: a placement that mirrors or scales, the assembly limits, or the size.
+ */
+export function assemblyRefusalText({code, params = {}} = {}) {
+  const p = params ?? {}, tail = [' "Chosen solids into a part" imports its solids as before.', ' "고른 솔리드를 부품으로"는 솔리드를 전처럼 가져옵니다.'];
+  if (code === 'CAD_IMPORT' && IMPORT_REASONS[p.reason]) {
+    const [en, ko] = IMPORT_REASONS[p.reason](p);
+    return {en: `This file cannot open as an assembly: ${en}.${tail[0]}`, ko: `이 파일은 조립체로 열 수 없습니다: ${ko}.${tail[1]}`};
+  }
+  const words = cadRefusal({code, params: p}, null, {kept: false});
+  return words ? {en: `This file cannot open as an assembly. ${words.en}`, ko: `이 파일은 조립체로 열 수 없습니다. ${words.ko}`}
+    : {en: 'This file cannot open as an assembly.', ko: '이 파일은 조립체로 열 수 없습니다.'};
+}
+
 export function cadRefusal({code, params = {}, path = null} = {}, doc = null, {kept: keptModel = true, during = null, h_mm = null} = {}) {
   const p = params ?? {}, at = cadPathSubject(doc, path);
   const where = at ? [` (${at.en})`, ` (${at.ko})`] : ['', ''];
@@ -1727,9 +1743,6 @@ export function cadRefusal({code, params = {}, path = null} = {}, doc = null, {k
       if (p.reason === 'condition')
         return pair(`Condition ${p.condition ?? '?'} has face ${p.face ?? '?'} on ${p.body ?? 'a body'}, which the study leaves out, beside faces on bodies it solves, so its load would be shared over fewer faces than chosen. Take ${p.body ?? 'that body'} into the study, or split the condition by body.`,
           `조건 ${p.condition ?? '?'}은(는) 스터디가 빼는 ${p.body ?? '바디'}에 있는 면 ${p.face ?? '?'}와(과) 푸는 바디의 면을 함께 가져, 하중이 고른 면보다 적은 면에 나뉩니다. ${p.body ?? '그 바디'}을(를) 스터디에 넣거나 조건을 바디별로 나누세요.`, false);
-      if (p.reason === 'coupled')
-        return pair('A study whose structure is coupled both ways (thermoelastic heat, or a structure in a coupled Joule loop) solves every body: the heat would miss the mechanical term outside the listed bodies. Tick every body, or turn the coupling off.',
-          '구조가 양방향으로 연성된 스터디(열탄성 발열, 또는 연성 줄 루프 안의 구조)는 모든 바디를 풉니다. 나열하지 않은 바디에서는 열이 기계적 항을 놓치기 때문입니다. 모든 바디를 체크하거나 연성을 끄세요.', false);
       return null;
     }
     case 'CAD_STRUCTURE_ANCHOR': {
@@ -1963,6 +1976,14 @@ export function cadRefusal({code, params = {}, path = null} = {}, doc = null, {k
       if (/^\/conditions\/\d+$/.test(path ?? '') && doc?.conditions?.[Number(path.split('/')[2])]?.kind === 'displacement')
         return pair(`A prescribed displacement needs at least one of its x, y and z components${where[0]}.`, `변위 지정에는 x, y, z 성분이 하나 이상 있어야 합니다${where[1]}.`);
       return pair(`The CAD document has an unknown, missing or wrongly typed entry${where[0]}.`, `CAD 문서에 모르는 항목, 빠진 항목 또는 형식이 틀린 항목이 있습니다${where[1]}.`);
+    case 'CAD_SIZE': {
+      // version 7 section 10; version 16 section 4.2.4: an assembly built from a file, refused before any part is read
+      const kib = Number.isFinite(Number(p.bytes)) ? (Number(p.bytes) / 1024).toFixed(1) : null;
+      if (kib)
+        return pair(`The assembly would hold ${kib} KiB without the file's text, more than the 128 KiB a model holds: often very many long names, a Korean character taking 3 bytes. Shorten the names in the CAD program, or import the solids you need into a part.`,
+          `조립체가 파일 내용을 빼고도 ${kib} KiB가 되어, 모델이 담는 128 KiB를 넘습니다. 흔히 긴 이름이 매우 많을 때이며, 한글은 글자마다 3바이트입니다. CAD 프로그램에서 이름을 줄이거나, 필요한 솔리드만 한 부품으로 가져오세요.`, false);
+      return pair('The CAD document exceeds 128 KiB without its files\' text.', 'CAD 문서가 파일 내용을 빼고도 128 KiB를 넘습니다.');
+    }
     case 'CAD_UNIT':
       return pair('The length unit must be mm, cm, m or in.', '길이 단위는 mm, cm, m, in 중 하나여야 합니다.');
     case 'CAD_VERSION': {
@@ -1974,6 +1995,7 @@ export function cadRefusal({code, params = {}, path = null} = {}, doc = null, {k
       if (p.reason === 'worker_feature') {
         const [en, ko] = p.feature === 'edge_points' ? ['gives no points for curved edges', '휘어진 모서리의 점을 주지 않습니다']
           : p.feature === 'contact_pairs' ? ['gives no pairs of faces in its contacts', '접촉의 면 짝을 주지 않습니다']
+          : p.feature === 'listing' ? ['lists a file\'s solids without the keys of CAD document version 16', 'CAD 문서 버전 16의 키 없이 파일의 솔리드를 나열합니다']
           : ['lacks the planar boundary adapter', '평면 경계 변환기가 없습니다'];
         return pair(`The installed CAD worker ${en}.${found[0]} ${WORKER_INSTALL[0]}`, `설치된 CAD 작업기가 ${ko}.${found[1]} ${WORKER_INSTALL[1]}`, false);
       }

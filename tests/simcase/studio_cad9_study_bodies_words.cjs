@@ -1,7 +1,7 @@
 // Copyright 2026 Yongha Kim (FieldAlgo)
 // SPDX-License-Identifier: Apache-2.0
 // CAD_STUDY_BODIES in words (version 16 section 18): the server's not_built refusal of a study that lists its bodies,
-// a condition with faces on listed and unlisted bodies, and a study whose structure is coupled both ways.
+// a condition with faces on listed and unlisted bodies; a study whose structure is coupled both ways is no longer refused.
 const test=require('node:test'),assert=require('node:assert/strict');
 let K;
 test.before(async()=>{K=await import('../../packages/simcase/src/simcase/studio/static/workspace-cad-ko.mjs');});
@@ -20,7 +20,7 @@ test('a condition on both sides: the condition, its first face on a left-out bod
  assert.match(w.ko,/^조건 bc14은\(는\) 스터디가 빼는 body6에 있는 면 body6\/extrude5\/start/);
 });
 
-test('coupled both ways: every body is solved',()=>{
- assert.match(K.cadRefusal({code:'CAD_STUDY_BODIES',params:{reason:'coupled'}},doc).en,/^A study whose structure is coupled both ways .* Tick every body, or turn the coupling off\.$/);
+test('coupled both ways is no longer refused (v16 section 18.4): its reason has no words of its own',()=>{
+ assert.equal(K.cadRefusal({code:'CAD_STUDY_BODIES',params:{reason:'coupled'}},doc),null,'an older server\'s refusal falls to the generic words');
  assert.equal(K.cadRefusal({code:'CAD_STUDY_BODIES',params:{reason:'other'}},doc),null,'an unknown reason falls to the generic words');
 });

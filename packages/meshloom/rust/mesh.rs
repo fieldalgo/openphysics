@@ -174,35 +174,65 @@ fn closed(n: usize, b: &Boundary) -> Result<(), MeshError> {
     Ok(())
 }
 
-/// The bounded component that each seed lies strictly inside, exactly: a seed is located
-/// in every tetrahedron whose closed region holds it (all four orientations >= 0), with
-/// the S points unrounded; one component must hold it.
-pub(crate) fn locate_seeds(points: &[P3], b: &Boundary, comp: &[u32], outside: &[bool], seeds: &[Seed])
-                -> Result<Vec<u32>, String> {
+/// The components (`comp`, by tetrahedron) of the tetrahedra whose closed region holds each
+/// seed, each once and in the tetrahedra's order: exactly (all four orientations >= 0), with
+/// the S points unrounded. A seed with a coordinate that is not finite has none.
+///
+/// Every seed was asked against every tetrahedron, which on a board of 400 packages (396 000
+/// tetrahedra) took 35 s of 107. A tetrahedron can hold only the seeds in the box of its
+/// corners, found by x and then by y and z, so only those are asked, by the same exact test.
+fn components_at(points: &[P3], b: &Boundary, comp: &[u32], seeds: &[Seed]) -> Vec<Vec<u32>> {
     let n = points.len() as u32;
     let mut ext = points.to_vec();
     ext.extend(seeds.iter().map(|s| s.p));
     let m = Mixed::new(&ext, &b.plc.rec.s);
     let orig = Mixed::new(points, &b.plc.rec.s);
     let mut cnt = MixedCounters::default();
-    let mut out = Vec::with_capacity(seeds.len());
-    for (j, sd) in seeds.iter().enumerate() {
-        if !sd.p.iter().all(|x| x.is_finite()) {
-            return Err(format!("seed: region seed {j} has a coordinate that is not finite"));
-        }
-        let q = Pt::In(n + j as u32);
-        let mut found: Vec<u32> = Vec::new();
-        for (t, v) in b.tets.iter().enumerate() {
+    let mut by_x: Vec<u32> = (0..seeds.len() as u32).filter(|&j| seeds[j as usize].p.iter().all(|x| x.is_finite())).collect();
+    by_x.sort_by(|&i, &j| seeds[i as usize].p[0].total_cmp(&seeds[j as usize].p[0]));
+    // The exact test uses an input point's own doubles and an S point's exact place, not its
+    // rounded one. `rounded` gives the first as they are and the second to the nearest double:
+    // off by at most half a unit in the last place, 2^-53 of the coordinate. A box of rounded
+    // corners grown by 2^-40 of the largest rounded coordinate therefore holds the exact
+    // corners, and so the exact tetrahedron, with room for the rounding of the growth itself.
+    let place: Vec<P3> = (0..n + b.plc.rec.s.len() as u32).map(|g| orig.rounded(orig.from_id(g))).collect();
+    let grow = place.iter().flatten().fold(0.0f64, |m, x| m.max(x.abs())) * 2f64.powi(-40);
+    let mut found: Vec<Vec<u32>> = vec![Vec::new(); seeds.len()];
+    for (t, v) in b.tets.iter().enumerate() {
+        let corner = v.map(|g| place[g as usize]);
+        let low = |k: usize| corner.iter().fold(f64::INFINITY, |m, c| m.min(c[k])) - grow;
+        let high = |k: usize| corner.iter().fold(f64::NEG_INFINITY, |m, c| m.max(c[k])) + grow;
+        let (x0, x1) = (low(0), high(0));
+        let from = by_x.partition_point(|&j| seeds[j as usize].p[0] < x0);
+        for &j in by_x[from..].iter().take_while(|&&j| seeds[j as usize].p[0] <= x1) {
+            let s = &seeds[j as usize].p;
+            if (1..3).any(|k| s[k] < low(k) || s[k] > high(k)) || found[j as usize].contains(&comp[t]) {
+                continue;
+            }
             let p = v.map(|g| orig.from_id(g));
             // the tetrahedron's faces with the seed in place of each vertex in turn
             let inside = (0..4).all(|i| {
                 let mut w = p;
-                w[i] = q;
+                w[i] = Pt::In(n + j);
                 m.orient3d(w, &mut cnt) >= 0
             });
-            if inside && !found.contains(&comp[t]) {
-                found.push(comp[t]);
+            if inside {
+                found[j as usize].push(comp[t]);
             }
+        }
+    }
+    found
+}
+
+/// The bounded component that each seed lies strictly inside, exactly: a seed is located
+/// in every tetrahedron whose closed region holds it ([`components_at`]); one component must
+/// hold it.
+pub(crate) fn locate_seeds(points: &[P3], b: &Boundary, comp: &[u32], outside: &[bool], seeds: &[Seed])
+                -> Result<Vec<u32>, String> {
+    let mut out = Vec::with_capacity(seeds.len());
+    for (j, (sd, found)) in seeds.iter().zip(components_at(points, b, comp, seeds)).enumerate() {
+        if !sd.p.iter().all(|x| x.is_finite()) {
+            return Err(format!("seed: region seed {j} has a coordinate that is not finite"));
         }
         match found.as_slice() {
             [] => return Err(format!("seed: region seed {j} at {:?} lies outside the input's convex hull", sd.p)),
@@ -1218,6 +1248,108 @@ mod tests {
         assert!(near(volume(&p, 0), 63.0)); // the shell between the boxes
         assert!(p.interfaces.is_empty());
         assert_eq!(p.boundary.len(), 24); // both boxes bound the shell
+    }
+
+    /// `components_at` before the boxes: every seed asked against every tetrahedron.
+    fn components_one_by_one(points: &[P3], b: &Boundary, comp: &[u32], seeds: &[Seed]) -> Vec<Vec<u32>> {
+        let n = points.len() as u32;
+        let mut ext = points.to_vec();
+        ext.extend(seeds.iter().map(|s| s.p));
+        let m = Mixed::new(&ext, &b.plc.rec.s);
+        let orig = Mixed::new(points, &b.plc.rec.s);
+        let mut cnt = MixedCounters::default();
+        (0..seeds.len() as u32).map(|j| {
+            let mut found = Vec::new();
+            for (t, v) in b.tets.iter().enumerate() {
+                let inside = (0..4).all(|i| {
+                    let mut w = v.map(|g| orig.from_id(g));
+                    w[i] = Pt::In(n + j);
+                    m.orient3d(w, &mut cnt) >= 0
+                });
+                if inside && !found.contains(&comp[t]) {
+                    found.push(comp[t]);
+                }
+            }
+            found
+        }).collect()
+    }
+
+    /// The box with 60 points in it and three long segments among them, which recovery splits.
+    fn threaded_box() -> Plc {
+        let mut plc = boxes(false);
+        let mut s = 5u64;
+        plc.points.extend((0..60).map(|_| [0; 3].map(|_| 0.5 + 3.0 * lcg(&mut s))));
+        for (from, to) in [([0.1, 1.7, 1.4], [3.9, 2.3, 2.6]), ([1.4, 0.1, 2.3], [2.0, 3.9, 1.1]), ([2.6, 1.1, 0.1], [1.1, 2.9, 3.9])] {
+            let n = plc.points.len() as u32;
+            plc.points.extend([from, to]);
+            plc.segments.push([n, n + 1]);
+        }
+        plc
+    }
+
+    #[test]
+    fn seeds_find_the_same_tetrahedra_in_the_same_order_as_one_by_one() {
+        let mut held = [0usize; 5]; // seeds held by no, one, two, three to five, more tetrahedra
+        let mut added = 0;
+        for plc in [boxes(true), threaded_box()] {
+            let b = crate::facetrec::recover_boundary(&plc, 60).unwrap();
+            added += b.plc.rec.s.len();
+            let m = Mixed::new(&plc.points, &b.plc.rec.s);
+            let mean = |ids: &[u32]| {
+                let p: Vec<P3> = ids.iter().map(|&g| m.rounded(m.from_id(g))).collect();
+                [0, 1, 2].map(|k| p.iter().map(|q| q[k]).sum::<f64>() / p.len() as f64)
+            };
+            let mut at: Vec<P3> = Vec::new();
+            for t in &b.tets {
+                at.push(mean(t));
+                for i in 0..4 {
+                    at.push(mean(&t[i..=i]));
+                    at.push(mean(&face(t, i)));
+                    at.extend((0..i).map(|j| mean(&[t[i], t[j]])));
+                }
+            }
+            // a hair off a corner, outside the hull, the same place twice, and no place
+            let c = plc.points[0];
+            at.extend([[c[0], c[1], f64::from_bits(1)], [c[0].next_down(), c[1], c[2]], [9.0, 0.5, 0.5], [0.5, 0.5, -9.0], at[0]]);
+            at.extend([[f64::NAN, 0.5, 0.5], [0.5, f64::INFINITY, 0.5]]);
+            let seeds: Vec<Seed> = at.iter().map(|&p| Seed { p, label: 0 }).collect();
+            // each tetrahedron its own component, so that the lists show every tetrahedron and their order
+            let each: Vec<u32> = (0..b.tets.len() as u32).collect();
+            let found = components_at(&plc.points, &b, &each, &seeds);
+            let finite = seeds.len() - 2;
+            assert_eq!(found[..finite], components_one_by_one(&plc.points, &b, &each, &seeds[..finite]));
+            assert!(found[finite..].iter().all(|f| f.is_empty()));
+            for f in &found {
+                held[match f.len() { 0 => 0, 1 => 1, 2 => 2, 3..=5 => 3, _ => 4 }] += 1;
+            }
+        }
+        assert!(added > 0, "no added point: the boxes of rounded corners are not tried");
+        assert!(held.iter().all(|&k| k > 0), "{held:?}");
+    }
+
+    #[test]
+    fn seeds_in_no_region_are_refused_in_the_same_words() {
+        let plc = boxes(true);
+        let b = crate::facetrec::recover_boundary(&plc, 60).unwrap();
+        let build_with = |at: &[(P3, i64)]| {
+            let seeds: Vec<Seed> = at.iter().map(|&(p, label)| Seed { p, label }).collect();
+            build(&plc.points, &b, Domain::Regions, &seeds)
+        };
+        let (shell, inner) = (([0.5, 0.5, 0.5], 1), ([1.5, 1.5, 1.5], 0));
+        let m = build_with(&[shell, inner]).unwrap();
+        assert_eq!(m.region_count, 2);
+        let words = |at: P3| match build_with(&[shell, (at, 0)]) {
+            Err(MeshError::Seed(s)) => s,
+            other => panic!("{:?}", other.err()),
+        };
+        assert_eq!(words([9.0, 0.5, 0.5]), "region seed 1 at [9.0, 0.5, 0.5] lies outside the input's convex hull");
+        assert_eq!(words([1.0, 1.5, 1.5]), "region seed 1 at [1.0, 1.5, 1.5] lies on a facet between regions");
+        assert_eq!(words([f64::NAN, 1.5, 1.5]), "region seed 1 has a coordinate that is not finite");
+        // the first seed at fault is the one named
+        match build_with(&[([9.0, 0.5, 0.5], 1), ([f64::NAN, 1.5, 1.5], 0)]) {
+            Err(MeshError::Seed(s)) => assert_eq!(s, "region seed 0 at [9.0, 0.5, 0.5] lies outside the input's convex hull"),
+            other => panic!("{:?}", other.err()),
+        }
     }
 
     /// Two inverted tetrahedra that share a face crossed by the segment between their other

@@ -167,10 +167,9 @@ fn s_interval_tight(input: &[P3], sp: &SPoint) -> [Iv; 3] {
     let mut out = x;
     for c in 0..3 {
         let v = e[c].to_f64();
-        if !(v.is_finite() && Dy::from_f64(v).sub(&e[c]).exact_sign() == 0) {
-            return x;
+        if v.is_finite() && Dy::from_f64(v).sub(&e[c]).exact_sign() == 0 {
+            out[c] = Iv::point(v);
         }
-        out[c] = Iv::point(v);
     }
     out
 }
@@ -320,6 +319,44 @@ impl<'a> Mixed<'a> {
         Some(if pos { 1 } else if neg { -1 } else { 0 })
     }
 
+    /// Whether the points lie in one plane by how they are given, whatever their parameters:
+    /// - each is one of the three input points a, b, c of a facet point among them, or a
+    ///   segment point between two of the three, or a facet point on the same three. Each is
+    ///   then exactly an affine combination of a, b and c;
+    /// - or they have one coordinate in common, each exactly that double (the points of a face
+    ///   square to an axis).
+    ///
+    /// Never true of points that are not coplanar; false says nothing.
+    fn one_plane<const N: usize>(&self, p: &[Pt; N]) -> bool {
+        let s = |q: &Pt| match q { Pt::S(k) => Some(&self.s[*k as usize]), Pt::In(_) => None };
+        if let Some(f) = p.iter().filter_map(s).find(|sp| sp.kind() == Kind::Facet) {
+            let of = |i: u32| i == f.a || i == f.b || i == f.c;
+            if p.iter().all(|q| match q {
+                Pt::In(i) => of(*i),
+                Pt::S(k) => {
+                    let sp = &self.s[*k as usize];
+                    match sp.kind() {
+                        Kind::Volume => false,
+                        Kind::Segment => of(sp.a) && of(sp.b),
+                        Kind::Facet => of(sp.a) && of(sp.b) && of(sp.c),
+                    }
+                }
+            }) {
+                return true;
+            }
+        }
+        (0..3).any(|k| self.level(p, k))
+    }
+
+    /// Whether coordinate k of every point is the same double, exactly.
+    fn level<const N: usize>(&self, p: &[Pt; N], k: usize) -> bool {
+        let at = |q: &Pt| match q {
+            Pt::In(i) => Some(self.input[*i as usize][k]),
+            Pt::S(j) => self.iv.get(*j as usize).map(|x| x[k]).filter(|x| x.lo == x.hi).map(|x| x.lo),
+        };
+        at(&p[0]).is_some_and(|x| p[1..].iter().all(|q| at(q) == Some(x)))
+    }
+
     fn exact(&self, p: Pt) -> [Dy; 3] {
         match p {
             Pt::In(i) => self.input[i as usize].map(Dy::from_f64),
@@ -414,6 +451,9 @@ impl<'a> Mixed<'a> {
         if let Some(s) = orient(&p.map(|q| self.approx(q))).sign() {
             return s;
         }
+        if self.one_plane(&p) {
+            return 0;
+        }
         if let Some(s) = self.multilinear(&p, |q: &[&P3; 4], c: &mut Counters| pr::orient3d(q[0], q[1], q[2], q[3], c), &mut n.input) {
             return s;
         }
@@ -497,6 +537,10 @@ impl<'a> Mixed<'a> {
         n.interval += 1;
         if let Some(s) = orient2(axis, &p.map(|q| self.approx(q))).sign() {
             return s;
+        }
+        let (i, j) = pr::kept_axes(axis);
+        if self.level(&p, i) || self.level(&p, j) {
+            return 0; // a column of zeros
         }
         if let Some(s) = self.multilinear(&p, |q: &[&P3; 3], _: &mut Counters| pr::orient2d_proj(axis, q[0], q[1], q[2]), &mut n.input) {
             return s;
@@ -789,6 +833,9 @@ impl Num for Dy {
     }
 }
 
+/// An S point with its interval and approximate coordinates.
+pub struct KeptS(SPoint, [Iv; 3], [Ef; 3]);
+
 /// Input points and a growing table of S points, owned: the geometry of a mesh into
 /// which boundary recovery inserts points on segments. Global indices put the S points
 /// after the input points.
@@ -834,6 +881,24 @@ impl MixedPoints {
         self.sef.push(s_approx(&self.input, &sp));
         self.s.push(sp);
         (self.input.len() + self.s.len() - 1) as u32
+    }
+
+    /// The rounded coordinates S point `sp` would have, as `Mixed::rounded` gives them.
+    pub fn rounded_at(&self, sp: &SPoint) -> P3 {
+        let x = s_interval(&self.input, sp);
+        if x.iter().all(|c| c.lo == c.hi) {
+            return x.map(|c| c.lo); // the exact coordinates
+        }
+        Mixed::new(&self.input, std::slice::from_ref(sp)).rounded(Pt::S(0))
+    }
+
+    /// S point k as it is kept, to be put back by `put_s` after a try at another place.
+    pub fn kept_s(&self, k: usize) -> KeptS {
+        KeptS(self.s[k], self.siv[k], self.sef[k])
+    }
+
+    pub fn put_s(&mut self, k: usize, old: KeptS) {
+        KeptS(self.s[k], self.siv[k], self.sef[k]) = old;
     }
 
     /// Replaces S point k (an index into the S table).
@@ -899,7 +964,13 @@ impl Mixed<'_> {
     /// that of 2 |n|^2 |q|^2 - 2 (|u|^2 (w x n) + |w|^2 (n x u)) . q. A degenerate
     /// triangle (n = 0) gives 0.
     pub fn equatorial_sign(&self, p: Pt, a: Pt, b: Pt, c: Pt) -> i8 {
-        // interval filter first; the exact value only when it cannot decide
+        // the float filter, then the interval filter; the exact value only when neither decides
+        let (nn, v) = equatorial(&self.approx(a), &self.approx(b), &self.approx(c), &self.approx(p));
+        if nn.sign() == Some(1) {
+            if let Some(s) = v.sign() {
+                return s;
+            }
+        }
         let (nn, v) = equatorial(&self.interval(a), &self.interval(b), &self.interval(c), &self.interval(p));
         if nn.sign() == Some(1) {
             if let Some(s) = v.sign() {
@@ -915,7 +986,10 @@ impl Mixed<'_> {
 
     /// Sign of (a - o) . (b - o), exactly.
     pub fn dot_sign(&self, o: Pt, a: Pt, b: Pt) -> i8 {
-        // interval filter first; the exact value only when it cannot decide
+        // the float filter, then the interval filter; the exact value only when neither decides
+        if let Some(s) = dot_from(&self.approx(o), &self.approx(a), &self.approx(b)).sign() {
+            return s;
+        }
         if let Some(s) = dot_from(&self.interval(o), &self.interval(a), &self.interval(b)).sign() {
             return s;
         }
@@ -993,12 +1067,18 @@ mod tests {
         let m = Mixed::new(&input, &s);
         let total = n + s.len() as u32;
         let mut pick = |seed: &mut u64| m.from_id((lcg(seed) * total as f64) as u32);
-        let (mut zeros, mut nc) = (0, MixedCounters::default());
+        let (mut zeros, mut on_sphere, mut nc) = (0, 0, MixedCounters::default());
         for _ in 0..4000 {
             let p4 = [pick(&mut seed), pick(&mut seed), pick(&mut seed), pick(&mut seed)];
             let want = orient(&p4.map(|q| m.exact(q))).exact_sign();
             assert_eq!(m.orient3d(p4, &mut nc), want, "orient3d {p4:?}");
             zeros += (want == 0) as u32;
+            let e4 = p4.map(|q| m.exact(q));
+            let (nn, v) = equatorial(&e4[0], &e4[1], &e4[2], &e4[3]);
+            let want = if nn.exact_sign() == 0 { 0 } else { v.exact_sign() };
+            assert_eq!(m.equatorial_sign(p4[3], p4[0], p4[1], p4[2]), want, "equatorial_sign {p4:?}");
+            on_sphere += (want == 0 && nn.exact_sign() != 0) as u32;
+            assert_eq!(m.dot_sign(p4[0], p4[1], p4[2]), dot_from(&e4[0], &e4[1], &e4[2]).exact_sign(), "dot_sign {p4:?}");
             let p5 = [p4[0], p4[1], p4[2], p4[3], pick(&mut seed)];
             let want = -insph(&p5.map(|q| m.exact(q))).exact_sign();
             assert_eq!(m.insphere(p5, &mut nc), want, "insphere {p5:?}");
@@ -1010,7 +1090,7 @@ mod tests {
                 assert_eq!(m.incircle_plane(axis, p4, &mut nc), want, "incircle {p4:?}");
             }
         }
-        assert!(zeros > 100, "too few degenerate cases: {zeros}");
+        assert!(zeros > 100 && on_sphere > 20, "too few degenerate cases: {zeros}, {on_sphere}");
     }
 
     /// The float filter's bound holds: the exact value lies within it.
@@ -1083,6 +1163,76 @@ mod tests {
                 assert!((r[k] - x).abs() <= 1e-14 * (1.0 + x.abs()));
             }
         }
+    }
+
+    /// `one_plane` and `level` against the exact determinants: planes turned any way, whose
+    /// points round to doubles off them; points on the edge two planes share; faces square to
+    /// an axis; and points that lie outside.
+    #[test]
+    fn points_given_in_one_plane_have_no_volume_and_no_others_are_taken_for_it() {
+        let mut r = 11u64;
+        let (mut by_frame, mut by_level, mut rounded_off, mut edge) = (0, 0, 0, 0);
+        for round in 0..400 {
+            // two planes, a b c and a b d, sharing the edge a b; e outside both. In every other
+            // round a, b, c have one height, a double such as 0.1 with no short binary form
+            let mut input: Vec<P3> = (0..5).map(|_| [lcg(&mut r) * 10.0 - 5.0, lcg(&mut r) * 3.0, lcg(&mut r) - 0.5]).collect();
+            if round % 2 == 1 {
+                let z = lcg(&mut r);
+                for p in &mut input[..3] {
+                    p[2] = z;
+                }
+            }
+            let mut m = MixedPoints::new(input);
+            for _ in 0..4 {
+                m.push(SPoint::fac(0, 1, 2, lcg(&mut r), lcg(&mut r)));
+                m.push(SPoint::fac(1, 3, 0, lcg(&mut r), lcg(&mut r)));
+                m.push(SPoint::seg(0, 1, 0.05 + 0.9 * lcg(&mut r)));
+                m.push(SPoint::seg(1, 2, 0.05 + 0.9 * lcg(&mut r)));
+                m.push(SPoint::seg(1, 4, 0.05 + 0.9 * lcg(&mut r)));
+            }
+            m.push(SPoint::vol([lcg(&mut r), lcg(&mut r), lcg(&mut r)]));
+            // a facet point of the first plane as it rounds: off the plane, unless it is level
+            let near = { let v = m.view(); v.rounded(Pt::S(0)) };
+            m.push(SPoint::vol(near));
+            let v = m.view();
+            let total = v.input.len() as u32 + v.s.len() as u32;
+            let mut n = MixedCounters::default();
+            let mut check = |q: [Pt; 4]| {
+                let exact = orient(&q.map(|p| v.exact(p))).exact_sign();
+                assert_eq!(v.orient3d(q, &mut n), exact, "{q:?}");
+                let given = v.one_plane(&q);
+                assert!(!given || exact == 0, "{q:?} is not in one plane");
+                for axis in 0..3 {
+                    let q3 = [q[0], q[1], q[2]];
+                    assert_eq!(v.orient2d_proj(axis, q3, &mut n), orient2(axis, &q3.map(|p| v.exact(p))).exact_sign(), "{axis} {q3:?}");
+                }
+                (given, exact)
+            };
+            let s = |k: u32| Pt::S(k);
+            // the first plane: facet points, an input point of it, points on its edges
+            for q in [[s(0), s(5), s(10), s(15)], [s(0), s(5), Pt::In(2), s(3)], [s(0), s(2), s(7), s(8)], [s(10), Pt::In(0), Pt::In(1), s(12)]] {
+                assert_eq!(check(q), (true, 0), "{q:?}");
+                by_frame += 1;
+            }
+            // the points on the shared edge are in both planes; the planes are not one
+            assert_eq!(check([s(1), s(6), s(2), s(7)]), (true, 0));
+            let (given, exact) = check([s(0), s(1), s(2), s(5)]);
+            assert!(!given && exact != 0);
+            edge += 1;
+            // the rounded point is not taken for one of the plane
+            let (given, exact) = check([s(5), s(10), s(15), s(21)]);
+            if round % 2 == 0 {
+                assert!(!given);
+                rounded_off += (exact != 0) as u32;
+            } else {
+                assert_eq!((given, exact), (true, 0));
+                by_level += 1;
+            }
+            for _ in 0..20 {
+                check(std::array::from_fn(|_| v.from_id((lcg(&mut r) * total as f64) as u32)));
+            }
+        }
+        assert!(by_frame == 1600 && edge == 400 && by_level == 200 && rounded_off > 100, "{by_frame} {edge} {by_level} {rounded_off}");
     }
 
     #[test]

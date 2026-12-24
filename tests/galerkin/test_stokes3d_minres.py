@@ -20,6 +20,7 @@ import scipy.sparse as sp
 from scipy.sparse.linalg import LinearOperator, onenormest, splu
 
 import test_stokes3d as cases
+from galerkin import _stokes3d_dissection
 from galerkin import _stokes3d_iterative as iterative
 from galerkin import stokes3d
 from galerkin.mesh3d import box_mesh
@@ -212,37 +213,38 @@ def system_of(mesh, kwargs):
 
 
 def direct_with_factor(mesh, kwargs):
-    """(the direct result, its [(matrix, options, factor)]): the factorizations solve_stokes_3d made, unchanged."""
-    made = []
+    """(the direct result, its [(system, factor)]): the factorizations solve_stokes_3d made, unchanged."""
+    made, factor = [], _stokes3d_dissection.factor
 
-    def recorded(matrix, **options):
-        made.append((matrix, options, splu(matrix, **options)))
-        return made[-1][2]
+    def recorded(splu_, system, *args):
+        lu, order = factor(splu_, system, *args)
+        made.append((system, lu))
+        return lu, order
 
     with pytest.MonkeyPatch.context() as patch:
-        patch.setattr(stokes3d, "splu", recorded)
+        patch.setattr(_stokes3d_dissection, "factor", recorded)
         return solve_stokes_3d(mesh, **kwargs), made
 
 
-def factor_of(K, made):
-    """splu(K): the direct solve's own factor when it factored this very matrix (equal to the bit) with SciPy's
-    default ordering, which is the same factorization; a new one otherwise."""
-    for matrix, options, lu in made:
-        if options == {"permc_spec": "COLAMD"} and matrix.shape == K.shape and all(
+def inverse_of(K, made):
+    """The inverse of the symmetric K as an operator: the direct solve's own factor when it factored this very matrix
+    (equal to the bit), a new one otherwise."""
+    for matrix, lu in made:
+        if matrix.shape == K.shape and all(
                 np.array_equal(getattr(matrix, part), getattr(K, part)) for part in ("indptr", "indices", "data")):
-            return lu
-    return splu(K)
+            return LinearOperator(K.shape, matvec=lu.solve, rmatvec=lu.solve, dtype=float)
+    lu = splu(K)
+    return LinearOperator(K.shape, matvec=lu.solve, rmatvec=lambda y: lu.solve(y, trans="T"), dtype=float)
 
 
 def compare(name, record=None):
     mesh, kwargs = {**CASES, **NEW_CASES}[name]()
     direct, made = direct_with_factor(mesh, kwargs)
     K, b, free, enclosed, problem = system_of(mesh, kwargs)
-    lu = factor_of(K, made)
-    inverse = LinearOperator(K.shape, matvec=lu.solve, rmatvec=lambda y: lu.solve(y, trans="T"), dtype=float)
+    inverse = inverse_of(K, made)
     np.random.seed(0)  # onenormest draws its starting vectors from numpy's global generator
     kappa = float(onenormest(K)*onenormest(inverse))
-    del inverse, lu, made  # the factor's memory, before MINRES
+    del inverse, made  # the factor's memory, before MINRES
     iterate = solve_stokes_3d(mesh, solver="minres", relative_tolerance=TOLERANCE, **kwargs)
     last = dict(iterative.LAST)
     x_it = np.concatenate([iterate.velocity.ravel()[free], iterate.pressure] + ([np.zeros(1)] if enclosed else []))

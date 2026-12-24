@@ -20,6 +20,23 @@ use solidcraft_kernel as kernel;
 mod sample;
 pub use sample::{OffSurface, Sizing, UNSHARED, Unsampled, set_time_limit};
 
+/// Per body, the faces sampled on their splines although the kernel reads them as tori (version 16 section 11,
+/// [`sample::loose_tori`]), for the bodies in a contact of `meeting`: with the request's curve tolerance and the first
+/// chord the sampling uses, so the contact rule and the sampling agree. Empty for a body in no contact.
+pub fn loose_faces(bodies: &[&kernel::Body], sizing: &Sizing, meeting: &Meeting) -> Vec<std::collections::HashSet<usize>> {
+    let size = bodies.iter().map(|b| b.size()).fold(0., f64::max);
+    let chord = sample::first_chord(sizing, size);
+    let touching: std::collections::HashSet<usize> = meeting.contacts.iter().flat_map(|c| [c.a, c.b]).collect();
+    bodies
+        .iter()
+        .enumerate()
+        .map(|(k, b)| match sizing.tolerance {
+            Some(tol) if touching.contains(&k) => sample::loose_tori(b, tol, chord),
+            _ => Default::default(),
+        })
+        .collect()
+}
+
 /// A `--plc` request (section 8): the run's target size and, optionally, the curve tolerance.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Request {
@@ -42,10 +59,11 @@ pub struct Request {
 pub const DEFAULT_CURVE_TOLERANCE_MM: f64 = 0.1;
 
 impl Request {
-    /// The request named by the worker's arguments: `None` for an ordinary replay, or
-    /// `--plc [--h-mm=<v>] [--curve-tolerance-mm=<v>]`. The tolerance must be positive and at
-    /// most `h_mm`.
-    pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Option<Request>, Error> {
+    /// The requests named by the worker's arguments: `None` for an ordinary replay, or for
+    /// `--plc [--h-mm=<v> | --h-list=<v>,<v>,...] [--curve-tolerance-mm=<v>] [--edge-points]` one request per
+    /// size, in the list's order (one alone for `--h-mm`, or without a size). Every size and the tolerance must be
+    /// positive, and the tolerance at most each size.
+    pub fn parse(args: impl IntoIterator<Item = String>) -> Result<Option<Vec<Request>>, Error> {
         let bad = |m: String| Error::new("CAD_WORKER", "", m);
         let mut args = args.into_iter();
         match args.next().as_deref() {
@@ -54,6 +72,14 @@ impl Request {
             Some(other) => return Err(bad(format!("Unknown worker request {other}"))),
         }
         let mut request = Request { h_mm: f64::INFINITY, curve_tolerance_mm: None, edge_points: false, contact_pairs: false };
+        let positive = |key: &str, value: &str| -> Result<f64, Error> {
+            let v: f64 = value.parse().map_err(|_| bad(format!("{key} must be a number")))?;
+            if !(v.is_finite() && v > 0.) {
+                return Err(bad(format!("{key} must be positive")));
+            }
+            Ok(v)
+        };
+        let (mut h_mm, mut sizes) = (None, None);
         for arg in args {
             if arg == "--edge-points" {
                 request.edge_points = true;
@@ -64,22 +90,38 @@ impl Request {
                 continue;
             }
             let (key, value) = arg.split_once('=').ok_or_else(|| bad(format!("Unknown worker option {arg}")))?;
-            let v: f64 = value.parse().map_err(|_| bad(format!("{key} must be a number")))?;
-            if !(v.is_finite() && v > 0.) {
-                return Err(bad(format!("{key} must be positive")));
-            }
             match key {
-                "--h-mm" => request.h_mm = v,
-                "--curve-tolerance-mm" => request.curve_tolerance_mm = Some(v),
+                "--h-mm" => h_mm = Some(positive(key, value)?),
+                "--curve-tolerance-mm" => request.curve_tolerance_mm = Some(positive(key, value)?),
+                // several sizes of one replay, each answered as `--h-mm` alone would be (`--h-list`)
+                "--h-list" => {
+                    let list = value.split(',').map(|v| positive(key, v)).collect::<Result<Vec<f64>, Error>>()?;
+                    if list.len() > MAX_SIZES {
+                        return Err(bad(format!("{key} takes at most {MAX_SIZES} sizes")));
+                    }
+                    sizes = Some(list);
+                }
                 _ => return Err(bad(format!("Unknown worker option {key}"))),
             }
         }
-        if request.curve_tolerance_mm.is_some_and(|t| t > request.h_mm) {
-            return Err(bad("--curve-tolerance-mm must be at most --h-mm".into()));
+        let sizes = match (h_mm, sizes) {
+            (Some(_), Some(_)) => return Err(bad("--h-list takes the place of --h-mm".into())),
+            (Some(h), None) => vec![h],
+            (None, Some(list)) => list,
+            (None, None) => vec![f64::INFINITY],
+        };
+        if let Some(t) = request.curve_tolerance_mm {
+            if sizes.iter().any(|&h| t > h) {
+                return Err(bad("--curve-tolerance-mm must be at most --h-mm".into()));
+            }
         }
-        Ok(Some(request))
+        Ok(Some(sizes.into_iter().map(|h_mm| Request { h_mm, ..request }).collect()))
     }
 }
+
+/// The most sizes one `--h-list` names: each is a sampling of the whole model, all within the request's one time
+/// limit, as for one size.
+pub const MAX_SIZES: usize = 16;
 
 /// One piece of a face of a body that lies in a contact area.
 #[derive(Clone, Debug)]
@@ -292,16 +334,24 @@ pub fn face_points_by(body: &kernel::Body, fast: bool) -> Result<Vec<Option<Vec3
 /// [`face_points_by`]'s points, each with the face's normal there when the search found one
 /// (`face_normal_at` at that point, as asked again later: the same call on the same point).
 pub fn face_points_normals(body: &kernel::Body, fast: bool) -> Result<Vec<Option<(Vec3, Option<Vec3>)>>, String> {
-    points_normals(body, fast, false)
+    points_normals(body, fast, false, &|_| true)
+}
+
+/// [`face_points_by`] (not `fast`) for the faces `want` names only, `None` for every other face: each face's point is
+/// found from the body's one mesh and that face alone, so a face's point is the one [`face_points`] gives it. The
+/// placement's plane geometry (placement.rs) asks it for the plane faces only, which on a part of hundreds of curved
+/// faces spares a kernel query per curved face.
+pub fn face_points_where(body: &kernel::Body, want: &(dyn Fn(usize) -> bool + Sync)) -> Result<Vec<Option<Vec3>>, String> {
+    Ok(points_normals(body, false, false, want)?.into_iter().map(|p| p.map(|(q, _)| q)).collect())
 }
 
 /// [`face_points_normals`] of a body nothing has asked the kernel about and little asks after: the faces are asked of
 /// copies of the body, on several threads.
 pub fn face_points_normals_apart(body: &kernel::Body, fast: bool) -> Result<Vec<Option<(Vec3, Option<Vec3>)>>, String> {
-    points_normals(body, fast, true)
+    points_normals(body, fast, true, &|_| true)
 }
 
-fn points_normals(body: &kernel::Body, fast: bool, apart: bool) -> Result<Vec<Option<(Vec3, Option<Vec3>)>>, String> {
+fn points_normals(body: &kernel::Body, fast: bool, apart: bool, want: &(dyn Fn(usize) -> bool + Sync)) -> Result<Vec<Option<(Vec3, Option<Vec3>)>>, String> {
     // A kernel query copies the whole body it asks for its rollback, so on a body of many faces (an
     // underfill round hundreds of bumps) each face's normals are asked of that face alone, copied once
     // into a body of its own, as the sampling does (sample.rs `face_body`); the whole body is asked
@@ -319,6 +369,9 @@ fn points_normals(body: &kernel::Body, fast: bool, apart: bool) -> Result<Vec<Op
         let copy = form.as_ref().and_then(|form| form.0.copy_with_order(&form.1).ok());
         let ask = |k: usize| {
             let f = r * FACE_RUN + k;
+            if !want(f) {
+                return Ok(None);
+            }
             let (candidates, corners) = &runs[r][k];
             let one = if alone { sample::face_alone(body, f) } else { None };
             let normal_at = |q: Vec3| match (&one, &copy) {
@@ -525,7 +578,7 @@ fn pieces_grouped(a: &kernel::Body, tools: &[&kernel::Body], joined: &kernel::Bo
 
 /// Whether the grouped route is to fail as a kernel failure would (`OPENPHYSICS_CAD_FORCE_GROUP_FAILURE`
 /// set to 1): for the test that such a model falls back to its pairs and gives what they give.
-fn forced_group_failure() -> bool {
+pub(crate) fn forced_group_failure() -> bool {
     std::env::var_os("OPENPHYSICS_CAD_FORCE_GROUP_FAILURE").is_some_and(|v| v == "1")
 }
 
@@ -986,7 +1039,7 @@ const GROUP_LEAST: usize = 3;
 /// partner in the first group it is apart from all of; only the groups of [`GROUP_LEAST`] or more, and none unless
 /// there are at least [`GROUPED_FROM`] partners and at most half as many groups (a body whose partners
 /// mostly touch one another is asked a pair at a time).
-fn apart_groups(bodies: &[&kernel::Body], around: &[usize]) -> Vec<Vec<usize>> {
+pub(crate) fn apart_groups(bodies: &[&kernel::Body], around: &[usize]) -> Vec<Vec<usize>> {
     if around.len() < GROUPED_FROM {
         return Vec::new();
     }

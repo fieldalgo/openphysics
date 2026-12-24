@@ -1,10 +1,13 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
-"""Version 16 section 18, a study's bodies, on the server: until the solve on the listed bodies is built, a structural
-or heat-structure study that lists its bodies is refused with CAD_STUDY_BODIES ``not_built``, on the synchronous route
-and on the job route alike, before anything is meshed, so that no run solves the whole model as if the key were
-absent. A study without the key is checked as before. Needs the pinned CAD worker and the compiled mesher; without
-them the tests are skipped, not passed.
+"""Version 16 section 18, a study's bodies, on the server: a structural or heat-structure study that lists its bodies
+solves the elastic part on those bodies alone (section 18.2: their own numbering, contacts with left-out bodies free,
+a face that left-out bodies cover held or loaded through the worker's contact pairs; section 18.3: the whole
+model's heat read at the listed nodes), with the refusals of section 18.4, the record and reuse key of section 18.5
+and the estimate; coupled heat and structure on one mesh, where only the listed bodies take the thermoelastic term.
+A kind whose listed solve is not built, and a study on several meshes, are refused with CAD_STUDY_BODIES
+``not_built`` before meshing. A study without the key is checked as before. Needs the pinned CAD worker and the
+compiled mesher; without them the tests are skipped, not passed.
 """
 import pytest
 
@@ -207,17 +210,16 @@ def test_a_condition_across_listed_and_left_out_bodies_is_refused_before_meshing
         reason="condition", condition="bc1", face="body7/extrude6/sketch5/side/r-left", body="body7")
 
 
-def test_a_heat_coupled_back_to_the_structure_is_refused_with_the_key_only():
-    listed = dict(id="study99", kind="thermo_structural", bodies=["body3"], coupling=dict(thermoelastic=True))
-    transient = dict(id="study5", kind="transient_heat", end_time_s=1.0, steps=2)
-    steady_joule = dict(id="study6", kind="joule")
-    table = dict(kelvin=[300.0, 400.0], values=[1e6, 2e6])
-    doc = dict(materials=[dict(id="m", electrical_conductivity=table)])
-    assert cad_structure.coupled_refusal(doc, listed, transient)["params"] == dict(reason="coupled")
-    assert cad_structure.coupled_refusal(doc, dict(listed, coupling={}), steady_joule)["params"] == dict(reason="coupled")
-    assert cad_structure.coupled_refusal(dict(materials=[dict(id="m", electrical_conductivity=1e6)]),
-                                         dict(listed, coupling={}), steady_joule) is None
-    assert cad_structure.coupled_refusal(doc, dict(listed, coupling={}), transient) is None
+def test_a_heat_coupled_back_to_the_structure_is_checked_with_the_key(native, built):
+    """Section 18.4 as this batch writes it: coupled thermo-elasticity on listed bodies is solved on one mesh (the
+    term on the listed bodies only), so the key on a coupled study is checked, not refused."""
+    doc = O.bimetal_cantilever(2.0, element_order=1)
+    heat = dict(id="study98", name="Heat", kind="transient_heat", initial_kelvin=300.0,
+                time=dict(end_s=1.0, steps=1, save_every=1))
+    study = dict(id="study99", name="S", kind="thermo_structural", reference_kelvin=300.0, heat="study98",
+                 bodies=["body3"], coupling=dict(thermoelastic=True))
+    checked = cad_study.check(dict(doc, conditions=ROLLERS, studies=[heat, study]), "study99", 2.0, None)
+    assert "refusal" not in checked, checked
 
 
 def test_a_condition_wholly_on_left_out_bodies_takes_no_part_and_is_listed(native, built):
@@ -732,3 +734,242 @@ def test_a_face_covered_by_a_listed_body_and_a_left_out_one_carries_its_conditio
     structure = record["record"]["values"]                        # a structural record: the structure's values
     assert structure["loads_n"]["bc4"] == pytest.approx([-p * 25e-6, 0.0, 0.0], abs=1e-9 * p * 25e-6)
     assert np.abs(structure["force_balance_n"]).max() <= 1e-9 * p * 25e-6
+
+
+# ---- coupled heat and structure on the listed bodies (section 18.4) ------------------------------------------------
+# One mesh: the heat on every body, the structure on the listed ones at the same nodes. With coupling.thermoelastic
+# only the listed bodies' tetrahedra take the thermoelastic heat -T0 beta tr(eps)' and the capacity at constant strain
+# rho c - 3 T0 alpha beta; a left-out body takes neither (rho c as given). Steel: beta = E alpha / (1 - 2 nu)
+# = 6e6 Pa/K, 3 T0 alpha beta = 64,800 J/(m3 K) against rho c = 3,588,000.
+
+RHO_C = 7800.0 * 460.0
+BETA = E * ALPHA / (1.0 - 2.0 * NU)
+STRAIN_CAPACITY = RHO_C - 3.0 * 300.0 * ALPHA * BETA
+
+
+def _coupled_study(**extra):
+    return dict(id="study99", name="S", kind="thermo_structural", reference_kelvin=300.0, heat="study98",
+                bodies=["body3"], coupling=dict(thermoelastic=True, tolerance_k=1e-10), **extra)
+
+
+HEATED = dict(id="study98", name="Heat", kind="transient_heat", initial_kelvin=300.0,
+              time=dict(end_s=4.0, steps=4, save_every=2))
+
+
+def _heat_bodies(record):
+    return record["values"]["heat"]["bodies"]
+
+
+def test_a_free_listed_body_heated_with_a_left_out_one_rises_at_q_over_rho_c_without_stress(native, built):
+    """The bimetal's two steel bars bonded, the listed one on rollers, both heated at q = rho c, insulated: in the
+    listed bar free expansion gives the thermoelastic heat back to the capacity at constant strain, rho c dT/dt = q;
+    the left-out bar takes rho c dT/dt = q by section 18.4. Both rise 1 K/s, exactly with backward Euler, and the
+    listed bar expands freely without stress."""
+    doc = O.bimetal_cantilever(2.0, element_order=1)
+    doc = dict(doc, bodies=[dict(b, heat_source_density=RHO_C) for b in doc["bodies"]], conditions=ROLLERS,
+               studies=[HEATED, _coupled_study()])
+    record = cad_study.run(doc, "study99", 2.0, jobs=O.Jobs())
+    assert record["ok"], record
+    record = record["record"]
+    heat = _heat_bodies(record)
+    times = record["values"]["heat"]["times_s"]
+    for b in ("body3", "body7"):
+        assert np.abs(np.array(heat[b]["minimum_k"]) - (300.0 + np.array(times))).max() <= 1e-9
+        assert np.abs(np.array(heat[b]["maximum_k"]) - (300.0 + np.array(times))).max() <= 1e-9
+    volume = heat["body3"]["volume_mm3"] * 1e-9
+    assert heat["body3"]["thermoelastic_w"] == pytest.approx([-3 * 300.0 * ALPHA * BETA * volume] * 4, rel=1e-9)
+    assert not np.any(heat["body7"]["thermoelastic_w"])
+    field = record["field"]
+    points = _points(field)
+    for i, t in enumerate(field["saved_s"]):
+        assert np.abs(_unpack(field["temperature_k"][i], "<f8") - (300.0 + t)).max() <= 1e-9
+        assert np.abs(_unpack(field["von_mises_pa"][i], "<f8")).max() <= 1e-12 * BETA * max(t, 1.0)
+        coef, misfit = _affine(points, _unpack(field["displacement_m"][i], "<f8").reshape(-1, 3)) if t else (None, 0)
+        if t:
+            assert misfit <= 1e-12 and np.abs(np.diag(coef[:3]) - ALPHA * t).max() <= 1e-9 * ALPHA * t
+
+
+def test_a_held_listed_body_takes_the_capacity_at_constant_strain_and_a_left_out_one_rho_c(native, built):
+    """Two separate steel blocks heated at q = rho c, insulated; the listed one held on all six faces. Without strain
+    the listed block takes no thermoelastic heat and rises at q / (rho c - 3 T0 alpha beta), the left-out one at
+    q / rho c; the held block's stress is -beta (T - T0) in every direction."""
+    import cad_enclosure_docs as D
+    from simcase.studio import cad_replay
+    doc = D.doc([D.rect("s1", "XY", 0, 0, 10, 10, "A"), D.ext("e2", "s1", "body3", "new", 10),
+                 D.rect("s4", "XY", 20, 0, 30, 10, "B"), D.ext("e5", "s4", "body6", "new", 10)])
+    upgraded = cad_replay.upgrade(doc)
+    assert upgraded["ok"], upgraded
+    faces = ["body3/e2/s1/" + f for f in ("side/Al0", "side/Al1", "side/Al2", "side/Al3", "start", "end")]
+    steel = dict(O.bimetal_cantilever(2.0)["materials"][0])
+    doc = dict(upgraded["document"], materials=[steel],
+               bodies=[dict(body=b, material="mat90", heat_source_density=RHO_C) for b in ("body3", "body6")],
+               conditions=[dict(id="bc1", kind="fixed", faces=faces, unresolved=[])], studies=[HEATED, _coupled_study()])
+    record = cad_study.run(doc, "study99", 2.0, jobs=O.Jobs())
+    assert record["ok"], record
+    record = record["record"]
+    heat, times = _heat_bodies(record), np.array(record["values"]["heat"]["times_s"])
+    held = 300.0 + times * RHO_C / STRAIN_CAPACITY
+    for key in ("minimum_k", "maximum_k"):
+        assert np.abs(np.array(heat["body3"][key]) - held).max() <= 1e-9
+        assert np.abs(np.array(heat["body6"][key]) - (300.0 + times)).max() <= 1e-9
+    body = record["values"]["structure"]["bodies"]["body3"]
+    stress = -BETA * (held[-1] - 300.0)
+    assert body["min_principal_pa"] == pytest.approx(stress, rel=1e-9)
+    assert body["max_principal_pa"] == pytest.approx(stress, rel=1e-9)
+
+
+def test_coupled_listed_bars_reach_the_steady_state_of_the_one_way_study(native, built):
+    """The two bonded bars held at 350 K under the listed bar and 300 K over the left-out one, from 300 K: after
+    100 s (about 14 times L^2 / kappa, backward Euler in 5 s steps) the coupled run is at its steady state, where the
+    strain no longer changes and the thermoelastic heat vanishes: its temperature and displacement equal the one-way
+    study's on the same mesh within 1e-9 (the temperature linear, 350 to 325 K across the listed bar)."""
+    doc = O.bimetal_cantilever(2.0, element_order=1)
+    ends = [dict(id="bc5", kind="fixed_temperature", kelvin=350.0, faces=[PART + "start"], unresolved=[]),
+            dict(id="bc6", kind="fixed_temperature", kelvin=300.0, faces=["body7/extrude6/sketch5/end"],
+                 unresolved=[])]
+    doc = dict(doc, conditions=ROLLERS + ends)
+    long = dict(HEATED, time=dict(end_s=100.0, steps=20, save_every=20))
+    coupled_run = cad_study.run(dict(doc, studies=[long, _coupled_study()]), "study99", 2.0, jobs=O.Jobs())
+    one_way = cad_study.run(dict(doc, studies=[dict(id="study99", name="S", kind="thermo_structural",
+                                                    reference_kelvin=300.0, bodies=["body3"])]), "study99", 2.0,
+                            jobs=O.Jobs())
+    assert coupled_run["ok"] and one_way["ok"], (coupled_run, one_way)
+    c, o = coupled_run["record"]["field"], one_way["record"]["field"]
+    t_c, t_o = _unpack(c["temperature_k"][-1], "<f8"), _unpack(o["temperature_k"], "<f8")
+    u_c, u_o = _unpack(c["displacement_m"][-1], "<f8"), _unpack(o["displacement_m"], "<f8")
+    assert np.abs(t_c - t_o).max() <= 1e-9 and np.abs(u_c - u_o).max() <= 1e-9 * np.abs(u_o).max()
+    _, misfit = _affine(_unpack(o["nodes_m"], "<f8").reshape(-1, 3), t_o[:, None])
+    assert misfit <= 1e-12 and (t_o.min(), t_o.max()) == (pytest.approx(325.0, rel=1e-12), pytest.approx(350.0, rel=1e-12))
+
+def test_a_coupled_joule_loop_feeds_the_listed_bodies_the_whole_models_temperature(native, built):
+    """A steady Joule study with sigma a table under the heat-structure study: the loop (electric and heat, the whole
+    model) does not read the structure, so listing the bodies leaves it as it is, bit for bit, and the listed bar
+    reads its temperature at its own nodes."""
+    sigma = {"kelvin": [250.0, 600.0], "values": [50000.0, 400000.0]}
+    doc = O.bimetal_cantilever(2.0, element_order=1)
+    steel = dict(doc["materials"][0], electrical_conductivity=sigma)
+    left, right = [PART + "side/left", "body7/extrude6/sketch5/side/r-left"], \
+        [PART + "side/right", "body7/extrude6/sketch5/side/r-right"]
+    conditions = ROLLERS + [dict(id="bc91", kind="potential", volts=0.02, faces=left, unresolved=[]),
+                            dict(id="bc92", kind="potential", volts=0.0, faces=right, unresolved=[]),
+                            dict(id="bc94", kind="fixed_temperature", kelvin=300.0, faces=left + right, unresolved=[])]
+    joule = dict(id="study98", name="Joule", kind="joule", coupling=dict(tolerance_k=1e-9))
+    study = dict(id="study99", name="S", kind="thermo_structural", reference_kelvin=300.0, heat="study98")
+    runs = {}
+    for listed in (False, True):
+        s = dict(study, bodies=["body3"]) if listed else study
+        record = cad_study.run(dict(doc, materials=[steel], conditions=conditions, studies=[joule, s]), "study99",
+                               2.0, jobs=O.Jobs())      # the bars bonded: one group, held by body3's rollers
+        assert record["ok"], record
+        runs[listed] = record["record"]
+    whole, part = runs[False], runs[True]
+    assert part["values"]["coupling"] == whole["values"]["coupling"]
+    assert part["values"]["heat"] == whole["values"]["heat"]
+    nodes_whole = _unpack(whole["field"]["nodes_m"], "<f8").reshape(-1, 3)
+    nodes_part = _unpack(part["field"]["nodes_m"], "<f8").reshape(-1, 3)
+    index = {tuple(p): i for i, p in enumerate(nodes_whole)}
+    t_whole = _unpack(whole["field"]["temperature_k"], "<f8")
+    t_part = _unpack(part["field"]["temperature_k"], "<f8")
+    assert len(t_part) == len(nodes_part) < len(nodes_whole)
+    assert np.array_equal(t_part, t_whole[[index[tuple(p)] for p in nodes_part]])
+
+
+def test_a_coupled_record_on_the_second_body_names_it_alone_and_studio_reads_it(native, built, tmp_path):
+    """The stacked blocks, the coupled study listing body6 (the second body) on rollers of its own, body3's rollers
+    left unused, both heated at q = rho c: the record's field and surface name body6 alone, the unused conditions
+    are with the structure's values, Studio reads the record, and both blocks rise 1 K/s."""
+    doc = _stacked(1, None)
+    top = "body6/e5/s4/"
+    rollers = [dict(id=f"bc{i}", kind="symmetry", faces=[top + face], unresolved=[])
+               for i, face in enumerate(("side/Bl3", "side/Bl0", "start"), start=11)]
+    unused = [c for c in doc["conditions"] if c["kind"] == "symmetry"]                   # body3's rollers
+    doc = dict(doc, conditions=unused + rollers,
+               bodies=[dict(b, heat_source_density=RHO_C) for b in doc["bodies"]],
+               studies=[HEATED, dict(_coupled_study(), bodies=["body6"])])
+    record = cad_study.run(doc, "study99", 2.0, jobs=O.Jobs())
+    assert record["ok"], record
+    record = record["record"]
+    values = record["values"]
+    assert "unused_conditions" not in values and values["structure"]["unused_conditions"] == ["bc1", "bc2", "bc3"]
+    assert record["field"]["region_names"] == ["body6"]
+    assert [r["name"] for r in record["surface"]["regions"]] == ["body6"]
+    assert 0 < record["mesh"]["solved_tetrahedra"] < record["mesh"]["tetrahedra"]
+    times = np.array(values["heat"]["times_s"])
+    for b in ("body3", "body6"):
+        assert np.abs(np.array(values["heat"]["bodies"][b]["maximum_k"]) - (300.0 + times)).max() <= 1e-9
+    assert _studio_reads(record, tmp_path)["read"] is True
+
+
+def test_the_estimate_of_a_coupled_study_on_listed_bodies_repeats_its_solves(native, built):
+    """As without the list, a coupled study's estimate gives the loop's iterations and repeats the solve terms; the
+    structure's terms on the listed bodies' share, so it is not above the same study without the list, and above the
+    study without the coupling."""
+    doc = O.bimetal_cantilever(2.0, element_order=1)
+    doc = dict(doc, bodies=[dict(b, heat_source_density=RHO_C) for b in doc["bodies"]], conditions=ROLLERS)
+    listed = cad_study.estimate(dict(doc, studies=[HEATED, _coupled_study()]), "study99", 2.0)
+    plain = cad_study.estimate(dict(doc, studies=[HEATED, {k: v for k, v in _coupled_study().items()
+                                                           if k != "bodies"}]), "study99", 2.0)
+    once = cad_study.estimate(dict(doc, studies=[HEATED, dict(_coupled_study(), coupling={})]), "study99", 2.0)
+    assert listed["ok"] and plain["ok"] and once["ok"], (listed, plain, once)
+    assert listed["coupling"]["iterations"] == plain["coupling"]["iterations"] > 1 and "coupling" not in once
+    assert once["time_s"] < listed["time_s"] <= plain["time_s"]
+    assert listed["coupling"]["time_worst_s"] <= plain["coupling"]["time_worst_s"]
+    assert listed["solved_tetrahedra"] < listed["tetrahedra"] == plain["tetrahedra"]
+
+
+def test_a_coupled_study_with_air_left_out_checks_the_capacity_on_the_listed_bodies_only(native, built):
+    """The plate and the cube in a box of air, the coupled study listing the plate: the air has no thermal expansion
+    or Young's modulus, and the capacity at constant strain is checked on the listed bodies alone (section 18.4), so
+    the study runs; the plate on its rollers, all three bodies heated at their own rho c, rises with the air."""
+    doc, plate, _ = _plate_on_rollers(1, "pressure")
+    rollers = [c for c in doc["conditions"] if c["kind"] == "symmetry"]
+    air = next(m for m in doc["materials"] if m["id"] == "mat91")
+    sources = {"mat90": RHO_C, "mat91": air["density"] * air["specific_heat"]}
+    doc = dict(doc, conditions=rollers,
+               bodies=[dict(b, heat_source_density=sources[b["material"]]) for b in doc["bodies"]],
+               studies=[HEATED, dict(_coupled_study(), bodies=["body3"])])
+    checked = cad_study.check(doc, "study99", 2.0, None)
+    assert "refusal" not in checked, checked
+    record = cad_study.run(doc, "study99", 2.0, jobs=O.Jobs())
+    assert record["ok"], record
+    heat = record["record"]["values"]["heat"]
+    times = np.array(heat["times_s"])
+    for b in ("body3", "body6", "body51"):
+        assert np.abs(np.array(heat["bodies"][b]["maximum_k"]) - (300.0 + times)).max() <= 1e-9
+
+
+def test_thermoelasticity_with_a_coupled_joule_loop_on_listed_bodies_follows_the_implicit_rise(native, built,
+                                                                                               tmp_path):
+    """The three fields on listed bodies: the bimetal's bars, the listed one on rollers and free to expand, carry a
+    current along x (0.1 V over L) with sigma a linear table a + b T, insulated, under a coupled thermo-elastic study
+    over the transient Joule study. Every field is uniform: the listed bar's free expansion gives its thermoelastic
+    heat back and the left-out bar takes rho c by rule, so both follow backward Euler's
+    rho c (T_n - T_n-1) / dt = sigma(T_n) E^2, i.e. T_n = (rho c T_n-1 + dt a E^2) / (rho c - dt b E^2)."""
+    sigma = {"kelvin": [250.0, 600.0], "values": [50000.0, 400000.0]}           # a = -2e5 S/m, b = 1000 S/(m K)
+    doc = O.bimetal_cantilever(2.0, element_order=1)
+    steel = dict(doc["materials"][0], electrical_conductivity=sigma)
+    left, right = [PART + "side/left", "body7/extrude6/sketch5/side/r-left"], \
+        [PART + "side/right", "body7/extrude6/sketch5/side/r-right"]
+    volts = 0.1
+    conditions = ROLLERS + [dict(id="bc91", kind="potential", volts=volts, faces=left, unresolved=[]),
+                            dict(id="bc92", kind="potential", volts=0.0, faces=right, unresolved=[])]
+    joule = dict(id="study98", name="Joule", kind="joule", initial_kelvin=300.0,
+                 time=dict(end_s=4.0, steps=4, save_every=2))
+    record = cad_study.run(dict(doc, materials=[steel], conditions=conditions, studies=[joule, _coupled_study()]),
+                           "study99", 2.0, jobs=O.Jobs())
+    assert record["ok"], record
+    record = record["record"]
+    field, values = record["field"], record["values"]
+    length = float(np.ptp(_unpack(field["nodes_m"], "<f8").reshape(-1, 3)[:, 0]))
+    e2, a, b = (volts / length) ** 2, -2e5, 1000.0
+    exact = [300.0]
+    for _ in range(4):
+        exact.append((RHO_C * exact[-1] + 1.0 * a * e2) / (RHO_C - 1.0 * b * e2))
+    for body in ("body3", "body7"):
+        for key in ("minimum_k", "maximum_k"):
+            assert np.abs(np.array(values["heat"]["bodies"][body][key]) - exact).max() <= 1e-9
+    assert values["coupling"]["iterations"] == [values["coupling"]["iterations"][0]] * 4 > [1] * 4
+    for i, t in enumerate(field["saved_s"]):
+        rise = exact[int(round(t))] - 300.0
+        assert np.abs(_unpack(field["von_mises_pa"][i], "<f8")).max() <= 1e-12 * BETA * max(rise, 1.0)
+    assert record["field"]["region_names"] == ["body3"] and _studio_reads(record, tmp_path)["read"] is True

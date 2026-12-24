@@ -696,8 +696,8 @@ try {
     await tab.waitForSelector('#cad-face-list button[data-face]', {timeout: 120000}).catch(() => {});
     const fk = await tab.evaluate(() => [...document.querySelectorAll('#cad-face-list button[data-face]')].map(b => [b.dataset.face, b.textContent]));
     await tab.close();
-    const kind = lang === 'en' ? / · plane$/ : / · 평면$/, word = lang === 'en' ? /^Face \d+ · / : /^면 \d+ · /;
-    check(`FK (${lang}) a box's imported faces are named by their entity number and "plane"; their references keep their form`,
+    const kind = lang === 'en' ? / · plane at [xyz] = −?[\d.]+ mm$/ : / · 평면 [xyz] = −?[\d.]+ mm$/, word = lang === 'en' ? /^Face \d+ · / : /^면 \d+ · /;
+    check(`FK (${lang}) a box's imported faces are named by their entity number and "plane" with where it lies ("plane at x = 10 mm"); their references keep their form`,
       fk.length === 6 && fk.every(([ref, text]) => /^body\d+\/import\d+\/face\/\d+$/.test(ref) && word.test(text) && kind.test(text)), fk);
   }
 
@@ -1450,7 +1450,7 @@ try {
       && result.undone.length === 0 && JSON.stringify(result.redone) === '[["~body3|body5","changed"]]'
       && result.remap.held && result.remap.lines.length === 2 && /^import2 now reads solid #\d+ of the new file \(was #\d+\): its faces were numbered anew, so pick them again\.$/.test(result.remap.lines[0])
       && JSON.stringify(result.remap.unresolved) === JSON.stringify([result.remap.held]) && /Replace boxes-moved\.step by boxes-renumbered\.step/.test(result.remap.undoTitle ?? '')
-      && result.repicked.fresh > 0 && result.repicked.unresolved.length === 0 && /^Face \d+ · plane$/.test(result.repicked.faces)
+      && result.repicked.fresh > 0 && result.repicked.unresolved.length === 0 && /^Face \d+ · plane at [xyz] = −?[\d.]+ mm$/.test(result.repicked.faces)
       && /^This STEP file cannot replace the old one: the new file has no solid \d+ at the placement import2 reads: it numbers its solids differently\. The file was not replaced; solids of the same name in the new file: #\d+ \[0\], #\d+ \[0\]\. Choose the import's solid again to use it\.$/.test(result.refusal)
       && result.afterRefusal.same && /boxes-renumbered\.step/.test(result.afterRefusal.file), result);
   }
@@ -2649,7 +2649,7 @@ try {
   }
 
   // ---- SX: version 16 sections 5.1, 5.2, 6.1 and 6.2 on a worker that builds all four: defeature groups with Keep and
-  // a confirmation, the groups the kernel cannot remove kept by one button, an enclosure, a cavity of a counted void and
+  // a confirmation, the groups the kernel cannot remove kept in the same preview, an enclosure, a cavity of a counted void and
   // a repair whose sewn tolerance grew ----
   {
     const made = {};
@@ -2696,6 +2696,7 @@ try {
         groups: [...document.querySelectorAll('#cad-prep-groups li')].map(li => li.textContent), confirm: !!document.getElementById('cad-prep-confirm'),
         failed: [...document.querySelectorAll('#cad-prep-failed li, #cad-prep-failed p')].map(li => li.textContent),
         keepFailed: document.getElementById('cad-prep-keep-failed')?.textContent ?? null,
+        keptNote: [...document.querySelectorAll('#cad-prep-kept-failed p, #cad-prep-kept-failed li')].map(x => x.textContent),
         report: [...document.querySelectorAll('#cad-prep-repair li')].map(li => li.textContent)}));
     };
     const rows = tab => tab.evaluate(() => [...document.querySelectorAll('#cad-feature-tree li[data-kind] > span.cad-feature-title')].map(s => s.textContent));
@@ -2723,13 +2724,12 @@ try {
       await tab.click('#cad-preview-apply').catch(() => {}); await settle(tab);
       r.applied = await rows(tab);
       await tab.screenshot({path: join(out, `sx-defeature-${lang}.png`)});
-      // a hole whose wall the kernel cannot remove alone: named, and kept by the button
+      // a hole whose wall the kernel cannot remove alone: kept in the same preview, in one step, and named under it
       await open(tab, 'failed', made.failed);
       await tab.selectOption('#cad-prep-kind', 'defeature').catch(() => {});
       await set(tab, '#cad-defeature-holes', '5'); await set(tab, '#cad-defeature-fillets', ''); await set(tab, '#cad-defeature-chamfers', '');
-      r.failed = await preview(tab);
+      r.failed = r.keptFailed = await preview(tab);
       await tab.locator('#cad-preview-bar').screenshot({path: join(out, `sx-failed-${lang}.png`)}).catch(() => {});
-      r.keptFailed = await preview(tab, '#cad-prep-keep-failed');
       await tab.click('#cad-prep-confirm').catch(() => {});
       await tab.click('#cad-preview-apply').catch(() => {}); await settle(tab);
       r.failedApplied = await rows(tab);
@@ -2792,14 +2792,14 @@ try {
       await t2.close();
     }
     const en = result.en ?? {}, ko = result.ko ?? {};
-    check('SX on the worker with all four: defeature groups with Keep and a confirmation, the groups the kernel cannot remove kept by one button, an enclosure, a cavity of a counted void, a repair closed exactly by extending a face (also from the import offer at the listing\'s estimate), and one sewn with its tolerance excused',
+    check('SX on the worker with all four: defeature groups with Keep and a confirmation, the groups the kernel cannot remove kept in the same preview, an enclosure, a cavity of a counted void, a repair closed exactly by extending a face (also from the import offer at the listing\'s estimate), and one sewn with its tolerance excused',
       en.defeature?.state === 'shown' && /^5 groups found · 5 removed · 0 kept$/.test(en.defeature.summary ?? '') && en.defeature.confirm === true && en.defeature.apply === true
       && /^body3 · Volume [\d,.]+ → [\d,.]+ mm³/.test(en.defeature.measures ?? '')
       && /^5 groups found · 4 removed · 1 kept$/.test(en.kept?.summary ?? '') && en.confirmed === false
       && en.applied?.some(t => /^defeature\d+/.test(t))
-      && en.failed?.state === 'refused' && /cannot remove 1 group \(hole \d+\)\. Keep it and apply again, or use smaller sizes\./.test(en.failed.text ?? '')
-      && en.failed.keepFailed === 'Keep the 1 group that cannot be removed, and preview again'
-      && ko.failed?.keepFailed === '지울 수 없는 묶음 1개를 남기고 다시 미리보기' && /CAD 커널이 묶음 1개\(구멍 \d+\)를 지우지 못합니다/.test(ko.failed.text ?? '')
+      && en.failed?.state === 'shown' && en.failed.keepFailed === null
+      && en.failed.keptNote?.[0] === 'The CAD kernel cannot remove 1 group, so this preview keeps it; Apply records the clean-up with it kept.' && /^\S+ \d+ · /.test(en.failed.keptNote[1] ?? '')
+      && ko.failed?.keptNote?.[0] === 'CAD 커널이 지울 수 없는 묶음 1개를 이 미리보기는 남깁니다. 적용하면 그 묶음을 남긴 채 정리를 기록합니다.'
       && en.keptFailed?.state === 'shown' && /^2 groups found · 1 removed · 1 kept$/.test(en.keptFailed.summary ?? '') && en.failedApplied?.some(t => /^defeature\d+/.test(t))
       && en.enclosure?.state === 'shown' && /Volume 7000 mm³/.test(en.enclosure.measures ?? '') && en.enclosureApplied?.some(t => /^enclosure\d+/.test(t))
       && en.voids === 'of 1' && ko.voids === '(1개 중)'
@@ -3742,6 +3742,90 @@ try {
       result);
   }
 
+  // ---- SAS: a STEP file with an assembly tree opened as an assembly, and a scaled placement refused beside the part import
+  // (version 16 section 4.2.2) ----
+  {
+    const sas = {};
+    const open = async (lang, file) => {
+      const tab = await browser.newPage({viewport: {width: 1440, height: 900}});
+      tab.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+      tab.on('pageerror', e => errors.push(String(e)));
+      await tab.goto(base + `/workspace?fresh=1&lang=${lang}`); await tab.waitForTimeout(800);
+      await tab.setInputFiles('#step-file', new URL(`../../tests/simcase/data/cad_step/stage10/${file}`, import.meta.url).pathname);
+      await tab.waitForSelector('#cad-step-dialog[open]', {timeout: 120000}).catch(() => {}); await tab.waitForTimeout(300);
+      return tab;
+    };
+    const way = tab => tab.evaluate(() => ({radios: [...document.querySelectorAll('#cad-step-way input')].map(r => [r.value, r.checked, r.disabled]),
+      text: document.getElementById('cad-step-way')?.textContent ?? null, refused: document.getElementById('cad-step-assembly-refused')?.textContent ?? null,
+      go: document.getElementById('cad-step-import')?.textContent ?? null, goDisabled: document.getElementById('cad-step-import')?.disabled ?? null}));
+    {
+      const tab = await open('en', 'ia11_body_and_two_levels.step');
+      sas.offer = await way(tab);
+      await tab.click('#cad-step-way input[value=assembly]').catch(() => {});
+      sas.chosen = await way(tab);
+      await tab.screenshot({path: join(out, 'sas-assembly-choice.png')});
+      await tab.click('#cad-step-import').catch(() => {});
+      await tab.waitForSelector('#cad-instances li', {timeout: 120000}).catch(() => {}); await tab.waitForTimeout(1500);
+      sas.opened = await tab.evaluate(() => ({instances: [...document.querySelectorAll('#cad-instances button[data-instance] .cad-instance-name')].map(s => s.textContent).filter((_, i) => i % 2 === 0),
+        placements: [...document.querySelectorAll('#cad-instances .cad-instance-placement')].map(s => s.textContent)}));
+      await tab.close();
+    }
+    {
+      const tab = await open('ko', 'ia4_scale.step');
+      sas.scaled = await way(tab);
+      await tab.click('#cad-step-solids tr[data-solid] input[type=checkbox]:not([disabled])').catch(() => {});
+      sas.scaledPart = await way(tab);
+      await tab.close();
+    }
+    const o = sas.offer ?? {}, c = sas.chosen ?? {}, k = sas.scaled ?? {};
+    check('SAS a file with an assembly tree offers "As an assembly" beside the default part import, with its counts; chosen, it opens 2 part definitions and 5 instances at the file\'s positions; a scaled placement is said beside the disabled choice in Korean and the part import stays usable',
+      JSON.stringify(o.radios) === '[["part",true,false],["assembly",false,false]]' && /As an assembly \(2 part definitions and 5 instances, each fixed where the file places it; opens as a new model\)/.test(o.text ?? '')
+      && c.go === 'Open as an assembly' && c.goDisabled === false
+      && JSON.stringify(sas.opened?.instances) === '["frame_1 (inst4)","peg_in_frame (inst6)","frame_2 (inst8)","peg_in_frame (inst10)","peg_root (inst12)"]'
+      && sas.opened.placements[2] === 'at (50, 0, 0) mm, turned 90° about (0, 0, 1)'
+      && JSON.stringify(k.radios) === '[["part",true,false],["assembly",false,true]]' && /^이 파일은 조립체로 열 수 없습니다: 배치 \[0\.1\]이\(가\) 솔리드를 축척합니다/.test(k.refused ?? '')
+      && sas.scaledPart?.goDisabled === false && sas.scaledPart.go === '가져오기',
+      sas);
+  }
+
+  // ---- SAR: replacing the file of an assembly opened from it (version 16 section 4.3): IA1's file by IA18's replacing
+  // file (the pin pair at (65, 0, 0), the block at (0, 0, 45)), pin_b freed of its fixed constraint first ----
+  {
+    const ia1 = await readFile(new URL('../../tests/simcase/data/cad_step/stage10/ia1_two_levels.step', import.meta.url), 'utf8');
+    // the replacing file as studies/cad_assembly_step_fixtures.py ia1_replaced() writes it: two placements moved
+    const replacing = ia1.replace("#19=CARTESIAN_POINT('',(60.0,0.0,0.0));", "#19=CARTESIAN_POINT('',(65.0,0.0,0.0));")
+      .replace("#23=CARTESIAN_POINT('',(0.0,0.0,40.0));", "#23=CARTESIAN_POINT('',(0.0,0.0,45.0));");
+    const sar = {made: replacing !== ia1 && (replacing.match(/65\.0,0\.0,0\.0|0\.0,0\.0,45\.0/g) ?? []).length === 2};
+    for (const lang of ['en', 'ko']) {
+      const tab = await browser.newPage({viewport: {width: 1440, height: 900}});
+      tab.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+      tab.on('pageerror', e => errors.push(String(e)));
+      await tab.goto(base + `/workspace?fresh=1&lang=${lang}`); await tab.waitForTimeout(800);
+      await tab.setInputFiles('#step-file', {name: 'ia1_two_levels.step', mimeType: 'application/step', buffer: Buffer.from(ia1)});
+      await tab.waitForSelector('#cad-step-dialog[open]', {timeout: 120000}).catch(() => {});
+      await tab.click('#cad-step-way input[value=assembly]').catch(() => {}); await tab.click('#cad-step-import').catch(() => {});
+      await tab.waitForSelector('#cad-instances li', {timeout: 120000}).catch(() => {}); await tab.waitForTimeout(1500);
+      const rows = () => tab.evaluate(() => [...document.querySelectorAll('#cad-instances button[data-instance]')].map(b => [b.querySelector('.cad-instance-name')?.textContent, b.querySelector('.cad-instance-placement')?.textContent]));
+      const pinB = (await rows()).find(r => /^pin_b /.test(r[0] ?? ''))?.[0]?.match(/\((inst\d+)\)/)?.[1];
+      await tab.evaluate(id => { for (const li of document.querySelectorAll('#cad-constraints li[data-constraint]')) if (li.textContent.includes(`· ${id}`)) li.querySelector('button:last-of-type').click(); }, pinB);
+      await tab.waitForTimeout(2500);
+      await tab.setInputFiles('#cad-step-files input[data-replace-file]', {name: 'ia1_replaced.step', mimeType: 'application/step', buffer: Buffer.from(replacing)}).catch(() => {});
+      await tab.waitForSelector('#cad-step-files .cad-step-files-assembly', {timeout: 120000}).catch(() => {}); await tab.waitForTimeout(1500);
+      sar[lang] = {pinB, rows: await rows(), lines: await tab.evaluate(() => [...document.querySelectorAll('#cad-step-files .cad-step-files-assembly')].map(p => [p.dataset.kind, p.textContent])),
+        files: await tab.evaluate(() => [...document.querySelectorAll('#cad-step-files li')].map(li => li.textContent.replace(/\s+/g, ' ').trim()))};
+      if (lang === 'en') await tab.screenshot({path: join(out, 'sar-replaced.png')});
+      await tab.close();
+    }
+    const en = sar.en ?? {}, ko = sar.ko ?? {}, at = (r, name) => (r.rows ?? []).find(x => (x[0] ?? '').startsWith(name + ' '))?.[1];
+    check('SAR replacing the assembly\'s file moves the instances the user left, keeps pin_b (freed of its fixed constraint) where it was and names it, in English and Korean',
+      sar.made && at(en, 'pin_a') === 'at (65, 0, 0) mm, turned 90° about (1, 0, 0)' && at(en, 'block_1') === 'at (0, 0, 45) mm'
+      && at(en, 'pin_b') === 'at (60, 0, 25) mm, turned 90° about (1, 0, 0)'
+      && en.lines?.length === 1 && en.lines[0][0] === 'moved' && en.lines[0][1].includes(`pin_b (${en.pinB})`)
+      && /ia1_replaced\.step/.test(en.files?.[0] ?? '')
+      && ko.lines?.length === 1 && /^새 파일의 위치로 옮기지 않고 사용자가 놓은 자리에 두었습니다: pin_b/.test(ko.lines[0][1]),
+      sar);
+  }
+
   // ---- LC: a load on a face a left-out body covers, said under a real run's result (version 16 section 18.2) ----
   {
     const doc = JSON.parse(await readFile(new URL('../../tests/simcase/cad9_covered_load.json', import.meta.url), 'utf8'));
@@ -3803,6 +3887,52 @@ try {
       && en.ticked?.length === 0
       && ko.listed?.[0]?.[0] === 'heat_mesh_whole' && /^열은 이 스터디가 빼는 바디까지 포함한 모델 전체에서/.test(ko.listed[0][2]) && /실행이 거부됩니다/.test(ko.several?.[0]?.[2] ?? '') && ko.ticked?.length === 0,
       result);
+  }
+
+  // ---- SK: a study form's entries not yet applied outlive Generate mesh, and an undo that changes the study drops
+  // them with words ----
+  {
+    const doc = JSON.parse(await readFile(new URL('../../tests/simcase/cad9_study_bodies_record.json', import.meta.url), 'utf8')).records.two_blocks.document;
+    const sk = {};
+    for (const lang of ['en', 'ko']) {
+      const tab = await browser.newPage({viewport: {width: 1440, height: 900}});
+      tab.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+      tab.on('pageerror', e => errors.push(String(e)));
+      await tab.goto(base + `/workspace?fresh=1&lang=${lang}`); await tab.waitForTimeout(800);
+      await tab.setInputFiles('#session-file', {name: 'sk.json', mimeType: 'application/json',
+        buffer: Buffer.from(JSON.stringify({format: 'openphysics-studio-session', version: 1, application: 'model3d', document: doc}))});
+      await tab.waitForSelector('#cad-study-list button[data-study="study99"]', {timeout: 60000}).catch(() => {}); await tab.waitForTimeout(1000);
+      await tab.click('#cad-study-list button[data-study="study99"]').catch(() => {});
+      const form = () => tab.evaluate(() => ({name: document.getElementById('cad-study-name')?.value,
+        ticked: [...document.querySelectorAll('#cad-study-bodies input[data-body]')].map(x => [x.dataset.body, x.checked]),
+        unapplied: !(document.getElementById('cad-study-unapplied')?.hidden ?? true), note: document.querySelector('#cad-studies > p:last-of-type')?.textContent ?? ''}));
+      // an applied edit first (body6 left out), for the undo below to take back
+      await tab.click('#cad-study-bodies input[data-body="body6"]').catch(() => {});
+      await tab.click('#cad-study-form button[type="submit"]').catch(() => {}); await tab.waitForTimeout(2000);
+      sk[lang] = {applied: await form()};
+      // entries not applied: a new name and body6 ticked again; then Generate mesh redraws the panel
+      await tab.fill('#cad-study-name', 'Not yet').catch(() => {});
+      await tab.click('#cad-study-bodies input[data-body="body6"]').catch(() => {});
+      sk[lang].entered = await form();
+      await tab.click('#cad-mesh-generate').catch(() => {});
+      await tab.waitForFunction(() => document.getElementById('cad-canvas')?.dataset.surface === 'mesh', null, {timeout: 120000}).catch(() => {});
+      await tab.waitForTimeout(1000);
+      sk[lang].meshed = await form();
+      if (lang === 'en') { await tab.evaluate(() => document.getElementById('cad-study-form')?.scrollIntoView()); await tab.screenshot({path: join(out, 'sk-kept.png')}); }
+      // an undo takes back the applied edit, so the study changed under the entries: they are dropped, with words
+      await tab.click('#undo-edit').catch(() => {}); await tab.waitForTimeout(2500);
+      sk[lang].undone = await form();
+      await tab.close();
+    }
+    const en = sk.en ?? {}, ko = sk.ko ?? {};
+    check('SK entries not yet applied (a name, a box ticked again) are still in the study form after Generate mesh, with a note that Apply has not used them; an undo that changes the study drops them and says so, in English and Korean',
+      JSON.stringify(en.applied?.ticked) === '[["body3",true],["body6",false]]' && en.applied?.unapplied === false
+      && en.entered?.name === 'Not yet' && en.entered?.unapplied === true
+      && en.meshed?.name === 'Not yet' && JSON.stringify(en.meshed?.ticked) === '[["body3",true],["body6",true]]' && en.meshed?.unapplied === true
+      && en.undone?.name !== 'Not yet' && en.undone?.unapplied === false
+      && /^Entries not applied to .+ were dropped, because the study changed \(an undo or another edit\)\. Enter them again if they are still wanted\.$/.test(en.undone?.note ?? '')
+      && ko.meshed?.name === 'Not yet' && ko.meshed?.unapplied === true && /적용하지 않은 입력을 버렸습니다/.test(ko.undone?.note ?? ''),
+      sk);
   }
 
   // ---- L: Korean from data-cad-ko ----

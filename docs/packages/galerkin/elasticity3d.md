@@ -249,6 +249,32 @@ solve was made (always with a factorization, on linear tetrahedra and with a lar
 On chip packages and a disc the displacement moves by at most 2e-10 of the largest and the stress by at most 4e-12. The
 net force on a bonded interface that is 1e-8 of the thermal forces beside it is then right to 2e-5 of itself, not 2e-8.
 
+### AMG only where the diagonal does not converge (`"diagonal_then_amg"`)
+
+`preconditioner="diagonal_then_amg"` iterates with the diagonal first. Where that iteration does not converge within its
+cap, the right-hand side is solved once more from zero with the AMG preconditioner above, on the same terms and under
+AMG's cap, before the factorization is built. What the diagonal solves keeps its bits, and so does what the
+factorization solves after both; a correction refused with iterations left goes to the factorization as without the option. Later
+right-hand sides of the same operator start with AMG, except in `ThermoelasticOperator3D`, whose every solve starts
+as a new one would. The option needs PyAMG as `"amg"` does. `solver_path` names the preconditioner that solved, with
+the iterations of both.
+
+It can be slower on a small, nearly incompressible model, whose factorization is cheap: a cube of 45,000 unknowns took
+30 s against 21 s with the diagonal and a factorization at Poisson ratio 0.499, and 11 s against 18.5 s at 0.49 (one run
+each). It is also slower for one operator solved at many temperatures where the diagonal never converges: every solve
+then takes both iterations, and without the option all but the first reuse the factorization.
+
+Studio's first-order CAD structures solved once take it from 262,116 free unknowns on (`simcase.structure3d.AMG_FROM_FREE`)
+and the diagonal with a factorization below: the smallest measured size from which AMG was never more than 10 % slower
+on any measured model, the slowest of three runs each. NIST CTC-05 sets it: AMG took 1.64, 1.40 and 1.18 times the
+factorization's time at 139,227, 190,656 and 210,552 free unknowns, 1.01 at 262,116 and 0.68 at 374,655. A cube at
+Poisson ratio 0.49 favoured AMG from 45,000 (0.72; 0.28 at 147,852, where the factorization took 6.0 GB against 0.8 GB),
+and its factorization did not fit 8 GB at 267,300 and 438,204; NIST FTC-11 and a thin plate stayed within 10 %
+throughout. Below the threshold a compact body therefore factors at a cost AMG would beat.
+
+Studio's first-order CAD structures use it where PyAMG loads and the run solves its structure once. A coupled
+thermo-elastic run, which solves it at every iterate, keeps the diagonal and one factorization.
+
 ### Which path a solve took (`solver_path`)
 
 Each `Elasticity3DResult` of `solve_elasticity_3d`, `solve_thermoelasticity_3d` and

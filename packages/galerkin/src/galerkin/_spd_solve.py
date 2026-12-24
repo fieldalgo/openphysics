@@ -414,18 +414,26 @@ class RepeatedSolve:
 
     ``stop_early`` ends a first solve at ``first_solve_limit`` (module docstring) and goes to ``direct()``
     there. A caller whose ``direct`` only refuses leaves it False: its iteration may use the whole cap.
+
+    ``rescue`` ``(build, cap)``, a builder as ``preconditioner`` and its iteration's cap, is a second preconditioner tried
+    before ``direct()``: a right-hand side whose iteration did not converge within its iterations is solved once more from
+    zero with it, by the same rules, and so is every later one (``rescued``). A right-hand side whose iteration converges is
+    not touched by it, to the last bit, nor one refused by the correction test or stopped by the time budget. ``iterations`` counts both.
     """
 
-    def __init__(self, matrix, direct, *, correction_limit, preconditioner=None, stop_early=False, cap=None):
+    def __init__(self, matrix, direct, *, correction_limit, preconditioner=None, stop_early=False, cap=None, rescue=None):
         # a solve built inside deadline: one time budget for all its right-hand sides
         at = getattr(_deadline, "at", None)
         self.time_budget = None if at is None else TimeBudget(at)
         self._build, self._built = preconditioner, None
+        self._rescue, self.rescued = rescue, False
+        self._first = (preconditioner, cap)
         self.setups = 0
         self.matrix = matrix.tocsr()
         self.unknowns = self.matrix.shape[0]
         self.cap = cap
-        self.budget = (iteration_cap(self.unknowns) if cap is None else int(cap)) * self.unknowns // ITERATIVE_ABOVE
+        self._kept_rescue = None
+        self._set_budget()
         self.correction_limit = correction_limit
         self.stop_early = stop_early
         self._direct = direct
@@ -453,6 +461,8 @@ class RepeatedSolve:
         """Build the direct factorization now, unless it exists; every later solve uses it.
 
         A factorization that raises is not attempted again: the same exception is raised each time."""
+        if self.rescued and self._factor is None:
+            self._built = None                        # the second preconditioner's memory, before the factorization's
         if self._failure is not None:
             raise self._failure
         if self._factor is None:
@@ -481,6 +491,28 @@ class RepeatedSolve:
         self._factor = self._failure = None
         self.factorizations = self.iterations = self.iterated = 0
         self.last = {}
+        if self.rescued:                              # the next one starts with the first preconditioner again
+            self._kept_rescue, self._built, self.rescued = self._built, None, False
+            self._build, self.cap = self._first
+            self._set_budget()
+
+    def _set_budget(self):
+        cap = iteration_cap(self.unknowns) if self.cap is None else int(self.cap)
+        self.budget = cap * self.unknowns // ITERATIVE_ABOVE
+
+    def _to_rescue(self):
+        """Whether the right-hand side just refused is to be solved again with ``rescue``, which is then in place."""
+        if self._rescue is None or self.rescued or self.stopped is not None:
+            return False
+        counts = self.last
+        # not converged: no correction was begun, or the last one used the cap up. A refused correction is not that
+        if not (counts.get("iterations") and (not counts["corrections"] or counts["iterations"] >= counts["cap"])):
+            return False
+        self._build, self.cap = self._rescue
+        self._built, self.rescued = self._kept_rescue, True
+        self._set_budget()
+        self.budget += self.iterations                # what the first preconditioner spent is not the second's
+        return True
 
     def negligible(self, b, load):
         """Whether ``b`` need not be solved beside the ``load`` this instance has solved: iterated, not factored, and its
@@ -506,4 +538,6 @@ class RepeatedSolve:
             if x is not None and residual_measure(self.matrix, x, b, np.arange(self.unknowns)) <= RESIDUAL_LIMIT:
                 self.iterated += 1
                 return x
+            if x is None and self._to_rescue():
+                return self.solve(b)
         return self.use_direct().solve(b)

@@ -94,13 +94,13 @@ def factor_operator(operator, spd=True):
 
 
 def preconditioner_option(value):
-    """``value`` if it is ``"diagonal"`` or ``"amg"`` (PyAMG present for ``"amg"``), else ValueError, or
-    AMGUnavailableError for ``"amg"`` without PyAMG."""
-    if not (isinstance(value, str) and value in ("diagonal", "amg")):
-        raise ValueError('preconditioner must be "diagonal" or "amg"')
-    if value == "amg":
+    """``value`` if it is ``"diagonal"``, ``"amg"`` or ``"diagonal_then_amg"`` (PyAMG present for the last two), else
+    ValueError, or AMGUnavailableError for those two without PyAMG."""
+    if not (isinstance(value, str) and value in ("diagonal", "amg", "diagonal_then_amg")):
+        raise ValueError('preconditioner must be "diagonal", "amg" or "diagonal_then_amg"')
+    if value != "diagonal":
         from . import _amg
-        _amg.require()
+        _amg.require(f'preconditioner="{value}"')
     return value
 
 
@@ -726,6 +726,8 @@ class ElasticEquilibrium:
         # and goes to the factorization there (stop_early); without the factorization it runs to the cap.
         # preconditioner="amg" changes only the preconditioner of that iteration (_amg.elastic_preconditioner,
         # built once per operator); which systems are iterated, and everything that decides, is the same.
+        # "diagonal_then_amg" iterates with the diagonal and, only where that does not converge, once more with AMG
+        # before the factorization: what the diagonal solves keeps its bits.
         #
         # direct_fallback=False (above the threshold only; at or below it the argument changes nothing): the
         # iteration alone solves, whatever the reach, and nothing is ever factored. A right-hand side the
@@ -744,8 +746,12 @@ class ElasticEquilibrium:
                                                        preconditioner=build, stop_early=not no_fallback,
                                                        cap=_spd_solve.amg_iteration_cap(unknowns))
             else:
+                rescue = {}
+                if getattr(self, "preconditioner", "diagonal") == "diagonal_then_amg":
+                    rescue["rescue"] = (_amg_builder(mesh, reduced, held, None if bonds is None else groups),
+                                        _spd_solve.amg_iteration_cap(unknowns))
                 self.factor = _spd_solve.RepeatedSolve(operator, direct, correction_limit=CORRECTION_LIMIT,
-                                                       stop_early=not no_fallback)
+                                                       stop_early=not no_fallback, **rescue)
         elif no_fallback:
             raise ValueError(_NO_FALLBACK.format(unknowns=unknowns, why="this system cannot be given to the "
                                                  "iteration (a spring interface, or parts joined by less than a face)"))
@@ -796,7 +802,10 @@ class ElasticEquilibrium:
         solver = self.factor
         if isinstance(solver, _spd_solve.RepeatedSolve):
             iterated = solver.iterations > 0
-            return MappingProxyType({"preconditioner": getattr(self, "preconditioner", "diagonal") if iterated else None,
+            used = getattr(self, "preconditioner", "diagonal")
+            if used == "diagonal_then_amg":                                   # the one that solved, or was tried last
+                used = "amg" if solver.rescued else "diagonal"
+            return MappingProxyType({"preconditioner": used if iterated else None,
                                      "iterations": int(solver.iterations), "factorized": bool(solver.factorizations)})
         return MappingProxyType({"preconditioner": None, "iterations": 0, "factorized": solver is not None})
 

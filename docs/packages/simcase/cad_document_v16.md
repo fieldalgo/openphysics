@@ -4,11 +4,11 @@
 
 [Documentation home](../../README.md) · [Experimental workspace](workspace.md#dimensioned-cad-documents) · [Version 15](cad_document_v15.md) · [Version 13](cad_document_v13.md) · [Version 7](cad_document_v7.md) · [Support](cad_support.md)
 
-**Status: implemented, apart from three parts.** The CAD worker and Studio read, check and run sections 3 to 7:
+**Status: implemented, apart from two parts.** The CAD worker and Studio read, check and run sections 3 to 7:
 the IGES listing and import, the listing's `issues`, per-solid keys and open-shell keys, and the `repair`,
-`defeature`, `enclosure` and `cavity` commands. Not built yet: a STEP assembly imported as an assembly document
-(sections 4.2 and 4.3, planned), the enclosure around an assembly (section 6.1,
-planned) and the import preview (section 10, planned, Q11). Second-order elements (section 15) are built;
+`defeature`, `enclosure` and `cavity` commands. A STEP assembly
+opens as an assembly document, and its file can be replaced (sections 4.2 and 4.3). Not built yet: the enclosure
+around an assembly (section 6.1, planned) and the import preview (section 10, planned, Q11). Second-order elements (section 15) are built;
 curved second-order elements (section 17) are built, with the key opt-in, and a
 study's bodies (section 18) is built. This page is the contract for stage 8 of Studio CAD, its
 first round: what a STEP file brings into a model (stage 8b), the operations that prepare an imported or
@@ -96,44 +96,173 @@ A version 15 import (neither key) reads and replays as before.
 
 ### 4.2 An assembly file as an assembly document
 
-**Status: planned.** Neither reader takes an instance's `source` yet, and no import makes an assembly document: an
-assembly file's solids are listed and imported into a part document as in section 4.1. Of the refusals below only IGES's
-`placement` (an IGES 124 on a 186) is built.
+**Status: built.** The worker lists the file's tree and reads an import `unplaced`, the readers take the keys of
+sections 4.2.3 and 4.2.4 and give their refusals, and Studio builds the document and replaces its file (section 4.3).
+Importing chosen solids into a part document stays offered beside the assembly, and is the import dialog's default.
 
 Importing a STEP file whose product tree places parts (`NEXT_ASSEMBLY_USAGE_OCCURRENCE`) may make an
-**assembly document** (version 13) instead of bodies of one part:
+**assembly document** (version 13) instead of bodies of one part. The worker lists the tree (section 4.2.1);
+Studio builds the document from the listing (section 4.2.2), with no request of its own; the part definitions'
+imports read each product once, unplaced (section 4.2.3); the file's text is held once (section 4.2.4).
 
-- each product of the tree that holds solids becomes one **part definition**, named after the product,
-  whose `commands` are one `import` per solid of the product, with `occurrence` empty and the solid's
-  `item`, in reader order (so the part definition holds the product's own geometry, unplaced);
-- each placement of such a product becomes one **instance** of its part definition, named after the
-  occurrence (the usage's name in the file, else its id), with the placement the file composes along the
-  occurrence's path from its root. Nested assemblies are flattened: an instance's placement is the product
-  of every transform from the root to it, and the tree's inner nodes are not kept;
-- a solid outside any product, and a root product's own solids, go to one part definition named after the
-  file, placed once at the identity;
-- no assembly constraint is made: every instance is fixed where the file places it (version 13 section 5
-  treats an instance without constraints as placed);
-- the instance keeps where it came from, `"source": {"file", "occurrence"}`, so that stage 7c's
-  `replaceCadFile` and a re-import can match instances (section 4.3).
+#### 4.2.1 The listing's `tree`
 
-A placement must be a proper rigid motion. A transform that mirrors (determinant −1) or scales (a column
-not of unit length within 1e-9) is refused with `CAD_IMPORT` `placement`, `params` `{"occurrence", "determinant", "scale"}`, `scale` the lengths of the three columns and `occurrence` `null` when the
-transform is the solid's own (an IGES 124 on a 186): version 13 has no mirrored instance. Version 13's limits hold: more than 64
-instances or 32 part definitions is refused with `CAD_IMPORT` `assembly_size`, `params` `{"instances", "instance_limit", "part_definitions", "part_definition_limit"}`, before any part is read. The user may instead import chosen solids into a
-part document as in version 7 (section 4.1).
+`--step-list` gives `tree` after `solids`: `null` for a file without `NEXT_ASSEMBLY_USAGE_OCCURRENCE`, else
+`{"products", "occurrences"}`, from the kernel's product tree (each node's name, its transform in its parent in mm,
+its own solids' items and its children). A node that holds solids is an **occurrence**; nodes that hold none are
+kept only through the placements they compose (nested assemblies are flattened). An occurrence's composed transform
+is T(root) · … · T(node), each T as the kernel stores it (x′ = R x + t); a root's own transform need not be the
+identity.
 
-Names: a part definition's or instance's name is the file's, cut to 80 characters (at a character
-boundary) and, where it would be empty or only spaces, the product's id. Two instances may have the same
-name; their IDs differ. Colours go to each import's `appearance`, the instance taking its part's.
+- `products`: one entry per product that holds solids, in the order of its first occurrence, `{"name", "items"}`:
+  `name` the node's name (the product's, as the listing's `names` give it), `items` the STEP items of its own solids
+  that the reader placed in it, in reader order. Two nodes are one product when they hold the same items, in the same
+  order; a solid the reader left out keeps its slot but is not an item, so two nodes that differ only by a left-out
+  solid are two products.
+- `occurrences`: one entry per occurrence, depth first in reader order,
+  `{"occurrence", "product", "root", "name", "placement", "determinant", "scale"}`:
+  - `occurrence` the path of child positions as in `solids` (section 4), `product` the index in `products`,
+    `root` `true` for a root node's own solids (a path of length 1);
+  - `name` the listing's `instance` of the occurrence's first solid where it is not empty, else the node's name;
+  - `placement` the transform the file composes from the root to the node (the product of every transform along
+    the path), as version 13's placement `{"translation", "rotation"}` in mm, `{}` for the identity. The worker
+    writes it, so Studio converts no matrix. `translation` is omitted only when its three numbers are exactly 0.
+    Entries of R within 1e-12 of 0 or ±1 are taken as exact; `rotation` is omitted when R is then the identity, and a
+    quarter or half turn about x, y or z has an axis of entries 0 and ±1 and the angle exactly 90 or 180. Otherwise
+    the angle is atan2(s, c) in degrees, with c = (trace R − 1)/2 and s = |vee(R − Rᵀ)|/2, and the axis is
+    vee(R − Rᵀ) made unit; near a half turn, where vee vanishes, the axis is the longest column of (R + Rᵀ)/2 − c I,
+    made unit and turned toward vee. At exactly 180° the first nonzero entry of the axis is positive, as version 13
+    section 4 requires. Read back by version 13's construction, the rotation is R to about 1e-15: the same to
+    rounding, not to the bit;
+  - `determinant` and `scale`, the composed transform's determinant and the lengths of its three columns, each to
+    1e-12, given for every occurrence and for information: the rigidity test is the kernel's own (section 4.2.2).
+    Where that test fails (a mirror or a scale), `placement` is `null`, since no axis and angle describe it, and
+    `determinant` and `scale` say which. A negative zero is written as 0 in an axis or a translation, and a rotation
+    of at most 1e-12 rad is left out.
+- A node with solids and children is an occurrence of its own product, its product being its own items only, and
+  its children are occurrences of theirs, their placements composed through it, whatever becomes of its own solids
+  (each child an instance at its composed placement). A product may occur at a root and below one: its root occurrence is then
+  `root` like any other, and section 4.2.2 places it as an instance (below).
+- A solid outside every product keeps the empty occurrence and appears in no occurrence.
+
+#### 4.2.2 The document Studio builds
+
+From the listing's `tree`, with the user's choice "as an assembly":
+
+- each product becomes one **part definition**, named after the product, whose `commands` are one `import` per
+  item of the product, in its order, with the product's first occurrence (root or not) and `"unplaced": true`
+  (section 4.2.3), so that the part definition holds the product's own geometry, unplaced, read once;
+- each occurrence that is not `root`, and each `root` occurrence of a product that also occurs below a root,
+  becomes one **instance** of its product's part definition, named after the
+  occurrence's `name`, with `"source": {"file", "occurrence"}`, the assembly's file and the occurrence, then the
+  listing's `placement` (no `placement` key for `{}`), its translation converted from the listing's millimetres to
+  the document's unit by one division, without rounding: a 3 in placement that the listing composes in millimetres
+  can be written as 2.9999999999999996 (IA16), not 3. The screen may show fewer digits; the document keeps the number;
+- the own solids of a root product that occurs nowhere else, and the solids outside every product, go to one part
+  definition named after the file without its extension (from its last dot), as placed imports (their own
+  occurrence, without `unplaced`), with one instance at the identity, so that they stay where the file draws them;
+  they stay placed because a root's own transform need not be the identity;
+- each instance gets one `fixed` constraint (version 13 section 5), so that every instance stays where the file
+  places it and a run finds the assembly determined (a run refuses an instance with no constraint,
+  `CAD_ASSEMBLY_CONSTRAINTS`), as Studio's "make an assembly" does; it is an ordinary constraint, which the user can
+  delete to place the part by mates instead, and a re-import keeps the document's constraints as they are;
+- the document's `unit` is the file's (section 4.7) where every solid states one unit, else mm.
+
+Refusals, before any part is read, all `CAD_IMPORT` and none a reason to refuse the part import beside it:
+
+- `placement`, `params` `{"occurrence", "determinant", "scale"}`, for the first occurrence in the listing's
+  order whose composed transform mirrors (a determinant below 0) or scales (a STEP file can write both, as a
+  CARTESIAN_TRANSFORMATION_OPERATOR_3D, and the kernel applies both; measured on hand-made files, section 12): the kernel's rigidity test fails, an
+  entry of RᵀR − I or the determinant less 1 being off by more than 1e-9, the test the worker's move applies too, so
+  that the listing and the import cannot disagree. Version 13 has no mirrored or scaled instance. For an IGES 124 on a 186, `occurrence` is
+  `null` as before;
+- `assembly_size`, `params` `{"instances", "instance_limit", "part_definitions", "part_definition_limit"}`, when
+  the document would hold more than 64 instances or 32 part definitions (version 13's limits; its 256 bodies are
+  checked by the reader as for any assembly).
+
+Names: a part definition's or instance's name is the listing's, cut to 80 characters (at a character boundary)
+and, where it would be empty or only spaces, "Part n" or the part definition's name followed by " n", n counting
+from 1 in the listing's order. Two instances may have the same name; their IDs differ. Colours go to each
+import's `appearance`, as in section 4.1; an import's `name` is written only where the solid's name differs from its
+part definition's. A cut can make two names equal; no rule resolves by a name (IDs do, and section 4.3 matches by
+the file's names, not the document's), so equal names change nothing but what the user reads.
+
+#### 4.2.3 An unplaced import
+
+`"unplaced": true` on an `import` with a non-empty `occurrence` reads the solid at that occurrence, as an import
+without it does, and then applies the inverse of the occurrence's composed transform, so the body is the product's
+own geometry. The key is part of the import's identity in the document, so of the replay's keys and of the mesh key
+(section 11). The read itself is the placed read: a replay reads a solid once, and an unplaced and a placed import of
+one solid share that read, the move applied after it. The move comes after the import's checks and repair, so validity, `accepted` and a hand-over are those of the placed
+solid. It is the kernel's rigid move of the solid: the faces keep their order and sources; where the kernel can only
+move the solid by renumbering its faces, the sources follow the kernel's history, and a face without one is refused
+with `CAD_WORKER` `history`, as version 7 does. The body is the product's own geometry to rounding (about 1e-13 mm on
+a 100 mm part), and an instance placed by the same transform gives the file's placed solid back to rounding. Writers put the key last among an import's keys, after
+`appearance`. Refusals: `CAD_SCHEMA` at `/commands/<i>/unplaced` (a part definition's: under its
+`/parts/<k>`) for a value other than `true`, for the key with an empty `occurrence`, and in a version 15
+document; `CAD_IMPORT` `placement` as in section 4.2.2 when the occurrence's transform is not rigid. Studio writes
+the key only in a part definition built by section 4.2.2; a reader accepts it in any import. Without the key an
+import is read as before.
+
+#### 4.2.4 The file text, once
+
+An assembly may hold `files` of its own (version 13 refuses the key in an assembly; version 16 takes it), each as
+version 7 gives a part document's files. A part definition's `import` names a file of its own part definition or of
+the assembly; a part definition's file with the ID of an assembly file is refused with `CAD_SCHEMA` at
+`/parts/<k>/files/<j>/id`, and a file of the assembly that no import names any longer is removed by the edit, as
+version 7's editing removes a part document's file. Section 4.2.2 puts the STEP file once in the assembly's `files`, so a file is held once per document
+whatever the number of part definitions reading it. Version 7's limits count each file once, over the assembly's
+files and every part definition's: 10 MiB of file text in all, and 128 KiB of document without the texts. Measured on generated documents at the limits (32 part definitions, 64
+instances, 218 to 256 imports within the 256 bodies, every name 80 characters, every import coloured, placements with
+a rotation and sources): with an import `name` on every import, 79 to 81 KiB when the names are Latin letters and
+127 to 129 KiB when they are Hangul (3 bytes each in UTF-8), so the limit can be met; with import names only
+where they differ (above) and none differing, 66 to 77 KiB in Hangul. The documents Studio builds are larger, mostly
+by the `"surfaces": "analytic"` it writes on every new import (section 4.8): at 32 part definitions, 64 instances and
+218 imports with Hangul names of 80 characters, 138.9 KiB with an import name on every import, which is refused, and
+85.6 KiB with none (**IA12**). Where a built document would exceed 128 KiB,
+Studio refuses it with `CAD_SIZE` before any part is read, the message naming the size, and the user can import
+chosen solids into a part or fewer products. The
+server's time limit of a request (60 s + 3 s per MiB) counts each file once too. The worker gives a part
+definition's replay the files it names, from either place. A whole read of a file is held for the request and shared
+by every part definition. Where the import cache knows a solid's place in the file and the part definition imports
+fewer than half of the file's solids, that solid is read alone, which reads the text again, so a file can be read
+more than once per request; the replies are the same bytes either way, with the cache or without it. On the two
+public assemblies of section 12 (PA1, PA2) this costs little (PA2's replay about 9 s warm either way). Reading a file
+once per request whatever the number of part definitions is planned, once it keeps the replies' bytes independent
+of the cache.
+
+An instance's `source` (version 16) names a file of the assembly and an occurrence, a list of 1 to 32 integers from
+0, written after `part` and before `placement`; it is refused with `CAD_SCHEMA` at `/instances/<i>/source`
+otherwise, and `CAD_ID_UNKNOWN` at `/instances/<i>/source/file` for a file the assembly does not have. An edit keeps
+it, except that giving the instance another part definition removes it and a copy of an instance has none (it is not
+the file's). It is not part of the mesh key.
 
 ### 4.3 Re-import and replacement
 
 Stage 7c's `replaceCadFile` applies to every part definition that names the file. For an assembly made by
-section 4.2, a new file whose product tree places the same products along the same paths keeps every
-instance and its placement; an instance whose `source.occurrence` the new file no longer has is reported
-in the operation's notice and kept with its last placement and its old part definition's geometry
-(the coordinator's decision, Q6). Instances the new file adds are not created by `replaceCadFile`; the user imports them.
+section 4.2, the replacement of the assembly's file is one operation, one undo step and one notice over every part
+definition that names it:
+
+- **Products** are matched by the names on their path, then their items are remapped within the product as stage
+  7c remaps a part's solids, so a product whose solids changed is still found; an unplaced import (section 4.2.3)
+  then names the product's first occurrence in the new file.
+- **Instances** are matched the same way, through their `source.occurrence`, which is rewritten to the new path, so
+  a product inserted earlier in the new file shifts no instance. A kept instance takes the new file's placement
+  where its own equals the old file's, and keeps its own otherwise, named in the notice (the coordinator's decision,
+  QA1). "Equals" compares the instance's placement with the one the old file's text gives by section 4.2.1's rule,
+  converted to the document's unit as the import converts it (above), not with a typed number and not a stored flag,
+  within the tolerances of section 12's cases: each translation component within 1e-9 of the
+  model size (the diagonal of the assembly's placed bounding box) and each entry of the rotation matrix the two
+  placements give within 1e-12. An instance moved and moved back, even by a turn that rounding leaves a few units in
+  the last place off, counts as not moved. An instance
+  whose `fixed` constraint the user removed, to place it by mates, keeps its own placement and is named too. An instance whose occurrence the new file no longer has is reported in the notice and kept with its
+  last placement and its old part definition's geometry (the coordinator's decision, Q6).
+- **A vanished product**: its part definition keeps the old text as a file of its own (section 4.2.4), under a new ID
+  from the assembly's `next_id`, and its imports' `file` names it, so that its geometry still replays.
+- **Effects**, per part definition as stage 7c gives them and merged into the one notice: conditions, constraints,
+  study `bodies` (section 18.1) and accepted bodies on the remapped imports. Where the texts would then exceed 10 MiB, the replacement is refused with `CAD_IMPORT` `size`,
+`params` `{"bytes", "limit"}`, and the document is unchanged; the user can first delete those part definitions and
+their instances, which the notice names, so that the old text is not kept, or import the new file as a new model. Instances the new file adds are not created by `replaceCadFile`; the user imports them.
 
 Where stage 7c confirms a solid of the new file by its volume and centroid (within the tolerances for files
 from other CAD systems), a solid listed with `measure_reliable` `false` (section 4.5), old or new, confirms
@@ -887,7 +1016,9 @@ surface of kind `other` with `CAD_MESH_UNSUPPORTED` `contact`. Version 16 allows
 from one operation, so that they are the same surface by construction: an enclosure's inner faces against
 the bodies of its `around`, and a cavity's walls against its `from` (the coordinator's decision). Two
 independent free-form faces (the bodies of an assembly, separate imports, a body built against an imported
-one) stay refused as in version 6. A mesh with such a piece settles within 16 rounds instead of version 6's
+one) stay refused as in version 6. A face sampled on its spline although the kernel gives it as a torus (section
+11) counts as a surface of kind `other` here: a contact piece on it between two independent bodies is refused
+`contact`. A mesh with such a piece settles within 16 rounds instead of version 6's
 8 (the coordinator's approval): its sampling chains run longer on free-form surfaces; every other mesh keeps
 8, and a face still changing after its rounds is `surface`, as before.
 
@@ -899,6 +1030,11 @@ faces, their areas within 1e-6), reads 0 whatever the two integrals give, so tha
 a contact area and a fixed temperature or potential there anchors no body, as on any face the contact covers. A
 face the construction covers only in part, and a contact the imprint finds (assemblies included), keep version 6's
 rule.
+
+**Many bodies on one (a board and its packages).** From 64 bodies in contact with one body, those apart from one
+another are imprinted on it in one operation when the model is meshed, so that the time does not grow as the square of
+their number; the pieces and their areas are the same. Bodies that touch one another are still imprinted one after
+another.
 
 ## 7. Limits
 
@@ -975,7 +1111,7 @@ its code and `params`. Two kinds are not refusals of a command: the defeature su
 Version 16 keeps worker protocol 10 ([stage 7c section 1.1](cad_stage7c.md)), its number, requests and replies, and extends it with: the features of sections 5 and 6 in a
 replay; in `--step-list` and `--iges-list` (section 4.6), per solid `name`, `color`, `instance`, `hidden`, `layer`, `unit`, `measure_reliable`, `face_colors`, the open-shell keys
 of section 4.4, then the closed-solid hand-over's `hand_over`, `checks` and `hand_over_gap_mm` (section 4.4, only on a
-solid handed over) `acceptable` (section 4.9, `null` on any other solid) and `judged` (section 4.4: `false`, only on a solid not judged for want of time), in `--iges-list` alone `naming` (section 4.6), the structured `issues` of section 4.5 (beside version 7's `warnings` strings), and the file's product tree (each node's name, its transform in mm and its children); and
+solid handed over) `acceptable` (section 4.9, `null` on any other solid) and `judged` (section 4.4: `false`, only on a solid not judged for want of time), in `--iges-list` alone `naming` (section 4.6), the structured `issues` of section 4.5 (beside version 7's `warnings` strings), and, once section 4.2 is built, the listing's `tree` (section 4.2.1); and
 the replies of sections 5 and 6 (`repaired`, with `tolerance_excused` and `largest_tolerance_mm` of section
 5.1, the groups of `defeature`, the enclosure's and cavity's faces, and an accepted body's `accepted`, section
 4.9). A `CAD_MESH_UNSUPPORTED` `surface` refusal (version 6 section 8) may carry `cause` `"off_surface"`, after
@@ -1113,9 +1249,44 @@ with its implementation; the worker does not implement it yet.
   the lattice was refined into needles from its two ends. Measured on NIST FTC-07 (AP242 rd) face 730 and STC-07
   (AP242 e3) face 8528 at their registered sizes: 5,472 triangles with a smallest angle of 0.005° become 582 with
   11.0°. This does not by itself make those parts mesh.
+- **Where a curved face's points lie (amends version 9 section 7).** A sample point always lies on the face's own
+  surface as the worker reads it (a spline the kernel reads as an analytic surface within the curve tolerance is
+  that surface; otherwise the file's spline), and `deviation_mm` is measured from that surface. A shape the kernel
+  recognises loosely, or one the worker fits, decides only how the points are laid out, never where they lie. The
+  two bullets that follow are the two cases. Likewise a side counts as straight, for the rules of this section that
+  take straight sides (a plane laid on its lattice late, a narrow planar face), when every sample of it lies on its
+  chord, whatever curve the file stores.
+- **A torus the kernel fits loosely (amends version 9 section 7).** The kernel reads a B-spline face as a torus
+  when a torus lies within 1e-4 of the body's size of the face (checked on a 4 × 4 grid of the face, up to five
+  times that), so the torus can lie farther from the face than a request's curve tolerance. A face whose spline the
+  kernel gives as a torus, and whose kernel tessellation has a point farther from that torus than the request's
+  curve tolerance, is sampled on its spline, as a free-form face is: `curved` lists it with surface `torus`, the
+  face table's kind (version 5 section 7), and sampling `projection`, `deviation_mm` measured from the spline. A
+  face whose torus lies within the tolerance keeps its torus sampling. Measured on NIST CTC-02 (AP242 e2): the torus
+  of faces 2893 and 2895 (major radius 0.4386 mm, minor 7.975 mm) lies up to 0.1308 mm from the spline, where a
+  least-squares torus would lie within 0.0163 mm; with this rule the part meshes at h 116.7, 58.4 and 29.2 mm, face
+  2893's deviation 0.092 mm. Of the 42 corpus documents with a PLC at their middle size only this one changes; nine
+  others with tori held by splines are byte for byte as before (largest distance 0.029 mm).
+- **A narrow free-form band shaped as a cylinder (amends version 9 section 7).** A free-form face is laid out on the
+  lattice of a cylinder fitted to its points (the axis along their largest principal direction, the circle across it
+  by least squares) when all five hold: it is narrower than an eighth of the size (its width twice its kernel
+  triangles' area over its boundary's length); it is longer than the size; one of its kernel triangles has an angle
+  below 1.5°; every point of its kernel triangles and of its boundary lies within 0.01 of the curve tolerance of the
+  fitted cylinder; and the cylinder's radius is at most ten widths. Each point of that lattice is then put on the
+  face's own surface: `curved` lists the face with surface `other` and sampling `lattice`, `deviation_mm` measured
+  from the face, and its edges are sampled at the lattice's step. Any other free-form face is sampled as before.
+  Without the rule such a band, a fillet stored as a B-spline, is laid out by the version 6 sampling in needles.
+  Measured on a 232.166 mm loft of NIST FTC-07's face 730 profile with a fillet of radius 0.15 mm (a loft makes every
+  face a B-spline), at h 20.32 mm: fitted radius 0.150001 mm, residual 0.00056 mm; the fillet's 436 triangles with a
+  smallest angle of 0.56° become 5,442 with 22.6°, its deviation 0.0458 mm both times; the part meshes, its volume
+  within 0.13 % of the kernel's. With a fillet of radius 0.4318 mm the kernel's triangles reach 2.66° and the face is
+  sampled as before.
 - **Mesh key.** The features of sections 5 and 6 are part of the geometry, so they enter the mesh key as
-  every feature does, and so does an import's `surfaces` (section 4.8), which changes the geometry; `name` and
-  `appearance` do not.
+  every feature does, and so do an import's `surfaces` (section 4.8) and `unplaced` (section 4.2.3), which change
+  the geometry; `name`, `appearance` and an instance's `source` do not.
+- **Assemblies from a file** (section 4.2). An assembly's own `files`, an instance's `source` and an import's
+  `unplaced` are version 16 keys, each taken from one constant per reader (freezing, above); a version 15
+  document with any of them is refused with `CAD_SCHEMA` at its path.
 
 ## 12. Registered cases
 
@@ -1123,7 +1294,54 @@ The acceptance cases of stage 8 were registered before implementation, against t
 their own (`tests/simcase/cad_cleanup_cases.json`). Each case names its independent reference (an exact volume,
 area or count from the file's construction, or a closed form for the analysis after clean-up). The families:
 
-- **IA**: STEP assemblies (section 4.2, planned): no case is registered yet;
+- **IA**: STEP assemblies (section 4.2). No file of the 49 public STEP files of the corpus holds an
+  assembly, so every case is a hand-made file whose transforms are written independently of the worker, from
+  explicit matrices; the tolerances are those of an exact construction read back, with the model size the diagonal
+  of the whole assembly's placed bounding box. Two public assemblies check product identity on real files beside
+  them: NIST's AM Bench plate layout (AMB2022-01, public domain, 3 products and 7 occurrences, one level; PA1, fetched
+  and not stored) and STEPcode's AS1 (5 products, 18 occurrences, four levels; PA2, a reference only, its file stating
+  no licence):
+  - **IA1** two levels: a root places a sub-assembly, rotated, that places one part twice, beside a second part:
+    2 part definitions, 3 instances; each `placement` against the composition done by hand (translation within
+    1e-9 of the model size, every entry of the rotation matrix within 1e-12); each instance's placed bounding box
+    against the listing's placed solid within 1e-9 of the model size; each part definition's own bounding box
+    against its construction within the same;
+  - **IA2** one part placed three times, turned 90° about z, 180° about x and 120° about (1, 1, 1): the first two
+    written with axis entries 0 and ±1 and the angle exactly 90 and 180, the third's axis against the unit
+    (1, 1, 1)/√3 within 1e-12 and its angle within 1e-12 degrees; the part read once (one import per item in one part
+    definition);
+  - **IA3** a mirrored placement and **IA4** a scaled one, written as a CARTESIAN_TRANSFORMATION_OPERATOR_3D (an
+    axis3 of (0, 0, −1); a `scale` of 2): `CAD_IMPORT` `placement` with the occurrence, the determinant and the scale
+    exact (measured: the kernel keeps both, a mirror with axis2 written or left out, determinant −1, and a scale of
+    2, determinant 8, columns 2, the placed boxes equal to the hand composition); the same file imports into a part as
+    before;
+  - **IA5** 65 placements of one box, and 33 products of one box each: `CAD_IMPORT` `assembly_size` with the
+    counts, before any part is read;
+  - **IA6** names and colours: a usage name of 81 characters cut at 80 at a character boundary (with a Hangul
+    character across the cut), an empty name, and a coloured product whose colour reaches every instance;
+  - **IA7** the own solid of a root product placed nowhere else, and a solid outside every product: one part
+    definition named after the file without its extension, at the identity, each body where the file draws it, the
+    root's transform not the identity;
+  - **IA8** the text once: two part definitions reading one file of 6 MiB are within the 10 MiB limit, and the
+    document holds one copy of the text; it can be generated (padding entities), not stored;
+  - **IA9** a replacement by the same file with one occurrence removed and one product renamed: instances kept by
+    `source`, the removed one in the notice, the unplaced imports re-pointed (section 4.3);
+  - **IA10** an unplaced and a placed import of one solid: two entries of the import cache, two mesh keys
+    (worker unit test, no file needed beyond IA1's);
+  - **IA11** a sub-assembly with a body of its own, and a product placed at a root and below it: each an instance
+    of its product's part definition, placements as in IA1;
+  - **IA12** the document size: the generated documents of section 4.2.4 at the limits, refused with `CAD_SIZE`
+    when every Hangul name differs, built when none differs;
+  - **IA13** deep nesting: one sub-assembly placed under two parents at depth 3 to 4, one part definition per leaf
+    product, instance names repeated;
+  - **IA14** one product of three solids placed twice: one part definition of three imports in reader order;
+  - **IA15** two products of the same geometry and different items stay two part definitions; one product reached
+    through two parents stays one;
+  - **IA16** an assembly in inches: the document's unit `in`, placements in it exactly (25.4 mm);
+  - **IA17** a `source` 32 deep read, 33 deep refused (the reader; the document can be generated);
+  - **IA18** to **IA20** a replacement (section 4.3, QA1): an instance not moved takes the new file's placement; one
+    moved and moved back counts as not moved; one moved, and one whose `fixed` the user removed, keep theirs and are
+    named in the notice.
 - **IO**: open shells: the listing's `free_edges`, `largest_gap_mm` and `repairable_at_mm` on shells with
   known gaps, and the import after `repair` at that gap;
 - **CR**: `repair` on gaps of known width; `patch_holes` on a missing planar face (exact volume);
@@ -1140,9 +1358,9 @@ area or count from the file's construction, or a closed form for the analysis af
 | Part | Changes |
 |---|---|
 | Contract and readers | this page and its Korean counterpart; the readers (JS, Rust, Python) for version 16, the new keys and features, and the upgrade |
-| Worker | the import tree, names and colours; the open-shell diagnostics; `repair`, `defeature`, `enclosure`, `cavity`; protocol 10's extensions; the measurements of section 7 |
+| Worker | the import tree, names and colours; the listing's `tree` and the unplaced import (section 4.2); the open-shell diagnostics; `repair`, `defeature`, `enclosure`, `cavity`; protocol 10's extensions; the measurements of section 7 |
 | Server | the protocol 10 check; meshing of region bodies and shared faces; the limits |
-| Studio | the import dialog for assemblies and open solids; the clean-up and region features' forms, their replies and notices |
+| Studio | the import dialog for assemblies and open solids; the assembly built from the listing, `source` and the replacement of section 4.3; the clean-up and region features' forms, their replies and notices |
 | Acceptance | the corpus of section 12 |
 | IGES survey | IGES coverage (section 4.6) and the test that fixes the restatement order |
 
@@ -1202,6 +1420,11 @@ Answered:
   marked `"naming": "translation"`; matching them back to DE numbers waits for measurements on public IGES
   files written by other systems (of the NIST CTC 01–05 parts), in a later version (section 4.6). All five
   of those files read as sewn shells (`"naming": "translation"`).
+
+- **QA1 (coordinator, 2026-12-23).** On replacing an assembly's file, a kept instance whose placement equals the
+  old file's takes the new file's placement; one that differs, or whose `fixed` constraint was removed, keeps its own
+  and is named in the notice (section 4.3). The file is the only authority on a section 4.2 assembly; keeping every
+  old placement would show a stale assembly without a word.
 
 None of these is open; section 15.8 holds the questions of second-order elements.
 
@@ -1667,7 +1890,7 @@ present with the key (`straight_faces` empty when every middle node is at its ex
 
 ## 18. A study's bodies
 
-**Status: accepted; built: the readers, Studio's edit rule, the worker's contact pairs, the server and Studio's study panel.** Studio's reader and the worker's take the key and give its refusals, and Studio's edits keep the lists (section 18.1). The worker gives the contact pairs with `--contact-pairs` (section 18.2.1). The server solves on the listed bodies at element order 1 and 2 (section 18.2: their own node numbering, contacts with left-out bodies free, anchor groups of listed bodies; section 18.3: the whole model's heat read at the listed nodes and edge nodes). It asks for the contact pairs, so a support or load on a face that left-out bodies cover, wholly or in part, acts on all of that face except the part another listed body covers, and the face is in the record's surface; a symmetry face takes its plane from its paired facets too. It gives the refusals of section 18.4 before meshing (`CAD_STUDY_BODIES` `condition`, a structural condition on faces of listed and left-out bodies; `coupled`, coupled heat and structure), sets aside the structural conditions wholly on left-out bodies, writes the record of section 18.5 (`mesh.solved_tetrahedra`, `values.unused_conditions`), keeps the list in the elastic solve's reuse key only, and estimates as on several meshes (section 18.5). Studio's study panel lists the model's bodies with a box each (every box ticked writes no key), names before the run the structural conditions a study leaves out and a condition the run refuses, and shows the result's bodies and unused conditions and the estimate's share. Not built: a study with the key on several meshes (version 15 section 8), refused with `CAD_STUDY_BODIES` `{"reason": "not_built", "study"}`. The coordinator accepted this section on 2026-12-23, after the
+**Status: accepted; built: the readers, Studio's edit rule, the worker's contact pairs, the server and Studio's study panel.** Studio's reader and the worker's take the key and give its refusals, and Studio's edits keep the lists (section 18.1). The worker gives the contact pairs with `--contact-pairs` (section 18.2.1). The server solves on the listed bodies at element order 1 and 2 (section 18.2: their own node numbering, contacts with left-out bodies free, anchor groups of listed bodies; section 18.3: the whole model's heat read at the listed nodes and edge nodes). It asks for the contact pairs, so a support or load on a face that left-out bodies cover, wholly or in part, acts on all of that face except the part another listed body covers, and the face is in the record's surface; a symmetry face takes its plane from its paired facets too. It gives the refusals of section 18.4 before meshing (`CAD_STUDY_BODIES` `condition`, a structural condition on faces of listed and left-out bodies), solves coupled heat and structure on one mesh with the thermoelastic term on the listed bodies only (section 18.4), sets aside the structural conditions wholly on left-out bodies, writes the record of section 18.5 (`mesh.solved_tetrahedra`, `values.unused_conditions`), keeps the list in the elastic solve's reuse key only, and estimates as on several meshes (section 18.5). Studio's study panel lists the model's bodies with a box each (every box ticked writes no key), names before the run the structural conditions a study leaves out and a condition the run refuses, and shows the result's bodies and unused conditions and the estimate's share. Not built: a study with the key on several meshes (version 15 section 8), refused with `CAD_STUDY_BODIES` `{"reason": "not_built", "study"}`. The coordinator accepted this section on 2026-12-23, after the
 readings of the server, the worker and Studio. It comes from a customer walk: a model with
 an air box cannot run a structural study today. The air covers every face of the part, so the part's supports and
 loads no longer lie on exposed faces (`CAD_CONDITION_INTERFACE`), and the air has no elastic values
@@ -1769,9 +1992,15 @@ conductivity.
   `CAD_STRUCTURE_ANCHOR` (section 18.2). A face of a listed body that other listed bodies cover wholly stays refused with
   `CAD_CONDITION_INTERFACE`, as today.
 - A study whose structure takes part in a two-way coupling (a `thermo_structural` study with
-  `coupling.thermoelastic`, version 14 section 5, or a structure inside a coupled Joule loop) is refused with
-  `CAD_STUDY_BODIES`, `params` `{"reason": "coupled"}`, before meshing: the heat would read a mechanical term that is
-  missing outside the listed bodies. A later version may allow it with that term zero there.
+  `coupling.thermoelastic`, version 14 section 5) solves on one mesh: the heat on every body, the structure on the
+  listed bodies at the same nodes. On the listed bodies the heat takes the thermoelastic term `−T₀ β tr(∂ε/∂t)` and
+  the capacity at constant strain `ρc − 3 T₀ α β` (version 14 section 9). A left-out body has no strain in the
+  study: it takes no thermoelastic term, its capacity is `ρc` as given, and `CAD_MATERIAL_PROPERTY` `capacity` is
+  checked on the listed bodies only (a left-out body whose own `ρc − 3 T₀ α β` would not be positive is not refused). A face that a left-out body covers stays inside the heat's model (the contact
+  conducts as without the key) and is free for the structure unless a condition holds it (section 18.2.1). Without
+  `coupling.thermoelastic`, a structure under a coupled Joule loop is fed one way: the loop does not read the
+  structure, and the listed bodies read its last temperature at their nodes. Element order 2 keeps section 15.3,
+  which refuses coupled thermo-elasticity. `CAD_STUDY_BODIES` `coupled` is no longer given.
 - Thermal conditions belong to the heat solve and are checked on the whole model, as today. Section 11's
   `no_triangle` check takes the structural conditions of the listed bodies.
 
@@ -1803,7 +2032,9 @@ conductivity.
   part of version 12's count, computed in full for each body. The estimate's reply gives that share as
   `solved_tetrahedra`, right after its `tetrahedra`, only with a key that leaves a body out, so that Studio can say why the structure's
   figures are smaller than the mesh's. After meshing, the structure counts the listed
-  bodies' tetrahedra and the nodes they use.
+  bodies' tetrahedra and the nodes they use. A coupled study (section 18.4) repeats its solves over the loop's
+  iterations as on one mesh, the structure's terms on the listed bodies' share, and gives `coupling` as version 14
+  section 9 does.
 
 ### 18.6 Registered cases (proposed)
 
@@ -1817,11 +2048,18 @@ conductivity.
 - **SB4**: `bodies` naming every body gives the record of the same study without the key, apart from the embedded
   document.
 - **SB5**: the refusals in order: the reader's (kind, empty list, unknown body, repeated body, order), a structural
-  condition with faces on the part and on the air, the key on a coupled study, a listed body without `young_modulus`; and an unlisted body without elastic values is
+  condition with faces on the part and on the air, a listed body without `young_modulus`; and an unlisted body without elastic values is
   accepted.
 - **SB6**: two parts and two structural studies in one document, each study listing one part and the document
   holding each part's own support and load. Each study gives the result of its part solved alone on the same mesh,
   and lists the other part's conditions in `unused_conditions`.
+- **SB7**: two bonded steel bars, insulated, both heated at q = ρc × 1 K/s, coupled thermo-elastically over a
+  transient heat study, the study listing one bar on rollers. Both bars rise at exactly 1 K/s: the listed bar expands
+  freely, so its thermoelastic heat gives `ρc` back, and the left-out bar has `ρc` by rule; the listed bar is free of
+  stress and its displacement is affine with strain `α t`.
+- **SB8**: the same coupling on two separate steel blocks, the listed one held on all its faces. The held block rises
+  at q / (ρc − 3 T₀ α β), 1.0183923705722 K/s for steel at 300 K, and the left-out block at q / ρc, 1 K/s; the held
+  block's principal stresses are −β (T − T₀).
 - A Studio scenario: the air box document of the customer walk runs with the part listed.
 
 ### 18.7 Who changes what

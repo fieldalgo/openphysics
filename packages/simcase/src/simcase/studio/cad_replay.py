@@ -389,8 +389,15 @@ def worker_mismatch(expected_protocol, result):
                         "expected_protocol": expected_protocol, "expected_kernel": REVISION})
 
 
+#: cad_document_v16.md section 10: the keys every solid of a version 16 listing carries (section 4.5's
+#: ``measure_reliable``, section 4.4's ``open_kind``, section 4.9's ``acceptable``); with the reply's ``issues``
+#: and ``tree``, a worker of protocol 10 without them is refused by name instead of read as reliable.
+LISTING_SOLID_KEYS = ("measure_reliable", "open_kind", "acceptable")
+
+
 def worker_lacks(feature, message):
-    """CAD_VERSION ``worker_feature``: the installed worker answers but lacks ``feature`` ("plc" or "edge_points")."""
+    """CAD_VERSION ``worker_feature``: the installed worker answers but lacks ``feature`` ("plc", "edge_points" or
+    "listing")."""
     return dict(ok=False, code="CAD_VERSION", refused=message + " " + WORKER_INSTALL,
                 params={"reason": "worker_feature", "feature": feature})
 
@@ -494,13 +501,20 @@ _SURVEY_BODY = re.compile(r"[A-Za-z0-9_.-]{1,64}")
 
 
 def replay(doc, *, for_mesh=False, h_mm=None, curve_tolerance_mm=None, edge_points=False, defeature_survey=None,
-           face_geometry=None, contact_pairs=False):
+           face_geometry=None, contact_pairs=False, h_list=None):
     """Replay ``doc`` in the worker; with ``for_mesh``, ask for its PLC (version 6 section 8).
 
     ``h_mm`` is the run's target size and ``curve_tolerance_mm`` the optional chord tolerance on
     curved faces; both go to the worker's ``--plc`` request, which checks them. ``edge_points`` asks for the exact
     middle points of the curved faces' edges as well (cad_document_v16.md section 17.2). ``contact_pairs`` asks for each
     contact facet's pair of faces and each pair's area (the worker's ``--contact-pairs``, section 18.2.1).
+
+    ``h_list`` (with ``for_mesh``, in place of ``h_mm``) is a list of 1 to 16 target sizes: the worker replays the
+    document once and answers each size (``--h-list``), and the result is a list of one result per size, in the
+    list's order, each what ``h_mm`` set to that size would return, or a size's own refusal. The request has the time
+    limit of one size, ``plc_time_limit``. A refusal of the whole request (the worker busy, missing or stopped at that
+    limit) stands on every size. A
+    list that is not 1 to 16 numbers is refused with ``CAD_SCHEMA`` at ``/h_list`` before the worker runs.
 
     ``defeature_survey`` (version 16 section 5.2, "The sizes a body has") names a body whose holes, fillets and
     chamfers the replay lists without removing any (the worker's ``--defeature-survey``). A value that is not of a
@@ -513,23 +527,76 @@ def replay(doc, *, for_mesh=False, h_mm=None, curve_tolerance_mm=None, edge_poin
     def refused(code, message):
         return dict(ok=False, code=code, refused=message)
 
+    if h_list is not None:
+        listed = isinstance(h_list, (list, tuple)) and 1 <= len(h_list) <= 16 and all(
+            isinstance(h, (int, float)) and not isinstance(h, bool) for h in h_list)
+        if not (listed and for_mesh and h_mm is None):
+            return [dict(ok=False, code="CAD_SCHEMA", path="/h_list",
+                         refused="h_list is 1 to 16 sizes in mm, for a mesh, in place of h_mm.")] * (
+                len(h_list) if listed else 1)
+        return _replay_lines(doc, len(h_list), dict(
+            for_mesh=True, h_list=h_list, curve_tolerance_mm=curve_tolerance_mm, edge_points=edge_points,
+            defeature_survey=defeature_survey, face_geometry=face_geometry, contact_pairs=contact_pairs))
+    return _replay_lines(doc, None, dict(
+        for_mesh=for_mesh, h_mm=h_mm, curve_tolerance_mm=curve_tolerance_mm, edge_points=edge_points,
+        defeature_survey=defeature_survey, face_geometry=face_geometry, contact_pairs=contact_pairs))
+
+
+def _replay_lines(doc, sizes, options):
+    """``replay`` itself: one result for a plain request (``sizes`` None), or a list of ``sizes`` results, one per
+    line of the worker's ``--h-list`` reply; a refusal of the whole request stands on every size."""
+    def refused(code, message):
+        return dict(ok=False, code=code, refused=message)
+
+    def each(result):
+        return result if sizes is None else [result] * sizes
+
+    for_mesh, edge_points, contact_pairs = options["for_mesh"], options["edge_points"], options["contact_pairs"]
+    h_mm, h_list, curve_tolerance_mm = options.get("h_mm"), options.get("h_list"), options["curve_tolerance_mm"]
+    defeature_survey, face_geometry = options["defeature_survey"], options["face_geometry"]
     if defeature_survey is not None and not (isinstance(defeature_survey, str)
                                              and _SURVEY_BODY.fullmatch(defeature_survey)):
-        return dict(ok=False, code="CAD_SCHEMA", path="/defeature_survey",
-                    refused="A defeature survey names a body by its ID: 1 to 64 letters, digits, _, . or -.")
+        return each(dict(ok=False, code="CAD_SCHEMA", path="/defeature_survey",
+                         refused="A defeature survey names a body by its ID: 1 to 64 letters, digits, _, . or -."))
     if face_geometry is not None and not isinstance(face_geometry, bool):
-        return dict(ok=False, code="CAD_SCHEMA", path="/face_geometry", refused="face_geometry is true or false.")
+        return each(dict(ok=False, code="CAD_SCHEMA", path="/face_geometry", refused="face_geometry is true or false."))
     problem = check_document(doc)
     if problem:
-        return problem
+        return each(problem)
     raw, too_large = _encoded(doc)
     if too_large:
-        return too_large
+        return each(too_large)
     worker = worker_path()
     if not worker:
-        return worker_missing()
+        return each(worker_missing())
     if not _slots.acquire(blocking=False):
-        return refused("CAD_BUSY", "The CAD worker is busy. Try again.")
+        return each(refused("CAD_BUSY", "The CAD worker is busy. Try again."))
+
+    def checked(line):
+        """One reply of the worker, checked as Studio reads it: the reply, or a refusal."""
+        try:
+            result = json.loads(line)
+            if not result["ok"]:
+                return result
+            if result.get("protocol") != reply_protocol(doc) or result.get("kernel_commit") != REVISION:
+                return worker_mismatch(reply_protocol(doc), result)
+            if result.get("stage") not in ("empty", "sketch"):
+                _check_sources(result)
+            if for_mesh:
+                if result.get("stage") in ("empty", "sketch"):
+                    return refused("CAD_MESH", "Extrude a solid before meshing.")
+                if result.get("plc", {}).get("version") != 2:
+                    return worker_lacks("plc", "The installed CAD worker lacks the planar boundary adapter.")
+                if edge_points and "edge_points" not in result["plc"]:
+                    return worker_lacks("edge_points", "The installed CAD worker gives no points for curved edges.")
+                if contact_pairs and "facet_pairs" not in result["plc"]:
+                    return worker_lacks("contact_pairs", "The installed CAD worker gives no pairs of faces in its contacts.")
+            elif result.get("stage") not in ("empty", "sketch"):
+                result["display"] = _display(result)
+            return result
+        except (ValueError, KeyError, TypeError, IndexError):
+            return refused("CAD_WORKER", "The SolidCore worker could not return a valid body.")
+
     try:
         args = [worker]
         if defeature_survey is not None:
@@ -540,41 +607,34 @@ def replay(doc, *, for_mesh=False, h_mm=None, curve_tolerance_mm=None, edge_poin
             args.append("--plc")
             if h_mm is not None:
                 args.append(f"--h-mm={float(h_mm)!r}")
+            if h_list is not None:
+                args.append("--h-list=" + ",".join(repr(float(h)) for h in h_list))
             if curve_tolerance_mm is not None:
                 args.append(f"--curve-tolerance-mm={float(curve_tolerance_mm)!r}")
             if edge_points:
                 args.append("--edge-points")
             if contact_pairs:
                 args.append("--contact-pairs")
+        # a list of sizes has the one limit of a single size, which the worker gives its own steps too
         job = run_process(args, input=raw, timeout=plc_time_limit(doc) if for_mesh else time_limit(doc),
                           env=worker_env(time_limit(doc)))
-        result = json.loads(job.stdout)
-        if not result["ok"]:
-            return result
-        if result.get("protocol") != reply_protocol(doc) or result.get("kernel_commit") != REVISION:
-            return worker_mismatch(reply_protocol(doc), result)
-        if result.get("stage") not in ("empty", "sketch"):
-            _check_sources(result)
-        if for_mesh:
-            if result.get("stage") in ("empty", "sketch"):
-                return refused("CAD_MESH", "Extrude a solid before meshing.")
-            if result.get("plc", {}).get("version") != 2:
-                return worker_lacks("plc", "The installed CAD worker lacks the planar boundary adapter.")
-            if edge_points and "edge_points" not in result["plc"]:
-                return worker_lacks("edge_points", "The installed CAD worker gives no points for curved edges.")
-            if contact_pairs and "facet_pairs" not in result["plc"]:
-                return worker_lacks("contact_pairs", "The installed CAD worker gives no pairs of faces in its contacts.")
-        elif result.get("stage") not in ("empty", "sketch"):
-            result["display"] = _display(result)
-        return result
+        if sizes is None:
+            return checked(job.stdout)
+        lines = job.stdout.splitlines()
+        # one line stands for every size: a refusal of the options, or one before the sampling
+        if len(lines) == 1:
+            lines = lines * sizes
+        if len(lines) != sizes:
+            raise ValueError("The CAD worker did not answer every size")
+        return [checked(line) for line in lines]
     except subprocess.TimeoutExpired:
-        return _timed_out()
+        return each(_timed_out())
     except Cancelled:
-        return cancelled()
+        return each(cancelled())
     except subprocess.CalledProcessError as error:
-        return _stopped(error)
+        return each(_stopped(error))
     except (OSError, ValueError, KeyError, TypeError, IndexError):
-        return refused("CAD_WORKER", "The SolidCore worker could not return a valid body.")
+        return each(refused("CAD_WORKER", "The SolidCore worker could not return a valid body."))
     finally:
         _slots.release()
 
@@ -617,6 +677,16 @@ def cache_dir():
 CACHE_BUDGET_ENV = "OPENPHYSICS_CAD_STEP_CACHE_BUDGET_S"
 
 
+#: Variables the worker reads for tests alone: the test's own limit on a request's samplings (replay.rs), a switch
+#: that leaves no time for a second sampling (sample.rs), the
+#: number of kernel calls after which a defeature's removal stops as if out of time (defeature.rs), and the grouped
+#: contact route made to fail as a kernel failure would (plc.rs). Tests run the worker directly with them; the server
+#: never passes them on (``worker_env``).
+WORKER_TEST_ONLY_ENV = ("OPENPHYSICS_CAD_TEST_SAMPLING_LIMIT_S", "OPENPHYSICS_CAD_TEST_NO_SECOND_SAMPLING",
+                        "OPENPHYSICS_CAD_DEFEATURE_TEST_CALLS", "OPENPHYSICS_CAD_FORCE_GROUP_FAILURE",
+                        "OPENPHYSICS_CAD_TEST_SAMPLING_CACHE_OFF")
+
+
 def worker_env(budget):
     """The worker's environment: the server's, with ``OPENPHYSICS_CAD_STEP_CACHE`` set to the import
     cache directory (section 4) or removed when there is none, so the worker never uses a cache the
@@ -625,8 +695,12 @@ def worker_env(budget):
     ``budget`` (s) is the shortest time limit of any request on the same file text, ``time_limit(doc)``: the worker writes what a request read into the cache only when the
     request ended within it. A request the server stops at its limit, or one that only a longer limit let
     finish, so leaves the cache as it was, and a later request on the same text reads as this one did:
-    its result does not depend on what the cache holds."""
-    env = {k: v for k, v in os.environ.items() if k not in ("OPENPHYSICS_CAD_STEP_CACHE", CACHE_BUDGET_ENV)}
+    its result does not depend on what the cache holds.
+
+    A variable that only tests give the worker (``WORKER_TEST_ONLY_ENV``) is never passed on, so a server whose
+    environment happens to hold one answers as any other."""
+    env = {k: v for k, v in os.environ.items()
+           if k not in ("OPENPHYSICS_CAD_STEP_CACHE", CACHE_BUDGET_ENV, *WORKER_TEST_ONLY_ENV)}
     where = cache_dir()
     if where is not None:
         env["OPENPHYSICS_CAD_STEP_CACHE"] = where
@@ -716,11 +790,25 @@ def step_list(name, text):
             listed["format"] = result["format"]
         if not isinstance(listed["solids"], list) or not isinstance(listed["warnings"], list):
             raise TypeError("solids and warnings are lists")
+        if not all(isinstance(s, dict) for s in listed["solids"]):
+            raise TypeError("each solid is an object")
+        # cad_document_v16.md section 10: a worker of protocol 10 that lists without version 16's keys (the
+        # structured issues, the product tree, each solid's measure_reliable, open_kind and acceptable) is
+        # refused by name; Studio would otherwise read its solids' measures as reliable
+        if "issues" not in result or "tree" not in result or not all(
+                all(k in s for k in LISTING_SOLID_KEYS) for s in listed["solids"]):
+            return worker_lacks("listing", "The installed CAD worker lists a file's solids without the keys of "
+                                           "CAD document version 16.")
+        # cad_document_v16.md section 4.2.1: a STEP file's product tree, null without an assembly
+        if result["tree"] is not None and not (isinstance(result["tree"], dict)
+                                               and isinstance(result["tree"].get("products"), list)
+                                               and isinstance(result["tree"].get("occurrences"), list)):
+            raise TypeError("tree is null or holds products and occurrences")
+        listed["tree"] = result["tree"]
         # cad_document_v16.md section 4.5: the warnings as structured issues, beside version 7's strings
-        if "issues" in result:
-            if not isinstance(result["issues"], list):
-                raise TypeError("issues are a list")
-            listed["issues"] = result["issues"]
+        if not isinstance(result["issues"], list):
+            raise TypeError("issues are a list")
+        listed["issues"] = result["issues"]
     except (KeyError, TypeError):
         return dict(ok=False, code="CAD_WORKER", refused="The SolidCore worker could not return a valid reply.")
     return dict(ok=True, **listed, sha256=sha256, bytes=size)

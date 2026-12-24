@@ -55,7 +55,7 @@ __all__ = ["FsiConvergenceError", "SteadyFsi3DResult", "fluid_boundary_force_3d"
 #: a "direct" flow solve above this many unknowns warns with the memory it is estimated to need
 DIRECT_WARNING_UNKNOWNS = 150_000
 #: the measured peak of a "direct" solve_navier_stokes_3d (unknowns, GiB) the estimate is scaled from
-_DIRECT_MEMORY_RECORD = (115_700, 9.2)
+_DIRECT_MEMORY_RECORD = (115_700, 2.7)
 #: the solid's Newton tolerance (solve_hyperelastic_3d's relative_tolerance)
 SOLID_TOLERANCE = 1e-10
 #: a converged moved fluid tetrahedron below this fraction of its reference volume warns
@@ -440,7 +440,7 @@ def _choice(value, name, options):
 
 
 def estimated_direct_memory_gib(unknowns):
-    """The memory (GiB) a "direct" flow solve of this many unknowns is estimated to need: the measured 9.2 GiB at
+    """The memory (GiB) a "direct" flow solve of this many unknowns is estimated to need: the measured 2.7 GiB at
     115,700 unknowns scaled with the square of the unknowns (sparse LU fill of 3D meshes; a rough estimate)."""
     n, gib = _DIRECT_MEMORY_RECORD
     return gib * (unknowns / n) ** 2
@@ -571,7 +571,7 @@ def _prepare(mesh, *, mass_density, dynamic_viscosity, prescribed_velocity, youn
                           "validated choice there", UserWarning, stacklevel=3)
     if solver == "direct" and unknowns > DIRECT_WARNING_UNKNOWNS:
         warnings.warn(f"the flow has {unknowns} unknowns and solver='direct'; its sparse LU is estimated to need about "
-                      f"{estimated_direct_memory_gib(unknowns):.0f} GiB (scaled from 9.2 GiB measured at 115,700 "
+                      f"{estimated_direct_memory_gib(unknowns):.0f} GiB (scaled from 2.7 GiB measured at 115,700 "
                       "unknowns); solver='gmres' needs far less", ResourceWarning, stacklevel=3)
     # the mesh motion: held at the interface and on the other fluid faces, except components left free by a slip
     # (a free component slides only where it is tangent to the face: an outflow (None, 0, 0) on a face normal to x

@@ -1111,6 +1111,7 @@ impl Features {
         analytic: bool,
         open_ok: bool,
         accept: bool,
+        unplaced: bool,
     ) -> Result<(), Error> {
         let path = format!("/commands/{index}");
         register(ids, &id)?;
@@ -1132,6 +1133,9 @@ impl Features {
                 }
             }))
             .map_err(|e| at(&path, e))?;
+        // v16 section 4.2.3 (draft): the solid moved back by the inverse of the transform the file composes at its
+        // occurrence, after the import's checks and repair, so the body is its product's own geometry
+        let imported = if unplaced { unplace(imported, &path, &positions)? } else { imported };
         // v16 section 4.9: a solid that fails only the kernel's tests an import may accept, imported as read
         // under `accept`, with the tests it was accepted on
         if let Some(tests) = &imported.accepted {
@@ -1909,14 +1913,15 @@ impl Features {
     }
 
     /// The reply of the model: every body with its measure, face table and display mesh, or, for
-    /// meshing, the planar boundary of the one body (contract section 10).
+    /// meshing, the planar boundary of the one body (contract section 10), one reply per request's size
+    /// (`--h-list`). A refusal before the sampling is the answer for every size (the outer error).
     pub fn build(
         self,
         sketches: &Sketches,
         conditions: &[FixedTemperature],
         pending: Vec<(usize, usize, &Unresolved)>,
-        request: Option<plc::Request>,
-    ) -> Result<Value, Error> {
+        requests: Option<Vec<plc::Request>>,
+    ) -> Result<Vec<Result<Value, Error>>, Error> {
         let bodies: Vec<(&str, &Solid)> =
             self.bodies.iter().map(|(b, s)| (b.as_str(), s)).collect();
         let (tables, unresolved_sources) =
@@ -1992,7 +1997,7 @@ impl Features {
                 None => format!("?{}/{}", ids[body], n.unwrap_or(face)),
             }
         };
-        reply["contacts"] = plc::contacts_json(&meeting, &ids, &name, request.as_ref().is_some_and(|r| r.contact_pairs));
+        reply["contacts"] = plc::contacts_json(&meeting, &ids, &name, requests.as_ref().and_then(|r| r.first()).is_some_and(|r| r.contact_pairs));
         for (k, b) in out.iter_mut().enumerate() {
             for (face, covered, whole) in plc::covered(&meeting, k) {
                 if let Some(n) = tables[k].iter().position(|f| f.index == face) {
@@ -2001,7 +2006,7 @@ impl Features {
                 }
             }
         }
-        if request.is_some() {
+        if let Some(requests) = requests {
             // Contract version 6 section 8: overlapping volumes, then contact areas the worker
             // cannot compute, are refused before meshing.
             if let Some(&(i, j)) = meeting.overlaps.first() {
@@ -2036,23 +2041,39 @@ impl Features {
                 }
                 Error::coded("CAD_MESH_UNSUPPORTED", format!("The worker cannot sample face {face} for meshing.")).with_params(params)
             };
-            // PLC version 2 (contract version 6, section 8), curved edges and faces sampled.
-            let request = request.expect("a meshing request");
-            let sizing = plc::Sizing { h: request.h_mm, tolerance: Some(request.curve_tolerance_mm.unwrap_or(plc::DEFAULT_CURVE_TOLERANCE_MM.min(request.h_mm))), edge_points: request.edge_points, contact_pairs: request.contact_pairs };
-            return match plc::plc(&ids, &kernels, &meeting, &name, sizing)? {
-                Ok(built) => {
-                    reply["bodies"] = json!(out);
-                    reply["plc"] = built;
-                    Ok(reply)
-                }
-                // the sampling and the contacts above do not agree on a shared face
-                Err(plc::Unsampled(k, face, Some(plc::UNSHARED), _)) => {
-                    let pair = meeting.contact_at(k, face).map_or([ids[k], ids[k]], |c| [ids[c.a], ids[c.b]]);
-                    Err(Error::coded("CAD_MESH_UNSUPPORTED", format!("The contact area of two bodies cannot be computed at face {}.", name(k, face)))
-                        .with_params(json!({"reason":"contact","bodies":pair,"face":name(k, face)})))
-                }
-                Err(plc::Unsampled(k, face, cause, off)) => Err(refuse(name(k, face), cause, off)),
-            };
+            // PLC version 2 (contract version 6, section 8), curved edges and faces sampled, at each size in turn.
+            return Ok(requests
+                .into_iter()
+                .map(|request| {
+                    let sizing = plc::Sizing { h: request.h_mm, tolerance: Some(request.curve_tolerance_mm.unwrap_or(plc::DEFAULT_CURVE_TOLERANCE_MM.min(request.h_mm))), edge_points: request.edge_points, contact_pairs: request.contact_pairs };
+                    // a face sampled on its spline although the kernel reads it as a torus counts as free-form (version 16
+                    // sections 6.3 and 11), with this size's tolerance and first chord, as its sampling has them
+                    let loose = plc::loose_faces(&kernels, &sizing, &meeting);
+                    let on_loose = |c: &plc::Contact| {
+                        (c.pieces_a.iter().any(|p| loose[c.a].contains(&p.face)) || c.pieces_b.iter().any(|p| loose[c.b].contains(&p.face)))
+                            && !one_operation(c)
+                    };
+                    if let Some(c) = meeting.contacts.iter().find(|c| on_loose(c)) {
+                        return Err(Error::coded("CAD_MESH_UNSUPPORTED", "The contact area of two bodies cannot be computed.")
+                            .with_params(json!({"reason":"contact","bodies":[ids[c.a], ids[c.b]]})));
+                    }
+                    match plc::plc(&ids, &kernels, &meeting, &name, sizing)? {
+                        Ok(built) => {
+                            let mut reply = reply.clone();
+                            reply["bodies"] = json!(out);
+                            reply["plc"] = built;
+                            Ok(reply)
+                        }
+                        // the sampling and the contacts above do not agree on a shared face
+                        Err(plc::Unsampled(k, face, Some(plc::UNSHARED), _)) => {
+                            let pair = meeting.contact_at(k, face).map_or([ids[k], ids[k]], |c| [ids[c.a], ids[c.b]]);
+                            Err(Error::coded("CAD_MESH_UNSUPPORTED", format!("The contact area of two bodies cannot be computed at face {}.", name(k, face)))
+                                .with_params(json!({"reason":"contact","bodies":pair,"face":name(k, face)})))
+                        }
+                        Err(plc::Unsampled(k, face, cause, off)) => Err(refuse(name(k, face), cause, off)),
+                    }
+                })
+                .collect());
         }
         // The display meshes, one per body, made at once on up to as many threads as the machine has
         // cores, and read in body order as before (the first failure in that order is the answer).
@@ -2066,7 +2087,7 @@ impl Features {
                 "edges_mm":mesh.edges,"edge_faces":mesh.edge_faces});
         }
         reply["bodies"] = json!(out);
-        Ok(reply)
+        Ok(vec![Ok(reply)])
     }
 }
 
@@ -2081,4 +2102,47 @@ pub fn undrawn(owners: impl Iterator<Item = usize>, faces: impl Iterator<Item = 
 pub fn undrawn_error(face: String) -> Error {
     Error::coded("CAD_WORKER", format!("The kernel's display mesh has no triangle on face {face}."))
         .with_params(json!({"reason": "display", "face": face}))
+}
+
+/// An import moved back by the inverse of the transform its file composes at its occurrence (v16 section 4.2.3,
+/// draft): the kernel's rigid move, which moves the record itself, so the faces keep their order and their sources.
+/// A transform that mirrors or scales is refused `placement`, as the listing's `tree` gives no placement for it; a move
+/// that would number the faces afresh is refused `CAD_WORKER` `history`, no face's source guessed.
+fn unplace(imported: step::Imported, path: &str, occurrence: &[usize]) -> Result<step::Imported, Error> {
+    let m = imported.transform;
+    let refuse = |reason: &str, message: String, params: Value| {
+        Err(at(path, Error::coded("CAD_IMPORT", message).with_params({
+            let mut p = params;
+            p["reason"] = json!(reason);
+            p
+        })))
+    };
+    if !crate::tree::rigid(&m) {
+        // the listing's numbers, to 1e-12 (tree::shape), so the refusal and the listing say the same
+        let (det, scale) = crate::tree::shape(&m);
+        return refuse(
+            "placement",
+            "The file mirrors or scales the solid at this occurrence; it cannot be read unplaced".into(),
+            // v16 sections 4.2.2 and 4.2.3: the occurrence whose composed transform is not rigid, then which way
+            json!({"occurrence": occurrence, "determinant": det, "scale": scale}),
+        );
+    }
+    if m == crate::tree::IDENTITY {
+        return Ok(imported);
+    }
+    let faces = imported.body.face_count();
+    let moved = kernel::transform_matrix(&imported.body, crate::tree::inverse(&m))
+        .map_err(|e| at(path, Error::coded("CAD_IMPORT", format!("The CAD kernel cannot move the solid back: {e}"))))?;
+    // the kernel's rigid move keeps each face where it was (an identity history); anything else renumbers them
+    let kept = moved.face_count() == faces
+        && moved.history().is_some_and(|h| {
+            h.faces.len() == faces
+                && h.faces.iter().enumerate().all(|(i, f)| matches!(f.origins[..], [kernel::history::FaceOrigin::Face { operand: 0, face }] if face == i))
+        });
+    if !kept {
+        // v16 section 4.2.3 and version 7: a face without an exact history is CAD_WORKER `history`, as elsewhere
+        return Err(Error::coded("CAD_WORKER", "The CAD kernel moved the solid back with its faces numbered afresh, so their sources would not hold")
+            .with_params(json!({"reason": "history"})));
+    }
+    Ok(step::Imported { body: moved, ..imported })
 }

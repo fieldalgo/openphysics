@@ -61,6 +61,7 @@ Python에서 제공하는 기능이 JSON/CLI나 Studio에도 자동으로 제공
 - [Studio 과도 열전도](../packages/simcase/thermal_transient_studio.md)
 - [튜토리얼: Studio에서 처음 만드는 3D 열 모델](../packages/simcase/studio_3d_tutorial.md)
 - [안내: STEP 파일에서 검증한 열·응력 결과까지](../packages/simcase/cad_imported_part_guide.md)
+- [안내: 조립체 STEP 파일 열기](../packages/simcase/cad_assembly_step_guide.md)
 - [튜토리얼: STEP 파일에서 브래킷의 응력까지](../packages/galerkin/step_stress_tutorial.md)
 - [튜토리얼: 셀 하나의 유효 물성과 층판 이론 비교](../packages/galerkin/unit_cell_tutorial.md)
 

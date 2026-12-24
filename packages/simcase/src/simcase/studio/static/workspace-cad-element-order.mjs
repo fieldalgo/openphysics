@@ -105,6 +105,19 @@ export const ELEMENT_MEANS={en:'Stresses are each tetrahedron\'s mean, and the l
 export const NODAL_MEANS={en:'The element mean is each tetrahedron\'s average; the value read at the nodes averages, at each node, the stress of the body\'s elements that meet there, and is the one to compare with a peak stress. The colours on the surface still come from the element means, so their largest value is the mean\'s, lower than the nodal one.',
  ko:'요소 평균은 사면체마다의 평균이고, 절점에서 읽은 값은 각 절점에서 그 바디의 요소들의 응력을 평균한 것으로, 최대 응력과 견줄 값입니다. 표면의 색은 여전히 요소 평균에서 나오므로 색의 최댓값은 평균의 값이며 절점 값보다 낮습니다.'};
 
+/** How far the listed stress may be from a peak, measured on one stepped bar with fillets of 1 to 10 mm (the guide,
+ * workspace.md, "Second-order elements with curved edges"); not a range for other parts. */
+export const FIRST_ORDER_PEAK={en:'To read a peak stress, use second order with curved edges. Measured on one test part, a stepped bar with fillets of 1 to 10 mm: in its fillets first-order elements gave 9 to 32 % less than a fine reference solve at the default curve tolerance.',
+ ko:'최대 응력은 휘어진 2차 요소로 보세요. 시험 부품 하나(필렛 1~10 mm의 계단형 막대)에서 잰 값으로, 그 필렛에서 1차 요소의 값은 기본 곡선 허용오차에서 정밀한 기준 해보다 9~32 % 낮았습니다.'};
+export const CURVED_PEAK={en:'For a peak stress in a fillet, set Curve tolerance (mm, optional) to at most 0.012 times the fillet\'s radius: 0.012 mm for a radius of 1 mm. That cuts its quarter turn into 6 pieces or more. On a part with many small fillets this tolerance for the whole model can be refused (too many elements, or a face that cannot be cut so finely): then use it on a model cut down to the region of interest, or accept fewer pieces. Measured on one test part, a stepped bar with fillets of 1 to 10 mm: in its fillets the nodal value was within 2 % of a fine reference solve with 6 pieces or more, and 2 to 31 % low with 2.',
+ ko:'필렛의 최대 응력은 곡선 허용오차 (mm, 선택)를 필렛 반지름의 0.012배 이하로 넣어 읽으세요. 반지름 1 mm이면 0.012 mm입니다. 그러면 90도가 6조각 이상으로 나뉩니다. 작은 필렛이 많은 부품에서는 모델 전체에 이 허용오차를 주면 거부될 수 있습니다(요소가 너무 많거나, 그렇게 잘게 나눌 수 없는 면이 있음). 그때는 관심 영역만 남긴 모델에 쓰거나, 더 적은 조각을 받아들이세요. 시험 부품 하나(필렛 1~10 mm의 계단형 막대)에서 잰 값으로, 그 필렛에서 절점 값은 6조각 이상이면 정밀한 기준 해와 2 % 안이었고, 2조각이면 2~31 % 낮았습니다.'};
+/** What the structural results say of their stresses, {en, ko}; `nodal`: the record lists the value read at the nodes too
+ * (curved edges). A second-order run with straight edges was not measured, so it is told no figure. */
+export function stressReadingText(record,nodal){
+ const [means,peak]=nodal?[NODAL_MEANS,CURVED_PEAK]:[ELEMENT_MEANS,record?.mesh?.element_order===2?null:FIRST_ORDER_PEAK];
+ return peak?{en:`${means.en} ${peak.en}`,ko:`${means.ko} ${peak.ko}`}:means;
+}
+
 /**
  * How a second-order run's elastic system was solved (version 16 section 15.5, the record's `solver`), {en, ko},
  * or null when the record has none (a first-order record, or a server before it): by factorization, by an
