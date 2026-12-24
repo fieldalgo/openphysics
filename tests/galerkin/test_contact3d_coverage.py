@@ -1,7 +1,7 @@
 """Large-sliding 3D contact that the slave surface does not resolve, a turned body, and mesh lines that coincide.
 
 F1: a rigid sphere (R 50, pressed 0.02, contact radius a = 1) on a block 10 x 10 x 5. With slave faces of 2.5a the
-large-sliding solve finds no contact while the sphere is inside the block (MissedContactWarning); with 1.67a a patch of
+large-sliding solve finds no contact while the sphere is inside the block: refused (MissedContactError); with 1.67a a patch of
 one node carries 1.9 times the Hertz force where 0.5a gives 1.33 (CoarseContactWarning); 0.5a is silent. (The
 small-sliding solvers have their own check, tests/galerkin/test_contact3d.py.)
 F2: a wheel sector rolled on a rigid plane by the large-sliding solver (linear in the strain): ContactRotationWarning.
@@ -13,7 +13,7 @@ import numpy as np
 import pytest
 
 from galerkin.contact3d import (CoarseContactWarning, ContactLoadStep3D, ContactPair3D, ContactRotationWarning,
-                                ElasticBody3D, MissedContactWarning, RigidSurface3D, solve_large_sliding_contact_3d,
+                                ElasticBody3D, MissedContactError, MissedContactWarning, RigidSurface3D, solve_large_sliding_contact_3d,
                                 solve_large_sliding_frictional_contact_3d)
 from galerkin.mesh3d import Mesh3D, box_mesh
 
@@ -50,10 +50,10 @@ def _sphere(n, cx=0.0, cy=0.0):
     return -force[2] / P_HERTZ, {w.category for w in caught}
 
 
-def test_a_sphere_between_coarse_slave_nodes_is_not_felt_and_warns():
-    ratio, said = _sphere(4)                                 # slave faces 2.5a
-    assert abs(ratio) < 1e-12                                # inside the block, no force: the failure the warning names
-    assert MissedContactWarning in said
+def test_a_sphere_between_coarse_slave_nodes_that_is_not_felt_is_refused():
+    body, pair = _block(4), ContactPair3D((0, "z1"), _cap())   # slave faces 2.5a: inside the block, no force
+    with pytest.raises(MissedContactError, match=r"^contact pair 0, step 0: .*no step finds contact"):
+        solve_large_sliding_contact_3d([ContactLoadStep3D([body], [pair])])
 
 
 def test_a_patch_of_few_nodes_warns():
@@ -118,9 +118,9 @@ def test_coinciding_mesh_lines_settle_on_a_fixed_topology():
     assert max(np.abs(a - b).max() for a, b in zip(exact.displacement, offset.displacement)) <= 1e-8 * scale
 
 
-def test_the_frictional_solver_warns_too():
+def test_the_frictional_solver_refuses_it_too():
     body, pair = _block(4), ContactPair3D((0, "z1"), _cap())
-    with pytest.warns(MissedContactWarning):
+    with pytest.raises(MissedContactError):
         solve_large_sliding_frictional_contact_3d([ContactLoadStep3D([body], [pair])], friction_coefficient=0.3)
 
 
@@ -131,19 +131,16 @@ def _down(nodes, tris):
     return nodes, tris
 
 
-def test_a_ridge_without_a_vertex_inside_the_block_warns():
+def test_a_ridge_without_a_vertex_inside_the_block_is_refused():
     """A rigid ridge along y, apex 0.02 deep between two node lines, slopes 0.1, ends 25 m outside the block: no
     master vertex lies inside, only its edge and faces."""
     h = 10.0 / 8
     x0 = -5 + 4 * h + h / 2
     nodes, tris = _down([[x, y, -0.02 + 0.1 * abs(x - x0)] for x in (x0 - 25, x0, x0 + 25) for y in (-30, 30)],
                         [[0, 2, 3], [0, 3, 1], [2, 4, 5], [2, 5, 3]])
-    with warnings.catch_warnings(record=True) as caught:
-        warnings.simplefilter("always")
-        force = solve_large_sliding_contact_3d([ContactLoadStep3D([_block(8)], [ContactPair3D(
-            (0, "z1"), RigidSurface3D(nodes, tris))])]).steps[0].contact[0].contact_force
-    assert force[2] == 0.0
-    assert MissedContactWarning in {w.category for w in caught}
+    with pytest.raises(MissedContactError):
+        solve_large_sliding_contact_3d([ContactLoadStep3D([_block(8)], [ContactPair3D(
+            (0, "z1"), RigidSurface3D(nodes, tris))])])
 
 
 def test_a_line_contact_one_node_wide_warns():
@@ -176,3 +173,15 @@ def test_a_bent_strip_warns_although_it_does_not_turn_as_a_whole():
         nodes, tris, prescribed_displacement=(0, 0, -0.05 * k / 4)))]) for k in range(1, 5)]
     with pytest.warns(ContactRotationWarning, match="95th percentile"):
         solve_large_sliding_contact_3d(steps)
+
+
+def test_a_ridge_deeper_than_one_slave_face_is_refused():
+    """The same ridge 1.5 deep with slopes 4 on 8 x 8 cells (slave faces 1.25): its overlap crosses the slave faces
+    deeper than one face size, and was dropped."""
+    h = 10.0 / 8
+    x0 = -5 + 4 * h + h / 2
+    nodes, tris = _down([[x, y, -1.5 + 4 * abs(x - x0)] for x in (x0 - 25, x0, x0 + 25) for y in (-30, 30)],
+                        [[0, 2, 3], [0, 3, 1], [2, 4, 5], [2, 5, 3]])
+    with pytest.raises(MissedContactError):
+        solve_large_sliding_contact_3d([ContactLoadStep3D([_block(8)], [ContactPair3D(
+            (0, "z1"), RigidSurface3D(nodes, tris))])])
