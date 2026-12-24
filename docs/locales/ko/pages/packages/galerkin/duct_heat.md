@@ -27,13 +27,13 @@ heat.maximum_wall_temperature_rise, heat.axial_temperature_gradient, heat.wall_n
 | --- | --- |
 | flow | `solve_mhd_duct`의 `MhdDuctResult`. 알짜 유량이 있어야 함 |
 | thermal_conductivity | W/(m K), `> 0`, 스칼라나 영역별. 고체 벽 포함 |
-| volumetric_heat_capacity | `rho c`, J/(m³ K), `> 0`, 스칼라나 영역별. 고체 영역은 빼도 됨 |
+| volumetric_heat_capacity | `rho c`, J/(m³ K), `> 0`, 스칼라나 영역별. 고체 영역의 값은 쓰지 않으므로 0이거나 빼도 됨 |
 | inward_heat_flux | `{태그: W/m²}`, 태그의 모든 점에서 같음. 음수면 냉각 |
 | axially_uniform_heat | `{태그나 태그 묶음: W/m}`, 관로 1 m마다 들어오는 열. 두껍거나 열을 잘 전하는 벽처럼 단면 둘레의 **온도가 하나인** 벽. 묶음끼리는 맞닿을 수 없음 |
-| heat_source_density | 유동이 내는 열 말고 더할 W/m³: 스칼라, 영역 표, `(Q, 2)` 위치의 콜백, 또는 아래의 배열 |
+| heat_source_density | 유동이 내는 열 말고 더할 W/m³: 스칼라, 영역 표, `(Q, 2)` 위치의 콜백, 또는 유동의 `heat_source_density()` 배열([아래](#평면-유동의-열)). 같은 유동의 배열이면 `joule_heating`과 `viscous_heating`을 끌 것 |
 | joule_heating, viscous_heating | 기본 `True`. 얇은 벽과 고체 벽의 열은 줄 발열에 듦 |
 
-그 밖의 바깥 변은 단열이고, 유동의 대칭면도 단열입니다. **관로를 따라** 온도가 일정한 벽은 분포가 줄어드는 다른 문제이며 키가 없습니다.
+태그끼리 변을 공유해도 됩니다. 태그마다 자기 변을 모두 갖지만, 열 조건이 있는 두 태그가 변을 공유할 수는 없습니다. 그 밖의 바깥 변은 단열이고, 유동의 대칭면도 단열입니다. **관로를 따라** 온도가 일정한 벽은 분포가 줄어드는 다른 문제이며 키가 없습니다.
 
 결과의 `temperature_rise`는 절점과 변의 중점에서 **혼합 평균 온도보다 높은 만큼**입니다. 혼합 평균은 `rho c u`로 가중한 단면 평균이고, 입구의 값에서
 1 m마다 `axial_temperature_gradient`만큼 오릅니다. 그 밖에 `wall_temperature_rise`(벽마다, 액체와 고체의 경계면마다의 평균), `maximum_wall_temperature_rise`,
@@ -41,7 +41,7 @@ heat.maximum_wall_temperature_rise, heat.axial_temperature_gradient, heat.wall_n
 있습니다.
 
 **Nusselt 수**는 `q D/(k dT)`입니다. D는 유동의 수력 지름, q는 액체로 들어가는 열유속, dT는 혼합 평균보다 높은 벽의 평균 온도입니다. 부피 발열도 벽을 데우므로 줄 발열이
-크면 이 수는 별 뜻이 없습니다. 온도를 보십시오.
+크면 이 수는 별 뜻이 없습니다. 온도를 보십시오. 벽을 지나 액체로 들어가는 알짜 열이 없으면 `None`입니다.
 
 ## 모델
 
@@ -62,7 +62,8 @@ source = flow.heat_source_density()                   # solve_mhd_flow의 결과
 heat = solve_conjugate_heat(mesh, prescribed_velocity=flow, heat_source_density=source, element_order=2, ...)
 ```
 
-`MhdFlowResult`와 `MhdDuctResult`의 `heat_source_density()`는 `solve_conjugate_heat`가 적분하는 점에서 W/m³를 (삼각형, 적분점) 배열로 줍니다. `region_submesh`에서 푼 유동이면
+`MhdFlowResult`와 `MhdDuctResult`의 `heat_source_density()`는 `solve_conjugate_heat`가 적분하는 점에서 W/m³를 (삼각형, 적분점) 배열로 줍니다. 배열은 자기 메시를 모릅니다. 삼각형 수가 같은 다른
+메시도 말없이 받으므로 그 유동의 메시에서만 쓰십시오. `region_submesh`에서 푼 유동이면
 전체 메시에서 남긴 삼각형의 자리에 그 행을 넣고 나머지는 0으로 두십시오. 얇은 벽의 열은 들어 있지 않으므로 `wall_joule_power_per_depth`에서 구해 `inward_heat_flux`로 주십시오.
 
 ## 검증

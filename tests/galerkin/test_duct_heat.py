@@ -324,3 +324,107 @@ def test_groups_that_touch_and_flows_that_carry_nothing_are_refused():
         solve_duct_heat(1.0, **ONE)
     with pytest.raises(TypeError, match="SI numbers only"):
         solve_duct_heat(still, thermal_conductivity="1 W/(m K)", volumetric_heat_capacity=1.0)
+
+
+# -- what a review found: the field, overlapping tags, means along a wall -----------------------------------------
+
+def test_the_heat_is_that_of_the_field_at_the_solve():
+    """An array changed afterwards, or a callback over a variable that moved on, once gave the heat of another field."""
+    duct = rectangular_duct_mesh(width=2.0, height=2.0, hartmann_number=5.0, field_axis="y")
+    given, strength = np.array([0.0, 5.0]), [5.0]
+    flows = [quiet(solve_mhd_duct, duct, magnetic_flux_density=field, pressure_gradient=1.0, **UNIT)
+             for field in (given, lambda x, y: np.stack([0*x, 0*x+strength[0]], axis=-1))]
+    plane, field = rectangle_mesh(2.0, 1.0, 12, 8), np.array([0.0, 5.0, 0.0])
+    open_ends = dict(mass_density=0.0, traction={"left": (1.0, 0.0), "right": STILL},
+                     prescribed_velocity={"top": STILL, "bottom": STILL}, **UNIT)
+    planar = [quiet(solve_mhd_flow, plane, magnetic_flux_density=b, **open_ends)
+              for b in (field, lambda x, y: np.stack([0*x, 0*x+strength[0], 0*x], axis=-1))]
+    given[:], strength[0], field[:] = (0.0, 40.0), 40.0, (0.0, 40.0, 0.0)
+    for flow in (*flows, *planar):
+        joule = np.sum(measure(flow.mesh)*flow.heat_source_density(viscous=False))
+        assert joule == pytest.approx(flow.joule_power_per_depth, rel=1e-12)
+    for flow in flows:
+        assert solve_duct_heat(flow, **ONE).heat_rate_per_depth["joule"] == pytest.approx(flow.joule_power_per_depth,
+                                                                                         rel=1e-12)
+
+
+def test_the_properties_are_those_at_the_solve():
+    conductivity, viscosity = np.array(1.0), np.array(1.0)
+    flow = quiet(solve_mhd_duct, square(0.0).mesh, magnetic_flux_density=(0.0, 3.0), pressure_gradient=1.0,
+                 dynamic_viscosity=viscosity, electrical_conductivity=conductivity)
+    conductivity[...], viscosity[...] = 7.0, 7.0
+    total = np.sum(measure(flow.mesh)*flow.heat_source_density())
+    assert total == pytest.approx(flow.joule_power_per_depth+flow.viscous_dissipation_per_depth, rel=1e-12)
+
+
+def with_heater(first):
+    """The square of ``square(0)`` with a tag "heater" on the right half of the top, listed before or after "top"."""
+    mesh = square(0.0).mesh
+    top = np.asarray(mesh.boundary_edges["top"])
+    part = {"heater": top[np.asarray(mesh.nodes)[top][:, :, 0].mean(axis=1) > 0]}
+    edges = {**part, **mesh.boundary_edges} if first else {**mesh.boundary_edges, **part}
+    return Mesh(mesh.nodes, mesh.triangles, mesh.boundary, edges)
+
+
+@pytest.mark.parametrize("first", [True, False])
+@pytest.mark.parametrize("sheet", [None, {"heater": 0.1}])
+def test_a_tag_keeps_the_edges_it_shares_with_another(first, sheet):
+    flow = quiet(solve_mhd_duct, with_heater(first), magnetic_flux_density=(0.0, 3.0), volumetric_flow_rate=4.0,
+                 wall_sheet_conductance=sheet, **UNIT)
+    whole = solve_duct_heat(flow, inward_heat_flux={"top": 1.0}, **COLD)
+    assert whole.heat_rate_per_depth["walls"] == pytest.approx(2.0, rel=1e-12)
+    part = solve_duct_heat(flow, inward_heat_flux={"heater": 1.0}, **COLD)
+    assert part.heat_rate_per_depth["walls"] == pytest.approx(1.0, rel=1e-12)
+    x, y = np.asarray(flow.mesh.nodes).T
+    points = np.concatenate([np.column_stack([x, y]), flow.mesh.nodes[flow.edges].mean(axis=1)])
+    on = np.flatnonzero(abs(points[:, 1]-1) < 1e-12)
+    on = on[np.argsort(points[on, 0])]
+    place, rise = points[on, 0], part.temperature_rise[on]
+    pieces = (place[2::2]-place[:-2:2])*(rise[:-2:2]+4*rise[1:-1:2]+rise[2::2])/6
+    assert part.wall_temperature_rise["top"] == pytest.approx(pieces.sum()/2, rel=1e-12)
+    half = place[1:-1:2] > 0
+    assert part.wall_temperature_rise["heater"] == pytest.approx(pieces[half].sum(), rel=1e-12)
+    with pytest.raises(ValueError, match="share an edge"):
+        solve_duct_heat(flow, inward_heat_flux={"top": 1.0, "heater": 1.0}, **COLD)
+
+
+def test_a_wall_beside_liquid_and_solid_counts_every_edge_once():
+    y = np.concatenate([lines(1/40), [1.25, 1.5]])
+    mesh = tensor(np.linspace(-1.0, 1.0, 9), y, region=lambda cx, cy: cy > 1)
+    flow = quiet(solve_mhd_duct, mesh, dynamic_viscosity={"liquid": 1.0}, electrical_conductivity=1.0,
+                 magnetic_flux_density=(0.0, 5.0), volumetric_flow_rate=4.0, solid_regions=("wall",))
+    result = solve_duct_heat(flow, inward_heat_flux={"top": 1.0}, thermal_conductivity={"liquid": 1.0, "wall": 3.0},
+                             volumetric_heat_capacity={"liquid": 1.0, "wall": 0.0})             # not used, so 0 will do
+    points = np.concatenate([mesh.nodes, mesh.nodes[flow.edges].mean(axis=1)])
+    on = np.flatnonzero(abs(points[:, 0]+1) < 1e-12)
+    on = on[np.argsort(points[on, 1])]
+    place, rise = points[on, 1], result.temperature_rise[on]
+    mean = np.sum((place[2::2]-place[:-2:2])*(rise[:-2:2]+4*rise[1:-1:2]+rise[2::2]))/6/2.5
+    assert result.wall_temperature_rise["left"] == pytest.approx(mean, rel=1e-12)
+    assert "interface with wall" in result.wall_temperature_rise
+
+
+def test_the_flows_own_array_is_a_source_of_the_duct_too():
+    flow = quiet(solve_mhd_duct, square(0.0).mesh, magnetic_flux_density=(0.0, 3.0), pressure_gradient=1.0, **UNIT)
+    own = solve_duct_heat(flow, **ONE)
+    given = solve_duct_heat(flow, heat_source_density=flow.heat_source_density(), **COLD)
+    np.testing.assert_allclose(given.temperature_rise, own.temperature_rise, atol=1e-12*own.maximum_temperature_rise)
+    assert given.nusselt_number is None and own.nusselt_number is None                     # no heat through the walls
+    with pytest.raises(ValueError, match="one value per triangle and quadrature point"):
+        solve_duct_heat(flow, heat_source_density=np.ones((len(flow.mesh.triangles), 12)), **ONE)
+
+
+def test_no_nusselt_number_where_the_heats_of_the_walls_cancel():
+    result = solve_duct_heat(square(0.0), inward_heat_flux={"left": 1.0, "right": -1.0}, **COLD)
+    assert result.nusselt_number is None and result.wall_nusselt_number["left"] > 0
+
+
+def test_the_refusals_say_what_is_wrong():
+    mesh = square(0.0).mesh
+    inner = np.asarray(mesh.triangles)[len(mesh.triangles)//2][None, :2]
+    tagged = Mesh(mesh.nodes, mesh.triangles, mesh.boundary, {**mesh.boundary_edges, "inside": inner})
+    flow = quiet(solve_mhd_duct, tagged, magnetic_flux_density=(0.0, 3.0), volumetric_flow_rate=4.0, **UNIT)
+    with pytest.raises(ValueError, match="'inside' must hold exterior edges only"):
+        solve_duct_heat(flow, inward_heat_flux={"inside": 1.0}, **ONE)
+    with pytest.raises(ValueError, match="MhdFlowResult"):
+        solve_conjugate_heat(mesh, prescribed_velocity=flow, prescribed_temperature={"left": 0.0}, **ONE)

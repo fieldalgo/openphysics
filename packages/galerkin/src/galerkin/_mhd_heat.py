@@ -4,15 +4,16 @@
 ``galerkin.mhd_duct``. Package-private.
 
 A result keeps one of the two records below: what the solve knew and the public fields do not say. The square of the
-mean current of a triangle, which the results do give, is too small a heat.
+mean current of a triangle, which the results do give, is too small a heat. The field is kept as the numbers it had at
+the solve: a callback may answer differently later, and an array may be changed.
 """
 from dataclasses import dataclass
-from typing import Any
-
 import numpy as np
 
 from . import _p2_geometry as _p2
-from ._mhd_duct_common import DuctBoundary, sample_field
+from ._mhd_duct_common import DuctBoundary
+from .core.checks import readonly_copy
+from .core.quadrature import triangle_symmetric_rule
 
 #: three Gauss points of an edge of length 1: weights, and the shapes and slopes of its start, end and middle
 _GAUSS = 0.5+0.5*np.sqrt(0.6)*np.array([-1.0, 0.0, 1.0])
@@ -21,35 +22,43 @@ EDGE_SHAPES = np.stack([(1-_GAUSS)*(1-2*_GAUSS), _GAUSS*(2*_GAUSS-1), 4*_GAUSS*(
 _EDGE_SLOPES = np.stack([4*_GAUSS-3, 4*_GAUSS-1, 4-8*_GAUSS], axis=1)
 
 
-def _places(mesh, bary):
-    return np.einsum("qa,tad->tqd", bary, np.asarray(mesh.nodes, dtype=float)[np.asarray(mesh.triangles)])
-
-
-def _heat_rule(mesh):
+def heat_rule(mesh):
     """The barycentric points at which ``galerkin.conjugate_heat`` takes a source."""
     return _p2.affine_geometry(mesh)[2]
 
 
+def duct_rule():
+    """Those of the duct solvers."""
+    return triangle_symmetric_rule(6)[0]
+
+
+def kept_field(field, sample, points):
+    """The field at the solve: a constant as it is, (1, 1, d), or a callback's values at the ``points`` (T, Q, 2)."""
+    return readonly_copy(sample(field, points) if callable(field) else np.asarray(field, dtype=float)[None, None])
+
+
 @dataclass(frozen=True, eq=False)
 class DuctHeat:
-    """Of a ``MhdDuctResult``: ``viscosity`` and ``conductivity`` (T,), ``liquid`` (T,) bool, the given ``field``."""
+    """Of a ``MhdDuctResult``: ``viscosity`` and ``conductivity`` (T,), ``liquid`` (T,) bool. ``wall_*`` are the
+    liquid's walls, the ``exterior_walls`` first ones exterior edges, the rest interfaces with solid regions.
+    ``fields``: B at the points of ``duct_rule`` and of ``heat_rule``, or one constant twice."""
 
     boundary: DuctBoundary
     liquid: np.ndarray
     wall_edges: np.ndarray
     wall_labels: tuple
     wall_length: np.ndarray
+    exterior_walls: int
     viscosity: np.ndarray
     conductivity: np.ndarray
-    field: Any
+    fields: tuple
 
-    def densities(self, flow, bary=None):
-        """(joule, viscous) (T, Q) W/m^3 at the barycentric points, of the walls too."""
+    def densities(self, flow, own=False):
+        """(joule, viscous) (T, Q) W/m^3, of the walls too, at ``duct_rule``'s points (``own``) or ``heat_rule``'s."""
         mesh, cells = flow.mesh, _p2.space(flow.mesh).cells
-        bary = _heat_rule(mesh) if bary is None else bary
+        bary, flux = (duct_rule(), self.fields[0]) if own else (heat_rule(mesh), self.fields[1])
         slopes = _p2.basis_gradients(_p2.affine_geometry(mesh)[0], bary)
         velocity, potential = flow.axial_velocity[cells], flow.electric_potential[cells]
-        flux = sample_field(self.field, _places(mesh, bary))
         motional = (velocity@_p2.basis(bary).T)[..., None]*np.stack([-flux[..., 1], flux[..., 0]], axis=-1)
         drive = motional-np.einsum("tqia,ti->tqa", slopes, potential-potential[:, :1])
         shear = np.einsum("tqia,ti->tqa", slopes, velocity-velocity[:, :1])
@@ -66,18 +75,18 @@ class DuctHeat:
 @dataclass(frozen=True, eq=False)
 class PlaneHeat:
     """Of a ``MhdFlowResult``: ``current`` (T, 3, 2) at the vertices for a field normal to the plane, else None, and
-    then the given ``field`` with the parts ``keep`` that the solve used. ``walls`` {tag: W/m^2}: a thin wall's mean."""
+    then ``field`` is B at the points of ``heat_rule``, or one constant, with the parts that the solve used.
+    ``walls`` {tag: W/m^2}: a thin wall's mean."""
 
     viscosity: np.ndarray
     conductivity: np.ndarray
     current: np.ndarray | None
-    field: Any
-    keep: np.ndarray
+    field: np.ndarray | None
     walls: dict
 
-    def densities(self, flow, bary=None):
+    def densities(self, flow):
         mesh, cells = flow.mesh, _p2.space(flow.mesh).cells
-        bary = _heat_rule(mesh) if bary is None else bary
+        bary = heat_rule(mesh)
         velocity = flow.velocity[cells]
         slopes = _p2.basis_gradients(_p2.affine_geometry(mesh)[0], bary)
         rate = np.einsum("tqia,tid->tqad", slopes, velocity-velocity[:, :1])
@@ -85,9 +94,7 @@ class PlaneHeat:
         if self.current is not None:
             square = np.sum(np.einsum("qa,tad->tqd", bary, self.current)**2, axis=-1)
         else:
-            points = _places(mesh, bary)
-            flux = self.field(points[..., 0], points[..., 1]) if callable(self.field) else self.field
-            flux = np.asarray(flux, dtype=float)*self.keep
+            flux = self.field
             u = np.einsum("qi,tid->tqd", _p2.basis(bary), velocity)
             square = (self.conductivity[:, None]*(flow.spanwise_electric_field
                                                   + u[..., 0]*flux[..., 1]-u[..., 1]*flux[..., 0]))**2
@@ -102,7 +109,8 @@ class HeatOfFlow:
     def heat_source_density(self, *, joule=True, viscous=True):
         """(M, Q) W/m^3, the flow's own heat at the points where ``galerkin.conjugate_heat`` integrates a source.
 
-        Give it as ``heat_source_density`` to ``solve_conjugate_heat`` on the same mesh. Its integral is the result's
+        Give it as ``heat_source_density`` to ``solve_conjugate_heat`` on **this** mesh: the array does not know its
+        mesh, and another mesh of as many triangles takes it without a word. Its integral is the result's
         Joule power and viscous dissipation. The heat of thin walls is not in it.
         """
         parts = self.heat_record.densities(self)
