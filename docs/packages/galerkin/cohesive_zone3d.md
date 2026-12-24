@@ -264,6 +264,8 @@ damage by up to 2.6e-8 (registered, not met); on mesh A it saved no time.
   saws and a step can stop; the warning starts only below about two by its own count, which was 0.6 to 0.75 of the formula's in the DCB runs.
 - That count is too low where elements are long across the width and the front runs obliquely to them, because it then measures part of
   their length: a warning there can come from a mesh that is fine enough in the direction of growth.
+- Where the elements are far longer than the zone nothing softens at all and there is nothing to count. A path that starts with a crack and ends without new damage
+  is checked by the energy its crack would release, [as in 2D](cohesive_zone2d.md#a-crack-that-the-mesh-cannot-show), and gives a third `RuntimeWarning`.
 - `external_work` is a trapezoidal sum over the substeps: begin with a step without damage, take small steps where the force changes, and a step at the earlier maximum
   when reloading.
 - A direct solver factors the whole model in every Newton iteration, so time and memory grow fast with the model.

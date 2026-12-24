@@ -33,7 +33,7 @@ import numpy as np
 import scipy.sparse as sp
 
 from ._cohesive import (CohesiveConvergenceError, LoadPath, cohesive_scalar, evaluate_law, law_parameters,
-                        rigid_motions, warn_of_coarse_interface, warn_of_work_defect)
+                        rigid_motions, warn_of_coarse_interface, warn_of_unseen_crack, warn_of_work_defect)
 from ._matched_faces3d import matched_surface_pairs
 from ._public import ResultSurface, refuse_tagged_text, refuse_text
 from ._quadratic_bulk3d import QuadraticBulk
@@ -375,6 +375,7 @@ def solve_cohesive_zone_3d(mesh, *, youngs_modulus, poisson_ratio, cohesive_inte
         last = path.u, path.state
         if on_step is not None:
             on_step(index + 1, len(steps))
+    warn_of_unseen_crack(path, steps, np.array([row[1] for row in history]), lower, stacklevel=3)
     return _result(history, steps, last, axes)
 
 

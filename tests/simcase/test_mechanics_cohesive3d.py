@@ -376,6 +376,18 @@ def test_c7_the_engines_warnings_reach_the_caller_the_log_and_the_summary():
     assert any(line.lstrip().startswith("warning: load step 0") for line in r.log)
 
 
+def test_a_crack_the_mesh_cannot_show_reaches_the_summary():
+    """200 times the strength: nothing softens at 0.4 mm, where the example's own crack has grown."""
+    d = short([0.4])
+    d["physics"]["peel"]["interface"].update(cohesive_normal_strength="3000 MPa", cohesive_shear_strength="4240 MPa",
+                                             cohesive_stiffness="4e11 MPa/mm")
+    r = solve(d)
+    assert r.solution.dissipated_energy[-1] == 0
+    message, = r.summary()["warnings"]
+    assert message.startswith("nothing of the interface softens, but at load step 0 ")
+    assert ["nothing of the interface softens" in n["message"] for n in r.summary()["diagnostics"] if n["code"] == "W-ENGINE"] == [True]
+
+
 @pytest.mark.filterwarnings("ignore:load step:RuntimeWarning")       # large steps, for a short test
 def test_a_path_that_stops_keeps_its_converged_steps(three_steps, monkeypatch, tmp_path, capsys):
     """The engine is made to fail at step 3: the error carries the first three steps, bit for bit, and the command

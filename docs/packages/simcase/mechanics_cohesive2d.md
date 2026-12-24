@@ -67,8 +67,9 @@ strain energies per depth and the iteration counts; at the last step `displaceme
 edges' fully damaged parts, initial cracks included: not the position of a crack tip, and without the process zone ahead of it.
 `summary.json` repeats the histories and gives `delaminated_length_increase`, what the last step adds to the initial cracks; with a component `depth` it adds
 the totals in N and J. It also gives `relative_energy_imbalance`, (external work − strain energy − dissipated energy) /
-external work after each step, and `warnings`, the engine's warnings about steps that break that balance. A warning
-needs a step that moves the balance by more than 5 % of the external work. The energy balance does not show a jump to another
+external work after each step, and `warnings`, the engine's warnings: of a step that moves that balance by more than 5 % of the external work, of fewer than
+two interface elements across the softening zone, and of [a crack that should have grown while nothing softened](../galerkin/cohesive_zone2d.md#a-crack-that-the-mesh-cannot-show),
+as with elements far longer than that zone. Each is also a `W-ENGINE` in `diagnostics`, which `--strict` counts. The energy balance does not show a jump to another
 equilibrium, whose energies balance too ([a run that does](../galerkin/cohesive_zone2d.md)): compare with a run in smaller
 steps, above all where `delaminated_length` jumps in one step. A first step that already damages
 the interface leaves out all it dissipates, because the work of a step is a trapezoid, which from the origin equals the
