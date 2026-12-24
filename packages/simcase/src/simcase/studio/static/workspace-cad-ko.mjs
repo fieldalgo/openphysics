@@ -1575,6 +1575,13 @@ export function cadRefusal({code, params = {}, path = null} = {}, doc = null, {k
         return pair(`The coupled thermo-elastic heat cannot be solved in ${p.body ?? 'a body'}: with its material ${p.material ?? ''}${m[0]}, the heat capacity at constant strain, ρc − 3 T₀ α β, is not positive${c}. Check its density, specific heat, Young's modulus, thermal expansion and Poisson's ratio, or turn the thermoelastic heat off.`.replace(/ {2,}/g, ' '),
           `${p.body ?? '바디'}에서 열탄성 연성 열을 풀 수 없습니다: 재료 ${p.material ?? ''}${m[1]}로는 변형률 일정 열용량 ρc − 3 T₀ α β가 양수가 아닙니다${ck}. 밀도, 비열, 영률, 열팽창 계수, 푸아송 비를 확인하거나 열탄성 발열을 끄세요.`.replace(/ {2,}/g, ' '), false);
       }
+      // version 16 section 19.2: a study with an acceleration weighs every body it solves; `bodies` names all that lack a density
+      if (p.property === 'density' && Array.isArray(p.bodies) && p.bodies.length) {
+        const who = p.bodies.join(', '), mats = [...new Set(p.bodies.map(b => (doc?.bodies ?? []).find(x => x.body === b)?.material).filter(Boolean))];
+        const names = mats.map(id => { const n = (doc?.materials ?? []).find(x => x.id === id)?.name; return n ? `${id} (${n})` : id; }).join(', ');
+        return pair(`This study has a gravity or acceleration, so it weighs every body it solves, and ${who} ${p.bodies.length === 1 ? 'has' : 'have'} no density${names ? ` (material ${names})` : ''}. Enter the density under Materials, or leave the body out under Bodies solved.`,
+          `이 스터디에는 중력이나 가속도가 있어 푸는 모든 바디의 무게를 재는데, ${who}에 밀도가 없습니다${names ? `(재료 ${names})` : ''}. 재료에서 밀도를 입력하거나, 푸는 바디에서 그 바디를 빼세요.`, false);
+      }
       const [pe, pk] = PROPERTIES[p.property] ?? [String(p.property ?? 'a property'), String(p.property ?? '속성')];
       const m = (doc?.materials ?? []).find(x => x.id === p.material), name = m?.name ? ` (${m.name})` : '', kname = m?.name ? `(${m.name})` : '';
       return pair(`This study needs the ${pe} of ${p.body ?? 'a body'}, and its material ${p.material ?? ''}${name} has none. Enter it under Materials.`.replace(/ {2,}/g, ' '),
