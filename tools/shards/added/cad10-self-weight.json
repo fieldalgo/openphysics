@@ -1,0 +1,17 @@
+{
+ "durations": {
+  "seconds": {
+   "tests/galerkin/test_body_force_per_tetrahedron.py": 0.4,
+   "tests/simcase/test_crosscheck_calculix_hanging_bar.py": 51.3,
+   "tests/simcase/test_studio_cad_self_weight.py": 33.7
+  }
+ },
+ "slow_tests": {
+  "tests": {
+   "tests/simcase/test_crosscheck_calculix_hanging_bar.py::test_sw7_the_clamped_hanging_bar_matches_calculix[1.25]": 47.5
+  },
+  "other_tests_seconds": {
+   "tests/simcase/test_crosscheck_calculix_hanging_bar.py": 3.9
+  }
+ }
+}
