@@ -582,3 +582,27 @@ def test_a_reserve_factor_scales_the_values_of_held_sides_and_holds_the_temperat
     finite = np.isfinite(one.failure.factor) & (one.failure.factor > 0)
     assert finite.any() and np.abs(one.failure.factor[finite]/(2*two.failure.factor[finite])-1).max() <= 1e-6
     assert "values of the held edges" in one.summary()["failure"]["scaled_load"]
+
+
+@pytest.mark.parametrize("held", [["clamped"], {c: "0 mm" if c[0] == "u" else "0 rad" for c in ("ux", "uy", "uz", "rx", "ry", "rz")}])
+def test_a_laminate_with_temperature_alone_saves_its_infinite_reserve_factor(held, tmp_path, capsys):
+    """Through the command line: no load to scale, so the factor is infinite in the arrays and null in the summary; and a
+    shell that only expands has no unbalanced force."""
+    from simcase import examples
+    from simcase.cli import main
+    tree = copy.deepcopy(examples.EXAMPLES["shell_laminate_cylinder"])
+    (entry,) = tree["physics"].values()
+    tree["mesh"]["subdivision_count"] = [4, 4]
+    for key in ("gauge_pressure", "traction", "point_forces"):
+        entry.pop(key, None)
+    entry.update(held={"left": held}, temperature_change="-50 K")
+    path = tmp_path/"cool.json"
+    path.write_text(json.dumps(tree), encoding="utf-8")
+    assert main(["run", str(path), "--out", str(tmp_path/"out")]) == 0
+    said = capsys.readouterr().out
+    assert "no load to scale" in said and "W-FORCE-BALANCE" not in said
+    summary = json.loads((tmp_path/"out"/"summary.json").read_text(encoding="utf-8"), parse_constant=pytest.fail)
+    assert summary["failure"]["lowest"]["mechanical_reserve_factor"] is None
+    assert summary["failure"]["lowest"]["failure_index"]["value"] > 0
+    with np.load(tmp_path/"out"/"fields.npz") as z:
+        assert np.isposinf(z["mechanical_reserve_factor"]).all() and np.isfinite(z["failure_index"]).all()
