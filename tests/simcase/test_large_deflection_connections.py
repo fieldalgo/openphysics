@@ -110,6 +110,29 @@ def test_a_tightened_bolt_stiffens_its_bar():
     assert told(solved(data)[1][0]) == told(message)
 
 
+@pytest.mark.parametrize("adjusted", [False, True])
+def test_a_bolt_that_pushes_the_bar_beside_it(adjusted):
+    """Two bars tied at their ends, one tightened: the other takes the same force in compression. Added with their signs the two
+    parts cancel, and the check said nothing. The pushed bar bends 1/(1 - N/N_cr) times as far, nearly."""
+    def beside(name, a, b, y):
+        return {**box(name, a, b), "ymin": y, "ymax": y + 2}
+    force = 0.5*4*math.pi**2*YOUNG*THICK**4/12/LENGTH**2
+    links = {"a": {**wall("low.x0", 0), "boundaries": ["low.x0", "other.x0"]},
+             "b": {**wall("high.x1", 60, HELD[1:]), "boundaries": ["high.x1", "other.x1"]}}
+    data = bar([beside("low", 0, 30, 0), beside("high", 30, 60, 0), beside("other", 0, 60, 6)], body_force_density=body(0.05),
+               connections={"links": links}, bolts={"m": {"between": ["low", "high"], "axial_force": f"{force:.12g} N"}})
+    data["geometry"]["components"]["c"]["domain"]["ymax"] = 8
+    result, (message,) = solved(data)
+    if adjusted:
+        data["physics"]["load"]["bolts"]["m"] = {"between": ["low", "high"],
+                                                 "adjustment": f"{result.tightened.pretension_sections['m'].adjustment:.15g} m"}
+        _, (message,) = solved(data)
+    # linear tetrahedra are too stiff in bending: the critical force of this mesh follows from its own deflection
+    bent = np.abs(result.solid.displacement - result.tightened.displacement)[:, 2].max()
+    share = 0.5*bent/(0.05*THICK)
+    assert told(message) == pytest.approx(1/(1 - share), rel=0.06) and "the loads add to the tightened body" in message
+
+
 def test_an_adjustment_that_stresses_nothing():
     """The shank hangs free on one side: shortening it moves it and strains nothing, and the check must not refuse the run."""
     data = bar([box("low", 0, 30), box("high", 30, 60)], supports={"x0": "fixed"},
