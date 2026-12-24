@@ -108,3 +108,72 @@ def test_a_bar_that_only_moves_is_not_reported():
     del data["physics"]["plate"]["traction"]
     data["physics"]["plate"]["prescribed_displacement"] = {"left": {"x": "3 mm", "y": "3 mm"}}
     assert not locking(data)
+
+
+# ----------------------------------------------------------------------------- orthotropic materials and swelling
+
+def ply(nu23=0.4, **more):
+    return {"orthotropic": {"youngs_modulus": ["40 GPa", "10 GPa", "10 GPa"], "poisson_ratio": [0.3, 0.3, nu23],
+                            "shear_modulus": ["5 GPa", "5 GPa", "3.4 GPa"], **more}}
+
+
+TURNED = {"steel": {"axis_1": [0.8, 0.6, 0], "axis_2": [-0.6, 0.8, 0]}}
+
+
+def orthotropic(size, nu23=0.4, load=DOWN, **physics):
+    return solid({"bar": (0, 60, 0, 10, 0, 10)}, {"bar.x0": "fixed"}, {"bar.x1": load}, size, materials={"steel": ply(nu23)}, **physics)
+
+
+def test_a_bent_orthotropic_bar_is_reported():
+    data = orthotropic("5 mm")
+    [found] = locking(data)
+    assert found.path == "mesh.element_size" and "QuadraticMesh3D" in found.message and "plasticity3d" not in found.message
+    assert "times stiffer against one strain" not in found.message
+    region = next(iter(run(Document.from_dict(copy.deepcopy(data)), verbose=False).mesh.region_names))
+    data["physics"]["p"]["material_axes"] = {region: TURNED["steel"]}
+    assert locking(data)
+    assert not locking(orthotropic("5 mm", load=["1 MPa", "0 MPa", "0 MPa"]))                           # pulled, not bent
+
+
+def test_an_orthotropic_material_near_its_bound_is_named():
+    data = solid({"a": (0, 20, 0, 20, 0, 10)}, {"a.z0": "fixed"}, {"a.z1": DOWN}, "4 mm", materials={"steel": ply(0.95)})
+    [found] = locking(data)
+    assert "times stiffer against one strain than against any other" in found.message
+
+
+def swelling(order, elements=2, hours=2000, maximum="40 h", **material):
+    """0.5 mm of copper under 1 mm of compound, held at one end: it bends as the compound swells."""
+    compound = {"diffusion_coefficient": "1e-12 m^2/s", "saturated_moisture_concentration": "4 kg/m^3",
+                "hygroscopic_expansion_coefficient": "2e-4 m^3/kg", **(material or {"youngs_modulus": "24 GPa", "poisson_ratio": 0.3})}
+    layers = [{"name": "cu", "thickness": .5, "material": "copper"}, {"name": "emc", "thickness": 1, "material": "compound"}]
+    return {"openphysics": "0.3", "name": "strip", "geometry": {"version": 1, "components": {"c": {
+                "dimension": "3d", "length_unit": "mm", "background": {"material": None},
+                "domain": {"xmin": 0, "xmax": 10, "ymin": 0, "ymax": .5, "zmin": 0, "zmax": 1.5},
+                "features": [{"name": "s", "type": "layers", "z0": 0, "layers": layers}]}}},
+            "materials": {"copper": {"impermeable": True, "youngs_modulus": "120 GPa", "poisson_ratio": .34}, "compound": compound},
+            "physics": {"p": {"type": "mechanics.hygrothermal3d", "element_order": order, "initial_relative_humidity": "0 %",
+                              "prescribed_relative_humidity": {"z1": "85 %"}, "supports": {"left": "fixed"}}},
+            "study": {"type": "transient", "time": {"unit": "h", "values": [0, hours], "maximum_step": maximum}},
+            "mesh": {"element_size": f"{1/elements} mm"}}
+
+
+@pytest.mark.parametrize("material", [{}, ply()])
+def test_a_strip_that_bends_as_it_swells_is_reported_on_linear_cells(material):
+    first, second = (run(Document.from_dict(swelling(order, **material)), verbose=False) for order in (1, 2))
+    down = [np.abs(r.displacement[-1][:, 2]).max() for r in (first, second)]
+    assert down[0] < .9*down[1]
+    [found] = [d for d in first.doc.diagnostics if d.code == "W-P1-LOCKING"]
+    assert "Use element_order 2" in found.message and not [d for d in second.doc.diagnostics if d.code == "W-P1-LOCKING"]
+
+
+def test_an_unresolved_uptake_is_told_as_that_and_names_the_bending():
+    said = {d.code: d.message for d in run(Document.from_dict(swelling(1, hours=5, maximum="0.1 h")), verbose=False).doc.diagnostics}
+    assert "W-P1-LOCKING" not in said and "bending can come out too small instead: use element_order 2" in said["W-EXPOSURE-MESH"]
+    said = {d.code: d.message for d in run(Document.from_dict(swelling(2, hours=5, maximum="0.1 h")), verbose=False).doc.diagnostics}
+    assert "largest stress at the surface can be too low" in said["W-EXPOSURE-MESH"] and "element_order" not in said["W-EXPOSURE-MESH"]
+
+
+def test_uniform_swelling_between_rollers_is_not_reported():
+    data = swelling(1)
+    data["physics"]["p"]["supports"] = {k: "roller" for k in ("left", "right", "bottom", "top", "z0")}
+    assert not locking(data)

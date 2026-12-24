@@ -514,12 +514,15 @@ def _solve(doc, mesh, route, built, t_mesh, verbose):
     if not (np.isfinite(history.relative_humidity).all() and np.isfinite(history.moisture_mass).all()):
         _refuse(f"{path}: the relative humidity is not finite; check diffusion_coefficient, "
                 "saturated_moisture_concentration and the times", path, "E-DOMAIN")
-    _warn_resolution(doc, mesh, built, history, stored, kwargs)
+    coarse = _warn_resolution(doc, mesh, built, history, stored, kwargs)
     diffusion = _Stored(history, stored, kwargs["prescribed_relative_humidity"], len(times) - 1)
     solids = None
     if kind == STRESS:
         solids = _solve_stress(name, mesh if quadratic is None else quadratic, mesh, diffusion.relative_humidity,
                                stress_kwargs, None if "temperature" not in p else float(p["temperature"]))
+        if quadratic is None:
+            resolved = [k for k, t in enumerate(diffusion.time) if float(t - diffusion.time[0]) not in coarse]
+            _note_stiff_cells(doc, mesh, solids, resolved, diffusion.relative_humidity, stress_kwargs, p.get("temperature"))
     timings = {"mesh": t_mesh, "solve": time.perf_counter() - t0}
     if solids is None:
         result = Moisture3DRunResult(doc, mesh, route, built, diffusion, timings)
@@ -544,12 +547,40 @@ def _solve(doc, mesh, route, built, t_mesh, verbose):
 
 
 def _warn_resolution(doc, mesh, built, history, stored, kwargs):
-    """W-EXPOSURE-MESH, and W-STEP-UNBOUNDED for a given maximum_step: the uptake the run does not resolve."""
+    """W-EXPOSURE-MESH, and W-STEP-UNBOUNDED for a given maximum_step: the uptake the run does not resolve. Returns the
+    times (s from the first) at which the mesh is too coarse for it."""
     from . import _moisture_resolution
     faces = humidity_faces(doc, mesh, built, kwargs["impermeable_regions"] or [])
     faces = np.unique(np.sort(np.concatenate(list(faces.values())), axis=1), axis=0)
     found = _moisture_resolution.resolutions(mesh, history, stored, faces, kwargs)
-    _moisture_resolution.warn(doc, found, maximum_step=doc.si["study"].get("maximum_step"), stress=_entry(doc)[2] == STRESS)
+    _moisture_resolution.warn(doc, found, maximum_step=doc.si["study"].get("maximum_step"), stress=_entry(doc)[2] == STRESS,
+                              linear=m3.element_order(doc) == 1)
+    return {r.time for r in found if r.coarse_mesh}
+
+
+def _note_stiff_cells(doc, mesh, solids, resolved, histories, kwargs, temperature):
+    """W-P1-LOCKING at the study time with the largest stress among the ``resolved`` ones: where the uptake is not resolved
+    the stress jumps for that reason, which W-EXPOSURE-MESH has told."""
+    from . import _stiff_cells
+    k = max(resolved, key=lambda i: float(np.max(np.abs(solids[i].stress))), default=None)
+    if k is None:
+        return
+    names, sealed = list(mesh.region_names), kwargs["impermeable_regions"] or ()
+    regions, tets, free = np.asarray(mesh.regions), np.asarray(mesh.tets), {}
+    for i, r in enumerate(names):
+        if not (regions == i).any():
+            continue
+        change = np.abs(histories[k][tets[regions == i]] - kwargs["stress_free_relative_humidity"]).max()
+        swelling = 0.0 if r in sealed else kwargs[SWELLING][r] * kwargs["saturated_moisture_concentration"][r] * change
+        strain = swelling * np.array([1.0, 1, 1, 0, 0, 0])
+        if temperature is not None:
+            value = np.asarray(kwargs["linear_expansion_coefficient"][r], dtype=float)
+            heating = float(temperature) - kwargs["stress_free_temperature"]
+            strain = np.abs(strain) + np.abs(heating * (value if value.ndim else value * np.array([1.0, 1, 1, 0, 0, 0])))
+        free[r] = strain
+    if any(np.any(v) for v in free.values()):
+        _stiff_cells.note(doc, mesh, solids[k], kwargs, "mesh.element_size", "element_order 2",
+                          scale=_stiff_cells.held_stress(kwargs, free))
 
 
 def _solve_stress(name, space, mesh, histories, kwargs, temperature) -> list:
