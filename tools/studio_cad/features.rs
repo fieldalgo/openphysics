@@ -2020,14 +2020,9 @@ impl Features {
                 let made = |r: &str, o: &str| self.regions.get(r).is_some_and(|from| from.iter().any(|b| b == o));
                 made(ids[c.a], ids[c.b]) || made(ids[c.b], ids[c.a])
             };
-            // a face sampled on its spline although the kernel reads it as a torus counts as free-form here (version 16
-            // sections 6.3 and 11), with the sampling's own tolerance and first chord
-            let request_now = request.as_ref().expect("a meshing request");
-            let sizing_now = plc::Sizing { h: request_now.h_mm, tolerance: Some(request_now.curve_tolerance_mm.unwrap_or(plc::DEFAULT_CURVE_TOLERANCE_MM.min(request_now.h_mm))), edge_points: false, contact_pairs: false };
-            let loose = plc::loose_faces(&kernels, &sizing_now, &meeting);
             let other = |c: &plc::Contact| {
-                (c.pieces_a.iter().any(|p| faces::freeform(kernels[c.a], p.face) || loose[c.a].contains(&p.face))
-                    || c.pieces_b.iter().any(|p| faces::freeform(kernels[c.b], p.face) || loose[c.b].contains(&p.face)))
+                (c.pieces_a.iter().any(|p| faces::freeform(kernels[c.a], p.face))
+                    || c.pieces_b.iter().any(|p| faces::freeform(kernels[c.b], p.face)))
                     && !one_operation(c)
             };
             if let Some(c) = meeting.contacts.iter().find(|c| c.area.is_none() || other(c)) {
@@ -2051,6 +2046,17 @@ impl Features {
                 .into_iter()
                 .map(|request| {
                     let sizing = plc::Sizing { h: request.h_mm, tolerance: Some(request.curve_tolerance_mm.unwrap_or(plc::DEFAULT_CURVE_TOLERANCE_MM.min(request.h_mm))), edge_points: request.edge_points, contact_pairs: request.contact_pairs };
+                    // a face sampled on its spline although the kernel reads it as a torus counts as free-form (version 16
+                    // sections 6.3 and 11), with this size's tolerance and first chord, as its sampling has them
+                    let loose = plc::loose_faces(&kernels, &sizing, &meeting);
+                    let on_loose = |c: &plc::Contact| {
+                        (c.pieces_a.iter().any(|p| loose[c.a].contains(&p.face)) || c.pieces_b.iter().any(|p| loose[c.b].contains(&p.face)))
+                            && !one_operation(c)
+                    };
+                    if let Some(c) = meeting.contacts.iter().find(|c| on_loose(c)) {
+                        return Err(Error::coded("CAD_MESH_UNSUPPORTED", "The contact area of two bodies cannot be computed.")
+                            .with_params(json!({"reason":"contact","bodies":[ids[c.a], ids[c.b]]})));
+                    }
                     match plc::plc(&ids, &kernels, &meeting, &name, sizing)? {
                         Ok(built) => {
                             let mut reply = reply.clone();
