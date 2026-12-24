@@ -156,7 +156,14 @@ def _run(args, doc) -> int:
             print(f"error: {exc}", file=sys.stderr)
             return 1
     try:
-        result = run(doc, verbose=not args.quiet)
+        if kind_of(doc.data).name == "fsi3d":       # a long coupled run writes its progress into the output folder
+            from . import fsi3d
+            from .derived import attach, requests_of
+            doc.validate()
+            result = fsi3d.run(doc, verbose=not args.quiet, progress=out / "progress")
+            attach(result, requests_of(doc))
+        else:
+            result = run(doc, verbose=not args.quiet)
     except DocumentError as exc:
         partial = getattr(exc, "partial", None)
         if partial is None:

@@ -206,7 +206,10 @@ STRUCTURAL = {"triangles", "tetrahedra", "regions", "region_names", "triangle_re
               # laminate damage: step, triangle, ply and mode number of every lost tooth
               "event_step", "event_triangle", "event_ply", "event_mode",
               # the liquid-metal ducts: the wall edges that carry a sheet current
-              "wall_edges"}   # flow.richards2d: true at an active seepage node
+              "wall_edges",   # flow.richards2d: true at an active seepage node
+              # fsi.steady3d: each side's reference mesh, the parent-node maps and the interface nodes of each side
+              "fluid_node_coordinates", "fluid_tetrahedra", "solid_node_coordinates", "solid_tetrahedra",
+              "interface_nodes", "fluid_interface_nodes", "interface_force", "fluid_interface_force"}
 #: summary maps keyed by names the document chooses (materials, regions, terminals)
 SUMMARY_NAMED = {"materials", "outward_current_per_depth", "outward_current"}
 EXAMPLES = sorted((ROOT / "examples" / "simcase").glob("*.json"))

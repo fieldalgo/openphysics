@@ -998,10 +998,12 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # Seven warnings and I-FIRST-DAMAGE-AT-HOLE of mechanics.laminate_damage2d: 174, 88 and 29 until then.
     # W-MHD-HARTMANN-LAYER, W-MHD-SIDE-LAYER, W-MHD-TURBULENT, W-MHD-WALL and W-MHD-ENGINE of flow.mhd_duct2d and
     # flow.mhd2d: 182 and 95 until then.
-    assert len(codes) == 187
+    # W-FSI3D-STRETCHED-CELLS, W-FSI3D-SQUEEZED-CELLS, W-FSI3D-DIRECT-MEMORY, W-FSI3D-ENGINE, W-FSI3D-BALANCE,
+    # I-FSI3D-NO-STABILITY-CHECK, I-FSI3D-THIN-SOLID and I-FSI3D-LONG-RUN of fsi.steady3d: 187, 100 and 30 until then.
+    assert len(codes) == 195
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 57
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 100
-    assert sum(1 for c in codes.values() if c["severity"] == "info") == 30
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 105
+    assert sum(1 for c in codes.values() if c["severity"] == "info") == 33
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
         assert c["en"] and c["ko"]

@@ -1,0 +1,250 @@
+# 3D fluid–structure documents (`fsi.steady3d`)
+
+[한국어](../../locales/ko/pages/packages/simcase/fsi3d.md)
+
+`fsi.steady3d` solves the steady interaction of an incompressible viscous fluid with a hyperelastic solid in one
+version 1 component of dimension `3d`. The solve is galerkin's
+[`solve_fsi_steady_3d`](../galerkin/fsi3d.md):
+- the fluid is Navier–Stokes on Taylor–Hood P2–P1 tetrahedra, on a fluid mesh that follows the solid;
+- the solid is a P2 hyperelastic body in its reference configuration, with the law the document names;
+- the two are coupled by a partitioned Dirichlet–Neumann iteration (IQN-ILS by default, or Aitken).
+
+It is the 3D counterpart of the steady type of the [2D fluid–structure documents](fsi2d.md). There is no 3D
+transient type.
+
+```json
+{
+  "openphysics": "0.3",
+  "name": "Elastic plate clamped to the floor of a duct, half domain",
+  "geometry": {"version": 1, "components": {"duct": {
+    "dimension": "3d", "length_unit": "m",
+    "domain": {"xmin": 0, "xmax": 1.5, "ymin": 0, "ymax": 0.4, "zmin": -0.4, "zmax": 0},
+    "background": {"material": "oil"},
+    "features": [{"name": "plate", "type": "box", "xmin": 0.4, "xmax": 0.5, "ymin": 0, "ymax": 0.2,
+                  "zmin": -0.2, "zmax": 0, "material": "rubber", "element_size": "0.1 m"}]}}},
+  "materials": {"oil": {"mass_density": "1000 kg/m^3", "dynamic_viscosity": "1 Pa s"},
+                "rubber": {"youngs_modulus": "1.4 MPa", "poisson_ratio": 0.4}},
+  "physics": {"fsi": {"type": "fsi.steady3d", "solid_regions": ["plate"],
+    "model": {"type": "st_venant_kirchhoff"},
+    "prescribed_velocity": {"y0": ["0 m/s", "0 m/s", "0 m/s"], "y1": ["0 m/s", "0 m/s", "0 m/s"],
+                            "z0": ["0 m/s", "0 m/s", "0 m/s"], "x0": ["0.0889 m/s", "0 m/s", "0 m/s"]},
+    "prescribed_displacement": {"y0": ["0 m", "0 m", "0 m"]},
+    "symmetry": ["z1"],
+    "displacement_probes": {"A": ["0.45 m", "0.15 m", "-0.15 m"]},
+    "force_boundaries": {"plate": ["interface"]}}},
+  "mesh": {"element_size": "0.2 m"}
+}
+```
+
+This is `examples/simcase/fsi3d_plate_steady.json` (about 20 s on one thread). It is Richter's plate in a duct at
+the mean of the benchmark's inflow, on a coarse mesh. `examples/simcase/fsi3d_layer_pressure.json` presses a soft
+block through a fluid layer (about 1 s).
+
+## Input
+
+- **Geometry:** one version 1 component of dimension `3d`, meshed as [`thermal.steady3d`](thermal_steady3d.md)
+  meshes it. A lone `layers` feature takes the `meshine.extrude` route (tags `left`, `right`, `bottom`, `top`,
+  `z0`, `z1`). Boxes and extrudes take the meshloom route (tags `x0` to `z1`, `void`, selections). A component
+  with cylinders or spheres (the builder and curved routes) is refused in this release. `mesh.element_size` is
+  required. The summary gives `mesh_route`.
+- **`solid_regions`:** a list of region names. On the meshloom route a box's region is its name; on the extrude
+  route a layer's region is its `region` key, or its material. Every other material region is fluid. One material
+  per role.
+- **Materials:**
+  - the fluid: `mass_density` (kg/m³) and `dynamic_viscosity` (Pa s), as numbers. A `physmat:` fluid is refused:
+    physmat's fluid records are temperature tables and the engine takes constants;
+  - the solid: `youngs_modulus` and `poisson_ratio`, as numbers or a `physmat:` thermal and mechanical record.
+- **`model` is required.** There is no default, because the engine (St. Venant–Kirchhoff) and
+  [`mechanics.hyperelasticity3d`](mechanics_hyperelasticity3d.md) (Neo-Hookean) default to different laws. The
+  values are `{"type": "st_venant_kirchhoff"}`, `{"type": "neo_hookean"}`,
+  `{"type": "mooney_rivlin", "c01_fraction": r}` and `{"type": "ogden", "terms": [...]}`. The last two follow the
+  rules of `mechanics.hyperelasticity3d`. St. Venant–Kirchhoff loses stability in strong compression.
+- **The fluid's boundaries:**
+  - `prescribed_velocity {name: value}`: either `[x, y, z]`, or a component object `{"x": ..., "z": ...}` that
+    holds the components it names and leaves the others free. All values are constants;
+  - `traction {name: [x, y, z]}`: σn in Pa, with n pointing out of the fluid;
+  - every other fluid face is stress free, and is reported as `I-DEFAULT-BOUNDARY`;
+  - the interface is a no-slip wall that moves with the solid.
+- **The solid's boundaries:** `prescribed_displacement {name: value}`, in the same two forms. A clamp is
+  `[0, 0, 0]`.
+- **`symmetry [names]`:** an axis-aligned plane cut through both media. It holds the normal velocity of the fluid
+  and the normal displacement of the solid on it.
+- **One name, two sides:** a name acts on its own side's faces only. In the example, `y0` is the fluid's floor
+  (`prescribed_velocity`) and the plate's clamp (`prescribed_displacement`). The summary gives the faces each key
+  received (`boundary_faces_used`).
+- **Where names meet:** a P2 point that two fully prescribed velocity names share takes the value of the name
+  written first. The example writes the walls first, so the inlet's edges are no-slip. The summary counts these
+  points (`corner_points_taken_from`). Two displacement names with different values at a node are refused at the
+  later name.
+- **`displacement_probes {name: [x, y, z]}`** are points of the solid's reference configuration.
+  **`force_boundaries {name: [tags]}`** takes face tags, names that carry a condition, and `interface`.
+- **The study** is `{"type": "single"}`, and `results.plots` must be false.
+
+### Solver settings
+
+The keys are the engine's. An absent key keeps the engine's default, and the summary's `engine_options` records
+what was used.
+
+| Key | Values | Default |
+|---|---|---|
+| `coupling` | `"iqn-ils"`, `"aitken"` | `"iqn-ils"` |
+| `relative_tolerance` | (0, 1) | 1e-8 |
+| `iteration_limit` | ≥ 1 | 50 |
+| `mesh_stiffness` | `"volume"`, `"uniform"` | `"volume"` |
+| `solver` | `"direct"`, `"gmres"` | `"direct"` |
+| `schur_complement` | `"lsc"`, `"pressure_mass"`, with `"gmres"` only | the engine's |
+| `load_steps` | 1 to 50 | 1 |
+
+## Size and cost
+
+Before the solve the kind prints the flow unknowns (3 per fluid P2 node plus 1 per fluid vertex), the solid
+unknowns, the fluid's largest edge ratio, and an estimate of the memory and the time:
+- **memory with `"direct"`:** the engine's sparse-LU estimate (9.2 GiB at 115,700 unknowns, scaled with the
+  square), at least 0.5 GiB;
+- **memory with `"gmres"`:** 0.5 GiB plus 19 kB per flow unknown;
+- **time:** 7 coupled evaluations per load step (6 coupling iterations, the most measured, plus the first), each
+  45 s × (n / 30,000)² with `"direct"` and 10 min × (n / 200,000)^1.2 with `"gmres"`.
+
+These come from the engine's measured runs (one thread):
+
+| Run | Flow unknowns, solver | Wall time, peak memory | Estimate |
+|---|---|---|---|
+| B L1 | 28,549, direct | 4.5 min, 0.72 GB | 4.8 min, 0.6 GB |
+| S B1 | 36,319, direct | 3.8 min, 0.60 GB | 7.7 min, 0.97 GB |
+| B L2 | 200,550, gmres | 48.6 min, 3.86 GB | 70 min, 4.3 GB |
+| B-soft L2 | 200,550, gmres | 76.1 min, 4.01 GB | 70 min, 4.3 GB |
+| K2 below (a document) | 25,503, direct | 1.9 min, 0.58 GB | 3.8 min, 0.54 GB |
+
+**The limits the document enforces.** These are refused after meshing and before the solve, as `E-MESH-COUNT` at
+`mesh.element_size`, with the estimates in the message. No document key raises them.
+- `"direct"` with a memory estimate above 8 GiB (about 107,900 flow unknowns). The B2 slab of the engine study,
+  estimated at 13.6 GiB, is refused.
+- `"gmres"` above 400,000 flow unknowns.
+- A solid above 76,000 unknowns, the factored bound of `mechanics_nonlinear3d` at order 2.
+
+Two estimates are reported, not refused:
+- a `"direct"` estimate above 2 GiB is `W-FSI3D-DIRECT-MEMORY`;
+- a time estimate above 30 min is `I-FSI3D-LONG-RUN`.
+
+The saved fields are also estimated: above 2 GiB the run is refused (`E-DOMAIN`), a cap the memory limits keep out
+of reach. The summary's `estimate` holds the estimates beside the measured solve time and peak memory.
+
+## Outputs
+
+- **`displacement_probes`:** the P2 displacement at each point (m). The kind evaluates it from the ten shape
+  functions of the reference tetrahedron that holds the point.
+- **`force_boundaries`:** the force (N, three components) the fluid exerts on the union of the tags, by
+  `fluid_boundary_force_3d`. On a symmetry cut the force is that of the computed half.
+- **`interface_balance`,** the engine study's F1–F4 at the coupled state:
+  - F1: the solid's loads against the fluid's interface force;
+  - F2: the solid's residual at its free components, and its reactions against its load;
+  - F3: the flow's last normalized residual;
+  - F4: the momentum residual of every prescribed row against ∫ρ(u·∇)u dx, with the load of each traction face
+    added.
+
+  A value above 1e-10 (F1), 1e-7 (F2), 1e-8 (F3) or 1e-6 (F4) is `W-FSI3D-BALANCE`.
+- **The rest of the summary:**
+  - `coupling_iterations` and `load_step_histories` (every load step), `coupling_last_change`;
+  - `viscous_dissipation`, `pressure_range`, `smallest_volume_ratio` of the moved fluid mesh;
+  - `largest_displacement`, `largest_green_lagrange_strain`, `strain_energy`, `interface_force`;
+  - `stability: "not checked"`.
+- **Fields (`fields.npz`):**
+  - fluid: `velocity` (P2: vertices, then edge midpoints) and `pressure` (vertices) on the moved mesh, `position`
+    of its P2 nodes, and the reference `fluid_node_coordinates`, `fluid_tetrahedra` and `fluid_edges`;
+  - solid: `displacement` on the reference P2 mesh (`solid_node_coordinates`, `solid_tetrahedra` (T, 10)) and
+    `volume_ratio` per tetrahedron;
+  - each side's parent-node map, and the interface nodes and forces of both sides (N).
+- **Diagnostics carried through from the engine:**
+  - `W-FSI3D-STRETCHED-CELLS`: `"gmres"` on fluid cells with an edge ratio above 4. The solver may stall;
+  - `W-FSI3D-SQUEEZED-CELLS`: a moved fluid tetrahedron below 0.3 of its reference volume;
+  - the engine's `"direct"` memory warning;
+  - any other engine warning, as `W-FSI3D-ENGINE` in the engine's words.
+
+  A refusal of a failed solve repeats the warnings of its run.
+- **`I-FSI3D-NO-STABILITY-CHECK`** (info) is in every result. The coupling finds a steady fixed point; whether it
+  is a stable state is not checked.
+- **`I-FSI3D-THIN-SOLID`** (info): a solid region with no interior vertex, one tetrahedron across.
+
+## Progress files
+
+`simcase.fsi3d.run(document, progress=folder)` writes, while it runs:
+- `status.json`: `running`, `solved`, or `failed` with the refusal's code, path and message;
+- `coupling.jsonl`: one line per coupling iteration, flushed to disk;
+- `load_step_<k>.npz`: the state of each converged load step.
+
+A run that stops leaves these, and no result. The result's `save` into the parent of that folder removes it once
+the result is written. `simcase run doc.json -o out` writes `out/progress/`. `simcase.run(doc, on_event=...)` sends
+one `coupling_iteration` event per iteration. No restart is offered: the engine takes no starting state.
+
+## Refused
+
+Before meshing:
+- a `2d` component;
+- the builder and curved routes;
+- a selection or boundary tag named `interface`, and `interface` as a condition name;
+- `solid_regions` missing, empty, unknown, repeated, or covering every region;
+- two fluid or two solid materials;
+- a `physmat:` fluid, a missing property or one out of range;
+- no `model`, or a `model` with a wrong type, key or value;
+- an unknown boundary, or a value that is not three constants or a component object;
+- a name in both `prescribed_velocity` and `traction`, or in `symmetry` and another key;
+- no `prescribed_displacement` and no `symmetry`;
+- `schur_complement` with `"direct"`; `load_steps` outside 1 to 50; `relative_tolerance` outside (0, 1);
+- the keys refused by name: `body_force_density`, `gauge_pressure`, `supports`, `initial_velocity`,
+  `initial_displacement`, `fluid_region`, `solid_region`, `element_order`, `spectral_radius`, `consistent_start`,
+  `save_every`, `solid_traction`, `time`, and material keys on the physics entry;
+- a transient study; `results.plots`.
+
+After meshing, before the solve:
+- no interface face;
+- a name with no face on its key's side;
+- a symmetry name that is not one axis-aligned plane;
+- a solid part whose rigid motions are not all held;
+- a fluid part that is enclosed (every face holds its normal velocity);
+- a fluid slip plane whose solid faces leave the normal displacement free. The engine page lists this as not
+  detected, so the kind refuses it;
+- a nonzero prescribed velocity at an interface vertex the solid does not clamp;
+- two displacement values at one node;
+- a probe outside the solid;
+- the size limits above.
+
+A coupling that does not converge, an inverted moved tetrahedron, or a flow or solid failure is `E-DOMAIN` at the
+physics entry, in the engine's words. Nothing is written but the progress files.
+
+## Validation
+
+The gates were registered before the code on 2026-12-23, with one amendment the same day. The tests are in
+`tests/simcase/test_fsi3d.py`. K2, the plate's K1 and the `"gmres"` K1 case are slow.
+
+| Gate | Criterion | Measured |
+|---|---|---|
+| K1: the examples, a Mooney–Rivlin layer, and the plate with `"gmres"`, `load_steps` 2 and Aitken, against hand-written engine calls on the test's own mesh | every engine array and history identical bytes | identical; the probe by the test's own P2 evaluation within 1e-12 |
+| K2: Richter's plate in the half duct (CMAME 2012) as a document of L1 size (25,503 flow unknowns), the bi-parabolic inflow (peak 0.2 m/s) handed to the engine | u_x(A) and the drag on the half plate each within 5 % of the engine's own L1 result (5.7754e-5 m, 1.36275 N) | u_x(A) 5.9126e-5 m (+2.38 %), drag 1.35748 N (−0.39 %), in 4 coupling iterations |
+| K3 (a): a soft block under a fluid layer pressed by a traction, as a document (extrude route), against F = diag(1, 1, a), a (λ + 2μ)(a² − 1)/2 = −p | every interface vertex's u_z within 1e-6 at ν 0.3 and 0.49 | 4.4e-14 and 1.1e-13 |
+| K3 (b): F1–F4 on the examples and on K2 | F1 ≤ 1e-13, F2 ≤ 1e-9, F3 ≤ 1e-10, F4 ≤ 1e-8; the convective integral equal to the test's own within 1e-12 | K2: 0, 1.4e-14, 1.0e-11, 2.0e-11; met on both examples |
+| K4: every refusal, the engine replaced by a stub that fails | the code and path | pass |
+| K5: the layer example in mm, MPa and g/cm³ against SI | identical bytes | pass |
+| K6: thirteen faults injected in the kind | each fails a gate | each caught (one only after K1 compared the probe with an independent evaluation; see the study) |
+| K7: each carried diagnostic present exactly when its condition holds; the stability notice once in every result | | pass |
+| K8: `y0` and `z1` of the plate on both sides | each side's faces only; the clamp and the floor zero, u_z zero on `z1` for both media, to 1e-15 | pass |
+| K9: the size limits refused before the solve; the estimates within a factor 3 of the measured cost on runs over 60 s | | refused; K2's time estimate 1.98 times the solve, its memory 0.92 of the peak |
+| K10: a failed run's status and history and no result; a saved run removes its progress; a killed run (load_steps 3, killed after step 2) leaves its lines and two checkpoints | | pass |
+| K11: the probe evaluator on a quadratic field | within 1e-12 | pass |
+| G: twice in a process and in a fresh process | identical bytes | pass |
+
+**K2 is not reachable from a document as a whole.** The benchmark's inflow is bi-parabolic, and a document's
+prescribed velocity is constant over a face. The test therefore builds the mesh, the arguments and the outputs with
+the kind and hands the engine the bi-parabola on `x0`. The shipped plate example uses the constant mean of the
+bi-parabola, 0.0889 m/s.
+
+## Limits
+
+- One fluid and one solid material. Constant properties. Steady states only.
+- Constant boundary values: a profile such as a parabolic inflow cannot be written.
+- The stability of the steady state is not checked.
+- `"gmres"` on a fluid at rest (the layer example) stalls in its first Newton steps. The run is refused
+  (`E-DOMAIN`); use `"direct"`.
+- The engine's limits apply ([galerkin.fsi3d](../galerkin/fsi3d.md)):
+  - no added-mass treatment;
+  - the default 1/volume mesh stiffness does not reproduce an affine motion on unequal volumes;
+  - the B2 slab of the engine study has no coupled state.

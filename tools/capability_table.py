@@ -387,7 +387,7 @@ ROWS: tuple[Row, ...] = (
         ("thin_film",), ("flow.thin_film2d",), "2D", "steady, transient, frequency", "linear; nonlinear", G + "thin_film.md#validation"),
     Row("fluids", "Fluid-structure interaction", "유체-구조 연성", ("fsi",), ("fsi.steady2d", "fsi.transient2d"),
         "2D", "steady", "nonlinear", G + "fsi.md#validation"),
-    Row("fluids", "Fluid-structure interaction", "유체-구조 연성", ("fsi3d",), (),
+    Row("fluids", "Fluid-structure interaction", "유체-구조 연성", ("fsi3d",), ("fsi.steady3d",),
         "3D", "steady", "nonlinear", G + "fsi3d.md#validation"),
     Row("fluids", "Compressible inviscid flow (Euler equations)", "압축성 비점성 유동(Euler 방정식)",
         ("compressible_flow",), ("flow.compressible2d",), "2D", "transient", "nonlinear",

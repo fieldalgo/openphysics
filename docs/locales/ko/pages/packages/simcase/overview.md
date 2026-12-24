@@ -67,6 +67,7 @@ python -m simcase uncertainty spec.json -o uq             # 불확도와 민감�
 | `flow.compressible2d` | 2D 재료 영역에서 이상기체 하나의 압축성 비점성 유동(Euler): 삼각형별 셀 평균, 모든 경계가 초음속·아음속 유입과 유출, 미끄럼 벽, 주기 중 하나; 잘못 쓴 유입·유출 조건은 이름으로 거부하거나 경고; 끝 시각까지 전진 또는 과도; 첫 걸음 전 비용 예측(headless) | `compressible_wedge_oblique_shock` | [압축성 유동](compressible_flow2d.md) |
 | `flow.mhd_duct2d` | 균일 자기장 속에서 `2d` 구성 요소가 단면인 관로를 따라 흐르는 액체금속의 완전 발달 유동: 압력 기울기나 유량, 얇은·고체·완전 전도 벽, 대칭면; Hartmann 수, 전력, 층의 칸 수 | `mhd_duct_lithium_hunt`, `mhd_duct_thick_walls` | [액체금속 문서](mhd2d.md) |
 | `flow.mhd2d` | 면 안에 있거나 면에 수직인 균일 자기장 속 액체금속의 정상 평면 유동, 관성은 선택: 전극, 얇은 전도 벽, 스팬 방향 전기장 | `mhd_channel_brake2d`, `mhd_pump2d` | [액체금속 문서](mhd2d.md) |
+| `fsi.steady3d` | `3d` 구성 요소 하나(extrude 또는 meshloom 경로)의 정상 유체-구조 상호작용: 이름으로 준 고체 영역, 반드시 쓰는 고체 법칙(St. Venant–Kirchhoff, Neo-Hookean, Mooney–Rivlin, Ogden), 움직이는 유체 메시 위의 Navier–Stokes, 지정 속도·견인력·변위와 대칭면, 탐침, 유체 힘, 경계면 균형 F1–F4, 메모리·시간 추정과 크기 한계, 진행 파일 | `fsi3d_plate_steady`, `fsi3d_layer_pressure` | [3D 유체-구조 문서](fsi3d.md) |
 | `electric.steady2d` | 정상 전기전도: 균질 직사각형, 또는 형상 블록의 재료 영역 | `electric_rectangle` | [JSON/CLI](electric_joule.md) |
 | `joule.steady2d` | 상수 물성 정상 Joule heating: 균질 직사각형, 또는 재료 영역 | `joule_rectangle` | [JSON/CLI](electric_joule.md) |
 | `joule.temperature2d` | 온도 의존 정상 Joule heating | `joule_temperature` | [JSON/CLI](electric_joule.md) |

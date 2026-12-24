@@ -381,6 +381,14 @@
   "I-RICHARDS-SUBSTEPS": {"severity": "info", "en": "Some steps of a Richards run were solved in substeps; their rates are the dt-weighted means of the substeps.", "ko": "Richards 해석의 일부 단계를 하위 단계로 나누어 풂. 그 단계의 유량은 하위 단계의 dt 가중 평균.", "raised_by": ["simcase.richards2d"]},
   "I-RICHARDS-FRONT-NOT-JUDGED": {"severity": "info", "en": "Water enters unsaturated soil and the wetting front's resolution is not judged: a mesh too coarse across the front can make the infiltrated amount tens of percent too high, and the water balance does not reveal it.", "ko": "불포화 흙으로 물이 들어가지만 습윤 전선의 해상도를 판단하지 않음: 전선을 가로질러 너무 성긴 메시는 침투량을 수십 퍼센트 크게 만들 수 있고, 물 수지는 이를 드러내지 않음.", "raised_by": ["simcase.richards2d"]},
   "I-RICHARDS-RAIN-SIDEWAYS": {"severity": "info", "en": "Some edges of a rain name lie along gravity (a vertical side) and take no rain.", "ko": "비 이름의 일부 변이 중력 방향을 따라 놓여(수직 측면) 비를 받지 않음.", "raised_by": ["simcase.richards2d"]},
+  "W-FSI3D-STRETCHED-CELLS": {"severity": "warning", "en": "The fluid mesh has stretched cells beyond the edge ratio the iterative flow solver is validated to: it may stall.", "ko": "유체 격자에 반복 유동 풀이가 검증된 변 비를 넘는 늘어난 셀이 있음: 풀이가 멈출 수 있음.", "raised_by": ["simcase.fsi3d"]},
+  "W-FSI3D-SQUEEZED-CELLS": {"severity": "warning", "en": "The converged moved fluid mesh squeezes a cell below 0.3 of its reference volume.", "ko": "수렴한 이동 유체 격자가 셀을 기준 부피의 0.3 아래로 누름.", "raised_by": ["simcase.fsi3d"]},
+  "W-FSI3D-DIRECT-MEMORY": {"severity": "warning", "en": "The direct flow solve is estimated to need a large amount of memory.", "ko": "직접 유동 풀이에 많은 메모리가 들 것으로 추정됨.", "raised_by": ["simcase.fsi3d"]},
+  "W-FSI3D-ENGINE": {"severity": "warning", "en": "The 3D fluid–structure engine warned.", "ko": "3D 유체–구조 엔진이 경고함.", "raised_by": ["simcase.fsi3d"]},
+  "W-FSI3D-BALANCE": {"severity": "warning", "en": "The interface force balance of the coupled state does not close.", "ko": "연성 상태의 경계면 힘 균형이 닫히지 않음.", "raised_by": ["simcase.fsi3d"]},
+  "I-FSI3D-NO-STABILITY-CHECK": {"severity": "info", "en": "The steady coupled state is a fixed point whose stability is not checked.", "ko": "정상 연성 상태는 안정성을 확인하지 않은 고정점임.", "raised_by": ["simcase.fsi3d"]},
+  "I-FSI3D-THIN-SOLID": {"severity": "info", "en": "A solid region is one tetrahedron thick: bending is represented, but stresses across it are coarse.", "ko": "고체 영역의 두께가 사면체 하나임: 굽힘은 표현되지만 두께 방향 응력은 거침.", "raised_by": ["simcase.fsi3d"]},
+  "I-FSI3D-LONG-RUN": {"severity": "info", "en": "The run is estimated to take a long time.", "ko": "실행에 오랜 시간이 걸릴 것으로 추정됨.", "raised_by": ["simcase.fsi3d"]},
   "I-NO-CURRENT": {"severity": "info", "en": "Every fixed potential of a Joule entry is equal: no current flows and nothing is heated.", "ko": "Joule 항목의 고정 전위가 모두 같음: 전류가 흐르지 않고 가열되지 않음."}
  },
  "display_groups": {

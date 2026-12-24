@@ -355,3 +355,5 @@ from .mhd2d_examples import (MHD_CHANNEL_BRAKE2D, MHD_DUCT_LITHIUM_HUNT, MHD_DUC
                              MHD_PUMP2D)
 EXAMPLES.update(mhd_duct_lithium_hunt=MHD_DUCT_LITHIUM_HUNT, mhd_duct_thick_walls=MHD_DUCT_THICK_WALLS,
                 mhd_channel_brake2d=MHD_CHANNEL_BRAKE2D, mhd_pump2d=MHD_PUMP2D)
+from .fsi3d_examples import FSI3D_LAYER_PRESSURE, FSI3D_PLATE_STEADY
+EXAMPLES.update(fsi3d_plate_steady=FSI3D_PLATE_STEADY, fsi3d_layer_pressure=FSI3D_LAYER_PRESSURE)

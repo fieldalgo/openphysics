@@ -52,6 +52,7 @@ BUILTIN_MODULES = ("electric_joule", "mechanics", "transient_thermal", "thermal"
                    "em_moving_conductor3d",
                    "mechanics_laminate_damage2d",
                    "mhd2d",
+                   "fsi3d",
                     "runner")
 
 

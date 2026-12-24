@@ -73,6 +73,7 @@ BUILTIN = {
     "em.moving_conductor3d": {"em.moving_conductor3d"},
     "laminate_damage2d": {"mechanics.laminate_damage2d"},
     "em.modes2d": {"em.modes2d"},
+    "fsi3d": {"fsi.steady3d"},
     "compressible_flow2d": {"flow.compressible2d"},
 }
 
@@ -156,6 +157,7 @@ def test_stage_refusals_keep_their_messages():
         "em.moving_conductor3d": "{stage} is not a stage of em.moving_conductor3d; use run(document)",
         "mhd_duct2d": "{stage} is an EM 2D stage; use run(document) for flow.mhd_duct2d",
         "mhd2d": "{stage} is an EM 2D stage; use run(document) for flow.mhd2d",
+        "fsi3d": "{stage} is not a stage of the fluid–structure kinds; use run(document)",
         "em.modes2d": None,
     }
     assert [k.name for k in registry.kinds() if k.fresh_output] == [
@@ -170,7 +172,7 @@ def test_stage_refusals_keep_their_messages():
         "species_transport2d", "phase_field_fracture2d", "thin_film2d", "homogenization", "topology2d",
         "thermoelectric3d", "richards2d", "mechanics.explicit_dynamics3d", "mechanics_contact2d", "fsi2d",
         "participating_radiation2d", "acoustics_thermoviscous2d", "thermal.buoyant2d", "mhd_duct2d", "mhd2d",
-        "thermal.transient_buoyant2d", "em.moving_conductor3d", "laminate_damage2d", "compressible_flow2d"]
+        "thermal.transient_buoyant2d", "em.moving_conductor3d", "laminate_damage2d", "fsi3d", "compressible_flow2d"]
 
 
 @pytest.mark.parametrize("types, kind", [
@@ -254,7 +256,8 @@ def test_unknown_type_error_lists_every_registered_type():
     # 86 until em.moving_conductor3d
     # 87 until mechanics.laminate_damage2d
     # 88 until the two MHD types
-    assert len(listed) == 90
+    # 90 until fsi.steady3d
+    assert len(listed) == 91
     with pytest.raises(DocumentError) as error:
         Document.from_dict(data)
     assert [(d.code, d.path) for d in error.value.diagnostics] == [("E-VALUE-FORM", "physics.em1.type")]
