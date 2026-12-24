@@ -51,6 +51,17 @@ conductor or coil without a drive carries 0 A. Materials give `electrical_conduc
 `element_order` and `initial_magnetic_vector_potential` are refused by name; the engine's own refusals (a time grid
 that is not uniform) come after meshing as `E-CONTRACT` at the physics entry, in its words.
 
+**Warnings about the time steps and the mesh.** Without a `circuit`:
+
+- `W-WAVEFORM-SAMPLING` (`study.time`), before the solve: a sine has fewer than 25 steps in a period with `bdf2`, or 40 with `backward_euler`. With
+  t = 2π/steps, `bdf2` makes the induced field t²/3 and its loss 2t²/3 too large (4 % at 25); backward Euler changes a loss under the skin effect by about t/4.
+- `W-WAVEFORM-SAMPLING`, after the solve: a coil switched onto a constant voltage through a resistance has between 25 and 95 % of its final current after the
+  first step. With n steps per time constant L/R that part is 1/(1 + n). Below 3 steps the rise is not followed; far below one step the current has settled as it should.
+- `W-SKIN-DEPTH` (`mesh.element_size`): a conducting region has less than one element per skin depth at its surface, at the highest sine frequency
+  ([the rule](em_eddy_current2d.md)).
+
+`accept` each at its path; `--strict` ends with 3. Table drives, solid conductors driven by a constant electric field and circuits are not judged this way.
+
 ## Circuit
 
 With `physics.<n>.circuit` the coils, or the conductors and windings of a planar component, are joined to a circuit of
@@ -248,6 +259,21 @@ current 10.0 times larger at a step 10 times shorter (gate 1 %); half of the bar
 The registration also named a second form of the study times, `{"start", "stop", "steps"}`: registered, not met.
 It is not implemented, because the shared study schema of every transient kind takes a tagged time array only; a
 document lists its times (the examples write them out).
+
+**Warnings about steps and mesh** (2026-12-24). The limits come from earlier random documents and were registered before the code; these are new random documents, a coil on a rod
+of permeability 1 or in air, against Bessel functions and the exponential. Wrong means more than 5 % off, right means within 2 %. Bounds: no wrong document
+without a warning, and at most 10 % of the warned ones right.
+
+| Documents | Solved | Wrong | Wrong without a warning | Warned | Warned and right |
+|---|---|---|---|---|---|
+| `em.eddy_current_axisymmetric` | 186 | 42 | 0 | 50 | 1 |
+| a sine, `bdf2` | 133 | 80 | 0 | 84 | 0 |
+| a sine, `backward_euler` | 115 | 61 | 2 | 86 | 14 |
+| a coil switched on | 180 | 92 | 0 | 98 | 0 |
+
+- A sine with `backward_euler`, no wrong document silent and at most 10 % of the warned ones right: registered, not met. Two of 61 were silent, 5.0 and 5.5 % off at 48 and 40 steps, and 14 of 86 (16 %) were
+  right. All 14 had a skin depth of 1.9 rod radii or more, where the phase error hardly changes the loss. The limit of 40 steps was not moved.
+- With iron in the rod 18 of 118 wrong documents stayed silent: linear elements can lose the flux of an axisymmetric iron core, and these warnings do not see that. The 18 were not examined one by one.
 
 ## Limitations
 

@@ -57,6 +57,10 @@ Hz, `impedance` (F, n, n) **Z = R − iωL** in Ω, `resistance` (F, n, n) R in 
 `CoilImpedanceMatrix` (`result.matrix`) unchanged. At 0 Hz R = 0 and L is the magnetostatic inductance.
 The winding wire's own resistance is not modelled.
 
+**Mesh against skin depth.** A run warns with `W-SKIN-DEPTH` when a conducting region has less than one element per skin depth at its
+surface, at the highest frequency: the resistance is then too low. The rule, and what it does not see, are those of
+[`em.eddy_current2d`](em_eddy_current2d.md). `accept` it at `mesh.element_size`; `--strict` ends with 3.
+
 **Files** (`simcase run`, `result.save`): `summary.json` (result format
 `simcase-em-eddy-axisymmetric-result/1`), `log.txt`, `model.json`, `fields.npz` (the mesh, the
 frequencies and the three matrices, each described by the summary's `field_units` and `field_shapes`; the coil
