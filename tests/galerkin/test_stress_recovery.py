@@ -279,3 +279,22 @@ def test_an_even_strain_that_hides_a_bending():
     stress[:, 0, 0] = np.where(z < 0.5, 1.0, 10.0)
     even = linear_cell_stiffness(layered, stress=stress, youngs_modulus={"layer": 100.0, "plate": 1.0}, poisson_ratio=0.3)[0]
     assert even.material_ratio == pytest.approx(1.0) and even.uneven_ratio == 1.0 and not even.hides_bending
+
+
+def test_a_body_that_only_stretches_hides_no_bending():
+    """``bent_share``: 0 for a motion linear in the coordinates, whatever the stress; without a displacement it is 1."""
+    mesh = box_mesh(4.0, 1.0, 1.0, 8, 2, 2)
+    x, y, z = mesh.nodes.T
+    layered = Mesh3D(mesh.nodes, mesh.tets, regions=(z[mesh.tets].mean(axis=1) < 0.5).astype(int), region_names=["layer", "plate"])
+    centre = z[mesh.tets].mean(axis=1)
+    stress = np.zeros((mesh.num_tets, 3, 3))
+    stress[:, 0, 0] = np.where(centre < 0.5, centre - 0.25, 10.0)
+
+    def judge(**moved):
+        return linear_cell_stiffness(layered, stress=stress, youngs_modulus={"layer": 100.0, "plate": 1.0}, poisson_ratio=0.3, **moved)[0]
+
+    stretched = judge(displacement=np.column_stack([0.1*x + 0.02*z, -0.03*y, 0.05*x + 1.0]))
+    bent = judge(displacement=np.column_stack([-0.1*x*(z - 0.5), 0*y, 0.05*x**2]))
+    assert stretched.bent_share < 1e-12 and not stretched.hides_bending
+    assert bent.bent_share > 0.1 and bent.hides_bending and judge().bent_share == 1.0 and judge().hides_bending
+    assert stretched.deflection_ratio == bent.deflection_ratio == judge().deflection_ratio
