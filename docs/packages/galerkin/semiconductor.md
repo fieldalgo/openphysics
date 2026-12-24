@@ -38,7 +38,7 @@ carrier densities below that range. The other limits:
   refused today, because its final mesh keeps a few edges that are not Delaunay; the error names them.
 - **Gummel** converges slowly at high current: on a 10 um resistor it does not reach its tolerance at 1 V within
   500 iterations. Newton is the default.
-- **Impact ionisation is Chynoweth's local-field model.** `alpha` follows the field on the edge, with no dead space
+- **Impact ionisation is Chynoweth's local-field model.** `alpha` follows the local field, with no dead space
   and no history of the field, and with no temperature dependence. In junctions narrower than about 0.1 µm, the
   distance a carrier needs to gain the ionisation energy is not small next to the depleted width, and the model
   overestimates the multiplication there. Past breakdown the solver can still converge, to a state whose current is
@@ -47,6 +47,14 @@ carrier densities below that range. The other limits:
   ionisation" below). Instead, a sweep warns once when a point's `multiplication_estimate` exceeds 1e3, and a bias
   point stops after `iteration_limit` Newton iterations (11,000 by default) with
   `DriftDiffusionIterationLimitError`, which holds the points solved before it.
+- **Impact ionisation needs the cells to resolve it.** The sweep warns when fewer than 5 cells lie across the
+  ionisation length `1/alpha` at the peak field (the validation strip has 31.7 there; with 250 nm cells it has 1.5
+  and warns), and when an element left out next to an ohmic contact holds `alpha h` above 1e-2: there the depleted
+  region reaches the contact (reach-through), and the multiplication in that cell is not counted. The
+  multiplication estimate is the avalanche current over the terminal current, so it does not see breakdown that
+  comes from a transistor's gain (an open-base npn) rather than from the ionisation integral. `a` is per metre:
+  silicon's values are about 1e7 to 1e8 1/m, and a value given in 1/cm (100 times smaller) gives almost no
+  multiplication without any error.
 - **Cost.** The quasi-Fermi unknowns take more Newton iterations: a 20,301-node diode ramped to 0.6 V in 12 steps
   takes 185 s and 93 iterations on one core, against 145 s and 69 for the previous solver under the same load
   (28 % slower).
@@ -84,14 +92,23 @@ both potentials.
   with `dphi` the quasi-Fermi difference along the edge in `V_T`. The net recombination uses
   `n p - ni^2 = ni^2 expm1((phi_p - phi_n)/V_T)`.
   The edge mobility is the coupling-weighted mean over its semiconductor elements.
-- **Impact ionisation.** On each edge, `E_par = |psi_j - psi_i| / h_ij`, counted for a carrier only where it drives
-  that carrier along its edge current (`alpha = 0` where it opposes the current or the current is 0). The edge
-  generation `h_ij (alpha_n |J_n,ij| + alpha_p |J_p,ij|) / e` goes half to each end. An edge's `alpha` is the mean of
-  its two sides' (each side's semiconductor element), so a region with `a = 0` adds none. Edges that touch an
-  ohmic contact add none: a bias step's jump of the contact potential would otherwise put a spurious field on them
-  in Newton's first iterates. This neglects the ionisation in the cell next to each contact, which is neutral; on the
-  validation strip, halving that cell moves `M` by at most 2.5e-6. The Jacobian (and the small-signal matrix) has the generation's derivatives, with
-  `d|J|/dJ = 0` at `J = 0`. Each Newton call first converges without ionisation, then goes on with it from there.
+- **Impact ionisation, per element** (amendment 2). Each semiconductor element generates
+  `A_e (alpha_n(|E|) |J_n| + alpha_p(|E|) |J_p|) / e`, given to its three nodes by their box pieces (as SRH is).
+  - The driving field is `|E|`, the element's P1 gradient, counted for a carrier only where it drives that carrier
+    along its current density (`E . J_c > 0`). Other codes use the component of E along J; in a high-field region
+    the drift current runs along E, so the two agree.
+  - `J_c` is each carrier's current vector, fitted by least squares to the element's three edge current densities
+    (the Scharfetter–Gummel flux along each edge without the box coupling). Each edge is weighted by its coupling in
+    the element, `max(cot, 0)`: an edge facing a right or obtuse angle carries no flux in the box method, so
+    continuity does not constrain its density. The fit is exact for any constant current, on any triangle.
+  - The registered edge form (the edge field `|psi_j - psi_i| / h_ij` with each edge's flux) made the generation
+    0.41 of the correct value where the field crosses the edges at 45 deg, at any mesh size; it is kept only as the
+    injection R5.
+  - Elements with a node on an ohmic contact add none: a bias step's jump of the contact potential would otherwise
+    put a spurious field there in Newton's first iterates. This neglects the ionisation in the cell next to each
+    contact, which is neutral unless the depletion reaches it (the contact check warns then).
+  - The Jacobian (and the small-signal matrix) has the generation's derivatives, with `d|J|/dJ = 0` at `J = 0`.
+    Each Newton call first converges without ionisation, then goes on with it from there.
 - **Materials.** Carriers use the semiconductor elements only; Poisson uses every element with its own permittivity.
   Doping enters through the box volumes, from a region table or a callable evaluated at the nodes.
 - **Non-Delaunay meshes are refused.** A negative summed coupling breaks the M-matrix property, so the discrete
@@ -394,8 +411,39 @@ Also post hoc:
   1e-6 in the ionisation integral.
 - The diffusion share of `I_0` is about 1e-5 (table above), not the registered estimate of 2 %.
 - Each Newton call converges without ionisation first (above): without it, the finer meshes did not converge.
-- The registered `|grad psi|` injection on a 2D diode with a partial contact was not run: no reference tells the two
-  fields apart in 2D, and the 1D gates cannot.
+- The registered `|grad psi|` injection on a 2D diode with a partial contact was not run. Amendment 2 (below) found
+  the edge field itself wrong where the field crosses the edges obliquely, replaced it by the element field, and
+  gates both forms on a 45 deg strip against the 1D reference (R2, R5).
+
+**Amendment 2 (2026-12-24): generation per element.** Registered before code (sha256 `7eae95b5…`) after the finding
+that the edge field makes the generation 0.41 of the correct value where the field crosses the edges at 45 deg, at
+any mesh size; an independent review measured `I/I_0` 1.38 where 38.7 is right on such a strip. The fit's edge
+weights were changed before the gates ran, after an exploratory run (below). A1–A4 are unchanged: on an aligned strip
+the element form gives the edge form's numbers to the last digit.
+
+| Id | Case | Gate | Measured |
+|---|---|---|---|
+| R1 | A constant current in 12 directions, rebuilt from its edge components on right, obtuse (120 deg) and stretched (100:1) triangles | 1e-12 | met |
+| Jacobian | Newton's matrix against central differences, on a mesh whose junction runs along its diagonal | 1e-6 per block | met (about 1e-8) |
+| R2 | A strip of right triangles whose legs run at 45 deg to the field (hypotenuses along it, coupling 0); N_A 2e23, N_D 3e22, 1D root -28.6245 V; h = 20, 10, 5 nm | `M` within 1e-2 at M 2, 5, 10 on the finest; `V_BR` within 1e-2 | 5 nm: 9e-5, 5.8e-4, 1.6e-3 (M 20: 3.6e-3), about a quarter per halving: met |
+| R5 | Injection: the registered edge form on R2's strip, 20 nm | must fail R2 | M 10 off by more than 0.5: met |
+| R4 | A square p+ corner (1e24 into 3e22) on the documents' tensor grid, h = 40, 20, 10 nm: `V_BR` from the 1/M line against the ionisation integral along the diagonal field line of the engine's psi | within 3e-2; mesh change under 1e-2 | **registered, not met.** At 40 nm, 5.3e-2 (points at integral 0.8, 0.9, 0.95). With points at 0.97, 0.985, 0.995 (post hoc): 1.4e-2 at 40 nm, 5.6e-2 at 20 nm. See below |
+| Held out | A quarter annulus on an unstructured Delaunay mesh, graded radial p+ (r_j 1 µm), against an independent cylindrical reference (root -36.4420 V); h = 40, 20 nm | `V_BR` within 1e-2 | 8.2e-4 and 4.2e-4: met. `M` (reported): +1e-2 to +5e-2 at 40 nm, +2.8e-3 to +7.2e-2 at 20 nm for M 2 to 20 |
+| Contact check | Reach-through: the cathode on a 1 µm n layer with 100 nm cells, at -30 V | warns; the A1 meshes do not | met |
+| Mesh check | The strip with 250 nm cells across the high field | warns (1.5 cells across 1/alpha); the A1 meshes do not (31.7) | met |
+
+- **The fit's weights** (changed before the gates, after an exploratory run): unweighted, the fit was consistent but
+  first order with a large constant on R2's strip: -22 %, -12.8 %, -7.0 %, -3.5 % at M 10 for h = 20, 10, 5 and
+  2.5 nm. The edge facing the right angle carries no flux in the box method, so continuity does not constrain its
+  density. Weighted by its coupling (0), it drops out: +5.8e-3 at 10 nm, seen before the gate.
+- **R4.** In 2D the terminal current is a sum over field lines, and only the worst line reaches the breakdown
+  condition. Near its maximum the denominator grows as the square of the distance across the lines, so
+  `M ~ (V_BR - V)^(-1/2)`: `1/M^2`, not `1/M`, is straight in V near breakdown, and the measured points follow it.
+  A sharp corner also has a field singularity, smoothed only at the Debye length (about 25 nm here), so the reference
+  integral itself moves with the mesh (its root is -16.20, -16.33 and -16.37 V at 40, 20 and 10 nm). The rounded
+  junction is the case the next registration gates.
+- **The reference** for R2 is the 1D one above. The review's own reference gives -28.987 V for the same junction;
+  the 1.3 % difference is not resolved here.
 
 **Reference tools.**
 - scipy's `solve_bvp` runs live in the G8 test.
