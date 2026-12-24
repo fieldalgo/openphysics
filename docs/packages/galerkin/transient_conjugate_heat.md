@@ -25,9 +25,9 @@ these differences:
 
 | Argument | Meaning |
 |---|---|
-| `volumetric_heat_capacity` | `rho_c` in J/(m³ K), `> 0` in every region: a solid stores heat in time, so the steady engine's `0` for a solid is refused. A scalar or a region table. |
+| `volumetric_heat_capacity` | `rho_c`, the product of density and specific heat (rho × c), in J/(m³ K), not the specific heat `c` in J/(kg K); `> 0` in every region: a solid stores heat in time, so the steady engine's `0` for a solid is refused. A scalar or a region table. |
 | `thermal_conductivity` | `k` in W/(m K), `> 0`, constant per region. A callable (a `k(T)`) is refused. |
-| `prescribed_velocity` | As in the steady engine (a steady `StokesResult` or `NavierStokesResult`, a P2 array, a constant 2-vector or a callable `(x, y)`), all frozen in time; or a callable `(x, y, t) -> (..., 2)`, evaluated at every stage time. A transient flow result is refused by name in this version. |
+| `prescribed_velocity` | As in the steady engine (a steady `StokesResult` or `NavierStokesResult`, a P2 array, a constant 2-vector or a callable `(x, y)`), all frozen in time; a callable `(x, y, t) -> (..., 2)`, evaluated at every stage time; or a `TransientNavierStokesResult` on the mesh or a sub-mesh of it, interpolated linearly between its stored times (a moving mesh, or a run outside the stored times, is refused). A table `{region name: velocity}` gives each region its own velocity in any of these forms, the regions not named at rest; the velocity may then jump across an interface. |
 | `prescribed_temperature` | `{tag or dof index: K}`; each value may be a callable of `t`. |
 | `heat_source_density` | `Q` in W/m³: a scalar, a region table, or a callback of the `(Q, 2)` positions or of `(positions, t)`. |
 | `inward_heat_flux` | `{tag: q}` in W/m², each `q` a number or a callable of `t`. |
@@ -79,66 +79,105 @@ Two warnings flag likely mistakes:
 
 ## Validation
 
-The criteria G0–G8 were registered on 2026-12-23 before any code, with amendment 1 before the first run.
-Amendment 2 is post hoc: it records what was found and changed after the runs, and relaxes nothing. This page
-covers the 2D engine (plan steps 1 and 2). G3b, G3c, G6, G7 and the 3D cases come later. A criterion that was not
-met is recorded with its numbers and is not asserted by the tests. Tests:
-`tests/galerkin/test_transient_conjugate_heat.py` (G1b, G3a and the G5 space orders are marked slow).
+The criteria G0–G8 were registered on 2026-12-23 before any code, and amendment 1 before the first run. Amendment 2
+is post hoc: it records what was found and changed after the first runs, and relaxes nothing. Amendment 3 answers
+the review of the registration. It was written before its gates ran, and each of them was run once. Where its
+thresholds come from the reviewer's measurements, or were chosen with earlier results known, the row says so. This
+page covers the 2D engine. G3b, G3c, G6, G7 and the 3D cases come later. A criterion that was not met is recorded
+with its numbers and is not asserted by the tests. Tests: `tests/galerkin/test_transient_conjugate_heat.py`
+(G1b, G3a, the G5 space orders, the P1 G5 time order at a cell Péclet number above 5, the adaptive gate and the
+microkelvin room are marked slow).
 
 | Id | Case | Criterion | Measured |
 |---|---|---|---|
-| G0 | the steady engines | unchanged | not touched by this module |
+| G0 | the steady engines | unchanged; the velocity helpers moved unchanged into a shared module | a digest of steady results through every velocity path is equal before and after |
 | G1 | zero flow, two regions, time-dependent source and flux, convection, backward Euler; one step size and two | equal to `solve_transient_heat` within `1e-10` of the rise | `1.5e-14` (both) |
-| G1b | the two-layer wall at zero flow, P1 `n = 16`, TR-BDF2 at `h = 10, 5, 2.5, 1.25` s | order `>= 1.85` against the exact series until the spatial error; backward Euler's order in `[0.9, 1.1]` | met; backward Euler 0.9985, 0.9993 |
-| G1b | the same | `abs(TR(h/8) − BE(h/64)) <= 2 abs(BE(h/64) − BE(h/128))` + the TR-BDF2 time error estimate (max norms) | **registered, not met: `1.0959e-2` K against `1.0952e-2` K** |
-| G2 | long time (geometric steps to `1e12` s): the plates (P1, P2) and the chip of the steady suites (P1, P2, level 0, Navier–Stokes flow) | equal to `solve_conjugate_heat` within `1e-8` of the rise | chip `2.5e-13` (P1), `3.0e-13` (P2); plates `4.6e-12` (P1, `ny = 8`), `2.5e-12` (P2, `ny = 4`) |
-| G2b | the plates on a coarse mesh at a cell Péclet number above 10, SUPG | as G2: the transient SUPG term's steady limit is the steady engine's | `5.8e-13` (P1, `ny = 4`, cell Péclet up to `6.3e3`) |
-| G3a | two-layer wall (steel, water), a plug flow along the layers, the exact series as the inlet temperature, P1 `n = 2 … 16`, P2 `n = 2 … 8` | L2 order in `[1.85, 2.15]` (P1; P2 `[2.8, 3.2]`, the band of G5); max error `<= 1e-3` of the 50 K step at the finest level | P1 orders 1.96, 1.95, 1.97; P2 2.94, 2.99, max error `8.4e-3` K; **P1 max error registered, not met: `0.080` K at `n = 16`** |
+| G1b | the two-layer wall at zero flow, P1 `n = 16`, TR-BDF2 at `h = 10, 5, 2.5, 1.25` s against the same mesh's semi-discrete limit (TR-BDF2 at `h/64`) (amendment 3) | order `>= 1.85` on the three pairs; backward Euler's order in `[0.9, 1.1]` | 2.02, 2.01, 2.02; backward Euler 0.9985 |
+| G1b | the same | `abs(TR(h/8) − BE(h/64)) <= 3 abs(BE(h/64) − BE(h/128))` + the TR-BDF2 time error estimate (max norms; factor 3 set from the reviewer's measurements) | `1.0959e-2` K against `1.633e-2` K: met |
+| G1b | the same, as first registered | the same with factor 2 | **registered, not met: `1.0959e-2` K against `1.0952e-2` K** |
+| G2 | long time (geometric steps to `1e12` s): the plates (P1, P2) and the chip of the steady suites (P1, P2, level 0, Navier–Stokes flow) | equal to `solve_conjugate_heat` within `1e-8` of the temperature span | chip `2.5e-13` (P1), `3.0e-13` (P2); plates `4.6e-12` (P1, `ny = 8`), `2.5e-12` (P2, `ny = 4`) |
+| G2c | the plates on a coarse mesh at a cell Péclet number above 10, SUPG | as G2: the transient SUPG term's steady limit is the steady engine's | `5.8e-13` (P1, `ny = 4`, cell Péclet up to `6.3e3`) |
+| G3a | two-layer wall (steel, water), a plug flow along the layers given as `{"water": profile}`, the exact series prescribed at the inlet and the outlet (amendment 3), P1 `n = 2 … 16`, P2 `n = 2 … 8` | max error `<= 1e-3` of the 50 K step at the finest level; L2 order at the last pair in `[1.85, 2.15]` (P1), `>= 2.8` (P2) | P1 max error `8.4e-3` K, orders 1.94, 1.98, 1.99; P2 `9.1e-4` K, orders 2.97, 2.99 |
+| G3a | the same with the outlet left natural, as first registered (now a limit, reported) | max error `<= 1e-3` of the step | **P1 registered, not met: `0.080` K at `n = 16`**; P2 `8.4e-3` K |
+| G3r | a velocity per region (amendment 3): each region's triangles see its velocity at their six P2 points, the others zero; the region form against the same profile as one callable | exact; `1e-12` of the span | met (P1, P2; constant, callable of time, and a flow result per region) |
 | G4 | every step and the run totals of G1, G1b, G2, G3a and the P1 and P2 plates | closure `<= 1e-10` of the largest term | met |
-| G5 | manufactured `T(x, y, t)`, solid and fluid, a velocity varying in time, SUPG | time order `>= 1.85` on three pairs | 2.12, 2.07 (steps 8 … 64); 2.04 with 128 steps |
-| G5 | the same, space | L2 order P1 `[1.85, 2.15]`, P2 `[2.8, 3.2]` | P1 1.98, 1.99; P2 2.99, 3.00 |
-| G5 | the same with `k = 1e-3` (cell Péclet of order `10^2`), P1 (amendment 2) | L2 order in `[1.85, 2.15]` | 2.08, 2.04 |
+| G5 | manufactured `T(x, y, t)`, solid and fluid, a velocity varying in time, SUPG, `k = 1e-3`: the largest cell Péclet number `>= 5` on every mesh (amendment 3) | space: L2 order at the last pair `>= 1.85` (P1, `n = 4, 8, 16`), `>= 2.8` (P2, `n = 2, 4, 8`), no upper bound | P1 2.08, 2.04; P2 3.21, 3.66 |
+| G5 | the same, time: steps 8, 16, 32 against the same mesh's limit at 512 steps, P1 `n = 8`, P2 `n = 4` | order `>= 1.85` on both pairs | P1 2.05, 1.98; P2 1.91, 1.88 |
+| G5 | the registered `k = 1` case (cell Péclet about 0.2), kept as a regression | space as above without an upper bound; time `>= 1.85` | met |
 | G5 | a slab with a convection ambient varying in time | time order `>= 1.85` | 2.11, 2.03 |
+| A2 | an inlet step on a coarse P2 mesh without SUPG; an inlet ramped over 10 cell transit times on a fine P1 mesh with SUPG (amendment 3) | the first warns and reports an excursion `> 0.1` K; the second does not warn | met |
+| A12 | adaptive steps on the G1b wall (P1 `n = 8`), `rtol = atol` (K) from `1e-4` to `1e-8`, against 2560 fixed steps (amendment 3, judged as chosen after the results at `1e-6` to `1e-8` were known) | the error falls on every pair; it stays within `10 × tol × (1 + max abs T)` at `1e-4` to `1e-6` | falls: met; within: met at `1e-4` to `1e-6` (0.08, 0.78, 5.6 ×); **registered, not met at `1e-7` and `1e-8` (13 ×, 29 ×)** |
+| A12 | a `TransientNavierStokesResult` on the chip's fluid sub-mesh, against a callable that interpolates the same stored values linearly | `1e-12` of the span, P1 and P2; a run outside the stored times refused | met |
+| A12 | an isothermal room at 300 K, adaptive, 1e6 s; the same room with a `1e-6` K initial difference | stays at 300 K to `1e-12` K within 20 steps; within the data's range to `1e-12` K and equal to 4096 fixed steps to `1e-7` K | met |
 | G8 | injections, one run each | each fails its gate | all caught: see below |
 
-**Injections (G8).** Each was run once against its gate: (a) `rho_c` of solid and fluid swapped, G3a P2 fails
-(max error `0.38` K); (b) one SUPG weight at the step's start, G5 time fails (orders 2.01, 1.27); (c) the SUPG mass
-dropped passes every registered G5 case, whose cell Péclet number is about 0.2, so the G5 case at `k = 1e-3` was
-added (amendment 2): it fails (order 1.03); (d) the advective term counted twice in the balance, G4 fails (the
-temperature is continuous, so the balance has no interface term to count twice, as first registered); (e) a
-factorization kept across a change of step size, G1 with two step sizes fails; (f) the convection ambient at the
-step's start, G5 ambient fails (orders 1.35, 0.91).
+**Injections (G8).** Each was run once against its gate:
+- (a) `rho_c` of solid and fluid swapped: G3a P2 fails (max error `0.38` K).
+- (b) the advection with `u(t)` frozen at the step's start (amendment 3): the new G5 time gate fails (P1 0.88, 0.99;
+  P2 0.91, 0.99).
+- (c) the SUPG mass dropped: the new G5 space gate fails (P1 1.03, P2 0.99). Its time gate does not see it: the
+  injection changes the spatial scheme, and the time gate compares the scheme with itself.
+- (d) the advective term dropped from the BDF2 stage (amendment 3): G4 fails.
+- (e) a factorization kept across a change of step size: G1 with two step sizes fails.
+- (f) the convection ambient at the step's start: G5 ambient fails (orders 1.35, 0.91).
+
+The earlier forms of (b), one SUPG weight at the step's start (orders 2.01, 1.27), and of (d), the advective term
+counted twice in the balance, are kept as recorded extras. In the first G5 cases (cell Péclet about 0.2), (c) went
+unseen, which is why G5 was moved to a cell Péclet number above 5.
 
 **Amendment 2 (post hoc).**
 - The SUPG weight is taken per stage. Registered: one weight at the step's middle, held for both stages. With it,
   G5's time order was 1.90, 1.71, 1.68 and failed.
 - G3a uses the L2 norm by quadrature, as registered. A nodal RMS, used first, gave P1 1.20, 1.57, 1.96.
 - The chip case was added to G2, and every G1–G3 case to G4, as registered.
-- The default `time_stepping` is `"adaptive"`, as registered.
-- The initial mismatch and the run totals were added, as registered.
-- Adaptive steps have no registered gate. A check set after measuring tests them: the output times are met
-  exactly, and tightening the tolerance from `1e-6` to `1e-8` cuts the difference to 320 fixed steps from
-  `2.0e-3` to `1.1e-4` K.
-- The excursion of resolved source-free cases (G3a, P1 `n = 16` and P2 `n = 8`, with and without the flow) is 0,
-  so the 1% level stays. This was measured after the first runs, not before as amendment 1 asked.
+- The default `time_stepping` is `"adaptive"`, and the initial mismatch and the run totals were added, as
+  registered.
+- The excursion of resolved source-free cases is 0, so the 1% level stays. It was measured after the first runs,
+  not before as amendment 1 asked.
 
 ### Causes of the criteria not met
 
-**G3a P1 max error.** The error is largest on the outflow wall; why it is largest there was not tested. At
-`n = 32` it is `0.023` K (reported only), so P1 needs about twice the registered finest level to meet `0.05` K.
-The order gate is met. Next action: a documented limit (Limits).
+**G3a P1 max error with a natural outlet.** The error is largest on the outflow wall; why it is largest there was
+not tested. The reviewer's explanation is that P1 SUPG drops `k lap T`, so `rho_c dT/dt` is left alone in the SUPG
+term, and the rows at a natural outlet do not cancel. With the series also prescribed at the outlet, the P1 max
+error falls to `8.4e-3` K and the gate is met (amendment 3). Next action: a documented limit (Limits).
 
-**G1b, backward Euler against TR-BDF2.** The bound `2 |BE(h/64) − BE(h/128)|` is backward Euler's error at
-`h/64` only at order 1 exactly. Its measured orders are 0.9985 and 0.9993, and its error at `h/64` (`1.0771e-2` K,
-from TR-BDF2 at `h/64`) exceeds `1.0760e-2` K. The inequality falls short by `6.6e-6` K (post hoc). Next action:
-none in the engine; the inequality's form leaves no margin for an order just below 1.
+**G1b, backward Euler against TR-BDF2, factor 2.** The bound `2 |BE(h/64) − BE(h/128)|` is backward Euler's error at
+`h/64` only at order 1 exactly. Its measured order is 0.9985, and its error at `h/64` (`1.0771e-2` K, from TR-BDF2
+at `h/64`) exceeds `1.0760e-2` K. The inequality falls short by `6.6e-6` K (post hoc). Next action: the form with
+factor 3 (amendment 3), met.
+
+**Adaptive steps at tolerances `1e-7` and `1e-8`.** The controller bounds the local error, and the global error grows
+with the number of steps (33 and 58 accepted steps). Next action: a documented limit (Limits, with the table of
+tolerances and errors).
+
+## Choosing a tolerance
+
+On the G1b wall (steel and water, 40 s, P1 `n = 8`), with `relative_tolerance = temperature_tolerance = tol`, the
+largest error against 2560 fixed steps on the same mesh was:
+
+| tol | largest error | accepted steps |
+|---|---|---|
+| `1e-4` | `2.9e-3` K | 13 |
+| `1e-5` | `2.9e-3` K | 13 |
+| `1e-6` (the default) | `2.0e-3` K | 19 |
+| `1e-7` | `4.7e-4` K | 33 |
+| `1e-8` | `1.1e-4` K | 58 |
+
+At loose tolerances, the 5 s output intervals cap the step size, so the error stays flat. The error is the time
+error only. On this mesh the space error is about `0.19` K. Use `time_stepping="fixed"` with small steps when the
+time error must be bounded globally.
 
 ## Limits
 
-- 2D only in this version, one-way coupling: no buoyancy, no `k(T)` or `rho_c(T)`, no transient flow result
-  (give a callable `u(x, y, t)` instead), no radiation.
-- P1 on coarse meshes: the two-layer wall with a flow needs `n = 32` (`0.023` K) for a max error of `1e-3` of the
-  step, where `n = 16` gives `0.080` K (G3a).
+- 2D only in this version, one-way coupling: no buoyancy, no `k(T)` or `rho_c(T)`, no transient flow on a moving
+  mesh, no radiation.
+- P1 with SUPG and a natural outlet: `k lap T` drops out of the P1 SUPG residual, and the outlet rows do not cancel.
+  The two-layer wall with a flow then needs `n = 32` (`0.023` K) for a max error of `1e-3` of the step, where
+  `n = 16` gives `0.080` K. With the outlet temperature prescribed, `n = 16` gives `8.4e-3` K (G3a). Prefer P2, or a
+  finer mesh near a natural outlet.
+- The adaptive steps bound the local error. The global error grows with the number of steps, and at tolerances of
+  `1e-7` and below it exceeds 10 times the tolerance scale (A12; see Choosing a tolerance).
 - SUPG removes the oscillations along streamlines, not crosswind ones, and P2 is not monotone at sharp fronts:
   check `temperature_excursion` (and `ExcursionWarning`).
 - A specific heat in J/(kg K) given as `rho_c` is not caught by `HeatCapacityRangeWarning`.
