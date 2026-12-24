@@ -1,4 +1,27 @@
 {
+ "slow_tests": {
+  "other_tests_seconds": {
+   "tests/galerkin/test_crosscheck_harmonic_guard_circles.py": 0.2,
+   "tests/galerkin/test_crosscheck_harmonic_single_active_circles.py": 0.1,
+   "tests/galerkin/test_crosscheck_harmonic_three_active_circles.py": 0.0,
+   "tests/galerkin/test_laplace_corner_linear_field.py": 4.6,
+   "tests/galerkin/test_laplace_corner_linear_field_32_panel.py": 0.0,
+   "tests/simcase/test_open_boundary_pml_independence.py": 76.4
+  },
+  "slow_only_in_the_fast_tier": [
+   "tests/simcase/test_open_boundary_pml_independence.py::test_v4a_strip_over_substrate_does_not_depend_on_the_pml_strength_or_order[pml_strength-1.5]",
+   "tests/simcase/test_open_boundary_pml_independence.py::test_v4a_strip_over_substrate_does_not_depend_on_the_pml_thickness"
+  ],
+  "tests": {
+   "tests/simcase/test_open_boundary_pml_independence.py::test_v4a_strip_over_substrate_does_not_depend_on_the_pml_strength_or_order[pml_strength-1.5]": 54.3,
+   "tests/simcase/test_open_boundary_pml_independence.py::test_v4a_strip_over_substrate_does_not_depend_on_the_pml_thickness": 288.5
+  },
+  "removed": {
+   "tests": [
+    "tests/simcase/test_open_boundary_pml_independence.py::test_v4a_strip_over_substrate_does_not_depend_on_the_pml"
+   ]
+  }
+ },
  "split_files": {
   "files": {
    "tests/galerkin/test_eddy_current_axisymmetric_solver.py": {
@@ -32,6 +55,7 @@
     "split": true,
     "why": "the cached reference is one solve of half a minute; the thickness test makes six more, each strength or order two",
     "shares": [
+     "cache open_boundary_fixtures.py:reference_modes",
      "cache test_open_boundary_pml_independence.py:_shipped_modes"
     ]
    }
@@ -53,6 +77,12 @@
     ],
     "why": "the three solve the same polygons and their reflection; the harmonic assembly, nearly all of their time, is kept within a process"
    }
+  }
+ },
+ "memory_files": {
+  "peak_mb": {
+   "tests/simcase/test_open_boundary_convergence.py": 10144,
+   "tests/simcase/test_open_boundary_group_index.py": 8346
   }
  }
 }
