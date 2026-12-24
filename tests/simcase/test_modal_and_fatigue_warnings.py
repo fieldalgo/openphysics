@@ -11,7 +11,7 @@ import pytest
 
 from simcase import Document, run
 
-CODES = ("W-MODES-INCOMPLETE", "W-CLOSE-MODES", "W-FATIGUE-SIGN")
+CODES = ("W-MODES-INCOMPLETE", "W-CLOSE-MODES", "W-RIGID-MODES", "W-FATIGUE-SIGN")
 
 
 def document(material, length, width, height, size, entry, supports=None, **more):
@@ -83,6 +83,14 @@ def test_srss_of_a_square_bar_is_told_and_cqc_is_not():
     other, found = told(quake(50, [0, 1, 1], 12, "cqc"))
     assert not [d for d in found if d.code == "W-CLOSE-MODES"]
     assert other.stress.max() > 1.05 * square.stress.max()
+
+
+def test_rigid_modes_combined_as_unrelated_are_told():
+    data = quake(30, [0, 0, 1], 8, "cqc", 200, 15)
+    data["physics"]["p"]["design_spectrum"]["frequency"]["values"] = [1, 10, 33, 1e7]
+    result, (found,) = told(data)
+    assert found.code == "W-RIGID-MODES" and "static answer" in found.message
+    assert result.base_shear[2] < 0.95 * 2 * result.response.all_mode_effective_mass
 
 
 COPPER = {"thermal_conductivity": "400 W/(m K)", "volumetric_heat_capacity": "3.4e6 J/(m^3 K)", "youngs_modulus": "120 GPa",

@@ -116,6 +116,29 @@ def test_a_spectrum_that_still_rises_above_the_modes_counts_at_its_peak():
     assert combination_checks(few, spectrum=spectrum).missing_mass_change == pytest.approx(4.0, rel=1e-6)
 
 
+def test_rigid_modes_add_with_their_signs_to_the_static_answer():
+    """Every mode of a short bar is above the frequency where Sa is flat: the signed sum is the static answer, whatever
+    the number of modes, and its base shear is the moving mass times a0."""
+    mesh = box_mesh(0.2, 0.05, 0.03, 6, 2, 2)
+    spectrum = DesignSpectrum(modal_damping_ratio=0.05, frequency=[1.0, 10.0, 33.0, 1e7], spectral_acceleration=[8.0, 8.0, 2.0, 2.0])
+    for count in (1, 3, 10):
+        response = solve_response_spectrum_3d(
+            mesh, **STEEL, prescribed_displacement=held(mesh), excitation_direction=[0, 0, 1], mode_count=count,
+            spectrum=spectrum, combination="cqc", zero_period_acceleration=2.0)
+        found = combination_checks(response, spectrum=spectrum)
+        assert found.rigid_modes == count
+        shear = response.modal_base_shear[:, 2].sum() + response.residual_base_shear[2]
+        assert shear == pytest.approx(2 * response.all_mode_effective_mass, rel=0.05)        # the mass at the clamp is coarse
+        assert found.rigid_range_change >= shear / response.base_shear[2] - 1 - 1e-9 > 0.05
+
+
+def test_modes_below_the_rigid_range_are_left_to_the_rule():
+    mesh = box_mesh(0.5, 0.05, 0.03, 10, 2, 2)
+    response, spectrum = spectrum_solve(mesh, [0, 0, 1], 1, "cqc", None)
+    found = combination_checks(response, spectrum=spectrum)
+    assert (found.rigid_modes, found.rigid_range_change) == (0, None)
+
+
 def test_other_records_are_refused():
     mesh = box_mesh(0.2, 0.05, 0.03, 2, 1, 1)
     response, spectrum = spectrum_solve(mesh, [0, 0, 1], 2, "cqc")
