@@ -13,7 +13,7 @@ import {cadLabel,applyCadEdit} from './workspace-cad-history.mjs';
 import {transferThroughEdit} from './workspace-cad-changes.mjs';
 import {cadOperationNotice,markCadOperationNotice} from './workspace-cad-physics.mjs';
 import {cadRemapEffects} from './workspace-cad-features.mjs';
-import {CAD_REPLAY} from './workspace-cad-document.mjs';
+import {CAD_REPLAY,cadReplayBody} from './workspace-cad-document.mjs';
 import {cadRefusal,cadText} from './workspace-cad-ko.mjs';
 import {repairLines} from './workspace-cad-import.mjs';
 import {acceptTestWords,isAcceptTests} from './workspace-cad-accept.mjs';
@@ -202,7 +202,7 @@ export function movesGeometry(before,after){
 export async function runCadEdit({history,doc,reply,request,label=null,current=()=>true,contacts=null},candidate){
  if(candidate?.version>=5&&candidate.kind!=='assembly'&&movesGeometry(doc,candidate)){
   const notice=cadOperationNotice(candidate);
-  const moved=await transferThroughEdit(doc,reply,candidate,d=>request(CAD_REPLAY,{doc:d}));
+  const moved=await transferThroughEdit(doc,reply,candidate,d=>request(CAD_REPLAY,cadReplayBody(d)));
   if(!current())return {status:'stale'};
   if(!moved.ok)return {status:'refused',ok:false,refused:moved.refused,code:moved.code,path:moved.path,params:moved.params};
   candidate=moved.doc;
