@@ -601,7 +601,9 @@ derivation.
   133,618; its largest thermal-structural stress ap203 11.93 → 3.02 MPa (3.01 on a mesh at h/3), e2 3.87 →
   2.91 MPa. Plates 200 × 100 mm at h 11.18 grow 1.9 to 2.7 times (t 1 to 0.1 mm; criterion set before measuring:
   under 4). A floor of max(4t, h/2) for every wall under h/4 was measured first and dropped: it laid K3 at 0.8 mm,
-  6,296 tetrahedra over its bound of 5,484; K3 (h/t = 5) is laid at the size as before.
+  6,296 tetrahedra over its bound of 5,484; K3 (h/t = 5) is laid at the size as before. A wall of
+  exactly h/8 (0.1 mm at 0.8 mm) stays at the size: four thicknesses are compared with h/2 less a share of 1e-9,
+  so that the rounding of its measured gap does not depend on where the part lies.
 - **Flat tetrahedra in thin layers.** **(stage 8)** The two faces of a thin wall carry the same lattice, so many groups
   of four samples lie exactly in one plane, and the mesher can leave a tetrahedron on such a group: V / h³ of 1e-16 to
   1e-19, refused as `sliver`. A mesh refused for that alone has these tetrahedra, and no others, removed before it is
