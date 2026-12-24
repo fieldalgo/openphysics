@@ -273,8 +273,12 @@ radiation in an optically thin medium, `W-RADIATION-THIN`; and every other `W-` 
 in `run_warnings`. The report lists them after the finite-difference line, and each parameter's line names the last
 run's unacknowledged codes after its interval: "(unacknowledged in the last run: W-MAGNITUDE)". A warning the
 document acknowledges with `accept` is listed with its reason and is not named beside the interval.
-`fit(..., strict=True)` ends the fit with `FitError` (code `E-FIT-STRICT`, at the warning's path) at the first run
-that gives an unacknowledged warning; no later run is started.
+`fit(..., strict=True)` follows the [strict rule](document_format.md#diagnostics) of `run --strict`: a model
+document (each curve's, with its `case`) that has an unacknowledged warning or an assumed library datum is refused
+before the first run ("nothing was run"), and a run that raises an unacknowledged warning ends the fit there; no
+later run is started. Both are `FitError` (code `E-FIT-STRICT`, at the warning's path). The ν 0.495 cantilever's
+`W-MAGNITUDE` is the document's own, so a strict fit of it runs nothing; with that value accepted, its P1 runs
+still raise `W-P1-LOCKING`, which ends a strict fit at run 0 unless the physics entry's `accept` names it.
 
 **What the interval leaves out.** An interval is the data's noise carried through the linearized model at the
 optimum. A document model's discretization error is not in it: a plane-strain cantilever of ν 0.495 on a 1 mm P1
@@ -303,7 +307,8 @@ For a front end (Studio's [fit page](studio_fit.md) uses only these and `fit`):
   `combine(f0, values)` and the one-sided mask.
 - `fit_read(summary, result)`: a data row's `(value, unit)` in a run's summary.
 - `fit(..., on_run=f)`: `f(point, summary)` after each document run (`summary` `None` for a failed run).
-- `fit(..., strict=True)`: refuse a run with a warning the document does not acknowledge (above).
+- `fit(..., strict=True)`: refuse a model with a warning it does not acknowledge before any run, and end the fit at a
+  run that raises one (above).
 
 ## Several curves
 
@@ -570,7 +575,7 @@ gates registered with their thresholds before the code. Numbers under SkylakeX (
 | M7 | `shift_without` against brute-force refits | 1e-9 (in standard errors, at least) | 5.1e-14 (Haswell 3.5e-14) |
 | M7 | calibration over 400 draws: share of probabilities below 0.05, with σ and without | 1.73 % to 8.27 % | with σ 5.5 % and 3.75 %; without σ 4.25 % and 4.25 % |
 | M17 | two curves that see only a b, 12 draws, upper 10, 30, 100, 1000 × stated noise 1e-6, 1e-8, 1e-12 | no interval for a or b | as required (on 9f6238c8: 5, 12 and 11 of 12 tight at 1e-6 and upper 30, 100, 1000) |
-| M18 | the ν 0.495 cantilever as two curves (traction 1e3 and 2e3 Pa) | W-MAGNITUDE carried and named beside the interval; strict refuses after the first batch | as required |
+| M18 | the ν 0.495 cantilever as two curves (traction 1e3 and 2e3 Pa) | W-MAGNITUDE carried and named beside the interval; strict refuses after the first batch | as required: since the general strict rule it refuses before the first batch (0 runs), the documents' own W-MAGNITUDE being checked before any run |
 | M19 | the review's two curves of one truth, σ given: b capped at 0.8, an offset of 0.2 missing, σ understated 3 times; two disagreeing curves; three curves | no curve blamed; the model fits none of the curves when each misfits; both named for two; Holm for three | as required, except the offset case: curve B alone fits (own probability 0.049; curve A 3.3e-4), so "fits none" is not said: **registered, not met** for that clause |
 | M20 | 2000 points (b 1) against n = 3, 4, 5, 8, 20 points (b 1.3), no σ | flagged below 0.01 | as required: n = 3 at 6.6e-12 (0.147 before) |
 | M21 | held out (`default_rng(1141)`): two agreeing curves y = 2 exp(−t), 20 points, noise 0.02, 150 draws with σ and 150 without | false alarms at most 5 of 150; b covered in 135–150 of 150 | false alarms 0 (σ) and 1 (no σ); b covered 142 and 142 |

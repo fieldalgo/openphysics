@@ -1458,8 +1458,9 @@ class _Model:
             if self.strict and d.get("acknowledged") is None:
                 raise FitError(key[1] or "data", f"run {index}"
                                + (f" (curve {cv.name!r})" if len(self.curves) > 1 else "")
-                               + f" gives the unacknowledged warning {key[0]} at {key[1]}: {d.get('message')}; "
-                               "acknowledge it with accept in the document, or fit without strict", STRICT_CODE)
+                               + f" raised the unacknowledged warning {key[0]} at {key[1]}: {d.get('message')}; "
+                               "acknowledge it with accept in the model's physics entry, or fit without strict",
+                               STRICT_CODE)
         self.warnings_of[(cv.index, sub)] = keys
 
     def warnings_list(self, x) -> list:
@@ -2735,6 +2736,24 @@ def _prepare(spec, model, workers=None):
     return spec, curves, parameters, rows, settings, jac, max_nodes, warnings
 
 
+def _strict_models(m) -> None:
+    """The general strict rule's check before the solve: a curve's document with a warning nobody acknowledged (or an
+    assumed library datum) ends a strict fit before its first run."""
+    from . import Document
+    from .diagnostics import STRICT_INFOS, exit_code
+    for cv in m.curves:
+        if cv.tree is None:
+            continue
+        found = list(Document.from_dict(cv.tree).diagnostics)
+        if exit_code(found, True) != 3:
+            continue
+        open_ = [d for d in found if (d.severity == "warning" and d.acknowledged is None) or d.code in STRICT_INFOS]
+        said = "; ".join(f"{d.code} at {d.path}: {d.message}" for d in open_)
+        raise FitError(open_[0].path or "model", "the model" + (f" of curve {cv.name!r}" if len(m.curves) > 1 else "")
+                       + f" has unacknowledged warnings (or an assumed library datum): {said}; nothing was run; "
+                       "acknowledge them with accept in the document, or fit without strict", STRICT_CODE)
+
+
 def fit(spec, model=None, workers=None, on_run=None, strict=False) -> FitResult:
     """Fit the parameters ``spec`` describes to its data (a dict, or a JSON file whose ``model`` and data
     CSV are relative to it).
@@ -2748,8 +2767,9 @@ def fit(spec, model=None, workers=None, on_run=None, strict=False) -> FitResult:
     worker processes (``simcase.run_points``), with the same result bit for bit as a serial run at one
     BLAS thread. A callable model is evaluated here and takes no workers.
 
-    Every warning of a document run is in the result's ``run_warnings``. ``strict``: a run that gives a warning the
-    document does not acknowledge (``accept``) ends the fit with ``FitError`` (code ``E-FIT-STRICT``)."""
+    Every warning of a document run is in the result's ``run_warnings``. ``strict`` follows the general strict rule:
+    a model document with a warning it does not acknowledge (``accept``) is refused before the first run, and a run
+    that raises one ends the fit; both with ``FitError`` (code ``E-FIT-STRICT``)."""
     import numpy as np
     from .optimization import OptimizationError, _starts
     from .points import check_workers
@@ -2773,6 +2793,8 @@ def fit(spec, model=None, workers=None, on_run=None, strict=False) -> FitResult:
     m.warnings = warnings
     m.on_run = on_run
     m.strict = strict
+    if strict:
+        _strict_models(m)
     searches = []
     try:
         for i, u in enumerate(points):

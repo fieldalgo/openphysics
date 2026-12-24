@@ -208,7 +208,7 @@ def page_spec(spec) -> dict:
         raise Refused(400, f"starts.count: {count} starts; the page allows at most {MAX_STARTS}", code="E-DOMAIN",
                       path="starts.count")
     if "strict" in spec and not isinstance(spec["strict"], bool):
-        raise Refused(400, "strict: true or false (stop the fit at a run warning the document does not acknowledge)",
+        raise Refused(400, "strict: true or false (refuse a warning the document does not acknowledge, before or during the runs)",
                       code="E-CONTRACT", path="strict")
     if "max_nodes" in spec:
         nodes = spec["max_nodes"]

@@ -719,7 +719,7 @@ def test_f23_page_the_record_carries_the_run_warning_and_the_page_shows_it_besid
 
 def test_f23_page_strict_ends_the_fit_with_its_code(client):
     status, record = c.route(client, RUBBER, {**RUBBER_SPEC, "strict": True}, _rubber_csv())
-    assert record is None and status["status"] == "failed" and status["runs"] == 1, status
+    assert record is None and status["status"] == "failed" and status["runs"] == 0, status   # checked before a run
     assert status["error"]["code"] == "E-FIT-STRICT" and status["error"]["path"] == "materials.rubber.poisson_ratio"
     reply = client.post("/api/fit/check", json=c.body(RUBBER, {**RUBBER_SPEC, "strict": "yes"}, _rubber_csv()))
     assert reply.json()["ok"] is False and reply.json()["path"] == "strict", reply.text
