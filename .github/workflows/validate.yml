@@ -383,7 +383,8 @@ jobs:
     # registered MINRES test (tests/galerkin/test_stokes3d_minres.py, 40 min on one thread locally;
     # its part did not finish within 60 min in run 48649842429). The limit only stops hung jobs, and it
     # took the log with it in run 51434332266 (part 25), so the script stops 15 min before it and says
-    # which tests ran (--minutes).
+    # which tests ran (--minutes). 75 min goes with --processes 2, by which the longest part takes about 30 min;
+    # with one process it took up to 70, so change the two together.
     timeout-minutes: 90
     strategy:
       fail-fast: false
