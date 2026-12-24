@@ -1159,6 +1159,25 @@ def _acoustic_transient_3d():
                                              specific_acoustic_impedance={"x1": 411.6})
 
 
+def _acoustic_sample_3d():
+    """A square of a hard floor with a box of gas over it: nothing absorbs, which the refusals do not need."""
+    import numpy as np
+    from galerkin.acoustics3d import PMLBox, solve_acoustic_sample_3d
+    from galerkin.mesh3d import Mesh3D, box_mesh, face_owners
+    box = box_mesh(5., 5., 3., 5, 5, 3)
+    centre = box.nodes[box.tets].mean(axis=1)
+    over = np.all((centre[:, :2] > 2.) & (centre[:, :2] < 3.), axis=1) & (centre[:, 2] < 1.)
+    every, count = box.faces()
+    inner = every[count == 2]
+    owners = face_owners(box.tets, box.num_nodes, inner)[0] // 4
+    mesh = Mesh3D(box.nodes, box.tets.copy(), interior_faces={"around": inner[over[owners[:, 0]] != over[owners[:, 1]]]})
+    sides = ("x0", "x1", "y0", "y1", "z1")
+    pml = PMLBox(lower_corner_position=(1., 1., 0.), upper_corner_position=(4., 4., 2.), pml_thickness=dict.fromkeys(sides, 1.),
+                 pml_absorption_rate=dict.fromkeys(sides, 3e3))
+    return solve_acoustic_sample_3d, dict(mesh=mesh, frequency=40., mass_density=1.2, speed_of_sound=343., direction=(0., 0., -1.),
+                                          enclosing_surface="around", pml=pml, porous_regions=None, interior_impedances=None)
+
+
 def _tetrahedron_surface():
     from galerkin.acoustics3d_boundary import ClosedSurface3D
     return ClosedSurface3D(nodes=[[0., 0., 0.], [1., 0., 0.], [0., 1., 0.], [0., 0., 1.]],
@@ -3327,6 +3346,7 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 # transient 3D acoustics (2026-12-21)
                 "galerkin.acoustics3d:solve_acoustic_transient_3d": _acoustic_transient_3d,
                 # exterior acoustics by boundary elements (2026-12-23)
+                "galerkin.acoustics3d:solve_acoustic_sample_3d": _acoustic_sample_3d,
                 "galerkin.acoustics3d_boundary:PlaneWave": _plane_wave,
                 "galerkin.acoustics3d_boundary:solve_acoustic_exterior_3d": _acoustic_exterior_3d,
                 # perforated plates (2026-12-23)

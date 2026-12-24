@@ -1,0 +1,7 @@
+{
+ "durations": {
+  "seconds": {
+   "tests/galerkin/test_acoustic_sample3d.py": 55.0
+  }
+ }
+}
