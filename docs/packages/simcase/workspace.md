@@ -2523,7 +2523,7 @@ with the clamped steel plate.
   are written (two-space JSON and a final newline).
 - **Edit.** The tree lists the kind, the rectangle, the grid cells, the surface, the section and its plies, the ply
   materials, the material axis, the supports (plates: per side, and membrane supports for a ply stack) or held
-  components (shells), and the loads. A row opens its settings:
+  components (shells: each free, at zero, or moved by a value such as −0.2 mm or 5 deg), and the loads. A row opens its settings:
   - the rectangle in its length unit, and the cells (nx × ny, 2 nx ny triangles);
   - the surface and its radius;
   - an isotropic section (E, ν, thickness) or a ply stack, and the shear correction factor;
