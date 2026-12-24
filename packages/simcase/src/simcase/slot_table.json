@@ -768,6 +768,7 @@
 {"kind": "enum", "pattern": "physics.*{electrochemistry.tertiary2d}.transport", "physics_kind": "electrochemistry2d", "required": true, "values": ["nernst-planck", "supporting-electrolyte"]},
 {"kind": "enum", "pattern": "physics.*{electrochemistry.tertiary2d}.type", "physics_kind": "electrochemistry2d", "required": true, "values": ["electrochemistry.tertiary2d"]},
 {"code": "E-CONTRACT", "kind": "refused", "message": "convection with a given flow is not in this version; the engine's convective transport is being added separately", "pattern": "physics.*{electrochemistry.tertiary2d}.velocity", "physics_kind": "electrochemistry2d"},
+{"kind": "accept", "pattern": "physics.*{em.cavity3d}.accept", "physics_kind": "em.cavity3d"},
 {"code": "E-CONTRACT", "kind": "refused", "message": "the cavity solvers are passive: a gain material is not supported and allow_gain is not a key; give Im relative_permittivity >= 0 (loss) under exp(-i omega t)", "pattern": "physics.*{em.cavity3d}.allow_gain", "physics_kind": "em.cavity3d"},
 {"forms": ["OBJECT"], "kind": "enum", "pattern": "physics.*{em.cavity3d}.boundary", "physics_kind": "em.cavity3d", "required": true, "values": ["pec"]},
 {"forms": ["QS", "AV", "OBJECT"], "kind": "material_property", "pattern": "physics.*{em.cavity3d}.boundary.electrical_conductivity", "physics_kind": "em.cavity3d", "quantity": "electrical_conductivity"},
