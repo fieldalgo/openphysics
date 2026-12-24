@@ -22,9 +22,13 @@ stiffest.deflection_ratio                                                   # 0.
 
 On a `Mesh3D` give the (T, 3, 3) stress and no `plane`. Isotropic materials as numbers or `{region name: value}`;
 on a `Mesh3D` an `elasticity_tensor`, a (6, 6) matrix or `{region name: matrix}`, takes the place of the two constants.
-Every connected body gets its own `LinearCellStiffness` (ratio, cells, root mean square stress, largest Poisson ratio), the
-stiffest first. Pass the `displacement` too when a body may move without strain: its stress is then only rounding, and
+Every connected body gets its own `LinearCellStiffness` (ratio, cells, root mean square stress, largest Poisson ratio, held
+share), the stiffest first. Pass the `displacement` too when a body may move without strain: its stress is then only rounding, and
 its ratio 1.
+
+Give `held_nodes`, a boolean per node, where nodes have every displacement component prescribed. The strain of a cell with only such
+nodes is given, not solved for: one layer of cells between two held faces has a uniform stress and a ratio of 1 however wrong it is.
+Those cells are left out of the ratio, and `held_share` is their part of the body's elastic energy, 1 when all its cells are.
 
 ## The estimate
 
@@ -74,6 +78,22 @@ that the material is nearly incompressible. `mechanics.contact2d` does the same 
 there only a finer mesh helps. `mechanics.hyperelasticity3d` at `element_order` 1 is judged by its second Piola–Kirchhoff stress. `"accept": {"W-P1-LOCKING": "reason"}` in the physics entry acknowledges it. A body
 that expands freely (stress below 1e-3 of E α ΔT) or moves without strain is not judged, nor are ten-node tetrahedra.
 
+Cells with every node held are left out. `W-P1-LOCKING` says that they cannot be judged when they hold more of a body's energy than
+the limit allows as an error (0.1 or 0.05), or when a body has no stress at all because only held nodes take its loads. It asks for at
+least 4 cells between the held faces. `mechanics.contact2d` and the dynamic solves do not look for such cells.
+
+| Judged on new samples, criteria fixed before (2026-12-24) | Measured |
+|---|---|
+| one layer of tetrahedra between held faces, pressed or sheared, isotropic and orthotropic: more than 10 % wrong without a word: none | 0 of 111; the largest error is 98 % |
+| of the one-layer bodies told, at most 10 % are within 2 % | 14 of 160, all pressed: a uniformly strained pad is right and is told as well |
+| a block with a one-layer flange: more than 10 % wrong without a word: at most 5 % | 1 of 67 |
+| no new warning on the shipped examples and the pages' own | none |
+| documents with one layer: warned; displacement and stress unchanged | 68 of 68, bit for bit |
+
+The second-order cells of the same one layer were still more than 10 % wrong in 22 of 60 bodies. The sample of the third row was
+redrawn once because its fine mesh held another face, and the rule on loads that only held nodes take was added after a first run of
+the last row, which was then judged on new documents.
+
 A 3D document with an orthotropic material takes the stricter limit, 0.95, throughout. `mechanics.hygrothermal3d` on linear cells
 is judged at the study time with the largest stress among those whose [moisture uptake](../simcase/moisture3d.md#keys) the mesh
 resolves; at the others `W-EXPOSURE-MESH` says that a bending can come out too small.
@@ -99,6 +119,8 @@ Blocks are judged against finer linear cells, which are too stiff themselves, so
 
 ## Limits
 
+- **Two or three layers between held faces are judged too mildly.** Of 78 such bodies 38 were more than 10 % wrong, up to 54 %, and 20 of
+  these, up to 24 % wrong, had no warning; the estimate is about 0.4 of the error. With four layers 16 of 60 were more than 10 % wrong, and all were told.
 - **One number per connected body.** Where most of the energy sits in a part that is well resolved, a badly resolved one
   goes unnoticed: a thin arm with one cell through, loaded with 1 MPa, beside a block pressed with 100 MPa in the same body
   deflects 69 % too little, and there is no warning.

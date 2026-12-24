@@ -147,6 +147,61 @@ def test_blocks_of_cells_change_nothing_and_keep_the_memory_small(monkeypatch):
     tracemalloc.stop()
 
 
+# ----------------------------------------------------------------------------- cells with every node held
+
+def sheared(layers, order=1, refine=1):
+    """A block 1 thick with its bottom held and its top moved sideways; the energy, the result and the held nodes."""
+    from galerkin import QuadraticMesh3D
+    box = box_mesh(2.0, 2.0, 1.0, 2*layers*refine, 2*layers*refine, layers*refine)
+    space = box if order == 1 else QuadraticMesh3D(box)
+    top, bottom = (np.flatnonzero(np.abs(np.asarray(space.nodes)[:, 2] - z) < 1e-9) for z in (1, 0))
+    held = {**{(int(k), c): 0.0 for k in bottom for c in range(3)}, **{(int(k), c): 1e-3*(c == 0) for k in top for c in range(3)}}
+    r = solve_elasticity_3d(space, youngs_modulus=1.0, poisson_ratio=.3, prescribed_displacement=held)
+    node = np.zeros(len(space.nodes), dtype=bool)
+    node[top] = node[bottom] = True
+    return float(np.sum(np.asarray(r.reaction_force)*np.asarray(r.displacement))), box, r, node
+
+
+def test_one_layer_between_two_held_faces_is_said_to_be_unjudged():
+    """Its stress is uniform and it takes 1.18 times the true force: the ratio alone says 1."""
+    energy, mesh, r, held = sheared(1)
+    true = sheared(1, 2, 4)[0]/energy
+    given = dict(stress=r.stress, youngs_modulus=1.0, poisson_ratio=.3, displacement=r.displacement)
+    [without], [body] = linear_cell_stiffness(mesh, **given), linear_cell_stiffness(mesh, held_nodes=held, **given)
+    assert true == pytest.approx(.845, abs=.005) and held.all()
+    assert without.deflection_ratio == pytest.approx(1) and without.held_share == 0
+    assert body.deflection_ratio == 1 and body.held_share == 1
+
+
+def test_no_held_cell_changes_no_bit():
+    _, mesh, r, held = sheared(2)
+    given = dict(stress=r.stress, youngs_modulus=1.0, poisson_ratio=.3, displacement=r.displacement)
+    [without], [body] = linear_cell_stiffness(mesh, **given), linear_cell_stiffness(mesh, held_nodes=held, **given)
+    assert held.any() and not held[mesh.tets].all(axis=1).any()
+    assert body.deflection_ratio == without.deflection_ratio < 1 and body.held_share == 0
+
+
+def test_held_cells_are_left_out_of_both_energies():
+    """Of a bent bar the part with every node held counts in neither energy: the ratio is that of the other cells."""
+    mesh = rectangle_mesh(4.0, 1.0, 8, 2)
+    r = solve_elasticity(mesh, youngs_modulus=1.0, poisson_ratio=.3, plane="stress", traction={"right": (0.0, -1.0)},
+                         prescribed_displacement={(int(k), c): 0.0 for k in np.unique(mesh.boundary_edges["left"]) for c in (0, 1)})
+    given = dict(stress=r.stress, youngs_modulus=1.0, poisson_ratio=.3, plane="stress")
+    [whole] = linear_cell_stiffness(mesh, **given)
+    [part] = linear_cell_stiffness(mesh, held_nodes=mesh.nodes[:, 0] < 1.01, **given)
+    energy = np.einsum("ti,ij,tj->t", np.asarray(r.stress)[:, :3], np.array([[1, -.3, 0], [-.3, 1, 0], [0, 0, 2.6]]), np.asarray(r.stress)[:, :3])
+    given_cells = (mesh.nodes[mesh.triangles][:, :, 0] < 1.01).all(axis=1)
+    assert part.held_share == pytest.approx(energy[given_cells].sum()/energy.sum()) and 0 < part.held_share < 1
+    assert part.deflection_ratio != whole.deflection_ratio and len(part.cells) == len(mesh.triangles)
+
+
+@pytest.mark.parametrize("held", [[0, 1], np.zeros(3, dtype=bool), np.zeros(8)])
+def test_held_nodes_is_a_boolean_per_node(held):
+    mesh = box_mesh(1., 1., 1., 1, 1, 1)
+    with pytest.raises(ValueError, match="one boolean per node"):
+        linear_cell_stiffness(mesh, stress=np.zeros((len(mesh.tets), 3, 3)), youngs_modulus=1.0, poisson_ratio=.3, held_nodes=held)
+
+
 # ----------------------------------------------------------------------------- an elasticity tensor
 
 def turned_ply(turn=0.6, nu=0.3):
