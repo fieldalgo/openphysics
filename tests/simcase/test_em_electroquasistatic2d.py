@@ -91,8 +91,13 @@ def solve(doc):
     return run(Document.from_dict(copy.deepcopy(doc)), verbose=False)
 
 
-def codes(result, prefix="W-"):
-    return [(d.code, d.path) for d in result.doc.diagnostics if d.code.startswith(prefix)]
+RESOLUTION = ("W-FIELD-RESOLUTION", "W-CHARGE-TIME-STEP")
+
+
+def codes(result, resolution=False):
+    """The warnings; those of a coarse mesh or a long step only with ``resolution``: most documents here are coarse."""
+    return [(d.code, d.path) for d in result.doc.diagnostics if d.code.startswith("W-")
+            and (resolution or d.code not in RESOLUTION)]
 
 
 def sha(a):
@@ -409,7 +414,7 @@ def test_k10_a_reversed_charge_is_named(time, sigma):
     for name, value in zip(("below", "above"), sigma):
         doc["materials"][name]["electrical_conductivity"] = f"{value} S/m"
     r = solve(doc)
-    found = [d for d in r.doc.diagnostics if d.code.startswith("W-")]
+    found = [d for d in r.doc.diagnostics if d.code.startswith("W-") and d.code not in RESOLUTION]
     factor, dt, tau = brute_worst(time, list(zip(EPS, sigma)))
     if factor >= -0.01:
         assert found == [] and (sigma, len(time)) == (SIGMA, 6)        # its long step is 1e8 relaxation times
@@ -565,13 +570,15 @@ def test_warnings_of_a_run_can_be_accepted(tmp_path):
     long_steps = two_layers(TRANSIENT, time=[0.0, 1.0, 2.0])
     assert end("refused", long_steps) == 3
     at_entry = copy.deepcopy(long_steps)
-    at_entry["physics"]["e"]["accept"] = {"W-CHARGE-REVERSAL": "only the end counts"}
+    at_entry["physics"]["e"]["accept"] = {code: "only the end counts" for code in ("W-CHARGE-REVERSAL", "W-CHARGE-TIME-STEP")}
     assert end("accepted_at_the_entry", at_entry) == 0
-    long_steps["study"]["time"] = {"value": long_steps["study"]["time"], "accept": {"W-CHARGE-REVERSAL": "only the end counts"}}
+    long_steps["study"]["time"] = {"value": long_steps["study"]["time"], "accept": {
+        code: "only the end counts" for code in ("W-CHARGE-REVERSAL", "W-CHARGE-TIME-STEP")}}
     assert end("accepted", long_steps) == 0
     coarse = two_layers(TRANSIENT, SINE, time=[0.0, 0.004, 0.008])
     assert end("coarse", coarse) == 3 and not (tmp_path / "coarse" / "summary.json").exists()          # before the solve
-    coarse["study"]["time"] = {"value": coarse["study"]["time"], "accept": {"W-WAVEFORM-SAMPLING": "a first look"}}
+    coarse["study"]["time"] = {"value": coarse["study"]["time"], "accept": {
+        code: "a first look" for code in ("W-WAVEFORM-SAMPLING", "W-CHARGE-TIME-STEP")}}
     assert end("coarse_accepted", coarse) == 0
     layer = wet_layer(1.0)
     assert end("layer", layer) == 3
@@ -614,6 +621,229 @@ def test_permeability_and_dielectric_loss_count():
 def test_a_sine_needs_twenty_steps_in_a_period(steps, warned):
     doc = eqs(TRANSIENT, (0, 4, 0, 2), {"bottom": "0 V", "top": SINE}, time=np.arange(steps + 1) / (20.0 * steps))
     assert codes(solve(doc)) == warned
+
+
+# the search for silent errors (docs, "Validation"): two estimates, each against closed forms
+
+@pytest.mark.parametrize("scheme, steps, warned", [("backward_euler", 3, True), ("backward_euler", 60, False), ("sdirk2", 1, True),
+                                                   ("sdirk2", 8, False)])
+def test_long_steps_are_told_with_their_error(scheme, steps, warned):
+    t = np.linspace(0.0, 3 * TAU, steps + 1)
+    errors, r = None, solve(two_layers(TRANSIENT, "10 V", time=t, time_integration=scheme))
+    _u, q, delivered = two_layer_plate_step(thickness=(1e-3, 1e-3), relative_permittivity=EPS[::-1],
+                                            electrical_conductivity=SIGMA[::-1], electric_potential=10.0, time=t)
+    (charge,), top = r.interface_charge.values(), r.conductors.index("top")
+    errors = [np.max(np.abs(mine / 4e-3 - exact)) / np.max(np.abs(exact)) for mine, exact in ((charge, q), (r.charge[:, top], delivered))]
+    assert (("W-CHARGE-TIME-STEP", "study.time") in codes(r, resolution=True)) == warned == (max(errors) > 0.03)
+    if r.time_error is None:
+        assert max(errors) < 0.03 and r.time_check.startswith("not repeated")
+    else:
+        assert 0.5 * max(errors) <= r.time_error <= 2.5 * max(errors)
+    s = r.summary()
+    assert s["estimated_time_error"] == r.time_error and s["time_error_check"] == r.time_check
+
+
+@pytest.mark.parametrize("size, warned", [(4, True), (1, False)])
+def test_a_coarse_mesh_is_told_with_its_error(size, warned):
+    """A coaxial section, radii 1 and 20 mm."""
+    doc = eqs(HARMONIC, (1, 20, 0, 19), {"left": "1 V", "right": "0 V"}, dimension="axisymmetric", size=size, frequency=[50],
+              materials={"air": {"electrical_conductivity": "1e-6 S/m"}})
+    r = solve(doc)
+    y = 2 * math.pi * 19e-3 / math.log(20) * (1e-6 - 2j * math.pi * 50 * epsilon_0)
+    error = abs(r.two_terminal["admittance"][0] / y - 1)
+    assert 0.3 * error <= r.field_error <= 2.5 * error and (r.field_error > 0.02) == warned
+    assert (("W-FIELD-RESOLUTION", "mesh.element_size") in codes(r, resolution=True)) == warned
+    assert r.summary()["estimated_mesh_error"] == r.field_error
+
+
+def coaxial(kind, **kwargs):
+    return eqs(kind, (1, 20, 0, 19), {"left": kwargs.pop("volts", "1 V"), "right": "0 V"}, dimension="axisymmetric", size=4,
+               materials={"air": {"electrical_conductivity": "1e-6 S/m"}}, **kwargs)
+
+
+def test_a_mesh_is_judged_when_the_potentials_begin_and_end_at_zero():
+    """EQ-2 of review 84: a triangle in time has no field at its first and last instants."""
+    triangle = {"waveform": "table", "time": {"unit": "s", "values": [0, 1e-3, 2e-3]}, "values": {"unit": "V", "values": [0, 1, 0]}}
+    r = solve(coaxial(TRANSIENT, volts=triangle, time=np.linspace(0, 2e-3, 9)))
+    exact = 2 * math.pi * 19e-3 / math.log(20) * (epsilon_0 + 1e-6 * 0.5e-3)          # polarization and conduction at 1 ms
+    error = abs(r.charge[4, r.conductors.index("left")] / exact - 1)
+    assert error > 0.05 and 0.4 * error < r.field_error < 2.5 * error
+    assert ("W-FIELD-RESOLUTION", "mesh.element_size") in codes(r, resolution=True)
+
+
+def test_a_sign_of_a_charge_that_shows_in_one_run_alone_is_no_failure():
+    """EQ-1 of review 84: with every step halved one sign of an interface's charge was zero throughout, 0/0."""
+    from simcase.results_common import dumps_summary
+    heights, eps, sigma = (0.5682, 0.4254, 0.5094, 0.9587), (4.8, 16.0, 7.3, 9.5), (4.7e-8, 4.1e-7, 2e-8, 1e-8)
+    table = {"waveform": "table", "time": {"unit": "s", "values": [0.0, 0.00099, 0.0016, 0.0026, 0.0033]},
+             "values": {"unit": "V", "values": [0, 1, -0.7, 0.4, 0]}}
+    r = solve(eqs(TRANSIENT, (0, 1, 0, 2.4617), {"bottom": "0 V", "top": table}, background="m3", size=0.5,
+                  materials={f"m{i}": {"relative_permittivity": e, "electrical_conductivity": f"{s} S/m"}
+                             for i, (e, s) in enumerate(zip(eps, sigma))},
+                  features=[rect(f"l{i}", 0, round(sum(heights[:i]), 4), 1, heights[i], f"m{i}") for i in range(3)],
+                  time=[0.0, 2.9e-05, 0.00014, 0.00068, 0.00099, 0.0016, 0.0026, 0.0033], time_integration="sdirk2"))
+    assert 0.05 < r.time_error < 1.5 and ("W-CHARGE-TIME-STEP", "study.time") in codes(r, resolution=True)
+    assert "NaN" not in dumps_summary(r.summary())
+
+
+def probe(size, **kwargs):
+    """A small electrode at a potential close to the one it would float at, between plates."""
+    return eqs(HARMONIC, (0, 4, 0, 3), {"bottom": "0 V", "top": "1 V", "pin": kwargs.pop("volts", "0.45 V")}, size=size,
+               features=[rect("hole", 1.9, 1.4, 0.2, 0.2, None)], selections={"pin": border("hole")}, frequency=[50],
+               materials={"air": {"electrical_conductivity": "1e-9 S/m"}}, **kwargs)
+
+
+def lossy_speck(size, kind=HARMONIC, **kwargs):
+    """A small square that conducts a little, in a dielectric of a high permittivity that does not."""
+    return eqs(kind, (0, 6, 0, 6), {"bottom": "0 V", "top": "1 V"}, size=size, background="water",
+               features=[rect("speck", 2.4, 2.4, 1.2, 1.2, "speck")], **kwargs,
+               materials={"water": {"relative_permittivity": 80}, "speck": {"relative_permittivity": 3, "electrical_conductivity": "1e-9 S/m"}})
+
+
+def test_the_current_of_a_small_electrode_is_judged_by_itself():
+    """EQ-3: the energy of the whole field hardly sees it."""
+    r, fine = solve(probe(0.3)), solve(probe(0.03))
+    j = r.conductors.index("pin")
+    error = abs(r.current[0, j] / fine.current[0, j] - 1)
+    assert error > 0.05 and 0.5 * error < r.field_error < 2 * error and "current of 'pin'" in r.field_error_of
+    assert abs(r.current[0, 1] / fine.current[0, 1] - 1) < 0.02
+
+
+@pytest.mark.parametrize("kind, series", [(HARMONIC, {"frequency": [50]}), (TRANSIENT, {"time": np.linspace(0, 1e-3, 5)})])
+def test_the_loss_of_a_small_body_is_judged_by_itself(kind, series):
+    """EQ-3; in time the run is short against the relaxation times, so that the permittivity shapes the field."""
+    r, fine = solve(lossy_speck(0.6, kind, **series)), solve(lossy_speck(0.06, kind, **series))
+    error = abs(r.joule_power[-1] / fine.joule_power[-1] - 1)
+    assert error > 0.1 and 0.5 * error < r.field_error < 2 * error and "loss" in r.field_error_of
+    whole = "current" if kind == HARMONIC else "charge"
+    assert abs(getattr(r, whole)[-1, 0] / getattr(fine, whole)[-1, 0] - 1) < 0.02
+    assert r.summary()["estimated_mesh_error_of"] == r.field_error_of
+
+
+def test_the_loss_at_the_first_instant_is_judged():
+    """EQ-2 of the review of b517a6fdcd: the loss is the largest before any charge has gathered. The run is long, so the later
+    instants are shaped by conduction."""
+    time = np.concatenate([[0.0], np.geomspace(1e-3, 30, 12)])                     # the speck relaxes in some 0.1 s
+    r, fine = (solve(lossy_speck(size, TRANSIENT, time=time)) for size in (0.6, 0.06))
+    assert fine.joule_power.argmax() == 0
+    error = np.max(np.abs(r.joule_power - fine.joule_power)) / fine.joule_power[0]
+    assert error > 0.1 and 0.5 * error < r.field_error < 2 * error and r.field_error_of == "the loss at the first time"
+    assert ("W-FIELD-RESOLUTION", "mesh.element_size") in codes(r, resolution=True)
+
+
+def near_wire(size, near, **mesh):
+    """A wire in a square whose elements have a size of their own."""
+    doc = eqs(HARMONIC, (0, 10, 0, 10), {"wire": "1 V", "bottom": "0 V", "top": "0 V"}, size=size, frequency=[50],
+              materials={"air": {"electrical_conductivity": "1e-9 S/m"}}, selections={"wire": {"boundary": "hole.boundary"}},
+              features=[{**rect("near", 3, 3, 4, 4, "air"), "element_size": f"{near} mm"}, circle("hole", 5, 5, 0.5, None)])
+    doc["mesh"].update(mesh)
+    return doc
+
+
+def test_the_sizes_that_shapes_have_of_their_own_are_named():
+    """EQ-1 of the review of b517a6fdcd: a smaller mesh.element_size alone does nothing for them."""
+    (warning,) = [d for d in solve(near_wire(1, 0.6)).doc.diagnostics if d.code == "W-FIELD-RESOLUTION"]
+    assert warning.path == "geometry.components.c.features[0].element_size" and "Region 'near' makes" in warning.message
+    size, near = re.search(r"An element_size of about (\S+) m, and in the same proportion 'near' (\S+) m \(some", warning.message).groups()
+    assert float(near) == pytest.approx(0.6 * float(size), rel=0.1)
+    assert codes(solve(near_wire(float(size) * 1e3, 0.6)), resolution=True) != []
+    assert codes(solve(near_wire(float(size) * 1e3, float(near) * 1e3)), resolution=True) == []
+    control = {"select": {"feature": "near"}, "near": "0.5 mm", "far": "2 mm", "refinement_distance": "3 mm"}
+    (warning,) = [d for d in solve(near_wire(1, 0.6, controls=[control])).doc.diagnostics if d.code == "W-FIELD-RESOLUTION"]
+    assert "'near' " in warning.message and "mesh.controls[0].near " in warning.message and "mesh.controls[0].far " in warning.message
+
+
+def test_a_loss_is_judged_however_small_it_is_beside_the_power():
+    """A speck that conducts so well that its loss is 1e-10 of the terminals' power; only a field of rounding is left out."""
+    def make(size):
+        doc = lossy_speck(size, frequency=[0.04])
+        doc["materials"]["speck"]["electrical_conductivity"] = "7e-3 S/m"
+        return solve(doc)
+    r, fine = make(0.6), make(0.06)
+    error = abs(r.joule_power[0] / fine.joule_power[0] - 1)
+    assert r.joule_power[0] < 1e-8 * r.apparent_power(0) and error > 0.05
+    assert 0.5 * error < r.field_error < 2 * error and "loss" in r.field_error_of
+
+
+@pytest.mark.parametrize("volts", ["0.5 V", "1 V"])
+def test_the_entries_of_a_matrix_are_judged_whatever_the_potentials(volts):
+    ask = {"admittance_matrix": {"ground": ["bottom"]}}
+    r, fine = solve(probe(0.3, volts=volts, **ask)), solve(probe(0.03, volts=volts, **ask))
+    error = np.max(np.abs(r.admittance[0] / fine.admittance[0] - 1))
+    message, = [d.message for d in r.doc.diagnostics if d.code == "W-FIELD-RESOLUTION"]
+    said = float(re.search(r"entry '\w+', '\w+' at 50 Hz is off by about ([\d.]+) %", message).group(1)) / 100
+    assert error > 0.05 and 0.5 * error < said < 2 * error
+
+
+def test_the_named_size_and_the_named_steps_are_enough():
+    r, fine = solve(probe(0.3)), solve(probe(0.03))
+    message, = [d.message for d in r.doc.diagnostics if d.code == "W-FIELD-RESOLUTION"]
+    size = 1e3 * float(re.search(r"An element_size of about (\S+) m", message).group(1))
+    assert 0.03 < size < 0.2 and np.max(np.abs(solve(probe(size)).current / fine.current - 1)) < 0.05
+    t = np.linspace(0.0, 3 * TAU, 3)
+    for scheme in ("sdirk2", "backward_euler"):
+        r = solve(two_layers(TRANSIENT, "10 V", time=t, time_integration=scheme))
+        message, = [d.message for d in r.doc.diagnostics if d.code == "W-CHARGE-TIME-STEP"]
+        n = int(re.search(r"steps (\d+) times shorter", message).group(1))
+        more = np.linspace(0.0, 3 * TAU, 2 * n + 1)
+        _u, q, _d = two_layer_plate_step(thickness=(1e-3, 1e-3), relative_permittivity=EPS[::-1],
+                                         electrical_conductivity=SIGMA[::-1], electric_potential=10.0, time=more)
+        (charge,) = solve(two_layers(TRANSIENT, "10 V", time=more, time_integration=scheme)).interface_charge.values()
+        assert np.max(np.abs(charge / 4e-3 - q)) < 0.05 * np.max(np.abs(q)), scheme
+
+
+@pytest.mark.parametrize("frequency", [50, 1e-3])
+def test_the_estimate_beside_floating_copper(frequency):
+    """Copper conducts 1e16 to 1e21 times what the air does: the estimate must not be the rounding of it."""
+    r = solve(floating(HARMONIC, frequency=[frequency]))
+    assert r.field_error == pytest.approx(0.0378, rel=0.2)                     # against the same document at 0.06 mm
+
+
+def test_two_floating_pieces_of_copper_do_not_halve_the_estimate():
+    """Without a limit on the contrast rounding set their potentials in the second solutions, and the estimate was 0.07."""
+    def piece(size):
+        return eqs(HARMONIC, (0, 6, 0, 4), {"bottom": "0 V", "top": "1 V", "pin": "0.7 V"}, size=size, background="air", frequency=[50],
+                   selections={"pin": border("hole")}, materials={"air": {}, "copper": COPPER, "oil": {
+                       "relative_permittivity": 2, "electrical_conductivity": "1e-13 S/m"}},
+                   features=[rect("bar", 0.5, 1.6, 3, 0.5, "copper"), circle("dot", 4.5, 1.2, 0.5, "copper"),
+                             rect("oil", 0, 0, 6, 0.6, "oil"), rect("hole", 4.4, 2.8, 0.3, 0.3, None)])
+    r, fine = solve(piece(0.5)), solve(piece(0.05))
+    j = r.conductors.index("pin")
+    error = abs(r.current[0, j] / fine.current[0, j] - 1)
+    assert "'pin'" in r.field_error_of and 0.7 * error < r.field_error < 1.4 * error
+
+
+def test_the_loss_and_the_current_of_one_material_are_off_alike():
+    """Between two electrodes the loss is that current times the voltage; its error is all of second order in the potential's."""
+    from simcase._electroquasistatic_errors import harmonic_mesh_errors
+    found = harmonic_mesh_errors(solve(coaxial(HARMONIC, frequency=[50])))
+    assert found["loss"][0] == pytest.approx(found["current"][0], rel=1e-9) and found["loss"][0] > 0.02
+
+
+def test_the_check_of_the_steps_takes_what_the_second_run_gives():
+    """A charge that only one of the two runs has is an error of its whole size; a refused second run ends no first one."""
+    from dataclasses import replace
+    from galerkin.electroquasistatic import solve_transient_electroquasistatic as engine
+    from simcase.em_electroquasistatic2d import _time_error
+    r = solve(two_layers(TRANSIENT, "10 V", time=np.linspace(0.0, 3 * TAU, 7)))
+
+    def without(mesh, **kwargs):
+        solved = engine(mesh, **kwargs)
+        return replace(solved, free_charge_per_depth=np.zeros_like(solved.free_charge_per_depth))
+
+    def refused(mesh, **kwargs):
+        raise ValueError("no such step")
+    assert _time_error(r, without)[0] == pytest.approx(4 / 3)
+    assert _time_error(r, refused) == (None, "not checked: the run with half the steps was refused: no such step")
+
+
+def test_a_field_that_is_rounding_is_not_judged():
+    """Floating copper carries a field of rounding, and conductors at one potential leave nothing but that."""
+    r = solve(floating(TRANSIENT, time=[0.0, 1e-3, 2e-3]))
+    air = solve(floating(TRANSIENT, time=[0.0, 1e-3, 2e-3]) | {"name": "again"})
+    assert r.field_error == air.field_error < 0.5
+    still = solve(eqs(HARMONIC, (0, 4, 0, 2), {"bottom": "1 V", "top": "1 V"}, frequency=[50]))
+    assert still.field_error == 0.0 and codes(still, resolution=True) == []
 
 
 def test_edges_under_two_names_take_one_potential():
@@ -700,7 +930,7 @@ def test_k11_a_part_without_an_electrode(kind):
 def test_k12_the_shipped_examples_save_and_read_back(name, tmp_path):
     from simcase.cli import main
     r = solve(json.loads((EXAMPLES / f"{name}.json").read_text(encoding="utf-8")))
-    assert codes(r) == []
+    assert codes(r, resolution=True) == []
     out = r.save(tmp_path / "out")
     with np.load(out / "fields.npz") as z:
         arrays = r.arrays()

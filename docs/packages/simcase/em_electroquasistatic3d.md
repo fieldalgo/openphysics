@@ -14,29 +14,25 @@ skin effect, no inductance, no wave propagation. Breakdown and discharges are no
   "name": "Conductance and capacitance of two electrodes between grounded plates (3D)",
   "geometry": {"version": 1, "components": {"cell": {
     "dimension": "3d", "length_unit": "mm",
-    "domain": {"xmin": -6, "xmax": 6, "ymin": -4, "ymax": 4, "zmin": -4, "zmax": 4},
+    "domain": {"xmin": -6, "xmax": 6, "ymin": -3, "ymax": 3, "zmin": -4, "zmax": 4},
     "background": {"material": "liquid"},
     "features": [
-      {"name": "near_west", "type": "box", "xmin": -3.7, "xmax": -1.3, "ymin": -1.2, "ymax": 1.2,
-       "zmin": -1.2, "zmax": 1.2, "material": "liquid", "element_size": "0.2 mm"},
-      {"name": "near_east", "type": "box", "xmin": 1.3, "xmax": 3.7, "ymin": -1.2, "ymax": 1.2,
-       "zmin": -1.2, "zmax": 1.2, "material": "liquid", "element_size": "0.2 mm"},
-      {"name": "west_electrode", "type": "sphere", "cx": -2.5, "cy": 0, "cz": 0, "r": 1, "material": null},
-      {"name": "east_electrode", "type": "sphere", "cx": 2.5, "cy": 0, "cz": 0, "r": 1, "material": null}]}}},
+      {"name": "west_electrode", "type": "sphere", "cx": -3, "cy": 0, "cz": 0, "r": 2, "material": null},
+      {"name": "east_electrode", "type": "sphere", "cx": 3, "cy": 0, "cz": 0, "r": 2, "material": null}]}}},
   "materials": {"liquid": {"relative_permittivity": 80, "electrical_conductivity": "0.01 S/m"}},
   "physics": {"field": {
     "type": "em.electroquasistatic3d",
     "frequency": {"unit": "Hz", "values": [1000, 1000000]},
     "prescribed_electric_potential": {"west_electrode": "1 V", "east_electrode": "-1 V", "z0": "0 V", "z1": "0 V"},
     "admittance_matrix": {"ground": ["z0", "z1"]}}},
-  "mesh": {"element_size": "1 mm"},
+  "mesh": {"element_size": "0.33 mm"},
   "study": {"type": "single"}
 }
 ```
 
-This is `examples/simcase/em_electrode_pair3d.json`. The two `near_` boxes are liquid with smaller elements: with 1 mm elements
-everywhere the spheres lose 12.7 % of their volume (`W-CURVED-VOLUME`) and the conductance of one electrode is 8.5 % above its
-value on the finest mesh tried (41,392 nodes); here it is 1.3 % above. `examples/simcase/em_charging_layered_plate3d.json` is the two-layer
+This is `examples/simcase/em_electrode_pair3d.json`. It has 16,373 nodes and takes about 20 s. Against 0.27 mm elements (27,968 nodes) the
+conductance of one electrode is 0.2 % high and that between the two 0.3 %; with 0.55 mm elements they are 0.8 and 1.6 % high, and
+`W-FIELD-RESOLUTION` is given. `examples/simcase/em_charging_layered_plate3d.json` is the two-layer
 relaxation of the 2D example as a plate.
 
 ## What differs from 2D
@@ -51,6 +47,11 @@ relaxation of the 2D example as a plate.
 - **`W-QUASISTATIC`** has no exact field to use: each body of joined conducting regions counts ωμ0|σ − iωε|D²/3 of its share
   of the terminals' power, D the longest side of its bounding box across the current. That is right for a layer between
   electrodes fed at one end and too large for a loop, so the message says «up to».
+- **`W-FIELD-RESOLUTION`**: on concentric spheres the estimate was 0.5 to 2.3 times the error where that was over 0.8 %. On 11
+  coarse documents with one or two spheres in a box it was 1.2 to 4.2 times the error for electrodes, and for lossy bodies down to
+  0.3 times: that flat faces take a part of a curved body's volume away is not in it. In a review's 40 documents it was sometimes far too large:
+  54 % where the error was 0.8 %, 40 % where it was 2.4 %. It took 1.1 times as long as the solve
+  itself at 41,000 nodes.
 - **Region names**: on the extrusion route a region has its material's name.
 
 ## Size
