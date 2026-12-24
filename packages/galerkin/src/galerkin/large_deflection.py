@@ -206,7 +206,7 @@ def of_solution(system, displacement, youngs_modulus, poisson_ratio):
     start = time.perf_counter()
     mesh = system.mesh
     x, cells, u = np.asarray(mesh.nodes, dtype=float), np.asarray(mesh.tets, dtype=np.int64), np.asarray(displacement, dtype=float)
-    found = _estimate(mesh, cells, x, u, *_gradients(x, cells), youngs_modulus, poisson_ratio, None, None, None, system)
+    found = _estimate(mesh, cells, x, u, *cell_gradients(x, cells), youngs_modulus, poisson_ratio, None, None, None, system)
     return replace(found, wall_time=time.perf_counter() - start)
 
 

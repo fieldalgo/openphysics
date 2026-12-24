@@ -1177,7 +1177,7 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     assert len(codes) == 316
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 59
     assert sum(1 for c in codes.values() if c["severity"] == "warning") == 216
-    assert sum(1 for c in codes.values() if c["severity"] == "info") == 39
+    assert sum(1 for c in codes.values() if c["severity"] == "info") == 41
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
         assert c["en"] and c["ko"]
