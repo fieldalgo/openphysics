@@ -740,6 +740,9 @@ main:has(.p2d-tree) #view-detail{color:#56657b}
 .shell-gradient.p2d-flat{background:#4dba5c}
 .p2d-warnings{margin:4px 0 10px;padding-left:18px;color:#7a4a00}
 .p2d-warnings li{margin:3px 0;overflow-wrap:anywhere}
+/* a warning's row link is a 24px target (the shared .link-button has no height); the boundary table's scroller shows its focus */
+.p2d-warnings .link-button{min-height:24px;padding:2px 0}
+.p2d-table[data-p2d-boundaries-scroll]:focus-visible{outline:2px solid #285db1;outline-offset:1px}
 .p2d-tree li.p2d-warned{box-shadow:inset 3px 0 0 #c98a00}
 .p2d-warn-mark{color:#a86a00}
 .p2d-when{border:0;padding:0;margin:0;min-width:0}
