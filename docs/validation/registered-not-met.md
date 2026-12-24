@@ -2893,6 +2893,10 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** not documented
   - **Next action:** not documented
   - **Impact:** 3D magnetostatics and eddy currents (`em.magnetostatics3d`, `em.eddy_current3d`): not established: "1 still warns; the largest error is 0.047"
+- **Item** ([Is a conductor's mesh fine enough for its skin depth?](../packages/simcase/em_magnetic3d.md#is-a-conductors-mesh-fine-enough-for-its-skin-depth)): Judged on 146 new documents: plates and tubes against closed forms, square bars, spheres in a coil and blocks under a coil against fine solves: 90 warned documents solved again as told, at most twice: off by more than 0.05 without the warning; Threshold: none; Measured: **not met**: 1 of 77, a block 0.065 and 0.138 off against the finest solve and its extrapolation
+  - **Cause:** not documented
+  - **Next action:** "compare two meshes there"
+  - **Impact:** 3D magnetostatics and eddy currents (`em.magnetostatics3d`, `em.eddy_current3d`): not established: "90 warned documents solved again as told, at most twice"
 
 ### [em_moving_conductor3d.md](../packages/simcase/em_moving_conductor3d.md)
 

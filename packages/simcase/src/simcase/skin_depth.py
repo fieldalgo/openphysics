@@ -79,8 +79,16 @@ def warn_skin_depth(doc, mesh, sigma, relative_permeability, angular_frequency, 
         return
     ratio = min(math.sqrt(0.6 * limit / value) for value, limit in ((q, SKIN_LIMIT), (error, LOSS_ERROR_LIMIT)) if value > limit)
     size = length * max(ratio, LARGEST_REFINEMENT)
+    # the tetrahedra grow as the cube of the refinement of that region
+    count_now = int(np.count_nonzero(np.asarray(mesh.regions) == list(mesh.region_names).index(region)))
+    needed = len(mesh.tets) + count_now * ((length / size) ** 3 - 1.0)
+    most = int(doc.si["mesh"].get("element_count_limit") or 600_000)
+    advice = (f"Try elements of {size:.2g} m there, by the element_size of that feature or of the mesh, and compare" if needed <= most else
+              f"Elements of {size:.2g} m there would make about {needed:.2g} tetrahedra, over the {most} that a mesh may have, and this "
+              "kind has no second-order elements: solve a body of revolution with em.eddy_current_axisymmetric, or a part of the "
+              "body cut at its planes of symmetry")
     why = "too long for the skin depth" if q > SKIN_LIMIT else "too long for the shape of the conductor and its field"
     report_late(doc, Diagnostic("W-SKIN-DEPTH", "mesh.element_size", (
         f"the elements are {why}: where region {region!r} carries its loss it has {count:.2g} per skin depth "
-        f"({length:.3g} m elements), and the loss and the resistance may be off by about {max(0.05 * q, error):.0%} or more. Try elements of "
-        f"{size:.2g} m there, by the element_size of that feature or of the mesh, and compare")))
+        f"({length:.3g} m elements), and the loss and the resistance may be off by about {max(0.05 * q, error):.0%} or more. "
+        + advice)))
