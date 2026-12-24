@@ -16,6 +16,8 @@ import numpy as np
 LOSS_LIMIT = 0.02
 FLOW = frozenset({"flow.stokes3d", "flow.navier_stokes3d", "flow.transient_navier_stokes3d", "thermal.conjugate3d"})
 INDUCED = frozenset({"em.eddy_current3d", "em.transient_eddy3d", "em.induction_heating3d", "em.moving_conductor3d"})
+_BAR = ("Its stiffness in bending and torsion is short by about {answer} %, "
+        "its axial stiffness and its mass by about {volume} %. ")
 #: mechanics whose answers follow the volume itself: the share of a fibre or an inclusion
 BY_VOLUME = frozenset({"mechanics.homogenization3d", "mechanics.topology3d"})
 
@@ -105,47 +107,109 @@ def surfaces(comp) -> list:
     return out
 
 
-def reaches(doc) -> dict:
+def _free(mesh, faces, alike) -> bool:
+    """Whether over half of a side's area has no material like the body's behind it: the outside, a void, or a region whose index
+    is not in ``alike``. The body's own region counts as alike, so exactly one tetrahedron of the two may be."""
+    corners = np.sort(np.asarray(mesh.tets)[:, [[1, 2, 3], [0, 2, 3], [0, 1, 3], [0, 1, 2]]].reshape(-1, 3), axis=1)
+    faces = np.asarray(faces, dtype=np.int64)
+    size = len(mesh.nodes)
+    key = lambda f: (f[:, 0].astype(np.int64) * size + f[:, 1]) * size + f[:, 2]         # noqa: E731
+    wanted, back = np.unique(key(np.sort(faces, axis=1)), return_inverse=True)
+    at = np.searchsorted(wanted, own := key(corners))
+    hit = np.flatnonzero((at < len(wanted)) & (wanted[np.minimum(at, len(wanted) - 1)] == own))
+    regions = np.zeros(len(mesh.tets), dtype=int) if mesh.regions is None else np.asarray(mesh.regions)
+    same = np.bincount(at[hit], weights=np.isin(regions[hit // 4], list(alike)), minlength=len(wanted))[back]
+    p = np.asarray(mesh.nodes)[faces]
+    area = np.linalg.norm(np.cross(p[:, 1] - p[:, 0], p[:, 2] - p[:, 0]), axis=1)
+    return bool(area[same < 2].sum() > area.sum() / 2)
+
+
+def _bore(comp, index) -> int | None:
+    """The feature index of the widest void cylinder on the whole axis of a cylinder: the inside of a tube."""
+    d, found = comp.features[index].data, None
+    for i, f in enumerate(comp.features):
+        if (i > index and f.type == "cylinder" and f.material is None and (f.data["cx"], f.data["cy"]) == (d["cx"], d["cy"])
+                and f.data["r"] < d["r"] and f.data["zmin"] <= d["zmin"] and f.data["zmax"] >= d["zmax"]
+                and (found is None or f.data["r"] > comp.features[found].data["r"])):
+            found = i
+    return found
+
+
+def _tube(outside, inside, ratio) -> tuple:
+    """The change of a tube's second moment and of its section, from the losses of its two sides and the ratio of its radii."""
+    return 2 * (ratio ** 4 * inside - outside) / (1 - ratio ** 4), (ratio ** 2 * inside - outside) / (1 - ratio ** 2)
+
+
+def _enough_tube(outer, inner, aligned) -> float:
+    """An element size (m) at which both changes of a tube stay within the limit, two digits."""
+    from meshloom.builder import circle_segments
+    h = 0.9 * outer
+    while True:
+        step = 10.0 ** (math.floor(math.log10(h)) - 1)
+        size = math.floor(h / step) * step
+        change = _tube(*(_cylinder_loss(circle_segments(r, size), aligned) for r in (outer, inner)), inner / outer)
+        if max(map(abs, change)) <= LOSS_LIMIT or size < 0.02 * outer:
+            return size
+        h *= 0.95
+
+
+def reaches(doc, mesh, provenance) -> dict:
     """``{feature index: (factor, sentence)}``: where the answer of the document's physics does not change by the
-    lost volume itself. An answer that goes as radius ** p loses p / 2 of it on a cylinder and p / 3 on a sphere: the flow of a round pipe
-    has p = 4, the loss of currents that a slow field induces p = 4 and 5 (less in a thin skin), the focal distance of a ball
-    or rod lens p = 1, the bending and torsional stiffness of a bar p = 4 (an inclusion has none of its own)."""
+    lost volume itself. An answer that goes as radius ** p loses p / 2 of it on a cylinder and p / 3 on a sphere: the flow of a
+    round pipe has p = 4, the loss of currents that a slow field induces p = 4 and 5 (less in a thin skin), the focal distance of a
+    ball or rod lens p = 1, the bending and torsional stiffness of a bar p = 4. A body that lies in more of the same (a cylinder in
+    a solid block, in a fluid, in a conductor) has no such answer of its own (``_free``)."""
+    from .thermal3d import _curved_regions
     comp, materials = doc.component, doc.si.get("materials") or {}
-    fluid = {m for m, rec in materials.items() if isinstance(rec, dict) and "dynamic_viscosity" in rec}
+    placed, names = _curved_regions(comp), list(mesh.region_names or ())
     out = {}
-    if any(p["type"] in FLOW for p in doc.si["physics"].values()) and comp.background.get("material") not in fluid:
-        out.update({i: (2.0, "The flow at a given pressure drop is short by about {answer} %. ") for i, f in enumerate(comp.features)
-                    if f.type == "cylinder" and f.material in fluid})
+
+    def take(kinds, takes, factors, sentence):
+        """The bodies of ``kinds`` whose material ``takes``, not inside others that do."""
+        alike = {n for n, name in enumerate(names) if takes(materials.get(placed.get(name)) or {})}
+        for i, f in enumerate(comp.features):
+            part = f"{f.id}.{'side' if f.type == 'cylinder' else 'surface'}"
+            if (f.type in kinds and f.material is not None and takes(materials.get(f.material) or {})
+                    and len(faces := provenance.get(part, ())) and _free(mesh, faces, alike)):
+                out[i] = (factors[f.type], sentence)
+
     for p in doc.si["physics"].values():
-        if p["type"] == "em.rays3d":
-            out.update({i: (1 / 2 if f.type == "cylinder" else 1 / 3, "The distance at which it focuses rays is short by about {answer} %. ")
-                        for i, f in enumerate(comp.features) if f.type in ("cylinder", "sphere") and f.material is not None})
-        if p["type"].startswith("mechanics.") and p["type"] not in BY_VOLUME and comp.background.get("material") is None:
-            out.update({i: (2.0, "Its stiffness in bending and torsion is short by about {answer} %, its axial stiffness and its mass by "
-                                 "about {volume} %. ")
-                        for i, f in enumerate(comp.features) if f.type == "cylinder" and f.material is not None})
-        if p["type"] in INDUCED:
+        kind = p["type"]
+        if kind in FLOW:
+            take(("cylinder",), lambda m: "dynamic_viscosity" in m, {"cylinder": 2.0},
+                 "The flow at a given pressure drop is short by about {answer} %. ")
+        elif kind == "em.rays3d":
+            for i, f in enumerate(comp.features):
+                if f.type in ("cylinder", "sphere") and f.material is not None:
+                    out[i] = (1 / 2 if f.type == "cylinder" else 1 / 3, "The distance at which it focuses rays is short by about {answer} %. ")
+        elif kind.startswith(("mechanics.", "piezoelectric.")) and kind not in BY_VOLUME:
+            take(("cylinder",), lambda m: True, {"cylinder": 2.0},
+                 _BAR)
+        elif kind in INDUCED:
             driven = {c.get("region") for c in (p.get("conductors") or {}).values()}         # their current is given, not induced
-            out.update({i: (2.0 if f.type == "cylinder" else 5 / 3, "The loss of the currents induced in it is short by up to about {answer} %. ")
-                        for i, f in enumerate(comp.features) if f.type in ("cylinder", "sphere") and f.region not in driven
-                        and (materials.get(f.material) or {}).get("electrical_conductivity")})
+            take(("cylinder", "sphere"), lambda m: bool(m.get("electrical_conductivity")), {"cylinder": 2.0, "sphere": 5 / 3},
+                 "The loss of the currents induced in it is short by up to about {answer} %. ")
+            for i in [i for i in out if comp.features[i].region in driven]:
+                del out[i]
     return out
 
 
-def judged(doc, found, provenance, nodes, curved=False) -> list:
+def judged(doc, found, provenance, mesh, curved=False) -> list:
     """The mesher's diagnostics ``found`` with ``W-CURVED-VOLUME`` judged for the document's physics. ``curved``: the solve curves
     the faces of the spherical holes."""
-    reach = reaches(doc)
+    if not surfaces(doc.component):
+        return list(found)
+    reach = reaches(doc, mesh, provenance)
     if not reach and not curved:
         return list(found)
-    return [d for d in found if d.code != "W-CURVED-VOLUME"] + notes(doc.component, provenance, nodes, reach, curved)
+    return [d for d in found if d.code != "W-CURVED-VOLUME"] + notes(doc.component, provenance, mesh.nodes, reach, curved)
 
 
 def notes(comp, provenance, nodes, reach=None, curved=False) -> list:
     """``W-CURVED-VOLUME`` of a mesh whose faces on each surface are ``provenance[part]``. Bodies of one kind, radius and loss
     share one warning, at the first of them. ``reach``, ``curved``: see ``reaches`` and ``judged``."""
     from physmat.units import Diagnostic
-    groups = {}
+    groups, tubes = {}, []
     for kind, part, index, centre, radius in surfaces(comp):
         faces = provenance.get(part)
         if faces is None or not len(faces):
@@ -154,8 +218,14 @@ def notes(comp, provenance, nodes, reach=None, curved=False) -> list:
         rounded = curved and void and kind == "sphere"
         loss = missing_curved(faces, nodes, centre, radius) if rounded else missing(kind, faces, nodes, centre, radius)
         factor, what = (reach or {}).get(index, (1.0, None))
-        if loss * factor > LOSS_LIMIT:
-            prism = kind == "cylinder" and _aligned(faces, nodes)
+        prism = kind == "cylinder" and _aligned(faces, nodes)
+        bore = _bore(comp, index) if what is _BAR else None
+        if bore is not None and (inside := provenance.get(f"{comp.features[bore].id}.side")) is not None and len(inside):
+            inner = float(comp.features[bore].data["r"]) * 1e-12
+            change = _tube(loss, missing("cylinder", inside, nodes, centre, inner), inner / radius)
+            if max(map(abs, change)) > LOSS_LIMIT:
+                tubes.append((index, loss, radius, change, _enough_tube(radius, inner, prism)))
+        elif loss * factor > LOSS_LIMIT:
             groups.setdefault((kind, radius, round(loss, 3), void, rounded, factor, what, prism), []).append((index, loss))
     out = []
     for (kind, radius, _loss, void, rounded, factor, what, prism), bodies in groups.items():
@@ -172,4 +242,10 @@ def notes(comp, provenance, nodes, reach=None, curved=False) -> list:
                if what else "Heat, charge and mass summed over it are short by as much. ") +
             f"An element size of {enough(kind, radius, rounded, limit, prism):.2g} m there (mesh.element_size, or element_size of a "
             f"region beside {'it, not of the hole itself' if void else 'the surface'}) keeps the lost volume below {100 * limit:.2g} %")))
+    for index, loss, radius, (bending, section), size in tubes:
+        out.append(Diagnostic("W-CURVED-VOLUME", f"geometry.components.{comp.name}.features[{index}]", (
+            f"cylinder {comp.features[index].id!r} (radius {radius:.4g} m) with its bore: both sides are made of flat faces about as long "
+            f"as the elements beside them, which changes its stiffness in bending and torsion by about {100 * bending:+.2g} % and its "
+            f"axial stiffness and its mass by about {100 * section:+.2g} %. An element size of {size:.2g} m there (mesh.element_size, or "
+            f"element_size of a region beside the surface) keeps both within {100 * LOSS_LIMIT:g} %")))
     return out
