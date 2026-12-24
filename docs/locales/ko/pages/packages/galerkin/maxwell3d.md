@@ -72,7 +72,7 @@ P_q = ∫ E_t·e10 dS / (ab/2),  S_qd = P_q − δ_qd
 - **포트 하중과 투영:** sin(πξ/a)가 들어 있어 7점 5차 삼각형 규칙으로 적분합니다.
 - **풀이:** SuperLU로 직접 풉니다. 1차에서 `solver="gmres"`를 주면 전처리 GMRES로 풉니다(아래). 공진은 반올림 수준의
   피벗으로 거부합니다. 피벗을 읽으면 인수 전체가 복사되므로, 풀이 세 번으로 얻은 조건수 추정이 1e-9 이하일 때만
-  읽습니다(도파관 m = 12, 자유 미지수 92,460개: 최대 2.58 GiB, 이전 4.17 GiB).
+  읽습니다(도파관 m = 12, 자유 미지수 92,460개: 최대 2.58 GiB, 이전 4.17 GiB; 그 뒤 중첩 분할 순서로 1.15 GiB).
 
 허용되는 문제에는 모두 k0 > π/a인 포트가 있습니다. 그래서 curl-curl의 기울기
 영공간이 계를 특이하게 만드는 저주파 극한에는 도달하지 않고, 게이지 안정화도 쓰지
@@ -300,6 +300,19 @@ K + k0² M_|ε|(curl-curl에 |ε_r| 변 질량을 더한 것) 위에 만들고, 
 없으면 `AMGUnavailableError`입니다. `sweep_scattering_3d`와 `solve_modal_ports_3d`는 직접 풀이를 그대로 씁니다. 크기
 한도는 없고, 잰 가장 큰 크기는 아래에 있습니다.
 
+**언제 이득인가(2026-12-24, 지금의 직접 풀이로 측정).** 직접 풀이가 메모리에 들어가는 크기에서는 거의 이득이 없습니다. 검증 절의 빈 도파관을 1.5 f_c에서
+두 포트 모두 구동하고, 실행마다 단독으로 1스레드에서 쟀습니다(vCPU 4개, 15 GiB).
+
+| m | 자유 변 | `solver="direct"` | `solver="gmres"` |
+|---|---|---|---|
+| 6 | 11,022 | 0.8 s, 0.15 GiB | 3.9 s, 0.16 GiB |
+| 12 | 92,460 | 18 s, 1.2 GiB | 46 s, 0.8 GiB |
+| 16 | 221,712 | 81 s, 3.4 GiB | 156 s, 2.0 GiB |
+| 24 | 756,888 | 13 GiB를 넘어 멈춤 | 1,004 s, 7.4 GiB |
+
+직접 풀이는 메모리에 들어가는 크기에서 2–5배 빠릅니다. `solver="gmres"`는 직접 분해가 메모리에 들어가지 않는 닫힌 도파관에 쓰십시오. 구동 포트가 하나 늘면
+`solver="gmres"`는 풀이 한 번이 더 들고, 직접 풀이는 거의 더 들지 않습니다. 등록한 검사 표의 시간은 더 오래된 값이며 `solver="gmres"`의 것뿐입니다.
+
 사례와 기준(M1–M4)은 코드보다 먼저 등록했고, 그 전 탐침은 판정에 넣지 않습니다. vCPU 4개·15 GiB Linux 컨테이너, BLAS
 1스레드, 측정마다 새 프로세스입니다. 도파관은 검증 절의 것(0.02 × 0.01 × 0.04 m, `box_mesh(a, b, L, 2m, m, 4m)`)입니다.
 시험: `tests/galerkin/test_maxwell3d_gmres.py`(M1, M4, 거부). M2·M3는 연구 실행입니다.
@@ -325,17 +338,18 @@ K + k0² M_|ε|(curl-curl에 |ε_r| 변 질량을 더한 것) 위에 만들고, 
 
 | 정육면체 한 변 | `solver="gmres"` | `solver="direct"` |
 |---|---|---|
-| 0.04 m(파장 1.5개) | 3,000회 뒤 잔차 2.3e-2에서 거부(237 s) | 재지 않음 |
-| 0.06 m(파장 2.2개, 자유 변 100,332개) | 3,000회 뒤 잔차 4.9e-2에서 거부(773 s) | 791 s, 6.1 GiB |
+| 0.04 m(파장 1.5개) | 3,000회 뒤 잔차 2.3e-2에서 거부(237 s) | 4.0 s, 0.4 GiB |
+| 0.06 m(파장 2.2개, 자유 변 100,332개) | 3,000회 뒤 잔차 4.9e-2에서 거부(773 s) | 24 s, 1.4 GiB |
 
-시간은 다른 실행과 나란히 잰 값입니다. 장은 돌려주지 않고 예외를 냅니다. 0.06 m 정육면체에서는 다음과 같습니다.
+`solver="gmres"`의 시간은 다른 실행과 나란히 잰 값이고, 직접 풀이는 2026-12-24에 단독으로 쟀습니다. 장은 돌려주지 않고 예외를 냅니다. 0.06 m 정육면체에서는 다음과 같습니다.
 
 ```text
-ValueError: GMRES stopped after 3000 iterations at a relative residual of 4.893e-02, above relative_tolerance (1.0e-10), on 100,332 free edges; no field is returned and the cause was not determined. Use solver="direct", which needs more memory: near 100,000 free edges its measured peak was 2.6 GiB for a waveguide and 6.1 GiB for a cube
+ValueError: GMRES stopped after 3000 iterations at a relative residual of 4.893e-02, above relative_tolerance (1.0e-10), on 100,332 free edges; no field is returned and the cause was not determined. Use solver="direct", which needs more memory: near 100,000 free edges its measured peak was 1.2 GiB for a waveguide and 1.4 GiB for a cube
 ```
 
 닫힌 구조의 공진 근처에서도 반복은 이렇게 멈춥니다. 흡수 면이 다섯인 여기서는 그럴 가능성이 낮고, 원인은 밝히지 못했습니다. 이런
-열린 영역에는 `solver="direct"`를 쓰십시오. 뭉툭한 모양은 같은 크기의 도파관보다 메모리를 더 씁니다(여기서는 자유 변 100,332개에 6.1 GiB).
+열린 영역에는 `solver="direct"`를 쓰십시오. 뭉툭한 모양은 같은 크기의 도파관보다 메모리를 조금 더 씁니다(여기서는 자유 변
+100,332개에 1.4 GiB, 도파관은 92,460개에 1.2 GiB).
 작은 정육면체도 실패하므로 파장 수를 줄이는 것은 해결책이 아니며, 재료 손실이 도움이 되는지는 재지 않았습니다.
 
 ## 완전 정합층(PML)
@@ -398,6 +412,7 @@ ValueError: GMRES stopped after 3000 iterations at a relative residual of 4.893e
 - 1차 요소에서 완전 정합층은 두께 방향으로 셀이 6개 이상이어야 하며, 모자라면 `AbsorbingLayerWarning`이 알립니다
   ([측정한 오차](radiation3d.md#한계)). 2차 요소의 얇은 층은 재지 않았고 알리지 않습니다.
 - 재료 상수는 사면체마다 상수입니다.
-- 직접 풀이라 문제 크기에 한계가 있습니다. `solver="gmres"`(1차)는 더 큰 메시에 닿지만(미지수 756,888개를 2,597 s·8.1 GiB로 측정), 반복 수가
+- 직접 풀이라 문제 크기에 한계가 있습니다(자유 변 221,712개에 3.4 GiB, 756,888개는 13 GiB 초과). `solver="gmres"`(1차)는 더 큰 메시에 닿지만
+  (756,888개를 1,004 s·7.4 GiB) 그보다 작으면 더 느리고([측정](#반복-풀이gmres)), 반복 수가
   메시에 따라 등록보다 빨리 늡니다(M2: 2026-12-20 고침 뒤 m = 12 → 24에서 1.77). 흡수 면이 다섯인 정육면체는 3,000회 안에 수렴하지
   않았습니다([측정](#반복-풀이gmres)).
