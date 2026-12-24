@@ -2773,6 +2773,20 @@
   - **다음 조치:** "`element_size`를 한 번 더 반으로 줄이거나 `element_order` 2로 바꾸어 견주십시오"
   - **영향:** 구동 3D 도파관 문서(`em.driven3d`): 확립되지 않음: "경고한 58개 중 53개를 말한 크기로 다시 풂"
 
+### [em_electroquasistatic2d.md](../packages/simcase/em_electroquasistatic2d.md)
+
+- **항목** ([검증 (2026-12-24)](../packages/simcase/em_electroquasistatic2d.md#검증-2026-12-24)): - K7, 0번에서도 한 전위: 1 V로 구동할 때 0.56 V 차이, 기준 1e-12: **registered, not met**(미충족). 0번에서는 아직 전도가 없으므로 모형이 말하는 그대로이고, 이 시각을 넣은 등록이 잘못이었습니다. 시험은 첫 걸음부터 확인합니다(post hoc).
+  - **원인:** "0번에서는 아직 전도가 없으므로 모형이 말하는 그대로이고, 이 시각을 넣은 등록이 잘못이었습니다."
+  - **다음 조치:** "시험은 첫 걸음부터 확인합니다(post hoc)."
+  - **영향:** 2D 준정전 문서(`em.transient_electroquasistatic2d`, `em.electroquasistatic2d`): 확립되지 않음: "0번에서도 한 전위"
+
+### [em_electroquasistatic3d.md](../packages/simcase/em_electroquasistatic3d.md)
+
+- **항목** ([검증 (2026-12-24)](../packages/simcase/em_electroquasistatic3d.md#검증-2026-12-24)): - K7, 0번에서도 한 전위: 전극 사이 1.5 V에서 0.70 V 차이, 기준 1e-12: **registered, not met**(미충족). 2D와 같이 0번에서는 아직 전도가 없습니다. 시험은 첫 걸음부터 확인합니다(post hoc).
+  - **원인:** "2D와 같이 0번에서는 아직 전도가 없습니다."
+  - **다음 조치:** "시험은 첫 걸음부터 확인합니다(post hoc)."
+  - **영향:** 3D 준정전 문서(`em.transient_electroquasistatic3d`, `em.electroquasistatic3d`): 확립되지 않음: "0번에서도 한 전위"
+
 ### [em_electrostatic_actuation2d.md](../packages/simcase/em_electrostatic_actuation2d.md)
 
 - **항목** ([검증](../packages/simcase/em_electrostatic_actuation2d.md#검증)): 확인: M10, 새 빠른 시험; 등록 기준: ≤ 6 s; 측정: 10.5 s; 판정: **등록, 미충족**

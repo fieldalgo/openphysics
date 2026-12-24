@@ -220,6 +220,8 @@ ENTRIES = {
                                                    "translation": {"velocity": ["1 m/s", "0 m/s", "0 m/s"]}}},
                                "applied_flux_density": ["0 T", "0 T", "1 mT"], "flux_walls": ["z0", "z1"]}, {}),
     "em.electrostatics3d": ({"prescribed_electric_potential": {"x0": "0 V", "x1": "1 V"}}, {}),
+    "em.transient_electroquasistatic3d": ({"prescribed_electric_potential": {"x0": "0 V", "x1": "1 V"}}, TIMES),
+    "em.electroquasistatic3d": ({"prescribed_electric_potential": {"x0": "0 V", "x1": "1 V"}, "frequency": "50 Hz"}, {}),
     "em.rays3d": (RAYS, {}),
 }
 #: no plain box of one material: two materials needed (a unit cell with an inclusion), or no 3d component

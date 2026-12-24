@@ -1100,9 +1100,11 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # a member it does not join): 237 and 147 until then.
     # W-AXISYMMETRIC-FLUX of the axisymmetric magnetic kinds: 240 and 149 until then.
     # I-ACCEPT-UNUSED of simcase (an accept that does not reach the warning it names): 247 and 33 until then.
-    assert len(codes) == 249
+    # W-WAVEFORM-SAMPLING, W-POTENTIAL-JUMP, W-CHARGE-REVERSAL and W-QUASISTATIC of the electroquasistatics documents: 249
+    # until then.
+    assert len(codes) == 253
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 58
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 157
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 161
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 34
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
@@ -1482,6 +1484,8 @@ APPLIED_FIELD_MENUS = {"applied_magnetic_flux_density": ("mT", "T")}
 CORE_LOSS_MENUS = {"core_loss_density": ("W/m^3", "W/cm^3"), "hysteresis_loss_density": ("W/m^3", "W/cm^3"),
                    "excess_loss_density": ("W/m^3", "W/cm^3"), "frequency_exponent": ("1",),
                    "flux_density_exponent": ("1",)}
+#: simcase's em.electroquasistatic2d documents: the admittance matrix of a planar component (a result)
+ELECTROQUASISTATIC_OUTPUT_ONLY = {"admittance_per_depth": "S/m"}
 CORE_LOSS_OUTPUT_ONLY = {"classical_loss_density": "W/m^3", "periodicity_gap": "1"}
 # The registry addition of nonlinear magnetostatics: the B-H model inputs, the secant inductances and the
 # coenergies, flux linkages and Newton records (output only).
@@ -2018,7 +2022,7 @@ def test_r11_every_menu_equals_the_design_table():
               RAY_OUTPUT_ONLY,
               APPLIED_FIELD_MENUS,
               CORE_LOSS_MENUS,
-              CORE_LOSS_OUTPUT_ONLY,
+              CORE_LOSS_OUTPUT_ONLY, ELECTROQUASISTATIC_OUTPUT_ONLY,
               PLASTIC_MODELS_MENUS,
               PARTICLE_OUTPUT_ONLY,
               THERMOELECTRIC_MENUS,
@@ -3004,7 +3008,16 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # free_charge_density: 845 and 1110 until then.
     for name, unit in (("initial_electric_potential", "V"), ("initial_free_charge_density", "C/m^3")):
         assert units.quantity(name).unit == unit and "api" in units.quantity(name).places, name
-    assert len(units._ENTRIES) == 845 and len(names) == 1112
+    # simcase's electroquasistatics documents save admittance_per_depth, the loss of each region, the free charge of each
+    # interface (its positive and negative parts too) and the smallest and largest potential of each region: 845 and 1112
+    # until then.
+    for name, unit in {"region_joule_power": "W", "region_joule_power_per_depth": "W/m", "interface_free_charge": "C",
+                       "interface_free_charge_per_depth": "C/m", "interface_positive_free_charge": "C",
+                       "interface_negative_free_charge_per_depth": "C/m"}.items():
+        assert units.quantity(name).places == ("result",) and units.quantity(name).unit == unit, name
+    assert units.quantity("minimum_electric_potential").unit == units.quantity("maximum_electric_potential").unit == "V"
+    assert units.quantity("admittance_per_depth").complex
+    assert len(units._ENTRIES) == 846 and len(names) == 1123
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal
@@ -3135,7 +3148,8 @@ def test_p2_r2_r5_temperatures_and_potentials():
     assert q("0 mm", "prescribed_displacement_x") == 0.0
     reg = registry()
     assert reg["output_only_words"] == ["evaluation", "unnormalized", "mass_normalized", "missing_mass", "cumulative",
-                                        "curve", "unbiased"]
+                                        "curve", "unbiased", "region", "interface", "interface_positive",
+                                        "interface_negative"]
     assert set(reg["output_only_words"]) <= set(reg["qualifier_words"]["role"])
 
 

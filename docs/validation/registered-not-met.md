@@ -2711,6 +2711,20 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** "halve `element_size` once more, or go to `element_order` 2, and compare"
   - **Impact:** Driven 3D guide documents (`em.driven3d`): not established: "53 of the 58 warned guides solved again at the size to try"
 
+### [em_electroquasistatic2d.md](../packages/simcase/em_electroquasistatic2d.md)
+
+- **Item** ([Validation (2026-12-24)](../packages/simcase/em_electroquasistatic2d.md#validation-2026-12-24)): - K7, one potential at index 0: 0.56 V apart at 1 V of drive against the bound 1e-12: **registered, not met**. No conduction has happened yet at index 0, so this is what the model says, and the registration was wrong to include it. The test checks from the first step on (post hoc).
+  - **Cause:** "No conduction has happened yet at index 0, so this is what the model says, and the registration was wrong to include it."
+  - **Next action:** "The test checks from the first step on (post hoc)."
+  - **Impact:** 2D electroquasistatics documents (`em.transient_electroquasistatic2d`, `em.electroquasistatic2d`): not established: "one potential at index 0"
+
+### [em_electroquasistatic3d.md](../packages/simcase/em_electroquasistatic3d.md)
+
+- **Item** ([Validation (2026-12-24)](../packages/simcase/em_electroquasistatic3d.md#validation-2026-12-24)): - K7, one potential at index 0: 0.70 V apart at 1.5 V between the electrodes against the bound 1e-12: **registered, not met**. As in 2D, no conduction has happened yet at index 0. The test checks from the first step on (post hoc).
+  - **Cause:** "As in 2D, no conduction has happened yet at index 0."
+  - **Next action:** "The test checks from the first step on (post hoc)."
+  - **Impact:** 3D electroquasistatics documents (`em.transient_electroquasistatic3d`, `em.electroquasistatic3d`): not established: "one potential at index 0"
+
 ### [em_electrostatic_actuation2d.md](../packages/simcase/em_electrostatic_actuation2d.md)
 
 - **Item** ([Validation](../packages/simcase/em_electrostatic_actuation2d.md#validation)): Check: M10, new fast tests; Registered: ≤ 6 s; Measured: 10.5 s; Verdict: **registered, not met**

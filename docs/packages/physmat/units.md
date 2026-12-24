@@ -308,7 +308,7 @@ documents, `E-PATH-STOPPED` and `W-P1-LOCKING` of `mechanics.finite_strain_plast
 `I-FSI-THIN-SOLID` of `fsi.steady2d` and `fsi.transient2d`, `W-RICHARDS-PONDING`,
 `W-RICHARDS-HEAD-NOT-LEVEL` and `I-RICHARDS-SUBSTEPS` of `flow.richards2d`, the eleven misuse, low-Mach, end-time and weak-shock codes of
 `flow.compressible2d` (`E-INFLOW-DIRECTION` to `W-WEAK-SHOCK-LIMITER`), `W-MHD-HARTMANN-LAYER`, `W-MHD-SIDE-LAYER`, `W-MHD-TURBULENT`, `W-MHD-WALL` and `W-MHD-ENGINE` of
-`flow.mhd_duct2d` and `flow.mhd2d`, `W-AXISYMMETRIC-FLUX` of the axisymmetric magnetic kinds, among others added with their documents. This module raises 16 of them
+`flow.mhd_duct2d` and `flow.mhd2d`, `W-AXISYMMETRIC-FLUX` of the axisymmetric magnetic kinds, `W-CHARGE-REVERSAL`, `W-QUASISTATIC`, `W-WAVEFORM-SAMPLING` and `W-POTENTIAL-JUMP` of the electroquasistatics kinds, among others added with their documents. This module raises 16 of them
 (`E-VALUE-FORM` and `E-GAIN` from `convert_array` and `convert_complex`), and
 messages are English. `I-CIRCLE-SIDES` of the region documents (a circle meshed with the fewest sides) and `I-CHECKED-AT-RUN` of `simcase validate` (a `thermal.phase_change2d` check that needs the mesh
 and is made when the document runs) are in the registry too, and so are `W-ENCLOSURE-BALANCE` of `thermal.steady3d`,
