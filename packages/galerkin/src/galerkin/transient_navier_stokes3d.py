@@ -177,6 +177,7 @@ class _Transient:
         problem, setup, M = self.system.problem, self.setup, self.M
         C = self.system.oseen(u)
         terms = [coefficient*(M @ u), problem.A @ u, C @ u, problem.B.T @ pressure, -setup.load, -history]
+        self.integrals = terms[0] - history, terms[2], terms[4]
         scale = (coefficient*(abs(M) @ np.abs(u)) + abs(problem.A) @ np.abs(u) + abs(C) @ np.abs(u)
                  + abs(problem.B.T) @ np.abs(pressure) + np.abs(setup.load) + np.abs(history))
         return sum(terms), scale
@@ -195,7 +196,12 @@ class _Transient:
         system = self.system
         system.defect, system.estimate = (parts[0], parts[1], float(parts[2][0]) if gauge else 0.0), None
         system.terms = scales[0], scales[1]
+        self.sums = momentum, free, self.integrals, scale
         return _flow_residual.normalized(parts, scales)
+
+    def imbalance(self):
+        """What the last residual's state leaves of the total momentum balance (galerkin._flow_residual)."""
+        return _flow_residual.imbalance(lambda rows: rows.reshape(-1, 3).sum(axis=0), *self.sums)
 
     def forces(self, u, pressure, coefficient, history):
         """{tag: (3,) N}: minus the sum of the consistent reactions at each tag's prescribed components."""
@@ -265,11 +271,14 @@ def _solve(mesh, *, mass_density, dynamic_viscosity, time, initial_velocity, pre
             u = 2.0*velocities[-1] - velocities[-2]
         system.earlier_speed = max(float(np.max(np.abs(v))) for v in velocities[-2:])
         residuals = []
+        pressure, r = None, np.inf
         if krylov is not None:
             pressure = pressures[-1] if pressures else np.zeros(system.nv)
             r = problem.residual(u, pressure, 0.0, coefficient, history)
         settled = _flow_residual.Settled(system)
-        for _ in range(_NEWTON_STEPS):
+
+        def newton(state):
+            u, pressure, _multiplier, r = state
             C = system.oseen(u)
             jacobian = coefficient*problem.M + A + C + system.newton_part(u)
             if krylov is None:
@@ -287,9 +296,16 @@ def _solve(mesh, *, mass_density, dynamic_viscosity, time, initial_velocity, pre
                         f"time step {step} (t = {t[step]:.6g} s): the iterative linear solve did not converge: {exc}; "
                         f"{advice}", step, residuals) from exc
                 LAST["gmres_iterations"].append(count)
-            r = problem.residual(u, pressure, multiplier, coefficient, history)
+            return u, pressure, multiplier, problem.residual(u, pressure, multiplier, coefficient, history)
+
+        def converged(state):
+            return state[-1] <= _TOLERANCE and settled(state[0])
+        state = u, pressure, 0.0, r
+        for _ in range(_NEWTON_STEPS):
+            state = newton(state)
+            r = state[-1]
             residuals.append(r)
-            if r <= _TOLERANCE and settled(u):
+            if converged(state):
                 break
         if r > _TOLERANCE:
             raise TransientNavierStokes3DConvergenceError(
@@ -300,12 +316,14 @@ def _solve(mesh, *, mass_density, dynamic_viscosity, time, initial_velocity, pre
             raise TransientNavierStokes3DConvergenceError(
                 f"time step {step} (t = {t[step]:.6g} s): no convergence in {_NEWTON_STEPS} Newton solves: {settled.shortfall}; a "
                 "smaller time step may help", step, residuals)
+        (u, pressure, _multiplier, r), further = _flow_residual.balanced(state, newton, converged, problem.imbalance,
+                                                                         len(residuals) < _NEWTON_STEPS)
         for tag, force in problem.forces(u, pressure, coefficient, history).items():
             forces[tag].append(force)
         velocities.append(u)
         pressures.append(np.array(pressure))
-        finals.append(residuals[-1])
-        counts.append(len(residuals))
+        finals.append(r)
+        counts.append(len(residuals) + further)
     return mesh, problem, t, np.array(velocities), np.array(pressures), forces, finals, counts
 
 

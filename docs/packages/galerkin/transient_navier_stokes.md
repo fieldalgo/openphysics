@@ -90,6 +90,15 @@ speed the step starts from, which is large against a flow that is `1e-5` of it.
 | 248 runs of the existing tests | none newly refused; changes over `1e-9` explained | 247 keep their bits; one, at the rounding of a weight, moves by `1e-6` of its speed: met |
 | CPU time added to 20 steps on `32 × 32`: cavities at Re 1 and 100, a two-phase flow | at most 5 % | at most 1.0 %, no Newton solve more: met |
 
+### Balance of the whole fluid in a step
+
+The residual bounds every row of the equations. The momentum balance of the whole fluid adds the rows up, so a converged step can
+leave it open by a few `1e-10` of its largest term. A step that leaves more than `1e-10` takes one Newton solve more, at most one, and
+keeps it if it converged and closes the balance better. A run whose steps all close within `1e-10` is the same bit for bit as
+without this rule. Criteria registered 2026-12-24, before the code (`tests/galerkin/test_flow_balance_stop.py` and C5 of the
+[transient flow document type](../simcase/transient_flow.md)). [3D](transient_navier_stokes3d.md) steps follow the same rule; a moving
+mesh (`galerkin.fsi`) does not.
+
 ## Validation
 
 The cases, criteria and their risks were registered before results on 2026-12-07. The tests are

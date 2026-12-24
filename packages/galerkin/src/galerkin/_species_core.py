@@ -910,9 +910,45 @@ class _Unprobed:
         pass
 
 
+def _steady_balance(problem, c, stage):
+    F, _, parts = problem.residual(c, 0.0, stage.tau, want_jacobian=False, parts=True)
+    return balance_tables(problem, F, [parts], [1.0], np.zeros(problem.S))
+
+
+def balanced(problem, c, iterations, rel, J, stage, limit):
+    """``(c, iterations, rel, stage, balance)`` of a converged steady solve, after one Newton step more where a species'
+    balance is open by more than ``limit``; that step is kept if it has converged too and closes the balance better."""
+    def left(c, J, balance):
+        worst = 0.0
+        for (rows, scale), name in zip(_species_scales(problem, J, c, np.zeros_like(c)), problem.names):
+            t = balance[name]
+            largest = max([abs(v) for v in (*t["diffusive_inflow"].values(), t["assembled_advection"], t["production"],
+                                            t["source"])], default=0.0)
+            if abs(t["closure"]) > np.finfo(float).eps*len(rows)*scale:          # else the rounding of the sum
+                worst = max(worst, abs(t["closure"])/max(largest, np.finfo(float).tiny))
+        return worst
+    balance = _steady_balance(problem, c, stage)
+    now = left(c, J, balance)
+    if now <= limit or iterations >= NEWTON_MAX_ITERATIONS:
+        return c, iterations, rel, stage, balance
+    free, further, again = problem.free, c.copy(), Stage(problem, 0.0)
+    try:
+        further[free] -= problem.factor(J[free][:, free].tocsc()).solve(again(c, True)[0][free])
+        G, J = again(further, True)
+        zero = np.zeros_like(c)
+        zero[problem.fixed] = problem.fixed_values[problem.fixed]
+        rel2 = _relative(_species_scales(problem, J, further, again(zero, False, frozen=True)[0]), G)
+        balance2 = _steady_balance(problem, further, again)
+        if rel2 <= getattr(problem, "newton_tolerance", NEWTON_TOLERANCE) and left(further, J, balance2) < now:
+            return further, iterations + 1, rel2, again, balance2
+    except RuntimeError:                                            # the state at hand has converged
+        pass
+    return c, iterations + 1, rel, stage, balance
+
+
 def solve(problem, *, time, time_stepping, relative_tolerance, concentration_tolerance, initial_concentration,
           state, transient_result, levels, stacklevel, closure_limit=STEADY_CLOSURE_LIMIT, refinements=None,
-          step=None):
+          step=None, balance_limit=None):
     """The steady solve or the time loop of an engine's public solve, from its checked problem.
 
     ``state(problem, c, balance, iterations, relative, pe, time)`` makes one state result at ``time`` (s), ``transient_result`` is the
@@ -921,7 +957,9 @@ def solve(problem, *, time, time_stepping, relative_tolerance, concentration_tol
     the engine's own ``STEADY_CLOSURE_LIMIT``, read when it calls (a change of the engine's public constant then
     takes effect, as it did before the move; review, 2026-12-23), ``refinements`` the engine's ``Refinements``
     (``None``: the loop as the 3D engine registered it) and ``step`` the step function (``tr_bdf2_step`` by
-    default; the 2D engine passes its own name for it, looked up when a step is taken)."""
+    default; the 2D engine passes its own name for it, looked up when a step is taken). With a ``balance_limit`` a
+    converged steady solve whose balance is open by more than that share takes one Newton step more (``balanced``);
+    measured for the 2D engine only."""
     stacklevel += 1
     extra = refinements
     step = tr_bdf2_step if step is None else step
@@ -945,7 +983,7 @@ def solve(problem, *, time, time_stepping, relative_tolerance, concentration_tol
                              "transfer, or solve in time")
         stage = Stage(problem, 0.0)
         start = steady_start(problem, mixed=extra is not None)
-        c, iterations, rel, _ = newton(problem, stage, start, "steady solve")
+        c, iterations, rel, J = newton(problem, stage, start, "steady solve")
         # a nonlinear steady problem can have roots with negative concentrations (A + B -> 2B, k = 50, inlet A = 1,
         # B = 0.01: B between -0.014 and 0.014, while the physical B rises to 1.007; independent review, 2026-12-23):
         # a clearly negative root is solved again from the batch composition, and the less negative root is kept
@@ -954,14 +992,16 @@ def solve(problem, *, time, time_stepping, relative_tolerance, concentration_tol
             if restart is not None:
                 again = Stage(problem, 0.0)
                 try:
-                    c2, iterations2, rel2, _ = newton(problem, again, restart, "steady solve (restart)")
+                    c2, iterations2, rel2, J2 = newton(problem, again, restart, "steady solve (restart)")
                 except SpeciesTransportConvergenceError:
                     c2 = None
                 iterations += 0 if c2 is None else iterations2
                 if c2 is not None and _negativity(problem, c2) < _negativity(problem, c):
-                    c, rel, stage = c2, rel2, again
-        F, _, parts = problem.residual(c, 0.0, stage.tau, want_jacobian=False, parts=True)
-        balance = balance_tables(problem, F, [parts], [1.0], np.zeros(problem.S))
+                    c, rel, J, stage = c2, rel2, J2, again
+        if balance_limit is None:
+            balance = _steady_balance(problem, c, stage)
+        else:
+            c, iterations, rel, stage, balance = balanced(problem, c, iterations, rel, J, stage, balance_limit)
         scales = {}
         for name in problem.names:
             t = balance[name]

@@ -4288,13 +4288,6 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** not documented
   - **Impact:** 2D semiconductor devices (`semiconductor.steady2d`): not established: "A `max_nodes` setting"
 
-### [species_transport2d.md](../packages/simcase/species_transport2d.md)
-
-- **Item** ([Validation](../packages/simcase/species_transport2d.md#validation)): Id: Example; Case: The shipped channel; Gate: closure ≤ 1e-10 of the largest balance term; Measured: 1.95e-10 (A, B), 2.46e-10 (C): **registered, not met**. The closure is the Newton stopping residual (scaled 3.0e-11), not a defect of the balance
-  - **Cause:** "The closure is the Newton stopping residual (scaled 3.0e-11), not a defect of the balance"
-  - **Next action:** not documented
-  - **Impact:** Species transport documents (`species.transport2d`): not established: "The shipped channel"
-
 ### [studio_3d.md](../packages/simcase/studio_3d.md)
 
 - **Item** ([Large-strain plasticity and the load-path curve](../packages/simcase/studio_3d.md#large-strain-plasticity-and-the-load-path-curve)): B1's last item, a check of the page in Korean, is **registered, not met**: the 3D model page shows the English word table for every kind (the Korean table is kept key for key, and L3 checks it), so there was no Korean page to check.
@@ -4520,10 +4513,6 @@ workflow and fails when this page and the documentation disagree in either direc
 
 ### [transient_flow.md](../packages/simcase/transient_flow.md)
 
-- **Item** ([Validation](../packages/simcase/transient_flow.md#validation)): Case: C5, momentum: −(total wall force) + ∫ f + Σ tractions − ρ ∫ (BDF2 difference of u) − ρ ∫ (u · ∇) u = 0 per step, integrals by an independent quadrature; Criterion: ≤ 1e-10 of the largest term; Measured: **registered, not met:** 1.91e-10 (2D), 3.16e-10 (3D)
-  - **Cause:** "The momentum rows are solved to the engine's stopping residual of 1e-10 of each row's terms, and the gate compares their sum over all rows with the largest integrated term, so it was set at the solver's own stopping level."
-  - **Next action:** not documented
-  - **Impact:** Transient flow documents (`flow.transient_navier_stokes2d`, `flow.transient_navier_stokes3d`): not established: "1.91e-10 (2D), 3.16e-10 (3D)"
 - **Item** ([Validation](../packages/simcase/transient_flow.md#validation)): The Schäfer–Turek 2D-2 benchmark (Re 100, flow around a cylinder) needs a parabolic inflow. A document can write it since 2026-12-23 (`fully_developed`); these runs were made before, through the engine API on the document mesh route, outside CI. On the registered mesh (element size 0.04 m, a 0.0125 m control on the wake, about 25 edges on the cylinder) the Strouhal number is inside its published range, but the force maxima fall below theirs (registered, not met). A post hoc run that only adds a fluid square with its own control around the cylinder (64 edges on it) brings the drag maximum inside its range and the lift maximum to within 0.004 of it:
   - **Cause:** "A post hoc run that only adds a fluid square with its own control around the cylinder (64 edges on it) brings the drag maximum inside its range and the lift maximum to within 0.004 of it"
   - **Next action:** "To refine near a wall, add a fluid feature around it with its own control"

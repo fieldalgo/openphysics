@@ -86,7 +86,8 @@ of nodes below zero.
 - **Newton:** full Newton with the analytic Jacobian of every term, `splu` on the free unknowns and an Armijo line
   search. Each species has its own residual scale, `max(|J| |c| + |G(0)|)` over its rows, fixed for the iteration.
   The solve stops when every species' scaled residual is at most 1e-10, and raises `SpeciesTransportConvergenceError`
-  with the history after 50 iterations. Because each species is divided by its own scale, a change of concentration
+  with the history after 50 iterations. The balance of a species adds its rows up: where a converged steady solve leaves one
+  open by more than 1e-10 of its largest term, one Newton step more is taken and kept if it closes the balance better. Because each species is divided by its own scale, a change of concentration
   unit gives the same iterates (tested to 3e-16 for a factor 1e6). A steady solve starts from each species at the mean
   of its prescribed values, otherwise its bulk value, otherwise, for a species that constant fluxes reach, at the
   diffusion level q l / D (l the square root of the area). A species fed only by a source or by the volume reactions
