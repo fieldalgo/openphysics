@@ -67,7 +67,7 @@ def test_m4_without_the_gradient_correction(monkeypatch, record_property):
 
 def test_gmres_refusals(monkeypatch):
     mesh, kwargs = _case(1.5*FC)
-    with pytest.raises(ValueError, match="element_order=1 only"):
+    with pytest.raises(ValueError, match="element_order=2 only with a pml"):
         solve_time_harmonic_electric_field_3d(mesh, driven_port="z0", solver="gmres", element_order=2, **kwargs)
     with pytest.raises(ValueError, match="'direct' or 'gmres'"):
         scattering_matrix_3d(mesh, solver="minres", **kwargs)

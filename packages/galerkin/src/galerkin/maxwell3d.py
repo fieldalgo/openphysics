@@ -49,15 +49,16 @@ A port's frequency must lie in its single-mode band pi/a < k0 < min(2 pi/a, pi/b
 the low-frequency limit where the gradient null space of curl curl makes the system singular; no gauge
 stabilization is used. Tetrahedra touching a port or absorbing face must be vacuum (eps_r = 1).
 
-solver="gmres" (element_order 1 only) replaces the LU by GMRES with an auxiliary-space preconditioner built on
-K + k0^2 M_|eps| (galerkin._maxwell3d_iterative).
+solver="gmres" replaces the LU by preconditioned GMRES: for element_order 1 without a matched layer with an
+auxiliary-space preconditioner built on K + k0^2 M_|eps| (galerkin._maxwell3d_iterative, needs PyAMG); with a
+matched layer, for either order, with a sweep over slabs of the mesh (galerkin._maxwell3d_sweeping, NumPy and SciPy
+only), which also estimates the error and refuses near a resonance. element_order 2 without a layer is refused.
 
 An optional Cartesian perfectly matched layer, ``pml=PMLBox(...)`` (the class of ``galerkin.acoustics3d``), stretches
 the coordinates beyond an inner box (``galerkin._maxwell3d_pml``): the layer is the medium eps = mu = Lambda, the
 form int (Lambda^-1 curl E) . curl F - k0^2 (Lambda E) . F dV, integrated with the Grundmann-Moeller degree-5 rule
 on the layer's tetrahedra (vacuum, perfectly conducting outer faces) and factored in SuperLU's symmetric mode.
-``pml=None`` runs the code above unchanged. The layer is refused with solver="gmres": its preconditioner is built
-without the layer and is not validated with it.
+``pml=None`` runs the code above unchanged.
 """
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
@@ -344,11 +345,25 @@ def _setup_p1(mesh, k0, eps, ports, absorbing, geometry, betas, solver="direct",
         pairs = np.concatenate([pec[:, list(e)] for e in _FACE_EDGES])
         fixed[_edge_ids(space, pairs)] = True
     free = np.flatnonzero(~fixed)
+    if solver == "gmres" and layer is not None:
+        surfaces = _surfaces(mesh, k0, absorbing, geometry, betas)
+        return space.num_edges, modes, free, _sweeping(system, free, mesh, space, k0, eps, surfaces, layer, tolerance)
     if solver == "gmres":
         from ._maxwell3d_iterative import IterativeFactor
         positive = curlcurl + k0 * k0 * _assemble_edge_mass_3d(space, np.abs(eps))
         return space.num_edges, modes, free, IterativeFactor(system, positive, free, space, tolerance)
     return space.num_edges, modes, free, _factor(system, free, symmetric=layer is not None)
+
+
+def _surfaces(mesh, k0, absorbing, geometry, betas):
+    """[(faces, coefficient)] of the boundary terms, for the sub-meshes of the sweeping preconditioner."""
+    return ([(np.asarray(mesh.tagged_faces[tag], dtype=int), -1j * k0) for tag in absorbing]
+            + [(port.faces, -1j * beta) for port, beta in zip(geometry, betas)])
+
+
+def _sweeping(*arguments):
+    from ._maxwell3d_sweeping import SweepingFactor
+    return SweepingFactor(*arguments)
 
 
 def _mode_vector_p2(space, port):
@@ -361,7 +376,7 @@ def _mode_vector_p2(space, port):
     return out
 
 
-def _setup_p2(mesh, k0, eps, ports, absorbing, geometry, betas, layer=None):
+def _setup_p2(mesh, k0, eps, ports, absorbing, geometry, betas, layer=None, solver="direct", tolerance=1e-10):
     space = _Nedelec2Space3D(mesh)
     if layer is None:
         system = (space.curlcurl() - k0 * k0 * space.mass(eps.real)).astype(complex)
@@ -380,14 +395,15 @@ def _setup_p2(mesh, k0, eps, ports, absorbing, geometry, betas, layer=None):
     if len(pec):
         fixed[space.face_dofs(pec).ravel()] = True
     free = np.flatnonzero(~fixed)
+    if solver == "gmres":
+        surfaces = _surfaces(mesh, k0, absorbing, geometry, betas)
+        return space, modes, free, _sweeping(system, free, mesh, space, k0, eps, surfaces, layer, tolerance)
     return space, modes, free, _factor(system, free, symmetric=True)
 
 
-def _solver(solver, relative_tolerance, order):
+def _solver(solver, relative_tolerance):
     if not isinstance(solver, str) or solver not in ("direct", "gmres"):
         raise ValueError(f"solver must be 'direct' or 'gmres', not {solver!r}")
-    if solver == "gmres" and order != 1:
-        raise ValueError("solver='gmres' supports element_order=1 only")
     refuse_text("relative_tolerance", relative_tolerance)
     tolerance = float(relative_tolerance)
     if not 0 < tolerance < 1:
@@ -398,24 +414,24 @@ def _solver(solver, relative_tolerance, order):
 def _setup(mesh, frequency, relative_permittivity, port_faces, absorbing_faces, element_order, solver="direct",
            relative_tolerance=1e-10, pml=None):
     order = _element_order(element_order)
-    tolerance = _solver(solver, relative_tolerance, order)
-    if pml is not None and solver == "gmres":
-        raise ValueError("pml is not offered with solver='gmres' (its preconditioner is built without the layer); "
-                         "use solver='direct'")
+    tolerance = _solver(solver, relative_tolerance)
+    if solver == "gmres" and order == 2 and pml is None:
+        raise ValueError("solver='gmres' supports element_order=2 only with a pml: without one its iteration count grew "
+                         "faster with the mesh than registered; use solver='direct'")
     k0, eps, ports, absorbing, geometry, betas = _validate(mesh, frequency, relative_permittivity, port_faces,
                                                            absorbing_faces)
     if pml is None:
         if order == 1:
             space, modes, free, lu = _setup_p1(mesh, k0, eps, ports, absorbing, geometry, betas, solver, tolerance)
         else:
-            space, modes, free, lu = _setup_p2(mesh, k0, eps, ports, absorbing, geometry, betas)
+            space, modes, free, lu = _setup_p2(mesh, k0, eps, ports, absorbing, geometry, betas, None, solver, tolerance)
     else:
         layer = _pml.Layer(mesh, pml, eps, ports + absorbing)
         if order == 1:
             space, modes, free, lu = _setup_p1(mesh, k0, eps, ports, absorbing, geometry, betas, solver, tolerance,
                                                layer)
         else:
-            space, modes, free, lu = _setup_p2(mesh, k0, eps, ports, absorbing, geometry, betas, layer)
+            space, modes, free, lu = _setup_p2(mesh, k0, eps, ports, absorbing, geometry, betas, layer, solver, tolerance)
     return order, space, ports, geometry, betas, modes, free, lu
 
 
@@ -441,11 +457,12 @@ def solve_time_harmonic_electric_field_3d(mesh, *, frequency, relative_permittiv
     ports; driven_port: one of them; absorbing_faces: face tags with the first-order absorbing condition.
     Other exterior faces are perfect conductors. element_order: 1 (Whitney edges) or 2 (second-order
     Nedelec, two dofs per edge and two per face). solver: "direct" (sparse LU, the default) or "gmres"
-    (element_order 1 only: GMRES with an auxiliary-space preconditioner; needs the optional PyAMG extra, otherwise
-    galerkin's AMGUnavailableError); relative_tolerance ("gmres" only, 0 < value < 1): a solve is accepted when
-    ||b - A x|| <= relative_tolerance ||b||, refused otherwise. pml: an optional ``PMLBox`` (the class of
-    ``galerkin.acoustics3d``): a Cartesian perfectly matched layer whose tetrahedra must be vacuum and whose outer
-    faces are perfect conductors; ports and absorbing faces must lie in its inner box; solver="direct" only.
+    (preconditioned GMRES; element_order 1 without a pml needs the optional PyAMG extra, otherwise galerkin's
+    AMGUnavailableError; element_order 2 without a pml is refused); relative_tolerance ("gmres" only, 0 < value < 1): a solve is accepted when
+    ||b - A x|| <= relative_tolerance ||b||, refused otherwise; with a pml it is also refused when
+    the estimated relative error is above 1000 relative_tolerance, which happens near a resonance. pml: an optional
+    ``PMLBox`` (the class of ``galerkin.acoustics3d``): a Cartesian perfectly matched layer whose tetrahedra must be
+    vacuum and whose outer faces are perfect conductors; ports and absorbing faces must lie in its inner box.
     Returns a TimeHarmonicElectricField3DResult.
     """
     order, space, ports, geometry, betas, modes, free, lu = _setup(mesh, frequency, relative_permittivity,
