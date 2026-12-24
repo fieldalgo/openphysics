@@ -44,6 +44,18 @@ def test_one_step_gives_a_bound():
         assert time_error(t, y)[1] >= (y-exact)[1]*0.99
 
 
+@pytest.mark.filterwarnings("error")
+@pytest.mark.parametrize("unit", [2.0**-990, 2.0**990])
+@pytest.mark.parametrize("scheme", ["backward_euler", "bdf2"])
+def test_the_estimate_does_not_depend_on_the_unit_of_time(scheme, unit):
+    """Squares and cubes of steps of 1e298 s are no numbers; those of 1e-298 s are 0."""
+    time = np.array([0.0, 0.5, 1.0, 2.0, 3.5, 6.0])
+    values = np.exp(-time)[:, None]
+    error = time_error(time, values, scheme=scheme, memory=1.0)
+    assert np.abs(error).max() > 0.01
+    assert np.array_equal(time_error(unit * time, values, scheme=scheme, memory=unit), error)
+
+
 def test_given_entries_have_no_error_and_shapes_are_kept():
     t, y, _exact = decay(0.2, 6)
     values = np.stack([[y, 2*y], [y, y**0]], axis=0).transpose(2, 0, 1)
