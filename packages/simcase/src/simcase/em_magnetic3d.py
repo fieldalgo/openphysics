@@ -27,7 +27,7 @@ import numpy as np
 
 from . import thermal3d as t3, thermal3d_natural
 from .coils3d import MAXIMUM_PORTS, check_coil, coil_current_densities, coil_slots
-from .skin_depth import warn_skin_depth
+from .skin_depth import exact_volumes, loss_error, warn_skin_depth
 from .diagnostics import DocumentError
 from .registry import PhysicsKind, register
 
@@ -569,7 +569,9 @@ def _solve(doc, mesh, route, built, t_mesh, verbose):
     if kind == EDDY:
         result = EddyCurrent3DRunResult(doc, mesh, inputs, solved, route, timings, built)
         warn_skin_depth(doc, mesh, inputs.electrical_conductivity, inputs.relative_permeability,
-                        2.0 * np.pi * float(p["frequency"]), result.loss_density)
+                        2.0 * np.pi * float(p["frequency"]), result.loss_density,
+                        loss_error(eddy, inputs.currents, inputs.electrical_conductivity, inputs.relative_permeability,
+                                   exact_volumes(built)))
         printed = [doc.summary(), f"induced_power {result.induced_power:.12g} W; " + ", ".join(
             f"{r} {v:.6g} W" for r, v in result.region_power.items() if v)]
     else:
