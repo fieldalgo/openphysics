@@ -1,10 +1,12 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
-"""mechanics.frame_large_displacement3d: (c), a closed loop told apart from a path that doubled back.
+"""mechanics.frame_large_displacement3d: (c) as amended, a rerun with half the step after a doubling back.
 
 When the engine's doubling-back test fires, the engine runs the path again with half the step (``confirm_returns``,
-an option of the engine, not a document key). A return the rerun confirms gives I-PATH-CLOSED-LOOP (info) at
-physics.<e>.path; otherwise W-PATH-DOUBLED-BACK stands and says why. The rerun's line is in the run's log.
+an option of the engine, not a document key), unless the counts at the two states differ. W-PATH-DOUBLED-BACK is
+always given and says what the rerun found: that it came back too (the path may be a closed loop; not proved), or
+why not, or why no rerun was made. The rerun's line is in the run's log. The return's verdict does not depend on the
+path after the return: the same arch with 100 and with 600 steps says the same.
 """
 import re
 
@@ -14,9 +16,10 @@ import frame_large_cases as cases
 from galerkin import _frame3d_nonlinear as nl
 from simcase import Document, run
 from simcase import mechanics_frame_large as mfl
+from simcase.mechanics_nonlinear3d import PathStoppedError
 
-LINE = ("arc-length state 84 came back to state 10; rerunning with half the step to tell a closed loop from a "
-        "doubling back")
+LINE = ("arc-length state 84 came back to state 10; rerunning with half the step to see whether it comes back "
+        "there too")
 
 
 def _arch():
@@ -26,17 +29,15 @@ def _arch():
 def test_the_tests_arch_doubles_back_and_says_that_the_rerun_did_not_come_back():
     r = _arch()
     (w,) = [x for x in r.doc.diagnostics if x.code == "W-PATH-DOUBLED-BACK"]
-    found = re.search(r"; check with a smaller path\.arc_length\.maximum\. A rerun with half the step did not confirm "
-                      r"a closed loop: the rerun with half the step reached 168 states without coming back \(the "
-                      r"rerun cost (\d+) factorizations and 169 states\)$", w.message)
+    found = re.search(r"; check with a smaller path\.arc_length\.maximum\. A rerun with half the step reached 168 states "
+                      r"without coming back \(the rerun cost (\d+) factorizations and 169 states\)$", w.message)
     assert found is not None, w.message
     assert int(found.group(1)) > 0
-    assert "I-PATH-CLOSED-LOOP" not in [x.code for x in r.doc.diagnostics]
     assert LINE in r.log
 
 
-def test_a_return_the_rerun_confirms_is_informed_as_a_closed_loop(monkeypatch):
-    """A stand-in for a closed path: the rerun is made to return the first run itself."""
+def test_a_return_the_rerun_repeats_keeps_the_warning_and_says_it_may_be_a_closed_loop(monkeypatch):
+    """A stand-in for a closed path: the rerun is made to return the first run itself. The warning stays."""
     inner = nl.run
     first = []
 
@@ -47,14 +48,31 @@ def test_a_return_the_rerun_confirms_is_informed_as_a_closed_loop(monkeypatch):
         return first[0]
     monkeypatch.setattr(nl, "run", fake)
     r = _arch()
-    codes = [x.code for x in r.doc.diagnostics]
-    assert "W-PATH-DOUBLED-BACK" not in codes and "W-FRAME-ENGINE" not in codes
-    (i,) = [x for x in r.doc.diagnostics if x.code == "I-PATH-CLOSED-LOOP"]
-    assert i.severity == "info" and i.path == "physics.frame.path"
-    assert i.message.startswith("the path closes on itself at state 84 (back at state 10): confirmed with half the "
-                                "step; a closed loop of the equilibrium path (the rerun with half the step came back "
-                                "at its state 84 to its state 10")
+    (w,) = [x for x in r.doc.diagnostics if x.code == "W-PATH-DOUBLED-BACK"]
+    assert ("; check with a smaller path.arc_length.maximum. A rerun with half the step came back at its state 84 to "
+            "its state 10, 0.000e+00 from state 10, with the same negative-eigenvalue count: the path may be a closed "
+            "loop of the equilibrium path; this does not prove it (the rerun cost ") in w.message
+    assert "I-PATH-CLOSED-LOOP" not in [x.code for x in r.doc.diagnostics]
     assert LINE in r.log
+
+
+def test_the_verdict_does_not_depend_on_the_path_after_the_return():
+    """Amendment 3, R1: arch 29 (rise 0.15 m, 1e-3 sideways, 12 kN, 20 chords, stop at λ = 1) comes back at state 84 to
+    state 10 with 100 and with 600 steps; the rerun's step was taken from the whole path, so 600 steps told it a closed
+    loop. With the steps up to the return only, both say the same."""
+    out = []
+    for steps in (100, 600):
+        d = cases.sweep_arch(0.15, 1e-3, 12, 20, {"control": "arc_length", "arc_length": {"stop_load_factor": 1,
+                                                                                         "max_steps": steps}})
+        try:
+            r = run(Document.from_dict(d), verbose=False)
+        except PathStoppedError as e:                   # 100 steps stop short of λ = 1; the part is kept
+            r = e.partial
+        back = r.solved.path_return
+        out.append({k: back[k] for k in ("state", "earlier", "rerun_came_back", "rerun_states", "reason")})
+        assert [x.code for x in r.doc.diagnostics].count("W-PATH-DOUBLED-BACK") == 1
+    assert out[0] == out[1]
+    assert (out[0]["state"], out[0]["earlier"], out[0]["rerun_came_back"]) == (84, 10, False)
 
 
 def test_with_the_rerun_switched_off_the_warning_says_no_rerun_was_made(monkeypatch):
