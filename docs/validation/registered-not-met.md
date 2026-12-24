@@ -3038,6 +3038,17 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** "galerkin now allows 1000 iterations plus 8 per free node"
   - **Impact:** Phase change (`thermal.phase_change2d`): not established: "The strip converges and keeps its heat to 2.3e-13"
 
+### [thermal_regions2d.md](../packages/simcase/thermal_regions2d.md)
+
+- **Item** ([Heat generated in a thin layer](../packages/simcase/thermal_regions2d.md#heat-generated-in-a-thin-layer)): Gate: The bend is 0.3 to 1.5 times the error, where that is above 2 %; Cases: the 120 cases; Measured: 0.2 to 23 times: registered, not met
+  - **Cause:** "A layer that loses its rise also shortens the temperature span the bend is measured against"
+  - **Next action:** "The bend says that the mesh is too coarse, not by how much the temperatures are off."
+  - **Impact:** Heat documents with material regions: not established: "0.2 to 23 times"
+- **Item** ([Heat generated in a thin layer](../packages/simcase/thermal_regions2d.md#heat-generated-in-a-thin-layer)): - The last gate is **registered, not met.** A layer that loses its rise also shortens the temperature span the bend is measured against, so the largest errors read far too large. The bend says that the mesh is too coarse, not by how much the temperatures are off.
+  - **Cause:** "A layer that loses its rise also shortens the temperature span the bend is measured against"
+  - **Next action:** "The bend says that the mesh is too coarse, not by how much the temperatures are off."
+  - **Impact:** Heat documents with material regions: not established: "the largest errors read far too large"
+
 ### [thermal_steady3d.md](../packages/simcase/thermal_steady3d.md)
 
 - **Item** ([Independent reference: scikit-fem on the Studio 3D cards](../packages/simcase/thermal_steady3d.md#independent-reference-scikit-fem-on-the-studio-3d-cards)): Check: G1; Case: card 1 e(10 µm); Threshold: ≤ 1e-2 for q1–q4; Measured (Linux, 2026-11-29): **not met**: 3.9e-2, 4.0e-2, 1.7e-2, 3.9e-2
