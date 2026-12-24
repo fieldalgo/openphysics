@@ -117,8 +117,7 @@ read-back; `simcase.buckling3d_supports` and `simcase.check_buckling3d` mirror t
 
 The engine's refusals reach `run` at a path: fewer positive load factors than `mode_count` (for
 example a column in tension, which has none) is `E-DOMAIN` at `physics.<name>.mode_count` with the
-engine's sentence ("… no positive load factor: the prestress does not compress any mode before its largest principal
-stress reaches Young's modulus, …"; see [refusals](../galerkin/buckling3d.md#refusals)); a zero or
+engine's sentence ("… no positive load factor up to s, the load at which the prestress reaches Young's modulus: …"; see [refusals](../galerkin/buckling3d.md#refusals)); a zero or
 non-finite prestress is `E-DOMAIN` at `physics.<name>`; any other engine refusal is `E-CONTRACT` at
 `physics.<name>` ("… the buckling solve failed: …").
 
