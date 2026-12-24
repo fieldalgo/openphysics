@@ -85,7 +85,7 @@ The same substance can be in all three, and the names differ: `Cu` is the optica
 | `em.modes2d` | `refractive_index` |
 | `thermal.steady2d`, `thermal.steady3d`, `thermal.buoyant2d` | `thermal_conductivity` |
 | `thermal.transient_buoyant2d` | `thermal_conductivity`, `mass_density`, `specific_heat_capacity` |
-| `mechanics.frame3d`, `mechanics.frame_modes3d`, `mechanics.frame_buckling3d` | `youngs_modulus`, `poisson_ratio`, `mass_density`, `linear_expansion_coefficient` |
+| `mechanics.frame3d`, `mechanics.frame_modes3d`, `mechanics.frame_buckling3d`, `mechanics.frame_large_displacement3d` | `youngs_modulus`, `poisson_ratio`, `mass_density`, `linear_expansion_coefficient` |
 | `fsi.steady2d`, `fsi.transient2d` | `youngs_modulus`, `poisson_ratio`, `mass_density` |
 
 In a buoyant flow and in `fsi` this is for the solids; a fluid needs a record of its own.
