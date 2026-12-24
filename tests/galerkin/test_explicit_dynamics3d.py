@@ -315,7 +315,7 @@ def test_the_energy_warning_names_d15_whose_pairs_lose_energy_at_the_rim():
         contact={("a_x1", "b_x0"): ed.SurfacePair3D()}))
     ratio = np.max(np.abs(r.energy_balance_error))/r.kinetic_energy[0]
     assert ratio > 0.02
-    assert len(warned) == 1 and "above ENERGY_BALANCE_LEVEL = 0.001" in str(warned[0].message)
+    assert len(warned) == 1 and "above ENERGY_BALANCE_LEVEL = 0.01" in str(warned[0].message)
 
 
 def test_the_energy_warning_is_silent_on_a_closed_balance():

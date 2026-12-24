@@ -48,8 +48,10 @@ CONTACT_PENALTY_WARNING = 100.0
 #: steps between re-estimations of the stable step (also at every output time)
 ESTIMATE_INTERVAL = 20
 #: EnergyBalanceWarning: the largest |energy_balance_error| over the steps of a run above this fraction of the run's
-#: energy scale, the largest K + W + E_c + |W_ext| + |W_s| over its steps (the simcase document kind uses the same)
-ENERGY_BALANCE_LEVEL = 1e-3
+#: energy scale, the largest stored energy K + W + E_c over its steps (the works are left out: a driven run's |W_ext|
+#: grows without bound). An error of a fraction r of it changes the energies, and what follows from them, by about
+#: r (review of 2026-12-23, V1); the simcase document kind uses the same
+ENERGY_BALANCE_LEVEL = 1e-2
 #: the energy balance is not judged when the run's energy scale is below the strain energy, (lambda + 2 mu)/2 e^2 V
 #: over the mesh, of the strain e that rounding of the positions makes, ENERGY_BALANCE_ROUNDING_MARGIN times
 #: eps (the largest |coordinate|) / (the smallest element height): a body at rest has error and scale of that size
@@ -520,7 +522,7 @@ def _warn_coarse_patches(peaks, touch, pairs):
 
 class EnergyBalanceWarning(UserWarning):
     """The energy balance of a run is off: its largest |energy_balance_error| over the steps is above
-    ENERGY_BALANCE_LEVEL of the run's energy scale (the largest K + W + E_c + |W_ext| + |W_s| over the steps)."""
+    ENERGY_BALANCE_LEVEL of the run's energy scale (the largest stored energy K + W + E_c over the steps)."""
 
 
 class EdgeCrossingWarning(UserWarning):
@@ -1938,7 +1940,7 @@ def _solve(mesh, *, youngs_modulus, poisson_ratio, mass_density, time, model=Non
         steps[0] += 1
         kin = 0.5*float(mass @ (v*v))
         err = abs(balance(kin, energy, cs["energy"]))
-        acc["scale_max"] = max(acc["scale_max"], kin + energy + cs["energy"] + abs(acc["ext"]) + abs(acc["surf"]))
+        acc["scale_max"] = max(acc["scale_max"], kin + energy + cs["energy"])
         if err > acc["err_max"]:
             acc.update(err_max=err, err_t=float(t))
         last_dt[0] = dt
@@ -1997,11 +1999,13 @@ def _solve(mesh, *, youngs_modulus, poisson_ratio, mass_density, time, model=Non
     if pairs is not None:
         _warn_crossings(record["time"], record["cross"], pairs)
     if energy_status() == "judged" and acc["err_max"] > ENERGY_BALANCE_LEVEL*acc["scale_max"]:
+        ratio = acc["err_max"]/acc["scale_max"]
         warnings.warn(f"the largest |energy_balance_error| over the steps is {acc['err_max']:.6g} J at "
-                      f"t = {acc['err_t']:.6g} s, {acc['err_max']/acc['scale_max']:.3g} of the energy scale "
-                      f"{acc['scale_max']:.6g} J (the largest K + W + E_c + |W_ext| + |W_s| over the steps), above "
-                      f"ENERGY_BALANCE_LEVEL = {ENERGY_BALANCE_LEVEL:g}: the results are not converged in the step, "
-                      "the mesh or the contact resolution", EnergyBalanceWarning, stacklevel=3)
+                      f"t = {acc['err_t']:.6g} s, {ratio:.3g} of the energy scale {acc['scale_max']:.6g} J (the "
+                      f"largest stored energy K + W + E_c over the steps), above ENERGY_BALANCE_LEVEL = "
+                      f"{ENERGY_BALANCE_LEVEL:g}: an error of this size changes the energies, and what follows from "
+                      f"them (rebound speeds, the work into plasticity or friction), by about {ratio:.1%}; refine the "
+                      "step, the mesh or the contact resolution", EnergyBalanceWarning, stacklevel=3)
     if plastic and not body.nodal and np.any(body.ep > 0):
         warnings.warn(f"J2Plasticity(nodal_volume=False) yielded in {int(np.count_nonzero(body.ep > 0))} of "
                       f"{len(body.ep)} elements: the element volume ratio locks linear tetrahedra in plastic flow (on "
