@@ -14,7 +14,7 @@ from physmat.units import Diagnostic
 
 from .diagnostics import report_late
 
-CODE = "W-LAYER-SHEAR"
+CODE, WRINKLING = "W-LAYER-SHEAR", "W-FACE-WRINKLING"
 KEY = "shear_correction_factor"
 #: relative difference of the largest displacement, a frequency or a load factor that is reported, and part of the
 #: flexibility that the theory leaves out
@@ -22,6 +22,9 @@ LIMIT = 0.05
 #: a load factor over the one at which the in-plane force reaches the shear stiffness, from which first-order theory's load is
 #: far too low; and the estimate of it from which that is taken for granted
 AT_SHEAR, SURELY_AT_SHEAR = 0.95, 1.05
+#: the skins' own buckling load over plate theory's, below which it is told; and the part of it that a static load may
+#: reach: 0.5 / 0.91, the design coefficient of the closed form over the theoretical one, for skins that are not quite flat
+BELOW, ALLOWED = 0.95, 0.55
 #: the type that solves a body for the same answer
 BODY = {"largest deflection": "mechanics.elasticity3d", "frequency": "mechanics.modes3d", "load factor": "mechanics.buckling3d"}
 #: estimated change of the flexibility from which the second solve is made; along free edges the estimate can be a sixth of it
@@ -76,7 +79,11 @@ def after_solve(doc, solved, mesh, inputs, engine, path) -> None:
     from galerkin.kernels import layer_shear_effect
     given = KEY in inputs
     found = layer_shear_effect(mesh, solved, inputs)
-    said, what = [], _values(solved)[0]
+    said, what, right = [], _values(solved)[0], solved
+    # plate theory's lowest load, with the factor given or an estimate of it with the layers' own shear stiffness, its largest load
+    load = None if what != "load factor" else float(_values(solved)[1][0])
+    if load is not None and found and not given:
+        load /= (1.0 + found[0].change) * max(1.0, found[0].layers_over_limit)
     # hundreds of loads crowd at the shear stiffness then, and the second solve can take minutes to tell them apart
     crowded = not given and any((e.layers_over_limit or 0.0) > SURELY_AT_SHEAR for e in found)
     if crowded:
@@ -88,13 +95,18 @@ def after_solve(doc, solved, mesh, inputs, engine, path) -> None:
             return engine(mesh, **{**inputs, KEY: None if factor is None else float(f"{factor:.3g}")})
 
         right = solve(None)
+        load = None if load is None else float(_values(right)[1][0])
         off, found = _off(solved, right), layer_shear_effect(mesh, right, {**inputs, KEY: None}) or found
         if abs(off) > LIMIT:
             said.append(f"the default {KEY} 5/6 is for one material through the thickness, and these layers shear "
                         f"{'more' if found[0].factor < 5.0 / 6.0 else 'less'}: the {what} is {_size(off)}")
+    wrinkled = what != "frequency" and _wrinkling(doc, mesh, right, inputs, load, path)
+    at_shear = crowded or any((e.over_limit or 0.0) > AT_SHEAR for e in found)
     beyond = max((e.beyond for e in found), default=0.0)
     start = "whatever the factor" if given or not said else "even with the right factor"
-    if crowded or any((e.over_limit or 0.0) > AT_SHEAR for e in found):
+    if wrinkled and at_shear:
+        pass                                     # the skins buckle below even that load, and their warning says what to do
+    elif at_shear:
         said.append(f"{start}, plate theory gives too low a load, often by tens of percent: the layers are so soft in shear that "
                     f"its plate buckles in ever shorter waves. Solve it as a body, with {BODY[what]}")
     elif beyond > LIMIT:
@@ -107,3 +119,27 @@ def after_solve(doc, solved, mesh, inputs, engine, path) -> None:
                     + (f" (still {_size(left)})" if abs(left) > CLOSE else ""))
     if said:
         report_late(doc, Diagnostic(CODE, f"{path}.{KEY}" if given else path, "; ".join(said)))
+
+
+def _wrinkling(doc, mesh, solved, inputs, load, path) -> bool:
+    """Add ``W-FACE-WRINKLING``: the stiff layers buckle on their own, in waves that plate theory does not have, below its buckling load
+    ``load`` or, with None, near the static load."""
+    from galerkin.kernels import face_wrinkling
+    found = face_wrinkling(mesh, solved, inputs, 1.0 if load is None else load)
+    if found is None or not found.factor < (BELOW if load is not None else 1.0 / ALLOWED):
+        return False
+    length = 1e3 * found.wave_length
+    wave = f"in waves of about {length:{'.0f' if length > 10.0 else '.2g'}} mm, which plate theory does not have"
+    if load is not None:
+        words = (f"the stiff layers buckle on the soft one {wave}, at a load factor of about {load * found.factor:.3g}, below plate "
+                 f"theory's {load:.3g}")
+    elif found.factor < 1.0:
+        words = f"the stiff layers buckle on the soft one {wave}, at about {found.factor:.2g} of this load"
+    else:
+        words = (f"this load is {100.0 / found.factor:.2g} % of the one at which the stiff layers buckle on the soft one {wave}; layers "
+                 "that are not quite flat buckle at about half of it")
+    if found.assumed is not None:
+        words += (f". The document does not give the modulus across the layers; {found.assumed:.3g} Pa was taken for the softest, from its "
+                  "smaller transverse shear modulus")
+    report_late(doc, Diagnostic(WRINKLING, path, words + ". Solve it as a body, with mechanics.buckling3d"))
+    return True

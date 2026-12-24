@@ -101,3 +101,44 @@ def test_loads_that_crowd_at_the_shear_stiffness_are_not_solved_for_again(monkey
 def test_the_body_named_solves_for_the_same_answer():
     (message,) = said(panel(core="0.2 MPa", kind="plate_modes2d", **KINDS["plate_modes2d"][0]))[1]
     assert "mechanics.modes3d" in message
+
+
+WRINKLING = "W-FACE-WRINKLING"
+
+
+def wrinkling_said(document):
+    return [d.message for d in run(Document.from_dict(document), verbose=False).doc.diagnostics if d.code == WRINKLING]
+
+
+def test_skins_that_wrinkle_below_plate_theorys_load_are_said():
+    """A deep panel of foam: the skins' stress at the load named is the closed form's 0.855 (E_f E_c G_c)^(1/3)."""
+    document = panel(kind="plate_buckling2d", **KINDS["plate_buckling2d"][0])
+    layers = document["physics"]["panel"]["layers"]
+    layers[1]["thickness"], layers[0]["thickness"], layers[2]["thickness"] = "150 mm", "0.5 mm", "0.5 mm"
+    document["physics"]["panel"]["shear_correction_factor"] = 1.0
+    (message,) = wrinkling_said(document)
+    load = float(re.search(r"at a load factor of about ([0-9.e+]+), below plate theory's", message)[1])
+    share = 2 * 0.5e-3 * 70e9 / (2 * 0.5e-3 * 70e9 + 0.150 * 70e6)
+    assert load * 1e3 * share / (2 * 0.5e-3) == pytest.approx(0.855 * (70e9 * 70e6 * 70e6 / 2.6) ** (1 / 3), rel=0.05)
+    assert "mechanics.buckling3d" in message and "modulus across" not in message
+    assert wrinkling_said(panel(core="700 MPa", kind="plate_buckling2d", shear_correction_factor=0.13, **KINDS["plate_buckling2d"][0])) == []
+
+
+def test_a_static_load_near_the_skins_own_is_said_and_a_small_one_is_not():
+    """7 MPa foam: the skins buckle at about 110 MPa, which 63 kPa brings at the middle."""
+    assert wrinkling_said(panel(core="7 MPa", gauge_pressure="10 kPa")) == []
+    (near,) = wrinkling_said(panel(core="7 MPa", gauge_pressure="50 kPa"))
+    assert near.startswith("this load is ") and "not quite flat" in near
+    (beyond,) = wrinkling_said(panel(core="7 MPa", gauge_pressure="200 kPa"))
+    assert "of this load" in beyond
+
+
+def test_the_modulus_that_a_ply_does_not_give_is_named():
+    document = panel(core="7 MPa", gauge_pressure="200 kPa")
+    document["materials"]["foam"] = {"orthotropic": {"youngs_modulus": ["1 MPa", "1 MPa"], "poisson_ratio": 0.3,
+                                                     "shear_modulus": ["1 MPa", "4 MPa", "2 MPa"]}}
+    (message,) = wrinkling_said(document)
+    assert "does not give the modulus across the layers; 5.2e+06 Pa was taken" in message
+    document["physics"]["panel"]["accept"] = {WRINKLING: "checked on a body"}
+    (found,) = [d for d in run(Document.from_dict(document), verbose=False).doc.diagnostics if d.code == WRINKLING]
+    assert found.acknowledged == "checked on a body"

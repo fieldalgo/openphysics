@@ -138,10 +138,6 @@ load factor differs by more than 5 %, `W-LAYER-SHEAR` says by how much and which
 - **"Plate theory gives too low a load":** the core shears so easily that the theory's buckling load comes down to the shear
   stiffness, in waves ever shorter, where a real plate keeps longer ones and carries more, often by tens of percent. It is told when the
   in-plane force reaches 95 % of the shear stiffness. The error is on the safe side.
-- **Not told, and not on the safe side: skins that wrinkle.** Thin skins on a soft core can buckle in waves of a few skin
-  thicknesses, which plate theory does not have. Of 421 random symmetric stacks 13 buckled so at a load more than 10 % below the theory's,
-  the worst at 0.38 of it, nearly all with a honeycomb core. Check the stress in the skins against their wrinkling stress, or solve
-  with `mechanics.buckling3d` and cells that resolve such waves.
 - **A factor in the document is taken as meant**, 5/6 too. Then only the two limits of plate theory ("off by", "too low a load") are checked. This is also how to acknowledge the
   warning in the types without `accept`.
 - **How well it does:** on 180 random documents with mixed supports, 60 of each kind and not used to choose the rule, all 93 whose answer was
@@ -149,6 +145,32 @@ load factor differs by more than 5 %, `W-LAYER-SHEAR` says by how much and which
   factor, written in, came within 3 % of that for 75 of 76; one was 3.3 % off, as its message said. The rule was changed twice after
   samples: a first one, without the second solve, had missed 2 of 86, and a review found the loads that are too low.
 - **Not checked:** the damage path of [`mechanics.laminate_damage2d`](mechanics_laminate_damage2d.md); in a ply-discount study only the undamaged shell is.
+
+## Skins that wrinkle
+
+Thin stiff skins on a soft core can buckle on their own, in waves of a few to some tens of skin thicknesses. Plate theory has no such
+wave: its buckling load can be far above what the panel carries, and its static answer says nothing. `W-FACE-WRINKLING` is raised
+
+- by a **buckling** document when the skins buckle below 95 % of plate theory's load, with the load factor at which they do;
+- by a **static** plate or shell when its load is above 55 % of the one at which the most compressed skins buckle. Real skins are not
+  quite flat, and design rules take about that part of the theoretical stress (0.5 for 0.91 in Hoff and Mautner's formula).
+
+The load is that of a short wave in the whole stack, by 3D elasticity through the thickness, under the stresses of the plate's answer
+(in-plane force, bending and temperature), over all wave lengths and directions. For a thin skin on a deep core of one material each it is a
+stress of 0.855 (E_f E_c G_c)^(1/3) in the skin. Solve the panel with `mechanics.buckling3d` to be sure, with cells that resolve the wave length in the message.
+
+- **What the document does not give:** the modulus across an orthotropic ply. 2 (1 + ν₁₂) times the smaller of G₁₃ and G₂₃ is taken, and
+  the message names it. Where the true modulus is larger, as in most honeycomb, the load named is too low and the warning comes early; where
+  it is smaller, the load is too high and a warning can be missed.
+- **How well it does**, on 460 random plates in compression, simply supported, against 3D elasticity: 121 of the 122 whose load is more than 10 % below
+  plate theory's were told, and none of 60 solid laminates. The one missed was 10.4 % below. The load named was within 1 % for isotropic layers and 0.66 to 1.11 of the true
+  one for carbon skins on honeycomb, whose modulus across was between 2 and 6 G₂₃.
+- **Registered, not met:** at most 5 % of the plates that agree with plate theory within 2.5 % were to be told. It was 1 of 96 with
+  isotropic layers and 11 of 104 on honeycomb, because of the modulus assumed. The check was to add at most 1 s
+  or half of the run in 95 % of the documents: 111 of 120, the longest 1.6 s.
+- **Read at the centres of the triangles.** The peak at a clamped side is lower there on a coarse mesh: 17 % on 12 × 12 cells and 2 % on 48 × 48,
+  against 72 × 72.
+- **Not checked:** natural frequencies, damage and ply discount after the first load, and any stack of one material.
 
 ## Validation
 
