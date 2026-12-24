@@ -49,6 +49,7 @@ export const STRINGS=Object.freeze({
   largest_u:'Largest static displacement |u|',largest_vm:'Largest static von Mises stress',at:'at',in_region:'in',
   unloaded:'Without the load',static_word:'static',run:'Run {run}',shape_title:'Mode shape {label} ({unit})',relative:'relative',
   static_drawn:'Drawn × {scale} (the largest displacement, {largest}, as 1 % of the domain diagonal).',static_still:'No displacement: drawn undeformed.',
+  components:'Supports by component',static_components:'Static supports by component',component_note:'Single components held at zero. They are kept as the file has them and are edited there.',
   export:'Export',csv_frequencies:'Frequencies (CSV)',csv_shape:'Mode {mode} shape (CSV)',csv_surface:'Surface {label} (CSV, server)',
   lowest:'The lowest of {count} frequencies under load: {value}.',removed:'Settings of natural frequencies under load removed; Undo restores them.',
   first:'Add Natural frequencies under load first.',name_boundary:'Name one boundary.',support_kind:'A support is fixed or roller.',
@@ -80,6 +81,7 @@ export const STRINGS=Object.freeze({
   largest_u:'최대 정적 변위 |u|',largest_vm:'최대 정적 von Mises 응력',at:'위치',in_region:'영역',
   unloaded:'하중이 없을 때',static_word:'정적',run:'해석 {run}',shape_title:'모드 모양 {label} ({unit})',relative:'상대값',
   static_drawn:'× {scale}로 그림(최대 변위 {largest}를 영역 대각선의 1 %로).',static_still:'변위가 없어 변형 없이 그림.',
+  components:'성분별 지지',static_components:'하중을 줄 때의 성분별 지지',component_note:'성분 하나씩 0으로 잡은 것입니다. 파일에 적힌 대로 두며, 파일에서 고칩니다.',
   export:'내보내기',csv_frequencies:'진동수 (CSV)',csv_shape:'모드 {mode} 모양 (CSV)',csv_surface:'표면 {label} (CSV, 서버)',
   lowest:'하중을 받는 진동수 {count}개 중 가장 낮은 값: {value}.',removed:'하중을 받는 고유진동수 설정을 지웠습니다. 실행 취소로 되돌립니다.',
   first:'먼저 하중을 받는 고유진동수를 추가하세요.',name_boundary:'면 이름 하나를 적으세요.',support_kind:'지지는 fixed(고정) 또는 roller(롤러)입니다.',
@@ -180,8 +182,13 @@ export function setPrestressedField(doc,key,raw){
  return fail(`Not a field of this kind: ${key}.`);
 }
 /** The loads act on the supports of the vibration: the static supports are not given. */
-export function useSameSupports(doc){const {out,e}=withEntry(doc);delete e.prestress_supports;return out;}
+export function useSameSupports(doc){const {out,e}=withEntry(doc);delete e.prestress_supports;delete e.prestress_displacement;return out;}
 
+/** Whether the static solve is held as the vibration is: neither of its two keys is given. */
+const sameSupports=e=>e.prestress_supports===undefined&&e.prestress_displacement===undefined;
+/** The keys that hold single components, and their words: "z0: x, y". */
+const COMPONENTS=Object.freeze({prescribed_displacement:'components',prestress_displacement:'static_components'});
+const heldWords=held=>Object.entries(held||{}).map(([b,c])=>`${b}: ${Object.keys(isObject(c)?c:{}).join(', ')}`).join(' · ');
 const HEAT_KEYS=['stress_free_temperature','prescribed_temperature','inward_heat_flux','convection','heat_source_density'];
 const heatKeys=e=>HEAT_KEYS.filter(k=>e[k]!==undefined);
 /** The tree row that a refusal's path belongs to. */
@@ -189,6 +196,7 @@ export function rowOf(path){
  const m=/^physics\.[^.]+\.(supports|prestress_supports|traction|gauge_pressure)\.(.+?)(?:\[\d+\]|\.values.*|\.unit)?$/.exec(path||'');
  if(m)return `pre:${m[1]}:${m[2]}`;
  if(/^physics\.[^.]+\.prestress_supports$/.test(path||''))return 'pre:static';
+ {const held=/^physics\.[^.]+\.(prescribed_displacement|prestress_displacement)\b/.exec(path||'');if(held)return `pre:${held[1]}`;}
  if(/^physics\.[^.]+\.mode_count$/.test(path||''))return 'pre:modes';
  if(/^physics\.[^.]+\.element_order$/.test(path||''))return 'pre:order';
  if(/^physics\.[^.]+\.body_force_density/.test(path||''))return 'pre:body';
@@ -213,15 +221,17 @@ export function prestressedRows(doc,check=null,failure=null,language){
  const e=prestressedOf(doc);if(!e)return [];
  const W=T(language),marked=rowOf(pathOf(check,failure)),labels=labelsOf(e,W);
  const missing=Object.entries(doc.materials||{}).filter(([,p])=>isObject(p)&&['youngs_modulus','poisson_ratio','mass_density'].some(k=>p[k]===undefined)).map(([n])=>n);
- const none=!Object.keys(e.supports||{}).length,unloaded=![...LOADS,'stress_free_temperature'].some(k=>e[k]!==undefined);
+ const none=!Object.keys({...e.supports,...e.prescribed_displacement}).length,unloaded=![...LOADS,'stress_free_temperature'].some(k=>e[k]!==undefined);
  const kindNote=(b,kind)=>{const axis=rollerAxis(b);return `${b} · ${kind==='fixed'?W.all_directions:axis?`${W.normal} (${axis})`:W.normal}`;};
  const rows=[{key:'pre',label:W.name,level:2,note:none?W.no_support:unloaded?W.no_load:'',problem:none||unloaded},
   {key:'pre:material',label:W.material,level:3,note:W.from_materials+(missing.length?`; ${fill(W.not_set_for,{names:missing.join(', ')})}`:''),problem:false},
   {key:'pre:modes',label:W.mode_count,level:3,note:String(e.mode_count??''),problem:false},
   {key:'pre:order',label:W.order,level:3,note:String(e.element_order??''),problem:false}];
  Object.entries(e.supports||{}).forEach(([b,kind])=>rows.push({key:`pre:supports:${b}`,label:labels[`supports:${b}`],level:3,note:kindNote(b,kind),problem:false}));
- rows.push({key:'pre:static',label:W.static_supports,level:3,note:e.prestress_supports===undefined?W.same_supports:Object.keys(e.prestress_supports).join(', '),problem:false});
+ if(e.prescribed_displacement!==undefined)rows.push({key:'pre:prescribed_displacement',label:W.components,level:3,note:heldWords(e.prescribed_displacement),problem:false});
+ rows.push({key:'pre:static',label:W.static_supports,level:3,note:sameSupports(e)?W.same_supports:Object.keys({...e.prestress_supports,...e.prestress_displacement}).join(', '),problem:false});
  for(const [b,kind] of Object.entries(e.prestress_supports||{}))rows.push({key:`pre:prestress_supports:${b}`,label:labels[`prestress_supports:${b}`],level:4,note:kindNote(b,kind),problem:false});
+ if(e.prestress_displacement!==undefined)rows.push({key:'pre:prestress_displacement',label:W.static_components,level:4,note:heldWords(e.prestress_displacement),problem:false});
  for(const [b,v] of Object.entries(e.traction||{}))rows.push({key:`pre:traction:${b}`,label:labels[`traction:${b}`],level:3,note:`${b} · (${componentsOf(v).map(shown).join(', ')})`,problem:false});
  for(const [b,v] of Object.entries(e.gauge_pressure||{}))rows.push({key:`pre:gauge_pressure:${b}`,label:labels[`gauge_pressure:${b}`],level:3,note:`${b} · ${shown(v)}`,problem:false});
  if(e.body_force_density!==undefined)rows.push({key:'pre:body',label:W.body,level:3,note:`(${componentsOf(e.body_force_density).map(shown).join(', ')})`,problem:false});
@@ -241,8 +251,8 @@ export function prestressedPage(doc,selection,{field,esc,refused='',path='',note
   `<label>${esc(W.as)} <select name="value" aria-label="${esc(W.as)}"><option value="fixed">${esc(W.fixed)}</option><option value="roller">${esc(W.roller)}</option></select></label><button type="submit">${esc(add)}</button></form>`;
  const loadForm=(key,label,add,name,example)=>`<form class="m3-heat-add" data-m3-pre-add="${key}"><label>${esc(label)} <input name="name" value="${name}" spellcheck="false" aria-label="${esc(label)}"></label>`+
   `<label>${esc(W.of)} <input name="value" value="${example}" spellcheck="false" aria-label="${esc(label)}, ${esc(W.of)}"></label><button type="submit">${esc(add)}</button></form>`;
- const statics=()=>`<p class="muted">${esc(W.static_supports)}: ${esc(e.prestress_supports===undefined?W.same_supports:Object.keys(e.prestress_supports).join(', '))}. ${esc(W.static_hint)}</p>`+
-  supportForm('prestress_supports',W.static_on,W.add_static,'z0')+(e.prestress_supports===undefined?'':`<div class="m3-actions"><button type="button" data-m3-pre-same>${esc(W.use_same)}</button></div>`);
+ const statics=()=>`<p class="muted">${esc(W.static_supports)}: ${esc(sameSupports(e)?W.same_supports:Object.keys({...e.prestress_supports,...e.prestress_displacement}).join(', '))}. ${esc(W.static_hint)}</p>`+
+  supportForm('prestress_supports',W.static_on,W.add_static,'z0')+(sameSupports(e)?'':`<div class="m3-actions"><button type="button" data-m3-pre-same>${esc(W.use_same)}</button></div>`);
  const modes=()=>pm('modes',`${W.mode_count} (1–${MAXIMUM_MODES})`,String(e.mode_count??'')),order=()=>pm('order',`${W.order} (${W.order_hint})`,String(e.element_order??''));
  const body=()=>pm('body',`${W.body_force} (${W.body_empty})`,vec(e.body_force_density));
  if(selection==='pre')return `${head(W.name)}<p class="muted">${esc(W.what)}</p>${noted}<h4>${esc(W.supports)}</h4>`+supportForm('supports',W.support_on,W.add_support,'z0')+
@@ -250,6 +260,8 @@ export function prestressedPage(doc,selection,{field,esc,refused='',path='',note
   loadForm('gauge_pressure',W.pressure_on,W.add_pressure,'z1','1 MPa')+body()+modes()+order()+
   `<div class="m3-actions"><button type="button" data-m3-solid="remove-prestressed">${esc(W.remove)}</button></div>`;
  if(selection==='pre:static')return head(W.static_supports)+noted+statics();
+ {const key=selection.slice(4),word=COMPONENTS[key];
+  if(word&&e[key]!==undefined)return head(W[word])+`<p id="m3-pre-components">${esc(heldWords(e[key]))}</p><p class="muted">${esc(W.component_note)}</p>`;}
  if(selection==='pre:modes')return head(W.mode_count)+modes();
  if(selection==='pre:order')return head(W.order)+order();
  if(selection==='pre:body')return head(W.body)+body();
@@ -281,7 +293,7 @@ const staticWords=(record,text,language)=>text+(isUnstable(record)?` (${T(langua
 export function noticeLines(record,language){
  const W=T(language),out=[],warnings=record?.warnings??[];
  if(isUnstable(record))out.push(fill(W.unstable,{count:record.values?.unstable_static_modes||1}));
- for(const w of warnings.filter(w=>w.code===RELEASED)){const m=/ holds (.+?) and \w+ does not/.exec(w.message);out.push(fill(W.released,{where:m?` (${m[1]})`:''}));}
+ for(const w of warnings.filter(w=>w.code===RELEASED)){const m=/ holds? (.+?) and (?:supports|prescribed_displacement)\b[\w ]* do(?:es)? not/.exec(w.message);out.push(fill(W.released,{where:m?` (${m[1]})`:''}));}
  return out;
 }
 export const frequenciesTitle=(record,language)=>T(language).frequencies+(isUnstable(record)?` — ${T(language).not_usable}`:'');
