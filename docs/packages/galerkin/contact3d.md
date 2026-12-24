@@ -889,5 +889,8 @@ Two blocks 0.5 mm apart, the upper one (the slave, 1 GPa) pressed 0.6 mm and sli
 The first N2 document put both pairs on one master face, which the mesh contract
 refuses (a face carries one contact tag); the stacked form replaced it before any
 solve. Post hoc tests assert the injected run's forces and its larger iteration count,
-and that the old constant does not settle the three blocks. The two-dimensional
+and that the old constant does not settle the three blocks. A review of the registration asked whether the one
+round-off floor (from the largest constant) can accept a soft pair early: a steel pair and a pair 1e4 times softer side
+by side give the soft pair's forces and gaps alone within 8.1e-16 and 4.5e-19 m (μ 0.3: 6.5e-16, 4.2e-19 m); both
+stop at the Newton tolerance, so the floor's own stop is not exercised there. The two-dimensional
 solvers keep the stiffest body's constant; they were not checked at high ratios.
