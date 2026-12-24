@@ -1,0 +1,36 @@
+{
+  "openphysics": "0.3",
+  "name": "Copper sphere rotating in a uniform field",
+  "geometry": {
+    "version": 1,
+    "components": {
+      "box": {
+        "dimension": "3d",
+        "length_unit": "mm",
+        "domain": {"xmin": -300, "xmax": 300, "ymin": -300, "ymax": 300, "zmin": -300, "zmax": 300},
+        "background": {"material": "air"},
+        "features": [
+          {"name": "ball", "type": "sphere", "cx": 0, "cy": 0, "cz": 0, "r": 100, "material": "copper"}
+        ]
+      }
+    }
+  },
+  "materials": {
+    "copper": {"electrical_conductivity": "5.8e7 S/m"},
+    "air": {}
+  },
+  "physics": {
+    "spin": {
+      "type": "em.moving_conductor3d",
+      "motion": {
+        "ball": {"region": "ball",
+                 "rotation": {"axis_point": ["0 mm", "0 mm", "0 mm"], "axis_direction": [0, 0, 1],
+                              "angular_velocity": "0.6860126858 rad/s"}}
+      },
+      "applied_flux_density": ["1 mT", "0 mT", "0 mT"],
+      "flux_walls": ["x0", "x1", "y0", "y1", "z0", "z1"],
+      "accept": {"W-MOVING-RESOLUTION": "3.8 skin cells at 40 mm, below the warning's 4; the loss is -0.61 % from the closed-form sphere on this mesh"}
+    }
+  },
+  "mesh": {"element_size": "40 mm"}
+}

@@ -44,7 +44,7 @@ from simcase import (
 )
 
 EXAMPLES = Path(__file__).resolve().parents[2] / "examples" / "simcase"
-SPHERE = EXAMPLES / "moving_conductor3d_rotating_sphere.json"
+SPHERE = Path(__file__).with_name("moving_sphere_40mm.json")          # the shipped sphere at 40 mm throughout: the registered mesh
 PLATE = EXAMPLES / "moving_conductor3d_plate_under_coil.json"
 WALL_TAG = "em.moving_conductor3d.flux_walls"
 B0, OMEGA = 1e-3, 0.6860126858

@@ -57,7 +57,8 @@ layers only; for that reason no layer may be named `background` beside a backgro
 the domain cuts or leaves out is reported (`I-LAYER-CLIPPED`, info).
 
 The result's `route` (and the summary's `mesh_route`) says which route ran. A lone `layers`
-feature with footprint layers is not taken yet. On the extrude route the faces carry their
+feature with footprint layers is refused: this route extrudes the whole domain rectangle. Write each region of the
+footprint as an `extrude` feature instead. On the extrude route the faces carry their
 tags only, so `selections` and `boundary_tags` are refused there. A box rewritten as one `layers`
 feature therefore changes the names of its sides: `x0`, `x1`, `y0`, `y1` become `left`, `right`,
 `bottom`, `top`.
