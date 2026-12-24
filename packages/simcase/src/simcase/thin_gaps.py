@@ -3,21 +3,24 @@
 """``W-GEOMETRY-GAP``: a strip between two shapes of a 2D component that is very thin against the component.
 
 Two dimensions rounded apart (a box of width 99.998 mm in a domain of 100 mm) leave a strip that nobody drew. The mesh follows
-it with triangles as small as the strip is wide, and the time to make them grows with the square of their number: over half a minute at 30,000. The warning gives the two sides, the width and about how many triangles the strip takes, before anything is meshed.
+it with triangles as small as the strip is wide, and the time to make them grows about with the square of their number: 2 s at 6,000, over half a minute at 30,000. The warning gives the two sides, the width and about how many triangles the strip takes, before anything is meshed.
 
 A width that one shape states itself (its own ``w`` or ``h``, a layer's thickness) is meant and is not reported. Whether a strip
 between two shapes was meant the document cannot tell, so the words say «if». Only sides along x and y are compared."""
 from __future__ import annotations
 
+from fractions import Fraction
+
 from .geometry_document import GeometryError
 
 CODE = "W-GEOMETRY-GAP"
-#: a strip up to this share of the component's longer side: rounding to 4 or 5 digits leaves less
-WIDTH = 3e-4
-#: and at least this many times as long as wide
-LENGTH = 20
-#: triangles a strip takes, over its length by its width (measured, 5.8 to 6.2)
+#: a strip up to this share of the component's longer side, itself included: rounding to 4 or 5 digits leaves less
+WIDTH = Fraction(3, 10_000)
+#: triangles a strip takes over its length by its width (measured, 5.8 to 6.2), and around its two ends (measured, 25 to 52)
 TRIANGLES = 6.0
+ENDS = 40
+#: the strips of a component are told when together they take about this many triangles: fewer cost well under a second
+COUNT = 1000
 
 
 def _sides(cx) -> dict:
@@ -67,9 +70,14 @@ def find(cx) -> list:
     out = []
     for key, parts in strips.items():
         length = sum(b - a for a, b in parts)
-        if length >= LENGTH * (key[4] - key[3]):
+        if length >= key[4] - key[3]:                                # else two corners near each other, no strip
             out.append((*key, length, min(a for a, _b in parts), max(b for _a, b in parts)))
     return sorted(out, key=lambda s: -s[5] / (s[4] - s[3]))
+
+
+def triangles(strips) -> float:
+    """About how many triangles the mesh takes for the strips of one component."""
+    return sum(TRIANGLES * s[5] / (s[4] - s[3]) + ENDS for s in strips)
 
 
 def text(strips, unit, pm_per_unit) -> str:
@@ -78,17 +86,16 @@ def text(strips, unit, pm_per_unit) -> str:
     u = lambda v: f"{v / pm_per_unit:.12g}"                       # noqa: E731
     x, y = "xy"[axis], "yx"[axis]
     name = lambda s: f"the {s.split('.', 1)[1]} side of the domain" if s.startswith("domain.") else s       # noqa: E731
-    count = TRIANGLES * sum(s[5] / (s[4] - s[3]) for s in strips)
     more = f" ({len(strips) - 1} more such strips)" if len(strips) > 1 else ""
     return (f"a strip only {u(b - a)} {unit} wide lies between {name(low)} ({x} = {u(a)} {unit}) and {name(high)} ({x} = {u(b)} {unit}), from "
-            f"{y} = {u(start)} to {u(end)} {unit}{more}. The mesh follows it with about {float(f'{count:.2g}'):,.0f} triangles, and the time "
-            "to make them grows with the square of their number (30,000 took over half a minute). If the two sides were meant to meet, a dimension was rounded: give both the same "
+            f"{y} = {u(start)} to {u(end)} {unit}{more}. The mesh follows it with about {float(f'{triangles(strips):.2g}'):,.0f} triangles, which "
+            "takes time (6,000 took 2 s, 30,000 over half a minute). If the two sides were meant to meet, a dimension was rounded: give both the same "
             f"{x}. If the strip is meant, acknowledge this with accept on the component")
 
 
 def check(doc) -> list:
-    """The ``W-GEOMETRY-GAP`` diagnostics of a document's version 1 geometry. A document of one component keeps its evaluated
-    complex (``Document.complex``), so the meshing that follows does not evaluate it again."""
+    """The ``W-GEOMETRY-GAP`` diagnostics of a document's version 1 geometry, on the complex that the check of the document's
+    kind evaluated (``Document.evaluated_complex``)."""
     from physmat.units import Diagnostic
 
     from .geometry_engine import evaluate_component
@@ -100,9 +107,9 @@ def check(doc) -> list:
         if comp.dimension == "3d":
             continue
         try:
-            strips = find(doc.complex() if len(model.components) == 1 else evaluate_component(comp))
+            strips = find(doc.evaluated_complex() if len(model.components) == 1 else evaluate_component(comp))
         except GeometryError:                     # refused by the document's kind, in its own words
             continue
-        if strips:
+        if triangles(strips) >= COUNT:
             out.append(Diagnostic(CODE, f"geometry.components.{comp.name}", text(strips, comp.length_unit, float(comp.pm_per_unit))))
     return out

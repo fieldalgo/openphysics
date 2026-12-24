@@ -90,6 +90,8 @@ class Resolution:
         #: the views of one multiphysics document share this dict (geometry block as canonical JSON ->
         #: its evaluated region complex), so a block they all read is evaluated once; None elsewhere
         self.geometry_complexes = None
+        #: ``(geometry model, its region complex)`` first evaluated while the document is read, for the cross-checks; None after
+        self.evaluated = None
 
     @property
     def ok(self) -> bool:
@@ -1218,6 +1220,7 @@ def _build(result: Resolution) -> None:
         result.diagnostics.extend(from_exception(exc))
     result.diagnostics.accepts = {}
     cross_checks(result, doc)
+    result.evaluated = False                  # no later evaluation is kept here
     result.diagnostics.accepts = accepts
     note_unused_accepts(doc)
 
