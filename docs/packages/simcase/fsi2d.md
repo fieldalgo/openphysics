@@ -200,12 +200,13 @@ the time, the cause and the restarts used (transient). A failed run writes nothi
 A flow that is too fast for a steady solution started from rest, or that is not steady at all, fails in the fluid
 iteration, and the refusal says what a document can change. Of nine flaps in a channel that failed at Reynolds numbers
 of 66 to 144 on the channel height, eight converged at 0.4 times the inlet velocity, and all nine ran 20 steps of a start in
-`fsi.transient2d`. Halving every cell helped one.
+`fsi.transient2d`. Halving every cell helped one. At a Reynolds number of 200, 0.4 times the velocity was enough for 7 of 10 others, and 0.2 times
+for all 7 that were tried.
 
 ## The mesh check
 
 After a steady solve the run compares its own solution with a smoother one, the strain averaged at the vertices, without
-solving again. The summary's `mesh_check` holds three numbers, and two warnings at `mesh.element_size` read them:
+solving again. The summary's `mesh_check` holds their numbers, and two warnings at `mesh.element_size` read them:
 
 | Code | When | What to do |
 |---|---|---|
@@ -237,12 +238,43 @@ reference was not settled within 3 %, or could not be solved, and 13 did not con
 | the same numbers in another length unit | within 1e-9 |
 
 - **What it missed** is the plate behind the cylinder: its drag was right within 0.2 %, but it moves sideways by the small difference
-  of the pressures on its two sides. Where a result is such a difference, halve the cells and compare, warning or not.
+  of the pressures on its two sides. **A review found that this can be large:** see [loads that cancel](#loads-that-cancel).
 - **The two false alarms** were fluids at 0.41 and 0.38, just above the limit of 0.35.
 - `fsi.transient2d` has no such check. Its time steps were tried on 16 starts of a flap, at 9 to 53 steps per natural period:
   the largest error was 5 %. Its mesh was not tried.
 - Neither warning says that the steady solution exists. Three fast flows gave an answer on the document's cells and did not
   converge on cells of half the size.
+
+### Loads that cancel
+
+A plate along the flow is pushed from both sides, and its displacement is the small difference of the two loads. The mesh check does not see
+an error in it. The run then adds **`I-FSI-BALANCED-LOAD`** at `physics.<name>`, a note and not a warning: halve the cells of the solid and of
+the fluid beside it, and compare the displacement, even where the drag is settled.
+
+It is read from the solution: `interface_work_ratio` = |Σ F·u| / Σ |F·u| of `mesh_check`, F the forces on the interface and u the displacement
+of the solid, is below 0.4. It is near 1 where the load pushes one way.
+
+An independent review of the mesh check drew other shapes, with the same reference and the same condition that it is settled:
+
+| Shape | Judged | More than 10 % off | Of these warned |
+|---|---|---|---|
+| Short thick blocks | 43 | 5 | 5 |
+| A channel between two elastic walls | 17 | 2 | 2 |
+| Slender plates that hang from the top | 27 | 1 | 1 |
+| Plates behind a cylinder, off the middle | 78 | 6 | **1: registered, not met** (at most 10 % silent) |
+
+The displacements of the five silent plates were 11 to 27 % off; the drag of one was 19 % off, that of the others about 1 % or less. None of the 35 documents within
+1 % was warned. The limit of 0.4 was chosen on these 165: the ratio is at most 0.39 behind the cylinder and at least 0.49 elsewhere. The note was judged on new
+documents, among them plates held at the inlet without a cylinder:
+
+| Criterion, registered before the code | Measured |
+|---|---|
+| at least 90 % of the documents more than 10 % off without a warning get the note | 1 of 1: met, but one document shows little |
+| at most 5 % of the shapes that are pushed one way get it | 0 of 44: met |
+| the fields are unchanged, and the shipped example gets none | equal in every bit |
+
+- **The note does not say that the answer is wrong.** Of 25 plates behind a cylinder that were right within 1 %, all get it. No combination of the three numbers above and
+  the ratio told the wrong ones from the right ones (rank correlation with the error at most 0.38), which is why it is not a warning.
 
 ## The interface-power check
 
@@ -379,5 +411,6 @@ The channel checks were registered on 2026-12-23, before the changes they judge,
 - A `depth` written on the component has no effect: every result is per metre of depth.
 - Partitioned coupling has an added-mass limit: a solid much lighter than the fluid it moves needs many coupling
   iterations, or does not converge.
-- The [mesh check](#the-mesh-check) covers steady runs only and does not see an error in a small difference of large forces.
+- The [mesh check](#the-mesh-check) covers steady runs only and does not see an error in a small difference of large forces, which
+  a note tells of ([loads that cancel](#loads-that-cancel)).
 - The engine's own limits apply: see [galerkin.fsi](../galerkin/fsi.md).

@@ -4201,6 +4201,10 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "fluids at 0.41 and 0.38, just above the limit of 0.35"
   - **Next action:** not documented
   - **Impact:** Fluid–structure documents (`fsi.steady2d`, `fsi.transient2d`): not established: "of the documents within 1 %, at most 5 % told"
+- **Item** ([Loads that cancel](../packages/simcase/fsi2d.md#loads-that-cancel)): Shape: Plates behind a cylinder, off the middle; Judged: 78; More than 10 % off: 6; Of these warned: **1: registered, not met** (at most 10 % silent)
+  - **Cause:** "its displacement is the small difference of the two loads"
+  - **Next action:** "halve the cells of the solid and of"
+  - **Impact:** Fluid–structure documents (`fsi.steady2d`, `fsi.transient2d`): not established: "at most 10 % silent"
 - **Item** ([Validation](../packages/simcase/fsi2d.md#validation)): Case: K2: FSI1 (Turek, Hron, Razzaq, Wobker and Schäfer 2010, Table 2) on a document mesh of B1 size (2,096 triangles; the bar finer than B1's), the parabolic inflow given to the engine; Criterion: u_y(A) within 3 %, u_x(A) within 5 %, drag within 1.0 %, lift within 5 %; Measured: u_x −0.62 %, drag −0.08 %, lift −1.35 %; u_y +5.88 %, **registered, not met** (see below for the earlier −8.56 %)
   - **Cause:** "So the u_y miss on the B1-size mesh is a resolution effect of the coarser cylinder and channel."
   - **Next action:** not documented
