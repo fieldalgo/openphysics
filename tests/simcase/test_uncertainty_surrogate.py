@@ -80,38 +80,59 @@ def moments(dist):
 
 
 def delta_expected(f, mus, sds, h=1.0):
-    """The delta method's numbers from its own points: centre, mu +- h sigma per input, and the two points along the
-    linearized output's direction (amendment 1, items 1 and 4)."""
+    """The delta method's numbers from its own points (amendments 1, 3 and 3a): the centre, mu +- h sigma and
+    mu +- t sigma per input with t = max(1.5, 1.5 h) (inputs whose support allows it), and the four points along the
+    linearized output's direction; the ratios per one SD, the mean's bias, the inflation and the odd ratios."""
     mus, sds = np.asarray(mus, float), np.asarray(sds, float)
     d = len(mus)
+    t = max(1.5, 1.5 * h)
     f0 = f(mus)
-    plus, minus = [], []
-    for i in range(d):
+
+    def along(i, s):
         e = np.zeros(d)
-        e[i] = h * sds[i]
-        plus.append(f(mus + e))
-        minus.append(f(mus - e))
-    plus, minus = np.array(plus), np.array(minus)
+        e[i] = s * sds[i]
+        return f(mus + e)
+    plus, minus = np.array([along(i, h) for i in range(d)]), np.array([along(i, -h) for i in range(d)])
+    plus_t, minus_t = np.array([along(i, t) for i in range(d)]), np.array([along(i, -t) for i in range(d)])
     jac = (plus - minus) / (2 * h * sds)
     lin = math.sqrt(float(np.sum((jac * sds) ** 2)))
-    ratio = [0.0 if s == 0 else s / (2 * h * lin) for s in np.abs(plus + minus - 2 * f0)]
+    second = plus + minus - 2 * f0
+    ratio = [float(abs(s)) / (2 * h * h * lin) for s in second]
+    outer = [float(abs(s)) / (2 * t * t * lin) for s in plus_t + minus_t - 2 * f0]
+    odd = [float(abs((plus_t[i] - minus_t[i]) / (2 * t * sds[i]) - jac[i]) * sds[i] / ((t * t - h * h) * lin))
+           for i in range(d)]
+    bias = float(np.sum(second)) / (2 * h * h * lin)
+    inflation = math.sqrt(1 + 2 * sum(r * r for r in ratio)) - 1
     if d == 1:
-        r_g = ratio[0]
+        r_g, r_g_t, odd_g = ratio[0], outer[0], odd[0]
     else:
         delta = jac * sds ** 2 / lin
-        s = abs(f(mus + h * delta) + f(mus - h * delta) - 2 * f0)
-        r_g = 0.0 if s == 0 else s / (2 * h * lin)
+        g = lambda s: f(mus + s * delta)                                # noqa: E731
+        r_g = abs(g(h) + g(-h) - 2 * f0) / (2 * h * h * lin)
+        r_g_t = abs(g(t) + g(-t) - 2 * f0) / (2 * t * t * lin)
+        slope_h, slope_t = (g(h) - g(-h)) / (2 * h), (g(t) - g(-t)) / (2 * t)
+        odd_g = abs(slope_t - slope_h) / ((t * t - h * h) * abs(slope_h))
+    flagged = (max(ratio + outer + [r_g, r_g_t]) > 0.1 or abs(bias) > 0.1 or inflation > 0.05
+               or max(odd + [odd_g]) > 0.04)
     return {"mean": f0, "std": lin, "shares": (jac * sds) ** 2 / lin ** 2, "jacobian": jac, "curvature": ratio,
-            "r_g": r_g, "flagged": max(ratio + [r_g]) > driver.CURVATURE_LIMIT}
+            "r_g": r_g, "outer": outer, "r_g_outer": r_g_t, "odd": odd, "odd_g": odd_g, "bias": bias,
+            "inflation": inflation, "flagged": flagged}
 
 
 def check_against(found, expected, names, rel=REL):
     assert found["mean"] == pytest.approx(expected["mean"], rel=rel, abs=rel)
     assert found["std"] == pytest.approx(expected["std"], rel=rel)
+    c = found["curvature"]
     for i, n in enumerate(names):
         assert found["shares"][n] == pytest.approx(expected["shares"][i], rel=rel, abs=1e-15)
-        assert found["curvature"][n] == pytest.approx(expected["curvature"][i], rel=1e-6, abs=1e-12)
-    assert found["curvature"]["output_direction"] == pytest.approx(expected["r_g"], rel=1e-6, abs=1e-12)
+        assert c[n] == pytest.approx(expected["curvature"][i], rel=1e-6, abs=1e-12)
+        assert c["outer"][n] == pytest.approx(expected["outer"][i], rel=1e-6, abs=1e-12)
+        assert c["odd"][n] == pytest.approx(expected["odd"][i], rel=1e-5, abs=1e-9)
+    assert c["output_direction"] == pytest.approx(expected["r_g"], rel=1e-6, abs=1e-12)
+    assert c["outer"]["output_direction"] == pytest.approx(expected["r_g_outer"], rel=1e-6, abs=1e-12)
+    assert c["odd"]["output_direction"] == pytest.approx(expected["odd_g"], rel=1e-5, abs=1e-9)
+    assert c["bias"] == pytest.approx(expected["bias"], rel=1e-6, abs=1e-12)
+    assert c["inflation"] == pytest.approx(expected["inflation"], rel=1e-6, abs=1e-12)
     assert found["flagged"] == expected["flagged"]
 
 
@@ -146,7 +167,7 @@ def test_p1_linear_model_exact_mean_sd_and_shares():
     for (n, _), a, (_, sd) in zip(P1_INPUTS, P1_A, mom):
         assert s["shares"][n] == pytest.approx((a * sd) ** 2 / var, rel=REL)
         assert s["jacobian"][n] == pytest.approx(a, rel=REL)
-    assert not s["flagged"] and s["runs"] == 13 and result.plan["surrogate"] == 13
+    assert not s["flagged"] and s["runs"] == 25 and result.plan["surrogate"] == 25
     assert result.as_dict()["format"] == driver.FORMAT_V2 and result.statistics == {}
 
 
@@ -177,7 +198,8 @@ def test_p2d_the_product_and_ratio_is_flagged_at_its_computed_numbers():
     mom = [moments(d) for _, d in P2_INPUTS]
     expected = delta_expected(lambda x: x[0] * x[1] / x[2], [m for m, _ in mom], [sd for _, sd in mom])
     check_against(s, expected, ["x1", "x2", "x3"])
-    assert s["flagged"] and "the output's direction" in s["words"]          # by r_g = 0.1054 (amendment 1, item 6)
+    assert s["flagged"] and "the output's direction" in " ".join(s["words"])   # by r_g = 0.1054 (amendment 1, item 6)
+    assert s["runs"] == 17                                                   # 4d + 1 + 4k (amendment 3a)
     assert expected["r_g"] == pytest.approx(0.1054, abs=5e-5) and s["curvature"]["x3"] == pytest.approx(0.0852, abs=5e-5)
     mean, sd = p2_exact()
     print(f"P2d: delta SD / exact {s['std'] / sd:.4f}, bias {(s['mean'] - mean) / sd:.3f} SD")
@@ -216,8 +238,8 @@ def test_p3_exp_of_a_normal_is_biased_and_flagged():
     s = result.surrogate["y"]
     assert s["mean"] == pytest.approx(1.0, abs=1e-12) and s["std"] == pytest.approx(math.sinh(0.5), abs=1e-6)
     assert s["curvature"]["x"] == pytest.approx(math.tanh(0.25), abs=1e-6)
-    assert s["flagged"] and s["words"].startswith("the delta method's mean and standard deviation are first-order")
-    assert s["runs"] == 3 and result.plan["surrogate"] == 3              # d = 1: the direction's points reused
+    assert s["flagged"] and s["words"][0].startswith("the delta method's mean and standard deviation are first-order")
+    assert s["runs"] == 5 and result.plan["surrogate"] == 5              # d = 1: the direction's points reused
     assert result.warnings == {driver.SURROGATE_CODE: 1}
     assert any(line.strip().startswith("the delta method's mean") for line in result.report().splitlines())
 
@@ -261,7 +283,7 @@ def test_p3x_an_interaction_along_the_gradient_is_flagged_by_the_direction_alone
                     model=vector(lambda x: x[0] * x[1] + x[0] + x[1], names)).surrogate["y"]
     assert s["curvature"]["x1"] == 0 and s["curvature"]["x2"] == 0
     assert s["curvature"]["output_direction"] == pytest.approx(math.sqrt(2) / 4, rel=1e-9)
-    assert s["flagged"] and "the output's direction" in s["words"]
+    assert s["flagged"] and "the output's direction" in " ".join(s["words"])
 
 
 def test_p3y_an_interaction_orthogonal_to_the_gradient_is_not_seen():
@@ -333,6 +355,7 @@ def test_p4c_the_slab_with_lognormal_flux_and_conductivity():
     assert bound == pytest.approx(1.42e-7, rel=1e-2)
     check_against(s, expected, ["q", "k"], rel=bound)
     assert not s["flagged"] and s["shares"]["q"] > s["shares"]["k"]
+    assert s["runs"] == 13                                                   # 4d + 1 + 4k (amendment 3a)
     w = 20 * math.exp(0.0125 / 2)
     sd = w * math.sqrt(math.exp(0.0125) - 1)
     print(f"P4c: SD ratio {s['std'] / sd:.4f}, bias {(s['mean'] - 300 - w) / sd:.3f} SD")
@@ -662,3 +685,211 @@ def test_p14_strict_exits_3_on_a_flagged_surrogate(tmp_path):
     assert flagged.returncode == 3 and driver.SURROGATE_CODE in flagged.stderr, flagged.stderr
     assert run(0.5, False).returncode == 0
     assert run(0.02, True).returncode == 0
+
+
+# -- amendments 3 and 3a: the review's repairs (odd curvature, curvature per one SD, small curvatures adding up) ----
+
+def standard(f, d, h=1.0, dist=None):
+    names = [f"x{i}" for i in range(d)]
+    s = spec([(n, dist or normal(0.0, 1.0)) for n in names], surrogate={"method": "delta", "step": h})
+    result = uncertainty(s, model=lambda v: {"y": f(np.vstack([np.asarray(v[n], float) for n in names]))})
+    return result, result.surrogate["y"]
+
+
+def reasons(s):
+    return [r["reason"] for r in s["reasons"]]
+
+
+def odd_closed(g, h=1.0, t=1.5):
+    """odd_i from the slopes J(s) = (g(s) - g(-s)) / 2s of a standard normal input, by hand."""
+    j = lambda s: (g(s) - g(-s)) / (2 * s)
+    return abs(j(t) - j(h)) / ((t * t - h * h) * abs(j(h)))
+
+
+@pytest.mark.parametrize("name, f, table", [("x^3", lambda x: x ** 3, 1.0), ("x + x^3", lambda x: x + x ** 3, 0.5),
+                                            ("sin 3x", lambda x: np.sin(3 * x), 4.494),
+                                            ("clip", lambda x: np.clip(x, -1.2, 1.2), 0.16)])
+def test_p3o_odd_outputs_are_flagged(name, f, table):
+    result, s = standard(lambda x: f(x[0]), 1)
+    odd = odd_closed(lambda v: float(f(np.float64(v))))
+    assert odd == pytest.approx(table, abs=1e-3)                          # the rounded table of amendments 3 and 3a
+    assert s["curvature"]["odd"]["x0"] == pytest.approx(odd, abs=1e-6) and reasons(s) == ["odd"], (name, s)
+    assert any(w.startswith("the output's slope changes between ±1 σ and ±1.5 σ along x0") for w in s["words"])
+
+
+def test_p3h_a_small_step_flags_exp_as_the_default_step_does():
+    result, s = standard(lambda x: np.exp(x[0]), 1, h=0.1, dist=normal(0.0, 0.5))
+    assert s["curvature"]["x0"] == pytest.approx(0.2499, abs=1e-4) and "curvature" in reasons(s)
+
+
+def test_p3b_small_curvatures_add_up_to_a_bias():
+    result, s = standard(lambda x: np.sum(x + 0.443 * x ** 2, axis=0), 20)
+    assert s["curvature"]["bias"] == pytest.approx(0.443 * math.sqrt(20), abs=1e-6)     # 1.98
+    assert all(s["curvature"][f"x{i}"] <= 0.1 for i in range(20)) and "bias" in reasons(s)
+
+
+def test_p3m_the_mirrored_sum_has_no_bias_and_is_flagged_by_inflation():
+    signs = np.array([(-1) ** i for i in range(20)], float)[:, None]
+    result, s = standard(lambda x: np.sum(x + 0.443 * signs * x ** 2, axis=0), 20)
+    assert abs(s["curvature"]["bias"]) <= 1e-12                         # U18: the signed sum
+    assert s["curvature"]["inflation"] == pytest.approx(0.180, abs=1e-3) and reasons(s) == ["inflation"]
+
+
+@pytest.mark.parametrize("f, odd", [(lambda x: x[0] + 0.4 * x[1] ** 3, 0.3714), (lambda x: x[0] + np.sin(3 * x[1]), 0.628),
+                                    (lambda x: x[0] + 0.5 * np.sin(np.pi * x[1]), 0.2667)])
+def test_p3i_an_odd_term_of_an_input_with_a_small_slope_is_flagged(f, odd):
+    result, s = standard(f, 2)
+    assert s["curvature"]["odd"]["x1"] == pytest.approx(odd, abs=1e-3) and "odd" in reasons(s)
+    assert s["runs"] == 13 and result.plan["surrogate"] == 13            # 4d + 1 + 4k
+
+
+def test_p3k_the_outer_step_does_not_shrink_with_h():
+    result, s = standard(lambda x: np.clip(x[0], -1.2, 1.2), 1, h=0.1)
+    assert s["curvature"]["odd"]["x0"] == pytest.approx(0.0893, abs=1e-3) and reasons(s) == ["odd"]
+    assert s["curvature"]["steps"]["x0"] == 1.5
+    result, s = standard(lambda x: x[0] + 50 * np.maximum(x[0] - 1.2, 0), 1, h=0.5)
+    assert s["curvature"]["outer"]["x0"] == pytest.approx(3.333, abs=1e-3)
+    assert s["curvature"]["odd"]["x0"] == pytest.approx(2.5, abs=1e-3) and reasons(s) == ["curvature", "odd"]
+
+
+def test_p3t_the_outer_step_at_the_support():
+    uni = {"type": "uniform", "lower": 0.0, "upper": 1.0}
+    _, s = standard(lambda x: x[0] ** 3, 1, h=1.0, dist=uni)
+    assert s["curvature"]["steps"]["x0"] == 1.5 and s["notes"] == [] and s["curvature"]["odd"]["x0"] is not None
+    _, s = standard(lambda x: x[0] ** 3, 1, h=1.2, dist=uni)
+    assert s["curvature"]["steps"]["x0"] == pytest.approx(math.sqrt(3), abs=1.2e-6) and s["curvature"]["odd"]["x0"] is not None
+    result, s = standard(lambda x: x[0] ** 3, 1, h=1.6, dist=uni)
+    assert s["curvature"]["odd"]["x0"] is None and "odd" not in reasons(s)
+    words = "the odd-curvature check along x0 could not be made: a step beyond ±1.6 σ leaves its support"
+    assert s["notes"] == [words]
+    assert any(line.startswith("  y: delta method:") and line.endswith(words) for line in result.report().splitlines())
+
+
+def test_p5_added_cases_are_flagged():
+    for f, d, h, dist in ((lambda x: x[0] ** 3, 1, 1.0, None), (lambda x: np.exp(x[0]), 1, 0.1, normal(0.0, 0.5)),
+                          (lambda x: np.sum(x + 0.443 * x ** 2, axis=0), 20, 1.0, None)):
+        assert standard(f, d, h, dist)[1]["flagged"]
+
+
+def test_skewed_inputs_name_bias_and_inflation_estimates():
+    _, s = standard(lambda x: np.sum(x + 0.443 * x ** 2, axis=0), 3, dist=lognormal(1.0, 0.3))
+    assert any(r["reason"] == "bias" and r["estimate"] for r in s["reasons"])
+    assert any("(an estimate: x0 and x1 and x2 are skewed)" in w for w in s["words"])
+
+
+def test_the_check_mean_floor_is_plain():
+    # registered (amendment 3, U20): the 20-input case with a design; the mean disagrees
+    names = [f"x{i}" for i in range(20)]
+    r = uncertainty(spec([(n, normal(0.0, 1.0)) for n in names], design={"method": "sobol", "samples": 1024,
+                                                                       "replicates": 4, "seed": 3200}),
+                    model=vector(lambda x: float(np.sum(x + 0.443 * x ** 2)), names))
+    assert "mean" in r.as_dict()["surrogate_check"]["y"]["disagrees"]
+
+
+def test_the_check_mean_floor_is_plain_post_hoc():
+    # post hoc (amendment 3b): the registered case shifts the mean by about 1.8 SD, beyond 0.1 sqrt(20) too, so it
+    # cannot tell the two floors apart; this case shifts it by about 0.18 SD, between them
+    names = [f"x{i}" for i in range(20)]
+    r = uncertainty(spec([(n, normal(0.0, 1.0)) for n in names], design={"method": "sobol", "samples": 1024,
+                                                                       "replicates": 4, "seed": 3201}),
+                    model=vector(lambda x: float(np.sum(x + 0.04 * x ** 2)), names))
+    check = r.as_dict()["surrogate_check"]["y"]
+    assert 0.1 < abs(check["mean_shift_sd"]) < 0.1 * math.sqrt(20) and "mean" in check["disagrees"], check
+
+
+def test_h4_the_slab_gentle_and_severe():
+    gentle = uncertainty(slab_spec([("q", Q, lognormal("1e5 W/m^2", 0.05)), ("k", K_PATH, lognormal("50 W/(m K)", 0.02)),
+                                    ("L", L_PATH, {"type": "uniform", "lower": "9.5 mm", "upper": "10.5 mm"})]),
+                         model=copy.deepcopy(SLAB)).surrogate["T_max"]
+    severe = uncertainty(slab_spec([("k", K_PATH, lognormal("50 W/(m K)", 0.6))]), model=copy.deepcopy(SLAB)).surrogate["T_max"]
+    # the classes from the closed forms: q L / k, lognormal q and k, uniform L
+    def moments_w(sq, sk, lo, hi, q=1e5, k=50.0):
+        eq, eq2 = q * math.exp(sq ** 2 / 2), q * q * math.exp(2 * sq ** 2)
+        ek, ek2 = math.exp(sk ** 2 / 2) / k, math.exp(2 * sk ** 2) / k ** 2       # of 1/k
+        el, el2 = (lo + hi) / 2, (lo * lo + lo * hi + hi * hi) / 3
+        mean = eq * ek * el
+        return mean, math.sqrt(eq2 * ek2 * el2 - mean * mean)
+    for s, (sq, sk, lo, hi), want in ((gentle, (0.05, 0.02, 0.0095, 0.0105), False), (severe, (0.0, 0.6, 0.01, 0.01), True)):
+        mean, sd = moments_w(sq, sk, lo, hi)
+        ratio, bias = s["std"] / sd, (s["mean"] - 300 - mean) / sd
+        gentle_class = abs(ratio - 1) <= 0.05 and abs(bias) <= 0.05
+        severe_class = abs(ratio - 1) > 0.25 or abs(bias) > 0.3
+        print(f"H4: SD ratio {ratio:.4f}, bias {bias:.3f} SD, flagged {s['flagged']}")
+        assert (gentle_class, severe_class) == (not want, want) and s["flagged"] == want
+
+
+# -- held out (amendments 3 and 3a): fixed before any run --------------------------------------------------------
+
+PHI = (lambda x: x, np.sin, lambda x: np.tanh(2 * x), lambda x: np.exp(x / 2), lambda x: x ** 3 / 3,
+       lambda x: np.logaddexp(0.0, x), lambda x: 1 / (1 + x * x))
+
+
+def held_out(k, centred):
+    rng = np.random.default_rng(91000 + k)
+    d = int(rng.integers(1, 7))
+    mu = rng.uniform(-1, 1, d)
+    sd = np.exp(rng.uniform(math.log(0.02), 0.0, d))
+    a = rng.normal(size=d)
+    phi = [PHI[int(rng.integers(0, len(PHI)))] for _ in range(d)]
+    c = float(rng.normal(0, 0.1)) if d >= 2 else 0.0
+    if centred:
+        mu = np.zeros(d)
+
+    def f(x):
+        x = np.asarray(x, float)
+        y = sum(a[i] * phi[i](x[i]) for i in range(d))
+        return y + (c * x[0] * x[1] if d >= 2 else 0.0)
+    names = [f"x{i}" for i in range(d)]
+    result = uncertainty(spec([(n, normal(float(m), float(s))) for n, m, s in zip(names, mu, sd)]),
+                         model=lambda v: {"y": np.asarray(f(np.vstack([np.asarray(v[n], float) for n in names])))})
+    s = result.surrogate["y"]
+    truth = np.random.default_rng((93000 if centred else 92000) + k).normal(size=(d, 2_000_000)) * sd[:, None] + mu[:, None]
+    y = f(truth)
+    mean, true_sd = float(y.mean()), float(y.std())
+    if "withheld" in s:
+        return "withheld", True
+    ratio, bias = s["std"] / true_sd, (s["mean"] - mean) / true_sd
+    if abs(ratio - 1) <= 0.05 and abs(bias) <= 0.05:
+        kind = "gentle"
+    elif abs(ratio - 1) > 0.25 or abs(bias) > 0.3:
+        kind = "severe"
+    else:
+        kind = "middle"
+    return kind, s["flagged"]
+
+
+def held_out_counts(ks, centred):
+    counts = {}
+    for k in ks:
+        kind, flagged = held_out(k, centred)
+        counts.setdefault(kind, [0, 0])
+        counts[kind][0] += 1
+        counts[kind][1] += bool(flagged)
+    return counts
+
+
+def judge(counts, group):
+    g_n, g_flag = counts.get("gentle", [0, 0])
+    s_n, s_flag = counts.get("severe", [0, 0])
+    print(f"H {group}: {counts} (class: [members, flagged])")
+    verdict = []
+    if g_n >= 20:
+        verdict.append(g_flag <= 0.10 * g_n + 3 * math.sqrt(0.09 * g_n))
+    else:
+        print(f"H1 {group}: registered, not decidable ({g_n} gentle)")
+    if s_n >= 20:
+        verdict.append(s_n - s_flag <= 0.05 * s_n + 3 * math.sqrt(0.0475 * s_n))
+    else:
+        print(f"H2 {group}: registered, not decidable ({s_n} severe)")
+    return verdict
+
+
+@pytest.mark.parametrize("centred", [False, True], ids=["A", "B"])
+def test_held_out_default_30_reported(centred):
+    judge(held_out_counts(range(30), centred), "AB"[centred] + " (30, reported)")
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("centred", [False, True], ids=["A", "B"])
+def test_held_out_300(centred):
+    assert all(judge(held_out_counts(range(300), centred), "AB"[centred]))

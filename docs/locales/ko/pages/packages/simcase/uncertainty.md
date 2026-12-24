@@ -218,9 +218,14 @@ python -m simcase uncertainty spec.json -o uq --resume     # 중단된 실행을
 1차 전파를 더합니다. `design`이 있으면 둘 다 실행하고, 없으면 대리 모델만 실행합니다. 표본이 필요한 Sobol 지수,
 Morris 선별, 초과 확률은 그때 거부합니다.
 
-- **점.** 중심 x0는 입력의 평균(각 분포의 닫힌 꼴)입니다. 입력 i마다 x0 ± h σ_i로 걸음을 옮기고, 출력마다 선형화한
-  자기 방향 x0 ± h δ(δ_i = J_i σ_i² / SD_lin)에 두 점을 더합니다. 그래서 2d + 1 + 출력마다 2번을 실행합니다. 입력이
-  하나이면 그 방향이 입력의 축이므로 그 점을 다시 쓰고, 대리 모델은 3번 실행합니다. 계획은 이 실행 수를 최대
+- **점.** 중심 x0는 입력의 평균(각 분포의 닫힌 꼴)입니다. 걸음은 둘이며 모두 표준편차 단위입니다: 안쪽 걸음 h와
+  바깥 걸음 t = max(1.5, 1.5 h).
+  - 입력 i마다 x0 ± h σ_i와 x0 ± t_i σ_i로 걸음을 옮깁니다.
+  - 출력마다 선형화한 자기 방향에 네 점 x0 ± h δ와 x0 ± t_g δ(δ_i = J_i σ_i² / SD_lin)를 더합니다.
+  - x0 ± t σ가 유계 입력의 지지 집합을 벗어나면, t를 (h, t] 안에서 맞는 가장 큰 값으로 줄입니다(1e-6 h까지 이분법,
+    입력마다와 방향마다).
+  - 그래서 4d + 1 + 출력마다 4번을 실행합니다. 입력이 하나이면 방향이 입력의 축이므로 그 점을 다시 쓰고, 대리
+    모델은 5번 실행합니다. 계획은 이 실행 수를 최대
   `surrogate`로 셉니다. 각 점은 보통의 표본이며 `samples.jsonl`에 part `surrogate`와 그 `role`로 기록되고, 이어
   실행이 이를 다룹니다.
 - **추정.** J_i = (f(+) − f(−)) / (2 h σ_i). 평균은 2차 보정 없이 f(x0)이고, 분산은 Σ J_i² σ_i²입니다. 입력 i의 기여
@@ -231,17 +236,35 @@ Morris 선별, 초과 확률은 그때 거부합니다.
     유계 분포;
   - 대리 모델의 실행이 실패함(`failures`에 적음);
   - main의 반올림 규칙으로 보아 출력이 그 점들에서 변하지 않음.
-- **표시.** 한 방향의 곡률 비는 r = |f(+) + f(−) − 2 f(x0)| / (2 h SD_lin)이며, 입력마다와 출력의 방향에서 구합니다.
-  분자가 0이면 0입니다. 가장 큰 r이 0.1을 넘으면 대리 모델을 표시합니다.
-  - 표시는 코드 `W-UNCERTAINTY-SURROGATE`와 "the delta method's mean and standard deviation are first-order: the
-    output curves within ±h σ of the inputs (curvature ratio … along …, above 0.1); its mean is biased and its
-    spread can be off; sample the inputs" 문장을 더합니다.
+- **표시.** 다음 이유 가운데 하나라도 성립하면 대리 모델을 표시합니다. 분자가 0이면 0입니다.
+
+  | 이유 | 양 | 표시 조건 |
+  |---|---|---|
+  | 곡률 | r = \|f(x0 + s) + f(x0 − s) − 2 f(x0)\| / (2 s² SD_lin), s는 표준편차 단위의 걸음, h와 t에서, 입력마다와 출력의 방향에서 | 가장 큰 r > 0.1 |
+  | 평균 치우침 | β = Σ_i (f(x0 + h σ_i e_i) + f(x0 − h σ_i e_i) − 2 f(x0)) / (2 h² SD_lin), 부호 있음 | \|β\| > 0.1 |
+  | 넓어짐 | ι = √(1 + 2 Σ_i r_i²) − 1, r_i는 h에서 | ι > 0.05 |
+  | 홀수 곡률, 입력마다 | odd_i = \|J_i(t_i) − J_i(h)\| σ_i / ((t_i² − h²) SD_lin), J_i(s)는 ±s σ_i의 중심 기울기 | 가장 큰 odd_i > 0.04 |
+  | 홀수 곡률, 방향 | odd_g = \|S(t_g) − S(h)\| / ((t_g² − h²) \|S(h)\|), S(s)는 δ 방향의 기울기 | odd_g > 0.04 |
+
+  - 이유마다 문장이 있고 모두 코드 `W-UNCERTAINTY-SURROGATE` 하나 아래에 있습니다. 예: "the delta method's mean
+    and standard deviation are first-order: the output curves within ±h σ of the inputs (curvature ratio … over one
+    standard deviation along …, above 0.1); its mean is biased and its spread can be off; sample the inputs".
   - `--strict`는 표시에서 종료 코드 3을 내며, 이 표시는 인정할 수 없습니다.
   - 정규 입력 하나와 y = a x + b x²이면 r = |b σ / a|이고, r = 0.1에서 델타 방법의 표준편차는 1 % 낮고 평균은
     0.1 SD 치우칩니다. 출력 방향의 비는 축 걸음이 보지 못하는 출력 자신의 방향의 상호작용을 잡습니다(Y = X1 X2 +
     X1 + X2: r = 0.354).
+  - β는 더해지는 작은 곡률을 잡습니다: r_i = 0.0991인 입력 20개는 β = 1.98입니다. ι는 곡률이 평균에서는 상쇄되어도
+    퍼짐을 넓히는 경우를 잡습니다: 부호가 번갈아 바뀌는 합은 β = 0, ι = 0.180입니다.
+  - 홀수 곡률 비는 2차 차분이 보지 못하는, 중심에서 멀어지며 기울기가 바뀌는 출력을 잡습니다: x³, sin 3x, clip,
+    그리고 x2 자신의 기울기가 작은 x1 + 0.4 x2³. odd_i는 0일 수 있는 입력의 기울기가 아니라 SD_lin으로 나눕니다.
+  - 입력의 지지 집합이나 방향에 t ≥ 1.1 h가 맞지 않으면 그 홀수 곡률 검사는 하지 않으며(기록에서 null), 출력의
+    요약 줄에 "the odd-curvature check along … could not be made: a step beyond ±h σ leaves its support"라고 씁니다.
+  - β와 ι는 대칭인 입력을 가정합니다. 로그정규 입력, 최빈값이 가운데가 아닌 삼각 분포, 꼬리가 같지 않은 절단
+    정규분포가 있으면 그 문장에 "(an estimate: … is skewed)"를 덧붙입니다.
+  - 기록의 `curvature`에는 r_i, `outer`(t에서의 비), `bias`, `inflation`, `odd`, `steps`(쓴 t)가 있고, `reasons`는
+    이유마다 값을, `notes`는 하지 못한 검사를 적습니다.
 - **표본과 비교.** 둘 다 있으면 `surrogate_check`가 출력마다 표준편차 비와 표본 표준편차 단위의 평균 차이를 줍니다.
-  - 평균의 표본 구간이 델타 평균을 벗어나고 차이가 0.1 √d SD(표시가 허용하는 치우침)를 넘으면 평균이 어긋납니다.
+  - 평균의 표본 구간이 델타 평균을 벗어나고 차이가 0.1 SD(β가 허용하는 치우침)를 넘으면 평균이 어긋납니다.
   - 표준편차의 구간이 델타 표준편차를 벗어나고 둘이 5 %보다 더 다르면 표준편차가 어긋납니다.
   - 어느 쪽이든 "the delta method disagrees with the samples: …"와 같은 코드를 더합니다. 한 방법에서 다른 방법으로
     저절로 바꾸지는 않습니다.
