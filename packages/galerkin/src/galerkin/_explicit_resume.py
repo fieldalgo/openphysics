@@ -11,12 +11,14 @@ their names, face tags, interfaces) and its inputs, and a file whose signature d
 
 Callables among the inputs (loads, drives, surface motions) are signed by what can be read off them: the module and
 qualified name, the code (bytecode, constants and names, nested code included), the defaults, the values in the
-closure, the bound object of a method, and for a callable object its type and attributes; a functools.partial by its
-function, arguments and keywords. The module-level numbers, strings and arrays a
-function reads by name are signed with it. Not signed: other module-level objects it reads (a dict, a list, an
-object), and callables without Python code (built-ins, compiled extensions), which enter by their repr only. A run
-whose load reads such an object, or calls compiled code, that changed between the two calls is not refused: keep
-those the same.
+closure, the bound object of a method, and for a callable object its type, attributes and the code of its __call__; a
+functools.partial by its function, arguments and keywords. A function's reads by name are signed too: the
+module-level numbers, strings and arrays, and the functions of its own module, followed in turn. Not signed: other
+module-level objects a function reads (a dict, a list, an object, a class), functions of other modules it calls,
+and callables without Python code (built-ins, compiled extensions), which enter by their repr only. A run whose load
+depends on one of those, changed between the two calls, is not refused: keep them the same. The signing errs the
+other way too: a name the code reads as an attribute (np.pi) that is also a changed module-level number refuses a
+run that would have been equal.
 
 The file is a header line (the format, a space, the signature) followed by a pickle; the header is read and checked
 first, so a file of another format or signature is refused by name before anything is unpickled. Past the header
@@ -90,19 +92,24 @@ def _describe(value, seen=None):
         return f"<method {_describe(value.__func__, seen)} of {_describe(value.__self__, seen)}>"
     if isinstance(value, types.FunctionType):
         cells = [_describe(c.cell_contents, seen) if _filled(c) else "<empty>" for c in (value.__closure__ or ())]
-        values = {name: value.__globals__[name] for name in sorted(_names(value.__code__))
-                  if name in value.__globals__ and isinstance(value.__globals__[name], _VALUES)}
+        g = value.__globals__
+        # the module-level values it reads, and the functions of its own module it calls (followed in turn)
+        values = {name: g[name] for name in sorted(_names(value.__code__)) if name in g and
+                  (isinstance(g[name], _VALUES) or (isinstance(g[name], types.FunctionType)
+                                                    and g[name].__module__ == value.__module__))}
         return (f"<function {value.__module__}.{value.__qualname__} {_describe_code(value.__code__, seen)} "
                 f"defaults={_describe(value.__defaults__, seen)} kwdefaults={_describe(value.__kwdefaults__, seen)} "
                 f"closure=[{', '.join(cells)}] globals={_describe(values, seen)}>")
     if hasattr(value, "__dataclass_fields__"):
         return f"{type(value).__qualname__}(" + ", ".join(f"{k}={_describe(getattr(value, k), seen)}"
                                                           for k in value.__dataclass_fields__) + ")"
+    call = getattr(type(value), "__call__", None)
+    code = f" call={_describe(call, seen)}" if isinstance(call, types.FunctionType) else ""
     if hasattr(value, "__dict__"):
-        return f"<{type(value).__module__}.{type(value).__qualname__} {_describe(vars(value), seen)}>"
+        return f"<{type(value).__module__}.{type(value).__qualname__} {_describe(vars(value), seen)}{code}>"
     if hasattr(value, "__slots__"):
         slots = [k for k in value.__slots__ if hasattr(value, k)]
-        return f"<{type(value).__qualname__} {_describe({k: getattr(value, k) for k in slots}, seen)}>"
+        return f"<{type(value).__qualname__} {_describe({k: getattr(value, k) for k in slots}, seen)}{code}>"
     return f"<unsigned {type(value).__qualname__} {value!r}>"
 
 
@@ -202,8 +209,8 @@ def read(path, sig, live):
         if found != sig:
             raise ResumeMismatchError(f"{path}: written by another engine version, machine or run (its signature "
                                       "differs); a resume file is only for the same version, machine and inputs "
-                                      "(not signed: module-level objects other than numbers, strings and arrays that "
-                                      "a load reads, and compiled callables)")
+                                      "(not signed: module-level dicts, lists, objects and classes a load reads, "
+                                      "functions of other modules it calls, and compiled callables)")
         try:
             return _Unpickler(fh, live).load()
         except (EOFError, pickle.UnpicklingError, ValueError, TypeError, AttributeError, KeyError, IndexError) as exc:
