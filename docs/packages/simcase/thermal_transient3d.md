@@ -420,6 +420,8 @@ level, not an accuracy guarantee.
   `prescribed_temperature` in a document has the same value.
 - **No heat-flux history.** galerkin's transient 3D solver returns temperatures and nodal heat
   rates, not the flux in each tetrahedron, so `fields.npz` has no `heat_flux`.
+- **Too short a step.** A step too short for heat to cross an element gives temperatures below or above every given one; the
+  run warns `W-TRANSIENT-OVERSHOOT` ([2D page](thermal_transient2d.md#boundary-samples-and-initial-agreement)).
 - **Uniform initial temperature only.** There is no affine or nodal initial field.
 - **One factorization per step size.** galerkin factors each distinct step size, counting sizes
   that differ only by rounding as one, and holds a bounded number of factorizations at a time.
