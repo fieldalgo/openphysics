@@ -70,11 +70,24 @@ A document is one operating point. For a study over temperature or load, run doc
 ## Results
 
 The summary has the smallest and the central film (`smallest_gap`, `central_gap`), the largest and the Hertz pressure, the oil's viscosity and density at the
-temperature, the reduced radii, Moes' parameters M and L, the friction on each body and the numbers behind the warnings. `fields.npz` has the pressure, the gap and the
+temperature, the reduced radii, Moes' parameters M and L, the friction force and coefficient of each body, the sliding over the mean speed and the numbers behind the warnings. `fields.npz` has the pressure, the gap and the
 film fraction on the grid.
 
 `smallest_film_parameter` is the *smallest* film over the combined roughness `sqrt(s1² + s2²)`, given when both roughnesses are. Some
 handbooks divide the central film instead, which gives a larger number.
+
+## Friction and heat
+
+The oil here keeps one temperature and never thins or yields under shear. A real oil does all three.
+
+- **`film_friction_force` is usually too high, and with sliding under a high pressure absurdly so.** Against a measured contact (N3 below) it was 1.2, 1.7 and 3 times too high at 0.5 GPa with 7, 18 and 51 % sliding, and 35 to 261 times at 1.2 GPa. Use it only where `W-EHL-FRICTION` does not
+  appear, and with care there.
+- `W-EHL-FRICTION` has two reasons: the surfaces slide by more than 1 % of their mean speed, or the film would carry more than 0.1 of the load as shear. Measured traction seldom exceeds that, and a thick oil passes it here at less than 1 % sliding.
+- Where the surfaces touch, their own friction comes on top. The warning says so when the smallest film is below 3 times the roughness.
+- **The film is estimated too thick**, which is the unsafe side: heat at the inlet makes it thinner. Sliding does this, and fast rolling too. The document has no heat data and cannot see it, so it does not warn about fast rolling; every summary says so in `heat_note`. With little sliding the thinner film can make the true
+  friction higher than this number. No measurement of fast rolling with all its inputs was found, so nothing here tests that case.
+
+`film_friction_coefficient` is the force of the film on a body over the load, positive along a positive `wall_velocity`. The two bodies' values are not opposite, because the pressure gradient pushes on both. Sliding is the difference of the two speeds over their mean.
 
 ## Diagnostics
 
@@ -82,7 +95,7 @@ handbooks divide the central film instead, which gives a larger number.
 |---|---|
 | `W-EHL-FILM-GRID` | the film's estimated error is above 3 %, or could not be estimated: raise `node_count` |
 | `W-EHL-ROUGHNESS` | the smallest film is below 3 times the combined roughness; below 1 the surfaces touch and a smooth film does not describe the contact |
-| `W-EHL-FRICTION` | the surfaces slide by more than 1 % of their mean speed: the friction is that of an oil that neither heats up nor yields, and is too large |
+| `W-EHL-FRICTION` | the surfaces slide by more than 1 % of their mean speed, or the film would carry more than 0.1 of the load as shear: the friction is not that of a real oil, see [friction and heat](#friction-and-heat) |
 | `W-EHL-STARVED` | the `inlet_length` given is too short, or oil outside the grid would carry load |
 | `W-EHL-RANGE` | gap slope, contact width, viscosity law or a film below 1 nm outside the [range of the solver](../galerkin/elastohydrodynamic_point.md#when-the-result-cannot-be-trusted) |
 | `W-EHL-GRID-EDGE` | the grid ends inside the contact |
@@ -93,7 +106,7 @@ handbooks divide the central film instead, which gives a larger number.
 
 ## Limits
 
-No heating, no shear thinning, no oil supply, no rough surfaces in the solver, no transient loads. The document knows a contact, not a bearing: the load on the most
+No heating, no shear thinning (what that means for the numbers: [friction and heat](#friction-and-heat)), no oil supply, no rough surfaces in the solver, no transient loads. The document knows a contact, not a bearing: the load on the most
 loaded ball and the surface speeds are yours to work out.
 
 ## Validation
@@ -110,9 +123,17 @@ Registered before they were run (`tests/simcase/test_elastohydrodynamic_contact.
 | K6 | reduced radii by hand; bodies swapped, motion reversed | 1e-14; 1e-9 | met |
 | K7 | case 9 of Hamrock and Dowson as a document, 257 nodes | the engine's value, 1e-9 | met |
 | K8, K9, K10 | each code on both sides of its limit; refusals; saving, and a film that falls from 40 to 100 °C | all | met |
+| N1, N1b | the words of `W-EHL-FRICTION` on both sides of 1 % sliding, of 3 times the roughness and of 0.1 of the load | exact | met |
+| N2 | friction coefficients against the engine's force; bodies swapped | 1e-12 | met |
+| N2b | the sum of both forces in pure rolling against −∫ h ∂p/∂x from the saved fields | 5 % | met: 4.6 % line, below 1e-9 point |
+| N3 | friction not below the measured one, 6 points of Wedeven, NASA TM X-71584 | ratio at least 1 | met: 1.19, 1.74, 3.0 at 0.50 GPa; 35, 73, 261 at 1.23 GPa |
+| N6 | the central film measured there in rolling, 0.592 and 0.562 µm | 20 % | met: 0.557 and 0.522 µm, 6 and 7 % thinner |
+| N4 | both examples before and after the move to the present version | 1e-9 | the same numbers |
 
 K2: 300 °F is 50 K above the higher temperature given, so the error between the two temperatures should be smaller (not tested). The two oils that miss are not mineral oils. `W-EHL-GRID-EDGE` cannot be
-reached by a document; its test cuts the solver's grid. Nine faults put into the code on purpose each fail a gate.
+reached by a document; its test cuts the solver's grid. Fifteen faults put into the code on purpose each fail a gate.
+
+N3 and N6 were registered with the measured values, and the inputs read from the report's tables, before the solver was run on them. The pressure-viscosity coefficient at the test's 24 °C is carried on in a straight line from 99 and 38 °C, and the forces are read off a printed curve to about 0.03 N, 12 % of the smallest. An estimate by hand had shown before the run that five of the six points of N3 would be met; only the one at 1.19 was open. A reviewer had put the data of N6 into the Hamrock–Dowson formula and found about 0.59 and 0.56 µm. K1, K5, K6 and one row of K8 were moved to smaller grids to save time, with the same bounds.
 
 Three keys are written differently from the registration; what they hold is the same but for the last:
 
@@ -122,4 +143,4 @@ Three keys are written differently from the registration; what they hold is the 
 | `volumetric_thermal_expansion` | `isobaric_expansion_coefficient`, the registry's name for fluids |
 | `node_count` as in the engine, one or two numbers | one number |
 
-Source: W. R. Jones, R. L. Johnson, W. O. Winer, D. M. Sanborn, *Pressure-viscosity measurements for several lubricants to 5.5×10⁸ N/m² and 149 °C*, NASA TN D-7736, 1974.
+Source: W. R. Jones, R. L. Johnson, W. O. Winer, D. M. Sanborn, *Pressure-viscosity measurements for several lubricants to 5.5×10⁸ N/m² and 149 °C*, NASA TN D-7736, 1974. L. D. Wedeven, *Traction and film thickness measurements under starved elastohydrodynamic conditions*, NASA TM X-71584, 1974 (its flooded points). The limit of 0.1: S. Bair, W. O. Winer, final report of NASA grant NSG-3106, 1978: "traction in EHD contacts seldom exceeds one tenth of the average pressure".

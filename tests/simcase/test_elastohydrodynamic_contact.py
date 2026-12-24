@@ -14,6 +14,7 @@ import simcase
 from galerkin import elastohydrodynamic as ehl
 from simcase import Document, DocumentError, examples
 from simcase import elastohydrodynamic_contact as kind
+from simcase import results_common
 from simcase.cli import main
 
 BALL, ROLLER = examples.EXAMPLES["ehl_ball_on_race"], examples.EXAMPLES["ehl_roller_on_flat"]
@@ -50,7 +51,7 @@ def run(tree):
 
 
 #: a lightly loaded ball on the race and on a flat: under a second on 33 nodes
-SMALL = changed(BALL, {ENTRY + "node_count": 49, ENTRY + "force": "20 N"})
+SMALL = changed(BALL, {ENTRY + "node_count": 33, ENTRY + "force": "20 N"})
 LIGHT = changed(BALL, {ENTRY + "node_count": 33, ENTRY + "force": "20 N", BODIES + "race.radius": ["flat", "flat"], BODIES + "race.rms_roughness": "0.03 um"})
 
 
@@ -66,7 +67,7 @@ def test_k1_a_point_document_is_the_engine_call(sides, across):
     mu = 0.87e3 / (1 + 7e-4 * 55) * walther(343.15, (313.15, 373.15), (46, 6.8)) * 1e-6
     radii = (6.35e-3, 6.35e-3) if across else (1 / (1 / 6.35e-3 + 1 / 19.65e-3), 1 / (1 / 6.35e-3 - 1 / 6.6e-3))
     direct = ehl.solve_point_contact(
-        reduced_radius=radii, force=20.0, wall_velocity=(4.0, 5.0), node_count=49, youngs_modulus=(207e9,) * 2, poisson_ratio=(0.3,) * 2,
+        reduced_radius=radii, force=20.0, wall_velocity=(4.0, 5.0), node_count=33, youngs_modulus=(207e9,) * 2, poisson_ratio=(0.3,) * 2,
         dynamic_viscosity=ehl.RoelandsViscosity(dynamic_viscosity=mu, pressure_viscosity_coefficient=2e-8))
     same(s, direct, ("position_x", "position_y"))
     assert s.film_friction_force == pytest.approx({"ball": direct.film_friction_force["lower"], "race": direct.film_friction_force["upper"]},
@@ -182,13 +183,12 @@ def test_k7_a_contact_of_hamrock_and_dowson_as_a_document():
 
 
 RUBBER = {"materials.steel.youngs_modulus": "9.1 MPa", ENTRY + "force": "0.4 N", ENTRY + "node_count": 49}
-#: code -> (what gives it, what is just on the other side)
+#: code -> (what gives it, what is just on the other side); W-EHL-FRICTION has two reasons, see the tests of N1
 SIDES = {
     "W-EHL-FILM-GRID": ({}, {ENTRY + "node_count": 65}),
-    "W-EHL-STARVED": ({ENTRY + "inlet_length": "0.2 mm", ENTRY + "node_count": 49}, {ENTRY + "inlet_length": "0.4 mm", ENTRY + "node_count": 49}),
+    "W-EHL-STARVED": ({ENTRY + "inlet_length": "0.2 mm"}, {ENTRY + "inlet_length": "0.4 mm"}),
     "W-EHL-RANGE": (RUBBER, {**RUBBER, "materials.steel.youngs_modulus": "91 MPa"}),
     "W-EHL-ROUGHNESS": ({BODIES + "race.rms_roughness": "0.05 um"}, {BODIES + "race.rms_roughness": "0.045 um"}),
-    "W-EHL-FRICTION": ({ENTRY + "wall_velocity": {"ball": "4.97 m/s", "race": "5.03 m/s"}}, {ENTRY + "wall_velocity": {"ball": "4.98 m/s", "race": "5.02 m/s"}}),
     "W-OIL-EXTRAPOLATED": ({ENTRY + "temperature": "101 degC"}, {ENTRY + "temperature": "100 degC"}),
     "I-EHL-SPIKE": ({}, {**RUBBER, "materials.steel.youngs_modulus": "91 MPa"})}
 
@@ -207,6 +207,138 @@ def test_k8_each_code_on_both_sides_of_its_limit(code, tmp_path):
             tree["physics"]["contact"]["accept"] = {c: "seen" for c in late | {code}}
             path.write_text(json.dumps(tree), encoding="utf-8")
             assert main(["run", "--strict", "-q", str(path), "-o", str(tmp_path / "accepted")]) == 0
+
+
+# -- friction ---------------------------------------------------------------------------------------------------------
+
+#: a thin oil under a light roller, a line contact of a tenth of a second
+THIN = changed(ROLLER, {"materials.oil.data_sheet": None, "materials.oil.dynamic_viscosity": "0.005 Pa s", ENTRY + "node_count": 200, ENTRY + "force": "20 N"})
+
+
+def rolling(tree, one, two, **more):
+    a, b = tree["geometry"]["contact"]["bodies"]
+    return changed(tree, {ENTRY + "wall_velocity": {a: f"{one!r} m/s", b: f"{two!r} m/s"}, **more})
+
+
+def words(result):
+    """The text of W-EHL-FRICTION, or None."""
+    found = [d.message for d in result.doc.diagnostics if d.code == "W-EHL-FRICTION"]
+    assert len(found) <= 1
+    return found[0] if found else None
+
+
+SLIDES = "the surfaces slide at {:.2g} of their mean speed. The solver leaves out that the oil heats up, thins under shear and yields. "
+USUAL = "film_friction_force, {:.2g} of the load, is usually too high; under strong sliding it can be many times too large. "
+SHEAR = "the film would carry {:.2g} of the load as shear, more than oils are known to: the friction number is not physical."
+
+
+@pytest.mark.parametrize("one, two, warns", [(2.0, 2.0, False), (4.976, 5.024, False), (4.975, 5.025, False), (4.974, 5.026, True), (3.0, -1.0, True)])
+def test_n1_the_limit_of_sliding(one, two, warns):
+    result = run(rolling(THIN, one, two))
+    assert (words(result) is not None) == warns
+    assert result.slide_to_roll_ratio == pytest.approx(abs(one - two) / abs(one + two) * 2, rel=1e-12)
+
+
+def test_n1_the_words_with_and_without_a_film_thicker_than_the_roughness():
+    a, b = THIN["geometry"]["contact"]["bodies"]
+    bare = rolling(changed(THIN, {ENTRY + "force": "200 N"}), 1.9, 2.1, **{f"{BODIES}{n}.rms_roughness": None for n in (a, b)})
+    result = run(bare)
+    film, share = result.solved.smallest_gap, result.largest_friction_coefficient
+    assert share < 0.1 and result.solved.central_gap > 1.05 * film
+    assert words(result).endswith(SLIDES.format(0.1) + USUAL.format(share) + "Give rms_roughness to see whether the surfaces are apart.")
+    for ratio, apart in ((2.999, False), (3.0, True), (3.001, True)):
+        rough = film / ratio / math.sqrt(2)
+        found = run(changed(bare, {f"{BODIES}{n}.rms_roughness": f"{rough!r} m" for n in (a, b)}))
+        assert found.smallest_film_parameter == pytest.approx(ratio, rel=1e-9)
+        assert ("W-EHL-ROUGHNESS" in {d.code for d in found.doc.diagnostics}) != apart
+        assert words(found).endswith(SLIDES.format(0.1) + (
+            USUAL.format(share) + "By this film, which is estimated too thick, the surfaces are apart (3 times their roughness)." if apart else
+            f"film_friction_force, {share:.2g} of the load, is the oil's part only: where the surfaces touch, their friction comes on top."))
+
+
+def test_n1b_more_shear_than_oils_carry_warns_at_any_sliding(tmp_path):
+    result = run(rolling(LIGHT, 4.98, 5.02))
+    assert result.slide_to_roll_ratio < 0.01 and result.largest_friction_coefficient > 0.1
+    assert words(result).endswith(SHEAR.format(result.largest_friction_coefficient)) and "slide at" not in words(result)
+    calm = run(rolling(THIN, 1.995, 2.005))
+    assert calm.largest_friction_coefficient < 0.1 and words(calm) is None
+    both = words(run(rolling(LIGHT, 4.75, 5.25)))
+    assert "slide at" in both and both.endswith("the friction number is not physical.")
+    for accept, code in ((None, 3), ({"W-EHL-FRICTION": "seen", "W-EHL-FILM-GRID": "a coarse grid"}, 0)):
+        path = tmp_path / "model.json"
+        path.write_text(json.dumps(changed(rolling(LIGHT, 4.98, 5.02), {ENTRY + "accept": accept})), encoding="utf-8")
+        assert main(["run", "--strict", "-q", str(path), "-o", str(tmp_path / str(code))]) == code
+
+
+@pytest.mark.parametrize("tree", [THIN, LIGHT], ids=["line", "point"])
+def test_n2_the_coefficients(tree):
+    (a, b), load = tree["geometry"]["contact"]["bodies"], 20.0
+    result = run(rolling(tree, 1.9, 2.1))
+    solved = result.solved
+    force = solved.film_friction_force if tree is LIGHT else {
+        k: v * float(result.doc.si["geometry"]["contact"]["length"]) for k, v in solved.film_friction_force_per_depth.items()}
+    assert result.film_friction_coefficient[a] * load == pytest.approx(force["lower"], rel=1e-12)
+    assert result.film_friction_coefficient[b] * load == pytest.approx(force["upper"], rel=1e-12)
+    assert result.film_friction_coefficient[a] > result.film_friction_coefficient[b]                  # the faster body drags the slower one along
+    bodies = tree["geometry"]["contact"]["bodies"]
+    swapped = run(changed(rolling(tree, 1.9, 2.1), {"geometry.contact.bodies": {b: bodies[b], a: bodies[a]}}))
+    assert swapped.film_friction_coefficient == pytest.approx(result.film_friction_coefficient, rel=1e-9)
+    summary = result.summary()
+    assert {k: v["value"] for k, v in summary["film_friction_coefficient"].items()} == result.film_friction_coefficient
+    assert summary["slide_to_roll_ratio"]["value"] == pytest.approx(0.1) and "real film thinner" in summary["heat_note"]
+    assert "upper estimate" not in results_common.dumps_summary(summary) + "\n".join(result.log)
+
+
+@pytest.mark.parametrize("tree", [THIN, LIGHT], ids=["line", "point"])
+def test_n2b_the_pressure_pushes_on_both_walls(tree):
+    """In pure rolling the two forces add up to -int h dp/dx, from the saved fields."""
+    result = run(rolling(tree, 2.0, 2.0))
+    fields, total = result.arrays(), sum(result.film_friction_force.values())
+    if tree is LIGHT:
+        x, y = fields["node_coordinates"][:, 0, 0], fields["node_coordinates"][0, :, 1]
+        inner = np.trapezoid(fields["gap"] * np.gradient(fields["pressure"], x, axis=0), x, axis=0)
+        push = np.trapezoid(inner, y) * (1 if y[0] < 0 else 2)
+    else:
+        x = fields["position"]
+        push = np.trapezoid(fields["gap"] * np.gradient(fields["pressure"], x), x) * float(result.doc.si["geometry"]["contact"]["length"])
+    assert total == pytest.approx(-push, rel=0.05)
+
+
+#: L. D. Wedeven, NASA TM X-71584 (1974): disk (E in GPa, nu), load in N, mean speed in m/s, degC, pressure coefficient in 1/Pa, central film in um,
+#: and the traction read off the "flooded" points of Figs. 9 and 10: slide-to-roll ratio, N
+MEASURED = {
+    "quartz": ((70.3, 0.17), 22.3, 0.1366, 23.5, 2.055e-8, 0.592, ((0.07, 0.24), (0.18, 0.40), (0.51, 0.64))),
+    "sapphire": ((465, 0.47), 37.8, 0.1540, 24.0, 2.051e-8, 0.562, ((0.05, 1.35), (0.124, 1.62), (0.55, 2.01)))}
+
+
+def wedeven(disk, slide, radius=10.315):
+    (modulus, poisson), load, speed, temperature, alpha, *_ = MEASURED[disk]
+    return changed(BALL, {
+        "geometry.contact.bodies": {"ball": {"radius": [f"{radius} mm"] * 2, "material": "steel"}, "disk": {"radius": ["flat", "flat"], "material": "disk"}},
+        "materials.disk": {"youngs_modulus": f"{modulus} GPa", "poisson_ratio": poisson},
+        "materials.oil": {"pressure_viscosity_coefficient": f"{alpha} 1/Pa", "data_sheet": {
+            "temperature": ["37.8 degC", "98.9 degC"], "kinematic_viscosity": ["447 mm^2/s", "40.4 mm^2/s"], "mass_density": "838.9 kg/m^3",
+            "density_temperature": "37.8 degC", "isobaric_expansion_coefficient": "6.84e-4 1/K"}},
+        ENTRY + "temperature": f"{temperature} degC", ENTRY + "force": f"{load} N",
+        ENTRY + "wall_velocity": {"ball": f"{speed * (1 + slide / 2)!r} m/s", "disk": f"{speed * (1 - slide / 2)!r} m/s"}})
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("disk", MEASURED)
+def test_n3_the_friction_is_not_below_a_measured_one(disk):
+    """The least ratio is 1.19, at the lower pressure and 7 % sliding; the largest 261."""
+    _, load, _, _, _, _, points = MEASURED[disk]
+    shares = {slide: run(wedeven(disk, slide)).largest_friction_coefficient / (force / load) for slide, force in points}
+    print({k: round(v, 2) for k, v in shares.items()})
+    assert all(v >= 1 for v in shares.values()), shares
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("disk", MEASURED)
+def test_n6_the_film_against_a_measured_one(disk):
+    result = run(wedeven(disk, 0.0))
+    assert result.solved.central_gap * 1e6 == pytest.approx(MEASURED[disk][5], rel=0.2)
+    assert "W-OIL-EXTRAPOLATED" in {d.code for d in result.doc.diagnostics}
 
 
 def test_k8_a_grid_that_ends_inside_the_contact(monkeypatch):
@@ -234,6 +366,8 @@ def test_k8_a_grid_that_ends_inside_the_contact(monkeypatch):
     ({ENTRY + "temperature": "200 degC"}, "E-DOMAIN", ENTRY + "temperature"),
     ({"geometry.contact.length": "1 mm"}, "E-CONTRACT", "geometry.contact.length"),
     ({ENTRY + "node_count": 64}, "E-DOMAIN", ENTRY + "node_count"), ({ENTRY + "force": "0 N"}, "E-DOMAIN", ENTRY + "force"),
+    ({"materials.steel.youngs_modulus": "207 Pa"}, "E-DOMAIN", "materials.steel.youngs_modulus"),
+    ({ENTRY + "heat": True}, "E-KEY-UNKNOWN", ENTRY + "heat"),
     ({"study": {"type": "transient"}}, "E-CONTRACT", "study.type")])
 def test_k9_refusals(changes, code, path):
     assert refusal(changed(BALL, changes)) == (code, path)
@@ -266,7 +400,7 @@ def test_k10_saved_and_read_again(tmp_path):
 
 
 def test_k10_the_film_falls_as_the_oil_warms():
-    films = [run(changed(LIGHT, {ENTRY + "temperature": f"{t} degC"})).solved.smallest_gap for t in (40, 55, 70, 85, 100)]
+    films = [run(changed(ROLLER, {ENTRY + "node_count": 200, ENTRY + "temperature": f"{t} degC"})).solved.smallest_gap for t in (40, 55, 70, 85, 100)]
     assert all(a > b for a, b in zip(films, films[1:])), films
 
 
@@ -274,4 +408,9 @@ def test_shipped_files_are_the_examples():
     root = Path(__file__).resolve().parents[2] / "examples" / "simcase"
     for name, tree in (("ehl_ball_on_race", BALL), ("ehl_roller_on_flat", ROLLER)):
         assert json.loads((root / f"{name}.json").read_text(encoding="utf-8")) == tree
+
+
+@pytest.mark.slow
+def test_the_shipped_examples_raise_no_warning():
+    for name, tree in (("ehl_ball_on_race", BALL), ("ehl_roller_on_flat", ROLLER)):
         assert not [d for d in run(tree).doc.diagnostics if d.severity == "warning"], name
