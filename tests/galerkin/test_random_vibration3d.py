@@ -377,6 +377,27 @@ def test_the_automatic_grid_resolves_heavily_damped_modes(ratio):
     assert grid[1] == band[0] * step            # a ratio up to 0.1 keeps its grid bit for bit
 
 
+@pytest.mark.parametrize("height", [30.0, 1e4])
+@pytest.mark.parametrize("width", [1e-3, 1e-2])
+def test_a_narrow_peak_of_the_density_holds_its_own_power(height, width):
+    """The power between two breakpoints of a log-log line in closed form, (b S_b - a S_a)/(slope + 1). Without points
+    between them the trapezoid gave up to 4 times as much."""
+    knots = np.array([20.0, 100 * (1 - width), 100.0, 100 * (1 + width), 2000.0])
+    values = np.array([1 / height, 1 / height, 1.0, 1 / height, 1 / height])
+    grid = random_vibration3d._automatic_grid(knots, 0.1, 8, values)
+    power = random_vibration3d._trapezoid_weights(grid) @ random_vibration3d._interpolate_loglog(knots, values, grid)
+    slope = np.diff(np.log(values)) / np.diff(np.log(knots))
+    exact = np.sum(np.diff(knots * values) / (slope + 1))
+    assert np.sqrt(power / exact) == pytest.approx(1, abs=5e-3)
+    assert set(knots) <= set(grid)
+
+
+def test_a_density_without_steep_parts_keeps_its_grid_bit_for_bit():
+    knots, values = np.array([20.0, 80.0, 350.0, 2000.0]), np.array([0.9617, 3.847, 3.847, 0.6732])
+    assert np.array_equal(random_vibration3d._automatic_grid(knots, 0.02, 8, values),
+                          random_vibration3d._automatic_grid(knots, 0.02, 8))
+
+
 def test_a_mode_overdamped_by_rayleigh_damping():
     mesh, _band, lightly = _first_mode_response(8)
     natural = lightly.natural_frequency[0]
