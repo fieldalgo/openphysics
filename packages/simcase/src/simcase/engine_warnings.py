@@ -24,14 +24,18 @@ __all__ = ["collecting", "save"]
 
 #: an engine's warning class -> the diagnostic code
 CODES = {
+    "AdvectedRegionsWarning": "W-ADVECTED-REGIONS",
     "AxisymmetricFluxWarning": "W-AXISYMMETRIC-FLUX",
     "CellPecletWarning": "W-CELL-PECLET-UNSTABILIZED",
     "CircuitRotorStepWarning": "W-ROTOR-STEP",
     "CoincidentBoundaryFacesWarning": "W-MOVING-COINCIDENT-FACES",
     "ContactResolutionWarning": "W-CONTACT-RESOLUTION",
     "ContactStepWarning": "W-CONTACT-STEP",
+    "ExcursionWarning": "W-TEMPERATURE-EXCURSION",
     "FrequencyRoundingWarning": "W-FREQUENCY-ROUNDING",
+    "HeatCapacityRangeWarning": "W-HEAT-CAPACITY-RANGE",
     "InflowWithoutInletValueWarning": "W-INFLOW-NO-INLET",
+    "LoadResolutionWarning": "W-LOAD-RESOLUTION",
     "LockingWarning": "W-P1-LOCKING",
     "NegativeConcentrationStepWarning": "W-NEGATIVE-CONCENTRATION",
     "NegativeConcentrationWarning": "W-NEGATIVE-CONCENTRATION",
