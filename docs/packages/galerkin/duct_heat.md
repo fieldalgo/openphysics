@@ -93,7 +93,7 @@ off by up to 0.7 %.
 - **Smooth peaks need positions too**, at least four across their width. Each step asks a callback twice, so a peak between two positions is
   missed or counted too much, and `relative_energy_balance`, which knows only the heat that was asked for, stays at rounding level.
   `HeatingSamplingWarning` compares the steps with the callback itself, integrated at 64 points an interval, and names the interval where they differ by more than 1 % of
-  the whole; the size it gives is rough for a jump inside an interval. A peak narrower than about a fiftieth of an interval passes unseen.
+  the whole; the size it gives is rough for a jump inside an interval. A source is compared over the section, so one that moves from one side to the other at the same total is named too. A peak narrower than about a fiftieth of an interval passes unseen.
 - **Walls of given temperature**: the difference between wall and bulk falls exponentially, and long even intervals get it wrong, with 0.2 D Pe between the
   positions even in sign, while the Nusselt number is still right to 0.5 %; further on it goes too (8 % at z = 0.6 D Pe, Ha 100). Keep the row geometric and look at
   the difference only while it is well above zero. Where two such walls meet in a corner, the one named last has the corner.

@@ -179,6 +179,23 @@ def sampled(flow, positions, **arguments):
     return result, [w.message for w in caught if isinstance(w.message, HeatingSamplingWarning)]
 
 
+def test_a_source_that_moves_over_the_section_is_named():
+    """At constant total: right half before z = 0.7, left half after it. Both warnings once compared the sum alone."""
+    def halves(p, z):
+        return ((p[:, 0] > 0) == (z < 0.7)).astype(float)
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        for positions in (np.geomspace(0.02, 2, 6), np.append(np.geomspace(0.02, 2, 6), 0.7)):
+            solve_duct_heat_entry(square(20.0), positions=np.sort(positions), inlet_temperature=0.0,
+                                  heat_source_density=halves, **COLD)
+    first, second, third = (w.message for w in caught)
+    assert isinstance(first, AxialConductionWarning) and first.jump == pytest.approx(0.7, abs=0.25)
+    assert isinstance(second, HeatingSamplingWarning) and second.name == "heat_source_density"
+    assert second.interval[0] < 0.7 < second.interval[1] and abs(second.missed) > 0.01
+    assert "in the wrong part of the section" in str(second)
+    assert isinstance(third, AxialConductionWarning) and third.jump == pytest.approx(0.7, abs=0.1)     # sampled well
+
+
 def test_s1_heat_that_the_steps_miss_is_named():
     """The balance knows only the heat that was asked for; a peak or a pulse between two positions once went unseen."""
     flow, stars = plates(20.0), np.array([0.01, 0.03, 0.1])
