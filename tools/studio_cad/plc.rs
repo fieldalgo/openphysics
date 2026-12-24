@@ -267,8 +267,9 @@ pub struct Meeting {
     pub contacts: Vec<Contact>,
     /// Pairs whose volumes overlap (positions, a before b).
     pub overlaps: Vec<(usize, usize)>,
-    /// Each imprint that found a contact, by the body and the tool it was imprinted with ([`Imprinted`]): what the
-    /// sampling starts from, instead of making it again. Only of a model of at most [`KEPT_PAIRS`] pairs.
+    /// For a body, its imprint with the first tool that found a contact ([`Imprinted`]), by the body and that tool: what
+    /// the sampling starts from, instead of making it again. Only that one is kept, as each holds a copy of its body
+    /// (about 6 MB for one of 487 imported faces). Only of a model of at most [`KEPT_PAIRS`] pairs.
     pub imprints: std::collections::BTreeMap<(usize, usize), Imprinted>,
 }
 
@@ -281,8 +282,8 @@ pub struct Imprinted {
     pub points: Vec<Option<(Vec3, Option<Vec3>)>>,
 }
 
-/// The most pairs of bodies whose imprints are kept until the sampling: each holds a copy of its body, and a model of many
-/// pairs is of small bodies, whose imprints cost little.
+/// The most pairs of bodies of a model whose imprints are kept until the sampling: a model of many pairs is of small
+/// bodies, whose imprints cost little.
 const KEPT_PAIRS: usize = 16;
 
 impl Contact {
@@ -1068,7 +1069,13 @@ pub fn meeting(bodies: &[&kernel::Body], made_from: &[Vec<usize>]) -> Result<Mee
     let imprints = std::sync::Mutex::new(std::collections::BTreeMap::new());
     let keeping = pairs.len() <= KEPT_PAIRS;
     let keep = |of: (usize, usize), made: Imprinted| {
-        imprints.lock().unwrap_or_else(std::sync::PoisonError::into_inner).insert(of, made);
+        let mut kept = imprints.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        // the pairs are asked in any order: the body's first tool is the one of the lowest position
+        let before = kept.range((of.0, 0)..=(of.0, usize::MAX)).next().map(|(&at, _)| at);
+        if before.is_none_or(|at| of < at) {
+            before.and_then(|at| kept.remove(&at));
+            kept.insert(of, made);
+        }
     };
     let ask = |k: usize, ga: Option<Vec<Piece>>, gb: Option<Vec<Piece>>, cleared: bool| -> Answer {
         let (i, j) = pairs[k];
