@@ -412,6 +412,12 @@ def main():
                               capture_output=True, text=True, env=env).stdout.strip()
         (Path(site) / "failures_at_once.py").write_text(FAILURES_AT_ONCE, encoding="utf-8")
         (Path(site) / "keep_units.py").write_text(KEEP_UNITS, encoding="utf-8")
+        shutil.copy2(ROOT / "tools" / "_audit_probe.py", Path(site) / "_audit_probe.py")
+        shutil.copy2(ROOT / "tools" / "_slow_last_probe.py", Path(site) / "slow_last_probe.py")
+        (Path(site) / "_audit_probe.pth").write_text("import _audit_probe\n", encoding="utf-8")
+        (output / "audit").mkdir()
+        (work / "slow.json").write_text(json.dumps(sorted(load_shards().load_slow_tests()[0])), encoding="utf-8")
+        env.update(AUDIT_OUT=str(output / "audit"), AUDIT_SLOW=str(work / "slow.json"))
 
         runs = [(None, output / "installed-tests.xml", None)]
         if args.shard is not None:
@@ -434,7 +440,7 @@ def main():
         # Keep what passing tests print (numerical diagnostics) in the JUnit file.
         def command(files, junit, plan):
             # -v names each test before it runs, so that the log of a hung one ends with its name
-            return [python, "-I", "-m", "pytest", "-v", "-ra", "-p", "no:cacheprovider", "-p", "failures_at_once",
+            return [python, "-I", "-m", "pytest", "-v", "-ra", "-p", "no:cacheprovider", "-p", "failures_at_once", "-p", "slow_last_probe",
                     *(("-p", "keep_units", f"--split-plan={plan}") if plan else ()),
                     "-o", "junit_logging=all", "-o", "junit_log_passing_tests=true",
                     "--confcutdir", suite / "tests", f"--junitxml={junit}", *(files or ["tests"])]
