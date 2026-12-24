@@ -711,6 +711,14 @@ class _Problem:
         """(T, 6, 6) P2 mass matrices int N_i N_j."""
         return np.einsum("tq,qi,qj->tij", self.w, self.N, self.N)
 
+    def damping(self, x, residual):
+        """{scalar: (T,) rate, 1/s} added to the pseudo-time term of a scalar equation at this normalized ``residual``."""
+        return {}
+
+    def advanced(self, x, change):
+        """The unknowns after a step of the iteration; a model may bound the change."""
+        return x + change
+
     def local_dt(self, x, cfl):
         """Pseudo time step per element (T,): cfl over the sum of the local rates (convection |u|/h, viscosity
         nu_eff/h_min^2 with h_min the smallest altitude, the velocity gradient and the SA production c_b1 S)."""
@@ -799,10 +807,12 @@ def _positive(value, name):
 
 
 
-def _march(problem, x, held, *, label, max_steps, stokes_start, growth=1.0):
+def _march(problem, x, held, *, label, max_steps, stokes_start, growth=1.0, watch_scalars=False):
     """(unknowns, residual history) of the pseudo-transient Newton iteration from ``x`` (from the Stokes flow of the held
     velocities with ``stokes_start``). The unknowns are u, v (N + E each), p (N), the scalar transport fields of the
-    problem (N + E each, starting at 2 (N + E) + N) and, with a gauge, its multiplier; ``held`` are the given ones."""
+    problem (N + E each, starting at 2 (N + E) + N) and, with a gauge, its multiplier; ``held`` are the given ones.
+    ``growth`` is the factor of the pseudo time step at an unchanged residual; ``watch_scalars`` lets the scalars' residuals
+    control that step too, each over its largest term at the first assembly."""
     n1, n2, rho = problem.n1, problem.n2, problem.rho
     size = len(x)
     base = size - (1 if problem.gauge else 0)
@@ -875,9 +885,11 @@ def _march(problem, x, held, *, label, max_steps, stokes_start, growth=1.0):
         # show, and it does not depend on the units. Chosen after measurement (post hoc): the plain 2-norm of all
         # rows summed different units, and a combination of the three blocks' norms took 37 to 140 steps on the
         # flat plate M1 depending on the CPU kernel; the momentum block alone takes the old 26 and 34
+        watched = [momentum_free, *((rows & free for rows in scalar_rows) if watch_scalars else ())]
         if not control_scale:
-            control_scale.append(max(float(np.max(scale[momentum_free])), np.finfo(float).tiny))
-        return float(np.linalg.norm(R[momentum_free])) / control_scale[0]
+            control_scale.extend(max(float(np.max(scale[rows], initial=0.0)), np.finfo(float).tiny) for rows in watched)
+        norms = [float(np.linalg.norm(R[rows])) / size0 for rows, size0 in zip(watched, control_scale)]
+        return norms[0] if len(norms) == 1 else float(np.max(norms))
 
     # the blocks of unknowns and of equations: u, v, p (with continuity), each scalar, and the gauge
     blocks = np.zeros(size, dtype=int)
@@ -983,13 +995,16 @@ def _march(problem, x, held, *, label, max_steps, stokes_start, growth=1.0):
         dt = problem.local_dt(x, cfl)
         local = mass / dt[:, None, None]
         begins = (0, n2, *scalars)
-        pseudo = sp.csr_matrix((np.concatenate([(rho if k < 2 else 1.0) * local.ravel() for k in range(len(begins))]),
+        blocks_of_mass = [(rho if k < 2 else 1.0) * local.ravel() for k in range(len(begins))]
+        for k, rate in problem.damping(x, res).items():
+            blocks_of_mass[2 + k] = blocks_of_mass[2 + k] + (mass * rate[:, None, None]).ravel()
+        pseudo = sp.csr_matrix((np.concatenate(blocks_of_mass),
                                 (np.concatenate([mrows + begin for begin in begins]),
                                  np.concatenate([mcols + begin for begin in begins]))), (size, size))
         J = constrained((J + pseudo).tocsr(), held)
         rhs = -R
         rhs[held] = 0.0
-        x = x + factor_solve(J, rhs, free)
+        x = problem.advanced(x, factor_solve(J, rhs, free))
     return x, history
 
 

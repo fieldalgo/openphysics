@@ -28,10 +28,10 @@ from ._public import ResultSurface, refuse_tagged_text, refuse_text
 from .core.checks import readonly_copy
 from .core.quadrature import triangle_symmetric_rule
 from .mesh import Mesh
-from .rans import RansConvergenceError, RansExperimentalWarning, RansResolutionWarning
+from .rans import RansConvergenceError, RansExperimentalWarning, RansInflowWarning, RansResolutionWarning
 
-__all__ = ["CONSTANTS", "RansConvergenceError", "RansExperimentalWarning", "RansKOmegaSstResult", "RansResolutionWarning",
-           "SstTerms", "solve_rans_k_omega_sst_2d", "sst_terms"]
+__all__ = ["CONSTANTS", "RansConvergenceError", "RansExperimentalWarning", "RansInflowWarning", "RansKOmegaSstResult",
+           "RansResolutionWarning", "SstTerms", "solve_rans_k_omega_sst_2d", "sst_terms"]
 
 BETA_STAR, KAPPA, A1 = 0.09, 0.41, 0.31
 SIGMA_K1, SIGMA_K2 = 0.85, 1.0
@@ -47,6 +47,9 @@ CONSTANTS = MappingProxyType({
 
 _G_FLOOR = 1e-3                 # the floor of g where the model divides by it, relative to the element's largest |g|
 _CFL_FACTOR = 1.5               # the pseudo time step grows by this factor where the momentum residual stays the same
+_DAMPED_RESIDUAL = 1e-3         # the normalized residual above which the production's rate damps the k equation
+_LARGEST_RATIO = 3.0            # of g after a step of the iteration to g before it, and its inverse
+_SMALLEST_K = 0.01              # a step may take k below 0 by this part of the largest k
 _ARGUMENT_CAP = 10.0            # tanh(x^2) and tanh(x^4) are 1 to rounding beyond it
 
 
@@ -85,7 +88,9 @@ def sst_terms(k, g, k_gradient, g_gradient, strain_rate, vorticity, distance, vi
 
     Where the model divides by g it uses max(g, 1e-3 g_scale); a converged flow must not touch that floor
     (``floor_active``). k enters nu_t, the blending and the production as max(k, 0); the destruction
-    beta* k omega stays linear in k, which drives a negative k back to zero. The published floor 1e-20 of the cross
+    beta* k omega stays linear in k, which drives a negative k back to zero. Only the third argument of F1, k over the
+    cross diffusion, takes |k|: with max(k, 0) it would be 0 for every k <= 0 and F1 would jump between 0 and 1 with
+    the sign of the cross diffusion, on which the iteration cycles. The published floor 1e-20 of the cross
     diffusion CD_kw is a number with units; its limit 0 is used, so the terms do not depend on the units.
     """
     floor = _G_FLOOR * g_scale
@@ -99,7 +104,8 @@ def sst_terms(k, g, k_gradient, g_gradient, strain_rate, vorticity, distance, vi
     dot = np.sum(k_gradient * g_gradient, axis=-1)
     cross = -4.0 * SIGMA_W2 * dot / gp                                      # 2 sigma_w2 grad k.grad omega / omega
     positive = np.real(cross) > 0
-    capped = np.where(positive, 4.0 * SIGMA_W2 * kp / (np.where(positive, cross, 1.0) * distance ** 2), np.inf)
+    size = np.where(np.real(k) >= 0, k, -k)                                 # see the docstring
+    capped = np.where(positive, 4.0 * SIGMA_W2 * size / (np.where(positive, cross, 1.0) * distance ** 2), np.inf)
     arg1 = _smaller(_smaller(_larger(turbulent, viscous), capped), _ARGUMENT_CAP)
     arg2 = _smaller(_larger(2.0 * turbulent, viscous), _ARGUMENT_CAP)
     f1, f2 = np.tanh(arg1 ** 4), np.tanh(arg2 ** 2)
@@ -199,6 +205,17 @@ class _SstProblem(_rans._Problem):
             return _rans._field_values(self.wall_distance_function, points[..., 0], points[..., 1], (), "wall_distance")
         segments = _rans._wall_segments(self.mesh, self.wall_tags)
         return _rans._distance_to_segments(points.reshape(-1, 2), segments).reshape(points.shape[:-1])
+
+    def open_inflow(self, x):
+        """(inflow, through) m^2/s: what enters through exterior edges on which k or g is not given, and int |u . n| ds over
+        the whole exterior, by Simpson's rule on each edge."""
+        nodes, n2 = np.asarray(self.mesh.nodes, dtype=float), self.n2
+        dofs = np.array([self._edge_dofs(k) for k in range(len(self.exterior))])
+        tangent = nodes[dofs[:, 1]] - nodes[dofs[:, 0]]
+        normal = np.stack([tangent[:, 1], -tangent[:, 0]], axis=1)                         # outward, times the length
+        through = np.einsum("kic,kc->ki", np.stack([x[dofs], x[dofs + n2]], axis=-1), normal) * np.array([1.0, 1.0, 4.0]) / 6.0
+        given = np.isin(dofs, self.held_k).all(axis=1) & np.isin(dofs, self.held_g).all(axis=1)
+        return float(-np.minimum(through[~given], 0.0).sum()), float(np.abs(through).sum())
 
     def dof_map(self):
         """(T, 27) global unknowns of each element: u (6), v (6), p (3), k (6), g (6)."""
@@ -314,6 +331,28 @@ class _SstProblem(_rans._Problem):
             J[:, :, j] = self.cip_residual(Lc).imag / _rans._STEP
         return J
 
+    def damping(self, x, residual):
+        """While the state is far from the solution, the k equation gets the rate P/k of its production as an additional pseudo-time
+        term: a step longer than 1/(P/k) would otherwise multiply k by a negative number where it still grows."""
+        if residual < _DAMPED_RESIDUAL:
+            return {}
+        _U, _gu, k, g, _gk, _gg, _S, m = self.point_terms(x[self.dof_map()])
+        floor = _G_FLOOR * _largest(x[self.dof_map()][:, 21:27])
+        limit = PRODUCTION_LIMIT * BETA_STAR / np.maximum(g, floor) ** 2
+        rate = np.where(k > 0, m.k_production / np.where(k > 0, k, 1.0), 0.0)
+        return {0: np.minimum(rate, limit).max(axis=1)}
+
+    def advanced(self, x, change):
+        """A step changes no nodal g by more than a factor of 3, and k by no more than it and the largest k: a state far from
+        the solution must not leave the range where the model means anything. Near the solution neither bound is met."""
+        n1, n2 = self.n1, self.n2
+        out = x + change
+        k, g = slice(2 * n2 + n1, 3 * n2 + n1), slice(3 * n2 + n1, 4 * n2 + n1)
+        out[g] = np.clip(out[g], x[g] / _LARGEST_RATIO, x[g] * _LARGEST_RATIO)
+        top = np.max(x[k])
+        out[k] = np.clip(out[k], np.minimum(x[k], 0.0) - _SMALLEST_K * top, np.maximum(x[k], 0.0) * _LARGEST_RATIO + top)
+        return out
+
     def local_dt(self, x, cfl):
         """Pseudo time step per element (T,): cfl over the sum of the local rates, with beta* omega for the turbulence."""
         L = x[self.dof_map()]
@@ -340,6 +379,8 @@ def _barycentric_slopes(bary):
 
 # ----------------------------------------------------------------------------- the solver
 
+#: the share of the flow through the boundary that may enter without given k and omega before the solve warns
+OPEN_INFLOW_LIMIT = 1e-3
 EXPERIMENTAL_NOTE = ("galerkin.rans_sst is experimental: use it for verification and method development, not for engineering "
                      "results (docs/packages/galerkin/rans_sst.md#validation)")
 
@@ -488,13 +529,17 @@ def _solve(mesh, mass_density, dynamic_viscosity, wall_tags, prescribed_velocity
         x[g_part] = (float(np.max(problem.held_g_values)) if initial_omega is None else
                      _rans._field_values(_inverse_root(initial_omega, "initial_specific_dissipation_rate"), X, Y, (),
                                          "initial_specific_dissipation_rate"))
+        if initial_omega is None and wall_tags:
+            # next to a wall g = sqrt(beta_1/(6 nu)) d whatever the flow
+            x[g_part] = np.minimum(x[g_part], np.sqrt(BETA_1 / (6.0 * mu / rho)) * problem.dofs_distance)
         if np.any(x[k_part] < 0):
             raise ValueError("initial_turbulent_kinetic_energy must be >= 0")
     held = np.concatenate([problem.held_u[0], problem.held_u[1] + n2, problem.held_k + 2 * n2 + n1,
                            problem.held_g + 3 * n2 + n1])
     x[held] = np.concatenate([*problem.held_u_values, problem.held_k_values, problem.held_g_values])
     x, history = _rans._march(problem, x, held, label="RANS-SST", max_steps=max_steps,
-                              stokes_start=initial_velocity is None and start is None, growth=_CFL_FACTOR)
+                              stokes_start=initial_velocity is None and start is None, growth=_CFL_FACTOR,
+                              watch_scalars=True)
     return _result(problem, x, history, wall_tags, characteristic_velocity, stacklevel + 1)
 
 
@@ -513,6 +558,12 @@ def _result(problem, x, history, wall_tags, characteristic_velocity, stacklevel)
     if active:
         warnings.warn(f"the converged solution uses the floor of omega^(-1/2) at {active} quadrature points: it is not a "
                       "solution of the model there; refine the mesh", RansResolutionWarning, stacklevel=stacklevel)
+    inflow, through = problem.open_inflow(x)
+    if inflow > OPEN_INFLOW_LIMIT * through:
+        warnings.warn(f"{inflow:.3g} m^2/s per metre of depth, {100 * inflow / through:.2g} % of what crosses the boundary, enters where k and "
+                      "omega are not given: the flow carries no value in there and its profile is not determined (a channel strip open "
+                      "at both ends was 2 % off in the flow rate); give the inflow velocity, k and omega, or move the boundary to "
+                      "where the flow leaves", RansInflowWarning, stacklevel=stacklevel)
     points, shear, cf = _rans._wall_shear(problem, x[:2 * n2], wall_tags, rho, characteristic_velocity)
     y_plus = _rans._wall_y_plus(problem, shear, wall_tags)
     largest = max((float(np.max(v)) for v in y_plus.values() if len(v)), default=0.0)
