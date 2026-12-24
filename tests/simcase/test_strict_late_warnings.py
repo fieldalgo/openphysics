@@ -517,6 +517,7 @@ def test_every_engine_warning_class_a_run_can_reach_is_mapped():
         "OpenCutWarning": "cyclic symmetry: no document type",
         "PairResolutionWarning": "as EdgeCrossingWarning",
         "ParticipatingRadiationWarning": "the kind gives it one of four codes by its topic",
+        "PhaseChange3DBoundWarning": "the kind gives it its own code, W-PHASE-BOUNDS",
         "PerforatedPlateWarning": "the kinds give it their own codes, W-PERFORATED-PLATE-RANGE and -RIM",
         "PorousMaterialWarning": "the kinds give it their own codes, W-POROUS-RANGE, -MESH and -FRAME",
         "RansExperimentalWarning": "rans: no document type",
