@@ -20,7 +20,8 @@ server; it is the only guard of six call sites of the Studio 3D page. Here:
     port 8768, and keeps its folder too;
 (g) open_document_browser.mjs (bare JSON documents opened and run), on port 8769;
 (h) typing_browser.mjs (a field typed in while the server answers), on port 8770, and page_files_browser.mjs
-    (Save and Export on the pages of their own), on port 8771.
+    (Save and Export on the pages of their own), on port 8771;
+(i) unsaved_browser.mjs (nothing typed or changed on those pages goes without a word), on port 8772.
 """
 
 import json
@@ -106,6 +107,7 @@ BROWSER_STEPS = {
     "tools/studio_browser/open_document_browser.mjs": (8769, "open-document-browser"),
     "tools/studio_browser/typing_browser.mjs": (8770, "typing-browser"),
     "tools/studio_browser/page_files_browser.mjs": (8771, "page-files-browser"),
+    "tools/studio_browser/unsaved_browser.mjs": (8772, "unsaved-browser"),
 }
 
 

@@ -99,6 +99,9 @@ project file. While such a page shows a document, **File › Save**, **Save As�
 that page's session file (as its own **Save session** does, without asking for a name), and **Export › Model file…**
 writes its document. A value typed and not applied is applied first there too, as for saving and **Run**.
 **Particles and rays** has no session file: there Save says so, and **Export › Model file…** writes the document.
+The typed value stays while you look at another tab or the Library. Opening
+another document on the same page, and reloading or closing the browser's tab, ask first when the page holds a typed value,
+a change or a run that no file holds. Save writes a document with a refused value too, and then says that it does not run.
 
 Session files and model files are byte for byte what Studio wrote before project files for the same
 model and runs. Messages calls an inputs-only file a *model file*, one model with its runs a

@@ -10,8 +10,9 @@
 // imperfection here; its run can be stopped or cancelled, and its record is drawn by workspace-shell-path-view.mjs.
 import {acceptanceKeeper} from './workspace-accepted.mjs';
 import {earlierRunHtml,warningsHtml,warningLines,chosenLanguage} from './workspace-warnings.mjs';
-import {applyAll,applyPending,keepTyped,rowsTyped,markRows,notRunWords,notSavedWords,appliedWords} from './workspace-pending-edits.mjs';
+import {pendingForms,applyAll,applyPending,keepTyped,rowsTyped,markRows,notRunWords,notSavedWords,appliedWords} from './workspace-pending-edits.mjs';
 import {drawPanel} from './workspace-keep-field.mjs';
+import {unsavedWork,savedRefused} from './workspace-unsaved.mjs';
 import * as THREE from '/vendor/three-0.186.1/three.module.js';
 import {W,words,PLATE,SHELL,PATH,isShell,pathFields,setPath,setImperfection,toPath,SIDES,PLATE_SUPPORTS,MEMBRANE_SUPPORTS,COMPONENTS,SURFACES,EXAMPLES_URL,UNITS,PLANFORM_UNITS,entryOf,kindOf,kindWords,
  documentText,setPlanform,setCells,setQuantity,setPoissonRatio,setShearCorrection,setSurface,setSectionKind,setLayer,addLayer,
@@ -126,15 +127,22 @@ export function createShellView(ctx){
  // text typed and not applied: Run applies it first (pending edits); refused edits are counted, the latest check awaited
  let checking=null,editFailures=0;
  const typedRows=rowsTyped();   // the text typed on rows of the tree that are not shown
+ // what no file holds: the document's changes, its runs, and text typed and not applied (on the settings shown or a row left)
+ const typedNow=()=>typedRows.typed.size>0||visible&&pendingForms($('inspector')).length>0;
+ const work=unsavedWork({text:()=>doc?JSON.stringify(written()):null,records:()=>records,typed:typedNow,title:()=>title,say:text=>{say(text);render();}});
+ /** What Save says; again when the check of the document, asked before it, comes back with a refusal. */
+ let savedFile=null;
+ const saySaved=(file,first='')=>{const said=(savedRefused(file,refusal)??words('saved',{file}))+first;savedFile={file,first,said};say(said);return said;};
+ const saveChecked=()=>{if(savedFile&&message===savedFile.said&&savedRefused(savedFile.file,refusal))saySaved(savedFile.file,savedFile.first);};
  function check(){checking=checkNow();return checking;}
  async function checkNow(){
   const asked=doc;refusal=null;                       // an answer about values the page no longer has is dropped
   try{const answer=await ctx.request('/api/shell/check',{doc:written()});if(asked!==doc)return;checked=answer;if(!answer.ok)refusal={detail:answer.detail,path:keeper.shownPath(answer.path),code:answer.code};}
   catch(e){if(asked!==doc)return;refusal={detail:e.message};}
-  render();
+  saveChecked();render();
  }
  function open(next,{asTitle=null,runs=[]}={}){
-  entryOf(next);opened={};message='';typedRows.forget();undo=null;path=null;note='';shipped=null;checked=null;doc=keeper.open(JSON.parse(JSON.stringify(next)));title=asTitle||doc.name||W.app;records=runs.slice();viewed=records.length?records.length-1:null;numbers=records.map((_,i)=>i+1);runCount=records.length;failed=false;
+  entryOf(next);opened={};message='';typedRows.forget();undo=null;path=null;note='';shipped=null;checked=null;doc=keeper.open(JSON.parse(JSON.stringify(next)));title=asTitle||doc.name||W.app;records=runs.slice();viewed=records.length?records.length-1:null;numbers=records.map((_,i)=>i+1);runCount=records.length;failed=false;work.opened();
   field=null;component=null;scale=null;picked=null;visible=true;ctx.onShow?.();selection='kind';probe='';ctx.ui.page='Model';check();render();
  }
  function edit(fn,announce=''){
@@ -229,20 +237,20 @@ export function createShellView(ctx){
  /** What it said when the file was written, or null. */
  function saveSession(){
   const first=beforeWriting();if(first===null)return null;let said=null;
-  try{const text=writeShellSession(written(),records),name=sessionFileName(title);download(text,name);said=words('saved',{file:name})+first;say(said);}
+  try{const text=writeShellSession(written(),records),name=sessionFileName(title);download(text,name);work.saved();said=saySaved(name,first);}
   catch(e){say(e.message,'error');}
   render();return said;
  }
  function saveDocument(){
   const first=beforeWriting();if(first===null)return;
   const name=`${String(title||'plate').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'plate'}.json`;
-  download(documentText(written()),name);say(words('saved',{file:name})+first);render();
+  download(documentText(written()),name);work.saved({runs:false});saySaved(name,first);render();
  }
  async function openFile(file,asSession){
   try{
    const tree=JSON.parse(await file.text());
-   if(asSession){const s=readShellSession(tree);open(s.document,{asTitle:file.name,runs:s.runs});}
-   else open(tree,{asTitle:file.name});
+   if(asSession){const s=readShellSession(tree);if(!work.mayReplace())return;open(s.document,{asTitle:file.name,runs:s.runs});}
+   else{entryOf(tree);if(!work.mayReplace())return;open(tree,{asTitle:file.name});}
    say(words('opened',{file:file.name}));
   }catch(e){say(e.message,'error');}
  }
@@ -447,7 +455,7 @@ export function createShellView(ctx){
    if(lam)html+=`<h3>${esc(W.laminate_tables)}</h3><div class="shell-laminate" data-shell-laminate>${Object.values(lam).map(t=>`<table><caption>${esc(t.label)} (${esc(t.unit)})</caption>${t.rows.map(r=>`<tr>${r.map(v=>`<td>${esc(v)}</td>`).join('')}</tr>`).join('')}</table>`).join('')}</div>`;
   }
   host.innerHTML=html;
-  host.querySelector('[data-shell-example]')?.addEventListener('change',ev=>{const i=ev.target.value;if(i!=='')openShipped(examples[Number(i)]);});
+  host.querySelector('[data-shell-example]')?.addEventListener('change',ev=>{const i=ev.target.value;if(i==='')return;if(!work.mayReplace()){ev.target.value='';return;}openShipped(examples[Number(i)]);});
   host.querySelector('[data-shell-file]')?.addEventListener('change',ev=>{const f=ev.target.files?.[0];if(f)openFile(f,false);});
   host.querySelector('[data-shell-session]')?.addEventListener('change',ev=>{const f=ev.target.files?.[0];if(f)openFile(f,true);});
   host.querySelector('[data-shell-run]')?.addEventListener('click',()=>run());
@@ -502,6 +510,9 @@ export function createShellView(ctx){
   show(){visible=true;ctx.onShow?.();looked=false;ctx.ui.page='Model';ctx.render();},
   leave(){visible=false;surface?.dispose();surface=null;},
   renderPage,run,
+  /** whether the page holds what no file does (a reload asks), and the question before another document is opened;
+   * documentSaved(file): a file with the document alone was written: what to say of a refusal in it, or null */
+  unsaved:()=>work.any(),mayReplace:()=>work.mayReplace(),documentSaved:file=>{work.saved({runs:false});return savedRefused(file,refusal);},
   saveSession,beforeWriting,document:()=>doc&&written(),records:()=>records.slice(),runNumbers:()=>numbers.slice(),refusal:()=>refusal,
   sessionText:()=>writeShellSession(written(),records),documentText:()=>documentText(written()),
  };
