@@ -81,6 +81,24 @@ After meshing, before the solve:
 `simcase.solve_transient_eddy3d(document, mesh)` solves on a mesh of `build_thermal3d_mesh` (or that mesh read back by
 `mesh3d_from_arrays`) and gives `run`'s result bit for bit, with no mesh time.
 
+## Is the time step short enough?
+
+With a sine drive the settled solution is that of the harmonic problem with the scheme's symbol in place of iω. For a round rod
+in a coil the loss is then up to 2θ²/3 high with `bdf2`, and the voltage up to θ/2 off with `backward_euler`, with
+θ = 2π / (steps a period); the voltage of one wire driven by a current is up to θ²/3 or θ/2 off. A run warns with `W-TIME-STEP` (at
+`study.time`; `--strict` ends with 3, and `physics.<name>.accept` acknowledges it) when this is above 0.05 at the highest
+frequency, and says how many steps to take: 23 a period with `bdf2` and 63 with `backward_euler`. No constant is fitted. Other
+drives are not judged, and the first periods after rest are not either.
+
+| Judged on 60 new documents, 8 to 100 steps a period, against the same mesh at 240 steps | Threshold | Measured |
+|---|---|---|
+| loss or voltage of the last period off by more than 0.05 without the warning | none | 0 of 32 (the largest was 0.33) |
+| both within 0.01 with it | ≤ 5 % | 0 of 14 |
+| 35 warned documents solved again with the steps to take | no warning, off by ≤ 0.05 | all; the largest is 0.0497 |
+
+An earlier form of the rule counted a wire's voltage by its inside alone and missed 4 of 28 on its own 60 documents
+(**registered, not met**); the table is of the corrected rule on new ones.
+
 ## Results
 
 `em.transient_eddy3d-result-v1`, layout `em-transient-eddy3d-p1-tet-v1`, saved as `summary.json`, `fields.npz`,
