@@ -64,9 +64,9 @@ print(thermal_conductivity)
 import json
 import physmat
 
-print(physmat.names())                      # 광학 레코드: SiO2, Si, Cu, H2O, ...
-print(physmat.thermomechanical_names())     # 물성마다 293.15 K 상수 하나: copper, silicon, liquid_water, ...
-print(physmat.temperature_table_names())    # 온도 표: copper_vs_temperature, ...
+print(physmat.names())                      # optical records: SiO2, Si, Cu, H2O, ...
+print(physmat.thermomechanical_names())     # one constant per property, at 293.15 K: copper, silicon, liquid_water, ...
+print(physmat.temperature_table_names())    # tables over temperature: copper_vs_temperature, ...
 for key, prop in physmat.material("copper").properties.items():
     print(key, prop.value, prop.unit, prop.relative_uncertainty)
 ```
@@ -102,13 +102,13 @@ python -m simcase run copper_wall.json -o copper_wall
 ```python
 KEYS = {"youngs_modulus": "youngs_modulus", "poisson_ratio": "poisson_ratio", "mass_density": "density",
         "linear_expansion_coefficient": "thermal_expansion", "thermal_conductivity": "thermal_conductivity",
-        "specific_heat_capacity": "specific_heat"}          # 문서 키: physmat 키
+        "specific_heat_capacity": "specific_heat"}          # document key: physmat key
 
 def record(name, *keys):
     properties = physmat.material(name).properties
     out = {}
     for key in keys:
-        prop = properties[KEYS[key]]                        # KeyError: 라이브러리에 없는 물성
+        prop = properties[KEYS[key]]                        # KeyError: the library does not give it
         out[key] = prop.value if prop.unit == "-" else f"{prop.value!r} {prop.unit}"
     return {**out, "source": f"physmat {name}, constants at 293.15 K"}
 
