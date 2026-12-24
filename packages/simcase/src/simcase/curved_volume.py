@@ -16,6 +16,8 @@ import numpy as np
 LOSS_LIMIT = 0.02
 FLOW = frozenset({"flow.stokes3d", "flow.navier_stokes3d", "flow.transient_navier_stokes3d", "thermal.conjugate3d"})
 INDUCED = frozenset({"em.eddy_current3d", "em.transient_eddy3d", "em.induction_heating3d", "em.moving_conductor3d"})
+#: mechanics whose answers follow the volume itself: the share of a fibre or an inclusion
+BY_VOLUME = frozenset({"mechanics.homogenization3d", "mechanics.topology3d"})
 
 
 def missing(kind, faces, nodes, centre, radius) -> float:
@@ -104,23 +106,27 @@ def surfaces(comp) -> list:
 
 
 def reaches(doc) -> dict:
-    """``{feature index: (factor, what the answer loses)}``: where the answer of the document's physics does not change by the
+    """``{feature index: (factor, sentence)}``: where the answer of the document's physics does not change by the
     lost volume itself. An answer that goes as radius ** p loses p / 2 of it on a cylinder and p / 3 on a sphere: the flow of a round pipe
     has p = 4, the loss of currents that a slow field induces p = 4 and 5 (less in a thin skin), the focal distance of a ball
-    or rod lens p = 1."""
+    or rod lens p = 1, the bending and torsional stiffness of a bar p = 4 (an inclusion has none of its own)."""
     comp, materials = doc.component, doc.si.get("materials") or {}
     fluid = {m for m, rec in materials.items() if isinstance(rec, dict) and "dynamic_viscosity" in rec}
     out = {}
     if any(p["type"] in FLOW for p in doc.si["physics"].values()) and comp.background.get("material") not in fluid:
-        out.update({i: (2.0, "flow at a given pressure drop is short by about") for i, f in enumerate(comp.features)
+        out.update({i: (2.0, "The flow at a given pressure drop is short by about {answer} %. ") for i, f in enumerate(comp.features)
                     if f.type == "cylinder" and f.material in fluid})
     for p in doc.si["physics"].values():
         if p["type"] == "em.rays3d":
-            out.update({i: (1 / 2 if f.type == "cylinder" else 1 / 3, "distance at which it focuses rays is short by about")
+            out.update({i: (1 / 2 if f.type == "cylinder" else 1 / 3, "The distance at which it focuses rays is short by about {answer} %. ")
                         for i, f in enumerate(comp.features) if f.type in ("cylinder", "sphere") and f.material is not None})
+        if p["type"].startswith("mechanics.") and p["type"] not in BY_VOLUME and comp.background.get("material") is None:
+            out.update({i: (2.0, "Its stiffness in bending and torsion is short by about {answer} %, its axial stiffness and its mass by "
+                                 "about {volume} %. ")
+                        for i, f in enumerate(comp.features) if f.type == "cylinder" and f.material is not None})
         if p["type"] in INDUCED:
             driven = {c.get("region") for c in (p.get("conductors") or {}).values()}         # their current is given, not induced
-            out.update({i: (2.0 if f.type == "cylinder" else 5 / 3, "loss of the currents induced in it is short by up to about")
+            out.update({i: (2.0 if f.type == "cylinder" else 5 / 3, "The loss of the currents induced in it is short by up to about {answer} %. ")
                         for i, f in enumerate(comp.features) if f.type in ("cylinder", "sphere") and f.region not in driven
                         and (materials.get(f.material) or {}).get("electrical_conductivity")})
     return out
@@ -162,7 +168,7 @@ def notes(comp, provenance, nodes, reach=None, curved=False) -> list:
         out.append(Diagnostic("W-CURVED-VOLUME", f"geometry.components.{comp.name}.features[{index}]", (
             f"{body} (radius {radius:.4g} m) {'have' if many else 'has'} {100 * loss:.3g} % less volume in the mesh than "
             f"drawn: its surface is made of {'curved' if rounded else 'flat'} faces about as long as the elements beside it. "
-            + ("The body around it is larger by as much. " if void else f"The {what} {100 * factor * loss:.2g} %. "
+            + ("The body around it is larger by as much. " if void else what.format(answer=f"{100 * factor * loss:.2g}", volume=f"{100 * loss:.2g}")
                if what else "Heat, charge and mass summed over it are short by as much. ") +
             f"An element size of {enough(kind, radius, rounded, limit, prism):.2g} m there (mesh.element_size, or element_size of a "
             f"region beside {'it, not of the hole itself' if void else 'the surface'}) keeps the lost volume below {100 * limit:.2g} %")))
