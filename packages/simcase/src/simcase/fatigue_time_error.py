@@ -31,6 +31,8 @@ LOOKED_AT = 64
 PASSES = 4
 #: the factor within which the life should be with the steps the warning names
 AIM = 1.08
+#: repeats above which it is no longer useful by what factor a life is off
+ENDLESS = 1e18
 
 
 def cut(time, sudden=()):
@@ -178,14 +180,19 @@ def add_note(doc, mesh, table, heat, stress, solve, life, stress_free_temperatur
     fine = halved(heat.time, ends)
     place = np.concatenate([[1.0], *((part - start) / (part[-1] - start) for start, part in zip(heat.time, fine))])
     earliest = float(min(place[k] for k in found))
+    step = np.concatenate([[0], *(np.full(len(part), n) for n, part in enumerate(fine))])
+    first = list(dict.fromkeys(int(step[k]) for k in sorted(found, key=lambda k: place[k])))[:3]
     left = abs(float(np.log(quarters / true))) if 0 < quarters < np.inf and true > 0 else np.inf
     if np.isfinite(left):
         parts = max(PARTS * max(1, int(np.ceil(left / np.log(AIM)))), int(np.ceil(1 / earliest)))
         text += f"Cut every step of study.time into {parts}"
         times = parts * (len(heat.time) - 1) + 1
         if times > MAXIMUM_TIMES:
-            text += (f" where the temperature changes fast; everywhere it would be {times} times, and a document takes "
-                     f"{MAXIMUM_TIMES}")
+            text += (" where the temperature changes fast, first from " + " and from ".join(
+                f"{heat.time[n]:.4g} to {heat.time[n + 1]:.4g} s" for n in first)
+                     + f"; everywhere it would be {times} times, and a document takes {MAXIMUM_TIMES}")
     else:
         text += "Halve every step and compare the life"
+    if min(shortest, true) > ENDLESS:
+        text += f". Both lives are above {ENDLESS:.0e} repeats, too long for the factor to matter"
     doc.diagnostics.append(Diagnostic(CODE, fatigue_life.WHERE, text))
