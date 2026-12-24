@@ -10,8 +10,8 @@ test('a run whose typical time is over the limit is warned, with its time, the l
  const w=R.estimateWarning({tetrahedra:200000,nodes:40000,memory_mb:900,time_s:1234,limits});
  assert.equal(w.key,'time_over_limit');
  assert.deepEqual(w.params,{time_s:1234,limit_s:900});
- assert.equal(w.en,'The typical time, about 1,234 s, is over the study time limit of 900 s. A coarser mesh shortens it. The run can still be started; it stops at the limit.');
- assert.equal(w.ko,'보통 시간 약 1,234초가 연구 시간 한도 900초를 넘습니다. 메시를 더 성기게 하면 줄어듭니다. 실행은 그대로 시작할 수 있으며, 한도에 이르면 멈춥니다.');
+ assert.equal(w.en,'The time, up to about 1,234 s, is over the study time limit of 900 s. A coarser mesh shortens it. The run can still be started; it stops at the limit.');
+ assert.equal(w.ko,'시간은 많아야 약 1,234초로, 연구 시간 한도 900초를 넘습니다. 메시를 더 성기게 하면 줄어듭니다. 실행은 그대로 시작할 수 있으며, 한도에 이르면 멈춥니다.');
 });
 
 test('a coupled run names its typical iteration count; a worst time over the limit alone gives no warning',async()=>{
@@ -75,7 +75,7 @@ test('the route\'s own warning is worded as given, and an answer with no warning
  assert.deepEqual(w.params,{time_s:950,limit_s:900,iterations:9});
  assert.equal(w.en,'The typical time, about 950 s (9 iterations per time step), is over the study time limit of 900 s. A coarser mesh shortens it. The run can still be started; it stops at the limit.');
  const sweep={ok:true,limits,time_s:1900,points:[{ok:true,time_s:950},{ok:true,time_s:950}],warning:{key:'time_over_limit',params:{time_s:950,limit_s:900,points:[0.5,1]}}};
- assert.match(R.estimateWarning(sweep).en,/^At points 0\.5, 1, the typical time, about 950 s at most,/);
+ assert.match(R.estimateWarning(sweep).en,/^At points 0\.5, 1, the time, up to about 950 s at the longest point,/);
  // an unknown warning key is not worded as a time warning
  assert.equal(R.estimateWarning({...a,warning:{key:'something_else',params:{}}}),null);
  // no warning key: the rule from the numbers, as for a server before the route's warning
