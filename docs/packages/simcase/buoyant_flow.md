@@ -143,6 +143,13 @@ beforehand:
   each lower opening, `physics.<n>.flow.traction.<name>: ["0 Pa", "0.0805554535218 Pa"]` for the channel above
   (−p n with n outward). An opening with height needs a pressure that varies along it, which one traction value
   cannot give, so only the first fix is offered there. The pressure is never added by the run.
+- With a fan's pressure in the document (tractions that differ between the openings), the message states the
+  column by itself, with the document's own pressure difference beside it, and the traction fix is the traction
+  given plus the column, so the fan is kept: the short channel cooled with 5 W/m², 293.15 K at both ends, T_ref
+  295.15 K and ±0.002 Pa on the bottom gives the flow of T_ref 293.15 K to 1e-10 with either fix (written in place
+  of the fan, the column gave the flow without a fan for both signs). A document whose tractions already hold the
+  column plus a fan's pressure is right as it is and can accept the warning: the run cannot tell the two apart, and
+  it still warns after the traction fix.
 - The summary keeps the numbers whether it warns or not: `open_boundary_reference`.
 
 Not judged: an opening through which nothing enters (an outlet only; its outside temperature is not in the
