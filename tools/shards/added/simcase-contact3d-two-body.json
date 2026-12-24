@@ -1,0 +1,44 @@
+{
+ "durations": {
+  "seconds": {
+   "tests/simcase/test_mechanics_contact3d_two_body.py": 299.2,
+   "tests/simcase/test_studio_run_examples.py": 218.3,
+   "tests/simcase/test_units_closure.py": 356.8,
+   "tools/tests/test_examples_smoke.py": 1391.2
+  }
+ },
+ "slow_tests": {
+  "tests": {
+   "tests/simcase/test_mechanics_contact3d_two_body.py::test_t3b_post_hoc_a_stiffer_lower_block_approaches_the_rigid_plane[frictional]": 72.9,
+   "tests/simcase/test_mechanics_contact3d_two_body.py::test_t3b_post_hoc_a_stiffer_lower_block_approaches_the_rigid_plane[frictionless]": 40.8,
+   "tests/simcase/test_mechanics_contact3d_two_body.py::test_t4b_a_rigid_surface_reaches_over_a_body_the_column_carries[rigid_sphere]": 29.9,
+   "tests/simcase/test_mechanics_contact3d_two_body.py::test_t5_the_factor_does_not_scale_the_column": 28.4,
+   "tests/simcase/test_mechanics_contact3d_two_body.py::test_t1_two_bodies_equal_the_direct_engine_call_bit_for_bit[frictionless]": 26.4,
+   "tests/simcase/test_mechanics_contact3d_two_body.py::test_t1_two_bodies_equal_the_direct_engine_call_bit_for_bit[frictional]": 25.8,
+   "tests/simcase/test_mechanics_contact3d_two_body.py::test_t3_full_slip_between_two_bodies": 23.0,
+   "tests/simcase/test_mechanics_contact3d_two_body.py::test_t4_a_common_translation_changes_only_the_displacements": 21.3,
+   "tests/simcase/test_mechanics_contact3d_two_body.py::test_t6_studio_ends_the_run_as_stopped": 5.1,
+   "tools/tests/test_examples_smoke.py::test_example_runs[simcase/two_blocks_sliding.json]": 14.8,
+   "tests/simcase/test_studio_run_examples.py::test_the_page_of_an_example_runs_it_or_says_that_it_does_not[two_blocks_sliding]": 14.4,
+   "tests/simcase/test_units_closure.py::test_p2_11_result_names_and_units_over_every_example[two_blocks_sliding]": 12.9
+  },
+  "other_tests_seconds": {
+   "tests/simcase/test_mechanics_contact3d_two_body.py": 25.0,
+   "tests/simcase/test_studio_run_examples.py": 159.8,
+   "tests/simcase/test_units_closure.py": 344.3,
+   "tools/tests/test_examples_smoke.py": 572.1
+  },
+  "listed_below_the_limit": {
+   "tests/simcase/test_mechanics_contact3d_two_body.py::test_t4b_a_rigid_surface_reaches_over_a_body_the_column_carries[rigid_sphere]": "moved with the other two-body solves to keep the piece's pull-request selection under 30 s",
+   "tests/simcase/test_mechanics_contact3d_two_body.py::test_t5_the_factor_does_not_scale_the_column": "two two-body paths; moved to keep the piece's pull-request selection under 30 s",
+   "tests/simcase/test_mechanics_contact3d_two_body.py::test_t1_two_bodies_equal_the_direct_engine_call_bit_for_bit[frictionless]": "a two-body path solved twice; moved to keep the piece's pull-request selection under 30 s",
+   "tests/simcase/test_mechanics_contact3d_two_body.py::test_t1_two_bodies_equal_the_direct_engine_call_bit_for_bit[frictional]": "a two-body path solved twice; moved to keep the piece's pull-request selection under 30 s",
+   "tests/simcase/test_mechanics_contact3d_two_body.py::test_t3_full_slip_between_two_bodies": "its module fixture solves the full-slip path (about 23 s); moved with T4, which shares it",
+   "tests/simcase/test_mechanics_contact3d_two_body.py::test_t4_a_common_translation_changes_only_the_displacements": "shares T3's fixture and solves the path once more",
+   "tests/simcase/test_mechanics_contact3d_two_body.py::test_t6_studio_ends_the_run_as_stopped": "moved to keep the piece's pull-request selection under 30 s; the stop itself stays in the default run",
+   "tools/tests/test_examples_smoke.py::test_example_runs[simcase/two_blocks_sliding.json]": "the two-body example runs about 15 s; moved to keep the piece's pull-request selection under 30 s",
+   "tests/simcase/test_studio_run_examples.py::test_the_page_of_an_example_runs_it_or_says_that_it_does_not[two_blocks_sliding]": "the two-body example runs about 15 s; moved to keep the piece's pull-request selection under 30 s",
+   "tests/simcase/test_units_closure.py::test_p2_11_result_names_and_units_over_every_example[two_blocks_sliding]": "the two-body example runs about 13 s; moved to keep the piece's pull-request selection under 30 s"
+  }
+ }
+}

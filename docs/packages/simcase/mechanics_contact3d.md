@@ -215,10 +215,37 @@ the strain, so its stress and contact forces are not reliable (on the engine's p
 31 % high at 0.1 rad and a clamped strip bent by one thickness about 40 % low). `simcase run --strict` exits 3 on each
 unless `physics.<name>.accept` names the code with a reason.
 
+**Per-row prescribed displacements.** `load_path.prescribed_displacement.<key>` gives, per row, the absolute
+displacement of each component the key holds (one length per held component, in x, y, z order), as `translation`
+does for a rigid surface. The key must be in `prescribed_displacement`, which names the components it holds; their
+values there must be 0, since the column replaces them (a non-zero one is refused: "the column … replaces this value:
+write 0"). It needs `sliding: "large"`: small sliding pairs the surfaces once, in the reference, however far the rows
+move a body. A node one component of which a column holds and another key or a support holds too is refused where
+their values differ at a row, naming the row and both keys. A rigid surface's reach over the path takes the column's
+values as they are. What a row's factor scales:
+
+| Scaled by the row's `load_factor` | Not scaled (absolute per row) |
+|---|---|
+| tractions, gauge pressure, body force, the document's `prescribed_displacement`, a rigid surface's own `displacement` | `load_path.translation.<pair>`, `load_path.prescribed_displacement.<key>` |
+
+**Two elastic bodies.** A pair whose master is a body slides large too: both surfaces are paired in the current
+configuration. Press, then slide, by the column on the moving body's held face. The bodies may not start touching:
+the mesher refuses two boxes that share a face (an inner face) and one 0.01 mm apart (a thin gap); give a gap of at
+least a tenth of the element size (0.2 mm works at 0.6 to 2.5 mm) and let the first rows close it. Where a body
+slides over the other's edge, its face bends over the corner and the contact pressure along the bent normal gives a
+tangential force without friction: 0.5 % of the normal force for two 10 mm blocks slid 6 mm past an edge, about
+1.5 × 10⁻⁴ and falling with the element size when no edge is crossed; the two bodies' forces and moments balance to
+round-off. The cost bound counts each slave face against a master body (below).
+
 **A row that does not settle.** galerkin's `ContactConvergenceError` (a row's Newton iteration does not settle within
-50 iterations, and its retry on a fixed clip topology fails too) is `E-DOMAIN` at `physics.<name>.contact`, naming the
-row and its factor. The engine returns nothing for such a path, so the rows before it are lost as well: add rows (a
-shorter step per row) or refine the mesh.
+50 iterations, and its retry on a fixed clip topology fails too) at the first row is `E-DOMAIN` at
+`physics.<name>.contact`: no row settled. At a later row k the engine hands back the rows it had solved, with its
+checks run on them, and the run ends with **`E-PATH-STOPPED`** at `physics.<name>.contact`: "the path stopped at row k
+(load factor s) …; the converged rows 0 to k − 1 are kept with this error". The error carries them as `partial`: the
+same as those rows of the path solved without the failure, bit for bit (not the document cut to k rows, whose rigid
+surfaces would be sized from the shorter path), with `complete: false` and `stopped: {"row", "rows"}` in its summary
+and the surface-edge check run on them. `simcase run` writes the partial files; Studio ends the run as stopped with
+those rows. Add rows (a shorter step per row) or refine the mesh. Two bodies of very different stiffness settle badly: with a lower block 1e4 times stiffer than the upper the first row did not settle at all, and at 1e3 it took 15 to 20 iterations (see T3b below); bring the stiffnesses closer or model the stiff body as a rigid surface.
 
 **Result.** `mechanics.contact3d-path-result-v1`, layout `contact3d-path-p1-node-tet-regions-v1`; with friction
 `mechanics.contact3d-path-friction-result-v1`, layout `contact3d-path-friction-p1-node-tet-regions-v1`. Every row gives
@@ -356,8 +383,26 @@ warning fire on a sphere; its sphere branch is checked on geometry alone.
 | E4 | every array and every other diagnostic of those 21 against the code before | equal | 21/21 |
 | E5 | the check's time | ≤ 2 % of the solve | at most 0.23 % |
 
+Two elastic bodies, the column and the stop: criteria registered before their implementation (2026-12-24, the
+review's changes folded in before any judging run). Tests: `tests/simcase/test_mechanics_contact3d_two_body.py`.
+
+| | Check | Criterion | Measured |
+|---|---|---|---|
+| T1 | two blocks 0.5 mm apart pressed then slid 4 mm by the column, frictionless and μ 0.3, against the engine called by the test with its own bodies and steps | SHA-256 of every array of every row equal | equal, both |
+| T2 | two blocks in series (200 and 100 GPa) carried together 30 mm by the column while pressed 0.1 mm past the gap: σ_zz = −(d − g₀)/(H₁/M₁ + H₂/M₂), the force and the pressure in every row | ≤ 1e-9 | 3e-14 (the coinciding mesh lines expected to be a problem gave none) |
+| T3 | a block slid 6 mm in full slip (μ 0.3) over a 30 × 30 mm block: at every active node \|λ_t\| = μλ_n; the bodies' forces and their moments about the origin balance | ≤ 1e-9 | met |
+| T3b | a lower block 1e3, 1e4 and 1e5 times stiffer against the same upper body on a rigid plane by the engine's route: the difference falls 8 to 12 times per step, the last at most 1e-4 | as stated | **registered, not met**: the engine does not settle the first row at 1e4 and 1e5 (nor at 1e3 when the first row presses 2 µm), and 1e3 gives 6.3e-4 (μ 0.3: 6.5e-4). Post hoc, at 10, 100 and 1000 the difference falls 9.4 and 9.9 times (5.8e-2, 6.2e-3, 6.3e-4; with friction 6.1e-2, 6.5e-3, 6.5e-4), which a test asserts (8 to 12 times, the last below 1e-3) |
+| T4 | the T3 path with both bodies carried a further 30 mm | forces ≤ 1e-9; displacements less the translation ≤ 1e-9 of the largest elastic displacement | met |
+| T4b | the block carried 18 mm by the column over a rigid plane (6 mm under a sphere) against the surface moved by its translation | the same normal force in every row, ≤ 1e-9; no `W-CONTACT-SURFACE-EDGE` | met, both |
+| T5 | the column's refusals (a non-zero document value, an unknown key, rows, components, small sliding, a node held by two names that differ at a row); factors 0.5 and 1 against 1 | code, path and words; bit-identical | met |
+| T6 | an engine failure injected at row 2: `E-PATH-STOPPED` with rows 0 and 1 kept, bit-identical to those rows of the path solved without it; `simcase run` writes them; Studio ends the run as stopped; a warning of the kept rows stays; a failure at row 0 is `E-DOMAIN` | as stated | met; post hoc, the comparison is with the full path's rows, since the document cut to k rows sizes its rigid surfaces from the shorter path |
+| T7 | the body-pair cost term at its boundary | one row past it refused | met; the term counts both sides' faces (a coarse slave on a four times finer master took 1.83 s per iteration where the slave faces alone gave 1.49 s) |
+
+The stop that the survey found (two blocks, h 1.25 mm, μ 0.3, row 4) is kept as a record with the engine's iteration
+record in `tests/simcase/contact3d_two_body_stop_record.json`; its convergence is the engine's.
+
 The cost bound (registered in the second amendment): a large-sliding run is refused with `E-MESH-COUNT` before the
-solve when the masters have more than 100,000 facets (rigid facets and the faces of a master body; measured up to 37,472), when rows × displacement unknowns exceeds 2,500,000, or when rows × (U^1.5 / 10⁶ + facets / 10⁴) exceeds 250; the refusal names the limit and the rows that would pass.
+solve when the masters have more than 100,000 facets (rigid facets and the faces of a master body; measured up to 37,472), when rows × displacement unknowns exceeds 2,500,000, or when rows × (U^1.5 / 10⁶ + facets / 10⁴ + the faces of both sides of every body pair / 240) exceeds 250; the refusal names the limit and the rows that would pass. The body-pair term is from two blocks: 5.9 to 8.4 ms per slave face and Newton iteration beyond the U^1.5 term with equal meshes; a coarse slave on a four times finer master took 1.83 s per iteration at 9,117 unknowns.
 The second is about the seconds of one Newton iteration of every row at one thread: measured, an iteration took
 about 1.25 × 10⁻⁶ U^1.5 s on a plane (8.6 s at 36,000 unknowns) and about 10⁻⁴ s more per facet of a sphere's cap,
 1.6 times that with friction, and rows took 3 to 5 iterations; peak memory followed U (1.5 GB at 42,000) and the

@@ -1,7 +1,7 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
 """The shipped nonlinear 3D solid examples (``examples/simcase/plasticity_*.json``, ``hyperelastic_*.json``,
-``contact_*.json``, ``sliding_block_on_plane.json``, ``finite_plasticity_*.json``), as
+``contact_*.json``, ``sliding_block_on_plane.json``, ``two_blocks_sliding.json``, ``finite_plasticity_*.json``), as
 ``simcase.examples`` lists them."""
 
 PLASTICITY_BAR_CYCLE = {'openphysics': '0.3',
@@ -163,3 +163,47 @@ SLIDING_BLOCK_ON_PLANE = {'openphysics': '0.3',
                                                               ['0 mm', '0 mm', '0.003 mm'],
                                                               ['0 mm', '0 mm', '0.003 mm']]}}}},
  'mesh': {'element_size': '1 mm'}}
+
+#: ``two_blocks_sliding.json``: two elastic bodies, large sliding with friction, pressed then slid by the column
+TWO_BLOCKS_SLIDING = {'openphysics': '0.3',
+ 'name': 'Block pressed and slid over a wider elastic block',
+ 'geometry': {'version': 1,
+              'components': {'c': {'dimension': '3d',
+                                   'length_unit': 'mm',
+                                   'domain': {'xmin': -2.5,
+                                              'xmax': 17.5,
+                                              'ymin': -2.5,
+                                              'ymax': 12.5,
+                                              'zmin': 0,
+                                              'zmax': 10.2},
+                                   'background': {'material': None},
+                                   'features': [{'name': 'lower',
+                                                 'type': 'box',
+                                                 'xmin': -2.5,
+                                                 'xmax': 17.5,
+                                                 'ymin': -2.5,
+                                                 'ymax': 12.5,
+                                                 'zmin': 0,
+                                                 'zmax': 5,
+                                                 'material': 'base'},
+                                                {'name': 'upper',
+                                                 'type': 'box',
+                                                 'xmin': 0,
+                                                 'xmax': 10,
+                                                 'ymin': 0,
+                                                 'ymax': 10,
+                                                 'zmin': 5.2,
+                                                 'zmax': 10.2,
+                                                 'material': 'slider'}]}}},
+ 'materials': {'base': {'youngs_modulus': '1 GPa', 'poisson_ratio': 0.3},
+               'slider': {'youngs_modulus': '3 GPa', 'poisson_ratio': 0.2}},
+ 'physics': {'slide': {'type': 'mechanics.contact3d',
+                       'sliding': 'large',
+                       'friction_coefficient': 0.3,
+                       'supports': {'lower.z0': 'fixed'},
+                       'prescribed_displacement': {'upper.z1': {'x': '0 mm', 'y': '0 mm', 'z': '0 mm'}},
+                       'contact': {'face': {'slave': 'upper.z0', 'master': 'lower.z1'}},
+                       'load_path': {'prescribed_displacement': {'upper.z1': [['0 mm', '0 mm', '-0.25 mm'],
+                                                                              ['2 mm', '0 mm', '-0.25 mm'],
+                                                                              ['4 mm', '0 mm', '-0.25 mm']]}}}},
+ 'mesh': {'element_size': '2.5 mm'}}
