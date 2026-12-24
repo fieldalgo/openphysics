@@ -622,24 +622,26 @@ STEADY_LIMIT = 0.03
 AT_REST = 1e-6
 
 
-def wall_changes(solved, walls, window) -> dict:
+def wall_changes(solved, walls, window, mesh) -> dict:
     """{wall tag: the mean pressure on it (Pa) and the gas's force on it (N per metre of depth, [x, y]) at the end, each with its value a
-    ``window`` (s) before and its range since}, for the ``walls``."""
+    ``window`` (s) before and its range since, and the wall's length (m)}, for the ``walls``."""
     last = np.flatnonzero(solved.step_time >= solved.step_time[-1] - window)
     out = {}
     for j, tag in enumerate(solved.boundary_tags):
         if tag in walls:
             pressure, force = solved.step_boundary_normal_momentum_flux[last, j], solved.step_boundary_force_per_depth[last, j]
             out[tag] = {"pressure": float(pressure[-1]), "pressure_before": float(pressure[0]), "pressure_range": float(np.ptp(pressure)),
-                        "force": force[-1].tolist(), "force_before": force[0].tolist(), "force_range": np.ptp(force, axis=0).tolist()}
+                        "force": force[-1].tolist(), "force_before": force[0].tolist(), "force_range": np.ptp(force, axis=0).tolist(),
+                        "length": float(np.linalg.norm(np.diff(mesh.nodes[mesh.boundary_edges[tag]], axis=1)[:, 0], axis=1).sum())}
     return out
 
 
 def _still_moving(changes, window) -> str:
-    """The wall whose pressure or force changed the most over the ``window``, in words with numbers."""
+    """The wall whose pressure or force changed the most over the ``window``, in words with numbers. The force's change counts against
+    the pressure times the wall's length: the force itself can cancel to nothing, as on two facing walls of one name."""
     def share(c):
-        return max(c["pressure_range"] / abs(c["pressure"]), max(c["force_range"]) / math.hypot(*c["force"]))
-    changes = {t: c for t, c in changes.items() if c["pressure"] and math.hypot(*c["force"])}
+        return max(c["pressure_range"], max(c["force_range"]) / c["length"]) / abs(c["pressure"])
+    changes = {t: c for t, c in changes.items() if c["pressure"]}
     if not changes:
         return ""
     tag = max(changes, key=lambda t: share(changes[t]))
@@ -650,7 +652,7 @@ def _still_moving(changes, window) -> str:
         if abs(c["force"][axis]) > 0.01 * size:
             parts.append(f"{'its force' if len(parts) == 1 else 'the one'} along {'xy'[axis]} from {c['force_before'][axis]:.4g} to {c['force'][axis]:.4g} N per metre of depth")
     return (f" In the last {window:.3g} s {', '.join(parts[:-1])}{' and ' if len(parts) > 1 else ''}{parts[-1]} (a range of up to "
-            f"{100 * share(c):.2g} %); what is left to change can be several times that.")
+            f"{100 * share(c):.2g} % of the pressure, or of the pressure times the wall's length); what is left to change can be several times that.")
 
 
 def _check_steady(doc, path, solved, mesh):
@@ -670,7 +672,7 @@ def _check_steady(doc, path, solved, mesh):
         end = float(solved.time[-1])
         entry = doc.si["physics"][path.split(".")[1]]
         window = min(transit, end / 2)
-        moving = _still_moving(wall_changes(solved, entry.get("slip_wall") or (), window), window)
+        moving = _still_moving(wall_changes(solved, entry.get("slip_wall") or (), window, mesh), window)
         _note(doc, "W-NOT-STEADY", f"{path}.end_time",
               f"the flow is still changing at end_time {end:.6g} s: at the last rate the density would change by {100 * share:.2g} % while the "
               f"gas crosses the domain once ({transit:.3g} s), so the last state is not yet the steady one."

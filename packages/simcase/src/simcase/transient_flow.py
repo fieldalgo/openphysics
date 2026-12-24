@@ -373,7 +373,7 @@ def _flag_sampling(doc, p, path, d):
     from physmat.units import Diagnostic
     doc.diagnostics.append(Diagnostic("W-WAVEFORM-SAMPLING", "study.time", (
         f"the study times do not follow the table {path}.{worst}: the solve reads it at those times alone, and what lies between them, "
-        f"{100 * missed[worst]:.2g} % of its impulse, is missed or added without a trace in the result. Put its corners among the study times, "
+        f"{100 * missed[worst]:.0f} % of its impulse, is missed or added without a trace in the result. Put its corners among the study times, "
         "and some times between them")))
 
 
