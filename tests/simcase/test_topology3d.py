@@ -193,6 +193,16 @@ def test_t4_bit_identical_in_one_process_and_in_a_fresh_one(cantilever, cantilev
     assert json.loads(fresh.stdout.strip().splitlines()[-1]) == first
 
 
+def test_a_run_leaves_nothing_behind_for_the_next_one():
+    """Post hoc (2026-12-24): whole runs in one process, a small document again after itself and after another design."""
+    small = t1()
+    small["mesh"]["element_size"], p(small)["iteration_limit"] = "0.25 m", 8
+    other = copy.deepcopy(small)
+    p(other)["volume_fraction"] = 0.4
+    first, second, _other, last = (shas(run(Document.from_dict(d), verbose=False).arrays()) for d in (small, small, other, small))
+    assert first == second == last != _other
+
+
 # ----------------------------------------------------------------------------- T5
 
 def refusal(doc):
