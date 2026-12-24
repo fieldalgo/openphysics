@@ -5901,6 +5901,28 @@
    "places": ["document", "api", "result"],
    "description": {"en": "Fraction of critical damping of each structural mode (one value or one per mode).", "ko": "각 구조 모드의 임계 감쇠 대비 비율(한 값 또는 모드마다 한 값)."}
   },
+  "observation_point_coordinates": {
+   "dimension": {"L": 1},
+   "unit": "m",
+   "menu": ["m"],
+   "kind": "ordinary",
+   "rank": ["vector"],
+   "domain": null,
+   "band": null,
+   "places": ["result"],
+   "description": {"en": "Coordinates of the points at which the sound is read (output).", "ko": "소리를 읽는 점의 좌표(출력)."}
+  },
+  "observation_point_pressure": {
+   "dimension": {"M": 1, "L": -1, "T": -2},
+   "unit": "Pa",
+   "menu": ["Pa"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": null,
+   "band": null,
+   "places": ["result"],
+   "description": {"en": "Complex acoustic pressure at the observation points (output).", "ko": "관측점의 복소 음압(출력)."}
+  },
   "input_power": {
    "dimension": {"M": 1, "L": 2, "T": -3},
    "unit": "W",

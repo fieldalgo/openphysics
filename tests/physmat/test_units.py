@@ -2196,7 +2196,8 @@ PHASE_CHANGE_MENUS = {"volumetric_latent_heat": ("J/m^3", "MJ/m^3"), "solidus_te
                       "liquidus_temperature": ("K", "mK", "degC")}
 # simcase's mechanics.vibroacoustic_exterior3d documents: the direction of an incident wave, the powers and the level.
 EXTERIOR_VIBROACOUSTIC_MENUS = {"propagation_direction": ("1",)}
-EXTERIOR_VIBROACOUSTIC_OUTPUT_ONLY = {"input_power": "W", "dissipated_power": "W", "sound_power_level": "dB"}
+EXTERIOR_VIBROACOUSTIC_OUTPUT_ONLY = {"input_power": "W", "dissipated_power": "W", "sound_power_level": "dB",
+                                     "observation_point_coordinates": "m", "observation_point_pressure": "Pa"}
 PHASE_CHANGE_OUTPUT_ONLY = {"liquid_fraction": "1", "volumetric_enthalpy": "J/m^3"}
 # simcase's thermal.phase_change2d documents: the latent and sensible parts of the stored heat and the melted area
 # and its length (results).
@@ -3490,8 +3491,8 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     assert units.quantity("initial_stress").places == ("api",) and units.quantity("initial_stress").rank == ("tensor",)
     # the rigid response of a response spectrum adds rigid_response_coefficient (api, result): 857 and 1146 until then.
     assert units.quantity("rigid_response_coefficient").places == ("api", "result")
-    # simcase's mechanics.vibroacoustic_exterior3d documents add 4 bases: 889 and 1194 until then.
-    assert len(units._ENTRIES) == 1018 and len(names) == 1348
+    # simcase's mechanics.vibroacoustic_exterior3d documents add 6 bases: 889 and 1194 until then.
+    assert len(units._ENTRIES) == 1020 and len(names) == 1350
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal
