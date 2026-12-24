@@ -1495,7 +1495,7 @@
     "tests/galerkin/test_rans_block_scales.py": 50.0,
     "tests/galerkin/test_flow3d_slip_enclosed.py": 1.5,
     "tests/galerkin/test_fsi_edges.py": 2.0,
-    "tests/galerkin/test_fsi3d.py": 45.0,
+    "tests/galerkin/test_fsi3d.py": 70.0,
     "tests/galerkin/test_fsi3d_slab.py": 188.0,
     "tests/galerkin/test_hyperelastic_svk3d.py": 2.0,
     "tests/galerkin/test_fsi3d_plate.py": 1066.0,
