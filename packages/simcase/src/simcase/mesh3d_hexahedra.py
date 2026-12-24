@@ -66,6 +66,9 @@ def validate(doc, kind) -> None:
                 where, "E-KEY-MISSING")
     if (doc.data.get("results") or {}).get("derived"):
         _refuse('results.derived: not evaluated on hexahedra yet; remove it or mesh.element_type', "results.derived")
+    if (doc.data.get("results") or {}).get("mesh_check"):
+        _refuse("results.mesh_check: not made on hexahedra yet; remove it and compare a run with a smaller mesh.element_size, or "
+                "remove mesh.element_type", "results.mesh_check")
     if p.get("material_axes"):
         _refuse(f"physics.{name}.material_axes: hexahedra take isotropic materials only; remove mesh.element_type",
                 f"physics.{name}.material_axes")
