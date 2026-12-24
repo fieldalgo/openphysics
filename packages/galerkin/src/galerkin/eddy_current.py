@@ -142,6 +142,10 @@ def _frequencies(value, *, scalar):
 _SYMMETRIC_ORDER = 10_000
 
 
+def _factor(operator):
+    return splu(operator, permc_spec="MMD_AT_PLUS_A" if operator.shape[0] >= _SYMMETRIC_ORDER else "COLAMD")
+
+
 def field_energy(problem, a):
     """``1/2 int nu |grad a|^2`` per metre of real nodal values ``a`` (..., nodes), summed element by element.
 
@@ -335,8 +339,7 @@ class Problem:
             inductance = (inductance + inductance.T)/2
             return z.real + 1j*omega*inductance, z.real.copy(), inductance, None
         q = self.load[free]
-        order = "MMD_AT_PLUS_A" if operator.shape[0] >= _SYMMETRIC_ORDER else "COLAMD"
-        x = splu(operator, permc_spec=order).solve(np.ascontiguousarray(q.astype(complex)))
+        x = _factor(operator).solve(np.ascontiguousarray(q.astype(complex)))
         admittance = np.diag(self.conductance).astype(complex) - 1j * omega * (q.T @ x)
         z = np.linalg.inv(admittance[np.ix_(s, s)])
         return z, z.real.copy(), z.imag / omega, x
@@ -353,7 +356,7 @@ class Problem:
         equation holds once the currents sum to 0, and A = A' + c, e = e' + i omega c."""
         keep = np.setdiff1d(np.arange(operator.shape[0]), [self._gauge_node()])
         response = np.zeros(self.load.shape, dtype=complex)                                   # A' of a unit e' per conductor
-        response[keep] = splu(operator[keep][:, keep].tocsc()).solve(np.ascontiguousarray(self.load[keep].astype(complex)))
+        response[keep] = _factor(operator[keep][:, keep].tocsc()).solve(np.ascontiguousarray(self.load[keep].astype(complex)))
         incidence = np.zeros((len(self.names), len(self.signals)))
         incidence[self.signals, np.arange(len(self.signals))] = 1.0
         incidence[self.reference] = -1.0
