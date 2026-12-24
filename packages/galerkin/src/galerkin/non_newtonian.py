@@ -672,6 +672,7 @@ def _solve(mesh, *, viscosity_model, mass_density, prescribed_velocity=None, tra
         return _newtonian(mesh, mu, laws, law_index, mass_density, prescribed_velocity, traction, body_force_density,
                           initial_velocity)
     problem = _Problem(mesh, mass_density, laws, law_index, None, prescribed_velocity, traction, body_force_density)
+    problem.refuse_free_motion()
     problem.temperature = _temperature_points(temperature, problem.points, laws)
     if problem.temperature is not None:          # a shifted law starts from a_T mu_start at the element's mean T
         mean_t = problem.temperature.mean(axis=1)

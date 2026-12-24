@@ -32,7 +32,7 @@ from . import _blocked_passages
 from . import _stokes3d_adapter as adapter
 from . import _stokes3d_common as common
 from ._public import ResultSurface, refuse_text
-from ._saddle_point import refusal, unresolved
+from ._saddle_point import refusal, refuse_free_motion, unresolved
 from .quadratic_mesh3d import QuadraticMesh3D
 from ._stokes3d_common import tri6_basis  # noqa: F401  (public name kept here)
 
@@ -140,6 +140,7 @@ def solve_stokes_3d(mesh, *, dynamic_viscosity, prescribed_velocity=None, tracti
         from . import _amg
         _amg.require('solver="minres-amg"')
     setup = common.Setup(mesh, dynamic_viscosity, prescribed_velocity, traction, body_force_density)
+    refuse_free_motion(mesh.nodes[setup.keys // 3], setup.keys % 3)
     found = _blocked_passages.notice(mesh, setup.keys, list(prescribed_velocity or ()), [setup.u])
     if found:
         warnings.warn(found, CellsAcrossWarning, stacklevel=2)

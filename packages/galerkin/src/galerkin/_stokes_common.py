@@ -19,7 +19,7 @@ from .core.checks import readonly_copy
 from .core.materials import region_property
 from .core.triangles import triangle_geometry
 from .mesh import Mesh
-from ._saddle_point import refusal, unresolved
+from ._saddle_point import refusal, refuse_free_motion, unresolved
 from ._public import refuse_text
 from ._shared_edges import refuse_dropped, refuse_shared_edges
 
@@ -375,6 +375,11 @@ class Stokes:
         multiplier = float(x[-1]) if gauge else 0.0
         reaction = A @ u + B.T @ pressure - load             # consistent forces at the held dofs (N/m)
         return u, pressure, multiplier, reaction
+
+    def refuse_free_motion(self):
+        """ValueError when the held velocities do not make a steady flow unique."""
+        refuse_free_motion(np.repeat(self.coords[self.fixed], 2, axis=0), np.tile([0, 1], len(self.fixed)),
+                           self.axisymmetric)
 
     def enclosed(self):
         """Whether the velocity is prescribed on every exterior edge (nodes and midpoint): no natural

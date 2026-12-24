@@ -106,6 +106,7 @@ def _solve(mesh, *, dynamic_viscosity, prescribed_velocity=None, traction=None, 
                          "violates the discrete inf-sup condition and is not offered")
     axisymmetric = _flow_coordinates.is_axisymmetric(coordinate_system)
     problem = _Stokes(mesh, dynamic_viscosity, prescribed_velocity, traction, body_force_density, axisymmetric)
+    problem.refuse_free_motion()
     return (problem, *problem.solve())
 
 
