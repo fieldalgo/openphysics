@@ -52,6 +52,7 @@ Measured on 144 contacts of steel with 129 nodes each way: `Rx` 3, 10 and 50 mm,
 - Ten stop. Seven run at 0.05 m/s with 1.2 or 2.2 GPa, where the film is very thin; three have an ellipse at 2.2 GPa and an oil of 0.4 Pa s.
 - Thin films need more nodes. `validity["grid_error"]` estimates the error of the film from the change to the coarser grid, and warns above 0.03; 43 of the 134 warn. All 134 were run again with 257 nodes. The 17 whose smallest film was more than 5 % off, and the 18 whose central film was, all warn. Where it does not warn, the smallest film was at most 1.4 % off and the central film 2.4 %. **Above the limit take the number as a sign, not as the size of the error**: at `M` = 23,000 it said 23 % of a smallest film of 4 nm, and 257 nodes gave 23 nm.
 - A run with 257 nodes takes about 25 s, for a thick oil up to 30 minutes.
+- **Where the smallest film matters, use 257 nodes both ways.** 257 along the motion and 129 across take half the time and are enough for the central film, but the smallest film lies at the sides of the contact and needs the nodes across: it stayed more than 3 % off in half of the contacts that warn. With twice as many nodes along as across, `grid_error` can also miss that error: 1.7 % was given for one that was 5.6 % off. See [validation](#validation).
 - Contacts that are long along the motion (`Ry < Rx`) are accepted, but no published value was compared for them.
 
 ## When the result cannot be trusted
@@ -117,12 +118,15 @@ These bounds were missed or could not be judged. They are kept as registered:
 | P9, order of the smallest film | 1.5 | **registered, not met**: 1.33 |
 | P13.1, bilinear pressure at 65 nodes, (30, 2), (100, 5), (30, 10), and (100, 5) with `D` = 0.2 | 1e-3 of the approach | **registered, not met**: 1.4e-3, 1.8e-3, 5.8e-3, 1.5e-3 |
 | P13.2, order of the flow left over, (100, 5) and (30, 10) | 1.50, 0.8 of P9's order | **registered, not met**: 1.46 and 1.32 |
+| A1, 257 nodes along and 129 across bring the films of the contacts that warn within 3 % of the reference | 90 % of the 19 contacts judged | **registered, not met**: 9 of 19, 47 % |
+| A2, on that grid every contact still more than 3 % off warns | all 10 | **registered, not met**: 8 of 10; the other two were 3.2 and 5.6 % off, with a `grid_error` of 1.3 and 1.7 % |
 
 - **P6 case A:** the published grid starts 2.5 half widths upstream, which starves this contact of oil. On that domain this solver gives 1.267 and 1.432 µm, within 0.3 %, and 0.250 and 0.286 µm for case B. The line-contact solver, at the same Hertz pressure and half width, gives 1.330 and 1.518 µm. Both were found after the miss.
 - **P7, `L` = 0:** with the Dowson–Higginson density the ratio depends on the pressure in the contact, and the registration did not fix the wall speed that sets it. With a constant density the ratios are 7.8 to 9.3 % above the published ones.
 - **P9:** the smallest film is taken at a node, and the nodes do not fall on its place in the same way on every grid.
 - **P13.1:** the difference falls with order 1.2 to 1.9 and is below 1e-3 at 129 nodes for three of the four contacts (3e-4, 6e-4, 2.9e-3, 4e-4). It contains the error of the solver's own rule, a uniform pressure in each cell.
 - **P13.2:** at (30, 10) the spike is steep on a uniform grid.
+- **A1, A2:** the central film was within 3 % in all 19, the smallest in 9, because it lies at the sides of the contact, where the nodes across count. A3, at most 0.6 of the time of 257 nodes both ways, is met with 0.51. The criteria were registered on 2026-12-24, before any of these runs. The 43 contacts that warn were split in two halves. The first half chose the grid: 257 by 129 repaired 7 of 16, 257 by 65 5 and 193 by 129 10; none reached 90 %, and the rule then sent 257 by 129 on. The reference has 257 nodes both ways, or 385 where that run warns itself; eight contacts have none that is quiet and were not judged. The advice stays at 257 nodes both ways.
 
 **What the evidence is worth.** Chevalier's ratios are taken from a later paper that does not state the oil laws behind them. Agreement within 5 % is weak evidence. P3 to P5 use the other engine of this project, which shares its authors but no code. There is no second coupled solver for the point contact; P6 and P13 carry the coupled solution.
 
