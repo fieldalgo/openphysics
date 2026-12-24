@@ -465,6 +465,7 @@
   "I-RICHARDS-ATMOSPHERIC-LIMIT": {"severity": "info", "en": "Some nodes of an atmospheric boundary were held at their ponding or critical pressure head: water ran off, or the soil could not supply the whole evaporation potential.", "ko": "대기 경계의 일부 절점이 담수 수두나 한계 압력 수두에 고정됨: 물이 유출되었거나 토양이 증발 잠재량을 모두 대지 못함.", "raised_by": ["simcase.richards2d"]},
   "I-RICHARDS-LEVEL-START": {"severity": "info", "en": "A water level at the first time holds its nodes at a pressure head other than the initial one, so the first step starts with a jump.", "ko": "첫 시각의 수위가 그 절점을 초기와 다른 압력 수두에 고정하므로 첫 단계가 급변으로 시작함.", "raised_by": ["simcase.richards2d"]},
   "I-RICHARDS-EVAPORATION-RESOLUTION": {"severity": "info", "en": "An atmospheric boundary dried to its critical head; the estimated excess of the evaporated amount that its surface elements add is 10 % or less.", "ko": "대기 경계가 한계 수두까지 말랐음. 표면 요소가 더하는 증발량 초과분은 10 % 이하로 추정됨.", "raised_by": ["simcase.richards2d"]},
+  "I-CORNER-MAXIMA": {"severity": "info", "en": "The prescribed velocity jumps at a corner of the flow: the largest pressure and wall shear have no limit there and are set by the mesh.", "ko": "유동의 모서리에서 주어진 속도가 뜀: 최대 압력과 벽 전단 응력은 그곳에서 한계가 없고 메시가 정함.", "raised_by": ["simcase.flow2d", "simcase.flow3d", "simcase.mhd2d", "simcase.species_transport2d"]},
   "I-NO-CURRENT": {"severity": "info", "en": "Every fixed potential of a Joule entry is equal: no current flows and nothing is heated.", "ko": "Joule 항목의 고정 전위가 모두 같음: 전류가 흐르지 않고 가열되지 않음."}
  },
  "display_groups": {
