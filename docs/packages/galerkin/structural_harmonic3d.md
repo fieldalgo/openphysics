@@ -119,8 +119,8 @@ down to 1e−5 beside it, against the same mesh with element forces in 80-bit ar
 - **registered, not met**: no refusal up to 1000 thicknesses and 1e−4 or more from the resonance on ten-node tetrahedra; 20 of 205 undamped
   solves from 168 thicknesses on are "numerically singular". On linear tetrahedra there is none.
 - **registered, not met**: no error more than 10 times its estimate; one of 1.6e−7 with an estimate of 8.1e−9. A review (1453 solves of
-  eight other bodies) found 4 on one CPU kernel and 7 on another, up to 26 times, all with a damping ratio of at most 1e−8 and within 1e−7
-  of the resonance: 2 and 4 answers there are off by 1.1e−6 and 3.1e−6 at most without a warning.
+  eight other bodies) found 4 on one CPU kernel and 7 on another, up to 27 times, all with a damping ratio of at most 1e−8 and within 1e−5
+  of the resonance. Of all its answers 2 and 4 are off by more than 1e−6 without a warning, by 1.1e−6 and 3.1e−6 at most, within 1e−7 of it.
 - **registered, not met**: at most 10 % more time for a frequency without a correction. At 5,535 unknowns it took 10 to 21 % more, at
   14,739 on linear tetrahedra 8 to 9 %, at 10,125 on ten-node ones it was within the scatter of 3 %: the added solve and element
   forces are a smaller part of a larger factorization.
@@ -129,8 +129,8 @@ The two answers above 1e−6, at 3500 and 3900 thicknesses and 1e−5 from the r
 themselves, multiplied by the resonance. The check that the factorization is unique counts the rounding of the assembled matrices, which is larger for ten-node tetrahedra;
 the correction could resolve many of these. Give the damping, or move the frequency. In the review it began at a length of 160 thicknesses
 1e−3 from an undamped resonance, at 35 thicknesses 1e−5 from it, and at 787 thicknesses at 0 Hz, a static solve, where only a frame, plate or shell model
-helps. Near these limits the last digits decide: 11 of the 1453 solves were refused on one of the two CPU kernels and answered on the other,
-within the errors above.
+helps. Near these limits the last digits decide: 11 of the 1453 solves, on the resonance itself with a damping ratio of 1e−10 or 1e−8, were refused on one of the two
+CPU kernels and answered on the other, off by 7.7e−6 to 3.6e−4 and each with an estimate above 1e−6, of which a document warns.
 
 ## A resonance between the frequencies
 
