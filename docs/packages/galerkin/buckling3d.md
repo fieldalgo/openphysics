@@ -37,7 +37,11 @@ slender members.
 Small pencils (at most 96 free components) are solved densely. Larger ones use
 ARPACK for the largest algebraic θ with an iteration cap of 300; past it, the
 largest |θ| are taken in growing sets (up to 256) and a positive θ is accepted
-once it exceeds the smallest |θ| of its set.
+once it exceeds the smallest |θ| of its set. On all but small, thin and slender meshes K is
+factored without pivoting in a nested-dissection order of the nodes, as in
+[3D elasticity](elasticity3d.md#factor-ordering), and otherwise, or when that factor fails its checks,
+in SciPy's default ordering: a plate with 125,775 displacement components took 49 s instead of
+127 s, prestress included.
 
 ## Refusals
 
