@@ -239,35 +239,38 @@ def test_the_pressure_with_a_layer_inside_is_right_beside_a_resonance(impedance)
         assert np.abs(found.acoustic_pressure - expected).max() <= 1e-6 * np.abs(expected).max()
 
 
-def test_an_almost_lossless_moving_frame_gives_one_answer_however_the_mesh_lies(monkeypatch):
-    from galerkin import _moving_frame3d
+@pytest.mark.parametrize("start, modulus, band, steps, field", [
+    (0.9, 4e7, (150.0, 200.0), 12, 0), (0.1, 6e5, (28.0, 45.0), 9, 1)])
+def test_an_almost_lossless_moving_frame_gives_one_answer_however_the_mesh_lies(start, modulus, band, steps, field, monkeypatch):
+    """At the largest pressure of a short slab, and at the largest displacement of one that fills most of the duct, where the
+    rounding of the frame's own assembled stiffness moves the resonance."""
     from galerkin.porous_acoustics import JohnsonChampouxAllard, MovingFrame
     width = 1 / 3000
     turn = np.linalg.qr(np.random.default_rng(3).normal(size=(3, 3)))[0]
     turn[:, 0] *= np.sign(np.linalg.det(turn))
     box = box_mesh(1.0, width, width, 10, 1, 1)
-    foam = (box.nodes[box.tets].mean(axis=1)[:, 0] > 0.9).astype(int)
+    foam = (box.nodes[box.tets].mean(axis=1)[:, 0] > start).astype(int)
     tags = {tag: faces for tag, faces in box.tagged_faces.items() if tag in ("x0", "x1")}
     for tag in ("y0", "y1", "z0", "z1"):
         faces = box.tagged_faces[tag]
-        deep = box.nodes[faces][:, :, 0].mean(axis=1) > 0.9
+        deep = box.nodes[faces][:, :, 0].mean(axis=1) > start
         tags |= {f"{tag}:gas": faces[~deep], f"{tag}:foam": faces[deep]}
     absorber = JohnsonChampouxAllard(porosity=0.9, airflow_resistivity=0.01, tortuosity=1.1, viscous_characteristic_length=0.1,
                                      thermal_characteristic_length=0.2, dynamic_viscosity=1.84e-5, thermal_conductivity=0.026,
                                      specific_heat_capacity=1005.0, ambient_temperature=293.0)
     inputs = dict(mass_density=DENSITY, speed_of_sound=SPEED, outward_normal_velocity={"x0": 1.0}, bonded_walls=("x1",),
                   sliding_walls=tuple(tag for tag in tags if tag.endswith(":foam")), porous_regions={"foam": MovingFrame(
-                      absorber=absorber, frame_mass_density=50.0, frame_youngs_modulus=4e7, poisson_ratio=0.3, mechanical_loss_factor=0.0)})
+                      absorber=absorber, frame_mass_density=50.0, frame_youngs_modulus=modulus, poisson_ratio=0.3, mechanical_loss_factor=0.0)})
     straight, turned = (QuadraticMesh3D(Mesh3D(nodes, box.tets, regions=foam, region_names=["gas", "foam"], tagged_faces=tags))
                         for nodes in (box.nodes, box.nodes @ turn.T))
 
     def answer(mesh, frequency):
         r = solve_acoustic_pressure_3d(mesh, frequency=frequency, **inputs)
         return r.acoustic_pressure, r.frame_displacement
-    low, high = 150.0, 200.0
-    for _ in range(12):                                                  # towards the largest response
+    low, high = band
+    for _ in range(steps):                                               # towards the largest response
         trial = np.linspace(low, high, 7)
-        best = int(np.argmax([np.abs(answer(straight, f)[0]).max() for f in trial]))
+        best = int(np.argmax([np.nanmax(np.abs(answer(straight, f)[field])) for f in trial]))
         low, high = trial[max(best - 1, 0)], trial[min(best + 1, 6)]
     peak = (low + high) / 2
 
@@ -277,4 +280,31 @@ def test_an_almost_lossless_moving_frame_gives_one_answer_however_the_mesh_lies(
         return max(np.abs(p - q).max() / np.abs(p).max(), np.abs(u[on] - v[on] @ turn).max() / np.abs(u[on]).max())
     now = spread()
     monkeypatch.setattr(acoustics3d, "_corrected", lambda solved, *a: (solved, 0.0))
-    assert now <= 1e-7 < spread() and _moving_frame3d.LARGEST_BACKWARD_ERROR == 1e-10
+    assert now <= 1e-7 < spread()
+
+
+def test_the_elastic_forces_of_a_frame_come_from_differences():
+    """Those of the assembled matrix, except that a frame that moves as a whole has none: there the matrix leaves its rounding."""
+    from galerkin._moving_frame3d import Frames
+    turn = np.linalg.qr(np.random.default_rng(3).normal(size=(3, 3)))[0]
+    box = box_mesh(1.0, 1e-3, 1e-3, 6, 1, 1)
+    mesh = Mesh3D(box.nodes @ turn.T, box.tets)
+    cells = QuadraticMesh3D(mesh).tets
+    frames = Frames(mesh, cells, int(cells.max()) + 1, 100.0, [(np.arange(len(cells)), 50.0, 1.0, 3e5 - 2e3j, 2e5 - 1e3j)], [], [])
+    assembled = frames.own + frames.inert
+    rng = np.random.default_rng(1)
+    u = rng.normal(size=3 * frames.count) + 1j * rng.normal(size=3 * frames.count)
+    forces = frames.strains(u)
+    assert np.abs(forces - assembled @ u).max() <= 1e-13 * np.abs(forces).max()
+    whole = np.ones(3 * frames.count)
+    assert not np.any(frames.strains(whole)) and np.any(assembled @ whole)
+    assert frames.strains.cancellation(u) >= 1
+
+
+def test_a_wrong_displacement_alone_is_corrected():
+    """Fields are judged one by one: here the second is off by 1e-3 of itself and 1e-12 of the first."""
+    y, exact = np.array([1.0, 1.001e-9], dtype=complex), np.array([1.0, 1e-9])
+    fields = tuple(((lambda v, k=k: v[k:k + 1]), lambda v: 1.0) for k in range(2))
+    parts = (lambda v: np.array([v[0], 0]), lambda v: np.array([0, v[1]]))
+    found, left = acoustics3d._corrected(y, lambda r: r, np.zeros(2, dtype=complex), np.arange(2), parts, lambda v: 0 * v, exact, fields)
+    assert abs(found[1] - exact[1]) <= 1e-12 * exact[1] and left <= 1e-12

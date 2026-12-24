@@ -682,8 +682,8 @@ def _solve_with_jumps(system, load, pressure, fixed, cut, impedance, omega, elas
     y[free] = scale[free] * sol
 
     elastic_y, rest_y = _products(jumps, layers, impedance, omega, elastic, rest)
-    y[free], left = _corrected(y[free], lambda r: scale[free] * lu.solve(scale[free] * r), held, free, elastic_y, rest_y, load, lambda y: jumps.T @ y,
-                               elastic.cancellation)
+    y[free], left = _corrected(y[free], lambda r: scale[free] * lu.solve(scale[free] * r), held, free, (elastic_y,), rest_y, load,
+                               ((lambda y: jumps.T @ y, elastic.cancellation),))
     resolved(left)
     return jumps.T @ y, _lost_in_layers(y, layers, impedance)
 
@@ -769,15 +769,16 @@ def _solve_with_frames(system, rhs, pressure, fixed, cut, impedance, omega, fram
     def corrected_by(elastic_y, rest_y, spread):
         size = len(pressure)
 
-        def run(values, solve, held, free, others, load):
-            nothing = np.zeros(len(held) - size, dtype=complex)
+        def run(values, solve, held, free, elastic_u, others, load, moves):
+            nothing, still = np.zeros(len(held) - size, dtype=complex), np.zeros(size, dtype=complex)
 
             def beside(x):
                 out = -others(x)
                 out[:size] += rest_y(x[:size])
                 return out
-            values, left = _corrected(values, solve, held, free, lambda x: np.concatenate([elastic_y(x[:size]), nothing]), beside, load,
-                                      lambda x: spread(x[:size]), elastic.cancellation)
+            values, left = _corrected(values, solve, held, free,
+                                      (lambda x: np.concatenate([elastic_y(x[:size]), nothing]), lambda x: np.concatenate([still, elastic_u(x)])),
+                                      beside, load, ((lambda x: spread(x[:size]), elastic.cancellation), (moves, frames.strains.cancellation)))
             resolved(left)
             return values
         return run
@@ -852,13 +853,13 @@ class _Differences:
 
 def _corrected_pressure(solved, lu, held, free, elastic, rest, load):
     """``_corrected`` for the pressures themselves. elastic: ``_Gradients`` or ``_Differences``; rest: a matrix."""
-    return _corrected(solved, lu.solve, held, free, elastic, lambda p: rest @ p, load, lambda p: p, elastic.cancellation)
+    return _corrected(solved, lu.solve, held, free, (elastic,), lambda p: rest @ p, load, ((lambda p: p, elastic.cancellation),))
 
 
-def _corrected(solved, solve, held, free, elastic, rest, load, pressure, cancellation):
-    """``corrected`` for the ``free`` unknowns of elastic(y) - rest(y) = load with the values ``held`` elsewhere. solve: by the factor of
-    the free ones; elastic: the products of the stiffness; pressure(y): the pressures, by which sizes are judged; cancellation:
-    of ``_Gradients`` or ``_Differences`` for them."""
+def _corrected(solved, solve, held, free, elastic, rest, load, fields):
+    """``corrected`` for the ``free`` unknowns of sum elastic(y) - rest(y) = load with the values ``held`` elsewhere. solve: by the factor
+    of the free ones; elastic: the products of each stiffness. fields: for each stiffness (the field of y it acts on, the pressure or
+    the frame's displacement, and the ``cancellation`` of its products); sizes are judged field by field."""
     zero = np.zeros(len(held), dtype=complex)
 
     def field(values, start):
@@ -867,15 +868,19 @@ def _corrected(solved, solve, held, free, elastic, rest, load, pressure, cancell
         return out
 
     def forces(y):
-        return (elastic(y) - rest(y))[free]
+        return (sum(part(y) for part in elastic) - rest(y))[free]
 
     def sizes(step, values):
-        size = np.max(np.abs(step), initial=0.0)
-        return np.max(np.abs(pressure(field(step, zero)))) / np.max(np.abs(pressure(field(values, held)))) if size else 0.0
+        if not np.max(np.abs(step), initial=0.0):
+            return 0.0
+        change, whole = field(step, zero), field(values, held)
+        largest = [(np.max(np.abs(of(change))), np.max(np.abs(of(whole)))) for of, _ in fields]
+        return max(a / b if b else (np.inf if a else 0.0) for a, b in largest)
 
     def moved(values):
         y = field(values, held)
-        return np.finfo(float).eps * cancellation(pressure(y)) * sizes(solve(elastic(y)[free]), values)
+        return np.finfo(float).eps * sum(cancellation(of(y)) * sizes(solve(part(y)[free]), values)
+                                         for part, (of, cancellation) in zip(elastic, fields))
 
     return corrected(solved, solve, lambda v: forces(field(v, held)) - load[free], lambda v: forces(field(v, zero)), sizes, moved)
 
@@ -1026,7 +1031,8 @@ def solve_acoustic_pressure_3d(mesh, *, frequency, mass_density, speed_of_sound,
         lengths = float(np.min(c)) / f / np.linalg.norm(np.ptp(given_mesh.nodes, axis=0))
         why = (f"the wavelength is {lengths:.0f} times the length of this long, thin mesh with an absorbing layer" if pml is not None and lengths > 10
                else f"the frequency {f:g} Hz is too close to a resonance of the cavity")
-        raise ValueError(f"singular acoustic system to double precision: {why}; rounding can still move the pressure by {left:.1e} of "
+        raise ValueError(f"singular acoustic system to double precision: {why}; rounding can still move "
+                         f"{'the pressure or the displacement of the frame' if moving else 'the pressure'} by {left:.1e} of "
                          f"itself, more than {UNRESOLVED:g}")
 
     if moving & set(fluids or {}):
