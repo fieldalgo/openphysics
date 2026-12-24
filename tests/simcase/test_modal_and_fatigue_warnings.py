@@ -128,6 +128,24 @@ def test_a_mode_partly_moving_with_the_base_is_told():
     assert found.code == "W-MODES-INCOMPLETE" and "the next mode, at" in found.message
 
 
+def test_one_mode_of_a_nearly_square_section_is_told():
+    """Found in review (2026-12-24): the spectrum is down to 1.03 times a0 at the second bending mode, so the bound of the missing
+    mass is small and nothing was said. The mode left out moves with the base, and so does most of the first one."""
+    data = quake(62, [0, 1, 1], 1, "cqc", 1000, 17)
+    entry = data["physics"]["p"]
+    entry["supports"] = {"left": "fixed", "right": "fixed"}
+    entry["design_spectrum"]["frequency"]["values"] = [1, 310, 328, 400, 1e7]
+    entry["design_spectrum"]["spectral_acceleration"]["values"] = [2.4, 2.4, 2.08, 2, 2]
+    one, (found,) = told(data)
+    assert found.code == "W-RIGID-MODES"
+    entry["rigid_response"] = "lindley_yow"
+    with_it, none = told(data)
+    entry["mode_count"] = 20
+    many, _ = told(data)
+    assert not none and with_it.base_shear[1:] == pytest.approx(many.base_shear[1:], rel=0.05)
+    assert one.base_shear[2] < 0.85 * many.base_shear[2]
+
+
 def test_the_modes_below_the_peak_are_named():
     """The first two modes of the 500 mm bar lie below the peak at 200 Hz."""
     data = quake(30, [0, 0, 1], 8, "cqc")
