@@ -1563,6 +1563,10 @@ MOVING_FRAME_OUTPUT_ONLY = {"frame_displacement": "m", "frame_dissipation": "W",
 # The registry addition of galerkin.layered_acoustics.
 LAYERED_MENUS = {"incidence_angle_limit": ("deg", "rad", "mrad", "urad"), "azimuth_angle": ("deg", "rad", "mrad", "urad"), "coincidence_frequency": ("Hz", "kHz")}
 LAYERED_OUTPUT_ONLY = {"thomasson_sound_absorption_coefficient": "1"}
+# The registry addition of galerkin.frame3d's plastic hinges: the capacities of a member (inputs) and the plastic
+# rotations and largest normal force of a run (outputs).
+FRAME_PLASTIC_MENUS = {"plastic_moment": ("N mm", "N m", "kN m"), "squash_load": ("N", "kN")}
+FRAME_PLASTIC_OUTPUT_ONLY = {"plastic_rotation": "rad", "largest_normal_force": "N"}
 # The registry addition of galerkin.perforated_plates and interior impedances.
 PLATE_HOLE_MENUS = {"hole_diameter": ("um", "mm", "m"), "plate_thickness": ("um", "mm", "m"), "open_area_ratio": BARE,
                     "end_resistance_factor": BARE, "end_mass_factor": BARE, "perforation_constant": BARE, "hole_spacing": ("um", "mm", "m")}
@@ -2140,7 +2144,7 @@ def test_r11_every_menu_equals_the_design_table():
               ACTUATION_MENUS, ROTATING_MODES_MENUS, ROTATING_MODES_OUTPUT_ONLY, LOW_MACH_MENUS,
               SMALL_SIGNAL_MENUS, SMALL_SIGNAL_OUTPUT_ONLY, POROUS_MENUS, POROUS_OUTPUT_ONLY, PLATE_HOLE_MENUS,
               PLATE_HOLE_OUTPUT_ONLY, MOVING_FRAME_OUTPUT_ONLY, MOVING_FRAME_MENUS, ACOUSTIC_BAND_MENUS,
-              LAYERED_MENUS, LAYERED_OUTPUT_ONLY)
+              LAYERED_MENUS, LAYERED_OUTPUT_ONLY, FRAME_PLASTIC_MENUS, FRAME_PLASTIC_OUTPUT_ONLY)
     assert set().union(*tables) == set(BASES) and sum(len(t) for t in tables) == len(BASES)
     for base, menu in {**DESIGN_MENUS, **PHASE2_MENUS, **PHASE3_MENUS, **PHASE3_L3_MENUS,
                        **PHASE3_L3_RADIUS_MENUS, **GROUP_INDEX_MENUS, **PML_SEARCH_MENUS, **MAGNETOSTATICS_MENUS,
@@ -2187,7 +2191,7 @@ def test_r11_every_menu_equals_the_design_table():
                        **EXPLICIT_BULK_VISCOSITY_MENUS, **EXPLICIT_ENERGY_CHECK_MENUS, **EHL_MENUS,
                        **ORTHOTROPIC_DOCUMENT_MENUS, **ROTATING_MODES_MENUS, **LOW_MACH_MENUS,
                        **SMALL_SIGNAL_MENUS, **POROUS_MENUS, **PLATE_HOLE_MENUS, **MOVING_FRAME_MENUS,
-                       **ACOUSTIC_BAND_MENUS, **LAYERED_MENUS}.items():
+                       **ACOUSTIC_BAND_MENUS, **LAYERED_MENUS, **FRAME_PLASTIC_MENUS}.items():
         want = menu + ((CANONICAL_ADDED[base],) if base in CANONICAL_ADDED else ())
         assert units.menu(base) == want, (base, units.menu(base), want)
     for base, menu in DESIGN_AMENDMENTS.items():            # an amendment only adds units to a design menu
@@ -2224,7 +2228,7 @@ def test_r11_every_menu_equals_the_design_table():
                        **FLOW3D_LINEAR_OUTPUT_ONLY,
                        **EXPLICIT_CONTACT_IMPULSE_OUTPUT_ONLY,
                        **ROTATING_MODES_OUTPUT_ONLY,
-                       **SMALL_SIGNAL_OUTPUT_ONLY}.items():
+                       **SMALL_SIGNAL_OUTPUT_ONLY, **FRAME_PLASTIC_OUTPUT_ONLY}.items():
         assert units.menu(base) == (unit,), (base, units.menu(base), unit)
         assert units.quantity(base).places == ("result",) or base in OUTPUT_AND_API, base
 
@@ -3132,7 +3136,11 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     for name in SHELL_PATH_MENUS:
         assert units.quantity(name).places == (("result",) if name == "largest_facet_rotation" else ("api",)), name
     # solve_duct_heat_entry of galerkin.duct_heat adds five bases, one of them also as a maximum: 897 and 1187 until then.
-    assert len(units._ENTRIES) == 902 and len(names) == 1193
+    # galerkin.frame3d's plastic hinges add plastic_moment and squash_load (api) and plastic_rotation and
+    # largest_normal_force (results; FRAME_PLASTIC_MENUS, FRAME_PLASTIC_OUTPUT_ONLY): 902 and 1193 until then.
+    for name in FRAME_PLASTIC_MENUS:
+        assert units.quantity(name).places == ("api",), name
+    assert len(units._ENTRIES) == 906 and len(names) == 1197
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal

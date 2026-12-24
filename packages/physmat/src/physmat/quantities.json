@@ -6134,6 +6134,50 @@
    "places": ["result"],
    "description": {"en": "Share of a mode's elastic energy carried by the members' Saint-Venant torsion (output).", "ko": "모드의 탄성 에너지 가운데 부재의 Saint-Venant 비틀림이 차지하는 몫(출력)."}
   },
+  "plastic_moment": {
+   "dimension": {"M": 1, "L": 2, "T": -2},
+   "unit": "N m",
+   "menu": ["N mm", "N m", "kN m"],
+   "kind": "ordinary",
+   "rank": ["vector"],
+   "domain": {"min_exclusive": "0"},
+   "band": null,
+   "places": ["api"],
+   "description": {"en": "Fully plastic capacities (T_p, M_py, M_pz) of a frame member's ends: torque and bending moments about the local y and z axes.", "ko": "골조 부재 끝단의 완전 소성 내력 (T_p, M_py, M_pz): 비틀림 모멘트와 국부 y, z축에 대한 굽힘 모멘트."}
+  },
+  "squash_load": {
+   "dimension": {"M": 1, "L": 1, "T": -2},
+   "unit": "N",
+   "menu": ["N", "kN"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": {"min_exclusive": "0"},
+   "band": null,
+   "places": ["api"],
+   "description": {"en": "Squash load N_p = yield stress x area of a frame member: the axial force at which the whole section yields.", "ko": "골조 부재의 압궤 하중 N_p = 항복 응력 x 단면적: 단면 전체가 항복하는 축력."}
+  },
+  "plastic_rotation": {
+   "dimension": {},
+   "unit": "rad",
+   "menu": ["rad"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": null,
+   "band": null,
+   "places": ["result"],
+   "description": {"en": "Rotation of a plastic hinge at a frame member's end: the jump of the rotation across it (output).", "ko": "골조 부재 끝단 소성 힌지의 회전: 힌지를 가로지르는 회전의 불연속(출력)."}
+  },
+  "largest_normal_force": {
+   "dimension": {"M": 1, "L": 1, "T": -2},
+   "unit": "N",
+   "menu": ["N"],
+   "kind": "ordinary",
+   "rank": ["scalar"],
+   "domain": {"min": "0"},
+   "band": null,
+   "places": ["result"],
+   "description": {"en": "Largest magnitude of a frame member's normal force over the events of a plastic-hinge run (output).", "ko": "소성 힌지 해석의 사건들에 걸친 골조 부재 축력 크기의 최댓값(출력)."}
+  },
   "mode_displacement": {
    "dimension": {},
    "unit": "1",
