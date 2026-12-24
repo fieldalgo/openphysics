@@ -2649,7 +2649,7 @@ try {
   }
 
   // ---- SX: version 16 sections 5.1, 5.2, 6.1 and 6.2 on a worker that builds all four: defeature groups with Keep and
-  // a confirmation, the groups the kernel cannot remove kept by one button, an enclosure, a cavity of a counted void and
+  // a confirmation, the groups the kernel cannot remove kept in the same preview, an enclosure, a cavity of a counted void and
   // a repair whose sewn tolerance grew ----
   {
     const made = {};
@@ -2696,6 +2696,7 @@ try {
         groups: [...document.querySelectorAll('#cad-prep-groups li')].map(li => li.textContent), confirm: !!document.getElementById('cad-prep-confirm'),
         failed: [...document.querySelectorAll('#cad-prep-failed li, #cad-prep-failed p')].map(li => li.textContent),
         keepFailed: document.getElementById('cad-prep-keep-failed')?.textContent ?? null,
+        keptNote: [...document.querySelectorAll('#cad-prep-kept-failed p, #cad-prep-kept-failed li')].map(x => x.textContent),
         report: [...document.querySelectorAll('#cad-prep-repair li')].map(li => li.textContent)}));
     };
     const rows = tab => tab.evaluate(() => [...document.querySelectorAll('#cad-feature-tree li[data-kind] > span.cad-feature-title')].map(s => s.textContent));
@@ -2723,13 +2724,12 @@ try {
       await tab.click('#cad-preview-apply').catch(() => {}); await settle(tab);
       r.applied = await rows(tab);
       await tab.screenshot({path: join(out, `sx-defeature-${lang}.png`)});
-      // a hole whose wall the kernel cannot remove alone: named, and kept by the button
+      // a hole whose wall the kernel cannot remove alone: kept in the same preview, in one step, and named under it
       await open(tab, 'failed', made.failed);
       await tab.selectOption('#cad-prep-kind', 'defeature').catch(() => {});
       await set(tab, '#cad-defeature-holes', '5'); await set(tab, '#cad-defeature-fillets', ''); await set(tab, '#cad-defeature-chamfers', '');
-      r.failed = await preview(tab);
+      r.failed = r.keptFailed = await preview(tab);
       await tab.locator('#cad-preview-bar').screenshot({path: join(out, `sx-failed-${lang}.png`)}).catch(() => {});
-      r.keptFailed = await preview(tab, '#cad-prep-keep-failed');
       await tab.click('#cad-prep-confirm').catch(() => {});
       await tab.click('#cad-preview-apply').catch(() => {}); await settle(tab);
       r.failedApplied = await rows(tab);
@@ -2792,14 +2792,14 @@ try {
       await t2.close();
     }
     const en = result.en ?? {}, ko = result.ko ?? {};
-    check('SX on the worker with all four: defeature groups with Keep and a confirmation, the groups the kernel cannot remove kept by one button, an enclosure, a cavity of a counted void, a repair closed exactly by extending a face (also from the import offer at the listing\'s estimate), and one sewn with its tolerance excused',
+    check('SX on the worker with all four: defeature groups with Keep and a confirmation, the groups the kernel cannot remove kept in the same preview, an enclosure, a cavity of a counted void, a repair closed exactly by extending a face (also from the import offer at the listing\'s estimate), and one sewn with its tolerance excused',
       en.defeature?.state === 'shown' && /^5 groups found · 5 removed · 0 kept$/.test(en.defeature.summary ?? '') && en.defeature.confirm === true && en.defeature.apply === true
       && /^body3 · Volume [\d,.]+ → [\d,.]+ mm³/.test(en.defeature.measures ?? '')
       && /^5 groups found · 4 removed · 1 kept$/.test(en.kept?.summary ?? '') && en.confirmed === false
       && en.applied?.some(t => /^defeature\d+/.test(t))
-      && en.failed?.state === 'refused' && /cannot remove 1 group \(hole \d+\)\. Keep it and apply again, or use smaller sizes\./.test(en.failed.text ?? '')
-      && en.failed.keepFailed === 'Keep the 1 group that cannot be removed, and preview again'
-      && ko.failed?.keepFailed === '지울 수 없는 묶음 1개를 남기고 다시 미리보기' && /CAD 커널이 묶음 1개\(구멍 \d+\)를 지우지 못합니다/.test(ko.failed.text ?? '')
+      && en.failed?.state === 'shown' && en.failed.keepFailed === null
+      && en.failed.keptNote?.[0] === 'The CAD kernel cannot remove 1 group, so this preview keeps it; Apply records the clean-up with it kept.' && /^\S+ \d+ · /.test(en.failed.keptNote[1] ?? '')
+      && ko.failed?.keptNote?.[0] === 'CAD 커널이 지울 수 없는 묶음 1개를 이 미리보기는 남깁니다. 적용하면 그 묶음을 남긴 채 정리를 기록합니다.'
       && en.keptFailed?.state === 'shown' && /^2 groups found · 1 removed · 1 kept$/.test(en.keptFailed.summary ?? '') && en.failedApplied?.some(t => /^defeature\d+/.test(t))
       && en.enclosure?.state === 'shown' && /Volume 7000 mm³/.test(en.enclosure.measures ?? '') && en.enclosureApplied?.some(t => /^enclosure\d+/.test(t))
       && en.voids === 'of 1' && ko.voids === '(1개 중)'
