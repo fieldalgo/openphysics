@@ -15,7 +15,7 @@ from scipy.special import jv
 
 pytest.importorskip("meshloom")
 from simcase import Document, cli, run  # noqa: E402
-from simcase.skin_depth import loss_weighted_ratio  # noqa: E402
+from simcase.skin_depth import exact_volumes, loss_error, loss_weighted_ratio  # noqa: E402
 
 EXAMPLES = Path(__file__).resolve().parents[2] / "examples" / "simcase"
 SKIN = "W-SKIN-DEPTH"
@@ -65,6 +65,52 @@ def test_a_coarse_wire_is_reported_and_the_advised_size_mends_it():
     rod["element_size"] = f"{1e3 * size:.6g} mm"
     result, found = solved(data)
     assert not found and abs(off(result)) < 0.05
+
+
+def ball(size, permeability=1.0):
+    """A copper sphere of 1 mm in a solenoid, at 2 kHz: the skin depth is 1.5 mm for mu_r = 1."""
+    round_ = lambda name, kind, r, z, material, **more: {"id": name, "name": name, "type": kind, "cx": 0, "cy": 0, "r": r,  # noqa: E731
+                                                         "material": material, **z, **more}
+    wall = {"type": "box", "id": "air", "name": "air", "xmin": -3.4, "xmax": 3.4, "ymin": -3.4, "ymax": 3.4, "zmin": -2.2, "zmax": 2.2,
+            "material": "air"}
+    ends = {"zmin": -1.4, "zmax": 1.4}
+    return {"openphysics": "0.3", "name": "ball", "geometry": {"version": 1, "components": {"c": {
+        "dimension": "3d", "length_unit": "mm", "domain": {k: v for k, v in wall.items() if k[1:] in ("min", "max")},
+        "background": {"material": None}, "features": [
+            wall, round_("winding", "cylinder", 2.4, ends, "air", element_size="0.5 mm"), round_("gap", "cylinder", 1.8, ends, "air"),
+            round_("ball", "sphere", 1.0, {"cz": 0}, "metal", element_size=size)]}}},
+        "materials": {"air": {}, "metal": {"electrical_conductivity": f"{SIGMA!r} S/m", "relative_permeability": permeability}},
+        "physics": {"p": {"type": "em.eddy_current3d", "frequency": "2000 Hz", "coils": {"s": {
+            "type": "solenoid", "center": ["0 mm", "0 mm"], "inner_radius": "1.8 mm", "outer_radius": "2.4 mm", "zmin": "-1.4 mm",
+            "zmax": "1.4 mm", "turns": 3, "current": "10 A"}}}},
+        "mesh": {"element_size": "0.7 mm"}, "results": {"save_fields": False, "plots": False}}
+
+
+def test_a_coarse_ball_is_reported_though_its_skin_is_deep():
+    """Two thirds of a skin depth in radius: the elements are short against it, but the facets cut 0.13 of the volume."""
+    fine = solved(ball("0.16 mm"))[0].resistance_inductance()[0][0, 0]
+    result, found = solved(ball("1 mm"))
+    off = result.resistance_inductance()[0][0, 0] / fine - 1
+    assert off < -0.1 and len(found) == 1 and "the shape of the conductor" in found[0].message
+    volume = exact_volumes(result.built)["ball"]
+    assert volume == pytest.approx(4e-9 * np.pi / 3)
+    inputs = result.inputs
+    said = loss_error(result.eddy_current, inputs.currents, inputs.electrical_conductivity, inputs.relative_permeability, {"ball": volume})
+    assert 0.5 < said / -off < 2.0
+    assert said > loss_error(result.eddy_current, inputs.currents, inputs.electrical_conductivity, inputs.relative_permeability, {})
+
+
+def test_the_impedance_error_is_quadratic_and_zero_for_a_uniform_field():
+    """A uniform B has no jumps; twice the current has four times the error; E is counted in metal alone."""
+    from galerkin.eddy_current3d import impedance_error
+    result, _found = solved(example("eddy_current_coaxial_line"))
+    eddy, inputs = result.eddy_current, result.inputs
+    sigma, mu_r = inputs.electrical_conductivity, inputs.relative_permeability
+    one, two = (np.array(impedance_error(eddy, np.array([k]), sigma, mu_r)) for k in (1.0, 2.0))
+    assert two == pytest.approx(4 * one, rel=1e-12) and np.all(np.abs(one) > 0)
+    even = SimpleNamespace(space=eddy.space, mesh=eddy.mesh, angular_frequency=eddy.angular_frequency,
+                           magnetic_flux_density=np.ones_like(eddy.magnetic_flux_density), electric_field=0 * eddy.electric_field)
+    assert np.abs(impedance_error(even, np.array([1.0]), sigma, mu_r)).max() < 1e-20 * abs(1 / mu_0)
 
 
 @pytest.mark.parametrize("name", ["eddy_current_coaxial_line", "induction_rod_in_solenoid", "transient_eddy3d_rod_step"])

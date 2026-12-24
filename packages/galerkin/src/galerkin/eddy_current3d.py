@@ -560,6 +560,43 @@ def port_values(result: EddyCurrent3DResult, coefficients) -> tuple:
     return np.concatenate([I_s, c[n:]]), np.concatenate([c[:n], V_c])
 
 
+def impedance_error(result: EddyCurrent3DResult, coefficients, electrical_conductivity, relative_permeability) -> tuple:
+    """(j omega int nu e_B . e_B dV, int sigma e_E . e_E dV): the two terms of an estimate of the mesh error of I^T Z I for the field
+    with column weights ``coefficients``, at real port currents I.
+
+    I^T Z I is a quadratic functional of the field, so its error is that functional of the field's error, without a conjugate. e is
+    the difference between the field of a tetrahedron (B constant, E linear) and its averages at the nodes, over the tetrahedra of
+    the same material. A field that the elements hold exactly, as the E of a sphere that turns with its axis, has none: what the facets
+    of a curved surface cut off is not in it."""
+    space, mesh, c = result.space, result.mesh, np.asarray(coefficients, dtype=complex)
+    sigma, mu_r = np.asarray(electrical_conductivity, dtype=float), np.asarray(relative_permeability, dtype=float)
+    g, volume = tet_gradients(mesh)
+    tets, n = np.asarray(mesh.tets), mesh.num_nodes
+
+    def integral(field, tet, weight, material):
+        """int weight e . e dV of (T', 4, 3) corner values on the tetrahedra ``tet``."""
+        _, kind = np.unique(material, axis=0, return_inverse=True)
+        _, node = np.unique((kind.ravel()[:, None] * n + tets[tet]).ravel(), return_inverse=True)
+        share = np.repeat(volume[tet], 4)
+        total, node = np.bincount(node, share), node.reshape(-1, 4)
+        square = np.zeros(len(tet), dtype=complex)
+        for a in range(3):
+            load = share * field[:, :, a].ravel()
+            mean = (np.bincount(node.ravel(), load.real) + 1j * np.bincount(node.ravel(), load.imag)) / total
+            e = mean[node] - field[:, :, a]
+            square += np.sum(e * e, axis=1) + e.sum(axis=1) ** 2       # 20 times the mean of e^2, e linear
+        return complex(np.sum(weight * volume[tet] * square) / 20.0)
+    everywhere, metal = np.arange(len(tets)), np.flatnonzero(sigma > 0)
+    flux = np.repeat((result.magnetic_flux_density[:, :, :len(c)] @ c)[:, None, :], 4, axis=1)
+    magnetic = integral(flux, everywhere, 1.0 / (mu_0 * mu_r), np.column_stack([mu_r, sigma > 0]))
+    dofs = (result.electric_field[:, :len(c)] @ c)[space.tet_edges[metal]] * space.signs[metal]
+    corner = np.zeros((len(metal), 4, 3), dtype=complex)
+    for e, (i, j) in enumerate(zip(_I, _J)):                          # lambda_i grad lambda_j - lambda_j grad lambda_i
+        corner[:, i] += dofs[:, e, None] * g[metal, j]
+        corner[:, j] -= dofs[:, e, None] * g[metal, i]
+    return 1j * result.angular_frequency * magnetic, integral(corner, metal, sigma[metal], sigma[metal])
+
+
 def electric_field_at_centroids(result: EddyCurrent3DResult) -> np.ndarray:
     """E (T, 3, k) at tetrahedron centroids from its edge dofs."""
     g, _ = tet_gradients(result.mesh)
