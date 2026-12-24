@@ -107,6 +107,8 @@
   JSON으로 쓴 이름 붙은 절점·부재의 골조: 정적, 고유진동수, 선형 좌굴
 - [대변위 3D 골조(`mechanics.frame_large_displacement3d`)](../packages/simcase/frame_large_displacement3d.md):
   같은 골조가 큰 변위와 회전에서 따라가는 정적 경로, 하중 제어나 호장법; 극한점, 분기점, 멈춘 경로
+- [큰 처짐의 쉘, 좌굴을 지나서(`mechanics.shell_large_displacement3d`)](../packages/simcase/shell_large_displacement3d.md):
+  하중이 커지는 동안 좌굴과 뛰어넘기를 지나 쉘을 따라가는 문서
 
 ## Python 계약과 수식
 

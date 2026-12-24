@@ -177,7 +177,8 @@ V^(2/3)의 최댓값, 즉 응력 × 요소 면적입니다. 하중이 없으면 
 
 끝에 하중을 받는 외팔보의 처짐은 끝 회전 0.3 rad에서 약 4 %, 0.5 rad에서 10 % 틀립니다. 전에는 처짐이 길이의 95 %에 이른 문서도
 말없이 풀렸습니다. `"accept": {"W-SMALL-STRAIN": "이유"}`가 이를 인정합니다.
-[`mechanics.hyperelasticity3d`](mechanics_hyperelasticity3d.md)는 큰 변형을 따라갑니다.
+[`mechanics.hyperelasticity3d`](mechanics_hyperelasticity3d.md)는 큰 변형을 따라가고,
+[`mechanics.shell_large_displacement3d`](shell_large_displacement3d.md)는 판과 쉘의 큰 처짐을 따라갑니다.
 
 **경고가 없다고 좌굴하지 않는다는 뜻은 아닙니다.** 좌굴 하중을 넘은 기둥은 옆 하중이 충분히 굽힐 때만
 알립니다. 이를 검사하는 `mechanics.frame3d`만 다릅니다. [`mechanics.buckling3d`](mechanics_buckling3d.md)나
