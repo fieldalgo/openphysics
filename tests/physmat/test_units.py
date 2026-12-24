@@ -1117,9 +1117,10 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # W-CRACK-FACES-OVERLAP of the same crack (loads that close it): 241 and 150 until then.
     # W-WAVEFORM-SAMPLING, W-POTENTIAL-JUMP, W-CHARGE-REVERSAL and W-QUASISTATIC of the electroquasistatics documents: 249
     # until then.
-    assert len(codes) == 266
+    # W-CHARGE-TIME-STEP and W-FIELD-RESOLUTION of the electroquasistatics documents: 266 and 171 until then.
+    assert len(codes) == 268
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 58
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 171
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 173
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 37
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])

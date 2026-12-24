@@ -14,18 +14,18 @@ skin effect, no inductance, no wave propagation. Breakdown and discharges are no
   "name": "Conductance and capacitance of two electrodes between grounded plates (3D)",
   "geometry": {"version": 1, "components": {"cell": {
     "dimension": "3d", "length_unit": "mm",
-    "domain": {"xmin": -6, "xmax": 6, "ymin": -4, "ymax": 4, "zmin": -4, "zmax": 4},
+    "domain": {"xmin": -6, "xmax": 6, "ymin": -3, "ymax": 3, "zmin": -4, "zmax": 4},
     "background": {"material": "liquid"},
     "features": [
-      {"name": "west_electrode", "type": "sphere", "cx": -2.5, "cy": 0, "cz": 0, "r": 1, "material": null},
-      {"name": "east_electrode", "type": "sphere", "cx": 2.5, "cy": 0, "cz": 0, "r": 1, "material": null}]}}},
+      {"name": "west_electrode", "type": "sphere", "cx": -3, "cy": 0, "cz": 0, "r": 2, "material": null},
+      {"name": "east_electrode", "type": "sphere", "cx": 3, "cy": 0, "cz": 0, "r": 2, "material": null}]}}},
   "materials": {"liquid": {"relative_permittivity": 80, "electrical_conductivity": "0.01 S/m"}},
   "physics": {"field": {
     "type": "em.electroquasistatic3d",
     "frequency": {"unit": "Hz", "values": [1000, 1000000]},
     "prescribed_electric_potential": {"west_electrode": "1 V", "east_electrode": "-1 V", "z0": "0 V", "z1": "0 V"},
     "admittance_matrix": {"ground": ["z0", "z1"]}}},
-  "mesh": {"element_size": "1 mm"},
+  "mesh": {"element_size": "0.55 mm"},
   "study": {"type": "single"}
 }
 ```
@@ -45,6 +45,8 @@ relaxation of the 2D example as a plate.
 - **`W-QUASISTATIC`** has no exact field to use: each body of joined conducting regions counts ωμ0|σ − iωε|D²/3 of its share
   of the terminals' power, D the longest side of its bounding box across the current. That is right for a layer between
   electrodes fed at one end and too large for a loop, so the message says «up to».
+- **`W-FIELD-RESOLUTION`** comes above an estimate of 3 %: on concentric spheres the estimate was 0.5 to 2 times the error where
+  that was over 1 %.
 - **Region names**: on the extrusion route a region has its material's name.
 
 ## Size

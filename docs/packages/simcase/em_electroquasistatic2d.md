@@ -53,8 +53,8 @@ frequencies.
   `{"waveform": "sine", "amplitude", "frequency", "phase"}`, amplitude · **sin**(2πft + phase), or
   `{"waveform": "table", "time", "values"}`. `study` is `{"type": "transient", "time": ...}` with any spacing, at most
   20,001 instants. `time_integration` is `"sdirk2"` (default, second order) or `"backward_euler"` (first order).
-  Backward Euler never reverses a charge, and nothing warns when its steps are long: one step of a relaxation time leaves
-  50 % of a charge where 37 % is right, two of half of it 44 %.
+  Backward Euler never reverses a charge but needs far shorter steps: one step of a relaxation time leaves 50 % of a charge
+  where 37 % is right.
 - **At a frequency**, a potential is a peak value or `{"amplitude", "phase"}`, amplitude · **cos**(2πft + phase).
   `frequency` is one value above 0 Hz or a tagged array. `admittance_matrix: {"ground": [names]}` also gives the matrix of
   the other conductors against those names.
@@ -102,6 +102,11 @@ With two conductors at different potentials the summary has `two_terminal`: tan 
 and capacitance (a planar component without a `depth` gives the parallel conductance and capacitance per metre). Mesh
 arrays and `time` or `frequency` are saved too.
 
+**The largest field** of an element is a mean over it, and converges slower than everything above: beside a round electrode in
+a coarse mesh it was up to 45 % low while the admittance was right to 5 %. At a sharp edge it has no limit. **The energy lost** in
+a run in time is not the trapezoid of `joule_power`: with few steps that was up to 2.8 times the right value. Between two instants
+at constant potentials it is the sum of V × the change of `charge` over the conductors, less the change of `stored_energy`.
+
 ## Warnings
 
 `--strict` ends with 3 for each of them. Once you have judged one, give its reason in the physics entry:
@@ -112,6 +117,13 @@ arrays and `time` or `frequency` are saved too.
   times, or `"backward_euler"`.
 - **`W-WAVEFORM-SAMPLING`** (`study.time`, before the solve): the longest step leaves fewer than 20 steps in a period of a
   sine. At 20 steps the charge of a two-layer plate was 0.06 % off, at 10 0.3 %, at 5 1.3 %.
+- **`W-CHARGE-TIME-STEP`** (`study.time`): the steps are too long. Where a step changes a charge or a conduction current by
+  much (more than 40 % of its largest value with `sdirk2`, 10 % with `backward_euler`), the run is repeated with every step
+  halved, which takes two to three times as long again. The warning comes above an estimated error of 3 % of the largest value;
+  the summary has it as `estimated_time_error`.
+- **`W-FIELD-RESOLUTION`** (`mesh.element_size`): the mesh is too coarse. The field averaged at the nodes is compared with that of
+  the elements, at no extra solve. The warning comes above an estimated error of 2 % (3D: 3 %) in charges, currents and loss; the
+  summary has it as `estimated_mesh_error`. With one or two elements across a gap the error can be several times the estimate.
 - **`W-QUASISTATIC`** (`frequency`): what this model leaves out matters for a region, for any of the reasons below.
 - **`W-POTENTIAL-JUMP`**: two conductors at different potentials, at any instant or phase, meet without a gap. Near the
   corner their charge grows by the same amount at every halving of the elements, so it is a value of the mesh: leave a gap. At
@@ -158,6 +170,20 @@ Registered before the implementation; `tests/simcase/test_em_electroquasistatic2
 After an independent review (post hoc): two joined copper sheets 0.1 mm thick and 4 mm apart have a missing reactance of 89 %
 of the impedance at 10 kHz by the estimate and 83 % by the review's own calculation, two tubes 85 % and 82 %; the charges of
 both faces of a board between oil layers agree with the closed form within 1e-4.
+
+A search for wrong answers without a warning, on random documents against closed forms (an electrode's edge: against a mesh
+eight times finer). Its first round found the errors on the left, and the two warnings above came from it (post hoc); the last
+column is new random documents.
+
+| Documents | Errors over 5 % | Largest without a warning | With the warnings, new documents |
+|---|---|---|---|
+| 250 voltage steps on two layers, 1 to 30 steps | 87 | 23 % | 94 over 5 %, all warned |
+| 100 coaxial sections and concentric shells, coarse meshes | 32 | 8.9 % | 31 of 99, all warned |
+| 120 of them with a thin layer, 0.5 to 30 % of the gap | 1 | 5.5 % | 1, warned |
+| 37 strip electrodes with an edge | 22 | 22 % | 25 of 40, all warned |
+
+In a round between, with the mesh warning at 3 %, four of the round documents passed without it at up to 7.4 %: that is why it is at
+2 %. One of the 220 would have passed at 2 % too, 7.1 % off on a mesh of 96 nodes.
 
 The thresholds of the warnings, 21 refusals before meshing, saving and reading back, and six injected faults (rad/s for Hz, a
 flipped phase, a forgotten depth, the conduction current passed off as the total, electrode nodes in the interface charge,
