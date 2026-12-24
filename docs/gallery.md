@@ -101,6 +101,9 @@ limits. Each script is run on its own and writes one PNG.
 | [First 3D heat document in time: a chip that warms up](packages/simcase/thermal_transient3d_tutorial.md) | [`chip_warmup.py`](../examples/simcase/chip_warmup.py) | Temperature of a chip after it is switched on, run and by hand, with short and long time steps |
 | [First 3D thermal stress document: a strip of two metals](packages/simcase/mechanics_thermoelastic3d_tutorial.md) | [`bimetal_strip.py`](../examples/simcase/bimetal_strip.py) | A warmed steel and brass strip: its deflection, and the stress through both metals |
 | [First 3D vibration document: how a steel arm rings](packages/simcase/mechanics_modes3d_tutorial.md) | [`arm_modes.py`](../examples/simcase/arm_modes.py) | The six lowest motions of an arm held at one end, with their frequencies |
+| [First 3D Joule heating documents: a copper strip that carries 232 A](packages/simcase/joule3d_tutorial.md) | [`current_strip.py`](../examples/simcase/current_strip.py) | Temperature along a strip that carries a current, and its warming and cooling |
+| [First moisture documents: plastic on copper in damp air](packages/simcase/moisture3d_tutorial.md) | [`damp_strip.py`](../examples/simcase/damp_strip.py) | Moisture in a compound over four weeks, and the bending of a strip that swells |
+| [First unit cell: a circuit board with copper vias](packages/simcase/homogenization_tutorial.md) | [`via_cell.py`](../examples/simcase/via_cell.py) | Temperature around the vias of a board, and its conductivity along and across them |
 
 ## Limits
 

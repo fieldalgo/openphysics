@@ -161,3 +161,31 @@ def test_arm_modes(tmp_path):
     assert values["frequency"] == pytest.approx([512.0, 1263.5, 3172.3, 6448.3, 7411.1, 8733.0], rel=1e-3)
     assert values["theory"] == pytest.approx([509.6, 1274.0, 3193.7, 6280.1, 7984.3, 8942.5], rel=1e-4)
     assert values["warnings"] == []
+
+
+def test_current_strip(tmp_path):
+    values = quick("current_strip", tmp_path, "simcase", options=())
+    assert values["current"] == pytest.approx(232.0, rel=1e-9) and values["power"] == pytest.approx(9.28, rel=1e-9)
+    assert values["by_hand"] == pytest.approx(329.7436, abs=1e-3) and values["steady"] == pytest.approx(329.75, abs=0.01)
+    assert values["table"][10.0] == pytest.approx((318.79, 319.68), abs=0.01)
+    assert values["table"][60.0] == pytest.approx((301.59, 301.04), abs=0.01) and values["warnings"] == []
+
+
+def test_damp_strip(tmp_path):
+    values = quick("damp_strip", tmp_path, "simcase", options=())
+    run, hand = zip(*values["uptake"][1:])
+    assert run == pytest.approx([0.335, 0.655, 0.817, 0.959, 0.998], abs=1e-3) and run == pytest.approx(hand, abs=4e-3)
+    run, hand = zip(*values["tip"])
+    assert run == pytest.approx([10.96e-6, 12.68e-6], rel=3e-3) and hand == pytest.approx([10.55e-6, 12.19e-6], rel=1e-3)
+    assert values["warnings"] == []
+
+
+def test_via_cell(tmp_path):
+    meshloom = pytest.importorskip("meshloom")
+    if not meshloom.kernel_available():
+        pytest.skip("meshloom's compiled kernel is not built in this environment")
+    values = quick("via_cell", tmp_path, "simcase", options=())
+    assert values["by_hand"][0.3] == pytest.approx((0.3456, 27.846), rel=1e-3)
+    for diameter, (across, along) in {0.3: (0.348, 27.32), 0.6: (0.540, 109.54)}.items():
+        assert values["found"][diameter] == pytest.approx((across, along), rel=5e-3)
+    assert values["warnings"] == []

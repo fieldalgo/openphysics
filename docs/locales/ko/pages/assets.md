@@ -37,6 +37,9 @@
 | `docs/gallery/chip_warmup.png` | `examples/simcase/chip_warmup.py`가 `thermal_chip_warmup3d.json`으로 그린 그림. 숫자는 [안내](packages/simcase/thermal_transient3d_tutorial.md)에 있음. 재료값은 근사 예제 입력 |
 | `docs/gallery/bimetal_strip.png` | `examples/simcase/bimetal_strip.py`가 `thermoelastic_bimetal3d.json`으로 그린 그림. 숫자는 [안내](packages/simcase/mechanics_thermoelastic3d_tutorial.md)에 있음. 재료값은 근사 예제 입력 |
 | `docs/gallery/arm_modes.png` | `examples/simcase/arm_modes.py`가 `modes_arm3d.json`으로 그린 그림. 숫자는 [안내](packages/simcase/mechanics_modes3d_tutorial.md)에 있음. 재료값은 근사 예제 입력 |
+| `docs/gallery/current_strip.png` | `examples/simcase/current_strip.py`가 `joule_strip3d.json`과 `joule_strip_warmup3d.json`으로 그린 그림. 숫자는 [안내](packages/simcase/joule3d_tutorial.md)에 있음. 재료값은 근사 예제 입력 |
+| `docs/gallery/damp_strip.png` | `examples/simcase/damp_strip.py`가 `moisture_compound3d.json`과 `hygrothermal_strip3d.json`으로 그린 그림. 숫자는 [안내](packages/simcase/moisture3d_tutorial.md)에 있음. 재료값은 근사 예제 입력 |
+| `docs/gallery/via_cell.png` | `examples/simcase/via_cell.py`가 `homogenization_copper_via3d.json`으로 그린 그림. 숫자는 [안내](packages/simcase/homogenization_tutorial.md)에 있음. 재료값은 근사 예제 입력 |
 | `tests/gmshio/data/unit_square.geo`, `unit_square.msh` | reader·검사와 함께 커밋 `b2fe26a`에 도입한 단위 정사각형 형상과 메시 fixture. `.geo`에 점·변·physical tag를 명시함 |
 | `tests/gmshio/data/meshine_utf8_names.msh` | meshine `write_msh`가 쓴 사면체 하나(영역 `공동`, 경계 `é`), UTF-8 365바이트. gmshio 시험이 meshine을 import하지 않도록 `tests/gmshio/test_gmshio_file_encoding.py`가 읽음 |
 
