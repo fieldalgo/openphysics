@@ -677,12 +677,12 @@ def jacobi_scaled(kff):
 #: a symmetric tangent with an eigenvalue |μ| ≤ CRITICAL ‖K_s‖∞, by a verified bound, is critical: the sign of that
 #: eigenvalue is rounding, so above DENSE_LIMIT no count is given for it (amendment 1 of the sparse count)
 CRITICAL = 1e-10
-#: method B takes the eigenvalues nearest 0 in sets of this many, doubled until the count is verified
+#: method B takes the eigenvalues nearest 0 in sets of this many, doubled until its stopping test holds
 LANCZOS_FIRST = 12
-#: method B's verification: the most negative eigenvalue found must reach λ_min (1 − LANCZOS_REACH)
+#: method B's stopping test: the most negative eigenvalue found must reach λ_min (1 − LANCZOS_REACH)
 LANCZOS_REACH = 1e-8
 #: up to this many unknowns, method B takes all eigenvalues at once when the sets reach n − 2 (ARPACK takes at most
-#: n − 2); above it, a count that is not verified by then is an error
+#: n − 2); above it, a count whose stopping test does not hold by then is an error
 LANCZOS_ALL = 200
 
 
@@ -711,13 +711,14 @@ def _bound(ksym, vector):
 
 
 def lanczos_count(ksym):
-    """Method B: the verified Lanczos count of a sparse symmetric matrix, as a Count, or CountError.
+    """Method B: the Lanczos count of a sparse symmetric matrix, as a Count, or CountError.
 
     λ_min by ``eigsh(which="SA", k=1)``; when λ_min ≥ 0 the count is 0. Otherwise the k eigenvalues nearest 0 (shift
     and invert at 0, one sparse LU), k = 12, 24, 48, … up to n − 2, until the most negative one found is at most
-    λ_min (1 − 1e-8) and a positive one is found: all the negative eigenvalues are then among them. Up to LANCZOS_ALL
-    unknowns all eigenvalues are taken when k reaches n − 2. The state is critical (no count) when an eigenvector
-    found gives ‖K_s v‖ ≤ CRITICAL ‖K_s‖∞."""
+    λ_min (1 − 1e-8) and a positive one is found. That is not a proof that all the negative eigenvalues are among
+    them: ARPACK can miss a copy of a repeated eigenvalue, and a symmetric frame has repeated eigenvalues, so a
+    count from here can be too small. Up to LANCZOS_ALL unknowns all eigenvalues are taken when k reaches n − 2.
+    The state is critical (no count) when an eigenvector found gives ‖K_s v‖ ≤ CRITICAL ‖K_s‖∞."""
     n = ksym.shape[0]
     norm = _infinity_norm(ksym)
     floor = CRITICAL * norm
@@ -778,8 +779,8 @@ def inertia(ksym, dense_limit=None):
     """The number of negative eigenvalues of a symmetric matrix, as a Count. Up to DENSE_LIMIT unknowns
     (``dense_limit``, for tests) the negative pivots of the dense LDLᵀ (Sylvester's law; method "dense"). Above, the
     LDLᵀ with diagonal pivots when its checks accept it (``ldl_diagonal_count``, method "ldl-diag"), else the
-    verified Lanczos count (``lanczos_count``, method "lanczos"): -1 with ``critical`` when the matrix is singular to
-    rounding, CountError when it cannot be verified; no count is guessed."""
+    Lanczos count (``lanczos_count``, method "lanczos", which can miss a copy of a repeated eigenvalue): -1 with
+    ``critical`` when the matrix is singular to rounding, CountError when its stopping test does not hold."""
     n = ksym.shape[0]
     if n == 0:
         return Count(0, "dense")
@@ -801,7 +802,7 @@ def inertia(ksym, dense_limit=None):
 
 def ldl_diagonal_count(ksym):
     """Method A, then B: the negative pivots of an LDLᵀ with diagonal pivots (``core.solve.diagonal_pivot_factor``,
-    method "ldl-diag") when its acceptance checks pass, else the verified Lanczos count (``lanczos_count``). An
+    method "ldl-diag") when its acceptance checks pass, else the Lanczos count (``lanczos_count``). An
     accepted factor's state is critical (no count) when four steps of inverse iteration with it give a unit v with
     ‖K_s v‖ ≤ CRITICAL ‖K_s‖∞."""
     ksym = sp.csc_matrix(ksym)
