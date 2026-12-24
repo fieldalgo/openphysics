@@ -210,7 +210,7 @@ export function createCadPanel({ops=null,physics=null,assembly=null}={}){
   mountAssemblyPanels(tree,doc,{word,apply,ops:assembly,state:assemblyState,selection,faceTables:reply??null,notice:assembly?.cadAssemblyNotice?.(doc)??null,onSelect:()=>ctx.render(),request:ctx.request});
   // stage 7c section 1.5: the contact rows of the last replacement, flagged rows first, with their choices
   mountContactRows(tree,doc,{word,apply,setState:physics?.setInterfaceState});
-  if(reply)mountStepFiles(tree,doc,{word,apply,ops:{replaceCadPartFile:assembly?.replaceCadPartFile},refusal:(e,d)=>cadRefusal({code:e.code,params:e.params,path:e.path},d)??{en:String(e.message??e),ko:String(e.message??e)},request:ctx.request,notice:physics?.cadOperationNotice?.(doc)??null});
+  if(reply)mountStepFiles(tree,doc,{word,apply,ops:{replaceCadPartFile:assembly?.replaceCadPartFile,replaceCadAssemblyFile:assembly?.replaceCadAssemblyFile},refusal:(e,d)=>cadRefusal({code:e.code,params:e.params,path:e.path},d)??{en:String(e.message??e),ko:String(e.message??e)},request:ctx.request,notice:physics?.cadOperationNotice?.(doc)??null});
   // the unit of every part, placement and offset at once (changeCadUnit takes an assembly)
   if(reply)unitSelect(inspector,doc,drafts,apply,word);
   // version 16 section 5.2: clean-up features and the defeature survey are of a part's body, so an assembly says where

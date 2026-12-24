@@ -801,3 +801,5 @@ export function cadContactNotice(before,after){
 }
 
 export {CadDocumentError};
+// version 16 section 4.3: replacing the file of an assembly built from it
+export {replaceCadAssemblyFile} from './workspace-cad-step-replace.mjs';

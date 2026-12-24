@@ -476,9 +476,29 @@ export async function exportStepFile(doc,{request,save,say,refusal}){
  * `notice`, the document's cadOperationNotice, says each remap of the last replacement.
  * Returns the section, or null when the document keeps no file.
  */
+/**
+ * The lines of an assembly file's replacement (version 16 section 4.3), [{key, en, ko}] from the notice's `moved`
+ * (instances kept where the user placed them), `vanished` (instances whose placement the new file no longer has) and
+ * `kept_files` (part definitions whose part the new file no longer has, kept with the old text). Instances are named
+ * by their name and ID.
+ */
+export function assemblyReplaceLines(notice,doc){
+ const who=ids=>ids.map(id=>{const x=(doc?.instances??[]).find(i=>i.id===id);return x?.name?`${x.name} (${id})`:id;}).join(', ');
+ const part=id=>{const p=(doc?.parts??[]).find(q=>q.id===id);return p?.name?`${p.name} (${id})`:id;};
+ const out=[];
+ if(notice?.moved?.length)out.push({key:'moved',en:`Kept where you placed them, not moved to the new file's positions: ${who(notice.moved)} (moved, or held by mates instead of a fixed constraint).`,
+  ko:`새 파일의 위치로 옮기지 않고 사용자가 놓은 자리에 두었습니다: ${who(notice.moved)} (옮겼거나 고정 구속 대신 메이트로 배치함).`});
+ if(notice?.vanished?.length)out.push({key:'vanished',en:`The new file no longer places ${who(notice.vanished)}: kept where they were, with their part, and no longer linked to the file.`,
+  ko:`새 파일은 더 이상 ${who(notice.vanished)}을(를) 배치하지 않습니다. 부품과 함께 있던 자리에 두고, 파일과의 연결은 끊었습니다.`});
+ for(const k of notice?.kept_files??[])out.push({key:'kept_file',en:`The new file no longer has the part of ${part(k.part)}: it keeps the old file's text as its own file ${k.file}. Delete it and its instances to drop that text.`,
+  ko:`새 파일에는 ${part(k.part)}의 부품이 없습니다. 이 부품 정의는 이전 파일의 내용을 자기 파일 ${k.file}로 지킵니다. 그 내용을 버리려면 부품 정의와 인스턴스를 지우세요.`});
+ return out;
+}
+
 export function mountStepFiles(host,doc,{word,apply,ops,say=null,refusal,request=null,notice=null}){
  const assembly=doc?.kind==='assembly';
- const files=assembly?(doc.parts??[]).flatMap(p=>(p.files??[]).map(f=>({...f,key:`${p.id}/${f.id}`,part:p.id})))
+ // version 16 section 4.2.4: an assembly built from a file holds it in its own files, replaced over every part at once
+ const files=assembly?[...(doc.files??[]).map(f=>({...f,key:f.id,part:null,whole:true})),...(doc.parts??[]).flatMap(p=>(p.files??[]).map(f=>({...f,key:`${p.id}/${f.id}`,part:p.id})))]
   :(doc?.files??[]).map(f=>({...f,key:f.id,part:null}));
  if(!files.length)return null;
  const el=(tag,props={},...children)=>{const n=document.createElement(tag);for(const [k,v] of Object.entries(props)){if(k==='dataset')Object.assign(n.dataset,v);else if(k in n)n[k]=v;else n.setAttribute(k,v);}n.append(...children);return n;};
@@ -486,7 +506,7 @@ export function mountStepFiles(host,doc,{word,apply,ops,say=null,refusal,request
  const ul=el('ul',{});
  for(const f of files){
   const pick=el('input',{type:'file',accept:'.step,.stp',hidden:true,dataset:{replaceFile:f.key}});
-  const able=typeof (assembly?ops?.replaceCadPartFile:ops?.replaceCadFile)==='function'&&typeof request==='function';
+  const able=typeof (f.whole?ops?.replaceCadAssemblyFile:assembly?ops?.replaceCadPartFile:ops?.replaceCadFile)==='function'&&typeof request==='function';
   const button=el('button',{type:'button',disabled:!able},word('Replace…','교체…'));
   button.onclick=()=>pick.click();
   pick.onchange=async()=>{
@@ -501,13 +521,13 @@ export function mountStepFiles(host,doc,{word,apply,ops,say=null,refusal,request
     const listed={before:await list(f.name,f.text),after:await list(chosen.name,text)};
     if(!root.isConnected)return;      // drawn again meanwhile: this panel's document is no longer the model's
     const entry={name:chosen.name,text,listed};
-    next=assembly?ops.replaceCadPartFile(doc,f.part,f.id,entry):ops.replaceCadFile(doc,f.id,entry);
+    next=f.whole?ops.replaceCadAssemblyFile(doc,f.id,entry):assembly?ops.replaceCadPartFile(doc,f.part,f.id,entry):ops.replaceCadFile(doc,f.id,entry);
    }catch(e){return say(refusal(e,doc));}
    if(next===doc||JSON.stringify(next)===JSON.stringify(doc))return;
-   const scope=assembly?new Set((doc.instances??[]).filter(i=>i.part===f.part).map(i=>i.id)):null;
+   const scope=assembly&&!f.whole?new Set((doc.instances??[]).filter(i=>i.part===f.part).map(i=>i.id)):null;
    apply(next,{en:`Replace ${f.name} by ${chosen.name}`,ko:`${f.name}을(를) ${chosen.name}(으)로 교체`},{contacts:{scope}});
   };
-  const name=el('span',{translate:false});name.textContent=`${assembly?`${f.part} · `:''}${f.id} · ${f.name} · ${f.bytes} B`;
+  const name=el('span',{translate:false});name.textContent=`${assembly&&!f.whole?`${f.part} · `:''}${f.id} · ${f.name} · ${f.bytes} B`;
   ul.append(el('li',{dataset:{file:f.key}},name,' ',button,pick));
  }
  // stage 7c section 1.4: the last replacement's remaps (cadOperationNotice's `remapped`)
@@ -520,6 +540,8 @@ export function mountStepFiles(host,doc,{word,apply,ops,say=null,refusal,request
     `${r.import}은(는) 이제 새 파일의 솔리드 #${r.to}을(를) 읽습니다(이전 #${r.from}). 면 번호가 새로 매겨졌으니 면을 다시 고르세요.`);
   box.append(p);
  }
+ // version 16 section 4.3: what replacing an assembly's file left as it was (assemblyReplaceLines)
+ for(const t of assemblyReplaceLines(notice,doc)){const p=el('p',{className:'cad-step-files-assembly',dataset:{kind:t.key}});p.textContent=word(t.en,t.ko);box.append(p);}
  // version 16 section 4.3: names and colours the replacement kept although the new file differs, and those it filled
  const hex=c=>'#'+c.map(x=>Math.round(x*255).toString(16).padStart(2,'0')).join('');
  for(const d of notice?.appearance??[]){
