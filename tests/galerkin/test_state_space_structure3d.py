@@ -770,6 +770,8 @@ def test_l1_l2_a_static_answer_that_is_a_tenth_too_stiff_warns():
 
     (linear, said), (quadratic, silent) = stored(mesh), stored(QuadraticMesh3D(mesh))
     missing = 1 - linear / quadratic
-    assert 0.2 < missing < 0.24 and silent == [] and len(said) == 1
-    told = int(said[0].split("about ")[1].split("%")[0]) / 100
+    # Its modes are told as well since their limit went from 20 to 15 % of the energy.
+    [static] = [one for one in said if "a load moves it too little" in one]
+    assert 0.2 < missing < 0.24 and silent == [] and len(said) == 2 and "of a mode" in said[0] + said[1]
+    told = int(static.split("about ")[1].split("%")[0]) / 100
     assert told == pytest.approx(missing, abs=0.02)

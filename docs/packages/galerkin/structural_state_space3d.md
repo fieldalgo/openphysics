@@ -71,7 +71,7 @@ the interfaces held. The static response is that of the full mesh.
 - A load or an output point that supports hold in its direction does nothing: a `NoEffectWarning` names it, and its error is 0.
 - The error of the mesh is not included. A `LockingWarning` tells when linear tetrahedra are much too stiff in the modes up to the
   limit or in the static response to an input, as in a rubber pad under a plate; use a `QuadraticMesh3D` for bending and for nearly incompressible bodies.
-  For a static response it warns when its estimate reaches 10 % and says how much; for a mode from a frequency about 12 % too high. **No warning does not mean less than 10 %**: [a block or pad that moves 31 % too little passed](#linear-tetrahedra).
+  For a static response it warns when its estimate reaches 10 % and says how much; for a mode from a frequency about 8 % too high. **No warning does not mean less than 10 %**: [a block or pad that moves 31 % too little passed](#linear-tetrahedra).
 
 ## Validation
 
