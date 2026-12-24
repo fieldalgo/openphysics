@@ -246,10 +246,15 @@ the previous file or none, never half of one.
 propagation that costs a few runs instead of thousands. With a `design` both run; without one only the surrogate
 runs, and Sobol indices, Morris screening and exceedance are refused, since they need samples.
 
-- **Points.** The centre x0 is the inputs' means (each family's closed form). Each input i is stepped to x0 ± h σ_i,
-  and each output gets two more points along its own linearized direction, x0 ± h δ with δ_i = J_i σ_i² / SD_lin.
-  That makes 2d + 1 + 2 per output runs. With one input that direction is the input's axis, so its points are
-  reused and the surrogate takes 3 runs. The plan counts these runs as at most `surrogate`. Each point is an ordinary
+- **Points.** The centre x0 is the inputs' means (each family's closed form). Two steps are used, both in standard
+  deviations: the inner step h and the outer step t = max(1.5, 1.5 h).
+  - Each input i is stepped to x0 ± h σ_i and x0 ± t_i σ_i.
+  - Each output gets four more points along its own linearized direction, x0 ± h δ and x0 ± t_g δ, with
+    δ_i = J_i σ_i² / SD_lin.
+  - Where x0 ± t σ leaves a bounded input's support, t is reduced to the largest value in (h, t] that fits, by
+    bisection to 1e-6 h, per input and per direction.
+  - That makes 4d + 1 + 4 per output runs. With one input the direction is the input's axis, so its points are
+    reused and the surrogate takes 5 runs. The plan counts these runs as at most `surrogate`. Each point is an ordinary
   sample, recorded in `samples.jsonl` as part `surrogate` with its `role`, and resume covers it.
 - **Estimates.** J_i = (f(+) − f(−)) / (2 h σ_i); the mean is f(x0), with no second-order correction; the variance
   is Σ J_i² σ_i²; the share of input i is J_i² σ_i² / Σ J_k² σ_k². The interval is f(x0) ± z σ, the central interval
@@ -259,18 +264,39 @@ runs, and Sobol indices, Morris screening and exceedance are refused, since they
     stepped past a bound;
   - a failed surrogate run (listed in `failures`);
   - an output that does not vary at the points, by main's round-off rule.
-- **Flagged.** The curvature ratio along a direction is r = |f(+) + f(−) − 2 f(x0)| / (2 h SD_lin), taken along each
-  input and along the output's direction; a zero numerator gives 0. When max r > 0.1 the surrogate is flagged.
-  - The flag adds the code `W-UNCERTAINTY-SURROGATE` and the sentence "the delta method's mean and standard
-    deviation are first-order: the output curves within ±h σ of the inputs (curvature ratio … along …, above 0.1);
-    its mean is biased and its spread can be off; sample the inputs".
+- **Flagged.** The surrogate is flagged when any of these reasons holds. A zero numerator gives 0.
+
+  | Reason | Quantity | Flagged when |
+  |---|---|---|
+  | curvature | r = \|f(x0 + s) + f(x0 − s) − 2 f(x0)\| / (2 s² SD_lin), with s the step in SDs, at h and at t, along each input and along the output's direction | max r > 0.1 |
+  | mean bias | β = Σ_i (f(x0 + h σ_i e_i) + f(x0 − h σ_i e_i) − 2 f(x0)) / (2 h² SD_lin), signed | \|β\| > 0.1 |
+  | inflation | ι = √(1 + 2 Σ_i r_i²) − 1, with the r_i at h | ι > 0.05 |
+  | odd curvature, per input | odd_i = \|J_i(t_i) − J_i(h)\| σ_i / ((t_i² − h²) SD_lin), with J_i(s) the central slope at ±s σ_i | max odd_i > 0.04 |
+  | odd curvature, along the direction | odd_g = \|S(t_g) − S(h)\| / ((t_g² − h²) \|S(h)\|), with S(s) the slope along δ | odd_g > 0.04 |
+
+  - Each reason has its own sentence, all under the one code `W-UNCERTAINTY-SURROGATE`, for example "the
+    delta method's mean and standard deviation are first-order: the output curves within ±h σ of the inputs
+    (curvature ratio … over one standard deviation along …, above 0.1); its mean is biased and its spread can be off;
+    sample the inputs".
   - `--strict` exits 3 on the flag, and it cannot be acknowledged.
   - For one normal input and y = a x + b x², r = |b σ / a|, and at r = 0.1 the delta SD is low by 1 % and its mean
     biased by 0.1 SD. The direction's ratio catches an interaction along the output's own direction, which no axis
     step sees (Y = X1 X2 + X1 + X2: r = 0.354).
+  - β catches small curvatures that add up: 20 inputs with r_i = 0.0991 each give β = 1.98. ι catches the case where
+    they cancel in the mean and still widen the spread: the mirrored sum gives β = 0 and ι = 0.180.
+  - The odd ratios catch an output whose slope changes away from the centre, which no second difference sees:
+    x³, sin 3x, a clip, or x1 + 0.4 x2³ where x2's own slope is small. odd_i is divided by SD_lin, not by the input's
+    slope, which can be 0.
+  - When no t ≥ 1.1 h fits an input's support or the direction, that odd check is not made (null in the record),
+    and the output's summary line says "the odd-curvature check along … could not be made: a step beyond ±h σ
+    leaves its support".
+  - β and ι assume symmetric inputs. With a lognormal input, a triangular one whose mode is not its midpoint, or a
+    truncated normal with unequal tails, their sentences add "(an estimate: … is skewed)".
+  - The record's `curvature` holds the r_i, `outer` (the ratios at t), `bias`, `inflation`, `odd` and `steps` (the
+    t used); `reasons` lists each reason with its value, and `notes` the checks not made.
 - **Against the samples.** With both, `surrogate_check` gives each output's SD ratio and mean shift in sampling SDs.
   - The mean disagrees when the sampling interval of the mean excludes the delta mean and the shift exceeds
-    0.1 √d SD, the bias the flag allows.
+    0.1 SD, the bias β allows.
   - The SD disagrees when its interval excludes the delta SD and the two differ by more than 5 %.
   - Either adds "the delta method disagrees with the samples: …" and the same code. Nothing switches from one method
     to the other by itself.
