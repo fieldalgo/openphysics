@@ -270,7 +270,7 @@ def messages(**changes):
 def test_p11_each_warning_on_one_side_of_its_limit():
     r, text = messages()
     assert "starved" not in text and "z of the Roelands" not in text and "half width" not in text and r.validity["inlet_length_ratio"] is None
-    assert ("not resolved" in text) == (r.validity["spike_step"] > 0.5)
+    assert ("sets the height" in r.statement) == (r.validity["spike_step"] > 0.5)
     a = r.hertz_half_widths[0]
     assert "starved" in messages(inlet_length=1.6 * a)[1] and "starved" not in messages(inlet_length=6 * a)[1]
     assert "z of the Roelands" in messages(dynamic_viscosity=ehl.RoelandsViscosity(dynamic_viscosity=0.001, pressure_viscosity_coefficient=2e-8))[1]
@@ -284,9 +284,9 @@ def test_p11_each_warning_on_one_side_of_its_limit():
 @pytest.mark.slow
 def test_p11_a_thin_film_and_a_barus_oil_under_a_high_pressure():
     thin = messages(**{**inputs(1000, 5)[0], "node_count": 97})
-    assert "raise node_count" in thin[1] and thin[0].validity["grid_error"] > 0.03
+    assert "may be several times this. Raise node_count; the next grid is 193" in thin[1] and thin[0].validity["grid_error"] > 0.03
     steep = messages(**{**inputs(30, 10)[0], "node_count": 65})
-    assert "pressure is not resolved" in steep[1] and steep[0].validity["spike_step"] > 0.5
+    assert steep[0].validity["spike_step"] > 0.5 and "sets the height of the pressure spike" in steep[0].statement and "spike" not in steep[1]
     barus = {**inputs(100, 10, law="barus")[0], "compressibility": "dowson-higginson"}
     assert "Barus law overstates" in messages(**barus)[1]
 
@@ -306,6 +306,73 @@ def test_p11_no_unfinished_answer(monkeypatch):
     monkeypatch.setattr(ehl, "TIME_STEPS", 2)
     with pytest.raises(ehl.ElastohydrodynamicConvergenceError, match="did not converge"):
         ehl.solve_point_contact(**inputs(30, 2)[0], node_count=65)
+
+
+def on_the_last_grid(monkeypatch, name, change, count=65):
+    """The method ``name`` of the grid with ``count`` nodes, wrapped by ``change(method, grid, *arguments)``."""
+    method = getattr(ehl._Point, name)
+    monkeypatch.setattr(ehl._Point, name, lambda self, *a: change(method, self, *a) if np.shape(a[0])[0] == count else method(self, *a))
+
+
+def ripple(solve, grid, *a):
+    p, *rest = solve(grid, *a)
+    return np.maximum(p * (1 + 0.3 * (-1.0) ** np.add.outer(*map(np.arange, grid.shape))), 0), *rest
+
+
+def thicker(solve, grid, *a):
+    p, h0, *rest = solve(grid, *a)
+    return p, h0 + 0.2 * grid.film(p, h0)[ehl._middle(grid)], *rest
+
+
+@pytest.mark.parametrize("fault", [ripple, thicker, lambda solve, grid, p, h0, load, *a: solve(grid, p, h0, 0.8 * load, *a)],
+                         ids=["a rippled pressure", "a thicker film", "a smaller load"])
+def test_an_answer_that_breaks_the_equations_is_refused(monkeypatch, fault):
+    """Faults that no warning told of once the pressure step had become a statement (amendment 7)."""
+    on_the_last_grid(monkeypatch, "solve", fault)
+    with pytest.raises(ehl.ElastohydrodynamicConvergenceError, match="unbalanced"):
+        ehl.solve_point_contact(**inputs(30, 2)[0], node_count=65)
+
+
+@pytest.mark.parametrize("force, speed, nodes", [(2000, 1.05, 65), (300, 0.2, 65), (50, 1.0, (129, 33)), (50, 1.0, (33, 129)), (50, 1.0, 65)])
+def test_a_coarse_grid_in_either_direction_is_told(force, speed, nodes):
+    """A review found films 28, 33 and 4 % too thin here without a warning: no grid coarser in both directions was solved."""
+    oil = ehl.RoelandsViscosity(dynamic_viscosity=0.04, pressure_viscosity_coefficient=2.2e-8)
+    with pytest.warns(ehl.ElastohydrodynamicWarning, match="[rR]aise node_count"):
+        r = ehl.solve_point_contact(reduced_radius=(0.01, 0.01), force=force, wall_velocity=(speed, speed), dynamic_viscosity=oil,
+                                    youngs_modulus=(2.1e11,) * 2, poisson_ratio=(0.3, 0.3), node_count=nodes)
+    assert r.validity["grid_error"] is None or r.validity["grid_error"] > ehl.GRID_LIMIT
+
+
+def test_a_film_of_molecules_warns_and_a_wrong_unit_is_named():
+    def warned(solve, **data):
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            r = solve(**data)
+        return r.smallest_gap, any("no continuum" in str(w.message) for w in caught)
+    data = dict(youngs_modulus=(2.1e11,) * 2, poisson_ratio=(0.3, 0.3), dynamic_viscosity=0.001)
+    for speed, thin in ((1e-4, True), (1.0, False)):
+        gap, told = warned(ehl.solve_line_contact, reduced_radius=0.01, force_per_depth=1e3, wall_velocity=(speed, speed), **data)
+        assert told == thin == (gap < 1e-9), gap
+    for law in (ehl.BarusViscosity, ehl.RoelandsViscosity):
+        with pytest.raises(ValueError, match="1/GPa is 2.2e-8 1/Pa"):
+            law(dynamic_viscosity=0.04, pressure_viscosity_coefficient=22)
+
+
+def test_an_unconverged_answer_is_refused(monkeypatch):
+    monkeypatch.setattr(ehl, "POINT_TOLERANCE", 1.0)
+    with pytest.raises(ehl.ElastohydrodynamicConvergenceError, match="unbalanced"):
+        ehl.solve_point_contact(**inputs(30, 2)[0], node_count=65)
+
+
+@pytest.mark.parametrize("cut", [lambda x, y: (np.linspace(x[0], 0.7, len(x)), y), lambda x, y: (x, np.linspace(0, 0.7, len(y)))],
+                         ids=["outlet", "side"])
+def test_a_grid_that_ends_inside_the_contact_warns(monkeypatch, cut):
+    on_the_last_grid(monkeypatch, "__init__", lambda init, grid, x, y, *a: init(grid, *cut(x, y), *a))
+    r, text = messages(node_count=65)
+    assert "the grid ends inside the contact" in text and r.validity["edge_pressure_step"] > 0.1
+    monkeypatch.undo()
+    r, text = messages(node_count=65)
+    assert "the grid ends" not in text and r.validity["edge_pressure_step"] < 1e-3
 
 
 #: contacts of the amended warning (amendment 6): Rx in m, Rx/Ry, Hertz pressure in Pa, speed in m/s, mu0 in Pa s, alpha in 1/Pa
