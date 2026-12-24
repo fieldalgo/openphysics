@@ -2139,19 +2139,26 @@ is not applied.
 - **Element orders.** At element order 1, 2 and 2 with `"element_shape": "curved"` (sections 15 and 17), and in
   `thermo_structural` studies (with their own heat or a named `heat` study) and in the coupled thermo-elastic
   study (section 18.4, version 14 section 9), where the body force is constant in time and is applied at every
-  step.
+  step. The weight acts from the start: the loop's first elastic solve, at the initial temperature, already
+  carries it, so the record at t = 0 holds the sag under the weight, and a thermal movement is the change from
+  that record, not the displacement itself. The weight's strain does not change in time and adds no
+  thermoelastic heat.
 - **Nodal loads.** The load is the consistent one, `F_i = ∫ ρ a N_i dV` over the solved tetrahedra, with the
   material's density on each. On four-node tetrahedra each vertex takes `ρ a V / 4`. On straight ten-node
   tetrahedra each vertex takes `−ρ a V / 20` and each edge node `ρ a V / 5`: a vertex's share is negative, which
   is right, and the loads sum to `ρ a V`. On curved ten-node tetrahedra the integral takes the element's
-  Jacobian, with galerkin's rule exact for the shape function times the Jacobian (degree 4), so the loads sum to
-  `ρ a` times the curved element's volume.
+  Jacobian: its entries are linear, its determinant of degree 3, so a shape function times the determinant is of
+  degree 5, and galerkin integrates it exactly (each shape function against the determinant's cubic form), so the
+  loads, node by node, are exact and sum to `ρ a` times the curved element's volume.
 - **The scales.** Every check whose scale reads the load includes the body force: the iteration's stopping test
   (relative to the right-hand side, the body force included), the order 2 refinement's `1e-13 of the load`
   (section 15.5), and the record's force and work checks (version 11 section 10), whose force scale gains the
   sum over the solved bodies of `|weight_n|`. A study whose only load is its weight is therefore never measured
   against a scale of zero or one taken from the surface loads alone.
 - **Rigid motion.** The rule of `CAD_STRUCTURE_ANCHOR` is unchanged: a body force does not hold a body.
+- **Size.** Nothing bounds the vector's size, as nothing bounds a force or a pressure. A vector entered in
+  mm/s² by mistake is 1000 times too large; the record's total `weight_n`, in N, shows it: compare it with the
+  part's known weight (its mass times g), which Studio shows beside the result.
 
 ### 19.5 Records
 
@@ -2192,6 +2199,9 @@ over the held face, which a roller holds flat, so no face support makes the hang
   `u_z = ρ g (z² − L²) / (2E)`, the free end moves by `ρ g L² / (2E)` = 1.912e-9 m and the largest stress is
   `ρ g L` = 7 649 Pa. Exact at element order 2 (the displacement is quadratic); at order 1 the error falls at
   order 2 in h over three sizes. A clamped top is not exact, nor a roller with `ν` ≠ 0.
+- **SW1b**: the same bar with `ν` 0.3, confined: rollers on x = 0, x = a, y = 0, y = b and the top, so the strain
+  is uniaxial. With `M = E (1 − ν) / ((1 + ν)(1 − 2ν))`: `σ_zz = ρ g z`, `σ_xx = σ_yy = ν / (1 − ν) ρ g z`,
+  `u_z = ρ g (z² − L²) / (2M)`, the lateral displacement 0. Exact at element order 2.
 - **SW2**: at order 1 and 2, the reactions sum to `ρ g V` within 1e-12 relative, and `weight_n` equals it.
 - **SW3**: SW1's bar listed, with a steel block bonded under its free end and left out: the listed bar's stress
   and displacement are SW1's exactly, and `weight_n` is `ρ g V_bar`.
@@ -2201,7 +2211,8 @@ over the held face, which a roller holds flat, so no face support makes the hang
   `[0, 0, 0]` gives the record without the key; a body without `density` is refused with `bodies`.
 - **SW6**: `thermo_structural`: SW1 with uniform heating, the free expansion `α ΔT` added to SW1's displacement;
   and the coupled thermo-elastic study, the weight constant at every step.
-- **SW7**: a comparison with an independent tool, with `ν` 0.3: a stored value from CalculiX on the same geometry, run with one
+- **SW7**: a comparison with an independent tool on a case without a closed answer, the bar's top clamped and
+  `ν` 0.3: a stored value from CalculiX on the same geometry, run with one
   thread (`OMP_NUM_THREADS=1`, `CCX_NPROC_EQUATION_SOLVER=1`), whose results can differ silently with more.
 - **SW8**: a study whose only load is its weight reaches the iteration's stop and passes the record's checks at
   order 1 and 2, on a mesh large enough to iterate.
