@@ -55,3 +55,15 @@ test('Transient magnetics: runs 5 and 6 are numbered 5 and 6', async()=>{
  const said=await fiveRuns(view,notices);
  assert.deepEqual(said.map(t=>t.split(' complete')[0]),['Run 1','Run 2','Run 3','Run 4','Run 5','Run 6']);
 });
+
+test('Transient magnetics: the label of a result that no longer matches the model names its own run', async()=>{
+ const V=await import(root+'workspace-magnetics2d-view.mjs');
+ const record=json(FIXTURES,'magnetics2d-busbar-run-record.json'),{ctx}=context('magnetics2d',record),page={};
+ // the page's elements: the text it writes is kept; the canvas finds nothing, so the drawing after the text is left out
+ ctx.$=id=>page[id]??={innerHTML:'',textContent:'',style:{},dataset:{},classList:{add(){},remove(){},toggle(){}},setAttribute(){},querySelector:()=>null,querySelectorAll:()=>[]};
+ const view=V.createMagnetics2dView(ctx);view.open({...record.document,name:'edited since'},{asTitle:'busbar'});
+ for(let i=0;i<6;i++)await view.run();
+ globalThis.document={querySelector:q=>q==='main'?ctx.$(q):null,querySelectorAll:()=>[],getElementById:()=>null};
+ try{view.renderPage();}catch(e){assert.ok(e instanceof TypeError,e);}finally{delete globalThis.document;}
+ assert.match(page.canvas.innerHTML,/data-mag-stale>[^<]*\b6\b/);
+});
