@@ -824,8 +824,9 @@ _PER_RUN = {
                                       "(the engine warned: {text})"),
     "PhaseFieldBandLockingWarning": ("W-BAND-LOCKING", "split",
                                      "at load steps {steps} the broken band carries a traction a frictionless crack "
-                                     "cannot (it slides, or it is open), at least 1 % of the strain energy near it; "
-                                     "the reaction there is too large (the engine warned: {text})")}
+                                     "cannot (it slides, or it is open; or, with no crack closed, the split's response "
+                                     "differs by more than 5 % from split \"none\" with the same damage); the "
+                                     "reaction there is too large (the engine warned: {text})")}
 
 
 def engine_warnings(doc, caught, factors):
