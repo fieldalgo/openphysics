@@ -3235,7 +3235,7 @@
   - **원인:** "D12가 어긋난 것은 엔진에서 오며"
   - **다음 조치:** 문서에 없음
   - **영향:** 실험 단계: 부서질 때까지 당긴 적층판 (`mechanics.laminate_damage2d`): 확립되지 않음: "같은 계산, 6 mm 구멍"
-- **항목** ([검증](../packages/simcase/mechanics_laminate_damage2d.md#검증)): D12; 확인: 같은 계산, 10 mm 구멍, 373.7 MPa; 기준: 15 %; 측정: **registered, not met: 475.5 MPa, +27.2 %**, 예측한 대로, 톱니 10개
+- **항목** ([검증](../packages/simcase/mechanics_laminate_damage2d.md#검증)): D12; 확인: 같은 계산, 10 mm 구멍, 373.7 MPa; 기준: 15 %; 측정: **registered, not met: 475.5 MPa, +27.2 %**, 예측한 대로, 톱니 10개. 20개에서는 494.1 MPa, +32.2 %(사후)
   - **원인:** "D12가 어긋난 것은 엔진에서 오며"
   - **다음 조치:** 문서에 없음
   - **영향:** 실험 단계: 부서질 때까지 당긴 적층판 (`mechanics.laminate_damage2d`): 확립되지 않음: "같은 계산, 10 mm 구멍"
