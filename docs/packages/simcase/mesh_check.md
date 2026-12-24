@@ -126,16 +126,16 @@ edges, the borders of supports and loads, the edges and borders of material inte
 the plane field and that of the field along the line. A cylinder or a sphere has no edges of its own.
 
 **Size, memory and time.** The finer mesh has eight times the tetrahedra, so its size is counted and its memory estimated before a
-node of it is made. The check is refused at `results.mesh_check` (`E-MESH-COUNT`), with the size of mesh that would pass, when the
+node of it is made. The finer mesh is not solved, and the document keeps its own result, when the
 estimate is above 4,096 MB, or above 80 % of the memory the system has left (Linux; elsewhere the summary says that this was not
 checked), or when an elastic document would exceed 1,500,000 displacement unknowns. `mesh.element_count_limit` holds for the
-document's own mesh and **not** for the finer one. The log announces the second solve with its size and estimates.
+document's own mesh and **not** for the finer one. Then the `verdict` is `not_compared` and `W-MESH-CHANGE` says why, with the size of mesh that would pass. The log announces the second solve with its size and estimates.
 
 - The second solve iterates. If the iteration is not accepted, it is factorised only where that fits in the same limits, and
-  refused otherwise. Radiation, natural convection and a conductivity table are factorised at every step: up to about 100,000 nodes in
+  not compared otherwise. Radiation, natural convection and a conductivity table are factorised at every step: up to about 100,000 nodes in
   the finer mesh, 15,000 in yours.
 - An elastic body that reaches more than 3.5 thicknesses from its supports is factorised at once where that fits. Above 7
-  thicknesses it is refused where it does not fit, because the iteration does not solve it.
+  thicknesses it is not compared where it does not fit, because the iteration does not solve it.
 
 | Own mesh (a 10 mm cube) | Heat, without → with the check | Elasticity, without → with |
 |---|---|---|
@@ -161,8 +161,9 @@ of lines. What differs:
 - A corner of a cell can lie on the listed line itself, so its growth (`slope`) is log2 of the factor by which the largest corner value beside the
   line rose when the cells were halved. Along the edges with an exact field it was 1 − L within 0.02 on all but the coarsest grids.
 - **Size.** The finer grid is held to the bounds of the type (520,000 displacement unknowns at `element_order` 1, 310,000 at 2) and to the memory
-  limits above. A grid of your own of about 65,000 and 39,000 unknowns can be checked, but only about 9,000 and 16,000 in a bar that reaches more
-  than 7 thicknesses from its supports, because the finer grid must then be factorised.
+  limits above. A grid of your own of about 65,000 and 39,000 unknowns can be checked, but only about 20,000 and 19,000 in a bar ten times as long
+  as thick: a body that reaches more than 7 thicknesses from its supports must be factorised on the finer grid. Where the estimate by size does not fit the limit
+  for such a body, the entries of the factors are counted first, from a grid with one unknown per node, in a few seconds.
 
 | Own grid (a steel cube clamped on one side) | Order | Finer grid, unknowns | With the check |
 |---|---|---|---|
@@ -170,6 +171,14 @@ of lines. What differs:
 | 8,000 | 1 | 206,763 | 45 s, 1,249 MB |
 | 125 | 2 | 27,783 | 7.8 s, 536 MB |
 | 1,000 | 2 | 206,763 | 112 s, 2,400 MB |
+
+**Two things to know on a coarse grid**, from 60 random boxes (bars, plates, two materials, both orders, ν to 0.49) against much finer grids:
+
+- With one cell through the thickness the change can be a third of the error. Two first-order bars held at both ends at ν = 0.45 changed by 2.7 and 2.6 % and were
+  8.8 and 8.0 % off. Of the 40 boxes that changed by at most 5 %, the largest error was 9.5 %.
+- Along a border where the stress has no limit, one or two cells may not show that it grows. The rule is then `at_point`, which says that the value may have no limit but is no
+  warning: a bar held at both ends at ν = 0.45 changed its largest stress by 1 %, and the finer grid gave 1.5 times as much. This was so in 24 of the 60, whose largest
+  stress was 23 % too low in the middle case. The same rule holds on tetrahedra.
 
 `mechanics.thermoelastic3d` and `mechanics.modes3d` are refused, as on tetrahedra. No cylinder or sphere is meshed on hexahedra, so a hole there is a
 square one with sharp edges, and its largest stress has no upper limit.
@@ -184,7 +193,7 @@ next `cells` with the `seconds` they took here, or the `triangle_limit` they exc
 `element_size_at_peak`. `von_mises_stress_peak` and `heat_flux_peak` hold `value`, `position`, `second_value`, `second_position`,
 `rule` and `change`, with `settled` under `elsewhere` and `point` and `slope` at a listed point. `listed_points` gives each
 `position`, `place`, `strength` (`strong`, `weak` for 1 − L below 0.10, `unknown` where L is not certain) and `exponent` (L) or `logarithm`.
-A 3D document has `tetrahedra`, `second_tetrahedra`, `second_nodes` and `second_memory_estimate`, and `listed_lines` in place of the
+A 3D document whose finer mesh was not solved has only `checked` (false), `verdict` (`not_compared`) and `statement`. Otherwise it has `tetrahedra`, `second_tetrahedra`, `second_nodes` and `second_memory_estimate`, and `listed_lines` in place of the
 points. On hexahedra `hexahedra` and `second_hexahedra` stand for the tetrahedra, and `corner_von_mises_stress_peak` is there too. A thermoelastic document lists the points of the heat flux first, then those of the stress. A displacement that is rounding has
 `largest_displacement` (m) in place of its changes.
 
@@ -266,7 +275,7 @@ The check on hexahedra was registered in the same way (2026-12-24): 84 pairs of 
 | HM5 | no finite peak is `unbounded`; of those that change by at most 5 %, at least 95 % have an error below 15 % | none of 12; corners 3 of 3, at most 6.9 %. No mean changed by at most 5 % (12 to 22 %), so for the means the second half is **not judged** |
 | HM6 | six documents of boxes, from the tetrahedral list: the listed lines and the rule written by hand | equal; 12 of 12 |
 | HM7 | arrays with the key on and off; the change against a run of the document with half the element size; m for mm | equal; 1e-10; 1e-6 |
-| HM8 | refusals before the finer grid exists; no factorisation that was not estimated; the memory of 10 processes that the estimate was not fitted to | met; at first **not met**: three of 10 were above it (the worst 2,268 MB for 1,615), because the fill of a factorisation depends on the grid and not on its size alone. With new constants, on 10 new points: never above it, 1.1 to 2.1 times below |
+| HM8 | refusals before the finer grid exists; no factorisation that was not estimated; the memory of 10 processes that the estimate was not fitted to | met; at first **not met**: three of 10 were above it (the worst 2,268 MB for 1,615), because the fill of a factorisation depends on the grid and not on its size alone. With new constants, on 10 new points: never above it, 1.1 to 2.1 times below. After the stiffness of large grids kept its zeros (which halved the factors of first-order grids), on 10 further points: never above it, 1.1 to 1.7 times below, and with the entries of the factor counted on the grid 1.05 to 1.2 times |
 
 Tests: `tests/simcase/test_rectangle_mesh_check.py`, about 15 s, `test_region_mesh_check.py`, about 40 s, and `test_solid_mesh_check.py`, about
 50 s, and 35 s more marked slow; on hexahedra `test_hexahedra_mesh_check.py`, about 20 s,

@@ -174,22 +174,22 @@ def no_finer_grid(monkeypatch):
     monkeypatch.setattr(check, "_second", never)
 
 
-def refused(d):
-    with pytest.raises(DocumentError) as caught:
-        solved(d)
-    assert (caught.value.path, caught.value.code) == ("results.mesh_check", "E-MESH-COUNT")
-    return str(caught.value)
+def not_compared(d) -> str:
+    result = solved(d)
+    e, (warning,) = entry(result), [x for x in result.doc.diagnostics if x.code == "W-MESH-CHANGE"]
+    assert e == {"checked": False, "verdict": "not_compared", "statement": warning.message} and len(result.displacement)
+    return warning.message
 
 
-def test_hm8_a_grid_that_is_too_large_is_refused_before_the_finer_one_exists(monkeypatch, no_finer_grid):
+def test_hm8_a_grid_that_is_too_large_is_told_before_the_finer_one_exists(monkeypatch, no_finer_grid):
     from simcase import mechanics_hexahedra3d as kind
     monkeypatch.setitem(kind.MAXIMUM_UNKNOWNS, 1, 1000)
-    text = refused(hexahedral(SMALL))
+    text = not_compared(hexahedral(SMALL))
     assert "every cell halved each way" in text and "above the limit of 1,000" in text and "can be checked (this one has" in text
     monkeypatch.undo()
     monkeypatch.setattr(check, "_second", None)
     monkeypatch.setattr(check.solid, "available_megabytes", lambda: 200.0)
-    assert "80 % of the 200 MB available here" in refused(hexahedral(SMALL))
+    assert "80 % of the 200 MB available here" in not_compared(hexahedral(SMALL))
 
 
 def test_hm8_the_way_of_the_second_solve(monkeypatch):
@@ -221,3 +221,44 @@ def test_hm8_a_second_solve_that_does_not_converge_is_refused_at_the_key():
     with pytest.raises(DocumentError, match="did not converge by iteration") as caught:
         check._second(solve, None, None, size)
     assert caught.value.path == "results.mesh_check"
+
+
+def test_the_fill_is_counted_where_the_estimate_by_size_does_not_fit(monkeypatch):
+    """HM-1: a slender body was refused by an estimate up to 3.5 times its memory."""
+    class Blocks:
+        def node_count(self, order):
+            return 100_000
+
+        def count(self):
+            return 90_000
+    monkeypatch.setattr(check.solid, "available_megabytes", lambda: None)
+    asked = []
+
+    def entries():
+        asked.append(1)
+        return 150_000_000
+    size = check.plan(Blocks(), 1, 12_500, 0.8, 20.0, entries)
+    assert size.way == "factorisation" and size.megabytes == pytest.approx(check.counted(1, 300_000, 150_000_000)) and asked == [1]
+    assert size.megabytes < size.limit < check.megabytes(1, "factorisation", 300_000, 0.8)
+    with pytest.raises(DocumentError, match=r"about 6,5\d\d MB by factorisation"):
+        check.plan(Blocks(), 1, 12_500, 0.8, 20.0, lambda: 450_000_000)
+    del asked[:]
+    check.plan(Blocks(), 1, 12_500, 0.8, 0.0, entries)                        # a compact body iterates: nothing is counted
+    assert not asked
+    monkeypatch.setattr(check.solid, "available_megabytes", lambda: 100.0)
+    with pytest.raises(DocumentError, match="No grid can be checked in so little memory"):
+        check.plan(Blocks(), 1, 12_500)
+
+
+@pytest.mark.parametrize("order", [1, 2])
+def test_the_counted_fill_is_that_of_the_solve(order, monkeypatch):
+    import galerkin._elasticity3d as engine
+    own, found = engine.splu, []
+
+    def factor(*args, **kwargs):
+        found.append(own(*args, **kwargs))
+        return found[-1]
+    monkeypatch.setattr(engine, "splu", factor)
+    result = solved({**hexahedral(documents.elastic([], 1.0, {"x0": "fixed"}, {"x1": ["1 MPa", "0 Pa", "0 Pa"]}, domain=(0, 16, 0, 4, 0, 4)), order), "results": {}})
+    count = check.factor_entries(result.mesh.hexes, result.mesh.num_nodes)
+    assert 0.98 * found[-1].nnz < count < 1.25 * found[-1].nnz

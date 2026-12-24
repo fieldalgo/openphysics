@@ -90,10 +90,20 @@ class Rule:
         return gradients, determinant * self.weights, determinant
 
 
+def _add(one, two):
+    """``one + two`` with every stored entry of both, also where the sum is exactly zero, which SciPy's own sum leaves out.
+
+    Boxes give such zeros. Without them the three unknowns of a node no longer couple to the same nodes, the minimum-degree
+    order does not keep them together, and the factors fill about twice as much."""
+    one, two = one.tocoo(), two.tocoo()
+    return sparse.coo_matrix((np.concatenate([one.data, two.data]), (np.concatenate([one.row, two.row]), np.concatenate([one.col, two.col]))),
+                             shape=one.shape).tocsr()
+
+
 def _merge(parts):
     """Sum of sparse matrices, neighbours first, so that no list of every element entry is held."""
     while len(parts) > 1:
-        parts = [parts[i] + parts[i + 1] if i + 1 < len(parts) else parts[i] for i in range(0, len(parts), 2)]
+        parts = [_add(parts[i], parts[i + 1]) if i + 1 < len(parts) else parts[i] for i in range(0, len(parts), 2)]
     return parts[0]
 
 

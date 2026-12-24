@@ -415,6 +415,32 @@ def _second(solve, *args):
         raise DocumentError(f"{KEY}: the second solve failed: {exc}", path=KEY, code="E-CONTRACT") from exc
 
 
+@dataclass(frozen=True)
+class NotCompared:
+    """The entry of a 3D document whose second solve was not made or failed: the finished result stays, and the warning says why it was
+    not compared."""
+    why: str
+
+    def statement(self) -> str:
+        return f"the mesh was not checked: {self.why}"
+
+    def summary(self) -> dict:
+        return {"checked": False, "verdict": "not_compared", "statement": self.statement()}
+
+
+def or_not_compared(doc, check):
+    """``check()``, or the ``NotCompared`` of what it refuses at ``results.mesh_check``, with ``W-MESH-CHANGE``."""
+    from physmat.units import Diagnostic
+    try:
+        return check()
+    except DocumentError as exc:
+        if exc.path != KEY:
+            raise
+        kept = NotCompared(str(exc).removeprefix(f"{KEY}: "))
+    doc.diagnostics.append(Diagnostic("W-MESH-CHANGE", "mesh.element_size", kept.statement()))
+    return kept
+
+
 def run(doc, own: Solved, solve, *, inputs=None, crack_steps: int = 0, kind_limit=None) -> FieldCheck:
     """The check of a solved rectangle document. ``solve(document) -> Solved`` is the kind's own run; ``inputs`` are the
     mechanical solver inputs; ``crack_steps`` the cells an edge crack is long."""

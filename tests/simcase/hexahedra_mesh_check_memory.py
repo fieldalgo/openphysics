@@ -28,11 +28,13 @@ CALIBRATION = [(1, "cube", 1.0, "iteration"), (1, "cube", 0.5, "iteration"), (1,
                (2, "bar", 2.0, "factorisation"),
                (1, "cube", 0.95, "factorisation"), (1, "bar", 1.2, "factorisation"), (2, "cube", 1.45, "factorisation"),
                (2, "bar", 1.5, "factorisation")]
-#: the second gate, fixed before any of them was run and after the constants
-GATE = [(1, "block", 1.0, "factorisation"), (1, "block", 0.85, "factorisation"), (1, "plate", 1.25, "factorisation"),
-        (1, "bar", 0.8, "factorisation"), (1, "block", 0.5, "iteration"), (2, "block", 2.0, "factorisation"),
-        (2, "block", 1.6, "factorisation"), (2, "plate", 2.0, "factorisation"), (2, "bar", 1.2, "factorisation"),
-        (2, "block", 1.2, "iteration")]
+#: the gate of the constants of the factorisations, fixed before any of them was run and after the constants (2026-12-24). The second gate,
+#: (1, block 1.0 and 0.85, plate 1.25, bar 0.8), (2, block 2.0 and 1.6, plate 2.0, bar 1.2) and by iteration (1, block 0.5), (2, block 1.2),
+#: was held by the constants before the stiffness kept its zeros; those of the iteration are still they
+GATE = [(1, "block", 0.9, "factorisation"), (1, "plate", 1.1, "factorisation"), (1, "bar", 0.9, "factorisation"),
+        (1, "cube", 1.1, "factorisation"), (1, "bar", 0.7, "factorisation"), (1, "plate", 0.85, "factorisation"),
+        (2, "block", 1.4, "factorisation"), (2, "plate", 1.8, "factorisation"), (2, "bar", 1.3, "factorisation"),
+        (2, "cube", 1.55, "factorisation")]
 
 
 def point(order, shape, size, way):
@@ -58,9 +60,10 @@ def point(order, shape, size, way):
     seconds = time.perf_counter() - start
     with open("/proc/self/status", encoding="ascii") as f:
         peak = next(int(line.split()[1]) / 1024 for line in f if line.startswith("VmHWM"))
-    p, (_blocks, _order, _nodes, slender, _reach) = plans[0]
+    p, (_blocks, _order, _nodes, slender, _reach, entries) = plans[0]
     return {"order": order, "shape": shape, "size": size, "way": way, "n": p.n, "cells": p.cells, "slender": round(slender, 3), "peak_mib": round(peak),
-            "estimate_mib": round(check.megabytes(order, way, p.n, slender)), "seconds": round(seconds, 1)}
+            "estimate_mib": round(check.megabytes(order, way, p.n, slender)),
+            "counted_mib": round(check.counted(order, p.n, entries())) if way == "factorisation" else None, "seconds": round(seconds, 1)}
 
 
 if __name__ == "__main__":

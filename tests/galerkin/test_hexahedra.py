@@ -494,3 +494,23 @@ def test_direct_fallback_off_iterates_alone_and_refuses_what_it_does_not_solve(o
     mesh, given = model(3000.0, 60)
     with pytest.raises(ValueError, match="direct_fallback is off"):
         solve_elasticity_hex_3d(mesh, direct_fallback=False, **given)
+
+
+@ORDERS
+def test_the_stiffness_keeps_its_zeros_whatever_the_chunks(order, monkeypatch):
+    """The couplings of boxes that are exactly zero stay stored: the elimination order needs the three unknowns of a node to couple
+    to the same nodes. SciPy's sum of the chunks left them out, and the factors of large first-order grids filled twice as much."""
+    x = np.linspace(0, 1, 5)
+    mesh = by_order(grid(x, x, x), order)
+    linear = mesh if order == 1 else mesh.linear_mesh
+
+    def stiffness():
+        size = 3 * mesh.hexes.shape[1]                # neighbours cancel: entries of +1 and -1 by turns
+        return cells.assemble(mesh.hexes, linear.nodes[linear.hexes], mesh.num_nodes, 3,
+                              lambda part, x: np.where(np.arange(len(linear.hexes))[part] % 2, 1.0, -1.0)[:, None, None]
+                              * np.ones((len(x), size, size)))
+    whole = stiffness()
+    monkeypatch.setattr(cells, "_CHUNK_ENTRIES", 1)
+    pieces = stiffness()
+    assert np.array_equal(whole.indptr, pieces.indptr) and np.array_equal(whole.indices, pieces.indices)
+    assert np.array_equal(whole.data, pieces.data) and np.any(whole.data == 0)

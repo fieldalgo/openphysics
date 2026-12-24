@@ -12,6 +12,7 @@ import copy
 import itertools
 import json
 import math
+import re
 from pathlib import Path
 import subprocess
 import sys
@@ -374,7 +375,18 @@ def no_finer_mesh(monkeypatch):
     monkeypatch.setattr(mesh3d_split, "Split", refuse)
 
 
-def test_g13_a_mesh_that_is_too_large_is_refused_before_the_finer_one_exists(monkeypatch, no_finer_mesh):
+def not_compared(d) -> str:
+    """The warning of a document whose finer mesh is not solved: its own result stays (refused with the result lost until 2026-12-24)."""
+    result = solved(d)
+    e, (warning,) = entry(result), [x for x in result.doc.diagnostics if x.code == "W-MESH-CHANGE"]
+    assert e == {"checked": False, "verdict": "not_compared", "statement": warning.message}
+    assert warning.message.startswith("the mesh was not checked: ") and warning.path == "mesh.element_size"
+    plain = solved({**d, "results": {}})
+    assert all(np.array_equal(value, result.arrays()[key]) for key, value in plain.arrays().items())
+    return warning.message
+
+
+def test_g13_a_mesh_that_is_too_large_is_told_before_the_finer_one_exists(monkeypatch, no_finer_mesh):
     from simcase import mechanics3d
     monkeypatch.setattr(check, "available_megabytes", lambda: None)
     for d, limits, words in ((SMALL, {"MEMORY_LIMIT": 151}, "would need about .* MB by .*, above the limit of 151 MB"),
@@ -382,18 +394,14 @@ def test_g13_a_mesh_that_is_too_large_is_refused_before_the_finer_one_exists(mon
         with monkeypatch.context() as m:
             for key, value in limits.items():
                 m.setattr(check, key, value)
-            with pytest.raises(DocumentError, match=words) as err:
-                solved(d)
-        assert (err.value.path, err.value.code) == ("results.mesh_check", "E-MESH-COUNT")
-        assert "every tetrahedron split in eight" in str(err.value) and "can be checked" in str(err.value)
+            text = not_compared(d)
+        assert re.search(words, text) and "every tetrahedron split in eight" in text and "can be checked" in text
     with monkeypatch.context() as m:
         m.setattr(check, "available_megabytes", lambda: 100.0)
-        with pytest.raises(DocumentError, match="80 % of the 100 MB available here"):
-            solved(SMALL)
+        text = not_compared(SMALL)
+        assert "80 % of the 100 MB available here" in text and "No mesh can be checked in so little memory" in text
     monkeypatch.setattr(mechanics3d, "MAXIMUM_UNKNOWNS", 2000)
-    with pytest.raises(DocumentError, match="displacement unknowns .* above the limit of 2,000") as err:
-        solved(SMALL)
-    assert err.value.path == "results.mesh_check"
+    assert re.search("displacement unknowns .* above the limit of 2,000", not_compared(SMALL))
 
 
 def test_the_plan_of_the_second_solve():
@@ -458,7 +466,7 @@ def test_g17_the_stored_points_of_the_study():
 
 @pytest.mark.parametrize("d", [SMALL, WARM], ids=["elastic", "heat"])
 def test_g18_a_factorisation_follows_a_failed_iteration_only_where_it_fits(d, monkeypatch):
-    """The iteration is made to fail. With room the factorisation follows; without, the refusal, and nothing is factorised."""
+    """The iteration is made to fail. With room the factorisation follows; without, the document says that it was not compared, and nothing is factorised."""
     from galerkin import _elasticity3d, _spd_solve
     import galerkin.thermal3d as heat
     monkeypatch.setattr(check, "SMALL", 0)
@@ -476,9 +484,8 @@ def test_g18_a_factorisation_follows_a_failed_iteration_only_where_it_fits(d, mo
         own = heat._solve_dirichlet
         monkeypatch.setattr(heat, "_solve_dirichlet", lambda a, *r: factored.append(a.shape[0]) or own(a, *r))
     monkeypatch.setitem(check.MEMORY, ("elasticity" if d is SMALL else "heat", "factorisation"), (1e6, 1e-9, 4 / 3))
-    with pytest.raises(DocumentError, match="did not converge by iteration, and a factorisation would need .*; nothing was factorised") as err:
-        solved(d)
-    assert err.value.path == "results.mesh_check" and (not factored or max(factored) < 1000)
+    assert re.search("did not converge by iteration, and a factorisation would need .*; nothing was factorised", not_compared(d))
+    assert not factored or max(factored) < 1000
 
 
 def test_a_body_far_from_its_supports_is_factorised_at_once_or_refused(monkeypatch):
@@ -510,9 +517,7 @@ def test_a_body_far_from_its_supports_is_factorised_at_once_or_refused(monkeypat
     assert peak(first)["second_value"]["value"] == pytest.approx(peak(second)["second_value"]["value"], rel=1e-8)
     monkeypatch.setitem(check.MEMORY, ("elasticity", "factorisation"), (1e6, 1e-9, 4 / 3))
     monkeypatch.setattr(mesh3d_split, "Split", None)
-    with pytest.raises(DocumentError, match="does not solve a body that reaches 8 thicknesses from its supports") as err:
-        solved(bar)
-    assert (err.value.path, err.value.code) == ("results.mesh_check", "E-MESH-COUNT")
+    assert "does not solve a body that reaches 8 thicknesses from its supports" in not_compared(bar)
 
 
 def _never(init):

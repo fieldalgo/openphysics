@@ -22,12 +22,14 @@ from . import rectangle_mesh_check as base, solid_mesh_check as solid
 
 #: MiB that the process reaches in the second solve, a + b n ** c, n the displacement unknowns of the finer grid, by
 #: (element_order, way). Upper bounds of the calibration points of tests/simcase/hexahedra_mesh_check_memory.py (2026-12-24). A
-#: factorisation is wide of its bound on most grids, because its fill depends on more than the size: 1,379, 2,956 and 2,666 MiB on cubes
-#: of 36,501, 46,875 and 59,049 unknowns. A slender body lowers it by the square root of ``solid_mesh_check._slenderness`` only
-MEMORY = {(1, "iteration"): (450.0, 4.9e-3, 1.0), (1, "factorisation"): (380.0, 1.7e-3, 4 / 3),
+#: factorisation is wide of its bound on many grids, because its fill depends on more than the size; a slender body lowers it by the
+#: square root of ``solid_mesh_check._slenderness`` only. Where it does not fit the limit the fill is counted (``counted``)
+MEMORY = {(1, "iteration"): (450.0, 4.9e-3, 1.0), (1, "factorisation"): (380.0, 7.0e-4, 4 / 3),
           (2, "iteration"): (350.0, 1.13e-2, 1.0), (2, "factorisation"): (270.0, 8.5e-4, 4 / 3)}
-#: seconds of the second solve, a n ** b, one thread on one Linux machine: for the log line, never for a refusal
-SECONDS = {(1, "iteration"): (1.1e-5, 1.25), (1, "factorisation"): (2.8e-8, 2.0),
+#: MiB of a factorisation whose entries were counted, a + b n + ``ENTRY`` bytes each, by element_order
+COUNTED, ENTRY = {1: (330.0, 2.5e-3), 2: (320.0, 5.0e-3)}, 12.8
+#: seconds of the second solve, a n ** b, a factorisation's times ``_slenderness``, one thread on one Linux machine: for the log line, never for a refusal
+SECONDS = {(1, "iteration"): (1.1e-5, 1.25), (1, "factorisation"): (1.3e-8, 2.0),
            (2, "iteration"): (2.5e-5, 1.25), (2, "factorisation"): (1.1e-8, 2.0)}
 
 
@@ -58,9 +60,30 @@ def megabytes(order: int, way: str, n: int, slender: float = 1.0) -> float:
     return a + b * n ** c * (slender ** 0.5 if way == "factorisation" else 1.0)
 
 
-def plan(blocks, order: int, own_nodes: int, slender: float = 1.0, reach: float = 0.0) -> Plan:
+def counted(order: int, n: int, entries: int) -> float:
+    """MiB of a factorisation whose factors hold ``entries`` numbers."""
+    a, b = COUNTED[order]
+    return a + b * n + ENTRY * entries / 2 ** 20
+
+
+def factor_entries(cells, nodes: int) -> int:
+    """The entries of the factors of the stiffness on the grid ``cells`` (H, 8 or 27), from those of one unknown per node: the
+    three of a node couple to the same nodes, so the elimination order keeps them together and every entry stands for nine. The
+    factorisation of the one takes about a ninth of the memory and a tenth of the time or less."""
+    from galerkin.kernels import spd_splu
+    from scipy import sparse
+    cells = np.asarray(cells)
+    of = sparse.csr_array((np.ones(cells.size), (np.repeat(np.arange(len(cells)), cells.shape[1]), cells.ravel())), shape=(len(cells), nodes))
+    graph = (of.T @ of).tocsr()
+    graph.data[:] = -1.0
+    return 9 * int(spd_splu(sparse.csc_matrix(graph + sparse.diags_array(np.full(nodes, 2.0 * cells.shape[1] ** 2)))).nnz)
+
+
+def plan(blocks, order: int, own_nodes: int, slender: float = 1.0, reach: float = 0.0, entries=None) -> Plan:
     """The ``Plan`` of the finer grid ``blocks`` (``mesh3d_hexahedra.Blocks``), or its refusal at ``results.mesh_check``.
-    ``reach``: how far the body reaches from its supports, over its thickness (``solid_mesh_check._reach``)."""
+    ``reach``: how far the body reaches from its supports, over its thickness (``solid_mesh_check._reach``). ``entries()``: counts
+    the entries of the factors on that grid (``factor_entries``), asked only for a body that should be factorised, where the
+    estimate by size does not fit but the count itself does."""
     from .mechanics_hexahedra3d import MAXIMUM_UNKNOWNS
     nodes, cells = blocks.node_count(order), blocks.count()
     n, bound = 3 * nodes, MAXIMUM_UNKNOWNS[order]
@@ -69,12 +92,16 @@ def plan(blocks, order: int, own_nodes: int, slender: float = 1.0, reach: float 
     if free is not None:
         limits.append((solid.FREE_SHARE * free, f"{100 * solid.FREE_SHARE:.0f} % of the {free:,.0f} MB available here"))
     limit, words = min(limits)
-    factorised = megabytes(order, "factorisation", n, slender)
+    factorised, scale = megabytes(order, "factorisation", n, slender), 1.0
+    if entries is not None and factorised > limit and n <= bound and reach > solid.FAR and factorised / 6 <= limit:
+        by_size, factorised = factorised, counted(order, n, entries())
+        base = MEMORY[order, "factorisation"][0]
+        scale = max(factorised - base, 1.0) / (by_size - base)
     direct = factorised <= limit
     way = "factorisation" if n <= solid.SMALL or reach > solid.TOO_FAR or reach > solid.FAR and direct else "iteration"
-    need = megabytes(order, way, n, slender)
+    need = factorised if way == "factorisation" else megabytes(order, way, n, slender)
     a, b, c = MEMORY[order, way]
-    most = min(bound, int((max(limit - a, 0.0) / b / (slender ** 0.5 if way == "factorisation" else 1.0)) ** (1 / c)))
+    most = min(bound, int((max(limit - a, 0.0) / b / (scale * slender ** 0.5 if way == "factorisation" else 1.0)) ** (1 / c)))
     size, why = f"{nodes:,} nodes and {cells:,} cells", None
     if n > bound:
         why = f"has {n:,} displacement unknowns ({size}), above the limit of {bound:,} at element_order {order}"
@@ -83,10 +110,13 @@ def plan(blocks, order: int, own_nodes: int, slender: float = 1.0, reach: float 
         if reach > solid.TOO_FAR:
             why += f"; the iteration, which needs less, does not solve a body that reaches {reach:.0f} thicknesses from its supports"
     if why is not None:
-        _refuse(f"its second grid, every cell halved each way, {why}. A grid of up to about {int(own_nodes * most / n):,} nodes can be "
-                f"checked (this one has {own_nodes:,}): use a larger mesh.element_size, or remove mesh_check", "E-MESH-COUNT")
+        fits = int(own_nodes * most / n)
+        _refuse(f"its second grid, every cell halved each way, {why}. "
+                + (f"A grid of up to about {fits:,} nodes can be checked (this one has {own_nodes:,}): use a larger mesh.element_size, or remove "
+                   "mesh_check" if fits > 8 else "No grid can be checked in so little memory: free some, or remove mesh_check"), "E-MESH-COUNT")
     a, b = SECONDS[order, way]
-    return Plan(order, nodes, cells, n, way, direct, max(need, factorised) if direct else need, a * n ** b, limit, free is not None)
+    return Plan(order, nodes, cells, n, way, direct, max(need, factorised) if direct else need,
+                a * n ** b * (slender if way == "factorisation" else 1.0), limit, free is not None)
 
 
 def _weights(mesh):
@@ -103,7 +133,12 @@ def _lines(doc, blocks) -> list:
     return listed_lines(doc, cut, None, "stress", select=lambda key: along(grid.faces[grid.select(key)]))
 
 
-def run(doc, own, blocks, solve, *, say) -> base.FieldCheck:
+def run(doc, own, blocks, solve, *, say) -> base.FieldCheck | base.NotCompared:
+    """``_run``, or why the finer mesh was not solved: the document's own result is finished by then and is kept."""
+    return base.or_not_compared(doc, lambda: _run(doc, own, blocks, solve, say=say))
+
+
+def _run(doc, own, blocks, solve, *, say) -> base.FieldCheck:
     """The check of a solved document. ``own`` is its run result on ``blocks``; ``solve(document, blocks, direct)`` the kind's
     own run on a given grid; ``say`` takes the line that announces the second solve."""
     import copy
@@ -113,7 +148,10 @@ def run(doc, own, blocks, solve, *, say) -> base.FieldCheck:
     from .thermal3d import _region_materials
     p = next(iter(doc.si["physics"].values()))
     finer = blocks.recut([2 * c for c in blocks.cuts])
-    size = plan(finer, own.mesh.order, own.mesh.num_nodes, solid._slenderness(own.mesh), solid._reach(own))
+    def entries():
+        grid = grid3.Grid(doc, finer).mesh(own.mesh.order)
+        return factor_entries(grid.hexes, grid.num_nodes)
+    size = plan(finer, own.mesh.order, own.mesh.num_nodes, solid._slenderness(own.mesh), solid._reach(own), entries)
     say(f"mesh check: solving {size.cells:,} cells, about {size.megabytes:,.0f} MB, about {shared._seconds(size.seconds)}")
     lines = _lines(doc, blocks)
     tree = copy.deepcopy(doc.data)
