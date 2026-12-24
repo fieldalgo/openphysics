@@ -1,4 +1,5 @@
-"""One round hole of a rigid plate with foam or gas behind it, every wall loss-free, solved with its hole meshed: what the
+"""One round hole of a rigid plate with foam or gas behind it, solved with its hole meshed, its walls loss-free or with the
+boundary-layer condition: what the
 foam that touches the plate adds to the plate's impedance."""
 import numpy as np
 
@@ -8,10 +9,11 @@ from porous_reference import stack_impedance, with_regions
 from thermoviscous_meshes import grid_mesh
 
 
-def plate_impedance(d, share, air, material, fluid, layer=24e-3, refinements=0, hole_volume=False):
+def plate_impedance(d, share, air, material, fluid, layer=24e-3, refinements=0, hole_volume=False, losses=False):
     """Z of the plate, h = d, in a cell of radius d / (2 sqrt(share)): the impedance in front of it less that of ``layer`` on
     a rigid end. ``material`` and ``fluid`` (rho, K) are the absorber behind, or None and the gas's. ``hole_volume``: the
-    gas in the hole gives way too, half of it to each side; without that its spring counts as a part of Z."""
+    gas in the hole gives way too, half of it to each side; without that its spring counts as a part of Z. ``losses``: the walls
+    of the hole and the faces of the plate on the gas rub; a wall on the foam never does."""
     b = d / (2 * np.sqrt(share))
     side = max(2 * b, 3 * d)
     first = d / 40
@@ -26,7 +28,7 @@ def plate_impedance(d, share, air, material, fluid, layer=24e-3, refinements=0, 
     mesh = with_regions(grid_mesh(r, z, keep), ["gas", "behind"], lambda c: (c[:, 1] > d).astype(int))
     result = solve_boundary_layer_acoustics(
         mesh, **air.arguments(True), coordinate_system="axisymmetric", outward_normal_velocity={"bottom": -1e-3},
-        slip_walls=("right", "top", "inner"), porous_regions=None if material is None else {"behind": material})
+        slip_walls=("right", "top") + (() if losses else ("inner",)), porous_regions=None if material is None else {"behind": material})
     nodes = result.mesh.nodes
     into = result.acoustic_pressure[:len(nodes)][nodes[:, 1] == z[0]].mean() / 1e-3
     zc, t = air.rho * air.c, np.tan(air.omega / air.c * side)
