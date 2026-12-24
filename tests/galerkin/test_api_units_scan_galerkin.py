@@ -834,6 +834,27 @@ def _narrow_duct_effective_fluid():
     return target(**kwargs).effective_fluid, dict(frequency=1e3, mass_density=1.2, speed_of_sound=343.)
 
 
+def _johnson_champoux_allard():
+    from galerkin.porous_acoustics import JohnsonChampouxAllard
+    return JohnsonChampouxAllard, dict(porosity=0.98, airflow_resistivity=1.8e4, tortuosity=1.05,
+                                       viscous_characteristic_length=7e-5, thermal_characteristic_length=1.5e-4,
+                                       dynamic_viscosity=1.81e-5, thermal_conductivity=0.0257, specific_heat_capacity=1005.0,
+                                       ambient_temperature=293.15, static_thermal_permeability=3e-9, frame_mass_density=12.0)
+
+
+def _delany_bazley_miki():
+    from galerkin.porous_acoustics import DelanyBazleyMiki
+    return DelanyBazleyMiki, dict(airflow_resistivity=1.8e4)
+
+
+def _porous_method(material, method):
+    def case():
+        target, kwargs = material()
+        air = dict(frequency=1e3, mass_density=1.2, speed_of_sound=343.)
+        return getattr(target(**kwargs), method), air if method == "effective_fluid" else dict(air, thickness=0.03)
+    return case
+
+
 def _acoustic_modes_3d():
     from galerkin.acoustics3d import solve_acoustic_modes_3d
     from galerkin.mesh3d import box_mesh
@@ -2819,6 +2840,13 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 # exterior acoustics by boundary elements (2026-12-23)
                 "galerkin.acoustics3d_boundary:PlaneWave": _plane_wave,
                 "galerkin.acoustics3d_boundary:solve_acoustic_exterior_3d": _acoustic_exterior_3d,
+                # porous absorbers (2026-12-23)
+                "galerkin.porous_acoustics:JohnsonChampouxAllard": _johnson_champoux_allard,
+                "galerkin.porous_acoustics:DelanyBazleyMiki": _delany_bazley_miki,
+                "galerkin.porous_acoustics:JohnsonChampouxAllard.effective_fluid":
+                    _porous_method(_johnson_champoux_allard, "effective_fluid"),
+                "galerkin.porous_acoustics:DelanyBazleyMiki.effective_fluid": _porous_method(_delany_bazley_miki, "effective_fluid"),
+                "galerkin.porous_acoustics:_Porous.surface_impedance": _porous_method(_delany_bazley_miki, "surface_impedance"),
                 # thermoviscous acoustics, planar and axisymmetric (2026-12-23)
                 "galerkin.thermoviscous_acoustics:solve_thermoviscous_acoustics": _thermoviscous_acoustics,
                 "galerkin.thermoviscous_acoustics:solve_boundary_layer_acoustics": _boundary_layer_acoustics,

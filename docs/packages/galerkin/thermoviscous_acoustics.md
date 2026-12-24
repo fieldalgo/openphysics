@@ -67,6 +67,7 @@ use exp(+iωt).
 | `specific_acoustic_impedance` {tag: Z} | full model: normal stress −Z (u·n) n, no shear, no heat flux; Re Z ≥ 0 |
 | `slip_walls` (tags) | rigid without shear or heat flux: symmetry lines and lossless walls; parallel to an axis |
 | `adiabatic_walls` (tags) | rigid no-slip walls without heat flux; the second model keeps the viscous part of its condition only |
+| `porous_regions` {region: material}, second model | sound absorbers in mesh regions; a wall beside one is plain rigid ([porous absorbers](porous_acoustics.md)) |
 
 - A tag takes one condition, and two tags with a condition may not share an edge. At a corner a drive shares with a no-slip wall it keeps its component along the
   wall, so a piston delivers its full volume velocity; the component into the wall is stopped. A drive wins over a slip wall. The delivered flow is
