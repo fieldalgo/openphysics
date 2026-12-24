@@ -4376,6 +4376,7 @@
   "fracture_energy": "fracture_energy",
   "fracture_energy_per_depth": "fracture_energy_per_depth",
   "frame_displacement": "frame_displacement",
+  "frame_dissipation": "frame_dissipation",
   "frame_dissipation_per_depth": "frame_dissipation_per_depth",
   "frame_mass_density": "frame_mass_density",
   "free_charge": "free_charge",

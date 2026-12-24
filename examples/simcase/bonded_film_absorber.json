@@ -1,0 +1,124 @@
+{
+  "openphysics": "0.3",
+  "name": "Stiff foam with a film glued to its face: its frame moves",
+  "geometry": {
+    "version": 1,
+    "components": {
+      "tube": {
+        "dimension": "2d",
+        "length_unit": "mm",
+        "depth": null,
+        "domain": {
+          "xmin": 0,
+          "xmax": 100,
+          "ymin": 0,
+          "ymax": 20
+        },
+        "background": {
+          "material": "air"
+        },
+        "features": [
+          {
+            "name": "lining",
+            "type": "rect",
+            "x": 50,
+            "y": 0,
+            "w": 50,
+            "h": 20,
+            "material": "foam"
+          }
+        ],
+        "selections": {
+          "face": {
+            "boundary": {
+              "between": [
+                "lining",
+                "background"
+              ]
+            }
+          }
+        }
+      }
+    }
+  },
+  "materials": {
+    "air": {
+      "source": "document value: dry air near 20 degC, 1 atm",
+      "mass_density": "1.2043 kg/m^3",
+      "speed_of_sound": "343.2 m/s",
+      "dynamic_viscosity": "1.814e-5 Pa s",
+      "thermal_conductivity": "0.02587 W/(m K)",
+      "specific_heat_capacity": "1006 J/(kg K)"
+    },
+    "foam": {
+      "source": "Doutres, Dauchez, Genevaux, Dazel, Acta Polytechnica 48(3), 2008, table 1, foam C; the modulus measured at 5 Hz",
+      "porosity": 0.97,
+      "airflow_resistivity": "57000 Pa s/m^2",
+      "tortuosity": 1.54,
+      "viscous_characteristic_length": "24.6 um",
+      "thermal_characteristic_length": "73.8 um",
+      "frame_mass_density": "46 kg/m^3",
+      "youngs_modulus": {
+        "value": "214 kPa",
+        "accept": {
+          "W-MAGNITUDE": "measured on the dry foam, far softer than a solid"
+        }
+      },
+      "poisson_ratio": 0.3,
+      "mechanical_loss_factor": 0.115
+    }
+  },
+  "physics": {
+    "sound": {
+      "type": "acoustics.thermoviscous2d",
+      "ambient_temperature": "293.15 K",
+      "prescribed_acoustic_pressure": {
+        "left": "1 Pa"
+      },
+      "slip_walls": [
+        "bottom",
+        "top",
+        "right"
+      ],
+      "wall_model": "boundary_layer",
+      "porous_regions": {
+        "lining": {
+          "model": "johnson_champoux_allard",
+          "gas": "air",
+          "frame": "moving"
+        }
+      },
+      "frame_mounting": {
+        "right": "bonded",
+        "bottom": "sliding",
+        "top": "sliding"
+      },
+      "bonded_sheets": {
+        "face": {
+          "surface_mass_density": "0.5 kg/m^2"
+        }
+      },
+      "frequency": {
+        "unit": "Hz",
+        "values": [
+          200,
+          367,
+          1000
+        ]
+      },
+      "absorption": {
+        "at": "left"
+      }
+    }
+  },
+  "mesh": {
+    "element_size": "4 mm"
+  },
+  "study": {
+    "type": "single"
+  },
+  "results": {
+    "save_fields": true,
+    "plots": false
+  }
+}

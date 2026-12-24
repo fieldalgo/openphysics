@@ -81,13 +81,44 @@ slip walls and its backing rigid.
 - above the first cut-on of the cross-section, which the summary gives as `absorption.cut_on_frequency`, the number comes with a warning. This is the cut-on of the **modelled** section: a half model does not have the
   antisymmetric wave of the full duct, which travels from half that frequency on.
 
+## A frame that moves
+
+By default the frame of an absorber stands still, or drifts with the air where the material gives a `frame_mass_density`. In a planar [`acoustics.thermoviscous2d`](acoustics_thermoviscous2d.md) document it can also have stiffness: it rings, follows a vibrating wall and carries a film
+([when that matters](../galerkin/porous_acoustics.md#when-the-frame-matters), [the model](../galerkin/moving_frame.md)). [`bonded_film_absorber.json`](../../../examples/simcase/bonded_film_absorber.json) is 50 mm of stiff foam with a film glued to its face:
+
+```json
+{
+  "materials": {
+    "foam": {"porosity": 0.97, "airflow_resistivity": "57000 Pa s/m^2", "tortuosity": 1.54,
+             "viscous_characteristic_length": "24.6 um", "thermal_characteristic_length": "73.8 um",
+             "frame_mass_density": "46 kg/m^3", "poisson_ratio": 0.3, "mechanical_loss_factor": 0.115,
+             "youngs_modulus": {"value": "214 kPa", "accept": {"W-MAGNITUDE": "measured on the dry foam"}}}},
+  "physics": {"sound": {
+    "porous_regions": {"lining": {"model": "johnson_champoux_allard", "gas": "air", "frame": "moving"}},
+    "frame_mounting": {"right": "bonded", "bottom": "sliding", "top": "sliding"},
+    "bonded_sheets": {"face": {"surface_mass_density": "0.5 kg/m^2"}}}}
+}
+```
+
+It absorbs 0.042, 0.962 and 0.235 of the sound at 200, 367 and 1000 Hz; without the film 0.264, 0.285 and 0.752.
+
+| Key | Meaning |
+|---|---|
+| `porous_regions.<region>.frame` | `rigid`, `limp` or `moving`. Left out: limp with a `frame_mass_density`, else rigid. **`moving` is never taken from the material**: a `youngs_modulus` alone changes nothing and is reported (`I-UNUSED-PROPERTY`), so one material can serve all three |
+| `frame_mounting` {boundary: `bonded` or `sliding`} | how the moving frame sits on **every** wall it touches; one left out is refused by name. `bonded` is glued and follows the wall's `outward_normal_velocity`; `sliding` follows it along the normal only, as on a symmetry line. It stands beside the wall's own condition |
+| `bonded_sheets.<selection>.surface_mass_density` | an airtight limp sheet glued to the frame's face towards the gas. For a film that only rests there use [`acoustic_screens`](acoustic_screens.md) |
+
+- `moving` needs `frame_mass_density`, `youngs_modulus`, `poisson_ratio` (0 to 0.45) and `mechanical_loss_factor` (0 to 1) of the **dry foam as a whole**, not of the solid it is made of. The usual range of `youngs_modulus` is that of solids, so a foam's value gives `W-MAGNITUDE`; accept it on the value, as above.
+- The results gain `frame_dissipation_per_depth`, a part of `porous_dissipation_per_depth`, and `frame_displacement` in the saved fields (nan where no frame moves).
+- Axisymmetric and 3D documents refuse `moving`, and a plate or a screen on a moving frame is refused.
+
 ## Warnings and refusals
 
 - `W-POROUS-RANGE`: frequency / airflow_resistivity of `delany_bazley_miki` below 0.01 or above 1 m³/kg, a viscous length above the thermal one, or
   parameters that look like a wrong unit ([which](../galerkin/porous_acoustics.md#what-the-models-leave-out)). Below 0.0065 m³/kg the model's density is unphysical and the document is
   refused (`E-DOMAIN`). Every frequency of the document is checked, before meshing.
 - `W-POROUS-MESH`: the longest element edge in a porous region is too long for the wave **in the material** at the highest frequency; the message gives the size to use.
-- `W-POROUS-FRAME`: a nonzero `outward_normal_velocity` drives a face of a porous region. If that is a wall that vibrates, the frame moves with it and can ring, which neither the rigid nor the limp frame does
+- `W-POROUS-FRAME`: a nonzero `outward_normal_velocity` drives a face of a porous region. If that is a wall that vibrates, the frame moves with it and can ring, which neither the rigid nor the limp frame does ([`moving`](#a-frame-that-moves) does)
   ([how much it matters](../galerkin/porous_acoustics.md#when-the-frame-matters)). A bare stiff foam at rest can be wrong by up to 0.5 too, **without a warning**: its stiffness is not in the document.
   An [`acoustic_screens`](acoustic_screens.md) film on the region gives it too.
 - Acknowledging them: a porous region takes `"accept": {code: reason}` for its `W-POROUS-RANGE`, `W-POROUS-MESH` and `W-POROUS-FRAME`, and
@@ -119,6 +150,20 @@ The criteria were fixed before the code was written. Mode matching solves the li
 - A one-mode transfer matrix, often used for lined ducts, gives 2.23, 4.55, 10.60 and 17.84 dB here: 0.1 dB off at 250 Hz and 1.1 dB at 2000 Hz.
 - Ten errors put into the code each fail a check.
 
+For the moving frame, fixed before its code was written; the reference is Biot's equations in two displacements, written separately, and no measurement was compared:
+
+| Check | Threshold | Measured |
+|---|---|---|
+| D1, D13 `run` against a direct engine call: film, glued and sliding corner | identical bytes | identical |
+| D5, D7 absorption bare and with the film | 1e-3 | 5.5e-7 |
+| D5 sound of a wall that vibrates under the foam | 0.02 dB | 5.3e-6 dB |
+| D6 `rigid` and `limp` written out against documents without `frame` | identical bytes | identical |
+| D8 power balance | 1e-10 | met |
+| D9 kPa, g/cm³, g/m² against Pa, kg/m³, kg/m² | 1e-10 | met |
+| D10 every refusal and warning; the bound counts the displacement | exact | all |
+
+Thirteen errors put into the code each fail a check.
+
 ## Limits
 
-A perforated facing is a [plate](acoustics_perforated_plates.md). No Studio screen, elastic frame or export to other formats. macOS and Windows are not verified.
+A perforated facing is a [plate](acoustics_perforated_plates.md). No Studio screen or export to other formats. macOS and Windows are not verified.

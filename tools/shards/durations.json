@@ -1493,6 +1493,7 @@
     "tests/galerkin/test_moving_frame.py": 9.0,
     "tests/galerkin/test_thermoviscous_acoustics.py": 35.0,
     "tests/simcase/test_acoustics_porous_regions.py": 15.0,
+    "tests/simcase/test_acoustics_moving_frame.py": 7.5,
     "tests/simcase/test_acoustics_perforated_plates.py": 8.0,
     "tests/simcase/test_acoustics_thermoviscous2d.py": 60.0,
     "tests/simcase/test_compressible_flow2d.py": 205.3,
