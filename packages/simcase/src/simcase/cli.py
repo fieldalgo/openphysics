@@ -48,9 +48,9 @@ def _example(args, parser) -> int:
     if args.list:
         rows = examples.table()
         width, kinds = max(len(r[0]) for r in rows), max(len(r[1][0]) for r in rows)
-        for name, types, description, meshloom in rows:
+        for name, types, description, needs in rows:
             more = f" (with {', '.join(types[1:])})" if types[1:] else ""
-            print(f"{name:{width}}  {types[0]:{kinds}}  {description}{more}{' [needs meshloom]' if meshloom else ''}")
+            print(f"{name:{width}}  {types[0]:{kinds}}  {description}{more}{f" [needs {' and '.join(needs)}]" if needs else ''}")
         return 0
     if args.name not in examples.names():
         import difflib
