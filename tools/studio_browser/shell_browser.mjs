@@ -175,6 +175,16 @@ async function keyboard(browser) {
   await page.click('[data-shell-cells] button[type="submit"]'); await page.waitForTimeout(400);
   const bound = await page.textContent('[data-shell-status]').catch(() => '');
   await page.close();
+  // a refused Apply keeps what was typed and ticked, beside the reason
+  const kept = await openPage(browser, {width: 1440, height: 900});
+  await kept.page.selectOption('[data-shell-example]', '3'); await kept.page.waitForTimeout(800);
+  await kept.page.click('[data-shell-select="held"]'); await kept.page.waitForTimeout(300);
+  await kept.page.fill('[name="left.uz"]', '-5 mm'); await kept.page.fill('[name="left.uy"]', '0.5'); await kept.page.check('input[name="top"][value="ux"]');
+  await kept.page.click('[data-shell-held] button[type="submit"]'); await kept.page.waitForTimeout(400);
+  const still = await kept.page.evaluate(() => [document.querySelector('[name="left.uz"]').value, document.querySelector('[name="left.uy"]').value,
+    document.querySelector('input[name="top"][value="ux"]').checked, document.querySelector('#inspector').innerText.includes('Write the unit of uy')]);
+  record('a refused Apply keeps the typed values', JSON.stringify(still) === JSON.stringify(['-5 mm', '0.5', true, true]), {still});
+  await kept.page.close();
   // the check's refusal at its field: a laminated shell document without its material axis
   const p3 = await openPage(browser, {width: 1440, height: 900});
   const doc = JSON.parse(await readFile('examples/simcase/shell_cross_ply_panel.json', 'utf8'));
