@@ -8,6 +8,7 @@
 // concentrations are shown read-only. A type opens from its shipped example. Runs estimated over 30 s ask first (S9).
 // The unit spellings accepted are the reader's own (each is checked against Document.validate by the tests).
 
+import {writtenNumber} from './workspace-number.mjs';
 export const ID='electrochem2d';
 export const SECONDARY='electrochemistry.secondary2d',TERTIARY='electrochemistry.tertiary2d';
 export const TYPES=Object.freeze([SECONDARY,TERTIARY]);
@@ -61,14 +62,15 @@ export function useMenus(table){MENUS=table&&typeof table==='object'?table:null;
 export const menuOf=quantity=>MENUS?.[quantity]?.menu??null;
 export const MENUS_URL='/api/quantities';
 const QNUM=/^\s*([-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?)\s*(\S.*)?$/;
-/** "<number> <unit>", written as typed; only its form is checked here (a number, then a unit). */
+/** "<number> <unit>", the number as the reader takes it (".5" as "0.5", "5." as "5"); only its form is checked here (a
+ * number, then a unit). */
 export function quantity(raw,name,what){
  const m=QNUM.exec(String(raw??'')),menu=menuOf(name);
  if(!m)fail(`Enter ${what} as a number and a unit${menu?` such as 1 ${menu[0]}`:''}.`);
  const v=Number(m[1]);if(!Number.isFinite(v))fail(`${m[1]} is not a finite number.`);
  const u=(m[2]??'').trim();
  if(!u)fail(`Give ${what} a unit${menu?` (${menu.join(', ')})`:''}.`);
- return `${m[1]} ${u}`;
+ return `${writtenNumber(m[1])} ${u}`;
 }
 /** A dimensionless value: a finite number (its range is the reader's). */
 function number(raw,what){
