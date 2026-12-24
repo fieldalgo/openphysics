@@ -1148,9 +1148,10 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # W-JOINT-SLIPS of the bolted joints of mechanics.elasticity3d (more shear than friction may hold): 285 and 188 until then.
     # W-LOAD-ON-SUPPORT of mechanics.shell_buckling3d (an edge force on a component that its support holds): 166 until then.
     # W-LAMINATION-THICK of the core loss (sheets thicker than the skin depth): 168 and 89 until then.
-    assert len(codes) == 289
+    # W-CONTACT-PRESSURE of mechanics.contact2d and contact3d (enough elements for the force, not for the pressure): 240 and 149.
+    assert len(codes) == 290
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 59
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 192
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 193
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 38
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])

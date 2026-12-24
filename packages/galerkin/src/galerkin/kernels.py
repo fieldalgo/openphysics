@@ -50,6 +50,8 @@ matrices these assembly functions place, for galerkin's own modules.
   ``linear_frame_is_enough(result)`` and ``second_order_frame(result)``, the test of a
   linear static frame answer against equilibrium on the deformed frame (``linear_is_enough`` and ``second_order``
   of the package-private ``galerkin._frame_second_order``);
+- contact: ``patch_elements``, the elements across a contact patch and how its largest pressure stands out (of the
+  package-private ``galerkin._contact_patch``);
 - the moving-mesh solves ``solve_steady_heat_moving``, ``solve_transient_heat_moving``,
   ``solve_steady_electric_moving``, ``solve_elasticity_moving``,
   ``solve_thermoelasticity_moving`` and ``solve_steady_thermoelasticity_moving`` (the
@@ -107,6 +109,7 @@ from ._heat_kernels import dirichlet_from_faces, scalar_boundary_system, source_
 from ._p2_geometry import space as p2_space
 from ._thermoviscous2d import Boundary as ThermoviscousBoundary
 from ._frame_second_order import linear_is_enough as linear_frame_is_enough, moments as frame_moments_lack, second_order as second_order_frame
+from ._contact_patch import patch_elements
 from ._mechanics_kernels import (at_fixed, body_load, check_solution, constitutive, displacement,
                                  element_constitutive, element_materials, lame, physical_energy,
                                  stiffness_and_stress, stress_of, thermal_coefficient, vector_stiffness,
@@ -134,6 +137,8 @@ __all__ = [
     "thermal_coefficient", "physical_energy", "verify_snapshot",
     # frames: the second-order check of a linear static solve
     "linear_frame_is_enough", "second_order_frame", "frame_moments_lack",
+    # contact: the elements across a patch
+    "patch_elements",
     # moving-mesh solves
     "solve_steady_heat_moving", "solve_transient_heat_moving", "solve_steady_electric_moving",
     "solve_elasticity_moving", "solve_thermoelasticity_moving", "solve_steady_thermoelasticity_moving",

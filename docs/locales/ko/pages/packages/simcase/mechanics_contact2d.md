@@ -176,8 +176,13 @@ straight facets up to L m long, r of the contact width w m; …; give the circle
 circle_segment_count)". 평평한 종속면에는 경고가 없고, 탄성 주면은 검사하지 않습니다.
 
 **접촉 영역.** 하중이 두 면을 종속 절점 사이에서 서로 눌러 넣는데 어느 단계에서도 쌍의 접촉력이 0이면 실행을 거부합니다:
-`physics.<name>.contact.<pair>`에서 겹침을 적은 `E-DOMAIN`. 그 밖에 힘 없이 겹치거나 접촉을 일부만 찾거나 두 면이 마주 보지 않으면 경고 `W-CONTACT-MISSED`를, 접촉 영역의 폭이 종속 절점 세 개보다 좁으면
-`W-CONTACT-COARSE`를 냅니다. 두 접촉 경계의 요소 크기를 함께 줄이십시오([한계](../galerkin/contact2d.md#한계)).
+`physics.<name>.contact.<pair>`에서 겹침을 적은 `E-DOMAIN`. 그 밖에 힘 없이 겹치거나 접촉을 일부만 찾거나 두 면이 마주 보지 않으면 경고 `W-CONTACT-MISSED`를, 접촉 영역에 요소가 모자라면
+`W-CONTACT-COARSE`나 `W-CONTACT-PRESSURE`를 냅니다. 두 접촉 경계의 요소 크기를 함께 줄이십시오([한계](../galerkin/contact2d.md#한계)).
+
+요약의 단계마다 있는 `elements_to_edge`는 접촉 영역의 가운데에서 가장자리까지 든 요소 수입니다. 3개보다 적으면 `W-CONTACT-COARSE`가
+힘도 틀릴 수 있다고 알립니다(강체 원통으로 누를 때 1개에서 25 %, 2개에서 5 %까지). 3~6개면 `W-CONTACT-PRESSURE`가 최대 압력만 메시에
+달려 있다고 알립니다(4개 아래에서 맞는 값의 1.4배까지). 최대 압력이 그 절점 둘레의 평균보다 12 % 넘게 높을 때도 이 코드를 냅니다.
+이웃한 절점의 압력이 번갈아 높고 낮은 것으로, 푸아송 비가 0.5에 가까우면 잔 메시에서도 생깁니다. 힘만 쓴다면 `accept`하십시오.
 
 Hertz 예제에서 대미끄러짐은 작은 미끄러짐과 변위가 4.1 × 10⁻³ 다릅니다(a/R = 0.02). 문제를 10배, 100배 줄이면
 (R → R/σ, 깊이 × σ) 차이가 4.1 × 10⁻⁴, 4.1 × 10⁻⁵로 줄고 능동 집합은 같습니다.
