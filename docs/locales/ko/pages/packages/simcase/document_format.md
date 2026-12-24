@@ -216,6 +216,7 @@ geometry (length_unit mm): 40 mm x 20 mm = 0.04 m x 0.02 m; depth per metre (nul
 | `W-GEOMETRY-SCALE` | 추정이 10 미만; 또는 `length_unit`이 `m`이고 형상 숫자가 모두 정수이며 대각선이 10 m를 넘음(밀리미터를 미터로 씀); 또는 진공 파장이 있을 때 가장 작은 형상이 파장의 1e-3..1e3 밖이거나 영역이 1e4를 넘음 |
 | `W-CAVITY-SCALE` | 공진기 크기 × 목표 주파수 / c가 0.1..100 밖 |
 | `W-TRANSIENT-OVERSHOOT` | 과도 열을 푼 뒤: 열을 빼는 것이 없는데 온도가 모든 시작·지정·주위 온도보다 풀이의 온도 폭의 1 % 넘게 낮거나, 열원이 없는데 그만큼 높음. 요소에 비해 시간 단계가 너무 짧음([과도 열](thermal_transient2d.md#경계-표본과-초기-일치)) |
+| `W-TIME-STEP` | 과도 열을 푼 뒤: 이웃한 단계에서 어림한 시간 오차가 온도 폭의 2.5 %를 넘음. 메시지가 시각, 크기, 더 짧은 단계를 줌([긴 단계](thermal_transient2d.md#긴-단계의-시간-오차)) |
 | `W-SOURCE-RESOLUTION` | 정상 열을 푼 뒤: 영역에서 생긴 열이 요소 하나 안에서 온도를 온도 폭의 1.5 % 넘게 휘게 하는데 선형 요소는 이를 담지 못함. 메시지가 쓸 요소 크기를 줌([얇은 층에서 생기는 열](thermal_regions2d.md#얇은-층에서-생기는-열)) |
 | `W-CONDUCTIVITY-RESOLUTION` | 정상 열을 푼 뒤: 요소는 평균 온도의 열전도도를 쓰는데 `thermal_conductivity`의 온도 표가 요소 하나 안에서 너무 많이 바뀌어 열량이 크게 틀릴 수 있음. 메시지가 영역과 온도를 줌([급히 바뀌는 표](thermal_conductivity_table.md#급히-바뀌는-표)) |
 | `W-DEPTH-RATIO` | 깊이와 면내 대각선의 비가 1e-6..1e6 밖 |

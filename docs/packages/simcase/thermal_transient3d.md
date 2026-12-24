@@ -422,6 +422,8 @@ level, not an accuracy guarantee.
   rates, not the flux in each tetrahedron, so `fields.npz` has no `heat_flux`.
 - **Too short a step.** A step too short for heat to cross an element gives temperatures below or above every given one; the
   run warns `W-TRANSIENT-OVERSHOOT` ([2D page](thermal_transient2d.md#boundary-samples-and-initial-agreement)).
+- **Too long a step.** The run estimates its time error from neighbouring steps and warns `W-TIME-STEP` above 2.5 % of the
+  temperature range ([2D page](thermal_transient2d.md#time-error-of-long-steps)).
 - **Uniform initial temperature only.** There is no affine or nodal initial field.
 - **One factorization per step size.** galerkin factors each distinct step size, counting sizes
   that differ only by rounding as one, and holds a bounded number of factorizations at a time.

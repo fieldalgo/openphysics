@@ -84,3 +84,19 @@ def add_range_note(docs, p, time, temperature, nodes, cells, diffusivity):
     for doc in docs:
         if note is not None and note not in doc.diagnostics:
             doc.diagnostics.append(note)
+
+
+def add_time_note(docs, p, time, temperature, nodes, diffusivity, held):
+    """Append ``W-TIME-STEP`` (``time_step_error``) to each document that does not hold it yet. ``held``: the nodes whose
+    temperature is given; with any, heat crosses the body to them within 4 d^2 / (pi^2 k / (rho c)), d its diagonal."""
+    from .time_step_error import time_step_note
+    temperature, nodes = np.asarray(temperature, dtype=float), np.asarray(nodes, dtype=float)
+    given = np.zeros(temperature.shape[1], dtype=bool)
+    given[np.asarray(held, dtype=int)] = True
+    memory = 4 * float(np.sum(np.ptp(nodes, axis=0) ** 2)) / (np.pi ** 2 * float(np.min(diffusivity))) if given.any() else None
+    lowest, highest = (float(v[-1]) for v in _limits(p, temperature))
+    span = max(float(temperature.max()), highest) - min(float(temperature.min()), lowest)
+    note = time_step_note(time, temperature, span=span, what="temperature", unit="K", memory=memory, exact=given)
+    for doc in docs:
+        if note is not None and note not in doc.diagnostics:
+            doc.diagnostics.append(note)
