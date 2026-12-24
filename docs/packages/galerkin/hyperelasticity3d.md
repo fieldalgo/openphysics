@@ -309,7 +309,7 @@ states were unstable, all of them pressed.
   warning says that the state is unstable, and nothing here says what happens instead.
 - **HYd.** The first-order mesh gives no warning in these 28 cases, because it is too stiff to buckle. `W-P1-LOCKING` of simcase has its reason to
   speak in 26 of them.
-- **HYe.** The check costs one assembly and one factorization, 0.8 to 1.3 times one of the solve's own. A solve in one load step makes only three or four, so its
+- **HYe.** The check costs one assembly and one factorization, 0.9 to 1.5 times the time of one of the solve's own. A solve in one load step makes only three or four, so its
   share is large there. Next: nothing is planned; `check_stability=False` leaves it out. Reading the factor adds memory for a moment (54,375 unknowns: from
   1,183 to 1,936 MB); without room for it the count is None.
 
