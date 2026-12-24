@@ -1377,6 +1377,9 @@ OUTPUT_AND_API = ("membrane_force_per_width", "moment_per_width",   # also the s
                   "electrode_potential",                        # also the applied potential of galerkin.electrochemistry
                   "capacitance",                                # also a lumped capacitor of a circuit
                   "pressure",                                   # also the boundary and initial pressures of galerkin.compressible_flow
+                  "extensional_stiffness", "deflection",        # also the plate solution of galerkin.large_deflection
+                  "strain_energy",                              # likewise
+                  "applied_force",                              # also the loads of galerkin.plastic_locking
                   "equivalent_plastic_strain")                  # also the strain column of an explicit TabularHardening
 # The registry addition of L3 commit 11d0 (spec rule R(3), map M3 Q18's first name): the fiber core and
 # scattering cylinder radii.
@@ -2176,6 +2179,7 @@ P2_NAMES = {  # name: (canonical unit, places) for every name R-2..R-22 makes le
                     ("applied_body_force", "N"), ("applied_traction_force", "N"), ("thermal_equivalent_force", "N"),
                     ("residual_force", "N"), ("maximum_residual_force", "N"), ("stiffness_energy_functional", "J"))
        for d in ("", "_per_depth")},
+    "applied_force": ("N", ("api", "result")),                          # also the loads of galerkin.plastic_locking
     "relative_electrical_conductivity_change": ("1", ("result",)),
     # the four Sellmeier names gained an api place in L1 commit 3 (physmat.sellmeier_model)
     **{n: ("1", ("material", "api")) for n in _names("strength constant")},
