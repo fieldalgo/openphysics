@@ -267,9 +267,9 @@ def test_ubuntu_packages_come_from_the_one_action():
                                             for step in job.get("steps", [])), file
         users[file.stem] = {name for name, job in load(file).get("jobs", {}).items() for step in job.get("steps", [])
                             if step.get("uses") == "./.github/actions/gmsh-libraries"}
-    assert users["validate"] == {"linux-py312", "blas-kernels", "installed-tests", "studio-3d-faces-browser"}
+    assert users["validate"] == {"linux-py312", "installed-tests", "studio-3d-faces-browser"}
     assert users["latest-deps"] and users["python-versions"] and users["python-full-suite"]
-    assert "./.github/actions/gmsh-libraries" in [step.get("uses") for step in action("source-tests")]
+    assert "./.github/actions/gmsh-libraries" in [step.get("uses") for step in action("source-environment")]
     gmsh, = action("gmsh-libraries")
     assert gmsh["uses"] == "./.github/actions/apt-packages"
     assert gmsh["with"]["packages"].split() == ["libglu1-mesa", "libxrender1", "libxcursor1", "libxinerama1"]
@@ -282,11 +282,19 @@ def test_ubuntu_packages_come_from_the_one_action():
     assert script.rstrip().endswith("exit 1") and "::error::" in script
 
 
+def test_the_forced_kernel_runs_a_changes_tests_in_the_environment_of_the_source_parts():
+    # Any fast test can be nearest to a change. Without meshloom's kernel those of a 3D document failed there, and
+    # without jax and torch about a thousand were skipped in silence.
+    for steps in (load()["jobs"]["blas-kernels"]["steps"], action("source-tests")):
+        assert [step.get("uses") for step in steps].count("./.github/actions/source-environment") == 1
+        assert not re.search(r"pip install|rustup|setup-(python|node)@", str(steps))
+    nearest = load()["jobs"]["blas-kernels"]["steps"][-1]
+    assert "kernel_tests.py" in nearest["run"] and "PHYSMAT_RII_PATH" in nearest["env"]
+
+
 def test_the_jobs_with_the_whole_environment_reuse_meshlooms_kernel():
     jobs = load()["jobs"]
-    # blas-kernels runs the tests nearest to a change, and those of a 3D document fail without the kernel
-    for steps in (jobs["linux-py312"]["steps"], jobs["blas-kernels"]["steps"], jobs["studio-3d-faces-browser"]["steps"],
-                  action("source-tests")):
+    for steps in (jobs["linux-py312"]["steps"], jobs["studio-3d-faces-browser"]["steps"], action("source-environment")):
         assert [step.get("uses") for step in steps].count("./.github/actions/meshloom") == 1
         assert "-e packages/meshloom" not in "".join(step.get("run", "") for step in steps)
 
@@ -357,11 +365,11 @@ def test_the_caches_are_filled_on_main_with_the_keys_pull_requests_read():
     # Keys and paths are written once, in the two actions, which both workflows use.
     warm = load(ROOT / ".github" / "workflows" / "warm-caches.yml")
     validate = load()
-    for name, steps in (("cad-worker", validate["jobs"]["cad-worker"]["steps"]), ("meshloom", action("source-tests"))):
+    for name, steps in (("cad-worker", validate["jobs"]["cad-worker"]["steps"]), ("meshloom", action("source-environment"))):
         for users in (warm["jobs"][name]["steps"], steps):
             assert [step.get("uses") for step in users].count(f"./.github/actions/{name}") == 1
     for path in (VALIDATE, ROOT / ".github" / "workflows" / "warm-caches.yml",
-                 ROOT / ".github" / "actions" / "source-tests" / "action.yml"):
+                 ROOT / ".github" / "actions" / "source-environment" / "action.yml"):
         text = path.read_text(encoding="utf-8")
         assert not re.search(r"key: (cad-worker|solidcraft|meshloom)", text), path
     # every file the keys hash, and the actions themselves (a new key prefix empties the cache too)
@@ -377,7 +385,7 @@ def test_the_caches_are_filled_on_main_with_the_keys_pull_requests_read():
     for text in ("setup-python@", "rustup toolchain install"):
         pick = lambda steps: next((step.get("with"), step.get("run")) for step in steps  # noqa: E731
                                   if text in step.get("uses", "") + step.get("run", ""))
-        assert pick(warm["jobs"]["meshloom"]["steps"]) == pick(action("source-tests")), text
+        assert pick(warm["jobs"]["meshloom"]["steps"]) == pick(action("source-environment")), text
 
 
 def test_every_workflow_of_a_full_run_repeats_failed_downloads():
