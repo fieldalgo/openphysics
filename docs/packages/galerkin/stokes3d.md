@@ -42,8 +42,22 @@ result.velocity, result.pressure, result.volumetric_flow_rate["x1"]
   tangential part of `-sigma n` at each face centroid) and the `viscous_dissipation` in W. With `"minres"` or
   `"minres-amg"`, `linear_iterations` is the MINRES iteration count and `linear_relative_residual` the true relative
   residual of the solve; both are `None` with `"direct"`.
-- **Solver.** `solver="direct"` (the default) is a sparse LU of the saddle-point system (COLAMD ordering, two
-  refinement steps). `solver="minres"` is block-preconditioned MINRES for systems whose LU does not fit in memory:
+- **Solver.** `solver="direct"` (the default) is a sparse LU of the saddle-point system with two refinement
+  steps.
+  - On meshes of 15,625 nodes or more (`stokes3d.DISSECTION_ABOVE`; 12 × 12 × 12 cells of a box) the
+    system is factored in a nested-dissection order: the velocity unknowns by the positions of their nodes,
+    the pressures last, then the gauge multiplier, with no pivoting.
+  - Below that, and whenever that factor raises or its solution fails the residual check, it is factored with
+    the COLAMD ordering as before. That answer is bitwise the earlier one, and a fallback warns
+    (`RuntimeWarning`).
+  - Measured on the Poiseuille channel, the whole call:
+    - 44,172 unknowns: 168 s and 1.97 GiB become 24 s and 1.03 GiB;
+    - 85,905 unknowns: 836 s and 5.80 GiB become 104 s and 2.46 GiB;
+    - an enclosed cavity at 41,963 unknowns: 1,206 s becomes 23 s.
+    The solutions agree with the COLAMD ones to 3.7e-14 relative or better.
+  - Inside `galerkin.factorizations.record_factorizations`, each factor's note names its `"ordering"`.
+
+  `solver="minres"` is block-preconditioned MINRES for systems whose LU does not fit in memory:
   - The preconditioner is `diag(P_v, P_p)`. `P_v` is an `L D L^T` of the viscosity-weighted scalar P2 stiffness,
     one per velocity component, factored without dropping (SuperLU with a symmetric ordering, drop tolerance 0,
     fill factor 1000, using only `L` and the diagonal of `U`). `P_p` is the lumped P1 pressure mass divided by the

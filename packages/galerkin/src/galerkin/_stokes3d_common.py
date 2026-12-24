@@ -348,3 +348,22 @@ def summaries(problem, mesh, u, pressure):
             flow[tag], _ = boundary_flux(problem, np.asarray(faces), u)
             shear[tag] = wall_shear(problem, np.asarray(faces), velocity, pressure)
     return velocity, flow, shear, float(u @ (problem.A @ u))
+
+
+def dissection_order(system, nodes, free, nv, enclosed):
+    """The elimination order of a 3D Stokes saddle-point ``system`` (free velocity components node-major, then
+    the ``nv`` vertex pressures, then the gauge multiplier when ``enclosed``): the velocity unknowns in the nested
+    dissection order of their nodes (``core.dissection``, the three components of a node together), then the
+    pressures in the dissection order of their own graph (the pattern of B B^T, B the divergence block), then the
+    multiplier. Eliminating the pressures last leaves a positive definite velocity block before them, so no
+    pivoting is needed."""
+    from .core.dissection import nested_dissection
+    nfree, body = len(free), system.shape[0] - (1 if enclosed else 0)
+    node = np.asarray(free) // 3
+    velocity = nested_dissection(system[:nfree][:, :nfree], np.asarray(nodes)[node], node)
+    divergence = abs(system[nfree:body][:, :nfree])
+    graph = (divergence @ divergence.T).tocsr()
+    graph.data[:] = 1.0
+    pressure = nested_dissection(graph, np.asarray(nodes)[:nv]) + nfree
+    tail = np.arange(body, system.shape[0])
+    return np.concatenate([velocity, pressure, tail])

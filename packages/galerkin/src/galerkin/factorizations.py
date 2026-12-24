@@ -5,8 +5,9 @@
 ``record_factorizations(on_factor=None)`` is a context manager: inside it, every SuperLU factorization made
 through galerkin's shared Dirichlet solve (``core.solve``: the 3D electric and steady heat direct solves, and
 the other solvers built on it), the transient 3D heat integrator (one factorization per step-size group) and
-the 3D elastic equilibrium (its direct factor, and a direct fallback of its iteration) is noted as
-``{"rows", "nnz"}``: the factored block's rows and SuperLU's own count of the factor's stored entries (the
+the 3D elastic equilibrium (its direct factor, and a direct fallback of its iteration) and the 3D Stokes direct
+solve is noted as ``{"rows", "nnz"}``, the Stokes notes also with ``"ordering"`` (``"dissection"`` or
+``"COLAMD"``): the factored block's rows and SuperLU's own count of the factor's stored entries (the
 ``nnz`` of scipy's SuperLU object, its supernodal L and U as stored). It yields the list of these entries and
 calls ``on_factor(rows, nnz)`` for each when given. Reading the count copies nothing, and a solve outside the
 manager does exactly what it did before. Solves through ``scipy.sparse.linalg.spsolve`` (a steady heat
