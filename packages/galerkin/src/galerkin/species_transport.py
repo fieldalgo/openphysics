@@ -48,9 +48,20 @@ from .electrochemistry import MOLAR_GAS_CONSTANT
 from .mesh import Mesh, refuse_untagged
 
 
-def _einsum(*operands):
-    """``numpy.einsum``, with contraction-order optimisation for three or more operands."""
-    return np.einsum(*operands, optimize=len(operands) > 3)
+_PATHS = {}
+
+
+def _einsum(subscripts, *operands):
+    """``numpy.einsum``, with contraction-order optimisation for three or more operands. The order is that of
+    ``optimize=True``, found once for the shapes: on a small mesh finding it takes longer than the sum."""
+    if len(operands) < 3:
+        return np.einsum(subscripts, *operands)
+    key = (subscripts, *(np.shape(a) for a in operands))
+    if key not in _PATHS:
+        if len(_PATHS) >= 256:
+            _PATHS.clear()
+        _PATHS[key] = np.einsum_path(subscripts, *operands, optimize=True)[0]
+    return np.einsum(subscripts, *operands, optimize=_PATHS[key])
 
 __all__ = ["InflowWithoutInletValueWarning", "CellPecletWarning", "MissingInitialConcentrationWarning",
            "NegativeConcentrationWarning", "NEGATIVE_CONCENTRATION_TOLERANCE",
@@ -1159,14 +1170,21 @@ class _Problem:
         return _einsum("st,ta,t->sta", tau, wa, self.geo.area / 3.0)[:, :, :, None] * np.ones((1, 1, 1, 3))
 
     def mass_matrix(self, tau, time):
-        """The time-derivative matrix: consistent mass, plus the SUPG mass when stabilized."""
+        """The time-derivative matrix: consistent mass, plus the SUPG mass when stabilized (without it always the same
+        matrix, kept)."""
         S, N, T = self.S, self.N, self.T
+        plain = not self.supg or tau is None
+        if plain and getattr(self, "_plain_mass", None) is not None:
+            return self._plain_mass
         blocks = np.zeros((T, S, 3, S, 3))
         for i in range(S):
             blocks[:, i, :, i, :] = self.mass
             if self.supg and tau is not None:
                 blocks[:, i, :, i, :] += self.supg_mass(tau, time)[i]
-        return sp.csr_matrix((blocks.reshape(T, 3 * S, 3 * S).ravel(), (self.rows, self.cols)), shape=(S * N, S * N))
+        matrix = sp.csr_matrix((blocks.reshape(T, 3 * S, 3 * S).ravel(), (self.rows, self.cols)), shape=(S * N, S * N))
+        if plain:
+            self._plain_mass = matrix
+        return matrix
 
 
 # ---- Newton ----------------------------------------------------------------------------------------------

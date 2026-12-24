@@ -162,15 +162,13 @@ class DataProbe:
     def _values(self, name, times, update=True):
         """``(len(times), points)`` values of ``name``; non-finite values raise ``ValueError``."""
         _, value = self.data[name]
-        rows = []
-        for s in times:
-            now = float(self.origin + s)
-            v = np.asarray(value(now), dtype=float)
-            if not np.all(np.isfinite(v)):
-                raise ValueError(f"{name} is not finite at t = {now:.9g} s: a probed datum must be finite at "
-                                 "every time of the run")
-            rows.append(v)
+        times = [float(self.origin + s) for s in times]
+        rows = [np.asarray(value(now), dtype=float) for now in times]
         v = np.stack(rows)
+        if not np.isfinite(v).all():
+            now = next(now for now, row in zip(times, rows) if not np.isfinite(row).all())
+            raise ValueError(f"{name} is not finite at t = {now:.9g} s: a probed datum must be finite at "
+                             "every time of the run")
         if name not in self._labels:
             g = self.groups.get(name)
             labels = np.zeros(v.shape[1:], dtype=int) if g is None else np.broadcast_to(g, v.shape[1:])
