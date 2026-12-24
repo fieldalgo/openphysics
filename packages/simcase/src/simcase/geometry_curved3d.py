@@ -2041,6 +2041,10 @@ def mesh(cx, comp, ho, info):
     E.check_element_count(comp, len(m.tets), ho)           # E-MESH-COUNT, as on the prism route
     result.diagnostics.append(info)
     result.diagnostics.extend(_sampled(cx, comp, ho, provenance, nodes))
+    from . import curved_volume
+    parts = [("cylinder", f"{c.f.id}.side", c.i, (_m(c.cx), _m(c.cy)), _m(c.r)) for c in cx.analysis.cyls]
+    parts += [("sphere", f"{s.f.id}.surface", s.i, tuple(_m(v) for v in s.c), _m(s.r)) for s in cx.analysis.sphs]
+    result.diagnostics.extend(curved_volume.notes(comp, parts, provenance, nodes))
     from . import mesh3d_thin
     lo, hi = region_extents(cx)
     result.diagnostics.extend(mesh3d_thin.from_extents(lo, hi, comp, m))      # I-THIN-LAYER

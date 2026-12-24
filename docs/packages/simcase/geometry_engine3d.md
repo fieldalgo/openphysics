@@ -622,6 +622,15 @@ A curved face's minus side is its outside. `volume_of_region(name)` is exact, a 
 
 **Sampling.** Each sampled surface is reported as `I-SURFACE-SAMPLED` at its feature.
 
+**Lost volume.** The mesh nodes lie on the surface and its faces are flat, so a cylinder or a sphere is smaller in the mesh
+than drawn, and heat, charge or mass summed over it is short by as much. `W-CURVED-VOLUME` reports a body, or a hole, that
+loses over 2 %, with an element size that is small enough; the builder shapes too.
+
+| Radius over element size | 0.9 or less | 1 | 2 | 3 | 5 |
+|---|---|---|---|---|---|
+| Sphere | 39.5 % | 12.7 % | 5.9 % | 3.4 % | 1.5 % |
+| Cylinder | 7.5 % | 7.5 % | 1.9 % | 0.86 % | 0.48 % |
+
 - **Cylinder sides.** meshloom's `builder.cylinder_side` samples each run of side pieces at
   h_s = the smaller region size on the two sides, with rings at the run's levels. There are m points
   per ring, m = 8·ceil(2πr/(8 h_s)), raised by meshloom where an interval is thin. The diagnostic

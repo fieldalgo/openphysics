@@ -361,6 +361,10 @@ def mesh(comp: Component, ho: Handoff, info):
     result.diagnostics.append(info)
     for i in curved:
         result.diagnostics.append(_sampled(comp, i, surfaces[i], shape, kwargs, provenance, nodes, h))
+    from . import curved_volume
+    parts = [(surfaces[i][0], surfaces[i][1], i, tuple(_m(comp.features[i].data[k]) for k in ("cx", "cy", "cz")
+                                                       if k in comp.features[i].data), _m(comp.features[i].data["r"])) for i in curved]
+    result.diagnostics.extend(curved_volume.notes(comp, parts, provenance, nodes))
     return result
 
 
