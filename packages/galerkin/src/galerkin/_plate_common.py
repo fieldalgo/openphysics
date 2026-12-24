@@ -15,6 +15,8 @@ import scipy.sparse as sp
 import scipy.sparse.linalg as spla
 from scipy.sparse.csgraph import connected_components
 
+from .core.solve import spd_splu
+
 SUPPORTS = ("clamped", "simply_supported", "simply_supported_soft")
 #: a vertex whose hard simply supported edges turn by more than this (rad) is a corner: beta = 0 there
 CORNER = np.pi / 6
@@ -289,14 +291,23 @@ def _compensated_residual(matrix, x, rhs):
     return s + c
 
 
+#: the residual of a refined solution against its largest terms; a few eps where the factor is good
+_ROUNDING = 1e-13
+
+
 def solve_refined(matrix, rhs, steps=3):
-    """Sparse LU solve with iterative refinement (``refine``).
+    """Sparse LU solve of a plate's stiffness, symmetric positive definite, with iterative refinement (``refine``).
 
     The transverse shear strain is a near-cancellation of beta and grad w for thin plates, so its
     rounding error grows like (span/thickness)^2. Refinement with a working-precision residual leaves an
     error of that size that depends on the BLAS kernel (about 1e-10 of the rotation at span/thickness
-    1000); the compensated residual takes it to the error of the assembled system itself.
+    1000); the compensated residual takes it to the error of the assembled system itself. The factor takes the diagonal
+    as its pivots; where its solution leaves a residual above rounding, one with partial pivoting solves again.
     """
+    x = refine(spd_splu(matrix).solve, matrix, rhs, steps)
+    size = abs(matrix) @ np.abs(x) + np.abs(rhs)
+    if np.max(np.abs(rhs - matrix @ x), initial=0.0) <= _ROUNDING * np.max(size, initial=0.0):
+        return x
     return refine(spla.splu(matrix).solve, matrix, rhs, steps)
 
 
