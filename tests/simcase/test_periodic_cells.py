@@ -220,3 +220,13 @@ def test_an_unfilled_cell_is_still_refused_for_that():
     with pytest.raises(DocumentError) as caught:
         run(Document.from_dict(d), verbose=False)
     assert "pair" not in str(caught.value)
+
+
+def test_studio_shows_the_paired_cell_and_the_change_of_material():
+    from simcase.studio import physics2d_homogenization as page
+    doc = document([circle(0, 0.5, 0.2)], 0.05)
+    result = run(doc, verbose=False)
+    assert page.triangles(page.mesh(doc)) == result.summary()["mesh"]["triangles"]
+    rows = [row for row in page.record(result)["values"] if "changes material" in row[0]]
+    assert [row[0] for row in rows] == ["Share of the sides normal to x where the repeated cell changes material"]
+    assert rows[0][1] == pytest.approx(0.4, abs=1e-9)

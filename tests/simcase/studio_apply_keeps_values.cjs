@@ -14,9 +14,9 @@ test('a form is unchanged while every field holds what was drawn',async()=>{
   assert.equal(unchangedForm({elements}),same);assert.equal(unchangedFields({querySelectorAll:()=>elements}),same);}
 });
 test('every form that writes over values asks first whether anything was changed',()=>{
- for(const page of ['magnetics2d-view','shell-view','physics2d-flow'])
+ for(const page of ['magnetics2d-view','shell-view','physics2d-flow','physics2d-solids','physics2d-actuation'])
   assert.match(source(page),/f\.onsubmit=ev=>\{ev\.preventDefault\(\);if\(!unchangedForm\(f\)\)fn\(/,page);
- const view=source('model3d-view');for(const form of ['times','win','at','body'])assert.ok(view.includes(`unchangedForm(${form})`),form);
+ const view=source('model3d-view');for(const form of ['times','win','at','body','f'])assert.ok(view.includes(`unchangedForm(${form})`),form);
  assert.match(source('multiphysics-view'),/if\(JSON\.stringify\(getPath\(path\)\)===JSON\.stringify\(value\)\)\{ctx\.render\(\);return;\}/);
 });
 test('3D fields take the unit a value is written in, check its range in SI and keep the text',async()=>{

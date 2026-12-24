@@ -4,7 +4,7 @@
 
 For a caller that looks at a mesh, or refuses one for its size, before it runs the document (Studio's 2D physics page). One
 function covers the types in ``TYPES``: a version 1 component of dimension ``2d`` or ``axisymmetric``, solved on its region
-mesh. A homogenization document is solved on the full cell, mirrored from a quarter when the document says so. A flow document is
+mesh. A homogenization document is solved on the full cell, mirrored from a quarter when the document says so, or meshed again with paired sides where the run does. A flow document is
 solved on this mesh after its corner split.
 """
 from __future__ import annotations
@@ -33,8 +33,8 @@ def preview_mesh2d(doc):
     if kind in FLOW:
         from .flow2d import flow2d_mesh
         return flow2d_mesh(doc)
-    mesh, region_materials, _seconds = common.mesh(doc)
     if kind in HOMOGENIZATION:
-        from .homogenization import cell_mesh
-        mesh = cell_mesh(doc, mesh)
+        from .homogenization import meshed_cell
+        return meshed_cell(doc)[:2]
+    mesh, region_materials, _seconds = common.mesh(doc)
     return mesh, region_materials
