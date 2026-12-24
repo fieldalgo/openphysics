@@ -95,7 +95,16 @@ and pressure of the flow, and the cell Peclet number.
 ## Warnings
 
 The steady kind's `W-CELL-PECLET-UNSTABILIZED`, `W-CELL-PECLET-P1-SUPG`, `W-BACKFLOW-TEMPERATURE` and
-`W-PRESCRIBED-FLOW` apply as there. The engine's warnings have codes of their own at `physics.<name>`:
+`W-PRESCRIBED-FLOW` apply as there.
+
+An inlet named on the fluid alone leaves its points on a solid free, as in the steady kind: a temperature held there
+would take the solid's heat out through a line. Before 2026-12-24 it did here, and the plate of the steady kind's page
+(1 mm of copper under 2 mm of water at 20 mm/s, 2e4 W/m² from below) rose by 2.8 K instead of 14.9 K on a 0.5 mm mesh.
+The steady kind's `W-INLET-TEMPERATURE` and `W-INLET-CONDUCTION` are judged at every output time after the first, with
+that time's temperature and the reactions of the step that ends there, against one scale for the run: the largest of
+the steps' source, storage and enthalpy outflow and of the walls' heat by boundary name at the output times. The
+message names the time of the largest share. A start that brings hot water into cold water conducts at the inlet in
+its first steps; against the run's scale that stays below the limits (0.4 % at 0.05 s in the test's channel). The engine's warnings have codes of their own at `physics.<name>`:
 `W-HEAT-CAPACITY-RANGE` (a volumetric heat capacity outside 1e2 to 1e7 J/(m³ K)), `W-TEMPERATURE-EXCURSION` (a
 temperature at an output time outside the range the data allow, likely an oscillation), `W-LOAD-RESOLUTION` and
 `W-ADVECTED-REGIONS`. A document's loads are constant in time and its flow is zero in the solids, so the last two come
@@ -119,6 +128,9 @@ case of K5 and the largest total of K6, registered after K1 to K7 had been run a
 | K5 each engine warning has its code, `accept` acknowledges it | a document per code where one exists | `W-HEAT-CAPACITY-RANGE`, `W-TEMPERATURE-EXCURSION` from documents; the other two by their table entries |
 | K6 the run totals close and add up by interval | closure ≤ 1e-9 of the largest total | 4.7e-11 (the test's 0.5 mm mesh); 5.7e-11 of 2.2e5 J/m on the K2 run, whose stored heat is 651 J/m |
 | K7 refused keys, a steady study, a missing initial temperature or heat capacity (naming the material) | refused by name | met |
+| TC1 the plate of the steady kind's inlet tests, 0.5 mm, P2, run until the last step stores ≤ 1e-6 of the run's largest rate (registered after the review, with its amendment) | largest rise = `thermal.conjugate2d`'s to 1e-3 of it; the engine holds the steady kind's held temperatures; the inlet's points on the solid take < 1 % of the 200 W/m | 14.880934 K both (3.6e-11); dof for dof; 0 W/m; 2.80 K before the repair |
+| TC1 the steady kind's inlet documents (`left` held, two plates, U bend, 2 mm/s at 0.125 mm), settled | the same `W-INLET-*` and `W-BACKFLOW-TEMPERATURE` codes at the same paths | met; the 2 mm/s inlet conducts 0.1003 of the scale in both kinds |
+| TC1 hot start: 320 K water into the block channel at 300 K, block heated or not, outputs 0.05 to 30 s | no `W-INLET-*` | met; largest share 0.0037 at 0.05 s of 1.5e3 W/m |
 | K9 water at rest, 20 × 2 mm, its floor set from 300 to 320 K, against the series of the insulated slab, P2, 0.25 mm | ≤ 1e-2 of the step at 2, 5 and 10 s, every node; no node below 300 K by more than that | 1.3e-4, 1.0e-4, 2.1e-5; minimum 300.0 K |
 
 The relative closure divides by the largest run total. When every total is at rounding level (nothing is exchanged)
