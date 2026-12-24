@@ -10,6 +10,7 @@ import os
 import subprocess
 import sys
 import tomllib
+from importlib.metadata import distribution
 from pathlib import Path
 
 import pytest
@@ -32,11 +33,15 @@ def report():
 
 
 def commands():
-    """Every console script of the two distributions that reaches the command line or Studio."""
+    """Every console script of the two distributions that reaches the command line or Studio: from the checkout, or from the
+    installed wheels where the tests run without it."""
     found = {}
     for name in ("simcase", "openphysics"):
-        project = tomllib.loads((ROOT / "packages" / name / "pyproject.toml").read_text(encoding="utf-8"))["project"]
-        found.update(project["scripts"])
+        project = ROOT / "packages" / name / "pyproject.toml"
+        if project.exists():
+            found.update(tomllib.loads(project.read_text(encoding="utf-8"))["project"]["scripts"])
+        else:
+            found.update({e.name: e.value for e in distribution(name).entry_points if e.group == "console_scripts"})
     found.pop("simcase-mcp")  # solves nothing itself: it runs ``python -m simcase``, checked below
     return found
 
