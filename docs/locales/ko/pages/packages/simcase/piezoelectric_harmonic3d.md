@@ -47,7 +47,8 @@
 
 **공진에서.** 재료 손실이 있으면 고유 진동수에서도 응답이 유한합니다. 손실이 없으면 한없이 커집니다. 엔진은 계가 특이한 주파수를 거부하고, 문서는
 그 거부를 엔진의 말(`piezoelectric harmonic solve is singular at … Hz (an undamped resonance)`)과 함께
-`physics.<n>.frequency`의 `E-DOMAIN`으로 보고합니다. 공진 근처(공진 자체는 아닌 곳)에서는 응답이 크지만 유한합니다.
+`physics.<n>.frequency`의 `E-DOMAIN`으로 보고합니다. 공진 근처에서는 응답이 크지만 유한하고, 엔진이 공진을 옮기는
+반올림을 [보정하거나](../galerkin/piezoelectric3d.md#공진-옆) 같은 방식으로 거부합니다.
 공진은 `piezoelectric.modes3d`로 계산하고 주파수를 그 값에서 비켜 두세요.
 
 ## 결과

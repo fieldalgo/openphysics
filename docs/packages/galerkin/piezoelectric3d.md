@@ -91,6 +91,7 @@ the driven electrode open they are the antiresonances `f_a`.
 inputs>, element_order=1)` solves `[[K - omega² M_u, G], [G^T, -M]]` at each frequency of a nonempty 1D
 sequence in Hz. Loads and voltages are real amplitudes in phase with `exp(-i omega t)`. Supports are
 optional above 0 Hz. Without loss, an undamped resonance makes the system singular and is refused.
+[Beside a resonance](#beside-a-resonance) the solution is corrected or refused.
 
 `PiezoelectricHarmonic3DResult`: `frequency` `(F,)`; complex `displacement` `(F, D, 3)` m,
 `electric_potential` `(F, D)` V and `reaction_force` `(F, D, 3)` N; `charge` `{electrode: (F,)}` C,
@@ -108,12 +109,36 @@ These are the passive signs in `exp(-i omega t)`. The piezoelectric coefficients
 frequency solves `[[K - i K_eta - omega² M_u, G], [G^T, -(M + i M_delta)]]`, where `K_eta` and `M_delta` are `K`
 and `M` assembled again with each tetrahedron's element matrix weighted by its region's factor. The response is
 finite at resonance. The system is assembled in `exp(-i omega t)` directly, so no value is conjugated. When both
-arguments are `None` or zero everywhere, the lossless real solve runs unchanged, bit for bit.
+arguments are `None` or zero everywhere, the lossless real solve runs.
 
 Refused with `ValueError` before any factorization: a negative, non-finite or complex value, a boolean, a value
 above 1, and a region table that misses or adds a region. Text is refused with `TypeError`, as for every argument.
 The modes stay undamped.
 
+### Beside a resonance
+
+The rounding of the assembled matrices moves the resonances of a slender body, and the residual check does not see it. Beside an
+undamped or lightly damped resonance the response was therefore wrong without a sign of it: on a clamped bar 1000 times as long
+as thick, 1e-5 from its first resonance, by up to 7 %, and closer to it or on longer bars by many times.
+
+Every frequency is now judged by the stresses and flux densities of the elements, taken from differences to each element's first
+node. When the correction they still ask for is at most 1e-8 of the largest displacement and of the largest potential, the
+solution is returned as solved. Otherwise it is corrected with the same factor (a few steps of GMRES) until it settles. The
+frequency is refused when rounding can still move the solution by more than 1e-6 of itself.
+
+Criteria registered on 2026-12-24 before the implementation, for clamped bars of a coupled material, 5 to 5000 (P1) and 5 to 300
+(P2) times as long as thick, with 1 V and an end load, their electrodes shorted or open, mechanical loss factors 0, 1e-8 and
+1e-4, metres and millimetres, ±1e-3 to ±1e-7 from the first resonance of the mesh, on OpenBLAS's SkylakeX, Haswell and Prescott
+kernels, against the same mesh with element forces in 80-bit arithmetic:
+
+| Check | Criterion | Measured |
+|---|---|---|
+| Error of displacement, potential and charge | `<= 1e-6` | met by the 3832 accepted solves with a reference: 1.9e-7. 127 more had none. The charge was judged on shorted electrodes; an open one has none. Before, 816 of the same displacements were more than 1 % off |
+| Refusals up to 1000 thicknesses, 1e-4 or more from the resonance | none | met; one of the 3960 solves was refused, a P2 bar of ratio 100 at 1e-7 |
+| Solutions without a correction | same bits | met |
+| Solves of the existing tests | none corrected | **registered, not met**: 9 of 1982, whose measured correction was 1.1e-8 to 2.0e-7, at a thousandth of the resonance |
+| Time per frequency without a correction, 12,100 and 41,984 unknowns | at most 10 % more | met: 1.4 % and 0.6 %; 9 % at 704 unknowns |
+| Metres and millimetres | same decision | **registered, not met**: that one refusal |
 ## Formulation
 
 The weak form and the symmetric indefinite system `[[K, G], [G^T, -M]] [u; phi] = [F; -Q]` are
@@ -209,7 +234,7 @@ textbook relation is claimed for the piezoelectrically stiffened mode.
 
 - Linear; static, modal and harmonic. Loss is two frequency-independent material factors, harmonic only.
   There is no viscous (Rayleigh) damping and no piezoelectric loss factor. A lossless harmonic solve at an
-  undamped resonance is refused. Straight-sided tetrahedra only; NumPy and SciPy only, with no derivatives.
+  undamped resonance, or [too close to one](#beside-a-resonance), is refused. Straight-sided tetrahedra only; NumPy and SciPy only, with no derivatives.
 - The direct solve's fill grows quickly in 3D. The P2 manufactured case at `n = 12` (48,668
   unknowns) takes about 35 s and about 1 GB in SuperLU on one thread. There is no iterative path.
 - An electrode is an equipotential set of mesh degrees of freedom; it has no thickness or

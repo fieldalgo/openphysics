@@ -37,6 +37,7 @@ from .core.tets import tet_gradients as _tet_gradients
 from .mesh3d import Mesh3D
 from .quadratic_mesh3d import QuadraticMesh3D, TET10_EDGES
 from ._public import ResultSurface, refuse_tagged_text, refuse_text
+from ._resonant_correction import UNRESOLVED, corrected
 from ._tetra_materials import region_property
 
 __all__ = ["Piezoelectric3DResult", "PiezoelectricModes3DResult", "PiezoelectricHarmonic3DResult",
@@ -44,6 +45,7 @@ __all__ = ["Piezoelectric3DResult", "PiezoelectricModes3DResult", "Piezoelectric
 
 _ORDERING = "MMD_AT_PLUS_A"     # SuperLU column ordering (symmetric structure)
 _REFINEMENT_STEPS = 2           # iterative-refinement steps after the LU solve
+_FORCE_CHUNK = 4096             # tetrahedra per block of the element forces
 _TRI_EDGES = TET10_EDGES[:3]    # face midpoint order 01, 12, 20 (QuadraticMesh3D.lift_faces)
 
 
@@ -457,6 +459,49 @@ class _Piezo3D:
         udofs = np.concatenate([cells, cells + self.n, cells + 2 * self.n], axis=1)   # (T, 3k)
         return ke, ge, me, udofs
 
+    def element_forces(self, u, phi, eta=None, delta=None):
+        """(forces (3n,), charges (n,), turning) of the element stresses and flux densities at u (3n,) and phi (n,).
+
+        K u + G phi and G^T u - M phi, with the losses ``eta`` and ``delta`` where given, from differences to each element's
+        first node: free of the rounding of the assembled matrices, which in a slender body moves its resonances.
+        turning: the largest displacement gradient over the largest strain, about the slenderness."""
+        bary, weights = (np.full((1, 4), 0.25), np.ones(1)) if self.order == 1 else (_STIFF2_BARY, _STIFF2_WEIGHTS)
+        _values, deriv = _tet_values(bary, self.order)
+        n, kind = self.n, np.result_type(u, phi, float if eta is None and delta is None else complex)
+        forces, charges = np.zeros((3, n), dtype=kind), np.zeros(n, dtype=kind)
+        nodal, slope, stretch = u.reshape(3, n), 0.0, 0.0
+
+        def add(total, cells, values):
+            total += np.bincount(cells.ravel(), values.real.ravel(), n)
+            if np.iscomplexobj(values):
+                total += 1j * np.bincount(cells.ravel(), values.imag.ravel(), n)
+
+        for start in range(0, len(self.cells), _FORCE_CHUNK):
+            part = slice(start, start + _FORCE_CHUNK)
+            cells = self.cells[part]
+            g = np.einsum("qkb,tbd->tqkd", deriv, self.grad[part])
+            du = nodal[:, cells] - nodal[:, cells[:, :1]]                              # (3, T, k)
+            h = np.einsum("itk,tqkj->tqij", du, g)
+            strain = np.stack([h[..., 0, 0], h[..., 1, 1], h[..., 2, 2], h[..., 1, 2] + h[..., 2, 1],
+                               h[..., 0, 2] + h[..., 2, 0], h[..., 0, 1] + h[..., 1, 0]], axis=-1)
+            field = np.einsum("tk,tqkj->tqj", phi[cells] - phi[cells[:, :1]], g)       # grad phi
+            slope, stretch = max(slope, np.max(np.abs(h))), max(stretch, np.max(np.abs(strain)))
+            elastic = np.einsum("tab,tqb->tqa", self.c[part], strain)
+            electric = np.einsum("tab,tqb->tqa", self.eps[part], field)
+            if eta is not None:
+                elastic = elastic * (1 - 1j * eta[part, None, None])
+            if delta is not None:
+                electric = electric * (1 + 1j * delta[part, None, None])
+            stress = elastic + np.einsum("tba,tqb->tqa", self.e[part], field)
+            flux = np.einsum("tab,tqb->tqa", self.e[part], strain) - electric
+            w = self.volume[part, None] * weights
+            tensor = stress[..., [0, 5, 4, 5, 1, 3, 4, 3, 2]].reshape(stress.shape[:2] + (3, 3))
+            local = np.einsum("tq,tqij,tqkj->itk", w, tensor, g)
+            for d in range(3):
+                add(forces[d], cells, local[d])
+            add(charges, cells, np.einsum("tq,tqj,tqkj->tk", w, flux, g))
+        return forces.ravel(), charges, slope / stretch if stretch else 1.0
+
     @staticmethod
     def _matrix(local, rows, cols, shape):
         r = np.repeat(rows, cols.shape[1], axis=1).ravel()
@@ -618,8 +663,8 @@ class _Piezo3D:
         return 0.5 * float(u @ (self.K @ u) + phi @ (self.M @ phi))
 
 
-def _factor_solve(system, rhs, what):
-    lu = splu(system, permc_spec=_ORDERING)
+def _factor_solve(system, rhs, what, factor=None):
+    lu = splu(system, permc_spec=_ORDERING) if factor is None else factor
     y = lu.solve(rhs)
     for _ in range(_REFINEMENT_STEPS):
         y += lu.solve(rhs - system @ y)
@@ -950,12 +995,37 @@ def solve_piezoelectric_harmonic_3d(mesh, *, elasticity_tensor, piezoelectric_st
                      [scale * problem.G.T, -scale ** 2 * permittivity]], format="csr")
         system = (P.T @ A @ P).tocsc()
         rhs = P.T @ (b - A @ x0)
+        what = f"piezoelectric harmonic ({hz:g} Hz)"
         try:
-            y = _factor_solve(system, rhs, f"piezoelectric harmonic ({hz:g} Hz)")
+            lu = splu(system, permc_spec=_ORDERING)
         except RuntimeError as exc:                                     # exactly singular factor
             raise ValueError(f"piezoelectric harmonic solve is singular at {hz:g} Hz (an undamped resonance)") from exc
+        solved = _factor_solve(system, rhs, what, lu)
+
+        def elastic(x):
+            force, charge, turning = problem.element_forces(x[:nu], x[nu:] * scale, eta, delta)
+            return np.concatenate([force, scale * charge]), turning
+
+        def forces(x):
+            value = elastic(x)[0]
+            value[:nu] -= omega ** 2 * (mass @ x[:nu])
+            return value
+
+        def sizes(step, y):
+            d, x = P @ step, x0 + P @ y
+            return max(np.max(np.abs(d[f])) / np.max(np.abs(x[f])) if np.any(d[f]) else 0.0
+                       for f in (slice(0, nu), slice(nu, None)))
+
+        def moved(y):
+            value, turning = elastic(x0 + P @ y)
+            return np.finfo(float).eps * turning * sizes(lu.solve(P.T @ value), y)
+
+        y, left = corrected(solved, lu.solve, lambda y: P.T @ (forces(x0 + P @ y) - b), lambda v: P.T @ forces(P @ v), sizes, moved)
+        if not left <= UNRESOLVED:
+            raise ValueError(f"piezoelectric harmonic solve is singular at {hz:g} Hz to double precision (an undamped resonance): "
+                             f"rounding can still move the solution by {left:.1e} of itself, more than {UNRESOLVED:g}")
         x = x0 + P @ y
-        r = A @ x - b
+        r = A @ x - b if y is solved else forces(x) - b
         u, phi = x[:nu], scale * x[nu:]
         disp[j] = u.reshape(3, n).T
         pot[j] = phi

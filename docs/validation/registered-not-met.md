@@ -1516,6 +1516,14 @@ workflow and fails when this page and the documentation disagree in either direc
 
 ### [piezoelectric3d.md](../packages/galerkin/piezoelectric3d.md)
 
+- **Item** ([Beside a resonance](../packages/galerkin/piezoelectric3d.md#beside-a-resonance)): Check: Solves of the existing tests; Criterion: none corrected; Measured: **registered, not met**: 9 of 1982, whose measured correction was 1.1e-8 to 2.0e-7, at a thousandth of the resonance
+  - **Cause:** not documented
+  - **Next action:** not documented
+  - **Impact:** 3D piezoelectricity: not established: "none corrected"
+- **Item** ([Beside a resonance](../packages/galerkin/piezoelectric3d.md#beside-a-resonance)): Check: Metres and millimetres; Criterion: same decision; Measured: **registered, not met**: that one refusal
+  - **Cause:** not documented
+  - **Next action:** not documented
+  - **Impact:** 3D piezoelectricity: not established: "same decision"
 - **Item** ([Validation](../packages/galerkin/piezoelectric3d.md#validation)): Row: S2; Case: quadratic patch with constant body force and free charge; Criterion: P2 `u`, `phi` `<= 1e-10`; P1 control error `> 1e-6`; Measured: P2 met (`7.4e-14`); P1 control (b) `0.23` met; **(a) `1.8e-16`, not met** (see below)
   - **Cause:** "The `3 × 2 × 2` Kuhn mesh has two interior vertices, and the constant-coefficient P1 stencil of this translation-invariant mesh reproduces the quadratic field there."
   - **Next action:** not documented
