@@ -215,6 +215,29 @@ def _vg_k(soil, h):
     return k, np.where(np.isfinite(dk), dk, 0.0)
 
 
+def _vg_all(soil, h):
+    """(theta, C, K, dK/dh): ``_vg_theta``, ``_vg_capacity`` and ``_vg_k`` to the last bit, with their powers taken once. Most of a
+    solve's time goes into these laws."""
+    tr, ts, al, n = (soil.residual_water_content, soil.saturated_water_content, soil.van_genuchten_alpha,
+                     soil.van_genuchten_exponent)
+    m = 1.0 - 1.0 / n
+    ell, ks = soil.pore_connectivity, soil.saturated_hydraulic_conductivity
+    wet = h < 0
+    a = al * np.where(wet, -h, 1.0)
+    an = a ** n
+    one = 1.0 + an
+    s = one ** (-m)
+    log_rest = np.where(a > 1.0, -np.log1p(a ** (-n)), n * np.log(a) - np.log1p(an))
+    bracket = -np.expm1(m * log_rest)
+    sl, squared = s ** ell, bracket ** 2
+    dbracket = np.exp((m - 1.0) * log_rest) * s ** (1.0 / m - 1.0)
+    dk_dse = ks * (ell * s ** (ell - 1.0) * squared + 2.0 * sl * bracket * dbracket)
+    capacity = np.where(wet, (ts - tr) * m * n * al * a ** (n - 1.0) * one ** (-m - 1.0), 0.0)
+    dk = np.where(wet, dk_dse * capacity / (ts - tr), 0.0)
+    return (tr + (ts - tr) * np.where(wet, s, 1.0), capacity, np.where(wet, ks * sl * squared, ks),
+            np.where(np.isfinite(dk), dk, 0.0))
+
+
 def _gardner_kr(soil, h):
     return np.exp(soil.gardner_alpha * np.minimum(h, 0.0))
 
@@ -882,6 +905,10 @@ class _Problem:
         dK = np.empty_like(H)
         for soil, idx in zip(self.soils, self.groups):
             x = H[idx]
+            if type(soil) is VanGenuchtenMualem and soil.air_entry_head is None:
+                with np.errstate(**_QUIET):
+                    W[idx], C[idx], K[idx], dK[idx] = _vg_all(soil, x)
+                continue
             W[idx] = _theta(soil, x)
             K[idx], dK[idx] = _k_and_derivative(soil, x)
             if need_derivatives:
