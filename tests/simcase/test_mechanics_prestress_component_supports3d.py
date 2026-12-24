@@ -318,8 +318,10 @@ def test_the_text_summary_names_both_sets():
 def test_strict_sees_a_support_that_only_the_static_solve_has(tmp_path, capsys):
     from simcase.cli import main
     path = tmp_path / "model.json"
-    path.write_text(json.dumps(block(PRESTRESSED, SMALL, STEEL, entry(
-        PRESTRESSED, supports={"left": "roller"}, prescribed_displacement=held(y0="yz"), prestress_displacement=held(x0="xyz")))), encoding="utf-8")
+    doc = block(PRESTRESSED, SMALL, STEEL, entry(
+        PRESTRESSED, supports={"left": "roller"}, prescribed_displacement=held(y0="yz"), prestress_displacement=held(x0="xyz")))
+    doc["geometry"]["components"]["c"]["accept"] = {"W-TOP-IS-A-SIDE": "the side at y = 0 is held, not the lower face"}
+    path.write_text(json.dumps(doc), encoding="utf-8")
     assert main(["run", str(path), "--strict", "-q", "-o", str(tmp_path / "strict")]) == 3
     assert RELEASED in capsys.readouterr().err and (tmp_path / "strict" / "summary.json").exists()
     assert main(["run", str(path), "-q", "-o", str(tmp_path / "plain")]) == 0
