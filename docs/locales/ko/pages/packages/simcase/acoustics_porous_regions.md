@@ -99,7 +99,7 @@
 |---|---|
 | `porous_regions.<영역>.frame` | `rigid`, `limp`, `moving`. 없으면 `frame_mass_density`가 있을 때 무른 골격, 아니면 강체입니다. **`moving`은 재료만 보고 정하지 않습니다.** `frame_youngs_modulus`만 적으면 아무것도 바뀌지 않고 그 사실을 알립니다(`I-UNUSED-PROPERTY`). 그래서 한 재료를 세 경우에 모두 쓸 수 있습니다 |
 | `frame_mounting` {경계: `bonded` 또는 `sliding`} | 움직이는 골격이 닿는 **모든** 벽에 어떻게 놓이는지 적습니다. 빠진 벽은 이름을 들어 거부합니다. `bonded`는 접착되어 벽의 `outward_normal_velocity`를 따라가고, `sliding`은 대칭선에서처럼 법선 방향으로만 따라갑니다. 벽 자체의 조건과 따로 적습니다 |
-| `bonded_sheets.<선택>.surface_mass_density` | 골격의 기체 쪽 면에 접착된, 공기가 통하지 않는 늘어진 시트. 그냥 얹혀 있는 필름은 [`acoustic_screens`](acoustic_screens.md)로 놓으십시오 |
+| `bonded_sheets.<선택>.surface_mass_density` | 골격의 기체 쪽 면에 접착된, 공기가 통하지 않는 늘어진 시트. 움직이는 골격 위에 그냥 얹혀 있는 필름은 다루지 않습니다. 작은 틈을 그리고 기체 안의 [`acoustic_screens`](acoustic_screens.md) 항목으로 놓으십시오 |
 
 - `moving`에는 `frame_mass_density`, `frame_youngs_modulus`, `poisson_ratio`(0–0.45), `mechanical_loss_factor`(0–1)가 필요합니다. 폼을 이루는 고체가 아니라 **마른 폼 전체**의 값입니다. `frame_youngs_modulus`가 1 kPa–10 MPa를 벗어나면 `W-MAGNITUDE`가 나옵니다. 다공성 재료의 `youngs_modulus`는 거절합니다.
 - 결과에 `porous_dissipation_per_depth`의 일부인 `frame_dissipation_per_depth`와, 저장 필드의 `frame_displacement`(움직이는 골격이 없는 곳은 nan)가 더해집니다.
@@ -108,11 +108,12 @@
 
 | 항목 | `frame_contact` | 뜻 |
 |---|---|---|
-| [`perforated_plates.<이름>`](acoustics_perforated_plates.md) | `bonded` | 판은 멈춰 있고 골격의 면이 판에 접착됨. 구멍은 기공에서 끝남 |
+| [`perforated_plates.<이름>`](acoustics_perforated_plates.md) | `bonded` | 판이 골격을 붙듦. 판은 멈춰 있고 골격의 면이 판에 접착됨. 구멍은 기공에서 끝남 |
 | | `gap` | 판은 멈춰 있고, 그리지 않은 좁은 틈 뒤에서 골격이 자유로움 |
-| [`acoustic_screens.<이름>`](acoustic_screens.md) | `bonded` | 골격에 접착되어 함께 움직이는 천. 공기는 골격에 대해 상대적으로 천을 지남 |
+| [`acoustic_screens.<이름>`](acoustic_screens.md) | `bonded`(엔진에서는 `"carried"`) | 골격이 천을 떠받침. 천은 골격에 접착되어 함께 움직임. 공기는 골격에 대해 상대적으로 천을 지남 |
 
-  `porous_contact`는 여기서 정해지므로 함께 적으면 거부합니다. 떨어져 있는 천은 틈까지 그리십시오. 공기가 통하지 않는 시트는 `bonded_sheets`에 적습니다. 진동하는 판, 폼에 기대기만 하는 판, 얹혀만 있는 천은 다루지 않습니다.
+  판을 붙였을 때와 틈을 두었을 때의 결과는 크게 다릅니다. 두께 50 mm인 단단한 폼에서 367 Hz의 흡음률은 0.66과 0.48이었습니다. 어떻게 설치되는지 모르면 둘 다 푸십시오. 그 차이가 불확실성입니다.
+  `porous_contact`는 `frame_contact`에서 정해지므로 함께 적으면 거부합니다. 떨어져 있는 천은 틈까지 그리십시오. 공기가 통하지 않는 시트는 `bonded_sheets`에 적습니다. 진동하는 판, 폼에 기대기만 하는 판, 얹혀만 있는 천은 다루지 않습니다.
 
 ### 3D에서 움직이는 골격
 
