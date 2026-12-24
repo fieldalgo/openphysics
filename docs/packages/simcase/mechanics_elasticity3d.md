@@ -319,6 +319,9 @@ cell mean and 135 MPa at the corners, 120 MPa by beam theory, without a word. Th
 - Studio takes `mechanics.elasticity3d` and `mechanics.modes3d` on hexahedra
   ([how](studio_3d.md#on-hexahedra)), not `mechanics.thermoelastic3d`; `simcase.export` does not convert these layouts. Both name the reason.
 - `solve_elasticity3d` and its siblings take a given mesh of tetrahedra only.
+- `W-CONVECTION-CORNER` of [coarse elements where convection meets a fixed temperature](thermal_regions2d.md#convection-beside-a-fixed-temperature) is raised as on tetrahedra. Its
+  factors were fitted to triangles and tetrahedra. On hexahedra, at corners of 90, 180 and 270 degrees, the share told was 0.46 to 1.9 times
+  the true one, and none above 5 % was missed.
 - [Small-strain theory](#small-strain-theory) is judged as on tetrahedra, on the strains of these cells. A strip of 60 × 10 × 1 mm clamped at both
   ends and pressed with 300 bar deflected by 59.5 mm without a word until 2026-12-24.
 - Size, in displacement unknowns (3 × nodes): at most 520,000 in a static solve at order 1 and 310,000 at order 2; above 65,000 and 73,000 it is solved by iteration alone, and those are the bounds of `mechanics.modes3d` (`E-MESH-COUNT`, before the mesh is built). They are the largest points of a steel cube that kept the peak memory of a fresh process within 4,096 MiB, one thread: static 526,848 (2,751 MiB, 157 s) and 311,469 (3,772 MiB, 156 s), modes 65,856 (4,077 MiB, 229 s) and 73,167 (3,449 MiB, 200 s). The next points, 862,488, 397,953, 73,167 and 89,373, were over

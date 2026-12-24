@@ -694,3 +694,52 @@ def test_a_heated_body_that_strains_far_is_reported(order):
         {"steel": {**STEEL, "thermal_conductivity": "50 W/(m K)", "linear_expansion_coefficient": "1e-4 1/K"}})
     (found,) = small_strain(solve(data))
     assert "strains by 6 %" in found.message
+
+
+# ----------------------------------------------------------------------------- convection beside a fixed temperature
+
+def cooled(order, fixed="z0", cooled_side="x1", size=2.0, coefficient=5e4, accept=None, deep=10):
+    """A 10 mm cube (``deep`` mm along y) of 1 W/(m K) at 293 K on one side, with convection to 400 K on another."""
+    value = f"{coefficient!r} W/(m^2 K)"
+    return document(THERMAL, order, size, (10, deep, 10), [box("block", 0, 10, 0, deep, 0, 10)], {
+        "supports": {"z0": "fixed"}, "stress_free_temperature": "293 K", "prescribed_temperature": {fixed: "293 K"},
+        "convection": {cooled_side: {"heat_transfer_coefficient": value if accept is None else {"value": value, "accept": accept},
+                                     "ambient_temperature": "400 K"}}},
+        {"steel": {**STEEL, "thermal_conductivity": "1 W/(m K)", "linear_expansion_coefficient": "1e-5 1/K"}})
+
+
+def corner_warnings(result):
+    return [d for d in result.doc.diagnostics if d.code == "W-CONVECTION-CORNER"]
+
+
+def share(diagnostic):
+    return float(re.search(r"heat, (\S+) % of the convective heat rate", diagnostic.message)[1])
+
+
+@pytest.fixture(scope="module")
+def fine_rate():
+    """W through the fixed side of a slab 1 mm deep, on 27-node cells of 0.5 mm."""
+    return abs(solve(cooled(2, size=0.5, deep=1)).heat_rates_by_boundary()["z0"])
+
+
+@ORDERS
+def test_convection_beside_a_fixed_temperature_is_judged(order, fine_rate):
+    """The estimate was measured within 0.46 and 1.89 of the true share."""
+    coarse = solve(cooled(order, deep=1))
+    (found,) = corner_warnings(coarse)
+    assert found.path == "physics.s.convection.x1.heat_transfer_coefficient" and "elements are too coarse" in found.message
+    true = 1 - fine_rate / abs(coarse.heat_rates_by_boundary()["z0"])
+    assert true > 0.05 and 0.4 * true < share(found) / 100 < 2.5 * true
+    assert corner_warnings(solve(cooled(order, accept={"W-CONVECTION-CORNER": "only the far side is read"})))[0].acknowledged
+
+
+@ORDERS
+def test_the_corner_warning_does_not_depend_on_the_sides(order):
+    """The cube is alike from every side: 24 pairs of neighbouring faces give one share."""
+    told = [share(d) for a in "xyz" for i in "01" for b in "xyz" for j in "01" if a != b
+            for d in corner_warnings(solve(cooled(order, a + i, b + j, 5.0)))]
+    assert len(told) == 24 and max(told) <= 1.05 * min(told)
+
+
+def test_mild_convection_is_quiet_on_hexahedra():
+    assert not corner_warnings(solve(cooled(2, coefficient=20.0)))

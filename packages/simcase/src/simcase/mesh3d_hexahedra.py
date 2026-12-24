@@ -340,6 +340,35 @@ class Tetrahedra:
         self.tagged_faces = {t: triangles(f) for t, f in linear.tagged_faces.items()}
 
 
+#: node pairs of a 27-node cell and the node halfway between them: its edges, then the diagonals of its faces
+_HALFWAY = np.array([(0, 1, 8), (1, 2, 9), (2, 3, 10), (3, 0, 11), (4, 5, 12), (5, 6, 13), (6, 7, 14), (7, 4, 15), (0, 4, 16),
+                     (1, 5, 17), (2, 6, 18), (3, 7, 19), (0, 7, 20), (4, 3, 20), (1, 6, 21), (2, 5, 21), (0, 5, 22), (1, 4, 22),
+                     (3, 6, 23), (7, 2, 23), (0, 2, 24), (3, 1, 24), (4, 6, 25), (5, 7, 25)])
+
+
+def flag_corners(doc, mesh, linear, arguments, temperature) -> None:
+    """``W-CONVECTION-CORNER`` of a heat solve on hexahedra, read on their tetrahedral cut. ``linear``: the solve's mesh of
+    8-node cells, whose face tags are ``heat:<boundary>``; ``mesh``: that of the solve, ``temperature`` (N,) K at its nodes."""
+    from . import convection_corner
+    cut, corners, halfway = Tetrahedra(linear), linear.num_nodes, None
+    corner = np.asarray(linear.hexes)[:, _HALFWAY[12:, :2]].reshape(-1, 2)[::2]      # the diagonal of each face that the cut has
+    diagonals = np.unique(np.sort(corner, axis=1) @ [corners, 1])
+
+    def along_the_cut(quads):
+        quads = np.asarray(quads, dtype=np.int64).reshape(-1, 4)
+        other = ~np.isin(np.sort(quads[:, [0, 2]], axis=1) @ [corners, 1], diagonals)
+        return triangles(np.where(other[:, None], np.roll(quads, 1, axis=1), quads))
+    cut.tagged_faces = {tag.removeprefix("heat:"): along_the_cut(quads) for tag, quads in linear.tagged_faces.items()}
+    if mesh.hexes.shape[1] == 27:
+        pairs = np.asarray(mesh.hexes)[:, _HALFWAY].reshape(-1, 3)
+        halfway = convection_corner.midpoints(pairs[:, :2], corners, np.concatenate([temperature[:corners], temperature[pairs[:, 2]]]))
+    convection_corner.flag(doc, cut, {
+        "thermal_conductivity": arguments["thermal_conductivity"],
+        "prescribed_temperature": {node: t for node, t in arguments["prescribed_temperature"].items() if node < corners},
+        "convection": {tag.removeprefix("heat:"): value for tag, value in (arguments.get("convection") or {}).items()}},
+        temperature[:corners], midpoint=halfway)
+
+
 #: integrals over a unit interval of the products and values of its linear, and of its quadratic, shape functions
 #: (ends, then the middle)
 _LINE_MASS = {1: np.array([[2, 1], [1, 2]]) / 6, 2: np.array([[4, -1, 2], [-1, 4, 2], [2, 2, 16]]) / 30}
