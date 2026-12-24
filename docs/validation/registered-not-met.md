@@ -3361,6 +3361,13 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** "no check is added for it"
   - **Impact:** Conjugate heat transfer in a laminar flow (`thermal.conjugate2d`, `thermal.conjugate3d`): not established: "not caught: the temperature is identical bit for bit"
 
+### [crack_life.md](../packages/simcase/crack_life.md)
+
+- **Item** ([Surface cracks: validation](../packages/simcase/crack_life.md#surface-cracks-validation)): Check: S3; Case: the same with Heun's method alone, as registered; Threshold: the same; Measured: **registered, not met**: c 1.0 and 2.3 %, life 0.85 and 2.0 %
+  - **Cause:** not documented
+  - **Next action:** "Integrating the path again on the solved K was added after S3 missed its threshold with Heun's method alone"
+  - **Impact:** Fatigue life of a crack in a box (`results.crack_growth`): not established: "the same with Heun's method alone, as registered"
+
 ### [elastohydrodynamic_contact.md](../packages/simcase/elastohydrodynamic_contact.md)
 
 - **Item** ([Measured disks](../packages/simcase/elastohydrodynamic_contact.md#measured-disks)): Gate: M1, smallest film with heat over the measured one, rolling, 1.0 GPa, 65 and 90 °C, three speeds; Bound: 0.6 to 1.4 at all 6; Result: **registered, not met**: 1.24, 1.52, 1.36; 1.17, 1.32, 1.25
@@ -3371,13 +3378,6 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "the solver stopped at the four points at 65 °C"
   - **Next action:** "the solver was changed"
   - **Impact:** Lubricated contact documents (`mechanics.elastohydrodynamic_contact`): not established: "M3, sliding part of the friction with heat"
-
-### [crack_life.md](../packages/simcase/crack_life.md)
-
-- **Item** ([Surface cracks: validation](../packages/simcase/crack_life.md#surface-cracks-validation)): Check: S3; Case: the same with Heun's method alone, as registered; Threshold: the same; Measured: **registered, not met**: c 1.0 and 2.3 %, life 0.85 and 2.0 %
-  - **Cause:** not documented
-  - **Next action:** "Integrating the path again on the solved K was added after S3 missed its threshold with Heun's method alone"
-  - **Impact:** Fatigue life of a crack in a box (`results.crack_growth`): not established: "the same with Heun's method alone, as registered"
 
 ### [electrochemistry2d.md](../packages/simcase/electrochemistry2d.md)
 
@@ -3700,9 +3700,9 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** not documented
   - **Impact:** Bolts, joints, links and springs of a 3D component: not established: "time of the check over that of the solve, largest"
 - **Item** ([Validation](../packages/simcase/mechanics_connections3d.md#validation)): - **Registered, not met.** With the shank glued to the bottom of a hole 5/16 in deep in the iron, at 6, 4 and 3 mm: the adjustment is 23.1, 23.5 and 26.4 % too large (limit 10 %), its change grows from mesh to mesh (required: shrinks), and the clamped parts are 45, 46 and 49 % softer than the nearer published value (limit 25 %).
-  - **Cause:** TODO
-  - **Next action:** TODO
-  - **Impact:** TODO
+  - **Cause:** "The glued end pulls on a disc of the shank's size; the cone formula has the load enter over 1.5 bolt diameters."
+  - **Next action:** not documented
+  - **Impact:** Bolts, joints, links and springs of a 3D component: not established: "With the shank glued to the bottom of a hole 5/16 in deep in the iron"
 
 ### [mechanics_contact2d.md](../packages/simcase/mechanics_contact2d.md)
 
@@ -3791,9 +3791,9 @@ workflow and fails when this page and the documentation disagree in either direc
 ### [mechanics_prestressed_harmonic3d.md](../packages/simcase/mechanics_prestressed_harmonic3d.md)
 
 - **Item** ([Validation](../packages/simcase/mechanics_prestressed_harmonic3d.md#validation)): Check: PH5; Case: 0 Hz at 0.9 of the buckling load, a 200 mm cantilever, against the static deflection of K + K_σ solved in extended precision; Threshold: ≤ 1e-9; Measured: **not met**: 5.4e-10, 7.8e-10, 1.2e-9 and 1.7e-9 with four BLAS kernels
-  - **Cause:** TODO
-  - **Next action:** TODO
-  - **Impact:** TODO
+  - **Cause:** "So slender a bar so close to buckling is at the limit of double precision"
+  - **Next action:** "After that result the test was given a 100 mm bar, where the difference is at most 1.7e-10 with the same four kernels."
+  - **Impact:** Harmonic response of a 3D component under static load (`mechanics.prestressed_harmonic3d`): not established: "0 Hz at 0.9 of the buckling load, a 200 mm cantilever"
 
 ### [mechanics_thermoelastic3d.md](../packages/simcase/mechanics_thermoelastic3d.md)
 
