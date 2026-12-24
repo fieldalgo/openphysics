@@ -33,8 +33,9 @@ export function valueOfText(field,text){
  if(list||field.kind==='structural')return t===''?[]:t.split(',').map(x=>x.trim());
  return t;
 }
-/** The text an input shows for a value. */
-export const textOfValue=v=>Array.isArray(v)?v.join(', '):v===undefined||v===null?'':String(v);
+/** The text an input shows for a value; a vector written {unit, values} reads as the list "0 kN, 0 kN, -20 kN". */
+export const textOfValue=v=>Array.isArray(v)?v.join(', '):v===undefined||v===null?'':
+ typeof v==='object'&&Array.isArray(v.values)?v.values.map(x=>v.unit===undefined?String(x):`${x} ${v.unit}`).join(', '):String(v);
 
 class FrameView{
  constructor(canvas,onPick){
@@ -265,8 +266,9 @@ export function createFrameView(ctx){
   return parts.join('');
  }
  function bindSettings(host){
-  host.querySelectorAll('[data-frame-field]').forEach(f=>f.onsubmit=ev=>{ev.preventDefault();const segs=parsePath(f.dataset.frameField),field=fieldOf(form(),segs);
-   change(d=>editDoc(d,{op:'set',path:segs,value:valueOfText(field,new FormData(f).get('value'))}));});
+  host.querySelectorAll('[data-frame-field]').forEach(f=>f.onsubmit=ev=>{ev.preventDefault();const segs=parsePath(f.dataset.frameField),field=fieldOf(form(),segs),text=new FormData(f).get('value');
+   if(text===textOfValue(getAt(doc,segs)))return;      // nothing typed: the value stays as the document writes it
+   change(d=>editDoc(d,{op:'set',path:segs,value:valueOfText(field,text)}));});
   host.querySelectorAll('[data-frame-unset]').forEach(b=>b.onclick=()=>change(d=>editDoc(d,{op:'unset',path:parsePath(b.dataset.frameUnset)})));
   host.querySelectorAll('[data-frame-add-key]').forEach(f=>f.onsubmit=ev=>{ev.preventDefault();const d0=new FormData(f),segs=[...parsePath(f.dataset.frameAddKey),d0.get('key')];
    change(d=>editDoc(d,{op:'set',path:segs,value:valueOfText(fieldOf(form(),segs),d0.get('value'))}));});
