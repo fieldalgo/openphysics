@@ -263,6 +263,8 @@ ROWS: tuple[Row, ...] = (
         "3D", "modal", "linear", G + "prestressed_modes3d.md#validation"),
     Row("structures", "Spinning solids: modes, Campbell diagram, critical speeds", "회전하는 고체: 모드, 캠벨 선도, 임계 속도",
         ("rotating_modes3d",), (), "3D", "modal", "linear", G + "rotating_modes3d.md#validation"),
+    Row("structures", "Cyclic symmetry: a wheel from one sector", "순환 대칭: 한 조각으로 푸는 바퀴", ("cyclic_symmetry3d",), (),
+        "3D", "static, modal", "linear", G + "cyclic_symmetry3d.md#validation"),
     Row("structures", "Forced harmonic vibration", "강제 조화 진동", ("structural_harmonic3d",), ("mechanics.harmonic3d",),
         "3D", "frequency", "linear", S + "mechanics_harmonic3d.md#validation"),
     Row("structures", "Transient structural dynamics", "과도 구조 동역학", ("structural_transient3d",),
