@@ -85,8 +85,13 @@ def solve(doc):
     return run(Document.from_dict(copy.deepcopy(doc)), verbose=False)
 
 
-def codes(result):
-    return [(d.code, d.path) for d in result.doc.diagnostics if d.code.startswith("W-")]
+RESOLUTION = ("W-FIELD-RESOLUTION", "W-CHARGE-TIME-STEP")
+
+
+def codes(result, resolution=False):
+    """The warnings; those of a coarse mesh or a long step only with ``resolution``: most documents here are coarse."""
+    return [(d.code, d.path) for d in result.doc.diagnostics if d.code.startswith("W-")
+            and (resolution or d.code not in RESOLUTION)]
 
 
 def sha(a):
@@ -323,6 +328,21 @@ def test_long_layers_and_loops_of_conductor_are_named():
         assert codes(solve(loop)) == QUASISTATIC
 
 
+def test_the_estimates_of_the_mesh_and_of_the_steps():
+    """Shells of radii 1 and 2 mm (an eighth is not a document's shape, so whole) and one long step of two layers."""
+    ball = eqs(HARMONIC, (-3, 3, -3, 3, -3, 3), {"core": "1 V", "shell": "0 V"}, size=0.6, background=None, frequency=[50],
+               materials={"air": {}}, features=[{"name": "shell", "type": "sphere", "cx": 0, "cy": 0, "cz": 0, "r": 2, "material": "air"},
+                                                {"name": "core", "type": "sphere", "cx": 0, "cy": 0, "cz": 0, "r": 1, "material": None}])
+    r = solve(ball)
+    exact = 4 * math.pi * epsilon_0 * 2e-3
+    error = abs(r.two_terminal["capacitance"][0] / exact - 1)
+    assert error > 0.03 < r.field_error and 0.4 * error <= r.field_error <= 4 * error
+    assert codes(r, resolution=True) == [("W-FIELD-RESOLUTION", "mesh.element_size")]
+    t = [0.0, 3 * TAU]
+    step = solve(two_layers(TRANSIENT, "10 V", time=t, time_integration="backward_euler"))
+    assert codes(step, resolution=True) == [("W-CHARGE-TIME-STEP", "study.time")]
+
+
 # ----------------------------------------------------------------------------- K11
 
 REFUSED = {
@@ -380,7 +400,7 @@ def test_k11_a_part_without_an_electrode_and_a_mesh_too_large(monkeypatch):
 def test_k12_the_shipped_examples_save_and_read_back(name, tmp_path):
     from simcase.cli import main
     r = solve(json.loads((EXAMPLES / f"{name}.json").read_text(encoding="utf-8")))
-    assert codes(r) == []
+    assert codes(r, resolution=True) == []
     out = r.save(tmp_path / "out")
     arrays = r.arrays()
     with np.load(out / "fields.npz") as z:

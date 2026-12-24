@@ -10,8 +10,8 @@
         "domain": {
           "xmin": -6,
           "xmax": 6,
-          "ymin": -4,
-          "ymax": 4,
+          "ymin": -3,
+          "ymax": 3,
           "zmin": -4,
           "zmax": 4
         },
@@ -22,19 +22,19 @@
           {
             "name": "west_electrode",
             "type": "sphere",
-            "cx": -2.5,
+            "cx": -3,
             "cy": 0,
             "cz": 0,
-            "r": 1,
+            "r": 2,
             "material": null
           },
           {
             "name": "east_electrode",
             "type": "sphere",
-            "cx": 2.5,
+            "cx": 3,
             "cy": 0,
             "cz": 0,
-            "r": 1,
+            "r": 2,
             "material": null
           }
         ]
@@ -73,7 +73,7 @@
     }
   },
   "mesh": {
-    "element_size": "1 mm"
+    "element_size": "0.55 mm"
   },
   "study": {
     "type": "single"

@@ -13,18 +13,18 @@ galerkin의 [3D 준정전 해석](../galerkin/electroquasistatic.md)입니다. *
   "name": "Conductance and capacitance of two electrodes between grounded plates (3D)",
   "geometry": {"version": 1, "components": {"cell": {
     "dimension": "3d", "length_unit": "mm",
-    "domain": {"xmin": -6, "xmax": 6, "ymin": -4, "ymax": 4, "zmin": -4, "zmax": 4},
+    "domain": {"xmin": -6, "xmax": 6, "ymin": -3, "ymax": 3, "zmin": -4, "zmax": 4},
     "background": {"material": "liquid"},
     "features": [
-      {"name": "west_electrode", "type": "sphere", "cx": -2.5, "cy": 0, "cz": 0, "r": 1, "material": null},
-      {"name": "east_electrode", "type": "sphere", "cx": 2.5, "cy": 0, "cz": 0, "r": 1, "material": null}]}}},
+      {"name": "west_electrode", "type": "sphere", "cx": -3, "cy": 0, "cz": 0, "r": 2, "material": null},
+      {"name": "east_electrode", "type": "sphere", "cx": 3, "cy": 0, "cz": 0, "r": 2, "material": null}]}}},
   "materials": {"liquid": {"relative_permittivity": 80, "electrical_conductivity": "0.01 S/m"}},
   "physics": {"field": {
     "type": "em.electroquasistatic3d",
     "frequency": {"unit": "Hz", "values": [1000, 1000000]},
     "prescribed_electric_potential": {"west_electrode": "1 V", "east_electrode": "-1 V", "z0": "0 V", "z1": "0 V"},
     "admittance_matrix": {"ground": ["z0", "z1"]}}},
-  "mesh": {"element_size": "1 mm"},
+  "mesh": {"element_size": "0.55 mm"},
   "study": {"type": "single"}
 }
 ```
@@ -43,6 +43,7 @@ galerkin의 [3D 준정전 해석](../galerkin/electroquasistatic.md)입니다. *
 - **`W-QUASISTATIC`**은 자기장을 정확히 구하지 못해 어림합니다. 이어진 전도 영역을 한 몸으로 보고, 단자 전력에서 차지하는 몫에
   ωμ0|σ − iωε|D²/3을 곱합니다. D는 경계 상자에서 전류에 수직인 가장 긴 변입니다. 한쪽 끝에서 먹이는 전극 사이의 층에는 맞고
   고리에는 너무 크므로 «up to»라고 알립니다.
+- **`W-FIELD-RESOLUTION`**은 어림이 3 %를 넘을 때 납니다. 동심 구에서 어림은 1 % 넘는 오차의 0.5~2배였습니다.
 - **영역 이름**: 압출로 만든 메시에서는 영역이 재료의 이름을 가집니다.
 
 ## 크기
