@@ -6,7 +6,7 @@
 
 `mechanics.modes3d` finds the lowest undamped natural frequencies and mass-normalized mode shapes
 of one supported `3d` component of a version 1 geometry block: K φ = (2πf)² M φ, with
-small-strain isotropic elasticity and a consistent mass matrix on linear tetrahedra. It is the
+small-strain isotropic elasticity and a consistent mass matrix on linear or ten-node tetrahedra. It is the
 second type of the kind `mechanics3d`, beside
 [`mechanics.elasticity3d`](mechanics_elasticity3d.md). Geometry, mesh routes, boundary names
 and supports are the same. The solve is `galerkin.structural_modes3d.solve_structural_modes_3d`
@@ -54,6 +54,7 @@ result.summary()["modes"]               # [{"index": 1, "frequency": {"value": .
 | `materials.<m>.mass_density` | ρ > 0, such as `"7850 kg/m^3"` |
 | `physics.<name>.supports` | required: `{boundary: "fixed" \| "roller"}` |
 | `physics.<name>.mode_count` | required: how many of the lowest modes, a whole number from 1 to 100 |
+| `physics.<name>.element_order` | 1 (linear tetrahedra, the default) or 2 (ten-node tetrahedra, which do not lock in bending; [element order](#element-order)) |
 | `mesh.element_size` | required |
 
 A material without a density is refused: "copper gives no mass density; mechanics.modes3d needs
@@ -65,6 +66,20 @@ components". The loads `traction`, `gauge_pressure`, `body_force_density`, `forc
 takes no loads; an eigenfrequency study does not use them and does not model prestress". E, ν and ρ
 on the physics entry and every heat key are refused as in `mechanics.elasticity3d`.
 
+## Element order
+
+`element_order: 2` solves on galerkin's ten-node `QuadraticMesh3D` of the mesh. A support then holds every vertex and
+edge node of its faces. The shapes are on every ten-node dof, `tetrahedra` is (T, 10), the layout is
+`modes3d-p2-node-regions-v1`, and the summary adds `element_order` and `mesh.quadratic_nodes`. Absent or `1`, a document
+runs as before, to the bit. **Use it for every part that bends**: the cantilever of FE2 is 0.09 % off on 12 mm elements at
+order 2 and 15.5 % on 4 mm elements at order 1. How wide elements may be in a thin plate, and what order 2 costs, is on the
+[harmonic page](mechanics_harmonic3d.md#element-order).
+
+The size bound is 76,000 displacement unknowns: a compact cube of 75,141 took 160 s for 12 modes and 3,336 MiB (one BLAS
+thread, 4-core 15 GiB Linux container, 2026-12-24).
+
+Studio runs such a document. Its views, probe and record show the mode at the vertices, linear between them.
+
 ## Supports and run
 
 The supports, their refusals and the rigid-motion rule are those of
@@ -72,7 +87,7 @@ The supports, their refusals and the rigid-motion rule are those of
 rigid motions: there are no free-free modes. An outer face with no support is free, reported once
 as `I-DEFAULT-BOUNDARY`.
 
-Before the solve the runner applies the size bound (100,000 displacement unknowns, `E-MESH-COUNT`),
+Before the solve the runner applies the size bound (100,000 displacement unknowns, 76,000 at `element_order: 2`, `E-MESH-COUNT`),
 the supports, the rigid-motion rule and the mode count. It then calls the engine with E, ν and ρ by
 region and `prescribed_displacement = {(node, component): 0.0}`. A run and this direct call give
 byte-identical arrays. `simcase.solve_modes3d(doc, mesh)` solves on an existing mesh or its
@@ -82,7 +97,8 @@ as `E-CONTRACT` at `physics.<name>` with its own sentence ("… the eigen solve 
 
 ## Results
 
-The result format is `mechanics.modes3d-result-v1`, layout `modes3d-p1-node-regions-v1`.
+The result format is `mechanics.modes3d-result-v1`, layout `modes3d-p1-node-regions-v1` (at `element_order: 2`,
+`modes3d-p2-node-regions-v1`).
 `fields.npz` holds the mesh, `frequency` (modes,), `mass_normalized_displacement` (modes, nodes, 3),
 `relative_residual` (modes,) and the held components. The shapes have unit generalized mass, φᵀMφ =
 1; their sign has no meaning. `summary.json` has the envelope, field maps, route, regions,
@@ -149,11 +165,24 @@ same six frequencies within 5.8e-14 (gate 1e-9), and the same mode subspaces:
   it is about 4.0 GB. The registered stop at 4 GB was not reached, but the margin is thin: a compact
   body near the bound needs a machine with more than 4 GB free.
 
+At `element_order: 2` (registered 2026-12-24 before the code; `tests/simcase/test_mechanics_modes3d_order_2.py`,
+`tests/simcase/test_studio_structure3d.py`):
+
+| Check | Case | Threshold | Measured |
+|---|---|---|---|
+| N1 | order 1 against the key left out, and the document above against the version before | SHA-256 identical | identical |
+| N2 | the run against the engine called directly and `solve_modes3d` on the read-back | SHA-256 identical | identical |
+| N3 | against `galerkin.prestressed_modes3d` without a prestress: frequencies; mode subspaces | 1e-8; 1e-6 | 2.5e-12; 2.4e-15 |
+| N4 | the cantilever of FE2 at 12 and 6 mm against a Timoshenko beam (680.98 Hz) | 0.5 %, not rising | +0.093, +0.009 % |
+| N5 | a clamped 100 × 100 × 1 mm plate, ν 0.3, 5 mm elements, one through the thickness, against thin-plate theory | 2 % | +0.72 % |
+| N6 | a free ten-node body (on the operators; documents refuse it): rigid motions below 1e-9 of the first elastic eigenvalue; the rod of FE3 at 50 mm, first axial mode | six; 1e-5 | six, at most 2.4e-12; 3.1e-7 |
+| N8 | an order 2 document in Studio: the run, the record, the probe at a vertex | identical | identical |
+
 ## Limitations
 
 - **Linear tetrahedra are stiff in bending**, so bending frequencies come out high: FE2's first mode is
   15.5, 3.66 and 1.17 % above Euler–Bernoulli at three, six and nine elements through the thickness.
-  Refine through the thickness before trusting a bending frequency.
+  Use `element_order: 2` for bending.
 - **FE2's second mode is recorded, not gated** (post hoc, after measurement). It was registered as
   decreasing and below 1 % at thickness/9. It measured +1.17, −0.72 and −1.13 % against the beam on
   the extrude route: the error crosses zero. The solid lies below the beam (shear and rotary inertia,
@@ -167,7 +196,7 @@ same six frequencies within 5.8e-14 (gate 1e-9), and the same mode subspaces:
   4.0 GB scaled to the bound), whatever the mode count.
 - Supported bodies only, no free-free modes. Only the lowest modes. No damping, prestress, modal
   mass or participation factors. Bonded at every interface, small strain, constant isotropic materials.
-- The size bound is 100,000 displacement unknowns, the count up to which the other 3D mechanics
+- The size bound is 100,000 displacement unknowns (76,000 at `element_order: 2`), the count up to which the other 3D mechanics
   types may factor; the eigen solve factorizes the stiffness once, as that bound assumes. The static
   types go on to 1,500,000 unknowns by iteration alone; this type does not.
 - The results of `run` are not exported to other formats.
