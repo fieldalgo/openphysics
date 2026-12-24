@@ -603,10 +603,11 @@ def _imports_of(doc):
 
 def _imports_mark(doc, wanted, worker):
     """The name of the file by which the worker says that the import cache holds what the imports of ``doc`` (``wanted``,
-    ``_imports_of``) rest on: of the worker itself, so that an update asks anew, and of what they read."""
+    ``_imports_of``) rest on: of the worker itself, so that an update asks anew, and of what they read. A request's
+    fractions are read as ``Decimal``; the worker reads doubles, and so does the key."""
     info = os.stat(worker)
     key = [os.path.abspath(worker), info.st_size, info.st_mtime_ns, REVISION, doc.get("version"), doc.get("unit"), wanted]
-    return hashlib.sha256(json.dumps(key, sort_keys=True).encode()).hexdigest() + ".imports.json"
+    return hashlib.sha256(json.dumps(key, sort_keys=True, default=float).encode()).hexdigest() + ".imports.json"
 
 
 def _imports_kept(where, mark):
