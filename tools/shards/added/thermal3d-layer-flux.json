@@ -1,0 +1,7 @@
+{
+ "durations": {
+  "seconds": {
+   "tests/galerkin/test_thermal3d_layer_flux.py": 2.0
+  }
+ }
+}

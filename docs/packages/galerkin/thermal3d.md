@@ -154,7 +154,20 @@ gate for r = 1e6 and 1e8 with 4 and 8 elements per edge (balance up to 1.5e-7 wh
 r = 1e4 with 8 elements was accepted with a hot-face reaction 1.6e-10 from the series value. The
 temperature was right to 5e-13 K throughout; the free residual gate, scaled by `|K| |u|`, did not
 see the loss. Each face reaction is now within 7e-15 of the series resistance's heat rate
-(`test_thermal3d_high_contrast.py`). JAX or PyTorch values raise
+(`test_thermal3d_high_contrast.py`).
+
+The flux inside a thin layer that conducts far better than its neighbours comes from a temperature variation that is a
+tiny part of the variation across the body, and neither check above sees an error of it. After a solve without
+thermal contact the heat that the temperature differences bring to each free node is therefore added up. Where the
+largest sum is above `1e-10` of the largest sum of its terms, `heat_flux` is taken from corrected temperature
+differences: up to 20 more solves with the same matrix, kept in an array of their own. `temperature` and the nodal
+rates stay those of the solve. A sum still above `1e-8` is refused (after an accepted iteration, the direct solve
+follows first). Against the same discrete problem in 80-bit arithmetic, over 2,353 random problems that were answered
+(conductivity ratios up to 1e12, layers down to 1e-6 of a cell), `heat_flux` in each material is within 1.1e-5 of the
+largest there. Before, 10 of them were wrong by 4.4 % to 67 % inside a layer, all at ratios of 8e6 and
+more. The solve with thermal contact, `element_order=2` and transient heat have no such correction.
+
+JAX or PyTorch values raise
 `TypeError`; the one derivative path is a shape derivative, `motion=MeshMotion(...)` with a
 JAX or PyTorch t ([shape derivatives](shape_derivative.md#3d-steady-heat)).
 
