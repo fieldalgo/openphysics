@@ -71,7 +71,12 @@ EXPLICIT_TAYLOR_BAR = {
         "initial_velocity": {"bar": ["0 m/s", "0 m/s", "-227 m/s"]},
         "contact": {"wall": {"boundary": "z0",
                              "rigid_plane": {"point": ["0 mm", "0 mm", "-0.000001 mm"], "normal": [0, 0, 1]}}},
-        "contact_step_limit": 0.25}},
+        "contact_step_limit": 0.25,
+        "accept": {"W-EXPLICIT-PLASTIC-SHOCK":
+                   "an example on one element across the radius: the engine's default artificial viscosity, "
+                   "which a document cannot ask for, changes the largest plastic strain from 1.79 to 1.60 "
+                   "(-11 %), the foot radius from 7.38 to 6.91 mm (-6 %) and the length from 21.83 to 21.99 mm "
+                   "(+0.7 %); the mesh costs more, with 1.6 mm elements the largest plastic strain is 2.46"}}},
     "study": {"type": "transient", "time": {"unit": "us", "values": [10 * k for k in range(9)]}},
     "mesh": {"element_size": "3.2 mm"},
 }
