@@ -161,6 +161,77 @@ def _check_loop(function: str, region: str, loop) -> None:
         _coordinate(function, what, x)
 
 
+#: Working precision, in bits after the binary point, of the fixed-point integers that
+#: ``_sin_cos`` and ``_distance`` compute with before their one correctly rounded step to a
+#: double. Python integers are exact, and int / int rounds correctly, so the result is the
+#: same on every platform; libm's sin, cos and hypot differ by an ulp between platforms.
+_FIXED_BITS = 192
+
+
+def _fixed_pi(bits: int) -> int:
+    """pi * 2**bits, truncated, from Machin's formula in integers (32 guard bits)."""
+    one = 1 << (bits + 32)
+
+    def arctan_inverse(x: int) -> int:
+        total, power, k, x2 = 0, one // x, 1, x * x
+        while power:
+            total += power // k if k % 4 == 1 else -(power // k)
+            power //= x2
+            k += 2
+        return total
+
+    return (16 * arctan_inverse(5) - 4 * arctan_inverse(239)) >> 32
+
+
+_HALF_PI_FIXED = _fixed_pi(_FIXED_BITS + 1) // 4                # pi/2 * 2**_FIXED_BITS
+
+
+def _to_double(value: int) -> float:
+    """value * 2**-_FIXED_BITS rounded once, correctly, to the nearest double."""
+    return value / (1 << _FIXED_BITS)
+
+
+def _sin_cos(angle: float) -> tuple[float, float]:
+    """(sin, cos) of a double, each correctly rounded (to within 2**-180 of a rounding
+    boundary), from integer arithmetic only: the same bits on every platform. The angle is
+    reduced to [-pi/4, pi/4] by the nearest multiple of pi/2, the Taylor series is summed in
+    fixed point and the quadrant applied by exact sign changes and swaps."""
+    num, den = float(angle).as_integer_ratio()
+    x = (num << _FIXED_BITS) // den if num >= 0 else -((-num << _FIXED_BITS) // den)
+    q = (2 * x + _HALF_PI_FIXED) // (2 * _HALF_PI_FIXED)
+    r = x - q * _HALF_PI_FIXED
+    r2 = (r * r) >> _FIXED_BITS
+    sine, term, k = 0, r, 1
+    while term:
+        sine += term
+        term = -((term * r2) >> _FIXED_BITS) // ((k + 1) * (k + 2))
+        k += 2
+    cosine, term, k = 0, 1 << _FIXED_BITS, 0
+    while term:
+        cosine += term
+        term = -((term * r2) >> _FIXED_BITS) // ((k + 1) * (k + 2))
+        k += 2
+    s, c = ((sine, cosine), (cosine, -sine), (-sine, -cosine), (-cosine, sine))[q % 4]
+    return _to_double(s), _to_double(c)
+
+
+def _distance(dx: float, dy: float) -> float:
+    """sqrt(dx**2 + dy**2) correctly rounded, from exact integers (``math.isqrt``) and one
+    correctly rounded division: the same on every platform, which libm's hypot is not."""
+    (a, b), (c, d) = float(dx).as_integer_ratio(), float(dy).as_integer_ratio()
+    den = b * b * d * d                                    # dx**2 + dy**2 = num / den
+    num = a * a * d * d + c * c * b * b
+    if num == 0:
+        return 0.0
+    # scale so that the integer square root carries at least 80 bits past its leading one
+    shift = max(0, 2 * 80 - (num.bit_length() - den.bit_length()))
+    shift += shift % 2
+    scaled, rem = divmod(num << shift, den)
+    root = math.isqrt(scaled)
+    sticky = 0 if rem == 0 and root * root == scaled else 1   # an inexact root lies above root
+    return (2 * root + sticky) / (1 << (shift // 2 + 1))
+
+
 class Circle:
     """Circular loop. Starts as an ``n``-gon; every vertex the mesher later inserts
     on one of its segments is projected back onto the true circle.
@@ -177,12 +248,18 @@ class Circle:
         self.center = _point("Circle", "center", center)
 
     def vertices(self) -> np.ndarray:
+        """The ``n`` vertices at the angles 2 pi k / n of ``np.linspace``. Their sines and
+        cosines are correctly rounded (``_sin_cos``), so every platform builds the same
+        vertices, bit for bit."""
         th = np.linspace(0, 2 * np.pi, self.n, endpoint=False)
-        return self.center + self.radius * np.column_stack([np.cos(th), np.sin(th)])
+        unit = np.array([_sin_cos(float(t))[::-1] for t in th], dtype=float)
+        return self.center + self.radius * unit
 
     def project(self, p: np.ndarray) -> np.ndarray:
+        """``p`` moved along the ray from the center onto the circle (the center itself goes
+        to angle 0). The distance is correctly rounded (``_distance``) on every platform."""
         d = p - self.center
-        r = np.hypot(*d)
+        r = _distance(float(d[0]), float(d[1]))
         if r == 0:
             return self.center + np.array([self.radius, 0.0])
         return self.center + d * (self.radius / r)
