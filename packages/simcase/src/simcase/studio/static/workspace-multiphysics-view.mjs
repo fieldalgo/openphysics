@@ -24,6 +24,7 @@ import {MP_RUNS_KEPT_TEXT,MP_COMPACT_RESULTS_TEXT,mpRunsKeptNote,mpRunsNodeLabel
  mapsNotKeptResultsText,recomputeMapsLabel,recomputeMapsEstimate,recomputingMapsText,recomputeStoppedText,recomputedMapsText,notRecomputedMapsText,cannotRecomputeMapsText,mapsValuesAgainText,
  predictedMapsLetGo,unestimatedMapRisk} from './workspace-multiphysics-retention.mjs';
 import {matchesAgainText} from './workspace-multiphysics.mjs';
+import {updatePanel} from './workspace-keep-field.mjs';
 
 const clone=x=>JSON.parse(JSON.stringify(x));
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -165,6 +166,9 @@ export function createMultiphysicsView(ctx){
  // A removed coupling is named in Messages with Undo until the next edit.
  function removeCouplingNamed(name){const title=couplingTitle(doc,name);commit(removeCoupling(doc,name),`Coupling ${title} removed. Undo restores it.`,'model');lastRemoval={title};ctx.render();}
  // ---- the live check ----
+ // Drawn when an answer arrives, not by the user's own step: a field in use stays, with what is typed in it.
+ let background=false,drawnPanel=null;
+ const renderAround=()=>{background=true;try{ctx.render();}finally{background=false;}};
  function validate(now=false){
   // the sequence moves now, so a reply for an earlier document is dropped even if it arrives
   // before this check is sent; until the new reply, the fixes of the old messages are disabled
@@ -174,7 +178,7 @@ export function createMultiphysicsView(ctx){
    try{const reply=await ctx.request('POST','/api/multiphysics/validate',{doc:sent});next={pending:false,error:null,...reply};}
    catch(e){next={pending:false,diagnostics:[],solve_order:check.solve_order,run_refusal:null,error:e.message};}
    if(seq!==checkSeq||sentSignature!==signature())return;
-   check=next;messages=mapDiagnostics(doc,catalog,check.diagnostics);if(active)ctx.render();};
+   check=next;messages=mapDiagnostics(doc,catalog,check.diagnostics);if(active)renderAround();};
   if(now)go();else checkTimer=setTimeout(go,250);
  }
  const errors=()=>messages.filter(m=>m.severity==='error');
@@ -212,40 +216,40 @@ export function createMultiphysicsView(ctx){
   starting=true;if(!alone){stopAsked=false;dropSwap=null;}refreshRun();
   try{const reply=await ctx.request('POST','/api/multiphysics/run',{doc:sent});starting=false;
    job={id:reply.job,doc:sent,order:reply.solve_order||order,events:[],status:'running',error:null,alone,key,recompute,started:Date.now()};if(!alone&&!recompute)runFailure=null;
-   refreshRun();ctx.render();notice(alone?`Solving ${physicsLabel(alone)} without heater: alone, with no temperature input…`:recompute?recomputingMapsText(recompute):'Running every physics in solve order…');poll();
-  }catch(e){starting=false;if(alone){baselineErrors[alone]=e.message;baselineQueue=[];}refreshRun();ctx.render();notice(recompute?cannotRecomputeMapsText(recompute,e.message):'Run refused: '+e.message);}
+   refreshRun();renderAround();notice(alone?`Solving ${physicsLabel(alone)} without heater: alone, with no temperature input…`:recompute?recomputingMapsText(recompute):'Running every physics in solve order…');poll();
+  }catch(e){starting=false;if(alone){baselineErrors[alone]=e.message;baselineQueue=[];}refreshRun();renderAround();notice(recompute?cannotRecomputeMapsText(recompute,e.message):'Run refused: '+e.message);}
  }
  async function poll(){
   if(!job)return;
   try{const s=await ctx.request('GET',`/api/multiphysics/jobs/${job.id}?after=${job.events.length}`);
    const moved=s.events.length>0;job.events.push(...s.events);job.status=s.status;job.error=s.error;job.misses=0;
-   if(s.status==='running'){if(moved&&ctx.ui.page==='Connections')ctx.render();else renderDock();pollTimer=setTimeout(poll,300);return;}
+   if(s.status==='running'){if(moved&&ctx.ui.page==='Connections')renderAround();else renderDock();pollTimer=setTimeout(poll,300);return;}
    if(s.status==='done'){const result=await ctx.request('GET',`/api/multiphysics/jobs/${job.id}/result`);finish(result);return;}
-   if(job.recompute){const r=job.recompute;job=null;refreshRun();ctx.render();notice(s.status==='stopped'?recomputeStoppedText(r):cannotRecomputeMapsText(r,failureText(s.error,r.doc)));return;}
-   if(job.alone){const a=job;job=null;baselineQueue=[];baselineErrors[a.alone]=s.status==='stopped'?'stopped':failureText(s.error,a.doc);refreshRun();ctx.render();
+   if(job.recompute){const r=job.recompute;job=null;refreshRun();renderAround();notice(s.status==='stopped'?recomputeStoppedText(r):cannotRecomputeMapsText(r,failureText(s.error,r.doc)));return;}
+   if(job.alone){const a=job;job=null;baselineQueue=[];baselineErrors[a.alone]=s.status==='stopped'?'stopped':failureText(s.error,a.doc);refreshRun();renderAround();
     notice(s.status==='stopped'?`${physicsLabel(a.alone)} without heater stopped; the coupled run stays under Results.`:`${physicsLabel(a.alone)} without heater failed: ${baselineErrors[a.alone]} The coupled run stays under Results.`);return;}
-   runFailure={events:job.events,order:job.order,status:s.status,error:s.error,doc:job.doc};const failed=job;job=null;refreshRun();ctx.render();
+   runFailure={events:job.events,order:job.order,status:s.status,error:s.error,doc:job.doc};const failed=job;job=null;refreshRun();renderAround();
    notice(s.status==='stopped'?'Run stopped. No result was kept'+(lastRun?'; the previous complete run stays under Results.':'.'):failureText(s.error,failed.doc)+(lastRun?' The previous complete run stays under Results.':''));
   }catch(e){
    // a lost reply is retried with backoff, so Stop stays available; only a job the server no
    // longer has ends the follow-up
    if(job&&!/no such multiphysics job|has no result/.test(e.message)&&(job.misses=(job.misses||0)+1)<=8){notice(`Connection to the run lost (${e.message}); retrying…`);pollTimer=setTimeout(poll,Math.min(8000,500*2**job.misses));return;}
-   if(job?.recompute){const r=job.recompute;job=null;refreshRun();ctx.render();notice(cannotRecomputeMapsText(r,e.message));return;}
-   if(job?.alone){baselineErrors[job.alone]=e.message;baselineQueue=[];job=null;refreshRun();ctx.render();notice('The run without heater could not be followed: '+e.message);return;}
-   runFailure={events:job.events,order:job.order,status:'error',error:{message:e.message},doc:job.doc};job=null;refreshRun();ctx.render();notice('The run could not be followed: '+e.message);}
+   if(job?.recompute){const r=job.recompute;job=null;refreshRun();renderAround();notice(cannotRecomputeMapsText(r,e.message));return;}
+   if(job?.alone){baselineErrors[job.alone]=e.message;baselineQueue=[];job=null;refreshRun();renderAround();notice('The run without heater could not be followed: '+e.message);return;}
+   runFailure={events:job.events,order:job.order,status:'error',error:{message:e.message},doc:job.doc};job=null;refreshRun();renderAround();notice('The run could not be followed: '+e.message);}
  }
  function finish(result){
   const done=job;job=null;
   if(done.recompute){finishRecompute(done.recompute,result);return;}
   if(done.alone){delete baselineErrors[done.alone];const part=result.physics[done.alone];uncoupled[done.alone]={rows:effectiveIndexRows(part),key:done.key,completedAt:new Date().toISOString(),job:done.id,document:done.doc,
-    result:{type:part.type,effective_index:part.effective_index,vacuum_wavelength:part.vacuum_wavelength,summary:part.summary}};refreshRun();ctx.render();ctx.onHistory();
+    result:{type:part.type,effective_index:part.effective_index,vacuum_wavelength:part.vacuum_wavelength,summary:part.summary}};refreshRun();renderAround();ctx.onHistory();
    // the drop of the coupled run is said again, with its swap, once the heater-off solves are done
    if(!nextBaseline())ctx.announceResult(`${physicsLabel(done.alone)} without heater finished; its n_eff and Δn_eff are shown beside the coupled one.`+(mapNote?' '+mapNote:'')+(dropSwap?' '+dropSwap.note:noSwapNote?' '+noSwapNote:''),swapAction());return;}
   const completed={job:done.id,number:nextRunNumber(runs),label:'',pinned:false,completedAt:new Date().toISOString(),serverVersion:ctx.serverVersion?.()??null,doc:done.doc,events:done.events,order:result.solve_order,result,maps:'kept',origin:'local'};
   // the run's wall time in this tab (the estimate of Recompute Run N's maps; not written to a file)
   Object.defineProperty(completed,'duration',{value:Date.now()-done.started,enumerable:false,writable:true,configurable:true});
   const before=runs;
-  try{runs=appendMultiphysicsRun(runs,completed);}catch(e){notice(e.message);refreshRun();ctx.render();return;}
+  try{runs=appendMultiphysicsRun(runs,completed);}catch(e){notice(e.message);refreshRun();renderAround();return;}
   // round 21 (W2): the run the limit dropped, named after the run's own message, with the swap
   const dropped=before.filter(r=>!runs.includes(r)&&r.job!==completed.job),other=dropped.length===1?swapCandidate(runs,completed):null;
   dropSwap=other?{kept:dropped[0],other,newest:completed,list:runs,note:droppedAfterText(dropped,dropName)}:null;
@@ -261,7 +265,7 @@ export function createMultiphysicsView(ctx){
   // the queue belongs to this run: a run shown meanwhile (the run list) does not change its solves
   baselineRun=lastRun;
   baselineQueue=baselineOption&&!stopAsked?baselinePhysics(lastRun.doc).filter(n=>uncoupled[n]?.key!==baselineKey(lastRun.doc,n)):[];
-  refreshRun();ctx.render();ctx.onHistory();ctx.announceResult(`Run ${lastRun.number} complete. Its results belong to that run; editing the model does not change them.`+(baselineQueue.length?' Solving without heater…':'')+(mapWords?' '+mapWords:'')+(droppedWords?' '+droppedWords:''),swapAction());
+  refreshRun();renderAround();ctx.onHistory();ctx.announceResult(`Run ${lastRun.number} complete. Its results belong to that run; editing the model does not change them.`+(baselineQueue.length?' Solving without heater…':'')+(mapWords?' '+mapWords:'')+(droppedWords?' '+droppedWords:''),swapAction());
   nextBaseline();
  }
  // Starts the next heater-off solve of the last run; false when none is left.
@@ -349,12 +353,12 @@ export function createMultiphysicsView(ctx){
   run(r.doc,{recompute:r});
  }
  function finishRecompute(r,result){
-  if(!runs.includes(r)||r.maps!=='not kept'){refreshRun();ctx.render();return;}
+  if(!runs.includes(r)||r.maps!=='not kept'){refreshRun();renderAround();return;}
   const what=recomputeMapsMismatch(r,result);
-  if(what){refreshRun();ctx.render();notice(notRecomputedMapsText(r,what,{stored:r.serverVersion,current:ctx.serverVersion?.()??null}));return;}
+  if(what){refreshRun();renderAround();notice(notRecomputedMapsText(r,what,{stored:r.serverVersion,current:ctx.serverVersion?.()??null}));return;}
   attachMaps(r,result);dropSwap=null;
   const words=applyMapBudget(r.job===lastRun?.job?[]:[r.job]);
-  refreshRun();ctx.onHistory();ctx.render();notice(recomputedMapsText(r)+(words?' '+words:''),'',swapAction());
+  refreshRun();ctx.onHistory();renderAround();notice(recomputedMapsText(r)+(words?' '+words:''),'',swapAction());
  }
  function keepDroppedRun(offer){
   const button=$('file-status')?.querySelector('[data-keep-run]');
@@ -797,7 +801,7 @@ const runTime=run=>new Date(run.completedAt).toLocaleTimeString([],{hour:'2-digi
   document.querySelector('.workspace > .note').textContent=page==='Results'?'A result belongs to its run; editing the model does not change it.':lengthsNote(doc);
   $('solver-log').hidden=true;$('workflow').hidden=true;
   drawTree();
-  const inspector=$('inspector');inspector.innerHTML=settings();bindSettings(inspector);
+  const inspector=$('inspector');const panel=page+'/'+selection;updatePanel(inspector,settings(),{same:panel===drawnPanel,typing:background});drawnPanel=panel;bindSettings(inspector);
   const canvas=$('canvas');let maps=[];
   if(page==='Applications')ctx.applications(canvas);
   else if(page==='Connections'){canvas.innerHTML=connections();bindFields(canvas);canvas.querySelectorAll('[data-mp-select]').forEach(b=>b.onclick=()=>choose(b.dataset.mpSelect));canvas.querySelector('[data-mp-action=add-coupling]').onclick=()=>couplingDialog();installGraph(canvas);}
@@ -821,7 +825,7 @@ const runTime=run=>new Date(run.completedAt).toLocaleTimeString([],{hour:'2-digi
   if(on&&!describedBefore){describedBefore={};for(const [id,text] of Object.entries(SESSION_WORDS))if($(id)){describedBefore[id]=[$(id).getAttribute('aria-description'),$(id).title];$(id).setAttribute('aria-description',text);$(id).title=text;}}
   else if(!on&&describedBefore){for(const [id,[d,t]] of Object.entries(describedBefore))if($(id)){$(id).setAttribute('aria-description',d);$(id).title=t;}describedBefore=null;}
  }
- function leave(){
+ function leave(){drawnPanel=null;
   resize?.disconnect();resize=null;for(const id of ['add-physics','add-coupling','run-multiphysics','run-multiphysics-reason','run-baseline-option'])if($(id))$(id).hidden=true;
   const heading=document.querySelector('.dock-title>span');if(heading)heading.textContent='Nothing is computed until you press Run';
   const box=$('mp-messages');if(box){box.hidden=true;box.replaceChildren();}

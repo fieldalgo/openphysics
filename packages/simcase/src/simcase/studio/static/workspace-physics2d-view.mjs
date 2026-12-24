@@ -14,6 +14,7 @@ import {cutLine,cutCsv,cutSvg,ORDER_WORDS,VERTEX_OF_P2} from './workspace-physic
 import {acceptanceKeeper} from './workspace-accepted.mjs';
 import {warningSentence} from './workspace-warnings.mjs';
 import {applyAll,keepTyped,rowsTyped,markRows,notSavedWords,pendingForms} from './workspace-pending-edits.mjs';
+import {drawPanel} from './workspace-keep-field.mjs';
 // the page lists the warnings itself: each links its tree row
 import {addWords} from './workspace-cad-ko.mjs';
 import {W,words,sig,registerAdapter,adapters,typesOf,adapterFor,entryOf,matches,staleLabel,canonicalJson,meshOf,fieldSpec,fieldModel,
@@ -637,7 +638,7 @@ export function createPhysics2dView(ctx){
   $('breadcrumb').textContent=`${W.app} / ${selection}`;
   const note=document.querySelector('.workspace > .note');if(note)note.textContent=words('page_scope',{types:typesOf().join(', ')});
   drawTree();
-  const inspector=$('inspector');keepTyped(inspector,()=>{inspector.innerHTML=settings();if(doc)adapter().bindSettingsOf(inspector,edit);},typedRows,selection);
+  const inspector=$('inspector');drawPanel(inspector,`${page}/${selection}/${title}`,()=>keepTyped(inspector,()=>{inspector.innerHTML=settings();if(doc)adapter().bindSettingsOf(inspector,edit);},typedRows,selection),()=>render());
   markRows($('tree'),typedRows,'data-p2d-select');   // the rows left with text typed and not applied
   const host=$('canvas');
   if(page==='Applications'){resize?.disconnect();ctx.applications(host);return;}

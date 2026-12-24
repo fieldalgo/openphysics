@@ -8,6 +8,7 @@
 // section-force diagrams with their point-load jumps, and the mode shapes in a three.js view (vendored 0.186.1), with
 // the probe, the tables and the mode list; saves and opens documents and sessions (workspace-frame-session.mjs).
 import {applyAll,keepTyped,rowsTyped,markRows,notRunWords,notSavedWords,appliedWords} from './workspace-pending-edits.mjs';
+import {drawPanel} from './workspace-keep-field.mjs';
 import * as THREE from '/vendor/three-0.186.1/three.module.js';
 import {markPageTabs} from './workspace-tabs.mjs';
 import {STATIC,MODES,BUCKLING,LARGE,BLOCK,EXAMPLES_URL,DIAGRAMS,words,solveTimeText,refusalText,setLanguage,language,shown,shownUnit,entryOf,kindOf,kindWords,blockOf,
@@ -523,7 +524,7 @@ export function createFrameView(ctx){
   $('breadcrumb').textContent=`${words('app')} / ${language()==='en'?selection:groupLabel(selection)}`;
   const note=document.querySelector('.workspace > .note');if(note)note.textContent=viewed!==null&&records[viewed]?.kind===LARGE?pathWords('parts_straight'):words('polyline');
   drawTree();
-  const inspector=$('inspector');keepTyped(inspector,()=>{inspector.innerHTML=`<div translate="no">${settings()}</div>`;bindSettings(inspector);},typedRows,selection);
+  const inspector=$('inspector');drawPanel(inspector,`${page}/${selection}/${title}`,()=>keepTyped(inspector,()=>{inspector.innerHTML=`<div translate="no">${settings()}</div>`;bindSettings(inspector);},typedRows,selection),()=>render());
   markRows($('tree'),typedRows,'data-frame-select');   // the rows left with text typed and not applied
   const host=$('canvas');
   if(page==='Applications'){view?.dispose();view=null;ctx.applications(host);return;}
