@@ -38,6 +38,10 @@ along `z` (0 Hz); its second is the fundamental thickness mode: `f_r` 2.007314 M
 | `supports` | `{boundary: "fixed" \| "roller"}`, optional; a body free to move has rigid-body modes at 0 Hz |
 | `element_order` | 1 (default) or 2 |
 
+**Use `element_order: 2` for anything that bends.** At order 1 the run reports `W-P1-LOCKING` when linear tetrahedra make a
+mode's frequency about 5 % or more too high ([estimate and limits](../galerkin/structural_harmonic3d.md#when-linear-tetrahedra-are-too-stiff), here on c^E times the
+strain).
+
 An electrode is one boundary, named after it, and a boundary is at most one electrode. Two electrodes may not
 share mesh nodes (adjacent boundaries). A support and an electrode may name the same boundary only when both are
 the same set of faces. Refused by name: `frequency` and `electric_potential` (they belong to the harmonic
