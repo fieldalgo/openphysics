@@ -410,3 +410,35 @@ def test_a4_every_fit_warning_code_can_be_accepted():
     fit_codes = sorted(c for c, entry in units.DIAGNOSTIC_CODES.items()
                        if c.startswith("W-") and "simcase.parameter_fit" in entry.get("raised_by", ()))
     assert fit_codes == sorted(driver.FIT_WARNINGS), fit_codes
+
+
+# -- R1 (fit amendment 6c, section 4): without sigma, the factor takes each curve's own scale ------------------------
+
+T20 = np.linspace(0.0, 1.0, 20)
+R1_CASES = ((1.0, 140, None), (0.3, 120, None), (0.1, None, 15), (0.03, None, 3))   # (sigma_B, at least, at most)
+
+
+def r1_named(sb, draws):
+    count, factors = 0, []
+    model = lambda v: {"y": v["a"] + v["b"] * T20}          # noqa: E731
+    for k in range(draws):
+        rng = np.random.default_rng(97000 + k)
+        ya = 1 + 2 * T20 + rng.normal(0, 0.01, 20)
+        yb = 1 + 2 * T20 + rng.normal(0, sb, 20)
+        spec = {"parameters": [{"name": "a", "lower": -10, "upper": 10, "start": 0.5},
+                               {"name": "b", "lower": -10, "upper": 10, "start": 0.5}],
+                "curves": [{"name": "A", "model": model, "data": rows("A", ya)},
+                           {"name": "B", "model": model, "data": rows("B", yb)}]}
+        got = named(fit(spec))["a"]
+        if got is not None and got["curve"] == "A":
+            count += 1
+            factors.append(math.inf if got["factor"] is None else got["factor"])
+    return count, (float(np.median(factors)) if factors else None)
+
+
+# 150 draws take about 2 s per case, so the gate is a default test (amendment 6c: slow only above 30 s)
+@pytest.mark.parametrize("sb, least, most", R1_CASES)
+def test_r1_the_one_curve_flag_without_sigma(sb, least, most):
+    n, median = r1_named(sb, 150)
+    print(f"R1 sigma_B {sb}: named {n} of 150, median F where named {median}")
+    assert (least is None or n >= least) and (most is None or n <= most), (sb, n, median)
