@@ -2987,6 +2987,13 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** "A serial run that must match a parallel one runs at one thread"
   - **Impact:** Design optimization: not established: "the 3-variable multi-start and the finishing-order check are"
 
+### [piezoelectric_static3d.md](../packages/simcase/piezoelectric_static3d.md)
+
+- **Item** ([Validation](../packages/simcase/piezoelectric_static3d.md#validation)): Row: E2d; Check: a bimorph as wide as it is thick, 20 thicknesses long, within 3 % of the beam formula below; Result: **registered, not met**: 0.90; 0.996 where the formula's even field holds
+  - **Cause:** "the formula takes the field as even through each layer"
+  - **Next action:** not documented
+  - **Impact:** Static piezoelectricity of a supported 3D component (`piezoelectric.static3d`): not established: "within 3 % of the beam formula below"
+
 ### [richards2d.md](../packages/simcase/richards2d.md)
 
 - **Item** ([Diagnostics](../packages/simcase/richards2d.md#diagnostics)): - Loam from −3 m is warned at 5 and 10 cells (+34, +19 %) and silent from 20 cells. At 20 cells it is +11.3 % off with a change of 4.5 %: **registered, not met**. Loam converges at an order near 0.7 there, so the change is only about 0.4 of the error.

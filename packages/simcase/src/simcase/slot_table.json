@@ -3166,6 +3166,7 @@
 {"code": "E-CONTRACT", "kind": "refused", "message": "piezoelectric.static3d takes it from materials.<m>", "pattern": "physics.*{piezoelectric.static3d}.elasticity_tensor", "physics_kind": "piezoelectric3d"},
 {"forms": ["OBJECT"], "kind": "structural", "pattern": "physics.*{piezoelectric.static3d}.electric_potential", "physics_kind": "piezoelectric3d", "required": true},
 {"forms": ["QS", "AV"], "kind": "quantity", "pattern": "physics.*{piezoelectric.static3d}.electric_potential.*", "physics_kind": "piezoelectric3d", "quantity": "electric_potential"},
+{"kind": "enum", "pattern": "physics.*{piezoelectric.static3d}.element_order", "physics_kind": "piezoelectric3d", "values": [1, 2]},
 {"default": [], "default_reason": "structural default: no floating electrode", "forms": ["LIST"], "kind": "structural", "pattern": "physics.*{piezoelectric.static3d}.floating_electrodes", "physics_kind": "piezoelectric3d"},
 {"kind": "string", "pattern": "physics.*{piezoelectric.static3d}.floating_electrodes[]", "physics_kind": "piezoelectric3d"},
 {"code": "E-CONTRACT", "kind": "refused", "message": "point loads are not supported; give a traction on a boundary", "pattern": "physics.*{piezoelectric.static3d}.force", "physics_kind": "piezoelectric3d"},
