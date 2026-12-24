@@ -928,3 +928,43 @@ def test_l2_the_balance_of_a_pressure_driven_duct_closes_without_a_warning(duct_
     record_property("F4", b["F4"])
     assert b["F4"] <= 1e-8, b
     assert "W-FSI3D-BALANCE" not in {d.code for d in duct_result.doc.diagnostics}
+
+
+def two_blocks(p=1000.0):
+    """A fluid layer (0, 1)^2 x (1, 2) at rest between two blocks below and above it (E 1 MPa, nu 0.3), their outer
+    faces held in z and their sides on rollers; the fluid's four sides carry -p n. The net interface force is zero."""
+    data = copy.deepcopy(layer())
+    data["geometry"]["components"]["cube"]["domain"]["zmax"] = 3
+    data["geometry"]["components"]["cube"]["features"][0]["layers"].append(
+        {"name": "lid", "thickness": 1, "material": "rubber", "region": "lid"})
+    t = {"left": [f"{p} Pa", "0 Pa", "0 Pa"], "right": [f"{-p} Pa", "0 Pa", "0 Pa"],
+         "bottom": ["0 Pa", f"{p} Pa", "0 Pa"], "top": ["0 Pa", f"{-p} Pa", "0 Pa"]}
+    fsi = data["physics"]["fsi"]
+    fsi.update(solid_regions=["block", "lid"], traction=t, symmetry=[], prescribed_velocity={},
+               prescribed_displacement={"z0": {"z": "0 m"}, "z1": {"z": "0 m"}, "left": {"x": "0 m"},
+                                        "right": {"x": "0 m"}, "bottom": {"y": "0 m"}, "top": {"y": "0 m"}},
+               displacement_probes={}, force_boundaries={"lower": ["interface"]})
+    return data
+
+
+def test_l3_the_balance_scales_by_magnitude_where_the_net_force_is_zero(record_property):
+    """L3 (registered before the fix): with the fluid at rest between two blocks pressed apart, the net interface
+    force is zero, so a scale of the net force turns rounding into a warning. With the sum of nodal magnitudes:
+    F1 <= 1e-10, F2 <= 1e-9, F4 <= 1e-8, no W-FSI3D-BALANCE; every interface vertex's u_z within 1e-6 of the
+    confined compression (below: (a - 1) z, above: (a - 1) (z - 3)). Before: F2 3.91 and F4 0.809 with the warning."""
+    r = solved(two_blocks())
+    b = r.balance
+    for k in ("F1", "F2_free", "F2_reaction", "F4"):
+        record_property(k, b[k])
+    s = r.solved
+    a = closed_form(0.3)
+    nodes, u = np.asarray(s.solid_mesh.nodes), np.asarray(s.solid.displacement)
+    iface = np.asarray(s.interface_nodes)
+    verts = iface[iface < s.solid_mesh.linear_mesh.num_nodes]
+    z = nodes[verts, 2]
+    exact = np.where(z < 1.5, (a - 1) * z, (a - 1) * (z - 3))
+    error = float(np.max(np.abs(u[verts, 2] - exact)) / abs(a - 1))
+    record_property("displacement_error", error)
+    assert error <= 1e-6, error
+    assert b["F1"] <= 1e-10 and b["F2_free"] <= 1e-9 and b["F2_reaction"] <= 1e-9 and b["F4"] <= 1e-8, b
+    assert "W-FSI3D-BALANCE" not in {d.code for d in r.doc.diagnostics}
