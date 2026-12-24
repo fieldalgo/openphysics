@@ -167,10 +167,17 @@ class Heat:
 
     def turn(self, p, h, rise, wall, total):
         """(rise, wall rises, balance, system, factors) of one linear step from ``rise``: viscosity and velocity as they are, the shear heat linear in the
-        rise."""
-        system = self.system(p, h, rise, total)
-        factors, absolute = splu(system.matrix), self.oil.heat.temperature
+        rise. None where that step has no finite answer: the oil is far too warm."""
+        system, absolute = self.system(p, h, rise, total), self.oil.heat.temperature
+        if not (np.all(np.isfinite(system.matrix.data)) and np.all(np.isfinite(system.right))):    # SuperLU may crash the process on them
+            return None
+        try:
+            factors = splu(system.matrix)
+        except RuntimeError:                                                                       # singular
+            return None
         film, wall = self._coupled(system, factors, system.right, 0.0, wall, 1e-12)
+        if not (np.all(np.isfinite(film)) and np.all(np.isfinite(wall))):
+            return None
         n = len(film)
         shear = float(np.sum(system.shear * (1 + system.slope * (rise - film))))
         gone = [float(q @ system.width) for q in self._fluxes(system, film, (wall[:n], wall[n:]))]
@@ -246,7 +253,11 @@ class Pair:
         last, pressure, gap, total = self.scaled(p, h0)
         wall = self.wall if self.wall is not None and len(self.wall) == 2 * last + 2 else np.zeros(2 * last + 2)
         new = np.empty_like(rise)
-        new[:last + 1], wall, balance, system, factors = self.heat(last).turn(pressure, gap, rise[:last + 1], wall, total)
+        made = self.heat(last).turn(pressure, gap, rise[:last + 1], wall, total)
+        if made is None:
+            contact.eased, contact.swept = old
+            return None
+        new[:last + 1], wall, balance, system, factors = made
         new[last + 1:] = new[last]
         self.turns += 1
         self.p, self.h0, self.wall, self.balance, self.last = p, h0, wall, balance, (rise, new, last, system, factors)
@@ -254,13 +265,15 @@ class Pair:
 
     def slopes(self):
         """The derivative of ``step`` at its last call along a change of the rise, as a function: the film by one step of Newton's method with the
-        matrix of that call, the heat with its factors."""
+        matrix of that call, the heat with its factors. None where the film's matrix is not finite."""
         contact, drag, p, h0 = self.contact, self.line.drag, self.p, self.h0
         rise, new, last, system, factors = self.last
         _, flow, J, by_h0 = contact.flow(p, h0, 1.0, drag, True)
         index = np.arange(1, last)
         block = np.zeros((last, last))
         block[:-1, :-1], block[:-1, -1], block[-1, :-1] = np.diff(J, axis=0)[np.ix_(index - 1, index)], np.diff(by_h0)[index - 1], contact.weight[index]
+        if not np.all(np.isfinite(block)):
+            return None
         scale = 1 / np.max(np.abs(block), axis=1)
         lu, eased, swept, heat = lu_factor(block * scale[:, None]), contact.eased, contact.swept, self.heat(last)
         film = new[:last + 1]
@@ -325,6 +338,8 @@ def settle(pair, rise, limit, mixed, newton):
         if size(gain) < limit:
             return rise, True
         along, n = pair.slopes(), rise.size
+        if along is None:
+            return rise, False
         towards = lambda v: v - along(v.reshape(rise.shape)).ravel() if np.any(v) else 0 * v
         step = gmres(LinearOperator((n, n), towards), gain.ravel(), rtol=0.03, atol=0.0, restart=120, maxiter=1)[0].reshape(rise.shape)
         for part in (1.0, 0.5, 0.25, 0.1, 0.03):
