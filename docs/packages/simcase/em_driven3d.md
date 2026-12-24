@@ -254,7 +254,8 @@ that is not square, in vacuum, inside the single-mode band) come with the solve,
 
 `save` writes `summary.json` (result format `simcase-em-driven3d-result/1`, the S matrix as `{re, im}`
 pairs, the time convention, the ports, the mesh counts and `field_units`, the unit of each saved array), `log.txt`, `model.json`, `fields.npz`
-(node coordinates, tetrahedra, the S matrix, the ports, the frequency, the element order and, when saved,
+(node coordinates, tetrahedra, the region of each tetrahedron as `tetrahedron_regions`, an index into `region_names`, the S matrix, the
+ports, the frequency, the element order and, when saved,
 the fields stacked by driven port) and the scattering layout.
 
 **Scattering layout `em-driven3d-s-v1`:** `scattering.json` holds the ports, the frequencies (Hz), the
@@ -267,8 +268,8 @@ A name that starts with "=", "@", a tab or a carriage return is refused (`E-NAME
 
 **Field layout `em-driven3d-centroid-v1`:** with saved fields, `simcase.export.export_fields` writes a VTU
 of the tetrahedra with cell data `E_re_<port>` and `E_im_<port>` per driven port (V/m at centroids,
-exp(−iωt)). Its FieldData block holds the units and the conventions: the time convention, the element
-order and the port order.
+exp(−iωt)) and `tetrahedron_regions`. Its FieldData block holds the units and the conventions: the time convention, the element
+order, the port order and the region names. Files saved before the regions were export without them.
 
 ## Limits
 
