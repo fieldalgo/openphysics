@@ -75,6 +75,12 @@ class TransientHeatStepError(ValueError):
             f"time={self.time!r}")
 
 
+def _refinement_rank(score, free_score):
+    """The rank of a refinement candidate, smaller is better: its score, then its free residual. Near an ambient a
+    first solve with a uniform error and its refinement can both score 1; the free residual then decides."""
+    return (float(score), float(free_score))
+
+
 def _balance_kept(imbalance, throughput, nodal_scale_sum, convective_level):
     """A component's heat balance holds: the heat solves' rule (galerkin._heat_balance.balance_accepted), or an
     imbalance within the rounding of the convection term's own summands (within_convective_rounding)."""
@@ -965,7 +971,7 @@ def solve_transient_heat_outward(mesh, *, conductivity, volumetric_heat_capacity
             # itself rounding, a refined state and the first solve can both score 1, and the tie went to the first
             # solve (an uniform error of cond x eps x |u|, 7e-12 K on a steel square at its ambient).
             best = current.copy()
-            best_score = (np.inf, np.inf)
+            best_score = _refinement_rank(np.inf, np.inf)
             for refinement in range(6):
                 trial_rate = (current-previous)/step
                 trial_storage = mass@trial_rate
@@ -998,8 +1004,8 @@ def solve_transient_heat_outward(mesh, *, conductivity, volumetric_heat_capacity
                     _finite(balance, balance_scale)
                     score = max(score, abs(balance)/balance_scale)
                 _finite(score)
-                if (score, free_score) < best_score:
-                    best_score = (score, free_score)
+                if _refinement_rank(score, free_score) < best_score:
+                    best_score = _refinement_rank(score, free_score)
                     best = current.copy()
                 if refinement != 5:
                     correction = factor.solve(-trial_residual[free])

@@ -136,3 +136,11 @@ def test_a_lost_heat_of_1e_7_of_the_largest_throughput_late_in_the_run_is_refuse
     monkeypatch.setattr(th, "_balance_kept", injected)
     with pytest.raises(ValueError):
         body("steel")
+
+
+def test_of_two_candidates_with_equal_scores_the_smaller_free_residual_ranks_first():
+    # The choice itself (the cooling runs test it only while they hit the tie): the steel square's step 77, where
+    # the first solve and its refinement both scored 1.0, with free residuals 4e-13 and 7e-17.
+    first, refined = th._refinement_rank(1.0, 4.17e-13), th._refinement_rank(1.0, 6.1e-17)
+    assert refined < first
+    assert th._refinement_rank(0.5, 1.0) < th._refinement_rank(1.0, 0.0)      # the score decides first
