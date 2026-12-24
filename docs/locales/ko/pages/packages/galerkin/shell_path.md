@@ -68,7 +68,8 @@ path.negative_eigenvalue_count           # (S,) 0: 모든 상태가 안정합니
 
 `load_factor` (S,), `displacement`와 `rotation` (S, N + E, 3)은 꼭짓점 다음에 `edges`의 중점 순서입니다.
 `membrane_force_per_width`, `moment_per_width`, `shear_force_per_width` (S, T, 3 또는 2)는 요소 중심에서, 각 요소의 **돌아간** 축으로
-냅니다. `support_force`와 `support_moment` {태그: (S, 3)}는 변형된 쉘에서 원점에 대한 값입니다. 지지는 고정한 성분의 힘만 냅니다. `strain_energy` (S,)도 있습니다. `end`와
+냅니다. `support_force`와 `support_moment` {태그: (S, 3)}는 변형된 쉘에서 원점에 대한 값입니다. 지지는 고정한 성분의 힘만 냅니다. `strain_energy` (S,)도 있습니다. `prescribed`
+값이 있으면 `prescribed_value_work` (S,)가 하중 배수 1당 그 값을 움직이는 일입니다. 이것이 줄어드는 곳에서, 힘으로 미는 쉘은 이미 뛰어넘었을 것입니다. `end`와
 `end_reason`은 경로가 멈춘 까닭입니다. 일찍 끝나도 모든 상태를 남기고 경고합니다.
 
 `largest_strain`과 `largest_facet_rotation` (S,)은 이론을 얼마나 무리하게 쓰는지 보여 줍니다. 변형률 2 %와, 점과 요소 사이의 회전 0.1 rad를
