@@ -1176,9 +1176,11 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # W-RICHARDS-SOLUTE-RANGE of the same block (its review): 304 and 203 until then.
     # W-SKIN-DEPTH (raised by the 2D eddy-current kinds before, now by the 3D ones too) and W-ABSORBING-GUIDE of em.driven3d: 305 and 204
     # W-FIT-CORRELATED of simcase.fit (residuals correlated in row order): 307 and 206 until then.
-    assert len(codes) == 308
+    # W-CONTACT-ROTATION of mechanics.contact3d (a body of a large-sliding run that turned or bent beyond the
+    # small-strain limits): 308 and 207 until then.
+    assert len(codes) == 309
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 59
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 207
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 208
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 42
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
