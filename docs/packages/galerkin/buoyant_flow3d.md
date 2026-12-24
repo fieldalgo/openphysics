@@ -97,11 +97,27 @@ Arrays are read-only. Units are in `result.units`.
   needs the same stall: a state whose residual is still falling is not a rounding stop, and that attempt is not
   converged. `stopped_at_rounding` says which stop it was. A step that has not reduced its residual 1000-fold after
   10 iterations stops early.
+- **Converged velocity and temperature.** At full gravity a state that meets the stopping rule is also judged as in
+  the 2D engine (`galerkin._buoyant_flow_stop`): the error that the last solve's factors estimate must be below 1e-8
+  of each fluid part's largest speed and of the temperature range, else Newton goes on. A larger estimate is accepted
+  only where it no longer halves and is within what the rows' rounding does to the solution, or where the speed or
+  the range is itself only rounding. When the iterations run out, or three states in a row bring no smaller
+  estimate, the best state is returned if its estimate is at most 1e-4; otherwise no result is returned and the
+  error says that the velocity or the temperature is not converged. The smaller fractions of a gravity ramp are not
+  judged; a start from `initial=` that already meets the rule is. The rows' rounding is taken from their terms as
+  they are formed (the buoyancy from T − T_ref, the heat rows from T minus the mean prescribed or ambient temperature) and from
+  the unknowns as stored: the absolute temperature level enters only through the stored temperatures, whose rounding
+  a solve returns as it is. Taken as a rounding of the rows instead (the 2D engine's terms), that level read 2.05 of
+  the speed and 0.27 of the temperature range on the air cube of [Rounding](#rounding) at Ra 2.8e5, where Newton went
+  on to 1.3e-5 and the temperature's estimate settled at 3.7e-4. With `solver="gmres"` the estimates are FGMRES
+  solves with the last Newton matrix, to that solve's tolerance; where one stalls, the state is judged by the
+  stopping rule alone.
 - **Continuation.** If Newton does not converge at full gravity, gravity is ramped: g/2^(n−1), …, g/2, g, each step
   started from the last (`continuation_steps=n`, default 8).
 - **Failure.** When no path converges at full gravity, `BuoyantFlow3DConvergenceError` is raised; its message and its
   `fraction`, `residual` and `path` say how far gravity got. With several fluid parts it names the part with the
-  largest residual. No result is returned.
+  largest residual; where the residual was met but the velocity or the temperature did not converge, it says so with
+  the estimate. No result is returned.
 - **Linear solves.**
   - `solver="direct"`: sparse LU (COLAMD) of each Newton matrix and one refinement step.
   - `solver="gmres"`: flexible GMRES (restart 50, at most 1,000 iterations, zero start) to the inexact-Newton
@@ -271,9 +287,9 @@ eps T0 / dT. The cases: the 20 mm cube, n = 2, at 300 K against the same case at
 
 | Case | eps T0 / dT | Velocity off the 0 K case | Outcome |
 |---|---|---|---|
-| air, side-heated, Ra 1e4, 1e-6 K | 6.7e-8 | 2.0e-9 | accepted, no warning |
+| air, side-heated, Ra 1e4, 1e-6 K | 6.7e-8 | 1.4e-9 | accepted, no warning |
 | air, side-heated, Ra 1e4, 1e-10 K | 6.7e-4 | 6.9e-5 | accepted, warned |
-| water, wall flux, Ra 1e5, 1e-10 K, 30 iterations | 6.7e-4 | 1.8e-4 (a stop at rounding after 7 iterations) | accepted, warned "at least about" |
+| water, wall flux, Ra 1e5, 1e-10 K, 30 iterations | 6.7e-4 | 9.1e-9 (a stop at rounding after 10 iterations; 1.8e-4 after 7 before the converged-state check) | accepted, warned "at least about" |
 | water, wall flux, Ra 1e5, 1e-11 K | 6.7e-3 | — | refused |
 | air, side-heated, Ra 1e5, 3e-12 K | 2.2e-2 | 0.17 before the refusal existed | refused |
 
@@ -287,6 +303,26 @@ Used-up `newton_iterations` on a residual still falling are refused as not conve
 probe states were accepted more than
 5 max(eps T0 / dT, 1e-9) off; now none is. For example, water heated by a flux at Ra 1e5 and 1e-10 K with 5
 iterations was accepted 8.8e-2 off (stated 6.7e-4), and is now refused.
+
+Near the end of the steady branch a SUPG Newton falls only linearly (about 0.6 per iteration: tau is lagged), and
+the stopping rule alone read it as stalled at rounding. An independent check found the air cube (rho 1.18 kg/m³,
+mu 1.85e-5 Pa s, k 0.026 W/(m K), cp 1006 J/(kg K), beta 1/300 1/K; x0 heated by k dT / L, x1 held at 300 K, T_ref
+300 K) accepted 5.5e-2 off at Ra 2.8e5 and 1e-10 K, where the warning states 8.6e-4. The converged-state check (see
+[Discretization and solve](#discretization-and-solve)) was registered with this gate before it was measured: the
+velocity at most 3 times the error the warning states, or the solve refused. The cases: air and water, wall flux
+and side heating, Ra 1.5e5 to 3e5, 1e-8 to 1e-10 K, n = 2 and 3, each against the same case at 0 K and 10 K ramped
+in Ra with `initial=` (89 cases with such a reference; 12 more, at n = 2 and Ra 2.5e5 to 3e5, have none, the ramp
+not converging). Met:
+
+| | Before the check | With it |
+|---|---|---|
+| more than 3 times the stated error | 12 of 89 (3.1 to 93 times) | none (largest 0.53 times) |
+| Ra 2.8e5, 1e-10 K | 5.5e-2 (stated 8.6e-4), 4 iterations | 1.3e-5, 30 iterations |
+| Ra 2.7e5, 1e-10, 3e-10, 1e-9, 1e-8 K | 1.4e-2, 2.7e-2, 4.7e-3, 9.0e-4 | 2.0e-8, 1.1e-8, 8.5e-9, 7.5e-9 |
+| refused (velocity or temperature not converged) | none | 2: side heating, n = 2, 1e-10 K, Ra 1.5e5 and 2e5 (2.7e-3 and 6.0e-3 off before) |
+| refused (resolution limit) | 8 (n = 3, 1e-10 K, wall flux) | the same 8 |
+
+The check costs iterations: these cases took 6 to 30 where they took 3 to 14.
 
 ## Limits
 
