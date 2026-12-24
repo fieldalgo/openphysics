@@ -51,7 +51,7 @@ RICHARDS_DAM_RAIN = {
     'physics': {'dam': {
         'type': 'flow.richards2d', 'gravity_direction': [0, -1],
         'initial_water_table': ['0 m', '1.8 m'],
-        'water_level_height': {'left': '1.8 m', 'right': '0.3 m'},
+        'water_level_elevation': {'left': '1.8 m', 'right': '0.3 m'},
         'atmospheric_boundary': {
             'crest': {'rainfall_rate': _hours([10, 10, 0]), 'potential_outward_volumetric_flux': _hours([0, 0, 0.3])},
             'slope': {'rainfall_rate': _hours([7.071, 7.071, 0]),

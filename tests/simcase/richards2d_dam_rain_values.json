@@ -3,7 +3,7 @@
  "example": "examples/simcase/richards_dam_rain.json",
  "rules": "times, counts, active-node, held-node, ponded and limited counts exact; each solve-derived series within 1e-9 of its largest magnitude; the largest |fluid_balance_residual| compared as the bound 1e-9",
  "provenance": {
-  "commit": "6c32afedea2304013024bd67efef17b3deb1839a",
+  "commit": "6d567713706b69d42ae1d5e42aa955864ddfb25d",
   "clean_tree": false,
   "python": "3.12.3",
   "numpy": "2.5.4",
@@ -12,7 +12,7 @@
   "OPENBLAS_NUM_THREADS": "1"
  },
  "values": {
-  "example_sha256": "de464d4374c8d837bcfd3a65e026e1d9519b6652699112ef7d9519f038017d75",
+  "example_sha256": "36eb307deaf8cf01800ce099ad59584e2a79cf9d921e3b1c8d735173b55ce293",
   "time": [
    0.0,
    1800.0,
