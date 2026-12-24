@@ -105,7 +105,8 @@ status 2; solver errors return status 1. A failed solve creates no output direct
 
 A run warns with `W-WAVELENGTH-MESH` when its highest returned mode has too few cells per wavelength: fewer than 6 with a
 conducting wall, whose loss needs the magnetic field on the surface, or 3 without one. It counts in each region's own material
-and along the axis where the cell is longest, and names counts (or an `element_size`) to try. `physics.<name>.accept` with the
+and along the axis where the cell is longest, and names counts (or an `element_size`) to try; the counts keep the
+faces of the objects in the box on grid planes. `physics.<name>.accept` with the
 code and a reason acknowledges it, and `--strict` ends with 3.
 
 | Judged on 381 new random boxes (271 with conducting walls; ε_r 1 to 12; mode numbers 1 and 2; 1 to 11 cells an axis) | Threshold | Measured |
