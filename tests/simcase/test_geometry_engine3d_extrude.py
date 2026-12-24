@@ -46,6 +46,7 @@ import random
 import re
 import subprocess
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from fractions import Fraction
 from functools import lru_cache
 from pathlib import Path
@@ -246,8 +247,9 @@ def oracle_volumes(comp, prisms, background) -> dict:
 def g1_metrics(result, comp, prisms, background):
     m = result.mesh
     wrong = 0
+    ints, den = s1.dyadic(m.nodes)
     for t, row in enumerate(m.tets.tolist()):
-        cen = [sum(Fraction(float(m.nodes[v][i])) for v in row) / 4 for i in range(3)]
+        cen = [Fraction(sum(c), 4 * den) for c in zip(*(ints[v] for v in row))]
         region, material = oracle(prisms, background, cen)
         if material is None or region != m.region_names[m.regions[t]]:
             wrong += 1
@@ -715,7 +717,8 @@ def test_fuzz_t_junction_prisms_mesh_or_end_in_a_named_refusal():
     below-tolerance refusal before the hand-off. Any other exception or a timeout fails the set. Floor:
     at least 30 of the 60 sets pass. A set that meshes but breaks G1(a), G1(b), V1 or V2 is invalid
     output, not a refusal: one such set fails the test whatever the floor."""
-    outcomes = {seed: _fuzz_in_subprocess(seed) for seed in FUZZ_SEEDS}
+    with ThreadPoolExecutor(2) as pool:                    # two of the subprocesses at a time
+        outcomes = dict(zip(FUZZ_SEEDS, pool.map(_fuzz_in_subprocess, FUZZ_SEEDS)))
     counts = {k: sum(o["kind"] == k for o in outcomes.values()) for k in ("meshed", "rounding", "below_tolerance",
                                                                              "invalid", "fail")}
     for seed, o in outcomes.items():
