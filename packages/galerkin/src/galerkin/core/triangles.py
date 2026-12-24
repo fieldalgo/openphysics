@@ -137,8 +137,53 @@ def _close_pairs(q, centers, radii, block):
         yield lo[keep], hi[keep]
 
 
-def _interiors_overlap(q, centers, radii, block=512, chunk=1 << 16):
-    """Whether any two triangles' interiors overlap: a separating-axis test on every candidate pair.
+def _close_pairs_with(chosen, q, centers, radii, block):
+    """Yield arrays (lo, hi): the pairs of ``_close_pairs`` with a triangle of ``chosen`` (ascending indices), once each."""
+    count = len(centers)
+    in_chosen = np.zeros(count, dtype=bool)
+    in_chosen[chosen] = True
+    low, high = q.min(axis=1), q.max(axis=1)
+    # from the larger triangle of a pair, as in _close_pairs: any triangle against the chosen, then a chosen one against the rest
+    for rows_of, cols_of, repeated in ((np.arange(count), chosen, False), (chosen, np.arange(count), True)):
+        tree = cKDTree(centers[cols_of])
+        for start in range(0, len(rows_of), block):
+            some = rows_of[start:start+block]
+            found = tree.query_ball_point(centers[some], 2*radii[some]*(1+1e-12))
+            sizes = np.fromiter(map(len, found), dtype=np.intp, count=len(some))
+            rows = np.repeat(some.astype(np.int64), sizes)
+            cols = cols_of[np.fromiter(itertools.chain.from_iterable(found), dtype=np.int64, count=len(rows))]
+            del found
+            a, b = radii[rows], radii[cols]
+            keep = (a > b) | ((a == b) & (rows > cols))
+            if repeated:
+                keep &= ~in_chosen[cols]
+            for d in range(2):
+                keep &= (low[rows, d] < high[cols, d]) & (low[cols, d] < high[rows, d])
+            rows, cols = rows[keep], cols[keep]
+            lo, hi = np.minimum(rows, cols), np.maximum(rows, cols)
+            keep = np.linalg.norm(centers[hi]-centers[lo], axis=1) < radii[hi]+radii[lo]
+            yield lo[keep], hi[keep]
+
+
+def _boundary_triangles(t, det, counts, slots):
+    """The triangles with an exterior edge, ascending, or None when two triangles with a common edge lie on one side of it.
+
+    With every triangle taken counter-clockwise and every inner edge run through once each way, the number of triangles over
+    a point is the winding number of the exterior edges around it. It changes only across an exterior edge, by one, and is 0
+    far away. So where two triangles overlap, the region covered twice ends at an exterior edge with a second triangle over
+    the one it belongs to: a mesh has an overlap exactly when a triangle with an exterior edge overlaps another one."""
+    first = np.cumsum(counts)-counts
+    inner = first[counts == 2]
+    forward = (t < np.roll(t, -1, axis=1)) == (det > 0)[:, None]
+    forward = forward.ravel()
+    if np.any(forward[slots[inner]] == forward[slots[inner+1]]):
+        return None
+    return np.unique(slots[first[counts == 1]]//3)
+
+
+def _interiors_overlap(q, centers, radii, block=512, chunk=1 << 16, chosen=None):
+    """Whether any two triangles' interiors overlap: a separating-axis test on every candidate pair, or on those with a
+    triangle of ``chosen``.
 
     A pair (i, k) of ``_close_pairs`` is kept when the centroid distance is below r_i + r_k, then the
     six edge normals of both triangles, taken relative to centroid i, are tried
@@ -155,7 +200,8 @@ def _interiors_overlap(q, centers, radii, block=512, chunk=1 << 16):
     """
     qx, qy = np.ascontiguousarray(q[..., 0]), np.ascontiguousarray(q[..., 1])
     cx, cy = centers[:, 0], centers[:, 1]
-    for lo, hi in _close_pairs(q, centers, radii, block):
+    pairs = _close_pairs(q, centers, radii, block) if chosen is None else _close_pairs_with(chosen, q, centers, radii, block)
+    for lo, hi in pairs:
         for start in range(0, len(lo), chunk):
             i, k = lo[start:start+chunk], hi[start:start+chunk]
             here = qx[i]-cx[i][:, None], qy[i]-cy[i][:, None]
@@ -359,7 +405,7 @@ def _validated_geometry(mesh, counterclockwise):
         raise ValueError("nonmanifold vertex or triangles joined only at a point")
     centers = q.mean(axis=1)
     radii = np.linalg.norm(q-centers[:, None], axis=2).max(axis=1)
-    if _interiors_overlap(q, centers, radii):
+    if _interiors_overlap(q, centers, radii, chosen=_boundary_triangles(t, det, counts, slots)):
         raise ValueError("mesh triangles have overlapping interiors")
     if _node_inside_edge(p, edges):
         raise ValueError("nonconforming mesh: node inside an edge")

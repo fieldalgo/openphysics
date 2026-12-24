@@ -22,6 +22,8 @@ coil voltage V = i omega (N/S) int A 2 pi r dS = i omega N/(c - b) int_b^c Phi d
 ``cylinder_potential`` gives the A_phi(r) behind it, which tests check against the governing
 equation and interface conditions by finite differences.
 """
+import functools
+
 import numpy as np
 from scipy.constants import mu_0
 from scipy.special import jve
@@ -143,14 +145,22 @@ def richardson(values, order=2.0):
 
 COIL = dict(r1=2e-3, r2=4e-3, l1=0.5e-3, l2=2.5e-3, turns=100)
 PLATE_SIGMA = 3.5e7
+_GAUSS20 = np.polynomial.legendre.leggauss(20)
 
 
 def _bessel_moment(alpha, r1, r2):
-    """I(r2, r1, alpha) = int_{alpha r1}^{alpha r2} x J1(x) dx, by adaptive quadrature."""
-    from scipy.integrate import quad
+    """I(r2, r1, alpha) = int_{alpha r1}^{alpha r2} x J1(x) dx, by 20 Gauss points on every piece of length up to 2."""
+    return np.array([_bessel_moment_at(float(a), r1, r2) for a in np.atleast_1d(alpha)])
+
+
+@functools.lru_cache(maxsize=200_000)          # the real and the imaginary part, and both reflections, ask for the same alpha
+def _bessel_moment_at(alpha, r1, r2):
     from scipy.special import j1
-    return np.array([quad(lambda x: x * j1(x), a * r1, a * r2, epsabs=0, epsrel=1e-13, limit=200)[0]
-                     for a in np.atleast_1d(alpha)])
+    x, w = _GAUSS20
+    ends = np.linspace(alpha * r1, alpha * r2, int(np.ceil(alpha * (r2 - r1) / 2)) + 1)
+    half = np.diff(ends)[:, None] / 2
+    points = ends[:-1, None] + half * (x + 1)
+    return float(np.sum(half * w * points * j1(points)))
 
 
 def plate_reflection(alpha, omega, *, sigma, thickness):
