@@ -31,7 +31,7 @@ The module also holds the solid's dynamics (`solve_st_venant_kirchhoff_dynamic_2
 
 - **Elements:** P2 displacement for the solid, Taylor–Hood P2/P1 for the fluid, straight-sided triangles of one mesh;
   the two regions share their interface nodes.
-- **Solid:** Newton's method with the exact element tangent (complex-step differentiation of the element residual).
+- **Solid:** Newton's method with the exact element tangent in closed form.
   The loads can be applied in increments; an increment that fails is halved.
   The iteration stops at the larger of 1e-10 of the load's norm and 16 eps times the norm of (λ + 2μ) ∫ |∇N| dA, the size at which the internal forces
   round at strains of order one. It stops at the second level only after a Newton step, so a load or a prescribed
