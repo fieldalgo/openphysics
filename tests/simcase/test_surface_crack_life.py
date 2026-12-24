@@ -11,7 +11,7 @@ import numpy as np
 import pytest
 from scipy.integrate import solve_ivp
 
-from simcase import Document, crack_life, run, surface_crack_life as sl
+from simcase import Document, crack_life, mechanics_crack3d as c3, run, surface_crack_life as sl
 from simcase.mechanics_crack3d import newman_raju
 from test_crack_life import HERE, LAW, refused
 from test_mechanics_crack3d import PULL, document, surface
@@ -52,8 +52,31 @@ def small(**kwargs):
 
 
 @pytest.fixture(scope="module")
-def grew():
+def solved():
+    """Every size solved: minutes, so for the slow tests alone."""
     return run(grown(small()), verbose=False)
+
+
+@pytest.fixture(scope="module")
+def one_solve():
+    """The run with one solve. At the other sizes the front is the first one's, stretched, with K_I in proportion to
+    a^0.4 c^0.1: what becomes of the K is checked on it, and that they are the solves' own in the slow tests."""
+    first, solve = [], c3._solved
+
+    def stretched(doc, mesh, seconds):
+        if not first:
+            first.append(solve(doc, mesh, seconds))
+            return first[0]
+        axes = doc.si["physics"]["crack"]["crack"]["semi_axes"]
+        front = copy.copy(first[0].front)
+        object.__setattr__(front, "position", front.position * [axes["x"], axes["y"], 1.0])
+        for mode in ("opening", "sliding", "tearing"):
+            name = mode + "_stress_intensity_factor"
+            object.__setattr__(front, name, getattr(front, name) * axes["y"] ** 0.4 * axes["x"] ** 0.1)
+        return SimpleNamespace(front=front, warnings=[])
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(c3, "_solved", stretched)
+        return run(grown(small()), verbose=False)
 
 
 # ---- the extrapolation -----------------------------------------------------------------------------------------------
@@ -96,7 +119,8 @@ def direct(ac, at, ratio, last=0.8, power=3.0, surface=1.0, toughness=None, t=TH
         deepest, at_surface = EQUATION(np.exp(x), np.exp(y[0]), t, b)
         return max(deepest, surface * at_surface) - toughness
     broken.terminal = True
-    out = solve_ivp(rate, (np.log(at), np.log(last)), [np.log(at / ac), 0.0], rtol=1e-10, atol=1e-10, method="LSODA",
+    # a path along the kink of EQUATION at a = c takes seconds at 1e-10 and changes by 3e-9
+    out = solve_ivp(rate, (np.log(at), np.log(last)), [np.log(at / ac), 0.0], rtol=1e-9, atol=1e-9, method="LSODA",
                     events=None if toughness is None else broken)
     return np.exp(out.y[0, -1]), out.y[1, -1]
 
@@ -267,9 +291,9 @@ def test_a_small_semicircle_stays_one():
 
 
 @pytest.mark.slow
-def test_twice_the_intervals_change_less_than_the_estimate(grew):
+def test_twice_the_intervals_change_less_than_the_estimate(solved):
     """S7."""
-    fine, g = run(grown(small(), count=5), verbose=False).growth, grew.growth
+    fine, g = run(grown(small(), count=5), verbose=False).growth, solved.growth
     life = abs(fine.life.repeats_to_end / g.life.repeats_to_end - 1)
     half = abs(fine.path_surface_half_length[-1] / g.path_surface_half_length[-1] - 1)
     print(f"\nS7 life {100 * life:.3g} % against {100 * g.interval_estimate:.3g} %, c {100 * half:.3g} % against "
@@ -289,30 +313,30 @@ def _two_points(front, a, c):
     return k[order[-1]], sl.surface_opening(angle[used], k[used], a / c)[0]
 
 
-def test_the_table_begins_with_the_front_of_the_run(grew):
-    g = grew.growth
+def test_the_table_begins_with_the_front_of_the_run(one_solve):
+    g = one_solve.growth
     assert g.crack_length == pytest.approx([1.0, 1.1 ** 0.5, 1.1], rel=1e-15) and g.surface_half_length[0] == 1.0
     assert (g.deepest_stress_intensity_factor[0], g.surface_stress_intensity_factor[0]) == _two_points(
-        grew.front, 1.0, 1.0)
+        one_solve.front, 1.0, 1.0)
     assert g.solves == 2 * 2 + 3                                # and the document's own
 
 
 @pytest.mark.slow
-def test_the_table_is_separate_documents(grew):
+def test_the_table_is_separate_documents(solved):
     """S6, bit for bit; the first also without ``results.crack_growth``."""
-    g = grew.growth
+    g = solved.growth
     for i in range(3):
         a, c, h = (float(v[i]) for v in (g.crack_length, g.surface_half_length, g.element_size))
         front = run(small(a=a, c=c, h=h), verbose=False).front
         assert (g.deepest_stress_intensity_factor[i], g.surface_stress_intensity_factor[i]) == _two_points(front, a, c)
         if i == 0:
-            assert np.array_equal(front.opening_stress_intensity_factor, grew.front.opening_stress_intensity_factor,
+            assert np.array_equal(front.opening_stress_intensity_factor, solved.front.opening_stress_intensity_factor,
                                   equal_nan=True)
 
 
-def test_the_log_the_summary_and_the_files(grew, tmp_path):
-    grew.save(tmp_path / "out")
-    g, log = grew.growth, "\n".join(grew.log)
+def test_the_log_the_summary_and_the_files(one_solve, tmp_path):
+    one_solve.save(tmp_path / "out")
+    g, log = one_solve.growth, "\n".join(one_solve.log)
     s = json.loads((tmp_path / "out" / "summary.json").read_text())["crack_growth"]
     n = g.life.repeats_to_end
     assert s["status"] == "final_length" and s["repeats_to_end"]["value"] == n and s["ends_at"] is None
@@ -366,12 +390,12 @@ def test_histories_of_one_load_ratio():
     assert sl.one_load_ratio([0.5, 1, 0.5, 1], True) and not sl.one_load_ratio([0.5, 1, 0, 1], True)
 
 
-def test_a_path_out_of_the_box_and_loads_that_close_the_crack_are_refused(grew):
+def test_a_path_out_of_the_box_and_loads_that_close_the_crack_are_refused(one_solve):
     never = lambda *_a: pytest.fail("solved")
     # K_B is overstated by a factor of 3, so the crack runs along the surface into the side
-    refused(lambda: crack_life.grow(grown(small(b=1.4, h=0.1), final="1.5 m", ratio=3.0), grew, [], never), "E-DOMAIN", HERE,
+    refused(lambda: crack_life.grow(grown(small(b=1.4, h=0.1), final="1.5 m", ratio=3.0), one_solve, [], never), "E-DOMAIN", HERE,
             "at the depth", "the half length at the surface is")
-    front = copy.copy(grew.front)
+    front = copy.copy(one_solve.front)
     object.__setattr__(front, "opening_stress_intensity_factor", -front.opening_stress_intensity_factor)
     closed = type("Run", (), {"front": front})
     refused(lambda: crack_life.grow(grown(small()), closed, [], never), "E-DOMAIN", HERE, "close the crack")
@@ -424,8 +448,8 @@ def test_ends_that_grow_at_other_rates_and_mixed_modes_are_refused(monkeypatch):
                     crack_life.grow(doc, run_, [], solve)
 
 
-def test_a_large_estimate_is_warned_about(grew):
-    g = copy.copy(grew.growth)
+def test_a_large_estimate_is_warned_about(one_solve):
+    g = copy.copy(one_solve.growth)
     assert g.warnings == [] or g.interval_estimate > sl.ESTIMATE_WARNED
     g.others = {**g.others, "every other depth": 1.02 * g.life.repeats_to_end}
     told, = g.warnings

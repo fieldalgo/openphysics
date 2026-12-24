@@ -169,8 +169,8 @@ crack growth: 46583.7 repeats of the history to the final length
 - 독립 코드나 실험과 비교하지 않았습니다. Studio에는 없습니다. macOS와 Windows에서 돌리지 않았습니다.
 
 ```sh
-python -m pytest -q -m "not slow" tests/simcase/test_crack_life.py     # about 35 seconds
+python -m pytest -q -m "not slow" tests/simcase/test_crack_life.py     # about 25 seconds
 python -m pytest -q -s -m slow tests/simcase/test_crack_life.py        # about 4 minutes
-python -m pytest -q -m "not slow" tests/simcase/test_surface_crack_life.py     # about a minute
+python -m pytest -q -m "not slow" tests/simcase/test_surface_crack_life.py     # about 25 seconds
 python -m pytest -q -s -m slow tests/simcase/test_surface_crack_life.py        # about an hour
 ```
