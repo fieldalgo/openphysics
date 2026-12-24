@@ -8,7 +8,8 @@ between 0.045 and 0.06 on 180 random rods up to q = 3; beyond it the errors are 
 depth of a conductor, where no current flows, do not count.
 
 q sees elements that are long against the skin depth, not elements that are long against the body. ``loss_error`` sees those: an
-estimate of the error of the loss from the jumps of the field between elements, and from the volume that the mesh of a curved body lacks.
+estimate of the error of the loss from the jumps of the field between elements. The volume that the mesh of a curved body lacks is
+left to ``W-CURVED-VOLUME``.
 """
 from __future__ import annotations
 
@@ -43,29 +44,17 @@ def loss_weighted_ratio(mesh, sigma, relative_permeability, angular_frequency, l
     return float(part.sum()), list(mesh.region_names)[worst], math.sqrt(np.average(delta[mine], weights=weight[mine])) / length, length
 
 
-def loss_error(eddy, currents, sigma, relative_permeability, volumes) -> float:
+def loss_error(eddy, currents, sigma, relative_permeability) -> float:
     """An estimate of the relative error of the loss at the real port ``currents`` of a harmonic solve: the real parts of galerkin's
-    ``impedance_error`` over the loss, and 5/3 of the part of each region's volume that the mesh lacks (or has too much), weighted by
-    the region's loss: at low frequency the loss of a body goes as the 5/3 power of its volume. ``volumes`` holds the exact volumes
-    in m^3 of the regions for which the geometry gives them."""
+    ``impedance_error`` over the loss."""
     from galerkin.eddy_current3d import electric_field_at_centroids, impedance_error, port_coefficients
     c = port_coefficients(eddy, currents=currents)
-    sigma, regions, volume = np.asarray(sigma, dtype=float), np.asarray(eddy.mesh.regions), np.asarray(eddy.mesh.volumes())
     field = electric_field_at_centroids(eddy)[:, :, :len(c)] @ c
-    loss = sigma * np.sum(np.abs(field) ** 2, axis=1) * volume
-    if not loss.sum() > 0:
+    loss = float(np.sum(np.asarray(sigma, dtype=float) * np.sum(np.abs(field) ** 2, axis=1) * np.asarray(eddy.mesh.volumes())))
+    if not loss > 0:
         return 0.0
     magnetic, electric = impedance_error(eddy, c, sigma, relative_permeability)
-    missing = sum(loss[regions == i].sum() * abs(volume[regions == i].sum() / volumes[name] - 1.0)
-                  for i, name in enumerate(eddy.mesh.region_names) if name in volumes)
-    return float((abs(magnetic.real) + abs(electric) + 5.0 / 3.0 * missing) / loss.sum())
-
-
-def exact_volumes(built) -> dict:
-    """``{region: m^3}`` of a ``build_mesh3d`` result with cylinders or spheres, or empty: other meshes have the volumes of their
-    document, or no exact ones to compare with."""
-    model = getattr(built, "complex", None)
-    return {name: model.volume_m3(name) for name in model.region_names()} if getattr(model, "curved", False) else {}
+    return float((abs(magnetic.real) + abs(electric)) / loss)
 
 
 def warn_skin_depth(doc, mesh, sigma, relative_permeability, angular_frequency, loss_density, error=0.0) -> None:
