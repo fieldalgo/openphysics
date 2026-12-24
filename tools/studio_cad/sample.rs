@@ -346,6 +346,10 @@ struct Sampler {
     found: std::cell::RefCell<HashMap<(usize, usize, [u64; 3]), [f64; 2]>>,
     /// The foot on a chart of each segment's midpoint, once found: (uv, point).
     feet: std::cell::RefCell<HashMap<(usize, usize, u32, u32), Option<([f64; 2], Vec3)>>>,
+    /// Each side's deviation ([`Sampler::deviation`]) once found: a side keeps its two points, its edge curve or the
+    /// face it lies in until it is split away (refine passes ask again for every side, changed or not); emptied
+    /// where points move (the free-form faces' moves).
+    deviations: std::cell::RefCell<HashMap<(u32, u32), Option<f64>>>,
     /// Points along each free-form edge with their parameters (by line), for starts of
     /// [`Sampler::curve_gap`].
     along: std::cell::RefCell<HashMap<usize, Option<Vec<(f64, Vec3)>>>>,
@@ -779,6 +783,17 @@ impl Sampler {
     /// How far the chord `a`–`b` lies from the geometry it samples: its curve when it is a
     /// segment of an edge, else the surface of the face it lies in.
     fn deviation(&self, a: u32, b: u32) -> Option<f64> {
+        let k = key(a, b);
+        if let Some(&d) = self.deviations.borrow().get(&k) {
+            return d;
+        }
+        let d = self.deviation_of(a, b);
+        self.deviations.borrow_mut().insert(k, d);
+        d
+    }
+
+    /// [`Sampler::deviation`] found again.
+    fn deviation_of(&self, a: u32, b: u32) -> Option<f64> {
         let k = key(a, b);
         let (pa, pb) = (self.p(a), self.p(b));
         let mut d: f64 = 0.;
@@ -2185,6 +2200,7 @@ fn build_with(
         uv: Default::default(),
         found: Default::default(),
         feet: Default::default(),
+        deviations: Default::default(),
     };
     // The first samples: the kernel's tessellation, no coarser than a quarter of the size or the
     // curve tolerance, and refined below.
@@ -3086,6 +3102,7 @@ fn build_with(
         let moved: std::collections::HashSet<u32> = moves.iter().map(|m| m.0).collect();
         s.uv.borrow_mut().retain(|k, _| !moved.contains(&k.2));
         s.feet.borrow_mut().retain(|k, _| !moved.contains(&k.2) && !moved.contains(&k.3));
+        s.deviations.borrow_mut().retain(|k, _| !moved.contains(&k.0) && !moved.contains(&k.1));
         for (v, q, (body, face), uv) in moves {
             s.pool.points[v as usize] = q;
             s.uv.borrow_mut().insert((body, face, v), uv);
