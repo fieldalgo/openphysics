@@ -132,6 +132,8 @@ s["energy_balance"]["relative_energy_balance"]
   들어온 열 − 유체로 간 열, 가장 큰 항에 대한 비).
 - 유동 경계마다 `outward_enthalpy_flow`, `volumetric_flow_rate`, `mean_pressure`; `pressure_drop`(유입 경계의 유량
   가중 평균 압력에서 유출 경계의 것을 뺀 값); 유출 경계마다 `mixing_cup_temperature`.
+- `mesh_dependent_mean_pressure`: 메시를 줄여도 평균 압력이 수렴하지 않는 유동 경계와, 메시를 반으로 줄일 때마다의 변화.
+  [아래](#벽-옆-입구의-압력-강하) 참고.
 - `energy_balance`: 열원, 전도와 이류 항, 엔진의 두 열률 항등식, `relative_energy_balance`.
 - `maximum_cell_peclet_number`(전체와 영역마다), 유동 모형, 요소 차수와 안정화, 모서리 나눔, `warnings`.
 
@@ -144,6 +146,17 @@ s["energy_balance"]["relative_energy_balance"]
 없는데 그만큼 높을 때 냅니다. 메시가 얇은 층을 풀지 못한다는 뜻입니다. 1 mm의 2D 예제(입구 300 K에 299.84 K)와 자기 크기의 3D
 예제(299.23 K)는 이 경고를 받습니다. 3D 예제는 경고의 예로 그대로 둡니다. 0.33 mm로 하면 42 s 대신 105 s가 걸리고 온도가 298.87 K까지 내려가므로, 조금 촘촘한
 메시로는 없어지지 않습니다. 자기 크기의 2D 예제는 받지 않습니다. 엔진의 [한계](../galerkin/conjugate_heat.md#한계)를 보십시오.
+
+### 벽 옆 입구의 압력 강하
+
+지정 속도는 입구가 벽과 만나는 곳에서 불연속이고, 그곳의 압력은 모서리까지의 거리 r에 반비례합니다. 벽과 직각이고 벽을 따라
+속도가 U만큼 뛰면 2.1409 μU/r입니다. 그래서 입구의 평균 압력과 `pressure_drop`은 요소 크기의 로그에 따라 커집니다. 간격이 H인 두 벽
+사이에서는 메시를 반으로 줄일 때마다 2.968 μU/H가 더해지고 그 합에는 한계가 없으므로, 메시를 줄여도 값이 정해지지 않습니다.
+
+`slow_flow_change_per_halving`은 문서의 속도와 각도로 구한 이 변화입니다. 느린 유동의 값이며, `cell_reynolds_number`(모서리에
+닿은 입구 변의 길이 h로 구한 U h/ν)가 1쯤을 넘으면 실제 변화보다 작습니다. 이 변화에 관성을 고려한 1 + U h/(8ν)를 곱한 값
+(`flow.stokes*`에는 곱하지 않음)이 압력 강하의 2 %를 넘으면 `W-PRESSURE-DROP-MESH`가 `physics.<n>.flow.prescribed_velocity`에 붙습니다. 입구에서
+떨어진 곳의 압력 기울기를 `fields.npz`의 `pressure`에서 구하거나, 양 끝에 `traction`을 주어 유동을 일으키십시오.
 
 `fields.npz`에는 영역 메시, `temperature`, 요소마다 `heat_flux`와 `cell_peclet_number`, 그리고 부분 메시 위의 유동이
 있습니다: `flow_triangles`(2D) 또는 `flow_tetrahedra`(3D), `flow_edges`, `flow_node_to_node`(유동 절점마다 영역

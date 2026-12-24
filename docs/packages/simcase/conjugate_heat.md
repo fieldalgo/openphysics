@@ -142,6 +142,8 @@ come from `materials`). An axisymmetric component and `results.plots` are refuse
 - `outward_enthalpy_flow`, `volumetric_flow_rate`, `mean_pressure` per flow boundary; `pressure_drop` (the
   flow-weighted mean pressure of the inflow boundaries minus that of the outflow boundaries);
   `mixing_cup_temperature` per outflow boundary.
+- `mesh_dependent_mean_pressure`: the flow boundaries whose mean pressure has no limit as the mesh is refined, with the
+  change of each halving. See [below](#the-pressure-drop-at-an-inlet-beside-a-wall).
 - `energy_balance`: source, conductive and advective terms, the engine's two heat-rate identities and
   `relative_energy_balance`.
 - `maximum_cell_peclet_number` (overall and per region), the flow model, element order and stabilization, the
@@ -158,6 +160,19 @@ prescribed and ambient temperature without a heat sink, or rises above them with
 example at 1 mm (299.84 K beside a 300 K inlet) and the 3D example at its own size (299.23 K) raise it. The 3D example is kept as
 an example of the warning: at 0.33 mm it takes 105 s instead of 42 s and the temperature falls to 298.87 K, so a slightly
 finer mesh does not remove it. The 2D example at its own size does not raise the warning. See the engine's [Limits](../galerkin/conjugate_heat.md#limits).
+
+### The pressure drop at an inlet beside a wall
+
+A prescribed velocity jumps where the inlet meets a wall, and the pressure there goes as one over the distance r to the
+corner: 2.1409 μU/r at a right angle, for a jump U along the wall. The mean pressure of the inlet therefore grows with the
+logarithm of the element size, and so does `pressure_drop`. Halving the mesh between two walls a distance H apart adds
+2.968 μU/H, every time; the sum has no limit, so a finer mesh does not settle it.
+
+`slow_flow_change_per_halving` is this change for the document's velocities and angles. It holds for a slow flow and is a
+lower estimate where `cell_reynolds_number`, U h/ν with the inlet's edge length h at the corner, is above about 1.
+`W-PRESSURE-DROP-MESH` (at `physics.<n>.flow.prescribed_velocity`) is raised when the change, times 1 + U h/(8ν) for the
+inertia (not for `flow.stokes*`), exceeds 2 % of the pressure drop. Take the pressure gradient from `pressure` in `fields.npz` away
+from the inlet, or drive the flow by a `traction` at both ends.
 
 `fields.npz` holds the region mesh, `temperature`, `heat_flux` and `cell_peclet_number` per element, and the
 flow on its sub-mesh: `flow_triangles` (2D) or `flow_tetrahedra` (3D), `flow_edges`, `flow_node_to_node` (each flow
