@@ -86,6 +86,16 @@ result carries one warning at `study.time`. It names the worst step's end time a
 step (1 such step over 5 %); the front position is resolved by the steps, not inside them; take smaller steps*. The
 heat is still kept (D8 below); the front between two saved times is not.
 
+The same warning is given when more than 10 % of the melting material melts or freezes within one step. Many nodes can then each melt a part, so none
+crosses the whole range: a layer behind a wall melted from 4 to 40 % in one step, 57 % in the result, without a word. The summary's `phase_step` gives both shares.
+Registered on 719 random strips and layered walls against separately written finite volumes: all 4 melted shares more than 10 % off were
+warned, and 29 of the 30 more than 5 % off (gate: at most 10 % missed).
+
+**The temperature of a heated wall lags.** A wall under a flux, a convection or a source stays at the melting temperature until its first node is fully melted,
+while the real wall warms from the start. The lag is up to about q h/(2 k), k that of the new phase and h the element: 12.7 K with 2 mm
+elements in a 20 mm paraffin slab under 2 kW/m² (k = 0.15 W/(m K)), 6.3 K with 1 mm and 3.0 K with 0.5 mm. It fades as the front moves on (0.1 K at the
+end of that run), and nothing warns of it. Where the wall's temperature matters early, make the elements there thin enough for q h/(2 k).
+
 ## Front error: mesh and time step
 
 The enthalpy method on a fixed grid moves the front in steps of cells. The error depends on where the front lies
@@ -246,7 +256,7 @@ key and still exits 0.
   largest relative step imbalance divides by the step's largest summed rate or region storage rate. Heat flowing
   from one region into another in an insulated document leaves every summed rate at rounding level. This
   scale was chosen after the K2b balance check first failed with it: post hoc.
-- W-PHASE-STEP as in the rectangle form, counted over the nodes of the melting regions.
+- W-PHASE-STEP as in the rectangle form, counted over the nodes and the material of the melting regions.
 
 ### Validation of the region form (2026-12-23)
 

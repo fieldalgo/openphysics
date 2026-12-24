@@ -223,7 +223,7 @@ geometry (length_unit mm): 40 mm x 20 mm = 0.04 m x 0.02 m; depth per metre (nul
 | `W-PEAK-UNBOUNDED` | `results.mesh_check`가 있는 열·탄성 결과의 최대 응력이나 최대 열유속이, 정확한 값에 상한이 없는 모서리·지지의 끝·재료 경계의 모서리(3D에서는 모서리선이나 경계선)에 있고 그곳에서 커져야 하는 만큼 커짐: 메시를 곱게 해도 자리 잡지 않으므로 인용할 수가 아님([규칙](mesh_check.md#최대-응력과-최대-열유속)) |
 | `W-CELSIUS-AS-KELVIN` | 다른 절대 온도가 250 K 이상인데 K나 mK로 쓴 절대 온도가 150 K 미만 |
 | `E-TEMPERATURE-NONPOSITIVE` | 과도 3D 결과의 풀이 온도가 0 K 이하. 돌려주기 전에 `physics.<name>`에서 거부하며, 메시지는 가장 낮은 값, 그 시각, 그 절점 위치를 알림(유한하지 않은 온도는 그 전에 `E-CONTRACT`로 거부) |
-| `W-PHASE-STEP` | 한 걸음 안에서 절점(영역 형식에서는 녹는 영역의 절점)의 5 %보다 많이 완전 고체에서 완전 액체로(또는 그 반대로) 바뀐 `thermal.phase_change2d` 결과. `study.time`에서, 가장 나쁜 걸음의 끝 시각과 비율, 5 %를 넘은 걸음 수를 밝힘([상변화](thermal_phase_change2d.md#결과)) |
+| `W-PHASE-STEP` | 한 걸음 안에서 절점(영역 형식에서는 녹는 영역의 절점)의 5 %보다 많이 완전 고체에서 완전 액체로(또는 그 반대로) 바뀌거나, 녹는 재료의 10 %보다 많이 녹거나 언 `thermal.phase_change2d` 결과. `study.time`에서, 가장 나쁜 걸음의 끝 시각과 비율, 한계를 넘은 걸음 수를 밝힘([상변화](thermal_phase_change2d.md#결과)) |
 | `I-LAYER-CLIPPED` | `layers` 피처 하나뿐인 3D 구성 요소에서 `domain`이 층 안이나 층 앞에서 끝남. 그 층의 경로에서, 층의 높이와 남은 두께, 도메인의 높이를 알림([두 경로](geometry_document.md)) |
 | `I-CIRCLE-SIDES` | 기하 영역에서 메시한 문서에서, `mesh.element_size`가 반지름의 0.74배보다 커서 온전하거나 잘린 원의 변이 가장 적은 16개뿐임. `mesh.element_size` 경로에서 원마다 한 번, 변이 늘기 시작하는 크기와 함께 알림([넘기기](geometry_engine.md#meshine-넘기기)) |
 | `I-CHECKED-AT-RUN` | `simcase validate`에서만, `thermal.phase_change2d` 영역 문서에서: 영역의 등온 녹는점에 고정한 벽, 또는 메시 변을 함께 쓸 수 있는 두 경계 이름(변과 그 위의 selection, 또는 고정 온도 옆의 자연 조건). 벽이 어느 영역에 닿는지, 이름이 어느 변을 갖는지는 메시에서만 알 수 있으므로 `run`이 확인하고 거기서 거부합니다. 종료 코드는 0 그대로입니다([상변화](thermal_phase_change2d.md#재료-영역)) |
