@@ -1289,9 +1289,10 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # W-POINT-STRESS of plates and shells (the largest stress at a point force): 346 and 243 until then.
     # I-CRACK-RUN of mechanics.phase_field_fracture2d (a peak of the reaction between two load factors): 347 and 44 until then.
     # W-PLASTIC-BIFURCATION of mechanics.finite_strain_plasticity3d (a path past a load where the body can turn aside): 348 and 245 until then.
-    assert len(codes) == 446
+    # W-ACTUATION-MESH of em.electrostatic_actuation2d: 346 and 243 until then.
+    assert len(codes) == 447
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 66
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 316
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 317
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 64
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
