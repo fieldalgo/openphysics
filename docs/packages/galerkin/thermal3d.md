@@ -189,16 +189,18 @@ solved by the direct solve: SuperLU with a symmetric ordering and no pivoting
 ([factor ordering](elasticity3d.md#factor-ordering)), which agrees with the earlier `spsolve` to rounding;
 with thermal contact as before. A result does not say which path produced it.
 
-The Newton solves with radiation or natural convection, steady and transient, use the same symmetric ordering without
+The Newton solves with radiation or natural convection (steady, and transient with radiation) use the same symmetric ordering without
 pivoting since 2026-12-24: on 35,904 nodes one radiating solve went from 49 to 18 s and from 0.72 to 0.52 GB. The
-tangent of a temperature-dependent conductivity is not symmetric; it takes the symmetric ordering with pivots of at least a
+tangent of a temperature-dependent conductivity is not symmetric; in the steady solve it takes the symmetric ordering with pivots of at least a
 tenth of the largest entry of their column (63 to 32 s, 0.96 to 0.73 GB). The results changed by rounding, by at most
 1.1e-14 of the largest value in five compared cases, with the same Newton iterations. A large conductivity ratio or a very
 thin layer lets them differ by more, as any two pivot orders do there: over 2,805 random problems (ratios 1e-6 to 1e6, layers
 down to 1e-5) half of the temperatures changed by less than 9.0e-14 of their span and 99 % by less than 6.9e-6. In 24 extreme
 problems at the edge of the balance and residual tolerances the refusal changed: 18 refused before are solved, 6 solved
-before are refused. An exactly singular factor, and every
-solve with `enclosure_radiation`, whose exchange couples all its faces, take SciPy's default ordering as before.
+before are refused. An exactly singular factor, every solve
+with `enclosure_radiation`, whose exchange couples all its faces, and the transient solve with a conductivity model take
+SciPy's default ordering as before: with the symmetric one that transient solve took a fourth correction, at rounding
+level, where at most three are registered.
 
 The iteration, on the free block of the system for the increment from the reference temperature:
 

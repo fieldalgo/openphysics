@@ -16,7 +16,6 @@ import scipy.sparse as sp
 from scipy.sparse.linalg import splu
 
 from . import _heat_newton
-from ._conductivity_model3d import tangent_factor
 from ._heat_newton import HeatNewtonError, MaterialStateError
 from .core.tets import tet_gradients
 
@@ -111,7 +110,7 @@ def integrate_model(mesh, law, times, steps, initial, free, fixed, mass, robin, 
         def solve_increment(tangent, residual):
             out = np.zeros(n)
             if len(free):
-                out[free] = tangent_factor(splu, (base + tangent)[free][:, free].tocsc()).solve(-residual[free])
+                out[free] = splu((base + tangent)[free][:, free].tocsc()).solve(-residual[free])
             return out
 
         shifted, history = _heat_newton.newton(

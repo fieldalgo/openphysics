@@ -1,7 +1,7 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
 """The orderings in which the Newton solves of 3D heat with radiation, natural convection or k(T) are factored
-(galerkin._radiation3d, _conductivity_model3d, _transient_model3d), against SciPy's default ordering."""
+(galerkin._radiation3d, _conductivity_model3d), against SciPy's default ordering."""
 import dataclasses
 
 import numpy as np
@@ -43,8 +43,7 @@ PIVOTED = {**SPD, "diag_pivot_thresh": 0.1}
 CASES = {"radiation": (lambda: _steady(2.0, radiation=RADIATION), SPD),
          "natural convection": (lambda: _steady(2.0, natural_convection={"x1": (3.0, 300.0)}), SPD),
          "transient radiation": (lambda: _transient(2.0), SPD),
-         "k(T)": (lambda: _steady(STEEP, radiation=RADIATION), PIVOTED),
-         "transient k(T)": (lambda: _transient(STEEP), PIVOTED)}
+         "k(T)": (lambda: _steady(STEEP, radiation=RADIATION), PIVOTED)}
 
 
 def _iterations(result):
@@ -93,6 +92,12 @@ def test_an_exactly_singular_factor_goes_back_to_the_default_ordering(name, monk
     seen = _watch(monkeypatch, singular)
     assert np.array_equal(solve().temperature, before.temperature)
     assert ["options" in options for options in seen] == [True, False]*(len(seen)//2)
+
+
+def test_a_transient_conductivity_model_keeps_the_default_ordering(monkeypatch):
+    seen = _watch(monkeypatch)
+    _transient(STEEP)
+    assert len(seen) > 2 and all(options == {} for options in seen)
 
 
 @pytest.mark.parametrize("conductivity", [2.0, STEEP])

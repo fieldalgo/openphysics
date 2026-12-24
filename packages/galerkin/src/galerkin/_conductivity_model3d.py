@@ -18,10 +18,10 @@ from ._heat_newton import MaterialStateError
 from ._thermal3d import boundary_system
 from .core.tets import tet_gradients
 
-__all__ = ["solve_steady_model", "tangent_factor"]
+__all__ = ["solve_steady_model"]
 
 
-def tangent_factor(factor, matrix):
+def _tangent_factor(factor, matrix):
     """``factor(matrix)`` (SciPy's ``splu``) of the free block of a tangent whose values are not symmetric but whose
     pattern is: a symmetric minimum-degree ordering, the diagonal taken as the pivot unless it is below a tenth of the
     largest entry of its column. The default ordering fills such a matrix half as much again. An exactly singular
@@ -95,7 +95,7 @@ def solve_steady_model(mesh, law, faces, *, load, prescribed, samples, labels, o
         out = np.zeros(n)
         if len(free):
             block = matrix[free][:, free].tocsc()
-            out[free] = (tangent_factor(splu, block) if own_faces else splu(block)).solve(right[free])
+            out[free] = (_tangent_factor(splu, block) if own_faces else splu(block)).solve(right[free])
         return out
 
     first_matrix = conduction(k_start) + robin
