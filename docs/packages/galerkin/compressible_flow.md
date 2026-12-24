@@ -391,6 +391,9 @@ White's coefficients for air (*Viscous Fluid Flow*, 3rd ed., table 1-2).
 | N5 | Flat plates, M 2 and 5, Re_L 1e5, Sutherland, Pr 0.72, adiabatic and isothermal (T_w = T∞); dy_wall 4e-3, 2e-3, 1e-3 L | over 0.2–0.8 at the finest level, errors falling: c_f √Re_x within 3 %; adiabatic wall temperature within 1 %; isothermal Stanton √Re_x within 5 % | **c_f 7.9 % (M 2 adiabatic), 8.2 % (M 2 isothermal), 11.5 % (M 5 adiabatic), 8.7 % (M 5 isothermal); Stanton 7.0 % and 7.4 %: registered, not met.** Wall temperature: M 2 4.0 %, 3.1 %, 0.84 %: met; M 5 4.5 %, 1.3 %, 1.06 %: **registered, not met** |
 | N4′ | Flat plate continued to x = 1.6 L (amendment 3), M 0.2, Re_L 2e4, adiabatic; dy_wall 8e-3, 4e-3, 2e-3 L | as N4 | 18.8 %, 2.4 %, 0.22 % (0.2–0.8: 46 %, 4.2 %, 1.1 %); 1,784 s at the finest, with short test runs beside it: met |
 | N5′ | The same plate, M 3, Re_L 1e5, Sutherland: adiabatic, and isothermal at T_w/T∞ = 2; dy_wall 4e-3, 2e-3, 1e-3 L | as N5 | **not evaluated: the finest runs took 2,303 s (its first 14 minutes beside one short test process) and 2,207 s alone (budget 1,800 s).** Reported: adiabatic c_f 7.3 %, 2.5 %, 5.1 %, wall temperature 7.1 %, 3.0 %, 0.94 %; isothermal c_f 7.4 %, 1.7 %, 3.5 %, Stanton 39 %, 4.8 %, 3.2 %; wall pressure 3–9 % above p∞ |
+| N4″ | N4′ re-run after the review fixes (re-registered *post hoc*); dy_wall 8e-3, 4e-3, 2e-3 L | as N4 | **not evaluated: the finest run took 2,004 s alone (budget 1,800 s).** Reported: 8.1 %, 4.2 %, 1.35 % (0.2–0.8: 60 %, 4.2 %, 1.45 %) |
+| N5″ | N5 re-run after the review fixes on the plate to 1.6 L (re-registered *post hoc*); dy_wall 6e-3, 3e-3, 1.5e-3 L | as N5 | M 2 adiabatic: c_f 102 %, 4.3 %, 2.2 %, wall temperature 17.7 %, 1.3 %, 0.79 %: met. M 2 isothermal: c_f 71 %, 8.7 %, 2.5 %, Stanton 70 %, 22 %, 3.3 %: met. M 5 isothermal: c_f 40 %, 9.5 %, 1.7 %, Stanton 32 %, 12 %, 1.8 %: met. **M 5 adiabatic: c_f 27 %, 8.8 %, 9.9 % (not falling): registered, not met** (predicted); its wall temperature 3.3 %, 1.5 %, 0.24 %: met |
+| N5‴ | N5′ re-run after the review fixes (re-registered *post hoc*); dy_wall 6e-3, 3e-3, 1.5e-3 L | as N5 | **Adiabatic: c_f 89 %, 1.6 %, 3.65 % (not falling): registered, not met**; wall temperature 6.0 %, 1.8 %, 0.88 %: met. Isothermal at 2 T∞: c_f 52 %, 2.8 %, 2.3 %, Stanton 143 %, 3.0 %, 2.5 %: met |
 | N6 | Cylinder, Re 20, M 0.1, against `galerkin.navier_stokes` on the same mesh (wall cell 0.1 D, 2,249 triangles), t = 40 D/U | C_D within 2 %, recirculation length within 3 % | **C_D 1.969 against 2.307 (−14.6 %), L_r 0.775 D against 0.901 D (−14.0 %): registered, not met** |
 | N7 | Closed box of adiabatic walls, random smooth state, ≥ 200 steps | mass, energy ≤ 1e-13; momentum change minus the wall impulse ≤ 1e-12 | 6.6e-15, 5.4e-15; 1.8e-16: met |
 | N8 | Uniform state with transport, periodic | ≤ 1e-12 after 200 steps | 1.1e-16 after 216 steps: met |
@@ -399,7 +402,27 @@ White's coefficients for air (*Viscous Fluid Flow*, 3rd ed., table 1-2).
 | N11 | Injected defects: (a) edge-normal correction dropped; (b) viscous work missing; (c) k with Pr inverted; (d) wall velocity not mirrored | each detected by N0–N3 | Couette T error at ny = 8 (baseline 8.2e-3): (a) 4.5e-2, (b) 0.113, (c) 0.204, (d) 3.3e-2 (seen through T, not u): all detected. After the review's wall-flux change (below), (d) leaves the T error at 8.36e-3 against 8.23e-3: **(d) registered, not met**. After the edge-normal fix (below): baseline 8.62e-3; (a) 4.5e-2, (b) 0.112, (c) 0.203, (d) 8.75e-3 |
 | N12 | Cylinder, Re 40, on N6's mesh: C_D at M 0.2 and 0.1, extrapolated in M² to M → 0, against `galerkin.navier_stokes` (amendment 2) | within 2 % | **1.5259 and 1.5196, so 1.5175 at M → 0, against 1.7013 (−10.8 %): registered, not met.** L_r 1.947 D against 1.983 D (−1.8 %, reported) |
 
-**Measured before the review fixes.** N4 to N12 (and the post hoc plate runs below) were measured before the review's wall-flux and edge-normal fixes; N0, N2, N3 and N11 were measured again after them (N1's n = 64 values were not). The plate regression guard (N5's coarsest mesh, M 2 adiabatic, dy_wall 4e-3, 0.2–0.8 L; not a gate) moved from c_f 8.8 % and wall temperature 4.0 % to 16.5 % and 2.2 %. A re-run of the plates after the fixes is to be registered.
+**Measured before the review fixes.** N4 to N12 (and the post hoc plate runs below) were measured before the review's wall-flux and edge-normal fixes; N0, N2, N3 and N11 were measured again after them (N1's n = 64 values were not). The plate regression guard (N5's coarsest mesh, M 2 adiabatic, dy_wall 4e-3, 0.2–0.8 L; not a gate) moved from c_f 8.8 % and wall temperature 4.0 % to 16.5 % and 2.2 %. A re-run of the plates after the fixes is to be registered. It was registered and run as N4″, N5″ and N5‴ (below).
+
+**N4″, N5″ and N5‴: the plates after the review fixes.** Re-registered *post hoc* (after the earlier plate
+results and the before/after runs were seen), with the gates, windows and Re of N4, N5 and amendment 3 unchanged.
+The ladder of N5″ and N5‴ is 6e-3, 3e-3, 1.5e-3 L, because 1e-3 does not fit 30 minutes. All 21 runs ran one at a
+time on one thread, with nothing beside them (load 1.00 at every start), 2 h 8 min in all (predicted 2.4 h). Times at
+the finest level: N4″ 2,004 s (predicted 1,780 s, "at the limit"), M 2 796 s and 738 s, M 5 610 s (adiabatic) and
+592 s, M 3 645 s and 739 s (8,880 triangles, 12,750–15,700 steps).
+
+- **Predictions against results.** N4″ about 1 %: 1.35 %, but not evaluated (time). M 2 c_f 1.5–2 %: 2.2 % and
+  2.5 %. M 2 adiabatic wall temperature about 1.0 % (borderline): 0.79 %. Stanton about 1 %: 3.3 % (M 2) and 1.8 %
+  (M 5), so that prediction was wrong, though the gate is met. M 3 adiabatic wall temperature 1.5–2 % ("likely not
+  met"): 0.88 %, met, so that prediction was wrong. M 3 c_f 2–3 %: 3.65 % adiabatic (not met) and 2.3 % isothermal.
+  M 5 adiabatic not met: not met, with c_f 9.9 % over 0.2–0.8 L (5.9 % over 0.4–0.8 L).
+- **Where the two c_f misses are (*post hoc*).** Both are largest at x = 0.2 L and fall towards 0.6 L. M 3 adiabatic
+  at 1.5e-3 is +3.65 % at 0.2 L, +2.4 % at 0.55 L and +3.0 % at 0.8 L; at 3e-3 it was −1.6 % to +1.0 %, so the
+  error changed sign between the two finest levels. M 5 adiabatic is +9.9 % at 0.2 L and +5.1 % at 0.6 L.
+- **Wall pressure against the weak-interaction estimate 1 + 0.31 χ̄ (reported, not judged).** M 5 adiabatic:
+  1.272, 1.183, 1.147, 1.124 p∞ at x = 0.2, 0.4, 0.6, 0.8 L against 1.27, 1.19, 1.16, 1.14. M 3 adiabatic: 1.080,
+  1.056, 1.045, 1.038 against 1.06, 1.04, 1.03, 1.03. The zero-pressure-gradient similarity solution leaves this
+  pressure rise out.
 
 **The edge-normal fix on the plates (*post hoc*, not gates).** The same runs before (centroid-line correction) and
 after the fix, adiabatic plates, two flow-through times, one thread, two runs at once. Errors are the largest

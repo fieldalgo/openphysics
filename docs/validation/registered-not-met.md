@@ -332,6 +332,14 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "the registered plate runs to the outlet"
   - **Next action:** "Put the outlet at least 0.8 of the measured length behind the last point you measure."
   - **Impact:** 2D compressible flow: the Euler and Navier–Stokes equations of an ideal gas: not established: "c_f √Re_x within 3 %; adiabatic wall temperature within 1 %; isothermal Stanton √Re_x within 5 %"
+- **Item** ([Viscous validation (stage 2)](../packages/galerkin/compressible_flow.md#viscous-validation-stage-2)): Id: N5″; Case: N5 re-run after the review fixes on the plate to 1.6 L (re-registered *post hoc*); dy_wall 6e-3, 3e-3, 1.5e-3 L; Gate: as N5; Measured: M 2 adiabatic: c_f 102 %, 4.3 %, 2.2 %, wall temperature 17.7 %, 1.3 %, 0.79 %: met. M 2 isothermal: c_f 71 %, 8.7 %, 2.5 %, Stanton 70 %, 22 %, 3.3 %: met. M 5 isothermal: c_f 40 %, 9.5 %, 1.7 %, Stanton 32 %, 12 %, 1.8 %: met. **M 5 adiabatic: c_f 27 %, 8.8 %, 9.9 % (not falling): registered, not met** (predicted); its wall temperature 3.3 %, 1.5 %, 0.24 %: met
+  - **Cause:** "The zero-pressure-gradient similarity solution leaves this pressure rise out"
+  - **Next action:** "on a plate, compare with it only where χ̄ is small"
+  - **Impact:** 2D compressible flow: the Euler and Navier–Stokes equations of an ideal gas: not established: "c_f 27 %, 8.8 %, 9.9 % (not falling)"
+- **Item** ([Viscous validation (stage 2)](../packages/galerkin/compressible_flow.md#viscous-validation-stage-2)): Id: N5‴; Case: N5′ re-run after the review fixes (re-registered *post hoc*); dy_wall 6e-3, 3e-3, 1.5e-3 L; Gate: as N5; Measured: **Adiabatic: c_f 89 %, 1.6 %, 3.65 % (not falling): registered, not met**; wall temperature 6.0 %, 1.8 %, 0.88 %: met. Isothermal at 2 T∞: c_f 52 %, 2.8 %, 2.3 %, Stanton 143 %, 3.0 %, 2.5 %: met
+  - **Cause:** not documented
+  - **Next action:** not documented
+  - **Impact:** 2D compressible flow: the Euler and Navier–Stokes equations of an ideal gas: not established: "c_f 89 %, 1.6 %, 3.65 % (not falling)"
 - **Item** ([Viscous validation (stage 2)](../packages/galerkin/compressible_flow.md#viscous-validation-stage-2)): Id: N6; Case: Cylinder, Re 20, M 0.1, against `galerkin.navier_stokes` on the same mesh (wall cell 0.1 D, 2,249 triangles), t = 40 D/U; Gate: C_D within 2 %, recirculation length within 3 %; Measured: **C_D 1.969 against 2.307 (−14.6 %), L_r 0.775 D against 0.901 D (−14.0 %): registered, not met**
   - **Cause:** "an inlet that fixes the totals is not the same flow as one that fixes the velocity"
   - **Next action:** "For drag at low Mach numbers, prescribe the same inflow in both models"
@@ -344,6 +352,10 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "an inlet that fixes the totals is not the same flow as one that fixes the velocity"
   - **Next action:** "For drag at low Mach numbers, prescribe the same inflow in both models"
   - **Impact:** 2D compressible flow: the Euler and Navier–Stokes equations of an ideal gas: not established: "within 2 %"
+- **Item** ([Viscous validation (stage 2)](../packages/galerkin/compressible_flow.md#viscous-validation-stage-2)): - **Predictions against results.** N4″ about 1 %: 1.35 %, but not evaluated (time). M 2 c_f 1.5–2 %: 2.2 % and 2.5 %. M 2 adiabatic wall temperature about 1.0 % (borderline): 0.79 %. Stanton about 1 %: 3.3 % (M 2) and 1.8 % (M 5), so that prediction was wrong, though the gate is met. M 3 adiabatic wall temperature 1.5–2 % ("likely not met"): 0.88 %, met, so that prediction was wrong. M 3 c_f 2–3 %: 3.65 % adiabatic (not met) and 2.3 % isothermal. M 5 adiabatic not met: not met, with c_f 9.9 % over 0.2–0.8 L (5.9 % over 0.4–0.8 L).
+  - **Cause:** not documented
+  - **Next action:** not documented
+  - **Impact:** 2D compressible flow: the Euler and Navier–Stokes equations of an ideal gas: not established: "M 3 c_f 2–3 %: 3.65 % adiabatic (not met)"
 - **Item** ([Viscous validation (stage 2)](../packages/galerkin/compressible_flow.md#viscous-validation-stage-2)): **N4 and N5, not met.** The cause was found *post hoc*: the registered plate runs to the outlet. With the plate continued to x = 1.6 L (Re_L and the windows unchanged) the errors fall with the mesh and, at the finest level, are:
   - **Cause:** "the registered plate runs to the outlet"
   - **Next action:** "Keep the outlet behind the wall you measure."
