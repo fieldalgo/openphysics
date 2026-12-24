@@ -31,6 +31,10 @@
   "physics": {
     "transport": {
       "type": "species.transport2d",
+      "accept": {
+        "W-CELL-PECLET-UNSTABILIZED": "the compared stretch, from 12 gaps on, is smooth: 0.03 % off the exact Sherwood number",
+        "W-CONCENTRATION-LAYER": "the layer is at the inlet corners; the value is compared from 12 gaps downstream on"
+      },
       "species": {
         "A": {
           "diffusion_coefficient": "2e-8 m^2/s"

@@ -30,7 +30,8 @@ rope that pulls 500 N on a lug. The physics entry:
 ```json
 "load": {
   "type": "mechanics.elasticity3d",
-  "accept": {"W-P1-LOCKING": "a coarse mesh that runs in seconds; the page says how far off it is"},
+  "accept": {"W-P1-LOCKING": "a coarse mesh that runs in seconds; the page says how far off it is",
+             "W-CURVED-VOLUME": "the same coarse mesh: the shank has 1.9 % less section and axial stiffness; its force is prescribed"},
   "supports": {"nut.bottom": "fixed"},
   "bolts": {"m10": {"between": ["shank_low", "shank_high"], "axial_force": "25 kN"}},
   "joints": {"flange": {"between": ["lower", "upper"]}, "head": {"between": ["upper", "head"]},
