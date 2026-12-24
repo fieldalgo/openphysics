@@ -9,6 +9,7 @@ conserved and nothing sets its level."""
 import numpy as np
 import pytest
 
+from galerkin import _species_core as core
 from galerkin import species_transport as st
 from species_transport_cases import strip
 
@@ -375,12 +376,11 @@ def test_a_short_first_output_interval_is_not_skipped(stepping):
 
 def _failing_estimate(monkeypatch, times):
     """SuperLU raises in the step estimate's factorization (after the BDF2 stage's Newton) the first ``times`` times."""
-    from galerkin import _species_core as core
     state = {"armed": False, "left": times}
     newton = core.newton
 
-    def armed_newton(problem, stage, c0, what):
-        out = newton(problem, stage, c0, what)
+    def armed_newton(problem, stage, c0, what, **more):
+        out = newton(problem, stage, c0, what, **more)
         state["armed"] = what.startswith("BDF2")
         return out
     factor = st._Problem.factor
@@ -421,3 +421,73 @@ def test_a_singular_estimate_that_persists_halves_to_the_floor_then_raises(monke
     _failing_estimate(monkeypatch, times=10 ** 9)
     with pytest.raises(st.SpeciesTransportConvergenceError, match="the error estimate of the step from t = 0 s"):
         _decay("adaptive")
+
+
+# ---- a mesh with very flat elements: the scaled residual is met by a state far from the solution -------------------
+
+def flat_strip(cells, width, smallest):
+    """Unit length, columns that grow geometrically from ``smallest`` at the left, one cell across."""
+    return columns(np.concatenate([[0.0], np.geomspace(smallest, 1.0, cells)]), width)
+
+
+def columns(x, width):
+    from galerkin.mesh import Mesh
+    n = len(x)
+    nodes = np.concatenate([np.stack([x, np.zeros(n)], axis=1), np.stack([x, np.full(n, width)], axis=1)])
+    i = np.arange(n - 1)
+    triangles = np.concatenate([np.stack([i, i + 1, n + i + 1], axis=1), np.stack([i, n + i + 1, n + i], axis=1)])
+    edges = {"left": np.array([[0, n]]), "right": np.array([[n - 1, 2*n - 1]]), "bottom": np.stack([i, i + 1], axis=1),
+             "top": np.stack([n + i, n + i + 1], axis=1)}
+    return Mesh(nodes, triangles, {k: np.unique(v) for k, v in edges.items()}, edges, np.zeros(len(triangles), int), ["a"])
+
+
+def consumed(phi=1.5, width=2e-4, smallest=5e-10, order=2):
+    return st.solve_species_transport(
+        flat_strip(39, width, smallest), species=[st.DilutedSpecies(name="A", diffusion_coefficient=1.0)],
+        reactions=[st.MassActionReaction(stoichiometry={"A": -order}, forward_rate_constant=phi**2/order)],
+        prescribed_concentration={"left": {"A": 1.0}}).balance["A"]
+
+
+def test_a_steady_run_balances_before_it_is_returned(monkeypatch):
+    """The first cell is 5e-10 long, and its rows set the scale: the start met the residual's 1e-10 after no step, with an
+    inflow of 1e-13 where the reaction consumed 4.5e-4, and the check after the solve allowed for a hundredth of D c."""
+    b = consumed()
+    inflow = b["diffusive_inflow"]["left"]
+    assert abs(b["closure"]) <= 1e-5*inflow and abs(inflow/-b["production"] - 1) <= 1e-5
+    even = st.solve_species_transport(
+        strip(1.0, 2e-4, 400, 1), species=[st.DilutedSpecies(name="A", diffusion_coefficient=1.0)],
+        reactions=[st.MassActionReaction(stoichiometry={"A": -2}, forward_rate_constant=1.125)],
+        prescribed_concentration={"left": {"A": 1.0}}).balance["A"]["diffusive_inflow"]["left"]
+    assert abs(inflow/even - 1) <= 0.03                                      # the columns near 1 are coarse
+    judge = core._Unbalanced.__call__
+    monkeypatch.setattr(core._Unbalanced, "__call__", lambda self, c, G, J: judge(self, c, G, J) or True)
+    with pytest.raises(st.SpeciesTransportConvergenceError, match="does not close"):
+        consumed()
+
+
+def test_a_balance_that_gains_slowly_at_first_is_not_refused(monkeypatch):
+    """3A -> 0 (k = 100, D = 1) on ten even cells with a column of 1e-11 before them: the first steps gain less than a half
+    each. Ended at the first of them, the solve was refused. The even cells alone give the same inflow."""
+    x = np.linspace(0.0, 1.0, 11)
+
+    def inflow(x):
+        b = st.solve_species_transport(
+            columns(x, 0.02), species=[st.DilutedSpecies(name="A", diffusion_coefficient=1.0)],
+            reactions=[st.MassActionReaction(stoichiometry={"A": -3}, forward_rate_constant=100.0)],
+            prescribed_concentration={"left": {"A": 1.0}}).balance["A"]
+        assert abs(b["closure"]) <= 1e-5 * -b["production"]
+        return b["diffusive_inflow"]["left"]
+    thin = np.insert(x, 1, 1e-11)
+    assert abs(inflow(thin) / inflow(x) - 1) <= 1e-4
+    monkeypatch.setattr(core, "BALANCE_PATIENCE", 1)
+    with pytest.raises(st.SpeciesTransportConvergenceError, match="very flat elements"):
+        inflow(thin)
+
+
+def test_an_equilibrium_whose_terms_are_all_near_zero_is_not_refused():
+    """A <=> B held at its equilibrium at one end of the same strip: nothing flows, and what is left is rounding."""
+    result = st.solve_species_transport(
+        flat_strip(39, 2e-4, 5e-10), species=[st.DilutedSpecies(name=n, diffusion_coefficient=1.0) for n in "AB"],
+        reactions=[st.MassActionReaction(stoichiometry={"A": -1, "B": 1}, forward_rate_constant=4.0, reverse_rate_constant=2.0)],
+        prescribed_concentration={"left": {"A": 1.0, "B": 2.0}})
+    assert np.abs(result.concentration["A"] - 1.0).max() < 1e-6 and np.abs(result.concentration["B"] - 2.0).max() < 1e-6

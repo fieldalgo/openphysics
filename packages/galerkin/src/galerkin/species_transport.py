@@ -977,11 +977,6 @@ class _Problem:
         """The square root of the domain's area (the steady start's diffusion level)."""
         return float(np.sqrt(np.sum(self.geo.area)))
 
-    def closure_floor(self, value):
-        """The smallest balance scale of a steady solve whose largest datum is ``value``: D c (mol/s per metre of
-        depth), D the largest diffusivity."""
-        return float(np.max(np.abs(self.tensor))) * value
-
     def node_shares(self):
         """Each node's share of the area, a third of each triangle it is a corner of (the first-instant inflow)."""
         return np.bincount(self.geo.triangles.ravel(), np.repeat(self.geo.area / 3.0, 3), self.N)
@@ -1064,7 +1059,8 @@ def solve_species_transport(mesh, *, species, reactions=(), advection_velocity=N
                        prescribed_concentration, inward_species_flux, mass_transfer, surface_reactions,
                        species_source_density, stabilization, transient, given_times[np.isfinite(given_times)])
     refinements = _Refinements(time_step_limit=time_step_limit, breakpoint_times=breakpoint_times,
-                               max_step_share=MAX_STEP_SHARE, negative_tolerance=NEGATIVE_CONCENTRATION_TOLERANCE)
+                               max_step_share=MAX_STEP_SHARE, negative_tolerance=NEGATIVE_CONCENTRATION_TOLERANCE,
+                               balanced_steady=True)
     return _solve(problem, time=time, time_stepping=time_stepping, relative_tolerance=relative_tolerance,
                   concentration_tolerance=concentration_tolerance, initial_concentration=initial_concentration,
                   state=_state, transient_result=TransientSpeciesTransportResult, levels=undetermined_levels,
