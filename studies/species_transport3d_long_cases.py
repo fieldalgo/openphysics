@@ -10,6 +10,8 @@ one (S2a at n = 8). The judged numbers and times are on docs/packages/galerkin/s
     python studies/species_transport3d_long_cases.py s2b          # S2b round tube, nr = 4, 8, 12
     python studies/species_transport3d_long_cases.py s7c          # S7c about 1,000,000 unknowns by GMRES
     python studies/species_transport3d_long_cases.py s3c-inlet    # S3c with inlet values (post hoc, a diagnostic)
+    python studies/species_transport3d_long_cases.py i1-posthoc   # post hoc check P1 for I1 (with and without it)
+    python studies/species_transport3d_long_cases.py i3-posthoc   # post hoc check P3 for I3 (with and without it)
 
 The S2 runs also report S4's closure: they are linear (one Newton step); when that step's scaled residual is above
 1e-12 the run is repeated with the module's Newton tolerance at 1e-12 for the closure, as S4 requires.
@@ -255,7 +257,107 @@ def s3c_inlet():
     print(f"S3c with inlet values (post hoc diagnostic): errors {errors}, orders {orders(errors)}")
 
 
-COMMANDS = {"s2a": s2a, "s2b": s2b, "s7c": s7c, "s3c-inlet": s3c_inlet}
+# ---- post hoc checks for the injections I1 and I3 (registered after their runs, labelled post hoc) -------------------
+
+def p1_order(inject=False):
+    """P1, post hoc (registered 2026-12-23 after I1 went undetected, before this check's first run): the transient
+    spatial order with SUPG on an advection-dominated case whose time derivative is as large as its advection: a wave
+    c = 1 + x^2 y sin(2 pi x - omega t), omega = 2 pi U, carried by u = U (1 + 0.5 sin(pi t / T)) (1, 0.5 x, 0), U = 4 m/s,
+    D = D0 / 100, k = 1 1/s, T = 0.25 s; c = 1 prescribed on the inflow faces x0 and y0 (where it does not change), the
+    exact fluxes elsewhere; n = 4, 8, 16, dt = T/(2n); cell Peclet number estimated before the run 25 to 37 (n = 4)
+    down to 6 to 9 (n = 16) along x, reported after it 39.9, 20.2 and 10.1.
+    Rule: the check is valid when the shipped engine's L2 orders are >= 1.85 on both pairs; I1 is detected when, with
+    the SUPG mass term dropped, an order is below 1.85."""
+    import sympy as sym
+    import species_transport3d_cases as c
+    from galerkin.mesh3d import box_mesh
+    speed, period = 4.0, 0.25
+    D = c.D0 / 100.0
+    x, y, z, t = sym.symbols("x y z t", real=True)
+    omega = 2 * sym.pi * speed
+    a = 1 + x ** 2 * y * sym.sin(2 * sym.pi * x - omega * t)
+    amp = speed * (1 + 0.5 * sym.sin(sym.pi * t / period))
+    u = sym.Matrix([amp, amp * 0.5 * x, 0 * x])
+    grad = sym.Matrix([sym.diff(a, s_) for s_ in (x, y, z)])
+    flux = sym.Matrix(D.tolist()) * grad
+    div = sum(sym.diff(flux[k], s_) for k, s_ in enumerate((x, y, z)))
+
+    def lam(e):
+        return sym.lambdify((x, y, z, t), e, "numpy")
+    exact, source = lam(a), lam(sym.diff(a, t) + (u.T * grad)[0] - div + a)
+    fluxes = {tag: lam(sum(flux[k] * nrm[k] for k in range(3))) for tag, nrm in c.OUTWARD.items()
+              if tag not in ("x0", "y0")}
+    at = c.Manufactured._at
+
+    def velocity(X, Y, Z, T):
+        v = speed * (1 + 0.5 * np.sin(np.pi * T / period))
+        return np.stack([v + 0 * X, v * 0.5 * X, 0 * X], axis=-1)
+    saved = st3._Problem.supg_mass
+    if inject:
+        st3._Problem.supg_mass = lambda self, tau, time: np.zeros((self.S, self.T, 4, 4))
+    try:
+        errors, peclet = [], []
+        for n in (4, 8, 16):
+            mesh = box_mesh(1.0, 1.0, 1.0, n, n, n)
+            r = st3.solve_species_transport_3d(
+                mesh, species=[st.DilutedSpecies(name="A", diffusion_coefficient=D)], reactions=[c.first_order(k=1.0)],
+                advection_velocity=velocity, prescribed_concentration={"x0": {"A": 1.0}, "y0": {"A": 1.0}},
+                inward_species_flux={tag: {"A": (lambda f: lambda p, time: at(p, time, f))(ff)} for tag, ff in fluxes.items()},
+                species_source_density={"A": lambda p, time: at(p, time, source)},
+                initial_concentration={"A": lambda p: exact(p[:, 0], p[:, 1], p[:, 2], 0.0) + 0 * p[:, 0]},
+                stabilization="supg", time_stepping="fixed", time=np.linspace(0.0, period, 2 * n + 1))
+            errors.append(c.l2_error(mesh, r.states[-1].concentration["A"],
+                                     lambda p: exact(p[..., 0], p[..., 1], p[..., 2], period) + 0 * p[..., 0]))
+            peclet.append(max(s_.maximum_cell_peclet_number for s_ in r.states[1:]))
+    finally:
+        st3._Problem.supg_mass = saved
+    return errors, orders(errors), peclet
+
+
+def i1_posthoc():
+    shipped = p1_order(False)
+    injected = p1_order(True)
+    valid = bool(np.all(shipped[1] >= 1.85))
+    print(f"P1 (post hoc) shipped: errors {shipped[0]}, orders {shipped[1]}, cell Peclet {shipped[2]}; valid "
+          f"(orders >= 1.85): {verdict(valid)}")
+    print(f"P1 (post hoc) with I1: errors {injected[0]}, orders {injected[1]}; I1 detected (an order < 1.85): "
+          f"{'yes' if bool(np.any(injected[1] < 1.85)) else 'no'}")
+
+
+def i3_posthoc():
+    """P3, post hoc (registered 2026-12-23 after I3 went undetected, before this check's first run): S7b's case
+    (n = 38, 59,319 unknowns) by GMRES. I3 is detected when, with the ILU's fill factor 1, the run takes more than
+    twice the GMRES inner iterations of the shipped ILU (fill factor 15)."""
+    sys.path[:0] = ["tests/galerkin"]
+    from test_species_transport3d_gmres import s7_run
+    counts = {}
+    original = st3._Krylov.solve
+
+    def counted(self, rhs):
+        before = self.iterations
+        out = original(self, rhs)
+        counts["inner"] = counts.get("inner", 0) + self.iterations - before
+        return out
+    st3._Krylov.solve = counted
+    saved = st3.ILU_FILL_FACTOR
+    try:
+        result = {}
+        for fill in (15, 1):
+            counts.clear()
+            st3.ILU_FILL_FACTOR = fill
+            t0 = time.time()
+            s7_run(38, "gmres")
+            result[fill] = (counts.get("inner", 0), time.time() - t0)
+    finally:
+        st3._Krylov.solve = original
+        st3.ILU_FILL_FACTOR = saved
+    detected = result[1][0] > 2 * result[15][0]
+    print(f"P3 (post hoc): inner GMRES iterations, shipped ILU {result[15][0]} ({result[15][1]:.1f} s), fill factor 1 "
+          f"{result[1][0]} ({result[1][1]:.1f} s); I3 detected (more than twice): {'yes' if detected else 'no'}")
+
+
+COMMANDS = {"s2a": s2a, "s2b": s2b, "s7c": s7c, "s3c-inlet": s3c_inlet, "i1-posthoc": i1_posthoc,
+            "i3-posthoc": i3_posthoc}
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
