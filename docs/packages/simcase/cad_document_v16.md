@@ -2613,14 +2613,32 @@ Limits:
   may not reach one that fits; the answer then names none. No size is
   searched for where curved surfaces set the count by this section's rule, a count at least twice its volume term
   with a share of at least 0.2 (`cad_mesh.FEATURE_BOUND` and `CURVED_SHARE`, the screen's `FEATURE_BOUND` and
-  `TOLERANCE_SHARE`, which a test keeps equal): there a larger size changes little and Studio names the curve
-  tolerance. Asked again at the size named, the route answers within the limit at the margin, with the same count;
+  `TOLERANCE_SHARE`, which a test keeps equal): there a larger size changes little and the route looks for a
+  tolerance instead (below). Asked again at the size named, the route answers within the limit at the margin, with the same count;
   like any count it says nothing of the mesh itself. A count over a structure run's limit (`structure_limit`, section
   24) also adds `suggested_structure_h_mm` and `suggested_structure_estimate`, by the same rule and the same margin
   against that limit, so a size named clears both of a structure run's tests: its count before meshing within the limit
   and the margin left for the mesh. The heat and electric runs' search goes first; the structure's takes what is left
   of the same 20 s. Where both would name the same size, only `suggested_h_mm` is given. Studio's status bar gives the count's longest wait as one
   replay's limit plus the 20 s in which another size may start.
+- **A tolerance to try** (built in the server; Studio does not show it yet). Where curved surfaces set the count by the same rule, and the count at `margin` is over a limit, the
+  route adds `suggested_curve_tolerance_mm` and `suggested_tolerance_estimate`: a larger curve tolerance at the same target size,
+  counted afresh there. A larger size can even raise such a count: on NIST CTC-04 it goes from 597,000 at 47 mm to 665,000 at 94 mm.
+  The first tried is t (estimate × margin / limit)^(1/0.85) (`cad_mesh.TOLERANCE_POWER`), at most the target size, rounded up to two
+  significant digits; the next follows from the last count by the same rule. At most three are counted, in what is left of the
+  same 20 s. A tolerance at which a face's sampled triangles would be flatter than a run takes (`CAD_MESH_QUALITY` `angle`), or that
+  is refused, is **never named**; the next tried is then the geometric mean of it and the largest sound one. The route names the
+  first whose count fits at the margin, else the largest sound one whose count is within the limit itself, whose mesh may still
+  exceed it, else none. So unlike a size, a tolerance can be named that only "may fit": compare `suggested_tolerance_estimate`
+  times `margin` with the limit. Asked again at the tolerance named, the route gives the same count. `suggested_structure_curve_tolerance_mm`
+  and `suggested_structure_tolerance_estimate` are the same against `structure_limit`, given where they differ from the first pair.
+  A larger tolerance changes the shape that is meshed: the chords of a curved face lie up to that far from it, so a hole's or a
+  fillet's radius is off by up to the tolerance, and a peak stress in a small fillet reads lower.
+
+  | NIST part, a first-order structure, default tolerance 0.1 mm | Count | Named for a structure | Count there |
+  |---|---|---|---|
+  | CTC-04 rd, size 46.8 mm | 596,921 | 0.18 mm (0.21 mm is too flat) | 344,093, may still exceed |
+  | CTC-02 rc, size 58.4 mm | 983,717 | 0.38 mm | 305,016, fits at the margin; its mesh had 274,807 |
 - **The mesher's cap.** A mesh that passes the element limit although its count was within it was refused with
   `CAD_MESH_LIMIT` and no params. It now carries `reason` `elements`, `after_meshing` `true`, the count before
   meshing as `estimate`, the `limit` and the keys of the table above, while the server still keeps the counts. The
