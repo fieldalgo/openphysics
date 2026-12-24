@@ -18,6 +18,12 @@ from .core.checks import finite_scalar
 
 #: relative residual of the reduced system above which a solve is refused
 RESIDUAL_LIMIT = 1e-9
+#: From this many free unknowns the design loops keep the last factor and solve with it by conjugate gradients
+#: (``Problem.state``); on smaller problems a new factor costs about as much.
+KEPT_FROM = 5000
+#: The energy-norm error, relative to the solution's energy, at which such a solve stops, and the iterations it may
+#: take before the stiffness is factored anew.
+KEPT_TOLERANCE, KEPT_ITERATIONS = 1e-12, 18
 
 
 def fraction(value, name, *, low, high, low_open, high_open):
@@ -52,6 +58,38 @@ def density_filter(centroids, areas, radius):
     return sp.csr_array((weights/sums[rows], (rows, cols)), shape=(len(areas),)*2)
 
 
+def _solved_with(factor, matrix, rhs, start):
+    """x with matrix x = rhs by conjugate gradients from ``start``, preconditioned by the ``factor`` of a nearby
+    matrix, or None when it does not reach KEPT_TOLERANCE in KEPT_ITERATIONS, will not at the rate it has, or meets a
+    number that is not finite.
+
+    With the factor's matrix near ``matrix``, r . z is about the squared energy norm of the error and x . rhs about
+    that of the solution, so the stop bounds the error itself, whatever the moduli's contrast."""
+    x = start.copy()
+    r = rhs - matrix @ x
+    z = factor.solve(r)
+    p, rz = z, float(r @ z)
+    first = rz
+    for done in range(1, KEPT_ITERATIONS + 1):
+        Ap = matrix @ p
+        curvature = float(p @ Ap)
+        if not (rz > 0.0 and curvature > 0.0 and np.isfinite(rz) and np.isfinite(curvature)):
+            return None
+        x += rz/curvature*p
+        r -= rz/curvature*Ap
+        z = factor.solve(r)
+        new = float(r @ z)
+        energy = abs(float(x @ rhs))
+        if abs(new) <= KEPT_TOLERANCE**2*energy:
+            return x if np.linalg.norm(rhs - matrix @ x) <= RESIDUAL_LIMIT*np.linalg.norm(rhs) else None
+        p = z + new/rz*p
+        rz = new
+        # after a few iterations the rate so far says whether the others will do
+        if done >= 4 and 0.0 < rz and rz*(rz/first)**(KEPT_ITERATIONS/done - 1) > 1e2*KEPT_TOLERANCE**2*energy:
+            return None
+    return None
+
+
 class Problem:
     """The fixed part of a minimum-compliance problem: element matrices, load, constraints, filter."""
 
@@ -78,29 +116,44 @@ class Problem:
     def volume(self, rho):
         return float(self.areas @ rho/self.areas.sum())
 
-    def state(self, rho):
-        """Solution (n,) of K(rho) u = F with the fixed DOFs at zero."""
+    def state(self, rho, kept=None):
+        """Solution (n,) of K(rho) u = F with the fixed DOFs at zero.
+
+        kept: None, or a dict that a loop passes to every solve and that carries the last factor and solution. From
+        one update to the next the moduli change little, so on ``KEPT_FROM`` unknowns or more that factor
+        preconditions a conjugate-gradient solve from the last solution; when it does not converge in a few
+        iterations the stiffness is factored as without ``kept``."""
         data = (self.modulus(rho)[:, None, None]*self.k1).ravel()
         stiffness = sp.csc_matrix((data, (self._rows, self._cols)), shape=(self.n, self.n))
         reduced = stiffness[self.free][:, self.free].tocsc()
         rhs = self.load[self.free]
+        if kept and len(rhs) >= KEPT_FROM:
+            solution = _solved_with(kept["factor"], reduced, rhs, kept["solution"])
+            if solution is not None:
+                kept["solution"] = solution
+                u = np.zeros(self.n)
+                u[self.free] = solution
+                return u
         try:
             # the reduced stiffness is symmetric positive definite: a minimum-degree ordering of A^T + A with
             # diagonal pivots fills about 40% less than the default COLAMD on 3D meshes (3x faster to factor)
-            solution = splu(reduced, permc_spec="MMD_AT_PLUS_A", options={"SymmetricMode": True}).solve(rhs)
+            factor = splu(reduced, permc_spec="MMD_AT_PLUS_A", options={"SymmetricMode": True})
+            solution = factor.solve(rhs)
         except RuntimeError as exc:
             raise ValueError(f"singular constrained {self.what} system") from exc
         scale = max(float(np.linalg.norm(rhs)), np.finfo(float).tiny)
         if not np.all(np.isfinite(solution)) or np.linalg.norm(reduced @ solution - rhs) > RESIDUAL_LIMIT*scale:
             raise ValueError(f"singular or ill-conditioned constrained {self.what} system")
+        if kept is not None:
+            kept.update(factor=factor, solution=solution)
         u = np.zeros(self.n)
         u[self.free] = solution
         return u
 
-    def evaluate(self, x):
-        """(C, dC/dx, rho, u) for design x."""
+    def evaluate(self, x, kept=None):
+        """(C, dC/dx, rho, u) for design x; ``kept`` as in ``state``."""
         rho = self.filter @ x
-        u = self.state(rho)
+        u = self.state(rho, kept)
         compliance = float(self.load @ u)
         ue = u[self.dofs]
         energy = np.einsum("ti,tij,tj->t", ue, self.k1, ue)
@@ -189,12 +242,14 @@ def iterate_methods(problem, fraction, move, tolerance, limit, *, method="oc", o
     """``iterate`` with a choice of update ("oc" or "mma"), the optimality residual history and an optional
     stop on it: (x, rho, u, compliance history, volume history, design changes, residual history, reason).
 
-    With method "oc" the designs are those of ``iterate``, operation for operation.
+    With method "oc" the designs are those of ``iterate``, operation for operation below ``KEPT_FROM`` unknowns and
+    to the tolerance of the kept factor's solves above.
     """
     from . import _mma
 
+    kept = {}
     x = np.full(len(problem.areas), fraction)
-    compliance, gradient, rho, u = problem.evaluate(x)
+    compliance, gradient, rho, u = problem.evaluate(x, kept)
     history, volumes, updates = [compliance], [problem.volume(rho)], []
     residuals = [optimality_residual(problem, x, gradient)]
     asymptotes = _mma.Asymptotes(np.zeros_like(x), np.ones_like(x), initial=MMA_INITIAL_ASYMPTOTE)
@@ -210,7 +265,7 @@ def iterate_methods(problem, fraction, move, tolerance, limit, *, method="oc", o
             new = _mma.step_linear(x, unit*gradient, problem.volume_gradient, fraction, asymptotes, move)
         change = float(np.max(np.abs(new - x)))
         x = new
-        compliance, gradient, rho, u = problem.evaluate(x)
+        compliance, gradient, rho, u = problem.evaluate(x, kept)
         history.append(compliance)
         volumes.append(problem.volume(rho))
         updates.append(change)
