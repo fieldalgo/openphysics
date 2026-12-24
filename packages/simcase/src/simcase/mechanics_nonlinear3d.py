@@ -56,6 +56,12 @@ SLIDINGS = ("small", "large")
 RIGID_MARGIN = 2.0
 #: a body of a large-sliding run turned beyond the engine's rotation limits
 ROTATION_WARNING = "W-CONTACT-ROTATION"
+#: the cost bound of a large-sliding run (amendment 2): rows x (U^1.5 / 1e6 + F / 1e4), U the displacement unknowns,
+#: F the rigid facets of every pair, about the seconds of one Newton iteration of every row at one thread (measured:
+#: 1.25e-6 U^1.5 s on a plane, 1e-4 s more per cap facet, 3 to 5 iterations a row, friction 1.6 times)
+MAXIMUM_PATH_WORK = 250.0
+#: and rows x U, the size of a result that keeps every field at every row (166 bytes per unknown and row saved)
+MAXIMUM_PATH_SIZE = 2_500_000
 #: the most contact pairs one document gives
 MAXIMUM_CONTACT_PAIRS = 16
 #: displacement unknowns of a contact document: the engine factors the free stiffness of every body once and keeps a
@@ -300,9 +306,9 @@ def _slots_contact():
                 {"pattern": f"{p}.{c}.master", "kind": "string"},
                 q("friction_coefficient", "friction_coefficient", ("BD", "AV")),
                 q(f"{c}.friction_coefficient", "friction_coefficient", ("BD", "AV")),
-                {"pattern": f"{p}.sliding", "kind": "enum", "values": list(SLIDINGS), "default": "small",
-                 "default_reason": "absent: small sliding (the surfaces are paired once, in the reference "
-                                   "configuration)"},
+                # absent is small sliding; no default is recorded, so that a document without the key keeps its
+                # summary byte for byte
+                {"pattern": f"{p}.sliding", "kind": "enum", "values": list(SLIDINGS)},
                 q("load_factors", "load_path_factor", ("SL", "TA")),
                 obj("load_path"), q("load_path.load_factor", "load_path_factor", ("SL", "TA")),
                 obj("load_path.translation"),
@@ -1098,6 +1104,29 @@ def _reach(slave_nodes, rows, moves, margin):
     return np.concatenate([cloud] + grown)
 
 
+def _check_path_cost(path, unknowns, facets, rows):
+    """Refuse a large-sliding run over the bounds of amendment 2, before the solve: the result's size, then the work.
+    Within MAXIMUM_LOAD_FACTORS rows the size is crossed only where the work is too (U R > 2.5e6 needs a work of at
+    least 2.5 sqrt(U) > 250); it is checked first so that its words name what is too large."""
+    if rows * unknowns > MAXIMUM_PATH_SIZE:
+        _refuse(f"{path}: {rows} row(s) x {unknowns:,} displacement unknowns = {rows * unknowns:,}; the limit of a "
+                f"large-sliding path is {MAXIMUM_PATH_SIZE:,} (every field is kept at every row: about 166 bytes per "
+                "unknown and row saved, as much again in memory). Use fewer rows or a larger mesh.element_size",
+                path, "E-MESH-COUNT")
+    work = rows * (unknowns ** 1.5 / 1e6 + facets / 1e4)
+    if work > MAXIMUM_PATH_WORK:
+        _refuse(f"{path}: {rows} row(s) x ({unknowns:,} displacement unknowns^1.5 / 1e6 + {facets:,} rigid facets / 1e4) "
+                f"= {work:.4g}; the limit of a large-sliding path is {MAXIMUM_PATH_WORK:g} (about the seconds of one "
+                "Newton iteration of every row at one thread; a row takes 3 to 5). Use fewer rows, a larger "
+                "mesh.element_size or a smaller rigid sphere", path, "E-MESH-COUNT")
+
+
+def contact_rows(p):
+    """``(factors, rows)`` of a document: rows (``path_rows``) for large sliding or a translation table, else None."""
+    factors, translation = steps_table(p)
+    return factors, (path_rows(factors, translation) if (translation or sliding(p) == "large") else None)
+
+
 def contact_inputs(doc, mesh, built, route, factors=None, rows=None):
     """Everything a ``mechanics.contact3d`` run passes to the engine, built after the checks before the solve:
     ``(bodies [(tets, nodes)], galerkin ElasticBody3D list, ContactPair3D list, fixed, by_key, axes, rigid
@@ -1264,6 +1293,8 @@ def contact_inputs(doc, mesh, built, route, factors=None, rows=None):
     if factors is None:
         elastic, contact_pairs = at(None)
         return bodies, elastic, contact_pairs, fixed, by_key, axes, rigid, load_mesh
+    if large:
+        _check_path_cost(path, 3 * mesh.num_nodes, sum(len(tri) for _n, tri, _s in rigid.values()), len(rows))
     if rows is not None:
         steps = [ContactLoadStep3D(*at(float(s_), shift)) for s_, shift in rows]
     else:
@@ -1298,7 +1329,9 @@ def contact3d_supports(document, mesh) -> dict:
 def check_contact3d(document, mesh) -> None:
     """Refuse a ``mechanics.contact3d`` document on a mesh as ``run`` refuses it before the solve."""
     doc, mesh, route, built = m3._accepted(document, mesh, "check_contact3d", CONTACT)
-    contact_inputs(doc, mesh, built, route)
+    p = next(iter(doc.si["physics"].values()))
+    factors, rows = contact_rows(p)
+    contact_inputs(doc, mesh, built, route, factors if (rows is not None or frictional(p)) else None, rows)
 
 
 def _contact_solve(doc, path, solve):
@@ -1368,8 +1401,7 @@ def _solve_friction(doc, mesh, route, built, t_mesh, verbose):
     path = f"physics.{name}"
     doc.diagnostics.extend(t3.mesh_diagnostics(doc, mesh, route, built))
     t0 = time.perf_counter()
-    factors, translation = steps_table(p)
-    rows = path_rows(factors, translation) if translation else None
+    factors, rows = contact_rows(p)
     bodies, steps, pairs, fixed, by_key, axes, rigid, _load_mesh = contact_inputs(doc, mesh, built, route, factors,
                                                                                   rows)
     mu = friction_coefficients(p)
@@ -1425,8 +1457,7 @@ def _solve_large(doc, mesh, route, built, t_mesh, verbose):
     path = f"physics.{name}"
     doc.diagnostics.extend(t3.mesh_diagnostics(doc, mesh, route, built))
     t0 = time.perf_counter()
-    factors, translation = steps_table(p)
-    rows = path_rows(factors, translation)
+    factors, rows = contact_rows(p)
     bodies, steps, pairs, fixed, by_key, axes, rigid, _load_mesh = contact_inputs(doc, mesh, built, route, factors,
                                                                                   rows)
     friction = frictional(p)

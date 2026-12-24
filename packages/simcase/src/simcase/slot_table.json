@@ -2173,7 +2173,7 @@
 {"forms": ["OBJECT"], "kind": "structural", "pattern": "physics.*{mechanics.contact3d}.prescribed_displacement", "physics_kind": "mechanics_nonlinear3d"},
 {"components": ["x", "y", "z"], "forms": ["CO", "AV"], "kind": "quantity", "pattern": "physics.*{mechanics.contact3d}.prescribed_displacement.*", "physics_kind": "mechanics_nonlinear3d", "quantity": "prescribed_displacement"},
 {"code": "E-CONTRACT", "kind": "refused", "message": "mechanics.contact3d has no heat; it is isothermal", "pattern": "physics.*{mechanics.contact3d}.prescribed_temperature", "physics_kind": "mechanics_nonlinear3d"},
-{"default": "small", "default_reason": "absent: small sliding (the surfaces are paired once, in the reference configuration)", "kind": "enum", "pattern": "physics.*{mechanics.contact3d}.sliding", "physics_kind": "mechanics_nonlinear3d", "values": ["small", "large"]},
+{"kind": "enum", "pattern": "physics.*{mechanics.contact3d}.sliding", "physics_kind": "mechanics_nonlinear3d", "values": ["small", "large"]},
 {"code": "E-CONTRACT", "kind": "refused", "message": "mechanics.contact3d has no heat; it is isothermal", "pattern": "physics.*{mechanics.contact3d}.stress_free_temperature", "physics_kind": "mechanics_nonlinear3d"},
 {"forms": ["OBJECT"], "kind": "structural", "pattern": "physics.*{mechanics.contact3d}.supports", "physics_kind": "mechanics_nonlinear3d"},
 {"kind": "enum", "pattern": "physics.*{mechanics.contact3d}.supports.*", "physics_kind": "mechanics_nonlinear3d", "values": ["fixed", "roller"]},
