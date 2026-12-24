@@ -233,10 +233,13 @@ def _pcg_loop(matvec, diagonal, b, maxiter, apply, x, r, target, budget=None):
     return x, False, maxiter
 
 
-def _iterate(A, b, correction_limit, counts, preconditioner="diagonal", stop_early=False, cap=None, budget=None):
+def _iterate(A, b, correction_limit, counts, preconditioner="diagonal", stop_early=False, cap=None, budget=None,
+             last=None):
     """The accepted solution of ``A x = b`` or None; ``counts`` receives what was done. ``cap``: the
     iterations of the call, ``iteration_cap(n)`` when None. ``budget`` (``TimeBudget``): stopped when it is over
-    (``counts["stopped"]`` "time")."""
+    (``counts["stopped"]`` "time"). ``last``, a list, receives the latest iterate (unscaled) when the result is not
+    accepted after an iteration ran (the 3D phase-change solve uses it as an inexact direction); it changes
+    nothing else."""
     n = A.shape[0]
     cap = iteration_cap(n) if cap is None else int(cap)
     first = first_solve_limit(cap) if stop_early else cap
@@ -268,6 +271,8 @@ def _iterate(A, b, correction_limit, counts, preconditioner="diagonal", stop_ear
     if not converged:
         if budget is not None and budget.stopped is not None:
             counts["stopped"] = "time"
+        if last is not None:
+            last.append(np.ldexp(x, back))
         return None
     for _ in range(CORRECTION_ROUNDS):
         residual = b - A @ x
@@ -287,6 +292,8 @@ def _iterate(A, b, correction_limit, counts, preconditioner="diagonal", stop_ear
         if not converged:
             if budget is not None and budget.stopped is not None:
                 counts["stopped"] = "time"
+            if last is not None:
+                last.append(np.ldexp(x + correction, back))
             return None
         x = x + correction
         largest = float(np.max(np.abs(x)))
@@ -296,6 +303,8 @@ def _iterate(A, b, correction_limit, counts, preconditioner="diagonal", stop_ear
         if counts["last_correction"] <= correction_limit:
             x = np.ldexp(x, back)
             return x if np.all(np.isfinite(x)) else None
+    if last is not None:
+        last.append(np.ldexp(x, back))
     return None
 
 

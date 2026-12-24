@@ -79,6 +79,15 @@ class SurfaceRadiation3D:
         h = 4 * self.emissivity * SIGMA * self.ambient ** 3
         return self._matrix(h), self._vector(h * self.ambient)
 
+    def net_magnitude(self, T):
+        """The face vector of emissivity sigma |T^4 - T_amb^4|: the size of the net rate as it drives a step."""
+        return self._vector(self.emissivity * SIGMA * np.abs(self._at_points(T) ** 4 - self.ambient ** 4))
+
+    def bounding_tangent(self, temperature):
+        """The consistent face matrix of 4 emissivity sigma temperature^3, one temperature (K) for every face: with
+        the largest temperature it bounds ``tangent`` from above."""
+        return self._matrix(4 * self.emissivity * SIGMA * float(temperature) ** 3 * np.ones_like(self.ambient))
+
 
 def surface_radiation_3d(mesh, exterior_faces, prescribed, radiation):
     """The validated ``SurfaceRadiation3D`` of ``radiation``, or None.

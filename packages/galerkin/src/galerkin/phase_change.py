@@ -748,6 +748,34 @@ def _frozen_material(spec):
     return freeze(spec)
 
 
+def _check_region_start(regions, by_region, T0, dirichlet, times, fixed, touching):
+    """The region solves' start against the prescribed temperatures at time[0]: the nodal T0, or with ``by_region``
+    every region that touches a prescribed node (``touching(node) -> region names``) at the prescribed value."""
+    if len(fixed):
+        d0 = _sample(dirichlet, times[0])
+        # near 0 a temperature is compared to 1 K, or to the problem's largest temperature where that is smaller (as
+        # solve_phase_change_heat compares it)
+        melting = [abs(float(m[key])) for m in regions.values() if isinstance(m, Mapping)
+                   for key in ("solidus_temperature", "liquidus_temperature") if key in m]
+        starts_all = list(by_region.values()) if by_region is not None else list(np.abs(T0))
+        floor = min(1.0, max([*melting, *(abs(float(v)) for v in starts_all),
+                              *(float(np.max(np.abs(_sample(dirichlet, t)))) for t in times)]))
+        rounding = 32 * np.finfo(float).eps
+        if by_region is None:
+            gap, given = np.abs(T0[fixed] - d0), np.maximum(np.abs(T0[fixed]), np.abs(d0))
+            if np.any(gap > rounding * np.maximum(given, floor)):
+                raise ValueError("initial_temperature disagrees with the prescribed temperature at time[0]")
+        else:
+            # every region that touches a prescribed node must start at the prescribed value
+            for node_id, value in zip(fixed, d0):
+                starts = {name: by_region[name] for name in touching(node_id)}
+                tol = rounding * max(floor, abs(value), *(abs(v) for v in starts.values()))
+                if any(abs(v - value) > tol for v in starts.values()):
+                    raise ValueError(f"initial_temperature disagrees with the prescribed temperature at time[0] at node "
+                                     f"{int(node_id)}, shared by regions {starts}: give the prescribed value per time, "
+                                     f"starting at the regions' common initial temperature")
+
+
 def solve_phase_change_heat_regions(mesh, *, regions, time, initial_temperature, prescribed_temperature,
                                     heat_source_density=None, inward_heat_flux=None, convection=None, lumped_mass=True):
     """Transient heat conduction with solid-liquid phase change over several material regions, backward Euler, SI.
@@ -815,30 +843,8 @@ def solve_phase_change_heat_regions(mesh, *, regions, time, initial_temperature,
     source = 0.0 if heat_source_density is None else _real(heat_source_density, "heat_source_density")
     dirichlet = _dirichlet(prescribed_temperature, n)
     fixed = np.array(list(dirichlet), dtype=int)
-    if len(fixed):
-        d0 = _sample(dirichlet, times[0])
-        # near 0 a temperature is compared to 1 K, or to the problem's largest temperature where that is smaller (as
-        # solve_phase_change_heat compares it)
-        melting = [abs(float(m[key])) for m in regions.values() if isinstance(m, Mapping)
-                   for key in ("solidus_temperature", "liquidus_temperature") if key in m]
-        starts_all = list(by_region.values()) if by_region is not None else list(np.abs(T0))
-        floor = min(1.0, max([*melting, *(abs(float(v)) for v in starts_all),
-                              *(float(np.max(np.abs(_sample(dirichlet, t)))) for t in times)]))
-        rounding = 32 * np.finfo(float).eps
-        if by_region is None:
-            gap, given = np.abs(T0[fixed] - d0), np.maximum(np.abs(T0[fixed]), np.abs(d0))
-            if np.any(gap > rounding * np.maximum(given, floor)):
-                raise ValueError("initial_temperature disagrees with the prescribed temperature at time[0]")
-        else:
-            # every region that touches a prescribed node must start at the prescribed value
-            for node_id, value in zip(fixed, d0):
-                touching = sorted({names[r] for r in reg[np.any(mesh.triangles == node_id, axis=1)]})
-                starts = {name: by_region[name] for name in touching}
-                tol = rounding * max(floor, abs(value), *(abs(v) for v in starts.values()))
-                if any(abs(v - value) > tol for v in starts.values()):
-                    raise ValueError(f"initial_temperature disagrees with the prescribed temperature at time[0] at node "
-                                     f"{int(node_id)}, shared by regions {starts}: give the prescribed value per time, "
-                                     f"starting at the regions' common initial temperature")
+    _check_region_start(regions, by_region, T0, dirichlet, times, fixed,
+                        lambda node_id: sorted({names[r] for r in reg[np.any(mesh.triangles == node_id, axis=1)]}))
     G, Hc, B = _boundary(mesh, inward_heat_flux, convection)
     # every selected edge is validated as transient heat validates it: an edge listed twice (in one tag, reversed,
     # or in two tags) would otherwise be loaded twice, and an interior edge or a flux on a fully prescribed edge

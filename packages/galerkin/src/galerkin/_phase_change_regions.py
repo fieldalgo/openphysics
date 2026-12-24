@@ -438,6 +438,18 @@ TARGET = 1e-12
 FLOOR = 1e-8
 
 
+class _Watched(list):
+    """A residual history that calls ``notify()`` after each appended value (the 3D solve's monitor)."""
+
+    def __init__(self, values, notify):
+        super().__init__(values)
+        self._notify = notify
+
+    def append(self, value):
+        super().append(value)
+        self._notify()
+
+
 def solve(mesh, regions, times, T0, dirichlet, sample, G, Hc, B, source, lumped, limits, error, by_region=None,
           ambient=()):
     """The region solve (NumPy, SI). ``limits`` = (MAX_ITERATIONS, ITERATIONS_PER_NODE, MAX_HALVINGS,
@@ -445,19 +457,50 @@ def solve(mesh, regions, times, T0, dirichlet, sample, G, Hc, B, source, lumped,
     or None for the nodal T0) sets each node's mixture enthalpy from every region's own initial temperature.
     ``ambient``: the convection ambient temperatures (for the drive's resolution check). Returns a dict of
     histories."""
-    max_iterations, per_node, max_halvings, relaxation_steps, balance_tolerance, balance_kept = limits
     names = list(mesh.region_names)
-    n = mesh.num_nodes
-    edges, K1r, wr, Mr, cells = region_system(mesh, names, lumped)
+    system = region_system(mesh, names, lumped)
+    F = np.zeros(mesh.num_nodes)
+    area = mesh.areas()
+    np.add.at(F, mesh.triangles.ravel(), np.repeat(source * area / 3.0, 3))
+    return advance(names, mesh.triangles, system, F, regions, times, T0, dirichlet, sample, G, Hc, B, lumped, limits,
+                   error, by_region=by_region, ambient=ambient, driven=bool(np.any(G) or np.any(source)))
+
+
+def advance(names, elements, system, F, regions, times, T0, dirichlet, sample, G, Hc, B, lumped, limits, error,
+            by_region=None, ambient=(), driven=False, radiation=None, linear=None, monitor=None, record=None):
+    """The backward-Euler steps of the region solve on an assembled system, in any dimension.
+
+    ``elements`` (E, d+1) node ids and ``system`` = ``region_system``'s (edges, K1r, wr, Mr, cells) for those
+    elements; ``F`` the nodal source load; ``driven`` whether a flux or a source drives the problem (else the drive's
+    resolution is checked). The 2D solve passes none of the rest, which the 3D solve (galerkin.phase_change3d) uses:
+
+    - ``radiation``: an object with ``outward(T)``, ``magnitude(T)``, ``drive(T)`` (the net rate's size per node),
+      ``tangent(T)``, ``summands(T)`` (eps sigma (T^4 + T_amb^4) A), ``bound_matrix(T_max)`` (the consistent face
+      matrix of 4 eps sigma T_max^3), ``nodes`` and ``levels`` (ambient temperatures): its outward rate joins the
+      residual and the convection's place in the balance, its tangent the Jacobian, its summands the balance's
+      convection-summand level; a trial with a radiating node at T <= 0 K is not admissible, and a relaxation step
+      that takes one there raises; the relaxation adds bound_matrix(T_max) / (min capacity), T_max the largest of
+      the iterate, the previous step, the ambients and the prescribed values;
+    - ``linear(T, dT, ks, dt, R, jacobian)``: the Newton direction instead of the direct solve of
+      ``jacobian()``'s free block;
+    - ``monitor(i, iterations, r, H)``: called after every iteration of step i with its residual and iterate;
+    - ``record``: an object whose ``begin(context)`` is called before the first step (``context``: node, laws,
+      weights_by_region, H, T, d, lumped, masses) and ``step(i, H, T, storage, R, reaction, parts, d, iterations,
+      norms, dt)`` after each accepted step instead of appending the nodal histories (``parts`` = (convective,
+      radiative) outward rates, each None where absent); the residual histories are kept either way.
+    """
+    max_iterations, per_node, max_halvings, relaxation_steps, balance_tolerance, balance_kept = limits
+    n = len(np.asarray(G))
+    edges, K1r, wr, Mr, cells = system
     laws = []
     for r, name in enumerate(names):
-        nodes = np.unique(mesh.triangles[cells[r]])
+        nodes = np.unique(elements[cells[r]])
         if by_region is not None:
             reference = by_region[name]
         else:
             reference = float(np.mean(T0[nodes])) if len(nodes) else 0.0
         laws.append(RegionLaw(name, regions[name], reference))
-    if not np.any(G) and not np.any(source):
+    if not driven:
         refuse_unresolved_drive([T0 if by_region is None else list(by_region.values()), *(sample(t, i) for i, t in enumerate(times)),
                                  list(ambient), *([law.Ts, law.Tl] for law in laws if law.latent > 0)])
     node = NodeLaw(laws, wr)
@@ -476,9 +519,6 @@ def solve(mesh, regions, times, T0, dirichlet, sample, G, Hc, B, source, lumped,
     member = [wr[r] > 0 for r in range(len(laws))]
     fixed = np.array(list(dirichlet), dtype=int)
     free = np.setdiff1d(np.arange(n), fixed)
-    F = np.zeros(n)
-    area = mesh.areas()
-    np.add.at(F, mesh.triangles.ravel(), np.repeat(source * area / 3.0, 3))
 
     def check_range(T, where):
         for r, law in enumerate(laws):
@@ -555,8 +595,17 @@ def solve(mesh, regions, times, T0, dirichlet, sample, G, Hc, B, source, lumped,
             R = R + conv
             scale = scale + abs_Hc @ np.abs(T) + np.abs(B)
             target = target + abs_Hc @ np.abs(T - T_common) + np.abs(B0)
+        parts = (conv, None)
+        if radiation is not None:
+            # the outward radiation joins the convection's place: in the residual, its scales and the balance
+            rad = radiation.outward(T)
+            parts = (conv, rad)
+            R = R + rad
+            conv = rad if conv is None else conv + rad
+            scale = scale + radiation.magnitude(T)
+            target = target + radiation.drive(T)
         absolute = scale + abs_M @ (np.abs(H) + np.abs(H_old)) / dt
-        return R, (scale, target, absolute), storage, conv, T, dT, ks
+        return R, (scale, target, absolute), storage, conv, T, dT, ks, parts
 
     def normalized(R, scales):
         """max|R| over the free rows' driving scale, floored at the rounding of their absolute terms."""
@@ -592,6 +641,8 @@ def solve(mesh, regions, times, T0, dirichlet, sample, G, Hc, B, source, lumped,
             J = J + K1r[r] @ diags_array(ks[r] * dT)
         if Hc is not None:
             J = J + Hc @ diags_array(dT)
+        if radiation is not None:
+            J = J + radiation.tangent(T) @ diags_array(dT)
         return J
 
     def solve_free(J, rhs):
@@ -602,7 +653,12 @@ def solve(mesh, regions, times, T0, dirichlet, sample, G, Hc, B, source, lumped,
     def newton_direction(H, H_old, T_old, dt, R):
         side = -np.sign(R)
         for _ in range(3):
-            delta = solve_free(jacobian(H, H_old, T_old, dt, side), -R)
+            if linear is None:
+                delta = solve_free(jacobian(H, H_old, T_old, dt, side), -R)
+            else:
+                T, dT = node.temperature(H, side)
+                delta = linear(T, dT, kirchhoff(T)[1], dt, R,
+                               lambda side=side: jacobian(H, H_old, T_old, dt, side))
             kink = node.at_kink(H) & (delta != 0)
             wrong = kink & (np.sign(delta) != side)
             if not wrong.any():
@@ -613,6 +669,8 @@ def solve(mesh, regions, times, T0, dirichlet, sample, G, Hc, B, source, lumped,
     mu = max(law.max_k for law in laws) / max(float(node.min_slope.min()), _TINY)
 
     def admissible(T):
+        if radiation is not None and not np.all(T[radiation.nodes] > 0):
+            return False                       # radiation needs absolute temperatures
         return all(law.covers(T[member[r]]) for r, law in enumerate(laws))
 
     def balance(R, scale, storage, conv):
@@ -637,6 +695,10 @@ def solve(mesh, regions, times, T0, dirichlet, sample, G, Hc, B, source, lumped,
         if Hc is not None:
             T = node.temperature(H)[0]
             level = float((abs_Hc @ (np.abs(T) + abs(T_common) + reference) + np.abs(B)).sum())
+        if radiation is not None:
+            # the radiation summands eps sigma (T^4 + T_amb^4) A: a body at its radiative ambient has net rates of
+            # rounding size, as at its convective one
+            level = level + float(radiation.summands(node.temperature(H)[0]).sum())
         return balance_kept(imbalance, bound, rounding(scale[0], H, H_old, dt).sum(), level, balance_tolerance)
 
     def balanced(R, scale, storage, conv, H, H_old, dt):
@@ -657,6 +719,8 @@ def solve(mesh, regions, times, T0, dirichlet, sample, G, Hc, B, source, lumped,
         R, scale, storage, conv, *_ = residual(H, H_old, T_old, dt)
         r = normalized(R, scale)
         norms, iterations, relaxing = [r], 0, 0
+        if monitor is not None:
+            norms = _Watched(norms, lambda: monitor(i, iterations, norms[-1], H))
         cap = max_iterations + per_node * len(free)
         # converged: the residual target AND the step's own heat balance (a step can meet the residual target with
         # its sum still outside the balance tolerance; it then iterates on). At least one iteration unless the
@@ -671,8 +735,17 @@ def solve(mesh, regions, times, T0, dirichlet, sample, G, Hc, B, source, lumped,
                 Jr = (diags_array(weights) if lumped else sum(Mr)) / dt + mu * sum(K1r)
                 if Hc is not None:
                     Jr = Jr + Hc / max(float(node.min_slope.min()), _TINY)
+                if radiation is not None:
+                    # the radiative slope 4 eps sigma T^3 dT/dH, bounded with the largest temperature in sight
+                    T_max = max(float(np.max(node.temperature(H)[0])), float(np.max(T_old)), *radiation.levels,
+                                *(np.ravel(d) if len(fixed) else ()))
+                    Jr = Jr + radiation.bound_matrix(T_max) / max(float(node.min_slope.min()), _TINY)
                 trial = H + solve_free(Jr, -R)
                 Tt, _ = node.temperature(trial)
+                if radiation is not None and not np.all(Tt[radiation.nodes] > 0):
+                    coldest = float(np.min(Tt[radiation.nodes]))
+                    raise error(i, time=times[i], history=norms,
+                                reason=f"a relaxation step took a radiating node to {coldest!r} K, not above 0 K")
                 if not admissible(Tt):
                     left = [law.name for r_, law in enumerate(laws) if not law.covers(Tt[member[r_]])]
                     Tm = Tt[member[[law.name for law in laws].index(left[0])]]
@@ -714,16 +787,18 @@ def solve(mesh, regions, times, T0, dirichlet, sample, G, Hc, B, source, lumped,
                 break                          # stagnating at the rounding floor
         if r > FLOOR:
             raise error(i, time=times[i], history=norms, reason="residual above 1e-8")
-        return H, iterations, norms
+        return H, iterations, list(norms)
 
     T = node.temperature(H)[0]
     hist = dict(T=[T], H=[H.copy()], d=[d0], its=[], res=[], storage=[], residual=[], reaction=[], C=[])
+    if record is not None:
+        record.begin(dict(node=node, laws=laws, weights_by_region=wr, H=H, T=T, d=d0, lumped=lumped, masses=Mr))
     for i in range(1, len(times)):
         dt = times[i] - times[i - 1]
         H_old, T_old = H.copy(), T.copy()
         d = sample(times[i], i)
         H, its, norms = step(i, H_old, T_old, d)
-        R, scale, storage, conv, T, _, _ = residual(H, H_old, T_old, dt)
+        R, scale, storage, conv, T, _, _, parts = residual(H, H_old, T_old, dt)
         check_range(T, f"at time index {i}")
         reaction = np.zeros(n)
         reaction[fixed] = R[fixed]
@@ -734,6 +809,11 @@ def solve(mesh, regions, times, T0, dirichlet, sample, G, Hc, B, source, lumped,
         if not kept(imbalance, bound, scale, H, H_old, dt):
             raise error(i, time=times[i], history=norms, reason=f"heat balance {float(imbalance):.3g} outside "
                                                                 f"{balance_tolerance:g} of {float(bound):.6g}")
+        if record is not None:
+            record.step(i, H, T, storage, R, reaction, parts, d, its, norms, dt)
+            hist["its"].append(its)
+            hist["res"].append(tuple(norms))
+            continue
         for key, v in (("T", T), ("H", H.copy()), ("d", d), ("storage", storage), ("residual", R),
                        ("reaction", reaction), ("C", out_c)):
             hist[key].append(v)
