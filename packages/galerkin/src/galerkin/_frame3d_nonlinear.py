@@ -34,7 +34,7 @@ import scipy.sparse as sp
 import scipy.sparse.linalg as spla
 
 from . import _rotations as rot
-from .core.eigen import arpack_rng
+from .core.eigen import arpack_rng, arpack_search
 from .core.solve import diagonal_pivot_factor
 
 EPS = np.finfo(float).eps
@@ -825,9 +825,9 @@ def smallest_eigenvalue(ksym):
     if n <= 400:
         w = la.eigvalsh(_dense(ksym), check_finite=False)
     else:
-        w = spla.eigsh(sp.csc_matrix(ksym), k=min(4, n - 2), sigma=0.0, which="LM",
-                       v0=np.random.default_rng(0).standard_normal(n), return_eigenvectors=False,
-                       **arpack_rng("eigsh"))
+        w = arpack_search(spla.eigsh, sp.csc_matrix(ksym), k=min(4, n - 2), sigma=0.0, which="LM",
+                          v0=np.random.default_rng(0).standard_normal(n), return_eigenvectors=False,
+                          **arpack_rng("eigsh"))
     return float(w[np.argmin(np.abs(w))])
 
 

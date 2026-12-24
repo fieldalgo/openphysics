@@ -25,7 +25,7 @@ from . import _laminate_common, laminated_plate as _lp, mindlin_plate as _mp, sh
 from ._plate_common import SEVEN_RULE, PlateGeometry, bending_operator, check_rigid, plate_constraints
 from ._public import refuse_text
 from .core.checks import contains_live
-from .core.eigen import arpack_rng
+from .core.eigen import arpack_rng, arpack_search
 from .mesh import ShellMesh
 
 #: pencils up to this size are solved densely
@@ -424,9 +424,9 @@ def _largest_magnitude(other, stiffness, solve, k):
     if size <= DENSE or k >= size - 1:
         theta, x = la.eigh(other.toarray(), stiffness.toarray())
     else:
-        theta, x = eigsh(other, k=k, M=stiffness, Minv=LinearOperator(stiffness.shape, matvec=solve, dtype=float),
-                         which="LM", ncv=min(size, max(3 * k, 40)),
-                         v0=np.random.default_rng(0).standard_normal(size), **arpack_rng("eigsh"))
+        theta, x = arpack_search(eigsh, other, k=k, M=stiffness, Minv=LinearOperator(stiffness.shape, matvec=solve, dtype=float),
+                                 which="LM", ncv=min(size, max(3 * k, 40)),
+                                 v0=np.random.default_rng(0).standard_normal(size), **arpack_rng("eigsh"))
     order = np.argsort(-np.abs(theta), kind="stable")
     return theta[order], x[:, order]
 

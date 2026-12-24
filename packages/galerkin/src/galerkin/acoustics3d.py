@@ -70,7 +70,7 @@ from ._missing_modes import complete, negative_eigenvalues
 from ._public import ResultSurface, refuse_tagged_text, refuse_text
 from . import _thermoviscous
 from ._pivot_check import clearly_regular as _clearly_regular, pivots_accepted as _pivots_accepted
-from .core.eigen import arpack_rng
+from .core.eigen import arpack_rng, arpack_search
 from .perforated_plates import PerforatedPlate, PerforatedPlateWarning
 from .perforated_plates import absorber_contact as _absorber_contact, layer_impedance as _layer_impedance
 from .porous_acoustics import (SHEET_RATIO, MovingFrame, PorousMaterialWarning, lies_on as _lies_on, frame_contacts as _frame_contacts,
@@ -1415,11 +1415,11 @@ def _solve_many(matrix, points, rhs):
 SAMPLE_BACKWARD_ERROR = 1e-10
 
 
-def _lowest_modes(k, m, count, shift, points):
+def _lowest_modes(k, m, count, shift, points, search=arpack_search):
     """The ``count`` lowest eigenpairs of K x = lambda M x, K semidefinite, searched about ``shift`` < 0 and counted: rooms
     that do not touch share every frequency when they are equal, and one start vector can miss a copy."""
-    values, vectors = eigsh(k, k=count, M=m, sigma=shift, which="LM",
-                            v0=np.random.default_rng(0).standard_normal(k.shape[0]), **arpack_rng("eigsh"))
+    values, vectors = search(eigsh, k, k=count, M=m, sigma=shift, which="LM",
+                             v0=np.random.default_rng(0).standard_normal(k.shape[0]), **arpack_rng("eigsh"))
     order = np.argsort(values)
     values, vectors = values[order], vectors[:, order]
     factor = []
@@ -1464,11 +1464,12 @@ def solve_acoustic_modes_3d(mesh, *, mass_density, speed_of_sound, mode_count=1,
     # a fixed start vector and a seeded restart generator (as cavity.py): without them ARPACK starts from
     # operating-system entropy and the result differs from run to run in the last bits
     shift = -1e-6 * scale
+    rooms, label = connected_components(abs(kf) + abs(mf), directed=False)
     try:
-        values, vectors = _lowest_modes(kf, mf, int(mode_count), shift, mesh.nodes[free])
+        values, vectors = _lowest_modes(kf, mf, int(mode_count), shift, mesh.nodes[free],
+                                        **({} if rooms == 1 else {"search": lambda solver, *args, **options: solver(*args, **options)}))
     except ArpackNoConvergence:
         # one start vector meets the copies of equal rooms one by one, and with many it stops: each room by itself
-        rooms, label = connected_components(abs(kf) + abs(mf), directed=False)
         if rooms == 1:
             raise
         found = []
