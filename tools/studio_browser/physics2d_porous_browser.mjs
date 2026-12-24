@@ -55,7 +55,7 @@ async function openPage(browser, viewport) {
   return {page, seen};
 }
 async function openType(page, type, words) {
-  await page.selectOption('[data-p2d-type]', type);
+  await page.selectOption('[data-p2d-type]', type); await page.click('[data-p2d-type-open]');
   await page.waitForFunction(w => document.getElementById('view-detail')?.textContent.includes(w), words, {timeout: 10000});
   await settle(page, 600);
 }

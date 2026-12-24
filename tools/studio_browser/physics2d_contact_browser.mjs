@@ -59,13 +59,13 @@ async function openPage(browser, viewport) {
   return {page, seen};
 }
 async function openType(page, type, words) {
-  await page.selectOption('[data-p2d-type]', type);
+  await page.selectOption('[data-p2d-type]', type); await page.click('[data-p2d-type-open]');
   await page.waitForFunction(w => document.getElementById('view-detail')?.textContent.includes(w), words, {timeout: 10000});
   await settle(page, 600);
 }
 async function openExample(page, pattern) {
   const value = await page.$$eval('[data-p2d-example] option', (os, p) => os.find(o => new RegExp(p).test(o.textContent))?.value, pattern);
-  await page.selectOption('[data-p2d-example]', value); await settle(page, 800);
+  await page.selectOption('[data-p2d-example]', value); await page.click('[data-p2d-example-open]'); await settle(page, 800);
 }
 const pixels = page => page.$eval('[data-p2d-canvas]', cv => { const d = cv.getContext('2d').getImageData(0, 0, cv.width, cv.height).data; let h = 0;
   for (let i = 0; i < d.length; i += 97) h = (h * 31 + d[i]) >>> 0; return h; });

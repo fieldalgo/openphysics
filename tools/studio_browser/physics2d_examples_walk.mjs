@@ -50,7 +50,7 @@ for (const [value, title] of options) {
   const errorsBefore = seen.console.length + seen.pageErrors.length;
   const row = {title, ok: true, problems: []};
   const problem = p => { row.problems.push(p); row.ok = false; };
-  await page.selectOption('[data-p2d-example]', value);
+  await page.selectOption('[data-p2d-example]', value); await page.click('[data-p2d-example-open]');
   await page.waitForSelector('[data-p2d-run]:not([disabled])', {timeout: 60000});
   await settle(page, 800);
   row.kind = await text(page, '#view-detail h2, #view-detail h3');

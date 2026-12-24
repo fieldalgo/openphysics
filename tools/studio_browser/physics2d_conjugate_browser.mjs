@@ -53,7 +53,7 @@ async function openPage(browser, viewport) {
 }
 /** the chip example, opened by choosing its type in the Problem types menu (another adapter's first example) */
 async function openChip(page) {
-  await page.selectOption('[data-p2d-type]', TYPE);
+  await page.selectOption('[data-p2d-type]', TYPE); await page.click('[data-p2d-type-open]');
   await page.waitForFunction(() => /Conjugate heat transfer/.test(document.getElementById('view-detail')?.textContent ?? ''), null, {timeout: 10000});
   await settle(page, 600);
 }

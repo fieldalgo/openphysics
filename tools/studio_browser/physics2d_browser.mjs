@@ -85,7 +85,7 @@ async function runCase(browser, c) {
   const {page, seen} = await openPage(browser, {width: 1440, height: 900});
   await openCard(page);
   const detail = {};
-  await page.selectOption('[data-p2d-example]', String(c.index));
+  await page.selectOption('[data-p2d-example]', String(c.index)); await page.click('[data-p2d-example-open]');
   await settle(page, 600);
   await edit(page, c);
   detail.estimate = await page.textContent('[data-p2d-estimate]').catch(() => null);
@@ -153,15 +153,15 @@ async function stateChecks(browser) {
   const {page, seen} = await openPage(browser, {width: 1440, height: 900});
   await openCard(page);
   // F5: the reader's refusal at the row its path names (the channel as Navier–Stokes: glycerol gives no mass_density)
-  await page.selectOption('[data-p2d-example]', '0'); await settle(page, 600);
-  await page.selectOption('[data-p2d-type]', 'flow.navier_stokes2d'); await settle(page, 800);
+  await page.selectOption('[data-p2d-example]', '0'); await page.click('[data-p2d-example-open]'); await settle(page, 600);
+  await page.selectOption('[data-p2d-type]', 'flow.navier_stokes2d'); await page.click('[data-p2d-type-open]'); await settle(page, 800);
   await page.click('[data-p2d-select="materials.glycerol"]'); await settle(page);
   const refusedAt = await page.$eval('[data-p2d-refused]', e => [e.dataset.p2dRefused, e.textContent]).catch(() => null);
   const setter = await (async () => { await page.click('[data-p2d-select="materials.glycerol"]'); await page.fill('[data-flow-material] [name="dynamic_viscosity"]', '0 Pa s');
     await page.click('[data-flow-material] button[type="submit"]'); await settle(page); return page.textContent('[data-p2d-status]'); })();
   record('F5 refusal at its row', !!refusedAt && refusedAt[0] === 'materials.glycerol' && /mass_density/.test(refusedAt[1]) &&
     /must be above 0/.test(setter ?? ''), {refusedAt, setter});
-  await page.selectOption('[data-p2d-example]', '2'); await settle(page, 600);
+  await page.selectOption('[data-p2d-example]', '2'); await page.click('[data-p2d-example-open]'); await settle(page, 600);
   // F8: Cancel during a run
   await page.click('[data-p2d-run]');
   await page.waitForSelector('[data-p2d-cancel]:not([hidden])');
@@ -202,7 +202,7 @@ async function widths(browser) {
   for (const [w, h] of [[1280, 800], [1440, 900], [390, 844]]) {
     const {page} = await openPage(browser, {width: w, height: h});
     await openCard(page);
-    await page.selectOption('[data-p2d-example]', '0'); await settle(page, 600);
+    await page.selectOption('[data-p2d-example]', '0'); await page.click('[data-p2d-example-open]'); await settle(page, 600);
     await runAndWait(page);
     await page.waitForSelector('[data-p2d-canvas]');
     const m = await page.evaluate(() => { const c = document.querySelector('[data-p2d-canvas]').getBoundingClientRect();

@@ -52,7 +52,7 @@ async function openStartup(browser, viewport) {
   const value = await page.waitForFunction(() => [...document.querySelectorAll('[data-p2d-example] option')]
     .find(o => /^Start-up of channel flow/.test(o.textContent))?.value, null, {timeout: 30000}).then(h => h.jsonValue());
   const title = await page.$eval(`[data-p2d-example] option[value="${value}"]`, o => o.textContent);
-  await page.selectOption('[data-p2d-example]', value);
+  await page.selectOption('[data-p2d-example]', value); await page.click('[data-p2d-example-open]');
   await page.waitForFunction(() => document.getElementById('view-detail')?.textContent.includes('Navier–Stokes flow in time'), null, {timeout: 10000});
   await settle(page, 600);
   return {page, seen, title};
@@ -138,7 +138,7 @@ async function check(browser, v) {
   // another example opened in the same tab after the run: the earlier map's resize observer is gone, so a resize
   // draws nothing of the earlier record (no page error)
   const other = await page.$$eval('[data-p2d-example] option', os => os.map(o => [o.value, o.textContent]).find(([v, t]) => v && !/^Start-up of channel flow/.test(t)));
-  await page.selectOption('[data-p2d-example]', other[0]); await settle(page, 800);
+  await page.selectOption('[data-p2d-example]', other[0]); await page.click('[data-p2d-example-open]'); await settle(page, 800);
   await page.setViewportSize({width: v.viewport.width - 40, height: v.viewport.height}); await settle(page, 400);
   await page.setViewportSize(v.viewport); await settle(page, 400);
   d.otherExample = {title: other[1], errors: seen.pageErrors.length};

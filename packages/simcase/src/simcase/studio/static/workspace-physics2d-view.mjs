@@ -290,6 +290,7 @@ export function createPhysics2dView(ctx){
  let visible=false,doc=null,title='',examples=null,records=[],viewed=null,field=null,running=null,message='',refusal=null,checked=null,
   selection='type',probe='',showArrows=true,clickMode='probe',seeds=[],lines=[],zoom=1,center=null,resize=null,instant=null,colourRange='all',shownMap=null,historyFrom=null,hiddenIsolines=new Set(),openHistories=new Set(),
   asking=false,   // S9: the cost confirmation is showing
+  shownExample=null,chosen={type:null,example:null},   // the example open (its index), and a choice made in a list but not yet opened
   submitting=null,refusedEdit=null,   // the settings form whose submit is being applied; a refused edit shown at its form
   opened=0,   // the open document's token (S0): open() moves it on; a run or check answer for an earlier token is dropped
   dropping=null,   // the cancel of a run left behind by open(), which a new run waits for (one run at a time)
@@ -321,7 +322,7 @@ export function createPhysics2dView(ctx){
   running=null;left.dropped=true;
   if(left.id)dropping=ctx.request(`/api/physics2d/runs/${encodeURIComponent(left.id)}/cancel`,{}).catch(()=>null);
  }
- function open(next,{asTitle=null,runs=[]}={}){
+ function open(next,{asTitle=null,runs=[],example=null}={}){
   // the same text again (its session saved and opened here) keeps the time or sweep index; another model does not
   const same=doc!==null&&JSON.stringify(next)===JSON.stringify(doc);
   adapterFor(next);dropRun();resize?.disconnect();resize=null;opened++;asking=false;doc=JSON.parse(JSON.stringify(next));title=asTitle||doc.name||W.app;records=runs.slice();viewed=records.length?records.length-1:null;
@@ -329,6 +330,7 @@ export function createPhysics2dView(ctx){
   openedSha=records.length?records[records.length-1].result_sha256??null:null;exportNote='';
   // nothing of another document stays: its status text (a failure's words) and its time or sweep index
   field=null;probe='';seeds=[];lines=[];zoom=1;center=null;shownMap=null;visible=true;selection='type';checked=null;message='';historyFrom=null;hiddenIsolines=new Set();openHistories=new Set();refusedEdit=null;
+  shownExample=example;chosen={type:null,example:null};
   if(!same)instant=null;
   ctx.ui.page='Model';check();render();
  }
@@ -499,9 +501,13 @@ export function createPhysics2dView(ctx){
 
  // -- graphics
  function toolbar(){
-  const types=typesOf(),current=doc?entryOf(doc).e.type:null;
-  return `<div class="mag-toolbar p2d-toolbar"><label>${esc(W.problem_types)} <select data-p2d-type>${types.map(t=>`<option value="${esc(t)}"${t===current?' selected':''}>${esc(adapters().find(a=>a.types.includes(t)).kindWords(t))}</option>`).join('')}</select></label>`+
-   `<label>${esc(W.open_example)} <select data-p2d-example><option value="">—</option>${(examples||[]).map((x,i)=>`<option value="${i}">${esc(x.title)}</option>`).join('')}</select></label>`+
+  // a list only chooses (the arrow keys step through it); its Open button opens the choice (WCAG 3.2.2)
+  const types=typesOf(),current=chosen.type??(doc?entryOf(doc).e.type:null),example=chosen.example??(shownExample===null?'':String(shownExample));
+  const openButton=(attr,name)=>`<button type="button" ${attr} aria-label="${esc(name)}">${esc(W.open_chosen)}</button>`;
+  return `<div class="mag-toolbar p2d-toolbar"><span class="p2d-choose"><label>${esc(W.problem_types)} <select data-p2d-type>${types.map(t=>`<option value="${esc(t)}"${t===current?' selected':''}>${esc(adapters().find(a=>a.types.includes(t)).kindWords(t))}</option>`).join('')}</select></label>`+
+   `${openButton('data-p2d-type-open',W.open_chosen_type)}</span>`+
+   `<span class="p2d-choose"><label>${esc(W.open_example)} <select data-p2d-example><option value=""${example===''?' selected':''}>—</option>${(examples||[]).map((x,i)=>`<option value="${i}"${String(i)===example?' selected':''}>${esc(x.title)}</option>`).join('')}</select></label>`+
+   `${openButton('data-p2d-example-open',W.open_chosen_example)}</span>`+
    `<label>${esc(W.open_file)} <input type="file" accept=".json,application/json" data-p2d-file></label>`+
    `<label>${esc(W.open_session)} <input type="file" accept=".json,application/json" data-p2d-session></label>`+
    `<button type="button" data-p2d-run${running||!doc?' disabled':''}>${esc(running?W.running:W.run)}</button>`+
@@ -603,6 +609,16 @@ export function createPhysics2dView(ctx){
   }catch(e){say(e.message,'error');}
   render();
  }
+ const openExample=i=>open(examples[i].document,{asTitle:examples[i].title,example:i});
+ function openType(type){
+  if(!type)return;
+  if(doc&&adapter().types.includes(type)&&!adapter().opensExampleForType){chosen.type=null;edit(x=>adapterFor(x).newType(x,type));return;}
+  // another adapter's type, or a type its adapter opens from an example: the first shipped example of that type
+  // (an adapter's setters do not turn one problem into another)
+  const a=adapters().find(x=>x.types.includes(type)),typeOf=x=>Object.values(x.document?.physics||{})[0]?.type;
+  let i=(examples||[]).findIndex(x=>x.adapter===a?.id&&typeOf(x)===type);if(i<0)i=(examples||[]).findIndex(x=>x.adapter===a?.id);
+  if(i>=0)openExample(i);else{say(`No shipped example of ${type}.`,'error');render();}
+ }
  function graphics(host){
   const rec=record();
   let html=toolbar();
@@ -612,14 +628,12 @@ export function createPhysics2dView(ctx){
   if(doc)html+=`<p class="note" data-p2d-scope>${esc(words('page_scope',{types:typesOf().join(', ')}))}</p>`;
   if(rec)html+=results(rec);else if(doc)html+=`<p class="note">${esc(W.no_run)}</p>`;
   host.innerHTML=html;
-  host.querySelector('[data-p2d-type]')?.addEventListener('change',ev=>{const type=ev.target.value;
-   if(doc&&adapter().types.includes(type)&&!adapter().opensExampleForType){edit(x=>adapterFor(x).newType(x,type));return;}
-   // another adapter's type, or a type its adapter opens from an example: the first shipped example of that type
-   // (an adapter's setters do not turn one problem into another)
-   const a=adapters().find(x=>x.types.includes(type)),typeOf=x=>Object.values(x.document?.physics||{})[0]?.type;
-   let i=(examples||[]).findIndex(x=>x.adapter===a?.id&&typeOf(x)===type);if(i<0)i=(examples||[]).findIndex(x=>x.adapter===a?.id);
-   if(i>=0)open(examples[i].document,{asTitle:examples[i].title});else say(`No shipped example of ${type}.`,'error');});
-  host.querySelector('[data-p2d-example]')?.addEventListener('change',ev=>{const i=ev.target.value;if(i!=='')open(examples[Number(i)].document,{asTitle:examples[Number(i)].title});});
+  // the two lists keep their choice through a redraw; only Open acts on it
+  host.querySelector('[data-p2d-type]')?.addEventListener('change',ev=>{chosen.type=ev.target.value;});
+  host.querySelector('[data-p2d-example]')?.addEventListener('change',ev=>{chosen.example=ev.target.value;});
+  host.querySelector('[data-p2d-type-open]')?.addEventListener('click',()=>openType(host.querySelector('[data-p2d-type]')?.value));
+  host.querySelector('[data-p2d-example-open]')?.addEventListener('click',()=>{const i=host.querySelector('[data-p2d-example]')?.value??'';
+   if(i!==''&&examples?.[Number(i)])openExample(Number(i));else{say(W.choose_example,'error');render();}});
   host.querySelector('[data-p2d-file]')?.addEventListener('change',ev=>{const f=ev.target.files?.[0];if(f)openFile(f,false);});
   host.querySelector('[data-p2d-session]')?.addEventListener('change',ev=>{const f=ev.target.files?.[0];if(f)openFile(f,true);});
   host.querySelector('[data-p2d-run]')?.addEventListener('click',()=>run());
@@ -712,7 +726,8 @@ export function createPhysics2dView(ctx){
  }
  return {
   kind:'physics2d',active:()=>visible,
-  async openExample(index=0){const list=await loadExamples();open(list[index].document,{asTitle:list[index].title});},
+  async openExample(index=0){const list=await loadExamples();open(list[index].document,{asTitle:list[index].title,example:index});},
+  openType,
   open,
   show(){visible=true;ctx.ui.page='Model';ctx.render();},
   leave(){visible=false;resize?.disconnect();resize=null;},

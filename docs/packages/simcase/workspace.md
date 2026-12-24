@@ -2508,7 +2508,8 @@ semiconductors, `semiconductor.steady2d` ([below](#semiconductors-on-the-2d-page
 - **Open.** **Open example** lists the three shipped flow documents (the channel past a post, the axisymmetric pipe
   inlet and the lid-driven cavity at Re 100) and planar Couette flow with end tractions ±μU/H. **Open document**
   reads a document file; **Open session** reads a session file of this page. **Problem types** switches the type
-  between Stokes and Navier–Stokes.
+  between Stokes and Navier–Stokes. Both lists only choose: the **Open** button beside each opens its choice, so
+  stepping through a list with the arrow keys opens nothing. **Open example** shows the example that is open.
 - **Edit.** The tree lists the type, each material (dynamic viscosity, and the mass density Navier–Stokes reads), each
   boundary name (a prescribed velocity, a traction, or neither: stress-free), the body force and the element size.
   A boundary's row sets its condition and both components, and moves it up or down in its key's order. Shapes are
@@ -2595,6 +2596,10 @@ semiconductors, `semiconductor.steady2d` ([below](#semiconductors-on-the-2d-page
   closed **Table of the values** under it, the plot's points to four significant digits. The page's notes have a text
   contrast of at least 4.5:1. Checked
   with `tools/studio_browser/physics2d_keyboard_browser.mjs` at 1440 and 390 pixels wide.
+- **Lists.** **Problem types** and **Open example** only choose; each one's **Open** button (named *Open the chosen
+  problem type* and *Open the chosen example*) opens the choice and keeps focus. **Colour by**, **Colour range** and
+  the other view lists act at once, since they change only the view, and keep focus. Checked with
+  `tests/simcase/studio_physics2d_open_choice.cjs` and `tools/studio_browser/physics2d_access_browser.mjs` (A2).
 - **Refused edits.** A value the page refuses (such as *abc* where a number and a unit are needed) stays in its field
   as typed. The field is marked invalid (`aria-invalid`), and the refusal is shown just under it, named by the field's
   `aria-describedby` and announced at once (`role="alert"`, on its first drawing only). Focus stays on the field. The

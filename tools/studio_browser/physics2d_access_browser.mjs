@@ -7,6 +7,11 @@
 //  A1 a refused edit by the keyboard: the collector potential's Value typed as "abc" and applied with Enter. The field
 //     keeps "abc", has aria-invalid="true" and aria-describedby naming the refusal, which is role=alert just after the
 //     field; focus stays on the field. Then "-40 mV" with Enter: accepted, the field is valid and the refusal gone.
+//  A2 the lists only choose: with the keyboard on Open example, ArrowDown steps to the porous electrode one option at a
+//     time and opens nothing (the page heading's detail is unchanged, focus stays on the list); Tab reaches its Open
+//     button, and Enter opens the example, keeps focus on Open and the list shows the open example. ArrowDown on
+//     Problem types opens nothing either. After a run, ArrowDown on Colour by and on Colour range redraws the map and
+//     keeps focus on the list.
 // It writes report.json to out-dir and exits non-zero if a check fails.
 import {createRequire} from 'node:module';
 import {mkdir, writeFile} from 'node:fs/promises';
@@ -24,10 +29,43 @@ const record = (name, ok, detail) => { report.checks.push({name, ok, ...detail})
 const settle = (page, ms = 300) => page.waitForTimeout(ms);
 const focusedName = page => page.evaluate(() => { const e = document.activeElement; return !e || e === document.body ? 'body' : (e.getAttribute('aria-label') || e.tagName); });
 
-async function openExample(page, pattern) {
-  const value = await page.waitForFunction(p => [...document.querySelectorAll('[data-p2d-example] option')]
-    .find(o => new RegExp(p).test(o.textContent))?.value, pattern.source, {timeout: 30000}).then(h => h.jsonValue());
-  await page.selectOption('[data-p2d-example]', value); await settle(page, 1200);
+const detail = page => page.textContent('#view-detail');
+const shown = (page, sel) => page.$eval(sel, s => s.options[s.selectedIndex]?.textContent ?? '');
+
+async function openByKeys(page, pattern, v, seen) {
+  const index = await page.waitForFunction(p => [...document.querySelectorAll('[data-p2d-example] option')]
+    .findIndex(o => new RegExp(p).test(o.textContent)), pattern.source, {timeout: 30000}).then(h => h.jsonValue());
+  const d = {start: await detail(page), steps: []};
+  await page.focus('[data-p2d-example]');
+  const from = await page.$eval('[data-p2d-example]', s => s.selectedIndex);
+  for (let i = from; i < index; i++) {
+    await page.keyboard.press('ArrowDown'); await settle(page, 60);
+    if (i === from || i === index - 1) d.steps.push({detail: await detail(page), focus: await focusedName(page), choice: await shown(page, '[data-p2d-example]')});
+  }
+  await page.keyboard.press('Tab'); d.tabbed = await focusedName(page);
+  await page.keyboard.press('Enter'); await settle(page, 1500);
+  d.opened = {detail: await detail(page), focus: await focusedName(page), choice: await shown(page, '[data-p2d-example]')};
+  await page.focus('[data-p2d-type]'); const type = await shown(page, '[data-p2d-type]');
+  await page.keyboard.press('ArrowDown'); await settle(page, 400);
+  d.typeStep = {detail: await detail(page), focus: await focusedName(page), from: type, choice: await shown(page, '[data-p2d-type]')};
+  await page.keyboard.press('ArrowUp'); await settle(page, 200);   // back to the open type
+  const ok = d.steps.length === 2 && d.steps.every(x => x.detail === d.start && x.focus === 'SELECT') && EXAMPLE.test(d.steps.at(-1).choice) &&
+    d.tabbed === 'Open the chosen example' && /porous electrode/.test(d.opened.detail) && d.opened.focus === 'Open the chosen example' &&
+    EXAMPLE.test(d.opened.choice) && d.typeStep.detail === d.opened.detail && d.typeStep.focus === 'SELECT' && d.typeStep.choice !== d.typeStep.from &&
+    !seen.pageErrors.length;
+  record(`A2 lists only choose ${v.name}`, ok, d);
+}
+async function viewLists(page, v, seen) {
+  await page.focus('[data-p2d-run]'); await page.keyboard.press('Enter');
+  await page.waitForSelector('[data-p2d-range]', {timeout: 120000}); await settle(page, 800);
+  const d = {};
+  for (const sel of ['[data-p2d-field]', '[data-p2d-range]']) {
+    await page.focus(sel); const from = await shown(page, sel);
+    await page.keyboard.press('ArrowDown'); await settle(page, 400);
+    d[sel] = {from, to: await shown(page, sel), focus: await page.evaluate(s => document.activeElement?.matches(s) ?? false, sel)};
+  }
+  const ok = Object.values(d).every(x => x.focus && x.from !== x.to) && !seen.pageErrors.length;
+  record(`A2 view lists keep focus ${v.name}`, ok, d);
 }
 
 async function refusedEdit(page, v, seen) {
@@ -62,8 +100,9 @@ async function check(browser, v) {
   await page.waitForSelector('[data-template="physics2d"]');
   await page.click('[data-template="physics2d"]');
   await page.waitForSelector('[data-p2d-run]:not([disabled])', {timeout: 60000});
-  await openExample(page, EXAMPLE);
+  await openByKeys(page, EXAMPLE, v, seen);
   await refusedEdit(page, v, seen);
+  await viewLists(page, v, seen);
   await page.close();
 }
 

@@ -54,7 +54,7 @@ async function openPage(browser, viewport) {
 async function openExample(page, pattern) {
   const value = await page.waitForFunction(p => [...document.querySelectorAll('[data-p2d-example] option')]
     .find(o => new RegExp(p).test(o.textContent))?.value, pattern, {timeout: 30000}).then(h => h.jsonValue());
-  await page.selectOption('[data-p2d-example]', value);
+  await page.selectOption('[data-p2d-example]', value); await page.click('[data-p2d-example-open]');
   await page.waitForFunction(() => document.getElementById('view-detail')?.textContent.includes('Melting and freezing'), null, {timeout: 10000});
   await settle(page, 600);
 }
