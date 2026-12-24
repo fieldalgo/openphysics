@@ -61,6 +61,7 @@ from scipy.spatial import cKDTree
 
 from ._acoustics3d_common import P2_UNIT_MASS as _P2_UNIT_MASS, boundary_matrices as _boundary
 from ._acoustics3d_common import complex_value as _complex_value, face_areas as _face_areas, space as _space
+from ._duct_sections import AcousticEndWarning, note_ends
 from ._interior_interfaces3d import Jumps as _Jumps, cut as _cut, interior_tag_faces as _interior_tag_faces
 from . import _moving_frame3d
 from ._moving_frame3d import cost as moving_frame_cost
@@ -85,7 +86,7 @@ from .core.tets import tet_gradients as _tet_gradients
 from ._wave_cells import AcousticCellsWarning, mesh_dispersion, note_modes, note_pressure
 
 __all__ = ["AcousticPressure3DResult", "AcousticModes3DResult", "AcousticTransient3DResult", "AcousticDispersionWarning",
-           "AcousticCellsWarning",
+           "AcousticCellsWarning", "AcousticEndWarning",
            "PMLBox", "NarrowDuct",
            "solve_acoustic_pressure_3d", "solve_acoustic_modes_3d", "solve_acoustic_transient_3d",
            "AcousticSample3DResult", "AcousticSampleWarning", "solve_acoustic_sample_3d", "hemisphere_directions"]
@@ -833,7 +834,7 @@ def solve_acoustic_pressure_3d(mesh, *, frequency, mass_density, speed_of_sound,
     about 7.5 GB of memory and four minutes per frequency on one core, less on a regular mesh.
 
     AcousticCellsWarning when the cells put about 10 % of the pressure in error; layers, narrow and porous regions are not judged, nor a mesh with a
-    MovingFrame.
+    MovingFrame. AcousticEndWarning when a flat face with the impedance rho c of its gas sends back 5 % or more: it takes in plane waves only.
     """
     if not isinstance(solver, str) or solver not in ("direct", "gmres"):
         raise ValueError(f"solver must be 'direct' or 'gmres', not {solver!r}")
@@ -905,12 +906,17 @@ def solve_acoustic_pressure_3d(mesh, *, frequency, mass_density, speed_of_sound,
             for tag, (faces, _) in group.items():
                 if _faces_outside(linear, faces, setup):
                     raise ValueError(f"face tag {tag!r} has a boundary condition inside the PML layer")
-    imp_groups = []
+    imp_groups, ends = [], []
     for tag, (faces, value) in impedance.items():
         z = _complex_value(value, f"specific_acoustic_impedance[{tag!r}]")
         if z == 0:
             raise ValueError("specific_acoustic_impedance must be nonzero (use prescribed_acoustic_pressure = 0)")
         imp_groups.append((faces, 1.0 / z))
+        owner = face_owners(linear.tets, linear.num_nodes, faces[:, :3])[0].max(axis=1) // 4
+        gas = np.unique(rho[owner] + 1j * c[owner])
+        if len(gas) == 1 and not any(np.isin(owner, cells).any() for cells, *_fluid in (fluids or {}).values()) and not (
+                narrow_regions and np.isin(linear.regions[owner], [linear.region_names.index(n) for n in narrow_regions]).any()):
+            ends.append((tag, faces, z, gas[0].real * gas[0].imag, gas[0].imag))
     vel_groups, layer_load = [], np.zeros(space_nodes, dtype=complex)
     for tag, (faces, value) in velocity.items():
         v = _complex_value(value, f"outward_normal_velocity[{tag!r}]")
@@ -947,12 +953,14 @@ def solve_acoustic_pressure_3d(mesh, *, frequency, mass_density, speed_of_sound,
         if pml is not None:
             x, (lower, upper, _, _, tol) = linear.nodes[linear.tets], setup
             ordinary &= np.all((x >= lower - tol) & (x <= upper + tol), axis=(1, 2))
+        note_ends(np.asarray(linear.nodes if quad is None or cut is not None else quad.nodes), ends, p, f, stacklevel=3)
         return note_pressure(linear, linear.tets if quad is None else quad.tets, order, rho, c, omega, p, ordinary,
                              (np.ones((4, 4)) + np.eye(4))/20 if quad is None else _P2_UNIT_MASS, _GM5, again, stacklevel=3)
     if moving & set(fluids or {}):
         frames = _frames(given_mesh, linear, quad, cut, porous_regions, fluids, moving, sheets, contact, f, rho, velocity, [*pressure, *impedance],
                          tuple(bonded_walls), tuple(sliding_walls))
         p, u, lost = _solve_with_frames(system, rhs, p, fixed, cut, layers if cut is not None else {}, omega, frames, given_space.nodes)
+        note_ends(np.asarray(linear.nodes if quad is None or cut is not None else quad.nodes), ends, p, f, stacklevel=2)
         frame, pores = frames.powers(p, u, omega)
         more = {} if cut is None else dict(interior_impedance_dissipation=lost, interior_transfer_impedance=layers,
                                            interior_impedance_faces=cut.faces, cells=cut.cells, node_origin=cut.origin)
