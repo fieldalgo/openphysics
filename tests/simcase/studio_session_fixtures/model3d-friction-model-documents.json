@@ -45,6 +45,9 @@
   "physics": {
    "indent": {
     "type": "mechanics.contact3d",
+    "accept": {
+     "W-CONTACT-COARSE": "an example of the document: with 2.8 elements to the edge of the contact the force is about 10 % too high and the largest pressure 1.8 times Hertz's"
+    },
     "supports": {
      "left": "roller",
      "bottom": "roller",
@@ -130,6 +133,9 @@
   "physics": {
    "indent": {
     "type": "mechanics.contact3d",
+    "accept": {
+     "W-CONTACT-COARSE": "an example of the document: with 2.8 elements to the edge of the contact the force is about 10 % too high and the largest pressure 1.8 times Hertz's"
+    },
     "supports": {
      "left": "roller",
      "bottom": "roller",
