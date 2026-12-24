@@ -58,6 +58,18 @@ normal heat flux and the heat rate. Where the local model carries no traction th
 **This number is not an error bound.** It mixes a cut too near the detail, a coarse global mesh and a coarse local mesh, and it does not show how
 much of the difference reaches the stress you want. To check a result, move the cut outward and solve again.
 
+Above 0.3 on a cut the solve gives a `SubmodelCutWarning`. Without a warning the result can still be poor. In development runs on a
+twisted cantilever:
+
+| Global mesh | Stress error, global | Stress error, piece | Largest difference | Warning |
+|---|---|---|---|---|
+| linear, three meshes | 88 to 102 % | 56 to 90 % | 0.95 to 3.9 | yes |
+| quadratic, medium, cuts far | 3.2 % | 1.5 % | 0.26 | no |
+| quadratic, medium, cuts near | 3.2 % | **4.9 %** | 0.14 | **no** |
+
+- **A piece with near cuts can be worse than the global model**, and the difference does not show it.
+- **A piece does not rescue a global model that is too stiff.** Use quadratic tetrahedra for the global model in bending.
+
 ## Validation
 
 **The acceptance criteria are registered but have not been run.** During development the solvers were tried on a tapered, twisted cantilever and on

@@ -7,6 +7,7 @@ the cut faces; loads, supports and materials inside the local model are the call
 normal heat flux) of both models is compared at the centroids of the local tetrahedra behind it; forces and heat rates are
 integrated on the face itself.
 """
+import warnings
 from collections.abc import Mapping
 from dataclasses import dataclass
 from types import MappingProxyType
@@ -22,14 +23,21 @@ from .mesh3d import Mesh3D
 from .quadratic_mesh3d import QuadraticMesh3D
 from .thermal3d import QuadraticSteadyHeat3DResult, SteadyHeat3DResult, solve_steady_heat_3d
 
-__all__ = ["CutHeat3D", "CutTraction3D", "SubmodelElasticity3DResult", "SubmodelSteadyHeat3DResult",
+__all__ = ["CutHeat3D", "CutTraction3D", "SubmodelCutWarning", "SubmodelElasticity3DResult", "SubmodelSteadyHeat3DResult",
            "solve_submodel_elasticity_3d", "solve_submodel_steady_heat_3d"]
 
 #: a cut whose mean local traction (or flux) is below this fraction of the largest in the model carries none
 NO_TRACTION = 1e-12
+#: relative difference on a cut above which the solve warns: in 18 development cases (a twisted cantilever, stress near its middle) all
+#: submodels within 5 % of a fine solution stayed below 0.27 and all with 50 % error or more exceeded 0.9
+CUT_WARNING = 0.3
 _CENTROID = np.full(4, 0.25)
 _LIMITS = ("It is not an error bound: it mixes a cut too near the detail, a coarse global mesh and a coarse local mesh, and it "
            "does not show how much of the difference reaches the result of interest.")
+
+
+class SubmodelCutWarning(RuntimeWarning):
+    """The local and the global model disagree strongly on a cut."""
 
 
 @dataclass(frozen=True, eq=False)
@@ -125,6 +133,14 @@ class SubmodelSteadyHeat3DResult(ResultSurface):
     def summary(self):
         """The largest relative heat flux difference on a cut, and what it cannot show."""
         return _summary(self.cuts, "relative_heat_flux_difference", self.nodes_outside, self.largest_outside_distance)
+
+
+def _warn(cuts, name, advice):
+    high = {tag: getattr(cut, name) for tag, cut in cuts.items() if getattr(cut, name) > CUT_WARNING}
+    if high:
+        listed = ", ".join(f"{tag!r} {value:.2g}" for tag, value in high.items())
+        warnings.warn(f"the {name.replace('_', ' ')} exceeds {CUT_WARNING:g} on: {listed}. The local result may be no better than the global "
+                      f"one: refine the global mesh or move the cut away{advice}", SubmodelCutWarning, stacklevel=3)
 
 
 def _linear(mesh):
@@ -255,7 +271,8 @@ def solve_submodel_elasticity_3d(mesh, *, cut_faces, global_mesh, global_result,
     only: give it the loads that the global model has there. A component in ``prescribed_displacement`` wins over the cut.
 
     A cut node outside the global mesh is refused unless it is within ``outside_distance_limit`` (m, default 0) of it; it then
-    takes the displacement of the nearest boundary point. The result compares the tractions of both models on each cut.
+    takes the displacement of the nearest boundary point. The result compares the tractions of both models on each cut;
+    a relative difference above 0.3 gives a ``SubmodelCutWarning``.
     """
     for name, value in (("youngs_modulus", youngs_modulus), ("poisson_ratio", poisson_ratio),
                         ("prescribed_displacement", prescribed_displacement), ("body_force_density", body_force_density)):
@@ -299,6 +316,8 @@ def solve_submodel_elasticity_3d(mesh, *, cut_faces, global_mesh, global_result,
             float(equivalent[chosen].max()) / highest if highest > 0 else float("nan"))
 
     cuts = {tag: compare(cut.of_tag == i, cut.nodes[tag]) for i, tag in enumerate(cut.tags)}
+    _warn(cuts, "relative_traction_difference", "" if base is not global_mesh else
+          "; the global mesh has linear tetrahedra, which are far too stiff in bending: try a QuadraticMesh3D")
     return SubmodelElasticity3DResult(local, MappingProxyType(cuts), compare(cut.of_tag >= 0, cut.all_nodes), outside, largest)
 
 
@@ -353,4 +372,5 @@ def solve_submodel_steady_heat_3d(mesh, *, cut_faces, global_mesh, global_result
                          float(on_face[0][chosen].sum()), float(on_face[1][chosen].sum()), float(reaction[nodes].sum()))
 
     cuts = {tag: compare(cut.of_tag == i, cut.nodes[tag]) for i, tag in enumerate(cut.tags)}
+    _warn(cuts, "relative_heat_flux_difference", "")
     return SubmodelSteadyHeat3DResult(local, MappingProxyType(cuts), compare(cut.of_tag >= 0, cut.all_nodes), outside, largest)
