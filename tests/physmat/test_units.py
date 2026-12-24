@@ -1510,7 +1510,7 @@ COMPRESSIBLE_FLOW_DOCUMENT_MENUS = {"flow_direction": ("1",), "maximum_cell_step
 # simcase's flow.compressible2d saves the Mach number and the density residual, and sums the boundary impulse
 # (output only).
 COMPRESSIBLE_FLOW_OUTPUT_ONLY = {"mach_number": "1", "density_residual": "kg/(m^3 s)",
-                                 "boundary_impulse_per_depth": "N s/m", "step_time": "s", "step_signal_speed": "m/s",
+                                 "boundary_impulse_per_depth": "N s/m", "step_time": "s", "step_signal_speed": "m/s", "boundary_pressure_integral_per_depth": "N/m",
                                  "boundary_mass_flow_per_depth": "kg/(s m)", "boundary_force_per_depth": "N/m"}
 # The registry additions of galerkin.response_spectrum3d (api inputs of a design spectrum and its missing-mass term).
 RESPONSE_SPECTRUM_MENUS = {"period": ("s", "ms"), "spectral_acceleration": ("mm/s^2", "m/s^2"),

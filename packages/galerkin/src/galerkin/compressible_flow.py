@@ -331,7 +331,8 @@ class CompressibleFlow2DResult(ResultSurface):
     misuse_edge_stages_by_tag_at_times: the same, cumulative from the start, at each instant of ``time``;
     misuse_last_time_by_tag: {count name: {tag: t}}, the end time (s) of the last step in which each count grew there;
     step_time (S,) s: the time at the end of each step; step_signal_speed (S,) m/s: the largest |u| + c at its start; boundary_mass_flow_per_depth (S, B) kg/(s m) and
-    boundary_force_per_depth (S, B, 2) N/m: per step and boundary tag, the SSP-RK3-weighted mass and momentum flux out
+    boundary_pressure_integral_per_depth (S, B) N/m: the same weighting of the integral over each tag of the
+    pressure of the cell next to each edge; boundary_force_per_depth (S, B, 2) N/m: per step and boundary tag, the SSP-RK3-weighted mass and momentum flux out
     through the tag (sum dt * force = boundary_impulse_per_depth; sum dt * mass flow = the mass that left);
     its sound speed (gas entering through an outflow; 0 in a correct use);
     velocity_inflow_backflow_edge_stages: SubsonicVelocityInflow and SubsonicMassFluxInflow edge-stages whose inside
@@ -373,6 +374,7 @@ class CompressibleFlow2DResult(ResultSurface):
     step_signal_speed: np.ndarray = None
     boundary_mass_flow_per_depth: np.ndarray = None
     boundary_force_per_depth: np.ndarray = None
+    boundary_pressure_integral_per_depth: np.ndarray = None
     misuse_last_time_by_tag: Mapping = None
 
     coordinate_system = "cartesian"
@@ -383,7 +385,8 @@ class CompressibleFlow2DResult(ResultSurface):
                               "density_residual": "kg/(m^3 s)", "boundary_impulse_per_depth": "N s/m",
                               "wall_edge_midpoints": "m", "wall_traction": "Pa", "wall_shear_stress": "Pa",
                               "inward_heat_flux": "W/m^2", "step_time": "s", "step_signal_speed": "m/s",
-                              "boundary_mass_flow_per_depth": "kg/(s m)", "boundary_force_per_depth": "N/m"})
+                              "boundary_mass_flow_per_depth": "kg/(s m)", "boundary_force_per_depth": "N/m",
+                              "boundary_pressure_integral_per_depth": "N/m"})
 
 
 # ----------------------------------------------------------------------------------------------- geometry
@@ -1065,6 +1068,8 @@ class _Scheme:
         self.boundary_momentum = np.stack([fb[idx, 1:3].sum(axis=0) for idx, _c, _t in self.bnd.groups]) \
             if self.bnd.groups else np.zeros((0, 2))
         self.boundary_mass = np.array([fb[idx, 0].sum() for idx, _c, _t in self.bnd.groups], dtype=float)
+        pb = w[geo.b_cell, 3] * geo.b_len                 # the pressure of the cell next to each boundary edge
+        self.boundary_pressure = np.array([pb[idx].sum() for idx, _c, _t in self.bnd.groups], dtype=float)
         return dU / geo.area[:, None]
 
     def time_step(self, U, courant):
@@ -1318,7 +1323,8 @@ def solve_compressible_flow_2d(mesh, *, gas=None, initial_mass_density, initial_
     walls = []
     impulse = np.zeros((len(boundary.groups), 2))
     residuals = []
-    step_times, mass_flows, forces, signal = [], [], [], []   # per step: end time, RK3-weighted fluxes, max |u| + c
+    step_times, mass_flows, forces, signal, pressures = [], [], [], [], []   # per step: end time, RK3-weighted
+    # fluxes and boundary pressure integrals, max |u| + c
     last_growth = {name: {} for name in _MISUSE_COUNTS}   # count -> tag -> end time of the last step it grew
     before = {name: dict(counts) for name, counts in boundary.by_tag.items()}
     t, step, w2 = 0.0, 0, _stage_two_weight()
@@ -1383,11 +1389,11 @@ def solve_compressible_flow_2d(mesh, *, gas=None, initial_mass_density, initial_
             dt = min(scheme.time_step(U, courant), target - t)
             k1 = residual(U, 1)
             residuals.append(float(np.sqrt(np.sum(area * k1[:, 0] ** 2) / area.sum())))
-            m1, q1 = scheme.boundary_momentum, scheme.boundary_mass
+            m1, q1, s1 = scheme.boundary_momentum, scheme.boundary_mass, scheme.boundary_pressure
             U1 = U + dt * k1
             check(U1, 1)
             U2 = 0.75 * U + w2 * (U1 + dt * residual(U1, 2))
-            m2, q2 = scheme.boundary_momentum, scheme.boundary_mass
+            m2, q2, s2 = scheme.boundary_momentum, scheme.boundary_mass, scheme.boundary_pressure
             check(U2, 2)
             U = U / 3.0 + 2.0 / 3.0 * (U2 + dt * residual(U2, 3))
             impulse += dt * (m1 / 6.0 + m2 / 6.0 + 2.0 / 3.0 * scheme.boundary_momentum)    # SSP-RK3 weights
@@ -1398,6 +1404,7 @@ def solve_compressible_flow_2d(mesh, *, gas=None, initial_mass_density, initial_
             signal.append(scheme.signal_speed)
             forces.append(m1 / 6.0 + m2 / 6.0 + 2.0 / 3.0 * scheme.boundary_momentum)
             mass_flows.append(q1 / 6.0 + q2 / 6.0 + 2.0 / 3.0 * scheme.boundary_mass)
+            pressures.append(s1 / 6.0 + s2 / 6.0 + 2.0 / 3.0 * scheme.boundary_pressure)
             for name, counts in boundary.by_tag.items():
                 for tag, n in counts.items():
                     if n != before[name].get(tag, 0):
@@ -1451,7 +1458,9 @@ def solve_compressible_flow_2d(mesh, *, gas=None, initial_mass_density, initial_
                   density_residual=np.asarray(residuals), boundary_impulse_per_depth=impulse,
                   step_time=np.asarray(step_times, dtype=float), step_signal_speed=np.asarray(signal, dtype=float),
                   boundary_mass_flow_per_depth=np.asarray(mass_flows, dtype=float).reshape(len(step_times), len(boundary.groups)),
-                  boundary_force_per_depth=np.asarray(forces, dtype=float).reshape(len(step_times), len(boundary.groups), 2))
+                  boundary_force_per_depth=np.asarray(forces, dtype=float).reshape(len(step_times), len(boundary.groups), 2),
+                  boundary_pressure_integral_per_depth=np.asarray(pressures, dtype=float).reshape(
+                      len(step_times), len(boundary.groups)))
     nw = len(scheme.walls.edges) if transport_model is not None else 0
     arrays.update(
         wall_edge_midpoints=scheme.walls.midpoints if nw else np.zeros((0, 2)),

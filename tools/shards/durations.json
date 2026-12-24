@@ -1489,7 +1489,6 @@
     "tests/galerkin/test_thermoviscous_acoustics.py": 35.0,
     "tests/simcase/test_acoustics_thermoviscous2d.py": 60.0,
     "tests/simcase/test_compressible_flow2d.py": 205.3,
-    "tests/simcase/test_compressible_flow2d_steady.py": 9.0,
     "tests/galerkin/test_contact_search.py": 3.4,
     "tests/simcase/test_fsi2d.py": 45.0,
     "tests/galerkin/test_compressible_flow_boundaries.py": 373.7,
