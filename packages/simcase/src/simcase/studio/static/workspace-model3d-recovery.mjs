@@ -94,10 +94,10 @@ export function model3dRecoveryText(document,records=[],{shown=null,limit=MAX_RE
  const text=writeModel3dSession(document,null,chosen);
  return {ok:true,text,bytes:byteLength(text),notKept:records.map((r,i)=>r.maps==='kept'&&!keep.has(i)?runName(i):null).filter(Boolean)};
 }
-/** R2c (4.3): Messages, once, when the record leaves out maps: "Browser recovery keeps Run 1's values,
- * not its surface map (16 MiB limit)." ('' when none is left out). */
-export const notKeptMessage=names=>!names.length?'':names.length===1?`Browser recovery keeps ${names[0]}'s values, not its surface map (16 MiB limit).`
- :`Browser recovery keeps the values of ${andList(names)}, not their surface maps (16 MiB limit).`;
+/** R2c (4.3): Messages, once, when the record leaves out maps: one plain line, the same whichever runs it leaves out,
+ * so that it is said once and not again after each run ('' when none is left out). */
+export const NOT_KEPT_MESSAGE='Save the project to keep the result maps: browser recovery keeps only the runs\' values.';
+export const notKeptMessage=names=>names.length?NOT_KEPT_MESSAGE:'';
 /** R2c: the tab's capture for NotebookAutosave: a function giving model3dRecoveryText's text (or throwing
  * its refusal with its code); once called it carries dropped (the runs written without their maps) and
  * note (notKeptMessage), which the autosave hands to its 'saved' state as it does for 2D. */

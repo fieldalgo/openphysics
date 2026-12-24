@@ -192,6 +192,7 @@ const labels = new Map(Object.entries({
   "Restore recent inputs from this browser": "이 브라우저의 최근 입력 복원",
   "Panel dividers: drag or use Left/Right on wide screens. Shift for larger steps; Escape cancels a drag.": "넓은 화면에서는 경계선을 드래그하거나 좌우 방향키로 패널 너비를 조절합니다. Shift를 누르면 더 크게 이동하고 Esc로 드래그를 취소합니다.",
   "Browser copy": "브라우저 복구본",
+  "Save the project to keep the result maps: browser recovery keeps only the runs' values.": "결과 지도를 보관하려면 프로젝트를 저장하세요. 브라우저 복구본은 실행의 값만 보관합니다.",
   "Open browser copy…": "브라우저 복구본 열기…",
   "Restore browser copy…": "브라우저 복구본 복원…",
   "Open a project, session or model file (Ctrl+O)": "프로젝트, 세션 또는 모델 파일 열기 (Ctrl+O)",
