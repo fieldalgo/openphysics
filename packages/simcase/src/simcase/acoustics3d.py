@@ -525,9 +525,11 @@ def _absorption(doc, mesh, p, path, face, f, pressure, means=None):
 
 
 def _solve(doc, mesh, route, built, t_mesh, verbose):
-    from galerkin.acoustics3d import solve_acoustic_modes_3d, solve_acoustic_pressure_3d
+    from galerkin.acoustics3d import AcousticCellsWarning, solve_acoustic_modes_3d, solve_acoustic_pressure_3d
     from galerkin.perforated_plates import PerforatedPlateWarning
     from galerkin.porous_acoustics import PorousMaterialWarning
+
+    from ._late_notes import WAVES, noted
     name, p = next(iter(doc.si["physics"].items()))
     kind = p["type"]
     path = f"physics.{name}"
@@ -570,41 +572,44 @@ def _solve(doc, mesh, route, built, t_mesh, verbose):
             extra["frame_dissipation"] = np.zeros(len(f))
             extra["frame_displacement"] = np.empty((len(f), int(opened.num_nodes), 3), dtype=complex)
         face = _absorption_face(doc, opened, p, path)
-        for j, fj in enumerate(f):
-            try:
-                with warnings.catch_warnings():
-                    warnings.simplefilter("ignore", PorousMaterialWarning)   # noted as W-POROUS-RANGE, -MESH and -FRAME
-                    warnings.simplefilter("ignore", PerforatedPlateWarning)  # noted as W-PERFORATED-PLATE-RANGE and -RIM
-                    layers = {} if not cloths else {"interior_impedances": {**kwargs["interior_impedances"], **{
-                        plates.SCREEN_TAG + name: screens.impedance(entry, float(fj)) for name, entry in cloths.items()}}}
-                    solved = solve_acoustic_pressure_3d(solve_mesh, frequency=float(fj), **{**kwargs, **layers})
-                if moves:
-                    extra["frame_dissipation"][j] = solved.frame_dissipation
-                    corners = frames.AtVertices(solved, opened, solve_mesh.tets if solved.cells is None else solved.cells)
-                    extra["frame_displacement"][j] = corners.frame_displacement
-                    if face is not None:
-                        means.append(corners.face_means(face[0]))
-                pressure[j] = corners.acoustic_pressure if moves else solved.acoustic_pressure
-                if "porous_dissipation" in extra:
-                    extra["porous_dissipation"][j] = solved.porous_dissipation
-                if cloths:
-                    extra["screens"].append(screens.rows(p, solved, tag=plates.SCREEN_TAG))
-                for name in holes:
-                    for key in ("interior_transfer_impedance", "interior_impedance_dissipation"):
-                        extra[key][name][j] = getattr(solved, key)[plates.TAG + name]
-            except MemoryError as exc:
-                raise DocumentError(f"mesh.element_size: at {fj:.6g} Hz {exc or 'the solve did not fit in memory'}", path="mesh.element_size",
-                                    code="E-MESH-COUNT") from exc
-            except ValueError as exc:
-                text = str(exc)
-                if moves:
-                    frames.refusal(exc, path)
-                if "singular" in text:
-                    _refuse(f"{path}.frequency: {text} ({fj:.12g} Hz is a natural frequency of the lossless cavity; "
-                            "move the frequency or give an absorbing specific_acoustic_impedance)", f"{path}.frequency",
-                            "E-DOMAIN")
-                raise DocumentError(f"{path}: the acoustic solve failed: {text}", path=path,
-                                    code="E-CONTRACT") from exc
+        errors = []
+        with noted(doc, AcousticCellsWarning, WAVES):
+            for j, fj in enumerate(f):
+                try:
+                    with warnings.catch_warnings():
+                        warnings.simplefilter("ignore", PorousMaterialWarning)   # noted as W-POROUS-RANGE, -MESH and -FRAME
+                        warnings.simplefilter("ignore", PerforatedPlateWarning)  # noted as W-PERFORATED-PLATE-RANGE and -RIM
+                        layers = {} if not cloths else {"interior_impedances": {**kwargs["interior_impedances"], **{
+                            plates.SCREEN_TAG + name: screens.impedance(entry, float(fj)) for name, entry in cloths.items()}}}
+                        solved = solve_acoustic_pressure_3d(solve_mesh, frequency=float(fj), **{**kwargs, **layers})
+                    errors.append((solved.cell_error, solved.largest_fluid_cell_error))
+                    if moves:
+                        extra["frame_dissipation"][j] = solved.frame_dissipation
+                        corners = frames.AtVertices(solved, opened, solve_mesh.tets if solved.cells is None else solved.cells)
+                        extra["frame_displacement"][j] = corners.frame_displacement
+                        if face is not None:
+                            means.append(corners.face_means(face[0]))
+                    pressure[j] = corners.acoustic_pressure if moves else solved.acoustic_pressure
+                    if "porous_dissipation" in extra:
+                        extra["porous_dissipation"][j] = solved.porous_dissipation
+                    if cloths:
+                        extra["screens"].append(screens.rows(p, solved, tag=plates.SCREEN_TAG))
+                    for name in holes:
+                        for key in ("interior_transfer_impedance", "interior_impedance_dissipation"):
+                            extra[key][name][j] = getattr(solved, key)[plates.TAG + name]
+                except MemoryError as exc:
+                    raise DocumentError(f"mesh.element_size: at {fj:.6g} Hz {exc or 'the solve did not fit in memory'}", path="mesh.element_size",
+                                        code="E-MESH-COUNT") from exc
+                except ValueError as exc:
+                    text = str(exc)
+                    if moves:
+                        frames.refusal(exc, path)
+                    if "singular" in text:
+                        _refuse(f"{path}.frequency: {text} ({fj:.12g} Hz is a natural frequency of the lossless cavity; "
+                                "move the frequency or give an absorbing specific_acoustic_impedance)", f"{path}.frequency",
+                                "E-DOMAIN")
+                    raise DocumentError(f"{path}: the acoustic solve failed: {text}", path=path,
+                                        code="E-CONTRACT") from exc
         if not np.isfinite(pressure).all():
             _refuse(nonfinite, path, "E-DOMAIN")
         pressure.flags.writeable = False
@@ -624,10 +629,11 @@ def _solve(doc, mesh, route, built, t_mesh, verbose):
                                     {name: extra["hole_velocity"][name]})
         if holes or cloths or sheets:                                        # both sides are saved, under the mesh's own tags
             mesh = plates.opened3d(plates.tagged3d(mesh, p, path), p, path).linear
-        response = {"frequency": f, "acoustic_pressure": pressure, **extra}
+        response = {"frequency": f, "acoustic_pressure": pressure, "cell_error": errors, **extra}
     else:
         try:
-            modes = solve_acoustic_modes_3d(load_mesh, **kwargs)
+            with noted(doc, AcousticCellsWarning, WAVES):
+                modes = solve_acoustic_modes_3d(load_mesh, **kwargs)
         except ValueError as exc:
             raise DocumentError(f"{path}: the acoustic mode search failed: {exc}", path=path,
                                 code="E-CONTRACT") from exc
@@ -837,7 +843,9 @@ class AcousticPressure3DRunResult(_AcousticResult):
                              "maximum_acoustic_pressure_amplitude": vo(float(amp[j]), "acoustic_pressure"),
                              "maximum_acoustic_pressure_node": int(node[j]),
                              "maximum_acoustic_pressure_position": results_common.tagged_array(
-                                 self.mesh.nodes[int(node[j])], "position"), **added(j)}
+                                 self.mesh.nodes[int(node[j])], "position"),
+                             "cell_error": self.response["cell_error"][j][0],
+                             "largest_fluid_cell_error": self.response["cell_error"][j][1], **added(j)}
                             for j, fj in enumerate(self.frequency)]})
 
 

@@ -272,7 +272,7 @@ error E-UNIT-NOT-ACCEPTED at physics.solid.conditions.bore.gauge_pressure
 `results.fatigue`의 `W-FATIGUE-UNBOUNDED`, `simcase validate`의 `W-MESHER-MISSING`, 준정전 종류의 `W-CHARGE-REVERSAL`·`W-QUASISTATIC`·`W-WAVEFORM-SAMPLING`·`W-POTENTIAL-JUMP`, `W-MESHER-MISSING`,
 `mechanics.state_space3d`의 `W-FREQUENCY-ROUNDING`, `W-MODEL-ERROR`, `W-NO-EFFECT`(이 유형은 `W-P1-LOCKING`도 냄), 유동 문서의 `W-LAMINAR-LIMIT`, `W-PRESCRIBED-FLOW`, `W-PRESSURE-UNCERTAIN`, `mechanics.elasticity2d` 모서리 균열의 `W-CRACK-GRID`와 `W-CRACK-FACES-OVERLAP`,
 `em.transient_eddy3d`의 `W-CURRENT-STEP`, `thermal.phase_change2d`의 `W-PHASE-STEP`, `thermal.transient2d`와 `thermal.transient3d`의 `W-TRANSIENT-OVERSHOOT`와 `W-TIME-STEP`(뒤의 것은 `results.fatigue`도), `thermal.steady2d`와 `thermal.steady3d`의 `W-SOURCE-RESOLUTION`과 `W-CONDUCTIVITY-RESOLUTION`, `species.transport2d`의
-`W-INFLOW-NO-INLET`, `em.driven3d`·`em.cavity3d`의 `W-WAVELENGTH-MESH`, `em.moving_conductor3d`의 `W-MOVING-AXIAL-FIELD`, `em.driven3d`·`em.tm0_axisymmetric`의 `W-PORT-NEAR`, `acoustics.thermoviscous2d`의 `W-BOUNDARY-LAYER-MESH`·`W-BOUNDARY-LAYER-RANGE`·`W-TRANSMISSION-END`,
+`W-INFLOW-NO-INLET`, `em.driven3d`·`em.cavity3d`와 3D 음향 문서의 `W-WAVELENGTH-MESH`, `em.moving_conductor3d`의 `W-MOVING-AXIAL-FIELD`, `em.driven3d`·`em.tm0_axisymmetric`의 `W-PORT-NEAR`, `acoustics.thermoviscous2d`의 `W-BOUNDARY-LAYER-MESH`·`W-BOUNDARY-LAYER-RANGE`·`W-TRANSMISSION-END`,
 `acoustics.pressure3d`·`acoustics.thermoviscous2d`의 `W-POROUS-RANGE`·`W-POROUS-MESH`·`W-POROUS-FRAME`·`W-ABSORPTION-PLANE-WAVE`·`W-BAND-RESOLUTION`,
 `acoustics.thermoviscous2d`·`acoustics.pressure3d`의 `W-PERFORATED-PLATE-RANGE`·`W-PERFORATED-PLATE-LEVEL`,
 `acoustics.pressure3d`의 `W-PERFORATED-PLATE-RIM`,
@@ -282,7 +282,7 @@ error E-UNIT-NOT-ACCEPTED at physics.solid.conditions.bore.gauge_pressure
 문서 종류와 함께 더한 것들입니다. 이 모듈은 그중 16개를 냅니다(`E-VALUE-FORM`과 `E-GAIN`은 `convert_array`와
 `convert_complex`에서). 영역 문서의 `I-CIRCLE-SIDES`(가장 적은 변으로 메시한 원)와 `simcase validate`의
 `I-CHECKED-AT-RUN`(메시가 있어야 하는 `thermal.phase_change2d` 확인으로, 문서를 실행할 때 함),
-`thermal.steady3d`의 `W-ENCLOSURE-BALANCE`, 선형 역학 형식의 `W-SMALL-STRAIN`, `mechanics.transient3d`의 `W-FEW-TIME-STEPS`, 3D 흐름 문서의 `W-CELLS-ACROSS`(메시가 막거나 거의 풀지 못하는 통로)도 등록부에
+`thermal.steady3d`의 `W-ENCLOSURE-BALANCE`, 와전류 문서의 `W-SKIN-DEPTH`, `em.driven3d`의 `W-ABSORBING-GUIDE`, 선형 역학 형식의 `W-SMALL-STRAIN`, `mechanics.transient3d`의 `W-FEW-TIME-STEPS`, 3D 흐름 문서의 `W-CELLS-ACROSS`(메시가 막거나 거의 풀지 못하는 통로)도 등록부에
 있습니다.
 
 `mechanics.frame_large_displacement3d`도 `E-PATH-STOPPED`(멈춘 하중 경로, 수렴한 부분은 오류와 함께 남음)를 내며,

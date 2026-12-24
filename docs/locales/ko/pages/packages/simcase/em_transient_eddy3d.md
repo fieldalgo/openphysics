@@ -77,6 +77,9 @@ rod.voltage[:, 0]                 # 10 A 계단 뒤 솔레노이드 단자 전�
 `simcase.solve_transient_eddy3d(document, mesh)`는 `build_thermal3d_mesh`의 메시(또는 `mesh3d_from_arrays`로 다시 읽은
 메시)에서 풀고, 메시 시간 없이 `run`의 결과와 비트 단위로 같습니다.
 
+**셀과 표피 깊이.** 모든 구동이 사인이면, 가장 높은 주파수의 표피 깊이에 비해 너무 큰 셀을 `W-SKIN-DEPTH`가 알립니다([규칙](../galerkin/wave_cells.md#표피-깊이)).
+다른 구동은 판단하지 않습니다. `accept`는 이 코드도 받습니다.
+
 ## 결과
 
 `em.transient_eddy3d-result-v1`, 배치 `em-transient-eddy3d-p1-tet-v1`, `summary.json`·`fields.npz`·`model.json`·

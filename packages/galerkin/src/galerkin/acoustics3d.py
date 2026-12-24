@@ -80,8 +80,10 @@ from .assembly3d import assemble_mass_3d as _assemble_mass_3d, assemble_stiffnes
 from .core.checks import refuse_live
 from .core.dissection import cross_section, dissected_factor
 from .core.tets import tet_gradients as _tet_gradients
+from ._wave_cells import AcousticCellsWarning, mesh_dispersion, note_modes, note_pressure
 
 __all__ = ["AcousticPressure3DResult", "AcousticModes3DResult", "AcousticTransient3DResult", "AcousticDispersionWarning",
+           "AcousticCellsWarning",
            "PMLBox", "NarrowDuct",
            "solve_acoustic_pressure_3d", "solve_acoustic_modes_3d", "solve_acoustic_transient_3d"]
 
@@ -99,7 +101,11 @@ class AcousticPressure3DResult(ResultSurface):
     that its first face as given points out of. A tag of ``surface_mass_density`` doubles the nodes in the same way.
 
     With a MovingFrame in ``porous_regions``, else None or 0: frame_displacement (N, 3) m, nan off the frames, and
-    frame_dissipation (W), the part of porous_dissipation that is lost in the frame's own damping."""
+    frame_dissipation (W), the part of porous_dissipation that is lost in the frame's own damping.
+
+    ``cell_error`` estimates the relative error of the pressure (root mean square) from cells that are too large for the waves, and
+    ``largest_fluid_cell_error`` the largest part of it that one fluid makes alone: above the first, the parts of several fluids cancel in it.
+    Both are None with a MovingFrame, which is not judged."""
 
     acoustic_pressure: np.ndarray
     porous_dissipation: float = 0.0
@@ -110,10 +116,13 @@ class AcousticPressure3DResult(ResultSurface):
     node_origin: np.ndarray = None
     frame_displacement: np.ndarray = None
     frame_dissipation: float = 0.0
+    cell_error: float | None = None
+    largest_fluid_cell_error: float | None = None
 
     BASIS = "3d"
     UNITS = MappingProxyType({"acoustic_pressure": "Pa", "porous_dissipation": "W", "interior_impedance_dissipation": "W",
-                              "interior_transfer_impedance": "Pa s/m", "frame_displacement": "m", "frame_dissipation": "W"})
+                              "interior_transfer_impedance": "Pa s/m", "frame_displacement": "m", "frame_dissipation": "W",
+                              "cell_error": "1", "largest_fluid_cell_error": "1"})
 
 
 class AcousticDispersionWarning(UserWarning):
@@ -625,11 +634,12 @@ def _touch_absorbers(given, impedance, cut, fluids, rho, omega):
 
 
 def _solve_direct(matrix, rhs, points=None, layered=False):
-    """The solution of the sparse system, or the refusal of a resonance."""
-    sol = _direct_factor(matrix, points, layered).solve(rhs)
+    """(the solution of the sparse system, its factorization), or the refusal of a resonance."""
+    factor = _direct_factor(matrix, points, layered)
+    sol = factor.solve(rhs)
     if not np.all(np.isfinite(sol)):
         raise ValueError("singular acoustic system: the frequency is a resonance of the cavity")
-    return sol
+    return sol, factor
 
 
 def _with_layers(system, fixed, cut, impedance, omega):
@@ -653,14 +663,20 @@ def _lost_in_layers(y, layers, impedance):
 
 
 def _solve_with_jumps(system, rhs, pressure, fixed, cut, impedance, omega):
-    """(p, {tag: W}) of the cut mesh: ``system`` and ``rhs`` without the layers, ``pressure`` the values at ``fixed`` nodes."""
+    """(p, {tag: W}, the solution for one more nodal load) of the cut mesh: ``system`` and ``rhs`` without the layers, ``pressure`` the values at ``fixed`` nodes."""
     jumps, matrix, layers = _with_layers(system, fixed, cut, impedance, omega)
     y, free = jumps.unknowns(pressure), np.flatnonzero(~fixed)
     scale = jumps.scale(matrix, ~fixed)
     rhs = scale * (jumps.T.T @ rhs - matrix @ y)
     matrix = sp.diags(scale) @ matrix @ sp.diags(scale)
-    y[free] = scale[free] * _solve_direct(matrix.tocsr()[free][:, free].tocsc(), rhs[free])
-    return jumps.T @ y, _lost_in_layers(y, layers, impedance)
+    found, factor = _solve_direct(matrix.tocsr()[free][:, free].tocsc(), rhs[free])
+    y[free] = scale[free] * found
+
+    def again(more):
+        change = np.zeros_like(y)
+        change[free] = scale[free] * factor.solve((scale * (jumps.T.T @ more))[free])
+        return jumps.T @ change
+    return jumps.T @ y, _lost_in_layers(y, layers, impedance), again
 
 
 def _sheets(value, porous_regions, linear, quad, others):
@@ -782,6 +798,9 @@ def solve_acoustic_pressure_3d(mesh, *, frequency, mass_density, speed_of_sound,
     to its face towards the gas. A layer of interior_impedances on a moving frame needs frame_contact {tag: "bonded", "gap" or "carried"}, as in
     ``solve_boundary_layer_acoustics``. At most 100,000 unknowns, one pressure per node and three displacements per node of the frame:
     about 7.5 GB of memory and four minutes per frequency on one core, less on a regular mesh.
+
+    AcousticCellsWarning when the cells put about 10 % of the pressure in error; layers, narrow and porous regions are not judged, nor a mesh with a
+    MovingFrame.
     """
     if not isinstance(solver, str) or solver not in ("direct", "gmres"):
         raise ValueError(f"solver must be 'direct' or 'gmres', not {solver!r}")
@@ -885,6 +904,18 @@ def solve_acoustic_pressure_3d(mesh, *, frequency, mass_density, speed_of_sound,
         nodes = np.unique(faces)
         p[nodes] = _complex_value(value, f"prescribed_acoustic_pressure[{tag!r}]")
         fixed[nodes] = True
+
+    def judge(p, again):
+        ordinary = np.ones(len(rho), dtype=bool)
+        if narrow_regions:
+            ordinary &= ~np.isin(linear.regions, [linear.region_names.index(n) for n in narrow_regions])
+        for cells, *_fluid in (fluids or {}).values():
+            ordinary[cells] = False
+        if pml is not None:
+            x, (lower, upper, _, _, tol) = linear.nodes[linear.tets], setup
+            ordinary &= np.all((x >= lower - tol) & (x <= upper + tol), axis=(1, 2))
+        return note_pressure(linear, linear.tets if quad is None else quad.tets, order, rho, c, omega, p, ordinary,
+                             (np.ones((4, 4)) + np.eye(4))/20 if quad is None else _P2_UNIT_MASS, _GM5, again, stacklevel=3)
     if moving & set(fluids or {}):
         frames = _frames(given_mesh, linear, quad, cut, porous_regions, fluids, moving, sheets, contact, f, rho, velocity, [*pressure, *impedance],
                          tuple(bonded_walls), tuple(sliding_walls))
@@ -898,13 +929,14 @@ def solve_acoustic_pressure_3d(mesh, *, frequency, mass_density, speed_of_sound,
         return AcousticPressure3DResult(acoustic_pressure=p, porous_dissipation=_porous_dissipation(linear, quad, fluids, p, omega) + frame + pores,
                                         frame_displacement=shift, frame_dissipation=frame, **more)
     if cut is not None:
-        p, lost = _solve_with_jumps(system, rhs, p, fixed, cut, layers, omega)
+        p, lost, again = _solve_with_jumps(system, rhs, p, fixed, cut, layers, omega)
+        error = judge(p, again)
         for array in (p, cut.cells, cut.origin, *(side for sides in cut.faces.values() for side in sides)):
             array.flags.writeable = False
         return AcousticPressure3DResult(
             acoustic_pressure=p, porous_dissipation=0.0 if fluids is None else _porous_dissipation(linear, quad, fluids, p, omega),
             interior_impedance_dissipation=lost, interior_transfer_impedance=layers, interior_impedance_faces=cut.faces,
-            cells=cut.cells, node_origin=cut.origin)
+            cells=cut.cells, node_origin=cut.origin, cell_error=error[0], largest_fluid_cell_error=error[1])
     free = np.flatnonzero(~fixed)
     rhs = rhs - system @ p
     if solver == "gmres":
@@ -919,12 +951,19 @@ def solve_acoustic_pressure_3d(mesh, *, frequency, mass_density, speed_of_sound,
                              "nodes; no field is returned and the cause was not determined. Use solver=\"direct\", "
                              "which needs more memory: its measured peak was 1.7 GiB for a room with 45,325 nodes")
         p[free] = sol
+        error = judge(p, None)
         p.flags.writeable = False
-        return AcousticPressure3DResult(acoustic_pressure=p)
+        return AcousticPressure3DResult(acoustic_pressure=p, cell_error=error[0], largest_fluid_cell_error=error[1])
     nodes = linear.nodes if quad is None else quad.nodes
-    p[free] = _solve_direct(system[free][:, free].tocsc(), rhs[free], nodes[free], pml is not None)
+    p[free], factor = _solve_direct(system[free][:, free].tocsc(), rhs[free], nodes[free], pml is not None)
+
+    def again(more):
+        change = np.zeros_like(p)
+        change[free] = factor.solve(more[free])
+        return change
+    error = judge(p, again)
     p.flags.writeable = False
-    return AcousticPressure3DResult(acoustic_pressure=p, porous_dissipation=0.0 if fluids is None else
+    return AcousticPressure3DResult(acoustic_pressure=p, cell_error=error[0], largest_fluid_cell_error=error[1], porous_dissipation=0.0 if fluids is None else
                                     _porous_dissipation(linear, quad, fluids, p, omega))
 
 
@@ -933,6 +972,7 @@ def solve_acoustic_modes_3d(mesh, *, mass_density, speed_of_sound, mode_count=1,
 
     Faces not given a prescribed (zero) pressure are rigid; a fully rigid cavity has the constant mode at
     0 Hz first. prescribed_acoustic_pressure: {exterior face tag: 0}. Returns an AcousticModes3DResult.
+    AcousticCellsWarning when the cells put a frequency up to about 5 % too high.
     """
     linear, quad, order = _space(mesh)
     refuse_text("mode_count", mode_count)
@@ -964,6 +1004,7 @@ def solve_acoustic_modes_3d(mesh, *, mass_density, speed_of_sound, mode_count=1,
     shapes = np.zeros((n, int(mode_count)))
     shapes[free] = vectors
     freq = np.sqrt(np.maximum(values, 0.0)) / (2.0 * np.pi)
+    note_modes(linear, linear.tets if quad is None else quad.tets, order, rho, c, freq, shapes, _GM5, stacklevel=2)
     freq.flags.writeable = False
     shapes.flags.writeable = False
     return AcousticModes3DResult(frequency=freq, acoustic_pressure=shapes)
@@ -1007,58 +1048,8 @@ def _velocity_history(value, times, name):
 PHASE_ERROR = 0.1           # the estimated part of the pressure in error from which the drift of the waves is reported
 _AIM = 0.05                 # and the one that the step and the cells named by the warning leave
 _JUDGED_NODES = 50
-_JUDGED_TIMES = 50
-_JUDGED_CELLS = 2000
 _WINDOWS, _WINDOW_PERIODS = 10, 4     # parts of the record judged on their own where faces absorb, each of at least so many periods
 _TAIL = 2e-3                # share of the energy, at the highest frequencies, that cannot reach PHASE_ERROR by itself
-
-
-def _mesh_dispersion(linear, corners, order, rho, c, pressure, part=None):
-    """b with which the cells make a wave of angular frequency w run ahead by the phase b w^(2 order + 1) per second.
-
-    A Rayleigh quotient is too high by the energy of the error of the discrete wave, here the error of the nodal
-    interpolant of the plane wave's first term that the cell does not hold: (d.x)^2/2 on linear and (d.x)^3/6 on
-    quadratic tetrahedra. In 1D that is the known lead (k h)^2/24 or (k h)^4/1440 per radian. The directions d are those
-    of the computed pressure: its gradients' principal axes with their shares, and every combination of signs, which is
-    exact for one plane wave and for the modes of a box. Up to 2000 cells count by the gradient energy that passed them. part: a mask of the cells to judge.
-    """
-    grad, volume = _tet_gradients(linear)                                                         # (T, 4, 3), (T,)
-    times = np.unique(np.linspace(0, len(pressure) - 1, _JUDGED_TIMES).astype(int))
-    second, passed = np.zeros((3, 3)), np.zeros(len(volume))
-    for p in pressure[times]:
-        if part is not None:
-            p = np.where(part[:, None], p[corners], 0.0)
-        else:
-            p = p[corners]
-        g = np.einsum("ti,tid->td", p, grad)
-        g_energy = volume/rho*np.sum(g*g, axis=1)
-        passed += g_energy
-        second += (g*(volume/rho)[:, None]).T @ g
-    if not passed.sum() > 0:
-        return 0.0
-    share, axes = np.linalg.eigh(second/np.trace(second))
-    share = np.sqrt(np.maximum(share, 0))
-    cells = np.arange(len(volume)) if part is None else np.flatnonzero(part)
-    cells = cells[np.unique(np.linspace(0, len(cells) - 1, _JUDGED_CELLS).astype(int))]
-    x, grad, passed, c = linear.nodes[linear.tets[cells]], grad[cells], passed[cells], c[cells]
-    if not passed.sum() > 0:
-        return 0.0
-    lead = np.zeros(len(cells))
-    signs = [(1, 1, 1), (1, 1, -1), (1, -1, 1), (-1, 1, 1)]
-    for sign in signs:
-        direction = axes @ (share*np.array(sign))
-        s = (x - x.mean(axis=1, keepdims=True)) @ direction                                       # (T, 4)
-        if order == 1:
-            v = (s[:, :, None] - s[:, None])**2 @ grad
-            lead += (np.sum(v.sum(axis=1)**2, axis=1) + np.sum(v**2, axis=(1, 2)))/80
-            continue
-        for point, weight in zip(*_GM5):
-            slope = np.einsum("ti,i,tid->td", s**3/6, 4*point - 1, grad)
-            for a, b in ((0, 1), (0, 2), (0, 3), (1, 2), (1, 3), (2, 3)):
-                middle = ((s[:, a] + s[:, b])/2)**3/6
-                slope += 4*middle[:, None]*(point[a]*grad[:, b] + point[b]*grad[:, a])
-            lead += weight*np.sum(((s @ point)[:, None]**2/2*direction - slope)**2, axis=1)
-    return float(np.sum(passed*lead/len(signs)/2/c**(2*order))/passed.sum())
 
 
 def _spectrum(pressure, dt):
@@ -1079,7 +1070,7 @@ def _phase_errors(states, dt, order):
     on the step or on the cell size.
 
     states: (pressure (T, N) of one connected part of the mesh in one part of the record, the time its waves have been under
-    way, its _mesh_dispersion). The trapezoidal rule gives a wave of angular frequency w the frequency 2 atan(w dt/2)/dt, so
+    way, its mesh_dispersion). The trapezoidal rule gives a wave of angular frequency w the frequency 2 atan(w dt/2)/dt, so
     it lags by (w - that) times this time, about w^3 dt^2/12 of it; the cells make it lead. The errors 2 sin(phase/2) are
     averaged in the mean square over the spectrum. Each counts by the root mean square of its pressure over the largest one of all states.
     """
@@ -1101,7 +1092,7 @@ def _wave_states(linear, corners, order, rho, c, pressure, dt, label, stored, lo
     for k in range(stored.shape[1]):
         nodes = slice(None) if stored.shape[1] == 1 else np.flatnonzero(label == k)
         cells = None if stored.shape[1] == 1 else label[corners[:, 0]] == k
-        dispersion = _mesh_dispersion(linear, corners, order, rho, c, pressure, cells)
+        dispersion = mesh_dispersion(linear, corners, order, rho, c, pressure, cells, rule=_GM5)
         count = 1
         if np.any(lost[:, k]):
             _, energy, frequency = _spectrum(pressure[:, nodes], dt)

@@ -24,6 +24,8 @@ __all__ = ["collecting", "save"]
 
 #: an engine's warning class -> the diagnostic code
 CODES = {
+    "AbsorbingFaceWarning": "W-ABSORBING-GUIDE",
+    "AcousticCellsWarning": "W-WAVELENGTH-MESH",
     "AxisymmetricFluxWarning": "W-AXISYMMETRIC-FLUX",
     "CellPecletWarning": "W-CELL-PECLET-UNSTABILIZED",
     "CircuitRotorStepWarning": "W-ROTOR-STEP",
@@ -39,6 +41,7 @@ CODES = {
     "PhaseFieldResolutionWarning": "W-RESOLUTION",
     "PlasticLockingWarning": "W-P1-LOCKING",
     "RotorStepWarning": "W-ROTOR-STEP",
+    "SkinDepthWarning": "W-SKIN-DEPTH",
     "StaticFamilyNearCutoffWarning": "W-STATIC-MODES",
     "StepHalvesWarning": "W-STEP-HALVES-DISAGREE",
     "ThermoviscousResolutionWarning": "W-BOUNDARY-LAYER-MESH",

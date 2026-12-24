@@ -459,6 +459,8 @@ def _solve(doc, mesh, route, built, t_mesh, verbose):
                 code="E-SOLVE-STOPPED") from exc
         raise DocumentError(f"{path}: the {TYPE} solve refused the document: {exc}", path=path,
                             code="E-CONTRACT") from exc
+    from ._late_notes import note_skin_of_sines
+    note_skin_of_sines(doc, inputs)
     result = TransientEddy3DRunResult(doc, mesh, inputs, solved, route,
                                       {"mesh": t_mesh, "solve": time.perf_counter() - t0}, built)
     printed = [doc.summary(), *result.result_lines()]

@@ -3,6 +3,7 @@
 // Generated from physmat's diagnostic codes: python tools/studio_warning_words.py --write
 // The Korean sentence of each warning code.
 export const KOREAN=Object.freeze({
+ "W-ABSORBING-GUIDE":"흡수면이 도파관의 끝에 있어 어떤 메시에서도 모드의 일부를 반사함: 도파관은 포트로 끝낼 것.",
  "W-ABSORPTION-PLANE-WAVE":"평면파가 아닐 수 있는 곳에서 흡음 계수를 구함.",
  "W-ACTUATION-ABOVE-LIMIT":"요청한 전압에 곡선 위의 안정한 상태가 없음. 변위를 내지 않음.",
  "W-ACTUATION-CORNERS":"무른 구동 고체의 표면에 전기장이 특이한 모서리가 있음. 한계가 메시를 따라 수렴하지 않을 수 있음.",
@@ -162,6 +163,7 @@ export const KOREAN=Object.freeze({
  "W-SECTOR-ODD-CELLS":"기계의 섹터나 섹터 사이 틈이 홀수 칸에 걸침: 대칭인 기계에도 가짜 토크가 생김.",
  "W-SHAPE-DROPPED":"가는 조각 형상을 메시 전에 버림.",
  "W-SHORT-END-TIME":"정상 실행의 끝 시각이 유입 속도로 영역을 한 번 지나는 시간보다 짧음: 마지막 상태가 정상이 아닐 수 있음.",
+ "W-SKIN-DEPTH":"도체 표면의 셀이 표피 깊이에 비해 너무 큼: 손실과 저항이 틀리며, 두 메시가 같은 값을 주어도 둘 다 틀릴 수 있음.",
  "W-SMALL-STRAIN":"작은 변형률 이론의 해가 그 이론이 성립하지 않을 만큼 크게 돌거나 변형되거나 좌굴에 가까움.",
  "W-SOUND-SPEED":"sqrt(E/rho)가 고체의 범위를 벗어남.",
  "W-SOURCE-RESOLUTION":"요소 하나 두께쯤의 층에서 생긴 열이 요소 안에서 온도를 온도 폭의 1.5 % 넘게 휘게 하는데 선형 요소는 이를 담지 못함: 온도가 그만큼 틀림.",

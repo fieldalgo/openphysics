@@ -81,6 +81,9 @@ After meshing, before the solve:
 `simcase.solve_transient_eddy3d(document, mesh)` solves on a mesh of `build_thermal3d_mesh` (or that mesh read back by
 `mesh3d_from_arrays`) and gives `run`'s result bit for bit, with no mesh time.
 
+**Cells and skin depth.** When every drive is a sine, `W-SKIN-DEPTH` reports cells that are too large for the skin depth at the highest
+frequency ([rule](../galerkin/wave_cells.md#skin-depth)). Other drives are not judged. `accept` takes this code too.
+
 ## Results
 
 `em.transient_eddy3d-result-v1`, layout `em-transient-eddy3d-p1-tet-v1`, saved as `summary.json`, `fields.npz`,
