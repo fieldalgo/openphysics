@@ -10,8 +10,9 @@ and 20.014 mm (cad_spline_band.py), closed by two planar caps. The kernel reads 
 its fitted points; at a curve tolerance of 0.02 mm the worker refused it before, its samples off that torus (NIST
 CTC-02 AP242 e2, face 2893, the public case: 0.1308 mm off at the default 0.1 mm). A contact on such a face is
 either shared (the enclosure of section 6.1 around the band, one operation) or refused `contact` (a plate cut by a
-second import of the band, the band in the hole): no silent mesh of two independent copies. The tests need the CAD
-worker; without it they are skipped, not passed.
+second import of the band, the band in the hole): no silent mesh of two independent copies. On a band the kernel fits within the tolerance the same plate shares the
+torus face; the plate's top edge across it, which the two bodies compute apart (up to 5.8e-5 mm), is sampled once.
+The tests need the CAD worker; without it they are skipped, not passed.
 """
 import json
 import subprocess
@@ -104,3 +105,18 @@ def test_a_contact_on_a_loosely_fitted_torus_between_independent_bodies_is_refus
     reply = json.loads(out.stdout)
     assert (reply.get("ok"), reply.get("code"), reply.get("params")) == (
         False, "CAD_MESH_UNSUPPORTED", {"reason": "contact", "bodies": ["body3", "body24"]})
+
+
+def test_a_plate_cut_by_a_well_fitted_torus_shares_its_edge_samples(worker):
+    """The well-fitted band in a plate cut by its second import: the contact on the torus is meshed (an analytic face),
+    and the plate's top edge across the band is one row of samples for both bodies, so neither face has a needle
+    triangle there. With that edge sampled twice the band's face was refused `surface`, at 1.3e-5 degrees."""
+    doc = band(20.0, second_import)
+    doc["commands"] += plate_cut_by_second_import()
+    reply = plc(worker, doc, 0.02)
+    assert reply.get("ok") is not False, reply
+    curved = {c["tag"]: c for c in reply["plc"]["curved"]}
+    assert sorted(curved) == ["body3/import2/face/412", "~body3|body24"]
+    for c in curved.values():
+        assert c["surface"] == "torus" and c["sampling"] == "lattice"
+        assert c["min_angle_deg"] > 10
