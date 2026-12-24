@@ -24,14 +24,18 @@ before measuring).
   K7 refusals through the route at their rows (``RICHARDS_K7_ROWS``), nothing recorded.
 - U, L, K: the reader's units and spellings, ``d`` refused; the bounds before the solve; the words.
 
-An estimate the tests pin is the adapter's own; where the shell adds the child start (``CHILD_SECONDS`` on the 2D
-stack) it is added.
+An estimate the tests pin is the adapter's own with the shell's child start (``CHILD_SECONDS``) added.
+
+Added with the field export (the adapter's ``EXPORT``, the shell's export routes): X, the exported arrays are the
+run's own at every instant, the record's instants and those without kept fields included, with their units; read
+by the tests' own VTU and CSV readers against ``simcase.run``, independent of the adapter's table.
 """
 from __future__ import annotations
 
 import base64
 import copy
 import hashlib
+import io
 import json
 import math
 import re
@@ -39,6 +43,7 @@ import subprocess
 import sys
 import threading
 import time
+import zipfile
 from multiprocessing import Pipe
 from pathlib import Path
 
@@ -51,7 +56,8 @@ ROOT = HERE.parents[1]
 sys.path.insert(0, str(HERE))
 
 from simcase import Document, run  # noqa: E402
-from simcase.studio import app, physics2d_richards as A, physics2d_runs  # noqa: E402
+from simcase.studio import app, physics2d_export as X, physics2d_richards as A, physics2d_runs  # noqa: E402
+import cad_export_readers as reader  # noqa: E402
 from galerkin.richards import ExponentialGardner, VanGenuchtenMualem  # noqa: E402
 from test_richards2d import (PRE_SOLVE, fd_document, g2_document, ponding_column, vg2d_document,  # noqa: E402
                              rectangle, CELIA_DOC)
@@ -61,8 +67,8 @@ RUNNER = HERE / "studio_physics2d_richards_runner.mjs"
 STATIC = Path(A.__file__).parent / "static"
 SHIPPED = {x["name"]: x["document"] for x in json.loads((STATIC / "physics2d-richards-examples.json").read_text(encoding="utf-8"))}
 EXAMPLE = ROOT / "examples" / "simcase" / "richards_rain_ditch.json"
-#: the shell's child start, added to every estimate on the 2D stack (absent on older shells)
-CHILD = getattr(physics2d_runs, "CHILD_SECONDS", 0.0)
+#: the shell's child start, added to every estimate the page shows
+CHILD = physics2d_runs.CHILD_SECONDS
 A_ACCEPTABLE = ("W-RICHARDS-PONDING", "W-RICHARDS-HEAD-NOT-LEVEL", "W-RICHARDS-RESOLUTION")
 
 
@@ -714,6 +720,115 @@ def test_r_the_engines_refusals_at_the_physics_entry(rid, make):
     kind, body = child_answer(doc)[-1]
     assert kind == "refused" and body["path"] == f"physics.{next(iter(doc['physics']))}", body
     assert page({"action": "paths", "doc": doc, "paths": [body["path"]]}) == [RICHARDS_K7_ROWS[rid]]
+
+
+# ----------------------------------------------------------------------------- X: the field export
+
+#: what the export holds of a Richards run, from the kind's arrays: at the nodes, per triangle (the Darcy velocity's
+#: two components), and the units the run's summary gives
+X_NODES = ("pressure_head", "water_content", "degree_of_saturation", "seepage_active")
+X_UNITS = {"pressure_head": "m", "water_content": "1", "degree_of_saturation": "1", "darcy_velocity": "m/s"}
+
+
+def _bits(a):
+    a = np.asarray(a)
+    return np.ascontiguousarray(a, dtype=np.float64).view(np.uint64) if a.dtype.kind == "f" else a.astype(np.int64)
+
+
+def _x_instant(vtu_bytes, arrays, k):
+    """One exported VTU against the run's arrays at result instant k (None: a steady run), bit for bit."""
+    got = reader.read_vtu(vtu_bytes.decode("utf-8"))
+    n, m = len(arrays["node_coordinates"]), len(arrays["triangles"])
+    assert np.array_equal(_bits(got["points"][:n, :2]), _bits(arrays["node_coordinates"]))
+    for name in X_NODES:
+        want = arrays[name] if k is None else arrays[name][k]
+        assert np.array_equal(_bits(got["point_data"][name][:n]), _bits(want)), (name, k)
+    q = arrays["darcy_velocity"] if k is None else arrays["darcy_velocity"][k]
+    cell = np.asarray(got["cell_data"]["darcy_velocity"])[:m]
+    assert np.array_equal(_bits(cell[:, :2]), _bits(q)) and not cell[:, 2].any(), k
+    field = got["field_data"]
+    return (json.loads(bytes(field["units"].astype(np.uint8)).decode("utf-8")),
+            json.loads(bytes(field["conventions"].astype(np.uint8)).decode("utf-8")))
+
+
+def _x_csv(data, arrays, k):
+    header, rows = reader.read_csv(data)
+    for name in X_NODES:
+        unit = X_UNITS.get(name)
+        i = header.index(f"{name} [{unit}]" if unit else name)
+        want = np.asarray(arrays[name] if k is None else arrays[name][k])
+        got = np.array([float(r[i]) for r in rows])           # the CSV's numbers as float() reads them back
+        assert np.array_equal(_bits(got if want.dtype.kind == "f" else got.astype(np.int64)), _bits(want)), (name, k)
+
+
+def test_x_the_export_route_gives_the_runs_arrays_at_every_instant_with_their_units(client):
+    doc = shipped("richards_rain_ditch")
+    status, rec, _seconds = route(client, doc)
+    assert status["status"] == "done", status
+    arrays = direct("example", doc).arrays()
+    base = f"/api/physics2d/runs/{rec['run']}/export"
+    reply = client.get(f"{base}/vtu")
+    assert reply.status_code == 200, reply.text
+    with zipfile.ZipFile(io.BytesIO(reply.content)) as z:
+        files = {n: z.read(n) for n in z.namelist()}
+    count = len(arrays["time"])
+    assert count == len(rec["time"]["values"]) == 73
+    assert list(files) == [f"fields_{k}.vtu" for k in range(count)] + ["fields.pvd"]
+    for k in range(count):
+        units, conventions = _x_instant(files[f"fields_{k}.vtu"], arrays, k)
+        assert {n: units[n] for n in X_UNITS} == X_UNITS
+        assert conventions["instant"]["value"] == rec["time"]["values"][k] == arrays["time"][k]
+    for k in (0, 1, 36, 72):                 # one instant by the record's index: the same bytes as the series' member
+        one = client.get(f"{base}/vtu?time_index={k}")
+        assert one.status_code == 200 and one.content == files[f"fields_{k}.vtu"], k
+        _x_csv(client.get(f"{base}/csv?table=nodes&time_index={k}").content, arrays, k)
+        header, rows = reader.read_csv(client.get(f"{base}/csv?table=triangles&time_index={k}").content)
+        for c, axis in enumerate(("x", "y")):
+            i = header.index(f"darcy_velocity_{axis} [m/s]")
+            assert np.array_equal(_bits(np.array([float(r[i]) for r in rows])),
+                                  _bits(arrays["darcy_velocity"][k][:, c])), (k, axis)
+
+
+def test_x_an_instant_without_kept_fields_exports_its_own_arrays(monkeypatch):
+    """The record keeps fields at fewer instants (its 8 MB bound lowered): the export still gives every instant's
+    arrays at full precision, from the run's arrays, never the record's float32 fields."""
+    doc = shipped("richards_rain_ditch")
+    result = direct("example", doc)
+    arrays = result.arrays()
+    monkeypatch.setattr(physics2d_runs, "RECORD_BYTES", 400_000)
+    rec = {"result": physics2d_runs.RECORD, "run": "p2d-0123456789ab", "adapter": A.ID, "kind": A.TYPE,
+           "document": doc, "seconds": 0.0, **A.record(result), "result_sha256": A.digests(result)}
+    kept = rec["steps"]["fields_at"]
+    missing = [k for k in range(73) if k not in kept]
+    assert missing and 1 < len(kept) < 73
+    for k in (missing[0], missing[-1], kept[1]):
+        _units, conventions = _x_instant(X.vtu(result, rec, k)[2], arrays, k)
+        assert conventions["instant"]["value"] == arrays["time"][k]
+        _x_csv(X.csv(result, rec, "nodes", k)[2], arrays, k)
+
+
+def test_x_a_steady_run_and_a_region_run_export_their_arrays():
+    doc = fd_document(10)
+    result = direct("fd_strip", doc)
+    rec = {"result": physics2d_runs.RECORD, "run": "p2d-0123456789ab", "adapter": A.ID, "kind": A.TYPE,
+           "document": doc, "seconds": 0.0, **A.record(result), "result_sha256": A.digests(result)}
+    X.check_table(X.table_of(rec), list(result.arrays()), result.summary())
+    name, media, data = X.vtu(result, rec)
+    assert media == "application/octet-stream" and name.endswith(".vtu")
+    units, _conventions = _x_instant(data, result.arrays(), None)
+    assert {n: units[n] for n in X_UNITS} == X_UNITS
+    _x_csv(X.csv(result, rec, "nodes")[2], result.arrays(), None)
+    doc = shipped("richards_lens_box")
+    result = direct("region", doc)
+    arrays = result.arrays()
+    rec = {"result": physics2d_runs.RECORD, "run": "p2d-0123456789ab", "adapter": A.ID, "kind": A.TYPE,
+           "document": doc, "seconds": 0.0, **A.record(result), "result_sha256": A.digests(result)}
+    X.check_table(X.table_of(rec), list(arrays), result.summary())
+    last = len(arrays["time"]) - 1
+    data = X.vtu(result, rec, last)[2]
+    _x_instant(data, arrays, last)
+    regions = reader.read_vtu(data.decode("utf-8"))["cell_data"]["region"][:len(arrays["triangles"])]
+    assert np.array_equal(regions, arrays["triangle_regions"])
 
 
 # ----------------------------------------------------------------------------- U, L, K

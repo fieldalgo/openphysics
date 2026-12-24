@@ -19,6 +19,8 @@ check's second solve included.
 - Fields are kept at evenly spaced instants (``steps.fields_at``) when all do not fit the shell's 8 MB record; rows,
   values and the balance at every instant. ``bound`` refuses before the solve only a mesh whose one instant does not
   fit, and a resolution check whose refined mesh would exceed the page's triangle bound.
+- ``EXPORT``: the field export's table (``physics2d_export``): every array of the run at full precision, at every
+  instant, as VTU or CSV.
 - ``check_extra``: the estimated triangles and time (the dated bound note of the page's registration), counting the
   resolution check's second solve when the kind can make it.
 """
@@ -204,6 +206,24 @@ def bound(document, meshed):
 def digests(result) -> dict:
     """{name: SHA-256} of every array of ``result.arrays()`` (C order, native dtype)."""
     return {k: hashlib.sha256(np.ascontiguousarray(v).tobytes()).hexdigest() for k, v in sorted(result.arrays().items())}
+
+
+#: the field export's table (``physics2d_export``), steady and in time: the pressure head, the water content and the
+#: degree of saturation at the nodes, the Darcy velocity per triangle (P0, two components), the seepage face's active
+#: nodes and, for an atmospheric boundary, each node's state, at every instant of the run; the arrays as
+#: ``simcase.run`` gives them
+_MESH = {"node_coordinates": ("points", None, None), "triangles": ("cells", None, None),
+         "triangle_regions": ("region", None, None)}
+_FIELDS = ("pressure_head", "water_content", "degree_of_saturation", "seepage_active", "atmospheric_state")
+
+
+def _export_table(record) -> dict:
+    axis = "time" if isinstance(record.get("time"), dict) else None
+    return {**_MESH, **({"time": ("axis", None, None)} if axis else {}),
+            **{name: ("point", axis, None) for name in _FIELDS}, "darcy_velocity": ("cell", axis, "vector")}
+
+
+EXPORT = {TYPE: _export_table}
 
 
 # ----------------------------------------------------------------------------- the record

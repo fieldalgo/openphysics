@@ -2578,7 +2578,7 @@ semiconductors, `semiconductor.steady2d` ([below](#semiconductors-on-the-2d-page
   opened in another tab (or after the server restarted) exports after **Run**, and Run then says whether its result
   is the opened run's (every array's SHA-256).
   The export covers flow (steady and in time), conjugate heat, porous media, semiconductors, species transport,
-  phase-field fracture and phase change; the other types answer that they are not covered yet. Under each graph,
+  phase-field fracture, phase change and variably saturated flow (Richards); the other types answer that they are not covered yet. Under each graph,
   **CSV of this graph** writes its plotted numbers exactly. Routes: `GET /api/physics2d/runs/{id}/export/vtu` and
   `/export/csv?table=nodes|triangles|domain`, both with `time_index`; a refusal is `{detail, code: "E-EXPORT",
   reason, path}`. Checks: `tests/simcase/test_studio_physics2d_export.py` (every instant of an example of each
@@ -3338,6 +3338,11 @@ kind's tests (a lens of another soil and a buried box).
   refined, the change with the kind's sentence beside it, the kind's verdict, or "not applicable" with the kind's
   reason. **Over time:** the cumulative inflow per name and the stored water. A seepage name's row shows its active
   node count against time and when it first seeped.
+- **Export.** **Export VTU** and **Export CSV** (the 2D page's field export) write the run's arrays at full precision:
+  the pressure head, the water content, the degree of saturation and the seepage face's active nodes at the nodes, and
+  the Darcy velocity per triangle (its x and y components), with their units, at every instant of the run, also those
+  whose fields the record does not keep; a region document's triangles carry their region. The kind gives no
+  hydraulic-head array, so none is exported.
 - **Warnings and refusals** are at the rows their paths name, in the kind's words: `W-RICHARDS-PONDING` at the rain or
   flux name, `W-RICHARDS-HEAD-NOT-LEVEL` at the head name, `W-RICHARDS-RESOLUTION` at the study row (each with a form
   that writes an `accept` reason only when one is given), `I-RICHARDS-SUBSTEPS` and the front note at the physics
@@ -3349,8 +3354,8 @@ kind's tests (a lens of another soil and a buried box).
   counts the check's second solve, about 9 times the run, which the settings say before the run; over 30 s the page
   asks first.
 
-Checks: `tests/simcase/test_studio_physics2d_richards.py`, `tests/simcase/test_richards2d_exports.py`, the shell's node
-tests and `tools/studio_browser/physics2d_richards_browser.mjs` (the example, a soil edit, rain without gravity, the
+Checks: `tests/simcase/test_studio_physics2d_richards.py` (with the export at every instant against `simcase.run`),
+`tests/simcase/test_studio_physics2d_export.py`, `tests/simcase/test_richards2d_exports.py`, the shell's node tests and `tools/studio_browser/physics2d_richards_browser.mjs` (the example, a soil edit, rain without gravity, the
 resolution check, at 1440 and 390 pixels wide). Not on the page: editing time tables, steady continuation options beyond
 what the document writes, the seepage nodes as marks on the map (the shell draws node marks for contact only), and the
 second solve's cost in the shared confirmation's own words (it is in the settings).
