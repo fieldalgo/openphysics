@@ -415,7 +415,7 @@ def _target(doc, kw, solved):
     return {"value": steps, "unit": "1", "condition": "max_steps"}, f"max_steps {steps}"
 
 
-def _state_events(on_event):
+def state_events(on_event):
     """The engine's ``on_state`` for ``run``'s ``on_event``: one ``state_converged`` event per converged state; a
     non-empty str the callback returns ends the path there (``stop``, its words, says so). None without on_event."""
     if on_event is None:
@@ -447,7 +447,7 @@ def run_frame_large(doc, verbose=True, on_event=None):
     t_build = time.perf_counter() - t0
     t0 = time.perf_counter()
     stopped = None
-    on_state, stop = _state_events(on_event)
+    on_state, stop = state_events(on_event)
     try:
         with warnings.catch_warnings():
             warnings.simplefilter("ignore", RuntimeWarning)     # the result carries them; they become diagnostics

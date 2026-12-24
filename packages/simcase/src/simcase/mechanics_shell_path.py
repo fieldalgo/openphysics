@@ -20,7 +20,7 @@ import numpy as np
 
 from . import mechanics_shell as shell
 from .diagnostics import Diagnostic, DocumentError
-from .mechanics_frame_large import load_factor_list
+from .mechanics_frame_large import load_factor_list, state_events
 from .registry import PhysicsKind, register
 
 TYPE = "mechanics.shell_large_displacement3d"
@@ -327,7 +327,7 @@ def _target(p, reached=-math.inf):
     return {**vo(value, "load_factor"), "condition": "stop_load_factor"}, f"stop_load_factor {value:.12g}"
 
 
-def run_shell_path(doc, verbose=True):
+def run_shell_path(doc, verbose=True, on_event=None):
     from galerkin.shell_path import ShellPathWarning, solve_laminated_shell_path
     doc.validate()
     doc = doc.copy()
@@ -340,10 +340,11 @@ def run_shell_path(doc, verbose=True):
     t_mesh = time.perf_counter() - t0
     t0 = time.perf_counter()
     said = []
+    on_state, _ = state_events(on_event)
     try:
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter("always")
-            solved = solve_laminated_shell_path(mesh, **kw)
+            solved = solve_laminated_shell_path(mesh, on_state=on_state, **kw)
     except ValueError as exc:
         raise DocumentError(f"{path}: the {TYPE} solve refused the document: {exc}", path=path, code="E-CONTRACT") from exc
     for w in caught:
@@ -352,7 +353,7 @@ def run_shell_path(doc, verbose=True):
         else:
             warnings.warn_explicit(w.message, w.category, w.filename, w.lineno)
     stopped = None
-    if solved.end in ("step_limit", "not_converged"):
+    if solved.end in ("step_limit", "not_converged", "caller"):
         reached = float(solved.load_factor[-1])
         stopped = (reached, *_target(p, reached), solved.end_reason)
     moved = float(np.linalg.norm(np.asarray(mesh.nodes) - np.asarray(perfect.nodes), axis=1).max())
@@ -401,26 +402,25 @@ def _again(result, c):
 
 
 def _force_past_peak(result):
-    """``(m, a, b)`` when the force that drives the held values falls: its largest value at a state is at m, and the peak lies
-    between the states a and b; else None. The force is the slope of the strain energy over the load factor, followed while the
-    shell is stable and the load factor grows. While it rises, its mean over a step (the energy's difference) lies between its
-    values at the two ends; so a peak inside a step shows too."""
+    """``(m, a, b)`` when the force that drives the held values falls: it peaks between the states a and b, which follow each
+    other, and of the two it is larger at m; else None. The force is the slope of the strain energy over the load factor,
+    followed while the shell is stable and the load factor grows. It falls at a state where its own slope is negative, or within
+    a step whose mean force does not lie between the forces at its two ends."""
     s = result.solved
     if not result.moved:
         return None
-    lam, work = np.asarray(s.load_factor), np.asarray(s.prescribed_value_work)
+    lam, work, slope = (np.asarray(v) for v in (s.load_factor, s.prescribed_value_work, s.prescribed_value_stiffness))
     ends = np.flatnonzero((np.asarray(s.negative_eigenvalue_count) > 0) | (np.diff(lam, prepend=-np.inf) <= 0))
     last = int(ends[0]) if len(ends) else len(lam)
     if last < 2:
         return None
-    chain = np.empty(2 * last - 1)
-    chain[::2], chain[1::2] = work[:last], np.diff(np.asarray(s.strain_energy)[:last]) / np.diff(lam[:last])
-    falls = np.flatnonzero(np.diff(chain) < -FORCE_DROP * np.abs(chain).max())
-    if len(falls) == 0:
+    mean = np.diff(np.asarray(s.strain_energy)[:last]) / np.diff(lam[:last])
+    least = FORCE_DROP * max(np.abs(work[:last]).max(), np.abs(mean).max())
+    falls = (slope[1:last] < -FORCE_DROP * np.abs(slope[:last]).max()) | (work[:last - 1] - mean > least) | (mean - work[1:last] > least)
+    if not np.any(falls):
         return None
-    k = int(falls[0]) // 2                                     # the step from k to k + 1
-    m = k + int(work[k + 1] > work[k])
-    return m, max(m - 1, 0), min(m + 1, last - 1)
+    k = int(np.argmax(falls))
+    return k + int(work[k + 1] > work[k]), k, k + 1
 
 
 def _between(c):
@@ -572,6 +572,7 @@ FIELDS = {
     "support_moment": ("support_moment", "states", None),
     "strain_energy": ("strain_energy", "states", None),
     "prescribed_value_work": ("prescribed_value_work", "states", None),
+    "prescribed_value_stiffness": ("prescribed_value_stiffness", "states", None),
     "largest_strain": ("largest_strain", "states", None),
     "largest_facet_rotation": ("largest_facet_rotation", "states", None),
     "negative_eigenvalue_count": ("negative_eigenvalue_count", "states", None),
@@ -625,7 +626,7 @@ class ShellPathRunResult:
         out = {"node_coordinates": np.asarray(self.mesh.nodes, dtype=float),
                "triangles": np.asarray(self.mesh.triangles, dtype=np.int64), "edges": np.asarray(s.edges, dtype=np.int64)}
         for key in FIELDS:
-            if key == "prescribed_value_work" and s.prescribed_value_work is None:
+            if key.startswith("prescribed_value") and s.prescribed_value_work is None:
                 continue
             if key == "maximum_displacement":
                 out[key] = np.linalg.norm(vertices, axis=2).max(axis=1)
@@ -791,5 +792,5 @@ KIND = register(PhysicsKind(
     validate=validate_shell_path, run=run_shell_path, summary=summary_shell_path,
     result_types=(ShellPathRunResult,), fresh_output=True,
     stage_refusal="{stage} is an EM 2D stage; use run(document) for " + TYPE,
-    slots=all_slots(), forms_03=frozenset({"rect"})))
+    slots=all_slots(), forms_03=frozenset({"rect"}), accepts_on_event=True))
 KINDS = (KIND,)

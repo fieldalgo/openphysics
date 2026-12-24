@@ -62,14 +62,15 @@ path.negative_eigenvalue_count           # (S,) 0: 모든 상태가 안정합니
 | `first_load_factor_step` | 첫 걸음의 하중 배수. 기본 0.05. `largest_step`을 직접 주면 이 걸음도 그 안에 듭니다 |
 | `largest_step` | m, 변위의 제곱평균제곱근. 기본은 두께와 쉘 크기의 1/200 가운데 큰 값 |
 | `stop_load_factor`, `stop_displacement`, `step_limit` | 경로가 끝나는 곳: 1, 없음 또는 (꼭짓점, `"ux"` \| `"uy"` \| `"uz"`, m), 200걸음 |
-| `load_factors` | 호 길이 대신 이 하중 배수들에서 풉니다. 위의 네 항목과 함께 쓰지 않습니다. 한계점은 지나지 못합니다. 여러 값을 주십시오. 값이 하나면 `prescribed`로 미는 쉘이 두 상태 사이에서 튕겨 넘어가도 힘이 줄었다는 것이 드러나지 않습니다 |
+| `load_factors` | 호 길이 대신 이 하중 배수들에서 풉니다. 위의 네 항목과 함께 쓰지 않습니다. 한계점은 지나지 못합니다. 여러 값을 주십시오. 값이 하나면 `prescribed`로 미는 쉘이 두 상태 사이에서 튕겨 넘어갔다가 되돌아와도 드러나지 않습니다 |
+| `on_state` | 호출 가능한 객체. 수렴한 상태를 하나 보관할 때마다 `on_state(index, load_factor)`로 불러 진행을 알립니다. `None`이면 계속하고, 비어 있지 않은 `str`이면 경로가 거기서 끝나며 `end`는 `"caller"`입니다. 마지막 상태에서는 무시합니다. 경로는 이것이 있든 없든 같습니다 |
 
 ## 결과
 
 `load_factor` (S,), `displacement`와 `rotation` (S, N + E, 3)은 꼭짓점 다음에 `edges`의 중점 순서입니다.
 `membrane_force_per_width`, `moment_per_width`, `shear_force_per_width` (S, T, 3 또는 2)는 요소 중심에서, 각 요소의 **돌아간** 축으로
 냅니다. `support_force`와 `support_moment` {태그: (S, 3)}는 변형된 쉘에서 원점에 대한 값입니다. 지지는 고정한 성분의 힘만 냅니다. `strain_energy` (S,)도 있습니다. `prescribed`
-값이 있으면 `prescribed_value_work` (S,)가 하중 배수 1당 그 값을 움직이는 일입니다. 이것이 줄어드는 곳에서, 힘으로 미는 쉘은 이미 뛰어넘었을 것입니다. `end`와
+값이 있으면 `prescribed_value_work` (S,)가 하중 배수 1당 그 값을 움직이는 일입니다. `prescribed_value_stiffness` (S,)는 그 기울기이며, 음수인 곳에서 힘으로 미는 쉘은 이미 뛰어넘었습니다. `end`와
 `end_reason`은 경로가 멈춘 까닭입니다. 일찍 끝나도 모든 상태를 남기고 경고합니다.
 
 `largest_strain`과 `largest_facet_rotation` (S,)은 이론을 얼마나 무리하게 쓰는지 보여 줍니다. 변형률 2 %와, 점과 요소 사이의 회전 0.1 rad를

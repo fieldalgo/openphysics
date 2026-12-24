@@ -1814,7 +1814,7 @@ SHELL_PATH_MENUS = {
     **{name: ("pm", "nm", "Angstrom", "um", "mm", "cm", "m", "km", "in", "mil") for name in (
         "imperfection_amplitude", "largest_step")},
     "first_load_factor_step": ("1",), "stop_load_factor": ("1",), "largest_facet_rotation": ("deg", "rad")}
-SHELL_PATH_OUTPUT_ONLY = {"prescribed_value_work": "J", "unstable_from": "1", "highest_stable_load_factor": "1", "largest_strain": "1"}
+SHELL_PATH_OUTPUT_ONLY = {"prescribed_value_work": "J", "prescribed_value_stiffness": "J", "unstable_from": "1", "highest_stable_load_factor": "1", "largest_strain": "1"}
 LAMINATE_FAILURE_OUTPUT_ONLY = {"failure_index": "1", "mechanical_reserve_factor": "1",
                                 "first_ply_load_factor": "1", "ultimate_load_factor": "1"}
 SHELL_SUPPORT_OUTPUT_ONLY = {"support_force": "N", "support_moment": "N m"}
@@ -3264,10 +3264,10 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # mean_velocity and wall_coordinate: 927 and 1232 until then.
     for name in VISCOELASTIC_FLOW_MENUS:
         assert "api" in units.quantity(name).places, name
-    # galerkin.shell_path adds prescribed_value_work (a result): 933 and 1238 until then.
-    # mechanics.cyclic_modes3d adds sector_count, harmonic_index, coriolis_shift and relative_coriolis_size: 934 and 1239 until then.
+    # galerkin.shell_path adds prescribed_value_work and prescribed_value_stiffness (results): 933 and 1238 until then.
+    # mechanics.cyclic_modes3d adds sector_count, harmonic_index, coriolis_shift and relative_coriolis_size: 935 and 1240 until then.
     assert units.quantity("harmonic_index").places == ("document", "api", "result")
-    assert len(units._ENTRIES) == 938 and len(names) == 1243
+    assert len(units._ENTRIES) == 939 and len(names) == 1244
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal
