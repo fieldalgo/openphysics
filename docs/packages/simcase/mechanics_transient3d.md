@@ -29,7 +29,7 @@ first mode at about 53 steps a period), on ten-node tetrahedra:
 ```json
 {
   "physics": {"response": {"type": "mechanics.transient3d", "supports": {"left": "fixed"},
-                           "gauge_pressure": {"z1": "1 kPa"}}},
+                           "gauge_pressure": {"z1": "1 kPa"}, "element_order": 2}},
   "study": {"type": "transient", "time": {"unit": "us", "values": [0, 45, 90]}}
 }
 ```
@@ -67,6 +67,10 @@ coefficient is `E-DOMAIN` at its key; a material without a density is refused as
 `initial_displacement` and `initial_velocity` are refused by name (the motion starts at rest), and so are
 `prescribed_displacement`, `gravitational_acceleration`, `force`, `absolute_pressure`, `mode_count`,
 `frequency`, `plane`, the material keys on the entry and every heat key.
+
+**Choosing the times.** The step has to resolve the first period: 40 steps a period lengthen it by 0.2 %. If you do not
+know the period, find the first resonance with [`mechanics.harmonic3d`](mechanics_harmonic3d.md#finding-a-resonance) on the
+same body.
 
 ## Element order
 

@@ -25,7 +25,7 @@ M a + C v + K u = f. 종류 `mechanics3d`의 다섯 번째 형식이며 [`mechan
 ```json
 {
   "physics": {"response": {"type": "mechanics.transient3d", "supports": {"left": "fixed"},
-                           "gauge_pressure": {"z1": "1 kPa"}}},
+                           "gauge_pressure": {"z1": "1 kPa"}, "element_order": 2}},
   "study": {"type": "transient", "time": {"unit": "us", "values": [0, 45, 90]}}
 }
 ```
@@ -62,6 +62,9 @@ result.external_work                    # (81,) J; kinetic_energy, strain_energy
 거부합니다. `initial_displacement`, `initial_velocity`는 이름으로 거부하고(운동은 정지에서 시작), `prescribed_displacement`,
 `gravitational_acceleration`, `force`, `absolute_pressure`, `mode_count`, `frequency`, `plane`, 물리 항목에 둔 재료 키,
 모든 열 키도 그렇습니다.
+
+**시각 고르기.** 시간 간격이 첫 주기를 풀 수 있어야 합니다. 주기당 40 단계면 주기가 0.2 % 길어집니다. 주기를 모르면 같은 물체의
+첫 공진을 [`mechanics.harmonic3d`](mechanics_harmonic3d.md#공진-찾기)로 찾으십시오.
 
 ## 요소 차수
 
