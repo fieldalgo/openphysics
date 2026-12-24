@@ -12,6 +12,7 @@ with that kind's commit; no kind brings slots yet.
 
 from __future__ import annotations
 
+import functools
 import importlib.util
 import json
 from importlib import resources
@@ -362,17 +363,18 @@ def test_required_slots_and_value_forms(toy_kind):
     assert ("E-KEY-MISSING", "geometry.domain.ymax") in codes
 
 
+@functools.lru_cache(maxsize=None)
+def _pattern_by_pattern(table, path, below: bool) -> list:
+    """The patterns that match one path of keys (list indices as 0, the only thing a pattern does not tell apart)."""
+    return [(compiled[:-1] if below else compiled, e)
+            for compiled, e in table._by_length.get(len(path) + (1 if below else 0), ())
+            if not (below and compiled[-1].kind != "key") and all(s.matches(p) for s, p in zip(compiled, path))]
+
+
 def _uncached(table, path, tree, below: bool) -> list:
-    """match (or children) evaluated pattern by pattern, as before the shape cache."""
-    pool = table._by_length.get(len(path) + (1 if below else 0), ())
-    out = []
-    for compiled, e in pool:
-        if below and compiled[-1].kind != "key":
-            continue
-        if all(s.matches(p) for s, p in zip(compiled, path)) and \
-                slots._guards_hold(compiled[:-1] if below else compiled, path, tree):
-            out.append(e)
-    return out
+    """match (or children) evaluated pattern by pattern, as before the shape cache, once per distinct path of keys."""
+    keys = tuple(0 if isinstance(p, int) else p for p in path)
+    return [e for compiled, e in _pattern_by_pattern(table, keys, below) if slots._guards_hold(compiled, path, tree)]
 
 
 def _listed_paths(node, prefix=()):
