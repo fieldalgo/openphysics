@@ -1097,6 +1097,7 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # 101 until then.
     # W-FRAME-SUBDIVISION and W-NODE-ON-MEMBER of the frame documents (too few parts for the modes asked for; a node on
     # a member it does not join): 210 and 121 until then.
+    # a member it does not join): 237 and 147 until then.
     assert len(codes) == 247
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 58
     assert sum(1 for c in codes.values() if c["severity"] == "warning") == 156
