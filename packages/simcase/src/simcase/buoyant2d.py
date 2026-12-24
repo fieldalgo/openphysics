@@ -903,7 +903,8 @@ class BuoyantRunResult(heat2d.ConjugateRunResult):
                                  "the levels of two enclosed parts are not comparable); a part with an open boundary "
                                  "is not shifted; the hydrostatic rho g . x at reference_temperature is not included"),
                "rayleigh_number": {r: float(v) for r, v in e.rayleigh_number.items()},
-               "continuation": [{"fraction_of_gravity": float(f), "iterations": int(n), "residual": float(r),
+               "continuation": [{"fraction_of_gravity": float(f), "iterations": int(n),
+                                 "residual": float(r) if np.isfinite(r) else None,        # an attempt that diverged
                                  "converged": bool(ok)} for f, n, r, ok in e.continuation],
                "load_step_count": int(e.continuation_requested),
                "temperature_agreement": float(e.temperature_agreement),

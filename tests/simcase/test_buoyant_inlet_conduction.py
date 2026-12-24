@@ -2,6 +2,9 @@
 # SPDX-License-Identifier: Apache-2.0
 """``thermal.buoyant2d``: ``W-INLET-CONDUCTION`` of an inlet that touches a heated solid. The kind holds the points that the
 inlet shares with the solid, so most of a copper plate's heat leaves there; a duct that starts before the plate loses nothing."""
+import json
+from types import SimpleNamespace
+
 import pytest
 
 from simcase import Document, run
@@ -52,3 +55,14 @@ def test_an_inlet_on_a_heated_plate_says_what_it_takes(inlet, words):
 def test_a_duct_that_starts_before_the_plate_is_silent(speed):
     result, found = told(plate(start=4, speed=speed))
     assert not found and abs(result.heat_by_tag()["entry"]) < 0.1
+
+
+def test_a_first_attempt_that_diverged_does_not_stop_the_saving(tmp_path):
+    """Newton can run to NaN at full gravity and converge when gravity is ramped; the residual of that attempt is null."""
+    result, _found = told(plate(start=4))
+    engine = result.engine
+    ramped = ((1.0, 10, float("nan"), False), *engine.continuation)
+    result.engine = SimpleNamespace(**{k: getattr(engine, k) for k in dir(engine) if not k.startswith("__")} | {"continuation": ramped})
+    result.save(tmp_path / "out")
+    saved = json.loads((tmp_path / "out" / "summary.json").read_text(encoding="utf-8"))["continuation"]
+    assert saved[0]["residual"] is None and saved[0]["converged"] is False and saved[-1]["residual"] < 1e-8
