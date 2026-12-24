@@ -149,6 +149,15 @@ being checked and repaired again. That refusal is kept under the text, the solid
 own sources beside its kernel. A refusal that more time or another try might change is not kept.
 From version 16 the tests a solid was accepted with (`accept`, [version 16 section 4.9](cad_document_v16.md)) are kept in
 the same way, so that the next import that accepts it takes the solid as read without judging it again.
+**The imports first.** A request on a document with an import, when the cache does not hold what its imports rest on, is
+preceded by one that only reads and checks them (`--imports-only`), with the same time limit of its own. The two do not
+share a limit then: a model whose imports and meshing each end in time, but not together, was stopped at every try before,
+since a stopped request keeps nothing. It applies to every request that replays a document: showing it, meshing it, a run,
+an element count, a sweep, the results of a record, and the STEP export. It is sent at most once a request, and not when the
+cache holds the imports, when there is no cache, or to show a document of imports alone. Its answer is not used, so a refused
+import is refused by the request itself, in the same words. Of two requests at once on the same imports the second waits for the
+first to read them. An import that alone takes longer than the limit is still
+stopped (`CAD_WORKER` `timeout`). Stopping the request, and `CAD_BUSY`, are as for one worker.
 The cache holds at most 1 GiB: the files written longest ago are removed first. A directory that cannot be
 written, or a full disk, only means reading again.
 From version 16 the cache also holds the results of `defeature` features
@@ -481,7 +490,10 @@ implementing parts.
   request read in memory and writes it into the cache only when the request ends within that budget, so a
   request the server stops at its limit, or one that only a longer limit let finish, leaves the cache as it
   was, and the next request on the text reads as it did (stage 8 found a replay that timed out with an
-  empty cache and was refused `invalid` once a stopped replay had filled it).
+  empty cache and was refused `invalid` once a stopped replay had filled it). A request on a document with imports also
+  carries `OPENPHYSICS_CAD_STEP_CACHE_MARK`, a file name the server makes from the worker's own file (path, size and time
+  of change) and the document's imports. The worker writes that file with the rest, naming the cache's files the imports
+  read or made; while all of those are there, the server knows the imports are kept. No reply depends on it.
 - **Reader and writer.** `workspace-cad-schema.mjs` (Studio) and
   `tools/studio_cad/document.rs` (worker) apply the same checks and the same upgrade, and give the same
   code, pointer and `params` for each document error (`tests/simcase/studio_cad_schema.cjs`). A version
