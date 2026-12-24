@@ -1,0 +1,9 @@
+# Changed
+
+## English
+
+- `galerkin`: **the 3D Stokes direct solve factors large systems in a nested-dissection order: about 7× faster and with less than half the memory.** On meshes of 15,625 nodes or more (`stokes3d.DISSECTION_ABOVE`), the saddle-point system is factored with the velocity unknowns ordered by the positions of their nodes, the pressures last and the gauge multiplier at the end, without pivoting (`core.dissection`). Two refinement steps and the residual check are as before. Smaller meshes are factored with COLAMD as before, bit for bit. So is any system whose dissection factor raises or whose solution fails the residual check; that fallback warns. Measured on the Poiseuille channel, whole call: 44,172 unknowns 168 → 24 s and 1.97 → 1.03 GiB; 85,905 unknowns 836 → 104 s and 5.80 → 2.46 GiB; an enclosed cavity at 41,963 unknowns 1,206 → 23 s. At 2.7e5 unknowns it finishes in 1,376 s and 12.5 GiB, where COLAMD does not finish within 1,800 s. The solutions agree with COLAMD's to 3.7e-14 relative or better. Factor notes in `galerkin.factorizations.record_factorizations` now include the 3D Stokes solve and name its `"ordering"`. [3D Stokes](docs/packages/galerkin/stokes3d.md).
+
+## 한국어
+
+- `galerkin`: **3D Stokes 직접 풀이가 큰 계를 중첩 분할 순서로 분해합니다. 약 7배 빠르고 메모리는 절반 이하입니다.** 절점 15,625개 이상인 메시(`stokes3d.DISSECTION_ABOVE`)에서 안장점 계를 다음 순서로 분해합니다: 속도 미지수는 절점 위치로 나누고, 압력을 그다음, 게이지 승수를 맨 끝에 두며, 피벗하지 않습니다(`core.dissection`). 정밀화 2회와 잔차 검사는 전과 같습니다. 그보다 작은 메시는 전처럼 COLAMD로 분해하며 비트까지 같습니다. 분할 분해가 실패하거나 그 해가 잔차 검사에 떨어진 계도 마찬가지이며, 이때는 경고합니다. 포아죄유 관로의 호출 전체로 잰 값: 미지수 44,172개 168 → 24 s, 1.97 → 1.03 GiB; 85,905개 836 → 104 s, 5.80 → 2.46 GiB; 닫힌 공동 41,963개 1,206 → 23 s. 미지수 2.7e5개에서는 1,376 s, 12.5 GiB로 끝나며, COLAMD는 1,800 s 안에 끝나지 않습니다. 해는 COLAMD 해와 상대 3.7e-14 이하로 같습니다. `galerkin.factorizations.record_factorizations`의 분해 기록에 3D Stokes 풀이가 들어가고 `"ordering"`이 붙습니다. [3D Stokes](packages/galerkin/stokes3d.md).
