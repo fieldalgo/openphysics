@@ -54,7 +54,13 @@ The module also holds the solid's dynamics (`solve_st_venant_kirchhoff_dynamic_2
      `relative_tolerance` (1e-8) of its size.
 - **Outflow:** a fluid boundary without data is stress free in the symmetric-gradient form,
   (−p I + 2μ ε(u)) n = 0, because the engine's viscous term is 2μ ε(u):ε(v).
-- **Forces:** `fluid_boundary_force` integrates the same residual over boundary tags (for drag and lift).
+- **Forces:** `fluid_boundary_force` integrates the same residual over boundary tags (for drag and lift). Given the
+  flow's own `prescribed_velocity` and `traction` as keywords (the interface of a coupled flow as a tag with the
+  value (0, 0)), it takes the other faces' share out at the nodes the tags share with them, as the coupling does for
+  its interface force: F = −Σ(R − N − B), with N the consistent load of a traction face not in the tags and B the
+  integral of σ_h n φ over the prescribed-velocity faces not in the tags. Without them it sums the residual as
+  before, bit for bit, and the residual at a shared node then holds the neighbouring face's reaction as well (on the
+  plug channel of `tests/galerkin/test_fsi_edges.py`, F_x 7 N/m on the plug's top against the exact 6 N/m).
 
 ## Inputs
 

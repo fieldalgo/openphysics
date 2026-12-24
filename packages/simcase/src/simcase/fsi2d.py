@@ -795,18 +795,23 @@ class Fsi2DRunResult:
 
     @property
     def forces(self) -> dict:
-        """{name: (2,) steady, or (S, 2) transient at time[1:]} N/m: the fluid's force on the union of tags."""
+        """{name: (2,) steady, or (S, 2) transient at time[1:]} N/m: the fluid's force on the union of tags, by the
+        engine's definition of its interface force: at the nodes the tags share with a face of prescribed velocity
+        (the interface's included), that face's discrete traction is taken out."""
         from galerkin.fsi import fluid_boundary_force, fluid_boundary_force_history
         _name, p, _path, _kind = _entry(self.doc)
         out = {}
         flow = self.solved.flow
+        velocity = {t: v for t, v in self.solver_arguments["prescribed_velocity"].items()
+                    if t in flow.mesh.boundary_edges}
+        velocity["interface"] = (0.0, 0.0)
         for fname, tags in (p.get("force_boundaries") or {}).items():
             present = [t for t in tags if t in flow.mesh.boundary_edges]
             if not present:
                 out[fname] = None
                 continue
             fn = fluid_boundary_force_history if self.transient else fluid_boundary_force
-            out[fname] = np.asarray(fn(flow, present, **self.fluid_properties))
+            out[fname] = np.asarray(fn(flow, present, **self.fluid_properties, prescribed_velocity=velocity))
         return out
 
     def check_interface_power(self):

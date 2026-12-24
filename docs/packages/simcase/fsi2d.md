@@ -129,8 +129,11 @@ used, and `"engine default (absent)"` where the document gave none.
 - **`force_boundaries {name: [tags]}`:** the force the fluid exerts on the union of the tags, per metre of depth
   (N/m). The solid's wetted boundary is the tag `interface`, so the drag and lift of a clamped body are
   `["outer", "interface"]`. The force comes from the engine's consistent residual (`fluid_boundary_force` and
-  `fluid_boundary_force_history`). The transient force has no body-force term, and no fluid body force is offered.
-  Row k of a transient force belongs to `time[k + 1]`.
+  `fluid_boundary_force_history`), by the engine's definition of its interface force: at the nodes the tags share
+  with a face of prescribed velocity that is not in the list (the interface's included), that face's discrete
+  traction is taken out, F = −Σ(R − B). So the force on `["interface"]` is the sum of the coupling's
+  `interface_force`. The transient force has no body-force term, and no fluid body force is offered. Row k of a
+  transient force belongs to `time[k + 1]`.
 - **Steady summary:** `coupling_iterations`, `coupling_history` and `interface_force_per_depth` (the net force on
   the interface).
 - **Transient summary:**
@@ -240,6 +243,7 @@ The gates were registered before the code on 2026-12-22, with an amendment the s
 | K7: the warning on built histories and on the engine's case M at p = 0.7 | fires on M; silent on K3 | fires on M (D 0.87, A 0.74); on K3 it fires (D 5.6e-2, A 0.80): **registered, not met**. The post hoc measure E fires on M (0.853) and is silent on K3 (1.16e-2) |
 | K8: on the Turek–Hron document (5,333 triangles) the name `outer` borders both sides | the fluid engine gets its 59 fluid edges and the solid engine its 5 clamp edges; the clamp does not move and the fluid velocity is 0 on the 59 edges | pass |
 | G: determinism, twice in a process and in a fresh process | identical bytes | pass |
+| Post hoc (2026-12-23): `force_boundaries` of `["interface"]` on the steady example against the sum of `interface_force`; on the 3-step start-up of K1, against the coupling's step force rebuilt from the stored states | within 1e-12 of the force | equal to rounding. Before the fix the steady example gave (0.126052, −0.024504) N/m against (0.126051, −0.021741) N/m, F_y 12.7 % apart, and the start-up's last F_y −0.053324 N/m against −0.041388 N/m |
 
 - **K2 is not reachable from a document as a whole.** FSI1's inflow is parabolic and a document's prescribed
   velocity is a constant. The test builds the document's mesh, arguments and outputs with the kind and gives the
