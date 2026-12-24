@@ -742,7 +742,9 @@ and 25 mm long, from NIST's public file [NIST-D2MI-Models.zip](https://www.nist.
   | 10 mm | 0.1 mm (default) | −0.9 % (6) | −10.8 % (6) |
 
   Over sizes of 10, 5 and 2.5 mm and both loads, the nodal value was within 2 % with six pieces or more, up to 6 % low with four,
-  9 % with three and 31 % with two. A curve tolerance of at most 0.012 times the radius gives six. A round edge that is not
+  9 % with three and 31 % with two. A curve tolerance of at most 0.012 times the radius gives six. On a part with many small
+  fillets, 0.012 times the smallest radius for the whole model can be refused (too many elements, or a face that cannot be
+  cut so finely); then use it on a model cut down to the region of interest, or accept fewer pieces. A round edge that is not
   straight, such as a shoulder on a shaft, was not measured.
 - **Do not expect a gain** on flat stacks with small round joints, such as a chip package. There the mesh size is the larger
   error: going from 2 to 0.2 mm took the warpage from +3.5 to +0.9 %, while curving the edges at 2 mm changed it from +3.5
