@@ -61,12 +61,18 @@ CASES = {"flow.stokes2d": "flow_channel_post", "flow.stokes2d axisymmetric": "fl
          "thermal.phase_change2d": "studio:phase-change:1",
          "electrochemistry.secondary2d": "electrochemistry_secondary_cell",
          "electrochemistry.tertiary2d": "electrochemistry_binary_layer",
-         "electrochemistry.tertiary2d in time": "electrochemistry_porous_transient"}
+         "electrochemistry.tertiary2d in time": "electrochemistry_porous_transient",
+         "mechanics.contact2d": "contact_cylinder_on_block coarse", "mechanics.contact2d on a path": "studio:contact:1 coarse"}
 POISEUILLE_BOUND = 1e-10
 
 
 def example(name) -> dict:
     if name.startswith("studio:"):            # a 2D page's own shipped example: studio:<file>:<index>
+        if name.endswith(" coarse"):          # at twice its element size
+            doc = example(name.removesuffix(" coarse"))
+            value, unit = doc["mesh"]["element_size"].split()
+            doc["mesh"]["element_size"] = f"{2 * float(value):g} {unit}"
+            return doc
         _, stem, index = name.split(":")
         static = ROOT / "packages" / "simcase" / "src" / "simcase" / "studio" / "static"
         return json.loads((static / f"physics2d-{stem}-examples.json").read_text(encoding="utf-8"))[int(index)]["document"]
@@ -76,8 +82,11 @@ def example(name) -> dict:
         return doc
     coarse = name.endswith(" coarse")
     doc = json.loads((ROOT / "examples" / "simcase" / f"{name.removesuffix(' coarse')}.json").read_text(encoding="utf-8"))
-    if coarse:
+    if coarse and name.startswith("flow_lid_cavity"):
         doc["mesh"]["element_size"] = "0.0625 mm"
+    elif coarse:                              # at twice its element size
+        value, unit = doc["mesh"]["element_size"].split()
+        doc["mesh"]["element_size"] = f"{2 * float(value):g} {unit}"
     return doc
 
 
@@ -315,6 +324,30 @@ def check_csv_nodes(data, arrays, summary, table, j, last, record):
     return header, rows
 
 
+def check_sets(field_data, arrays, summary, table, j, last):
+    """The set arrays of one VTU: FieldData arrays, bit for bit, and their CSV tables (``entry`` and each array)."""
+    for name, (role, axis, c) in table.items():
+        if role != "set" or name not in arrays:
+            continue
+        v = at(arrays[name], axis, j, last)
+        if v is None:
+            assert name not in field_data, name
+            continue
+        assert same(np.asarray(field_data[name]).reshape(np.shape(v)), v), name
+
+
+def check_csv_sets(result, record, arrays, summary, table, j, last, k=None):
+    units = summary["field_units"]
+    for set_name in dict.fromkeys(X._family(summary["field_locations"][n])[1] for n, (r, _, _) in table.items()
+                                  if r == "set" and n in arrays):
+        header, rows = csv_rows(X.csv(result, record, set_name, k)[2])
+        assert header[0] == "entry"
+        for name, (role, axis, c) in table.items():
+            if role != "set" or name not in arrays or X._family(summary["field_locations"][name])[1] != set_name:
+                continue
+            check_csv_column(header, rows, unit_title(name, units.get(name)), at(arrays[name], axis, j, last))
+
+
 def check_csv_triangles(data, arrays, summary, table, j, last):
     header, rows = csv_rows(data)
     units = summary["field_units"]
@@ -346,7 +379,7 @@ def _export_all(result, record):
                          + [pytest.param("flow_lid_cavity", id="flow.navier_stokes2d shipped", marks=pytest.mark.slow)])
 def test_e1_to_e5_every_instant_of_a_shipped_example_is_its_arrays_bit_for_bit(name, tmp_path):
     result, record = solved(name)
-    arrays, summary = result.arrays(), result.summary()
+    arrays, summary = X.arrays_of(result), result.summary()
     table = X.table_of(record)
     X.check_table(table, list(arrays), summary)                        # E2: every array mapped, entries agree
     instants, (name, media, blob) = _export_all(result, record)
@@ -363,6 +396,8 @@ def test_e1_to_e5_every_instant_of_a_shipped_example_is_its_arrays_bit_for_bit(n
             assert media == "application/octet-stream" and name.endswith(".vtu")
             ours, theirs = both(tmp_path, blob)
             check_frame(ours, theirs, arrays, summary, table, None, None, record)
+            check_sets(ours["field_data"], arrays, summary, table, None, None)
+            check_csv_sets(result, record, arrays, summary, table, None, None)
         nodes = X.csv(result, record, "nodes")[2]
         check_csv_nodes(nodes, arrays, summary, table, None, None, record)
         check_csv_triangles(X.csv(result, record, "triangles")[2], arrays, summary, table, None, None)
@@ -392,6 +427,7 @@ def test_e1_to_e5_every_instant_of_a_shipped_example_is_its_arrays_bit_for_bit(n
     for k in range(count):
         ours, theirs = both(tmp_path, files[f"fields_{k}.vtu"], f"f{k}")
         check_frame(ours, theirs, arrays, summary, table, k, last, record)
+        check_sets(ours["field_data"], arrays, summary, table, k, last)
         check_csv_nodes(nodes_zip[f"nodes_{k}.csv"], arrays, summary, table, k, last, record)
         check_csv_triangles(triangles_zip[f"triangles_{k}.csv"], arrays, summary, table, k, last)
     # E5: time_index k is record instant k, the same bytes as the series' member, with its exact axis value
@@ -406,6 +442,7 @@ def test_e1_to_e5_every_instant_of_a_shipped_example_is_its_arrays_bit_for_bit(n
         else:                                        # a sweep's point index, or a load path's step counted from 1
             assert conventions["instant"]["index"] == j and value == j + (1 if "path" in record else 0)
         assert X.csv(result, record, "nodes", k)[2] == nodes_zip[f"nodes_{j}.csv"]
+        check_csv_sets(result, record, arrays, summary, table, j, last, k)
     domain = csv_rows(X.csv(result, record, "domain")[2])
     check_csv_column(*domain, unit_title(axis["name"], axis.get("unit")), axis["values"])
 
@@ -603,19 +640,19 @@ def test_e5_the_semiconductor_instant_carries_its_voltages():
 # ----------------------------------------------------------------------------- E6: storage
 
 def test_e6_a_snapshot_exports_the_same_bytes_and_reports_its_seconds(tmp_path):
-    largest = max(CASES.values(), key=lambda n: sum(v.nbytes for v in solved(n)[0].arrays().values()))
+    largest = max(CASES.values(), key=lambda n: sum(v.nbytes for v in X.arrays_of(solved(n)[0]).values()))
     result, record = solved(largest)
     directory = X.make_directory(tmp_path)
     assert directory.name.startswith(f"{X.PREFIX}{os.getpid()}-") and (directory.stat().st_mode & 0o777) == 0o700
     snap = X.write_snapshot(result, directory / "run.npz")
-    size = sum(v.nbytes for v in result.arrays().values())
+    size = sum(v.nbytes for v in X.arrays_of(result).values())
     print(f"E6 snapshot of {largest}: {size / 1e6:.2f} MB of arrays, file {snap['bytes'] / 1e6:.2f} MB, "
           f"{snap['seconds']:.3f} s")
     assert sorted(p.name for p in directory.iterdir()) == ["run.npz"]
     with np.load(snap["path"], allow_pickle=False) as archive:
         assert str(archive["field_layout"]) == result.field_layout
         assert json.loads(str(archive["metadata_json"]))["field_layout"] == result.field_layout
-        for key, value in result.arrays().items():
+        for key, value in X.arrays_of(result).items():
             assert archive[key].dtype == value.dtype and archive[key].tobytes() == value.tobytes()
     k = 3 if X.record_instants(record) else None
     assert X.vtu(snap, record) == X.vtu(result, record)
@@ -628,7 +665,7 @@ def test_e6_a_snapshot_exports_the_same_bytes_and_reports_its_seconds(tmp_path):
 
 def test_e6_over_the_cap_or_the_free_disk_no_file_is_kept(tmp_path, monkeypatch):
     result, record = solved("flow_channel_post")
-    size = sum(v.nbytes for v in result.arrays().values())
+    size = sum(v.nbytes for v in X.arrays_of(result).values())
     monkeypatch.setattr(X, "ARRAYS_BYTES", 1000)
     answer = X.write_snapshot(result, tmp_path / "run.npz")
     assert answer == {"refused": {"detail": f"This run's full arrays ({size / 1e6:.3g} MB) are over the 0.001 MB Studio "

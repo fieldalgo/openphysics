@@ -297,13 +297,16 @@ export function createPhysics2dView(ctx){
  }
  /** The field export of the shown run: VTU and CSV of this instant or of all instants (a run with instants), the
   * CSV table; only for a run this page ran (a session file holds no full-precision arrays). */
+ /** The CSV tables of a record's sets beside nodes, triangles and domain (a contact run: its contact nodes and
+  * prescribed displacements). */
+ function exportSets(whole){return whole?.contact?['contact_nodes','prescribed_dofs']:[];}
  function exportControls(whole,count){
   const ran=live.has(whole.run),off=running||!ran?' disabled':'';
   const opt=(v,text,now)=>`<option value="${v}"${v===now?' selected':''}>${esc(text)}</option>`;
   return `<div class="p2d-export" data-p2d-export>`+
    (count>1?`<label>${esc(W.export)} <select data-p2d-export-scope>${opt('instant',W.export_instant,exportScope)}${opt('all',W.export_all,exportScope)}</select></label> `:'')+
    `<button type="button" data-p2d-export-vtu${off}>${esc(W.export_vtu)}</button>`+
-   ` <label>${esc(W.export_table)} <select data-p2d-export-table>${opt('nodes',W.table_nodes,exportTable)}${opt('triangles',W.table_triangles,exportTable)}${opt('domain',W.table_domain,exportTable)}</select></label>`+
+   ` <label>${esc(W.export_table)} <select data-p2d-export-table>${opt('nodes',W.table_nodes,exportTable)}${opt('triangles',W.table_triangles,exportTable)}${opt('domain',W.table_domain,exportTable)}${exportSets(whole).map(t=>opt(t,W[`table_${t}`]??t,exportTable)).join('')}</select></label>`+
    ` <button type="button" data-p2d-export-csv${off}>${esc(W.export_csv)}</button>`+
    ` <span class="note" role="status" data-p2d-export-note>${esc(ran?exportNote:W.export_needs_run)}</span></div>`;
  }
@@ -318,7 +321,8 @@ export function createPhysics2dView(ctx){
   const whole=record();if(!whole||!live.has(whole.run))return;
   const count=instantsOf(whole),k=instant??count-1;
   const query=new URLSearchParams();
-  if(kind==='csv')query.set('table',exportTable);
+  // a set's table only for a record that has it (the choice may be left from another record)
+  if(kind==='csv')query.set('table',['nodes','triangles','domain',...exportSets(whole)].includes(exportTable)?exportTable:'nodes');
   if(count>1&&exportScope==='instant')query.set('time_index',String(k));
   const url=`/api/physics2d/runs/${encodeURIComponent(whole.run)}/export/${kind}${query.size?`?${query}`:''}`;
   const note=()=>{const line=globalThis.document?.querySelector?.('[data-p2d-export-note]');if(line)line.textContent=exportNote;};

@@ -26,7 +26,10 @@ the summary's ``field_locations`` and ``field_time_axes`` (``check_table``), or 
 - ``point`` (point data at the vertices, or at the vertices and the edge midpoints), ``cell`` (one per triangle),
   ``domain`` (one value per instant, the CSV ``domain`` table);
 - a second mesh (conjugate heat's fluid): ``flow_cells``, ``flow_map`` (the fluid vertex's region vertex),
-  ``flow_midpoints`` and ``flow_point``.
+  ``flow_midpoints`` and ``flow_point``;
+- ``set``: an array over a set of the mesh's entities that is neither its vertices nor its triangles (contact's
+  ``contact_nodes``, the ``prescribed_dofs``; ``SET_LOCATIONS``): FieldData arrays of the VTU, as they are, and the
+  CSV table named by the location, one row per entry.
 
 ``axis`` is None (static), ``"time"`` (one per instant), ``"time[1:]"`` (one per instant after the first: no value at
 instant 0, ``a[k - 1]`` at instant k), ``"points"`` (one per bias point) or ``"last"`` (the last instant's only).
@@ -47,7 +50,7 @@ triangles come one line (3) per edge of the record's ``mesh.boundary``, name by 
 (array names bare, as every simcase VTU has them): one instant, or every instant of the result as a ZIP of
 ``fields_<k>.vtu`` and ``fields.pvd`` (a fixed time in the ZIP, so the same run gives the same bytes). Conjugate
 heat is a ZIP of ``heat.vtu`` (the region mesh) and ``flow.vtu`` (the fluid mesh). ``csv`` writes the ``nodes``,
-``triangles`` or ``domain`` table (RFC 4180, ``\\n`` line ends, numbers as Python's ``repr``, which ``float()``
+``triangles``, ``domain`` or a set's table (RFC 4180, ``\\n`` line ends, numbers as Python's ``repr``, which ``float()``
 reads back to the same double, NaN, inf and -0.0 included; headers ``name [unit]``; an empty cell is no value at
 the instant). Each answers ``(file name, media type, bytes)`` or raises ``ExportRefused`` (``body()``:
 ``{detail, code: "E-EXPORT", reason, path}``).
@@ -83,10 +86,12 @@ MESHIO = "Install simcase[export] (meshio) to export results as VTU."
 DIGEST = "The kept arrays do not match this run's result_sha256; run again to export."
 FROM_PYTHON = "export them from Python: simcase.run(document).arrays()"
 TABLES = ("nodes", "triangles", "domain")
+#: the locations of a set's arrays (role ``set``): each its own CSV table, FieldData arrays in the VTU
+SET_LOCATIONS = ("contact_nodes", "prescribed_dofs")
 #: npz members a snapshot adds beside the arrays
 EXTRA = ("field_layout", "metadata_json")
 ROLES = ("points", "cells", "midpoints", "region", "axis", "point", "cell", "domain",
-         "flow_cells", "flow_map", "flow_midpoints", "flow_point")
+         "flow_cells", "flow_map", "flow_midpoints", "flow_point", "set")
 AXES = (None, "time", "time[1:]", "points", "last")
 COMPONENTS = (None, "vector", "split", "rows")
 #: the location families of the summary's field_locations each role may have
@@ -95,7 +100,7 @@ _ROLE_LOCATIONS = {"points": ("nodes",), "cells": ("triangle_connectivity",), "m
                    "cell": ("triangles", "triangle_centroids"), "domain": ("", "domain"),
                    "flow_cells": ("flow_triangle_connectivity",), "flow_map": ("flow_nodes",),
                    "flow_midpoints": ("flow_edge_connectivity",),
-                   "flow_point": ("flow_nodes", "flow_p2_nodes_then_edge_midpoints")}
+                   "flow_point": ("flow_nodes", "flow_p2_nodes_then_edge_midpoints"), "set": SET_LOCATIONS}
 P2 = "p2_nodes_then_edge_midpoints"
 VERTEX_MEAN = "the edge's vertex mean at the midpoints (the same P1 field drawn on the quadratic cells)"
 VECTOR_NOTE = "a two-component vector of the result, written with a third component 0"
@@ -185,6 +190,14 @@ def metadata_text(summary) -> str:
     return json.dumps(summary, sort_keys=True, separators=(",", ":"), allow_nan=False, default=float)
 
 
+def arrays_of(result) -> dict:
+    """A result's arrays: ``arrays()``, or a mechanics result's ``fields`` (the same saved arrays)."""
+    if callable(getattr(result, "arrays", None)):
+        return result.arrays()
+    fields = result.fields
+    return fields() if callable(fields) else fields
+
+
 def write_snapshot(result, path) -> dict:
     """Write ``result.arrays()``, ``field_layout`` and ``metadata_json`` to the uncompressed npz ``path`` (through
     ``path.part`` and ``os.replace``). Answers ``{"path", "bytes", "seconds"}``, or ``{"refused": body}`` with
@@ -192,7 +205,7 @@ def write_snapshot(result, path) -> dict:
     size free, or the write fails; then no file is kept."""
     start = time.monotonic()
     path = Path(path)
-    arrays = result.arrays()
+    arrays = arrays_of(result)
     clash = sorted(set(arrays) & set(EXTRA))
     if clash:
         raise ValueError(f"an array is named {clash[0]!r}, which the snapshot keeps for itself")
@@ -299,7 +312,7 @@ def _open(source, record) -> _Source:
             archive.close()
             raise ExportRefused(409, DIGEST, "digest") from exc
         return _Source(_Lazy(archive, names), summary, archive)
-    arrays = source.arrays()
+    arrays = arrays_of(source)
     if sorted(arrays) != sorted(expected) or any(digest(v) != expected[k] for k, v in arrays.items()):
         raise ExportRefused(409, DIGEST, "digest")
     return _Source(arrays, source.summary())
@@ -386,7 +399,7 @@ def check_table(table, names, summary) -> None:
                 raise ValueError(f"{name}: axis {axis!r} for a location per point {locations[name]!r}")
         elif axis not in (None, "last") and role != "axis":
             raise ValueError(f"{name}: axis {axis!r} for a location without an axis {locations.get(name)!r}")
-        if role in ("point", "cell", "flow_point", "domain"):
+        if role in ("point", "cell", "flow_point", "domain", "set"):
             if comps is None and name in components:
                 raise ValueError(f"{name}: components {components[name]} without a component rule")
             if comps is not None and comps != "rows" and name not in components:
@@ -593,6 +606,14 @@ class _Layout:
     def units(self):
         return self.summary.get("field_units") or {}
 
+    def set_of(self, name):
+        """The set (its location family, the CSV table's name) of a ``set`` array."""
+        return _family((self.summary.get("field_locations") or {}).get(name, ""))[1]
+
+    def sets(self):
+        """The sets of the result's ``set`` arrays, in table order."""
+        return list(dict.fromkeys(self.set_of(n) for n, (role, _, _) in self.table.items() if role == "set"))
+
     def components(self, name):
         comps = (self.summary.get("field_components") or {}).get(name)
         if comps is None and self.table[name][2] == "vector":
@@ -709,14 +730,29 @@ def _frame(layout, mesh, roles, j, last, axis, which):
         conventions["instant"] = {"axis": axis["name"], "unit": axis.get("unit"), "index": int(j),
                                   "value": float(axis["values"][j]), **(axis.get("at", {}).get(j, {}) if
                                                                          isinstance(axis.get("at"), dict) else {})}
-    return point_data, cell_data, units, conventions
+    field_arrays = {}
+    if which != "flow":                 # a set's arrays: FieldData of the main mesh, as they are
+        for name, (role, axis_kind, _) in layout.table.items():
+            if role != "set":
+                continue
+            values = _instant(layout.arrays[name], axis_kind, j, last)
+            if values is None:
+                continue
+            if isinstance(values, str):
+                values = np.full(np.asarray(layout.arrays[name]).shape[1:], np.nan)
+            field_arrays[name] = _vtu_value(np.asarray(values))
+            if name in unit_of:
+                units[name] = unit_of[name]
+        if field_arrays:
+            conventions["sets"] = {name: layout.set_of(name) for name in field_arrays}
+    return point_data, cell_data, units, conventions, field_arrays
 
 
 def _write_one(mesh, frame):
     from simcase import export
-    point_data, cell_data, units, conventions = frame
+    point_data, cell_data, units, conventions, field_arrays = frame
     data = export.VtuData(mesh.points, mesh.vtu_cells(), point_data, cell_data,
-                          {"units": units, "conventions": conventions})
+                          {"units": units, "conventions": conventions, **field_arrays})
     with tempfile.TemporaryDirectory() as tmp:
         return export.write_vtu(data, Path(tmp) / "fields.vtu").read_bytes()
 
@@ -1001,14 +1037,31 @@ def _domain_csv(layout, axis, indices, last):
     return _csv_bytes(header, columns, rows)
 
 
+def _set_csv(layout, table, j, last):
+    """One set's table: ``entry`` and each of its arrays (split into components when they have them)."""
+    unit_of = layout.units()
+    names = [n for n, (role, _, _) in layout.table.items() if role == "set" and layout.set_of(n) == table]
+    rows = int(np.asarray(layout.arrays[names[0]]).shape[-1 if layout.table[names[0]][1] else 0]) if names else 0
+    header, columns = ["entry"], [[str(i) for i in range(rows)]]
+    for name in names:
+        values = _instant(layout.arrays[name], layout.table[name][1], j, last)
+        h, c = _columns_of(layout, name, values, rows, unit_of)
+        header += h
+        columns += c
+    return _csv_bytes(header, columns, rows)
+
+
 def csv(source, record, table, time_index=None):
     """``(file name, media type, bytes)``: the CSV ``table`` (``nodes``, ``triangles`` or ``domain``) at the record's
     instant ``time_index``; without one, for a run with instants, the nodes and triangles of every instant of the
     result as a ZIP of ``<table>_<k>.csv`` and the domain table with a row per instant. Raises ``ExportRefused``."""
-    if table not in TABLES:
+    if table not in TABLES and table not in SET_LOCATIONS:
         raise ExportRefused(400, "table: nodes, triangles or domain.", "table", "/table")
     source, layout, axis = _prepare(source, record)
     try:
+        if table in SET_LOCATIONS and table not in layout.sets():
+            known = ", ".join(list(TABLES) + layout.sets())
+            raise ExportRefused(400, f"table: {known}.", "table", "/table")
         j = _time_index(record, time_index, axis)
         last = None if axis is None else len(axis["values"]) - 1
         indices = list(range(len(axis["values"]))) if j == "all" else [j]
@@ -1019,7 +1072,8 @@ def csv(source, record, table, time_index=None):
                 return _stem(record, "csv", table=table), media, _domain_csv(layout, None, [None], last)
             return (_stem(record, "csv", None if j == "all" else time_index, table), media,
                     _domain_csv(layout, axis, indices, last))
-        write = _nodes_csv if table == "nodes" else _triangles_csv
+        write = _nodes_csv if table == "nodes" else _triangles_csv if table == "triangles" else \
+            (lambda lay, k, last_: _set_csv(lay, table, k, last_))
         if j != "all":
             return (_stem(record, "csv", time_index if j is not None else None, table), media,
                     write(layout, j, last))

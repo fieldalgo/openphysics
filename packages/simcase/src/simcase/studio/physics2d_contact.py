@@ -171,6 +171,35 @@ def check_extra(document) -> dict:
             "estimated_seconds": SECONDS_PER_NODE_STEP[r] * nodes * steps * growth}
 
 
+#: the field export's table (``physics2d_export``): the mesh, the displacement and the forces per node, the strain and
+#: the stress per triangle (each component its own array), the contact nodes' and the prescribed displacements'
+#: arrays as sets (their own CSV tables); on a load path, the arrays the kind gives per step at every step
+_MESH = {"node_coordinates": ("points", None, None), "triangles": ("cells", None, None),
+         "triangle_regions": ("region", None, None)}
+_SETS = ("contact_node_ids", "contact_pair_index", "contact_paired", "contact_state", "contact_pressure", "gap",
+         "tangential_traction", "slip_increment", "slip")
+
+
+def _export_table(record) -> dict:
+    path = isinstance(record.get("path"), dict)
+    stepped = "time" if path else None
+    return {**_MESH, **({"load_factor": ("axis", None, None)} if path else {}),
+            "displacement": ("point", stepped, "vector"), "applied_force_per_depth": ("point", None, "vector"),
+            "reaction_force_per_depth": ("point", stepped, "vector"),
+            "contact_force_per_depth": ("point", stepped, "vector"),
+            "strain": ("cell", None, "split"), "stress": ("cell", None, "split"), "von_mises_stress": ("cell", None, None),
+            **{n: ("set", None if n in ("contact_node_ids", "contact_pair_index") else stepped, None) for n in _SETS},
+            "prescribed_node_ids": ("set", None, None), "prescribed_components": ("set", None, None)}
+
+
+EXPORT = {t: _export_table for t in TYPES}
+
+
+def result_index(record, k) -> int:
+    """The result's step index of the record's kept step ``k`` (its path point's number, counted from 1)."""
+    return int(record["path"]["points"][k]["index"]) - 1
+
+
 def digests(result) -> dict:
     """{name: SHA-256} of every field array of the run (C order, native dtype)."""
     return {k: hashlib.sha256(np.ascontiguousarray(v).tobytes()).hexdigest() for k, v in sorted(result.fields.items())}

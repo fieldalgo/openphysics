@@ -2578,8 +2578,9 @@ semiconductors, `semiconductor.steady2d` ([below](#semiconductors-on-the-2d-page
   opened in another tab (or after the server restarted) exports after **Run**, and Run then says whether its result
   is the opened run's (every array's SHA-256).
   The export covers flow (steady and in time), conjugate heat, porous media, semiconductors, species transport,
-  phase-field fracture, phase change and electrochemistry (each species its own array); the other types answer that
-  they are not covered yet. Under each graph,
+  phase-field fracture, phase change, electrochemistry (each species its own array) and 2D contact (the contact
+  nodes' and the prescribed displacements' arrays as FieldData arrays of the VTU and as the CSV tables **contact
+  nodes** and **prescribed displacements**); the other types answer that they are not covered yet. Under each graph,
   **CSV of this graph** writes its plotted numbers exactly. Routes: `GET /api/physics2d/runs/{id}/export/vtu` and
   `/export/csv?table=nodes|triangles|domain`, both with `time_index`; a refusal is `{detail, code: "E-EXPORT",
   reason, path}`. Checks: `tests/simcase/test_studio_physics2d_export.py` (every instant of an example of each

@@ -64,3 +64,16 @@ test('the export words are in English and Korean',()=>{
   'table_domain','export_writing','export_saved','export_needs_run','export_same','export_differs','csv_graph'])
   assert.ok(P.STRINGS.en[k]&&/[\uac00-\ud7a3]/.test(P.STRINGS.ko[k]),k);
 });
+
+test('a contact run offers its contact nodes and prescribed displacements as CSV tables, and only it',async()=>{
+ const contact=rec('p2d-1',SHA.a,{contact:{units:{pressure:'Pa',gap:'m'},pairs:[]}});
+ const {view,files}=harness(()=>contact);
+ view.open(docA());await tick();await view.run();
+ for(const t of ['contact_nodes','prescribed_dofs']){view.setExport({table:t});await view.exportFile('csv');assert.match(files.at(-1),new RegExp(`table=${t}`));}
+ assert.equal(P.STRINGS.en.table_contact_nodes,'contact nodes');assert.equal(P.STRINGS.ko.table_prescribed_dofs,'지정 변위');
+ // another run without sets asks for the nodes table instead of a table it has not
+ const other=harness(()=>rec('p2d-1',SHA.a));
+ other.view.open(docA());await tick();await other.view.run();
+ other.view.setExport({table:'contact_nodes'});await other.view.exportFile('csv');
+ assert.match(other.files.at(-1),/table=nodes/);
+});
