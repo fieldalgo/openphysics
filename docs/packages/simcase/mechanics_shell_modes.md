@@ -170,7 +170,8 @@ always `null`, point forces dropped, one-direction diagonals) each fail at least
   or miss the lowest frequency. V5's eighth is a check against a reference with the same symmetry, not a design model.
 - Pressure of fixed direction only; no thermal buckling; no frequencies of a loaded structure; no damping.
 - A plate's in-plane force is uniform; a plate whose in-plane force varies can be a `plane` shell with loads on its sides.
-- No holds at single points. `held` on a side also holds it in vibration.
+- No holds at single points. `held` on a side also holds it in vibration; it is a list of components, and the values that
+  `mechanics.shell3d` can give an edge are refused.
 - Refine until the answer settles: about 11 cells per wave give 1 %, and thin shells come out too stiff on coarse grids
   ([mesh advice](../galerkin/plate_shell_modes.md#choosing-the-mesh)).
 - Rectangles only, one section, as for the [static types](mechanics_shell.md#limitations).
