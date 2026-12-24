@@ -87,7 +87,8 @@ def test_the_rotating_body_in_a_transverse_field_needs_its_axial_faces_as_walls(
     # this field, along the spin axis, should give no loss at all: what the mesh makes of it is said
     assert [(w.code, w.path, bool(w.acknowledged)) for w in r.warnings] == [
         ("W-MOVING-RESOLUTION", "mesh.element_size", True),
-        ("W-MOVING-AXIAL-FIELD", "physics.spin.motion.ball", False)]
+        ("W-MOVING-AXIAL-FIELD", "physics.spin.motion.ball", False),
+        ("W-MOVING-THIN", "physics.spin.motion.ball", True)]      # the false loss is the potential's error too
     from simcase.em_moving_conductor3d import axial_field_loss
     made = axial_field_loss(r.mesh, r.inputs.masks[0], r.inputs.electrical_conductivity, 0.6860126858,
                             np.array([0.0, 0.0, 1.0]), 1e-3)

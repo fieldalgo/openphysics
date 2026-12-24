@@ -95,6 +95,9 @@ AXIAL_FIELD_SHARE = 0.05
 #: drag within 5 % on the development plates (4 mm copper under a coil, 5 mm cells in the plane, 0.01 and 1 m/s:
 #: +12.2 % and +12.9 % with one element through, +3.6 % and +3.7 % with two, +1.7 % with three)
 THIN_MIN_THROUGH = 2
+#: W-MOVING-THIN also fires, for a body in applied_flux_density alone, where the part of the loss that a quadratic
+#: potential removes from the discrete current (moving_conductor_potential) exceeds this share of the rest
+POTENTIAL_ERROR_LIMIT = 0.05
 #: a natural face may carry the applied field only if |n_hat x B0_hat| is at most this
 APPLIED_FIELD_TOLERANCE = 1e-6
 #: the engine's warnings, by their first words, and the codes they become (anything else: W-MOVING-ENGINE)
@@ -750,6 +753,56 @@ def _axial_field_warnings(doc, mesh, inputs, solved) -> list:
     return out
 
 
+def _potential_error(doc, inputs, solved) -> dict:
+    """``{entry: moving_conductor_potential.potential_error(...)}`` for a document driven by applied_flux_density
+    alone (no coils), for each moving entry; ``{}`` otherwise. Stored on ``inputs.potential_error``."""
+    from galerkin.eddy_current3d import electric_field_at_centroids
+    from .moving_conductor_potential import potential_error
+    _name, p = next(iter(doc.si["physics"].items()))
+    if p.get("applied_flux_density") is None or p.get("coils"):
+        return {}
+    mesh = inputs.mesh
+    B = np.ascontiguousarray(np.real(np.asarray(solved.magnetic_flux_density)[:, :, 0]))
+    E = np.real(electric_field_at_centroids(solved)[:, :, 0])
+    sigma = inputs.electrical_conductivity
+    vc = inputs.vertex_velocity.mean(axis=1)
+    J = sigma[:, None] * (E + np.cross(vc, B))
+    walls = np.asarray(mesh.tagged_faces[WALL_TAG]).reshape(-1, 3) if inputs.flux_walls else None
+    out = {}
+    for (entry, _region, _kind, values), mask in zip(inputs.entries, inputs.masks):
+        if not np.any(inputs.vertex_velocity[mask]):
+            continue
+        out[entry] = potential_error(mesh.nodes, mesh.tets, mask, J, B, sigma, inputs.vertex_velocity, walls)
+    return out
+
+
+def _potential_error_notes(doc, inputs, path, early) -> list:
+    """W-MOVING-THIN where gamma > POTENTIAL_ERROR_LIMIT or gamma is not usable, at each entry the count rule has not
+    already warned (``early``; the diagnostics are append-only, and the summary carries gamma either way)."""
+    from physmat.units import Diagnostic
+    notes = []
+    for entry, r in (getattr(inputs, "potential_error", None) or {}).items():
+        where = f"{path}.motion.{entry}"
+        if any(d.code == "W-MOVING-THIN" and d.path == where for d in early):
+            continue
+        gamma = r["gamma"]
+        if r["status"] == "not usable":
+            words = ("The loss that a quadratic potential removes from the discrete current is not below the loss "
+                     "itself, so its estimate of the error cannot be used here: refine the mesh through the body")
+        elif gamma is not None and gamma > POTENTIAL_ERROR_LIMIT:
+            words = (f"A quadratic potential removes {r['G']:.3g} W of the discrete current's {r['P']:.3g} W in this "
+                     f"body, so the loss (and the drag or torque) may be about {gamma:.0%} too high, and {r['P'] - r['G']:.3g} W "
+                     "is the estimate without that part. It is an estimate of the potential's error only, not of the "
+                     "field per element or of a faceted surface. Measured: a copper disc 10 mm thick spinning in a field "
+                     "across its axis was +285 %, +74 % and +31 % with one, two and three elements through its "
+                     "thickness, and needs about 8 to be within 5 %. Give the body more elements through its thickness "
+                     "until this warning goes")
+        else:
+            continue
+        notes.append(Diagnostic("W-MOVING-THIN", where, words))
+    return notes
+
+
 def _refusal_path(path, message, entries):
     """Where an engine refusal belongs: the motion entry it names, accept_peclet for the Peclet refusal."""
     if message.startswith("motion[") and "]" in message:
@@ -835,6 +888,8 @@ def _solve(doc, mesh, route, built, t_mesh, verbose):
     late = _resolution_warning(solved.motion_info, inputs)
     notes.extend(late)
     notes.extend(_axial_field_warnings(doc, mesh, inputs, solved))
+    inputs.potential_error = _potential_error(doc, inputs, solved)
+    notes.extend(_potential_error_notes(doc, inputs, path, early))
     notes = [accepted(doc, n) for n in notes]
     doc.diagnostics.extend(notes)
     result = MovingConductor3DRunResult(doc, mesh, inputs, solved, route,
@@ -1041,6 +1096,10 @@ class MovingConductor3DRunResult:
                         "scope_note": SCOPE_NOTE,
                         **({"normal_force_note": NORMAL_FORCE_NOTE} if kind == "translation" else {}),
                         "loss": vo(float(self.body_loss[b]), "joule_power")})
+            pe = (getattr(self.inputs, "potential_error", None) or {}).get(mname)
+            if pe is not None:
+                row["potential_error"] = {"removed_loss": vo(pe["G"], "joule_power"),
+                                          "relative_excess": pe["gamma"], "status": pe["status"]}
             motions[mname] = row
         coils = p.get("coils") or {}
         out = {"name": doc.si["name"], "physics_name": name, "physics_type": TYPE,
