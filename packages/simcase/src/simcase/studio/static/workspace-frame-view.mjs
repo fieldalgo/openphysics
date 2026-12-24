@@ -95,7 +95,7 @@ export function createFrameView(ctx){
   over:text=>{if(textOf(message)===text)message='';if($('file-status')?.firstChild?.data===text)ctx.notice?.('');}});
  /** What Save says; again when the check of the document, asked before it, comes back with a refusal. */
  let savedSay=null;
- const saySaved=name=>{savedSay=()=>savedRefused(name,refusal,refusal&&refusalText(refusal))??words('saved',{name});say(savedSay);return textOf(savedSay);};
+ const saySaved=name=>{savedSay=()=>savedRefused(name,refusal,refusal&&refusalText(refusal))??words('saved',{name});say(savedSay);ctx.onSaved?.();return textOf(savedSay);};
  const saveChecked=()=>{if(savedSay&&message===savedSay&&textOf(savedSay)!==said)say(savedSay);};
  const form=()=>forms[kindOf(doc)];
  async function loadExamples(){
@@ -124,8 +124,8 @@ export function createFrameView(ctx){
   const kept=shownTitle();say(()=>words('kept',{title:kept}));render();return false;
  }
  let opened=0;   // the number of the open document: a run started under an earlier one belongs to that one
- function open(next,{asTitle=null,runs=[],text=null}={}){
-  entryOf(next);opened++;texts.clear();doc=JSON.parse(JSON.stringify(next));written=doc;source=text;title=asTitle||doc.name||'';records=runs.slice();saved=new Set(records);past=[];future=[];viewed=records.length?records.length-1:null;
+ function open(next,{asTitle=null,runs=[],text=null,recovered=false}={}){
+  entryOf(next);opened++;texts.clear();doc=JSON.parse(JSON.stringify(next));written=recovered?null:doc;source=text;title=asTitle||doc.name||'';records=runs.slice();saved=new Set(recovered?[]:records);past=[];future=[];viewed=records.length?records.length-1:null;
   show=viewed===null?'model':records[viewed].kind===STATIC?'deformed':'mode';mode=0;scale=null;visible=true;ctx.onShow?.();selection='document';probe=null;ctx.ui.page='Model';check();render();
  }
  // the documents before and after the one shown, for Undo and Redo; opening another document starts them again
@@ -489,6 +489,8 @@ export function createFrameView(ctx){
   /** File › Save on this page: the session when there are runs, else the document */
   save:()=>records.length?saveSession():saveDocument(),
   saveState:()=>words(!doc?'state_empty':unsaved()?'state_unsaved':edited()?'state_edited':records.length?'state_saved':'state_document',{count:unsaved()}),
+  title:()=>shownTitle(),stamp:()=>JSON.stringify([doc,records.length,opened]),
+  recoveryText(limit){const text=writeFrameSession(doc,records,source);return text.length<=limit?{text,runs:records.length}:{text:writeFrameSession(doc,[],source),runs:0};},
   saveSession,document:()=>doc,records:()=>records.slice(),refusal:()=>refusal,checked:()=>checked,
   sessionText:()=>writeFrameSession(doc,records,source),documentText:()=>savedText(doc,source),
  };

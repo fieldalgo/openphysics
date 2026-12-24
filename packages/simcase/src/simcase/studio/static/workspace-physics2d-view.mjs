@@ -125,7 +125,7 @@ export function createPhysics2dView(ctx){
  const work=unsavedWork({text:()=>doc?JSON.stringify(written()):null,records:()=>records,typed:()=>texts.any(),title:()=>title,say:text=>{say(text);render();}});
  /** What Save says; again when the check of the document, asked before it, comes back with a refusal. */
  let savedFile=null;
- const saySaved=file=>{const said=savedRefused(file,refusal)??words('saved',{file});savedFile={file,said};say(said);return said;};
+ const saySaved=file=>{const said=savedRefused(file,refusal)??words('saved',{file});savedFile={file,said};say(said);ctx.onSaved?.();return said;};
  const saveChecked=()=>{if(savedFile&&message===savedFile.said&&savedRefused(savedFile.file,refusal))saySaved(savedFile.file);};
  const adapter=()=>doc?adapterFor(doc):adapters()[0];
  async function loadExamples(){
@@ -143,10 +143,10 @@ export function createPhysics2dView(ctx){
   catch(e){if(asked===doc&&within===model)refusal={detail:e.message};}
   saveChecked();render();
  }
- function open(next,{asTitle=null,runs=[]}={}){
+ function open(next,{asTitle=null,runs=[],recovered=false}={}){
   adapterFor(next);const left=leaveRun();resize?.disconnect();resize=null;
   model={};message=left?W.run_left:'';doc=keeper.open(JSON.parse(JSON.stringify(next)));title=asTitle||doc.name||W.app;records=runs.slice();viewed=records.length?records.length-1:null;
-  numbers=records.map((_,i)=>i+1);runCount=records.length;texts.clear();work.opened();
+  numbers=records.map((_,i)=>i+1);runCount=records.length;texts.clear();work.opened({recovered});
   field=null;probe='';seeds=[];lines=[];zoom=1;center=null;showMesh=null;point=null;visible=true;ctx.onShow?.();selection='type';checked=null;ctx.ui.page='Model';if(left)ctx.notice?.(message,'');check();render();
   return left;
  }
@@ -467,6 +467,8 @@ export function createPhysics2dView(ctx){
   saveSession,document:()=>doc&&written(),records:()=>records.slice(),runNumbers:()=>numbers.slice(),refusal:()=>refusal,checked:()=>checked,
   selection:()=>selection,status:()=>message,edit,
   sessionText:()=>writePhysics2dSession(written(),records),
+  title:()=>title,stamp:()=>JSON.stringify([written(),numbers]),
+  recoveryText(limit){const text=writePhysics2dSession(written(),records);return text.length<=limit?{text,runs:records.length}:{text:writePhysics2dSession(written(),[]),runs:0};},
   streamlines:()=>lines.slice(),
  };
 }
