@@ -43,7 +43,8 @@ and the names and units. In MATLAB, `load plate.mat` and `jsondecode(metadata)` 
 - **The unit gives no warning when it is used outside the range of the model**, as `simulate` does. The range is in its description.
 - `input_start` sets inputs before the tool does. It is required for ambient temperatures, which would otherwise start at 0 K; other inputs start at 0.
 - The C file needs no library beyond the C99 mathematics functions. It carries the Apache-2.0 notice of galerkin. The headers of FMI are not inside, as the
-  standard asks.
+  standard asks. The signatures of the FMI functions were generated from `fmi3FunctionTypes.h` of FMI 3.0.2 (2-clause BSD), whose notice is in the C file; see
+  [third-party components](../../third-party.md#data-and-published-numbers).
 - Not supported: Model Exchange, saving and restoring the state of the unit, derivatives, FMI 2.0.
 
 ## Validation
@@ -59,7 +60,8 @@ The criteria were registered before the first run. Tests: `tests/galerkin/test_s
 | Three units in FMPy 0.3.32: validation | no message | no message |
 | The same: simulation against `simulate`, 300 uneven steps | 9.8e-15 | 1e-9 |
 
-- **The C code was compiled on Linux only** (GCC, and CMake through FMPy). Windows and macOS are not verified.
+- **Compiled C is not verified on Windows**, where the tests have no C compiler. They compile and run it with `cc` on Linux and macOS. So far it has run on Linux only (GCC and
+  Clang); a macOS run has not been read yet.
 - FMPy ran in a study, not in the tests. Both XML files also pass the schemas of FMI 3.0.2.
 - The `.mat` file was read back with SciPy only, not with MATLAB.
 - **No other tool was tried.** Whether Simulink, OpenModelica or others import a unit with sources only is not verified.
