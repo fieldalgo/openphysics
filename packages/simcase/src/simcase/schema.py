@@ -360,9 +360,12 @@ class Document:
 
     @property
     def component(self):
-        """The one component of a version 1 geometry block (``geometry_document.Component``)."""
+        """The one component of a version 1 geometry block (``geometry_document.Component``), or the ``3d`` one whose layers
+        take every other component as a footprint."""
         from .geometry_document import _pick
-        return _pick(self.geometry_model, None)
+        every = self.geometry_model.components
+        whole = [c for c in every.values() if c.footprints and {c.name, *c.footprints} == set(every)]
+        return whole[0] if len(whole) == 1 else _pick(self.geometry_model, None)
 
     def complex(self):
         """The region complex of a version 1 document, evaluated once and kept. The views of one
