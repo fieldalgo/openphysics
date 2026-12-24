@@ -19,7 +19,7 @@ import time
 
 import numpy as np
 
-from . import fatigue_life, mechanics3d as m3, thermal3d as t3, thermal_transient3d as tt3
+from . import fatigue_life, fatigue_time_error, mechanics3d as m3, thermal3d as t3, thermal_transient3d as tt3
 from .diagnostics import DocumentError
 from .registry import PhysicsKind, register
 
@@ -246,6 +246,13 @@ def _solve(doc, heat_doc, mesh, route, built, t_mesh, verbose):
     t_solid = time.perf_counter() - t0
     result = TransientThermoelastic3DRunResult(doc, heat, solids, supports, axes, t_solid)
     result.fatigue = fatigue_life.fatigue_life(doc, mesh, t3._region_materials(doc, mesh), result.stress)
+    if result.fatigue is not None:
+        t0 = time.perf_counter()
+        fatigue_time_error.add_note(
+            doc, mesh, t3._region_materials(doc, mesh), heat, result.stress, lambda temperature: np.asarray(operator.solve(
+                temperature=temperature, stress_free_temperature=mech["stress_free_temperature"],
+                linear_expansion_coefficient=mech["linear_expansion_coefficient"]).stress), result.fatigue, mech["stress_free_temperature"])
+        result.timings["solve"] += time.perf_counter() - t0
     vm = result.von_mises_stress
     k, t = np.unravel_index(int(np.argmax(vm)), vm.shape)
     printed = [doc.summary(),

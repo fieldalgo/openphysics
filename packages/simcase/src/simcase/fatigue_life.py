@@ -155,28 +155,42 @@ class FatigueLife:
                                    for i in order]}
 
 
+def region_damage(doc, mesh, table, number, history):
+    """``galerkin.fatigue.FatigueDamage`` of the scalar histories (S, P) of tetrahedra in region ``number``."""
+    from galerkin.fatigue import basquin_damage
+    spec, record = requested(doc), doc.si["materials"][table[mesh.region_names[number]]]
+    return basquin_damage(
+        stress=history, periodic=spec["periodic"],
+        mean_stress_correction=None if spec["mean_stress_correction"] == "none" else spec["mean_stress_correction"],
+        ultimate_tensile_strength=float(record[STRENGTH_KEY]) if STRENGTH_KEY in record else None,
+        **{key: float(record[key]) for key in CURVE_KEYS})
+
+
+def damage_by_region(doc, mesh, table, stress):
+    """``(tetrahedra, galerkin.fatigue.FatigueDamage)`` of each region of the stress history ``stress`` (S, T, 3, 3)."""
+    from galerkin.fatigue import equivalent_stress
+    regions = np.asarray(mesh.regions)
+    history = equivalent_stress(stress=np.asarray(stress, dtype=float), measure=requested(doc)["equivalent_stress_measure"])
+    for j in range(len(mesh.region_names)):
+        columns = np.flatnonzero(regions == j)
+        if columns.size:
+            yield columns, region_damage(doc, mesh, table, j, history[:, columns])
+
+
 def fatigue_life(doc, mesh, table, stress) -> FatigueLife | None:
     """``FatigueLife`` of the stress history ``stress`` (S, T, 3, 3), or None when the document does not ask.
     ``table`` is {region: material name}. An infinite Miner sum is reported (``W-FATIGUE-UNBOUNDED``)."""
     spec = requested(doc)
     if spec is None:
         return None
-    from galerkin.fatigue import basquin_damage, equivalent_stress
     from physmat.units import Diagnostic
     materials, regions = doc.si["materials"], np.asarray(mesh.regions)
     correction = None if spec["mean_stress_correction"] == "none" else spec["mean_stress_correction"]
-    history = equivalent_stress(stress=np.asarray(stress, dtype=float), measure=spec["equivalent_stress_measure"])
     total, repeats, per_region = np.zeros(len(regions)), np.full(len(regions), np.inf), {}
     static = 0                                      # the infinite sums that come from the mean stress
-    for j, region in enumerate(mesh.region_names):
-        columns = np.flatnonzero(regions == j)
-        if not columns.size:
-            continue
-        record = materials[table[region]]
-        damage = basquin_damage(
-            stress=history[:, columns], periodic=spec["periodic"], mean_stress_correction=correction,
-            ultimate_tensile_strength=float(record[STRENGTH_KEY]) if STRENGTH_KEY in record else None,
-            **{key: float(record[key]) for key in CURVE_KEYS})
+    for columns, damage in damage_by_region(doc, mesh, table, stress):
+        j = int(regions[columns[0]])
+        record = materials[table[mesh.region_names[j]]]
         total[columns], repeats[columns] = damage.miner_sum, damage.repeats_to_failure
         k = int(np.argmax(damage.miner_sum))
         if correction in STRENGTH_CORRECTIONS:
