@@ -9,6 +9,7 @@
 //   - A material made orthotropic is the same material: three equal values and G = E / (2 (1 + ν)). One made isotropic
 //     again has no elastic values: the page does not choose one of three.
 import {writtenNumber} from './workspace-number.mjs';
+import {unitsOf} from './workspace-units.mjs';
 
 export const STRINGS=Object.freeze({
  en:Object.freeze({
@@ -66,12 +67,12 @@ export const shownValue=v=>v===undefined||v===null?'':Array.isArray(v)?v.join(',
 
 // ---- the orthotropic record -------------------------------------------------------------------------
 
-const MODULI=['Pa','kPa','MPa','GPa'];
+const MODULI=Object.keys(unitsOf(['youngs_modulus','shear_modulus'],['Pa','kPa','MPa','GPa']));
 const SPECS=Object.freeze({
  youngs_modulus:{units:MODULI,what:"Young's moduli E1, E2, E3",example:'140, 10, 10 GPa',positive:true},
  poisson_ratio:{what:'the Poisson ratios ν12, ν13, ν23',example:'0.3, 0.3, 0.45'},
  shear_modulus:{units:MODULI,what:'the shear moduli G12, G13, G23',example:'5, 5, 3.4 GPa',positive:true},
- linear_expansion_coefficient:{units:['1/K','ppm/K'],what:'the expansion coefficients α1, α2, α3',example:'0.5, 30, 30 ppm/K'}});
+ linear_expansion_coefficient:{units:Object.keys(unitsOf(['linear_expansion_coefficient'],['1/K','ppm/K'])),what:'the expansion coefficients α1, α2, α3',example:'0.5, 30, 30 ppm/K'}});
 export const RECORD_KEYS=Object.freeze(Object.keys(SPECS));
 function material(out,name){
  if(!isObject(out.materials?.[name]))fail(`No material ${name}.`);
