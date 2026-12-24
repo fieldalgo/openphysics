@@ -50,7 +50,7 @@ from scipy.sparse.linalg import LinearOperator, cg, splu
 
 from . import _conductor_gradients
 from . import _magnetostatics3d_common as _common
-from . import _mesh_holes3d, _return_path
+from . import _memory, _mesh_holes3d, _return_path
 from ._coincident_faces3d import warn_coincident_boundary_faces
 from ._magnetostatics3d_common import check_driven_metal as _check_driven_metal
 from ._magnetostatics3d_common import curls as _curls
@@ -358,73 +358,6 @@ class TransientEddyCurrent3DConvergenceError(RuntimeError):
     or "auto" with the direct solve's estimated memory above the memory available)."""
 
 
-#: cgroup limits at or above this are "no limit" (cgroup v1 writes a huge number for it)
-_NO_LIMIT = 2 ** 60
-
-
-def _read_text(path):
-    """The stripped text of a file, or None if it cannot be read (the memory probes read through this)."""
-    try:
-        with open(path, encoding="ascii") as f:
-            return f.read().strip()
-    except (OSError, UnicodeDecodeError):
-        return None
-
-
-def _cgroup_dirs():
-    """The cgroup directories whose memory limits bind this process, innermost first, from /proc/self/cgroup:
-    (v2 dirs, v1 memory dirs). Each list runs from the process's own group up to the mount's root; a nested group
-    (a systemd slice, a batch job, a container) is limited by every ancestor. The roots alone without the file."""
-    v2, v1 = [], []
-    own = _read_text("/proc/self/cgroup")
-    for line in (own.splitlines() if own else []):
-        parts = line.split(":", 2)
-        if len(parts) != 3:
-            continue
-        hierarchy, controllers, path = parts
-        if hierarchy == "0" and controllers == "":
-            root, out = "/sys/fs/cgroup", v2
-        elif "memory" in controllers.split(","):
-            root, out = "/sys/fs/cgroup/memory", v1
-        else:
-            continue
-        rel = path.strip("/")
-        steps = rel.split("/") if rel else []
-        for k in range(len(steps), -1, -1):
-            out.append("/".join([root] + steps[:k]))
-    return (v2 or ["/sys/fs/cgroup"]), (v1 or ["/sys/fs/cgroup/memory"])
-
-
-def _available_memory():
-    """Bytes available to this process: the smallest of Linux MemAvailable and the room left under every cgroup v2
-    (memory.max - memory.current) or v1 (memory.limit_in_bytes - memory.usage_in_bytes) limit of the process's group
-    and its ancestors (/proc/self/cgroup); None if none of them can be read (then fallback="auto" re-solves
-    directly)."""
-    found = []
-    meminfo = _read_text("/proc/meminfo")
-    if meminfo:
-        for line in meminfo.splitlines():
-            if line.startswith("MemAvailable:"):
-                try:
-                    found.append(int(line.split()[1]) * 1024)
-                except (IndexError, ValueError):
-                    pass
-    v2, v1 = _cgroup_dirs()
-    pairs = ([(f"{d}/memory.max", f"{d}/memory.current") for d in v2]
-             + [(f"{d}/memory.limit_in_bytes", f"{d}/memory.usage_in_bytes") for d in v1])
-    for limit_path, usage_path in pairs:
-        limit, usage = _read_text(limit_path), _read_text(usage_path)
-        if limit is None or usage is None or limit == "max":
-            continue
-        try:
-            limit_bytes, used = int(limit), int(usage)
-        except ValueError:
-            continue
-        if limit_bytes < _NO_LIMIT:
-            found.append(max(limit_bytes - used, 0))
-    return min(found) if found else None
-
-
 def solve_transient_eddy_current_3d(mesh: Mesh3D, *, time, electrical_conductivity, relative_permeability=1.0,
                                     flux_walls=(), conductors=(), conductor_voltage=None, conductor_current=None,
                                     stranded_coils=(), coil_current=None, coil_voltage=None,
@@ -491,7 +424,7 @@ def solve_transient_eddy_current_3d(mesh: Mesh3D, *, time, electrical_conductivi
             raise TransientEddyCurrent3DConvergenceError(
                 f'solver="hx-pcg": a step solve was not accepted at {where}') from None
         estimate = DIRECT_MEMORY[0] * failed.cotree ** DIRECT_MEMORY[1] * 1024 ** 3
-        available = _available_memory()
+        available = _memory.available_memory()
         if fallback == "auto" and available is not None and estimate > available:
             raise TransientEddyCurrent3DConvergenceError(
                 f'solver="hx-pcg": a step solve was not accepted at {where}; the direct solve was not run: its '
