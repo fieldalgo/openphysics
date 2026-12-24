@@ -273,10 +273,26 @@ def run(doc, verbose=True):
         common.solver_refusal(exc, path)
     result = Magnetostatics2DRunResult(doc, mesh, region_materials, kwargs, taken, solved,
                                        {"mesh": mesh_seconds, "solve": time.perf_counter() - start}, [])
+    _flag_saturation(result)
     result.log = [results_common.log_header(doc).rstrip("\n"), *result.result_lines()]
     if verbose:
         print("\n".join(result.log))
     return result
+
+
+def _flag_saturation(result):
+    """``W-SATURATION`` (``saturation``) of the document's constant permeabilities."""
+    from .saturation import saturation_notes
+    mesh = result.mesh
+    corners = result.node_coordinates[np.asarray(mesh.triangles)]
+    one, other = corners[:, 1] - corners[:, 0], corners[:, 2] - corners[:, 0]
+    area, centers = np.abs(one[:, 0] * other[:, 1] - one[:, 1] * other[:, 0]) / 2, corners.mean(axis=1)
+    result.doc.diagnostics.extend(saturation_notes(
+        result.magnetic_flux_density, result.solver_arguments["relative_permeability"],
+        area * centers[:, 0] if result.axisymmetric else area, centers, mesh.regions, list(mesh.region_names),
+        result.region_materials, axes=("r", "z") if result.axisymmetric else ("x", "y"),
+        advice="This document takes no B-H curve: em.magnetostatics3d does (bh_model), and so does "
+               "galerkin.magnetostatics.solve_magnetostatics (magnetic_material)"))
 
 
 # ----------------------------------------------------------------------------- results
