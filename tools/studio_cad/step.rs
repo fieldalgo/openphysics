@@ -580,6 +580,21 @@ const BUDGET_ENV: &str = "OPENPHYSICS_CAD_STEP_CACHE_BUDGET_S";
 /// or not (cad_document_v7.md section 4: no result depends on the cache).
 static PENDING: std::sync::Mutex<Vec<(std::path::PathBuf, Vec<u8>)>> = std::sync::Mutex::new(Vec::new());
 
+/// The name the server gives the mark of this request's imports ([`commit_cache`]); unset: no mark.
+const MARK_ENV: &str = "OPENPHYSICS_CAD_STEP_CACHE_MARK";
+
+/// The cache's files this request's imports read or put, by name; not the results of features and meshing inputs.
+static IMPORTS: std::sync::Mutex<std::collections::BTreeSet<String>> = std::sync::Mutex::new(std::collections::BTreeSet::new());
+
+fn of_import(name: &str) {
+    if name.starts_with("defeature-") || name.ends_with(".plc.json") {
+        return;
+    }
+    if let Ok(mut names) = IMPORTS.lock() {
+        names.insert(name.to_string());
+    }
+}
+
 fn pending_read(path: &std::path::Path) -> Option<Vec<u8>> {
     let pending = PENDING.lock().ok()?;
     pending.iter().rev().find(|(p, _)| p == path).map(|(_, bytes)| bytes.clone())
@@ -593,11 +608,23 @@ fn pending_write(path: std::path::PathBuf, bytes: Vec<u8>) {
 
 /// Write what this request read into the cache, if it took no longer than the budget (`BUDGET_ENV`);
 /// otherwise drop it. Each entry is written whole or not at all: another worker may read it meanwhile.
+///
+/// With a mark's name from the server ([`MARK_ENV`]), the last file written lists the files the request's imports rest on:
+/// while all of them are there, the server knows that the next request on the same imports finds them (cad_replay.py,
+/// `_imports_kept`). No reply reads it.
 pub fn commit_cache(elapsed: std::time::Duration) {
     // The kernel hands its entries over on threads of its own, after its check of the parts.
     kernel::wait_for_kept_imports();
     let Ok(mut pending) = PENDING.lock() else { return };
-    let entries = std::mem::take(&mut *pending);
+    let mut entries = std::mem::take(&mut *pending);
+    let mark = std::env::var(MARK_ENV).ok().filter(|name| {
+        name.strip_suffix(".imports.json").is_some_and(|hex| hex.len() == 64 && hex.bytes().all(|b| b.is_ascii_hexdigit()))
+    });
+    if let (Some(name), Some(dir), Ok(names)) = (mark, std::env::var_os(CACHE_ENV), IMPORTS.lock()) {
+        if !names.is_empty() {
+            entries.push((std::path::Path::new(&dir).join(name), json!(*names).to_string().into_bytes()));
+        }
+    }
     let budget = std::env::var(BUDGET_ENV).ok().and_then(|s| s.parse::<f64>().ok());
     if budget.is_some_and(|b| !(elapsed.as_secs_f64() <= b)) {
         return;
@@ -680,11 +707,16 @@ impl kernel::ImportStore for DirStore {
 /// The cache's file `name`: what this request put there, else what the directory holds.
 pub fn cache_get(dir: &std::path::Path, name: &str) -> Option<Vec<u8>> {
     let path = dir.join(name);
-    pending_read(&path).or_else(|| std::fs::read(path).ok())
+    let found = pending_read(&path).or_else(|| std::fs::read(path).ok());
+    if found.is_some() {
+        of_import(name);
+    }
+    found
 }
 
 /// Keep `bytes` as the cache's file `name`: written only by `commit_cache` at the end of the request.
 pub fn cache_put(dir: &std::path::Path, name: &str, bytes: Vec<u8>) {
+    of_import(name);
     pending_write(dir.join(name), bytes);
 }
 

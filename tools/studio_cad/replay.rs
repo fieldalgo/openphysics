@@ -355,6 +355,38 @@ fn replay(doc: Document, request: Option<plc::Request>, export: bool, survey: Op
     replay_keyed(doc, request.map(|r| vec![r]), export, Vec::new(), survey, Vec::new())?.remove(0)
 }
 
+/// The import commands of `doc` alone, in an assembly of each part definition, with the repairs of the bodies they make: a
+/// repair may take an import the replay would refuse (`replay_commands`). What the reply says is only that they were made;
+/// the solids are left in the import cache.
+fn replay_imports(doc: Document) -> Result<Value, Error> {
+    let scale = document::unit_scale(&doc.unit).ok_or("Unknown CAD unit")?;
+    let mut imports = 0;
+    let mut alone = |commands: Vec<Command>, files: &[document::FileEntry]| -> Result<(), Error> {
+        let made: HashSet<String> = commands.iter().filter_map(|c| if let Command::Import { body, .. } = c { Some(body.clone()) } else { None }).collect();
+        let kept: Vec<Command> = commands
+            .into_iter()
+            .filter(|c| match c {
+                Command::Import { .. } => true,
+                Command::Repair { body, .. } => made.contains(body),
+                _ => false,
+            })
+            .collect();
+        imports += kept.iter().filter(|c| matches!(c, Command::Import { .. })).count();
+        let mut model = features::Features::new(&kept);
+        replay_commands(kept, &[], files, scale, &mut model, &mut sketch::Sketches::default())
+    };
+    match doc.kind {
+        document::Kind::Assembly => {
+            for part in &doc.parts {
+                let part = part.document(&part.name, &doc.unit, &doc.files);
+                alone(part.commands, &part.files)?;
+            }
+        }
+        document::Kind::Part => alone(doc.commands, &doc.files)?,
+    }
+    Ok(json!({"ok": true, "protocol": PROTOCOL, "kernel_commit": env!("SOLIDCRAFT_REVISION"), "imports": imports}))
+}
+
 /// One reply per size of a `--plc` request (`--h-list`), from replies that may stand for every size at once:
 /// a refusal before the sampling, or a reply that has no sampling (an empty model, sketches only).
 fn each_size(n: usize, replies: Result<Vec<Result<Value, Error>>, Error>) -> Vec<String> {
@@ -621,6 +653,20 @@ fn main() {
                     .with_params(json!({"reason": "assembly"}))),
                 document::Kind::Part => replay(doc, None, true, None),
             });
+        step::commit_cache(started.elapsed());
+        println!("{}", reply.unwrap_or_else(|e| e.reply()));
+        return;
+    }
+    // --imports-only: the document's imported solids read and checked, for the import cache (version 7 section 4).
+    if std::env::args().nth(1).as_deref() == Some("--imports-only") {
+        let extra = match std::env::args().nth(2) {
+            Some(arg) => Err(Error::new("CAD_WORKER", "", format!("Unknown worker option {arg}"))),
+            None => Ok(()),
+        };
+        let reply = extra.and_then(|()| read_input(&mut raw)).and_then(|()| document::read(&raw)).and_then(|doc| {
+            limit_request(started, &doc);
+            replay_imports(doc)
+        });
         step::commit_cache(started.elapsed());
         println!("{}", reply.unwrap_or_else(|e| e.reply()));
         return;

@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Replay the versioned Studio CAD commands in a separate, pinned native worker."""
 import base64
+import contextlib
 import contextvars
 import hashlib
 import json
@@ -12,6 +13,7 @@ import shutil
 import signal
 import subprocess
 import threading
+import time
 
 import numpy as np
 
@@ -45,6 +47,7 @@ current_task = contextvars.ContextVar("openphysics_cad_task", default=None)
 TASK_ID = re.compile(r"[A-Za-z0-9-]{1,64}")
 _tasks = {}                    # task id -> its running process
 _cancelled_tasks = set()       # task ids whose process ``cancel`` killed
+_waiting = set()               # task ids that wait for another request to read the same imports (_reading_imports)
 _tasks_lock = threading.Lock()
 
 
@@ -166,6 +169,9 @@ def cancel(task):
     slot as it ends. A cancel that arrives before the request has started its process (between the request's
     arrival and its Popen) finds nothing and answers stopped false; that request then runs to its end or limit."""
     with _tasks_lock:
+        if isinstance(task, str) and task in _waiting:
+            _cancelled_tasks.add(task)
+            return dict(ok=True, stopped=True, method=KILL_METHOD)
         process = _tasks.get(task) if isinstance(task, str) else None
         if process is None or process.poll() is not None:
             return dict(ok=True, stopped=False)
@@ -575,6 +581,107 @@ def replay(doc, *, for_mesh=False, h_mm=None, curve_tolerance_mm=None, edge_poin
         defeature_survey=defeature_survey, face_geometry=face_geometry, contact_pairs=contact_pairs))
 
 
+def _imports_of(doc):
+    """What ``doc`` imports, a list for each part with an import: its files' SHA-256 by ID and its ``import`` commands with
+    the ``repair`` commands on the bodies they make (an open or invalid solid is read for the repair that follows it); and
+    whether the document has nothing else to replay."""
+    if not isinstance(doc, dict):
+        return [], False
+    assembly = doc.get("kind") == "assembly"
+    wanted, alone = [], not assembly
+    for part in doc.get("parts") or [] if assembly else [doc]:
+        commands = part.get("commands") if isinstance(part, dict) else None
+        commands = [c for c in commands if isinstance(c, dict)] if isinstance(commands, list) else []
+        bodies = [c.get("body") for c in commands if c.get("op") == "import"]
+        kept = [c for c in commands if c.get("op") == "import" or c.get("op") == "repair" and c.get("body") in bodies]
+        alone = alone and len(kept) == len(commands)
+        if bodies:
+            files = [f for x in (doc, part) for f in x.get("files") or [] if isinstance(f, dict)]
+            wanted.append([{str(f.get("id")): f.get("sha256") for f in files}, kept])
+    return wanted, alone
+
+
+def _imports_mark(doc, wanted, worker):
+    """The name of the file by which the worker says that the import cache holds what the imports of ``doc`` (``wanted``,
+    ``_imports_of``) rest on: of the worker itself, so that an update asks anew, and of what they read."""
+    info = os.stat(worker)
+    key = [os.path.abspath(worker), info.st_size, info.st_mtime_ns, REVISION, doc.get("version"), doc.get("unit"), wanted]
+    return hashlib.sha256(json.dumps(key, sort_keys=True).encode()).hexdigest() + ".imports.json"
+
+
+def _imports_kept(where, mark):
+    """Whether the cache still has every file the mark names."""
+    try:
+        with open(os.path.join(where, mark), encoding="utf-8") as f:
+            names = json.load(f)
+        return bool(names) and all(os.path.basename(n) == n and os.path.isfile(os.path.join(where, n)) for n in names)
+    except (OSError, ValueError, TypeError):
+        return False
+
+
+def _imports_first(doc, raw, worker, limit, only_shown=False):
+    """Before a request (``raw``) on a document with imports: where the import cache does not hold them, the worker first
+    reads and checks them in a request of their own, with the same ``limit`` (s; cad_document_v7.md section 4), so that they
+    and the rest of the request do not share one. Returns the mark for the request's own environment, or None. Nothing is
+    sent for a document of imports alone that is ``only_shown``: that request is little more than its imports.
+
+    What it answers is not used: a refused import is refused again by the request itself, in its own words and from the
+    cache. Only its time limit ends the request too (``subprocess.TimeoutExpired``)."""
+    where = cache_dir()
+    wanted, alone = _imports_of(doc)
+    if where is None or not wanted:
+        return None
+    mark = _imports_mark(doc, wanted, worker)
+    if (alone and only_shown) or _imports_kept(where, mark):
+        return mark
+    with _reading_imports(mark, limit):
+        if not _imports_kept(where, mark):          # another request may have read them meanwhile
+            try:
+                run_process([worker, "--imports-only"], input=raw, timeout=limit, env=worker_env(time_limit(doc), mark))
+            except subprocess.CalledProcessError:   # the request itself says what stopped the worker
+                pass
+            stop_if_cancelled()
+    return mark
+
+
+#: the marks (``_imports_mark``) whose imports a request is reading now
+_reading = set()
+
+
+@contextlib.contextmanager
+def _reading_imports(mark, limit):
+    """Holds ``mark``: of two requests on the same imports the second waits for the first, for ``limit`` s at most, instead of
+    reading them too. A cancel ends the wait as it ends a process (``cancel``)."""
+    task, end = current_task.get(), time.monotonic() + limit
+    try:
+        while True:
+            with _tasks_lock:
+                if task is not None and task in _cancelled_tasks:
+                    raise Cancelled(task)
+                if mark not in _reading or time.monotonic() > end:
+                    mine = mark not in _reading
+                    _reading.add(mark)
+                    _waiting.discard(task)
+                    break
+                if task is not None:
+                    _waiting.add(task)
+            stop_if_cancelled()
+            time.sleep(0.05)
+    except Cancelled:
+        with _tasks_lock:
+            _cancelled_tasks.discard(task)
+        raise
+    finally:
+        with _tasks_lock:
+            _waiting.discard(task)
+    try:
+        yield
+    finally:
+        if mine:
+            with _tasks_lock:
+                _reading.discard(mark)
+
+
 def _replay_lines(doc, sizes, options):
     """``replay`` itself: one result for a plain request (``sizes`` None), or a list of ``sizes`` results, one per
     line of the worker's ``--h-list`` reply; a refusal of the whole request stands on every size."""
@@ -649,8 +756,10 @@ def _replay_lines(doc, sizes, options):
             if contact_pairs:
                 args.append("--contact-pairs")
         # a list of sizes has the one limit of a single size, which the worker gives its own steps too
-        job = run_process(args, input=raw, timeout=plc_time_limit(doc) if for_mesh else time_limit(doc),
-                          env=worker_env(time_limit(doc)))
+        limit = plc_time_limit(doc) if for_mesh else time_limit(doc)
+        mark = _imports_first(doc, raw, worker, limit, only_shown=not for_mesh)
+        job = run_process(args, input=raw, timeout=limit,
+                          env=worker_env(time_limit(doc), mark))
         if sizes is None:
             return checked(job.stdout)
         lines = job.stdout.splitlines()
@@ -708,6 +817,8 @@ def cache_dir():
 #: The worker keeps what a request read in the import cache only if the request ended within this many
 #: seconds (``worker_env``'s ``budget``).
 CACHE_BUDGET_ENV = "OPENPHYSICS_CAD_STEP_CACHE_BUDGET_S"
+#: The name of the file that lists what the request's imports rest on, written with them (``_imports_first``).
+CACHE_MARK_ENV = "OPENPHYSICS_CAD_STEP_CACHE_MARK"
 
 
 #: Variables the worker reads for tests alone: the test's own limit on a request's samplings (replay.rs), a switch
@@ -720,7 +831,7 @@ WORKER_TEST_ONLY_ENV = ("OPENPHYSICS_CAD_TEST_SAMPLING_LIMIT_S", "OPENPHYSICS_CA
                         "OPENPHYSICS_CAD_TEST_SAMPLING_CACHE_OFF")
 
 
-def worker_env(budget):
+def worker_env(budget, mark=None):
     """The worker's environment: the server's, with ``OPENPHYSICS_CAD_STEP_CACHE`` set to the import
     cache directory (section 4) or removed when there is none, so the worker never uses a cache the
     server did not choose.
@@ -730,14 +841,18 @@ def worker_env(budget):
     finish, so leaves the cache as it was, and a later request on the same text reads as this one did:
     its result does not depend on what the cache holds.
 
+    ``mark`` names the file by which the worker says what the request's imports rest on (``_imports_first``).
+
     A variable that only tests give the worker (``WORKER_TEST_ONLY_ENV``) is never passed on, so a server whose
     environment happens to hold one answers as any other."""
     env = {k: v for k, v in os.environ.items()
-           if k not in ("OPENPHYSICS_CAD_STEP_CACHE", CACHE_BUDGET_ENV, *WORKER_TEST_ONLY_ENV)}
+           if k not in ("OPENPHYSICS_CAD_STEP_CACHE", CACHE_BUDGET_ENV, CACHE_MARK_ENV, *WORKER_TEST_ONLY_ENV)}
     where = cache_dir()
     if where is not None:
         env["OPENPHYSICS_CAD_STEP_CACHE"] = where
         env[CACHE_BUDGET_ENV] = repr(float(budget))
+        if mark is not None:
+            env[CACHE_MARK_ENV] = mark
     return env
 
 
@@ -747,8 +862,9 @@ def text_digest(text):
     return hashlib.sha256(encoded).hexdigest(), len(encoded)
 
 
-def _run_step(request, raw, seconds):
-    """Run one STEP request of protocol 7 in the worker: its reply, or a refusal."""
+def _run_step(request, raw, seconds, doc=None):
+    """Run one STEP request of protocol 7 in the worker: its reply, or a refusal. ``doc`` is the document a request replays,
+    whose imports go first (``_imports_first``)."""
     def refused(code, message):
         return dict(ok=False, code=code, refused=message)
 
@@ -758,7 +874,8 @@ def _run_step(request, raw, seconds):
     if not _slots.acquire(blocking=False):
         return refused("CAD_BUSY", "The CAD worker is busy. Try again.")
     try:
-        job = run_process([worker, request], input=raw, timeout=seconds, env=worker_env(seconds))
+        mark = None if doc is None else _imports_first(doc, raw, worker, seconds)
+        job = run_process([worker, request], input=raw, timeout=seconds, env=worker_env(seconds, mark))
         result = json.loads(job.stdout)
         if not isinstance(result, dict) or not isinstance(result.get("ok"), bool):
             raise ValueError("not a worker reply")
@@ -862,7 +979,7 @@ def step_export(doc):
     raw, too_large = _encoded(doc)
     if too_large:
         return too_large
-    result = _run_step("--step-export", raw, time_limit(doc))
+    result = _run_step("--step-export", raw, time_limit(doc), doc)
     if not result["ok"]:
         return result
     text = result.get("text")
