@@ -1215,10 +1215,8 @@ def test_q0_slip_in_the_turning_frame_matches_finite_differences():
 
 # -- review C3: a halved step warns
 
-def test_a_stiff_flat_body_pressed_very_little_answers():
-    """Moduli 1 : 100, a press of 1e-6 of the width: the contact conditions hold to 1e-14 of the pressure, but one unit in the
-    last digit of the coordinates times the stiff body's modulus is 1e-7 of it, and until 2026-12-24 that floor refused the
-    converged step. The reference is the small-strain solver."""
+def _stiff_flat_pair():
+    """Two flat bodies, moduli 1 : 100, pressed together by 1e-6 of the width: ``(bodies, contact pairs)``."""
     lower, upper = _block(0.0, 0.7, 7, 3), _block(0.7, 0.5, 5, 2)
     held = {(int(i), 1): 0.0 for i in lower.boundary["bottom"]}
     moved = {(int(i), 1): -1e-6 for i in upper.boundary["top"]}
@@ -1226,11 +1224,37 @@ def test_a_stiff_flat_body_pressed_very_little_answers():
     moved[(int(min(upper.boundary["top"], key=lambda i: upper.nodes[i, 0])), 0)] = 0.0
     bodies = [ElasticBody2D(lower, youngs_modulus=1e6, poisson_ratio=0.3, prescribed_displacement=held),
               ElasticBody2D(upper, youngs_modulus=1e8, poisson_ratio=0.3, prescribed_displacement=moved)]
-    pair = [ContactPair2D((1, "bottom"), (0, "top"))]
+    return bodies, [ContactPair2D((1, "bottom"), (0, "top"))]
+
+
+def test_a_stiff_flat_body_pressed_very_little_answers():
+    """Moduli 1 : 100, a press of 1e-6 of the width: the contact conditions hold to 1e-14 of the pressure, but one unit in the
+    last digit of the coordinates times the stiff body's modulus is 1e-7 of it, and until 2026-12-24 that floor refused the
+    converged step. The reference is the small-strain solver."""
+    bodies, pair = _stiff_flat_pair()
     step = solve_finite_strain_contact_2d([ContactLoadStep2D(bodies, pair)]).steps[0]
     small = C.solve_frictionless_contact_2d(bodies, pair, plane="strain")
     np.testing.assert_allclose(step.contact[0].contact_pressure, small.contact[0].contact_pressure, rtol=1e-4)
     assert max(step.residual_history[-1:]) <= 1e-10
+
+
+def test_an_iteration_that_balances_the_forces_and_leaves_the_gap_is_refused(monkeypatch):
+    """A fault: the Newton steps leave the gap as it is. The forces then balance to round-off and the steps
+    vanish, so of the stop rule only the contact conditions can tell; without them the pressure comes out all wrong."""
+    system, full = C._FiniteStrain2D.system, []
+
+    def faulty(self, *args):
+        matrix, rhs = system(self, *args)
+        rhs = rhs.copy()
+        rhs[len(self.free):] = 0.0
+        full.append(self.full_round_off)
+        return matrix, rhs
+    monkeypatch.setattr(C._FiniteStrain2D, "system", faulty)
+    monkeypatch.setattr(C, "MAX_ITERATIONS", 8)
+    monkeypatch.setattr(C, "MAX_HALVINGS", 0)
+    with pytest.raises(ContactConvergenceError, match="did not settle"):
+        solve_finite_strain_contact_2d([ContactLoadStep2D(*_stiff_flat_pair())])
+    assert full[-1]                                                     # it went through the rule for the full round-off too
 
 
 def _turned_column(degrees, steps):
