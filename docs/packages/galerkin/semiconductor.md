@@ -439,12 +439,14 @@ the element form gives the edge form's numbers to the last digit.
 - **R4.** In 2D the terminal current is a sum over field lines, and only the worst line reaches the breakdown
   condition. Near its maximum the denominator grows as the square of the distance across the lines, so
   `M ~ (V_BR - V)^(-1/2)`: `1/M^2`, not `1/M`, is straight in V near breakdown, and the measured points follow it
-  (on the 10 nm mesh, `1/M^2` extrapolates to -16.75 V, 2.3e-2 from the integral; neither fit is a gate).
+  (a reading after the results, *post hoc*: on the 10 nm mesh, `1/M^2` extrapolates to -16.75 V, 2.3e-2 from the
+  integral; it is not a gate, and R4's criterion is unchanged).
   A sharp corner also has a field singularity, smoothed only at the Debye length (about 25 nm here), so the reference
-  integral itself moves with the mesh (its root is -16.20, -16.33 and -16.37 V at 40, 20 and 10 nm). The rounded
-  junction is the case the next registration gates.
-- **The reference** for R2 is the 1D one above. The review's own reference gives -28.987 V for the same junction;
-  the 1.3 % difference is not resolved here.
+  integral itself moves with the mesh (its root is -16.20, -16.33 and -16.37 V at 40, 20 and 10 nm). A rounded
+  junction would avoid both; its registration is written and has not been run.
+- **The reference** for R2 is the 1D one above. The review's own reference gives -28.987 V for the same junction.
+  The 1.3 % difference is in the hole coefficients: the review used the high-field pair (6.71e7 1/m, 1.693e8 V/m),
+  which gives -28.9868 V, and the test inputs here are the low-field pair, which gives -28.6245 V.
 
 **Reference tools.**
 - scipy's `solve_bvp` runs live in the G8 test.
