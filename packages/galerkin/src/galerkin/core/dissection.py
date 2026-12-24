@@ -93,20 +93,27 @@ def _split(graph, position, part):
     None when no plane leaves a fifth of the groups on each side."""
     size, best = len(part), None
     local = graph[part][:, part]
+    ranks = [int(quantile * (size - 1)) for quantile in QUANTILES]
     for axis in range(position.shape[1]):
         value = position[part, axis]
-        for plane in np.unique(np.quantile(value, QUANTILES, method="lower")):
-            below = value < plane
-            if not 0.2 * size <= below.sum() <= 0.8 * size:
-                continue
-            for side in (below, ~below):
-                separator = side & (local @ (~side).astype(float) > 0)
-                cut = int(separator.sum())
-                rest = size - cut
-                larger = max(int((side & ~separator).sum()), int((~side).sum()))
-                cost = cut * (1.0 + max(0.0, larger / rest - 0.5))
-                if best is None or cost < best[0]:
-                    best = (cost, separator, side)
+        ordered = np.sort(value)
+        planes = np.array(sorted(set(ordered[ranks].tolist())))
+        count = np.searchsorted(ordered, planes)                              # the groups below each plane
+        planes = planes[(count >= 0.2 * size) & (count <= 0.8 * size)]
+        if not len(planes):
+            continue
+        below = value[:, None] < planes
+        # both sides of every plane in one product: columns (below, above) in turn
+        sides = np.stack([below, ~below], axis=2).reshape(size, -1)
+        others = sides[:, [k ^ 1 for k in range(sides.shape[1])]]
+        separators = sides & (local @ others.astype(float) > 0)
+        cuts = separators.sum(axis=0).tolist()
+        amounts = sides.sum(axis=0).tolist()
+        for k, cut in enumerate(cuts):
+            larger = max(amounts[k] - cut, amounts[k ^ 1])
+            cost = cut * (1.0 + max(0.0, larger / (size - cut) - 0.5))
+            if best is None or cost < best[0]:
+                best = (cost, separators[:, k], sides[:, k])
     if best is None:
         return None
     _, separator, side = best
