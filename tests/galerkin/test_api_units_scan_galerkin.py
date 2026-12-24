@@ -705,6 +705,13 @@ def _structural_harmonic_3d():
                                              stiffness_proportional_damping_coefficient=1e-4)
 
 
+def _skipped_resonance():
+    from galerkin.structural_harmonic3d import skipped_resonance
+    solve, kwargs = _structural_harmonic_3d()
+    response = solve(**kwargs)
+    return skipped_resonance, dict({k: v for k, v in kwargs.items() if k != "frequency"}, response=response)
+
+
 def _structural_transient_3d():
     from galerkin.structural_transient3d import solve_structural_transient_3d
     _, kwargs = _elasticity_3d()
@@ -3184,6 +3191,7 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 # parameters are all structural)
                 "galerkin.elasticity:constitutive_matrix": _constitutive_matrix,
                 "galerkin.elasticity:solve_elasticity": _elasticity,
+                "galerkin.structural_harmonic3d:skipped_resonance": _skipped_resonance,
                 "galerkin.structural_harmonic3d:solve_structural_harmonic_3d": _structural_harmonic_3d,
                 "galerkin.structural_transient3d:solve_structural_transient_3d": _structural_transient_3d,
                 "galerkin.structural_modes3d:solve_structural_modes_3d": _structural_modes_3d,

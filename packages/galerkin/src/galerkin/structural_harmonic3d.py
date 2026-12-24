@@ -1,6 +1,7 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
 """Steady-state harmonic response of a supported tetrahedral solid in SI units."""
+import warnings
 from dataclasses import dataclass
 from types import MappingProxyType
 
@@ -14,7 +15,15 @@ from ._public import ResultSurface, refuse_text
 from ._solid_operators3d import SolidOperators, accepts
 from .core.checks import optional_nonnegative_scalar, real_array
 
-__all__ = ["StructuralHarmonic3DResult", "solve_structural_harmonic_3d"]
+__all__ = ["SkippedResonance", "StructuralHarmonic3DResult", "skipped_resonance", "solve_structural_harmonic_3d"]
+
+#: how many of the lowest modes ``skipped_resonance`` looks at
+RESONANCE_MODES = 20
+#: a mode with this damping ratio or more has no peak worth a frequency of its own
+_NO_PEAK = 0.7
+#: a resonance counts when its mode alone would reach this share of the largest amplitude of the response there; without damping, when
+#: its static part is at least this share of the largest static part of a mode (a mesh that is not symmetric loads every mode a little)
+_NOTABLE, _LOADED = 0.1, 1e-3
 
 
 @dataclass(frozen=True, eq=False)
@@ -140,3 +149,87 @@ def solve_structural_harmonic_3d(mesh, *, youngs_modulus, poisson_ratio, mass_de
         _structural_eigen.warn_response_locking(frequencies, *_structural_eigen.response_error(
             mesh, displacement, youngs_modulus, poisson_ratio, energy, work))
     return StructuralHarmonic3DResult(frequencies, displacement, stress, reaction, relative)
+
+
+@dataclass(frozen=True)
+class SkippedResonance:
+    """The strongest resonance between the frequencies of a harmonic response."""
+
+    #: Hz, the natural frequency, and the frequencies of the response on either side of it
+    frequency: float
+    below: float
+    above: float
+    #: of critical, at ``frequency``
+    damping_ratio: float
+    #: m, the largest |u| over the nodes at ``frequency``; None without damping, where it has no limit
+    displacement_amplitude: float | None
+    #: how many resonances that count, by the load on them, lie between the lowest and the highest frequency of the response
+    count: int
+    #: Hz, how far up the resonances were looked for; None when that is past the highest frequency
+    searched_to: float | None
+
+
+def _largest_amplitude(displacement):
+    """The largest |u| over the nodes and frequencies of (F, N, 3) amplitudes."""
+    return float(np.sqrt((np.abs(displacement) ** 2).sum(axis=-1)).max())
+
+
+def skipped_resonance(mesh, *, response, youngs_modulus, poisson_ratio, mass_density, prescribed_displacement,
+                      body_force_density=None, traction=None, mass_proportional_damping_coefficient=None,
+                      stiffness_proportional_damping_coefficient=None):
+    """``SkippedResonance`` of a ``StructuralHarmonic3DResult``, or None without one between its frequencies.
+
+    The other arguments are those the ``response`` was solved with. The resonances are natural frequencies of the lowest 20 modes. The
+    one whose mode alone would move most is solved for, so its amplitude is that of the whole body there and comparable with the
+    response. It takes about as long as two frequencies of the response and changes nothing.
+    """
+    for name, value in (("youngs_modulus", youngs_modulus), ("poisson_ratio", poisson_ratio),
+                        ("mass_density", mass_density), ("prescribed_displacement", prescribed_displacement),
+                        ("body_force_density", body_force_density), ("traction", traction),
+                        ("mass_proportional_damping_coefficient", mass_proportional_damping_coefficient),
+                        ("stiffness_proportional_damping_coefficient", stiffness_proportional_damping_coefficient)):
+        refuse_text(name, value)
+    if not isinstance(response, StructuralHarmonic3DResult):
+        raise ValueError("response must be a StructuralHarmonic3DResult")
+    alpha = optional_nonnegative_scalar(mass_proportional_damping_coefficient, "mass_proportional_damping_coefficient") or 0.0
+    beta = optional_nonnegative_scalar(stiffness_proportional_damping_coefficient, "stiffness_proportional_damping_coefficient") or 0.0
+    accepts(mesh, "the search for resonances")
+    given = np.unique(response.frequency)
+    _fixed, free = _elasticity3d.supported_dofs(mesh, prescribed_displacement)
+    if len(given) < 2 or not free.size:
+        return None
+    solid = SolidOperators(mesh, youngs_modulus, poisson_ratio, mass_density)
+    force = solid.load(body_force_density, traction, complex_amplitude=True).ravel()[free]
+    count = min(RESONANCE_MODES, free.size)
+    values, vectors = _structural_eigen.lowest_modes(solid.stiffness.tocsr()[free][:, free], solid.mass.tocsr()[free][:, free], count)
+    omega = np.sqrt(np.maximum(values, 0.0))
+    hz = omega / (2 * np.pi)
+    ratio = np.array([alpha / (2 * w) + beta * w / 2 if w else np.inf for w in omega])
+    shapes = np.zeros((count, 3 * mesh.num_nodes))
+    shapes[:, free] = vectors.T
+    moved = np.abs(vectors.T @ force) * np.sqrt((shapes.reshape(count, -1, 3) ** 2).sum(axis=2).max(axis=1))
+    static = np.divide(moved, values, out=np.zeros(count), where=values > 0)
+    largest = _largest_amplitude(response.displacement)
+    between = (hz > given[0]) & (hz < given[-1]) & ~np.isin(hz, given) & (ratio < _NO_PEAK)
+    if alpha or beta:
+        alone = static / (2 * ratio)
+        between &= alone > _NOTABLE * largest
+    else:
+        alone = static
+        between &= static > _LOADED * static.max()
+    if not between.any():
+        return None
+    k = int(np.argmax(np.where(between, alone, 0.0)))
+    amplitude = None
+    if ratio[k] > 0:
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", _structural_eigen.LockingWarning)          # said of the response already
+            peak = solve_structural_harmonic_3d(
+                mesh, youngs_modulus=youngs_modulus, poisson_ratio=poisson_ratio, mass_density=mass_density,
+                prescribed_displacement=prescribed_displacement, frequency=hz[k:k + 1], body_force_density=body_force_density,
+                traction=traction, mass_proportional_damping_coefficient=alpha, stiffness_proportional_damping_coefficient=beta)
+        amplitude = _largest_amplitude(peak.displacement)
+    after = int(np.searchsorted(given, hz[k]))
+    whole = count == free.size or hz[-1] >= given[-1]
+    return SkippedResonance(float(hz[k]), float(given[after - 1]), float(given[after]), float(ratio[k]), amplitude,
+                            int(between.sum()), None if whole else float(hz[-1]))

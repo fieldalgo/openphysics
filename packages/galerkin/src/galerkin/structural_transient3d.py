@@ -26,18 +26,43 @@ __all__ = ["FewStepsWarning", "StructuralTransient3DResult", "solve_structural_t
 
 #: fewer time steps than this per period of the motion are reported: its period then comes out 3.2 % long or more
 STEPS_PER_PERIOD = 10
+#: a history estimated to be off by more than this share of the largest displacement is reported, and the share the advice aims at
+HISTORY_ERROR, HISTORY_AIM = 0.2, 0.1
 
 
 class FewStepsWarning(UserWarning):
-    """The motion solved has fewer than 10 time steps per period: the method lengthens the period, by 3.2 % at 10 steps and
-    12 % at 5, and the times saved can miss the peaks. Given by solve_structural_transient_3d; the result does not change.
-    ``steps_per_period`` is the number of steps per period."""
+    """The time steps are too long for the motion solved. The method lengthens the period, by 3.2 % at 10 steps per period and
+    12 % at 5. With fewer than 10 steps the times saved can also miss the peaks; with more, the lag can still add up over many
+    periods, so that the history is late although its largest displacement is right. Given by solve_structural_transient_3d; the
+    result does not change.
 
-    def __init__(self, steps_per_period):
-        super().__init__(f"the motion has only {steps_per_period:.2g} time steps per period: its period comes out about "
-                         f"{100*_lengthening(steps_per_period):.2g} % too long, and the times can miss its peaks; use at least 20 steps "
-                         "per period")
-        self.steps_per_period = steps_per_period
+    ``steps_per_period`` is the number of steps per period, ``period`` (s) the period, ``time_step`` (s) the longest step advised and
+    ``history_error`` how far the history is estimated to be off by, as a share of the largest displacement; None when the load varies."""
+
+
+def _few_steps(steps_per_period, period, history_error=None):
+    """The ``FewStepsWarning`` of a motion, with its attributes and its message."""
+    late = history_error is not None and history_error > HISTORY_ERROR
+    advised = 20.0
+    if late:
+        # The error goes with the lag per period, 2 N (h - atan h) with h = pi/N, which is 2 pi^3/(3 N^2) for many steps N.
+        lag = 2*steps_per_period*(math.pi/steps_per_period - math.atan(math.pi/steps_per_period))
+        advised = max(advised, math.sqrt(2*math.pi**3/3*history_error/(lag*HISTORY_AIM)))
+    time_step = period/advised
+    longer = f"its period comes out about {100*_lengthening(steps_per_period):.2g} % too long"
+    off = "" if not late else ("by as much as the motion itself" if history_error >= 1 else
+                               f"by up to about {100*history_error:.0f} % of the largest displacement")
+    advice = f"use time steps of at most {time_step:.3g} s, {math.ceil(advised - 1e-9)} per period"
+    if steps_per_period < STEPS_PER_PERIOD:
+        text = (f"the motion has only {steps_per_period:.2g} time steps per period: {longer}, and the times can miss its peaks"
+                + (f"; the lag adds up until the history is off {off}" if late else "") + f"; {advice}")
+    else:
+        text = (f"the history runs late: the motion has {steps_per_period:.3g} time steps per period, {longer}, and over the run that "
+                f"adds up until the displacement at a given time is off {off}. The largest displacement is not affected by it. If the "
+                f"times matter, {advice}")
+    found = FewStepsWarning(text)
+    found.steps_per_period, found.period, found.history_error, found.time_step = steps_per_period, period, history_error, time_step
+    return found
 
 
 def _lengthening(steps):
@@ -55,6 +80,7 @@ class _Pace:
         self.weight = self.moving = self.square = 0.0
         self.mean = np.zeros(len(elastic))
         self.last = None
+        self.time, self.speed, self.size = [], [], []
 
     def add(self, dt, u, v):
         u, v = u*self.elastic, v*self.elastic
@@ -65,6 +91,9 @@ class _Pace:
             self.square += dt*float(u @ (self.mass @ u))
             self.weight += dt
         self.last = speed
+        self.time.append(dt)
+        self.speed.append(speed)
+        self.size.append(float(u @ (self.mass @ u)))
 
     def steps(self):
         """None without a motion."""
@@ -74,6 +103,26 @@ class _Pace:
         if not (self.moving > 0 and spread > 0):
             return None
         return 2*math.pi*math.sqrt(spread/self.moving)
+
+    def period(self):
+        """s, of a motion with ``steps()``: from the displacement and the velocity."""
+        dt, speed = np.array(self.time), np.array(self.speed)
+        spread = self.square - float(self.mean @ (self.mass @ self.mean))/self.weight
+        return 2*math.pi*math.sqrt(spread/float(dt[1:] @ (speed[1:] + speed[:-1])/2))
+
+    def history_error(self, period):
+        """How far the lag that the lengthened period adds up puts the displacement off, relative to the largest one. For a load that
+        does not vary: a motion that follows a varying load does not run late with it."""
+        dt = np.array(self.time)
+        times = np.cumsum(dt)
+        half = np.pi*dt/period
+        lag = np.cumsum(2*(half - np.arctan(half)))
+        speed = np.sqrt(self.speed)
+        # The amplitude left at each time, from the fastest motion within the next period.
+        ends = np.searchsorted(times, np.minimum(times + period, times[-1]), side="right")
+        starts = np.minimum(np.arange(len(times)), np.searchsorted(times, times[-1] - period))
+        amplitude = np.array([speed[i:j].max() for i, j in zip(starts, ends)])*period/(2*math.pi)
+        return float((lag*amplitude).max()/math.sqrt(max(self.size)))
 
 
 @dataclass(frozen=True, eq=False)
@@ -454,8 +503,11 @@ def solve_structural_transient_3d(
             outputs["dissipated_energy"][row], outputs["external_work"][row] = total
     outputs["time"] = times[list(indices)]
     steps = pace.steps()
-    if steps is not None and steps < STEPS_PER_PERIOD:
-        warnings.warn(FewStepsWarning(steps), stacklevel=2)
+    if steps is not None:
+        period = pace.period()
+        late = None if loads.varying else pace.history_error(period)
+        if steps < STEPS_PER_PERIOD or (late is not None and late > HISTORY_ERROR):
+            warnings.warn(_few_steps(steps, period, late), stacklevel=2)
     if not system.solid.quadratic:
         most = int(np.argmax(outputs["strain_energy"]))
         _structural_eigen.warn_locking(mesh, outputs["displacement"][most:most + 1], youngs_modulus, poisson_ratio, loads=True,

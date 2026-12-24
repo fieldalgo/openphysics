@@ -78,7 +78,7 @@ each step. This balance includes steps between the selected outputs.
 
 ## Too few time steps
 
-`FewStepsWarning` follows the solve when the motion has fewer than 10 time steps per period (`steps` on the warning). The
+`FewStepsWarning` follows the solve when the motion has fewer than 10 time steps per period (`steps_per_period` on the warning). The
 method then lengthens the period by π/N / atan(π/N) − 1, for N steps per period, and the times saved can miss the peaks:
 
 | Steps per period | 4 | 5 | 8 | 10 | 20 | 40 |
@@ -89,7 +89,16 @@ The method keeps the velocity and displacement amplitudes of a mode in the exact
 the solution itself, weighted by displacement. On a bar with a step load it read 3.85, 9.94 and 19.65 steps for a true 4,
 10 and 20.
 
-- **The error adds up in silence.** At 20 steps per period a history is a sixth of a period late after 20 periods.
+- **The lag adds up over many periods.** At 20 steps per period a history is a sixth of a period late after 20 periods. The warning
+  is also given with more than 10 steps per period, in other words, when the lag puts the displacement at a given time off by more
+  than 20 % of the largest one (`history_error`, an estimate, 1.4 times the true error in the median). The largest displacement is right then: in 151 such
+  runs it was within 3.2 %. The estimate takes the lag of each step at the period of the motion and the amplitude that damping has left. Of 620
+  new runs that were off by more than 20 % one stayed silent, and 5 of 372 within 10 % were told (2026-12-24). It is
+  not made for a load that varies in time, which the motion can follow without a lag.
+- `time_step` on the warning is the longest step advised: 20 per period, or fewer seconds where the history should come within about 10 %.
+- **Support reactions can miss their peak without a warning.** Faster modes set them than the displacement, by which the period is
+  weighted: of 246 runs whose largest reaction was off by more than 10 %, 60 were silent, by up to 39 % in another sample. Halve the step once and
+  compare when they matter.
 - One number is given for the whole model: a fast part that moves little beside a slow one is not reported.
 - A run shorter than half a period reads too few steps (9.5 for a true 20 in a quarter period), and a run that is meant to
   reach rest in a few long steps is reported.

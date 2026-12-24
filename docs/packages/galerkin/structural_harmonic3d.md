@@ -38,6 +38,33 @@ The runnable example applies a 1 N downward load to the end of a 120 × 18 × 12
 
 [Runnable cantilever sweep](../../../examples/galerkin/cantilever_frequency_response_3d.py) · [Analytical tests](../../../tests/galerkin/test_structural_harmonic3d.py) · [Independent finite element comparison](../../../tests/galerkin/test_crosscheck_skfem_structural_harmonic3d.py) · [Natural frequencies and mode shapes](structural_modes3d.md)
 
+## A resonance between the frequencies
+
+A sweep shows only the frequencies it is given. In 40 boxes with 2 % damping, 20 frequencies from 0.3 to 6 times the first resonance
+missed the largest amplitude in that range by more than 10 % in 33, by 66 % in the median (2026-12-24).
+
+```python
+from galerkin.structural_harmonic3d import skipped_resonance
+found = skipped_resonance(mesh, response=response, **inputs)     # the inputs of the solve without frequency; None without one
+found.frequency, found.displacement_amplitude                    # Hz, and the largest |u| there in m
+```
+
+It finds the 20 lowest modes, takes the one between the frequencies that would move most on its own, and solves the harmonic problem
+at that frequency, so the amplitude is that of the whole body. Without damping it has no limit and is `None`. The search takes about as
+long as two frequencies of the response. `searched_to` tells how far up it went when that is short of the last frequency. Told when the
+amplitude is 10 % above the largest of the sweep, it missed none of 1,300 sweeps that were more than 10 % low and named none of 811
+that were within 2 % (new boxes, 3 to 50 frequencies, 0.2 to 10 % damping). A frequency every 0.8 ζ f around a peak shows it within
+7 %, with ζ the damping ratio there. A `mechanics.harmonic3d` document does this by itself
+([in simcase](../simcase/mechanics_harmonic3d.md#finding-a-resonance)).
+
+## What Rayleigh damping does away from the two frequencies it was set at
+
+The two coefficients give the damping ratio ζ = α/(2ω) + βω/2. It has a chosen value at two frequencies only, is lower between them
+and higher outside. Set at 2 % for modes 1 and 3 of those 40 boxes, it was 3 to 14 % at mode 8, whose peak came out 38 % lower in the
+median and 85 % lower at worst than with 2 % for every mode; mode 2 came out up to 46 % higher. The largest displacement after a
+step load changed by 11 % at most, the largest stress by 15 %. Nothing warns of it: the coefficients are an input. Set them at the two ends of the
+range of frequencies that matters.
+
 ## When linear tetrahedra are too stiff
 
 On linear tetrahedra the solve gives a `LockingWarning` when the response is wrong by roughly more than 7 % at half of the frequencies
