@@ -116,6 +116,17 @@ def test_pm2_pm3_the_two_hundred_cells():
         check_paired(cell["features"], cell["size"])
 
 
+def test_a_cell_meshed_again_keeps_the_mesher_s_findings():
+    """The piece left out of the mesh is reported once, as before the sides are paired."""
+    speck = {"name": "t", "type": "rect", "x": .31, "y": .313, "w": 1e-6, "h": 1e-6, "material": "m2"}
+    paired = 0
+    for cell in periodic_cells.cells()[:12]:
+        doc = document([*cell["features"], speck], 0.1)
+        paired += kind.meshed_cell(doc)[4]
+        assert [d.code for d in doc.diagnostics].count("W-PIECE-DROPPED") == 1
+    assert paired >= 3
+
+
 def drawn(dx, dy):
     """Two circles and a triangle, moved by (dx, dy) and drawn with their periodic images."""
     out = []
