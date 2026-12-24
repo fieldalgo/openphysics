@@ -297,7 +297,7 @@ of the design, 8 for the document reader (`E-FORMAT`, `E-JSON`,
 `W-PIECE-DROPPED`, `I-MESH-CONTROL-RAISED`), `E-LOOP-DIVERGED` of multiphysics
 loops, `E-3D-COMBINATION`, `I-MESH-ESTIMATE`, `I-SURFACE-SAMPLED`, `E-MESH-COUNT`,
 `I-THIN-LAYER` and `I-MESH-GRADING-CAPPED` of the 3D routes, `I-STEP-SIZES` of `thermal.transient3d`, `I-NO-CURRENT` of
-`joule.steady3d` and `joule.transient3d`, `I-ACCEPT-UNUSED` of an `accept` that does not reach the warning it names, `W-NEGATIVE-CONCENTRATION`, `W-STEP-HALVES-DISAGREE` and `I-FIRST-STEP-RESTARTED` of the electrochemistry documents, `I-NODE-ON-MEMBER`, `W-NODE-ON-MEMBER` and `W-FRAME-SUBDIVISION` of the frame
+`joule.steady3d` and `joule.transient3d`, `I-ACCEPT-UNUSED` of an `accept` that does not reach the warning it names, `W-NEGATIVE-CONCENTRATION`, `W-STEP-HALVES-DISAGREE` and `I-FIRST-STEP-RESTARTED` of the electrochemistry documents, `W-EXPOSURE-MESH` of the moisture documents, `I-NODE-ON-MEMBER`, `W-NODE-ON-MEMBER` and `W-FRAME-SUBDIVISION` of the frame
 documents, `E-PATH-STOPPED`, `W-P1-LOCKING` and `W-MEAN-DILATATION-SOFT` of `mechanics.finite_strain_plasticity3d`, `W-MODES-INCOMPLETE` of
 `mechanics.response_spectrum3d` and `mechanics.random_vibration3d`, `W-CLOSE-MODES` and `W-RIGID-MODES` of the first, `W-FATIGUE-UNBOUNDED` and
 `W-FATIGUE-SIGN` of `results.fatigue`, `W-MESHER-MISSING` of `simcase validate`,

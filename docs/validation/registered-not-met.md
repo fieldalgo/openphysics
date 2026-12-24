@@ -3210,6 +3210,21 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** not documented
   - **Impact:** Is the mesh fine enough? Heat and elasticity documents (`results.mesh_check`): not established: "ten whole documents get the rule written by hand"
 
+### [moisture3d.md](../packages/simcase/moisture3d.md)
+
+- **Item** ([The warnings of an unresolved exposure](../packages/simcase/moisture3d.md#the-warnings-of-an-unresolved-exposure)): Criterion: at most 10 % warnings where the error is below 2 %; Measured: **registered, not met**: 51 of 250 (20.4 %); below 1 %, 25 of 171
+  - **Cause:** "In 35 of the 51 needless warnings both the mesh and the steps were too coarse and their errors offset each other"
+  - **Next action:** not documented
+  - **Impact:** Moisture and swelling stress on a 3D component (`moisture.transient3d`, `mechanics.hygrothermal3d`): not established: "at most 10 % warnings where the error is below 2 %"
+- **Item** ([The warnings of an unresolved exposure](../packages/simcase/moisture3d.md#the-warnings-of-an-unresolved-exposure)): Criterion: the named element size, with 100 steps, gives at most 5 %; Measured: first **registered, not met**: 4 of 55 were 13 to 47 % off (two layers). The size then took the least diffusive region that matters; on 60 new documents all 50 that could be meshed were within 3.5 %
+  - **Cause:** "13 to 47 % off (two layers)"
+  - **Next action:** "The size then took the least diffusive region that matters"
+  - **Impact:** Moisture and swelling stress on a 3D component (`moisture.transient3d`, `mechanics.hygrothermal3d`): not established: "4 of 55 were 13 to 47 % off (two layers)"
+- **Item** ([The warnings of an unresolved exposure](../packages/simcase/moisture3d.md#the-warnings-of-an-unresolved-exposure)): Criterion: no new warning on this page's example; Measured: **registered, not met**: with its 0.25 mm elements the uptake was 7 % too high at 24 h; it now has 0.125 mm
+  - **Cause:** "with its 0.25 mm elements the uptake was 7 % too high at 24 h"
+  - **Next action:** "it now has 0.125 mm"
+  - **Impact:** Moisture and swelling stress on a 3D component (`moisture.transient3d`, `mechanics.hygrothermal3d`): not established: "no new warning on this page's example"
+
 ### [optimization.md](../packages/simcase/optimization.md)
 
 - **Item** ([Validation](../packages/simcase/optimization.md#validation)): - **At the default 4 OpenBLAS threads**, the 3-variable multi-start and the finishing-order check are **registered, not met**. The serial run's threaded BLAS rounds a few solves differently from a worker's one thread. The reports first differ at start 0, evaluation 24, and a later objective differs by up to 0.35 % as the iterates drift; the optimum agrees within 2e-16.
