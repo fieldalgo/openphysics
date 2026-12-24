@@ -59,6 +59,7 @@ python -m simcase uncertainty spec.json -o uq             # 불확도와 민감�
 | `thermal.conjugate3d` | 같은 것을 `3d` 구성 요소 하나에서(Taylor–Hood 유동, P1 또는 P2 온도, 직접 풀이) | `conjugate_block_duct3d` | [공액 열전달 문서](conjugate_heat.md) |
 | `thermal.buoyant2d` | 2D 재료 영역의 정상 층류 자연 대류(Boussinesq): 유체 영역의 유동과 유체·고체의 온도를 함께 풀며 중력 연속법을 씀; 서로 떨어진 유체 부분(이중 유리)은 저마다 압력 수준을 가짐 | `buoyant_cavity`, `buoyant_double_glazing` | [부력 유동 문서](buoyant_flow.md) |
 | `thermal.transient_buoyant2d` | 2D 재료 영역의 시간에 따른 층류 자연 대류(Boussinesq): 균일한 BDF2 걸음으로 정지 상태에서 시작, study 시각마다의 온도·열원 표, 고른 시각의 장(field), 걸음마다의 계열과 측정점 | `transient_buoyant_cavity`, `transient_buoyant_glazing_warmup` | [과도 부력 유동 문서](transient_buoyant_flow.md) |
+| `thermal.state_space3d` | `3d` 구성 요소의 열전도를 입력과 출력에 이름이 있는 작은 상태 공간 모델로 만듦: 온도장 대신 NumPy 파일, MATLAB 파일, FMU | `state_space_chip_plate` | [문서로 만드는 상태 공간 모델](state_space3d.md) |
 | `flow.transient_navier_stokes2d` | `flow.navier_stokes2d` 문서(평면)의 과도 Navier–Stokes 유동: 과도 study, 초기 속도, 시간표 경계값; BDF2와 단계별 Newton; 경계별 유량과 벽 힘 이력 | `transient_channel_startup` | [과도 유동 문서](transient_flow.md) |
 | `flow.transient_navier_stokes3d` | `flow.navier_stokes3d` 문서로 `3d` 구성 요소에서 같은 계산 | `transient_duct_startup3d` | [과도 유동 문서](transient_flow.md) |
 | `fsi.steady2d` | `2d` 구성 요소 하나의 정상 유체-구조 상호작용: 이름으로 준 고체 영역, 평면 변형률 St. Venant–Kirchhoff 고체와 움직이는 유체 메시의 Navier–Stokes, 지정 속도와 지정 변위, 변위 탐침, 유체 힘, 연성 반복 수 | `fsi_flap_steady` | [유체-구조 문서](fsi2d.md) |

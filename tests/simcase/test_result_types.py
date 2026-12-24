@@ -101,6 +101,7 @@ DOCUMENTS = {
     "thermal.conjugate2d": lambda: examples.EXAMPLES["conjugate_chip_channel"],
     "thermal.buoyant2d": lambda: examples.EXAMPLES["buoyant_cavity"],
     "thermal.transient_buoyant2d": lambda: examples.EXAMPLES["transient_buoyant_cavity"],
+    "thermal.state_space3d": lambda: examples.EXAMPLES["state_space_chip_plate"],
     "thermal.conjugate3d": lambda: examples.EXAMPLES["conjugate_block_duct3d"],
     "mechanics_contact2d": lambda: examples.EXAMPLES["contact_cylinder_on_block"],
     "thermal_phase_change2d": lambda: examples.EXAMPLES["phase_change_neumann_strip"],

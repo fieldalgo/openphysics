@@ -884,7 +884,8 @@ if (HARNESS / "compare.py").is_file():
     #: 185 until those pieces were joined with the species examples
     #: 194 until the two laminate damage ones
     #: 196 until the four liquid-metal ones
-    PHASE3_CORPUS_SIZE = 200
+    #: 200 until the state-space model of heat conduction
+    PHASE3_CORPUS_SIZE = 201
 
     def test_the_phase3_corpus_size_matches_its_documents():
         """P3-1's corpus count, checked on every run without solving (P3-1 itself runs only on manual
