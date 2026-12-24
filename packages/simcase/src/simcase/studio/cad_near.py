@@ -1,7 +1,7 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
-"""Nearest distances to, and the inside of, a triangle surface: the answers of measuring every triangle, bit for bit,
-from the few triangles a tree of boxes leaves."""
+"""Nearest distances to, the inside of, and the wall thickness behind a triangle surface: the answers of measuring every
+triangle, or every pair of samples, bit for bit, from the few a tree of boxes leaves."""
 import math
 
 import numpy as np
@@ -57,22 +57,24 @@ def columns(corners):
 
 
 class _Boxes:
-    """A binary tree of boxes over the triangles ``tri`` (m, 3, 3). ``order`` holds the triangle of each of the 2^k
-    leaves, the last one repeated to fill it; ``levels`` the boxes ((x, y, z) low, (x, y, z) high) of each level, the root's
+    """A binary tree of boxes over the triangles ``tri`` (m, 3, 3), or over any (m, corners, coordinates), split by their
+    centres or by the rows of ``by`` into 2^k leaves of at most ``size`` triangles each. ``order`` holds the triangles leaf
+    by leaf, the last one repeated to fill it; ``levels`` the boxes ((x, y, z) low, (x, y, z) high) of each level, the root's
     first."""
 
-    def __init__(self, tri):
-        depth = max(0, math.ceil(math.log2(len(tri))))
-        order = np.minimum(np.arange(1 << depth), len(tri) - 1)
-        centre = tri.mean(axis=1)
+    def __init__(self, tri, by=None, size=1):
+        depth = max(0, math.ceil(math.log2(len(tri) / size)))
+        order = np.minimum(np.arange(math.ceil(len(tri) / (1 << depth)) << depth), len(tri) - 1)
+        centre = tri.mean(axis=1) if by is None else by
         for level in range(depth):                          # each group is halved along its longest side
             groups = order.reshape(1 << level, -1)
             at = centre[groups]
             axis = np.argmax(at.max(axis=1) - at.min(axis=1), axis=1)
-            by = np.take_along_axis(at, axis[:, None, None], axis=2)[..., 0]
-            order = np.take_along_axis(groups, np.argsort(by, axis=1, kind="stable"), axis=1).reshape(-1)
+            along = np.take_along_axis(at, axis[:, None, None], axis=2)[..., 0]
+            order = np.take_along_axis(groups, np.argsort(along, axis=1, kind="stable"), axis=1).reshape(-1)
         self.order = order
-        boxes = [(tri[order].min(axis=1), tri[order].max(axis=1))]
+        leaves = tri[order].reshape(1 << depth, -1, tri.shape[2])
+        boxes = [(leaves.min(axis=1), leaves.max(axis=1))]
         while len(boxes[0][0]) > 1:
             low, high = boxes[0]
             boxes.insert(0, (np.minimum(low[::2], low[1::2]), np.maximum(high[::2], high[1::2])))
@@ -220,3 +222,90 @@ class Inside:
         if doubt.any():
             inside[doubt] = self.every(x[doubt])
         return inside
+
+
+#: the most samples ``thickness`` takes together, and the pairs of groups it measures at once
+GROUP = 16
+GROUPS_AT_ONCE = 1024
+
+
+def _sum(x, y, z):
+    """x + z + y in this order, which every product of two vectors below keeps. The order is one ``np.einsum`` takes on
+    some processors; written out, the last bit does not depend on the processor."""
+    return x + z + y
+
+
+def _least(u, v):
+    """The least product of a number of the interval ``u`` and one of ``v``, each (low, high)."""
+    return np.minimum(np.minimum(u[0] * v[0], u[0] * v[1]), np.minimum(u[1] * v[0], u[1] * v[1]))
+
+
+def _most(u, v):
+    return np.maximum(np.maximum(u[0] * v[0], u[0] * v[1]), np.maximum(u[1] * v[0], u[1] * v[1]))
+
+
+def _gap2(apart):
+    """The least square of a distance whose three components lie in the intervals ``apart``."""
+    return _sum(*(v * v for v in (np.maximum(np.maximum(low, -high), 0) for low, high in apart)))
+
+
+def thickness(points, n, reach, least):
+    """For each sample the distance along its inward unit normal ``n`` to the nearest sample within ``reach`` that faces
+    it (normals within about 26 degrees of opposite) and lies more than ``least`` ahead, or inf: the same double as the
+    least over every pair of samples.
+
+    Where the triangles are much smaller than ``reach`` the pairs within it grow with the square of the samples: 34 million
+    for a part of 190,000. The samples are taken in groups of up to GROUP that lie and face alike, and a group is left out for
+    another, then for each sample of it, when its box shows that no sample in it is within reach, faces the sample, lies
+    ahead and is nearer than one already found. The boxes need no margin for rounding: a rounded sum or product does not
+    fall when what it is made of grows, so the bound taken from a box's ends by the operations that measure a pair is
+    never past the measured value of a pair in it."""
+    out = np.full(len(points), np.inf)
+    if not len(points):
+        return out
+    boxes = _Boxes(np.hstack([points, n])[:, None, :], np.hstack([points, reach * n]), GROUP)
+    order, levels = boxes.order, boxes.levels
+    x, facing = ([v[order, i].reshape(1 << len(levels) - 1, -1) for i in range(3)] for v in (points, n))
+    best, reach2 = np.full(x[0].shape, np.inf), reach * reach
+
+    def possible(at, normal, low, high, nearest):
+        """Whether samples at ``at`` with ``normal`` (three intervals each) may pair with samples of the boxes ``low``,
+        ``high`` nearer ahead than ``nearest``, and the least distance ahead at which."""
+        apart = [(low[i] - at[i][1], high[i] - at[i][0]) for i in range(3)]
+        ahead = _sum(*map(_least, apart, normal))
+        return ((_gap2(apart) <= reach2) & (_sum(*map(_least, normal, list(zip(low, high))[3:])) < -0.9)
+                & (ahead < nearest) & (_sum(*map(_most, apart, normal)) > least)), ahead
+
+    def measure(group, box):
+        """``best`` of the samples of each ``group`` after those of ``box``."""
+        at, normal = ([v[group] for v in side] for side in (x, facing))
+        low, high = ([v[box][:, None] for v in side] for side in levels[-1])
+        row, one = np.nonzero(possible([(v, v) for v in at], [(v, v) for v in normal], low, high, best[group])[0])
+        at, normal, box = [v[row, one][:, None] for v in at], [v[row, one][:, None] for v in normal], box[row]
+        apart = [v[box] - u for v, u in zip(x, at)]
+        ahead = _sum(*(u * v for u, v in zip(apart, normal)))
+        pairs = ((ahead > least) & (_sum(*(v * v for v in apart)) <= reach2)
+                 & (_sum(*(u * v[box] for u, v in zip(normal, facing))) < -0.9))
+        np.minimum.at(best, (group[row], one), np.where(pairs, ahead, np.inf).min(axis=1))
+
+    todo = [(0, np.zeros(1, dtype=np.int64), np.zeros(1, dtype=np.int64))]
+    while todo:                                             # both sides of a pair are halved from level to level
+        level, group, box = todo.pop()
+        if len(group) > PAIRS:
+            todo += [(level, group[lo:lo + PAIRS], box[lo:lo + PAIRS]) for lo in range(0, len(group), PAIRS)]
+            continue
+        low, high = levels[level]
+        mine = [(u[group], v[group]) for u, v in zip(low, high)]
+        kept, ahead = possible(mine[:3], mine[3:], [v[box] for v in low], [v[box] for v in high],
+                               best.reshape(1 << level, -1).max(axis=1)[group])
+        group, box = group[kept], box[kept]
+        if level < len(levels) - 1:
+            if len(group):
+                todo.append((level + 1, (2 * group[:, None] + [0, 0, 1, 1]).reshape(-1), (2 * box[:, None] + [0, 1, 0, 1]).reshape(-1)))
+            continue
+        nearest_first = np.argsort(ahead[kept], kind="stable")
+        group, box = group[nearest_first], box[nearest_first]
+        for lo in range(0, len(group), GROUPS_AT_ONCE):
+            measure(group[lo:lo + GROUPS_AT_ONCE], box[lo:lo + GROUPS_AT_ONCE])
+    np.minimum.at(out, order, best.reshape(-1))
+    return out
