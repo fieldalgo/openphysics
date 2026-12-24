@@ -588,6 +588,10 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "The sentence contradicts itself"
   - **Next action:** "The rule was then changed to the reference configuration."
   - **Impact:** Frictionless contact of planar elastic bodies: not established: "F2's registered verdict stays not met"
+- **Item** ([A body that travels](../packages/galerkin/contact2d.md#a-body-that-travels)): - 97 answer (54 before): registered, not met, since the limit was 95 %. All 80 without friction answer. Of the 40 with friction 23 stop: 21 have settled, with the contact conditions held only to 1e-10 to 2e-7 by the last digit of the coordinates, and 2 have not converged.
+  - **Cause:** "with the contact conditions held only to 1e-10 to 2e-7 by the last digit of the coordinates"
+  - **Next action:** not documented
+  - **Impact:** Frictionless contact of planar elastic bodies: not established: "Of the 40 with friction 23 stop"
 - **Item** ([Validation of finite strain](../packages/galerkin/contact2d.md#validation-of-finite-strain)): Criterion: B2, against hyperelasticity3d; Registered: displacements to 1e-9 on a Kuhn extrusion; Result: **registered, not met**: 1.7e-2 for a clamped block sheared by its top; a design error of the criterion (a Kuhn split is not mirror symmetric through the thickness, so the 3D discrete solution of a non-uniform state differs between the layers). Post hoc: the lifted force and tangent summed through the thickness equal the 2D ones (1e-12); a uniform state agrees to 1e-9
   - **Cause:** "a Kuhn split is not mirror symmetric through the thickness"
   - **Next action:** not documented

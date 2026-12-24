@@ -2162,12 +2162,12 @@ class _FiniteStrain2D:
     def floor(self, noise, rows, scale_l, geo):
         """One unit of round-off of the scaled residual: eps (|f_int| + |K| |u| + |contact force|) of each free
         row over that row's force scale (at most ROW_FLOOR by the scale's construction), and eps c max|x| max(weight)
-        over the multiplier scale (x relative to the slave body)."""
+        over the multiplier scale (x relative to the slave body): the floors of the forces and of the contact conditions."""
         eps, tiny = np.finfo(float).eps, np.finfo(float).tiny
         fu = eps * float(np.max(np.where(rows > 0, noise / np.where(rows > 0, rows, 1.0), 0.0), initial=0.0))
         extent = max((float(np.abs(q[2]).max(initial=0.0)) for q in geo["pieces"]), default=0.0)
         fc = eps * self.c * extent * float(geo["weight"].max(initial=0.0)) / scale_l if scale_l > 1e3 * tiny else 0.0
-        return max(fu, fc)
+        return fu, fc
 
     def merit(self, u, f, shift, ubar, shift_bar, lam_n, lam_t, prev, scale_u, scale_m):
         """The merit (scaled residual norm) at a trial iterate; inf for a non-positive J or a folded master."""
@@ -2294,16 +2294,24 @@ class _FiniteStrain2D:
             scale_l = max(float(np.abs(lam_n).max(initial=0.0)), float(np.abs(lam_t).max(initial=0.0)),
                           np.finfo(float).tiny)
             with np.errstate(over="ignore", divide="ignore"):
-                r = max(float(np.max(np.where(rows > 0, np.abs(R[free]) / np.where(rows > 0, rows, 1.0), 0.0),
-                                     initial=0.0)),
-                        max(float(np.abs(res_n).max(initial=0.0)), float(np.abs(res_t).max(initial=0.0))) / scale_l)
-            floor = self.floor(noise, rows, scale_l, geo)
+                parts = (float(np.max(np.where(rows > 0, np.abs(R[free]) / np.where(rows > 0, rows, 1.0), 0.0),
+                                      initial=0.0)),
+                         max(float(np.abs(res_n).max(initial=0.0)), float(np.abs(res_t).max(initial=0.0))) / scale_l)
+            r, floors = max(parts), self.floor(noise, rows, scale_l, geo)
+            if self.full_round_off:
+                # each part against its own floor. That of the contact conditions passes FLOOR_LIMIT for a stiff body under
+                # a small pressure and is then no measure: they must hold to NEWTON_TOLERANCE, as most of them do
+                floors = tuple(v if v <= FLOOR_LIMIT else 0.0 for v in floors)
+                floor, at_rest = max(floors), all(p <= max(v, NEWTON_TOLERANCE) for p, v in zip(parts, floors))
+            else:
+                floor = max(floors)
+                at_rest = r <= floor <= FLOOR_LIMIT
             residuals.append(r)
             history.append(tuple(s.copy() for s in state))
             repeated = prev_sets is not None and all(np.array_equal(a, b) for a, b in zip(state, prev_sets))
             if repeated and r <= NEWTON_TOLERANCE:
                 break
-            if repeated and r <= floor <= FLOOR_LIMIT:
+            if repeated and at_rest:
                 dev = float(np.abs(self.deviation(u)).max(initial=0.0))
                 if (last_update[0] <= FLOOR_LIMIT * max(dev, np.finfo(float).tiny)
                         and last_update[1] <= FLOOR_LIMIT * scale_l):
