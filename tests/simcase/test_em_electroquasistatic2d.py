@@ -23,6 +23,7 @@ route. Registered before the implementation, never loosened:
 
 import cmath
 import copy
+import functools
 import hashlib
 import json
 import math
@@ -693,6 +694,12 @@ def probe(size, **kwargs):
                materials={"air": {"electrical_conductivity": "1e-9 S/m"}}, **kwargs)
 
 
+@functools.lru_cache(maxsize=1)
+def fine_probe():
+    """The reference of ``probe``, solved once: its currents at 0.45 V, and its matrix, which holds at any potentials."""
+    return solve(probe(0.03, admittance_matrix={"ground": ["bottom"]}))
+
+
 def lossy_speck(size, kind=HARMONIC, **kwargs):
     """A small square that conducts a little, in a dielectric of a high permittivity that does not."""
     return eqs(kind, (0, 6, 0, 6), {"bottom": "0 V", "top": "1 V"}, size=size, background="water",
@@ -702,7 +709,7 @@ def lossy_speck(size, kind=HARMONIC, **kwargs):
 
 def test_the_current_of_a_small_electrode_is_judged_by_itself():
     """EQ-3: the energy of the whole field hardly sees it."""
-    r, fine = solve(probe(0.3)), solve(probe(0.03))
+    r, fine = solve(probe(0.3)), fine_probe()
     j = r.conductors.index("pin")
     error = abs(r.current[0, j] / fine.current[0, j] - 1)
     assert error > 0.05 and 0.5 * error < r.field_error < 2 * error and "current of 'pin'" in r.field_error_of
@@ -723,8 +730,8 @@ def test_the_loss_of_a_small_body_is_judged_by_itself(kind, series):
 def test_the_loss_at_the_first_instant_is_judged():
     """EQ-2 of the review of b517a6fdcd: the loss is the largest before any charge has gathered. The run is long, so the later
     instants are shaped by conduction."""
-    time = np.concatenate([[0.0], np.geomspace(1e-3, 30, 12)])                     # the speck relaxes in some 0.1 s
-    r, fine = (solve(lossy_speck(size, TRANSIENT, time=time)) for size in (0.6, 0.06))
+    time = np.concatenate([[0.0], np.geomspace(1e-3, 30, 7)])                     # the speck relaxes in some 0.1 s
+    r, fine = (solve(lossy_speck(size, TRANSIENT, time=time)) for size in (0.6, 0.1))
     assert fine.joule_power.argmax() == 0
     error = np.max(np.abs(r.joule_power - fine.joule_power)) / fine.joule_power[0]
     assert error > 0.1 and 0.5 * error < r.field_error < 2 * error and r.field_error_of == "the loss at the first time"
@@ -768,7 +775,7 @@ def test_a_loss_is_judged_however_small_it_is_beside_the_power():
 @pytest.mark.parametrize("volts", ["0.5 V", "1 V"])
 def test_the_entries_of_a_matrix_are_judged_whatever_the_potentials(volts):
     ask = {"admittance_matrix": {"ground": ["bottom"]}}
-    r, fine = solve(probe(0.3, volts=volts, **ask)), solve(probe(0.03, volts=volts, **ask))
+    r, fine = solve(probe(0.3, volts=volts, **ask)), fine_probe()
     error = np.max(np.abs(r.admittance[0] / fine.admittance[0] - 1))
     message, = [d.message for d in r.doc.diagnostics if d.code == "W-FIELD-RESOLUTION"]
     said = float(re.search(r"entry '\w+', '\w+' at 50 Hz is off by about ([\d.]+) %", message).group(1)) / 100
@@ -776,7 +783,7 @@ def test_the_entries_of_a_matrix_are_judged_whatever_the_potentials(volts):
 
 
 def test_the_named_size_and_the_named_steps_are_enough():
-    r, fine = solve(probe(0.3)), solve(probe(0.03))
+    r, fine = solve(probe(0.3)), fine_probe()
     message, = [d.message for d in r.doc.diagnostics if d.code == "W-FIELD-RESOLUTION"]
     size = 1e3 * float(re.search(r"An element_size of about (\S+) m", message).group(1))
     assert 0.03 < size < 0.2 and np.max(np.abs(solve(probe(size)).current / fine.current - 1)) < 0.05

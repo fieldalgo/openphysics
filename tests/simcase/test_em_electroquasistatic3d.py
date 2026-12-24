@@ -402,11 +402,17 @@ def test_k11_a_part_without_an_electrode_and_a_mesh_too_large(monkeypatch):
 
 # ----------------------------------------------------------------------------- K12
 
-@pytest.mark.parametrize("name", ["em_charging_layered_plate3d", "em_electrode_pair3d"])
-def test_k12_the_shipped_examples_save_and_read_back(name, tmp_path):
+@pytest.mark.parametrize("name, size", [
+    ("em_charging_layered_plate3d", None), ("em_electrode_pair3d", "0.8 mm"),
+    pytest.param("em_electrode_pair3d", None, marks=pytest.mark.slow)])          # its own 0.33 mm take some 25 s
+def test_k12_the_shipped_examples_save_and_read_back(name, size, tmp_path):
     from simcase.cli import main
-    r = solve(json.loads((EXAMPLES / f"{name}.json").read_text(encoding="utf-8")))
-    assert [d.code for d in r.doc.diagnostics if d.code.startswith("W-")] == []
+    doc = json.loads((EXAMPLES / f"{name}.json").read_text(encoding="utf-8"))
+    if size:
+        doc["mesh"]["element_size"] = size
+    r = solve(doc)
+    assert {d.code for d in r.doc.diagnostics if d.code.startswith("W-")} == (
+        {"W-CURVED-VOLUME", "W-FIELD-RESOLUTION"} if size else set())
     out = r.save(tmp_path / "out")
     arrays = r.arrays()
     with np.load(out / "fields.npz") as z:
