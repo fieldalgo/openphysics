@@ -633,7 +633,8 @@ def _solve(given, doc, mesh, route, built, t_mesh, verbose):
         bounds = bound_warnings(caught, path)
     result = PhaseChange3DRunResult(doc, solver_mesh, solved, route, kw, table, by_key,
                                     {"mesh": t_mesh, "solve": time.perf_counter() - t0})
-    found = [*bounds, *(w for w in (result.inexact_warning(), result.conduction_note()) if w is not None)]
+    found = [*bounds, *(w for w in (result.inexact_warning(), result.conduction_note(), result.heat_step_note())
+                        if w is not None), *result.not_reached_notes()]
     for warning in found:
         for target in (given, doc):
             target.diagnostics.append(warning)
@@ -705,6 +706,21 @@ def inexact_warning_of(inexact, times):
                       "still met the engine's convergence and balance tests")
 
 
+def lumped_weights(mesh) -> np.ndarray:
+    """Each node's lumped volume (m^3): V/4 of every tetrahedron holding it, the engine's weights."""
+    tets = np.asarray(mesh.tets)
+    return np.bincount(tets.ravel(), weights=np.repeat(mesh.volumes() * 0.25, 4), minlength=mesh.num_nodes)
+
+
+def heat_step_words(share) -> str:
+    """The text of ``I-PHASE-HEAT-STEP``."""
+    return (f"S = {share['share']:.3g}: the step ending at {share['time']:.6g} s (step {share['step']}) moved that share of "
+            "the heat the run moved at its nodes, sum_i w_i |H_i[n] - H_i[n-1]| over the steps; it is 1.00 when one step "
+            "moves it all. S is not an error estimate: few molten cells raise it, and a run driven by a flux or a ramp "
+            "can be wrong with a small S. To judge the steps, run again with twice the steps and compare the melted "
+            "volume (see the page's table)")
+
+
 def tetrahedron_volumes(nodes, tets) -> np.ndarray:
     pts = np.asarray(nodes, dtype=float)[np.asarray(tets)]
     return np.abs(np.einsum("ti,ti->t", pts[:, 1] - pts[:, 0],
@@ -764,6 +780,64 @@ class PhaseChange3DRunResult:
         from physmat.units import Diagnostic
         name, _p, path = _entry(self.doc)
         return Diagnostic("I-PHASE-CONDUCTION-ONLY", path, CONDUCTION_ONLY)
+
+    def changes_phase(self) -> bool:
+        """Whether some node of a melting region changes its liquid fraction during the run."""
+        f = np.asarray(self.solved.liquid_fraction)[:, self.phase_nodes()]
+        return bool(f.size and np.any(f != f[:1]))
+
+    def heat_moved(self) -> np.ndarray:
+        """Per step, the heat moved at the nodes (J): dq_n = sum_i w_i |H_i[n] - H_i[n-1]|, w the lumped nodal
+        volumes V/4 (``lumped_weights``) and H the nodal volumetric enthalpy."""
+        H = np.asarray(self.solved.volumetric_enthalpy, dtype=float)
+        return np.abs(np.diff(H, axis=0)) @ lumped_weights(self.mesh)
+
+    def heat_step_share(self):
+        """``{"share", "step", "time"}``: S = max_n dq_n / sum_n dq_n, the step that carries it (n, ending at
+        time[n]) and its end time; None in a run without phase change."""
+        if not self.changes_phase():
+            return None
+        dq = self.heat_moved()
+        total = float(np.sum(dq))
+        if not total > 0:
+            return None
+        n = int(np.argmax(dq))
+        return {"share": float(dq[n] / total), "step": n + 1, "time": float(self.solved.time[n + 1])}
+
+    def heat_step_note(self):
+        """``I-PHASE-HEAT-STEP`` at ``study.time`` in a run with phase change: S, its step, and what S is (no limit)."""
+        share = self.heat_step_share()
+        if share is None:
+            return None
+        from physmat.units import Diagnostic
+        return Diagnostic("I-PHASE-HEAT-STEP", "study.time", heat_step_words(share))
+
+    def not_reached_notes(self) -> list:
+        """``I-PHASE-NOT-REACHED`` at the physics entry for each melting region none of whose nodes changes its liquid
+        fraction during the run, naming its highest nodal temperature against its solidus (or, starting liquid, its
+        lowest against its liquidus)."""
+        from physmat.units import Diagnostic
+        name, _p, path = _entry(self.doc)
+        tets, reg = np.asarray(self.mesh.tets), np.asarray(self.mesh.regions)
+        f = np.asarray(self.solved.liquid_fraction)
+        T = np.asarray(self.solved.temperature)
+        out = []
+        for r in self.melting_regions():
+            rname = self.mesh.region_names[r]
+            nodes = np.unique(tets[reg == r])
+            if np.any(f[:, nodes] != f[:1, nodes]):
+                continue
+            law = self.inputs["regions"][rname]
+            mname = self.region_materials[rname]
+            if np.all(f[0, nodes] == 1.0):
+                words = (f"its lowest nodal temperature is {float(T[:, nodes].min()):.6g} K, above its liquidus "
+                         f"{float(law['liquidus_temperature']):.6g} K: it stays liquid")
+            else:
+                words = (f"its highest nodal temperature is {float(T[:, nodes].max()):.6g} K, below its solidus "
+                         f"{float(law['solidus_temperature']):.6g} K: it stays solid")
+            out.append(Diagnostic("I-PHASE-NOT-REACHED", path,
+                                  f"region {rname!r} (material {mname!r}) never reaches its melting range: {words}"))
+        return out
 
     def melting_regions(self) -> list:
         """The indices of the regions with a phase-change material, in ``mesh.regions`` order."""
@@ -889,6 +963,7 @@ class PhaseChange3DRunResult:
                   "melted_definition": MELTED_DEFINITION,
                   "iterations": [int(v) for v in np.asarray(s.iteration_count)],
                   "inexact_directions": int(np.sum(s.inexact_directions)),
+                  "heat_step_share": self.heat_step_share(),
                   **({"temperature_bounds": bounds_summary(s.temperature_bounds, s.time)}
                      if getattr(s, "temperature_bounds", None) is not None else {}),
                   "save_fields": doc.si["results"]["save_fields"]}
