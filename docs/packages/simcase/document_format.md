@@ -244,7 +244,7 @@ A rectangle ends with `subdivision_count 32 x 16 = 1024 triangles`, a cavity wit
 | `W-PRESCRIBED-FLOW` | after a 2D or 3D flow solve, for a flow rate that is off what `prescribed_velocity` gives because points shared by two names keep the velocity of the one written first. At an inlet more than 1 % off: it has too few elements; refine the mesh near the walls. At a wall that lets through more than 1 % of the largest prescribed flow rate: an inlet is written before it. Write the walls first; write an inlet before them only if they are parallel to its velocity and its flow rate is warned about. The result is returned |
 | `W-MESH-CHANGE` | a result with `results.mesh_check` whose displacement (with or without its rigid motion), temperature, or largest stress or heat flux away from every point without an upper limit changed by more than 5 % between two meshes: the mesh is not shown to be right; at `mesh.subdivision_count` or `mesh.element_size`, naming the next mesh to try ([plates and shells](mechanics_shell.md#is-the-mesh-fine-enough), [heat and elasticity](mesh_check.md)); in 3D only for the largest stress or heat flux |
 | `W-PEAK-UNBOUNDED` | a heat or elasticity result with `results.mesh_check` whose largest stress or heat flux is at a corner, a support end or a material corner (in 3D along an edge or a border) where the exact value has no upper limit, and grows as it must there: no finer mesh settles it, so it is not a number to quote ([the rule](mesh_check.md#the-largest-stress-and-heat-flux)) |
-| `W-CELSIUS-AS-KELVIN` | an absolute temperature written in K or mK below 150 K while another one is at least 250 K. In a `thermal.phase_change2d` or `thermal.phase_change3d` document, every such temperature below 150 K, whatever the others are, once per path; each value of a list per study time is checked ([range warnings](thermal_phase_change2d.md#range-warnings)) |
+| `W-CELSIUS-AS-KELVIN` | an absolute temperature written in K or mK below 150 K while another one is at least 250 K; a list of temperatures (a prescribed list per study time, a table's temperature axis, a `valid` range) counts element by element and warns once at its path, an axis only when every point is below 150 K ([lists](#celsius-written-as-kelvin-in-lists)). In a `thermal.phase_change2d` or `thermal.phase_change3d` document, every such temperature below 150 K, whatever the others are, once per path; each value of a list per study time is checked ([range warnings](thermal_phase_change2d.md#range-warnings)) |
 | `E-TEMPERATURE-NONPOSITIVE` | a transient 3D result with a solved temperature at or below 0 K, refused at `physics.<name>` before it is returned; the message gives the lowest value, its time and its node position (a temperature that is not finite is refused first, with `E-CONTRACT`) |
 | `W-PHASE-STEP` | a `thermal.phase_change2d` result in which more than 5 % of the nodes (of the melting regions, in the region form) go from fully solid to fully liquid (or back) within one step; at `study.time`, naming the worst step's end time and share and how many steps are over 5 % ([phase change](thermal_phase_change2d.md#results)) |
 | `W-PHASE-INEXACT` | a `thermal.phase_change3d` result in which some step took an inexact Newton direction (an iterative linear solve that was not accepted, above the engine's direct fallback size); at `study.time`, naming the count and the steps ([3D phase change](thermal_phase_change3d.md#results)) |
@@ -298,6 +298,61 @@ Not checked yet: `W-TIME-SCALE`, `W-WIEDEMANN-FRANZ`, `W-SOUND-SPEED`, `W-STRAIN
 `W-ANISOTROPY-MISSING`, `I-VERTEX-SNAPPED`, `E-SCALE-MISMATCH`.
 A rectangle document has no tagged length, so only the extent line and the
 millimetres-as-metres pattern show a mis-declared rectangle.
+
+### Celsius written as kelvin in lists
+
+The shared `W-CELSIUS-AS-KELVIN` reads the lists of temperatures the reader converts as well as single values: a
+tagged array (`{"unit": "K", "values": [...]}`), a short list of quantity strings and a `valid.temperature` range
+`[lo, hi]`. Nine slots of the slot table take a list of absolute temperatures: the temperature axis of a
+`thermal_conductivity`, `electrical_conductivity` or `seebeck_coefficient` table (`materials.<m>.<property>.temperature`),
+the `valid.temperature` range of a `linear_resistivity` conductivity (in `materials` and in a `joule.temperature2d`
+entry), and `prescribed_temperature.<boundary>` of `thermal.transient2d`, `thermal.transient_buoyant2d`,
+`thermal.phase_change2d` and `thermal.phase_change3d`.
+
+- Every element of a list counts for "another temperature of at least 250 K", in whatever unit it is written.
+- A list of prescribed temperatures warns when any of its elements written in K or mK is below 150 K: a wall list
+  `{"unit": "K", "values": [295, 70, 70]}` beside a 300 K ambient warns.
+- A table's temperature axis, and a `valid` range, warns only when every point is below 150 K. A cryogenic table that
+  starts at 4 K or 77 K and reaches room temperature stays silent beside a 300 K wall; an axis in °C written as K,
+  20 to 120, is caught.
+- One warning per list path. It names the elements below 150 K by place and value (`values[1] = 70 K`) and suggests
+  the list in °C: a tagged array's `unit` becomes `degC`; in a short list or a range each element written in K or mK
+  keeps its number with `degC`.
+- It is acknowledged by an `accept` on the list's value object,
+  `{"value": {"unit": "K", "values": [...]}, "accept": {"W-CELSIUS-AS-KELVIN": "<reason>"}}`. An `accept` in the
+  physics entry does not acknowledge it, as for the other value warnings (`I-ACCEPT-UNUSED`). Under `--strict` an
+  open one gives exit code 3.
+- In a `thermal.phase_change2d` or `thermal.phase_change3d` document the kind's own rule
+  ([range warnings](thermal_phase_change2d.md#range-warnings)) warns at a prescribed list first; this rule adds none
+  at that path, so each path has one warning.
+- A kind that refuses a document temperature outside a table's axis or `valid` range (`E-OUTSIDE-VALID`, for example
+  in `thermoelectric.steady3d` and `joule.temperature2d`) refuses an axis in °C written as K beside a 300 K
+  temperature; the warning comes beside the refusal and says why.
+
+What stays silent:
+
+- a list whose elements are all at or above 150 K, such as 160 to 400 written as K but meant in °C;
+- a table axis that reaches 150 K or above anywhere, such as an axis in °C written as K from 20 to 200;
+- a list in °C or °F: it is converted, not written in K;
+- a list of a document with no other temperature of at least 250 K (outside the phase-change kinds, whose own rule
+  warns below 150 K whatever the other temperatures are).
+
+The 150 K and 250 K numbers are those of the single values. Temperatures that a kind reads outside the slot table,
+and `study.values` of a sweep, are not checked as lists.
+
+The repository's own documents give no `W-CELSIUS-AS-KELVIN`, before this rule read lists and after: 654 documents,
+the JSON under `examples/` and `tests/` (documents inside fixtures included), the examples registry and every
+`*_examples.py` module, the Studio examples, and for each physmat temperature table and thermomechanical record a
+document of a kind that reads it beside a 300 K boundary temperature, with each table's temperature points also written
+inline as a k(T) axis. Four thermomechanical records, `tin`, `silicon_carbide`, `fr4_in_plane` and
+`underfill_generic`, give no thermal conductivity, and no kind that reads a temperature names them; none of them has
+a temperature axis.
+
+C1 (g), the three cryogenic tables, is registered, not met in one respect: the registration asked for real tables,
+each written over the range its source gives with the source named in the test. The test writes the temperature
+ranges of copper (4 to 300 K), silicon (77 to 400 K) and bismuth telluride (100 to 400 K) with made-up property
+values, and names no source, as the project decided before the test was written: the rule reads the temperature
+axis only. The three give no warning beside a 300 K boundary temperature, as registered.
 
 ## Diagnostics
 
