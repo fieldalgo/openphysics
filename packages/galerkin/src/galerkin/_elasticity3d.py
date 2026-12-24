@@ -129,7 +129,10 @@ def preconditioner_option(value):
 
 def _amg_builder(mesh, reduced, held, groups):
     """``build(matrix_exponent)`` for ``RepeatedSolve``: the elastic AMG hierarchy (``_amg.elastic_preconditioner``)
-    of the reduced operator scaled by 2^-matrix_exponent, with a point of each node group (its first node)."""
+    of the reduced operator scaled by 2^-matrix_exponent, with a point of each node group (its first node). On a
+    ten-node mesh (``QuadraticMesh3D`` or ``CurvedMesh3D``) whose vertices span a first-order field of the node
+    groups (``_amg.vertex_interpolation``), the two-level cycle of ``_amg.two_level_elastic_preconditioner``
+    instead: the same hierarchy on the vertex operator, under one block Gauss-Seidel sweep on the ten-node one."""
     nodes = np.asarray(mesh.nodes, dtype=float)
     if groups is None:
         coordinates = nodes
@@ -140,9 +143,16 @@ def _amg_builder(mesh, reduced, held, groups):
         raise ValueError("the elastic operator does not have three unknowns per node group")
     is_held = np.zeros(reduced.shape[0], dtype=bool)
     is_held[held] = True
+    interpolation = None
+    if getattr(mesh, "linear_mesh", None) is not None and np.shape(mesh.tets)[1:] == (10,):
+        from . import _amg
+        interpolation = _amg.vertex_interpolation(mesh.edges, mesh.linear_mesh.num_nodes, groups)
 
     def build(matrix_exponent):
         from . import _amg
+        if interpolation is not None:
+            return _amg.two_level_elastic_preconditioner(reduced, is_held, coordinates, interpolation,
+                                                         matrix_exponent)
         scaled = reduced.tocsr(copy=True)
         scaled.data = np.ldexp(scaled.data, -matrix_exponent)
         return _amg.elastic_preconditioner(scaled, is_held, coordinates)
