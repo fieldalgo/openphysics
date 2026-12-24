@@ -19,6 +19,7 @@ D0, that a document without the key gives the arrays it gave before, was checked
 """
 import copy
 import json
+import re
 import sys
 from fractions import Fraction
 from pathlib import Path
@@ -624,3 +625,71 @@ def test_advice_names_hexahedra_only_where_the_shape_allows_them():
     assert 'mesh.element_type "hexahedron"' in found.message
     comp = Document.from_dict({**cantilever()}).component
     assert grid3.fits(comp)
+
+
+# ----------------------------------------------------------------------------- small-strain theory
+
+def strip(order, pressure, supports=("x0", "x1"), size=1.0, **physics):
+    """A steel strip of 60 x 10 x 1 mm, clamped at ``supports``, pressed on its top (Pa)."""
+    return document(ELASTIC, order, size, (60, 10, 1), [box("strip", 0, 60, 0, 10, 0, 1)], {
+        "supports": dict.fromkeys(supports, "fixed"), "traction": {"z1": ["0 Pa", "0 Pa", f"{-pressure!r} Pa"]}, **physics})
+
+
+def small_strain(result):
+    return [d for d in result.doc.diagnostics if d.code == "W-SMALL-STRAIN"]
+
+
+@ORDERS
+def test_a_strip_that_deflects_by_its_length_is_reported(order, tmp_path):
+    """300 bar: 59.5 mm on a strip 60 mm long, silent until 2026-12-24. A strip of 0.99 mm stretches: w + 0.75 w^3 gives 0.74."""
+    data = strip(order, 3e7)
+    far = solve(data)
+    assert far.maximum_displacement == pytest.approx(59.47e-3, rel=1e-3)
+    (found,) = small_strain(far)
+    assert found.path == "physics.s" and "turns by 3.1 rad" in found.message and found.acknowledged is None
+    stretched = solve(strip(order, 5e5))
+    (found,) = small_strain(stretched)
+    assert "about 0.74 times this one: the body stiffens as it stretches" in found.message
+    assert stretched.summary()["timing"]["wall_time"]["large_deflection_check"]["value"] > 0
+    assert any("second linear solve checked for large deflection" in line for line in stretched.log)
+    from simcase.cli import main
+    for accept, code in ((None, 3), ({"W-SMALL-STRAIN": "only to see the message", "W-CELL-MEAN-STRESS": "not read"}, 0)):
+        path = tmp_path / f"{code}.json"
+        path.write_text(json.dumps(strip(order, 5e5, **({"accept": accept} if accept else {}))), encoding="utf-8")
+        assert main(["run", "--strict", str(path), "-o", str(tmp_path / f"out{code}")]) == code
+
+
+@ORDERS
+def test_a_strip_that_deflects_little_is_quiet_and_its_answer_is_the_engine_s(order):
+    for pressure, supports in ((1e4, ("x0", "x1")), (2e4, ("x0",))):
+        assert not small_strain(solve(strip(order, pressure, supports)))
+
+
+def test_the_large_deflection_check_that_is_not_made_is_said(monkeypatch):
+    from galerkin import large_deflection
+    monkeypatch.setattr(large_deflection, "UNKNOWNS", 100)
+    (found,) = small_strain(solve(strip(1, 5e5)))
+    assert "it was not checked" in found.message and "was skipped, with more than 100 unknowns" in found.message
+
+
+def test_hexahedra_and_tetrahedra_judge_a_body_alike():
+    """The same code or none. The ratios differ: linear tetrahedra bend too little (W-P1-LOCKING) and so stretch less."""
+    pytest.importorskip("meshloom")
+    ratio = r"about (\S+) times this one"
+    for data, warns in ((strip(1, 2.5e6), True), (strip(1, 1e4), False)):
+        tetrahedral = copy.deepcopy(data)
+        del tetrahedral["mesh"]["element_type"], tetrahedral["physics"]["s"]["element_order"]
+        texts = [[d.message for d in small_strain(solve(d))] for d in (data, tetrahedral)]
+        assert [bool(t) for t in texts] == [warns, warns]
+        if warns:
+            a, b = (float(re.search(ratio, t[0])[1]) for t in texts)
+            assert a < b < 1
+
+
+@ORDERS
+def test_a_heated_body_that_strains_far_is_reported(order):
+    data = document(THERMAL, order, 5.0, (10, 10, 10), [box("block", 0, 10, 0, 10, 0, 10)], {
+        "supports": ROLLERS, "stress_free_temperature": "300 K", "prescribed_temperature": {"z0": "900 K"}},
+        {"steel": {**STEEL, "thermal_conductivity": "50 W/(m K)", "linear_expansion_coefficient": "1e-4 1/K"}})
+    (found,) = small_strain(solve(data))
+    assert "strains by 6 %" in found.message
