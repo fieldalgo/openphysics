@@ -83,6 +83,21 @@ on a compact cube (one frequency, one fresh process per point, one BLAS thread, 
 2026-12-23): 66,528 free unknowns 3,168 MiB and 87 s a factorization, 72,864 (75,141 in all) 3,833 MiB and 141 s,
 79,200 4,352 MiB, above the 4 GiB line the bound is set by.
 
+**Cost.** On the same mesh a run has about 6 times the unknowns, takes 2 to 12 times as long and needs 4 to 9 times the
+memory beyond the 98 MiB of a started process. For the same error it is far cheaper (one BLAS thread, one fresh process
+per run, 2026-12-24; the errors are against ten-node tetrahedra of 2.5 mm and 14 mm):
+
+| Run | Unknowns | Time | Peak memory | Error |
+|---|---|---|---|---|
+| `harmonic_plate`, 2.5 mm, order 1 | 5,949 | 0.6 s | 161 MiB | max \|u\| at 100 Hz −46 % |
+| the same mesh, order 2 | 37,365 | 7.1 s | 666 MiB | the reference |
+| 1.25 mm, order 1 | 38,835 | 11.3 s | 737 MiB | −19 % |
+| 10 mm, order 2 | 1,863 | 0.1 s | 125 MiB | −1.7 % |
+| `response_spectrum_cantilever`, 25 mm, order 1 | 3,102 | 0.8 s | 131 MiB | 34 % too stiff |
+| the same mesh, order 2 | 17,958 | 1.7 s | 239 MiB | 0.1 % |
+| 7.3 mm, order 1 | 52,050 | 20.8 s | 687 MiB | 4.8 % |
+| 100 mm, order 2 | 891 | 0.1 s | 116 MiB | 1.6 % |
+
 Order 2 still needs elements that are not much wider than the plate is thick. A clamped 100 × 100 × 2 mm plate on one
 layer of 20 mm elements is 9 % too high in its first frequency, on 10 mm elements 1.6 % (Poisson's ratio 0.33). Near
 Poisson's ratio 0.5 it is worse: a 100 × 100 × 2 mm plate clamped at one edge on 12.5 mm elements is 5.7 % above the
