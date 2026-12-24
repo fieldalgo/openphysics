@@ -240,13 +240,15 @@ axisymmetric component the axial `reaction_force` per prescribed name. Studio ru
 its [2D physics](workspace.md#2d-physics) page (edit, run, Cancel, field maps, arrows, streamlines, boundary flow
 rates and forces), and `export_fields` refuses the layout by name.
 
-**`I-CORNER-MAXIMA`: the mesh sets the largest pressure and wall shear.** Where two prescribed velocities that differ meet, an inlet or
+**`I-CORNER-MAXIMA`: the largest pressure and wall shear grow with the mesh.** Where two prescribed velocities that differ meet, an inlet or
 a moving lid beside a wall, the exact stress grows as one over the distance to the corner and has no limit. The summary's largest and smallest pressure
 and wall shear are then those of the last element, and grow with every refinement: in `flow_channel_post` the largest pressure is 60, 75 and
-126 Pa with elements of 0.5, 0.25 and 0.125 mm. The forces on the walls that meet there and the dissipation grow too, by a few per cent per
+126 Pa with elements of 0.5, 0.25 and 0.125 mm. In a long channel its own pressure loss is most of the largest pressure, and the growth is less: 7 to 10 %
+per halving at a length of 60 heights, in a review. The forces on the walls that meet there and the dissipation grow too, by a few per cent per
 halving. Read flow rates, or the pressure and the shear away from these corners. The note names the corners; it is also given by
 [`flow.stokes3d` and `flow.navier_stokes3d`](flow3d.md), [`flow.mhd2d`](mhd2d.md) and the `flow` block of [`species.transport2d`](species_transport2d.md).
-A corner between a wall and an open end can have an uncertain largest value too, without this note.
+Two other corners have an extreme value that depends on the mesh, without this note: where a wall meets an open end, and a wall corner that
+points into the flow, such as the edge of a step (in a review, the smallest pressure of a step channel went from -0.010 to -0.161 Pa between 0.25 and 0.031 mm).
 
 ## Validation (2026-12-15)
 

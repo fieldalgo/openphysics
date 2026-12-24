@@ -287,12 +287,34 @@ def validate(doc) -> None:
 
 #: a start is a step when it is at least this part of the drive's largest later change per time step
 STEP_SHARE = 0.1
+#: a table's change is too fast for the time step when half the step sees a change per second this many times as large
+STEEPER = 1.1
+
+
+def _later_jump(spec, times):
+    """``(time, change)`` where a table changes faster than the time step follows, or None: half the step would see a change
+    per second ``STEEPER`` times as large, or a 64th of a step already changes ``STEP_SHARE`` of the largest change per step."""
+    if not isinstance(spec, dict) or spec["waveform"] != "table":
+        return None
+
+    def largest(parts):
+        t = np.linspace(times[0], times[-1], (len(times) - 1) * parts + 1)
+        change = np.abs(np.diff(np.interp(t, np.asarray(spec["time"], float), np.asarray(spec["values"], float))))
+        at = int(np.argmax(change))
+        return float(change[at]), float(t[at])
+    (step, _), (half, _), (fine, when) = largest(1), largest(2), largest(64)
+    if fine > 0 and (2 * half >= STEEPER * step or fine >= STEP_SHARE * step):
+        inside = min(int(np.searchsorted(times, when, side="right")), len(times) - 1)
+        ends = np.interp(times[inside - 1:inside + 1], np.asarray(spec["time"], float), np.asarray(spec["values"], float))
+        return when, max(abs(float(ends[1] - ends[0])), fine)
+    return None
 
 
 def _current_steps(doc, path, p, times):
     """``W-CURRENT-STEP`` at each current drive that is not 0 at the first time: the run starts from rest, so the current is
     switched on within the first time step and its field is about L i / dt. A start below ``STEP_SHARE`` of the largest later
-    change per step is left alone (judged on random documents, 2026-12-24: see the page)."""
+    change per step is left alone; then a table is looked at for a later jump (judged on random documents, 2026-12-24: see the
+    page)."""
     from physmat.units import Diagnostic
     for kind in ("conductors", "coils"):
         for name, spec in (p.get(kind) or {}).items():
@@ -301,6 +323,15 @@ def _current_steps(doc, path, p, times):
             drive = waveform(spec["current"])
             values = np.array([float(drive(t)) for t in times]) if callable(drive) else np.full(len(times), float(drive))
             if values[0] == 0 or abs(values[0]) < STEP_SHARE * np.abs(np.diff(values)).max(initial=0.0):
+                jump = _later_jump(spec["current"], times)
+                if jump is not None:
+                    found = Diagnostic("W-CURRENT-STEP", f"{path}.{kind}.{name}.current", f"the current changes by {jump[1]:.6g} A "
+                                       f"within one time step near {jump[0]:.6g} s, faster than the step follows: the electric "
+                                       "field or potential there is about L di / dt with the study's dt, so the largest values "
+                                       "of the summary (field, potential, Joule power) depend on the time step. Give the change "
+                                       "the length it has and several time steps, or do not read the largest values")
+                    if not any(d.code == found.code and d.path == found.path for d in doc.diagnostics):
+                        doc.diagnostics.append(found)
                 continue
             found = Diagnostic("W-CURRENT-STEP", f"{path}.{kind}.{name}.current", f"the current starts at {values[0]:.6g} A from "
                                "rest, so it is switched on within the first time step: the electric field or potential of that "
