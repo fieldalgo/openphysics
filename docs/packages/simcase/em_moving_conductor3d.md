@@ -29,7 +29,8 @@ spin.current_density              # (T, 3) A/m^2, sigma (E + v x B) at the tetra
 5–15 mm above the plate), v/w = 0.05 with w = 2/(μ0σd); the plate runs through the x faces, which stay natural.
 [`moving_conductor3d_rotating_sphere.json`](../../../examples/simcase/moving_conductor3d_rotating_sphere.json) is a
 copper sphere (a = 100 mm) rotating about z at 0.686 rad/s in a uniform 1 mT field along x, a/δ = 0.5 with
-δ = √(2/(μ0σΩ)), inside flux walls 3a from its centre. The sphere needs `meshloom`, the 3D mesher that is built from
+δ = √(2/(μ0σΩ)), inside flux walls 3a from its centre; the ball and the air beside it have 17 mm elements, the
+air farther out 40 mm. The sphere needs `meshloom`, the 3D mesher that is built from
 source ([which shapes need it](../../capabilities.md#3d-shapes-that-need-meshloom)); the plate's `layers` component
 does not.
 
@@ -46,7 +47,7 @@ does not.
 | `materials.<m>.electrical_conductivity` | S/m, ≥ 0, a constant; absent: 0 S/m. A moving region must conduct; a coil's region does not |
 | `materials.<m>.relative_permeability` | real, > 0; absent: 1 |
 | `study` | absent, or `{"type": "single"}`: one steady solve |
-| `mesh.element_size` | required. The sphere routes and the `layers` route take one size for the whole component |
+| `mesh.element_size` | required. A sphere alone in the background and the `layers` route take one size for the whole component; beside another feature the air's features and the background can have their own `element_size`, as in the rotating-sphere example |
 | `mesh.cylinder_rings` | `"staggered"` (the default, also accepted by name) or `"aligned"`. It applies to z-axis cylinders. With `"aligned"`, each cylinder side is sampled with meshloom's `aligned_rings`: every side triangle is parallel to the axis, so a pipe or rod can translate along its axis. The tetrahedra near the side are less well shaped ([meshloom](../meshloom/overview.md)): when meshloom leaves tetrahedra with a smallest dihedral angle below 15°, the run carries `W-MESH-SLIVERS` at this key with their count (a rod of r 30 mm at 7 mm cells: 8 of 72,823), and the summary's `mesh` gives `slivers`. Never switched on for the document: adding a motion does not change the mesh. Refused when the component has no cylinder |
 
 Give `coils` or `applied_flux_density`, not both: the engine returns the force, torque and loss per excitation, each
@@ -190,14 +191,14 @@ The new tests run in 57 s by default (one thread); three that repeat a mesh are 
 - A moving conductor with μr ≠ 1 is validated by the engine in a narrow range only (μr up to 50, a rotating sphere, a
   concentric spherical flux wall); its force and torque are the Lorentz part only.
 - No sliding contact: a moving body is separated from every other conductor by air.
-- One element size for the component on the sphere and `layers` routes; the direct solve's memory limits the mesh
+- One element size for the component on the `layers` route and for a sphere alone in the background; the direct solve's memory limits the mesh
   (the plate's 319,488-tetrahedron mesh did not fit in 15 GiB).
 - **Fast motion.** Above a largest element Péclet number of 0.25, or below 4 cells across the motional skin layer,
   a run carries `W-MOVING-RESOLUTION` at `mesh.element_size`. On the plate under the coil (5 mm) the drag was +10.8 %
   at Péclet 0.38 (120 m/s) and +21.5 % at 0.70 (223 m/s, 2.24 skin cells), against +4.6 % at 0.025 (8 m/s). The
   warning is a threshold, not a bound: at σ = 4 MS/m and 8 m/s (Péclet 0.10, 5.9 cells) the drag was +5.0 % without
-  it. The rotating-sphere example has 3.8 skin cells at 40 mm and carries it, acknowledged with `accept`: its loss is
-  0.61 % from the closed form on that mesh.
+  it. The rotating sphere has 3.8 skin cells at 40 mm throughout and carries it; its loss is 0.61 % from the closed
+  form on that mesh, and 0.11 % on the example's own.
 - **A faceted body of revolution is not exactly one.** The sphere in a field along its spin axis should lose nothing;
   it loses 2.4e-5 W on the 40 mm mesh and 1.3e-5 W on the 28.3 mm one, 22 % and 11 % of its 1.13e-4 W in a transverse
   field of the same strength, falling about as h². That loss comes from the flat facets moving through the field.

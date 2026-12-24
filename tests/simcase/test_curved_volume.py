@@ -4,12 +4,14 @@
 import json
 import math
 import re
+from pathlib import Path
 
 import pytest
 
 from simcase import Document, cli, thermal3d
 
 pytest.importorskip("meshloom")
+EXAMPLES = Path(__file__).resolve().parents[2] / "examples" / "simcase"
 RADIUS, SIDE = 2.0, 8.0                                          # mm
 EXACT = {"cylinder": math.pi * RADIUS ** 2 * 6, "sphere": 4 / 3 * math.pi * RADIUS ** 3}
 
@@ -74,3 +76,22 @@ def test_accept_and_strict(tmp_path):
         noted, = (d for d in json.loads((tmp_path / f"o{code}" / "summary.json").read_text(encoding="utf-8"))["diagnostics"]
                   if d["code"] == "W-CURVED-VOLUME")
         assert bool(noted.get("acknowledged")) == (accept is not None)
+
+
+def test_a_hole_whose_faces_the_solve_curves_is_judged_on_the_curved_faces():
+    """20 curved faces lose 3.0 %, 80 lose 0.22 % where the flat ones lose 12.7 %; order 1 keeps the flat faces."""
+    from simcase.mechanics_nonlinear3d import _finite_mesh_diagnostics
+    data = json.loads((EXAMPLES / "finite_plasticity_cavity_block.json").read_text(encoding="utf-8"))
+    for size, order, share in (("9 mm", 2, 3.0), ("8 mm", 2, None), ("8 mm", 1, 12.7)):
+        data["mesh"]["element_size"], data["physics"]["pull"]["element_order"] = size, order
+        doc = Document.from_dict(data)
+        mesh, route, built = thermal3d.build(doc)
+        found = [d.message for d in _finite_mesh_diagnostics(doc, mesh, route, built) if d.code == "W-CURVED-VOLUME"]
+        assert len(found) == (share is not None), (size, order, found)
+        if share:
+            assert float(re.search(r"(\S+) % less", found[0])[1]) == pytest.approx(share, abs=0.05)
+    from meshloom import builder
+
+    from simcase import curved_volume
+    hole = curved_volume.enough("sphere", 8e-3, curved=True)
+    assert builder.sphere_frequency(8e-3, hole) == 2
