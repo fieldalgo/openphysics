@@ -40,12 +40,11 @@ rod.voltage[:, 0]                 # 10 A 계단 뒤 솔레노이드 단자 전�
 | `physics.<n>.flux_walls` | n × A = 0인 경계 이름. 도체가 있으면 필수(단자가 그 위에 있음). 나머지 바깥 면은 자연 조건(n × H = 0) |
 | `physics.<n>.time_integration` | `"bdf2"`(기본) 또는 `"backward_euler"` |
 | `physics.<n>.backward_euler_steps` | BDF2를 시작하기 전의 후진 Euler 걸음 수, 1(기본)부터 걸음 수까지의 정수. 정지 상태의 전류 계단에는 2(아래 `W-CURRENT-STEP`) |
-| `physics.<n>.accept` | `{"W-CURRENT-STEP": "이유"}`: 그 경고를 인정하며, 그러면 `simcase run --strict`가 통과시킵니다 |
+| `physics.<n>.accept` | `{코드: "이유"}`: `W-CURRENT-STEP`, `W-TIME-STEP`, `W-SKIN-DEPTH`를 인정하며, 그러면 `simcase run --strict`가 통과시킵니다 |
 | `materials.<m>.electrical_conductivity` | S/m, ≥ 0, 상수; 없으면 0 S/m. 코일 영역에는 없음 |
 | `materials.<m>.relative_permeability` | 실수, > 0; 없으면 1 |
 | `study` | `{"type": "transient", "time": {"unit": "s", "values": [...]}}`, 균일 간격([반올림까지](../galerkin/transient_eddy_current.md#시간-격자)), 시각 최대 20,001개 |
 | `materials.<m>.bh_model` | 포화 철심: `{"type": "frohlich", "initial_relative_permeability", "saturation_flux_density"}` 또는 `{"type": "table", "magnetic_flux_density", "magnetic_field"}`, [`em.magnetostatics3d`](em_magnetic3d.md#b-h-곡선)와 같음. 그 재료는 `relative_permeability`를 받지 않으며, 전도할 수 있음 |
-| `study` | `{"type": "transient", "time": {"unit": "s", "values": [...]}}`, 균일 간격(걸음의 1e-12까지), 시각 최대 20,001개 |
 | `mesh.element_size` | 필수. 특징의 `element_size`가 그 영역을 세분 |
 
 구동은 `em.transient_eddy2d`와 같습니다: 상수(첫 걸음부터 작용), `{"waveform": "sine", "amplitude", "frequency",
@@ -99,6 +98,26 @@ rod.voltage[:, 0]                 # 10 A 계단 뒤 솔레노이드 단자 전�
 판정하니, 틀린 31개 중 조용한 것은 0(가장 큰 오차 0.28), 맞은 9개 중 경고는 0이고, 경고한 41개는 말한 걸음 수에서 많아야 0.046 틀렸습니다.
 63걸음과 106걸음 사이에서 0.05 넘게 틀린 문서는 이 가운데 없었습니다. `transient_eddy3d_rod_step.json`의 막대가 그런 예입니다. 8 kHz, 0.8 mΩ에서
 손실이 63걸음에 7.2 %, 106걸음에 4.4 % 작습니다.
+
+독립된 검토에서 다른 선형 문서 150개를 풀어 보니 틀린 42개 중 조용한 것은 0이고, 맞은 53개 중 9개에 경고가 났습니다(5 % 이하: **등록했으나 미충족**).
+규칙이 위쪽 한계라서, 표피 깊이에 비해 얇은 도선이나 저항이 큰 회로처럼 저항만으로 답이 정해지면 실제 오차는 더 작습니다. 그럴 때는 `accept`하십시오.
+
+**전도하는 포화 철**에서는 자속이 뒤집힐 때 손실이 짧은 펄스로 몰려 위의 걸음 수로는 모자랍니다. 주기당 23–93걸음에서 손실이 말없이 0.10–0.70 틀렸습니다. 전도하는
+재료에 `bh_model`이 있으면 실행은 마지막 주기의 전류 밀도를 고조파로 나누어, 고조파마다 제 θ로 손실의 오차를 세고, 손실의 0.1을 넘게 믿기 어려우면
+경고합니다.
+
+```text
+k에 대한 합 P_k min(2 theta_k^2 / 3 또는 theta_k / 2, 1) / P_k의 합 > 0.1,   theta_k = 2 pi k / (주기당 걸음 수)
+```
+
+이 값은 실제 오차의 2–5배라서 걸음 수를 말하지는 않습니다. 걸음을 두 배로 늘려 손실을 견주고, 같아질 때까지 되풀이하십시오. 주기당 수백 걸음이 필요할 수 있습니다.
+
+| 새 문서 24개(코일 속의 전도하는 철 막대, 주기당 8–300걸음)를 `bdf2` 480걸음과 견줌 | 문턱 | 측정 |
+|---|---|---|
+| 손실이나 전압이 0.05 넘게 틀렸는데 경고 없음 | 없음 | 21개 중 0(가장 큰 오차 0.87) |
+| 둘 다 0.01 안인데 경고 | 5 % 이하 | 판정 불가: 24개 중 0.01 안인 것이 없음 |
+
+틀린 것 중 9개는 선형 규칙이 말하는 것보다 걸음이 많았습니다. 240걸음과 480걸음의 손실이 많게는 0.09 다르므로, 여기서 0.05 근처의 오차는 확실하지 않습니다.
 
 ## 결과
 

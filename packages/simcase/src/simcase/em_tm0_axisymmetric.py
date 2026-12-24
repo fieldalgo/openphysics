@@ -178,10 +178,18 @@ def warn_near_ports(doc, solved) -> None:
 #: ``scattering_error`` above which the mesh is reported (W-WAVELENGTH-MESH): chosen on 200 documents, of which 26 were off by
 #: more than 0.05
 SCATTERING_ERROR_LIMIT = 0.035
+#: the smallest part of the present size that the warning gives to try at once
+LARGEST_REFINEMENT = 0.25
 
 
 def scattering_error(solved, relative_permittivity, relative_permeability, electrical_conductivity=None) -> np.ndarray:
-    """An estimate of the mesh error of S, (F, P, P), from the fields; the material values are {region: value}.
+    """An estimate of the mesh error of S, (F, P, P): the magnitude of ``scattering_error_parts`` over all regions."""
+    return np.abs(scattering_error_parts(solved, relative_permittivity, relative_permeability,
+                                         electrical_conductivity).sum(axis=-1))
+
+
+def scattering_error_parts(solved, relative_permittivity, relative_permeability, electrical_conductivity=None) -> np.ndarray:
+    """The part of each region, (F, P, P, R) and complex, from the fields; the material values are {region: value}.
 
     S is a quadratic functional of the field, so its error is that functional of the field's error e:
     |omega / 4 int (mu e_H,q e_H,d + eps e_E,q . e_E,d) dV| for unit incidence of 1 W, without a conjugate. e is taken as the
@@ -201,7 +209,7 @@ def scattering_error(solved, relative_permittivity, relative_permeability, elect
     mu = np.array([complex(relative_permeability[n]) for n in names])[regions]
     sigma = np.array([float((electrical_conductivity or {}).get(n, 0.0)) for n in names])[regions]
     ports = len(solved.ports)
-    out = np.zeros((len(solved.frequency), ports, ports))
+    out = np.zeros((len(solved.frequency), ports, ports, len(names)), dtype=complex)
     for f, frequency in enumerate(solved.frequency):
         omega = 2.0 * np.pi * frequency
         constant = np.column_stack([mu_0 * mu, *[epsilon_0 * eps + 1j * sigma / omega] * 2])
@@ -219,8 +227,10 @@ def scattering_error(solved, relative_permittivity, relative_permeability, elect
             for d in range(ports):
                 # int of a product of two linear functions over a triangle, from the corners
                 product = (np.sum(errors[q] * errors[d], axis=1) + errors[q].sum(axis=1) * errors[d].sum(axis=1)) / 12.0
-                out[f, q, d] = omega / 4.0 * abs(np.sum(constant * product * volume[:, None]))
-        out[f] /= np.sqrt(np.outer(solved.incident_power[f], solved.incident_power[f]))
+                part = np.sum(constant * product, axis=1) * volume
+                out[f, q, d] = omega / 4.0 * (np.bincount(regions, part.real, len(names))
+                                              + 1j * np.bincount(regions, part.imag, len(names)))
+        out[f] /= np.sqrt(np.outer(solved.incident_power[f], solved.incident_power[f]))[:, :, None]
     return out
 
 
@@ -229,16 +239,28 @@ def warn_mesh(doc, solved, kwargs) -> None:
     from physmat.units import Diagnostic
 
     from .diagnostics import report_late
-    error = scattering_error(solved, kwargs["relative_permittivity"], kwargs["relative_permeability"],
-                             kwargs["electrical_conductivity"]).max(axis=(1, 2))
-    at = int(np.argmax(error))
-    if not error[at] > SCATTERING_ERROR_LIMIT:
+    parts = scattering_error_parts(solved, kwargs["relative_permittivity"], kwargs["relative_permeability"],
+                                   kwargs["electrical_conductivity"])
+    errors = np.abs(parts.sum(axis=-1))
+    at = np.unravel_index(int(np.argmax(errors)), errors.shape)
+    error = float(errors[at])
+    if not error > SCATTERING_ERROR_LIMIT:
         return
-    size = float(doc.si["mesh"]["element_size"])                      # the error falls as h^(4/3) at a right-angled edge
+    mesh, worst = solved.mesh, int(np.argmax(np.abs(parts[at])))
+    corner = np.asarray(mesh.nodes, dtype=float)[np.asarray(mesh.triangles)[np.asarray(mesh.regions) == worst]]
+    one, two = corner[:, 1] - corner[:, 0], corner[:, 2] - corner[:, 0]
+    edges = np.linalg.norm(corner - np.roll(corner, 1, axis=1), axis=2).mean(axis=1)
+    length = float(np.average(edges, weights=np.abs(one[:, 0] * two[:, 1] - one[:, 1] * two[:, 0])))
+    size = float(doc.si["mesh"]["element_size"])
+    controlled = bool(doc.si["mesh"].get("controls")) and length > 1.5 * size    # the element_size does not set this region
+    # the error falls as h^(4/3) at a right-angled edge; far outside that range the estimate says little of the size
+    ratio = max((0.6 * SCATTERING_ERROR_LIMIT / error) ** 0.75, LARGEST_REFINEMENT)
     report_late(doc, Diagnostic("W-WAVELENGTH-MESH", "mesh.element_size", (
-        f"the mesh is coarse for the field: the scattering parameters at {solved.frequency[at]:.6g} Hz may be off by about "
-        f"{min(error[at], 1.0):.2g}. The element_size is {size:.3g} m; try "
-        f"{size * (0.6 * SCATTERING_ERROR_LIMIT / error[at]) ** 0.75:.2g} m or less, and compare")))
+        f"the mesh is coarse for the field: the scattering parameters at {solved.frequency[at[0]]:.6g} Hz may be off by about "
+        f"{min(error, 1.0):.2g}. The largest part comes from region {list(mesh.region_names)[worst]!r}, whose elements are "
+        f"{length:.2g} m long. The element_size is {size:.3g} m; try "
+        + (f"{ratio * length:.2g} m or less in the mesh.controls entry of that region" if controlled else f"{ratio * size:.2g} m or less")
+        + (", a first step," if ratio == LARGEST_REFINEMENT else ",") + " and compare")))
 
 
 def run(doc, verbose=True):

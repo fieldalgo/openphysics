@@ -43,12 +43,11 @@ built from source ([which shapes need it](../../capabilities.md#3d-shapes-that-n
 | `physics.<n>.flux_walls` | boundary names where n × A = 0; required with a conductor (its terminals lie on them). Every other outer face is natural (n × H = 0) |
 | `physics.<n>.time_integration` | `"bdf2"` (default) or `"backward_euler"` |
 | `physics.<n>.backward_euler_steps` | the backward-Euler steps before BDF2 starts, an integer from 1 (default) to the number of steps; 2 for a current step from rest (see `W-CURRENT-STEP` below) |
-| `physics.<n>.accept` | `{"W-CURRENT-STEP": "reason"}`: acknowledges that warning, which `simcase run --strict` then passes |
+| `physics.<n>.accept` | `{code: "reason"}`: acknowledges `W-CURRENT-STEP`, `W-TIME-STEP` or `W-SKIN-DEPTH`, which `simcase run --strict` then passes |
 | `materials.<m>.electrical_conductivity` | S/m, ≥ 0, a constant; absent: 0 S/m. A coil's region has none |
 | `materials.<m>.relative_permeability` | real, > 0; absent: 1 |
 | `study` | `{"type": "transient", "time": {"unit": "s", "values": [...]}}`, uniformly spaced ([to rounding](../galerkin/transient_eddy_current.md#time-grid)), at most 20,001 instants |
 | `materials.<m>.bh_model` | saturable iron: `{"type": "frohlich", "initial_relative_permeability", "saturation_flux_density"}` or `{"type": "table", "magnetic_flux_density", "magnetic_field"}`, as in [`em.magnetostatics3d`](em_magnetic3d.md#b-h-curves); the material then takes no `relative_permeability`. It may conduct |
-| `study` | `{"type": "transient", "time": {"unit": "s", "values": [...]}}`, uniformly spaced (to 1e-12 of the step), at most 20,001 instants |
 | `mesh.element_size` | required; a feature's `element_size` refines its region |
 
 A drive is as in `em.transient_eddy2d`: a constant (acting from the first step),
@@ -104,6 +103,26 @@ Those documents were all driven by currents. On 60 new ones driven by voltages, 
 loss, the metal's loss and the current, 0 of 31 wrong ones were silent (the largest was 0.28 off), 0 of 9 right ones were warned, and the 41 warned ones
 were at most 0.046 off at the steps to take. None of them fell between 63 and 106 steps and was off by more than 0.05; the rod of
 `transient_eddy3d_rod_step.json` does: at 8 kHz through 0.8 mΩ its loss is 7.2 % low at 63 steps and 4.4 % at 106.
+
+An independent review of 150 more linear documents found 0 of 42 wrong ones silent, and 9 of 53 right ones warned (≤ 5 %: **registered, not met**): the
+rule is an upper limit, and in a wire thin against the skin depth or a circuit of large resistance the resistance alone sets the answer. `accept` it there.
+
+**Conducting saturable iron** takes its loss in pulses as the flux reverses, and the steps above are not enough: at 23 to 93 steps a period the loss was 0.10 to 0.70
+off in silence. With a `bh_model` on a conducting material the run also splits the current density of the last period into harmonics, counts the
+loss of each with its own θ, and warns when more than 0.1 of the loss is in doubt:
+
+```text
+sum over k of P_k min(2 theta_k^2 / 3 or theta_k / 2, 1) / sum of P_k > 0.1,   theta_k = 2 pi k / (steps a period)
+```
+
+This is 2 to 5 times the error, so it gives no number of steps: take twice as many, compare the losses, and go on until they agree. A few hundred a period may be needed.
+
+| 24 new documents, a conducting iron rod in a coil, 8 to 300 steps a period, against 480 steps with `bdf2` | Threshold | Measured |
+|---|---|---|
+| loss or voltage off by more than 0.05 without the warning | none | 0 of 21 (the largest was 0.87 off) |
+| both within 0.01 with it | ≤ 5 % | not decidable: none of the 24 was within 0.01 |
+
+Nine of the wrong ones had more steps than the linear rule asks for. The losses at 240 and 480 steps differ by up to 0.09, so an error near 0.05 is uncertain here.
 
 ## Results
 
