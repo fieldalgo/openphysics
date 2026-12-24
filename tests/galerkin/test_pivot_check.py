@@ -140,3 +140,35 @@ def test_the_frame_verdict_is_that_of_the_pivots(monkeypatch):
             frame3d.solve_frame_3d(nodes, lattice + [member(last, 0, 0, 10.0**-exponent)], held={last: "clamped"},
                                    force={last - 1: (1.0, 0.0, 0.0)})
     assert verdicts[0] and not verdicts[-1]    # the ladder crosses the threshold
+
+
+@pytest.mark.parametrize("shape", [(1.0, 0.8, 0.6), (1.0, 0.8, 0.006)])
+def test_a_resonance_is_refused_whatever_the_elimination_order(shape, monkeypatch):
+    """The dissected factor used to pass its pivot test up to 1e-11 beside a resonance that partial pivoting refuses,
+    and returned pressures of 1e13 Pa and more. Near a singular system partial pivoting now decides, to the bit."""
+    from galerkin import acoustics3d
+    from galerkin.acoustics3d import solve_acoustic_modes_3d
+    from galerkin.quadratic_mesh3d import QuadraticMesh3D
+    mesh = QuadraticMesh3D.from_mesh(box_mesh(*shape, 4, 4, 3))
+    fluid = dict(mass_density=1.2, speed_of_sound=343.0)
+    resonance = float(solve_acoustic_modes_3d(mesh, mode_count=2, **fluid).frequency[1])
+
+    def solve(couplings, offset):
+        monkeypatch.setattr(acoustics3d, "DISSECTION_COUPLINGS", couplings)
+        try:
+            return solve_acoustic_pressure_3d(mesh, frequency=resonance*(1 + offset),
+                                              outward_normal_velocity={"x0": 1.0}, **fluid).acoustic_pressure
+        except ValueError as error:
+            assert "resonance" in str(error)
+            return None
+
+    refused = 0
+    for offset in (0.0, 1e-15, -1e-15, 1e-14, 1e-13, -1e-13, 1e-12, 1e-11):
+        pivoted, dissected = solve(np.inf, offset), solve(0, offset)
+        refused += pivoted is None
+        assert (pivoted is None) == (dissected is None), offset
+        if pivoted is not None and abs(offset) <= 1e-13:
+            assert np.array_equal(pivoted, dissected), offset
+    assert refused
+    far = solve(np.inf, 0.1), solve(0, 0.1)                             # away from it the dissected factor is used
+    assert not np.array_equal(*far) and np.max(np.abs(far[0] - far[1])) <= 1e-10*np.max(np.abs(far[0]))

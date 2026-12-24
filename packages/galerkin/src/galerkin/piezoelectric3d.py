@@ -29,7 +29,7 @@ from scipy.constants import epsilon_0
 from scipy import linalg as _linalg
 from scipy.sparse.linalg import LinearOperator, eigsh, splu
 
-from ._pivot_check import pivots_accepted as _pivots_accepted
+from ._pivot_check import clearly_regular as _clearly_regular
 from .core.backend import is_live
 from .core.checks import positive_integer, readonly_copy, real_array
 from .core.dissection import cross_section, dissected_factor, nested_dissection
@@ -648,7 +648,7 @@ class _Placed:
             size = matrix.shape[0]
             if size not in self.orders:
                 self.orders[size] = nested_dissection(matrix, points, self.nodes[unknowns])
-            lu = dissected_factor(splu, matrix, points, order=self.orders[size], accepted=_pivots_accepted)
+            lu = dissected_factor(splu, matrix, points, order=self.orders[size], accepted=_clearly_regular)
             if lu is not None:
                 return lu
         return splu(matrix, permc_spec=_ORDERING)
