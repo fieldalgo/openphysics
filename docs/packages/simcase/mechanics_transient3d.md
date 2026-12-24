@@ -56,6 +56,7 @@ result.external_work                    # (81,) J; also kinetic_energy, strain_e
 | `physics.<name>.mass_proportional_damping_coefficient` | α ≥ 0 (1/s); absent means 0 |
 | `physics.<name>.stiffness_proportional_damping_coefficient` | β ≥ 0 (s); absent means 0 |
 | `study` | required: `{"type": "transient", "time": {"unit": …, "values": [...]}}`, 2 to 2001 strictly increasing times |
+| `physics.<name>.response_points` | optional: `{name: [x, y, z]}`, the points whose response is read out; [response points](#response-points) |
 | `physics.<name>.element_order` | 1 (linear tetrahedra, the default) or 2 (ten-node tetrahedra, which do not lock in bending; [element order](#element-order)) |
 | `mesh.element_size` | required |
 
@@ -108,6 +109,16 @@ coefficients, `time_integration`, and per time: `maximum_displacement_magnitude`
 `maximum_displacement_node`, `reaction_force_by_support` (per support, (S, 3) N) and the four energies.
 Export to other formats refuses this layout as unsupported; read `fields.npz`.
 
+### Response points
+
+`"response_points": {"tip": ["100 mm", "0 mm", "0 mm"]}` saves the motion at named nodes, with the rules of
+[`mechanics.harmonic3d`](mechanics_harmonic3d.md#response-points). `summary.json` gives per point the node, its position, its
+distance from the point asked, the largest \|u\| and its time. `response_points.csv` has a row per point and study time with
+the components of displacement (m), velocity (m/s) and acceleration (m/s²).
+
+The stress at a sharp re-entrant corner grows with every refinement;
+[read it one wall thickness away](mechanics_harmonic3d.md#stress-at-a-corner), or model the fillet.
+
 ## Validation
 
 `tests/simcase/test_mechanics_transient3d.py` holds the checks fixed before implementation (2026-12-15).
@@ -152,6 +163,11 @@ At `element_order: 2` (registered 2026-12-23 before the code; `tests/galerkin/te
 The first run missed T1 with 1.9e-10, since the rounding of each step added up. Order 2 therefore corrects each step once
 with its residual; the error then no longer grows with the number of steps.
 
+Response points (`tests/simcase/test_response_points3d.py`) are checked as in
+[`mechanics.harmonic3d`](mechanics_harmonic3d.md#validation). The end of a rod under a step pull moves as p c t/E until the
+wave returns; at the last study time before that the CSV is 0.65 % off with steps of 0.25 µs (registered: 1 %), and 1.09 %
+with 0.5 µs, which smear the front more.
+
 ## Limitations
 
 - **Linear tetrahedra are stiff in bending**, as in `mechanics.modes3d`: at `element_order: 1` the periods of slender
@@ -165,5 +181,4 @@ with its residual; the error then no longer grows with the number of steps.
   bonded at every interface.
 - Every study time is kept, within the array bound above; choose the times to resolve the periods of interest
   (the method lengthens periods when ωΔt is not small).
-- Headless only: Studio's validate answers it, Studio's mesh and run refuse it as they refuse
-  `mechanics.modes3d`, and the results are not exported to other formats.
+- Headless only: Studio's validate answers it, Studio's mesh and run refuse it, and the results are not exported to other formats.

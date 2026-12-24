@@ -59,6 +59,7 @@ result.summary()["frequencies"][1]       # {"index": 2, "frequency": ..., "react
 | `physics.<name>.frequency` | required: one frequency or a tagged array of 1 to 100, each ≥ 0 Hz and given once |
 | `physics.<name>.mass_proportional_damping_coefficient` | α ≥ 0 (1/s); absent means 0 |
 | `physics.<name>.stiffness_proportional_damping_coefficient` | β ≥ 0 (s); absent means 0 |
+| `physics.<name>.response_points` | optional: `{name: [x, y, z]}`, the points whose response is read out; [response points](#response-points) |
 | `physics.<name>.element_order` | 1 (linear tetrahedra, the default) or 2 (ten-node tetrahedra, which do not lock in bending; [element order](#element-order)) |
 | `mesh.element_size` | required |
 
@@ -154,6 +155,26 @@ mechanics kinds, the loads as given (SI), both damping coefficients, and per fre
 
 Export to other formats refuses this layout as unsupported; read `fields.npz`.
 
+### Response points
+
+```json
+"response_points": {"tip": ["100 mm", "0 mm", "0 mm"]}
+```
+
+saves the response of the plate at a corner of its free end. A point must be a node of the mesh, as in
+[`mechanics.random_vibration3d`](mechanics_random_vibration3d.md); every corner of the geometry is one. Any other place is
+refused before the solve with the position of the nearest node. `summary.json` gives per point the node, its position, its
+distance from the point asked (rounding only), and the displacement, complex and as an amplitude, at each frequency.
+`response_points.csv` has a row per point and frequency with the amplitude and the phase of each component, in m and degrees;
+it is written also with `"save_fields": false`. The time convention is exp(−iωt), so a positive phase lags the load.
+
+### Stress at a corner
+
+At a sharp re-entrant corner the stress grows with every refinement, so its largest value says nothing. In the bracket above,
+under 15 N at rest, the largest von Mises stress of an element is 7.6, 8.6 and 10.5 MPa on elements of 6, 4 and 3 mm. Read the
+stress one wall thickness away from the corner instead, as a straight line through the thickness: there the bending stress at
+the surface is 8.79, 8.81 and 8.83 MPa, against 8.80 MPa of a beam. For the stress in the corner itself, model its fillet.
+
 ## Validation
 
 `tests/simcase/test_mechanics_harmonic3d.py` holds the checks fixed before implementation (2026-12-15).
@@ -197,6 +218,15 @@ At `element_order: 2` (registered 2026-12-23 before the code; `tests/galerkin/te
 | O6 | damping against the superposition of all modes of a small mesh | 1e-8 | 2.6e-10 |
 | E1 | the example against half its element size: first frequency; max \|u\| at 100, 500, 1000 Hz | 5 % | 0.7 % too stiff; −0.7, +1.5, +0.1 % |
 
+Response points (registered 2026-12-24 before the code; `tests/simcase/test_response_points3d.py`):
+
+| Check | Case | Threshold | Measured |
+|---|---|---|---|
+| P1 | a document with points against the same without: the fields; documents without points against the version before | SHA-256 identical | identical |
+| P2 | summary and CSV, read back, against the saved fields at the node, at both element orders | equal | equal |
+| P3 | the middle of an element edge: a node at order 2; at order 1 refused before the solve | taken; `E-DOMAIN` | passes |
+| P4 | the end of a rod pulled along its axis with α damping, 3 and 9 kHz, against the exact solution: amplitude; phase | 1e-4; 0.01° | 5.4e-8; 1.0e-7° |
+
 ## Limitations
 
 - **Linear tetrahedra are stiff in bending**, as in `mechanics.modes3d`: at `element_order: 1` resonances of slender
@@ -209,5 +239,4 @@ At `element_order: 2` (registered 2026-12-23 before the code; `tests/galerkin/te
   interface. No prestress.
 - The size bound is 100,000 displacement unknowns (the solve factorizes once per frequency), and the
   returned arrays are bounded as above.
-- Headless only: Studio's validate answers it, Studio's mesh and run refuse it as they refuse
-  `mechanics.modes3d`, and the results are not exported to other formats.
+- Headless only: Studio's validate answers it, Studio's mesh and run refuse it, and the results are not exported to other formats.

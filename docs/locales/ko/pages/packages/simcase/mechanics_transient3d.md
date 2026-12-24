@@ -52,6 +52,7 @@ result.external_work                    # (81,) J; kinetic_energy, strain_energy
 | `physics.<name>.mass_proportional_damping_coefficient` | α ≥ 0 (1/s); 없으면 0 |
 | `physics.<name>.stiffness_proportional_damping_coefficient` | β ≥ 0 (s); 없으면 0 |
 | `study` | 필수: `{"type": "transient", "time": {"unit": …, "values": [...]}}`, 엄격히 증가하는 시각 2–2001개 |
+| `physics.<name>.response_points` | 선택: `{name: [x, y, z]}`, 응답을 읽을 점; [응답 점](#응답-점) |
 | `physics.<name>.element_order` | 1(선형 사면체, 기본) 또는 2(굽힘에서 잠기지 않는 10절점 사면체, [요소 차수](#요소-차수)) |
 | `mesh.element_size` | 필수 |
 
@@ -98,6 +99,16 @@ result.external_work                    # (81,) J; kinetic_energy, strain_energy
 `reaction_force_by_support`(지지마다 (S, 3) N), 네 에너지가 있습니다. 다른 형식으로 내보내기는 이 배치를 지원하지
 않는다고 거부합니다. `fields.npz`를 읽으십시오.
 
+### 응답 점
+
+`"response_points": {"tip": ["100 mm", "0 mm", "0 mm"]}`은 이름 붙인 절점의 운동을 저장하며, 규칙은
+[`mechanics.harmonic3d`](mechanics_harmonic3d.md#응답-점)와 같습니다. `summary.json`은 점마다 절점, 그 위치, 요청한 점과의 거리,
+가장 큰 \|u\|와 그 시각을 줍니다. `response_points.csv`는 점과 연구 시각마다 한 줄로 변위(m), 속도(m/s), 가속도(m/s²)의 성분을
+담습니다.
+
+날카로운 오목 모서리의 응력은 메시를 나눌 때마다 커집니다.
+[벽 두께 하나만큼 떨어진 곳에서 읽거나](mechanics_harmonic3d.md#모서리의-응력) 필릿을 모델에 넣으십시오.
+
 ## 검증
 
 `tests/simcase/test_mechanics_transient3d.py`에 구현 전에 정한 검사(2026-12-15)가 있습니다. 이 형식은 자기 물리를
@@ -140,6 +151,10 @@ result.external_work                    # (81,) J; kinetic_energy, strain_energy
 첫 실행은 T1에서 1.9e-10으로 문턱을 넘었습니다. 단계마다의 반올림이 쌓였기 때문입니다. 그래서 차수 2에서는 단계마다
 잔차로 한 번 바로잡으며, 이제 오차가 단계 수에 따라 커지지 않습니다.
 
+응답 점(`tests/simcase/test_response_points3d.py`)은 [`mechanics.harmonic3d`](mechanics_harmonic3d.md#검증)처럼 검사합니다.
+계단으로 당긴 막대의 끝은 파가 돌아올 때까지 p c t/E로 움직입니다. 그 직전의 연구 시각에서 CSV는 0.25 µs 간격으로 0.65 %
+벗어나고(등록 기준 1 %), 파면을 더 뭉개는 0.5 µs 간격으로는 1.09 % 벗어납니다.
+
 ## 한계
 
 - **선형 사면체는 굽힘에서 뻣뻣합니다**(`mechanics.modes3d`와 같음): `element_order: 1`에서는 가는 부재의 주기가 짧게
@@ -151,5 +166,5 @@ result.external_work                    # (81,) J; kinetic_energy, strain_energy
 - Rayleigh 감쇠만. 지지는 그 성분을 0으로 잡습니다. 소변형률, 상수 등방 재료, 모든 계면 접합.
 - 모든 연구 시각을 위의 배열 상한 안에서 남깁니다. 보고 싶은 주기를 풀 수 있게 시각을 고르십시오(ωΔt가 작지 않으면
   주기가 늘어납니다).
-- 헤드리스 전용: Studio의 validate는 답하고 Studio의 mesh·run은 `mechanics.modes3d`처럼 거부하며, 결과를 다른 형식으로
+- 헤드리스 전용: Studio의 validate는 답하고 Studio의 mesh·run은 거부하며, 결과를 다른 형식으로
   내보내지 않습니다.

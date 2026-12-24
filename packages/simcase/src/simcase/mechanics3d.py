@@ -30,7 +30,7 @@ import time
 
 import numpy as np
 
-from . import fatigue_life, thermal3d as t3, thermal3d_natural
+from . import _response_points, fatigue_life, thermal3d as t3, thermal3d_natural
 from .diagnostics import DocumentError
 from .registry import PhysicsKind, register
 
@@ -950,6 +950,8 @@ class _SolidResult:
                             self, "unbounded_arrays", ()):
                         raise ValueError(f"mechanics raw array {key} must be finite")
                 owned.write("fields.npz", lambda f: np.savez_compressed(f, **arrays))
+            for name, data in getattr(self, "extra_files", dict)().items():
+                owned.write(name, lambda f, data=data: f.write(data))
             owned.write("summary.json", lambda f: f.write(encoded))
             owned.finish()
         except Exception:
@@ -2494,6 +2496,7 @@ def _slots_harmonic():
            q("stiffness_proportional_damping_coefficient", "stiffness_proportional_damping_coefficient",
              default=None, default_reason="absent: no stiffness-proportional damping (beta = 0)"),
            {"pattern": f"{p}.element_order", "kind": "enum", "values": list(ELEMENT_ORDERS)},
+           *_response_points.slots(p, HARMONIC),
            refused("prescribed_displacement", f"{HARMONIC} takes supports: {{boundary: \"fixed\" | \"roller\"}}; "
                    "a harmonic support holds its components at zero"),
            refused("gravitational_acceleration", "gravity is a static load; give a harmonic body force as "
@@ -2564,6 +2567,7 @@ def validate_harmonic3d(doc) -> None:
     for key in DAMPING_KEYS:
         if p.get(key) is not None and not (p[key] >= 0 and math.isfinite(p[key])):
             _refuse(f"{path}.{key}: a damping coefficient is finite and at least 0", f"{path}.{key}", "E-DOMAIN")
+    _response_points.validate(p, path)
     named = [k for key in ("supports",) + LOAD_KEYS for k in p.get(key) or {}]
     support_notes(doc, plan, comp, named, path)
     if doc.si["study"] != {"type": "single"}:
@@ -2660,6 +2664,7 @@ def check_harmonic3d(document, mesh) -> None:
     doc, mesh, route, built = _accepted(document, mesh, "check_harmonic3d", HARMONIC)
     quadratic = quadratic_space(doc, mesh)
     _check_harmonic_size(doc, mesh, quadratic)
+    _response_points.nodes(doc, mesh if quadratic is None else quadratic)
     dynamic_inputs(doc, mesh, route, built, quadratic)
 
 
@@ -2671,6 +2676,7 @@ def _solve_harmonic(doc, mesh, route, built, t_mesh, verbose):
     t0 = time.perf_counter()
     quadratic = quadratic_space(doc, mesh)
     _check_harmonic_size(doc, mesh, quadratic)
+    points = _response_points.nodes(doc, mesh if quadratic is None else quadratic)
     fixed, supports, axes, traction, solve_mesh = dynamic_inputs(doc, mesh, route, built, quadratic)
     kwargs = harmonic_inputs(doc, mesh, fixed)
     t_mesh += time.perf_counter() - t0
@@ -2692,7 +2698,7 @@ def _solve_harmonic(doc, mesh, route, built, t_mesh, verbose):
         _refuse(nonfinite, path, "E-DOMAIN")
     t_solve = time.perf_counter() - t0
     result = Harmonic3DRunResult(doc, mesh, response, route, supports, {"mesh": t_mesh, "solve": t_solve}, built,
-                                 axes, quadratic)
+                                 axes, quadratic, points)
     printed = [doc.summary()] + [f"{f:.12g} Hz: max |u| {a:.6g} m" for f, a in
                                  zip(response.frequency, result.maximum_displacement_amplitude)]
     from .thermal import log_lines_03
@@ -2711,13 +2717,14 @@ class Harmonic3DRunResult:
     save = _SolidResult.save
 
     def __init__(self, doc, mesh, response, route, supports, timings, built=None, axes=None,
-                 quadratic=None):
+                 quadratic=None, points=None):
         self.doc = doc
         self.mesh = mesh
         self.quadratic = quadratic
         self.response = response
         self.route = route
         self.supports = supports
+        self.points = points or {}
         self.axes = axes
         self.timings = timings
         self.built = built
@@ -2757,6 +2764,14 @@ class Harmonic3DRunResult:
         """m, per frequency: the largest |u| over the nodes, |u| = sqrt(sum_i |u_i|^2)."""
         return np.sqrt((np.abs(np.asarray(self.response.displacement)) ** 2).sum(axis=2)).max(axis=1)
 
+    def extra_files(self) -> dict:
+        """``response_points.csv`` when the document names response points."""
+        if not self.points:
+            return {}
+        r = self.response
+        return {_response_points.FILE_NAME: _response_points.harmonic_csv(self.points, r.frequency,
+                                                                          np.asarray(r.displacement))}
+
     def reaction_force_by_support(self) -> dict:
         """N, per support in document order: (F, 3) complex, the sum of the reactions on the components it
         holds."""
@@ -2782,6 +2797,14 @@ class Harmonic3DRunResult:
                 "relative_residual": np.asarray(r.relative_residual, dtype=float),
                 "prescribed_node_ids": np.array([n for n, _ in dofs], dtype=np.int64),
                 "prescribed_components": np.array([c for _, c in dofs], dtype=np.int64)}
+
+    def _point_summary(self, point, node) -> dict:
+        from . import results_common
+        u = np.asarray(self.response.displacement)[:, node]
+        return {**_response_points.place(self.doc, self.node_coordinates, point, node),
+                "displacement_amplitude": results_common.tagged_array(np.sqrt((np.abs(u) ** 2).sum(axis=1)),
+                                                                       "displacement"),
+                "displacement": [results_common.complex_array(row, "displacement") for row in u]}
 
     def summary(self) -> dict:
         from . import results_common
@@ -2833,6 +2856,8 @@ class Harmonic3DRunResult:
              "relative_residual": float(self.response.relative_residual[j])}
             for j, f in enumerate(self.response.frequency)]
         result["maximum_relative_residual"] = float(np.max(self.response.relative_residual))
+        if self.points:
+            result["response_points"] = {point: self._point_summary(point, node) for point, node in self.points.items()}
         results_common.dumps_summary(result)
         return result
 
@@ -2855,6 +2880,7 @@ def summary_harmonic3d(doc) -> str:
         f"{_authored(doc, 'mesh.element_size')}",
         f"  supports {dict(p.get('supports') or {})}; loads {', '.join(loads)} (in-phase amplitudes); {damping}; "
         "other exterior faces free",
+        *([f"  response points {', '.join(p['response_points'])}"] if p.get("response_points") else []),
         *(["  element_order 2 (ten-node tetrahedra)"] if p.get("element_order") == 2 else []),
         f"  result: {RESULT_FORMAT_HARMONIC}; layout: "
         f"{FIELD_LAYOUT_HARMONIC_P2 if p.get('element_order') == 2 else FIELD_LAYOUT_HARMONIC}"])
@@ -2917,6 +2943,7 @@ def _slots_transient():
            q("stiffness_proportional_damping_coefficient", "stiffness_proportional_damping_coefficient",
              default=None, default_reason="absent: no stiffness-proportional damping (beta = 0)"),
            {"pattern": f"{p}.element_order", "kind": "enum", "values": list(ELEMENT_ORDERS)},
+           *_response_points.slots(p, TRANSIENT),
            refused("initial_displacement", at_rest),
            refused("initial_velocity", at_rest),
            refused("prescribed_displacement", f"{TRANSIENT} takes supports: {{boundary: \"fixed\" | \"roller\"}}; "
@@ -2986,6 +3013,7 @@ def validate_transient3d(doc) -> None:
     for key in DAMPING_KEYS:
         if p.get(key) is not None and not (p[key] >= 0 and math.isfinite(p[key])):
             _refuse(f"{path}.{key}: a damping coefficient is finite and at least 0", f"{path}.{key}", "E-DOMAIN")
+    _response_points.validate(p, path)
     named = [k for key in ("supports",) + LOAD_KEYS for k in p.get(key) or {}]
     support_notes(doc, plan, comp, named, path)
     if doc.si["study"].get("type") != "transient":
@@ -3054,6 +3082,7 @@ def check_transient3d(document, mesh) -> None:
     doc, mesh, route, built = _accepted(document, mesh, "check_transient3d", TRANSIENT)
     quadratic = quadratic_space(doc, mesh)
     _check_transient_size(doc, mesh, quadratic)
+    _response_points.nodes(doc, mesh if quadratic is None else quadratic)
     dynamic_inputs(doc, mesh, route, built, quadratic)
 
 
@@ -3065,6 +3094,7 @@ def _solve_transient(doc, mesh, route, built, t_mesh, verbose):
     t0 = time.perf_counter()
     quadratic = quadratic_space(doc, mesh)
     _check_transient_size(doc, mesh, quadratic)
+    points = _response_points.nodes(doc, mesh if quadratic is None else quadratic)
     fixed, supports, axes, traction, solve_mesh = dynamic_inputs(doc, mesh, route, built, quadratic)
     kwargs = transient_inputs(doc, mesh, fixed)
     t_mesh += time.perf_counter() - t0
@@ -3081,7 +3111,7 @@ def _solve_transient(doc, mesh, route, built, t_mesh, verbose):
         raise DocumentError(f"{path}: the transient solve failed: {text}", path=path, code="E-CONTRACT") from exc
     t_solve = time.perf_counter() - t0
     result = Transient3DRunResult(doc, mesh, history, route, supports, {"mesh": t_mesh, "solve": t_solve}, built,
-                                  axes, quadratic)
+                                  axes, quadratic, points)
     result.fatigue = fatigue_life.fatigue_life(doc, mesh, t3._region_materials(doc, mesh), history.stress)
     amplitude = result.maximum_displacement_magnitude
     printed = [doc.summary(), f"{len(history.time)} times, {history.time[0]:.12g} to {history.time[-1]:.12g} s; "
@@ -3108,13 +3138,14 @@ class Transient3DRunResult:
     save = _SolidResult.save
 
     def __init__(self, doc, mesh, history, route, supports, timings, built=None, axes=None,
-                 quadratic=None):
+                 quadratic=None, points=None):
         self.doc = doc
         self.mesh = mesh
         self.quadratic = quadratic
         self.history = history
         self.route = route
         self.supports = supports
+        self.points = points or {}
         self.axes = axes
         self.timings = timings
         self.built = built
@@ -3139,6 +3170,14 @@ class Transient3DRunResult:
     def maximum_displacement_magnitude(self) -> np.ndarray:
         """m, per study time: the largest |u| over the nodes."""
         return np.linalg.norm(np.asarray(self.history.displacement, dtype=float), axis=2).max(axis=1)
+
+    def extra_files(self) -> dict:
+        """``response_points.csv`` when the document names response points."""
+        if not self.points:
+            return {}
+        h = self.history
+        return {_response_points.FILE_NAME: _response_points.transient_csv(
+            self.points, h.time, *(np.asarray(a) for a in (h.displacement, h.velocity, h.acceleration)))}
 
     def reaction_force_by_support(self) -> dict:
         """N, per support in document order: (S, 3), the sum of the reactions on the components it holds."""
@@ -3169,6 +3208,14 @@ class Transient3DRunResult:
         if self.fatigue is not None:
             out.update(self.fatigue.arrays())
         return out
+
+    def _point_summary(self, point, node) -> dict:
+        from . import results_common
+        size = np.linalg.norm(np.asarray(self.history.displacement, dtype=float)[:, node], axis=1)
+        j = int(size.argmax())
+        return {**_response_points.place(self.doc, self.node_coordinates, point, node),
+                "maximum_displacement_magnitude": results_common.value_object(float(size[j]), "displacement"),
+                "time_of_maximum": results_common.value_object(float(self.history.time[j]), "time")}
 
     def summary(self) -> dict:
         from . import results_common
@@ -3220,6 +3267,8 @@ class Transient3DRunResult:
             result[key] = ta(np.asarray(getattr(h, key), dtype=float).tolist(), key)
         if self.fatigue is not None:
             result["fatigue"] = self.fatigue.summary(doc, self.mesh, np.asarray(h.time, dtype=float))
+        if self.points:
+            result["response_points"] = {point: self._point_summary(point, node) for point, node in self.points.items()}
         results_common.dumps_summary(result)
         return result
 
@@ -3243,6 +3292,7 @@ def summary_transient3d(doc) -> str:
         f"  supports {dict(p.get('supports') or {})}; loads {', '.join(loads)} (constant from the first time on); "
         f"{damping}; other exterior faces free",
         *fatigue_life.summary_lines(doc),
+        *([f"  response points {', '.join(p['response_points'])}"] if p.get("response_points") else []),
         *(["  element_order 2 (ten-node tetrahedra)"] if p.get("element_order") == 2 else []),
         f"  result: {RESULT_FORMAT_TRANSIENT}; layout: "
         f"{FIELD_LAYOUT_TRANSIENT_P2 if p.get('element_order') == 2 else FIELD_LAYOUT_TRANSIENT}"])

@@ -24,7 +24,7 @@ import time
 
 import numpy as np
 
-from . import mechanics3d as m3, thermal3d as t3
+from . import _response_points, mechanics3d as m3, thermal3d as t3
 from .diagnostics import DocumentError
 from .registry import PhysicsKind, register
 
@@ -41,8 +41,6 @@ MATERIAL_KEYS = m3.MODES_KEYS
 RAYLEIGH_KEYS = m3.DAMPING_KEYS
 #: galerkin's default number of integration points across the half-power bandwidth of the least damped mode
 POINTS_PER_BANDWIDTH = 8
-#: a response point must agree with a mesh node within this fraction of the mesh's largest extent
-POINT_TOLERANCE = 1e-9
 COMBINATIONS = ("srss", "cqc")
 #: the doubles the per-mode arrays may hold: about 400 MB at 8 bytes each
 MAXIMUM_MODAL_VALUES = 50_000_000
@@ -191,7 +189,7 @@ def _slots_random():
         **{key: f"{words}; a design spectrum belongs to {SPECTRUM}" for key in (
             "design_spectrum", "period", "spectral_acceleration", "spectral_displacement", "combination",
             "zero_period_acceleration")},
-        **{key: f"{RANDOM} takes response_points: {{name: [x, y, z]}}, not mesh numbers" for key in (
+        **{key: _response_points.mesh_numbers(RANDOM) for key in (
             "response_nodes", "response_elements")}})
 
 
@@ -343,8 +341,7 @@ def validate_random_vibration3d(doc) -> None:
         _refuse(f"{where}: a damping ratio is finite and above 0", where, "E-DOMAIN")
     if ratio is not None and any(z >= 1 for z in np.atleast_1d(ratio)):
         _refuse(f"{where}: a damping ratio is a fraction of critical damping, below 1; write 2 % as 0.02", where, "E-DOMAIN")
-    for point, position in (p.get("response_points") or {}).items():
-        m3._vector3(position, f"{path}.response_points.{point}", "a response point")
+    _response_points.validate(p, path)
 
 
 # ----------------------------------------------------------------------------- solver inputs
@@ -366,25 +363,6 @@ def spectrum_inputs(doc, mesh, fixed):
     return {**_solid_inputs(doc, mesh, fixed),
             "spectrum": DesignSpectrum(modal_damping_ratio=float(spec["modal_damping_ratio"]), **arrays),
             "combination": p["combination"], "zero_period_acceleration": None if a0 is None else float(a0)}
-
-
-def response_point_nodes(doc, mesh) -> dict:
-    """``{point name: node}`` in document order: the mesh node at each response point, within ``POINT_TOLERANCE`` of
-    the mesh's largest extent. A point that is no node is refused with the nearest node's position."""
-    name, p = next(iter(doc.si["physics"].items()))
-    nodes = np.asarray(mesh.nodes, dtype=float)
-    tolerance = POINT_TOLERANCE * float(np.ptp(nodes, axis=0).max())
-    out = {}
-    for point, position in (p.get("response_points") or {}).items():
-        distance = np.linalg.norm(nodes - np.asarray(position, dtype=float), axis=1)
-        k = int(distance.argmin())
-        if distance[k] > tolerance:
-            where = f"physics.{name}.response_points.{point}"
-            near = ", ".join(f"{v:.9g}" for v in nodes[k])
-            _refuse(f"{where}: no mesh node is at this point; the nearest is at [{near}] m, {distance[k]:.3g} m away. "
-                    "Give a node's position: the corners of the geometry are nodes", where, "E-DOMAIN")
-        out[point] = k
-    return out
 
 
 def random_inputs(doc, mesh, fixed, points):
@@ -489,7 +467,7 @@ def check_random_vibration3d(document, mesh) -> None:
     response points included. The integration grid's limit needs the modes' damping, so ``run`` alone refuses it."""
     doc, mesh, route, built = m3._accepted(document, mesh, "check_random_vibration3d", RANDOM)
     quadratic = _prepared(doc, mesh, route, built)[-1]
-    response_point_nodes(doc, mesh if quadratic is None else quadratic)
+    _response_points.nodes(doc, mesh if quadratic is None else quadratic)
 
 
 def _finish(doc, result, lines, verbose):
@@ -545,7 +523,7 @@ def _solve_random(doc, mesh, route, built, t_mesh, verbose):
     t0 = time.perf_counter()
     fixed, supports, axes, quadratic = _prepared(doc, mesh, route, built)
     solve_mesh = mesh if quadratic is None else quadratic
-    points = response_point_nodes(doc, solve_mesh)
+    points = _response_points.nodes(doc, solve_mesh)
     kwargs = random_inputs(doc, mesh, fixed, points)
     t_mesh += time.perf_counter() - t0
     t0 = time.perf_counter()
