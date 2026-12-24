@@ -84,7 +84,7 @@ decide the answer, so a document states them.
 | `physics.<name>.linear_solver` | `"auto"` (absent: SuperLU up to 60,000 free displacement unknowns, AMG-CG above), `"direct"` or `"amg-cg"` (needs PyAMG, `galerkin[amg]`) |
 | `physics.<name>.save_history` | `"damage"` (absent), `"all"` or `"none"`: the per-step fields `fields.npz` keeps |
 | `physics.<name>.maximum_saved_bytes` | at least 1, absent 1 GiB: the largest `fields.npz` (uncompressed) |
-| `physics.<name>.accept` | `{code: reason}`: acknowledges a warning (such as `W-PHASE-FIELD-COST`); every physics entry takes it |
+| `physics.<name>.accept` | `{code: reason}`: acknowledges a warning for `--strict`, which refuses every warning the run adds (`W-RESOLUTION`, `W-LENGTH-SCALE`, `W-LOAD-STEP`, `W-CRACK-CLOSING`, `W-BAND-LOCKING`, `W-STRENGTH`, `W-POISSON`, `W-PHASE-FIELD-STORAGE`, `W-PHASE-FIELD-COST`; `W-PHASE-FIELD-ENGINE` by `{class or text: reason}`); every physics entry takes it |
 | `mesh.element_size`, `mesh.controls` | the 3D routes; refine where a crack may run (a box feature of the same material with its own `element_size`) |
 
 The component has one material (void features are holes). A second material, `plane`, `gauge_pressure`, a body

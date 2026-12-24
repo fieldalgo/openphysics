@@ -23,7 +23,8 @@ its own tests check. Checks registered before the implementation (2026-12-23):
   estimate within a factor 3 of the measured time per staggered iteration.
 
 The review: K1, the engine's closing-crack and band-locking warnings as W-CRACK-CLOSING and W-BAND-LOCKING at the
-split, once per run also when the path stops (a pressed block of 192 tetrahedra with split "none").
+split, once per run also when the path stops (a pressed block of 192 tetrahedra with split "none"); K2, simcase run
+--strict refuses every warning the run adds and passes with accept for each.
 """
 import copy
 import hashlib
@@ -750,7 +751,7 @@ def test_s6_the_estimates_follow_the_engine_page_table():
     assert storage["engine_history_bytes"] == 7 * 1000 * 7 * 8
 
 
-# ------------------------------------------------------------------------------------------------ the review: K1
+# ------------------------------------------------------------------------------------------------ the review: K1, K2
 
 def pressed_block(split):
     """K1: the engine page's pressed edge crack on the smallest mesh that shows it: a block 1 x 1 x 0.25 mm on cells of
@@ -829,3 +830,52 @@ def test_k1_closing_locking_and_load_step_come_once_per_run_also_when_the_path_s
     assert "load steps [0, 1]" in load_step.message
     assert not engine_codes(doc, held)
 
+
+#: K2: every warning code this kind gives after the check before the solve
+RUN_WARNINGS = ("W-RESOLUTION", "W-LENGTH-SCALE", "W-LOAD-STEP", "W-CRACK-CLOSING", "W-BAND-LOCKING", "W-STRENGTH",
+                "W-POISSON", "W-PHASE-FIELD-ENGINE", "W-PHASE-FIELD-STORAGE", "W-PHASE-FIELD-COST")
+
+
+def test_k2_the_run_warnings_of_this_kind_fail_strict():
+    from physmat.units import Diagnostic
+    from simcase.cli import _late_exit
+    for code in RUN_WARNINGS:
+        assert _late_exit([Diagnostic(code, "physics.block", "a run warning")], True) == 3, code
+
+
+def test_k2_accept_acknowledges_the_run_warnings_for_strict(monkeypatch, tmp_path):
+    """K2: simcase run --strict refuses the pressed block with every engine warning class this kind maps (the real
+    W-LENGTH-SCALE and W-CRACK-CLOSING, the others added by the engine's own classes) and W-PHASE-FIELD-STORAGE; the
+    same run passes with accept for those codes, W-PHASE-FIELD-ENGINE naming its warning by its text."""
+    from galerkin.phase_field_fracture3d import (PhaseFieldBandLockingWarning, PhaseFieldLoadStepWarning,
+                                                 PhaseFieldResolutionWarning, PhaseFieldStrengthWarning)
+    from simcase.cli import main
+    real = kind.engine()
+
+    def warns(mesh, **arguments):
+        warnings.warn(once_per_run(PhaseFieldResolutionWarning, [0], [1.0], "3 damaged tetrahedra longer than 0.5 l"))
+        warnings.warn(once_per_run(PhaseFieldLoadStepWarning, [0], [1.0], "the crack grew by about 9 l^2"))
+        warnings.warn(once_per_run(PhaseFieldBandLockingWarning, [0], [1.0], "the broken band carries shear"))
+        warnings.warn("load factor 1: the mean largest principal stress ... strength may govern",
+                      PhaseFieldStrengthWarning)
+        warnings.warn("poisson_ratio 0.495 is above 0.49: P1 tetrahedra lock", UserWarning)
+        warnings.warn("an uncoded note of the engine", RuntimeWarning)
+        return real(mesh, **arguments)
+    monkeypatch.setattr(kind, "engine", lambda: warns)
+    data = pressed_block("none")
+    entry(data)["maximum_saved_bytes"] = 2 * checked(data)["storage"]["saved_bytes"]
+    path = tmp_path / "plain.json"
+    path.write_text(json.dumps(data))
+    assert main(["run", str(path), "-o", str(tmp_path / "plain"), "--strict", "--quiet"]) == 3
+    raised = {d.code for d in run(Document.from_dict(data), verbose=False).doc.diagnostics if d.severity == "warning"}
+    assert raised == set(RUN_WARNINGS) - {"W-PHASE-FIELD-COST"}, raised
+    entry(data)["accept"] = {code: "a reviewed run" for code in raised - {"W-PHASE-FIELD-ENGINE"}}
+    entry(data)["accept"]["W-PHASE-FIELD-ENGINE"] = {"an uncoded note of the engine": "a reviewed note"}
+    doc = Document.from_dict(data)
+    result = run(doc, verbose=False)
+    found = [d for d in result.doc.diagnostics if d.code in raised]
+    assert {d.code for d in found} == raised and all(d.acknowledged for d in found), [
+        (d.code, d.acknowledged) for d in found]
+    path = tmp_path / "accepted.json"
+    path.write_text(json.dumps(data))
+    assert main(["run", str(path), "-o", str(tmp_path / "accepted"), "--strict", "--quiet"]) == 0
