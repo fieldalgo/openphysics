@@ -4205,6 +4205,10 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "its displacement is the small difference of the two loads"
   - **Next action:** "halve the cells of the solid and of"
   - **Impact:** Fluid–structure documents (`fsi.steady2d`, `fsi.transient2d`): not established: "at most 10 % silent"
+- **Item** ([Loads that cancel](../packages/simcase/fsi2d.md#loads-that-cancel)): Criterion, registered before the code: at least 90 % of the documents more than 10 % off without a warning get the note; Measured: **4 of 6: registered, not met.** The two without it are plates behind a cylinder, 19 and 13 % off. The review's own documents: 3 of 5
+  - **Cause:** "its displacement is the small difference of the two loads"
+  - **Next action:** "halve the cells of the solid and of"
+  - **Impact:** Fluid–structure documents (`fsi.steady2d`, `fsi.transient2d`): not established: "19 and 13 % off"
 - **Item** ([Validation](../packages/simcase/fsi2d.md#validation)): Case: K2: FSI1 (Turek, Hron, Razzaq, Wobker and Schäfer 2010, Table 2) on a document mesh of B1 size (2,096 triangles; the bar finer than B1's), the parabolic inflow given to the engine; Criterion: u_y(A) within 3 %, u_x(A) within 5 %, drag within 1.0 %, lift within 5 %; Measured: u_x −0.62 %, drag −0.08 %, lift −1.35 %; u_y +5.88 %, **registered, not met** (see below for the earlier −8.56 %)
   - **Cause:** "So the u_y miss on the B1-size mesh is a resolution effect of the coarser cylinder and channel."
   - **Next action:** not documented
