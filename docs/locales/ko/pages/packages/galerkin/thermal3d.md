@@ -312,8 +312,11 @@ JAX·PyTorch 값은 `TypeError`이며, 미분 경로는 JAX·PyTorch t를 준 �
 | 223,260 | 1,175, 9.5초, 0.5 GiB | 62, 6.9초, 0.7 GiB |
 | 1,248,048 | 1,967, 98.9초, 2.5 GiB | 78, 48.2초, 3.0 GiB |
 
-둘은 같은 규칙으로 받아들여지며, 온도는 반올림 수준에서 다릅니다. simcase의 열 문서는 대각 전처리를 쓰고, 이것을 고르는
-키는 없습니다.
+둘은 같은 규칙으로 받아들여지며, 온도는 반올림 수준에서 다릅니다. `thermal.steady3d` 문서는 같은 것을
+키 [`preconditioner`](../simcase/thermal_steady3d.md#큰-모델과-amg-전처리)로 고릅니다.
+
+결과의 `solver_path`는 읽기 전용 `{preconditioner, iterations, factorized}`입니다. 반복에 쓴 전처리(반복하지 않았으면 `None`),
+반복 수, 분해했는지를 알려 줍니다. Newton 풀이와 `motion`에서는 `None`입니다.
 
 ### 10절점 풀이의 반복
 

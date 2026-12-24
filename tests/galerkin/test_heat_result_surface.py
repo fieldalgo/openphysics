@@ -38,7 +38,7 @@ def rules():
 
 
 def _fields(cls):
-    return [f.name for f in dataclasses.fields(cls)]
+    return [f.name for f in dataclasses.fields(cls) if not f.name.startswith("_")]          # private: SteadyHeat3DResult._solver_path
 
 
 @pytest.mark.parametrize("cls", PLANAR + TOTALS)

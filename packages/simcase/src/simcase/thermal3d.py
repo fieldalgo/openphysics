@@ -32,6 +32,7 @@ from fractions import Fraction
 
 import numpy as np
 
+from ._preconditioner import PRECONDITIONERS, preconditioned, solver_lines, solver_report
 from .diagnostics import DocumentError
 from .mesh_limits import MESH_ORDER
 from .thermal_nonlinear import NATURAL_KEYS, anchoring, check_values, newton_refusal, nonlinear_inputs
@@ -45,7 +46,7 @@ RESULT_FORMAT_CONVECTION = "thermal.steady3d-result-v3"
 RESULT_FORMAT_NONLINEAR = "thermal.steady3d-result-v4"
 FIELD_LAYOUT_03 = "thermal3d-p1-node-tet-regions-v1"
 ALLOWED_KEYS = frozenset({"type", "prescribed_temperature", "convection", "radiation", "natural_convection",
-                          "enclosure_radiation", "heat_source_density"})
+                          "enclosure_radiation", "heat_source_density", "preconditioner"})
 #: galerkin's limit on the faces enclosure_radiation lists (refused before any view factor)
 MAXIMUM_ENCLOSURE_FACES = 3000
 
@@ -121,6 +122,7 @@ def _slots():
         if ".inward_heat_flux" in e["pattern"]:
             continue
         keep.append(e)
+    keep.append({"pattern": f"physics.*{{{PHYSICS}}}.preconditioner", "kind": "enum", "values": list(PRECONDITIONERS)})
     return tuple(keep)
 
 
@@ -414,6 +416,17 @@ def source_density(doc, mesh, built, source, path) -> dict:
     return {r: float(by_region.get(r, 0.0)) for r in mesh.region_names}
 
 
+def _check_preconditioner(p, where, materials):
+    """Refuse the key on a document whose temperature solve is a Newton solve: galerkin factorizes each of its steps."""
+    from .thermal_conductivity_table import is_table
+    found = [key for key in ("radiation", "natural_convection", "enclosure_radiation") if p.get(key)]
+    found += [f"materials.{m}.thermal_conductivity as a temperature table" for m, spec in materials.items()
+              if is_table(spec["thermal_conductivity"])]
+    if found:
+        _refuse(f"{where}: a document with {' and '.join(found)} is solved by Newton steps that are factorized; it does not take "
+                "preconditioner", where)
+
+
 def validate_thermal3d(doc) -> None:
     from physmat.units import Diagnostic
     if doc.si is None:
@@ -454,6 +467,8 @@ def validate_thermal3d(doc) -> None:
     check_values(p, path, _refuse)
     from .thermal_nonlinear import check_enclosure
     check_enclosure(p, path, _refuse)
+    if "preconditioner" in p:
+        _check_preconditioner(p, f"{path}.preconditioner", {m: materials[m] for m in sorted(set(plan.regions.values()))})
     groups = [("prescribed_temperature", k) for k in prescribed] + [
         (group, k) for group in NATURAL_KEYS for k in (p.get(group) or {})]
     for group, key in groups:
@@ -955,6 +970,7 @@ def run_thermal3d(doc, verbose=True):
     doc.validate()
     doc = doc.copy()
     doc.validate()
+    preconditioned(doc)
     t0 = time.perf_counter()
     from .geometry_document import GeometryError
     try:
@@ -1226,6 +1242,7 @@ def _solve(doc, mesh, route, built, t_mesh, verbose, direct=True):
         kwargs["convection"] = {key: (float(c["heat_transfer_coefficient"]), float(c["ambient_temperature"]))
                                 for key, c in convection.items()}
     kwargs.update(nonlinear_inputs(entry))
+    how = preconditioned(doc)
     if entry.get("enclosure_radiation"):
         _check_enclosure_size(name, solver_mesh, entry["enclosure_radiation"])
     check_anchors(doc, solver_mesh, route, kwargs)
@@ -1240,7 +1257,7 @@ def _solve(doc, mesh, route, built, t_mesh, verbose, direct=True):
         if kwargs.get("enclosure_radiation"):
             solution = _solve_noting(doc, name, lambda: solve_steady_heat_3d(solver_mesh, **kwargs))
         else:
-            solution = solve_steady_heat_3d(solver_mesh, **kwargs, **({} if direct else {"direct_fallback": False}))
+            solution = solve_steady_heat_3d(solver_mesh, **kwargs, **how, **({} if direct else {"direct_fallback": False}))
     except HeatNewtonError as exc:
         from .thermal_conductivity_table import is_table, range_refusal
         refusal = range_refusal(exc, _region_materials(doc, solver_mesh), doc.si["materials"], solver_mesh)
@@ -1263,7 +1280,8 @@ def _solve(doc, mesh, route, built, t_mesh, verbose, direct=True):
     printed = [doc.summary(),
                f"temperature: {solution.temperature.min():.6g} K to {solution.temperature.max():.6g} K",
                f"generated_heat_rate {float(solution.generated_heat_rate.sum()):.6g} W; "
-               f"outward_reaction_heat_rate {-float(solution.reaction_heat_rate.sum()):.6g} W"]
+               f"outward_reaction_heat_rate {-float(solution.reaction_heat_rate.sum()):.6g} W",
+               *solver_lines(solver_report(doc, solution), "heat")]
     _finish(doc, result, printed, verbose, lambda d, m, b, direct: _solve(d, m, route, b, 0.0, False, direct))
     result.summary()                    # validate complete output even without saving raw fields
     return result
@@ -1427,6 +1445,8 @@ class Thermal3DRunResult:
         result["prescribed_temperature"] = {t: vo(v, "prescribed_temperature")
                                             for t, v in (p.get("prescribed_temperature") or {}).items()}
         result["prescribed_nodes"] = len(arrays["prescribed_node_ids"])
+        if "preconditioner" in p:
+            result["solver"] = solver_report(doc, self.solution)
         result["reaction_heat_rate_by_boundary"] = {key: vo(v, "reaction_heat_rate")
                                                     for key, v in self.heat_rates_by_boundary().items()}
         result["minimum_thermal_conductivity"] = vo(k.min(), "minimum_thermal_conductivity")
