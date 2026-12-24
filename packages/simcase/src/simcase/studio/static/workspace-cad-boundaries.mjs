@@ -4,7 +4,7 @@ import {CONDITION_KINDS,ELECTRIC_KINDS,STRUCTURAL_KINDS} from './workspace-cad-k
 import {partitionSide} from './workspace-cad-topology.mjs';
 import {clickSelection,deleteCondition,useAllCandidates} from './workspace-cad-selection.mjs';
 import {resolveConditionItem} from './workspace-cad-physics.mjs';
-import {conditionCategory} from './workspace-cad-schema.mjs';
+import {conditionCategory,CAD_UNITS} from './workspace-cad-schema.mjs';
 
 const textNode=(tag,text)=>{const el=document.createElement(tag);el.textContent=text;return el;};
 /** The command op an ID prefix stands for, where no document is at hand. */
@@ -28,15 +28,41 @@ const prefixOp=id=>PREFIX_OPS.find(([prefix])=>new RegExp('^'+prefix+'\\d+$').te
 /** Surface kinds of the worker's face table (protocol 4 `surface`) in words; `other` has none. */
 export const SURFACE_WORDS=Object.freeze({plane:['plane','평면'],cylinder:['cylinder','원기둥'],cone:['cone','원뿔'],sphere:['sphere','구'],
  torus:['torus','원환'],bspline:['B-spline surface','B-스플라인 곡면']});
+const AXES=['x','y','z'];
+/** A number in the document unit for a face's words: four significant figures at most, −0 as 0, a minus sign "−". */
+const lengthWords=x=>{const v=Number(x.toPrecision(4));return (Object.is(v,-0)?0:v).toString().replace('-','−');};
+/** The axis a unit vector lies along (to 1e-6), as 0, 1 or 2, or -1. */
+const alongAxis=v=>Array.isArray(v)&&v.length===3?v.findIndex(c=>Math.abs(Math.abs(c)-1)<=1e-6):-1;
+const direction=v=>`(${v.map(c=>lengthWords(Number(c.toFixed(3)))).join(', ')})`;
 /**
- * An imported face's words with its surface's kind (stage 8, the structural walk): "Face 297 · plane". Only the
- * words change: the reference, and the words of every other face, stay as cadFaceLabel gives them.
+ * Where an imported face is, in words (version 16 section 10, "Face geometry"), [en, ko] or null: a plane along an
+ * axis by its position ("plane at x = −400 mm"), any other plane by its normal; a cylinder by its diameter and axis
+ * ("cylinder ⌀8 mm, along z"); lengths in the document unit. Other surfaces, and a face without geometry, get none.
  */
-export function importedFaceLabel(ref,word,doc,surface){
+export function faceGeometryWords(surface,g,unit='mm'){
+ const per=CAD_UNITS[unit]??1,u=CAD_UNITS[unit]?unit:'mm';
+ if(surface==='plane'&&Array.isArray(g?.point_mm)&&Array.isArray(g?.normal)){
+  const k=alongAxis(g.normal);
+  if(k>=0){const at=`${AXES[k]} = ${lengthWords(g.point_mm[k]/per)} ${u}`;return [`plane at ${at}`,`평면 ${at}`];}
+  return [`plane, normal ${direction(g.normal)}`,`평면, 법선 ${direction(g.normal)}`];
+ }
+ if(surface==='cylinder'&&Number.isFinite(g?.radius_mm)&&Array.isArray(g?.axis)){
+  const k=alongAxis(g.axis),d=`⌀${lengthWords(2*g.radius_mm/per)} ${u}`;
+  return k>=0?[`cylinder ${d}, along ${AXES[k]}`,`원기둥 ${d}, ${AXES[k]} 방향`]:[`cylinder ${d}, axis ${direction(g.axis)}`,`원기둥 ${d}, 축 ${direction(g.axis)}`];
+ }
+ return null;
+}
+/**
+ * An imported face's words with its surface's kind (stage 8, the structural walk): "Face 297 · plane", and where it
+ * is when the reply gives its geometry: "Face 297 · plane at x = −400 mm". Two faces with the same words keep their
+ * numbers. Only the words change: the reference, and the words of every other face, stay as cadFaceLabel gives them.
+ */
+export function importedFaceLabel(ref,word,doc,surface,geometry=null){
  const words=cadFaceLabel(ref,word,doc),parts=String(ref).split('/');
  const op=doc?.commands?.find?.(c=>c.id===parts[1])?.op??prefixOp(parts[1]??'');
  if(!(parts.length===4&&parts[2]==='face'&&op==='import')||!Object.hasOwn(SURFACE_WORDS,surface))return words;
- return words+' · '+word(...SURFACE_WORDS[surface]);
+ const where=faceGeometryWords(surface,geometry,doc?.unit);
+ return words+' · '+word(...(where??SURFACE_WORDS[surface]));
 }
 export function cadFaceLabel(ref,word,doc=null){
  const parts=String(ref).split('/'),feature=parts[1]??'';
@@ -140,7 +166,8 @@ export function mountBoundaryEditor(inspector,host,viewer,doc,reply,selection,{w
   choices.get(f.reference).push(f);
  }
  // stage 8 (the structural walk): an imported face also says its surface's kind, from the reply's face table
- const label=ref=>importedFaceLabel(ref,word,doc,choices.get(ref)?.[0]?.surface);
+ // and, with the replay's face geometry (version 16 section 10), where it is: in an assembly the placed geometry
+ const label=ref=>{const f=choices.get(ref)?.[0];return importedFaceLabel(ref,word,doc,f?.surface,f?.placed_geometry??f?.geometry);};
  let note='';
  const refusal=e=>e?.name==='CadRefusal'||e?.name==='CadDocumentError';
  const thermalOf=ref=>doc.conditions.find(c=>conditionCategory(c.kind)==='thermal'&&c.faces.includes(ref))??null;
