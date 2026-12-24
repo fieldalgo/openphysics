@@ -17,6 +17,7 @@ import {mountCadPlane} from './workspace-cad-plane.mjs';
 
 import {mountBoundaryEditor} from './workspace-cad-boundaries.mjs';
 import {mountPhysicsPanels,pairRows} from './workspace-cad-materials.mjs';
+import {rebuildingLine} from './workspace-cad-library.mjs';
 import {mountEdgeEditor} from './workspace-cad-edges.mjs';
 import {mountStudiesPanel} from './workspace-cad-studies.mjs';
 import {changedShape,mountShapeEditor,previewCandidate,previewFaces} from './workspace-cad-shapes.mjs';
@@ -196,6 +197,7 @@ export function createCadPanel({ops=null,physics=null,assembly=null}={}){
   }
   if((reply&&extrude)||records.length)heat.render(inspector,host,ctx,doc,records,!!(reply&&extrude),drafts,mesh.sizeMm,word,isChecking);
   if(isChecking())for(const control of inspector.querySelectorAll('button,input,select'))control.disabled=true;
+  if(isChecking())rebuildingLine(inspector,word);
   const box=$('mp-messages');box.hidden=false;box.dataset.m3State=reply?'checked':'pending';
   box.textContent=message||'';
   $('sequence').textContent=word('Sketch → Extrude','스케치 → 돌출');
@@ -245,6 +247,7 @@ export function createCadPanel({ops=null,physics=null,assembly=null}={}){
   }
   if((reply?.display)||records.length)heat.render(inspector,host,ctx,doc,records,!!reply?.display,drafts,mesh.sizeMm,word,isChecking,mesh.settings,studyState,selectFaces(ctx),firstOrderEdit(ctx,doc,apply));
   if(isChecking())for(const control of [...inspector.querySelectorAll('button,input,select'),...tree.querySelectorAll('button,input,select')])control.disabled=true;
+  if(isChecking())rebuildingLine(inspector,word);
   const box=$('mp-messages');box.hidden=false;box.dataset.m3State=reply?'checked':'pending';
   const text=refusal?.code?cadRefusal(refusal,refusal.doc??doc):null;
   if(text)cadText(box,text);else{box.removeAttribute('data-cad-ko');box.textContent=message||'';}
@@ -423,6 +426,7 @@ export function createCadPanel({ops=null,physics=null,assembly=null}={}){
   looking(onLook=>{if(doc.version>=10&&reply)mountStudiesPanel(inspector,doc,studyState,{word,ops:physics?.addStudy?physics:null,apply,separated,run:mesh.settings(),onSelect:()=>ctx.render(),meshStats:mesh.stats(),reply,onLook});});
   if((reply?.display)||records.length)heat.render(inspector,host,ctx,doc,records,!!reply?.display,drafts,mesh.sizeMm,word,isChecking,mesh.settings,studyState,selectFaces(ctx),firstOrderEdit(ctx,doc,apply));
   if(isChecking())for(const control of [...inspector.querySelectorAll('button,input,select'),...tree.querySelectorAll('button,input,select')])control.disabled=true;
+  if(isChecking())rebuildingLine(inspector,word);
   const box=$('mp-messages');box.hidden=false;box.dataset.m3State=reply?'checked':'pending';
   const text=refusal?.code?cadRefusal(refusal,refusal.doc??doc):null;
   if(text)cadText(box,text);else{box.removeAttribute('data-cad-ko');box.textContent=message||'';}

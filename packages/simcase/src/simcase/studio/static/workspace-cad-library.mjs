@@ -120,3 +120,13 @@ export function mountLibraryPicker(host,{word,state,version,pick=()=>{},load=fet
  const ready=disabled?Promise.resolve():refresh();
  return {picked:chosen,ready};
 }
+
+/** While the model is rebuilt every control of the inspector is off; the library picker says why, in the words of
+ * the rebuild's status bar. */
+export function rebuildingLine(inspector,word){
+ const picker=inspector.querySelector('#cad-material-library');
+ if(!picker||inspector.querySelector('#cad-material-library-busy'))return null;
+ const line=document.createElement('p');line.id='cad-material-library-busy';line.className='muted';line.setAttribute('role','status');
+ line.textContent=word('Rebuilding the model… the library can be used again when it is done.','모델을 다시 만드는 중… 끝나면 라이브러리를 다시 쓸 수 있습니다.');
+ picker.before(line);return line;
+}
