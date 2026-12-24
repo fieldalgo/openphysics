@@ -69,7 +69,7 @@ crack growth: 46583.7 repeats of the history to the final length
 
 **단위.** K는 `N/m^(3/2)`, `MPa m^(1/2)`, `N/mm^(3/2)`, `psi in^(1/2)`, `ksi in^(1/2)`로 씁니다. 공개된 계수 C는 그 단위로 ΔK_ref = 1일 때의 v로 적습니다. 사이클당 인치와 ksi·√in에 대한 C = 2e-10이면 `"1 ksi in^(1/2)"`에서 `"2e-10 in"`입니다. `ksi√in`이나 `sqrt(in)` 같은 다른 꼴은 맞는 꼴을 알려 주며 거부합니다.
 
-**다른 단위로 적은 값.** K와 재료 상수가 너무 동떨어졌거나 한 주기에 균열이 길이의 10분의 1 넘게 자라면, 실행이 `W-CRACK-GROWTH-SCALE`로 한 번 경고하고 그 값들을 댑니다. 수명은 바꾸지 않습니다. 경계값과 놓치는 실수는 [균열 진전](../galerkin/crack_growth.md#값이-다른-단위로-보일-때)에 있습니다.
+**다른 단위로 적은 값.** K와 재료 상수가 너무 동떨어졌거나 한 주기에 균열이 길이의 10분의 1 넘게 자라면, 실행이 `W-CRACK-GROWTH-SCALE`로 한 번 경고하고 그 값들을 댑니다. 수명은 바꾸지 않습니다. 값이 맞다면 물리 항목의 `accept`에 까닭을 적으십시오(`"accept": {"W-CRACK-GROWTH-SCALE": "문턱에 가까운 세라믹"}`). 그러면 `run --strict`도 받아들입니다. 경계값과 놓치는 실수는 [균열 진전](../galerkin/crack_growth.md#값이-다른-단위로-보일-때)에 있습니다.
 
 **0보다 작은 하중.** 음의 하중 계수는 균열을 닫으므로 사이클에서 하중이 0보다 큰 부분만 셉니다. [−1, 1]의 수명은 [0, 1]과 같습니다. 문서의 하중 자체는 균열을 열어야 합니다. K_I ≤ 0이 나오면 실행을 멈추고, 하중의 방향을 바꾸고 부호는 이력에 주라고 알립니다.
 
@@ -107,7 +107,7 @@ crack growth: 46583.7 repeats of the history to the final length
 | `fracture` | 가장 큰 K가 인성에 이르는 길이까지의 수 |
 | `arrested` | 없음(`null`): `final_crack_length`에서 모든 사이클이 문턱 이하 |
 
-`summary.json`의 `crack_growth`에는 이 값들, **앞면에서 가장 큰 K_I로 구한** 같은 수명, 가정, 앞면을 따른 가장 큰 차이, 표, `relative_change_without_every_other_length`가 있습니다. 마지막 값은 푼 길이를 하나 걸러 뺐을 때 수명이 바뀌는 정도입니다. 너무 크면 `crack_length_count`를 늘리십시오. 메시에 대해서는 아무것도 말하지 않으므로, 메시는 `element_size`를 반으로 줄여 확인합니다.
+`summary.json`의 `crack_growth`에는 이 값들, **앞면에서 가장 큰 K_I로 구한** 같은 수명, 가정, 앞면을 따른 가장 큰 차이, 표, `relative_change_without_every_other_length`가 있습니다. 마지막 값은 푼 길이를 하나 걸러 뺐을 때 수명이 바뀌는 정도입니다. 5 %를 넘으면(표면 균열은 1 %) 실행이 경고합니다. 그러면 `crack_length_count`를 늘리십시오. 메시에 대해서는 아무것도 말하지 않으므로, 메시는 `element_size`를 반으로 줄여 확인합니다.
 
 `fields.npz`에는 `table_crack_length`, `table_mean_opening_stress_intensity_factor`, `table_largest_opening_stress_intensity_factor`, `life_crack_length`, `life_load_repeats`(되풀이 수에 따른 길이의 곡선)가 더해집니다. 나머지는 모두 문서의 균열 길이에서 구한 값이고 바뀌지 않습니다. Python에서는 `result.growth.life.crack_length_after(load_repeats=n)`이 n번 뒤의 길이를 줍니다.
 
@@ -164,6 +164,7 @@ crack growth: 46583.7 repeats of the history to the final length
 
 ## 한계
 
+- **옆면이 자유로운 얇은 판에서는 2D 식보다 수명이 짧게 나옵니다.** 한 검토에서 15 % 짧았습니다. 두께 가운데의 K가 2D 식의 K보다 크기 때문입니다. Paris 상수는 대개 시편의 2D 식으로 구한 K로 재므로, 이 차이의 일부는 이미 상수에 들어 있습니다.
 - 상자 안에서 평면을 지키고 모양도 지키는(곧은 앞면, 원, 반타원) 평면 균열 하나만 다룹니다. 표면 균열이 두께의 0.8을 지난 뒤의 진전은 없습니다. 등방 선형 탄성 재료 하나만 다룹니다.
 - 과부하 지연, 짧은 균열, 환경의 영향이 없고, 하중 0에서 자르는 것 말고는 균열 닫힘이 없습니다.
 - 독립 코드나 실험과 비교하지 않았습니다. Studio에는 없습니다. macOS와 Windows에서 돌리지 않았습니다.
