@@ -2768,7 +2768,7 @@ switch being megabytes; the other pages' body routes keep 1 MiB.
   prescribed values), loads (static and buckling), the study values (length unit, subdivision, station count, mode
   count, torsional buckling) and the units. A refusal is shown in the kind's words at the field its path names, or
   at the object it names (a member, a section, a load, the physics entry) when no field holds the path, and its tree
-  row is marked. `I-NODE-ON-MEMBER` is shown on its node, and the warnings of a run above its values. A modes or buckling document with a member
+  row is marked. `W-NODE-ON-MEMBER` is shown on its node, and the warnings of a run above its values. A modes or buckling document with a member
   solved in one part shows a line recommending at least 16 parts for it, since that member's own modes are not
   resolved (the first bending frequency of a pinned beam is within 4e-5 of its closed form at 16 parts).
 - **Units.** The **Units** row offers one menu per group of quantities that share an SI unit and a menu. A choice
