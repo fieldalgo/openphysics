@@ -423,6 +423,8 @@ def _solve(doc, mesh, route, built, start, verbose):
     given = start is None
     if given:
         start = time.perf_counter()
+    from . import thermal3d
+    thermal3d.add_mesh_warnings(doc, mesh, route, built)
     solve_mesh, kwargs, tags = solver_call(doc, mesh, built)
     check_size(solve_mesh, kwargs)                       # E-MESH-COUNT, before any assembly
     meshed = start if given else time.perf_counter()

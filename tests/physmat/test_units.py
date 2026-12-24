@@ -1122,9 +1122,10 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # W-CONCENTRATION-LAYER and W-CONCENTRATION-RANGE of species.transport2d (a layer thinner than the elements hold; a
     # concentration outside the given ones): 226 and 136 until then.
     # W-SELECTION-VOID (faces on void left out of a selection): 270 and 175 until then.
-    assert len(codes) == 271
+    # W-CURVED-VOLUME (a cylinder or sphere that its mesh makes over 2 % smaller): 271 and 176 until then.
+    assert len(codes) == 272
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 58
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 176
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 177
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 37
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
