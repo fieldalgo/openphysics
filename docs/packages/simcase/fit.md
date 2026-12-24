@@ -51,7 +51,7 @@ A model may instead be a Python callable, `fit(spec, model=f)`: `f({name: SI flo
 | `max_nodes` | the node limit each run of a region model meshes under (default 50,000; `null` for none) |
 | `curves` | in place of `model` and `data`: several measured curves; see [Several curves](#several-curves) |
 | `left_out` | points left out of `data`, each with its reason; see [Points left out](#points-left-out) |
-| `accept` | the fit's own warning acknowledged for `strict`, for every curve, in the form of a physics entry's `accept`: `{"W-FIT-CORRELATED": reason}`; see [Residuals correlated in row order](#residuals-correlated-in-row-order) |
+| `accept` | the fit's own warnings acknowledged for `strict`, for every curve, in the form of a physics entry's `accept`: `{"W-FIT-CORRELATED": reason, "W-FIT-REPEATED-ROWS": reason}`; see [Residuals correlated in row order](#residuals-correlated-in-row-order) |
 
 - **A parameter's `path`** is a physics value or a material value that [`sweep_point`](sweep_point.md)
   takes: one quantity of a physics entry (`physics.heat.inward_heat_flux.right`) or a scalar property
@@ -352,7 +352,7 @@ corrected interval is given.
   above), with the finished result on the error.
   `accept` acknowledges it with a reason, in the shared form of a physics entry's `accept`: the spec's
   `"accept": {"W-FIT-CORRELATED": "the bench drifts"}` for every curve, a curve's own `accept` for that curve.
-  `accept` takes no other code (refused at `accept.<code>`); a document run's warnings are acknowledged in the
+  `W-FIT-REPEATED-ROWS` is acknowledged the same way. `accept` takes no other code (refused at `accept.<code>`); a document run's warnings are acknowledged in the
   document.
 
 ## Checks and differences without a fit
@@ -400,7 +400,7 @@ result = fit({
 | `weight` | a number above 0 (default 1) |
 | `parameters` | the names of the spec's parameters the curve's model takes (each at its `path`), or `{name: path}` for a document that names the value elsewhere; without it every parameter |
 | `left_out` | points left out (see [Points left out](#points-left-out)) |
-| `accept` | `{"W-FIT-CORRELATED": reason}` for this curve alone (see [Residuals correlated in row order](#residuals-correlated-in-row-order)) |
+| `accept` | `{"W-FIT-CORRELATED": reason, "W-FIT-REPEATED-ROWS": reason}` for this curve alone (see [Residuals correlated in row order](#residuals-correlated-in-row-order)) |
 
 - **Residuals.** Row i of curve c: r_i = √w_c (ŷ_i − y_i) / s_i, with s_i the row's σ, the curve's `sigma`, or,
   without σ, the curve's own data scale d_c (its spread, else its rms, else 1). The cost is ½ Σ r_i² over every curve.
@@ -506,7 +506,7 @@ result = fit({
   mixed; a `case` on a callable or on a value a parameter of the curve fits; no `start` when the documents hold
   different values.
 - **A warning, not a refusal:** a row that two curves of the same model hold with the same result, value, unit and
-  σ is kept (repeated measurements can agree) and reported as `W-FIT-REPEATED-ROWS` in `warnings` and the report. The spec's `"accept": {"W-FIT-REPEATED-ROWS": "<reason>"}` acknowledges it, as a document's `accept` does for its own warnings: the warning then carries the reason (`acknowledged`, and "(accepted: …)" in the report), and strict does not refuse it. The reason is required; `accept` takes only the fit's own warning codes, and `W-FIT-REPEATED-ROWS` is the only one.
+  σ is kept (repeated measurements can agree) and reported as `W-FIT-REPEATED-ROWS` in `warnings` and the report. The spec's `"accept": {"W-FIT-REPEATED-ROWS": "<reason>"}` (or the row's own curve's `accept`) acknowledges it, in the same form as `W-FIT-CORRELATED`'s: the warning then carries the reason (`acknowledged`, and "(acknowledged: …)" in the report), and strict does not refuse it. The reason has 1 to 200 characters.
 - **The result** is `simcase-fit-v2`: every field above, with `curves`, `left_out`, `disagreeing`, `warnings`,
   `documents` (each curve's fitted document; `save` writes them as `curve-<k>.json`), a `curve` in each `residuals`
   and `history` entry, and `dof` and `quantile` in each parameter entry. Without σ and with several curves, `cost`
@@ -670,7 +670,7 @@ gates registered with their thresholds before the code. Numbers under SkylakeX (
 | S2 | the same with `accept` | no error; the result as without strict | met |
 | S3 | the Studio page with strict ticked | the record holds the result and the refusal; the page shows both | met |
 | S4 | F23, F24, F23d, F24c, M18 and the page's strict test | rewritten to finish, then refuse | met |
-| A1–A4 | W-FIT-REPEATED-ROWS without and with the spec's `accept`; an accept without a reason or of another code; every fit warning code (fit amendment 6c) | strict refuses after the fit; accepted: no refusal, the reason carried; refused at `accept.<code>` before a run; all acceptable | met |
+| A1–A4 | W-FIT-REPEATED-ROWS without and with the spec's or the curve's `accept`; an accept without a reason or of another code; every fit warning code (fit amendment 6c) | strict refuses after the fit; accepted: no refusal, the reason carried; refused at `accept.<code>` before a run; all acceptable | met |
 | S5 | the fit's command line with `--strict` | files written before exit code 3 | **registered, not decidable**: simcase has no fit command line |
 | M23 | two curves of 2 exp(−0.8 t), 12 points, σ 0.02, each shifted by one draw of N(0, σ), seeds 0–199 (added after the code): b's 95 % interval without and with an offset per curve | at most 160 and at least 182 of 200 | 120 and 190 of 200 |
 | M8 | rows left out of a CSV and of three curves against the data without them; their model value against a run of the fitted document | bit for bit; 1e-12 | identical; equal |

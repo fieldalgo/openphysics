@@ -50,7 +50,7 @@ result.save("out")                   # fit.json과, 맞춘 문서 model.json
 | `max_nodes` | 영역 모델의 실행마다 메시 노드 한도(기본 50,000; 없으면 `null`) |
 | `curves` | `model`과 `data` 대신: 여러 측정 곡선. [여러 곡선](#여러-곡선) 참고 |
 | `left_out` | `data`에서 뺀 점과 그 이유. [뺀 점](#뺀-점) 참고 |
-| `accept` | `strict`에서 모든 곡선에 대해 인정하는 맞춤 자체의 경고, 물리 항목 `accept`의 꼴: `{"W-FIT-CORRELATED": 이유}`. [행 순서로 상관된 잔차](#행-순서로-상관된-잔차) 참고 |
+| `accept` | `strict`에서 모든 곡선에 대해 인정하는 맞춤 자체의 경고, 물리 항목 `accept`의 꼴: `{"W-FIT-CORRELATED": 이유, "W-FIT-REPEATED-ROWS": 이유}`. [행 순서로 상관된 잔차](#행-순서로-상관된-잔차) 참고 |
 
 - **매개변수의 `path`**는 [`sweep_point`](sweep_point.md)가 받는 물리 값이나 재료 값입니다. 물리 항목의
   물리량 하나(`physics.heat.inward_heat_flux.right`)나 로컬 재료 레코드의 스칼라 물성
@@ -309,7 +309,7 @@ J를 최적점에서 SI 매개변수에 대한 r의 야코비안, 행 m개, 매�
   오류에 실어 줍니다.
   `accept`가 물리 항목 `accept`와 같은 꼴로 이유와 함께 이를 인정합니다. spec의
   `"accept": {"W-FIT-CORRELATED": "the bench drifts"}`는 모든 곡선에, 곡선 자신의 `accept`는 그 곡선에 적용합니다.
-  `accept`는 다른 코드를 받지 않습니다(`accept.<code>`에서 거부). 문서 실행의 경고는 문서에서 인정합니다.
+  `W-FIT-REPEATED-ROWS`도 같은 방식으로 인정합니다. `accept`는 다른 코드를 받지 않습니다(`accept.<code>`에서 거부). 문서 실행의 경고는 문서에서 인정합니다.
 
 ## 맞춤 없는 검사와 차분
 
@@ -373,7 +373,7 @@ result = fit({
 | `weight` | 0보다 큰 수(기본 1) |
 | `parameters` | 곡선의 모델이 받는 spec 매개변수의 이름 목록(각각 그 `path`에서), 또는 값을 다른 곳에 두는 문서를 위한 `{이름: 경로}`. 없으면 모든 매개변수 |
 | `left_out` | 뺀 점([뺀 점](#뺀-점) 참고) |
-| `accept` | 이 곡선만의 `{"W-FIT-CORRELATED": 이유}`([행 순서로 상관된 잔차](#행-순서로-상관된-잔차) 참고) |
+| `accept` | 이 곡선만의 `{"W-FIT-CORRELATED": 이유, "W-FIT-REPEATED-ROWS": 이유}`([행 순서로 상관된 잔차](#행-순서로-상관된-잔차) 참고) |
 
 - **잔차.** 곡선 c의 행 i: r_i = √w_c (ŷ_i − y_i) / s_i. s_i는 행의 σ, 곡선의 `sigma`, σ가 없으면 그 곡선 자신의
   데이터 척도 d_c(퍼짐, 없으면 rms, 그것도 없으면 1)입니다. 비용은 모든 곡선에 걸친 ½ Σ r_i²입니다.
@@ -468,7 +468,7 @@ result = fit({
   `sigma`, 문서와 호출 가능 객체의 혼합, 호출 가능 객체나 곡선의 매개변수가 맞추는 값에 대한 `case`, 문서들의
   값이 다른데 `start`가 없는 경우.
 - **거부가 아닌 경고:** 같은 모델의 두 곡선이 결과, 값, 단위, σ가 같은 행을 가지면 그대로 둡니다(반복 측정은
-  같을 수 있습니다). `warnings`와 보고에 `W-FIT-REPEATED-ROWS`로 알립니다. spec의 `"accept": {"W-FIT-REPEATED-ROWS": "<이유>"}`가 문서의 `accept`처럼 이를 인정합니다: 그러면 경고는 이유를 지니고(`acknowledged`, 보고의 "(accepted: …)"), strict는 거부하지 않습니다. 이유는 꼭 적어야 합니다. `accept`는 맞춤 자신의 경고 코드만 받으며, 그것은 `W-FIT-REPEATED-ROWS` 하나뿐입니다.
+  같을 수 있습니다). `warnings`와 보고에 `W-FIT-REPEATED-ROWS`로 알립니다. spec의 `"accept": {"W-FIT-REPEATED-ROWS": "<이유>"}`(또는 그 행의 곡선 자신의 `accept`)가 `W-FIT-CORRELATED`와 같은 꼴로 이를 인정합니다: 그러면 경고는 이유를 지니고(`acknowledged`, 보고의 "(acknowledged: …)"), strict는 거부하지 않습니다. 이유는 1자에서 200자입니다.
 - **결과**는 `simcase-fit-v2`입니다. 위의 모든 필드에 `curves`, `left_out`, `disagreeing`, `warnings`,
   `documents`(곡선마다 맞춘 문서. `save`가 `curve-<k>.json`으로 씀), `residuals`와 `history` 항목마다의 `curve`,
   매개변수 항목마다의 `dof`와 `quantile`이 더해집니다. σ가 없고 곡선이 여럿이면 `cost`는 곡선마다 자신의 데이터
@@ -629,7 +629,7 @@ F16에서 b 포함률이 92 %보다 낮은 이유: a가 범위 끝에 있으면 
 | S2 | `accept`가 있는 같은 경우 | 오류 없음; strict 없을 때와 같은 결과 | 충족 |
 | S3 | strict를 고른 Studio 페이지 | 기록에 결과와 거부가 있고 페이지가 둘 다 보여 줌 | 충족 |
 | S4 | F23, F24, F23d, F24c, M18과 페이지의 strict 시험 | 끝낸 뒤 거부하도록 다시 씀 | 충족 |
-| A1–A4 | spec의 `accept` 없이와 함께인 W-FIT-REPEATED-ROWS; 이유 없는 accept나 다른 코드의 accept; 맞춤의 모든 경고 코드(맞춤 수정 6c) | strict는 맞춤 뒤 거부; 인정하면 거부 없이 이유를 지님; 실행 전에 `accept.<code>`에서 거부; 모두 인정 가능 | 충족 |
+| A1–A4 | spec이나 곡선의 `accept` 없이와 함께인 W-FIT-REPEATED-ROWS; 이유 없는 accept나 다른 코드의 accept; 맞춤의 모든 경고 코드(맞춤 수정 6c) | strict는 맞춤 뒤 거부; 인정하면 거부 없이 이유를 지님; 실행 전에 `accept.<code>`에서 거부; 모두 인정 가능 | 충족 |
 | S5 | `--strict`를 준 맞춤의 명령줄 | 종료 코드 3 전에 파일을 씀 | **등록했으나 판정 불가**: simcase에는 맞춤의 명령줄이 없음 |
 | M23 | 2 exp(−0.8 t)의 두 곡선, 12점, σ 0.02, 각각 N(0, σ)의 한 표본만큼 옮김, 시드 0–199(코드 뒤에 더함): 오프셋 없이와 곡선마다 오프셋으로 b의 95 % 구간 | 200회 중 최대 160회와 최소 182회 | 200회 중 120회와 190회 |
 | M8 | CSV와 세 곡선에서 뺀 행과 그 행이 없는 데이터; 그 모델 값과 맞춘 문서의 실행 | 비트 단위; 1e-12 | 같음; 같음 |
