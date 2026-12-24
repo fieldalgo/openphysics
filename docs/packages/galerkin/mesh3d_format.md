@@ -111,6 +111,12 @@ geometry lies on a 1 pm grid. Tests: `tests/galerkin/test_subnormal_volumes.py`.
 | `gmshio.to_fem3d(generate(geo))` | physical volume names, `-1` outside them (refused) | physical surface names, e.g. `pec` from `geo.box_cavity`; a group whose every face lies between two tetrahedra goes to `interior_faces`, which `from_mesher` stores as `interfaces` |
 | `galerkin.read_msh` (3D) | physical volume names when every tetrahedron has one | physical surface names, kept as written; a group whose every face lies between two tetrahedra goes to `interfaces`, as in `from_mesher` |
 
+`galerkin.write_msh` writes a `Mesh3D` or a planar `Mesh` as a Gmsh 2.2 file that `read_msh` gives back: nodes, cells, a volume (planar:
+surface) per region name, a surface per face tag, and the `interfaces` of a `Mesh3D` under their `interface_names`, or `"a|b"`. The pair of an
+interface comes back in sorted order, its faces wound from the first region to the second. A mesh without regions is one volume
+`domain`. Until 2026-12-24 every `Mesh3D` was written as one volume `domain`: **write the files of meshes with several materials
+again.** Second-order meshes and hexahedra are refused by name.
+
 ## Naming the walls
 
 Three schemes coexist in the repository:
