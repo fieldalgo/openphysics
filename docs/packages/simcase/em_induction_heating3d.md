@@ -65,7 +65,7 @@ result.coil_resistance_inductance()   # (R, L) per coil pair
 | `physics.<name>.coils` | required, 1 to 8 coils `{name: coil}` ([Coils](#coils)) |
 | `physics.<name>.flux_walls` | optional list of boundary names where n × A = 0; every other outer face is natural (n × H = 0) |
 | `physics.<name>.prescribed_temperature`, `inward_heat_flux`, `convection` | as [`thermal.steady3d`](thermal_steady3d.md); at least one prescribed temperature or positive convection |
-| `mesh.element_size` | required; a feature's `element_size` refines its region (the conductor's should resolve the skin depth) |
+| `mesh.element_size` | required; a feature's `element_size` refines its region (the conductor's should resolve the skin depth: [`W-SKIN-DEPTH`](em_magnetic3d.md#is-a-conductors-mesh-fine-enough-for-its-skin-depth) says when it does not) |
 
 Refused by name: `heat_source_density` (the source is the induced loss), `element_order` (linear tetrahedra only),
 `initial_temperature` and `iteration` (one way at a constant conductivity), conductivity, permeability and thermal
