@@ -132,3 +132,80 @@ def test_a_3d_bar_is_told():
     assert float(re.search(r"by (\S+) K along", told(document)[1][0].message)[1]) == pytest.approx(12.5 / 4, rel=0.05)
     document["mesh"]["element_size"] = "8 mm"
     assert not told(document)[1]
+
+
+def test_the_bends_of_a_quadratic_temperature_are_exact_beside_convection_and_a_flux(monkeypatch):
+    """T = T0 + b x - q x^2/(2 k) between a face with a heat flux and one with convection: quadratic elements hold it, so the bend
+    of every edge is q dx^2/(8 k), dx its length along x, on the two faces as inside."""
+    from types import SimpleNamespace
+
+    from galerkin import box_mesh
+    monkeypatch.setattr(edge_curvature, "RESIDUAL", 1e-12)
+    k, q, flux, h, ambient, length = 3.0, 5e5, 2e4, 400.0, 290.0, 0.02
+    solid = box_mesh(length, 0.01, 0.03, 4, 2, 3)
+    x, y = (g.ravel() for g in np.meshgrid(np.linspace(0, length, 5), np.linspace(0, 0.01, 4), indexing="ij"))
+    corner = np.array([4 * i + j for i in range(4) for j in range(3)])
+    flat = SimpleNamespace(nodes=np.column_stack([x, y]), triangles=np.vstack([
+        np.column_stack([corner, corner + 4, corner + 5]), np.column_stack([corner, corner + 5, corner + 1])]))
+    ends = {"x0": np.array([[0, 1], [2, 1], [2, 3]]), "x1": 16 + np.array([[1, 0], [1, 2], [2, 3]])}
+    for mesh, tagged, cells in ((solid, solid.tagged_faces, solid.tets), (flat, ends, flat.triangles)):
+        at = np.asarray(mesh.nodes)[:, 0]
+        end = ambient + (flux + q * length) / h                             # all the heat leaves through x1
+        temperature = end + flux / k * (length - at) + q * (length ** 2 - at ** 2) / (2 * k)
+        natural = edge_curvature.natural_faces(tagged, {"inward_heat_flux": {"x0": flux}, "convection": {"x1": (h, ambient)}})
+        edges, bend = edge_curvature.edge_bends(mesh, np.full(len(cells), k), np.full(len(cells), q), temperature, [], natural)
+        assert bend == pytest.approx(q * (at[edges[:, 0]] - at[edges[:, 1]]) ** 2 / (8 * k), rel=1e-8, abs=1e-8 * q * length ** 2 / k)
+
+
+def test_the_means_over_a_face_are_those_of_a_fine_grid():
+    count = 200
+    i, j = (g.ravel() for g in np.meshgrid(np.arange(count), np.arange(count), indexing="ij"))
+    centres = np.concatenate([np.column_stack([i + 1 / 3, j + 1 / 3])[i + j < count], np.column_stack([i + 2 / 3, j + 2 / 3])[i + j < count - 1]])
+    face = np.column_stack([centres, count - centres.sum(axis=1)]) / count
+    side = (np.arange(count) + 0.5) / count
+    for points in (face, np.column_stack([side, 1 - side])):
+        corners = points.shape[1]
+        for which in ((0, 1), (0, 1, 1), (0, 1, 0, 1), (0, 1, corners - 1), (0, 1, 0, corners - 1)):
+            assert edge_curvature._mean(corners, *which) == pytest.approx(points[:, list(which)].prod(axis=1).mean(), rel=1e-3)
+
+
+def wire(count, coefficient=1.0):
+    """50 x 2 x 2 mm between two ends at 300 K, one element thick, its sides in air."""
+    air = {"heat_transfer_coefficient": f"{coefficient} W/(m^2 K)", "ambient_temperature": "300 K"}
+    return {"openphysics": "0.3", "name": "wire", "study": {"type": "single"}, "results": {"save_fields": False, "plots": False},
+            "materials": {"m": {"electrical_conductivity": "1e6 S/m", "thermal_conductivity": "100 W/(m K)"}},
+            "geometry": {"version": 1, "components": {"c": {
+                "dimension": "3d", "length_unit": "mm", "domain": dict(xmin=0, xmax=2, ymin=0, ymax=2, zmin=0, zmax=50),
+                "background": {"material": None}, "features": [{"name": "s", "type": "layers", "z0": 0, "layers": [
+                    {"name": "body", "thickness": 50, "material": "m"}]}]}}},
+            "physics": {"bar": {"type": "joule.steady3d", "prescribed_electric_potential": {"z0": "0.05 V", "z1": "0 V"},
+                                "prescribed_temperature": {"z0": "300 K", "z1": "300 K"},
+                                "convection": {side: air for side in ("left", "right", "bottom", "top")}}},
+            "mesh": {"element_size": f"{50 / count!r} mm"}}
+
+
+def test_a_wire_in_air_is_told():
+    """Every edge of a wire one element thick lies on a surface with convection. The rise is the fin's, q/(h P/A) (1 - 1/cosh(m L/2))."""
+    result, notes = told(wire(2))
+    source, m = 1e6 * (0.05 / 0.05) ** 2, math.sqrt(1.0 * 4 / 0.002 / 100)
+    rise = source * 0.002 / 4 * (1 - 1 / math.cosh(m * 0.025))
+    middle = np.interp(0.0125, [0, 0.025], [300, float(result.temperature.max())])
+    exact = 300 + source * 0.002 / 4 * (1 - math.cosh(m * 0.0125) / math.cosh(m * 0.025))
+    assert (exact - middle) / rise > 0.2 and len(notes) == 1
+    assert float(re.search(r"by (\S+) K along", notes[0].message)[1]) == pytest.approx(exact - middle, rel=0.03)
+    size = float(re.search(r"elements of about (\S+) m there", notes[0].message)[1])
+    assert not told(wire(math.ceil(0.05 / size)))[1]
+
+
+def test_the_advised_size_is_that_of_the_cells():
+    """Square cells with heat to one side: the worst edge is a diagonal, and the size is a cell's side, right at once."""
+    def slab(count):
+        document = bar(1, 0.1, kind="joule.steady2d")
+        document["physics"]["bar"]["prescribed_temperature"] = {"left": "300 K", "right": "300 K", "bottom": "300 K", "top": "300 K"}
+        document["mesh"]["subdivision_count"] = [5 * count, count]
+        return document
+    note = told(slab(2))[1][0].message
+    size, share, long = (float(re.search(words, note)[1]) for words in (r"about (\S+) m there", r"(\S+) % of the", r"\((\S+) m long"))
+    assert long == pytest.approx(math.sqrt(2) * WIDTH / 2, rel=0.01)
+    assert size == pytest.approx(WIDTH / 2 / (1.5 * math.sqrt(share / 1.5)), rel=0.05)
+    assert not told(slab(math.ceil(WIDTH / size)))[1]
