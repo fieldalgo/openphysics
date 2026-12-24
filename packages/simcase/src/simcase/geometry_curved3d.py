@@ -1994,6 +1994,7 @@ def mesh(cx, comp, ho, info):
         raise E.Mesh3DError(f"component {comp.name!r}: {exc}", cause=exc) from exc
     except ValueError as exc:
         raise E._meshloom_error(cx, comp, ho, points, exc) from exc
+    raw = E.without_flat(comp, raw, ho.h)
     names = list(raw["region_names"])
     nodes = np.asarray(raw["nodes"], dtype=np.float64)
     tets = np.asarray(raw["tetrahedra"], dtype=np.int64)
