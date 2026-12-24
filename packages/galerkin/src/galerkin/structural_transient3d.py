@@ -20,6 +20,7 @@ from ._solid_section_field3d import snapshot_geometry
 from .elasticity3d import SectionResultant3D
 from ._tetra_materials import region_property
 from .core.checks import optional_nonnegative_scalar, real_array, sample_indices as _sample_indices
+from .core.solve import spd_factor
 
 __all__ = ["FewStepsWarning", "StructuralTransient3DResult", "solve_structural_transient_3d"]
 
@@ -172,7 +173,8 @@ def _factor(matrix):
     scale = 1. / np.sqrt(diagonal)
     scaling = sparse.diags(scale)
     try:
-        lu = splu((scaling @ matrix @ scaling).tocsc())
+        # symmetric positive definite: a symmetric ordering, no pivoting (core.solve.spd_options)
+        lu = spd_factor(splu, (scaling @ matrix @ scaling).tocsc())
     except RuntimeError as exc:
         raise ValueError("structural time integration operator is numerically singular") from exc
 
