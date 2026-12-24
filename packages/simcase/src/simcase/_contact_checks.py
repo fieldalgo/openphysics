@@ -15,16 +15,23 @@ from .diagnostics import DocumentError
 CODES = ("W-CONTACT-MISSED", "W-CONTACT-COARSE", "W-CONTACT-PRESSURE")
 
 
-def elements_to_edge(body, tag, contact):
-    """The elements from the middle to the edge of the patch with the largest pressure, for a summary: None without contact and
-    for a patch that covers its whole slave surface."""
+def elements_to_edge(bodies, pair, contact, displacement):
+    """The elements from the middle to the edge of the patch with the largest pressure, on the coarser of the slave and an elastic
+    master, for a summary: None without contact and for a patch that covers its whole slave surface. bodies, displacement:
+    galerkin's, one per body."""
     from galerkin.kernels import patch_elements
-    mesh, nodes = body.mesh, np.asarray(contact.nodes, dtype=int)
+
+    def surface(side):
+        mesh = bodies[side[0]].mesh
+        solid = np.shape(mesh.nodes)[1] == 3
+        return (np.asarray(mesh.nodes, dtype=float) + np.asarray(displacement[side[0]]), mesh.tets if solid else mesh.triangles,
+                np.asarray((mesh.tagged_faces if solid else mesh.boundary_edges)[side[1]], dtype=int))
+    moved = [surface(pair.slave)] + ([surface(pair.master)] if isinstance(pair.master, tuple) else [])
+    points, nodes = bodies[pair.slave[0]].mesh.nodes, np.asarray(contact.nodes, dtype=int)
     active = (np.asarray(contact.state) > 0 if hasattr(contact, "state")
               else np.isin(nodes, np.asarray(contact.active)))
-    facets = mesh.tagged_faces[tag] if np.shape(mesh.nodes)[1] == 3 else mesh.boundary_edges[tag]
     pressure = np.asarray(contact.contact_pressure, dtype=float)
-    found = patch_elements(mesh.nodes, facets, nodes, active, pressure, pressure)
+    found = patch_elements(points, moved[0][2], nodes, active, pressure, pressure, moved)
     return None if found is None or not np.isfinite(found[1]) else float(found[1])
 
 
