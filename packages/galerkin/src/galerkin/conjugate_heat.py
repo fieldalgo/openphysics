@@ -185,10 +185,9 @@ def _velocity(mesh, velocity, p, t, space):
         return _check_velocity_array(array, (space.size, 2), "prescribed_velocity")[space.cells].copy()
     if getattr(array, "shape", None) == (2,):
         return np.broadcast_to(_check_velocity_array(array, (2,), "prescribed_velocity"), (len(t), 6, 2)).copy()
-    raise ValueError(f"prescribed_velocity must be a galerkin.stokes or galerkin.navier_stokes result, a "
-                     f"({space.size}, 2) "
-                     "array at the P2 dofs of the mesh (the nodes, then the edge midpoints), a callable "
-                     "(x, y) -> (..., 2) or a constant 2-vector")
+    raise ValueError(f"prescribed_velocity must be a StokesResult, a NavierStokesResult or an MhdFlowResult, a "
+                     f"({space.size}, 2) array at the P2 dofs of the mesh (the nodes, then the edge midpoints), a "
+                     "callable (x, y) -> (..., 2) or a constant 2-vector")
 
 
 def _from_flow_result(mesh, result, p, t, space):
