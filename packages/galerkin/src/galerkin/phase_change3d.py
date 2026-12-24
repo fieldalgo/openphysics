@@ -24,6 +24,7 @@ from dataclasses import dataclass, fields
 from numbers import Integral
 from types import MappingProxyType, SimpleNamespace
 import time as _time
+import warnings
 
 import numpy as np
 from scipy.sparse import coo_array, diags_array
@@ -40,7 +41,8 @@ from .core.tets import refuse_subnormal_volumes
 from .core.tets import tet_gradients as _tet_gradients
 from .mesh3d import Mesh3D
 
-__all__ = ["PhaseChange3DConvergenceError", "PhaseChange3DResult", "solve_phase_change_heat_3d"]
+__all__ = ["PhaseChange3DBoundWarning", "PhaseChange3DConvergenceError", "PhaseChange3DResult",
+           "solve_phase_change_heat_3d"]
 
 #: the Newton limits of the 2D engine, read at call time (galerkin.phase_change): iterations
 #: MAX_ITERATIONS + ITERATIONS_PER_NODE x (free nodes), MAX_HALVINGS line-search halvings, RELAXATION_STEPS relaxation
@@ -66,6 +68,13 @@ _LUMPED_SHARE = 0.25
 #: injection; always True in use)
 _COUPLE_PLATEAU = True
 PRECONDITIONERS = ("diagonal", "amg")
+
+
+class PhaseChange3DBoundWarning(UserWarning):
+    """A solve's nodal temperature left the range of its start, prescribed and ambient temperatures (a side is
+    checked only without heat added or removed on that side). The text names the causes that apply to the run:
+    obtuse dihedral angles, convection with h dx/k > 1 (the consistent face mass) or lumped_mass=False. The result
+    is unchanged; ``temperature_bounds`` holds the bounds, the checked sides and the extremes."""
 
 
 class PhaseChange3DConvergenceError(ValueError):
@@ -109,7 +118,11 @@ class PhaseChange3DResult(ResultSurface):
     iteration_count, linear_iterations and inexact_directions (Nt-1,) and newton_residuals (one tuple per step).
     Per time (Nt,): stored_heat (J), and per region (Nt,R) in ``regions`` order latent_heat, sensible_heat (J) and
     melted_volume (m^3). ``heat_flux(time_index)`` computes the (T,3) W/m^2 flux, -grad of each tetrahedron's own
-    region Kirchhoff interpolant, at a stored time.
+    region Kirchhoff interpolant, at a stored time. ``temperature_bounds`` (read-only mapping): lower, upper (K, the
+    range of the start, prescribed and ambient temperatures), lower_checked, upper_checked (a side is checked only
+    without heat added or removed on that side), minimum, maximum (K over every time) with minimum_at, maximum_at
+    ((node, time index)) and causes (the known causes of an excursion that apply to the run); see
+    PhaseChange3DBoundWarning.
     """
     time: np.ndarray
     stored_time_index: np.ndarray
@@ -146,6 +159,7 @@ class PhaseChange3DResult(ResultSurface):
     linear_iterations: np.ndarray
     inexact_directions: np.ndarray
     newton_residuals: tuple
+    temperature_bounds: Mapping
 
     BASIS = "3d"
     UNITS = MappingProxyType({
@@ -579,7 +593,87 @@ def solve_phase_change_heat_3d(mesh, *, regions, time, initial_temperature, pres
                   PhaseChange3DConvergenceError, by_region=by_region, ambient=ambient,
                   driven=bool(np.any(G) or np.any(F)), radiation=rad, linear=directions, monitor=watch, record=keep)
     hist = out["hist"]
-    return keep.result(mesh, regions, names, hist, out)
+    bounds = _temperature_bounds(keep, mesh, by_region, ambient, sources, inward_heat_flux, convection, samples, edges,
+                                 regions, names, lumped_mass)
+    result = keep.result(mesh, regions, names, hist, out, bounds)
+    _warn_outside(bounds)
+    return result
+
+
+#: the bound check's tolerance, a fraction of the run's temperature scale max(|T_lo|, |T_hi|, T_hi - T_lo)
+BOUND_TOLERANCE = 1e-9
+#: an off-diagonal stiffness entry counts as positive (an obtuse dihedral angle) above this fraction of the largest
+OBTUSE_FRACTION = 1e-12
+
+
+def _smallest_conductivity(regions, names):
+    """The smallest conductivity value of any region, over its phases and table points (W/(m K))."""
+    values = []
+    for name in names:
+        law = RegionLaw(name, regions[name], 0.0)
+        for k in (law.ks, law.kl):
+            values.append(float(np.min(k.k)) if k.T is not None else float(k.k0))
+    return min(values)
+
+
+def _temperature_bounds(keep, mesh, by_region, ambient, sources, inward_heat_flux, convection, samples, edges,
+                        regions, names, lumped_mass):
+    """The range of the start, prescribed and ambient temperatures, the checked sides, the run's extremes and the
+    known causes of an excursion that apply (PhaseChange3DBoundWarning)."""
+    given = [keep.start_min, keep.start_max, *ambient]
+    if by_region is not None:
+        given += list(by_region.values())
+    d = np.array(keep.d, dtype=float)
+    if d.size:
+        given += [float(d.min()), float(d.max())]
+    lower, upper = float(min(given)), float(max(given))
+    fluxes = [float(v) for v in (inward_heat_flux or {}).values()]
+    q = list(sources.values())
+    lower_checked = all(v >= 0 for v in q) and all(v >= 0 for v in fluxes)
+    upper_checked = all(v <= 0 for v in q) and all(v <= 0 for v in fluxes)
+    causes, detail = [], []
+    largest = max((float(np.max(np.abs(ew))) for _, _, ew in edges if len(ew)), default=0.0)
+    positive = sum(int(np.count_nonzero(ew > OBTUSE_FRACTION * largest)) for _, _, ew in edges)
+    if positive:
+        causes.append("obtuse")
+        detail.append(f"obtuse: {positive} positive off-diagonal stiffness entries (dihedral angles above 90 "
+                      "degrees); refine or regularise the mesh")
+    # natural_faces yields one convection sample per tag, in the order of the convection mapping
+    convective = [(faces, value) for kind, faces, _, value in samples if kind == "convection"]
+    if convective:
+        k = _smallest_conductivity(regions, names)
+        worst, where = 0.0, None
+        for tag, (faces, (h, _)) in zip(list(convection), convective):
+            p = mesh.nodes[faces]
+            dx = float(np.max(np.linalg.norm(p - np.roll(p, 1, axis=1), axis=2)))
+            if h * dx / k > worst:
+                worst, where = float(h * dx / k), tag
+        if worst > 1.0:
+            causes.append("convection")
+            detail.append(f"convection: h dx/k = {worst:.3g} > 1 on {where!r} (the consistent face mass); refine at "
+                          "that face")
+    if not lumped_mass:
+        causes.append("consistent mass")
+        detail.append("consistent mass: lumped_mass=False; use the lumped mass")
+    tol = BOUND_TOLERANCE * max(abs(lower), abs(upper), upper - lower)
+    return dict(lower=lower, upper=upper, lower_checked=bool(lower_checked), upper_checked=bool(upper_checked),
+                minimum=keep.extremes[0], maximum=keep.extremes[2], minimum_at=keep.extremes[1],
+                maximum_at=keep.extremes[3], causes=tuple(causes), _detail=tuple(detail), _tolerance=tol)
+
+
+def _warn_outside(bounds):
+    tol = bounds["_tolerance"]
+    for side, checked, value, bound, at, past in (
+            ("lower", bounds["lower_checked"], bounds["minimum"], bounds["lower"], bounds["minimum_at"],
+             bounds["minimum"] < bounds["lower"] - tol),
+            ("upper", bounds["upper_checked"], bounds["maximum"], bounds["upper"], bounds["maximum_at"],
+             bounds["maximum"] > bounds["upper"] + tol)):
+        if checked and past:
+            why = "; ".join(bounds["_detail"]) if bounds["_detail"] else "none of the known causes applies"
+            warnings.warn(f"temperature outside the given bounds: {side} side, {value!r} K at node {at[0]} at time "
+                          f"index {at[1]}, beyond the {side} bound {bound!r} K of the start, prescribed and ambient "
+                          f"temperatures (no heat is added or removed on that side). Causes that apply: {why}",
+                          PhaseChange3DBoundWarning, stacklevel=3)
 
 
 class _Record:
@@ -598,6 +692,8 @@ class _Record:
         self.d, self.linear, self.inexact = [], [], []
         self.step_started = _time.monotonic()
         self.context = None
+        self.extremes = None
+        self.start_min = self.start_max = None
 
     def begin(self, context):
         self.context = context
@@ -614,6 +710,15 @@ class _Record:
         """The per-time sums (stored, latent and sensible heat, melted volume), and the nodal fields at a stored
         time; returns the region enthalpies (R, N)."""
         node, laws, wr = self.context["node"], self.context["laws"], self.wr
+        low, high = int(np.argmin(T)), int(np.argmax(T))
+        if self.extremes is None:
+            self.start_min, self.start_max = float(T[low]), float(T[high])
+            self.extremes = [float(T[low]), (low, i), float(T[high]), (high, i)]
+        else:
+            if T[low] < self.extremes[0]:
+                self.extremes[0:2] = [float(T[low]), (low, i)]
+            if T[high] > self.extremes[2]:
+                self.extremes[2:4] = [float(T[high]), (high, i)]
         Hr, f = node.region_enthalpy(H, T)
         R = len(laws)
         stored_r = [float(np.sum(wr[r] * Hr[r])) for r in range(R)]
@@ -660,7 +765,7 @@ class _Record:
                 self.rates[name].append(np.array(value, dtype=float))
         self.step_started = _time.monotonic()
 
-    def result(self, mesh, regions, names, hist, out):
+    def result(self, mesh, regions, names, hist, out, bounds):
         n, R = self.n, len(names)
         Nt = len(self.times)
 
@@ -682,7 +787,8 @@ class _Record:
             node_coordinates=mesh.nodes.copy(), tets=mesh.tets.copy(),
             regions=MappingProxyType({name: frozen_material(regions[name]) for name in names}),
             iteration_count=np.array(hist["its"], dtype=int), linear_iterations=np.array(self.linear, dtype=int),
-            inexact_directions=np.array(self.inexact, dtype=int), newton_residuals=tuple(hist["res"]))
+            inexact_directions=np.array(self.inexact, dtype=int), newton_residuals=tuple(hist["res"]),
+            temperature_bounds=MappingProxyType({k: v for k, v in bounds.items() if not k.startswith("_")}))
         kirchhoff = out["kirchhoff"]
         object.__setattr__(result, "_kirchhoff", lambda T: kirchhoff(np.asarray(T, dtype=float))[0])
         object.__setattr__(result, "_tet_regions", np.asarray(mesh.regions).copy())
