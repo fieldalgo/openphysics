@@ -6,7 +6,7 @@ import pytest
 import scipy.sparse as sp
 from scipy.sparse.linalg import splu
 
-from galerkin.core import dissection
+from galerkin.core import blas_threads, dissection
 from galerkin.core.cholesky import CholeskyFactor, Fronts, NotPositive
 from galerkin.core.solve import spd_options
 
@@ -92,3 +92,26 @@ def test_an_indefinite_matrix_is_told():
         CholeskyFactor(matrix - 5.0 * sp.eye(matrix.shape[0], format="csc"), points, groups)
     empty = CholeskyFactor(sp.csc_matrix((0, 0)), np.zeros((0, 3)))
     assert empty.solve(np.zeros(0)).shape == (0,)
+
+
+def test_the_bits_do_not_depend_on_the_threads_of_blas():
+    controls = blas_threads._controls()
+    if controls is None:
+        pytest.skip("this BLAS does not let its threads be set")
+    get, put = controls
+    matrix, points, groups = laplacian(12, 11, 10)
+    b, before, found = np.cos(np.arange(matrix.shape[0])), get(), []
+    try:
+        for threads in (1, 4):
+            put(threads)
+            found.append(CholeskyFactor(matrix, points, groups).solve(b))
+            assert get() == threads
+        with blas_threads.one_blas_thread(), blas_threads.one_blas_thread():
+            assert get() == 1
+        assert get() == 4
+        with pytest.raises(NotPositive):
+            CholeskyFactor(-matrix, points, groups)
+        assert get() == 4
+    finally:
+        put(before)
+    assert np.array_equal(*found)
