@@ -412,6 +412,7 @@ VTU export needs the optional extra `simcase[export]` (meshio).
 | Runs above 112,414 tetrahedra, transient runs above 100 steps, another processor | Outside the measured range of the memory and time models. |
 | The memory cap on Windows and macOS | No passing record there yet: in the reporting platform run on main `0250f06ee` (run 50744409773) one memory-cap test failed on macOS and two on Windows, and the rest were skipped. macOS has no backstop; Windows' backstop (3 × the limit plus 64 MB plus 512 MB of commit) is provisional. |
 | A model at F = 400 on a slower processor | Its replay for meshing was measured at 12.2 s (version 9, 400 holes) and 14.9 to 16.0 s (stage 6c, a hole of 16 points patterned 25 times), against the worker's limit, 60 s since stage 8; a slower machine may still reach `CAD_WORKER` `timeout`. |
+| A model whose imports' checks and meshing together take longer than the worker's limit, when the checks are not kept from before | Meshing stops with `CAD_WORKER` `timeout` at every try: a stopped request keeps nothing. The checks of a solid imported under `accept` are not kept across an update of the CAD worker. Measured with NIST FTC-07 (AP242 edition 2) in a block, limit 64.2 s: three meshing requests in a row were stopped. Opening the model first keeps the checks (64.0 s, just within the limit), and meshing then took 38 s. Importing the file alone took 38 s. |
 
 ## Known limits at the close of the CAD work
 
