@@ -999,3 +999,30 @@ def test_a_material_no_region_uses_may_have_any_index():
     result = solve(tree)
     assert np.array_equal(result.arrays()["position"], solve(plate()).arrays()["position"])
     assert "spare" not in result.doc.summary() and "glass 1.5" in result.doc.summary()
+
+
+# ----------------------------------------------------------------------------- check_steps
+
+def test_the_step_check_of_a_document(tmp_path):
+    from simcase.cli import main
+    tree = shipped("tracing_proton_cyclotron")
+    plain = solve(tree)
+    summary = plain.summary()
+    assert summary["step_check"] == "not checked" and summary["largest_half_step_change"] is None
+    assert "half_step_change" not in plain.arrays() and any("not checked" in line for line in plain.log)
+    entry(tree)["check_steps"] = True
+    checked = solve(tree)
+    summary = checked.summary()
+    assert summary["step_check"].startswith("checked") and summary["largest_half_step_change"]["unit"] == "m"
+    assert summary["largest_half_step_change"]["value"] == checked.arrays()["half_step_change"].max() > 0
+    assert all(np.array_equal(a, checked.arrays()[k]) for k, a in plain.arrays().items())
+    assert not [d for d in checked.doc.diagnostics if d.code == "W-TRACE-LIMITED"]
+    entry(tree)["steps_per_interval"] = max(1, entry(tree)["steps_per_interval"] // 40)
+    texts = [d.message for d in solve(tree).doc.diagnostics if d.code == "W-TRACE-LIMITED"]
+    assert any("steps half as long" in text for text in texts)
+    source = tmp_path / "coarse.json"
+    source.write_text(json.dumps(tree))
+    assert main(["run", str(source), "--strict", "--out", str(tmp_path / "out")]) == 3
+    rays = shipped("tracing_glass_ball_rays")
+    entry(rays)["check_steps"] = True
+    assert refusal(rays) is not None
