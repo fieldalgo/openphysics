@@ -75,6 +75,9 @@ def reuse_key(doc: dict) -> str:
     """SHA-256 of the canonical ``geometry`` and ``mesh`` blocks: keys sorted, no spaces, ASCII,
     numbers as written (``reader.dumps``), so a change of either block changes the key."""
     blocks = {"geometry": doc.get("geometry"), "mesh": doc.get("mesh")}
+    from .. import conductor_edges
+    if (part := conductor_edges.digest_part(doc)) is not None:     # its open faces take part in the mesh
+        blocks["conductor_edges"] = part
     text = reader.dumps(blocks, sort_keys=True, separators=(",", ":"), ensure_ascii=True, allow_nan=False)
     return hashlib.sha256(text.encode("utf-8")).hexdigest()
 

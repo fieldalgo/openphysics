@@ -1435,6 +1435,8 @@ class _Handoff:
     h_field: object = None          # the distance gradings as meshloom's h_field (metres), or None
     notes: tuple = ()               # I-MESH-GRADING-CAPPED diagnostics of the gradings
     estimate_is_lower_bound: bool = False       # the count stopped as certainly over the limit
+    #: (tetrahedra without the grading to the conductor edges, the smallest size there in pm), or None
+    conductor_edges: tuple | None = None
 
 
 def _handoff(cx: Complex3D, comp: Component, mesh_opts: dict) -> _Handoff:
@@ -1480,10 +1482,20 @@ def _handoff(cx: Complex3D, comp: Component, mesh_opts: dict) -> _Handoff:
     h, estimate = _sizes(cx, comp, mesh_opts)
     from . import mesh3d_grading
     gradings = mesh3d_grading.resolve(cx, comp, mesh_opts.get("gradings") or [])
-    lower_bound = False
-    if gradings:                        # no grading: no term, the estimate is unchanged
+    lower_bound, plain, edge_notes = False, None, ()
+    if mesh_opts.get("conductor_edges") is not None:        # em.driven3d: void regions are perfect conductors
+        from . import conductor_edges
+        _edges, to_edges, edge_notes = conductor_edges.of_complex(cx, comp, region_sizes(cx, comp, mesh_opts)[0],
+                                                                  mesh_opts["conductor_edges"])
+    else:
+        to_edges = []
+    if gradings or to_edges:            # no grading: no term, the estimate is unchanged
         sizes = h if isinstance(h, dict) else dict.fromkeys((c.region for c in cx.cells if not c.void), h)
         base, limit = estimate, mesh_opts["element_count_limit"]
+        if to_edges:                    # the count without them, for the words of a refusal
+            plain = base + TETRAHEDRA_PER_VOLUME * mesh3d_grading.excess(
+                cx, sizes, gradings, max_cells=int(mesh3d_grading.QUADRATURE_CELLS_PER_LIMIT * limit))
+        gradings = gradings + to_edges
         # the work of the count is bounded by the document's own limit: a cell limit, and a stop as
         # soon as a lower bound of the estimate is over the limit (mesh3d_grading.excess)
         added = mesh3d_grading.excess(
@@ -1494,7 +1506,8 @@ def _handoff(cx: Complex3D, comp: Component, mesh_opts: dict) -> _Handoff:
         lower_bound = bool(getattr(added, "lower_bound", False))
     field = mesh3d_grading.size_function(gradings)
     return _Handoff(allpts, facets, face_ids, region_points, h, mesh_opts["element_count_limit"], estimate, field,
-                    tuple(mesh3d_grading.notes(comp, gradings)), lower_bound)
+                    tuple(mesh3d_grading.notes(comp, gradings)) + edge_notes, lower_bound,
+                    None if plain is None else (float(plain), min(g.asked_pm[0] for g in to_edges)))
 
 
 def _meshed(cx: Complex3D, f: Face3D) -> bool:
@@ -1721,7 +1734,21 @@ def _mesh_options(document: dict, comp: Component) -> dict:
             raise GeometryError(f"{where}.element_size: must be positive", path=f"{where}.element_size", code="E-DOMAIN")
         controls.append({"select": entry["select"], "size": control, "path": where})
     return {"size": size, "element_count_limit": limit, "controls": controls, "gradings": gradings,
-            "cylinder_rings": rings}
+            "cylinder_rings": rings, "conductor_edges": _conductor_edges(document, mesh, reader)}
+
+
+def _conductor_edges(document: dict, mesh: dict, reader) -> dict | None:
+    """``{"size": mesh.conductor_edge_size in pm or None, "open": port and absorbing names}`` of an
+    ``em.driven3d`` document, whose void regions are perfect conductors; None for every other document."""
+    from . import conductor_edges as ce
+    if ce.entry_of(document) is None:
+        return None
+    size = None
+    if "conductor_edge_size" in mesh:
+        size = reader.element_size(mesh["conductor_edge_size"], ce.KEY)
+        if size <= 0:
+            raise GeometryError(f"{ce.KEY}: must be positive", path=ce.KEY, code="E-DOMAIN")
+    return {"size": size, "open": ce.open_names(document)}
 
 
 def region_sizes(cx: Complex3D, comp: Component, opts: dict) -> tuple[dict, dict]:
@@ -2160,12 +2187,22 @@ def _prepare(document, component=None, *, through_meshloom: bool = False):
         error = GeometryError(f"component {comp.name!r}: {about} {ho.estimate:.0f} tetrahedra from the element sizes "
                               f"(T = 6.3 sum(V/s^3), s the element size, smaller in thin layers and gaps{stopped}); "
                               f"the limit is {opts['element_count_limit']} "
-                              "(mesh.element_count_limit)", path="mesh.element_count_limit", code="E-MESH-ESTIMATE")
+                              "(mesh.element_count_limit)" + _edges_words(comp, ho), path="mesh.element_count_limit", code="E-MESH-ESTIMATE")
         # for callers that show their own words: the number of the message, and whether it is a lower bound
         error.tetrahedra, error.lower_bound = int(f"{ho.estimate:.0f}"), ho.estimate_is_lower_bound
         raise error
     _check_covered_strips(cx, comp, opts["element_count_limit"])
     return cx, comp, ho, info
+
+
+def _edges_words(comp: Component, ho: _Handoff) -> str:
+    """What the grading to the conductor edges adds to a refused count, and what to change; "" without one."""
+    if ho.conductor_edges is None:
+        return ""
+    from .conductor_edges import length
+    plain, near = ho.conductor_edges
+    return (f". The mesh is graded to {length(comp, near)} at the sharp conductor edges; without that it is about "
+            f"{plain:.0f} tetrahedra. Use a larger mesh.conductor_edge_size or a larger mesh.element_size")
 
 
 def _mesh(cx: Complex3D, comp: Component, ho: _Handoff) -> Mesh3DResult:
