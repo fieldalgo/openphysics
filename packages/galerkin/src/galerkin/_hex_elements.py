@@ -236,13 +236,68 @@ class ElasticCells:
             return strain, stress - free[..., None, None] * np.eye(3)
         return self._strain_stress(displacement, None)
 
+    def quadratic_strain(self, displacement):
+        """The strain (E, Q, 3, 3) that linear theory drops, half of grad u . grad u^T with the incompatible modes in u."""
+        _, modes = self._unknowns(displacement, None)
+        gradient = np.einsum("eqai,eac->eqic", self.gradients, modes, optimize=True)
+        return np.einsum("eqik,eqjk->eqij", gradient, gradient) / 2
+
+    def dilatation(self, strain):
+        """What the lambda term uses of the trace of a strain that is not a displacement's: its projection for 27 nodes."""
+        trace = np.trace(strain, axis1=2, axis2=3)
+        if self.projection is None:
+            return trace
+        basis = self.projection[0]
+        weighted = (self.weights[..., None] * basis).transpose(0, 2, 1)
+        return np.matmul(basis, np.linalg.solve(np.matmul(weighted, basis), np.matmul(weighted, trace[..., None])))[..., 0]
+
+    def initial(self, strain):
+        """``(load (E, k), internal (E, 12) or None)`` of a strain (E, Q, 3, 3) that the cells have without stress: ``thermal``
+        for any symmetric tensor."""
+        count, n = len(strain), self.gradients.shape[2]
+        stress = 2 * self.shear[:, None, None, None] * strain
+        load = np.einsum("eq,eqij,eqaj->eai", self.weights, stress, self.gradients, optimize=True).reshape(count, 3 * n)
+        trace = np.trace(strain, axis1=2, axis2=3)
+        if self.projection is None:
+            flat = self.gradients.reshape(count, -1, 3 * n)
+            load = load + self.lame[:, None] * np.matmul((self.weights * trace)[:, None], flat)[:, 0]
+            extra = (3 * self.lame + 2 * self.shear)[:, None] * np.matmul((self.weights * trace)[:, None], self.volumetric)[:, 0]
+            load = np.concatenate([load, extra], axis=1)
+        else:
+            basis, coefficients = self.projection
+            load = load + self.lame[:, None] * np.matmul(np.matmul((self.weights * trace)[:, None], basis), coefficients)[:, 0]
+        k = self.external
+        if load.shape[1] == k:
+            return load, None
+        inner = np.linalg.solve(self.stiffness[:, k:, k:], load[:, k:, None])
+        return load[:, :k] - np.matmul(self.stiffness[:, :k, k:], inner)[..., 0], inner[..., 0]
+
+    def work(self, first, second):
+        """(E,) J: the integral of the stress of one strain, ``(strain, dilatation)``, over another."""
+        return ((self.weights * (2 * self.shear[:, None] * np.einsum("eqij,eqij->eq", first[0], second[0])
+                                 + self.lame[:, None] * first[1] * second[1])).sum(axis=1))
+
+    def tensors(self, displacement, internal=None):
+        """``(strain, dilatation)`` of cell displacements for ``work``: the strain of the shear term and what the lambda term
+        uses of its trace."""
+        unknowns, modes = self._unknowns(displacement, internal)
+        gradient = np.einsum("eqai,eac->eqci", self.gradients, modes, optimize=True)
+        strain = (gradient + gradient.transpose(0, 1, 3, 2)) / 2
+        if self.volumetric is not None:
+            strain = strain + np.einsum("eqm,em->eq", self.volumetric, unknowns[:, modes.shape[1] * 3:])[..., None, None] * np.eye(3)
+        if self.projection is None:
+            return strain, np.trace(strain, axis1=2, axis2=3)
+        basis, coefficients = self.projection
+        return strain, np.einsum("eqm,emk,ek->eq", basis, coefficients, unknowns, optimize=True)
+
     def nodal_forces(self, stress):
         """Forces (E, n, 3) on the nodes that balance ``stress`` (E, Q, 3, 3) of ``strain_stress``: with the internal
         modes and the projection in that stress, they are the eliminated stiffness times the displacements."""
         nodes = self.external // 3
         return np.einsum("eq,eqij,eqaj->eai", self.weights, stress, self.gradients[:, :, :nodes], optimize=True)
 
-    def _strain_stress(self, displacement, internal):
+    def _unknowns(self, displacement, internal):
+        """All unknowns (E, k + 12 | k) of the cells, the eliminated ones found again, and those with a gradient (E, n, 3)."""
         # A rigid translation is removed first: it has no strain and can be far larger than what has.
         relative = displacement - displacement[:, :1]
         k, n = self.external, self.gradients.shape[2]
@@ -251,8 +306,12 @@ class ElasticCells:
             load = np.matmul(self.stiffness[:, k:, :k], unknowns[..., None])
             modes = -np.linalg.solve(self.stiffness[:, k:, k:], load)[..., 0]
             unknowns = np.concatenate([unknowns, modes if internal is None else modes + internal], axis=1)
-        gradient = np.einsum("eqai,eac->eqci", self.gradients, unknowns[:, :3 * n].reshape(len(relative), n, 3),
-                             optimize=True)
+        return unknowns, unknowns[:, :3 * n].reshape(len(relative), n, 3)
+
+    def _strain_stress(self, displacement, internal):
+        unknowns, modes = self._unknowns(displacement, internal)
+        n = self.gradients.shape[2]
+        gradient = np.einsum("eqai,eac->eqci", self.gradients, modes, optimize=True)
         strain = (gradient + gradient.transpose(0, 1, 3, 2)) / 2
         identity = np.eye(3)
         if self.volumetric is not None:

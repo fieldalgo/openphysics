@@ -7,12 +7,15 @@ import pytest
 from galerkin import large_deflection
 from galerkin.elasticity import solve_elasticity
 from galerkin.elasticity3d import solve_elasticity_3d
+from galerkin.hexahedra import (HexMesh3D, QuadraticHexMesh3D, box_hex_mesh, estimate_large_deflection_hex_3d,
+                                solve_elasticity_hex_3d)
 from galerkin.hyperelasticity3d import solve_hyperelastic_3d
 from galerkin.laminated_plate import IsotropicPly
 from galerkin.large_deflection import LargeDeflection, estimate_large_deflection, estimate_plate_large_deflection
 from galerkin.mesh import parametric_shell_mesh, rectangle_mesh
 from galerkin.mesh3d import Mesh3D, box_mesh
 from galerkin.mindlin_plate import solve_mindlin_plate
+from galerkin.quadratic_mesh3d import QuadraticMesh3D
 from galerkin.shell import planar_shell_mesh, solve_laminated_shell, solve_shell
 
 MATERIAL = {"youngs_modulus": 1.0, "poisson_ratio": 0.3}
@@ -145,3 +148,85 @@ def test_a_column_that_hardly_deflects(load, side, least, most):
                               traction={"right": (-load*euler*MATERIAL["youngs_modulus"], -side*tip*MATERIAL["youngs_modulus"])}, **MATERIAL)
     ratio = estimate_large_deflection(mesh, displacement=result.displacement, plane="stress", prescribed_displacement=held, **MATERIAL).ratio
     assert least <= ratio <= most
+
+
+# ----------------------------------------------------------------------------- hexahedra
+
+def hexahedra(order, cells=(20, 1, 1), size=(20.0, 1.0, 1.0), rise=0.0, right=(0, 1, 2), square=False):
+    """``strip`` (or a plate held on its four sides, ``square``) on 8- or 27-node cells."""
+    mesh = box_hex_mesh(*(np.linspace(0, s, n + 1) for s, n in zip(size, cells)))
+    x = mesh.nodes.copy()
+    x[:, 2] += rise*4*x[:, 0]/20*(1 - x[:, 0]/20)
+    mesh = HexMesh3D(x, mesh.hexes, tagged_faces=mesh.tagged_faces)
+    mesh = mesh if order == 1 else QuadraticHexMesh3D.from_mesh(mesh)
+    sides = {"x0": (0, 1, 2), "x1": right, **{y: (0, 1, 2) if square else (1,) for y in ("y0", "y1")}}
+    return mesh, {(int(n), c): 0.0 for tag, cs in sides.items() for n in mesh.boundary[tag] for c in cs}
+
+
+def hex_ratio(mesh, held, load, **more):
+    u = solve_elasticity_hex_3d(mesh, prescribed_displacement=held, traction={"z1": (0, 0, load)}, **MATERIAL).displacement
+    return estimate_large_deflection_hex_3d(mesh, displacement=u, prescribed_displacement=held, **{**MATERIAL, **more}), np.abs(u).max()
+
+
+@pytest.mark.parametrize("order", [1, 2])
+@pytest.mark.parametrize("rise, load, true", [(0, -1e-4, .899), (0, -2e-4, .756), (0, -8e-4, .408), (1.5, -1e-4, 1.162), (1.5, 8e-4, .597)])
+def test_hexahedra_against_large_deformation(order, rise, load, true):
+    """One cell through the strip or arch; ``true`` is solve_hyperelastic_3d on ten-node tetrahedra (20 x 1 x 2 boxes)."""
+    found, _w = hex_ratio(*hexahedra(order, rise=rise), load)
+    assert found.second_solve and found.ratio == pytest.approx(true, abs=.015)
+
+
+def test_the_true_ratio_of_the_strip_on_ten_node_tetrahedra():
+    """One of the figures above, solved here."""
+    flat = box_mesh(20.0, 1.0, 1.0, 20, 1, 2)
+    mesh = QuadraticMesh3D.from_mesh(flat)
+    sides = {"x0": (0, 1, 2), "x1": (0, 1, 2), "y0": (1,), "y1": (1,)}
+    held = {(int(n), c): 0.0 for tag, cs in sides.items() for n in mesh.boundary[tag] for c in cs}
+    given = {"prescribed_displacement": held, "traction": {"z1": np.array([0, 0, -2e-4])}, **MATERIAL}
+    large = np.abs(solve_hyperelastic_3d(mesh, load_steps=3, **given).displacement).max()
+    assert large/np.abs(solve_elasticity_3d(mesh, **given).displacement).max() == pytest.approx(.756, abs=.003)
+
+
+@pytest.mark.parametrize("order", [1, 2])
+def test_a_clamped_plate_of_hexahedra_and_regions(order):
+    mesh, held = hexahedra(order, (8, 8, 1), (20.0, 20.0, 1.0), square=True)
+    found, _w = hex_ratio(mesh, held, -4e-4)
+    assert found.ratio == pytest.approx(.821, abs=.02)
+    linear = box_hex_mesh(np.linspace(0, 20, 9), np.linspace(0, 20, 9), [0, 1])
+    linear = HexMesh3D(linear.nodes, linear.hexes, tagged_faces=linear.tagged_faces, regions=(np.arange(64) % 2), region_names=["a", "b"])
+    split = linear if order == 1 else QuadraticHexMesh3D.from_mesh(linear)
+    again, _w = hex_ratio(split, held, -4e-4, youngs_modulus={"a": 1.0, "b": 1.0})
+    assert again.ratio == pytest.approx(found.ratio, rel=1e-9)
+
+
+def test_a_strain_without_stress_is_the_thermal_one():
+    """``initial`` of an isotropic strain gives the load and the internal modes of ``thermal``, on skewed cells of both orders."""
+    from galerkin import _hex_elements as cells
+    rng = np.random.default_rng(3)
+    corners = (cells.CORNERS + rng.uniform(-.2, .2, (4, 8, 3)))*[3, 1, .2]
+    for order, count in ((1, 8), (2, 27)):
+        rule = cells.Rule(order)
+        chunk = cells.ElasticCells(rule, corners, np.full(4, .4), np.full(4, .6))
+        nodal = rng.uniform(0, 1e-3, (4, count))
+        warm = chunk.thermal(nodal)
+        load, internal = chunk.initial((nodal @ rule.value.T)[..., None, None]*np.eye(3))
+        assert load == pytest.approx(warm.load, rel=1e-9, abs=1e-15)
+        assert (internal is None and warm.internal is None) or internal == pytest.approx(warm.internal, rel=1e-9, abs=1e-15)
+        u = rng.uniform(-1, 1, (4, count, 3))
+        strain, stress = chunk.strain_stress(u)
+        own = chunk.tensors(u)
+        assert chunk.work(own, own) == pytest.approx(np.einsum("eak,eak->e", chunk.nodal_forces(stress), u), rel=1e-9)
+
+
+def test_when_the_second_solve_of_hexahedra_is_made(monkeypatch):
+    mesh, held = hexahedra(1)
+    assert hex_ratio(mesh, held, -1e-6)[0] == LargeDeflection(1.0, False)
+    u = solve_elasticity_hex_3d(mesh, prescribed_displacement=held, traction={"z1": (0, 0, -2e-4)}, **MATERIAL).displacement
+    given = {"displacement": u, "prescribed_displacement": held, **MATERIAL}
+    assert estimate_large_deflection_hex_3d(mesh, **{**given, "displacement": 0*u}) == LargeDeflection(1.0, False)
+    with pytest.raises(ValueError, match="must be zero"):
+        estimate_large_deflection_hex_3d(mesh, **{**given, "prescribed_displacement": {(0, 0): 1.0}})
+    with pytest.raises(ValueError, match="one row per node"):
+        estimate_large_deflection_hex_3d(mesh, **{**given, "displacement": u[1:]})
+    monkeypatch.setattr(large_deflection, "UNKNOWNS", 100)
+    assert estimate_large_deflection_hex_3d(mesh, **given) == LargeDeflection(None, False)
