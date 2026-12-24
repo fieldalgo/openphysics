@@ -4,6 +4,8 @@
 
 [Documentation home](../../README.md)
 
+New to this? Start with the [guided example](joule3d_tutorial.md).
+
 `joule.transient3d` solves transient heat conduction, C ∂T/∂t − ∇·(k∇T) = J·E, heated by DC
 conduction −∇·(σ(T)∇V) = 0, on one `3d` component of a version 1 geometry block, in format 0.3
 documents. The electrical conductivity may depend on the temperature (the `linear_resistivity`

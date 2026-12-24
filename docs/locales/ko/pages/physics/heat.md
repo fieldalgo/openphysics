@@ -15,6 +15,8 @@
 - [첫 냉각 해석: 공기 채널 속의 칩](../packages/galerkin/conjugate_heat_tutorial.md)
 - [첫 3D 열 문서: 냉각판 위의 칩](../packages/simcase/thermal_steady3d_tutorial.md)
 - [시간에 따른 첫 3D 열 문서: 데워지는 칩](../packages/simcase/thermal_transient3d_tutorial.md)
+- [첫 3D 줄 발열 문서: 232 A가 흐르는 구리 띠](../packages/simcase/joule3d_tutorial.md)
+- [첫 단위 셀: 구리 비아가 있는 회로 기판](../packages/simcase/homogenization_tutorial.md)
 - [첫 응고 해석: 차가운 벽에서 자라는 얼음](../packages/galerkin/phase_change_tutorial.md)
 
 ## 실행 경로와 한계

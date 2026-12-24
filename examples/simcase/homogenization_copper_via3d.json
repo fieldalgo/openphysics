@@ -1,0 +1,60 @@
+{
+  "openphysics": "0.3",
+  "name": "Effective conductivity of a circuit board with a copper via every millimetre",
+  "geometry": {
+    "version": 1,
+    "components": {
+      "cell": {
+        "dimension": "3d",
+        "length_unit": "mm",
+        "domain": {
+          "xmin": 0,
+          "xmax": 1.0,
+          "ymin": 0,
+          "ymax": 1.0,
+          "zmin": 0,
+          "zmax": 0.2
+        },
+        "background": {
+          "material": "FR4"
+        },
+        "features": [
+          {
+            "name": "via",
+            "type": "cylinder",
+            "cx": 0.5,
+            "cy": 0.5,
+            "r": 0.15,
+            "zmin": 0,
+            "zmax": 0.2,
+            "material": "copper"
+          }
+        ]
+      }
+    }
+  },
+  "materials": {
+    "FR4": {
+      "thermal_conductivity": "0.3 W/(m K)"
+    },
+    "copper": {
+      "thermal_conductivity": "390 W/(m K)"
+    }
+  },
+  "physics": {
+    "cell": {
+      "type": "thermal.homogenization3d",
+      "cell": "mirrored_octant"
+    }
+  },
+  "mesh": {
+    "element_size": "0.1 mm"
+  },
+  "study": {
+    "type": "single"
+  },
+  "results": {
+    "save_fields": true,
+    "plots": false
+  }
+}
