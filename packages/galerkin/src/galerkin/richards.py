@@ -71,6 +71,9 @@ AIR_ENTRY_HINT_EXPONENT = 1.2
 AIR_ENTRY_NEAR_SATURATION = 0.05
 #: ... and Newton has stopped: the last head update below this (m; addendum 1 of that registration)
 AIR_ENTRY_STALL_UPDATE = 1e-6
+#: the steady default guess under free drainage alone: in a soil whose Ks the mean drained flux reaches, the guess is
+#: the head at which K is this fraction of Ks (amendment 1 of the free-drainage guess registration), never 0
+DRAINAGE_GUESS_CAP = 0.99
 
 
 class VanGenuchtenMualem:
@@ -1369,6 +1372,85 @@ def _air_entry_hint(problem, h=None, update=None):
             "constant factor below the air-entry head)")
 
 
+def _head_of_conductivity(soil, k):
+    """The head h < 0 with K(h) = k (0 < k < Ks) of the soil's own law, by bisection on log(-h) (K falls as -h
+    grows); clamped to -h in [e^-40, e^25] m."""
+    def conductivity(x):
+        return float(_k_and_derivative(soil, np.array([-math.exp(x)]))[0][0])
+    lo, hi = -40.0, 25.0
+    if conductivity(hi) >= k:
+        return -math.exp(hi)
+    if conductivity(lo) <= k:
+        return -math.exp(lo)
+    for _ in range(200):
+        mid = 0.5 * (lo + hi)
+        if conductivity(mid) > k:
+            lo = mid
+        else:
+            hi = mid
+        if hi - lo <= 1e-14:
+            break
+    return -math.exp(0.5 * (lo + hi))
+
+
+def _drainage_guess(problem):
+    """(guess, q_mean) of the steady default where only free drainage sets the level, or (None, None) (registered
+    before the code, with its amendment 1). It applies with a free-drainage tag and no prescribed head, seepage face or
+    water level, when D = sum (g_hat . n) L over the free-drainage edges is > 0 and the net inflow Q (the prescribed
+    inward fluxes, outward ones included, plus the positive part of each atmospheric tag's potential rate) is > 0:
+    with q_mean = Q / D each node's guess is the head with K = min(q_mean, DRAINAGE_GUESS_CAP Ks) in the soil of its
+    elements, the smallest where soils meet (the unit-gradient state of a column). With q_mean > Ks of every soil and
+    no atmospheric tag no steady state exists (the outflow is at most max Ks D): refused before Newton."""
+    if not problem.drainage or len(problem.fixed_heads) or problem.seepage_tags or problem.levels:
+        return None, None
+    drained = sum(float(np.sum(item[1])) for item in problem.drainage.values())
+    if not drained > 0:
+        return None, None
+    _, given, _ = problem.flux_load(None)
+    inflow = (sum(given[tag] for tag in problem.fluxes)
+              + sum(max(given[tag], 0.0) for tag in problem.atmospheric))
+    if not inflow > 0:
+        return None, None
+    mean = inflow / drained
+    largest = max(s.saturated_hydraulic_conductivity for s in problem.soils)
+    if mean > largest and not problem.atmospheric:
+        raise RichardsConvergenceError(
+            f"solve_steady_richards: no steady state: more water enters ({inflow:.4g} m^2/s over the free-drainage "
+            f"edges' projected length {drained:.4g} m, a mean {mean:.4g} m/s) than the soil carries by gravity (the "
+            f"largest saturated_hydraulic_conductivity is {largest:.4g} m/s): free drainage takes at most Ks per unit of "
+            "projected length and the body has no other outlet; add a seepage_face, a prescribed_pressure_head or a "
+            "water_level_elevation, or let less water in")
+    guess = np.full(problem.N, np.inf)
+    for soil, idx in zip(problem.soils, problem.groups):
+        k = min(mean, DRAINAGE_GUESS_CAP * soil.saturated_hydraulic_conductivity)
+        nodes = np.unique(problem.tris[idx])
+        guess[nodes] = np.minimum(guess[nodes], _head_of_conductivity(soil, k))
+    guess[~np.isfinite(guess)] = 0.0
+    return guess, mean
+
+
+def _drainage_saturation_hint(problem, guess):
+    """The refusal's sentence when the free-drainage guess applied and its steady state lies within
+    AIR_ENTRY_NEAR_SATURATION of saturation in a van Genuchten-Mualem soil with n < 2 and no air entry."""
+    if guess is None:
+        return ""
+    found = []
+    for soil, idx in zip(problem.soils, problem.groups):
+        if not (isinstance(soil, VanGenuchtenMualem) and soil.air_entry_head is None
+                and soil.van_genuchten_exponent < 2):
+            continue
+        head = float(np.max(guess[np.unique(problem.tris[idx])]))
+        if head > -AIR_ENTRY_NEAR_SATURATION:
+            found.append((soil.van_genuchten_exponent, head))
+    if not found:
+        return ""
+    n, head = min(found)
+    return (f"; under free drainage alone the steady state lies within {AIR_ENTRY_NEAR_SATURATION:g} m of saturation "
+            f"in a soil with van_genuchten_exponent {n:g} < 2 (its unit-gradient head is {head:.3g} m), where K has an "
+            "unbounded slope and Newton may find no steady solution from any guess: give the soil an air_entry_head "
+            "(for example -0.02 m), or run solve_richards from a drier state until the heads stop changing")
+
+
 def _outward_flux_hint(problem):
     """The steady refusal's sentence when a flux tag takes water out (review 6, post hoc): a steady soil may not be
     able to lift that much water to the surface, as the transient run's evaporation refusal says."""
@@ -1769,8 +1851,11 @@ def solve_steady_richards(mesh, *, soil, gravity_direction, prescribed_pressure_
     potentials (their limits are not scaled) and of (h_data - h_guess) at the prescribed heads and held water-level
     nodes, each solved by Newton from the last; the switching rule of the seepage and atmospheric nodes runs within
     each continuation step. initial_pressure_head (m, scalar, (N,) or a callback (points)) is the guess; None is
-    the mean of the prescribed heads and held water-level heads at their nodes (0 without them; a guess at h >= 0
-    everywhere leaves Newton no derivative of K, so give one below 0 when only free drainage sets the level). The
+    the mean of the prescribed heads and held water-level heads at their nodes, or, when only free drainage sets the
+    level (no prescribed head, seepage face or water level) and water enters, the unit-gradient state: each node at
+    the head where K equals the net inflow over sum (g_hat . n) L of the free-drainage edges, in its soil (at most
+    DRAINAGE_GUESS_CAP Ks; the smallest where soils meet); else 0, where Newton has no derivative of K. With more
+    inflow than every soil's Ks carries and no atmospheric tag, no steady state exists and the solve is refused. The
     stopping rule is that of solve_richards with the tag rates alone as its scale and A without dt and the storage
     (sum_e |K_e k_ij| |h_j| + |g_i|). A steady solve needs a prescribed_pressure_head, seepage_face,
     free_drainage, atmospheric_boundary or water_level_elevation tag (free drainage fixes the level through K(h)).
@@ -1801,9 +1886,14 @@ def solve_steady_richards(mesh, *, soil, gravity_direction, prescribed_pressure_
     passes = _count(seepage_passes, "seepage_passes", 1)
     data = problem.head_rows.values(None)
     held, _held_tags = problem.level_held(None)
+    drainage_guess = None
     if initial_pressure_head is None:
         values = list(data.values()) + [v for n, v in held.items() if n not in data]
-        guess = np.full(problem.N, float(np.mean(values)) if values else 0.0)
+        drainage_guess, _mean = _drainage_guess(problem)
+        if drainage_guess is not None:
+            guess = drainage_guess.copy()
+        else:
+            guess = np.full(problem.N, float(np.mean(values)) if values else 0.0)
     else:
         guess = _initial_head(initial_pressure_head, problem.nodes)
     stepper = _Stepper(problem, True, head_tol, res_tol, limit, passes)
@@ -1829,7 +1919,7 @@ def solve_steady_richards(mesh, *, soil, gravity_direction, prescribed_pressure_
         raise RichardsConvergenceError(
             f"solve_steady_richards: no converged solution at continuation step {k} of {steps}: {why}"
             f"{_evaporation_hint(problem, why, limit)}{air}"
-            f"{_outward_flux_hint(problem)}") from why
+            f"{_outward_flux_hint(problem)}{_drainage_saturation_hint(problem, drainage_guess)}") from why
     finally:
         problem.fluxes, problem.atmospheric = fluxes, atmospheric
     rates, parts, seep_part = problem.rates(R, st, given, drain_rates)
