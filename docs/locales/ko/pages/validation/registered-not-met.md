@@ -3415,6 +3415,13 @@
   - **다음 조치:** "그것을 위한 검사는 더하지 않습니다"
   - **영향:** 층류 유동 속 공액 열전달(`thermal.conjugate2d`, `thermal.conjugate3d`): 확립되지 않음: "잡지 못함: 고체에서 ρc는 u = 0에 곱해지므로 온도가 비트 단위로 같습니다"
 
+### [crack_life.md](../packages/simcase/crack_life.md)
+
+- **항목** ([표면 균열의 검증](../packages/simcase/crack_life.md#표면-균열의-검증)): 검사: S3; 경우: 같음, 등록한 대로 Heun 방법만; 문턱: 같음; 측정: **등록, 미충족**: c 1.0과 2.3 %, 수명 0.85와 2.0 %
+  - **원인:** 문서에 없음
+  - **다음 조치:** "푼 K로 경로를 다시 적분하는 것은 Heun 방법만으로 S3의 문턱을 넘은 뒤, S4를 돌리기 전에 더했습니다."
+  - **영향:** 상자 안 균열의 피로 수명 (`results.crack_growth`): 확립되지 않음: "같음, 등록한 대로 Heun 방법만"
+
 ### [elastohydrodynamic_contact.md](../packages/simcase/elastohydrodynamic_contact.md)
 
 - **항목** ([측정한 원판](../packages/simcase/elastohydrodynamic_contact.md#측정한-원판)): 기준: M1, 열을 넣은 가장 얇은 막을 측정값으로 나눈 비. 구름, 1.0 GPa, 65와 90 °C, 속력 셋; 한계: 여섯 모두 0.6~1.4; 결과: **등록됨, 미충족**: 1.24, 1.52, 1.36; 1.17, 1.32, 1.25
@@ -3425,13 +3432,6 @@
   - **원인:** "65 °C의 네 점에서는 해석기가 멈춤"
   - **다음 조치:** "해석기를 바꿨습니다"
   - **영향:** 윤활 접촉 문서(`mechanics.elastohydrodynamic_contact`): 확립되지 않음: "M3, 열을 넣은 마찰의 미끄럼 부분"
-
-### [crack_life.md](../packages/simcase/crack_life.md)
-
-- **항목** ([표면 균열의 검증](../packages/simcase/crack_life.md#표면-균열의-검증)): 검사: S3; 경우: 같음, 등록한 대로 Heun 방법만; 문턱: 같음; 측정: **등록, 미충족**: c 1.0과 2.3 %, 수명 0.85와 2.0 %
-  - **원인:** 문서에 없음
-  - **다음 조치:** "푼 K로 경로를 다시 적분하는 것은 Heun 방법만으로 S3의 문턱을 넘은 뒤, S4를 돌리기 전에 더했습니다."
-  - **영향:** 상자 안 균열의 피로 수명 (`results.crack_growth`): 확립되지 않음: "같음, 등록한 대로 Heun 방법만"
 
 ### [electrochemistry2d.md](../packages/simcase/electrochemistry2d.md)
 
@@ -3754,9 +3754,9 @@
   - **다음 조치:** 문서에 없음
   - **영향:** 3D 구성 요소의 볼트, 이음, 링크, 스프링: 확립되지 않음: "검사 시간 / 풀이 시간, 가장 큰 값"
 - **항목** ([검증](../packages/simcase/mechanics_connections3d.md#검증)): - **등록, 미충족.** 몸통 끝을 주철에 낸 깊이 5/16 in 구멍의 바닥에 붙이고 6, 4, 3 mm에서 쟀습니다. 조임량이 23.1, 23.5, 26.4 % 크고(문턱 10 %), 메시마다 변화가 커지며(줄어야 함), 조인 부품은 가까운 공개 값보다 45, 46, 49 % 무릅니다(문턱 25 %).
-  - **원인:** TODO
-  - **다음 조치:** TODO
-  - **영향:** TODO
+  - **원인:** "붙인 끝은 몸통만 한 원판을 당기는데, 원뿔 식은 하중이 볼트 지름의 1.5배 넓이로 들어간다고 봅니다."
+  - **다음 조치:** 문서에 없음
+  - **영향:** 3D 구성 요소의 볼트, 이음, 링크, 스프링: 확립되지 않음: "몸통 끝을 주철에 낸 깊이 5/16 in 구멍의 바닥에 붙이고"
 
 ### [mechanics_contact2d.md](../packages/simcase/mechanics_contact2d.md)
 
@@ -3845,9 +3845,9 @@
 ### [mechanics_prestressed_harmonic3d.md](../packages/simcase/mechanics_prestressed_harmonic3d.md)
 
 - **항목** ([검증](../packages/simcase/mechanics_prestressed_harmonic3d.md#검증)): 검사: PH5; 경우: 좌굴 하중의 0.9배에서 0 Hz, 길이 200 mm 외팔보, 확장 정밀도로 푼 K + K_σ의 정적 처짐과 비교; 문턱: ≤ 1e-9; 측정: **미충족**: BLAS 커널 넷에서 5.4e-10, 7.8e-10, 1.2e-9, 1.7e-9
-  - **원인:** TODO
-  - **다음 조치:** TODO
-  - **영향:** TODO
+  - **원인:** "이만큼 가는 봉이 이만큼 좌굴에 가까우면 배정밀도의 한계에 닿습니다."
+  - **다음 조치:** "이 결과를 본 뒤 시험의 봉을 100 mm로 바꾸었고, 거기서는 같은 커널 넷에서 차이가 1.7e-10 이하입니다."
+  - **영향:** 정적 하중을 받는 3D 구성 요소의 조화 응답 (`mechanics.prestressed_harmonic3d`): 확립되지 않음: "좌굴 하중의 0.9배에서 0 Hz, 길이 200 mm 외팔보"
 
 ### [mechanics_thermoelastic3d.md](../packages/simcase/mechanics_thermoelastic3d.md)
 
