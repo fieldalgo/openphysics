@@ -881,3 +881,19 @@ def test_no_w_avalanche_breakdown_below_the_limit():
     doc = Document.from_dict(tree)
     run(doc, verbose=False)
     assert not [d for d in doc.diagnostics if d.code == "W-AVALANCHE-BREAKDOWN"]
+
+
+def test_w_avalanche_mesh_and_contact_are_late_codes(monkeypatch):
+    """The two resolution checks reach the document as late codes at their paths: with the engine's limits moved so
+    that the pn strip at -1 V trips both, W-AVALANCHE-MESH at mesh.element_size and W-AVALANCHE-CONTACT at the
+    contacts, each once."""
+    import galerkin.semiconductor as engine
+    monkeypatch.setattr(engine, "IONISATION_CELLS_LIMIT", float("inf"))
+    monkeypatch.setattr(engine, "CONTACT_IONISATION_LIMIT", -1.0)
+    tree = ionising()
+    tree["physics"]["dev"]["contacts"]["anode"]["voltage"] = {"unit": "V", "values": [-1.0]}
+    doc = Document.from_dict(tree)
+    run(doc, verbose=False)
+    codes = [(d.code, d.path) for d in doc.diagnostics if d.code.startswith("W-AVALANCHE")]
+    assert ("W-AVALANCHE-MESH", "mesh.element_size") in codes and ("W-AVALANCHE-CONTACT", "physics.dev.contacts") in codes
+    assert len(codes) == 2

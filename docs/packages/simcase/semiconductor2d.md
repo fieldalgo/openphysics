@@ -99,6 +99,11 @@ Delaunay for it, and the engine refuses meshine's region meshes (galerkin's vali
   multiplication estimate (`1 / (1 - e int G / I)`) exceeds 1e3, so the point is past avalanche breakdown. The
   current there is limited by the series resistance and space charge, and Chynoweth's local model is outside its
   range. It names the first such point and the last one below. `--strict` stops on it; `accept` acknowledges it.
+- **`W-AVALANCHE-CONTACT`** (after the solve, at `physics.<name>.contacts`): an element left out of the generation
+  next to an ohmic contact holds `alpha h` above 1e-2, so the depleted region reaches the contact (reach-through) and
+  the multiplication in those cells is not counted.
+- **`W-AVALANCHE-MESH`** (after the solve, at `mesh.element_size`): fewer than 5 cells lie across the ionisation
+  length `1/alpha` at the peak field, so the multiplication is not resolved.
 - **Doping** — one of these, not both (`E-CONTRACT`):
   - `doping`: a region table `{region: {"donor_concentration", "acceptor_concentration"}}`.
     - A semiconductor region left out is refused: no zero is assumed, so write `"0 1/cm^3"`.

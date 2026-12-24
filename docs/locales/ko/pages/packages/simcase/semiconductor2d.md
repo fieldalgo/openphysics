@@ -91,6 +91,10 @@ diode.save("out/diode")                       # summary.json, fields.npz, iv.csv
   (`1 / (1 - e int G / I)`)이 1e3을 넘어, 그 점은 사태 항복을 넘었습니다. 그곳의 전류는 직렬 저항과 공간 전하가 정하고,
   Chynoweth의 국소 모형은 적용 범위 밖입니다. 첫 그런 점과 그 아래 마지막 점을 밝힙니다. `--strict`는 여기서 멈추고,
   `accept`로 확인할 수 있습니다.
+- **`W-AVALANCHE-CONTACT`**(풀이 뒤, `physics.<이름>.contacts`): ohmic 접촉 옆에서 생성에서 빠진 요소의 `alpha h`가 1e-2를
+  넘어, 공핍 영역이 접촉에 닿았고(도달 관통) 그 셀들의 증배가 세어지지 않습니다.
+- **`W-AVALANCHE-MESH`**(풀이 뒤, `mesh.element_size`): 정점 전기장에서 이온화 길이 `1/alpha`에 걸친 셀이 5개보다 적어,
+  증배가 해상되지 않습니다.
 - **도핑** — 다음 중 하나만 씁니다. 둘 다 쓰면 거부합니다(`E-CONTRACT`).
   - `doping`: 영역 표 `{영역: {"donor_concentration", "acceptor_concentration"}}`.
     - 빠진 반도체 영역은 거부합니다. 0을 가정하지 않으므로 `"0 1/cm^3"`라고 적습니다.
