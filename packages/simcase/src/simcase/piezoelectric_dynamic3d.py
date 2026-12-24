@@ -900,7 +900,7 @@ class Modes3DRunResult:
         result["ground_electrodes"] = list(p.get("ground_electrodes") or [])
         result["terminal_electrode"] = p["terminal_electrode"]
         result["floating_electrodes"] = list(p.get("floating_electrodes") or [])
-        result["pairing"] = {"rule": "shape", "mac_threshold": PAIRING_MAC, "rigid_fraction": RIGID_FRACTION, "rigid_scale": RIGID_SCALE}
+        result["pairing"] = {"rule": "shape", "mac_threshold": PAIRING_MAC, "rigid_fraction": RIGID_FRACTION}
         modes = []
         for k in range(len(self.status)):
             status = int(self.status[k])
