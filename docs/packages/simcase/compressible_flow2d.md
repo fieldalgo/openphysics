@@ -176,8 +176,10 @@ the measures reported and `steady_state.settled` null. `steady_state.signal_spee
 |u| + c with the assumed one; above 2 the words say that t_a was too long by that factor. The rule was added after
 a closed shock tube ended at 0.28 t_a, before its waves had reached the end walls, gave no warning.
 
-**Limit:** the windows are tenths of the run. At 10–20 transits a tenth is shorter than one acoustic round trip, so
-a slow slosh whose period is near 2 t_a can pass the range measure (a closed box at 12 t_a did, registered, not met).
+**Limits.** A closed domain sloshes without damping, and so does a duct closed at one end: **an outlet with a given
+pressure sends sound waves back** (a reflection of −1), so a pressure wave in a tube with a wall at one end and a
+`subsonic_outflow` at the other never dies away, however long the run, and `W-NOT-STEADY` is then right. Only an
+inflow or outflow that lets waves leave (as both ends of a through-flow channel largely do) damps the start-up.
 
 Any measure above its limit is `W-NOT-STEADY`: march longer, or the flow is unsteady (a slow resonance whose window
 means agree is caught by the ranges). The mass measures count only the boundaries gas can cross, and are null in a
