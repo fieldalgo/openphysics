@@ -102,7 +102,9 @@ def test_the_locking_warning_is_not_said_twice():
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
         response = solve_structural_harmonic_3d(mesh, **body, frequency=[10.0, 1000.0])
-        assert len(caught) == 1 and skipped_resonance(mesh, response=response, **body) is not None and len(caught) == 1
+        # the shape of the mesh before the solve, and the response after it, each once
+        assert [w.category.__name__ for w in caught] == ["LinearTetrahedraLockingWarning", "LockingWarning"]
+        assert skipped_resonance(mesh, response=response, **body) is not None and len(caught) == 2
 
 
 def test_only_a_response_is_taken():
