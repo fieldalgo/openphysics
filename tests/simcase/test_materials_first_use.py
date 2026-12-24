@@ -114,14 +114,22 @@ def test_the_homogenized_board_as_the_page_says(page, tmp_path):
     text = page.read_text(encoding="utf-8")
     board = next(b for b in re.findall(r"```json\n(.*?)```", text, re.S) if '"build_up"' in b)
     (tmp_path / "board.json").write_text(board, encoding="utf-8")
-    assert refusal(json.loads(board)).code == "E-MATERIAL-UNKNOWN"
-    lines = next(b for b in re.findall(r"```sh\n(.*?)```", text, re.S) if "--into board.json" in b).splitlines()
-    assert len(lines) == 4
-    for line in lines:
-        words = line.replace("examples/simcase", str(EXAMPLES)).split()
-        assert words[:3] == ["python", "-m", "simcase"]
-        done = simcase(*words[3:], cwd=tmp_path)
-        assert done.returncode == 0 and "note:" not in done.stderr, done.stderr
+    Document.from_dict(json.loads(board)).validate()                          # a page shows documents that run
+    blocks = [b.splitlines() for b in re.findall(r"```sh\n(.*?)```", text, re.S) if "board" in b]
+    assert [len(b) for b in blocks] == [3, 1]
+    for block in blocks:
+        for line in block:
+            words = line.replace("examples/simcase", str(EXAMPLES)).split()
+            assert words[:3] == ["python", "-m", "simcase"]
+            done = simcase(*words[3:], cwd=tmp_path)
+            assert done.returncode == 0 and "note:" not in done.stderr, done.stderr
+        if len(block) == 3:                                                   # the edit the page asks for
+            new = tmp_path / "board_with_stack.json"
+            tree = json.loads(new.read_text(encoding="utf-8"))
+            layer = tree["geometry"]["components"]["board"]["features"][0]["layers"][1]
+            assert (layer["name"], layer["material"]) == ("build_up", "core") and "build_up" in tree["materials"]
+            layer["material"] = "build_up"
+            new.write_text(json.dumps(tree), encoding="utf-8")
     summary = json.loads((tmp_path / "board" / "summary.json").read_text(encoding="utf-8"))
     assert "0.572 µm" in text
     with np.load(tmp_path / "board" / "fields.npz") as fields:
