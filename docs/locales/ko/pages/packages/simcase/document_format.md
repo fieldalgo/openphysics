@@ -286,6 +286,7 @@ geometry (length_unit mm): 40 mm x 20 mm = 0.04 m x 0.02 m; depth per metre (nul
 | `W-CONCENTRATION-OVERSHOOT` | 반응도 지정 플럭스도 없는 화학종이 지정 농도, bulk 농도, 초기 농도의 범위를 그 폭의 5 %보다 많이 벗어난 `species.transport2d` 결과. 농도가 빨리 변하는 곳의 메시가 너무 거침([화학종 수송](species_transport2d.md#결과)) |
 | `W-PRESCRIBED-INFLOW` | 입구의 이류 유입이 `prescribed_concentration`의 유입과, 가장 큰 지정 유입의 1 %보다 많이 다른 `species.transport2d` 결과. 농도가 다른 입구와 모서리에서 만나며, 한 절점은 두 값을 가질 수 없음. 답은 돌려주고, 차이는 요소 크기와 함께 줄어듦([화학종 수송](species_transport2d.md#결과)) |
 | `W-SKIN-DEPTH` | 도체 표면의 셀이 표피 깊이의 절반보다 높은 `em.eddy_current3d`, `em.induction_heating3d`, 사인으로 구동하는 `em.transient_eddy3d` 결과; 풀이 뒤 `mesh.element_size`에([표피 깊이](../galerkin/wave_cells.md#표피-깊이)); 또는 도체 표면에서 표피 깊이 하나에 요소가 하나보다 적은 `em.eddy_current2d`, `em.induction_heating_axisymmetric` 결과([세는 방법](em_eddy_current2d.md#결과)) |
+| `W-CONDUCTOR-LOSS-MESH` | 판을 따르는 자기장 속의 얇은 판처럼 셀 때문에 도체의 손실이 5 % 넘게 크다고 추정되는 `em.eddy_current3d`, `em.induction_heating3d` 결과; 풀이 뒤 `mesh.element_size`에([얇은 판](../galerkin/wave_cells.md#thin-sheets)) |
 | `W-ABSORBING-GUIDE` | 도파관의 끝에 흡수면이 있어 모드의 일부를 반사하는 `em.driven3d` 결과; 풀이 뒤 `physics.<name>.absorbing`에([흡수면](../galerkin/wave_cells.md#도파관-끝의-흡수면)) |
 
 아직 검사하지 않는 것: `W-TIME-SCALE`, `W-WIEDEMANN-FRANZ`, `W-SOUND-SPEED`,

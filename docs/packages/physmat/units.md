@@ -316,7 +316,7 @@ documents, `E-PATH-STOPPED` and `W-P1-LOCKING` of `mechanics.finite_strain_plast
 (`E-VALUE-FORM` and `E-GAIN` from `convert_array` and `convert_complex`), and
 messages are English. `I-CIRCLE-SIDES` of the region documents (a circle meshed with the fewest sides) and `I-CHECKED-AT-RUN` of `simcase validate` (a `thermal.phase_change2d` check that needs the mesh
 and is made when the document runs) are in the registry too, and so are `W-ENCLOSURE-BALANCE` of `thermal.steady3d`,
-`W-SKIN-DEPTH` of the eddy-current documents, `W-ABSORBING-GUIDE` of `em.driven3d`,
+`W-SKIN-DEPTH` and `W-CONDUCTOR-LOSS-MESH` of the eddy-current documents, `W-ABSORBING-GUIDE` of `em.driven3d`,
 `W-SMALL-STRAIN` of the linear mechanics types, `W-FEW-TIME-STEPS` of `mechanics.transient3d`
 and `W-CELLS-ACROSS` of the 3D flow documents (a passage that the mesh blocks or hardly resolves).
 

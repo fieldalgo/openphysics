@@ -45,6 +45,7 @@ CODES = {
     "PlasticLockingWarning": "W-P1-LOCKING",
     "RotorStepWarning": "W-ROTOR-STEP",
     "SkinDepthWarning": "W-SKIN-DEPTH",
+    "ConductorLossWarning": "W-CONDUCTOR-LOSS-MESH",
     "StaticFamilyNearCutoffWarning": "W-STATIC-MODES",
     "StepErrorEstimateWarning": "W-STEP-ERROR-ESTIMATE",
     "StepHalvesWarning": "W-STEP-HALVES-DISAGREE",

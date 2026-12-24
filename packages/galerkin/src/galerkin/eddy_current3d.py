@@ -68,6 +68,7 @@ from ._magnetostatics3d_common import reluctivity as _nu
 from ._magnetostatics3d_common import wall_faces as _wall_faces
 from .magnetostatics3d import compatibility_residual, conduction_current_density
 from .mesh3d import Mesh3D
+from ._conductor_cells import ConductorLossWarning, cell_losses, excess_of, note_loss
 from ._wave_cells import SkinDepthWarning, note_skin
 
 
@@ -150,6 +151,9 @@ class EddyCurrent3DResult:
     lorentz_force: np.ndarray | None = None     # (b, 3, k) N: int J x B (omega = 0) or 1/2 Re int J x B* (omega > 0)
     lorentz_torque: np.ndarray | None = None    # (b, 3, k) N m about the axis point (rotation) or the origin
     body_loss: np.ndarray | None = None         # (b, k) W
+    #: (k,) the estimated part by which the cells make the loss of the solid metal too high (inf: more than twofold); None at omega = 0 and with
+    #: motion. It holds for metal up to about a skin depth thick; in thicker metal it is too strict and may be far too large
+    loss_excess: np.ndarray | None = None
 
 
 def solve_eddy_current_3d(mesh: Mesh3D, *, angular_frequency, electrical_conductivity,
@@ -177,9 +181,9 @@ def solve_eddy_current_3d(mesh: Mesh3D, *, angular_frequency, electrical_conduct
     (A-phi; phi = 0 on flux walls). An element Peclet number mu sigma |v| h / 2 above 1 is refused unless
     accept_peclet=True (then MovingConductorPecletWarning). A zero velocity is no motion.
 
-    SkinDepthWarning when the cells on a conductor's surface are higher than half its skin depth. No warning for a sheet thinner than
-    that depth in a field along it: with n cells through its thickness d, of length l along the current, its loss is about
-    (1/n^2 + (l/d)^2)/2 too high.
+    SkinDepthWarning when the cells on a conductor's surface are higher than half its skin depth. ConductorLossWarning when the loss of a region
+    is estimated to be more than 5 % too high (``loss_excess``), as in a sheet thinner than that depth in a field along it: with n cells through its
+    thickness d, of length l along the current, its loss is about (1/n^2 + (l/d)^2)/2 too high. Not estimated with motion.
     """
     if solver not in ("direct", "hx-pcg"):
         raise ValueError(f'solver must be "direct" or "hx-pcg", got {solver!r}')
@@ -256,7 +260,7 @@ def solve_eddy_current_3d(mesh: Mesh3D, *, angular_frequency, electrical_conduct
                           _eddy3d_motion.MovingConductorBoundaryWarning, stacklevel=2)
     conducting = sigma > 0
     if w > 0:
-        note_skin(mesh, sigma, permeability, w, stacklevel=2)
+        coarse = note_skin(mesh, sigma, permeability, w, stacklevel=2)
     merged = np.unique(space.tet_edges[conducting]) if conducting.any() else None
     if w == 0:                                   # steady: the magnetostatic gauge, phi carries the conductors
         merged = None
@@ -386,6 +390,11 @@ def solve_eddy_current_3d(mesh: Mesh3D, *, angular_frequency, electrical_conduct
                     import warnings
                     warnings.warn(f"motion[{b}] has relative permeability != 1: lorentz_force and lorentz_torque are "
                                   "int J x B only, without the force on the magnetisation", UserWarning, stacklevel=2)
+    if w > 0 and moving is None and conducting.any():
+        missing, own = cell_losses(mesh, sigma, w, _at_centroids(space, e), B)
+        extra["loss_excess"] = excess_of(missing.sum(axis=0), own.sum(axis=0))
+        # A region that the skin depth rule names has cells for which the estimate is no longer made.
+        note_loss(mesh, missing, own, stacklevel=2, left_out=coarse)
     return EddyCurrent3DResult(mesh, space, gauge, w, a, e, B, loss, current, Y, Z, phi, Ms, K,
                                H, vstr, bw, rdc, compat, info, **extra)
 
@@ -601,7 +610,11 @@ def port_values(result: EddyCurrent3DResult, coefficients) -> tuple:
 
 def electric_field_at_centroids(result: EddyCurrent3DResult) -> np.ndarray:
     """E (T, 3, k) at tetrahedron centroids from its edge dofs."""
-    g, _ = tet_gradients(result.mesh)
-    W = 0.25 * (g[:, _J, :] - g[:, _I, :]) * result.space.signs[:, :, None]
-    return np.einsum("tek,ted->tdk", result.electric_field[result.space.tet_edges], W)
+    return _at_centroids(result.space, result.electric_field)
+
+
+def _at_centroids(space, dofs):
+    g, _ = tet_gradients(space.mesh)
+    W = 0.25 * (g[:, _J, :] - g[:, _I, :]) * space.signs[:, :, None]
+    return np.einsum("tek,ted->tdk", dofs[space.tet_edges], W)
 
