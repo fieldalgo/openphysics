@@ -1,0 +1,3 @@
+{"durations": {"seconds": {"tests/galerkin/test_contact3d_coverage.py": 40.3}},
+ "slow_tests": {"tests": {"tests/galerkin/test_contact3d_coverage.py::test_coinciding_mesh_lines_settle_on_a_fixed_topology": 34.5},
+                "other_tests_seconds": {"tests/galerkin/test_contact3d_coverage.py": 5.8}}}

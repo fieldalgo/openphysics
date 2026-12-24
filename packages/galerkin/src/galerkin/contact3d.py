@@ -49,6 +49,7 @@ docs/packages/galerkin/contact3d.md.
 """
 from __future__ import annotations
 
+import warnings
 from dataclasses import KW_ONLY, dataclass
 from types import MappingProxyType
 from typing import Any
@@ -58,6 +59,7 @@ import scipy.linalg as sla
 import scipy.sparse as sp
 import scipy.sparse.linalg as spla
 
+from . import _contact3d_coverage as _coverage
 from . import _contact3d_geometry as _geo
 from . import _elasticity3d
 from ._contact_patch import pair_force
@@ -154,6 +156,82 @@ class ContactPair3D:
     """A contact pair: slave = (body index, tagged_faces tag); master = (body index, tag) or a RigidSurface3D."""
     slave: Any
     master: Any
+
+
+#: a master vertex deeper inside the slave body than this fraction of a slave face's size, on faces away from every
+#: active slave node, raises ContactPenetrationWarning (resolved contacts give 0 there: the faces next to a patch
+#: are left out)
+PENETRATION_FRACTION = 1e-3
+#: a patch of fewer active slave nodes than this raises ContactPatchWarning
+MIN_PATCH_NODES = 5
+
+
+#: a body turned by more than this (rad, the mean rotation of its displacement) raises ContactRotationWarning in the
+#: large-sliding solvers: they are linear in the strain, so a turned body is strained spuriously (a wheel sector
+#: rolled on a rigid plane: the normal force 1 % off at 0.008 rad on 30 x 6 cells, 0.019 rad on 60 x 12)
+ROTATION_LIMIT = 0.005
+
+
+class ContactRotationWarning(UserWarning):
+    """A body of a large-sliding solve turned by more than ROTATION_LIMIT: the solvers are linear in the strain,
+    so its stress and contact forces are spurious (the normal force of a rolled wheel +31 % at 0.1 rad)."""
+
+
+class ContactPenetrationWarning(UserWarning):
+    """A master surface lies inside the slave body where no slave node is in contact: the slave faces are too coarse
+    for this contact, and its force is missing (a rigid sphere pressed into a block can come out with no force)."""
+
+
+class ContactPatchWarning(UserWarning):
+    """A contact patch has fewer than MIN_PATCH_NODES active slave nodes: the contact force is not resolved (a
+    rigid sphere on a block with slave faces of 1 to 2 contact radii gives 0 to 1.9 times the Hertz force, where faces of
+    half a radius give 1.33 times it on that block)."""
+
+
+def _coverage_flags(bodies, pairs, displacement, contact):
+    """Per pair (index, deepest, smallest patch) of one solved step (_contact3d_coverage.coverage)."""
+    flags = []
+    for index, (pair, surface) in enumerate(zip(pairs, contact)):
+        si, stag = pair.slave
+        si = int(si)
+        mesh = bodies[si].mesh
+        xs = np.asarray(mesh.nodes, float) + np.asarray(displacement[si], float)
+        faces = np.asarray(mesh.tagged_faces[stag], int)
+        if isinstance(pair.master, RigidSurface3D):
+            ym = np.asarray(pair.master.nodes, float)
+            if pair.master.prescribed_displacement is not None:
+                ym = ym + np.asarray(pair.master.prescribed_displacement, float)
+        else:
+            mi, mtag = pair.master
+            mi = int(mi)
+            used = np.unique(np.asarray(bodies[mi].mesh.tagged_faces[mtag], int))
+            ym = np.asarray(bodies[mi].mesh.nodes, float)[used] + np.asarray(displacement[mi], float)[used]
+        if hasattr(surface, "active"):
+            active = np.asarray(surface.active, int)
+        else:                                          # frictional results: state 0 open, 1 stick, 2 slip
+            active = np.asarray(surface.nodes, int)[np.asarray(surface.state) > 0]
+        deepest, patches = _coverage.coverage(xs, faces, ym, active)
+        flags.append((index, deepest, min(patches) if patches else 0))
+    return flags
+
+
+def _warn_coverage(per_step, stacklevel=3):
+    """Raise ContactPenetrationWarning and ContactPatchWarning once each for a solve; per_step is a list of
+    (step index or None, flags of that step)."""
+    deep = [(k, i, d) for k, fl in per_step for i, d, _ in fl if d > PENETRATION_FRACTION]
+    small = [(k, i, n) for k, fl in per_step for i, _, n in fl if 0 < n < MIN_PATCH_NODES]
+    where = lambda k, i: f"pair {i}" if k is None else f"step {k} pair {i}"
+    if deep:
+        k, i, d = max(deep, key=lambda t: t[2])
+        warnings.warn(f"3D contact: a master surface lies inside the slave body where no slave node is in contact "
+                      f"({len(deep)} pair(s); deepest {d:.3g} of a slave face's size at {where(k, i)}): the slave faces "
+                      "are too coarse for this contact and its force is missing; refine the slave surface or make the "
+                      "finer surface the slave", ContactPenetrationWarning, stacklevel=stacklevel)
+    if small:
+        k, i, n = min(small, key=lambda t: t[2])
+        warnings.warn(f"3D contact: a contact patch has only {n} active slave node(s) at {where(k, i)} (fewer than "
+                      f"{MIN_PATCH_NODES}; {len(small)} pair(s) or step(s)): the contact force is not resolved; refine "
+                      "the slave surface", ContactPatchWarning, stacklevel=stacklevel)
 
 
 @dataclass(frozen=True)
@@ -601,9 +679,11 @@ def solve_frictionless_contact_3d(bodies, contact_pairs, *, linear_solver="direc
         react.append(reaction[o:o + n].reshape(-1, 3))
         cforce.append(contact_force[o:o + n].reshape(-1, 3))
     comp = float(np.max(np.abs(lam * gt), initial=0.)) if m else 0.
-    return FrictionlessContact3DResult(tuple(disp), tuple(strain), tuple(stress), tuple(applied), tuple(react),
-                                       tuple(cforce), tuple(surfaces), _history(pairs, history), iteration, comp,
-                                       linear_solver)
+    result = FrictionlessContact3DResult(tuple(disp), tuple(strain), tuple(stress), tuple(applied), tuple(react),
+                                         tuple(cforce), tuple(surfaces), _history(pairs, history), iteration, comp,
+                                         linear_solver)
+    _warn_coverage([(None, _coverage_flags(bodies, contact_pairs, result.displacement, result.contact))])
+    return result
 
 
 def _initial_active(weighted_gap):
@@ -1017,6 +1097,8 @@ def solve_frictional_contact_3d(steps, *, friction_coefficient, linear_solver="d
                                              history, iteration))
         s_prev = s_prev + dslip
         state = (active, stick)
+    _warn_coverage([(k, _coverage_flags(st.bodies, st.contact_pairs, r.displacement, r.contact))
+                    for k, (st, r) in enumerate(zip(steps, results))])
     return FrictionalContact3DResult(tuple(results), tuple(float(v) for v in mu_pair), linear_solver)
 
 
@@ -1080,6 +1162,15 @@ def _friction_history(pairs, keep, history):
 LARGE_TIE_TOLERANCE = 1e-9
 #: the largest round-off floor at which a step may stop (with a last update at most this fraction of its scale)
 FLOOR_LIMIT = 1e-9
+#: the same active set with a new clip topology in this many consecutive iterations fixes the clip topology for the
+#: rest of the step; its solution is accepted when the residual on the topology clipped again at it is at most
+#: TOPOLOGY_CHECK_FACTOR times NEWTON_TOLERANCE (blocks with coinciding mesh lines: 1.0e4, the solution within
+#: 2.5e-9 of that of the blocks offset by 1e-12 or 1e-9 m)
+TOPOLOGY_CYCLE = 3
+#: ... once the residual is at most this (the blocks with coinciding mesh lines cycle from 1.4e-8 down; a cap pressed
+#: into a block changes its topology while the residual is still 0.2)
+TOPOLOGY_FREEZE_RESIDUAL = 1e-6
+TOPOLOGY_CHECK_FACTOR = 1e5
 #: a slave node whose mortar weight int phi_j dA is at most this fraction of the largest is held inactive
 WEIGHT_FLOOR = 1e-12
 #: the per-node scale of a tangential residual: its own round-off at most NODE_FLOOR of it, and at least
@@ -1662,6 +1753,7 @@ def _large_solve(steps, mu_value, linear_solver):
         raise ValueError('linear_solver must be "direct" or "amg"')
     if linear_solver == "amg":
         raise ValueError('linear_solver="amg" is not supported by the large-sliding solvers in this stage')
+    steps = tuple(steps)
     data = _large_steps(steps)
     mu_pair = None if mu_value is None else _friction_coefficients(mu_value, len(data[0]["pairs"]))
     eng = _LargeSliding(data, mu_pair)
@@ -1696,97 +1788,131 @@ def _large_solve(steps, mu_value, linear_solver):
         else:
             lam_t = np.zeros((m, 2))
         mu = eng.mu
-        history, residuals, lengths, topo_changes = [], [], [], []
-        at_floor = False
-        prev_sets = prev_topo = None
-        last_update = (np.inf, np.inf)
-        best, frozen_steps = np.inf, 0
-        prev_stick = step_stick if frictional else None
-        for iteration in range(MAX_ITERATIONS + 1):
-            geo = eng.geometry(u, d, xbar_u, prev_shift)
-            tangents = None
-            if frictional:
-                _, tangents = eng.frames(u, d, axes, all_rows, order=0)
-                slip = np.einsum("jac,jc->ja", tangents, geo["s"])
-            else:
-                slip = np.zeros((m, 2))
-            active, stick, trial, res_n, res_t, live = _large_sets(lam_n, lam_t, geo["gap"], slip, geo["weight"],
-                                                                    mu, c, frictional, prev_stick)
-            prev_stick = stick.copy()
-            deriv = np.flatnonzero(active | (lam_n != 0) | np.any(lam_t != 0, axis=1))
-            lam_pack = (lam_n, lam_t, tangents if frictional else None)
-            full = eng.geometry(u, d, xbar_u, prev_shift, deriv_rows=deriv, lam=lam_pack, axes=axes) \
-                if len(deriv) else None
-            BN = full["BN"] if full is not None else sp.csr_array((m, size))
-            BTf = full["BTf"] if (full is not None and frictional) else sp.csr_array((2 * m, size))
-            force = BN.T @ lam_n + (BTf.T @ lam_t.ravel() if frictional else 0.0)
-            Ku = eng.stiffness_times(u)
-            R = Ku - f - force
-            scale_u = max(float(np.abs(f[free]).max(initial=0.0)), float(np.abs(Ku[free]).max(initial=0.0)),
-                          float(np.abs(force[free]).max(initial=0.0)), np.finfo(float).tiny)
-            scale_l = max(float(np.abs(lam_n).max(initial=0.0)), float(np.abs(lam_t).max(initial=0.0)),
-                          np.finfo(float).tiny)
-            # the tangential rows of the active nodes over each node's own scale (frictional only)
-            node_scale, node_floor = (_node_scales(eng, u, d, lam_n, lam_t, geo["weight"], active, scale_l)
-                                      if frictional else (np.full(m, scale_l), 0.0))
-            with np.errstate(over="ignore", divide="ignore"):
-                r = max(float(np.abs(R[free]).max(initial=0.0)) / scale_u,
-                        float(np.abs(res_n).max(initial=0.0)) / scale_l,
-                        float((np.abs(res_t).max(axis=1, initial=0.0) / node_scale).max(initial=0.0)))
-            # rounding floor of this residual: one unit of round-off in K x and in c g (x the current positions);
-            # with bodies moved far relative to their deformation the stop tolerance alone is not reachable
-            floor = max(_large_floor(eng, u, d, scale_u, scale_l, geo["weight"]), node_floor)
-            sets = (active.copy(), stick.copy())
-            residuals.append(r)
-            history.append((active.copy(), stick.copy(), (active & ~stick).copy()))
-            if iteration:
-                topo_changes.append(geo["topology"] != prev_topo)
-            # converged when the sets repeat and the residual is at the tolerance (or the round-off floor); the clip
-            # topology may still alternate between zero-area pieces when the solution lies on a topology boundary
-            repeated = (prev_sets is not None and np.array_equal(sets[0], prev_sets[0])
-                        and np.array_equal(sets[1], prev_sets[1]))
-            if repeated and r <= NEWTON_TOLERANCE:
-                at_floor = False
-                break
-            if repeated and not active.any() and not lam_n.any() and not lam_t.any():
-                # no contact: the contact-free predictor is the solution (to the accuracy of the factorisation);
-                # with no load either, the residual has no force scale and is round-off over round-off
-                at_floor = False
-                break
-            if repeated and r <= floor <= FLOOR_LIMIT:
-                # a stop at the round-off floor needs a last update at most FLOOR_LIMIT of the deformation and
-                # multiplier scales; otherwise the iteration goes on (to the iteration cap)
-                dev = float(np.abs(eng.deviation(u)).max(initial=0.0))
-                if (last_update[0] <= FLOOR_LIMIT * max(dev, np.finfo(float).tiny)
-                        and last_update[1] <= FLOOR_LIMIT * scale_l):
-                    at_floor = True
+        start_state = (u, lam_n.copy(), lam_t.copy())
+        for attempt in range(2):
+            # the first attempt is the plain iteration; only a step that reaches the cap is solved again from
+            # its start with the clip topology fixed once it cycles (TOPOLOGY_CYCLE), so a step that settled
+            # before is unchanged
+            u, lam_n, lam_t = start_state[0], start_state[1].copy(), start_state[2].copy()
+            retry = False
+            history, residuals, lengths, topo_changes = [], [], [], []
+            at_floor = False
+            prev_sets = prev_topo = None
+            last_update = (np.inf, np.inf)
+            best, frozen_steps = np.inf, 0
+            prev_stick = step_stick if frictional else None
+            freeze, check = None, False
+            allow_freeze = attempt == 1
+            for iteration in range(MAX_ITERATIONS + 1):
+                geo = eng.geometry(u, d, xbar_u, prev_shift, frozen=freeze)
+                tangents = None
+                if frictional:
+                    _, tangents = eng.frames(u, d, axes, all_rows, order=0)
+                    slip = np.einsum("jac,jc->ja", tangents, geo["s"])
+                else:
+                    slip = np.zeros((m, 2))
+                active, stick, trial, res_n, res_t, live = _large_sets(lam_n, lam_t, geo["gap"], slip, geo["weight"],
+                                                                        mu, c, frictional, prev_stick)
+                prev_stick = stick.copy()
+                deriv = np.flatnonzero(active | (lam_n != 0) | np.any(lam_t != 0, axis=1))
+                lam_pack = (lam_n, lam_t, tangents if frictional else None)
+                full = eng.geometry(u, d, xbar_u, prev_shift, deriv_rows=deriv, lam=lam_pack, axes=axes, frozen=freeze) \
+                    if len(deriv) else None
+                BN = full["BN"] if full is not None else sp.csr_array((m, size))
+                BTf = full["BTf"] if (full is not None and frictional) else sp.csr_array((2 * m, size))
+                force = BN.T @ lam_n + (BTf.T @ lam_t.ravel() if frictional else 0.0)
+                Ku = eng.stiffness_times(u)
+                R = Ku - f - force
+                scale_u = max(float(np.abs(f[free]).max(initial=0.0)), float(np.abs(Ku[free]).max(initial=0.0)),
+                              float(np.abs(force[free]).max(initial=0.0)), np.finfo(float).tiny)
+                scale_l = max(float(np.abs(lam_n).max(initial=0.0)), float(np.abs(lam_t).max(initial=0.0)),
+                              np.finfo(float).tiny)
+                # the tangential rows of the active nodes over each node's own scale (frictional only)
+                node_scale, node_floor = (_node_scales(eng, u, d, lam_n, lam_t, geo["weight"], active, scale_l)
+                                          if frictional else (np.full(m, scale_l), 0.0))
+                with np.errstate(over="ignore", divide="ignore"):
+                    r = max(float(np.abs(R[free]).max(initial=0.0)) / scale_u,
+                            float(np.abs(res_n).max(initial=0.0)) / scale_l,
+                            float((np.abs(res_t).max(axis=1, initial=0.0) / node_scale).max(initial=0.0)))
+                # rounding floor of this residual: one unit of round-off in K x and in c g (x the current positions);
+                # with bodies moved far relative to their deformation the stop tolerance alone is not reachable
+                floor = max(_large_floor(eng, u, d, scale_u, scale_l, geo["weight"]), node_floor)
+                sets = (active.copy(), stick.copy())
+                residuals.append(r)
+                history.append((active.copy(), stick.copy(), (active & ~stick).copy()))
+                if iteration:
+                    topo_changes.append(geo["topology"] != prev_topo)
+                # converged when the sets repeat and the residual is at the tolerance (or the round-off floor); the clip
+                # topology may still alternate between zero-area pieces when the solution lies on a topology boundary
+                repeated = (prev_sets is not None and np.array_equal(sets[0], prev_sets[0])
+                            and np.array_equal(sets[1], prev_sets[1]))
+                if check:
+                    # the solution on the frozen topology, evaluated once on the topology clipped again at it
+                    if repeated and r <= TOPOLOGY_CHECK_FACTOR * NEWTON_TOLERANCE:
+                        at_floor = False
+                        break
+                    raise ContactConvergenceError(
+                        f"step {index}: the large-sliding Newton iteration did not settle: the clip topology changed in "
+                        f"every iteration with the same active set, and the solution on a fixed topology leaves a "
+                        f"residual of {r:.3g} on the topology clipped again at it (bodies whose mesh lines coincide: "
+                        "offset one by a small fraction of an element)", _large_history(eng, history))
+                if repeated and r <= NEWTON_TOLERANCE:
+                    if freeze is not None:
+                        freeze, check = None, True        # evaluate it once more on its own clip topology
+                        prev_sets = sets
+                        continue
+                    at_floor = False
                     break
-            if iteration == MAX_ITERATIONS:
-                raise ContactConvergenceError(
-                    f"step {index}: the large-sliding Newton iteration did not settle within {MAX_ITERATIONS} "
-                    "iterations", _large_history(eng, history))
-            prev_sets, prev_topo = sets, geo["topology"]
-            du, dln, dlt = _large_newton(eng, full, u, lam_n, lam_t, geo, slip, active, stick, trial, R, mu, c,
-                                         frictional)
-            # merit scales of this iteration (the multiplier scale also covers a contact that is only starting)
-            scale_m = max(scale_l, float(np.abs(res_n).max(initial=0.0)), float(np.abs(res_t).max(initial=0.0)),
-                          np.finfo(float).tiny)
-            merit0 = _large_merit(R[free], res_n, res_t, scale_u, scale_m)
-            best = min(best, r)
-            theta = _line_search(eng, d, u, du, dln, dlt, lam_n, lam_t, xbar_u, prev_shift, axes, f, mu, c,
-                                 frictional, scale_u, scale_m, merit0, None)
-            if theta is None and best <= 1e3 * max(NEWTON_TOLERANCE, floor):
-                # near the floor: the same search on the clip topology of this iterate (the smooth extension of
-                # the residual on one side of a topology boundary)
+                if repeated and not active.any() and not lam_n.any() and not lam_t.any():
+                    # no contact: the contact-free predictor is the solution (to the accuracy of the factorisation);
+                    # with no load either, the residual has no force scale and is round-off over round-off
+                    at_floor = False
+                    break
+                if repeated and r <= floor <= FLOOR_LIMIT:
+                    # a stop at the round-off floor needs a last update at most FLOOR_LIMIT of the deformation and
+                    # multiplier scales; otherwise the iteration goes on (to the iteration cap)
+                    dev = float(np.abs(eng.deviation(u)).max(initial=0.0))
+                    if (last_update[0] <= FLOOR_LIMIT * max(dev, np.finfo(float).tiny)
+                            and last_update[1] <= FLOOR_LIMIT * scale_l):
+                        at_floor = True
+                        break
+                if iteration == MAX_ITERATIONS and attempt == 0:
+                    retry = True                  # once more from the step's start, now allowed to fix the topology
+                    break
+                if iteration == MAX_ITERATIONS:
+                    raise ContactConvergenceError(
+                        f"step {index}: the large-sliding Newton iteration did not settle within {MAX_ITERATIONS} "
+                        "iterations", _large_history(eng, history))
+                prev_sets, prev_topo = sets, geo["topology"]
+                if (allow_freeze and freeze is None and repeated and r <= TOPOLOGY_FREEZE_RESIDUAL and len(topo_changes) >= TOPOLOGY_CYCLE
+                        and all(topo_changes[-TOPOLOGY_CYCLE:])):
+                    # the same sets with a new clip topology in each of the last iterations: the solution lies on a
+                    # topology boundary (mesh lines that coincide); go on with the clip topology of this iterate
+                    freeze = geo["pieces"]
+                    frozen_steps += 1
+                du, dln, dlt = _large_newton(eng, full, u, lam_n, lam_t, geo, slip, active, stick, trial, R, mu, c,
+                                             frictional)
+                # merit scales of this iteration (the multiplier scale also covers a contact that is only starting)
+                scale_m = max(scale_l, float(np.abs(res_n).max(initial=0.0)), float(np.abs(res_t).max(initial=0.0)),
+                              np.finfo(float).tiny)
+                merit0 = _large_merit(R[free], res_n, res_t, scale_u, scale_m)
+                best = min(best, r)
                 theta = _line_search(eng, d, u, du, dln, dlt, lam_n, lam_t, xbar_u, prev_shift, axes, f, mu, c,
-                                     frictional, scale_u, scale_m, merit0, geo["pieces"])
-                frozen_steps += theta is not None
-            if theta is None:
-                theta = 1.0                                   # the registered fallback: the full step
-            lengths.append(theta)
-            last_update = (theta * float(np.abs(du).max(initial=0.0)),
-                           theta * max(float(np.abs(dln).max(initial=0.0)), float(np.abs(dlt).max(initial=0.0))))
-            u, lam_n, lam_t = (u[0], u[1] + theta * du), lam_n + theta * dln, lam_t + theta * dlt
+                                     frictional, scale_u, scale_m, merit0, None)
+                if theta is None and best <= 1e3 * max(NEWTON_TOLERANCE, floor):
+                    # near the floor: the same search on the clip topology of this iterate (the smooth extension of
+                    # the residual on one side of a topology boundary)
+                    theta = _line_search(eng, d, u, du, dln, dlt, lam_n, lam_t, xbar_u, prev_shift, axes, f, mu, c,
+                                         frictional, scale_u, scale_m, merit0, geo["pieces"])
+                    frozen_steps += theta is not None
+                if theta is None:
+                    theta = 1.0                                   # the registered fallback: the full step
+                lengths.append(theta)
+                last_update = (theta * float(np.abs(du).max(initial=0.0)),
+                               theta * max(float(np.abs(dln).max(initial=0.0)), float(np.abs(dlt).max(initial=0.0))))
+                u, lam_n, lam_t = (u[0], u[1] + theta * du), lam_n + theta * dln, lam_t + theta * dlt
+            if not retry:
+                break
         # the converged iterate: report at its geometry
         u_iter = u
         u = _joined(u_iter)
@@ -1808,6 +1934,17 @@ def _large_solve(steps, mu_value, linear_solver):
         prev_shift = [np.zeros(3) if r is None else r.prescribed_displacement.copy() for r in d["rigid"]]
     if frictional:
         return LargeSlidingFrictionalContact3DResult(tuple(results), tuple(float(v) for v in mu_pair), linear_solver)
+    _warn_coverage([(k, _coverage_flags(st.bodies, st.contact_pairs, r.displacement, r.contact))
+                    for k, (st, r) in enumerate(zip(steps, results))], stacklevel=4)
+    turned = [(k, b, _coverage.mean_rotation(body.mesh.nodes, body.mesh.tets, r.displacement[b]))
+              for k, (st, r) in enumerate(zip(steps, results)) for b, body in enumerate(st.bodies)]
+    over = [t for t in turned if t[2] > ROTATION_LIMIT]
+    if over:
+        k, b, angle = max(over, key=lambda t: t[2])
+        warnings.warn(f"large-sliding 3D contact: body {b} turns by {angle:.3g} rad at step {k} (more than "
+                      f"{ROTATION_LIMIT:g} rad in {len(over)} body step(s)); the solvers are linear in the strain, so "
+                      "a turned body is strained spuriously and its contact forces are not reliable (a rolled wheel: "
+                      "normal force +31 % at 0.1 rad)", ContactRotationWarning, stacklevel=3)
     return LargeSlidingContact3DResult(tuple(results), linear_solver)
 
 
