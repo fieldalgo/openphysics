@@ -527,6 +527,18 @@ def test_f6_a_one_part_member_of_a_modes_document_gives_the_information_line(cli
     assert static["one_part_members"] == []                       # a static member of one part is exact at its ends
 
 
+def test_a_runs_warnings_are_in_its_record_and_shown():
+    doc = _m("beam_modes", lambda d: Gb(d).__setitem__("subdivision_count", 1))
+    entry = next(iter(doc["physics"].values()))
+    record = json.loads(json.dumps(fr.record_of("w1", doc, fr.record_body(direct(doc)))))
+    found, = record["warnings"]
+    assert found["code"] == "W-FRAME-SUBDIVISION" and "too high" in found["message"]
+    assert c.page({"action": "warnings", "record": record})["lines"] == [{"code": found["code"], "text": found["message"]}]
+    entry["accept"] = {"W-FRAME-SUBDIVISION": "a rough look"}
+    record = fr.record_of("w2", doc, fr.record_body(direct(doc)))
+    assert "warnings" not in record and c.page({"action": "warnings", "record": {}})["lines"] == []
+
+
 def test_f6_counts_at_least_twenty_refusals():
     assert len(REFUSALS) + 2 >= 20
 

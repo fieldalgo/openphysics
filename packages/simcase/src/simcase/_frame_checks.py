@@ -1,0 +1,151 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+"""Checks a frame run makes on its own answer (package-private; ``simcase.mechanics_frame`` calls ``after_solve``).
+
+``W-FRAME-SUBDIVISION``: a frequency or load factor that falls by more than ``CHANGE`` when every beam is split in
+two again. The reported answer does not change; the check costs further solves only where a cheap estimate does not
+already rule it out."""
+from __future__ import annotations
+
+import math
+
+import numpy as np
+
+SUBDIVISION = "W-FRAME-SUBDIVISION"
+#: relative error of one member's closed-form estimate below which no second solve is made
+ESTIMATE = 0.005
+#: relative fall of a value on members split in two that is reported, and the fall that ends the search for a count
+CHANGE, SETTLED = 0.02, 0.01
+#: the largest factor on the parts, and the most galerkin members, that the checks solve with
+MOST_TIMES, MOST_MEMBERS = 64, 20_000
+#: torsion energy fraction above which a buckling shape is pure twist (its factor does not depend on the split)
+PURE_TWIST = 1.0 - 1e-6
+
+
+def after_solve(doc, model, solved, function, inputs):
+    """Add the warnings of a finished frame run to ``doc``."""
+    if function != "solve_frame_3d":
+        _subdivision(doc, model, solved, function, inputs)
+
+
+def _finer(doc, parts):
+    """``(model, inputs)`` of the document with ``parts(count)`` parts in each beam, or None above MOST_MEMBERS."""
+    from . import mechanics_frame as mf
+    block = doc.si["geometry"]["frame"]
+    total = sum(parts(mf._counts(block, name, rec)) for name, rec in block["members"].items())
+    if total > MOST_MEMBERS:
+        return None
+    model = mf.build_model(doc, parts)
+    return model, mf.solver_inputs(doc, model)[1]
+
+
+def _note(doc, code, path, message):
+    from .mechanics_laminate import note
+    note(doc, code, path, message)
+
+
+# ----------------------------------------------------------------------------- subdivision
+
+def _estimate(model, solved, function):
+    """The largest relative error a member's own closed form gives the highest requested value: a wave of number k on
+    parts of length h is too stiff by (k h)⁴/720 in the load factor and half of it in the frequency; stretching and
+    twist, which have linear functions, by (k h)²/24 in the frequency."""
+    x, seen, worst = model.nodes, set(), 0.0
+    modes = function == "solve_frame_modes_3d"
+    top = float(np.max(solved.frequency)) * 2.0 * math.pi if modes else float(np.max(solved.load_factor))
+    force = None if modes else np.abs(solved.prestress.normal_force).max(1)
+    for i, member in enumerate(model.members):
+        if member.kind != "beam":
+            continue
+        h = float(np.linalg.norm(x[member.end] - x[member.start]))
+        key = (id(member.section), member.youngs_modulus, member.shear_modulus, member.mass_density, round(h, 12),
+               0.0 if modes else float(force[i]))
+        if key in seen:
+            continue
+        seen.add(key)
+        section, e, g = member.section, member.youngs_modulus, member.shear_modulus
+        area, second = section.cross_section_area, section.second_moment_of_area
+        if modes:
+            rho = member.mass_density
+            wave = (top * h) ** 2 * rho
+            worst = max(worst, top ** 2 * rho * area * h ** 4 / (e * min(second)) / 1440.0, wave / e / 24.0,
+                        wave * sum(second) / (g * section.torsion_constant) / 24.0)
+        else:
+            n = top * float(force[i])
+            left = 1.0 - n / (min(section.shear_correction_factor) * g * area)       # shear shortens the wave
+            square = n * h * h / (e * min(second)) / left if left > 0.0 else math.inf
+            worst = max(worst, square ** 2 / 720.0)
+    return worst
+
+
+def _values(function, model, inputs):
+    from .mechanics_frame import _engine
+    solved = _engine(function)(model.nodes, model.members, **inputs)
+    return np.asarray(solved.frequency if function == "solve_frame_modes_3d" else solved.load_factor)
+
+
+def _fall(coarse, fine):
+    n = min(len(coarse), len(fine))
+    return coarse[:n] / fine[:n] - 1.0
+
+
+def _subdivision(doc, model, solved, function, inputs):
+    if _estimate(model, solved, function) < ESTIMATE:
+        return
+    changes, word = dict(inputs), "mode"
+    if function == "solve_frame_modes_3d":
+        first = np.asarray(solved.frequency)
+        index = np.arange(len(first))
+    else:
+        # pure twist repeats one factor once per free node, so the count of such shapes grows with the split
+        word = "load factor"
+        first = np.asarray(solved.load_factor)
+        index = np.flatnonzero(np.asarray(solved.torsion_energy_fraction) < PURE_TWIST)
+        if not len(index):
+            return
+        if len(index) < len(first):
+            changes.update(torsional_buckling=False, mode_count=len(index))
+            first = _values(function, model, changes)
+
+    def at(times):
+        finer = _finer(doc, lambda count: count * times)
+        return None if finer is None else _values(function, finer[0], {**finer[1], **{
+            key: changes[key] for key in ("mode_count", "torsional_buckling") if key in changes}})
+
+    second = at(2)
+    if second is None:
+        _note(doc, SUBDIVISION, "geometry.frame.subdivision_count",
+              f"the members are long for the highest {word} asked for, and the frame is too large to be solved again "
+              f"with more parts (at most {MOST_MEMBERS} galerkin members); check the values with a larger "
+              "subdivision_count")
+        return
+    fall = _fall(first, second)
+    high = np.flatnonzero(fall > CHANGE)
+    if not len(high):
+        return
+    times, last = 2, second
+    while times:
+        finer = at(2 * times) if 2 * times <= MOST_TIMES else None
+        if finer is None:
+            times = 0
+        elif _fall(last, finer).max() < SETTLED:
+            break
+        else:
+            times, last = 2 * times, finer
+    numbers = ", ".join(str(int(index[i]) + 1) for i in high)
+    worst = int(high[np.argmax(fall[high])])
+    _note(doc, SUBDIVISION, "geometry.frame.subdivision_count",
+          f"{word}{'s' if len(high) > 1 else ''} {numbers} {'are' if len(high) > 1 else 'is'} too high: with every "
+          f"member split in two again {word} {int(index[worst]) + 1} falls by "
+          f"{100.0 * (1.0 - second[worst] / first[worst]):.3g} %; {_advice(doc, times)}")
+
+
+def _advice(doc, times):
+    from . import mechanics_frame as mf
+    if not times:
+        return "use many more parts per member (subdivision_count), or ask for fewer modes"
+    block = doc.si["geometry"]["frame"]
+    counts = {mf._counts(block, name, rec) for name, rec in block["members"].items() if rec.get("kind") != "truss"}
+    if len(counts) == 1:
+        return f"use subdivision_count {counts.pop() * times}"
+    return f"use {times} times the subdivision_count of every member"
