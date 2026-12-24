@@ -16,7 +16,7 @@ import explicit_pair_contact_cases as cases
 from galerkin import _explicit_plasticity as xp
 from galerkin import _explicit_resume
 from galerkin import explicit_dynamics3d as ed
-from galerkin.mesh3d import box_mesh
+from galerkin.mesh3d import Mesh3D, box_mesh
 
 FIELDS = ("time", "displacement", "velocity", "kinetic_energy", "strain_energy", "external_work",
           "energy_balance_error", "linear_momentum", "angular_momentum", "impulse", "time_step", "stable_time_step",
@@ -148,3 +148,114 @@ def test_a_run_resumed_in_another_process_is_bit_identical(tmp_path):
     assert 0 < int(other["taken"]) < whole.step_count                 # it started from the file
     for name in FIELDS:
         assert np.array_equal(other[name], getattr(whole, name), equal_nan=True), name
+
+
+def _bar(mesh=None, pull=None):
+    """A bar of two materials (1e8 Pa below, 1e7 Pa above) held at z = 0 and pulled on z1 by a traction."""
+    if mesh is None:
+        mesh = box_mesh(0.01, 0.01, 0.08, 2, 2, 8)
+        centre = mesh.nodes[mesh.tets].mean(axis=1)[:, 2]
+        mesh = Mesh3D(mesh.nodes, mesh.tets, tagged_faces=mesh.tagged_faces, regions=(centre > 0.04).astype(int),
+                      region_names=["stiff", "soft"])
+    pull = (lambda x, t: np.tile([0.0, 0.0, 1e4], (len(x), 1))) if pull is None else pull
+    z0 = np.unique(mesh.tagged_faces["z0"])
+    return lambda **extra: ed._solve(
+        mesh, youngs_modulus={"stiff": 1e8, "soft": 1e7}, poisson_ratio=0.3, mass_density=1000.0,
+        time=np.linspace(0.0, 2e-3, 11), traction={"z1": pull},
+        prescribed_displacement={(int(k), c): 0.0 for k in z0 for c in range(3)}, **extra)
+
+
+def _factory(value):
+    return lambda x, t: np.tile([0.0, 0.0, value], (len(x), 1))
+
+
+class _Pull:
+    def __init__(self, value):
+        self.value = value
+
+    def __call__(self, x, t):
+        return np.tile([0.0, 0.0, self.value], (len(x), 1))
+
+
+def _swapped_regions():
+    mesh = box_mesh(0.01, 0.01, 0.08, 2, 2, 8)
+    centre = mesh.nodes[mesh.tets].mean(axis=1)[:, 2]
+    return Mesh3D(mesh.nodes, mesh.tets, tagged_faces=mesh.tagged_faces, regions=(centre <= 0.04).astype(int),
+                  region_names=["stiff", "soft"])
+
+
+def _moved_tag():
+    """The mesh of _bar with the tags z1 and x1 swapped: the traction pulls on a side."""
+    mesh = _swapped_regions()
+    tags = dict(mesh.tagged_faces)
+    tags["z1"], tags["x1"] = tags["x1"], tags["z1"]
+    return Mesh3D(mesh.nodes, mesh.tets, tagged_faces=tags, regions=1 - mesh.regions, region_names=["stiff", "soft"])
+
+
+@pytest.mark.parametrize("first, second", [
+    (lambda: _bar(), lambda: _bar(mesh=_swapped_regions())),
+    (lambda: _bar(), lambda: _bar(mesh=_moved_tag())),
+    (lambda: _bar(pull=_factory(1e4)), lambda: _bar(pull=_factory(2e4))),
+    (lambda: _bar(pull=_Pull(1e4)), lambda: _bar(pull=_Pull(2e4))),
+], ids=["regions swapped", "a face tag moved", "a value in a closure", "an attribute of a callable object"])
+def test_a_file_of_a_run_that_differs_only_inside_the_mesh_or_a_load_is_refused(tmp_path, first, second):
+    """A review found these accepted, with the end displacement 37 to 44 % off: the signature now covers the mesh's
+    regions and tags, and a callable's code, defaults, closure and attributes."""
+    path = tmp_path/"resume.pkl"
+    run = first()
+    _interrupted(run, path, 30)
+    path.unlink()
+    with pytest.raises(_Stop):                                       # the file of the first run, interrupted
+        count = [0]
+
+        def stop(t, u, v):
+            count[0] += 1
+            if count[0] == 30:
+                raise _Stop
+        run(_checkpoint=(path, 0.0), _hook=stop)
+    assert first()(_checkpoint=(path, 0.0)).step_count > 0            # the same inputs, built again: resumed
+    path.unlink()
+    with pytest.raises(_Stop):
+        count[0] = 0
+        run(_checkpoint=(path, 0.0), _hook=stop)
+    with pytest.raises(_explicit_resume.ResumeMismatchError, match="another engine version, machine or run"):
+        second()(_checkpoint=(path, 0.0))
+
+
+def test_a_resumed_run_gives_again_the_warnings_of_its_first_part(tmp_path):
+    """A plane that jumps at 1e-5 s warns in the whole run; a run resumed after the jump warns too."""
+    mesh = box_mesh(0.01, 0.01, 0.01, 2, 2, 2)
+    mesh.nodes[:, 2] += 1e-6
+    plane = ed.RigidPlane3D([0.0, 0.0, 0.0], [0.0, 0.0, 1.0],
+                            displacement=lambda t: [0.0, 0.0, 0.0] if t < 1e-5 else [0.0, 0.0, -2e-2])
+
+    def run(**extra):
+        return ed._solve(mesh, youngs_modulus=1e7, poisson_ratio=0.3, mass_density=1000.0,
+                         time=np.linspace(0.0, 2e-5, 5), contact={"z0": plane}, **extra)
+    import warnings
+    with pytest.warns(ed.ContactStepWarning, match="moves"):
+        whole = run()
+    path = tmp_path/"resume.pkl"
+    times = []
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        with pytest.raises(_Stop):
+            def stop(t, u, v):
+                times.append(float(t))
+                if t > 1.5e-5:
+                    raise _Stop
+            run(_checkpoint=(path, 0.0), _hook=stop)
+    with pytest.warns(ed.ContactStepWarning, match="moves") as caught:
+        resumed = run(_checkpoint=(path, 0.0))
+    assert sum(isinstance(w.message, ed.ContactStepWarning) and "moves" in str(w.message) for w in caught) == 1
+    assert resumed.step_count == whole.step_count
+    assert np.array_equal(resumed.displacement, whole.displacement)
+
+
+def test_a_cut_resume_file_is_named_as_damaged(tmp_path):
+    path = tmp_path/"resume.pkl"
+    _interrupted(_cubes, path, 25)
+    data = path.read_bytes()
+    path.write_bytes(data[:len(data)//2])
+    with pytest.raises(_explicit_resume.ResumeDamagedError, match="damaged"):
+        _cubes(_checkpoint=(path, 0.0))
