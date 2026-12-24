@@ -30,9 +30,10 @@ from ._public import refuse_text
 from .core.checks import finite_scalar, real_array, refuse_live
 from .core.quadrature import triangle_product_rule
 
-__all__ = ["Electrode", "FaceTable", "FlowSystem", "MhdConvergenceError", "MhdWallWarning", "PotentialTrace",
+__all__ = ["Electrode", "FaceTable", "FlowSystem", "MhdConvergenceError", "MhdSteadyStatesWarning", "MhdWallWarning", "PotentialTrace",
            "SpanwiseField", "Wall", "WallSurface", "face_table", "power_imbalance", "read_electrodes", "read_walls",
-           "solve_coupled", "wall_scale", "warn_walls"]
+           "solve_coupled", "wall_scale",
+           "warn_steady_states", "warn_walls"]
 
 PICARD_STEPS = 5
 PICARD_UPDATE = 1e-2
@@ -60,6 +61,15 @@ class MhdConvergenceError(RuntimeError):
         super().__init__(reason)
         self.reason = reason
         self.history = tuple(float(r) for r in history)
+
+
+class MhdSteadyStatesWarning(UserWarning):
+    """A flow with inertia that a current alone holds may have further steady states. ``other_velocity`` is the largest velocity
+    component (m/s) of another one that was found, None where a further start did not converge."""
+
+    def __init__(self, message, other_velocity=None):
+        super().__init__(message)
+        self.other_velocity = other_velocity
 
 
 class MhdWallWarning(UserWarning):
@@ -898,6 +908,43 @@ def solve_coupled(flow, electric, *, initial_velocity=None, loose=False):
     if loose:
         coupled.refuse_lost(solution[0])
     return solution
+
+
+#: iterations from which a flow that a current alone holds is looked at for further steady states, the multiples of its velocity that
+#: the further solves start from, and the part of the velocity by which a state counts as another one
+STATES_FROM, STARTS, ANOTHER = 5, (-1.0, 0.5, 2.0), 0.01
+
+
+def warn_steady_states(flow, electric, solution, loose, *, stacklevel):
+    """Warn where a flow with inertia, held as a whole by a current alone (``loose``), has another steady state, or where a solve
+    from another start does not converge. Such a flow is solved three times more; every other one costs nothing. The solution stays."""
+    u, history = solution[0], solution[3]
+    if not loose or flow.oseen is None or len(history) < STATES_FROM:
+        return
+    ordering, kept = flow.ordering, None if flow.ordering is None else (flow.ordering.used, flow.ordering.failed)
+    top, others, stopped = float(np.max(abs(u))), [], False
+    for start in STARTS:
+        try:
+            v = _iterate(_Coupled(flow, electric), start*u)[0]
+        except (ValueError, MhdConvergenceError):
+            stopped = True
+            continue
+        size = float(np.max(abs(v)))
+        if np.max(abs(v-u)) > ANOTHER*max(size, top):
+            others.append(size)
+    if ordering is not None:
+        ordering.used, ordering.failed = kept
+    advice = ("Only the current holds the liquid as a whole here, and its inertia is large. Start from a flow that you know through "
+              "initial_velocity, compare with mass_density=0, or hold the liquid with prescribed_velocity")
+    if others:
+        other = max(others, key=lambda size: abs(size-top))
+        warnings.warn(MhdSteadyStatesWarning(
+            f"this flow has more than one steady state: the one returned has a largest velocity component of {top:.4g} m/s, and another start "
+            f"converges to one of {other:.4g} m/s. Which one comes back can depend on rounding. {advice}", other), stacklevel=stacklevel+1)
+    elif stopped:
+        warnings.warn(MhdSteadyStatesWarning(
+            f"this flow may have more than one steady state: from another start the iteration does not converge. {advice}"),
+            stacklevel=stacklevel+1)
 
 
 def _iterate(coupled, initial_velocity):
