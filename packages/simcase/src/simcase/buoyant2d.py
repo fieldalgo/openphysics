@@ -59,6 +59,12 @@ TABLE_KEYS = ("mass_density", "dynamic_viscosity", "specific_heat_capacity")
 #: the gap Nusselt number is left out when the hot wall's intake and the cold wall's release differ by more
 NUSSELT_BALANCE = 1e-2
 SOLID_NOTE_KEYS = ("mass_density", "specific_heat_capacity", "volumetric_heat_capacity")
+#: W-OPEN-REFERENCE: open edges that span more than this share of the fluid part's extent along g, and fluid entering
+#: further from reference_temperature than this share of the part's solved temperature range (the missing pressure
+#: over the buoyancy rho beta (T_max - T_min) |g| dh) and than this share of reference_temperature (rounding)
+OPEN_HEIGHT_FLOOR = 1e-9
+OPEN_REFERENCE_SHARE = 1e-2
+OPEN_REFERENCE_ROUNDING = 1e-9
 
 LIMITS = ("constant properties at the reference temperature, laminar, steady, Boussinesq buoyancy, planar 2d "
           "(thermal.buoyant2d solves the flow and the heat together)")
@@ -616,6 +622,92 @@ def inflow_advice(entering):
             "flow so that the fluid leaves there")
 
 
+def _number(value):
+    """A value as a document writes it: 12 significant digits, no negative zero."""
+    return f"{float(value) + 0.0:.12g}"
+
+
+def open_reference_message(found, path, when=""):
+    """The words of W-OPEN-REFERENCE for one entry of ``BuoyantRunResult.open_reference``, with the document fixes
+    written out; ``when`` names the instants of a transient run."""
+    openings, entering = found["openings"], found["entering"]
+    names = " and ".join(repr(t) for t in sorted(openings, key=lambda t: openings[t]["height"]))
+    t_in, t_ref = found["temperature"], found["reference_temperature"]
+    temps, source = found["entering_temperatures"], found["source"]
+    listed = ", ".join(f"{t!r} at {_number(temps[t])} K" for t in entering)
+    if found["several_outside_temperatures"]:
+        outside = found["outside_temperatures"]
+        through = ("the open boundaries state different outside temperatures ("
+                   + ", ".join(f"{t!r} {_number(v)} K" for t, v in outside.items()) + ")")
+    elif source == "opening":
+        stated = " and ".join(map(repr, entering))
+        through = (f"the fluid enters through {', '.join(map(repr, found['inflow']))}, and the outside fluid is at "
+                   f"{_number(t_in)} K by the prescribed temperature of {stated}")
+    elif len(entering) == 1:
+        through = f"the fluid entering through {entering[0]!r} is at {_number(t_in)} K"
+    else:
+        through = f"the fluid entering through {listed} (inflow-weighted mean {_number(t_in)} K)"
+    named = (f"the open boundaries {names} span" if len(openings) > 1 else f"the open boundary {names} spans")
+    text = (f"fluid part {found['part']} (region {found['region']!r}){when}: {named} "
+            f"{found['height_difference']:.6g} m along g, and {through}, not reference_temperature "
+            f"{_number(t_ref)} K. A traction holds the outside fluid at reference_temperature, so the hydrostatic "
+            f"pressure of the outside fluid across the openings, up to {found['pressure_difference']:.6g} Pa "
+            f"({found['share']:.3g} times the buoyancy rho beta (T_max - T_min) |g| dh of the solved temperature "
+            "range), is missing and the flow is wrong; it is not added here")
+    if found["several_outside_temperatures"]:
+        text += (". No single reference_temperature is right for outside fluid at several temperatures, and a mean "
+                 "is right for none")
+        if found["tractions"]:
+            keys = _traction_keys(found, path)
+            text += (f". Taking the outside fluid of each opening at its own temperature up to the height of the "
+                     f"highest, write {keys} (-p n with n outward)")
+        else:
+            text += ". No document fix is offered: an opening is not flat across g"
+        return text
+    text += (f". Write {path}.reference_temperature: \"{_number(t_in)} K\" (the temperature of the fluid outside). "
+             "This also moves the temperature at which a physmat table is read, so give mass_density, "
+             "dynamic_viscosity and specific_heat_capacity as numbers at the film temperature")
+    if source == "inlet":
+        text += (f" (no opening states a temperature; {listed.replace(' at ', ' enters at ')} through a prescribed "
+                 "velocity, taken as the outside fluid's)")
+    if len(set(_number(v) for v in temps.values())) > 1:
+        text += "; fluid enters at different temperatures, so no single reference_temperature is exact"
+    if found["tractions"]:
+        text += (f". Or keep reference_temperature and write {_traction_keys(found, path)} (the missing pressure on "
+                 "the lower opening, as -p n with n outward)")
+    elif not found["flat"]:
+        text += (". No traction can add it instead: an opening that is not flat across g needs a pressure that varies "
+                 "along it, which one traction value cannot give")
+    else:
+        text += ". No traction is advised: an open boundary's name lies in several fluid parts"
+    if source == "solution":
+        text += (". T_in is the temperature of the fluid that entered in this solution (no opening and no inlet "
+                 "where it enters has a prescribed_temperature); after the change, run again")
+    return text
+
+
+def _traction_keys(found, path):
+    return "; ".join(f"{path}.flow.traction.{tag}: [" + ", ".join('"' + _number(c) + ' Pa"' for c in value) + "]"
+                     for tag, value in found["tractions"].items())
+
+
+def open_reference_values(found) -> list:
+    """The summary's ``open_boundary_reference``: per fluid part with open edges across a height along g and an
+    inflow, the numbers of W-OPEN-REFERENCE, kept whether it warns or not."""
+    vo = results_common.value_object
+    return [{"part": f["part"], "open_boundaries": list(f["openings"]), "entering_through": list(f["inflow"]),
+             "entering_temperature_from": {"source": f["source"], "boundaries": list(f["entering"])},
+             "outside_temperatures": {t: vo(v, "temperature") for t, v in f["outside_temperatures"].items()},
+             "several_outside_temperatures": f["several_outside_temperatures"],
+             "entering_temperature": vo(f["temperature"], "temperature"),
+             "height_difference": vo(f["height_difference"], "length"),
+             "missing_pressure_difference": vo(f["pressure_difference"], "pressure"),
+             "share_of_buoyancy": f["share"], "warned": f["warned"],
+             "traction_alternative": None if not f["tractions"] else
+             {tag: [vo(c, "traction")["value"] for c in value] for tag, value in f["tractions"].items()}}
+            for f in found]
+
+
 def document_failure(text):
     """The engine's failure without its advice, which names what a document does not take, and in the document's names."""
     from galerkin.buoyant_flow import ADVICE
@@ -740,6 +832,8 @@ class BuoyantRunResult(heat2d.ConjugateRunResult):
                                     "prescribed_temperature: the temperature of the entering fluid there is what the "
                                     "outflow condition (zero conductive flux) gives, not reference_temperature nor a "
                                     "value you chose"))
+        notes += [Diagnostic("W-OPEN-REFERENCE", f"{path}.reference_temperature", open_reference_message(f, path))
+                  for f in self.open_reference() if f["warned"]]
         notes += flow2d.flow_rate_notes(self.prescribed_flow(), f"{path}.flow")
         imbalance = float(engine.relative_energy_balance)
         if imbalance > ENERGY_BALANCE_LIMIT:
@@ -752,6 +846,174 @@ class BuoyantRunResult(heat2d.ConjugateRunResult):
         self.warnings = notes
         forget(self.doc, "W-TEMPERATURE-OUTSIDE-DATA")                         # of an earlier run of this document
         self.doc.diagnostics.extend(notes)
+
+    def open_reference(self) -> list:
+        """The rule of W-OPEN-REFERENCE, judged on the solved flow: one entry per fluid part whose open boundaries
+        (``flow.traction``) span a height dh along g and through which fluid enters.
+
+        A traction holds the reduced pressure (the hydrostatic rho g . x at T_ref left out), so it says that the
+        fluid outside is at T_ref. Outside fluid at T_in adds rho beta (T_ref - T_in) |g| (h_top - h) at height h of
+        an open edge against its highest point: dp = rho beta (T_ref - T_in) |g| dh is missing across the openings,
+        whether they are two openings at different heights or one in a vertical face. T_in is the inflow-weighted
+        mean temperature of the fluid entering through the part's edges (open or with a prescribed velocity) that
+        have a prescribed temperature; where fluid enters through none of those, the prescribed temperature of the
+        part's open edges (the outside fluid's, as the document states it; ``source`` "opening"); where none has
+        one, the fluid entering through all edges (``source`` "solution"). Where every opening is flat across g,
+        the pressure the document's tractions already put between the openings counts against dp (so the traction
+        fix is quiet). ``warned`` when both rho beta |T_ref - T_in| |g| dh and the dp left exceed
+        OPEN_REFERENCE_SHARE of the buoyancy rho beta (T_max - T_min) |g| dh of the part's solved temperature range
+        (T_in included), and the first exceeds OPEN_REFERENCE_ROUNDING of rho beta T_ref |g| dh: a traction
+        difference with the fluid entering at T_ref drives the flow on purpose and is not judged.
+
+        Each entry: ``part``, ``region``, ``openings`` (open tag: mean height, top, bottom, inflow, outward unit
+        normal, straight), ``inflow`` (the tags fluid enters through), ``entering`` (the tags T_in is taken over),
+        ``entering_temperatures``, ``source``, ``temperature`` (T_in), ``reference_temperature``,
+        ``temperature_range``, ``height_difference`` (dh), ``pressure_difference`` (dp, Pa: at the opening where
+        most is missing, against the highest), ``share`` (dp over rho beta (T_max - T_min) |g| dh), ``prescribed``
+        (the entering tags with a prescribed temperature), ``flat``, ``tractions`` (open tag: the traction that adds
+        the missing pressure, Pa; None unless every open edge set is straight and perpendicular to g and each name
+        lies in one part, as a constant traction needs) and ``warned``."""
+        k = self.prepared.kwargs
+        traction = k["traction"] or {}
+        g = np.asarray(k["gravitational_acceleration"], dtype=float)
+        g_size = float(np.linalg.norm(g))
+        if not traction or g_size == 0.0:
+            return []
+        from galerkin.kernels import p2_space
+        up = -g / g_size
+        engine, fm = self.engine, self.engine.fluid_mesh
+        nodes = np.asarray(fm.nodes, dtype=float)
+        n = len(nodes)
+        height = nodes @ up
+        part_of = np.full(n, -1)
+        for index, part in enumerate(engine.fluid_parts):
+            part_of[np.asarray(part["nodes"])] = index
+        velocity = np.asarray(self.flow.velocity, dtype=float)
+        edge_index = {(min(a, b), max(a, b)): j for j, (a, b) in enumerate(np.asarray(self.flow.edges).tolist())}
+        T = np.asarray(self.heat.temperature, dtype=float)
+        parent = np.asarray(engine.fluid_nodes, dtype=int)
+        edge_dof = p2_space(self.mesh).edge_dof
+        exterior = heat2d._exterior_edges(fm.triangles)
+        s, w = heat2d._EDGE_POINTS, heat2d._EDGE_WEIGHTS
+        edges = {}                                       # part -> tag -> the tag's edges in the part
+        for tag in dict.fromkeys([*k["prescribed_velocity"], *traction]):
+            if tag == INTERFACE or tag not in fm.boundary_edges:
+                continue
+            rows = heat2d.tag_edge_rows(fm, tag, exterior)
+            if not len(rows):
+                continue
+            for index in np.unique(part_of[rows[:, 0]]):
+                r = rows[part_of[rows[:, 0]] == index]
+                a, b, tri = r[:, 0], r[:, 1], r[:, 2]
+                mids = velocity[n + np.array([edge_index[(min(x, y), max(x, y))]
+                                              for x, y in zip(a.tolist(), b.tolist())])]
+                u = heat2d._p2_edge_values(velocity[:n], mids, a, b, s)
+                tangent = nodes[b] - nodes[a]
+                normal = np.stack([tangent[:, 1], -tangent[:, 0]], axis=1)         # outward, |n| = length
+                un = np.einsum("eqc,ec->eq", u, normal)
+                q = np.maximum(0.0, -un)                                           # inflow per quadrature point
+                pa, pb = parent[a], parent[b]
+                tm = T[[edge_dof[(min(x, y), max(x, y))] for x, y in zip(pa.tolist(), pb.tolist())]]
+                Te = np.einsum("qi,ei->eq", heat2d._edge_shape(2, s), np.stack([T[pa], T[pb], tm], axis=1))
+                length = np.linalg.norm(tangent, axis=1)
+                total = normal.sum(axis=0)
+                unit = total / max(float(np.linalg.norm(total)), np.finfo(float).tiny)
+                ends = height[np.concatenate([a, b])]
+                edges.setdefault(int(index), {})[tag] = {
+                    "open": tag in traction, "inflow": float(np.einsum("q,eq->", w, q)),
+                    "outflow": float(np.einsum("q,eq->", w, np.maximum(0.0, un))),
+                    "heat": float(np.einsum("q,eq,eq->", w, q, Te)),
+                    "mean": float(np.einsum("q,e,eq->", w, length, Te) / length.sum()),
+                    "length": float(length.sum()),
+                    "height": float(np.sum(length * 0.5 * (height[a] + height[b])) / length.sum()),
+                    "top": float(ends.max()), "bottom": float(ends.min()), "normal": unit,
+                    "straight": bool(np.all(np.abs(normal @ unit - length) <= 1e-9 * length)),
+                    "region": fm.region_names[int(np.bincount(np.asarray(fm.regions)[tri]).argmax())]}
+        t_ref = float(k["reference_temperature"])
+        prescribed = set(k["prescribed_temperature"])
+        open_names = [tag for by_tag in edges.values() for tag, v in by_tag.items() if v["open"]]
+        out = []
+        for index, by_tag in sorted(edges.items()):
+            openings = {tag: v for tag, v in by_tag.items() if v["open"]}
+            if not openings:
+                continue
+            part_nodes = np.asarray(engine.fluid_parts[index]["nodes"])
+            extent = float(np.ptp(height[part_nodes]))
+            top = max(v["top"] for v in openings.values())
+            dh = top - min(v["bottom"] for v in openings.values())
+            if dh <= OPEN_HEIGHT_FLOOR * extent:
+                continue
+            floor = heat2d.BACKFLOW_FLOOR * max(v["inflow"] + v["outflow"] for v in by_tag.values())
+            inflow = [tag for tag, v in by_tag.items() if v["inflow"] > floor]
+            if not inflow:
+                continue
+            stated = [tag for tag in openings if tag in prescribed]
+            stated_in = [tag for tag in stated if tag in inflow]
+            inlets = [tag for tag in inflow if tag in prescribed and tag not in openings]
+
+            def weighted(tags):
+                return sum(by_tag[t]["heat"] for t in tags) / sum(by_tag[t]["inflow"] for t in tags)
+            # the weight of the fluid outside the openings is missing, so the outside temperature decides
+            if stated_in:                    # it enters through an opening at the temperature stated there
+                source, entering = "opening_inflow", stated_in
+                temps = {t: by_tag[t]["heat"] / by_tag[t]["inflow"] for t in entering}
+                t_in = weighted(entering)
+            elif stated:                     # it enters elsewhere; an opening states the outside fluid's temperature
+                source, entering = "opening", stated
+                temps = {t: by_tag[t]["mean"] for t in stated}
+                t_in = sum(by_tag[t]["mean"] * by_tag[t]["length"] for t in stated) / sum(
+                    by_tag[t]["length"] for t in stated)
+            elif inlets:                     # no opening states one: the inlet's fluid stands for the outside
+                source, entering = "inlet", inlets
+                temps = {t: by_tag[t]["heat"] / by_tag[t]["inflow"] for t in entering}
+                t_in = weighted(entering)
+            else:                            # only the solution says what enters
+                source, entering = "solution", inflow
+                temps = {t: by_tag[t]["heat"] / by_tag[t]["inflow"] for t in entering}
+                t_in = weighted(entering)
+            part_T = T[parent[part_nodes]]
+            span = float(np.ptp(np.concatenate([part_T, [t_in], [by_tag[t]["mean"] for t in stated]])))
+            region = by_tag[entering[0]]["region"]
+            rho_beta = float(k["mass_density"][region]) * float(k[BETA_KEY][region])
+            # the openings state temperatures that differ: no single reference temperature is right
+            outside = {t: by_tag[t]["mean"] for t in stated}
+            several = bool(outside) and max(outside.values()) - min(outside.values()) > OPEN_REFERENCE_SHARE * span
+            dp = reference = rho_beta * (t_ref - t_in) * g_size * dh
+            flat = all(v["straight"] and v["top"] - v["bottom"] <= OPEN_HEIGHT_FLOOR * extent
+                       for v in openings.values())
+            tractions = None
+            if several:
+                # each opening's outside fluid at its own temperature up to the highest opening (stated as such)
+                reference = max((rho_beta * (t_ref - outside.get(t, t_in)) * g_size * (top - v["bottom"])
+                                 for t, v in openings.items()), key=abs)
+                dp = reference
+            if flat and all(open_names.count(tag) == 1 for tag in openings):
+                # the pressure each opening needs above the highest one, less what the document's tractions give
+                highest = max(openings, key=lambda t: openings[t]["height"])
+                given = {tag: -float(np.dot(traction[tag], v["normal"])) for tag, v in openings.items()}
+                column = {tag: outside.get(tag, t_in) if several else t_in for tag in openings}
+                missing = {tag: rho_beta * (t_ref - column[tag]) * g_size * (openings[highest]["height"] - v["height"])
+                           - (given[tag] - given[highest]) for tag, v in openings.items()}
+                need = {tag: rho_beta * (t_ref - column[tag]) * g_size * (openings[highest]["height"] - v["height"])
+                        for tag, v in openings.items()}
+                dp = max(missing.values(), key=abs)
+                reference = max(need.values(), key=abs)
+                tractions = {tag: tuple(float(c) - missing[tag] * float(openings[tag]["normal"][i])
+                                        for i, c in enumerate(traction[tag]))
+                             for tag in openings if missing[tag] != 0.0}
+            buoyancy = rho_beta * span * g_size * dh
+            share = abs(dp) / buoyancy if buoyancy > 0 else (np.inf if dp != 0.0 else 0.0)
+            # a traction difference the document gives with the outside at T_ref is a driving pressure, not this
+            warned = bool(min(abs(dp), abs(reference)) > OPEN_REFERENCE_SHARE * buoyancy
+                          and abs(reference) > OPEN_REFERENCE_ROUNDING * rho_beta * abs(t_ref) * g_size * dh)
+            out.append({"part": index, "region": region, "openings": openings, "entering": entering,
+                        "entering_temperatures": temps, "source": source, "inflow": inflow,
+                        "temperature": t_in, "reference_temperature": t_ref, "temperature_range": span,
+                        "height_difference": dh, "pressure_difference": dp, "share": float(share),
+                        "outside_temperatures": outside, "several_outside_temperatures": several,
+                        "prescribed": [t for t in entering if t in prescribed], "tractions": tractions, "flat": flat,
+                        "warned": warned})
+        return out
 
     def gap_nusselt(self):
         """``(by part, note)``. For layers in series across g between a hot and a cold prescribed-temperature wall,
@@ -928,6 +1190,7 @@ class BuoyantRunResult(heat2d.ConjugateRunResult):
         out["volumetric_flow_rate_per_depth"] = {t: vo(v["flow"], "volumetric_flow_rate_per_depth")
                                                  for t, v in flows.items()}
         out["prescribed_flow"] = flow2d.flow_rate_values(self.prescribed_flow(flows))
+        out["open_boundary_reference"] = open_reference_values(self.open_reference())
         balance = self.energy_balance(self.boundary_flows())
         out["energy_balance"] = {"source_per_depth": vo(balance["source"], "heat_rate_per_depth"),
                                  "conductive_in_per_depth": vo(balance["conductive_in"], "heat_rate_per_depth"),

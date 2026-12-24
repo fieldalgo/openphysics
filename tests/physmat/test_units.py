@@ -1185,9 +1185,11 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # W-MHD-END-FIELD, W-MHD-FACTORIZATION and W-MHD-MEMORY of flow.mhd3d: 311 and 210 until then.
     # W-MHD-END-FIELD, W-MHD-SHORT-DUCT, W-MHD-FACTORIZATION and W-MHD-MEMORY of flow.mhd3d: 274 and 179 until then.
     # Seven warnings and I-EHL-SPIKE of mechanics.elastohydrodynamic_contact: 315, 214 and 42 until then.
-    assert len(codes) == 323
+    # W-OPEN-REFERENCE of the buoyant kinds (open boundaries across a height along g with fluid entering away from
+    # the reference temperature): 323 and 221 until then.
+    assert len(codes) == 324
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 59
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 221
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 222
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 43
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])

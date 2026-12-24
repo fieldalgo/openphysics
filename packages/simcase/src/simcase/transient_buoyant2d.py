@@ -841,11 +841,21 @@ class TransientBuoyantRunResult:
             last = self.instant(self.instants[-1])
             notes += flow2d.flow_rate_notes(last.prescribed_flow(), f"{path}.flow")
             notes += last.inlet_notes(last.boundary_flows(), path)
-        entering = {}
+        entering, reference = {}, {}
         for k in self.instants:
             instant = self.instant(k)
             for tag, v in instant.backflow(instant.boundary_flows()).items():
                 entering.setdefault(tag, []).append((float(self.prepared.times[k]), v["share"]))
+            for found in instant.open_reference():
+                if not found["warned"]:
+                    continue
+                reference.setdefault(found["part"], []).append((float(self.prepared.times[k]), found))
+        for part, found in sorted(reference.items()):
+            times = ", ".join(f"{t:.6g}" for t, _f in found)
+            when = (f" at t = {times} s" if len(found) == 1 else
+                    f" at t = {times} s (the numbers are those at t = {found[-1][0]:.6g} s)")
+            notes.append(Diagnostic("W-OPEN-REFERENCE", f"{path}.reference_temperature",
+                                    steady.open_reference_message(found[-1][1], path, when)))
         for tag, found in entering.items():
             at = ", ".join(f"t = {t:.6g} s ({share:.3g} of its flow)" for t, share in found)
             notes.append(Diagnostic("W-BACKFLOW-TEMPERATURE", f"{path}.flow",
@@ -991,6 +1001,7 @@ class TransientBuoyantRunResult:
                                                    for t, v in flows.items()}}
             if k > 0:
                 out["last_instant"]["prescribed_flow"] = flow2d.flow_rate_values(instant.prescribed_flow(flows))
+            out["last_instant"]["open_boundary_reference"] = steady.open_reference_values(instant.open_reference())
             if note:
                 out["last_instant"]["nusselt_number_note"] = note
         defect = c.array("relative_heat_defect")

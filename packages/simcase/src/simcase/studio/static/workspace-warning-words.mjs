@@ -143,6 +143,7 @@ export const KOREAN=Object.freeze({
  "W-NODE-ON-MEMBER":"골조 절점이 끝점이 아닌 부재 위에 놓임: 부재는 그 절점과 이어지지 않음.",
  "W-NON-BOUSSINESQ":"유체에서 beta와 가장 큰 |T - T_ref|의 곱이 0.1을 넘음: 밀도 변화가 Boussinesq 모델에 비해 너무 큼.",
  "W-OIL-EXTRAPOLATED":"기름의 온도가 점성을 준 두 온도의 범위 밖임.",
+ "W-OPEN-REFERENCE":"중력 방향으로 높이가 다른 열린 경계가 있고 유체가 기준 온도와 다른 온도로 들어옴: 그 사이의 바깥 유체 정수압 차이가 빠짐.",
  "W-OUTFLOW-BACKFLOW":"아음속 유출로 기체가 들어옴.",
  "W-OUTFLOW-PRESSURE-IGNORED":"아음속 유출을 초음속으로 떠나고 그 압력이 수직 충격파 압력보다 높지 않아, 그곳에서 압력이 효과가 없음. 또는 카벙클 처방을 켠 채 그 압력의 약 1.03배 안에 있어, 충격파가 출구에 붙잡힘.",
  "W-OUTFLOW-SHOCK-HELD":"아음속 유출 압력이 미는 충격파가 메시 때문에 출구에 붙잡혔을 수 있음.",

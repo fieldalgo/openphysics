@@ -449,6 +449,12 @@ Notes:
     g then has a part the pressure cannot balance along that boundary. The same cavity with its right side open
     has a largest speed of 46.1 alpha/L at T_ref = 1/2 and 68.5 at 0.8. "T_ref changes only the pressure" holds
     for closed or fixed-flux domains only.
+  - Two open boundaries at different heights along g have the same dependence, even when each is perpendicular to
+    g: a traction is the pressure without rho g . x at T_ref, so equal tractions say that the fluid outside is at
+    T_ref. With the outside fluid at T_in, rho beta (T_ref − T_in) |g| dh between the openings is missing. Give
+    T_ref the temperature of the fluid that enters, or the lower opening that pressure as a traction. The document
+    kinds warn (`W-OPEN-REFERENCE`, [open boundaries](../simcase/buoyant_flow.md#open-boundaries-and-the-reference-temperature));
+    this function does not.
 - **Steady and laminar.** At high Ra the flow can be unsteady (for the air square cavity, past about 1e8) or have
   several steady solutions. Newton then fails (`BuoyantFlowConvergenceError`, as at Ra 1e9) or converges to one of
   them, depending on the start and the continuation path. A converged result does not show that the flow is steady

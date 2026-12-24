@@ -1,0 +1,19 @@
+{
+ "durations": {
+  "seconds": {
+   "tests/simcase/test_buoyant_open_reference.py": 445.0
+  }
+ },
+ "slow_tests": {
+  "tests": {
+   "tests/simcase/test_buoyant_open_reference.py::test_a_reversed_channel_is_judged_by_the_flow_that_enters": 110.9,
+   "tests/simcase/test_buoyant_open_reference.py::test_the_open_channel_warns_and_either_fix_returns_the_flow_at_the_entering_temperature": 99.3,
+   "tests/simcase/test_buoyant_open_reference.py::test_inflow_at_the_reference_temperature_is_quiet": 36.7,
+   "tests/simcase/test_buoyant_open_reference.py::test_a_temperature_mismatch_below_one_percent_of_the_buoyancy_is_quiet_and_kept_in_the_summary": 35.4,
+   "tests/simcase/test_buoyant_open_reference.py::test_in_time_the_open_channel_warns_and_the_fix_returns_the_flow": 31.4
+  },
+  "other_tests_seconds": {
+   "tests/simcase/test_buoyant_open_reference.py": 143.0
+  }
+ }
+}
