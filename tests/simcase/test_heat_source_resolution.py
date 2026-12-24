@@ -115,3 +115,35 @@ def test_the_heated_layers_own_conductivity_is_read():
         tree = layers()
         tree["materials"]["cover"]["thermal_conductivity"] = cover
         assert 0.6 * BEND < bend_of(solved(tree)[1]) <= 1.01 * BEND
+
+
+#: how a plate can lose its heat: the entry of its two sides, W/(m^2 K) or an emissivity, and 300 K around it
+COOLED = {"convection": {"heat_transfer_coefficient": "10 W/(m^2 K)"},
+          "radiation": {"emissivity": 0.9},
+          "natural_convection": {"heat_transfer_coefficient": "5 W/(m^2 K)", "reference_temperature_difference": "10 K",
+                                 "exponent": 0.25}}
+
+
+@pytest.mark.parametrize("kind", COOLED)
+def test_a_plate_that_only_its_surroundings_cool_is_silent(kind):
+    """2 mm, far above its surroundings and almost uniform: the bend is nothing beside the rise over the ambient temperature."""
+    tree = rectangle(2)
+    tree["mesh"]["subdivision_count"] = [2, 1]
+    tree["geometry"]["domain"].update(xmax=2)
+    heat = tree["physics"]["heat"]
+    heat.update(heat_source_density="1e6 W/m^3", prescribed_temperature={},
+                **{kind: {side: {**COOLED[kind], "ambient_temperature": "300 K"} for side in ("left", "right")}})
+    result, told = solved(tree)
+    temperature = np.asarray(result.temperature)
+    assert temperature.min() > 340 and np.ptp(temperature) < 1
+    assert not told
+
+
+def test_an_ambient_that_takes_no_heat_does_not_widen_the_span():
+    from simcase.source_resolution import ambients
+    entry = {"convection": {"a": {"heat_transfer_coefficient": 0.0, "ambient_temperature": 900.0},
+                            "b": {"heat_transfer_coefficient": 5.0, "ambient_temperature": 280.0}},
+             "radiation": {"a": {"emissivity": 0.0, "ambient_temperature": 4.0}, "b": {"emissivity": 0.5, "ambient_temperature": 290.0}},
+             "enclosure_radiation": {"c": {"emissivity": 0.5, "ambient_temperature": 310.0}},
+             "prescribed_temperature": {"d": 300.0}, "type": "thermal.steady2d"}
+    assert ambients(entry) == [280.0, 290.0, 310.0]
