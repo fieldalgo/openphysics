@@ -168,3 +168,27 @@ def test_many_equal_thin_rooms(monkeypatch, count, modes, stops):
     np.testing.assert_allclose(found.frequency, np.sort(np.repeat(one, count))[:modes], rtol=3e-7, atol=0.02)
     shapes = found.acoustic_pressure / np.linalg.norm(found.acoustic_pressure, axis=0)
     assert np.linalg.matrix_rank(shapes, tol=1e-6) == modes
+
+
+def test_a_compact_solid_is_searched_with_the_dissected_factor(monkeypatch):
+    """The search of a compact solid factors in the nested-dissection order (a cube of 98,304 unknowns: a third of the time);
+    a factor that fails its checks leaves it to SuperLU's own order, and a thin mesh never asks. The modes are the same."""
+    real, made = _structural_eigen.dissected_factor, []
+
+    def watched(*args, **options):
+        made.append(real(*args, **options))
+        return made[-1]
+
+    def modes(cells, dims=(0.1, 0.1, 0.1)):
+        mesh = box_mesh(*dims, *cells)
+        held = {(int(i), k): 0.0 for i in np.flatnonzero(mesh.nodes[:, 2] == 0) for k in range(3)}
+        return solve_structural_modes_3d(mesh, youngs_modulus=200e9, poisson_ratio=0.3, mass_density=7850.0,
+                                         prescribed_displacement=held, mode_count=6).frequency
+    monkeypatch.setattr(_structural_eigen, "dissected_factor", watched)
+    dissected = modes((10, 10, 10))
+    assert len(made) == 1 and made[0] is not None and made[0].nnz > 0
+    monkeypatch.setattr(_structural_eigen, "dissected_factor", lambda *args, **options: None)
+    np.testing.assert_allclose(dissected, modes((10, 10, 10)), rtol=1e-9)
+    monkeypatch.setattr(_structural_eigen, "dissected_factor", watched)
+    modes((10, 10, 2), (0.1, 0.1, 0.01))
+    assert len(made) == 1
