@@ -20,6 +20,10 @@
   "other_tests_seconds": {
    "tests/galerkin/test_rans_warnings.py": 46.0,
    "tests/simcase/test_flow3d_iterative.py": 45.3
+  },
+  "listed_below_the_limit": {
+   "tests/galerkin/test_rans_warnings.py::test_a_plate_without_nt_at_the_inflow_warns_and_is_laminar": "with the file's other quick tests it goes over the 60 s one change may add to a pull request",
+   "tests/galerkin/test_rans_warnings.py::test_the_registered_plate_warns_of_neither": "with the file's other quick tests it goes over the 60 s one change may add to a pull request"
   }
  }
 }
