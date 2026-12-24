@@ -110,3 +110,19 @@ def test_a_component_meshed_by_element_size_is_told_a_size():
     data["mesh"] = {"element_size": f"{size!r} m"}
     fine, again = solved(data)
     assert not again and abs(fine.quality_factor[0] / quality() - 1) < 0.05
+
+
+def test_the_advised_counts_keep_an_object_on_grid_planes():
+    """A dielectric in the lower half: 3 or 5 cells over it would be refused. One document run twice says it once."""
+    data = box([2, 4, 2])
+    data["materials"]["block"] = {"relative_permittivity": 4.0}
+    data["geometry"]["shapes"] = [{"name": "block", "type": "box", "material": "block", "xmin": 0, "xmax": SIDES[0],
+                                   "ymin": SIDES[1] / 4, "ymax": SIDES[1] / 2, "zmin": 0, "zmax": SIDES[2] / 2}]
+    doc = Document.from_dict(copy.deepcopy(data))
+    run(doc, verbose=False)
+    run(doc, verbose=False)
+    (found,) = [d for d in doc.diagnostics if d.code == WAVELENGTH]
+    counts = json.loads(re.search(r"subdivision_count (\[.*?\])", found.message)[1])
+    assert counts[1] % 4 == 0 and counts[2] % 2 == 0 and min(counts) > 2
+    data["mesh"]["subdivision_count"] = counts
+    assert not solved(data)[1]
