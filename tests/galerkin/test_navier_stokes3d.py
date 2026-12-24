@@ -383,6 +383,36 @@ def test_v6_convection_skew_identity(record_property):
     assert abs(left - right) <= 1e-12*scale
 
 
+def test_the_convection_blocks_are_the_sums_over_the_points():
+    """Both operators against a quadrature of their integrands (Duffy 5) on a distorted mesh with a density per element,
+    0 in one of them: every entry to 1e-13 of the largest."""
+    from galerkin import _stokes3d_common as common
+    rng = np.random.default_rng(20261224)
+    linear = box_mesh(1.0, 1.0, 0.01, 2, 2, 1)
+    linear.nodes[:] += 0.08*rng.normal(size=linear.nodes.shape)*[1.0, 1.0, 0.01]
+    mesh = QuadraticMesh3D.from_mesh(linear)
+    density = rng.uniform(0.5, 1000.0, linear.num_tets)
+    density[3] = 0.0
+    system = ns3d_common.System(common.Setup(mesh, 0.01, None, None, None), density)
+    u = rng.normal(size=(mesh.num_nodes, 3))
+    points, weights = _duffy(5)
+    values, deriv = adapter.tet10_basis(points)
+    grads, volumes = adapter.geometry(linear)
+    convection, newton = np.zeros((2, 3*mesh.num_nodes, 3*mesh.num_nodes))
+    for tet, grad, volume, rho in zip(mesh.tets, grads, volumes, density):
+        for q, weight in enumerate(weights):
+            slope, value = deriv[q] @ grad, values[q]                 # (10, 3), (10,)
+            size = rho*6*volume*weight
+            along = np.outer(value, slope @ (value @ u[tet]))         # N_a (u . grad N_b)
+            jump = u[tet].T @ slope                                   # du_i / dx_j
+            for i in range(3):
+                convection[np.ix_(3*tet + i, 3*tet + i)] += size*along
+                for j in range(3):
+                    newton[np.ix_(3*tet + i, 3*tet + j)] += size*np.outer(value, value)*jump[i, j]
+    for found, expected in ((system.oseen(u.ravel()), convection), (system.newton_part(u.ravel()), newton)):
+        assert np.max(np.abs(found.toarray() - expected)) <= 1e-13*np.max(np.abs(expected))
+
+
 def test_v6_refusals_and_surface():
     mesh = cases.cube(2)
     velocity, _, _, force, traction_z1 = manufactured_ns(1.0)

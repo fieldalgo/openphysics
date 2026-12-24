@@ -23,6 +23,19 @@ _CHUNK = 2048                   # tetrahedra per block of the convection assembl
 _POINTS, _WEIGHTS = common.duffy(4)                   # exact for degree 5 (P2 . grad P2 . P2) on affine tetrahedra
 
 
+def _reference_integrals():
+    """(convection (n k, a b), newton (n, k a b)): the sums over the points of weight N_a N_n dN_b/dL_k and of
+    weight N_a N_b dN_n/dL_k, L the barycentric coordinates. On an affine tetrahedron of constant density nothing else
+    of the two operators depends on the point."""
+    values, deriv = adapter.tet10_basis(_POINTS)                                 # (Q, 10), (Q, 10, 4)
+    convection = np.einsum("q,qa,qn,qbk->nkab", _WEIGHTS, values, values, deriv)
+    newton = np.einsum("q,qa,qb,qnk->nkab", _WEIGHTS, values, values, deriv)
+    return convection.reshape(40, 100), newton.reshape(10, 400)
+
+
+_CONVECTION, _NEWTON = _reference_integrals()
+
+
 class System:
     """The Taylor-Hood Navier-Stokes system on a common.Setup: the convection operator C(w), its Newton part N(u)
     (C(w) u = N(u) w), the linear solves and the normalized residual. Velocity vectors are node-major (3 n2,)."""
@@ -36,6 +49,7 @@ class System:
         values, deriv = adapter.tet10_basis(_POINTS)                             # (Q, 10), (Q, 10, 4)
         self.values = values
         self.deriv = deriv
+        self.scale = 6*problem.volumes*density                                    # (T,)
         self.weights = _WEIGHTS[None, :]*(6*problem.volumes*density)[:, None]   # (T, Q)
         self.density = density
         self.pairs = None
@@ -49,17 +63,18 @@ class System:
         for start in range(0, len(self.tets), _CHUNK):
             sl = slice(start, start + _CHUNK)
             tets = self.tets[sl]
-            weights = self.weights[sl]
-            grad = np.einsum("qnk,tki->tqni", self.deriv, self.problem.gradients[sl])     # (t, Q, 10, 3)
-            local_u = U[tets]                                                              # (t, 10, 3)
-            if newton:
-                g = np.einsum("tqnj,tni->tqij", grad, local_u)                            # du_i/dx_j
-                local = np.einsum("tq,qa,qb,tqij->taibj", weights, self.values, self.values, g)
+            gradients = self.problem.gradients[sl]                                         # (t, 4, 3)
+            scaled = self.scale[sl, None, None]*U[tets]                                    # (t, 10, 3)
+            count = len(tets)
+            if newton:                                            # sum over n, then over k, of u_ni dL_k/dx_j [n k a b]
+                summed = np.swapaxes(scaled, 1, 2) @ _NEWTON                               # (t, 3, k a b)
+                local = np.swapaxes(gradients, 1, 2)[:, None] @ summed.reshape(count, 3, 4, 100)      # (t, i, j, a b)
+                local = local.reshape(count, 3, 3, 10, 10).transpose(0, 3, 1, 4, 2)        # (t, a, i, b, j)
                 r = 3*tets[:, :, None, None, None] + comp[None, None, :, None, None]
                 c = 3*tets[:, None, None, :, None] + comp[None, None, None, None, :]
             else:                                                     # the same scalar block on each component
-                w = np.einsum("qn,tnd->tqd", self.values, local_u)
-                scalar = np.einsum("tq,qa,tqd,tqbd->tab", weights, self.values, w, grad)
+                along = scaled @ np.swapaxes(gradients, 1, 2)                              # (t, n, k): u_n . grad L_k
+                scalar = (along.reshape(count, 40) @ _CONVECTION).reshape(count, 10, 10)
                 local = np.broadcast_to(scalar[:, :, :, None], scalar.shape + (3,))
                 r = 3*tets[:, :, None, None] + comp[None, None, None, :]
                 c = 3*tets[:, None, :, None] + comp[None, None, None, :]
