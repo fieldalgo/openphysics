@@ -700,8 +700,8 @@ def _line_result(line, contact, p, h0, iterations, residual):
 
 # -- the line contact with heat ------------------------------------------------------------------------------------
 
-FIRST_SHARE, LEAST_SHARE = 0.25, 0.01                                     # of the heat, raised in steps
-HEAT_SETTLED = 1e-9                                                       # change of a turn over the largest rise
+FIRST_SHARE, LEAST_SHARE = 0.5, 0.01                                      # of the heat, raised in steps
+HEAT_SETTLED, HEAT_NOISE = 1e-9, 1e-7                                     # change of a turn over the largest rise: aimed at, and taken where rounding stops it
 HEAT_BALANCE_LIMIT = 1e-6                                                 # of the heat made, that a finished answer may leave
 SLOWEST = 10.0                                                            # Peclet number of a body over the contact's half width
 HOTTEST = 100.0                                                           # K
@@ -811,43 +811,106 @@ def solve_thermal_line_contact(*, reduced_radius, force_per_depth, wall_velocity
     sign = 1.0 if line.lower + line.upper > 0 else -1.0
     speeds, faces = (sign * line.lower, sign * line.upper), _thermal_film.layers(int(layer_count))
     oil = _thermal_film.WarmOil(_Oil(line.viscosity, line.compressibility, 1.0), oil_heat)
-    contact, p, h0, iterations, _ = line.calculate()
+    start = line.calculate()
+    walls = lambda part: tuple(0.5 * sum(speeds) + part * (u - 0.5 * sum(speeds)) for u in speeds)
+    straight, few, count = [lambda done: (done, speeds)], min(START_NODES, int(node_count)), int(node_count)
+    if oil.gamma == oil.beta == 0:                                                              # the film without heat, on its own nodes
+        routes = [(count, straight)]
+    else:                                                                                       # a rough answer first, then carried to all the nodes
+        routes = [(few, straight)]
+        if speeds[0] != speeds[1]:                                                              # where the cold oil would make far too much heat
+            routes.append((few, [lambda done: (done, walls(0.0)), lambda done: (1.0, walls(done))]))
+        if few < count:
+            routes.append((count, straight))
+    turns, stopped = 0, None
+    for size, legs in routes:
+        begun = start if size == count else _line(reduced_radius, force_per_depth, wall_velocity, dynamic_viscosity, youngs_modulus, poisson_ratio,
+                                                        compressibility, inlet_length, size, False).calculate()
+        state, tried, found = _warmed_up(line, begun, oil, body_heat, faces, legs)
+        turns += tried
+        if found is None and size < count:
+            state, tried, found = _refined(line, state, count, oil, body_heat, speeds, faces)
+            turns += tried
+        stopped = stopped or found
+        if found is None:
+            break
+    else:
+        raise ElastohydrodynamicConvergenceError(stopped)
+    contact, p, h0, rise = state
+    pair = _thermal_film.Pair(line, contact, p, h0, oil, body_heat, speeds, faces, 1.0)
+    for change in (HEAT_SETTLED, HEAT_NOISE):
+        rise, settled = _thermal_film.settle(pair, rise, change * max(1.0, float(np.max(rise))), 3, _thermal_film.NEWTON_TURNS)
+        if settled:
+            break
+    else:
+        raise ElastohydrodynamicConvergenceError("the film and its temperature nearly settled and then did not; another node_count may get through")
+    return _thermal_result(line, contact, pair.p, pair.h0, oil, body_heat, speeds, sign, faces, rise, pair.wall, pair.balance, start[3], turns + pair.turns)
+
+
+def _refined(line, state, count, oil, body_heat, speeds, faces):
+    """``_warmed_up``'s answer, from the answer ``state`` on fewer nodes: at most twice as many at a time, then gathered where the pressure needs them."""
+    (contact, p, h0, rise), edge, turns, gathered = state, line.a / line.c, 0, 0
+    while contact.n < count or (gathered < REGRIDS and np.max(np.abs(np.diff(p))) * edge >= 0.5 * SPIKE_STEP_LIMIT):
+        old, more = (contact, p, h0, rise), contact.n < count
+        if more:
+            size = min(count, 2 * contact.n)
+            contact, p, h0, rise = _on_nodes(line, *old, np.interp(np.linspace(0, contact.n - 1, size), np.arange(contact.n), contact.x)) or old
+        else:
+            gathered += 1
+            contact, p, h0, rise = _gather_warm(line, *old, edge)
+        pair = _thermal_film.Pair(line, contact, p, h0, oil, body_heat, speeds, faces, 1.0)
+        found, settled = _thermal_film.settle(pair, rise, 1e-3 * max(1.0, float(np.max(rise))), _thermal_film.MIXED, _thermal_film.NEWTON_TURNS)
+        turns += pair.turns
+        if settled and not (more and contact.n < size):
+            p, h0, rise = pair.p, pair.h0, found
+        elif more:
+            return None, turns, f"the film and its temperature settled on {old[0].n} nodes and not on {size}; another node_count may get through"
+        else:
+            contact, p, h0, rise = old
+            break
+    return (contact, p, h0, rise), turns, None
+
+
+def _warmed_up(line, start, oil, body_heat, faces, legs):
+    """((contact, p, h0, rise), turns, None or what stopped it): from the contact without heat along ``legs``, each a function that gives
+    (share of the heat, speeds of the walls) for a number that is raised from 0 to 1 in steps."""
+    contact, p, h0 = start[:3]
     contact.eased, contact.swept = np.ones(contact.n - 1), np.ones(contact.n)
     rise, edge, turns = np.zeros((contact.n, len(faces) - 1)), line.a / line.c, 0
-    done, stride, before = 0.0, FIRST_SHARE, None
-    while done < 1.0:
-        share = min(1.0, done + stride)
-        kept = contact, p, h0, rise, contact.eased, contact.swept
-        guess = rise * share / done if done else rise
-        pair = _thermal_film.Pair(line, contact, p, h0, oil, body_heat, speeds, faces, share)
-        found, settled = _thermal_film.settle(pair, guess, 1e-3 * max(1.0, float(np.max(guess))), _thermal_film.MIXED, _thermal_film.NEWTON_TURNS)
-        turns += pair.turns
-        if not settled:
-            contact, p, h0, rise, contact.eased, contact.swept = kept
-            stride /= 2
-            if stride < LEAST_SHARE:
-                raise ElastohydrodynamicConvergenceError(f"the film and its temperature settled with {done:.3g} of the heat and not with more; the "
-                                                              f"largest rise was {float(np.max(rise)):.3g} K. Another node_count may get through")
-            continue
-        done, p, h0, rise = share, pair.p, pair.h0, found
-        stride *= 1.5 if pair.turns < 12 else 1.0
-        for _ in range(REGRIDS if done == 1.0 else 1):                                        # the nodes follow the pressure
-            if np.max(np.abs(np.diff(p))) * edge < 0.5 * SPIKE_STEP_LIMIT:
-                break
-            old = contact, p, h0, rise
-            contact, p, h0, rise = _gather_warm(line, contact, p, h0, rise, edge)
-            pair = _thermal_film.Pair(line, contact, p, h0, oil, body_heat, speeds, faces, done)
-            found, settled = _thermal_film.settle(pair, rise, 1e-3 * max(1.0, float(np.max(rise))), _thermal_film.MIXED, _thermal_film.NEWTON_TURNS)
+    near = lambda t: 1e-3 * max(1.0, float(np.max(t)))
+    for number, leg in enumerate(legs):
+        done, stride = 0.0, FIRST_SHARE
+        while done < 1.0:
+            ahead = min(1.0, done + stride)
+            strength, speeds = leg(ahead)
+            kept = contact, p, h0, rise, contact.eased, contact.swept
+            guess = rise * strength / leg(done)[0] if done else rise
+            pair = _thermal_film.Pair(line, contact, p, h0, oil, body_heat, speeds, faces, strength)
+            found, settled = _thermal_film.settle(pair, guess, near(guess), _thermal_film.MIXED, _thermal_film.NEWTON_TURNS)
             turns += pair.turns
             if not settled:
-                contact, p, h0, rise = old
-                break
-            p, h0, rise = pair.p, pair.h0, found
-    pair = _thermal_film.Pair(line, contact, p, h0, oil, body_heat, speeds, faces, 1.0)
-    rise, settled = _thermal_film.settle(pair, rise, HEAT_SETTLED * max(1.0, float(np.max(rise))), 3, _thermal_film.NEWTON_TURNS)
-    if not settled:
-        raise ElastohydrodynamicConvergenceError("the film and its temperature nearly settled and then did not; another node_count may get through")
-    return _thermal_result(line, contact, pair.p, pair.h0, oil, body_heat, speeds, sign, faces, rise, pair.wall, pair.balance, iterations, turns + pair.turns)
+                contact, p, h0, rise, contact.eased, contact.swept = kept
+                stride /= 2
+                if stride < LEAST_SHARE:
+                    what = "sliding" if number else "heat"
+                    return None, turns, (f"the film and its temperature settled with {done:.3g} of the {what} and not with more; the largest rise was "
+                                         f"{float(np.max(rise)):.3g} K. Another node_count may get through")
+                continue
+            done, p, h0, rise = ahead, pair.p, pair.h0, found
+            stride *= 1.5 if pair.turns < 12 else 1.0
+            for _ in range(REGRIDS if done == 1.0 and number + 1 == len(legs) else 1):              # the nodes follow the pressure
+                if np.max(np.abs(np.diff(p))) * edge < 0.5 * SPIKE_STEP_LIMIT:
+                    break
+                old = contact, p, h0, rise
+                contact, p, h0, rise = _gather_warm(line, contact, p, h0, rise, edge)
+                pair = _thermal_film.Pair(line, contact, p, h0, oil, body_heat, speeds, faces, strength)
+                found, settled = _thermal_film.settle(pair, rise, near(rise), _thermal_film.MIXED, _thermal_film.NEWTON_TURNS)
+                turns += pair.turns
+                if not settled:
+                    contact, p, h0, rise = old
+                    break
+                p, h0, rise = pair.p, pair.h0, found
+    return (contact, p, h0, rise), turns, None
 
 
 def _gather_warm(line, contact, p, h0, rise, edge):
@@ -855,15 +918,20 @@ def _gather_warm(line, contact, p, h0, rise, edge):
     x, spike = contact.x, _spike(contact, p)
     smallest = float(np.min(contact.film(p, h0)))
     nodes = _nodes(contact.n, -x[0], x[-1], edge, min(1.0, max(smallest ** (2 / 3), 1e-4)), None if spike is None else (x[spike[0]], spike[1]), (x, p))
-    ends = 0.5 * (x[1:] + x[:-1])
     for part in (1.0, 0.5, 0.25):
-        moved = _Contact(x + part * (nodes - x), contact.elastic, contact.oil)
-        moved.eased = np.interp(0.5 * (moved.x[1:] + moved.x[:-1]), ends, contact.eased)
-        moved.swept = np.interp(moved.x, x, contact.swept)
-        state = moved.newton(_carried(x, p, moved.x), h0, 1.0, line.drag)
+        state = _on_nodes(line, contact, p, h0, rise, x + part * (nodes - x))
         if state is not None:
-            return moved, state[0], state[1], np.stack([np.interp(moved.x, x, r) for r in rise.T], axis=1)
+            return state
     return contact, p, h0, rise
+
+
+def _on_nodes(line, contact, p, h0, rise, nodes):
+    """(contact, p, h0, rise) of the same oil on other nodes; None where Newton's method does not find the film there."""
+    x, moved = contact.x, _Contact(nodes, contact.elastic, contact.oil)
+    moved.eased = np.interp(0.5 * (nodes[1:] + nodes[:-1]), 0.5 * (x[1:] + x[:-1]), contact.eased)
+    moved.swept = np.interp(nodes, x, contact.swept)
+    state = moved.newton(_carried(x, p, nodes), h0, 1.0, line.drag)
+    return None if state is None else (moved, state[0], state[1], np.stack([np.interp(nodes, x, r) for r in rise.T], axis=1))
 
 
 def _thermal_result(line, contact, p, h0, oil, bodies, speeds, sign, faces, rise, wall, balance, iterations, turns):
@@ -898,7 +966,7 @@ def _thermal_result(line, contact, p, h0, oil, bodies, speeds, sign, faces, rise
         _warn("maximum_temperature_rise",
               f"the oil warms by {hottest:.3g} K, more than {HOTTEST:g} K: its constants were given for the oil that enters")
     if warm.validity["spike_step"] > SPIKE_STEP_LIMIT:
-        _warn("spike_step",
+        _warn("maximum_temperature_rise",
               f"maximum_temperature_rise is {hottest:.3g} K, but compression heats the oil at the pressure spike, which the nodes do not resolve: if the "
               "hottest place is there, the number may be off by a factor of 2, and more nodes need not help. The film and the rest of the temperature do "
               "not depend on it")

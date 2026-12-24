@@ -246,7 +246,11 @@ class Pair:
         last, pressure, gap, total = self.scaled(p, h0)
         wall = self.wall if self.wall is not None and len(self.wall) == 2 * last + 2 else np.zeros(2 * last + 2)
         new = np.empty_like(rise)
-        new[:last + 1], wall, balance, system, factors = self.heat(last).turn(pressure, gap, rise[:last + 1], wall, total)
+        try:
+            new[:last + 1], wall, balance, system, factors = self.heat(last).turn(pressure, gap, rise[:last + 1], wall, total)
+        except (RuntimeError, ValueError):                                                         # singular or not finite: an oil far too warm
+            contact.eased, contact.swept = old
+            return None
         new[last + 1:] = new[last]
         self.turns += 1
         self.p, self.h0, self.wall, self.balance, self.last = p, h0, wall, balance, (rise, new, last, system, factors)

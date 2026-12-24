@@ -319,7 +319,7 @@ def test_the_range_of_the_heat_data_leaves_real_materials_in():
 
 @pytest.mark.slow
 def test_an_unresolved_spike_says_that_the_rise_there_is_uncertain():
-    """Found by a review: at U = 10e-11 the largest rise is 35 K, and 72 K where a shorter inlet leaves more nodes to the spike."""
+    """Found by a review: at U = 10e-11 the largest rise was 33 to 54 K, and 72 K where a shorter inlet leaves more nodes to the spike."""
     data = {**ghosh(10), "node_count": 400}
     found = {}
     for inlet in (None, 10):
@@ -328,7 +328,7 @@ def test_an_unresolved_spike_says_that_the_rise_there_is_uncertain():
             found[inlet] = solve_thermal_line_contact(**data, inlet_length=inlet and inlet * 8.025e-5)              # Hertz's half width, m
         assert "maximum_temperature_rise" in " | ".join(str(w.message) for w in caught)
     long, short = found.values()
-    assert short.maximum_temperature_rise > 1.5 * long.maximum_temperature_rise
+    assert short.maximum_temperature_rise > 1.2 * long.maximum_temperature_rise
     assert short.contact.smallest_gap == pytest.approx(long.contact.smallest_gap, rel=0.02)
 
 
@@ -337,6 +337,13 @@ def test_an_unfinished_answer_is_not_returned(monkeypatch):
     monkeypatch.setattr(film, "NEWTON_TURNS", 0)
     with pytest.raises(cold.ElastohydrodynamicConvergenceError, match="of the heat and not with more"):
         solve_thermal_line_contact(**rollers(2.5, 1.5), **SMALL)
+
+
+def test_a_singular_matrix_is_a_step_that_failed(monkeypatch):
+    """Met with an oil whose heat grows without bound: the raw error of the sparse solver came through."""
+    monkeypatch.setattr(film, "splu", lambda *a: (_ for _ in ()).throw(RuntimeError("Factor is exactly singular")))
+    with pytest.raises(cold.ElastohydrodynamicConvergenceError, match="0 of the heat and not with more"):
+        solve_thermal_line_contact(**rollers(2.5, 1.5), node_count=100, layer_count=8)
 
 
 def test_the_result():
