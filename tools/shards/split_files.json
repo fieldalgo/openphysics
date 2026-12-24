@@ -17,8 +17,11 @@
    "why": "none of its slow tests uses the cavity of the module fixture (cavity_1e4); the tests that do stay together cavity_1e4 is one solve that only the scaling checks b6 and one injection read; they are not listed and stay together with the rest, and the listed tests solve their own"
   },
   "tests/galerkin/test_eddy_current_axisymmetric_solver.py": {
-   "split": false,
-   "why": "the plate cases use one cached reference (_plate_reference)"
+   "split": true,
+   "why": "the cached reference impedances take about ten seconds a case and only spare repeats within a process",
+   "shares": [
+    "cache test_eddy_current_axisymmetric_solver.py:_plate_reference"
+   ]
   },
   "tests/galerkin/test_enclosure_radiation3d.py": {
    "split": false,
@@ -36,9 +39,42 @@
    "split": false,
    "why": "every test uses one cached solve or its reflection (_calculated)"
   },
+  "tests/galerkin/test_laplace_corner_harmonic_single_active_field.py": {
+   "split": false,
+   "why": "every test uses one cached solve or its reflection (_calculated)"
+  },
   "tests/galerkin/test_laplace_corner_linear_field_unequal_pair.py": {
    "split": false,
    "why": "its two tests use the same cached solves (_calculated of test_laplace_corner_linear_field.py)"
+  },
+  "tests/galerkin/test_low_mach_buoyant_flow.py": {
+   "split": true,
+   "why": "the solves of one benchmark cavity stay together: at Rayleigh number 1e6 the tests of case T1 read the same 1/32 and 1/64 cavities, about two minutes each, and those of T2 theirs; those at 1e5 read the same 1/32 one; the other caches (the V5 pairs, the V11 base run, the manufactured fields) hold quick solves, which a part that needs one makes itself",
+   "together": [
+    [
+     "test_v6_the_judging_cases_at_ra_1e6[T1]",
+     "test_injections_caught_by_v6[T1]",
+     "test_v16_the_vented_cavity_with_its_thermodynamic_pressure_prescribed"
+    ],
+    [
+     "test_v6_the_judging_cases_at_ra_1e6[T2]",
+     "test_injections_caught_by_v6[T2]",
+     "test_injection_m_nu_normalized_by_k_of_the_wall_is_caught_by_v6",
+     "test_v14_reported_the_low_mach_column[1000000.0]"
+    ],
+    [
+     "test_v2b_newton_is_quadratic_on_32_x_32_at_ra_1e5",
+     "test_v8_the_sutherland_cavity_at_lower_rayleigh_numbers[100000.0]",
+     "test_v14_reported_the_low_mach_column[100000.0]"
+    ]
+   ],
+   "shares": [
+    "cache test_low_mach_buoyant_flow.py:_V11_BASE",
+    "cache test_low_mach_buoyant_flow.py:_V5",
+    "cache test_low_mach_buoyant_flow.py:_CAVITIES",
+    "cache buoyant_low_mach_cases.py:_MMS_CACHE",
+    "cache buoyant_flow_variable_cases.py:_MMS_CACHE"
+   ]
   },
   "tests/galerkin/test_magnetostatics3d_derivatives.py": {
    "split": true,
@@ -66,8 +102,20 @@
    ]
   },
   "tests/galerkin/test_rans_flat_plate.py": {
-   "split": false,
-   "why": "five of its six tests use one turbulent plate solve (module fixture plates, about 10 min)"
+   "split": true,
+   "why": "five of its six tests use one sequence of turbulent plate solves (module fixture plates, about 11 min) and stay together; the laminar limit (5 min) solves its own",
+   "together": [
+    [
+     "test_n1_every_turbulent_plate_solve_converges",
+     "test_n2_plate_runs_are_bit_identical",
+     "test_t1_t2_t4_are_recorded",
+     "test_t3_law_of_the_wall",
+     "test_t5_eddy_viscosity_peak_inside_the_layer"
+    ]
+   ],
+   "shares": [
+    "fixture plates"
+   ]
   },
   "tests/galerkin/test_rans_unit_invariance.py": {
    "split": true,
@@ -151,6 +199,14 @@
     "cache open_boundary_fixtures.py:reference_modes"
    ]
   },
+  "tests/simcase/test_open_boundary_pml_independence.py": {
+   "split": true,
+   "why": "the cached reference is one solve of half a minute; the thickness test makes six more, each strength or order two",
+   "shares": [
+    "cache open_boundary_fixtures.py:reference_modes",
+    "cache test_open_boundary_pml_independence.py:_shipped_modes"
+   ]
+  },
   "tests/simcase/test_open_boundary_slab.py": {
    "split": true,
    "why": "the cache only spares repeats within a process: a part that needs a value computes it itself, as every test did before the cache",
@@ -194,6 +250,24 @@
    "shares": [
     "fixture workspace"
    ]
+  }
+ },
+ "same_process": {
+  "harmonic circles": {
+   "files": [
+    "tests/galerkin/test_crosscheck_harmonic_guard_circles.py",
+    "tests/galerkin/test_crosscheck_harmonic_single_active_circles.py",
+    "tests/galerkin/test_crosscheck_harmonic_three_active_circles.py"
+   ],
+   "why": "the three solve the same polygons; the harmonic assembly, nearly all of their time, is kept within a process"
+  },
+  "harmonic fields": {
+   "files": [
+    "tests/galerkin/test_laplace_corner_harmonic_field.py",
+    "tests/galerkin/test_laplace_corner_harmonic_guard_field.py",
+    "tests/galerkin/test_laplace_corner_harmonic_single_active_field.py"
+   ],
+   "why": "the three solve the same polygons and their reflection; the harmonic assembly, nearly all of their time, is kept within a process"
   }
  }
 }
