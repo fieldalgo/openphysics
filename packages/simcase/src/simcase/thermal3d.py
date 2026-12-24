@@ -1297,10 +1297,10 @@ def _solve(doc, mesh, route, built, t_mesh, verbose, direct=True):
     convection_corner.flag(doc, solver_mesh, kwargs, solution.temperature)
     result = Thermal3DRunResult(doc, mesh, solution, route, kwargs, by_key,
                                 {"mesh": t_mesh, "solve": t_solve}, built)
-    from .thermal import in_celsius
+    from .thermal import hottest_lines, in_celsius
     printed = [doc.summary(),
                f"temperature: {solution.temperature.min():.6g} K to {solution.temperature.max():.6g} K"
-               + in_celsius(doc, solution.temperature),
+               + in_celsius(doc, solution.temperature), *hottest_lines(doc, result.hottest_by_region()),
                f"generated_heat_rate {float(solution.generated_heat_rate.sum()):.6g} W; "
                f"outward_reaction_heat_rate {-float(solution.reaction_heat_rate.sum()):.6g} W"]
     _finish(doc, result, printed, verbose, lambda d, m, b, direct: _solve(d, m, route, b, 0.0, False, direct))
@@ -1412,6 +1412,10 @@ class Thermal3DRunResult:
                                                 self.solution.reaction_heat_rate)
         return dict(self._heat_rates)
 
+    def hottest_by_region(self) -> dict:
+        from .thermal import hottest_by_region
+        return hottest_by_region(self.solution.temperature, self.mesh.tets, self.mesh.regions, self.mesh.region_names)
+
     def summary(self) -> dict:
         from . import results_common
         vo = results_common.value_object
@@ -1480,6 +1484,7 @@ class Thermal3DRunResult:
             doc, table, anisotropic3d.directional_regions(doc, table, "thermal_conductivity")))
         result["minimum_temperature"] = vo(self.solution.temperature.min(), "minimum_temperature")
         result["maximum_temperature"] = vo(self.solution.temperature.max(), "maximum_temperature")
+        result["maximum_temperature_by_region"] = {r: vo(v, "maximum_temperature") for r, v in self.hottest_by_region().items()}
         result["generated_heat_rate"] = vo(source_heat, "generated_heat_rate")
         result["outward_reaction_heat_rate"] = vo(outward, "outward_reaction_heat_rate")
         if convective is not None:
