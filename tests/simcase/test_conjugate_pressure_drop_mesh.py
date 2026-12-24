@@ -5,6 +5,7 @@ same amount with every halving of the mesh (registration of 2026-12-24 with its 
 import copy
 import math
 
+import numpy as np
 import pytest
 
 import simcase
@@ -67,7 +68,7 @@ def test_the_factor_is_taylors_at_a_right_angle_and_mirrors():
 @pytest.mark.parametrize("lid, corners", [(False, 2), (True, 1)])
 def test_the_summary_gives_the_change_of_a_halving(lid, corners):
     _result, given, _found = solved(channel(lid=lid))
-    assert list(given) == ["entry"]
+    assert set(given) == {"entry", "left"} and given["left"] == given["entry"]                # one inlet under two names
     assert given["entry"]["slow_flow_change_per_halving"] == {
         "value": pytest.approx(math.log(2) * corners * RIGHT * 1e-3 * 2e-3 / 2e-3, rel=1e-9), "unit": "Pa"}
     assert given["entry"]["cell_reynolds_number"] == 0                                       # Stokes: no inertia
@@ -81,6 +82,13 @@ def test_the_edges_of_a_3d_inlet_count_by_their_length():
     assert [d.path for d in found] == ["physics.cooling.flow.prescribed_velocity"]
 
 
+def test_a_side_that_holds_the_named_inlet_does_not_halve_the_share():
+    result, _given, _found = solved(channel())
+    flows, corners = result.boundary_flows(), result.corner_pressures()
+    share = result.pressure_drop_mesh_share(flows, corners)
+    assert share == pytest.approx(corners["entry"]["estimate"] / result.pressure_drop(flows), rel=1e-9)
+
+
 def test_a_flow_driven_by_tractions_has_none():
     _result, given, found = solved(channel(driven=True))
     assert given == {} and not found
@@ -90,3 +98,40 @@ def test_inertia_is_in_the_warning_and_the_cell_reynolds_number_in_the_summary()
     _result, given, found = solved(channel(speed="50 mm/s", model="navier_stokes", element="0.25 mm"))
     assert 8 < given["entry"]["cell_reynolds_number"] < 16                                   # U h / nu, h about 0.25 mm
     assert len(found) == 1 and "lower estimate" in found[0].message and "each further one again" in found[0].message
+
+
+def uniform(document, h):
+    """Squares of side h (mm) cut along alternating diagonals, with the regions and names of ``channel()``."""
+    from galerkin.mesh import Mesh
+    nx, ny = round(10 / h), round(4 / h)
+    x, y = np.meshgrid(np.linspace(0, 10, nx + 1), np.linspace(0, 4, ny + 1), indexing="ij")
+    at = np.arange((nx + 1) * (ny + 1)).reshape(nx + 1, ny + 1)
+    triangles, regions = [], []
+    for i in range(nx):
+        for j in range(ny):
+            a, b, c, d = at[i, j], at[i + 1, j], at[i + 1, j + 1], at[i, j + 1]
+            triangles += [[a, b, c], [a, c, d]] if (i + j) % 2 else [[a, b, d], [b, c, d]]
+            regions += [int(1 < (j + 0.5) * h < 3)] * 2
+    low, high = round(1 / h), round(3 / h)
+    lines = {"left": at[0], "right": at[-1], "bottom": at[:, 0], "top": at[:, -1], "entry": at[0, low:high + 1],
+             "exit": at[-1, low:high + 1]}
+    edges = {k: np.column_stack([v[:-1], v[1:]]) for k, v in lines.items()}
+    return Mesh(np.column_stack([x.ravel(), y.ravel()]) * 1e-3, np.array(triangles),
+                {k: np.unique(v) for k, v in edges.items()}, edges, np.array(regions), ["background", "duct"])
+
+
+def test_the_solved_mean_pressure_grows_by_that_amount():
+    """P1 of the registration on its two coarsest meshes: 0.980 of the predicted change (10 % allowed)."""
+    document, pressure = Document.from_dict(channel()), []
+    for h in (0.25, 0.125):
+        result = simcase.solve_conjugate_heat2d(document, (uniform(document, h), {"background": "copper", "duct": "water"}))
+        pressure.append(result.boundary_flows()["entry"]["mean_pressure"])
+    predicted = result.corner_pressures()["entry"]["per_halving"]
+    assert pressure[1] - pressure[0] == pytest.approx(predicted, rel=0.1)
+
+
+def test_an_accepted_warning_of_a_3d_document_names_the_documents_boundary():
+    tree = channel(3, element="1 mm", length=6)
+    tree["physics"]["cooling"]["accept"] = {"W-PRESSURE-DROP-MESH": "only the temperatures are used"}
+    _result, _given, [found] = solved(tree)
+    assert found.acknowledged and "on 'stack.duct.domain.x0'" in found.message and "selection:" not in found.message

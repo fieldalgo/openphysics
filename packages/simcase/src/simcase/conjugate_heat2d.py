@@ -850,8 +850,7 @@ class ConjugateRunResult:
                                     f"of half the element size changes the pressure drop by about {100 * share:.2g} %, and each "
                                     "further one again" + (f" (inertia included: U h/nu is {fast:.2g} there, and the slow-flow "
                                     "value of the summary is a lower estimate)" if fast > 1 else "")
-                                    + ". Take the pressure gradient from the pressure away from it, or drive the flow by a "
-                                    "traction at both ends"))
+                                    + ". Take the pressure gradient from the pressure in the duct, away from the inlet"))
         if self.temperature_outside_data:
             notes.append(Diagnostic("W-TEMPERATURE-OUTSIDE-DATA", "mesh.element_size", self.temperature_outside_data))
         for tag, v in self.backflow(flows).items():
@@ -859,9 +858,13 @@ class ConjugateRunResult:
                                     f"fluid enters through {tag!r} ({v['share']:.3g} of its flow) and {tag!r} has no "
                                     "prescribed_temperature: the temperature of the entering fluid there is what the "
                                     "outflow condition (zero conductive flux) gives, not a value you chose"))
-        self.warnings = notes
+        self.warnings = notes = [self.in_document_names(d) for d in notes]
         forget(self.doc, "W-TEMPERATURE-OUTSIDE-DATA")                         # of an earlier run of this document
         self.doc.diagnostics.extend(notes)
+
+    def in_document_names(self, note):
+        """The diagnostic with the document's boundary names; in 2D they are the mesh's."""
+        return note
 
     def result_lines(self) -> list:
         flows = self.boundary_flows()

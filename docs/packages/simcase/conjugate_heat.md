@@ -157,8 +157,8 @@ compared. The limit was fixed before measuring; the 3D example at 1.6 mm (0.232)
 and the 3D example at its own 0.4 mm (5.25e-3) do not.
 `W-TEMPERATURE-OUTSIDE-DATA` (at `mesh.element_size`) is raised when the temperature falls more than 1 % of its range below every
 prescribed and ambient temperature without a heat sink, or rises above them without a heat source: the mesh does not resolve a layer. The 2D
-example at 1 mm (299.84 K beside a 300 K inlet) and the 3D example at its own size (299.23 K) raise it. The 3D example is kept as
-an example of the warning: at 0.33 mm it takes 105 s instead of 42 s and the temperature falls to 298.87 K, so a slightly
+example at 1 mm (299.84 K beside a 300 K inlet) and the 3D example at its own size (299.11 K) raise it. The 3D example is kept as
+an example of the warning: at 0.3 mm the temperature falls to 298.64 K, so a slightly
 finer mesh does not remove it. The 2D example at its own size does not raise the warning. See the engine's [Limits](../galerkin/conjugate_heat.md#limits).
 
 ### The pressure drop at an inlet beside a wall
@@ -172,7 +172,21 @@ logarithm of the element size, and so does `pressure_drop`. Halving the mesh bet
 lower estimate where `cell_reynolds_number`, U h/ν with the inlet's edge length h at the corner, is above about 1.
 `W-PRESSURE-DROP-MESH` (at `physics.<n>.flow.prescribed_velocity`) is raised when the change, times 1 + U h/(8ν) for the
 inertia (not for `flow.stokes*`), exceeds 2 % of the pressure drop. Take the pressure gradient from `pressure` in `fields.npz` away
-from the inlet, or drive the flow by a `traction` at both ends.
+from the inlet. A flow driven by a `traction` at both ends has a limit, but the pressure approaches it slowly: it still changed by
+1.1 % between 16 and 32 elements across.
+
+Measured in a 2 × 10 mm water channel on uniform meshes, as shares of the predicted change (registered 2026-12-24):
+
+| Case | Elements across | Change of the inlet's mean pressure per halving / predicted |
+|---|---|---|
+| Stokes, two walls | 8, 16, 32, 64 | 0.980, 0.991, 0.996 |
+| Stokes, one wall and a lid | 8, 16, 32, 64 | 0.980, 0.991, 0.996 |
+| Stokes, one wall rising at 30° | 12, 24, 48 | 0.973, 0.988 |
+| Re 100 | 8, 16, 32, 64 | 1.56, 1.15, 1.03 |
+| Stokes, 2 × 2 mm duct in 3D | 4, 8, 10 | 0.80, 0.98 |
+
+The mesher does not halve every edge exactly, so single refinements of a document scatter around this: 1.5, 0.5 and 1.5 of it in the
+first case.
 
 `fields.npz` holds the region mesh, `temperature`, `heat_flux` and `cell_peclet_number` per element, and the
 flow on its sub-mesh: `flow_triangles` (2D) or `flow_tetrahedra` (3D), `flow_edges`, `flow_node_to_node` (each flow

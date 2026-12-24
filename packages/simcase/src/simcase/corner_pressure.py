@@ -57,8 +57,8 @@ def _join(corners, size):
 
 
 def corners_2d(mesh, exterior, velocities, value_at, viscosity, density) -> dict:
-    """``{tag: {"per_halving", "estimate" (Pa), "cell_reynolds_number"}}`` of the tags of ``velocities`` (first owner first) whose
-    velocity jumps at a corner of the fluid. ``exterior``: {(low, high): (a, b, triangle)}; ``value_at(value, point)``;
+    """``{tag: {"per_halving", "estimate" (Pa), "cell_reynolds_number"}}`` of the boundary tags whose edges have a velocity of
+    ``velocities`` (first owner first) that jumps at a corner of the fluid, also of a side that holds a named inlet. ``exterior``: {(low, high): (a, b, triangle)}; ``value_at(value, point)``;
     ``viscosity`` and ``density`` (None: a flow without inertia) by region name."""
     nodes = np.asarray(mesh.nodes, dtype=float)
     keys = {tag: {tuple(sorted(e)) for e in np.asarray(mesh.boundary_edges[tag], dtype=int).tolist()} for tag in velocities}
@@ -73,13 +73,13 @@ def corners_2d(mesh, exterior, velocities, value_at, viscosity, density) -> dict
     scale = max((float(np.linalg.norm(value_at(v, nodes[n]))) for t, v in velocities.items() for e in keys[t] for n in e),
                 default=0.0)
     out = {}
-    for tag, edges in keys.items():
-        corners = []
-        for e in edges:
+    for tag, held in mesh.boundary_edges.items():
+        edges, corners = {tuple(sorted(e)) for e in np.asarray(held, dtype=int).tolist()}, []
+        for e in edges & owner.keys():
             for n in e:
                 others = [o for o in at_node[n] if o != e]
-                if len(others) != 1 or others[0] in edges or others[0] not in owner:
-                    continue                                                  # inside the tag, or beside an open boundary
+                if len(others) != 1 or others[0] not in owner or owner[others[0]] == owner[e]:
+                    continue                                                  # inside one name, or beside an open boundary
                 other = others[0]
                 jump = value_at(velocities[owner[e]], nodes[n]) - value_at(velocities[owner[other]], nodes[n])
                 if np.linalg.norm(jump) <= 1e-9 * scale:

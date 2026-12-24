@@ -16,6 +16,7 @@ totals in W. See docs/packages/simcase/conjugate_heat.md.
 from __future__ import annotations
 
 import copy
+import dataclasses
 import time
 from dataclasses import dataclass
 
@@ -790,15 +791,12 @@ class Conjugate3DRunResult(c2.ConjugateRunResult):
         results_common.dumps_summary(out)
         return out
 
-    def add_warnings(self):
-        c2.ConjugateRunResult.add_warnings(self)
-        names = {t: b for b, t in self.prepared.tag_of.items()}
-        for d in self.warnings:                     # the warning names the document's boundary, not a mesh tag
-            for tag, b in names.items():
-                if tag != b and d.path.endswith(f".{tag}"):
-                    object.__setattr__(d, "path", d.path.removesuffix(tag) + b)
-                if tag != b and repr(tag) in d.message:
-                    object.__setattr__(d, "message", d.message.replace(repr(tag), repr(b)))
+    def in_document_names(self, note):
+        for b, tag in self.prepared.tag_of.items():
+            if tag != b:
+                path = note.path.removesuffix(tag) + b if note.path.endswith(f".{tag}") else note.path
+                note = dataclasses.replace(note, path=path, message=note.message.replace(repr(tag), repr(b)))
+        return note
 
 
 def summary_text(doc) -> str:
