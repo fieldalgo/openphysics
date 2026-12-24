@@ -107,6 +107,7 @@
   "tests/simcase/test_studio_cad_sweep_job.py",
   "tests/simcase/test_studio_cad_tag_area.py",
   "tests/simcase/test_studio_cad_thermoelastic.py",
+  "tests/simcase/test_studio_cad_thin_floor.py",
   "tests/simcase/test_studio_cad_thin_lock.py",
   "tests/simcase/test_studio_cad_thin_spacing.py",
   "tests/simcase/test_studio_cad_time_refusal.py",
