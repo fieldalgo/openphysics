@@ -17,16 +17,31 @@ Oldroyd-B: P(c) = c - I;     Giesekus: P(c) = (c - I) + alpha (c - I)^2,   0 < a
 늘 양의 정부호입니다. `rho = 0`은 크리핑 유동입니다. 정상 상태만, 메시 전체에 모델 하나만 다룹니다.
 
 ```python
+import numpy as np
+from galerkin.mesh import Mesh, rectangle_mesh
 from galerkin.viscoelastic_flow2d import OldroydB, channel_inflow_conformation, solve_viscoelastic_flow
+
+grid = rectangle_mesh(8.0, 4.0, 16, 8)                    # a channel 4 m high: left is the inlet, right the outlet
+row, column = np.divmod(np.arange(16 * 8), 16)
+a = row * 17 + column                                     # the corners of each cell: a, b below, d, c above
+b, c, d = a + 1, a + 18, a + 17
+out = (row < 4) == (column < 8)                           # diagonals that leave all four corners of the channel
+triangles = np.vstack([np.where(out, [a, b, c], [a, b, d]).T, np.where(out, [a, c, d], [b, c, d]).T])
+mesh = Mesh(grid.nodes, triangles, grid.boundary, grid.boundary_edges)
+
+
+def profile(x, y):
+    return np.stack([1.5 * (1.0 - (y / 2.0 - 1.0) ** 2), 0.0 * y], axis=-1)     # fully developed, mean 1 m/s
+
 
 model = OldroydB(polymer_viscosity=0.41, relaxation_time=0.3)
 inflow = channel_inflow_conformation(model, solvent_viscosity=0.59, width=4.0, mean_velocity=1.0,
-                                     wall_coordinate=-2.0)
+                                     wall_coordinate=0.0)
 result = solve_viscoelastic_flow(mesh, model=model, solvent_viscosity=0.59, mass_density=0.0,
-                                 prescribed_velocity={"inlet": inlet, "bottom": (0.0, 0.0), "top": (0.0, 0.0),
-                                                      "cylinder": (0.0, 0.0)},
-                                 inflow_conformation={"inlet": inflow})
-result.force_per_depth["cylinder"], result.first_normal_stress_difference
+                                 prescribed_velocity={"left": profile, "right": profile, "bottom": (0.0, 0.0),
+                                                      "top": (0.0, 0.0)},
+                                 inflow_conformation={"left": inflow})
+result.force_per_depth["bottom"], result.first_normal_stress_difference
 ```
 
 ## 모델과 이름
