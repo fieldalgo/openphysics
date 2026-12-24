@@ -434,10 +434,11 @@ study 지점이 여럿인 결과는 여기서 거절하고 `export_sweep`으로 
 `acoustics.modes3d`도 씁니다. 저장된 배열은 모두 저장된 이름과 단위 그대로, 절점 배열은 점
 데이터로, 사면체 배열은 셀 데이터로 들어갑니다. 정수 셀 데이터 `tetrahedron_regions`(`conventions`
 블록에 있는 `region_names`의 색인)도 함께 씁니다. 주파수나 모드마다 장이 하나씩인 배열은
-`<name>_frequency_<k>`나 `<name>_mode_<k>`(0부터, 주파수 값은 `conventions`에 Hz로)로, 복소 배열은
-exp(−iωt)의 `_real`과 `_imag` 둘로 나눠 씁니다. 과도 결과는 저장된 시각 하나(`time_index`, 기본은
+`<name>_frequency_<k>`나 `<name>_mode_<k>`(0부터)로, 복소 배열은
+exp(−iωt)의 `_real`과 `_imag` 둘로 나눠 씁니다. 두 부분은 봉우리 값이며 X(t) = `_real` cos ωt + `_imag` sin ωt입니다. `conventions`가
+이 말과 주파수(Hz, 주파수 하나인 실행도)를 담습니다. 과도 결과는 저장된 시각 하나(`time_index`, 기본은
 마지막)를 씁니다. 임피던스 행렬이나 전력처럼 포트·도체·코일·영역마다 하나인 값은 메시 위의 장이
-아니므로 `fields.npz`와 `summary.json`에 남습니다. `em.charged_particles3d`와 `em.rays3d`의 경로는
+아니므로 `fields.npz`와 `summary.json`에 남습니다. `em.charged_particles3d`, `flow.particles3d`, `em.rays3d`의 경로는
 선이라서 그 까닭을 밝혀 거절합니다. 이 파일들은 meshio로 되읽어 모든 배열을 `fields.npz`와 견주어
 확인했고, ParaView에서 열어 보지는 않았습니다.
 

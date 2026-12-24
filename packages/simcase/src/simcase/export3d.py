@@ -24,12 +24,15 @@ LAYOUTS = ("acoustics-pressure3d-p1-node-tet-regions-v1", "acoustics-modes3d-p1-
            "em-moving-conductor3d-p1-tet-v1", "induction3d-p1-node-tet-regions-v1", "em-electrostatics3d-p1-node-tet-regions-v1",
            "em-electroquasistatic3d-p1-v1", *TRANSIENT)
 #: layouts of paths, and why they are not written
-PATHS = {"tracing3d-charged-particles-v1": "the paths of particles", "tracing3d-rays-v1": "the paths of rays"}
+PATHS = {"tracing3d-charged-particles-v1": "the paths of particles", "tracing3d-drag-particles-v1": "the paths of particles",
+         "tracing3d-rays-v1": "the paths of rays"}
 #: saved location -> (at the nodes, the name of a leading index)
 _LOCATIONS = {"nodes": (True, None), "tetrahedra": (False, None), "tetrahedron_centroids": (False, None),
               "frequencies_nodes": (True, "frequency"), "frequencies_tetrahedra": (False, "frequency"), "modes_nodes": (True, "mode"),
               "times_nodes": (True, "time"), "times_tetrahedra": (False, "time")}
 REGIONS = "tetrahedron_regions"
+#: what the two parts of a complex array are, beside the time convention
+AMPLITUDE = "peak values: X(t) = Re(X) cos(omega t) + Im(X) sin(omega t), X = _real + i _imag"
 
 
 def _summary(data) -> dict:
@@ -91,7 +94,7 @@ def times(data) -> np.ndarray:
 
 def metadata(data, names) -> tuple:
     """``(units, conventions)`` of the exported ``names``: the saved units, the signs of signed quantities, the region names, the
-    frequencies that ``_frequency_<k>`` and ``_mode_<k>`` index, and the time convention of complex parts."""
+    frequencies that ``_frequency_<k>`` and ``_mode_<k>`` index or the one frequency of the run, and what complex parts mean in time."""
     from physmat import units as registry
     summary, units, signs, complex_ = _summary(data), {}, {}, False
     saved = sorted(summary["field_units"], key=len, reverse=True)
@@ -110,8 +113,11 @@ def metadata(data, names) -> tuple:
     conventions = {"sign": signs, "region_names": list(summary["region_names"])}
     if "frequency" in data and np.ndim(data["frequency"]) == 1:
         conventions["frequency"] = {"unit": summary["field_units"]["frequency"], "values": [float(f) for f in data["frequency"]]}
+    elif isinstance(summary.get("frequency"), dict):            # a run at one frequency holds it in its summary only
+        conventions["frequency"] = {"unit": summary["frequency"]["unit"], "values": [float(summary["frequency"]["value"])]}
     if complex_:
         conventions["time_convention"] = TIME_CONVENTION
+        conventions["amplitude"] = AMPLITUDE
         if "phase_convention" in summary:                      # what drives the phasor
             conventions["phase"] = summary["phase_convention"]
     return units, conventions

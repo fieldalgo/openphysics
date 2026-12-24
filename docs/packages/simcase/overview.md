@@ -752,11 +752,12 @@ and `acoustics.modes3d`. Every saved array at the nodes becomes point data and e
 tetrahedra cell data, under its saved name and with its saved unit, beside the integer cell data
 `tetrahedron_regions` (indices into `region_names`, which the `conventions` block holds). An array
 with one field per frequency or mode is written as `<name>_frequency_<k>` or `<name>_mode_<k>`
-(zero-based; `conventions` lists the frequencies in Hz), and a complex one as two, `_real` and
-`_imag`, under exp(−iωt). A transient result gives one stored time, `time_index`, default the last.
+(zero-based), and a complex one as two, `_real` and `_imag`: peak values under exp(−iωt), so that
+X(t) = `_real` cos ωt + `_imag` sin ωt. `conventions` says so and lists the frequencies in Hz, also
+for a run at one frequency. A transient result gives one stored time, `time_index`, default the last.
 Values of ports, conductors, coils and regions, such as an impedance matrix or a power, are not
 fields on the mesh and stay in `fields.npz` and `summary.json`. The paths of
-`em.charged_particles3d` and `em.rays3d` are lines and are refused with that reason. The files were
+`em.charged_particles3d`, `flow.particles3d` and `em.rays3d` are lines and are refused with that reason. The files were
 checked by reading them back with meshio and comparing every array with `fields.npz`, not in ParaView.
 
 For a transient heat result, `em.transient_eddy3d` or `em.transient_electroquasistatic3d`,
