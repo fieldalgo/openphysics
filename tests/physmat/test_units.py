@@ -1200,9 +1200,10 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # peaks; temperatures that buckle the shell; a mesh too coarse for its turning): 330 and 224 until then.
     # E-NAME-FORMULA of simcase (a point, port, contact or coil name a spreadsheet reads as a formula): 309 and 59
     # until then.
-    assert len(codes) == 334
+    # W-UNCERTAINTY-SURROGATE of simcase.uncertainty (the delta method's flag): 334 and 227 until then.
+    assert len(codes) == 335
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 61
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 227
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 228
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 46
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])

@@ -995,6 +995,8 @@ The [parameter-fit page](studio_fit.md) at `/fit` fits values of a `thermal.stea
 
 The experimental [geometry lab](geometry_lab.md) at `/geometry-lab` edits the parameters of a version 1 geometry document and draws the exact engine's region complex; it is a separate page and runs no physics. Its experimental [3D view](studio_3d.md) shows a `3d` component of boxes and slab layers, with picking, a faces list and sections.
 
+The read-only [uncertainty page](uncertainty.md#studio) at `/uncertainty` opens an `uncertainty.json` and shows its statistics, the delta method's estimates and the ranking of the inputs, in English or Korean; it runs nothing.
+
 ## Self-checks
 
 ```bash
