@@ -129,6 +129,17 @@ LINEAR_FACTOR = 64
 DOF_ROUNDING = 1e-9
 #: the flag of a parameter that the curves together determine and no curve alone does
 JOINT_FLAG = "determined only by the curves together"
+
+
+#: a direction both one curve and the other curves determine: principal angle between them below 1e-3 rad
+SHARED_COSINE = math.cos(1e-3)
+
+
+def one_curve_flag(curve: str, name: str) -> str:
+    """The flag of a parameter that one curve alone determines and the other curves, together, do not."""
+    return f"only curve '{curve}' determines {name}; nothing else in these data checks it"
+
+
 #: the warning of a row that another curve of the same document holds with the same result, value, unit and sigma
 REPEATED_ROWS = "W-FIT-REPEATED-ROWS"
 #: the longest reason a left-out point may give
@@ -1870,6 +1881,23 @@ def _curve_blocks(model: "_Model", parameters, J, r, model_values, unc: dict, se
         return blocks
     tau = unc["identifiability"]["threshold"]
     Jf = J[:, free]
+    # a parameter that exactly one curve determines alone, with no direction that both this curve and the other
+    # curves together determine reaching it: no other row checks it, so a wrong load or calibration of that curve
+    # moves it without a warning
+    unc["one_curve"] = {}
+    norms = np.linalg.norm(Jf, axis=0)
+    Jn = Jf / np.where(norms > 0, norms, 1.0)
+    for a, j in enumerate(free):
+        alone = [cv for cv, b in zip(model.curves, blocks) if j in cv.takes and names[j] not in b["unseen"]]
+        if len(alone) != 1:
+            continue
+        own, rest = _row_space(Jn[rc == alone[0].index], tau), _row_space(Jn[rc != alone[0].index], tau)
+        if own.shape[1] and rest.shape[1]:
+            u, cosines, _ = np.linalg.svd(own.T @ rest)
+            both = own @ u[:, :cosines.size][:, cosines > SHARED_COSINE]
+            if both.shape[1] and float(np.linalg.norm(both[a])) > DIRECTION_WEIGHT:
+                continue
+        unc["one_curve"][names[j]] = alone[0].name
     _, _, d_all, _ = _least(Jf, r, tau)
     pooled = frozenset(cv.index for cv, b in zip(model.curves, blocks) if b.get("noise_scale") == "pooled")
     first = {}
@@ -1905,6 +1933,17 @@ def _curve_blocks(model: "_Model", parameters, J, r, model_values, unc: dict, se
     for cv, block in zip(model.curves, blocks):
         block["disagreement"] = first[cv.index]
     return blocks
+
+
+def _row_space(A, tau: float):
+    """An orthonormal basis (as columns) of the directions A's rows determine: singular value ratio at least tau."""
+    import numpy as np
+    if A.shape[0] == 0:
+        return np.zeros((A.shape[1], 0))
+    _, s, vt = np.linalg.svd(A, full_matrices=False)
+    if not s.size or s[0] == 0:
+        return np.zeros((A.shape[1], 0))
+    return vt[s >= tau * s[0]].T
 
 
 def _orthonormal(A, tau: float):
@@ -2875,6 +2914,8 @@ def _result(m: _Model, parameters, rows, settings, jac, searches, best, unc, beg
                 elif len(m.curves) > 1 and unc.get("curves") and all(
                         p.name in b["unseen"] for cv, b in zip(m.curves, unc["curves"]) if j in cv.takes):
                     entry["flags"].append(JOINT_FLAG)
+                elif p.name in unc.get("one_curve", {}):
+                    entry["flags"].append(one_curve_flag(unc["one_curve"][p.name], p.name))
                 se = unc["standard_error"][j]
                 q = unc["quantiles"][j] if "quantiles" in unc else unc["quantile"]
                 if m.v2:
