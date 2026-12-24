@@ -47,7 +47,10 @@ van Genuchten and Cislerova (2001) and Ippisch, Vogel and Bastian (2006).
 - **Refusals:** a value below −0.1 m is refused, since larger air-entry heads are a different soil model, not a
   regularisation. A positive or non-finite value is refused too.
 - **Hint:** a convergence refusal on a soil with `n < 1.2` and no `air_entry_head` names it as the way out
-  (example −0.02 m). Each class has `water_content(pressure_head=...)`, `conductivity(pressure_head=...)` and
+  (example −0.02 m). Registered before its code: a refusal also names it where Newton stalled (the last head update
+  below 1e-6 m) with a free node within 0.05 m of saturation in a soil with `n < 2` and no air entry. Loam beside clay
+  loam under rain on 0.1 m elements (`n` 1.56 and 1.31) stopped so with the residual 6e9 times its rounding, and
+  converged with −0.02 m; a refusal cut off by the iteration limit while Newton still moves gets no such hint. Each class has `water_content(pressure_head=...)`, `conductivity(pressure_head=...)` and
 `capacity(pressure_head=...)` (`C = d theta/dh`, 1/m).
 
 ## Inputs
