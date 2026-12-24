@@ -106,8 +106,7 @@ plane strain it gives the constrained moduli, not the material's.
 The result of a 3D cell can stand for the microstructure in another document. `simcase material` prints it as an entry of
 `materials`, or writes a copy of a document with the entry added:
 
-Save this as `board.json`. Its upper layer names a material `build_up` that the document does not have yet, so it is refused
-as it stands:
+Save this as `board.json`, a board whose upper layer is of the core's material for now:
 
 ```json
 {
@@ -120,7 +119,7 @@ as it stands:
     "features": [
       {"name": "stack", "type": "layers", "z0": 0, "layers": [
         {"name": "core", "thickness": 1, "material": "core"},
-        {"name": "build_up", "thickness": 1, "material": "build_up"}]}]}}},
+        {"name": "build_up", "thickness": 1, "material": "core"}]}]}}},
   "materials": {
     "core": {"youngs_modulus": "24 GPa", "poisson_ratio": 0.2}},
   "physics": {"load": {"type": "mechanics.elasticity3d",
@@ -134,12 +133,17 @@ as it stands:
 python -m simcase run examples/simcase/homogenization_layer_stack.json -o stack
 python -m simcase material stack
 python -m simcase material stack --into board.json --name build_up -o board_with_stack.json
+```
+
+The last command adds the material; no region uses it yet. In `board_with_stack.json`, change the `material` of the layer
+`build_up` from `core` to `build_up`, and solve:
+
+```sh
 python -m simcase run board_with_stack.json -o board
 ```
 
-The third command fills the name in, and the last one solves: the largest displacement is 0.572 µm. In a document whose
-regions do not use the new name yet, change the `material` of a region to it. If the copy is refused as it stands, the
-command writes it all the same and says why.
+The largest displacement is 0.572 µm. If a copy is refused as it stands, `simcase material` writes it all the same and
+says why.
 
 From Python, `simcase.homogenized_material("stack")`, or of a run result, gives an object with `material` (the entry),
 `physics_type` and `deviation`. The entry holds the numbers, and its `source` names the cell; documents do not refer to
