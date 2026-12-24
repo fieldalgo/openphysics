@@ -2432,7 +2432,7 @@ mesh route, which has none.
 
 ## 22. A largest stress in a near-flat element
 
-**Status: built in the server, the record's reader and the summary; Studio does not show it yet.** A mesh can hold a few
+**Status: built in the server, the record's reader, the summary and Studio (section 22.4).** A mesh can hold a few
 almost flat tetrahedra. The stress in such an element cannot be trusted, and since `max_von_mises_pa` is the largest single
 tetrahedron's mean, one of them can set a body's largest stress: on a public test part 23.7 MPa, where the sound elements
 reach 3.0 MPa. This section says so in the record. It changes no value, field or refusal.
@@ -2495,3 +2495,15 @@ every noted body has the value. No other line changes, and without the key the s
 
 A sweep's record has no such key, but its points' summaries have these lines. The sweep's CSV then has the columns, with an empty
 cell for a point without them.
+
+### 22.4 What Studio shows
+
+Beside the Bodies table of a structural result, a note names each noted body: its largest von Mises stress sits in a nearly
+flat element, so it is hard to trust, and stresses in such elements, principal stresses included, cannot be trusted. It
+gives the largest value without nearly flat elements, or says that every element is nearly flat, and asks to solve again
+with a smaller mesh size to check. The table keeps the largest value and adds the other in brackets. Where the noted body
+holds the table's largest value, the note replaces the colour map's sentence that the colours spread a one-element peak.
+The comparison and a sweep's table name the new summary lines in the page's language: "Largest von Mises without nearly
+flat elements" ("납작한 요소를 뺀 최대 폰 미제스"), with the summary name as the title. No number of the shape limit or of
+`FLAT_DROP` is written in the words.
+

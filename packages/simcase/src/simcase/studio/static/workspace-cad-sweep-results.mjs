@@ -6,7 +6,7 @@
 // point again as an ordinary run to see its fields. The summary names, their units and the CSV are the
 // summary module's (workspace-cad-summary.mjs); the point documents too (cadSweepPoint).
 import {sweepPointReuse,reuseSummary} from './workspace-cad-reuse.mjs';
-import {cadRefusal,cadText} from './workspace-cad-ko.mjs';
+import {cadRefusal,cadSummaryName,cadText} from './workspace-cad-ko.mjs';
 import {lineGraph} from './workspace-model3d-time.mjs';
 import {cadSummaryUnit,cadSweepCsv} from './workspace-cad-summary.mjs';
 import {cadSweepPoint} from './workspace-cad-schema.mjs';
@@ -55,7 +55,9 @@ export function mountSweepResults(host,record,state,{word,runPoint=null,running=
  state.name??={};
  if(!names.includes(state.name[key]))state.name[key]=names[0]??null;
  const choose=el('select',{id:`cad-sweep-name-${key}`,'aria-label':word('Value to show','보일 값')});
- for(const n of names){const o=new Option(`${n}${cadSummaryUnit(n)?` (${cadSummaryUnit(n)})`:''}`,n);o.translate=false;choose.add(o);}
+ // version 16 section 22.3: a name with words is shown in the page language
+ for(const n of names){const named=cadSummaryName(n),label=named?word(named.en,named.ko):n;
+  const o=new Option(`${label}${cadSummaryUnit(n)?` (${cadSummaryUnit(n)})`:''}`,n);o.translate=false;if(named)o.title=n;choose.add(o);}
  if(state.name[key])choose.value=state.name[key];
  // the points table scrolls inside its own box (a region a keyboard can reach), so that in the narrow settings
  // panel its headers stay on one line and its last column stays reachable instead of passing the panel's edge
