@@ -1,6 +1,7 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
-"""``W-SMALL-STRAIN``: a small-strain solution whose own rotation or strain is too large for that theory."""
+"""``W-SMALL-STRAIN``: a small-strain solution whose own rotation or strain is too large for that theory. Frames have their own
+test of it, ``simcase._frame_checks``."""
 from __future__ import annotations
 
 import time
