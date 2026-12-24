@@ -50,6 +50,23 @@ def spd_options():
     return {"permc_spec": "MMD_AT_PLUS_A", "diag_pivot_thresh": 0.0, "options": {"SymmetricMode": True}}
 
 
+def out_of_memory(failure):
+    """Whether ``failure``, raised by a SuperLU factorization, says that its memory could not be allocated. SuperLU reports
+    some failed allocations not as a MemoryError but as SystemError("gstrf was called with invalid arguments")."""
+    return isinstance(failure, MemoryError) or isinstance(failure, SystemError) and "gstrf" in str(failure)
+
+
+def factored(factor, matrix, **options):
+    """``factor(matrix, **options)``, a failed allocation always a MemoryError (:func:`out_of_memory`); every other
+    exception, another SystemError included, passes through."""
+    try:
+        return factor(matrix, **options)
+    except SystemError as failure:
+        if not out_of_memory(failure):
+            raise
+        raise MemoryError(f"not enough memory to factor the {matrix.shape[0]:,} equations") from failure
+
+
 def spd_factor(factor, matrix):
     """``factor(matrix, **spd_options())``; if SuperLU reports that factor exactly singular, the factor
     with SciPy's default ordering and partial pivoting (``factor(matrix, permc_spec=DEFAULT_ORDERING)``).
@@ -57,12 +74,13 @@ def spd_factor(factor, matrix):
     Without pivoting, a matrix that is singular to working precision can meet an exactly zero pivot where
     partial pivoting meets a rounding-sized one, depending on the platform's floating-point order (a
     conductance of 1e300 over 1e-9 s on macOS arm64). The retry gives such a matrix the factor and the
-    refusals it had before the symmetric ordering; a RuntimeError from the retry propagates.
+    refusals it had before the symmetric ordering; a RuntimeError from the retry propagates. A failed
+    allocation is a MemoryError (:func:`factored`).
     """
     try:
-        return factor(matrix, **spd_options())
+        return factored(factor, matrix, **spd_options())
     except RuntimeError:
-        return factor(matrix, permc_spec=DEFAULT_ORDERING)
+        return factored(factor, matrix, permc_spec=DEFAULT_ORDERING)
 
 
 def spd_splu(matrix):
@@ -472,7 +490,7 @@ def _as_sparse_array(K):
 def _superlu_factor(A, dtype):
     """SuperLU's factor of ``A`` in ``dtype``; ValueError for an exactly singular ``A``."""
     try:
-        return _note(splu(A.astype(dtype).tocsc()))
+        return _note(factored(splu, A.astype(dtype).tocsc()))
     except RuntimeError as exc:
         raise ValueError(f"singular sparse matrix: {exc}") from exc
 

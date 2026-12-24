@@ -8,6 +8,7 @@ from scipy.sparse.linalg import splu
 
 from ._public import refuse_text
 from .core.checks import real_array
+from .core.solve import out_of_memory
 
 #: a vector is dropped when less than this fraction of it is new
 DEPENDENT = 1e-10
@@ -129,8 +130,7 @@ def factor(matrix):
     try:
         return splu(matrix, permc_spec="MMD_AT_PLUS_A", diag_pivot_thresh=0.0, options={"SymmetricMode": True})
     except (MemoryError, SystemError) as failure:
-        # SuperLU reports a failed allocation as "gstrf was called with invalid arguments".
-        if isinstance(failure, SystemError) and "gstrf" not in str(failure):
+        if not out_of_memory(failure):
             raise
         size = matrix.shape[0]
         # Entries of the factors of cubes (measured); a value and a 4-byte index each.
