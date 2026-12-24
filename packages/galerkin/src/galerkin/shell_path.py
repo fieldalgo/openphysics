@@ -105,14 +105,17 @@ class ShellPath(ResultSurface):
     ``membrane_force_per_width``, ``moment_per_width`` and ``shear_force_per_width`` (S, T, 3 or 2) are at the centroids in
     each facet's turned frame; ``support_force`` {tag or vertex: (S, 3)} is what a support exerts on the shell and
     ``support_moment`` its moment about the origin, both on the deformed shell. ``strain_energy`` (S,) leaves out the
-    constant energy of a fully held shell at its temperatures. ``largest_strain`` and ``largest_facet_rotation`` (S,) tell how
+    constant energy of a fully held shell at its temperatures. ``prescribed_value_work`` (S,), only with ``prescribed`` values: the
+    work that moving them takes per unit of the load factor, d(strain_energy)/d(load_factor). Where it falls, a shell pushed by a
+    force instead would have snapped, although the states are stable while the values are held. ``largest_strain`` and ``largest_facet_rotation`` (S,) tell how
     far the theory is stretched: small strain, and small rotation of a point against its facet.
 
     ``end``: "stop_load_factor", "stop_displacement", "load_factors" (all solved), "step_limit" or "not_converged";
     ``end_reason`` in words."""
     UNITS = MappingProxyType({"load_factor": "1", "displacement": "m", "rotation": "rad", "membrane_force_per_width": "N/m",
                               "moment_per_width": "N", "shear_force_per_width": "N/m", "support_force": "N",
-                              "support_moment": "N m", "strain_energy": "J", "largest_strain": "1",
+                              "support_moment": "N m", "strain_energy": "J", "prescribed_value_work": "J",
+                              "largest_strain": "1",
                               "largest_facet_rotation": "rad", "unstable_from": "1", "highest_stable_load_factor": "1"})
     BASIS = "3d"
     PER_DEPTH_KIND = "forces"
@@ -138,6 +141,7 @@ class ShellPath(ResultSurface):
     largest_facet_rotation: np.ndarray
     end: str
     end_reason: str
+    prescribed_value_work: np.ndarray | None = None
 
 
 def imperfect_mesh(mesh, *, displacement, imperfection_amplitude) -> ShellMesh:
@@ -758,6 +762,7 @@ def _result(path, heating, carried, owner, end, reason, sections, thickness, tem
     ntri = len(geo.tri)
     membrane, moment, transverse = np.empty((count, ntri, 3)), np.empty((count, ntri, 3)), np.empty((count, ntri, 2))
     energy, strain, relative = np.empty(count), np.empty(count), np.empty(count)
+    work = np.array([state.force @ shell.given for state in states]) if np.any(shell.given) else None
     names = list(dict.fromkeys(owner.values()))
     dofs = np.fromiter(owner.keys(), dtype=int, count=len(owner))
     whose = np.array([names.index(v) for v in owner.values()], dtype=int)
@@ -804,7 +809,7 @@ def _result(path, heating, carried, owner, end, reason, sections, thickness, tem
     _warn(path, heating, warmed, end, reason, critical, first, level, counts, strain, relative)
     return ShellPath(level, moved, y[:, :, 3:].copy(), geo.edges.copy(), membrane, moment, transverse, force,
                      about, energy, counts, critical, warmed, None if first is None else float(level[first]), highest,
-                     tuple(path.unsure), path.came_back, strain, relative, end, reason)
+                     tuple(path.unsure), path.came_back, strain, relative, end, reason, work)
 
 
 def _warn(path, heating, warmed, end, reason, critical, first, level, counts, strain, relative):

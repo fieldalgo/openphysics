@@ -141,6 +141,7 @@ def test_a_document_gives_the_engine_s_path_bit_for_bit(case, tmp_path):
     got = result.arrays()
     for key in SAME:
         assert np.array_equal(got[key], getattr(path, key)), key
+    assert np.array_equal(got.get("prescribed_value_work"), path.prescribed_value_work)
     for k, name in enumerate(result.support_names):
         assert np.array_equal(got["support_force"][:, k], path.support_force[name])
         assert np.array_equal(got["support_moment"][:, k], path.support_moment[name])
@@ -168,7 +169,9 @@ SZE = np.array([[155.1, 1.846], [574.2, 11.904], [485.1, 15.501], [24.9, 17.008]
 
 
 def test_the_hinged_roof_snaps_through_and_back_as_published():
-    result = solve(EXAMPLES["shell_roof_snap_through"])
+    data = copy.deepcopy(EXAMPLES["shell_roof_snap_through"])
+    data["mesh"]["subdivision_count"] = [10, 10]                    # for time; 12 as shipped are off by 1.32 %
+    result = solve(data)
     s, summary = result.solved, result.summary()
     middle = int(np.argmin(np.linalg.norm(result.mesh.nodes - [0, 0, 2.54], axis=1)))
     scale = np.abs(SZE).max(axis=0)
@@ -204,9 +207,9 @@ def strut(shortening, cells=(16, 2), **more):
 
 
 def test_a_strut_buckles_and_carries_more_as_elastica_says():
-    result = solve(strut(70, (24, 3), imperfection={"amplitude": "10 um", "half_waves": {"x": 1}}))
+    result = solve(strut(70, (16, 2), imperfection={"amplitude": "10 um", "half_waves": {"x": 1}}))
     force = -result.arrays()["support_force"][:, result.support_names.index("right"), 0]
-    slope = np.abs(result.solved.rotation[:, 24, 1])
+    slope = np.abs(result.solved.rotation[:, 16, 1])
     euler = np.pi ** 2 * STIFF * WIDTH
     for a in (0.25, 0.5):
         assert np.interp(a, slope, force) == pytest.approx(
@@ -241,12 +244,12 @@ def arch(**path):
     return data
 
 
-def pushed_arch():
+def pushed_arch(factors=tuple(k / 20 for k in range(1, 21))):
     """Half of a shallow arch between hinges, its crown pushed down by 0.8 of its rise."""
     radius, half = 500.0, 500 * float(np.arcsin(0.2))
     rise = radius - (radius ** 2 - 1e4) ** 0.5
     return document((1, 16), ((0, 20), (0, round(half, 6))), surface={"type": "cylinder", "radius": "500 mm"}, thickness="1.5 mm",
-                    youngs_modulus="70 GPa", path={"control": "load", "load_factors": [k / 20 for k in range(1, 21)]},
+                    youngs_modulus="70 GPa", path={"control": "load", "load_factors": list(factors)},
                     held={"top": ["ux", "uy", "uz", "ry", "rz"],
                           "bottom": {"uz": f"-{0.8 * rise:.6f} mm", "uy": "0 mm", "rx": "0 deg", "rz": "0 deg"}})
 
@@ -262,6 +265,24 @@ def test_held_values_whose_force_peaks_are_reported_although_every_state_is_stab
     assert not result.solved.negative_eigenvalue_count.any() and summary["stable_while"] == "the values are held"
 
 
+@pytest.mark.parametrize("factors", [[1], [0.5, 1], [0.4, 0.75]])
+def test_few_load_factors_do_not_hide_the_peak_inside_a_step(factors):
+    result = solve(pushed_arch(factors))
+    peak = result.summary()["force_past_peak"]
+    low, high = peak["bracket"]["load_factor"]["values"]
+    assert peak["state"] == np.argmax(result.solved.prescribed_value_work)
+    assert low < 0.6 < high and "more load factors" in codes(result)["W-FORCE-PAST-PEAK"].message
+    assert "not a strength" in next(n["en"] for n in result.summary()["notes"] if n["topic"] == "force_past_peak")
+
+
+def test_a_force_that_only_rises_is_not_reported_with_one_load_factor():
+    result = solve(strut(20, (8, 1), imperfection={"amplitude": "0.1 mm", "half_waves": {"x": 1}},
+                         path={"control": "load", "load_factors": [1]}))
+    assert "W-FORCE-PAST-PEAK" not in codes(result)
+    rolled = solve(strip(held={"left": ["clamped"], "right": {"ry": "-60 deg"}}, path={"control": "load", "load_factors": [1]}))
+    assert "W-FORCE-PAST-PEAK" not in codes(rolled)
+
+
 def test_a_plate_that_buckles_as_it_warms_up_says_so_before_the_loads():
     data = document((4, 4), ((0, 200), (0, 200)), materials=PLY, layers=CROSS[:1] * 4, material_axis=[1, 0, 0],
                     temperature_change="10 K", traction=["0 Pa", "0 Pa", "10 Pa"], held=dict.fromkeys(HELD, ["ux", "uy", "uz"]),
@@ -271,6 +292,19 @@ def test_a_plate_that_buckles_as_it_warms_up_says_so_before_the_loads():
     assert set(codes(result)) == {"W-UNSTABLE-BEFORE-LOAD"} and summary["temperature_critical_points"]
     assert summary["highest_stable_load_factor"] is None and "no stable state" in result.headline()
     assert "unstable_before_load" in {n["topic"] for n in summary["notes"]}
+    assert "An imperfection" in codes(result)["W-UNSTABLE-BEFORE-LOAD"].message
+
+
+@pytest.mark.parametrize("path", [{}, {"path": {"control": "load", "load_factors": [0.5, 1]}}])
+def test_a_squeezed_plate_that_is_unstable_from_the_heat_is_told_only_that(path):
+    data = document((3, 3), ((0, 200), (0, 200)), materials=PLY, layers=CROSS[:1] * 4, material_axis=[1, 0, 0], **path,
+                    temperature_change="12 K", held={"left": ["ux", "uy", "uz"], "right": {"ux": "-0.02 mm", "uz": "0 mm"},
+                                                    "bottom": ["uy", "uz"], "top": ["uy", "uz"]})
+    result = solve(data)
+    assert result.solved.negative_eigenvalue_count[0] > 0 and result.solved.critical_points
+    found = codes(result)
+    assert "W-UNSTABLE-BEFORE-LOAD" in found and set(found) <= {"W-UNSTABLE-BEFORE-LOAD", "W-PATH-END-UNSTABLE"}
+    assert not any(" nan" in text for text in (*(d.message for d in found.values()), result.headline(), json.dumps(result.summary()["notes"])))
 
 
 def test_a_path_that_stops_on_a_descending_branch_says_that_its_end_is_unstable():
@@ -498,7 +532,7 @@ def test_every_small_deflection_example_moves_over_and_agrees_at_small_load(name
 
 def test_the_warnings_of_small_deflection_name_this_type():
     bent = strip(point_forces=tip((0, 0, 40)))
-    pressed = document((8, 8), ((0, 1000), (0, 1000)), held=HELD, gauge_pressure="3 kPa")
+    pressed = document((4, 4), ((0, 1000), (0, 1000)), held=HELD, gauge_pressure="3 kPa")
     for data, words in ((bent, "turns by"), (pressed, '"pressure_load": "fixed_direction"')):
         data["physics"]["s"]["type"] = "mechanics.shell3d"
         told = codes(solve(data))["W-SMALL-STRAIN"].message

@@ -1809,7 +1809,7 @@ SHELL_PATH_MENUS = {
     **{name: ("pm", "nm", "Angstrom", "um", "mm", "cm", "m", "km", "in", "mil") for name in (
         "imperfection_amplitude", "largest_step")},
     "first_load_factor_step": ("1",), "stop_load_factor": ("1",), "largest_facet_rotation": ("deg", "rad")}
-SHELL_PATH_OUTPUT_ONLY = {"unstable_from": "1", "highest_stable_load_factor": "1", "largest_strain": "1"}
+SHELL_PATH_OUTPUT_ONLY = {"prescribed_value_work": "J", "unstable_from": "1", "highest_stable_load_factor": "1", "largest_strain": "1"}
 LAMINATE_FAILURE_OUTPUT_ONLY = {"failure_index": "1", "mechanical_reserve_factor": "1",
                                 "first_ply_load_factor": "1", "ultimate_load_factor": "1"}
 SHELL_SUPPORT_OUTPUT_ONLY = {"support_force": "N", "support_moment": "N m"}
@@ -3256,7 +3256,8 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # mean_velocity and wall_coordinate: 927 and 1232 until then.
     for name in VISCOELASTIC_FLOW_MENUS:
         assert "api" in units.quantity(name).places, name
-    assert len(units._ENTRIES) == 933 and len(names) == 1238
+    # galerkin.shell_path adds prescribed_value_work (a result): 933 and 1238 until then.
+    assert len(units._ENTRIES) == 934 and len(names) == 1239
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal
