@@ -161,6 +161,9 @@ An annotated value acknowledges a warning: it is still printed and stored, marke
 - **Element sizes** are quantity strings, never expressions: `element_size` on the
   background, a shape, a feature, `mesh` and a mesh control (today's `mesh_size` and
   `size`).
+- **The physics entry of every type takes `accept`** for the warnings of its run, whatever they name:
+  `"accept": {"W-LAMINAR-LIMIT": "a first look"}`. It may also stand beside the value that the warning names, or beside
+  `mesh.element_size` for a warning of the mesh. An acknowledgement that no warning needed is reported as `I-ACCEPT-UNUSED`.
 - A geometry-level warning is acknowledged with `accept` on the flat block or the component
   (`{"W-GEOMETRY-SCALE": "<reason>"}`).
 
@@ -229,7 +232,7 @@ A rectangle ends with `subdivision_count 32 x 16 = 1024 triangles`, a cavity wit
 | `W-CAVITY-SCALE` | cavity size × target frequency / c outside 0.1..100 |
 | `W-DEPTH-RATIO` | depth over the in-plane diagonal outside 1e-6..1e6 |
 | `W-MESHER-MISSING` | `simcase validate` only: a `3d` component is not one `layers` stack, so it needs meshloom, and meshloom is not installed; `run` would refuse it. The exit code stays 0 (3 under `--strict`, as for any warning). For a plain box the message gives the `layers` feature that needs no meshloom |
-| `W-LAMINAR-LIMIT` | after a `flow.navier_stokes2d` solve: the Reynolds number of a pipe, annulus or plane channel, on its mean speed and hydraulic diameter, is above 2300, so the laminar solution may not be the real pressure loss. The result is returned and the exit code stays 0, also under `--strict`, which looks at the document before the solve |
+| `W-LAMINAR-LIMIT` | after a `flow.navier_stokes2d` solve: the Reynolds number of a pipe, annulus or plane channel, on its mean speed and hydraulic diameter, is above 2300, so the laminar solution may not be the real pressure loss. The result is returned and the exit code stays 0; under `--strict` it is 3 |
 | `W-PRESCRIBED-FLOW` | after a 2D or 3D flow solve: the solved flow rate through a boundary is more than 1 % off that of its `prescribed_velocity`, because the points it shares with a boundary written before it keep that one's velocity. On `flow.stokes2d` and `flow.navier_stokes2d` only an inlet of too few elements is left short: use a smaller `mesh.element_size`. On `flow.stokes3d` and `flow.navier_stokes3d` write the inlet before the walls, or refine the mesh near them. The result is returned |
 | `W-CELSIUS-AS-KELVIN` | an absolute temperature written in K or mK below 150 K while another one is at least 250 K |
 | `E-TEMPERATURE-NONPOSITIVE` | a transient 3D result with a solved temperature at or below 0 K, refused at `physics.<name>` before it is returned; the message gives the lowest value, its time and its node position (a temperature that is not finite is refused first, with `E-CONTRACT`) |
@@ -274,7 +277,9 @@ and a character alias `"1 µm"` → `"1 um"`); a **suggestion** may change the m
 Severities: an error refuses the document; a warning is printed; an info is listed. Exit
 codes of the command line: **0** valid (and the run succeeded), **1** run failure, **2**
 document errors (also unreadable JSON and a missing file), **3** refused only because of
-`--strict` (an unacknowledged warning, or `I-DATUM-ASSUMED`).
+`--strict` (an unacknowledged warning, or `I-DATUM-ASSUMED`). A warning that only the mesh or the solve can raise counts
+too, whatever its code: `run` then writes the results and ends with 3. `validate` neither meshes nor solves, so it cannot
+show such a warning.
 
 `DocumentError` and `GeometryError` take `(message, *, path=None, code="E-CONTRACT",
 diagnostics=())`. A refusal raised from one message, as every kind refusal is, prints exactly

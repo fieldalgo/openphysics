@@ -774,6 +774,17 @@ def _validate(entries) -> None:
                 raise ValueError(f"slot {e['pattern']!r}: {e['quantity']} is not placed in documents or materials")
 
 
+def _with_accept(slots) -> list[dict]:
+    """``slots`` with ``accept`` on the physics entry of every type, where a warning of the run is acknowledged."""
+    out, have = [dict(e) for e in slots], {e["pattern"] for e in slots}
+    for e in slots:
+        entry, _, key = e["pattern"].rpartition(".")
+        if key == "type" and entry.startswith("physics.*{") and f"{entry}.accept" not in have:
+            have.add(f"{entry}.accept")
+            out.append({"pattern": f"{entry}.accept", "kind": "accept"})
+    return out
+
+
 def generate() -> str:
     """The text of ``slot_table.json``: the shared slots and every built-in kind's (deterministic)."""
     from .registry import kinds
@@ -783,7 +794,7 @@ def generate() -> str:
         if kind.slots is None:
             continue
         names[kind.name] = sorted(kind.types)
-        entries += [{**e, "physics_kind": kind.name} for e in kind.slots]
+        entries += [{**e, "physics_kind": kind.name} for e in _with_accept(kind.slots)]
     _validate(entries)
     entries.sort(key=lambda e: (e["pattern"], e.get("physics_kind") or "", e["kind"]))
     lines = [json.dumps(e, sort_keys=True, ensure_ascii=False) for e in entries]
@@ -803,7 +814,7 @@ def table_for(kind) -> SlotTable:
     frozen = _frozen()
     entries = list(frozen["slots"])
     if kind is not None and kind.slots is not None and kind.name not in frozen["kinds"]:
-        added = [{**e, "physics_kind": kind.name} for e in kind.slots]
+        added = [{**e, "physics_kind": kind.name} for e in _with_accept(kind.slots)]
         _validate(added)
         entries += added
     return SlotTable(entries, None if kind is None else kind.name)

@@ -195,7 +195,7 @@ def _run(args, doc) -> int:
         if results.get("plots"):
             folders += " (each with results.png where its kind plots)"
         print(f"results written to {out}/  (summary.json, log.txt, model.json, {folders})")
-        return 0
+        return _strict_exit(args, doc, result)
     files = ["summary.json", "log.txt", "model.json"]
     if results.get("save_fields", True):
         files.append("fields.npz")
@@ -208,30 +208,22 @@ def _run(args, doc) -> int:
         print("derived values:")
         for line in format_lines(result.derived):
             print(f"  {line}")
-    late = [d for d in getattr(getattr(result, "doc", None), "diagnostics", ()) if d.severity == "warning"
-            and d.acknowledged is None and d.code in LATE_WARNINGS]
-    if getattr(args, "strict", False) and late:
-        print(f"error: refused under --strict: the run raised {', '.join(sorted({d.code for d in late}))} "
-              "(unacknowledged); the results are written; acknowledge it with accept, or run without --strict",
-              file=sys.stderr)
-        return 3
-    return 0
+    return _strict_exit(args, doc, result)
 
 
-#: warnings a kind raises after its solve (the document's own warnings are checked before it)
-LATE_WARNINGS = frozenset({"W-P1-LOCKING", "W-MODES-INCOMPLETE", "W-FATIGUE-UNBOUNDED", "W-CONTACT-LARGE-SLIDING",
-                           "W-CONTACT-NO-PAIRED", "W-CONTACT-CIRCLE-SIDES", "W-NEGATIVE-CONCENTRATION",
-                           "W-RICHARDS-PONDING", "W-RICHARDS-HEAD-NOT-LEVEL", "W-RICHARDS-RESOLUTION",
-                           "W-STEP-HALVES-DISAGREE", "W-EXTRAPOLATED-INFLOW", "W-INFLOW-CLIPPED",
-                           "W-OUTFLOW-PRESSURE-IGNORED", "W-OUTFLOW-BACKFLOW", "W-INFLOW-SUBSONIC-EDGES", "W-LOW-MACH",
-                           "W-OUTFLOW-SHOCK-HELD", "W-MOVING-PECLET", "W-MOVING-FLUX-WALL-EXIT", "W-MOVING-SKIN-CELLS",
-                           "W-MOVING-LORENTZ-ONLY", "W-MOVING-WALL-IMAGE", "W-MOVING-ENGINE",
-                           "W-MOVING-COINCIDENT-FACES", "W-COIL-RESOLUTION", "W-MOVING-BODIES", "W-MOVING-RESOLUTION",
-                           "W-LAMINATE-ENGINE", "W-ULTIMATE-LOAD-MESH", "W-DEFLECTION-LARGE", "W-STRENGTH-LOW",
-                           "W-LAMINATE-DAMAGE-EXPERIMENTAL", "W-ULTIMATE-NOT-REACHED", "W-CRACK-MESH-LINES",
-                           "W-CRACKS-SIDE-BY-SIDE", "W-WINDOW-ENERGY", "W-STRENGTH-LOWERED", "W-TOOTH-COUNT",
-                           "W-WAVELENGTH-MESH",
-                           "W-SMALL-STRAIN", "W-FEW-TIME-STEPS", "W-CONTACT-MISSED", "W-CONTACT-COARSE"})
+def _strict_exit(args, doc, result) -> int:
+    """3 under ``--strict`` when the mesh or the solve raised a warning that nobody acknowledged, whatever its code. The
+    document's own were refused before the run, so each one that stands now is of the run."""
+    documents = [doc, getattr(result, "doc", None)]
+    documents += [view for one in documents for view in (getattr(one, "views", None) or {}).values()]
+    late = {d.code for one in documents for d in getattr(one, "diagnostics", ())
+            if d.severity == "warning" and d.acknowledged is None}
+    if not getattr(args, "strict", False) or not late:
+        return 0
+    print(f"error: refused under --strict: the run raised {', '.join(sorted(late))} "
+          "(unacknowledged); the results are written; acknowledge it with accept, or run without --strict",
+          file=sys.stderr)
+    return 3
 
 
 # -- format 0.3 -----------------------------------------------------------------------------------

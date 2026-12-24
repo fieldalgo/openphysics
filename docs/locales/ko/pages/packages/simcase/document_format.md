@@ -149,6 +149,9 @@ python -m simcase.slots --write      # regenerate it (deterministic, sorted)
   V = dx/dp는 0.2와 같은 수입니다.
 - **요소 크기**는 식이 아닌 물리량 문자열입니다. 배경, 도형, 형상 요소, `mesh`, 메시 제어의
   `element_size`(오늘의 `mesh_size`와 `size`)입니다.
+- **모든 종류의 물리 항목이 `accept`를 받습니다.** 실행에서 나온 경고는 무엇을 가리키든 여기에 확인했다고 적습니다. 예:
+  `"accept": {"W-LAMINAR-LIMIT": "첫 시도"}`. 경고가 가리키는 값 옆에 적어도 되고, 메시의 경고는 `mesh.element_size` 옆에
+  적어도 됩니다. 필요한 경고가 없었던 `accept`는 `I-ACCEPT-UNUSED`로 알립니다.
 - 형상 수준의 경고는 평면 블록이나 구성 요소의 `accept`(`{"W-GEOMETRY-SCALE": "<이유>"}`)로
   확인합니다.
 
@@ -213,7 +216,7 @@ geometry (length_unit mm): 40 mm x 20 mm = 0.04 m x 0.02 m; depth per metre (nul
 | `W-CAVITY-SCALE` | 공진기 크기 × 목표 주파수 / c가 0.1..100 밖 |
 | `W-DEPTH-RATIO` | 깊이와 면내 대각선의 비가 1e-6..1e6 밖 |
 | `W-MESHER-MISSING` | `simcase validate`에서만: `3d` 구성 요소가 `layers` 한 벌이 아니어서 meshloom이 필요한데 설치되어 있지 않음. `run`은 거부함. 종료 코드는 0 그대로(다른 경고처럼 `--strict`에서는 3). 단순한 상자면 meshloom 없이 되는 `layers` 피처를 문구에 적음 |
-| `W-LAMINAR-LIMIT` | `flow.navier_stokes2d`를 푼 뒤: 관, 환형관, 평면 채널의 레이놀즈 수(평균 속력과 수력 지름)가 2300을 넘어, 층류 답이 실제 압력 손실이 아닐 수 있음. 결과는 그대로 돌려주고 종료 코드도 0입니다. `--strict`는 풀이 전의 문서를 보므로 거기서도 0입니다 |
+| `W-LAMINAR-LIMIT` | `flow.navier_stokes2d`를 푼 뒤: 관, 환형관, 평면 채널의 레이놀즈 수(평균 속력과 수력 지름)가 2300을 넘어, 층류 답이 실제 압력 손실이 아닐 수 있음. 결과는 그대로 돌려주고 종료 코드는 0이며, `--strict`에서는 3입니다 |
 | `W-PRESCRIBED-FLOW` | 2D나 3D 유동을 푼 뒤: 경계를 지나는 풀린 유량이 `prescribed_velocity`의 유량과 1 % 넘게 다름. 먼저 적힌 경계와 함께 갖는 점이 그 경계의 속도를 갖기 때문입니다. `flow.stokes2d`와 `flow.navier_stokes2d`에서는 입구의 요소가 너무 적을 때만 모자라니 `mesh.element_size`를 줄이세요. `flow.stokes3d`와 `flow.navier_stokes3d`에서는 입구를 벽보다 먼저 적거나 벽 근처 메시를 촘촘히 하세요. 결과는 돌려줍니다 |
 | `W-CELSIUS-AS-KELVIN` | 다른 절대 온도가 250 K 이상인데 K나 mK로 쓴 절대 온도가 150 K 미만 |
 | `E-TEMPERATURE-NONPOSITIVE` | 과도 3D 결과의 풀이 온도가 0 K 이하. 돌려주기 전에 `physics.<name>`에서 거부하며, 메시지는 가장 낮은 값, 그 시각, 그 절점 위치를 알림(유한하지 않은 온도는 그 전에 `E-CONTRACT`로 거부) |
@@ -255,7 +258,9 @@ geometry (length_unit mm): 40 mm x 20 mm = 0.04 m x 0.02 m; depth per metre (nul
 
 심각도: 오류는 문서를 거부하고, 경고는 출력하며, 정보는 나열합니다. 명령줄의 종료 코드는 **0**
 유효(실행도 성공), **1** 실행 실패, **2** 문서 오류(읽을 수 없는 JSON과 없는 파일 포함), **3**
-`--strict` 때문에만 거부(확인하지 않은 경고나 `I-DATUM-ASSUMED`)입니다.
+`--strict` 때문에만 거부(확인하지 않은 경고나 `I-DATUM-ASSUMED`)입니다. 메시나 풀이에서야 나오는 경고도
+코드와 관계없이 셉니다. 이때 `run`은 결과를 저장하고 3으로 끝납니다. `validate`는 메시를 만들거나 풀지 않으므로 그런 경고를
+보여 주지 못합니다.
 
 `DocumentError`와 `GeometryError`는 `(message, *, path=None, code="E-CONTRACT",
 diagnostics=())`를 받습니다. 모든 종류의 거부처럼 메시지 하나로 낸 거부는 그 메시지를 그대로

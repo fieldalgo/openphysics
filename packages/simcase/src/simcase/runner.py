@@ -657,12 +657,14 @@ def run(doc: Document, verbose: bool = True, *, max_nodes: int | None = None, ma
     if limits is not None:
         extra["mesh_limits"] = limits
     from .derived import attach, requests_of
+    from .diagnostics import note_unused_accepts
     requests = requests_of(doc)
     try:
         result = kind.run(doc, verbose=verbose, **extra)
     except _EventError as exc:
         raise exc.__cause__.with_traceback(exc.__cause__.__traceback__) from None
     attach(result, requests)
+    note_unused_accepts(getattr(result, "doc", None) or doc)
     return result
 
 

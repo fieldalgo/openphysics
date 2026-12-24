@@ -97,6 +97,70 @@ def acknowledge(diagnostic: Diagnostic, reason: str) -> Diagnostic:
     return dataclasses.replace(diagnostic, acknowledged=reason)
 
 
+#: the last step of a dotted path: ``.key``, ``[3]`` or ``["a key"]``
+_LAST_STEP = re.compile(r'(?:\.[^.\[\]"]+|\[\d+\]|\["[^"]*"\])$')
+
+
+def _accepting_place(tree, accepts, diagnostic: Diagnostic, reason=None) -> str | None:
+    """The first block whose ``accept`` names the diagnostic's code (with ``reason``, when one is given): the value at its path,
+    the blocks that hold it, ``mesh.element_size`` for any path in ``mesh``, then the physics entries."""
+    path, places = diagnostic.path, []
+    while path:
+        places.append(path)
+        path, found = _LAST_STEP.subn("", path)
+        if not found:
+            break
+    if diagnostic.path.startswith("mesh."):
+        places.append("mesh.element_size")
+    places += [f"physics.{name}" for name in (tree.get("physics") or {})]
+    for place in places:
+        given = (accepts.get(place) or {}).get(diagnostic.code)
+        if given is not None and reason in (None, given):
+            return place
+    return None
+
+
+def found_by_run(doc, diagnostic: Diagnostic) -> Diagnostic:
+    """A diagnostic that a mesh or a solve found, acknowledged when an ``accept`` of the document names its code: beside the
+    value at its path, in a block that holds it, beside ``mesh.element_size`` for any path in ``mesh``, or in the physics
+    entry, which takes every code of its run."""
+    return _found_under(doc.data, getattr(getattr(doc, "_resolution", None), "accepts", None) or {}, diagnostic)
+
+
+def _found_under(tree, accepts, diagnostic: Diagnostic) -> Diagnostic:
+    if diagnostic.severity == "error" or not accepts:
+        return diagnostic
+    place = _accepting_place(tree, accepts, diagnostic)
+    return diagnostic if place is None else acknowledge(diagnostic, accepts[place][diagnostic.code])
+
+
+def note_unused_accepts(doc) -> None:
+    """``I-ACCEPT-UNUSED`` for each acknowledgement that no warning of the finished run needed, with what became of its code."""
+    accepts = getattr(getattr(doc, "_resolution", None), "accepts", None) or {}
+    if not accepts:
+        return
+    covered, open_ = {}, {}                         # code: the places that cover it; code: the path of one that stands
+    for one in (doc, *(getattr(doc, "views", None) or {}).values()):
+        for d in one.diagnostics:
+            if d.acknowledged is None:
+                open_.setdefault(d.code, d.path)
+            else:
+                covered.setdefault(d.code, set()).add(_accepting_place(doc.data, accepts, d, d.acknowledged))
+    for place, reasons in accepts.items():
+        for code in reasons:
+            path = f"{place}.accept.{code}"
+            if place in covered.get(code, ()) or any(d.path == path for d in doc.diagnostics):
+                continue
+            if code in open_:
+                said = f"{code} was raised at {open_[code]}, which this accept does not reach: write it beside that value"
+            elif code in covered:
+                others = " and ".join(sorted(p for p in covered[code] if p))
+                said = f"{code} was already acknowledged{f' at {others}' if others else ''}; this acknowledgement can be removed"
+            else:
+                said = f"the run raised no {code}; this acknowledgement can be removed"
+            doc.diagnostics.append(Diagnostic("I-ACCEPT-UNUSED", path, said))
+
+
 #: a refusal message that starts with the path it refuses (``physics.heat1.convection.top: ...``)
 _LEADING_PATH = re.compile(r'([A-Za-z_][A-Za-z0-9_-]*(?:\.[A-Za-z_][A-Za-z0-9_-]*|\[\d+\]|\["[^"]*"\])*):\s')
 
@@ -118,11 +182,13 @@ def from_exception(exc: BaseException) -> tuple[Diagnostic, ...]:
 
 
 class DiagnosticList:
-    """An append-only list of diagnostics. There is no way to remove or replace an entry."""
+    """An append-only list of diagnostics. There is no way to remove or replace an entry. The list of a document that was read
+    (``accepted_by``) acknowledges what its mesh or solve appends where an ``accept`` names it (``found_by_run``)."""
 
-    __slots__ = ("_items",)
+    __slots__ = ("_items", "_accepting")
 
     def __init__(self, items: Iterable[Diagnostic] = ()):
+        self._accepting = None
         self._items: list[Diagnostic] = []
         self.extend(items)
 
@@ -131,7 +197,13 @@ class DiagnosticList:
             raise TypeError("a diagnostic is a physmat.units.Diagnostic")
         if diagnostic.code not in DIAGNOSTIC_CODES:
             raise ValueError(f"unknown diagnostic code {diagnostic.code!r}")
+        if self._accepting is not None and diagnostic.acknowledged is None:
+            diagnostic = _found_under(self._accepting.tree, self._accepting.accepts, diagnostic)
         self._items.append(diagnostic)
+
+    def accepted_by(self, resolution) -> None:
+        """From here on, the ``accept`` blocks of ``resolution`` acknowledge what is appended."""
+        self._accepting = resolution
 
     def extend(self, diagnostics: Iterable[Diagnostic]) -> None:
         for d in diagnostics:
@@ -150,7 +222,9 @@ class DiagnosticList:
         return f"DiagnosticList({len(self._items)} entries)"
 
     def copy(self) -> "DiagnosticList":
-        return DiagnosticList(self._items)
+        other = DiagnosticList(self._items)
+        other._accepting = self._accepting
+        return other
 
     def of_severity(self, severity: str) -> list[Diagnostic]:
         return [d for d in self._items if d.severity == severity]

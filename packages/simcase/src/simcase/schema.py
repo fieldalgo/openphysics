@@ -152,6 +152,7 @@ class Document:
         doc.geometry_model = result.geometry_model
         doc.geometry_flat = result.geometry_flat
         doc._resolution = result
+        doc.diagnostics.accepted_by(result)
         if result.geometry_model is not None:
             doc.geometry_source = copy.deepcopy(result.tree["geometry"])
         doc._read_json = doc.canonical_json()
@@ -171,6 +172,7 @@ class Document:
         seen = {(d.code, d.path, d.message) for d in self.diagnostics}
         self.diagnostics.extend(d for d in fresh.diagnostics if (d.code, d.path, d.message) not in seen)
         self.si, self.defaults_applied, self._resolution = fresh.si, fresh.defaults_applied, fresh._resolution
+        self.diagnostics.accepted_by(self._resolution)
         self.geometry_model, self.geometry_flat, self.source_bytes = fresh.geometry_model, fresh.geometry_flat, None
         self.views = fresh.views
         self._read_json = self.canonical_json()
@@ -204,6 +206,8 @@ class Document:
     @diagnostics.setter
     def diagnostics(self, value: DiagnosticList) -> None:
         self._diagnostics = value
+        if self._resolution is not None:             # a list that replaces another one acknowledges as it did
+            value.accepted_by(self._resolution)
 
     @property
     def format(self) -> str:

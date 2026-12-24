@@ -360,6 +360,7 @@
   "I-VERTEX-SNAPPED": {"severity": "info", "en": "A mesher dropped or merged an input vertex.", "ko": "메셔가 입력 꼭짓점을 버리거나 합침."},
   "I-CONTINUATION": {"severity": "info", "en": "Newton did not converge at full gravity at once; gravity was ramped, and the message lists the steps.", "ko": "Newton이 전체 중력에서 바로 수렴하지 않아 중력을 단계적으로 올림. 메시지가 단계를 알림.", "raised_by": ["simcase.buoyant2d"]},
   "I-LIBRARY-TEMPERATURE": {"severity": "info", "en": "A constant library property holds at a temperature more than 1 K from the reference temperature.", "ko": "라이브러리의 상수 물성이 기준 온도와 1 K 넘게 다른 온도의 값임.", "raised_by": ["simcase.buoyant2d", "simcase.transient_buoyant2d"]},
+  "I-ACCEPT-UNUSED": {"severity": "info", "en": "An accept names a warning that the run did not need acknowledged.", "ko": "실행에서 확인이 필요하지 않았던 경고를 accept가 가리킴."},
   "I-DEFAULT-BOUNDARY": {"severity": "info", "en": "An omitted boundary gets the physics' natural condition.", "ko": "생략된 경계에 물리의 자연 조건을 씀."},
   "I-UNUSED-PROPERTY": {"severity": "info", "en": "A material property that no physics in the run reads.", "ko": "실행의 어떤 물리도 읽지 않는 재료 물성."},
   "I-CHECKED-AT-RUN": {"severity": "info", "en": "A condition that depends on the mesh is checked when the document runs, not by validate.", "ko": "메시에 달린 조건은 validate가 아니라 문서를 실행할 때 확인함.", "raised_by": ["simcase.validate"]},
