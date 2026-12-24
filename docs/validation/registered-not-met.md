@@ -2912,6 +2912,13 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** "Solve again with the lengths: a warning that stays names what is left."
   - **Impact:** Driven 3D guide documents (`em.driven3d`): not established: "1 still warns; the largest change is 0.042"
 
+### [em_eddy_current2d.md](../packages/simcase/em_eddy_current2d.md)
+
+- **Item** ([Validation](../packages/simcase/em_eddy_current2d.md#validation)): A5, a wire of 1 µm and of 1 m radius against 1 mm at the same δ/a to 1e-9: registered, not met. R′a² differs by up to 9e-4, because the mesher's rounding gives another mesh at these scales. Added after that result: both stay within P1's 5e-3 of the Bessel form (4.6e-3, 3.7e-3), and scales of 1/512 and 1024, where the mesh is the same, agree to 1e-9.
+  - **Cause:** "the mesher's rounding gives another mesh at these scales"
+  - **Next action:** not documented
+  - **Impact:** 2D eddy currents at a frequency (`em.eddy_current2d`): not established: "a wire of 1 µm and of 1 m radius against 1 mm at the same δ/a to 1e-9"
+
 ### [em_electroquasistatic2d.md](../packages/simcase/em_electroquasistatic2d.md)
 
 - **Item** ([Validation (2026-12-24)](../packages/simcase/em_electroquasistatic2d.md#validation-2026-12-24)): - K7, one potential at index 0: 0.56 V apart at 1 V of drive against the bound 1e-12: **registered, not met**. No conduction has happened yet at index 0, so this is what the model says, and the registration was wrong to include it. The test checks from the first step on (post hoc).
@@ -2926,13 +2933,6 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** "The test checks from the first step on (post hoc)."
   - **Impact:** 3D electroquasistatics documents (`em.transient_electroquasistatic3d`, `em.electroquasistatic3d`): not established: "one potential at index 0"
 
-### [em_eddy_current2d.md](../packages/simcase/em_eddy_current2d.md)
-
-- **Item** ([Validation](../packages/simcase/em_eddy_current2d.md#validation)): A5, a wire of 1 µm and of 1 m radius against 1 mm at the same δ/a to 1e-9: registered, not met. R′a² differs by up to 9e-4, because the mesher's rounding gives another mesh at these scales. Added after that result: both stay within P1's 5e-3 of the Bessel form (4.6e-3, 3.7e-3), and scales of 1/512 and 1024, where the mesh is the same, agree to 1e-9.
-  - **Cause:** "the mesher's rounding gives another mesh at these scales"
-  - **Next action:** not documented
-  - **Impact:** 2D eddy currents at a frequency (`em.eddy_current2d`): not established: "a wire of 1 µm and of 1 m radius against 1 mm at the same δ/a to 1e-9"
-
 ### [em_electrostatic_actuation2d.md](../packages/simcase/em_electrostatic_actuation2d.md)
 
 - **Item** ([Validation](../packages/simcase/em_electrostatic_actuation2d.md#validation)): Check: M10, new fast tests; Registered: ≤ 6 s; Measured: 10.5 s; Verdict: **registered, not met**
@@ -2946,6 +2946,13 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "on a tetrahedral mesh that is not itself mirrored"
   - **Next action:** not documented
   - **Impact:** 3D electrostatics documents (`em.electrostatics3d`): not established: "two mirrored electrodes differ by 0.46 % at 0.25 mm and 0.28 % at 0.125 mm (27 % and 9 % before)"
+
+### [em_induction_heating_axisymmetric.md](../packages/simcase/em_induction_heating_axisymmetric.md)
+
+- **Item** ([Validation](../packages/simcase/em_induction_heating_axisymmetric.md#validation)): A5, the rod at 1 µm and 1 m radius against 1 mm at the same δ/a to 1e-9: registered, not met. Power and temperature rise differ by up to 1.1e-3, because the mesher's rounding gives another mesh at these scales. Added after that result: both scales stay within P3's 1.2e-2 of the closed forms (at most 7.8e-3), and scales of 1/64 and 1024, where the mesh is the same, agree to 1e-9.
+  - **Cause:** "the mesher's rounding gives another mesh at these scales"
+  - **Next action:** not documented
+  - **Impact:** Induction heating of a body of revolution (`em.induction_heating_axisymmetric`): not established: "the rod at 1 µm and 1 m radius against 1 mm at the same δ/a to 1e-9"
 
 ### [em_moving_conductor3d.md](../packages/simcase/em_moving_conductor3d.md)
 
@@ -2973,13 +2980,6 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "the example's axis point is the origin"
   - **Next action:** not documented
   - **Impact:** 3D steady moving conductors (`em.moving_conductor3d`): not established: "J1 the axis point not converted from mm"
-
-### [em_induction_heating_axisymmetric.md](../packages/simcase/em_induction_heating_axisymmetric.md)
-
-- **Item** ([Validation](../packages/simcase/em_induction_heating_axisymmetric.md#validation)): A5, the rod at 1 µm and 1 m radius against 1 mm at the same δ/a to 1e-9: registered, not met. Power and temperature rise differ by up to 1.1e-3, because the mesher's rounding gives another mesh at these scales. Added after that result: both scales stay within P3's 1.2e-2 of the closed forms (at most 7.8e-3), and scales of 1/64 and 1024, where the mesh is the same, agree to 1e-9.
-  - **Cause:** "the mesher's rounding gives another mesh at these scales"
-  - **Next action:** not documented
-  - **Impact:** Induction heating of a body of revolution (`em.induction_heating_axisymmetric`): not established: "the rod at 1 µm and 1 m radius against 1 mm at the same δ/a to 1e-9"
 
 ### [em_transient_eddy2d.md](../packages/simcase/em_transient_eddy2d.md)
 
@@ -3254,17 +3254,6 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** "A serial run that must match a parallel one runs at one thread"
   - **Impact:** Design optimization: not established: "the 3-variable multi-start and the finishing-order check are"
 
-### [richards2d.md](../packages/simcase/richards2d.md)
-
-- **Item** ([Diagnostics](../packages/simcase/richards2d.md#diagnostics)): - Loam from −3 m is warned at 5 and 10 cells (+34, +19 %) and silent from 20 cells. At 20 cells it is +11.3 % off with a change of 4.5 %: **registered, not met**. Loam converges at an order near 0.7 there, so the change is only about 0.4 of the error.
-  - **Cause:** "Loam converges at an order near 0.7 there"
-  - **Next action:** not documented
-  - **Impact:** 2D variably saturated flow in soils (`flow.richards2d`): not established: "At 20 cells it is +11.3 % off with a change of 4.5 %"
-- **Item** ([Atmospheric boundary and water level (AK1–AK9)](../packages/simcase/richards2d.md#atmospheric-boundary-and-water-level-ak1ak9)): Gate: AK17; Cases: C1–C10: the storm, 20 mm/h for 13 h on daily and hourly steps, 30 mm/h for 30 min and two 10 min bursts in 6 h steps, 14 mm/h on the 45° hill, a forced 50 mm/h pulse, sand over loam, loam over clay loam, and (addendum 1, the rule edge by edge) one rain name over loam and clay loam side by side on 0.05 m elements (on 0.1 m its 6 min reference stalls in the engine); Criteria: (a) each case whose runoff differs from 6 min steps by more than 1 % of the rain (or whose ponding warning differs) is warned; (b) the hourly case is silent; Measured: (b) holds (error 0.33 %). (a) holds on C1, C2, C7 and C10 (errors 53 %, 40 %, the ponding warning, 12 %; C10 was silent under the largest `K_s` of the name); **registered, not met** on C6 and C9: errors 14.5 % and 15.4 %, silent (a body that fills during the step takes less than `K_s`, which no table part hides; C9 was predicted). C4 and C5 are warned with no runoff even on fine steps (the early infiltration capacity is above `K_s`)
-  - **Cause:** "a body that fills during the step takes less than `K_s`, which no table part hides"
-  - **Next action:** not documented
-  - **Impact:** 2D variably saturated flow in soils (`flow.richards2d`): not established: "errors 14.5 % and 15.4 %, silent"
-
 ### [published_problems.md](../packages/simcase/published_problems.md)
 
 - **Item** ([Not met](../packages/simcase/published_problems.md#not-met)): Criterion, fixed before the run: M2: Nusselt number of the square duct within 3 % of 3.608; Measured: 4.198, +16.4 %, with a wall of 60 W/(m K); Verdict: **registered, not met**; *Post hoc*: 3.671, +1.7 %, with 15 W/(m K)
@@ -3291,6 +3280,17 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "The registered document was not the benchmark."
   - **Next action:** "It has to wait until a document can prescribe a velocity profile."
   - **Impact:** Published problems as documents: heat, flow, species, contact, devices and frames: not established: "N9: elastic bar behind a cylinder, FSI1 of Turek and Hron"
+
+### [richards2d.md](../packages/simcase/richards2d.md)
+
+- **Item** ([Diagnostics](../packages/simcase/richards2d.md#diagnostics)): - Loam from −3 m is warned at 5 and 10 cells (+34, +19 %) and silent from 20 cells. At 20 cells it is +11.3 % off with a change of 4.5 %: **registered, not met**. Loam converges at an order near 0.7 there, so the change is only about 0.4 of the error.
+  - **Cause:** "Loam converges at an order near 0.7 there"
+  - **Next action:** not documented
+  - **Impact:** 2D variably saturated flow in soils (`flow.richards2d`): not established: "At 20 cells it is +11.3 % off with a change of 4.5 %"
+- **Item** ([Atmospheric boundary and water level (AK1–AK9)](../packages/simcase/richards2d.md#atmospheric-boundary-and-water-level-ak1ak9)): Gate: AK17; Cases: C1–C10: the storm, 20 mm/h for 13 h on daily and hourly steps, 30 mm/h for 30 min and two 10 min bursts in 6 h steps, 14 mm/h on the 45° hill, a forced 50 mm/h pulse, sand over loam, loam over clay loam, and (addendum 1, the rule edge by edge) one rain name over loam and clay loam side by side on 0.05 m elements (on 0.1 m its 6 min reference stalls in the engine); Criteria: (a) each case whose runoff differs from 6 min steps by more than 1 % of the rain (or whose ponding warning differs) is warned; (b) the hourly case is silent; Measured: (b) holds (error 0.33 %). (a) holds on C1, C2, C7 and C10 (errors 53 %, 40 %, the ponding warning, 12 %; C10 was silent under the largest `K_s` of the name); **registered, not met** on C6 and C9: errors 14.5 % and 15.4 %, silent (a body that fills during the step takes less than `K_s`, which no table part hides; C9 was predicted). C4 and C5 are warned with no runoff even on fine steps (the early infiltration capacity is above `K_s`)
+  - **Cause:** "a body that fills during the step takes less than `K_s`, which no table part hides"
+  - **Next action:** not documented
+  - **Impact:** 2D variably saturated flow in soils (`flow.richards2d`): not established: "errors 14.5 % and 15.4 %, silent"
 
 ### [semiconductor2d.md](../packages/simcase/semiconductor2d.md)
 

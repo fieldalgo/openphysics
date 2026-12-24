@@ -179,7 +179,6 @@ export const KOREAN=Object.freeze({
  "W-WAVEFORM-SAMPLING":"시간 간격이 구동 파형을 따라가지 못함.",
  "W-WAVELENGTH-MESH":"요소가 파나 모드의 파장에 비해 너무 김: 결과가 5 % 넘게 틀릴 수 있음.",
  "W-WEAK-SHOCK-LIMITER":"초기·경계 자료에 약한 충격파가 있는데(두 초기 영역 사이의 압력비, 또는 유입이 이웃 기체로 밀어 넣는 수직 충격파의 압력비가 1.3 미만) 기본(Venkatakrishnan) 제한자를 씀: 약한 충격파가 넘치고 모자람.",
- "W-WAVEFORM-SAMPLING":"시간 간격이 구동 파형을 따라가지 못함.",
  "W-WIEDEMANN-FRANZ":"열·전기 전도도가 비데만-프란츠 법칙과 맞지 않음.",
  "W-WINDOW-ENERGY":"하중 배수 구간을 주면 여러 삼각형의 강성이 함께 떨어져, 소산 에너지에 많은 균열이 들어갈 수 있음.",
  "W-YIELD-EXCEEDED":"탄성 골조의 섬유 응력이 재료의 항복 응력을 넘음. 그 상태 너머의 경로는 그 재료에서 물리적이지 않음.",
