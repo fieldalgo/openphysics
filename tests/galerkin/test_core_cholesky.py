@@ -94,6 +94,44 @@ def test_an_indefinite_matrix_is_told():
     assert empty.solve(np.zeros(0)).shape == (0,)
 
 
+def test_a_complex_right_hand_side_keeps_both_parts():
+    matrix, points, groups = laplacian(6, 5, 4)
+    factor, angle = CholeskyFactor(matrix, points, groups), np.arange(matrix.shape[0] * 2.0).reshape(-1, 2)
+    b = np.exp(1j * angle)
+    x = factor.solve(b)
+    assert np.abs(x.real - factor.solve(b.real)).max() <= 1e-14 and np.abs(matrix @ x - b).max() <= 1e-13
+    one = factor.solve(b[:, 0])
+    assert one.shape == b[:, 0].shape and np.abs(one - x[:, 0]).max() <= 1e-14
+    assert factor.solve(np.ones(len(b), dtype=int)).dtype == float
+    for wrong in (b[1:], b[:, :, None], 1.0):
+        with pytest.raises(ValueError, match="b must have shape"):
+            factor.solve(wrong)
+
+
+def test_what_is_no_symmetric_matrix_is_told():
+    matrix, points, groups = laplacian(5, 4, 3)
+    for half in (sp.tril, sp.triu):
+        with pytest.raises(ValueError, match="both triangles"):
+            CholeskyFactor(sp.csc_matrix(half(matrix)), points, groups)
+    with pytest.raises(ValueError, match="square"):
+        CholeskyFactor(matrix[:, 1:], points, groups)
+    with pytest.raises(ValueError, match="finite"):
+        CholeskyFactor(matrix, points * np.nan, groups)
+
+
+def test_each_check_refuses_on_its_own():
+    """A negative pivot by LAPACK's word, a rounding pivot by its size, and a matrix whose upper triangle has other values by the check solve."""
+    matrix, points, groups = laplacian(5, 4, 3)
+    with pytest.raises(NotPositive, match="not positive definite"):
+        CholeskyFactor(matrix - 5.0 * sp.eye(matrix.shape[0], format="csc"), points, groups)
+    free = sp.csc_matrix([[1.0, -1.0], [-1.0, 1.0 + 4 * np.finfo(float).eps]])
+    with pytest.raises(NotPositive, match="rounding level"):
+        CholeskyFactor(free, np.array([[0.0, 0, 0], [1, 0, 0]]))
+    other = (matrix + 1e-3 * sp.triu(matrix, 1)).tocsc()
+    with pytest.raises(NotPositive, match="does not solve"):
+        CholeskyFactor(other, points, groups)
+
+
 def test_the_bits_do_not_depend_on_the_threads_of_blas():
     controls = blas_threads._controls()
     if controls is None:
