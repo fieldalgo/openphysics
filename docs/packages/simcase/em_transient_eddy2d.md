@@ -81,3 +81,5 @@ document lists its times (the examples write them out).
   names ([why, and how large](../galerkin/magnetostatics.md#flux-beside-a-large-permeability)).
 - Linear materials only (no B-H curve), P1 triangles, from rest; the time step is uniform.
 - Studio edits values, not shapes; it keeps field maps at its kept instants (every instant in the series).
+
+[Published problems as documents](published_problems.md) compares this page's documents with published values.

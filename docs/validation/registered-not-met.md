@@ -857,6 +857,13 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** "None planned: the gate stays exact"
   - **Impact:** 2D electrochemical current distributions: not established: "0 ≤ c_h ≤ c_b at every node"
 
+### [electroquasistatic.md](../packages/galerkin/electroquasistatic.md)
+
+- **Item** ([Spheres under refinement (C4a)](../packages/galerkin/electroquasistatic.md#spheres-under-refinement-c4a)): - C4a, axisymmetric finest error at h = 0.035 m: 1.091e-3 at `omega tau = 10` against the bound 1e-3: **registered, not met**. The mesh sets this error: `galerkin.electrostatics` is off by 1.093e-3 on the same mesh. A post hoc mesh of h = 0.025 m gives 5.35e-4, and the test applies the unchanged bound there.
+  - **Cause:** "The mesh sets this error: `galerkin.electrostatics` is off by 1.093e-3 on the same mesh."
+  - **Next action:** "A post hoc mesh of h = 0.025 m gives 5.35e-4, and the test applies the unchanged bound there."
+  - **Impact:** Electroquasistatics: charge relaxation and lossy dielectrics: not established: "axisymmetric finest error at h = 0.035 m"
+
 ### [electrostatic_actuation.md](../packages/galerkin/electrostatic_actuation.md)
 
 - **Item** ([Motions of the body](../packages/galerkin/electrostatic_actuation.md#motions-of-the-body)): Check: G1, change of the limit when the elements are halved; Registered: ≤ 2 %; Measured: post 2 wide 0.5 %, 3 wide 0.8 %, 1 wide 4.9 % (1.7 % on the next mesh; 2.4 % with `arc_step` 0.004); Verdict: **registered, not met**
@@ -887,13 +894,6 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "The tests that hold each fault in the fast part were kept"
   - **Next action:** "no change is planned"
   - **Impact:** Electrostatic actuation and pull-in (2D): not established: "Time of the new fast tests"
-
-### [electroquasistatic.md](../packages/galerkin/electroquasistatic.md)
-
-- **Item** ([Spheres under refinement (C4a)](../packages/galerkin/electroquasistatic.md#spheres-under-refinement-c4a)): - C4a, axisymmetric finest error at h = 0.035 m: 1.091e-3 at `omega tau = 10` against the bound 1e-3: **registered, not met**. The mesh sets this error: `galerkin.electrostatics` is off by 1.093e-3 on the same mesh. A post hoc mesh of h = 0.025 m gives 5.35e-4, and the test applies the unchanged bound there.
-  - **Cause:** "The mesh sets this error: `galerkin.electrostatics` is off by 1.093e-3 on the same mesh."
-  - **Next action:** "A post hoc mesh of h = 0.025 m gives 5.35e-4, and the test applies the unchanged bound there."
-  - **Impact:** Electroquasistatics: charge relaxation and lossy dielectrics: not established: "axisymmetric finest error at h = 0.035 m"
 
 ### [electrostatics_3d_open.md](../packages/galerkin/electrostatics_3d_open.md)
 
@@ -3199,6 +3199,37 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** "A serial run that must match a parallel one runs at one thread"
   - **Impact:** Design optimization: not established: "the 3-variable multi-start and the finishing-order check are"
 
+### [published_problems.md](../packages/simcase/published_problems.md)
+
+- **Item** ([Not met](../packages/simcase/published_problems.md#not-met)): Criterion, fixed before the run: M2: Nusselt number of the square duct within 3 % of 3.608; Measured: 4.198, +16.4 %, with a wall of 60 W/(m K); Verdict: **registered, not met**; *Post hoc*: 3.671, +1.7 %, with 15 W/(m K)
+  - **Cause:** "The first document had a wall that conducted too well."
+  - **Next action:** "No change of the software follows."
+  - **Impact:** Published problems as documents: heat, flow, soils, fields, contact, impact and more: not established: "M2: Nusselt number of the square duct within 3 % of 3.608"
+- **Item** ([Not met](../packages/simcase/published_problems.md#not-met)): Criterion, fixed before the run: M8: buckling of an L-shaped frame within 2 % of 1.088 N (pulled) and 0.680 N (pushed), Code_Aster V3.01.105 (SSLL105); Measured: refused, "no positive load factor"; 1.648 N; Verdict: **registered, not met**; *Post hoc*: 1.087 N and 0.680 N with the terms of bending and twisting moments
+  - **Cause:** "The solver this was registered for left out the effect of bending moments, so it did not see a frame that buckles sideways and twists"
+  - **Next action:** "The document `l_frame` is shipped and tested in both directions."
+  - **Impact:** Published problems as documents: heat, flow, soils, fields, contact, impact and more: not established: "M8: buckling of an L-shaped frame within 2 %"
+- **Item** ([Not met](../packages/simcase/published_problems.md#not-met)): Criterion, fixed before the run: M3: rms lift coefficient behind the square cylinder within 10 % of 0.153; Measured: 0.190, +24 %; Verdict: **registered, not met**; *Post hoc*: 0.188 on a finer mesh
+  - **Cause:** "The reference value looks about 20 % low; ours holds."
+  - **Next action:** "No change of the software follows, and the verdict stays."
+  - **Impact:** Published problems as documents: heat, flow, soils, fields, contact, impact and more: not established: "M3: rms lift coefficient behind the square cylinder within 10 % of 0.153"
+- **Item** ([Not met](../packages/simcase/published_problems.md#not-met)): Criterion, fixed before the run: N6: pressure between two cylinders at five places within 3 % of 9.351, 9.249, 8.937, 8.390, 7.558 MPa; Measured: +4.2, +4.5, +4.3, +4.8, +2.9 %; Verdict: **registered, not met**; *Post hoc*: +1.5, −0.1, +1.6, +1.7, +1.2 % with a finer mesh inside
+  - **Cause:** "The registered meshes were too coarse inside the bodies."
+  - **Next action:** "The shipped documents have 2048 sides and the finer inside, and no change of the software follows."
+  - **Impact:** Published problems as documents: heat, flow, soils, fields, contact, impact and more: not established: "N6: pressure between two cylinders at five places within 3 %"
+- **Item** ([Not met](../packages/simcase/published_problems.md#not-met)): Criterion, fixed before the run: N7: roller on a block, peak pressure within 3 % of 3585 MPa and half-width within 0.31 mm of 6.21 mm; Measured: 4028 MPa, +12.3 %; 5.82 mm; Verdict: **registered, not met**; *Post hoc*: 3634 MPa, +1.4 %; 5.97 mm with a finer mesh inside
+  - **Cause:** "The registered meshes were too coarse inside the bodies."
+  - **Next action:** "The shipped documents have 2048 sides and the finer inside, and no change of the software follows."
+  - **Impact:** Published problems as documents: heat, flow, soils, fields, contact, impact and more: not established: "N7: roller on a block, peak pressure within 3 % of 3585 MPa"
+- **Item** ([Not met](../packages/simcase/published_problems.md#not-met)): Criterion, fixed before the run: N9: elastic bar behind a cylinder, FSI1 of Turek and Hron, `fsi.steady2d`: displacements, drag and lift within 5, 3, 1.5 and 5 %; Measured: +3.5, −15.8, −3.4, −15.2 %, with the inlet moved 2.3 m upstream; Verdict: **registered, not met**; *Post hoc*: −0.2, +1.3, −0.01, +0.4 % with the parabola held where the benchmark holds it, through the Python interface, on a coarser mesh
+  - **Cause:** "The registered document was not the benchmark."
+  - **Next action:** "It has to wait until a document can prescribe a velocity profile."
+  - **Impact:** Published problems as documents: heat, flow, soils, fields, contact, impact and more: not established: "N9: elastic bar behind a cylinder, FSI1 of Turek and Hron"
+- **Item** ([Not met](../packages/simcase/published_problems.md#not-met)): Criterion, fixed before the run: Q5: excess pressure under a strip load within 0.04 of the table of VM260 at 26 places and times; Measured: 0.578 against 0.635, off by 0.057, at a depth of half the strip's half-width; every other value within 0.036; Verdict: **registered, not met**; *Post hoc*: the manual's second table gives 0.590 for that same place and time
+  - **Cause:** "The manual prints the pressure twice, over depth and over time, and the two tables share one point: 0.635 in one, 0.590 in the other."
+  - **Next action:** not documented
+  - **Impact:** Published problems as documents: heat, flow, soils, fields, contact, impact and more: not established: "Q5: excess pressure under a strip load within 0.04 of the table of VM260"
+
 ### [richards2d.md](../packages/simcase/richards2d.md)
 
 - **Item** ([Diagnostics](../packages/simcase/richards2d.md#diagnostics)): - Loam from −3 m is warned at 5 and 10 cells (+34, +19 %) and silent from 20 cells. At 20 cells it is +11.3 % off with a change of 4.5 %: **registered, not met**. Loam converges at an order near 0.7 there, so the change is only about 0.4 of the error.
@@ -3209,33 +3240,6 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "a body that fills during the step takes less than `K_s`, which no table part hides"
   - **Next action:** not documented
   - **Impact:** 2D variably saturated flow in soils (`flow.richards2d`): not established: "errors 14.5 % and 15.4 %, silent"
-
-### [published_problems.md](../packages/simcase/published_problems.md)
-
-- **Item** ([Not met](../packages/simcase/published_problems.md#not-met)): Criterion, fixed before the run: M2: Nusselt number of the square duct within 3 % of 3.608; Measured: 4.198, +16.4 %, with a wall of 60 W/(m K); Verdict: **registered, not met**; *Post hoc*: 3.671, +1.7 %, with 15 W/(m K)
-  - **Cause:** "The first document had a wall that conducted too well."
-  - **Next action:** "No change of the software follows."
-  - **Impact:** Published problems as documents: heat, flow, species, contact, devices and frames: not established: "M2: Nusselt number of the square duct within 3 % of 3.608"
-- **Item** ([Not met](../packages/simcase/published_problems.md#not-met)): Criterion, fixed before the run: M8: buckling of an L-shaped frame within 2 % of 1.088 N (pulled) and 0.680 N (pushed), Code_Aster V3.01.105 (SSLL105); Measured: refused, "no positive load factor"; 1.648 N; Verdict: **registered, not met**; *Post hoc*: 1.087 N and 0.680 N with the terms of bending and twisting moments
-  - **Cause:** "The solver this was registered for left out the effect of bending moments, so it did not see a frame that buckles sideways and twists"
-  - **Next action:** "The document `l_frame` is shipped and tested in both directions."
-  - **Impact:** Published problems as documents: heat, flow, species, contact, devices and frames: not established: "M8: buckling of an L-shaped frame within 2 %"
-- **Item** ([Not met](../packages/simcase/published_problems.md#not-met)): Criterion, fixed before the run: M3: rms lift coefficient behind the square cylinder within 10 % of 0.153; Measured: 0.190, +24 %; Verdict: **registered, not met**; *Post hoc*: 0.188 on a finer mesh
-  - **Cause:** "The reference value looks about 20 % low; ours holds."
-  - **Next action:** "No change of the software follows, and the verdict stays."
-  - **Impact:** Published problems as documents: heat, flow, species, contact, devices and frames: not established: "M3: rms lift coefficient behind the square cylinder within 10 % of 0.153"
-- **Item** ([Not met](../packages/simcase/published_problems.md#not-met)): Criterion, fixed before the run: N6: pressure between two cylinders at five places within 3 % of 9.351, 9.249, 8.937, 8.390, 7.558 MPa; Measured: +4.2, +4.5, +4.3, +4.8, +2.9 %; Verdict: **registered, not met**; *Post hoc*: +1.5, −0.1, +1.6, +1.7, +1.2 % with a finer mesh inside
-  - **Cause:** "The registered meshes were too coarse inside the bodies."
-  - **Next action:** "The shipped documents have 2048 sides and the finer inside, and no change of the software follows."
-  - **Impact:** Published problems as documents: heat, flow, species, contact, devices and frames: not established: "N6: pressure between two cylinders at five places within 3 %"
-- **Item** ([Not met](../packages/simcase/published_problems.md#not-met)): Criterion, fixed before the run: N7: roller on a block, peak pressure within 3 % of 3585 MPa and half-width within 0.31 mm of 6.21 mm; Measured: 4028 MPa, +12.3 %; 5.82 mm; Verdict: **registered, not met**; *Post hoc*: 3634 MPa, +1.4 %; 5.97 mm with a finer mesh inside
-  - **Cause:** "The registered meshes were too coarse inside the bodies."
-  - **Next action:** "The shipped documents have 2048 sides and the finer inside, and no change of the software follows."
-  - **Impact:** Published problems as documents: heat, flow, species, contact, devices and frames: not established: "N7: roller on a block, peak pressure within 3 % of 3585 MPa"
-- **Item** ([Not met](../packages/simcase/published_problems.md#not-met)): Criterion, fixed before the run: N9: elastic bar behind a cylinder, FSI1 of Turek and Hron, `fsi.steady2d`: displacements, drag and lift within 5, 3, 1.5 and 5 %; Measured: +3.5, −15.8, −3.4, −15.2 %, with the inlet moved 2.3 m upstream; Verdict: **registered, not met**; *Post hoc*: −0.2, +1.3, −0.01, +0.4 % with the parabola held where the benchmark holds it, through the Python interface, on a coarser mesh
-  - **Cause:** "The registered document was not the benchmark."
-  - **Next action:** "It has to wait until a document can prescribe a velocity profile."
-  - **Impact:** Published problems as documents: heat, flow, species, contact, devices and frames: not established: "N9: elastic bar behind a cylinder, FSI1 of Turek and Hron"
 
 ### [semiconductor2d.md](../packages/simcase/semiconductor2d.md)
 

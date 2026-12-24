@@ -230,3 +230,5 @@ below 1 s. Choose `element_size` with this in mind.
 - TM0: coaxial and radial ports only; ports see only their TEM mode, so place them where the
   evanescent modes are small. Fields are saved at the triangle centroids; there is no VTU export yet.
 - Materials are local records or `"physmat:vacuum"`; other library materials are refused.
+
+[Published problems as documents](published_problems.md) compares this page's documents with published values.

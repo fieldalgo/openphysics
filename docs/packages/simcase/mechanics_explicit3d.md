@@ -500,3 +500,5 @@ Injected faults, each applied to the kind's module and run against the file:
   refused rather than split.
 - **The Taylor example is coarse.** One element across the radius: its length and foot radius are not converged
   and are not a validation; the engine page's P5 is.
+
+[Published problems as documents](published_problems.md) compares this page's documents with published values.

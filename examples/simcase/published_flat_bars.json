@@ -1,0 +1,102 @@
+{
+  "openphysics": "0.3",
+  "name": "Two flat conductors side by side",
+  "geometry": {
+    "version": 1,
+    "components": {
+      "bars": {
+        "dimension": "2d",
+        "length_unit": "mm",
+        "depth": "1 m",
+        "domain": {
+          "xmin": -300,
+          "xmax": 300,
+          "ymin": -300,
+          "ymax": 300
+        },
+        "background": {
+          "material": "air"
+        },
+        "features": [
+          {
+            "name": "near",
+            "type": "rect",
+            "x": -20,
+            "y": -20,
+            "w": 40,
+            "h": 40,
+            "material": "air"
+          },
+          {
+            "name": "one",
+            "type": "rect",
+            "x": -6,
+            "y": -6,
+            "w": 2,
+            "h": 12,
+            "material": "copper"
+          },
+          {
+            "name": "two",
+            "type": "rect",
+            "x": 4,
+            "y": -6,
+            "w": 2,
+            "h": 12,
+            "material": "copper"
+          }
+        ]
+      }
+    }
+  },
+  "materials": {
+    "air": {
+      "relative_permeability": 1
+    },
+    "copper": {
+      "relative_permeability": 1
+    }
+  },
+  "physics": {
+    "field": {
+      "type": "em.magnetostatics2d",
+      "conductors": {
+        "one": {
+          "region": "one",
+          "current": "24 A"
+        },
+        "two": {
+          "region": "two",
+          "current": "24 A"
+        }
+      },
+      "prescribed_magnetic_vector_potential": {
+        "left": "0 Wb/m",
+        "right": "0 Wb/m",
+        "bottom": "0 Wb/m",
+        "top": "0 Wb/m"
+      }
+    }
+  },
+  "mesh": {
+    "element_size": "20.0 mm",
+    "controls": [
+      {
+        "select": "near",
+        "element_size": "1.0 mm"
+      },
+      {
+        "select": "one",
+        "element_size": "0.4 mm"
+      },
+      {
+        "select": "two",
+        "element_size": "0.4 mm"
+      }
+    ]
+  },
+  "results": {
+    "save_fields": true,
+    "plots": false
+  }
+}

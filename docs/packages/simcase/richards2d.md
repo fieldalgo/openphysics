@@ -539,3 +539,5 @@ warned, not corrected); an evaporation table's peaks inside a step are not judge
 `K_s` on a body that fills, or over a less permeable layer, is not judged by the step rule (AK17, C6 and C9: a peak hidden inside a step at a nearly saturated surface; take
 steps no longer than the table's intervals there). A water level is a signed
 elevation along −gravity from the coordinate origin.
+
+[Published problems as documents](published_problems.md) compares this page's documents with published values.
