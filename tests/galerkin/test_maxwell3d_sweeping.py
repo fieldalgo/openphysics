@@ -24,6 +24,7 @@ from galerkin.maxwell3d import PMLBox, scattering_matrix_3d, solve_time_harmonic
 from galerkin.mesh3d import Mesh3D, box_mesh
 
 FC = tm.C0/(2*tm.A)
+ITERATION_CAP = 9                    # 7 measured on two kernels; 11 without the stretching, 17 conjugated, 35 with the sign wrong
 OPEN = ["x0", "x1", "y0", "y1", "z1"]
 
 
@@ -72,7 +73,7 @@ def _slab_guide():
     return mesh, {**kwargs, "relative_permittivity": {"vacuum": 1.0, "slab": 4.0 + 0.5j}}
 
 
-CASES = {"layer order 1": lambda: _ended_guide(6, 1), "layer order 2": lambda: _ended_guide(3, 2),
+CASES = {"layer order 1": lambda: _ended_guide(4, 1), "layer order 2": lambda: _ended_guide(3, 2),
          "open cube, layer on five sides": _open_cube, "lossy slab, layer order 2": _slab_guide,
          "uneven guide, layer order 2": _uneven_guide}
 
@@ -92,11 +93,12 @@ def test_h1_agreement_with_the_direct_solve(name, record_property):
     assert field <= 1e-8 and s <= 1e-8, (field, s)
 
 
-def _order_two_solve(mesh, solver, frequency, port_faces, absorbing_faces=None):
+def _order_two_solve(mesh, solver, frequency, port_faces, absorbing_faces=None, tolerance=1e-10):
     """Free unknowns' solution for the first port at order 2 without a layer, which the public functions refuse."""
     data = maxwell3d._validate(mesh, frequency, 1.0, port_faces, absorbing_faces)
     k0, eps, ports, absorbing, geometry, betas = data
-    space, modes, free, factor = maxwell3d._setup_p2(mesh, k0, eps, ports, absorbing, geometry, betas, None, solver)
+    space, modes, free, factor = maxwell3d._setup_p2(mesh, k0, eps, ports, absorbing, geometry, betas, None, solver,
+                                                    tolerance)
     return maxwell3d._solve_port(space.num_dofs, geometry, betas, modes, free, factor, 0)
 
 
@@ -137,10 +139,20 @@ def _assembly(monkeypatch, mesh, kwargs):
     return kept["system"], kept["assembly"]
 
 
+def _impedance_part(monkeypatch, assembly, tets):
+    """(dofs, matrix, its impedance term alone) of the tetrahedra ``tets``."""
+    dofs, full = assembly.local(tets)
+    with monkeypatch.context() as patch:
+        patch.setattr(assembly, "_impedance", lambda space, faces, admittance: sp.csr_matrix(
+            (space.num_edges if isinstance(space, EdgeSpace3D) else space.num_dofs,)*2))
+        _, without = assembly.local(tets)
+    return dofs, full, (full - without).tocsr()
+
+
 @pytest.mark.parametrize("order", (1, 2))
 def test_local_matrices_reproduce_the_global_system(monkeypatch, order):
-    """On all tetrahedra the local assembly is the global system. On the two halves of the mesh the impedance terms of
-    the cut enter once each, and with opposite signs they cancel: the halves then add up to the global system."""
+    """On all tetrahedra the local assembly is the global system. On two halves of the mesh it is the global system plus
+    the impedance term of the cut, once from each side."""
     mesh, kwargs = _ended_guide(3, order)
     system, assembly = _assembly(monkeypatch, mesh, kwargs)
     scale = abs(system).max()
@@ -148,40 +160,79 @@ def test_local_matrices_reproduce_the_global_system(monkeypatch, order):
     assert abs(local - system[dofs][:, dofs]).max() <= 1e-13*scale
     upper = mesh.nodes[mesh.tets].mean(axis=1)[:, 2] > 0.75*(tp.L + tp.D)                  # the cut lies in the layer
     total = sp.csr_matrix(system.shape, dtype=complex)
-    for part, sign in ((upper, 1.0), (~upper, -1.0)):
-        dofs, local = assembly.local(np.flatnonzero(part), sign)
+    for part in (upper, ~upper):
+        dofs, local, term = _impedance_part(monkeypatch, assembly, np.flatnonzero(part))
+        assert abs(term).max() > 1e-6*scale
         spread = sp.csr_matrix((np.ones(len(dofs)), (dofs, np.arange(len(dofs)))), shape=(system.shape[0], len(dofs)))
-        total = total + spread @ local @ spread.T
+        total = total + spread @ (local - term) @ spread.T
     assert abs(total - system).max() <= 1e-13*scale
 
 
 @pytest.mark.parametrize("order", (1, 2))
 def test_impedance_term_is_the_absorbing_condition(monkeypatch, order):
-    """Outside a layer the term is -i k0 times the tangential mass of the cut, as on an absorbing face; for the
-    constant field x that is -i k0 times the area of the cut."""
+    """Outside a layer the term is -i k0 times the tangential mass of the cut, as on an absorbing face."""
     mesh, kwargs = _ended_guide(3, order)
     _, assembly = _assembly(monkeypatch, mesh, kwargs)
     z = 0.5*tp.L
     lower = np.flatnonzero(mesh.nodes[mesh.tets].mean(axis=1)[:, 2] < z)
-    dofs, plus = assembly.local(lower, 1.0)
-    term = (plus - assembly.local(lower, -1.0)[1])/2
-    faces = np.sort(mesh.tets[lower][:, [[1, 2, 3], [0, 2, 3], [0, 1, 3], [0, 1, 2]]], axis=2).reshape(-1, 3)
-    cut = faces[np.all(abs(mesh.nodes[faces][:, :, 2] - z) < 1e-9, axis=1)]
+    dofs, _, term = _impedance_part(monkeypatch, assembly, lower)
+    cut = _cut_faces(mesh, lower, z)
     space = assembly.space
     expected = -1j*assembly.k0*(wall_mass(space, cut) if order == 1 else space.face_mass(cut)).tocsr()
     assert abs(term - expected[dofs][:, dofs]).max() <= 1e-12*abs(expected).max()
-    if order == 1:
-        along = (mesh.nodes[space.edges[:, 1], 0] - mesh.nodes[space.edges[:, 0], 0])[dofs]
-        area = tp.A*tp.B
-        assert abs(along @ (term @ along) + 1j*assembly.k0*area) <= 1e-12*assembly.k0*area
 
 
-def test_injected_slab_error_and_missing_iterations(monkeypatch):
+def _cut_faces(mesh, tets, z):
+    faces = np.sort(mesh.tets[tets][:, [[1, 2, 3], [0, 2, 3], [0, 1, 3], [0, 1, 2]]], axis=2).reshape(-1, 3)
+    return faces[np.all(abs(mesh.nodes[faces][:, :, 2] - z) < 1e-9, axis=1)]
+
+
+def test_impedance_term_inside_the_layer(monkeypatch):
+    """A cut at constant z of the open cube runs through the layers on x0, x1, y0 and y1. In the stretched medium the
+    field x has the tangential part 1/s_x and the area is s_x s_y dA, so the term is -i k0 sum of (s_y/s_x) dA for it, and
+    s_x/s_y for the field y; s_j = 1 + i sigma/omega (depth/thickness)^2, written out here, at the face centroids."""
+    inner, thickness = 0.02, 0.01
+    mesh, kwargs = _open_cube(inner, thickness)
+    _, assembly = _assembly(monkeypatch, mesh, kwargs)
+    lower = np.flatnonzero(mesh.nodes[mesh.tets].mean(axis=1)[:, 2] < inner/2)
+    dofs, _, term = _impedance_part(monkeypatch, assembly, lower)
+    corners = mesh.nodes[_cut_faces(mesh, lower, inner/2)]
+    area = 0.5*np.linalg.norm(np.cross(corners[:, 1] - corners[:, 0], corners[:, 2] - corners[:, 0]), axis=1)
+    depth = np.maximum(np.maximum(thickness - corners.mean(axis=1), corners.mean(axis=1) - thickness - inner), 0.0)
+    rate = kwargs["pml"].pml_absorption_rate["x0"]/(2*np.pi*kwargs["frequency"])
+    stretch = 1.0 + 1j*rate*(depth/thickness)**2
+    for axis, weight in ((0, stretch[:, 1]/stretch[:, 0]), (1, stretch[:, 0]/stretch[:, 1])):
+        edges = assembly.space.edges[dofs]
+        field = mesh.nodes[edges[:, 1], axis] - mesh.nodes[edges[:, 0], axis]
+        expected = -1j*assembly.k0*np.sum(area*weight)
+        assert abs(expected.real) > 0.1*abs(expected.imag)                               # the layer does enter
+        assert abs(field @ (term @ field) - expected) <= 1e-12*abs(expected)
+
+
+def test_open_cube_needs_few_iterations():
+    """A defect of the interface condition leaves the field right and shows only here."""
+    mesh, kwargs = _open_cube()
+    scattering_matrix_3d(mesh, solver="gmres", **kwargs)
+    assert sweeping.LAST["iterations"] <= ITERATION_CAP
+
+
+def test_a_wrong_slab_solve_still_gives_the_right_field(monkeypatch):
     mesh, kwargs = _ended_guide(3, 1)
     direct = scattering_matrix_3d(mesh, **kwargs).scattering_parameter
-    monkeypatch.setitem(sweeping.INJECT, "first_slab", 1e-3)
+    build = sweeping._Sweep.__init__
+
+    def damaged(self, *arguments):
+        build(self, *arguments)
+        self.slabs[0][2] = self.slabs[0][2]*1e-3
+
+    monkeypatch.setattr(sweeping._Sweep, "__init__", damaged)
     assert np.max(np.abs(scattering_matrix_3d(mesh, solver="gmres", **kwargs).scattering_parameter - direct)) <= 1e-8
-    monkeypatch.undo()
+
+
+def test_refusals_name_the_reason_and_a_next_step(monkeypatch):
+    mesh, kwargs = _ended_guide(3, 1)
+    with pytest.raises(ValueError, match="level of rounding; use a relative_tolerance of 1e-12 or more"):
+        scattering_matrix_3d(mesh, solver="gmres", relative_tolerance=1e-17, **kwargs)
     monkeypatch.setattr(sweeping, "MAX_ITERATIONS", 2)
     with pytest.raises(ValueError, match='GMRES stopped after 2 iterations .* use solver="direct", or a coarser mesh'):
         scattering_matrix_3d(mesh, solver="gmres", **kwargs)
@@ -247,6 +298,22 @@ def test_h2_never_a_wrong_field_near_a_resonance(distance, record_property):
     error = float(np.linalg.norm(iterate - direct)/np.linalg.norm(direct))
     record_property("error", error)
     assert error <= 1e-6
+
+
+@pytest.mark.parametrize("distance", (1e-3, 1e-4))
+def test_a_loose_tolerance_returns_no_field_that_is_far_off(distance):
+    """Beside the cavity's resonance the residual says little; the accepted estimate stays at 1 % however loose the
+    tolerance is."""
+    mesh = _blocked_guide()
+    problem = dict(frequency=(1.0 + distance)*1.54660782541316*FC, port_faces=["z0"])
+    direct, _ = _order_two_solve(mesh, "direct", **problem)
+    for tolerance in (1e-1, 1e-2, 1e-3):
+        try:
+            iterate, _ = _order_two_solve(mesh, "gmres", tolerance=tolerance, **problem)
+        except ValueError as refusal:
+            assert "resonance" in str(refusal)
+            continue
+        assert np.linalg.norm(iterate - direct) <= 1e-2*np.linalg.norm(direct)
 
 
 def test_the_order_one_path_without_a_layer_is_not_the_sweep(monkeypatch):

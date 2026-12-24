@@ -19,7 +19,7 @@ restarted GMRES of ``galerkin._complex_gmres`` (restart RESTART, at most MAX_ITE
 A small residual does not bound the error near a resonance. ||A^-1|| is therefore estimated from below by three steps
 of inverse iteration from a fixed vector and from the solution, with the same solver at the relative tolerance
 ESTIMATE_TOLERANCE, and a solve is accepted only when ||A^-1|| ||b - A x|| / ||x|| is at most ESTIMATE_FACTOR times the
-relative tolerance. Everything else is refused with a ValueError; there is no silent fall back to the direct solver.
+relative tolerance, and never above LARGEST_ERROR. Everything else is refused with a ValueError; there is no silent fall back to the direct solver.
 """
 from types import SimpleNamespace
 
@@ -40,12 +40,12 @@ MAX_ITERATIONS = 1000
 ESTIMATE_STEPS = 3
 ESTIMATE_TOLERANCE = 1e-2
 ESTIMATE_FACTOR = 1000.0
+LARGEST_ERROR = 1e-2
+#: a relative residual this small that still misses the tolerance is limited by rounding, not by the iteration
+ROUNDING_RESIDUAL = 1e-12
 #: a single-precision slab factor whose check solve leaves a larger relative residual is replaced by partial pivoting
 SINGLE_RESIDUAL = 1e-3
 
-#: test hooks for the registered checks: the sign of the impedance condition, the element layers of overlap, a factor on
-#: the first slab's solution, and whether the error estimate is made
-INJECT = {"sign": 1.0, "overlap": 1, "first_slab": 1.0, "estimate": True}
 #: the last solve's iterations, relative residual, estimate and slab count (read by tests)
 LAST = {}
 
@@ -110,7 +110,7 @@ class _Assembly:
         self.tet_dofs = space.tet_edges if self.first_order else space.tet_dofs
         self.num_dofs = space.num_edges if self.first_order else space.num_dofs
 
-    def local(self, tets, sign=1.0):
+    def local(self, tets):
         """(global dofs, matrix) of the tetrahedra ``tets``, with the impedance condition on every face of theirs that
         is not on the boundary of the whole mesh. The sub-mesh keeps the order of the node ids, and with it the
         orientation of every edge and face."""
@@ -126,7 +126,7 @@ class _Assembly:
             if len(own):
                 matrix = matrix + coefficient*(wall_mass(space, own) if self.first_order else space.face_mass(own))
         if cut.any():
-            admittance = -1j*sign*self.k0*np.sqrt(self.eps[tets[owner[cut]]].astype(complex))
+            admittance = -1j*self.k0*np.sqrt(self.eps[tets[owner[cut]]].astype(complex))
             matrix = matrix + self._impedance(space, faces[cut], admittance)
         return self._global_dofs(space, used), matrix.tocsr()
 
@@ -215,12 +215,10 @@ class _Sweep:
         covered = np.zeros(len(free))
         self.slabs = []
         for number in range(slab.max() + 1):
-            core = tets = np.flatnonzero(slab == number)
-            for _ in range(INJECT["overlap"]):
-                touched = np.zeros(mesh.num_nodes, dtype=bool)
-                touched[mesh.tets[tets].ravel()] = True
-                tets = np.flatnonzero(touched[mesh.tets].any(axis=1))
-            dofs, local = assembly.local(tets, INJECT["sign"])
+            core = np.flatnonzero(slab == number)
+            touched = np.zeros(mesh.num_nodes, dtype=bool)
+            touched[mesh.tets[core].ravel()] = True
+            dofs, local = assembly.local(np.flatnonzero(touched[mesh.tets].any(axis=1)))
             keep = position[dofs] >= 0
             rows = position[dofs[keep]]
             if not len(rows):
@@ -238,7 +236,6 @@ class _Sweep:
             self.slabs.append([rows, lu, weight, scale, matrix[rows]])
         for entry in self.slabs:
             entry[2] = entry[2]/covered[entry[0]]
-        self.slabs[0][2] = self.slabs[0][2]*INJECT["first_slab"]
 
     def __call__(self, r):
         size = float(np.linalg.norm(r))
@@ -292,11 +289,14 @@ class SweepingFactor:
         absolute = float(np.linalg.norm(b - self.matrix @ x))
         LAST.update(iterations=count, residual=absolute/norm_b)
         if not np.all(np.isfinite(x)) or not absolute <= self.tolerance*norm_b:
-            raise ValueError(f"GMRES stopped after {count} iterations at a relative residual of {absolute/norm_b:.3e}, "
-                             f"above relative_tolerance ({self.tolerance:.1e}): use solver=\"direct\", or a coarser "
-                             "mesh if the direct factor does not fit")
-        if INJECT["estimate"]:
-            self._check(x, absolute)
+            stopped = (f"GMRES stopped after {count} iterations at a relative residual of {absolute/norm_b:.3e}, above "
+                       f"relative_tolerance ({self.tolerance:.1e})")
+            if absolute <= ROUNDING_RESIDUAL*norm_b:
+                raise ValueError(f"{stopped}: that is the level of rounding; use a relative_tolerance of "
+                                 f"{ROUNDING_RESIDUAL:.0e} or more")
+            raise ValueError(f"{stopped}: use solver=\"direct\", or a coarser mesh if the direct factor does not fit; "
+                             "long paths through a lossless dielectric converge slowly or not at all")
+        self._check(x, absolute)
         return x
 
     def _check(self, x, residual):
@@ -305,7 +305,7 @@ class SweepingFactor:
         fixed, count = self._from_fixed
         own, more = (None, 0) if fixed is None else self._inverse_norm(x)
         LAST.update(estimate_iterations=count + more)
-        bound = ESTIMATE_FACTOR*self.tolerance
+        bound = min(ESTIMATE_FACTOR*self.tolerance, LARGEST_ERROR)
         if own is not None:
             error = max(fixed, own)*residual/float(np.linalg.norm(x))
             LAST.update(inverse_norm=max(fixed, own), error=error)
