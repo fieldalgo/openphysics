@@ -311,12 +311,18 @@ it below 5 %, or says that finer elements will not help where p is so small that
 the present one. The result is returned as it is. `run --strict` stops on it; write the coefficient as
 `{"value": "200 W/(m^2 K)", "accept": {"W-CONVECTION-CORNER": "<reason>"}}` to accept it.
 
-The estimate reads the solved temperatures. The excess is the energy of the error divided by |T₀ − T_amb|, so it is taken as
-`(c E + b h_c e (T₀ − T)²) / |T₀ − T_amb|` per metre, E the sum of k |∇T|² over the elements around the corner, e the
-length of the first convective element edge and T the temperature at its far end. p follows from the angles and
-conductivities of the elements around the corner, so corners where materials meet are covered. A conductivity that depends on the direction counts as the geometric mean of its two principal
-values across the corner, with the angles taken in the coordinates in which it does not depend on it. c and b depend on p and on
-the order of the elements:
+The estimate reads the solved temperatures. The change of the heat rate is the energy that the error of the temperature shares
+with the error of w, the share of T₀ − T_amb that reaches each point when nothing else heats the body. Without a source or a
+flux the two are one, and the change is `A / |T₀ − T_amb|` per metre with `A = c E + b h_c e (T₀ − T)²`: E is the sum of
+k |∇T|² over the elements around the corner, e the length of the first convective element edge and T the temperature at its
+far end. A source or a flux makes A larger, mostly by a smooth temperature that the elements hold exactly. So A is compared
+with what w gives by itself, `k (T₀ − T_amb)² G(h_c e/k)`, G being the change measured in wedges much larger than k/h_c (the
+table `LARGEST` of `simcase/convection_corner.py`; less where the convective side is shorter than k/(2 h_c)). Where A is the
+larger, the estimate is the geometric mean of the two for p up to 2/3 and the smaller one from p = 1. A source can also turn
+the change round, and the warning then says "too little". p follows from the angles and conductivities of the elements around
+the corner, so corners where materials meet are covered. A conductivity that depends on the direction counts as the geometric
+mean of its two principal values across the corner, with the angles taken in the coordinates in which it does not depend on it.
+c, b and G depend on p and on the order of the elements:
 
 | Corner angle of one material | 45° | 60° | 90° | 135° | 180° | 270° |
 |---|---|---|---|---|---|---|
@@ -324,38 +330,45 @@ the order of the elements:
 | c, b with linear elements | 0.074, 0.132 | 0.065, 0.146 | 0.216, 0.164 | 0.401, 0.182 | 0.544, 0.190 | 0.843, 0.196 |
 | c, b with quadratic elements | 0, 0.045 | 0, 0.050 | 0, 0.069 | 0.024, 0.099 | 0.116, 0.113 | 0.246, 0.132 |
 
-They are interpolated in 1/p, and for p below 1/3 follow the line of the last two as far as p = 0.1. It is also used in 3D,
-along the common edge, by [`thermal.steady3d`](thermal_steady3d.md), [`thermal.transient3d`](thermal_transient3d.md),
-[`joule.steady3d`](joule_steady3d.md), [`joule.transient3d`](joule_transient3d.md) and
-[`thermoelectric.*`](thermoelectric3d.md), and in 2D by [`thermal.transient2d`](thermal_transient2d.md), read at the last
-time, `joule.steady2d` and `joule.temperature2d`. The heat stage of the thermoelastic kinds, of `mechanics.buckling3d` and
-`mechanics.prestressed_modes3d` with a thermal prestress and of [`em.induction_heating3d`](em_induction_heating3d.md) is
-checked in the same way. [`thermal.conjugate2d`, `thermal.conjugate3d`](conjugate_heat.md) by default,
-[`thermal.buoyant2d`](buoyant_flow.md) and `element_order` 2 of the 3D mechanics kinds use quadratic elements.
+They are interpolated in 1/p; for p below 1/3, c and b follow the line of the last two as far as p = 0.1, and G the power 2p of
+the element length. The estimate is also used in 3D, along the common edge, by [`thermal.steady3d`](thermal_steady3d.md),
+[`thermal.transient3d`](thermal_transient3d.md), [`joule.steady3d`](joule_steady3d.md),
+[`joule.transient3d`](joule_transient3d.md) and [`thermoelectric.*`](thermoelectric3d.md), and in 2D by
+[`thermal.transient2d`](thermal_transient2d.md), read at the last time, `joule.steady2d` and `joule.temperature2d`. The heat
+stage of the thermoelastic kinds, of `mechanics.buckling3d` and `mechanics.prestressed_modes3d` with a thermal prestress and of
+[`em.induction_heating3d`](em_induction_heating3d.md) is checked in the same way.
+[`thermal.conjugate2d`, `thermal.conjugate3d`](conjugate_heat.md) by default, [`thermal.buoyant2d`](buoyant_flow.md) and
+`element_order` 2 of the 3D mechanics kinds use quadratic elements.
 
-An earlier form of the estimate (2026-12-23) was fitted to a right angle alone. A review found that it stayed silent at
-errors of 10 to 24 % for angles of 150° and more and of 39 % where materials meet. The form above was registered on 2026-12-24
-before it was measured, and fitted to wedges of one material with the angles in the table and h_c e/k up to 20. Everything
-below was measured after that. Two changes followed the first look and are **post hoc**: c and b go on beyond p = 1/3, and the
-recommended length has a margin; they were then judged on 630 new wedges (angles of 40° to 300°, conductivity ratios of 0.03
-to 30). Error is the convective heat rate against that of a mesh graded into the corner, or of a much finer one:
+Two earlier forms were withdrawn after reviews. One (2026-12-23), fitted to a right angle alone, stayed silent at errors of 10 to
+24 % for angles of 150° and more and of 39 % where materials meet. The next counted the smooth temperature of a source as an
+error and warned of 8 to 4700 % on results that were right to 0.14 %. The gates below were registered on 2026-12-24 before
+the present form was measured. c, b and G were fitted only to wedges of one material without a source, h_c e/k up to 20 for c
+and b and 130 for G. Changes made after a first look are **post hoc**: the length under which a body counts as small (chosen on
+234 of the documents with a source) and the slope of G below p = 1/3; each was then judged on cases not seen before. Error is
+the convective heat rate against that of a mesh graded into the corner, or of a much finer one:
 
 | Gate | Cases | Measured |
 |---|---|---|
-| Every error above 7 % warns | wedges of 20° to 300°, one or two materials with conductivity ratios of 0.01 to 100, linear and quadratic, 1,430 cases of which 603 are above 7 % | met |
-| No warning where the error is below 3 % | the same | 1 case of 1,430 warns, at 2.0 % (quadratic, h_c e/k = 6): **registered, not met** |
-| The estimate is 0.6 to 1.6 times the excess where the error is above 7 % | the same with p ≥ 0.2 | 0.79 to 1.56, and 1.99 in one case: **registered, not met** |
-| The same | p < 0.2: the side of the fixed temperature conducts ten times worse or less | 0.31 to 0.95 when first measured, and 1.17 to 2.0 on 180 new cases with the line as far as p = 0.1: **registered, not met**. Every error above 7 % warns |
-| Solved again with the recommended length, no warning and an error below 7 % | the 351 of these cases that were solved again | 5 warn once more, at 3.2 to 7.1 %, the last the only error above 7 %: **registered, not met** |
+| Every error above 7 % warns | 2,030 wedges of 20° to 330°, one or two materials with conductivity ratios of 0.01 to 100, linear and quadratic; 416 cooled fins of 0.5 to 3 mm | met: 1,082 and 105 errors above 7 % |
+| The same | 393 random plates, pads, slanted sides and inward corners with a source or a flux and T₀ within 1 to 10 K of T_amb | 137 of 138 warn; one at 7.1 % does not: **registered, not met** |
+| No warning where the error is below 3 % | the wedges and the fins | one wedge warns, at 2.0 %: **registered, not met** |
+| The same | the 393 with a source or a flux | 7 of 211 warn: **registered, not met** |
+| The estimate is 0.6 to 1.6 times the change where the error is above 7 % | the wedges | 0.75 to 1.6 in 1,050 of 1,082, up to 2.1 in the others: **registered, not met** |
+| The same | the fins | 0.52 to 1.51, below 0.6 in three with h_c e/k ≥ 45: **registered, not met** |
+| The same | the 393 with a source or a flux | 103 of 138; 0.53 to 3.1 in all: **registered, not met** |
+| Solved again with the recommended length, no warning and an error below 7 % | the wedges, 617 solved again | no error above 7 %; 4 warn once more: **registered, not met** |
+| The same | the 393 with a source or a flux, 169 solved again | two errors above 7 % (7.4 and 12.3 %), 5 warn once more: **registered, not met** |
 | No shipped example warns and no result changes | shipped examples | met |
 
-Documents measured in the same way: a pad on a flat side, plane and axisymmetric (0.84 to 1.21 times the excess), an
-insulated solid and a wall under a flow in `thermal.conjugate2d` with right, slanted and flat corners (0.63 to 1.22),
-`thermal.buoyant2d` (6.8 % at most, estimated 1.24 times) and `thermal.conjugate3d` (0.64 to 0.90) meet the gates.
+Documents measured in the same way: a pad on a flat side, plane and axisymmetric, an insulated solid and a wall under a flow in
+`thermal.conjugate2d`, `thermal.buoyant2d` and `thermal.conjugate3d` warn at every error above 7 %, with estimates of 0.6 to 1.3
+times the change there.
 
 In 3D on coarse meshes, with one or two elements across the depth of a bar, two gates are **registered, not met**: the
-estimate is 0.54 to 0.58 times the excess in four cases (errors of 8.7 to 56 %), and one of them, `thermal.transient3d` with an
-error of 8.7 % (estimate 4.4 %), gave no warning. On the finer 3D meshes the estimate is 0.70 to 1.2 times the excess.
+estimate is 0.54 to 0.58 times the change in four cases (errors of 8.7 to 56 %), and one of them, `thermal.transient3d` with an
+error of 8.7 % (estimate 4.4 %), gave no warning. On the finer 3D meshes the estimate is 0.7 to 1.2 times the change. Where two
+convective sides with different ambient temperatures meet, the same kind of error arises and is not counted.
 
 ## Named boundaries
 

@@ -116,7 +116,7 @@ def test_heat_that_comes_in_is_estimated_alike(monkeypatch):
     doc["physics"]["heat"]["convection"]["bottom"]["ambient_temperature"] = "500 K"
     warnings, rate, estimate = solve(doc, monkeypatch)
     _other, outward, same = solve(document("thermal.steady2d", "0.2 mm", 1e6), monkeypatch)
-    assert rate == pytest.approx(-outward) and estimate == pytest.approx(same) and len(warnings) == 1
+    assert rate == pytest.approx(-outward) and estimate == pytest.approx(-same) and len(warnings) == 1
     assert "they let in about" in warnings[0].message
 
 
@@ -212,17 +212,53 @@ def test_no_shipped_example_warns(name):
     assert not [d for d in result.doc.diagnostics if d.code == "W-CONVECTION-CORNER"]
 
 
-def corner(power, drop, conduction, cooling):
-    return convection_corner.Corner("a", np.zeros(2), 1e-3, 1.0, power, drop, conduction, cooling)
+def test_the_factor_brings_the_changes_below_the_limit():
+    found = [convection_corner.Corner(name, np.zeros(2), 1e-3, biot, power, order, change) for name, biot, power, order, change
+             in (("a", 0.4, 1.0, 1, 800.0), ("a", 12.0, 0.5, 1, 400.0), ("b", 3.0, 0.3, 2, -100.0))]
+    rates = {"a": 5000.0, "b": -700.0, "c": 40.0}
+    factor = convection_corner.finer(found, rates)
+    now, then = ([c.excess(f) for c in found] for f in (1.0, factor))
+    assert now == [800.0, 400.0, -100.0] and 0 < factor < 1
+    rate = 5000.0 - now[0] - now[1] + then[0] + then[1] + 700.0 + now[2] - then[2] + 40.0
+    assert sum(map(abs, then)) == pytest.approx(0.8 * convection_corner.EXCESS_LIMIT * rate, rel=1e-6)
 
 
-def test_the_factor_brings_the_excess_below_the_limit():
-    found = [corner(1.0, 0.9, 200.0, 600.0), corner(0.5, 0.4, 300.0, 100.0)]
-    rate = 5000.0
-    factor = convection_corner.finer(found, rate)
-    now, then = (sum(c.excess(f) for c in found) for f in (1.0, factor))
-    assert then == pytest.approx(0.8 * convection_corner.EXCESS_LIMIT * (rate - now + then), rel=1e-9)
-    assert corner(0.5, 0.4, 300.0, 100.0).excess(1.0 - 1e-12) == pytest.approx(400.0)
+def heated(h_c, ambient, size="1 mm", conductivity="150 W/(m K)", dimension="2d", **load):
+    """A 10 x 5 mm plate (a 10 x 10 x 5 mm block) at 300 K below, cooled at its sides, with a source or a flux."""
+    doc = document("thermal.steady2d" if dimension == "2d" else "thermal.steady3d", size, h_c, dimension=dimension,
+                   conductivity=conductivity, box=(10, 5) if dimension == "2d" else (10, 10))
+    entry = doc["physics"]["heat"]
+    if dimension == "3d":
+        doc["geometry"]["components"]["c"]["domain"]["zmax"] = 5
+        del doc["geometry"]["components"]["c"]["selections"]
+    held, sides = ("bottom", ("left", "right")) if dimension == "2d" else ("z0", ("x0", "x1", "y0", "y1"))
+    entry.update(prescribed_temperature={held: "300 K"}, **load)
+    entry["convection"] = {side: convection(side, h_c, ambient)[side] for side in sides}
+    return doc
+
+
+@pytest.mark.parametrize("doc", [
+    heated(50, "295 K", conductivity="200 W/(m K)", inward_heat_flux={"top": "1e5 W/m^2"}),
+    heated(10, "295 K", conductivity="200 W/(m K)", inward_heat_flux={"top": "1e5 W/m^2"}),
+    heated(10, "293 K", heat_source_density="2e7 W/m^3"), heated(10, "298 K", heat_source_density="2e7 W/m^3"),
+    heated(10, "293 K", conductivity="16 W/(m K)", inward_heat_flux={"top": "1e4 W/m^2"}),
+    heated(10, "298 K", size="2 mm", dimension="3d", heat_source_density="2e8 W/m^3")])
+def test_the_smooth_temperature_of_a_source_is_no_error(doc, monkeypatch):
+    """A review of 2026-12-24 found warnings of 8 to 4700 % on these results, which are right to 0.14 %."""
+    assert solve(doc, monkeypatch)[0] == []
+
+
+def test_a_source_turns_the_change_beside_a_singular_corner_round(monkeypatch):
+    """A cold pad in a floor that a source keeps above the ambient temperature: too little heat goes out."""
+    def heated_pad(size):
+        doc = pad(size, 2e3)
+        doc["physics"]["heat"].update(heat_source_density="4e9 W/m^3", prescribed_temperature={"hot": "302 K"})
+        return doc
+    _none, fine, rest = solve(heated_pad("0.0125 mm"), monkeypatch)
+    warnings, rate, estimate = solve(heated_pad("0.2 mm"), monkeypatch)
+    change = rate - (fine - rest)
+    assert change < -0.05 * fine and 0.6 < estimate / change < 1.6
+    assert "they let out about" in warnings[0].message and "too little heat" in warnings[0].message
 
 
 def test_the_power_beside_a_corner():
