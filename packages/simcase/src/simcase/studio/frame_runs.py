@@ -7,7 +7,7 @@ One route runs the three frame document types (``mechanics.frame3d``, ``mechanic
 from ``GET /api/form/{type}`` (``form_api``).
 
 - The check answers the reader's verdict (code, path and message), the counts (document and galerkin members, nodes),
-  the information items (``I-NODE-ON-MEMBER``, shown on the node its path names), the model the page draws (nodes in
+  the information and warning items (``W-NODE-ON-MEMBER``, shown on the node its path names), the model the page draws (nodes in
   metres, the document members' ends and each document member's local axes from ``simcase.frame_member_axes``),
   the members of a modes or buckling document that are solved in one part, and an estimated solve time.
 - Studio runs at most ``N_RUN`` galerkin members. The registered bound was 23,000, from static runs through the route
@@ -234,7 +234,7 @@ def check(doc: dict) -> dict:
     model = model_of(document)
     count = len(model.members)
     info = [{"code": d.code, "path": d.path, "message": d.message} for d in document.diagnostics
-            if str(d.code).startswith("I-")]
+            if str(d.code).startswith(("I-", "W-")) and d.acknowledged is None]
     over = size_refusal(count)
     drawn = drawn_model(model, document)
     return {"ok": True, "kind": kind_of(doc), "members": len(model.member_names), "galerkin_members": count,
