@@ -500,7 +500,9 @@ Injected faults, each applied to the kind's module and run against the file:
 ## Limitations
 
 - **Engine limits:** linear tetrahedra, dead loads, mass-proportional damping only, and contact with prescribed
-  rigid planes and spheres only (no contact between bodies). See the [engine page](../galerkin/explicit_dynamics3d.md#limits).
+  rigid planes and spheres only (no contact between bodies). A body does not touch itself here yet: the engine's
+  [self-contact](../galerkin/explicit_dynamics3d.md#self-contact) is not offered by this kind, so a body that folds
+  onto itself passes through itself. See the [engine page](../galerkin/explicit_dynamics3d.md#limits).
 - **The estimate is at the reference state.** With an initial displacement, or as the body deforms, the engine's
   estimate moves. The step count then exceeds the prediction (the step never increases).
 - **Contact force per contact entry** is not given: the engine returns the nodal sum over every pair.

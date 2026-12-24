@@ -508,3 +508,26 @@ def fine_on_coarse(shape, press=0.0016, kappa=0.02, outputs=41):
         pcm.PairContact.step = orig
     depth, share = max(record)
     return dict(depth=depth, share=share, last_share=record[-1][1])
+
+
+def blade(t0, squeeze=0.0, outputs=16):
+    """A review's case: a blade 50 x 10 mm one element thick, its thickness t0 + 5.8 mm x/L, in 8 x 2 x 1 even
+    cells, clamped at the thick end x = L; it touches nothing. squeeze: the thin end's top and bottom nodes start
+    toward each other at that speed. Returns the start's refusal (or None), the largest number of formed slots
+    and max |u - u_nc| over max |u_nc|, with self-contact on its whole skin."""
+    m = box_mesh(0.05, 0.01, 1.0, 8, 2, 1)
+    x = m.nodes
+    x[:, 2] = x[:, 2]*(t0 + 0.0058*x[:, 0]/0.05)
+    mesh = skin_mesh(x, m.tets)
+    x = mesh.nodes
+    v0 = np.zeros_like(x)
+    tip = np.isclose(x[:, 0], 0.0)
+    v0[tip & (x[:, 2] > 1e-12), 2] = -squeeze
+    v0[tip & (x[:, 2] <= 1e-12), 2] = squeeze
+    clamp = np.flatnonzero(np.isclose(x[:, 0], 0.05))
+    c = np.sqrt(1e7*0.7/(1.3*0.4)/1000.0)
+    try:
+        r = no_false_contact(mesh, clamp, v0, end=1.5*0.05/c, outputs=outputs)
+    except ValueError as exc:
+        return dict(refused=str(exc), formed=None, difference=None)
+    return dict(refused=None, formed=r["formed"], difference=r["difference"], warnings=r["warnings"])
