@@ -87,8 +87,16 @@ def sized(data, level):
     return data
 
 
+def registered_inrush(steps=200):
+    """The document that S2 and S3 were registered on: the example until 2026-12-24, 200 steps to 3 tau0 = 47.5 us, with
+    four of them on the inrush."""
+    data = _load(INRUSH)
+    data["study"]["time"] = {"unit": "s", "values": [0.0, 4.7458905450620384e-05]}
+    return with_steps(data, steps)
+
+
 def with_steps(data, steps):
-    t = np.linspace(0.0, data["study"]["time"]["values"][-1], steps + 1)
+    t = np.linspace(0.0, data["study"]["time"]["values"][-1] * {"s": 1.0, "us": 1e-6}[data["study"]["time"]["unit"]], steps + 1)
     data["study"]["time"] = {"unit": "s", "values": [float(v) for v in t]}
     return data
 
@@ -150,7 +158,7 @@ def direct(data, mesh=None, **kw):
     if mesh is None:
         built = build_thermal3d_mesh(data)
         mesh = getattr(built, "mesh", built)
-    t = np.asarray(data["study"]["time"]["values"], dtype=float)
+    t = np.asarray(Document.from_dict(data).si["study"]["time"], dtype=float)
     return solve_transient_eddy_current_3d(
         mesh, time=t, electrical_conductivity=np.zeros(mesh.num_tets), relative_permeability=np.ones(mesh.num_tets),
         stranded_coils=[StrandedCoil(curl_current_density(mesh, winding()), OHMS)], coil_voltage={0: VOLTS},
@@ -177,25 +185,31 @@ def test_s1_the_example_equals_the_direct_engine_call(example):
 
 # ----------------------------------------------------------------------------- S2, S3: inrush against the circuit
 
-def test_s2_s3_the_example_against_the_circuit_equation(example, record_property):
+def test_the_example_resolves_the_inrush(example):
+    """The current rises to V/R = 20 A in 1 us and never exceeds it. Until 2026-12-24 the example gave 22.1 A."""
     errors = inrush_errors(example)
+    assert errors["lambda"] <= 1e-2 and errors["current"] <= 2e-2
+    assert example.current.max() == pytest.approx(VOLTS / OHMS, rel=1e-3)
+
+
+def test_s2_s3_the_inrush_against_the_circuit_equation(record_property):
+    errors = inrush_errors(result(registered_inrush()))
     record_property("S2_S3_L0_200", errors)
     assert errors["lambda"] <= 6e-2                             # S2 at 200 steps (probe 2.9e-2)
     assert abs(errors["end"]) <= 2e-2                           # S3 at L0 (probe -7.5e-3)
 
 
 @pytest.mark.slow
-def test_s2_the_flux_linkage_converges_in_time(example, record_property):
-    errors = [inrush_errors(result(with_steps(_load(INRUSH), n)))["lambda"] for n in (100,)]
-    errors.insert(1, inrush_errors(example)["lambda"])
-    errors.append(inrush_errors(result(with_steps(_load(INRUSH), 400)))["lambda"])
+def test_s2_the_flux_linkage_converges_in_time(record_property):
+    errors = [inrush_errors(result(registered_inrush(n)))["lambda"] for n in (100, 200, 400)]
     record_property("S2", errors)
     assert errors[0] > errors[1] > errors[2]
 
 
 @pytest.mark.slow
-def test_s3_the_mesh_error_decreases(example, record_property):
-    ends = [inrush_errors(example)["end"]] + [inrush_errors(result(sized(_load(INRUSH), lev)))["end"] for lev in (1, 2)]
+def test_s3_the_mesh_error_decreases(record_property):
+    ends = [inrush_errors(result(registered_inrush()))["end"]] + [
+        inrush_errors(result(sized(registered_inrush(), lev)))["end"] for lev in (1, 2)]
     record_property("S3", ends)
     assert abs(ends[0]) <= 2e-2 and abs(ends[0]) > abs(ends[1]) > abs(ends[2])
 
