@@ -10,6 +10,7 @@
 // Heat transfer (3D) edits the document's thermal.steady3d block; Run solves it with the run routes
 // (/api/model3d/run, /api/model3d/runs/…), and each finished run is kept as its record (up to 10, saved
 // with the model); Results show a run's surface temperature, a cut plane, a probe and its values.
+import {pendingForms,formLabel,pendingWords,keepTyped} from './workspace-pending-edits.mjs';
 import {warningsHtml,warningLines} from './workspace-warnings.mjs';
 import {isCadDocument,cadSessionFile} from './workspace-cad-document.mjs';
 import {OPEN_LABEL,checkCadAt} from './workspace-cad-history.mjs';
@@ -1622,6 +1623,10 @@ export function createModel3dView(ctx){
   if(heat.run)return;
   heat.confirm=null;
   if(!document){
+   // the times and the source window are applied with their own Apply: text typed there and not applied stops the run
+   // with its name (the page's other values are written as they change)
+   const pending=pendingForms($('inspector'),'form[data-m3-times],form[data-m3-window]');
+   if(pending.length){lastNotice={text:pendingWords(pending.map(formLabel)),undo:false};renderDock();return;}
    const kept=keptRunFor(doc,heat.records);
    if(kept>=0){selection=`run:${kept+1}`;showRun(kept);ctx.render();return;}
    if(runReason({drafts:drafts.size,refused,check,running:!!mesh.job,doc,failure:heat.failure},WORDS))return;
@@ -2137,7 +2142,7 @@ export function createModel3dView(ctx){
    `<span class="sequence-empty">${esc(studyRow(doc).label)}: Run meshes the component and solves ${esc(solvedPhysics(doc))}${isTransient(doc)?' at every study time':''}.</span>`;   // T1
   followNode();
   drawTree();
-  const inspector=$('inspector');inspector.innerHTML=settings();bindSettings(inspector);
+  const inspector=$('inspector');keepTyped(inspector,()=>{inspector.innerHTML=settings();bindSettings(inspector);});
   const host=$('canvas');
   if(page==='Applications')ctx.applications(host);
   else if(page==='Compare')comparePage(host);

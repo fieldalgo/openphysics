@@ -9,6 +9,7 @@
 // (workspace-shell-session.mjs) and the document (documentText). A shell with large deflection has rows for its path and
 // imperfection here; its run can be stopped or cancelled, and its record is drawn by workspace-shell-path-view.mjs.
 import {warningsHtml,warningLines,chosenLanguage} from './workspace-warnings.mjs';
+import {applyPending,keepTyped,notRunWords,appliedWords} from './workspace-pending-edits.mjs';
 import * as THREE from '/vendor/three-0.186.1/three.module.js';
 import {W,words,PLATE,SHELL,PATH,isShell,pathFields,setPath,setImperfection,toPath,SIDES,PLATE_SUPPORTS,MEMBRANE_SUPPORTS,COMPONENTS,SURFACES,EXAMPLES_URL,UNITS,entryOf,kindOf,kindWords,
  documentText,setPlanform,setCells,setQuantity,setPoissonRatio,setShearCorrection,setSurface,setSectionKind,setLayer,addLayer,
@@ -118,7 +119,10 @@ export function createShellView(ctx){
   if(!reply.ok)throw new Error('The shipped examples could not be read.');
   examples=await reply.json();return examples;
  }
- async function check(){
+ // text typed and not applied: Run applies it first (pending edits); refused edits are counted, the latest check awaited
+ let checking=null,editFailures=0;
+ function check(){checking=checkNow();return checking;}
+ async function checkNow(){
   const asked=doc;refusal=null;                       // an answer about values the page no longer has is dropped
   try{const answer=await ctx.request('/api/shell/check',{doc:asked});if(asked!==doc)return;checked=answer;if(!answer.ok)refusal={detail:answer.detail,path:answer.path,code:answer.code};}
   catch(e){if(asked!==doc)return;refusal={detail:e.message};}
@@ -130,7 +134,7 @@ export function createShellView(ctx){
  }
  function edit(fn,announce=''){
   try{doc=fn(doc);message=announce;undo=null;check();}
-  catch(e){say(e.message,'error');keepTyped(render);}
+  catch(e){editFailures++;say(e.message,'error');keepAllTyped(render);}
  }
  /** A static shell's document becomes one with large deflection, in one step that Undo takes back whole. */
  function follow(){
@@ -154,7 +158,7 @@ export function createShellView(ctx){
   await lookForOther();
  }
  /** Draws the page again after a refused Apply with what the user had typed, ticked and chosen still in the settings. */
- function keepTyped(draw){
+ function keepAllTyped(draw){
   const fields=()=>[...$('inspector').querySelectorAll('input[name],select[name]')],before=fields().map(n=>[n.name,n.value,n.checked]);
   draw();const after=fields();
   if(after.length===before.length&&after.every((n,i)=>n.name===before[i][0]))after.forEach((n,i)=>{n.value=before[i][1];n.checked=before[i][2];});
@@ -163,6 +167,10 @@ export function createShellView(ctx){
   *  Its refusal is put at a row only while the document still has the values (`doc`) that were run. */
  async function run(){
   if(running)return say(W.running);
+  {let seen=editFailures;
+   const {refused,applied}=applyPending($('inspector'),()=>{const x=editFailures!==seen;seen=editFailures;return x;});
+   if(refused){say(notRunWords(refused.label,typeof message==='function'?message():message),'error');render();return;}
+   if(applied.length){await checking;say(appliedWords(applied));}}
   if(refusal)return say(refusal.detail,'error');
   const isPath=kindOf(doc)===PATH,mine=running={started:Date.now(),estimate:checked?.estimated_seconds??null,opened,doc,isPath,seconds:600};render();
   if(isPath)$('canvas').querySelector('[data-shell-progress]')?.focus?.();
@@ -453,7 +461,7 @@ export function createShellView(ctx){
   $('breadcrumb').textContent=`${W.app} / ${selection}`;
   const foot=document.querySelector('.workspace > .note');if(foot)foot.textContent=viewed!==null&&records[viewed].kind===PATH?pathWords('true_scale'):W.view_note;
   drawTree();
-  const place=focusPlace(),inspector=$('inspector');inspector.innerHTML=settings();bindSettings(inspector);
+  const place=focusPlace(),inspector=$('inspector');keepTyped(inspector,()=>{inspector.innerHTML=settings();bindSettings(inspector);});
   const host=$('canvas');
   if(page==='Applications'){surface?.dispose();surface=null;ctx.applications(host);return;}
   if(!looked){looked=true;lookForOther();}
