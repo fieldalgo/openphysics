@@ -3,7 +3,8 @@
 `galerkin.phase_field_fracture3d.solve_phase_field_fracture_3d`는 균열 경로를 미리 정하지 않고 3D P1 사면체 물체의
 준정적 취성 파괴를 따라갑니다. [평면 물체의 상장 파괴](phase_field_fracture2d.md)의 3D판입니다. 손상장 d(0은 온전,
 1은 부서짐)와 변위는 하중 계수의 순서를 따라 교대 최소화로 찾은 정규화된 Griffith 에너지의 정류점입니다(최소점이라는
-보장은 없음: 한계 참조). 소변형, 등방 선형 탄성 재료 하나입니다.
+보장은 없음: 한계 참조). 소변형, 등방 선형 탄성 재료 하나입니다. 문서로는
+[`mechanics.phase_field_fracture3d`](../simcase/mechanics_phase_field_fracture3d.md)입니다.
 
 ## 범함수
 

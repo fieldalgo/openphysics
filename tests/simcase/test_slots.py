@@ -105,6 +105,7 @@ def test_the_frozen_table_equals_its_generator():
                               "mechanics.explicit_dynamics3d": ["mechanics.explicit_dynamics3d"],
                               "phase_field_fracture2d": ["mechanics.phase_field_fracture2d"],
                               "laminate_damage2d": ["mechanics.laminate_damage2d"],
+                              "phase_field_fracture3d": ["mechanics.phase_field_fracture3d"],
                               "thin_film2d": ["flow.thin_film2d"],
                               "fsi2d": ["fsi.steady2d", "fsi.transient2d"],
                               "richards2d": ["flow.richards2d"],
