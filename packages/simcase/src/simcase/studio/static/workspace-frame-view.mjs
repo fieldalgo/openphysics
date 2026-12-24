@@ -13,7 +13,7 @@ import {STATIC,MODES,BUCKLING,BLOCK,EXAMPLES_URL,DIAGRAMS,words,solveTimeText,re
  pathText,parsePath,fieldOf,quantityOf,getAt,edit as editDoc,memberRemoval,quantityTexts,unitRequest,applyConverted,fieldForRefusal,
  decode,decodeModel,extentOf,diagramGeometry,deformedGeometry,modeGeometry,loadArrows,jumpMarkers,informationLines,
  shownValues,nodeRows,endRows,stressRows,modeRows,probe as probeAt,scaleWords,scalesOf,savedText,outOfDate,documentText,
- roundScale,autoScale,axisOf,releaseGlyphs,springGlyphs,lineLoadGlyphs,arrowLegend,drawnRows,GROUPS,fieldPaths,anchorPaths,shownPaths,groupOfPath,unitGroups,valueOfText,textOfValue,typedValue,pointFieldOf} from './workspace-frame.mjs';
+ roundScale,autoScale,axisOf,releaseGlyphs,springGlyphs,lineLoadGlyphs,arrowLegend,drawnRows,GROUPS,fieldPaths,anchorPaths,shownPaths,groupOfPath,unitGroups,valueOfText,textOfValue,typedValue,appliedValue,pointFieldOf} from './workspace-frame.mjs';
 export {valueOfText,textOfValue};
 import {warningsHtml} from './workspace-warnings.mjs';
 import {writeFrameSession,readFrameSession,sessionFileName} from './workspace-frame-session.mjs';
@@ -260,8 +260,8 @@ export function createFrameView(ctx){
  }
  function bindSettings(host){
   host.querySelectorAll('[data-frame-field]').forEach(f=>f.onsubmit=ev=>{ev.preventDefault();const segs=parsePath(f.dataset.frameField),text=new FormData(f).get('value');
-   if(text===textOfValue(getAt(doc,segs)))return;      // nothing typed: the value stays as the document writes it
-   change(d=>editDoc(d,{op:'set',path:segs,value:typedValue(form(),segs,text)}));});
+   const value=appliedValue(form(),doc,segs,text);if(value===undefined)return;      // nothing typed: the value stays as the document writes it
+   change(d=>editDoc(d,{op:'set',path:segs,value}));});
   host.querySelectorAll('[data-frame-unset]').forEach(b=>b.onclick=()=>change(d=>editDoc(d,{op:'unset',path:parsePath(b.dataset.frameUnset)})));
   host.querySelectorAll('[data-frame-add-key]').forEach(f=>f.onsubmit=ev=>{ev.preventDefault();const d0=new FormData(f),segs=[...parsePath(f.dataset.frameAddKey),d0.get('key')];
    change(d=>editDoc(d,{op:'set',path:segs,value:typedValue(form(),segs,d0.get('value'))}));});
