@@ -4,7 +4,8 @@
 
 Internal module, not part of galerkin's public API. ``_spd_solve`` uses ``preconditioner`` when a caller
 of the steady 3D heat solve asks for ``preconditioner="amg"``, ``elastic_preconditioner`` when a caller of
-the static 3D elastic solve asks for it, and ``_curl_iterate`` uses ``SETUP`` when a caller of the 3D
+the static 3D elastic solve asks for it on linear tetrahedra and ``two_level_elastic_preconditioner`` (on the
+first-order field of the vertices, ``vertex_interpolation``) on ten-node ones, and ``_curl_iterate`` uses ``SETUP`` when a caller of the 3D
 magnetostatic or eddy-current solve asks for ``solver="hx-pcg"``; PyAMG is imported only then, never by a
 default path.
 
@@ -167,3 +168,99 @@ def elastic_preconditioner(operator, held, coordinates):
         full[free] = r
         return cycle(full).reshape(-1)[free]
     return apply, len(hierarchy.levels)
+
+
+def vertex_interpolation(edges, num_vertices, groups=None):
+    """``(I, coarse)`` from the vertices of a ten-node mesh to all of its nodes, or None.
+
+    The mesh numbers its ``num_vertices`` vertices first, then one edge node per row of ``edges`` (E, 2) (the
+    vertices it lies between), as ``QuadraticMesh3D`` and ``CurvedMesh3D`` do. ``I`` is the scalar (m, c) CSR
+    matrix taking a value at each of the c vertex unknowns to the m unknowns of the operator: a vertex keeps its
+    own value and an edge node gets the mean of its two vertices, the first-order field the vertices span. With
+    ``groups`` (one per node: the node group of a tied node, its unknown in the operator) the rows and columns
+    are node groups, ``coarse`` the groups that hold a vertex in increasing order, and an edge group the mean of
+    the vertex groups its nodes lie between; without, ``coarse`` is ``arange(num_vertices)``. None when a group
+    holds both a vertex and an edge node, or an edge group's vertices are not two groups: no such P1 field."""
+    edges = np.asarray(edges, dtype=np.int64)
+    V = int(num_vertices)
+    nodes = V + len(edges)
+    if groups is None:
+        groups = np.arange(nodes)
+    groups = np.asarray(groups, dtype=np.int64)
+    if groups.shape != (nodes,):
+        return None
+    vertex_groups = np.unique(groups[:V])
+    edge_groups = groups[V:]
+    if np.isin(edge_groups, vertex_groups).any():
+        return None
+    count = int(groups.max()) + 1 if nodes else 0
+    column = np.full(count, -1, dtype=np.int64)
+    column[vertex_groups] = np.arange(len(vertex_groups))
+    ends = column[groups[edges]]
+    pairs = np.unique(np.column_stack((np.repeat(edge_groups, 2), ends.ravel())), axis=0)
+    rows_of_edge, per = np.unique(pairs[:, 0], return_counts=True)
+    if np.any(per != 2):
+        return None
+    rows = np.concatenate((vertex_groups, pairs[:, 0]))
+    cols = np.concatenate((np.arange(len(vertex_groups)), pairs[:, 1]))
+    vals = np.concatenate((np.ones(len(vertex_groups)), np.full(len(pairs), 0.5)))
+    I = sparse.csr_matrix((vals, (rows, cols)), shape=(count, len(vertex_groups)))
+    I.sort_indices()
+    return I, vertex_groups
+
+
+def two_level_elastic_preconditioner(operator, held, coordinates, interpolation, matrix_exponent=0):
+    """``(apply, levels)`` for the free block of a supported ten-node elastic operator: a two-level cycle whose
+    coarse space is the first-order field of the vertices.
+
+    ``operator``, ``held`` and ``coordinates`` are those of ``elastic_preconditioner``, ``operator`` unscaled and
+    not changed: the cycle copies it once, scales the copy by 2^-``matrix_exponent`` and replaces its held rows
+    and columns in place by the unit rows scaled to their diagonal entries of ``elastic_preconditioner``, and keeps
+    that one copy of the ten-node matrix, in 3 x 3 blocks. ``interpolation`` is ``vertex_interpolation``'s ``(I, coarse)``. The cycle, from zero: one forward
+    block Gauss-Seidel sweep on that matrix, the residual taken to the vertices by I^T, one V-cycle of the
+    smoothed-aggregation hierarchy of ``elastic_preconditioner`` (``SETUP``, rigid-body modes at the vertex
+    points) built on the vertex operator I^T A I, its correction brought back by I, and one backward sweep. The
+    backward sweep is the transpose of the forward one and the V-cycle is symmetric positive definite, so the
+    cycle is symmetric positive definite for conjugate gradients; on a curved mesh the edge nodes are not at the
+    midpoints and the coarse field is only close to first order, which changes the rate, not that. ``levels``
+    is the hierarchy's levels plus the ten-node one."""
+    pyamg = require()
+    from pyamg.relaxation.relaxation import block_gauss_seidel
+    from .core.threads import RowSplitMatvec
+    import weakref
+    held = np.asarray(held, dtype=bool)
+    I1, coarse = interpolation
+    A = operator.tocsr(copy=True)
+    np.ldexp(A.data, -int(matrix_exponent), out=A.data)
+    A.sum_duplicates()
+    rows = np.repeat(np.arange(A.shape[0]), np.diff(A.indptr))
+    cut = held[rows] | held[A.indices]
+    A.data[cut & (rows != A.indices)] = 0.0
+    del rows, cut
+    A.eliminate_zeros()
+    A.sort_indices()
+    I = sparse.kron(I1, sparse.identity(ELASTIC_BLOCK), format='csr')
+    vertex_operator = (I.T @ (A @ I)).tocsr()
+    vertex_operator.sort_indices()
+    A = A.tobsr(blocksize=(ELASTIC_BLOCK, ELASTIC_BLOCK))
+    hierarchy = pyamg.smoothed_aggregation_solver(
+        vertex_operator.tobsr(blocksize=(ELASTIC_BLOCK, ELASTIC_BLOCK)),
+        B=near_null_space(np.asarray(coordinates, dtype=float)[coarse]), **SETUP)
+    del vertex_operator
+    coarse_cycle = v_cycle(hierarchy)
+    It = I.T.tocsr()
+    residual = RowSplitMatvec(A)
+    free = np.flatnonzero(~held)
+    size = held.size
+
+    def apply(r):
+        b = np.zeros(size)
+        b[free] = r
+        x = np.zeros(size)
+        block_gauss_seidel(A, x, b, iterations=1, sweep='forward', blocksize=ELASTIC_BLOCK)
+        x += I @ coarse_cycle(It @ (b - residual(x)))
+        block_gauss_seidel(A, x, b, iterations=1, sweep='backward', blocksize=ELASTIC_BLOCK)
+        return x[free]
+
+    weakref.finalize(apply, residual.close)
+    return apply, 1 + len(hierarchy.levels)
