@@ -14,7 +14,7 @@ Every document recorded on both sides is compared:
 - every saved ``fields.npz`` array: the same dtype and shape, and ``tobytes()`` equal to the
   transform of the old array;
 - every ``summary.json`` and ``metadata_json`` leaf, under ``float.hex``; wall times
-  (``timings_s``, ``timing``) and ``software_versions`` are excluded, as are ``log.txt`` and
+  (``timings_s``, ``timing``, ``seconds_per_cell_step``) and ``software_versions`` are excluded, as are ``log.txt`` and
   ``results.png``;
 - the VTU and PVD exports, array by array, and the failure evidence of a failed solve;
 - the preconditions: no picometre rounding diagnostic, no binding the recorder missed.
@@ -55,7 +55,7 @@ from pathlib import Path
 
 MAP_FORMAT = "openphysics-units-batch-map-v1"
 #: keys excluded wherever they appear in a summary or metadata tree
-EXCLUDED_KEYS = frozenset({"timings_s", "timing", "software_versions"})
+EXCLUDED_KEYS = frozenset({"timings_s", "timing", "seconds_per_cell_step", "software_versions"})
 #: keys every new summary may add (P2-1 "added" list)
 ADDED_ALWAYS = ("diagnostics", "defaults_applied", "resolved_inputs", "extent", "field_components",
                 "time_convention", "propagation")
