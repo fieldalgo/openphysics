@@ -279,6 +279,9 @@ pub struct Study {
     /// The bodies a structural or thermo_structural study's elastic solve takes (version 16 section 18.1);
     /// absent, every body.
     pub bodies: Option<Vec<String>>,
+    /// A structural or thermo_structural study's acceleration in m/s² (version 16 section 19.1), the body force
+    /// being each body's density times it; the worker reads no more of it than its place and type.
+    pub acceleration_m_s2: Option<Vec<f64>>,
     /// The study's mesh settings, a joule study's electric part's and a thermo_structural study's own
     /// heat part's (version 15 section 5).
     pub mesh: Option<MeshSettings>,
@@ -2539,6 +2542,10 @@ const ELEMENT_SHAPES: [&str; 1] = ["curved"];
 /// section 18.1). One constant, so that moving the key to version 17, should version 16 be released first, is
 /// one change.
 const STUDY_BODIES_SINCE: u64 = 16;
+/// The first document version whose structural and thermo_structural studies take `acceleration_m_s2`
+/// (version 16 section 19.1). One constant, so that moving the key to version 17, should version 16 be
+/// released first, is one change.
+const ACCELERATION_SINCE: u64 = 16;
 /// The keys that follow a study's `bodies`: its mesh settings, then its coupling (version 16 section 18.1).
 const AFTER_STUDY_BODIES: [&str; 4] = ["mesh", "electric_mesh", "heat_mesh", "coupling"];
 /// The keys that follow a study's `element_order`: its mesh settings, then its coupling (version 15 section 5,
@@ -2554,11 +2561,12 @@ fn check_study_bodies(map: &Map<String, Value>, q: &str) -> Result<()> {
     if let Some(keys) = written_order(q) {
         let at = keys.iter().position(|k| k == "bodies").unwrap_or(0);
         let after = |k: &String| AFTER_STUDY_BODIES.contains(&k.as_str());
-        if keys[..at].iter().any(after) || !keys[at + 1..].iter().all(after) {
+        let later = |k: &String| after(k) || k == "acceleration_m_s2";
+        if keys[..at].iter().any(later) || !keys[at + 1..].iter().all(later) {
             return Err(Error::new(
                 "CAD_SCHEMA",
                 path,
-                "A study's bodies follow its other keys and its element order and shape, and come before its mesh settings and coupling.",
+                "A study's bodies follow its other keys and its element order and shape, and come before its acceleration, mesh settings and coupling.",
             ));
         }
     }
@@ -2572,6 +2580,34 @@ fn check_study_bodies(map: &Map<String, Value>, q: &str) -> Result<()> {
         if list[..j].iter().any(|x| x.as_str() == Some(b)) {
             return Err(Error::new("CAD_SCHEMA", format!("{path}/{j}"), format!("A study names the body {b} twice.")));
         }
+    }
+    Ok(())
+}
+/// A structural or thermo_structural study's `acceleration_m_s2` (version 16 section 19.1), all CAD_SCHEMA at
+/// `q/acceleration_m_s2`: after the study's other keys, its element order and shape and its `bodies`, and
+/// before its mesh settings and coupling (when the document being read gives its key order); a list of three
+/// numbers (JSON numbers are finite; a boolean is not a number). The zero vector is accepted, and solves as
+/// without the key.
+fn check_acceleration(map: &Map<String, Value>, q: &str) -> Result<()> {
+    let path = format!("{q}/acceleration_m_s2");
+    if let Some(keys) = written_order(q) {
+        let at = keys.iter().position(|k| k == "acceleration_m_s2").unwrap_or(0);
+        let after = |k: &String| AFTER_STUDY_BODIES.contains(&k.as_str());
+        if keys[..at].iter().any(after) || !keys[at + 1..].iter().all(after) {
+            return Err(Error::new(
+                "CAD_SCHEMA",
+                path,
+                "A study's acceleration follows its other keys, its element order and shape and its bodies, and comes before its mesh settings and coupling.",
+            ));
+        }
+    }
+    let three = map["acceleration_m_s2"].as_array().filter(|l| l.len() == 3 && l.iter().all(Value::is_number));
+    if three.is_none() {
+        return Err(Error::new(
+            "CAD_SCHEMA",
+            path,
+            "A study's acceleration is a list of three numbers in m/s², or the key is left out.",
+        ));
     }
     Ok(())
 }
@@ -2599,7 +2635,8 @@ fn check_study_body_names(studies: &[Value], live: &HashSet<String>) -> Result<(
 fn check_element_order(map: &Map<String, Value>, q: &str) -> Result<()> {
     let path = format!("{q}/element_order");
     if let Some(keys) = written_order(q) {
-        let keys: Vec<&String> = keys.iter().filter(|k| *k != "element_shape" && *k != "bodies").collect();
+        let keys: Vec<&String> =
+            keys.iter().filter(|k| *k != "element_shape" && *k != "bodies" && *k != "acceleration_m_s2").collect();
         let at = keys.iter().position(|k| *k == "element_order").unwrap_or(0);
         let after = |k: &&String| AFTER_ELEMENT_ORDER.contains(&k.as_str());
         if keys[..at].iter().any(after) || !keys[at + 1..].iter().all(after) {
@@ -2757,6 +2794,9 @@ fn check_study(x: &Value, q: &str, grammar: u64, assembly: bool) -> Result<()> {
     if grammar >= STUDY_BODIES_SINCE && ELEMENT_ORDER_KINDS.contains(&kind) {
         optional.push("bodies");
     }
+    if grammar >= ACCELERATION_SINCE && ELEMENT_ORDER_KINDS.contains(&kind) {
+        optional.push("acceleration_m_s2");
+    }
     optional.extend_from_slice(meshes);
     if allowed.is_some() {
         optional.push("coupling");
@@ -2768,6 +2808,10 @@ fn check_study(x: &Value, q: &str, grammar: u64, assembly: bool) -> Result<()> {
     }
     if map.contains_key("element_shape") {
         check_element_shape(map, q)?;
+    }
+    // the acceleration before the bodies, as Studio's reader: a key written before `bodies` is named at its own path
+    if map.contains_key("acceleration_m_s2") {
+        check_acceleration(map, q)?;
     }
     if map.contains_key("bodies") {
         check_study_bodies(map, q)?;
@@ -4956,7 +5000,7 @@ fn key_order(place: Place, map: &Map<String, Value>) -> Vec<&'static str> {
             keys
         }
         Place::Unresolved => vec!["face", "reason", "candidates", "part"],
-        Place::Study => vec!["id", "name", "kind", "initial_kelvin", "time", "reference_kelvin", "heat", "study", "parameter", "values", "element_order", "element_shape", "bodies", "mesh", "electric_mesh", "heat_mesh", "coupling"],
+        Place::Study => vec!["id", "name", "kind", "initial_kelvin", "time", "reference_kelvin", "heat", "study", "parameter", "values", "element_order", "element_shape", "bodies", "acceleration_m_s2", "mesh", "electric_mesh", "heat_mesh", "coupling"],
         // version 14 section 5
         Place::Coupling => vec!["thermoelastic", "tolerance_k", "iterations", "relaxation"],
         // version 15 section 5
@@ -5043,4 +5087,75 @@ pub fn write(doc: &Value) -> String {
     let mut out = String::new();
     write_at(&mut out, doc, Place::Top);
     out
+}
+
+
+#[cfg(test)]
+mod acceleration_tests {
+    //! A structural or thermo_structural study's `acceleration_m_s2` (version 16 section 19.1), read by
+    //! [`super::upgrade`]: three numbers after the study's `bodies` and before its mesh settings, refused with
+    //! CAD_SCHEMA at `/studies/0/acceleration_m_s2` otherwise.
+    use serde_json::Value;
+
+    /// The one-body version 16 document of tests/simcase/cad_v16_element_order.json, without studies.
+    const BASE: &str = r##"{"format":"openphysics-cad","version":16,"name":"Second-order plate","unit":"mm","next_id":20,"files":[],"workplanes":[],"commands":[{"op":"sketch","id":"sketch1","plane":"XY","points":[{"id":"a","xy":[0.4,-0.2]},{"id":"b","xy":[20.7,0.9]},{"id":"c","xy":[19.4,10.3]},{"id":"d","xy":[-0.5,9.2]}],"lines":[{"id":"bottom","start":"a","end":"b"},{"id":"right","start":"b","end":"c"},{"id":"top","start":"c","end":"d"},{"id":"left","start":"d","end":"a"}],"arcs":[],"circles":[],"constraints":[{"id":"origin","kind":"origin","point":"a"},{"id":"align-bottom","kind":"horizontal","line":"bottom"},{"id":"align-right","kind":"vertical","line":"right"},{"id":"align-top","kind":"horizontal","line":"top"},{"id":"align-left","kind":"vertical","line":"left"},{"id":"width","kind":"length","line":"bottom","value":20},{"id":"height","kind":"length","line":"right","value":10}]},{"op":"extrude","id":"extrude2","sketch":"sketch1","body":"body3","operation":"new","depth":5,"flip":false}],"materials":[{"id":"mat10","name":"Steel","thermal_conductivity":45.0,"density":7850.0,"specific_heat":470.0,"young_modulus":200000000000.0,"poisson_ratio":0.3,"thermal_expansion":1.2e-05}],"bodies":[{"body":"body3","material":"mat10"}],"interfaces":[],"conditions":[{"id":"bc11","kind":"fixed","faces":["body3/extrude2/sketch1/start"],"unresolved":[]},{"id":"bc12","kind":"pressure","pa":1000000.0,"faces":["body3/extrude2/sketch1/end"],"unresolved":[]},{"id":"bc13","kind":"fixed_temperature","kelvin":350.0,"faces":["body3/extrude2/sketch1/start"],"unresolved":[]},{"id":"bc14","kind":"fixed_temperature","kelvin":300.0,"faces":["body3/extrude2/sketch1/end"],"unresolved":[]}],"studies":[]}"##;
+
+    /// The document with one study written as `study` (its keys in that order), at `version`.
+    fn read(study: &str, version: u64) -> super::Result<Value> {
+        // edited as text, so that every key keeps the place it is written in
+        let text = BASE
+            .replacen("\"version\":16", &format!("\"version\":{version}"), 1)
+            .replacen("\"studies\":[]", &format!("\"studies\":[{study}]"), 1);
+        super::upgrade(text.as_bytes())
+    }
+
+    fn refused_at(study: &str, version: u64) -> String {
+        match read(study, version) {
+            Ok(_) => panic!("read: {study}"),
+            Err(e) => {
+                assert_eq!(e.code, "CAD_SCHEMA", "{study}: {}", e.message);
+                e.path.unwrap_or_default()
+            }
+        }
+    }
+
+    const AT: &str = "/studies/0/acceleration_m_s2";
+    const HEAD: &str = r#""id":"study9","name":"S","kind":"structural""#;
+
+    #[test]
+    fn three_numbers_are_read_back_in_place() {
+        let doc = read(&format!(r#"{{{HEAD},"acceleration_m_s2":[0,0,-9.80665]}}"#), 16).unwrap();
+        let numbers: Vec<f64> = doc["studies"][0]["acceleration_m_s2"].as_array().unwrap().iter().filter_map(Value::as_f64).collect();
+        assert_eq!(numbers, [0.0, 0.0, -9.80665]);
+        read(&format!(r#"{{{HEAD},"element_order":2,"bodies":["body3"],"acceleration_m_s2":[0,0,0],"mesh":{{"h_mm":2}}}}"#), 16)
+            .unwrap();
+        let warm = r#"{"id":"study9","name":"S","kind":"thermo_structural","reference_kelvin":300,"acceleration_m_s2":[1,2,3]}"#;
+        read(warm, 16).unwrap();
+    }
+
+    #[test]
+    fn a_value_that_is_not_three_numbers_is_refused() {
+        for value in ["[0,0]", "[0,0,0,0]", "[0,0,true]", "[0,\"0\",0]", "9.80665", "null", "{}", "[0,0,null]"] {
+            assert_eq!(refused_at(&format!(r#"{{{HEAD},"acceleration_m_s2":{value}}}"#), 16), AT, "{value}");
+        }
+    }
+
+    #[test]
+    fn the_key_out_of_its_place_is_refused() {
+        // before bodies, before element_order, and after the mesh settings
+        let before_bodies = format!(r#"{{{HEAD},"acceleration_m_s2":[0,0,-1],"bodies":["body3"]}}"#);
+        assert_eq!(refused_at(&before_bodies, 16), AT);
+        let before_order = format!(r#"{{{HEAD},"acceleration_m_s2":[0,0,-1],"element_order":2}}"#);
+        assert_eq!(refused_at(&before_order, 16), AT);
+        let after_mesh = format!(r#"{{{HEAD},"mesh":{{"h_mm":2}},"acceleration_m_s2":[0,0,-1]}}"#);
+        assert_eq!(refused_at(&after_mesh, 16), AT);
+    }
+
+    #[test]
+    fn other_kinds_and_earlier_versions_do_not_take_the_key() {
+        let heat = r#"{"id":"study9","name":"S","kind":"transient_heat","initial_kelvin":300,"time":{"end_s":1,"steps":1},"acceleration_m_s2":[0,0,-1]}"#;
+        assert!(read(heat, 16).is_err());
+        let path = refused_at(&format!(r#"{{{HEAD},"acceleration_m_s2":[0,0,-1]}}"#), 15);
+        assert!(path.starts_with("/studies/0"), "{path}");
+    }
 }
