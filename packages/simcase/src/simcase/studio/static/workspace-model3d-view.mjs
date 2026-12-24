@@ -74,7 +74,7 @@ import {waveOf,addWave,removeWave,isWaveRecord,STRINGS as WAVE_STRINGS,DRIVEN,IN
  STOKES3D,NAVIER_STOKES3D,isFlowKind,setFlowVelocity,setFlowType} from './workspace-model3d-wave.mjs';   // 3D flow
 // X1: explicit dynamics (no heat; physics.solid) and its runs, which answer one output time at a time
 import {legendOf,withCutUnit} from './workspace-model3d-legend.mjs';
-import {drawPanel} from './workspace-keep-field.mjs';
+import {drawPanel,focusAfterAnswer} from './workspace-keep-field.mjs';
 import {EXPLICIT,explicitOf,isExplicitRecord,addExplicit,removeExplicit,explicitForm,deleteExplicit,setExplicitValue,setExplicitTimes,
  costText as explicitCostText,outputTimes,shownOutput,keptStep,keptText,timeLabel as explicitTimeLabel,quantitiesOf as exQuantitiesOf,
  fromRecord as exFromRecord,explicitSurface,scaleText as exScaleText,explicitValueRows,historyGraphs,warningRows as exWarningRows,stoppedBanner,stopNotice as exStopNotice,
@@ -1625,7 +1625,7 @@ export function createModel3dView(ctx){
   catch(e){heat.failure={document:JSON.parse(JSON.stringify(target)),message:e.message};lastNotice={text:'Run not started: '+e.message,undo:false};ctx.render();return;}
   heat.run={id:body.run,document:JSON.parse(JSON.stringify(target)),replace};heat.failure=null;
   heat.status={status:'running',step:body.reused?'solve':'mesh',elapsed_s:0,expected_s:body.estimate.seconds};
-  ctx.render();pollRun(body.run);(document===null||confirmed)&&globalThis.document.getElementById('m3-run-cancel')?.focus();
+  ctx.render();pollRun(body.run);if(document===null||confirmed)focusAfterAnswer(globalThis.document.getElementById('m3-run-cancel'));
  }
  function pollRun(id){
   clearTimeout(heat.timer);
@@ -1676,7 +1676,7 @@ export function createModel3dView(ctx){
   if(body.cancelled===false&&runStatus(body.status).record){await runDone(run.id);return;}   // done or stopped meanwhile
   if(body.cancelled===false){pollRun(run.id);return;}
   heat.run=null;heat.status={status:'cancelled'};lastNotice={text:body.message||'Run cancelled; nothing kept.',undo:false};
-  ctx.render();globalThis.document.getElementById('m3-run')?.focus();
+  ctx.render();focusAfterAnswer(globalThis.document.getElementById('m3-run'));
  }
  async function probeAt(point,when=null){
   const i=heat.shown,id=heat.live[i];if(i===null||!id)return;
