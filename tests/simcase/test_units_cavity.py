@@ -451,7 +451,7 @@ UNIT_TOKEN = re.compile(r"_(k|m|s|w|j|um|nm|hz|v|a|deg|m2|db_cm|db_90deg|per_m|s
 #: arrays without a registry quantity: connectivity, wall names and the text scalars
 STRUCTURAL = {"tetrahedra", "edges", "tet_edges", "edge_signs", "pec_edge_ids", "wall_names", "field_layout",
               "normalization", "search", "edge_orientation", "electric_field_location", "cluster_completeness",
-              "mode_count_policy"}
+              "mode_count_policy", "tetrahedron_regions", "region_names"}
 #: summary keys that carry a registry quantity
 SUMMARY_QUANTITIES = ("resonant_frequency", "quality_factor", "wavenumber_squared", "relative_residual",
                       "target_frequency")
@@ -491,7 +491,7 @@ def test_p2_11_cavity_result_names_and_units(tmp_path, name):
                               "quality_factors", "relative_residuals", "tet_relative_permittivity"}
     assert set(summary["field_shapes"]) == set(arrays) - {"field_layout", "normalization", "search",
                                                           "edge_orientation", "electric_field_location",
-                                                          "cluster_completeness", "mode_count_policy"}
+                                                          "cluster_completeness", "mode_count_policy", "region_names"}
     for array in arrays:
         if array in STRUCTURAL:
             assert array not in summary["field_units"], array
@@ -621,7 +621,15 @@ def test_p2_18_cavity_vtu_names_values_and_field_data(tmp_path, name):
         else:
             np.testing.assert_array_equal(mesh.cell_data[f"{field}_mode_{k}"][0], arrays[field][k])
             assert block["units"][f"{field}_mode_{k}"] == summary["field_units"][field]
-    assert set(block["units"]) == set(mesh.cell_data)
+    assert set(block["units"]) == set(mesh.cell_data) - {"tetrahedron_regions"}
+    regions, names = arrays["tetrahedron_regions"], [str(n) for n in arrays["region_names"]]
+    np.testing.assert_array_equal(mesh.cell_data["tetrahedron_regions"][0], regions)
+    assert names == summary["region_names"] == block["conventions"]["region_names"]
+    if name == "cavity_lossy_slab":                                                   # each region has one material
+        assert names == ["background", "slab"]
+        np.testing.assert_array_equal(arrays["relative_permittivity"], np.where(regions == 1, 4 + 0.04j, 1))
+    else:
+        assert names == ["background"] and not regions.any()
     if summary["field_layout"] == "cavity3d-edge-complex-v2":
         assert block["conventions"]["time_convention"] == TC
         assert "Im >= 0 is loss" in block["conventions"]["sign"]["relative_permittivity_imag"]

@@ -135,6 +135,8 @@ python -m simcase run cavity.json -o cavity_results
 | --- | --- | --- |
 | `node_coordinates` | `(N, 3)` | 문서 원점을 포함한 좌표, m |
 | `tetrahedra` | `(T, 4)` | 0부터 시작하는 절점 인덱스 |
+| `tetrahedron_regions` | `(T,)` | 사면체마다의 영역, `region_names`의 인덱스: 메시의 영역, 또는 `background`와 상자들 |
+| `region_names` | `(R,)` | 영역의 이름, summary에도 있음 |
 | `edges` | `(E, 2)` | 작은 절점 인덱스에서 큰 인덱스로 향하는 전역 에지 |
 | `tet_edges` | `(T, 6)` | 지역 에지의 전역 에지 인덱스 |
 | `edge_signs` | `(T, 6)` | 지역·전역 에지 방향 사이의 부호 |
@@ -276,7 +278,7 @@ exp(-i omega t)로 받고 돌려주는 galerkin의 공개 SI 공진기 함수를
 VTU로 쓸 때 복소 모드마다 셀 데이터 `mass_normalized_electric_field_mode_<k>_real`과
 `..._imag`(같은 정규화와 `exp(-i omega t)` 규약이므로
 `real*cos(omega*t) + imag*sin(omega*t)`가 순시 장)를, 재료 배열은 `_real`/`_imag` 쌍으로
-씁니다. VTU FieldData 블록이 각 배열의 단위와 시간 규약을 밝힙니다.
+씁니다. 두 배치 모두 `tetrahedron_regions`를 더합니다. VTU FieldData 블록이 각 배열의 단위와 시간 규약을 밝힙니다.
 [ParaView로 보기](overview.md#paraview로-보기)를 참고하세요.
 
 `tests/simcase/test_cavity3d_materials.py`의 시험이 확인하는 것:

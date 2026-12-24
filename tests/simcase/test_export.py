@@ -81,7 +81,7 @@ def _cavity_field_data(vtu, mesh, summary):
     """P2-18: each exported cavity array's FieldData unit is its saved array's; complex parts name
     the time convention."""
     block = read_field_data(vtu)
-    exported = list(mesh.cell_data)
+    exported = [name for name in mesh.cell_data if name != "tetrahedron_regions"]           # an index, without a unit
     base = {n: n.split("_mode_")[0].removesuffix("_real").removesuffix("_imag") for n in exported}
     assert block["units"] == {n: summary["field_units"][base[n]] for n in exported}
     if any(n.endswith(("_real", "_imag")) for n in exported):
@@ -101,7 +101,8 @@ def test_cavity_exports_each_mode_on_tetrahedra(tmp_path):
         np.testing.assert_array_equal(mesh.cells_dict["tetra"], saved["tetrahedra"])
         for k, field in enumerate(saved["mass_normalized_electric_field"]):
             np.testing.assert_array_equal(mesh.cell_data[f"mass_normalized_electric_field_mode_{k}"][0], field)
-        assert len(mesh.cell_data) == len(saved["mass_normalized_electric_field"])
+        assert len(mesh.cell_data) == len(saved["mass_normalized_electric_field"]) + 1
+        np.testing.assert_array_equal(mesh.cell_data["tetrahedron_regions"][0], saved["tetrahedron_regions"])
     _cavity_field_data(vtu, mesh, json.loads((fields.parent / "summary.json").read_text(encoding="utf-8")))
 
 
@@ -508,7 +509,7 @@ def test_complex_cavity_exports_real_and_imaginary_parts(tmp_path):
         for part in ("real", "imag"):
             expected.add(f"{name}_{part}")
             np.testing.assert_array_equal(mesh.cell_data[f"{name}_{part}"][0], getattr(saved[name], part))
-    assert set(mesh.cell_data) == expected
+    assert set(mesh.cell_data) == expected | {"tetrahedron_regions"}
     assert not mesh.point_data
     # The slab is lossy: the imaginary parts are not all zero, and loss is Im >= 0 under exp(-i omega t).
     assert any(np.any(mesh.cell_data[f"{field}_mode_{k}_imag"][0]) for k in range(modes))
