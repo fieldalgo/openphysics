@@ -2868,6 +2868,8 @@ fn build_with(
             // test branch: A1/A2, a thin wall's lattice and edges at k times its thickness, under the size
             let step = match (thin_test(), thin_gap.get(&f)) {
                 (Some(('A', k)) | Some(('W', k)), Some(&g)) if thin.contains(&f) => s.sizing.h.min(k * g),
+                // F:n, a floor: the wall's side at most max(4 t, h / n)
+                (Some(('F', n)), Some(&g)) if thin.contains(&f) => s.sizing.h.min((4. * g).max(s.sizing.h / n)),
                 _ => s.sizing.h,
             };
             if step < s.sizing.h {
@@ -4395,6 +4397,7 @@ fn thin_test() -> Option<(char, f64)> {
         "A1" => Some(('A', k)),
         "A2" => Some(('W', k)),
         "B" => Some(('B', k)),
+        "F" => Some(('F', k)),
         _ => None,
     }
 }
