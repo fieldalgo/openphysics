@@ -591,8 +591,9 @@ def flow_boundary_values(flow, rho_c_by_region, temperature=None, heat_mesh=None
 
 
 def exterior_mixing_cups(flow, rho_c_by_region, temperature, heat_mesh, order, edge_dof) -> tuple:
-    """(inlet, outlet) mixing-cup temperatures over every exterior edge of the fluid mesh, point by point:
-    int rho_c T max(0, -u.n) / int rho_c max(0, -u.n) and the same with max(0, u.n); ``None`` without such flow.
+    """(inlet, outlet, entering range) over every exterior edge of the fluid mesh, point by point: the mixing-cup
+    temperatures int rho_c T max(0, -u.n) / int rho_c max(0, -u.n) and the same with max(0, u.n) (``None`` without
+    such flow), and the least and largest temperature where the flow enters.
     Walls and the interface carry no velocity, so they add nothing."""
     from scipy.spatial import cKDTree
     fm = flow.mesh
@@ -602,7 +603,7 @@ def exterior_mixing_cups(flow, rho_c_by_region, temperature, heat_mesh, order, e
     edge_index = {(min(a, b), max(a, b)): k for k, (a, b) in enumerate(np.asarray(flow.edges, dtype=int).tolist())}
     rows = np.array(list(_exterior_edges(fm.triangles).values()), dtype=int).reshape(-1, 3)
     if not len(rows):
-        return None, None
+        return None, None, None
     a, b, tri = rows[:, 0], rows[:, 1], rows[:, 2]
     s, w = _EDGE_POINTS, _EDGE_WEIGHTS
     mids = velocity[n + np.array([edge_index[(min(x, y), max(x, y))] for x, y in zip(a.tolist(), b.tolist())])]
@@ -622,7 +623,16 @@ def exterior_mixing_cups(flow, rho_c_by_region, temperature, heat_mesh, order, e
     for part in (np.maximum(0, -un), np.maximum(0, un)):
         c = float(np.einsum("e,q,eq->", rho_c, w, part))
         out.append(float(np.einsum("e,q,eq,eq->", rho_c, w, part, T)) / c if c > 0 else None)
-    return tuple(out)
+    return (*out, _entering_range(-un, T))
+
+
+def _entering_range(inward, T):
+    """(least, largest) temperature at the points where the flow enters (inward > 1e-9 of the largest inflow), or None."""
+    inward = np.asarray(inward, dtype=float)
+    if not inward.size or inward.max() <= 0:
+        return None
+    at = np.asarray(T)[inward > 1e-9 * inward.max()]
+    return float(at.min()), float(at.max())
 
 
 # ----------------------------------------------------------------------------- results
@@ -684,7 +694,7 @@ class ConjugateRunResult:
                                         self.prepared.heat_kwargs, self.dimension, self.temperature_outside_data)
 
     def mixing_cups(self) -> tuple:
-        """(inlet, outlet) mixing-cup temperatures of all entering and all leaving flow (``exterior_mixing_cups``)."""
+        """(inlet, outlet, entering range) of all entering and all leaving flow (``exterior_mixing_cups``)."""
         from galerkin.kernels import p2_space
         edge_dof = p2_space(self.mesh).edge_dof if self.heat.element_order == 2 else None
         return exterior_mixing_cups(self.flow, self.rho_c, self.heat.temperature, self.mesh, self.heat.element_order,
@@ -1038,9 +1048,9 @@ class ConjugateRunResult:
             interface_walls,
         )
         walls = interface_walls(self.mesh, self.heat.temperature, self.heat.element_order, prep.fluid_regions, 2)
-        inlet, outlet = self.mixing_cups()
+        inlet, outlet, entering = self.mixing_cups()
         to_fluid = {r: v["value"] for r, v in out["solid_to_fluid_heat_rate_per_depth"].items()}
-        out["interface_by_solid"] = interface_summary(interface_readouts(walls, to_fluid, inlet, outlet), 2, vo)
+        out["interface_by_solid"] = interface_summary(interface_readouts(walls, to_fluid, inlet, outlet, entering), 2, vo)
         out["heat_transfer_coefficient_definition"] = HEAT_TRANSFER_COEFFICIENT_DEFINITION
         out["temperature_beyond_given"] = {
             side: ({"judged": True, "given": vo(b["given"], "temperature"), "extreme": vo(b["extreme"], "temperature"),

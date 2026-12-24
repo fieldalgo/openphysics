@@ -571,7 +571,7 @@ class Conjugate3DRunResult(c2.ConjugateRunResult):
         tets = np.asarray(linear.tets, dtype=int)
         owner = _face_owner(tets)
         if not owner:
-            return None, None
+            return None, None, None
         faces = np.array(list(owner.keys()), dtype=int)
         faces, normals = _oriented(nodes, faces, np.array(list(owner.values())), tets)
         velocity = np.asarray(self.flow.velocity, dtype=float)
@@ -592,7 +592,7 @@ class Conjugate3DRunResult(c2.ConjugateRunResult):
         for part in (np.maximum(0, -un), np.maximum(0, un)):
             c = float(np.einsum("f,q,fq->", rho_c, _FACE_WEIGHTS, part))
             out.append(float(np.einsum("f,q,fq,fq->", rho_c, _FACE_WEIGHTS, part, at)) / c if c > 0 else None)
-        return tuple(out)
+        return (*out, c2._entering_range(-un, at))
 
     def prescribed_flow(self, flows=None) -> dict:
         """``{boundary name: {"requested", "actual"}}``, outward m^3/s, of each name whose prescribed velocity has a net
@@ -817,9 +817,9 @@ class Conjugate3DRunResult(c2.ConjugateRunResult):
             interface_walls,
         )
         walls = interface_walls(self.mesh, self.heat.temperature, self.heat.element_order, prep.fluid_regions, 3)
-        inlet, outlet = self.mixing_cups()
+        inlet, outlet, entering = self.mixing_cups()
         to_fluid = {r: v["value"] for r, v in out["solid_to_fluid_heat_rate"].items()}
-        out["interface_by_solid"] = interface_summary(interface_readouts(walls, to_fluid, inlet, outlet), 3, vo)
+        out["interface_by_solid"] = interface_summary(interface_readouts(walls, to_fluid, inlet, outlet, entering), 3, vo)
         out["heat_transfer_coefficient_definition"] = HEAT_TRANSFER_COEFFICIENT_DEFINITION
         out["temperature_beyond_given"] = {
             side: ({"judged": True, "given": vo(b["given"], "temperature"), "extreme": vo(b["extreme"], "temperature"),
