@@ -551,21 +551,21 @@ def _solve(doc, quadratic, mesh_seconds, verbose, longer=()):
     """The run on a mesh; ``longer`` are the documents and meshes ``crack_life.prepare`` made."""
     from physmat.units import Diagnostic
     result = _solved(doc, quadratic, mesh_seconds)
-    where, told, codes = f"{common.entry(doc)[2]}.crack", [], {}
+    where, told = f"{common.entry(doc)[2]}.crack", []
     for code, text in result.coded:
         doc.diagnostics.append(Diagnostic(code, where, text))
 
     def solve(document, mesh):
         other = _solved(document, mesh, 0.0)
-        told.append([text for text in other.warnings if not text.startswith("no K at")])
-        codes.update((text, code) for code, text in other.coded)
+        told.append([(code, text) for code, text in other.coded if code != "W-CRACK-END"])
         return other
     result.growth = crack_life.grow(doc, result, longer, solve)
-    if any(told):
-        first = next(texts[0] for texts in told if texts)
-        text = f"at {sum(map(bool, told))} of the {len(told)} other crack sizes solved for the growth: {first}"
+    for code in dict.fromkeys(code for size in told for code, _text in size):          # one of each code, with its first text
+        texts = [[text for c, text in size if c == code] for size in told]
+        text = (f"at {sum(map(bool, texts))} of the {len(told)} other crack sizes solved for the growth: "
+                f"{next(t[0] for t in texts if t)}")
         result.warnings.append(text)
-        doc.diagnostics.append(Diagnostic(codes.get(first, TUBES), where, text))
+        doc.diagnostics.append(Diagnostic(code, where, text))
     if result.growth is not None:
         result.timings["solve"] += result.growth.seconds
     printed = [doc.summary(), *result.result_lines()]
