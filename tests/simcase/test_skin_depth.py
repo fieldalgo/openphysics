@@ -100,6 +100,19 @@ def test_a_coarse_ball_is_reported_though_its_skin_is_deep():
     assert said > loss_error(result.eddy_current, inputs.currents, inputs.electrical_conductivity, inputs.relative_permeability, {})
 
 
+def test_a_size_over_the_limit_of_elements_is_not_given():
+    from simcase.skin_depth import warn_skin_depth
+    result, _found = solved(ball("1 mm"))
+    inputs, doc = result.inputs, Document.from_dict(ball("1 mm"))
+    for limit, words in ((600_000, "Try elements of"), (result.mesh.num_tets + 1, "em.eddy_current_axisymmetric")):
+        doc = Document.from_dict(ball("1 mm"))
+        doc.si["mesh"]["element_count_limit"] = limit
+        warn_skin_depth(doc, result.mesh, inputs.electrical_conductivity, inputs.relative_permeability, 4000 * np.pi,
+                        result.loss_density, 0.5)
+        message, = [d.message for d in doc.diagnostics if d.code == SKIN]
+        assert words in message
+
+
 def test_the_impedance_error_is_quadratic_and_zero_for_a_uniform_field():
     """A uniform B has no jumps; twice the current has four times the error; E is counted in metal alone."""
     from galerkin.eddy_current3d import impedance_error
