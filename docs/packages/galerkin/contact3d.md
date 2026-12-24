@@ -633,13 +633,18 @@ last.residual_history                                    # the scaled residual o
   node, deeper than `PENETRATION_FRACTION` = 1e-3 of the face size raises
   `MissedContactWarning`; so does a master edge or face without a vertex inside (a rigid
   ridge 0.02 deep between two node lines, with its vertices 25 m outside the block, on
-  4 to 16 cells). Patches of active slave nodes no more than one node wide (none of
+  4 to 16 cells), and an overlap that crosses the slave face however deep (ridges 1.5 and
+  2.5 deep on faces of 1.25). A master triangle that lies wholly deeper than one face is
+  not looked at. When the pair carries no force at any step, the solve is refused with
+  `MissedContactError` (a ValueError), as in the small-sliding solvers; each warning and
+  error begins with the pair and the step (`contact pair 0, step 3: …`), one per pair.
+  Patches of active slave nodes no more than one node wide (none of
   their nodes has all its slave-surface neighbours active) that carry more than
   `THIN_SHARE` = 50 % of the pair's force raise `CoarseContactWarning`, with that share.
   A rigid sphere (R 50, pressed 0.02, contact radius a = 1) on a block 10 × 10 × 5 gave
-  no force and `MissedContactWarning` at all five positions with slave faces of 2.5a and
-  3.3a, `CoarseContactWarning` at every position from 1a to 1.67a but one (no force,
-  `MissedContactWarning`), and at three of five with 0.5a (1.33 times the half-space
+  no force, and is refused, at all five positions with slave faces of 2.5a and 3.3a,
+  `CoarseContactWarning` at every position from 1a to 1.67a but one (no force, refused),
+  and at three of five with 0.5a (1.33 times the half-space
   Hertz force, the block being 5a thick), as the small-sliding check does. A rigid
   cylinder (R 10, 0.02 deep) with its axis over a node line gives 9 active nodes in one
   line and `CoarseContactWarning` on 8 to 32 cells across, where its force was 27 % to

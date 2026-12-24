@@ -178,12 +178,14 @@ ELEMENT_ROTATION_LIMIT = 0.03
 
 
 class ContactRotationWarning(UserWarning):
-    """The elements of a body of a large-sliding solve turned by more than ROTATION_LIMIT: the solvers are linear in
-    the strain, so its stress and contact forces are spurious (the normal force of a rolled wheel +31 % at 0.1 rad)."""
+    """A body of a large-sliding solve turned as a whole by more than ROTATION_LIMIT, or whose elements turned by more
+    than ELEMENT_ROTATION_LIMIT: the solvers are linear in the strain, so its stress and contact forces are spurious
+    (the normal force of a rolled wheel +31 % at 0.1 rad; a clamped strip bent by one thickness about 40 % low)."""
 
 
 def _coverage_flags(bodies, pairs, displacement, contact):
-    """Per pair (index, deepest, thin node count, thin force share, patch sizes) of one solved large-sliding step."""
+    """Per pair (index, deepest, thin node count, thin force share, patch sizes, force magnitude) of one solved
+    large-sliding step."""
     flags = []
     for index, (pair, surface) in enumerate(zip(pairs, contact)):
         si, stag = pair.slave
@@ -211,27 +213,38 @@ def _coverage_flags(bodies, pairs, displacement, contact):
         pressure[np.asarray(surface.nodes, int)] = np.asarray(surface.contact_pressure, float)
         deepest = _coverage.penetration(xs, faces, ym, mfaces, active)
         thin, share, sizes = _coverage.thin_patches(xs, faces, active, pressure)
-        flags.append((index, deepest, thin, share, sizes))
+        force = float(np.linalg.norm(np.asarray(surface.contact_force, float)))
+        flags.append((index, deepest, thin, share, sizes, force))
     return flags
 
 
 def _warn_coverage(per_step, stacklevel=4):
-    """Raise MissedContactWarning and CoarseContactWarning once each for a large-sliding solve; per_step is a list of
+    """Per pair, as the small-sliding check: MissedContactError when the pair carries no force at any step although a
+    master surface lies inside the slave body; otherwise one MissedContactWarning and one CoarseContactWarning per
+    pair, naming the pair first ("contact pair <k>, step <s>: ...") and the steps; per_step is a list of
     (step index, flags of that step)."""
-    deep = [(k, i, d) for k, fl in per_step for i, d, *_ in fl if d > PENETRATION_FRACTION]
-    thin = [(k, i, n, share, sizes) for k, fl in per_step for i, _, n, share, sizes in fl if n and share > THIN_SHARE]
-    if deep:
-        k, i, d = max(deep, key=lambda t: t[2])
-        warnings.warn(f"large-sliding 3D contact: a master surface lies inside the slave body where no slave node is in "
-                      f"contact ({len(deep)} pair step(s); deepest {d:.3g} of a slave face's size at step {k} pair {i}): "
-                      "the slave faces are too coarse for this contact and its force is missing; refine the slave "
-                      "surface or make the finer surface the slave", MissedContactWarning, stacklevel=stacklevel)
-    if thin:
-        k, i, n, share, sizes = max(thin, key=lambda t: t[3])
-        warnings.warn(f"large-sliding 3D contact: at step {k} pair {i} patches no more than one slave node wide "
-                      f"({n} active node(s); patches {sizes}) carry {100 * share:.0f} % of the force "
-                      f"({len(thin)} pair step(s)): the contact force is not resolved; refine the slave surface",
-                      CoarseContactWarning, stacklevel=stacklevel)
+    pairs = sorted({flag[0] for _, fl in per_step for flag in fl})
+    for i in pairs:
+        rows = [(k, flag) for k, fl in per_step for flag in fl if flag[0] == i]
+        deep = [(k, flag[1]) for k, flag in rows if flag[1] > PENETRATION_FRACTION]
+        thin = [(k, flag[2], flag[3], flag[4]) for k, flag in rows if flag[2] and flag[3] > THIN_SHARE]
+        if deep:
+            k, d = max(deep, key=lambda t: t[1])
+            steps = ", ".join(str(s) for s, _ in deep)
+            text = (f"contact pair {i}, step {k}: a master surface lies inside the slave body where no slave node is in "
+                    f"contact, {d:.3g} of a slave face's size deep (steps with such an overlap: {steps})")
+            if not any(flag[5] > 0 for _, flag in rows):
+                raise MissedContactError(f"{text}; no step finds contact. The slave faces are too coarse for this "
+                                         "contact: refine the slave surface or make the finer surface the slave")
+            warnings.warn(f"{text}: the slave faces are too coarse for this contact and that part of its force is "
+                          "missing; refine the slave surface or make the finer surface the slave", MissedContactWarning,
+                          stacklevel=stacklevel)
+        if thin:
+            k, n, share, sizes = max(thin, key=lambda t: t[2])
+            warnings.warn(f"contact pair {i}, step {k}: patches no more than one slave node wide ({n} active node(s); "
+                          f"patches {sizes}) carry {100 * share:.0f} % of the force (steps: "
+                          f"{', '.join(str(t[0]) for t in thin)}): the contact force is not resolved; refine the slave "
+                          "surface", CoarseContactWarning, stacklevel=stacklevel)
 
 
 @dataclass(frozen=True)
