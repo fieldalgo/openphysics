@@ -64,6 +64,14 @@ test('the element order goes along between the two kinds, and nowhere else',()=>
  assert.equal(Object.values(N.addModes(fixture('model3d-elasticity-run-record.json').document).doc.physics)[0].element_order,undefined);
 });
 
+test('the colour bar names the quantity and its unit on hexahedra as on tetrahedra',async()=>{
+ const L=await import(STATIC+'workspace-model3d-legend.mjs');
+ for(const modes of [false,true]){
+  const tets=fixture(`model3d-${modes?'modes':'elasticity'}-run-record.json`),field=modes?'mode_shape_magnitude':'displacement_magnitude';
+  assert.deepEqual(L.legendOf(hexRecord(modes),field),L.legendOf(tets,field));assert.notEqual(L.legendOf(hexRecord(modes),field).unit,L.NO_UNIT);
+ }
+});
+
 test('S10: a session holds the records, reads them back, and recovery keeps their values',()=>{
  for(const modes of [false,true]){
   const r=hexRecord(modes),text=S.writeModel3dSession(r.document,null,[r]),read=S.readModel3dSession(JSON.parse(text));
