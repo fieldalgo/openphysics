@@ -50,9 +50,6 @@ CROSSING_SKIP = True
 #: an edge passing through the other body counts if a point of its chord lies deeper than this share of the
 #: reference length (the smaller of the shortest edge and the element's height) of the faces it crosses
 DEPTH = 0.25
-#: leave out the crossing check while no point can have come within reach of DEPTH since the last check: twice
-#: the largest nodal motion since then below the last check's margin (the pair status unchanged)
-CROSSING_SKIP = True
 #: depth (share of the shortest edge of the master triangle) beyond which a formed pair stops the run
 STOP_DEPTH = 0.5
 #: largest depth (share of the face's reference length) of a pair formed by the initial state; a deeper starting
