@@ -531,3 +531,50 @@ def blade(t0, squeeze=0.0, outputs=16):
     except ValueError as exc:
         return dict(refused=str(exc), formed=None, difference=None)
     return dict(refused=None, formed=r["formed"], difference=r["difference"], warnings=r["warnings"])
+
+
+# -- HO: held-out cases (registered after the review, before any run; not used to set the constants) ----------------
+
+def cube_drop(orientation, self_contact=True):
+    """HO: a 10 mm cube in 2 x 2 x 2 cells dropped at 1 m/s onto a block 30 x 30 x 10 mm in 6 x 6 x 2 cells held on
+    its bottom, 0.1 mm above it at its lowest point; orientation "flat", "tilted" (3 degrees about x, then y),
+    "edge" (45 degrees about x) or "corner" (45 about x, then 35.26 about y). Self-contact on one tag holding both
+    skins, or the declared pair (cube skin, block top). Returns the cube's final mean z-velocity and the energy
+    error over the scale."""
+    from scipy.spatial.transform import Rotation
+    from explicit_pair_contact_cases import join
+    angles = {"flat": [], "tilted": [("x", 3.0), ("y", 3.0)], "edge": [("x", 45.0)],
+              "corner": [("x", 45.0), ("y", 35.26)]}[orientation]
+    cube = box_mesh(0.01, 0.01, 0.01, 2, 2, 2)
+    p = cube.nodes - 0.005
+    for axis, deg in angles:
+        p = Rotation.from_euler(axis, deg, degrees=True).apply(p)
+    p[:, 0] += 0.015
+    p[:, 1] += 0.015
+    p[:, 2] += 0.01 + 1e-4 - p[:, 2].min()
+    cube = Mesh3D(p, cube.tets, tagged_faces=cube.tagged_faces)
+    block = box_mesh(0.03, 0.03, 0.01, 6, 6, 2)
+    mesh, (_, oc) = join((block, (0, 0, 0), "b"), (cube, (0, 0, 0), "c"))
+    x = mesh.nodes
+    v0 = np.zeros_like(x)
+    v0[oc:, 2] = -1.0
+    held = np.flatnonzero(np.isclose(x[:, 2], 0.0))
+    if self_contact:
+        m = skin_mesh(x, mesh.tets)
+        contact = {("skin", "skin"): ed.SurfacePair3D()}
+    else:
+        cube_skin = np.concatenate([mesh.tagged_faces[f"c_{f}"] for f in ("x0", "x1", "y0", "y1", "z0", "z1")])
+        tags = {k: v for k, v in mesh.tagged_faces.items() if k.startswith("b_")}
+        tags["cube"] = cube_skin
+        m = Mesh3D(x, mesh.tets, tagged_faces=tags)
+        contact = {("cube", "b_z1"): ed.SurfacePair3D()}
+    c = np.sqrt(1e7*0.7/(1.3*0.4)/1000.0)
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        r = ed.solve_explicit_dynamics_3d(m, youngs_modulus=1e7, poisson_ratio=0.3, mass_density=1000.0,
+                                          time=np.linspace(0.0, 1e-4 + 30*0.01/c, 61), initial_velocity=v0,
+                                          prescribed_displacement={(int(k), j): 0.0 for k in held for j in range(3)},
+                                          contact=contact)
+    mass = ed._Body(m, 1e7, 0.3, 1000.0, None).mass
+    vz = float((mass[oc:]*r.velocity[-1, oc:, 2]).sum()/mass[oc:].sum())
+    return dict(vz=vz, energy=r.largest_energy_balance_error/r.energy_scale)

@@ -858,6 +858,10 @@ are those of the judged runs.
   face's plane, and the crossing point farther than that from the face's sides. Those are bodies passing through
   each other between their nodes, which node-to-face contact does not see. The message names the pair, the first
   output and the most edges at an output.
+  - **Often not reported** (a review, 2026-12-24): only crossings farther than `FIRST_DEPTH` of the shortest edge
+    from all three sides of the face count, about 2 % of a right triangle's area. Two plates crossing in an X with no
+    node of one inside the other were silent in 10 of 12 placements (1, 2 and 4 cells across), a square bar of one
+    cell through a block in 6 of 19; widening the check made correct runs warn too.
   - A review's case (V2): two beams 100 x 10 x 10 mm in 20 mm cells crossing at right angles, the upper one falling
     at 1 m/s. No node lies over the other's face; the upper beam passes through with zero force, and the run warns
     once it is 2.9 mm in.
@@ -1145,9 +1149,15 @@ contact = {("skin", "skin"): ed.SurfacePair3D()}
   corner, with equal pair counts but for 28 against 29 at 3 degrees; a block sliding over an edge, and one striking
   side-on with 0.1 and 0.3 of a cell of height overlap, within 0.013 m/s at 2 to 4 m/s, energy errors at most
   1.3e-3. Those cases are not in the tests.
+- **Held out** (HO, registered after the review and before any run, not used to set the constants; behind the
+  switch): a 10 mm cube in 2 × 2 × 2 cells dropped at 1 m/s onto a block 30 × 30 × 10 mm as one tag, against the
+  declared pair (the cube's skin, the block's top); its final velocity within 0.03 m/s of the pair's (HO-a) and
+  both energy errors at most 1e-2 (HO-b). Tilted 3 degrees twice: 0.0048 m/s; on an edge: 0.0147 m/s; on a
+  corner: 0.0002 m/s. **Registered, not met**: flat, 0.038 m/s (0.828 against 0.790 m/s); tilted, the
+  self-contact run's energy error 2.4e-2 (the pair's 1.1e-3).
 - **Validation** (`tests/galerkin/test_explicit_dynamics3d_self_contact.py`; SC3(b), SC6 and SC9 run with
   `OPENPHYSICS_EXPLICIT_SELF_CONTACT_LARGE=1 python -m pytest -q tests/galerkin/test_explicit_dynamics3d_self_contact.py`
-  from the repository root, about 100 s in all; no workflow runs them yet):
+  from the repository root, about 120 s in all; no workflow runs them yet):
 
 | | case | criterion | result |
 |---|---|---|---|
@@ -1166,7 +1176,7 @@ contact = {("skin", "skin"): ed.SurfacePair3D()}
   the nearest taken before the facing test (SC3(e)); the area over the whole skin (SC2); the element-neighbour
   rule left out (SC3, the blade). **Not caught**: no
   one-ring exclusion, since a node does not look toward its own triangles and the facing test leaves them out too.
-- **Limits.** No edge-to-edge self-contact (named by the crossing warning). A node does not pair with a triangle
+- **Limits.** No edge-to-edge self-contact. A crossing between the nodes is often not reported: the crossing check counts a crossing only farther than 0.25 of the shortest edge from all three sides of the triangle, about 2 % of a right triangle's area. A review found two plates crossing in an X, with no node of one inside the other, silent in 10 of 12 placements (1, 2 and 4 cells across), and a square bar of one cell through a block silent in 6 of 18 placements; a declared pair does the same (10 of 12, 6 of 19). **Registered, not met** (a review's case): the X plates. Widening the check made correct runs warn too; a better check needs its own registration. A node does not pair with a triangle
   that contains it, nor with one it does not look toward (-n_v . n_T below 0.05): the flanks of a fold sharper than
   a cell at a vertex, or of a notch that meets at its root, are not seen. The facing and beside tolerances are
   fixed numbers, set on the cases above. Next to the root of a fold the element holding a node can share a
@@ -1309,7 +1319,7 @@ Post hoc, after the first review:
 - **Contact** is node-to-surface penalty contact with prescribed rigid planes and spheres, and two-pass
   node-to-face penalty contact between declared pairs of face tags (deformable bodies, above). Self-contact
   (below) leaves out what its node's own faces do not look toward. There is no edge-to-edge contact (two crossing edges with no node inside a face pass each other without
-  force; a deep crossing is named, below), no mortar formulation, no triangulated or rotating rigid surfaces, no free rigid impactor and no
+  force; a crossing is often not reported, below), no mortar formulation, no triangulated or rotating rigid surfaces, no free rigid impactor and no
   adhesion. Between unlike meshes the interface traction is not exact (up to 6.4 % in the patch test, above).
   Only the declared tags are searched: a body that slides in sideways past the rim of the other tag is never
   found (a review: no force, a final overlap of 8 × 6 mm). Tag every face that can touch.
