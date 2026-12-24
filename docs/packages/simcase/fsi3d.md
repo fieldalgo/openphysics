@@ -230,7 +230,9 @@ physics entry, in the engine's words. Nothing is written but the progress files.
 ## Validation
 
 The gates were registered before the code on 2026-12-23, with one amendment the same day. The tests are in
-`tests/simcase/test_fsi3d.py`. K2, the plate's K1 and the `"gmres"` K1 case are slow.
+`tests/simcase/test_fsi3d.py`. K2, the plate's K1 and the `"gmres"` K1 case are slow, and so are the full forms of
+K9 (the plate meshed at 114,111 flow unknowns), L1 (a) and L2 (the 4 m duct) and L6 (b) (the 2 m duct); the default
+run has a small form of each of these four, with the same check on a smaller mesh or a patched limit.
 
 | Gate | Criterion | Measured |
 |---|---|---|

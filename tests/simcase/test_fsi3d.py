@@ -647,12 +647,33 @@ def test_k8_a_name_on_both_sides_is_split_by_side(plate_result):
 
 # ----------------------------------------------------------------------------- K9
 
+@pytest.mark.slow
 def test_k9_the_size_limits_are_refused_before_the_solve(monkeypatch):
     stub_engine(monkeypatch)
     big = plate(solver="direct")
     big["mesh"] = {"element_size": "0.04 m"}             # 114,111 flow unknowns: 8.95 GiB estimated
     with pytest.raises(DocumentError) as info:             # meshed once: the refusal's code, path and message
         solved(big)
+    exc = info.value
+    found = [(d.code, d.path) for d in getattr(exc, "diagnostics", ())] or [(exc.code, exc.path)]
+    assert found == [("E-MESH-COUNT", "mesh.element_size")]
+    assert "GiB" in str(exc) and "min" in str(exc)
+    monkeypatch.setattr(fsi3d, "GMRES_UNKNOWN_LIMIT", 1000)
+    assert refusal(lambda: plate(solver="gmres")) == [("E-MESH-COUNT", "mesh.element_size")]
+    monkeypatch.setattr(fsi3d, "SOLID_UNKNOWN_LIMIT", 100)
+    assert refusal(plate) == [("E-MESH-COUNT", "mesh.element_size")]
+
+
+def test_k9_the_size_limits_are_refused_before_the_solve_on_a_small_mesh(monkeypatch):
+    """The default run's form of K9 (the full form, slow, meshes the plate at 114,111 flow unknowns): the "direct"
+    memory limit patched below the layer example's estimate refuses it before the solve, E-MESH-COUNT at
+    mesh.element_size with the memory and time estimates in the message; the "gmres" and solid limits patched
+    likewise refuse the plate example."""
+    stub_engine(monkeypatch)
+    with monkeypatch.context() as m:
+        m.setattr(fsi3d, "DIRECT_MEMORY_LIMIT_GIB", 0.1)
+        with pytest.raises(DocumentError) as info:
+            solved(layer(solver="direct"))
     exc = info.value
     found = [(d.code, d.path) for d in getattr(exc, "diagnostics", ())] or [(exc.code, exc.path)]
     assert found == [("E-MESH-COUNT", "mesh.element_size")]
@@ -910,6 +931,7 @@ def duct_result():
     return solved(traction_duct())
 
 
+@pytest.mark.slow
 def test_l1_force_boundaries_beside_a_traction_face_follow_the_engine(duct_result, record_property):
     """L1 (registered before the fix): force_boundaries of `interface` is the engine's interface force, the sum of
     fluid_interface_force, within 1e-12 of its norm. The kind's earlier force summed the residual, which at the nodes
@@ -920,6 +942,32 @@ def test_l1_force_boundaries_beside_a_traction_face_follow_the_engine(duct_resul
     error = float(np.max(np.abs(kind_force - engine_force)) / np.linalg.norm(engine_force))
     record_property("relative_difference", error)
     assert error <= 1e-12, (kind_force, engine_force)
+
+
+def short_traction_duct():
+    """The duct of L1 shortened to 1 m (0.5 m cells): the default run's form of L1 (a) and L2."""
+    data = traction_duct()
+    data["geometry"]["components"]["c"]["domain"]["xmax"] = 1
+    return data
+
+
+@pytest.fixture(scope="module")
+def short_duct_result():
+    return solved(short_traction_duct())
+
+
+def test_l1_force_boundaries_beside_a_traction_face_follow_the_engine_on_a_short_duct(short_duct_result):
+    """L1 (a) on the short duct (the registered 4 m duct is slow): force_boundaries of `interface` equals the sum of
+    fluid_interface_force within 1e-12 of its norm. Before the fix: 99.24 N against 134.62 N in x."""
+    engine_force = np.asarray(short_duct_result.solved.fluid_interface_force).sum(axis=0)
+    kind_force = np.asarray(short_duct_result.forces["interface"])
+    assert float(np.max(np.abs(kind_force - engine_force)) / np.linalg.norm(engine_force)) <= 1e-12
+
+
+def test_l2_the_balance_of_a_short_pressure_driven_duct_closes_without_a_warning(short_duct_result):
+    """L2 on the short duct: F4 <= 1e-8 and no W-FSI3D-BALANCE. Before the fixes of L2 and L3: F4 = 0.744 and the warning."""
+    assert short_duct_result.balance["F4"] <= 1e-8, short_duct_result.balance
+    assert "W-FSI3D-BALANCE" not in {d.code for d in short_duct_result.doc.diagnostics}
 
 
 def test_l1_the_channel_walls_carry_the_inlet_force_less_the_momentum_flux(record_property):
@@ -933,6 +981,7 @@ def test_l1_the_channel_walls_carry_the_inlet_force_less_the_momentum_flux(recor
     assert abs(walls - expected) <= 1e-3 * 350.0, (walls, expected)
 
 
+@pytest.mark.slow
 def test_l2_the_balance_of_a_pressure_driven_duct_closes_without_a_warning(duct_result, record_property):
     """L2 (registered before the fix): F4 sums the momentum residual of the held rows and the traction's load of the
     free rows against the convective integral, so a traction load at held rows (the inlet's edges on the walls) is
@@ -1098,6 +1147,7 @@ def velocity_duct(inlet_first):
     return data
 
 
+@pytest.mark.slow
 def test_l6_b_the_order_of_the_inlet_and_the_walls_does_not_change_the_run():
     """L6 (b) (registered before the fix): at a P2 point two fully prescribed velocity names share, a zero value wins
     whichever name is written first, so a duct with its inlet written before the walls gives the same bytes as with
@@ -1110,6 +1160,19 @@ def test_l6_b_the_order_of_the_inlet_and_the_walls_does_not_change_the_run():
     for name in a:
         assert np.asarray(a[name]).tobytes() == np.asarray(b[name]).tobytes(), name
     assert np.allclose(inlet.forces["interface"], walls.forces["interface"], rtol=1e-12, atol=0)
+
+
+def test_l6_b_the_order_does_not_change_the_run_on_a_tiny_duct():
+    """L6 (b)'s default-run form (the 2 m duct is slow): the velocity duct shortened to 1 m gives the same bytes with
+    the inlet written before or after the walls. Before the fix: the walls first ran (F_x 0.4682 N on the
+    interface), the inlet first was refused by the engine (two values at the inlet's corner on the interface)."""
+    def tiny(inlet_first):
+        data = velocity_duct(inlet_first)
+        data["geometry"]["components"]["c"]["domain"]["xmax"] = 1
+        return data
+    a, b = engine_arrays(solved(tiny(False)).solved), engine_arrays(solved(tiny(True)).solved)
+    for name in a:
+        assert np.asarray(a[name]).tobytes() == np.asarray(b[name]).tobytes(), name
 
 
 def test_l6_b_two_different_nonzero_velocities_at_shared_points_are_refused(monkeypatch):

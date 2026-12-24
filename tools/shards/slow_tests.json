@@ -824,7 +824,7 @@
   "tests/simcase/test_flow2d_prescribed_flow.py": 10.0,
   "tests/simcase/test_flow3d.py": 27.9,
   "tests/simcase/test_fsi2d.py": 68.9,
-  "tests/simcase/test_fsi3d.py": 86.0,
+  "tests/simcase/test_fsi3d.py": 58.7,
   "tests/simcase/test_geometry_curved3d_estimate.py": 2.5,
   "tests/simcase/test_geometry_curved3d_region_points.py": 68.7,
   "tests/simcase/test_geometry_display3d_fixes.py": 68.6,
