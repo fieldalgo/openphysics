@@ -190,8 +190,14 @@ circle more sides (mesh.controls circle_segment_count)". A flat slave never warn
 
 **The contact patch.** When a pair carries no force at any step although the load presses its surfaces into each other between the slave nodes, the run
 is refused: `E-DOMAIN` at `physics.<name>.contact.<pair>`, with the overlap. Other overlaps without a force, a large overlap left beside one and surfaces that do not face each other give the warning `W-CONTACT-MISSED`, a
-patch of fewer than 3 slave nodes across `W-CONTACT-COARSE`. Give both contact boundaries a smaller element size
+patch of too few elements `W-CONTACT-COARSE` or `W-CONTACT-PRESSURE`. Give both contact boundaries a smaller element size
 ([limits](../galerkin/contact2d.md#limits)).
+
+`elements_to_edge` in the summary of each step counts the elements from the middle of the contact patch to its edge. Below 3
+`W-CONTACT-COARSE` says that the force can be wrong too (under a rigid cylinder, up to 25 % at 1 element and 5 % at 2). From 3 to 6
+`W-CONTACT-PRESSURE` says that only the largest pressure depends on the mesh (up to 1.4 times the right one below 4). It also says so when the
+largest pressure stands more than 12 % above the average around its node, because the pressures of neighbouring nodes alternate, which
+happens on finer meshes too at a Poisson's ratio near 0.5. Accept it when only the force is used.
 
 On the Hertz example, large sliding differs from small sliding by 4.1 × 10⁻³ of the displacement (a/R = 0.02); with
 the problem scaled down by 10 and 100 (R → R/σ, the depth × σ) the difference falls to 4.1 × 10⁻⁴ and 4.1 × 10⁻⁵,

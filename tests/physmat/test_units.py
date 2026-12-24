@@ -1241,9 +1241,10 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # supersonic inflow): 383, 262 and 55 until then.
     # W-LAYER-RETURN of em.driven3d (the matched layer sends part of the wave back): 332 and 225 until then.
     # W-LAMINATION-THICK of the core loss (sheets thicker than the skin depth): 168 and 89 until then.
-    assert len(codes) == 390
+    # W-CONTACT-PRESSURE of mechanics.contact2d and contact3d (enough elements for the force, not for the pressure): 240 and 149.
+    assert len(codes) == 391
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 66
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 268
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 269
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 56
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
