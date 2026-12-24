@@ -51,9 +51,9 @@
 ## 포화를 넘은 철
 
 상수 `relative_permeability`는 자속 밀도가 아무리 커도 그대로이지만 실제 철은 그렇지 않습니다. 투자율을 100 이상의 상수로 준 영역에서 부피의 1 % 이상이 2 T를 넘으면,
-실행이 `materials.<m>.relative_permeability`에 **`W-SATURATION`**을 더해 그 몫, 가장 큰 자속 밀도와 그 자리, 평균을 알립니다. [`em.magnetostatics3d`](em_magnetic3d.md#b-h-곡선)도 같습니다. 해는
-바꾸지 않으며, `physics.<n>.accept`로 경고를 확인한 것으로 봅니다. 이 형식은 B-H 곡선을 받지 않으므로 `em.magnetostatics3d`(`bh_model`)나
-`galerkin.magnetostatics.solve_magnetostatics`(`magnetic_material`)를 쓰십시오.
+실행이 `materials.<m>.relative_permeability`에 **`W-SATURATION`**을 더해 그 몫, 가장 큰 자속 밀도와 그 자리, 평균을 알립니다. [`em.magnetostatics3d`](em_magnetic3d.md#b-h-곡선)와 [`em.transient_eddy3d`](em_transient_eddy3d.md#포화-철심)도 같습니다. 해는
+바꾸지 않으며, `physics.<n>.accept`로 경고를 확인한 것으로 봅니다. 이 형식은 B-H 곡선을 받지 않으므로
+`galerkin.magnetostatics.solve_magnetostatics`(`magnetic_material`)나, 코일이나 도체가 하나인 `em.magnetostatics3d`(`bh_model`)를 쓰십시오.
 
 한계는 NBS Monograph 47(Sanford·Cooter, 1962)의 그림 21에서 왔습니다. 15.9 kA/m까지 연철, 주강, 주철은 모두 2 T에 못 미치므로 B/(μ0 H)가 그곳에서 100보다 작습니다. 철-코발트 합금만 더
 높아서 4 kA/m에서 2 T에 이릅니다.
@@ -69,6 +69,9 @@
 
 - **한계: 경고가 없다고 철이 포화하지 않은 것은 아닙니다.** 쇄교 자속이 연철과 5 % 넘게 다른 69개 가운데 54개를 경고했습니다. 나머지 15개는 2 T를 넘는 철이 1 %보다 적었습니다. 많은 강재는 그보다 훨씬 아래에서 이미 포화합니다.
 - **한계: 철-코발트 합금.** 그 합금의 곡선으로 풀면 경고한 55개 가운데 2개는 쇄교 자속과 가장 큰 자속 밀도가 상수의 값과 5 % 안이었습니다.
+
+독립 검토(2026-12-24)는 가는 목과 항아리 모양을 포함한 다른 평면·축대칭 문서 155개로 쟀습니다. 경고 103개 가운데 헛경고가 1개였고, 조용한 52개 가운데 7개가 1.5 T쯤에서 꺾이는 무른 철과 5 % 넘게
+달랐습니다. 3D에서는 무작위 표본을 재지 않았습니다.
 
 ## 공유 절점: `prescribed_magnetic_vector_potential`의 순서가 정함
 

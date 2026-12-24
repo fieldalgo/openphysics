@@ -584,6 +584,18 @@ def _check_skin_depth(doc, mesh, inputs, result) -> None:
     warn_skin_depth(doc, mesh, sigma, inputs.relative_permeability, 2.0 * np.pi * max(frequencies), loss)
 
 
+def _check_saturation(doc, mesh, inputs, result) -> None:
+    """``W-SATURATION`` (``saturation``) of the regions without a bh_model, each at its worst instant."""
+    from .saturation import saturation_notes
+    regions, names = np.asarray(mesh.regions), list(mesh.region_names)
+    constant = {r: float(inputs.relative_permeability[np.argmax(regions == i)]) for i, r in enumerate(names)
+                if r not in inputs.curves and np.any(regions == i)}
+    doc.diagnostics.extend(saturation_notes(
+        result.magnetic_flux_density, constant, np.asarray(mesh.volumes()), np.asarray(mesh.nodes)[np.asarray(mesh.tets)].mean(axis=1),
+        regions, names, t3._region_materials(doc, mesh), axes=("x", "y", "z"), time=np.asarray(result.time),
+        advice="An inrush current can be far larger. Give the material its B-H curve instead (bh_model)"))
+
+
 def _solve(doc, mesh, route, built, t_mesh, verbose):
     name, p = next(iter(doc.si["physics"].items()))
     path = f"physics.{name}"
@@ -613,6 +625,7 @@ def _solve(doc, mesh, route, built, t_mesh, verbose):
     result = kind(doc, mesh, inputs, solved, route, {"mesh": t_mesh, "solve": time.perf_counter() - t0}, built)
     _check_time_step(doc, inputs, result)
     _check_skin_depth(doc, mesh, inputs, result)
+    _check_saturation(doc, mesh, inputs, result)
     printed = [doc.summary(), *result.result_lines()]
     from .thermal import log_lines_03
     result.log = log_lines_03(doc, printed)
