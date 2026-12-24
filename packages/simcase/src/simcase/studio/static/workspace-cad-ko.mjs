@@ -1622,6 +1622,11 @@ export function cadRefusal({code, params = {}, path = null} = {}, doc = null, {k
         return pair(`The model cannot be shown: the CAD kernel draws no part of${f}. A surface that meets its own axis, such as a torus whose tube touches the axis, can do this; for example, move the profile off the axis.`,
           `모델을 표시할 수 없습니다: CAD 커널이 ${p.face ? `면 ${p.face}` : '어느 면'}을(를) 전혀 그리지 못합니다. 자기 축에 닿는 곡면(관이 축에 닿는 토러스 등)에서 이런 일이 생깁니다. 예를 들어 프로파일을 축에서 떼어 놓으세요.`);
       }
+      // stage 13: the worker's own stop while dividing the surfaces, with the shape worked out and kept for the next
+      // request; asking again skips that part and so has more time, which may still not be enough
+      if (p.reason === 'timeout' && p.during === 'sampling' && p.model_kept === true)
+        return pair('The time ran out while the surfaces were being divided for meshing. The shape itself is done and kept, so trying again has more time for the surfaces. If it stops again, use a larger mesh size or curve tolerance. The model is unchanged.',
+          '메시를 위해 곡면을 나누는 동안 시간이 다 되었습니다. 형상 자체는 완성되어 보관되었으므로, 다시 시도하면 곡면에 쓸 시간이 더 있습니다. 다시 멈추면 메시 크기나 곡선 허용오차를 키우세요. 모델은 바뀌지 않았습니다.', false);
       // the limits of version 7 section 10
       if (p.reason === 'timeout' && during === 'mesh' && enclosureIn(doc))
         return pair(`The CAD worker did not answer in time while preparing the faces for meshing (it may take 60 s plus 3 s per MiB of file text), so meshing was stopped. ${BLOCK_TIME(enclosureIn(doc))[0]} The model is unchanged.`,
