@@ -155,7 +155,7 @@ It also has `contact`, one `ContactSurface3DResult` per pair, and:
   It also says so when the patch that carries most of the force has fewer than 3 elements from its middle to its edge.
   On a quarter model of the sphere, element size over contact radius 1, 0.5, 0.33 and 0.25 gave 1.53, 1.33, 1.21 and 1.19 of the Hertz force.
 - **The largest pressure needs more elements than the force.** A `ContactPressureWarning` says that the contact itself is stiff enough and its largest
-  pressure is not right: 3 to 6 elements from the middle of the patch to its edge (the largest pressure was 1.2 to 1.6 times Hertz's; at Poisson's ratios of 0.45 and 0.49 up to 2.4 times, with a force up to 12 % too high), or a largest
+  pressure is not right: 3 to 6 elements from the middle of the patch to its edge (the largest pressure was 1.2 to 1.6 times Hertz's; at Poisson's ratios of 0.45 and 0.49 up to 2.4 times, with a force up to 16 % too high), or a largest
   pressure more than 12 % above the average around its node, when neighbouring nodes alternate near a Poisson's ratio of 0.5.
   **The elements below the surface count too**: a surface of 8 to 24 elements over bodies one element deep, to a depth of half the contact
   width, gave pressures 1.1 to 1.5 times Hertz's, and less than one element up to 3 times. Fewer than 2 elements to that depth raise
