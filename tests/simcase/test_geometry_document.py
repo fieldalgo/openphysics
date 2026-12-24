@@ -26,9 +26,10 @@ def _docs():
     docs.update({p.name: json.loads(p.read_text(encoding="utf-8"))
                  for p in sorted((ROOT / "examples" / "simcase").glob("*.json"))})
     # The walk covers the flat documents; version 1 examples are checked below, and a machine block
-    # (geometry.machine, the rotating-machine types) or a frame block (geometry.frame) is neither.
+    # (geometry.machine, the rotating-machine types), a frame block (geometry.frame) or a pair of contact
+    # bodies given by their radii (geometry.contact) is neither.
     return {k: v for k, v in docs.items() if "version" not in v.get("geometry", {})
-            and "machine" not in v.get("geometry", {}) and "frame" not in v.get("geometry", {})}
+            and not {"machine", "frame", "contact"} & set(v.get("geometry", {}))}
 
 
 DOCS = _docs()

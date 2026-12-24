@@ -3220,7 +3220,8 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # EHL_DOCUMENT_OUTPUT_ONLY, and give inlet_length and pressure_viscosity_coefficient the places of a document:
     # 915 and 1220 until then.
     assert units.quantity("inlet_length").places == ("document", "api")
-    assert units.quantity("pressure_viscosity_coefficient").places == ("material", "api")
+    assert units.quantity("pressure_viscosity_coefficient").places == ("material", "api", "result")
+    assert units.quantity("reduced_radius").places == ("api", "result")
     assert len(units._ENTRIES) == 920 and len(names) == 1225
 
 
