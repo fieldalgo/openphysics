@@ -846,6 +846,23 @@ def solve_transient_heat_outward(mesh, *, conductivity, volumetric_heat_capacity
         convective = robin_matrix@current-shifted_ambient
         return convective, convective+outward_load
 
+    absolute_mass, absolute_stiffness = abs(mass), abs(stiffness)
+    last = {}
+
+    def step_matrix(step, robin):
+        """M/dt + K (+ H), kept while the step and H stay the same."""
+        if not last or last["step"] != step or last["robin"] is not robin:
+            system = mass/step+stiffness
+            last.clear()
+            last.update(step=step, robin=robin, system=system if robin is None else system+robin)
+        return last["system"]
+
+    def step_factor(system):
+        """The coupling of the free rows of ``step_matrix``'s result to the fixed nodes and the factor of the free block."""
+        if "factor" not in last:
+            last["coupling"], last["factor"] = system[free][:, fixed], splu(system[free][:, free].tocsc())
+        return last["coupling"], last["factor"]
+
     def advance(previous, bc, load, step, boundary=None):
         """One backward-Euler step on NumPy numbers, refined and checked.
 
@@ -855,11 +872,10 @@ def solve_transient_heat_outward(mesh, *, conductivity, volumetric_heat_capacity
         # Full old M*T includes the old fixed-node contribution. Subtracting
         # full A_FC*d_new includes the new one; neither M_FC term is dropped.
         # Without natural data the system and loads are exactly the Dirichlet-only ones.
-        system = mass/step+stiffness
+        system = step_matrix(step, boundary[0] if natural else None)
         forcing = load
         if natural:
             robin_matrix, outward_load, shifted_ambient = boundary
-            system = system+robin_matrix
             forcing = load+shifted_ambient-outward_load
         rhs = forcing+(mass@previous)/step
         current = np.empty(n)
@@ -947,9 +963,9 @@ def solve_transient_heat_outward(mesh, *, conductivity, volumetric_heat_capacity
             current, steps_taken = _radiation_newton(radiating, offsets, start, fixed, free, residual_of,
                                                      solve_increment, scale_of)
         elif len(free):
-            reduced_rhs = rhs[free]-system[free][:, fixed]@current[fixed]
+            coupling, factor = step_factor(system)
+            reduced_rhs = rhs[free]-coupling@current[fixed]
             _finite(reduced_rhs)
-            factor = splu(system[free][:, free].tocsc())
             current[free] = factor.solve(reduced_rhs)
             # Refine the same full BE equation with fixed boundary
             # correction zero. Do not stop on the wide original K|u| scale.
@@ -962,8 +978,8 @@ def solve_transient_heat_outward(mesh, *, conductivity, volumetric_heat_capacity
                 trial_storage = mass@trial_rate
                 trial_spatial = stiffness@centered(current)
                 trial_residual = trial_storage+trial_spatial-load
-                physical_terms = (abs(mass)@abs(trial_rate)
-                                  +abs(stiffness)@abs(centered(current))+abs(load))
+                physical_terms = (absolute_mass@abs(trial_rate)
+                                  +absolute_stiffness@abs(centered(current))+abs(load))
                 if natural:
                     trial_convective, trial_outward = natural_outward(current, boundary)
                     trial_residual = trial_residual+trial_outward
@@ -1001,10 +1017,11 @@ def solve_transient_heat_outward(mesh, *, conductivity, volumetric_heat_capacity
         stored = mass@rate
         spatial = stiff@centered(current)
         residual = stored+spatial-load
-        terms = abs(mass)@abs(rate)+abs(stiff)@abs(current)+abs(load)
+        absolute = absolute_stiffness if stiff is stiffness else abs(stiff)
+        terms = absolute_mass@abs(rate)+absolute@abs(current)+abs(load)
         # The rounding floor of the balance sums scales with the products the residual forms: the stiffness
         # multiplies the centered temperature, not the increment from the offset (galerkin._heat_balance).
-        balance_terms = abs(mass)@abs(rate)+abs(stiff)@abs(centered(current))+abs(load)
+        balance_terms = absolute_mass@abs(rate)+absolute@abs(centered(current))+abs(load)
         convective = None
         if natural:
             convective, outward = natural_outward(current, boundary)
