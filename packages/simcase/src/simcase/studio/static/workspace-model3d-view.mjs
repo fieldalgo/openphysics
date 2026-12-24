@@ -58,7 +58,7 @@ import {ELASTIC,ELASTIC_RECORD,solidOf,addStructure,removeSolid,setSolidSupport,
  heldComponents,STRINGS as SOLID_STRINGS} from './workspace-model3d-structure.mjs';
 import {MODES_RECORD,addModes,setModeCount,setMassDensity,QUANTITIES as MODES_QUANTITIES,quantityOf as modesQuantityOf,modesSurface,modesCut,
  modeText,frequencyRows,modesValueRows,frequenciesCsv,modeShapeCsv,modesProbeText,modesCompareRows,modeCountOf,MAXIMUM_MODES} from './workspace-model3d-modes.mjs';
-import {recordKind,cellCount,cellRows,meshText,elementsHtml,setElementChoice,meanStressRows,stressNote} from './workspace-model3d-cells.mjs';
+import {recordKind,cellCount,cellRows,meshText,elementsHtml,setElementChoice,refusesHexahedra,STRINGS as ELEMENT_WORDS,meanStressRows,stressNote} from './workspace-model3d-cells.mjs';
 // natural frequencies under a static load
 import {isPrestressedRecord,prestressedOf,addPrestressed,removePrestressed,setPrestressedField,useSameSupports,prestressedPage,prestressedRunPage,prestressedSurface,
  prestressedCut,prestressedProbeText,prestressedCompareRows,prestressedListText,prestressedCompleteText,prestressedFrequenciesCsv,prestressedShapeCsv,noticeLines as prestressedNotices,
@@ -2219,6 +2219,8 @@ if(isPrestressedRecord(r))return noted+loadedModesRunPage(i,r);
   if(!refused&&!off&&check?.run?.ok===false&&(heatOf(doc)||solidOf(doc)||nonlinearOf(doc)||thermoOf(doc)||prestressedOf(doc)))
    parts.push(`<div class="mp-message error" data-m3-refusal data-m3-run-refusal><p>${esc(check.run.refused)}</p><div class="mp-message-actions"><button type="button" data-m3-show="${esc(showNode)}">Show</button></div>`+
     (check.run.code?`<details><summary>Details</summary><code>${esc(check.run.code)}</code></details>`:'')+`</div>`);
+  if(refusesHexahedra(doc,refused?.refused,off?.refused,check?.run?.ok===false?check.run.refused:null,failureHere()?.message))
+   parts.push(`<div class="mp-message info" data-m3-use-tetrahedra><p data-cad-ko="${esc(ELEMENT_WORDS.ko.use_tetrahedra)}">${esc(ELEMENT_WORDS.en.use_tetrahedra)}</p><div class="mp-message-actions"><button type="button" data-m3-show="mesh">Show</button></div></div>`);
   if(heat.failure&&runReason({check,doc,failure:heat.failure},WORDS)===heat.failure.message)
    parts.push(`<div class="mp-message error" data-m3-run-failure><p>${esc(heat.failure.message)}</p><div class="mp-message-actions"><button type="button" data-m3-show="${esc(showNode)}">Show</button></div></div>`);
   if(lastNotice)parts.push(`<div class="mp-message ${lastNotice.error?'error" data-m3-use-refusal':'info"'}><p${lastNotice.ko?` data-cad-ko="${esc(lastNotice.ko)}"`:''}>${esc(noticeText(lastNotice))}</p><div class="mp-message-actions">${lastNotice.undo?'<button type="button" data-m3-undo>Undo</button>':''}</div>${lastNotice.details?`<details><summary>Details</summary><code>${esc(lastNotice.details)}</code></details>`:''}</div>`);
