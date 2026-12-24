@@ -110,6 +110,14 @@ the force come from the differences of both. Against the same discrete problem i
 material is within 1.1e-4 of the largest `B` there (within 1e-8 for ratios up to 1e6), except for 10
 problems that are refused. Before, 143 of them were wrong by more than 1 % without a message.
 
+- Registered, not met: no answer that was right moves by more than 1e-9. Of the 3,057 that were right to 1 %, 664 moved
+  more.
+- Registered, not met: no answer ends farther from the reference than before. 5 of the 3,057 did, the largest from
+  4.3e-5 to 4.6e-5, all at ratios above 7e6.
+
+The 664 were themselves farther than 1e-9 from the reference; the 2,267 that were right to 1e-9 moved by less than
+1e-9. The 5 pass the check of the residual, and only the constant taken off `A` changed their rounding.
+
 ## Refusals
 
 Each raises a `ValueError` (a `str` for a quantity raises `TypeError`):

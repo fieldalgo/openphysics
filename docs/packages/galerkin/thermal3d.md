@@ -167,6 +167,12 @@ follows first). Against the same discrete problem in 80-bit arithmetic, over 2,3
 largest there. Before, 10 of them were wrong by 4.4 % to 67 % inside a layer, all at ratios of 8e6 and
 more. The solve with thermal contact, `element_order=2` and transient heat have no such correction.
 
+- Registered, not met: the correction changes the flux alone. With the iteration, 5 of 783 answers changed their
+  temperatures too.
+
+In those 5 the iteration did not accept the correction and the direct solve followed, so the temperatures are the
+direct solve's. With the direct solve all 1,176 kept theirs bit for bit.
+
 JAX or PyTorch values raise
 `TypeError`; the one derivative path is a shape derivative, `motion=MeshMotion(...)` with a
 JAX or PyTorch t ([shape derivatives](shape_derivative.md#3d-steady-heat)).
