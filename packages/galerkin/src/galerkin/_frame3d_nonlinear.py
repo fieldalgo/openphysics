@@ -1310,7 +1310,7 @@ def _place_one(system, out, a, start, b, tol, limit):
     if not refined:
         out.warnings.append(f"after step {after}: a critical point between load factors {start.load_factor:.9g} and "
                             f"{b.load_factor:.9g} could not be placed to {PLACEMENT:g} L_c by bisection ({failure}); "
-                            f"the bracket reached, {width:.3g} in scaled displacement (load factors "
+                            f"the bracket reached, {width / system.lc:.3g} L_c in scaled displacement (load factors "
                             f"{lo.load_factor:.9g} to {hi.load_factor:.9g}), is reported")
     n = len(system.free)
     index = min(lo.count, hi.count)

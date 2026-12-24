@@ -429,11 +429,18 @@ A step that cannot be completed raises **`FrameNonlinearError`**. Its message sa
     singular along the buckling mode, and the rounding of the internal force, amplified by it, keeps the Newton
     correction above the increment test. The bisection then stops before 1e-6 L_c: the bracket it reached is
     reported, with `refined` False and a warning. On the 8-element pinned arches of the tests (half-angles 30° and
-    60°) it reaches 2.4e-5 to 6.5e-3 in scaled displacement, and the interpolated load factor is the same, to
+    60°) it reaches 2.4e-5 to 6.5e-3 m in scaled displacement, and the interpolated load factor is the same, to
     1e-6, with the default steps and with fixed steps long enough to hold the bifurcation and the limit point in
     one step. Amendment 2's placement to 1e-6 L_c is not reached there. Before these changes the bisection gave up
     at once, the bracket was the whole step, and a long step called the bifurcation a "limit" at a wrong load (on
     the 30° arch 3.77, 2.27 and 4.37 for 3.92 with fixed steps of 0.8, 1 and 1.2).
+    The warning gives the bracket reached in units of L_c (the mean member length), as the placement tolerance is.
+    The record's `bracket_width` is in the model's length unit. Near such a point the iteration counts, and so where
+    the bisection stops and the steps that follow, are set by rounding: the same frame in m and in mm can take other
+    steps after it and report other states, along the same equilibrium path. A shallow dome of 3 rings and 7 ribs
+    (rise 1 m, 50 kN at the apex) has the same states in m and mm up to its bifurcation at λ 1.589, and different
+    steps after it, with the same later limit point (to 1e-12). With the SkylakeX kernel its bisection stops at
+    7.5e-5 L_c in m and at 1.2e-3 L_c in mm.
   - **No branch switching.** The path stays on the primary branch through a bifurcation. To follow a buckled branch,
     add an imperfection, for example a lateral force of 1e-3 times the load at the loaded node.
 
