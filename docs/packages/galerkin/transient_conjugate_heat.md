@@ -154,7 +154,13 @@ conjugate to x. Amendment 1 said "in t"; the two are equivalent. The checks befo
 
 The model's conditions hold at both Péclet numbers: wall Biot number `5e-3`, wall axial Péclet number `5e4`, axial
 wall conduction `2e-8`, and the outlet more than `10 H_f Pe^(1/2)` beyond the station. They are met with a thin wall
-of large heat capacity (`rho_c_s = 4.18e8` J/(m³ K), which warns as outside the usual range).
+of large heat capacity (`rho_c_s = 4.18e8` J/(m³ K), which warns as outside the usual range). No physical pair of
+materials meets both wall conditions at this Péclet number:
+- The wall axial Péclet number is `U H_f / alpha_s = Pe Bi_w beta (H_f / H_s)^2`.
+- With `Bi_w <= 1e-2` at `Pe = 1e3`, reaching `1e3` needs `beta (H_f / H_s)^2 >= 100`.
+- For a heat capacity ratio `beta` near 1, as G3b has, that means a wall at least 10 times thinner than the fluid
+  layer with at least 10 times its volumetric heat capacity, about `4e7` J/(m³ K) beside water.
+- Solids reach about `4e6` J/(m³ K).
 
 ### Causes of the criteria not met
 
