@@ -6,11 +6,11 @@
  "length_units": ["pm", "nm", "Angstrom", "um", "mm", "cm", "m", "in", "mil"],
  "qualifier_words": {
   "direction": ["inward", "outward"],
-  "role": ["ambient", "reference", "initial", "stress_free", "prescribed", "target", "generated", "transferred", "evaluation", "unnormalized", "mass_normalized", "saturated", "modal", "missing_mass", "static", "cumulative", "rms", "bulk", "curve", "unbiased", "region", "interface"],
+  "role": ["ambient", "reference", "initial", "stress_free", "prescribed", "target", "generated", "transferred", "evaluation", "unnormalized", "mass_normalized", "saturated", "modal", "missing_mass", "static", "cumulative", "rms", "bulk", "curve", "unbiased", "region", "interface", "interface_positive", "interface_negative"],
   "statistic": ["maximum", "minimum", "mean"],
   "component": ["x", "y", "z", "r", "xx", "yy", "zz", "xy", "yz", "xz", "rr", "rz", "hoop"]
  },
- "output_only_words": ["evaluation", "unnormalized", "mass_normalized", "missing_mass", "static", "cumulative", "curve", "unbiased", "region", "interface"],
+ "output_only_words": ["evaluation", "unnormalized", "mass_normalized", "missing_mass", "static", "cumulative", "curve", "unbiased", "region", "interface", "interface_positive", "interface_negative"],
  "symbols": {
   "pm": {"name": "picometre", "dimension": {"L": 1}, "factor": "1/1000000000000"},
   "nm": {"name": "nanometre", "dimension": {"L": 1}, "factor": "1/1000000000"},
@@ -2255,7 +2255,7 @@
    "domain": null,
    "band": null,
    "places": ["result"],
-   "qualifiers": {"role": ["interface"]},
+   "qualifiers": {"role": ["interface", "interface_positive", "interface_negative"]},
    "description": {"en": "Free charge: the free charge density integrated over the full revolution of an axisymmetric model (output).", "ko": "자유 전하. 자유 전하 밀도를 축대칭 모델의 전체 회전에서 적분한 값(출력)."}
   },
   "free_charge_per_depth": {
@@ -2267,7 +2267,7 @@
    "domain": null,
    "band": null,
    "places": ["result"],
-   "qualifiers": {"role": ["interface"]},
+   "qualifiers": {"role": ["interface", "interface_positive", "interface_negative"]},
    "description": {"en": "Free charge per metre of depth: the free charge density integrated over the cross-section (output).", "ko": "깊이 1 m당 자유 전하. 자유 전하 밀도를 단면에서 적분한 값(출력)."}
   },
   "capacitance": {

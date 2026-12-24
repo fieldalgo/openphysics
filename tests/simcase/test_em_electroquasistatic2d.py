@@ -146,14 +146,14 @@ def own_arguments(doc, mesh, signals):
 
 
 GRID = np.array([0.0, 1e-3, 2e-3, 3e-3, 5e-3, 7e-3])
-SINE = {"waveform": "sine", "amplitude": "2 V", "frequency": "60 Hz", "phase": "0.5 rad"}
+SINE = {"waveform": "sine", "amplitude": "2 V", "frequency": "20 Hz", "phase": "0.5 rad"}
 TABLE = {"waveform": "table", "time": {"unit": "ms", "values": [0, 4, 7]}, "values": {"unit": "V", "values": [0, 1, 0.5]}}
 CASES_T = {
     "layers": (two_layers(TRANSIENT, "5 V", time=GRID), {"bottom": 0.0, "top": 5.0}),
     "floating": (floating(TRANSIENT, time=GRID), {"top": 1.0, "bottom": 0.0, "ring": -0.5}),
     "three": (three(TRANSIENT, {"bottom": "0 V", "wire": SINE, "top": TABLE}, time=GRID,
                     time_integration="backward_euler"),
-              {"bottom": 0.0, "wire": lambda t: 2.0 * math.sin(2 * math.pi * 60.0 * t + 0.5),
+              {"bottom": 0.0, "wire": lambda t: 2.0 * math.sin(2 * math.pi * 20.0 * t + 0.5),
                "top": lambda t: float(np.interp(t, [0.0, 0.004, 0.007], [0.0, 1.0, 0.5]))}),
 }
 
@@ -487,6 +487,101 @@ def test_k10_the_inductance_of_a_current_path(part, warned):
     assert codes(r) == warned
     if warned:
         assert "inductance" in r.doc.diagnostics[-1].message
+
+
+# ----------------------------------------------------------------------------- an independent review's findings (post hoc)
+
+def inductive_part(r, k=0):
+    """The estimated part of the terminals' impedance that the missing induction makes."""
+    apparent = abs(0.5 * sum(r.voltages[n] * np.conj(r.current[k, j]) for j, n in enumerate(r.conductors)))
+    return r.inductive_part()(k) / apparent
+
+
+def wet_layer(sigma, frequency=1e7):
+    wet = {"wet": {"relative_permittivity": 80, "electrical_conductivity": f"{sigma!r} S/m"}}
+    return eqs(HARMONIC, (0, 500, 0, 1), {"bottom": "0 V", "top": "1 V"}, materials=wet, background="wet", size=1,
+               frequency=[frequency])
+
+
+def test_a_long_conducting_layer_between_electrodes_is_a_line():
+    """Fed at one end, its admittance is that of a line, tanh(g L)/(g L) of the quasistatic one with g^2 = -i omega mu0
+    (sigma - i omega eps): the first-order part |g L|^2/3 is the estimate, below and above the 5 % limit."""
+    omega_eps = 2 * math.pi * 1e7 * 80 * epsilon_0
+    r = solve(wet_layer(1.05 * omega_eps))
+    first = 2 * math.pi * 1e7 * mu_0 * abs(1.05 * omega_eps - 1j * omega_eps) * 0.5 ** 2 / 3
+    assert abs(inductive_part(r) / first - 1.0) <= 1e-2 and codes(r) == QUASISTATIC
+    per_hertz = 2 * math.pi * mu_0 * 1.0 * 0.5 ** 2 / 3                                       # at 1 S/m
+    assert codes(solve(wet_layer(1.0, 0.04 / per_hertz))) == []
+    assert codes(solve(wet_layer(1.0, 0.06 / per_hertz))) == QUASISTATIC
+
+
+def hairpin(dimension, second="copper"):
+    """Two copper sheets (tubes) 0.1 mm thick, about 4 mm apart and 20 mm long, joined at the top; electrodes at the feet."""
+    x = 10 if dimension == "axisymmetric" else 5
+    gap = 4 if dimension == "axisymmetric" else 4.1
+    feet = {k: {"boundary": {"any": [f"{v}.{side}" for side in ("left", "right", "top")]}} for k, v in
+            (("one", "foot1"), ("two", "foot2"))}
+    return eqs(HARMONIC, (0, 2 * x + gap, 0, 26), {"one": "0 V", "two": "1 V"}, dimension=dimension, size=1,
+               materials={"air": {}, "copper": COPPER, "same": COPPER}, frequency=[1e4], selections=feet,
+               features=[rect("near", x, 1, 0.1, 20, "copper"), rect("far", x + gap, 1, 0.1, 20, second),
+                         rect("web", x, 21, gap + 0.1, 0.1, "copper"), rect("foot1", x, 0, 0.1, 1, None),
+                         rect("foot2", x + gap, 0, 0.1, 1, None)])
+
+
+@pytest.mark.parametrize("dimension, reviewed", [("axisymmetric", 0.82), ("2d", 0.83)])
+def test_the_field_between_go_and_return_counts(dimension, reviewed):
+    r = solve(hairpin(dimension))
+    assert abs(inductive_part(r) / reviewed - 1.0) <= 0.2 and codes(r) == QUASISTATIC
+    parted = solve(hairpin(dimension, "same"))                     # the same copper in two regions
+    assert abs(inductive_part(parted) / inductive_part(r) - 1.0) <= 1e-9 and codes(parted) == QUASISTATIC
+
+
+def test_opposite_charges_on_two_faces_are_both_given():
+    t = np.arange(0.0, 0.06 + 1e-9, 2.5e-4)
+    materials = {"oil": {"relative_permittivity": 2.2, "electrical_conductivity": "3e-9 S/m"},
+                 "board": {"relative_permittivity": 4.4, "electrical_conductivity": "1e-10 S/m"}}
+    r = solve(eqs(TRANSIENT, (0, 4, 0, 3), {"bottom": "0 V", "top": "1 kV"}, materials=materials, background="oil",
+                  features=[rect("board", 0, 1, 4, 1, "board")], time=t))
+    (names, total), = r.interface_charge.items()
+    plus, minus = r.interface_charge_by_sign[names]
+    # two oil layers in series are one of 2 mm: the charge of one face is the free charge between it and the board
+    _u, face, _q = two_layer_plate_step(thickness=(2e-3, 1e-3), relative_permittivity=(2.2, 4.4),
+                                        electrical_conductivity=(3e-9, 1e-10), electric_potential=1000.0, time=t)
+    face = 4e-3 * face
+    assert np.max(np.abs(plus - face)) <= 1e-4 * face[-1] and np.max(np.abs(minus + face)) <= 1e-4 * face[-1]
+    assert face[-1] == pytest.approx(1.2365e-7, rel=1e-4)
+    assert np.max(np.abs(plus + minus - total)) <= 1e-12 * face[-1]
+    entry, = r.summary()["interfaces"]
+    assert entry["positive_free_charge_per_depth_at_end"]["value"] == plus[-1]
+    assert entry["negative_free_charge_per_depth_at_end"]["value"] == minus[-1]
+
+
+def test_warnings_of_a_run_can_be_accepted(tmp_path):
+    from simcase.cli import main
+
+    def end(name, doc):
+        path = tmp_path / f"{name}.json"
+        path.write_text(json.dumps(doc), encoding="utf-8")
+        return main(["run", str(path), "--strict", "-q", "-o", str(tmp_path / name)])
+    long_steps = two_layers(TRANSIENT, time=[0.0, 1.0, 2.0])
+    assert end("refused", long_steps) == 3
+    long_steps["study"]["time"] = {"value": long_steps["study"]["time"], "accept": {"W-CHARGE-REVERSAL": "only the end counts"}}
+    assert end("accepted", long_steps) == 0
+    coarse = two_layers(TRANSIENT, SINE, time=[0.0, 0.004, 0.008])
+    assert end("coarse", coarse) == 3 and not (tmp_path / "coarse" / "summary.json").exists()          # before the solve
+    coarse["study"]["time"] = {"value": coarse["study"]["time"], "accept": {"W-WAVEFORM-SAMPLING": "a first look"}}
+    assert end("coarse_accepted", coarse) == 0
+    layer = wet_layer(1.0)
+    assert end("layer", layer) == 3
+    layer["physics"]["e"]["frequency"] = {"value": layer["physics"]["e"]["frequency"],
+                                          "accept": {"W-QUASISTATIC": "a check of the static limit"}}
+    assert end("layer_accepted", layer) == 0
+
+
+@pytest.mark.parametrize("steps, warned", [(20, []), (19, [("W-WAVEFORM-SAMPLING", "study.time")])])
+def test_a_sine_needs_twenty_steps_in_a_period(steps, warned):
+    doc = eqs(TRANSIENT, (0, 4, 0, 2), {"bottom": "0 V", "top": SINE}, time=np.arange(steps + 1) / (20.0 * steps))
+    assert codes(solve(doc)) == warned
 
 
 # ----------------------------------------------------------------------------- K11

@@ -119,13 +119,13 @@ def own_arguments(doc, mesh, signals):
 
 
 GRID = np.array([0.0, 1e-3, 2e-3, 3e-3, 5e-3, 7e-3])
-SINE = {"waveform": "sine", "amplitude": "2 V", "frequency": "60 Hz", "phase": "0.5 rad"}
+SINE = {"waveform": "sine", "amplitude": "2 V", "frequency": "20 Hz", "phase": "0.5 rad"}
 LOSSY = {**FILLED, "slab": {"relative_permittivity": {"re": 5.0, "im": 0.1}}}
 CASES_T = {
     "layers": (two_layers(TRANSIENT, "5 V", time=GRID), {"z0": 0.0, "z1": 5.0}),
     "floating": (floating(TRANSIENT, time=GRID), {"z0": 0.0, "z1": 1.0, "pin": -0.5}),
     "sine": (floating(TRANSIENT, {"z0": "0 V", "pin": SINE, "z1": "1 V"}, time=GRID, time_integration="backward_euler"),
-             {"z0": 0.0, "pin": lambda t: 2.0 * math.sin(2 * math.pi * 60.0 * t + 0.5), "z1": 1.0})}
+             {"z0": 0.0, "pin": lambda t: 2.0 * math.sin(2 * math.pi * 20.0 * t + 0.5), "z1": 1.0})}
 CASES_H = {
     "layers": (two_layers(HARMONIC, "5 V", frequency=[50, 1000]), {"z0": 0.0, "z1": 5.0}),
     "floating": (floating(HARMONIC, frequency=[50]), {"z0": 0.0, "z1": 1.0, "pin": -0.5}),
@@ -303,6 +303,24 @@ def test_k10_a_reversed_charge_and_potentials_that_meet():
     matrix = eqs(HARMONIC, cube, {"x0": "1 V", "y0": "1 V", "x1": "0 V"}, frequency=[50],
                  admittance_matrix={"ground": ["x1"]})
     assert codes(solve(matrix)) == [("W-POTENTIAL-JUMP", f"{V}.x1"), ("W-POTENTIAL-JUMP", f"{P}.admittance_matrix")]
+
+
+def test_long_layers_and_loops_of_conductor_are_named():
+    """An independent review's cases (post hoc): judged by the size of joined conducting regions across the current."""
+    wet = {"wet": {"relative_permittivity": 80, "electrical_conductivity": "1 S/m"}}
+
+    def layer(part):
+        frequency = part / (2 * math.pi * mu_0 * 0.5 ** 2 / 3)
+        return eqs(HARMONIC, (0, 500, 0, 20, 0, 2), {"z0": "0 V", "z1": "1 V"}, materials=wet, background="wet", size=10,
+                   frequency=[frequency])
+    assert codes(solve(layer(0.04))) == [] and codes(solve(layer(0.06))) == QUASISTATIC
+    for second in ("copper", "same"):                               # in one region, and in two
+        loop = eqs(HARMONIC, (0, 14, 0, 4, 0, 14), {"foot1": "0 V", "foot2": "1 V"}, size=2,
+                   materials={"air": {}, "copper": COPPER, "same": COPPER}, frequency=[1e4],
+                   features=[box("near", (4, 4.5, 1, 3, 2, 12), "copper"), box("far", (9, 9.5, 1, 3, 2, 12), second),
+                             box("web", (4, 9.5, 1, 3, 12, 12.5), "copper"), box("foot1", (4, 4.5, 1, 3, 1, 2), None),
+                             box("foot2", (9, 9.5, 1, 3, 1, 2), None)])
+        assert codes(solve(loop)) == QUASISTATIC
 
 
 # ----------------------------------------------------------------------------- K11

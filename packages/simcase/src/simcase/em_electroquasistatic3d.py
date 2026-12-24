@@ -172,6 +172,41 @@ class TransientElectroquasistatic3DRunResult(_Solid, eqs.TransientElectroquasist
 class HarmonicElectroquasistatic3DRunResult(_Solid, eqs.HarmonicElectroquasistatic2DRunResult):
     """An em.electroquasistatic3d result in SI, totals: complex peak phasors under exp(-i omega t), the frequency first."""
     kind = HARMONIC
+    INDUCTANCE = ("the inductance of the currents in its conducting parts, which is left out, may make a reactance of up "
+                  "to about {:.2g} % of the impedance between the conductors (judged from their size across the current)")
+
+    def inductive_part(self):
+        """As in 2D, but estimated: each body of joined conducting regions counts ``omega mu0 |kappa| D^2 / 3`` of its complex
+        power, with D its bounding box's longest side across the current. That is exact to first order for a layer between
+        electrodes fed at one end; for a loop it is too large."""
+        from scipy.constants import epsilon_0, mu_0
+        from scipy.sparse import csr_matrix
+        from scipy.sparse.csgraph import connected_components
+        x, nodes, regions = self.node_coordinates, self._region_nodes(), np.asarray(self.mesh.regions)
+        names = self.mesh.region_names
+        sigma = np.array([self.solver_arguments["electrical_conductivity"][r] for r in names])
+        eps = np.array([complex(self.solver_arguments["relative_permittivity"][r]) for r in names]) * epsilon_0
+        volumes = self._measure()
+
+        def power(k):
+            omega = 2.0 * np.pi * self.frequency[k]
+            conducting = np.flatnonzero(sigma > omega * eps.real)
+            if not len(conducting):
+                return 0.0
+            member = csr_matrix((np.ones(sum(len(nodes[i]) for i in conducting)),
+                                 (np.concatenate([np.full(len(nodes[i]), j) for j, i in enumerate(conducting)]),
+                                  np.concatenate([nodes[i] for i in conducting]))), (len(conducting), len(x)))
+            bodies, label = connected_components(member @ member.T, directed=False)
+            kappa, total = np.abs(sigma - 1j * omega * eps), 0.0
+            square = np.abs(np.asarray(self.solved[k].electric_field)) ** 2 * volumes[:, None]
+            for body in range(bodies):
+                mine = conducting[label == body]
+                sides = np.ptp(x[np.unique(np.concatenate([nodes[i] for i in mine]))], axis=0)
+                across = np.array([max(np.delete(sides, d)) for d in range(3)])
+                for i in mine:
+                    total += omega * mu_0 * kappa[i] ** 2 / 6.0 * float(square[regions == i].sum(axis=0) @ across ** 2)
+            return total
+        return power
 
 
 def _kind(name, precedence, result):

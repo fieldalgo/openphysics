@@ -42,6 +42,9 @@ relaxation of the 2D example as a plate.
 - **Totals**: every charge, current, power, energy and admittance is a total (C, A, W, J, S), without `_per_depth`.
 - **Arrays**: `tetrahedra` and `tetrahedron_regions` instead of the triangles, and three field components.
 - **`W-POTENTIAL-JUMP`** needs a common edge: two conductors that touch at a corner point alone have a finite charge.
+- **`W-QUASISTATIC`** has no exact field to use: each body of joined conducting regions counts ωμ0|σ − iωε|D²/3 of its share
+  of the terminals' power, D the longest side of its bounding box across the current. That is right for a layer between
+  electrodes fed at one end and too large for a loop, so the message says «up to».
 - **Region names**: on the extrusion route a region has its material's name.
 
 ## Size

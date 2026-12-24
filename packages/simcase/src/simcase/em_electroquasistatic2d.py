@@ -62,6 +62,8 @@ MAXIMUM_BYTES = 2 * 1024 ** 3
 WAVELENGTH_PART = 1 / 20
 #: the estimated part of the terminals' impedance that the missing inductance of a conductor makes
 IMPEDANCE_PART = 0.05
+#: the fewest steps in a period of a sine without W-WAVEFORM-SAMPLING
+STEPS_PER_PERIOD = 20
 CURRENT_NOTE = ("current is the conduction current alone; the charge a conductor delivers contains the displacement "
                 "current, and its difference over a step divided by the step is the mean total current")
 LIMIT_NOTE = ("no magnetic induction: no skin effect, no inductance and no wave propagation; no breakdown or discharge")
@@ -112,6 +114,8 @@ def _slots(kind):
                 {"pattern": f"{p}.{MATRIX}", "kind": "structural", "forms": ["OBJECT"]},
                 {"pattern": f"{p}.{MATRIX}.ground", "kind": "structural", "forms": ["LIST"], "required": True},
                 {"pattern": f"{p}.{MATRIX}.ground[]", "kind": "string"}]
+    if in_time(kind):
+        out.append({"pattern": "study.time", "kind": "override", "forms": ["AV", "TA"]})      # accept for a run's warnings
     out += [{"pattern": f"{p}.{key}", "kind": "refused", "code": "E-CONTRACT", "message": message}
             for key, message in {**_REFUSED, **_other_keys(kind)}.items()]
     out += [{"pattern": "materials.*", "kind": "override", "library": "vacuum",
@@ -181,6 +185,7 @@ def _check_run(doc, p, path):
     """The study or the frequencies, the admittance matrix and ``results.plots``."""
     if in_time(p["type"]):
         _check_study(doc, p["type"])
+        _flag_sampling(doc, p, doc.si["study"]["time"])
     else:
         _check_frequency(doc, p, path)
     if doc.si["results"].get("plots"):
@@ -363,8 +368,60 @@ def _region_extents(x, cells, mesh, axisymmetric=False):
             for i, name in enumerate(mesh.region_names) if np.any(regions == i)}, float(whole)
 
 
-def quasistatic_findings(tables, extents, longest, frequency, loss, apparent):
-    """``{region: reason}`` of the sizes at which what this model leaves out matters at ``frequency``.
+def missing_reactance(x, cells, held, axisymmetric):
+    """The function ``J (M, 2) -> int |H|^2 dV`` of the magnetic field that the solved currents make in the plane (per metre
+    of depth; in a revolution, of the whole of it).
+
+    The total current density has no divergence, so its stream function is that field: ``J = curl H`` in a plane, and
+    ``J = curl (I / 2 pi r)`` with I the current through the circle of radius r in a revolution. It is found by least
+    squares on the P1 mesh, up to one constant per connected part. In a revolution I is 0 on the axis. Without an axis the
+    field is 0 outside one of the insulated sides; of those the one of the smallest energy is taken. ``held`` are the
+    conductors' nodes."""
+    import scipy.sparse as sp
+    from scipy.sparse.csgraph import connected_components
+    from scipy.sparse.linalg import splu
+    p, n = x[cells], len(x)
+    area2 = (p[:, 1, 0] - p[:, 0, 0]) * (p[:, 2, 1] - p[:, 0, 1]) - (p[:, 2, 0] - p[:, 0, 0]) * (p[:, 1, 1] - p[:, 0, 1])
+    edge = np.roll(p, -1, axis=1) - np.roll(p, 1, axis=1)
+    grad, area = np.stack([edge[..., 1], -edge[..., 0]], axis=2) / area2[:, None, None], np.abs(area2) / 2.0
+    radius = 2.0 * np.pi * p[..., 0].mean(axis=1) if axisymmetric else np.ones(len(cells))
+    rows, columns = np.repeat(cells, 3, axis=1).ravel(), np.tile(cells, 3).ravel()
+    stiffness = sp.csc_matrix(((np.einsum("tad,tbd->tab", grad, grad) * area[:, None, None]).ravel(), (rows, columns)), (n, n))
+    parts, label = connected_components(stiffness, directed=False)
+    free = np.setdiff1d(np.arange(n), [np.flatnonzero(label == k)[0] for k in range(parts)])
+    factor = splu(stiffness[free][:, free])
+    sides = np.sort(np.concatenate([cells[:, [0, 1]], cells[:, [1, 2]], cells[:, [2, 0]]]), axis=1)
+    sides, times = np.unique(sides, axis=0, return_counts=True)
+    outer = sides[times == 1]
+    on_axis = np.flatnonzero(x[:, 0] == 0) if axisymmetric else np.zeros(0, dtype=int)
+    insulated = np.unique(outer[~np.isin(outer, held).all(axis=1)])
+    part_of, weight = label[cells[:, 0]], area / radius
+    local = weight[:, None, None] * (np.ones((3, 3)) + np.eye(3)) / 12.0        # the P1 mass matrix of each triangle
+
+    def energy(current_density):
+        turned = np.stack([current_density[:, 1], -current_density[:, 0]], axis=1) * radius[:, None]       # grad I, or -grad H
+        load = np.zeros(n, dtype=complex)
+        np.add.at(load, cells, np.einsum("tad,td->ta", grad, turned) * area[:, None])
+        h = np.zeros(n, dtype=complex)
+        h[free] = factor.solve(load[free].real) + 1j * factor.solve(load[free].imag)
+        total = 0.0
+        for k in range(parts):
+            mine = part_of == k
+            v, m = h[cells[mine]], local[mine]
+            square = float(np.einsum("ta,tab,tb->", v.real, m, v.real) + np.einsum("ta,tab,tb->", v.imag, m, v.imag))
+            mean, size = np.einsum("tab,tb->", m, v), float(m.sum())
+            nodes = on_axis[label[on_axis] == k]
+            nodes = nodes if len(nodes) else insulated[label[insulated] == k]
+            zero = h[nodes] if len(nodes) else np.array([mean / size])
+            zero = zero[np.argmin(np.abs(zero - mean / size))]
+            total += square - 2.0 * float(zero.real * mean.real + zero.imag * mean.imag) + float(np.abs(zero) ** 2) * size
+        return total
+    return energy
+
+
+def quasistatic_findings(tables, extents, longest, frequency, loss, apparent, inductance=True):
+    """``{region: reason}`` of the sizes at which what this model leaves out matters at ``frequency``; without
+    ``inductance`` the second of the three below is left to the caller, who has a better estimate over the limit.
 
     A conducting region (sigma above omega eps) with its shortest side w over its skin depth delta: its loss and current
     distribution are wrong (at w = delta by 0.1 to 0.6 %, growing as the fourth power). One whose missing reactance,
@@ -383,7 +440,7 @@ def quasistatic_findings(tables, extents, longest, frequency, loss, apparent):
                 continue
             part = (w / (2.0 * depth)) ** 2 * (0.25 + math.log(2.0 * longest / w)) * loss[region] / apparent \
                 if apparent > 0 else 0.0
-            if part > IMPEDANCE_PART:
+            if inductance and part > IMPEDANCE_PART:
                 out[region] = (f"the inductance of a current through it, which is left out, is about {100 * part:.2g} % of "
                                "the impedance between the conductors")
         else:
@@ -441,6 +498,20 @@ def _solve_transient(doc, mesh, region_materials, kwargs, taken, touching, solve
     return result_class(doc, mesh, region_materials, kwargs, taken, solved, {}, [], values)
 
 
+def _flag_sampling(doc, p, time):
+    """``W-WAVEFORM-SAMPLING`` for the sine whose period holds the fewest of the longest steps, before the solve."""
+    sines = {n: float(s["frequency"]) for n, s in p[KEY].items() if isinstance(s, dict) and s["waveform"] == "sine"}
+    if not sines:
+        return
+    name = max(sines, key=sines.get)
+    step = float(np.max(np.diff(time)))
+    if step * sines[name] * STEPS_PER_PERIOD > 1.0 + 1e-9 and "W-WAVEFORM-SAMPLING" not in [d.code for d in doc.diagnostics]:
+        harmonic.warn(doc, "W-WAVEFORM-SAMPLING", "study.time", (
+            f"the longest step, {step:.4g} s, leaves {1.0 / (step * sines[name]):.3g} steps in a period of {name!r} "
+            f"({sines[name]:.6g} Hz): the wave is read at the instants alone, and the charges and currents between them are "
+            f"not followed. Take at least {STEPS_PER_PERIOD} steps in a period"))
+
+
 def _warn_reversal(doc, kwargs, message):
     from scipy.constants import epsilon_0
     eps, sigma = kwargs["relative_permittivity"], kwargs["electrical_conductivity"]
@@ -469,17 +540,25 @@ def _solve_harmonic(doc, mesh, region_materials, kwargs, taken, touching, solve,
                           names if matrices is not None else [])
     extents, longest = _region_extents(result.node_coordinates, result.cells, mesh, result.axisymmetric)
     worst = {}
+    estimate = result.inductive_part()
     for k, f in enumerate(frequencies):
         apparent = abs(0.5 * sum(result.voltages[n] * np.conj(result.current[k, j])
                                  for j, n in enumerate(result.conductors)))
         found = quasistatic_findings(kwargs, extents, longest, f,
-                                     dict(zip(mesh.region_names, result.region_joule_power[k])), apparent)
+                                     dict(zip(mesh.region_names, result.region_joule_power[k])), apparent,
+                                     inductance=False)
+        part = estimate(k) / apparent if apparent > 0 else 0.0
+        if part > IMPEDANCE_PART:
+            found[None] = result.INDUCTANCE.format(100 * part)
+        else:
+            found = quasistatic_findings(kwargs, extents, longest, f,
+                                         dict(zip(mesh.region_names, result.region_joule_power[k])), apparent)
         for region, reason in found.items():
             if f >= worst.get(region, (0.0, ""))[0]:
                 worst[region] = (f, reason)
     for region, (f, reason) in worst.items():
         harmonic.warn(doc, "W-QUASISTATIC", f"{path}.frequency",
-                      f"region {region!r} at {f:.6g} Hz: {reason}. This model has no magnetic induction; use an eddy-current "
+                      f"{'the model' if region is None else f'region {region!r}'} at {f:.6g} Hz: {reason}. This model has no magnetic induction; use an eddy-current "
                       "or a full-wave kind, or a lower frequency")
     return result
 
@@ -671,35 +750,54 @@ class TransientElectroquasistatic2DRunResult(_Electroquasistatic2DRunResult):
         return (np.stack([v[:, n].min(axis=1) for n in nodes], axis=1),
                 np.stack([v[:, n].max(axis=1) for n in nodes], axis=1))
 
-    @property
-    def interface_charge(self) -> dict:
-        """{(regions that meet, sorted by document order): (S,) free charge on their common nodes}, conductors' nodes
-        left out: with uncharged starts all free charge gathers there."""
+    def _interface_nodes(self) -> dict:
+        """{(regions that meet, in the mesh's order): their common nodes}, without the conductors' nodes."""
         member = np.zeros((len(self.mesh.nodes), len(self.mesh.region_names)), dtype=bool)
         for i, nodes in enumerate(self._region_nodes()):
             member[nodes, i] = True
         held = np.concatenate([ids for ids, _v in self.solver_arguments["conductors"].values()])
         shared = np.setdiff1d(np.flatnonzero(member.sum(axis=1) > 1), held)
-        out, q = {}, self.free_charge
+        out = {}
         for row in np.unique(member[shared], axis=0)[::-1]:
             nodes = shared[np.all(member[shared] == row, axis=1)]
-            out[tuple(r for r, there in zip(self.mesh.region_names, row) if there)] = q[:, nodes].sum(axis=1)
+            out[tuple(r for r, there in zip(self.mesh.region_names, row) if there)] = nodes
         return out
+
+    @property
+    def interface_charge(self) -> dict:
+        """{(regions that meet, in the mesh's order): (S,) free charge on their common nodes}, conductors' nodes left out:
+        with uncharged starts all free charge gathers there. It adds up over the whole interface, so the opposite charges on
+        two faces of a body cancel in it: see ``interface_charge_by_sign``."""
+        q = self.free_charge
+        return {names: q[:, nodes].sum(axis=1) for names, nodes in self._interface_nodes().items()}
+
+    @property
+    def interface_charge_by_sign(self) -> dict:
+        """{regions: ((S,) the sum over the nodes with a positive charge, (S,) over those with a negative one)}."""
+        q = self.free_charge
+        return {names: (np.maximum(q[:, nodes], 0.0).sum(axis=1), np.minimum(q[:, nodes], 0.0).sum(axis=1))
+                for names, nodes in self._interface_nodes().items()}
 
     def arrays(self) -> dict:
         low, high = self.region_electric_potential_range
-        interfaces = self.interface_charge
+        interfaces, signs = self.interface_charge, self.interface_charge_by_sign.values()
         q = self._q
+
+        def stacked(columns):
+            columns = list(columns)
+            return np.stack(columns, axis=1) if columns else np.zeros((len(self.time), 0))
         return {**self._mesh_arrays(), "time": self.time, "electric_potential": self.electric_potential,
                 "electric_field": self.electric_field, q("free_charge"): self.free_charge, q("charge"): self.charge,
                 q("current"): self.current, q("joule_power"): self.joule_power, q("stored_energy"): self.stored_energy,
                 q("region_joule_power"): self.region_joule_power, "minimum_electric_potential": low,
                 "maximum_electric_potential": high,
-                q("interface_free_charge"): np.stack(list(interfaces.values()), axis=1) if interfaces
-                else np.zeros((len(self.time), 0))}
+                q("interface_free_charge"): stacked(interfaces.values()),
+                q("interface_positive_free_charge"): stacked(plus for plus, _minus in signs),
+                q("interface_negative_free_charge"): stacked(minus for _plus, minus in signs)}
 
     def field_specs(self) -> dict:
         q, regions = self._q, list(self.mesh.region_names)
+        interfaces = [" | ".join(names) for names in self._interface_nodes()]
         return self._specs({
             "time": ("time", "times", None, None),
             "electric_potential": ("electric_potential", "times_nodes", None, "time"),
@@ -712,8 +810,8 @@ class TransientElectroquasistatic2DRunResult(_Electroquasistatic2DRunResult):
             q("region_joule_power"): (q("region_joule_power"), "times_regions", regions, "time"),
             "minimum_electric_potential": ("minimum_electric_potential", "times_regions", regions, "time"),
             "maximum_electric_potential": ("maximum_electric_potential", "times_regions", regions, "time"),
-            q("interface_free_charge"): (q("interface_free_charge"), "times_interfaces",
-                                      [" | ".join(names) for names in self.interface_charge], "time")})
+            **{q(name): (q(name), "times_interfaces", interfaces, "time") for name in (
+                "interface_free_charge", "interface_positive_free_charge", "interface_negative_free_charge")}})
 
     def result_lines(self) -> list:
         unit = "C" if self.totals else "C/m"
@@ -721,12 +819,13 @@ class TransientElectroquasistatic2DRunResult(_Electroquasistatic2DRunResult):
                 f"to {self.time[-1]:.6g} s ({self.solver_arguments['time_integration']})",
                 "charge delivered at the end: " + ", ".join(
                     f"{n} {self.charge[-1, j]:.8g} {unit}" for j, n in enumerate(self.conductors)),
-                *(f"free charge on {' | '.join(names)}: {q[-1]:.8g} {unit}" for names, q in self.interface_charge.items())]
+                *(f"free charge on {' | '.join(names)}: {plus[-1]:.8g} and {minus[-1]:.8g} {unit}"
+                  for names, (plus, minus) in self.interface_charge_by_sign.items())]
 
     def summary(self) -> dict:
         vo = results_common.value_object
         low, high = self.region_electric_potential_range
-        loss, end = self.region_joule_power, {}
+        loss, end, signs = self.region_joule_power, {}, self.interface_charge_by_sign
         for j, n in enumerate(self.conductors):
             ids, _v = self.solver_arguments["conductors"][n]
             end[n] = {"nodes": int(len(ids)), "electric_potential_at_end": vo(self.voltages[n][-1], "electric_potential"),
@@ -742,7 +841,11 @@ class TransientElectroquasistatic2DRunResult(_Electroquasistatic2DRunResult):
                                **{f"{k}_at_end": v for k, v in self._amount(loss[-1, i], "joule_power").items()}}
                            for i, r in enumerate(self.mesh.region_names)},
                "interfaces": [{"regions": list(names),
-                               **{f"{k}_at_end": v for k, v in self._amount(q[-1], "free_charge").items()}}
+                               **{f"{k}_at_end": v for k, v in self._amount(q[-1], "free_charge").items()},
+                               **{f"positive_{k}_at_end": v
+                                  for k, v in self._amount(signs[names][0][-1], "free_charge").items()},
+                               **{f"negative_{k}_at_end": v
+                                  for k, v in self._amount(signs[names][1][-1], "free_charge").items()}}
                               for names, q in self.interface_charge.items()],
                **{f"{k}_at_end": v for k, v in self._amount(self.joule_power[-1], "joule_power").items()},
                **{f"{k}_at_end": v for k, v in self._amount(self.stored_energy[-1], "stored_energy").items()},
@@ -761,6 +864,17 @@ class HarmonicElectroquasistatic2DRunResult(_Electroquasistatic2DRunResult):
     matrix_conductors: list
 
     kind = HARMONIC
+    #: what W-QUASISTATIC says of ``inductive_part``, in per cent
+    INDUCTANCE = ("the inductance of its currents, which is left out, makes a reactance of about {:.2g} % of the impedance "
+                  "between the conductors")
+
+    def inductive_part(self):
+        """``k -> `` the reactive power of the solved currents' magnetic field at frequency k, to compare with the
+        terminals' |S| (``missing_reactance``)."""
+        from scipy.constants import mu_0
+        held = np.concatenate([ids for ids, _v in self.solver_arguments["conductors"].values()])
+        energy = missing_reactance(self.node_coordinates, self.cells, held, self.axisymmetric)
+        return lambda k: np.pi * self.frequency[k] * mu_0 * energy(np.asarray(self.solved[k].current_density))
 
     def _fields(self, name) -> np.ndarray:
         return np.stack([np.asarray(getattr(s, name)) for s in self.solved])

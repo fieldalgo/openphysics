@@ -53,6 +53,8 @@ frequencies.
   `{"waveform": "sine", "amplitude", "frequency", "phase"}`, amplitude · **sin**(2πft + phase), or
   `{"waveform": "table", "time", "values"}`. `study` is `{"type": "transient", "time": ...}` with any spacing, at most
   20,001 instants. `time_integration` is `"sdirk2"` (default, second order) or `"backward_euler"` (first order).
+  Backward Euler never reverses a charge, and nothing warns when its steps are long: one step of a relaxation time leaves
+  50 % of a charge where 37 % is right, two of half of it 44 %.
 - **At a frequency**, a potential is a peak value or `{"amplitude", "phase"}`, amplitude · **cos**(2πft + phase).
   `frequency` is one value above 0 Hz or a tagged array. `admittance_matrix: {"ground": [names]}` also gives the matrix of
   the other conductors against those names.
@@ -76,7 +78,8 @@ the charges, currents, powers, energies and admittances are per metre, their nam
 |---|---|---|
 | `electric_potential`, `electric_field` | (S, N), (S, M, 2) | V at the nodes, V/m per triangle |
 | `free_charge` | (S, N) | charge gathered at each node; zero at the conductors' nodes |
-| `interface_free_charge` | (S, interfaces) | its sum over the nodes the same regions share, the conductors' left out |
+| `interface_free_charge` | (S, interfaces) | its sum over the nodes the same regions share, the conductors' left out. **On a body with two faces the opposite charges cancel in it** |
+| `interface_positive_free_charge`, `interface_negative_free_charge` | (S, interfaces) | the sums over the nodes with a positive and with a negative charge: read the charge of each face here |
 | `charge` | (S, conductors) | charge each conductor has delivered since before the first instant |
 | `current` | (S, conductors) | **conduction current alone** into the body |
 | `joule_power`, `region_joule_power`, `stored_energy` | (S,), (S, regions), (S,) | loss and stored energy |
@@ -101,12 +104,16 @@ arrays and `time` or `frequency` are saved too.
 
 ## Warnings
 
-`--strict` ends with 3 for the first two; `accept` them at their path once you have judged them.
+`--strict` ends with 3 for the first three. Once you have judged one, `accept` it at its path:
+`"time": {"value": {"unit": "s", "values": [0, 1, 2]}, "accept": {"W-CHARGE-REVERSAL": "only the end counts"}}`, and
+`"frequency": {"value": ..., "accept": {"W-QUASISTATIC": "..."}}`.
 
 - **`W-CHARGE-REVERSAL`** (`study.time`): a step is so long against a material's relaxation time ε/σ that `sdirk2`
   reverses the sign of a relaxing charge there. The message names the step and the region. Take steps below 2.4 relaxation
   times, or `"backward_euler"`.
-- **`W-QUASISTATIC`** (`frequency`): what this model leaves out matters for a region, for any of three reasons.
+- **`W-WAVEFORM-SAMPLING`** (`study.time`, before the solve): the longest step leaves fewer than 20 steps in a period of a
+  sine. At 20 steps the charge of a two-layer plate was 0.06 % off, at 10 0.3 %, at 5 1.3 %.
+- **`W-QUASISTATIC`** (`frequency`): what this model leaves out matters for a region, for any of the reasons below.
 - **`W-POTENTIAL-JUMP`**: two conductors at different potentials, at any instant or phase, meet without a gap
   ([why it matters](em_electrostatics2d.md#shared-nodes-the-order-of-prescribed_electric_potential-decides)). At
   `admittance_matrix` it names conductors that meet whatever their written potentials: the matrix holds them 1 V apart.
@@ -114,11 +121,14 @@ arrays and `time` or `frequency` are saved too.
 | `W-QUASISTATIC` when | Error of closed solutions at the threshold |
 |---|---|
 | in a region with σ > ωε, the shortest side is longer than the skin depth δ | resistance: 0.13 % for a round wire of diameter δ, 0.55 % for a strip of thickness δ |
-| in such a region, (w/2δ)²(¼ + ln(2L/w)) × its share of the terminals' power is over 5 % (w its shortest side, L the model's longest) | an estimate of the missing inductance. Two wires of diameter δ, 5 and 20 diameters apart, have an impedance 17 % and 40 % larger than without it |
+| the reactance of the solved currents' magnetic field, ωμ0 ∫\|H\|², is over 5 % of the terminals' impedance | that part itself, to first order: a layer between electrodes, fed at one end, agrees with the line's \|γL\|²/3 |
+| in a region with σ > ωε, (w/2δ)²(¼ + ln(2L/w)) × its share of the terminals' power is over 5 % (w its shortest side, L the model's longest) | an estimate for a wire whose return is outside the model |
 | in any other region, the model's longest side is over 1/20 of the wavelength | input impedance of an open line of that length: 3.4 % |
 
-These thresholds are conventions, judged on bounding boxes. **No warning is not a proof** that induction is negligible: a
-thin wire bent into a wide loop, or a spiral inside one region, can have more inductance than the estimate. A run in time
+The current density of the solve has no divergence, so its stream function is the magnetic field H in the plane. It is zero
+on the axis of a revolution, else outside one of the insulated sides, the one of the smallest energy. These thresholds are
+conventions. **No warning is not a proof** that induction is negligible: the field of leads outside the model is not in it, and
+between electrodes that lie wholly inside the body it is underestimated (in a check by a quarter). A run in time
 has no frequency and gives no such warning: compare its fastest change with the same lengths yourself.
 
 ## Validation (2026-12-24)
@@ -141,6 +151,10 @@ Registered before the implementation; `tests/simcase/test_em_electroquasistatic2
 - K7, one potential at index 0: 0.56 V apart at 1 V of drive against the bound 1e-12: **registered, not met**. No conduction
   has happened yet at index 0, so this is what the model says, and the registration was wrong to include it. The test checks
   from the first step on (post hoc).
+
+After an independent review (post hoc): two joined copper sheets 0.1 mm thick and 4 mm apart have a missing reactance of 89 %
+of the impedance at 10 kHz by the estimate and 83 % by the review's own calculation, two tubes 85 % and 82 %; the charges of
+both faces of a board between oil layers agree with the closed form within 1e-4.
 
 The thresholds of the warnings, 21 refusals before meshing, saving and reading back, and six injected faults (rad/s for Hz, a
 flipped phase, a forgotten depth, the conduction current passed off as the total, electrode nodes in the interface charge,

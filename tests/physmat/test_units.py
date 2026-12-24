@@ -2737,11 +2737,12 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # simcase's electroquasistatics documents save admittance_per_depth, the loss of each region, the free charge of each
     # interface and the smallest and largest potential of each region: 794 and 1070 until then.
     for name, unit in {"region_joule_power": "W", "region_joule_power_per_depth": "W/m", "interface_free_charge": "C",
-                       "interface_free_charge_per_depth": "C/m"}.items():
+                       "interface_free_charge_per_depth": "C/m", "interface_positive_free_charge": "C",
+                       "interface_negative_free_charge_per_depth": "C/m"}.items():
         assert units.quantity(name).places == ("result",) and units.quantity(name).unit == unit, name
     assert units.quantity("minimum_electric_potential").unit == units.quantity("maximum_electric_potential").unit == "V"
     assert units.quantity("admittance_per_depth").complex
-    assert len(units._ENTRIES) == 795 and len(names) == 1077
+    assert len(units._ENTRIES) == 795 and len(names) == 1081
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal
@@ -2872,7 +2873,8 @@ def test_p2_r2_r5_temperatures_and_potentials():
     assert q("0 mm", "prescribed_displacement_x") == 0.0
     reg = registry()
     assert reg["output_only_words"] == ["evaluation", "unnormalized", "mass_normalized", "missing_mass", "static",
-                                        "cumulative", "curve", "unbiased", "region", "interface"]
+                                        "cumulative", "curve", "unbiased", "region", "interface", "interface_positive",
+                                        "interface_negative"]
     assert set(reg["output_only_words"]) <= set(reg["qualifier_words"]["role"])
 
 
