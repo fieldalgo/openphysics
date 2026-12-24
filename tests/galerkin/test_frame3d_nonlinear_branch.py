@@ -69,7 +69,7 @@ def test_a_path_counted_above_the_dense_limit_keeps_the_dense_counts(monkeypatch
     """N1 on a path: with the count taken by eigsh (the dense limit lowered for the count only, so the path is the
     same), every state keeps the dense count and is marked determined."""
     dense = _arch_path(max_steps=40)
-    monkeypatch.setattr(nl, "inertia", lambda k, dense_limit=None, _f=nl.inertia: _f(k, dense_limit=10))
+    monkeypatch.setattr(nl, "inertia", lambda k, dense_limit=None, sign=None, _f=nl.inertia: _f(k, dense_limit=10, sign=sign))
     sparse = _arch_path(max_steps=40)
     assert np.array_equal(sparse.load_factor, dense.load_factor)
     assert np.array_equal(sparse.negative_eigenvalue_count, dense.negative_eigenvalue_count)
@@ -78,7 +78,7 @@ def test_a_path_counted_above_the_dense_limit_keeps_the_dense_counts(monkeypatch
 
 
 def test_an_undetermined_count_is_minus_one_with_its_flag_and_det_k_still_marks_critical_points(monkeypatch):
-    monkeypatch.setattr(nl, "inertia", lambda k, dense_limit=None: -1)
+    monkeypatch.setattr(nl, "inertia", lambda k, dense_limit=None, sign=None: -1)
     r = _arch_path(max_steps=40)
     assert set(r.negative_eigenvalue_count) == {-1} and not r.negative_eigenvalue_count_determined.any()
     assert len(r.critical_points) >= 1                                             # from the sign of det K
