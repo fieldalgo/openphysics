@@ -97,6 +97,17 @@ def acknowledge(diagnostic: Diagnostic, reason: str) -> Diagnostic:
     return dataclasses.replace(diagnostic, acknowledged=reason)
 
 
+def report_late(doc, found) -> None:
+    """Add a warning of the solve to a document of one physics entry, once, acknowledged by ``accept`` at its path or in the
+    entry."""
+    accepts = getattr(getattr(doc, "_resolution", None), "accepts", None) or {}
+    entry = f"physics.{next(iter(doc.si['physics']))}"
+    reason = {**(accepts.get(entry) or {}), **(accepts.get(found.path) or {})}.get(found.code)
+    found = found if reason is None else acknowledge(found, reason)
+    if not any((d.code, d.path, d.message) == (found.code, found.path, found.message) for d in doc.diagnostics):
+        doc.diagnostics.append(found)
+
+
 #: a refusal message that starts with the path it refuses (``physics.heat1.convection.top: ...``)
 _LEADING_PATH = re.compile(r'([A-Za-z_][A-Za-z0-9_-]*(?:\.[A-Za-z_][A-Za-z0-9_-]*|\[\d+\]|\["[^"]*"\])*):\s')
 

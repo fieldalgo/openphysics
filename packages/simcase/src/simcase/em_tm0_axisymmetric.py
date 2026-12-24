@@ -63,6 +63,7 @@ def tm0_slots():
            {"pattern": f"{p}.open_boundary", "kind": "string"},
            {"pattern": f"{p}.magnetic_walls", "kind": "structural", "forms": ["LIST"]},
            {"pattern": f"{p}.magnetic_walls[]", "kind": "string"},
+           {"pattern": f"{p}.accept", "kind": "accept"},
            {"pattern": f"{p}.reference_impedance", "kind": "structural", "forms": ["OBJECT"]},
            {"pattern": f"{p}.reference_impedance.*", "kind": "quantity", "quantity": "reference_impedance",
             "forms": ["QS", "AV"]}]
@@ -155,6 +156,26 @@ def _refuse_missing_edges(doc, mesh):
                           "without mesh edges)", at, "E-SELECTION-UNKNOWN")
 
 
+def warn_near_ports(doc, solved) -> None:
+    """``W-PORT-NEAR`` when the solver's ``higher_mode_error`` adds up over the ports to more than ``HIGHER_MODE_LIMIT``, with
+    the length to add at each port at the worst frequency."""
+    from physmat.units import Diagnostic
+    from .diagnostics import report_late
+    from .em_driven3d import HIGHER_MODE_LIMIT
+    total = np.sum(solved.higher_mode_error, axis=1).max(axis=1)                        # of each frequency
+    at = int(np.argmax(total))
+    if not total[at] > HIGHER_MODE_LIMIT:
+        return
+    share, near = 0.5 * HIGHER_MODE_LIMIT / len(solved.ports), []
+    for name, worst, decay in zip(solved.ports, solved.higher_mode_error[at].max(axis=1), solved.higher_mode_attenuation_constant[at]):
+        if worst > share:
+            near.append(f"{name!r} by {np.log(worst / share) / (2.0 * decay):.2g} m")
+    report_late(doc, Diagnostic("W-PORT-NEAR", f"{common.entry(doc)[2]}.ports", (
+        "a port is too near a discontinuity: modes above TEM reach it, and it is a magnetic wall to them, so the scattering "
+        f"parameters at {solved.frequency[at]:.6g} Hz may be off by about {min(total[at], 1.0):.2g} however fine the mesh is. "
+        f"Lengthen the uniform line at {' and '.join(near)} or more, and compare (the phase reference moves with the port)")))
+
+
 def run(doc, verbose=True):
     from galerkin.axisymmetric_tm0 import solve_axisymmetric_tm0
     doc.validate()
@@ -167,6 +188,7 @@ def run(doc, verbose=True):
         solved = solve_axisymmetric_tm0(mesh, **kwargs)
     except ValueError as exc:
         common.solver_refusal(exc, path)
+    warn_near_ports(doc, solved)
     result = TM0AxisymmetricRunResult(doc, mesh, region_materials, kwargs, solved,
                                       {"mesh": mesh_seconds, "solve": time.perf_counter() - start}, [])
     result.log = [results_common.log_header(doc).rstrip("\n"), *result.result_lines()]

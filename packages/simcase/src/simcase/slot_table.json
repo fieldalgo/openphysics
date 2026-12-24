@@ -1131,6 +1131,7 @@
 {"forms": ["OBJECT"], "kind": "structural", "pattern": "physics.*{em.rotating_machine_static2d}.windings.*.sides.*", "physics_kind": "rotating_machine2d"},
 {"kind": "enum", "pattern": "physics.*{em.rotating_machine_static2d}.windings.*.sides.*.direction", "physics_kind": "rotating_machine2d", "required": true, "values": ["+z", "-z"]},
 {"forms": ["BC"], "kind": "quantity", "pattern": "physics.*{em.rotating_machine_static2d}.windings.*.sides.*.turn_count", "physics_kind": "rotating_machine2d", "quantity": "turn_count", "required": true},
+{"kind": "accept", "pattern": "physics.*{em.tm0_axisymmetric}.accept", "physics_kind": "em.tm0_axisymmetric"},
 {"forms": ["QS", "AV", "TA"], "kind": "quantity", "pattern": "physics.*{em.tm0_axisymmetric}.frequency", "physics_kind": "em.tm0_axisymmetric", "quantity": "frequency", "required": true},
 {"forms": ["LIST"], "kind": "structural", "pattern": "physics.*{em.tm0_axisymmetric}.magnetic_walls", "physics_kind": "em.tm0_axisymmetric"},
 {"kind": "string", "pattern": "physics.*{em.tm0_axisymmetric}.magnetic_walls[]", "physics_kind": "em.tm0_axisymmetric"},

@@ -316,6 +316,7 @@ def mesh_error_estimate(mesh, kwargs) -> tuple:
 def warn_wavelength(doc, mesh, kwargs) -> None:
     """``W-WAVELENGTH-MESH``, once for a document, when ``mesh_error_estimate`` is above ``PHASE_ERROR_LIMIT``."""
     from physmat.units import Diagnostic
+    from .diagnostics import report_late
     error, region, count, mean = mesh_error_estimate(mesh, kwargs)
     if error <= PHASE_ERROR_LIMIT:
         return
@@ -336,17 +337,7 @@ def warn_wavelength(doc, mesh, kwargs) -> None:
         f"element_size is {size:.3g} m; "
         + (f"try {' or '.join(advice)}, which aims below {PHASE_ERROR_LIMIT:g}, and compare" if advice else
            "a mesh fine enough is over this kind's limit of unknowns: shorten the guide or lower the frequency")))
-    _report(doc, found)
-
-
-def _report(doc, found) -> None:
-    """Add a warning once for a document, acknowledged by ``accept`` at its path or in the physics entry."""
-    from .diagnostics import acknowledge
-    accepts = getattr(getattr(doc, "_resolution", None), "accepts", None) or {}
-    reason = {**(accepts.get(entry(doc)[2]) or {}), **(accepts.get(found.path) or {})}.get(found.code)
-    found = found if reason is None else acknowledge(found, reason)
-    if not any((d.code, d.path, d.message) == (found.code, found.path, found.message) for d in doc.diagnostics):
-        doc.diagnostics.append(found)
+    report_late(doc, found)
 
 
 def warn_near_ports(doc, mesh, kwargs, error) -> None:
@@ -355,6 +346,7 @@ def warn_near_ports(doc, mesh, kwargs, error) -> None:
     the length to add at each port that has more than its share of half the limit."""
     from physmat.units import Diagnostic
     from scipy.constants import speed_of_light
+    from .diagnostics import report_late
     total = float(np.sum(error, axis=0).max())
     if total <= HIGHER_MODE_LIMIT:
         return
@@ -366,7 +358,7 @@ def warn_near_ports(doc, mesh, kwargs, error) -> None:
             _flat, short, long_ = np.sort(np.ptp(corner, axis=0))
             alpha = np.sqrt(min(2.0 * np.pi / long_, np.pi / short) ** 2 - k0 ** 2)
             near.append(f"{name!r} by {np.log(worst / share) / (2.0 * alpha):.2g} m")
-    _report(doc, Diagnostic("W-PORT-NEAR", f"{entry(doc)[2]}.ports", (
+    report_late(doc, Diagnostic("W-PORT-NEAR", f"{entry(doc)[2]}.ports", (
         "a port is too near a discontinuity: higher modes reach it and are absorbed with the TE10 constant, so the scattering "
         f"parameters may be off by about {min(total, 1.0):.2g} however fine the mesh is. Lengthen the empty guide at "
         f"{' and '.join(near)} or more, and compare (the phase reference moves with the port)")))

@@ -2524,6 +2524,10 @@ workflow and fails when this page and the documentation disagree in either direc
 
 ### [em_axisymmetric.md](../packages/simcase/em_axisymmetric.md)
 
+- **Item** ([TM0 ports (`em.tm0_axisymmetric`)](../packages/simcase/em_axisymmetric.md#tm0-ports-emtm0_axisymmetric)): Judged on 150 random coaxial steps against mode matching (ports 0.05 to 3 gaps away, 0.05 to 0.95 of the cutoff): 61 warned steps solved again with the lengths to try; Threshold: no warning, off by ≤ 0.05; Measured: **not met**: 4 still warn, 1 is 0.065 off
+  - **Cause:** "The one still off is a matter of its mesh, 0.074 off with the ports 4 gaps farther away. The lengths assume that the discontinuity sends out the same modes when the port moves"
+  - **Next action:** "solve again, and a warning that stays names what is left"
+  - **Impact:** Axisymmetric electromagnetic documents (`em.eddy_current_axisymmetric`, `em.tm0_axisymmetric`): not established: "4 still warn, 1 is 0.065 off"
 - **Item** ([Measured](../packages/simcase/em_axisymmetric.md#measured)): Check: D2 unchanged; Measured: `slot_table.json` keeps every earlier line in order, its header's kinds map gains the two kinds (the registered wording, "only added lines", is not met for the header line); the 35 earlier examples, run with `python -m simcase run` on the base and on this change: the same output files (the two new examples add theirs); every file identical after removing wall times and the output path; byte for byte, every file is identical except those that also differ between two runs of the base, and two `log.txt` files (`hadley_rib`, `vector_slab`) whose only difference is a wall time that two base runs happened to print alike (registered, not met in letter for those two files)
   - **Cause:** not documented
   - **Next action:** not documented
