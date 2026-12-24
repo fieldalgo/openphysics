@@ -457,6 +457,7 @@ def test_the_shipped_examples_are_the_example_files():
     from pathlib import Path
     shipped = json.loads((Path(simcase.studio.__file__).parent / "static" / "shell-examples.json")
                          .read_text(encoding="utf-8"))
-    assert [x["name"] for x in shipped] == list(c.NAMES.values())
+    assert [x["name"] for x in shipped] == [*c.NAMES.values(), "shell_roof_snap_through"]
+    assert "quarter" in shipped[-1]["note"]["en"] and "4분의 1" in shipped[-1]["note"]["ko"]
     for x in shipped:
         assert x["document"] == json.loads((c.EXAMPLES / f"{x['name']}.json").read_text(encoding="utf-8"))
