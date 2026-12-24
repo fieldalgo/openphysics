@@ -124,7 +124,7 @@ from .core import eigen, forms, kernels
 from .core import live as live_inputs
 from .core import solve as core_solve
 from .core.eigen import (DEGENERATE_GAP, DegenerateModeWarning,  # galerkin.waveguide re-exports them
-                         StaticFamilyNearCutoffWarning, arpack_rng)
+                         StaticFamilyNearCutoffWarning, arpack_rng, arpack_search)
 from .core.backend import Backend, backend_of, lift, live_namespace, scatter_add, to_numpy
 from .core.checks import contains_live, refuse_live
 from .core.sparse import CooMatrix
@@ -843,8 +843,8 @@ def _solve_modes_numpy(mesh: Mesh, eps_r, k0: float, n_target: float | complex,
     else:                   # the static family is projected out of every Krylov vector
         op = spla.LinearOperator((n, n), matvec=lambda x: project(lu.solve(B @ x)), dtype=dtype)
         v0 = project(np.ones(n, dtype=dtype))
-    nu, vecs = spla.eigs(op, k=num_modes, which="LM", v0=v0,
-                         ncv=min(n, max(4 * num_modes, 40)), maxiter=20000, **arpack_rng())
+    nu, vecs = arpack_search(spla.eigs, op, k=num_modes, which="LM", v0=v0,
+                             ncv=min(n, max(4 * num_modes, 40)), maxiter=20000, **arpack_rng())
 
     beta2 = -(sigma + 1.0 / nu)
     if coordinate_factors is not None and not np.isfinite(np.sqrt(beta2.astype(complex))).all():

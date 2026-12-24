@@ -11,6 +11,7 @@ import scipy.sparse as sp
 from scipy.sparse.linalg import LinearOperator, eigsh
 
 from . import _p2_geometry as _p2
+from .core.eigen import arpack_search
 from .core.quadrature import triangle_symmetric_rule
 
 DENSE = 40                          # solids with fewer unknowns are solved with a dense eigensolver
@@ -114,9 +115,10 @@ class Vibration:
                 return K[s][:, s] @ x - to_gap @ inner.solve(to_gap.T @ x)
             for more in (0, 4, 12, 28):
                 k = min(n - 1, wanted + more)
-                values, vectors = eigsh(LinearOperator((n, n), matvec=stiffness, dtype=float), k=k, M=self.mass, sigma=0.0,
-                                        OPinv=LinearOperator((n, n), matvec=lambda x: inverse(np.ravel(x)), dtype=float),
-                                        ncv=min(n, max(2*k + 1, 24)), v0=np.random.default_rng(0).standard_normal(n), tol=0)
+                values, vectors = arpack_search(
+                    eigsh, LinearOperator((n, n), matvec=stiffness, dtype=float), k=k, M=self.mass, sigma=0.0,
+                    OPinv=LinearOperator((n, n), matvec=lambda x: inverse(np.ravel(x)), dtype=float),
+                    ncv=min(n, max(2*k + 1, 24)), v0=np.random.default_rng(0).standard_normal(n), tol=0)
                 order = np.argsort(values)
                 values, vectors = values[order], vectors[:, order]
                 # by inertia: as many eigenvalues below a shift between two found ones as were found there

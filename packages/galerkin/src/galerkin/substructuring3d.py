@@ -20,7 +20,7 @@ from . import _elasticity3d
 from ._public import ResultSurface, refuse_text
 from ._tetra_materials import region_property
 from .core.checks import positive_integer, real_array
-from .core.eigen import arpack_rng
+from .core.eigen import arpack_rng, arpack_search
 from .mesh3d import Mesh3D, face_keys_and_parity
 
 __all__ = ["AssembledModes3DResult", "ReducedSubstructure3D", "reduce_substructure_3d", "solve_assembled_modes_3d"]
@@ -233,9 +233,9 @@ def _interior_block(stiffness, mass, coupling, count):
     if size <= _DENSE_BLOCK or 2 * count >= size:
         values, vectors = linalg.eigh(scaled.toarray(), inertia.toarray(), subset_by_index=(0, count - 1))
     else:
-        values, vectors = eigsh(scaled, k=count, M=inertia, sigma=0., which="LM",
-                                OPinv=LinearOperator((size, size), matvec=factor.solve, dtype=float),
-                                v0=np.random.default_rng(0).standard_normal(size), **arpack_rng("eigsh"))
+        values, vectors = arpack_search(eigsh, scaled, k=count, M=inertia, sigma=0., which="LM",
+                                        OPinv=LinearOperator((size, size), matvec=factor.solve, dtype=float),
+                                        v0=np.random.default_rng(0).standard_normal(size), **arpack_rng("eigsh"))
         order = np.argsort(values)
         values, vectors = values[order], vectors[:, order]
     return static, values * unit, np.sqrt(unit) * scale[:, None] * vectors
