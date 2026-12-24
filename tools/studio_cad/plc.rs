@@ -13,12 +13,13 @@
 use super::Error;
 use kernel::api::BoolOp;
 use kernel::api::record::Vec3;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use solidcraft_kernel as kernel;
 
 #[path = "sample.rs"]
 mod sample;
-pub use sample::{APART, OffSurface, RIM, Sizing, TRIANGLES, UNSHARED, Unsampled, set_time_limit, too_many_triangles};
+pub use sample::{Kept, Prepared, APART, OffSurface, RIM, Sizing, TRIANGLES, UNSHARED, Unsampled, set_time_limit, too_many_triangles};
 
 /// Per body, the faces sampled on their splines although the kernel reads them as tori (version 16 section 11,
 /// [`sample::loose_tori`]), each with how far its torus lies off it, for the bodies in a contact of `meeting`: with the request's curve tolerance and the first
@@ -142,7 +143,7 @@ impl Request {
 pub const MAX_SIZES: usize = 16;
 
 /// One piece of a face of a body that lies in a contact area.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Piece {
     /// The face of the original body (kernel index) that the piece is part of.
     pub face: usize,
@@ -157,16 +158,25 @@ pub struct Piece {
 }
 
 /// The patch of a contact piece (stage 7c section 1.1), in the model's coordinates.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Patch {
     pub centroid: Vec3,
     pub normal: Option<Vec3>,
     /// `plane`, `cylinder` or `other`.
-    pub surface: &'static str,
+    #[serde(deserialize_with = "patch_surface")]
+    pub surface: SurfaceName,
+}
+
+/// By this name, not as a reference, which serde would borrow from the text it reads.
+type SurfaceName = &'static str;
+
+fn patch_surface<'de, D: serde::Deserializer<'de>>(from: D) -> Result<SurfaceName, D::Error> {
+    let name = String::deserialize(from)?;
+    ["plane", "cylinder", "other"].into_iter().find(|&s| s == name).ok_or_else(|| serde::de::Error::custom("no such surface"))
 }
 
 /// A pair of touching bodies (positions in the model's body list, a before b).
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Contact {
     pub a: usize,
     pub b: usize,
@@ -1501,16 +1511,16 @@ fn newell(points: &[Vec3]) -> Vec3 {
 }
 
 /// The PLC version 2 of the model's bodies (`ids[i]`, `bodies[i]`, each with its face names
-/// `name(body, kernel face)`), with the contact areas of `meeting` imprinted and shared, curved
+/// `name(body, kernel face)`), with the contact areas of their meeting (`prepared`) imprinted and shared, curved
 /// edges and faces sampled for `sizing` ([`sample`]).
 pub fn plc(
     ids: &[&str],
     bodies: &[&kernel::Body],
-    meeting: &Meeting,
+    prepared: &Prepared,
     name: &dyn Fn(usize, usize) -> String,
     sizing: Sizing,
 ) -> Result<Result<Value, Unsampled>, Error> {
-    sample::build(ids, bodies, meeting, name, sizing)
+    sample::build(ids, bodies, prepared, name, sizing)
 }
 
 #[cfg(test)]

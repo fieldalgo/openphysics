@@ -13,6 +13,7 @@ mod document;
 mod faces;
 mod features;
 mod mesh_input;
+mod model;
 mod planes;
 mod plc;
 mod region;
@@ -352,7 +353,7 @@ pub fn replay_commands(
 }
 
 fn replay(doc: Document, request: Option<plc::Request>, export: bool, survey: Option<&str>) -> Result<Value, Error> {
-    replay_keyed(doc, request.map(|r| vec![r]), export, Vec::new(), survey, Vec::new())?.remove(0)
+    replay_keyed(doc, request.map(|r| vec![r]), export, Vec::new(), survey, Vec::new(), None)?.remove(0)
 }
 
 /// The import commands of `doc` alone, in an assembly of each part definition, with the repairs of the bodies they make: a
@@ -413,8 +414,8 @@ fn each_size(n: usize, replies: Result<Vec<Result<Value, Error>>, Error>) -> Vec
 /// [`replay`], with the key of the state after each command (`document::read_keyed`) for the
 /// defeature's result cache. With `survey`, the defeature survey of that body follows the reply
 /// (cad_document_v16.md section 5.2), computed after the rest of it, which is the same as without. `kept` is
-/// where each of a `--plc` request's replies is kept (mesh_input.rs), in the order of its sizes. A `--plc`
-/// request gives one reply per size, except where one stands for every size ([`each_size`]).
+/// where each of a `--plc` request's replies is kept (mesh_input.rs), in the order of its sizes, and `place` where
+/// the model they are sampled from is (model.rs). A `--plc` request gives one reply per size, except where one stands for every size ([`each_size`]).
 fn replay_keyed(
     doc: Document,
     requests: Option<Vec<plc::Request>>,
@@ -422,6 +423,7 @@ fn replay_keyed(
     step_keys: Vec<String>,
     survey: Option<&str>,
     kept: Vec<Option<mesh_input::MeshInput>>,
+    place: Option<model::Place>,
 ) -> Result<Vec<Result<Value, Error>>, Error> {
     let request = requests.as_ref().and_then(|r| r.first().copied());
     let unknown = |body: &str| Error::new("CAD_ID_UNKNOWN", "/defeature_survey", "The document makes no body of this ID.").with_params(json!({"body": body}));
@@ -495,6 +497,12 @@ fn replay_keyed(
         return Ok(taken.into_iter().flatten().map(Ok).collect());
     }
     let requests = requests.map(|r| r.into_iter().zip(&taken).filter(|(_, t)| t.is_none()).map(|(r, _)| r).collect::<Vec<_>>());
+    // the model kept for another size
+    if let (Some(requests), Some(place)) = (&requests, &place) {
+        if let Some(model) = place.take(&conditions, &others, &sizes) {
+            return Ok(placement::model_replies(&model, requests, taken, &kept, &conditions, &others));
+        }
+    }
     let mut sketches = sketch::Sketches::default();
     let mut model = features::Features::new(&doc.commands);
     // A replay for meshing counts the time estimate F of version 9 section 7 and refuses above it.
@@ -512,7 +520,7 @@ fn replay_keyed(
     }
     // the survey's body and face names, before the build takes the model (it runs after the reply)
     let surveyed = survey.map(|body| model.survey_input(body).ok_or_else(|| unknown(body)));
-    let replies = model.build(&sketches, &conditions, pending, &sizes, requests)?;
+    let replies = model.build(&sketches, &conditions, pending, &sizes, requests, place.as_ref())?;
     // Every face of a condition of the other kinds resolves to a face of the model, as the faces of
     // a fixed temperature do in faces.rs (version 6 section 6: the transfer rule applies to every kind).
     let resolved = |reply: &Value| {
@@ -732,21 +740,21 @@ fn main() {
         read_input(&mut raw).and_then(|()| document::read_keyed(&raw)).and_then(|(doc, keys, geometry)| {
             limit_request(started, &doc);
             // a reply with a survey is not kept: the survey is not part of the key
-            let kept: Vec<Option<mesh_input::MeshInput>> = match (&requests, &survey) {
-                (Some(requests), None) => requests.iter().map(|r| mesh_input::MeshInput::of(geometry.clone(), Some(r))).collect(),
-                _ => Vec::new(),
+            let (kept, place) = match (&requests, &survey) {
+                (Some(asked), None) => (asked.iter().map(|r| mesh_input::MeshInput::of(geometry.as_ref(), Some(r))).collect(), model::Place::of(geometry.as_ref(), requests.as_ref())),
+                _ => (Vec::new(), None),
             };
-            Ok((doc, keys, kept))
-        }).and_then(|(doc, keys, kept)| match doc.kind {
+            Ok((doc, keys, kept, place))
+        }).and_then(|(doc, keys, kept, place)| match doc.kind {
             // Version 13: an assembly document goes to protocol 9 (assembly.rs).
             // An assembly's bodies have qualified IDs only, which the option's ID form does not take: a
             // survey names no body of an assembly (cad_document_v16.md section 5.2).
             document::Kind::Assembly => match survey.as_deref() {
                 Some(body) => Err(Error::new("CAD_ID_UNKNOWN", "/defeature_survey", "The document makes no body of this ID.")
                     .with_params(json!({"body": body}))),
-                None => placement::replay(doc, requests, kept),
+                None => placement::replay(doc, requests, kept, place),
             },
-            document::Kind::Part => replay_keyed(doc, requests, false, keys, survey.as_deref(), kept),
+            document::Kind::Part => replay_keyed(doc, requests, false, keys, survey.as_deref(), kept, place),
         })
     });
     step::commit_cache(started.elapsed());

@@ -1,0 +1,12 @@
+{
+ "cad_worker_files": {
+  "files": [
+   "tests/simcase/test_studio_cad_model_cache.py"
+  ]
+ },
+ "durations": {
+  "seconds": {
+   "tests/simcase/test_studio_cad_model_cache.py": 72.0
+  }
+ }
+}
