@@ -4,6 +4,7 @@
 
 from collections.abc import Mapping
 from dataclasses import dataclass, field
+from itertools import combinations
 from types import MappingProxyType
 
 import numpy as np
@@ -11,7 +12,7 @@ from scipy.sparse.csgraph import connected_components
 
 from . import _spd_solve
 from ._electrostatics3d_iterate import RESIDUAL, residual_excess
-from ._potential_differences import edge_differences, flux
+from ._potential_differences import edge_differences
 from ._public import ResultSurface, refuse_text
 from .assembly3d import assemble_stiffness_3d as _assemble_stiffness_3d
 from .core.checks import readonly_copy, real_scalar
@@ -28,9 +29,13 @@ DEFAULT_PRECONDITIONER = None
 #: the acceptance of an iterated potential (``_spd_solve``), the steady heat solve's
 _CORRECTION_LIMIT = 1e-10
 #: corrections of ``_corrected`` at most; each leaves about (rounding x conductivity ratio) of the error
-_CORRECTIONS = 8
+_CORRECTIONS = 20
 #: the free residual, over the largest flux, at which they stop
 _ENOUGH = 1e-12
+#: the largest net current of the elements at a free node, over the largest sum of their magnitudes at one, that is accepted
+#: without a correction: the current density is wrong by about as much. Where the potential's rounding makes the current of a good
+#: conductor, its power is too small for the power balance to see
+_NODE_CURRENT = 1e-10
 
 
 class _Imprecise(ValueError):
@@ -159,6 +164,15 @@ def solve_steady_electric_3d(mesh: Mesh3D, *, electrical_conductivity,
                    for tag in away]
     path = _spd_solve.SolverPath(preconditioner)
 
+    def element_currents(parts):
+        """The current out of every node into its tetrahedra, from the differences of ``parts`` along their edges. An entry of the
+        assembled matrix would round what a good conductor adds to it by more than a poor one next to it adds."""
+        weight, out = sigma*volumes, np.zeros(mesh.num_nodes)
+        for a, b in combinations(range(4), 2):
+            along = weight*np.einsum("tj,tj->t", gradients[:, a], gradients[:, b])*_differences(parts, mesh.tets[:, b], mesh.tets[:, a])
+            out += np.bincount(mesh.tets[:, a], along, len(out)) - np.bincount(mesh.tets[:, b], along, len(out))
+        return out
+
     def finish(solutions, by_differences=False):
         """The checked result of the potentials for ``sets``, or, ``by_differences``, of the arrays whose sum is the potential
         for the first of them: inside a good conductor its differences are below the rounding of the sum."""
@@ -167,14 +181,14 @@ def solve_steady_electric_3d(mesh: Mesh3D, *, electrical_conductivity,
         with np.errstate(over="ignore", invalid="ignore"):
             potential = np.where(fixed, voltage, increment + offset)
             if by_differences:
-                residual = flux(stiffness, sum(edge_differences(stiffness, part) for part in solutions))
+                residual = element_currents(solutions)
                 reaction = dict.fromkeys(terminals, residual)
             else:
                 residual = stiffness @ increment
                 reaction = {tag: residual for tag in terminals}
                 reaction.update({tag: stiffness @ own for tag, own in zip(away, solutions[1:])})
             current = {tag: float(reaction[tag][nodes].sum()) for tag, (nodes, _) in terminals.items()}
-            drop = sum(part[mesh.tets[:, 1:]] - part[mesh.tets[:, :1]] for part in (solutions if by_differences else [increment]))
+            drop = _differences(solutions, mesh.tets[:, 1:], mesh.tets[:, :1]) if by_differences else increment[mesh.tets[:, 1:]] - increment[mesh.tets[:, :1]]
             electric = -np.einsum("ti,tij->tj", drop, gradients[:, 1:])
             density = sigma[:, None] * electric
             heat = np.einsum("ti,ti->t", density, electric)
@@ -190,6 +204,9 @@ def solve_steady_electric_3d(mesh: Mesh3D, *, electrical_conductivity,
             raise _Imprecise("electric solve failed the normalized free residual tolerance")
         if abs(dissipated - supplied) > 1e-10 * max(dissipated, abs(supplied)):
             raise _Imprecise("electric solve failed discrete power balance")
+        # a corrected potential has met the same limit along the edges (_corrected), which thin elements do not round
+        if not by_differences and _node_currents(mesh.tets, gradients, volumes, density, ~fixed) > _NODE_CURRENT:
+            raise _Imprecise("electric solve left a net current at the nodes of a good conductor")
         return SteadyElectric3DResult(
             mesh, *map(readonly_copy, (potential, electric, density, sigma, heat)),
             MappingProxyType(current), dissipated, supplied, _solver_path=path.report(),
@@ -200,7 +217,7 @@ def solve_steady_electric_3d(mesh: Mesh3D, *, electrical_conductivity,
         try:
             return finish(solutions)
         except _Imprecise as refusal:
-            parts = _corrected(stiffness, solutions[0], np.flatnonzero(~fixed), labels, solve)
+            parts = _corrected(stiffness, solutions[0], np.flatnonzero(~fixed), labels, solve, element_currents)
             if parts is None:
                 raise ValueError(str(refusal)) from None
         try:
@@ -226,18 +243,44 @@ def solve_steady_electric_3d(mesh: Mesh3D, *, electrical_conductivity,
                                                                   spd=True))
 
 
-def _corrected(stiffness, increment, free, labels, solve):
+def _differences(parts, at, reference):
+    """``sum(parts)`` at the nodes ``at`` less that at ``reference``.
+
+    In a good conductor the parts cancel to far below their own rounding, and what the subtraction of two numbers of one part
+    rounds off is then as large as the difference looked for. It is known exactly (Knuth's two-sum) and added at the end."""
+    total = rest = 0.0
+    for part in parts:
+        a, b = part[at], part[reference]
+        difference = a - b
+        taken = a - difference
+        rest = rest + ((a - (difference + taken)) + (taken - b))
+        total = total + difference
+    return total + rest
+
+
+def _node_currents(tets, gradients, volumes, density, free):
+    """The largest net current that the elements' ``density`` leaves at a ``free`` node, over the largest sum of magnitudes."""
+    net, magnitudes = np.zeros(len(free)), np.zeros(len(free))
+    for corner in range(4):
+        entering = volumes*np.einsum("td,td->t", density, gradients[:, corner])
+        net += np.bincount(tets[:, corner], entering, len(free))
+        magnitudes += np.bincount(tets[:, corner], np.abs(entering), len(free))
+    top = magnitudes.max()
+    return np.max(np.abs(net[free]), initial=0.0)/top if top > 0 else 0.0
+
+
+def _corrected(stiffness, increment, free, labels, solve, currents):
     """The arrays, ``increment`` and its corrections, whose sum meets the free residual limit of the electrostatic solve, or None.
 
-    ``solve(load)`` is the solve that gave ``increment``, with every terminal at zero. The residual comes from potential
-    differences (``_potential_differences``), so it holds the small current through a good conductor that no terminal touches,
+    ``solve(load)`` is the solve that gave ``increment``, with every terminal at zero, and ``currents(parts)`` the residual of a
+    sum of arrays from its potential differences, so it holds the small current through a good conductor that no terminal touches,
     which the product of the stiffness and the potential loses. The corrections stay apart: the difference of two close numbers
     is exact, but adding a correction to the potential, or to another one, would round it. They stop when they no longer
     lower the residual."""
     parts, best, differences = [increment], None, 0.0
     for _ in range(_CORRECTIONS + 1):
         differences = differences + edge_differences(stiffness, parts[-1])
-        residual = flux(stiffness, differences)
+        residual = currents(parts)
         excess = residual_excess(stiffness, 0.0, differences, residual, free, labels)
         if not np.isfinite(excess) or (best is not None and excess >= best[0]):
             break
