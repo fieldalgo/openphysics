@@ -306,7 +306,7 @@ def ia11():
 
 
 def ia1_replaced():
-    """IA1 as the replacing file of IA18-IA20, made at test time and not stored: the same products and usages, with
+    """IA1 as the replacing file of IA18-IA21, stored in ``replacing/``: the same products and usages, with
     sub-assembly pin-pair moved to (65, 0, 0) and part block moved to (0, 0, 45)."""
     pin = Node("pin", [((0, 0, 0), (4, 6, 12))])
     block = Node("block", [((0, 0, 0), (30, 20, 10))])
@@ -321,7 +321,8 @@ CASES = {"ia1_two_levels.step": ia1, "ia2_three_turns.step": ia2, "ia5_65_instan
          "ia5_33_parts.step": ia5_parts, "ia6_names_colours.step": ia6, "ia7_root_solid.step": ia7,
          "ia3a_mirror.step": ia3_mirror, "ia3b_operator_no_axis2.step": ia3_no_axis2, "ia4_scale.step": ia4_scale,
          "ia13_deep_nesting.step": ia13, "ia14_three_solids.step": ia14, "ia15_identity.step": ia15,
-         "ia16_inch.step": ia16, "ia11_body_and_two_levels.step": ia11}
+         "ia16_inch.step": ia16, "ia11_body_and_two_levels.step": ia11,
+         "replacing/ia1_replaced.step": ia1_replaced}
 
 
 def main():
@@ -338,13 +339,10 @@ def main():
             if not path.exists() or path.read_bytes() != data:
                 bad.append(name)
         else:
-            out_dir.mkdir(parents=True, exist_ok=True)
+            path.parent.mkdir(parents=True, exist_ok=True)
             path.write_bytes(data)
         print(f"{name} {len(data)} {expected[name]['sha256']} products {len(listing['products'])} "
               f"occurrences {len(listing['occurrences'])}")
-    text, listing = ia1_replaced()      # IA18-IA20's replacing file: its expected listing only, the file not stored
-    expected["ia1_replaced (generated, not stored)"] = {"sha256": hashlib.sha256(encode(text)).hexdigest(),
-                                                        "bytes": len(encode(text)), **listing}
     body = json.dumps(expected, indent=1) + "\n"
     target = out_dir / EXPECTED.name
     if args.check:
