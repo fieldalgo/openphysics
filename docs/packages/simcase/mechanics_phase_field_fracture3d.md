@@ -71,7 +71,7 @@ decide the answer, so a document states them.
 | `materials.<m>.youngs_modulus`, `poisson_ratio` | as the 3D mechanics kinds |
 | `materials.<m>.critical_energy_release_rate` | required, > 0: the Griffith toughness Gc (`N/m`, `kN/m` or `kJ/m^2`) |
 | `physics.<name>.crack_density` | required: `"AT1"` (an elastic stage, then damage) or `"AT2"` (damage from the first load) |
-| `physics.<name>.split` | required: `"none"`, `"volumetric-deviatoric"` or `"spectral"` |
+| `physics.<name>.split` | required: `"none"`, `"volumetric-deviatoric"` or `"spectral"`. The run warns at this path: `W-CRACK-CLOSING` when a crack is pressed shut and `"none"` or `"volumetric-deviatoric"` drops at least 1 % of the strain energy within 3 l of the broken band as lost contact (the reaction is too low: on the engine page's pressed edge crack 0.67 and 0.73 of the intact reaction, spectral 0.97); `W-BAND-LOCKING`, with any split, when the band carries a traction a frictionless crack cannot, at least 1 % of that energy (the reaction is too large: spectral 12.3 times the intact normal force on a through crack sheared 100 nm and pressed 1 nm) |
 | `physics.<name>.length_scale` | required, > 0: the regularisation length l, the width of the damage band |
 | `physics.<name>.supports` | `{boundary: "fixed" \| "roller"}`, the 3D mechanics kinds' rule |
 | `physics.<name>.prescribed_displacement` | `{boundary: {"x"?: L, "y"?: L, "z"?: L}}` at load factor 1, as `mechanics.plasticity3d`; supports and prescribed displacements together hold every rigid motion |
@@ -160,6 +160,11 @@ Every warning the engine raises becomes a diagnostic, one per code and load step
 - `PhaseFieldLoadStepWarning` (steps that grew the crack by more than (2 l)² while raising the load by more than
   10 %; once per run, with its steps) → one `W-LOAD-STEP` at `physics.<name>.load_factors` naming the steps, as
   [`mechanics.phase_field_fracture2d`](mechanics_phase_field_fracture2d.md) gives it;
+- `PhaseFieldCrackClosureWarning` (the planar class; a crack pressed shut with `"none"` or
+  `"volumetric-deviatoric"`, once per run) → one `W-CRACK-CLOSING` at `physics.<name>.split` naming its steps;
+- `PhaseFieldBandLockingWarning` (the planar class; a band that carries a traction a frictionless crack cannot, any
+  split, once per run) → one `W-BAND-LOCKING` at `physics.<name>.split` naming its steps; the constants and the
+  measured reactions are on the [engine page](../galerkin/phase_field_fracture3d.md#limits);
 - the length-scale warning (l above a quarter of the body's middle extent) → `W-LENGTH-SCALE` at
   `physics.<name>.length_scale`;
 - `PhaseFieldStrengthWarning` (the mean largest principal stress of the intact tetrahedra above 0.8 of the uniform
