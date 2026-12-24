@@ -19,7 +19,6 @@ Registered before the implementation (2026-12-23); errors are relative to the la
 - G9: swapped axes, ignored axes, a thermal stress whose heat step ignores the directions and a smallest conductivity
   read from tensor entries are each caught.
 """
-import copy
 
 import numpy as np
 import pytest
