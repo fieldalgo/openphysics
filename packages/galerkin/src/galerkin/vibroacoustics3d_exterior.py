@@ -48,6 +48,8 @@ _TOLERANCES, _ACCEPTED, _RESTART, _CAP = (1e-10, 1e-5), 1e-9, 100, 500
 MANY_ITERATIONS = 100
 #: the share of the fluid's force changed by its far-field dissipation above which the solver warns
 LARGE_CORRECTION = 0.1
+#: a free body whose shear wavelengths are all longer than this many times its size moves rigidly but for rounding
+RIGID_WAVELENGTHS = 1000.0
 #: fewest longest edges per shear wavelength of the solid before the solver warns: P1, then P2 tetrahedra
 SOLID_ELEMENTS_PER_WAVELENGTH = (6.0, 3.0)
 
@@ -172,6 +174,9 @@ class _Solid:
         np.minimum.at(speed, part, self.shear_speed)
         size = (high - low).max(axis=1)
         n = int(np.argmax(size * hz / speed))
+        if self.free.size == 3 * self.num_nodes and speed[n] > RIGID_WAVELENGTHS * size[n] * hz:
+            return (f"nothing holds the body and at {hz:.3g} Hz it moves almost rigidly: the rounding of its stiffness hides "
+                    "its inertia. Raise the frequency, or hold the body")
         if speed[n] < size[n] * hz:
             where = "the body" if count == 1 else "the part of the solid it is in"
             return (f"the solid's shear wavelength, {speed[n] / hz:.3g} m, is shorter than {where}, {size[n]:.3g} m, so that "
@@ -329,7 +334,8 @@ def solve_vibroacoustic_exterior_3d(mesh, *, frequency, mass_density, youngs_mod
     needed = workspace_bytes(solid.surface.geometry, top)
     if needed > limit:
         raise MemoryError(f"{solid.surface.num_nodes} wet nodes need about {needed / 2 ** 30:.2f} GiB for the fluid, over "
-                          f"memory_limit = {limit / 2 ** 30:.2f} GiB; coarsen the surface or raise memory_limit")
+                          f"memory_limit = {limit / 2 ** 30:.2f} GiB; coarsen the surface, "
+                          "lower the highest frequency (it sets the number of far-field directions) or raise memory_limit")
     warn_resolution(solid.surface, top, stacklevel=3)
     solid.warn_resolution(float(frequencies.max()), stacklevel=3)
     rows = [_solve_one(solid, force, float(hz), rho, c, alpha, beta, incident, bool(fluid_loading), elements.DEFAULT)

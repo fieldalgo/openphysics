@@ -11,7 +11,7 @@ region, use [`galerkin.vibroacoustics3d`](vibroacoustics3d.md), which meshes the
 
 A free polymer block in water, pushed on one face at 100 Hz. The test suite runs this code. On edges
 a half and a quarter as long the displacement converges: this mesh is 3.3 % and the next 1.2 % from the finest, the radiated
-power 0.6 % and 0.2 %. At 300 Hz a bending resonance in water lies close, and the same mesh is 53 % and 4 % from the
+power 0.6 % and 0.2 %. At 300 Hz a bending resonance in water lies close, and the same mesh is 53 % and 5 % from the
 finest: compare two meshes at your own frequency.
 
 ```python

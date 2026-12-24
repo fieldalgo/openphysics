@@ -392,9 +392,11 @@ def _solve(doc, mesh, route, built, t_mesh, verbose):
             response = solve_vibroacoustic_exterior_3d(space, incident=_incident(p), **kwargs)
             pressure = np.array([part.acoustic_pressure_at(points) for part in response.exterior]) if names else None
         except MemoryError as exc:
-            _refuse(f"mesh.element_size: {exc}", "mesh.element_size", "E-MESH-COUNT")
+            text = str(exc).split(";")[0].replace("over memory_limit =", "over the limit of")
+            _refuse(f"mesh.element_size: {text}; give a larger element_size, or lower the highest frequency (it sets the "
+                    "number of directions of the far field)", "mesh.element_size", "E-MESH-COUNT")
         except ValueError as exc:
-            _engine_refusal(path, exc)
+            _engine_refusal(path, exc, [str(w.message) for w in caught if w.category is UserWarning])
     report(doc, caught)
     if not all(np.isfinite(np.asarray(a)).all() for a in (response.displacement, response.acoustic_pressure,
                                                            response.radiated_power)):
@@ -411,8 +413,9 @@ def _solve(doc, mesh, route, built, t_mesh, verbose):
     return result
 
 
-def _engine_refusal(path, exc):
-    text = str(exc)
+def _engine_refusal(path, exc, said=()):
+    """The engine's refusal at its key, with the warnings ``said`` before it: a refused run keeps no diagnostics."""
+    text = "; also: ".join([str(exc), *dict.fromkeys(said)])
     where = f"{path}.frequency"
     if "did not converge" in text or "singular" in text:
         _refuse(f"{where}: {text}", where, "E-DOMAIN")
