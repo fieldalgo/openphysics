@@ -97,6 +97,15 @@ def scaled(text, factor):
     return d
 
 
+def nearest(d, count=8):
+    """The document with a search of ``count`` candidates near its target instead of the shipped 32. The finer meshes of a
+    convergence study take it, a third of the solves: the first mode is the same, which the coarsest mesh checks."""
+    d = copy.deepcopy(d)
+    assert d["physics"]["em1"]["pml"]["pml_search_mode_count"] == 32
+    d["physics"]["em1"]["pml"]["pml_search_mode_count"] = count
+    return d
+
+
 def solve(d):
     d = copy.deepcopy(d)
     d["results"] = {"plots": False}

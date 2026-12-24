@@ -31,7 +31,7 @@ import pytest
 
 import physmat
 import refsol.lossy_slab
-from open_boundary_fixtures import ALL, TOP_BOTTOM, WAVELENGTH, build, group_index_of, scaled, two_at_a_time
+from open_boundary_fixtures import ALL, TOP_BOTTOM, WAVELENGTH, build, group_index_of, nearest, scaled, two_at_a_time
 from simcase import Document, run
 
 
@@ -65,7 +65,9 @@ def test_v11_group_index_of_the_leaky_film():
     re_errors, im_errors, slope_errors = [], [], []
     factors = (1, 0.5, 0.25)
     documents = [{**scaled(text, factor), "results": {"group_index": {"wavelength_step": "1 nm"}}} for factor in factors]
-    levels = two_at_a_time(group_index_of, documents[::-1])[::-1]
+    *levels, few = two_at_a_time(group_index_of, [nearest(documents[2]), nearest(documents[1]), documents[0], nearest(documents[0])])
+    levels = levels[::-1]
+    assert abs(few[0] / levels[0][0] - 1) <= 1e-9                       # the mode does not depend on the search
     for factor, d, (ng, n, reasons) in zip(factors, documents, levels):
         assert reasons == [None]
         if factor == 1:
