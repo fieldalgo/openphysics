@@ -35,6 +35,11 @@ const MAKES_BODY=cadCreatesBody;
  * The bodies of the model in the order of their `new` features, without those a boolean consumed:
  * [{body, feature}] (section 4; version 5 section 6).
  */
+/** The bodies of a document's enclosures (stage 8: the air or fluid box around the parts). */
+export function enclosureBodies(doc){
+ return [...new Set((doc?.commands??[]).filter(c=>c?.op==='enclosure'&&typeof c.body==='string').map(c=>c.body))];
+}
+
 export function modelBodies(doc){
  // version 13: an assembly's bodies are its instances' bodies, qualified, in instance order (section 7)
  if(doc?.kind==='assembly')return cadAssemblyBodies(doc).map(body=>({body,feature:null}));
