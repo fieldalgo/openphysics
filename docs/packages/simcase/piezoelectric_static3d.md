@@ -13,7 +13,7 @@ type.
 
 The example [`examples/simcase/piezoelectric_bimorph.json`](../../../examples/simcase/piezoelectric_bimorph.json)
 is a 20 × 4 × 1 mm series PZT-4 bimorph: two 0.5 mm layers poled in opposite directions (the upper layer's `e`
-is negated), clamped at `x = 0`, with 0 V on the bottom face and 100 V on the top face.
+is negated), clamped at `x = 0`, with 0 V on the bottom face and 100 V on the top face, on ten-node tetrahedra of 1 mm.
 
 ## Keys
 
@@ -109,7 +109,6 @@ wide as it is thick gives 0.996 of the formula at order 2, and 0.90 with the rea
   0.94 to 0.95 of the true amount, layers bonded to metal 0.45 to 0.66, 0.76 to 0.86, 0.86 to 0.93 and 0.93 to 0.95. The run reports `W-P1-LOCKING` at
   `mesh.element_size` below 0.96 of [the estimate](../galerkin/stress_recovery.md), taken on c^E times the strain because a voltage leaves
   little stress: all 55 strips more than 10 % off were reported, 64 of the 76 more than 5 % off, and none of the 15 right within 2 %.
-  The example accepts it.
 - The coupled system is factored, so the mesh is bounded at 100,000 displacement unknowns
   (`E-MESH-COUNT`).
 - An electrode is one boundary; an electrode inside the body (between layers) is not available.
