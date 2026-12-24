@@ -248,7 +248,7 @@ LATE_WARNINGS = frozenset({"W-P1-LOCKING", "W-MODES-INCOMPLETE", "W-FATIGUE-UNBO
                            "W-LAMINATE-ENGINE", "W-ULTIMATE-LOAD-MESH", "W-DEFLECTION-LARGE", "W-STRENGTH-LOW",
                            "W-LAMINATE-DAMAGE-EXPERIMENTAL", "W-ULTIMATE-NOT-REACHED", "W-CRACK-MESH-LINES",
                            "W-CRACKS-SIDE-BY-SIDE", "W-WINDOW-ENERGY", "W-STRENGTH-LOWERED", "W-TOOTH-COUNT",
-                           "W-FREQUENCY-ROUNDING", "W-MODEL-ERROR"})
+                           "W-FREQUENCY-ROUNDING", "W-MODEL-ERROR", "W-NO-EFFECT"})
 
 
 # -- format 0.3 -----------------------------------------------------------------------------------

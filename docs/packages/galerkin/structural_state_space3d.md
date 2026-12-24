@@ -68,6 +68,7 @@ the interfaces held. The static response is that of the full mesh.
   error matters most. **It is measured there; it is not a bound.** With one `modal_damping_ratio` it leaves out what the ratio means for the modes that are
   not kept (at most 6e-5 in the cases below). **That was checked for a ratio of 2 % only**: at a ratio of 0.5, a review found an estimate of 1e-6 where the
   model was 1e-3 off. A joined model has no estimate.
+- A load or an output point that supports hold in its direction does nothing: a `NoEffectWarning` names it, and its error is 0.
 - The error of the mesh is not included. A `LockingWarning` tells when linear tetrahedra are much too stiff in the modes up to the
   limit or in the static response to an input, as in a rubber pad under a plate; use a `QuadraticMesh3D` for bending and for nearly incompressible bodies.
   Smaller errors pass without a warning: a review found linear pads with a Poisson ratio of 0.45 to be 9–12 % too stiff.
