@@ -622,7 +622,8 @@ A curved face's minus side is its outside. `volume_of_region(name)` is exact, a 
 
 **Sampling.** Each sampled surface is reported as `I-SURFACE-SAMPLED` at its feature.
 
-**Lost volume.** The mesh nodes lie on the surface and its faces are flat, so a cylinder or a sphere is smaller in the mesh
+**Lost volume.** (Only 3D: a 2D circle loses at most 2.55 % of its area, at 16 sides, and is reported as `I-CIRCLE-SIDES`.)
+The mesh nodes lie on the surface and its faces are flat, so a cylinder or a sphere is smaller in the mesh
 than drawn, and heat, charge or mass summed over it is short by as much. `W-CURVED-VOLUME` reports a body, or a hole, that
 loses over 2 %, with an element size that is small enough; the builder shapes too. Where the answer loses more than the
 volume the limit is lower: 1 % for a cylinder that a fluid flows through, whose flow loses twice as much, 1 % for a cylinder and
