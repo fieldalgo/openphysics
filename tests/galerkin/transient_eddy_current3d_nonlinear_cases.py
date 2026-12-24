@@ -59,8 +59,9 @@ def slab_run(nx, steps, scheme="bdf2", d=SLAB["d"], b0=SLAB["b0"], t_end=SLAB["t
     return r, mesh, h
 
 
-def slab_reference(d=SLAB["d"], b0=SLAB["b0"], t_end=SLAB["t_end"], n=4000):
-    """(cell centres, B) of the 1D finite-volume solution at t_end."""
+def slab_reference(d=SLAB["d"], b0=SLAB["b0"], t_end=SLAB["t_end"], n=1000):
+    """(cell centres, B) of the 1D finite-volume solution at t_end. On 1000 cells it is within 2.6e-5 (rms, relative) of the one
+    on 4000, which takes five times as long; the errors judged against it are 1e-2 and more."""
     x = np.linspace(-d, d, n + 1)
     dx = x[1] - x[0]
 
