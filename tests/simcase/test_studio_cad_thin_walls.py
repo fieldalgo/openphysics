@@ -124,6 +124,17 @@ def _walls(n, seed=3):
     return points, normals
 
 
+def test_a_closed_body_finds_its_inward_side_without_measuring_every_triangle_for_each_tag(monkeypatch):
+    plc = cad_mesh.Plc(open_cup(0.5))
+    tri, inward, names, owner = cad_mesh._inward_surface(plc, "A")
+    whole, middle = plc.body_triangles("A"), tri.mean(axis=1)
+    assert len(names) > 5 and len(names) == owner[-1] + 1
+    assert cad_mesh.winding_inside(middle + 1e-3 * inward, whole).all()
+    assert not cad_mesh.winding_inside(middle - 1e-3 * inward, whole).any()
+    monkeypatch.setattr(cad_mesh, "winding_inside", lambda *a: pytest.fail("every triangle measured"))
+    assert all(np.array_equal(a, b) for a, b in zip(cad_mesh._inward_surface(plc, "A"), (tri, inward, names, owner)))
+
+
 @pytest.mark.parametrize("block", [1, 700, 10**9])
 def test_the_thickness_is_that_of_every_pair_whatever_the_block(monkeypatch, block):
     """Against the definition, pair by pair: the nearest facing sample ahead within reach."""
