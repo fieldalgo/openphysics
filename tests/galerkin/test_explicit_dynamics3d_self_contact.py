@@ -3,11 +3,11 @@
 A tag paired with itself, or two tags of one body, is in contact with itself: SC1 a U whose arms close against its
 half model, SC2 two bodies as one tag against the declared pair, SC3 no false contact (a cantilever, a plate one
 element thick, an L at rest, a fine skin pressed deep into a coarse face), SC4 a tube thrown flat, SC5 the
-refusals and stops, SC8 the crossing beams. SC3(b), SC6 (cost) and SC9 (a folded strip) run with
-OPENPHYSICS_EXPLICIT_SELF_CONTACT_LARGE=1; SC7 (runs without self-contact unchanged) is checked by digests on the
-page. Criteria not met are recorded on the page as registered, not met."""
+refusals and stops, SC8 the crossing beams, HO held-out cube drops, SC9 a folded strip. SC3(b), SC3(e), SC6 (cost),
+SC9 and HO are slow: tools/shards/added lists them, so pull requests leave them out and main runs them. SC7 (runs
+without self-contact unchanged) is checked by digests on the page. Criteria not met are recorded on the page as
+registered, not met."""
 
-import os
 
 import numpy as np
 import pytest
@@ -16,7 +16,6 @@ import explicit_pair_contact_cases as cases
 import explicit_self_contact_cases as sc
 from galerkin import explicit_dynamics3d as ed
 
-LARGE = os.environ.get("OPENPHYSICS_EXPLICIT_SELF_CONTACT_LARGE") == "1"
 
 
 def test_sc1_the_u_against_its_half_model():
@@ -64,10 +63,9 @@ def test_sc3a_a_bent_cantilever_forms_no_pair():
     assert r["formed"] == 0 and r["difference"] <= 1e-12
 
 
-if LARGE:
-    def test_sc3b_the_graded_cantilever_forms_no_pair():
-        r = sc.cantilever(graded=True)
-        assert r["formed"] == 0 and r["difference"] <= 1e-12
+def test_sc3b_the_graded_cantilever_forms_no_pair():
+    r = sc.cantilever(graded=True)
+    assert r["formed"] == 0 and r["difference"] <= 1e-12
 
 
 def test_sc3c_a_plate_one_element_thick_forms_no_pair():
@@ -80,7 +78,7 @@ def test_sc3d_an_l_at_rest_has_no_contact_force():
     assert r["steps"] >= 100 and r["force"] == 0.0 and r["formed"] == 0
 
 
-@pytest.mark.parametrize("shape", [1, -1] if LARGE else [1], ids=["dished", "domed"] if LARGE else ["dished"])
+@pytest.mark.parametrize("shape", [1, -1], ids=["dished", "domed"])
 def test_sc3e_a_fine_skin_pressed_deep_into_a_coarse_face_stays_paired_with_it(shape):
     r = sc.fine_on_coarse(shape)
     assert r["depth"] >= 1.1e-3 and r["share"] == 1.0
@@ -139,35 +137,34 @@ def test_sc8_crossing_beams_in_one_tag_warn():
     assert any(isinstance(w.message, ed.EdgeCrossingWarning) for w in r["warnings"])
 
 
-if LARGE:
-    def test_sc6_cost():
-        import statistics
-        import time
+def test_sc6_cost():
+    import statistics
+    import time
 
-        def per_step(f):
-            out = []
-            for _ in range(3):
-                start = time.perf_counter()
-                steps = f()
-                out.append((time.perf_counter() - start)/steps)
-            return statistics.median(out)
-        per_step(lambda: cases.cubes(friction=0.3)["steps"])                                     # warm
-        pair = per_step(lambda: cases.cubes(friction=0.3)["steps"])
-        own = per_step(lambda: cases.cubes(friction=0.3, mode="self")["steps"])
-        # (a) registered at most 2.0, not met: 2.1 to 2.5 over repeated runs (the page); a measurement, not a gate
-        print(f"SC6(a) self-contact per step over the pair's: {own/pair:.2f}")
-        assert own > 0 and pair > 0
+    def per_step(f):
+        out = []
+        for _ in range(3):
+            start = time.perf_counter()
+            steps = f()
+            out.append((time.perf_counter() - start)/steps)
+        return statistics.median(out)
+    per_step(lambda: cases.cubes(friction=0.3)["steps"])                                     # warm
+    pair = per_step(lambda: cases.cubes(friction=0.3)["steps"])
+    own = per_step(lambda: cases.cubes(friction=0.3, mode="self")["steps"])
+    # (a) registered at most 2.0, not met: 2.1 to 2.5 over repeated runs (the page); a measurement, not a gate
+    print(f"SC6(a) self-contact per step over the pair's: {own/pair:.2f}")
+    assert own > 0 and pair > 0
 
-    def test_sc9_a_folded_strip_does_not_pass_through_itself():
-        bound = 1.5*sc.strip_slabs(3.0)
-        control = sc.strip(3.0, self_contact=False)
-        r = sc.strip(3.0)
-        assert control["separation"] <= 5*bound                                                 # (c)
-        assert r["separation"] >= bound and r["energy"] <= 1e-2                                 # (a), (b)
-
+def test_sc9_a_folded_strip_does_not_pass_through_itself():
+    bound = 1.5*sc.strip_slabs(3.0)
+    control = sc.strip(3.0, self_contact=False)
+    r = sc.strip(3.0)
+    assert control["separation"] <= 5*bound                                                 # (c)
+    assert r["separation"] >= bound and r["energy"] <= 1e-2                                 # (a), (b)
 
 
-@pytest.mark.parametrize("orientation", ["edge", "corner"] + (["flat", "tilted"] if LARGE else []))
+
+@pytest.mark.parametrize("orientation", ["edge", "corner", "flat", "tilted"])
 def test_ho_held_out_cube_drops_against_the_declared_pair(orientation):
     # held out (registered after the review; amended by it after the first run, whose numbers the page keeps: off
     # the block's grid, the cube gone from the block at the end, rebounding): HO-a within 0.03 m/s, HO-b energy 1e-2,
