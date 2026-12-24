@@ -1821,7 +1821,7 @@ workflow and fails when this page and the documentation disagree in either direc
 
 ### [plasticity3d.md](../packages/galerkin/plasticity3d.md)
 
-- **Item** ([Residuals that stall at rounding](../packages/galerkin/plasticity3d.md#residuals-that-stall-at-rounding)): Registered: An actual error above 1e-12 is at most 10 times the estimate; Result: **registered, not met**: 8 answers, 1.5e-12 to 1.6e-11 off, had smaller estimates
+- **Item** ([Residuals that stall at rounding](../packages/galerkin/plasticity3d.md#residuals-that-stall-at-rounding)): Registered: An actual error above 1e-12 is at most 10 times the estimate; Result: **registered, not met**: 8 answers, 1.5e-12 to 1.6e-11 off (up to 1.0e-10 in the review), had smaller estimates
   - **Cause:** not documented
   - **Next action:** not documented
   - **Impact:** 3D J2 (von Mises) plasticity: not established: "An actual error above 1e-12 is at most 10 times the estimate"
