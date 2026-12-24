@@ -682,6 +682,15 @@ class PairContact:
         out[np.unique(cand[hit])] = True
         return out
 
+    def _element_neighbours(self, name, nodes, tris):
+        """Per (node, triangle): whether a vertex of the triangle shares a tetrahedron with the node."""
+        ptr, cells = self.self_data[name]["node_tets"]
+        out = np.zeros(len(nodes), dtype=bool)
+        for k, (node, tri) in enumerate(zip(nodes, tris)):
+            around = self.tets[cells[ptr[node]:ptr[node + 1]]]
+            out[k] = bool(np.isin(tri, around).any())
+        return out
+
     def _facing(self, nodes, tris, n_f, n_v):
         """Per candidate (node, triangle index of the tag): how squarely the node looks toward the triangle, -n_v .
         n_T with n_v the node's angle-weighted normal on the tag and n_T the triangle's, at the current state."""
@@ -755,6 +764,10 @@ class PairContact:
         if behind.any():
             good = self._element_test(x1, name, nodes[pt[behind]], tag.tri[tb[behind]])
             near = ((ft[behind] == 0) | beside[behind]) & (-g[behind] <= FIRST_DEPTH*shortest[tb[behind]])
+            # not with a triangle a vertex of which shares an element with the node: on a thin tapered part the node
+            # lies a thickness behind its own back face, which can belong to a thicker element (a review's blade)
+            if near.any():
+                near[near] = ~self._element_neighbours(name, nodes[pt[behind][near]], tag.tri[tb[behind][near]])
             bad = ~(good | near)
             self.self_rejected[idx[behind]] = bad
             if bad.any():
