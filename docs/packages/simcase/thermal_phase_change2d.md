@@ -23,7 +23,7 @@
    "phase_change": {
      "solid":  {"thermal_conductivity": "2 W/(m K)", "volumetric_heat_capacity": {"value": "1.5 J/(m^3 K)", "accept": {"W-MAGNITUDE": "nondimensional benchmark values"}}},
      "liquid": {"thermal_conductivity": "1 W/(m K)", "volumetric_heat_capacity": {"value": "1 J/(m^3 K)", "accept": {"W-MAGNITUDE": "nondimensional benchmark values"}}},
-     "volumetric_latent_heat": "10 J/m^3", "melting_temperature": "273.15 K"}}},
+     "volumetric_latent_heat": {"value": "10 J/m^3", "accept": {"W-MAGNITUDE": "nondimensional benchmark values"}}, "melting_temperature": "273.15 K"}}},
  "physics": {"pc": {"type": "thermal.phase_change2d", "material": "pcm", "initial_temperature": "263.15 K",
    "prescribed_temperature": {"left": {"unit": "K", "values": [263.15, 283.15, 283.15, "..."]}}}},
  "mesh": {"subdivision_count": [400, 1]},
@@ -64,6 +64,67 @@ time)*. The wall then steps at t = 0.
 A step that does not converge is refused at `physics.<n>` (`E-DOMAIN`), with the step's end time, its index and the
 engine's reason.
 
+## Range warnings
+
+Three slips in a phase-change record would otherwise pass in silence. Each one is a warning, never a refusal, so
+a real exotic value is acknowledged on the value, as for any `W-MAGNITUDE`:
+`{"value": "2e5 J/m^3", "accept": {"W-MAGNITUDE": "<reason>"}}`.
+Each slip is caught at its own path, in this kind, its region form and
+[`thermal.phase_change3d`](thermal_phase_change3d.md#range-warnings), because they share the record check:
+
+| Value | Warning | When |
+|---|---|---|
+| `phase_change.solid.volumetric_heat_capacity`, `phase_change.liquid.volumetric_heat_capacity` | `W-MAGNITUDE` | outside 1e5 to 1e7 J/(m³ K). The message suggests multiplying a value per mass by the density (ρ c_p) |
+| `phase_change.volumetric_latent_heat` | `W-MAGNITUDE` | outside 2e6 to 2e10 J/m³; 0 (no latent heat) passes. The message suggests ρ L |
+| every absolute temperature written in K or mK: the melting, solidus and liquidus temperatures, the initial temperature (uniform or per region), each prescribed value (a constant, or each value of a list per study time) and the ambient temperatures of convection and radiation | `W-CELSIUS-AS-KELVIN` | below 150 K, whatever the other temperatures are. The message says that the value is cryogenic and asks to check that it was not meant in °C |
+
+Inert regions are not checked: an inert region may be a gas. Only one `W-CELSIUS-AS-KELVIN` is given per path. The
+document-wide rule (a value below 150 K beside another of at least 250 K) adds none where this one warned, and it is
+unchanged for the other kinds. Where the shared band of `volumetric_heat_capacity` (1e3 to 1e7) already warns, that
+warning stands alone. An `accept` in the physics entry does not acknowledge these warnings, as it does not for the
+reader's: it is noted with `I-ACCEPT-UNUSED`. Under `--strict` an open one gives exit code 3.
+
+Why these bounds, by order of magnitude rather than from one source:
+
+- The heat capacities of solids and liquids lie between about 4.4e5 J/(m³ K) (caesium, the lowest metal) and
+  4.2e6 J/(m³ K) (water). A value per mass, J/(kg K), is below 2e4. The shared band starts at 1e3 to admit gases,
+  so wax at 2000 J/(m³ K) passed it.
+- The latent heats of melting per volume lie between about 3e7 J/m³ (caesium) and about 1e10 J/m³ (boron). Waxes and
+  salts lie between 1e8 and 1e9, and ice is at 3.1e8. Two real uses lie between 2e6 and 1e7: moist ground with a few
+  per cent ice by volume, and solid hydrogen. That is why the lower bound is 2e6 and not 1e7. A latent heat per mass
+  is below 2e6 for wax, ice, lithium, LiF and silicon.
+
+What still passes, and is not caught:
+
+- a document written in Celsius throughout whose values all lie between 150 and 250, or that has none below 150. For
+  example, a salt started at 180 and melting at 307, both written as K;
+- boron's latent heat per mass, about 4.6e6 J/kg, which lies inside the range per volume.
+
+The criteria were registered before the code. They are checked in `tests/simcase/test_phase_change_ranges.py`:
+
+- R1: every physmat material with a density and a specific heat, over the temperatures its tables cover. Its 23
+  solids and liquids give 1.62e6 (tin) to 4.20e6 (water), with 0 outside. Dry air, a gas, is listed and not counted.
+- R1b: a table of 17 real materials, each value with its source, and a second where one was found:
+  - the materials are caesium, mercury, lithium, potassium, gallium, a paraffin wax, ice and water, NaNO3, LiF,
+    silicon, tungsten, boron, nitrogen, argon, hydrogen, moist ground with 2 % ice by volume, and a wallboard with
+    10 % wax by mass;
+  - per volume, they give 0 warnings;
+  - written per mass in the volumetric slots, every value warns, except boron's latent heat.
+
+  One value is not tabulated in the sources found: the heat capacity of solid hydrogen at its triple point. The test
+  uses the Debye T³ law with θ = 122 K, a lower bound, which gives 1.2e5 J/(m³ K).
+- R2: every phase-change document of the repository was validated. The only new warnings are the latent heat of
+  10 J/m³ of two nondimensional benchmarks, the Neumann strip and the contact-melting document of the region form,
+  set on purpose. Each is accepted on the value, in the shipped example and in the tests.
+- R3: the slips are caught in both kinds, each side of each bound included:
+  - wax at 2000 J/(m³ K);
+  - a latent heat of 2e5 J/m³;
+  - a melting point of 50 K with the rest in Celsius;
+  - a solder melting at 183 that starts at 25, with a heater at 220, all written as K. The start warns, though no
+    value reaches 250 K;
+  - exactly one warning at a path that both rules hit.
+- R4: an accept on the value acknowledges each code, and `validate --strict` then exits 0; without it, 3. The cases
+  are a latent heat and a correct nitrogen document (melting at 63.151 K, a start at 60 K).
 ## Results
 
 `thermal.phase_change2d-result-v1`, saved as `summary.json`, `fields.npz`, `model.json` and `log.txt`.
