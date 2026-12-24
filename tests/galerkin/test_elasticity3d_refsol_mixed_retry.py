@@ -28,6 +28,7 @@ import pytest
 import refsol.elasticity3d as e3
 import scipy.sparse as sp
 from galerkin import QuadraticMesh3D, box_mesh
+from galerkin.core.dissection import nested_dissection
 from galerkin.elasticity3d import solve_elasticity_3d
 from galerkin.mesh3d import Mesh3D
 from process_memory import peak_rss_bytes, spawn_call
@@ -170,7 +171,10 @@ def direct(order, nodes, elem, dn, values, f):
     free = np.setdiff1d(np.arange(N), fixed)
     u = np.zeros(N)
     u[fixed] = values[dn].ravel()
-    u[free] = splu(K[free][:, free].tocsc()).solve(f.ravel()[free] - K[free][:, fixed] @ u[fixed])
+    # eliminated part by part of the cube (a permutation only: a quarter of the time of SuperLU's own order)
+    part = free[nested_dissection(K[free][:, free], nodes[free // 3], free // 3)]
+    lu = splu(K[part][:, part].tocsc(), permc_spec="NATURAL", diag_pivot_thresh=0.0, options={"SymmetricMode": True})
+    u[part] = lu.solve(f.ravel()[part] - K[part][:, fixed] @ u[fixed])
     return u.reshape(-1, 3)
 
 
@@ -185,7 +189,9 @@ def errors(case, order, nodes, elem, uh, n_rule=5):
         ue, ge = exact(case, xq.reshape(-1, 3))
         ue, ge = ue.reshape(len(el), len(w), 3), ge.reshape(len(el), len(w), 3, 3)
         uq = np.einsum("qk,tki->tqi", phi, uh[el])
-        gq = np.einsum("tqkd,tki->tqid", np.einsum("qkl,tld->tqkd", dphi, gl), uh[el])
+        # sum over k first: (t, i, k) x (k, q l), then the barycentric gradients (t, l, d)
+        by_corner = (np.swapaxes(uh[el], 1, 2) @ dphi.transpose(1, 0, 2).reshape(dphi.shape[1], -1))
+        gq = by_corner.reshape(len(el), 3, len(w), 4).transpose(0, 2, 1, 3) @ gl[:, None]
         wt = 6 * vol[:, None] * w[None, :]
         acc += [np.sum(wt * np.sum((uq - ue) ** 2, axis=2)), np.sum(wt * np.sum((gq - ge) ** 2, axis=(2, 3))),
                 np.sum(wt * np.sum(ue ** 2, axis=2)), np.sum(wt * np.sum(ge ** 2, axis=(2, 3)))]
@@ -263,10 +269,12 @@ def in_child(*args, **kwargs):
     return msg[1]
 
 
-def ladder(case, order, **kw):
+def ladder(case, order, *, conditions=True, **kw):
+    """The three levels and the orders of the last pair; ``conditions``: with the necessary conditions of that pair
+    (the direct solve, the finer quadratures), which only test_retry_orders asserts."""
     rows = []
     for k, n in enumerate(LADDER[order]):
-        r = in_child(case, order, n, checks=(k >= len(LADDER[order]) - 2), **kw)
+        r = in_child(case, order, n, checks=conditions and k >= len(LADDER[order]) - 2, **kw)
         print(f"\nretry {case} P{order} n={n} {kw}: " + ", ".join(
             f"{a}={v:.6e}" if isinstance(v, float) else f"{a}={v}" for a, v in r.items()
             if a not in ("case", "order", "n")))
@@ -357,7 +365,7 @@ def test_injection_averaged_load():
     It is not (K2 L2 3.0056, B2 L2 2.7971, patch2 passes), so the results are printed only and the run checks that
     the cases are evaluable."""
     for case in ("K2", "B2"):
-        _, p_l2, p_h1 = ladder(case, 2, averaged=True)
+        _, p_l2, p_h1 = ladder(case, 2, conditions=False, averaged=True)
         print(f"\ninjection averaged {case} P2: L2 {p_l2:.4f}, H1 {p_h1:.4f}")
         assert np.isfinite(p_l2) and np.isfinite(p_h1)
     r = run("patch2", 2, 4, averaged=True)
@@ -366,13 +374,13 @@ def test_injection_averaged_load():
 
 
 def test_injection_sign_flipped():
-    _rows, p_l2, p_h1 = ladder("K2", 1, scale=-1.0)
+    _rows, p_l2, p_h1 = ladder("K2", 1, conditions=False, scale=-1.0)
     print(f"\ninjection sign K2 P1: L2 {p_l2:.4f}, H1 {p_h1:.4f}")
     assert p_l2 < GATES[1][0] or p_h1 < GATES[1][1], "injection 2 (sign) not detected"
 
 
 def test_injection_scale_report_only():
     """Injection 3: traction x 1.01, report only (registered as not necessarily caught)."""
-    _rows, p_l2, p_h1 = ladder("K2", 1, scale=1.01)
+    _rows, p_l2, p_h1 = ladder("K2", 1, conditions=False, scale=1.01)
     print(f"\ninjection x1.01 K2 P1: L2 {p_l2:.4f}, H1 {p_h1:.4f}")
     assert np.isfinite(p_l2) and np.isfinite(p_h1)
