@@ -62,7 +62,7 @@ import {isPrestressedRecord,prestressedOf,addPrestressed,removePrestressed,setPr
  quantitiesOf as prestressedQuantitiesOf,rowOf as prestressedRowOf,STRINGS as PRESTRESSED_STRINGS} from './workspace-model3d-prestressed.mjs';
 const SW=SOLID_STRINGS.en,PW=()=>PRESTRESSED_STRINGS[chosenLanguage()];
 // N1: Contact, Plasticity and Large deformation (no heat; physics.solid) and their runs, which answer one load step
-import {nonlinearOf,addContact,addPlasticity,addLargeDeformation,removeNonlinear,setSupport as setNlSupport,removeSupport as removeNlSupport,
+import {nonlinearOf,plasticModelOf,addContact,addPlasticity,addLargeDeformation,removeNonlinear,setSupport as setNlSupport,removeSupport as removeNlSupport,
  setPrescribedDisplacement,removePrescribedDisplacement,setContactPair,removeContactPair,setLoadFactors,setLoadSteps,setPlasticProperty,
  isNonlinearRecord,isSteppedRecord,quantitiesOf as nlQuantitiesOf,quantityOf as nlQuantityOf,unitWords as nlUnitWords,stepsOf,lastStep,fieldAtStep,inRecord,
  recomputeText as nlRecomputeText,nonlinearSurface,nonlinearCut,nonlinearValueRows,stepRows,stepHeader,nonlinearProbeText,nonlinearCompareRows,
@@ -672,8 +672,10 @@ if(isPrestressedRecord(r))return noted+loadedModesRunPage(i,r);
   const refusedLine=check?.run?.ok===false?`<p class="m3-refused">${esc(check.run.refused)}</p>`:failureHere()?`<p class="m3-refused">${esc(failureHere().message)}</p>`:'';
   const what=contact?'Small-strain frictionless contact between the bodies of the component, or of a body and a rigid plane (mechanics.contact3d), at the given loads.':
    finite?'Finite-strain J2 plasticity along the load factors (mechanics.finite_strain_plasticity3d): F = Fe Fp, logarithmic elastic strain, isotropic hardening; each converged load factor is a step. Ten-node tetrahedra with the mean dilatation unless set otherwise.':
-   plastic?'Small-strain J2 plasticity along the load factors (mechanics.plasticity3d); each converged load factor is a step.':
+   plastic?`Small-strain ${({chaboche:'Chaboche',drucker_prager:'Drucker–Prager'})[plasticModelOf(e)]??'J2'} plasticity along the ${e.load_cases?'load cases':'load factors'} (mechanics.plasticity3d); each converged load factor is a step.`:
    'Static large deformation of a compressible Neo-Hookean body under dead loads, in load steps (mechanics.hyperelasticity3d).';
+  // another plastic model or load cases: shown, not edited (the run refuses them by name)
+  if(e.type===PLASTIC&&(plasticModelOf(e)!=='j2'||e.load_cases)&&!/^solid:support:/.test(selection))return `<h3>${esc(nlKindName(e.type))}</h3><p class="muted">${esc(what)}</p><p class="muted" id="m3-nl-no-form">${esc(NW.no_form)}</p>`+refusedLine;
   if(selection==='solid')return `<h3>${esc(nlKindName(e.type))}</h3><p class="muted">${esc(what)} No heat. Every outer face without a support or a load is free.</p>`+refusedLine+
    `<form class="m3-heat-add" data-m3-nl-support><label>Support on <input name="name" value="z0" spellcheck="false" aria-label="support boundary name"></label>`+
    `<label>as <select name="kind" aria-label="support kind"><option value="fixed">Fixed (all directions)</option><option value="roller">Roller (normal only)</option></select></label><button type="submit">Add support</button></form>`+

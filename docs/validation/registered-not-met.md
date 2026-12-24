@@ -1918,6 +1918,17 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** not documented
   - **Impact:** 3D piezoelectricity: not established: "DT1 with `tan delta` alone at the resonance points."
 
+### [plastic_steps.md](../packages/galerkin/plastic_steps.md)
+
+- **Item** ([Validation](../packages/galerkin/plastic_steps.md#validation)): Criterion: Median time ≤ 40 % of the solve; 60 cases, 1 to 8 factors: **registered, not met**: 48 %; 600 cases that turn or come back, 1 to 4 factors for each part: **registered, not met**: 56 %
+  - **Cause:** not documented
+  - **Next action:** not documented
+  - **Impact:** Too few load factors on a plastic path: not established: "Median time ≤ 40 % of the solve"
+- **Item** ([In documents](../packages/galerkin/plastic_steps.md#in-documents)): A review then found 7 of 23 such J2 paths with one single factor more than 5 % off, up to 15 %, and none of 61 with more; hence the two steps. **Registered, not met:** at most 1 % of the paths that go without it were to be more than 5 % off; on a new sample it was 2 of 139 (1.4 %), by 7 and 9 %.
+  - **Cause:** not documented
+  - **Next action:** not documented
+  - **Impact:** Too few load factors on a plastic path: not established: "at most 1 % of the paths that go without it were to be more than 5 % off"
+
 ### [plasticity3d.md](../packages/galerkin/plasticity3d.md)
 
 - **Item** ([Residuals that stall at rounding](../packages/galerkin/plasticity3d.md#residuals-that-stall-at-rounding)): Registered: An actual error above 1e-12 is at most 10 times the estimate; Result: **registered, not met**: 8 answers, 1.5e-12 to 1.6e-11 off (up to 1.0e-10 in the review), had smaller estimates
