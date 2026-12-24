@@ -16,15 +16,15 @@ const record=(flat,extra={})=>({result:'cad-structural-v2',values:{bodies:{body3
 test('the warning: the largest value stays, the value without nearly flat elements beside it, and the check',()=>{
  const t=S.flatMaximaText(record({shape_limit:0.05,bodies:{body3:{shape:0.023,elements:12,max_von_mises_without_flat_pa:4.26e6}}}));
  assert.deepEqual(Object.keys(t.bodies),['body3']);
- assert.equal(t.en,'The largest von Mises stress of body3, 11.93 MPa, is in a nearly flat element and may not be reliable; other stresses in such elements, principal stresses included, may not be either. Without nearly flat elements its largest value is 4.26 MPa. Halve the mesh size and solve again. If this note stays, make the curve tolerance smaller too; if it still stays, do not rely on this value.');
- assert.equal(t.ko,'body3의 최댓값 11.93 MPa이(가) 거의 납작한 요소에 있어 믿기 어렵습니다(그런 요소의 응력은 주응력도 믿기 어렵습니다). 납작한 요소를 빼면 4.26 MPa입니다. 메시 크기를 반으로 줄여 다시 푸세요. 이 안내가 남으면 곡선 허용 오차도 줄이고, 그래도 남으면 이 값에 기대지 마세요.');
+ assert.equal(t.en,'The largest von Mises stress of body3, 11.93 MPa, is in a nearly flat element and may not be reliable; other stresses in such elements, principal stresses included, may not be either. Without nearly flat elements its largest value is 4.26 MPa. To check a largest stress, give the faces at that place a smaller mesh size and solve again. A smaller overall size may leave the elements beside a thin wall as they are. At a sharp inner corner the stress keeps growing as the mesh gets finer and has no final value: give the corner its real radius.');
+ assert.equal(t.ko,'body3의 최댓값 11.93 MPa이(가) 거의 납작한 요소에 있어 믿기 어렵습니다(그런 요소의 응력은 주응력도 믿기 어렵습니다). 납작한 요소를 빼면 4.26 MPa입니다. 최대 응력을 확인하려면 그 자리의 면에 더 작은 메시 크기를 주고 다시 푸세요. 전체 크기만 줄이면 얇은 벽 곁의 요소는 그대로일 수 있습니다. 날카로운 안쪽 모서리에서는 줄일수록 계속 커지며 정해진 값이 없습니다. 모서리에 실제 반지름을 넣으세요.');
  assert.doesNotMatch(t.en+t.ko,/right|correct|옳|0\.05|0\.023|5 %|1 %/);
 });
 
 test('a body whose elements are all nearly flat has no value without them',()=>{
  const t=S.flatMaximaText(record({shape_limit:0.05,bodies:{body3:{shape:0.01,elements:40}}}));
- assert.match(t.en,/All its elements are nearly flat, so there is no value without them\. Halve the mesh size/);
- assert.match(t.ko,/모든 요소가 거의 납작해 그것을 뺀 값이 없습니다\. 메시 크기를/);
+ assert.match(t.en,/All its elements are nearly flat, so there is no value without them\. To check a largest stress, give the faces at that place a smaller mesh size/);
+ assert.match(t.ko,/모든 요소가 거의 납작해 그것을 뺀 값이 없습니다\. 최대 응력을 확인하려면 그 자리의 면에/);
  assert.ok(t.en.endsWith(S.FLAT_MAXIMA_ADVICE.en)&&t.ko.endsWith(S.FLAT_MAXIMA_ADVICE.ko));
  assert.equal(t.bodies.body3.without,null);
 });
