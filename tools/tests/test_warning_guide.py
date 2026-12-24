@@ -1,49 +1,53 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
-"""docs/guide/warnings.md lists every warning code of the register once, in both languages, and its four runs give the
-numbers it prints. A new code in physmat's quantities.json needs one row in each page: the failure prints the row."""
+"""docs/guide/warnings.md lists every warning code of the register once, in both languages (tools/warning_guide.py), and
+its four runs give the numbers it prints. A new code in physmat's quantities.json needs one row in each page."""
 import copy
 import importlib
 from importlib import resources
 import json
 from pathlib import Path
 import re
+import sys
 
 import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
-PAGES = {"en": ROOT / "docs/guide/warnings.md", "ko": ROOT / "docs/locales/ko/pages/guide/warnings.md"}
-RESERVED = {"en": "### Reserved codes", "ko": "### 아직 나지 않는 코드"}
+sys.path.insert(0, str(ROOT / "tools"))
+import warning_guide  # noqa: E402
+
+PAGES = warning_guide.PAGES
 REGISTER = json.loads(resources.files("physmat").joinpath("quantities.json").read_text(encoding="utf-8"))
 CODES = {code: entry for code, entry in REGISTER["diagnostics"].items() if code.startswith("W-")}
 
 
-def rows(language):
-    """([(code, meaning, action)] of the tables, [codes of the reserved section])."""
-    tables, reserved = PAGES[language].read_text(encoding="utf-8").split(RESERVED[language])
-    found = []
-    for line in tables.splitlines():
-        if line.startswith("| `W-") and re.match(r"\| `W-[A-Z0-9-]+` \| ", line):
-            cells = [cell.strip().replace("\\|", "|") for cell in re.split(r"(?<!\\)\|", line)[1:-1]]
-            if len(cells) == 3:                                     # the table of runs in section 2 has four
-                found.append((cells[0].strip("`"), cells[1], cells[2]))
-    return found, re.findall(r"`(W-[A-Z0-9-]+)`", reserved)
+def listed(language):
+    """(codes of the tables in order, codes of the reserved section)."""
+    tables, _, reserved = PAGES[language].read_text(encoding="utf-8").partition(warning_guide.RESERVED[language])
+    return [row[0] for row in warning_guide.ROW.findall(tables)], re.findall(r"`(W-[A-Z0-9-]+)`", reserved)
 
 
 @pytest.mark.parametrize("language", ["en", "ko"])
 def test_every_code_has_one_row_with_the_registers_sentence(language):
-    table, reserved = rows(language)
-    listed = [code for code, _, _ in table] + reserved
-    missing = [f"| `{code}` | {CODES[code][language]} | ... |" for code in CODES if code not in listed]
-    assert not missing, f"add to {PAGES[language].relative_to(ROOT)}, with what to do:\n" + "\n".join(missing)
-    assert sorted(listed) == sorted(CODES), "a code is listed twice, or is not in the register"
-    assert [(code, text) for code, text, _ in table if text != CODES[code][language]] == []
-    assert all(action for _, _, action in table)
+    found = warning_guide.problems(PAGES[language].read_text(encoding="utf-8"), language, CODES)
+    assert not found, f"{PAGES[language].relative_to(ROOT)}, see tools/warning_guide.py:\n" + "\n".join(found)
 
 
 def test_both_languages_have_the_same_rows_in_the_same_order():
-    english, korean = rows("en"), rows("ko")
-    assert [row[0] for row in english[0]] == [row[0] for row in korean[0]] and english[1] == korean[1]
+    assert listed("en") == listed("ko")
+
+
+def test_the_check_sees_a_missing_a_double_an_unknown_and_a_changed_row():
+    text = PAGES["en"].read_text(encoding="utf-8")
+    line = next(row for row in text.splitlines() if row.startswith("| `W-TIME-STEP` | The"))
+    check = lambda changed: [p.split(":")[0] for p in warning_guide.problems(changed, "en", CODES)]
+    assert check(text.replace(line + "\n", "")) == ["no row"]
+    assert check(text.replace(line, line + "\n" + line)) == ["listed twice"]
+    unknown = text.replace(line, line + "\n| `W-NO-SUCH-CODE` | x | y |")
+    assert check(unknown)[0] == "not in the register"
+    changed = text.replace("The steps of a transient are too long", "Steps are long")
+    assert check(changed) == ["a meaning differs from the register"]
+    assert warning_guide.refreshed(changed, "en", CODES) == warning_guide.refreshed(unknown, "en", CODES) == text
 
 
 def test_the_reserved_codes_are_those_that_no_code_raises():
@@ -52,7 +56,7 @@ def test_the_reserved_codes_are_those_that_no_code_raises():
     source = "\n".join(path.read_text(encoding="utf-8") for folder in folders for path in folder.rglob("*.py"))
     quoted = set(re.findall(r"""["'](W-[A-Z0-9-]+)["']""", source))
     named = set(re.findall(r"W-[A-Z0-9-]+", json.dumps({k: v for k, v in REGISTER.items() if k != "diagnostics"})))
-    assert set(rows("en")[1]) == set(CODES) - quoted - named
+    assert set(listed("en")[1]) == set(CODES) - quoted - named
 
 
 # -- the four runs of section 2 ----------------------------------------------------------------------------------
