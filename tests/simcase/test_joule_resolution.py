@@ -197,6 +197,21 @@ def test_a_wire_in_air_is_told():
     assert not told(wire(math.ceil(0.05 / size)))[1]
 
 
+def test_a_named_selection_with_convection_runs():
+    """It stopped with a KeyError after the solve: the check read the faces of the mesh without the document's names."""
+    document = wire(2)
+    component, physics = document["geometry"]["components"]["c"], document["physics"]["bar"]
+    component.update(background={"material": "m"}, features=[
+        {"name": "half", "type": "box", "xmin": 0, "xmax": 2, "ymin": 0, "ymax": 2, "zmin": 0, "zmax": 25, "material": "m"}])
+    component["selections"] = {"air": {"boundary": {"any": ["domain.x0", "domain.x1", "domain.y0", "domain.y1"]}},
+                               "ends": {"boundary": {"any": ["domain.z0", "domain.z1"]}}}
+    physics.update(prescribed_electric_potential={"domain.z0": "0.05 V", "domain.z1": "0 V"}, prescribed_temperature={"ends": "300 K"},
+                   convection={"air": physics["convection"]["left"]})
+    source, m = 1e6, math.sqrt(1.0 * 4 / 0.002 / 100)
+    exact = 300 + source * 0.002 / 4 * (1 - 1 / math.cosh(m * 0.025))
+    assert float(told(document)[0].temperature.max()) == pytest.approx(exact, abs=0.05)
+
+
 def test_the_advised_size_is_that_of_the_cells():
     """Square cells with heat to one side: the worst edge is a diagonal, and the size is a cell's side, right at once."""
     def slab(count):

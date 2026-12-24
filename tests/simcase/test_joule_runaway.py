@@ -86,6 +86,32 @@ def test_a_bar_cooled_along_its_sides_ends_where_the_closed_form_does():
         cooled(1.02)
 
 
+def test_two_cold_sides_under_one_name_are_told_as_under_two():
+    """One element between them: an edge across the bar has both ends on the name, and its middle is free. Twelve find nothing."""
+    def slab(count, volts, names):
+        document = bar(1, 1.0, high=790.0)
+        document["geometry"] = {"version": 1, "components": {"c": {
+            "dimension": "2d", "length_unit": "mm", "depth": None, "domain": dict(xmin=0, xmax=100, ymin=0, ymax=20),
+            "background": {"material": "m"}, "features": [], "selections": {"cold": {"boundary": {"any": ["top", "bottom"]}}}}}}
+        physics = document["physics"]["bar"]
+        document["materials"] = {"m": {key: physics.pop(key) for key in ("electrical_conductivity", "thermal_conductivity")}}
+        physics.update(prescribed_temperature={name: "300 K" for name in names},
+                       prescribed_electric_potential={"left": f"{volts} V", "right": "0 V"})
+        document["mesh"] = {"element_size": f"{20 / count!r} mm"}
+        result = run(Document.from_dict(document), verbose=False)
+        return result.fields["temperature"].max(), {d.code: d.message for d in result.doc.diagnostics if d.severity == "warning"}
+    one, two = slab(1, 4.5, ["cold"]), slab(1, 4.5, ["top", "bottom"])
+    assert one == two and one[0] == 300.0 and {CODE, "W-SOURCE-RESOLUTION"} <= set(one[1])
+    with pytest.raises(JouleConvergenceError):
+        slab(12, 4.5, ["cold"])
+
+
+def test_a_large_mesh_without_an_end_in_sight_has_no_infinite_distance(monkeypatch):
+    monkeypatch.setattr(joule_runaway, "check", lambda *_a: ("unsure", np.inf, 0.5, None))
+    message = told(bar(2, 0.9))[1][0].message
+    assert "have no end in sight above this voltage" in message and "inf" not in message
+
+
 def test_a_steady_bar_is_left_alone():
     for share in (0.5, 0.9):
         for count in (2, 24):
@@ -215,7 +241,7 @@ def test_a_large_system_solved_by_iteration_is_the_same(monkeypatch):
     from galerkin import box_mesh
     mesh = box_mesh(1.0, 1.0, 2.0, 4, 4, 6)
     size, nodes = len(mesh.nodes), np.asarray(mesh.nodes)
-    ends = [(np.flatnonzero(nodes[:, 2] == z), value) for z, value in ((0.0, 1.0), (2.0, 0.0))]
+    ends = [(mesh.tagged_faces[tag], value) for tag, value in (("z0", 1.0), ("z1", 0.0))]
     lower = nodes[np.asarray(mesh.tets)].mean(axis=1)[:, 2] < 1
     monkeypatch.setattr(joule_runaway, "SPLIT_FROM", 0)
     problem = joule_runaway.problem_of(mesh, [(slice(None), lambda t: np.ones_like(t))], np.zeros(size), np.where(lower, 1e6, 1.0),
