@@ -50,6 +50,9 @@ MAX_DIRECT_UNKNOWNS = 50_000
 #: Newton's stopping tolerance on the species-scaled residual, read when a solve starts (the 2D engine's value)
 NEWTON_TOLERANCE = core.NEWTON_TOLERANCE
 
+#: the steady closure check's share of the largest balance term (the 2D engine's value), read when a solve starts
+STEADY_CLOSURE_LIMIT = core.STEADY_CLOSURE_LIMIT
+
 #: GMRES: relative tolerance of the true residual, restart length, iteration cap, ILU drop tolerance and fill factor
 GMRES_TOLERANCE = 1e-12
 GMRES_RESTART = 50
@@ -959,4 +962,4 @@ def solve_species_transport_3d(mesh, *, species, reactions=(), advection_velocit
     return core.solve(problem, time=time, time_stepping=time_stepping, relative_tolerance=relative_tolerance,
                       concentration_tolerance=concentration_tolerance, initial_concentration=initial_concentration,
                       state=_state, transient_result=TransientSpeciesTransport3DResult,
-                      levels=core.undetermined_levels, stacklevel=2)
+                      levels=core.undetermined_levels, stacklevel=2, closure_limit=STEADY_CLOSURE_LIMIT)
