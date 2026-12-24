@@ -126,6 +126,38 @@ def test_a_fast_reversible_batch_ends_with_its_solve(monkeypatch):
     assert result.relative_residual <= st.NEWTON_TOLERANCE
 
 
+def test_a_source_that_switches_on_does_not_hold_the_steps(monkeypatch):
+    """A held at 1 mol/m^3 diffuses into an empty 1 mm strip (D = 1e-7 m^2/s) and a source of 1 mol/(m^3 s) switches on at
+    0.3137 s, without breakpoint_times. A step of 6e-12 s changes A by less than Newton's 1e-10 of the largest value, so it was
+    returned unsolved, while its estimate, judged where A is nearly 0, held the next step at the same 6e-12 s for good. The run
+    now ends, at the answer of the run whose breakpoint is given."""
+    on = 0.3137
+
+    def solved(**given):
+        return st.solve_species_transport(
+            rectangle_mesh(1e-3, 0.5e-3, 8, 4), species=[one("A", 1e-9)], prescribed_concentration={"left": {"A": 1.0}},
+            species_source_density={"A": lambda p, t: np.full(p.shape[:-1], 1.0 if t >= on else 0.0)},
+            initial_concentration={"A": 0.0}, time=[0.0, 1.0], **given)
+    result, exact = solved(), solved(breakpoint_times=[on])
+    assert np.abs(result.states[-1].concentration["A"] - exact.states[-1].concentration["A"]).max() <= 1e-6
+    assert abs(result.balance["A"]["source"] / (0.5e-6 * (1 - on)) - 1) <= 1e-6 and result.accepted_steps < 300
+    monkeypatch.setattr(st, "HELD_STEPS", 10**9)                 # as before: the steps stay where they are
+    sizes, step = [], st._tr_bdf2
+
+    class Held(Exception):
+        pass
+
+    def counted(problem, c, t, h, *args, **kwargs):
+        sizes.append(float(h))
+        if len(sizes) == 400:
+            raise Held
+        return step(problem, c, t, h, *args, **kwargs)
+    monkeypatch.setattr(st, "_tr_bdf2", counted)
+    with pytest.raises(Held):
+        solved()
+    assert max(sizes[-50:]) < 1e-11
+
+
 def test_a_large_inert_species_does_not_hide_an_undershoot():
     """2A -> 0 entering an 8-cell bar from c = 1 (min -0.18 at t = 1) beside an inert N at 1000 mol/m^3: the warning
     scaled A by N's size and stayed silent."""
