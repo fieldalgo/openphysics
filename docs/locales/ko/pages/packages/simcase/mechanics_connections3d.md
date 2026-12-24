@@ -97,11 +97,19 @@ summary["joints"]["flange"]["opens"]          # False
 ### 이음이 미끄러질까
 
 붙은 이음은 면을 따라 미는 힘을 얼마든지 받습니다. 실제 이음은 마찰로 받고, 그 이상은 볼트의 몸통이 받습니다. 요약은 그 힘을
-`shear_force`로, 부품을 누르는 힘에 대한 비를 `shear_to_normal_ratio`로 줍니다. 볼트가 있는 문서에서 이 비가 이음의
-`friction_coefficient`를 넘거나 이음을 누르는 힘이 없으면 `W-JOINT-SLIPS` 경고가 납니다. `friction_coefficient`가 없으면 한계는 0.2입니다.
+`shear_force`로, 부품을 누르는 힘에 대한 비를 `shear_to_normal_ratio`로 줍니다. 하중이 두 부품을 서로 비틀 수도 있습니다. 그런 힘은 `shear_force`에서는 서로 지워지므로,
+법선 둘레의 모멘트를 `twisting_moment`로 줍니다. `required_friction_coefficient`는 둘을 함께 셉니다. 곳마다 마찰이 그 계수 곱하기 압력을
+넘지 않으면서 힘과 모멘트를 함께 버틸 수 있는 가장 작은 계수입니다. 모멘트가 없으면 위의 비와 같습니다.
+
+볼트가 있는 문서에서 이 필요한 계수가 이음의 `friction_coefficient`를 넘거나 이음을 누르는 힘이 없으면 `W-JOINT-SLIPS` 경고가 납니다. `friction_coefficient`가 없으면 한계는 0.2입니다.
 마른 강철의 흔한 값에서 고른 것이고 재서 정한 것이 아닙니다. 기름이나 칠이 있으면 절반이 될 수 있습니다.
 
-이 키는 해를 바꾸지 않습니다. 마찰은 풀지 않습니다. 비는 면 전체의 값이라서, 덜 눌린 곳은 더 일찍 미끄러질 수 있습니다.
+이 키는 해를 바꾸지 않습니다. 마찰은 풀지 않습니다. 경고는 면 전체가 밀리거나 도는 것을 말하며, 덜 눌린 곳은 더 일찍 미끄러질 수 있습니다.
+압력은 붙은 채로 푼 해의 것이고, 당기는 곳이 있으면 나머지의 압력을 합이 같아지게 줄입니다. 60 mm 떨어진 10 kN 볼트 둘에 100 N m이면
+0.159가 나옵니다. 두 점으로 셈하면 0.167입니다.
+
+면의 가장자리에 링크, 지지, 셋째 영역이 작용해 이음을 따라 미는 힘을 알 수 없으면, 그 이음에 `I-JOINT-UNCHECKED` 알림이 붙어
+미끄럼을 판정하지 못했다는 것과 까닭을 말합니다.
 
 세 경고는 `accept`로 확인했다고 적을 수 있습니다. 예: `{"W-JOINT-OPENS": "넓은 판, 조임만으로 생김"}`. 이 표시는 문서의 모든
 이음에 적용되므로, 그 뒤에는 요약의 `opened_area_fraction`을 보세요.
@@ -137,6 +145,7 @@ summary["joints"]["flange"]["opens"]          # False
 `joints.<j>.between`은 평면에서 맞닿은 두 영역입니다. `joints.<j>.friction_coefficient`(선택, 양수)는
 [미끄럼 경고](#이음이-미끄러질까)의 한계로 쓸 마찰계수입니다. 이음은 해를 한 비트도 바꾸지 않습니다. 볼트가 없어도 쓸 수 있고, 볼트와
 연결이 모두 없는 문서에서는 직교이방성 재료에도 쓸 수 있습니다. 볼트가 있고 이음이 없는 문서에는 `I-JOINT-UNCHECKED` 알림이 붙습니다.
+[미끄럼을 판정하지 못한](#이음이-미끄러질까) 이음에도 붙습니다.
 
 **이름을 대지 않은 면.** 볼트가 조이는데 `joints`에 없는 면도 살핍니다. 몸통의 한쪽 끝에 붙은 부품에서 다른 쪽 끝에 붙은
 부품까지 가는 길에 볼트 축을 가로지르는 면들이며, 머리 밑과 너트 밑이 그렇습니다. 인장이면 그 볼트에 `W-JOINT-OPENS`를 내고
@@ -195,6 +204,8 @@ summary["joints"]["flange"]["opens"]          # False
 | `bolts.<b>.axial_force`, `.axial_force_change` | 하중을 받을 때의 볼트 힘(인장이 양수)과 그 변화 |
 | `joints.<j>.normal_force` | 두 영역 사이의 법선 방향 힘. 서로 누르면 음수 |
 | `joints.<j>.shear_force`, `.shear_to_normal_ratio` | 면을 따라 미는 힘의 크기와, 누르는 힘에 대한 비. 누르는 힘이 없으면 비는 null |
+| `joints.<j>.twisting_moment` | 그 힘들이 압력의 중심을 지나는 법선 둘레로 만드는 모멘트의 크기 |
+| `joints.<j>.required_friction_coefficient` | 힘과 모멘트를 함께 버티는 데 필요한 마찰계수. 누르는 힘이 없으면 null |
 | `joints.<j>.maximum_normal_stress` | 양쪽 사면체의 법선 응력 가운데 최댓값 |
 | `joints.<j>.tensile_area_fraction`, `.opens` | 어느 한쪽이라도 인장인 면적의 비율. 조금이라도 있으면 `opens`가 참 |
 | `joints.<j>.tightened_tensile_area_fraction` | 볼트를 조이기만 하고 하중이 없을 때의 같은 비율. `axial_force`를 준 볼트가 없으면 null |
@@ -202,9 +213,9 @@ summary["joints"]["flange"]["opens"]          # False
 | `connections.links.<l>` | `displacement`, `rotation`, 링크가 면에 전하는 `force`와 `moment`, 붙든 성분의 `reaction_force`와 `reaction_moment`. 모멘트는 점에 대한 값 |
 | `connections.springs.<s>` | `between`의 첫 점에 작용하는 `force`와 `moment`. 모멘트는 스프링의 위치에 대한 값 |
 
-`joints.<j>.normal_force`와 `shear_force`는 이음 가장자리의 절점에 링크나 셋째 영역이 작용하거나, 법선 방향 지지가 두 영역 모두에서 그
-가장자리에 닿으면 null입니다. 그 힘을 양쪽에 나누는 규칙이 없기 때문입니다. 지지가 한 영역에서만 닿으면 다른 영역에서 힘을
-구합니다. 이때도 응력과 경고는 나옵니다. `force_imbalance`는 링크의 힘과 `ground`에 이은 스프링의 힘도 셉니다.
+`joints.<j>.normal_force`와 `shear_force`는 이음 가장자리의 절점에 링크나 셋째 영역이 작용하거나, 지지가 두 영역 모두에서 그
+가장자리에 닿으면(`normal_force`는 법선 방향 지지일 때) null입니다. 그 힘을 양쪽에 나누는 규칙이 없기 때문입니다. 지지가 한 영역에서만 닿으면 다른 영역에서 힘을
+구합니다. 모멘트와 필요한 계수는 `shear_force`와 함께 null이 됩니다. 이때도 응력과 `W-JOINT-OPENS`는 나옵니다. `force_imbalance`는 링크의 힘과 `ground`에 이은 스프링의 힘도 셉니다.
 
 `mechanics.modes3d`의 요약에는 링크, 스프링, 질량이 적힙니다. `mass_total`은 메시만의 질량입니다.
 
