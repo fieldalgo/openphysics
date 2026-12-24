@@ -182,8 +182,9 @@ converge (the AE3 columns need up to 825 iterations; AE3 passes `iteration_limit
 | `water_level_nodes`, `water_level_held` | `{tag: (n,)}` the tag's nodes and `{tag: (S+1, n)}` bool, true where the level holds the node |
 
 `SteadyRichardsResult` has the same fields without the time axis, plus `balance_residual` (the sum of the tag
-rates over the sum of their absolute values) and the total Newton `iterations`; its `infiltration_head` is a float
-per tag.
+rates over the sum of their absolute values) and the total Newton `iterations` (those of the attempt that converged:
+a failed attempt with the near-saturation step, or from another start, is not counted); its `infiltration_head` is a
+float per tag.
 
 **Warnings.** `warnings` holds two kinds of sentence. *Infiltration*: on an inward-flux tag whose upward-facing
 edges take an infiltration, the head there exceeds `10 × head_tolerance`; the sentence names the tag and the head
@@ -267,7 +268,9 @@ Every other refusal is a plain `ValueError`.
   the residual, the stopping rule and the converged heads are those of the law. A steady solve takes the step in `u`
   first and then in `h`, from each start, and a refusal reports the attempts in `h`. A time step takes it only where
   it has failed in `h` at the last halving, once before the refusal, so a run that completed before is unchanged bit
-  for bit (post hoc, see [the near-saturation step](#the-near-saturation-step)).
+  for bit (post hoc, see [the near-saturation step](#the-near-saturation-step)). A run that would be refused now
+  halves its failing step to the last depth before the refusal or the retry, so it can take far longer to end: in a
+  review's 120 transient cases one refusal went from 6 s to 113 s, still refused, at a later time.
 - **Modified Picard.** `K` lagged at the iterate, the storage linearized with `C = dW/dh`, the full mixed residual.
   The free-drainage term carries its derivative in both solvers.
 - **Stopping rule** (amendment 2). Both must hold: the largest head update is at most `head_tolerance`, and
