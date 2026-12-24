@@ -472,6 +472,7 @@
 {"forms": ["QS", "AV"], "kind": "quantity", "pattern": "mesh.controls[].refinement_distance", "quantity": "refinement_distance"},
 {"kind": "selector", "pattern": "mesh.controls[].select", "required": true},
 {"code": "E-CONTRACT", "kind": "refused", "message": "z_divisions is not implemented yet (its registry name is layer_division_count); circle_segment_count, element_size and the distance grading (near, far, refinement_distance) are", "pattern": "mesh.controls[].z_divisions"},
+{"default": "staggered", "default_reason": "meshloom's rings rotated by half a step (strictly Delaunay); aligned only when the document writes it", "kind": "enum", "pattern": "mesh.cylinder_rings", "physics_kind": "em.moving_conductor3d", "values": ["staggered", "aligned"]},
 {"default": 600000, "default_if": "element_size", "default_reason": "count default: the E-MESH-ESTIMATE limit", "forms": ["BC", "AV"], "kind": "quantity", "pattern": "mesh.element_count_limit", "quantity": "element_count_limit"},
 {"forms": ["QS", "AV"], "kind": "quantity", "pattern": "mesh.element_size", "quantity": "element_size"},
 {"forms": ["OBJECT"], "kind": "structural", "pattern": "mesh.grading"},
