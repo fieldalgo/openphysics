@@ -430,6 +430,21 @@ def elements_through(nodes, tets, mask):
     return t / float(np.median(each)), t / float(each.max()), t, axis
 
 
+def _spin_across(kind, values, B0) -> str:
+    """The words W-MOVING-THIN adds for a body that rotates in applied_flux_density across its axis, which errs far
+    more than a plate: v x B then points through a disc and the charge's potential is bilinear in it."""
+    if kind != "rotation" or B0 is None or not np.any(B0):
+        return ""
+    a = np.asarray(values["axis_direction"], dtype=float)
+    a = a / np.linalg.norm(a)
+    if np.linalg.norm(np.cross(B0, a)) <= 1e-6 * np.linalg.norm(B0):
+        return ""
+    return (". This body rotates in applied_flux_density across its axis, where the error is far larger: a copper "
+            "disc 10 mm thick (r 60 mm) spinning slowly in a field across its axis had its loss +285 % with one "
+            "element through its thickness, +74 % with two and +31 % with three, against an exact solution; it needs "
+            "about 8 to be within 5 %, and this warning does not fire from two elements on")
+
+
 def _thin_warnings(doc, mesh, entries, masks, path):
     """``W-MOVING-THIN`` at a motion entry whose region has fewer than ``THIN_MIN_THROUGH`` elements through its
     thinnest axis (``elements_through``)."""
@@ -437,7 +452,10 @@ def _thin_warnings(doc, mesh, entries, masks, path):
     nodes, tets = np.asarray(mesh.nodes, dtype=float), np.asarray(mesh.tets)
     comp = doc.component
     unit_m = comp.pm_per_unit * 1e-12
-    for (mname, region, _kind, _values), mask in zip(entries, masks):
+    p = next(iter(doc.si["physics"].values()))
+    applied = p.get("applied_flux_density")
+    B0 = None if applied is None else np.asarray([float(v) for v in applied], dtype=float)
+    for (mname, region, kind, values), mask in zip(entries, masks):
         found = elements_through(nodes, tets, mask)
         if found is None:
             continue
@@ -450,7 +468,7 @@ def _thin_warnings(doc, mesh, entries, masks, path):
                           f"through its thickness (fewer than {THIN_MIN_THROUGH}): the drag may be too high. On a 4 mm copper "
                           "plate under a coil, with 5 mm cells in the plane, it was up to +12.2 % with one element "
                           "through and +3.6 % with two. Give the region more elements through its thickness (a "
-                          "smaller mesh.element_size, or split the layer)")
+                          "smaller mesh.element_size, or split the layer)" + _spin_across(kind, values, B0))
         note = accepted(doc, note)
         if not any(d.code == note.code and d.path == note.path for d in doc.diagnostics):
             doc.diagnostics.append(note)

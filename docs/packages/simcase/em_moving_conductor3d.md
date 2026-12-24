@@ -212,6 +212,13 @@ The new tests run in 57 s by default (one thread); three that repeat a mesh are 
     with two and +1.7 % with three, against the mesh-converged value. At 1 m/s it was +12.9 %, +3.7 % and +1.7 %.
   - Fewer than two elements carry `W-MOVING-THIN`. The limit is a count, not a bound, and was checked on six other
     cases.
+  - **A body that spins in a field across its axis errs far more.** v × B then points through a disc, and the
+    potential of the charge that cancels it is bilinear, which linear elements cannot follow inside the thickness.
+    A copper disc 10 mm thick (r 60 mm) spinning slowly in 1 mT across its axis had its loss +285 % with one
+    element through its thickness, +74 % with two and +31 % with three, against an exact series of the slow
+    limit; it needs about 8 elements through to be within 5 %. A cylinder of r 60 mm and 60 mm long with 15 mm
+    cells (about 4.5 elements) was +15 %. `W-MOVING-THIN` quotes these numbers for such a body, but fires only
+    below two elements, so from two on the error is silent: mesh such a body with about 8 elements through it.
   - **The count misses thick plates.** A 10 mm copper plate with 5 mm cells (two elements through) was +16.3 %
     without the warning, and +8.2 % with three: elements as thick as the coil–plate gap are too coarse, whatever
     their count.
