@@ -2,9 +2,9 @@
 # SPDX-License-Identifier: Apache-2.0
 """The kept model (tools/studio_cad/model.rs): what a ``--plc`` replay has made before it samples the faces.
 
-A request at another size, curve tolerance or size of a face samples the model an earlier request kept, instead of
-replaying the commands, measuring the bodies and finding the contacts again. No reply depends on it: each reply here is
-byte for byte the worker's without a cache. Whether the kept model was used shows in its file: a request that makes the model
+A plain replay of a part draws the model an earlier request on the same geometry kept, and a request at another size, curve
+tolerance or size of a face samples it, instead of replaying the commands, measuring the bodies and finding the contacts
+again. No reply depends on it: each reply here is byte for byte the worker's without a cache. Whether the kept model was used shows in its file: a request that makes the model
 itself writes a new file. The tests need the CAD worker; without it they are skipped, not passed.
 """
 import copy
@@ -22,6 +22,7 @@ import pytest
 
 import test_cad_plc_pinned as P
 import test_studio_cad_face_size as F
+import test_studio_cad_time_refusal as T
 from simcase.studio import cad_replay
 
 DATA = Path(__file__).parent / "data"
@@ -36,12 +37,17 @@ def worker():
     return path
 
 
-def ask(worker, doc, *options, cache=None, budget=None):
+def run(worker, doc, *options, cache=None, budget=None, **more):
     env = {k: v for k, v in os.environ.items() if not k.startswith("OPENPHYSICS_CAD")}
     env.update({"OPENPHYSICS_CAD_STEP_CACHE": str(cache)} if cache else {}, **({cad_replay.CACHE_BUDGET_ENV: str(budget)} if budget else {}))
     raw, refused = cad_replay._encoded(doc)
     assert refused is None
-    return subprocess.run([worker, "--plc", *options], input=raw, capture_output=True, check=True, env=env, timeout=300).stdout
+    return subprocess.run([worker, *options], input=raw, capture_output=True, check=True, env=dict(env, **more), timeout=300).stdout
+
+
+def ask(worker, doc, *options, **more):
+    """The reply for meshing."""
+    return run(worker, doc, "--plc", *options, **more)
 
 
 def models(cache):
@@ -95,10 +101,112 @@ def test_another_size_samples_the_kept_model_to_the_same_bytes(worker, tmp_path,
     for sizes in (["--h-mm=2.5"], ["--h-mm=6", "--curve-tolerance-mm=0.2"], ["--h-mm=4.000000000000001"], ["--h-list=5,4,1.7"]):
         assert ask(worker, doc, *sizes, *options, cache=tmp_path) == ask(worker, doc, *sizes, *options), sizes
         assert models(tmp_path) == before, sizes
-    # another option is another reply, and another model
-    other = ("--edge-points",) if options != ("--edge-points",) else ()
-    assert ask(worker, doc, "--h-mm=2.5", *other, cache=tmp_path) == ask(worker, doc, "--h-mm=2.5", *other)
-    assert len(models(tmp_path)) == 2
+    # another option is another reply of the same model, but --face-geometry on an assembly, whose rows it changes
+    for other in ((), ("--edge-points",), ("--contact-pairs",), ("--face-geometry",)):
+        assert ask(worker, doc, "--h-mm=2.4", *other, cache=tmp_path) == ask(worker, doc, "--h-mm=2.4", *other)
+    assert len(models(tmp_path)) == (2 if "kind" in doc else 1) and before.items() <= models(tmp_path).items()
+
+
+@pytest.mark.parametrize("case", CASES)
+@pytest.mark.parametrize("options", [(), ("--face-geometry",)])
+def test_a_plain_replay_draws_the_kept_model_and_the_mesh_starts_from_it(worker, tmp_path, case, options):
+    doc = CASES[case]()
+    want = run(worker, doc, *options)
+    assert json.loads(want)["ok"]
+    assert run(worker, doc, *options, cache=tmp_path) == want
+    drawn = models(tmp_path)
+    assert len(drawn) == (0 if "kind" in doc else 1)                    # an assembly's plain replay keeps none
+    for other in ((), ("--face-geometry",)):
+        assert run(worker, doc, *other, cache=tmp_path) == run(worker, doc, *other)
+        assert models(tmp_path) == drawn
+    # the first mesh starts from it and adds what the sampling starts from; then it stays
+    for h, same in ((4, False), (3, True)):
+        before = models(tmp_path)
+        assert ask(worker, doc, f"--h-mm={h}", cache=tmp_path) == ask(worker, doc, f"--h-mm={h}")
+        assert (models(tmp_path) == before) is same
+    assert run(worker, doc, *options, cache=tmp_path) == want
+
+
+def test_an_edit_that_changes_no_geometry_draws_the_kept_model(worker, tmp_path):
+    doc = CASES["a body in its enclosure"]()
+    first = run(worker, doc, cache=tmp_path)
+    before = models(tmp_path)
+    faces = [f["reference"] for f in json.loads(first)["bodies"][0]["face_table"]]
+    material = dict(doc, materials=[{"id": "mat90", "name": "m", "thermal_conductivity": 1.0}])
+    fixed = {"id": "bc91", "kind": "fixed_temperature", "kelvin": 350.0, "faces": faces[:1], "unresolved": []}
+    open_item = {"face": "body3/gone", "reason": "deleted", "candidates": faces[:2]}
+    edits = [material, dict(material, bodies=[{"body": "body3", "material": "mat90"}]), dict(doc, name="q"),
+             dict(doc, conditions=[fixed]), dict(doc, conditions=[dict(fixed, kelvin=351.0, faces=faces[1:3])]),
+             dict(doc, conditions=[{"id": "bc91", "kind": "heat_flux", "flux": 1.0, "faces": faces[:1], "unresolved": []}]),
+             dict(doc, conditions=[{"id": "bc91", "kind": "mesh_size", "size": 1.0, "faces": faces[:1], "unresolved": []}]),
+             dict(doc, conditions=[dict(fixed, faces=[], unresolved=[open_item])]),
+             dict(doc, studies=[{"id": "study92", "name": "Study", "kind": "structural"}]), doc]
+    for edit in edits:
+        want = run(worker, edit, "--face-geometry")
+        assert json.loads(want)["ok"], want[:300]
+        assert run(worker, edit, "--face-geometry", cache=tmp_path) == want
+        assert models(tmp_path) == before
+    # an edit of a feature makes another model; undone and redone, each is still there
+    other = copy.deepcopy(doc)
+    next(c for c in other["commands"] if c["op"] == "extrude")["depth"] += 0.5
+    assert run(worker, other, cache=tmp_path) == run(worker, other)
+    both = models(tmp_path)
+    assert len(both) == 2
+    for again in (doc, other, doc):
+        assert run(worker, again, cache=tmp_path) == run(worker, again)
+        assert models(tmp_path) == both
+
+
+def test_a_plain_replay_with_its_model_kept_refuses_what_it_refused(worker, tmp_path):
+    doc = CASES["a body in its enclosure"]()
+    faces = [f["reference"] for f in json.loads(run(worker, doc, cache=tmp_path))["bodies"][0]["face_table"]]
+    fixed = {"id": "bc91", "kind": "fixed_temperature", "kelvin": 350.0, "faces": faces[:1], "unresolved": []}
+    gone = {"face": "body3/gone", "reason": "deleted", "candidates": ["body3/nothing"]}
+    for conditions in ([dict(fixed, faces=["body3/nothing"])], [fixed, dict(fixed, id="bc92")], [dict(fixed, kelvin=5000.0)],
+                       [dict(fixed, faces=[], unresolved=[gone])]):
+        bad = dict(doc, conditions=conditions)
+        want = run(worker, bad)
+        assert not json.loads(want)["ok"], conditions
+        assert run(worker, bad, cache=tmp_path) == want
+
+
+def overlapping():
+    two = E.doc([E.rect("s1", "XY", 0, 0, 10, 10, "a"), E.ext("e2", "s1", "body3", "new", 5),
+                 E.rect("s4", "XY", 5, 5, 10, 10, "b"), E.ext("e5", "s4", "body6", "new", 5)])
+    return dict(two, version=16, materials=[], bodies=[], interfaces=[], files=[], studies=[])
+
+
+def test_a_model_that_cannot_be_meshed_is_drawn_from_the_cache_and_refused_by_the_replay(worker, tmp_path):
+    doc = overlapping()
+    for _ in range(2):
+        assert run(worker, doc, cache=tmp_path) == run(worker, doc)
+        assert len(models(tmp_path)) == 1
+    before = models(tmp_path)
+    reply = ask(worker, doc, "--h-mm=4", cache=tmp_path)
+    assert json.loads(reply)["params"]["reason"] == "overlap" and reply == ask(worker, doc, "--h-mm=4")
+    assert models(tmp_path) == before
+
+
+def test_a_model_with_too_many_curved_faces_to_mesh_in_time_is_refused_with_its_model_kept(worker, tmp_path):
+    """The limit on the replay for meshing (version 9 section 7) is not the plain replay's, which keeps the model."""
+    doc = T.model(True)
+    assert json.loads(run(worker, doc, cache=tmp_path))["ok"] and len(models(tmp_path)) == 1
+    reply = ask(worker, doc, "--h-mm=10", cache=tmp_path)
+    assert json.loads(reply)["params"] == T.TIME and reply == ask(worker, doc, "--h-mm=10")
+
+
+def test_a_sampling_out_of_time_says_that_its_model_is_kept(worker, tmp_path):
+    doc = CASES["a shaft through a plate"]()
+    late = dict(OPENPHYSICS_CAD_TEST_SAMPLING_LIMIT_S="0")
+    timeout = {"reason": "timeout", "during": "sampling"}
+    assert json.loads(ask(worker, doc, "--h-mm=2", **late))["params"] == timeout
+    assert json.loads(ask(worker, doc, "--h-mm=2", cache=tmp_path, **late))["params"] == dict(timeout, model_kept=True)
+    before = models(tmp_path)
+    assert len(before) == 1
+    # asked again without more to keep, it says nothing of it; with the time, it answers as without a cache
+    assert json.loads(ask(worker, doc, "--h-mm=2", cache=tmp_path, **late))["params"] == timeout
+    assert ask(worker, doc, "--h-mm=2", cache=tmp_path) == ask(worker, doc, "--h-mm=2")
+    assert models(tmp_path) == before
 
 
 def test_the_sizes_and_the_conditions_of_the_faces_are_the_requests_own(worker, tmp_path):
@@ -136,9 +244,7 @@ def test_a_model_whose_faces_cannot_be_sampled_at_one_size_is_kept_for_another(w
 
 
 def test_what_is_refused_before_the_sampling_keeps_no_model(worker, tmp_path):
-    two = E.doc([E.rect("s1", "XY", 0, 0, 10, 10, "a"), E.ext("e2", "s1", "body3", "new", 5),
-                 E.rect("s4", "XY", 5, 5, 10, 10, "b"), E.ext("e5", "s4", "body6", "new", 5)])
-    doc = dict(two, version=16, materials=[], bodies=[], interfaces=[], files=[], studies=[])
+    doc = overlapping()
     for h in (4, 3):
         reply = ask(worker, doc, f"--h-mm={h}", cache=tmp_path)
         assert json.loads(reply)["params"]["reason"] == "overlap" and reply == ask(worker, doc, f"--h-mm={h}")
@@ -176,7 +282,7 @@ def test_a_document_that_is_refused_is_refused_the_same_with_its_model_kept(work
     whole = path.read_bytes()
     face = json.loads(ask(worker, doc, "--h-mm=4"))["bodies"][0]["face_table"][0]["reference"]
     fixed = {"id": "bc91", "kind": "fixed_temperature", "kelvin": 350.0, "faces": [face], "unresolved": []}
-    open_item = {"source": "extrude2/cap/end", "reason": "missing", "candidates": []}
+    open_item = {"face": "body3/gone", "reason": "deleted", "candidates": []}
     for conditions in ([dict(fixed, faces=["body3/nothing"])], [dict(fixed, kelvin=5000.0)], [fixed, dict(fixed, id="bc92")],
                        [dict(fixed, unresolved=[open_item])], [dict(fixed, kind="heat_flux", flux=1.0)],
                        [{"id": "bc91", "kind": "heat_flux", "flux": 1.0, "faces": ["body3/nothing"], "unresolved": []}]):

@@ -2042,6 +2042,17 @@ struct Cut {
     areas: Vec<Option<f64>>,
 }
 
+/// The areas of `body`'s faces that are measured already, by it or, before it was kept, as `areas` says.
+pub fn measured_areas(body: &kernel::Body, areas: &[Option<f64>]) -> Vec<Option<f64>> {
+    let known = |f: usize| body.has_kept_face_area(f) || areas.get(f).copied().flatten().is_some();
+    (0..body.face_count()).map(|f| if known(f) { face_area(body, areas, f) } else { None }).collect()
+}
+
+/// Whether a body that a contact may have cut is `body` as it was.
+fn same_body(cut: &kernel::Body, body: &kernel::Body) -> bool {
+    body.size().to_bits() == cut.size().to_bits() && body.record() == cut.record()
+}
+
 /// The area of face `f` of `cut`, or the one measured by an earlier request. A body moved by a placement has the areas
 /// measured before the move, which can differ from its own in the last bits.
 fn face_area(cut: &kernel::Body, areas: &[Option<f64>], f: usize) -> Option<f64> {
@@ -2502,13 +2513,19 @@ impl Prepared {
         smaller(of(face), other)
     }
 
-    pub fn new(bodies: &[&kernel::Body], meeting: &Meeting) -> Prepared {
+    /// `areas`: per body, the areas of its faces measured before it was kept ([`measured_areas`]), if it was.
+    pub fn new(bodies: &[&kernel::Body], meeting: &Meeting, areas: &[Vec<Option<f64>>]) -> Prepared {
         let started = std::time::Instant::now();
         let size = bodies.iter().map(|b| b.size()).fold(0., f64::max);
         // The bodies' cuts, on up to as many threads as the machine has cores, read in body order by each sampling:
         // the first failure in that order is the answer, as when the bodies were cut one after another.
         let tol = (size * 1e-6).max(1e-6);
-        let cuts = super::each_at_once(bodies.len(), |i| cut_with_neighbours(bodies, meeting, i, tol));
+        let mut cuts = super::each_at_once(bodies.len(), |i| cut_with_neighbours(bodies, meeting, i, tol));
+        for ((cut, body), areas) in cuts.iter_mut().zip(bodies).zip(areas) {
+            if let Some(cut) = cut.as_mut().ok().filter(|c| same_body(&c.cut, body)) {
+                cut.areas = areas.clone();
+            }
+        }
         let against = normals_against(bodies, &cuts, tol);
         if std::env::var_os("OPENPHYSICS_CAD_TIMING").is_some() {
             eprintln!("sampling: bodies cut and their faces' points found in {:.3} s", started.elapsed().as_secs_f64());
@@ -2555,9 +2572,8 @@ impl Prepared {
         let mut cuts = Vec::with_capacity(self.cuts.len());
         for (k, c) in self.cuts.iter().enumerate() {
             let Cut { cut, neighbours, found, originals, paired, on_boundary, areas } = c.as_ref().ok()?.clone();
-            let areas = (0..cut.face_count()).map(|f| if cut.has_kept_face_area(f) || areas.get(f).copied().flatten().is_some() { face_area(&cut, &areas, f) } else { None }).collect();
-            let own = &bodies[k];
-            let at = if own.size().to_bits() == cut.size().to_bits() && own.record() == cut.record() {
+            let areas = measured_areas(&cut, &areas);
+            let at = if same_body(&cut, &bodies[k]) {
                 k
             } else {
                 bodies.push(cut);
