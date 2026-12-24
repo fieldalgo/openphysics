@@ -467,9 +467,9 @@ def solve_vibroacoustic_3d(mesh, *, frequency, solid_region_names, mass_density,
         inside = {name: name in solid_names for name in linear.region_names}
         young, poisson = (value if isinstance(value, Mapping) else dict.fromkeys(solid_names, value) for value in (youngs_modulus, poisson_ratio))
         none = 1e-20*min(float(young[name]) for name in solid_names)
-        _structural_eigen.warn_response_locking(frequencies, *_structural_eigen.response_error(
-            linear, displacement, {name: young[name] if solid_ else none for name, solid_ in inside.items()},
-            {name: poisson[name] if solid_ else 0.0 for name, solid_ in inside.items()}, energy, work))
+        _structural_eigen.warn_response_locking(frequencies, *_structural_eigen.response_error(_structural_eigen.jump_energy(
+            linear, np.concatenate([displacement.real, displacement.imag]), {name: young[name] if solid_ else none for name, solid_ in inside.items()},
+            {name: poisson[name] if solid_ else 0.0 for name, solid_ in inside.items()})[0], energy, work))
     for array in (frequencies, displacement, acoustic_pressure, relative):
         array.flags.writeable = False
     return Vibroacoustic3DResult(frequency=frequencies, displacement=displacement,

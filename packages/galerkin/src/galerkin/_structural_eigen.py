@@ -42,6 +42,10 @@ PRESSURE_LOCKING, CAPPED = 0.5, 0.3
 BUCKLING_LOCKING = 0.07
 #: the estimated relative error of a harmonic response above which a frequency counts as wrong
 RESPONSE_ERROR = 0.07
+#: the same for a piezoelectric one, whose even strain hides part of the error
+PIEZOELECTRIC_ERROR = 0.05
+#: ... and the error of the rest alone
+UNEVEN_ERROR = 0.17
 
 
 #: from this distance below the highest mode on, relative to it, the modes are not counted (a rounding estimate of 3.1 %)
@@ -243,19 +247,68 @@ def warn_large_motion_locking(mesh, displacement, time, youngs_modulus, poisson_
                       "Use smaller elements, at least 8 through a thickness that bends", LockingWarning, stacklevel=stacklevel)
 
 
-def response_error(mesh, displacement, youngs_modulus, poisson_ratio, energy, work):
-    """(part, error), each (F,), of complex harmonic responses (F, nodes, 3) on a linear mesh.
+def strain_jumps(mesh, displacement, elasticity_tensor, cell_tensor):
+    """The ``LinearCellStiffness`` of the stiffest body for each of the real fields (count, N, 3), from c^E strain. The stress itself is not
+    used: a voltage leaves little of it where the material is free to follow."""
+    from .stress_recovery import linear_cell_stiffness
+    gradients, _ = _elasticity3d.element_geometry(mesh)
+    found = []
+    for field in displacement:
+        h = np.einsum("tai,taj->tij", field[mesh.tets], gradients)
+        strain = np.stack([h[:, 0, 0], h[:, 1, 1], h[:, 2, 2], h[:, 1, 2] + h[:, 2, 1], h[:, 0, 2] + h[:, 2, 0], h[:, 0, 1] + h[:, 1, 0]], axis=1)
+        s = np.einsum("tab,tb->ta", cell_tensor, strain)
+        stress = s[:, [0, 5, 4, 5, 1, 3, 4, 3, 2]].reshape(-1, 3, 3)
+        found.append(linear_cell_stiffness(mesh, stress=stress, elasticity_tensor=elasticity_tensor, displacement=field)[0])
+    return found
 
-    ``part`` is that of ``jump_energy`` in the strain energy. ``energy`` (F, 2) is u.K.u of the real and of the imaginary displacement and
+
+def warn_piezoelectric_locking(part, stacklevel=3):
+    """Warn when linear tetrahedra make a natural frequency of a piezoelectric solid about 5 % too high, from the parts of its modes."""
+    k = int(np.argmax(part))
+    if part[k] > STATIC_LOCKING:
+        warnings.warn(f"linear tetrahedra are too stiff for this body: strain jumps between elements hold {part[k]:.0%} of the strain energy of mode "
+                      f"{k + 1}, so its frequency is too high, by roughly {1/np.sqrt(1 - min(part[k], 0.99)) - 1:.0%}. Use element_order=2 or more "
+                      "cells across the thickness, at least 8 where it bends", LockingWarning, stacklevel=stacklevel)
+
+
+def response_error(parts, energy, work):
+    """(part, error), each (F,), of complex harmonic responses on a linear mesh.
+
+    ``parts`` (2F,) are the parts of the strain energy in the jumps between elements, of the real and then of the imaginary displacements,
+    and ``part`` that of both. ``energy`` (F, 2) is u.K.u of the real and of the imaginary displacement and
     ``work`` (F,) the size of f.u. A stiffness too large by dK changes f.u by -u.dK.u to first order, so with u.dK.u the energy of the
     jumps the response is wrong by about error = part*energy/work. Near a resonance the energy is many times the work and a small part
     makes a large error, as it does over many wavelengths.
     """
-    parts = jump_energy(mesh, np.concatenate([displacement.real, displacement.imag]), youngs_modulus, poisson_ratio)[0]
     jumps = np.sum(parts.reshape(2, -1).T*energy, axis=1)
     whole = energy.sum(axis=1)
     return (np.divide(jumps, whole, out=np.zeros_like(jumps), where=whole > 0),
             np.divide(jumps, work, out=np.where(jumps > 0, np.inf, 0.0), where=work > 0))
+
+
+def warn_piezoelectric_response(frequency, jumps, energy, inertia, work, stacklevel=3):
+    """``warn_response_locking`` of a piezoelectric response, from the ``strain_jumps`` of its real and then its imaginary displacements.
+
+    ``inertia`` (F, 2) is w^2 u.M.u of both, as ``energy``. A voltage strains a bonded layer evenly, with up to 99 % of the energy and of f.u,
+    while the displacement is a bending. So the jumps are compared as well with the energy left without each layer's even strain, less
+    the inertia, which stands for the work on the bending.
+    """
+    part, error = response_error(np.array([1 - one.deflection_ratio for one in jumps]), energy, work)
+    hidden = np.zeros(len(frequency), dtype=bool)
+    for j, larger in enumerate(np.argmax(energy, axis=1)):
+        one = jumps[j + len(frequency)*larger]
+        if one.uneven_ratio < 1:
+            held = (1 - one.deflection_ratio)*energy[j, larger]
+            hidden[j] = held > UNEVEN_ERROR*abs(held/(1 - one.uneven_ratio) - inertia[j, larger])
+    wrong, k = np.count_nonzero((error > PIEZOELECTRIC_ERROR) | hidden), int(np.argmax(part))
+    if 2*wrong < len(frequency):
+        return
+    worst = min((one.uneven_ratio for one in jumps), default=1.0)
+    bending = f", or up to {1 - worst:.0%} without the even strain of each layer" if worst < 1 - part[k] else ""
+    warnings.warn(f"linear tetrahedra are too stiff for this response at {wrong} of {len(frequency)} frequencies: the strain jumps between elements hold up "
+                  f"to {part[k]:.0%} of the strain energy (at {frequency[k]:.6g} Hz){bending}. A layer bonded to a passive one can bend too little by that much or "
+                  "more. Use element_order=2 or a finer mesh, at least 8 cells across a thickness that bends and 16 to a wavelength",
+                  LockingWarning, stacklevel=stacklevel)
 
 
 def warn_response_locking(frequency, part, error, stacklevel=3):
