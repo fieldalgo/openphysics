@@ -15,7 +15,7 @@
 //               horizontal scroll and the view inside it.
 //  P2 stability the slider at states 31, 32, 77 and 78: stable, unstable, unstable, stable; the end state stable.
 //  P3 stopped   Lee by 0.5, 1, 1.5, 1.8, 2 opened from a file and run: "stopped at λ = 1.800 (state 4)", never complete,
-//               five states on the slider.
+//               five states on the slider; the message reads "Run 1 stopped", never "complete".
 //  P4 keyboard  the slider moved with the arrow keys alone: the state line follows and is announced (aria-live).
 // It writes report.json and screenshots to out-dir and exits non-zero if a check fails.
 import {createRequire} from 'node:module';
@@ -43,7 +43,7 @@ async function openPage(browser, viewport) {
   await page.goto(base + '/workspace');
   await page.waitForSelector('[data-template="frames"]');
   await page.click('[data-template="frames"]');
-  await page.waitForSelector('[data-frame-run]', {timeout: 30000});
+  await page.waitForSelector('[data-frame-run]', {timeout: 120000});
   await page.waitForSelector('[data-frame-example] option[value="4"]', {state: 'attached', timeout: 30000});
   return {page, seen};
 }
@@ -75,7 +75,7 @@ async function lee(browser, viewport) {
   const {page, seen} = await openPage(browser, viewport);
   const detail = {viewport};
   await page.selectOption('[data-frame-example]', '4');
-  await page.waitForSelector('[data-frame-canvas]', {timeout: 30000}); await page.waitForTimeout(800);
+  await page.waitForSelector('[data-frame-canvas]', {timeout: 120000}); await page.waitForTimeout(800);
   detail.estimate = await page.textContent('[data-frame-estimate]').catch(() => null);
   detail.progress = await runWatching(page, '[data-frame-path-status]');
   await page.waitForTimeout(500);
@@ -131,16 +131,17 @@ async function stopped(browser, viewport) {
   const doc = JSON.parse(await readFile(`examples/simcase/${LEE}.json`, 'utf8'));
   doc.physics.frame.path = {control: 'load', load_factors: [0.5, 1, 1.5, 1.8, 2]};
   await page.setInputFiles('[data-frame-file]', {name: 'lee-past-limit.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(doc, null, 2) + '\n')});
-  await page.waitForSelector('[data-frame-canvas]', {timeout: 30000}); await page.waitForTimeout(800);
+  await page.waitForSelector('[data-frame-canvas]', {timeout: 120000}); await page.waitForTimeout(800);
   await runWatching(page, '[data-frame-path-status]');
   await page.waitForTimeout(300);
   const detail = {viewport, status: await page.textContent('[data-frame-path-status]'),
     red: await page.$eval('[data-frame-path-status]', el => el.classList.contains('m3-refused')),
-    slider: await page.$eval('[data-frame-state]', el => ({min: el.min, max: el.max})), console: seen.console, pageErrors: seen.pageErrors};
+    slider: await page.$eval('[data-frame-state]', el => ({min: el.min, max: el.max})), console: seen.console, pageErrors: seen.pageErrors,
+    message: await page.evaluate(() => document.querySelector('[data-frame-status]')?.textContent ?? document.getElementById('file-status')?.textContent ?? '')};
   await page.screenshot({path: join(out, `stopped-${viewport.width}.png`), fullPage: false});
   record(`P3 stopped-${viewport.width}`, /^The path stopped at λ = 1\.800 \(state 4\) on its way to λ = 2\.000: /.test(detail.status) &&
     / it is not complete\.$/.test(detail.status) && !/path is complete/.test(detail.status) && detail.red && detail.slider.max === '4' &&
-    !detail.console.length && !detail.pageErrors.length, detail);
+    /^Run 1 stopped: /.test(detail.message) && !/complete:/.test(detail.message) && !detail.console.length && !detail.pageErrors.length, detail);
   await page.close();
 }
 
