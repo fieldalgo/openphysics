@@ -323,16 +323,18 @@ and the recorded W14 times, 34 to 35 s), after the faces check whatever its resu
 before, and the server's answers had changed under both unseen. Since 2026-12-04 it also runs
 `model3d_recovery_browser.mjs` (the 3D model in browser recovery: RC6, RC7, RC9, RC10; 22 to 23 s).
 Since 2026-12-23 it also runs `open_document_browser.mjs` (bare JSON documents opened with File › Open and run;
-every kind of file from every page; 15 checks, 52 s).
-Each of the five steps starts its own Studio server on its own port (8765 to 8769), fails if
+every kind of file from every page; 15 checks, 52 s). Since 2026-12-24 it also runs `typing_browser.mjs` (a field typed in while the server answers at
+once, late or with an error; 21 checks, 105 s) and `page_files_browser.mjs` (Save and Export on the pages of their own;
+12 checks, 20 s).
+Each of the seven steps starts its own Studio server on its own port (8765 to 8771), fails if
 that port already answers before it starts the server or if the server exits while it waits, and stops
 and waits for its server when it ends, so no server can answer for another step; the job's artifact
-keeps the five output folders. To run them
+keeps the seven output folders. To run them
 locally, from the repository root:
 `(cd tools/studio_browser && npm ci && npx playwright install chromium)`, then
 `python -m simcase.studio --no-browser --port 8765 &` and
 `node tools/studio_browser/model3d_faces_browser.mjs http://127.0.0.1:8765 out-dir` (or
-`model3d_builder_browser.mjs`, `model3d_heat_browser.mjs`, `model3d_recovery_browser.mjs` or `open_document_browser.mjs` against a fresh server).
+`model3d_builder_browser.mjs`, `model3d_heat_browser.mjs`, `model3d_recovery_browser.mjs`, `open_document_browser.mjs`, `typing_browser.mjs` or `page_files_browser.mjs` against a fresh server).
 
 Not in CI: `leave_page_browser.mjs` (leaving a page for another model loses nothing; 1 min) and `apply_browser.mjs` with
 `apply_documents.py` (every kind of document in other units and with accepted values: each form applied unchanged, each

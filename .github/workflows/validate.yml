@@ -589,6 +589,9 @@ jobs:
     # 168-171 MiB) the same way, on port 8768.
     # Since 2026-12-23 it also runs tools/studio_browser/open_document_browser.mjs (bare JSON documents opened
     # with File › Open and run, and every kind of file from every page; 15 checks, 52 s in a cloud container) the same way, on port 8769.
+    # Since 2026-12-24 it also runs tools/studio_browser/typing_browser.mjs (a field typed in while the server
+    # answers; 21 checks, 105 s in a cloud container) on port 8770 and page_files_browser.mjs (Save and Export on
+    # the pages of their own; 12 checks, 20 s) on port 8771.
     if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -771,6 +774,52 @@ jobs:
           curl -sf -o /dev/null http://127.0.0.1:8769/
           kill -0 "$server"
           node tools/studio_browser/open_document_browser.mjs http://127.0.0.1:8769 "$out"
+      - name: Run the typing browser check against a local Studio
+        if: success() || failure()
+        # Its own server on its own port, stopped and waited for when the step ends (trap on EXIT); a port that
+        # already answers fails the step before the server starts, and a server that exits (port
+        # taken) fails it while waiting, so no other step's server can answer for this one.
+        run: |
+          out="$RUNNER_TEMP/typing-browser"
+          mkdir -p "$out"
+          if curl -s -o /dev/null http://127.0.0.1:8770/; then
+            echo "port 8770 already answers before this step starts its Studio server"
+            exit 1
+          fi
+          python -m simcase.studio --no-browser --port 8770 > "$out/studio-server.log" 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null; wait "$server" 2>/dev/null || true' EXIT
+          for attempt in $(seq 1 60); do
+            kill -0 "$server" || { cat "$out/studio-server.log"; echo "the Studio server exited"; exit 1; }
+            curl -sf -o /dev/null http://127.0.0.1:8770/ && break
+            sleep 1
+          done
+          curl -sf -o /dev/null http://127.0.0.1:8770/
+          kill -0 "$server"
+          node tools/studio_browser/typing_browser.mjs http://127.0.0.1:8770 "$out"
+      - name: Run the page files browser check against a local Studio
+        if: success() || failure()
+        # Its own server on its own port, stopped and waited for when the step ends (trap on EXIT); a port that
+        # already answers fails the step before the server starts, and a server that exits (port
+        # taken) fails it while waiting, so no other step's server can answer for this one.
+        run: |
+          out="$RUNNER_TEMP/page-files-browser"
+          mkdir -p "$out"
+          if curl -s -o /dev/null http://127.0.0.1:8771/; then
+            echo "port 8771 already answers before this step starts its Studio server"
+            exit 1
+          fi
+          python -m simcase.studio --no-browser --port 8771 > "$out/studio-server.log" 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null; wait "$server" 2>/dev/null || true' EXIT
+          for attempt in $(seq 1 60); do
+            kill -0 "$server" || { cat "$out/studio-server.log"; echo "the Studio server exited"; exit 1; }
+            curl -sf -o /dev/null http://127.0.0.1:8771/ && break
+            sleep 1
+          done
+          curl -sf -o /dev/null http://127.0.0.1:8771/
+          kill -0 "$server"
+          node tools/studio_browser/page_files_browser.mjs http://127.0.0.1:8771 "$out"
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         if: always()
         with:
@@ -781,6 +830,8 @@ jobs:
             ${{ runner.temp }}/model3d-heat-browser/
             ${{ runner.temp }}/model3d-recovery-browser/
             ${{ runner.temp }}/open-document-browser/
+            ${{ runner.temp }}/typing-browser/
+            ${{ runner.temp }}/page-files-browser/
           if-no-files-found: warn
 
   main-only:
