@@ -594,6 +594,14 @@ derivation.
   lattice (a thin wall's or a tilted face's) takes a step of twice its outline's median segment, at least
   h/2 and at most h, where it took h. The 211 mesh settings of the part corpus give the same tetrahedra,
   quality, point counts and refusals.
+  **(F, stage 12)** A thin wall less than h/8 thick (four times its thickness under h/2) has both faces and
+  their edges laid at h/2, not h: at the size such a wall's tetrahedra are about h/t times as wide as they are thick.
+  Measured on the public NIST CTC-03 at h 29.745 mm (plates 1 to 3 mm), tetrahedra with a mean ratio
+  12 (3V)^(2/3) / Σl² under 0.05: e2 7,374 of 122,906 → 781 of 120,428, ap203 5,556 of 135,502 → 612 of
+  133,618; its largest thermal-structural stress ap203 11.93 → 3.02 MPa (3.01 on a mesh at h/3), e2 3.87 →
+  2.91 MPa. Plates 200 × 100 mm at h 11.18 grow 1.9 to 2.7 times (t 1 to 0.1 mm; criterion set before measuring:
+  under 4). A floor of max(4t, h/2) for every wall under h/4 was measured first and dropped: it laid K3 at 0.8 mm,
+  6,296 tetrahedra over its bound of 5,484; K3 (h/t = 5) is laid at the size as before.
 - **Flat tetrahedra in thin layers.** **(stage 8)** The two faces of a thin wall carry the same lattice, so many groups
   of four samples lie exactly in one plane, and the mesher can leave a tetrahedron on such a group: V / h³ of 1e-16 to
   1e-19, refused as `sliver`. A mesh refused for that alone has these tetrahedra, and no others, removed before it is
