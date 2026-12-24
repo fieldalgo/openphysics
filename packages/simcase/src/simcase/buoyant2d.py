@@ -721,12 +721,54 @@ def document_failure(text):
     return text.replace(ADVICE, "").replace("continuation_steps", "load_step_count")
 
 
+def stated_reference_advice(prep, path):
+    """Before any solve, the rule of W-OPEN-REFERENCE on what the document states: where the open boundaries span a
+    height along g and those with a prescribed temperature state one other than reference_temperature, the words
+    that name reference_temperature and the missing column, for a solve that stopped; '' otherwise. A temperature
+    given per study time is taken at the start."""
+    k = prep.kwargs
+    traction, stated = k["traction"] or {}, k["prescribed_temperature"]
+    g = np.asarray(k["gravitational_acceleration"], dtype=float)
+    g_size = float(np.linalg.norm(g))
+    fm = prep.fluid_mesh
+    tags = [t for t in traction if t in fm.boundary_edges]
+    if not tags or g_size == 0.0:
+        return ""
+    height = np.asarray(fm.nodes, dtype=float) @ (-g / g_size)
+    ends = np.concatenate([height[np.unique(np.asarray(fm.boundary_edges[t], dtype=int))] for t in tags])
+    dh = float(ends.max() - ends.min())
+    if dh <= OPEN_HEIGHT_FLOOR * float(np.ptp(height)):
+        return ""
+    t_ref = float(k["reference_temperature"])
+    outside = {t: float(stated[t][0] if isinstance(stated[t], tuple) else stated[t]) for t in tags
+               if t in stated and not callable(stated[t])}
+    if not outside or all(abs(v - t_ref) <= OPEN_REFERENCE_ROUNDING * abs(t_ref) for v in outside.values()):
+        return ""
+    region = prep.fluid_regions[0]
+    rho_beta = float(k["mass_density"][region]) * float(k[BETA_KEY][region])
+    names = ", ".join(f"{t!r} {_number(v)} K" for t, v in outside.items())
+    if len(set(map(_number, outside.values()))) > 1:
+        return (f"the open boundaries span {dh:.6g} m along g and state different outside temperatures ({names}), "
+                f"not reference_temperature {_number(t_ref)} K: a traction holds the outside fluid at "
+                "reference_temperature, so the outside fluid's hydrostatic pressure is missing and can drive the flow "
+                "until the solve does not start (W-OPEN-REFERENCE); no single reference_temperature is right, see "
+                "docs/packages/simcase/buoyant_flow.md, open boundaries")
+    t_out = next(iter(outside.values()))
+    column = rho_beta * (t_ref - t_out) * g_size * dh
+    return (f"the open boundaries span {dh:.6g} m along g and state the outside temperature ({names}), not "
+            f"reference_temperature {_number(t_ref)} K: a traction holds the outside fluid at reference_temperature, "
+            f"so a column of rho beta (T_ref - T_out) |g| dh = {column:.6g} Pa is missing, which can drive the flow "
+            f"until the solve does not start (W-OPEN-REFERENCE). Write {path}.reference_temperature: "
+            f"\"{_number(t_out)} K\" first, with the properties as numbers at the film temperature")
+
+
 def continuation_refusal(exc, path, prep=None):
-    at = f"{path}.load_step_count"
+    stated = stated_reference_advice(prep, path) if prep is not None else ""
+    at = f"{path}.reference_temperature" if stated else f"{path}.load_step_count"
     advice = inflow_advice(inflow_without_temperature(prep, getattr(exc, "last", None))) if prep is not None else ""
     error = ContinuationStoppedError(
         f"{at}: the buoyant flow did not converge at full gravity (no result is returned). {document_failure(str(exc))}. "
-        "In the document: "
+        "In the document: " + (f"{stated}. Then, if it still stops: " if stated else "")
         + (advice if advice else "raise load_step_count or iteration_limit, or the flow may have no steady laminar "
            "solution here"),
         path=at, code="E-CONTINUATION-STOPPED")

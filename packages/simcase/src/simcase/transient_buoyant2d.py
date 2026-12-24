@@ -703,10 +703,14 @@ def _stopped(doc, prep, exc, estimate, seconds):
              "rest across the full temperature difference: ramp the prescribed temperature over the first steps (a "
              "tagged array, as the transient_buoyant_glazing_warmup example does), or take a shorter first step (the "
              "study's steps are uniform, so this shortens every step)" if step <= EARLY_STEPS else "")
+    _name, _p, path = common.entry(doc)
+    stated = steady.stated_reference_advice(prep.steady, path)
     error = StepStoppedError(
-        f"study.time: time step {step} (t = {at_time:.6g} s) did not converge ({reason}){kept}. "
-        + (f"In the document: {advice}" if advice else "In the document: take a smaller step (more study times "
-           "over the same span)") + (f".{early}" if early else ""), path="study.time", code="E-STEP-STOPPED")
+        f"study.time: time step {step} (t = {at_time:.6g} s) did not converge ({reason}){kept}. In the document: "
+        + (f"{stated}. Then, if it still stops: " if stated else "")
+        + (advice if advice else "take a smaller step (more study times over the same span)")
+        + (f".{early}" if early else ""), path=f"{path}.reference_temperature" if stated else "study.time",
+        code="E-STEP-STOPPED")
     error.partial, error.step, error.time = partial, step, at_time
     raise error from exc
 
