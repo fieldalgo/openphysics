@@ -208,7 +208,12 @@ def _run(args, doc) -> int:
         print("derived values:")
         for line in format_lines(result.derived):
             print(f"  {line}")
-    late = [d for d in getattr(getattr(result, "doc", None), "diagnostics", ()) if d.severity == "warning"
+    raised = getattr(getattr(result, "doc", None), "diagnostics", ())
+    unprinted = [d for d in raised if d.code in PRINTED_AFTER_THE_RUN]
+    if unprinted and not args.quiet:
+        from .diagnostics import render_text
+        print(render_text(unprinted))
+    late = [d for d in raised if d.severity == "warning"
             and d.acknowledged is None and d.code in LATE_WARNINGS]
     if getattr(args, "strict", False) and late:
         print(f"error: refused under --strict: the run raised {', '.join(sorted({d.code for d in late}))} "
@@ -218,6 +223,9 @@ def _run(args, doc) -> int:
     return 0
 
 
+#: warnings many kinds raise after their solve; the kinds do not print them themselves
+PRINTED_AFTER_THE_RUN = frozenset({"W-SOURCE-RESOLUTION", "W-CONDUCTIVITY-RESOLUTION", "W-TRANSIENT-OVERSHOOT",
+                                   "W-TIME-STEP"})
 #: warnings a kind raises after its solve (the document's own warnings are checked before it)
 LATE_WARNINGS = frozenset({"W-P1-LOCKING", "W-MODES-INCOMPLETE", "W-FATIGUE-UNBOUNDED", "W-CONTACT-LARGE-SLIDING",
                            "W-CONTACT-NO-PAIRED", "W-CONTACT-CIRCLE-SIDES", "W-NEGATIVE-CONCENTRATION",
@@ -230,7 +238,7 @@ LATE_WARNINGS = frozenset({"W-P1-LOCKING", "W-MODES-INCOMPLETE", "W-FATIGUE-UNBO
                            "W-LAMINATE-ENGINE", "W-ULTIMATE-LOAD-MESH", "W-DEFLECTION-LARGE", "W-STRENGTH-LOW",
                            "W-LAMINATE-DAMAGE-EXPERIMENTAL", "W-ULTIMATE-NOT-REACHED", "W-CRACK-MESH-LINES",
                            "W-CRACKS-SIDE-BY-SIDE", "W-WINDOW-ENERGY", "W-STRENGTH-LOWERED", "W-TOOTH-COUNT",
-                           "W-WAVELENGTH-MESH"})
+                           "W-WAVELENGTH-MESH"}) | PRINTED_AFTER_THE_RUN
 
 
 # -- format 0.3 -----------------------------------------------------------------------------------

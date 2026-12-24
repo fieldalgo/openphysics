@@ -51,7 +51,7 @@ def validate_transient_region_thermal_03(doc):
     name_, p_ = next(iter(doc.si['physics'].items()))
     refuse_enclosure(p_, f'physics.{name_}', _refuse, 'the transient solve does not take it')
     name, p, where = _region_entry_03(doc, 'transient heat', {'type', 'initial_temperature', 'prescribed_temperature',
-                                                              'heat_source_density', 'enclosure_radiation'})
+                                                              'heat_source_density', 'enclosure_radiation', 'accept'})
     region_mesh_settings_03(doc)
     times = study_times_03(doc)
     h = handoff_03(doc)

@@ -572,7 +572,7 @@ def validate_region_thermal_03(doc):
     """thermal.steady2d on regions and axisymmetric regions, format 0.3."""
     name, p, path = _region_entry_03(doc, 'steady heat', {'type', 'heat_source_density', 'prescribed_temperature',
                                                           'inward_heat_flux', 'convection', 'radiation',
-                                                          'natural_convection', 'enclosure_radiation'})
+                                                          'natural_convection', 'enclosure_radiation', 'accept'})
     region_mesh_settings_03(doc)
     h = handoff_03(doc)
     if is_axisymmetric(h):
