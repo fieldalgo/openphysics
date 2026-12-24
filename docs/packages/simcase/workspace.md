@@ -905,7 +905,9 @@ study loses its curved edges with it). The refusal's words and code stay as they
 
 **Time warning.** Nothing is refused for its estimated time. When the typical time is over the study
 time limit (900 s), Studio shows a warning under the estimate: it names that time, the limit and, for a
-coupled study, the typical iteration count, and suggests a coarser mesh. For a sweep it names the points
+coupled study, the typical iteration count, and suggests a coarser mesh. For a study without a coupling the time is
+an upper figure, as the estimate says, and the warning reads *The time, up to about 931 s, is over the study time
+limit of 900 s*; a coupled study's time is for its typical iteration count and is called the typical time. For a sweep it names the points
 whose time is over the limit and gives the longest of their times; the time of all the points together
 is not limited. The warning does not
 disable *Run*: a run that takes longer stops at the limit. A worst-case time over the limit is only in
