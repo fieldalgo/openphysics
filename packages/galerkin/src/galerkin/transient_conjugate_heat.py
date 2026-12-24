@@ -313,10 +313,10 @@ class _System:
         self._source = heat_source
         self.source_of_time = callable(heat_source) and _takes_time(heat_source, 1, "heat_source_density",
                                                                     "f(points) or f(points, t)")
-        # a source or a flux that heats lets the solution leave the data's range, so the excursion only reports then;
-        # an explicit zero does not count
-        self.source_free = heat_source is None or (not callable(heat_source) and not np.any(
-            np.asarray(_source(mesh, heat_source, self.points), dtype=float)))
+        # a flux that heats lets the solution leave the data's range by an amount no local bound gives, so the
+        # excursion only reports then (an explicit zero does not count); a source widens the range by the most it can
+        # heat or cool (source_extremes)
+        self._source_extremes = None
         self.static = (not self.velocity_of_time and not any(c[3] for c in self._convection))
         # a connected part with neither a prescribed temperature nor a positive convection is insulated. It is well
         # posed in time (rho_c > 0 makes every step's matrix nonsingular), as in galerkin.transient_heat; its
@@ -495,6 +495,19 @@ class _System:
                 return values if mask is None else values[mask]
         values = self._source_at("callable", f, t)
         return values if mask is None else values[mask]
+
+    def source_extremes(self, time):
+        """(largest Q / rho_c, largest -Q / rho_c), each at least 0, K/s over the quadrature points at ``time``: the
+        fastest the source can heat or cool any point (the bound of the heat equation's maximum principle with a
+        source)."""
+        if not self.source_of_time and self._source_extremes is not None:
+            return self._source_extremes
+        q = (self._raw_source(time) if self.source_of_time else
+             np.asarray(_source(self.mesh, self._source, self.points), dtype=float)) / self.rho_c[:, None]
+        out = (max(0.0, float(np.max(q, initial=0.0))), max(0.0, float(np.max(-q, initial=0.0))))
+        if not self.source_of_time:
+            self._source_extremes = out
+        return out
 
     def flow_times(self):
         """The stored times of the transient flow results among the velocities (breakpoints of the run)."""
@@ -863,6 +876,7 @@ def solve_transient_conjugate_heat(mesh, *, thermal_conductivity, volumetric_hea
     out = [T.copy()]
     sizes, rows, bounds = [], [], []
     accepted = rejected = cut = 0
+    heating = cooling = 0.0
     hottest, coldest = float(np.max(T)), float(np.min(T))
     # an insulated part is stepped relative to its initial temperature at one dof (see _System); others at 0 K
     offset = np.zeros(system.n_dof)
@@ -968,6 +982,11 @@ def solve_transient_conjugate_heat(mesh, *, thermal_conductivity, volumetric_hea
                     probe.step_accepted(t, h_step)
                 if system.velocity_of_time:
                     system.check_moved(stages)
+                # the most the source can have heated or cooled any point so far: its largest Q / rho_c integrated by
+                # the step's own quadrature of the data
+                extremes = np.array([system.source_extremes(st) for st in stages])
+                heating += h_step * float(np.dot(weights, extremes[:, 0]))
+                cooling += h_step * float(np.dot(weights, extremes[:, 1]))
                 # land on the target exactly: t + (target - t) can miss it by one unit in the last place
                 t = float(target) if h_step == target - t else t + h_step
                 T = T_new
@@ -981,9 +1000,12 @@ def solve_transient_conjugate_heat(mesh, *, thermal_conductivity, volumetric_hea
         hottest, coldest = max(hottest, float(np.max(out[-1]))), min(coldest, float(np.min(out[-1])))
     probe.warn(not adaptive, stacklevel=2)
     rows = np.array(rows).reshape(-1, 7)
+    # the range the data and the source explain: the data's range widened by the most the source can heat or cool
+    low, high = low - cooling, high + heating
     excursion = max(0.0, hottest - high, low - coldest)
-    if high > low and excursion > EXCURSION_LIMIT * (high - low) and system.source_free and not system.flux_heats:
-        warnings.warn(f"the temperature leaves the data's range [{low:g}, {high:g}] K by {excursion:.3g} K "
+    if high > low and excursion > EXCURSION_LIMIT * (high - low) and not system.flux_heats:
+        warnings.warn(f"the temperature leaves the data's range [{low:g}, {high:g}] K (with the most the source can "
+                      f"heat or cool) by {excursion:.3g} K "
                       f"({excursion / (high - low):.2%} of it): an overshoot of a coarse mesh or of element_order 2 "
                       "at a sharp front, or of steps too long for a sudden start; refine the mesh, use element_order=1 "
                       "with SUPG, or take shorter steps", ExcursionWarning,
