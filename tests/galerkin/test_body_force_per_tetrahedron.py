@@ -66,3 +66,46 @@ def test_a_row_count_that_is_not_the_tetrahedra_is_refused(kind):
     with pytest.raises(ValueError, match="one per tetrahedron"):
         solve_elasticity_3d(mesh, youngs_modulus=E, poisson_ratio=NU, prescribed_displacement=clamp(mesh),
                             body_force_density=np.tile(G, (len(mesh.tets) - 1, 1)))
+
+
+def _p2(lam):
+    """The ten shape functions (Q, 10) and their barycentric derivatives (Q, 10, 4) in TET10 order."""
+    from galerkin.quadratic_mesh3d import TET10_EDGES
+    q = len(lam)
+    shape, d = np.empty((q, 10)), np.zeros((q, 10, 4))
+    for i in range(4):
+        shape[:, i] = lam[:, i] * (2 * lam[:, i] - 1)
+        d[:, i, i] = 4 * lam[:, i] - 1
+    for k, (i, j) in enumerate(TET10_EDGES):
+        shape[:, 4 + k] = 4 * lam[:, i] * lam[:, j]
+        d[:, 4 + k, i], d[:, 4 + k, j] = 4 * lam[:, j], 4 * lam[:, i]
+    return shape, d
+
+
+def test_curved_nodal_loads_are_each_exact_against_a_much_higher_rule():
+    """On truly curved elements (edge nodes moved by up to 0.08 of a unit cube's cells), each node's load
+    rho g * integral of N_a |det J| (shape function degree 2 times a determinant of degree 3: degree 5) equals the same
+    integral by a collapsed Gauss rule of 10 points per direction (exact to degree 17), node by node, not only in sum,
+    and the solve's applied force is their assembly."""
+    from galerkin._lagrange import collapsed_tet_rule
+    linear = box_mesh(1.0, 1.0, 1.0, 1, 1, 1)
+    quad = QuadraticMesh3D.from_mesh(linear)
+    middle = quad.nodes[linear.num_nodes:]
+    mesh = CurvedMesh3D(quad, middle + np.random.default_rng(7).uniform(-0.08, 0.08, middle.shape))
+    lam, weights = collapsed_tet_rule(10)
+    shape, d = _p2(lam)
+    dxi = d[:, :, 1:] - d[:, :, :1]                               # derivatives along lambda_1..3 (lambda_0 = 1 - sum)
+    exact = np.empty((len(mesh.tets), 10))
+    for t, tet in enumerate(mesh.tets):
+        jac = np.einsum("na,qnk->qak", mesh.nodes[tet], dxi)
+        exact[t] = np.einsum("q,qa,q->a", weights, shape, np.abs(np.linalg.det(jac))) / 6
+    moments = mesh.shape_volumes()
+    assert np.abs(moments - exact).max() <= 1e-14 * np.abs(exact).max()
+    straight = np.repeat([-1 / 20, 1 / 5], [4, 6])                        # a straight element's shares of its volume
+    assert np.abs(moments / moments.sum(axis=1, keepdims=True) - straight).max() > 1e-2   # truly curved
+    rho = np.linspace(2700.0, 7800.0, len(mesh.tets))
+    solution = solve_elasticity_3d(mesh, youngs_modulus=E, poisson_ratio=NU, prescribed_displacement=clamp(mesh),
+                                   body_force_density=rho[:, None] * G)
+    assembled = np.zeros((mesh.num_nodes, 3))
+    np.add.at(assembled, mesh.tets, (rho[:, None] * exact)[:, :, None] * G)
+    assert np.abs(np.asarray(solution.applied_force) - assembled).max() <= 1e-12 * np.abs(assembled).max()
