@@ -2382,10 +2382,14 @@ workflow and fails when this page and the documentation disagree in either direc
 
 ### [acoustic_bands.md](../packages/simcase/acoustic_bands.md)
 
-- **Item** ([The warning, and what it misses](../packages/simcase/acoustic_bands.md#the-warning-and-what-it-misses)): - An earlier case of three side tubes, run before the rule about waves that are too large, was registered as no miss above 1.5 times the threshold: not met, with 20 to 40 misses in 960 bands. The rule comes from that case; without it the chain has 43, 44 and 47 misses. Halving the step missed 97, 61 and 51 bands of the three tubes, and warned falsely in 235, 298 and 263.
+- **Item** ([The warning, and what it misses](../packages/simcase/acoustic_bands.md#the-warning-and-what-it-misses)): - An earlier case of three side tubes, run before the rules on trust, was registered as no miss above 1.5 times the threshold and no warning below half of it: not met, with 20 to 40 misses in 960 bands. Run again with the rules it has no miss, but 4 warnings below half the threshold at 4 steps, so it stays not met. Halving the step instead of fitting missed 97, 61 and 51 bands of it.
   - **Cause:** not documented
   - **Next action:** "solve again with more frequencies per band and compare"
-  - **Impact:** Transmission loss and absorption per one-third octave band: not established: "no miss above 1.5 times the threshold"
+  - **Impact:** Transmission loss and absorption per one-third octave band: not established: "no warning below half of it"
+- **Item** ([The warning, and what it misses](../packages/simcase/acoustic_bands.md#the-warning-and-what-it-misses)): - That the last rule costs under 12 % of the bands rightly called resolved was expected for every set: not met for the duct with side tubes and a film, where it is 13 to 17 %. They are "not judged" instead.
+  - **Cause:** not documented
+  - **Next action:** "solve again with more frequencies per band and compare"
+  - **Impact:** Transmission loss and absorption per one-third octave band: not established: "costs under 12 % of the bands rightly called resolved"
 
 ### [cad_analysis_acceptance.md](../packages/simcase/cad_analysis_acceptance.md)
 
