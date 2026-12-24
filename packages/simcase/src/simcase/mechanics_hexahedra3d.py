@@ -13,7 +13,7 @@ import time
 
 import numpy as np
 
-from . import mechanics3d as m3, mesh3d_hexahedra as grid3, thermal3d as t3
+from . import mechanics3d as m3, mesh3d_hexahedra as grid3, thermal3d as t3, thermal3d_natural
 from .diagnostics import DocumentError
 
 #: displacement unknowns (3 x nodes) by element_order: at most this many in a static solve, and at most this many
@@ -393,7 +393,7 @@ def _heat(doc, grid, mesh, order):
                         "on a fully prescribed-temperature face", where)
             other = next((k for k, (_tag, taken) in claims.items() if np.any(taken & mask)), None)
             if other is not None:
-                _refuse(f"{other} and {key} share faces; give each outer face one heat flux or convection key.", where)
+                _refuse(thermal3d_natural.share_words(other, key), where)
             claims[key] = f"heat:{key}", mask
             natural[group][f"heat:{key}"] = float(value) if group == "inward_heat_flux" else (
                 float(value["heat_transfer_coefficient"]), float(value["ambient_temperature"]))
