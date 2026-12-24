@@ -1,0 +1,146 @@
+{
+  "openphysics": "0.3",
+  "name": "Copper cylinder thrown at a rigid wall at 190 m/s",
+  "geometry": {
+    "version": 1,
+    "components": {
+      "bar": {
+        "dimension": "3d",
+        "length_unit": "mm",
+        "domain": {
+          "xmin": -4,
+          "xmax": 4,
+          "ymin": -4,
+          "ymax": 4,
+          "zmin": 0,
+          "zmax": 25.4
+        },
+        "background": {
+          "material": null
+        },
+        "features": [
+          {
+            "name": "bar",
+            "type": "cylinder",
+            "cx": 0,
+            "cy": 0,
+            "r": 3.81,
+            "zmin": 0,
+            "zmax": 25.4,
+            "material": "copper"
+          }
+        ]
+      }
+    }
+  },
+  "materials": {
+    "copper": {
+      "youngs_modulus": "124 GPa",
+      "poisson_ratio": 0.34,
+      "mass_density": "8960 kg/m^3",
+      "yield_stress": "110723265.8369464 Pa",
+      "flow_stress_table": {
+        "equivalent_plastic_strain": {
+          "values": [
+            0,
+            0.002,
+            0.005,
+            0.01,
+            0.02,
+            0.04,
+            0.07,
+            0.1,
+            0.15,
+            0.2,
+            0.3,
+            0.4,
+            0.55,
+            0.7,
+            0.9,
+            1.1,
+            1.4,
+            1.8
+          ]
+        },
+        "flow_stress": {
+          "unit": "Pa",
+          "values": [
+            110723265.8369464,
+            163041257.89230168,
+            180216378.02839214,
+            196850031.17602962,
+            217430938.66969594,
+            242835841.72279128,
+            267522581.22388375,
+            285443713.81575364,
+            308008769.7324886,
+            325431525.15991765,
+            351791443.07894313,
+            371455383.5198559,
+            393512935.1725432,
+            409756555.4421689,
+            425343567.7830301,
+            435964313.7566285,
+            445216270.0017346,
+            448686531.5678533
+          ]
+        }
+      }
+    }
+  },
+  "physics": {
+    "impact": {
+      "type": "mechanics.explicit_dynamics3d",
+      "model": {
+        "type": "j2_plasticity",
+        "hardening": "table"
+      },
+      "initial_velocity": {
+        "bar": [
+          "0 m/s",
+          "0 m/s",
+          "-190 m/s"
+        ]
+      },
+      "contact": {
+        "wall": {
+          "boundary": "z0",
+          "rigid_plane": {
+            "point": [
+              "0 mm",
+              "0 mm",
+              "-0.000001 mm"
+            ],
+            "normal": [
+              0,
+              0,
+              1
+            ]
+          }
+        }
+      },
+      "contact_step_limit": 0.25
+    }
+  },
+  "mesh": {
+    "element_size": "1.905 mm"
+  },
+  "results": {
+    "save_fields": true,
+    "plots": false
+  },
+  "study": {
+    "type": "transient",
+    "time": {
+      "unit": "us",
+      "values": [
+        0,
+        25,
+        50,
+        75,
+        100,
+        125
+      ]
+    }
+  }
+}

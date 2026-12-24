@@ -1,0 +1,65 @@
+{
+  "openphysics": "0.3",
+  "name": "Journal bearing of NACA Report 1157",
+  "geometry": {
+    "version": 1,
+    "components": {
+      "film": {
+        "dimension": "2d",
+        "length_unit": "mm",
+        "depth": null,
+        "domain": {
+          "xmin": 0,
+          "xmax": 129.669236777,
+          "ymin": 0,
+          "ymax": 41.275
+        },
+        "background": {
+          "material": "oil"
+        }
+      }
+    }
+  },
+  "materials": {
+    "oil": {
+      "dynamic_viscosity": "0.0166853 Pa s"
+    }
+  },
+  "physics": {
+    "bearing": {
+      "type": "flow.thin_film2d",
+      "film": "liquid",
+      "gap": {
+        "type": "journal",
+        "radius": "20.6375 mm",
+        "radial_clearance": "25.4 um",
+        "eccentricity_ratio": 0.5303,
+        "smallest_gap_at": "86.4461579 mm"
+      },
+      "wall_velocity": {
+        "lower": [
+          "10.8057697 m/s",
+          "0 m/s"
+        ]
+      },
+      "prescribed_pressure": {
+        "left": "275790 Pa",
+        "right": "275790 Pa",
+        "bottom": "0 Pa",
+        "top": "0 Pa"
+      },
+      "cavitation": "mass-conserving",
+      "cavitation_pressure": "0 Pa"
+    }
+  },
+  "mesh": {
+    "element_size": "1 mm"
+  },
+  "study": {
+    "type": "single"
+  },
+  "results": {
+    "save_fields": true,
+    "plots": false
+  }
+}

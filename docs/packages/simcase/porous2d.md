@@ -192,3 +192,4 @@ The limits were chosen on other documents. One later change, meant to mend the n
   `physics.<name>`, which names the block.
 - The engine's limits apply. In particular, a first step much shorter than h²/(4c) next to a drained face
   overshoots the undrained pressure and is [told](#warnings-on-the-steps): see the [poroelasticity limits](../galerkin/poroelasticity.md#limits-and-guidance).
+[Published problems as documents](published_problems.md) compares this page's documents with published values.

@@ -317,3 +317,5 @@ its largest field, potential or Joule power by more than 5 %, and right when bot
 - Linear materials only (no B-H curve), P1 triangles, from rest; the time step is uniform.
 - Studio shows a `core_loss` block and its results; the loss law and the period are edited in the document.
 - Studio edits values, not shapes; it keeps field maps at its kept instants (every instant in the series).
+
+[Published problems as documents](published_problems.md) compares this page's documents with published values.

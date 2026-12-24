@@ -17,7 +17,7 @@ import pytest
 
 EXAMPLES = Path(__file__).resolve().parents[2] / "examples" / "simcase"
 NAMES = sorted(path.stem.removeprefix("published_") for path in EXAMPLES.glob("published_*.json"))
-SLOW = {"duct_startup", "pollu", "square_cylinder_shedding"}
+SLOW = {"duct_startup", "pollu", "square_cylinder_shedding", "taylor_cylinder"}
 #: solved as a person would, by ``python -m simcase run`` in a process and a folder of its own, and judged by the files it
 #: saves (tests/_support/example_documents.py)
 BY_COMMAND = {"square_cylinder_shedding"}
