@@ -231,11 +231,16 @@ saturation (`h = 0` everywhere): from `CLOSED_FULL_FRACTION` = 99 % on it says `
 (post hoc: rain above `K_s` into a closed column failed with only the iteration count). A steady refusal with a flux
 tag that takes water out adds that the soil may not be able to supply that evaporation (post hoc, review 6: 3 mm/day
 out of a 1 m silt column over a water table, above the 1D limit of 1 to 1.5 mm/day, read like a solver setting).
-Where only free drainage sets the level and more water enters than every soil carries by gravity (the net inflow
-over `Σ (ĝ·n) L` of the free-drainage edges above the largest `K_s`, no atmospheric tag), no steady state exists:
-`solve_steady_richards: no steady state: more water enters … than the soil carries by gravity …`, before Newton.
-A steady refusal from the free-drainage default guess whose state lies within 0.05 m of saturation in a soil with
-`n < 2` and no air entry says so and advises `air_entry_head` or `solve_richards` from a drier state.
+Where only free drainage sets the level and more water enters than the drains can let out by gravity (the net
+inflow above `Σ K_s (ĝ·n) L` over the free-drainage edges, each with the soil of its element; no atmospheric tag), no
+steady state exists: `solve_steady_richards: no steady state exists: more water enters … than the free-drainage edges
+can let out by gravity …`, before Newton, saying that no start or other setting changes that (post hoc, review E1: it
+compared with the largest `K_s` in the body, so a drain in a less conductive layer was refused after Newton with advice
+that cannot help). When Newton fails from the free-drainage default guess, the solve tries the old default `h = 0`
+once before refusing, and the refusal names both starts and suggests an `initial_pressure_head` such as −1 m (post hoc,
+review E2: rain near or above `K_s` that `h = 0` solved was lost). A steady refusal from the free-drainage default
+guess whose state lies within 0.05 m of saturation in a soil with `n < 2` and no air entry says so and advises
+`air_entry_head` or `solve_richards` from a drier state.
 Every other refusal is a plain `ValueError`.
 
 ## Numerics
@@ -463,6 +468,8 @@ old default stays.
 | G3–G5, G10, G11 | tilted gravity, layered columns, atmospheric rain, rain on 20 % of the top, a clay loam block below `q̄` | ≤ 1e-9 m of the run from −1 m; balance ≤ 1e-12 | ≤ 7.8e-16 m; ≤ 5.7e-14 | met |
 | G6, G7, G7b | a seepage face; `Q = 0` and `Q < 0`; drainage on side faces only (`D = 0`) | the old default, bit for bit | bit for bit | met |
 | G12 | `q̄` above every `K_s`, no atmospheric tag | refused before Newton | refused | met |
+| G13 (post hoc, review E2) | rain over free drainage near and above `K_s` (clay loam 6 and 8, clay 5 and 10, loam 0.95 `K_s`) | whatever `h = 0` solves, the default solves | the four review cases solve; loam refused from both starts, as from `h = 0` | met |
+| G14 (post hoc, review E1) | sand over clay loam drained under the clay loam, inflow twice its `K_s` | refused before Newton, without advice | refused | met |
 
 The four near-saturated columns stay refused from every guess: this is the limit of `n < 2` soils at saturation. As
 the refusal advises, `air_entry_head = −0.02 m` or a transient run reaches them. In a probe made before the code,
