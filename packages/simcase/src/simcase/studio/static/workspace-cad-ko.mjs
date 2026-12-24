@@ -1134,6 +1134,32 @@ export function assemblyRefusalText({code, params = {}} = {}) {
  * only, not of meshing time, mesh quality or a run's memory. The margin is the reply's (cad_limits.ESTIMATE_FACTOR),
  * not set here. Null for a reply without a count.
  */
+/**
+ * Version 16 sections 21 and 21.3: what lowers a count, from the keys a count, an elements refusal, the mesher's cap and
+ * the memory refusal carry: `held` where small features set the count (tetrahedra at least FEATURE_BOUND times the
+ * volume term) and they are not thin walls (graded_share, where given, at least TOLERANCE_SHARE), with its sentence;
+ * `tolerance`, where the curve tolerance is named, the sentence of a larger one (twice the present one where that is at
+ * most the target size, the remedy measured on the guide's parts) and its cost. {held, tolerance}, each [en, ko] or null.
+ */
+export function countHint(p = {}) {
+  const n = x => Number(x).toLocaleString('en-US', {maximumFractionDigits: 0}), nk = x => Number(x).toLocaleString('ko-KR', {maximumFractionDigits: 0});
+  const thin = Number.isFinite(p.graded_share) && p.graded_share < TOLERANCE_SHARE;
+  const bound = Number.isFinite(p.tetrahedra) && Number.isFinite(p.volume_tetrahedra) && p.volume_tetrahedra > 0
+    && p.tetrahedra >= FEATURE_BOUND * p.volume_tetrahedra && !thin;
+  const held = bound
+    ? [` Small features (holes, fillets, thin walls) hold the mesh fine: at the target size alone it would have about ${n(p.volume_tetrahedra)} tetrahedra, with them about ${n(p.tetrahedra)}, so a larger mesh size changes little.`,
+      ` 작은 형상(구멍, 필렛, 얇은 벽)이 메시를 잘게 만들고 있습니다: 목표 크기만으로는 사면체가 약 ${nk(p.volume_tetrahedra)}개인데 그것들 때문에 약 ${nk(p.tetrahedra)}개가 되므로, 메시 크기를 키워도 거의 바뀌지 않습니다.`]
+    : null;
+  const tol = Number.isFinite(p.curve_tolerance_mm) && p.curve_tolerance_mm > 0 ? p.curve_tolerance_mm : null;
+  if (!held || tol === null) return {held, tolerance: null};
+  const mm = x => String(Number(Number(x).toPrecision(6)));
+  const twice = Number.isFinite(p.h_mm) && 2 * tol <= p.h_mm;
+  const which = twice ? [`, for example ${mm(2 * tol)} mm, twice the present ${mm(tol)} mm`, `. 예를 들어 지금 ${mm(tol)} mm의 두 배인 ${mm(2 * tol)} mm로 해 보세요`]
+    : [`, up to the target size (now ${mm(tol)} mm)`, `. 목표 요소 크기까지 키울 수 있습니다(지금 ${mm(tol)} mm)`];
+  return {held, tolerance: [` A larger curve tolerance does help${which[0]}; small fillets then get fewer pieces, so a peak stress in them reads lower.`,
+    ` 곡선 허용오차를 키우면 줄어듭니다${which[1]}. 다만 작은 필렛이 더 적은 조각으로 나뉘어 그 안의 최대 응력이 낮게 나옵니다.`]};
+}
+
 export function cadMeshCount(r = {}) {
   const ok = x => Number.isFinite(x) && x > 0;
   if (!r?.ok || !ok(r.estimate) || !ok(r.limit)) return null;
@@ -1142,15 +1168,28 @@ export function cadMeshCount(r = {}) {
   const at = ok(r.h_mm) ? [`At ${mm(r.h_mm)} mm${ok(r.curve_tolerance_mm) ? `, curve tolerance ${mm(r.curve_tolerance_mm)} mm` : ''}: `,
     `${mm(r.h_mm)} mm${ok(r.curve_tolerance_mm) ? `, 곡선 허용오차 ${mm(r.curve_tolerance_mm)} mm` : ''}에서: `] : ['', ''];
   const margin = ok(r.margin) ? r.margin : 1;
-  if (r.whole === false || r.estimate > r.limit)
-    return {verdict: 'refused', en: `${at[0]}counted ${r.whole === false ? 'at least' : 'about'} ${n(r.estimate)} tetrahedra, over the limit of ${n(r.limit)}. The mesh would be refused.`,
-      ko: `${at[1]}사면체를 ${r.whole === false ? '적어도' : '약'} ${nk(r.estimate)}개로 세어 한도 ${nk(r.limit)}개를 넘습니다. 메시는 거부됩니다.`};
+  const hint = countHint(r);
+  if (r.whole === false || r.estimate > r.limit) {
+    // version 16 section 21.3: a larger size counted within the limit at the margin, else the curve tolerance where
+    // curved surfaces set the count
+    const size = ok(r.suggested_h_mm) && ok(r.suggested_estimate) ? r.suggested_h_mm : null;
+    const next = size !== null
+      ? [` Try ${mm(size)} mm: counted about ${n(r.suggested_estimate)} tetrahedra there, within the limit even at the safety factor ${mm(margin)}.`,
+        ` ${mm(size)} mm로 해 보세요: 그 크기에서 사면체를 약 ${nk(r.suggested_estimate)}개로 세며, 안전 배수 ${mm(margin)}을 곱해도 한도 안입니다.`]
+      : hint.tolerance ? [`${hint.held[0]}${hint.tolerance[0]}`, `${hint.held[1]}${hint.tolerance[1]}`] : ['', ''];
+    return {verdict: 'refused', ...(size !== null ? {suggest: size} : {}),
+      en: `${at[0]}counted ${r.whole === false ? 'at least' : 'about'} ${n(r.estimate)} tetrahedra, over the limit of ${n(r.limit)}. The mesh would be refused.${next[0]}`,
+      ko: `${at[1]}사면체를 ${r.whole === false ? '적어도' : '약'} ${nk(r.estimate)}개로 세어 한도 ${nk(r.limit)}개를 넘습니다. 메시는 거부됩니다.${next[1]}`};
+  }
   const most = Math.ceil(r.estimate * margin);
   if (most <= r.limit)
     return {verdict: 'fits', en: `${at[0]}counted about ${n(r.estimate)} tetrahedra, limit ${n(r.limit)}. Expected to fit the element limit: even ${mm(margin)} times the count, the safety factor used here, is within it. Meshing time, mesh quality and the run's memory are checked when it runs.`,
       ko: `${at[1]}사면체를 약 ${nk(r.estimate)}개로 셉니다, 한도 ${nk(r.limit)}개. 요소 한도 안에 들 것으로 봅니다: 센 수에 안전 배수 ${mm(margin)}을 곱해도 한도 안입니다. 메시 생성 시간, 메시 품질, 실행의 메모리는 실행할 때 검사합니다.`};
-  return {verdict: 'maybe', en: `${at[0]}counted about ${n(r.estimate)} tetrahedra, limit ${n(r.limit)}. The mesh may still exceed the element limit: with the safety factor ${mm(margin)} the count is about ${n(most)}, over the limit.`,
-    ko: `${at[1]}사면체를 약 ${nk(r.estimate)}개로 셉니다, 한도 ${nk(r.limit)}개. 메시가 요소 한도를 넘을 수 있습니다: 안전 배수 ${mm(margin)}을 곱하면 약 ${nk(most)}개로 한도를 넘습니다.`};
+  // version 16 section 21.3: what lowers the count, by section 21's rule, and that meshing tells
+  const lower = hint.tolerance ? [hint.tolerance[0], hint.tolerance[1]]
+    : Number.isFinite(r.tetrahedra) && Number.isFinite(r.volume_tetrahedra) ? [' A larger mesh size lowers the count.', ' 메시 크기를 키우면 셈이 줄어듭니다.'] : ['', ''];
+  return {verdict: 'maybe', en: `${at[0]}counted about ${n(r.estimate)} tetrahedra, limit ${n(r.limit)}. The mesh may still exceed the element limit: with the safety factor ${mm(margin)} the count is about ${n(most)}, over the limit.${lower[0]} Generating the mesh tells for sure.`,
+    ko: `${at[1]}사면체를 약 ${nk(r.estimate)}개로 셉니다, 한도 ${nk(r.limit)}개. 메시가 요소 한도를 넘을 수 있습니다: 안전 배수 ${mm(margin)}을 곱하면 약 ${nk(most)}개로 한도를 넘습니다.${lower[1]} 메시를 만들어 보면 확실히 알 수 있습니다.`};
 }
 
 /**
@@ -1617,13 +1656,8 @@ export function cadRefusal({code, params = {}, path = null} = {}, doc = null, {k
       // clean-up; without the two counts, or below that ratio, the sentence is as before
       // version 16 section 21: where the reply gives the curved surfaces' share and it is under TOLERANCE_SHARE, thin
       // walls set the count, which a larger size does lower (a flat plate), so that sentence is not said
-      const thin = Number.isFinite(p.graded_share) && p.graded_share < TOLERANCE_SHARE;
-      const bound = Number.isFinite(p.tetrahedra) && Number.isFinite(p.volume_tetrahedra) && p.volume_tetrahedra > 0
-        && p.tetrahedra >= FEATURE_BOUND * p.volume_tetrahedra && !thin;
-      const held = bound
-        ? [` Small features (holes, fillets, thin walls) hold the mesh fine: at the target size alone it would have about ${n(p.volume_tetrahedra)} tetrahedra, with them about ${n(p.tetrahedra)}, so a larger mesh size changes little.`,
-          ` 작은 형상(구멍, 필렛, 얇은 벽)이 메시를 잘게 만들고 있습니다: 목표 크기만으로는 사면체가 약 ${nk(p.volume_tetrahedra)}개인데 그것들 때문에 약 ${nk(p.tetrahedra)}개가 되므로, 메시 크기를 키워도 거의 바뀌지 않습니다.`]
-        : null;
+      const {held, tolerance} = countHint(p);
+      const clean = [' Or remove small features (Clean-up and regions › Remove small features).', ' 아니면 작은 형상을 지우세요(정리와 영역 › 작은 형상 지우기).'];
       // version 16 section 15.6: at element_order 2, the estimated displacement unknowns before meshing
       if (p.reason === 'unknowns')
         return held
@@ -1632,9 +1666,14 @@ export function cadRefusal({code, params = {}, path = null} = {}, doc = null, {k
           : pair(`Second-order elements would need about ${has ? `${n(p.estimate)} unknowns, more than the ${n(p.limit)} the solver takes` : 'more unknowns than the solver takes'}. Use a larger mesh size or element order 1.`,
             `2차 요소로는 미지수가 ${has ? `약 ${nk(p.estimate)}개로, 풀이기가 받는 ${nk(p.limit)}개를 넘습니다` : '풀이기가 받는 수를 넘습니다'}. 메시 크기를 키우거나 요소 차수를 1로 하세요.`, false);
       // version 12: the calibrated memory estimate, in MB
-      if (p.reason === 'memory')
-        return pair(`Solving this model would need more memory than the server allows for one run${has ? ` (about ${n(p.estimate)} MB, limit ${n(p.limit)} MB)` : ''}. Use a larger size, or larger body and face mesh sizes.`,
-          `이 모델을 풀려면 서버가 실행 하나에 허용하는 것보다 많은 메모리가 필요합니다${has ? `(약 ${nk(p.estimate)} MB, 한도 ${nk(p.limit)} MB)` : ''}. 크기나 바디·면의 메시 크기를 키우세요.`, false);
+      // version 16 section 21.3: the memory refusal carries the count's keys, worded by the same rule
+      if (p.reason === 'memory') {
+        const lead = [`Solving this model would need more memory than the server allows for one run${has ? ` (about ${n(p.estimate)} MB, limit ${n(p.limit)} MB)` : ''}.`,
+          `이 모델을 풀려면 서버가 실행 하나에 허용하는 것보다 많은 메모리가 필요합니다${has ? `(약 ${nk(p.estimate)} MB, 한도 ${nk(p.limit)} MB)` : ''}.`];
+        if (held && tolerance) return pair(`${lead[0]}${held[0]}${tolerance[0]}${clean[0]}`, `${lead[1]}${held[1]}${tolerance[1]}${clean[1]}`, false);
+        if (held) return pair(`${lead[0]}${held[0]} Remove small features (Clean-up and regions › Remove small features).`, `${lead[1]}${held[1]} 작은 형상을 지우세요(정리와 영역 › 작은 형상 지우기).`, false);
+        return pair(`${lead[0]} Use a larger size, or larger body and face mesh sizes.`, `${lead[1]} 크기나 바디·면의 메시 크기를 키우세요.`, false);
+      }
       // version 9 section 7 (counts settled in stage 6c): estimate F, the curved faces times their
       // pattern applications, against the limit 400; not seconds, and not the mesh size's to change
       if (p.reason === 'time')
@@ -1644,25 +1683,24 @@ export function cadRefusal({code, params = {}, path = null} = {}, doc = null, {k
       // curved surfaces set the count (bound, at or above TOLERANCE_SHARE) and the reply names the curve tolerance, a
       // larger one helps (twice the present one, as
       // measured on three parts, is an example, not a promise), at the cost of fewer pieces round small fillets
+      // version 16 section 21.3: the mesher's own cap, after a count within the limit
       const count = !has ? ['', '']
+        : p.after_meshing === true
+          ? [` (limit ${n(p.limit)} tetrahedra; about ${n(p.estimate)} were counted before meshing)`,
+            `(한도 ${nk(p.limit)}개. 메시 전에는 사면체를 약 ${nk(p.estimate)}개로 셌습니다)`]
         : p.whole === false
           ? [` (at least ${n(p.estimate)} tetrahedra counted, limit ${n(p.limit)}; the count stops once it passes the limit)`,
             `(사면체를 적어도 ${nk(p.estimate)}개로 셈, 한도 ${nk(p.limit)}개; 한도를 넘으면 더 세지 않습니다)`]
           : [` (about ${n(p.estimate)} tetrahedra, limit ${n(p.limit)})`, `(사면체 약 ${nk(p.estimate)}개, 한도 ${nk(p.limit)}개)`];
-      const tol = Number.isFinite(p.curve_tolerance_mm) && p.curve_tolerance_mm > 0 ? p.curve_tolerance_mm : null;
-      if (held && tol !== null) {
-        const mm = x => String(Number(Number(x).toPrecision(6)));
-        const twice = Number.isFinite(p.h_mm) && 2 * tol <= p.h_mm;
-        const which = twice ? [`, for example ${mm(2 * tol)} mm, twice the present ${mm(tol)} mm`, `. 예를 들어 지금 ${mm(tol)} mm의 두 배인 ${mm(2 * tol)} mm로 해 보세요`]
-          : [`, up to the target size (now ${mm(tol)} mm)`, `. 목표 요소 크기까지 키울 수 있습니다(지금 ${mm(tol)} mm)`];
-        return pair(`The mesh would exceed the element limit${count[0]}.${held[0]} A larger curve tolerance does help${which[0]}; small fillets then get fewer pieces, so a peak stress in them reads lower. Or remove small features (Clean-up and regions › Remove small features).`,
-          `메시가 요소 한도를 넘습니다${count[1]}.${held[1]} 곡선 허용오차를 키우면 줄어듭니다${which[1]}. 다만 작은 필렛이 더 적은 조각으로 나뉘어 그 안의 최대 응력이 낮게 나옵니다. 아니면 작은 형상을 지우세요(정리와 영역 › 작은 형상 지우기).`, false);
-      }
+      const exceed = p.after_meshing === true ? ['The mesh exceeded the element limit', '메시가 요소 한도를 넘었습니다'] : ['The mesh would exceed the element limit', '메시가 요소 한도를 넘습니다'];
+      if (held && tolerance)
+        return pair(`${exceed[0]}${count[0]}.${held[0]}${tolerance[0]}${clean[0]}`,
+          `${exceed[1]}${count[1]}.${held[1]}${tolerance[1]}${clean[1]}`, false);
       if (held)
-        return pair(`The mesh would exceed the element limit${count[0]}.${held[0]} Remove small features (Clean-up and regions › Remove small features).`,
-          `메시가 요소 한도를 넘습니다${count[1]}.${held[1]} 작은 형상을 지우세요(정리와 영역 › 작은 형상 지우기).`, false);
-      return pair(`The mesh would exceed the element limit${count[0]}. Use a larger size, or larger body and face mesh sizes.`,
-        `메시가 요소 한도를 넘습니다${count[1]}. 크기나 바디·면의 메시 크기를 키우세요.`, false);
+        return pair(`${exceed[0]}${count[0]}.${held[0]} Remove small features (Clean-up and regions › Remove small features).`,
+          `${exceed[1]}${count[1]}.${held[1]} 작은 형상을 지우세요(정리와 영역 › 작은 형상 지우기).`, false);
+      return pair(`${exceed[0]}${count[0]}. Use a larger size, or larger body and face mesh sizes.`,
+        `${exceed[1]}${count[1]}. 크기나 바디·면의 메시 크기를 키우세요.`, false);
     }
     case 'CAD_MATERIAL_MISSING':
       return pair(`${p.body ?? 'A body'} has no material. Choose one under Bodies before solving.`,
