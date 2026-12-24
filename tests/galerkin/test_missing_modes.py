@@ -114,8 +114,8 @@ def mirrored_post(cells, height):
 
 
 def _structural(monkeypatch, solve, mesh, modes):
-    seen, original = [], _structural_eigen.eigsh
-    monkeypatch.setattr(_structural_eigen, "eigsh", lambda a, **o: seen.append((a, o["M"])) or original(a, **o))
+    seen, original = [], _structural_eigen.solve_block
+    monkeypatch.setattr(_structural_eigen, "solve_block", lambda k, m, *rest: seen.append((k, m)) or original(k, m, *rest))
     held = {(int(n), c): 0.0 for n in np.flatnonzero(mesh.nodes[:, 2] < 1e-12) for c in range(3)}
     found = solve(mesh, youngs_modulus=2e11, poisson_ratio=0.3, mass_density=7850.0, prescribed_displacement=held,
                   mode_count=modes)
@@ -134,6 +134,17 @@ def test_a_square_post_of_hexahedra_has_every_copy(monkeypatch, cells, layers, m
     side = np.linspace(0, 0.01, cells + 1)
     mesh = box_hex_mesh(side, side, np.linspace(0, 0.01 * layers / cells, layers + 1))
     _structural(monkeypatch, solve_structural_modes_hex_3d, mesh, modes)
+
+
+def test_an_uncertain_count_hands_over_to_the_search_for_slender_bodies(monkeypatch):
+    """Where no factor can count, or modes stay missing, ``resolved_modes`` decides, and the answer is complete all the same."""
+    monkeypatch.setattr(_structural_eigen, "negative_eigenvalues", lambda *args: None)
+    _structural(monkeypatch, solve_structural_modes_3d, mirrored_post(2, 0.01), 12)
+    monkeypatch.setattr(_structural_eigen, "negative_eigenvalues", lambda *args: 40)
+    _structural(monkeypatch, solve_structural_modes_3d, mirrored_post(2, 0.01), 12)
+    side = np.linspace(0, 0.01, 4)
+    with pytest.raises(ValueError, match="were not found"):              # hexahedra have no such search
+        _structural(monkeypatch, solve_structural_modes_hex_3d, box_hex_mesh(side, side, side), 11)
 
 
 @pytest.mark.parametrize("count, modes, stops", [(5, 8, True), (6, 17, False), (6, 18, False), (3, 60, True)])
