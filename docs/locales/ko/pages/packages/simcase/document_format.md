@@ -214,6 +214,7 @@ geometry (length_unit mm): 40 mm x 20 mm = 0.04 m x 0.02 m; depth per metre (nul
 | `E-MESH-ESTIMATE` | 추정 삼각형 수(영역의 2A/h², 자기 크기를 가진 도형·형상 요소·제어마다 같은 값, `em.modes2d`의 반경 grading)가 `mesh.element_count_limit`를 넘음. 메시지는 적당한 수를 주는 `length_unit`을 알림. 제곱할 수 없을 만큼 작은 크기는 무한 개수가 되어 이 코드를 받고, 제곱이 double을 넘는 크기는 그 크기의 경로에서 `E-DOMAIN`, double로 계산할 수 없는 grading은 `mesh.grading`에서 `E-DOMAIN` |
 | `E-MESH-COUNT` | 만든 메시가 개수 한도를 넘음. 아무것도 돌려주거나 풀지 않음. 3D 구성 요소의 메시(meshloom 또는 builder 경로)의 사면체 수가 `mesh.element_count_limit`를 넘거나(메시 전에는 이 한도를 추정값에만 대어 봄. 메시지는 사면체 수, 한도, 추정값을 알림), `mesh.element_size`에서 `mechanics.thermoelastic3d` 메시의 변위 미지수(3 × 절점)가 그 종류의 한도를 넘음(메시지는 절점 수, 미지수, 한도를 알림) |
 | `W-GEOMETRY-SCALE` | 추정이 10 미만; 또는 `length_unit`이 `m`이고 형상 숫자가 모두 정수이며 대각선이 10 m를 넘음(밀리미터를 미터로 씀); 또는 진공 파장이 있을 때 가장 작은 형상이 파장의 1e-3..1e3 밖이거나 영역이 1e4를 넘음 |
+| `W-MESH-ASPECT` | 형상의 두 면이 거의 겹쳐서 셀이 두께에 비해 지나치게 긴 육면체 격자. 풀이 전 `mesh.element_type`에 ([육면체](mechanics_elasticity3d.md#육면체)) |
 | `W-CAVITY-SCALE` | 공진기 크기 × 목표 주파수 / c가 0.1..100 밖 |
 | `W-TRANSIENT-OVERSHOOT` | 과도 열을 푼 뒤: 열을 빼는 것이 없는데 온도가 모든 시작·지정·주위 온도보다 풀이의 온도 폭의 1 % 넘게 낮거나, 열원이 없는데 그만큼 높음. 요소에 비해 시간 단계가 너무 짧음([과도 열](thermal_transient2d.md#경계-표본과-초기-일치)) |
 | `W-TIME-STEP` | 과도 열을 푼 뒤: 이웃한 단계에서 어림한 시간 오차가 온도 폭의 2.5 %를 넘음. 메시지가 시각, 크기, 더 짧은 단계를 줌([긴 단계](thermal_transient2d.md#긴-단계의-시간-오차)) |
@@ -238,6 +239,15 @@ geometry (length_unit mm): 40 mm x 20 mm = 0.04 m x 0.02 m; depth per metre (nul
 | `I-ACCEPT-UNUSED` | `accept`가 가리키는 경고가 인정되지 않고 남음. 그 경고를 인정하는 자리가 아닌 곳에 적혀 있기 때문: 형상에 적은 `W-PIECE-DROPPED`(메시가 내므로 물리 항목에 적음), 물리 항목에 적은 `W-MAGNITUDE`(값 옆에 적음). 메시지가 적을 자리를 알려 줍니다. 나지 않은 경고의 `accept`와, 다른 값의 경고만 남아 있을 때 값 옆에 적은 `accept`는 알리지 않습니다 |
 | `I-CHECKED-AT-RUN` | `simcase validate`에서만, `thermal.phase_change2d` 영역 문서에서: 영역의 등온 녹는점에 고정한 벽, 또는 메시 변을 함께 쓸 수 있는 두 경계 이름(변과 그 위의 selection, 또는 고정 온도 옆의 자연 조건). 벽이 어느 영역에 닿는지, 이름이 어느 변을 갖는지는 메시에서만 알 수 있으므로 `run`이 확인하고 거기서 거부합니다. 종료 코드는 0 그대로입니다([상변화](thermal_phase_change2d.md#재료-영역)) |
 | `W-P1-LOCKING` | 1차 셀이 하중에 비해 지나치게 뻣뻣한(굽힘이나 비압축성 근처) 정적 역학 문서(`mechanics.elasticity2d`, `mechanics.thermoelastic2d`, `mechanics.elasticity3d`, `mechanics.thermoelastic3d`), 또는 `element_order` 1에서 [잠기는](../galerkin/plastic_locking.md#문서에서) 소성 문서(`mechanics.plasticity3d`, `mechanics.finite_strain_plasticity3d`; `physics.<name>.element_order`에). 풀이 뒤 `mesh.element_size`나 `mesh.subdivision_count`에, 추정한 오차와 함께 ([추정과 한계](../galerkin/stress_recovery.md#문서에서)) |
+| `W-LAMINATION-THICK` | 강판이 표피 깊이보다 두껍거나 철심의 폭보다 두꺼운 철손 ([철손](em_eddy_current2d.md#철손)) |
+| `W-PERIODIC-STATE` | 마지막 주기가 정착한 주기 상태가 아닐 수 있는 `em.transient_eddy2d`의 철손 ([철손](em_transient_eddy2d.md#철손)) |
+| `W-CIRCUIT-IMPULSE`, `W-DIODE-CHATTER`, `E-INTERRUPTED-CURRENT` | 전기 회로가 있는 문서: 전압이나 자속이 한 시간 단계 안에서 뛰거나 다이오드가 단계마다 상태를 바꾸어 답이 단계를 따름. 또는 전류에 다른 길이 없는데 스위치가 열려 거부됨 ([회로](em_transient_eddy2d.md#회로)) |
+| `W-P2-THIN-PLATE` | 얇은 판에 비해 10절점 사면체가 너무 길어 결과가 지나치게 뻣뻣할 수 있음 ([굽힘](mechanics_elasticity3d.md#굽힘에-요소가-모자랄-때의-경고)) |
+| `W-CELL-MEAN-STRESS` | 굽는 물체의 두께에 셀이 적은 육면체 격자. 셀 평균으로 저장한 응력에는 굽힘 응력의 일부가 빠짐. 풀이 뒤에 ([육면체](mechanics_elasticity3d.md#육면체)) |
+| `W-LOAD-ON-SUPPORT` | 지지가 잡은 성분에 하중이 있는 판·쉘 좌굴 문서. 그만큼은 지지로 바로 감 ([판과 쉘](mechanics_shell_modes.md#키)) |
+| `W-CRACK-TUBES`, `W-CRACK-END` | 응력 확대 계수가 적분 관마다 다르거나 견줄 수 없는 `mechanics.crack3d` 결과. 또는 앞면이 하중을 받거나 고르지 않게 잡힌 면에서 끝나 그곳에 K가 없음 ([3D 균열](mechanics_crack3d.md#결과)) |
+| `W-CRACK-GROWTH-SCALE`, `W-CRACK-LENGTHS` | 응력 확대 계수와 재료 상수가 서로 다른 단위로 보이거나, 푼 균열 길이가 너무 적은 `results.crack_growth` 수명 ([커지는 균열의 수명](crack_life.md#결과)) |
+| `W-JOINT-OPENS`, `W-JOINT-SLIPS`, `W-BOLT-PUSHES`, `I-JOINT-UNCHECKED` | 볼트가 있는 고체: 조인 면의 어딘가에 인장이 있거나, 면을 따르는 힘이 마찰로 버틸 크기를 넘거나, 볼트가 미는데 풀이는 부품을 붙여 둠. 알림은 이음을 판정하지 않았다는 뜻 ([볼트 이음](mechanics_connections3d.md#경고의-뜻)) |
 | `W-SMALL-STRAIN` | 0.3 rad보다 크게 돌거나, 5 %보다 크게 변형되거나, 큰 변형 이론이라면 처짐이 10 %쯤 넘게 달라질 선형 정적·판·쉘·`mechanics.transient3d` 결과, 또는 [자기 검사](frame3d.md#실행이-자기-답에-대해-알리는-것)에서 처짐이나 안정이 틀린 골조. 풀이 뒤 `physics.<name>`에 ([작은 변형률 이론](mechanics_elasticity3d.md#작은-변형률-이론)) |
 | `W-FEW-TIME-STEPS` | 한 주기에 시간 단계가 10개보다 적은 `mechanics.transient3d` 운동. 풀이 뒤 `study.time`에 ([시간 단계가 모자랄 때](../galerkin/structural_transient3d.md#시간-단계가-모자랄-때)) |
 | `W-CELLS-ACROSS` | 메시가 통로를 막거나, 마주 보는 점착 벽 사이를 가로지르는 셀이 1.5개보다 적거나, 가장 좁은 단면의 자유 속도 절점이 4개보다 적거나, 앞선 이름이 모든 절점을 가져가 정상 입구가 유체를 들이지 않는 3D 흐름 문서(`flow.stokes3d`, `flow.navier_stokes3d`, `flow.transient_navier_stokes3d`, `thermal.conjugate3d`); 풀이 뒤 `mesh.element_size`에 위치를 적음([3D 흐름](flow3d.md#한계)) |
