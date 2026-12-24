@@ -78,8 +78,8 @@ def test_a_closed_circuit_brakes_and_the_note_is_absent(electric, factor, withou
     ({FLOW+"prescribed_electric_potential": {"top": "0 V", "bottom": "0 V"}}, False)])
 def test_the_note_before_the_solve(changes, idle):
     doc = Document.from_dict(changed(CHANNEL, changes))
-    text = mhd2d.summary_text(doc)
-    assert (IDLE in codes(doc)) == idle == (IDLE in text)
+    doc.validate()
+    assert codes(doc).count(IDLE) == idle
 
 
 def test_the_length_of_the_hartmann_number_and_a_field_along_the_flow():
