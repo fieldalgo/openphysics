@@ -108,6 +108,7 @@
 | 응집 영역 박리 | 2D | 정상(하중 단계) | 비선형 | `cohesive_zone2d` | `mechanics.cohesive2d` | 아니요 | [문서](packages/simcase/mechanics_cohesive2d.md#검증) |
 | 상장 취성 파괴(균열 경로 미지정) | 2D | 정상(하중 단계) | 비선형 | `phase_field_fracture2d` | `mechanics.phase_field_fracture2d` | 아니요 | [문서](packages/galerkin/phase_field_fracture2d.md#검증) |
 | 3D 물체의 상장 취성 파괴(균열 경로 미지정) | 3D | 정상(하중 단계) | 비선형 | `phase_field_fracture3d` | `mechanics.phase_field_fracture3d` | 아니요 | [문서](packages/simcase/mechanics_phase_field_fracture3d.md#검증) |
+| J2 소성과 결합한 상장 취성–연성 파괴(평면 변형) | 2D | 정상(하중 단계) | 비선형 | `phase_field_ductile2d` | Python만 | 아니요 | [문서](packages/galerkin/phase_field_ductile2d.md#검증) |
 | 응집 영역 박리 | 3D | 정상(하중 단계) | 비선형 | `cohesive_zone3d` | Python만 | 아니요 | [문서](packages/galerkin/cohesive_zone3d.md#검증) |
 | 균열 선단 J 적분과 응력 확대 계수 | 2D | 정상 | 선형 | `fracture` | Python만 | 아니요 | [문서](packages/galerkin/fracture2d.md#검증) |
 | 하중 이력의 피로 수명 | 후처리 | — | — | `fatigue` | `results.fatigue` | 아니요 | [문서](packages/simcase/fatigue_life.md#검증) |
