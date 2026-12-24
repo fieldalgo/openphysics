@@ -313,9 +313,16 @@ corrected interval is given.
   column.
 - **The probability.** p = P(d ≤ d observed) under the fit's own linearized null: the residuals are the noise
   projected off the columns the fit moves at the optimum. Those are the visible parameters not at a bound, with
-  amendment 5e's dropped directions truncated. p is exact by Imhof's integral up to 5,000 rows in all. Above that it
-  comes from the first two moments of d (a beta law on [0, 4]), which at 4,000–5,000 rows agrees with the exact p
-  within 10 % (gate C13). `method` says which was used.
+  amendment 5e's dropped directions truncated. With two curves or more each curve is judged on its own Jacobian:
+  its weighted residuals are first projected off its own columns (on that support), d is taken over what remains,
+  and the null is the complement of that projection, exact for white noise of any scale. Without it, another
+  curve's error in a shared parameter put a smooth trend into a quiet curve's residuals: with A: y = a + b t at
+  noise 0.05 beside B: y = b + c t² at 1.5 and no σ, A was flagged in 9.2 % of right fits. The price: a smooth misfit
+  that a shared parameter could absorb is not seen by this test; the disagreement test covers it. One curve is
+  computed as before. p is exact by Imhof's integral up to 2,000 rows in all (5,000 rows took 31 s for a line).
+  Above that it comes from the first two moments of d (a beta law on [0, 4]), which at 2,000–5,000 rows agrees with
+  the exact p within 10 % (gate C13). `method` says which was used. When the integral does not converge the curve is
+  not tested (`reason` says so), and strict does not refuse it.
 - **When a curve is tested.** It needs at least 10 rows and 5 effective degrees of freedom, and residuals above the
   model's output noise: their RMS must be more than 10 × that of ε |ŷ_i|. Exact data would otherwise be judged on
   solver rounding. `tested` and `reason` say why a curve is not tested.
@@ -330,7 +337,8 @@ corrected interval is given.
   either the noise is correlated or the model misses a smooth trend in the data; the intervals assume independent
   residuals and a right model, and are too narrow then"
 
-  A wrong model gives correlated residuals too, so the message does not say which cause it is. For a quadratic
+  A wrong model gives correlated residuals too, and so do coarsely rounded data, whose rounding errors follow the
+  trend; the message does not say which cause it is. For a quadratic
   truth fitted by a line (white noise, gate C14) this warning, the runs test, and the χ² misfit sentence all fire,
   while R² stays near 1. Every interval is marked "too narrow if the residuals are correlated (W-FIT-CORRELATED)" in
   `interval_warning`, after the bound sentence when there is one ("; " between them). The status stays `converged`,
@@ -663,8 +671,11 @@ residuals, and p from a Monte Carlo of the same ratio under a projection built f
 | C7 | two curves, A AR(1) φ = 0.6, B white; Holm on white noise for 2, 3, 5 curves with and without σ; no difference across a boundary | A at least 396 of 400, B at most 9; each at most 19 of 1000; d per curve within 1e-12 | A 400, B 5; 8, 15, 6, 8, 11, 11 of 1000; met |
 | C8 | strict and accept: a callable, two curves, a slab document | `E-FIT-STRICT` with curve, d and p; accepted with its reason; refusals of `accept` at their paths | met |
 | C9 | exact data, a document's solver noise, too few rows or degrees of freedom | not tested, with the reason; no warning | met |
-| C13 | the moment approximation against the exact p at 4,000 and 5,000 rows (line, exponential, two curves) | within 10 % for p in [1e-4, 0.1] | largest deviation about 1 % (two curves); about 1e-5 for one curve |
+| C13 | the moment approximation against the exact p at 2,000, 2,500, 4,000 and 5,000 rows (line, exponential, two curves) | within 10 % for p in [1e-4, 0.1] | largest deviation about 1.7 % at 2,000 rows (two curves), about 1 % at 4,000–5,000; about 1e-5 for one curve |
 | C14 | a quadratic truth fitted by a line, white noise σ 0.02, n = 100 | the warning, naming both causes | fired (d 0.428); the runs test fired (p 2.3e-10), the χ² misfit fired (p 9.4e-48), R² = 0.9966 did not |
+| C15 | amendment 4: A y = a + b t (noise 0.05) beside B y = b + c t² (noise 0.05, 0.5, 1.5), 40 rows each, white, without σ and with σ: the family rate | at most 33 of 2000 each (100 draws: at most 3) | without σ 18, 24, 25 of 2000; with σ 23, 22, 12 (before the repair, review: A alone 5.0 % and 9.2 % at 0.5 and 1.5 without σ); default 0 and 2 of 100 |
+| C16 | B's noise 0.5 AR(1) φ = 0.6, A white, without σ | B at least 1546 of 2000, A at most 33 | B 1667, A 16 of 2000 (default: B 85, A 0 of 100) |
+| C17 | A AR(1) φ = 0.6, B white 0.5, without σ | A at least 1546 of 2000, B at most 33 | A 1635, B 21 of 2000 (default: A 73, B 1 of 100) |
 | K59 | an injected fault: a parameter's column kept in the null's projection while it sits at its bound | caught by C1b | **registered, not met**: C1b's bound configuration moves p by less than the Monte Carlo tolerance, so the fault is not caught |
 
 K59, why C1b does not catch the fault: in C1b's configuration with a parameter at its bound, keeping that parameter's column in the projection moves p by less than the Monte Carlo tolerance of the comparison.
