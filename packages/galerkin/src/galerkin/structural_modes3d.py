@@ -9,22 +9,26 @@ import numpy as np
 from . import _elasticity3d, _structural_eigen
 from ._public import ResultSurface, refuse_text
 from ._tetra_materials import region_property
+from ._structural_eigen import FrequencyRoundingWarning
 from .core.checks import positive_integer
 
-__all__ = ["StructuralModes3DResult", "solve_structural_modes_3d"]
+__all__ = ["FrequencyRoundingWarning", "StructuralModes3DResult", "solve_structural_modes_3d"]
 
 
 @dataclass(frozen=True, eq=False)
 class StructuralModes3DResult(ResultSurface):
-    """Ascending frequencies, nodal Cartesian modes (mode, node, xyz) and free-DOF residuals."""
+    """Ascending frequencies, nodal Cartesian modes (mode, node, xyz), the residual of each pair on the free components relative to
+    the nodal forces |K| |v|, and ``relative_rounding_bound``, how far rounding can move each frequency (relative, not of its
+    square); it grows with the slenderness of the body."""
 
     frequency: np.ndarray
     mass_normalized_displacement: np.ndarray
     relative_residual: np.ndarray
+    relative_rounding_bound: np.ndarray
 
     BASIS = "3d"
     UNITS = MappingProxyType({"frequency": "Hz", "mass_normalized_displacement": "1/kg^(1/2)",
-                              "relative_residual": "1"})
+                              "relative_residual": "1", "relative_rounding_bound": "1"})
 
 
 def solve_structural_modes_3d(mesh, *, youngs_modulus, poisson_ratio, mass_density,
@@ -34,7 +38,8 @@ def solve_structural_modes_3d(mesh, *, youngs_modulus, poisson_ratio, mass_densi
     E (Pa), Poisson ratio and density (kg/m^3) are scalars or region mappings.
     Use zero prescribed displacements to remove the six rigid motions of each
     component. Modes have unit generalized mass. Their sign and the basis of a
-    repeated frequency have no physical significance.
+    repeated frequency have no physical significance. Very slender bodies: a ``FrequencyRoundingWarning`` above a
+    rounding bound of 1 %, a refusal above 10 %.
     """
     for name, value in (("youngs_modulus", youngs_modulus), ("poisson_ratio", poisson_ratio),
                         ("mass_density", mass_density), ("prescribed_displacement", prescribed_displacement),
@@ -50,19 +55,14 @@ def solve_structural_modes_3d(mesh, *, youngs_modulus, poisson_ratio, mass_densi
     stiffness = _elasticity3d.stiffness_matrix(mesh, gradients, volumes, shear, lame)[free][:, free]
     mass = _elasticity3d.mass_matrix(mesh, density)[free][:, free]
 
-    values, vectors = _structural_eigen.lowest_modes(stiffness, mass, count)
-    if not np.all(np.isfinite(values) & (values > 0)):
-        raise ValueError("expected finite positive eigenvalues for a supported solid")
-
-    # Both symmetric eigensolvers return M-orthonormal columns. Check equilibrium
-    # only on free DOFs since constrained rows include the support reactions.
-    elastic = stiffness @ vectors
-    inertial = (mass @ vectors) * values
-    residual = np.linalg.norm(elastic - inertial, axis=0) / (
-        np.linalg.norm(elastic, axis=0) + np.linalg.norm(inertial, axis=0))
-    if not np.all(np.isfinite(residual) & (residual <= 1e-6)):
-        raise ValueError(_structural_eigen.RESIDUAL_REFUSAL)
+    dilatation = (mesh.nodes - mesh.nodes.mean(axis=0)).ravel()[free]
+    try:
+        values, vectors, residual, bound = _structural_eigen.judged_modes(
+            (stiffness,), mass, count, lambda: _structural_eigen.lowest_modes(stiffness, mass, count), dilatation)
+    except _structural_eigen.Inseparable as exc:
+        raise ValueError(f"{exc}: {_structural_eigen.CAUSES}") from None
+    _structural_eigen.warn_rounding(bound)
     shapes = np.zeros((count, 3 * mesh.num_nodes))
     shapes[:, free] = vectors.T
     return StructuralModes3DResult(np.sqrt(values) / (2 * np.pi),
-                                   shapes.reshape(count, mesh.num_nodes, 3), residual)
+                                   shapes.reshape(count, mesh.num_nodes, 3), residual, bound)
