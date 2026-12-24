@@ -58,9 +58,11 @@ CIRCUIT_LAYOUTS = {"2d": "em-transient-eddy2d-circuit-p1-v1",
 KEY = "prescribed_magnetic_vector_potential"
 DIRECTIONS = {"+z": 1.0, "-z": -1.0}
 SCHEMES = ("bdf2", "backward_euler")
-#: the fewest steps in a period of a sine drive without W-WAVEFORM-SAMPLING. With t = 2 pi / steps, bdf2 makes the induced field
-#: t^2 / 3 and its loss 2 t^2 / 3 too large, 4 % at 25; backward Euler turns its phase by t / 2, a loss under the skin effect by t / 4
-STEPS_PER_PERIOD = {"bdf2": 25, "backward_euler": 40}
+#: the fewest steps in a period of a sine drive without W-WAVEFORM-SAMPLING, for a drive by (current, voltage or electric field):
+#: those that keep the loss and the voltage or current within 5 % in the steady state of a rod in a coil. With t = 2 pi / steps, bdf2
+#: makes the induced field t^2 / 3 and its loss 2 t^2 / 3 too large (23 steps). Backward Euler turns a voltage by t / 2 (63 steps) and
+#: takes up to 0.9 t / 2 of the loss; under a voltage through a resistance the current is off as well, and the loss by up to 0.8 t (107)
+STEPS_PER_PERIOD = {"bdf2": (25, 25), "backward_euler": (63, 107)}
 #: the part of its final current that a coil switched onto a constant voltage may reach in the first step: with n steps per time
 #: constant L/R it is 1/(1 + n); between these the current is up to 20 % of the final one off
 FIRST_STEP = (0.25, 0.95)
@@ -397,17 +399,19 @@ def _sines(p) -> dict:
 
 
 def _check_period(doc, p):
-    """``W-WAVEFORM-SAMPLING`` for the sine drive with the fewest steps in a period, found before the solve."""
+    """``W-WAVEFORM-SAMPLING`` for the sine drive that is furthest below its steps in a period, found before the solve."""
     sines = _sines(p)
     if not sines:
         return
-    scheme, name = p.get("time_integration", "bdf2"), max(sines, key=sines.get)
+    scheme = p.get("time_integration", "bdf2")
+    least = {where: STEPS_PER_PERIOD[scheme][not where.endswith(".current")] for where in sines}
+    name = max(sines, key=lambda where: sines[where] * least[where])
     step = float(np.max(np.diff(np.asarray(doc.si["study"]["time"], dtype=float))))
-    if step * sines[name] * STEPS_PER_PERIOD[scheme] > 1.0 + 1e-9:
+    if step * sines[name] * least[name] > 1.0 + 1e-9:
         harmonic.warn(doc, "W-WAVEFORM-SAMPLING", "study.time", (
             f"the time step, {step:.4g} s, leaves {1.0 / (step * sines[name]):.3g} steps in a period of {name} "
             f"({sines[name]:.6g} Hz): the induced field, the loss and the voltages are those of a coarser wave. Take at least "
-            f"{STEPS_PER_PERIOD[scheme]} steps in a period with {scheme}"))
+            f"{least[name]} steps in a period with {scheme}" + ("" if scheme == "bdf2" else f", or {STEPS_PER_PERIOD['bdf2'][0]} with bdf2")))
 
 
 def _check_switched_on(doc, p, solved):
