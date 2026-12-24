@@ -579,7 +579,8 @@ derivation.
   overlap in the plane. Both faces are sampled on the planar lattice at the size and passed to the
   mesher as locked triangles; the body's other faces are not locked (shared edges keep their line
   samples). The estimate counts no excess for a locked wall and 3.2 tetrahedra per locked triangle
-  (measured 1.6 to 3.1; estimate over actual 1.0 to 2.5). Measured: K3 5,268 tetrahedra, smallest V/h³
+  (measured 1.6 to 3.1; estimate over actual 1.0 to 2.5); since [version 16 section 21.3](cad_document_v16.md#213-how-the-tetrahedra-are-counted)
+  a flat one counts 1.5. Measured: K3 5,268 tetrahedra, smallest V/h³
   1.46e-3, exact volume, 1.4 s; a 0.1 mm shell at 1 mm 5,990 tetrahedra in 1.6 s (stage 5b: 152,195 in
   32 s); a 1.2 mm wall at 2 mm is not locked. Of 150 boundary descriptions of the corpus (75 fixtures at
   h 2 and 1), the 132 without a cone or a thin wall are byte-identical. The wall is then one
