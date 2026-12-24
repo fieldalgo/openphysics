@@ -461,3 +461,16 @@ def test_result_shapes_events_and_summary():
     assert "collapse load factor" in r.summary()
     with pytest.raises(dataclasses.FrozenInstanceError):
         r.load_factor = 0.0
+
+
+def test_a_mode_that_never_passes_the_kinematic_check_ends_with_a_lower_bound(monkeypatch):
+    """The fallback: when no mode of a λ passes the kinematic check and no further event is found there, the run
+    ends with the last mode and says that λ is a lower bound (here forced on C1, whose λ stays exact)."""
+    import galerkin.frame3d as f3
+    monkeypatch.setattr(f3._PlasticRun, "kinematic", lambda self, work, dtp: None)
+    nodes, members = line_beam(4.0, 2)
+    with pytest.warns(RuntimeWarning, match="not an exact mechanism"):
+        r = solve_frame_plastic_3d(nodes, members, held={0: "clamped", 2: "clamped"}, force={1: (0.0, 0.0, -1.0)},
+                                   plastic_moment={0: (None, MP, None), 1: (None, MP, None)})
+    assert rel(r.load_factor, 8 * MP / 4.0) <= 1e-9 and r.stop_reason == "mechanism"
+    assert any("lower bound" in w for w in r.warnings)

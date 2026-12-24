@@ -95,3 +95,16 @@ def test_the_sign_check_is_needed(monkeypatch):
     monkeypatch.setattr(f3, "_PLASTIC_SIGN_CHECK", False)
     faulty = solve(nodes, members, held, force, plastic)
     assert faulty.load_factor < lam * (1 - 1e-8)           # P3's gate sees it: a mechanism called too early
+
+
+def test_a_nearly_singular_structure_is_not_called_a_mechanism():
+    """A development space frame whose released structure was nearly, not exactly, singular: its null vector was
+    taken for the mechanism and the collapse load came out 1.4e-4 below the LP's, its kinematic load not equal to λ
+    (P4 1.8e-4). The mode's kinematic check sends such a step to a regular solve."""
+    nodes, members, held, force, plastic = development("near_singular")
+    r = solve(nodes, members, held, force, plastic)
+    lam, _, _ = fc.lp_collapse(nodes, members, held, force, plastic)
+    assert abs(r.load_factor - lam) <= 1e-8 * lam
+    work, internal, worst = fc.kinematic(r, force, plastic)
+    assert abs(work - internal) <= 1e-8 * internal and worst >= -1e-12
+    assert not any("not an exact mechanism" in w for w in r.warnings)
