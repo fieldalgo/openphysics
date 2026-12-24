@@ -443,9 +443,10 @@ def thin_wall_excess(plc, body, size):
         flat = np.abs(facing @ facing[0]).min() > 1 - 1e-6
         count += (FLAT_LOCKED_THIN_TETRAHEDRA if flat else LOCKED_THIN_TETRAHEDRA) * len(facing)
         if flat:
-            across = thickness[thin & (sample_tag == k)]
-            walls.append((tri[own], facing[0], max(float(np.median(across)), THIN_FLOOR * size)))
-            if float(across.min()) * FINE_WALL < size * (1 - 1e-6):          # as the worker: a wall of size / 8 is not one
+            across = float(np.median(thickness[thin & (sample_tag == k)]))
+            walls.append((tri[own], facing[0], max(across, THIN_FLOOR * size)))
+            # the median: a large face with a thin spot is no thin wall. As in the worker, one of size / 8 is not finer
+            if across * FINE_WALL < size * (1 - 1e-6):
                 plc.fine_walls[body].append(names[k])
     count += THIN_CREASE_TETRAHEDRA * _thin_creases(walls)
     excess += count / TETRAHEDRA_PER_VOLUME
