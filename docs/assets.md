@@ -39,6 +39,9 @@ validation run.
 | `docs/gallery/chip_warmup.png` | Drawn by `examples/simcase/chip_warmup.py` from `thermal_chip_warmup3d.json`. Numbers in the [guide](packages/simcase/thermal_transient3d_tutorial.md). Material values are approximate example inputs |
 | `docs/gallery/bimetal_strip.png` | Drawn by `examples/simcase/bimetal_strip.py` from `thermoelastic_bimetal3d.json`. Numbers in the [guide](packages/simcase/mechanics_thermoelastic3d_tutorial.md). Material values are approximate example inputs |
 | `docs/gallery/arm_modes.png` | Drawn by `examples/simcase/arm_modes.py` from `modes_arm3d.json`. Numbers in the [guide](packages/simcase/mechanics_modes3d_tutorial.md). Material values are approximate example inputs |
+| `docs/gallery/current_strip.png` | Drawn by `examples/simcase/current_strip.py` from `joule_strip3d.json` and `joule_strip_warmup3d.json`. Numbers in the [guide](packages/simcase/joule3d_tutorial.md). Material values are approximate example inputs |
+| `docs/gallery/damp_strip.png` | Drawn by `examples/simcase/damp_strip.py` from `moisture_compound3d.json` and `hygrothermal_strip3d.json`. Numbers in the [guide](packages/simcase/moisture3d_tutorial.md). Material values are approximate example inputs |
+| `docs/gallery/via_cell.png` | Drawn by `examples/simcase/via_cell.py` from `homogenization_copper_via3d.json`. Numbers in the [guide](packages/simcase/homogenization_tutorial.md). Material values are approximate example inputs |
 | `tests/gmshio/data/unit_square.geo`, `unit_square.msh` | Unit-square geometry and its mesh fixture, introduced together with the reader and assertions in commit `b2fe26a`; the `.geo` supplies the points, edges and physical tags |
 | `tests/gmshio/data/meshine_utf8_names.msh` | One tetrahedron written by meshine's `write_msh` (region `공동`, boundary `é`), 365 bytes of UTF-8; read by `tests/gmshio/test_gmshio_file_encoding.py` so gmshio's tests need not import meshine |
 

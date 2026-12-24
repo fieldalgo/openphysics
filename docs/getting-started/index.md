@@ -47,6 +47,9 @@ and Studio support differ; check the overview feature matrix and each workflowâ€
 - [First 3D heat document in time: a chip that warms up](../packages/simcase/thermal_transient3d_tutorial.md)
 - [First 3D thermal stress document: a strip of two metals](../packages/simcase/mechanics_thermoelastic3d_tutorial.md)
 - [First 3D vibration document: how a steel arm rings](../packages/simcase/mechanics_modes3d_tutorial.md)
+- [First 3D Joule heating documents: a copper strip that carries 232 A](../packages/simcase/joule3d_tutorial.md)
+- [First moisture documents: plastic on copper in damp air](../packages/simcase/moisture3d_tutorial.md)
+- [First unit cell: a circuit board with copper vias](../packages/simcase/homogenization_tutorial.md)
 
 ## 3. Choose the next workflow
 

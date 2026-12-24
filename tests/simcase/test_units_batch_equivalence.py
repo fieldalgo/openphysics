@@ -935,7 +935,9 @@ if (HARNESS / "compare.py").is_file():
     #: 285 until the three of the plasticity models and load cases
     #: 288 until the first documents of thermal.steady3d and mechanics.elasticity3d
     #: 290 until the first documents of thermal.transient3d, mechanics.thermoelastic3d and mechanics.modes3d
-    PHASE3_CORPUS_SIZE = 302
+    #: 293 until the first documents of joule.steady3d, joule.transient3d, moisture.transient3d,
+    #: mechanics.hygrothermal3d and thermal.homogenization3d
+    PHASE3_CORPUS_SIZE = 307
 
     def test_the_phase3_corpus_size_matches_its_documents():
         """P3-1's corpus count, checked on every run without solving (P3-1 itself runs only on manual

@@ -4,6 +4,8 @@
 
 [Documentation home](../../README.md)
 
+New to this? Start with the [guided example](joule3d_tutorial.md).
+
 `joule.steady3d` solves steady DC conduction, −∇·(σ∇V) = 0, and then steady heat conduction,
 −∇·(k∇T) = J·E, on one `3d` component of a version 1 geometry block, in format 0.3 documents.
 The Joule power density J·E of each tetrahedron heats the heat solve. With constant σ the coupling

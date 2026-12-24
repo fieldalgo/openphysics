@@ -209,6 +209,8 @@ STRUCTURAL = {"triangles", "tetrahedra", "regions", "region_names", "triangle_re
               # the fluid–structure documents: each side's connectivity and vertices in the whole mesh, the kept instants
               "fluid_triangles", "fluid_edges", "solid_triangles", "solid_edges", "fluid_node_map", "solid_node_map",
               "kept_time_index",
+              "electric_on",   # joule.transient3d: 1 on the intervals with the voltage on, else 0
+              "humidity_node_ids",   # the moisture documents: the nodes that hold a prescribed humidity
               "seepage_active",   # flow.richards2d: true at an active seepage node
               # laminate damage: step, triangle, ply and mode number of every lost tooth
               "event_step", "event_triangle", "event_ply", "event_mode",

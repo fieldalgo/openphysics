@@ -47,6 +47,9 @@
 - [시간에 따른 첫 3D 열 문서: 데워지는 칩](../packages/simcase/thermal_transient3d_tutorial.md)
 - [첫 3D 열응력 문서: 두 금속을 붙인 띠](../packages/simcase/mechanics_thermoelastic3d_tutorial.md)
 - [첫 3D 진동 문서: 강철 팔의 울림](../packages/simcase/mechanics_modes3d_tutorial.md)
+- [첫 3D 줄 발열 문서: 232 A가 흐르는 구리 띠](../packages/simcase/joule3d_tutorial.md)
+- [첫 수분 문서: 습한 공기 속의 구리 위 플라스틱](../packages/simcase/moisture3d_tutorial.md)
+- [첫 단위 셀: 구리 비아가 있는 회로 기판](../packages/simcase/homogenization_tutorial.md)
 
 ## 3. 다음 해석 선택
 
