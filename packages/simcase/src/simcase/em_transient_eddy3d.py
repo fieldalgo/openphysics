@@ -439,12 +439,53 @@ def _stopped(message):
                             "the line search found no decrease"))
 
 
+#: the estimated error of the loss or the voltage of a settled sine above which the time step is reported (W-TIME-STEP)
+TIME_ERROR_LIMIT = 0.05
+
+
+def _sine_frequencies(p) -> list:
+    """The frequencies in Hz of the entry's sine drives, conductors first."""
+    drives = [spec.get("current", spec.get("voltage")) for ports in em3._ports(p) for _name, spec in ports]
+    return [float(d["frequency"]) for d in drives if isinstance(d, dict) and d.get("waveform") == "sine"]
+
+
+def _check_time_step(doc, inputs) -> None:
+    """``W-TIME-STEP`` at ``study.time`` when the steps are long for the highest frequency of the sine drives.
+
+    In the settled state a scheme solves the harmonic problem with its symbol in place of i omega. For a round rod in a coil,
+    theta = omega dt the phase of a step, the loss of BDF2 is then up to 2 theta^2 / 3 high, and the voltage of backward Euler
+    up to theta / 2 off. One wire driven by a current has its loss off by less, but the voltage of its flux by theta^2 / 3 and
+    theta / 2. No constant is fitted."""
+    from physmat.units import Diagnostic
+
+    from .diagnostics import report_late
+    p = next(iter(doc.si["physics"].values()))
+    frequencies = _sine_frequencies(p)
+    if not frequencies:
+        return
+    second_order = p.get("time_integration", "bdf2") == "bdf2"
+    conductors, coils = em3._ports(p)
+    metal = np.unique(np.asarray(inputs.mesh.regions)[np.asarray(inputs.electrical_conductivity) > 0])
+    wire = not coils and len(conductors) == 1 and "current" in conductors[0][1] and len(metal) == 1
+    factor = (1.0 / 3.0 if wire else 2.0 / 3.0) if second_order else 0.5
+    power = 2 if second_order else 1
+    times = np.asarray(inputs.time, dtype=float)
+    theta = 2.0 * np.pi * max(frequencies) * float(np.diff(times).max())
+    error = factor * theta ** power
+    if error <= TIME_ERROR_LIMIT:
+        return
+    needed = int(np.ceil(2.0 * np.pi * (factor / TIME_ERROR_LIMIT) ** (1.0 / power)))
+    report_late(doc, Diagnostic("W-TIME-STEP", "study.time", (
+        f"{2.0 * np.pi / theta:.3g} steps in a period of the {max(frequencies):.6g} Hz drive: "
+        + f"{'the loss' if second_order and not wire else 'the voltage'} may be off by about {min(error, 1.0):.0%}"
+        + f". Take {needed} or more a period" + ("" if second_order else ', or time_integration "bdf2"'))))
+
+
 def _check_skin_depth(doc, mesh, inputs, result) -> None:
     """``W-SKIN-DEPTH`` at the highest frequency of the sine drives, weighted by the loss summed over the study's times. Other
     drives have no one skin depth and are not judged."""
     p = next(iter(doc.si["physics"].values()))
-    drives = [spec.get("current", spec.get("voltage")) for _name, spec in [pair for ports in em3._ports(p) for pair in ports]]
-    frequencies = [float(d["frequency"]) for d in drives if isinstance(d, dict) and d.get("waveform") == "sine"]
+    frequencies = _sine_frequencies(p)
     if not frequencies:
         return
     sigma = np.asarray(inputs.electrical_conductivity, dtype=float)
@@ -475,6 +516,7 @@ def _solve(doc, mesh, route, built, t_mesh, verbose):
                             code="E-CONTRACT") from exc
     result = TransientEddy3DRunResult(doc, mesh, inputs, solved, route,
                                       {"mesh": t_mesh, "solve": time.perf_counter() - t0}, built)
+    _check_time_step(doc, inputs)
     _check_skin_depth(doc, mesh, inputs, result)
     printed = [doc.summary(), *result.result_lines()]
     from .thermal import log_lines_03
