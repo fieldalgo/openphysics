@@ -3,7 +3,7 @@
 """Potential problems ``-div(c grad V) = f`` whose coefficient c spans many decades: products of the stiffness and a
 potential from potential differences, and a solve that keeps the potential as a sum of two arrays.
 
-Package-private. Used by galerkin.electrostatics, electrostatics3d, electrostatics3d_open and electric. ``K V`` as a
+Package-private. Used by galerkin.electrostatics, electrostatics3d, electrostatics3d_open, electric and magnetostatics. ``K V`` as a
 product subtracts numbers of the size ``c |V|`` and loses as many digits as the ratio of the coefficients has.
 """
 import sys
@@ -84,6 +84,14 @@ class Stiffness:
         out = flux(abs(self.inner_numbers), abs(differences))
         return out if self.outer is None else out + abs(self.outer_numbers) @ abs(sum(parts))
 
+    def balance(self, parts):
+        """``(product(parts), magnitude(parts))`` from one set of differences."""
+        differences = sum(edge_differences(self.inner_numbers, part) for part in parts)
+        products = flux(self.inner_numbers, differences), flux(abs(self.inner_numbers), abs(differences))
+        if self.outer is None:
+            return products
+        return products[0] + self.outer_numbers @ sum(parts), products[1] + abs(self.outer_numbers) @ abs(sum(parts))
+
     def live_product(self, xp, parts):
         """``product`` in the library ``xp``, with its derivative."""
         rows, cols = self.inner.rows, self.inner.cols
@@ -102,6 +110,48 @@ def solve_in_numbers(stiffness, load, held, cache):
     correction = core_solve.scipy_solve_dirichlet(stiffness.numbers, load - stiffness.product([solution]),
                                                   dict.fromkeys(held, 0.0), factor=True, cache=cache)
     return solution, correction
+
+
+#: solve_refined corrects a solution whose largest net flux of a free node is above START of the fluxes it adds up, and
+#: adds its last correction to one at most SETTLED
+START, SETTLED = 1e-10, 1e-12
+
+
+def solve_refined(stiffness, load, nodes, values):
+    """``(parts, relative residual)`` of ``K V = load`` with ``V[nodes] = values``, corrected where it needs it.
+
+    The residual is taken from potential differences: the largest on the free nodes over the largest sum of the
+    magnitudes it adds up. At most START, ``parts`` is the plain solve's array alone, bit for bit. Otherwise
+    ``parts`` is ``(solution, correction)`` as in ``solve_in_numbers``, with as many corrections as the factor needs:
+    each is added so that ``correction`` stays the rounding of ``solution``, and the next residual sees all of both.
+    They end once a correction started from SETTLED, when two in a row did not halve the residual, or after 40."""
+    free = np.ones(len(load), dtype=bool)
+    free[nodes] = False
+    held, cache = tuple(np.asarray(nodes).tolist()), {}
+    solution = core_solve.scipy_solve_dirichlet(stiffness.numbers, load, {held: values}, factor=True, cache=cache)
+
+    def imbalance(parts):
+        product, magnitude = stiffness.balance(parts)
+        left, scale = load - product, max(np.max(magnitude + np.abs(load)), np.finfo(float).tiny)
+        return left, float(np.max(np.abs(left[free]), initial=0.0)/scale)
+
+    left, relative = imbalance([solution])
+    if relative <= START:
+        return (solution,), relative
+    correction, best, stalled = np.zeros_like(solution), np.inf, 0
+    for _ in range(40):
+        started, stalled = relative, 0 if relative <= 0.5*best else stalled + 1
+        if not np.isfinite(relative) or stalled == 2:
+            break
+        best = min(best, relative)
+        change = correction + core_solve.scipy_solve_dirichlet(stiffness.numbers, left, {held: 0.0}, factor=True, cache=cache)
+        total = solution + change                    # Knuth's two-sum: total + correction is solution + change exactly
+        moved = total - solution
+        solution, correction = total, (solution - (total - moved)) + (change - moved)
+        left, relative = imbalance([solution, correction])
+        if started <= SETTLED:
+            break
+    return (solution, correction), relative
 
 
 def solve_in_parts(stiffness, xp, load, held, cache):

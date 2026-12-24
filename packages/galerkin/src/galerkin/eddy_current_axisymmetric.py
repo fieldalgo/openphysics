@@ -397,8 +397,8 @@ def solve_axisymmetric_eddy_current(mesh, *, frequency, electrical_conductivity,
         a = a + _applied.solve_axisymmetric(problem, omega, applied)
     problem.warn_of_lost_flux(a)
     system, t = problem.system, problem.system.triangles
-    b = (problem.system.fields(a.real, problem.mu_r)[0]
-         + 1j * problem.system.fields(a.imag, problem.mu_r)[0])
+    b = (problem.system.fields((a.real,), problem.mu_r)[0]
+         + 1j * problem.system.fields((a.imag,), problem.mu_r)[0])
     j = problem.coil_density @ phasors + impressed - 1j * omega * problem.sigma * a[t].mean(axis=1)
     k, m = system.K, problem.mass
     energy = 0.25 * float(a.real @ (k @ a.real) + a.imag @ (k @ a.imag))
