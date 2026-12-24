@@ -462,3 +462,28 @@ def test_an_undefined_derivative_stays_nan_in_higher_derivatives(name):
         return out
     assert np.isnan(derivatives(1.0)).all()
     assert derivatives(0.0) == [12.0, 12.0, 6.0]
+
+
+# ------------------------------------------------------------------------------------------- diagonal pivots
+
+def test_diagonal_pivot_factor_counts_negative_pivots_of_a_symmetric_indefinite_matrix():
+    import scipy.sparse as _sp
+    from galerkin.core.solve import diagonal_pivot_factor
+    rng = np.random.default_rng(0)
+    q = np.linalg.qr(rng.standard_normal((6, 6)))[0]
+    blocks = [q[:2, :2] @ np.diag([-1.0, 2.0]) @ q[:2, :2].T + np.eye(2) * 0.0 for _ in range(30)]
+    m = _sp.csc_matrix(_sp.block_diag([_sp.csr_matrix(b) for b in blocks]))
+    fac = diagonal_pivot_factor(m)
+    w = np.linalg.eigvalsh(m.toarray())
+    assert fac.accepted and int(np.sum(fac.pivots < 0)) == int(np.sum(w < 0))
+    assert np.array_equal(fac.lu.perm_r, fac.lu.perm_c)
+
+
+def test_diagonal_pivot_factor_refuses_a_zero_diagonal_and_large_growth():
+    import scipy.sparse as _sp
+    from galerkin.core.solve import diagonal_pivot_factor
+    zero = _sp.csc_matrix(_sp.block_diag([_sp.csr_matrix([[0.0, 1.0], [1.0, 0.0]])] * 20))
+    assert not diagonal_pivot_factor(zero).accepted
+    tiny = _sp.csc_matrix(_sp.block_diag([_sp.csr_matrix([[1e-12, 1.0], [1.0, 1e-12]])] * 20))
+    fac = diagonal_pivot_factor(tiny)
+    assert not fac.accepted and "growth" in fac.reason
