@@ -177,6 +177,7 @@ At `element_order: 2` (registered 2026-12-24 before the code; `tests/simcase/tes
 | N5 | a clamped 100 × 100 × 1 mm plate, ν 0.3, 5 mm elements, one through the thickness, against thin-plate theory | 2 % | +0.72 % |
 | N6 | a free ten-node body (on the operators; documents refuse it): rigid motions below 1e-9 of the first elastic eigenvalue; the rod of FE3 at 50 mm, first axial mode | six; 1e-5 | six, at most 2.4e-12; 3.1e-7 |
 | N8 | an order 2 document in Studio: the run, the record, the probe at a vertex | identical | identical |
+| N9 | a 20 × 6 × 1 mm plate held at one end, on 1 mm elements: between the frequencies of a beam (2056 Hz) and of a wide plate (2178 Hz) | inside | 2099 Hz; on linear tetrahedra 4124 Hz |
 
 ## Limitations
 

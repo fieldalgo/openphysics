@@ -122,6 +122,15 @@ def test_n5_a_clamped_square_plate():
     assert abs(found / reference - 1) <= 0.02
 
 
+def test_n9_a_thin_wide_plate_held_at_one_end():
+    """4124 Hz on linear tetrahedra (a user exercise of 2026-12-24)."""
+    aluminium = {"youngs_modulus": "70 GPa", "poisson_ratio": 0.33, "mass_density": "2700 kg/m^3"}
+    first = solved(slab((20, 6, 1), 1, {"left": "fixed"}, 1, material=aluminium)).frequency[0]
+    beam = 1.875104 ** 2 / (2 * np.pi * 0.02 ** 2) * 0.001 * np.sqrt(70e9 / (12 * 2700))
+    print("N9", first, beam, beam / np.sqrt(1 - 0.33 ** 2))
+    assert beam < first < beam / np.sqrt(1 - 0.33 ** 2)
+
+
 def test_n6_a_free_body_has_six_rigid_motions_and_a_rod_its_axial_frequencies():
     solid = SolidOperators(QuadraticMesh3D(box_mesh(0.12, 0.018, 0.012, 3, 1, 1)), 70e9, 0.33, 2700.0)
     values = linalg.eigh(solid.stiffness.toarray(), solid.mass.toarray(), eigvals_only=True)
