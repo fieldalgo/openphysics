@@ -79,6 +79,17 @@ def cantilever():
 
 
 @pytest.fixture(scope="module")
+def cantilever_again():
+    """The cantilever a second time in this process, by the mesh and the solve apart."""
+    return solved_on_its_mesh(t1())
+
+
+def solved_on_its_mesh(doc):
+    built = simcase.build_thermal3d_mesh(Document.from_dict(copy.deepcopy(doc)))   # the route's own mesh object
+    return simcase.solve_topology3d(Document.from_dict(copy.deepcopy(doc)), built, verbose=False)
+
+
+@pytest.fixture(scope="module")
 def bar():
     return run(Document.from_dict(t2()), verbose=False)
 
@@ -109,11 +120,9 @@ def direct(result):
 
 
 @pytest.mark.parametrize("case", ["t1", "t2"])
-def test_t1_run_solve_on_mesh_and_the_engine_have_one_sha(case, cantilever, bar):
+def test_t1_run_solve_on_mesh_and_the_engine_have_one_sha(case, cantilever, bar, request):
     whole = cantilever if case == "t1" else bar
-    doc = t1() if case == "t1" else t2()
-    built = simcase.build_thermal3d_mesh(Document.from_dict(copy.deepcopy(doc)))   # the route's own mesh object
-    again = simcase.solve_topology3d(Document.from_dict(copy.deepcopy(doc)), built, verbose=False)
+    again = request.getfixturevalue("cantilever_again") if case == "t1" else solved_on_its_mesh(t2())
     eng = direct(whole)
     names = ("design_density", "filtered_density", "displacement", "compliance", "volume_fraction", "relative_update")
     a, b = shas(whole.arrays()), shas(again.arrays())
@@ -176,12 +185,11 @@ def test_k4_the_run_states_its_final_optimality_residual(cantilever):
     assert any(f"optimality residual {engine:.3g} (0 at an optimum)" in line for line in cantilever.log)
 
 
-def test_t4_bit_identical_in_one_process_and_in_a_fresh_one(cantilever):
-    again = run(Document.from_dict(t1()), verbose=False)
+def test_t4_bit_identical_in_one_process_and_in_a_fresh_one(cantilever, cantilever_again):
     fresh = subprocess.run([sys.executable, "-c", FRESH], input=json.dumps(t1()), capture_output=True, text=True,
                            check=True, cwd=ROOT)
     first = shas(cantilever.arrays())
-    assert shas(again.arrays()) == first
+    assert shas(cantilever_again.arrays()) == first
     assert json.loads(fresh.stdout.strip().splitlines()[-1]) == first
 
 
