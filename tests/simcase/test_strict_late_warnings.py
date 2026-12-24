@@ -719,3 +719,38 @@ def test_an_accept_in_the_entry_for_a_value_is_reported_when_the_document_is_rea
 def test_an_accept_for_a_warning_that_does_not_come_up_is_left_alone():
     tree = _narrow_duct({"W-CELLS-ACROSS": "known", "W-PRESCRIBED-FLOW": "known", "W-LAMINAR-LIMIT": "for a faster run"})
     assert not _unheard(d.as_dict() for d in simcase.run(Document.from_dict(tree), verbose=False).doc.diagnostics)
+
+
+def test_an_accept_beside_a_value_is_not_reported_for_a_warning_about_another_value():
+    tree = copy.deepcopy(examples.EXAMPLES["transient_thermal_boundary"])
+    material = entry(tree)
+    material["volumetric_heat_capacity"] = {"value": "3.6e6 J/(m^3 K)", "accept": {"W-MAGNITUDE": "measured"}}
+    material["thermal_conductivity"] = "1e9 W/(m K)"
+    found = Document.from_dict(tree).diagnostics
+    assert [d.acknowledged for d in found if d.code == "W-MAGNITUDE"] == [None]
+    assert not _unheard(d.as_dict() for d in found)
+
+
+def test_with_several_physics_the_note_names_the_entry_that_raised_the_warning():
+    from types import SimpleNamespace
+
+    from physmat.units import Diagnostic
+
+    from simcase.diagnostics import note_unused_accepts
+    doc = SimpleNamespace(_resolution=SimpleNamespace(accepts={"physics.heat": {"W-P1-LOCKING": "thick"}}),
+                          data={"physics": {"heat": {}, "structure": {}}})
+    for path in ("physics.structure.element_order", "mesh.element_size"):
+        doc.diagnostics = DiagnosticList([Diagnostic("W-P1-LOCKING", path, "locks")])
+        note_unused_accepts(doc)
+        (said,) = _unheard(d.as_dict() for d in doc.diagnostics).values()
+        assert "physics.structure.accept" in said and "physics.heat.accept" not in said
+
+
+def test_a_document_changed_after_it_was_read_keeps_the_readers_warnings_open():
+    tree = film_document()
+    entry(tree)["accept"] = {"W-MAGNITUDE": REASON}
+    doc = Document.from_dict(tree)
+    entry(doc.data)["absolute_pressure"] = "1e13 Pa"
+    doc.validate()
+    assert [d.acknowledged for d in doc.diagnostics if d.code == "W-MAGNITUDE"] == [None]
+    assert len(_unheard(d.as_dict() for d in doc.diagnostics)) == 1
