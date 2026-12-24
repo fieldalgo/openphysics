@@ -318,6 +318,8 @@ EXAMPLES.update(response_spectrum_cantilever=RESPONSE_SPECTRUM_CANTILEVER,
                 fatigue_power_cycle=FATIGUE_POWER_CYCLE,
                 prestressed_modes_tension_bar=PRESTRESSED_MODES_TENSION_BAR,
                 rotating_overhung_rotor=ROTATING_OVERHUNG_ROTOR, rotating_blade_oblique=ROTATING_BLADE_OBLIQUE)
+from .mechanics_cyclic3d_examples import CYCLIC_FAN_MODES, CYCLIC_HEATED_RING_MODES
+EXAMPLES.update(cyclic_fan_modes=CYCLIC_FAN_MODES, cyclic_heated_ring_modes=CYCLIC_HEATED_RING_MODES)
 from .homogenization_examples import (HOMOGENIZATION_FIBER_COMPOSITE, HOMOGENIZATION_LAYER_STACK,
                                       HOMOGENIZATION_VIA_SHEET)
 EXAMPLES.update(homogenization_fiber_composite=HOMOGENIZATION_FIBER_COMPOSITE,

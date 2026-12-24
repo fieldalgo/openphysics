@@ -1,0 +1,182 @@
+{
+  "openphysics": "0.3",
+  "name": "Fan of nine blades from one sector, at rest and spinning",
+  "geometry": {
+    "version": 1,
+    "components": {
+      "plan": {
+        "dimension": "2d",
+        "depth": null,
+        "length_unit": "mm",
+        "domain": {
+          "xmin": -10,
+          "xmax": 110,
+          "ymin": -10,
+          "ymax": 110
+        },
+        "background": {
+          "material": null
+        },
+        "features": [
+          {
+            "name": "hub",
+            "type": "polygon",
+            "points": [
+              [
+                15.320889,
+                12.855752
+              ],
+              [
+                18.793852,
+                6.840403
+              ],
+              [
+                20.0,
+                0.0
+              ],
+              [
+                50.0,
+                0.0
+              ],
+              [
+                46.984631,
+                17.101007
+              ],
+              [
+                38.302222,
+                32.13938
+              ]
+            ],
+            "edges": [
+              "bore1",
+              "bore2",
+              "start",
+              "rim1",
+              "rim2",
+              "end"
+            ],
+            "material": "steel"
+          },
+          {
+            "name": "blade",
+            "type": "polygon",
+            "points": [
+              [
+                43.312228,
+                12.571829
+              ],
+              [
+                94.995323,
+                31.382936
+              ],
+              [
+                92.943202,
+                37.021092
+              ],
+              [
+                41.260108,
+                18.209984
+              ]
+            ],
+            "material": "steel"
+          }
+        ],
+        "boundary_tags": [
+          {
+            "tag": "bore",
+            "select": {
+              "boundary": {
+                "any": [
+                  "hub.bore1",
+                  "hub.bore2"
+                ]
+              }
+            }
+          }
+        ]
+      },
+      "sector": {
+        "dimension": "3d",
+        "length_unit": "mm",
+        "domain": {
+          "xmin": -10,
+          "xmax": 110,
+          "ymin": -10,
+          "ymax": 110,
+          "zmin": 0,
+          "zmax": 14
+        },
+        "background": {
+          "material": null
+        },
+        "features": [
+          {
+            "name": "sector",
+            "type": "layers",
+            "z0": 0,
+            "layers": [
+              {
+                "name": "foot",
+                "thickness": 4,
+                "footprint": "plan",
+                "map": {
+                  "hub": "steel",
+                  "blade": null
+                }
+              },
+              {
+                "name": "blades",
+                "thickness": 10,
+                "footprint": "plan",
+                "map": {
+                  "hub": "steel",
+                  "blade": "steel"
+                }
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  "materials": {
+    "steel": {
+      "youngs_modulus": "200 GPa",
+      "poisson_ratio": 0.3,
+      "mass_density": "7850 kg/m^3"
+    }
+  },
+  "physics": {
+    "fan": {
+      "type": "mechanics.cyclic_modes3d",
+      "sector_count": 9,
+      "rotation_axis": [
+        0,
+        0,
+        1
+      ],
+      "position": [
+        "0 mm",
+        "0 mm",
+        "0 mm"
+      ],
+      "supports": {
+        "bore": "fixed"
+      },
+      "angular_velocity": {
+        "unit": "rpm",
+        "values": [
+          0,
+          6000,
+          12000
+        ]
+      },
+      "mode_shape_speed": "12000 rpm",
+      "mode_count": 3,
+      "element_order": 2
+    }
+  },
+  "mesh": {
+    "element_size": "10 mm"
+  }
+}

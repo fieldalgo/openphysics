@@ -1,0 +1,9 @@
+{
+ "durations": {
+  "seconds": {
+   "tests/galerkin/test_cyclic_nodal_diameters3d.py": 10.0,
+   "tests/simcase/test_cyclic_sector.py": 8.0,
+   "tests/simcase/test_mechanics_cyclic3d.py": 40.0
+  }
+ }
+}

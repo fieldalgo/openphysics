@@ -467,7 +467,8 @@ def test_every_angular_velocity_of_a_document_takes_rpm():
     assert {r["pattern"] for r in rows} == {
         "physics.*{em.rotating_machine2d}.rotor_speed",
         "physics.*{em.moving_conductor3d}.motion.*.rotation.angular_velocity", "physics.*{mechanics.rotating_modes3d}.angular_velocity",
-        "physics.*{mechanics.rotating_modes3d}.mode_shape_speed"}, "add the new key here"
+        "physics.*{mechanics.rotating_modes3d}.mode_shape_speed", "physics.*{mechanics.cyclic_modes3d}.angular_velocity",
+        "physics.*{mechanics.cyclic_modes3d}.mode_shape_speed"}, "add the new key here"
     speeds = []
     for text in ("9000 deg/s", "1500 rpm"):
         d = m1()
