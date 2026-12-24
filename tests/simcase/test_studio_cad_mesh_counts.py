@@ -155,11 +155,11 @@ def test_the_limits_are_those_of_now(calls, monkeypatch):
         calls[:] = BOTH
 
 
-def test_an_estimate_over_the_element_limit_is_not_kept(calls):
+def test_an_estimate_over_the_element_limit_is_kept_too(calls):
     doc = model("box_in_box")
     first = checks(doc, 0.05)
     assert first[1]["params"]["reason"] == "elements", first
-    assert checks(doc, 0.05) == first and calls == ["near_contact_gap", "estimate_tetrahedra", "estimate_tetrahedra"]
+    assert checks(doc, 0.05) == first and calls == ["near_contact_gap", "estimate_tetrahedra"]
 
 
 def test_the_answers_kept_are_bounded(calls, monkeypatch):
