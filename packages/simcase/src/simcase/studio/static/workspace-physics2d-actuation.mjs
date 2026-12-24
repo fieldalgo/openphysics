@@ -9,6 +9,8 @@
 import {shown,sig,STRINGS as SHELL} from './workspace-physics2d.mjs';
 import {addWords} from './workspace-cad-ko.mjs';
 import {writtenNumber} from './workspace-number.mjs';
+import {unchangedForm} from './workspace-form.mjs';
+import {unitsOf} from './workspace-units.mjs';
 
 export const TYPE='em.electrostatic_actuation2d';
 export const DEFAULT_TRAVEL=0.6,VACUUM='physmat:vacuum',GAP_MATERIAL='gap_dielectric';
@@ -98,7 +100,7 @@ const TAUGHT=['title','type','voltages','travel','modes','gap','shape','element_
 const SHELL_KEYS=['warnings','warning_at','run_elsewhere','run_refused_edited','flat_part','estimate_triangles','view_help_scalar','run_left','still_running','no_answer','no_value','group','curve_help','curve_stable','curve_unstable',
  'field','probe','outside','values','stale','current','no_run','cancelled','running','open_example','open_file','open_session','save_session','problem_types','page_scope','zoom_in','zoom_out','zoom_reset'];
 const pick=(keys,o)=>Object.fromEntries(keys.map(k=>[k,o[k]]));
-addWords(pick(TAUGHT,STRINGS.en),pick(TAUGHT,STRINGS.ko));addWords(pick(SHELL_KEYS,SHELL.en),pick(SHELL_KEYS,SHELL.ko));
+addWords(pick(TAUGHT,STRINGS.en),pick(TAUGHT,STRINGS.ko),'physics2d');addWords(pick(SHELL_KEYS,SHELL.en),pick(SHELL_KEYS,SHELL.ko),'physics2d');
 
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
 const fill=(text,vars)=>text.replace(/\{(\w+)\}/g,(_,k)=>String(vars[k]??''));
@@ -111,8 +113,8 @@ const isObject=v=>v!==null&&typeof v==='object'&&!Array.isArray(v);
 const copy=doc=>JSON.parse(JSON.stringify(doc));
 
 // -- values: the reader's spellings, the first the default
-export const UNITS=Object.freeze({youngs_modulus:{GPa:1e9,MPa:1e6,kPa:1e3,Pa:1},mass_density:{'kg/m^3':1,'g/cm^3':1e3},voltage:{V:1,mV:1e-3,kV:1e3,uV:1e-6},
- length:{um:1e-6,nm:1e-9,mm:1e-3,cm:1e-2,m:1}});
+export const UNITS=Object.freeze({youngs_modulus:unitsOf(['youngs_modulus'],['GPa','MPa','kPa','Pa']),mass_density:unitsOf(['mass_density'],['kg/m^3','g/cm^3']),voltage:unitsOf(['electric_potential'],['V','mV','kV','uV']),
+ length:unitsOf(['element_size'],['um','nm','mm','cm','m'])});
 const QNUM=/^\s*([-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?)\s*(\S.*)?$/;
 export function quantity(raw,units,what,{positive=false}={}){
  const m=QNUM.exec(String(raw??'')),names=Object.keys(units);
@@ -249,7 +251,7 @@ export function settingsOf(doc,selection,h){
  return `<p class="note">${h.esc(W.shape_note)}</p>`+h.refusedAt(group);
 }
 export function bindSettingsOf(host,edit){
- const on=(sel,fn)=>host.querySelectorAll(sel).forEach(f=>f.onsubmit=ev=>{ev.preventDefault();fn(f,Object.fromEntries(new FormData(f)));});
+ const on=(sel,fn)=>host.querySelectorAll(sel).forEach(f=>f.onsubmit=ev=>{ev.preventDefault();if(!unchangedForm(f))fn(f,Object.fromEntries(new FormData(f)));});
  on('[data-act-voltages]',(f,d)=>edit(x=>setVoltages(x,d.voltages)));
  on('[data-act-travel]',(f,d)=>edit(x=>setTravel(x,d.maximum_travel)));
  on('[data-act-modes]',(f,d)=>edit(x=>setModes(x,d.mode_count)));
