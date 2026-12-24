@@ -32,7 +32,8 @@ ROOT = HERE.parents[1]
 EXAMPLES = ROOT / "examples" / "simcase"
 STATIC = Path(simcase.__file__).resolve().parent / "studio" / "static"
 RUNNER = HERE / "studio_frame_runner.mjs"
-NAMES = ("frame_portal_lateral_load", "frame_cantilever_tip_load", "frame_beam_modes", "frame_column_buckling")
+NAMES = ("frame_portal_lateral_load", "frame_cantilever_tip_load", "frame_beam_modes", "frame_column_buckling",
+         "frame_lee_large_displacement")
 STEEL = "physmat:structural_steel"
 
 

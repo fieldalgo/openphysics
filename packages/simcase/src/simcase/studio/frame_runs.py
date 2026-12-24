@@ -49,7 +49,7 @@ from fastapi.responses import JSONResponse
 from physmat.units import DIAGNOSTIC_CODES
 from simcase import Document, DocumentError, frame_member_axes, frame_model
 
-from . import run_warnings
+from . import frame_large, run_warnings
 from .bodies import RequestRefused, exact_json, read_envelope
 from .child_end import stop
 
@@ -59,7 +59,10 @@ TRACEBACK_CHARS = 8000       # the end of a child's traceback the server logs
 NO_STORE = {"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"}
 RECORD = "studio-frame-run-v1"
 STATIC, MODES, BUCKLING = "mechanics.frame3d", "mechanics.frame_modes3d", "mechanics.frame_buckling3d"
-TYPES = (STATIC, MODES, BUCKLING)
+LARGE = "mechanics.frame_large_displacement3d"
+TYPES = (STATIC, MODES, BUCKLING, LARGE)
+#: a finished run's statuses that hold a record ("stopped": a large-displacement path that stopped before its end)
+FINISHED = ("done", "stopped")
 BLOCK = "geometry.frame"
 #: Studio's run bound in galerkin members: chosen after the F9 measurement (see the module docstring)
 N_RUN = 21_000
@@ -108,8 +111,9 @@ def kind_of(doc) -> str | None:
 
 
 def estimate(kind, count) -> float | None:
-    """Estimated solve seconds of ``count`` galerkin members (one thread, the machine the fit was measured on)."""
-    if kind not in TYPES or not count:
+    """Estimated solve seconds of ``count`` galerkin members (one thread, the machine the fit was measured on); a
+    large-displacement path's estimate is ``frame_large.estimate``."""
+    if kind not in (STATIC, MODES, BUCKLING) or not count:
         return None
     seconds = sum(a * (count / 8330) ** b for k, (a, b) in ESTIMATE.items()
                   if k == kind or (kind == BUCKLING))
@@ -141,6 +145,14 @@ def size_refusal(count) -> Refused | None:
                         "size takes about a minute here). The same document runs from Python (simcase.run) or the "
                         f"command line (python -m simcase run <document>): {LARGER_RUN}. Or use fewer parts per "
                         "member.", code="E-DOMAIN", path=f"{BLOCK}.subdivision_count")
+
+
+def path_refusal(document, count) -> Refused | None:
+    """A large-displacement path over Studio's time, in size words (``frame_large.refusal``), or None."""
+    if kind_of(document.data) != LARGE:
+        return None
+    found = frame_large.refusal(document, count)
+    return None if found is None else Refused(400, found[0], code="E-DOMAIN", path=found[1])
 
 
 def model_of(document):
@@ -237,10 +249,11 @@ def check(doc: dict) -> dict:
     count = len(model.members)
     info = [{"code": d.code, "path": d.path, "message": d.message} for d in document.diagnostics
             if str(d.code).startswith(("I-", "W-")) and d.acknowledged is None]
-    over = size_refusal(count)
+    over = size_refusal(count) or path_refusal(document, count)
     drawn = drawn_model(model, document)
+    path = frame_large.estimate(document, count) if kind_of(doc) == LARGE else None
     return {"ok": True, "kind": kind_of(doc), "members": len(model.member_names), "galerkin_members": count,
-            "run_bound": N_RUN,
+            "run_bound": N_RUN, "path_estimate": path,
             "nodes": int(len(model.nodes)), "document_nodes": int(model.doc_nodes), "information": info,
             "one_part_members": one_part_members(doc, model), "estimated_seconds": estimate(kind_of(doc), count),
             "runnable": over is None, "run_refusal": None if over is None else
@@ -265,6 +278,10 @@ def _values(result) -> dict:
 def record_body(result) -> dict:
     """The run's arrays and values (the parent adds the run id and the document)."""
     kind = result.physics_type
+    if kind == LARGE:
+        found = run_warnings.of(result)
+        return run_warnings.add(frame_large.record_body(result, b64, drawn_model, drawn_loads, found, RECORD_BYTES),
+                                found)
     a = result.arrays()
     m = result.model
     parts = np.array([m.element_part[i] for i in range(len(m.members))], dtype=np.int64).reshape(-1, 2)
@@ -297,10 +314,12 @@ def record_text(record) -> str:
     return reader.dumps(record, separators=(",", ":"), ensure_ascii=False, allow_nan=False)
 
 
-def record_of(run_id, doc_tree, body, seconds=None, keep_size=False) -> dict:
+def record_of(run_id, doc_tree, body, seconds=None, keep_size=False, status="done") -> dict:
     out = {"result": RECORD, "run": run_id, "document": doc_tree,
            "document_sha256": hashlib.sha256(text_of(doc_tree).encode("utf-8")).hexdigest(), "seconds": seconds,
            **body}
+    if status != "done":
+        out["status"] = status
     text = record_text(out)
     size = len(text.encode("utf-8"))
     if size > RECORD_BYTES:
@@ -331,9 +350,24 @@ def child(doc, conn) -> None:
         if over is not None:
             conn.send(("refused", {"detail": over.message, "code": over.code, "path": over.path}))
             return
+        if over is None:
+            over = path_refusal(document, len(model.members))
+        if over is not None:
+            conn.send(("refused", {"detail": over.message, "code": over.code, "path": over.path}))
+            return
         conn.send(("counted", {"galerkin_members": len(model.members)}))
-        result = simcase_run(document, verbose=False)
-        conn.send(("done", {"body": record_body(result), "seconds": time.monotonic() - start}))
+        if kind_of(doc) != LARGE:
+            result = simcase_run(document, verbose=False)
+            conn.send(("done", {"body": record_body(result), "seconds": time.monotonic() - start}))
+            return
+        on_event = frame_large.time_stop(lambda what, body: conn.send((what, body)), start)
+        try:
+            result, status = simcase_run(document, verbose=False, on_event=on_event), "done"
+        except DocumentError as exc:
+            if getattr(exc, "code", None) != "E-PATH-STOPPED" or getattr(exc, "partial", None) is None:
+                raise
+            result, status = exc.partial, "stopped"         # a stopped path is a result: the states so far
+        conn.send((status, {"body": record_body(result), "seconds": time.monotonic() - start}))
     except Refused as exc:
         conn.send(("refused", {"detail": exc.message, "code": exc.code, "path": exc.path}))
     except DocumentError as exc:
@@ -354,6 +388,7 @@ class Run:
         self.id, self.doc = run_id, doc
         self.status, self.error, self.record, self.process = "running", None, None, None
         self.started, self.seconds, self.members, self.nbytes, self.text = time.monotonic(), None, None, 0, None
+        self.progress = None
 
 
 class FrameRuns:
@@ -386,12 +421,12 @@ class FrameRuns:
         return {"run": run_id, "status": "running"}
 
     def _prune(self) -> None:
-        for wanted, limit in ((lambda r: r.status == "done", MAX_DONE),
-                              (lambda r: r.status not in ("running", "done"), MAX_FAILED)):
+        for wanted, limit in ((lambda r: r.status in FINISHED, MAX_DONE),
+                              (lambda r: r.status not in ("running", *FINISHED), MAX_FAILED)):
             finished = [k for k, r in self.runs.items() if wanted(r)]
             for k in finished[:-limit] if len(finished) > limit else []:
                 del self.runs[k]
-        done = [r for r in self.runs.values() if r.status == "done"]
+        done = [r for r in self.runs.values() if r.status in FINISHED]
         total = sum(r.nbytes for r in done)
         for r in done[:-1]:                      # the oldest first; the newest is always kept
             if total <= HELD_BYTES:
@@ -414,15 +449,20 @@ class FrameRuns:
                     with self.lock:
                         run.members = body["galerkin_members"]
                     continue
+                if kind == "progress":
+                    with self.lock:
+                        run.progress = dict(body)
+                    continue
                 with self.lock:
                     if run.status != "running":          # cancelled meanwhile: nothing is kept
                         return
-                    if kind == "done":
+                    if kind in FINISHED:
                         try:
-                            run.record = record_of(run.id, run.doc, body["body"], body["seconds"], keep_size=True)
+                            run.record = record_of(run.id, run.doc, body["body"], body["seconds"], keep_size=True,
+                                                   status=kind)
                             run.text = run.record.pop("_text").encode("utf-8")      # sent as it is, once made
                             run.nbytes = len(run.text)
-                            run.seconds, run.status = body["seconds"], "done"
+                            run.seconds, run.status = body["seconds"], kind
                             self._prune()
                         except Refused as exc:
                             run.status, run.error = "failed", {"detail": exc.message, "code": exc.code,
@@ -457,15 +497,17 @@ class FrameRuns:
         out = {"run": run.id, "status": run.status}
         if run.members is not None:
             out["galerkin_members"] = run.members
+        if run.progress is not None:
+            out["progress"] = run.progress
         if run.error:
             out["error"] = {**run.error, **_korean(run.error.get("code"))}
-        if run.status == "done":
+        if run.status in FINISHED:
             out["seconds"] = run.seconds
         return out
 
     def record(self, run_id) -> dict:
         run = self.get(run_id)
-        if run.status != "done":
+        if run.status not in FINISHED:
             raise Refused(409, f"run {run_id} is {run.status}; its record exists once it is done")
         return run.record
 

@@ -1,6 +1,7 @@
 // Copyright 2026 Yongha Kim (FieldAlgo)
 // SPDX-License-Identifier: Apache-2.0
-// 3D frames: the documents it edits (mechanics.frame3d, mechanics.frame_modes3d, mechanics.frame_buckling3d), the
+// 3D frames: the documents it edits (mechanics.frame3d, mechanics.frame_modes3d, mechanics.frame_buckling3d and
+// mechanics.frame_large_displacement3d, whose path is workspace-frame-path.mjs), the
 // records it draws (studio-frame-run-v1, written by frame_runs.py) and its words.
 //
 // No second set of rules: the fields come from the form description the server builds from the slot table
@@ -11,12 +12,12 @@
 // scale. The document text is JSON.stringify(doc, null, 2) and a final newline, the layout of the shipped examples.
 
 export const RECORD='studio-frame-run-v1';
-export const STATIC='mechanics.frame3d',MODES='mechanics.frame_modes3d',BUCKLING='mechanics.frame_buckling3d';
-export const TYPES=Object.freeze([STATIC,MODES,BUCKLING]);
+export const STATIC='mechanics.frame3d',MODES='mechanics.frame_modes3d',BUCKLING='mechanics.frame_buckling3d',LARGE='mechanics.frame_large_displacement3d';
+export const TYPES=Object.freeze([STATIC,MODES,BUCKLING,LARGE]);
 export const BLOCK=['geometry','frame'];
 export const COMPONENTS=Object.freeze(['ux','uy','uz','rx','ry','rz']);
 export const RELEASABLE=Object.freeze(['ux','rx','ry','rz']);
-export const EXAMPLES=Object.freeze(['frame_portal_lateral_load','frame_cantilever_tip_load','frame_beam_modes','frame_column_buckling']);
+export const EXAMPLES=Object.freeze(['frame_portal_lateral_load','frame_cantilever_tip_load','frame_beam_modes','frame_column_buckling','frame_lee_large_displacement']);
 export const EXAMPLES_URL='/static/frame-examples.json';
 /** significant digits of every number the page shows */
 export const DIGITS=4;
@@ -39,7 +40,7 @@ export const STRINGS=Object.freeze({
   card_description:'Build or open a 3D frame, load it, run it, and read the section-force diagrams or its modes.',
   card_scope:'Straight beams and truss bars · static, modes, buckling · loads inside members, springs',
   open_example:'Open example',open_file:'Open document',save_document:'Save document',save_session:'Save session',open_session:'Open session',
-  run:'Run',running:'Running…',cancel:'Cancel',check:'Check',kind_static:'Static',kind_modes:'Modes',kind_buckling:'Buckling',
+  run:'Run',running:'Running…',cancel:'Cancel',check:'Check',kind_static:'Static',kind_modes:'Modes',kind_buckling:'Buckling',kind_large:'Large displacement',
   nodes:'Nodes',members:'Members',sections:'Sections',loads:'Loads',held:'Held',springs:'Springs',releases:'Releases',
   add_node:'Add node',add_member:'Add member',add_section:'Add section',add_nodal_load:'Add nodal load',add_member_load:'Add member load',
   add_spring:'Add spring',remove:'Remove',name:'Name',unit:'Unit',out_of_date:'Out of date: the document changed after this run. Run again.',
@@ -84,7 +85,7 @@ export const STRINGS=Object.freeze({
   card_description:'3D 골조를 만들거나 열고 하중을 준 뒤 실행해 단면력도나 모드를 읽습니다.',
   card_scope:'곧은 보와 트러스 부재 · 정적, 모드, 좌굴 · 부재 안 하중, 스프링',
   open_example:'예제 열기',open_file:'문서 열기',save_document:'문서 저장',save_session:'세션 저장',open_session:'세션 열기',
-  run:'실행',running:'실행 중…',cancel:'취소',check:'확인',kind_static:'정적',kind_modes:'모드',kind_buckling:'좌굴',
+  run:'실행',running:'실행 중…',cancel:'취소',check:'확인',kind_static:'정적',kind_modes:'모드',kind_buckling:'좌굴',kind_large:'대변위',
   nodes:'절점',members:'부재',sections:'단면',loads:'하중',held:'지지',springs:'스프링',releases:'끝단 해제',
   add_node:'절점 추가',add_member:'부재 추가',add_section:'단면 추가',add_nodal_load:'절점 하중 추가',add_member_load:'부재 하중 추가',
   add_spring:'스프링 추가',remove:'삭제',name:'이름',unit:'단위',out_of_date:'이 실행 뒤에 문서가 바뀌었습니다. 다시 실행하세요.',
@@ -175,7 +176,7 @@ export function entryOf(doc){
  return {name,e,path:['physics',name]};
 }
 export const kindOf=doc=>{try{return entryOf(doc).e.type;}catch{return null;}};
-export const kindWords=kind=>words({[STATIC]:'kind_static',[MODES]:'kind_modes',[BUCKLING]:'kind_buckling'}[kind]??kind);
+export const kindWords=kind=>words({[STATIC]:'kind_static',[MODES]:'kind_modes',[BUCKLING]:'kind_buckling',[LARGE]:'kind_large'}[kind]??kind);
 export const blockOf=doc=>{const b=doc?.geometry?.frame;if(!isObject(b))fail('A frame document has a geometry.frame block.');return b;};
 
 // -- paths: a list of keys and indices; the reader writes them as "a.b[0].c" (a key with a dot as ["a.b"])
