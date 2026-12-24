@@ -69,6 +69,9 @@
           "z0",
           "z1"
         ]
+      },
+      "accept": {
+        "W-FIELD-RESOLUTION": "the entry between the electrodes is 1 % from that of a 0.35 mm mesh; the estimate is high in 3D"
       }
     }
   },

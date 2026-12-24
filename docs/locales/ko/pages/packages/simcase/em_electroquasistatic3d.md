@@ -23,7 +23,8 @@ galerkin의 [3D 준정전 해석](../galerkin/electroquasistatic.md)입니다. *
     "type": "em.electroquasistatic3d",
     "frequency": {"unit": "Hz", "values": [1000, 1000000]},
     "prescribed_electric_potential": {"west_electrode": "1 V", "east_electrode": "-1 V", "z0": "0 V", "z1": "0 V"},
-    "admittance_matrix": {"ground": ["z0", "z1"]}}},
+    "admittance_matrix": {"ground": ["z0", "z1"]},
+    "accept": {"W-FIELD-RESOLUTION": "the entry between the electrodes is 1 % from that of a 0.35 mm mesh; the estimate is high in 3D"}}},
   "mesh": {"element_size": "0.55 mm"},
   "study": {"type": "single"}
 }
@@ -43,7 +44,8 @@ galerkin의 [3D 준정전 해석](../galerkin/electroquasistatic.md)입니다. *
 - **`W-QUASISTATIC`**은 자기장을 정확히 구하지 못해 어림합니다. 이어진 전도 영역을 한 몸으로 보고, 단자 전력에서 차지하는 몫에
   ωμ0|σ − iωε|D²/3을 곱합니다. D는 경계 상자에서 전류에 수직인 가장 긴 변입니다. 한쪽 끝에서 먹이는 전극 사이의 층에는 맞고
   고리에는 너무 크므로 «up to»라고 알립니다.
-- **`W-FIELD-RESOLUTION`**은 어림이 3 %를 넘을 때 납니다. 동심 구에서 어림은 1 % 넘는 오차의 0.5~2배였습니다.
+- **`W-FIELD-RESOLUTION`**: 동심 구에서 어림은 0.8 % 넘는 오차의 0.5~2.3배였습니다. 상자에 구가 한둘
+  있는 거친 문서 11개에서는 전극이면 1.2~4.2배, 손실 물체이면 0.3배까지 작았습니다. 굽은 물체의 부피가 평평한 면 때문에 줄어드는 것은 어림에 없습니다. 절점 41,000개에서 풀이 자체의 1.1배 시간이 들었습니다.
 - **영역 이름**: 압출로 만든 메시에서는 영역이 재료의 이름을 가집니다.
 
 ## 크기

@@ -118,12 +118,21 @@ at constant potentials it is the sum of V × the change of `charge` over the con
 - **`W-WAVEFORM-SAMPLING`** (`study.time`, before the solve): the longest step leaves fewer than 20 steps in a period of a
   sine. At 20 steps the charge of a two-layer plate was 0.06 % off, at 10 0.3 %, at 5 1.3 %.
 - **`W-CHARGE-TIME-STEP`** (`study.time`): the steps are too long. Where a step changes a charge or a conduction current by
-  much (more than 40 % of its largest value with `sdirk2`, 10 % with `backward_euler`), the run is repeated with every step
-  halved, which takes two to three times as long again. The warning comes above an estimated error of 3 % of the largest value;
-  the summary has it as `estimated_time_error`.
-- **`W-FIELD-RESOLUTION`** (`mesh.element_size`): the mesh is too coarse. The field averaged at the nodes is compared with that of
-  the elements, at no extra solve. The warning comes above an estimated error of 2 % (3D: 3 %) in charges, currents and loss; the
-  summary has it as `estimated_mesh_error`. With one or two elements across a gap the error can be several times the estimate.
+  more than 20 % of its largest value (`sdirk2`; 4 % with `backward_euler`), the run is repeated with every step halved,
+  which takes two to three times as long again. The warning comes above an estimated error of 3 % of the largest value, and
+  says how many times shorter the steps should be. The summary has the estimate as `estimated_time_error`.
+- **`W-FIELD-RESOLUTION`** (`mesh.element_size`): the mesh is too coarse. The errors of each conductor's current and charge, of the
+  loss, in all and in each region, and of each entry of `admittance_matrix` are estimated one by one. The warning comes above
+  2 %, says which of them are off by how much, and names an element size. The summary has the largest as
+  `estimated_mesh_error` and what it belongs to as `estimated_mesh_error_of`.
+  - Each error is the product of the solution's error and that of a second solution, such as one conductor alone at 1 V. This takes
+    about half as long again as the solve in 2D, and about as long as the solve in 3D.
+  - It is judged at the lowest, the middle and the highest frequency; in time at the first and last instants and at those
+    of the largest energy and loss.
+  - It is an estimate, not a bound: some errors were twice as large, and with one or two elements across a gap more. In time the
+    loss of a small body whose charge has almost relaxed was up to four times as far off: one 6.2 % off was estimated at 1.9 %.
+- Neither warning looks at **what is small**: a charge, a current, a region's loss or an entry below 0.5 % of the largest of its
+  kind. Nor do they judge the field at a point.
 - **`W-QUASISTATIC`** (`frequency`): what this model leaves out matters for a region, for any of the reasons below.
 - **`W-POTENTIAL-JUMP`**: two conductors at different potentials, at any instant or phase, meet without a gap. Near the
   corner their charge grows by the same amount at every halving of the elements, so it is a value of the mesh: leave a gap. At
@@ -171,19 +180,26 @@ After an independent review (post hoc): two joined copper sheets 0.1 mm thick an
 of the impedance at 10 kHz by the estimate and 83 % by the review's own calculation, two tubes 85 % and 82 %; the charges of
 both faces of a board between oil layers agree with the closed form within 1e-4.
 
-A search for wrong answers without a warning, on random documents against closed forms (an electrode's edge: against a mesh
-eight times finer). Its first round found the errors on the left, and the two warnings above came from it (post hoc); the last
-column is new random documents.
+**A search for wrong answers without a warning**, on random documents. Its first round, against closed forms, found errors over 5 %
+in 87 of 250 voltage steps on two layers (up to 23 % without a warning), in 32 of 100 round sections on coarse meshes, and in 22 of 37
+strip electrodes. A review of the first form of the two warnings then found small electrodes, small lossy bodies and matrix
+entries that passed. The present rule was judged on new documents, with criteria registered first, against 4 to 8 times finer meshes and
+16 times shorter steps:
 
-| Documents | Errors over 5 % | Largest without a warning | With the warnings, new documents |
+| New documents | Off by more than 5 % | Passed without a warning | Warned within 1 % |
 |---|---|---|---|
-| 250 voltage steps on two layers, 1 to 30 steps | 87 | 23 % | 94 over 5 %, all warned |
-| 100 coaxial sections and concentric shells, coarse meshes | 32 | 8.9 % | 31 of 99, all warned |
-| 120 of them with a thin layer, 0.5 to 30 % of the gap | 1 | 5.5 % | 1, warned |
-| 37 strip electrodes with an edge | 22 | 22 % | 25 of 40, all warned |
+| 400 with 2 to 4 layers, five waveforms, 3 to 24 steps | 293 | 0 | 0 of 43 |
+| 262 of them with 20 to 119 steps | 147 | 0 | 1 of 71 |
+| 114 with a small electrode or lossy body, planar and axisymmetric, at up to four frequencies or in time | 29 | 0 | 1 of 49 |
+| 579 more of these, before the last change of the rule | 130 | 1, 17.8 % off | 15 of 228 |
 
-In a round between, with the mesh warning at 3 %, four of the round documents passed without it at up to 7.4 %: that is why it is at
-2 %. One of the 220 would have passed at 2 % too, 7.1 % off on a mesh of 96 nodes.
+- The one that passed had a loss far below the terminals' power, which the rule took for rounding; it does so no longer. The limits, too,
+  were changed between the rounds after their results were seen (post hoc), and each time new documents were judged.
+- Warnings within 1 %, at most 5 % of them: **registered, not met** in the 579 documents, 6.6 %. In 9 of the 15 the
+  warning names something smaller than 1 % of the largest that is 2.5 to 48 % off; the count leaves such small things out.
+- The named mesh and steps leave at most 5 %: **registered, not met**: 3 of 344 element sizes left 5.2 to 6.2 %, and 2 of 335 divisions of
+  the steps 5.3 and 5.6 %. Look at the warning again after the change.
+- The estimate takes at most as long as the solve: met in 2D; **registered, not met** in 3D, 1.1 times.
 
 The thresholds of the warnings, 21 refusals before meshing, saving and reading back, and six injected faults (rad/s for Hz, a
 flipped phase, a forgotten depth, the conduction current passed off as the total, electrode nodes in the interface charge,

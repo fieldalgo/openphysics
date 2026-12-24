@@ -38,7 +38,7 @@ LOSSY_BEAD_AXISYMMETRIC = {
                           "frequency": {"unit": "Hz", "values": [50, 1000, 10000, 100000, 1000000]},
                           "prescribed_electric_potential": {"top": "1 V", "bottom": "0 V"},
                           "admittance_matrix": {"ground": ["bottom"]}}},
-    "mesh": {"element_size": "0.3 mm"},
+    "mesh": {"element_size": "0.25 mm"},
     "study": {"type": "single"},
     "results": {"save_fields": True, "plots": False},
 }
@@ -73,7 +73,9 @@ ELECTRODE_PAIR3D = {
     "physics": {"field": {"type": "em.electroquasistatic3d", "frequency": {"unit": "Hz", "values": [1000, 1000000]},
                           "prescribed_electric_potential": {"west_electrode": "1 V", "east_electrode": "-1 V",
                                                           "z0": "0 V", "z1": "0 V"},
-                          "admittance_matrix": {"ground": ["z0", "z1"]}}},
+                          "admittance_matrix": {"ground": ["z0", "z1"]},
+                          "accept": {"W-FIELD-RESOLUTION": "the entry between the electrodes is 1 % from that of a 0.35 mm mesh; "
+                                                           "the estimate is high in 3D"}}},
     "mesh": {"element_size": "0.55 mm"},
     "study": {"type": "single"},
     "results": {"save_fields": True, "plots": False},

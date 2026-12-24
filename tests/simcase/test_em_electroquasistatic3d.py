@@ -338,6 +338,11 @@ def test_the_estimates_of_the_mesh_and_of_the_steps():
     error = abs(r.two_terminal["capacitance"][0] / exact - 1)
     assert error > 0.03 < r.field_error and 0.4 * error <= r.field_error <= 4 * error
     assert codes(r, resolution=True) == [("W-FIELD-RESOLUTION", "mesh.element_size")]
+    triangle = {"waveform": "table", "time": {"unit": "s", "values": [0, 1, 2]}, "values": {"unit": "V", "values": [0, 1, 0]}}
+    ball["physics"] = {"e": {"type": TRANSIENT, "prescribed_electric_potential": {"core": triangle, "shell": "0 V"}}}
+    ball["study"] = {"type": "transient", "time": {"unit": "s", "values": [0, 1, 2]}}
+    wave = solve(ball)                                                  # no field at its first and last instants
+    assert wave.field_error == pytest.approx(r.field_error, rel=1e-6) and "charge" in wave.field_error_of
     t = [0.0, 3 * TAU]
     step = solve(two_layers(TRANSIENT, "10 V", time=t, time_integration="backward_euler"))
     assert codes(step, resolution=True) == [("W-CHARGE-TIME-STEP", "study.time")]
@@ -400,7 +405,8 @@ def test_k11_a_part_without_an_electrode_and_a_mesh_too_large(monkeypatch):
 def test_k12_the_shipped_examples_save_and_read_back(name, tmp_path):
     from simcase.cli import main
     r = solve(json.loads((EXAMPLES / f"{name}.json").read_text(encoding="utf-8")))
-    assert codes(r, resolution=True) == []
+    warned = [d for d in r.doc.diagnostics if d.code.startswith("W-")]
+    assert [d.code for d in warned if d.acknowledged is None] == [] and len(warned) == (name == "em_electrode_pair3d")
     out = r.save(tmp_path / "out")
     arrays = r.arrays()
     with np.load(out / "fields.npz") as z:
