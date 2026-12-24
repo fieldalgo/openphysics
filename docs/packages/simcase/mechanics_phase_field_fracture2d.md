@@ -157,9 +157,9 @@ The engine's warnings during the solve become diagnostics, each once: `W-RESOLUT
 forces lie in coarse triangles (a coarse crack tip carries a larger load), `W-LOAD-STEP` there for the steps in
 which the crack grew by more than 2 l while the load rose by more than 10 % (the crack path and length then depend
 on the step), `W-LENGTH-SCALE` at `physics.<name>.length_scale` when l is above a quarter of the body's smaller extent, and
-`W-CRACK-CLOSING` at `physics.<name>.split` when a crack is pressed shut and split `"none"` or
-`"volumetric-deviatoric"` drops at least 1 % of the strain energy near it as lost contact. The reaction there is
-too low. Use `"spectral"`, with `residual_stiffness` 1e-4 if its displacement solve does not converge. Spectral has
+`W-CRACK-CLOSING` at `physics.<name>.split` when a crack is pressed shut or sheared and split `"none"` or
+`"volumetric-deviatoric"` drops at least 1 % of the strain energy near it as lost contact. Where it is pressed
+shut the reaction there is too low. With `"none"` it also comes where the crack is not pressed shut but sheared (a flat edge crack with the top moved along it, an opened and slid crack, a through crack slid along itself): a band that slides can trip it, and the reaction may then be right. Use `"spectral"`, with `residual_stiffness` 1e-4 if its displacement solve does not converge. Spectral has
 no error estimate of its own on open oblique or sheared cracks, where it is 5 to 27 % too stiff, except through
 `W-BAND-LOCKING` below.
 

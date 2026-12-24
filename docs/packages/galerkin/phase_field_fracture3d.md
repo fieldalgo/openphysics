@@ -222,7 +222,10 @@ the iteration count grows near a crack's onset (hundreds to thousands in one ste
   - `PhaseFieldCrackClosureWarning` (the planar class, once per run), splits `"none"` and
     `"volumetric-deviatoric"`: the contact the split drops, Σ vol max(s²/(2M) − ψ⁻_split, 0) where closed
     (M = λ + 2μ, ψ⁻_split = 0 for "none"), is at least `CLOSURE_LOSS` = 0.01 of the strain energy within
-    `CLOSURE_REACH` = 3 l of a connected piece of broken tetrahedra (sharing a node). The warning advises
+    `CLOSURE_REACH` = 3 l of a connected piece of broken tetrahedra (sharing a node). The warning says "pressed
+    shut or sheared": where the band is pressed shut the reaction is too low, but with `"none"` it also comes where
+    the crack is sheared, not pressed (a flat edge crack with the top moved along it, an opened and slid crack, a
+    through crack slid along itself); a band that slides can trip it, and the reaction may then be right. It advises
     `"spectral"` (with `residual_stiffness` 1e-4 if its displacement solve does not converge). Spectral is itself
     5 to 27 % too stiff where a crack is open and oblique or sheared (planar), and that run warns then, as it does
     when the band locks: no split of this engine models the contact there, and the reaction is only a bound.
