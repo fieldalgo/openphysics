@@ -61,6 +61,7 @@ POINTS_PER_BANDWIDTH = 8
 #: a response point must agree with a mesh node within this fraction of the mesh's largest extent
 POINT_TOLERANCE = 1e-9
 COMBINATIONS = ("srss", "cqc")
+RIGID_RESPONSES = ("lindley_yow",)
 #: the doubles the per-mode arrays may hold: about 400 MB at 8 bytes each
 MAXIMUM_MODAL_VALUES = 50_000_000
 #: a response spectrum whose modes carry less than this share of the total mass, with no zero-period acceleration
@@ -136,6 +137,10 @@ RANDOM_FIELDS = {
     "rms_displacement": ("rms_displacement", "rms_displacement", "nodes", _XYZ),
     "rms_acceleration": ("rms_acceleration", "rms_acceleration", "nodes", _XYZ),
     "rms_stress": ("rms_stress", "rms_stress", "tetrahedra", [f"stress_{c}" for c in _T]),
+}
+#: and the share of each mode that moves with the base, saved with a rigid_response only
+RIGID_FIELDS = {
+    "rigid_response_coefficient": ("rigid_response_coefficient", "rigid_response_coefficient", "modes", None),
 }
 #: and those at the response points, saved when the document names points
 POINT_FIELDS = {
@@ -247,6 +252,7 @@ def _slots_spectrum():
                 q(f"{d}.spectral_acceleration", "spectral_acceleration", ("TA",)),
                 q(f"{d}.spectral_displacement", "spectral_displacement", ("TA",)),
                 {"pattern": f"{p}.combination", "kind": "enum", "values": list(COMBINATIONS), "required": True},
+                {"pattern": f"{p}.rigid_response", "kind": "enum", "values": list(RIGID_RESPONSES)},
                 q("zero_period_acceleration", "zero_period_acceleration", default=None,
                   default_reason="absent: no missing-mass correction")]
     inside = f"{SPECTRUM} reads the spectrum from design_spectrum: write design_spectrum."
@@ -270,7 +276,7 @@ def _slots_random():
     return _rows(RANDOM, extra, {
         **{key: f"{words}; a design spectrum belongs to {SPECTRUM}" for key in (
             "design_spectrum", "period", "spectral_acceleration", "spectral_displacement", "combination",
-            "zero_period_acceleration")},
+            "zero_period_acceleration", "rigid_response")},
         **{key: f"{RANDOM} takes response_points: {{name: [x, y, z]}}, not mesh numbers" for key in (
             "response_nodes", "response_elements")}})
 
@@ -462,6 +468,11 @@ def validate_response_spectrum3d(doc) -> None:
     a0 = p.get("zero_period_acceleration")
     if a0 is not None and not (math.isfinite(a0) and a0 >= 0):
         _refuse(f"{path}.zero_period_acceleration: at least 0", f"{path}.zero_period_acceleration", "E-DOMAIN")
+    if p.get("rigid_response") is not None and not a0:
+        at = f"{path}.zero_period_acceleration"
+        _refuse(f"{at}: rigid_response needs it above 0: the part of a mode that moves with the base is the zero-period "
+                "acceleration over the mode's spectral acceleration, and it is not guessed from the spectrum", at,
+                "E-KEY-MISSING" if a0 is None else "E-DOMAIN")
 
 
 def damping_ratios(p):
@@ -610,7 +621,8 @@ def spectrum_inputs(doc, mesh, fixed):
     a0 = p.get("zero_period_acceleration")
     return {**_solid_inputs(doc, mesh, fixed),
             "spectrum": DesignSpectrum(modal_damping_ratio=float(spec["modal_damping_ratio"]), **arrays),
-            "combination": p["combination"], "zero_period_acceleration": None if a0 is None else float(a0)}
+            "combination": p["combination"], "zero_period_acceleration": None if a0 is None else float(a0),
+            "rigid_response": p.get("rigid_response")}
 
 
 def response_point_nodes(doc, mesh) -> dict:
@@ -692,7 +704,7 @@ def _modes(count) -> str:
 def _warn_combination(doc, mesh, response, inputs):
     """The warnings of a response spectrum's modes and their combination (``galerkin.response_spectrum3d.combination_checks``).
     ``inputs`` are the arguments of its solve on ``mesh``; the mode after the last is looked for only where it decides."""
-    from galerkin.response_spectrum3d import combination_checks, next_natural_frequency
+    from galerkin.response_spectrum3d import combination_checks, next_natural_frequency, rigid_response_coefficient
     spectrum = inputs["spectrum"]
     found, count = combination_checks(response, spectrum=spectrum), len(response.natural_frequency)
     following = None
@@ -717,16 +729,24 @@ def _warn_combination(doc, mesh, response, inputs):
               f"natural frequencies lie close together, and \"srss\" takes their peaks as unrelated: \"cqc\" changes a "
               f"largest displacement, stress or base shear by {_percent(found.close_modes_change)}. Use \"cqc\"")
     if (found.rigid_range_change or 0) > CHANGE:
-        _warn(doc, RIGID_MODES, "combination",
-              (f"the {_modes(count)} lie{'s' if count == 1 else ''}" if found.rigid_modes == count else
-               f"{found.rigid_modes} of the {count} modes lie{'s' if found.rigid_modes == 1 else ''}")
-              + " where the spectrum has come down to the zero-period acceleration: such modes move with the base and peak "
-              "together, but the combination takes them, and the mass left out, as unrelated. Added "
-              f"with their signs they change a largest displacement, stress or base shear by "
-              f"{_percent(found.rigid_range_change)}. "
-              + ("Every mode is there: the peak is the static answer under the zero-period acceleration "
-                 "(mechanics.elasticity3d with body_force_density)" if found.rigid_modes == count else
-                 f"Ask only the {count - found.rigid_modes} below that range (mode_count) and give zero_period_acceleration"))
+        change = _percent(found.rigid_range_change)
+        if response.zero_period_acceleration:
+            below = int(np.sum(rigid_response_coefficient(
+                frequency=response.natural_frequency, spectrum=spectrum,
+                zero_period_acceleration=response.zero_period_acceleration) == 0))
+            _warn(doc, RIGID_MODES, "combination",
+                  "above the peak of the spectrum a mode moves partly with the base, and those parts and the mass left out come "
+                  f"together, but \"{response.combination}\" takes them as unrelated. Added with their signs they change a largest "
+                  f"displacement, stress or base shear by {change}; the peaks are probably too small. Set rigid_response: "
+                  "\"lindley_yow\", which adds them so"
+                  + (f". It leaves the {_modes(below)} below the peak to \"{response.combination}\", and with several there the "
+                     "peaks can stay too small" if below else ""))
+        else:
+            _warn(doc, RIGID_MODES, "combination",
+                  f"{found.rigid_modes} of the {count} modes lie where the spectrum has come down to its flat end: they move with "
+                  "the base and peak together, but the combination takes them as unrelated. Added with their signs they "
+                  f"change a largest displacement, stress or base shear by {change}. Give zero_period_acceleration and "
+                  "rigid_response: \"lindley_yow\"")
 
 
 def _percent(change):
@@ -1185,7 +1205,8 @@ class ResponseSpectrum3DRunResult(_ModalResult):
 
     def engine_fields(self) -> dict:
         corrected = self.response.zero_period_acceleration is not None
-        return {**SPECTRUM_FIELDS, **(MISSING_MASS_FIELDS if corrected else {})}
+        return {**SPECTRUM_FIELDS, **(MISSING_MASS_FIELDS if corrected else {}),
+                **(RIGID_FIELDS if self.response.rigid_response else {})}
 
     def peak_displacement_by_axis(self) -> dict:
         """``{axis: (m, node)}``: the largest combined displacement of each component. The three do not happen
@@ -1205,6 +1226,8 @@ class ResponseSpectrum3DRunResult(_ModalResult):
         result["combination"] = r.combination
         result["zero_period_acceleration"] = (None if r.zero_period_acceleration is None
                                               else vo(r.zero_period_acceleration, "zero_period_acceleration"))
+        if r.rigid_response:
+            result["rigid_response"] = r.rigid_response
         result["missing_mass"] = vo(r.missing_mass, "effective_mass")
         result["modes"] = [
             {"index": i + 1, "frequency": vo(r.natural_frequency[i], "frequency"),
@@ -1213,7 +1236,9 @@ class ResponseSpectrum3DRunResult(_ModalResult):
              "effective_mass_ratio": vo(r.effective_mass_ratio[i], "effective_mass_ratio"),
              "cumulative_effective_mass_ratio": vo(r.cumulative_effective_mass_ratio[i],
                                                    "cumulative_effective_mass_ratio"),
-             "spectral_acceleration": vo(r.spectral_acceleration[i], "spectral_acceleration")}
+             "spectral_acceleration": vo(r.spectral_acceleration[i], "spectral_acceleration"),
+             **({"rigid_response_coefficient": vo(r.rigid_response_coefficient[i], "rigid_response_coefficient")}
+                if r.rigid_response else {})}
             for i in range(len(r.natural_frequency))]
         result["peak_displacement_by_axis"] = self._by_axis("displacement")
         result["peak_stress_by_component"] = self._stress_summary()

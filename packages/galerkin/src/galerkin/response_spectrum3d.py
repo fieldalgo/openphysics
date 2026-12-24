@@ -25,9 +25,12 @@ from ._solid_operators3d import SolidOperators, accepts
 from .core.checks import finite_scalar, positive_integer, real_array
 
 __all__ = ["CombinationChecks", "DesignSpectrum", "ResponseSpectrum3DResult", "combination_checks", "cqc_correlation",
-           "combine_modal_responses", "next_natural_frequency", "solve_response_spectrum_3d"]
+           "combine_modal_responses", "next_natural_frequency", "rigid_response_coefficient", "solve_response_spectrum_3d"]
 
 COMBINATIONS = ("srss", "cqc")
+RIGID_RESPONSES = ("lindley_yow",)
+#: the lowest-frequency peak of a spectrum begins at the first breakpoint with this share of the largest Sa
+_PEAK_SHARE = 0.95
 
 
 def _damping_ratio(value, name="modal_damping_ratio"):
@@ -163,6 +166,34 @@ def _combine(values, rho):
     return np.sqrt(np.maximum(square, 0.0))
 
 
+def _separated(values, rho, coefficient, residual):
+    """The modes' rigid parts and the ``residual`` added with their signs, their periodic parts by ``_combine``, and the two by
+    SRSS (NRC Regulatory Guide 1.92, revision 3, C.1.3 to C.1.5)."""
+    a = coefficient.reshape((-1,) + (1,) * (values.ndim - 1))
+    rigid = np.sum(a * values, axis=0) + (0.0 if residual is None else residual)
+    return np.sqrt(_combine(np.sqrt(1 - a * a) * values, rho) ** 2 + rigid ** 2)
+
+
+def rigid_response_coefficient(*, frequency, spectrum, zero_period_acceleration):
+    """The Lindley-Yow rigid response coefficient alpha of modes at ``frequency`` (Hz): the zero-period acceleration
+    (m/s^2) over Sa, at most 1, and 0 below the lowest-frequency peak of the ``spectrum`` (DesignSpectrum).
+
+    Its share alpha R of a mode's peak R moves with the base; the rest, sqrt(1 - alpha^2) R, is periodic (NRC Regulatory
+    Guide 1.92, revision 3, equations 6 and 9). Below the peak Sa falls again although such modes do not follow the base.
+    The peak begins at the first breakpoint with 95 % of the largest Sa.
+    """
+    f = _frequencies(frequency)
+    if not isinstance(spectrum, DesignSpectrum):
+        raise ValueError("spectrum must be a DesignSpectrum")
+    refuse_text("zero_period_acceleration", zero_period_acceleration)
+    a0 = finite_scalar(zero_period_acceleration, "zero_period_acceleration")
+    if a0 <= 0:
+        raise ValueError("zero_period_acceleration must be positive: the rigid part of a mode is measured against it")
+    values = spectrum.spectral_acceleration_at(frequency=spectrum.frequency)
+    peak = spectrum.frequency[int(np.argmax(values >= _PEAK_SHARE * values.max()))]
+    return np.where(f >= peak, np.minimum(1.0, a0 / spectrum.spectral_acceleration_at(frequency=f)), 0.0)
+
+
 @dataclass(frozen=True)
 class CombinationChecks:
     """What the choices of a response spectrum analysis may cost: the relative change of its largest combined values under
@@ -172,7 +203,7 @@ class CombinationChecks:
     missing_mass_change: float | None
     #: CQC instead of SRSS
     close_modes_change: float | None
-    #: the modes of the rigid range, and the missing mass, added with their signs
+    #: the rigid parts of the modes, and the missing mass, added with their signs (Lindley-Yow)
     rigid_range_change: float | None
     #: how many modes lie in the rigid range
     rigid_modes: int
@@ -223,9 +254,10 @@ def combination_checks(response, *, spectrum, frequency=None):
       response can be larger than the correction by that factor (upper bound). Within 5 % of a0 they move with the base,
       which is what the correction assumes. Only with a0 > 0.
     - Close modes: SRSS against CQC of the same modes. Only for an SRSS result.
-    - Rigid range: modes above which the spectrum stays within 5 % of a0 (of the last breakpoint when a0 is absent or 0
-      and the spectrum ends flat) move with the base and together, so their responses and the missing mass add with their
-      signs, and by SRSS to the other modes. Only with two or more contributions in that range.
+    - Rigid response: a mode above the peak of the spectrum moves partly with the base, and that part comes together with
+      those of the others and with the missing mass. With a0 > 0 the change to the combination that adds them with their
+      signs (``rigid_response_coefficient``); None for a result that has it. Without a0, when the spectrum ends flat, only the
+      modes from which on it stays within 5 % of its last breakpoint are taken, whole.
 
     The result is not changed. The forces of the modes are compared as base shear, displacement and stress.
     """
@@ -256,32 +288,36 @@ def combination_checks(response, *, spectrum, frequency=None):
             missing = 0.0
 
     rho = cqc_correlation(frequency=response.natural_frequency, modal_damping_ratio=spectrum.modal_damping_ratio)
+    used = response.rigid_response_coefficient
+    rests = rest or (None, None, None)
     close = None
     if response.combination == "srss":
-        other = [_combine(m, rho) for m in modal]
-        if rest is not None:
-            other = [np.sqrt(c ** 2 + r ** 2) for c, r in zip(other, rest)]
-        close = _largest_change(other, combined)
+        zero = np.zeros(len(response.natural_frequency)) if used is None else used
+        close = _largest_change([_separated(m, rho, zero, r) for m, r in zip(modal, rests)], combined)
 
     level = a0 or (float(values[-1]) if abs(values[-2] / values[-1] - 1) <= _RIGID_FACTOR - 1 else None)
     rigid, change = np.zeros(len(response.natural_frequency), dtype=bool), None
     if level:
         rigid = np.array([highest_from(float(f)) <= _RIGID_FACTOR * level for f in response.natural_frequency])
-        if rigid.sum() + bool(a0) >= 2:
-            other = []
-            for k, m in enumerate(modal):
-                together = m[rigid].sum(axis=0) + (rest[k] if a0 else 0.0)
-                apart = _combine(m[~rigid], None if response.combination == "srss" else rho[np.ix_(~rigid, ~rigid)])
-                other.append(np.sqrt(together ** 2 + apart ** 2))
-            change = _largest_change(other, combined)
+    if used is None:
+        if a0:
+            share = rigid_response_coefficient(frequency=response.natural_frequency, spectrum=spectrum, zero_period_acceleration=a0)
+        else:
+            share = rigid.astype(float) if rigid.sum() >= 2 else np.zeros(len(rigid))
+        if share.any():
+            own = None if response.combination == "srss" else rho
+            change = _largest_change([_separated(m, own, share, r) for m, r in zip(modal, rests)], combined)
     return CombinationChecks(missing, close, change, int(rigid.sum()))
 
 
-def combine_modal_responses(values, *, frequency, modal_damping_ratio, combination):
+def combine_modal_responses(values, *, frequency, modal_damping_ratio, combination, rigid_response_coefficient=None,
+                            missing_mass_response=None):
     """Combine signed modal peaks ``values`` (modes, ...) by "srss" or "cqc", elementwise.
 
     ``frequency`` (Hz) and ``modal_damping_ratio`` (scalar or per mode) give the CQC correlation; SRSS
-    checks them the same way and ignores the cross terms.
+    checks them the same way and ignores the cross terms. With ``rigid_response_coefficient``, one alpha in [0, 1]
+    per mode, the parts alpha R and the ``missing_mass_response`` (...) are added with their signs, the parts
+    sqrt(1 - alpha^2) R by the rule, and the two sums by SRSS. ``missing_mass_response`` needs the coefficient.
     """
     refuse_text("values", values)
     r = real_array(values, "values")
@@ -289,7 +325,22 @@ def combine_modal_responses(values, *, frequency, modal_damping_ratio, combinati
     if r.ndim == 0 or r.shape[0] != f.size:
         raise ValueError("values must have one row per mode along the first axis")
     rho = cqc_correlation(frequency=f, modal_damping_ratio=modal_damping_ratio)
-    return _combine(r, None if _combination(combination) == "srss" else rho)
+    rho = None if _combination(combination) == "srss" else rho
+    if rigid_response_coefficient is None:
+        if missing_mass_response is not None:
+            raise ValueError("missing_mass_response is a rigid response; give rigid_response_coefficient too")
+        return _combine(r, rho)
+    refuse_text("rigid_response_coefficient", rigid_response_coefficient)
+    share = real_array(rigid_response_coefficient, "rigid_response_coefficient")
+    if share.shape != f.shape or np.any((share < 0) | (share > 1)):
+        raise ValueError("rigid_response_coefficient must have one value in [0, 1] per mode")
+    rest = None
+    if missing_mass_response is not None:
+        refuse_text("missing_mass_response", missing_mass_response)
+        rest = real_array(missing_mass_response, "missing_mass_response")
+        if rest.shape != r.shape[1:]:
+            raise ValueError("missing_mass_response must have the shape of one mode's values")
+    return _separated(r, rho, share, rest)
 
 
 @dataclass(frozen=True, eq=False)
@@ -300,7 +351,8 @@ class ResponseSpectrum3DResult(ResultSurface):
     stress (n, T, 3, 3), support reaction (n, N, 3) (the force the supports exert on the body, zero at
     free components) and base shear (n, 3). The combined fields have the same trailing shapes. With a
     zero-period acceleration the residual (missing-mass) fields are given and enter the combination by
-    SRSS; otherwise they are None.
+    SRSS; otherwise they are None. With a ``rigid_response`` they add with their signs to the rigid parts of the modes,
+    whose shares are ``rigid_response_coefficient`` (n,).
     """
 
     combination: str
@@ -328,6 +380,8 @@ class ResponseSpectrum3DResult(ResultSurface):
     stress: np.ndarray
     reaction_force: np.ndarray
     base_shear: np.ndarray
+    rigid_response: str | None = None
+    rigid_response_coefficient: np.ndarray | None = None
 
     BASIS = "3d"
     UNITS = MappingProxyType({
@@ -338,12 +392,12 @@ class ResponseSpectrum3DResult(ResultSurface):
         "modal_stress": "Pa", "modal_reaction_force": "N", "modal_base_shear": "N",
         "zero_period_acceleration": "m/s^2", "residual_displacement": "m", "residual_stress": "Pa",
         "residual_reaction_force": "N", "residual_base_shear": "N", "displacement": "m", "stress": "Pa",
-        "reaction_force": "N", "base_shear": "N"})
+        "reaction_force": "N", "base_shear": "N", "rigid_response_coefficient": "1"})
 
 
 def solve_response_spectrum_3d(mesh, *, youngs_modulus, poisson_ratio, mass_density, prescribed_displacement,
                                excitation_direction, spectrum, mode_count, combination="cqc",
-                               zero_period_acceleration=None):
+                               zero_period_acceleration=None, rigid_response=None):
     """Peak response of a supported solid to a design spectrum along one base direction.
 
     ``mesh`` is a Mesh3D (linear tetrahedra, which lock in bending) or a straight-sided QuadraticMesh3D,
@@ -353,7 +407,9 @@ def solve_response_spectrum_3d(mesh, *, youngs_modulus, poisson_ratio, mass_dens
     frequency of the lowest ``mode_count`` modes must lie within its breakpoints. Modal peaks are
     combined by ``combination`` "cqc" (default) or "srss" at the spectrum's damping ratio. With
     ``zero_period_acceleration`` a0 (m/s^2) the missing-mass response
-    (K^-1 M r - sum_i phi_i Gamma_i / omega_i^2) a0 is added by SRSS.
+    (K^-1 M r - sum_i phi_i Gamma_i / omega_i^2) a0 is added by SRSS. ``rigid_response`` "lindley_yow"
+    needs a0 > 0 and adds the parts of the modes that move with the base (``rigid_response_coefficient``) and the
+    missing-mass response with their signs; the rest follows ``combination`` and joins them by SRSS.
     """
     for name, value in (("youngs_modulus", youngs_modulus), ("poisson_ratio", poisson_ratio),
                         ("mass_density", mass_density), ("prescribed_displacement", prescribed_displacement),
@@ -369,6 +425,11 @@ def solve_response_spectrum_3d(mesh, *, youngs_modulus, poisson_ratio, mass_dens
         a0 = finite_scalar(zero_period_acceleration, "zero_period_acceleration")
         if a0 < 0:
             raise ValueError("zero_period_acceleration must be nonnegative")
+    if rigid_response is not None:
+        if not isinstance(rigid_response, str) or rigid_response not in RIGID_RESPONSES:
+            raise ValueError(f"rigid_response must be None or one of {RIGID_RESPONSES}")
+        if not a0:
+            raise ValueError("rigid_response needs a zero_period_acceleration above 0: the rigid part of a mode is that share of Sa")
     direction = real_array(excitation_direction, "excitation_direction")
     if direction.shape != (3,) or not np.linalg.norm(direction):
         raise ValueError("excitation_direction must be a finite nonzero Cartesian 3-vector")
@@ -453,6 +514,12 @@ def solve_response_spectrum_3d(mesh, *, youngs_modulus, poisson_ratio, mass_dens
         rest_base_shear = free_force.reshape(mesh.num_nodes, 3).sum(axis=0)
         residual_fields = (rest_displacement, rest_stress, rest_reaction, rest_base_shear)
         fields = [np.sqrt(c * c + r * r) for c, r in zip(fields, residual_fields)]
+    share = None
+    if rigid_response is not None:
+        share = rigid_response_coefficient(frequency=natural, spectrum=spectrum, zero_period_acceleration=a0)
+        fields = [_separated(m, rho, share, r) for m, r in
+                  zip((modal_displacement, modal_stress, modal_reaction, modal_base_shear), residual_fields)]
+        share.flags.writeable = False
 
     if not all(np.all(np.isfinite(a)) for a in fields):
         raise ValueError("response spectrum analysis produced nonfinite values")
@@ -464,4 +531,4 @@ def solve_response_spectrum_3d(mesh, *, youngs_modulus, poisson_ratio, mass_dens
     return ResponseSpectrum3DResult(
         combination, spectrum.modal_damping_ratio, natural, participation, effective, ratio, cumulative,
         total_mass, all_mode_mass, all_mode_mass - float(effective.sum()), sa, coordinate, modal_displacement,
-        modal_stress, modal_reaction, modal_base_shear, a0, *residual_fields, *fields)
+        modal_stress, modal_reaction, modal_base_shear, a0, *residual_fields, *fields, rigid_response, share)

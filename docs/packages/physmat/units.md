@@ -487,6 +487,7 @@ Selected menus:
 | `excitation_direction` (direction of a uniform base excitation; normalized) | 1 | `1` |
 | `period`, `frequency` (breakpoints of a [design response spectrum](../galerkin/response_spectrum3d.md); > 0) | s, Hz | `s ms` |
 | `spectral_acceleration` (pseudo-acceleration Sa = ω² Sd; > 0), `zero_period_acceleration` (a₀ of the missing-mass correction; ≥ 0) | m/s^2 | `mm/s^2 m/s^2` |
+| `rigid_response_coefficient` (share of a mode's peak that moves with the base, in a response spectrum; 0 to 1) | 1 | `1` |
 | `spectral_displacement` (Sd; > 0) | m | `um mm m in` |
 | `propagation_loss` | dB/m | `dB/m dB/cm dB/mm` |
 | `relative_humidity` | 1 | a bare number, `%` |

@@ -1,0 +1,8 @@
+{
+ "durations": {
+  "seconds": {
+   "tests/galerkin/test_rigid_response.py": 0.7,
+   "tests/galerkin/test_rigid_response_piping_benchmark.py": 0.2
+  }
+ }
+}

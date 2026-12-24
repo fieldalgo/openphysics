@@ -1728,6 +1728,8 @@ STRUCTURAL_DYNAMICS_DOCUMENT_OUTPUT_ONLY = {
     "participation_factor": "kg^(1/2)", "effective_mass": "kg", "effective_mass_ratio": "1",
     "modal_coordinate": "kg^(1/2) m", "base_shear": "N", "displacement_spectral_density": "m^2/Hz",
     "acceleration_spectral_density": "m^2/s^3", "miner_sum": "1", "repeats_to_failure": "1"}
+#: the registry addition of the rigid_response of galerkin.response_spectrum3d and its simcase documents
+RIGID_RESPONSE_MENUS = {"rigid_response_coefficient": ("1",)}
 #: the registry addition of simcase's em.transient_eddy3d documents: the backward-Euler steps before BDF2 starts
 TRANSIENT_EDDY3D_MENUS = {"backward_euler_step_count": ("1",)}
 #: the outputs of simcase's em.transient_eddy3d documents: the sources' work and the relative energy balance
@@ -2120,7 +2122,8 @@ def test_r11_every_menu_equals_the_design_table():
               ROTATING_MODES_OUTPUT_ONLY,
               LOW_MACH_MENUS,
               SMALL_SIGNAL_MENUS,
-              SMALL_SIGNAL_OUTPUT_ONLY)
+              SMALL_SIGNAL_OUTPUT_ONLY,
+              RIGID_RESPONSE_MENUS)
     assert set().union(*tables) == set(BASES) and sum(len(t) for t in tables) == len(BASES)
     for base, menu in {**DESIGN_MENUS, **PHASE2_MENUS, **PHASE3_MENUS, **PHASE3_L3_MENUS,
                        **PHASE3_L3_RADIUS_MENUS, **GROUP_INDEX_MENUS, **PML_SEARCH_MENUS, **MAGNETOSTATICS_MENUS,
@@ -3090,7 +3093,9 @@ def test_p2_names_are_legal_with_their_unit_and_places():
         assert units.quantity(name).places == ("result",) and units.quantity(name).unit == unit, name
     assert units.quantity("minimum_electric_potential").unit == units.quantity("maximum_electric_potential").unit == "V"
     assert units.quantity("admittance_per_depth").complex
-    assert len(units._ENTRIES) == 857 and len(names) == 1146
+    # the rigid response of a response spectrum adds rigid_response_coefficient (api, result): 857 and 1146 until then.
+    assert units.quantity("rigid_response_coefficient").places == ("api", "result")
+    assert len(units._ENTRIES) == 858 and len(names) == 1147
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal
