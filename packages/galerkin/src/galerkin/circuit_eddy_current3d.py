@@ -15,7 +15,7 @@ for BDF2, c = 1.5/dt, is kept too or replaced by conjugate gradients preconditio
 of the interruption rule, c = 100/dt, is always solved that way, so no circuit needs a third factorization.
 
 The gradients in the conductors, which K does not see, are checked by themselves after every solve and solved for by
-themselves where c M_sigma is too small for the factorization to hold them (_Gradients).
+themselves where c M_sigma is too small for the factorization to hold them (galerkin._conductor_gradients).
 
 A mesh with a hole (a void shaped like a ring) makes that matrix singular. A coil whose current goes through the hole is
 refused before anything is factorized; other problems on such a mesh are solved (galerkin._mesh_holes3d).
@@ -23,20 +23,18 @@ See docs/packages/galerkin/circuit_eddy_current_3d.md. NumPy and SciPy only.
 """
 from __future__ import annotations
 
-import warnings
 from collections.abc import Mapping
 from dataclasses import dataclass
 from types import SimpleNamespace
 
 import numpy as np
-import scipy.sparse as sp
-from scipy.sparse.csgraph import connected_components
 from scipy.sparse.linalg import LinearOperator, cg, splu
 
-from . import _mesh_holes3d
+from . import _conductor_gradients, _mesh_holes3d
 from . import circuit_eddy_current as _circuit
 from . import transient_eddy_current3d as _engine
 from ._coincident_faces3d import warn_coincident_boundary_faces
+from ._conductor_gradients import ConductorPotentialWarning
 from ._magnetostatics3d_common import check_driven_metal, current_load, curls, reluctivity, region_mask, wall_faces
 from ._magnetostatics3d_common import gauge as _gauge
 from .core.backend import is_live
@@ -56,8 +54,6 @@ _FACTORIZATIONS = ("two", "one")
 #: [1, 1.5]) and for the trial step of the interruption rule (spectrum in [1, 100])
 _BDF2 = (1e-12, 60)
 _TRIAL = (1e-10, 500)
-#: the most the gradient part of a solution may miss, of the largest term it is summed from (_Gradients)
-_GRADIENT = 1e-10
 #: test hooks for the registered injection checks (never set outside tests)
 INJECT = {"coil_reaction": 1.0, "conductance": 1.0, "iterations": None, "unchecked": False, "trial_factorized": False,
           "holes": True, "residual": True, "local_scale": False}
@@ -120,66 +116,6 @@ def _checked(matrix, x, b, c, solved=None):
                                  f"the field system of the step coefficient {c:.6g} 1/s")
 
 
-class ConductorPotentialWarning(UserWarning):
-    """The electric field in a conductor could not be computed to its digits; currents and flux densities are not affected."""
-
-
-class _Gradients:
-    """The part of the edge values that only ``c M`` determines: gradients inside the conductors.
-
-    A gradient that is 0 on the held edges has no curl, so ``K`` times it is 0 and the equation ``(K + c M) a = b`` tested with
-    it reads ``c G^T M a = G^T b``. Where ``c M`` is smaller than the rounding of ``K`` the solve of the whole matrix leaves
-    this part to rounding. ``corrected`` measures it without ``K`` and, where it is off, solves for it alone: a potential
-    problem on the conductors' nodes, with one factor for every ``c``."""
-
-    def __init__(self, space, mass, free):
-        held = np.setdiff1d(np.arange(space.num_edges), free)
-        n = space.mesh.num_nodes
-        ends = space.edges[held]
-        _, group = connected_components(sp.coo_array((np.ones(len(held)), (ends[:, 0], ends[:, 1])), shape=(n, n)), directed=False)
-        count, rows = int(group.max()) + 1, np.arange(len(free))
-        start, end = group[space.edges[free, 0]], group[space.edges[free, 1]]
-        gradient = sp.coo_array((np.r_[np.ones(len(free)), -np.ones(len(free))], (np.r_[rows, rows], np.r_[end, start])),
-                                shape=(len(free), count)).tocsr()
-        gradient.sum_duplicates()
-        gradient.eliminate_zeros()
-        block = mass[free][:, free]
-        conductance = (gradient.T @ block @ gradient).tocsr()
-        used = np.flatnonzero(conductance.diagonal() > 0)
-        _, part = connected_components(conductance[used][:, used], directed=False)
-        # A potential is free up to one constant per part. The group left out is the one of the largest conductance: its net
-        # current is what the others leave, and beside its own terms that of a poor conductor in the part would not be seen.
-        order = np.argsort(-conductance.diagonal()[used], kind="stable")
-        _, first = np.unique(part[order], return_index=True)
-        self.kept = np.delete(used, order[first])
-        self.gradient = gradient[:, self.kept]
-        self.block, self.size = block, abs(block)
-        self.test, self.test_size = self.gradient.T.tocsr(), abs(self.gradient).T.tocsr()
-        self.matrix, self.lu = conductance[self.kept][:, self.kept].tocsc(), None
-        self.unresolved = 0.0
-
-    def _left(self, c, x, load):
-        """``G^T b - c G^T M x`` and the largest share it has, at a node, of the terms it is summed from there. By node,
-        since a poor conductor beside a good one is as wrong as it would be alone."""
-        left = load - c*(self.test @ (self.block @ x))
-        size = c*(self.test_size @ (self.size @ np.abs(x))) + np.abs(load)
-        return left, float(np.max(np.abs(left)/np.maximum(size, np.finfo(float).tiny)))
-
-    def corrected(self, c, x, load):
-        """``x`` with the gradients in the conductors that ``load``, ``G^T b``, asks for; ``x`` itself where it has them."""
-        if not len(self.kept) or not np.all(np.isfinite(x)):
-            return x
-        for _ in range(4):
-            left, share = self._left(c, x, load)
-            if share <= _GRADIENT:
-                return x
-            if self.lu is None:
-                self.lu = spd_factor(splu, self.matrix)
-            x = x + self.gradient @ (self.lu.solve(left)/c)
-        self.unresolved = max(self.unresolved, self._left(c, x, load)[1])
-        return x
-
-
 class _Factorized:
     """Checked solves with a sparse LU of the symmetric positive definite matrix."""
 
@@ -188,9 +124,10 @@ class _Factorized:
         self.lu = spd_factor(splu, matrix.tocsc())
 
     def solve(self, b, gradient_load):
-        """``gradient_load``: ``G^T b`` without the terms that are 0 but for rounding (``_Gradients``)."""
-        solved = self.lu.solve(b)
-        return _checked(self.matrix, self.gradients.corrected(self.c, solved, gradient_load), b, self.c, solved)
+        """``gradient_load``: ``G^T b`` without the terms that are 0 but for rounding (``_conductor_gradients``)."""
+        return _conductor_gradients.settled(
+            b, self.matrix, self.lu.solve, lambda x: self.gradients.corrected(self.c, x, gradient_load), self.gradients.clean,
+            lambda x: _checked(self.matrix, x, b, self.c))
 
 
 class _Preconditioned:
@@ -232,7 +169,7 @@ class _Field3D(_circuit.FixedField):
         super().__init__(stiffness, mass, cotree, load, scale, 1.0, held)
         self.reaction, self.gradients = reaction, gradients
         # the current of a stranded coil flows outside the conductors: what its load has of their gradients is rounding
-        self.gradient_response = np.where(coil, 0.0, gradients.test @ (reaction*load[cotree]))
+        self.gradient_response = np.where(coil, 0.0, gradients.flow(reaction*load[cotree]))
         self.base, self.factorizations = base, factorizations
         self.factorized = self.iterations = 0
 
@@ -391,7 +328,7 @@ def solve_circuit_eddy_current_3d(mesh: Mesh3D, *, time, circuit, coils=None, co
         d = gradients[name] = phi[space.edges[:, 1]] - phi[space.edges[:, 0]]
         branches[name] = _circuit.Branch(-(mass @ d), 1.0, INJECT["conductance"]*float(d @ (mass @ d)))
 
-    gradient_part = _Gradients(space, mass, edges)
+    gradient_part = _conductor_gradients.Gradients(space, mass, edges)
 
     def held(at, edges):
         values = np.zeros(space.num_edges)
@@ -405,11 +342,7 @@ def solve_circuit_eddy_current_3d(mesh: Mesh3D, *, time, circuit, coils=None, co
         np.array([e.name in coils for e in circuit.elements if isinstance(e, _circuit.FieldBranch)])))
     a, rate, x, volts, amps, record = _circuit.march_circuit(system, t, dt, scheme)
 
-    if gradient_part.unresolved > _GRADIENT:
-        warnings.warn(f"the electric field in the conductors is only good to about {gradient_part.unresolved:.2g} of itself, and the "
-                      "vector potential and the Joule power with it: their conductivity spans too many decades, or the mesh has "
-                      "extreme element sizes. Currents and flux densities are not affected",
-                      ConductorPotentialWarning, stacklevel=2)
+    gradient_part.warn(mesh, sigma, 3)
 
     e = -rate
     for name, d in gradients.items():

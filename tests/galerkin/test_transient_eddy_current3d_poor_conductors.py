@@ -1,0 +1,113 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+"""3D transient eddy currents: the field inside conductors that the step's equations hardly see.
+
+Registered before the code. The vector potential's gradients in a conductor are fixed by sigma/dt alone; below the rounding
+of the curl-curl matrix they were up to 360 times too large, with the electric field and the losses, without a word.
+"""
+import circuit_eddy3d_cases as d3
+import magnetostatics3d_cases as g3
+import numpy as np
+import pytest
+from galerkin import _conductor_gradients as gradients
+from galerkin.eddy_current3d import Conductor, StrandedCoil
+from galerkin.magnetostatics import FrohlichBH
+from galerkin.magnetostatics3d import curl_current_density
+from galerkin.mesh3d import Mesh3D
+from galerkin.transient_eddy_current3d import solve_transient_eddy_current_3d
+
+IRON = {"iron": FrohlichBH(initial_relative_permeability=1000., saturation_flux_density=2.)}
+
+
+@pytest.fixture(scope="module")
+def case():
+    """(mesh, coil, tetrahedra of the floating metal): a toroid around it, a post "p" and iron from wall to wall."""
+    base = g3.toroid_mesh(7)
+    density = curl_current_density(base, lambda p: d3._ring(p, 0.3, 0.4, 0.5, 0.6, -0.1, 0.7))
+    x, y, z = base.nodes[base.tets].mean(axis=1).T
+    regions = np.where((x > 0.5) & (y > 0.5), 1, np.where((x < -0.5) & (y < -0.5), 2, 0))
+    mesh = Mesh3D(base.nodes, base.tets, regions=regions, region_names=["air", "p", "iron"], tagged_faces=base.tagged_faces)
+    return mesh, StrandedCoil(density), (np.abs(x) < 0.1) & (np.abs(y) < 0.1) & (z > 0.0) & (z < 0.6)
+
+
+def run(case, sigma, post=0.0, dt=1.0, **more):
+    mesh, coil, metal = case
+    r = solve_transient_eddy_current_3d(
+        mesh, time=np.linspace(0, 3*dt, 4), flux_walls=g3.BOX_WALLS, stranded_coils=[coil], **{"coil_current": {0: 1.0}, **more},
+        electrical_conductivity=np.where(metal, sigma, np.where(mesh.regions == 1, post, 0.0)))
+    return r, np.unique(r.space.tet_edges[metal])
+
+
+@pytest.mark.parametrize("post", [0.0, 1e7])
+@pytest.mark.parametrize("path, conductivities", [
+    ({}, (1e-5, 1e-9, 1e-14)), ({"magnetic_material": IRON}, (1e-5, 1e-14)), ({"solver": "hx-pcg", "fallback": "raise"}, (1e-5,))],
+    ids=["direct", "saturable", "hx-pcg"])
+def test_the_field_in_a_poor_conductor(case, path, conductivities, post):
+    """Far below the skin effect A and E do not depend on the conductivity, and the losses are proportional to it."""
+    if "solver" in path:
+        pytest.importorskip("pyamg")
+    fine, edges = run(case, 1e-2, post, **path)
+    for poor in conductivities:
+        r, _ = run(case, poor, post, **path)
+        assert d3.off(r.electric_field[1, edges], fine.electric_field[1, edges]) < 1e-7
+        if "solver" not in path:                         # the iteration has another gauge
+            assert d3.off(r.vector_potential[:, edges], fine.vector_potential[:, edges]) < 1e-7
+        if not post:
+            assert r.joule_power[1] == pytest.approx(fine.joule_power[1]*poor/1e-2, rel=1e-6)
+
+
+def _post(case, **drive):
+    mesh, _, _ = case
+    ends = g3.region_faces(mesh, "p", "z0"), g3.region_faces(mesh, "p", "z1")
+    return run(case, 1e-9, 1e-3, dt=1e6, conductors=[Conductor("p", ends)], **drive)
+
+
+def test_a_conductor_driven_by_its_current_and_by_its_voltage(case):
+    """The voltage that a current needs drives the same field, and at a large voltage and a long step the potential in the
+    metal beside it is still that of the coil."""
+    by_current, edges = _post(case, conductor_current={0: 0.5})
+    voltage = by_current.conductor_voltage[:, 0]
+    by_voltage, _ = _post(case, conductor_voltage={0: lambda t: voltage[int(round(t/1e6))]})
+    assert d3.off(by_voltage.vector_potential, by_current.vector_potential) < 1e-7
+    assert by_voltage.conductor_current[1:, 0] == pytest.approx(0.5, rel=1e-9)
+
+
+def test_injected_faults(case, monkeypatch):
+    fine, edges = run(case, 1e-2)
+
+    def wrong(name, change):
+        with monkeypatch.context() as patch:
+            patch.setattr(gradients.Steps, name, change)
+            try:
+                return d3.off(run(case, 1e-14, 1e7)[0].vector_potential[:, edges], fine.vector_potential[:, edges])
+            except ValueError:
+                return np.inf
+    off = gradients.Steps._off
+
+    def overall(self, c, x, history, voltage, current):
+        left, _ = off(self, c, x, history, voltage, current)
+        size = self.basis_size @ (self.magnitude @ (c*np.abs(x) + np.abs(history)))
+        return left, float(np.max(np.abs(left))/max(np.max(size), 1e-300))
+    assert wrong("step", lambda self, c, x, history, voltage, current: (x, voltage)) > 1
+    assert wrong("_off", overall) > 1e-6
+    good = _post(case, conductor_current={0: 0.5})[0]
+    with monkeypatch.context() as patch:                      # the current's own term left out
+        patch.setattr(gradients.Steps, "_off", lambda self, c, x, h, v, i: off(self, c, x, h, v, 0*i))
+        try:
+            assert d3.off(_post(case, conductor_current={0: 0.5})[0].conductor_voltage, good.conductor_voltage) > 1e-3
+        except ValueError:
+            pass
+
+
+def test_conductors_that_touch_with_a_huge_contrast_are_said(case, recwarn):
+    mesh, coil, metal = case
+    run(case, 1e-9, 1e7)                                       # 1e16 apart, but they do not touch
+    assert not [w for w in recwarn if w.category is gradients.ConductorPotentialWarning]
+    upper = metal & (mesh.nodes[mesh.tets].mean(axis=1)[:, 2] > 0.3)
+    for ratio, said in ((1e11, False), (1e13, True)):
+        sigma = np.where(upper, ratio, 1.0)*metal
+        assert gradients.contrast(mesh, sigma) == ratio
+        recwarn.clear()
+        solve_transient_eddy_current_3d(mesh, time=[0.0, 1.0], electrical_conductivity=sigma, flux_walls=g3.BOX_WALLS,
+                                        stranded_coils=[coil], coil_current={0: 1.0})
+        assert said == bool([w for w in recwarn if w.category is gradients.ConductorPotentialWarning])

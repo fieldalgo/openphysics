@@ -33,7 +33,9 @@ ports of 1/2 (I_{k-1} + I_k) (psi_k - psi_{k-1}), psi the scheme's own integral 
 coefficients applied to psi): V_k dt on a backward-Euler step, the flux-linkage increment plus the resistive part for
 a coil; second order under BDF2, and exact for the jump of a linear inductance. Each distinct step coefficient is
 factorized once (sparse LU; without driven circuits and from a certain mesh size on, in the nested-dissection order
-of core.dissection), and only the current one is held. Displacement current is absent; sigma and mu_r are real,
+of core.dissection), and only the current one is held. The gradients in the conductors, which K does not see, are
+checked by themselves after every step and solved for by themselves where the step's solve lost them
+(_conductor_gradients). Displacement current is absent; sigma and mu_r are real,
 linear and constant per tetrahedron. NumPy and SciPy only.
 """
 from __future__ import annotations
@@ -46,6 +48,7 @@ import numpy as np
 import scipy.sparse as sp
 from scipy.sparse.linalg import splu
 
+from . import _conductor_gradients
 from . import _magnetostatics3d_common as _common
 from . import _mesh_holes3d
 from ._coincident_faces3d import warn_coincident_boundary_faces
@@ -550,6 +553,7 @@ def _solve(mesh, *, time, electrical_conductivity, relative_permeability, flux_w
 
     S_steps = len(t)
     E = space.num_edges
+    gradient_part = _conductor_gradients.Steps(space, M, cot, d, cc)
     newton = np.zeros(S_steps, dtype=int)
     stop = np.zeros(S_steps, dtype=int)
     post = np.full(S_steps, np.nan)
@@ -593,8 +597,21 @@ def _solve(mesh, *, time, electrical_conductivity, relative_permeability, flux_w
             return max(float(np.max(absA @ np.abs(y) + np.abs(fnl))), float(np.max(np.abs(load), initial=0.0)),
                        history_scale, np.finfo(float).tiny)
 
-        def correction(st, grad):
-            """The Newton correction on the cotree edges, by the bordered tangent; its residual is checked."""
+        def held(y, sol):
+            """``sol`` with the gradients in the conductors that the corrected state ``y + sol`` must have."""
+            whole, volts = y.copy(), Vk.copy()
+            whole[cot] += sol[:len(cot)]
+            before = Gcc_inv @ (rhs0 - c * (Md[:, cc].T @ y)) if cc else np.zeros(0)
+            volts[cc] = before + sol[len(cot):len(cot) + len(cc)]
+            fixed, volts = gradient_part.step(c, whole, hist, volts, Ik)
+            sol = sol.copy()
+            sol[:len(cot)], sol[len(cot):len(cot) + len(cc)] = (fixed - y)[cot], volts[cc] - before
+            return sol
+
+        def correction(y, st, grad, scale):
+            """The Newton correction on the cotree edges, by the bordered tangent; its residual is checked. One that is
+            refused is tried again with its gradients in the conductors solved for alone: right to the check's limit, or
+            to the round-off floor, below which ``grad`` is the rounding of its terms."""
             T = material.tangent(st if not INJECT["secant_tangent"] else (*st[:3], st[5], *st[4:]))
             Tc = (A + T).tocsr()[cot][:, cot]
             blocks = [[Tc, sp.csr_matrix(Md[cot][:, cc]), sp.csr_matrix(-bw[cot][:, kv])],
@@ -610,7 +627,16 @@ def _solve(mesh, *, time, electrical_conductivity, relative_permeability, flux_w
             if not tangent or not _same(tangent[0], system):
                 tangent.clear()                          # released before the next one is built: at most one is held
                 tangent.extend((system, factorized(system)))
-            return _mesh_holes3d.checked(system, tangent[1].solve(rhs), rhs)[:len(cot)]
+            sol = tangent[1].solve(rhs)
+            try:
+                return _mesh_holes3d.checked(system, sol, rhs)[:len(cot)]
+            except ValueError:
+                if not np.all(np.isfinite(sol)):
+                    raise
+                sol = held(y, sol)
+                if np.max(np.abs(system @ sol - rhs)) <= NEWTON_FLOOR * scale:
+                    return sol[:len(cot)]
+                return _mesh_holes3d.checked(system, sol, rhs)[:len(cot)]
 
         y = start.copy()
         y[we] = x[we]
@@ -623,7 +649,7 @@ def _solve(mesh, *, time, electrical_conductivity, relative_permeability, flux_w
             if not np.isfinite(relative):
                 raise ValueError(f"step {k} (t = {tk:.6g} s): nonfinite residual at Newton iteration {count}")
             step = np.zeros(E)
-            step[cot] = correction(st, grad)
+            step[cot] = correction(y, st, grad, scale)
             update = float(np.max(np.abs(step)) / max(float(np.max(np.abs(y))), tiny))
             clause = 1 if relative <= _common.NEWTON_TOLERANCE and update <= _common.NEWTON_TOLERANCE else (
                 2 if relative <= NEWTON_FLOOR else 0)
@@ -633,7 +659,7 @@ def _solve(mesh, *, time, electrical_conductivity, relative_permeability, flux_w
                     z = y.copy()
                     for _ in range(POST_STOP_ITERATIONS):
                         sz = material.state(z)
-                        z[cot] += correction(sz, gradient(z, sz))
+                        z[cot] += correction(z, sz, gradient(z, sz), scale)
                     B0 = np.einsum("te,ted->td", y[space.tet_edges], material_curls)
                     B1 = np.einsum("te,ted->td", z[space.tet_edges], material_curls)
                     change = float(np.max(np.abs(B1 - B0)) / max(float(np.max(np.abs(B0))), tiny))
@@ -709,19 +735,35 @@ def _solve(mesh, *, time, electrical_conductivity, relative_permeability, flux_w
                 raise
         else:
             rhs = np.concatenate(rhs)
-            sol = lu.solve(rhs)
-            if not np.all(np.isfinite(sol)):
-                raise ValueError("the cotree block is singular: the domain is not topologically trivial")
-            _mesh_holes3d.checked(system, sol, rhs)
-            x[cot] = sol[:len(cot)]
-            if cc:
-                V[k, cc] = sol[len(cot):len(cot) + len(cc)]
+            ports = slice(len(cot), len(cot) + len(cc))
+
+            def held(sol, x=x, hist=hist, k=k, c=c):
+                """``sol`` with the gradients in the conductors that the step's equations ask for."""
+                whole, volts = x.copy(), V[k].copy()
+                whole[cot], volts[cc] = sol[:len(cot)], sol[ports]
+                fixed, volts = gradient_part.step(c, whole, hist, volts, I[k])
+                if fixed is whole:
+                    return sol
+                sol = sol.copy()
+                sol[:len(cot)], sol[ports] = fixed[cot], volts[cc]
+                return sol
+
+            def checked(sol, system=system, rhs=rhs):
+                if not np.all(np.isfinite(sol)):
+                    raise ValueError("the cotree block is singular: the domain is not topologically trivial")
+                return _mesh_holes3d.checked(system, sol, rhs)
+
+            sol = _conductor_gradients.settled(rhs, system, lu.solve, held, gradient_part.clean, checked, len(cot))
+            x[cot], V[k, cc] = sol[:len(cot)], sol[ports]
             if kv:
                 Ic[k, kv] = sol[len(cot) + len(cc):]
+        if hx or material is not None:
+            x, V[k] = gradient_part.step(c, x, hist, V[k], I[k])
         a[k] = x
         dadt[k] = c * x - hist
         I[k, vc] = Md[:, vc].T @ dadt[k] + G[np.ix_(vc, range(n))] @ V[k]
         Vc[k, kc] = res[kc] * Ic[k, kc] + bw[:, kc].T @ dadt[k]
+    gradient_part.warn(mesh, sigma, 4)
     work = _source_work(schedule, np.hstack([V, Vc]), np.hstack([I, Ic]))
     e = -dadt - V @ d.T
     power = np.einsum("se,se->s", e, (M @ e.T).T) + (Ic ** 2) @ res

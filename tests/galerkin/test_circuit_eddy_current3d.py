@@ -29,6 +29,7 @@ import transient_eddy_current3d_cases as t3
 from galerkin import circuit_eddy_current as cec
 from galerkin import circuit_eddy_current3d as c3
 from galerkin import _magnetostatics3d_common as common
+from galerkin import _conductor_gradients as gradients
 from galerkin import _mesh_holes3d as holes
 from galerkin import transient_eddy_current as plane
 from galerkin.circuit_eddy_current import (Circuit, CircuitInterruptionError, CurrentSource, Diode, FieldBranch,
@@ -469,14 +470,14 @@ def test_the_field_in_a_poor_conductor_injected_faults(monkeypatch):
     """What the test above sees without the correction, with it on the scale of the whole model, and with a load's rounding."""
     fine, edges, _ = _poor_metal(1e-2)
 
-    def wrong(name, change, owner=c3._Gradients, post=0.0):
+    def wrong(name, change, owner=gradients.Gradients, post=0.0):
         with monkeypatch.context() as patch:
             patch.setattr(owner, name, change)
             try:
                 return off(_poor_metal(1e-14, post)[0].vector_potential[:, edges], fine.vector_potential[:, edges])
             except CircuitFieldSolveError:
                 return np.inf
-    left, made = c3._Gradients._left, c3._Field3D.__init__
+    left, made = gradients.Gradients._left, c3._Field3D.__init__
 
     def overall(self, c, x, load):
         rest = left(self, c, x, load)[0]
@@ -492,9 +493,9 @@ def test_the_field_in_a_poor_conductor_injected_faults(monkeypatch):
 
 
 def test_sound_solves_are_not_touched_and_unresolved_ones_are_said(posts, monkeypatch):
-    kept, corrected = [], c3._Gradients.corrected
+    kept, corrected = [], gradients.Gradients.corrected
     with monkeypatch.context() as patch:
-        patch.setattr(c3._Gradients, "corrected", lambda self, c, x, load: kept.append(
+        patch.setattr(gradients.Gradients, "corrected", lambda self, c, x, load: kept.append(
             corrected(self, c, x, load) is x) or x)
         mesh, field, densities = posts
         solve_circuit_eddy_current_3d(
@@ -502,7 +503,7 @@ def test_sound_solves_are_not_touched_and_unresolved_ones_are_said(posts, monkey
                 VoltageSource("v", "s", "0", electric_potential=1.0), FieldBranch("p", "s", "0"), FieldBranch("q", "s", "0"),
                 Resistor("r", "s", "y", resistance=1.0), FieldBranch("a", "y", "0")]), **field)
     assert len(kept) > 3 and all(kept)
-    monkeypatch.setattr(c3, "_GRADIENT", 1e-25)                                      # below rounding: never reached
+    monkeypatch.setattr(gradients, "LIMIT", 1e-25)                                      # below rounding: never reached
     with pytest.warns(c3.ConductorPotentialWarning, match="only good to about"):
         _poor_metal(1e-9)
 

@@ -54,6 +54,11 @@ For the modified vector potential `A` (`E = -dA/dt - sum_k V_k grad phi0_k`):
   Inside a conductor the `sigma M / dt` term removes the gradient kernel, so every conductor edge stays an unknown.
   The step matrix `K + c M_sigma` on the cotree is symmetric positive definite. Each current-driven conductor and
   each voltage-driven coil borders it with one row and one column.
+- **Poor conductors and long steps.** Inside a conductor only `sigma M / dt` fixes the part of `A` that is a gradient, and it can be smaller than the
+  rounding of `K`. After every step the net current into each node of the conductors is checked by itself, with the current of each
+  current-driven conductor. Where it is off by more than 1e-10 of its terms, that part and the voltages of those conductors are solved for alone. This holds for the direct solve,
+  saturable iron and `hx-pcg`. A `ConductorPotentialWarning` says when 1e-10 is not reached. Until 2026-12-24 the electric field and the losses could be
+  wrong by a factor of 300 at 1e-9 S/m and steps of 1 s, without a word. On 373 random problems (1e-10 to 1e8 S/m, steps of 1e-9 to 1e6 s) `A` and `E` are now within 3e-8 of a reference in extended precision.
 - **Why this formulation.** It reuses the validated time-harmonic engine unchanged, so the sinusoidal steady state
   can be compared with it edge by edge on the same mesh. A T–Ω formulation would need cuts for multiply connected
   conductors and coils. A Coulomb-gauged A–φ formulation adds a nodal potential and a constraint with no gain for
@@ -499,8 +504,8 @@ without a fallback; all were):
 - The accuracy is relative to the largest field of the run so far: after a source is switched off, a field that
   dropped to 1e-6 of the largest agreed with the direct solve to 6.2e-9 of itself (2.5e-9 with a 100 S/m conductor),
   one that dropped to 1e-12 only to 6.4e-3 of itself without a conductor; both within 3e-14 of the largest field.
-- A very weak conductor beside a good one loses relative accuracy: at a conductivity contrast of 1e13 the weak part's
-  current density was off by 0.49 of itself (the tolerances are relative to the whole field).
+- A very weak conductor in contact with a good one loses relative accuracy. In one bar with a weak and a good half, the electric fields of the weak half from the
+  direct solve and from `hx-pcg` differed by 6e-10 of the largest at a conductivity ratio of 1e8, by 2e-6 at 1e11 and by 2e-3 at 1e13. Above 1e12 a `ConductorPotentialWarning` says so.
 - `fallback` applies to `solver="hx-pcg"` only: `"raise"` or `"direct"` with the direct solver is refused.
 - A port voltage that falls to almost nothing after a ramp is known only to rounding, with either solver. On G9's
   current transformer the secondary voltage after the ramp is about 1e-13 V, against 1.1e-4 V during it. Changing σ
