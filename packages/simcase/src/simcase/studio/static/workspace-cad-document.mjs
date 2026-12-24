@@ -165,8 +165,14 @@ export function changeCadUnit(doc,unit){
  return next;
 }
 
+/** Whether a document imports a body (a STEP or IGES import), whose faces are named only by number. */
+export const cadImports=doc=>JSON.stringify(doc?.commands??[]).includes('"op":"import"')||(doc?.parts??[]).some(p=>JSON.stringify(p?.commands??[]).includes('"op":"import"'));
+/** A replay request's body: the document, and for a model that imports a body `face_geometry` (version 16 section 10),
+ * so each plane and cylinder of its face table carries its geometry for the face list's words; the option changes nothing
+ * else in the reply and enters no mesh key. */
+export const cadReplayBody=doc=>cadImports(doc)?{doc,face_geometry:true}:{doc};
 export async function replayCad(doc,request){
- const result=await request(CAD_REPLAY,{doc});
+ const result=await request(CAD_REPLAY,cadReplayBody(doc));
  // the reply and document go with the error, so that a caller can word the refusal (cadRefusal) in both languages
  if(!result.ok)throw Object.assign(new Error(result.refused||'CAD replay failed.'),{reply:result,doc});
  return result;
