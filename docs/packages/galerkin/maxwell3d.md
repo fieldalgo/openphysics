@@ -427,7 +427,8 @@ through the layer code with no layer changes the B0 hashes.
   order 2 are not offered.
 - The port condition is first order. Higher modes reaching a port are absorbed with
   the TE10 β, so ports must be far enough from discontinuities for those modes to have
-  decayed.
+  decayed. `scattering_matrix_3d` returns `higher_mode_error`, (P, P): what each port adds to the error of S by it, estimated
+  from the modes on the port. Above about 0.03 in all, lengthen the guide; no mesh mends it (0.54 was measured).
 - The absorbing condition is first order; the optional perfectly matched layer is Cartesian, with
   vacuum inside it, and not offered for modal ports or sweeps.
 - Material constants are constant per tetrahedron.

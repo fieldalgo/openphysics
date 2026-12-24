@@ -2445,6 +2445,10 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "on hollow guides the error scatters by a factor of 50 about it"
   - **Next action:** "halve `element_size` once more, or go to `element_order` 2, and compare"
   - **Impact:** Driven 3D guide documents (`em.driven3d`): not established: "53 of the 58 warned guides solved again at the size to try"
+- **Item** ([Is a port far enough from the dielectric?](../packages/simcase/em_driven3d.md#is-a-port-far-enough-from-the-dielectric)): Judged on 191 new random guides (dielectric boxes over a part of the width, the height or both, or over all; 0.03 to 1.2 widths from the ports): 58 warned guides solved again with the lengths to try; Threshold: no warning, change ≤ 0.05; Measured: **not met**: 1 still warns; the largest change is 0.042
+  - **Cause:** "The length assumes that the obstacle sends out the same modes when the port moves, which a strong one near a resonance need not do."
+  - **Next action:** "Solve again with the lengths: a warning that stays names what is left."
+  - **Impact:** Driven 3D guide documents (`em.driven3d`): not established: "1 still warns; the largest change is 0.042"
 
 ### [em_moving_conductor3d.md](../packages/simcase/em_moving_conductor3d.md)
 

@@ -115,12 +115,19 @@ class TimeHarmonicElectricField3DResult(ResultSurface):
 
 @dataclass(frozen=True, eq=False)
 class ScatteringMatrix3DResult(ResultSurface):
-    """The (P, P) scattering matrix S[q, d] of the ports in ``port_faces`` order (exp(-i omega t))."""
+    """The (P, P) scattering matrix S[q, d] of the ports in ``port_faces`` order (exp(-i omega t)).
+
+    higher_mode_error: (P, P), an estimate of what port q adds to the error of S by absorbing its higher modes with the TE10
+    constant, for unit incidence at port d: sum over the modes of cutoff wavenumber up to 5.5 pi / a of
+    |gamma - beta| / (2 beta) times the mode's power norm over that of TE10. A port far from every discontinuity has 0 but
+    for the mesh; above about 0.03 move the port away.
+    """
 
     scattering_parameter: np.ndarray
+    higher_mode_error: np.ndarray
 
     BASIS = "3d"
-    UNITS = MappingProxyType({"scattering_parameter": "1"})
+    UNITS = MappingProxyType({"scattering_parameter": "1", "higher_mode_error": "1"})
 
 
 def _frequency(value):
@@ -240,6 +247,49 @@ def _mode_vector(space, port):
     local = np.einsum("fq,fq,fqe->fe", aw, e10, w[..., port.axis_short])
     out = np.zeros(space.num_edges)
     np.add.at(out, ids.ravel(), local.ravel())
+    return out
+
+
+#: the higher modes that ``higher_mode_error`` counts: cutoff wavenumber up to this many pi / a
+_HIGHER_MODE_CUTOFF = 5.5
+
+
+def _higher_modes(port, k0):
+    """``(TE or TM, m, n, gamma)`` of the port's modes above TE10 up to ``_HIGHER_MODE_CUTOFF``: n x curl E = -i gamma E_t for
+    the outgoing mode, gamma = beta_mn (TE) or k0^2 / beta_mn (TM), Im beta_mn > 0 below cutoff."""
+    limit = _HIGHER_MODE_CUTOFF * np.pi / port.a
+    out = []
+    for m in range(int(_HIGHER_MODE_CUTOFF) + 1):
+        for n in range(int(_HIGHER_MODE_CUTOFF * port.b / port.a) + 1):
+            cutoff = np.pi * np.hypot(m / port.a, n / port.b)
+            if (m, n) in ((0, 0), (1, 0)) or cutoff > limit:
+                continue
+            beta = np.sqrt(k0 ** 2 - cutoff ** 2 + 0j)
+            out.append(("TE", m, n, beta))
+            if m and n:
+                out.append(("TM", m, n, k0 ** 2 / beta))
+    return out
+
+
+def _higher_mode_vectors(space, port, order, modes):
+    """l_i = int_port e_m . W_i,t dS of the modes, normalized to int |e_m|^2 dS = 1: (num_dofs, modes)."""
+    if order == 1:
+        ids, values, points, weight = _surface_whitney(space, port.faces)
+        size = space.num_edges
+    else:
+        values, points, weight = space.face_functions(port.faces)
+        ids, size = space.face_dofs(port.faces), space.num_dofs
+    a, b = port.a, port.b
+    x = np.pi / a * (points[..., port.axis_long] - port.origin_long)
+    y = np.pi / b * (points[..., port.axis_short] - space.mesh.nodes[port.faces][..., port.axis_short].min())
+    out = np.zeros((size, len(modes)))
+    for k, (kind, m, n, _gamma) in enumerate(modes):
+        along, across = np.cos(m * x) * np.sin(n * y), np.sin(m * x) * np.cos(n * y)
+        p, q = (n / b, -m / a) if kind == "TE" else (m / a, n / b)
+        norm = np.sqrt((p * p + q * q) * a * b / 4.0 * (1.0 if m and n else 2.0))
+        local = np.einsum("fq,fqe->fe", weight * p * along, values[..., port.axis_long])
+        local += np.einsum("fq,fqe->fe", weight * q * across, values[..., port.axis_short])
+        out[:, k] = np.bincount(ids.ravel(), local.ravel(), size) / norm
     return out
 
 
@@ -473,15 +523,25 @@ def scattering_matrix_3d(mesh, *, frequency, relative_permittivity, port_faces, 
     drive) driven from each port in turn.
 
     Arguments as for ``solve_time_harmonic_electric_field_3d``. Returns a ScatteringMatrix3DResult with
-    S[q, d] the TE10 amplitude at port q for unit incidence at port d.
+    S[q, d] the TE10 amplitude at port q for unit incidence at port d, and ``higher_mode_error``, which says
+    whether a port is too near a discontinuity.
     """
     order, space, ports, geometry, betas, modes, free, lu = _setup(mesh, frequency, relative_permittivity,
                                                                    port_faces, absorbing_faces, element_order,
                                                                    solver, relative_tolerance, pml)
     size = space if order == 1 else space.num_dofs
-    matrix = np.column_stack([_solve_port(size, geometry, betas, modes, free, lu, d)[1] for d in range(len(ports))])
-    matrix.flags.writeable = False
-    return ScatteringMatrix3DResult(scattering_parameter=matrix)
+    solved = [_solve_port(size, geometry, betas, modes, free, lu, d) for d in range(len(ports))]
+    matrix = np.column_stack([s for _x, s in solved])
+    edges, k0 = (_EdgeSpace3D(mesh) if order == 1 else space), 2.0 * np.pi * float(frequency) / _C0
+    error = np.zeros((len(ports), len(ports)))
+    for q, (port, beta) in enumerate(zip(geometry, betas)):
+        higher = _higher_modes(port, k0)
+        vectors = _higher_mode_vectors(edges, port, order, higher)
+        weight = np.array([abs(gamma - beta) / (2.0 * beta) for _kind, _m, _n, gamma in higher])
+        for d, (x, _s) in enumerate(solved):
+            error[q, d] = weight @ np.abs(vectors.T @ x) ** 2 / (0.5 * port.a * port.b)
+    matrix.flags.writeable = error.flags.writeable = False
+    return ScatteringMatrix3DResult(scattering_parameter=matrix, higher_mode_error=error)
 
 
 @dataclass(frozen=True, eq=False)
