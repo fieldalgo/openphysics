@@ -16,6 +16,8 @@ is visible before any warning. Then the scale checks the tagged element size mak
   every shape number a whole number, a diagonal above 10 m); for waveguide modes, a smallest
   feature outside 1e-3..1e3 vacuum wavelengths or a domain above 1e4 of them;
 - ``W-CAVITY-SCALE``: cavity size times target frequency over c outside 0.1..100;
+- ``I-SHAPE-CLIPPED``: a rectangle or trapezoid reaches outside the domain, which cuts it; ``W-REGION-COVERED``: such a
+  rectangle covers the whole domain, so that the background or an earlier shape has no part of it;
 - ``W-DEPTH-RATIO``: depth over the in-plane diagonal outside 1e-6..1e6;
 - ``W-TOP-IS-A-SIDE``: the sides of a stack of layers named where its ends may be meant, at the key that
   names them (``stack_sides``); acknowledged at the component;
@@ -359,6 +361,66 @@ def _line(result, comp: _Component) -> str:
     return head + "; ".join(parts)
 
 
+def _boxes(result, comp: _Component) -> list[tuple]:
+    """``(path, region name, material, type, (xmin, xmax, ymin, ymax) in pm)`` of each 2D shape, in the document's order;
+    the box is None for another type: a circle or a polygon cut by a symmetry side is how such a part is written."""
+    out = []
+    if comp.features or result.geometry_model is not None:
+        shapes = [(f"{comp.path}.features[{i}]", f.name, f.material, f.type, f.data) for i, f in enumerate(comp.features)]
+    else:
+        def pm(i, s):
+            at = f"geometry.shapes[{i}]."
+            return {k: result.pm[at + k] for k in ("x", "y", "w", "h") if at + k in result.pm}
+        shapes = [(f"geometry.shapes[{i}]", s.get("name"), s.get("material"), s.get("type"), pm(i, s))
+                  for i, s in enumerate((result.si.get("geometry") or {}).get("shapes") or []) if isinstance(s, dict)]
+    for path, name, material, kind, d in shapes:
+        box = None
+        if kind == "rect" and {"x", "y", "w", "h"} <= d.keys():      # a missing number is the kind's to refuse
+            box = (d["x"], d["x"] + d["w"], d["y"], d["y"] + d["h"])
+        elif kind == "trapezoid":
+            half = max(d["w"], d["w_top"]) / 2
+            box = (d["cx"] - half, d["cx"] + half, d["y"], d["y"] + d["h"])
+        out.append((path, name, material, kind, box))
+    return out
+
+
+def _outside(result, comp: _Component) -> list[Diagnostic]:
+    """``I-SHAPE-CLIPPED`` and ``W-REGION-COVERED`` of a 2D component."""
+    if comp.dimension == "3d" or len(comp.extents_pm) != 2:
+        return []
+    boxes, out = _boxes(result, comp), []
+    if result.geometry_model is not None:
+        background = result.geometry_model.components[comp.path.removeprefix("geometry.components.")].background
+    else:
+        background = result.si["geometry"].get("background") or {}
+    scale = _unit_factor(comp.unit)
+
+    def shown(lo, hi):
+        return f"{_g(Fraction(lo) / 10 ** 12 / scale)} to {_g(Fraction(hi) / 10 ** 12 / scale)} {comp.unit}"
+    for i, (path, name, material, kind, box) in enumerate(boxes):
+        if box is None:
+            continue
+        beyond = [(a, box[2 * k:2 * k + 2], comp.extents_pm[k]) for k, a in enumerate("xy")
+                  if box[2 * k] < comp.extents_pm[k][0] - 1 or box[2 * k + 1] > comp.extents_pm[k][1] + 1]
+        # one wholly outside is left to the mesh step, which drops it with a warning (W-SHAPE-DROPPED)
+        apart = any(box[2 * k] >= hi or box[2 * k + 1] <= lo for k, (lo, hi) in enumerate(comp.extents_pm))
+        if not beyond or apart:
+            continue
+        where = " and ".join(f"{a} = {shown(*own)}, the domain {a} = {shown(*domain)}" for a, own, domain in beyond)
+        lost = []
+        if kind == "rect" and all(box[2 * k] <= lo + 1 and box[2 * k + 1] >= hi - 1 for k, (lo, hi) in enumerate(comp.extents_pm)):
+            lost = [("background", background.get("material"))] + [(b[1], b[2]) for b in boxes[:i]]
+            lost = [f"{n!r} ({m})" for n, m in lost if isinstance(m, str) and m != material]
+        if lost:
+            out.append(Diagnostic("W-REGION-COVERED", path, (
+                f"shape {name!r} reaches outside the domain ({where}) and covers all of it: nothing is left of {' and '.join(lost)}. "
+                "Check its size and the domain")))
+        else:
+            out.append(Diagnostic("I-SHAPE-CLIPPED", path, (
+                f"shape {name!r} reaches outside the domain, which cuts it: it has {where}")))
+    return out
+
+
 def _cavity_ratio(result, comp: _Component) -> float | None:
     if comp.dimension != "3d":
         return None
@@ -450,6 +512,8 @@ def cross_checks(result, doc) -> None:
                 found.append(Diagnostic("W-GEOMETRY-SCALE", comp.path, (
                     f"the smallest feature is {_g(small)} and the domain {_g(big)} vacuum wavelengths "
                     f"({_g(lam)} m); check length_unit")))
+        for d in _outside(result, comp):                                 # accept stands on the component
+            result.diagnostics.append(_accepted(result, comp.path, d))
         ratio = _cavity_ratio(result, comp)
         if ratio is not None and not 0.1 <= ratio <= 100:
             found.append(Diagnostic("W-CAVITY-SCALE", comp.path, (
