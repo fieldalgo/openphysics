@@ -300,7 +300,15 @@ _RATES = {"stored_heat": "heat_storage_rate_per_depth", "generated_heat": "gener
           "reaction_heat": "reaction_heat_rate_per_depth",
           "outward_prescribed_heat": "outward_prescribed_heat_rate_per_depth",
           "outward_convective_heat": "outward_convective_heat_rate_per_depth",
-          "advective_heat": "advective_heat_rate_per_depth"}
+          "advective_heat": "advective_heat_rate_per_depth",
+          "exterior_enthalpy_outflow_heat": "exterior_enthalpy_outflow_rate_per_depth"}
+#: the engine's balance of the solve closes on these (advective_heat is int rho_c u . grad T, the operator's term)
+_CLOSING = _TOTALS
+#: a step whose largest balance term is at most this share of the run's largest rate is not judged
+BALANCE_FLOOR = 1e-6
+#: nor one whose largest term is at most this share of its gross scale (balance_gross_scale_per_depth): the net terms
+#: are differences of absolute enthalpies and stored heats, rounded at about 1e-15 of them (amendment 2)
+GROSS_FLOOR = 1e-10
 
 
 @dataclass
@@ -420,10 +428,41 @@ class TransientConjugateRunResult:
         tol = STEP_MATCH * (times[-1] - times[0])
         return np.clip(np.searchsorted(times[1:], ends - tol), 0, len(times) - 2)
 
+    def energy_balance(self) -> dict:
+        """The steady kind's relative energy balance |source + conductive in - enthalpy out - stored| / the largest of
+        those, with the enthalpy that leaves through the exterior. Of every step whose largest term is above
+        BALANCE_FLOOR of the run's largest rate and GROSS_FLOOR of the step's gross scale: the largest (with its step's
+        end time) and the last step's. Of the whole run: against the largest sum of a term's absolute step amounts.
+        Each None when no step is judged."""
+        h = self.heat
+        sizes = np.asarray(h.step_size, dtype=float)
+        source = np.asarray(h.generated_heat_rate_per_depth, dtype=float)
+        conductive = (np.asarray(h.reaction_heat_rate_per_depth) - np.asarray(h.outward_prescribed_heat_rate_per_depth)
+                      - np.asarray(h.outward_convective_heat_rate_per_depth))
+        enthalpy = np.asarray(h.exterior_enthalpy_outflow_rate_per_depth, dtype=float)
+        stored = np.asarray(h.heat_storage_rate_per_depth, dtype=float)
+        terms = np.abs(np.stack([source, conductive, enthalpy, stored]))       # (4, S)
+        gap = source + conductive - enthalpy - stored
+        largest = float(terms.max()) if terms.size else 0.0
+        gross = np.asarray(h.balance_gross_scale_per_depth, dtype=float)
+        judged = ((terms.max(axis=0) > BALANCE_FLOOR * largest) & (terms.max(axis=0) > GROSS_FLOOR * gross)
+                  if largest > 0 else np.zeros(len(sizes), dtype=bool))
+        step, at = None, None
+        if judged.any():
+            ratio = np.where(judged, np.abs(gap) / np.where(judged, terms.max(axis=0), 1.0), -1.0)
+            worst = int(np.argmax(ratio))
+            step, at = float(ratio[worst]), float(self.time[0] + np.sum(sizes[:worst + 1]))
+        amounts = float((terms * sizes).sum(axis=1).max()) if terms.size else 0.0
+        run = abs(float(np.dot(gap, sizes))) / amounts if amounts > 0 and judged.any() else None
+        last = float(abs(gap[-1]) / terms[:, -1].max()) if len(sizes) and judged[-1] else None
+        return {"run": run, "largest_step": step, "largest_step_end_time": at, "last_step": last,
+                "judged_steps": int(judged.sum()), "steps": int(len(sizes))}
+
     def energy(self) -> dict:
         """The run totals (J/m) of the engine, their closure, and the same totals per output interval."""
         h = self.heat
         totals = {name: float(getattr(h, f"{name}_per_depth")) for name in _TOTALS}
+        totals["exterior_enthalpy_outflow_heat"] = float(h.exterior_enthalpy_outflow_heat_per_depth)
         closure = float(h.balance_closure_heat_per_depth)
         sizes = np.asarray(h.step_size, dtype=float)
         which = self.interval_of_steps()
@@ -432,7 +471,7 @@ class TransientConjugateRunResult:
             rows = which == k
             per.append({name: float(np.dot(np.asarray(getattr(h, rate))[rows], sizes[rows]))
                         for name, rate in _RATES.items()})
-        scale = max([abs(v) for v in totals.values()] + [np.finfo(float).tiny])
+        scale = max([abs(totals[n]) for n in _CLOSING] + [np.finfo(float).tiny])
         gap = totals["stored_heat"] - (totals["generated_heat"] + totals["reaction_heat"]
                                        - totals["outward_prescribed_heat"] - totals["outward_convective_heat"]
                                        - totals["advective_heat"])
@@ -469,6 +508,19 @@ class TransientConjugateRunResult:
                                         f"{100 * share:.2g} % of the run's largest heat rate. The share falls with the "
                                         "elements there; use a smaller element_size at the inlet and compare the "
                                         "temperatures, or start the duct before the solid"))
+        balance = self.energy_balance()
+        over = [v for v in (balance["run"], balance["largest_step"]) if v is not None and v > steady.ENERGY_BALANCE_LIMIT]
+        if over:
+            shown = lambda v: "none judged" if v is None else f"{v:.3g}"
+            notes.append(Diagnostic("W-ENERGY-BALANCE", "mesh.element_size",
+                                    f"the relative energy balance is {shown(balance['run'])} over the run and "
+                                    f"{shown(balance['largest_step'])} at its worst step"
+                                    + ("" if balance["largest_step_end_time"] is None else
+                                       f" (ending at {balance['largest_step_end_time']:.6g} s)")
+                                    + f", above {steady.ENERGY_BALANCE_LIMIT:g}: "
+                                    "the heat entering, stored and leaving with the flow disagree by that share, so the "
+                                    "mesh is too coarse for this flow; solve again on a finer mesh (a smaller "
+                                    "element_size) and compare the temperatures"))
         notes += flow2d.flow_rate_notes(self.prescribed_flow(flows), f"{path}.flow", self.flow_rate_unit)
         for tag, (rate, share, solid, t) in inlets["conduction"].items():
             heat = f"{abs(rate):.3g} W/m at {t:.6g} s, {100 * share:.2g} % of the run's largest heat rate"
@@ -495,6 +547,11 @@ class TransientConjugateRunResult:
                 f"{jump:.6g} K: the prescribed value holds from the start and the free nodes keep the initial field, so "
                 "the first steps carry the run's largest error (the adaptive steps start small to follow it)"))
 
+    def _shown_balance(self) -> str:
+        b = self.energy_balance()
+        return " and ".join(f"{'none judged' if v is None else f'{v:.3g}'} {w}"
+                            for v, w in ((b["run"], "over the run"), (b["largest_step"], "at the worst step")))
+
     def result_lines(self) -> list:
         h = self.heat
         energy = self.energy()
@@ -508,7 +565,8 @@ class TransientConjugateRunResult:
                 f"temperature at {self.time[-1]:.6g} s: " + "; ".join(
                     f"{r} {v['minimum']:.6g} to {v['maximum']:.6g} K (mean {v['mean']:.6g})" for r, v in last.items()),
                 f"energy over the run: stored {t['stored_heat']:.6g} J/m, source {t['generated_heat']:.6g} J/m, "
-                f"advected out {t['advective_heat']:.6g} J/m (relative closure {energy['relative_closure']:.3g})",
+                f"left with the flow {t['exterior_enthalpy_outflow_heat']:.6g} J/m (relative closure of the solve "
+                f"{energy['relative_closure']:.3g}; energy balance {self._shown_balance()})",
                 f"largest cell Peclet number {float(np.max(h.peclet_number)):.4g}"]
 
     def arrays(self) -> dict:
@@ -587,6 +645,10 @@ class TransientConjugateRunResult:
                "energy": {"totals_per_depth": {k: vo(v, heat_unit) for k, v in energy["totals"].items()},
                           "balance_closure_per_depth": vo(energy["balance_closure"], heat_unit),
                           "relative_closure": energy["relative_closure"],
+                          "relative_energy_balance": {
+                              **(b := self.energy_balance()),
+                              "largest_step_end_time": None if b["largest_step_end_time"] is None
+                              else vo(b["largest_step_end_time"], "time")},
                           "largest_total_per_depth": vo(energy["largest_total"], heat_unit),
                           "intervals_per_depth": [{k: vo(v, heat_unit) for k, v in row.items()}
                                                   for row in energy["intervals"]]},

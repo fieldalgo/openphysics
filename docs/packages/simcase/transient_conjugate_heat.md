@@ -86,7 +86,9 @@ engine's `TransientConjugateHeatResult`. Its summary gives, besides the steady k
 - `study`: the times, the stepping, and the accepted, rejected and probe-cut steps;
 - `temperature_by_region`: one entry per study time, the minimum, maximum and area-weighted mean of each region;
 - `energy`: the run totals (heat stored, generated, injected by the prescribed temperatures, leaving by flux, by
-  convection and with the flow), their closure, and the same totals per output interval;
+  convection, `advective_heat` = ∫ρc u·∇T, the operator's own term, and `exterior_enthalpy_outflow_heat`, the net
+  enthalpy that leaves through the exterior with the flow), the solve's closure on the first six, the same totals
+  per output interval, and `relative_energy_balance` (below);
 - `temperature_excursion` and `maximum_cell_peclet_number`.
 
 `fields.npz` holds the temperature at every study time (`time`, `temperature` of shape (times, dofs)), the velocity
@@ -104,7 +106,18 @@ The steady kind's `W-INLET-TEMPERATURE` and `W-INLET-CONDUCTION` are judged at e
 that time's temperature and the reactions of the step that ends there, against one scale for the run: the largest of
 the steps' source, storage and enthalpy outflow and of the walls' heat by boundary name at the output times. The
 message names the time of the largest share. A start that brings hot water into cold water conducts at the inlet in
-its first steps; against the run's scale that stays below the limits (0.4 % at 0.05 s in the test's channel). The engine's warnings have codes of their own at `physics.<name>`:
+its first steps; against the run's scale that stays below the limits (0.4 % at 0.05 s in the test's channel).
+
+`W-ENERGY-BALANCE` is the steady kind's: |source + conductive in − enthalpy out − stored| over the largest of those,
+above 1e-2. The enthalpy is the net `∫ρc T u·n` that leaves through the exterior; `∫ρc u·∇T` differs from it by the
+velocity divergence of the discrete flow, which is what the balance measures, and the solve's own closure cannot see
+it. The balance is judged over the whole run (against the largest sum of a term's step amounts) and at every step
+whose largest term is above 1e-6 of the run's largest rate and 1e-10 of the step's gross scale (the gross enthalpy
+through the exterior or the stored heat at absolute temperature, whichever is larger): the net terms are
+differences of absolute enthalpies, rounded at about 1e-15 of them. With no step judged (water at rest at one
+temperature) the balance is `null` and nothing warns. `relative_energy_balance` gives `run`, `largest_step` with
+the end time of its step, `last_step`, and the counts of judged and all steps. Before 2026-12-24 the kind took
+`∫ρc u·∇T` for the heat leaving with the flow and reported a closure of 5e-12 where the steady kind warned. The engine's warnings have codes of their own at `physics.<name>`:
 `W-HEAT-CAPACITY-RANGE` (a volumetric heat capacity outside 1e2 to 1e7 J/(m³ K)), `W-TEMPERATURE-EXCURSION` (a
 temperature at an output time outside the range the data allow, likely an oscillation), `W-LOAD-RESOLUTION` and
 `W-ADVECTED-REGIONS`. A document's loads are constant in time and its flow is zero in the solids, so the last two come
@@ -131,6 +144,12 @@ case of K5 and the largest total of K6, registered after K1 to K7 had been run a
 | TC1 the plate of the steady kind's inlet tests, 0.5 mm, P2, run until the last step stores ≤ 1e-6 of the run's largest rate (registered after the review, with its amendment) | largest rise = `thermal.conjugate2d`'s to 1e-3 of it; the engine holds the steady kind's held temperatures; the inlet's points on the solid take < 1 % of the 200 W/m | 14.880934 K both (3.6e-11); dof for dof; 0 W/m; 2.80 K before the repair |
 | TC1 the steady kind's inlet documents (`left` held, two plates, U bend, 2 mm/s at 0.125 mm), settled | the same `W-INLET-*` and `W-BACKFLOW-TEMPERATURE` codes at the same paths | met; the 2 mm/s inlet conducts 0.1003 of the scale in both kinds |
 | TC1 hot start: 320 K water into the block channel at 300 K, block heated or not, outputs 0.05 to 30 s | no `W-INLET-*` | met; largest share 0.0037 at 0.05 s of 1.5e3 W/m |
+| TC2 the review's channel (9 mm of water over copper and plastic, 1e5 W/m² into the floor, Navier–Stokes, P2) at 0.3 m/s on 0.5 mm and 0.05 m/s on 0.75 mm, settled (registered after the review, with two amendments) | the last step's balance = the steady kind's `relative_energy_balance` to 2 % of it; both warn | 0.097795 and 0.058871, the steady kind's to 4e-11; both warn (0.0505 on the base before the inlet repair) |
+| TC2 K2's document | no `W-ENERGY-BALANCE` in either kind | met |
+| TC2 a plug flow (both walls moving with the water, div u = 0), insulated, 320 K into 300 K, outputs while the front leaves, P2, 0.5 mm | every step: \|defect\| ≤ 1e-9 of its largest term + 1e-13 of its gross scale; the run ≤ 1e-9 | met; run 5.3e-13 |
+| TC2 the same, as first registered | every judged step ≤ 1e-9 of its largest term | **registered, not met**: 7.4e-8 at 2.81 s and 6.2e-9 at 2.69 s, where the net terms are 1.2e-3 and 1.2e-2 W/m against 1.3e4 W/m of gross enthalpy (the gap 7e-11 W/m is rounding) |
+| TC2 the review's channel with 1 W/m² (net terms about 1e-8 of the gross) | still warns | met |
+| TC2 water at rest at one temperature | nothing judged, `null`, no warning | met |
 | K9 water at rest, 20 × 2 mm, its floor set from 300 to 320 K, against the series of the insulated slab, P2, 0.25 mm | ≤ 1e-2 of the step at 2, 5 and 10 s, every node; no node below 300 K by more than that | 1.3e-4, 1.0e-4, 2.1e-5; minimum 300.0 K |
 
 The relative closure divides by the largest run total. When every total is at rounding level (nothing is exchanged)

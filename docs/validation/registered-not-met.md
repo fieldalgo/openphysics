@@ -3662,6 +3662,13 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** not documented
   - **Impact:** Natural convection in time in 2D documents (`thermal.transient_buoyant2d`): not established: "U11's factor is not met"
 
+### [transient_conjugate_heat.md](../packages/simcase/transient_conjugate_heat.md)
+
+- **Item** ([Validation](../packages/simcase/transient_conjugate_heat.md#validation)): Criterion: TC2 the same, as first registered; Gate: every judged step ≤ 1e-9 of its largest term; Measured: **registered, not met**: 7.4e-8 at 2.81 s and 6.2e-9 at 2.69 s, where the net terms are 1.2e-3 and 1.2e-2 W/m against 1.3e4 W/m of gross enthalpy (the gap 7e-11 W/m is rounding)
+  - **Cause:** "the gap 7e-11 W/m is rounding"
+  - **Next action:** not documented
+  - **Impact:** Transient conjugate heat transfer in a laminar flow (`thermal.transient_conjugate2d`): not established: "7.4e-8 at 2.81 s and 6.2e-9 at 2.69 s"
+
 ### [transient_flow.md](../packages/simcase/transient_flow.md)
 
 - **Item** ([Validation](../packages/simcase/transient_flow.md#validation)): Case: C5, momentum: −(total wall force) + ∫ f + Σ tractions − ρ ∫ (BDF2 difference of u) − ρ ∫ (u · ∇) u = 0 per step, integrals by an independent quadrature; Criterion: ≤ 1e-10 of the largest term; Measured: **registered, not met:** 1.91e-10 (2D), 3.16e-10 (3D)
