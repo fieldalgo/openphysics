@@ -24,11 +24,13 @@ CODE = "W-CELL-MESH"
 #: a diagonal entry estimated further off than this is warned about
 LIMIT = 0.03
 #: what the advised element size is to leave, and the order in the element size it takes for granted
-AIM = 0.025
+AIM = 0.015
 ORDER = 1.5
 #: flat faces that lie this share of a gap away from the curve, between materials this far apart, leave the gap unresolved
 GAP_SHARE = 0.07
 GAP_CONTRAST = 10.0
+#: from this Poisson ratio on, the message says that the advised size may not do
+STIFF_POISSON = 0.45
 _ROUND = 1e-6
 
 
@@ -154,31 +156,64 @@ def shape_error(mesh, cells, sizes, stress, stiffness, compliance, curved, inter
     return out
 
 
-def narrow_gap(mesh, laws, curved, interfaces):
-    """The smallest gap (m) between two of the ``curved`` surfaces, over the neighbouring cells too, that their flat faces
-    leave unresolved, or None."""
+def _spans(count, links) -> bool:
+    """Whether ``links`` ((i, j, shift): surface i touches j of the cell ``shift`` away) join a surface to its own image in
+    another cell."""
+    parent, offset = list(range(count)), [np.zeros(3, dtype=int) for _ in range(count)]
+
+    def root(i):
+        total = np.zeros_like(offset[i])
+        while parent[i] != i:
+            total, i = total + offset[i], parent[i]
+        return i, total
+    for i, j, shift in links:
+        (a, to_a), (b, to_b) = root(i), root(j)
+        apart = np.asarray(shift) + to_a - to_b                    # the cell of b's root, seen from a's
+        if a != b:
+            parent[b], offset[b] = a, apart
+        elif apart.any():
+            return True
+    return False
+
+
+def narrow_gap(mesh, cells, laws, curved, interfaces):
+    """The smallest gap (m) between two of the ``curved`` surfaces that their flat faces leave unresolved, or None. It counts
+    where surfaces of one kind, all much stiffer or all much softer than what is around them, reach a neighbouring cell
+    through gaps below a tenth of their radius: a pair that stands alone carries little."""
     nodes, regions = np.asarray(mesh.nodes, dtype=float), np.asarray(mesh.regions)
     faces, one, other = interfaces
     stiffest = np.array([np.linalg.eigvalsh(law)[-1] for law in laws])
-    ratio = stiffest[regions[one]] / stiffest[regions[other]]
-    apart = np.maximum(ratio, 1 / ratio) >= GAP_CONTRAST
-    depth = []
-    for surface in curved:
-        on, _size, deep = _slivers(nodes[faces], *surface)
-        depth.append(float(deep[on & apart].max(initial=0.0)))
-    period, dim = np.ptp(nodes, axis=0), nodes.shape[1]
-    found = []
-    for i, j in itertools.combinations_with_replacement(range(len(curved)), 2):
-        (a, r_a, axis), (b, r_b, other_axis) = curved[i], curved[j]
-        if axis != other_axis or not max(depth[i], depth[j]) > 0:
-            continue
-        for shift in itertools.product((-1, 0, 1), repeat=dim):
-            between = b + np.array(shift) * period - a
-            if axis is not None:
-                between = np.delete(between, axis)
-            gap = float(np.linalg.norm(between)) - r_a - r_b
-            if gap > _ROUND * r_a and max(depth[i], depth[j]) >= GAP_SHARE * gap:
-                found.append(gap)
+    period, dim, found = np.ptp(nodes, axis=0), nodes.shape[1], []
+    for stiffer in (True, False):
+        depth = []
+        for surface in curved:
+            on, _size, deep = _slivers(nodes[faces], *surface)
+            centre, _radius, axis = surface
+            away = [nodes[cells[side]].mean(axis=1) - centre for side in (one, other)]
+            away = [np.linalg.norm(a if axis is None else np.delete(a, axis, axis=1), axis=1) for a in away]
+            nearer = away[0] < away[1]
+            ratio = stiffest[regions[np.where(nearer, one, other)]] / stiffest[regions[np.where(nearer, other, one)]]
+            apart = ratio >= GAP_CONTRAST if stiffer else ratio <= 1 / GAP_CONTRAST
+            depth.append(float(deep[on & apart].max(initial=0.0)))
+        links, unresolved = [], []
+        for i, j in itertools.combinations_with_replacement(range(len(curved)), 2):
+            (a, r_a, axis), (b, r_b, other_axis) = curved[i], curved[j]
+            if axis != other_axis or not min(depth[i], depth[j]) > 0:
+                continue
+            for shift in itertools.product((-1, 0, 1), repeat=dim):
+                if axis is not None and shift[axis]:                # along a cylinder there is no gap
+                    continue
+                between = b + np.array(shift) * period - a
+                if axis is not None:
+                    between = np.delete(between, axis)
+                far = float(np.linalg.norm(between))
+                gap = far - r_a - r_b
+                if (i != j or any(shift)) and (far < _ROUND * r_a or abs(r_a - r_b) < far and gap < 0.1 * min(r_a, r_b)):
+                    links.append((i, j, (*shift, 0)[:3]))
+                    if gap > _ROUND * r_a and max(depth[i], depth[j]) >= GAP_SHARE * gap:
+                        unresolved.append(gap)
+        if unresolved and _spans(len(curved), links):
+            found.append(min(unresolved))
     return min(found) if found else None
 
 
@@ -199,7 +234,7 @@ def estimate(result, component, scale, mirrored) -> tuple:
         return solution, np.zeros(len(stress)), None
     interfaces = _interfaces(cells, regions)
     return (solution, shape_error(mesh, cells, sizes, stress, stiffness, compliance, curved, interfaces),
-            narrow_gap(mesh, laws, curved, interfaces))
+            narrow_gap(mesh, cells, laws, curved, interfaces))
 
 
 def warn(doc, result, element_size, order) -> None:
@@ -212,15 +247,18 @@ def warn(doc, result, element_size, order) -> None:
     worst = int(np.argmax(np.abs(total)))
     off, what = float(total[worst]), "stiffness" if result.elastic else "conductivity"
     name = f"{order[worst]}, {order[worst]}"
+    materials = doc.si["materials"]
+    soft = max(float(materials[m]["poisson_ratio"]) for m in result.region_materials.values()) if result.elastic else 0.0
     if abs(off) > LIMIT:
         finer = element_size * (AIM / abs(off)) ** (1 / ORDER)
         lost = (f", {100 * abs(float(shape[worst])):.2g} % of it because flat faces stand for the curved surfaces"
                 if abs(float(shape[worst])) > LIMIT / 3 else "")
         doc.diagnostics.append(Diagnostic(CODE, "mesh.element_size",
             f"the elements are large for this cell: by estimate the effective {what} is about {100 * abs(off):.2g} % too "
-            f"{'high' if off > 0 else 'low'} in ({name}){lost}. An element_size of about {_length(finer)} would leave about "
-            f"{100 * AIM:.2g} %" + ("" if gap is None else f", less if the gap of {_length(gap)} between curved surfaces "
-                                    "carries the load") + "; compare two sizes"))
+            f"{'high' if off > 0 else 'low'} in ({name}){lost}. Try an element_size of about {_length(finer)}, and run again: the "
+            "run says so if it is not enough" + ("" if gap is None else f". The gap of {_length(gap)} between curved surfaces is "
+                                                 "not resolved either, and the error can be larger than this")
+            + (f". At a poisson_ratio of {soft:g} linear cells stay too stiff on much finer meshes" if soft >= STIFF_POISSON else "")))
     elif gap is not None:
         doc.diagnostics.append(Diagnostic(CODE, "mesh.element_size",
             f"the gap of {_length(gap)} between two curved surfaces is not resolved: the flat faces of the mesh lie "
