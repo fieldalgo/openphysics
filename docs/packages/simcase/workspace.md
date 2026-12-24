@@ -2593,7 +2593,9 @@ with the clamped steel plate.
   force per width and the transverse shear strain; **Component** chooses a component or the magnitude. A shell's
   per-triangle components are in each facet's frame (e1, e2), as the engine gives them; the view draws e1 of the
   facet shown. Clicking the surface reads the value at the nearest vertex or the triangle. **Values** gives the
-  engine, the counts, the strain energy, the largest displacement and the summed reaction; a ply stack adds its A,
+  engine, the counts, the strain energy, the largest displacement and the summed reaction; for a shell also the force that the
+  support of each side exerts on it, and its moment about the origin where the side holds a rotation, with the values by
+  which a side is moved; a ply stack adds its A,
   B, D and A_s tables. Every number is shown to four significant digits.
 - **Through the thickness.** Under the ply editor a sketch draws the plies to scale with their rotations. For a
   ply-stack plate it also draws the strain ε(z) = ε⁰ + z κ at the clicked triangle and lists it at each ply
