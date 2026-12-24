@@ -1281,8 +1281,12 @@ def test_ae15_the_air_entry_head_refusals():
 
 
 def test_ae16_the_kind_refusal_names_the_air_entry_head():
+    # the review's clay at 40 cells and 200 steps completes since the near-saturation map of Newton's step (post hoc),
+    # so the refusal is forced: one iteration and no halving
+    data = clay_document(None, cells=40, steps=200)
+    data["physics"]["column"].update({"iteration_limit": 1, "step_halvings": 0})
     with pytest.raises(DocumentError) as info:
-        solved(clay_document(None, cells=40, steps=200))
+        solved(data)
     assert info.value.code == "E-DOMAIN" and "air_entry_head" in str(info.value)
 
 
