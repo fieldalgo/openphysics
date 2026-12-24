@@ -590,7 +590,9 @@ export const writtenTime=({end_s,steps,save_every})=>save_every!==undefined&&sav
    accelAlong.hidden=!accelOn.checked||accelDir.value==='vector';accelVector.hidden=!accelOn.checked||accelDir.value!=='vector';
    accelNote.replaceChildren();
    if(!accelBox.hidden)for(const t of accelerationNotes(doc,d)){
-    const p=el('p',{className:t.key==='density'?'validation-warning':'',dataset:{note:t.key}});cadText(p,t);
+    // the words in their own span: a text node directly in an element with data-cad-ko takes its Korean, so the space
+    // before the buttons would read as the whole sentence again
+    const p=el('p',{className:t.key==='density'?'validation-warning':'',dataset:{note:t.key}}),words=el('span',{});cadText(words,t);p.append(words);
     // the material of each body without a density: its density field in Materials, focused
     for(const b of t.bodies??[])if(b.material){const go=el('button',{type:'button',dataset:{material:b.material}},word(`Open ${b.name??b.material}`,`${b.name??b.material} 열기`));
      go.onclick=()=>{const f=document.querySelector(`#cad-materials li[data-material="${CSS.escape(b.material)}"] input[data-property="density"]`);if(f){f.scrollIntoView({block:'center'});f.focus();}};
