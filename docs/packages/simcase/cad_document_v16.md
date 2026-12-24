@@ -1704,7 +1704,8 @@ model that runs at 1 can be refused at 2. Both are known before meshing:
   solve. 3.801 is the largest of that set but for one repeat; the generated parts reach 2.182 and the public parts of
   over 100,000 tetrahedra need 1.9 to 3.8, as their iterations differ (50 to 643 in all), so it cannot be read
   from the generated parts alone. The repeat took 619 s against 510 s, 12 % above this line: a spread of about 20 %
-  between runs is not in the number. The order 1 coefficients are unchanged. The memory limit and its refusals are version 12's.
+  between runs is not in the number. A computer with fewer cores can take longer: two of the parts took 396 and
+  433 s on four cores, and 509 to 566 and 612 to 639 s on one. The order 1 coefficients are unchanged. The memory limit and its refusals are version 12's.
 - **A system that is not solved.** Where the iteration is not accepted and a factorization would not fit the
   memory limit (section 15.4), the run is refused with `CAD_STRUCTURE` `reason` `unsolved`, `params`
   `{"reason", "unknowns", "factor_mb", "limit_mb", "preconditioner", "element_order"}` (`factor_mb` the
