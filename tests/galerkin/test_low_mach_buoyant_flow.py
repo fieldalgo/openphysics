@@ -871,3 +871,34 @@ def test_without_gravity_the_conduction_state_is_returned_converged(case):
     if case == "T1":                                 # constant k: the linear profile, Nu = 1
         assert abs(hot - 1) <= 1e-12 and abs(cold - 1) <= 1e-12
     assert abs(hot / cold - 1) <= 1e-12
+
+
+def _channel():
+    """A 20 cm long, 5 cm high channel of air at 300 K with a parabolic 0.02 m/s profile prescribed in (left) and
+    out (right): zero net volume flux, but a through-flow."""
+    from galerkin.mesh import Mesh, rectangle_mesh
+    length, height = 0.2, 0.05
+    m = rectangle_mesh(length, height, 16, 4)
+    mesh = cases.split_fluid_corners(Mesh(m.nodes, m.triangles, m.boundary, m.boundary_edges,
+                                          np.zeros(len(m.triangles), dtype=int), ["fluid"]), [0])
+
+    def profile(x, y):
+        return np.stack([0.02 * 4 * y * (height - y) / height ** 2, 0.0 * y], axis=-1)
+    data = dict(fluid_regions="fluid", dynamic_viscosity=1.8e-5, prandtl_number=0.71, specific_heat_capacity=1004.5,
+                specific_gas_constant=287.0, reference_temperature=300.0, gravitational_acceleration=(0.0, -9.81),
+                fill_absolute_pressure=101325.0, fill_temperature=300.0,
+                prescribed_velocity={"left": profile, "right": profile, "bottom": (0.0, 0.0), "top": (0.0, 0.0)},
+                prescribed_temperature={"left": 300.0}, inward_heat_flux={"bottom": 2.0}, stabilization="none")
+    return mesh, data
+
+
+def test_a_prescribed_through_flow_is_refused_in_both_forms():
+    # Before the fix both inputs solved without a warning: the weak continuity has no boundary term, so the interior
+    # mass flux was 0 instead of 7.85e-4 kg/(s m) (review: centre speed 9e-7 m/s, temperature rise 3.2 K against 1.05 K).
+    mesh, data = _channel()
+    with pytest.raises(ValueError, match="prescribed_velocity 'left' of fluid part 0.*crosses the boundary.*open "
+                                         "boundaries are not supported by the low-Mach solver yet"):
+        solve_low_mach_buoyant_flow(mesh, **data)
+    vented = {k: v for k, v in data.items() if not k.startswith("fill_")}
+    with pytest.raises(ValueError, match="'left'.*crosses the boundary"):
+        solve_low_mach_buoyant_flow(mesh, **dict(vented, thermodynamic_pressure=101325.0))
