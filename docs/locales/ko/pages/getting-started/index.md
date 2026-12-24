@@ -44,6 +44,9 @@
 - [첫 광선 추적: 빛을 모으는 평평한 막대](../packages/galerkin/ray_tracing_tutorial.md)
 - [첫 3D 열 문서: 냉각판 위의 칩](../packages/simcase/thermal_steady3d_tutorial.md)
 - [첫 3D 응력 문서: 하중을 받는 강철 팔](../packages/simcase/mechanics_elasticity3d_tutorial.md)
+- [시간에 따른 첫 3D 열 문서: 데워지는 칩](../packages/simcase/thermal_transient3d_tutorial.md)
+- [첫 3D 열응력 문서: 두 금속을 붙인 띠](../packages/simcase/mechanics_thermoelastic3d_tutorial.md)
+- [첫 3D 진동 문서: 강철 팔의 울림](../packages/simcase/mechanics_modes3d_tutorial.md)
 
 ## 3. 다음 해석 선택
 
