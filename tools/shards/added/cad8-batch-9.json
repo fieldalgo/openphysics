@@ -1,0 +1,16 @@
+{
+ "durations": {
+  "seconds": {
+   "tests/galerkin/test_elasticity3d_refinement_skipped.py": 25.4,
+   "tests/galerkin/test_spd_accurate_residual.py": 0.0,
+   "tests/simcase/test_studio_cad_assembly_file_text.py": 2.8,
+   "tests/simcase/test_studio_cad_contact_pairs.py": 1.1,
+   "tests/simcase/test_studio_cad_exposed_whole.py": 0.5,
+   "tests/simcase/test_studio_cad_late_plane.py": 1.6,
+   "tests/simcase/test_studio_cad_plane_band.py": 1.5,
+   "tests/simcase/test_studio_cad_second_solve_skipped.py": 12.5,
+   "tests/simcase/test_studio_cad_study_bodies.py": 47.5,
+   "tests/simcase/test_studio_cad_v16_study_bodies.py": 1.1
+  }
+ }
+}
