@@ -43,9 +43,9 @@ ON_MEMBER_PAIRS = 10_000_000
 MATERIAL_KEYS = ["youngs_modulus", "poisson_ratio", "shear_modulus", "mass_density", "linear_expansion_coefficient"]
 LOAD_KEYS = ("prescribed", "nodal_loads", "member_loads", "gravitational_acceleration")
 ENTRY_KEYS = {
-    STATIC: frozenset({"type", "held", "springs", *LOAD_KEYS, "station_count"}),
-    MODES: frozenset({"type", "held", "springs", "mode_count"}),
-    BUCKLING: frozenset({"type", "held", "springs", *LOAD_KEYS, "mode_count", "torsional_buckling"})}
+    STATIC: frozenset({"type", "accept", "held", "springs", *LOAD_KEYS, "station_count"}),
+    MODES: frozenset({"type", "accept", "held", "springs", "mode_count"}),
+    BUCKLING: frozenset({"type", "accept", "held", "springs", *LOAD_KEYS, "mode_count", "torsional_buckling"})}
 #: the keys of the three kinds of member load
 POINT_KEYS = frozenset({"member", "distance", "force", "moment", "axes"})
 SEGMENT_KEYS = frozenset({"member", "from", "to", "line_force_density", "line_force_density_end", "axes"})
@@ -81,7 +81,7 @@ def _slots(kind):
     def refused(key, message, code="E-CONTRACT"):
         return {"pattern": f"{p}.{key}", "kind": "refused", "code": code, "message": message}
 
-    out = [leaf("type", "enum", values=[kind], required=True),
+    out = [leaf("type", "enum", values=[kind], required=True), leaf("accept", "accept"),
            obj("held"), lst("held.*"), leaf("held.*[]", "enum", values=[*COMPONENTS, "clamped", "pinned"]),
            obj("springs"), obj("springs.*")]
     out += [q(f"springs.*.{c}", "translational_spring_stiffness") for c in COMPONENTS[:3]]
@@ -248,8 +248,9 @@ def _counts(block, mname, member):
     return int(n)
 
 
-def build_model(doc) -> FrameModel:
-    """The galerkin nodes and members of a validated document (no solve)."""
+def build_model(doc, parts=None) -> FrameModel:
+    """The galerkin nodes and members of a validated document (no solve); ``parts``, a function of a beam's own
+    subdivision count, gives another one."""
     from galerkin.frame3d import Member
     block = _block(doc)
     node_names = list(block["nodes"])
@@ -261,6 +262,8 @@ def build_model(doc) -> FrameModel:
     members, element_member, element_part = [], [], []
     for j, ((mname, rec), section) in enumerate(zip(items, sections)):
         n = _counts(block, mname, rec)
+        if parts is not None and rec.get("kind", "beam") == "beam":
+            n = parts(n)
         xs, xe = coords[index[rec["start"]]], coords[index[rec["end"]]]
         chain = [index[rec["start"]]]
         for k in range(1, n):
@@ -785,12 +788,19 @@ def run_frame(doc, verbose=True):
         solved = _engine(function)(model.nodes, model.members, **kw)
     except ValueError as exc:
         raise _refused_solve(exc, model, path, kind) from exc
-    result = FrameRunResult(doc, model, solved, function, kw, {"mesh": t_build, "solve": time.perf_counter() - t0})
+    t_solve = time.perf_counter() - t0
+    from ._frame_checks import after_solve
+    before = len(doc.diagnostics)
+    after_solve(doc, model, solved, function, kw)
+    result = FrameRunResult(doc, model, solved, function, kw, {"mesh": t_build, "solve": t_solve})
     printed = [doc.summary(), result.headline()]
     from .thermal import log_lines_03
     result.log = log_lines_03(doc, printed)
     if verbose:
+        from .diagnostics import render_text
         print("\n".join(printed))
+        if len(doc.diagnostics) > before:
+            print(render_text(list(doc.diagnostics)[before:]))
     result.summary()
     return result
 
