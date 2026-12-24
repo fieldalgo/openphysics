@@ -163,7 +163,8 @@ the moment about the origin for each held side. The array `reaction_force` holds
 [less than that](../galerkin/shell.md#results). A run whose supports and loads differ by more than 1e-6 of their size warns
 `W-FORCE-BALANCE`.
 
-The summary adds the engine function, the mesh counts, the strain energy, the largest displacement, the summed
+The summary adds the engine function, the mesh counts, the strain energy, the largest displacement, for an isotropic section
+`maximum_von_mises_stress` (on the two faces, at the centres of the triangles, so a little below the true peak at an edge), the summed
 reaction, `rounding_error_estimate` (what rounding still leaves in the deflection and rotation, as a part of them:
 [plates](../galerkin/mindlin_plate.md#solving-and-rounding)) and, for a laminate, the plies and the laminate's A, B, D and A_s (`galerkin.laminated_plate.laminate_stiffness`).
 

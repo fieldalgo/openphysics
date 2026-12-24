@@ -1,0 +1,52 @@
+{
+  "openphysics": "0.3",
+  "name": "Water in a 10 mm pipe, 0.05 m/s: pressure loss (laminar)",
+  "geometry": {
+    "version": 1,
+    "components": {
+      "pipe": {
+        "dimension": "axisymmetric",
+        "length_unit": "mm",
+        "domain": {
+          "xmin": 0,
+          "xmax": 5,
+          "ymin": 0,
+          "ymax": 500
+        },
+        "background": {
+          "material": "water"
+        }
+      }
+    }
+  },
+  "materials": {
+    "water": {
+      "dynamic_viscosity": "1.002e-3 Pa s",
+      "mass_density": "998 kg/m^3"
+    }
+  },
+  "physics": {
+    "flow": {
+      "type": "flow.navier_stokes2d",
+      "prescribed_velocity": {
+        "right": [
+          "0 m/s",
+          "0 m/s"
+        ],
+        "bottom": [
+          "0 m/s",
+          "0.05 m/s"
+        ]
+      },
+      "traction": {
+        "top": [
+          "0 Pa",
+          "0 Pa"
+        ]
+      }
+    }
+  },
+  "mesh": {
+    "element_size": "0.8 mm"
+  }
+}

@@ -487,17 +487,17 @@ def _straight_duct(low, high, tolerance, held_at_zero, axisymmetric):
 
 
 def expected_duct_flow(doc, handoff=None):
-    """``duct_flow`` of a ``flow.navier_stokes2d`` document before any mesh or solve, or None: one fluid that fills the
+    """``duct_flow`` of a document before any mesh or solve, or None (also of a ``flow.stokes2d`` one that gives the density,
+    which its solve does not read): one fluid that fills the
     rectangle, every ``prescribed_velocity`` on a whole side, and a uniform velocity through one end, whose normal
     part is the mean speed. A flow that a traction drives has no speed before the solve."""
     from .thermal_regions import handoff_03
     _name, p, _path = common.entry(doc)
-    if p["type"] != NAVIER_STOKES:
-        return None
     materials = doc.si.get("materials") or {}
     handoff = handoff or handoff_03(doc)
     used = {handoff.background.get("material"), *(r["material"] for r in handoff.regions())}
-    fluids = {(materials[m]["mass_density"], materials[m]["dynamic_viscosity"]) if isinstance(materials.get(m), dict) else None
+    fluids = {(materials[m]["mass_density"], materials[m]["dynamic_viscosity"])
+              if isinstance(materials.get(m), dict) and materials[m].get("mass_density") is not None else None
               for m in used}
     velocities = p["prescribed_velocity"]
     if (len(fluids) != 1 or None in fluids or not set(velocities) <= {"left", "right", "bottom", "top"}
@@ -521,6 +521,24 @@ def expected_duct_flow(doc, handoff=None):
             "reynolds_number": float(density) * speed * diameter / float(viscosity)}
 
 
+def end_pressures(mesh, pressure, axisymmetric, along) -> tuple:
+    """The mean pressure over the two ends of a straight duct that runs along axis ``along``, the lower coordinate first."""
+    nodes = np.asarray(mesh.nodes, dtype=float)
+    tolerance = 1e-9 * float(np.ptp(nodes, axis=0).max())
+    out = []
+    for at in (nodes[:, along].min(), nodes[:, along].max()):
+        on = np.flatnonzero(np.abs(nodes[:, along] - at) <= tolerance)
+        on = on[np.argsort(nodes[on, 1 - along])]
+        x, p = nodes[on, 1 - along], np.asarray(pressure)[on]
+        a, b, h = x[:-1], x[1:], np.diff(x)
+        if axisymmetric:                                     # the integrals of p r and r, p linear between the nodes
+            top = h / 6 * (p[:-1] * (2 * a + b) + p[1:] * (a + 2 * b))
+            out.append(float(top.sum() / (h * (a + b) / 2).sum()))
+        else:
+            out.append(float((h * (p[:-1] + p[1:]) / 2).sum() / h.sum()))
+    return tuple(out)
+
+
 def _turbulent(duct) -> bool:
     return duct is not None and duct["reynolds_number"] > LAMINAR_LIMIT
 
@@ -532,11 +550,12 @@ def _flag_laminar_limit(doc, duct) -> None:
     path = common.entry(doc)[2]
     if not _turbulent(duct) or any(d.code == "W-LAMINAR-LIMIT" and d.path == path for d in doc.diagnostics):
         return
+    stops = "" if common.entry(doc)[1]["type"] != NAVIER_STOKES else ", and the solve may not converge"
     doc.diagnostics.append(Diagnostic("W-LAMINAR-LIMIT", path, (
         f"the Reynolds number of this {duct['shape']} is {duct['reynolds_number']:.4g} (mean speed "
         f"{duct['mean_speed']:.4g} m/s, hydraulic diameter {duct['hydraulic_diameter']:.4g} m), above "
         f"{LAMINAR_LIMIT:g}, where the real flow is usually turbulent, and there is no turbulence model here: a laminar "
-        "solution may not be the real pressure loss, which is then higher, and the solve may not converge; use a "
+        f"solution may not be the real pressure loss, which is then higher{stops}; use a "
         "friction-factor formula (Darcy-Weisbach with Blasius or Colebrook)")))
 
 
@@ -803,7 +822,7 @@ class FlowRunResult:
             self.doc.diagnostics.append(found)
 
     def duct_flow(self):
-        """``{"shape", "hydraulic_diameter", "mean_speed", "reynolds_number"}`` in SI of a Navier–Stokes flow of one
+        """``{"shape", "hydraulic_diameter", "mean_speed", "pressure_loss", "reynolds_number"}`` in SI of a Navier–Stokes flow of one
         fluid in a straight duct (``duct_of``), or None. The mean speed is that of the solved flow, the flow rate
         through an end over the area; Re = rho v D_h / mu."""
         if self.physics_type != NAVIER_STOKES:
@@ -827,7 +846,9 @@ class FlowRunResult:
         flow = float(np.sum(np.abs(a - b)[:, along] * (u[0] + 4.0 * u[1] + u[2]) / 6.0))
         (density, viscosity), = fluids
         speed = abs(flow) / area
+        first, last = end_pressures(self.mesh, self.pressure, self.axisymmetric, 1 - along)
         return {"shape": shape, "hydraulic_diameter": diameter, "mean_speed": speed,
+                "pressure_loss": first - last if flow >= 0 else last - first,
                 "reynolds_number": density * speed * diameter / viscosity}
 
     def flag_laminar_limit(self):
@@ -854,6 +875,8 @@ class FlowRunResult:
             lines.append(f"{duct['shape']}: Reynolds number {duct['reynolds_number']:.6g} (mean speed "
                          f"{duct['mean_speed']:.6g} m/s, hydraulic diameter {duct['hydraulic_diameter']:.6g} m); "
                          f"laminar up to about {LAMINAR_LIMIT:g}")
+            lines.append(f"pressure loss between the ends of the {duct['shape']}: {duct['pressure_loss']:.6g} Pa (mean "
+                         "pressures; the entrance included)")
         return lines
 
     def arrays(self) -> dict:
@@ -938,6 +961,7 @@ class FlowRunResult:
                                     "hydraulic_diameter": vo(duct["hydraulic_diameter"], "hydraulic_diameter"),
                                     "mean_speed": vo(duct["mean_speed"], "velocity"),
                                     "reynolds_number": vo(duct["reynolds_number"], "reynolds_number"),
+                                    "pressure_loss": vo(duct["pressure_loss"], "pressure"),
                                     "laminar_limit": vo(LAMINAR_LIMIT, "reynolds_number")}
         out["save_fields"] = doc.si["results"]["save_fields"]
         results_common.dumps_summary(out)
@@ -998,7 +1022,9 @@ def summary_text(doc) -> str:
             f"({'axisymmetric (r, z), full revolution' if axisym else 'planar, per depth'}), Taylor–Hood P2–P1\n"
             f"  {'; '.join(loads)}; other boundaries stress-free; a point two prescribed_velocity names hold takes "
             "the first name's value\n"
-            f"  element_size {shown(doc, 'mesh.element_size')}\n"
+            + ("" if kind == NAVIER_STOKES else "  creeping flow leaves out inertia: right for slow or very viscous flow, "
+               "a Reynolds number below about 1; for water or air in a pipe take flow.navier_stokes2d with a mass_density\n")
+            + f"  element_size {shown(doc, 'mesh.element_size')}\n"
             "  output: velocity (m/s, P2), pressure (Pa, P1), flow rate per boundary, wall shear, dissipation")
 
 
