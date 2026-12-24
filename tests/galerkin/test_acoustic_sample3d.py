@@ -458,6 +458,34 @@ def test_b15_a_long_thin_sample(beside, warned, mesh_only):
     assert len(texts) == warned and all(re.search("across it, which is 0.06 m wide; keep them below 0.042 m", t) for t in texts)
 
 
+@pytest.mark.parametrize("beside, warned", [(0.22, True), (0.05, True), (0.024, False)])
+def test_b15_a_frame(beside, warned, mesh_only):
+    """The reviewer's frame, 1 by 1 m of a bar 60 mm wide and 50 mm high: 0.22 m of gas element beside it lose a fifth of the absorption at an angle.
+    The elements are long along the bars, which is no fault. Half of the frame, the waves in its plane of symmetry."""
+    out = [beside]
+    while out[-1] < 0.44:
+        out.append(1.6 * out[-1] + beside)
+    out = np.array(out) * 0.44 / out[-1]
+    out[0] = beside
+    x = np.concatenate([-out[::-1], [0, 0.03, 0.06], 0.06 + out[:-1], [0.5], 0.94 - out[:-1][::-1], [0.94, 0.97, 1], 1 + out])
+    y = np.concatenate([[0], 0.44 - out[:-1][::-1], [0.44, 0.47, 0.5], 0.5 + out])
+    z = np.concatenate([[0, 0.025, 0.05], 0.05 + out])
+
+    def frame(c):
+        return (c[:, 2] < 0.05) & (c[:, 0] > 0) & (c[:, 0] < 1) & (c[:, 1] < 0.5) & ((np.abs(c[:, 0] - 0.5) > 0.44) | (c[:, 1] > 0.44))
+    mesh = assemble(x, y, z, frame, lambda c: (np.abs(c[:, 0] - 0.5) < 0.5 + beside) & (c[:, 1] < 0.5 + beside) & (c[:, 2] < 0.05 + beside),
+                    lambda c: np.ones(len(c), dtype=int), ("gas", "foam"))
+    layer = 0.44 - out[-2]
+    sides = ("x0", "x1", "y1", "z1")
+    pml = PMLBox(lower_corner_position=(layer - 0.44, 0.0, 0.0), upper_corner_position=(1.44 - layer, 0.94 - layer, 0.49 - layer), pml_thickness=dict.fromkeys(sides, layer),
+                 pml_absorption_rate=dict.fromkeys(sides, 20 * R.C / layer))
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", PorousMaterialWarning)
+        with pytest.warns(AcousticSampleWarning) as caught:                                      # the gas around it is too thin here in any case
+            solve(QuadraticMesh3D(mesh), pml, 60.0, waves((45, 0)))
+    assert ("across it, which is 0.06 m wide; keep them below 0.042 m" in " ".join(str(w.message) for w in caught)) == warned
+
+
 def test_b15_the_extents_of_a_sample():
     """Pieces apart, a turned one, planes of symmetry that mirror a piece or make it endless, and what lies below the floor."""
     box, up = box_mesh(1.0, 1.0, 1.0, 10, 10, 10), np.array([0.0, 0.0, 1.0])
@@ -467,23 +495,32 @@ def test_b15_the_extents_of_a_sample():
     def extents(low, high, travel, mesh=box, floor=0.0):
         at = box.nodes[box.tets].mean(axis=1)
         held = np.any([np.all((at > np.array(a)) & (at < np.array(b)), axis=1) for a, b in zip(low, high)], axis=0)
-        return acoustics3d._sample_pieces(mesh, box.tets[held][:, [[0, 1, 2], [0, 1, 3], [0, 2, 3], [1, 2, 3]]].reshape(-1, 3), np.atleast_2d(travel), up, np.array([0, 0, floor]), 1e-9)
+        faces, none = box.tets[held][:, [[0, 1, 2], [0, 1, 3], [0, 2, 3], [1, 2, 3]]].reshape(-1, 3), np.zeros((0, 3), dtype=int)
+        return acoustics3d._sample_pieces(mesh, faces, acoustics3d._faces_seen_from_above(mesh, ~held, [none], up), np.atleast_2d(travel), up, np.array([0, 0, floor]), 1e-9)
     slant, across = waves((40, 20)), waves((40, 0))
-    (_, axis, largest, second), = extents([(0.1, 0.4, 0)], [(0.9, 0.6, 0.1)], slant)
+    (_, axis, largest, second, _), = extents([(0.1, 0.4, 0)], [(0.9, 0.6, 0.1)], slant)
     assert (largest, second) == pytest.approx((0.8, 0.2)) and np.abs(axis) == pytest.approx((1, 0, 0))
     turned = Mesh3D(box.nodes @ turn.T, box.tets.copy())
-    (_, axis, largest, second), = extents([(0.1, 0.4, 0)], [(0.9, 0.6, 0.1)], slant, turned)
+    (_, axis, largest, second, _), = extents([(0.1, 0.4, 0)], [(0.9, 0.6, 0.1)], slant, turned)
     assert (largest, second) == pytest.approx((0.8, 0.2)) and np.abs(axis @ turn[:, 0]) == pytest.approx(1)
     for start in (0.7, 0.4):                                                                       # also with one gas element between them
         two = extents([(0.1, 0.1, 0), (0.1, start, 0)], [(0.3, 0.3, 0.1), (0.3, start + 0.2, 0.1)], slant)
-        assert [p[2:] for p in two] == [pytest.approx((0.2, 0.2))] * 2
-    (_, axis, largest, second), = extents([(0.3, 0, 0)], [(0.6, 1, 0.1)], across)                 # from one side to the other
+        assert [p[2:4] for p in two] == [pytest.approx((0.2, 0.2))] * 2
+    (_, axis, largest, second, _), = extents([(0.3, 0, 0)], [(0.6, 1, 0.1)], across)                 # from one side to the other
     assert largest == np.inf and second == pytest.approx(0.3) and np.abs(axis) == pytest.approx((0, 1, 0))
-    assert extents([(0.3, 0, 0)], [(0.6, 1, 0.1)], slant)[0][2:] == pytest.approx((1, 0.3))      # no planes of symmetry for these waves
+    assert extents([(0.3, 0, 0)], [(0.6, 1, 0.1)], slant)[0][2:4] == pytest.approx((1, 0.3))      # no planes of symmetry for these waves
     for low, high in ((0, 0.4), (0.6, 1)):
-        assert extents([(0.1, low, 0)], [(0.4, high, 0.1)], across)[0][2:] == pytest.approx((0.8, 0.3))
-    assert extents([(0.4, 0.4, 0)], [(0.6, 0.7, 0.5)], slant, floor=0.5)[0][2:] == pytest.approx((0.3, 0.2))
-    assert extents([(0.4, 0.4, 0)], [(0.6, 0.7, 0.3)], slant, floor=0.5)[0][2:] == pytest.approx((0.3, 0.3))
+        assert extents([(0.1, low, 0)], [(0.4, high, 0.1)], across)[0][2:4] == pytest.approx((0.8, 0.3))
+    assert extents([(0.4, 0.4, 0)], [(0.6, 0.7, 0.5)], slant, floor=0.5)[0][2:4] == pytest.approx((0.3, 0.2))
+    assert extents([(0.4, 0.4, 0)], [(0.6, 0.7, 0.3)], slant, floor=0.5)[0][2:4] == pytest.approx((0.3, 0.3))
+    # an L, a frame of bars 0.1 wide, half of it before a plane of symmetry, and steps, which are no bar
+    bent = ([(0.1, 0.1, 0), (0.1, 0.1, 0)], [(0.9, 0.2, 0.1), (0.2, 0.9, 0.1)])
+    assert extents(*bent, slant)[0][3] == pytest.approx(2 * 0.15 / 3.2)
+    ring = [(0.1, 0.1, 0), (0.1, 0.8, 0), (0.1, 0.1, 0), (0.8, 0.1, 0)], [(0.9, 0.2, 0.1), (0.9, 0.9, 0.1), (0.2, 0.9, 0.1), (0.9, 0.9, 0.1)]
+    assert extents(*ring, slant)[0][3] == pytest.approx(0.1)
+    half = [(0.1, 0, 0), (0.1, 0, 0), (0.8, 0, 0)], [(0.9, 0.1, 0.1), (0.2, 0.5, 0.1), (0.9, 0.5, 0.1)]
+    assert extents(*half, slant)[0][3] == pytest.approx(2 * 0.16 / 3.4) and extents([(0.1, 0.4, 0), half[0][1], half[0][2]], [(0.9, 0.5, 0.1), *half[1][1:]], across)[0][3] == pytest.approx(0.1)
+    assert extents([(0.1, 0.1, 0), (0.3, 0.3, 0)], [(0.7, 0.7, 0.1), (0.5, 0.5, 0.3)], slant)[0][3] == pytest.approx(0.6)
     assert extents([(2, 2, 2)], [(3, 3, 3)], slant) == []
 
 
