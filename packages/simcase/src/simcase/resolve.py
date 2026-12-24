@@ -639,6 +639,7 @@ class _Walker:
         if self.flat_unit is None:
             return None                   # the length_unit refusal is reported at its own path
         grid = units.length_to_pm(value, self.flat_unit, path=where)
+        grid = self.rect_end(grid, value, path, where)
         if self.form == "frame":                  # one W-PM-ROUNDING per frame document (``_frame_rounding``)
             moved = [d for d in grid.diagnostics if d.code == "W-PM-ROUNDING"]
             self.frame_rounding += [(abs(grid.picometres - grid.exact), where, d.message) for d in moved]
@@ -652,6 +653,22 @@ class _Walker:
         self.record(path, Fraction(grid.picometres, 10 ** 12),
                     {"authored": value, "value": metres, "unit": "m", "length_unit": self.flat_unit})
         return metres
+
+    def rect_end(self, grid, value, path, where):
+        """The width or height of a flat ``rect`` whose far side is rounded once (``geometry_document.size_on_grid``); any other
+        shape number as it is."""
+        shape = _lookup(self.tree, path[:-1]) if path[-1] in ("w", "h") else None
+        start = shape.get({"w": "x", "h": "y"}[path[-1]]) if isinstance(shape, dict) and shape.get("type") == "rect" else None
+        if grid.error is not None or not _number(start):
+            return grid
+        near = units.length_to_pm(start, self.flat_unit)
+        if near.error is not None:
+            return grid
+        from .geometry_document import _rounding, size_on_grid
+        k = size_on_grid(near.exact, grid.exact)
+        if k == grid.picometres:
+            return grid
+        return replace(grid, picometres=k, diagnostics=(_rounding(where, value, self.flat_unit, grid.exact, k),))
 
     # quantities
     def leaf_material_property(self, slot, value, path):

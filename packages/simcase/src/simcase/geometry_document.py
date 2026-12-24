@@ -799,6 +799,14 @@ class _Reader:
         return self.length(raw[0], f"{path}[0]"), self.length(raw[1], f"{path}[1]")
 
 
+def size_on_grid(start, size) -> int:
+    """The pm count of a width or height whose near side is at ``start`` (both exact, in pm): the far side is ``start + size``, rounded
+    once. Each rounded on its own, two shapes that end at the same place could end 1 pm apart, and a mesher then
+    fills a strip of 1 pm. With both on the grid it is ``size``."""
+    start, size = Fraction(start), Fraction(size)
+    return round(start + size) - round(start)
+
+
 def _cut(raw, message: str) -> str:
     """``message``, physmat's words that open with the quoted input, with an input of more than
     ``SHOWN`` characters cut to its first ``SHOWN`` and its length."""
