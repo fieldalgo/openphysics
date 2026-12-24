@@ -5,7 +5,10 @@
 `galerkin.structural_transient3d.solve_structural_transient_3d`는 시간에 따라 힘을
 가하거나 초기 변위 상태에서 놓았을 때 고체의 운동을 계산합니다. 미소 변형
 등방성 선형탄성, 사면체의 일관 질량 행렬, 선택적 레일리 감쇠를 사용합니다.
-짧은 펄스는 여러 고유 모드를 함께 가진할 수 있습니다.
+짧은 펄스는 여러 고유 모드를 함께 가진할 수 있습니다. 메시는 `Mesh3D`(선형 사면체, 굽힘에
+너무 뻣뻣함) 또는 모서리가 곧은 `QuadraticMesh3D`(10절점 사면체)입니다. 후자에서는 N이
+모서리 절점도 세고, 지지가 그 절점도 잡아야 하며, 응력은 요소마다의 부피 평균이고,
+`section_resultant`는 거부합니다.
 
 ```python
 import numpy as np

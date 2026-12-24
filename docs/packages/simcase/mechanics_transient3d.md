@@ -5,7 +5,7 @@
 [Documentation home](../../README.md)
 
 `mechanics.transient3d` integrates the motion of one supported `3d` component of a version 1 geometry block in
-time, from rest, under loads that act from the first study time on: M a + C v + K u = f on linear tetrahedra,
+time, from rest, under loads that act from the first study time on: M a + C v + K u = f on linear or ten-node tetrahedra,
 with optional Rayleigh damping C = αM + βK. It is the fifth type of the kind `mechanics3d`, beside
 [`mechanics.elasticity3d`](mechanics_elasticity3d.md), [`mechanics.modes3d`](mechanics_modes3d.md),
 [`mechanics.buckling3d`](mechanics_buckling3d.md) and [`mechanics.harmonic3d`](mechanics_harmonic3d.md).
@@ -23,9 +23,8 @@ unevenly spaced; evenly spaced times are factorized once.
 
 The example [`examples/simcase/transient_plate.json`](../../../examples/simcase/transient_plate.json) is the
 plate of the harmonic example (100 × 20 × 5 mm aluminium, clamped at one end) under a 1 kPa pressure on its top
-face applied suddenly at t = 0, without damping, at 81 times 45 µs apart (0 to 3.6 ms, about two periods of its
-first mode on this mesh at about 40 steps a period). The first period on this mesh is 26 % too short
-([limitations](#limitations)):
+face applied suddenly at t = 0, without damping, at 81 times 45 µs apart (0 to 3.6 ms, 1.5 periods of its
+first mode at about 53 steps a period), on ten-node tetrahedra:
 
 ```json
 {
@@ -57,6 +56,7 @@ result.external_work                    # (81,) J; also kinetic_energy, strain_e
 | `physics.<name>.mass_proportional_damping_coefficient` | α ≥ 0 (1/s); absent means 0 |
 | `physics.<name>.stiffness_proportional_damping_coefficient` | β ≥ 0 (s); absent means 0 |
 | `study` | required: `{"type": "transient", "time": {"unit": …, "values": [...]}}`, 2 to 2001 strictly increasing times |
+| `physics.<name>.element_order` | 1 (linear tetrahedra, the default) or 2 (ten-node tetrahedra, which do not lock in bending; [element order](#element-order)) |
 | `mesh.element_size` | required |
 
 A document with no load is refused before the solve (`E-KEY-MISSING` at `physics.<name>`: "a transient
@@ -68,11 +68,22 @@ coefficient is `E-DOMAIN` at its key; a material without a density is refused as
 `prescribed_displacement`, `gravitational_acceleration`, `force`, `absolute_pressure`, `mode_count`,
 `frequency`, `plane`, the material keys on the entry and every heat key.
 
+## Element order
+
+`element_order: 2` solves on galerkin's ten-node `QuadraticMesh3D` of the mesh. A support then holds every vertex and
+edge node of its faces. Nodal arrays are on every ten-node dof, `tetrahedra` is (T, 10), stresses are the volume mean of
+each tetrahedron, the layout is `transient3d-p2-node-tet-regions-v1`, and the summary adds `element_order` and `mesh.quadratic_nodes`. Absent
+or `1`, a document runs as before, to the bit.
+
+The size bound is 76,000 displacement unknowns: a compact cube of 75,141 peaks at 2,974 MiB, under the 4 GiB line of the
+bound (one BLAS thread, 4-core 15 GiB Linux container, 2026-12-24). How wide elements may be against the thickness is on
+the [harmonic page](mechanics_harmonic3d.md#element-order).
+
 ## Supports and run
 
 The supports, their refusals, the rigid-motion rule and the load checks are those of
 [`mechanics.elasticity3d`](mechanics_elasticity3d.md#supports). Before the solve the runner applies the size
-bound of the factored 3D mechanics types (100,000 displacement unknowns, `E-MESH-COUNT`) and a bound on the
+bound of the factored 3D mechanics types (100,000 displacement unknowns, 76,000 at `element_order: 2`, `E-MESH-COUNT`) and a bound on the
 arrays it returns: S × (15N + 9T) values (S study times, N nodes, T tetrahedra) at most 50,000,000, about
 400 MB; above it the run is refused at `study.time` with the count. It then calls the engine with E, ν and ρ
 by region, `prescribed_displacement = {(node, component): 0.0}`, the face tractions (a gauge pressure p as
@@ -123,14 +134,25 @@ The energy balance holds to 2.2e-11 of the largest work, not to the 1e-12 writte
 cause, not checked: the energies are accumulated over 80 steps and the comparison subtracts numbers of the size of
 W, so roundings of W add up. The engine's own energy checks are in its tests.
 
+At `element_order: 2` (registered 2026-12-23 before the code; `tests/galerkin/test_structural_time_and_base_p2.py`,
+`tests/simcase/test_element_order_2_dynamics3d.py`):
+
+| Check | Case | Threshold | Measured |
+|---|---|---|---|
+| O1, O2 | as for [`mechanics.harmonic3d`](mechanics_harmonic3d.md#validation) | SHA-256 identical | identical |
+| T1 | undamped step load, 240 steps: kinetic plus strain energy against the external work | 1e-10 | 5.7e-11 |
+| T2 | the first period at 40 steps a period against the first ten-node mode, after undoing the rule's lengthening with ω = (2/Δt) tan(ω_d Δt/2) | 1 % | 0.013 % |
+| T3 | the damped motion settled, against the static ten-node solution (displacement, stress, reaction), a fixed and a roller support | 1e-6 | 1.1e-9 |
+| E1 | the example against half its element size: largest \|u\| over time; first frequency | 5 % | −0.7 %; 0.7 % too stiff |
+
+The first run missed T1 with 1.9e-10, since the rounding of each step added up. Order 2 therefore corrects each step once
+with its residual; the error then no longer grows with the number of steps.
+
 ## Limitations
 
-- **Linear tetrahedra are stiff in bending**, as in `mechanics.modes3d`: the periods of slender parts come out
-  short. The example's first period is 1.79 ms on this mesh against 2.41 ms on ten-node tetrahedra (the plate is
-  45 % too stiff). At half the element size the 81 stored times pass the array bound. Before trusting a period,
-  compare the first frequency with
-  [`galerkin.prestressed_modes3d.solve_prestressed_modes_3d`](../galerkin/prestressed_modes3d.md)
-  on a `QuadraticMesh3D` without a prestress.
+- **Linear tetrahedra are stiff in bending**, as in `mechanics.modes3d`: at `element_order: 1` the periods of slender
+  parts come out short. On linear tetrahedra of 2.5 mm the example's first period is 1.79 ms and its largest displacement
+  18.8 µm, against 2.41 ms and 34.0 µm on ten-node tetrahedra of that size. Use `element_order: 2` where a part bends.
 - Step loads only: every load is constant from the first study time on. A load that varies in time (the
   engine takes one) is not taken yet.
 - The [fatigue life](fatigue_life.md) of the stored history is on request (`results.fatigue`).

@@ -6,7 +6,10 @@ Use `galerkin.structural_transient3d.solve_structural_transient_3d` to calculate
 how a solid moves under a time-dependent mechanical load or after release from
 an initial displacement. The model uses small-strain isotropic linear
 elasticity, consistent tetrahedral mass and optional Rayleigh damping. A pulse
-can excite several modes at once.
+can excite several modes at once. The mesh is a `Mesh3D` (linear tetrahedra, which
+are too stiff in bending) or a straight-sided `QuadraticMesh3D` (ten-node
+tetrahedra); on the latter N counts the edge nodes too, supports must hold them, the
+stress is the volume mean of each element, and `section_resultant` is refused.
 
 ```python
 import numpy as np
