@@ -4915,6 +4915,7 @@
   "solidus_temperature": "solidus_temperature",
   "solve_wall_time": "solve_wall_time",
   "sommerfeld_number": "sommerfeld_number",
+  "sound_absorption_coefficient": "sound_absorption_coefficient",
   "source_work": "source_work",
   "spalart_allmaras_source": "spalart_allmaras_source",
   "spalart_allmaras_working_variable": "spalart_allmaras_working_variable",

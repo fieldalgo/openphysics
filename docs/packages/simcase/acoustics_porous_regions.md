@@ -1,0 +1,108 @@
+# Porous sound absorbers in acoustic documents (`porous_regions`, `absorption`)
+
+**English** | [한국어](../../locales/ko/pages/packages/simcase/acoustics_porous_regions.md)
+
+[Documentation home](../../README.md)
+
+Two keys of the physics entry of [`acoustics.pressure3d`](acoustics3d.md) (3D) and
+[`acoustics.thermoviscous2d`](acoustics_thermoviscous2d.md) (planar and axisymmetric, with `"wall_model": "boundary_layer"`):
+
+- `porous_regions` fills regions with foam or fibrous material;
+- `absorption` asks for the sound absorption coefficient at a driven boundary.
+
+The models, their equations and what they leave out are on the [engine's page](../galerkin/porous_acoustics.md).
+
+## Examples
+
+| File | What it is |
+|---|---|
+| [`porous_lined_duct.json`](../../../examples/simcase/porous_lined_duct.json) | a silencer: a duct 40 mm high with 25 mm of foam on both sides over 200 mm, half modelled; transmission loss at 250 to 2000 Hz |
+| [`porous_impedance_tube.json`](../../../examples/simcase/porous_impedance_tube.json) | 24 mm of foam on the rigid end of a 3D tube; absorption at 500 to 2000 Hz |
+
+The parts that matter:
+
+```json
+{
+  "materials": {
+    "foam": {"porosity": 0.9996, "airflow_resistivity": "18709 Pa s/m^2", "tortuosity": 1.001,
+             "viscous_characteristic_length": "70.93 um", "thermal_characteristic_length": "159.07 um"}},
+  "physics": {"sound": {
+    "porous_regions": {"lining": {"model": "johnson_champoux_allard", "gas": "air"}}}}
+}
+```
+
+`python -m simcase run examples/simcase/porous_lined_duct.json` gives transmission losses of 2.15, 4.37, 10.40 and 18.90 dB; the tube absorbs
+0.207, 0.464 and 0.797 of the sound. The half model carries only sound that is symmetric about the centre plane, which is what a plane wave
+excites: the full duct, lined on both sides, gives the same loss.
+
+## Keys
+
+| Key of `porous_regions.<region>` | Meaning |
+|---|---|
+| `model` | required: `delany_bazley_miki` or `johnson_champoux_allard` |
+| `gas` | required: the material in the pores, which gives the density, the speed of sound and, for the second model, `dynamic_viscosity`, `thermal_conductivity` and `specific_heat_capacity` |
+| `ambient_temperature` | `acoustics.pressure3d` with `johnson_champoux_allard`: required. `acoustics.thermoviscous2d` uses its own |
+
+| Property of the region's material | `delany_bazley_miki` | `johnson_champoux_allard` |
+|---|---|---|
+| `airflow_resistivity` (Pa s/m², kPa s/m²) | required | required |
+| `porosity`, `tortuosity`, `viscous_characteristic_length`, `thermal_characteristic_length` | not read | required |
+| `static_thermal_permeability` (m²) | not read | optional (Lafarge) |
+| `frame_mass_density`, the bulk density of the dry frame | not read | optional: a limp frame |
+
+- A property that the model does not read is reported (`I-UNUSED-PROPERTY`), so that both models can use one material.
+- `mass_density` and `speed_of_sound` are refused in a porous material: write `frame_mass_density` and `gas`.
+- In `acoustics.thermoviscous2d` the background is the gas, and the walls beside a porous region are plain rigid walls.
+
+## Results
+
+- Per frequency `porous_dissipation` (W), the power lost in all porous regions, or `porous_dissipation_per_depth` in 2D; it is part of the 2D power balance.
+- `porous_regions` in the summary: per region the model, the gas and, per frequency, the complex effective density and bulk modulus.
+- With `"absorption": {"at": <boundary>}`, `sound_absorption_coefficient` = 1 − |R|², R = (z − ρc)/(z + ρc), z the mean pressure over the mean velocity into the gas. The boundary carries
+  `outward_normal_velocity`, or in 2D also `prescribed_acoustic_pressure`; it is one straight or flat face on the gas, at right angles to the axis in an axisymmetric document.
+
+**The coefficient assumes a plane wave at that boundary**, and `W-ABSORPTION-PLANE-WAVE` guards it:
+
+- where the pressure there differs from its mean by more than 1 %, no number is given (null). A boundary driven by
+  `prescribed_acoustic_pressure` has a uniform pressure by definition, so there the **normal velocity** into the gas
+  (grad p / (iωρ) of the P2 pressure, at points along the boundary) is checked instead. With `"wall_model": "resolved"` that
+  velocity has the no-slip profile of the walls, so a pressure-driven boundary is not checked: the number comes with a warning
+  that says so (drive it with `outward_normal_velocity` to have it checked);
+- above the first cut-on of the cross-section, which the summary gives as `absorption.cut_on_frequency`, the number comes with a warning. This is the cut-on of the **modelled** section: a half model does not have the
+  antisymmetric wave of the full duct, which travels from half that frequency on.
+
+## Warnings and refusals
+
+- `W-POROUS-RANGE`: frequency / airflow_resistivity of `delany_bazley_miki` below 0.01 or above 1 m³/kg, a viscous length above the thermal one, or
+  parameters that look like a wrong unit ([which](../galerkin/porous_acoustics.md#what-the-models-leave-out)). Below 0.0065 m³/kg the model's density is unphysical and the document is
+  refused (`E-DOMAIN`). Every frequency of the document is checked, before meshing.
+- `W-POROUS-MESH`: the longest element edge in a porous region is too long for the wave **in the material** at the highest frequency; the message gives the size to use.
+- Refused before meshing: an unknown region; a region also in `narrow_ducts`; a porous material in a region without an entry; a missing or impossible parameter; a `gas` that is no gas; `"wall_model": "resolved"`;
+  `acoustics.modes3d`; an absorption boundary without a drive; an absorption boundary that is not the only source (another
+  boundary with a nonzero `outward_normal_velocity` or `prescribed_acoustic_pressure`: the reflected wave would carry that sound
+  too, and the number would be wrong without a trace). A `prescribed_acoustic_pressure` of 0 Pa elsewhere is a boundary, not a
+  source.
+
+## Validation
+
+The criteria were fixed before the code was written. Mode matching solves the lined duct with 18 waves in the duct and 36 in the lining and is converged to 6e-4 dB.
+
+| Check | Threshold | Measured |
+|---|---|---|
+| Q1 `run` against a direct engine call, both examples | identical bytes | identical |
+| Q2 transmission loss of the lined duct against mode matching, 250 to 2000 Hz | 0.1 dB | 0.002 dB |
+| Q3 wavenumber in a 400 mm lining, 1000 and 2000 Hz: K, Im K | 5e-3, 1e-2 | 8.0e-5, 1.6e-4 |
+| Q4 absorption in the 3D tube: both models and a limp frame | 1e-2 | 2.2e-3 |
+| Q5 a layer behind air, planar and axisymmetric | 1e-3 | 2.4e-8 |
+| Q6 power balance in 2D; lost over arriving power against the coefficient in 3D | 1e-10; 1e-2 | met |
+| Q7 mm against m; Pa s/m² against kPa s/m²; twice the drive | 1e-10; 1e-12; 1e-12 | met |
+| Q8 every refusal and warning, just inside and just outside its limit | exact | all |
+| Q9 saved files; the older acoustic examples | exact; identical bytes | all |
+| Q10 the full duct against its half | 1e-9 | 2.4e-13 |
+
+- A one-mode transfer matrix, often used for lined ducts, gives 2.23, 4.55, 10.60 and 17.84 dB here: 0.1 dB off at 250 Hz and 1.1 dB at 2000 Hz.
+- Ten errors put into the code each fail a check.
+
+## Limits
+
+No Studio screen, perforated facing, elastic frame or export to other formats. macOS and Windows are not verified.
