@@ -155,6 +155,32 @@ time, so that no interval holds two values. Fixed temperatures hold from the fir
 starts at `initial_temperature`. Right after a current step the temperature of
 an insulated end changes as √t, so take short intervals there.
 
+### Long steps
+
+The run estimates the error that its steps leave in the temperature and adds **`W-TIME-STEP`** at `study.time` above 2.5 % of the temperature
+range (initial, fixed and ambient temperatures included), as the transient heat documents do
+([method](thermal_transient2d.md#time-error-of-long-steps)). The message gives the instant, the size and a shorter step. The estimate starts again at every
+time of a stepped current. `physics.<n>.accept` with that code acknowledges the warning. The solution is not changed.
+
+The gates were registered before the code (2026-12-24), for `joule.transient3d` and this kind together: random bars of one or two materials, 1 µm to 1 m, with constant
+or temperature-dependent σ, a fixed end, convection or no cooling, switched currents and contacts. The true error is taken from the same mesh with 4 and 8
+times as many steps, extrapolated. The first 115 documents have 1 to 40 steps; 100 more with 15 to 120 steps were registered after the first were judged.
+
+| Gate | 1 to 40 steps | 15 to 120 steps |
+|---|---|---|
+| Documents more than 5 % off, without a word before | 55 of 115 | 21 of 100 |
+| Every one of them is warned | 55 of 55: met | 21 of 21: met |
+| No warning below 1 % | 1 of 13 warned: **registered, not met** | 0 of 28 warned: met |
+| The estimate is 0.5 to 2 times an error above 1 % in at least 85 % | 74 of 102: **registered, not met** | 66 of 72: met |
+| The advised step brings the error under 5 % | 10 of 87 stay above it, up to 11 %; all of them are warned again: **registered, not met** | not measured |
+| The estimate takes at most 2 % of the run | at most 1.6 %: met; once 4.3 % in a repeat on a busy machine | at most 0.7 %: met |
+
+- **Limit: one to three steps.** Every estimate outside the 0.5 to 2 is too large, most of them in runs, or in pieces between two switches, of one to three steps. The one needless warning is a bar
+  without cooling in a single step, whose uniform heating backward Euler takes exactly.
+- **Limit: the advised step** counts on an error that shrinks with the step. All ten that stayed above 5 % have a fixed temperature, and in the five
+  looked at closer (post hoc) the error sits in the first three new steps, right after the start, and is at most 4.4 % after the fifth. Take shorter steps right after the start, and run
+  again to see that the warning goes.
+
 ## Results
 
 `summary.json` has `result_format` `thermoelectric.steady3d-result-v1` or `thermoelectric.transient3d-result-v1`, the
