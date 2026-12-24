@@ -293,6 +293,8 @@ millimetres-as-metres pattern show a mis-declared rectangle.
 
 ## Diagnostics
 
+New to warnings? [When a run gives a warning](../../guide/warnings.md) lists every code with what to do.
+
 The diagnostics of a document form one append-only list (`doc.diagnostics`): no stage
 removes or replaces an entry of another, and validating a document again appends only what is new.
 Running a document again, also a `result.doc`, works on a copy with a new list from its current data: a note of the run before, such as a

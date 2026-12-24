@@ -6,7 +6,8 @@
 
 Identify the stage that failed before changing inputs. Keep the original model
 and complete error text. A rejected input, failed numerical solve, unsupported
-viewer and expired UI result are different problems.
+viewer and expired UI result are different problems. If the run finished and printed a warning, go to
+[When a run gives a warning](warnings.md).
 
 ## Start with these checks
 
