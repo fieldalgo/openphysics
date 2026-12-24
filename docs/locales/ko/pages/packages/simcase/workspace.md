@@ -195,6 +195,9 @@ refused: …*) 그 글은 필드에 남습니다. 3D 모델 화면에서는 자�
 위에 다른 예제, 문제 유형, 문서, 세션을 열면 먼저 묻습니다(*Opening another model replaces …. Open it?*). Cancel은 그대로
 둡니다.
 
+**바로 취소.** 2D physics에서 서버가 **Run**에 답하기 전에 누른 **Cancel**도 지켜집니다. 실행은 시작되자마자 취소되고 기록을
+남기지 않습니다(*Run cancelled; no result was kept.*). 전에는 그 누름이 버려지고 실행이 끝까지 갔습니다.
+
 **저장.** 각 모델의 세션은 그 모델의 writer가 쓰므로 Studio가 그 모델에 쓰는 세션 파일과 같습니다. 세션
 파일의 16 MiB 질문은 모델마다 그 이름과 함께 나옵니다(예: *Heated silicon waveguide: Session is 22 MB; the
 limit is 16 MiB. Keep the maps…*). 파일 전체는 64 MiB 이하이며, 넘는 저장은 거부하고 내보낼 모델을 알립니다.
