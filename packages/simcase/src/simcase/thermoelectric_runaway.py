@@ -45,7 +45,8 @@ def feedback(mesh, laws, temperature, lowest, highest):
 
 
 def distance(arguments, mesh, potential, temperature):
-    """``(x* - x, how alike T' and T'' are)`` at a converged state; inf where the branch does not turn."""
+    """``(x* - x, how alike T' and T'' are)`` at a converged state; inf where the branch does not turn, None where no
+    temperature is free."""
     from galerkin.thermoelectric3d import ThermoelectricConvergenceError, ThermoelectricProblem3D
     given = {"external_resistor": None, "inward_heat_flux": None, "convection": None, "electrical_contact_conductance": None,
              "thermal_contact_conductance": None, "temperature_tolerance": None, "iteration_limit": 50,
@@ -77,8 +78,8 @@ def distance(arguments, mesh, potential, temperature):
         driven(sign * e)
         ends.append(problem.evaluate(problem.held_potential(potential), temperature)[3])
     dv, dt = solved(-(ends[0] - ends[1]) / (2 * e))
-    if not np.any(dt):
-        return np.inf, 0.0
+    if not np.any(dt):                                        # every temperature is given: the mesh knows no rise
+        return None, 0.0
     e = min(0.02, 0.01 * float(np.ptp(temperature) or 1.0) / float(np.max(np.abs(dt))))
     for i, sign in enumerate((1, -1)):
         driven(sign * e)
@@ -90,17 +91,14 @@ def distance(arguments, mesh, potential, temperature):
     return (float(dt[at] / (2 * more[at])) if dt[at] * more[at] > 0 else np.inf), alike
 
 
-def look(arguments, mesh, solution):
-    """``(distance, hidden share, alike)`` or None where no end is near."""
+def look(arguments, mesh, solution, prescribed):
+    """``(distance, hidden share, alike, hidden K)`` or None where no end is near; ``prescribed`` the faces of given temperature."""
     temperature = np.asarray(solution.temperature, dtype=float)
     current = np.sum(np.asarray(solution.current_density) ** 2, axis=1)
     if not np.any(current):
         return None
-    fixed: dict = {}
-    for node, value in arguments["prescribed_temperature"].items():
-        fixed.setdefault(value, []).append(node)
     _edges, bend = edge_bends(mesh, np.asarray(solution.thermal_conductivity, dtype=float),
-                              current / np.asarray(solution.electrical_conductivity), temperature, list(fixed.values()), natural_faces(mesh.tagged_faces, arguments))
+                              current / np.asarray(solution.electrical_conductivity), temperature, prescribed, natural_faces(mesh.tagged_faces, arguments))
     hidden = float(np.max(np.abs(bend)))
     around = [float(v) for v in arguments["prescribed_temperature"].values()] + [
         float(ambient) for h, ambient in (arguments.get("convection") or {}).values() if h]
@@ -112,13 +110,13 @@ def look(arguments, mesh, solution):
         left, alike = distance(arguments, mesh, np.asarray(solution.electric_potential, dtype=float), temperature)
     except ValueError:                                         # a system too ill-conditioned to tell
         return None
-    return left, hidden / (highest - lowest), alike
+    return left, hidden / (highest - lowest), alike, hidden
 
 
-def flag(doc, mesh, arguments, solution):
-    """Add the warning to ``doc`` for a steady solve: its mesh, galerkin ``arguments`` and ``solution``."""
-    found = look(arguments, mesh, solution)
-    if found is None or not (found[2] > ALIKE and found[0] < HIDDEN * found[1] + NEAR):
+def flag(doc, mesh, arguments, solution, prescribed):
+    """Add the warning to ``doc`` for a steady solve: its mesh, galerkin ``arguments``, ``solution`` and faces of given temperature."""
+    found = look(arguments, mesh, solution, prescribed)
+    if found is None or found[0] is not None and not (found[2] > ALIKE and found[0] < HIDDEN * found[1] + NEAR):
         return
     from physmat.units import Diagnostic
 
@@ -126,6 +124,12 @@ def flag(doc, mesh, arguments, solution):
     name = next(iter(doc.si["physics"]))
     drive = "inward_current" if arguments.get("inward_current") else "prescribed_electric_potential"
     what = "current" if drive == "inward_current" else "voltage"
+    if found[0] is None:
+        report_late(doc, Diagnostic(CODE, f"physics.{name}.{drive}", (
+            f"every temperature of this mesh is given, so it shows nothing of the rise inside the elements, about {found[3]:.3g} K or more, "
+            f"and this {what} may have no steady state: beyond some {what} the heat of the current outgrows the cooling and the temperature "
+            "runs away. Use at least 8 elements along the current between the given temperatures")))
+        return
     where = f"not far above this {what} (by about {100 * found[0]:.2g} %, or some more)" if found[0] > 0 else f"at or below this {what}"
     report_late(doc, Diagnostic(CODE, f"physics.{name}.{drive}", (
         f"on this mesh the steady states end {where}: beyond the end the heat of the current outgrows the cooling and the temperature "

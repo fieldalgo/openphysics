@@ -25,6 +25,20 @@ def natural_faces(tagged, arguments):
         (tagged[tag], 0.0, 0.0, float(flux)) for tag, flux in (arguments.get("inward_heat_flux") or {}).items()]
 
 
+def on_faces(edges, faces, size, count):
+    """(M,) whether each of ``edges`` is an edge of ``faces``, (F, size) nodes. Two nodes of given temperature are not enough: an
+    edge between two cold walls has both ends on one, and its middle is free."""
+    faces = np.sort(np.asarray(faces, dtype=int).reshape(-1, size), axis=1)
+    a, b = np.triu_indices(size, 1)
+    return np.isin(edges.min(axis=1) * count + edges.max(axis=1), (faces[:, a] * count + faces[:, b]).ravel())
+
+
+def sides(mesh, tag):
+    """(F, 2) nodes of the edges that a 2D document's boundary name holds: a side, or a selection, which can lie inside."""
+    chosen = mesh.boundary_edges[tag] if tag in mesh.boundary_edges else (getattr(mesh, "selection_edges", None) or {}).get(tag, ())
+    return np.asarray(chosen, dtype=int).reshape(-1, 2)
+
+
 def _areas(nodes, faces):
     """(F,) the length of each segment or the area of each triangle."""
     sides = nodes[faces[:, 1:]] - nodes[faces[:, :1]]
@@ -39,7 +53,7 @@ def _mean(corners, *which):
 
 def edge_bends(mesh, conductivity, source, temperature, prescribed, natural):
     """``(edges (M, 2), bend (M,))``: node pairs and K. ``conductivity`` W/(m K) and ``source`` W/m^3 per element,
-    ``prescribed`` the node sets of the boundaries of given temperature, where the bend is 0, ``natural`` the exterior faces with
+    ``prescribed`` the faces (their nodes) of given temperature, on whose edges the bend is 0, ``natural`` the exterior faces with
     convection or a heat flux, as ``natural_faces`` gives them; the other faces are insulated."""
     from scipy.sparse import coo_matrix, diags
     from scipy.sparse.linalg import cg
@@ -75,10 +89,8 @@ def edge_bends(mesh, conductivity, source, temperature, prescribed, natural):
     load = 4 * share * (source * volume)[:, None] - 4 * (weight / (size + 1))[:, None] * (flow[:, first] + flow[:, second])
 
     free = np.ones(len(edges), dtype=bool)
-    for held in prescribed:
-        given = np.zeros(len(nodes), dtype=bool)
-        given[np.asarray(held, dtype=int)] = True
-        free &= ~given[edges].all(axis=1)
+    for faces in prescribed:
+        free &= ~on_faces(edges, faces, size, len(nodes))
     right = np.bincount(place.ravel(), load.ravel(), len(edges))
     rows, columns, values = [np.repeat(place, len(first), axis=1).ravel()], [np.tile(place, (1, len(first))).ravel()], [local.ravel()]
     a, b = np.triu_indices(size, 1)
@@ -107,8 +119,9 @@ def edge_bends(mesh, conductivity, source, temperature, prescribed, natural):
 
 
 def _through(nodes, cells, natural, temperature):
-    """(E,) W/m^3: the heat through the faces ``natural`` of each element, in or out, over its volume."""
-    at_node = np.zeros(len(nodes))                           # an element with a face there has all its nodes on it: a bound is enough
+    """(E,) W/m^3: the heat through the faces ``natural`` of each element, in or out, over its volume; roughly, for the check that
+    saves the solve: at the node of a face where it is least."""
+    at_node = np.zeros(len(nodes))
     for faces, coefficient, ambient, flux in natural:
         faces = np.asarray(faces, dtype=int)
         at_node[faces] = np.maximum(at_node[faces], np.abs(coefficient * (ambient - temperature[faces]) + flux))
@@ -121,9 +134,9 @@ def _through(nodes, cells, natural, temperature):
     return loss / volume
 
 
-def flag(doc, mesh, arguments, temperature, joule_power_density):
-    """Add ``W-SOURCE-RESOLUTION`` to ``doc`` for a Joule solve: the galerkin ``arguments`` of its heat, its nodal ``temperature``
-    (N,) and the ``joule_power_density`` (E,) of its elements."""
+def flag(doc, mesh, arguments, temperature, joule_power_density, prescribed):
+    """Add ``W-SOURCE-RESOLUTION`` to ``doc`` for a Joule solve: the mesh with the tags of its heat, the galerkin ``arguments`` of the
+    heat, its nodal ``temperature`` (N,), the ``joule_power_density`` (E,) of its elements and the faces of given temperature."""
     nodes, temperature = np.asarray(mesh.nodes, dtype=float), np.asarray(temperature, dtype=float)
     solid = nodes.shape[1] == 3
     cells = np.asarray(mesh.tets if solid else mesh.triangles, dtype=int)
@@ -137,8 +150,6 @@ def flag(doc, mesh, arguments, temperature, joule_power_density):
     natural = natural_faces(mesh.tagged_faces if solid else mesh.boundary_edges, arguments)
     if not float(np.max((source + _through(nodes, cells, natural, temperature)) * longest / (8.0 * conductivity))) > BEND_LIMIT * span:
         return                                                                                    # no edge can bend as much
-    sets = [mesh.boundary.get(tag) for tag in entry.get("prescribed_temperature") or ()]
-    prescribed = [list(arguments["prescribed_temperature"])] if any(s is None for s in sets) else sets
     edges, bend = edge_bends(mesh, conductivity, source, temperature, prescribed, natural)
     worst = int(np.argmax(np.abs(bend)))
     most = float(np.abs(bend[worst]))

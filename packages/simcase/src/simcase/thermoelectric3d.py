@@ -654,7 +654,8 @@ def _solve(doc, mesh, route, built, t_mesh, verbose):
     from . import convection_corner, thermoelectric_runaway
     convection_corner.flag(doc, solve_mesh, kwargs, solution.temperature)
     if not transient:
-        thermoelectric_runaway.flag(doc, solve_mesh, kwargs, solution)
+        cold = t3.prescribed_faces(doc, mesh, built).values()
+        thermoelectric_runaway.flag(doc, solve_mesh, kwargs, solution, [f if split is None else split.faces(f) for f in cold])
     residual = np.atleast_1d(solution.relative_conservation_residual)
     if np.max(residual) > RESIDUAL_LIMIT:
         _refuse(f"The energy balance is off by {float(np.max(residual)):.2g} of the heat rates, more than "

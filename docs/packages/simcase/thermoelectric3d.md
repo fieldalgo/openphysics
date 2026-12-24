@@ -218,6 +218,10 @@ end on the document's own mesh is near compared with the share of the rise that 
 state exists: halve the elements along the current and see whether the solve still answers. The result is returned as it is, and
 `accept` acknowledges the warning. Transients are not checked.
 
+With one element between two given temperatures no temperature is free, and the answer shows no rise at any current. The warning says so
+where a property changes much over the hidden rise: for the leg above from 0.65 of its largest current. **Below that nothing is said.** Use
+at least 8 elements along the current. The legs measured below have 2 or more.
+
 The gates were registered before the code (2026-12-24), for random legs: a constant, rising or falling σ(T) and k(T), S of either sign or
 0, some with a copper plate or one insulated end, 2 to 12 elements along the leg, a given current or voltage. Their largest drive is that
 of 32 elements. The constant of the rule was chosen on 231 legs and judged on 316 others, and on 403 legs
