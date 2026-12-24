@@ -130,25 +130,26 @@ def _visible_factor(x, tangent, q0, q1, c0, c1, tol):
     lo_t, hi_t = np.minimum(s0, s1), np.maximum(s0, s1)
     # each blocking segment clipped to the triangle x, q0, q1 (counterclockwise per point)
     Q, K = len(x), len(c0)
-    a = np.broadcast_to(c0, (Q, K, 2))
-    b = np.broadcast_to(c1, (Q, K, 2))
+    (ax, ay), (bx, by) = c0.T.copy(), c1.T.copy()
     lo, hi = np.zeros((Q, K)), np.ones((Q, K))
     orient = np.sign(_cross(q0-x, q1-x))[:, None]
     for v0, v1 in ((x, np.broadcast_to(q0, x.shape)), (np.broadcast_to(q0, x.shape), np.broadcast_to(q1, x.shape)),
                    (np.broadcast_to(q1, x.shape), x)):
-        edge = (v1-v0)[:, None, :]
-        length = np.hypot(edge[..., 0], edge[..., 1])
-        g0 = orient*_cross(edge, a-v0[:, None, :])/length+tol
-        g1 = orient*_cross(edge, b-v0[:, None, :])/length+tol
+        ex, ey = (v1-v0).T[:, :, None]
+        vx, vy = v0.T[:, :, None]
+        length = np.hypot(ex, ey)
+        g0 = orient*(ex*(ay-vy)-ey*(ax-vx))/length+tol
+        g1 = orient*(ex*(by-vy)-ey*(bx-vx))/length+tol
+        out0, out1 = g0 < 0, g1 < 0
         with np.errstate(divide="ignore", invalid="ignore"):
             cut = g0/(g0-g1)
-        lo = np.where((g0 < 0) & (g1 >= 0), np.maximum(lo, cut), lo)
-        hi = np.where((g0 >= 0) & (g1 < 0), np.minimum(hi, cut), hi)
-        hi = np.where((g0 < 0) & (g1 < 0), -1.0, hi)
+        np.maximum(lo, cut, out=lo, where=out0 & ~out1)
+        np.minimum(hi, cut, out=hi, where=out1 & ~out0)
+        hi[out0 & out1] = -1.0
     keep = hi > lo
-    d = b-a
-    ya = a+lo[..., None]*d
-    yb = a+hi[..., None]*d
+    dx, dy = bx-ax, by-ay
+    ya = np.stack([ax+lo*dx, ay+lo*dy], axis=-1)
+    yb = np.stack([ax+hi*dx, ay+hi*dy], axis=-1)
     sa, sb = sine(ya), sine(yb)
     start = np.clip(np.minimum(sa, sb), lo_t[:, None], hi_t[:, None])
     end = np.clip(np.maximum(sa, sb), lo_t[:, None], hi_t[:, None])
@@ -195,6 +196,9 @@ def _quadrature(p0, p1, q0, q1, c0, c1, tol, order=None):
         if b-a <= 1e-14:
             continue
         count = int(np.ceil((b-a)/PIECE_FRACTION-1e-12))
+        if count == 1:
+            pieces.append((a, b))
+            continue
         edges = np.linspace(a, b, count+1)
         pieces.extend(zip(edges[:-1], edges[1:]))
     starts = np.array([a for a, _ in pieces])
@@ -234,6 +238,7 @@ def view_factor_lengths(nodes, patches, blockers, *, occlusion=True, order=None)
     blocker_index = {tuple(sorted(e)): k for k, e in enumerate(map(tuple, blockers))}
     patch_blocker = np.array([blocker_index.get(tuple(sorted(e)), -1) for e in map(tuple, patches)])
     b0, b1 = p[blockers[:, 0]], p[blockers[:, 1]]
+    (b0x, b0y), (b1x, b1y) = b0.T.copy(), b1.T.copy()
     P = len(patches)
     lf = np.zeros((P, P))
     for i in range(P):
@@ -258,17 +263,18 @@ def view_factor_lengths(nodes, patches, blockers, *, occlusion=True, order=None)
         lo = np.zeros((len(others), len(blockers)))
         hi = np.ones((len(others), len(blockers)))
         for k in range(4):
-            v0 = polygon[:, k][:, None, :]
-            edge = polygon[:, (k+1) % 4][:, None, :]-v0
-            elen = np.hypot(edge[..., 0], edge[..., 1])
+            vx, vy = polygon[:, k].T[:, :, None]
+            ex, ey = (polygon[:, (k+1) % 4]-polygon[:, k]).T[:, :, None]
+            elen = np.hypot(ex, ey)
             with np.errstate(divide="ignore", invalid="ignore"):
-                g0 = _cross(edge, b0[None]-v0)/elen-tol
-                g1 = _cross(edge, b1[None]-v0)/elen-tol
+                g0 = (ex*(b0y-vy)-ey*(b0x-vx))/elen-tol
+                g1 = (ex*(b1y-vy)-ey*(b1x-vx))/elen-tol
                 cut = g0/(g0-g1)
-            degenerate = elen <= tol
-            lo = np.where(~degenerate & (g0 <= 0) & (g1 > 0), np.maximum(lo, cut), lo)
-            hi = np.where(~degenerate & (g0 > 0) & (g1 <= 0), np.minimum(hi, cut), hi)
-            hi = np.where(~degenerate & (g0 <= 0) & (g1 <= 0), -1.0, hi)
+            real = elen > tol
+            in0, in1 = g0 > 0, g1 > 0
+            np.maximum(lo, cut, out=lo, where=real & in1 & ~in0)
+            np.minimum(hi, cut, out=hi, where=real & in0 & ~in1)
+            hi[real & ~(in0 | in1)] = -1.0
         inside = hi-lo > _REL
         own = patch_blocker[i]
         if own >= 0:
