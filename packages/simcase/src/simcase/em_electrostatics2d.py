@@ -285,7 +285,7 @@ class Electrostatics2DRunResult:
         if self.corner_nodes_taken_from:         # names at one potential that meet divide the node between them
             volts = {t: v for t, (_nodes, v) in self.solver_arguments["conductors"].items()}
             edges = {t: np.asarray(self.mesh.boundary_edges[t], dtype=int).reshape(-1, 2) for t in volts}
-            sizes = {t: shared_nodes.measures(self.mesh.nodes, e) for t, e in edges.items()}
+            sizes = {t: shared_nodes.measures(self.mesh.nodes, e, self.axisymmetric) for t, e in edges.items()}
             out.update(shared_nodes.divided(
                 edges, sizes, s.reaction_charge if self.axisymmetric else s.reaction_charge_per_depth, volts))
         return out

@@ -2487,10 +2487,26 @@ workflow and fails when this page and the documentation disagree in either direc
 
 ### [thermal_regions2d.md](../packages/simcase/thermal_regions2d.md)
 
-- **Item** ([Convection beside a fixed temperature](../packages/simcase/thermal_regions2d.md#convection-beside-a-fixed-temperature)): In 3D, with about two elements across the depth of a bar, two gates are **registered, not met**: at Bi = 1.07 the estimate is 0.55 times the excess, and `thermal.transient3d` gave no warning at an error of 8.6 % (estimate 4.4 %). On the finer 3D meshes the estimate is 0.82 to 1.02 times the excess.
+- **Item** ([Convection beside a fixed temperature](../packages/simcase/thermal_regions2d.md#convection-beside-a-fixed-temperature)): Gate: No warning where the error is below 3 %; Cases: the same; Measured: 1 case of 1,430 warns, at 2.0 % (quadratic, h_c e/k = 6): **registered, not met**
   - **Cause:** not documented
   - **Next action:** not documented
-  - **Impact:** Heat documents with material regions: not established: "at Bi = 1.07 the estimate is 0.55 times the excess, and `thermal.transient3d` gave no warning at an error of 8.6 % (estimate 4.4 %)"
+  - **Impact:** Heat documents with material regions: not established: "1 case of 1,430 warns, at 2.0 % (quadratic, h_c e/k = 6)"
+- **Item** ([Convection beside a fixed temperature](../packages/simcase/thermal_regions2d.md#convection-beside-a-fixed-temperature)): Gate: The estimate is 0.6 to 1.6 times the excess where the error is above 7 %; Cases: the same with p ≥ 0.2; Measured: 0.79 to 1.56, and 1.99 in one case: **registered, not met**
+  - **Cause:** not documented
+  - **Next action:** not documented
+  - **Impact:** Heat documents with material regions: not established: "0.79 to 1.56, and 1.99 in one case"
+- **Item** ([Convection beside a fixed temperature](../packages/simcase/thermal_regions2d.md#convection-beside-a-fixed-temperature)): Gate: The same; Cases: p < 0.2: the side of the fixed temperature conducts ten times worse or less; Measured: 0.31 to 0.95 when first measured, and 1.17 to 2.0 on 180 new cases with the line as far as p = 0.1: **registered, not met**. Every error above 7 % warns
+  - **Cause:** not documented
+  - **Next action:** not documented
+  - **Impact:** Heat documents with material regions: not established: "0.31 to 0.95 when first measured, and 1.17 to 2.0 on 180 new cases with the line as far as p = 0.1"
+- **Item** ([Convection beside a fixed temperature](../packages/simcase/thermal_regions2d.md#convection-beside-a-fixed-temperature)): Gate: Solved again with the recommended length, no warning and an error below 7 %; Cases: the 351 of these cases that were solved again; Measured: 5 warn once more, at 3.2 to 7.1 %, the last the only error above 7 %: **registered, not met**
+  - **Cause:** not documented
+  - **Next action:** not documented
+  - **Impact:** Heat documents with material regions: not established: "5 warn once more, at 3.2 to 7.1 %, the last the only error above 7 %"
+- **Item** ([Convection beside a fixed temperature](../packages/simcase/thermal_regions2d.md#convection-beside-a-fixed-temperature)): In 3D on coarse meshes, with one or two elements across the depth of a bar, two gates are **registered, not met**: the estimate is 0.54 to 0.58 times the excess in four cases (errors of 8.7 to 56 %), and one of them, `thermal.transient3d` with an error of 8.7 % (estimate 4.4 %), gave no warning. On the finer 3D meshes the estimate is 0.70 to 1.2 times the excess.
+  - **Cause:** not documented
+  - **Next action:** not documented
+  - **Impact:** Heat documents with material regions: not established: "`thermal.transient3d` with an error of 8.7 % (estimate 4.4 %), gave no warning"
 
 ### [thermal_steady3d.md](../packages/simcase/thermal_steady3d.md)
 

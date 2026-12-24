@@ -236,7 +236,12 @@ def _run(args, doc) -> int:
         print("derived values:")
         for line in format_lines(result.derived):
             print(f"  {line}")
-    late = [d for d in getattr(getattr(result, "doc", None), "diagnostics", ()) if d.severity == "warning"
+    raised = getattr(getattr(result, "doc", None), "diagnostics", ())
+    unprinted = [d for d in raised if d.code in PRINTED_AFTER_THE_RUN]
+    if unprinted and not args.quiet:
+        from .diagnostics import render_text
+        print(render_text(unprinted))
+    late = [d for d in raised if d.severity == "warning"
             and d.acknowledged is None and d.code in LATE_WARNINGS]
     if getattr(args, "strict", False) and late:
         print(f"error: refused under --strict: the run raised {', '.join(sorted({d.code for d in late}))} "
@@ -246,8 +251,11 @@ def _run(args, doc) -> int:
     return 0
 
 
+#: warnings many kinds raise after their solve; the kinds do not print them themselves
+PRINTED_AFTER_THE_RUN = frozenset({"W-CONVECTION-CORNER"})
 #: warnings a kind raises after its solve (the document's own warnings are checked before it)
-LATE_WARNINGS = frozenset({"W-P1-LOCKING", "W-MODES-INCOMPLETE", "W-FATIGUE-UNBOUNDED", "W-PRESTRESS-UNSTABLE",
+LATE_WARNINGS = frozenset({"W-CONVECTION-CORNER", "W-P1-LOCKING",
+                           "W-MODES-INCOMPLETE", "W-FATIGUE-UNBOUNDED", "W-PRESTRESS-UNSTABLE",
                            "W-LARGE-STATIC-DEFORMATION", "W-BENDING-BUCKLING"})
 
 
