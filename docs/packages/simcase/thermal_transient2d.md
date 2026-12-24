@@ -111,6 +111,15 @@ temperature may still go below 0 K: the linear model does not clamp it. Consiste
 not promise positivity or a discrete maximum principle. Signed Q permits heating and
 cooling.
 
+**Too short a step (`W-TRANSIENT-OVERSHOOT`).** Where a step is too short for heat to cross an element, a body that is only
+heated shows places colder than it started. A 10 mm slab (k 1 W/(m K), ρc 1e6 J/(m³ K), 1 mm elements) at 300 K whose side is
+stepped to 400 K falls to 262 K with steps of 1 ms and stays above 300 K with steps of 0.1 s. Without a heat sink among the sources and inward
+fluxes no temperature can fall below the lowest initial, prescribed or ambient temperature so far, and without a heat source
+none can rise above the highest. A run that leaves this range by more than 1 % of its temperature span adds the warning
+at `study.time`, with the instant and the temperature. It also names a step that is long enough, h² ρc/(6 k) with the longest edge h of
+the elements there, and the element edge that suits the step taken. The solution is not changed, and the absence of the warning does not show that the steps are fine enough:
+one step of 50 s on this slab is 17 K off without leaving the range.
+
 ### Inward heat flux and convection sides
 
 `inward_heat_flux` and `convection` are the keys of the
