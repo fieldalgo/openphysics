@@ -14,8 +14,10 @@
 
 이 유형은 헤드리스입니다. Python(`simcase.run`)과 명령줄에서 실행하며 Studio에서는 실행하지 않습니다. 예제는
 `richards_rain_ditch`(`python -m simcase example richards_rain_ditch`)입니다. 지하수면 위 모래 덩어리에 비가 내리고
-빈 도랑으로 빠집니다. 그리고 [`richards_dam_rain.json`](../../../../../../examples/simcase/richards_dam_rain.json)은
-저수지와 하류 수위 사이의 롬 댐으로, 마루와 비탈진 하류 면에 비가 온 뒤 증발합니다([아래](#대기-경계와-수위)).
+빈 도랑으로 빠집니다. 도랑으로 나가는 최대 유량은 첫 단계의 값이라 시간 간격을 줄일수록 커집니다(절반에서 +11 %, 8분의 1에서 +32 %).
+도랑이 처음부터 비어 있기 때문입니다. 끝까지 더한 유출은 0.4 %만 바뀝니다. 그리고
+[`richards_dam_rain.json`](../../../../../../examples/simcase/richards_dam_rain.json)은 저수지와 하류 수위 사이의 롬 댐으로, 마루와 비탈진
+하류 면에 비가 온 뒤 증발합니다([아래](#대기-경계와-수위)).
 
 ## 형상과 메시
 
