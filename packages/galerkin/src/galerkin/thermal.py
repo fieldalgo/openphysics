@@ -27,6 +27,7 @@ import numpy as np
 from scipy.sparse import issparse
 from scipy.sparse.linalg import splu
 
+from . import _temperature_bounds
 from .heat_source import ElementHeatSource
 from ._heat_balance import balance_accepted
 from .materials import is_per_region, region_property
@@ -124,6 +125,7 @@ class PlanarSteadyHeatResult(SteadyHeatResult):
     newton_residuals: tuple | None = None
     outward_natural_convective_heat_rate_per_depth: np.ndarray | None = None
     outward_enclosure_radiative_heat_rate_per_depth: np.ndarray | None = None
+    temperature_bounds: dict | None = None
 
     coordinate_system = "cartesian"
     BASIS = "planar"
@@ -151,6 +153,7 @@ class AxisymmetricSteadyHeatResult(SteadyHeatResult):
     outward_radiative_heat_rate: np.ndarray | None = None
     newton_residuals: tuple | None = None
     outward_natural_convective_heat_rate: np.ndarray | None = None
+    temperature_bounds: dict | None = None
 
     coordinate_system = "axisymmetric"
     BASIS = "axisymmetric"
@@ -756,3 +759,8 @@ def _radiating_increment(radiating, K_numbers, H_numbers, stiffness, H, xp, offs
         return step(offsets, to_numpy(first).copy(), fixed, free, residual_of, solve_increment, scale_of)
     return _radiation_newton(radiating, offsets, to_numpy(first).copy(), fixed, free, residual_of,
                              solve_increment, scale_of)
+
+
+# after the solve, the temperature bound check and the heat warning of the convective faces (they change no number)
+solve_steady_heat_outward = _temperature_bounds.checked(_temperature_bounds.steady_2d)(
+    solve_steady_heat_outward)
