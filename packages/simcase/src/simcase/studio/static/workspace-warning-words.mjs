@@ -110,6 +110,7 @@ export const KOREAN=Object.freeze({
  "W-LAMINATE-ENGINE":"적층 파손 엔진이 이 실행에 대해 경고함. 내용은 메시지에 있음.",
  "W-LAMINATION-THICK":"적층 철심의 강판이 표피 깊이보다 두꺼워 손실 법칙이 맞지 않거나, 철심의 폭보다 두꺼움.",
  "W-LARGE-STATIC-DEFORMATION":"도는 물체의 정적 변형이 고른 풀이 방식이 가정한 범위보다 큼.",
+ "W-LAYER-SHEAR":"겹판이나 셸의 층이 shear_correction_factor가 말하는 것보다 더, 또는 덜 전단 변형함.",
  "W-LENGTH-SCALE":"상장 파괴의 길이 척도가 물체에 비해 큼. 단위를 확인할 것.",
  "W-LIBRARY-RATIO":"재정의 값이 라이브러리 기준과 크게 다르거나 뒤바뀐 듯함.",
  "W-LOAD-ABOVE-LIMIT":"하중 경로가 전체 하중 아래(하중 계수 < 1)에서 극한점에 이름. 골조가 주어진 하중을 견디지 못함.",

@@ -24,13 +24,13 @@ from .laminated_plate import laminate_section
 from .shell import ShellGeometry
 
 _EDGES = ((1, 2), (2, 0), (0, 1))
-_TEMPERATURES = "temperature_change", "temperature_gradient"
+TEMPERATURES = "temperature_change", "temperature_gradient"
 
 
 def _section(inputs):
     """The bending (3, 3), shear (2, 2) and coupling (3, 3) stiffness of one uniform section, the coupling None when it
     vanishes, and the moments (3,) that its temperatures would need to keep it flat."""
-    k = float(inputs.get("shear_correction_factor", 5.0 / 6.0))
+    k = inputs.get("shear_correction_factor", 5.0 / 6.0)
     if "layers" in inputs:
         a, b, d, s, h, (_, m0, _, mg) = laminate_section(inputs["layers"], k)
         thermal = float(inputs.get("temperature_change") or 0.0) * m0 + float(inputs.get("temperature_gradient") or 0.0) * mg
@@ -38,10 +38,10 @@ def _section(inputs):
     e, nu, t = (float(inputs[name]) for name in ("youngs_modulus", "poisson_ratio", "thickness"))
     d = e * t ** 3 / (12.0 * (1.0 - nu * nu))
     return d * np.array([[1.0, nu, 0.0], [nu, 1.0, 0.0], [0.0, 0.0, (1.0 - nu) / 2.0]]), \
-        k * e / (2.0 * (1.0 + nu)) * t * np.eye(2), None, np.zeros(3)
+        float(k) * e / (2.0 * (1.0 + nu)) * t * np.eye(2), None, np.zeros(3)
 
 
-def _local(geo, displacement, rotation):
+def local_fields(geo, displacement, rotation):
     """Deflection (T, 3) at the vertices and beta (T, 6, 2) at the six points of each triangle, in its frame."""
     if not isinstance(geo, ShellGeometry):
         return displacement[geo.tri], rotation[geo.p2]
@@ -100,7 +100,7 @@ def _edge_layer(geo, mesh, supports, moments, d, s):
     return total
 
 
-def _shear_force(geo, moments):
+def shear_force(geo, moments):
     """(T, 3, 2) the shear force at the vertices of each triangle: the divergence of the averaged moments, which is
     constant on a triangle, averaged once more."""
     m = moments
@@ -126,7 +126,7 @@ def _parts(geo, beta, moments):
     shape = np.concatenate([lam * (2.0 * lam - 1.0), np.stack([4.0 * lam[:, a] * lam[:, b] for a, b in _EDGES], 1)], 1)
     edge = np.einsum("tai,ti->ta", shear_operator(geo)[:, :, 3:], np.concatenate([beta[..., 0], beta[..., 1]], 1))
     rest = np.einsum("qi,tic->tqc", shape, beta) - np.einsum("ta,tqac->tqc", edge, geo.whitney(lam))
-    force = _shear_force(geo, moments)
+    force = shear_force(geo, moments)
     middle = force.mean(1)
     level = np.einsum("q,tc,tqc->t", weight, middle, rest, optimize=True) * geo.area
     change = np.einsum("q,qv,tvc,tqc->t", weight, lam, force - middle[:, None], rest, optimize=True) * geo.area
@@ -135,7 +135,7 @@ def _parts(geo, beta, moments):
     return level.sum(), change.sum(), left_out
 
 
-def _bending_work(geo, w, beta, load, inputs, section, deflection):
+def bending_work(geo, w, beta, load, inputs, section, deflection):
     """The work of the bending equation of a plate with temperatures: of the loads on the deflection and of the thermal
     moments on the curvature. The strain energy holds the in-plane strains of the temperature too, which may be thousands
     of times as large and say nothing of the bending. Without a temperature the two are the same."""
@@ -167,13 +167,13 @@ def mesh_error(mesh, result, inputs):
 
     if hasattr(result, "strain_energy"):
         displacement = result.displacement if shell else result.deflection
-        w, beta = _local(geo, np.asarray(displacement), np.asarray(result.rotation))
+        w, beta = local_fields(geo, np.asarray(displacement), np.asarray(result.rotation))
         moments = _moments(geo, beta, None if shell else getattr(result, "displacement", None), section)
         level, change, left_out = _parts(geo, beta, moments)
         load = -float(inputs.get("gauge_pressure", 0.0)) + (
             geo.frame[:, 2] @ np.asarray(inputs["traction"], dtype=float) if "traction" in inputs else 0.0)
-        work = 2.0 * float(result.strain_energy) if not any(inputs.get(k) for k in _TEMPERATURES) else \
-            _bending_work(geo, w, beta, load, inputs, section, np.asarray(displacement))
+        work = 2.0 * float(result.strain_energy) if not any(inputs.get(k) for k in TEMPERATURES) else \
+            bending_work(geo, w, beta, load, inputs, section, np.asarray(displacement))
         if not work > 0.0:
             return np.zeros((1, 4))
         return np.array([[-level / work, -change / work, -float((load * left_out.sum(1) * geo.area).sum()) / 3.0 / work,
@@ -190,7 +190,7 @@ def mesh_error(mesh, result, inputs):
         force = np.stack([force[:, 0], force[:, 2], force[:, 2], force[:, 1]], 1).reshape(-1, 2, 2)
     out = []
     for i, (value, u, r) in enumerate(zip(values, shapes, turns)):
-        w, beta = _local(geo, u if shell else u[:, 2], r)
+        w, beta = local_fields(geo, u if shell else u[:, 2], r)
         moments = _moments(geo, beta, None if shell else u[:, :2], section)
         level, change, left_out = _parts(geo, beta, moments)
         if modes:                # int w (w - I w): a vertex function times an edge bubble is A/15, or 2A/15 if it ends there
