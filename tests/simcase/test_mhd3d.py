@@ -9,6 +9,7 @@ import os
 import subprocess
 import sys
 import warnings
+from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
@@ -455,8 +456,8 @@ def test_the_decay_lengths():
 
 def test_a_duct_in_a_uniform_field_is_never_too_short(solved):
     """It has no magnet's end; with inertia the end effect of a coarse grid once gave a false alarm (L5)."""
-    result = solved["small"]
-    result.beyond = ((result.pressure_drop, 0.1), (0.0, 0.1))
+    small = solved["small"]
+    result = replace(small, doc=small.doc.copy(), beyond=((small.pressure_drop, 0.1), (0.0, 0.1)))
     result.flag_short_duct()
     assert mhd3d.SHORT not in codes(result)
 
