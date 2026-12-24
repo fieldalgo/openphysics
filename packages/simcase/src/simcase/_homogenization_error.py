@@ -2,16 +2,16 @@
 # SPDX-License-Identifier: Apache-2.0
 """How far the mesh of a periodic cell leaves its effective tensor off (internal).
 
-Two parts per macroscopic load, each a share of the diagonal entry it gives:
+Two parts per pair of macroscopic loads, each a matrix like the tensor:
 
-- ``solution``: a diagonal entry is twice the energy of its load, and linear elements make it too large by the energy of
+- ``solution``: an entry is twice the energy of its pair of loads, and linear elements add the energy of
   their error. That error is estimated by the difference between each element's stress (or flux) and its nodal average,
-  taken region by region and across the cell's sides;
+  taken region by region and across the cell's sides (``galerkin.stress_recovery.recovered_cell_tensor``);
 - ``shape``: a circle, cylinder or sphere is meshed by the flat faces between points on it, so the sliver outside each
-  face has the wrong material. Its share is its size times e_out . (D_in - D_out) e_in, with the strains (or gradients) of
+  face has the wrong material. It adds minus its size times e_out . (D_in - D_out) e_in, with the strains (or gradients) of
   the two elements at the face.
 
-The sum estimates (entry of this mesh) / (exact entry) - 1. It does not see the field concentrate in a gap between two
+The tensor less both is compared with the tensor, on the diagonal and, in elasticity, in the moduli of the inverse. It does not see the field concentrate in a gap between two
 curved surfaces that the flat faces widen; ``narrow_gap`` finds such a gap from the drawing.
 """
 from __future__ import annotations
@@ -52,24 +52,6 @@ def _laws(regions, kind, plane):
     return out
 
 
-def solution_error(mesh, cells, sizes, stress, compliance) -> np.ndarray:
-    """(loads,) energy of the averaged minus the element stress over the energy of the stress."""
-    from galerkin.homogenization import periodic_node_map
-    regions, corners = np.asarray(mesh.regions), cells.shape[1]
-    key = (np.asarray(periodic_node_map(mesh))[cells] + len(mesh.nodes) * regions[:, None]).reshape(-1)
-    weight = np.bincount(key, np.repeat(sizes, corners))
-    weight[weight == 0] = 1.0                                      # a node outside the region
-    out = []
-    for s in stress:
-        average = np.stack([np.bincount(key, np.repeat(sizes * s[:, c], corners)) / weight for c in range(s.shape[1])], 1)
-        off = average[key].reshape(len(cells), corners, -1) - s[:, None]
-        mean = off.mean(axis=1)
-        energy = (np.einsum("eki,eij,ekj->e", off, compliance, off)
-                  + corners ** 2 * np.einsum("ei,eij,ej->e", mean, compliance, mean)) / (corners * (corners + 1))
-        out.append(float(energy @ sizes) / float(np.einsum("ei,eij,ej->e", s, compliance, s) @ sizes))
-    return np.array(out)
-
-
 def _interfaces(cells, regions):
     """``(faces, one cell, the other)`` of the faces between two regions."""
     corners = cells.shape[1]
@@ -80,8 +62,13 @@ def _interfaces(cells, regions):
     cells, regions = cells[near], regions[near]
     faces = np.sort(np.concatenate([np.delete(cells, i, axis=1) for i in range(corners)]), axis=1)
     owner = np.tile(np.arange(len(cells)), corners)
-    unique, place, count = np.unique(faces, axis=0, return_inverse=True, return_counts=True)
-    order, start = np.argsort(place.reshape(-1), kind="stable"), np.cumsum(count) - count
+    key = faces[:, 0]
+    for column in faces.T[1:]:
+        key = key * len(lowest) + column                            # in the order of the rows; far below 2^63
+    order = np.argsort(key, kind="stable")
+    first = np.concatenate([[True], np.diff(key[order]) > 0]) if len(key) else np.zeros(0, dtype=bool)
+    start = np.flatnonzero(first)
+    unique, count = faces[order[start]], np.diff(start, append=len(key))
     inner = count == 2
     one, other = owner[order[start[inner]]], owner[order[start[inner] + 1]]
     differ = regions[one] != regions[other]
@@ -128,10 +115,10 @@ def _slivers(points, centre, radius, axis):
     return on, segment * (along / 2 if axis is not None else 1.0), radius * (1 - np.cos(angle / 2))
 
 
-def shape_error(mesh, cells, sizes, stress, stiffness, compliance, curved, interfaces) -> np.ndarray:
-    """(loads,) what the flat faces on the ``curved`` surfaces add to the entries, relative."""
-    out = np.zeros(len(stress))
-    nodes = np.asarray(mesh.nodes, dtype=float)
+def shape_error(mesh, cells, sizes, stress, laws, curved, interfaces) -> np.ndarray:
+    """(loads, loads) what the flat faces on the ``curved`` surfaces add to the tensor. ``laws``: a matrix per region."""
+    out = np.zeros((len(stress),) * 2)
+    nodes, regions = np.asarray(mesh.nodes, dtype=float), np.asarray(mesh.regions)
     faces, one, other = interfaces
     if not len(faces):
         return out
@@ -147,13 +134,11 @@ def shape_error(mesh, cells, sizes, stress, stiffness, compliance, curved, inter
                 nodes[cells[c[mine]]].mean(axis=1) - centre for c in (one, other)]
         inside[mine] = np.linalg.norm(away[0], axis=1) < np.linalg.norm(away[1], axis=1)
     within, beyond = np.where(inside, one, other), np.where(inside, other, one)
-    jump = stiffness[within] - stiffness[beyond]
-    for i, s in enumerate(stress):
-        e_in = np.einsum("eij,ej->ei", compliance[within], s[within])
-        e_out = np.einsum("eij,ej->ei", compliance[beyond], s[beyond])
-        lost = float(size @ np.einsum("ei,eij,ej->e", e_out, jump, e_in))
-        out[i] = -lost / float(np.einsum("ei,eij,ej->e", s, compliance, s) @ sizes)
-    return out
+    compliance = np.linalg.inv(laws)
+    e_in = np.einsum("eij,aej->aei", compliance[regions[within]], stress[:, within])
+    e_out = np.einsum("eij,aej->aei", compliance[regions[beyond]], stress[:, beyond])
+    lost = np.einsum("e,aei,eij,bej->ab", size / sizes.sum(), e_out, laws[regions[within]] - laws[regions[beyond]], e_in)
+    return -(lost + lost.T) / 2
 
 
 def _spans(count, links) -> bool:
@@ -181,81 +166,108 @@ def narrow_gap(mesh, cells, laws, curved, interfaces):
     where surfaces of one kind, all much stiffer or all much softer than what is around them, reach a neighbouring cell
     through gaps below a tenth of their radius: a pair that stands alone carries little."""
     nodes, regions = np.asarray(mesh.nodes, dtype=float), np.asarray(mesh.regions)
+    period, dim, close, found = np.ptp(nodes, axis=0), nodes.shape[1], [], []
+    for i, j in itertools.combinations_with_replacement(range(len(curved)), 2):
+        (a, r_a, axis), (b, r_b, other_axis) = curved[i], curved[j]
+        if axis != other_axis:
+            continue
+        for shift in itertools.product((-1, 0, 1), repeat=dim):
+            if axis is not None and shift[axis]:                    # along a cylinder there is no gap
+                continue
+            between = b + np.array(shift) * period - a
+            if axis is not None:
+                between = np.delete(between, axis)
+            far = float(np.linalg.norm(between))
+            gap = far - r_a - r_b
+            if (i != j or any(shift)) and (far < _ROUND * r_a or abs(r_a - r_b) < far and gap < 0.1 * min(r_a, r_b)):
+                close.append((i, j, (*shift, 0)[:3], gap, r_a))
+    if not _spans(len(curved), [link[:3] for link in close]):
+        return None                                                 # whatever the materials and the mesh
     faces, one, other = interfaces
     stiffest = np.array([np.linalg.eigvalsh(law)[-1] for law in laws])
-    period, dim, found = np.ptp(nodes, axis=0), nodes.shape[1], []
-    for stiffer in (True, False):
-        depth = []
-        for surface in curved:
-            on, _size, deep = _slivers(nodes[faces], *surface)
-            centre, _radius, axis = surface
-            away = [nodes[cells[side]].mean(axis=1) - centre for side in (one, other)]
-            away = [np.linalg.norm(a if axis is None else np.delete(a, axis, axis=1), axis=1) for a in away]
-            nearer = away[0] < away[1]
-            ratio = stiffest[regions[np.where(nearer, one, other)]] / stiffest[regions[np.where(nearer, other, one)]]
-            apart = ratio >= GAP_CONTRAST if stiffer else ratio <= 1 / GAP_CONTRAST
-            depth.append(float(deep[on & apart].max(initial=0.0)))
-        links, unresolved = [], []
-        for i, j in itertools.combinations_with_replacement(range(len(curved)), 2):
-            (a, r_a, axis), (b, r_b, other_axis) = curved[i], curved[j]
-            if axis != other_axis or not min(depth[i], depth[j]) > 0:
-                continue
-            for shift in itertools.product((-1, 0, 1), repeat=dim):
-                if axis is not None and shift[axis]:                # along a cylinder there is no gap
-                    continue
-                between = b + np.array(shift) * period - a
-                if axis is not None:
-                    between = np.delete(between, axis)
-                far = float(np.linalg.norm(between))
-                gap = far - r_a - r_b
-                if (i != j or any(shift)) and (far < _ROUND * r_a or abs(r_a - r_b) < far and gap < 0.1 * min(r_a, r_b)):
-                    links.append((i, j, (*shift, 0)[:3]))
-                    if gap > _ROUND * r_a and max(depth[i], depth[j]) >= GAP_SHARE * gap:
-                        unresolved.append(gap)
-        if unresolved and _spans(len(curved), links):
+    middles = [nodes[cells[side]].mean(axis=1) for side in (one, other)]
+    depth = {True: [], False: []}
+    for centre, radius, axis in curved:
+        on, _size, deep = _slivers(nodes[faces], centre, radius, axis)
+        away = [m - centre for m in middles]
+        away = [np.linalg.norm(a if axis is None else np.delete(a, axis, axis=1), axis=1) for a in away]
+        nearer = away[0] < away[1]
+        ratio = stiffest[regions[np.where(nearer, one, other)]] / stiffest[regions[np.where(nearer, other, one)]]
+        for stiffer, apart in ((True, ratio >= GAP_CONTRAST), (False, ratio <= 1 / GAP_CONTRAST)):
+            depth[stiffer].append(float(deep[on & apart].max(initial=0.0)))
+    for deep in depth.values():
+        links = [link for link in close if min(deep[link[0]], deep[link[1]]) > 0]
+        unresolved = [gap for i, j, _shift, gap, r_a in links if gap > _ROUND * r_a and max(deep[i], deep[j]) >= GAP_SHARE * gap]
+        if unresolved and _spans(len(curved), [link[:3] for link in links]):
             found.append(min(unresolved))
     return min(found) if found else None
 
 
-def estimate(result, component, scale, mirrored) -> tuple:
-    """``(solution, shape, gap)`` of a run result: (loads,), (loads,) and ``narrow_gap``'s length or None."""
-    mesh, plane = result.mesh, result.doc.sole_physics()[1].get("plane")
-    materials = result.doc.si["materials"]
-    keys = ("youngs_modulus", "poisson_ratio") if result.elastic else ("thermal_conductivity",)
-    table = [tuple(float(materials[result.region_materials[r]][k]) for k in keys) for r in mesh.region_names]
-    laws = np.array(_laws(table, result.kind, plane))
-    regions = np.asarray(mesh.regions)
-    cells, sizes = np.asarray(result._cells(), dtype=np.int64), np.asarray(result._measures(), dtype=float)
-    stress = np.asarray(result.solution.stress if result.elastic else result.solution.heat_flux, dtype=float)
-    stiffness, compliance = laws[regions], np.linalg.inv(laws)[regions]
+def estimate(result, component, scale, mirrored, given) -> tuple:
+    """``(solution, shape, gap)`` of a run result: what each part adds to the tensor, (loads, loads) in its unit, and
+    ``narrow_gap``'s length or None. ``given``: the material values of the solver's call, by region."""
+    from galerkin.stress_recovery import recovered_cell_tensor
+    mesh, elastic = result.mesh, result.elastic
+    given = {k: v for k, v in given.items() if k != "plane"}
+    solution = np.asarray(result.tensor) - recovered_cell_tensor(mesh, result.solution, **given)
     curved = curved_features(component, scale, mirrored)
-    solution = solution_error(mesh, cells, sizes, stress, compliance)
     if not curved:
-        return solution, np.zeros(len(stress)), None
-    interfaces = _interfaces(cells, regions)
-    return (solution, shape_error(mesh, cells, sizes, stress, stiffness, compliance, curved, interfaces),
+        return solution, np.zeros_like(solution), None
+    keys = ("youngs_modulus", "poisson_ratio") if elastic else ("thermal_conductivity",)
+    table = [tuple(given[k].get(r, 1.0 if k != "poisson_ratio" else 0.0) for k in keys) for r in mesh.region_names]
+    laws = np.array(_laws(table, result.kind, result.doc.sole_physics()[1].get("plane")))
+    cells, sizes = np.asarray(result._cells(), dtype=np.int64), np.asarray(result._measures(), dtype=float)
+    stress = np.asarray(result.solution.stress if elastic else result.solution.heat_flux, dtype=float)
+    interfaces = _interfaces(cells, np.asarray(mesh.regions))
+    return (solution, shape_error(mesh, cells, sizes, stress, laws, curved, interfaces),
             narrow_gap(mesh, cells, laws, curved, interfaces))
 
 
-def warn(doc, result, element_size, order) -> None:
-    """Append ``W-CELL-MESH`` when an entry of the tensor is estimated further off than ``LIMIT``, or a gap is left
-    unresolved. ``element_size`` in metres; ``order``: the tensor's component names."""
+def effective_values(tensor, order, elastic) -> dict:
+    """``{name: value}`` of what is read off a tensor: its diagonal and, in elasticity, the moduli in its inverse."""
+    what = "stiffness" if elastic else "conductivity"
+    out = {f"effective {what} in ({a}, {a})": v for a, v in zip(order, np.diag(tensor))}
+    if elastic:
+        try:
+            moduli = 1 / np.diag(np.linalg.inv(tensor))
+        except np.linalg.LinAlgError:
+            moduli = np.zeros(len(order))
+        out.update({(f"modulus along {a[0]}" if a[0] == a[1] else f"shear modulus {a}") + ", from the inverse of the tensor,": v
+                    for a, v in zip(order, moduli)})
+    return out
+
+
+def _off(tensor, error, order, elastic) -> dict:
+    """``{name: computed over true value - 1}`` when ``error`` is what the tensor has too much; 1 at most."""
+    found, left = (effective_values(t, order, elastic) for t in (tensor, tensor - error))
+    return {k: min(float(found[k] / left[k]) - 1, 1.0) if left[k] > 0 else 1.0 for k in found}
+
+
+def worst_value(tensor, error, order, elastic) -> tuple:
+    """The name and the share of the effective value that is furthest ``_off``."""
+    off = _off(tensor, error, order, elastic)
+    name = max(off, key=lambda k: abs(off[k]))
+    return name, off[name]
+
+
+def warn(doc, result, element_size, order, given) -> None:
+    """Append ``W-CELL-MESH`` when an effective value is estimated further off than ``LIMIT``, or a gap is left unresolved.
+    ``element_size`` in metres; ``order``: the tensor's component names; ``given``: see ``estimate``."""
     from physmat.units import Diagnostic
     from ._moisture_resolution import _length
-    solution, shape, gap = estimate(result, doc.component, 1e-12, doc.sole_physics()[1]["cell"] != "whole")
-    total = solution + shape
-    worst = int(np.argmax(np.abs(total)))
-    off, what = float(total[worst]), "stiffness" if result.elastic else "conductivity"
-    name = f"{order[worst]}, {order[worst]}"
+    solution, shape, gap = estimate(result, doc.component, 1e-12, doc.sole_physics()[1]["cell"] != "whole", given)
+    tensor, what = np.asarray(result.tensor), "stiffness" if result.elastic else "conductivity"
+    name, off = worst_value(tensor, solution + shape, order, result.elastic)
+    flat = off - _off(tensor, solution, order, result.elastic)[name]
     materials = doc.si["materials"]
     soft = max(float(materials[m]["poisson_ratio"]) for m in result.region_materials.values()) if result.elastic else 0.0
     if abs(off) > LIMIT:
         finer = element_size * (AIM / abs(off)) ** (1 / ORDER)
-        lost = (f", {100 * abs(float(shape[worst])):.2g} % of it because flat faces stand for the curved surfaces"
-                if abs(float(shape[worst])) > LIMIT / 3 else "")
+        lost = f", {100 * abs(flat):.2g} % of it because flat faces stand for the curved surfaces" if abs(flat) > LIMIT / 3 else ""
+        much = f"about {100 * abs(off):.2g} %" + (" or more" if off >= 1 else "")
         doc.diagnostics.append(Diagnostic(CODE, "mesh.element_size",
-            f"the elements are large for this cell: by estimate the effective {what} is about {100 * abs(off):.2g} % too "
-            f"{'high' if off > 0 else 'low'} in ({name}){lost}. Try an element_size of about {_length(finer)}, and run again: the "
+            f"the elements are large for this cell: by estimate the {name} is {much} too "
+            f"{'high' if off > 0 else 'low'}{lost}. Try an element_size of about {_length(finer)}, and run again: the "
             "run says so if it is not enough" + ("" if gap is None else f". The gap of {_length(gap)} between curved surfaces is "
                                                  "not resolved either, and the error can be larger than this")
             + (f". At a poisson_ratio of {soft:g} linear cells stay too stiff on much finer meshes" if soft >= STIFF_POISSON else "")))
