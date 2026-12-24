@@ -6,6 +6,7 @@ grid are slow; the quick tests take 400 nodes and 16 layers, whose films differ 
 import functools
 import math
 import warnings
+from types import SimpleNamespace
 
 import numpy as np
 import pytest
@@ -104,7 +105,7 @@ def test_t2_couette_flow_with_exponential_viscosity(number):
     oil = film.WarmOil(cold._Oil(cold.BarusViscosity(dynamic_viscosity=mu, pressure_viscosity_coefficient=0.0), "none", 1.0), OilHeat(
         temperature=313.0, temperature_viscosity_coefficient=gamma, mass_density=870.0, thermal_conductivity=k, specific_heat_capacity=2000.0,
         isobaric_expansion_coefficient=0.0))
-    held = BodyHeat(thermal_conductivity=1e80, mass_density=1e4, specific_heat_capacity=1e3)                    # stays at its temperature
+    held = SimpleNamespace(thermal_conductivity=1e80, mass_density=1e4, specific_heat_capacity=1e3)              # stays at its temperature
     x, pressure, gap = np.linspace(0, 1e-3, 40), np.zeros(40), np.full(40, h)
     heat = film.Heat(x, 39, oil, (held, held), (1e-30, u), film.layers(32))
     t, wall = np.zeros((40, 32)), np.zeros(80)
@@ -295,16 +296,40 @@ def test_t10_refusals(changes, error, words):
 @pytest.mark.parametrize("name, value, words", [
     ("temperature", 80.0, "kelvin"), ("temperature_viscosity_coefficient", -0.04, "temperature_viscosity_coefficient"),
     ("temperature_viscosity_coefficient", 4.76, "0.01 to 0.1"), ("isobaric_expansion_coefficient", 0.45, "0.01"), ("mass_density", 0.0, "mass_density"),
-    ("thermal_conductivity", -0.1, "thermal_conductivity"), ("specific_heat_capacity", float("nan"), "specific_heat_capacity"),
+    ("thermal_conductivity", -0.1, "thermal_conductivity"), ("thermal_conductivity", 150.0, "another unit"), ("specific_heat_capacity", 2.3, "another unit"),
+    ("mass_density", 0.85, "another unit"), ("specific_heat_capacity", float("nan"), "specific_heat_capacity"),
     ("density_follows_temperature", "no", "True or False")])
 def test_t10_an_oil_that_cannot_be(name, value, words):
     with pytest.raises(ValueError, match=words):
         OilHeat(**{**OIL, name: value})
 
 
-def test_t10_a_body_that_cannot_be():
-    with pytest.raises(ValueError, match="mass_density"):
-        BodyHeat(thermal_conductivity=47.0, mass_density=-7850.0, specific_heat_capacity=450.0)
+@pytest.mark.parametrize("name, value", [("mass_density", -7850.0), ("mass_density", 7.85), ("specific_heat_capacity", 0.45), ("thermal_conductivity", 4.7e4)])
+def test_t10_a_body_that_cannot_be(name, value):
+    with pytest.raises(ValueError, match=name):
+        BodyHeat(**{**dict(thermal_conductivity=47.0, mass_density=7850.0, specific_heat_capacity=450.0), name: value})
+
+
+def test_the_range_of_the_heat_data_leaves_real_materials_in():
+    for k, rho, c in ((0.25, 1140.0, 1700.0), (2000.0, 3500.0, 510.0), (170.0, 19300.0, 130.0), (30.0, 3200.0, 700.0)):       # nylon, diamond, tungsten, Si3N4
+        BodyHeat(thermal_conductivity=k, mass_density=rho, specific_heat_capacity=c)
+    for k, rho, c in ((0.6, 1000.0, 4180.0), (0.065, 1880.0, 960.0)):                                                      # water, a perfluorinated oil
+        OilHeat(**{**OIL, "thermal_conductivity": k, "mass_density": rho, "specific_heat_capacity": c})
+
+
+@pytest.mark.slow
+def test_an_unresolved_spike_says_that_the_rise_there_is_uncertain():
+    """Found by a review: at U = 10e-11 the largest rise is 35 K, and 72 K where a shorter inlet leaves more nodes to the spike."""
+    data = {**ghosh(10), "node_count": 400}
+    found = {}
+    for inlet in (None, 10):
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            found[inlet] = solve_thermal_line_contact(**data, inlet_length=inlet and inlet * 8.025e-5)              # Hertz's half width, m
+        assert "maximum_temperature_rise" in " | ".join(str(w.message) for w in caught)
+    long, short = found.values()
+    assert short.maximum_temperature_rise > 1.5 * long.maximum_temperature_rise
+    assert short.contact.smallest_gap == pytest.approx(long.contact.smallest_gap, rel=0.02)
 
 
 def test_an_unfinished_answer_is_not_returned(monkeypatch):

@@ -42,6 +42,7 @@ This contact warms by 6.6 K. Its smallest film is 0.170 µm, against 0.176 µm w
 - `reduced_radius`, `force_per_depth`, `wall_velocity`, `dynamic_viscosity`, `youngs_modulus`, `poisson_ratio`, `compressibility`, `inlet_length`, `node_count`: as for the [line contact](elastohydrodynamic.md#inputs). The viscosity is that of the oil that enters.
 - `oil_heat`: an `OilHeat`. `temperature` is in kelvin. `temperature_viscosity_coefficient` is `gamma`, 0.02 to 0.06 1/K for most oils: from a data sheet, `ln(mu1/mu2)/(T2 - T1)` around `T0`. `density_follows_temperature=False` leaves the density a function of the pressure alone.
 - `body_heat`: two `BodyHeat`, of the lower and the upper cylinder.
+  Heat data outside the range of any oil or solid are refused, because they are usually in another unit, such as kJ or g/cm^3.
 - `layer_count`: layers across the film, 32 by default.
 
 A wall that stands still relative to the contact is refused: in this model it never cools and has no steady temperature.
@@ -66,7 +67,8 @@ The warnings of the [line contact](elastohydrodynamic.md#when-the-result-cannot-
 | `maximum_temperature_rise` | above 100 K | the constants were given for the oil that enters |
 | `slide_to_roll_ratio`, the sliding over the mean speed | above 0.01 | a Newtonian oil gives too much friction and heat |
 
-**The hottest point at a pressure spike depends on the grid.** Compression heats the oil at the spike. Where one of the two grids also warned that the pressure is not resolved, 400 and 800 nodes gave largest rises up to 14 % apart, while the ratio of the warm to the cold smallest film agreed within 0.001.
+**The largest rise at an unresolved pressure spike may be off by a factor of 2.** Compression heats the oil at the spike. Where the nodes do not resolve it, the call warns and names `maximum_temperature_rise`. In one such contact (G below at `U` = 10e-11) 400, 600 and 800 nodes gave 35, 37 and 33 K, which looks converged; a shorter
+inlet, which leaves more nodes to the spike, gave 72 and 67 K. The smallest film changed by 1 %. Away from the spike the temperature does not move.
 
 A contact takes 6 to 20 s on the default grid. A thick oil with a sharp spike takes up to 6 minutes; start with 400 nodes there.
 
@@ -126,13 +128,15 @@ T11 repeats the tests with the instruction sets of an older processor.
 found; an inlet cut off at four half widths would give 0.926 and 0.882, but would starve the film without heat. Two published formulas give 0.877 and 0.704 at 20.
 - **T5, temperatures and friction at `S` = 1.5:** the paper disagrees with its own equations there. The viscosities it prints at 0.6 GPa, 3.3, 0.3 and 0.50 Pa s, are a half to an eighth of what its viscosity law gives at its own temperatures, about 7.7, 2.3 and 2.9 Pa s. At 0.5 m/s its friction makes about 3750 W/m, which
 warms the walls by about 20 K in its own wall model, not by 12.6 K. The slower cylinder's Péclet number is 4.9 and 1.0 in these contacts, below the limit of the warning. The films agree within 4 %.
+- **A reviewer's own solver**, without the film calculation and without this code, took the paper's film and Hertz's pressure and gave rises of 40.7, 21.8 and 9.2 K for T5b, T5c and T5e, against 38.7, 21.2 and 8.6 K here and 23.7, 12.6 and 7 K in the paper. A second one, for the inlet of the contacts of T4, loses still
+more film than this solver at every speed, and its loss keeps growing where the paper's flattens. It overstates the heat near the contact, so it is a lower side and no proof.
 - **T5e, hottest layer:** the walls agree within 1 K. The miss was predicted: 1 K is tight between two calculations.
 - **T6:** in fast rolling much of the heat is made far upstream, 31 % of it more than ten half widths away at 20, where the columns are wide apart. From four half widths upstream to the outlet the balance closes within 0.6 % there. The solver's own sums, over its own cells, close to 1e-15.
 - **T7:** the spike of a Barus oil is a few columns wide, and the check takes differences across it. At 13.466 8 of 490 columns are above the bound. A finer grid at the spike is what this needs; the film does not depend on it.
 
-**What the evidence is worth.** The films agree with two independent calculations where the heat costs up to 20 % of the film, except at the two highest rolling speeds. The temperatures in strong sliding have no independent confirmation: the one reference disagrees, and the exact solutions T2 and T3 test the parts, not the whole.
+**What the evidence is worth.** The films agree with two independent calculations where the heat costs up to 20 % of the film, except at the two highest rolling speeds. The temperatures in strong sliding disagree with the published reference and agree within 7 % with the reviewer's solver, which has the same model of the oil and the walls.
 No measurement was compared.
 
 Nine registered faults were planted, from halved shear heat to swapped wall speeds, and each is caught. One, a density that grows with the temperature, was seen by none of the registered gates; a check that the same mass flows through every column was added for it. It holds within 0.3 %, and the fault gives 2.8 %.
 
-**Decided after a result was seen:** the control volume and the wall heat of the separate check of T6. The first version took the pressure slope at the first column one-sided, and the wall heat from a slope that is of first order only; with it pure rolling was 3 to 26 % off. The check now starts at the second column and takes the wall heat from the wall's temperature.
+**Decided after a result was seen:** the warning about the rise at a spike and the ranges of the heat data, after the review; the control volume and the wall heat of the separate check of T6. The first version took the pressure slope at the first column one-sided, and the wall heat from a slope that is of first order only; with it pure rolling was 3 to 26 % off. The check now starts at the second column and takes the wall heat from the wall's temperature.

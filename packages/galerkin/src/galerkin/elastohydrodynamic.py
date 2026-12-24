@@ -701,6 +701,18 @@ HEAT_BALANCE_LIMIT = 1e-6                                                 # of t
 SLOWEST = 10.0                                                            # Peclet number of a body over the contact's half width
 HOTTEST = 100.0                                                           # K
 SLIDING = 0.01                                                            # of the mean speed
+#: heat data beyond these ranges are in another unit: the oil's from gases to water, the body's from polymers to diamond and tungsten; SI
+OIL_RANGES = {"mass_density": (100, 5000), "thermal_conductivity": (0.01, 2), "specific_heat_capacity": (200, 2e4)}
+BODY_RANGES = {"mass_density": (300, 3e4), "thermal_conductivity": (0.02, 5000), "specific_heat_capacity": (50, 5000)}
+HEAT_UNITS = {"mass_density": "kg/m^3", "thermal_conductivity": "W/(m K)", "specific_heat_capacity": "J/(kg K)"}
+
+
+def _heat_data(record, ranges, what):
+    for name, (least, most) in ranges.items():
+        value = _number(getattr(record, name), name)
+        if not least <= value <= most:
+            raise ValueError(f"{name} is {value:g} {HEAT_UNITS[name]}, outside the {least:g} to {most:g} {HEAT_UNITS[name]} of any {what}: is it in "
+                             "another unit?")
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -725,8 +737,7 @@ class OilHeat:
         gamma = _number(self.temperature_viscosity_coefficient, "temperature_viscosity_coefficient", zero=True)
         if gamma > 0.5:
             raise ValueError(f"temperature_viscosity_coefficient is {gamma:g} 1/K; oils have 0.01 to 0.1 1/K")
-        for name in ("mass_density", "thermal_conductivity", "specific_heat_capacity"):
-            _number(getattr(self, name), name)
+        _heat_data(self, OIL_RANGES, "oil")
         if abs(_number(self.isobaric_expansion_coefficient, "isobaric_expansion_coefficient", sign=True)) > 0.01:
             raise ValueError("isobaric_expansion_coefficient is above 0.01 1/K; oils have 5e-4 to 1e-3 1/K")
         if not isinstance(self.density_follows_temperature, (bool, np.bool_)):
@@ -741,8 +752,7 @@ class BodyHeat:
     specific_heat_capacity: float
 
     def __post_init__(self):
-        for name in ("thermal_conductivity", "mass_density", "specific_heat_capacity"):
-            _number(getattr(self, name), name)
+        _heat_data(self, BODY_RANGES, "solid")
 
 
 @dataclass(frozen=True)
@@ -880,6 +890,10 @@ def _thermal_result(line, contact, p, h0, oil, bodies, speeds, sign, faces, rise
         _warn(f"the Peclet number of a cylinder is {min(peclet):.3g}, below {SLOWEST:g}: heat then also runs along its surface, which is left out")
     if hottest > HOTTEST:
         _warn(f"the oil warms by {hottest:.3g} K, more than {HOTTEST:g} K: its constants were given for the oil that enters")
+    if warm.validity["spike_step"] > SPIKE_STEP_LIMIT:
+        _warn(f"maximum_temperature_rise is {hottest:.3g} K, but compression heats the oil at the pressure spike, which the nodes do not resolve: if the "
+              "hottest place is there, the number may be off by a factor of 2, and more nodes need not help. The film and the rest of the temperature do "
+              "not depend on it")
     if slide > SLIDING:
         _warn(f"the walls slide at {slide:.2g} of their mean speed: the oil is Newtonian here, so the friction and the heat are too large where a real "
                    "oil thins under shear")
