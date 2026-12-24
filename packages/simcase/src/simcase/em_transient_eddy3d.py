@@ -53,7 +53,8 @@ DRIVES = ("current", "voltage")
 MAXIMUM_TIMES = 20001
 #: the time series held in memory, 8 (K + 1)(3 E + 6 T) bytes, may not exceed this
 MAXIMUM_BYTES = 2 * 1024 ** 3
-ENTRY_KEYS = frozenset({"type", "coils", "conductors", "flux_walls", "time_integration", "backward_euler_steps", "accept"})
+ENTRY_KEYS = frozenset({"type", "coils", "conductors", "flux_walls", "time_integration", "backward_euler_steps", "accept",
+                        em_circuit.BLOCK})
 _REFUSED = {
     "frequency": "a transient run takes the study's times; a single frequency is em.eddy_current3d",
     "bh_model": f"{TYPE} takes bh_model from materials.<m>",

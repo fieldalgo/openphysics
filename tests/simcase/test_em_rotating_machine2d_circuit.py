@@ -129,7 +129,7 @@ def direct(case, doc):
                     e.FieldBranch("a", "x", "0")]
     elif case == "rectifier":
         rotor, _ = own_meshes("m1", 96)
-        base = layered_annulus_mesh(mm(25), [mm(26), mm(30), mm(40)], [2, 4, 5], 96, ["stator_gap", "band", "yoke"])
+        base = layered_annulus_mesh(mm(25), [mm(26), mm(30), mm(40)], [2, 4, 5], 96, ["stator_gap", "band", "yoke"], diagonals="alternating")
 
         def side(old, r, th):
             return next((f"side{k}" for k in range(12) if c._sector(th, math.radians(30 * k), math.radians(30))),
@@ -143,8 +143,8 @@ def direct(case, doc):
                     e.Resistor("load", "p", "q", resistance=10.0), e.Capacitor("bank", "p", "q", capacitance=2e-4),
                     e.Resistor("bias", "q", "0", resistance=1.0), *(e.FieldBranch(p, p, "n") for p in PHASES)]
     else:
-        rotor = disk_mesh([mm(10), mm(20), mm(23)], [5, 5, 3], 96, ["core", "ring", "rotor_gap"])
-        base = layered_annulus_mesh(mm(23), [mm(26), mm(30), mm(40)], [3, 4, 5], 96, ["stator_gap", "band", "yoke"])
+        rotor = disk_mesh([mm(10), mm(20), mm(23)], [5, 5, 3], 96, ["core", "ring", "rotor_gap"], diagonals="alternating")
+        base = layered_annulus_mesh(mm(23), [mm(26), mm(30), mm(40)], [3, 4, 5], 96, ["stator_gap", "band", "yoke"], diagonals="alternating")
 
         def bar(old, r, th):
             return next((f"bar{k}" for k in range(2) if c._sector(th, math.radians(180 * k), math.radians(60))),
