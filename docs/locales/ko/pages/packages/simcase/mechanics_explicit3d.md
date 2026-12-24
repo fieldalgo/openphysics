@@ -26,6 +26,8 @@ result.save("out/impact")                          # summary.json, fields.npz, h
 - [`explicit_bar_impact.json`](../../../../../../examples/simcase/explicit_bar_impact.json): 1 m/s로 강체벽에 던진
   1000 × 50 × 50 mm 자유 강철 막대, 25 mm 메시. 엔진의 접촉 간격 상한 아래에서 에너지 수지 오차는 충돌 에너지의
   3.8e-4이고(`contact_step_limit: null`이면 2.0e-2), 경고가 붙지 않습니다.
+  **`peak_averaged_total_force`, 곧 105 kN을 읽으십시오.** ρcVA는 98.7 kN입니다. `peak_total_force`는 여기서 308 kN이고, 요소를 절반과
+  3분의 1로 줄이면 176, 145 kN입니다([까닭](#결과)).
 - [`explicit_sphere_indentation.json`](../../../../../../examples/simcase/explicit_sphere_indentation.json): 바닥이
   고정된 고무 블록에 강체 구를 2.5 mm 누름. μ = 0.3, 감쇠 있음.
 - [`explicit_taylor_bar.json`](../../../../../../examples/simcase/explicit_taylor_bar.json): 엔진 페이지의 구리
@@ -275,7 +277,7 @@ result.save("out/impact")                          # summary.json, fields.npz, h
     등가 소성 변형률과 그 시각, 사면체, 영역, 압력 범위.
 
 **접촉력은 충격량으로 읽으세요.** 비정렬 면에서는 접촉 절점이 벌칙 진동수로 붙었다 떨어졌다 합니다. 그래서
-출력에서 뽑은 접촉력, 그 평균, 그 중앙값은 접촉력이 아닙니다. 막대 예제에서 뽑은 최댓값은 ρcVA의 2.3배입니다.
+출력에서 뽑은 접촉력, 그 평균, 그 중앙값은 접촉력이 아닙니다. 막대 예제에서 뽑은 최댓값은 25 mm 메시에서 ρcVA의 3.1배, 12.5 mm에서 1.8배, 8.3 mm에서 1.5배입니다.
 물체 운동량의 변화, 곧 충격량을 쓰세요.
 - **`peak_averaged_total_force`**가 그것입니다: 엔진의 `contact_impulse`가 `averaging_time` 동안 변한 양을 그 시간으로 나눈
   값의 최댓값. `averaging_time`은 접촉 면의 요소 줄의 한 주기 2π h / c입니다(h는 그 요소들의 평균 높이, c는 가장 빠른 팽창파

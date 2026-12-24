@@ -14,9 +14,10 @@ depth, from a JSON file, on [`galerkin.richards`](../galerkin/richards.md):
 
 The type is headless: it runs from Python (`simcase.run`) and the command line, not in Studio. The examples are
 `richards_rain_ditch` (`python -m simcase example richards_rain_ditch`): rain on a block of sand above a water table,
-draining to an empty ditch; and [`richards_dam_rain.json`](../../../examples/simcase/richards_dam_rain.json): a loam
-dam between a pool and a tailwater, with rain and then evaporation on its crest and its sloped downstream face
-([below](#atmospheric-boundary-and-water-level)).
+draining to an empty ditch (the largest outflow into the ditch is that of the first step and grows as the step shrinks, +11 % at half the
+step and +32 % at an eighth, because the ditch is empty from the first instant; the outflow summed over the run changes by 0.4 %); and
+[`richards_dam_rain.json`](../../../examples/simcase/richards_dam_rain.json): a loam dam between a pool and a tailwater, with rain and then
+evaporation on its crest and its sloped downstream face ([below](#atmospheric-boundary-and-water-level)).
 
 ## Geometry and mesh
 
