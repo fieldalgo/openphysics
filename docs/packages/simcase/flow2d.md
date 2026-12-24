@@ -58,8 +58,8 @@ A `flow.navier_stokes2d` result of one fluid in a straight duct gives `duct_flow
 | `plane channel` | `2d`, two opposite sides walls | 2 H |
 
 A wall is a side held at [0, 0] over its whole length. `mean_speed` is the solved flow rate over the flow area, and
-`reynolds_number` is ρ v D_h / μ. **Above `laminar_limit`, 2300, the run adds the warning `W-LAMINAR-LIMIT`**: the laminar
-solution may not be the real pressure loss. Nothing is refused, and the solution is the same with or without the warning.
+`reynolds_number` is ρ v D_h / μ. **Above `laminar_limit`, 2300, `simcase validate` and the run warn with `W-LAMINAR-LIMIT`**,
+before the solve when a uniform velocity is given at an end: the laminar solution may not be the real pressure loss. Nothing is refused, and the solution is the same with or without the warning.
 2300 is the usual engineering value for the start of transition, not a sharp bound: a disturbed inlet can become turbulent
 near 2000, a very smooth one can stay laminar far above it.
 
