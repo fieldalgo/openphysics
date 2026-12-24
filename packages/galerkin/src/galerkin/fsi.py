@@ -30,6 +30,7 @@ method (drag and lift of a body).
 from collections.abc import Mapping
 from dataclasses import dataclass
 from types import MappingProxyType
+import warnings
 
 import numpy as np
 import scipy.sparse as sp
@@ -39,13 +40,14 @@ from . import _p2_geometry as _p2
 from . import _pressure_error
 from . import _stokes_common as _stokes
 from ._public import ResultSurface, refuse_tagged_text, refuse_text
+from ._p2_recovery import elastic_product, fluid_shares, green_strain, recovery_shares
 from ._rigid_parts import free_motions_2d, separate_parts_2d, where_2d
 from .core.checks import readonly_copy, uniform_step
 from .core.quadrature import triangle_symmetric_rule
 from .mesh import Mesh, refuse_untagged
 from .navier_stokes import NavierStokesConvergenceError, solve_navier_stokes
 
-__all__ = ["SolidConvergenceError", "FsiConvergenceError", "StVenantKirchhoff2DResult", "SteadyFsi2DResult",
+__all__ = ["SolidConvergenceError", "FsiConvergenceError", "FsiMeshWarning", "StVenantKirchhoff2DResult", "SteadyFsi2DResult",
            "StVenantKirchhoffDynamic2DResult", "solve_st_venant_kirchhoff_2d", "solve_st_venant_kirchhoff_dynamic_2d",
            "solve_fsi_steady_2d", "fluid_boundary_force", "fluid_boundary_force_history", "region_submesh",
            "TransientFsi2DResult", "solve_transient_fsi_2d"]
@@ -56,6 +58,9 @@ _STATIC_ROUNDING = 16 * np.finfo(float).eps   # times the norm of _Solid.roundin
 _DYNAMIC_TOL = 1e-10                # a dynamic step's residual relative to its force magnitudes
 _ROUNDING = 1e3 * np.finfo(float).eps   # times the magnitudes at which a dynamic step's residual rounds
 _RULE = triangle_symmetric_rule(6)
+#: above these a steady solve warns of its mesh (chosen on 150 documents, judged on 200 others)
+_SOLID_SHARE = 0.02
+_FLUID_PRODUCT = 0.35
 
 
 class SolidConvergenceError(RuntimeError):
@@ -72,6 +77,15 @@ class FsiConvergenceError(RuntimeError):
     def __init__(self, message, history=()):
         super().__init__(message)
         self.history = tuple(history)
+
+
+class FsiMeshWarning(UserWarning):
+    """The mesh of a steady solve looks too coarse: ``part`` is "solid" or "fluid", ``value`` what was measured and
+    ``limit`` the value above which it is told."""
+
+    def __init__(self, message, part=None, value=None, limit=None):
+        super().__init__(message)
+        self.part, self.value, self.limit = part, value, limit
 
 
 def _positive(value, name):
@@ -1082,15 +1096,37 @@ class SteadyFsi2DResult(ResultSurface):
     flow: the ``galerkin.navier_stokes`` result on the deformed fluid mesh; solid: the
     :class:`StVenantKirchhoff2DResult` on the solid region (reference configuration); fluid_node_map and
     solid_node_map: the parent node of each submesh node; interface_force (N + E, 2) N/m: the force of the fluid on
-    the solid at its P2 degrees of freedom; coupling_history: the relative interface changes of the iterations."""
+    the solid at its P2 degrees of freedom; coupling_history: the relative interface changes of the iterations.
+
+    solid_recovery_share: the elastic energy of the solid's Green-Lagrange strain minus its average at the nodes, over the elastic energy;
+    fluid_recovery_share: the same of the flow's shear, over the viscous dissipation; fluid_inertia_ratio: rho int |u|^2 |eps| /
+    int 2 mu eps:eps. The solve warns (:class:`FsiMeshWarning`) from these three."""
     flow: object
     solid: StVenantKirchhoff2DResult
     fluid_node_map: np.ndarray
     solid_node_map: np.ndarray
     interface_force: np.ndarray
     coupling_history: tuple
+    solid_recovery_share: float = float("nan")
+    fluid_recovery_share: float = float("nan")
+    fluid_inertia_ratio: float = float("nan")
 
-    UNITS = MappingProxyType({"interface_force": "N/m", "coupling_history": "1"})
+    UNITS = MappingProxyType({"interface_force": "N/m", "coupling_history": "1", "solid_recovery_share": "1",
+                              "fluid_recovery_share": "1", "fluid_inertia_ratio": "1"})
+
+
+def _warn_mesh(solid, fluid, inertia):
+    """``FsiMeshWarning`` for a solid whose strain, or a flow whose shear, jumps too much between cells."""
+    if solid > _SOLID_SHARE:
+        warnings.warn(FsiMeshWarning(
+            f"the strain of the solid jumps between its cells by {solid:.1%} of the elastic energy (told above "
+            f"{_SOLID_SHARE:.0%}): the solid can be too stiff, by up to about 20 %, most often a thin or nearly incompressible one "
+            "with less than two cells through its thickness", "solid", solid, _SOLID_SHARE), stacklevel=3)
+    if fluid*inertia > _FLUID_PRODUCT:
+        warnings.warn(FsiMeshWarning(
+            f"the shear of the flow jumps between the fluid's cells by {fluid:.1%} of the dissipation while inertia is "
+            f"{inertia:.3g} times the viscous stress (told where their product exceeds {_FLUID_PRODUCT:g}): forces and "
+            "displacements can be off, by up to about 40 %", "fluid", fluid*inertia, _FLUID_PRODUCT), stacklevel=3)
 
 
 def solve_fsi_steady_2d(mesh, *, mass_density, dynamic_viscosity, prescribed_velocity, youngs_modulus,
@@ -1104,7 +1140,8 @@ def solve_fsi_steady_2d(mesh, *, mass_density, dynamic_viscosity, prescribed_vel
     are stress free). youngs_modulus, poisson_ratio and prescribed_displacement {tag: value} of the solid
     (St. Venant–Kirchhoff, plane strain). relative_tolerance: the coupling stops when the change of the interface
     displacement is at most this fraction of its size. mesh_stiffness "area" (the extension's element stiffness
-    1/area) or "uniform"."""
+    1/area) or "uniform". Warns (:class:`FsiMeshWarning`) when the solution's own jumps between cells say that the mesh of
+    the solid or of the fluid is too coarse."""
     for name, value in (("prescribed_velocity", prescribed_velocity), ("prescribed_displacement", prescribed_displacement)):
         refuse_text(name, value)
     if not isinstance(mesh, Mesh):
@@ -1196,7 +1233,13 @@ def solve_fsi_steady_2d(mesh, *, mass_density, dynamic_viscosity, prescribed_vel
     solid_out = StVenantKirchhoff2DResult(mesh=solid, edges=readonly_copy(solid_space.edges),
                                           displacement=readonly_copy(disp_s),
                                           residual_history=sres.residual_history, load_steps=sres.load_steps)
-    return SteadyFsi2DResult(flow=flow, solid=solid_out, fluid_node_map=readonly_copy(fmap),
+    difference, energy, _area, _values = recovery_shares(solid, solid_space.edges, disp_s, green_strain,
+                                                         elastic_product(float(poisson_ratio)))
+    solid_share = float(difference.sum()/energy.sum()) if energy.sum() > 0 else 0.0
+    fluid_share, inertia = fluid_shares(flow.mesh, flow.edges, flow.velocity, mu/rho)
+    _warn_mesh(solid_share, fluid_share, inertia)
+    return SteadyFsi2DResult(solid_recovery_share=solid_share, fluid_recovery_share=fluid_share,
+                             fluid_inertia_ratio=inertia, flow=flow, solid=solid_out, fluid_node_map=readonly_copy(fmap),
                              solid_node_map=readonly_copy(smap), interface_force=readonly_copy(iface_force),
                              coupling_history=tuple(history))
 

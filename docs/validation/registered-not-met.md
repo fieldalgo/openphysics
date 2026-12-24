@@ -4193,6 +4193,14 @@ workflow and fails when this page and the documentation disagree in either direc
 
 ### [fsi2d.md](../packages/simcase/fsi2d.md)
 
+- **Item** ([The mesh check](../packages/simcase/fsi2d.md#the-mesh-check)): Criterion, registered before the code: of the documents more than 10 % off, at most 10 % silent; none above 20 %; Measured: **registered, not met**: 1 of 6 silent, 11 % off; none of the 4 above 20 %
+  - **Cause:** "it moves sideways by the small difference of the pressures on its two sides"
+  - **Next action:** not documented
+  - **Impact:** Fluid–structure documents (`fsi.steady2d`, `fsi.transient2d`): not established: "1 of 6 silent, 11 % off"
+- **Item** ([The mesh check](../packages/simcase/fsi2d.md#the-mesh-check)): Criterion, registered before the code: of the documents within 1 %, at most 5 % told; Measured: **registered, not met**: 2 of 38, 5.3 %
+  - **Cause:** "fluids at 0.41 and 0.38, just above the limit of 0.35"
+  - **Next action:** not documented
+  - **Impact:** Fluid–structure documents (`fsi.steady2d`, `fsi.transient2d`): not established: "of the documents within 1 %, at most 5 % told"
 - **Item** ([Validation](../packages/simcase/fsi2d.md#validation)): Case: K2: FSI1 (Turek, Hron, Razzaq, Wobker and Schäfer 2010, Table 2) on a document mesh of B1 size (2,096 triangles; the bar finer than B1's), the parabolic inflow given to the engine; Criterion: u_y(A) within 3 %, u_x(A) within 5 %, drag within 1.0 %, lift within 5 %; Measured: u_x −0.62 %, drag −0.08 %, lift −1.35 %; u_y +5.88 %, **registered, not met** (see below for the earlier −8.56 %)
   - **Cause:** "So the u_y miss on the B1-size mesh is a resolution effect of the coarser cylinder and channel."
   - **Next action:** not documented

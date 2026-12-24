@@ -37,6 +37,7 @@ from __future__ import annotations
 
 import functools
 import time
+import warnings
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -502,6 +503,19 @@ def open_fluid_notes(doc, mesh, interface):
             doc.diagnostics.append(found)
 
 
+def _coarse_mesh(doc, warning):
+    """The engine's ``FsiMeshWarning`` as W-FSI-SOLID-CELLS or W-FSI-FLUID-CELLS at the mesh's element size."""
+    from physmat.units import Diagnostic
+    solids = " and ".join(repr(s) for s in _entry(doc)[1]["solid_regions"])
+    code, change = (("W-FSI-SOLID-CELLS", f"halve the element_size of the solid region {solids} in mesh.controls, to at least two "
+                     "cells through the thickness") if warning.part == "solid" else
+                    ("W-FSI-FLUID-CELLS", "halve the cells of the fluid, first in the gaps and beside the solid, where it is "
+                     "fastest"))
+    found = Diagnostic(code, "mesh.element_size", f"{warning}. To see how far off this run is, {change}, and compare")
+    if not any(d.code == found.code and d.path == found.path for d in doc.diagnostics):
+        doc.diagnostics.append(found)
+
+
 def _thin_diagnostics(doc, meshed):
     from physmat.units import Diagnostic
     comp = doc.component
@@ -511,8 +525,9 @@ def _thin_diagnostics(doc, meshed):
                  else f"geometry.components.{comp.name}.background")
         found = Diagnostic("I-FSI-THIN-SOLID", where,
                            f"solid region {sname!r} is 1 triangle across at its thinnest: no mesh vertex is interior to it. A P2 "
-                           "triangle carries a quadratic displacement across the thickness, so bending is represented "
-                           "but stresses across it are coarse; refine the region to resolve them")
+                           "triangle carries a quadratic displacement across the thickness, so bending is represented, "
+                           "too stiffly in a nearly incompressible or long and thin cell, and stresses across it are "
+                           "coarse; refine the region to resolve them")
         if not any(d.code == found.code and d.path == found.path for d in doc.diagnostics):
             doc.diagnostics.append(found)
 
@@ -811,14 +826,21 @@ def run(doc, verbose=True):
     kwargs, taken = solver_arguments(doc, meshed)
     if verbose:
         print(cost_line(meshed, kind, len(kwargs["time"]) - 1 if kind == TRANSIENT else 0))
-    from galerkin.fsi import (FsiConvergenceError, SolidConvergenceError, solve_fsi_steady_2d,
+    from galerkin.fsi import (FsiConvergenceError, FsiMeshWarning, SolidConvergenceError, solve_fsi_steady_2d,
                               solve_transient_fsi_2d)
     from galerkin.navier_stokes import NavierStokesConvergenceError
     from galerkin.transient_navier_stokes import TransientNavierStokesConvergenceError
     start = time.perf_counter()
     try:
         if kind == STEADY:
-            solved = flow2d.solve_noting_pressure(doc, path, functools.partial(solve_fsi_steady_2d, meshed.mesh, **kwargs))
+            with warnings.catch_warnings(record=True) as caught:
+                warnings.simplefilter("always")
+                solved = flow2d.solve_noting_pressure(doc, path, functools.partial(solve_fsi_steady_2d, meshed.mesh, **kwargs))
+            for item in caught:
+                if isinstance(item.message, FsiMeshWarning):
+                    _coarse_mesh(doc, item.message)
+                else:
+                    warnings.warn_explicit(item.message, item.category, item.filename, item.lineno)
         else:
             solved = solve_transient_fsi_2d(meshed.mesh, **kwargs)
     except (FsiConvergenceError, SolidConvergenceError) as exc:
@@ -1231,6 +1253,9 @@ class Fsi2DRunResult:
                                        for n, v in self.forces.items()}
             out["coupling_iterations"] = int(len(s.coupling_history))
             out["coupling_history"] = [float(h) for h in s.coupling_history]
+            out["mesh_check"] = {"solid_recovery_share": float(s.solid_recovery_share),
+                                 "fluid_recovery_share": float(s.fluid_recovery_share),
+                                 "fluid_inertia_ratio": float(s.fluid_inertia_ratio)}
             force = np.asarray(s.interface_force).sum(axis=0)
             out["interface_force_per_depth"] = {"unit": "N/m", "values": [float(force[0]), float(force[1])]}
         out["save_fields"] = doc.si["results"]["save_fields"]
