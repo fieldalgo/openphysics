@@ -531,7 +531,8 @@ def _uncertainty(args) -> int:
         print(f"error: {exc}", file=sys.stderr)
         return 2
     words = (f"plan: {plan['total']} runs ({plan['replicates']} replicates of {plan['per_replicate']}"
-             + (f", and {plan['morris']} Morris runs" if plan["morris"] else "") + ")")
+             + (f", and {plan['morris']} Morris runs" if plan["morris"] else "")
+             + (f", and at most {plan['surrogate']} runs of the delta method" if plan.get("surrogate") else "") + ")")
     if args.plan:
         print(json.dumps(plan) if args.json else words)
         return 0
@@ -549,7 +550,14 @@ def _uncertainty(args) -> int:
     print(json.dumps(result.as_dict(), indent=1, allow_nan=False) if args.json else result.report())
     if result.failures:
         return 3
+    if args.strict and SURROGATE_FLAG in result.warnings:
+        print(f"note: {SURROGATE_FLAG} is the delta method's own flag; it cannot be acknowledged: sample the inputs, "
+              "or run without --strict", file=sys.stderr)
     return _strict_runs(result.warnings) if args.strict else 0
+
+
+#: the delta method's flag (simcase.uncertainty_analysis.SURROGATE_CODE)
+SURROGATE_FLAG = "W-UNCERTAINTY-SURROGATE"
 
 
 def _geometry(path: str, component: str | None) -> int:
