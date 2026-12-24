@@ -637,7 +637,12 @@ ASSUMED_KINDS = frozenset({
     "mechanics.topology3d", "mechanics.transient3d", "mechanics.transient_thermoelastic3d", "mechanics.vibroacoustic3d",
     "piezoelectric.harmonic3d", "piezoelectric.modes3d", "piezoelectric.static3d", "semiconductor.steady2d",
     "species.transport2d", "thermal.buoyant2d", "thermal.conjugate2d", "thermal.conjugate3d",
-    "thermal.participating_radiation2d", "thermal.phase_change2d", "thermal.steady3d", "thermal.transient3d"})
+    "thermal.participating_radiation2d", "thermal.phase_change2d", "thermal.steady3d", "thermal.transient3d",
+    # kinds registered after the list above was checked: not checked for a direct solve, so assumed
+    "em.moving_conductor3d", "flow.compressible2d", "flow.mhd2d", "flow.mhd_duct2d", "flow.richards2d",
+    "mechanics.homogenization2d", "mechanics.homogenization3d", "mechanics.laminate_damage2d",
+    "mechanics.random_vibration3d", "mechanics.response_spectrum3d", "mechanics.topology2d", "thermal.homogenization2d",
+    "thermal.homogenization3d", "thermal.transient_buoyant2d", "thermoelectric.steady3d", "thermoelectric.transient3d"})
 #: the noise source of a kind without a stated tolerance that is not a direct kind
 ASSUMED_WORDS = "an iterative or nonlinear solve with no stated tolerance (assumed 1e-6)"
 
