@@ -512,6 +512,8 @@ export function jumpMarkers(dec){
  return L.points.map(p=>({member:p.member,load:p.load,at:loadPoint(dec,p.member,p.distance),distance:p.distance,
   spacing:L.spacing[p.member],text:words('jump',{spacing:shown(L.spacing[p.member])})}));
 }
+/** The warnings a run raised that its document does not accept: none without the key. */
+export function runWarnings(record){return (record?.warnings??[]).map(w=>({code:w.code,text:w.message}));}
 /** The information lines of a check: I-* items at their node, and a one-part member of a modes or buckling document. */
 export function informationLines(check){
  const out=(check.information??[]).map(i=>({path:i.path,code:i.code,text:i.message}));
