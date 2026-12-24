@@ -35,19 +35,26 @@ from ._finite_strain_j2 import jacobian_excess, point_update, transposed
 from ._plasticity3d_common import Body, Newton, four_point_geometry, positive_integer
 from ._plasticity3d_common import load_factors as factor_path
 
-__all__ = ["FiniteStrainJ2Plasticity3DResult", "FiniteStrainPlasticityConvergenceError", "SoftMeanDilatationWarning",
+__all__ = ["FiniteStrainJ2Plasticity3DResult", "FiniteStrainPlasticityConvergenceError", "LoadStepWarning", "SoftMeanDilatationWarning",
            "discarded_volume_change", "solve_finite_strain_j2_plasticity_3d"]
 
 #: consecutive halvings of a load increment before FiniteStrainPlasticityConvergenceError
 STEP_CUT_LIMIT = 8
 #: discarded_volume_change above which the mean dilatation makes a result too soft (measured on cantilevers: 5 % and more)
 SOFT_VOLUME_CHANGE = 0.06
+#: rotation (rad) of a yielding point within one load step above which the step may be too large (chosen on 237 random paths; see the page)
+STEP_ROTATION = float(np.radians(5))
+_GROWN = 1e-9   # growth of the equivalent plastic strain in a step below which a point does not count as yielding
 _PART = 4096   # tetrahedra at a time in discarded_volume_change
 _EYE = np.eye(3)
 
 
 class SoftMeanDilatationWarning(UserWarning):
     """The mean dilatation makes the ten-node tetrahedra too soft on this mesh, mostly in bending (``discarded_volume_change``)."""
+
+
+class LoadStepWarning(UserWarning):
+    """Points that yield rotate so much within one load step that the path may have too few load factors (``STEP_ROTATION``)."""
 
 
 class FiniteStrainPlasticityConvergenceError(RuntimeError):
@@ -93,6 +100,8 @@ class FiniteStrainJ2Plasticity3DResult(ResultSurface):
     converged load factor, halved increments included; residual_history holds one tuple of
     free-residual norms (N) per factor; jacobian_history (K, T) is det F as jacobian, at every factor
     (its last row is jacobian); stopping_correction_history is that of J2Plasticity3DResult.
+    step_rotation_history (rad) is the largest rotation within the step to each factor of the points whose plastic
+    strain grows in it: |skew(dF F^-1)|/sqrt(2), dF the change of F over the step and F its start.
     """
 
     displacement: np.ndarray
@@ -118,6 +127,7 @@ class FiniteStrainJ2Plasticity3DResult(ResultSurface):
     geometry_nodes: np.ndarray
     jacobian_history: np.ndarray
     stopping_correction_history: tuple = ()
+    step_rotation_history: tuple = ()
 
     BASIS = "3d"
     UNITS = MappingProxyType({
@@ -128,7 +138,7 @@ class FiniteStrainJ2Plasticity3DResult(ResultSurface):
         "applied_force": "N", "reaction_force": "N", "residual_force": "N", "load_factor": "1",
         "displacement_history": "m", "equivalent_plastic_strain_history": "1", "reaction_force_history": "N",
         "residual_history": "N", "geometry_nodes": "m", "jacobian_history": "1",
-        "stopping_correction_history": "1"})
+        "stopping_correction_history": "1", "step_rotation_history": "rad"})
 
 
 @dataclass(frozen=True)
@@ -294,6 +304,17 @@ class _FiniteBody(Body):
         return np.concatenate([self.mean(1 + jacobian_excess(self.displacement_gradient(u, part)), part)
                                for part in self._parts()])
 
+    def step_rotation(self, u, state, new_u, new_state):
+        """The largest rotation (rad) of a point whose plastic strain grows in the step from (u, state) to (new_u, new_state)."""
+        largest = 0.0
+        for part in self._parts():
+            grown = new_state.equivalent[part] - state.equivalent[part] > _GROWN
+            if grown.any():
+                start = self.displacement_gradient(u, part)[grown]
+                step = (self.displacement_gradient(new_u, part)[grown] - start) @ np.linalg.inv(_EYE + start)
+                largest = max(largest, float(np.sum((step - transposed(step))**2, axis=(-2, -1)).max()))
+        return float(np.sqrt(largest/8))
+
     def fields(self, u, state):
         """Per-element means of the fields of the result (at the converged state, a fixed point of the update)."""
         names = ("f", "jac", "piola", "tau", "cauchy", "b", "cp", "ep")
@@ -333,7 +354,8 @@ def solve_finite_strain_j2_plasticity_3d(mesh, *, youngs_modulus, poisson_ratio,
     tetrahedra lock in that flow. curved_faces maps exterior face tags of a QuadraticMesh3D to
     spheres as in ``solve_j2_plasticity_3d``. An element that inverts (det F <= 0) is refused
     (ValueError) and its increment halved. Each disconnected part must have its six rigid modes held.
-    A SoftMeanDilatationWarning tells that mean_dilatation is too soft on the mesh (``discarded_volume_change``).
+    A SoftMeanDilatationWarning tells that mean_dilatation is too soft on the mesh (``discarded_volume_change``), a
+    LoadStepWarning that points which yield rotate by more than ``STEP_ROTATION`` within one step.
     JAX and PyTorch values are refused (TypeError).
     """
     for name, value in (("youngs_modulus", youngs_modulus), ("poisson_ratio", poisson_ratio),
@@ -362,7 +384,7 @@ def solve_finite_strain_j2_plasticity_3d(mesh, *, youngs_modulus, poisson_ratio,
     u = np.zeros(body.size)
     state = body.initial_state()
     s_done = 0.0
-    factors, displacements, plastic, reactions, residuals, jacobians = [], [], [], [], [], []
+    factors, displacements, plastic, reactions, residuals, jacobians, rotations = [], [], [], [], [], [], []
     for target in targets:
         cuts = 0
         while s_done != target:
@@ -377,17 +399,19 @@ def solve_finite_strain_j2_plasticity_3d(mesh, *, youngs_modulus, poisson_ratio,
                 cuts += 1
                 if cuts > STEP_CUT_LIMIT:
                     path = None if not factors else _result(body, fixed, u, state, s_done, factors, displacements,
-                                                            plastic, reactions, residuals, jacobians)
+                                                            plastic, reactions, residuals, jacobians, rotations)
                     stopped = FiniteStrainPlasticityConvergenceError(
                         f"no convergence from load factor {s_done:.6g} towards {target:.6g}",
                         load_factor=s_done, displacement=u.reshape(-1, 3).copy(), residual_history=tuple(history),
                         result=path)
                     try:
+                        _warn_steps(rotations, factors)
                         _warn_soft(body, mesh, displacements, factors)
-                    except SoftMeanDilatationWarning as soft:          # warnings made errors must not hide the result
-                        raise stopped from soft
+                    except (LoadStepWarning, SoftMeanDilatationWarning) as told:   # warnings made errors must not hide the result
+                        raise stopped from told
                     raise stopped
                 continue
+            rotations.append(body.step_rotation(u, state, *new))
             (u, state), s_done, cuts = new, s, 0
             force, _, _ = body.internal(u, state)
             reaction = np.zeros(body.size)
@@ -398,8 +422,19 @@ def solve_finite_strain_j2_plasticity_3d(mesh, *, youngs_modulus, poisson_ratio,
             reactions.append(reaction.reshape(-1, 3))
             residuals.append(tuple(history))
             jacobians.append(body.jacobians(u))
+    _warn_steps(rotations, factors)
     _warn_soft(body, mesh, displacements, factors)
-    return _result(body, fixed, u, state, s_done, factors, displacements, plastic, reactions, residuals, jacobians)
+    return _result(body, fixed, u, state, s_done, factors, displacements, plastic, reactions, residuals, jacobians, rotations)
+
+
+def _warn_steps(rotations, factors):
+    """``LoadStepWarning``, once a solve, for the converged load factor with the largest rotation."""
+    k = int(np.argmax(rotations)) if rotations else 0
+    if rotations and rotations[k] > STEP_ROTATION:
+        warnings.warn(
+            f"the path may have too few load factors: in the step to load factor {factors[k]:.6g} points that yield turn by "
+            f"{np.degrees(rotations[k]):.2g} degrees, and above {np.degrees(STEP_ROTATION):.0f} displacements and forces are often several "
+            "per cent off, at times far more. Solve again with twice as many load factors and compare", LoadStepWarning, stacklevel=3)
 
 
 def _warn_soft(body, mesh, displacements, factors):
@@ -416,7 +451,7 @@ def _warn_soft(body, mesh, displacements, factors):
             SoftMeanDilatationWarning, stacklevel=3)
 
 
-def _result(body, fixed, u, state, s_done, factors, displacements, plastic, reactions, residuals, jacobians):
+def _result(body, fixed, u, state, s_done, factors, displacements, plastic, reactions, residuals, jacobians, rotations):
     """The result of the converged path: the state at s_done and the histories of every converged factor."""
     force, _, _ = body.internal(u, state)
     residual = force - s_done * body.applied
@@ -438,7 +473,7 @@ def _result(body, fixed, u, state, s_done, factors, displacements, plastic, reac
         displacement_history=np.array(displacements), equivalent_plastic_strain_history=np.array(plastic),
         reaction_force_history=np.array(reactions), residual_history=tuple(residuals),
         geometry_nodes=np.array(body.geometry, dtype=float), jacobian_history=np.array(jacobians),
-        stopping_correction_history=tuple(body.stopping_corrections[:len(factors)]))
+        stopping_correction_history=tuple(body.stopping_corrections[:len(factors)]), step_rotation_history=tuple(rotations))
 
 
 def discarded_volume_change(mesh, *, displacement, nodes=None):
