@@ -693,3 +693,21 @@ def test_w1_w2_w5_more_modes_do_not_hide_the_lowest_resonance():
     assert strip(4.0, 100, 21).estimated_relative_error.max() > 0.01
     plain = strip(1.0, 25, 21, None)                              # without damping: even fractions of the limit, as before
     assert np.allclose(plain.checked_frequency, plain.frequency_limit * np.arange(1, 6) / 5, rtol=1e-12)
+
+
+@pytest.mark.parametrize("pad, given", [(1e6, True), (7e3, False), (7e2, False)])
+def test_r1_a_model_that_rounding_has_taken_over_is_refused(pad, given):
+    """At 7 kPa the response was 96 % off and at 700 Pa 110 %, with a warning only."""
+    mesh = QuadraticMesh3D(strip_on_a_pad())
+    values = {key: {"pad": soft, "strip": ALUMINIUM[key]} for key, soft in (("youngs_modulus", pad), ("poisson_ratio", 0.33), ("mass_density", 1100.0))}
+
+    def build():
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", FrequencyRoundingWarning)
+            return reduce_structure_3d(mesh, rigid_interfaces={"tip": RigidInterface("x1")}, prescribed_displacement=clamp(mesh), mode_count=4,
+                                       modal_damping_ratio=1e-3, **values)
+    if given:
+        assert 0.01 < build().estimated_relative_error.max() < 10
+    else:
+        with pytest.raises(ValueError, match=r"differ by .* times the largest responses \(tip\..* for tip\..* at .* Hz\).*stiffer support"):
+            build()

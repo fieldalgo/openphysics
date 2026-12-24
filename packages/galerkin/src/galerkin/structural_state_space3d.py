@@ -32,6 +32,8 @@ __all__ = ["BodyForceInput", "PointDisplacementOutput", "RigidInterface", "Struc
 CHECKS = 5
 #: the model is offered up to this fraction of the lowest natural frequency that it leaves out
 USABLE = 1 / 3
+#: a model whose estimated error is above this is refused: neither it nor the full solve can be trusted
+REFUSED_ERROR = 10.0
 #: relative size of a singular value that counts as zero, and of damping between two modes that counts as none
 RANK, UNCOUPLED = 1e-9, 1e-8
 #: most corrections of a full solve, and the relative error left after one that is enough
@@ -520,6 +522,15 @@ def reduce_structure_3d(mesh, *, youngs_modulus, poisson_ratio, mass_density, ri
     full = np.stack([both.T @ _corrected(_state_space3d.factor(k_tied + w * m_tied), lambda x, w=w: nodal.T @ (forces @ (nodal @ x)) + w * (m_tied @ x),
                                          both.astype(complex)) for w in dynamic], axis=2) / scale
     reduced = np.einsum("na,nf,nb->abf", small, 1 / (squares[:, None] + dynamic) / scale, small)
+    errors = _relative_errors(reduced, full, load.shape[1])
+    names = (tuple(f"{name}.{part}" for name in interfaces for part in FORCES) + tuple(inputs),
+             tuple(f"{name}.{part}" for name in interfaces for part in MOTIONS) + tuple(outputs))
+    if errors.max() > REFUSED_ERROR:
+        i, j = np.unravel_index(np.argmax(errors), errors.shape)
+        at = omega[np.argmax(np.abs(reduced - full)[load.shape[1] + i, j])] / (2 * np.pi)
+        raise ValueError(f"the model and the full solve differ by {errors[i, j]:.3g} times the largest responses ({names[1][i]} for {names[0][j]} at "
+                         f"{at:.4g} Hz), so neither can be trusted. Rounding does this when a stiff body stands on a very soft support or is extremely "
+                         "slender: use a stiffer support, hold the body in more places, or model the soft part by hand as a spring")
     # What the model answers with: its modes in the range, and the elastic part of the static response to each input.
     static = basis[:, zeros:] @ (gain[zeros:] / squares[zeros:, None])
     static = static[:, np.linalg.norm(gain[zeros:], axis=0) > RANK * np.linalg.norm(gain, axis=0)]
@@ -527,11 +538,11 @@ def reduce_structure_3d(mesh, *, youngs_modulus, poisson_ratio, mass_density, ri
         _structural_eigen.warn_locking(mesh, shapes[:body.size].T.reshape(-1, mesh.num_nodes, 3), youngs_modulus, poisson_ratio, loads=loads)
     return StructuralStateSpaceModel(
         np.sqrt(squares) / (2 * np.pi), _damping(squares, alpha, beta, modal_damping_ratio), gain, read, zeros,
-        (*(f"{name}.{part}" for name in interfaces for part in FORCES), *inputs),
+        names[0],
         (*(("N",) * 3 + ("N*m",) * 3) * len(interfaces), *(r.unit for r in inputs.values())),
-        (*(f"{name}.{part}" for name in interfaces for part in MOTIONS), *outputs),
+        names[1],
         (*(("m",) * 3 + ("rad",) * 3) * len(interfaces), *(r.unit for r in outputs.values())),
-        MappingProxyType(dict(body.centers)), float(limit), float(np.ptp(mesh.nodes, axis=0).max()), omega / (2 * np.pi), _relative_errors(reduced, full, load.shape[1]),
+        MappingProxyType(dict(body.centers)), float(limit), float(np.ptp(mesh.nodes, axis=0).max()), omega / (2 * np.pi), errors,
         mode_shapes=MappingProxyType({None: basis[:body.size]}))
 
 
