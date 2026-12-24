@@ -2619,10 +2619,11 @@ cell for a point without them.
 
 Beside the Bodies table of a structural result, a note names each noted body: its largest von Mises stress sits in a nearly
 flat element and may not be reliable, and other stresses in such elements, principal stresses included, may not be either.
-It gives the largest value without nearly flat elements, or says that every element is nearly flat, and ends: "Halve the
-mesh size and solve again. If this note stays, make the curve tolerance smaller too; if it still stays, do not rely on
-this value." The size comes first: in a survey of noted parts lowering only the curve tolerance once made the largest
-stress far worse, the size alone cleared most notes and both together the rest. Neither the largest value nor the value
+It gives the largest value without nearly flat elements, or says that every element is nearly flat, and ends: "To check a largest stress, give the faces at that place a smaller mesh size and solve again. A smaller overall size may leave the elements beside a thin wall as they are. At a sharp inner corner the stress keeps growing as the mesh gets finer and has no final value: give the corner its real radius."
+The faces' size comes first: on CTC-03 a smaller overall size left the elements beside a thin wall as they were, so the
+largest stress at a sharp corner seemed to settle, while smaller sizes on the two faces there made it keep growing. In
+an earlier survey of noted parts, lowering only the curve tolerance once made the largest stress far worse. The record
+does not say where the noted element is, so the note does not name the faces. Neither the largest value nor the value
 without nearly flat elements is called right. A true largest stress could fall in a nearly flat element; that was not
 seen in six cases. Half the size can keep the
 same flat element where the curve tolerance sets the triangles there: on CTC-03 under a pressure it held the largest value
