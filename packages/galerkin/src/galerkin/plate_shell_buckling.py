@@ -151,7 +151,7 @@ def solve_plate_buckling(mesh, *, youngs_modulus, poisson_ratio, thickness, memb
     return _solve(model, _plate_force(model, membrane_force_per_width), count)
 
 
-def solve_laminated_plate_buckling(mesh, *, layers, membrane_force_per_width, shear_correction_factor=5.0 / 6.0,
+def solve_laminated_plate_buckling(mesh, *, layers, membrane_force_per_width, shear_correction_factor=None,
                                    supports=None, membrane_supports=None, held=None,
                                    mode_count=1) -> PlateBucklingResult:
     """The lowest positive load factors of a laminated plate (plies and supports of galerkin.laminated_plate) under
@@ -270,7 +270,7 @@ def solve_shell_buckling(mesh, *, youngs_modulus, poisson_ratio, thickness, shea
     return _solve(model, n, count, frame=model.geo.frame.copy(), pressure_load=pressure_load)
 
 
-def solve_laminated_shell_buckling(mesh, *, layers, material_axis, shear_correction_factor=5.0 / 6.0,
+def solve_laminated_shell_buckling(mesh, *, layers, material_axis, shear_correction_factor=None,
                                    membrane_force_per_width=None, gauge_pressure=None, pressure_load=None,
                                    traction=None, force=None, line_force_density=None, held=None, held_vertices=None,
                                    prestress_held=None, prestress_held_vertices=None,

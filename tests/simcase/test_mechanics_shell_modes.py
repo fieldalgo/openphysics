@@ -248,7 +248,9 @@ def test_v2_cross_ply_plate():
     section = cross_ply_section((0, 90, 90, 0), 0.1)
     section["a_mat"] = section["b_mat"] = None                    # a symmetric stack: bending modes only
     reference = plate_modes(lambda m, n: plate(m, n, i0=0.1, i2=1e-3 / 12, **section), 1) / (2 * np.pi)
-    assert _solve(cross_ply(32)).solved.frequency[0] == pytest.approx(reference[0], rel=1.2e-2)
+    data = cross_ply(32)
+    _entry(data)["shear_correction_factor"] = 5 / 6                # as the reference has it
+    assert _solve(data).solved.frequency[0] == pytest.approx(reference[0], rel=1.2e-2)
 
 
 def test_v4_the_two_signs_of_a_shear():

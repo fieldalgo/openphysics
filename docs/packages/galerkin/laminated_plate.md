@@ -34,7 +34,7 @@ poisson_ratio=ν12, shear_modulus=(G12, G13, G23), linear_expansion_coefficient=
 rotation=θ)`, θ in rad from x to the fibre axis 1. All keyword-only; the plies' constructors
 check positivity and ν12² E2/E1 < 1.
 
-`laminate_stiffness(layers, shear_correction_factor=5/6)` returns `LaminateStiffness`:
+`laminate_stiffness(layers, shear_correction_factor=None)` returns `LaminateStiffness`:
 `extensional_stiffness` A (N/m), `coupling_stiffness` B (N), `bending_stiffness` D (N m),
 each 3 × 3 for [xx, yy, engineering xy], and `transverse_shear_stiffness` A_s (N/m, 2 × 2
 for (xz, yz)):
@@ -49,8 +49,8 @@ correction factor for the whole section (the usual first-order shear deformation
 
 k = 5/6 is right for one material through the thickness. **Stiff skins on a soft core carry nearly all of Σ Q̄ₛ t and nearly none
 of the shear**: 1 mm of aluminium on each side of 30 mm of foam (70 MPa) has 1/50 of the shear stiffness that 5/6 gives, and a panel
-1 m square sags by 0.192 mm in place of 0.109 mm. `shear_correction_factor=None` takes the stiffness from the plies instead, in every
-solver of laminates (static, frequencies, buckling; plates and shells), and
+1 m square sags by 0.192 mm in place of 0.109 mm. Without a `shear_correction_factor` the stiffness therefore comes from the plies, in every
+solver of laminates (static, frequencies, buckling, ply discount; plates and shells; not `laminate_crack_band`), and
 `equilibrium_shear_stiffness(layers)` returns it (N/m, 2 × 2).
 
 Without an in-plane force the stress of a moment is known at every height. Equilibrium with ∂M_xx/∂x = Q_x and ∂M_yy/∂y = Q_y, the other
@@ -87,7 +87,7 @@ engineering shear).
 | Keyword | Meaning |
 |---|---|
 | `layers` | the plies, bottom to top |
-| `shear_correction_factor` | k, default 5/6; `None` for the shear stiffness from the [equilibrium of the plies](#shear-stiffness-from-the-equilibrium-of-the-plies) |
+| `shear_correction_factor` | k; absent (`None`) the shear stiffness from the [equilibrium of the plies](#shear-stiffness-from-the-equilibrium-of-the-plies) |
 | `gauge_pressure`, `force` | as in the Mindlin plate: pressure on the top face (q = −p along +z) and point forces along +z |
 | `temperature_change` | K at the reference surface: a scalar or `callable(points) -> (Q,)`. With a temperature every ply needs its `linear_expansion_coefficient`; give 0 for one that does not expand |
 | `temperature_gradient` | K/m through the thickness, dT/dz: a scalar or a callable |

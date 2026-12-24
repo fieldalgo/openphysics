@@ -763,7 +763,7 @@ class ProgressiveShellFailure(ResultSurface):
 
 def solve_progressive_shell(mesh, *, layers, strengths, criterion, material_axis, matrix_stiffness_retention=None,
                             fiber_stiffness_retention=None, discount="mode", load_factor_window=0.0, step_limit=1000,
-                            shear_correction_factor=5.0 / 6.0, gauge_pressure=None, traction=None, force=None,
+                            shear_correction_factor=None, gauge_pressure=None, traction=None, force=None,
                             temperature_change=None, temperature_gradient=None, held=None, prescribed=None,
                             held_vertices=None) -> ProgressiveShellFailure:
     """Failure of a laminated shell by ply discount in each triangle, its loads growing in proportion.

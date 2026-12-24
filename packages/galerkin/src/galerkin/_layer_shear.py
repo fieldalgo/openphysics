@@ -42,7 +42,7 @@ class LayerShear:
 def _facets(geo, inputs, shell):
     """The factor, A, B, D and the sums of G t (T, ...) in each triangle's frame, H and K of ``layer_shear`` in the plies' axes and
     the turn (T, 2, 2) from the one to the other."""
-    layers, k = inputs["layers"], inputs.get("shear_correction_factor", 5.0 / 6.0)
+    layers, k = inputs["layers"], inputs.get("shear_correction_factor")
     a, b, d, s, h, thermal = _laminate_common.section(layers, 1.0)
     flexibility, rest = _laminate_common.layer_shear(layers)
     if _laminate_common.uniform(layers):

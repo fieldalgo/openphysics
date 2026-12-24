@@ -928,7 +928,7 @@ _LAMINATE_QUANTITIES = ("shear_correction_factor", "gauge_pressure", "traction",
                         "temperature_change", "temperature_gradient")
 
 
-def laminate_stiffness_matrix(mesh, *, layers, material_axis, shear_correction_factor=5.0 / 6.0):
+def laminate_stiffness_matrix(mesh, *, layers, material_axis, shear_correction_factor=None):
     """The unconstrained laminated stiffness and the geometry; not in ``__all__`` (checks)."""
     geo = ShellGeometry(mesh)
     c, s = material_rotation(geo, material_axis)
@@ -1221,7 +1221,7 @@ class DamagedFacets(FacetLaminates):
         return tuple((at[..., :3, k], at[..., 3:, k]) for k in range(2))
 
 
-def solve_laminated_shell(mesh, *, layers, material_axis, shear_correction_factor=5.0 / 6.0, gauge_pressure=None,
+def solve_laminated_shell(mesh, *, layers, material_axis, shear_correction_factor=None, gauge_pressure=None,
                           traction=None, force=None, temperature_change=None, temperature_gradient=None, held=None,
                           prescribed=None, held_vertices=None) -> ShellResult:
     """Solve a laminated shell: plies (galerkin.laminated_plate IsotropicPly / OrthotropicPly, bottom to top,

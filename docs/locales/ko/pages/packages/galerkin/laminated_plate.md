@@ -29,7 +29,7 @@ linear_expansion_coefficient)`; `OrthotropicPly(thickness, youngs_modulus=(E1, E
 shear_modulus=(G12, G13, G23), linear_expansion_coefficient=(α1, α2), rotation=θ)`, θ는 x에서 섬유 1축까지 rad. 모두 키워드
 전용이며 생성자가 양수와 ν12² E2/E1 < 1을 검사합니다.
 
-`laminate_stiffness(layers, shear_correction_factor=5/6)`는 `LaminateStiffness`를 돌려줍니다: `extensional_stiffness` A (N/m),
+`laminate_stiffness(layers, shear_correction_factor=None)`은 `LaminateStiffness`를 돌려줍니다: `extensional_stiffness` A (N/m),
 `coupling_stiffness` B (N), `bending_stiffness` D (N m)는 [xx, yy, 공학 xy]의 3 × 3, `transverse_shear_stiffness` A_s (N/m)는
 (xz, yz)의 2 × 2:
 
@@ -41,7 +41,7 @@ Q̄는 돌린 평면 응력 강성, Q̄ₛ는 돌린 (G13, G23), k는 단면 전
 
 k = 5/6은 두께 방향으로 한 재료일 때 맞습니다. **무른 심 위의 단단한 겉판은 Σ Q̄ₛ t의 거의 전부를 차지하지만 전단은 거의 받지 않습니다.**
 폼(70 MPa) 30 mm의 양쪽에 알루미늄 1 mm를 댄 판의 전단 강성은 5/6이 주는 값의 1/50이고, 1 m 정사각형 패널은 0.109 mm가 아니라
-0.192 mm 처집니다. `shear_correction_factor=None`은 적층을 푸는 모든 함수(정적, 진동수, 좌굴; 판과 셸)에서 강성을 겹에서 얻고,
+0.192 mm 처집니다. 그래서 `shear_correction_factor`를 주지 않으면 적층을 푸는 모든 함수(정적, 진동수, 좌굴, 겹 감소; 판과 셸. `laminate_crack_band`는 빼고)가 강성을 겹에서 얻고,
 `equilibrium_shear_stiffness(layers)`가 그 값(N/m, 2 × 2)을 돌려줍니다.
 
 면내 힘이 없으면 모멘트가 만드는 응력을 모든 높이에서 압니다. ∂M_xx/∂x = Q_x, ∂M_yy/∂y = Q_y이고 M의 다른 미분은 0이라고 두면 평형이
@@ -72,7 +72,7 @@ M = ∫ z σ dz(등방 단층은 Mindlin 판처럼 M = −Dκ). 온도 변화 Δ
 | 키워드 | 뜻 |
 |---|---|
 | `layers` | 층, 아래에서 위로 |
-| `shear_correction_factor` | k, 기본 5/6. `None`이면 [겹의 평형](#겹의-평형에서-얻는-전단-강성)에서 얻은 전단 강성 |
+| `shear_correction_factor` | k. 없으면(`None`) [겹의 평형](#겹의-평형에서-얻는-전단-강성)에서 얻은 전단 강성 |
 | `gauge_pressure`, `force` | Mindlin 판과 같음: 윗면 압력(+z 방향 q = −p), +z 방향 집중하중 |
 | `temperature_change` | 기준면의 K: 스칼라 또는 `callable(points) -> (Q,)`. 온도를 주면 모든 층에 `linear_expansion_coefficient`가 있어야 하며, 팽창하지 않는 층에는 0 |
 | `temperature_gradient` | 두께 방향 K/m, dT/dz: 스칼라 또는 callable |

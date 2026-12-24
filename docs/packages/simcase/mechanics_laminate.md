@@ -122,26 +122,17 @@ is largest at the clamped edge and is read at centroids, which approach the edge
 
 ## Soft cores: the shear stiffness of the layers
 
-`shear_correction_factor` k says how much of the layers' summed shear stiffness the plate has. Its default, 5/6, is right for one
-material through the thickness and good for most stacks of carbon plies. **In a sandwich the stiff skins make up the sum and the
-soft core takes the shear**, so 5/6 makes the panel far too stiff. A panel of 1 m × 1 m with 1 mm of aluminium on each side of 30 mm of
-foam (70 MPa), simply supported under 1 kPa, sags by 0.192 mm; 5/6 gives 0.109 mm.
+How stiff a plate of layers is in transverse shear comes from the [equilibrium of the
+layers](../galerkin/laminated_plate.md#shear-stiffness-from-the-equilibrium-of-the-plies), in static, frequency and buckling documents
+alike. **Until this version it was 5/6 of the layers' summed shear stiffness**, which is right for one material through the thickness.
+In a sandwich the stiff skins make up that sum and the soft core takes the shear: a panel of 1 m × 1 m with 1 mm of aluminium on each
+side of 30 mm of foam (70 MPa), simply supported under 1 kPa, sagged by 0.109 mm in place of 0.192 mm. For most stacks of carbon plies
+the answer moves by less than 1 %.
 
-Every plate and shell document with layers is checked after its solve: static, natural frequencies and buckling. Where the shear may
-matter it is solved once more with the shear stiffness that the [equilibrium of the
-layers](../galerkin/laminated_plate.md#shear-stiffness-from-the-equilibrium-of-the-plies) gives. If the largest deflection, a frequency or a
-load factor differs by more than 5 %, `W-LAYER-SHEAR` says by how much and which `shear_correction_factor` to write. Results do not change.
-
-- **Write the factor for this document only.** It belongs to these layers and, when they are not alike along x and y, to this load.
-- **"Plate theory is off by ..., solve it as a body":** the core is so soft that the skins bend each on their own. No factor
-  mends that. Solve it with [`mechanics.elasticity3d`](mechanics_elasticity3d.md).
-- **A factor in the document is taken as meant**, 5/6 too. Then only the point above is checked. This is also how to acknowledge the
-  warning in the types without `accept`.
-- **How well it does:** on 180 random documents with mixed supports, 60 of each kind and not used to choose the rule, all 77 whose answer was more than 10 %
-  off were warned about and none of the 76 within 2.5 %. The named factor, written in, came within 3 % of the layers' own stiffness for 65
-  of 66; one frequency of a honeycomb panel, whose core is not alike along x and y, stayed 3.7 % too high, as the message said. The first
-  rule, an estimate without the second solve, had missed 2 of 86, both with free edges, and was changed after seeing that.
-- **Not checked:** the damage path of [`mechanics.laminate_damage2d`](mechanics_laminate_damage2d.md); in a ply-discount study only the undamaged shell is.
+- **The earlier answer:** write `"shear_correction_factor": 0.8333333333333334`. A factor in the document is taken as meant.
+- **`W-LAYER-SHEAR`:** the core is so soft that the skins bend each on their own, and plate theory is more than 5 % too flexible. No
+  factor mends that. Solve the plate as a body, with [`mechanics.elasticity3d`](mechanics_elasticity3d.md).
+- **Not included:** [`mechanics.laminate_damage2d`](mechanics_laminate_damage2d.md) keeps 5/6.
 
 ## Validation
 

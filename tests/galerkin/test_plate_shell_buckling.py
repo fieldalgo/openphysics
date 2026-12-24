@@ -149,7 +149,7 @@ def test_b7_cross_ply(n, bound):
     exact = reference.plate_factor(reference.plate, **cross_ply_section(angles, h), i0=h, i2=h ** 3 / 12,
                                    force=(-1.0, 0.0))[0]
     r = solve_laminated_plate_buckling(rectangle_mesh(1, 1, n, n), layers=cross_ply(angles, h), supports=SIMPLE,
-                                       membrane_force_per_width=(-1.0, 0, 0))
+                                       membrane_force_per_width=(-1.0, 0, 0), shear_correction_factor=5 / 6)
     assert abs(r.load_factor[0] / exact - 1) <= bound
 
 

@@ -754,7 +754,7 @@ def run_shell(doc, verbose=True):
     else:
         _small_strain.note_plate(doc, mesh, solved, _membrane_stiffness(kw))
     t_solve = time.perf_counter() - t0
-    _layer_shear_check.after_solve(doc, solved, mesh, kw, _engine(function), path)
+    _layer_shear_check.after_solve(doc, solved, mesh, kw, path)
     if kind == PLATE:
         _plate_mesh_check.after_solve(doc, mesh, solved, kw, lambda other: (*_solve(other), solver_inputs(other, build_mesh(other))[1]),
                                       MAX_TRIANGLES)

@@ -16,7 +16,7 @@ B = 0 and nothing loads or holds the in-plane displacement, u is left out (it wo
 system is the bending one alone.
 
 SI units, keyword-only registry names. layers: a sequence of IsotropicPly / OrthotropicPly. shear_correction_factor: k, or
-None for the shear stiffness that the equilibrium of the plies gives (equilibrium_shear_stiffness). gauge_pressure
+None (the default) for the shear stiffness that the equilibrium of the plies gives (equilibrium_shear_stiffness). gauge_pressure
 acts on the top face (q = -p along +z), force = {vertex: N along +z}; temperature_change (K) and
 temperature_gradient (K/m) are scalars or callable(points (Q, 2)) -> (Q,). supports as in
 galerkin.mindlin_plate; membrane_supports = {tag: "fixed" | "normal" | "tangential"} holds u, u . n or
@@ -145,7 +145,7 @@ class LaminateStiffness(ResultSurface):
     transverse_shear_stiffness: np.ndarray
 
 
-def laminate_stiffness(layers, *, shear_correction_factor=5.0 / 6.0) -> LaminateStiffness:
+def laminate_stiffness(layers, *, shear_correction_factor=None) -> LaminateStiffness:
     """The section's A, B, D and A_s (plies listed from the bottom; the reference surface is the middle)."""
     _plain("shear_correction_factor", shear_correction_factor)
     a, b, d, s, _, _ = laminate_section(layers, shear_correction_factor)
@@ -156,7 +156,7 @@ def equilibrium_shear_stiffness(layers) -> np.ndarray:
     """(2, 2) N/m for (xz, yz): the transverse shear stiffness whose energy is that of the shear stresses in equilibrium
     with the bending stresses of the plies (listed from the bottom).
 
-    ``shear_correction_factor=None`` in the solvers of laminates uses it; a number k scales the plain sum of G t instead. 5/6
+    The solvers of laminates use it by default; a number k scales the plain sum of G t instead. 5/6
     of the sum is right for one material through the
     thickness, where the two agree to the bit; stiff skins on a soft core carry the sum and not the shear."""
     return laminate_section(layers, None)[3]
@@ -350,7 +350,7 @@ def assemble(geo, a_mat, b_mat, d_mat, s_mat, membrane):
     return sp.csr_matrix((ke.ravel(), (rows, cols)), shape=(ndof, ndof)), bs, ldofs
 
 
-def stiffness_matrix(mesh, *, layers, shear_correction_factor=5.0 / 6.0):
+def stiffness_matrix(mesh, *, layers, shear_correction_factor=None):
     """The unconstrained global stiffness with the in-plane unknowns, and the geometry. Unknowns: w (N), beta_x,
     beta_y, u_x, u_y (N + E each, vertices then edge midpoints). Internal helper for checks; not in ``__all__``."""
     a, b, d, s, _, _ = laminate_section(layers, shear_correction_factor)
@@ -362,7 +362,7 @@ _QUANTITIES = ("shear_correction_factor", "gauge_pressure", "force", "temperatur
                "prescribed")
 
 
-def solve_laminated_plate(mesh, *, layers, shear_correction_factor=5.0 / 6.0, gauge_pressure=None, force=None,
+def solve_laminated_plate(mesh, *, layers, shear_correction_factor=None, gauge_pressure=None, force=None,
                           temperature_change=None, temperature_gradient=None, supports=None, membrane_supports=None,
                           prescribed=None, held=None) -> LaminatedPlateResult:
     """Solve the static laminated plate on ``mesh`` (galerkin.Mesh, m); see the module docstring."""

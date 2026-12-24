@@ -1,8 +1,7 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
-"""``W-LAYER-SHEAR``: what a document of layers says when its answer rests on a shear stiffness that the layers do not have."""
+"""``W-LAYER-SHEAR``: a document of layers takes its shear stiffness from their equilibrium, and says when the core is too soft for plate theory."""
 import copy
-import re
 
 import pytest
 
@@ -34,32 +33,27 @@ def said(document):
 
 
 @pytest.mark.parametrize("kind", KINDS)
-def test_a_soft_core_is_said_and_the_named_factor_answers_it(kind):
-    entry, what = KINDS[kind]
+def test_a_soft_core_takes_the_shear(kind):
+    """0.1924 mm in three dimensions; the factor of thin skins on a core, Gc d^2 / tc over the sum of G t, gives the same."""
+    entry, _ = KINDS[kind]
     document = panel(kind=kind, **entry)
     before = copy.deepcopy(document)
-    _, (message,) = said(document)
-    assert document == before
-    assert f"the {what} is " in message and ("low" if kind == "plate2d" else "high") in message
-    factor = float(re.search(r"write shear_correction_factor: ([0-9.e-]+)", message)[1])
-    assert factor == pytest.approx(0.0161, rel=0.02)
-    result, again = said(panel(kind=kind, shear_correction_factor=factor, **entry))
-    assert again == []
-    if kind == "plate2d":                                                  # 0.1924 mm in three dimensions
-        assert result.summary()["maximum_displacement"]["value"] == pytest.approx(0.1924e-3, rel=0.02)
-
-
-def test_the_answer_itself_does_not_change():
-    entry = KINDS["plate2d"][0]
-    given, absent = (said(panel(**entry, **more))[0] for more in ({"shear_correction_factor": 5 / 6}, {}))
-    assert (given.arrays()["deflection"] == absent.arrays()["deflection"]).all()
+    absent, message = said(document)
+    assert document == before and message == []
+    name = {"plate2d": "deflection", "plate_modes2d": "frequency", "plate_buckling2d": "load_factor"}[kind]
+    given, five_sixths = (getattr(said(panel(kind=kind, shear_correction_factor=k, **entry))[0].solved, name) for k in (0.0161, 5 / 6))
+    found = getattr(absent.solved, name)
+    assert abs(found).max() == pytest.approx(abs(given).max(), rel=0.01)
+    assert abs(found).max() != pytest.approx(abs(five_sixths).max(), rel=0.1)
+    if kind == "plate2d":
+        assert absent.summary()["maximum_displacement"]["value"] == pytest.approx(0.1924e-3, rel=0.02)
 
 
 def test_a_core_too_soft_for_plate_theory_is_sent_to_a_body():
     (message,) = said(panel(core="0.2 MPa", gauge_pressure="1 Pa"))[1]
-    assert "even with the right factor" in message and "mechanics.elasticity3d" in message and "write" not in message
+    assert message.startswith("whatever the shear_correction_factor") and "mechanics.elasticity3d" in message
     (message,) = said(panel(core="0.2 MPa", gauge_pressure="1 Pa", shear_correction_factor=1e-4))[1]
-    assert message.startswith("whatever the factor")
+    assert message.startswith("whatever")
 
 
 def test_layers_alike_and_a_stiff_core_say_nothing():
@@ -68,12 +62,12 @@ def test_layers_alike_and_a_stiff_core_say_nothing():
 
 
 def test_a_shell_says_it_too_and_the_warning_can_be_accepted():
-    document = panel(kind="shell3d", gauge_pressure="1 kPa")
+    document = panel(core="0.1 MPa", kind="shell3d", gauge_pressure="1 Pa")
     physics = document["physics"]["panel"]
     del physics["supports"]
     physics.update(surface={"type": "plane"}, material_axis=[1, 0, 0], held=dict.fromkeys(SIDES, ["clamped"]))
     (message,) = said(document)[1]
-    assert "largest deflection is" in message
+    assert "plate theory is off" in message
     physics["accept"] = {CODE: "only the shape is wanted"}
     (found,) = [d for d in said(document)[0].doc.diagnostics if d.code == CODE]
     assert found.acknowledged == "only the shape is wanted"

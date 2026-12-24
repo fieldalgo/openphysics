@@ -103,7 +103,7 @@ def solve_plate_modes(mesh, *, youngs_modulus, poisson_ratio, thickness, mass_de
     return _solve(model, density, (rho / density * t, 0.0, rho / density * t ** 3 / 12), count)
 
 
-def solve_laminated_plate_modes(mesh, *, layers, mass_density, shear_correction_factor=5.0 / 6.0, supports=None,
+def solve_laminated_plate_modes(mesh, *, layers, mass_density, shear_correction_factor=None, supports=None,
                                 membrane_supports=None, held=None, mode_count=1) -> PlateModesResult:
     """The lowest frequencies of a laminated plate (plies and supports of galerkin.laminated_plate).
 
@@ -141,7 +141,7 @@ def solve_shell_modes(mesh, *, youngs_modulus, poisson_ratio, thickness, mass_de
     return _solve(model, density, (t, 0.0, t ** 3 / 12), count)
 
 
-def solve_laminated_shell_modes(mesh, *, layers, material_axis, mass_density, shear_correction_factor=5.0 / 6.0,
+def solve_laminated_shell_modes(mesh, *, layers, material_axis, mass_density, shear_correction_factor=None,
                                 held=None, held_vertices=None, mode_count=1) -> ShellModesResult:
     """The lowest frequencies of a laminated shell (``layers``, ``material_axis`` and holds of
     galerkin.shell.solve_laminated_shell); mass_density (kg/m^3) is one number, or one per ply. A held vertex is a

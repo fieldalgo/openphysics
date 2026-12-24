@@ -177,7 +177,8 @@ def test_updates_equal_a_fresh_factorization():
     plies, count = cb._Plies(layers, 5.0 / 6.0), (len(mesh.triangles), 3)
     fiber, matrix, rng = np.ones(count), np.ones(count), np.random.default_rng(1)
     shell.start(*plies.section(fiber, matrix))
-    linear = solve_laminated_shell(mesh, layers=layers, material_axis=(1.0, 0.2, 0.0), **load).displacement
+    linear = solve_laminated_shell(mesh, layers=layers, material_axis=(1.0, 0.2, 0.0), shear_correction_factor=5.0 / 6.0,
+                                   **load).displacement
     assert np.abs(shell.x.sum(axis=1).reshape(-1, 6)[:, :3] - linear).max() <= 1e-10 * np.abs(linear).max()
 
     def free_energy(level):
