@@ -23,8 +23,8 @@
 //       the 2D keys stay as they were throughout.
 //  RC8  (R2c) the cap: card 1 at 6.4 µm, Run; the check opens a file of 9 copies of that record (distinct run
 //       ids), Run again (Run 10, shown): the footer names only Run 1 ("kept for recovery in this browser without
-//       the maps of Run 1") and Messages says "Browser recovery keeps Run 1's values, not its surface map (16 MiB
-//       limit)."; the record is at most 16,777,216 bytes; after a reload and the restore, Runs 2-10 have maps and
+//       the maps of Run 1") and Messages says "Save the project to keep the result maps: browser recovery keeps
+//       only the runs' values."; the record is at most 16,777,216 bytes; after a reload and the restore, Runs 2-10 have maps and
 //       Run 1 none; the document digest and each run's canonicalDigest(values) equal the stored record's.
 //  RC13 (R2c, recorded) the write cost in RC8's state: an edit to the footer's "kept" again, and the longest
 //       main-thread task in that time (PerformanceObserver longtask): recorded; gate: the longest task <= 5 s.
@@ -145,7 +145,7 @@ async function rc8(browser) {
   const capped = 'kept for recovery in this browser without the maps of Run 1';
   const cappedSeen = await page.waitForFunction(k => (document.getElementById('autosave-status')?.textContent || '').endsWith(k), capped, {timeout: 120000}).then(() => true, () => false);
   const footerText = await footer(page);
-  const message = await said(page, "Browser recovery keeps Run 1's values, not its surface map (16 MiB limit).");
+  const message = await said(page, "Save the project to keep the result maps: browser recovery keeps only the runs' values.");
   const rec = (await stored(page, ['model3d'])).model3d;
   const bytes = rec ? Buffer.byteLength(rec.session, 'utf8') : null;
   const before = rec ? await digests(page, rec.session) : null;
