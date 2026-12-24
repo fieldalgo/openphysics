@@ -36,6 +36,7 @@ stops when the normalized residual of the momentum, the continuity and the nt eq
 largest term, is at most 1e-8; otherwise
 RansConvergenceError carries the history. NumPy and SciPy only. See docs/packages/galerkin/rans.md.
 """
+import copy
 import warnings
 from collections.abc import Mapping
 from dataclasses import dataclass
@@ -70,6 +71,7 @@ _CFL_FLOOR = 1e-3
 _CFL_GROWTH = 5.0               # at most this factor per step (switched evolution relaxation)
 _REJECT = 10.0                  # a step that raises the residual by more than this is undone
 _STEP = 1e-30                       # the complex step
+_JACOBIAN_ELEMENTS = 256            # elements per pass of the Jacobian: their arrays stay in the processor's cache
 _TANGENTIAL_PART = 1e-3            # a free component c with |n_c| up to this is tangential (the edge does not fix p)
 _NORMAL_PART = 0.25                # from this |n_c| on, the free component's normal stress fixes the pressure;
                                    # between the two the edge is refused. Measured 2026-12-23 (post hoc): a channel
@@ -404,28 +406,40 @@ class _Problem:
         nu_eff = nu + nt f_v1 (nt >= 0) on the edge, and c = rho for u and v (the momentum rows carry the units of
         rho) and 1 for nt. Le (E, 36): u, v, nt of both triangles."""
         dA, dB = self.cip_dn
-        nta = np.einsum("eqi,ei->eq", self.cip_basis_a, Le[:, 12:18])
+        weight = self._cip_weight(np.matmul(self.cip_basis_a, Le[:, 12:18, None])[..., 0])
+        flux = weight[..., None] * self._cip_jump(Le)                       # (E, 3, 3): point, field
+        flux[..., :2] *= self.rho                                           # momentum rows: rho nu_eff = mu_eff
+        rows = [np.matmul(np.swapaxes(dA, 1, 2), flux), -np.matmul(np.swapaxes(dB, 1, 2), flux)]     # (E, 6, 3)
+        return np.concatenate([np.swapaxes(r, 1, 2).reshape(len(Le), 18) for r in rows], axis=1)
+
+    def _cip_weight(self, nta):
+        """(E, 3) gamma |e| h_perp w_q nu_eff at the Gauss points, from nt there."""
         with np.errstate(all="ignore"):
             chi = nta / self.nu
             fv1 = np.where(np.real(nta) >= 0, chi ** 3 / (chi ** 3 + CV1 ** 3), 0.0)
         nu_eff = self.nu + np.where(np.real(nta) >= 0, nta, 0.0) * fv1
-        weight = (_CIP_GAMMA * self.cip_length * self.cip_height)[:, None] * self.cip_weights[None, :] * nu_eff
-        partsA, partsB = [], []
-        for f in range(3):
-            phiA, phiB = Le[:, 6 * f:6 * f + 6], Le[:, 18 + 6 * f:18 + 6 * f + 6]
-            jump = np.einsum("eqi,ei->eq", dA, phiA) - np.einsum("eqi,ei->eq", dB, phiB)
-            wf = weight * self.rho if f < 2 else weight                     # momentum rows: rho nu_eff = mu_eff
-            partsA.append(np.einsum("eq,eq,eqi->ei", wf, jump, dA))
-            partsB.append(-np.einsum("eq,eq,eqi->ei", wf, jump, dB))
-        return np.concatenate(partsA + partsB, axis=1)
+        return (_CIP_GAMMA * self.cip_length * self.cip_height)[:, None] * self.cip_weights[None, :] * nu_eff
+
+    def _cip_jump(self, Le):
+        """(E, 3, 3) the jump of the normal derivative at the Gauss points, of u, v and nt."""
+        fields = np.swapaxes(Le.reshape(len(Le), 2, 3, 6), 2, 3)            # (E, side, 6, field)
+        return np.matmul(self.cip_dn[0], fields[:, 0]) - np.matmul(self.cip_dn[1], fields[:, 1])
 
     def cip_jacobian(self, Le):
-        J = np.empty((Le.shape[0], 36, 36))
-        base = Le.astype(complex)
-        for k in range(36):
-            Lc = base.copy()
-            Lc[:, k] += 1j * _STEP
-            J[:, :, k] = self.cip_residual(Lc).imag / _STEP
+        """(E, 36, 36) the derivative of ``cip_residual``, which is linear in Le but for nu_eff, a function of nt on side A
+        alone: the matrix at the present weight and, from one complex step of the weight, the columns of that nt."""
+        nta = np.matmul(self.cip_basis_a, Le[:, 12:18, None])[..., 0]
+        weight, slope = self._cip_weight(nta), self._cip_weight(nta + 1j * _STEP).imag / _STEP
+        both = np.concatenate([self.cip_dn[0], -self.cip_dn[1]], axis=2)    # (E, 3, 12): the jump's row on both sides
+        frozen = np.matmul(np.swapaxes(weight[..., None] * both, 1, 2), both)
+        moved = np.matmul(np.swapaxes(self._cip_jump(Le)[:, :, None, :] * (slope[..., None] * both)[..., None], 1, 2)
+                          .transpose(0, 3, 1, 2), self.cip_basis_a[:, None])                          # (E, field, 12, 6)
+        J = np.zeros((len(Le), 36, 36))
+        for f in range(3):
+            scale = self.rho if f < 2 else 1.0
+            at = np.r_[6 * f:6 * f + 6, 18 + 6 * f:24 + 6 * f]
+            J[:, at[:, None], at[None, :]] = scale * frozen
+            J[:, at, 12:18] += scale * moved[:, f]
         return J
 
     @staticmethod
@@ -618,7 +632,7 @@ class _Problem:
 
     def tau(self, w, nu_eff, reaction=None):
         """The SUPG parameter [2 u.G u + 2 nu_eff^2 G:G + reaction^2]^(-1/2) at the quadrature points."""
-        advective = np.einsum("tqd,tde,tqe->tq", w, self.metric, w)
+        advective = np.sum(np.matmul(w, self.metric) * w, axis=-1)
         total = 2.0 * advective + 2.0 * nu_eff ** 2 * self.metric_norm2[:, None]
         if reaction is not None:
             total = total + reaction ** 2
@@ -630,16 +644,19 @@ class _Problem:
         the convection, the eddy viscosity and the stabilization of the flow equations (the starting solve)."""
         rho, mu, nu = self.rho, self.mu, self.nu
         N, G, H, W = self.N, self.G, self.H, self.w
-        U = np.stack([L[:, 0:6], L[:, 6:12]], axis=-1)                     # (T, 6, 2)
-        pc, nc = L[:, 12:15], L[:, 15:21]
-        w = np.einsum("qi,tic->tqc", N, U)
-        gu = np.einsum("tqid,tic->tqcd", G, U)                              # [component, derivative]
-        hu = np.einsum("tide,tic->tcde", H, U)                              # (T, component, d1, d2)
-        p = np.einsum("qa,ta->tq", self.P1, pc)
-        gp = np.einsum("tad,ta->td", self.lam_grad, pc)
-        nt = np.einsum("qi,ti->tq", N, nc)
-        gnt = np.einsum("tqid,ti->tqd", G, nc)
-        lnt = np.einsum("tidd,ti->t", H, nc)
+        cells, points = len(L), len(N)
+        fields = np.stack([L[:, 0:6], L[:, 6:12], L[:, 15:21]], axis=-1)    # (T, 6, 3): u, v, nt
+        pc = L[:, 12:15]
+        slopes = np.swapaxes(G, 2, 3).reshape(cells, 2 * points, 6)         # (T, 2 Q, 6): derivative d at point q
+        values = np.matmul(N, fields)
+        w, nt = values[..., :2], values[..., 2]
+        gradients = np.swapaxes(np.matmul(slopes, fields).reshape(cells, points, 2, 3), 2, 3)
+        gu, gnt = gradients[:, :, :2], gradients[:, :, 2]                   # [component, derivative]
+        second = np.matmul(np.swapaxes(H.reshape(cells, 6, 4), 1, 2), fields)                         # (T, 4, 3)
+        hu = np.swapaxes(second[..., :2], 1, 2).reshape(cells, 2, 2, 2)     # (T, component, d1, d2)
+        lnt = second[:, 0, 2] + second[:, 3, 2]
+        p = pc @ self.P1.T
+        gp = np.matmul(pc[:, None], self.lam_grad)[:, 0]
         omega = gu[..., 1, 0] - gu[..., 0, 1]
         S = np.where(np.real(omega) >= 0, omega, -omega)
         P, D, fn, dfn, fv1, dfv, rate = sa_terms(nt, nu, S, self.dq)
@@ -650,30 +667,38 @@ class _Problem:
         lap_u = hu[:, :, 0, 0] + hu[:, :, 1, 1]                             # (T, component)
         grad_div = hu[:, 0, :, 0] + hu[:, 1, :, 1]                          # d_c (div u)
         sym = gu + np.swapaxes(gu, -1, -2)
-        conv = np.einsum("tqd,tqcd->tqc", w, gu)
+        conv = np.sum(w[:, :, None] * gu, axis=-1)
         f = self.force if self.force is not None else 0.0
         strong = (rho_c * conv - mu_eff[..., None] * (lap_u + grad_div)[:, None, :]
-                  - np.einsum("tqd,tqcd->tqc", gmu, sym) + gp[:, None, :] - f)
-        test = np.einsum("tqd,tqid->tqi", w, G)                             # u . grad N_i
+                  - np.sum(gmu[:, :, None] * sym, axis=-1) + gp[:, None, :] - f)
+        test = w[..., :1] * G[..., 0] + w[..., 1:] * G[..., 1]              # u . grad N_i
         tau_m = self.tau(w, mu_eff / rho) * (0.0 if stokes else 1.0)
-        m_terms = [np.einsum("tq,qi,tqc->tic", W * rho_c, N, conv),
-                   np.einsum("tq,tqcd,tqid->tic", W * mu_eff, sym, G),
-                   -np.einsum("tq,tq,tqic->tic", W, p, G),
-                   np.einsum("tq,tqi,tqc->tic", W * tau_m, test, strong)]
-        if self.force is not None:
-            m_terms.append(-np.einsum("tq,qi,tqc->tic", W, N, self.force))
-        c_terms = [-np.einsum("tq,qa,tq->ta", W, self.P1, div)]
         diffc = (nu + nt * fn) / SIGMA
-        conv_nt = np.einsum("tqd,tqd->tq", w, gnt)
-        gg = np.einsum("tqd,tqd->tq", gnt, gnt)
+        conv_nt = np.sum(w * gnt, axis=-1)
+        gg = np.sum(gnt * gnt, axis=-1)
         Q = P - D + (self.source if self.source is not None else 0.0)
         r_sa = conv_nt - diffc * lnt[:, None] - ((fn + nt * dfn) + CB2) / SIGMA * gg - Q
         nu_sa = np.where(np.real(diffc) > nu / SIGMA, diffc, nu / SIGMA)
         tau_s = self.tau(w, nu_sa, rate)
-        s_terms = [np.einsum("tq,qi,tq->ti", W, N, conv_nt - CB2 / SIGMA * gg),
-                   -np.einsum("tq,qi,tq->ti", W, N, Q),
-                   np.einsum("tq,tqid,tqd->ti", W * diffc, G, gnt),
-                   np.einsum("tq,tqi,tq->ti", W * tau_s, test, r_sa)]
+        # the integrals against N_i, against grad N_i and against u . grad N_i, each of all its terms in one product
+        plain = np.empty((cells, points, 6 if self.force is not None else 4), dtype=L.dtype)
+        plain[..., :2] = (W * rho_c)[..., None] * conv
+        plain[..., 2], plain[..., 3] = W * (conv_nt - CB2 / SIGMA * gg), -W * Q
+        if self.force is not None:
+            plain[..., 4:] = -W[..., None] * self.force
+        plain = np.matmul(N.T, plain)
+        flux = np.zeros((cells, points, 2, 5), dtype=L.dtype)               # [derivative, term]
+        flux[..., :2] = (W * mu_eff)[..., None, None] * sym
+        flux[:, :, 0, 2] = flux[:, :, 1, 3] = -W * p
+        flux[..., 4] = (W * diffc)[..., None] * gnt
+        flux = np.matmul(np.swapaxes(slopes, 1, 2), flux.reshape(cells, 2 * points, 5))
+        streamed = np.matmul(np.swapaxes(test, 1, 2),
+                             np.concatenate([(W * tau_m)[..., None] * strong, (W * tau_s * r_sa)[..., None]], axis=-1))
+        m_terms = [plain[..., :2], flux[..., :2], flux[..., 2:4], streamed[..., :2]]
+        if self.force is not None:
+            m_terms.append(plain[..., 4:])
+        c_terms = [-(W * div) @ self.P1]
+        s_terms = [plain[..., 2], plain[..., 3], flux[..., 4], streamed[..., 2]]
         mom, cont, sa = sum(m_terms), sum(c_terms), sum(s_terms)
         out = np.concatenate([mom[..., 0], mom[..., 1], cont, sa], axis=1)
         if not magnitude:
@@ -687,14 +712,24 @@ class _Problem:
         return out, mag
 
     def jacobian(self, L, stokes=False):
-        """(T, 21, 21) exact element Jacobians by complex-step differentiation."""
+        """(T, 21, 21) exact element Jacobians by complex-step differentiation, some elements at a time."""
         J = np.empty((L.shape[0], 21, 21))
-        base = L.astype(complex)
-        for k in range(21):
-            Lc = base.copy()
-            Lc[:, k] += 1j * _STEP
-            J[:, :, k] = self.residual(Lc, stokes=stokes).imag / _STEP
+        for first in range(0, len(L), _JACOBIAN_ELEMENTS):
+            some = slice(first, first + _JACOBIAN_ELEMENTS)
+            part, base = self._elements(some), L[some].astype(complex)
+            for k in range(21):
+                Lc = base.copy()
+                Lc[:, k] += 1j * _STEP
+                J[some, :, k] = part.residual(Lc, stokes=stokes).imag / _STEP
         return J
+
+    def _elements(self, some):
+        """This problem with what ``residual`` reads per element cut to the elements ``some``."""
+        part = copy.copy(self)
+        for name in ("w", "G", "H", "lam_grad", "dq", "metric", "metric_norm2", "force", "source"):
+            value = getattr(self, name)
+            setattr(part, name, None if value is None else value[some])
+        return part
 
     def element_mass(self):
         """(T, 6, 6) P2 mass matrices int N_i N_j."""
