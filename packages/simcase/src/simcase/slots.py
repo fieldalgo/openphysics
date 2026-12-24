@@ -184,10 +184,10 @@ MATERIAL_READERS.update({
     for name in ("absorption_coefficient", "scattering_coefficient")})
 MATERIAL_READERS["specific_heat_capacity"] = {
     "read_types": ["acoustics.pressure3d", "acoustics.thermoviscous2d", "thermal.buoyant2d",
-                   "thermal.transient_buoyant2d"],
+                   "thermal.transient_buoyant2d", "mechanics.elastohydrodynamic_contact"],
     "unread_message": "specific_heat_capacity is read by acoustics.pressure3d (the gas of a narrow duct), "
-                      "acoustics.thermoviscous2d, thermal.buoyant2d and thermal.transient_buoyant2d (a fluid's "
-                      "rho c_p) only; give the property the physics reads"}
+                      "acoustics.thermoviscous2d, thermal.buoyant2d, thermal.transient_buoyant2d (a fluid's "
+                      "rho c_p) and mechanics.elastohydrodynamic_contact only; give the property the physics reads"}
 MATERIAL_READERS.update({
     "bulk_viscosity": {
         "read_types": ["acoustics.thermoviscous2d"],
@@ -206,9 +206,10 @@ MATERIAL_READERS["volumetric_expansion_coefficient"] = {
                       "thermal.transient_buoyant2d) give "
                       "isobaric_expansion_coefficient"}
 MATERIAL_READERS["isobaric_expansion_coefficient"] = {
-    "read_types": ["acoustics.thermoviscous2d", "thermal.buoyant2d", "thermal.transient_buoyant2d"],
+    "read_types": ["acoustics.thermoviscous2d", "thermal.buoyant2d", "thermal.transient_buoyant2d",
+                   "mechanics.elastohydrodynamic_contact"],
     "unread_message": "isobaric_expansion_coefficient (a fluid's) is read by acoustics.thermoviscous2d, "
-                      "thermal.buoyant2d and thermal.transient_buoyant2d only; give the property the physics reads"}
+                      "thermal.buoyant2d, thermal.transient_buoyant2d and mechanics.elastohydrodynamic_contact only; give the property the physics reads"}
 #: the porous-media types (``simcase.porous2d``) and the properties each reads
 POROUS_TYPES = {"permeability": ["flow.darcy2d", "flow.darcy_transient2d", "mechanics.poroelasticity2d"],
                 "fluid_mass_density": ["flow.darcy2d", "flow.darcy_transient2d", "mechanics.poroelasticity2d"],
