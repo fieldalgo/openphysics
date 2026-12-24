@@ -110,6 +110,7 @@ that grew in the last output interval is also listed in `summary.misuse_in_last_
 | `W-INFLOW-CLIPPED` | run: `clipped_inflow_edge_stages` > 0 | `physics.<n>.subsonic_inflow.<b>` |
 | `W-LOW-MACH` | the largest inflow Mach number is below 0.2 (a `supersonic_inflow`'s \|u\|/c; a `subsonic_inflow`'s isentropic M from its total pressure and the lowest `subsonic_outflow` pressure); at run, the engine's own low-Mach warning (more than half of the cells at Mach 1e-8 to 0.2 at the end). The pressure error of the scheme grows as the Mach number falls. Not raised without an inflow | `physics.<n>` |
 | `W-SHORT-END-TIME` | a single study whose `end_time` is shorter than one transit of the domain's longer side at the inflow speed (without an inflow, at the largest initial \|u\| + c) | `physics.<n>.end_time` |
+| `W-NOT-STEADY` | run, a single study: the largest `density_residual` of the last eighth of the steps, times one transit of the domain's longer side at the last speed, is above 3 % of the last density (area-weighted RMS each): the last state is not yet the steady one ([when is it steady](#when-is-it-steady)) | `physics.<n>.end_time` |
 | `W-WEAK-SHOCK-LIMITER` | the default limiter and a weak shock: two initial regions whose pressures differ with a ratio below 1.3 (equal pressures are a contact, not warned), or a `supersonic_inflow` whose normal shock into the initial state next to it (the exact Riemann problem along the inflow's direction) has a pressure ratio below 1.3. A strong inflow, as Mach 2 into gas at rest, is not warned. With `initial_per_region` the inflow is checked on the mesh | `physics.<n>.scheme.limiter` |
 
 Also: `E-UNIT-DIMENSION`, `E-DOMAIN` (γ ≤ 1, a Courant number outside (0, 1], a non-positive density or
@@ -158,6 +159,21 @@ the run start. The summary gives the measured over predicted step ratio and the 
   inflow on the left, x < 0); on a slip wall it is the impulse of the pressure force the gas exerts on the wall (on
   the bottom wall, y < 0), the wall's force on the gas being its negative.
 - Ports: the pressure and temperature per triangle (outputs only).
+
+### When is it steady
+
+A single study returns the state at `end_time` as it is. A subsonic channel fed from a total pressure rings and speeds up slowly: with an `end_time`
+of about two transits its mass flux was 8 to 13 % off without a word, 1 to 4 % with twice that time and below 0.2 % with four times. The run now looks at how
+fast the density still changes at the end and warns with `W-NOT-STEADY`. In 144 random
+subsonic and supersonic runs compared with runs at least 2.5 times longer, it named 50 of the 52 that were more than 5 % off (the other two were 6 % off) and spoke up for 3 of the 77 within 1 %.
+Where the flow does settle, a longer `end_time` ends the warning. In ten of the 62 it named the flow had not settled in the longer run either: such a flow has no steady answer to read.
+
+- The estimate says whether to look, not how far off the state is. Compare with a longer `end_time`.
+- A flow that sheds vortices or oscillates never becomes steady and can warn at any `end_time`. A shock tube or another flow that is meant to be
+  seen at one instant warns too: use a transient study, which is not judged, or `"accept": {"W-NOT-STEADY": "<reason>"}`.
+- **Behind the corner of an expansion the Mach number in the cells next to the wall stays too low on any mesh** (a numerical entropy layer that starts at the corner). On 60
+  random corners of 4 to 25 degrees with 12 to 30 cells along the domain it was up to 15 % low, and half the cell size left 12.8 of 14.7 % and 11.8 of 11.5 %. The wall
+  pressure is up to 9 % off and does converge (8.8 to 2.7 %, 7.2 to 1.3 %). Read the pressure there, or the Mach number a few cells away from the wall.
 
 ## Validation
 
