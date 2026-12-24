@@ -13,7 +13,7 @@ LOOP = {"initial_temperature": "300 K", "iteration": {"temperature_tolerance": "
         "prescribed_electric_potential": {"z0": "0 V", "z1": "1 mV"}}
 
 
-def document(size="0.6 mm", conductivity="1e6 S/m", **entry):
+def document(size="0.55 mm", conductivity="1e6 S/m", **entry):
     layers = [{"name": "low", "thickness": 5, "material": "steel"}, {"name": "high", "thickness": 5, "material": "copper"}]
     return {"openphysics": "0.3", "name": "block", "geometry": {"version": 1, "components": {"c": {
         "dimension": "3d", "length_unit": "mm", "background": {"material": None},
