@@ -68,7 +68,7 @@ def test_m1_thickness_modes(order, meshes, record_property):
     ea, er = np.abs(fa - k["fa"]) / k["fa"], np.abs(fr - k["fr"]) / k["fr"]
     rate = lambda e: np.log(e[-2] / e[-1]) / np.log(2)                     # noqa: E731
     ekt = abs(np.sqrt(_kt2_from(fr[-1], fa[-1])) - np.sqrt(k["kt2"])) / np.sqrt(k["kt2"])
-    record_property("errors", dict(fa=ea.tolist(), fr=er.tolist(), order_fa=rate(ea), order_fr=rate(er), kt=ekt))
+    record_property("errors", dict(fa=ea.tolist(), fr=er.tolist(), order_fa=float(rate(ea)), order_fr=float(rate(er)), kt=float(ekt)))
     if order == 2:
         assert ea[-1] <= 1e-6 and er[-1] <= 1e-6 and ekt <= 1e-5
         assert rate(ea) >= 3.5 and rate(er) >= 3.5
@@ -96,7 +96,7 @@ def test_m2_admittance(order, nz, gate, record_property):
     static = thickness_mode(np.array([T]), **MAT, thickness=T, kind="voltage", electric_potential=1.0)
     c_static = W * W * static.surface_charge_density
     low = abs(q[4].real - c_static) / abs(c_static)
-    record_property("errors", dict(admittance=errors.tolist(), low_frequency=low,
+    record_property("errors", dict(admittance=errors.tolist(), low_frequency=float(low),
                                    imag=float(np.max(np.abs(q.imag)))))
     assert np.all(errors <= gate), errors
     assert low <= 1e-6, low
@@ -130,7 +130,7 @@ def test_m3_k33_static(order, record_property):
     k2 = 1 - open_.mean() / short.mean()
     k2_ref = d[2, 2] ** 2 / (s33e * eps_t[2, 2])
     ek = abs(k2 - k2_ref) / k2_ref
-    record_property("errors", dict(u_short=eu_s, u_open=eu_o, k33_squared=ek, k33_squared_value=float(k2)))
+    record_property("errors", dict(u_short=eu_s, u_open=eu_o, k33_squared=float(ek), k33_squared_value=float(k2)))
     assert max(eu_s, eu_o, ek) <= 1e-10
 
 
@@ -151,6 +151,6 @@ def test_m3_dynamic_k33_report(record_property):
     s = np.linalg.inv(c)
     d = e @ s
     eps_t = epsilon_0 * kk + d @ e.T
-    record_property("report", dict(f_r=freqs["short"], f_a=freqs["open"], k33_dynamic=float(np.sqrt(k2)),
+    record_property("report", dict(f_r=float(freqs["short"]), f_a=float(freqs["open"]), k33_dynamic=float(np.sqrt(k2)),
                                    k33_static=float(np.sqrt(d[2, 2] ** 2 / (s[2, 2] * eps_t[2, 2])))))
     assert 0 < freqs["short"] < freqs["open"]
