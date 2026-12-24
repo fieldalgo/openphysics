@@ -771,3 +771,25 @@ def test_the_rayleigh_estimate_with_a_strong_viscosity_law_is_far_below_the_hot_
         (root / "packages/galerkin/buoyant_flow.md").read_text(encoding="utf-8").split())
     assert "뜨거운 벽의 Rayleigh 수는 추정의 55배입니다(측정 54.8" in " ".join(
         (root / "locales/ko/pages/packages/galerkin/buoyant_flow.md").read_text(encoding="utf-8").split())
+
+
+@pytest.mark.parametrize("laws", [False, True], ids=["constant", "Sutherland"])
+def test_without_gravity_the_conduction_state_is_returned_converged(laws):
+    # g = 0 with the walls at different temperatures: u = 0, p = 0 is the exact flow. Before the fix (in the shared
+    # Newton loop) the velocity stayed at round-off, judged against a scale of the same round-off, and the solve
+    # raised "the largest fraction of g reached is 0", with constant properties and with laws.
+    if laws:
+        mesh, data, _s = vcases.cavity_data(8, 1e4, 0.6)
+    else:
+        mesh = cases.square(8)
+        data = dict(fluid_regions="fluid", mass_density=1.0, dynamic_viscosity=cases.PR, thermal_conductivity=1.0,
+                    volumetric_heat_capacity=1.0, isobaric_expansion_coefficient=cases.BETA,
+                    reference_temperature=0.5, prescribed_velocity={t: (0.0, 0.0) for t in cases.WALLS},
+                    prescribed_temperature={"left": 1.0, "right": 0.0}, stabilization="none")
+    result = solve_buoyant_flow(mesh, **dict(data, gravitational_acceleration=(0.0, 0.0)))
+    hot, cold = cases.nusselt(result)
+    print(f"g = 0, laws {laws}: {result.continuation}; hot {hot:.15g}, cold {cold:.15g}")
+    assert result.continuation[-1][3] and len(result.continuation) == 1
+    assert np.max(np.abs(result.velocity)) == 0.0 and abs(hot / cold - 1) <= 1e-12
+    if not laws:
+        assert abs(hot - 1) <= 1e-12                  # k = 1, dT = 1, a unit square: the linear profile

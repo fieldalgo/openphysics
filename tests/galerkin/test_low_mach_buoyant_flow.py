@@ -853,3 +853,21 @@ def test_v16_the_vented_cavity_with_its_thermodynamic_pressure_prescribed():
     # (b) registered, not met (docs/validation/registered-not-met.md): fields 9.5e-4 and the mass 1.3e-3 against
     # 2e-5. The 1/32 run's P/P0 (0.8574457) is 1.3e-3 from the reference, not within V6's 5e-5 band as the threshold
     # assumed, and the prescribed reference pressure moves the fields by that much. Printed above, not judged here.
+
+
+# ------------------------------------------------------------------------------------------------- review fixes
+
+@pytest.mark.parametrize("case", ["T1", "T2"])
+def test_without_gravity_the_conduction_state_is_returned_converged(case):
+    # g = 0 with the walls at different temperatures: u = 0, p = 0 is the exact flow, and the solve is the conduction
+    # with k(T) and a uniform P_k. Before the fix Newton never converged (u stayed at round-off, about 1e-35 m/s,
+    # judged against a scale of the same round-off) and the solve raised, "the largest fraction of g reached is 0".
+    mesh, data, scales = lcases.benchmark_data(8, 1e4, case=case)
+    result = solve_low_mach_buoyant_flow(mesh, **dict(data, gravitational_acceleration=(0.0, 0.0)))
+    hot, cold = lcases.mean_nusselt(result, scales)
+    print(f"g = 0, {case}: {result.continuation}; Nu {hot:.12f}, {cold:.12f}")
+    assert result.continuation[-1][3] and len(result.continuation) == 1
+    assert np.max(np.abs(result.velocity)) == 0.0
+    if case == "T1":                                 # constant k: the linear profile, Nu = 1
+        assert abs(hot - 1) <= 1e-12 and abs(cold - 1) <= 1e-12
+    assert abs(hot / cold - 1) <= 1e-12
