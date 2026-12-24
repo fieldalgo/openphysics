@@ -258,7 +258,7 @@ def test_fast_with_a_fan_pressure_both_fixes_give_the_flow_and_the_column_is_sta
     entry = wrong.summary()["open_boundary_reference"][0]
     assert entry["missing_pressure_difference"]["value"] == pytest.approx(column, rel=1e-6)
     assert entry["document_pressure_difference"]["value"] == pytest.approx(p0, rel=1e-12)
-    assert "can accept this warning" in text, text
+    assert "can accept this warning; do not add it again" in text, text
     t_ref, tractions = fixes(text)
     assert t_ref == "293.15 K" and float(tractions["bottom"][1].split()[0]) == pytest.approx(p0 + column, rel=1e-6)
     right, pushed = run(apply(cooled_with_a_fan(295.15, p0), t_ref=t_ref)), run(apply(cooled_with_a_fan(295.15, p0),
