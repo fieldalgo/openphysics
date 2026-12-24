@@ -71,6 +71,21 @@ density is refused as in `mechanics.modes3d`. `prescribed_displacement`, `gravit
 static load), `force`, `absolute_pressure`, `mode_count` (it belongs to `mechanics.modes3d`), `plane`, the
 material keys on the entry and every heat key are refused by name.
 
+Boundaries of other shapes than a box carry the feature's name: the face of an extruded polygon `L` over its edge `foot` is
+`L.foot` ([names of boundaries](geometry_document.md#25d-inside-a-3d-component)).
+
+## Finding a resonance
+
+`mechanics.modes3d` has linear tetrahedra only, so its frequencies of a part that bends are too high. At `element_order: 2` a
+sweep without damping finds a resonance: a displacement component of the response changes its sign through infinity there, so
+its inverse crosses zero.
+
+A steel L-bracket, 6 × 25 mm in section, 100 mm long and 80 mm high, clamped at the foot and loaded with 15 N at the tip,
+gave 217 Hz on 6 mm and 216.6 Hz on 4 mm elements in this way. A frame of two beams along the centre lines, estimated with
+its static shape, has 223 Hz. The static deflection, asked as 0 Hz, was 0.173 mm against 0.178 mm of the frame. The same load
+applied as a step in `mechanics.transient3d` peaked at 1.97 times the static value after half a period. Linear tetrahedra of
+2 mm gave 241 Hz and 0.140 mm.
+
 ## Element order
 
 `element_order: 2` solves on galerkin's ten-node `QuadraticMesh3D` of the mesh. A support then holds every vertex and
