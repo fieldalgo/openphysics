@@ -121,3 +121,64 @@ def test_a_body_that_moves_without_strain_is_not_judged():
     r = solve_elasticity(one, prescribed_displacement=moved, **steel)
     assert linear_cell_stiffness(one, stress=r.stress, **steel)[0].deflection_ratio < .9
     assert linear_cell_stiffness(one, stress=r.stress, displacement=r.displacement, **steel)[0].deflection_ratio == 1
+
+
+# ----------------------------------------------------------------------------- an elasticity tensor
+
+def turned_ply(turn=0.6, nu=0.3):
+    from galerkin.anisotropic_material import orthotropic_elasticity_tensor, rotate_elasticity_tensor
+    c, s = np.cos(turn), np.sin(turn)
+    return rotate_elasticity_tensor(orientation=np.array([[c, -s, 0], [s, c, 0], [0, 0, 1]]), elasticity_tensor=orthotropic_elasticity_tensor(
+        youngs_modulus=(40., 10., 10.), poisson_ratio=(nu, nu, .4), shear_modulus=(5., 5., 3.4)))
+
+
+def bent(mesh, tensor, order=1):
+    space = mesh
+    if order == 2:
+        from galerkin import QuadraticMesh3D
+        space = QuadraticMesh3D(mesh)
+    held = {(int(k), c): 0.0 for k in np.flatnonzero(np.asarray(space.nodes)[:, 0] < 1e-12) for c in range(3)}
+    r = solve_elasticity_3d(space, elasticity_tensor=tensor, prescribed_displacement=held, traction={"x1": (0, 0, 1e-3)})
+    return r, float(np.sum(np.asarray(r.applied_force)*np.asarray(r.displacement)))
+
+
+@pytest.mark.parametrize("cells", [1, 2, 4])
+def test_an_orthotropic_bar_against_ten_node_tetrahedra(cells):
+    mesh, tensor = box_mesh(6.0, 1.0, 1.0, 6*cells, cells, cells), turned_ply()
+    first, work = bent(mesh, tensor)
+    [body] = linear_cell_stiffness(mesh, stress=first.stress, elasticity_tensor=tensor, displacement=first.displacement)
+    true = work/bent(mesh, tensor, 2)[1]
+    assert true < .95 and body.deflection_ratio == pytest.approx(true, abs=.12) and np.isnan(body.largest_poisson_ratio)
+
+
+def test_an_isotropic_tensor_gives_the_isotropic_estimate():
+    from galerkin.anisotropic_material import isotropic_elasticity_tensor
+    box = box_mesh(4.0, 1.0, 1.0, 8, 2, 2)
+    upper = box.nodes[box.tets].mean(axis=1)[:, 2] > .5
+    mesh = Mesh3D(box.nodes, box.tets, tagged_faces=box.tagged_faces, regions=upper.astype(int), region_names=["a", "b"])
+    young, nu = {"a": 1.0, "b": 20.0}, {"a": .3, "b": .45}
+    tensor = {r: isotropic_elasticity_tensor(youngs_modulus=young[r], poisson_ratio=nu[r]) for r in young}
+    r, _work = bent(mesh, tensor)
+    [one] = linear_cell_stiffness(mesh, stress=r.stress, youngs_modulus=young, poisson_ratio=nu)
+    [other] = linear_cell_stiffness(mesh, stress=r.stress, elasticity_tensor=tensor)
+    assert one.deflection_ratio < .9 and other.deflection_ratio == pytest.approx(one.deflection_ratio, rel=1e-12)
+    # two names of one material: the average runs across them
+    same = linear_cell_stiffness(mesh, stress=r.stress, elasticity_tensor={"a": tensor["a"], "b": tensor["a"].copy()})[0]
+    assert same.deflection_ratio == pytest.approx(linear_cell_stiffness(mesh, stress=r.stress, elasticity_tensor=tensor["a"])[0].deflection_ratio, rel=1e-12)
+
+
+@pytest.mark.parametrize("given, words", [
+    ({}, "give youngs_modulus"), ({"youngs_modulus": 1.0}, "give youngs_modulus"),
+    ({"elasticity_tensor": np.eye(6), "poisson_ratio": .3}, "takes the place"), ({"elasticity_tensor": np.eye(3)}, "finite"),
+    ({"elasticity_tensor": -np.eye(6)}, "positive definite"), ({"elasticity_tensor": np.eye(6) + np.eye(6, k=1)}, "symmetric"),
+    ({"elasticity_tensor": {"other": np.eye(6)}}, "no value for the region")])
+def test_wrong_material_laws_are_refused(given, words):
+    mesh = box_mesh(1., 1., 1., 1, 1, 1)
+    with pytest.raises(ValueError, match=words):
+        linear_cell_stiffness(mesh, stress=np.zeros((len(mesh.tets), 3, 3)), **given)
+
+
+def test_a_tensor_is_for_tetrahedra():
+    mesh = rectangle_mesh(1., 1., 1, 1)
+    with pytest.raises(ValueError, match="for tetrahedra"):
+        linear_cell_stiffness(mesh, stress=np.zeros((2, 3)), elasticity_tensor=np.eye(6), plane="stress")
