@@ -319,8 +319,9 @@ def distance(problem):
 
 def problem_of(mesh, laws, temperature, thermal_conductivity, prescribed_temperature, convection, heat_flux, terminals, current,
                quadratic=True):
-    """The ``Problem`` of a solve. ``laws`` as it takes them; ``prescribed_temperature`` [(nodes, K)], ``terminals`` [(nodes, V)];
+    """The ``Problem`` of a solve. ``laws`` as it takes them; ``prescribed_temperature`` [(faces, K)], ``terminals`` [(faces, V)];
     ``convection`` {tag: (coefficient, ambient)}, ``heat_flux`` {tag: W/m^2 in}, ``current`` {tag: A/m^2 in}."""
+    from .edge_curvature import on_faces
     from .source_resolution import _by_element
     nodes = np.asarray(mesh.nodes, dtype=float)
     size = nodes.shape[1]
@@ -339,7 +340,7 @@ def problem_of(mesh, laws, temperature, thermal_conductivity, prescribed_tempera
             here = np.zeros(n, dtype=bool)
             here[np.asarray(some, dtype=int)] = True
             mask[:n] |= here
-            mask[n:] |= here[ends].all(axis=1)
+            mask[n:] |= on_faces(ends, some, size, n)
             value[:n][here] = amount
         return mask, value
 
@@ -401,7 +402,7 @@ def may_run_away(mesh, conductivity, temperature, lowest, highest, driven):
 def check(mesh, arguments, temperature, power, conductivity, warm, live, current):
     """None where no end of the steady states is near, or could not be looked for; else the answer of ``distance``."""
     ambients = [float(ambient) for h, ambient in (arguments.get("convection") or {}).values() if h]
-    lowest = min([float(value) for _nodes, value in warm] + ambients, default=0.0)
+    lowest = min([float(value) for _faces, value in warm] + ambients, default=0.0)
     highest = float(np.max(temperature)) + hidden_rise(mesh, arguments["thermal_conductivity"], power)
     if not may_run_away(mesh, conductivity, temperature, lowest, highest, any(current.values())):
         return None
@@ -428,13 +429,14 @@ def hidden_rise(mesh, conductivity, power):
 
 
 def named(mesh, table):
-    """[(nodes, value)] of a 2D document's table of boundary names."""
-    return [(mesh.boundary[tag], float(value)) for tag, value in (table or {}).items() if tag in mesh.boundary]
+    """[(edges, value)] of a 2D document's table of boundary names."""
+    from .edge_curvature import sides
+    return [(sides(mesh, tag), float(value)) for tag, value in (table or {}).items()]
 
 
 def flag(doc, mesh, arguments, temperature, power, conductivity, warm, live, current=None):
     """Add the warning to ``doc`` for a Joule solve: ``mesh`` with the tags of its heat, the galerkin ``arguments`` of the heat, the
-    nodal ``temperature`` (N,), the Joule ``power`` (E,) W/m^3, the electrical ``conductivity``, the given temperatures ``warm`` and potentials ``live`` [(nodes, value)]
+    nodal ``temperature`` (N,), the Joule ``power`` (E,) W/m^3, the electrical ``conductivity``, the given temperatures ``warm`` and potentials ``live`` [(faces, value)]
     and the inward ``current`` densities {tag: A/m^2}."""
     temperature = np.asarray(temperature, dtype=float)
     try:
@@ -458,8 +460,9 @@ def flag(doc, mesh, arguments, temperature, power, conductivity, warm, live, cur
                 "was not found whether they have one. Linear elements lose part of the temperature rise between their nodes. Use smaller "
                 "elements, or a conductivity that holds in a wider range")
     elif verdict == "unsure":
-        text = (f"on this mesh the steady states end {100 * left:.2g} % above this {drive}, or none is in sight, and its elements are too "
-                "coarse to tell whether they really reach this far: beyond the end the heat of the current outgrows the cooling and the "
+        end = f"end {100 * left:.2g} % above this {drive}" if np.isfinite(left) else f"have no end in sight above this {drive}"
+        text = (f"on this mesh the steady states {end}, but its elements are too coarse to tell whether they really reach this far, and it "
+                "is too large to be checked with quadratic elements: beyond an end the heat of the current outgrows the cooling and the "
                 "temperature runs away. Use smaller elements, and compare the highest temperature")
     elif verdict == "stable":
         text = (f"the steady states end about {100 * left:.2g} % above this {drive}: beyond it the heat of the current outgrows the "

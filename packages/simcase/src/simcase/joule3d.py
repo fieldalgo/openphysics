@@ -750,13 +750,14 @@ def _solve(doc, mesh, route, built, t_mesh, verbose):
     t_solve = time.perf_counter() - t0
     from . import conductivity_resolution, convection_corner, edge_curvature, joule_runaway
     convection_corner.flag(doc, hmesh, hkw, heat.temperature)
-    edge_curvature.flag(doc, mesh, hkw, heat.temperature, electric.joule_power_density)
+    cold = t3.prescribed_faces(doc, mesh, built)
+    edge_curvature.flag(doc, hmesh, hkw, heat.temperature, electric.joule_power_density, list(cold.values()))
     conductivity_resolution.flag_electrical(doc, mesh, ekw["electrical_conductivity"], electric.electric_field, heat.temperature,
                                             t3._region_materials(doc, mesh))
     if nonlinear is not None:
         joule_runaway.flag(doc, hmesh, hkw, heat.temperature, electric.joule_power_density, ekw["electrical_conductivity"],
-                           [(nodes, float(doc.si["physics"][name]["prescribed_temperature"][key])) for key, nodes in by_key.items()],
-                           [(np.unique(terminals[key]), value) for key, value in ekw["prescribed_electric_potential"].items()])
+                           [(faces, float(doc.si["physics"][name]["prescribed_temperature"][key])) for key, faces in cold.items()],
+                           [(terminals[key], value) for key, value in ekw["prescribed_electric_potential"].items()])
     result = Joule3DRunResult(doc, mesh, electric, heat, route, ekw, hkw, by_key, terminals,
                               {"mesh": t_mesh, "solve": t_solve}, built, nonlinear)
     balance = result.balance()
