@@ -229,6 +229,8 @@ x = 0.975, 정확한 값 0.942와 0.885). 대책을 끄면 움직입니다(t = 6
 | `mach_number` | 1 | (K, T) |
 | `density_residual` | kg/(m^3 s) | (단계 수,) 각 단계 시작의 `d rho/dt` 넓이 가중 RMS |
 | `boundary_impulse_per_depth`, `boundary_tags` | N s/m, — | (B, 2) 계산 동안 각 태그로 빠져나간 운동량(미끄럼 벽에서는 벽에 걸린 압력의 시간 적분) |
+| `step_time`, `boundary_mass_flow_per_depth`, `boundary_force_per_depth` | s, kg/(s m), N/m | 걸음마다: 끝 시각과, 태그별 SSP-RK3 가중 유출 질량·운동량 유속 (S, B), (S, B, 2). Σ dt · 힘은 `boundary_impulse_per_depth`, Σ dt · 질량 유량은 빠져나간 질량 |
+| `misuse_last_time_by_tag` | s | {계수: {태그: t}}: 각 오용 계수가 그 태그에서 마지막으로 늘어난 걸음의 끝 시각 |
 | `step_count`, `first_order_cell_stages`, `first_order_cells` | — | 위와 같음 |
 | `wall_edge_midpoints` | m | (W, 2) NoSlipWall 모서리 |
 | `wall_traction` | Pa | (K, W, 2) 기체가 벽에 주는 면적당 힘, 압력과 점성 |
