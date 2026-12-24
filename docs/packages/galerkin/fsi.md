@@ -88,7 +88,8 @@ pressure level would be set by a gauge alone. Leave one boundary without data (s
 
 `SteadyFsi2DResult` holds the flow on the deformed fluid mesh (a `NavierStokesResult`), the solid
 (`StVenantKirchhoff2DResult`, with `evaluate(points)` at reference points), the maps from submesh to mesh nodes, the
-interface force and the coupling history. It also holds `solid_recovery_share`, `fluid_recovery_share` and
+interface force and the coupling history. It also holds `interface_work_ratio` (near 0 where the
+loads on a solid's two sides almost cancel), `solid_recovery_share`, `fluid_recovery_share` and
 `fluid_inertia_ratio`: how much the strain of the solid and of the flow jumps between cells, and how far inertia outweighs
 viscosity. `solve_fsi_steady_2d` warns from them (`FsiMeshWarning`, with `part` "solid" or "fluid") when the mesh looks too
 coarse. [The mesh check](../simcase/fsi2d.md#the-mesh-check) gives the limits, what they caught and what they missed.

@@ -143,8 +143,10 @@ def codes(result):
 def test_the_example_is_silent_and_gives_its_numbers():
     result = solved(json.loads(EXAMPLE.read_text(encoding="utf-8")))
     check = result.summary()["mesh_check"]
-    assert codes(result) == [] and set(check) == {"solid_recovery_share", "fluid_recovery_share", "fluid_inertia_ratio"}
+    assert codes(result) == [] and set(check) == {
+        "solid_recovery_share", "fluid_recovery_share", "fluid_inertia_ratio", "interface_work_ratio"}
     assert check["solid_recovery_share"] < 0.02 and check["fluid_recovery_share"]*check["fluid_inertia_ratio"] < 0.35
+    assert check["interface_work_ratio"] > 0.6 and not [d for d in result.summary()["diagnostics"] if "BALANCED" in d["code"]]
 
 
 def test_a_nearly_incompressible_roof_one_long_cell_thick_is_told():
@@ -161,6 +163,16 @@ def test_a_fast_flow_on_coarse_cells_is_told_and_a_slow_one_is_not():
     """Reynolds number 60 and 0.06 on the channel height, on the same mesh."""
     assert codes(solved(flap("3 mm/s"))) == ["W-FSI-FLUID-CELLS"]
     assert codes(solved(flap("3e-6 m/s", young="1 MPa"))) == []
+
+
+def test_a_plate_along_the_flow_is_told_that_its_loads_cancel():
+    """Off the middle of the channel the pressures on its two sides differ a little; the drag does not bend it."""
+    plate = document((60, 20), ("plate", 0, 7, 20, 1.5), "1 kPa", 0.3, "5 mm/s", "0.01 Pa s", ("left",), (19.9, 7.7), "2.5 mm", "1 mm",
+                     ("bottom", "top"))
+    summary = solved(plate).summary()
+    found = [d for d in summary["diagnostics"] if d["code"] == "I-FSI-BALANCED-LOAD"]
+    assert summary["mesh_check"]["interface_work_ratio"] < 0.4
+    assert len(found) == 1 and found[0]["path"] == "physics.fsi" and "small difference" in found[0]["message"]
 
 
 def test_the_estimates_do_not_depend_on_the_length_unit():
