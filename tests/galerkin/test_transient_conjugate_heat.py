@@ -998,3 +998,11 @@ def test_an_insulated_body_with_a_source_is_well_posed_in_time(order, stepping):
         assert abs(r.balance_closure_heat_per_depth) <= 1e-10 * r.stored_heat_per_depth
     # the steel stores less per kelvin and heats faster; conduction evens the layers out between the two rises
     assert 300.0 + rise <= np.min(layers.temperature[-1]) <= np.max(layers.temperature[-1]) <= 300.0 + 1000.0 / 3.6e6
+    # the balance is computed from the same relative temperature as the steps: at 3000 K the rates and the closure
+    # are those at 300 K to the bit (the absolute level's rounding does not enter the reported imbalance)
+    hot = solve_transient_conjugate_heat(mesh, thermal_conductivity=by_name([45.0, 0.6]),
+                                         volumetric_heat_capacity=by_name([3.6e6, 4.18e6]),
+                                         **{**common, "initial_temperature": 3000.0})
+    for name in ("stored_heat_per_depth", "generated_heat_per_depth", "balance_closure_heat_per_depth"):
+        assert getattr(hot, name) == getattr(layers, name), name
+    np.testing.assert_allclose(hot.temperature - 2700.0, layers.temperature, rtol=0, atol=4 * np.spacing(3000.0))
