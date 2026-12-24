@@ -20,12 +20,14 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 def documents() -> dict:
-    """The smallest shipped or stored document of every kind the 3D page runs."""
+    """The smallest shipped or stored document of every kind the 3D page runs, on the tetrahedra that its check meshes."""
     found = {}
     for path in sorted([*(ROOT/"examples"/"simcase").glob("*.json"),
                         *(ROOT/"tests"/"simcase"/"studio_session_fixtures").glob("model3d-*run-record.json")]):
         data = json.loads(path.read_text(encoding="utf-8"))
         data = data.get("document", data)
+        if (data.get("mesh") or {}).get("element_type") == "hexahedron":
+            continue
         for entry in (data.get("physics") or {}).values():
             if entry.get("type") in RUN_KINDS and any(c["dimension"] == "3d" for c in data["geometry"]["components"].values()):
                 found.setdefault(entry["type"], data)

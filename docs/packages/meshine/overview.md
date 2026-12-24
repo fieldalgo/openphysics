@@ -31,6 +31,8 @@ mesh.min_angle(), mesh.quality(), mesh.region_area("core")
 ```
 
 Shared edges and T-junctions between regions are resolved automatically.
+Where regions overlap, the one added first keeps the ground, so add a chip before the board under it.
+`generate` warns when a region is covered completely and gets no triangle.
 Circles are exact: nodes the refinement inserts on a circular boundary are
 projected onto the true circle, so a fiber core really is round.
 A `Circle`'s vertices and the points projected onto it are the same bits on every

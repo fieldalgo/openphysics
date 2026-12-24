@@ -677,6 +677,22 @@ def in_celsius(doc, temperature) -> str:
     return f" ({float(temperature.min()) - 273.15:.4g} to {float(temperature.max()) - 273.15:.4g} degC)"
 
 
+def hottest_by_region(temperature, cells, regions, names) -> dict:
+    """``{region: K}``: the highest temperature at the nodes of each region's cells."""
+    temperature, cells, regions = np.asarray(temperature), np.asarray(cells), np.asarray(regions)
+    return {name: float(temperature[cells[regions == i]].max()) for i, name in enumerate(names) if np.any(regions == i)}
+
+
+def hottest_lines(doc, highest: dict) -> list:
+    """The run's line on ``hottest_by_region``: of up to eight regions the hottest first, none for a body of one region."""
+    if len(highest) < 2:
+        return []
+    first = sorted(highest.items(), key=lambda kv: -kv[1])[:8]
+    celsius = 'degC"' in doc.canonical_json()
+    shown = ", ".join(f"{name} {v:.6g} K" + (f" ({v - 273.15:.4g} degC)" if celsius else "") for name, v in first)
+    return [f"highest temperature by region: {shown}" + (f" and {len(highest) - 8} cooler" if len(highest) > 8 else "")]
+
+
 def through_boundary(unit: str, *outward) -> str:
     """The run's line on the heat that crosses the boundary, from the outward rate of each node by each way it crosses
     (a given flux, convection, a fixed temperature, radiation): what goes in and what comes out, which the net
