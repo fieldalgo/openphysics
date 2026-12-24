@@ -1520,6 +1520,10 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "The registered case, contrast 50 on 6³, therefore sits 15 to 25 times above the limit"
   - **Next action:** not documented
   - **Impact:** 3D magnetostatics and the inductance matrix: not established: "Layered boxes against their closed forms; Criterion: 1e-10, if κε·100 ≤ 1e-10; Measured: κ = 6.7e4 and 1.1e5"
+- **Item** ([Factorization order](../packages/galerkin/magnetostatics_3d.md#factorization-order)): The results of the larger meshes changed by rounding: by at most 3.5e-11 of the largest value in the tests, and their derivatives there by at most 2.4e-12 of the largest input-scaled one, except for a permeability ratio of 1e6 on the T1 toroid. There the potential differs by up to 8.6e-7 and the flux density by up to 4.4e-7: the criterion registered for the change, 1e-10, is **registered, not met** there. That block is ill-conditioned, so neither factor reaches 1e-10. Against an iteratively refined solution (residuals in extended precision):
+  - **Cause:** "That block is ill-conditioned, so neither factor reaches 1e-10"
+  - **Next action:** not documented
+  - **Impact:** 3D magnetostatics and the inductance matrix: not established: "the potential differs by up to 8.6e-7 and the flux density by up to 4.4e-7"
 
 ### [maxwell3d.md](../packages/galerkin/maxwell3d.md)
 
@@ -2275,6 +2279,13 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "The cause is the fill cap, not the drop tolerance"
   - **Next action:** "Iteration growth with the factor without dropping (registered after the two failures above)."
   - **Impact:** 3D Stokes flow on Taylor–Hood tetrahedra: not established: "Iteration growth: 118, 145, 590 for n = 4, 8, 16 (gate: at most 3 times from n = 4 to 16, **not met**"
+
+### [structural_harmonic3d.md](../packages/galerkin/structural_harmonic3d.md)
+
+- **Item** ([Forced vibration of a supported 3D solid](../packages/galerkin/structural_harmonic3d.md#forced-vibration-of-a-supported-3d-solid)): On all but small and slender meshes the complex symmetric matrix of each frequency is factored with diagonal pivots in a nested-dissection order made once from the node positions, and every solve takes one step of iterative refinement: one frequency on 11,000 nodes went from 18 to 6.7 s and from 1.19 to 0.83 GB. A factor that fails its pivot test or a check solve is made again in SciPy's default ordering, as before 2026-12-24. The refusals at an undamped natural frequency were the same in 144 cases within 1e-9 of one. Results changed by rounding, by at most 7e-13 of the largest value on compact solids. On thin plates (thickness 0.002 to 0.03 of the length) they changed by up to 4.5e-7: the criterion registered for the change, 1e-10, is **registered, not met** there. Those systems are ill-conditioned: in 60 plate solves the previous factor was off by up to 5.0e-7 and the new one by up to 3.0e-7 from an iteratively refined solution, the new one closer in 37 and more than twice as far in 8 (on another processor kernel 35 and 11).
+  - **Cause:** "Those systems are ill-conditioned"
+  - **Next action:** not documented
+  - **Impact:** Forced vibration of a supported 3D solid: not established: "On thin plates (thickness 0.002 to 0.03 of the length) they changed by up to 4.5e-7"
 
 ### [structural_modes3d.md](../packages/galerkin/structural_modes3d.md)
 

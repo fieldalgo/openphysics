@@ -52,6 +52,7 @@ from scipy.sparse.linalg import eigsh, splu
 
 from ._acoustics3d_common import P2_UNIT_MASS as _P2_UNIT_MASS, boundary_matrices as _boundary
 from ._acoustics3d_common import complex_value as _complex_value, face_areas as _face_areas, space as _space
+from ._elimination import Elimination
 from ._public import ResultSurface, refuse_tagged_text, refuse_text
 from . import _thermoviscous
 from ._pivot_check import pivots_accepted as _pivots_accepted
@@ -465,6 +466,10 @@ def _p2_prolongation(linear, quad, free):
 DISSECTION_COUPLINGS = 6200
 
 
+#: The same limit for the real step matrix of the transient solve.
+TRANSIENT_COUPLINGS = 11000
+
+
 def _dissects(matrix, points):
     return cross_section(matrix, points)[1] >= DISSECTION_COUPLINGS
 
@@ -859,8 +864,11 @@ def solve_acoustic_transient_3d(mesh, *, mass_density, speed_of_sound, time, ini
     k_mat, m_mat = k_mat.tocsr(), m_mat.tocsr()
     step = (m_mat / dt + 0.5 * c_mat + 0.25 * dt * k_mat).tocsc()
     keep = (m_mat / dt - 0.5 * c_mat - 0.25 * dt * k_mat).tocsr()
+    points = (linear if quad is None else quad).nodes
     try:
-        lu = splu(step)
+        lu = Elimination(points, TRANSIENT_COUPLINGS)(splu, step)
+        if lu is None:
+            lu = splu(step)
     except RuntimeError as exc:
         raise ValueError("singular transient acoustic system") from exc
     constant = c_mat @ p - load[0]

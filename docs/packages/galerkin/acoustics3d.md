@@ -445,7 +445,10 @@ it with d'Alembert's solution p(x, t) = −ρc v_n(t − x/c).
 - **Integration.** The system is integrated once in time, M p′ + C p + KΦ = −F(t) + C p(0) + F(0) with
   Φ′ = p. It is stepped with the trapezoidal rule (Crank–Nicolson; Newmark's average acceleration):
   second order and unconditionally stable. One sparse LU factorization of M/dt + C/2 + dt K/4 is reused at
-  every step, and F enters as the average of its values at the two ends of the step.
+  every step, and F enters as the average of its values at the two ends of the step. From about 250 cells in the
+  section of the mesh on, that matrix is factored with diagonal pivots in the nested-dissection order of the
+  [direct solve](#discretization): 100 steps on 42,315 nodes went from 25 to 7.5 s and from 0.97 to 0.49 GB.
+  Results changed by rounding on 2026-12-24, by at most 2.1e-12 of the largest pressure in the compared cases.
 - **Energy.** `acoustic_energy` is E = ½ pᵀMp + ½ ΦᵀKΦ (J), the discrete acoustic energy. On rigid
   and velocity faces it is conserved exactly while the drive is off. On absorbing faces it decreases by
   dt p̄ᵀC p̄ per step, with p̄ the mean of the two ends.
@@ -601,8 +604,9 @@ below the bound.
 P1 errors and the C3 levels m = 4, 8 post hoc (not the gates). The study runs are not part of the repository.
 The R3 runs used OpenBLAS one thread on Linux.
 
-**Possible later step, not in R3:** factoring the transient step matrix in SuperLU's symmetric mode
-(`galerkin.core.solve.spd_splu`) took 348 s against 1,431 s for C3 at m = 16, with a similar peak (11.4 GB).
+**After R3:** factoring the transient step matrix in SuperLU's symmetric mode (`galerkin.core.solve.spd_splu`) took
+348 s against 1,431 s for C3 at m = 16, with a similar peak (11.4 GB). Since 2026-12-24 the solve uses a
+nested-dissection order instead (above); C3 at m = 16 was not run again with it.
 
 ## Limits
 
