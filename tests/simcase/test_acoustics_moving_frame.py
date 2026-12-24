@@ -262,12 +262,8 @@ def test_d10_warnings():
 
 
 def test_d10_three_dimensions():
+    """The elastic numbers of a frame that does not move are noted there too; the moving one is in test_acoustics_moving_frame_3d.py."""
     tree = json.loads((EXAMPLES / "porous_impedance_tube.json").read_text(encoding="utf-8"))
-    for changes, path in (({f"{SOUND}.porous_regions.foam.frame": "moving"}, f"{SOUND}.porous_regions.foam.frame"),
-                          ({f"{SOUND}.frame_mounting": {"z1": "bonded"}}, f"{SOUND}.frame_mounting"), ({f"{SOUND}.bonded_sheets": {}}, f"{SOUND}.bonded_sheets")):
-        with pytest.raises(DocumentError, match="3D solver has no moving frame") as caught:
-            Document.from_dict(edited(tree, changes)).validate()
-        assert caught.value.path == path
     changes = {f"materials.foam.{key}": value for key, value in zip(FRAME, ("2 MPa", 0.3, 0.1))}
     doc = Document.from_dict(edited(tree, changes))
     doc.validate()

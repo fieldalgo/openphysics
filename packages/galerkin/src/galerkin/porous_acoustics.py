@@ -204,7 +204,7 @@ class MovingFrame:
     frame_mass_density, and the frame in vacuum: frame_mass_density (kg/m^3, the bulk density of the dry frame), frame_youngs_modulus
     (Pa), poisson_ratio (0 to 0.45) and mechanical_loss_factor (0 to 1).
 
-    For ``solve_boundary_layer_acoustics`` with coordinate_system "cartesian". Both constants of the frame belong to one frequency:
+    For ``solve_boundary_layer_acoustics``, planar and axisymmetric, and ``solve_acoustic_pressure_3d`` on ten-node tetrahedra. Both constants of the frame belong to one frequency:
     a foam measured at 5 Hz is stiffer at 1000 Hz."""
     absorber: JohnsonChampouxAllard
     frame_mass_density: float
@@ -323,8 +323,8 @@ def region_fluids(porous_regions, regions, region_names, longest_edge, frequency
     for name, material in porous_regions.items():
         if isinstance(material, MovingFrame):
             if not moving:
-                raise ValueError(f"porous_regions[{name!r}]: a MovingFrame is solved by solve_boundary_layer_acoustics alone, with "
-                                 "coordinate_system='cartesian'")
+                raise ValueError(f"porous_regions[{name!r}]: this solver has no MovingFrame; solve_boundary_layer_acoustics and "
+                                 "solve_acoustic_pressure_3d have")
             material = material.absorber
         if not isinstance(material, _Porous):
             raise ValueError(f"porous_regions[{name!r}] must be a DelanyBazleyMiki or a JohnsonChampouxAllard")
