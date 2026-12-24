@@ -88,8 +88,9 @@ A segment becomes held damage. Every triangle the segment crosses along a positi
 longest edge r is taken (the largest over the crossed triangles). The damage is held at 1, from the first load
 factor, on every node within r of the segment, with each end that lies inside the body moved in by r. Without that,
 the hold would reach r past the tip and the crack would be r longer than written. On a uniform 0.045 mm mesh that
-made the example's reaction 7 % low. An end on the body's boundary is not moved. A crack not longer than r at
-each inner end is refused (E-DOMAIN). Along the held part, a node of a crossed triangle lies within that triangle's
+made the example's reaction 7 % low. An end on the body's boundary is not moved, nor an end on another initial
+crack (a joint, a T or an X), so a crack written in pieces holds the same nodes as one piece. A crack not longer
+than r times its number of inner ends is refused (E-DOMAIN). Along the held part, a node of a crossed triangle lies within that triangle's
 longest edge of the crossing point, so the triangles crossed by the shortened segment are broken on all their
 nodes. The band is one to two elements on each side of the segment. The summary reports per crack its
 `hold_radius`, `held_nodes`, `crossed_triangles` and `inner_ends_moved`, and `fields.npz` the `initial_damage`
