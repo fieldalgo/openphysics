@@ -130,3 +130,36 @@ def test_a_drive_that_changes_is_told_as_a_most():
         return next(d["message"] for d in run(Document.from_dict(data), verbose=False).summary()["diagnostics"] if d["code"] == CODE)
     assert "off by an estimated" in told([300.0, 400.0, 400.0, 400.0, 400.0])
     assert "off by at most about" in told([300.0, 400.0, 300.0, 400.0, 300.0])
+
+
+def switched(on, off, h=0.1, steps=30):
+    """Backward Euler of y' = -y + s, s = 1 in the steps from ``on`` to ``off`` (indices): (times, computed, exact)."""
+    t, y, exact = h*np.arange(steps+1), [0.0], [0.0]
+    for i in range(steps):
+        s = 1.0 if on <= i < off else 0.0
+        y.append((y[-1]+h*s)/(1+h))
+        exact.append(s+(exact[-1]-s)*np.exp(-h))
+    return t, np.array(y), np.array(exact)
+
+
+def test_the_sums_start_again_at_a_switch():
+    t, y, exact = switched(15, 25)
+    real = np.abs(y-exact).max()
+    assert 0.5 < np.abs(time_error(t, y, switches=[t[15], t[25]], memory=1.0)).max()/real < 2
+    assert np.abs(time_error(t, y)).max()/real > 2
+    assert np.array_equal(time_error(t, y), time_error(t, y, switches=[0.0, t[-1], 99.0]))
+
+
+def test_a_window_of_one_step_is_told_as_a_most():
+    t, y, _exact = switched(15, 16)
+    assert "off by at most about" in time_step_note(t, y, span=float(y.max()), switches=[t[15], t[16]]).message
+    t, y, _exact = switched(5, 25, h=0.5)
+    assert "off by an estimated" in time_step_note(t, y, span=float(y.max()), switches=[t[5], t[25]]).message
+
+
+def test_a_switch_between_steps_and_one_under_bdf2_are_refused():
+    t, y, _exact = switched(5, 25)
+    with pytest.raises(ValueError, match="one of the times"):
+        time_error(t, y, switches=[0.55])
+    with pytest.raises(ValueError, match="BDF2"):
+        time_error(t, y, switches=[t[5]], scheme="bdf2")
