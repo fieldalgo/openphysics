@@ -44,7 +44,7 @@ from functools import lru_cache
 
 from .geometry_document import written  # noqa: F401  (E.written: the refusals' value text)
 from .geometry_document import (_MISSING, MESHER_RELATIVE_TOLERANCE, PM_PER_M, Component, Feature, GeometryError,
-                                GeometryModel, _keys, _pick, _Reader, any_members, parse, small_feature_error)
+                                GeometryModel, _keys, _pick, _Reader, any_members, parse, refuse_empty, small_feature_error)
 
 __all__ = ["Complex3D", "Cell3D", "Face3D", "Mesh3DResult", "Mesh3DError", "evaluate3d", "display_complex3d",
            "build_mesh3d",
@@ -434,6 +434,7 @@ class Complex3D:
     _component: object = field(repr=False, default=None)
     _rectilinear: bool = field(repr=False, default=True)   # every fine curve is axis-aligned
     _vertex_names: list = field(repr=False, default_factory=list)   # per 2D vertex, its curves' names by axis held
+    absent: list = field(repr=False, default_factory=list)  # (path, words) of what "optional" let match nothing
 
     def region_names(self) -> list[str]:
         """Regions in feature order, the background last (as in 2D)."""
@@ -462,12 +463,14 @@ class Complex3D:
         comp = self._component
         where = f"mesh.controls: select {expr!r}" if where is None else where
         try:
-            return "region", frozenset(_resolve_region(self, comp, expr, where, ()))
+            kind, chosen = "region", frozenset(_resolve_region(self, comp, expr, where, ()))
         except GeometryError as region_error:
             try:
-                return "boundary", frozenset(_resolve_boundary(self, comp, expr, where, ()))
+                kind, chosen = "boundary", frozenset(_resolve_boundary(self, comp, expr, where, ()))
             except GeometryError:
                 raise region_error from None
+        _refuse_empty(self, comp, expr, kind, chosen, where, optional=None)
+        return kind, chosen
 
 
 def evaluate3d(model: GeometryModel, component: str | None = None) -> Complex3D:
@@ -1133,6 +1136,7 @@ def _default_tags(cx: Complex3D) -> None:
 
 def _apply_boundary_tags(cx: Complex3D, comp: Component) -> None:
     tagged: set = set()
+    sides = {f.tag for f in cx.faces if f.exterior}   # before any entry takes a face
     for n, entry in enumerate(comp.boundary_tags):
         tag = entry["tag"]
         try:
@@ -1140,11 +1144,29 @@ def _apply_boundary_tags(cx: Complex3D, comp: Component) -> None:
         except GeometryError as exc:
             _place(exc, f"geometry.components.{comp.name}.boundary_tags[{n}].select")
             raise
+        _refuse_empty(cx, comp, entry["select"]["boundary"], "boundary", chosen,
+                      f"component {comp.name!r}: boundary_tags[{n}] {tag!r}",
+                      f"geometry.components.{comp.name}.boundary_tags[{n}].select",
+                      entry["select"].get("optional", False), sides)
         for i in chosen:
             f = cx.faces[i]
             if f.exterior and i not in tagged:
                 f.tag = tag
                 tagged.add(i)
+
+
+def _refuse_empty(cx, comp: Component, expr, kind: str, chosen, where: str, path: str | None = None,
+                  optional: bool | None = False, taken=frozenset()) -> None:
+    """``refuse_empty`` of the geometry document on this complex, which keeps what an ``optional`` allowed. A name
+    in ``taken`` counts as matched: a side whose edges or faces earlier ``boundary_tags`` entries took."""
+    def resolve(e, k):
+        if k == "boundary" and isinstance(e, str) and e in taken:
+            return taken
+        if taken and isinstance(e, dict) and "any" in e:
+            return set().union(*(resolve(m, k) for m in e["any"]))
+        return (_resolve_region if k == "region" else _resolve_boundary)(cx, comp, e, where, ())
+    cx.absent += refuse_empty(comp, expr, kind, chosen or resolve(expr, kind), resolve,
+                              lambda: {p for f in cx.faces for p in f.provenance}, where, path, optional)
 
 
 def _resolve_selections(cx: Complex3D, comp: Component) -> dict:
@@ -1158,8 +1180,8 @@ def _resolve_selections(cx: Complex3D, comp: Component) -> dict:
         except GeometryError as exc:
             _place(exc, path)
             raise
-        if not chosen and not sel.get("optional", False):
-            raise GeometryError(f"component {comp.name!r}: selection {name!r} selects nothing", path=path)
+        _refuse_empty(cx, comp, sel[kind], kind, chosen, f"component {comp.name!r}: selection {name!r}",
+                      f"geometry.components.{comp.name}.selections.{name}", sel.get("optional", False))
         out[name] = (kind, frozenset(chosen))
     return out
 
