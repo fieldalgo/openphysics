@@ -7,8 +7,9 @@
 // runs (POST /api/frame/run, Cancel, then the run's record); draws the model, the loads, the deformed shape, the
 // section-force diagrams with their point-load jumps, and the mode shapes in a three.js view (vendored 0.186.1), with
 // the probe, the tables and the mode list; saves and opens documents and sessions (workspace-frame-session.mjs).
-import {applyAll,keepTyped,rowsTyped,markRows,notRunWords,notSavedWords,appliedWords} from './workspace-pending-edits.mjs';
+import {pendingForms,applyAll,keepTyped,rowsTyped,markRows,notRunWords,notSavedWords,appliedWords} from './workspace-pending-edits.mjs';
 import {drawPanel} from './workspace-keep-field.mjs';
+import {savedRefused} from './workspace-unsaved.mjs';
 import * as THREE from '/vendor/three-0.186.1/three.module.js';
 import {markPageTabs} from './workspace-tabs.mjs';
 import {STATIC,MODES,BUCKLING,LARGE,BLOCK,EXAMPLES_URL,DIAGRAMS,words,solveTimeText,refusalText,setLanguage,language,shown,shownUnit,entryOf,kindOf,kindWords,blockOf,
@@ -110,6 +111,8 @@ export function createFrameView(ctx){
  const applyTyped=()=>{let seen=editFailures;return applyAll($('inspector'),typedRows,()=>{const x=editFailures!==seen;seen=editFailures;return x;},'form[data-frame-field]',row=>{selection=row;ctx.render();});};
  /** Save and Export write the frame shown: its typed values applied first, or nothing written (null). */
  const beforeWriting=()=>{const {refused,applied}=applyTyped();if(refused){say(notSavedWords(refused.label,typeof message==='function'?message():message));render();return null;}return applied.length?' '+appliedWords(applied):'';};
+ /** Text typed and not applied, on the settings shown or on a row left. */
+ const typedNow=()=>typedRows.typed.size>0||visible&&pendingForms($('inspector'),'form[data-frame-field]').length>0;
  function check(){checking=checkNow();return checking;}
  async function checkNow(){
   const mine=++checks;refusal=null;
@@ -117,15 +120,15 @@ export function createFrameView(ctx){
    if(!answer.ok)refusal={detail:answer.detail,path:answer.path,code:answer.code,korean:answer.korean};
    else if(!answer.runnable)refusal={...answer.run_refusal,soft:true};}
   catch(e){if(mine!==checks)return;refusal={detail:e.message};}
-  render();
+  saveChecked();render();
  }
  let saved=new Set();   // the runs that a session file holds: the opened ones, and those of a session saved here
  let written=null;      // the document that a file holds: the opened one, or the one last saved here (Undo comes back to it)
  const unsaved=()=>records.filter(r=>!saved.has(r)).length,edited=()=>doc!==written;
  /** Asked before another frame takes the place of runs or edits that no file holds; false: the open frame stays. */
  function mayReplace(){
-  const count=doc?unsaved():0;if(!doc||(!count&&!edited()))return true;
-  if(globalThis.confirm(words(!count?'replace_edits':edited()?'replace_both':'replace_runs',{title:shownTitle(),count})))return true;
+  const count=doc?unsaved():0,changed=edited()||typedNow();if(!doc||(!count&&!changed))return true;
+  if(globalThis.confirm(words(!count?'replace_edits':changed?'replace_both':'replace_runs',{title:shownTitle(),count})))return true;
   const kept=shownTitle();say(()=>words('kept',{title:kept}));render();return false;
  }
  let opened=0;   // the number of the open document: a run started under an earlier one belongs to that one
@@ -183,9 +186,13 @@ export function createFrameView(ctx){
  async function cancel(){if(running?.id){try{await ctx.request(`/api/frame/runs/${encodeURIComponent(running.id)}/cancel`,{});}catch(e){say(e.message);}}}
  const download=(text,name)=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type:'application/json'}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);};
  const slug=t=>String(t||'frame').toLowerCase().replace(/\.json$/,'').replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'frame';
+ /** What Save says; again when the check of the document, asked before it, comes back with a refusal. */
+ let savedSay=null,savedSaid='';
+ const saySaved=(name,first)=>{savedSay=()=>(savedRefused(name,refusal,refusal&&refusalText(refusal))??words('saved',{name}))+first;savedSaid=savedSay();say(savedSay);return savedSaid;};
+ const saveChecked=()=>{if(savedSay&&message===savedSay&&savedSay()!==savedSaid){savedSaid=savedSay();say(savedSay);}};
  /** Both say what they said when the file was written, or null. */
- function saveDocument(){const first=beforeWriting();if(first===null)return null;const name=`${slug(title||UNTITLED)}.json`;download(savedText(doc,source),name);written=doc;say(()=>words('saved',{name})+first);render();ctx.onState?.();return words('saved',{name})+first;}
- function saveSession(){const first=beforeWriting();if(first===null)return null;try{const text=writeFrameSession(doc,records,source),name=sessionFileName(title||UNTITLED);download(text,name);saved=new Set(records);written=doc;say(()=>words('saved',{name})+first);render();return words('saved',{name})+first;}catch(e){say(e.message);return null;}}
+ function saveDocument(){const first=beforeWriting();if(first===null)return null;const name=`${slug(title||UNTITLED)}.json`;download(savedText(doc,source),name);written=doc;const said=saySaved(name,first);render();ctx.onState?.();return said;}
+ function saveSession(){const first=beforeWriting();if(first===null)return null;try{const text=writeFrameSession(doc,records,source),name=sessionFileName(title||UNTITLED);download(text,name);saved=new Set(records);written=doc;const said=saySaved(name,first);render();return said;}catch(e){say(e.message);return null;}}
  async function openFile(file,asSession){
   try{const text=await file.text(),tree=JSON.parse(text);
    if(asSession){const s=readFrameSession(tree);if(!mayReplace())return;open(s.document,{asTitle:file.name,runs:s.runs,text:s.source});}
@@ -530,6 +537,9 @@ export function createFrameView(ctx){
   /** File › Save on this page: the session when there are runs, else the document */
   save:()=>records.length?saveSession():saveDocument(),beforeWriting,
   saveState:()=>words(!doc?'state_empty':unsaved()?'state_unsaved':edited()?'state_edited':records.length?'state_saved':'state_document',{count:unsaved()}),
+  /** whether the page holds what no file does (a reload asks); documentSaved(file): a file with the
+   * document alone was written: what to say of a refusal in it, or null */
+  unsaved:()=>!!doc&&(unsaved()>0||edited()||typedNow()),documentSaved:file=>{written=doc;ctx.onState?.();return savedRefused(file,refusal,refusal&&refusalText(refusal));},
   saveSession,document:()=>doc,records:()=>records.slice(),refusal:()=>refusal,checked:()=>checked,
   sessionText:()=>writeFrameSession(doc,records,source),documentText:()=>savedText(doc,source),
  };

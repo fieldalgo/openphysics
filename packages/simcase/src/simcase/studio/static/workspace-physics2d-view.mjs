@@ -15,6 +15,7 @@ import {acceptanceKeeper} from './workspace-accepted.mjs';
 import {warningSentence} from './workspace-warnings.mjs';
 import {applyAll,keepTyped,rowsTyped,markRows,notSavedWords,pendingForms} from './workspace-pending-edits.mjs';
 import {drawPanel} from './workspace-keep-field.mjs';
+import {unsavedWork,savedRefused} from './workspace-unsaved.mjs';
 // the page lists the warnings itself: each links its tree row
 import {addWords} from './workspace-cad-ko.mjs';
 import {W,words,sig,registerAdapter,adapters,typesOf,adapterFor,entryOf,matches,staleLabel,canonicalJson,meshOf,fieldSpec,fieldModel,
@@ -206,21 +207,28 @@ export function createPhysics2dView(ctx){
    catch{/* no menus: the forms list no units, and the reader still answers each edit */}}));
   examples=lists.flat();return examples;
  }
+ // what no file holds: the document's changes, its runs, and text typed and not applied (on the settings shown or a row left)
+ const typedNow=()=>typedRows.typed.size>0||visible&&pendingForms($('inspector')).length>0;
+ const work=unsavedWork({text:()=>doc?JSON.stringify(written()):null,records:()=>records,typed:typedNow,title:()=>title,say:text=>{say(text);render();}});
+ /** What Save says; again when the check of the document, asked before it, comes back with a refusal. */
+ let savedFile=null;
+ const saySaved=(file,first='')=>{const said=(savedRefused(file,refusal)??words('saved',{file}))+first;savedFile={file,first,said};say(said);return said;};
+ const saveChecked=()=>{if(savedFile&&message===savedFile.said&&savedRefused(savedFile.file,refusal))saySaved(savedFile.file,savedFile.first);};
  function check(){checking=checkNow();return checking;}
  async function checkNow(){
   const asked=doc,within=model;refusal=null;
   try{const answer=await ctx.request('/api/physics2d/check',{doc:written()});if(asked!==doc||within!==model)return;checked=answer;
    if(!answer.ok)refusal={detail:answer.detail,path:keeper.shownPath(answer.path),code:answer.code};}
   catch(e){if(asked===doc&&within===model)refusal={detail:e.message};}
-  render();
+  saveChecked();render();
  }
  /** Asked before another model takes the place of this one when it was edited since it opened or holds runs: false keeps
   * it (as File › Open asks before a project replaces the tab's models). */
  function mayReplace(){
-  if(!doc)return true;
-  const edited=canonicalJson(doc)!==openedText,n=records.length;
+  if(!doc||!work.any())return true;          // a session file has the document and its runs
+  const edited=canonicalJson(doc)!==openedText,n=work.runs();
   // text typed and not applied counts too (what is shown is what is used): on the settings shown or on a row left
-  const typed=pendingForms($('inspector')).length>0||typedRows.typed.size>0;
+  const typed=typedNow();
   if(!edited&&!n&&!typed)return true;
   const what=n?words(edited?'replace_runs_edits':'replace_runs',{n}):edited?W.replace_edits:W.replace_typed;
   if(globalThis.confirm(words('replace_model',{title,what})))return true;
@@ -231,7 +239,7 @@ export function createPhysics2dView(ctx){
   const same=doc!==null&&JSON.stringify(next)===JSON.stringify(written());
   adapterFor(next);const left=leaveRun();resize?.disconnect();resize=null;typedRows.forget();asking=false;
   model={};message=left?W.run_left:'';doc=keeper.open(JSON.parse(JSON.stringify(next)));openedText=canonicalJson(doc);title=asTitle||doc.name||W.app;records=runs.slice();viewed=records.length?records.length-1:null;
-  numbers=records.map((_,i)=>i+1);runCount=records.length;
+  numbers=records.map((_,i)=>i+1);runCount=records.length;work.opened();
   // nothing of another document stays: its status text (a failure's words) and its time or sweep index
   field=null;probe='';seeds=[];lines=[];cutEnds=null;cutStart=null;zoom=1;center=null;showMesh=null;point=null;visible=true;ctx.onShow?.();selection='type';checked=null;historyFrom=null;hiddenIsolines=new Set();openHistories=new Set();
   if(!same)instant=null;
@@ -344,7 +352,7 @@ export function createPhysics2dView(ctx){
  function saveSession(){
   const first=beforeWriting();if(first===null)return null;
   try{const text=writePhysics2dSession(written(),records),name=sessionFileName(title);download(text,name);
-   const said=words('saved',{file:name})+first;say(said);render();return said;}
+   work.saved();openedText=canonicalJson(doc);const said=saySaved(name,first);render();return said;}
   catch(e){say(e.message,'error');render();return null;}
  }
  async function openFile(file,asSession){
@@ -661,6 +669,9 @@ export function createPhysics2dView(ctx){
   leave(){visible=false;resize?.disconnect();resize=null;},
   renderPage,run,cancel,mayReplace,
   selection:()=>selection,status:()=>message,edit,asking:()=>asking,instant:()=>instant,showInstant,
+  /** whether the page holds what no file does (a reload asks), and the question before another document is opened;
+   * documentSaved(file): a file with the document alone was written: what to say of a refusal in it, or null */
+  unsaved:()=>work.any(),documentSaved:file=>{work.saved({runs:false});openedText=canonicalJson(doc);return savedRefused(file,refusal);},
   saveSession,beforeWriting,document:()=>doc&&written(),records:()=>records.slice(),runNumbers:()=>numbers.slice(),refusal:()=>refusal,checked:()=>checked,
   sessionText:()=>writePhysics2dSession(written(),records),
   streamlines:()=>lines.slice(),progress:()=>running?.progress??"",

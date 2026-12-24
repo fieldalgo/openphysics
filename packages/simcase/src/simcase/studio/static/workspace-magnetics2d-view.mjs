@@ -5,8 +5,9 @@
 // words before the document changes); runs (POST /api/magnetics2d/run, then the run's record); draws a field at
 // a kept instant with ThermalStudio.draw (a machine's rotor turned by its angle), the probe, the time series
 // (lineGraph) and the values; saves and opens sessions (workspace-magnetics2d-session.mjs).
-import {applyAll,keepTyped,rowsTyped,markRows,notRunWords,notSavedWords,appliedWords} from './workspace-pending-edits.mjs';
+import {pendingForms,applyAll,keepTyped,rowsTyped,markRows,notRunWords,notSavedWords,appliedWords} from './workspace-pending-edits.mjs';
 import {drawPanel} from './workspace-keep-field.mjs';
+import {unsavedWork,savedRefused} from './workspace-unsaved.mjs';
 import {acceptanceKeeper} from './workspace-accepted.mjs';
 import {W,words,EDDY,MACHINE,STATIC,HEATING,isHarmonic,setPhasor,phasorOf,setFrequencies,frequenciesText,readOnlyRow,shownValue,EXAMPLES_URL,entryOf,kindOf,kindWords,sourcesOf,setDrive,setResistance,setMaterialValue,
  setRemanence,setTimes,setRotorSpeed,setRotorAngles,setFluxWall,stopText,treeRows,menuOf,fieldModel,seriesOf,valueRows,fieldNote,
@@ -39,15 +40,22 @@ export function createMagnetics2dView(ctx){
  const typedRows=rowsTyped();   // the text typed on rows of the tree that are not shown
  /** What is shown is what is used: the typed text of the settings shown and of the rows left, applied first. */
  const applyTyped=()=>{let seen=editFailures;return applyAll($('inspector'),typedRows,()=>{const x=editFailures!==seen;seen=editFailures;return x;},'form',row=>{selection=row;ctx.render();});};
+ // what no file holds: the document's changes, its runs, and text typed and not applied (on the settings shown or a row left)
+ const typedNow=()=>typedRows.typed.size>0||shown&&pendingForms($('inspector')).length>0;
+ const work=unsavedWork({text:()=>doc?JSON.stringify(written()):null,records:()=>records,typed:typedNow,title:()=>title,say:text=>{say(text);render();}});
+ /** What Save says; again when the check of the document, asked before it, comes back with a refusal. */
+ let savedFile=null;
+ const saySaved=(file,first='')=>{const said=(savedRefused(file,refusal)??words('saved',{file}))+first;savedFile={file,first,said};say(said);return said;};
+ const saveChecked=()=>{if(savedFile&&message===savedFile.said&&savedRefused(savedFile.file,refusal))saySaved(savedFile.file,savedFile.first);};
  function check(){checking=checkNow();return checking;}
  async function checkNow(){
   const asked=doc;refusal=null;                       // an answer about values the page no longer has is dropped
   try{const answer=await ctx.request('/api/magnetics2d/check',{doc:written()});if(asked!==doc)return;if(!answer.ok)refusal={detail:answer.detail,path:keeper.shownPath(answer.path),code:answer.code};}
   catch(e){if(asked!==doc)return;refusal={detail:e.message};}
-  render();
+  saveChecked();render();
  }
  function open(next,{asTitle=null,runs=[]}={}){
-  entryOf(next);opened={};message='';typedRows.forget();doc=keeper.open(JSON.parse(JSON.stringify(next)));title=asTitle||doc.name||W.app;records=runs.slice();viewed=records.length?records.length-1:null;numbers=records.map((_,i)=>i+1);runCount=records.length;failed=false;
+  entryOf(next);opened={};message='';typedRows.forget();doc=keeper.open(JSON.parse(JSON.stringify(next)));title=asTitle||doc.name||W.app;records=runs.slice();viewed=records.length?records.length-1:null;numbers=records.map((_,i)=>i+1);runCount=records.length;failed=false;work.opened();
   field=null;instant=null;shown=true;ctx.onShow?.();selection='kind';probe='';ctx.ui.page='Model';check();render();
  }
  function edit(fn,label){
@@ -93,14 +101,14 @@ export function createMagnetics2dView(ctx){
   try{
    const text=writeMagnetics2dSession(written(),records),name=sessionFileName(title);
    const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type:'application/json'}));a.download=name;a.click();
-   setTimeout(()=>URL.revokeObjectURL(a.href),1000);const said=words('saved',{file:name})+first;say(said);render();return said;
+   setTimeout(()=>URL.revokeObjectURL(a.href),1000);work.saved();const said=saySaved(name,first);render();return said;
   }catch(e){say(e.message,'error');return null;}
  }
  async function openFile(file,asSession){
   try{
    const tree=JSON.parse(await file.text());
-   if(asSession){const s=readMagnetics2dSession(tree);open(s.document,{asTitle:file.name,runs:s.runs});}
-   else open(tree,{asTitle:file.name});
+   if(asSession){const s=readMagnetics2dSession(tree);if(!work.mayReplace())return;open(s.document,{asTitle:file.name,runs:s.runs});}
+   else{entryOf(tree);if(!work.mayReplace())return;open(tree,{asTitle:file.name});}
    say(words('opened',{file:file.name}));
   }catch(e){say(e.message,'error');}
  }
@@ -195,7 +203,7 @@ export function createMagnetics2dView(ctx){
    html+=`<h3>${esc(W.values)}</h3><table class="mag-values">${valueRows(record,instant).map(([a,b])=>`<tr><th>${esc(a)}</th><td>${esc(b)}</td></tr>`).join('')}</table>`;
   }
   host.innerHTML=html;
-  host.querySelector('[data-mag-example]')?.addEventListener('change',ev=>{const i=ev.target.value;if(i!=='')open(examples[Number(i)].document,{asTitle:examples[Number(i)].title});});
+  host.querySelector('[data-mag-example]')?.addEventListener('change',ev=>{const i=ev.target.value;if(i==='')return;if(!work.mayReplace()){ev.target.value='';return;}open(examples[Number(i)].document,{asTitle:examples[Number(i)].title});});
   host.querySelector('[data-mag-file]')?.addEventListener('change',ev=>{const f=ev.target.files?.[0];if(f)openFile(f,false);});
   host.querySelector('[data-mag-session]')?.addEventListener('change',ev=>{const f=ev.target.files?.[0];if(f)openFile(f,true);});
   host.querySelector('[data-mag-run]')?.addEventListener('click',()=>run());
@@ -238,6 +246,9 @@ export function createMagnetics2dView(ctx){
   show(){shown=true;ctx.onShow?.();ctx.ui.page='Model';ctx.render();},
   leave(){shown=false;},
   renderPage,run,
+  /** whether the page holds what no file does (a reload asks), and the question before another document is opened;
+   * documentSaved(file): a file with the document alone was written: what to say of a refusal in it, or null */
+  unsaved:()=>work.any(),mayReplace:()=>work.mayReplace(),documentSaved:file=>{work.saved({runs:false});return savedRefused(file,refusal);},
   saveSession,beforeWriting,document:()=>doc&&written(),records:()=>records.slice(),runNumbers:()=>numbers.slice(),
   sessionText:()=>writeMagnetics2dSession(written(),records),
  };

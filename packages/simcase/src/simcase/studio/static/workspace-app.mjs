@@ -509,7 +509,9 @@ function heldByRun(){
 /** The words go when what they ask to wait for has ended, unless another message has taken their place. */
 function releaseHeld(){const host=$('file-status');if(host.dataset.held!==undefined&&!holding())notice('');}
 // a reload or a closed tab ends such a run or mesh too: the browser asks first
-window.addEventListener('beforeunload',event=>{if(holding()){event.preventDefault();event.returnValue='';}});
+// and it takes away what a page of its own holds and no file does: the workspace and the 3D model are in the browser's copy
+const unsavedPage=()=>[magView,shellView,p2dView,frameView].some(v=>v.unsaved());
+window.addEventListener('beforeunload',event=>{if(holding()||unsavedPage()){event.preventDefault();event.returnValue='';}});
 // a model file being read after its confirmation: no second open starts until it is done
 let openingModel=false;
 function guardLeave(target,model,proceed){
@@ -1173,7 +1175,7 @@ function completeLoad(pending){
 $('save-project').onclick=()=>{if(multiView.active()){multiView.saveInputs();return;}
  const own=ownPage();if(own){const first=own.beforeWriting?own.beforeWriting():'';if(first===null)return;      // what is typed and not applied is applied first, or the page says why not
   const name=`${String(own.document().name||'model').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'model'}.json`;
-  downloadFile(new Blob([own.documentText?.()??JSON.stringify(own.document(),null,2)+'\n'],{type:'application/json'}),name);notice(`Saved ${name}: the model only, without runs.${first}`);return;}
+  downloadFile(new Blob([own.documentText?.()??JSON.stringify(own.document(),null,2)+'\n'],{type:'application/json'}),name);notice((own.documentSaved?.(name)??`Saved ${name}: the model only, without runs.`)+first);return;}
  try{
   rejectInvalidInput();const doc=inputsFile();const blob=new Blob([JSON.stringify(doc,null,2)+'\n'],{type:'application/json'});
   const name=modelFileName(applicationSlug());downloadFile(blob,name);
@@ -2730,7 +2732,7 @@ function deliverProject(makeText,{saveAs}){
 }
 // On a page of its own Save writes that page's session; the project's other models, if any, are saved from their own pages.
 const saveShown=({saveAs})=>{const own=ownPage();if(!own){saveProjectFile({saveAs});return;}
- const said=saveOwn(own);if(said&&projectModels().length)notice(said+'. The other models of this project are not in it; Save on their pages keeps them.');};
+ const said=saveOwn(own);if(said&&projectModels().length)notice(said.replace(/\.$/,'')+'. The other models of this project are not in it; Save on their pages keeps them.');};
 $('save-session').onclick=()=>saveShown({saveAs:false});
 $('menu-save').onclick=()=>saveShown({saveAs:false});
 $('menu-save-as').onclick=()=>saveShown({saveAs:true});
@@ -2842,8 +2844,7 @@ async function checkReadable(text){
 }
 function openPageSession(session,fileName){
  const card=PAGE_SESSIONS[session.application].card,view={'transient-magnetics':magView,'plates-shells':shellView,physics2d:p2dView,frames:frameView}[card];
- if(view===frameView&&!frameView.mayReplace())return;
- if(view===p2dView&&!p2dView.mayReplace())return;
+ if(!view.mayReplace())return;
  guardLeave(fileName,false,()=>{
   for(const other of [magView,shellView,p2dView,frameView])if(other.active())other.leave();
   if(!leaveMultiphysics())return;
@@ -2853,8 +2854,7 @@ function openPageSession(session,fileName){
  });
 }
 function openRoutedDocument(tree,route,fileName){
- if(route==='frames'&&!frameView.mayReplace())return;
- if(route==='physics2d'&&!p2dView.mayReplace())return;
+ if(OWN_PAGES[route]?.mayReplace&&!OWN_PAGES[route].mayReplace())return;
  guardLeave(fileName,route==='model3d'?'model3d':false,()=>{
   for(const view of [magView,shellView,p2dView,frameView,traceView])if(view.active())view.leave();
   if(!leaveMultiphysics())return;

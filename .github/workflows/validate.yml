@@ -591,7 +591,8 @@ jobs:
     # with File › Open and run, and every kind of file from every page; 15 checks, 52 s in a cloud container) the same way, on port 8769.
     # Since 2026-12-24 it also runs tools/studio_browser/typing_browser.mjs (a field typed in while the server
     # answers; 21 checks, 105 s in a cloud container) on port 8770 and page_files_browser.mjs (Save and Export on
-    # the pages of their own; 15 checks, 20 s) on port 8771.
+    # the pages of their own; 15 checks, 20 s) on port 8771, and unsaved_browser.mjs (nothing typed or changed on
+    # those pages goes without a word; 20 checks) on port 8772.
     if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
@@ -820,6 +821,29 @@ jobs:
           curl -sf -o /dev/null http://127.0.0.1:8771/
           kill -0 "$server"
           node tools/studio_browser/page_files_browser.mjs http://127.0.0.1:8771 "$out"
+      - name: Run the unsaved changes browser check against a local Studio
+        if: success() || failure()
+        # Its own server on its own port, stopped and waited for when the step ends (trap on EXIT); a port that
+        # already answers fails the step before the server starts, and a server that exits (port
+        # taken) fails it while waiting, so no other step's server can answer for this one.
+        run: |
+          out="$RUNNER_TEMP/unsaved-browser"
+          mkdir -p "$out"
+          if curl -s -o /dev/null http://127.0.0.1:8772/; then
+            echo "port 8772 already answers before this step starts its Studio server"
+            exit 1
+          fi
+          python -m simcase.studio --no-browser --port 8772 > "$out/studio-server.log" 2>&1 &
+          server=$!
+          trap 'kill "$server" 2>/dev/null; wait "$server" 2>/dev/null || true' EXIT
+          for attempt in $(seq 1 60); do
+            kill -0 "$server" || { cat "$out/studio-server.log"; echo "the Studio server exited"; exit 1; }
+            curl -sf -o /dev/null http://127.0.0.1:8772/ && break
+            sleep 1
+          done
+          curl -sf -o /dev/null http://127.0.0.1:8772/
+          kill -0 "$server"
+          node tools/studio_browser/unsaved_browser.mjs http://127.0.0.1:8772 "$out"
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         if: always()
         with:
@@ -832,6 +856,7 @@ jobs:
             ${{ runner.temp }}/open-document-browser/
             ${{ runner.temp }}/typing-browser/
             ${{ runner.temp }}/page-files-browser/
+            ${{ runner.temp }}/unsaved-browser/
           if-no-files-found: warn
 
   main-only:
