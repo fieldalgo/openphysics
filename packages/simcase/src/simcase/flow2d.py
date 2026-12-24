@@ -483,6 +483,15 @@ def pressure_uncertain(doc) -> bool:
     return any(d.code == "W-PRESSURE-UNCERTAIN" for d in doc.diagnostics)
 
 
+def print_run(doc, printed) -> None:
+    """The lines of a verbose run whose kind prints no diagnostics of the solve, and its ``W-PRESSURE-UNCERTAIN``.
+    ``doc.told`` keeps the warning from the command line's own list of what the run raised."""
+    from .diagnostics import render_text
+    told = [d for d in doc.diagnostics if d.code == "W-PRESSURE-UNCERTAIN"]
+    print("\n".join([*printed, *([render_text(told)] if told else [])]))
+    doc.told = told
+
+
 def convergence_refusal(exc, path):
     """galerkin's ``NavierStokesConvergenceError``: E-DOMAIN at the physics entry, with its steps."""
     from .diagnostics import DocumentError
