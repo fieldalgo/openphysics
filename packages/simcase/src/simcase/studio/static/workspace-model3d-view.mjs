@@ -55,7 +55,7 @@ import {ELASTIC,ELASTIC_RECORD,solidOf,addStructure,removeSolid,setSolidSupport,
  heldComponents,STRINGS as SOLID_STRINGS} from './workspace-model3d-structure.mjs';
 import {MODES_RECORD,addModes,setModeCount,setMassDensity,QUANTITIES as MODES_QUANTITIES,quantityOf as modesQuantityOf,modesSurface,modesCut,
  modeText,frequencyRows,modesValueRows,frequenciesCsv,modeShapeCsv,modesProbeText,modesCompareRows,modeCountOf,MAXIMUM_MODES} from './workspace-model3d-modes.mjs';
-import {recordKind,cellCount,cellRows,meshText,elementsHtml,setElementChoice,refusesHexahedra,STRINGS as ELEMENT_WORDS,meanStressRows,stressNote} from './workspace-model3d-cells.mjs';
+import {recordKind,cellCount,cellRows,meshText,elementsHtml,setElementChoice,refusesHexahedra,followElements,tooManyHexahedra,STRINGS as ELEMENT_WORDS,meanStressRows,stressNote} from './workspace-model3d-cells.mjs';
 // natural frequencies under a static load
 import {isPrestressedRecord,prestressedOf,addPrestressed,removePrestressed,setPrestressedField,useSameSupports,prestressedPage,prestressedRunPage,prestressedSurface,
  prestressedCut,prestressedProbeText,prestressedCompareRows,prestressedListText,prestressedCompleteText,prestressedFrequenciesCsv,prestressedShapeCsv,noticeLines as prestressedNotices,
@@ -186,6 +186,7 @@ export function createModel3dView(ctx){
 
  let keepProblem={run:null,text:''};      // the refusal the last Keep as material ended with, and its run
  let keptProblem='';            // the refusal the last use of a kept material ended with (Materials)
+ let elementsNotice=null;        // what an edit did to the elements that Studio chose (followElements)
  let lastNotice=null;            // {text, undo}: a deletion's notice with its Undo
  // the mesh job of slice C: the running job, its last status, the mesh answer shown, the pane shown
  const mesh={job:null,timer:null,status:null,view:null,viewer:null,canvas:null,pane:'geometry'};
@@ -225,6 +226,8 @@ export function createModel3dView(ctx){
   try{reply=await ctx.request('/api/model3d/check',{doc:written(),component:componentName(doc)});}
   catch(e){reply={ok:false,refused:'The Studio server could not check the model: '+e.message,code:null,path:null,feature_index:null};}
   if(id!==request)return;
+  if(reply.ok&&history.state?.studio_elements&&tooManyHexahedra(reply.mesh)){      // the exact count came with the check: the same edit, on tetrahedra
+   doc=taken(setElementChoice(doc,'tetrahedron'));history.amend(doc);elementsNotice='many';drafts.clear();ctx.onHistory();return runCheck();}
   checking=false;answers++;
   if(reply.ok){check=reply;refused=null;lastGood=reply.display;lastDomain=reply.domain||lastDomain;if(reply.route)routeMemo={route:editRoute(reply.route,reply),basis:routeBasis(asked)};
    // Q11: the estimate's change at the same mesh settings is said until the settings change or the estimate changes again
@@ -236,7 +239,11 @@ export function createModel3dView(ctx){
  }
  function commit(next,{record=true}={}){
   heat.fresh=null;                 // an edit: the run just finished is no longer "up to date" news
-  doc=taken(next);if(record&&history.record(doc))ctx.onHistory();
+  // hexahedra that Studio chose go when the model no longer fits them; whose choice it was goes with each Undo entry
+  const elements=isCadDocument(next)?null:followElements(doc,next,!!history.state?.studio_elements);
+  elementsNotice=elements?.said??null;
+  doc=taken(elements?.doc??next);
+  if(record&&history.record(doc)){if(elements?.mine)history.setState({studio_elements:true});ctx.onHistory();}
   drafts.clear();runCheck();if(shown)ctx.render();
  }
  function open(document,{asTitle=CARD3D.title,runs=[],card:from,cadReplay=null}={}){
@@ -246,7 +253,7 @@ export function createModel3dView(ctx){
   heat.records=runs.slice(-MAX_RUNS);heat.live=heat.records.map(()=>null);heat.liveValues=new Map();heat.time=new Map();heat.exTime=new Map();heat.frames=new Map();heat.status=null;heat.failure=null;heat.shown=null;heat.cut=null;heat.probe=null;section=null;
   keeper.open({});doc=taken(JSON.parse(JSON.stringify(document)));title=asTitle;history=new Model3dHistory(doc,undefined,isCadDocument(doc)?OPEN_LABEL:null);
   // a remembered route (routeMemo) is this model's only, so it goes with the rest of the previous model
-  check=null;refused=null;lastGood=null;routeMemo=null;selection='geometry';face=null;hidden=new Set();drafts.clear();lastNotice=null;
+  check=null;refused=null;lastGood=null;routeMemo=null;selection='geometry';face=null;hidden=new Set();drafts.clear();lastNotice=null;elementsNotice=null;
   if(!isCadDocument(doc)&&doc.name===BLANK3D.title&&!currentComponent().features.length&&Object.values(currentComponent().domain).every(Number.isFinite))
    sketch=newSketch(currentComponent().domain,Object.keys(doc.materials)[0]);
   inProject=true;shown=true;ctx.onShow?.();ctx.ui.page='Model';const checked=cadReplay?null:runCheck();ctx.render();
@@ -2158,8 +2165,8 @@ if(isPrestressedRecord(r))return noted+loadedModesRunPage(i,r);
  // One Undo step of the model's history: Edit › Undo and the Undo button of a Messages notice
  // the notice of the undone edit goes with it; Redo shows it again (one step)
  let undoneNotice=null;
- function undoEdit(){if(!history?.canUndo)return;sketch=null;cancelPull?.();doc=history.undo();drafts.clear();if(lastNotice?.undo){undoneNotice=lastNotice;lastNotice=null;}runCheck();ctx.render();ctx.onHistory();}
- function redoEdit(){if(!history?.canRedo)return;sketch=null;cancelPull?.();doc=history.redo();drafts.clear();if(undoneNotice){lastNotice=undoneNotice;undoneNotice=null;}runCheck();ctx.render();ctx.onHistory();}
+ function undoEdit(){if(!history?.canUndo)return;sketch=null;cancelPull?.();doc=history.undo();elementsNotice=null;drafts.clear();if(lastNotice?.undo){undoneNotice=lastNotice;lastNotice=null;}runCheck();ctx.render();ctx.onHistory();}
+ function redoEdit(){if(!history?.canRedo)return;sketch=null;cancelPull?.();doc=history.redo();elementsNotice=null;drafts.clear();if(undoneNotice){lastNotice=undoneNotice;undoneNotice=null;}runCheck();ctx.render();ctx.onHistory();}
  // an open Fixed temperature, or a generated selection's page, follows its feature after an edit, Undo or Redo
  let openFeatureNames=[];
  function followNode(){const r=followedNode(selection,doc,routeNow(),lastGood,check,openFeatureNames);selection=r.selection;openFeatureNames=r.names;}
@@ -2174,7 +2181,7 @@ if(isPrestressedRecord(r))return noted+loadedModesRunPage(i,r);
  function renderDock(){
   const box=$('mp-messages');if(!box)return;box.hidden=!shown;if(!shown)return;
   box.dataset.m3State=checking?'checking':'checked';box.dataset.m3Checks=String(answers);      // the browser checks wait on these
-  const parts=[];
+  const parts=elementsNotice?[`<div class="mp-message info" data-m3-elements-notice><p data-cad-ko="${esc(ELEMENT_WORDS.ko[elementsNotice])}">${esc(ELEMENT_WORDS.en[elementsNotice])}</p></div>`]:[];
   if(refused){const m=refusalMessage(refused);
    // V10: a cylinder across a domain side: the plain suggestion first, the engine's sentence and key under Details
    const a=crossingAdvice(refused,doc,lastDomain);if(a)confirmAdvice(a,refused);

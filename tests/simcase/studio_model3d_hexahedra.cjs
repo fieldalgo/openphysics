@@ -64,6 +64,24 @@ test('the element order goes along between the two kinds, and nowhere else',()=>
  assert.equal(Object.values(N.addModes(fixture('model3d-elasticity-run-record.json').document).doc.physics)[0].element_order,undefined);
 });
 
+test('a model of layers and boxes starts Structure on hexahedra, and any other shape or kind does not',async()=>{
+ const V=await import(STATIC+'workspace-model3d-moisture-edit.mjs');
+ const card=()=>JSON.parse(fs.readFileSync(path.join(__dirname,STATIC,'model3d-layer-stack-3d.json'),'utf8')),to=(doc,edit)=>V.changedPhysics(doc,edit);
+ const start=to(card(),E.addStructure(card()));
+ assert.equal(H.elementChoice(start.doc),'hexahedron:1');assert.equal(start.notice,E.addStructure(card()).notice);        // a text of the language table, unchanged
+ // a choice made is kept, and going to frequencies and back as well
+ const tets=H.setElementChoice(start.doc,'tetrahedron');
+ for(const doc of [tets,start.doc])assert.equal(H.elementChoice(to(N.addModes(doc).doc,E.addStructure(N.addModes(doc).doc)).doc),H.elementChoice(doc));
+ // leaving the two kinds gives the mesh back
+ const left=to(start.doc,E.removeSolid(start.doc));
+ assert.deepEqual(left.doc.mesh,card().mesh);assert.equal(H.followElements(start.doc,left.doc,true).said,'left');
+ // a round, a local size, an orthotropic material: tetrahedra, as before
+ for(const change of [d=>d.geometry.components.stack3d.features.push({name:'c',type:'cylinder'}),d=>{d.geometry.components.stack3d.features[1].element_size=2;},
+  d=>{d.mesh.controls=[{}];},d=>{d.materials.Cu.orthotropic={};}]){
+  const doc=card();change(doc);assert.equal(H.elementChoice(E.addStructure(doc).doc),'tetrahedron');assert.equal(H.elementChoice(to(doc,E.addStructure(doc)).doc),'tetrahedron');
+ }
+});
+
 test('the colour bar names the quantity and its unit on hexahedra as on tetrahedra',async()=>{
  const L=await import(STATIC+'workspace-model3d-legend.mjs');
  for(const modes of [false,true]){
@@ -84,6 +102,42 @@ test('a refusal of hexahedra says in both languages where to choose tetrahedra',
  // both sentences name the control and the choice by the words on the screen
  assert.ok(H.STRINGS.en.use_tetrahedra.includes(H.STRINGS.en.label)&&H.STRINGS.en.tetrahedron.startsWith('Tetrahedra'));
  assert.ok(H.STRINGS.ko.use_tetrahedra.includes(K.model3dKorean('Element type'))&&K.model3dKorean('Tetrahedra, 4 nodes').startsWith('사면체'));
+});
+
+test('hexahedra that Studio chose go when a shape no longer fits; those that the user chose stay',async()=>{
+ const {Model3dHistory}=await import(STATIC+'workspace-model3d-history.mjs'),V=await import(STATIC+'workspace-model3d-moisture-edit.mjs');
+ const card=JSON.parse(fs.readFileSync(path.join(__dirname,STATIC,'model3d-layer-stack-3d.json'),'utf8'));
+ let doc=card,said;const history=new Model3dHistory(card);
+ // the page's commit: the edit, then whose choice it was, kept with the entry
+ const commit=next=>{const e=H.followElements(doc,next,!!history.state?.studio_elements);said=e.said;doc=e.doc;if(history.record(doc)&&e.mine)history.setState({studio_elements:true});};
+ const round=d=>{const out=structuredClone(d);out.geometry.components.stack3d.features.push({name:'pin',type:'cylinder',axis:'z',cx:50,cy:50,r:10,zmin:0,zmax:100,material:'Cu'});return out;};
+ const start=()=>commit(V.changedPhysics(doc,E.addStructure(doc)).doc);
+ start();assert.equal(said,'started');commit(E.setSolidSupport(doc,'z0','fixed'));assert.equal(H.elementChoice(doc),'hexahedron:1');assert.equal(said,null);
+ const boxes=JSON.stringify(doc);
+ commit(round(doc));
+ assert.equal(H.elementChoice(doc),'tetrahedron');assert.equal(said,'unfit');assert.equal(doc.physics.solid.element_order,undefined);
+ assert.equal(doc.geometry.components.stack3d.features.length,3);                       // the shape is there
+ // Undo gives the boxes and the choice back, still Studio's
+ doc=history.undo();assert.equal(JSON.stringify(doc),boxes);
+ commit(round(doc));assert.equal(H.elementChoice(doc),'tetrahedron');
+ // chosen in Mesh 1: the user's, so the engine's refusal stays
+ doc=history.undo();commit(H.setElementChoice(doc,'hexahedron:2'));commit(round(doc));
+ assert.equal(H.elementChoice(doc),'hexahedron:2');assert.equal(said,null);
+ // a rectangular extrude fits the grid, a local element size does not
+ doc=history.undo();doc=history.undo();
+ const block=structuredClone(doc);block.geometry.components.stack3d.features.push({name:'e',type:'extrude',profile:{type:'rect'}});
+ commit(block);assert.equal(H.elementChoice(doc),'hexahedron:1');
+ const local=structuredClone(doc);local.mesh.controls=[{}];commit(local);assert.equal(H.elementChoice(doc),'tetrahedron');
+});
+
+test('Studio takes its own hexahedra back when the check counts too many; Undo takes back the edit',async()=>{
+ const {Model3dHistory}=await import(STATIC+'workspace-model3d-history.mjs');
+ for(const [mesh,many] of [[{ok:true,estimate:{hexahedra:6000,nodes:7000}},false],[{ok:true,estimate:{hexahedra:6001,nodes:7001}},true],[{ok:true,estimate:{tetrahedra:90000}},false],
+  [{ok:false,code:'E-MESH-ESTIMATE'},true],[{ok:false,code:'E-MESH-COUNT'},true],[{ok:false,code:'E-3D-COMBINATION'},false],[null,false]])assert.equal(H.tooManyHexahedra(mesh),many);
+ const before={a:1},history=new Model3dHistory(before);history.record({a:2});history.setState({studio_elements:true});const at=history.revision;
+ history.amend({a:3});assert.deepEqual(history.doc,{a:3});assert.equal(history.state,null);assert.ok(history.revision>at);assert.equal(history.length,2);
+ assert.deepEqual(history.undo(),before);assert.deepEqual(history.redo(),{a:3});
+ assert.ok(H.STRINGS.en.many&&H.STRINGS.ko.many);
 });
 
 test('S10: a session holds the records, reads them back, and recovery keeps their values',()=>{

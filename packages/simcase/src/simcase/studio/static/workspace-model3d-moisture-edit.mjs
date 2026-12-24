@@ -16,6 +16,7 @@ import {usedMaterials} from './workspace-model3d-wave.mjs';
 import {MOISTURE,HYGROTHERMAL,isMoistureKind,moistureName} from './workspace-model3d-moisture.mjs';
 import {threeValues,shownValue as text,keepDirections,removeAxes} from './workspace-model3d-directions.mjs';
 import {unitsOf,inSi} from './workspace-units.mjs';
+import {startElements} from './workspace-model3d-cells.mjs';
 
 export const STRINGS=Object.freeze({
  en:Object.freeze({
@@ -296,9 +297,9 @@ export function leaveMoisture(before,edit){
 
 /** After an edit {doc, notice} that changed the physics: what the new kind refuses goes too, with a notice: the moisture
  * values (leaveMoisture), and the orthotropic records and conductivities of three values it does not read
- * (keepDirections). The axes stay with the values they still turn. `regions` are the check's. */
+ * (keepDirections). The axes stay with the values they still turn. The elements go with the kind (startElements). `regions` are the check's. */
 export function changedPhysics(before,edit,regions=[]){
- const left=leaveMoisture(before,edit);if(left.doc===before)return left;
+ const left=startElements(before,leaveMoisture(before,edit));if(left.doc===before)return left;
  const out=copy(left.doc),gone=keepDirections(before,out,regions);
  if(JSON.stringify(out)===JSON.stringify(left.doc))return left;
  return {doc:out,notice:[left.notice,gone.records?W.records_left:null,gone.conductivities?W.conductivities_left:null].filter(Boolean).join(' ')||null};

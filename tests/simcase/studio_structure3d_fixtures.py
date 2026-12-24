@@ -25,7 +25,7 @@ def _card(entry, density):
 
 
 def structure_card() -> dict:
-    """Card 1 with Structure: z0 fixed, a traction of 1 MPa in x on x1 (the screen's physics.solid)."""
+    """Card 1 with Structure on tetrahedra (the screen starts it on hexahedra since 2026-12-24): z0 fixed, a traction of 1 MPa in x on x1 (the screen's physics.solid)."""
     return _card({"type": "mechanics.elasticity3d", "supports": {"z0": "fixed"},
                   "traction": {"x1": ["1 MPa", "0 MPa", "0 MPa"]}}, density=False)
 

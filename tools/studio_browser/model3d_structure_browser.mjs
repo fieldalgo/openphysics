@@ -150,7 +150,8 @@ try {
       older = {words, refused: !!words && words.includes(modes ? 'mechanics.modes3d' : 'mechanics.elasticity3d')};
       await old.close();
     }
-    record(`B4 ${kind}`, b4.version === 2 && b4.result === (modes ? 'mechanics-modes3d-run-v1' : 'mechanics-elasticity3d-run-v1')
+    record(`B4 ${kind}`, b4.version === 2 && b4.result === (modes ? 'mechanics-modes3d-run-v1' : 'mechanics-elasticity3d-hexahedra-run-v1')   // Studio starts card 1 on hexahedra
+     
       && b4.digestEqual && b4.documentEqual && b4.valuesEqual && (older === null || older.refused), {...b4, older});
     record(`B3 ${kind}`, Math.max(...heaps) <= HEAP_MB && !seen.pageErrors.length,
       {seconds, recordBytes: first.length, heapMb: heaps.map(h => Number(h.toFixed(1))), maxHeapMb: Number(Math.max(...heaps).toFixed(1))});

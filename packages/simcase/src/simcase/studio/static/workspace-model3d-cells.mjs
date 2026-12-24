@@ -10,7 +10,7 @@ const SIBLING=Object.freeze({[HEX_ELASTIC_RECORD]:'mechanics-elasticity3d-run-v1
 /** The record format whose pages, fields and rows a record takes: its own, or its tetrahedral sibling's. */
 export const recordKind=result=>Object.hasOwn(SIBLING,result??'')?SIBLING[result]:result;
 
-const KINDS=new Set(['mechanics.elasticity3d','mechanics.modes3d']);
+const ELASTIC='mechanics.elasticity3d',KINDS=new Set([ELASTIC,'mechanics.modes3d']);
 const isObject=x=>x!==null&&typeof x==='object'&&!Array.isArray(x);
 const entry=doc=>{const list=Object.entries(isObject(doc?.physics)?doc.physics:{});return list.length===1&&isObject(list[0][1])?list[0]:null;};
 export const STRINGS=Object.freeze({
@@ -18,6 +18,8 @@ export const STRINGS=Object.freeze({
   hexahedron_other:'Hexahedra',
   note:'Hexahedra bend correctly with one cell through a thin plate; tetrahedra of 4 nodes are far too stiff there. They need boxes, slab layers and rectangular extrudes only, and one element size.',
   use_tetrahedra:'Hexahedra do not take this model. To go on, choose Tetrahedra under Element type in Mesh 1.',
+  started:'The mesh is of hexahedra, which bend correctly; Mesh 1 changes it.',left:'The mesh is of tetrahedra again.',many:'The mesh is of tetrahedra: the sides of each box would cut the whole model, into so many hexahedra that they are slow to solve or not solved. Boxes in line need fewer.',
+  unfit:'The mesh is of tetrahedra now: hexahedra take boxes, layers and rectangular extrudes of one element size only.',
   tetrahedra:'tetrahedra',hexahedra:'hexahedra of {nodes} nodes',Hexahedra:'Hexahedra',nodes_per_cell:'Nodes per hexahedron',
   aspect:'Longest side over shortest',mean:'Largest cell mean of the von Mises stress',
   corners:'Stress is the value at the corners of each hexahedron. Neighbouring cells are not averaged, so the colour can jump between them; the mean of a cell leaves out the bending inside it.'}),
@@ -25,6 +27,8 @@ export const STRINGS=Object.freeze({
   hexahedron_other:'육면체',
   note:'육면체는 얇은 판의 두께에 셀 하나로도 바르게 휩니다. 4절점 사면체는 거기서 지나치게 뻣뻣합니다. 상자, 전면 층, 사각 단면 extrude에만 쓸 수 있고 요소 크기는 하나입니다.',
   use_tetrahedra:'육면체로는 이 모델을 풀 수 없습니다. 메시 1의 요소 종류에서 사면체를 고르면 됩니다.',
+  started:'메시는 바르게 휘는 육면체입니다. 메시 1에서 바꿀 수 있습니다.',left:'메시는 다시 사면체입니다.',many:'메시는 사면체입니다. 상자마다 옆면이 모델 전체를 가르므로 육면체가 너무 많아져, 풀이가 느리거나 풀리지 않습니다. 상자의 줄을 맞추면 줄어듭니다.',
+  unfit:'이제 메시는 사면체입니다. 육면체는 요소 크기가 하나인 상자, 층, 사각 단면 extrude에만 쓸 수 있습니다.',
   tetrahedra:'사면체',hexahedra:'{nodes}절점 육면체',Hexahedra:'육면체',nodes_per_cell:'육면체의 절점 수',
   aspect:'가장 긴 변 / 짧은 변',mean:'셀 평균 von Mises 응력의 최댓값',
   corners:'응력은 육면체마다 꼭짓점의 값입니다. 이웃 셀과 평균하지 않아 셀 사이에서 색이 끊길 수 있습니다. 셀 평균에는 셀 안의 굽힘이 빠집니다.'}),
@@ -61,6 +65,44 @@ export function keepElementOrder(from,to){
 }
 /** Whether a refusal is of the hexahedra: the engine then names the document's key, and Messages adds where Studio changes it (use_tetrahedra). */
 export const refusesHexahedra=(doc,...refusals)=>doc?.mesh?.element_type==='hexahedron'&&refusals.some(text=>/\bmesh\.element_type\b|\bhexahedra\b|\bdisplacement unknowns\b/.test(text??''));
+/** Whether every face of the model is normal to x, y or z and one element size holds for all of it: slab layers, boxes, rectangular extrudes. */
+function fitsGrid(doc){
+ const parts=Object.values(isObject(doc.geometry?.components)?doc.geometry.components:{}),part=parts[0];
+ return parts.length===1&&part?.dimension==='3d'&&Array.isArray(part.features)&&!doc.mesh?.controls&&!doc.results?.derived&&!doc.results?.mesh_check
+  &&part.background?.element_size===undefined&&!Object.values(doc.materials??{}).some(m=>isObject(m)&&m.orthotropic!==undefined)
+  &&part.features.every(f=>f.element_size===undefined&&(f.type==='box'||f.type==='layers'&&(f.layers??[]).every(l=>l.footprint===undefined)||
+   f.type==='extrude'&&(f.profile?.type??f.profile_type)==='rect'));
+}
+/** The document and notice of a change of the physics with the elements that go with it. A model of slab layers and boxes starts Structure on hexahedra of 8 nodes: the
+ * first model's four-node tetrahedra moved it 9 % too little, these 1 %. A document that already has a choice, or had one of the two kinds, keeps
+ * its own. A kind that takes no hexahedra gives the choice back, as it would refuse it. */
+export function startElements(before,edit){
+ const from=entry(before)?.[1].type,to=entry(edit.doc)?.[1].type,hex=edit.doc.mesh?.element_type;
+ if(edit.doc===before||KINDS.has(from)===KINDS.has(to))return edit;
+ if(to===ELASTIC&&hex===undefined&&fitsGrid(edit.doc))return {...edit,doc:setElementChoice(edit.doc,'hexahedron:1')};
+ if(!KINDS.has(to)&&hex==='hexahedron')return {...edit,doc:setElementChoice(edit.doc,'tetrahedron')};
+ return edit;
+}
+/** More nodes than this, and hexahedra that Studio chose go back to tetrahedra. The sides of every box cut the whole model, so boxes that are not in
+ * line multiply the cells. Measured on 8-node hexahedra, one thread (2026-12-24): 52 layouts up to 7,000 nodes take at most 7.7 s, 8,000 nodes 9 to
+ * 13 s, 14,000 nodes 40 s, and from 23,000 on vias out of line are not solved at all, where tetrahedra take 3 to 16 s. */
+export const MOST_STARTED_NODES=7000;
+/** Whether the check's answer for the mesh (its exact count, or a refusal of the count) says that Studio's hexahedra are too many. */
+export const tooManyHexahedra=mesh=>mesh?.ok===false?['E-MESH-ESTIMATE','E-MESH-COUNT'].includes(mesh.code):mesh?.estimate?.hexahedra!==undefined&&mesh.estimate.nodes>MOST_STARTED_NODES;
+/**
+ * An edit of a document whose hexahedra Studio chose (`mine`, kept with each Undo entry): {doc, said, mine}, `said` the key of the words
+ * that Messages shows (started, left, unfit; many comes with the check's count), or null. When the grid no longer fits, a cylinder or a
+ * local size, say, the document goes back to tetrahedra, because nobody asked for the hexahedra. A choice made in Mesh 1 is the user's, and stays.
+ */
+export function followElements(before,next,mine){
+ const hex=next?.mesh?.element_type==='hexahedron',from=entry(before)?.[1].type,to=entry(next)?.[1].type;
+ if(!hex)return {doc:next,said:before?.mesh?.element_type==='hexahedron'&&KINDS.has(from)&&!KINDS.has(to)?'left':null,mine:false};
+ const started=before?.mesh?.element_type===undefined&&!KINDS.has(from)&&to===ELASTIC;           // startElements
+ if(started)mine=true;
+ else if(elementChoice(before)!==elementChoice(next))mine=false;
+ if(!mine||fitsGrid(next))return {doc:next,said:started?'started':null,mine};
+ return {doc:setElementChoice(next,'tetrahedron'),said:'unfit',mine:false};
+}
 /** Mesh 1's control, or '' (offersElements). */
 export function elementsHtml(doc,esc){
  if(!offersElements(doc))return '';

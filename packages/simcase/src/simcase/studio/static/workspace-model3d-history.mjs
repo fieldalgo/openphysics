@@ -72,6 +72,8 @@ export class Model3dHistory{
   this.#prune();
   this.at=this.stored.length-1;this.revision=++revisionClock;return true;
  }
+ /** Write the current entry anew, as a document the same edit led to; its state goes, and Undo still takes back that one edit. */
+ amend(doc){this.stored[this.at]=this.#pack(doc);this.states[this.at]=null;this.#prune();this.revision=++revisionClock;}
  /** The view's state of the current entry (null when none was set), and setting it; the document and
   * the revision do not change. */
  get state(){return this.states[this.at]??null;}

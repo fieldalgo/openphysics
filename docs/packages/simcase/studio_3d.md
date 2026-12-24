@@ -513,9 +513,27 @@ over, loads do not) or removes it.
 
 #### On hexahedra
 
-For Structure and Natural frequencies, Mesh 1 has **Element type**: *Tetrahedra, 4 nodes* (the default), *Hexahedra, 8 nodes*
+For Structure and Natural frequencies, Mesh 1 has **Element type**: *Tetrahedra, 4 nodes*, *Hexahedra, 8 nodes*
 or *Hexahedra, 27 nodes*. The choice writes [`mesh.element_type` and `element_order`](mechanics_elasticity3d.md#hexahedra) in one edit, and
-going back to tetrahedra removes both. Nothing is chosen for you.
+going back to tetrahedra removes both.
+
+**Add Structure** starts a model of slab layers, boxes and rectangular extrudes on hexahedra of 8 nodes, and says so. On the layer stack card every displacement is
+then within 0.8 % of the largest one, in half a second; its four-node tetrahedra were up to 9 % off. Every other shape, a model with an element
+size of its own on a part, an orthotropic material and natural frequencies start on tetrahedra. A choice you made is kept, and a kind that takes no hexahedra goes back
+to tetrahedra. So does a model whose hexahedra you did not choose when you add a cylinder, another round shape, an element size on a part or an orthotropic material, and Messages says so. Hexahedra that you chose in
+Mesh 1 stay, and such a shape is refused until you choose tetrahedra. After a file is opened or recovered, its hexahedra count as chosen.
+
+Studio's own hexahedra also go back to tetrahedra, with a word, when the exact count of the grid is over 7,000 nodes: the sides of each box cut the whole model, so boxes that are not in line multiply
+the cells. The count needs the materials and a support, so this happens at the edit that completes the model, before its first run. The limit was chosen from 49 layouts (2026-12-24, 8-node hexahedra, one thread): the card with 2 to 20 small vias or 3 to 15 larger boxes out of line, vias in line, the card on finer meshes, and 3 to 15 parts on a board.
+
+| Nodes | Hexahedra | Tetrahedra of the same models |
+|---|---|---|
+| up to 7,000 (27 layouts) | at most 5.5 s | 1.7 to 13 s |
+| 7,200 to 10,400 (7) | 3 to 24 s | 2 to 10 s |
+| 12,200 to 21,400 (7) | 8 to 99 s | 3 to 25 s |
+| 23,000 to 36,000, vias out of line (6) | not solved | 3 to 16 s |
+
+Judged on 25 new layouts up to 7,000 nodes, criterion fixed before, all solved within 10 s: met, at most 7.7 s. Where the hexahedra fit, they are worth it: on the board with parts the four-node tetrahedra deflected a quarter of what the hexahedra did.
 
 - **When.** A plate, a strip or a cantilever: hexahedra bend correctly with one cell through the thickness, where four-node
   tetrahedra are far too stiff. A plate 20 × 10 × 0.5 mm clamped on one side at 1 mm gives its first frequency as 1,045 Hz on

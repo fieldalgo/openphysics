@@ -51,6 +51,7 @@ from simcase import (Document, DocumentError, mesh3d_from_arrays, run, solve_ela
 from simcase.studio import app, elasticity3d_runs, heat3d_runs, model3d_api, modes3d_runs  # noqa: E402
 
 import test_mechanics_elasticity3d as me  # noqa: E402
+from studio_structure3d_fixtures import structure_card  # noqa: E402
 import test_mechanics_modes3d as mm  # noqa: E402
 
 WAIT = 600.0
@@ -241,7 +242,7 @@ def test_e1r_the_structure_record_keeps_its_values_and_surface_fields(client):
     run_id = done(client, solid(me.card1()))
     record = client.get(f"/api/model3d/runs/{run_id}/record").json()
     assert set(record) == {"result", "run", "document", "document_sha256", "values", "mesh", "maps", "surface", "warnings"}
-    assert [w["code"] for w in record["warnings"]] == ["W-P1-LOCKING"]         # 9 % off on this mesh
+    assert [w["code"] for w in record["warnings"]] == ["W-P1-LOCKING"]         # 13 % off on this mesh
     assert set(record["values"]) == {"run", "component", "document_sha256", "maximum_displacement",
                                      "maximum_von_mises_stress_by_region", "reaction_force_by_support",
                                      "strain_energy", "force_imbalance", "mesh"}
@@ -253,6 +254,15 @@ def test_e1r_the_structure_record_keeps_its_values_and_surface_fields(client):
     nodes = len(model3d_api.runs.get(run_id).kept.surface["surface_nodes"])
     u = np.frombuffer(base64.b64decode(surface["displacement"]), dtype="<f4")
     assert len(u) == 3 * nodes
+
+
+def test_the_first_model_with_a_cylinder_runs_on_tetrahedra_and_warns(client):
+    """Studio's own hexahedra go when a round shape comes (studio_model3d_hexahedra.cjs); what is left is coarse, and says so."""
+    doc = structure_card()
+    doc["geometry"]["components"]["stack3d"]["features"].append(
+        {"name": "pin", "type": "cylinder", "axis": "z", "cx": 50, "cy": 50, "r": 10, "zmin": 0, "zmax": 100, "material": "Cu"})
+    record = client.get(f"/api/model3d/runs/{done(client, doc)}/record").json()
+    assert record["result"] == "mechanics-elasticity3d-run-v1" and "W-P1-LOCKING" in [w["code"] for w in record["warnings"]]
 
 
 # ----------------------------------------------------------------------------- E2
