@@ -516,6 +516,24 @@ def _coarse_mesh(doc, warning):
         doc.diagnostics.append(found)
 
 
+#: |sum F.u| / sum |F.u| of the interface below which the two sides' loads are told to cancel (0.39 at most in 78 plates behind a
+#: cylinder, 0.49 at least in 87 blocks, walls and hanging plates)
+BALANCED = 0.4
+
+
+def _balanced_load(doc, ratio):
+    """``I-FSI-BALANCED-LOAD`` where the displacement is a small difference of the loads on the sides of the solid."""
+    from physmat.units import Diagnostic
+    if not ratio < BALANCED:
+        return
+    found = Diagnostic("I-FSI-BALANCED-LOAD", _entry(doc)[2], (
+        f"the fluid's forces on the sides of the solid almost cancel: their work on its displacement is {ratio:.2g} of the sum of its "
+        "parts. The displacement is a small difference of large loads, and a mesh that gives the drag well can miss it by 10 to 30 %, "
+        "which the mesh check does not see. Halve the cells of the solid and of the fluid beside it, and compare the displacement"))
+    if not any(d.code == found.code and d.path == found.path for d in doc.diagnostics):
+        doc.diagnostics.append(found)
+
+
 def _thin_diagnostics(doc, meshed):
     from physmat.units import Diagnostic
     comp = doc.component
@@ -841,6 +859,7 @@ def run(doc, verbose=True):
                     _coarse_mesh(doc, item.message)
                 else:
                     warnings.warn_explicit(item.message, item.category, item.filename, item.lineno)
+            _balanced_load(doc, solved.interface_work_ratio)
         else:
             solved = solve_transient_fsi_2d(meshed.mesh, **kwargs)
     except (FsiConvergenceError, SolidConvergenceError) as exc:
@@ -1255,7 +1274,8 @@ class Fsi2DRunResult:
             out["coupling_history"] = [float(h) for h in s.coupling_history]
             out["mesh_check"] = {"solid_recovery_share": float(s.solid_recovery_share),
                                  "fluid_recovery_share": float(s.fluid_recovery_share),
-                                 "fluid_inertia_ratio": float(s.fluid_inertia_ratio)}
+                                 "fluid_inertia_ratio": float(s.fluid_inertia_ratio),
+                                 "interface_work_ratio": float(s.interface_work_ratio)}
             force = np.asarray(s.interface_force).sum(axis=0)
             out["interface_force_per_depth"] = {"unit": "N/m", "values": [float(force[0]), float(force[1])]}
         out["save_fields"] = doc.si["results"]["save_fields"]
