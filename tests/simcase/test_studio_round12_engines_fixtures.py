@@ -124,9 +124,7 @@ def compare(fresh, kept):
 def test_the_fixture_is_the_route_s_record(client, name):
     fresh = nf.fresh_record(client, make(name), CASES[name][1], fx.mesh_path(name))
     kept = json.loads((FIXTURES / name).read_text(encoding="utf-8"))
-    # the topology document's mesh is coarse and its run warns since 2026-12-23; the kept record is older and stays as it was
-    codes = [w["code"] for w in fresh.pop("warnings", [])]
-    assert codes == (["W-P1-LOCKING"] if name == "model3d-topology-run-record.json" else [])
+    assert not fresh.pop("warnings", [])
     problems, worst = compare(fresh, kept)
     print(f"{name}: exact apart from solve rounding {not problems}; largest solve difference "
           f"{worst['f64']:.3g} (float64, of its scale), {worst['f32']:.3g} (float32 arrays, of their largest entry)")

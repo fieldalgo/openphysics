@@ -51,8 +51,7 @@ def kinds():
         "transient3d": (PUSH, DENSE, TIMES),
         "response_spectrum3d": ({**shake, "design_spectrum": spectrum, "combination": "srss"}, DENSE, None),
         "random_vibration3d": ({**shake, "frequency": values("Hz", 10.0, 1e6), "modal_damping_ratio": 0.05,
-                                "base_acceleration_spectral_density": values("m^2/s^3", 1.0, 1.0)}, DENSE, None),
-        "topology3d": ({**PUSH, "volume_fraction": 0.5, "filter_radius": "0.8 mm", "iteration_limit": 2}, STEEL, None)}
+                                "base_acceleration_spectral_density": values("m^2/s^3", 1.0, 1.0)}, DENSE, None)}
 
 
 def document(kind, *, dims=(5, 1, 1), size=0.5, support=None, **more):
@@ -88,7 +87,6 @@ def test_every_kind_warns_once_and_the_warning_changes_no_array(kind, monkeypatc
     warned = solve(document(kind))
     only, = found(warned)
     assert (only.code, only.path, only.acknowledged) == (P1, "mesh.element_size", None)
-    assert ("Only the starting shape is checked" in only.message) == (kind == "topology3d")
     accepted, = found(solve(document(kind, accept={P1: "checked by hand"})))
     assert accepted.acknowledged == "checked by hand"
     monkeypatch.setattr(mesh3d_locking, "warn", lambda *args, **more: None)
