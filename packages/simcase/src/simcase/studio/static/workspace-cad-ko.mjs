@@ -1075,6 +1075,21 @@ const materialName = (doc, id) => { const m = (doc?.materials ?? []).find(x => x
 /** What to do when the server has no CAD worker or one of another release (cad_replay.WORKER_INSTALL), EN and KO. */
 const WORKER_INSTALL = Object.freeze(['Install the openphysics-cad-worker wheel built from the same commit (tools/studio_cad/build_wheel.py), or set OPENPHYSICS_CAD_WORKER to the path of a worker built from these sources (tools/studio_cad/build.py).',
   '같은 커밋으로 지은 openphysics-cad-worker 휠(tools/studio_cad/build_wheel.py)을 설치하거나, OPENPHYSICS_CAD_WORKER에 이 소스로 지은 작업기의 경로를 지정하세요(tools/studio_cad/build.py).']);
+/**
+ * Why a STEP file cannot open as an assembly (cad_document_v16.md section 4.2.2), {en, ko}, as the import dialog says it
+ * beside the part import, which stays open: a placement that mirrors or scales, the assembly limits, or the size.
+ */
+export function assemblyRefusalText({code, params = {}} = {}) {
+  const p = params ?? {}, tail = [' "Chosen solids into a part" imports its solids as before.', ' "고른 솔리드를 부품으로"는 솔리드를 전처럼 가져옵니다.'];
+  if (code === 'CAD_IMPORT' && IMPORT_REASONS[p.reason]) {
+    const [en, ko] = IMPORT_REASONS[p.reason](p);
+    return {en: `This file cannot open as an assembly: ${en}.${tail[0]}`, ko: `이 파일은 조립체로 열 수 없습니다: ${ko}.${tail[1]}`};
+  }
+  const words = cadRefusal({code, params: p}, null, {kept: false});
+  return words ? {en: `This file cannot open as an assembly. ${words.en}`, ko: `이 파일은 조립체로 열 수 없습니다. ${words.ko}`}
+    : {en: 'This file cannot open as an assembly.', ko: '이 파일은 조립체로 열 수 없습니다.'};
+}
+
 export function cadRefusal({code, params = {}, path = null} = {}, doc = null, {kept: keptModel = true, during = null, h_mm = null} = {}) {
   const p = params ?? {}, at = cadPathSubject(doc, path);
   const where = at ? [` (${at.en})`, ` (${at.ko})`] : ['', ''];
@@ -1959,6 +1974,14 @@ export function cadRefusal({code, params = {}, path = null} = {}, doc = null, {k
       if (/^\/conditions\/\d+$/.test(path ?? '') && doc?.conditions?.[Number(path.split('/')[2])]?.kind === 'displacement')
         return pair(`A prescribed displacement needs at least one of its x, y and z components${where[0]}.`, `변위 지정에는 x, y, z 성분이 하나 이상 있어야 합니다${where[1]}.`);
       return pair(`The CAD document has an unknown, missing or wrongly typed entry${where[0]}.`, `CAD 문서에 모르는 항목, 빠진 항목 또는 형식이 틀린 항목이 있습니다${where[1]}.`);
+    case 'CAD_SIZE': {
+      // version 7 section 10; version 16 section 4.2.4: an assembly built from a file, refused before any part is read
+      const kib = Number.isFinite(Number(p.bytes)) ? (Number(p.bytes) / 1024).toFixed(1) : null;
+      if (kib)
+        return pair(`The assembly would hold ${kib} KiB without the file's text, more than the 128 KiB a model holds: often very many long names, a Korean character taking 3 bytes. Shorten the names in the CAD program, or import the solids you need into a part.`,
+          `조립체가 파일 내용을 빼고도 ${kib} KiB가 되어, 모델이 담는 128 KiB를 넘습니다. 흔히 긴 이름이 매우 많을 때이며, 한글은 글자마다 3바이트입니다. CAD 프로그램에서 이름을 줄이거나, 필요한 솔리드만 한 부품으로 가져오세요.`, false);
+      return pair('The CAD document exceeds 128 KiB without its files\' text.', 'CAD 문서가 파일 내용을 빼고도 128 KiB를 넘습니다.');
+    }
     case 'CAD_UNIT':
       return pair('The length unit must be mm, cm, m or in.', '길이 단위는 mm, cm, m, in 중 하나여야 합니다.');
     case 'CAD_VERSION': {
