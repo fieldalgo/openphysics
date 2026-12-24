@@ -207,6 +207,26 @@ def test_backflow_through_an_edge_with_no_condition_is_refused():
                                    body_force_density=force, inflow_conformation={"left": c})
 
 
+
+@pytest.mark.parametrize("n, g", [(4, 9.81), (4, 9810.0), (16, 9810.0)])
+def test_a_fluid_at_rest_under_gravity_is_not_refused_for_rounding(n, g, record_property):
+    """Post hoc (review): a box held by its walls with a stress-free top, at rest under a body force. The solved
+    velocity is rounding (u . n down to -1.3e-13 m/s at n 16, g 9810, measured), which A5's -1e-12 max |u| alone
+    refused; the loads' rounding floor (BACKFLOW_ROUNDING eps sum |load| / eta_0, 2.2e-10 m/s there) keeps it."""
+    from galerkin.mesh import rectangle_mesh
+    mesh = rectangle_mesh(1.0, 1.0, n, n, diagonals="alternating")
+    model = ve.OldroydB(polymer_viscosity=0.41, relaxation_time=0.1)
+    wall = (0.0, 0.0)
+    result = ve.solve_viscoelastic_flow(mesh, model=model, solvent_viscosity=0.59, mass_density=1.0,
+                                        prescribed_velocity={"left": wall, "right": wall, "bottom": wall},
+                                        body_force_density=(0.0, -g))
+    speed = float(np.max(np.abs(result.velocity)))
+    floor = ve.BACKFLOW_ROUNDING * np.finfo(float).eps * g / 1.0                 # sum |load| = g A, eta_0 = 1 Pa s
+    record_property("largest_speed", speed)
+    assert speed <= floor / 100, (speed, floor)
+    assert np.max(np.abs(result.pressure - g * (1.0 - mesh.nodes[:, 1]))) <= 1e-9 * g   # hydrostatic, p = 0 on top
+
+
 def _page_texts():
     from pathlib import Path
     root = Path(__file__).resolve().parents[2] / "docs"
