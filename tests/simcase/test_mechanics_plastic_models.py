@@ -443,7 +443,7 @@ def test_ratcheting_converges_with_the_factors_and_a_long_path_is_taken():
     code, path, message = refusal(data, Document.validate)
     assert code == "E-DOMAIN" and "at most 2000 load factors" in message
     entry["load_factors"] = [1.0, 2.0, 3.0, 4.0]
-    assert "a list of numbers has at most 3 entries; write {'values': [...]}" in refusal(data, Document.validate)[2]
+    assert "a list of numbers has at most 3 entries; write a tagged array {'values': [...]}" in refusal(data, Document.validate)[2]
 
 
 def test_a_material_may_have_no_back_stress():
