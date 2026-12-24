@@ -3,7 +3,7 @@
 """Checks a frame run makes on its own answer (package-private; ``simcase.mechanics_frame`` calls ``after_solve``).
 
 ``W-FRAME-SUBDIVISION``: a frequency or load factor that falls by more than ``CHANGE`` when every beam is split in
-two again. ``W-FRAME-LARGE-DISPLACEMENT``: a linear static answer that equilibrium on the deformed frame changes by
+two again. ``W-SMALL-STRAIN`` (``simcase._small_strain``, whose test of the rotation this stands in for): a linear static answer that equilibrium on the deformed frame changes by
 more than ``DISPLACEMENT``, or that has no stable equilibrium there. Neither changes the reported answer; each
 costs further solves only where a cheap estimate does not already rule it out."""
 from __future__ import annotations
@@ -12,7 +12,7 @@ import math
 
 import numpy as np
 
-SUBDIVISION, LARGE = "W-FRAME-SUBDIVISION", "W-FRAME-LARGE-DISPLACEMENT"
+SUBDIVISION = "W-FRAME-SUBDIVISION"
 #: relative error of one member's closed-form estimate below which no second solve is made
 ESTIMATE = 0.005
 #: relative fall of a value on members split in two that is reported, and the fall that ends the search for a count
@@ -165,7 +165,7 @@ def _large_displacement(doc, model, solved):
         return
     finer = _finer(doc, lambda count: count * math.ceil(PARTS / count)) or _finer(doc, lambda count: count)
     if finer is None:
-        _note(doc, LARGE, "geometry.frame", "the displacements or axial forces are large enough for equilibrium on the "
+        _large(doc, "the displacements or axial forces are large enough for equilibrium on the "
               f"deformed frame to matter, and the frame is too large for the check (at most {MOST_MEMBERS} galerkin "
               "members); this linear answer may be off")
         return
@@ -173,7 +173,7 @@ def _large_displacement(doc, model, solved):
     from .mechanics_frame import _engine
     found = second_order_frame(_engine("solve_frame_3d")(model.nodes, model.members, **{**inputs, "stations": 2}),
                                model.element_member)
-    path, text = "geometry.frame", None
+    text = None
     if not found["converged"]:
         text = "no equilibrium of the deformed frame was found near this answer"
         if not found["below"]:
@@ -182,18 +182,27 @@ def _large_displacement(doc, model, solved):
         text = "the frame is not stable under these loads: they are above its buckling load"
     else:
         member = int(np.argmax(np.abs(found["members"])))
-        frame = [(found["change"], "the largest displacement", path),
-                 (found["reaction"], "the force or moment that moves a support", path)]
-        for change, what, where in (*sorted(frame, key=lambda item: -abs(item[0])), (
-                found["members"][member], f"the deflection of member {model.member_names[member]}",
-                f"{path}.members.{model.member_names[member]}")):
-            if abs(change) > DISPLACEMENT if where == path else abs(_error(change)) > MEMBER:
-                text, path = f"{what} {_off(change)}: equilibrium on the deformed frame changes it", where
-                break
-        if text and not found["below"]:
-            text = f"the loads are above the frame's linear buckling load, and {text}"
+        name = model.member_names[member]
+        deflection = (f"the bow of member {name} from the line between its ends" if found["bows"][member]
+                      else f"the deflection of member {name}")
+        frame = [(found["change"], "the largest displacement"),
+                 (found["reaction"], "the force or moment that moves a support")]
+        change, what = max(frame, key=lambda item: abs(item[0]))
+        if abs(change) <= DISPLACEMENT:
+            change, what = found["members"][member], deflection
+        if abs(change) > DISPLACEMENT if what != deflection else abs(_error(change)) > MEMBER:
+            text = f"{what} {_off(change)}: equilibrium on the deformed frame changes it"
+        if text and found["near"]:
+            text = (f"the loads are above the frame's linear buckling load, and {text}" if not found["below"] else
+                    f"the loads are more than 0.9 of the frame's linear buckling load, and {text}")
     if text:
-        _note(doc, LARGE, path, f"{text}; mechanics.frame3d is linear (small displacements)")
+        _large(doc, text)
+
+
+def _large(doc, text):
+    from ._small_strain import CODE, add
+    add(doc, CODE, f"physics.{next(iter(doc.si['physics']))}",
+        f"{text}; mechanics.frame3d is linear (small displacements)")
 
 
 def _error(change):

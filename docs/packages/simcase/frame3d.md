@@ -139,9 +139,8 @@ The types read `youngs_modulus`, `poisson_ratio`, `shear_modulus`, `mass_density
 
 | Key | Types | Meaning |
 |---|---|---|
-| `accept` | all | `{"W-NODE-ON-MEMBER": "reason"}`: acknowledges a warning of this page |
+| `accept` | all | `{"W-NODE-ON-MEMBER": "reason"}`: acknowledges a warning of [this page](#what-a-run-says-about-its-own-answer): `W-NODE-ON-MEMBER`, `W-FRAME-SUBDIVISION` or `W-SMALL-STRAIN` |
 | `held` | all | `{node: ["clamped"] or ["pinned"] or components}`, held at zero |
-| `accept` | all | `{"W-SMALL-STRAIN": "reason"}`: acknowledges the warning of [small-strain theory](mechanics_elasticity3d.md#small-strain-theory), which `mechanics.frame3d` can give. A member above its Euler load turns little and gets no warning: use `mechanics.frame_buckling3d` |
 | `springs` | all | `{node: {"uz": "5 kN/mm", "ry": "2 kN m"}}`: elastic supports in global axes (translational N/m, rotational N m per radian); refused on a held or prescribed component |
 | `prescribed` | static, buckling | `{node: {"uz": "2 mm", "ry": "0.01 rad"}}` |
 | `nodal_loads` | static, buckling | `[{"node": n, "force": [..], "moment": [..]}]` in global axes; one entry per node |
@@ -226,7 +225,8 @@ warned about, and the largest error without a warning was 2.6 %; in a lattice of
 3.6 %. Truss bars are not split, and their own bending is
 not part of the model.
 
-**`W-FRAME-LARGE-DISPLACEMENT`** (static): the solve is linear, so it is right only while the deflections are small.
+**`W-SMALL-STRAIN`** (static): the code that every linear mechanics document uses when its
+[theory does not hold](mechanics_elasticity3d.md#small-strain-theory), with a test of its own for frames. The solve is linear, so it is right only while the deflections are small.
 After it a cheap test looks at the rotations, the work of the axial forces on them and the margin to buckling, sideways
 buckling of a member bent about its stronger axis included; if that does not settle it, the frame is solved again with
 8 or more parts per member and equilibrium on the deformed members (large rotations, small strains, loads that keep
@@ -234,9 +234,9 @@ their directions). Reported are:
 
 - a largest displacement that this changes by more than 2.5 %;
 - a force or moment that moves a support (`prescribed`) changed by more than 2.5 %;
-- a member whose own deflection, across it or from the line between its ends, is more than 5 % off, however far the
+- a member whose own deflection, across it or its bow from the line between its ends, is more than 5 % off, however far the
   rest of the frame moves;
-- no equilibrium near the linear answer, an unstable one, or loads above the linear buckling load.
+- no equilibrium near the linear answer, an unstable one, or loads above the linear buckling load. From 0.9 of that load on, a warning says that buckling is near.
 
 Linear errors for scale:
 
@@ -251,8 +251,8 @@ Against an elastica solved apart, 600 random cantilevers, beams and columns gave
 - torsional buckling, plasticity and warping: without warping, sideways buckling of an open section (I) comes at a lower
   load than it really does, so such a warning may be early;
 - a member's deflection below a thousandth of the largest displacement (its bow between the ends: a hundredth) or, unless it
-  is the frame's largest, below 1/1000 of the member's length. This limit and the 5 % for one member were chosen after the
-  check had been seen to warn about single columns of ordinary buildings;
+  is the frame's largest or the member carries more than 0.3 of its own buckling load π² E I/L², below 1/1000 of the member's length. This limit and the 5 % for one member were chosen after the
+  check had been seen to warn about single columns of ordinary buildings, and the 0.3 after a review;
 - reactions of supports that do not move, and the static state of a buckling document.
 
 The second solve takes longer than the linear one: 2.5 s against 0.2 s for 576 members, about 15 s against 0.6 s for 2,250

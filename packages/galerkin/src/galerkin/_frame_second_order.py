@@ -37,6 +37,11 @@ ACROSS, BOW = 1e-3, 1e-2
 #: frame's largest: far below what a building is allowed, so that being off changes no decision (a value chosen after
 #: ordinary buildings were seen to warn at a fifth of it)
 SMALL = 1e-3
+#: a member pushed by more than this share of its own buckling load, pi² E I/L², is judged however small its deflection
+#: (chosen after a review)
+PUSHED = 0.3
+#: the loads are near the buckling load from this share of it
+NEAR = 0.9
 STATIONS = 5
 STEPS = (1, 5, 25)
 ITERATIONS = 40
@@ -129,12 +134,22 @@ def linear_is_enough(result, groups=None):
     moved, bow = _between(model, change, part), result.station_displacement - _between(model, state.unknowns, part)
     moved += bow * (most * length ** 2 / (4.0 * np.pi ** 2 * ei))[:, None, None]
     points = model.x[start][:, None] + part[:, :, None] * (model.x[end] - model.x[start])[:, None]
-    whole, members = _changes(groups, frames[:, 0], points, result.station_displacement, moved)
+    whole, members = _changes(groups, frames[:, 0], points, result.station_displacement, moved, _pushed(result, groups))[:2]
     return max(abs(whole), float(np.abs(members).max())) <= AXIAL_CHANGE
 
 
 def _groups(groups, count):
     return np.unique(np.arange(count) if groups is None else np.asarray(groups), return_inverse=True)[1]
+
+
+def _pushed(result, groups):
+    """For each member, whether its axial force is more than ``PUSHED`` of its own buckling load."""
+    model = result.solve_state.model
+    reach = np.bincount(groups, np.array(model.lengths))
+    share = np.zeros(len(reach))
+    force = np.maximum(-result.normal_force.min(1), 0.0)
+    np.maximum.at(share, groups, force / np.array([min(p.ei) if p.beam else np.inf for p in model.props]))
+    return share * reach ** 2 > PUSHED * np.pi ** 2
 
 
 def _end_forces(state):
@@ -165,15 +180,17 @@ def _between(model, u, part):
     return np.einsum("msi,mij->msj", out, np.array(model.frames))
 
 
-def _changes(groups, axis, points, linear, moved):
+def _changes(groups, axis, points, linear, moved, pushed):
     """How much ``moved`` changes the displacement ``linear`` (both (M, S, 3)), as a fraction of its largest size: over the
     frame; and for each member, the larger of that of the part across it and of its bow from the line between its ends.
-    Each is the larger of the change along the displacement's own direction and of that of the largest size."""
+    Each is the larger of the change along the displacement's own direction and of that of the largest size. A member of
+    ``pushed`` is judged below ``SMALL`` too. The third value: for each member, whether it is the bow."""
     size = (linear ** 2).sum(-1)
     top = float(size.max())
     members = np.zeros(int(groups.max()) + 1)
+    bowed = np.zeros(len(members), dtype=bool)
     if top == 0.0:
-        return 0.0, members
+        return 0.0, members, bowed
     whole = _larger(np.append((moved * linear).sum(-1).ravel() / top,
                               np.sqrt(((linear + moved) ** 2).sum(-1).max() / top) - 1.0))
     across, other = (v - (v * axis[:, None]).sum(-1)[..., None] * axis[:, None] for v in (linear, moved))
@@ -189,13 +206,15 @@ def _changes(groups, axis, points, linear, moved):
             ends[k][np.broadcast_to(groups[:, None], at.shape)[at]] = v[at]
         return v - (ends[0][groups][:, None] * (1.0 - part) + ends[1][groups][:, None] * part)
 
-    for a, b, floor in ((across, other, ACROSS), (bow(across), bow(other), BOW)):
+    for a, b, floor, is_bow in ((across, other, ACROSS, False), (bow(across), bow(other), BOW, True)):
+        before = members
         own = np.zeros(len(members))
         now = np.zeros(len(members))
         np.maximum.at(own, groups, (a ** 2).sum(-1).max(1))
         np.maximum.at(now, groups, ((a + b) ** 2).sum(-1).max(1))
         judged = (own > floor ** 2 * top) & (
-            (np.maximum(own, now) > (SMALL * (last - first)) ** 2) | (own >= own.max() * (1.0 - 1e-9)))
+            (np.maximum(own, now) > (SMALL * (last - first)) ** 2) | pushed
+            | (not is_bow and own >= own.max() * (1.0 - 1e-9)))
         size = np.where(judged, np.sqrt(now / np.where(judged, own, 1.0)) - 1.0, 0.0)
         members = np.where(np.abs(size) > np.abs(members), size, members)
         found = (a * b).sum(-1) / np.where(judged, own, np.inf)[groups][:, None]
@@ -203,7 +222,8 @@ def _changes(groups, axis, points, linear, moved):
             extreme = np.zeros(len(members))
             pick.at(extreme, groups, pick.reduce(found, axis=1))
             members = np.where(np.abs(extreme) > np.abs(members), extreme, members)
-    return whole, members
+        bowed = np.where(members != before, is_bow, bowed)
+    return whole, members, bowed
 
 
 def _larger(values):
@@ -460,15 +480,19 @@ def second_order(result, groups=None):
     """How far a linear static result (``solve_frame_3d``) is from equilibrium on the deformed frame. A member counts as
     one element: give a result whose members are split, and in ``groups`` the member each element is a part of.
 
-    ``below``: whether the loads are below the linear buckling load; ``stable``: whether the state found is stable.
-    ``change``: how much the displacement changes, as a fraction of the linear answer's largest; ``members``: the same for each member by its own deflection. ``reaction``: the largest change of a force or moment that moves a support
+    ``below``: whether the loads are below the linear buckling load, ``near``: or above ``NEAR`` of it; ``stable``: whether the state found is stable.
+    ``change``: how much the displacement changes, as a fraction of the linear answer's largest; ``members``: the same for each member by its own deflection,
+    ``bows``: whether that is its bow from the line between its ends. ``reaction``: the largest change of a force or moment that moves a support
     (``prescribed``), as a fraction of the largest such force or moment. None when the solve did not converge."""
     state = result.solve_state
     model, free = state.model, state.free
     groups = _groups(groups, len(model.members))
-    out = {"below": False, "stable": False, "converged": False, "change": None, "members": None, "reaction": None, "displacement": None}
-    out["below"] = _positive_definite((state.stiffness + _geometric(model, result.normal_force.mean(1), _end_forces(state)))[
-        free][:, free])
+    out = {"below": False, "stable": False, "converged": False, "change": None, "members": None, "bows": None,
+           "near": True, "reaction": None, "displacement": None}
+    push = _geometric(model, result.normal_force.mean(1), _end_forces(state))[free][:, free]
+    stiffness = state.stiffness[free][:, free]
+    out["below"] = _positive_definite(stiffness + push)
+    out["near"] = not (out["below"] and _positive_definite(stiffness + push / NEAR))
     deformed = _Deformed(state)
     found = None
     for steps in STEPS:
@@ -480,9 +504,10 @@ def second_order(result, groups=None):
     moved, stable, support = found
     ends = [deformed.start, deformed.end]
     linear = result.displacement
-    change, members = _changes(groups, deformed.frame[:, 0], model.x[ends].transpose(1, 0, 2),
-                               linear[ends].transpose(1, 0, 2), (moved - linear)[ends].transpose(1, 0, 2))
-    out.update(stable=stable, converged=True, change=change, members=members, displacement=moved,
+    change, members, bows = _changes(groups, deformed.frame[:, 0], model.x[ends].transpose(1, 0, 2),
+                                     linear[ends].transpose(1, 0, 2), (moved - linear)[ends].transpose(1, 0, 2),
+                                     _pushed(result, groups))
+    out.update(stable=stable, converged=True, change=change, members=members, bows=bows, displacement=moved,
                reaction=_reaction(result, support))
     return out
 
