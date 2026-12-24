@@ -2856,6 +2856,18 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "The estimate is not exact enough to part 4.7 % from 5 %, and an error above 5 % must not pass."
   - **Next action:** "Next: estimate the errors of K_I and K_II themselves, for any load."
   - **Impact:** Linear elasticity and thermoelastic documents: not established: "no warning on this page's own cases where they are within 5 %"
+- **Item** ([Validation of the crack-tip values](../packages/simcase/mechanics2d.md#validation-of-the-crack-tip-values)): Criterion: overlaps that pass without the warning: at most 2 %, none deeper than 5 %; Measured: **registered, not met**: 1 of 202, and that one is deep; of the sums 0.8 % (random) and 3.7 % (K_I near zero)
+  - **Cause:** "The errors come from the grid: a coarse grid can turn the sign of a small K_I."
+  - **Next action:** "Next: nothing is planned; warn too often rather than too seldom."
+  - **Impact:** Linear elasticity and thermoelastic documents: not established: "overlaps that pass without the warning: at most 2 %, none deeper than 5 %"
+- **Item** ([Validation of the crack-tip values](../packages/simcase/mechanics2d.md#validation-of-the-crack-tip-values)): Criterion: the same where only the faces behind the tip overlap; Measured: **registered, not met**: 193 of 1,545 random sums and 990 of 20,073 with K_I near zero pass; before the rule for the faces nearly all did
+  - **Cause:** "The errors come from the grid: a coarse grid can turn the sign of a small K_I."
+  - **Next action:** "Next: nothing is planned; warn too often rather than too seldom."
+  - **Impact:** Linear elasticity and thermoelastic documents: not established: "the same where only the faces behind the tip overlap"
+- **Item** ([Validation of the crack-tip values](../packages/simcase/mechanics2d.md#validation-of-the-crack-tip-values)): Criterion: open cracks that are warned: at most 2 %; Measured: **registered, not met**: 5 of 238 documents; of the sums 2.7 % (random) and 52 % (K_I near zero)
+  - **Cause:** "The errors come from the grid: a coarse grid can turn the sign of a small K_I."
+  - **Next action:** "Next: nothing is planned; warn too often rather than too seldom."
+  - **Impact:** Linear elasticity and thermoelastic documents: not established: "open cracks that are warned: at most 2 %"
 
 ### [mechanics_buckling3d.md](../packages/simcase/mechanics_buckling3d.md)
 

@@ -330,12 +330,57 @@ def test_loads_that_close_the_crack_are_told_and_can_be_accepted():
 
 
 def test_a_small_negative_k_beside_shear_is_not_an_overlap():
-    from simcase.mechanics import warn_crack_closed
+    from simcase.mechanics import crack_geometry, warn_crack_closed
     document = Document(strip(32, 0.5))
     document.validate()
     block = lambda k1, k2: {f'{m}_stress_intensity_factor': {'values': v} for m, v in (('opening', k1), ('sliding', k2))}
     count = lambda: sum(d.code == 'W-CRACK-FACES-OVERLAP' for d in document.diagnostics)
-    warn_crack_closed(document, block([1.0, -0.0099], [1.0, 1.0]))
+    still, crack = np.zeros((33 * 129 + 16, 2)), crack_geometry(document)
+    warn_crack_closed(document, block([1.0, -0.0099], [1.0, 1.0]), still, crack)
     assert count() == 0
-    warn_crack_closed(document, block([1.0, -0.0102], [1.0, 1.0]))
+    warn_crack_closed(document, block([1.0, -0.0102], [1.0, 1.0]), still, crack)
     assert count() == 1
+
+
+def overlapping_at_the_mouth(side, bend='0.29 MPa'):
+    """100 mm wide, a 40 mm crack, sheared at the end and bent by a traction along the far side; drawn for each side."""
+    document = strip(20, 0.5, 'stress', length='40 mm')
+    entry = document['physics']['strip']
+    box, cells, mouth = {'xmax': B, 'ymax': 2 * B}, [20, 40], [0.0 if side == 'left' else B, B]
+    held, end, far, shear, along = 'bottom', 'top', {'left': 'right', 'right': 'left'}.get(side), ['0.07 MPa', '0 MPa'], ['0 MPa', bend]
+    if side == 'right':
+        shear = ['-0.07 MPa', '0 MPa']
+    if side in ('bottom', 'top'):                      # the same body with x and y exchanged
+        box, cells, mouth = {'xmax': 2 * B, 'ymax': B}, [40, 20], [B, 0.0 if side == 'bottom' else B]
+        held, end, far, along = 'left', 'right', 'top' if side == 'bottom' else 'bottom', [bend, '0 MPa']
+        shear = ['0 MPa', '0.07 MPa' if side == 'bottom' else '-0.07 MPa']
+    document['geometry']['domain'].update(box)
+    document['mesh'].update(subdivision_count=cells, cell_diagonals='alternating')
+    entry['prescribed_displacement'] = {held: {'x': '0 mm', 'y': '0 mm'}}
+    entry['traction'] = {end: shear, far: along}
+    entry['edge_crack'].update(side=side, mouth_position=[f'{v} mm' for v in mouth])
+    entry['edge_crack']['integration_annulus_radii']['values'] = [[12.0, 30.0]]
+    return document
+
+
+@pytest.mark.parametrize('side', ['left', 'right', 'bottom', 'top'])
+def test_faces_that_overlap_only_near_the_mouth_are_told(side):
+    """Open at the tip, so K_I does not show it (silent until 2026-12-24)."""
+    result = run(Document(overlapping_at_the_mouth(side)), verbose=False)
+    found = [d for d in result.doc.diagnostics if d.code == 'W-CRACK-FACES-OVERLAP']
+    assert result.summary()['crack_tip']['opening_stress_intensity_factor']['values'][0] > 0
+    assert len(found) == 1 and 'overlap by up to' in found[0].message and ', 0 m from the mouth' in found[0].message
+    opened = run(Document(overlapping_at_the_mouth(side, '0.1 MPa')), verbose=False)
+    assert not [d for d in opened.doc.diagnostics if d.code == 'W-CRACK-FACES-OVERLAP']
+
+
+@pytest.mark.parametrize('least, told', [(-0.019, False), (-0.021, True)])
+def test_the_overlap_behind_the_tip_is_told_from_two_percent_on(least, told):
+    from simcase.mechanics import crack_geometry, crack_line_nodes, warn_crack_closed
+    document = Document(strip(32, 0.5))
+    document.validate()
+    crack = crack_geometry(document)
+    moved = np.zeros((33 * 129 + 16, 2))
+    moved[crack_line_nodes(crack)[:2]] = [[0.8, 0.6], [0.0, least]]        # the faces are 1 apart at the mouth
+    warn_crack_closed(document, {f'{m}_stress_intensity_factor': {'values': [1.0]} for m in ('opening', 'sliding')}, moved, crack)
+    assert any(d.code == 'W-CRACK-FACES-OVERLAP' for d in document.diagnostics) == told
