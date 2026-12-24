@@ -2359,7 +2359,7 @@ weight show no bias from it. The estimate took at most 0.4 s, on 188,111 tetrahe
 
 **Status: built in the server and Studio.** A run refused with `CAD_MESH_LIMIT` `reason` `elements` said how far
 the estimate passed the limit, and nothing about why. This section adds keys to that refusal. Its code and present
-keys (`reason`, `estimate`, `limit`) are unchanged. Section 21.3 gives the same keys to the mesher's own cap and to the
+keys (`reason`, `estimate`, `limit`) are unchanged. Section 21.4 gives the same keys to the mesher's own cap and to the
 memory refusal, and a size to try to the count route.
 
 | Key | Meaning |
@@ -2431,7 +2431,7 @@ Otherwise it may still exceed the element limit, and the line gives the count at
 takes the line away. A curved study's run multiplies its count by section 17's factor; this route counts for the
 mesh route, which has none.
 
-### 21.3 A size to try, the mesher's cap and the memory refusal
+### 21.4 A size to try, the mesher's cap and the memory refusal
 
 **Status: built in the server and Studio.** Three answers gain what this section gave the elements refusal.
 
@@ -2440,14 +2440,18 @@ mesh route, which has none.
   is h (estimate × margin / limit)^(1/3), where the count would meet the limit over the margin if it went as 1 / h³
   as its volume term does. It is rounded up to two significant digits and counted afresh, as the route counts it:
   the worker samples the surfaces at each size, and thin walls, `mesh_size` faces and curved surfaces do not go as
-  1 / h³ (on CTC-01 the 2 mm sampling counted at 20 mm gave 3.6 times the count made at 20 mm). A size that does not
-  fit is followed by one 1.25 times larger, three sizes at most (`cad_mesh.SIZE_TRIES`, `SIZE_STEP`). No size is
+  1 / h³ (one part's 2 mm sampling counted at 20 mm gave several times the count made at 20 mm). A size that does not
+  fit is followed by one 1.25 times larger, three sizes at most (`cad_mesh.SIZE_TRIES`, `SIZE_STEP`), and no size is
+  started once the request's counts have taken 20 s (`SEARCH_S`): each count waits on a worker replay, and on a part
+  of a few hundred faces one takes 20 to 40 s, so there the refusal comes after one count and names no size. A count
+  that stopped at its limit (`whole` false) is a lower bound, so the first size can be too small and the three sizes
+  may not reach one that fits; the answer then names none. No size is
   searched for where curved surfaces set the count by this section's rule, a count at least twice its volume term
   with a share of at least 0.2 (`cad_mesh.FEATURE_BOUND` and `CURVED_SHARE`, the screen's `FEATURE_BOUND` and
   `TOLERANCE_SHARE`, which a test keeps equal): there a larger size changes little and Studio names the curve
   tolerance. Asked again at the size named, the route answers within the limit at the margin, with the same count;
-  like any count it says nothing of the mesh itself. The search adds up to three counts, each a worker replay: on
-  NIST CTC-01 at 2 mm it named 8.3 mm (255,412 counted) in 6 s in all.
+  like any count it says nothing of the mesh itself. Studio's status bar gives the count's longest wait as one
+  replay's limit plus the 20 s in which another size may start.
 - **The mesher's cap.** A mesh that passes the element limit although its count was within it was refused with
   `CAD_MESH_LIMIT` and no params. It now carries `reason` `elements`, `after_meshing` `true`, the count before
   meshing as `estimate`, the `limit` and the keys of the table above, while the server still keeps the counts. The
