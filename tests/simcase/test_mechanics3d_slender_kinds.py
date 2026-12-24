@@ -88,7 +88,8 @@ def solve(data):
 def found(result):
     """What the check of the mesh said, with the solution's estimate in the same warning where the kind has one
     (test_dynamic_locking_diagnostic.py). An estimate alone has the same code and other words (test_stiff_cells_diagnostic.py)."""
-    return [d for d in result.doc.diagnostics if d.code in (P1, P2) and d.path == "mesh.element_size" and "thick along" in d.message]
+    return [d for d in result.doc.diagnostics if d.code in (P1, P2) and d.path == "mesh.element_size"
+            and "thick along" in d.message and "strain jumps" not in d.message]
 
 
 @pytest.mark.parametrize("kind", FIRST_ORDER)
@@ -96,7 +97,7 @@ def test_every_kind_warns_once_and_the_warning_changes_no_array(kind, monkeypatc
     warned = solve(document(kind))
     only, = found(warned)
     assert (only.code, only.path, only.acknowledged) == (P1, "mesh.element_size", None)
-    assert ("Only the starting shape is checked" in only.message) == (kind == "topology3d")
+    assert ("This is about the starting shape" in only.message) == (kind == "topology3d")
     accepted, = found(solve(document(kind, accept={P1: "checked by hand"})))
     assert accepted.acknowledged == "checked by hand"
     monkeypatch.setattr(mesh3d_locking, "warn", lambda *args, **more: None)

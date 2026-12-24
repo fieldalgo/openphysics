@@ -6,9 +6,10 @@ import pytest
 
 from galerkin.elasticity import solve_elasticity
 from galerkin.elasticity3d import solve_elasticity_3d
+from galerkin.homogenization import homogenize_conductivity, homogenize_elasticity
 from galerkin.mesh import Mesh, rectangle_mesh
 from galerkin.mesh3d import Mesh3D, box_mesh
-from galerkin.stress_recovery import linear_cell_stiffness
+from galerkin.stress_recovery import design_stiffness, linear_cell_stiffness, recovered_cell_tensor
 
 
 def cantilever(cells, nu=.3, plane="stress", length=10.0, load=(0.0, -1.0)):
@@ -261,3 +262,102 @@ def test_a_tensor_is_for_tetrahedra():
     mesh = rectangle_mesh(1., 1., 1, 1)
     with pytest.raises(ValueError, match="for tetrahedra"):
         linear_cell_stiffness(mesh, stress=np.zeros((2, 3)), elasticity_tensor=np.eye(6), plane="stress")
+
+
+@pytest.mark.parametrize("cells, nu", [(4, .3), (8, .3), (8, .45)])
+def test_a_design_of_one_stiffness_is_judged_as_a_solid(cells, nu):
+    mesh = rectangle_mesh(10.0, 1.0, 10*cells, cells)
+    held = {(int(k), c): 0.0 for k in np.unique(mesh.boundary_edges["left"]) for c in (0, 1)}
+    r = solve_elasticity(mesh, youngs_modulus=1.0, poisson_ratio=nu, plane="strain", prescribed_displacement=held, traction={"right": (0.0, -1.0)})
+    [body] = linear_cell_stiffness(mesh, stress=r.stress, youngs_modulus=1.0, poisson_ratio=nu, plane="strain")
+    found = design_stiffness(mesh, displacement=r.displacement, youngs_modulus=np.full(len(mesh.triangles), .3), poisson_ratio=nu, plane="strain")
+    assert found == pytest.approx(body.deflection_ratio, abs=1e-9)
+
+
+def test_a_design_beside_almost_empty_cells():
+    """A bar of 4 cells through in a domain that is empty beside it: the void does not hide the bar's error."""
+    mesh = rectangle_mesh(10.0, 2.0, 40, 8)
+    solid = mesh.nodes[mesh.triangles].mean(axis=1)[:, 1] < 1
+    scale = np.where(solid, 1.0, 1e-9)
+    right = np.asarray(mesh.boundary_edges["right"])
+    edges = {**mesh.boundary_edges, "end": right[mesh.nodes[right].mean(axis=1)[:, 1] < 1]}
+    bar = Mesh(mesh.nodes, mesh.triangles, mesh.boundary, edges, solid.astype(int), ["void", "bar"])
+    held = {(int(k), c): 0.0 for k in np.unique(mesh.boundary_edges["left"]) for c in (0, 1)}
+    r = solve_elasticity(bar, youngs_modulus={"void": 1e-9, "bar": 1.0}, poisson_ratio=.3, plane="stress", prescribed_displacement=held,
+                         traction={"end": (0.0, -1.0)})
+    alone = rectangle_mesh(10.0, 1.0, 40, 4)
+    held = {(int(k), c): 0.0 for k in np.unique(alone.boundary_edges["left"]) for c in (0, 1)}
+    s = solve_elasticity(alone, youngs_modulus=1.0, poisson_ratio=.3, plane="stress", prescribed_displacement=held, traction={"right": (0.0, -1.0)})
+    beside = design_stiffness(bar, displacement=r.displacement, youngs_modulus=scale, poisson_ratio=.3, plane="stress")
+    single = design_stiffness(alone, displacement=s.displacement, youngs_modulus=np.ones(len(alone.triangles)), poisson_ratio=.3, plane="stress")
+    assert beside == pytest.approx(single, abs=1e-6) and single < .9
+
+
+def test_a_uniform_strain_has_no_error_and_shapes_are_checked():
+    mesh = box_mesh(1.0, 1.0, 1.0, 2, 2, 2)
+    slope = np.array([[.1, .2, 0], [0, -.1, .3], [.1, 0, .2]])
+    given = dict(youngs_modulus=np.linspace(.1, 1, len(mesh.tets)), poisson_ratio=.3)
+    assert design_stiffness(mesh, displacement=mesh.nodes @ slope, **given) == pytest.approx(1.0, abs=1e-12)
+    assert design_stiffness(mesh, displacement=np.zeros_like(mesh.nodes), **given) == 1.0
+    with pytest.raises(ValueError, match="a row per node"):
+        design_stiffness(mesh, displacement=np.zeros((3, 3)), **given)
+    with pytest.raises(ValueError, match="plane is for triangles"):
+        design_stiffness(mesh, displacement=np.zeros_like(mesh.nodes), plane="stress", **given)
+
+
+def cell(count, wall=.1):
+    """A square cell with a wall of ``wall`` of its width along two sides, on ``count`` x ``count`` squares."""
+    mesh = rectangle_mesh(1.0, 1.0, count, count)
+    middle = mesh.nodes[mesh.triangles].mean(axis=1)
+    return Mesh(mesh.nodes, mesh.triangles, mesh.boundary, mesh.boundary_edges, (middle < wall).any(axis=1).astype(int), ["filling", "wall"])
+
+
+HEAT = {"thermal_conductivity": {"filling": 1.0, "wall": 1e-3}}
+STIFF = {"youngs_modulus": {"filling": 1.0, "wall": 1e3}, "poisson_ratio": {"filling": .35, "wall": .3}}
+
+
+@pytest.mark.parametrize("plane", [None, "strain", "stress"])
+def test_a_cell_with_thin_walls(plane):
+    """One element across a wall against sixteen: what the estimate takes off is the error, within a factor of two."""
+    given, solve = (HEAT, homogenize_conductivity) if plane is None else (STIFF, homogenize_elasticity)
+    extra = {} if plane is None else {"plane": plane}
+    read = lambda r: np.asarray(r.thermal_conductivity if plane is None else r.elasticity_tensor)      # noqa: E731
+    coarse = solve(cell(10), **given, **extra)
+    left, fine = recovered_cell_tensor(cell(10), coarse, **given), read(solve(cell(160), **given, **extra))
+    entry = (0, 0) if plane is None else (2, 2)
+    error, seen = read(coarse)[entry] - fine[entry], read(coarse)[entry] - left[entry]
+    assert error > (.02 if plane is None else .1)*fine[entry] and .5 < seen/error < 2
+    assert left == pytest.approx(left.T, rel=1e-9)
+    assert (np.linalg.eigvalsh(read(coarse) - left) > -1e-9*fine[entry]).all()
+
+
+def test_a_cell_estimate_against_its_definition():
+    """The flux averaged at the nodes by hand, within a material and across the sides of the cell; the edge midpoint rule is exact."""
+    mesh = cell(5, .2)
+    r = homogenize_conductivity(mesh, **HEAT)
+    k, area = np.array([1.0, 1e-3])[mesh.regions], np.full(len(mesh.triangles), 1/len(mesh.triangles))
+    near = {}
+    for t, corners in enumerate(mesh.triangles):
+        for n in corners:
+            near.setdefault((*np.round(mesh.nodes[n] % 1, 9) % 1, k[t]), []).append(t)
+    lost = np.zeros((2, 2))
+    for t, corners in enumerate(mesh.triangles):
+        jump = np.array([r.heat_flux[:, near[(*np.round(mesh.nodes[n] % 1, 9) % 1, k[t])]].mean(axis=1) - r.heat_flux[:, t] for n in corners])
+        middle = (jump + np.roll(jump, 1, axis=0))/2
+        lost += area[t]/k[t]*np.einsum("pic,pjc->ij", middle, middle)/3
+    assert np.asarray(r.thermal_conductivity) - recovered_cell_tensor(mesh, r, **HEAT) == pytest.approx(lost, rel=1e-9)
+
+
+def test_layers_have_no_error_and_a_wrong_call_is_refused():
+    mesh = box_mesh(1.0, 1.0, 1.0, 2, 2, 4)
+    upper = mesh.nodes[mesh.tets].mean(axis=1)[:, 2] > .5
+    mesh = Mesh3D(mesh.nodes, mesh.tets, regions=upper.astype(int), region_names=["low", "high"])
+    given = {"youngs_modulus": {"low": 1.0, "high": 50.0}, "poisson_ratio": {"low": .2, "high": .4}}
+    r = homogenize_elasticity(mesh, **given)
+    assert recovered_cell_tensor(mesh, r, **given) == pytest.approx(np.asarray(r.elasticity_tensor), abs=1e-9)
+    heat = homogenize_conductivity(mesh, thermal_conductivity={"low": 1.0, "high": 9.0})
+    assert recovered_cell_tensor(mesh, heat, thermal_conductivity={"low": 1.0, "high": 9.0}) == pytest.approx(np.asarray(heat.thermal_conductivity), abs=1e-9)
+    with pytest.raises(ValueError, match="youngs_modulus and poisson_ratio for a stiffness"):
+        recovered_cell_tensor(mesh, r, thermal_conductivity=1.0)
+    with pytest.raises(ValueError, match="solution on this mesh"):
+        recovered_cell_tensor(box_mesh(1.0, 1.0, 1.0, 1, 1, 1), r, youngs_modulus=1.0, poisson_ratio=.3)
