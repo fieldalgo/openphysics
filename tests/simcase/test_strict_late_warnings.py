@@ -617,3 +617,53 @@ def test_resumed_samples_keep_their_warnings(tmp_path, capsys):
     path, out = spec_file(tmp_path / "plain", "uncertainty", film_document()), str(tmp_path / "out")
     assert main(["uncertainty", path, "--strict", "-o", out]) == 3
     assert main(["uncertainty", path, "--strict", "-o", out, "--resume"]) == 3          # every sample is a kept one
+
+
+# ---------------------------------------------------------------- a stage that starts a new list of diagnostics
+
+def _narrow_duct(accept):
+    """One square of elements across a duct: too few cells, and an inlet that cannot carry its flow beside the walls."""
+    wall = ["0 m/s", "0 m/s", "0 m/s"]
+    layers = [{"name": "water", "thickness": 2, "material": "water"}]
+    duct = {"dimension": "3d", "length_unit": "mm", "background": {"material": None},
+            "domain": {"xmin": 0, "xmax": 1, "ymin": 0, "ymax": 1, "zmin": 0, "zmax": 2},
+            "features": [{"name": "stack", "type": "layers", "z0": 0, "layers": layers}]}
+    entry = {"type": "flow.stokes3d", "prescribed_velocity": {
+        **dict.fromkeys(("left", "right", "bottom", "top"), wall), "z0": ["0 m/s", "0 m/s", "1 mm/s"]}}
+    if accept:
+        entry["accept"] = accept
+    return {"openphysics": "0.3", "name": "duct", "geometry": {"version": 1, "components": {"duct": duct}},
+            "materials": {"water": {"dynamic_viscosity": "1e-3 Pa s"}}, "physics": {"flow": entry},
+            "mesh": {"element_size": "2 mm"}}
+
+
+def test_a_3d_flow_run_hears_accept(tmp_path, capsys):
+    """Its look at the cells across starts a new list of diagnostics."""
+    codes = {"W-CELLS-ACROSS", "W-PRESCRIBED-FLOW"}
+    for name, accept, status in (("plain", {}, 3), ("accepted", dict.fromkeys(codes, "a coarse first look"), 0)):
+        path = tmp_path / f"{name}.json"
+        path.write_text(json.dumps(_narrow_duct(accept)), encoding="utf-8")
+        assert main(["run", str(path), "--strict", "-q", "-o", str(tmp_path / name)]) == status
+        found = json.loads((tmp_path / name / "summary.json").read_text(encoding="utf-8"))["diagnostics"]
+        found = [d for d in found if d["severity"] == "warning"]
+        assert {d["code"] for d in found} == codes and {d.get("acknowledged") for d in found} == {accept.get("W-CELLS-ACROSS")}
+
+
+def test_a_second_run_of_a_document_hears_accept():
+    doc = Document.from_dict(_narrow_duct({"W-CELLS-ACROSS": "known", "W-PRESCRIBED-FLOW": "known"}))
+    for _ in range(2):
+        found = [d for d in simcase.run(doc, verbose=False).doc.diagnostics if d.severity == "warning"]
+        assert len(found) == 2 and all(d.acknowledged == "known" for d in found)
+
+
+def test_forgetting_a_code_keeps_what_the_entry_accepts():
+    from physmat.units import Diagnostic
+
+    from simcase.diagnostics import forget
+    doc = Document.from_dict(_narrow_duct({"W-CELLS-ACROSS": "known"}))
+    warning = Diagnostic("W-CELLS-ACROSS", "mesh.element_size", "too few")
+    doc.diagnostics.append(warning)
+    forget(doc, "W-CELLS-ACROSS")
+    assert not doc.diagnostics.warnings
+    doc.diagnostics.append(warning)
+    assert [d.acknowledged for d in doc.diagnostics.warnings] == ["known"]

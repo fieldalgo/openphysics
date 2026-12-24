@@ -204,6 +204,9 @@ class Document:
 
     @diagnostics.setter
     def diagnostics(self, value: DiagnosticList) -> None:
+        # a stage that starts a new list (a second run, a second look at the mesh) keeps what the entry accepts
+        if self._diagnostics is not None and not value.accepts:
+            value.accepts = dict(self._diagnostics.accepts)
         self._diagnostics = value
 
     @property
