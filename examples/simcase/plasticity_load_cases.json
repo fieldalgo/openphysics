@@ -1,0 +1,99 @@
+{
+  "openphysics": "0.3",
+  "name": "Bar under a constant pull, its end moved sideways and back",
+  "geometry": {
+    "version": 1,
+    "components": {
+      "bar": {
+        "dimension": "3d",
+        "length_unit": "mm",
+        "domain": {
+          "xmin": 0,
+          "xmax": 60,
+          "ymin": 0,
+          "ymax": 10,
+          "zmin": 0,
+          "zmax": 10
+        },
+        "background": {
+          "material": null
+        },
+        "features": [
+          {
+            "name": "bar",
+            "type": "layers",
+            "z0": 0,
+            "layers": [
+              {
+                "name": "steel",
+                "thickness": 10,
+                "material": "steel"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  "materials": {
+    "steel": {
+      "youngs_modulus": "200 GPa",
+      "poisson_ratio": 0.3,
+      "yield_stress": "250 MPa",
+      "isotropic_hardening_modulus": "2 GPa",
+      "kinematic_hardening_modulus": "5 GPa"
+    }
+  },
+  "physics": {
+    "load": {
+      "type": "mechanics.plasticity3d",
+      "element_order": 2,
+      "supports": {
+        "left": "fixed"
+      },
+      "load_cases": {
+        "pull": {
+          "traction": {
+            "right": [
+              "120 MPa",
+              "0 MPa",
+              "0 MPa"
+            ]
+          },
+          "load_factors": {
+            "values": [
+              1,
+              1,
+              1,
+              1,
+              1,
+              1,
+              1
+            ]
+          }
+        },
+        "sideways": {
+          "prescribed_displacement": {
+            "right": {
+              "y": "0.6 mm"
+            }
+          },
+          "load_factors": {
+            "values": [
+              0,
+              0.5,
+              1,
+              0,
+              -1,
+              0,
+              0
+            ]
+          }
+        }
+      }
+    }
+  },
+  "mesh": {
+    "element_size": "5 mm"
+  }
+}

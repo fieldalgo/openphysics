@@ -84,6 +84,8 @@ def material_summary(materials: dict) -> dict:
                                for k, x in v.items()}
             elif key in ("thermal_conductivity", "diffusion_coefficient") and isinstance(v, (list, tuple)):
                 out[m][key] = tagged_array(v, key)
+            elif key == "back_stresses":
+                out[m][key] = [{k: value_object(x, f"back_stress_{k}") for k, x in item.items()} for item in v]
             else:
                 out[m][key] = copy.deepcopy(v)
     return out
