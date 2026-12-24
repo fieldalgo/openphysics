@@ -73,7 +73,7 @@ export const STRINGS=Object.freeze({
   mixed:'Compare takes two runs of one kind.',
   rigid_sphere:'Rigid sphere',friction:'Friction coefficient',frictionless:'frictionless',pair_friction:'pair friction coefficient',
   run_friction:'Displacement (deformed) · contact pressure, stick and slip',contact_state:'Contact state (0 open, 1 stick, 2 slip)',
-  tangential_traction:'Tangential traction |t|',slip:'Slip |s|',stick_slip:'Stick / slip nodes',stick_area:'Stick area',
+  tangential_traction:'Tangential traction |t|',slip:'Slip |s|',stick_slip:'Stick / slip nodes',rigid_translation:'Rigid translation',stick_area:'Stick area',
   newton_iterations:'Newton iterations',model:'Material model',neo_hookean:'Neo-Hookean',mooney_rivlin:'Mooney–Rivlin',ogden:'Ogden',
   c01_fraction:'C01 fraction',ogden_terms:'Ogden terms (weight:exponent)',
   finite:'Large-strain plasticity (3D)',add_finite:'Add Large-strain plasticity',
@@ -125,7 +125,7 @@ export const STRINGS=Object.freeze({
   mixed:'비교는 같은 종류의 실행 둘을 받습니다.',
   rigid_sphere:'강체 구',friction:'마찰 계수',frictionless:'마찰 없음',pair_friction:'쌍의 마찰 계수',
   run_friction:'변위(변형) · 접촉 압력, 고착과 미끄럼',contact_state:'접촉 상태 (0 열림, 1 고착, 2 미끄럼)',
-  tangential_traction:'접선 표면력 |t|',slip:'미끄럼 |s|',stick_slip:'고착 / 미끄럼 절점',stick_area:'고착 면적',
+  tangential_traction:'접선 표면력 |t|',slip:'미끄럼 |s|',stick_slip:'고착 / 미끄럼 절점',rigid_translation:'강체 평행 이동',stick_area:'고착 면적',
   newton_iterations:'뉴턴 반복 수',model:'재료 모형',neo_hookean:'네오-후크',mooney_rivlin:'무니–리블린',ogden:'오그던',
   c01_fraction:'C01 비율',ogden_terms:'오그던 항 (가중치:지수)',
   finite:'대변형 소성 (3D)',add_finite:'대변형 소성 추가',
@@ -598,15 +598,25 @@ export function nonlinearValueRows(values,document,result){
  return rows;
 }
 /** The load step table of a stepped run: step, load factor, Newton updates and the step's own value. */
+/** Whether a load-path contact run's rows carry the rigid surfaces' translation (a large-sliding run). */
+const translated=values=>(values?.steps||[]).some(s=>Object.values(s.contact||{}).some(c=>c.translation!==undefined));
+const nodeCounts=c=>c.stick_nodes!==undefined?`${c.stick_nodes} / ${c.slip_nodes}`:String(c.active_nodes);
 export function stepRows(values,result){
- if(result===FRICTION_RECORD)return (values.steps||[]).map(s=>{const pairs=Object.values(s.contact||{});
-  return [String(s.step),String(sig(s.load_factor.value,6)),String(s.newton_iterations),pairs.map(c=>`${c.stick_nodes} / ${c.slip_nodes}`).join('; ')];});
+ if(result===FRICTION_RECORD)return (values.steps||[]).map(s=>{const pairs=Object.entries(s.contact||{});
+  const row=[String(s.step),String(sig(s.load_factor.value,6)),String(s.newton_iterations),pairs.map(([,c])=>nodeCounts(c)).join('; ')];
+  // a large-sliding row: the force and the rigid translation of each pair (K7)
+  if(translated(values))row.push(pairs.map(([p,c])=>`${p} ${vec(c.contact_force.value,'N')}`).join('; '),
+   pairs.map(([p,c])=>`${p} ${vec(c.translation.value,'m')}`).join('; '));
+  return row;});
  if(result===FINITE_RECORD)return (values.steps||[]).map(s=>[String(s.step),String(sig(s.load_factor.value,6)),String(s.newton_updates),
   String(sig(s.maximum_equivalent_plastic_strain.value,6)),String(sig(s.minimum_volume_ratio.value,6))]);
  return (values.steps||[]).map(s=>[String(s.step),String(sig(s.load_factor,6)),String(s.newton_updates),
   result===PLASTIC_RECORD?String(sig(s.maximum_equivalent_plastic_strain.value,6)):`${sig(s.strain_energy.value,6)} J`]);
 }
-export const stepHeader=result=>result===FRICTION_RECORD?[W.step,W.load_factor,W.newton_iterations,W.stick_slip]:
+const frictionless=values=>(values?.steps||[]).some(s=>Object.values(s.contact||{}).some(c=>c.stick_nodes===undefined));
+export const stepHeader=(result,values)=>result===FRICTION_RECORD?[W.step,W.load_factor,W.newton_iterations,
+  frictionless(values)?W.active_nodes:W.stick_slip,
+  ...(translated(values)?[W.contact_force,W.rigid_translation]:[])]:
  result===FINITE_RECORD?[W.step,W.load_factor,W.newton,`${W.equivalent_plastic_strain} (max)`,`${W.det_f} (min)`]:
  [W.step,W.load_factor,W.newton,result===PLASTIC_RECORD?`${W.equivalent_plastic_strain} (max)`:W.strain_energy];
 /** The probe's line for a nonlinear run. */

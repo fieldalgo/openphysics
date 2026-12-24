@@ -566,6 +566,12 @@ kept mesh as the other kinds. None has a temperature: Studio writes its one phys
   counts, the stick area and the largest tangential traction, and one row per load factor (Newton iterations,
   complementarity residual, and per pair the contact force and the stick and slip counts). The record keeps the
   contact state beside the contact pressure. A frictionless document is answered and recorded as before.
+- **Large sliding (`mechanics.contact3d`).** A document with `sliding: "large"`, frictionless or not, takes the same
+  run kind and record along its `load_path` rows ([large sliding](mechanics_contact3d.md#large-sliding)). A
+  frictionless row has state 1 at its active nodes and 0 elsewhere, and no tangential traction or slip. The step
+  table adds, per row, each pair's contact force and the rigid surface's translation; its node column is the active
+  count when the run is frictionless. The editor does not write `sliding` or `load_path`: open such a document with
+  **File › Open** (the example `sliding_block_on_plane.json`).
 - **Material model (`mechanics.hyperelasticity3d`).** `model` chooses Neo-Hookean (absent, the default),
   Mooney–Rivlin (`c01_fraction`, 0 to 1) or Ogden (`terms`: 1 to 6 terms of `weight` and `exponent`, weight ×
   exponent > 0). The values add the document's `model`.
