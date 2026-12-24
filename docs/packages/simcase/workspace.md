@@ -806,9 +806,12 @@ is the case when the estimate's tetrahedra are at least twice what the target si
 counts and points to **Remove small features** (or element order 1) instead.
 
 The element-limit refusal ([version 16 section 21](cad_document_v16.md#21-the-counts-in-the-element-limit-refusal))
-says **at least** when the count stopped once it passed the limit. When small features set the mesh, it also says
-that a larger curve tolerance helps, for example twice the present one. Small fillets then get fewer pieces, so a
-peak stress in them reads lower. When the target size sets the mesh, it says to use a larger size. It gives no
+says **at least** when the count stopped once it passed the limit. When curved small features set the mesh (at least
+a fifth of the count from curved surfaces), it says that a larger mesh size changes little and that a larger curve
+tolerance helps, for example twice the present one. Small fillets then get fewer pieces, so a peak stress in them
+reads lower. When the target size or thin walls set the mesh, it says to use a larger size: a flat 600 × 600 × 1 mm
+plate at 3 mm is over the limit whatever the tolerance, and fits at 6 mm. A curved part with a share just under a
+fifth also reads that sentence, without the tolerance. It gives no
 number: the estimate is not close enough to the mesh for that. On a 10 × 10 × 100 mm bar the mesh had 0.81 times
 the estimate's tetrahedra, on NIST CTC-04 at 7.5 mm 1.25 times, and on a 200 × 200 × 2 mm board with 400 packages
 1.39 times. What brought three NIST parts under the limit of 600,000, first order:
