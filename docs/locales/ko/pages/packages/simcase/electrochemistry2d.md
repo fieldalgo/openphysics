@@ -99,6 +99,13 @@ layer.summary()["relative_species_balance"]
   나왔습니다.
 - `W-REACTION-CONCENTRATION-INDEPENDENT`. 반응에 `anodic_orders`도 `cathodic_orders`도 없거나, 선형 운동론입니다.
   그 전류는 어떤 농도에도 의존하지 않고 한계 전류가 없습니다. 위 셀에서는 0.0222 A/m가 나왔습니다.
+- `W-ELECTRONS-MISMATCH`(지지 전해질 모드). 나열한 화학종에 대한 Σ z ν가 `electrons`와 다릅니다. Cu²⁺(z = 2, ν = 1)에서
+  `electrons`를 기본값 1로 두면 반응한 1몰이 절반의 전하를 나릅니다. 농도가 고정되면 전류가 정확히 절반이고, 시험의 정상 석출
+  셀에서는 0.58배로 줄었습니다. n = 2에 ν = 2로 쓴 것은 반대편에서 본 같은 잘못입니다. 다른 이온을
+  화학종으로 나열하지 않은 반응은 정당한 예외이며, `accept`로 확인합니다.
+
+부호는 반응 차수가 있는 화학종에 대해서만, 그리고 하전 화학종은 Σ z ν로 검사합니다. 틀린 부호로 쓴 중성 생성물은 보이지
+않습니다.
 - `bulk: {boundary: {"concentration": {species: c}, "electric_potential": V}}`: 모든 화학종. Nernst–Planck에서는
   1e-12까지 전기적으로 중성이어야 합니다.
 - `prescribed_concentration`(지지 전해질 모드만)과 `inward_species_flux`. 이름들이 함께 갖는 메시 변에서 한 화학종은 농도 하나만 받고, 농도가

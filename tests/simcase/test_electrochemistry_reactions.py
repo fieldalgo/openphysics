@@ -150,3 +150,27 @@ def test_the_negative_concentration_refusal_names_the_sign():
     assert kind.NEXT_STEPS["negative-concentration"].startswith(
         "Next step: check the sign of each stoichiometric number")
     assert "take smaller steps throughout the study" in kind.NEXT_STEPS["negative-concentration"]
+
+
+# ---- a forgotten or doubled electron number (review, item 3) ---------------------------------------------------
+
+@pytest.mark.parametrize("change", ["n left out", "nu doubled"])
+def test_sum_z_nu_against_the_electron_number_is_warned(change):
+    """Cu2+ (z = 2) with nu = 1: electrons left at its default of 1 halves the current; nu = 2 with n = 2 is the same
+    fault from the other side. W-ELECTRONS-MISMATCH at the reaction's path; the balanced reaction has none."""
+    data = deposition(drop=("electrons",)) if change == "n left out" else deposition(nu=2)
+    (found,) = codes(checked(data), "W-ELECTRONS-MISMATCH")
+    assert found.path == "physics.e.electrodes.left", found.path
+    balance, n = (2, 1) if change == "n left out" else (4, 2)
+    assert f"sum z nu over the listed species is {balance}, but electrons = {n}" in found.message, found.message
+    assert ("(the default: electrons is not given)" in found.message) is (change == "n left out")
+    assert codes(checked(deposition()), "W-ELECTRONS-MISMATCH") == []
+
+
+def test_a_forgotten_electron_number_changes_the_current():
+    """Measured on the steady deposition cell (mixed control): with n = 1 instead of 2 the current is 0.58 times the
+    balanced one (-0.002003 against -0.003444 A/m); it would be exactly half at fixed concentrations."""
+    right = run(Document.from_dict(deposition(steady=True)), verbose=False).inward_current_per_depth()["left"]
+    wrong = run(Document.from_dict(deposition(steady=True, drop=("electrons",))), verbose=False)
+    ratio = wrong.inward_current_per_depth()["left"] / right
+    assert 0.5 <= ratio <= 0.65, ratio
