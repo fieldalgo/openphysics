@@ -118,6 +118,12 @@ holds `prescribed_flow`, `mass_balance_residual`, the galerkin `newton_residuals
   prescribe it as one name.
 - **Mass balance:** `mass_balance_residual` is, per instant, |Σ ∫ u · n| over every exterior edge or face divided
   by Σ |∫ u · n|, both integrated exactly for the P2 velocity.
+- **Long steps (`W-TIME-STEP`):** the run estimates the velocity's time error from neighbouring steps, [as the heat documents do](thermal_transient2d.md#time-error-of-long-steps), and warns
+  at `study.time` above 2.5 % of the largest speed, with the time, the size and a shorter step. A duct pushed from rest was up to 24 % off at its first saved time
+  without a word. In 644 random starts (pushed from rest, driven by a pressure, a wall set in motion, a 3D duct) compared with steps 4 or 8 times shorter, it named
+  303 of the 309 that were more than 5 % off (the other six, all with a moving wall, were 7 to 9 % off) and spoke up for 3 of the 138 within 1 %. With the advised step, the error at
+  the named time was below 1 % in all 74 that were run again, but a wall that starts at once keeps the warning, now for an earlier time. After a sudden start the first steps are the least accurate ones, however short: read the flow a few steps later.
+  A document that prescribes a flow through a boundary is not judged (an incompressible flow jumps when that is switched on), and neither is the pressure.
 - **Point probes:** `results.derived` probes take the fields at a `time_index` (default the last), for example
   `{"name": "centre", "type": "probe", "field": "velocity", "points": [[3, 0.5]], "time_index": 40}`. Fluxes,
   integrals and maxima of `velocity` work the same way. `pressure` is located at the vertices only, so derived
