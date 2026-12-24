@@ -107,7 +107,7 @@ test('R5: every warning is text beside the downloads',()=>{
  const r=record('part');r.values.warnings=[...r.values.warnings,'W-MODEL-ERROR: the estimated error <b> & more (acknowledged: "seen")'];
  const html=X.runHtml(r,{pair:{input:0,output:0},live:'run-1'}),words=visible(html);
  for(const w of r.values.warnings)assert.ok(words.includes(w),w);
- assert.equal((html.match(/data-m3-rd-warning/g)||[]).length,3);assert.ok(!/title=/.test(html));assert.ok(words.includes(X.STRINGS.en.inside));assert.match(words,/3 warnings/);
+ assert.equal((html.match(/data-m3-rd-warning/g)||[]).length,4);assert.ok(!/title=/.test(html));assert.ok(words.includes(X.STRINGS.en.inside));assert.match(words,/4 warnings/);
  assert.ok(html.lastIndexOf('data-m3-rd-warning')<html.indexOf('m3-rd-downloads')&&html.indexOf('m3-rd-downloads')<html.indexOf('m3-rd-errors'));
  for(const k of ['npz','mat','fmu'])assert.ok(html.includes(`href="/api/model3d/runs/run-1/export/state_space.${k}" download`));
  const opened=X.runHtml(r,{pair:{input:0,output:0}});assert.ok(!opened.includes('/export/')&&opened.includes(X.STRINGS.en.recompute));

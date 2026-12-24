@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """The run records the page's checks of reduced models read (studio_model3d_reduced.cjs), as the server writes them:
 the heat example on a coarse mesh, and the arm as a small vibrating part of linear tetrahedra with an input and an output
-that its supports hold (two warnings).
+that its supports hold (two warnings, and one of the linear tetrahedra).
 
     python tests/simcase/studio_reduced_fixtures.py --write     # once
 """
