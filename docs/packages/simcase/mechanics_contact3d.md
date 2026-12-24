@@ -236,7 +236,8 @@ slides over the other's edge, its face bends over the corner and the contact pre
 tangential force without friction: 0.5 % of the normal force for two 10 mm blocks slid 6 mm past an edge, about
 1.5 × 10⁻⁴ and falling with the element size when no edge is crossed; the two bodies' forces and moments balance to
 round-off. Make the softer body the slave: with the stiffer one as slave a 200 : 1 pair (μ 0.3, the four rows of T1 over a wider lower block)
-took 21, 22, 8 and 9 iterations and raised `W-CONTACT-COARSE`, against 13, 9, 5 and 5 the other way round. The cost
+took 17, 11, 8 and 6 iterations and raised `W-CONTACT-COARSE`, against 9, 8, 4 and 3 the other way round (21, 22, 8, 9
+and 13, 9, 5, 5 before the engine's constant per pair, below). The cost
 bound counts the faces of both sides of a body pair (below).
 
 **A row that does not settle.** galerkin's `ContactConvergenceError` (a row's Newton iteration does not settle within
@@ -247,7 +248,7 @@ checks run on them, and the run ends with **`E-PATH-STOPPED`** at `physics.<name
 same as those rows of the path solved without the failure, bit for bit (not the document cut to k rows, whose rigid
 surfaces would be sized from the shorter path), with `complete: false` and `stopped: {"row", "rows"}` in its summary
 and the surface-edge check run on them. `simcase run` writes the partial files; Studio ends the run as stopped with
-those rows. Add rows (a shorter step per row) or refine the mesh. Two bodies of very different stiffness settle badly: with a lower block 1e4 times stiffer than the upper the first row did not settle at all, and at 1e3 it took 15 to 20 iterations (see T3b below; the cause is the engine's complementarity scale); bring the stiffnesses closer or model the stiff body as a rigid surface.
+those rows. Add rows (a shorter step per row) or refine the mesh. Two bodies of very different stiffness settled badly before 2026-12-24: with a lower block 1e4 times stiffer than the upper the first row did not settle at all (see T3b below). The engine now takes its complementarity constant per pair, from the pair's softer body, and blocks 1e6 times apart settle; a stiff body with a soft layer on its contact face still may not (the constant follows each body's largest modulus): model the layer as its own body.
 
 **Result.** `mechanics.contact3d-path-result-v1`, layout `contact3d-path-p1-node-tet-regions-v1`; with friction
 `mechanics.contact3d-path-friction-result-v1`, layout `contact3d-path-friction-p1-node-tet-regions-v1`. Every row gives
@@ -409,6 +410,10 @@ near 5.0 for 50 iterations). With c taken from the softer body in a measurement 
 settles in 4 full Newton steps; galerkin's small-sliding frictional solver fails the same way above 1e3 and settles
 the same way. The next step is that engine change in galerkin, with its criteria registered on new cases before it is
 judged; T3b's record above stays as it is.
+
+After that change (galerkin, the complementarity constant per contact pair), T3b as registered is met: the
+differences are 6.3e-4, 6.3e-5 and 6.3e-6 (falls 9.99 and 10.00), with friction 6.5e-4, 6.6e-5 and 6.6e-6 (9.99 and
+10.00), in 4 to 10 iterations at the first row. A test asserts it (`tests/simcase/test_mechanics_contact3d_pair_scale.py`).
 
 The cost bound (registered in the second amendment): a large-sliding run is refused with `E-MESH-COUNT` before the
 solve when the masters have more than 100,000 facets (rigid facets and the faces of a master body; measured up to 37,472), when rows × displacement unknowns exceeds 2,500,000, or when rows × (U^1.5 / 10⁶ + facets / 10⁴ + the faces of both sides of every body pair / 240) exceeds 250; the refusal names the limit and the rows that would pass. The body-pair term is from two blocks: 5.9 to 8.4 ms per slave face and Newton iteration beyond the U^1.5 term with equal meshes; a coarse slave on a four times finer master took 1.83 s per iteration at 9,117 unknowns.
