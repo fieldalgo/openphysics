@@ -1,7 +1,7 @@
 {
  "durations": {
   "seconds": {
-   "tests/galerkin/test_richards3d.py": 42.5,
+   "tests/galerkin/test_richards3d.py": 30.8,
    "tests/galerkin/test_richards3d_convergence.py": 701.8,
    "tests/galerkin/test_richards3d_injections.py": 11.8,
    "tests/galerkin/test_richards3d_references.py": 0.5
@@ -9,6 +9,7 @@
  },
  "slow_tests": {
   "tests": {
+   "tests/galerkin/test_richards3d.py::test_ph_philip_point_source": 2.4,
    "tests/galerkin/test_richards3d_convergence.py::test_cel_two_by_two_column_reported": 8.5,
    "tests/galerkin/test_richards3d_convergence.py::test_phs_philip_at_32": 230.5,
    "tests/galerkin/test_richards3d_convergence.py::test_sp1_lysimeter_seepage": 16.3,
@@ -22,6 +23,7 @@
    "tests/galerkin/test_richards3d_convergence.py": 0.0
   },
   "listed_below_the_limit": {
+   "tests/galerkin/test_richards3d.py::test_ph_philip_point_source": "the registration's section 9 moves SP1, then N1, then PH at n = 16 to the slow tests when the default run passes 60 s (it measured 65.6 s); N1 shares its column with SY, ROT and M1 and stays, PH moves",
    "tests/galerkin/test_richards3d_convergence.py::test_cel_two_by_two_column_reported": "the 2 x 2 Celia column that amendment 1 of the 3D Richards registration reports beside CEL (no gate), moved out of the default run with SP1 so that the default files stay within their 60 s",
    "tests/galerkin/test_richards3d_convergence.py::test_sp1_lysimeter_seepage": "the registration's section 9 moves SP1 first to the slow tests when the default run passes 60 s (it measured 71 s with SP1)",
    "tests/galerkin/test_richards3d_convergence.py::test_sp3s_the_partial_pool_at_larger_alpha[10.0]": "part of the registered slow gate SP3s (the partial pool at alpha 10 and 20 beside its refined mesh)",
