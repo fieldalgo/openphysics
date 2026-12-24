@@ -35,8 +35,9 @@ __all__ = ["BuoyantDuctResult", "OwnHeatWarning", "SymmetricOnlyWarning", "solve
 
 #: Joule and viscous heat above this share of the heating raise ``OwnHeatWarning``
 OWN_HEAT = 0.05
-#: relative residual of the temperature equation
-TOLERANCE = 1e-12
+#: relative residual that the temperature equation is solved to, and what is accepted of the size of its solution: just
+#: before the critical heating the solution is far larger than its right-hand side, and rounding with it
+TOLERANCE, ACCEPTED = 1e-12, 1e-10
 
 
 class OwnHeatWarning(UserWarning):
@@ -301,10 +302,12 @@ def solve_buoyant_mhd_duct(mesh, *, dynamic_viscosity, electrical_conductivity, 
     right = (rise-rise[loop.gauge])[loop.names]
     if coupling != 0 and np.any(right):
         count = len(right)
-        value, stopped = gmres(
-            LinearOperator((count, count), matvec=lambda x: np.ravel(x)+coupling*loop.carried(np.ravel(x)), dtype=float),
-            right, rtol=TOLERANCE, restart=min(count, 200), maxiter=5, callback=steps.append, callback_type="pr_norm")
-        if stopped != 0:
+        coupled = LinearOperator((count, count), dtype=float,
+                                 matvec=lambda x: np.ravel(x)+coupling*loop.carried(np.ravel(x)))
+        value, _stopped = gmres(
+            coupled, right, rtol=TOLERANCE, restart=min(count, 200), maxiter=5, callback=steps.append,
+            callback_type="pr_norm")
+        if not np.linalg.norm(coupled@value-right) <= ACCEPTED*np.linalg.norm(value):
             raise ValueError(f"the coupled temperature did not reach its tolerance in {len(steps)} steps")
         extra, _gradient = loop.driven_flow(loop.reduce@value)
         rise = solve_duct_heat(duct.result(base+buoyancy*extra, base_gradient, density), **heating).temperature_rise
@@ -318,7 +321,8 @@ def solve_buoyant_mhd_duct(mesh, *, dynamic_viscosity, electrical_conductivity, 
     inner, load = duct.apply(solution)[:size], gradient*duct.section+lift
     free = np.ones(size, dtype=bool)
     free[duct.walls.still] = False
-    terms = gradient*float(duct.section[free].sum()), float(lift.sum()), float(inner.sum()), float((load-inner)[~free].sum())
+    terms = (gradient*float(duct.section[free].sum()), float(lift.sum()), float(inner.sum()),
+             float((load-inner)[~free].sum()))
     largest = max(map(abs, terms))
     supplied = sum(map(abs, heat.heat_rate_per_depth.values()))
     own = flow.joule_power_per_depth+flow.wall_joule_power_per_depth+flow.viscous_dissipation_per_depth
