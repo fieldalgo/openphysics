@@ -178,6 +178,7 @@ def test_r1_counts_the_work_of_an_update_against_the_previous_path_on_48_16_8(mo
     new = update_counts(problem, x, gradient, monkeypatch)
     print(f"R1a: multiplications {new[0]:.4g} against {old[0]:.4g}, ratio {new[0]/old[0]:.3f}; "
           f"R1b: filter products {new[1]} against {old[1]}")
+    assert problem.dissected.fronts is not None                              # the new path is the Cholesky factor
     assert new[0] <= 0.5*old[0]                                                     # R1a
     assert new[1] < old[1]                                      # R1b; its "at most 3" is not met: 4, printed above
     assert update_counts(problem, x, gradient, monkeypatch) == new                  # R1c
