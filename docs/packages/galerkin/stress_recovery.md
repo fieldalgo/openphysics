@@ -70,7 +70,7 @@ A static `mechanics.elasticity2d`, `mechanics.thermoelastic2d`, `mechanics.elast
 document on linear cells reports `W-P1-LOCKING` after the solve when the ratio of a connected body is below 0.9, or below 0.95 from a Poisson ratio of 0.45 on, where the estimate is too mild. The message
 gives the percentage and names second-order cells or a finer mesh as the remedy; for a Poisson ratio of 0.45 or more it adds
 that the material is nearly incompressible. `mechanics.contact2d` does the same for each of its bodies, at the step with the largest stress;
-there only a finer mesh helps. `"accept": {"W-P1-LOCKING": "reason"}` in the physics entry acknowledges it. A body
+there only a finer mesh helps. `mechanics.hyperelasticity3d` at `element_order` 1 is judged by its second Piola–Kirchhoff stress. `"accept": {"W-P1-LOCKING": "reason"}` in the physics entry acknowledges it. A body
 that expands freely (stress below 1e-3 of E α ΔT) or moves without strain is not judged, nor are ten-node tetrahedra, nor a
 3D document with an orthotropic material: compare two meshes there.
 
@@ -83,4 +83,4 @@ that expands freely (stress below 1e-3 of E α ΔT) or moves without strain is n
   body bends (0.46 for a true 0.03). A block pressed over half its top at ν = 0.499 has a true 0.78 and gets 0.91, no warning.
 - It judges the energy, not the stress at a point: peak stresses at corners and notches need their own mesh study.
 - Around 0.9 it can go either way. A bar with 6 cells through is 9 to 10 % off and may stay silent.
-- Pressure, traction and body force count alike; transient, modal, 3D contact and nonlinear solves are not judged.
+- Pressure, traction and body force count alike; transient, modal, 3D contact and explicit solves are not judged.
