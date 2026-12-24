@@ -1032,9 +1032,11 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # I-RICHARDS-EVAPORATION-RESOLUTION of flow.richards2d (a table peak inside a step; rain minus evaporation changing
     # sign inside a step; the evaporation limit on thick surface elements; a level that starts away from the initial
     # state): 197, 108 and 32 until then.
-    assert len(codes) == 202
+    # W-RICHARDS-RUNOFF-NOT-JUDGED of flow.richards2d (an atmospheric name that ran off without the resolution check):
+    # 202, 111 and 34 until then.
+    assert len(codes) == 203
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 57
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 111
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 112
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 34
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])

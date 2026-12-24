@@ -30,7 +30,8 @@ critical_pressure_head, ponding_pressure_head}}) gives the engine's switching at
 horizontal area projected onto each edge, as the top-level rainfall_rate is, minus the evaporation potential per area of
 the surface, and ``water_level_elevation`` ({name: m}) a free
 water surface along -gravity_direction from the coordinate origin (held below, seepage above); a name held at a limit
-is ``I-RICHARDS-ATMOSPHERIC-LIMIT``. Post hoc (review): a table that a step sees only in part is
+is ``I-RICHARDS-ATMOSPHERIC-LIMIT``, or ``W-RICHARDS-RUNOFF-NOT-JUDGED`` where it ran off and resolution_check is off
+(post hoc, review: the runoff is too low on a mesh coarse at the surface). Post hoc (review): a table that a step sees only in part is
 ``W-RICHARDS-STEP-PEAK`` or ``W-RICHARDS-SIGN-CHANGE`` before the solve, a level that starts away from the initial state
 ``I-RICHARDS-LEVEL-START``, and an evaporation held at its critical head on thick surface elements
 ``W-RICHARDS-EVAPORATION-RESOLUTION`` (else ``I-``, with the measured estimate).
@@ -77,6 +78,15 @@ PONDING_FACTOR = 10.0
 RESOLUTION_CHANGE_LIMIT = 0.05
 #: what the change means (review 5, post hoc): on the registered loam columns it was 0.38 to 0.51 of the true error
 RESOLUTION_ERROR_NOTE = "the run on this mesh may be off by about 2 to 3 times this change"
+#: post hoc (review, R1): the runoff of an atmospheric name is compared relative to the larger of the refined runoff and
+#: this share of the name's rain, so that a runoff that is a small part of the rain does not warn on noise
+RUNOFF_RAIN_SHARE = 0.05
+RUNOFF_NOTE = ("on a mesh coarse at the surface the runoff comes out too low and the water balance does not reveal it "
+               "(measured, post hoc: 1 m columns of clay loam, sandy loam and loam under 15 to 90 mm/h, free drainage, "
+               "against a one-dimensional finite-volume reference: 51 to 66 % low with 0.1 m surface elements, 28 to "
+               "36 % with 0.05 m, 13 to 17 % with 0.025 m, 6 to 7 % with 0.0125 m and 2 to 3 % with 0.00625 m); make "
+               "the surface elements smaller (element_size, or subdivision_count across the surface) or set "
+               "resolution_check: true, which compares the runoff on the mesh refined once")
 FRONT_NOTE = ("front resolution not judged: water enters unsaturated soil in this run, and the infiltrated amount on a "
               "mesh too coarse across the wetting front can be tens of percent too high, and the water "
               "balance does not reveal this error (it closes to 4e-15 in a run 43 % too high); compare with the same "
@@ -1297,6 +1307,24 @@ def evaporated(solved, steady, names) -> float:
     return float(sum(math.fsum(np.maximum(np.asarray(rates[t], dtype=float)[1:], 0.0) * dt) for t in names))
 
 
+def rain_amount(solved, steady, name) -> float:
+    """The rain of an atmospheric name (post hoc, review R1): the sum of each step's positive potential inflow (m^2 per
+    m), or, steady, the positive potential inflow rate (m^2/s per m)."""
+    rates = np.asarray(solved.potential_inflow_rate_per_depth[name], dtype=float)
+    if steady:
+        return float(max(float(np.atleast_1d(rates)[-1]), 0.0))
+    dt = np.diff(np.asarray(solved.time, dtype=float))
+    return float(math.fsum(np.maximum(rates[1:], 0.0) * dt))
+
+
+def runoff_amount(solved, steady, name) -> float:
+    """The cumulative runoff of an atmospheric name at the last instant (m^2 per m), or, steady, its rate (m^2/s per
+    m)."""
+    if steady:
+        return float(solved.runoff_rate_per_depth[name])
+    return float(solved.cumulative_runoff_per_depth[name][-1])
+
+
 def _change(coarse, fine):
     return abs(coarse - fine) / abs(fine) if fine else float("inf")
 
@@ -1306,14 +1334,19 @@ def check_resolution(result):
     RESOLUTION_CHANGE_LIMIT; ``not applicable`` when no amount the solution sets is there to compare (no second
     solve). Compared: the inflow through the names whose inflow the solution sets (prescribed heads, water levels and
     atmospheric names, post hoc, review: a ponding surface takes what the soil takes) and the outflow through the
-    atmospheric names held at their critical head (post hoc, review: the evaporation limit depends on the mesh)."""
+    atmospheric names held at their critical head (post hoc, review: the evaporation limit depends on the mesh), and the
+    cumulative runoff (steady: the runoff rate) of each atmospheric name that ran off, relative to the larger of the
+    refined runoff and RUNOFF_RAIN_SHARE of the rain (post hoc, review R1)."""
     doc = result.doc
     _name, p, path = _entry(doc)
     if not p.get("resolution_check"):
         return
     at = f"{path}.resolution_check"
-    limited = [b for b, r in result.atmospheric_limits().items() if r["limited_steps"] > 0]
-    if not result.infiltrates_unsaturated() and not limited:
+    limits = result.atmospheric_limits()
+    limited = [b for b, r in limits.items() if r["limited_steps"] > 0]
+    # post hoc (review R1): the runoff of an atmospheric name depends on the mesh at the surface
+    ran_off = [b for b in limits if runoff_amount(result.solved, result.steady, b) > 0]
+    if not result.infiltrates_unsaturated() and not limited and not ran_off:
         result.resolution = {"applicable": False, "reason": "no water enters unsaturated soil and no evaporation is "
                              "held at its critical head"}
         return
@@ -1330,7 +1363,7 @@ def check_resolution(result):
                              "limit"}
         return
     entering = infiltrated(result.solved, result.steady, held) > 0 and result.infiltrates_unsaturated()
-    if not entering and not limited:
+    if not entering and not limited and not ran_off:
         result.resolution = {"applicable": False, "reason": "the inflow is prescribed (fluxes and rain), so the "
                              "infiltrated amount does not depend on the mesh; no prescribed head, water level or "
                              "atmospheric name takes water in, and no evaporation is held at its critical head"}
@@ -1360,18 +1393,38 @@ def check_resolution(result):
         record.update(evaporated_coarse=coarse_out, evaporated_refined=fine_out,
                       evaporated_relative_change=_change(coarse_out, fine_out))
         changes.append(("evaporated", record["evaporated_relative_change"]))
+    if ran_off:
+        runoff = {}
+        for b in ran_off:
+            coarse_ro = runoff_amount(result.solved, result.steady, b)
+            fine_ro = runoff_amount(fine, result.steady, b)
+            scale = max(abs(fine_ro), RUNOFF_RAIN_SHARE * rain_amount(fine, result.steady, b))
+            change_ro = abs(coarse_ro - fine_ro) / scale if scale > 0 else float("inf")
+            runoff[b] = {"coarse": coarse_ro, "refined": fine_ro, "relative_change": change_ro}
+            changes.append((f"runoff of {b!r}", change_ro))
+        record["runoff"] = runoff
     which, change = max(changes, key=lambda c: c[1])
     # relative_change is the infiltrated amount's (the front's) where it is compared, else the evaporated amount's
     record.update(relative_change=changes[0][1], compared=[c[0] for c in changes], largest_change=which,
                   refined_nodes=int(len(mesh.nodes)), refined_steps=0 if result.steady else int(len(fine.time) - 1))
     result.resolution = record
-    if change > RESOLUTION_CHANGE_LIMIT:
+    over = [(w, c) for w, c in sorted(changes, key=lambda c: -c[1]) if c > RESOLUTION_CHANGE_LIMIT]
+    if over:
+        said = "; ".join(f"the {w}{'' if w.startswith('runoff') else ' amount'} changes by {100 * c:.3g} %"
+                         for w, c in over)
+        advice = []
+        if any(not w.startswith("runoff") for w, _c in over):
+            advice.append(f"(on the registered loam columns the change was 0.38 to 0.51 of the error of the infiltrated "
+                          "amount); refine the mesh across the front or at the drying surface and take smaller steps")
+        if any(w.startswith("runoff") for w, _c in over):
+            advice.append(f"a runoff is compared relative to the larger of the refined runoff and "
+                          f"{100 * RUNOFF_RAIN_SHARE:g} % of the rain, and on the coarser mesh it is too low (post hoc, "
+                          "review: on four 1 m columns its error was 1.6 to 1.8 times its change); make the surface elements smaller (element_size, or subdivision_count across the "
+                          "surface) until the change is below the limit")
         _note(doc, "W-RICHARDS-RESOLUTION", at,
-              f"the {which} amount changes by {100 * change:.3g} % (above {100 * RESOLUTION_CHANGE_LIMIT:g} %) on "
-              "the same document with the mesh refined once and the time steps halved; "
-              f"{RESOLUTION_ERROR_NOTE} (on the registered loam columns the change was 0.38 to 0.51 of the error of "
-              "the infiltrated amount); refine the mesh across the front or at the drying surface and take smaller "
-              "steps")
+              f"{said} (above {100 * RESOLUTION_CHANGE_LIMIT:g} %) on the same document with the mesh refined once and "
+              f"the time steps halved; {RESOLUTION_ERROR_NOTE}" + "".join(
+                  (" " if a.startswith("(") else "; ") + a for a in advice))
 
 
 def richards2d_mesh(doc):
@@ -1527,8 +1580,9 @@ class Richards2DRunResult:
 
     def check_atmospheric(self):
         """``I-RICHARDS-ATMOSPHERIC-LIMIT`` at each atmospheric name with a node held at its ponding or critical
-        head (the engine's states)."""
-        _name, _p, path = _entry(self.doc)
+        head (the engine's states); W-RICHARDS-RUNOFF-NOT-JUDGED in its place where the name ran off and the
+        resolution check is off (post hoc, review R1)."""
+        _name, p, path = _entry(self.doc)
         for bname, r in self.atmospheric_limits().items():
             unit = "steady state" if self.steady else "steps"
             if self.steady:
@@ -1539,10 +1593,18 @@ class Richards2DRunResult:
                 ran = f"cumulative runoff {r['cumulative_runoff']:.6g} m^2 per m"
                 counts = (f"ponded nodes at {r['ponded_steps']} {unit} (at most {r['most_ponded_nodes']}), limited "
                           f"nodes at {r['limited_steps']} {unit} (at most {r['most_limited_nodes']})")
-            _note(self.doc, "I-RICHARDS-ATMOSPHERIC-LIMIT", f"{path}.{ATMOSPHERIC_KEY}.{bname}",
-                  f"{bname!r} was held at its ponding or critical pressure head: {counts}; {ran}. A ponded node "
-                  "takes in less than the potential and the rest runs off at once (no surface storage, no run-on); a "
-                  "limited node gives less than the evaporation potential.")
+            statement = (f"{bname!r} was held at its ponding or critical pressure head: {counts}; {ran}. A ponded "
+                         "node takes in less than the potential and the rest runs off at once (no surface storage, no "
+                         "run-on); a limited node gives less than the evaporation potential.")
+            amount = runoff_amount(self.solved, self.steady, bname)
+            if amount > 0 and not p.get("resolution_check"):
+                # post hoc (review R1): the runoff is not judged without the resolution check
+                rain = rain_amount(self.solved, self.steady, bname)
+                share = f" ({100 * amount / rain:.3g} % of its rain)" if rain > 0 else ""
+                _note(self.doc, "W-RICHARDS-RUNOFF-NOT-JUDGED", f"{path}.{ATMOSPHERIC_KEY}.{bname}",
+                      f"{statement} The runoff{share} is not judged: {RUNOFF_NOTE}.")
+            else:
+                _note(self.doc, "I-RICHARDS-ATMOSPHERIC-LIMIT", f"{path}.{ATMOSPHERIC_KEY}.{bname}", statement)
 
     def edge_potential_means(self, bname):
         """(S, E) step means of the atmospheric potential (per length, inward) on each edge of ``bname``, in the
