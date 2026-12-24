@@ -53,8 +53,8 @@ result.save("out/")                               # summary.json, fields.npz, mo
 그 층에만 들어갑니다. 그래서 배경을 메시할 때는 층의 이름을 `background`로 할 수 없습니다. 도메인이 자르거나 뺀 층은
 알립니다(`I-LAYER-CLIPPED`, 정보).
 
-결과의 `route`(요약의 `mesh_route`)가 어느 경로였는지 알려 줍니다. 발자국 층이 있는 단독 `layers` 피처는 아직
-받지 않습니다. 압출 경로의 면은 태그만 가지므로 그 경로에서는 `selections`와 `boundary_tags`를 거부합니다.
+결과의 `route`(요약의 `mesh_route`)가 어느 경로였는지 알려 줍니다. 발자국 층이 있는 단독 `layers` 피처는
+거부합니다. 이 경로는 도메인의 사각형 전체를 압출하기 때문입니다. 발자국의 영역마다 `extrude` 피처로 적으십시오. 압출 경로의 면은 태그만 가지므로 그 경로에서는 `selections`와 `boundary_tags`를 거부합니다.
 그래서 상자를 `layers` 피처 하나로 바꿔 쓰면 옆면 이름도 `x0`, `x1`, `y0`, `y1`에서 `left`, `right`, `bottom`,
 `top`으로 바뀝니다.
 
