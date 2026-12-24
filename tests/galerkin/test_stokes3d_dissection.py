@@ -8,7 +8,7 @@ import numpy as np
 import pytest
 
 import test_stokes3d_minres as cases
-from galerkin import _navier_stokes3d_common, _stokes3d_dissection as dissection, stokes3d
+from galerkin import _navier_stokes3d_common, _saddle_point, _stokes3d_dissection as dissection, stokes3d
 from galerkin.navier_stokes3d import solve_navier_stokes_3d
 from galerkin.stokes3d import solve_stokes_3d
 
@@ -39,8 +39,8 @@ def test_stokes_agrees_with_partial_pivoting(name, monkeypatch):
 def test_navier_stokes_agrees_and_makes_its_order_once(name, monkeypatch):
     mesh, kwargs = cases.CASES[name]()
     kwargs["mass_density"] = 20.0
-    made, order = [], dissection.nested_dissection
-    monkeypatch.setattr(dissection, "nested_dissection", lambda *a, **k: made.append(1) or order(*a, **k))
+    made, order = [], _saddle_point.nested_dissection
+    monkeypatch.setattr(_saddle_point, "nested_dissection", lambda *a, **k: made.append(1) or order(*a, **k))
     new = solve_navier_stokes_3d(mesh, **kwargs)
     assert made == [1] and new.iteration_count >= 2
     old = _partial(monkeypatch, lambda: solve_navier_stokes_3d(mesh, **kwargs))
@@ -53,11 +53,11 @@ def test_navier_stokes_agrees_and_makes_its_order_once(name, monkeypatch):
 def test_no_row_is_exchanged_and_the_factor_is_smaller(name):
     mesh, kwargs = cases.CASES[name]()
     system, _, free, enclosed, problem = cases.system_of(mesh, kwargs)
-    lu, order = dissection.factor(stokes3d.splu, system, problem.mesh.nodes, free, problem.nv,
-                                  problem.mean if enclosed else None)
+    lu, elimination = dissection.factor(stokes3d.splu, system, problem.mesh.nodes, free, problem.nv,
+                                        problem.mean if enclosed else None)
     inner = lu.lu if enclosed else lu
     assert np.array_equal(inner.lu.perm_r, inner.lu.perm_c)
-    assert np.array_equal(np.sort(order), np.arange(system.shape[0] - 2 * enclosed))
+    assert np.array_equal(np.sort(elimination.order), np.arange(system.shape[0] - 2 * enclosed))
     assert inner.nnz < stokes3d.splu(system, permc_spec="COLAMD").nnz
 
 

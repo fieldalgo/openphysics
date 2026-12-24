@@ -1044,7 +1044,7 @@ def _scheme(levels_u, levels_t, dt):
 def _newton(system, u, pressure, temperature, tolerance, step, tn, expected=1):
     """One step's Newton iteration: at least one solve, at most NEWTON_STEPS (and up to ROUNDING_EXTRA_STEPS more
     while the floored residual is at the tolerance and the own-scale one still falls clearly); the factorization of
-    galerkin.buoyant_flow (splu with COLAMD, one refinement step). ``expected``, the solves the previous step took,
+    galerkin.buoyant_flow (``newton_step``, one refinement step). ``expected``, the solves the previous step took,
     only decides whether the residual after a solve is evaluated with its Jacobian (when another solve is likely)
     or without it first; the iterates are the same either way."""
     norm, vector, J = system.residual(u, pressure, 0.0, temperature, 1.0, jacobian=True)
@@ -1082,11 +1082,9 @@ def _newton(system, u, pressure, temperature, tolerance, step, tn, expected=1):
         if not (np.isfinite(norm) and np.all(np.isfinite(J.data))):
             break
         try:
-            lu = splu(J, permc_spec="COLAMD")
+            update, lu = system.newton_step(splu, J, vector)
         except RuntimeError:
             break
-        update = lu.solve(-vector)
-        update += lu.solve(-vector - J @ update)                    # one refinement step
         u, pressure, _m, temperature = system.update(u, pressure, 0.0, temperature, update)
         if len(history) < expected:
             norm, vector, J = system.residual(u, pressure, 0.0, temperature, 1.0, jacobian=True)

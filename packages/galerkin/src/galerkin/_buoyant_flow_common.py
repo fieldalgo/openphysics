@@ -13,6 +13,7 @@ from . import _electrostatics_p2 as _p2
 from ._navier_stokes_common import NavierStokes
 from ._rounding_floor import (FACTOR, STOP_ERROR, STOP_REPORTED, WARN_EXCESS, at_rounding, floor_excess, floored_ratio,
                               rounding_multiple)
+from ._saddle_point import Elimination, balanced
 from ._conjugate_heat_common import (EDGE_POINTS, EDGE_WEIGHTS, exterior_mask, local_edges, per_triangle,
                                      prescribed_temperatures, source_values, supg_tau, tag_edges)
 from .conjugate_heat import region_submesh
@@ -313,6 +314,7 @@ class CoupledSystem:
         self.gauge = any(part.gauge for part in self.parts)
         self.fixed_tt = np.array(sorted(self.fixed_t), dtype=int)
         self.free_t = np.setdiff1d(np.arange(self.n_t), self.fixed_tt)
+        self.elimination = None                    # of the Jacobians, which share a pattern
 
     @staticmethod
     def fluid_parts(fluid, rho, mu, prescribed, traction, force, flow_class):
@@ -670,6 +672,34 @@ class CoupledSystem:
                 u[self.velocity_slice(part)] = 0.0
                 pressure[self.pressure_slice(part)] = 0.0
         return u, pressure
+
+    def newton_step(self, splu, J, vector):
+        """(step, lu) with J step = -vector after one step of iterative refinement; RuntimeError when J is singular.
+
+        A J large enough is factored by nested dissection with diagonal pivots; when that step does not solve every
+        equation to 1e-10 of its terms, and when J is small, with partial pivoting. splu: SciPy's, as the calling
+        module names it."""
+        def solution(lu):
+            step = lu.solve(-vector)
+            return step + lu.solve(-vector - J @ step), lu
+        if self.elimination is None:
+            nodes = np.concatenate([np.tile(part.dof_map, 2)[part.free_u] for part in self.parts]
+                                   + [part.dof_map[part.free_p] for part in self.parts] + [self.free_t])
+            pressure = np.zeros(len(nodes), dtype=bool)
+            pressure[len(self.free_u):len(self.free_u) + len(self.free_p)] = True
+            points, edges = self.mesh.nodes, self.space.edges
+            points = np.concatenate([points, 0.5 * (points[edges[:, 0]] + points[edges[:, 1]])])
+            self.elimination = Elimination(points[nodes], nodes, pressure)
+        if self.elimination.pays():
+            try:
+                with np.errstate(all="ignore"):                    # a wrong factor may overflow
+                    step, lu = solution(self.elimination.factor(splu, J))
+                    if balanced(J, step, -vector, (len(self.free_u), len(self.free_p), len(self.free_t))):
+                        return step, lu
+            except RuntimeError:
+                pass
+            self.elimination.failed = True
+        return solution(splu(J, permc_spec="COLAMD"))
 
     def update(self, u, pressure, multiplier, temperature, step):
         fu, ft = self.free_u, self.free_t

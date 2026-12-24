@@ -41,7 +41,7 @@ class System:
         self.weights = _WEIGHTS[None, :]*(6*problem.volumes*density)[:, None]   # (T, Q)
         self.density = density
         self.pairs = None
-        self.order = None                       # the elimination order, made from the first system
+        self.elimination = None                 # its order is made from the first system
 
     def _blocks(self, u, newton):
         """COO triples of C(u) (newton False) or N(u) (newton True), assembled per block of tetrahedra."""
@@ -93,8 +93,9 @@ class System:
             parts.append(np.zeros(1))
         system = sp.bmat(blocks, format="csc")
         b = np.concatenate(parts)
-        x, self.order = _dissection.solve(splu, system, b, problem.mesh.nodes, free, self.nv,
-                                          problem.mean if setup.enclosed else None, _REFINEMENT_STEPS, self.order)
+        x, self.elimination = _dissection.solve(splu, system, b, problem.mesh.nodes, free, self.nv,
+                                                problem.mean if setup.enclosed else None, _REFINEMENT_STEPS,
+                                                self.elimination)
         if x is None:
             lu = splu(system, permc_spec=_ORDERING)
             x = lu.solve(b)

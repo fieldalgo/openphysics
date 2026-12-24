@@ -600,12 +600,9 @@ def _newton(system, state, s, iterations):
         if not (np.isfinite(norm) and np.all(np.isfinite(J.data))):
             break
         try:
-            factors = splu(J, permc_spec="COLAMD")
+            step, lu = system.newton_step(splu, J, vector)
         except RuntimeError:
             break
-        lu = factors
-        step = lu.solve(-vector)
-        step += lu.solve(-vector - J @ step)                       # one refinement step
         u, pressure, multiplier, temperature = system.advance(u, pressure, multiplier, temperature, step)
         u, pressure = system.without_flow_forcing(u, pressure, s)   # g = 0: the exact u = 0, p = 0
         norm, vector, J = system.residual(u, pressure, multiplier, temperature, s, jacobian=True)
