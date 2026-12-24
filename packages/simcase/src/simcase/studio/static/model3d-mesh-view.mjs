@@ -62,6 +62,7 @@ export class MeshView3D extends View3D{
   const eg=new THREE.BufferGeometry();eg.setAttribute('position',new THREE.BufferAttribute(seg,3));
   this.edges=new THREE.LineSegments(eg,this.edgeMaterial);
   this.scene.add(this.mesh,this.edges);
+  this.drawArrow();
   this.applySection();
   this.render();
  }

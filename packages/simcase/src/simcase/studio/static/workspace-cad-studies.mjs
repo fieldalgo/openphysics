@@ -66,6 +66,13 @@ export function studyLook(doc,study){
  if(!(doc?.version>=16)||!CAD_ELEMENT_ORDER_KINDS.includes(study?.kind))return {dimmed:[]};
  return {dimmed:studyBodiesView(doc,study).bodies.filter(b=>!b.listed).map(b=>b.body)};
 }
+/** The acceleration the model view draws as an arrow for a study (section 19), [x, y, z] in m/s², or null: none for a
+ * study of another kind, an older document, no vector or a zero one. */
+export function studyArrow(doc,study){
+ const a=study?.acceleration_m_s2;
+ return doc?.version>=CAD_ACCELERATION_SINCE&&CAD_ELEMENT_ORDER_KINDS.includes(study?.kind)&&Array.isArray(a)&&a.length===3
+  &&a.every(Number.isFinite)&&a.some(x=>x!==0)?[...a]:null;
+}
 /** The words under a study's body list, [{en, ko}]: the conditions it passes over and a condition it would refuse. */
 export function studyBodiesNotes(view){
  const out=[];
@@ -375,8 +382,8 @@ export const writtenTime=({end_s,steps,save_every})=>save_every!==undefined&&sav
  * node count of the model's mesh when one is shown, for the size preview), run (the run's mesh settings
  * {h_mm, curve_tolerance_mm?}, version 15: what an empty mesh field takes), onSelect(id); version 16 section 15:
  * meshStats ({nodes, tetrahedra} of the mesh shown, or null) and reply (the model reply, its faces' surfaces),
- * for what a study at second order costs and its curved faces that carry conditions. onLook({dimmed}) is called as the open
- * study's form changes, with the bodies it leaves out, for the model view.
+ * for what a study at second order costs and its curved faces that carry conditions. onLook({dimmed, arrow}) is called as the
+ * open study's form changes: the bodies it leaves out and its acceleration vector (or null), for the model view.
  */
 export function mountStudiesPanel(host,doc,state,{word,ops,apply,nodes=null,separated=[],run:runMesh=null,onSelect=()=>{},meshStats=null,reply=null,onLook=()=>{}}){
  state.kept??={};
@@ -553,10 +560,10 @@ export function mountStudiesPanel(host,doc,state,{word,ops,apply,nodes=null,sepa
    const ticked=bodyChecks.filter(x=>x.checked);for(const x of bodyChecks)x.disabled=ticked.length===1&&x.checked;
    bodyNote.replaceChildren();
    if(!bodiesBox.hidden)for(const t of studyBodiesNotes(studyBodiesView(doc,d))){const p=el('p',{className:t.key==='mixed'?'validation-warning':'',dataset:{note:t.key}});cadText(p,t);bodyNote.append(p);}
-   // section 18: while this study's form is open the model view washes out the bodies it leaves out, ticked off or not
-   // yet applied; every body ticked changes nothing
-   onLook(studyLook(doc,d));
    accelBox.hidden=doc.version<CAD_ACCELERATION_SINCE||!CAD_ELEMENT_ORDER_KINDS.includes(k);
+   // sections 18 and 19: while this study's form is open the model view washes out the bodies it leaves out, ticked off or
+   // not yet applied, and draws its acceleration as an arrow; every body ticked and no vector change nothing
+   onLook({...studyLook(doc,d),arrow:studyArrow(doc,d)});
    accelAlong.hidden=!accelOn.checked||accelDir.value==='vector';accelVector.hidden=!accelOn.checked||accelDir.value!=='vector';
    accelNote.replaceChildren();
    if(!accelBox.hidden)for(const t of accelerationNotes(doc,d)){
