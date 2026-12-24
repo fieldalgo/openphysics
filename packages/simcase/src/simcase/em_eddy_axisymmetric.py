@@ -32,6 +32,7 @@ from pathlib import Path
 import numpy as np
 
 from . import em_axisymmetric as common
+from . import em_harmonic as harmonic
 from . import results_common
 from .registry import PhysicsKind, register
 from .schema import Document
@@ -166,6 +167,8 @@ def run(doc, verbose=True):
         matrix = coil_impedance_matrix(mesh, **kwargs)
     except ValueError as exc:
         common.solver_refusal(exc, path)
+    highest = float(np.max(kwargs["frequency"]))
+    doc = harmonic.with_skin_depth_warnings(doc, mesh, kwargs, highest)
     result = EddyAxisymmetricRunResult(doc, mesh, region_materials, kwargs, matrix,
                                        {"mesh": mesh_seconds, "solve": time.perf_counter() - start}, [])
     result.log = [results_common.log_header(doc).rstrip("\n"), *result.result_lines()]
