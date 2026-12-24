@@ -2407,6 +2407,8 @@ def _report_cells(doc, path, code, key, message, **figures) -> dict:
 
 #: W-LOAD-STEPS is raised when more load factors would change the displacements or the reactions at the end by more than this
 LOAD_STEP_ERROR = 0.05
+#: J2 plasticity under loads that only grow goes without the second solve from this many plastic steps on
+UNCHECKED_STEPS = 4
 
 
 def _only_grows(load_factor) -> bool:
@@ -2429,13 +2431,14 @@ def note_load_steps(doc, mesh, solid, inputs, path, key):
     ``load_step_error``, None without a warning.
 
     The check takes about half as long as the solve. J2 plasticity whose loads only grow, all in one proportion, goes without it
-    when the plastic strain grows in two steps or more, and the summary says so: 2 of 139 such random paths were more than 5 % off."""
+    when the plastic strain grows in ``UNCHECKED_STEPS`` steps or more, and the summary says so: 3 of 408 such random paths were more
+    than 5 % off, and the second solve would have told none of them."""
     from galerkin.plastic_steps import estimate_load_step_error
     if not np.any(np.asarray(solid.equivalent_plastic_strain) > 0):
         return None
     if ({"back_stress_modulus", "cohesion"}.isdisjoint(inputs) and _only_grows(solid.load_factor)
-            and _plastic_steps(solid.equivalent_plastic_strain_history) > 1):
-        return {"checked": False, "skipped": "J2 plasticity under loads that only grow in one proportion, plastic in two steps or more"}
+            and _plastic_steps(solid.equivalent_plastic_strain_history) >= UNCHECKED_STEPS):
+        return {"checked": False, "skipped": "J2 plasticity under loads that only grow in one proportion, plastic in four steps or more"}
     keys = inputs.keys() & set(inspect.signature(estimate_load_step_error).parameters) - {"load_factors"}
     found = estimate_load_step_error(mesh, displacement=solid.displacement_history, load_factors=solid.load_factor,
                                      applied_force=solid.applied_force, **{name: inputs[name] for name in keys})
