@@ -185,6 +185,7 @@ def validate(doc) -> None:
         common.refuse(f"study: {kind} supports only {{\"type\": \"single\"}}", "study.type")
     if doc.si["results"].get("plots"):
         common.refuse(f"results.plots: {kind} is headless; set results.plots to false", "results.plots")
+    _flag_laminar_limit(doc, expected_duct_flow(doc, h))
 
 
 def _default_stress_free(doc, name, p, sides, h=None):
@@ -460,6 +461,13 @@ def duct_of(mesh, prescribed, axisymmetric):
         return all((v := velocity.get(tuple(e))) is not None and all(v[k] == 0.0 for k in components)
                    for e in sides[side].tolist())
 
+    duct = _straight_duct(low, high, tolerance, held_at_zero, axisymmetric)
+    return None if duct is None else (*duct[:3], sides[duct[3]])
+
+
+def _straight_duct(low, high, tolerance, held_at_zero, axisymmetric):
+    """``(shape, hydraulic diameter, flow area, name of an end)`` of a full rectangle from ``low`` to ``high`` (m), or
+    None: the rule of ``duct_of``. ``held_at_zero(side, components)`` says whether a side is held at zero."""
     def duct(walls, ends, normal):
         return all(held_at_zero(s, (0, 1)) for s in walls) and not any(held_at_zero(s, (normal,)) for s in ends)
 
@@ -467,15 +475,69 @@ def duct_of(mesh, prescribed, axisymmetric):
     if axisymmetric:
         if low[0] <= tolerance:
             if duct(("right",), ("bottom", "top"), 1):
-                return "pipe", 2.0 * width, float(np.pi * high[0] ** 2), sides["bottom"]
+                return "pipe", 2.0 * width, float(np.pi * high[0] ** 2), "bottom"
         elif duct(("left", "right"), ("bottom", "top"), 1):
-            return "annulus", 2.0 * width, float(np.pi * (high[0] ** 2 - low[0] ** 2)), sides["bottom"]
+            return "annulus", 2.0 * width, float(np.pi * (high[0] ** 2 - low[0] ** 2)), "bottom"
         return None
     if duct(("bottom", "top"), ("left", "right"), 0):
-        return "plane channel", 2.0 * height, height, sides["left"]
+        return "plane channel", 2.0 * height, height, "left"
     if duct(("left", "right"), ("bottom", "top"), 1):
-        return "plane channel", 2.0 * width, width, sides["bottom"]
+        return "plane channel", 2.0 * width, width, "bottom"
     return None
+
+
+def expected_duct_flow(doc, handoff=None):
+    """``duct_flow`` of a ``flow.navier_stokes2d`` document before any mesh or solve, or None: one fluid that fills the
+    rectangle, every ``prescribed_velocity`` on a whole side, and a uniform velocity through one end, whose normal
+    part is the mean speed. A flow that a traction drives has no speed before the solve."""
+    from .thermal_regions import handoff_03
+    _name, p, _path = common.entry(doc)
+    if p["type"] != NAVIER_STOKES:
+        return None
+    materials = doc.si.get("materials") or {}
+    handoff = handoff or handoff_03(doc)
+    used = {handoff.background.get("material"), *(r["material"] for r in handoff.regions())}
+    fluids = {(materials[m]["mass_density"], materials[m]["dynamic_viscosity"]) if isinstance(materials.get(m), dict) else None
+              for m in used}
+    velocities = p["prescribed_velocity"]
+    if (len(fluids) != 1 or None in fluids or not set(velocities) <= {"left", "right", "bottom", "top"}
+            or not all(isinstance(v, (list, tuple)) and len(v) == 2 and all(isinstance(c, (int, float)) for c in v)
+                       for v in velocities.values())):
+        return None
+    domain = doc.si["geometry"]["components"][doc.component.name]["domain"]
+    low, high = (np.array([float(domain[a + end]) for a in "xy"]) for end in ("min", "max"))
+    duct = _straight_duct(low, high, 1e-9 * float(np.max(high - low)),
+                          lambda side, parts: side in velocities and all(velocities[side][k] == 0.0 for k in parts),
+                          doc.component.dimension == "axisymmetric")
+    if duct is None:
+        return None
+    shape, diameter, _area, end = duct
+    ends, normal = (("left", "right"), 0) if end == "left" else (("bottom", "top"), 1)
+    speed = max((abs(float(velocities[e][normal])) for e in ends if e in velocities), default=None)
+    if speed is None:
+        return None
+    (density, viscosity), = fluids
+    return {"shape": shape, "hydraulic_diameter": diameter, "mean_speed": speed,
+            "reynolds_number": float(density) * speed * diameter / float(viscosity)}
+
+
+def _turbulent(duct) -> bool:
+    return duct is not None and duct["reynolds_number"] > LAMINAR_LIMIT
+
+
+def _flag_laminar_limit(doc, duct) -> None:
+    """``W-LAMINAR-LIMIT`` at the physics entry for a duct flow above ``LAMINAR_LIMIT``, once: a run finds the warning that
+    reading the document gave. Nothing is refused."""
+    from physmat.units import Diagnostic
+    path = common.entry(doc)[2]
+    if not _turbulent(duct) or any(d.code == "W-LAMINAR-LIMIT" and d.path == path for d in doc.diagnostics):
+        return
+    doc.diagnostics.append(Diagnostic("W-LAMINAR-LIMIT", path, (
+        f"the Reynolds number of this {duct['shape']} is {duct['reynolds_number']:.4g} (mean speed "
+        f"{duct['mean_speed']:.4g} m/s, hydraulic diameter {duct['hydraulic_diameter']:.4g} m), above "
+        f"{LAMINAR_LIMIT:g}, where the real flow is usually turbulent, and there is no turbulence model here: a laminar "
+        "solution may not be the real pressure loss, which is then higher, and the solve may not converge; use a "
+        "friction-factor formula (Darcy-Weisbach with Blasius or Colebrook)")))
 
 
 def wall_leaks(rates, flows) -> list:
@@ -550,11 +612,18 @@ def engine_words(exc) -> str:
     return str(exc).replace("; a Reynolds-number continuation through initial_velocity may help", "")
 
 
-def convergence_refusal(exc, path):
-    """galerkin's ``NavierStokesConvergenceError``: E-DOMAIN at the physics entry, with its steps."""
+def convergence_refusal(exc, path, duct=None):
+    """galerkin's ``NavierStokesConvergenceError``: E-DOMAIN at the physics entry, with its steps. ``duct`` is the
+    ``expected_duct_flow`` of the document: above ``LAMINAR_LIMIT`` a slower flow is not the way on."""
     from .diagnostics import DocumentError
     history = getattr(exc, "history", ())
     last = f"; last normalized residual {history[-1]:.3g}" if history else ""
+    if _turbulent(duct):
+        raise DocumentError(f"{path}: the Navier–Stokes iteration does not converge ({engine_words(exc)}; {len(history)} steps{last}); "
+                            f"the Reynolds number of this {duct['shape']} is {duct['reynolds_number']:.4g}, above "
+                            f"{LAMINAR_LIMIT:g}, where the real flow is usually turbulent, and there is no turbulence "
+                            "model here: use a friction-factor formula (Darcy-Weisbach with Blasius or Colebrook) for the "
+                            "pressure loss", path=path, code="E-DOMAIN") from exc
     raise DocumentError(f"{path}: the Navier–Stokes iteration does not converge ({engine_words(exc)}; {len(history)} steps{last}); "
                         "the Reynolds number may be too high for a start from the Stokes flow: lower the velocity or "
                         "the density, or raise the viscosity", path=path, code="E-DOMAIN") from exc
@@ -601,7 +670,7 @@ def _finish(doc, region_mesh, region_materials, mesh_seconds, verbose):
     try:
         solved = solve_noting_pressure(doc, path, solve, doc, mesh, kwargs)
     except NavierStokesConvergenceError as exc:
-        convergence_refusal(exc, path)
+        convergence_refusal(exc, path, expected_duct_flow(doc))
     except ValueError as exc:
         common.solver_refusal(exc, path)
     result = FlowRunResult(doc, mesh, region_materials, kwargs, taken, solved,
@@ -763,13 +832,7 @@ class FlowRunResult:
 
     def flag_laminar_limit(self):
         """``W-LAMINAR-LIMIT`` at the physics entry for a duct flow above ``LAMINAR_LIMIT``; nothing is refused."""
-        duct = self.duct_flow()
-        if duct is not None and duct["reynolds_number"] > LAMINAR_LIMIT:
-            self._warn("W-LAMINAR-LIMIT", common.entry(self.doc)[2],
-                       f"the Reynolds number of this {duct['shape']} is {duct['reynolds_number']:.4g} (mean speed "
-                       f"{duct['mean_speed']:.4g} m/s, hydraulic diameter {duct['hydraulic_diameter']:.4g} m), above "
-                       f"{LAMINAR_LIMIT:g}, where the real flow is usually turbulent: this laminar solution may not be "
-                       "the real pressure loss, which is then higher; use a friction-factor formula")
+        _flag_laminar_limit(self.doc, self.duct_flow())
 
     def result_lines(self) -> list:
         s = self.solved
