@@ -88,6 +88,7 @@ BUILTIN = {
     "em.electroquasistatic2d": {"em.electroquasistatic2d"},
     "em.transient_electroquasistatic3d": {"em.transient_electroquasistatic3d"},
     "em.electroquasistatic3d": {"em.electroquasistatic3d"},
+    "thermal_phase_change3d": {"thermal.phase_change3d"},
 }
 
 
@@ -124,6 +125,7 @@ def test_stage_refusals_keep_their_messages():
         "em.electroquasistatic2d": "{stage} is not a stage of em.electroquasistatic2d; use run(document)",
         "em.transient_electroquasistatic3d": "{stage} is not a stage of em.transient_electroquasistatic3d; use run(document)",
         "em.electroquasistatic3d": "{stage} is not a stage of em.electroquasistatic3d; use run(document)",
+        "thermal_phase_change3d": "{stage} is an EM 2D stage; use run(document) for thermal.phase_change3d",
         "em.eddy_current_axisymmetric": "{stage} is an EM 2D stage; use run(document) for em.eddy_current_axisymmetric",
         "em.tm0_axisymmetric": "{stage} is an EM 2D stage; use run(document) for em.tm0_axisymmetric",
         "flow2d": "{stage} is not a flow stage; use run(document) for 2D flow",
@@ -209,7 +211,7 @@ def test_stage_refusals_keep_their_messages():
         "thermal.transient_buoyant2d", "em.moving_conductor3d", "thermal.state_space3d", "mechanics.state_space3d",
         "laminate_damage2d", "elastohydrodynamic_contact", "compressible_flow2d", "frame_large_displacement3d",
         "em.transient_electroquasistatic2d", "em.electroquasistatic2d", "em.transient_electroquasistatic3d",
-        "em.electroquasistatic3d"]
+        "em.electroquasistatic3d", "thermal_phase_change3d"]
 
 
 @pytest.mark.parametrize("types, kind", [
@@ -297,7 +299,8 @@ def test_unknown_type_error_lists_every_registered_type():
     # 91 until mechanics.frame_large_displacement3d
     # 102 until the four electroquasistatics types
     # 106 until flow.mhd3d
-    assert len(listed) == 108
+    # 107 until thermal.phase_change3d
+    assert len(listed) == 109
     with pytest.raises(DocumentError) as error:
         Document.from_dict(data)
     assert [(d.code, d.path) for d in error.value.diagnostics] == [("E-VALUE-FORM", "physics.em1.type")]
