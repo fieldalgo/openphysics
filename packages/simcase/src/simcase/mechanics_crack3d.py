@@ -562,9 +562,6 @@ def _solve(doc, quadratic, mesh_seconds, verbose, longer=()):
         result.warnings.append(text)
         doc.diagnostics.append(Diagnostic(codes.get(first, TUBES), where, text))
     if result.growth is not None:
-        result.warnings += result.growth.warnings
-        for text in result.growth.warnings:
-            doc.diagnostics.append(Diagnostic("W-CRACK-LENGTHS", f"{crack_life.WHERE}.crack_length_count", text))
         result.timings["solve"] += result.growth.seconds
     printed = [doc.summary(), *result.result_lines()]
     from .thermal import log_lines_03
