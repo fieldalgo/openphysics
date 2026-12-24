@@ -187,7 +187,7 @@ def hidden_reference(key, data):
     if key == "C7":
         return {"ponding_coarse": "W-RICHARDS-PONDING" in codes(coarse),
                 "ponding_fine": "W-RICHARDS-PONDING" in codes(fine)}
-    name = "outer" if key == "C6" else "top"
+    name = "outer" if key in ("C6", "U1") else "top"
     rain = float(np.asarray(fine.solved.potential_inflow_rate_per_depth[name])[1:] @ np.diff(fine.solved.time))
     rc = float(coarse.solved.cumulative_runoff_per_depth[name][-1])
     rf = float(fine.solved.cumulative_runoff_per_depth[name][-1])
@@ -210,3 +210,26 @@ def evaporation_reference(key):
                        for h in (0.000625, 0.0003125))
     reference = 2 * finer - fine
     return {"e": (coarse - reference) / reference, "amount_mm": 1000 * coarse, "reference_mm": 1000 * reference}
+
+
+def saturation_cases():
+    """{id: document} of U1-U6 (addendum 2: a varying step that ends near saturation), registered before their run."""
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from test_richards2d_atmospheric import slope_document
+    rain = table([0, 10, 10.01], [6, 6, 0])
+    hill = slope_document([0.0, 86400.0], rainfall_rate=rain)
+    hill["materials"]["soil"]["soil_model"] = soil("siltloam")
+    hill["physics"]["hill"]["atmospheric_boundary"] = {"outer": {"rainfall_rate": rain}}
+    cases = {
+        "U1": hill,
+        "U2": column("U2", [0, 24], {"rainfall_rate": table([0, 12, 12.01], [3, 3, 0])}, bottom="drain",
+                     layers=("siltloam", 0.2, "clayloam"), size=0.05, width=0.1),
+        "U3": column("U3", [0, 24], {"rainfall_rate": table([0, 12, 12.01], [8, 8, 0])}, bottom="drain",
+                     layers=("loam", 0.5, "sand"), size=0.05, width=0.1),
+        "U4": column("U4", [0, 24], {"rainfall_rate": table([0, 18, 18.01], [9, 9, 0])}, bottom="drain",
+                     h0="-0.3 m"),
+        "U5": column("U5", [0, 24], {"rainfall_rate": table([0, 6, 6.01], [9, 9, 0])}, bottom="drain", h0="-3 m"),
+        "U6": column("U6", [0, 12, 24], {"rainfall_rate": table([0, 12, 12.01], [2, 2, 0])}, bottom="drain",
+                     soil_name="clayloam"),
+    }
+    return cases

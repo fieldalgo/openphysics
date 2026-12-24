@@ -191,5 +191,49 @@
     "I-RICHARDS-EVAPORATION-RESOLUTION"
    ]
   }
+ },
+ "saturation": {
+  "U1": {
+   "e": 0.0758654318103791,
+   "runoff_coarse_m2": 0.0,
+   "runoff_fine_m2": 0.002277100935788528,
+   "rain_m2": 0.030014999999999993,
+   "warned": true
+  },
+  "U2": {
+   "e": 0.0,
+   "runoff_coarse_m2": 0.0,
+   "runoff_fine_m2": 0.0,
+   "rain_m2": 0.003601499999999999,
+   "warned": true
+  },
+  "U3": {
+   "e": 0.0,
+   "runoff_coarse_m2": 0.0,
+   "runoff_fine_m2": 0.0,
+   "rain_m2": 0.009603999999999998,
+   "warned": true
+  },
+  "U4": {
+   "e": 0.0,
+   "runoff_coarse_m2": 0.0,
+   "runoff_fine_m2": 0.0,
+   "rain_m2": 0.00810225,
+   "warned": true
+  },
+  "U5": {
+   "e": 0.0,
+   "runoff_coarse_m2": 0.0,
+   "runoff_fine_m2": 0.0,
+   "rain_m2": 0.0027022499999999994,
+   "warned": false
+  },
+  "U6": {
+   "e": 0.00021844084100253625,
+   "runoff_coarse_m2": 0.0,
+   "runoff_fine_m2": 2.622382296235447e-07,
+   "rain_m2": 0.0012004999999999997,
+   "warned": false
+  }
  }
 }

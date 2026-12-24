@@ -146,6 +146,15 @@ solve the document now raises:
 - `W-RICHARDS-SIGN-CHANGE` at an atmospheric name whose `R − E` takes both signs over a step with a table time
   inside it.
 
+- `W-RICHARDS-STEP-PEAK` also at a rain or flux table whose steps end with the name's surface nearly saturated
+  (an effective saturation of 0.9 or more, or a ponded node) while the table varies inside them, when the rain the
+  steps' means move in time, `½ Σ_e L_e f_e ∫ |R − R̄_k| dt` over those steps, is above 1 % of its total (addendum
+  2 of the re-check, registered before the code): a soil that fills during a long step takes less than its `K_s`,
+  which the rule above cannot see. It warns the hill and the perched layer that the rule above left silent (14.5 %
+  and 15.4 % of the rain run off on 6 min steps) and an unseen silt loam hill (7.6 %); on five unseen cases without
+  runoff it warns three (silt loam over clay loam, loam over sand, wet loam): **registered, not met** (at most two
+  were allowed). The warning is then a prompt to shorten the steps, not a measure of lost water.
+
 Each names the hidden amount and its share (or the excursion), the step that hides most with its peak and mean, and
 the table's times inside those steps as the study times to add; the study's times are the document's and are not changed. Both are late warnings: `--strict` exits 3
 unless `accept` names them with a reason. An evaporation table is not judged this way.
@@ -463,6 +472,7 @@ thread; the review's cases are 1 m loam columns from −1 m with free drainage, 
 | Gate | Cases | Criteria | Measured |
 |---|---|---|---|
 | AK17 | C1–C10: the storm, 20 mm/h for 13 h on daily and hourly steps, 30 mm/h for 30 min and two 10 min bursts in 6 h steps, 14 mm/h on the 45° hill, a forced 50 mm/h pulse, sand over loam, loam over clay loam, and (addendum 1, the rule edge by edge) one rain name over loam and clay loam side by side on 0.05 m elements (on 0.1 m its 6 min reference stalls in the engine) | (a) each case whose runoff differs from 6 min steps by more than 1 % of the rain (or whose ponding warning differs) is warned; (b) the hourly case is silent | (b) holds (error 0.33 %). (a) holds on C1, C2, C7 and C10 (errors 53 %, 40 %, the ponding warning, 12 %; C10 was silent under the largest `K_s` of the name); **registered, not met** on C6 and C9: errors 14.5 % and 15.4 %, silent (a body that fills during the step takes less than `K_s`, which no table part hides; C9 was predicted). C4 and C5 are warned with no runoff even on fine steps (the early infiltration capacity is above `K_s`) |
+| AK20 (addendum 2) | C6 and C9 again, C3 and C8; unseen U1–U6: a silt loam hill, silt loam over clay loam, loam over sand, wet loam, dry loam, clay loam on 12 h steps | C6, C9 warned, C3, C8 silent; (a) each unseen case more than 1 % off warned; (b) at most two unseen cases within 0.1 % warned | (a) holds (U1 7.6 %, warned); C6, C9 warned, C3, C8 silent; **registered, not met** (b): U2, U3 and U4 (error 0) warned; U5 and U6 (0.02 %) silent |
 | AK18 | E1–E9: the review's soil (`θ_r` 0.05 and `θ_s` 0.43 assumed: the review gave none) on 0.2 and 0.1 m elements, sandy loam, the review's soil on 0.01 m, loam over a water table, silt loam, clay loam, sand over loam and loam over sand | (a) each case whose evaporated amount is more than 10 % above the reference is warned; (b) at most two warnings on cases within 2 % | holds: errors +60 %, +28 % (both meshes), +235 %, +22 % (0.01 m), +103 % and +1674 % all warned; one false warning (silt loam from −0.3 m, error 0, at risk 28 %); the water table and loam over sand silent or the info |
 
 **Fault injections** (each in a scratch copy of the kind):

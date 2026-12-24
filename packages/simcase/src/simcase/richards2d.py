@@ -91,6 +91,9 @@ STEP_HIDDEN_SHARE = 0.01
 STEP_LEVEL_FRACTION = 0.1
 #: the most table times W-RICHARDS-STEP-PEAK lists as study times to add
 STEP_PEAK_KNOTS = 12
+#: P3 of the re-check (registered before the code): a step ends near saturation where a node of the name has this
+#: effective saturation or more (or is ponded)
+STEP_SATURATION = 0.9
 #: W-RICHARDS-EVAPORATION-RESOLUTION (post hoc, review) above this estimated relative excess of the evaporated amount
 #: of a name held at its critical head; I-RICHARDS-EVAPORATION-RESOLUTION with the estimate below it
 EVAPORATION_EXCESS_LIMIT = 0.10
@@ -1412,6 +1415,7 @@ def _finish(doc, mesh, region_materials, mesh_seconds, verbose):
     result.check_ponding()
     result.check_atmospheric()
     result.check_evaporation_resolution()
+    result.check_step_saturation()
     check_resolution(result)
     result.check_front()
     result.log = [results_common.log_header(doc).rstrip("\n"), *result.result_lines()]
@@ -1543,6 +1547,85 @@ class Richards2DRunResult:
                   f"{bname!r} was held at its ponding or critical pressure head: {counts}; {ran}. A ponded node "
                   "takes in less than the potential and the rest runs off at once (no surface storage, no run-on); a "
                   "limited node gives less than the evaporation potential.")
+
+    def step_saturation(self) -> dict:
+        """P3 of the re-check (registered before the code): ``{(key, name): record}`` of each rain or inward-flux
+        table whose movement inside the steps that end with a node of the name at an effective saturation of at
+        least STEP_SATURATION (or ponded) is above STEP_HIDDEN_SHARE of its total: V_k = 1/2 sum_e L_e f_e
+        integral |R - mean_k| dt over those steps."""
+        if self.steady:
+            return {}
+        _name, p, path = _entry(self.doc)
+        s = self.solved
+        gravity = tuple(float(v) for v in p["gravity_direction"])
+        times = np.asarray(s.time, dtype=float)
+        theta = np.asarray(s.water_content, dtype=float)
+        nodes_xy = np.asarray(self.mesh.nodes, dtype=float)
+        tables = [("inward_volumetric_flux", b, v, False, f"{path}.inward_volumetric_flux.{b}")
+                  for b, v in (p.get("inward_volumetric_flux") or {}).items()]
+        tables += [("rainfall_rate", b, v, True, f"{path}.rainfall_rate.{b}")
+                   for b, v in (p.get("rainfall_rate") or {}).items()]
+        tables += [(ATMOSPHERIC_KEY, b, e["rainfall_rate"], True, f"{path}.{ATMOSPHERIC_KEY}.{b}.rainfall_rate")
+                   for b, e in (p.get(ATMOSPHERIC_KEY) or {}).items() if "rainfall_rate" in e]
+        out = {}
+        for key, bname, spec, rain, at in tables:
+            if not isinstance(spec, dict):
+                continue
+            edges = np.asarray(self.mesh.boundary_edges[bname], dtype=int).reshape(-1, 2)
+            cells, _heights = edge_cells(self.mesh, bname)
+            lengths = np.hypot(*(nodes_xy[edges[:, 1]] - nodes_xy[edges[:, 0]]).T)
+            factors = rain_factor(outward_normals(self.mesh, bname), gravity) if rain else np.ones(len(edges))
+            # each node's residual and saturated water content: the soil of an element on its edges (the wettest
+            # reading where two meet)
+            limits = {}
+            for (a, b), cell in zip(edges.tolist(), cells.tolist()):
+                model = _soil_models(self.doc, self.mesh, self.region_materials, np.array([cell]))[0]
+                for n in (a, b):
+                    limits.setdefault(n, []).append((float(model["residual_water_content"]),
+                                                     float(model["saturated_water_content"])))
+            nodes = sorted(limits)
+            ponded = np.zeros((len(times), len(nodes)), dtype=bool)
+            if key == ATMOSPHERIC_KEY:
+                atm_nodes = np.asarray(s.atmospheric_nodes[bname]).tolist()
+                state = np.asarray(s.atmospheric_state[bname])
+                for j, n in enumerate(nodes):
+                    if n in atm_nodes:
+                        ponded[:, j] = state[:, atm_nodes.index(n)] == 1
+            se = np.max([[max((theta[k, n] - r) / (t - r) for r, t in limits[n]) for n in nodes]
+                         for k in range(len(times))], axis=1)
+            wet = (se >= STEP_SATURATION) | np.any(ponded, axis=1)
+            tt, values = _table(spec)
+            table = TableFlux(tt, values)
+            moved, total, steps = 0.0, 0.0, []
+            for k in range(1, len(times)):
+                t0, t1 = float(times[k - 1]), float(times[k])
+                mean = table.table_integral(t0, t1) / (t1 - t0)
+                swing = (_positive_part_integral(tt, values - mean, t0, t1)
+                         + _positive_part_integral(tt, mean - values, t0, t1))
+                if wet[k] and swing > 0:
+                    v = 0.5 * swing * float(np.sum(lengths * factors))
+                    moved += v
+                    steps.append((k, v, float(se[k])))
+            total = float(np.sum(lengths * factors)) * table.table_integral(float(times[0]), float(times[-1]))
+            if total > 0 and moved > STEP_HIDDEN_SHARE * total:
+                out[(key, bname)] = {"path": at, "moved": moved, "total": total, "steps": steps}
+        return out
+
+    def check_step_saturation(self):
+        """W-RICHARDS-STEP-PEAK at each table of step_saturation that check_step_tables did not already warn."""
+        warned = {d.path for d in self.doc.diagnostics if d.code == "W-RICHARDS-STEP-PEAK"}
+        for (key, bname), r in self.step_saturation().items():
+            if r["path"] in warned:
+                continue
+            k, v, se = max(r["steps"], key=lambda x: x[1])
+            t = np.asarray(self.solved.time, dtype=float)
+            _note(self.doc, "W-RICHARDS-STEP-PEAK", r["path"],
+                  f"the surface of {bname!r} ends {len(r['steps'])} step(s) nearly saturated (effective saturation "
+                  f"{se:.3g} or ponded at the end of step {k}, {t[k - 1]:.6g} to {t[k]:.6g} s) while its table varies "
+                  f"inside them: the steps' means move {r['moved']:.4g} m^2 per m of its {r['total']:.4g} m^2 per m "
+                  f"({100 * r['moved'] / r['total']:.3g} %, above {100 * STEP_HIDDEN_SHARE:g} %) in time, so a soil "
+                  "that fills during the step may reject water that the mean lets in (runoff, or the ponding "
+                  "warning, is not seen); take shorter steps there")
 
     def edge_potential_means(self, bname):
         """(S, E) step means of the atmospheric potential (per length, inward) on each edge of ``bname``, in the

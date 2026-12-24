@@ -2377,6 +2377,10 @@ workflow and fails when this page and the documentation disagree in either direc
 
 ### [richards2d.md](../packages/simcase/richards2d.md)
 
+- **Item** ([Atmospheric boundary and water level](../packages/simcase/richards2d.md#atmospheric-boundary-and-water-level)): - `W-RICHARDS-STEP-PEAK` also at a rain or flux table whose steps end with the name's surface nearly saturated (an effective saturation of 0.9 or more, or a ponded node) while the table varies inside them, when the rain the steps' means move in time, `½ Σ_e L_e f_e ∫ |R − R̄_k| dt` over those steps, is above 1 % of its total (addendum 2 of the re-check, registered before the code): a soil that fills during a long step takes less than its `K_s`, which the rule above cannot see. It warns the hill and the perched layer that the rule above left silent (14.5 % and 15.4 % of the rain run off on 6 min steps) and an unseen silt loam hill (7.6 %); on five unseen cases without runoff it warns three (silt loam over clay loam, loam over sand, wet loam): **registered, not met** (at most two were allowed). The warning is then a prompt to shorten the steps, not a measure of lost water.
+  - **Cause:** not documented
+  - **Next action:** not documented
+  - **Impact:** 2D variably saturated flow in soils (`flow.richards2d`): not established: "on five unseen cases without runoff it warns three"
 - **Item** ([Diagnostics](../packages/simcase/richards2d.md#diagnostics)): - Loam from −3 m is warned at 5 and 10 cells (+34, +19 %) and silent from 20 cells. At 20 cells it is +11.3 % off with a change of 4.5 %: **registered, not met**. Loam converges at an order near 0.7 there, so the change is only about 0.4 of the error.
   - **Cause:** "Loam converges at an order near 0.7 there"
   - **Next action:** not documented
@@ -2385,6 +2389,10 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "a body that fills during the step takes less than `K_s`, which no table part hides"
   - **Next action:** not documented
   - **Impact:** 2D variably saturated flow in soils (`flow.richards2d`): not established: "errors 14.5 % and 15.4 %, silent"
+- **Item** ([Atmospheric boundary and water level (AK1–AK9)](../packages/simcase/richards2d.md#atmospheric-boundary-and-water-level-ak1ak9)): Gate: AK20 (addendum 2); Cases: C6 and C9 again, C3 and C8; unseen U1–U6: a silt loam hill, silt loam over clay loam, loam over sand, wet loam, dry loam, clay loam on 12 h steps; Criteria: C6, C9 warned, C3, C8 silent; (a) each unseen case more than 1 % off warned; (b) at most two unseen cases within 0.1 % warned; Measured: (a) holds (U1 7.6 %, warned); C6, C9 warned, C3, C8 silent; **registered, not met** (b): U2, U3 and U4 (error 0) warned; U5 and U6 (0.02 %) silent
+  - **Cause:** not documented
+  - **Next action:** not documented
+  - **Impact:** 2D variably saturated flow in soils (`flow.richards2d`): not established: "U2, U3 and U4 (error 0) warned"
 
 ### [semiconductor2d.md](../packages/simcase/semiconductor2d.md)
 

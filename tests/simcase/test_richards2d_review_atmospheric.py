@@ -226,9 +226,14 @@ def test_ak17_the_hidden_part_of_a_step_on_the_registered_cases(record_property)
     cases = recheck_cases()
     outcomes = {}
     for key, data in cases.hidden_cases().items():
-        warned = bool(found(solved(data), "W-RICHARDS-STEP-PEAK"))
+        messages = [d.message for d in found(solved(data), "W-RICHARDS-STEP-PEAK")]
+        # P1's own warning (P3, addendum 2, warns a nearly saturated step separately)
+        warned = any(m.startswith("the steps' means hide") for m in messages)
         stored = RECHECK["hidden"][key]
-        assert warned == stored["warned"], key                                    # the stored run's outcome
+        if key in HIDDEN_NOT_MET:
+            assert [m for m in messages if m.startswith("the surface of")], key   # caught by P3
+        else:
+            assert warned == stored["warned"], key                                # the stored run's outcome
         error = stored.get("e")
         differs = error > 0.01 if error is not None else stored["ponding_coarse"] != stored["ponding_fine"]
         outcomes[key] = {"warned": warned, "e": error}
@@ -269,3 +274,27 @@ def test_ak19_the_split_route_checks_a_region_document_s_tables_as_run_does():
     assert [(d.code, d.path, d.message) for d in split.doc.diagnostics] == \
         [(d.code, d.path, d.message) for d in whole.doc.diagnostics]
     assert found(split, "W-RICHARDS-STEP-PEAK")
+
+
+#: registered, not met (addendum 2, criterion (b)): three of the five unseen cases without runoff are warned
+SATURATION_FALSE = {"U2", "U3", "U4"}
+
+
+def test_ak20_a_varying_step_that_ends_near_saturation(record_property):
+    """Addendum 2 (P3, registered before the code): C6 and C9 are warned, C3 and C8 stay silent; on the unseen
+    U1-U6 every case with an error above 1 % is warned (a); (b) at most two without runoff warned is not met."""
+    cases_ = recheck_cases()
+    for key in ("C6", "C9", "C3", "C8"):
+        warned = bool(found(solved(cases_.hidden_cases()[key]), "W-RICHARDS-STEP-PEAK"))
+        assert warned == (key in ("C6", "C9")), key
+    outcomes = {}
+    for key, data in cases_.saturation_cases().items():
+        warned = bool(found(solved(data), "W-RICHARDS-STEP-PEAK"))
+        stored = RECHECK["saturation"][key]
+        assert warned == stored["warned"], key
+        if stored["e"] > 0.01:
+            assert warned, key                                                    # (a)
+        outcomes[key] = {"warned": warned, "e": stored["e"]}
+    false = {k for k, o in outcomes.items() if o["warned"] and o["e"] < 0.001}
+    assert false == SATURATION_FALSE, false                                       # (b) registered, not met
+    report(record_property, "ak20", outcomes)
