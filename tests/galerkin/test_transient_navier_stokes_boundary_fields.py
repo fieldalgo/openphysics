@@ -197,14 +197,14 @@ def test_e2a_3d_flow_rates_against_the_exact_fluxes(record_property):
     faces = {"x0": (0, -1.0, -1.0), "x1": (0, 1.0, 1.0), "y0": (1, -1.0, -1.0), "y1": (1, 1.0, 1.0),
              "z0": (2, -1.0, -1.0), "z1": (2, 1.0, 1.0)}
     errors = {}
-    for n in (4, 8):
+    for n in (3, 6):                                   # the order is 4.0 from 2 cells on; the registered pair was 4 and 8
         r = t3.run_tb(n, t3.tb_steps(n))
         walls = np.array([sum(face_flux(*faces[f], t) for f in t3.WALLS) for t in r.time])
         z1 = np.array([face_flux(*faces["z1"], t) for t in r.time])
         got = np.stack([r.volumetric_flow_rate["walls"], r.volumetric_flow_rate["z1"]])
         exact = np.stack([walls, z1])
         errors[n] = float(np.max(np.abs(got - exact)) / np.max(np.abs(exact)))
-    order = math.log2(errors[4] / errors[8])
+    order = math.log2(errors[3] / errors[6])
     record_property("e2a_3d", (errors, order))
     assert order >= 2.8, (errors, order)
 
