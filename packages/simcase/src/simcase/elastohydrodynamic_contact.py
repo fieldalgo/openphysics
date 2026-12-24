@@ -36,10 +36,17 @@ ENGINES = {"point": "solve_point_contact", "line": "solve_line_contact"}
 SHEET_KEYS = ("temperature", "kinematic_viscosity", "mass_density", "density_temperature", "isobaric_expansion_coefficient")
 #: m^2/s; the Walther equation with the constant 0.7 holds above it (ASTM D341 has further terms below)
 THINNEST_OIL = 2e-6
+#: Pa; the engine takes no softer body, the softest gels have about that
+SOFTEST = 1e3
 #: the speeds of the walls differ by more than this share of their mean: the friction is not to be used
 SLIDING = 0.01
+#: a film that carries more shear than this share of the load is no real oil: "traction in EHD contacts seldom exceeds one tenth of the
+#: average pressure" (S. Bair, W. O. Winer, final report of NASA grant NSG-3106, 1978)
+MOST_SHEAR = 0.1
 #: smallest film over the combined roughness: below 3 the surfaces may touch, below 1 the smooth film says nothing
 SEPARATED, TOUCHING = 3.0, 1.0
+#: what counts as equal to a limit
+ROUNDING = 1e-9
 #: the topic of an engine warning -> the diagnostic code (another topic is W-ENGINE)
 CODES = {"grid_error": "W-EHL-FILM-GRID", "spike_step": "W-EHL-FILM-GRID", "outlet_nodes": "W-EHL-FILM-GRID",
          "edge_pressure_step": "W-EHL-GRID-EDGE", "inlet_length_ratio": "W-EHL-STARVED",
@@ -180,6 +187,10 @@ def _check_bodies(doc, block):
             if r == 0:
                 _refuse("a radius of curvature is not 0; write \"flat\" for a flat side", f"{where}.radius[{k}]", "E-DOMAIN")
         _constants(doc, body["material"], ("youngs_modulus", "poisson_ratio"), f"{where}.material", f"the body {name}")
+        modulus = doc.si["materials"][body["material"]]["youngs_modulus"]
+        if modulus < SOFTEST:
+            _refuse(f"a Young's modulus of {modulus:g} Pa is softer than a gel; steel has about 210 GPa", f"materials.{body['material']}.youngs_modulus",
+                    "E-DOMAIN")
     if shape == "line" and "length" not in block:
         _refuse("a line contact needs the length of the roller, which carries the force", f"{BLOCK}.length", "E-KEY-MISSING")
     if shape == "line" and not block["length"] > 0:
@@ -356,25 +367,58 @@ class ContactRunResult:
             force = {k: v * length for k, v in s.film_friction_force_per_depth.items()}
         return {one: float(force["lower"]), two: float(force["upper"])}
 
+    @property
+    def film_friction_coefficient(self):
+        """``{body: force of the film on it over the load}``, positive along a positive wall_velocity. The two are not opposite: the pressure
+        gradient pushes on both bodies."""
+        load = float(common.entry(self.doc)[1]["force"])
+        return {name: force / load for name, force in self.film_friction_force.items()}
+
+    @property
+    def largest_friction_coefficient(self):
+        return max(abs(v) for v in self.film_friction_coefficient.values())
+
+    @property
+    def slide_to_roll_ratio(self):
+        """The difference of the surfaces' speeds over their mean."""
+        one, two = (float(v) for v in common.entry(self.doc)[1]["wall_velocity"].values())
+        return abs(one - two) / abs(0.5 * (one + two))
+
+    @property
+    def heat_note(self):
+        t = float(common.entry(self.doc)[1]["temperature"]) - 273.15
+        return (f"The film is that of oil at {t:.4g} degC everywhere. Heat made at the inlet, by sliding or by fast rolling, makes the real film thinner; "
+                "this document cannot see it.")
+
     def look(self):
         """The findings of the kind itself: roughness, sliding and the height of the pressure spike."""
         from galerkin import elastohydrodynamic as engine
         _name, p, path = common.entry(self.doc)
         ratio = self.smallest_film_parameter
-        if ratio is not None and ratio < SEPARATED:
+        if ratio is not None and ratio < SEPARATED * (1 - ROUNDING):
             _note(self.doc, "W-EHL-ROUGHNESS", f"{BLOCK}.bodies", f"the smallest film is {ratio:.2g} times the combined RMS roughness, "
                   + (f"below {TOUCHING:g}: the surfaces touch, and a film between smooth surfaces does not describe this contact" if ratio < TOUCHING
                      else f"below {SEPARATED:g}: the highest asperities may touch"))
-        one, two = p["wall_velocity"].values()
-        slide = abs(one - two) / abs(0.5 * (one + two))
-        if slide > SLIDING:
-            _note(self.doc, "W-EHL-FRICTION", f"{path}.wall_velocity", f"the surfaces slide at {slide:.2g} of their mean speed: "
-                  "film_friction_force is that of an oil that neither heats up nor yields, and is too large. The film is hardly affected at "
-                  "moderate sliding")
+        self._look_at_the_friction(path, ratio)
         step = self.solved.validity["spike_step"]
         if self.shape == "point" and step > engine.POINT_STEP_LIMIT:
             _note(self.doc, "I-EHL-SPIKE", f"{path}.node_count", f"neighbouring nodes differ by {step:.2g} of the Hertz pressure: the grid sets "
                   "the height of the pressure spike. The film is hardly affected")
+
+    def _look_at_the_friction(self, path, ratio):
+        slide, share, parts = self.slide_to_roll_ratio, self.largest_friction_coefficient, []
+        if slide > SLIDING * (1 + ROUNDING):
+            parts.append(f"the surfaces slide at {slide:.2g} of their mean speed. The solver leaves out that the oil heats up, thins under shear and yields.")
+            if ratio is not None and ratio < SEPARATED * (1 - ROUNDING):
+                parts.append(f"film_friction_force, {share:.2g} of the load, is the oil's part only: where the surfaces touch, their friction comes on top.")
+            else:
+                parts.append(f"film_friction_force, {share:.2g} of the load, is usually too high; under strong sliding it can be many times too large.")
+                parts.append("Give rms_roughness to see whether the surfaces are apart." if ratio is None else "By this film, which is estimated too thick, "
+                             f"the surfaces are apart ({ratio:.2g} times their roughness).")
+        if share > MOST_SHEAR:
+            parts.append(f"the film would carry {share:.2g} of the load as shear, more than oils are known to: the friction number is not physical.")
+        if parts:
+            _note(self.doc, "W-EHL-FRICTION", f"{path}.wall_velocity", " ".join(parts))
 
     def arrays(self) -> dict:
         """The fields on the grid; a point contact's nodes are ``node_coordinates`` (along, across, 2), a line's ``position``."""
@@ -391,6 +435,7 @@ class ContactRunResult:
                f"{1e-6 * s.hertz_pressure:.4g} MPa"]
         if ratio is not None:
             out.append(f"smallest film over the combined RMS roughness {ratio:.3g}")
+        out.append(self.heat_note)
         return out
 
     def summary(self) -> dict:
@@ -418,6 +463,8 @@ class ContactRunResult:
                "hertz_half_width": ta(s.hertz_half_widths if self.shape == "point" else (s.hertz_half_width,), "length"),
                "load_parameter": s.load_parameter, "material_parameter": s.material_parameter,
                "film_friction_force": {k: vo(v, "film_friction_force") for k, v in self.film_friction_force.items()},
+               "film_friction_coefficient": {k: vo(v, "film_friction_coefficient") for k, v in self.film_friction_coefficient.items()},
+               "slide_to_roll_ratio": vo(self.slide_to_roll_ratio, "slide_to_roll_ratio"), "heat_note": self.heat_note,
                "iterations": int(s.iterations), "residual": float(s.residual),
                "validity": {k: None if v is None else float(v) for k, v in s.validity.items()}, "statement": s.statement}
         if self.oil.mass_density is not None:
