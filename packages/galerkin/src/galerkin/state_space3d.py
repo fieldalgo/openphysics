@@ -9,15 +9,13 @@ hence no state of the model can grow, and the steady response to every input is 
     x' = -decay_rate x + input_matrix u,    y = output_matrix x + output_offset.
 """
 import warnings
-from collections.abc import Mapping
 from dataclasses import dataclass, field
 from types import MappingProxyType
 
 import numpy as np
 from scipy import linalg, sparse
-from scipy.sparse.linalg import splu
 
-from . import _thermal3d
+from . import _state_space3d, _thermal3d
 from ._public import ResultSurface, refuse_text
 from ._tetra_materials import region_property
 from .assembly3d import assemble_mass_3d as _assemble_mass_3d
@@ -29,8 +27,6 @@ from .mesh3d import Mesh3D
 __all__ = ["AmbientTemperatureInput", "HeatFluxInput", "HeatRateInput", "HeatSourceInput", "MeanTemperatureOutput",
            "PointTemperatureOutput", "StateSpaceModel", "StateSpaceRangeWarning", "StateSpaceSimulation", "reduce_heat_3d"]
 
-#: a vector is dropped when less than this fraction of it is new
-DEPENDENT = 1e-10
 #: frequencies per model at which the full problem is solved for the error estimate
 CHECKS = 9
 #: a start counts as steady when its distance from the steady state is below this part of both
@@ -43,12 +39,6 @@ POINTS = (2, 3, 5, 9, 17, 33)
 
 class StateSpaceRangeWarning(RuntimeWarning):
     """A state-space model is used faster than the time range it was built for."""
-
-
-def _tag(value):
-    if not isinstance(value, str):
-        raise ValueError("faces must be an exterior face tag")
-    return value
 
 
 def _one_place(faces, region):
@@ -79,7 +69,7 @@ class HeatFluxInput:
     unit = "W/m^2"
 
     def __post_init__(self):
-        _tag(self.faces)
+        _state_space3d.face_tag(self.faces)
 
 
 @dataclass(frozen=True)
@@ -103,7 +93,7 @@ class AmbientTemperatureInput:
     unit = "K"
 
     def __post_init__(self):
-        _tag(self.faces)
+        _state_space3d.face_tag(self.faces)
         refuse_text("heat_transfer_coefficient", self.heat_transfer_coefficient)
         value = finite_scalar(self.heat_transfer_coefficient, "heat_transfer_coefficient")
         if value <= 0:
@@ -192,25 +182,10 @@ class StateSpaceModel(ResultSurface):
 
     def frequency_response(self, *, frequency):
         """(output, input, frequency) complex amplitudes per unit input at ``frequency`` (Hz), for the time factor exp(-i omega t)."""
-        refuse_text("frequency", frequency)
-        omega = 2 * np.pi * np.atleast_1d(real_array(frequency, "frequency"))
-        if omega.ndim != 1 or np.any(omega < 0):
-            raise ValueError("frequency must be a sequence of nonnegative numbers")
+        omega = _state_space3d.angular(frequency)
         if np.any(omega * self.time_range[0] > 1 + 1e-9):
             self._warn_fast(f"the highest frequency, {omega.max() / (2 * np.pi):.3g} Hz, is above {1 / (2 * np.pi * self.time_range[0]):.3g} Hz")
         return np.einsum("pn,nf,nm->pmf", self.output_matrix, 1 / (self.decay_rate[:, None] - 1j * omega), self.input_matrix)
-
-    def _input_table(self, time, inputs):
-        if not isinstance(inputs, Mapping) or set(inputs) != set(self.input_names):
-            raise ValueError(f"inputs must give exactly the inputs {list(self.input_names)}")
-        table = np.empty((len(time), len(self.input_names)))
-        for column, name in enumerate(self.input_names):
-            refuse_text(f"inputs[{name!r}]", inputs[name])
-            values = real_array(inputs[name], f"inputs[{name!r}]")
-            if values.shape not in ((), (len(time),)):
-                raise ValueError(f"inputs[{name!r}] must be one number or one per time, ({len(time)},)")
-            table[:, column] = values
-        return table
 
     def simulate(self, *, time, inputs, hold=False):
         """Outputs at the increasing ``time`` (s) for ``inputs`` {name: value or one per time}.
@@ -219,17 +194,9 @@ class StateSpaceModel(ResultSurface):
         of the earlier time. The first time carries ``initial_state``. Outputs less than the shortest time of ``time_range`` after a jump
         of an input, or after a start that the first inputs do not hold steady, are less accurate; both warn.
         """
-        refuse_text("time", time)
-        t = real_array(time, "time")
-        if t.ndim != 1 or len(t) < 2 or np.any(np.diff(t) <= 0):
-            raise ValueError("time must be a sequence of at least two increasing numbers")
-        table = self._input_table(t, inputs)
-        # An input that jumps between two close times leaves outputs that are not resolved yet.
-        change = np.abs(np.diff(table, axis=0))
-        jumps = np.any((change > 0.5 * np.ptp(table, axis=0)) & (change > 0)
-                       & (np.diff(t)[:, None] < self.time_range[0] * (1 - 1e-9)), axis=0)
-        if np.any(jumps):
-            names = ", ".join(repr(name) for name, jump in zip(self.input_names, jumps) if jump)
+        t, table = _state_space3d.history(self.input_names, time, inputs)
+        names = _state_space3d.jumping(self.input_names, t, table, self.time_range[0])
+        if names:
             self._warn_fast(f"the input(s) {names} jump within {np.diff(t).min():.3g} s")
         forcing = table @ self.input_matrix.T
         early = t[1:][t[1:] - t[0] < self.time_range[0] * (1 - 1e-9)]
@@ -260,20 +227,6 @@ class StateSpaceModel(ResultSurface):
         if state.shape[-1:] != (self.order,):
             raise ValueError(f"state must have {self.order} columns")
         return state @ self._shapes.T + self._offset
-
-
-def _named(value, what, kinds):
-    if not isinstance(value, Mapping) or not value:
-        raise ValueError(f"{what} must map names to {what[:-1]} records")
-    for name, record in value.items():
-        if not isinstance(name, str) or not name:
-            raise ValueError(f"{what} names must be text")
-        if not isinstance(record, kinds):
-            raise TypeError(f"{what}[{name!r}] must be one of {', '.join(k.__name__ for k in kinds)}; "
-                            + ("a largest or smallest temperature is not a linear output: rebuild the field and take its maximum"
-                               if what == "outputs" else
-                               "a prescribed temperature that varies is not an input here: use AmbientTemperatureInput with a large "
-                               "heat_transfer_coefficient"))
 
 
 class _Heat:
@@ -317,27 +270,6 @@ class _Heat:
         return matrix, coefficient * self.over_faces(tag, label)[0]
 
 
-def _factor(matrix):
-    """LU of a matrix whose symmetric real part is positive definite: diagonal pivots are safe and keep the fill low."""
-    return splu(matrix.tocsc(), permc_spec="MMD_AT_PLUS_A", diag_pivot_thresh=0.0, options={"SymmetricMode": True})
-
-
-def _extend(basis, block, capacity):
-    """``basis`` and the new directions of ``block``, orthonormal in the capacity. Earlier vectors are never dropped or mixed."""
-    for column in block.T:
-        start = np.sqrt(column @ (capacity @ column))
-        if not start > 0:
-            continue
-        v = column / start
-        for _ in range(2):
-            if basis.shape[1]:
-                v = v - basis @ (basis.T @ (capacity @ v))
-        left = np.sqrt(v @ (capacity @ v))
-        if left > DEPENDENT:
-            basis = np.column_stack([basis, v / left])
-    return basis
-
-
 def reduce_heat_3d(mesh, *, thermal_conductivity, volumetric_heat_capacity, inputs, outputs, time_range, initial_temperature,
                    prescribed_temperature=None, heat_source_density=None, inward_heat_flux=None, convection=None,
                    relative_tolerance=1e-2):
@@ -361,8 +293,12 @@ def reduce_heat_3d(mesh, *, thermal_conductivity, volumetric_heat_capacity, inpu
     if not isinstance(mesh, Mesh3D):
         raise TypeError("reduce_heat_3d takes a galerkin.Mesh3D")
     mesh.check()
-    _named(inputs, "inputs", (HeatRateInput, HeatFluxInput, HeatSourceInput, AmbientTemperatureInput))
-    _named(outputs, "outputs", (PointTemperatureOutput, MeanTemperatureOutput))
+    _state_space3d.check_records(
+        inputs, "inputs", (HeatRateInput, HeatFluxInput, HeatSourceInput, AmbientTemperatureInput),
+        "a prescribed temperature that varies is not an input here: use AmbientTemperatureInput with a large heat_transfer_coefficient")
+    _state_space3d.check_records(
+        outputs, "outputs", (PointTemperatureOutput, MeanTemperatureOutput),
+        "a largest or smallest temperature is not a linear output: rebuild the field and take its maximum")
     span = real_array(time_range, "time_range")
     if span.shape != (2,) or not 0 < span[0] < span[1]:
         raise ValueError("time_range must hold a shortest and a longer positive time in seconds")
@@ -434,7 +370,7 @@ def reduce_heat_3d(mesh, *, thermal_conductivity, volumetric_heat_capacity, inpu
     held[list(fixed)] = list(fixed.values())
     load, reading = np.array(columns).T[free], np.array(rows)
     a, e = stiffness[free][:, free].tocsc(), capacity[free][:, free].tocsc()
-    steady = _factor(a)
+    steady = _state_space3d.factor(a)
 
     # Constant data alone: the state is the difference from their steady field.
     offset = held.copy()
@@ -445,7 +381,7 @@ def reduce_heat_3d(mesh, *, thermal_conductivity, volumetric_heat_capacity, inpu
     departure = np.broadcast_to(start, (nodes,))[free] - offset[free]
     response = steady.solve(load)
     # The steady responses enter first and are never dropped: they keep the static answer of the full mesh.
-    static = _extend(np.empty((len(free), 0)), response, e)
+    static = _state_space3d.extend(np.empty((len(free), 0)), response, e)
     decay = np.column_stack([load, e @ departure])
 
     omega = np.geomspace(1 / span[1], 1 / span[0], CHECKS)
@@ -454,16 +390,16 @@ def reduce_heat_3d(mesh, *, thermal_conductivity, volumetric_heat_capacity, inpu
     # response to a step of an input, of the size of the output at the time 1 / omega.
     weight = np.ones((CHECKS, load.shape[1] + 1))
     weight[:, -1] = omega
-    fields = [_factor(a - 1j * w * e).solve(decay * v + 0j) for w, v in zip(omega, weight)]
+    fields = [_state_space3d.factor(a - 1j * w * e).solve(decay * v + 0j) for w, v in zip(omega, weight)]
     full = np.array([sense @ x for x in fields])
     largest = np.abs(full).max(axis=0)
     largest[:, :-1] = np.maximum(largest[:, :-1], np.abs(sense @ response))
     unmoved = largest[:, -1] <= NO_RESPONSE * np.max([np.abs(sense) @ np.abs(x[:, -1]) for x in fields], axis=0)
-    basis = _extend(static, departure[:, None], e)
+    basis = _state_space3d.extend(static, departure[:, None], e)
     for level, count in enumerate(POINTS):
         points = np.geomspace(1 / span[1], 1 / span[0], count)
         for s in points if level == 0 else points[1::2]:
-            basis = _extend(basis, _factor(a + s * e).solve(decay), e)
+            basis = _state_space3d.extend(basis, _state_space3d.factor(a + s * e).solve(decay), e)
         projected = basis.T @ (a @ basis)
         rate, turn = linalg.eigh((projected + projected.T) / 2)
         shapes = basis @ turn

@@ -745,6 +745,44 @@ def _state_space_simulate():
     return reduce(**kwargs).simulate, dict(time=[0., 10.], inputs={"q": 1.})
 
 
+def _reduce_structure_3d():
+    from galerkin import box_mesh
+    from galerkin.structural_state_space3d import RigidInterface, reduce_structure_3d
+    mesh = box_mesh(1., 1., 1., 2, 1, 1)
+    return reduce_structure_3d, dict(mesh=mesh, interfaces={"a": RigidInterface("x1")}, youngs_modulus=1e9, poisson_ratio=.3, mass_density=1000.,
+                                     mode_count=2, modal_damping_ratio=.02, mass_proportional_damping_coefficient=0.,
+                                     stiffness_proportional_damping_coefficient=0.,
+                                     prescribed_displacement={(int(n), c): 0. for n in mesh.boundary["x0"] for c in range(3)})
+
+
+def _rigid_interface():
+    from galerkin.structural_state_space3d import RigidInterface
+    return RigidInterface, dict(faces="x1", position=(1., 0., 0.))
+
+
+def _point_displacement_output():
+    from galerkin.structural_state_space3d import PointDisplacementOutput
+    return PointDisplacementOutput, dict(position=(1., 0., 0.), direction=(0., 0., 1.))
+
+
+def _structural_state_space_frequency_response():
+    reduce, kwargs = _reduce_structure_3d()
+    return reduce(**kwargs).frequency_response, dict(frequency=1.)
+
+
+def _structural_state_space_simulate():
+    reduce, kwargs = _reduce_structure_3d()
+    model = reduce(**kwargs)
+    return model.simulate, dict(time=[0., 10.], inputs={name: 1. for name in model.input_names})
+
+
+def _join_state_space():
+    from galerkin.structural_state_space3d import RigidInterface, join_state_space
+    reduce, kwargs = _reduce_structure_3d()
+    model = reduce(**dict(kwargs, interfaces={"a": RigidInterface("x1")}))
+    return join_state_space, dict(models={"p": model, "q": model}, interfaces=[("p.a", "q.a")], modal_damping_ratio=.02)
+
+
 def _prestressed_modes_3d():
     from galerkin.prestressed_modes3d import solve_prestressed_modes_3d
     _, kwargs = _structural_modes_3d()
@@ -3004,6 +3042,12 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 "galerkin.state_space3d:PointTemperatureOutput": _point_temperature_output,
                 "galerkin.state_space3d:StateSpaceModel.frequency_response": _state_space_frequency_response,
                 "galerkin.state_space3d:StateSpaceModel.simulate": _state_space_simulate,
+                "galerkin.structural_state_space3d:reduce_structure_3d": _reduce_structure_3d,
+                "galerkin.structural_state_space3d:RigidInterface": _rigid_interface,
+                "galerkin.structural_state_space3d:PointDisplacementOutput": _point_displacement_output,
+                "galerkin.structural_state_space3d:StructuralStateSpaceModel.frequency_response": _structural_state_space_frequency_response,
+                "galerkin.structural_state_space3d:StructuralStateSpaceModel.simulate": _structural_state_space_simulate,
+                "galerkin.structural_state_space3d:join_state_space": _join_state_space,
                 # frictionless contact 2D (2026-12-15): the body and rigid-surface records take the quantities
                 "galerkin.contact2d:ElasticBody2D": _contact_body_2d,
                 "galerkin.contact2d:RigidSurface2D": _rigid_surface_2d,

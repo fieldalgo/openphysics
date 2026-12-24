@@ -2016,6 +2016,17 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** not documented
   - **Impact:** Natural frequencies of a supported 3D solid: not established: "the estimate was to agree within 1e-3 when the same bar is solved in metres, millimetres and micrometres"
 
+### [structural_state_space3d.md](../packages/galerkin/structural_state_space3d.md)
+
+- **Item** ([Validation](../packages/galerkin/structural_state_space3d.md#validation)): Case: The same, beam with a tip mass; Reference: beam theory; Measured: 9 %; Criterion: 1e-2: not met, see below
+  - **Cause:** "beam theory leaves out shear and the held cross-section"
+  - **Next action:** not documented
+  - **Impact:** State-space models of structures: not established: "The same, beam with a tip mass"
+- **Item** ([Validation](../packages/galerkin/structural_state_space3d.md#validation)): **Registered, not met:** the response of the beam with a tip mass was to agree with beam theory within 1 % of its largest value. It is off by 9 % on 40 cells and 19 % on 20, at the first resonance. The first frequencies differ by 0.24 %, since beam theory leaves out shear and the held cross-section, and a resonance with 2 % damping amplifies that difference many times.
+  - **Cause:** "beam theory leaves out shear and the held cross-section"
+  - **Next action:** not documented
+  - **Impact:** State-space models of structures: not established: "the response of the beam with a tip mass was to agree with beam theory within 1 % of its largest value"
+
 ### [submodel3d.md](../packages/galerkin/submodel3d.md)
 
 - **Item** ([Validation](../packages/galerkin/submodel3d.md#validation)): **Registered, not met:** the flux error at the insulated hole was to fall at each refinement. With the cut at 1.5a it went 5.1e-4, 1.6e-4, 2.0e-4. The flux was averaged over the two sides of the plate, whose errors of about 0.7 % have opposite signs and nearly cancel, so the small remainder does not show the convergence. The worse side alone (a reading chosen after the result) falls at every refinement and stays within 1 % for all three cuts.

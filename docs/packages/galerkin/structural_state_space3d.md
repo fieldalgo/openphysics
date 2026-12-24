@@ -1,0 +1,100 @@
+# State-space models of structures
+
+**English** | [한국어](../../locales/ko/pages/packages/galerkin/structural_state_space3d.md)
+
+`galerkin.structural_state_space3d.reduce_structure_3d` turns the small vibrations of a 3D solid into a few dozen equations with named forces in and named motions
+out. `join_state_space` joins such models of several parts, so that a changed part is reduced again without the others.
+
+```python
+import numpy as np
+
+from galerkin.mesh3d import Mesh3D, box_mesh
+from galerkin.quadratic_mesh3d import QuadraticMesh3D
+from galerkin.structural_state_space3d import RigidInterface, join_state_space, reduce_structure_3d
+
+
+def bar(start, length):                                           # quadratic elements: linear ones are far too stiff in bending
+    box = box_mesh(length, 0.03, 0.02, 6, 2, 1)
+    return QuadraticMesh3D(Mesh3D(box.nodes + [start, 0, 0], box.tets, tagged_faces=box.tagged_faces))
+
+
+steel = dict(youngs_modulus=200e9, poisson_ratio=0.3, mass_density=7850.0, stiffness_proportional_damping_coefficient=1e-6)
+root, tip = bar(0.0, 0.2), bar(0.2, 0.1)
+clamp = {(int(n), a): 0.0 for n in root.boundary["x0"] for a in range(3)}
+seam = (0.2, 0.015, 0.01)                                         # both parts name the same reference point
+
+first = reduce_structure_3d(root, interfaces={"seam": RigidInterface("x1", position=seam)}, mode_count=8,
+                            prescribed_displacement=clamp, **steel)
+second = reduce_structure_3d(tip, interfaces={"seam": RigidInterface("x0", position=seam), "end": RigidInterface("x1")},
+                             mode_count=8, **steel)
+arm = join_state_space({"root": first, "tip": second}, interfaces=[("root.seam", "tip.seam")])
+print(arm.natural_frequency[:3], arm.frequency_limit)             # Hz
+
+time = np.linspace(0.0, 0.05, 1001)
+force = {name: 0.0 for name in arm.input_names}
+force["tip.end.force_z"] = np.sin(2 * np.pi * 150.0 * time)       # N
+history = arm.simulate(time=time, inputs=force)
+deflection = history.output[:, arm.output_names.index("tip.end.displacement_z")]
+print(abs(deflection).max(), arm.rebuild(history.state[-1], body="tip").shape)
+```
+
+## The model
+
+    q'' + damping_rate q' + (2 pi natural_frequency)^2 q = input_matrix u,    y = output_matrix q
+
+- A **`RigidInterface`** makes the faces of a tag move as one rigid body with a reference point (default: their centroid). It gives six inputs, `name.force_x` ...
+  `name.moment_z` (N, N m), and six outputs, `name.displacement_x` ... `name.rotation_z` (m, rad). **Rigid faces stiffen the body**; use them where a
+  stiff flange or bolted block sits.
+- Further **inputs**: `TractionInput` (Pa) on faces and `BodyForceInput` (N/m³), each along a direction. Further **outputs**: `PointDisplacementOutput` (m) along a direction.
+- **Supports**: `prescribed_displacement` with zeros. A part with an interface may be free; its rigid motions come first, with frequency exactly 0.
+- **Damping**: `mass_proportional_damping_coefficient` and `stiffness_proportional_damping_coefficient` as in the [harmonic solver](structural_harmonic3d.md), or one
+  `modal_damping_ratio` for all modes.
+- **Joining**: the reference points must coincide. Damping is kept when all parts have the same two proportional coefficients; otherwise give `modal_damping_ratio` to
+  `join_state_space`.
+
+`simulate` starts from rest and is exact for inputs that vary linearly between the times, or stay constant with `hold=True`. `frequency_response` uses the time factor
+exp(−iωt). `rebuild(state)` gives the displacement of all nodes.
+
+## Range and accuracy
+
+The model holds the static shapes of the interface motions and loads, their first correction for inertia, and the `mode_count` lowest modes with
+the interfaces held. The static response is that of the full mesh.
+
+- `frequency_limit` is a third of the lowest such mode left out. Requests above it, and inputs that jump faster, give a `StateSpaceRangeWarning`.
+- `estimated_relative_error` compares with full solves at five frequencies. **It is measured there; it is not a bound.** A joined model has none.
+- The error of the mesh is not included.
+
+## Validation
+
+The criteria were registered before the first run. "Full" is the full discrete problem with the same rigid faces, assembled in the test. The bar is
+0.4 × 0.03 × 0.02 m, quadratic, clamped or free, with 5, 10 and 20 modes kept. Tests: `tests/galerkin/test_state_space_structure3d.py`.
+
+| Case | Reference | Measured | Criterion |
+|---|---|---|---|
+| Natural frequencies up to the limit | full | 1.8e-7 | 5e-3, never below beyond rounding |
+| Static response, condition number 4e7 | full | 2.2e-10 | 1e-9 |
+| Clamped beam with a tip mass of 0.1 and 1 kg, 20 / 40 cells | beam theory | 0.48 / 0.24 % | 0.5 %, falling |
+| Frequency response, 50 frequencies, 2 % damping | full | 4.5e-5 | 1e-2 of the largest response of each output |
+| The same, clamped rod in tension | closed form | 3.0e-5 | 1e-2 |
+| The same, beam with a tip mass | beam theory | 9 % | 1e-2: not met, see below |
+| Error estimate against 50 other frequencies | full | at most the estimate | 3 times the estimate |
+| Two parts joined: frequencies / response | full, one mesh with a rigid section | 1.6e-6 / 1.9e-7 | 5e-3 / 1e-2 |
+| 20 random boxes: stored energy against the work put in | itself | never above | 1e-12 |
+| Metres against millimetres; names in another order | itself | 1.7e-11, 1.8e-11 | 1e-9 |
+
+The first run missed the frequency-response criterion against the full problem by up to 17 %, because the static shapes had no correction for inertia. It was added, and the table shows
+the second run.
+
+**Registered, not met:** the response of the beam with a tip mass was to agree with beam theory within 1 % of its largest value. It is off by 9 % on 40 cells and 19 % on
+20, at the first resonance. The first frequencies differ by 0.24 %, since beam theory leaves out shear and the held cross-section, and a resonance with 2 %
+damping amplifies that difference many times.
+
+Time on one core (reported, no criterion): with 7,749 displacement components 7 s to build, with 28,431 components 28 s; then 0.03 s for 2,000 steps.
+
+## Limits
+
+- Isotropic linear elasticity and small motions: no contact, prestress, spin or changing interfaces, and no stress outputs.
+- Interfaces are rigid and must not share nodes. [Craig–Bampton substructuring](substructuring3d.md) keeps every interface node elastic, but gives frequencies only.
+- Material and geometry are fixed in the model.
+
+[State-space models of heat](state_space3d.md) · [Structural modes](structural_modes3d.md) · [Harmonic response](structural_harmonic3d.md)
