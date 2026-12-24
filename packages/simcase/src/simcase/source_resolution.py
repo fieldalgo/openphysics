@@ -29,8 +29,16 @@ def heights(nodes, cells):
     return six / np.max(faces, axis=0)                                  # 3 V / A, with 6 V and 2 A
 
 
+def smallest(conductivity) -> float:
+    """The smallest conductivity over the directions: a number, or one that depends on the direction, given as its values
+    along the axes or as its matrix."""
+    k = np.asarray(conductivity, dtype=float)
+    return float(np.linalg.eigvalsh(0.5 * (k + k.T))[0]) if k.ndim == 2 else float(np.min(k))
+
+
 def _by_element(value, mesh, count, temperature):
-    """(E,) a value given once or per region; a temperature table at each element's mean temperature."""
+    """(E,) a value given once or per region (the smallest over the directions); a temperature table at each element's mean
+    temperature."""
     if isinstance(value, Mapping):
         out, regions = np.zeros(count), np.asarray(mesh.regions, dtype=int)
         for i, name in enumerate(mesh.region_names):
@@ -40,7 +48,7 @@ def _by_element(value, mesh, count, temperature):
         return out
     if hasattr(value, "evaluate"):
         return np.asarray(value.evaluate(temperature), dtype=float)
-    return np.broadcast_to(np.asarray(value, dtype=float), (count,))
+    return np.full(count, smallest(value))
 
 
 def bends(mesh, conductivity, source, temperature):

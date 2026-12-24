@@ -91,3 +91,12 @@ def test_the_advised_number_of_layers_removes_the_warning():
                 if d["code"] == "W-SOURCE-RESOLUTION"]
     count = int(re.search(r"m there: (\d+) or more through", told([(1, 0), (0.55, 1), (1, 0)])[0])[1])
     assert count > 5 and not told([(1, 0)] + [(0.55 / count, 1)] * count + [(1, 0)])
+
+
+def test_the_diffusivity_of_a_directional_conductivity_is_its_smallest():
+    from types import SimpleNamespace
+
+    from simcase.heat_range import diffusivities
+    records = {m: {"thermal_conductivity": k, "volumetric_heat_capacity": 2.0} for m, k in (("x", [40.0, 7.0, 5.0]), ("y", 3.0))}
+    mesh = SimpleNamespace(regions=np.array([1, 0]), region_names=["a", "b"])
+    assert diffusivities(records, {"a": "x", "b": "y"}, mesh).tolist() == [1.5, 2.5]
