@@ -616,7 +616,8 @@ def test_v14_reported_the_cavity_against_the_constant_property_engine(ra):
     for eps in (0.083, 0.2, 0.33, 0.6):
         for model in ("constant", "sutherland"):
             constant = model == "constant"
-            _m, result, scales = vcases.cavity(32, ra, eps, viscosity=mu0 if constant else law, length_law=law,
+            # reported on 32 cells on the page; a test that asserts nothing but that every run converges takes 16
+            _m, result, scales = vcases.cavity(16, ra, eps, viscosity=mu0 if constant else law, length_law=law,
                                                conductivity=mu0 * vcases.CP / vcases.PR if constant else "prandtl")
             nu = vcases.mean_nusselt(result, scales)
             velocity = np.asarray(result.velocity) / (scales["alpha0"] / scales["length"])
