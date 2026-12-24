@@ -1076,6 +1076,7 @@ def test_a_step_that_ends_in_an_unstable_state_warns():
     path, exact = zip(*(_plain_blocks(s, ((7, 3), (5, 2))) for s in (0.9, 0.84, 0.78, 0.74)))
     steps, (said,) = _stability_warnings(path)
     assert steps == (3,) and "load step(s) [3] end in an unstable equilibrium" in said
+    assert "Within about 2 % of the critical load" in said
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         last = solve_finite_strain_contact_2d(path).steps[-1]
