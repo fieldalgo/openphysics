@@ -160,6 +160,7 @@
       "galerkin.finite_strain_plasticity3d",
       "galerkin.explicit_dynamics3d",
       "galerkin.phase_field_fracture2d",
+      "galerkin.phase_field_fracture3d",
       "galerkin.stress_recovery",
       "galerkin.plastic_locking",
       "galerkin.large_deflection"
