@@ -1,0 +1,471 @@
+{
+ "format": "openphysics-cad",
+ "version": 16,
+ "name": "Three blocks",
+ "unit": "mm",
+ "next_id": 100,
+ "files": [],
+ "workplanes": [],
+ "commands": [
+  {
+   "op": "sketch",
+   "id": "sketch1",
+   "plane": "XY",
+   "points": [
+    {
+     "id": "sketch1-a",
+     "xy": [
+      0,
+      0
+     ]
+    },
+    {
+     "id": "sketch1-b",
+     "xy": [
+      10,
+      0
+     ]
+    },
+    {
+     "id": "sketch1-c",
+     "xy": [
+      10,
+      10
+     ]
+    },
+    {
+     "id": "sketch1-d",
+     "xy": [
+      0,
+      10
+     ]
+    }
+   ],
+   "circles": [],
+   "lines": [
+    {
+     "id": "sketch1-ab",
+     "start": "sketch1-a",
+     "end": "sketch1-b"
+    },
+    {
+     "id": "sketch1-bc",
+     "start": "sketch1-b",
+     "end": "sketch1-c"
+    },
+    {
+     "id": "sketch1-cd",
+     "start": "sketch1-c",
+     "end": "sketch1-d"
+    },
+    {
+     "id": "sketch1-da",
+     "start": "sketch1-d",
+     "end": "sketch1-a"
+    }
+   ],
+   "arcs": [],
+   "constraints": [
+    {
+     "id": "sketch1-ax",
+     "kind": "coordinate",
+     "point": "sketch1-a",
+     "axis": "x",
+     "value": 0
+    },
+    {
+     "id": "sketch1-ay",
+     "kind": "coordinate",
+     "point": "sketch1-a",
+     "axis": "y",
+     "value": 0
+    },
+    {
+     "id": "sketch1-bx",
+     "kind": "coordinate",
+     "point": "sketch1-b",
+     "axis": "x",
+     "value": 10
+    },
+    {
+     "id": "sketch1-by",
+     "kind": "coordinate",
+     "point": "sketch1-b",
+     "axis": "y",
+     "value": 0
+    },
+    {
+     "id": "sketch1-cx",
+     "kind": "coordinate",
+     "point": "sketch1-c",
+     "axis": "x",
+     "value": 10
+    },
+    {
+     "id": "sketch1-cy",
+     "kind": "coordinate",
+     "point": "sketch1-c",
+     "axis": "y",
+     "value": 10
+    },
+    {
+     "id": "sketch1-dx",
+     "kind": "coordinate",
+     "point": "sketch1-d",
+     "axis": "x",
+     "value": 0
+    },
+    {
+     "id": "sketch1-dy",
+     "kind": "coordinate",
+     "point": "sketch1-d",
+     "axis": "y",
+     "value": 10
+    }
+   ]
+  },
+  {
+   "op": "extrude",
+   "id": "extrude2",
+   "sketch": "sketch1",
+   "body": "body3",
+   "operation": "new",
+   "depth": 10.0,
+   "flip": false
+  },
+  {
+   "op": "sketch",
+   "id": "sketch4",
+   "plane": "XY",
+   "points": [
+    {
+     "id": "sketch4-a",
+     "xy": [
+      10,
+      0
+     ]
+    },
+    {
+     "id": "sketch4-b",
+     "xy": [
+      20,
+      0
+     ]
+    },
+    {
+     "id": "sketch4-c",
+     "xy": [
+      20,
+      5
+     ]
+    },
+    {
+     "id": "sketch4-d",
+     "xy": [
+      10,
+      5
+     ]
+    }
+   ],
+   "circles": [],
+   "lines": [
+    {
+     "id": "sketch4-ab",
+     "start": "sketch4-a",
+     "end": "sketch4-b"
+    },
+    {
+     "id": "sketch4-bc",
+     "start": "sketch4-b",
+     "end": "sketch4-c"
+    },
+    {
+     "id": "sketch4-cd",
+     "start": "sketch4-c",
+     "end": "sketch4-d"
+    },
+    {
+     "id": "sketch4-da",
+     "start": "sketch4-d",
+     "end": "sketch4-a"
+    }
+   ],
+   "arcs": [],
+   "constraints": [
+    {
+     "id": "sketch4-ax",
+     "kind": "coordinate",
+     "point": "sketch4-a",
+     "axis": "x",
+     "value": 10
+    },
+    {
+     "id": "sketch4-ay",
+     "kind": "coordinate",
+     "point": "sketch4-a",
+     "axis": "y",
+     "value": 0
+    },
+    {
+     "id": "sketch4-bx",
+     "kind": "coordinate",
+     "point": "sketch4-b",
+     "axis": "x",
+     "value": 20
+    },
+    {
+     "id": "sketch4-by",
+     "kind": "coordinate",
+     "point": "sketch4-b",
+     "axis": "y",
+     "value": 0
+    },
+    {
+     "id": "sketch4-cx",
+     "kind": "coordinate",
+     "point": "sketch4-c",
+     "axis": "x",
+     "value": 20
+    },
+    {
+     "id": "sketch4-cy",
+     "kind": "coordinate",
+     "point": "sketch4-c",
+     "axis": "y",
+     "value": 5
+    },
+    {
+     "id": "sketch4-dx",
+     "kind": "coordinate",
+     "point": "sketch4-d",
+     "axis": "x",
+     "value": 10
+    },
+    {
+     "id": "sketch4-dy",
+     "kind": "coordinate",
+     "point": "sketch4-d",
+     "axis": "y",
+     "value": 5
+    }
+   ]
+  },
+  {
+   "op": "extrude",
+   "id": "extrude5",
+   "sketch": "sketch4",
+   "body": "body6",
+   "operation": "new",
+   "depth": 10.0,
+   "flip": false
+  },
+  {
+   "op": "sketch",
+   "id": "sketch7",
+   "plane": "XY",
+   "points": [
+    {
+     "id": "sketch7-a",
+     "xy": [
+      10,
+      5
+     ]
+    },
+    {
+     "id": "sketch7-b",
+     "xy": [
+      20,
+      5
+     ]
+    },
+    {
+     "id": "sketch7-c",
+     "xy": [
+      20,
+      8
+     ]
+    },
+    {
+     "id": "sketch7-d",
+     "xy": [
+      10,
+      8
+     ]
+    }
+   ],
+   "circles": [],
+   "lines": [
+    {
+     "id": "sketch7-ab",
+     "start": "sketch7-a",
+     "end": "sketch7-b"
+    },
+    {
+     "id": "sketch7-bc",
+     "start": "sketch7-b",
+     "end": "sketch7-c"
+    },
+    {
+     "id": "sketch7-cd",
+     "start": "sketch7-c",
+     "end": "sketch7-d"
+    },
+    {
+     "id": "sketch7-da",
+     "start": "sketch7-d",
+     "end": "sketch7-a"
+    }
+   ],
+   "arcs": [],
+   "constraints": [
+    {
+     "id": "sketch7-ax",
+     "kind": "coordinate",
+     "point": "sketch7-a",
+     "axis": "x",
+     "value": 10
+    },
+    {
+     "id": "sketch7-ay",
+     "kind": "coordinate",
+     "point": "sketch7-a",
+     "axis": "y",
+     "value": 5
+    },
+    {
+     "id": "sketch7-bx",
+     "kind": "coordinate",
+     "point": "sketch7-b",
+     "axis": "x",
+     "value": 20
+    },
+    {
+     "id": "sketch7-by",
+     "kind": "coordinate",
+     "point": "sketch7-b",
+     "axis": "y",
+     "value": 5
+    },
+    {
+     "id": "sketch7-cx",
+     "kind": "coordinate",
+     "point": "sketch7-c",
+     "axis": "x",
+     "value": 20
+    },
+    {
+     "id": "sketch7-cy",
+     "kind": "coordinate",
+     "point": "sketch7-c",
+     "axis": "y",
+     "value": 8
+    },
+    {
+     "id": "sketch7-dx",
+     "kind": "coordinate",
+     "point": "sketch7-d",
+     "axis": "x",
+     "value": 10
+    },
+    {
+     "id": "sketch7-dy",
+     "kind": "coordinate",
+     "point": "sketch7-d",
+     "axis": "y",
+     "value": 8
+    }
+   ]
+  },
+  {
+   "op": "extrude",
+   "id": "extrude8",
+   "sketch": "sketch7",
+   "body": "body8",
+   "operation": "new",
+   "depth": 10.0,
+   "flip": false
+  }
+ ],
+ "materials": [
+  {
+   "id": "mat60",
+   "name": "Block A",
+   "density": 1000.0,
+   "specific_heat": 1000.0,
+   "thermal_conductivity": 1.0,
+   "thermal_expansion": 0.0,
+   "young_modulus": 70000000000.0,
+   "poisson_ratio": 0.3
+  },
+  {
+   "id": "mat61",
+   "name": "Block B",
+   "density": 1000.0,
+   "specific_heat": 1000.0,
+   "thermal_conductivity": 1.0,
+   "thermal_expansion": 0.0,
+   "young_modulus": 70000000000.0,
+   "poisson_ratio": 0.3
+  }
+ ],
+ "bodies": [
+  {
+   "body": "body3",
+   "material": "mat60"
+  },
+  {
+   "body": "body6",
+   "material": "mat61"
+  },
+  {
+   "body": "body8",
+   "material": "mat61"
+  }
+ ],
+ "interfaces": [],
+ "conditions": [
+  {
+   "kind": "fixed",
+   "faces": [
+    "body3/extrude2/sketch1/side/sketch1-da"
+   ],
+   "id": "bc70",
+   "unresolved": []
+  },
+  {
+   "kind": "fixed",
+   "faces": [
+    "body6/extrude5/sketch4/side/sketch4-bc"
+   ],
+   "id": "bc71",
+   "unresolved": []
+  },
+  {
+   "kind": "pressure",
+   "pa": 100000.0,
+   "faces": [
+    "body3/extrude2/sketch1/side/sketch1-bc"
+   ],
+   "id": "bc72",
+   "unresolved": []
+  },
+  {
+   "kind": "force",
+   "fx": 0,
+   "fy": 5,
+   "fz": 0,
+   "faces": [
+    "body3/extrude2/sketch1/side/sketch1-cd"
+   ],
+   "id": "bc73",
+   "unresolved": []
+  }
+ ],
+ "studies": [
+  {
+   "id": "study99",
+   "name": "Study",
+   "kind": "structural"
+  }
+ ]
+}

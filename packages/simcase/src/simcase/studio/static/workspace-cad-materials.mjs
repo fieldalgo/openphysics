@@ -286,7 +286,7 @@ export function mountPhysicsPanels(host,doc,reply,{word,apply,ops=null,state,rec
  };
  state.tables??=new Set();
  root.append(materialsSection(doc,{word,run,ops,state,say:t=>cadText(note,t),library}),bodiesSection(doc,{word,run,ops,state}),interfacesSection(doc,reply,{word,run,ops}),
-  conditionsSection(doc,reply,{word,run,ops,refuse,selection,note}),coveredSection(reply,{word}),resultsSection(doc,{word,records,settings,state,runPoint,runFresh,running,amounts,render,selection}),note);
+  conditionsSection(doc,reply,{word,run,ops,refuse,selection,note}),coveredSection(reply,{word}),resultsSection(doc,{word,records,settings,state,runPoint,runFresh,running,amounts,render,selection,reply}),note);
  if(!ops)for(const c of root.querySelectorAll('button,input,select'))if(!c.closest('#cad-results'))c.disabled=true;
  host.append(root);
  return root;
@@ -511,7 +511,7 @@ function coveredSection(reply,{word}){
 }
 
 const DIFFERS={geometry:['geometry','형상'],mesh:['mesh','메시'],physics:['physics','물리'],study:['study','스터디']};
-function resultsSection(doc,{word,records,settings,state={},runPoint=null,runFresh=null,running=()=>false,amounts=null,render=()=>{},selection=null}){
+function resultsSection(doc,{word,records,settings,state={},runPoint=null,runFresh=null,running=()=>false,amounts=null,render=()=>{},selection=null,reply=null}){
  const box=el('section',{id:'cad-results'},el('h3',{},word('Results','결과')));
  const v6=records.filter(r=>cadResultName(r.result)==='cad-steady-heat-v4');
  const status=v6.map(r=>({record:r,...runStatus(r,doc,settings)}));
@@ -592,6 +592,8 @@ function resultsSection(doc,{word,records,settings,state={},runPoint=null,runFre
    if(doc.version>=12&&cadResultName(r.result)!=='cad-sweep-v2'){mountExportMenu(d,r,{word});state.compare??={};mountCompare(d,records,r,state.compare,{word,render,title:word(`Run ${n}`,`결과 ${n}`)});}
    if(cadResultName(r.result)==='cad-sweep-v2'){state.sweepResults??={};mountSweepResults(d,r,state.sweepResults,{word,runPoint,running});}
    else if(isStructuralRecord(r)){state.structureResults??={};mountStructureResults(d,r,state.structureResults,{word,render,title:`${word(`Run ${n}`,`결과 ${n}`)} · ${study?.name??r.study??''}`,stale:staleResultText(st),
+    // version 16 section 18.2: the model's contact pairs, while the run's geometry is the current model's
+    contacts:st.differs.includes('geometry')?null:reply?.contacts??null,
     // version 16 section 17: a face left straight is shown in the model, which takes the Graphics view back
     onFaces:selection?faces=>{selection.faces=faces;releaseCentre('structure');render();}:null});}
    // stage 8 (item 9): a map is drawn in the centre view, under a header naming the run

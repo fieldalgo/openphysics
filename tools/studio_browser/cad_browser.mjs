@@ -3742,6 +3742,35 @@ try {
       result);
   }
 
+  // ---- LC: a load on a face a left-out body covers, said under a real run's result (version 16 section 18.2) ----
+  {
+    const doc = JSON.parse(await readFile(new URL('../../tests/simcase/cad9_covered_load.json', import.meta.url), 'utf8'));
+    const result = {};
+    for (const lang of ['en', 'ko']) {
+      const tab = await browser.newPage({viewport: {width: 1440, height: 900}});
+      tab.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
+      tab.on('pageerror', e => errors.push(String(e)));
+      await tab.goto(base + `/workspace?fresh=1&lang=${lang}`); await tab.waitForTimeout(800);
+      await tab.setInputFiles('#session-file', {name: 'lc.json', mimeType: 'application/json',
+        buffer: Buffer.from(JSON.stringify({format: 'openphysics-studio-session', version: 1, application: 'model3d', document: doc}))});
+      await tab.waitForSelector('#cad-study-list button[data-study="study99"]', {timeout: 60000}).catch(() => {}); await tab.waitForTimeout(1000);
+      await tab.click('#cad-study-list button[data-study="study99"]').catch(() => {});
+      await tab.click('#cad-study-bodies input[data-body="body8"]').catch(() => {});
+      await tab.click('#cad-study-form button[type="submit"]').catch(() => {}); await tab.waitForTimeout(2000);
+      await tab.click('#cad-study-run-button').catch(() => {});
+      await tab.waitForSelector('#cad-results .cad-structure-results', {timeout: 180000}).catch(() => {}); await tab.waitForTimeout(1000);
+      result[lang] = await tab.evaluate(() => [...document.querySelectorAll('#cad-results .cad-structure-covered')].map(p => [p.dataset.load, p.textContent]));
+      if (lang === 'en') { await tab.evaluate(() => document.querySelector('#cad-results .cad-structure-covered')?.scrollIntoView()); await tab.screenshot({path: join(out, 'lc-covered-load.png')}); }
+      await tab.close();
+    }
+    const [en] = result.en ?? [], [ko] = result.ko ?? [];
+    check('LC a study leaving out the block that covers part of a pressure face says, under the run\'s result, that the pressure acts on the face except the part a listed body covers, the left-out block\'s part included; a load on a free face has no line, in English and Korean',
+      result.en?.length === 1 && en[0] === 'bc72'
+      && en[1] === 'Load bc72 acts on face body3 · Side · sketch1-bc except the part body6 covers (a contact between solved bodies, which takes no load), including the part body8 covers: a body the study leaves out neither holds nor pushes.'
+      && result.ko?.length === 1 && /^하중 bc72은\(는\) 면 body3 · 옆면 · sketch1-bc에서 함께 푼 바디 body6이\(가\) 덮은 부분/.test(ko[1] ?? '') && /빼낸 바디 body8이\(가\) 덮은 부분도 포함합니다\./.test(ko[1] ?? ''),
+      result);
+  }
+
   // ---- L: Korean from data-cad-ko ----
   await page.evaluate(() => document.querySelector('#v5-check')?.remove());
   await page.selectOption('select:has(option[value="ko"])', 'ko').catch(() => {});
