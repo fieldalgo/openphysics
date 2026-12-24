@@ -1997,7 +1997,7 @@ impl Features {
                 None => format!("?{}/{}", ids[body], n.unwrap_or(face)),
             }
         };
-        reply["contacts"] = plc::contacts_json(&meeting, &ids, &name, request.as_ref().is_some_and(|r| r.contact_pairs));
+        reply["contacts"] = plc::contacts_json(&meeting, &ids, &name, requests.as_ref().and_then(|r| r.first()).is_some_and(|r| r.contact_pairs));
         for (k, b) in out.iter_mut().enumerate() {
             for (face, covered, whole) in plc::covered(&meeting, k) {
                 if let Some(n) = tables[k].iter().position(|f| f.index == face) {
