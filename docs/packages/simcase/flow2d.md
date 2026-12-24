@@ -247,6 +247,7 @@ flow over the inlet's v A 1.0
 - **The gradient is 0.4 % above Hagen–Poiseuille** because the flow is still developing slightly there: a laminar profile
   needs about 0.06 Re D, here 0.3 m.
 - **The whole pressure drop**, 9.63 Pa here, **is larger** than the slope times the length by the entrance loss, where the profile develops.
+  It rises with a finer mesh at the inlet corner: 9.70 Pa at 0.4 mm, 9.75 Pa at 0.25 mm.
 - **Laminar only.** The summary gives Re = ρ v D / μ of the solved flow (`duct_flow`, here 498). Above
   about 2300 a real pipe flow is turbulent, but the solve still converges to a laminar one, with the warning
   `W-LAMINAR-LIMIT`: at 1 m/s (Re 9960) this pipe, 1 m long, loses 750 Pa between the mean
