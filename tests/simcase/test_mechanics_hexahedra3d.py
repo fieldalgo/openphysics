@@ -440,7 +440,6 @@ def test_d11_footprint_layers_are_refused_by_name(no_meshing):
     (lambda d: d["mesh"].update(controls=[{"select": "bar", "element_size": "0.5 mm"}]), "E-CONTRACT", "mesh.controls"),
     (lambda d: d.update(results={"derived": [{"name": "u", "type": "maximum", "field": "displacement"}]}), "E-CONTRACT",
      "results.derived"),
-    (lambda d: d.update(results={"mesh_check": True}), "E-CONTRACT", "results.mesh_check"),            # ignored until 2026-12-24
     (lambda d: d["materials"].update(steel={"orthotropic": {
         "youngs_modulus": ["140 GPa", "10 GPa", "10 GPa"], "poisson_ratio": [0.3, 0.3, 0.4],
         "shear_modulus": ["5 GPa", "5 GPa", "3.5 GPa"]}}), "E-CONTRACT", "materials.steel.orthotropic"),

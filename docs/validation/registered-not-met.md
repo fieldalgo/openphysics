@@ -3296,6 +3296,10 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "their peak grew too little"
   - **Next action:** not documented
   - **Impact:** Is the mesh fine enough? Heat and elasticity documents (`results.mesh_check`): not established: "ten whole documents get the rule written by hand"
+- **Item** ([Validation](../packages/simcase/mesh_check.md#validation)): HM8; Gate: refusals before the finer grid exists; no factorisation that was not estimated; the memory of 10 processes that the estimate was not fitted to; Result: met; at first **not met**: two of 10 were above it (2,956 MB for 2,239), because the fill of a factorisation depends on the grid and not on its size alone. With new constants, on 10 new points: never above it, 1.1 to 2.1 times below
+  - **Cause:** "the fill of a factorisation depends on the grid and not on its size alone"
+  - **Next action:** "With new constants, on 10 new points: never above it"
+  - **Impact:** Is the mesh fine enough? Heat and elasticity documents (`results.mesh_check`): not established: "the memory of 10 processes that the estimate was not fitted to"
 
 ### [optimization.md](../packages/simcase/optimization.md)
 

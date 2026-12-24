@@ -66,9 +66,6 @@ def validate(doc, kind) -> None:
                 where, "E-KEY-MISSING")
     if (doc.data.get("results") or {}).get("derived"):
         _refuse('results.derived: not evaluated on hexahedra yet; remove it or mesh.element_type', "results.derived")
-    if (doc.data.get("results") or {}).get("mesh_check"):
-        _refuse("results.mesh_check: not made on hexahedra yet; remove it and compare a run with a smaller mesh.element_size, or "
-                "remove mesh.element_type", "results.mesh_check")
     if p.get("material_axes"):
         _refuse(f"physics.{name}.material_axes: hexahedra take isotropic materials only; remove mesh.element_type",
                 f"physics.{name}.material_axes")
@@ -161,6 +158,15 @@ class Blocks:
             self.region = np.array([[[region[fine[i][j], k] for k in range(len(cx.levels) - 1)]
                                      for j in range(len(ys) - 1)] for i in range(len(xs) - 1)])
         self.cuts = [_cuts(edges, self.size) for edges in self.edges]
+        self.own = True
+
+    def recut(self, cuts) -> Blocks:
+        """The same blocks with other cell counts between the grid lines: a grid of a check, not the document's own, so
+        ``mesh.element_count_limit`` does not hold for it."""
+        import copy
+        out = copy.copy(self)
+        out.cuts, out.own = [np.asarray(c) for c in cuts], False
+        return out
 
     @property
     def intervals(self) -> tuple:
@@ -198,6 +204,8 @@ class Blocks:
 
     def check(self) -> None:
         """Refuse more cells than ``mesh.element_count_limit`` before any is built; report the count and the shape."""
+        if not self.own:
+            return
         from physmat.units import Diagnostic
 
         from .geometry_engine3d import DEFAULT_ELEMENT_COUNT_LIMIT
@@ -339,6 +347,17 @@ class Tetrahedra:
         self.region_names = list(linear.region_names)
         self.tagged_faces = {t: triangles(f) for t, f in linear.tagged_faces.items()}
 
+    def along_the_cut(self, linear):
+        """A function of quadrilaterals (F, 4) that gives their two triangles each as the cut has them."""
+        corner = np.asarray(linear.hexes)[:, _HALFWAY[12:, :2]].reshape(-1, 2)[::2]      # the diagonal of each face that the cut has
+        diagonals = np.unique(np.sort(corner, axis=1) @ [self.num_nodes, 1])
+
+        def cut(quads):
+            quads = np.asarray(quads, dtype=np.int64).reshape(-1, 4)
+            other = ~np.isin(np.sort(quads[:, [0, 2]], axis=1) @ [self.num_nodes, 1], diagonals)
+            return triangles(np.where(other[:, None], np.roll(quads, 1, axis=1), quads))
+        return cut
+
 
 #: node pairs of a 27-node cell and the node halfway between them: its edges, then the diagonals of its faces
 _HALFWAY = np.array([(0, 1, 8), (1, 2, 9), (2, 3, 10), (3, 0, 11), (4, 5, 12), (5, 6, 13), (6, 7, 14), (7, 4, 15), (0, 4, 16),
@@ -351,13 +370,7 @@ def flag_corners(doc, mesh, linear, arguments, temperature) -> None:
     8-node cells, whose face tags are ``heat:<boundary>``; ``mesh``: that of the solve, ``temperature`` (N,) K at its nodes."""
     from . import convection_corner
     cut, corners, halfway = Tetrahedra(linear), linear.num_nodes, None
-    corner = np.asarray(linear.hexes)[:, _HALFWAY[12:, :2]].reshape(-1, 2)[::2]      # the diagonal of each face that the cut has
-    diagonals = np.unique(np.sort(corner, axis=1) @ [corners, 1])
-
-    def along_the_cut(quads):
-        quads = np.asarray(quads, dtype=np.int64).reshape(-1, 4)
-        other = ~np.isin(np.sort(quads[:, [0, 2]], axis=1) @ [corners, 1], diagonals)
-        return triangles(np.where(other[:, None], np.roll(quads, 1, axis=1), quads))
+    along_the_cut = cut.along_the_cut(linear)
     cut.tagged_faces = {tag.removeprefix("heat:"): along_the_cut(quads) for tag, quads in linear.tagged_faces.items()}
     if mesh.hexes.shape[1] == 27:
         pairs = np.asarray(mesh.hexes)[:, _HALFWAY].reshape(-1, 3)

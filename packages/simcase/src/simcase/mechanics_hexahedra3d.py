@@ -239,13 +239,17 @@ def _tractions(doc, grid, by_key):
     return masks, values
 
 
-def _prepare(doc, factored):
-    """The mesh and the checks the three kinds share before their loads."""
+def _prepare(doc, factored, blocks=None):
+    """The mesh and the checks the three kinds share before their loads. ``blocks``: the grid of a mesh check, whose size it
+    has judged itself."""
     order = m3.element_order(doc)
     start = time.perf_counter()
-    blocks = grid3.Blocks(doc)
-    blocks.check()
-    may_factor = _size(blocks.node_count(order), order, factored)
+    if blocks is None:
+        blocks = grid3.Blocks(doc)
+        blocks.check()
+        may_factor = _size(blocks.node_count(order), order, factored)
+    else:
+        may_factor = False
     grid = grid3.Grid(doc, blocks)
     mesh = grid.mesh(order)
     fixed, by_key, axes, faces = _supports(doc, grid, mesh)
@@ -280,11 +284,18 @@ def _finite(name, solid, nonfinite):
             _refuse(nonfinite, f"physics.{name}", "E-DOMAIN")
 
 
-def _finish(result, printed, verbose):
+def _finish(result, printed, verbose, check=None):
+    """Print and log the lines of a run; ``check(say)`` makes its mesh check."""
     from .thermal import log_lines_03
-    result.log = log_lines_03(result.doc, printed)
     if verbose:
         print("\n".join(printed))
+    if check is not None:
+        def say(line):
+            printed.append(line)
+            if verbose:
+                print(line, flush=True)
+        check(say)
+    result.log = log_lines_03(result.doc, printed)
     result.summary()                    # validate complete output even without saving raw fields
     return result
 
@@ -320,14 +331,18 @@ def _solid_line(result):
             f"{float(result.corner_von_mises_stress.max(initial=0.0)):.12g} Pa (cell corners)")
 
 
-def solve_elastic(doc, verbose):
+def _elastic(doc, blocks=None, direct=False):
+    """``(result, blocks, the solver's mesh, its keyword arguments, whether it may factorise)`` of one elastic solve.
+    ``blocks`` and ``direct``: the grid of a mesh check, and whether that may be factorised."""
     from galerkin.hexahedra import solve_elasticity_hex_3d
     name, _p = doc.sole_physics()
-    order, start, grid, mesh, may_factor, fixed, by_key, axes, faces, _route, _cut = _prepare(doc, False)
+    order, start, grid, mesh, may_factor, fixed, by_key, axes, faces, _route, _cut = _prepare(doc, False, blocks)
+    may_factor = may_factor or direct
     masks, values = _tractions(doc, grid, by_key)
     loaded = grid.mesh(order, {f"load:{key}": mask for key, mask in masks.items()}) if masks else mesh
     kwargs = m3.elastic_inputs(doc, grid.linear, fixed)
-    _warn_cell_means(doc, grid, fixed)
+    if blocks is None:
+        _warn_cell_means(doc, grid, fixed)
     meshed = time.perf_counter()
     nonfinite = (f"physics.{name}: the elastic solve is not finite; check youngs_modulus, the traction, the "
                  "gauge_pressure and the body_force_density")
@@ -337,11 +352,24 @@ def solve_elastic(doc, verbose):
     _finite(name, solid, nonfinite)
     m3._check_solved(name, solid, fixed, m3._load_scale(grid.linear, solid))
     timing = {"mesh": meshed - start, "solve": time.perf_counter() - meshed}
-    _small_strain.note_hexahedra(doc, mesh, solid.displacement)
-    checked = _small_strain.note_stretching(doc, mesh, solid.displacement, kwargs, direct_fallback=may_factor)
-    result = HexElasticity3DRunResult(doc, _Mesh(grid, mesh, order), solid, grid3.ROUTE, by_key, {**timing, **checked}, None, axes)
+    result = HexElasticity3DRunResult(doc, _Mesh(grid, mesh, order), solid, grid3.ROUTE, by_key, timing, None, axes)
     result.support_faces, result.field_layout = faces, grid3.layout("elasticity3d", order)
-    return _finish(result, [doc.summary(), _solid_line(result), *_small_strain.note_time(checked)], verbose)
+    return result, grid.blocks, mesh, kwargs, may_factor
+
+
+def solve_elastic(doc, verbose):
+    from . import hexahedra_mesh_check, rectangle_mesh_check
+    result, blocks, mesh, kwargs, may_factor = _elastic(doc)
+    _small_strain.note_hexahedra(doc, mesh, result.displacement)
+    checked = _small_strain.note_stretching(doc, mesh, result.displacement, kwargs, direct_fallback=may_factor)
+    result.timings.update(checked)
+    check = None
+    if rectangle_mesh_check.asked(doc):
+        def check(say):
+            result.mesh_check = hexahedra_mesh_check.run(doc, result, blocks, lambda again, finer, direct: _elastic(
+                again, finer, direct)[0], say=say)
+            say("mesh check: " + result.mesh_check.statement())
+    return _finish(result, [doc.summary(), _solid_line(result), *_small_strain.note_time(checked)], verbose, check)
 
 
 def solve_modes(doc, verbose):

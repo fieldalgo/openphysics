@@ -149,6 +149,31 @@ other 3D kind, and Studio's 3D runs.
 **What it cannot see**, besides [the list above](#the-largest-stress-and-heat-flux): a corner point where no listed line ends, and
 locking near ν = 0.5. At ν = 0.499 the change was 6 % while the error was 25 to 28 %.
 
+### On hexahedra
+
+`mechanics.elasticity3d` with [`mesh.element_type: "hexahedron"`](mechanics_elasticity3d.md#hexahedra) takes the key at both orders of the
+elements. The document is solved again on its own grid with **every cell halved each way**. The rules are those above, and so is the list
+of lines. What differs:
+
+- **Two largest stresses.** `corner_von_mises_stress_peak` is the largest von Mises stress at the corners of the cells (`corner_stress`). It is
+  the one that is judged, and the one to read. `von_mises_stress_peak` is that of the cell means. It is told beside it and never warns: a mean leaves
+  out how the stress varies inside a cell, so it still rises by 14 to 100 % in bars in pure bending whose corner value is already exact.
+- A corner of a cell can lie on the listed line itself, so its growth (`slope`) is log2 of the factor by which the largest corner value beside the
+  line rose when the cells were halved. Along the edges with an exact field it was 1 − L within 0.02 on all but the coarsest grids.
+- **Size.** The finer grid is held to the bounds of the type (520,000 displacement unknowns at `element_order` 1, 310,000 at 2) and to the memory
+  limits above. A grid of your own of about 65,000 and 39,000 unknowns can be checked, but only about 9,000 and 16,000 in a bar that reaches more
+  than 7 thicknesses from its supports, because the finer grid must then be factorised.
+
+| Own grid (a steel cube clamped on one side) | Order | Finer grid, unknowns | With the check |
+|---|---|---|---|
+| 1,000 cells | 1 | 27,783 | 2.7 s, 459 MB |
+| 8,000 | 1 | 206,763 | 45 s, 1,249 MB |
+| 125 | 2 | 27,783 | 7.8 s, 536 MB |
+| 1,000 | 2 | 206,763 | 112 s, 2,400 MB |
+
+`mechanics.thermoelastic3d` and `mechanics.modes3d` are refused, as on tetrahedra. No cylinder or sphere is meshed on hexahedra, so a hole there is a
+square one with sharp edges, and its largest stress has no upper limit.
+
 ## Summary
 
 `mesh_check` holds `checked`, `cells`, `second_cells`, `second_grid` (`"twice"` or `"half"`, then with a `reason`), `verdict`,
@@ -160,7 +185,7 @@ next `cells` with the `seconds` they took here, or the `triangle_limit` they exc
 `rule` and `change`, with `settled` under `elsewhere` and `point` and `slope` at a listed point. `listed_points` gives each
 `position`, `place`, `strength` (`strong`, `weak` for 1 − L below 0.10, `unknown` where L is not certain) and `exponent` (L) or `logarithm`.
 A 3D document has `tetrahedra`, `second_tetrahedra`, `second_nodes` and `second_memory_estimate`, and `listed_lines` in place of the
-points. A thermoelastic document lists the points of the heat flux first, then those of the stress. A displacement that is rounding has
+points. On hexahedra `hexahedra` and `second_hexahedra` stand for the tetrahedra, and `corner_von_mises_stress_peak` is there too. A thermoelastic document lists the points of the heat flux first, then those of the stress. A displacement that is rounding has
 `largest_displacement` (m) in place of its changes.
 
 ## Validation
@@ -229,6 +254,21 @@ prism in heat, in the plane and along the edge (27). 12 pairs with a finite peak
   elasticity is a harmonic one without a body force; the memory is measured from the start of the second solve. Added after the
   runs: the rule for bodies far from their supports.
 
+The check on hexahedra was registered in the same way (2026-12-24): 84 pairs of a grid and its halved cells with an exact field, at both orders
+(sine fields to ν = 0.499, bars in bending and under end shear, edges r^L), and 12 with a finite peak (boxes that touch a hole or a cavity from outside).
+
+| | Gate | Result |
+|---|---|---|
+| HM1 | of the pairs with e > 15 %, at least 95 % change by more than 5 %; all with e > 30 % | 3 of 3; 2 of 2. **Fewer than the 15 registered for a verdict**: these cells are too accurate for more. As registered for this case, the change is a number only |
+| HM2 | of the pairs with e < 5 %, at most 10 % change by more than 5 % | 0 of 74 |
+| HM3 | of the pairs that change by at most 5 %, none has e > 15 % and at least 95 % have e < 10 % | 78 of 78, the largest e 9.4 %; 22 of them are exact |
+| HM4 | at least 90 % of the edge fields are `unbounded`, none is sent to a finer mesh | 30 of 30, corners and means |
+| HM5 | no finite peak is `unbounded`; of those that change by at most 5 %, at least 95 % have an error below 15 % | none of 12; corners 3 of 3, at most 6.9 %. No mean changed by at most 5 % (12 to 22 %), so for the means the second half is **not judged** |
+| HM6 | six documents of boxes, from the tetrahedral list: the listed lines and the rule written by hand | equal; 12 of 12 |
+| HM7 | arrays with the key on and off; the change against a run of the document with half the element size; m for mm | equal; 1e-10; 1e-6 |
+| HM8 | refusals before the finer grid exists; no factorisation that was not estimated; the memory of 10 processes that the estimate was not fitted to | met; at first **not met**: two of 10 were above it (2,956 MB for 2,239), because the fill of a factorisation depends on the grid and not on its size alone. With new constants, on 10 new points: never above it, 1.1 to 2.1 times below |
+
 Tests: `tests/simcase/test_rectangle_mesh_check.py`, about 15 s, `test_region_mesh_check.py`, about 40 s, and `test_solid_mesh_check.py`, about
-50 s, and 35 s more marked slow. The cases are in `rectangle_mesh_check_cases.py`, `mesh_check_documents.py`, `solid_mesh_check_cases.py` and
-`solid_mesh_check_documents.py`; the memory points are in `tests/simcase/solid_mesh_check_memory.py`.
+50 s, and 35 s more marked slow; on hexahedra `test_hexahedra_mesh_check.py`, about 20 s,
+and 90 s more marked slow. The cases are in `rectangle_mesh_check_cases.py`, `mesh_check_documents.py`, `solid_mesh_check_cases.py` and
+`solid_mesh_check_documents.py`; the memory points are in `tests/simcase/solid_mesh_check_memory.py` and `hexahedra_mesh_check_memory.py`.

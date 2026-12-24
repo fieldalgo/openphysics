@@ -142,7 +142,7 @@ V^(2/3)의 최댓값, 즉 응력 × 요소 면적입니다. 하중이 없으면 
 문서는 0을 답합니다.
 
 `"results": {"mesh_check": true}`는 모든 사면체를 여덟으로 나누어 문서를 다시 풀고, 변위가 얼마나 달라졌는지와 메시를 더 곱게 하면 최대
-응력이 자리 잡을지 알려 줍니다([3D 문서](mesh_check.md#3d-문서)).
+응력이 자리 잡을지 알려 줍니다([3D 문서](mesh_check.md#3d-문서), [육면체에서](mesh_check.md#육면체에서)).
 
 ## 굽힘에 요소가 모자랄 때의 경고
 
@@ -291,7 +291,7 @@ extrude, footprint 층은 메시를 만들기 전에 그 피처에서 `E-3D-COMB
 **한계.**
 
 - 격자 전체에 `mesh.element_size` 하나만 씁니다. `mesh.controls`와 피처의 `element_size`는 거부합니다(`layers` 하나뿐일 때 그 크기는 받습니다).
-  `results.derived`, `results.mesh_check`와 온도에 따른 열전도도 표, `orthotropic` 재료도 거부합니다.
+  `results.derived`와 온도에 따른 열전도도 표, `orthotropic` 재료도 거부합니다.
 - Studio는 육면체의 `mechanics.elasticity3d`와 `mechanics.modes3d`를 받고([방법](studio_3d.md#육면체에서)) `mechanics.thermoelastic3d`는
   받지 않습니다. `simcase.export`는 이 배치를 변환하지 않습니다. 둘 다 이유를 적습니다.
 - `solve_elasticity3d`와 같은 함수들은 사면체 메시만 받습니다.

@@ -157,7 +157,7 @@ With no load it is zero, and only an exactly zero residual is accepted: a docume
 answers zeros.
 
 `"results": {"mesh_check": true}` solves the document again with every tetrahedron split in eight and says how much the displacement
-changed, and whether a finer mesh would settle the largest stress ([3D documents](mesh_check.md#3d-documents)).
+changed, and whether a finer mesh would settle the largest stress ([3D documents](mesh_check.md#3d-documents), [on hexahedra](mesh_check.md#on-hexahedra)).
 
 ## Warning of too few elements in bending
 
@@ -314,7 +314,7 @@ cell mean and 135 MPa at the corners, 120 MPa by beam theory, without a word. Th
 **Limits.**
 
 - One `mesh.element_size` for the whole grid: `mesh.controls` and a feature's own `element_size` are refused (a lone `layers`
-  feature keeps its own). `results.derived` and `results.mesh_check` are refused. A temperature-dependent conductivity table and an
+  feature keeps its own). `results.derived` is refused. A temperature-dependent conductivity table and an
   `orthotropic` material are refused.
 - Studio takes `mechanics.elasticity3d` and `mechanics.modes3d` on hexahedra
   ([how](studio_3d.md#on-hexahedra)), not `mechanics.thermoelastic3d`; `simcase.export` does not convert these layouts. Both name the reason.
