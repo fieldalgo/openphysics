@@ -1,7 +1,8 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
 """flow.richards2d: the saved hydraulic_head, H = h + z with z = -g_hat . x from the coordinate origin (registered
-before the code, with one amendment).
+before the code: the lab study openphysics-galerkin-richards2d, hydraulic-head.md, with its amendment 1), and G9 of
+the free-drainage guess registration (a steady document with only free drainage and no guess runs).
 
 - HH1: a hydrostatic steady body has a constant H, equal to the prescribed head plus the bottom's elevation, to 1e-9 m;
   HH2, HH3: a transient hydrostatic body, with vertical and with tilted gravity, at every time.
@@ -117,3 +118,25 @@ def test_hh6_a_document_in_cm(make, record_property):
     gap = float(np.max(np.abs(m["hydraulic_head"] - cm["hydraulic_head"])))
     report(record_property, f"hh6[{make}]", {"max_gap_m": gap})
     assert gap <= 1e-9
+
+
+def test_g9_a_steady_document_with_only_free_drainage_runs(record_property):
+    """G9 of the free-drainage guess registration: no initial_pressure_head, an inflow over free drainage; the head is
+    the unit-gradient head of the loam (K(h*) = 0.1 Ks, the test's own inversion), uniform."""
+    entry = {"gravity_direction": [0, -1], "inward_volumetric_flux": {"top": f"{0.1 * KS} m/s"},
+             "free_drainage": ["bottom"]}
+    r = solved(body(entry, size=1.0, counts=(1, 20)))
+    h = r.arrays()["pressure_head"]
+    a, n = 3.6, 1.56
+    m = 1 - 1 / n
+
+    def k(head):
+        se = (1 + (a * -head) ** n) ** -m
+        return KS * math.sqrt(se) * (1 - (1 - se ** (1 / m)) ** m) ** 2
+    lo, hi = -1e4, -1e-15
+    for _ in range(300):
+        mid = 0.5 * (lo + hi)
+        lo, hi = (lo, mid) if k(mid) > 0.1 * KS else (mid, hi)
+    error = float(np.max(np.abs(h - 0.5 * (lo + hi))))
+    report(record_property, "g9", {"max_error_m": error})
+    assert error <= 1e-10
