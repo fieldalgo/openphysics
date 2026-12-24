@@ -148,3 +148,41 @@ def test_a_compressible_document_shows_the_mach_number_of_each_state():
     wedge["physics"]["gas"]["supersonic_inflow"]["left"]["prescribed_velocity"] = ["1041.6 m/s", "0 m/s"]
     text = Document.from_dict(wedge).summary()
     assert "supersonic_inflow on left (Mach 3), top (Mach 2)" in text and "initial state: one state (Mach 2)" in text
+
+
+def test_a_plate_gives_its_largest_stress():
+    """A shelf on two supports, 800 x 250 x 18 mm with 20 kg on it: 6 M / t^2 = 1.45 MPa in the middle, 5 w L^4 / (384 E I)."""
+    shelf = example("plate_mindlin_square")
+    shelf["geometry"].update(length_unit="mm", domain={"xmin": 0, "xmax": 800, "ymin": 0, "ymax": 250})
+    shelf["mesh"]["subdivision_count"] = [48, 16]
+    shelf["physics"]["plate"].update(youngs_modulus="9 GPa", thickness="18 mm", gauge_pressure="981 Pa",
+                                     supports={"left": "simply_supported", "right": "simply_supported"})
+    result = run(Document.from_dict(shelf), verbose=False)
+    summary = result.summary()
+    assert summary["maximum_displacement"]["value"] == pytest.approx(1.196e-3, rel=0.03)
+    assert summary["maximum_von_mises_stress"] == {"value": pytest.approx(1.453e6, rel=0.05), "unit": "Pa"}
+    assert any(line.startswith("largest von Mises stress on the faces") for line in result.log)
+    assert "maximum_von_mises_stress" not in run(Document.from_dict(example("plate_angle_ply_clamped")), verbose=False).summary()
+
+
+@pytest.mark.parametrize("key, written, way", [
+    ("heat_source_density", "60 W", "Divide the power of the part by its volume."),
+    ("gauge_pressure", "20 kg", "The weight of a mass is 9.81 N per kg; divide it by the area that carries it."),
+    ("gauge_pressure", "200 N", "Divide the force by the area that carries it.")])
+def test_a_power_or_a_weight_says_how_it_becomes_a_density_or_a_pressure(key, written, way):
+    from physmat import units
+    message = units.convert(written, key).error.message
+    assert message.endswith(way) and "Did you mean" not in message
+
+
+def test_a_run_whose_document_writes_celsius_prints_celsius_too():
+    slab = example("thermal_slab")
+    ((name, side),) = [(n, s) for n, p in slab["physics"].items() for s in list(p["prescribed_temperature"])[:1]]
+    line = lambda: next(x for x in run(Document.from_dict(slab), verbose=False).log if x.startswith("temperature: "))
+    assert "degC" not in line()
+    slab["physics"][name]["prescribed_temperature"][side] = "20 degC"
+    assert "degC)" in line()
+    chip = example("thermal_chip_stack3d")
+    chip["physics"]["heat"]["convection"]["z0"]["ambient_temperature"] = "26.85 degC"
+    (warm,) = [x for x in run(Document.from_dict(chip), verbose=False).log if x.startswith("temperature: ")]
+    assert warm == "temperature: 340 K to 348.633 K (66.85 to 75.48 degC)"
