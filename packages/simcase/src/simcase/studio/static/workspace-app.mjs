@@ -70,6 +70,7 @@ import {readProject,writeProject,projectEntry,projectFileName,nameFromFile,nameS
 import {saveToFile,sanitizeFileName,modelFileName,notWrittenNotice,rememberFile,currentFileFor,suggestedSaveName,downloadAgainNote,asksBeforeDownloadAgain,downloadAgainQuestion,nextDownloadAgain,DOWNLOAD_AGAIN_BUTTONS,fileHoldsText,PROJECT_PICKER_DESCRIPTION} from './workspace-files.mjs';
 import {setupMenus} from './workspace-file-menu.mjs';
 import {createProjectIds,model3dKey} from './workspace-project-ids.mjs';
+import {takeHandedFile} from './workspace-handed-file.mjs';
 
 (()=>{'use strict';const $=id=>document.getElementById(id);
 // A reload always opens the start page, so a restored scroll position would hide its top.
@@ -2781,7 +2782,8 @@ function openRoutedDocument(tree,route,fileName){
  });
 }
 $('open-session').onclick=()=>{if(solverBusy){notice('Wait for the current calculation before opening a session.');return;}try{rejectInvalidInput();$('session-file').click();}catch(e){notice(e.message);}};
-$('session-file').onchange=async event=>{const file=event.target.files[0];event.target.value='';if(!file)return;try{
+$('session-file').onchange=event=>{const file=event.target.files[0];event.target.value='';if(file)openChosenFile(file);};
+async function openChosenFile(file){try{
  // a project file (P3): its format is the first key Studio writes, so its first bytes say so
  // before a file of up to 64 MiB is read; a hand-edited one is found by its parsed format below
  if((await file.slice(0,4096).text()).includes(JSON.stringify(PROJECT_FORMAT))){openProjectFile(file);return;}
@@ -2820,7 +2822,9 @@ $('session-file').onchange=async event=>{const file=event.target.files[0];event.
  if(session.application==='multiphysics'){requestMultiphysicsSession(session,{label:file.name,source:'file',opener:$('open-session')});return;}
  if(session.application==='model3d'){guardLeave(file.name,'model3d',()=>{if(!leaveMultiphysics())return;m3Store.keepPrevious();projectId(m3Key());const from=card3dOf(session.document);m3View.openSession(session,{asTitle:fileHeading(session.document,file.name),card:from?.id??null});m3Slot().savedRuns=m3RunIds();m3Slot().savedMapless=null;notice(`Opened ${file.name}: the 3D model, checked again by the server; nothing was run.`);});return;}
  requestLoad(session.input,{session,label:file.name,fileName:file.name,opener:$('open-session'),newProject:true});
-}catch(e){cadFailureNotice(e,r=>'Session open failed: '+r+' Current inputs and results kept.');}};
+}catch(e){cadFailureNotice(e,r=>'Session open failed: '+r+' Current inputs and results kept.');}}
+// a file that the classic editor handed over opens as Open… opens it, once the page is set up
+setTimeout(()=>{const handed=takeHandedFile(sessionStorage);if(handed)openChosenFile(handed);},0);
 
 let pendingJob=null;
 let jobPhase='idle',jobOperation=0,jobResumeBlocked=false;

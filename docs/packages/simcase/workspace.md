@@ -9,7 +9,7 @@ For another port, use `simcase-studio --workspace --port 8770`; add `--no-browse
 to print the address without opening a browser.
 You can also follow **Open experimental model workspace** from the classic home
 page, or open `/workspace` on the same local server. The existing optical and heat editors
-remain at `/`. No separate proxy, JavaScript build, CDN or new dependency is needed.
+remain at `/`; **Open…** there hands a document of another type to this workspace. No separate proxy, JavaScript build, CDN or new dependency is needed.
 
 New to the workspace? Start with the [quick start](workspace_quickstart.md). For build reviews and first-user checks, use the [acceptance checklist](workspace_acceptance.md).
 
