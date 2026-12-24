@@ -128,6 +128,27 @@ the solver's `higher_mode_error` adds up to more than 0.03 at some frequency, wi
 The one still off is a matter of its mesh, 0.074 off with the ports 4 gaps farther away. The lengths assume that the
 discontinuity sends out the same modes when the port moves; solve again, and a warning that stays names what is left.
 
+**Is the mesh fine enough?** S is a quadratic functional of the field, so its error is that functional of the field's error. A run
+estimates the latter by the difference between the field of each triangle and its averages at the nodes, and warns with
+`W-WAVELENGTH-MESH` (at `mesh.element_size`) and a size to try when
+
+```text
+max over q, d of omega / 4 |integral of (mu e_H,q e_H,d + eps e_E,q . e_E,d) dV| > 0.035
+```
+
+for unit incidence of 1 W at some frequency. 0.035 was chosen on 200 other documents, where the error was 0.73 of the estimate
+in the median and 0.29 to 1.29 of it in nine of ten.
+
+| Judged on 200 new coaxial steps and dielectric sections with far ports, against closed forms | Threshold | Measured |
+|---|---|---|
+| S off by more than 0.05 without the warning | none | 0 of 23 (the largest error was 0.17) |
+| off by 0.01 or less with it | ≤ 5 % | 0 of 105 |
+| 42 warned documents solved again at the size to try | no warning, off by ≤ 0.05 | all; the largest is 0.038 |
+
+On 200 documents before these, 1 of 23 errors above 0.05 was silent, at 0.052, and 3 of 53 still warned at the size to try
+(**registered, not met**). The size then took the error to fall as h²; at the right-angled edge of a step it falls as h^(4/3), and the
+size now follows that.
+
 **Files:** `summary.json` (result format `simcase-em-tm0-axisymmetric-result/1`), `log.txt`,
 `model.json`, `fields.npz` (mesh, frequencies, every quantity above, described by the summary's `field_units`
 and `field_shapes`, the port names being the summary's `ports`; the field arrays under the
