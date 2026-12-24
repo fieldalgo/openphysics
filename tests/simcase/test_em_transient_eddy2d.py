@@ -294,3 +294,17 @@ def test_half_the_time_step_changes_the_largest_field_of_a_current_step_only():
         return value, abs(result.arrays()["electric_field"][-steps // 4:, 0]).max()
     (largest, late), (finer, late_finer) = fields(200), fields(400)
     assert finer > 1.7 * largest and late_finer == pytest.approx(late, rel=0.02)
+
+
+def test_a_table_that_jumps_later_warns():
+    """200 steps of 5 us. A ramp that the steps follow, and a table that only bends, do not."""
+    path = ["physics.field.conductors.a.current"]
+
+    def table(times, values):
+        return {"waveform": "table", "time": {"unit": "us", "values": times}, "values": {"unit": "A", "values": values}}
+    assert _current_steps(table([0, 300, 300.01, 1000], [0, 0, 1, 1])) == path                  # a switch
+    assert _current_steps(table([0, 302.5, 302.51, 330, 330.01], [0, 0, 1, 1, 0])) == path       # a pulse, off the study times
+    assert _current_steps(table([0, 301, 303], [0, 0, 1])) == path                               # a ramp of 0.4 steps
+    assert _current_steps(table([0, 750, 750.01, 1500], [0, 0.5, 0.52, 1.02])) == path           # 6 steps' worth of the slope at once
+    assert _current_steps(table([0, 750, 750.01, 1500], [0, 0.5, 0.5001, 1])) == []              # 0.03 of a step's change
+    assert _current_steps(table([0, 300, 320], [0, 0, 1])) == [] and _current_steps(table([0, 700, 1500], [0, 1, -1])) == []
