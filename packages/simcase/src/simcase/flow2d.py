@@ -71,6 +71,8 @@ MATERIAL_KEYS = {STOKES: ("dynamic_viscosity",), NAVIER_STOKES: ("dynamic_viscos
 #: The Reynolds number on the hydraulic diameter above which a flow in a pipe, an annulus or a plane channel is no
 #: longer taken as laminar: the usual engineering value for the onset of transition.
 LAMINAR_LIMIT = 2300.0
+#: W-SHALLOW-DEPTH: a floor and a ceiling would raise the pressure loss by more than this factor (registered before measuring)
+SHALLOW_FACTOR = 1.1
 #: The largest change of an inlet edge's midpoint velocity (``boundary_values``), relative to the prescribed one.
 MIDPOINT_CHANGE_LIMIT = 0.5
 #: The relative difference between the solved and the prescribed flow rate of a boundary that adds
@@ -168,7 +170,8 @@ def validate(doc) -> None:
     for key in BOUNDARY_KEYS:
         for bname, value in (p.get(key) or {}).items():
             at = f"{path}.{key}.{bname}"
-            common.check_boundary_name(bname, at, allowed, axis, what=f"{key}", interior=interior)
+            common.check_boundary_name(bname, at, allowed, axis, what=f"{key}", interior=interior,
+                                       features=doc.component.features)
             if bname in owner:
                 common.refuse(f"{at}: {bname!r} is also in {owner[bname]}; give each boundary one condition", at)
             owner[bname] = key
@@ -559,6 +562,52 @@ def _flag_laminar_limit(doc, duct) -> None:
         "friction-factor formula (Darcy-Weisbach with Blasius or Colebrook)")))
 
 
+def side_wall_factor(width, depth) -> float:
+    """How many times the pressure loss of a long straight channel between two walls ``width`` apart grows with a floor and
+    a ceiling ``depth`` apart, at the same flow rate: the exact series of laminar flow in a rectangular duct."""
+    n = np.arange(1, 200, 2)
+    ratio = width / depth
+    if ratio < 1.0:                                             # the series in the shorter side, which converges fast
+        return 1.0 / (1.0 - 192.0 * ratio / np.pi ** 5 * float(np.sum(np.tanh(n * np.pi / (2.0 * ratio)) / n ** 5.0)))
+    return ratio ** 2 / (1.0 - 192.0 / (ratio * np.pi ** 5) * float(np.sum(np.tanh(n * np.pi * ratio / 2.0) / n ** 5.0)))
+
+
+def wall_spacing(mesh, prescribed):
+    """2 x the area of the fluid / the length of the walls held at zero velocity: the width of a straight channel, in m.
+    None without such walls, and where it exceeds the shorter side of the domain by 5 %: a flow around a body in the open."""
+    nodes = np.asarray(mesh.nodes, dtype=float)
+    seen, length = set(), 0.0
+    for tag, value in prescribed.items():
+        for a, b in np.sort(np.asarray(mesh.boundary_edges[tag], dtype=int).reshape(-1, 2), axis=1).tolist():
+            if (a, b) not in seen:
+                seen.add((a, b))
+                if isinstance(value, (list, tuple)) and all(isinstance(v, (int, float)) and v == 0.0 for v in value):
+                    length += float(np.linalg.norm(nodes[b] - nodes[a]))
+    if length == 0.0:
+        return None
+    p, q, r = (nodes[np.asarray(mesh.triangles, dtype=int)[:, k]] for k in range(3))
+    area = 0.5 * float(np.abs((q - p)[:, 0] * (r - p)[:, 1] - (q - p)[:, 1] * (r - p)[:, 0]).sum())
+    width = 2.0 * area / length
+    return width if width <= 1.05 * float((nodes.max(axis=0) - nodes.min(axis=0)).min()) else None
+
+
+def note_shallow_depth(doc, mesh) -> None:
+    """``W-SHALLOW-DEPTH``: a planar flow whose component has a ``depth`` that is not many times the channel's width. The
+    depth only multiplies the totals; the friction of the floor and the ceiling is not in a 2D flow."""
+    from physmat.units import Diagnostic
+    from .thermal_regions import depth_03
+    if doc.component.dimension != "2d" or (depth := depth_03(doc)) is None:
+        return
+    width = wall_spacing(mesh, common.entry(doc)[1].get("prescribed_velocity") or {})
+    if width is None or (factor := side_wall_factor(width, float(depth))) <= SHALLOW_FACTOR:
+        return
+    doc.diagnostics.append(Diagnostic("W-SHALLOW-DEPTH", f"geometry.components.{doc.component.name}.depth", (
+        f"the depth, {float(depth):.3g} m, only multiplies the totals: a 2D flow has no friction on a floor and a ceiling. The "
+        f"walls here are about {width:.3g} m apart. If the channel is closed below and above, its real pressure loss is up to about "
+        f"{factor:.2g} times the one computed. Then solve it with flow.stokes3d or flow.navier_stokes3d, or draw the cross-section "
+        'whose shorter side is the gap. If it is open there, or only a slice of a long one, write "depth": null')))
+
+
 def wall_leaks(rates, flows) -> list:
     """``[(name, flow rate, share)]`` of the names whose prescribed velocity has no net flow (absent from ``flows``, the
     ``prescribed_flow`` of a result) but whose solved flow rate is more than ``FLOW_RATE_LIMIT`` of the largest
@@ -699,6 +748,7 @@ def _finish(doc, region_mesh, region_materials, mesh_seconds, verbose):
     if note is not None and note not in list(doc.diagnostics):
         doc.diagnostics.append(note)
     result.flag_laminar_limit()
+    note_shallow_depth(doc, result.mesh)
     result.log = [results_common.log_header(doc).rstrip("\n"), *result.result_lines()]
     if verbose:
         print("\n".join(result.log))

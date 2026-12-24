@@ -14,7 +14,7 @@ well below 1.
   "openphysics": "0.3",
   "name": "Creeping flow past a post in a channel",
   "geometry": {"version": 1, "components": {"channel": {
-    "dimension": "2d", "length_unit": "mm", "depth": "1 mm",
+    "dimension": "2d", "length_unit": "mm", "depth": "40 mm",
     "domain": {"xmin": 0, "xmax": 20, "ymin": 0, "ymax": 4},
     "background": {"material": "glycerol"},
     "features": [{"name": "post", "type": "circle", "cx": 6, "cy": 2, "r": 0.6, "material": null}]}}},
@@ -253,6 +253,24 @@ flow over the inlet's v A 1.0
   `W-LAMINAR-LIMIT`: at 1 m/s (Re 9960) this pipe, 1 m long, loses 750 Pa between the mean
   pressures of its ends where the Blasius friction factor gives 1580 Pa. Use a friction-factor formula there; the
   [Spalart–Allmaras solver](../galerkin/rans.md) is experimental and planar.
+
+## A shallow channel: the floor and the ceiling are not in 2D
+
+**`depth` only multiplies the totals.** A channel drawn from above has walls at its sides, but no floor and no ceiling, and their
+friction is missing however small `depth` is. A microchannel 200 µm wide, 50 µm deep and 20 mm long takes 1,899 Pa to pass 10 µL of
+water in a minute (the exact series of a rectangular duct). Drawn from above with `"depth": "50 um"` it comes out at 103 Pa, with the right flow rate.
+
+`W-SHALLOW-DEPTH` says so when a floor and a ceiling would add more than 10 % to the pressure loss of a straight channel of that
+width, which is up to a depth of about 7 widths. It gives the factor, 19 here. What to do:
+
+- **Closed below and above**: solve it in 3D. In [`flow_duct_stokes3d.json`](../../../examples/simcase/flow_duct_stokes3d.json) set
+  `length_unit` to `um`, the section to 200 × 50, a length and layer `thickness` of 400, the inlet speed to 16.667 mm/s (flow rate / area)
+  and `element_size` to 16 µm. The pressure falls by 95 Pa per millimetre between 0.14 and 0.35 mm, or 1,900 Pa over 20 mm. Read the slope there, not the largest pressure, which holds the corner of the inlet.
+- **Much wider than deep**: draw the side view, so that the 2D width is the gap. For this channel that gives 1,600 Pa, 16 % low.
+- **Open below and above**, or a slice of something long: write `"depth": null`.
+
+The factor is an estimate. The registered bound of 0.6 to 1.6 times the 3D value was not met in two of eight channels that were not straight (a post, a
+widening, a bend and a split, each at two depths): it was 1.1 to 1.8 times the 3D value, never below.
 
 ## Corner triangles are split
 

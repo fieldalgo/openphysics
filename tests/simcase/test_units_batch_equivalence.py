@@ -940,7 +940,8 @@ if (HARNESS / "compare.py").is_file():
     #: 298 until ten more for fields, soils and impact
     #: 308 until the block vibrating in water
     #: 309 until the pipe with its pressure loss, the shelf and the circuit board
-    PHASE3_CORPUS_SIZE = 321
+    #: 312 until the circuit board trace and the muffler
+    PHASE3_CORPUS_SIZE = 323
 
     def test_the_phase3_corpus_size_matches_its_documents():
         """P3-1's corpus count, checked on every run without solving (P3-1 itself runs only on manual
