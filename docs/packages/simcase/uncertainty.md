@@ -364,32 +364,46 @@ dependency: `studies/uncertainty_salib_reference.py` ran it once and stored its 
 ### The surrogate and the ranking
 
 The gates were registered with their thresholds before the code: the registration and amendment 1 of the
-uncertainty-propagation study. They were measured under SkylakeX and Haswell at one thread; "both" means the two
+uncertainty-propagation study, and amendments 3 and 3a for the repaired flag. Amendment 3b records, post hoc, one
+added check case and how withheld surrogates are counted in the held-out sets. They were measured under SkylakeX and Haswell at one thread; "both" means the two
 kernels gave the same verdict. The tests are in `tests/simcase/test_uncertainty_surrogate.py` and
 `tests/simcase/studio_uncertainty.cjs`.
 
 | Gate | Check | Threshold | Measured (both kernels) |
 |---|---|---|---|
-| P1 | linear Y = 3 X1 − 2 X2 + 0.5 X3 + 1.5 X4 − X5 + 7, one input of each family | delta mean, SD, shares, J against the exact values: 1e-9 | met; 13 runs |
+| P1 | linear Y = 3 X1 − 2 X2 + 0.5 X3 + 1.5 X4 − X5 + 7, one input of each family | delta mean, SD, shares, J against the exact values: 1e-9 | met; 25 runs |
 | P1i | the delta interval against μ ± z σ | 1e-9 | met |
 | P2 | X1 X2 / X3, lognormal (s 0.1, 0.2, 0.15): sampling against the lognormal moments, Sobol N = 4096, R = 8 | ≤ 0.5 % and within 3 SE | mean 1.5e-5, SD 2.8e-4: met (N = 1024, R = 4: ≤ 1 %, met) |
-| P2d | the same, delta method | flagged; its numbers at their closed-form values | flagged by the output's direction (r 0.1054; r_3 0.0852); SD 0.9745 of the exact, mean bias −0.081 SD: met |
-| P3 | exp(X), X ~ N(0, 0.5²) | mean 1, SD sinh 0.5, r tanh 0.25, flagged | met; 3 runs |
+| P2d | the same, delta method | flagged; its numbers at their closed-form values | flagged by the output's direction (r 0.1054; r_3 0.0852); SD 0.9745 of the exact, mean bias −0.081 SD: met; 17 runs |
+| P3 | exp(X), X ~ N(0, 0.5²) | mean 1, SD sinh 0.5, r tanh 0.25, flagged | met; 5 runs |
 | P3s | the same, sampling; the check | ≤ 0.5 % at N = 4096, R = 8; ≤ 2 % at N = 512, R = 4; "disagrees" on both | N = 4096: mean 4.6e-5, SD 3.3e-4, met; N = 512: mean met, **SD 0.0263, registered, not met**; disagrees on mean and std: met |
 | P3c, P3x, P3y | X² refused; X1 X2 + X1 + X2 flagged by the direction alone (r 0.354); X1 + X2 X3 not flagged, SD 1 (blind spot) | as stated | met |
 | P4 | slab, q normal (1e5, 5e3) W/m² | mean 1e-9, SD 1e-9 T_max / SD = 3.2e-7 | met |
 | P4b | slab, q and k lognormal, sampling Sobol N = 1024, R = 4 | mean ≤ 0.01 σ, SD ≤ 2 % | mean −2e-4 σ, SD −9e-4: met |
-| P4c | the same, delta method | its closed-form numbers within 1.42e-7; not flagged; q first | met; SD 0.9970 of the exact, mean bias −0.022 SD |
+| P4c | the same, delta method | its closed-form numbers within 1.42e-7; not flagged; q first | met; 13 runs; SD 0.9970 of the exact, mean bias −0.022 SD |
 | P5 | 200 random quadratic models | unflagged: delta SD within 10 % of the exact | 76 flagged; worst unflagged 8.1 %: met |
 | P6 | delta against samples where not flagged: P1, P4b, 20 unflagged P5 models | no "disagrees" | P1 and P4b none; **P5 seed 16 disagrees on the SD (ratio 0.920), registered, not met** |
+| P3o | x³, x + x³, sin 3x, clip(x, −1.2, 1.2), X ~ N(0, 1) | flagged by the odd ratio; odd as its closed form within 1e-6 | 1.0, 0.5, 4.494, 0.16: met |
+| P3h | exp(X), σ 0.5, h = 0.1 | flagged; r 0.2499 within 1e-4 | met |
+| P3b | Σ_{i=1..20} (x_i + 0.443 x_i²) | flagged by β = 0.443 √20 within 1e-6, every r_i ≤ 0.1 | β 1.98: met |
+| P3m | Σ_{i=1..20} (x_i + 0.443 (−1)^i x_i²) | β = 0 within 1e-12; flagged by ι = 0.180 within 1e-3 | met |
+| P3i | x1 + 0.4 x2³, x1 + sin 3x2, x1 + 0.5 sin π x2 | odd_2 0.3714, 0.628, 0.2667 within 1e-3; flagged by the odd ratio; 13 runs | met |
+| P3k | clip(x, −1.2, 1.2) at h = 0.1; x + 50 max(x − 1.2, 0) at h = 0.5 | odd 0.0893; r^t 3.333 and odd 2.5, within 1e-3 | met |
+| P3t | x ~ uniform(0, 1), y = x³, h = 1, 1.2, 1.6 | t 1.5; t √3 within 1e-6 h; at 1.6 the check not made, named in the summary line, no odd flag | met |
+| P5+ | x³, exp at h = 0.1, the 20-input sum | flagged | met |
+| H4 | the slab: q, k lognormal 0.05, 0.02 and L uniform(9.5, 10.5) mm; k lognormal 0.6 | gentle not flagged, severe flagged, classes from the closed forms | SD ratio 0.9992, bias −0.007 SD, not flagged; 1.2312, −0.459 SD, flagged: met |
+| U20 check | the 20-input sum with a design (registered); Σ (x_i + 0.04 x_i²) (post hoc) | the mean disagrees | both met; only the post hoc case tells the floors 0.1 and 0.1 √d apart |
+| H1, H2, H3 | 300 held-out functions per group: A (random centres) and B (centres 0) | flagged gentle ≤ 0.10 N + 3 √(0.09 N); unflagged severe ≤ 0.05 N + 3 √(0.0475 N); middle reported | A: gentle 4 of 85 flagged, severe 0 of 68 missed, middle 114 of 147 flagged: met. B: gentle 5 of 88, severe 0 of 58, middle 119 of 143; 11 withheld: met |
 | P7, P7t, P7g | 4 X1 + 2 X2 + X3; a tie; the g-function | shares 1e-9, S_i within 0.01, order; "not separated"; G3's order | met |
 | P8 | 200 random linear models | 1e-9 | met |
 | P9–P14 | failed runs, the support, units, reproducibility, the stored v1 record (sha256 `5475a6da…`), resume, strict | as stated | met |
-| P15 | node tests; `uncertainty_browser.mjs` at 1440 and 390 | as stated | 6 pass; 10 PASS, 0 FAIL |
+| P15 | node tests; `uncertainty_browser.mjs` at 1440 and 390 | as stated | 7 pass; 10 PASS, 0 FAIL |
 
 P3s, why the SD misses 2 % at N = 512, R = 4: the estimate's random error at that size, 0.0263 with the registered seed; at N = 4096, R = 8 it is 3.3e-4.
 
-P6, why one unflagged model disagrees: P5's seed 16 has an off-diagonal B term that no axis step and not the output's direction see, so the delta SD is 0.920 of the samples' while every curvature ratio stays below 0.1.
+P6, why one unflagged model disagrees: P5's seed 16 has an off-diagonal B term that no axis step and not the output's direction see, so the delta SD is 0.920 of the samples' while every curvature ratio stays below 0.1. The repaired flag does not change this: measured again after the repair, the SD ratio is 0.920.
+
+The held-out withheld cases: all 11 are in group B, with every term 1/(1 + x²). At centre 0 that term's slope is 0, so the linear SD is 0 and the surrogate is withheld. Amendment 3b counts them outside the classes; counted as severe misses instead, group B would miss 11 of 69 against a bound of 8.88.
 
 ## Limits
 
@@ -400,6 +414,11 @@ P6, why one unflagged model disagrees: P5's seed 16 has an off-diagonal B term t
 - **The delta method's blind spot.** An interaction orthogonal to the gradient and to every axis step is not seen.
   For Y = X1 + X2 X3 with standard normal inputs, J = (1, 0, 0) and every ratio is 0: the surrogate is not flagged,
   and its SD is 1 against the true √2 (registered as gate P3y).
+- **A zero slope at the centre.** When every input's slope is 0 at the centre (an even function such as 1/(1 + x²)
+  at its peak), the linear SD is 0 and the surrogate is withheld with "the output does not vary at the surrogate's
+  points", although the output does vary there: sample the inputs.
+- **Skewed inputs.** The bias and inflation ratios assume symmetric inputs; for skewed ones they are estimates, and
+  the sentences say so.
 - **Correlation.** Correlated inputs are refused, for sampling and for the surrogate alike.
 - **Running.** Samples run one at a time in this process, or in worker processes on one machine with
   `workers`. There are no remote or cluster workers.

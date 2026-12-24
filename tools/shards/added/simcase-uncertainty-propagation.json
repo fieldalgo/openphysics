@@ -1,15 +1,17 @@
 {
  "durations": {
   "seconds": {
-   "tests/simcase/test_uncertainty_surrogate.py": 385.4
+   "tests/simcase/test_uncertainty_surrogate.py": 515.2
   }
  },
  "slow_tests": {
   "tests": {
-   "tests/simcase/test_uncertainty_surrogate.py::test_p4b_slab_sampling_against_the_lognormal_closed_form": 371.2
+   "tests/simcase/test_uncertainty_surrogate.py::test_p4b_slab_sampling_against_the_lognormal_closed_form": 319.0,
+   "tests/simcase/test_uncertainty_surrogate.py::test_held_out_300[A]": 81.6,
+   "tests/simcase/test_uncertainty_surrogate.py::test_held_out_300[B]": 77.4
   },
   "other_tests_seconds": {
-   "tests/simcase/test_uncertainty_surrogate.py": 14.3
+   "tests/simcase/test_uncertainty_surrogate.py": 41.1
   }
  }
 }
