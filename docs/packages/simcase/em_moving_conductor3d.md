@@ -198,9 +198,14 @@ The new tests run in 57 s by default (one thread); three that repeat a mesh are 
   warning is a threshold, not a bound: at σ = 4 MS/m and 8 m/s (Péclet 0.10, 5.9 cells) the drag was +5.0 % without
   it. The rotating-sphere example has 3.8 skin cells at 40 mm and carries it, acknowledged with `accept`: its loss is
   0.61 % from the closed form on that mesh.
-- **A faceted body of revolution is not exactly one.** The sphere in a field along its spin axis should lose nothing;
-  it loses 2.4e-5 W on the 40 mm mesh and 1.3e-5 W on the 28.3 mm one, 22 % and 11 % of its 1.13e-4 W in a transverse
-  field of the same strength, falling about as h². That loss comes from the flat facets moving through the field.
+- **An applied field along the spin axis gives a false loss.** It drives no current in a body of revolution, because
+  v × B is then a gradient that the charges cancel, but the piecewise-linear potential cannot follow that gradient, which
+  grows with the distance from the axis. The example's sphere in such a field loses 2.4e-5 W on the 40 mm mesh and
+  1.3e-5 W on the 28.3 mm one, 22 % and 11 % of its 1.13e-4 W in a transverse field of the same strength, falling about
+  as h². The false loss grows as the square of the axial field, and the torque about the axis with it. A run computes it
+  from the mesh, and where it is more than 5 % of the rest of the body's loss carries `W-MOVING-AXIAL-FIELD` at
+  `physics.<n>.motion.<entry>`. Leave the axial part out of `applied_flux_density`: it changes neither the loss nor the
+  torque about the axis. Only a uniform applied field is judged; the axial part of a coil's field is not.
 - **Forces, torques and losses are those of the meshed bodies.** A model of half a body cut on a symmetry plane
   reports the half's force, torque and loss (the output says so); double them yourself, and only when the field and
   the motion are symmetric about that plane.
