@@ -191,6 +191,15 @@ makes (or uses) the species, gets this warning at the species, at any output tim
 lessens but does not exclude, and a step too short for the mesh. Below zero, `W-NEGATIVE-CONCENTRATION` speaks instead. Both warnings are
 acknowledged with `accept`, as above; neither changes the solution.
 
+**`W-TIME-STEP`.** With `"time_stepping": "fixed"` the run takes one step between two study times, however far apart they are. It adds up the
+error that the integrator estimates for each step and warns at `study.time` when the sum exceeds 4 % of a species' largest concentration. A front carried past a point
+in two steps was 49 % off there without a word. The cure is `"adaptive"`, the default, which gives the results at the same times. More fixed steps help slowly after a
+sudden start. An adaptive run is not judged. Accept the code as above.
+
+In 396 random documents compared with steps 32 times shorter, it named all 242 that were more than 5 % off, and `"adaptive"` brought 62 of the 63 that were run again within 1 %, all without the warning.
+It also spoke up for 5 of the 72 documents within 1 % (6.9 %, errors 0.5 to 0.9 %), where the criterion was at most 5 %: registered, not met. The step estimates are added without their signs, so
+the sum can be larger than the error.
+
 ## Validation
 
 The criteria were registered before the code ([engine validation](../galerkin/species_transport.md#validation) for

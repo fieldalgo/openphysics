@@ -3275,6 +3275,10 @@ workflow and fails when this page and the documentation disagree in either direc
 
 ### [species_transport2d.md](../packages/simcase/species_transport2d.md)
 
+- **Item** ([Results](../packages/simcase/species_transport2d.md#results)): In 396 random documents compared with steps 32 times shorter, it named all 242 that were more than 5 % off, and `"adaptive"` brought 62 of the 63 that were run again within 1 %, all without the warning. It also spoke up for 5 of the 72 documents within 1 % (6.9 %, errors 0.5 to 0.9 %), where the criterion was at most 5 %: registered, not met. The step estimates are added without their signs, so the sum can be larger than the error.
+  - **Cause:** "The step estimates are added without their signs, so the sum can be larger than the error."
+  - **Next action:** not documented
+  - **Impact:** Species transport documents (`species.transport2d`): not established: "5 of the 72 documents within 1 %"
 - **Item** ([Validation](../packages/simcase/species_transport2d.md#validation)): Id: Example; Case: The shipped channel; Gate: closure ≤ 1e-10 of the largest balance term; Measured: 1.95e-10 (A, B), 2.46e-10 (C): **registered, not met**. The closure is the Newton stopping residual (scaled 3.0e-11), not a defect of the balance
   - **Cause:** "The closure is the Newton stopping residual (scaled 3.0e-11), not a defect of the balance"
   - **Next action:** not documented

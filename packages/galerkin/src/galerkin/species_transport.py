@@ -247,7 +247,9 @@ class TransientSpeciesTransportResult(ResultSurface):
     """``time (K+1,)`` and ``states`` (index 0 the initial state), the accepted step sizes, the accepted and
     rejected step counts (``rejected_steps`` includes the ``probe_cut_steps``, the adaptive steps the time-data
     probe cut), ``time_step_limit (K,)``, the bound of the steps in each output interval (a fixed run without
-    ``time_step_limit``: the interval), and ``balance`` over the run, with ``first_instant_inflow``:
+    ``time_step_limit``: the interval), ``step_error_estimates (steps, S)``, the largest error over the nodes that the
+    integrator estimates for each accepted step and species (the adaptive control judges the same estimate; a fixed run
+    only records it), and ``balance`` over the run, with ``first_instant_inflow``:
     what the prescribed nodes took up at the first time because the given initial state differs there (part of
     ``diffusive_inflow``)."""
     time: np.ndarray
@@ -257,10 +259,12 @@ class TransientSpeciesTransportResult(ResultSurface):
     rejected_steps: int
     probe_cut_steps: int
     time_step_limit: np.ndarray
+    step_error_estimates: np.ndarray
     balance: Mapping
 
     BASIS = "planar"
-    UNITS = MappingProxyType({"time": "s", "step_sizes": "s", "time_step_limit": "s", "balance": "mol/m over the run"})
+    UNITS = MappingProxyType({"time": "s", "step_sizes": "s", "time_step_limit": "s",
+                              "step_error_estimates": "mol/m^3", "balance": "mol/m over the run"})
 
 
 # ---- input checks ---------------------------------------------------------------------------------------
@@ -1691,6 +1695,7 @@ def solve_species_transport(mesh, *, species, reactions=(), advection_velocity=N
     states = [_state(problem, c, {}, 0, 0.0, 0.0)]
     totals = None
     held = least = 0
+    estimates = []
     sizes, accepted, rejected, cut = [], 0, 0, 0
     bounds = []
     # the time-dependent data are sampled within every candidate step (see _time_data): an adaptive step that does
@@ -1790,6 +1795,7 @@ def solve_species_transport(mesh, *, species, reactions=(), advection_velocity=N
                     h = max(h, h_step * factor) if clipped else h_step * factor
                 accepted += 1
                 sizes.append(h_step)
+                estimates.append(_largest_by_species(problem, info["estimate"]))
                 if probe.active:
                     probe.step_accepted(t, h_step)
                 t = float(target) if h_step >= target - t else t + h_step
@@ -1804,6 +1810,7 @@ def solve_species_transport(mesh, *, species, reactions=(), advection_velocity=N
     return TransientSpeciesTransportResult(time=times.copy(), states=tuple(states), step_sizes=np.array(sizes),
                                            accepted_steps=accepted, rejected_steps=rejected, probe_cut_steps=cut,
                                            time_step_limit=np.array(bounds),
+                                           step_error_estimates=np.array(estimates).reshape(-1, problem.S),
                                            balance=MappingProxyType(_run_balance(problem, totals or {}, given, c)))
 
 
@@ -1853,6 +1860,13 @@ def _error_norm(problem, estimate, c0, c1, rtol, atol):
     free = problem.free
     weight = atol + rtol * np.maximum(np.abs(c0[free]), np.abs(c1[free]))
     return float(np.sqrt(np.mean((estimate / weight) ** 2))) if free.size else 0.0
+
+
+def _largest_by_species(problem, free_values):
+    """(S,) the largest size of ``free_values`` (one per free unknown) over each species' nodes."""
+    values = np.zeros(problem.S * problem.N)
+    values[problem.free] = np.abs(free_values)
+    return values.reshape(problem.S, problem.N).max(axis=1)
 
 
 def _tr_bdf2(problem, c_n, t, h, start_time=None, end_time=None, least=0):
