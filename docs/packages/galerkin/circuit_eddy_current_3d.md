@@ -103,6 +103,10 @@ A sparse LU of the field matrix dominates. Box with a conducting block, one thre
 **Beyond about 50,000 unknowns the direct solver stops being practical**: twice the unknowns took 16 times the time and four times the memory, and the default needs two
 factorizations. The two largest were measured while other jobs used the machine's remaining cores.
 
+The table is of the factor used until 2026-12-24. Since then SuperLU's symmetric mode is on, and it stores a third to a sixth
+of the entries: on a box with a conducting block, 0.24 s instead of 1.75 s at 11,232 cotree unknowns and 2.5 s at 31,212. The larger
+sizes were not measured again.
+
 - `factorizations="two"` keeps one LU for backward Euler and one for BDF2: diodes and switches change between them at every event.
 - `"one"` keeps the first only and uses it to precondition conjugate gradients for BDF2, to a relative residual of 1e-12. Without rounding 12 iterations are enough
   on any mesh. With element volumes that differ by a factor of 1e8, 13 were seen, and some steps ended in `CircuitFieldSolveError`: use `"two"` there. The transformer of the validation (12,755 unknowns, 200 steps) took 37 s and 0.69 GB instead of 12 s and 0.81 GB. It pays when
