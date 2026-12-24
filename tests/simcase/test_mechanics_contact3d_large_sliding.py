@@ -28,6 +28,7 @@ import copy
 import hashlib
 import json
 import math
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -499,3 +500,33 @@ def test_k10_each_warning_is_at_the_pair_it_concerns():
     missed = [d.path for d in result.doc.diagnostics if d.code == "W-CONTACT-MISSED"]
     assert missed == ["physics.two.contact.ball"]
 
+
+
+# ----------------------------------------------------------------------------- the cost bound (amendment 2)
+def test_the_path_cost_bound_refuses_one_row_past_it(no_solve):
+    """The example's block at element size 0.25 mm: the largest row count the work bound takes runs to the solve,
+    one row more is refused before it."""
+    from simcase import mechanics_nonlinear3d as kind
+    data = json.loads((Path(__file__).resolve().parents[2] / "examples" / "simcase"
+                       / "sliding_block_on_plane.json").read_text(encoding="utf-8"))
+    data["mesh"]["element_size"] = "0.25 mm"
+    unknowns = 3 * build_thermal3d_mesh(copy.deepcopy(data)).num_nodes
+    per_row = unknowns ** 1.5 / 1e6 + 2 / 1e4
+    most = int(kind.MAXIMUM_PATH_WORK // per_row)
+    assert 1 < most < kind.MAXIMUM_LOAD_FACTORS
+
+    def with_rows(n):
+        d = copy.deepcopy(data)
+        d["physics"]["slide"]["load_path"] = {"load_factor": {"values": [k / n for k in range(1, n + 1)]},
+                                              "translation": {"base": [["0 mm", "0 mm", "0.003 mm"]] * n}}
+        return Document.from_dict(d)
+    with pytest.raises(AssertionError, match="a solve ran"):
+        run(with_rows(most), verbose=False)
+    err = _refusal(lambda: run(with_rows(most + 1), verbose=False))
+    assert (err.code, err.path) == ("E-MESH-COUNT", "physics.slide")
+    assert f"{most + 1} row(s) x ({unknowns:,} displacement unknowns" in str(err)
+    # the size bound, checked first: within 200 rows it is crossed only where the work bound is too (U R > 2.5e6
+    # needs a work of at least 2.5 sqrt(U) > 250)
+    with pytest.raises(DocumentError) as size:
+        kind._check_path_cost("physics.slide", 12_500, 0, 201)
+    assert size.value.code == "E-MESH-COUNT" and "201 row(s) x 12,500 displacement unknowns = 2,512,500" in str(size.value)
