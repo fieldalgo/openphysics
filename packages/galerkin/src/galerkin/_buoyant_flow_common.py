@@ -703,7 +703,7 @@ class CoupledSystem:
             points, edges = self.mesh.nodes, self.space.edges
             points = np.concatenate([points, 0.5 * (points[edges[:, 0]] + points[edges[:, 1]])])
             self.elimination = Elimination(points[nodes], nodes, pressure)
-        if self.elimination.pays():
+        if self.elimination.pays(J):
             try:
                 with np.errstate(all="ignore"):                    # a wrong factor may overflow
                     step, lu = solution(self.elimination.factor(splu, J))

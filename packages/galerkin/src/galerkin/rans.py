@@ -943,7 +943,7 @@ def solve_rans_spalart_allmaras_2d(mesh, *, mass_density, dynamic_viscosity, wal
         """``system`` x = b of ``factor_solve``: by nested dissection with diagonal pivots and one step of iterative
         refinement for the larger meshes; with partial pivoting for the others, and when that solution leaves more than
         1e-10 of a block's terms."""
-        if elimination.pays():
+        if elimination.pays(system):
             try:
                 with np.errstate(all="ignore"):                # a wrong factor may overflow
                     if elimination.order is None:              # the held unknowns' rows are empty, their columns not
