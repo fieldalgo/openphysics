@@ -1522,6 +1522,49 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** not documented
   - **Impact:** 2D level sets and two-phase flow with surface tension: not established: "Stage 2 registered that the stage-1 defaults stay byte-identical"
 
+### [lithium_ion.md](../packages/galerkin/lithium_ion.md)
+
+- **Item** ([Validation](../packages/galerkin/lithium_ion.md#validation)): Check: V1b; Case: order of the last three Newton residuals above the 1e-12 floor of the solves giving those states; Registered threshold: ≥ 1.8; Measured: t = 0: 1.96 (λ = 1), 2.01 (λ = 1e3), met; 10 s: 1.54, 1.15 and 1800 s: 1.42, 1.38: **registered, not met** (a step's first residual is mostly in the linear particle rows, so the estimate from three residuals reads low)
+  - **Cause:** "a step's first residual is mostly in the linear particle rows"
+  - **Next action:** not documented
+  - **Impact:** Lithium-ion cell, porous-electrode (P2D) model: not established: "10 s: 1.54, 1.15 and 1800 s: 1.42, 1.38"
+- **Item** ([Validation](../packages/galerkin/lithium_ion.md#validation)): Check: V3c; Case: c_s(r) at x = 0 and L against D1 with the uniform flux, 1800 s, λ = 1e4; Registered threshold: ≤ 1e-4 q R/D; Measured: **registered, not met**: 5.6e-4, largest at the particle centre; the radial P1 error there (the particle alone: 5.5e-4 at n_r 40, 1.6e-4 at n_r 80; 1.7e-5 at the surface)
+  - **Cause:** "largest at the particle centre; the radial P1 error there"
+  - **Next action:** not documented
+  - **Impact:** Lithium-ion cell, porous-electrode (P2D) model: not established: "5.6e-4, largest at the particle centre"
+- **Item** ([Validation](../packages/galerkin/lithium_ion.md#validation)): Check: V4; Case: λ (c − c_e,0) against D4, constant-D, at 600 and 1800 s, level 4, n_r 20, 5 s steps; Registered threshold: ≤ 5e-4 of D4's range at λ = 1000; error(10)/error(100) ≥ 5; Measured: 1.0e-5, 5.0e-6; ratios 10.5, 6.3: met. Default size (level 2, n_r 10, 10 s): ratios 12.1 and 1.9: the 1800 s ratio **registered, not met** (λ = 100 sits at level 2's discretization error, 2.2e-5)
+  - **Cause:** "λ = 100 sits at level 2's discretization error, 2.2e-5"
+  - **Next action:** not documented
+  - **Impact:** Lithium-ion cell, porous-electrode (P2D) model: not established: "ratios 12.1 and 1.9"
+- **Item** ([Validation](../packages/galerkin/lithium_ion.md#validation)): Check: V8; Case: charge: Σ_n w a j = I, Σ_p w a j = −I, collector current = I, every state of every run; Registered threshold: ≤ 1e-9 relative (absolute at I = 0); Measured: met, except the start of the zero-current relaxation runs (V5), absolute and at the solid rows' rounding floor: up to 1.34e-9 A/m², **registered, not met**; **an identity of the scheme, not counted as validation**
+  - **Cause:** "absolute and at the solid rows' rounding floor"
+  - **Next action:** not documented
+  - **Impact:** Lithium-ion cell, porous-electrode (P2D) model: not established: "up to 1.34e-9 A/m²"
+- **Item** ([Validation](../packages/galerkin/lithium_ion.md#validation)): Check: V11 t; Case: dt 20 … 1.25 s from the consistent start, level 4, n_r 20; Registered threshold: order ≥ 0.9 on V at 60, 600, 1800 s and on t_end; estimate at 1.25 s ≤ 5e-5 V at 60 s, ≤ 1e-5 V at 600 and 1800 s; Measured: orders 0.99, 1.03, 1.00, 1.00; 8.3e-7 and 1.5e-7 V at 600 and 1800 s: met; 1.26e-4 V at 60 s: **registered, not met** (the backward-Euler error of the first seconds, see the step estimate)
+  - **Cause:** "the backward-Euler error of the first seconds"
+  - **Next action:** not documented
+  - **Impact:** Lithium-ion cell, porous-electrode (P2D) model: not established: "1.26e-4 V at 60 s"
+- **Item** ([PyBaMM reference (V12)](../packages/galerkin/lithium_ion.md#pybamm-reference-v12)): Case: 1C; V (V): 2.56e-5; t_end: 9.1e-7; c_e: 0.191; φ_e − φ_e(0) (V): 1.60e-5 (reference not converged: 1.5e-5); c_ss n, p: 0.122, 0.111; c_s(r): **2.01: registered, not met**
+  - **Cause:** "they are our radial P1 error at the centre (V3c)"
+  - **Next action:** not documented
+  - **Impact:** Lithium-ion cell, porous-electrode (P2D) model: not established: "**2.01: registered, not met**"
+- **Item** ([PyBaMM reference (V12)](../packages/galerkin/lithium_ion.md#pybamm-reference-v12)): Case: 2C; V (V): **5.05e-5: registered, not met**; t_end: 4.6e-7; c_e: 0.378 (reference not converged: 0.38); φ_e − φ_e(0) (V): 3.18e-5 (reference not converged: 3.1e-5); c_ss n, p: 0.223, 0.225; c_s(r): **4.09: registered, not met**
+  - **Cause:** "falls mainly with our time step (1 s steps: 2.5e-5 V)"
+  - **Next action:** not documented
+  - **Impact:** Lithium-ion cell, porous-electrode (P2D) model: not established: "**5.05e-5: registered, not met**"
+- **Item** ([PyBaMM reference (V12)](../packages/galerkin/lithium_ion.md#pybamm-reference-v12)): **Default size** (level 4, n_r 20, graded to 5 s, no halving; registered V ≤ 5e-4 V, t_end ≤ 1e-3): t_end 1.3e-5: met; V: **registered, not met**, 7.0e-4 V at 25 s, the backward-Euler error of the 5 s steps while the electrolyte polarises (5.2e-4 V at 10 s, 3.8e-5 V at 300 s, 1.2e-5 V and less after 600 s).
+  - **Cause:** "the backward-Euler error of the 5 s steps while the electrolyte polarises"
+  - **Next action:** not documented
+  - **Impact:** Lithium-ion cell, porous-electrode (P2D) model: not established: "7.0e-4 V at 25 s"
+- **Item** ([Step estimate (S1–S11)](../packages/galerkin/lithium_ion.md#step-estimate-s1s11)): Case: S11; Times: 1C, 5 s steps to 1800 s; True error (mV): 1.10; Largest estimate (mV): 0.98; Warned: **no: registered, not met**
+  - **Cause:** "whose first step's error (1.10 mV) is above the limit and its estimate (0.98 mV) just below the threshold"
+  - **Next action:** not documented
+  - **Impact:** Lithium-ion cell, porous-electrode (P2D) model: not established: "Warned: **no: registered, not met**"
+- **Item** ([Step estimate (S1–S11)](../packages/galerkin/lithium_ion.md#step-estimate-s1s11)): Every reference converged (uncertainties 0.0002–0.025 mV). P1: **registered, not met** for S11, whose first step's error (1.10 mV) is above the limit and its estimate (0.98 mV) just below the threshold; met for S1–S6. P2 met (S7, S8, S10 below 0.5 mV, no false warning; S9 between 0.5 and 1 mV, not counted). P4 met (the example: 0.41 mV, no warning). At judged first steps the estimate is 0.9 to 1.4 times the true error; at later judged steps it is local and far below the error carried from earlier steps, as the warning's words say.
+  - **Cause:** "whose first step's error (1.10 mV) is above the limit and its estimate (0.98 mV) just below the threshold"
+  - **Next action:** not documented
+  - **Impact:** Lithium-ion cell, porous-electrode (P2D) model: not established: "P1: **registered, not met** for S11"
+
 ### [low_mach_buoyant_flow.md](../packages/galerkin/low_mach_buoyant_flow.md)
 
 - **Item** ([Validation](../packages/galerkin/low_mach_buoyant_flow.md#validation)): Check: V2; Case: (a) J d against central differences in 20 random directions, per row group (momentum, continuity, heat, mass) with the P_k column, T2 at Ra 1e4, 8 × 8, none; (b) the order of the last three Newton residuals: 8 × 8 and 16 × 16 at Ra 1e4, and T2 at Ra 1e5 on 32 × 32 (slow); Threshold: (a) 1e-6; (b) ≥ 1.8; with SUPG reported; Measured: (a) 6.2e-11, 1.2e-10, 1.7e-10, 1.0e-9; (b) on the triple before the last residual (post hoc, see the notes) 1.70 and 1.51, registered, not met (the last triple 1.97 and 2.25); 32 × 32: 1.47, registered, not met; SUPG 0.87 and 1.15; the C564 table law 2.01 (reported)

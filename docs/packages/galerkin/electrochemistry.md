@@ -11,7 +11,7 @@ regions, and convection by a given velocity. Inputs are SI, and planar results a
 from galerkin import electrochemistry as ec
 ```
 
-Battery cells (solid-phase diffusion, P2D), solving the flow (it is given), concentrated solutions, double layers (Poisson–Nernst–Planck), homogeneous
+Battery cells (solid-phase diffusion, P2D; see [lithium-ion cell](lithium_ion.md)), solving the flow (it is given), concentrated solutions, double layers (Poisson–Nernst–Planck), homogeneous
 reactions, temperature dependence, more than one reaction per electrode, axisymmetric models and 3D are outside this
 module.
 
