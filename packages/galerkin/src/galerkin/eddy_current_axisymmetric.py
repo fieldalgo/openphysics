@@ -30,6 +30,7 @@ from scipy.constants import mu_0
 from scipy.sparse.linalg import splu
 
 from . import _applied_field as _applied
+from . import _axisymmetric_flux as _flux
 from . import _magnetostatics_common as _common
 from . import magnetostatics as _magnetostatics
 from .core import kernels as _kernels
@@ -212,8 +213,13 @@ class Problem:
         q[self.sigma == 0] = 0.0
         return q
 
-    def impedance(self, omega):
-        x = self.unit_potentials(omega)
+    def warn_of_lost_flux(self, potentials, floor=0.0):
+        """AxisymmetricFluxWarning when the mesh makes up more than 2 % of the field energy of a column."""
+        _flux.warn_of_lost_flux(self.system, potentials, regions=self.mesh.regions, names=self.mesh.region_names, floor=floor,
+                                stacklevel=4)
+
+    def impedance(self, omega, x):
+        """(Z, R, L) of the unit potentials ``x``, exp(+i omega t)."""
         flux = self.loads.T @ x                             # flux linkage per unit current, exp(+i omega t)
         if omega == 0:
             return np.zeros_like(flux) + 0j, np.zeros_like(flux), flux
@@ -302,12 +308,14 @@ def coil_impedance_matrix(mesh, *, frequency, electrical_conductivity, coils, re
         raise ValueError("coils must name at least one coil")
     problem = _coil_problem(mesh, frequency, electrical_conductivity, coils, relative_permeability,
                             prescribed_magnetic_vector_potential)
-    zs, rs, ls = [], [], []
+    zs, rs, ls, unit = [], [], [], []
     for value in f:
-        z, r, l = problem.impedance(2 * np.pi * value)
+        unit.append(problem.unit_potentials(2 * np.pi * value))
+        z, r, l = problem.impedance(2 * np.pi * value, unit[-1])
         zs.append(to_public(z))
         rs.append(r)
         ls.append(l)
+    problem.warn_of_lost_flux(np.concatenate(unit, axis=1))
     return CoilImpedanceMatrix(tuple(problem.names), readonly_copy(f), readonly_copy(np.array(zs)),
                                readonly_copy(np.array(rs)), readonly_copy(np.array(ls)))
 
@@ -360,6 +368,7 @@ def solve_axisymmetric_eddy_current(mesh, *, frequency, electrical_conductivity,
         a = a + problem.solve(omega, source)
     if applied is not None:
         a = a + _applied.solve_axisymmetric(problem, omega, applied)
+    problem.warn_of_lost_flux(a)
     system, t = problem.system, problem.system.triangles
     b = (problem.system.fields(a.real, problem.mu_r)[0]
          + 1j * problem.system.fields(a.imag, problem.mu_r)[0])

@@ -1109,9 +1109,10 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # W-FRAME-SUBDIVISION and W-NODE-ON-MEMBER of the frame documents (too few parts for the modes asked for; a node on
     # a member it does not join): 210 and 121 until then.
     # a member it does not join): 237 and 147 until then.
-    assert len(codes) == 256
+    # W-AXISYMMETRIC-FLUX of the axisymmetric magnetic kinds: 240 and 149 until then.
+    assert len(codes) == 257
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 58
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 162
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 163
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 36
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
