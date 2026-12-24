@@ -1118,9 +1118,10 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # W-WAVEFORM-SAMPLING, W-POTENTIAL-JUMP, W-CHARGE-REVERSAL and W-QUASISTATIC of the electroquasistatics documents: 249
     # until then.
     # W-CONTACT-PRESSURE of mechanics.contact2d and contact3d (enough elements for the force, not for the pressure): 240 and 149.
-    assert len(codes) == 267
+    # W-SKIN-DEPTH of the 3D eddy-current documents (elements too long for the skin depth): 242 and 151 until then.
+    assert len(codes) == 268
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 58
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 172
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 173
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 37
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])

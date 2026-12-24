@@ -853,6 +853,13 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** "None planned: the gate stays exact"
   - **Impact:** 2D electrochemical current distributions: not established: "0 ≤ c_h ≤ c_b at every node"
 
+### [electroquasistatic.md](../packages/galerkin/electroquasistatic.md)
+
+- **Item** ([Spheres under refinement (C4a)](../packages/galerkin/electroquasistatic.md#spheres-under-refinement-c4a)): - C4a, axisymmetric finest error at h = 0.035 m: 1.091e-3 at `omega tau = 10` against the bound 1e-3: **registered, not met**. The mesh sets this error: `galerkin.electrostatics` is off by 1.093e-3 on the same mesh. A post hoc mesh of h = 0.025 m gives 5.35e-4, and the test applies the unchanged bound there.
+  - **Cause:** "The mesh sets this error: `galerkin.electrostatics` is off by 1.093e-3 on the same mesh."
+  - **Next action:** "A post hoc mesh of h = 0.025 m gives 5.35e-4, and the test applies the unchanged bound there."
+  - **Impact:** Electroquasistatics: charge relaxation and lossy dielectrics: not established: "axisymmetric finest error at h = 0.035 m"
+
 ### [electrostatic_actuation.md](../packages/galerkin/electrostatic_actuation.md)
 
 - **Item** ([Motions of the body](../packages/galerkin/electrostatic_actuation.md#motions-of-the-body)): Check: G1, change of the limit when the elements are halved; Registered: ≤ 2 %; Measured: post 2 wide 0.5 %, 3 wide 0.8 %, 1 wide 4.9 % (1.7 % on the next mesh; 2.4 % with `arc_step` 0.004); Verdict: **registered, not met**
@@ -883,13 +890,6 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "The tests that hold each fault in the fast part were kept"
   - **Next action:** "no change is planned"
   - **Impact:** Electrostatic actuation and pull-in (2D): not established: "Time of the new fast tests"
-
-### [electroquasistatic.md](../packages/galerkin/electroquasistatic.md)
-
-- **Item** ([Spheres under refinement (C4a)](../packages/galerkin/electroquasistatic.md#spheres-under-refinement-c4a)): - C4a, axisymmetric finest error at h = 0.035 m: 1.091e-3 at `omega tau = 10` against the bound 1e-3: **registered, not met**. The mesh sets this error: `galerkin.electrostatics` is off by 1.093e-3 on the same mesh. A post hoc mesh of h = 0.025 m gives 5.35e-4, and the test applies the unchanged bound there.
-  - **Cause:** "The mesh sets this error: `galerkin.electrostatics` is off by 1.093e-3 on the same mesh."
-  - **Next action:** "A post hoc mesh of h = 0.025 m gives 5.35e-4, and the test applies the unchanged bound there."
-  - **Impact:** Electroquasistatics: charge relaxation and lossy dielectrics: not established: "axisymmetric finest error at h = 0.035 m"
 
 ### [electrostatics_3d_open.md](../packages/galerkin/electrostatics_3d_open.md)
 
@@ -2847,6 +2847,17 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "on a tetrahedral mesh that is not itself mirrored"
   - **Next action:** not documented
   - **Impact:** 3D electrostatics documents (`em.electrostatics3d`): not established: "two mirrored electrodes differ by 0.46 % at 0.25 mm and 0.28 % at 0.125 mm (27 % and 9 % before)"
+
+### [em_magnetic3d.md](../packages/simcase/em_magnetic3d.md)
+
+- **Item** ([Is a conductor's mesh fine enough for its skin depth?](../packages/simcase/em_magnetic3d.md#is-a-conductors-mesh-fine-enough-for-its-skin-depth)): Judged on 160 new random rods, a wire between walls or a rod in a coil, 0.3 to 12 skin depths in radius: anything within 0.02 with it; Threshold: ≤ 5 %; Measured: **not met**: 3 of 24, two of them right by chance with 0.2 to 0.3 elements per skin depth
+  - **Cause:** not documented
+  - **Next action:** not documented
+  - **Impact:** 3D magnetostatics and eddy currents (`em.magnetostatics3d`, `em.eddy_current3d`): not established: "3 of 24, two of them right by chance with 0.2 to 0.3 elements per skin depth"
+- **Item** ([Is a conductor's mesh fine enough for its skin depth?](../packages/simcase/em_magnetic3d.md#is-a-conductors-mesh-fine-enough-for-its-skin-depth)): Judged on 160 new random rods, a wire between walls or a rod in a coil, 0.3 to 12 skin depths in radius: 90 of the 92 warned rods solved again at the size to try (2 took over 170 s); Threshold: no warning, loss off by ≤ 0.05; Measured: **not met**: 1 still warns; the largest error is 0.047
+  - **Cause:** not documented
+  - **Next action:** not documented
+  - **Impact:** 3D magnetostatics and eddy currents (`em.magnetostatics3d`, `em.eddy_current3d`): not established: "1 still warns; the largest error is 0.047"
 
 ### [em_moving_conductor3d.md](../packages/simcase/em_moving_conductor3d.md)
 

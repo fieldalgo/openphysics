@@ -855,6 +855,13 @@
   - **다음 조치:** "계획 없음: 기준은 정확한 채로 둡니다"
   - **영향:** 2D 전기화학 전류 분포: 확립되지 않음: "모든 절점에서 0 ≤ c_h ≤ c_b"
 
+### [electroquasistatic.md](../packages/galerkin/electroquasistatic.md)
+
+- **항목** ([세분화에 따른 구(C4a)](../packages/galerkin/electroquasistatic.md#세분화에-따른-구c4a)): - C4a, h = 0.035 m의 축대칭 최종 오차: 문턱 1e-3에 `omega tau = 10`에서 1.091e-3: **등록, 미충족(registered, not met)**. 이 오차는 메시가 정합니다. 같은 메시에서 `galerkin.electrostatics`도 1.093e-3 벗어납니다. 결과를 본 뒤 추가한 h = 0.025 m 메시는 5.35e-4이고, 시험은 바꾸지 않은 문턱을 거기에 적용합니다.
+  - **원인:** "이 오차는 메시가 정합니다. 같은 메시에서 `galerkin.electrostatics`도 1.093e-3 벗어납니다."
+  - **다음 조치:** "결과를 본 뒤 추가한 h = 0.025 m 메시는 5.35e-4이고, 시험은 바꾸지 않은 문턱을 거기에 적용합니다."
+  - **영향:** 준정전 해석: 전하 이완과 손실 유전체: 확립되지 않음: "h = 0.035 m의 축대칭 최종 오차"
+
 ### [electrostatic_actuation.md](../packages/galerkin/electrostatic_actuation.md)
 
 - **항목** ([몸 전체의 움직임](../packages/galerkin/electrostatic_actuation.md#몸-전체의-움직임)): 확인: G1, 요소를 반으로 줄일 때 한계의 변화; 등록 기준: ≤ 2 %; 측정: 폭 2에서 0.5 %, 3에서 0.8 %, 1에서 4.9 %(다음 메시에서 1.7 %, `arc_step` 0.004에서는 2.4 %); 판정: **등록, 미충족**
@@ -885,13 +892,6 @@
   - **원인:** "결함마다 잡는 시험을 빠른 쪽에 남겼습니다."
   - **다음 조치:** "바꿀 계획은 없습니다."
   - **영향:** 정전 구동과 풀인(2D): 확립되지 않음: "새 빠른 시험의 시간"
-
-### [electroquasistatic.md](../packages/galerkin/electroquasistatic.md)
-
-- **항목** ([세분화에 따른 구(C4a)](../packages/galerkin/electroquasistatic.md#세분화에-따른-구c4a)): - C4a, h = 0.035 m의 축대칭 최종 오차: 문턱 1e-3에 `omega tau = 10`에서 1.091e-3: **등록, 미충족(registered, not met)**. 이 오차는 메시가 정합니다. 같은 메시에서 `galerkin.electrostatics`도 1.093e-3 벗어납니다. 결과를 본 뒤 추가한 h = 0.025 m 메시는 5.35e-4이고, 시험은 바꾸지 않은 문턱을 거기에 적용합니다.
-  - **원인:** "이 오차는 메시가 정합니다. 같은 메시에서 `galerkin.electrostatics`도 1.093e-3 벗어납니다."
-  - **다음 조치:** "결과를 본 뒤 추가한 h = 0.025 m 메시는 5.35e-4이고, 시험은 바꾸지 않은 문턱을 거기에 적용합니다."
-  - **영향:** 준정전 해석: 전하 이완과 손실 유전체: 확립되지 않음: "h = 0.035 m의 축대칭 최종 오차"
 
 ### [electrostatics_3d_open.md](../packages/galerkin/electrostatics_3d_open.md)
 
@@ -2905,6 +2905,17 @@
   - **원인:** "사면체 메시 자체는 거울 대칭이 아닙니다."
   - **다음 조치:** 문서에 없음
   - **영향:** 3D 정전기 문서(`em.electrostatics3d`): 확립되지 않음: "거울 대칭인 두 전극이 0.25 mm에서 0.46 %, 0.125 mm에서 0.28 % 다릅니다(전에는 27 %와 9 %)"
+
+### [em_magnetic3d.md](../packages/simcase/em_magnetic3d.md)
+
+- **항목** ([도체의 메시가 표피 깊이에 비해 충분히 고운가?](../packages/simcase/em_magnetic3d.md#도체의-메시가-표피-깊이에-비해-충분히-고운가)): 새 난수 막대 160개로 판정(벽 사이의 선이나 코일 속의 막대, 반지름이 표피 깊이의 0.3–12배): 모두 0.02 안인데 경고; 문턱: 5 % 이하; 측정: **미충족**: 24개 중 3개, 그중 둘은 표피 깊이당 요소 0.2–0.3개로 우연히 맞음
+  - **원인:** 문서에 없음
+  - **다음 조치:** 문서에 없음
+  - **영향:** 3D 정자기와 와전류(`em.magnetostatics3d`, `em.eddy_current3d`): 확립되지 않음: "24개 중 3개, 그중 둘은 표피 깊이당 요소 0.2–0.3개로 우연히 맞음"
+- **항목** ([도체의 메시가 표피 깊이에 비해 충분히 고운가?](../packages/simcase/em_magnetic3d.md#도체의-메시가-표피-깊이에-비해-충분히-고운가)): 새 난수 막대 160개로 판정(벽 사이의 선이나 코일 속의 막대, 반지름이 표피 깊이의 0.3–12배): 경고한 92개 중 90개를 말한 크기로 다시 풂(2개는 170초를 넘김); 문턱: 경고 없고 손실의 오차 0.05 이하; 측정: **미충족**: 1개는 여전히 경고, 가장 큰 오차는 0.047
+  - **원인:** 문서에 없음
+  - **다음 조치:** 문서에 없음
+  - **영향:** 3D 정자기와 와전류(`em.magnetostatics3d`, `em.eddy_current3d`): 확립되지 않음: "1개는 여전히 경고, 가장 큰 오차는 0.047"
 
 ### [em_moving_conductor3d.md](../packages/simcase/em_moving_conductor3d.md)
 

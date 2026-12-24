@@ -78,7 +78,7 @@ steady motion: [3D steady moving conductors (`em.moving_conductor3d`)](em_moving
 | `materials.<m>.electrical_conductivity` | eddy | S/m, ≥ 0; absent: 0 S/m. A constant only |
 | `materials.<m>.bh_model` | magnetostatics | a nonlinear B-H curve ([B-H curves](#b-h-curves)) |
 | `materials.<m>.remanent_flux_density` | magnetostatics | [x, y, z] in T: a linear permanent magnet B = μ0 μrec H + B_r |
-| `mesh.element_size` | both | required; a feature's `element_size` refines its region (a conductor's should resolve the skin depth) |
+| `mesh.element_size` | both | required; a feature's `element_size` refines its region (a conductor's should resolve the skin depth: [`W-SKIN-DEPTH`](#is-a-conductors-mesh-fine-enough-for-its-skin-depth) says when it does not) |
 
 A document gives at least one port (one coil or conductor; a magnetostatic document with a magnet may have none) and
 at most 8 in all. The port order of every matrix is the conductors, then the coils, each in document order. Every port
@@ -110,6 +110,33 @@ skin and proximity effects. In `em.eddy_current3d` (and in
 [`em.transient_eddy3d`](em_transient_eddy3d.md)) give each conductor once: two entries of one region between the same
 terminals have no impedance matrix and are refused. Name the region by its feature id, and the terminals by boundary names such as
 `rod.bottom` and `rod.top` (a feature's own faces on the domain's z planes).
+
+## Is a conductor's mesh fine enough for its skin depth?
+
+A run of `em.eddy_current3d`, [`em.induction_heating3d`](em_induction_heating3d.md) or, at the highest frequency of its sine
+drives, [`em.transient_eddy3d`](em_transient_eddy3d.md) warns with `W-SKIN-DEPTH` (at `mesh.element_size`; `--strict` ends with
+3, and `physics.<name>.accept` acknowledges it) when
+
+```text
+q = mean of h^2 / delta^2 over the conducting tetrahedra, weighted by their loss > 0.65
+```
+
+with h² the mean square of a tetrahedron's edges and δ = √(2/(ωμσ)). Coarse elements deep in a conductor, where no current
+flows, do not count. The loss was off by 0.045 q to 0.06 q on 180 rods up to q = 3, and by up to 0.25 of either sign beyond. The
+message names the region with the largest part and a size for its elements.
+
+| Judged on 160 new random rods, a wire between walls or a rod in a coil, 0.3 to 12 skin depths in radius | Threshold | Measured |
+|---|---|---|
+| loss or resistance off by more than 0.05 without the warning | none on rods whose facets cut at most 1 % of the area | 0 of 22; of all 71, 0 |
+| anything within 0.02 with it | ≤ 5 % | **not met**: 3 of 24, two of them right by chance with 0.2 to 0.3 elements per skin depth |
+| 90 of the 92 warned rods solved again at the size to try (2 took over 170 s) | no warning, loss off by ≤ 0.05 | **not met**: 1 still warns; the largest error is 0.047 |
+
+Two rods had an inductance 0.051 and 0.053 low without the warning. On 40 sine-driven transients with 12 to 60 steps a period 1 of
+15 errors above 0.05 was silent (0.061, 17 steps a period), and 1 of 16 solved again stayed 0.083 off with 13 steps: the time step is
+not judged.
+
+Facets are another matter: a rod of 18 sides has 2 % less area, and 0.02 to 0.05 less loss in a coil at low frequency, without a
+warning. A `bh_model` counts with relative permeability 1, and drives other than sines are not judged.
 
 ## B-H curves
 
