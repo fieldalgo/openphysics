@@ -257,33 +257,43 @@ def _mortar(xs, slave_edges, normals, master_points, master_normals):
     project to sc, sd with normal gaps gc, gd.
     """
     pieces = []
-    for e, (i, j) in enumerate(slave_edges):
-        a = xs[i]
-        d = xs[j] - a
-        length = np.linalg.norm(d)
-        tangent, n = d / length, normals[e]
-        rel = master_points - a
-        s = rel @ tangent                       # (S, 2)
-        g = rel @ n                             # (S, 2)
-        lo, hi = s.min(axis=1), s.max(axis=1)
-        ok = (np.minimum(hi, length) - np.maximum(lo, 0) > 1e-12 * length) & (hi - lo > 1e-12 * length)
-        if master_normals is not None:
-            ok &= master_normals @ n < 0
-        cand = np.flatnonzero(ok)
-        if not len(cand):
+    if not len(slave_edges):
+        return pieces
+    edges = np.asarray(slave_edges)
+    starts, along = xs[edges[:, 0]], xs[edges[:, 1]] - xs[edges[:, 0]]
+    # the segments that may overlap each edge, wide enough for any rounding; the tests below then decide
+    square = np.einsum("ej,ej->e", along, along)[:, None]
+    ends = [(master_points[None, :, k, 0] - starts[:, None, 0]) * along[:, None, 0]
+            + (master_points[None, :, k, 1] - starts[:, None, 1]) * along[:, None, 1] for k in range(2)]
+    slack = 1e-6 * (square + np.abs(ends[0]) + np.abs(ends[1]))
+    near = (np.maximum(*ends) > -slack) & (np.minimum(*ends) < square + slack)
+    if master_normals is not None:
+        near &= normals @ master_normals.T < 0
+    for e, (a, d, n) in enumerate(zip(starts, along, normals)):
+        some = np.flatnonzero(near[e])
+        if not len(some):
             continue
-        cuts = np.unique(np.clip(np.concatenate([[0, length], s[cand].ravel()]), 0, length))
+        length = float(np.linalg.norm(d))
+        rel = master_points[some] - a
+        small = 1e-12 * length
+        cand = []                               # (segment, lo, hi, its ends' s, its ends' g)
+        for m, (sc, sd), (gc, gd) in zip(some.tolist(), (rel @ (d / length)).tolist(), (rel @ n).tolist()):
+            lo, hi = (sc, sd) if sc < sd else (sd, sc)
+            if min(hi, length) - max(lo, 0.0) > small and hi - lo > small:
+                cand.append((m, lo, hi, sc, sd, gc, gd))
+        cuts = sorted({0.0, length, *(min(max(c, 0.0), length) for one in cand for c in one[1:3])})
         for s0, s1 in zip(cuts[:-1], cuts[1:]):
-            if s1 - s0 <= 1e-12 * length:
+            if s1 - s0 <= small:
                 continue
             mid = (s0 + s1) / 2
-            here = cand[(lo[cand] <= mid) & (hi[cand] >= mid)]
-            if not len(here):
-                continue
-            r = (mid - s[here, 0]) / (s[here, 1] - s[here, 0])
-            gap = g[here, 0] + r * (g[here, 1] - g[here, 0])
-            m = here[np.argmin(np.abs(gap))]
-            pieces.append((e, m, s0, s1, s[m, 0], s[m, 1], g[m, 0], g[m, 1]))
+            best = None
+            for m, lo, hi, sc, sd, gc, gd in cand:
+                if lo <= mid <= hi:
+                    gap = abs(gc + (mid - sc) / (sd - sc) * (gd - gc))
+                    if best is None or gap < best:
+                        best, piece = gap, (e, m, s0, s1, sc, sd, gc, gd)
+            if best is not None:
+                pieces.append(piece)
     return pieces
 
 
