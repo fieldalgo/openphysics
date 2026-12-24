@@ -105,11 +105,12 @@ On the next finer mesh the spinning disc is within 1.4e-3.
 **Registered, not met:** a heat flux with two and with seven waves around the rim was to converge with order 1.7 to within 1 %. Two waves reached
 0.12 % with order 1.31, seven waves 2.2 % with order 1.23. The registered meshes were refined in the plane but kept one axial cell 0.1 thick, so
 their tetrahedra became more and more stretched. The whole wheel, assembled independently on the same mesh, has the same error to 6e-15, so it does not come from the
-cyclic symmetry. When the thickness was made to fall with the cells, after this result, the orders were 2.00 and 1.94 and the errors 0.05 % and 0.97 %.
+cyclic symmetry. With a thickness that falls with the cells (chosen after the result) the orders were 2.00 and 1.94 and the errors 0.05 % and 0.97 %.
+**Refine through the thickness too**: a single layer of cells that stays thick while the plane is refined costs most of an order.
 
 Faults were put into the code on purpose: reversed phase in the joint, missing rotation, cut-face loads or mass counted twice, wrong treatment of the axis or of index N/2, wrong
-Fourier factors, loose parts not counted. The tests caught each of them. They did not catch the removal of the check for missed copies of a
-frequency, because the search missed none in these cases. Reversing the phase everywhere only renames the indices and is no fault.
+Fourier factors, loose parts not counted. The tests caught each of them. The check for missed copies of a
+frequency was never needed, even with 24 identical blocks in one sector; its test makes the search drop a copy. Reversing the phase everywhere only renames the indices and is no fault.
 
 ## Limits
 
