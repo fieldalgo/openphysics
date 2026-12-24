@@ -99,7 +99,7 @@ def test_m18_two_load_curves_carry_the_run_warning_and_strict_refuses():
     (w,) = [w for w in result.run_warnings if w["code"] == "W-MAGNITUDE"]
     assert w["last_run"] is True and w["acknowledged"] is None
     line = next(x for x in result.report().splitlines() if x.lstrip().startswith("E = "))
-    assert "(unacknowledged in the last run: W-MAGNITUDE)" in line
+    assert "(unacknowledged in the last run: W-MAGNITUDE, W-P1-LOCKING)" in line    # the 1 mm P1 bar locks too
     runs = []
     with pytest.raises(FitError) as caught:
         fit(spec, strict=True, on_run=lambda point, summary: runs.append(point))
