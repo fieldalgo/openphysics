@@ -170,11 +170,65 @@ def test_injection_b_the_windows_are_the_last_two_tenths():
     assert kind.steady_measures(t, mass, force, 1.0)["settled"] is False
 
 
-def test_injection_d_the_force_scale_is_the_largest_per_tag():
+def test_y4_a_body_force_doubling_is_caught_with_its_own_scale():
+    t, mass, force = records(tags=3)
+    force[:, 0, 0], force[:, 1, 0] = -2e5, 2e5                 # long duct walls
+    force[:, 2, 0] = 1.6e3                                     # a body
+    pressure = np.zeros((len(t), 3))
+    pressure[:, 0] = pressure[:, 1] = 2e5
+    pressure[:, 2] = 4e4                                       # the body's own integral of p
+    grow = t > 0.9
+    force[grow, 2, 0] *= 1 + (t[grow] - 0.9) / 0.1              # doubles linearly over W2 only
+    own = kind.steady_measures(t, mass, force, 1.0, pressure=pressure)
+    assert own["settled"] is False and "force_drift" in own["reason"]
+    # injection (h): the old largest-boundary scale misses it
+    f1 = force[(t > 0.8) & (t <= 0.9)].mean(axis=0)
+    f2 = force[t > 0.9].mean(axis=0)
+    largest = np.linalg.norm(f2, axis=-1).max()
+    assert np.linalg.norm(f2[2] - f1[2]) / largest < 1e-2                  # 4e-3 against the duct walls
+
+
+def test_m2_the_range_is_per_component_and_injection_i():
     t, mass, force = records()
-    force[t > 0.9, 1, 0] *= 1.02                              # tag 1 changes by 2% of itself, 1.3% of the largest
-    m = kind.steady_measures(t, mass, force, 1.0)
-    assert m["force_drift"] == pytest.approx(0.04 / 3.0, rel=1e-6) and m["settled"] is False
+    force[:, 1, 0] = 100.0
+    force[:, 1, 1] = 19.0 * np.sin(2 * np.pi * t / 0.05)       # lift +-19 on a drag of 100
+    pressure = np.full((len(t), 2), 1e3)
+    m = kind.steady_measures(t, mass, force, 1.0, pressure=pressure)
+    assert m["force_amplitude"] == pytest.approx(38.0 / 1e3, rel=1e-2) and m["settled"] is False
+    magnitude = np.ptp(np.linalg.norm(force[t > 0.9, 1], axis=-1)) / 1e3         # |F|: second order
+    assert magnitude < 2e-2
+
+
+def test_m3_the_mass_scale_has_a_floor_and_injection_j():
+    t, mass, force = records(flow=0.0)
+    mass[:, 0] = 8e-14 * np.sin(t * 50)                        # rounding at an open side of gas at rest
+    mass[:, 1] = 0.0
+    floored = kind.steady_measures(t, mass, force, 1.0, mass_floor=1e-6 * 1.16 * 347 * 0.3)
+    assert floored["mass_flow_drift"] < 1e-6 and floored["settled"] is True
+    bare = kind.steady_measures(t, mass, force, 1.0, mass_floor=0.0)
+    assert bare["settled"] is False
+
+
+def test_h2_nothing_to_measure_is_not_judged():
+    t = np.linspace(0.001, 1.0, 1000)
+    m = kind.steady_measures(t, np.zeros((1000, 0)), np.zeros((1000, 0, 2)), 1.0, pressure=np.zeros((1000, 0)))
+    assert m["settled"] is None and m["reason"] == "nothing to measure"
+
+
+def test_the_window_is_at_least_a_round_trip_and_not_over_half_the_run():
+    t, mass, force = records()
+    assert kind.steady_window(1.0, 0.01) == pytest.approx(0.1)
+    assert kind.steady_window(1.0, 0.08) == pytest.approx(0.16)
+    m = kind.steady_measures(t, mass, force, 1.0, t_a=0.13)       # 2 w = 0.52 > T/2
+    assert m["settled"] is None and m["reason"] == "window"
+    assert kind.steady_measures(t, mass, force, 1.0, t_a=0.12)["settled"] is True
+
+
+def test_m4_a_supersonic_exit_lifts_the_no_inflow_rule():
+    rest = {"background": (1.0, 0.0, 0.0, 1e5)}
+    p = {"subsonic_inflow": {"a": {"total_pressure": 1e5}}, "subsonic_outflow": {"b": {"pressure": 1.2e5}},
+         "supersonic_outflow": ["c"]}
+    assert kind.no_inflow(p, rest) is None
 
 
 def test_a_closed_domain_has_no_mass_measures_and_too_few_steps_none():
@@ -235,7 +289,7 @@ def test_a4_the_boundary_summary(short_duct):
     assert summary["boundary_mean_pressure"]["right"]["unit"] == "Pa"
     assert 0 < summary["boundary_mean_mach_number"]["right"] < 1
     assert summary["boundary_force_per_depth"]["bottom"]["unit"] == "N/m"
-    assert summary["boundary_window"]["part"] == "the last tenth of the run"
+    assert summary["boundary_window"]["part"] == "the judged window (max(T/10, 2 t_a))"
 
 
 def test_v5_the_transit_rule_at_its_boundary():
@@ -303,3 +357,20 @@ def test_v1_five_acoustic_transits_are_not_judged():
     assert m["settled"] is None and m["acoustic_transits"] == pytest.approx(5.0)
     words = [d.message for d in doc.diagnostics if d.code == "W-NOT-STEADY"]
     assert len(words) == 1 and words[0].startswith("not judged")
+
+
+def test_h1_strict_ends_with_3_on_a_run_that_is_not_steady_and_0_with_accept(tmp_path, capsys):
+    import json
+    from simcase.cli import main
+    tree = converging(transits=1.5)
+    codes_seen = []
+    for name, accept in (("plain", None), ("accepted", {"W-NOT-STEADY": "a start-up run, read as such"})):
+        if accept:
+            tree["physics"]["gas"]["accept"] = accept
+        folder = tmp_path / name
+        folder.mkdir()
+        path = folder / "model.json"
+        path.write_text(json.dumps(tree), encoding="utf-8")
+        codes_seen.append(main(["run", "--strict", "-q", str(path), "-o", str(folder / "out")]))
+        capsys.readouterr()
+    assert codes_seen == [3, 0]
