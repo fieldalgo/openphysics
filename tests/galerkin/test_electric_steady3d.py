@@ -130,6 +130,25 @@ def test_unanchored_component():
     assert result.inward_electric_power == pytest.approx(5.)
 
 
+def test_the_system_is_factored_as_symmetric(monkeypatch):
+    """One factor, with the symmetric ordering, for the two solves of a terminal away from the datum."""
+    from galerkin.core import solve
+    calls = []
+    monkeypatch.setattr(solve, "spd_splu", lambda A, f=solve.spd_splu: calls.append(abs(A - A.T).max()) or f(A))
+    result = _solve(box_mesh(1., 1., 1., 3, 3, 3), 2.)
+    assert len(calls) == 1 and calls[0] <= 1e-15
+    assert abs(sum(result.inward_current.values())) <= 1e-13 * max(result.inward_current.values())
+
+
+@pytest.mark.parametrize("ratio", [1e8, 1e16, 1e300])
+def test_a_nearly_loose_conductor_is_refused(ratio):
+    """A conductor without a terminal in a medium that is far poorer: no factor resolves its potential."""
+    mesh = box_mesh(1., 1., 1., 6, 6, 6)
+    inside = np.all(abs(mesh.nodes[mesh.tets].mean(axis=1) - .5) < 1/6 + 1e-9, axis=1)
+    with pytest.raises(ValueError, match="singular electric system|power balance|free residual"):
+        _solve(mesh, np.where(inside, ratio, 1.))
+
+
 @pytest.mark.parametrize("volts", [{"x0": 1e300, "x1": 0.}, {"x0": 0., "x1": 1e300}, {"x0": 1e300, "x1": -1e300}])
 def test_an_overflowing_solution_is_refused_without_a_numpy_warning(volts):
     """The finite check names the overflow; nothing reaches the caller as a RuntimeWarning first."""

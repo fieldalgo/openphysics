@@ -39,6 +39,10 @@ thermal = solve_steady_heat_3d(
 | `inward_current` | Face tag → A, positive into the body |
 | `joule_power`, `inward_electric_power` | W integrated over the volume and W supplied by the terminals |
 
+The system is factorized directly, as a symmetric positive definite one (the ordering of the 3D heat and electrostatic solves). A
+`joule.steady3d` document of 73,955 nodes takes about 20 s and 1.1 GiB on one thread, and the work grows roughly with the square of the node
+count. A conductor surrounded by a medium 1e8 times poorer, without a terminal of its own, is refused by the power balance.
+
 The solver sums reactions from the assembled stiffness matrix at each terminal.
 The supplied power is Σ Vₖ Iₖ, computed relative to a voltage datum per connected
 component to avoid cancellation under a common voltage shift. A terminal away
