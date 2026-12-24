@@ -73,7 +73,10 @@ For the modified vector potential `A` (`E = -dA/dt - sum_k V_k grad phi0_k`):
   positions, with the circuit unknowns last; on smaller and thinner meshes it is SuperLU's minimum-degree order. A factor
   with a rounding-sized pivot, or with a backward error above 1e-10 on a check solve, is made again in the minimum-degree
   order with partial pivoting, which factored small and circuit-driven cases until 2026-12-24. A voltage-driven coil around
-  a block, with 23,384 cotree unknowns, factors in 0.53 s instead of 13 s. Results changed by rounding.
+  a block, with 23,384 cotree unknowns, factors in 0.53 s instead of 13 s. In 30,209 solves of
+  the tests the edge values changed by at most 4.3e-9 of the largest, after a source was switched off, and a conductor's
+  voltage or a coil's current, which can be a small difference of large terms, by at most 2.1e-7. There the answers with
+  either factor were about equally far from a refined one.
 
 Displacement current is neglected. `sigma` and `mu_r` are real, linear and constant per tetrahedron.
 
