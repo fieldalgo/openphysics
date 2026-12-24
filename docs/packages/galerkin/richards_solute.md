@@ -64,17 +64,25 @@ res.concentration["chloride"]              # (S+1, N) mol/m^3
   rate, so the rain part is given separately by `atmospheric_rain={tag: rain}` (the forms of
   `potential_inward_volumetric_flux`), or a tag is declared `"potential"` (pure rain) or `0.0` (pure evaporation).
   A tag whose potential is a constant declares itself; any other tag without an entry is refused, and a step whose
-  rain part and potential give a negative rain or evaporation at a node is refused, naming the node and step.
+  rain part and potential give a negative rain or evaporation at a node is refused, naming the node and step. Only
+  a tag that brings rain needs an `inflow_concentration`.
+- **Nodes two atmospheric tags share** take each tag's concentration weighed by that tag's own rain at the node, and
+  split the node's rates among the tags by the same weights (post hoc, review: a plain mean let the salt of a
+  drizzle beside a downpour enter 3.5 times too strongly).
 - **The deposit.** At a dry node (the soil there is drier than `critical_pressure_head`, so the flow takes no water
   in) the rain evaporates at once and leaves its salt on the surface: it is kept as a deposit `D_i`
   (`deposited_species_per_depth`, per node), counted in the balance, and dissolves into the node's water
   at the first substep in which the node is no longer dry. While a node holds a deposit its concentration is not
   defined and `concentration` holds NaN there; the minimum, maximum and negative counts use the finite values.
-- **Inflow concentrations** are a constant or a callback `(t)` whose 3-point Gauss–Legendre step mean is taken.
-  The solute entering in a step is the step mean of `c` times the step mean of the water: a concentration pulse and
-  a rain pulse inside one step are averaged separately.
+- **Inflow concentrations** are a constant, an object with `integral(t0, t1)` (its exact step mean; simcase passes
+  its tables so), or a callback `(t)` whose 3-point Gauss–Legendre step mean is taken (post hoc, review: that rule
+  missed a short pulse between its points or counted it several times). The solute entering in a step is the step
+  mean of `c` times the step mean of the water: a concentration pulse and a rain pulse inside one step are averaged
+  separately.
 - `prescribed_concentration={tag: {name: value or callback (points[, t])}}` holds `c` at the tag's nodes (first-type
-  inlet); its solute is read from the residual of those rows.
+  inlet) for that solute only. The solute it takes in is the residual of those rows; it is the tag's
+  `inward_species_rate_per_depth`, shared equally among the tags that hold a node (post hoc, review: a held tag of
+  one solute set every other solute to 0 there, and the inflow was booked in no public rate).
 
 ## Results and warnings
 
@@ -90,11 +98,25 @@ out: no molecular diffusion); and `transport_substeps`, `maximum_courant_number`
   `100 eps` times the sum of `|(S_i + P_i) c_i|`.
 - **Numerical dispersion.** The upwind scheme adds about `|q| l/2` along the flow (`l` the element's streamline
   length) and backward Euler `|q| |v| delta/2`; their ratio to the physical dispersion is reported always. Above
-  `NUMERICAL_DISPERSION_RATIO_LIMIT` = 0.22 a front's spread is 10 % too wide, and `warnings` says so with the
-  number. Across the flow the upwind scheme adds crosswind dispersion; its ratio is
-  `CROSSWIND_FACTOR |q| l_perp/(2 (theta D)_T)`, `CROSSWIND_FACTOR` = 0.706, with the same limit. On elements
+  `NUMERICAL_DISPERSION_RATIO_LIMIT` = 0.22 a front's spread is 10 % too wide (`sqrt(1 + r) - 1` at ratio `r`), and
+  `warnings` says so with the number and the direction. Across the flow the upwind scheme adds crosswind dispersion;
+  its ratio is `CROSSWIND_FACTOR |q| l_perp/(2 (theta D)_T)`, `CROSSWIND_FACTOR` = 0.706, with the same limit. It is
+  weighed by the solved gradient, `rho_T D_T |g_perp| / (D_L |g_par| + D_T |g_perp|)`, and counts only where the
+  gradient across the flow is at least `TRANSVERSE_GRADIENT_SHARE` = 0.1 of the body's largest gradient (post hoc,
+  review: a vertical column, where nothing spreads sideways, warned at 3.25; it reads 0.019 now). On elements
   elongated along the flow the transverse ratio overstates the crosswind part by about 2 (H2 below), so the warning
   comes early there, never late in the cases checked.
+- **Under an evaporating surface** (post hoc, review) upwind can underestimate the salt built up beneath it even at a
+  small ratio: in a steady layer the error per cell is `r Pe`. The measure `E = sum r |d ln c|` over the elements
+  where water rises against gravity and `c` is above its water-weighted mean, per unit of atmospheric length, warns
+  above `EVAPORATION_LAYER_LIMIT` = 0.2. On the review's 100-day loam column the surface salt was low by about
+  `EVAPORATION_LAYER_ERROR_SHARE` = 0.15 `E` (E 0.635, 0.47 and 0.381 at nz 30, 45 and 60, for 10, 7 and 5 %), so the
+  limit is about 3 %. In a short build-up it overstates: the example reads 0.136 at nz 100, where upwind is within
+  0.4 % of central.
+- **The supplied range** (post hoc, review). Where no water evaporates, no deposit dissolves and (for the lower end)
+  nothing decays, the concentration stays within the range of its initial, inflow and prescribed values; when it
+  leaves that range by more than `RANGE_TOLERANCE` = 1e-6 of the range's largest magnitude, `warnings` says so. Central
+  advection at a front sharper than the mesh overshoots so (2.246 against an inflow of 2 in the review's case).
 - **Negative concentrations** are not clipped. `NegativeConcentrationWarning` (the species engine's class and
   tolerance, 1e-3 of the solute's largest |c|) names each solute that falls below it. Dispersion on obtuse or
   anisotropic elements and central advection can make them; upwind advection with storage cannot.
