@@ -117,7 +117,7 @@ def sent(direction, drive="traction", length=7.0):
     return [str(w.message) for w in caught if w.category is WavelengthWarning]
 
 
-@pytest.mark.parametrize("drive", ["traction", "velocity", "body force"])
+@pytest.mark.parametrize("drive", ["traction", "velocity"])
 def test_a_drive_along_its_face_is_judged_by_the_shear_speed(drive):
     """The shear speed is 0.62 of the bar speed: the same pulse is that much shorter, and falls behind 4.2 times as much."""
     aside = sent((0, 1, 0), drive)
@@ -139,3 +139,43 @@ def test_the_part_along_faces():
     part = wr.along(mesh.nodes, x0)
     on = np.unique(x0)
     assert np.allclose(part[on], np.diag([0.0, 1.0, 1.0])) and not part[np.setdiff1d(np.arange(8), on)].any()
+
+
+@pytest.mark.parametrize("steady", [1.0, 3.0])
+def test_a_short_pulse_on_a_steady_load_is_reported(steady):
+    """The load comes on slowly, over 40 cells. The pulse alone keeps 0.7 of its height, and does so on the steady load."""
+    def history(t):
+        return steady*min(t/40.0, 1.0) + pulse(5.0)(t - 45.0)
+    peak, said = bar(history, 130.0)
+    assert 1 + steady - 0.45 < peak < 1 + steady - 0.2 and len(said) == 1 and "a pulse or vibration on its history" in said[0]
+    assert not bar(lambda t: steady*min(t/40.0, 1.0) + pulse(24.0)(t - 45.0), 150.0)[1]
+
+
+def test_what_stands_on_a_history():
+    t = np.arange(4000.0)[:, None]
+    ramp = np.minimum(t/1000, 1.0)
+    bump = np.where(np.abs(t - 2000) < 50, 0.5 + 0.5*np.cos(np.pi*(t - 2000)/50), 0.0)
+    assert not wr.pulses(ramp) and not wr.pulses(np.ones_like(t)) and not wr.pulses(np.zeros_like(t))
+    part, share = wr.pulses(ramp + bump)[-1]
+    assert share == pytest.approx(0.5, abs=0.05) and np.abs(part - bump).max() < 0.1
+    vibration = 0.5*np.sin(2*np.pi*t/80)
+    for part, share in wr.pulses(4 + vibration)[-1:]:
+        assert share == pytest.approx(1/9, rel=0.1) and wr.middle_frequency(part, 1.0) == pytest.approx(1/80, rel=0.05)
+
+
+def test_a_body_force_counts_by_the_velocity_it_gives_and_only_where_a_face_is_held():
+    """A pulse on the whole body at once sends a front as long as the pulse, which then stays, from the held face; a fast vibration a short
+    wave. Without a held face it moves the body as a whole."""
+    def said(history, held=True, comp=0):
+        mesh = box_mesh(40.0, 1.0, 1.0, 40, 1, 1)
+        near = np.flatnonzero(np.isclose(mesh.nodes[:, 0], 0.0))
+        d = 1e-6*np.eye(3)[comp]
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            solve_explicit_dynamics_3d(mesh, youngs_modulus=1.0, poisson_ratio=0.0, mass_density=1.0, time=[0.0, 40.0, 80.0],
+                                       body_force_density=lambda x, t: np.tile(history(t)*d, (len(x), 1)),
+                                       prescribed_displacement={(int(k), 0): 0.0 for k in near} if held else None)
+        return [w for w in caught if w.category is WavelengthWarning]
+    assert not said(pulse(6.0)) and not said(lambda t: 1.0)
+    assert said(lambda t: math.sin(2*math.pi*t/5.0))
+    assert not said(lambda t: math.sin(2*math.pi*t/5.0), held=False) and not said(lambda t: math.sin(2*math.pi*t/5.0), comp=1)

@@ -1594,14 +1594,14 @@ def _prescribed(mapping, name, n):
 
 def _held_along(points, faces, keys):
     """[(N,), ...] per component c: the share of a motion in c that is along the faces whose nodes are all prescribed in c, at every
-    node (0 without such a face), and the mean of it over those faces' nodes (0 without any)."""
+    node (0 without such a face), and the mean of it over those faces' nodes (NaN without any)."""
     shares, means = [], []
     for c in range(3):
         held = np.zeros(len(points), dtype=bool)
         held[[k//3 for k in keys if k % 3 == c]] = True
         mine = faces[held[faces].all(axis=1)]
         shares.append(_wave_resolution.along(points, mine)[:, c, c])
-        means.append(float(shares[c][np.unique(mine)].mean()) if len(mine) else 0.0)
+        means.append(float(shares[c][np.unique(mine)].mean()) if len(mine) else np.nan)
     return shares, means
 
 
@@ -1646,17 +1646,22 @@ class _Loads:
 
     def drives(self, points, held):
         """``(name, its resultant as a function of time, False, its share along its faces)`` of every load, as
-        ``_wave_resolution.report`` takes them; a body force counts against ``held``, the share per component of the held faces."""
+        ``_wave_resolution.report`` takes them; a body force counts against ``held``, the share per component of the held faces, and not in
+        a component that no face is held in: there it moves the body as a whole."""
+        held = np.asarray(held)
+        kept = np.isfinite(held)
         out = []
         for name, faces, (nodes, weights, history) in zip(self.names, self.along, self.terms):
             if faces is None:
                 def side(t, v):
-                    return float(np.asarray(held) @ v**2/max(v @ v, 1e-300))
+                    return float(np.where(kept, held, 0.0) @ v**2/max(v @ v, 1e-300))
             else:
                 def side(t, v, weights=weights, history=history, part=_wave_resolution.along(points, faces)[nodes]):
                     f = np.broadcast_to(history(t), (len(weights), 3))
                     return float(weights @ np.einsum("ni,nij,nj->n", f, part, f)/max(weights @ np.sum(f*f, axis=1), 1e-300))
-            out.append((name, lambda t, weights=weights, history=history: np.sum(weights[:, None]*history(t), axis=0), False, side))
+            counted = kept if faces is None else np.ones(3)
+            out.append((name, lambda t, weights=weights, history=history, counted=counted: counted*np.sum(weights[:, None]*history(t), axis=0),
+                        None if faces is None else False, side))
         return out
 
     def __call__(self, t, n):

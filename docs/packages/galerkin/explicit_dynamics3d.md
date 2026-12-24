@@ -1464,7 +1464,9 @@ Post hoc, after the first review:
   load or a prescribed motion (half of the spectral energy of its history lies above it) falls behind by more than 0.05 rad on one way
   through the body, (k h)²/24 · k L summed over the regions. The wave speed is that of a bar, √(E/ρ). It is the slower shear speed
   √(G/ρ) when more than a tenth of the drive's square is along the face it acts on (a body force: along the held faces), about 18° from
-  the normal. In 40 random bars of one or two materials all 16 whose peak was more than
+  the normal. A pulse or vibration that stands on a steadier load is looked at by itself, its lag times its part of the load. A uniform
+  body force counts by the velocity that it gives while a wave crosses the body and returns, and only in directions that a face is held in.
+  In 40 random bars of one or two materials all 16 whose peak was more than
   10 % off were reported, and 3 of the 16 within 3 %; two of those three arrived late, with the right peak.
   In 36 random blocks of 8 to 14 elements a side, loaded on one face along its normal, across it or slanted and compared with elements of
   half the size, 13 of the 17 whose peak differed by more than 10 % were reported, and 1 of the 7 within 3 %. The 4 not reported (by 11 to
@@ -1472,6 +1474,8 @@ Post hoc, after the first review:
   `mechanics.explicit_dynamics3d` document says of such a load that [its front rings](../simcase/mechanics_explicit3d.md#step-fronts-ring).
   **Registered criterion not met:** at most 10 % of the bars right within 3 % were to be reported, and none of the blocks off by more
   than 10 % missed.
+  In 40 new random bars with a pulse, a burst or a vibration on a steady traction all 4 off by more than 10 % were reported, and with 20
+  held bars under such body forces 1 of the 28 whose whole history was right within 5 %.
   A steady load, however suddenly applied, is not reported, though its front is smeared all the same. Impacts, initial velocities, moving
   rigid surfaces and later reflections are not looked at: there, compare two meshes.
 - **Strain-energy rounding at small strain.** The energy functions of `hyperelasticity3d` are reused
