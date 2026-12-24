@@ -90,8 +90,8 @@ def test_terms_do_not_depend_on_the_units(length, time, tolerance):
 
 @pytest.mark.parametrize("length, time", [(2.0 ** 10, 1.0), (2.0 ** -10, 1.0), (1.0, 2.0 ** 10), (1.0, 2.0 ** -10)])
 def test_complex_step_derivatives_do_not_depend_on_the_units(length, time):
-    """The derivatives by an unscaled complex step are bit-identical for powers of two. Slopes below 1e-250 are left
-    out: times the step 1e-30 and the products inside the model they fall into the subnormal numbers."""
+    """The derivatives by an unscaled complex step are bit-identical for powers of two, the
+    exact zeros of the saturated blending functions included: one that underflowed by the units changed the matrix's pattern."""
     q = _points()
     g, dg = q["w"] ** -0.5, -0.5 * (q["w"] ** -1.5)[:, None] * q["dw"]
     fields = {"k": q["k"], "g": g, "dk": q["dk"], "dg": dg, "S": q["S"], "Om": q["Om"]}
@@ -111,8 +111,7 @@ def test_complex_step_derivatives_do_not_depend_on_the_units(length, time):
     for which in fields:
         base, new = slopes({}, which), slopes(units, which)
         for name in results:
-            resolved = (np.abs(base[name]) > 1e-250) | (np.abs(new[name]) > 1e-250)
-            assert np.array_equal(base[name][resolved], new[name][resolved]), (which, name)
+            assert np.array_equal(base[name], new[name]), (which, name)
 
 
 def test_complex_step_derivatives_match_differences():

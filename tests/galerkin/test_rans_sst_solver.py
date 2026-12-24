@@ -53,6 +53,15 @@ def test_the_solution_is_bit_identical_in_units_of_powers_of_two():
         assert np.array_equal(other.pressure, base.pressure * mass / (length * time**2))
 
 
+def test_the_velocity_does_not_depend_on_the_density_at_the_same_viscosity_nu():
+    """U3 on the short channel: rho 1 against 998."""
+    heavy, light = sc.short_channel(), sc.short_channel(mass=1.0 / 998.0)
+    assert light.iteration_count == heavy.iteration_count
+    for name in ("velocity", "turbulent_kinetic_energy", "inverse_root_dissipation_rate"):
+        a, b = getattr(heavy, name), getattr(light, name)
+        assert np.max(np.abs(a - b)) <= 1e-8 * np.max(np.abs(a)), name
+
+
 def test_walls_and_the_result():
     result = sc.short_channel()
     n = len(result.mesh.nodes)

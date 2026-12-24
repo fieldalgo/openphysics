@@ -54,7 +54,8 @@ _PART, _WORKERS = 128, 1        # rows of a Jacobian evaluated together, and thr
 _CAPTURING = 1.0                # the coefficient of the discontinuity capturing of k and g across the flow
 _LARGEST_RATIO = 3.0            # of g after a step of the iteration to g before it, and its inverse
 _SMALLEST_K = 0.01              # a step may take k below 0 by this part of the largest k
-_ARGUMENT_CAP = 10.0            # tanh(x^2) and tanh(x^4) are 1 to rounding beyond it
+_TANH_CAP = 40.0                # tanh is 1 to rounding beyond it, and its slope 4 exp(-80); a slope that underflows would be 0 or
+                                # not by the units, and with it an entry of the matrix
 
 
 class SstTerms(NamedTuple):
@@ -110,9 +111,9 @@ def sst_terms(k, g, k_gradient, g_gradient, strain_rate, vorticity, distance, vi
     positive = np.real(cross) > 0
     size = np.where(np.real(k) >= 0, k, -k)                                 # see the docstring
     capped = np.where(positive, 4.0 * SIGMA_W2 * size / (np.where(positive, cross, 1.0) * distance ** 2), np.inf)
-    arg1 = _smaller(_smaller(_larger(turbulent, viscous), capped), _ARGUMENT_CAP)
-    arg2 = _smaller(_larger(2.0 * turbulent, viscous), _ARGUMENT_CAP)
-    f1, f2 = np.tanh(arg1 ** 4), np.tanh(arg2 ** 2)
+    arg1 = _smaller(_smaller(_larger(turbulent, viscous), capped), _TANH_CAP)
+    arg2 = _smaller(_larger(2.0 * turbulent, viscous), _TANH_CAP)
+    f1, f2 = np.tanh(_smaller(arg1 ** 4, _TANH_CAP)), np.tanh(_smaller(arg2 ** 2, _TANH_CAP))
 
     def blend(inner, outer):
         return f1 * inner + (1.0 - f1) * outer
@@ -122,7 +123,7 @@ def sst_terms(k, g, k_gradient, g_gradient, strain_rate, vorticity, distance, vi
     production = _smaller(nu_t * strain_rate ** 2, PRODUCTION_LIMIT * BETA_STAR * kp * omega)
     diffusivity = viscosity + sigma_omega * nu_t
     g_source = (0.5 * beta / gp - 3.0 * diffusivity * np.sum(g_gradient * g_gradient, axis=-1) / gp
-                - 0.5 * gamma * gp ** 3 * strain_rate ** 2 + 2.0 * (1.0 - f1) * SIGMA_W2 * gp ** 2 * dot)
+                - 0.5 * gamma * (gp * gp * gp) * strain_rate ** 2 + 2.0 * (1.0 - f1) * SIGMA_W2 * gp ** 2 * dot)
     return SstTerms(nu_t, production, BETA_STAR * k * omega, blend(SIGMA_K1, SIGMA_K2), sigma_omega, beta, gamma,
                     f1, f2, g_source, active)
 
@@ -559,7 +560,7 @@ def _inverse_root(value, name):
         omega = np.asarray(omega, dtype=float)
         if not np.all(np.isfinite(omega) & (omega > 0)):
             raise ValueError(f"{name} must be > 0 (1/s)")
-        return omega ** -0.5
+        return 1.0 / np.sqrt(omega)                                         # rounded exactly, so that units of powers of 4 are exact
     return (lambda x, y: convert(value(x, y))) if callable(value) else float(convert(value))
 
 
