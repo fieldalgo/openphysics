@@ -692,6 +692,9 @@ exp(−iωt).
   |p| (Pa, the default), arg p (degrees; no value where |p| is below 10⁻⁶ of the frequency's largest) and the
   sound pressure level SPL = 20 log10(|p| / (√2 · 20 µPa)) dB (|p| is the amplitude, so the level is re 20 µPa
   rms; a node with |p| = 0 has no level).
+  A document with [perforated plates](acoustics_perforated_plates.md) or [acoustic screens](acoustic_screens.md)
+  is refused by name (`E-CONTRACT` at the entry's `perforated_plates` or `acoustic_screens`): their faces split the
+  mesh and the page does not draw them yet; run it with simcase.
 - **Acoustic modes.** The values: each mode's natural frequency. The field: each mode's pressure shape (Pa, as
   simcase scales it: the largest nodal |p| is 1 Pa and the first node with |p| ≥ 0.1 Pa is positive).
 - **Records.** `em-driven3d-run-v1` keeps, per driven port, |E| and the three phases per surface triangle

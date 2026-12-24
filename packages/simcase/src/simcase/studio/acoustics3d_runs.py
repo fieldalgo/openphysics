@@ -49,8 +49,23 @@ MODE_WORDS = "frequency: 1 to {count}"
 EXPORTS = ()
 NO_SUCH_EXPORT = "no such export: cut.csv, surface.csv or run.json"
 
-read = w.read
 studio_words = w.studio_words
+
+#: the thin layers inside a 3D acoustic mesh that the 3D page cannot draw yet: their faces split the mesh, so the
+#: page's surface triangles lie on no tetrahedron face
+THIN_LAYERS = ("perforated_plates", "acoustic_screens")
+NOT_SHOWN = ("Studio's 3D page does not show perforated plates or acoustic screens yet: this document has {}. "
+             "Run it with simcase.")
+
+
+def read(doc: dict, refused) -> None:
+    """Read a document as Run does, after refusing by name the thin layers the 3D page does not draw."""
+    for name, entry in (doc.get("physics") or {}).items():
+        for key in THIN_LAYERS:
+            if isinstance(entry, dict) and entry.get(key):
+                path = f"physics.{name}.{key}"
+                raise refused(400, NOT_SHOWN.format(path), code="E-CONTRACT", path=path)
+    w.read(doc, refused)
 
 
 def check_on_mesh(doc: dict, mesh, refused) -> None:

@@ -34,7 +34,8 @@ BASE = {"physics2d": "physics2d", "transient-magnetics": "magnetics2d", "plates-
 SAID = {"multiphysics": ("This workspace does not run ",
                          "Studio runs heat transfer and optical modes in a multiphysics model; this model also has ",
                          "This view runs one point. "),
-        "plates-shells": ("Studio does not show named laminates or ply failure yet: ",)}
+        "plates-shells": ("Studio does not show named laminates or ply failure yet: ",),
+        "model3d": ("Studio's 3D page does not show perforated plates or acoustic screens yet: ",)}
 
 
 @pytest.fixture(scope="module")
