@@ -1098,9 +1098,10 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # W-CONDUCTIVITY-RESOLUTION of the steady heat documents (a temperature table steeper than the elements): 242 and 151 until then.
     # W-TIME-STEP of the transient heat documents (steps too long for the history): 243 and 152 until then.
     # W-CONVECTION-CORNER of the heat kinds (elements too long for the convection beside a fixed temperature): 244 and 153 until then.
-    assert len(codes) == 254
+    # W-FRAME-SUBDIVISION of the frame documents (too few parts for the modes asked for): 187 and 100 until then.
+    assert len(codes) == 255
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 58
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 160
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 161
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 36
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
