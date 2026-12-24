@@ -897,3 +897,20 @@ def test_w_avalanche_mesh_and_contact_are_late_codes(monkeypatch):
     codes = [(d.code, d.path) for d in doc.diagnostics if d.code.startswith("W-AVALANCHE")]
     assert ("W-AVALANCHE-MESH", "mesh.element_size") in codes and ("W-AVALANCHE-CONTACT", "physics.dev.contacts") in codes
     assert len(codes) == 2
+
+
+def test_strict_stops_on_the_avalanche_warnings_unless_they_are_accepted(tmp_path, capsys, monkeypatch):
+    """The review's item 2: --strict exits 3 on W-AVALANCHE-BREAKDOWN (here raised with the engine's limit lowered,
+    so that a cheap run passes it), and 0 once the document accepts it. The kind's own late diagnostic, under the
+    general rule of --strict for any warning found after the check."""
+    import galerkin.semiconductor as engine
+    from simcase.cli import main
+    monkeypatch.setattr(engine, "BREAKDOWN_MULTIPLICATION", 1.0)
+    tree = ionising()
+    tree["physics"]["dev"]["contacts"]["anode"]["voltage"] = {"unit": "V", "values": [-1.0]}
+    for name, code in (("plain", 3), ("accepted", 0)):
+        if name == "accepted":
+            tree["physics"]["dev"]["accept"] = {"W-AVALANCHE-BREAKDOWN": "a breakdown sweep, on purpose"}
+        (tmp_path / f"{name}.json").write_text(json.dumps(tree), encoding="utf-8")
+        assert main(["run", "--strict", str(tmp_path / f"{name}.json"), "--out", str(tmp_path / name)]) == code
+        assert ("W-AVALANCHE-BREAKDOWN" in capsys.readouterr().err) == (code == 3)
