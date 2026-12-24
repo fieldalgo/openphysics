@@ -657,9 +657,11 @@ def limit_contradictions(result):
     """L3, on the stored states only (no solve): ``{"a": (state, words) or None, "b": (state, words) or None}``.
 
     L3a: every state between two consecutive placed limit points (by ``after_step``) has its load factor within
-    their two load factors, to LIMIT_TOLERANCE max |λ| plus the larger bracket width; after the last placed limit λ
-    stays on its side (at most it after a maximum, at least it after a minimum); before the first, at most it when it
-    is a maximum. A limit is a maximum when its load factor is at least the mean of the two states it lies between.
+    their two load factors when one is a maximum and the other a minimum; at most the larger when both are maxima
+    (a minimum lies between them, placed or not: see unplaced_limits), at least the smaller when both are minima; to
+    LIMIT_TOLERANCE max |λ| plus the larger bracket width. After the last placed limit λ stays on its side (at most it
+    after a maximum, at least it after a minimum); before the first, at most it when it is a maximum. A limit is a
+    maximum when its load factor is at least the mean of the two states it lies between.
     L3b: a state s where λ turns (Δλ changes sign) with no change of the negative-eigenvalue count or the sign of
     det K from s − 1 to s + 1, and no limit point placed in those two steps, is a reversal. Each gives its first
     state. Arc length with the critical points searched only (else there are no indicators to read)."""
@@ -697,6 +699,10 @@ def limit_contradictions(result):
             found.append(beyond(range(0, int(first.after_step) + 1), None, first, tau + width(first)))
         for p, q in zip(limits, limits[1:]):
             low, high = (p, q) if float(p.load_factor) <= float(q.load_factor) else (q, p)
+            if maximum(p) and maximum(q):
+                low = None                              # a minimum lies between two maxima
+            elif not maximum(p) and not maximum(q):
+                high = None                             # a maximum lies between two minima
             found.append(beyond(range(int(p.after_step) + 1, int(q.after_step) + 1), low, high,
                                 tau + max(width(p), width(q))))
         end = limits[-1]
@@ -717,6 +723,34 @@ def limit_contradictions(result):
                            f"{k + 1}): the path reversed its direction or a limit point was missed")
             break
     return out
+
+
+def unplaced_limits(result):
+    """The first two placed limit points of the same class in a row, on the stored states only (no solve):
+    ``(state, words)`` or None. Two maxima in a row have a minimum between them that the path did not place, and two
+    minima a maximum; the words name the lowest (highest) state strictly between them, whatever its depth. Arc
+    length with the critical points searched only, and the same class test as limit_contradictions."""
+    s = result.solved
+    if result.inputs["control"] != "arc_length" or not result.inputs["critical_points"]:
+        return None
+    lam = np.asarray(s.load_factor, dtype=float)
+    last = len(lam) - 1
+    limits = sorted((c for c in result.critical_points() if c.kind == "limit"), key=lambda c: c.after_step)
+
+    def maximum(c):
+        a = int(c.after_step)
+        return float(c.load_factor) >= 0.5 * (lam[a] + lam[min(a + 1, last)])
+
+    for p, q in zip(limits, limits[1:]):
+        a, b = int(p.after_step), int(q.after_step)
+        if maximum(p) != maximum(q) or b <= a:
+            continue
+        between = range(a + 1, b + 1)
+        k = min(between, key=lambda i: lam[i]) if maximum(p) else max(between, key=lambda i: lam[i])
+        verb, what = ("falls", "minimum") if maximum(p) else ("rises", "maximum")
+        return a, (f"between the limit points placed after states {a} and {b} the load factor {verb} to "
+                   f"{lam[k]:.6g} (state {k}): a {what} there is not placed")
+    return None
 
 
 def _return_reason(result):
@@ -821,6 +855,11 @@ def _diagnostics(doc, result, path):
         doc.diagnostics.append(Diagnostic("W-LIMIT-POINT-CONTRADICTED", f"{path}.path", (
             f"{words}. The path's own states contradict its placed limit points: it may have reversed onto a "
             "branch it already followed or left its branch, or a limit point was missed; check with a smaller "
+            "path.arc_length.maximum (the check reads the stored states only)")))
+    unplaced = unplaced_limits(result)
+    if unplaced is not None:
+        doc.diagnostics.append(Diagnostic("I-LIMIT-POINT-UNPLACED", f"{path}.path", (
+            f"{unplaced[1]}. The list of limit points is incomplete there; place it with a smaller "
             "path.arc_length.maximum (the check reads the stored states only)")))
     end = _end_unstable(result)
     if end is not None:
