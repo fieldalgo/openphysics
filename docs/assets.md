@@ -34,6 +34,8 @@ validation run.
 | `docs/gallery/spinning_blade.png` | Drawn by `examples/galerkin/spinning_blade.py` (default meshes; the finest is drawn). Numbers in the [guide](packages/galerkin/rotating_modes3d_tutorial.md). Material values are approximate example inputs |
 | `docs/gallery/beam_pull_in.png` | Drawn by `examples/galerkin/beam_pull_in.py` (default meshes; the finest is drawn). Numbers in the [guide](packages/galerkin/electrostatic_actuation_tutorial.md). Material values are approximate example inputs |
 | `docs/gallery/graded_rod_lens.png` | Drawn by `examples/galerkin/graded_rod_lens.py` (shortest step). Numbers in the [guide](packages/galerkin/ray_tracing_tutorial.md). Material values are approximate example inputs |
+| `docs/gallery/chip_stack.png` | Drawn by `examples/simcase/chip_stack.py` from `thermal_chip_stack3d.json`. Numbers in the [guide](packages/simcase/thermal_steady3d_tutorial.md). Material values are approximate example inputs |
+| `docs/gallery/elastic_arm.png` | Drawn by `examples/simcase/elastic_arm.py` from `elastic_arm3d.json`. Numbers in the [guide](packages/simcase/mechanics_elasticity3d_tutorial.md). Material values are approximate example inputs |
 | `tests/gmshio/data/unit_square.geo`, `unit_square.msh` | Unit-square geometry and its mesh fixture, introduced together with the reader and assertions in commit `b2fe26a`; the `.geo` supplies the points, edges and physical tags |
 | `tests/gmshio/data/meshine_utf8_names.msh` | One tetrahedron written by meshine's `write_msh` (region `공동`, boundary `é`), 365 bytes of UTF-8; read by `tests/gmshio/test_gmshio_file_encoding.py` so gmshio's tests need not import meshine |
 
