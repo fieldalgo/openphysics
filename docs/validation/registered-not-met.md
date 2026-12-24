@@ -3169,23 +3169,39 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "A layer that loses its rise also shortens the temperature span the bend is measured against"
   - **Next action:** "The bend says that the mesh is too coarse, not by how much the temperatures are off."
   - **Impact:** Heat documents with material regions: not established: "the largest errors read far too large"
-- **Item** ([Convection beside a fixed temperature](../packages/simcase/thermal_regions2d.md#convection-beside-a-fixed-temperature)): Gate: No warning where the error is below 3 %; Cases: the same; Measured: 1 case of 1,430 warns, at 2.0 % (quadratic, h_c e/k = 6): **registered, not met**
+- **Item** ([Convection beside a fixed temperature](../packages/simcase/thermal_regions2d.md#convection-beside-a-fixed-temperature)): Gate: The same; Cases: 393 random plates, pads, slanted sides and inward corners with a source or a flux and T₀ within 1 to 10 K of T_amb; Measured: 137 of 138 warn; one at 7.1 % does not: **registered, not met**
   - **Cause:** not documented
   - **Next action:** not documented
-  - **Impact:** Heat documents with material regions: not established: "1 case of 1,430 warns, at 2.0 % (quadratic, h_c e/k = 6)"
-- **Item** ([Convection beside a fixed temperature](../packages/simcase/thermal_regions2d.md#convection-beside-a-fixed-temperature)): Gate: The estimate is 0.6 to 1.6 times the excess where the error is above 7 %; Cases: the same with p ≥ 0.2; Measured: 0.79 to 1.56, and 1.99 in one case: **registered, not met**
+  - **Impact:** Heat documents with material regions: not established: "137 of 138 warn; one at 7.1 % does not"
+- **Item** ([Convection beside a fixed temperature](../packages/simcase/thermal_regions2d.md#convection-beside-a-fixed-temperature)): Gate: No warning where the error is below 3 %; Cases: the wedges and the fins; Measured: one wedge warns, at 2.0 %: **registered, not met**
   - **Cause:** not documented
   - **Next action:** not documented
-  - **Impact:** Heat documents with material regions: not established: "0.79 to 1.56, and 1.99 in one case"
-- **Item** ([Convection beside a fixed temperature](../packages/simcase/thermal_regions2d.md#convection-beside-a-fixed-temperature)): Gate: The same; Cases: p < 0.2: the side of the fixed temperature conducts ten times worse or less; Measured: 0.31 to 0.95 when first measured, and 1.17 to 2.0 on 180 new cases with the line as far as p = 0.1: **registered, not met**. Every error above 7 % warns
+  - **Impact:** Heat documents with material regions: not established: "one wedge warns, at 2.0 %"
+- **Item** ([Convection beside a fixed temperature](../packages/simcase/thermal_regions2d.md#convection-beside-a-fixed-temperature)): Gate: The same; Cases: the 393 with a source or a flux; Measured: 7 of 211 warn: **registered, not met**
   - **Cause:** not documented
   - **Next action:** not documented
-  - **Impact:** Heat documents with material regions: not established: "0.31 to 0.95 when first measured, and 1.17 to 2.0 on 180 new cases with the line as far as p = 0.1"
-- **Item** ([Convection beside a fixed temperature](../packages/simcase/thermal_regions2d.md#convection-beside-a-fixed-temperature)): Gate: Solved again with the recommended length, no warning and an error below 7 %; Cases: the 351 of these cases that were solved again; Measured: 5 warn once more, at 3.2 to 7.1 %, the last the only error above 7 %: **registered, not met**
+  - **Impact:** Heat documents with material regions: not established: "7 of 211 warn"
+- **Item** ([Convection beside a fixed temperature](../packages/simcase/thermal_regions2d.md#convection-beside-a-fixed-temperature)): Gate: The estimate is 0.6 to 1.6 times the change where the error is above 7 %; Cases: the wedges; Measured: 0.75 to 1.6 in 1,050 of 1,082, up to 2.1 in the others: **registered, not met**
   - **Cause:** not documented
   - **Next action:** not documented
-  - **Impact:** Heat documents with material regions: not established: "5 warn once more, at 3.2 to 7.1 %, the last the only error above 7 %"
-- **Item** ([Convection beside a fixed temperature](../packages/simcase/thermal_regions2d.md#convection-beside-a-fixed-temperature)): In 3D on coarse meshes, with one or two elements across the depth of a bar, two gates are **registered, not met**: the estimate is 0.54 to 0.58 times the excess in four cases (errors of 8.7 to 56 %), and one of them, `thermal.transient3d` with an error of 8.7 % (estimate 4.4 %), gave no warning. On the finer 3D meshes the estimate is 0.70 to 1.2 times the excess.
+  - **Impact:** Heat documents with material regions: not established: "0.75 to 1.6 in 1,050 of 1,082, up to 2.1 in the others"
+- **Item** ([Convection beside a fixed temperature](../packages/simcase/thermal_regions2d.md#convection-beside-a-fixed-temperature)): Gate: The same; Cases: the fins; Measured: 0.52 to 1.51, below 0.6 in three with h_c e/k ≥ 45: **registered, not met**
+  - **Cause:** not documented
+  - **Next action:** not documented
+  - **Impact:** Heat documents with material regions: not established: "0.52 to 1.51, below 0.6 in three with h_c e/k ≥ 45"
+- **Item** ([Convection beside a fixed temperature](../packages/simcase/thermal_regions2d.md#convection-beside-a-fixed-temperature)): Gate: The same; Cases: the 393 with a source or a flux; Measured: 103 of 138; 0.53 to 3.1 in all: **registered, not met**
+  - **Cause:** not documented
+  - **Next action:** not documented
+  - **Impact:** Heat documents with material regions: not established: "103 of 138; 0.53 to 3.1 in all"
+- **Item** ([Convection beside a fixed temperature](../packages/simcase/thermal_regions2d.md#convection-beside-a-fixed-temperature)): Gate: Solved again with the recommended length, no warning and an error below 7 %; Cases: the wedges, 617 solved again; Measured: no error above 7 %; 4 warn once more: **registered, not met**
+  - **Cause:** not documented
+  - **Next action:** not documented
+  - **Impact:** Heat documents with material regions: not established: "no error above 7 %; 4 warn once more"
+- **Item** ([Convection beside a fixed temperature](../packages/simcase/thermal_regions2d.md#convection-beside-a-fixed-temperature)): Gate: The same; Cases: the 393 with a source or a flux, 169 solved again; Measured: two errors above 7 % (7.4 and 12.3 %), 5 warn once more: **registered, not met**
+  - **Cause:** not documented
+  - **Next action:** not documented
+  - **Impact:** Heat documents with material regions: not established: "two errors above 7 % (7.4 and 12.3 %), 5 warn once more"
+- **Item** ([Convection beside a fixed temperature](../packages/simcase/thermal_regions2d.md#convection-beside-a-fixed-temperature)): In 3D on coarse meshes, with one or two elements across the depth of a bar, two gates are **registered, not met**: the estimate is 0.54 to 0.58 times the change in four cases (errors of 8.7 to 56 %), and one of them, `thermal.transient3d` with an error of 8.7 % (estimate 4.4 %), gave no warning. On the finer 3D meshes the estimate is 0.7 to 1.2 times the change. Where two convective sides with different ambient temperatures meet, the same kind of error arises and is not counted.
   - **Cause:** not documented
   - **Next action:** not documented
   - **Impact:** Heat documents with material regions: not established: "`thermal.transient3d` with an error of 8.7 % (estimate 4.4 %), gave no warning"
