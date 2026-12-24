@@ -14,6 +14,7 @@ import numpy as np
 from physmat.units import Diagnostic
 
 from .diagnostics import acknowledge
+from .mechanics_mesh_check import rounding_floor
 
 CODE = "W-PLATE-MESH"
 #: estimated relative error that is reported
@@ -46,6 +47,8 @@ def _about(what, error):
 def after_solve(doc, mesh, solved, inputs, solve, limit):
     """Add the warning to ``doc``. ``solve(doc)`` gives ``(mesh, result, inputs)`` of a document like it; ``limit``: the
     most triangles its type takes."""
+    if hasattr(solved, "strain_energy") and np.abs(solved.deflection).max(initial=0.0) <= rounding_floor(mesh, inputs):
+        return                                   # held in its plane and heated evenly it does not bend: rounding has no mesh error
     share, words = _errors(mesh, solved, inputs)
     if not share > 1.0:                          # or no number: a solution lost to rounding has its own warnings
         return
