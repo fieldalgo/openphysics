@@ -58,14 +58,15 @@ STATE_KEYS = ("mass_density", "velocity", "pressure")
 #: the engine's defaults of the scheme, echoed in defaults_applied
 SCHEME_DEFAULTS = {"courant_number": 0.5, "riemann_solver": "hllc", "carbuncle_remedy": True,
                    "reconstruction": "linear", "limiter": "venkatakrishnan"}
-#: the engine's four boundary-misuse counts, read from its result per boundary tag
+#: the engine's five boundary-misuse counts, read from its result per boundary tag
 MISUSE_COUNTS = ("extrapolated_inflow_edge_stages", "clipped_inflow_edge_stages",
-                 "ignored_outflow_pressure_edge_stages", "outflow_backflow_edge_stages")
+                 "ignored_outflow_pressure_edge_stages", "outflow_backflow_edge_stages", "shocked_inflow_edge_stages")
 #: count -> (warning code, map) of the run-time misuse warnings
 MISUSE_WARNINGS = {"extrapolated_inflow_edge_stages": ("W-EXTRAPOLATED-INFLOW", "supersonic_outflow"),
                    "clipped_inflow_edge_stages": ("W-INFLOW-CLIPPED", "subsonic_inflow"),
                    "ignored_outflow_pressure_edge_stages": ("W-OUTFLOW-PRESSURE-IGNORED", "subsonic_outflow"),
-                   "outflow_backflow_edge_stages": ("W-OUTFLOW-BACKFLOW", "subsonic_outflow")}
+                   "outflow_backflow_edge_stages": ("W-OUTFLOW-BACKFLOW", "subsonic_outflow"),
+                   "shocked_inflow_edge_stages": ("W-INFLOW-SHOCKED", "supersonic_inflow")}
 ENTERING = 1e-3              # inward speed over the sound speed that counts as gas entering (the engine's)
 LOW_MACH = 0.2               # the engine's low-Mach bound
 WEAK_SHOCK_RATIO = 1.3       # below this pressure ratio a jump is weak for the default limiter
@@ -1092,6 +1093,8 @@ def run(doc, verbose=True):
         if count == "ignored_outflow_pressure_edge_stages":
             words += "; " + _driving_words(kwargs["carbuncle_remedy"])
         for tag, n in result.misuse_by_tag().get(count, {}).items():
+            if count == "shocked_inflow_edge_stages":
+                words = _MISUSE_WORDS[count] + result.shocked_inflow_words(tag)
             t_last = float((last_time.get(count) or {}).get(tag, end))
             when = f"last at t = {t_last:.6g} s ({t_last / end:.3g} of the run)" if end > 0 else ""
             at = _misuse_path(p, path, count, key, tag)
@@ -1117,7 +1120,8 @@ _HELD = re.compile(r"SubsonicOutflow '([^']*)': a shock driven by its pressure m
 # the engine's warnings that the kind reports from the misuse counts instead (named in full, so that any other
 # SubsonicOutflow warning still reaches the caller)
 _COUNTED = re.compile(r"SubsonicOutflow '[^']*': (the outflow was supersonic and the given pressure was not above the "
-                      r"normal-shock pressure|gas entered through the outflow)")
+                      r"normal-shock pressure|gas entered through the outflow)"
+                      r"|SupersonicInflow '[^']*': at \d+ edge-stages the gas next to it was not supersonic")
 
 _MISUSE_WORDS = {
     "extrapolated_inflow_edge_stages": "gas entered through this supersonic outflow, whose extrapolated ghost is not "
@@ -1129,7 +1133,11 @@ _MISUSE_WORDS = {
                                             "supersonic exit",
     "outflow_backflow_edge_stages": "gas entered through this subsonic outflow, which fixes only the pressure there "
                                     "(the entering gas takes the inside entropy); move the boundary further away or "
-                                    "give an inflow condition"}
+                                    "give an inflow condition",
+    "shocked_inflow_edge_stages": "the gas next to this supersonic inflow was not supersonic into the domain: a shock "
+                                  "reached it (a duct that cannot swallow this inflow, or a back pressure that drives "
+                                  "a shock out), so the fixed state is not the flow upstream; start the domain far "
+                                  "enough upstream that the shock can stand inside it"}
 
 
 def _misuse_path(p, path, count, key, tag):
@@ -1339,6 +1347,33 @@ class CompressibleRunResult:
             out[tag] = row
         return out
 
+    def inflow_mass_flow_ratio(self, tag):
+        """A supersonic inflow side's mean mass flow over the judged window over the prescribed state's (the
+        prescribed rho u.n summed over the side's edges), or None."""
+        record = ((common.entry(self.doc)[1].get("supersonic_inflow")) or {}).get(tag)
+        mean = self.boundary_means().get(tag, {}).get("mass_flow")
+        if record is None or mean is None:
+            return None
+        nodes = np.asarray(self.mesh.nodes, dtype=float)
+        normals, _cells = _boundary_edges(self.mesh)[tag]
+        edges = np.asarray(self.mesh.boundary_edges[tag], dtype=np.int64).reshape(-1, 2)
+        length = np.linalg.norm(nodes[edges[:, 1]] - nodes[edges[:, 0]], axis=1)
+        given = float(np.sum(float(record["mass_density"]) * (normals @ np.asarray(record["prescribed_velocity"],
+                                                                                   dtype=float)) * length))
+        return mean / given if given != 0 else None
+
+    def shocked_inflow_words(self, tag):
+        """``W-INFLOW-SHOCKED``'s numbers: the share of the side's supersonically entering edges that fail at the end,
+        and its mass flow against the prescribed state's."""
+        k, e = (self.solved.shocked_inflow_edges_at_end_by_tag or {}).get(tag, (0, 0))
+        ratio = self.inflow_mass_flow_ratio(tag)
+        flow = f"; its mass flow over {self.window()[2]} is {ratio:.4g} of the prescribed state's" if ratio else ""
+        return f" ({k} of its {e} supersonically entering edges at the end{flow})"
+
+    def inflow_shocked(self) -> bool:
+        """A supersonic inflow's shocked count grew in the judged part (W-INFLOW-SHOCKED is a warning)."""
+        return "shocked_inflow_edge_stages" in (self.last_interval or [])
+
     def misuse_by_tag(self) -> dict:
         """``{count: {tag: edge-stages}}`` of the counts in ``MISUSE_COUNTS`` (tags with none left out)."""
         by_tag = self.solved.misuse_edge_stages_by_tag
@@ -1500,9 +1535,14 @@ class CompressibleRunResult:
                "too few steps in the windows": "too few steps in the judged windows",
                "nothing to measure": "no boundary to measure"}
         out["window_length_s"] = m["window_length"]
-        out["line"] = ("settled to 1e-2 over the judged windows" if m["settled"] else
+        out["inflow_shocked"] = self.inflow_shocked()
+        out["line"] = ("the mass flow and the force on the boundaries have settled to 1e-2 over the judged windows; "
+                       "the flow inside is not judged" if m["settled"] else
                        f"not judged: {why.get(m['reason'], m['reason'])}" if m["settled"] is None else
                        f"not settled ({m['reason']})") + m["faster"]
+        if out["inflow_shocked"]:
+            out["line"] += ("; but a supersonic inflow is shocked (W-INFLOW-SHOCKED): this is not the flow of the given "
+                            "inflow")
         return out
 
     def save(self, outdir) -> Path:

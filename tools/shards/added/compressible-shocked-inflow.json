@@ -1,0 +1,8 @@
+{
+ "durations": {
+  "seconds": {
+   "tests/galerkin/test_compressible_flow_shocked_inflow.py": 11.0,
+   "tests/simcase/test_compressible_flow2d_shocked_inflow.py": 10.0
+  }
+ }
+}
