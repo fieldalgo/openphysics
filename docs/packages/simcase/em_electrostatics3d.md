@@ -57,7 +57,8 @@ outer sphere surface (`shell`). `examples/simcase/em_electrostatics3d_layered_pl
   factorization, so asking for the matrix costs little more than the solve.
 - **`solver`** (optional): `"direct"` (default) or `"amg-pcg"`, galerkin's
   [iterative solve](../galerkin/electrostatics_3d.md#iterative-solve-amg-pcg), which needs `galerkin[amg]` and
-  raises the limit from 100,000 to 1,500,000 mesh nodes. Up to 100,000 nodes an iteration that is not
+  raises the limit from 100,000 to 1,500,000 mesh nodes. `mesh.element_count_limit`, 600,000 tetrahedra unless the
+  document says otherwise, stops a mesh long before that, so a large document must raise it too. Up to 100,000 nodes an iteration that is not
   accepted is solved by the factorization, and the printed lines and the summary say so. Above that it is
   refused. A document without the key gives the same bits as before.
 
