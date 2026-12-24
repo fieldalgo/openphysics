@@ -235,7 +235,9 @@ least a tenth of the element size (0.2 mm works at 0.6 to 2.5 mm) and let the fi
 slides over the other's edge, its face bends over the corner and the contact pressure along the bent normal gives a
 tangential force without friction: 0.5 % of the normal force for two 10 mm blocks slid 6 mm past an edge, about
 1.5 × 10⁻⁴ and falling with the element size when no edge is crossed; the two bodies' forces and moments balance to
-round-off. The cost bound counts each slave face against a master body (below).
+round-off. Make the softer body the slave: with the stiffer one as slave a 200 : 1 pair (μ 0.3, the four rows of T1 over a wider lower block)
+took 21, 22, 8 and 9 iterations and raised `W-CONTACT-COARSE`, against 13, 9, 5 and 5 the other way round. The cost
+bound counts the faces of both sides of a body pair (below).
 
 **A row that does not settle.** galerkin's `ContactConvergenceError` (a row's Newton iteration does not settle within
 50 iterations, and its retry on a fixed clip topology fails too) at the first row is `E-DOMAIN` at
@@ -245,7 +247,7 @@ checks run on them, and the run ends with **`E-PATH-STOPPED`** at `physics.<name
 same as those rows of the path solved without the failure, bit for bit (not the document cut to k rows, whose rigid
 surfaces would be sized from the shorter path), with `complete: false` and `stopped: {"row", "rows"}` in its summary
 and the surface-edge check run on them. `simcase run` writes the partial files; Studio ends the run as stopped with
-those rows. Add rows (a shorter step per row) or refine the mesh. Two bodies of very different stiffness settle badly: with a lower block 1e4 times stiffer than the upper the first row did not settle at all, and at 1e3 it took 15 to 20 iterations (see T3b below); bring the stiffnesses closer or model the stiff body as a rigid surface.
+those rows. Add rows (a shorter step per row) or refine the mesh. Two bodies of very different stiffness settle badly: with a lower block 1e4 times stiffer than the upper the first row did not settle at all, and at 1e3 it took 15 to 20 iterations (see T3b below; the cause is the engine's complementarity scale); bring the stiffnesses closer or model the stiff body as a rigid surface.
 
 **Result.** `mechanics.contact3d-path-result-v1`, layout `contact3d-path-p1-node-tet-regions-v1`; with friction
 `mechanics.contact3d-path-friction-result-v1`, layout `contact3d-path-friction-p1-node-tet-regions-v1`. Every row gives
@@ -400,6 +402,13 @@ review's changes folded in before any judging run). Tests: `tests/simcase/test_m
 
 The stop that the survey found (two blocks, h 1.25 mm, μ 0.3, row 4) is kept as a record with the engine's iteration
 record in `tests/simcase/contact3d_two_body_stop_record.json`; its convergence is the engine's.
+
+T3b's cause, measured post hoc: the engine scales its complementarity function by a constant c taken from the
+stiffest body's Young's modulus, so c grows with the stiffness ratio and the line search cycles (at 1e4 the merit stays
+near 5.0 for 50 iterations). With c taken from the softer body in a measurement script, the first row at 1e4 and 1e5
+settles in 4 full Newton steps; galerkin's small-sliding frictional solver fails the same way above 1e3 and settles
+the same way. The next step is that engine change in galerkin, with its criteria registered on new cases before it is
+judged; T3b's record above stays as it is.
 
 The cost bound (registered in the second amendment): a large-sliding run is refused with `E-MESH-COUNT` before the
 solve when the masters have more than 100,000 facets (rigid facets and the faces of a master body; measured up to 37,472), when rows × displacement unknowns exceeds 2,500,000, or when rows × (U^1.5 / 10⁶ + facets / 10⁴ + the faces of both sides of every body pair / 240) exceeds 250; the refusal names the limit and the rows that would pass. The body-pair term is from two blocks: 5.9 to 8.4 ms per slave face and Newton iteration beyond the U^1.5 term with equal meshes; a coarse slave on a four times finer master took 1.83 s per iteration at 9,117 unknowns.
