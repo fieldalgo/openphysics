@@ -789,6 +789,9 @@ impl Num for Dy {
     }
 }
 
+/// An S point with its interval and approximate coordinates.
+pub struct KeptS(SPoint, [Iv; 3], [Ef; 3]);
+
 /// Input points and a growing table of S points, owned: the geometry of a mesh into
 /// which boundary recovery inserts points on segments. Global indices put the S points
 /// after the input points.
@@ -834,6 +837,24 @@ impl MixedPoints {
         self.sef.push(s_approx(&self.input, &sp));
         self.s.push(sp);
         (self.input.len() + self.s.len() - 1) as u32
+    }
+
+    /// The rounded coordinates S point `sp` would have, as `Mixed::rounded` gives them.
+    pub fn rounded_at(&self, sp: &SPoint) -> P3 {
+        let x = s_interval(&self.input, sp);
+        if x.iter().all(|c| c.lo == c.hi) {
+            return x.map(|c| c.lo); // the exact coordinates
+        }
+        Mixed::new(&self.input, std::slice::from_ref(sp)).rounded(Pt::S(0))
+    }
+
+    /// S point k as it is kept, to be put back by `put_s` after a try at another place.
+    pub fn kept_s(&self, k: usize) -> KeptS {
+        KeptS(self.s[k], self.siv[k], self.sef[k])
+    }
+
+    pub fn put_s(&mut self, k: usize, old: KeptS) {
+        KeptS(self.s[k], self.siv[k], self.sef[k]) = old;
     }
 
     /// Replaces S point k (an index into the S table).
