@@ -41,7 +41,7 @@ try{
  launch(python,['-I','-m','uvicorn','simcase.studio.server:app','--host','127.0.0.1','--port',String(apiPort),'--log-level','warning'],'server');
  await wait(async()=>{const r=await fetch(base+'/api/capabilities');return r.ok},'server');
  profile=await mkdtemp(join(tmpdir(),'studio-browser-'));
- launch(chrome,['--headless=new','--disable-gpu','--no-first-run','--no-default-browser-check','--remote-debugging-address=127.0.0.1','--remote-debugging-port='+debugPort,'--user-data-dir='+profile,'--window-size=1440,1000','about:blank'],'browser');
+ launch(chrome,['--headless=new','--disable-gpu','--enable-unsafe-swiftshader','--no-first-run','--no-default-browser-check','--remote-debugging-address=127.0.0.1','--remote-debugging-port='+debugPort,'--user-data-dir='+profile,'--window-size=1440,1000','about:blank'],'browser');
  const targets=await wait(async()=>{const r=await fetch('http://127.0.0.1:'+debugPort+'/json/list');return r.ok?await r.json():null},'CDP');
  cdp=new CDP(targets.find(x=>x.type==='page').webSocketDebuggerUrl);
  await cdp.call('Runtime.enable');await cdp.call('Page.enable');await cdp.call('Network.enable');

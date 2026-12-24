@@ -1,61 +1,127 @@
-# Temporary: part 25/28 of the installed tests of main run 51434332266, again and again, to see whether it hangs.
-name: Probe the hang of an installed part
+name: probe
 on:
   push:
     branches: [claude/probe-macos-webgl]
 permissions:
   contents: read
-  actions: read
-env: {PIP_RETRIES: "10"}
 jobs:
-  part:
+  blas-kernels:
+    # Hosted runners change CPU model between runs, and OpenBLAS picks its kernel
+    # from the CPU, so last-bit results can differ for the same commit. Force two
+    # kernels that round differently (Haswell: AVX2, also used on AMD Zen;
+    # Sandybridge: AVX) so numerically sensitive tests cannot depend on whichever
+    # runner the job happened to get.
     runs-on: ubuntu-24.04
-    timeout-minutes: 95
+    timeout-minutes: 15
     strategy:
       fail-fast: false
-      matrix: {copy: [1, 2, 3, 4, 5, 6]}
-    env: {OPENBLAS_CORETYPE: Haswell, OPENBLAS_L2_SIZE: "2048", MPLBACKEND: Agg, OPENBLAS_NUM_THREADS: "1", OMP_NUM_THREADS: "1"}
+      matrix:
+        core: [Haswell]
+        change: [adjoint3d, jax, simcase3d]
+        copy: [1, 2]
+    env:
+      MPLBACKEND: Agg
+      OPENBLAS_NUM_THREADS: "1"
+      OMP_NUM_THREADS: "1"
+      OPENBLAS_CORETYPE: ${{ matrix.core }}
+      # OpenBLAS 0.3.34 enlarges GEMM blocking on AVX-512 AMD hosts (Zen 4/5)
+      # even when the core type is forced, which overflows a stack buffer in
+      # the Haswell DGEMM kernel and crashes (OpenMathLib/OpenBLAS#6021).
+      # An L2 size other than 1024 KB turns that override off, so the forced
+      # kernel runs with its own blocking, as on a real Haswell or Sandybridge
+      # CPU. Remove this once the pinned numpy bundles an OpenBLAS with the
+      # fix (OpenMathLib/OpenBLAS#6027, planned for 0.3.35); see #78.
+      OPENBLAS_L2_SIZE: "2048"
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
-      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with:
-          name: cad-worker
-          path: ${{ runner.temp }}/cad-worker
-          run-id: 51434332266
-          github-token: ${{ github.token }}
-      # The CAD worker tests run with the worker the cad-worker job built, instead of skipping.
-      - name: Point the CAD worker tests at the worker
+          # a pull request's merge commit and its first parent, the base, to list the changed files
+          fetch-depth: 1
+      # The tests nearest to a change (the last step) can be any fast test, so they get what the source parts have.
+      - uses: ./.github/actions/source-environment
+      - name: Confirm the forced OpenBLAS kernel and record the CPU
+        run: python tools/report_numeric_runtime.py --expect-core "${{ matrix.core }}"
+      - name: Numerically sensitive tracking, eigenspace, cavity, acoustics, fiber reference and semiconductor tests
         run: |
-          chmod +x "$RUNNER_TEMP/cad-worker/openphysics-cad-worker"
-          echo "OPENPHYSICS_CAD_WORKER=$RUNNER_TEMP/cad-worker/openphysics-cad-worker" >> "$GITHUB_ENV"
+          python -m pytest -q -ra -m "not slow" \
+            tests/simcase/test_tracking.py \
+            tests/simcase/test_subspace_tracking.py \
+            tests/simcase/test_subspace_sweep.py \
+            tests/simcase/test_vector_sweep.py \
+            tests/simcase/test_length_canonical.py \
+            tests/simcase/test_thermal_length_canonical.py \
+            tests/galerkin/test_eigenspace_reliability.py \
+            tests/galerkin/test_structural_transient3d_steps.py \
+            tests/galerkin/test_material_cavity.py \
+            tests/galerkin/test_material_cavity_pivot.py \
+            tests/galerkin/test_cavity_wall_loss.py \
+            tests/galerkin/test_acoustics3d_independent_assembly.py \
+            tests/refsol/test_fiber_group_index.py \
+            tests/refsol/test_fiber_fields.py \
+            tests/galerkin/test_semiconductor.py \
+            tests/galerkin/test_crosscheck_devsim_diode.py
+      # About one job in four gets the Haswell kernel, so a source part can pass here and fail on main. The fast
+      # tests of the changed test files, and of files that test a changed module, run with it for about four minutes.
+      - name: Run the tests nearest to the change with this kernel
+        env:
+          PYTHONPATH: tools/shards
+          PHYSMAT_RII_PATH: ${{ runner.temp }}/rii/database
+        run: |
+          cp .github/probe/${{ matrix.change }}.txt "$RUNNER_TEMP/changed-files.txt"
+          python tools/shards/kernel_tests.py "$RUNNER_TEMP/changed-files.txt" --seconds 240 > "$RUNNER_TEMP/kernel-tests.txt"
+          cat "$RUNNER_TEMP/kernel-tests.txt"
+          mapfile -t files < <(grep . "$RUNNER_TEMP/kernel-tests.txt")
+          if [ "${#files[@]}" -gt 0 ]; then
+            status=0
+            python -m pytest -q -ra -p openphysics_shard --fast --cad-worker=without "${files[@]}" || status=$?
+            [ "$status" -eq 0 ] || [ "$status" -eq 5 ]  # 5: every test of these files is left to main
+          fi
+
+  units-batch-equivalence:
+    # Check P3-1 of the galerkin step (tools/units_batch/README.md, "Phase 3"): every example
+    # and frozen fixture, the same document on the merge-base code and on this commit, bit for
+    # bit, with every recorded call equal by parameter name under phase3_rules.json, on each OS
+    # in turn. Phase 2 (P2-1 of the units batch) needs that batch's own baseline and runs
+    # locally. Manual dispatch only (gh workflow run validate.yml --ref <branch>), so pushes and
+    # pull requests allocate no runner for it; outside the tests gate, so each platform is
+    # reported on its own.
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        os: [ubuntu-24.04, macos-15, windows-2022]
+    runs-on: ${{ matrix.os }}
+    # Two recordings of 87 documents took about 2.5 min on a Linux workstation (2026-11-09);
+    # the limit only stops hung jobs.
+    timeout-minutes: 60
+    env:
+      MPLBACKEND: Agg
+      OPENBLAS_NUM_THREADS: "1"
+      OMP_NUM_THREADS: "1"
+      MKL_NUM_THREADS: "1"
+      OPENPHYSICS_BATCH_PHASE: "3"
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+        with:
+          fetch-depth: 0
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
-          python-version: "3.12.14"
-      - name: Install Gmsh system libraries
-        timeout-minutes: 8
-        uses: ./.github/actions/gmsh-libraries
-      # meshloom's compiled kernel: the toolchain pinned in packages/meshloom/rust-toolchain.toml.
-      - name: Install the Rust toolchain
-        run: rustup toolchain install 1.97.0 --profile minimal --component rust-src --no-self-update
-      - name: Install pinned build and validation tools
-        run: python -m pip install -r tools/requirements-py312-linux.txt
-      - name: Record CPU model and BLAS kernel
+          python-version: "3.12.10"
+      - name: Install the portable validation pins
+        run: python -m pip install -r tools/requirements-py312-windows-thermal.txt
+      - name: Name the baseline (the merge base with main) and the commit under test
+        shell: bash
         run: |
-          mkdir -p .validation
-          python tools/report_numeric_runtime.py --json .validation/installed-numeric-runtime.json
-      - name: Fetch pinned RII database
-        run: python tools/fetch_rii.py "$RUNNER_TEMP/rii"
-      - name: Run the part
+          baseline="$(git merge-base HEAD origin/main)"
+          echo "OPENPHYSICS_BATCH_BASELINE=$baseline" >> "$GITHUB_ENV"
+          echo "baseline $baseline; HEAD $(git rev-parse HEAD); github.sha $GITHUB_SHA"
+      - name: Compare old documents on the baseline with new documents on this commit
         env:
-          PHYSMAT_RII_PATH: ${{ runner.temp }}/rii/database
-          OPENPHYSICS_REQUIRE_CROSSCHECK: "1"
-          OPENPHYSICS_CROSSCHECK_DIR: .validation/installed-crosscheck
-        run: python tools/run_installed_tests.py --output .validation/installed --shard 25/28 --minutes 80
+          OPENPHYSICS_BATCH_REPORT: ${{ runner.temp }}/units-batch-equivalence
+        run: python -X utf8 -m pytest -q -ra -s tests/simcase/test_units_batch_equivalence.py
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         if: always()
         with:
-          name: hang-${{ matrix.copy }}
-          path: .validation/
-          include-hidden-files: true
+          name: units-batch-equivalence-${{ matrix.os }}-${{ github.run_id }}
+          path: ${{ runner.temp }}/units-batch-equivalence/
           if-no-files-found: warn
-

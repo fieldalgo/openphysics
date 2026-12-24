@@ -259,9 +259,14 @@ def _range_text(raw, value: Fraction, grid: qty.GridLength | None, kind: str, na
     return str(_double(value, name, where))
 
 
+#: spellings physmat refuses with advice that stay free as parameter names: ``d`` (the day; write ``day``) is a common
+#: name for a thickness, and no quantity can be written with it, so an expression that uses it stays unambiguous
+_FREE_NAMES = frozenset({"d"})
+
+
 def is_unit_symbol(name: str) -> bool:
-    """True for a name that is an accepted or known-refused unit spelling (``nm``, ``m``, ``bar``)."""
-    return qty.is_quantity_text(f"1 {name}")
+    """True for a name that is an accepted or known-refused unit spelling (``nm``, ``m``, ``bar``), except ``d``."""
+    return name not in _FREE_NAMES and qty.is_quantity_text(f"1 {name}")
 
 
 # --------------------------------------------------------------------------- expressions
@@ -922,7 +927,30 @@ def _component(r: _Reader, cname: str, c: dict) -> Component:
     for name in set(comp.selections) & {e["tag"] for e in comp.boundary_tags}:
         raise GeometryError(f"{path}.selections.{name}: a selection may not share a mesh tag's name")
     _check_small_features(comp, path)
+    if dim == "3d" and len(features) == 1 and features[0].type == "layers":
+        r.diagnostics.extend(_clipped_notes(comp, path))
     return comp
+
+
+def _clipped_notes(comp: "Component", path: str) -> list:
+    """I-LAYER-CLIPPED: each layer of a lone stack that the domain cuts or leaves out."""
+    f, d = comp.features[0], comp.domain
+    kept = {id(lay): b - a for a, b, lay in clipped_layers(comp)[0]}
+    out, z = [], f.data["z0"]
+    for i, lay in enumerate(f.data["layers"]):
+        top, left = z + lay["thickness"], kept.get(id(lay), 0)
+        if left < lay["thickness"]:
+            did = f"is cut to {_in_unit(comp, left)}" if left else "is left out"
+            out.append(Diagnostic("I-LAYER-CLIPPED", f"{path}.features[0].layers[{i}]",
+                                  f"layer {lay.get('name') or i!r} (z = {_in_unit(comp, z, top)}) {did}: the domain is z = "
+                                  f"{_in_unit(comp, d['zmin'], d['zmax'])}."))
+        z = top
+    return out
+
+
+def _in_unit(comp: "Component", *lengths) -> str:
+    """Lengths in pm as a sentence shows them, in the component's unit: ``0 to 10 mm``."""
+    return " to ".join(f"{comp.to_unit(k):.6g}" for k in lengths) + f" {comp.length_unit}"
 
 
 def _depth(raw, path: str):
@@ -1535,12 +1563,38 @@ class LayerStack:
         return {r: list(self.table[r]) for r in region_names}
 
 
+def clipped_layers(comp: Component) -> tuple[list, tuple | None, tuple | None]:
+    """``([(z0, z1, layer), ...], below, above)`` of a component holding one ``layers`` feature, in pm: the layers
+    inside the domain, and the ``(z0, z1)`` that a background with a material fills under and over them (None where
+    it fills nothing; with no layer left, ``below`` is the whole height)."""
+    f = comp.features[0]
+    levels = [f.data["z0"]]
+    for lay in f.data["layers"]:
+        levels.append(levels[-1] + lay["thickness"])
+    lo, hi = comp.domain["zmin"], comp.domain["zmax"]
+    slack = (len(levels) + 1) // 2              # half a pm for z0, for each thickness and for the domain's own value
+    lo = levels[0] if abs(lo - levels[0]) <= slack else lo
+    hi = levels[-1] if abs(hi - levels[-1]) <= slack else hi
+    kept = [(max(a, lo), min(b, hi), lay) for a, b, lay in zip(levels, levels[1:], f.data["layers"])
+            if min(b, hi) > max(a, lo)]
+    if comp.background.get("material") is None:
+        return kept, None, None
+    if not kept:
+        return kept, (lo, hi), None
+    return kept, (lo, kept[0][0]) if lo < kept[0][0] else None, (kept[-1][1], hi) if kept[-1][1] < hi else None
+
+
 def layer_stack(model: GeometryModel, component: str | None = None) -> LayerStack:
     """Compile the one ``layers`` feature of a 3D component.
 
     A layer cell is named by its explicit ``region``, otherwise by its material, as
     ``meshine.extrude`` names cells. All footprint layers must share one footprint;
     slab layers cover every footprint region.
+
+    As every feature, the stack is clipped to the component's ``domain``: a layer beyond ``zmin`` or ``zmax``
+    is cut there or left out. Height the layers leave is the background: a cell ``background`` when it has a
+    material, nothing when it is void. A stack that ends on the domain's faces up to the rounding of its
+    lengths to whole pm is taken as it is.
     """
     comp = _pick(model, component)
     stacks = [f for f in comp.features if f.type == "layers"]
@@ -1561,9 +1615,14 @@ def layer_stack(model: GeometryModel, component: str | None = None) -> LayerStac
                for r in regions}
     else:
         regions, own = [None], {None: None}
-    levels = [f.data["z0"]]
-    for lay in layers:
-        levels.append(levels[-1] + lay["thickness"])
+    kept, below, above = clipped_layers(comp)
+    if not kept and not below:
+        top = f.data["z0"] + sum(lay["thickness"] for lay in layers)
+        raise GeometryError(f"feature {f.name!r}: every layer lies outside the domain, and the background is void: the layers "
+                            f"are z = {_in_unit(comp, f.data['z0'], top)}, the domain is z = "
+                            f"{_in_unit(comp, comp.domain['zmin'], comp.domain['zmax'])}")
+    levels = [a for a, _b, _lay in kept] + ([kept[-1][1]] if kept else [])
+    levels = ([below[0]] if below else []) + levels + ([(above or below)[1]] if above or not kept else [])
     table = {r: [] for r in regions}
     materials: dict = {}
 
@@ -1571,13 +1630,20 @@ def layer_stack(model: GeometryModel, component: str | None = None) -> LayerStac
         if material is None:
             return None
         name = region or material
+        if name == "background" and (below or above):
+            raise GeometryError(f"feature {f.name!r}: a layer's cell is named 'background', the region of the background that "
+                                "fills the height the layers leave: give the layer another region")
         if materials.setdefault(name, material) != material:
             raise GeometryError(f"feature {f.name!r}: cell name {name!r} is given two materials")
         return name
 
-    for lay in layers:
+    fill = comp.background.get("material")
+    for lay in [None] * bool(below) + [lay for _a, _b, lay in kept] + [None] * bool(above):
         for r in regions:
-            if "material" in lay:
+            if lay is None:
+                materials["background"] = fill
+                table[r].append("background")
+            elif "material" in lay:
                 table[r].append(cell(lay["material"], lay.get("region")))
             else:
                 mapped = (lay["map"] or {}).get(r, (own[r], None))

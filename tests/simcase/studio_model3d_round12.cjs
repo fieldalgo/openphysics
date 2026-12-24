@@ -27,7 +27,12 @@ before(async()=>{
  M=await import(STATIC+'workspace-model3d.mjs');
 });
 const read=(dir,name)=>JSON.parse(fs.readFileSync(path.join(dir,name),'utf8'));
-const example=name=>read(EXAMPLES,`${name}.json`);
+const example=name=>{
+ const d=read(EXAMPLES,`${name}.json`);
+ // the mesh and updates the example had when these checks were registered; it is shipped on 0.1 m with 60 updates
+ if(name==='topology_cantilever3d'){d.mesh.element_size='0.125 m';d.physics.design.iteration_limit=100;}
+ return d;
+};
 const sha=text=>createHash('sha256').update(text,'utf8').digest('hex');
 // a base64 field read within its own bytes (Buffer.from may hand back a view into a shared pool)
 const f32=b64=>{const b=Buffer.from(b64,'base64');return new Float32Array(b.buffer.slice(b.byteOffset,b.byteOffset+b.byteLength));};
@@ -130,7 +135,7 @@ test('K3: the setters refuse values outside their form in named words before the
 
 test('K5: version 2 digests; a Studio before this change refuses a topology session and reads a narrow-duct one',async()=>{
  const source=fs.readFileSync(path.join(STATIC_DIR,'workspace-model3d-session.mjs'),'utf8');
- const before=source.split('\n').filter(l=>!/^ \{kind:(TOPOLOGY|CONJUGATE|STOKES3D|NAVIER_STOKES3D|EXPLICIT)_KIND,/.test(l)&&!/^ \/\/ (R12|C1|3D flow|X1): /.test(l)).join('\n')
+ const before=source.split('\n').filter(l=>!/^ \{kind:(TOPOLOGY|CONJUGATE|STOKES3D|NAVIER_STOKES3D|EXPLICIT|MOVING)_KIND,/.test(l)&&!/^ \/\/ (R12|C1|3D flow|X1|moving conductors): /.test(l)).join('\n')
   .replace(/^( \{kind:PIEZO_HARMONIC_KIND,.*\}),$/m,'$1]);')
   .replace(/from '\.\//g,`from '${pathToFileURL(STATIC_DIR).href}/`);
  assert.notEqual(before,source);
@@ -138,7 +143,7 @@ test('K5: version 2 digests; a Studio before this change refuses a topology sess
  try{
   const file=path.join(dir,'session-before.mjs');fs.writeFileSync(file,before);
   const Old=await import(pathToFileURL(file).href);
-  assert.equal(Old.MODEL3D_KINDS.length,S.MODEL3D_KINDS.length-5);   // topology and, since C1, conjugate heat, the two flow kinds and X1 explicit dynamics
+  assert.equal(Old.MODEL3D_KINDS.length,S.MODEL3D_KINDS.length-6);   // topology and, since C1, conjugate heat, the two flow kinds, moving conductors and X1 explicit dynamics
   for(const [k,name] of Object.entries(RECORDS)){
    const r=read(FIXTURES,name),t=S.writeModel3dSession(r.document,null,[r]),back=S.readModel3dSession(JSON.parse(t));
    const again=S.writeModel3dSession(back.document,back.view,back.runs);

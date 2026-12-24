@@ -18,7 +18,7 @@
 ```json
 {
   "openphysics": "0.3",
-  "name": "Aluminium plate on a water layer, vibro-acoustic response",
+  "name": "Aluminium plate on a water layer, vibro-acoustic response (coarse mesh: plate 12 times too stiff)",
   "geometry": {"version": 1, "components": {"cavity": {
     "dimension": "3d", "length_unit": "mm",
     "domain": {"xmin": 0, "xmax": 100, "ymin": 0, "ymax": 100, "zmin": 0, "zmax": 52},
@@ -120,7 +120,9 @@ result.maximum_pressure_amplitude        # (2,) Pa, 절점에 대한 최대 |p|
 ## 한계
 
 - 다른 3D 역학 형식처럼 P1만입니다. 선형 사면체는 굽힘에 뻣뻣하므로 얇은 판은 두께 방향 요소가 여럿 있어야 공진을 믿을
-  수 있습니다. 예제의 2 mm 판 위 10 mm 요소는 연성을 보여 줄 뿐 수렴한 판 진동수가 아닙니다.
+  수 있습니다. 예제의 2 mm 판 위 10 mm 요소는 연성을 보여 줄 뿐 판을 보여 주지 않습니다. 물이 없을 때 첫 진동수가
+  이 메시에서 6,375 Hz, 10절점 사면체에서 1,820 Hz(얇은 판 이론 1,784 Hz)이므로 판이 12배 너무 뻣뻣하고 변위는 훨씬 작게
+  나옵니다. 5 mm에서도 5.6배 너무 뻣뻣합니다.
 - 같은 위상 구동만: 각 값은 실수 진폭이고 비음향 임피던스는 양의 실수입니다.
 - 연성 모드, 완전 정합층, 응력 출력은 없습니다(엔진의 변위와 압력만). 지지는 성분을 0으로 붙잡습니다.
 - 헤드리스: Studio는 이 형식을 열지 않고, 다른 형식으로 내보내기는 이 배치를 거부합니다(`SUPPORTED_LAYOUTS`에 없음).

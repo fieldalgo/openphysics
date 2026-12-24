@@ -167,6 +167,38 @@ class Problem:
                         held[key] = float(row[i])
         return held
 
+    def symmetry_planes(self, tags, held, taken):
+        """(F, 6) P2 faces of the symmetry planes ``tags``; the velocity through them is added to ``held`` as zero.
+
+        ``taken`` {argument name: {tag: value}} are the other velocity conditions, whose faces may not lie on a plane.
+        """
+        name = "velocity_symmetry"
+        if not isinstance(tags, (tuple, list)) or not all(isinstance(tag, str) for tag in tags):
+            raise ValueError(f"{name} must be a tuple of exterior face tags")
+        if not len(tags):
+            return np.zeros((0, 6), dtype=int)
+        others = {argument: {tuple(face) for tag in (listed if isinstance(listed, Mapping) else ())
+                             for face in np.sort(self._faces(tag, argument)[:, :3], axis=1).tolist()}
+                  for argument, listed in taken.items()}
+        scale, planes = max(map(abs, held.values()), default=0.0), []
+        for tag in tags:
+            faces = self._faces(tag, name)
+            for argument, rows in others.items():
+                if not rows.isdisjoint(map(tuple, np.sort(faces[:, :3], axis=1).tolist())):
+                    raise ValueError(f"{name} {tag!r} has a face with a condition of {argument}: a symmetry plane has "
+                                     "zero normal velocity and no tangential traction")
+            normal = np.abs(self.face_rule(faces)[3])
+            axis = np.argmax(normal, axis=1)
+            if np.any(normal.max(axis=1) < 1-1e-12):
+                raise ValueError(f"{name} {tag!r} must lie on planes normal to x, y or z")
+            for node, i in {(node, i) for face, i in zip(faces.tolist(), axis.tolist()) for node in face}:
+                if abs(held.get(3*node+i, 0.0)) > 1e-12*scale:
+                    raise ValueError(f"prescribed_velocity crosses the symmetry plane {tag!r} at node {node} "
+                                     f"(at {self.mesh.nodes[node]})")
+                held[3*node+i] = 0.0
+            planes.append(faces)
+        return np.concatenate(planes)
+
 
 def viscosity(mesh, value):
     refuse_text("dynamic_viscosity", value)
@@ -273,11 +305,14 @@ class Setup:
     """The assembled Stokes problem with its prescribed velocities: ``u`` holds the prescribed values (zero
     elsewhere), ``keys`` the prescribed and ``free`` the free velocity components (node-major), ``enclosed`` whether
     the normal velocity is held on the whole boundary (zero-mean pressure; ``normal_velocity_held``), ``load`` the
-    body and traction load."""
+    body and traction load, ``planes`` (F, 6) the faces on symmetry planes."""
 
-    def __init__(self, mesh, dynamic_viscosity, prescribed_velocity, traction, body_force_density):
+    def __init__(self, mesh, dynamic_viscosity, prescribed_velocity, traction, body_force_density,
+                 velocity_symmetry=()):
         problem = Problem(mesh, viscosity(mesh, dynamic_viscosity))
         held = problem.prescribe(prescribed_velocity)
+        self.planes = problem.symmetry_planes(velocity_symmetry, held, {"prescribed_velocity": prescribed_velocity,
+                                                                        "traction": traction})
         keys = np.array(sorted(held), dtype=int)
         counts = np.bincount(keys//3, minlength=problem.n2) if len(keys) else np.zeros(problem.n2, dtype=int)
         full = counts == 3
@@ -290,13 +325,16 @@ class Setup:
         u = np.zeros(3*problem.n2)
         u[keys] = [held[k] for k in keys.tolist()]
         free = np.setdiff1d(np.arange(3*problem.n2), keys)
+        exterior = mesh.lift_faces(mesh.linear_mesh.outward_boundary_faces())
+        if len({tuple(face) for face in np.sort(self.planes[:, :3], axis=1).tolist()}) == len(exterior):
+            raise ValueError("velocity_symmetry covers the whole boundary: nothing holds the flow")
         enclosed = normal_velocity_held(mesh, keys, problem.n2)
         if enclosed:
-            flux = net_flux(problem, mesh.lift_faces(mesh.linear_mesh.outward_boundary_faces()), u)
+            flux = net_flux(problem, exterior, u)
             if flux:
                 raise ValueError("with velocity prescribed on the whole boundary it must carry zero net flux "
                                  f"(it carries {flux:.3e} m^3/s): incompressible flow has nowhere to go"
-                                 + net_flux_hint(problem, mesh.lift_faces(mesh.linear_mesh.outward_boundary_faces()), u, flux))
+                                 + net_flux_hint(problem, exterior, u, flux))
         self.problem, self.keys, self.u, self.free, self.enclosed, self.load = problem, keys, u, free, enclosed, load
 
 

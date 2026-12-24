@@ -20,7 +20,7 @@ pressure amplitude on its top face, the cavity's other walls rigid, at 200 and 8
 ```json
 {
   "openphysics": "0.3",
-  "name": "Aluminium plate on a water layer, vibro-acoustic response",
+  "name": "Aluminium plate on a water layer, vibro-acoustic response (coarse mesh: plate 12 times too stiff)",
   "geometry": {"version": 1, "components": {"cavity": {
     "dimension": "3d", "length_unit": "mm",
     "domain": {"xmin": 0, "xmax": 100, "ymin": 0, "ymax": 100, "zmin": 0, "zmax": 52},
@@ -131,7 +131,9 @@ refused with a code and path).
 
 - P1 only, as the other 3D mechanics types; linear tetrahedra are stiff in bending, so a thin plate needs
   several elements through its thickness before a resonance is trusted. The example's 10 mm elements on a
-  2 mm plate show the coupling, not converged plate frequencies.
+  2 mm plate show the coupling, not the plate: without the water its first frequency is 6,375 Hz on this mesh
+  against 1,820 Hz on ten-node tetrahedra (thin-plate theory 1,784 Hz), so the plate is 12 times too stiff and its
+  displacement far too small. At 5 mm it is still 5.6 times too stiff.
 - In-phase drives only: each value is a real amplitude, and a specific acoustic impedance is real and
   positive.
 - No coupled modes, no perfectly matched layer, no stress output (the engine's displacement and pressure

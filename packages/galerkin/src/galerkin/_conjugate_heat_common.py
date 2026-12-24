@@ -2,7 +2,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """The 2D conjugate heat pieces shared by galerkin.conjugate_heat and galerkin.buoyant_flow: the edge rule, the
 exterior edges, the per-triangle properties and sources, the tagged edges, the prescribed temperatures and the
-SUPG parameter.
+SUPG parameter and the enthalpy-flow terms of the heat rates.
 
 Package-private: both solvers import these names so that neither reads the other's private helpers. Moved unchanged
 from galerkin.conjugate_heat (only the names lost their leading underscore).
@@ -136,3 +136,34 @@ def supg_tau(speed, h, rho_c, k, order):
     xi = np.where(pe < SERIES, pe / 3 - pe**3 / 45, 1 / np.tanh(np.maximum(pe, SERIES)) - 1 / np.maximum(pe, SERIES))
     tau[on] = h[on] / (2 * order * speed[on]) * xi
     return tau
+
+
+def enthalpy_terms(mesh, p, t, rho_c, w, div_u, phi, T_local, u_local, order, tag_edges):
+    """The terms of int rho_c u . grad T = exterior + divergence + interior jump: (divergence, exterior total,
+    interior jump, {tag: outward enthalpy flow}) for the (T, Q) weights ``w``, the velocity divergence ``div_u`` at
+    the points, the temperature basis ``phi`` (Q, nb) and the local temperatures and velocities."""
+    s = EDGE_POINTS
+    exterior_local = exterior_mask(t)
+    divergence = -float(np.einsum("t,tq,tq,qi,ti->", rho_c, w, div_u, phi, T_local))
+    all_local = local_edges(t)
+    edge_flow = np.zeros((len(t), 3))
+    vertex_bary = np.eye(3)
+    for e, (i, j) in enumerate(_p2.LOCAL_EDGES):
+        b = (1 - s)[:, None] * vertex_bary[i] + s[:, None] * vertex_bary[j]        # (5, 3)
+        tangent = p[all_local[:, e, 1]] - p[all_local[:, e, 0]]                    # (T, 2), length included
+        normal = np.stack([tangent[:, 1], -tangent[:, 0]], axis=1)                 # outward for ccw, |n| = length
+        u_e = np.einsum("qi,tic->tqc", _p2.basis(b), u_local)
+        T_e = np.einsum("qi,ti->tq", b if order == 1 else _p2.basis(b), T_local)
+        edge_flow[:, e] = rho_c * np.einsum("q,tqc,tc,tq->t", EDGE_WEIGHTS, u_e, normal, T_e)
+    exterior_total = float(edge_flow[exterior_local].sum())
+    jump = float(edge_flow[~exterior_local].sum())
+    by_tag = {}
+    for tag in mesh.boundary_edges:
+        rows = tag_edges(tag, "outward_enthalpy_flow_per_depth")
+        local_of = {(int(a), int(b), int(k_)) for a, b, k_ in rows.tolist()}
+        total = 0.0
+        for a, b, k_ in local_of:
+            e = [tuple(x) for x in all_local[k_].tolist()].index((a, b))
+            total += float(edge_flow[k_, e])
+        by_tag[tag] = total
+    return divergence, exterior_total, jump, by_tag

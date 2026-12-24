@@ -114,7 +114,7 @@ test('K3: the setters refuse values outside their form in named words before the
 
 test('K5: version 2 digests; a Studio before this change refuses a flow session in its own words',async()=>{
  const source=fs.readFileSync(path.join(STATIC_DIR,'workspace-model3d-session.mjs'),'utf8');
- const old=source.split('\n').filter(l=>!/^ \{kind:(STOKES3D|NAVIER_STOKES3D|EXPLICIT)_KIND,/.test(l)&&!/^ \/\/ (3D flow|X1): /.test(l)).join('\n')
+ const old=source.split('\n').filter(l=>!/^ \{kind:(STOKES3D|NAVIER_STOKES3D|EXPLICIT|MOVING)_KIND,/.test(l)&&!/^ \/\/ (3D flow|X1|moving conductors): /.test(l)).join('\n')
   .replace(/^( \{kind:CONJUGATE_KIND,.*\}),$/m,'$1]);')
   .replace(/from '\.\//g,`from '${pathToFileURL(STATIC_DIR).href}/`);
  assert.notEqual(old,source);
@@ -122,7 +122,7 @@ test('K5: version 2 digests; a Studio before this change refuses a flow session 
  try{
   const file=path.join(dir,'session-before.mjs');fs.writeFileSync(file,old);
   const Old=await import(pathToFileURL(file).href);
-  assert.equal(Old.MODEL3D_KINDS.length,S.MODEL3D_KINDS.length-3);   // the two flow kinds and, since X1, explicit dynamics
+  assert.equal(Old.MODEL3D_KINDS.length,S.MODEL3D_KINDS.length-4);   // the two flow kinds and, since X1, explicit dynamics and moving conductors
   const r=read(FIXTURES,RECORD),t=S.writeModel3dSession(r.document,null,[r]),back=S.readModel3dSession(JSON.parse(t));
   const again=S.writeModel3dSession(back.document,back.view,back.runs);
   console.log(`K5 (d): ${sha(t)} ${sha(again)} equal ${t===again}`);

@@ -1701,6 +1701,10 @@ def region_sizes(cx: Complex3D, comp: Component, opts: dict) -> tuple[dict, dict
             raise GeometryError(f"{ctl['path']}: select {written(ctl['select'])} selects no region of component "
                                 f"{comp.name!r}; an element_size needs a region to size", path=ctl["path"],
                                 code="E-CONTRACT")
+        if chosen and all(cx.cells[ci].void for ci in chosen):
+            raise GeometryError(f"{ctl['path']}: select {written(ctl['select'])} is void, which is not meshed, so an "
+                                "element_size there does nothing; to refine the mesh around it, give near, far and "
+                                "refinement_distance", path=f"{ctl['path']}.element_size", code="E-CONTRACT")
         for ci in chosen:
             size_of[ci] = ctl["size"]
     region_h: dict = {}

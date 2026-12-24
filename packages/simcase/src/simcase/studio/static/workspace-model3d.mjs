@@ -6,6 +6,7 @@
 // the page sends to /api/model3d/check, so the server's exact complex decides coverage and refusals.
 // The ranges here are Studio's own guards against unusable sizes (design 5.2), not contract rules: a
 // document opened from a file with other values is read as written.
+import {writtenNumber,writtenQuantity} from './workspace-number.mjs';
 import {CAD_BLANK,CAD_CARD,isCadDocument} from './workspace-cad-document.mjs';
 import {BLANK3D} from './workspace-sketch-solid.mjs';
 import {betweenText} from './workspace-inputs.mjs';
@@ -128,7 +129,7 @@ export function parseLength(raw,unit,rule={}){
  if(q&&q[2] in UNITS){
   const v=Number(q[1]);if(!Number.isFinite(v))return {problem:`${q[1]} is not a finite number.`};
   if(rule.positive&&!(v>0))return {problem:'positive'};
-  return {value:`${q[1]} ${q[2]}`,si:v*UNITS[q[2]]};
+  return {value:`${writtenNumber(q[1])} ${q[2]}`,si:v*UNITS[q[2]]};
  }
  if(q)return {problem:`${q[2]} is not a length unit (m, mm, um, nm).`};
  if(/^[A-Za-z0-9_+\-*/(). ]+$/.test(text))return {value:text,si:null};
@@ -444,14 +445,14 @@ export function addParameter(doc,name,value){
  const out=copy(doc),params=out.geometry.parameters||(out.geometry.parameters={});
  if(name in params)fail(`A parameter ${name} already exists.`);
  if(String(value??'').trim()==='')fail('A parameter value cannot be empty.');
- params[name]={value:NUMBER.test(String(value).trim())?Number(value):String(value).trim()};return out;
+ params[name]={value:NUMBER.test(String(value).trim())?Number(value):writtenQuantity(value)};return out;
 }
 /** Set a parameter's value as typed. */
 export function setParameter(doc,name,value){
  const out=copy(doc),params=out.geometry.parameters||{};
  if(!(name in params))fail(`Unknown parameter ${name}.`);
  if(String(value??'').trim()==='')fail('A parameter value cannot be empty.');
- params[name].value=NUMBER.test(String(value).trim())?Number(value):String(value).trim();return out;
+ params[name].value=NUMBER.test(String(value).trim())?Number(value):writtenQuantity(value);return out;
 }
 /** The words of a field key for a person: "features[0].layers[1].thickness" → "stack.oxide thickness". */
 export function fieldWords(doc,key){
@@ -640,7 +641,7 @@ function quantity(raw,spec){
  const v=Number(m[1]);if(!Number.isFinite(v))return fail(`${m[1]} is not a finite number.`);
  if(m[2]!==undefined&&!aliases.includes(m[2]))return fail(`${m[2]} is not a ${label==='Fixed temperature'?'temperature':label==='Heat source'?'heat source density':'conductivity'} unit (${shown}).`);
  if(v<min||v>max)return fail(betweenText(label,spec.minText??min,spec.maxText??max,shown));
- return `${m[1]} ${unit}`;
+ return `${writtenNumber(m[1])} ${unit}`;
 }
 const T_FIELD={label:'Fixed temperature',unit:'K',aliases:['K'],min:1,max:2000,shown:'K'};
 const Q_FIELD={label:'Heat source',unit:'W/m^3',aliases:['W/m^3','W/m³'],min:-1e15,max:1e15,minText:'-1e15',maxText:'1e15',shown:'W/m³'};
@@ -1055,6 +1056,8 @@ export function durationRange(lo,hi){
 export function solveEstimateText(e){
  if(!e)return '';
  if(e.element_steps!==undefined)return ` · ${explicitCostText(e)}`;   // X1: the explicit kind's cost
+ if(e.edges!==undefined)return ` · estimate for ${e.edges.toLocaleString('en-US')} edges: ${durationRange(e.seconds_low,e.seconds_high)} and up to `+   // moving conductors
+  `${e.memory_gib} GiB (${e.note})`;
  return ` · estimate for ${e.tetrahedra.toLocaleString('en-US')} tetrahedra: ${durationRange(e.seconds_low,e.seconds_high)} and up to `+
   `${e.memory_mb.toLocaleString('en-US')} MB (${e.note}${e.newton?'; more Newton steps take longer':''})`;
 }

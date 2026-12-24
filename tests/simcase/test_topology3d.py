@@ -43,7 +43,12 @@ E0, B, A, L, F = 200e9, 1e6, 0.25, 2.0, 0.5
 
 
 def t1() -> dict:
-    return json.loads(EXAMPLE.read_text(encoding="utf-8"))
+    """The shipped document with the mesh and updates it had when these checks were registered; it is shipped on
+    0.1 m with 60 updates."""
+    d = json.loads(EXAMPLE.read_text(encoding="utf-8"))
+    d["mesh"]["element_size"] = "0.125 m"
+    d["physics"]["design"]["iteration_limit"] = 100
+    return d
 
 
 def t2() -> dict:

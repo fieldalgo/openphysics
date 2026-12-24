@@ -24,7 +24,8 @@ unevenly spaced; evenly spaced times are factorized once.
 The example [`examples/simcase/transient_plate.json`](../../../examples/simcase/transient_plate.json) is the
 plate of the harmonic example (100 × 20 × 5 mm aluminium, clamped at one end) under a 1 kPa pressure on its top
 face applied suddenly at t = 0, without damping, at 81 times 45 µs apart (0 to 3.6 ms, about two periods of its
-first mode at about 40 steps a period):
+first mode on this mesh at about 40 steps a period). The first period on this mesh is 26 % too short
+([limitations](#limitations)):
 
 ```json
 {
@@ -125,7 +126,11 @@ W, so roundings of W add up. The engine's own energy checks are in its tests.
 ## Limitations
 
 - **Linear tetrahedra are stiff in bending**, as in `mechanics.modes3d`: the periods of slender parts come out
-  short. Refine through the thickness.
+  short. The example's first period is 1.79 ms on this mesh against 2.41 ms on ten-node tetrahedra (the plate is
+  45 % too stiff). At half the element size the 81 stored times pass the array bound. Before trusting a period,
+  compare the first frequency with
+  [`galerkin.prestressed_modes3d.solve_prestressed_modes_3d`](../galerkin/prestressed_modes3d.md)
+  on a `QuadraticMesh3D` without a prestress.
 - Step loads only: every load is constant from the first study time on. A load that varies in time (the
   engine takes one) is not taken yet.
 - The [fatigue life](fatigue_life.md) of the stored history is on request (`results.fatigue`).

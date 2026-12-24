@@ -14,8 +14,9 @@ every meshed region is the design domain. Studio's 3D view sets, runs and shows 
 
 The example [`examples/simcase/topology_cantilever3d.json`](../../../examples/simcase/topology_cantilever3d.json)
 is a steel cantilever 3 × 1 × 0.5 m (E = 200 GPa, ν = 0.3), fixed on its left face and pulled down by 1 MPa on
-its right face, with f = 0.3, r = 0.15 m, 100 updates and 0.125 m elements (8,616 tetrahedra, about 20 s). It
-stops at the iteration limit; the compliance falls from 10,441 J to 1,169.2 J.
+its right face, with f = 0.3, r = 0.15 m, at most 60 updates and 0.1 m elements (17,415 tetrahedra, about
+30 s). It stops at the iteration limit; the compliance falls from 10,544 J to 1,253.7 J. The thin members of the
+layout are 8 to 10 % too stiff on this mesh ([limitations](#limitations)).
 
 ```python
 from simcase import Document, run
@@ -62,6 +63,8 @@ densities while the compliance has settled.
 
 ## Validation
 
+In these checks "the example" is on a 0.125 m mesh with 100 updates, as when they were registered.
+
 `tests/simcase/test_topology3d.py` holds the checks registered before implementation (2026-12-21). (t1) is the
 example; (t2) is the bar of the engine's Q2/Q3 as a document: 2 × 0.5 × 0.5 m (a box feature), fixed on x0, an
 axial body force, ν = 0, p = 1, f = 0.5, h = 0.05 m, r = 2h, relative tolerance 1e-3, 300 updates. Measured on
@@ -79,4 +82,9 @@ Linux, 2026-12-21:
 
 - Convergence of a design is the engine's: T checks the bar's optimum and the invariants, not the cantilever's
   converged shape (the engine's own page keeps its convergence checks Q6c and Q8 open).
+- **Linear tetrahedra are stiff in bending, and a layout is made of thin members.** The solid block of the example is
+  2.4 % too stiff at 0.125 m, its optimized layout 18 to 26 %. At the example's 0.1 m the layout is 8 to 10 % too
+  stiff: the compliance of the same layout on ten-node tetrahedra is 1,391 J, not 1,253.7 J. The layout found at
+  0.125 m has 1,570 J there, so the finer mesh finds a better design, not a smoother copy. Compare layouts of two
+  mesh sizes before using one.
 - One solid material, fixed supports, P1 tetrahedra, linear elasticity, compliance only.

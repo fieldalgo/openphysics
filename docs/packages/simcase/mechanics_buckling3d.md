@@ -17,7 +17,8 @@ not lock in bending ([element order](#element-order)). The solve is
 [`galerkin.buckling3d.solve_linear_buckling_3d`](../galerkin/buckling3d.md). Studio does not open this type.
 
 The example [`examples/simcase/buckling_column.json`](../../../examples/simcase/buckling_column.json) is a
-20 × 20 × 200 mm steel column held at its base with a 100 MPa pressure on its top face:
+20 × 20 × 200 mm steel column held at its base with a 100 MPa pressure on its top face, on ten-node
+tetrahedra. Its first load factor is 4.1079; the shear-corrected column gives 4.0866 (BT5):
 
 ```json
 {
@@ -31,8 +32,8 @@ The example [`examples/simcase/buckling_column.json`](../../../examples/simcase/
                   "layers": [{"name": "column", "thickness": 200, "material": "steel"}]}]}}},
   "materials": {"steel": {"youngs_modulus": "200 GPa", "poisson_ratio": 0.3}},
   "physics": {"buckling": {"type": "mechanics.buckling3d", "supports": {"z0": "fixed"},
-                           "gauge_pressure": {"z1": "100 MPa"}, "mode_count": 2}},
-  "mesh": {"element_size": "5 mm"},
+                           "gauge_pressure": {"z1": "100 MPa"}, "mode_count": 2, "element_order": 2}},
+  "mesh": {"element_size": "10 mm"},
   "study": {"type": "single"},
   "results": {"save_fields": true, "plots": false}
 }
@@ -138,6 +139,8 @@ Export to other formats refuses this layout as unsupported; read `fields.npz`.
 
 ## Validation
 
+In these checks "the example" is on a linear 5 mm mesh, as when they were registered.
+
 `tests/simcase/test_mechanics_buckling3d.py` holds the checks fixed before implementation
 (2026-12-15). The type adds no physics of its own, so the checks are on the connection from the
 document to the engine; the engine's physics is checked by its own tests
@@ -185,7 +188,7 @@ catches that fault.
 ## Limitations
 
 - **Linear tetrahedra lock in bending, so the load factors of slender members come out high.** On the
-  example column (slenderness of the fixed-free column about 69) against the Euler load
+  example column at `element_order: 1` (slenderness of the fixed-free column about 69) against the Euler load
   π²EI/(4L²) (λ = 4.1123 at 100 MPa), the first load factor on the extrude route is (recorded, not
   gated):
 
@@ -196,7 +199,8 @@ catches that fault.
   | 2.5 mm | 11,745 | 61,440 | 4.3117 | +4.85 % |
 
   Refine through the thickness until the first factor stops falling before trusting it, or use
-  `element_order: 2`: the same column at 5 mm is 0.32 % above the shear-corrected column (BT5).
+  `element_order: 2`, as the example does: the same column is 0.32 % above the shear-corrected column at 5 mm
+  (BT5) and 0.52 % above it at the example's 10 mm.
 - A thermal prestress is one-way and steady: constant, temperature-independent materials, no thermal
   buckling of a transient state ([`mechanics.transient_thermoelastic3d`](mechanics_transient_thermoelastic3d.md)
   gives a stress history, not its buckling).

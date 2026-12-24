@@ -103,6 +103,9 @@ Every warning of the engine becomes a diagnostic in the summary, the saved files
 | `W-STRENGTH-LOW` | a strength is so low that its unit is probably wrong |
 | `W-LAMINATE-ENGINE` | any other engine warning, in its own words, such as a strength above the ply's modulus |
 
+`simcase run --strict` stops with exit code 3 on each of them; the results are written. To accept one, give its code and your
+reason under `accept` in the physics entry: `"accept": {"W-ULTIMATE-LOAD-MESH": "three meshes compared"}`.
+
 **The ultimate load is not a converged number.** Discounting has no length scale, so failure gathers in one row of
 triangles and the load falls as the mesh is refined. For the example above:
 

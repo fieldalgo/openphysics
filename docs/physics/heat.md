@@ -32,6 +32,7 @@ Python and JSON/CLI support rectangular and region models. Studio supports recta
 - [Effective conductivity of periodic unit cells (`thermal.homogenization2d`, `thermal.homogenization3d`)](../packages/simcase/homogenization.md)
 - [Conjugate heat transfer in a laminar flow (`thermal.conjugate2d`, `thermal.conjugate3d`)](../packages/simcase/conjugate_heat.md)
 - [Natural convection in 2D documents (`thermal.buoyant2d`)](../packages/simcase/buoyant_flow.md)
+- [Natural convection in time in 2D documents (`thermal.transient_buoyant2d`)](../packages/simcase/transient_buoyant_flow.md)
 - [Multiphysics documents: steady heat coupled to the optical modes](../packages/simcase/multiphysics_document.md)
 - [A finned heat sink, checked by hand](../packages/simcase/thermal_regions2d.md#example-a-finned-heat-sink)
 - [Steady heat in Studio](../packages/simcase/thermal_studio.md)
@@ -53,6 +54,7 @@ Python and JSON/CLI support rectangular and region models. Studio supports recta
 - [Solid–liquid phase change by the enthalpy method, transient 1D and 2D (Python)](../packages/galerkin/phase_change.md)
 - [Piecewise-constant materials on named regions](../packages/galerkin/multimaterial.md)
 - [Natural convection with the flow solved: 2D steady Boussinesq (Python)](../packages/galerkin/buoyant_flow.md)
+- [Natural convection in time with the flow solved: 2D transient Boussinesq (Python)](../packages/galerkin/transient_buoyant_flow.md)
 
 
 ## Validation records

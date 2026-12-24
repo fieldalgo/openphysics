@@ -39,9 +39,12 @@
 | Taylor–Hood(P2–P1) 삼각형 위 2D 정상 비뉴턴(일반화 뉴턴) 유동, 깊이 1 m당: 영역별 멱법칙, Carreau, Carreau–Yasuda, Cross, 정칙화한 Bingham·Herschel–Bulkley 법칙, 주어진 온도에 대한 Arrhenius 이동; 점성의 정확한 도함수를 쓴 Newton, 선탐색, 이어 풀기; 전단율, 점성, 항복 지도 | `galerkin.non_newtonian.solve_non_newtonian_flow` | [계약과 검증](non_newtonian.md) | — |
 | Taylor–Hood(P2–P1)와 P2 ν̃ 삼각형 위 Spalart–Allmaras 모델(SA-neg, noft2)의 2D 정상 비압축성 RANS, 깊이 1 m당: 메트릭 텐서 SUPG와 기울기 도약 벌칙, 의사 과도 연속법 Newton, 정확한 벽 거리, 벽 전단과 c_f. 실험적: 난류 평판은 수렴하지만 c_f가 아직 등록한 2 % 안으로 격자 수렴하지 않음 | `galerkin.rans.solve_rans_spalart_allmaras_2d` | [계약과 검증](rans.md) | — |
 | 2D 유체–구조 연성, 깊이 1 m당: 변형된 유체 영역의 Taylor–Hood 유동과 평면 변형 St. Venant–Kirchhoff 고체(P2, total Lagrangian)를 분할 Dirichlet–Neumann 반복으로 연성; 정상은 Aitken 완화(Turek–Hron FSI1 벤치마크), 비정상은 BDF2 ALE 유동, Newmark 고체, IQN-ILS(가장 성긴 격자의 FSI3) | `galerkin.fsi.solve_fsi_steady_2d`, `solve_transient_fsi_2d`, `solve_st_venant_kirchhoff_2d` | [계약과 검증](fsi.md) | — |
-| 2D 정상 층류 자연 대류(Boussinesq), 깊이 1 m당: 유체 영역의 Taylor–Hood 유동과 유체·고체 영역의 P2 온도를 중력 이어 풀기가 있는 Newton으로 함께 풂; 옆면을 데운 정사각 공동 Ra 1e3–1e6 | `galerkin.buoyant_flow.solve_buoyant_flow` | [계약과 검증](buoyant_flow.md) | — |
+| 2D 정상 층류 자연 대류(Boussinesq), 깊이 1 m당: 유체 영역의 Taylor–Hood 유동과 유체·고체 영역의 P2 온도를 중력 이어 풀기가 있는 Newton으로 함께 풂; 옆면을 데운 정사각 공동 Ra 1e3–1e6; 온도에 따른 점성과 열전도율을 법칙으로(`galerkin.property_laws`: Sutherland, 일반 법칙, physmat 표) | `galerkin.buoyant_flow.solve_buoyant_flow` | [계약과 검증](buoyant_flow.md) | — |
+| 2D 과도 층류 자연 대류(Boussinesq), 깊이 1 m당: 정상 엔진의 이산화에 시간은 후진 Euler 뒤 BDF2, 단계마다 정확 Jacobian Newton, 시간에 따른 경계 자료와 열원, BDF2를 이어 가는 재시작, 단계마다 탐침과 열률 | `galerkin.transient_buoyant_flow.solve_transient_buoyant_flow` | [계약과 검증](transient_buoyant_flow.md) | — |
 | Taylor–Hood(P2–P1) 사면체 위 3D 정상 비압축성 Navier–Stokes 유동: Picard 뒤 정확 Jacobian Newton, 3D Stokes와 같은 경계·결과, 잔차 이력; 초기 속도로 이어 풀기 | `galerkin.navier_stokes3d.solve_navier_stokes_3d` | [계약과 검증](navier_stokes3d.md) | — |
 | 3D 정상 유체–구조 연성: 변형된 유체 영역의 Taylor–Hood 유동과 초탄성 고체(기본값 St. Venant–Kirchhoff; P2, total Lagrangian)를 IQN-ILS 또는 Aitken의 분할 Dirichlet–Neumann 반복으로 연성; 전달은 경계면 꼭짓점의 선형 보간과 그 전치; 돌출한 Turek–Hron FSI1 판재와 덕트 속 Richter 판 | `galerkin.fsi3d.solve_fsi_steady_3d`, `fluid_boundary_force_3d` | [계약과 검증](fsi3d.md) | — |
+| 가로 자기장 속 액체금속이 임의 단면의 관로를 흐르는 완전 발달 층류(저자기 레이놀즈수): 속도, 전위, 전류; 절연·얇은 전도·완전 전도 벽; Hartmann 층과 측벽층에 맞춘 격자와 경고 | `galerkin.mhd_duct.solve_mhd_duct` | [계약과 검증](mhd_duct.md) | — |
+| 주어진 자기장 속 액체금속의 정상 층류(저자기 레이놀즈수), 2D와 3D: Taylor–Hood 속도·압력을 셀마다 보존되는 전류와 함께 풂; 절연·얇은 전도·완전 전도 벽; 직접 풀이, 3D의 Hartmann 수는 수십 정도 | `galerkin.mhd.solve_mhd_flow`, `galerkin.mhd3d.solve_mhd_flow_3d` | [계약과 검증](mhd.md) | — |
 | 3D 정상 공액 열전달: P1·P2 사면체 위에서 고체와 유체 영역을 함께 지나는 열의 대류–확산, 주어진 속도(유체 부분 메시의 3D Navier–Stokes·Stokes 결과, 배열 또는 호출 가능 객체), SUPG 또는 순수 Galerkin 형식, 엔탈피 유량과 열률 항등식 | `galerkin.conjugate_heat3d.solve_conjugate_heat_3d` | [계약과 검증](conjugate_heat3d.md) | — |
 | P1·P2 삼각형 위 2D 평면 변형률 선형 정적 압전, 깊이 1 m당: 변위, 전위, 응력(평면 밖 `sigma_zz` 포함), 전기장과 전기 변위, 전극 전하와 부유 전극 전위; 재료 (1, 3) 평면의 전체 Voigt `c^E`, `e`, `eps^S` 입력 | `galerkin.piezoelectric.solve_piezoelectric` | [계약과 검증](piezoelectric.md) | — |
 | P1·P2 사면체 위 3D 선형 정적 압전: 변위, 전위, 응력, 전기장과 전기 변위, 전극 전하와 부유 전극 전위; 메시 축의 완전 이방성 Voigt `c^E`, `e`, `eps^S` 입력; 단락·개방 전극의 고유 진동수와 무손실 조화 응답 | `galerkin.piezoelectric3d.solve_piezoelectric_3d`, `solve_piezoelectric_modes_3d`, `solve_piezoelectric_harmonic_3d` | [계약과 검증](piezoelectric3d.md) | — |
@@ -54,6 +57,7 @@
 | 삼각형 위 이상기체의 2D 압축성 비점성 유동(Euler 방정식), 깊이 1 m당: 셀 중심 유한체적(DG0)과 HLLC/HLLE 플럭스·카벙클 대책, 제한된 최소제곱 재구성, SSP-RK3; 초음속·아음속 유입·유출, 미끄럼 벽과 주기 쌍; 양성을 잃으면 자르지 않고 거부 | `galerkin.compressible_flow.solve_compressible_flow_2d` | [계약과 검증](compressible_flow.md) | — |
 | 2D 정상 공액 열전달, 깊이 1 m당: P1·P2 삼각형 위에서 고체와 유체 영역을 함께 지나는 열의 대류–확산, 주어진 속도(유체 부분 메시의 Navier–Stokes·Stokes 결과, 배열 또는 호출 가능 객체), SUPG 또는 순수 Galerkin 형식, 엔탈피 유량과 열률 항등식 | `galerkin.conjugate_heat.solve_conjugate_heat` | [계약과 검증](conjugate_heat.md) | — |
 | 2D 다공성 매질의 다르시 유동, 깊이 1 m당: P1·P2 삼각형 위의 정상·과도(BE, BDF2) 간극수압, 영역별 비등방 투수율, 중력, 태그별 유량과 유체 수지 | `galerkin.porous_flow.solve_darcy`, `solve_transient_darcy` | [계약과 검증](porous_flow.md) | — |
+| 2D 변포화 유동(Richards 방정식), 깊이 1 m당: P1 삼각형 위의 과도(후진 오일러, 혼합형)·정상 압력 수두, 영역별 van Genuchten–Mualem·Gardner 토양, 지정 수두, 유속, 자유 배수, 침출면, 질량 수지 | `galerkin.richards.solve_richards`, `solve_steady_richards` | [계약과 검증](richards.md) | — |
 | Reynolds 방정식의 얇은 막: 질량을 보존하는(JFO) 또는 Swift–Stieber 공동 조건의 액체 베어링, 정상과 과도; 미끄럼이 있는 기체 막; 조화 압착막(MEMS 판의 강성과 감쇠); 얇은 막 가정이 깨질 때의 경고 | `galerkin.thin_film.solve_liquid_film`, `solve_transient_liquid_film`, `solve_gas_film`, `solve_squeeze_film` | [계약과 검증](thin_film.md) | — |
 | 2D 준정적 다공 탄성(Biot), 평면 변형: Taylor–Hood P2/P1, 완전 결합 BE·BDF2 단계, 반력, 유효·전응력, 유체·힘 수지; Terzaghi, Mandel–Cryer, 비배수 극한 | `galerkin.poroelasticity.solve_poroelasticity` | [계약과 검증](poroelasticity.md) | — |
 | 2D 평면 시간 조화 와전류(자기준정적 `A_z`, 깊이 1 m당): 긴 도체의 주파수별 직렬 임피던스 행렬 `Z' = R' - i omega L'`(표피·근접 효과), 도체 전류 밀도, 손실, 에너지; 자속 벽 또는 귀로 도체; 선택적 균일 외부장 | `galerkin.eddy_current.impedance_matrix`, `solve_eddy_current` | [계약과 검증](eddy_current.md) | — |
@@ -136,6 +140,7 @@
 | 중립면 삼각형 메시 위 전단 잠김 없는 Reissner–Mindlin 판 굽힘: clamped, hard·soft 단순지지, 압력과 집중하중 | `galerkin.mindlin_plate.solve_mindlin_plate` | [계약, 검증, 한계](mindlin_plate.md) | — |
 | 적층 판(임의 각도의 등방·직교 이방 층, 신장–굽힘 결합): 압력·집중하중·온도 변화, 면내 지지 | `galerkin.laminated_plate.solve_laminated_plate`, `laminate_stiffness` | [계약, 검증, 한계](laminated_plate.md) | — |
 | 복합재 적층판의 파손: 층 응력, 파손 기준 다섯과 여유 계수, 첫 층부터 마지막 층까지의 강성 저감 | `galerkin.laminate_failure.ply_failure`, `progressive_failure`, `solve_progressive_shell`, `recover_ply_stresses` | [계약, 검증, 한계](laminate_failure.md) | — |
+| 파손 모드마다 파괴 에너지를 쓰는 적층 쉘·판의 손상(균열 띠): 최종 하중과 그 뒤까지의 연화, 요소가 충분히 작으면 크기와 무관 | `galerkin.laminate_crack_band.solve_crack_band_shell`, `PlyFractureEnergy` | [계약, 검증, 한계](laminate_crack_band.md) | — |
 | 공간 쉘(곡면 위 평면 facet Reissner–Mindlin 삼각형: 원통, 구, 지붕), 등방 또는 적층: 압력·견인력·집중하중·온도 변화 | `galerkin.shell.solve_shell`, `solve_laminated_shell`, `planar_shell_mesh`, `galerkin.mesh.parametric_shell_mesh` | [계약, 검증, 한계](shell.md) | — |
 | 판, 적층판, 쉘의 고유진동수와 모드 형상 | `galerkin.plate_shell_modes.solve_plate_modes`, `solve_laminated_plate_modes`, `solve_shell_modes`, `solve_laminated_shell_modes` | [계약, 검증, 한계](plate_shell_modes.md) | — |
 | 막력 또는(쉘) 하중 아래 판, 적층판, 쉘의 선형 좌굴(완전한 모양, 방향이 고정된 하중) | `galerkin.plate_shell_buckling.solve_plate_buckling`, `solve_laminated_plate_buckling`, `solve_shell_buckling`, `solve_laminated_shell_buckling` | [계약, 검증, 한계](plate_shell_buckling.md) | — |
@@ -250,6 +255,7 @@ src/galerkin/
   _p1_transport.py # P1 triangle geometry, midpoint and edge rules, streamline length and SUPG tau behind species_transport (package-private)
   compressible_flow.py # 2D compressible inviscid flow (Euler equations, cell-centred finite volumes, HLLC)
   conjugate_heat.py # 2D steady conjugate heat transfer (advection–diffusion through solid and fluid, SUPG)
+  property_laws.py # temperature laws of a material property (Sutherland, a general callback, a temperature table)
   porous_flow.py # 2D steady and transient Darcy flow (P1, P2)
   thin_film.py  # Thin-film flow by the Reynolds equation: liquid with cavitation, gas with slip, squeeze film
   poroelasticity.py # 2D quasi-static Biot poroelasticity, plane strain (Taylor–Hood)
@@ -261,6 +267,12 @@ src/galerkin/
   navier_stokes3d.py # 3D steady Navier–Stokes flow (Taylor–Hood tetrahedra, Picard then Newton)
   _navier_stokes3d_common.py # The 3D Navier–Stokes system (convection and its Newton part, linear solves, residual, mass density) on the 3D Taylor–Hood system (package-private)
   transient_navier_stokes3d.py # 3D transient Navier–Stokes flow (Taylor–Hood tetrahedra, BDF2, Newton per step)
+  mhd_duct.py # fully developed liquid-metal duct flow in a magnetic field (P2 velocity and potential), graded mesh
+  _mhd_duct_common.py # its boundary conditions and element integrals (package-private)
+  _mhd_layers.py # cells through the Hartmann and side layers, and the warning for too few (package-private)
+  mhd.py # steady 2D liquid-metal flow with its current in a given magnetic field
+  mhd3d.py # the same in 3D on tetrahedra
+  _mhd_common.py # their electric part (BDM1 current, potential trace) and the coupled Newton solve (package-private)
   particle_tracing.py # Charged and drag particles through given 3D fields, with walls
   ray_tracing.py      # Rays through 3D regions of given refractive index: refraction, total reflection, graded index
   _mesh_walk.py       # Straight segments through a tetrahedral mesh, face by face, to their first wall (package-private)
@@ -487,11 +499,17 @@ Gmsh는 GPL-2.0-or-later의 별도 프로그램입니다. 이 엔진에 배포�
 
 [2D 유체–구조 연성: St. Venant–Kirchhoff 고체, 정상과 비정상 분할 연성, Turek–Hron FSI1과 FSI3](fsi.md).
 [2D 정상 자연 대류(Boussinesq): 연성 Newton, 이어 풀기, 데운 공동](buoyant_flow.md).
+
+[2D 과도 자연 대류(Boussinesq): BDF2, 단계마다 Newton, 재시작, 8:1 공동 연구](transient_buoyant_flow.md).
 [3D 정상 Navier–Stokes 유동: Taylor–Hood 사면체, Newton, 검증](navier_stokes3d.md).
 
 [3D 정상 유체–구조 연성: 초탄성 고체, 전치 경계면 전달의 분할 연성, FSI1 판재와 Richter 판](fsi3d.md).
 
 [3D 과도 Navier–Stokes 유동: BDF2, 단계별 Newton, 벽 힘, 검증](transient_navier_stokes3d.md).
+
+[자기장 속 액체금속의 관로 유동: 벽, 경계층, 검증](mhd_duct.md).
+
+[자기장 속 액체금속 유동, 2D와 3D: 연성, 전하 보존, 검증](mhd.md).
 
 [주어진 3D 장 속 입자 추적: 전하, 항력, 벽, 검증](particle_tracing.md).
 
@@ -515,6 +533,8 @@ Gmsh는 GPL-2.0-or-later의 별도 프로그램입니다. 이 엔진에 배포�
 [2D 정상 공액 열전달: 대류–확산, SUPG, 검증](conjugate_heat.md).
 
 [2D 다르시 유동: 정상과 과도, 비등방, 중력, 검증](porous_flow.md).
+
+[2D 변포화 유동(Richards 방정식): 토양, 침출면, 질량 수지, 검증](richards.md).
 [얇은 막 유동: 공동이 있는 베어링, 미끄럼이 있는 기체 막, 압착막, 검증](thin_film.md).
 
 [2D 참여 매질의 열복사: P1, 구분종좌표, 전도 연성, 검증](participating_radiation.md).

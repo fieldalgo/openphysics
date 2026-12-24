@@ -77,9 +77,13 @@ REFUSED = {
 
 # ----------------------------------------------------------------------------- slots
 
-def buoyant_slots():
-    """The physics slots of the buoyant flow entry (``simcase.slots``), data only."""
-    p = "physics.*{" + TYPE + "}"
+def buoyant_slots(type_name=TYPE, refused=None, limits=LIMITS, transient=False):
+    """The physics slots of the buoyant flow entry (``simcase.slots``), data only. ``transient`` (for
+    thermal.transient_buoyant2d): prescribed temperatures and the source may be tagged arrays (one value per study
+    time), and the continuation limits are not slots (``refused`` names them)."""
+    p = "physics.*{" + type_name + "}"
+    refused = REFUSED if refused is None else refused
+    timed = ("TA",) if transient else ()
 
     def q(key, quantity, forms=("QS", "AV"), **extra):
         return {"pattern": f"{p}.{key}", "kind": "quantity", "quantity": quantity, "forms": list(forms), **extra}
@@ -87,7 +91,7 @@ def buoyant_slots():
     def obj(key, **extra):
         return {"pattern": f"{p}.{key}", "kind": "structural", "forms": ["OBJECT"], **extra}
 
-    out = [{"pattern": f"{p}.type", "kind": "enum", "values": [TYPE], "required": True},
+    out = [{"pattern": f"{p}.type", "kind": "enum", "values": [type_name], "required": True},
            q("reference_temperature", "reference_temperature", required=True),
            q("gravitational_acceleration", "gravitational_acceleration", ("SL", "TA"), required=True),
            obj("flow", required=True),
@@ -96,41 +100,48 @@ def buoyant_slots():
            obj("flow.traction"), q("flow.traction.*", "traction", ("SL", "TA")),
            q("flow.body_force_density", "body_force_density", ("SL", "TA"), default=None,
              default_reason="absent: no body force besides the buoyancy (no value is assumed)"),
-           q("heat_source_density", "heat_source_density", ("QS", "AV", "OBJECT"), default=None,
+           q("heat_source_density", "heat_source_density", ("QS", "AV", "OBJECT") + timed, default=None,
              default_reason="absent: no heat source (no value is assumed)"),
            q("heat_source_density.*", "heat_source_density"),
-           obj("prescribed_temperature"), q("prescribed_temperature.*", "prescribed_temperature"),
+           obj("prescribed_temperature"),
+           q("prescribed_temperature.*", "prescribed_temperature", ("QS", "AV") + timed),
            obj("inward_heat_flux"), q("inward_heat_flux.*", "inward_heat_flux"),
            obj("convection"), obj("convection.*"),
            q("convection.*.heat_transfer_coefficient", "heat_transfer_coefficient", required=True),
            q("convection.*.ambient_temperature", "ambient_temperature", required=True),
            {"pattern": f"{p}.stabilization", "kind": "enum", "values": ["supg", "none"], "default": "supg",
-            "default_reason": "the engine's default: streamline upwind Petrov–Galerkin, zero where u = 0"},
-           {**q("load_step_count", "load_step_count", ("BC",)), "default": LOAD_STEPS,
-            "default_reason": "the engine's default: at most 8 gravity steps, g/128 to g"},
-           {**q("iteration_limit", "iteration_limit", ("BC",)), "default": ITERATIONS,
-            "default_reason": "the engine's default: at most 30 Newton iterations per gravity step"}]
-    out += [{"pattern": f"{p}.{key}", "kind": "refused", "code": "E-CONTRACT", "message": f"{key}: {why}; {LIMITS}"}
-            for key, why in REFUSED.items()]
+            "default_reason": "the engine's default: streamline upwind Petrov–Galerkin, zero where u = 0"}]
+    if not transient:
+        out += [{**q("load_step_count", "load_step_count", ("BC",)), "default": LOAD_STEPS,
+                 "default_reason": "the engine's default: at most 8 gravity steps, g/128 to g"},
+                {**q("iteration_limit", "iteration_limit", ("BC",)), "default": ITERATIONS,
+                 "default_reason": "the engine's default: at most 30 Newton iterations per gravity step"}]
+    out += [{"pattern": f"{p}.{key}", "kind": "refused", "code": "E-CONTRACT", "message": f"{key}: {why}; {limits}"}
+            for key, why in refused.items()]
     out += [{"pattern": f"{p}.flow.model", "kind": "refused", "code": "E-CONTRACT",
-             "message": f"flow.model: {REFUSED['model']}; {LIMITS}"}]
+             "message": f"flow.model: {refused['model']}; {limits}"}]
+    # a transient solid stores heat: a library solid gives its density and specific heat as well
+    library = ["thermal_conductivity"] + (["mass_density", "specific_heat_capacity"] if transient else [])
     out.append({"pattern": "materials.*", "kind": "override", "library": "any",
-                "library_properties": ["thermal_conductivity"],
-                "reads": {TYPE: ["thermal_conductivity", "volumetric_heat_capacity", "dynamic_viscosity",
-                                 "mass_density", "specific_heat_capacity", BETA_KEY]}})
-    return tuple(out + common.common_slots(TYPE, True))
+                "library_properties": library,
+                "reads": {type_name: ["thermal_conductivity", "volumetric_heat_capacity", "dynamic_viscosity",
+                                      "mass_density", "specific_heat_capacity", BETA_KEY]}})
+    shared = common.common_slots(type_name, True)
+    if transient:                                        # a transient study has no structural default
+        shared = [e for e in shared if e["pattern"] != "study"]
+    return tuple(out + shared)
 
 
-def _refuse_03(tree):
-    """A thermal.buoyant2d document has a version 1 block with one ``2d`` component."""
+def _refuse_03(tree, type_name=TYPE):
+    """A thermal.buoyant2d (or ``type_name``) document has a version 1 block with one ``2d`` component."""
     g = tree.get("geometry") if isinstance(tree, dict) else None
     comps = g.get("components") if isinstance(g, dict) else None
     if not isinstance(comps, dict) or len(comps) != 1:
-        return "geometry", f"{TYPE} takes a version 1 geometry block with exactly one component, of dimension 2d"
+        return "geometry", f"{type_name} takes a version 1 geometry block with exactly one component, of dimension 2d"
     (cname, comp), = comps.items()
     if not isinstance(comp, dict) or comp.get("dimension") != "2d":
         return (f"geometry.components.{cname}.dimension",
-                f"{TYPE} takes a 2d component: the engine is planar (an axisymmetric component is refused)")
+                f"{type_name} takes a 2d component: the engine is planar (an axisymmetric component is refused)")
     return None
 
 
@@ -147,9 +158,13 @@ def _table_value(record, t_ref, where):
     return float(np.interp(t_ref, temps, values))
 
 
-def material_values(doc, materials_used, fluids, t_ref):
+def material_values(doc, materials_used, fluids, t_ref, type_name=TYPE, solids_heat=None):
     """``{material: {key: {"value", "source", "temperature"}}}``: every property the kind takes, in SI, with where it
-    came from and the temperature it holds at (T_ref for a table; physmat's own for a constant library value)."""
+    came from and the temperature it holds at (T_ref for a table; physmat's own for a constant library value).
+    ``solids_heat`` (thermal.transient_buoyant2d): ``{solid: True}`` for a solid whose heat capacity is read as a
+    fluid's is, ``{solid: False}`` for one named in ``quasi_static_solids`` (heat capacity 0); None (this kind): a
+    solid's heat capacity is not read."""
+    solids_heat = solids_heat or {}
     from .materials import LIBRARY_PREFIX, library_value_note
     table = doc.si.get("materials") or {}
     out = {}
@@ -158,7 +173,10 @@ def material_values(doc, materials_used, fluids, t_ref):
         keys = ["thermal_conductivity"]
         if m in fluids:
             keys += ["mass_density", "dynamic_viscosity", BETA_KEY]
-            keys += ["volumetric_heat_capacity"] if "volumetric_heat_capacity" in rec else ["specific_heat_capacity"]
+        if m in fluids or solids_heat.get(m):
+            keys += ["volumetric_heat_capacity"] if "volumetric_heat_capacity" in rec else ["mass_density",
+                                                                                           "specific_heat_capacity"]
+            keys = list(dict.fromkeys(keys))
         entry = {}
         for key in keys:
             value = rec[key]
@@ -177,12 +195,16 @@ def material_values(doc, materials_used, fluids, t_ref):
                 else:
                     entry[key] = {"value": float(value), "temperature": None, "source": "document value"}
             else:
-                common.refuse(f"{where}: {TYPE} takes one constant value or a physmat temperature table here "
-                              f"({LIMITS})", where, "E-CONTRACT")
-        if m in fluids and "volumetric_heat_capacity" not in entry:
+                common.refuse(f"{where}: {type_name} takes one constant value or a physmat temperature table here "
+                              f"({LIMITS if type_name == TYPE else 'constant properties at the reference temperature'})",
+                              where, "E-CONTRACT")
+        if (m in fluids or solids_heat.get(m)) and "volumetric_heat_capacity" not in entry:
             rho, cp = entry["mass_density"]["value"], entry["specific_heat_capacity"]["value"]
             entry["volumetric_heat_capacity"] = {"value": rho * cp, "temperature": t_ref,
                                                  "source": "mass_density × specific_heat_capacity"}
+        if m in solids_heat and not solids_heat[m]:
+            entry["volumetric_heat_capacity"] = {"value": 0.0, "temperature": None,
+                                                 "source": "quasi_static_solids: stores no heat"}
         out[m] = entry
     return out
 
@@ -193,28 +215,101 @@ def fluid_materials(doc) -> set:
     return heat2d.fluid_materials(doc)
 
 
+def _material_values_of(type_name, doc, used, fluids, t_ref):
+    """``material_values`` for this kind (its own call, unchanged) or for thermal.transient_buoyant2d, whose solids
+    store heat unless named in ``quasi_static_solids``."""
+    if type_name == TYPE:
+        return material_values(doc, used, fluids, t_ref)
+    return material_values(doc, used, fluids, t_ref, type_name, solids_heat(doc, used, fluids))
+
+
+#: the transient kind's key naming the solids that store no heat (their heat capacity is 0)
+QUASI_STATIC_KEY = "quasi_static_solids"
+
+
+def solids_heat(doc, used, fluids) -> dict:
+    """``{solid material: whether it stores heat}`` for thermal.transient_buoyant2d: every solid stores heat unless
+    ``quasi_static_solids`` names it."""
+    _name, p, _path = common.entry(doc)
+    quasi = set(p.get(QUASI_STATIC_KEY) or ())
+    return {m: m not in quasi for m in used if m not in fluids}
+
+
+def _refuse_solid_heat_capacity(doc, used, fluids, type_name):
+    """A solid of the transient kind gives volumetric_heat_capacity, or specific_heat_capacity with its mass_density
+    (the rule of a fluid), unless ``quasi_static_solids`` names it; a name there is a solid of the document that gives
+    no heat capacity of its own."""
+    from .materials import LIBRARY_PREFIX
+    _name, p, path = common.entry(doc)
+    solids = [m for m in used if m not in fluids]
+    quasi = p.get(QUASI_STATIC_KEY) or []
+    for i, m in enumerate(quasi):
+        at = f"{path}.{QUASI_STATIC_KEY}[{i}]"
+        if m in fluids:
+            common.refuse(f"{at}: {m!r} is a fluid (it gives dynamic_viscosity); {QUASI_STATIC_KEY} names solids "
+                          "whose heat capacity is 0", at, "E-CONTRACT")
+        if m not in solids:
+            common.refuse(f"{at}: no region of the geometry is made of {m!r}; the solid materials are {solids}", at,
+                          "E-SELECTION-UNKNOWN")
+        rec = doc.si["materials"].get(m) or {}
+        given = [k for k in ("volumetric_heat_capacity", "specific_heat_capacity") if k in rec]
+        if given and not m.startswith(LIBRARY_PREFIX):
+            common.refuse(f"{at}: {m!r} gives {given[0]}, and {QUASI_STATIC_KEY} would set its heat capacity to 0; "
+                          f"drop one of them", at, "E-CONTRACT")
+    for m in solids:
+        if m in quasi:
+            continue
+        rec = doc.si["materials"].get(m) or {}
+        why = (f"a solid of {type_name} stores heat: give volumetric_heat_capacity, or specific_heat_capacity with "
+               f"its mass_density (rho c_p), or name {m!r} in physics.<n>.{QUASI_STATIC_KEY} for a solid that "
+               "stores no heat (heat capacity 0)")
+        if "volumetric_heat_capacity" in rec and "specific_heat_capacity" in rec:
+            common.refuse(f"materials.{m}: give volumetric_heat_capacity or specific_heat_capacity, not both (they "
+                          "would define rho c_p twice)", f"materials.{m}.specific_heat_capacity", "E-CONTRACT")
+        if "volumetric_heat_capacity" in rec:
+            continue
+        if m.startswith(LIBRARY_PREFIX):
+            from .materials import library_property_note
+            for key in ("mass_density", "specific_heat_capacity"):
+                if key not in rec:
+                    at = f"materials.{m}.{key}"
+                    common.refuse(f"{at}: {library_property_note(m[len(LIBRARY_PREFIX):], key)}; {why}. Describe "
+                                  "the material as a local record in materials with your values", at,
+                                  "E-PROPERTY-MISSING")
+            continue
+        if "specific_heat_capacity" not in rec:
+            at = f"materials.{m}.volumetric_heat_capacity"
+            common.refuse(f"{at}: the solid {m!r} gives no heat capacity; {why}", at, "E-PROPERTY-MISSING")
+        if "mass_density" not in rec:
+            at = f"materials.{m}.mass_density"
+            common.refuse(f"{at}: the solid {m!r} gives specific_heat_capacity but no mass_density; {why}", at,
+                          "E-PROPERTY-MISSING")
+
+
 def _ideal_gas_hint(t_ref):
     return (f"for an ideal gas at reference_temperature {t_ref:g} K write {1.0 / t_ref:.6g} 1/K (1/T_ref); the value "
             "is never assumed")
 
 
-def validate(doc) -> None:
+def validate_entry(doc, type_name=TYPE) -> None:
+    """The checks of a buoyant flow entry on its region document, for this kind and thermal.transient_buoyant2d
+    (``type_name``): everything but the study and the plots."""
     from .thermal_regions import (boundary_names, default_boundaries_03, exterior_sides, handoff_03,
                                   mesh_controls_03, region_geometry_03, region_materials_table_03,
                                   region_mesh_settings_03, region_source_03, sides_03)
     if doc.si is None:
-        common.refuse(f'{TYPE} reads format 0.3 documents only ("openphysics": "0.3")', "openphysics", "E-FORMAT")
+        common.refuse(f'{type_name} reads format 0.3 documents only ("openphysics": "0.3")', "openphysics", "E-FORMAT")
     name, p, path = common.entry(doc)
     if not doc.is_version_1:
-        common.refuse(f"{TYPE} takes a version 1 geometry block with one 2d component", "geometry")
-    region_mesh_settings_03(doc, f"a {TYPE} document")
+        common.refuse(f"{type_name} takes a version 1 geometry block with one 2d component", "geometry")
+    region_mesh_settings_03(doc, f"a {type_name} document")
     h = handoff_03(doc)
     names = region_geometry_03(doc, h)
     mesh_controls_03(doc, h)
-    used = region_materials_table_03(doc, h, ("thermal_conductivity",), TYPE)
+    used = region_materials_table_03(doc, h, ("thermal_conductivity",), type_name)
     fluids = [m for m in used if m in fluid_materials(doc)]
     if not fluids:
-        common.refuse(f"materials: {TYPE} needs a fluid region (a material with dynamic_viscosity)", "materials",
+        common.refuse(f"materials: {type_name} needs a fluid region (a material with dynamic_viscosity)", "materials",
                       "E-PROPERTY-MISSING")
     t_ref = float(p["reference_temperature"])
     for m in fluids:
@@ -223,10 +318,10 @@ def validate(doc) -> None:
             if key not in rec:
                 hint = f"; {_ideal_gas_hint(t_ref)}" if key == BETA_KEY else ""
                 common.refuse(f"materials.{m}.{key}: the fluid {m!r} (it gives dynamic_viscosity) needs {key} for "
-                              f"{TYPE}{hint}", f"materials.{m}.{key}", "E-PROPERTY-MISSING")
+                              f"{type_name}{hint}", f"materials.{m}.{key}", "E-PROPERTY-MISSING")
         if "volumetric_heat_capacity" not in rec and "specific_heat_capacity" not in rec:
             common.refuse(f"materials.{m}.volumetric_heat_capacity: the fluid {m!r} needs volumetric_heat_capacity, or "
-                          f"specific_heat_capacity (with its mass_density), for {TYPE}",
+                          f"specific_heat_capacity (with its mass_density), for {type_name}",
                           f"materials.{m}.volumetric_heat_capacity", "E-PROPERTY-MISSING")
         if "volumetric_heat_capacity" in rec and "specific_heat_capacity" in rec:
             common.refuse(f"materials.{m}: give volumetric_heat_capacity or specific_heat_capacity, not both (they "
@@ -248,13 +343,15 @@ def validate(doc) -> None:
                 common.refuse(f"{at}: {m!r} gives {BETA_KEY} but no dynamic_viscosity; without it {m!r} is a solid "
                               f"here (conduction only, no flow). Give dynamic_viscosity to make it a fluid, or drop "
                               f"{BETA_KEY} from a solid", at, "E-PROPERTY-MISSING")
-            heat2d._constant(doc, m, "thermal_conductivity", TYPE)
-    material_values(doc, used, set(fluids), t_ref)            # refuses a table outside its range
+            heat2d._constant(doc, m, "thermal_conductivity", type_name)
+    if type_name != TYPE:
+        _refuse_solid_heat_capacity(doc, used, set(fluids), type_name)
+    _material_values_of(type_name, doc, used, set(fluids), t_ref)   # refuses a table outside its range
     region_source_03(p, names, path)
     allowed, _axis = common.boundary_choices(h)
     interior = common.interior_selections(h)
     if INTERFACE in allowed:
-        common.refuse(f"geometry: a boundary named {INTERFACE!r} is the fluid–solid wall {TYPE} adds; rename it",
+        common.refuse(f"geometry: a boundary named {INTERFACE!r} is the fluid–solid wall {type_name} adds; rename it",
                       "geometry", "E-CONTRACT")
     flow = p["flow"]
     fpath = f"{path}.flow"
@@ -275,9 +372,15 @@ def validate(doc) -> None:
         if value is not None and (isinstance(value, bool) or int(value) != value or value < low):
             common.refuse(f"{path}.{key}: a whole number >= {low}", f"{path}.{key}", "E-DOMAIN")
     sides = exterior_sides(h)[1]
-    sides_03(p, name, sides, boundary_names(h))
+    # in time a domain with only flux or insulated sides is well posed (the stored heat fixes its level): the
+    # transient kind takes it; the steady kind keeps the anchor it needs
+    sides_03(p, name, sides, boundary_names(h), anchor=type_name == TYPE)
     default_boundaries_03(doc, name, p, sides)
     heat2d._refuse_inlet_without_temperature(p, path)
+
+
+def validate(doc) -> None:
+    validate_entry(doc, TYPE)
     if doc.si["study"] != {"type": "single"}:
         common.refuse(f"study: {TYPE} supports only {{\"type\": \"single\"}} (it is steady)", "study.type")
     if doc.si["results"].get("plots"):
@@ -298,6 +401,8 @@ class Prepared:
     corner_points_taken_from: dict
     split: int
     mesh_seconds: float
+    #: ``flow2d.boundary_values``'s flow of each name whose prescribed velocity has a net flow
+    requested_flow: dict = field(default_factory=dict)
 
     @property
     def heat_kwargs(self):
@@ -309,8 +414,10 @@ class Prepared:
                 "convection": k["convection"], "element_order": 2, "stabilization": k["stabilization"]}
 
 
-def prepare(doc, meshed=None) -> Prepared:
-    """The split mesh and the engine's arguments; ``meshed`` = ``buoyant2d_mesh(doc)`` reuses a region mesh."""
+def prepare(doc, meshed=None, timed=False) -> Prepared:
+    """The split mesh and the engine's arguments; ``meshed`` = ``buoyant2d_mesh(doc)`` reuses a region mesh.
+    ``timed`` (thermal.transient_buoyant2d): a prescribed temperature or source given per study time stays a tuple
+    of its values."""
     from galerkin.conjugate_heat import region_submesh
     _name, p, path = common.entry(doc)
     if meshed is None:
@@ -337,15 +444,15 @@ def prepare(doc, meshed=None) -> Prepared:
     _refuse_shared_edges(fluid_mesh, path, [("flow." + key, flow.get(key)) for key in flow2d.BOUNDARY_KEYS])
     t_ref = float(p["reference_temperature"])
     used = list(dict.fromkeys(region_materials[r] for r in region_mesh.region_names))
-    values = material_values(doc, used, fluids, t_ref)
+    values = _material_values_of(p["type"], doc, used, fluids, t_ref)
     # the interface first, so it keeps the points it shares; the engine adds the interface wall itself
     prescribed = {INTERFACE: (0.0, 0.0)} if INTERFACE in fluid_mesh.boundary_edges else {}
     prescribed.update({tag: tuple(float(c) for c in v) for tag, v in flow["prescribed_velocity"].items()})
-    prescribed, taken, _flow = flow2d.boundary_values(fluid_mesh, prescribed)
+    prescribed, taken, requested = flow2d.boundary_values(fluid_mesh, prescribed)
     prescribed.pop(INTERFACE, None)
     traction = {tag: tuple(float(c) for c in v) for tag, v in (flow.get("traction") or {}).items()}
     body = flow.get("body_force_density")
-    heat = _heat_arguments(doc, mesh)
+    heat = _heat_arguments(doc, mesh, timed)
     _refuse_shared_edges(mesh, path, [("prescribed_temperature", p.get("prescribed_temperature")),
                                       ("inward_heat_flux", p.get("inward_heat_flux")),
                                       ("convection", p.get("convection"))], allowed={("inward_heat_flux", "convection")})
@@ -357,8 +464,10 @@ def prepare(doc, meshed=None) -> Prepared:
               "dynamic_viscosity": per_region("dynamic_viscosity", fluid_regions),
               BETA_KEY: per_region(BETA_KEY, fluid_regions),
               "thermal_conductivity": per_region("thermal_conductivity", mesh.region_names),
+              # a steady solve does not read a solid's heat capacity (0 here); the transient kind's solids give one
               "volumetric_heat_capacity": {r: (values[region_materials[r]]["volumetric_heat_capacity"]["value"]
-                                               if r in fluid_regions else 0.0) for r in mesh.region_names},
+                                               if "volumetric_heat_capacity" in values[region_materials[r]] else 0.0)
+                                           for r in mesh.region_names},
               "reference_temperature": t_ref,
               "gravitational_acceleration": tuple(float(c) for c in p["gravitational_acceleration"]),
               "prescribed_velocity": prescribed, "traction": traction or None,
@@ -366,7 +475,8 @@ def prepare(doc, meshed=None) -> Prepared:
               **heat, "stabilization": p.get("stabilization", "supg"),
               "continuation_steps": int(p.get("load_step_count", LOAD_STEPS)),
               "newton_iterations": int(p.get("iteration_limit", ITERATIONS))}
-    return Prepared(mesh, region_materials, fluid_regions, fluid_mesh, kwargs, values, taken, split, mesh_seconds)
+    return Prepared(mesh, region_materials, fluid_regions, fluid_mesh, kwargs, values, taken, split, mesh_seconds,
+                    requested)
 
 
 def _refuse_unnamed_fluid_borders(fluid_mesh, flow, path):
@@ -407,8 +517,12 @@ def _refuse_shared_edges(mesh, path, groups, allowed=()):
                           "Split the boundary into selections that do not overlap", at, "E-CONTRACT")
 
 
-def _heat_arguments(doc, mesh):
-    """The heat boundary data and source of the document on the (split) region mesh."""
+def _heat_arguments(doc, mesh, timed=False):
+    """The heat boundary data and source of the document on the (split) region mesh; with ``timed`` a value per
+    study time (a list) is kept as a tuple of floats."""
+
+    def value(v):
+        return tuple(float(x) for x in v) if timed and isinstance(v, list) else float(v)
     _name, p, path = common.entry(doc)
     for key in ("prescribed_temperature", "inward_heat_flux", "convection"):
         for tag in p.get(key) or {}:
@@ -424,8 +538,8 @@ def _heat_arguments(doc, mesh):
                                 path=f"{path}.heat_source_density", code="E-SELECTION-UNKNOWN")
         source = {r: float(source.get(r, 0.0)) for r in mesh.region_names}
     elif source is not None:
-        source = float(source)
-    return {"prescribed_temperature": {t: float(v) for t, v in (p.get("prescribed_temperature") or {}).items()},
+        source = value(source)
+    return {"prescribed_temperature": {t: value(v) for t, v in (p.get("prescribed_temperature") or {}).items()},
             "heat_source_density": source,
             "inward_heat_flux": {t: float(v) for t, v in (p.get("inward_heat_flux") or {}).items()} or None,
             "convection": {t: (float(c["heat_transfer_coefficient"]), float(c["ambient_temperature"]))
@@ -463,11 +577,55 @@ class ContinuationStoppedError(DocumentError):
     steps = ()
 
 
-def continuation_refusal(exc, path):
+class _IterateView:
+    """A last iterate (velocity, its edges and pressure on the fluid sub-mesh) under the names
+    ``conjugate_heat2d.flow_boundary_values`` reads."""
+
+    def __init__(self, fluid_mesh, last):
+        self.mesh, self.velocity, self.edges, self.pressure = (fluid_mesh, last["velocity"], last["velocity_edges"],
+                                                               last["pressure"])
+
+
+def inflow_without_temperature(prep, last):
+    """``{tag: share}``: the fluid borders without a prescribed temperature through which fluid enters in ``last``
+    (an engine's iterate on the fluid sub-mesh, with velocity, velocity_edges and pressure), by the rule of
+    W-BACKFLOW-TEMPERATURE: an inflow above BACKFLOW_FLOOR of the largest boundary throughput."""
+    if last is None:
+        return {}
+    flows = heat2d.flow_boundary_values(_IterateView(prep.fluid_mesh, last),
+                                        {r: 1.0 for r in prep.fluid_mesh.region_names})
+    prescribed = set(prep.kwargs["prescribed_temperature"])
+    floor = heat2d.ConjugateRunResult.floor(flows)
+    return {tag: v["inflow"] / (v["inflow"] + v["outflow"]) for tag, v in flows.items()
+            if tag != INTERFACE and tag not in prescribed and v["inflow"] > floor}
+
+
+def inflow_advice(entering):
+    """The likely cause of a failed solve when fluid enters through borders without a temperature, or ''."""
+    if not entering:
+        return ""
+    sides = ", ".join(f"{tag!r} ({share:.3g} of its flow)" for tag, share in entering.items())
+    names = ", ".join(map(repr, entering))
+    return (f"fluid enters through {sides} at the last iterate, and {names} has no prescribed_temperature: the "
+            "temperature of the entering fluid is then only what the outflow condition gives, which is the likely "
+            f"cause. Give {names} a prescribed_temperature (the temperature of the fluid that enters), or reverse the "
+            "flow so that the fluid leaves there")
+
+
+def document_failure(text):
+    """The engine's failure without its advice, which names what a document does not take, and in the document's names."""
+    from galerkin.buoyant_flow import ADVICE
+    return text.replace(ADVICE, "").replace("continuation_steps", "load_step_count")
+
+
+def continuation_refusal(exc, path, prep=None):
     at = f"{path}.load_step_count"
+    advice = inflow_advice(inflow_without_temperature(prep, getattr(exc, "last", None))) if prep is not None else ""
     error = ContinuationStoppedError(
-        f"{at}: the buoyant flow did not converge at full gravity (no result is returned). {exc}. In the document: "
-        "raise load_step_count or iteration_limit, or the flow may have no steady laminar solution here",
+        f"{at}: the buoyant flow did not converge at full gravity (no result is returned). {document_failure(str(exc))}. "
+        "In the document: "
+        + (advice if advice else "raise load_step_count or iteration_limit, or the flow may have no steady laminar "
+           "solution here"),
         path=at, code="E-CONTINUATION-STOPPED")
     error.fraction, error.residual, error.steps = exc.fraction, exc.residual, exc.path
     raise error from exc
@@ -480,7 +638,7 @@ def _finish(doc, prep, verbose):
     try:
         flow = solve_buoyant_flow(prep.mesh, **prep.kwargs)
     except BuoyantFlowConvergenceError as exc:
-        continuation_refusal(exc, path)
+        continuation_refusal(exc, path, prep)
     except ValueError as exc:
         common.solver_refusal(exc, path)
     result = BuoyantRunResult(doc, prep, _FlowView(flow), flow.heat,
@@ -526,12 +684,16 @@ def document_rest_recipe(text):
     return head + DOCUMENT_REST_RECIPE.replace("%%", "%")
 
 
+#: an engine warning whose first words have no code of their own: it is kept, with the engine's text
+ENGINE_WARNING = "W-BUOYANT-ENGINE"
+
+
 def warning_code(text):
-    """The code of one engine warning; an engine warning with no code is an internal error, never dropped."""
+    """The code of one engine warning; a warning whose first words have no code is W-BUOYANT-ENGINE (never dropped)."""
     for prefix, code in WARNING_CODES:
         if text.startswith(prefix):
             return code
-    raise RuntimeError(f"{TYPE}: galerkin.buoyant_flow warned {text!r}, which has no diagnostic code here")
+    return ENGINE_WARNING
 
 
 @dataclass
@@ -560,7 +722,8 @@ class BuoyantRunResult(heat2d.ConjugateRunResult):
                 text = document_rest_recipe(text)
             where = {"W-NON-BOUSSINESQ": f"{path}.reference_temperature",
                      "W-REST-ABOVE-ONSET": f"{path}.flow",
-                     "W-ROUNDING-RESOLUTION": f"{path}.prescribed_temperature"}.get(code, f"{path}.gravitational_acceleration")
+                     "W-ROUNDING-RESOLUTION": f"{path}.prescribed_temperature",
+                     ENGINE_WARNING: path}.get(code, f"{path}.gravitational_acceleration")
             notes.append(Diagnostic(code, where, text))
         for tag, v in self.backflow(self.boundary_flows()).items():
             notes.append(Diagnostic("W-BACKFLOW-TEMPERATURE", f"{path}.flow",
@@ -568,29 +731,14 @@ class BuoyantRunResult(heat2d.ConjugateRunResult):
                                     "prescribed_temperature: the temperature of the entering fluid there is what the "
                                     "outflow condition (zero conductive flux) gives, not reference_temperature nor a "
                                     "value you chose"))
+        notes += flow2d.flow_rate_notes(self.prescribed_flow(), f"{path}.flow")
         imbalance = float(engine.relative_energy_balance)
         if imbalance > ENERGY_BALANCE_LIMIT:
             notes.append(Diagnostic("W-ENERGY-BALANCE", "mesh.element_size",
                                     f"the relative energy balance is {imbalance:.3g}, above {ENERGY_BALANCE_LIMIT:g}: "
                                     "the heat entering and leaving disagree by that share, so the mesh is too coarse "
                                     "for this flow; solve again on a finer mesh (a smaller element_size) and compare"))
-        for m, entry in self.prepared.material_values.items():
-            for key, v in entry.items():
-                at = v["temperature"]
-                if (v["source"].startswith("physmat") and at is not None
-                        and abs(at - float(p["reference_temperature"])) > LIBRARY_TEMPERATURE_NOTE):
-                    notes.append(Diagnostic("I-LIBRARY-TEMPERATURE", f"materials.{m}",
-                                            f"{key} of {m} is physmat's constant at {at:g} K, not at "
-                                            f"reference_temperature {float(p['reference_temperature']):g} K"))
-        prep = self.prepared
-        for m in dict.fromkeys(prep.region_materials[r] for r in prep.mesh.region_names
-                               if r not in prep.fluid_regions):
-            given = sorted(k for k in SOLID_NOTE_KEYS if k in (self.doc.si["materials"].get(m) or {}))
-            if given:
-                notes.append(Diagnostic("I-UNUSED-PROPERTY", f"materials.{m}",
-                                        f"{m!r} gives {', '.join(given)} but no dynamic_viscosity: it is a solid "
-                                        f"here (conduction only, steady), so these are not read; give "
-                                        "dynamic_viscosity to make it a fluid"))
+        notes += material_notes(self.doc, self.prepared)
         self.warnings = notes
         self.doc.diagnostics.extend(notes)
 
@@ -768,6 +916,7 @@ class BuoyantRunResult(heat2d.ConjugateRunResult):
                                                   for t, v in flows.items()}
         out["volumetric_flow_rate_per_depth"] = {t: vo(v["flow"], "volumetric_flow_rate_per_depth")
                                                  for t, v in flows.items()}
+        out["prescribed_flow"] = flow2d.flow_rate_values(self.prescribed_flow(flows))
         balance = self.energy_balance(self.boundary_flows())
         out["energy_balance"] = {"source_per_depth": vo(balance["source"], "heat_rate_per_depth"),
                                  "conductive_in_per_depth": vo(balance["conductive_in"], "heat_rate_per_depth"),
@@ -798,6 +947,50 @@ class BuoyantRunResult(heat2d.ConjugateRunResult):
 
 def _value_quantity(key):
     return key
+
+
+def material_notes(doc, prep, solid="a solid here (conduction only, steady)", read=False):
+    """I-LIBRARY-TEMPERATURE (a constant physmat value held more than LIBRARY_TEMPERATURE_NOTE from T_ref) and
+    I-UNUSED-PROPERTY (fluid keys on a solid region's material), for this kind and its transient twin (``read``: the
+    keys a solid's heat capacity was taken from are read, and only the others are noted)."""
+    from physmat.units import Diagnostic
+    _name, p, _path = common.entry(doc)
+    notes = []
+    for m, entry in prep.material_values.items():
+        for key, v in entry.items():
+            at = v["temperature"]
+            if (v["source"].startswith("physmat") and at is not None
+                    and abs(at - float(p["reference_temperature"])) > LIBRARY_TEMPERATURE_NOTE):
+                notes.append(Diagnostic("I-LIBRARY-TEMPERATURE", f"materials.{m}",
+                                        f"{key} of {m} is physmat's constant at {at:g} K, not at "
+                                        f"reference_temperature {float(p['reference_temperature']):g} K"))
+    for m in dict.fromkeys(prep.region_materials[r] for r in prep.mesh.region_names if r not in prep.fluid_regions):
+        rec = doc.si["materials"].get(m) or {}
+        given = sorted(k for k in SOLID_NOTE_KEYS if k in rec)
+        if read:
+            taken = (("volumetric_heat_capacity",) if "volumetric_heat_capacity" in rec else
+                     ("mass_density", "specific_heat_capacity"))
+            stores = prep.material_values[m]["volumetric_heat_capacity"]["value"] > 0
+            given = [] if m.startswith("physmat:") else [k for k in given if not (stores and k in taken)]
+        if given:
+            notes.append(Diagnostic("I-UNUSED-PROPERTY", f"materials.{m}",
+                                    f"{m!r} gives {', '.join(given)} but no dynamic_viscosity: it is {solid}, so "
+                                    "these are not read; give dynamic_viscosity to make it a fluid"))
+    return notes
+
+
+def material_summary(values):
+    """The summary's ``material_values``: each value and its temperature as value objects, with its source."""
+    vo = results_common.value_object
+    return {m: {k: {"value": vo(v["value"], _value_quantity(k)), "source": v["source"],
+                    "temperature": None if v["temperature"] is None else vo(v["temperature"], "temperature")}
+                for k, v in entry.items()} for m, entry in values.items()}
+
+
+#: what the pressure of a fluid part is relative to
+PRESSURE_NOTE = ("each enclosed fluid part's pressure has zero mean over that part (its own zero: the levels of two "
+                 "enclosed parts are not comparable); a part with an open boundary is not shifted; the hydrostatic "
+                 "rho g . x at reference_temperature is not included")
 
 
 def summary_text(doc) -> str:

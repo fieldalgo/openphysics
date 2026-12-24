@@ -351,7 +351,9 @@ def test_every_angular_velocity_of_a_document_takes_rpm():
     from importlib.resources import files
     rows = json.loads(files("simcase").joinpath("slot_table.json").read_text(encoding="utf-8"))
     rows = [r for r in (rows if isinstance(rows, list) else rows["slots"]) if r.get("quantity") == "angular_velocity"]
-    assert {r["pattern"] for r in rows} == {"physics.*{em.rotating_machine2d}.rotor_speed"}, "add the new key here"
+    assert {r["pattern"] for r in rows} == {
+        "physics.*{em.rotating_machine2d}.rotor_speed",
+        "physics.*{em.moving_conductor3d}.motion.*.rotation.angular_velocity"}, "add the new key here"
     speeds = []
     for text in ("9000 deg/s", "1500 rpm"):
         d = m1()
@@ -363,6 +365,20 @@ def test_every_angular_velocity_of_a_document_takes_rpm():
     with pytest.raises(DocumentError) as err:
         Document.from_dict(d).validate()
     assert err.value.path == "physics.machine.rotor_speed" and err.value.code == "E-UNIT-NOT-ACCEPTED"
+    d = example("moving_conductor3d_rotating_sphere")
+    (name, block), = [(n, b) for n, b in d["physics"].items() if b["type"] == "em.moving_conductor3d"]
+    (body, motion), = block["motion"].items()
+    speeds = []
+    for text in ("9000 deg/s", "1500 rpm"):
+        motion["rotation"]["angular_velocity"] = text
+        si = Document.from_dict(d).si["physics"][name]["motion"][body]["rotation"]
+        speeds.append(si["angular_velocity"])
+    assert speeds[0] == speeds[1] == 50 * np.pi
+    motion["rotation"]["angular_velocity"] = "25 Hz"
+    with pytest.raises(DocumentError) as err:
+        Document.from_dict(d).validate()
+    assert err.value.path == f"physics.{name}.motion.{body}.rotation.angular_velocity"
+    assert err.value.code == "E-UNIT-NOT-ACCEPTED"
 
 
 def test_m7_the_magnet_patterns():

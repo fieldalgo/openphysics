@@ -328,6 +328,8 @@ class _Walker:
             self.unknown(path)
             return _MISSING
         if len(found) > 1:
+            found = _most_literal(found)
+        if len(found) > 1:
             raise AssertionError(f"slot table: {display_path(path)} matches {[e['pattern'] for e in found]}")
         return self.slot(found[0], value, path)
 
@@ -893,7 +895,7 @@ class _Walker:
             self.extend(from_exception(exc), ["geometry"])
             return
         self.r.geometry_model = model
-        self.extend([d for d in model.diagnostics if d.code in ("I-PM-ROUNDING", "W-PM-ROUNDING")], ["geometry"])
+        self.extend([d for d in model.diagnostics if d.code in ("I-PM-ROUNDING", "W-PM-ROUNDING", "I-LAYER-CLIPPED")], ["geometry"])
         units_of = {}
         for cname, comp in model.components.items():
             units_of[f"geometry.components.{cname}"] = comp.length_unit
@@ -1136,3 +1138,12 @@ def _reads_3d(kind, tree) -> bool:
     with the tree when it is a callable (an error it raises is not caught)."""
     flag = getattr(kind, "geometry_3d", False)
     return bool(flag(tree)) if callable(flag) else bool(flag)
+
+
+def _most_literal(found):
+    """Of several slots that match one path, those naming the most of its keys literally: a literal key wins over
+    ``*`` at the same place (``initial_temperature.type`` over ``initial_temperature.*``, where one entry takes an
+    object of named keys or one value per region)."""
+    from .slots import compile_pattern
+    counts = [sum(seg.kind == "key" for seg in compile_pattern(e["pattern"])) for e in found]
+    return [e for e, n in zip(found, counts) if n == max(counts)]

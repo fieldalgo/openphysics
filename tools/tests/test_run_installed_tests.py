@@ -8,9 +8,11 @@ only.
 """
 
 import importlib.util
+import os
 import re
 import subprocess
 import sys
+import time
 import tomllib
 from pathlib import Path
 
@@ -112,3 +114,57 @@ def test_every_module_a_test_may_skip_on_is_installed():
     assert "wavebit" in modules
     missing = {m for m in modules - set(sys.stdlib_module_names) if provided.get(m, m) not in declared}
     assert not missing, f"add an extra, or a pin to TEST_ONLY in tools/run_installed_tests.py: {sorted(missing)}"
+
+
+def test_two_processes_per_part_still_cover_every_file_once():
+    tests = ROOT / "tests"
+    every = [p.relative_to(ROOT).as_posix() for p in installed.collected_files(tests)]
+    parts = [installed.shard_files(tests, f"{k}/84", 2)[0] for k in range(1, 85)]
+    assert sorted(sum(parts, [])) == sorted(every)
+    alone, single = installed.load_shards().load_memory_files()
+    assert set(sum(parts[::3], [])) == alone & set(every) and not single & set(sum(parts[2::3], []))
+
+
+def test_commands_run_at_once_to_their_end_and_a_failure_of_any_raises(tmp_path, capfd):
+    wait = ("import pathlib, sys, time\nhere = pathlib.Path(sys.argv[1])\n(here / sys.argv[2]).touch()\n"
+            "for _ in range(200):\n    if len(list(here.glob('go-*'))) == 2: break\n    time.sleep(0.05)\n"
+            "else: sys.exit(9)\nprint('ran', sys.argv[2])\nsys.exit(int(sys.argv[3]))")
+
+    def run(label, first, second):
+        folder = tmp_path / label
+        folder.mkdir()
+        installed.run_at_once([[sys.executable, "-c", wait, folder, "go-1", first],
+                               [sys.executable, "-c", wait, folder, "go-2", second]], tmp_path, cwd=tmp_path, env=None)
+
+    run("good", 0, 0)
+    out = capfd.readouterr().out
+    assert "ran go-1" in out and "ran go-2" in out
+    for label, first, second, status in (("a", 3, 0, 3), ("b", 0, 4, 4)):
+        with pytest.raises(subprocess.CalledProcessError) as caught:
+            run(label, first, second)
+        assert caught.value.returncode == status
+        assert "ran go-1" in (out := capfd.readouterr().out) and "ran go-2" in out
+
+
+@pytest.mark.skipif(os.name == "nt", reason="process groups and SIGABRT are POSIX; the job runs on Linux")
+def test_tests_that_hang_are_stopped_in_time_and_named(tmp_path, capfd):
+    # each process hangs in its second test, one of them inside a child process that ignores SIGTERM
+    child = "import signal, time; signal.signal(signal.SIGTERM, signal.SIG_IGN); time.sleep(600)"
+    bodies = {"test_one.py": "import time\n\ndef hang_here():\n    time.sleep(600)\n\ndef test_quick():\n    pass\n\n"
+                             "def test_wrong():\n    assert 6 * 7 == 43\n\n"
+                             "def test_first_hang():\n    hang_here()\n",
+              "test_two.py": f"import subprocess, sys\n\ndef test_other_hang():\n    subprocess.run([sys.executable, '-c', {child!r}])\n"}
+    for name, body in bodies.items():
+        (tmp_path / name).write_text(body, encoding="utf-8")
+    (tmp_path / "failures_at_once.py").write_text(installed.FAILURES_AT_ONCE, encoding="utf-8")
+    commands = [[sys.executable, "-m", "pytest", "-v", "-p", "no:cacheprovider", "-p", "failures_at_once", name] for name in bodies]
+    began = time.monotonic()
+    with pytest.raises(SystemExit, match="did not end in time"):
+        installed.run_at_once(commands, tmp_path, cwd=tmp_path, env=dict(os.environ, PYTHONPATH=str(tmp_path)), until=began + 6)
+    assert time.monotonic() - began < 60
+    out, err = capfd.readouterr()
+    assert "test_one.py::test_quick PASSED" in out and "test_one.py::test_first_hang" in out
+    assert "test_one.py::test_wrong failed (call):" in out and "assert (6 * 7) == 43" in out  # though it never came to the end
+    assert "The time is up" in out and "test_two.py::test_other_hang" in out
+    assert "in hang_here" in out + err  # where it was
+    assert not subprocess.run(["pgrep", "-f", "signal.SIG_IGN\\); time.sleep\\(600"], capture_output=True, text=True).stdout

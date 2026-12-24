@@ -39,8 +39,11 @@ references and fixed thresholds.
 | 2D steady non-Newtonian (generalized Newtonian) flow on Taylor–Hood (P2–P1) triangles, per metre of depth: power law, Carreau, Carreau–Yasuda, Cross, regularized Bingham and Herschel–Bulkley laws per region, an Arrhenius shift for a given temperature; Newton with the exact viscosity derivative, line search and continuation; shear rate, viscosity, yielded map | `galerkin.non_newtonian.solve_non_newtonian_flow` | [Contract and validation](non_newtonian.md) | — |
 | 2D steady incompressible RANS with the Spalart–Allmaras model (SA-neg, noft2) on Taylor–Hood (P2–P1) triangles with P2 ν̃, per metre of depth: metric-tensor SUPG and a gradient-jump penalty, Newton with pseudo-transient continuation, exact wall distance, wall shear and c_f. Experimental: the turbulent flat plate converges but c_f is not yet grid-converged within the registered 2 % | `galerkin.rans.solve_rans_spalart_allmaras_2d` | [Contract and validation](rans.md) | — |
 | 2D fluid–structure interaction, per metre of depth: Taylor–Hood flow on the deformed fluid region coupled to a plane-strain St. Venant–Kirchhoff solid (P2, total Lagrangian) by partitioned Dirichlet–Neumann iteration; steady with Aitken relaxation (the Turek–Hron FSI1 benchmark), transient with BDF2 ALE flow, Newmark solid and IQN-ILS (FSI3 on the coarsest mesh) | `galerkin.fsi.solve_fsi_steady_2d`, `solve_transient_fsi_2d`, `solve_st_venant_kirchhoff_2d` | [Contract and validation](fsi.md) | — |
-| 2D steady laminar natural convection (Boussinesq), per metre of depth: Taylor–Hood flow in the fluid regions and P2 temperature in fluid and solid regions, solved together by Newton's method with gravity continuation; the side-heated square cavity at Ra 1e3–1e6 | `galerkin.buoyant_flow.solve_buoyant_flow` | [Contract and validation](buoyant_flow.md) | — |
+| 2D steady laminar natural convection (Boussinesq), per metre of depth: Taylor–Hood flow in the fluid regions and P2 temperature in fluid and solid regions, solved together by Newton's method with gravity continuation; the side-heated square cavity at Ra 1e3–1e6; temperature-dependent viscosity and conductivity as laws (`galerkin.property_laws`: Sutherland, a general law, a physmat table) | `galerkin.buoyant_flow.solve_buoyant_flow` | [Contract and validation](buoyant_flow.md) | — |
+| 2D transient laminar natural convection (Boussinesq), per metre of depth: the steady engine's discretization with backward Euler then BDF2 in time, Newton with the exact Jacobian in every step, time-dependent boundary data and sources, restarts that continue BDF2, probes and heat rates per step | `galerkin.transient_buoyant_flow.solve_transient_buoyant_flow` | [Contract and validation](transient_buoyant_flow.md) | — |
 | 3D steady incompressible Navier–Stokes flow on Taylor–Hood (P2–P1) tetrahedra: Picard then Newton with the exact Jacobian, the 3D Stokes boundary conditions and results, residual history; continuation through an initial velocity | `galerkin.navier_stokes3d.solve_navier_stokes_3d` | [Contract and validation](navier_stokes3d.md) | — |
+| Fully developed laminar flow of a liquid metal along a duct of any section in a transverse magnetic field at low magnetic Reynolds number: velocity, potential and current; insulating, thin conducting and perfectly conducting walls; graded mesh and a warning for the Hartmann and side layers | `galerkin.mhd_duct.solve_mhd_duct` | [Contract and validation](mhd_duct.md) | — |
+| Steady laminar liquid-metal flow in a given magnetic field at low magnetic Reynolds number, 2D and 3D: Taylor–Hood velocity and pressure solved together with a current that is conserved in every cell; insulating, thin conducting and perfectly conducting walls; direct solves, Hartmann numbers of some tens in 3D | `galerkin.mhd.solve_mhd_flow`, `galerkin.mhd3d.solve_mhd_flow_3d` | [Contract and validation](mhd.md) | — |
 | 3D transient incompressible Navier–Stokes flow on Taylor–Hood (P2–P1) tetrahedra: BDF2 after one backward Euler step, Newton with the exact Jacobian in every step, time-dependent boundary data and loads, wall forces from consistent reactions | `galerkin.transient_navier_stokes3d.solve_transient_navier_stokes_3d` | [Contract and validation](transient_navier_stokes3d.md) | — |
 | 3D steady fluid–structure interaction: Taylor–Hood flow on the deformed fluid region coupled to a hyperelastic solid (St. Venant–Kirchhoff by default; P2, total Lagrangian) by partitioned Dirichlet–Neumann iteration with IQN-ILS or Aitken; the transfer is the linear interpolation of the interface vertices and its transpose; the extruded Turek–Hron FSI1 slab and Richter's plate in a duct | `galerkin.fsi3d.solve_fsi_steady_3d`, `fluid_boundary_force_3d` | [Contract and validation](fsi3d.md) | — |
 | Particles in given 3D fields (one-way): charges in electric and magnetic fields (Boris steps), and small spheres in a flow with Stokes or Schiller–Naumann drag, gravity, buoyancy and an electric force; walls stop, reflect or release them | `galerkin.particle_tracing.trace_charged_particles_3d`, `trace_drag_particles_3d` | [Contract, validation and limits](particle_tracing.md) | — |
@@ -57,6 +60,7 @@ references and fixed thresholds.
 | 2D compressible inviscid flow of an ideal gas (Euler equations) on triangles, per metre of depth: cell-centred finite volumes (DG0) with HLLC/HLLE fluxes and a carbuncle remedy, limited least-squares reconstruction, SSP-RK3; supersonic and subsonic inflow and outflow, slip walls and periodic pairs; refusal instead of clipping on loss of positivity | `galerkin.compressible_flow.solve_compressible_flow_2d` | [Contract and validation](compressible_flow.md) | — |
 | 2D steady conjugate heat transfer, per metre of depth: advection–diffusion of heat through solid and fluid regions together on P1 or P2 triangles, a given velocity (a Navier–Stokes or Stokes result on the fluid sub-mesh, an array or a callable), SUPG or the plain Galerkin form, enthalpy flows and the heat-rate identities | `galerkin.conjugate_heat.solve_conjugate_heat` | [Contract and validation](conjugate_heat.md) | — |
 | 2D Darcy flow in porous media, per metre of depth: steady and transient (BE, BDF2) pore pressure on P1 or P2 triangles, anisotropic permeability per region, gravity, per-tag flow rates and the fluid balance | `galerkin.porous_flow.solve_darcy`, `solve_transient_darcy` | [Contract and validation](porous_flow.md) | — |
+| 2D variably saturated flow (Richards equation), per metre of depth: transient (backward Euler, mixed form) and steady pressure head on P1 triangles, van Genuchten–Mualem and Gardner soils per region, prescribed heads, fluxes, free drainage, seepage faces, the mass balance | `galerkin.richards.solve_richards`, `solve_steady_richards` | [Contract and validation](richards.md) | — |
 | Thin films by the Reynolds equation: liquid bearings with mass-conserving (JFO) or Swift–Stieber cavitation, steady and transient; gas films with slip; harmonic squeeze films (stiffness and damping of MEMS plates); warnings where the thin-film assumption fails | `galerkin.thin_film.solve_liquid_film`, `solve_transient_liquid_film`, `solve_gas_film`, `solve_squeeze_film` | [Contract and validation](thin_film.md) | — |
 | 2D quasi-static poroelasticity (Biot), plane strain: Taylor–Hood P2/P1, fully coupled BE or BDF2 steps, reactions, effective and total stress, fluid and force balances; Terzaghi, Mandel–Cryer and the undrained limit | `galerkin.poroelasticity.solve_poroelasticity` | [Contract and validation](poroelasticity.md) | — |
 | 2D planar time-harmonic eddy currents (magnetoquasistatic `A_z`, per metre of depth): the series impedance matrix `Z' = R' - i omega L'` of long conductors at each frequency (skin and proximity effects), conductor current density, loss and energy; flux walls or a return conductor; an optional uniform applied field | `galerkin.eddy_current.impedance_matrix`, `solve_eddy_current` | [Contract and validation](eddy_current.md) | — |
@@ -139,6 +143,7 @@ references and fixed thresholds.
 | Reissner–Mindlin plate bending on a mid-surface triangle mesh, without shear locking: clamped, hard and soft simple supports, pressure and point forces | `galerkin.mindlin_plate.solve_mindlin_plate` | [Contract, validation and limits](mindlin_plate.md) | — |
 | Laminated plates (isotropic and orthotropic plies at any angle, extension–bending coupling) under pressure, point forces and temperature changes, with in-plane supports | `galerkin.laminated_plate.solve_laminated_plate`, `laminate_stiffness` | [Contract, validation and limits](laminated_plate.md) | — |
 | Failure of composite laminates: ply stresses, five criteria with reserve factors, ply discount from first to last ply | `galerkin.laminate_failure.ply_failure`, `progressive_failure`, `solve_progressive_shell`, `recover_ply_stresses` | [Contract, validation and limits](laminate_failure.md) | — |
+| Damage of laminated shells and plates with a fracture energy per failure mode (crack band): softening to the ultimate load and beyond, independent of the element size once it is small enough | `galerkin.laminate_crack_band.solve_crack_band_shell`, `PlyFractureEnergy` | [Contract, validation and limits](laminate_crack_band.md) | — |
 | Shells in space (flat-facet Reissner–Mindlin triangles on curved surfaces: cylinders, spheres, roofs), isotropic or laminated, under pressure, traction, point forces and temperature changes | `galerkin.shell.solve_shell`, `solve_laminated_shell`, `planar_shell_mesh`, `galerkin.mesh.parametric_shell_mesh` | [Contract, validation and limits](shell.md) | — |
 | Natural frequencies and mode shapes of plates, laminated plates and shells | `galerkin.plate_shell_modes.solve_plate_modes`, `solve_laminated_plate_modes`, `solve_shell_modes`, `solve_laminated_shell_modes` | [Contract, validation and limits](plate_shell_modes.md) | — |
 | Linear buckling of plates, laminated plates and shells under a membrane force or, for shells, loads (perfect shape, loads of fixed direction) | `galerkin.plate_shell_buckling.solve_plate_buckling`, `solve_laminated_plate_buckling`, `solve_shell_buckling`, `solve_laminated_shell_buckling` | [Contract, validation and limits](plate_shell_buckling.md) | — |
@@ -260,6 +265,7 @@ src/galerkin/
   _p1_transport.py # P1 triangle geometry, midpoint and edge rules, streamline length and SUPG tau behind species_transport (package-private)
   compressible_flow.py # 2D compressible inviscid flow (Euler equations, cell-centred finite volumes, HLLC)
   conjugate_heat.py # 2D steady conjugate heat transfer (advection–diffusion through solid and fluid, SUPG)
+  property_laws.py # temperature laws of a material property (Sutherland, a general callback, a temperature table)
   porous_flow.py # 2D steady and transient Darcy flow (P1, P2)
   thin_film.py  # Thin-film flow by the Reynolds equation: liquid with cavitation, gas with slip, squeeze film
   poroelasticity.py # 2D quasi-static Biot poroelasticity, plane strain (Taylor–Hood)
@@ -271,6 +277,12 @@ src/galerkin/
   navier_stokes3d.py # 3D steady Navier–Stokes flow (Taylor–Hood tetrahedra, Picard then Newton)
   _navier_stokes3d_common.py # The 3D Navier–Stokes system (convection and its Newton part, linear solves, residual, mass density) on the 3D Taylor–Hood system (package-private)
   transient_navier_stokes3d.py # 3D transient Navier–Stokes flow (Taylor–Hood tetrahedra, BDF2, Newton per step)
+  mhd_duct.py # fully developed liquid-metal duct flow in a magnetic field (P2 velocity and potential), graded mesh
+  _mhd_duct_common.py # its boundary conditions and element integrals (package-private)
+  _mhd_layers.py # cells through the Hartmann and side layers, and the warning for too few (package-private)
+  mhd.py # steady 2D liquid-metal flow with its current in a given magnetic field
+  mhd3d.py # the same in 3D on tetrahedra
+  _mhd_common.py # their electric part (BDM1 current, potential trace) and the coupled Newton solve (package-private)
   particle_tracing.py # Charged and drag particles through given 3D fields, with walls
   ray_tracing.py      # Rays through 3D regions of given refractive index: refraction, total reflection, graded index
   _mesh_walk.py       # Straight segments through a tetrahedral mesh, face by face, to their first wall (package-private)
@@ -524,11 +536,17 @@ project.
 
 [2D fluid–structure interaction: St. Venant–Kirchhoff solid, steady and transient partitioned coupling, Turek–Hron FSI1 and FSI3](fsi.md).
 [2D steady natural convection (Boussinesq): coupled Newton, continuation, the heated cavity](buoyant_flow.md).
+
+[2D transient natural convection (Boussinesq): BDF2, Newton per step, restarts, the 8:1 cavity study](transient_buoyant_flow.md).
 [3D steady Navier–Stokes flow: Taylor–Hood tetrahedra, Newton, validation](navier_stokes3d.md).
 
 [3D steady fluid–structure interaction: hyperelastic solid, partitioned coupling with the transposed interface transfer, the FSI1 slab and Richter's plate](fsi3d.md).
 
 [3D transient Navier–Stokes flow: BDF2, Newton per step, wall forces, validation](transient_navier_stokes3d.md).
+
+[Liquid-metal duct flow in a magnetic field: walls, layers, validation](mhd_duct.md).
+
+[Liquid-metal flow in a magnetic field, 2D and 3D: coupling, charge conservation, validation](mhd.md).
 
 [Particle tracing in given 3D fields: charges, drag, walls, validation](particle_tracing.md).
 
@@ -552,6 +570,8 @@ project.
 [2D steady conjugate heat transfer: advection–diffusion, SUPG, validation](conjugate_heat.md).
 
 [2D Darcy flow: steady and transient, anisotropic, gravity, validation](porous_flow.md).
+
+[2D variably saturated flow (Richards equation): soils, seepage faces, mass balance, validation](richards.md).
 [Thin-film flow: bearings with cavitation, gas films with slip, squeeze films, validation](thin_film.md).
 
 [2D radiation in participating media: P1, discrete ordinates, conduction, validation](participating_radiation.md).

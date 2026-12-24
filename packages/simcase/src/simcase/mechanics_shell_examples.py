@@ -107,6 +107,9 @@ SHELL_PLY_DISCOUNT_PANEL = {'openphysics': '0.3',
  'physics': {'sheet': {'type': 'mechanics.shell3d', 'surface': {'type': 'plane'}, 'laminate': 'sheet',
                        'material_axis': [1, 0, 0], 'failure': {'criterion': 'maximum_stress'}, 'gauge_pressure': '1 MPa',
                        'held': {'left': ['clamped'], 'right': ['clamped'], 'bottom': ['clamped'],
-                                'top': ['clamped']}}},
+                                'top': ['clamped']},
+                       'accept': {'W-ULTIMATE-LOAD-MESH': 'the page of this example compares three meshes',
+                                  'W-DEFLECTION-LARGE': 'the example shows the steps of the study; its load factors '
+                                                        'beyond one thickness of deflection are not used'}}},
  'study': {'type': 'ply_discount', 'matrix_stiffness_retention': 0.3, 'fiber_stiffness_retention': 0.001,
            'load_factor_window': 0.02}}

@@ -91,6 +91,7 @@
   직사각형 또는 2d 구성 요소에서 정상·과도 다르시 유동과 준정적 Biot 압밀, 시간 표
 - [2D 구성 요소의 상장 취성 파괴(`mechanics.phase_field_fracture2d`)](../packages/simcase/mechanics_phase_field_fracture2d.md):
   `2d` 구성 요소 하나, AT1 또는 AT2, 인장–압축 분할, 기본값 없는 길이 척도와 Gc, 곧은 초기 균열, 하중 경로; 단계마다 손상·반력·에너지
+- [실험 단계: 부서질 때까지 당긴 적층판(`mechanics.laminate_damage2d`)](../packages/simcase/mechanics_laminate_damage2d.md)
 - [3D 골조(`mechanics.frame3d`, `mechanics.frame_modes3d`, `mechanics.frame_buckling3d`)](../packages/simcase/frame3d.md):
   JSON으로 쓴 이름 붙은 절점·부재의 골조: 정적, 고유진동수, 선형 좌굴
 
@@ -106,9 +107,11 @@
 - [과도 열전도에서 준정적 역학으로](../packages/galerkin/transient_thermal_mechanical.md)
 - [이름 있는 영역별 구간 상수 재료](../packages/galerkin/multimaterial.md)
 - [2D 정상 Stokes(크리핑) 유동](../packages/galerkin/stokes.md); 문서로는 [2D 유동 문서(`flow.stokes2d`)](../packages/simcase/flow2d.md)
+- [토양의 2D 변포화 유동(Richards 방정식)](../packages/galerkin/richards.md)(van Genuchten·Gardner 토양, 침출면; 문서로는 [`flow.richards2d`](../packages/simcase/richards2d.md))
 - [2D 정상 Navier–Stokes 유동](../packages/galerkin/navier_stokes.md); 문서로는 [`flow.navier_stokes2d`](../packages/simcase/flow2d.md#navierstokesflownavier_stokes2d)
 - [Spalart–Allmaras 모델의 2D RANS](../packages/galerkin/rans.md)(실험적: 난류 평판은 수렴하지만 c_f가 아직 등록한 2 % 안으로 격자 수렴하지 않음)
 - [2D 정상 자연 대류(Boussinesq)](../packages/galerkin/buoyant_flow.md)(층류; 유체·고체 영역에서 유동과 열을 함께 풂)
+- [2D 과도 자연 대류(Boussinesq)](../packages/galerkin/transient_buoyant_flow.md)(층류; 시간은 BDF2, BDF2를 이어 가는 재시작)
 - [정상 2D 유체–구조 연성](../packages/galerkin/fsi.md)(층류 속 St. Venant–Kirchhoff 고체; 정상만)
 - [2D 정전 구동과 풀인](../packages/galerkin/electrostatic_actuation.md)
 - [정상 3D 유체–구조 연성](../packages/galerkin/fsi3d.md)(층류 속 초탄성 고체; 정상만)
@@ -116,6 +119,7 @@
 - [3D 정상 Navier–Stokes 유동](../packages/galerkin/navier_stokes3d.md); 문서로는 [`flow.navier_stokes3d`](../packages/simcase/flow3d.md#navierstokesflownavier_stokes3d)
 - 문서로 푸는 2D·3D 과도 Navier–Stokes 유동: [과도 유동 문서(`flow.transient_navier_stokes2d`, `flow.transient_navier_stokes3d`)](../packages/simcase/transient_flow.md)
 - 문서로 푸는 2D 정상·과도 유체-구조 상호작용: [유체-구조 문서(`fsi.steady2d`, `fsi.transient2d`)](../packages/simcase/fsi2d.md)
+- 문서로 푸는 자기장 속 액체금속 유동: [액체금속 문서(`flow.mhd_duct2d`, `flow.mhd2d`)](../packages/simcase/mhd2d.md)
 - [3D 과도 Navier–Stokes 유동](../packages/galerkin/transient_navier_stokes3d.md)
 - [2D 평면 변형률 압전](../packages/galerkin/piezoelectric.md)
 - [3D 압전](../packages/galerkin/piezoelectric3d.md)

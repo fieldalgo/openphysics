@@ -252,9 +252,21 @@ def test_s5_turbulence_likely_where_the_engine_warns():
     assert [d.code for d in result.warnings if d.code.startswith("W-")] == ["W-TURBULENCE-LIKELY"]
 
 
-def test_s5_an_engine_warning_without_a_code_is_an_error_not_dropped():
-    with pytest.raises(RuntimeError, match="no diagnostic code"):
-        kind.warning_code("a new warning")
+def test_s5_an_engine_warning_without_a_code_is_w_buoyant_engine_and_the_run_succeeds(monkeypatch):
+    # it was an internal error (RuntimeError); now the warning is kept with the engine's text at physics.<n>
+    assert kind.warning_code("a new warning") == "W-BUOYANT-ENGINE"
+    from galerkin import buoyant_flow
+    original = buoyant_flow.solve_buoyant_flow
+
+    def warned(*args, **kwargs):
+        out = original(*args, **kwargs)
+        object.__setattr__(out, "warnings", tuple(out.warnings) + ("a new warning: its text",))
+        return out
+    monkeypatch.setattr(buoyant_flow, "solve_buoyant_flow", warned)
+    result = run(with_(CAVITY, "mesh.element_size", "12.5 mm"))
+    found = [(d.code, d.path, d.message) for d in result.warnings if d.code == "W-BUOYANT-ENGINE"]
+    assert found == [("W-BUOYANT-ENGINE", "physics.convection", "a new warning: its text")], found
+    assert "W-BUOYANT-ENGINE" in result.summary()["warnings"]
 
 
 def test_s5_a_stopped_continuation_is_a_coded_error_with_how_much_gravity():
@@ -630,3 +642,34 @@ def test_kind_review_a_difference_below_rounding_is_a_coded_warning():
     result = run(with_(tree, "mesh.element_size", "12.5 mm"))
     found = [(d.code, d.path) for d in result.warnings]
     assert ("W-ROUNDING-RESOLUTION", "physics.convection.prescribed_temperature") in found, found
+
+
+def _reversed_through_flow(top_temperature=None):
+    """The through-flow layout above with the inlet reversed: 10 mm/s out through the bottom (293.15 K), so fluid
+    enters through the open top, which has no prescribed_temperature unless one is given."""
+    tree = copy.deepcopy(CAVITY)
+    physics = tree["physics"]["convection"]
+    physics["flow"] = {"prescribed_velocity": {"left": ["0 m/s", "0 m/s"], "right": ["0 m/s", "0 m/s"],
+                                               "bottom": ["0 m/s", "-10 mm/s"]},
+                       "traction": {"top": ["0 Pa", "0 Pa"]}}
+    physics["prescribed_temperature"] = {"bottom": "293.15 K"}
+    if top_temperature is not None:
+        physics["prescribed_temperature"]["top"] = top_temperature
+    physics["inward_heat_flux"] = {"left": "1 W/m^2", "right": "1 W/m^2"}
+    return with_(tree, "mesh.element_size", "12.5 mm")
+
+
+def test_kind_recheck_a_stopped_solve_names_the_side_where_fluid_enters_without_a_temperature():
+    # it ended in E-CONTINUATION-STOPPED advising "raise load_step_count or iteration_limit"; the cause is the fluid
+    # entering through the open top, which has no temperature (with 300 K there it solves)
+    error = refusal(_reversed_through_flow())
+    assert error.code == "E-CONTINUATION-STOPPED" and error.path == "physics.convection.load_step_count"
+    text = str(error)
+    assert "fluid enters through 'top'" in text and "no prescribed_temperature" in text, text
+    assert "reverse the flow" in text and "raise load_step_count" not in text, text
+    result = run(_reversed_through_flow("300 K"))
+    assert result.engine.continuation[-1][3]
+    # a stop with every border a wall names no side
+    tree = with_(CAVITY, "physics.convection.load_step_count", 1)
+    error = refusal(with_(tree, "physics.convection.iteration_limit", 2))
+    assert "fluid enters" not in str(error) and "raise load_step_count" in str(error)

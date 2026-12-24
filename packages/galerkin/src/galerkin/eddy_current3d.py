@@ -44,12 +44,17 @@ from dataclasses import dataclass
 import numpy as np
 import scipy.sparse as sp
 import scipy.sparse.linalg as spla
+from scipy.constants import mu_0
 
 from . import _mesh_holes3d
+from . import _eddy3d_motion
+from ._coincident_faces3d import CoincidentBoundaryFacesWarning  # noqa: F401  (re-exported)
+from ._coincident_faces3d import warn_coincident_boundary_faces
+from ._eddy3d_motion import MovingConductorPecletWarning, Rotation, Translation  # noqa: F401  (re-exported)
 from .core.checks import real_array
 from .core.spaces import EdgeSpace3D
 from .core.tets import tet_gradients
-from .edge3d import assemble_curlcurl_3d, assemble_edge_mass_3d
+from .edge3d import assemble_curlcurl_3d, assemble_edge_grad_3d, assemble_edge_mass_3d
 from ._magnetostatics3d_common import EDGE_HEADS as _J
 from ._magnetostatics3d_common import EDGE_TAILS as _I
 from ._magnetostatics3d_common import curls as _curls
@@ -132,12 +137,18 @@ class EddyCurrent3DResult:
     stranded_resistance: np.ndarray | None = None
     compatibility: float = 0.0
     solver_info: dict | None = None   # solver="hx-pcg": path, per-column iterations and corrections, levels
+    # with motion: per moving body (b) and column (k); None without motion
+    motion_info: dict | None = None
+    lorentz_force: np.ndarray | None = None     # (b, 3, k) N: int J x B (omega = 0) or 1/2 Re int J x B* (omega > 0)
+    lorentz_torque: np.ndarray | None = None    # (b, 3, k) N m about the axis point (rotation) or the origin
+    body_loss: np.ndarray | None = None         # (b, k) W
 
 
 def solve_eddy_current_3d(mesh: Mesh3D, *, angular_frequency, electrical_conductivity,
                           relative_permeability=1.0, flux_walls=(), conductors=(),
                           stranded_coils=(), wall_vector_potential=None, tree="bfs",
-                          space: EdgeSpace3D | None = None, solver="direct") -> EddyCurrent3DResult:
+                          space: EdgeSpace3D | None = None, solver="direct", motion=(),
+                          accept_peclet=False) -> EddyCurrent3DResult:
     """curl(nu curl A) + j omega sigma A = -sigma V grad phi0; see the module docstring.
 
     conductors: Conductor entries driven one at a time at 1 V (the others at 0 V, i.e. shorted
@@ -150,6 +161,13 @@ def solve_eddy_current_3d(mesh: Mesh3D, *, angular_frequency, electrical_conduct
     edge off the flux walls with a real auxiliary-space preconditioner, galerkin._curl_iterate; needs the
     optional PyAMG dependency, galerkin[amg]). If any column is not accepted, every column is solved
     directly; ``solver_info`` says which ran.
+
+    motion: Translation / Rotation entries (galerkin._eddy3d_motion): the sources are at rest and the conductor
+    moves through the mesh, J = sigma (E + v x B); velocity in m/s, angular velocity in rad/s. The body's shape
+    must not change under the motion. With omega > 0 the system gains the motional matrix (not symmetric: direct
+    solve, COLAMD ordering); angular_frequency=0 solves the steady problem with a nodal potential in the conductors
+    (A-phi; phi = 0 on flux walls). An element Peclet number mu sigma |v| h / 2 above 1 is refused unless
+    accept_peclet=True (then MovingConductorPecletWarning). A zero velocity is no motion.
     """
     if solver not in ("direct", "hx-pcg"):
         raise ValueError(f'solver must be "direct" or "hx-pcg", got {solver!r}')
@@ -159,19 +177,75 @@ def solve_eddy_current_3d(mesh: Mesh3D, *, angular_frequency, electrical_conduct
     if not isinstance(mesh, Mesh3D):
         raise TypeError("mesh must be a galerkin Mesh3D")
     w = real_array(angular_frequency, "angular_frequency")
-    if w.ndim != 0 or not w > 0:
-        raise ValueError("angular_frequency must be a positive real scalar")
+    if w.ndim != 0 or not w >= 0:
+        raise ValueError("angular_frequency must be a real scalar >= 0 (0: steady, with or without motion)")
     w = float(w)
     sigma = _conductivity(mesh, electrical_conductivity)
     _, nu = _nu(mesh, relative_permeability)
+    warn_coincident_boundary_faces(mesh)
+    moving = None
+    motion_info = None
+    if motion is None or isinstance(motion, (str, bytes)):
+        raise TypeError("motion must be a sequence of Translation / Rotation entries (() for none), got "
+                        f"{type(motion).__name__}")
+    if not isinstance(motion, (Translation, Rotation)):
+        try:
+            motion = tuple(motion)                   # a generator is read once, here
+        except TypeError:
+            raise TypeError("motion must be a sequence of Translation / Rotation entries (() for none), got "
+                            f"{type(motion).__name__}") from None
+    if isinstance(motion, (Translation, Rotation)) or len(motion):
+        moving = _eddy3d_motion.check_motion(mesh, motion, sigma)
+        pe = _eddy3d_motion.peclet_numbers(mesh, sigma, 1.0 / nu, moving)
+        motion_info = _eddy3d_motion.peclet_check(mesh, pe, moving, accept_peclet)
+        motion_info["interface_flux"] = list(moving.interface_flux)
+        motion_info["formulation"] = "A-phi steady" if w == 0 else "A* time-harmonic"
+        if moving.is_zero:
+            moving = None                           # a zero velocity is no motion: bytes as without it
+    if (moving is not None or w == 0) and solver != "direct":
+        raise ValueError('solver="hx-pcg" takes neither motion nor angular_frequency=0 (the moving system is not '
+                         'symmetric): use solver="direct"')
+    if w == 0 and list(conductors):
+        raise ValueError("angular_frequency=0 takes no voltage-driven conductors (a DC drive is magnetostatics' "
+                         "conduction solve); drive stranded coils or a wall field")
     conductors = list(conductors)
     stranded = list(stranded_coils)
     if not conductors and not stranded and wall_vector_potential is None:
         raise ValueError("give at least one driven conductor, stranded coil or a wall_vector_potential")
     space = space or EdgeSpace3D(mesh)
     walls = _wall_faces(mesh, flux_walls)
+    if moving is not None:
+        import warnings
+        crossing, worst = _eddy3d_motion.flux_wall_exits(mesh, moving, walls)
+        source = np.zeros(mesh.num_tets, dtype=bool)                # where the source currents flow
+        for c in stranded:
+            if isinstance(c, StrandedCoil):
+                J = real_array(c.current_density, "current_density")
+                if J.shape == (mesh.num_tets, 3):
+                    source |= np.any(J != 0, axis=1)
+        for c in conductors:
+            if isinstance(c, Conductor):
+                source |= _region_mask(mesh, c.regions)
+        cells = _eddy3d_motion.skin_cells(mesh, sigma, 1.0 / nu, moving, w, source)
+        image = _eddy3d_motion.wall_image_estimate(mesh, moving, 1.0 / (mu_0 * nu), walls)
+        motion_info.update(flux_wall_exits=crossing, skin_cells=cells, wall_image=image)
+        if image > 0.03:
+            warnings.warn(f"a moving permeable body is close to the flux walls: their image may change its magnetisation "
+                          f"by about {image:.2g} (chi (radius/distance)^2); move the walls farther",
+                          _eddy3d_motion.MovingConductorBoundaryWarning, stacklevel=2)
+        if crossing:
+            warnings.warn(f"a moving conductor crosses a flux wall on {crossing} faces (|v_hat . n| up to {worst:.3g}): "
+                          "the wall pins the tangential A where the conductor carries its field out and a thin layer "
+                          "forms there; leave those faces natural (n x H = 0) instead",
+                          _eddy3d_motion.MovingConductorBoundaryWarning, stacklevel=2)
+        if cells < 2.0:
+            warnings.warn(f"a moving conductor's skin layer has {cells:.3g} cells (at least 2 are needed: a mesh with "
+                          "Peclet numbers below 1 can still leave the layer across the thickness unresolved)",
+                          _eddy3d_motion.MovingConductorBoundaryWarning, stacklevel=2)
     conducting = sigma > 0
     merged = np.unique(space.tet_edges[conducting]) if conducting.any() else None
+    if w == 0:                                   # steady: the magnetostatic gauge, phi carries the conductors
+        merged = None
     gauge = _gauge(space, walls, tree, merged_edges=merged)
     if len(gauge.wall_edges):
         wall_nodes = np.unique(walls)
@@ -217,7 +291,7 @@ def solve_eddy_current_3d(mesh: Mesh3D, *, angular_frequency, electrical_conduct
         raise ValueError(f"a stranded coil's current density is not divergence free on the mesh "
                          f"(compatibility {compat:.2e})")
     edges = _mesh_holes3d.regular_edges(space, gauge, {f"stranded coil {k}": bw[:, k] for k in range(m)},
-                                        conducting=conducting)
+                                        conducting=None if w == 0 else conducting)
     a = np.zeros((space.num_edges, ncol), dtype=complex)
     rhs_full = np.zeros((space.num_edges, ncol), dtype=complex)
     rhs_full[:, :n] = -(Ms @ d)                                 # V_k = 1 in column k
@@ -230,11 +304,31 @@ def solve_eddy_current_3d(mesh: Mesh3D, *, angular_frequency, electrical_conduct
         for ti, wi in zip(0.5 * (x + 1.0), wq):
             F = np.asarray(wall_vector_potential(lo + ti * (hi - lo)), dtype=complex)
             dofs += 0.5 * wi * np.einsum("ed,ed->e", F, hi - lo)
+        if not np.all(np.isfinite(dofs)):
+            raise ValueError("wall_vector_potential returned values that are not finite on the flux walls")
         a[gauge.wall_edges, n + m] = dofs
     info = None
-    if solver == "hx-pcg":
+    C = None
+    phi_s = None
+    if moving is not None:
+        C = _eddy3d_motion.motional_matrix(space, sigma, moving)
+    if w == 0:
+        a, phi_s = _solve_steady(space, gauge, K, C, sigma, a, rhs_full, walls, moving, edges)
+    elif C is not None:
+        S = (S - C).tocsr()
+        cot = edges
+        rhs = rhs_full[cot] - S[cot][:, gauge.wall_edges] @ a[gauge.wall_edges]
+        Scc = S[cot][:, cot].tocsc()
+        lu = spla.splu(Scc, permc_spec=MOTION_ORDERING)
+        a[cot] = lu.solve(rhs)
+        if not np.all(np.isfinite(a)):
+            raise ValueError("the cotree block is singular: the domain is not topologically trivial")
+        _mesh_holes3d.checked(Scc, a[cot], rhs)
+    elif solver == "hx-pcg":
         a, info = _solve_hx(space, gauge, K, Ms, S, w, a, rhs_full, sigma > 0, walls)
-    if info is None or info["path"] == "direct-fallback":
+    if w == 0 or C is not None:
+        pass
+    elif info is None or info["path"] == "direct-fallback":
         cot = edges
         Scc = S[cot][:, cot].tocsc()
         rhs = rhs_full[cot] - S[cot][:, gauge.wall_edges] @ a[gauge.wall_edges]
@@ -247,8 +341,12 @@ def solve_eddy_current_3d(mesh: Mesh3D, *, angular_frequency, electrical_conduct
     volts = np.zeros((n, ncol))
     volts[:, :n] = np.eye(n)
     e = -1j * w * a - d @ volts                                  # edge dofs of E (V)
+    if phi_s is not None:                                        # steady: E = -grad phi
+        e = -(phi_s[space.edges[:, 1]] - phi_s[space.edges[:, 0]])
     Me = Ms @ e
     current = -(d.T @ Me)                                        # I_j = int sigma E . (-grad phi0_j)
+    if C is not None:                                            # J = sigma (E + v x B): + int sigma v x B . (-grad phi0)
+        current = current - d.T @ (C @ a)
     amps = np.zeros((m, ncol))
     amps[:, n:n + m] = np.eye(m)
     vstr = rdc[:, None] * amps + 1j * w * (bw.T @ a)              # V = R_dc I + j omega lambda
@@ -258,8 +356,103 @@ def solve_eddy_current_3d(mesh: Mesh3D, *, angular_frequency, electrical_conduct
     Y = _admittance(Z)
     g, _ = tet_gradients(mesh)
     B = np.einsum("tek,ted->tdk", a[space.tet_edges], _curls(g, space.signs))
+    extra = {} if motion_info is None else {"motion_info": motion_info}
+    if moving is not None or w == 0:            # J = sigma (E + v x B); steady fields are DC (no factor 1/2)
+        origins = moving.origins if moving is not None else ()
+        body_loss, force, torque, conductor_loss = _eddy3d_motion.body_quantities(
+            space, sigma, moving, a, e, origins, steady=(w == 0))
+        loss = conductor_loss + (1.0 if w == 0 else 0.5) * (rdc[:, None] * amps ** 2).sum(0)
+        if moving is not None:
+            extra.update(lorentz_force=force, lorentz_torque=torque, body_loss=body_loss)
+            mur = 1.0 / (mu_0 * nu)
+            for b in range(len(moving.origins)):
+                if np.any(np.abs(mur[moving.body == b] - 1.0) > 0.0):
+                    import warnings
+                    warnings.warn(f"motion[{b}] has relative permeability != 1: lorentz_force and lorentz_torque are "
+                                  "int J x B only, without the force on the magnetisation", UserWarning, stacklevel=2)
     return EddyCurrent3DResult(mesh, space, gauge, w, a, e, B, loss, current, Y, Z, phi, Ms, K,
-                               H, vstr, bw, rdc, compat, info)
+                               H, vstr, bw, rdc, compat, info, **extra)
+
+
+#: SuperLU column ordering of the moving (not symmetric) systems
+MOTION_ORDERING = "COLAMD"
+
+
+def _components(mesh, mask):
+    """Connected components (by shared nodes) of the tetrahedra in ``mask``: node -> component id (-1 outside)."""
+    from scipy.sparse.csgraph import connected_components
+    tets = mesh.tets[mask]
+    n = mesh.num_nodes
+    comp = np.full(n, -1)
+    if not len(tets):
+        return comp
+    r = np.repeat(tets[:, :1], 3, axis=1).ravel()
+    c = tets[:, 1:].ravel()
+    graph = sp.coo_array((np.ones(len(r)), (r, c)), shape=(n, n)).tocsr()
+    _, lab = connected_components(graph, directed=False)
+    nodes = np.unique(tets)
+    _, comp[nodes] = np.unique(lab[nodes], return_inverse=True)
+    return comp
+
+
+def _solve_steady(space, gauge, K, C, sigma, a, rhs_full, walls, moving, edges):
+    """omega = 0: A on the magnetostatic cotree (``edges``: one less per hole through the mesh), phi on the conductor
+    nodes. phi is one constant on each connected flux wall (a wall is a perfect conductor, n x E = 0) and, as with
+    omega > 0, separate walls float: they are not shorted to each other. In each connected group of conductors and the
+    walls they touch one value is fixed (phi = 0 there). Real system, direct (COLAMD); returns a and phi (N, k)."""
+    from scipy.sparse.csgraph import connected_components
+    mesh = space.mesh
+    N = mesh.num_nodes
+    D, L = _eddy3d_motion.steady_operators(space, sigma, moving)
+    G = assemble_edge_grad_3d(space, sigma).tocsr()             # int sigma W_e . grad lam_n
+    comp = _components(mesh, sigma > 0)
+    wf = np.asarray(walls, dtype=int).reshape(-1, 3)
+    wall_comp = np.full(N, -1)
+    if len(wf):
+        r = np.concatenate([wf[:, 0], wf[:, 1], wf[:, 2]])
+        c = np.concatenate([wf[:, 1], wf[:, 2], wf[:, 0]])
+        graph = sp.coo_array((np.ones(len(r)), (r, c)), shape=(N, N)).tocsr()
+        _, lab = connected_components(graph, directed=False)
+        wn = np.unique(wf)
+        _, wall_comp[wn] = np.unique(lab[wn], return_inverse=True)
+    nodes = np.flatnonzero(comp >= 0)
+    # unknown of each conductor node: its own, or its wall's
+    nw = int(wall_comp.max()) + 1
+    index = np.full(N, -1)
+    on_wall = nodes[wall_comp[nodes] >= 0]
+    inner = nodes[wall_comp[nodes] < 0]
+    used_walls = np.unique(wall_comp[on_wall])
+    wall_index = np.full(max(nw, 1), -1)
+    wall_index[used_walls] = np.arange(len(used_walls))
+    index[on_wall] = wall_index[wall_comp[on_wall]]
+    index[inner] = len(used_walls) + np.arange(len(inner))
+    nu_ = len(used_walls) + len(inner)
+    P = sp.csr_array((np.ones(len(nodes)), (nodes, index[nodes])), shape=(N, nu_))
+    # one fixed value per connected group of conductors and walls
+    groups = sp.coo_array((np.ones(len(nodes)), (index[nodes], comp[nodes])), shape=(nu_, int(comp.max()) + 1 if len(nodes) else 0))
+    link = (groups @ groups.T).tocsr() if nu_ else sp.csr_array((0, 0))
+    keep = np.ones(nu_, dtype=bool)
+    if nu_:
+        ng, gl = connected_components(link, directed=False)
+        first = np.unique(gl, return_index=True)[1]
+        keep[first] = False
+    Pk = P[:, np.flatnonzero(keep)]
+    cot, wl = edges, gauge.wall_edges
+    A = (K - C).tocsr() if C is not None else K
+    top = sp.hstack([A[cot][:, cot], (G @ Pk)[cot]])
+    bottom = sp.hstack([(Pk.T @ D)[:, cot], -(Pk.T @ L @ Pk)])
+    M = sp.vstack([top, bottom]).tocsc()
+    rhs = np.vstack([rhs_full[cot] - A[cot][:, wl] @ a[wl], -((Pk.T @ D)[:, wl] @ a[wl])])
+    lu = spla.splu(M, permc_spec=MOTION_ORDERING)
+    sol = lu.solve(rhs.real) + (1j * lu.solve(rhs.imag) if np.any(rhs.imag) else 0.0)
+    if not np.all(np.isfinite(sol)):
+        raise ValueError("the steady A-phi system is singular: the domain is not topologically trivial")
+    _mesh_holes3d.checked(M, sol, rhs)
+    a = a.copy()
+    a[gauge.free_edges] = 0.0
+    a[cot] = sol[:len(cot)]
+    phi = (Pk @ sol[len(cot):]).astype(a.dtype)
+    return a, phi
 
 
 def _solve_hx(space, gauge, K, Ms, S, w, a, rhs_full, conducting, walls):
@@ -322,6 +515,12 @@ def _hybrid_to_impedance(H, n):
     Hss, Hsc, Hcs, Hcc = H[:n, :n], H[:n, n:], H[n:, :n], H[n:, n:]
     Z = np.zeros((p, p), dtype=complex)
     if n:
+        size = np.sqrt(np.abs(np.diag(Hss)))                     # conductors of any size weigh the same
+        if n > 1 and np.all(size > 0):
+            values = np.linalg.svd(Hss / np.outer(size, size), compute_uv=False)
+            if values[-1] <= 1e-10 * values[0]:
+                raise ValueError("the conductors are not independent: the current of one follows from the others' (such as "
+                                 "one conductor given twice), so no impedance exists")
         inv = np.linalg.inv(Hss)
         Z[:n, :n] = inv
         Z[:n, n:] = -inv @ Hsc

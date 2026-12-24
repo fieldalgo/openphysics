@@ -66,7 +66,7 @@ def edge(p0, p1) -> _Edge:
     on one outline side, so that mesh edges between them follow it exactly.
     """
     a, b = np.asarray(p0, dtype=float), np.asarray(p1, dtype=float)
-    if a.shape != (2,) or b.shape != (2,) or not np.all(np.isfinite([*a, *b])) or np.allclose(a, b):
+    if a.shape != (2,) or b.shape != (2,) or not np.all(np.isfinite([*a, *b])) or np.array_equal(a, b):
         raise ValueError("edge needs two distinct finite (x, y) points")
     return _Edge(tuple(a), tuple(b))
 

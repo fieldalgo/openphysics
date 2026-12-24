@@ -190,6 +190,14 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "galerkin.navier_stokes stops at a normalized residual just under 1e-10, which leaves its own solution 1.6e-9 from converged"
   - **Next action:** "Post hoc, against navier_stokes restarted once from its result, the agreement is u 9.8e-11, p 8.5e-11, T 9.4e-12."
   - **Impact:** Buoyant flow in 2D: steady laminar natural convection (Boussinesq): not established: "which leaves its own solution 1.6e-9 from converged"
+- **Item** ([Convergence of the velocity and the temperature](../packages/galerkin/buoyant_flow.md#convergence-of-the-velocity-and-the-temperature)): Check: V2: more solves per Newton run; Threshold: at most 2; Before: ; Now: 5 of 200 steady runs took more (3, 3, 3, 4 and 21), and 3 of 507 transient steps (3, 3 and 4): registered, not met (see below)
+  - **Cause:** "The bound was set from the first look, where two solves were enough."
+  - **Next action:** "It is kept, and the iteration limit bounds the cost."
+  - **Impact:** Buoyant flow in 2D: steady laminar natural convection (Boussinesq): not established: "at most 2"
+- **Item** ([Convergence of the velocity and the temperature](../packages/galerkin/buoyant_flow.md#convergence-of-the-velocity-and-the-temperature)): - **V2, registered, not met.** Four of the five steady runs stopped 3e-3 to 3e-6 off before and needed the third or fourth solve to reach 1e-8. In the fifth, a slit of 1.6e-5, the factorization is so inaccurate that the residual rises above 1e-10 again after most solves, and only a state that meets it is judged. The bound was set from the first look, where two solves were enough. It is kept, and the iteration limit bounds the cost.
+  - **Cause:** "The bound was set from the first look, where two solves were enough."
+  - **Next action:** "It is kept, and the iteration limit bounds the cost."
+  - **Impact:** Buoyant flow in 2D: steady laminar natural convection (Boussinesq): not established: "needed the third or fourth solve to reach 1e-8"
 - **Item** ([Separate fluid parts](../packages/galerkin/buoyant_flow.md#separate-fluid-parts)): Check: P4; Case: heat through the three layers, Ra 1e4; Threshold: balance ≤ 1e-10; hot = cold within it; the pane's heat (its region's balance) within 1e-10 of the hot wall's; Measured: balance 9.2e-14, hot = cold to that; pane −9.6e-5: registered, not met (see below)
   - **Cause:** "The Taylor–Hood velocity is divergence-free against P1 functions only (4e-16 here), and the gap's P2 temperature is not P1."
   - **Next action:** "Post hoc, the pane's heat equals the hot wall's less gap 1's advective rows to 1e-10."
@@ -206,6 +214,10 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "SuperLU still factors it (a rounding-level pivot), and the zero-mean shift then removes the constant, so no field changes"
   - **Next action:** "P8 (amendment 2, added after this result) sees it"
   - **Impact:** Buoyant flow in 2D: steady laminar natural convection (Boussinesq): not established: "With the second part's pressure node not held, its constant pressure is free"
+- **Item** ([Temperature-dependent properties](../packages/galerkin/buoyant_flow.md#temperature-dependent-properties)): - **V2a and injection (d), registered, not met.** As first written the check took |J d − difference| over the largest |J d| of all rows at once. In these SI units the heat rows are about 1e6 times the momentum rows, so with dmu/dT left out the misfit stayed at 9.3e-9, below 1e-6. Post hoc the misfit is taken per group of rows (momentum, continuity, heat): the honest Jacobian gives 1.8e-10 either way, the injection 5.1e-2 per group, so (d) is now caught by V2a in this form, post hoc. The per-group form is the test that runs; the all-rows value is reported. V2b catches the injection as registered (order 1.04).
+  - **Cause:** "In these SI units the heat rows are about 1e6 times the momentum rows"
+  - **Next action:** "so (d) is now caught by V2a in this form, post hoc"
+  - **Impact:** Buoyant flow in 2D: steady laminar natural convection (Boussinesq): not established: "with dmu/dT left out the misfit stayed at 9.3e-9, below 1e-6"
 
 ### [chaboche_plasticity3d.md](../packages/galerkin/chaboche_plasticity3d.md)
 
@@ -307,19 +319,63 @@ workflow and fails when this page and the documentation disagree in either direc
 - **Item** ([Validation](../packages/galerkin/compressible_flow.md#validation)): Id: K1; Case: Quirk's odd–even test: Mach-6 shock down a channel of 200 × 20 split squares, centreline nodes moved by ±1e-6 h; Gate: with the remedy, max \|v\| / shock speed ≤ 1e-3; Measured: **0.244 with the remedy (0.078 with pure HLLC): registered, not met**
   - **Cause:** "On structured split-square triangles the moving Mach-6 shock drives a transverse velocity of its own near the walls"
   - **Next action:** not documented
-  - **Impact:** 2D compressible flow: the Euler equations of an ideal gas: not established: "with the remedy, max \|v\| / shock speed ≤ 1e-3"
+  - **Impact:** 2D compressible flow: the Euler and Navier–Stokes equations of an ideal gas: not established: "with the remedy, max \|v\| / shock speed ≤ 1e-3"
 - **Item** ([Validation](../packages/galerkin/compressible_flow.md#validation)): Id: X1; Case: Lax–Liu configuration 3 against stored Clawpack 5.15.0 values (HLLE, 1200 × 1200), our n = 50, 100, 200 split squares; Gate: L1 rel(ρ) difference at n = 200 ≤ 3.0e-2; decreasing over the ladder; Measured: **6.9e-2, 6.4e-2, 6.3e-2 (decreasing): registered, not met**
   - **Cause:** "On split squares the boundary triangle's average sits h/3 along the wall from the triangle that would be across the edge, so an extrapolated ghost is not exact for a flow uniform along the inward normal"
   - **Next action:** "Prescribe the state (`SupersonicInflow`) where gas enters."
-  - **Impact:** 2D compressible flow: the Euler equations of an ideal gas: not established: "L1 rel(ρ) difference at n = 200 ≤ 3.0e-2"
+  - **Impact:** 2D compressible flow: the Euler and Navier–Stokes equations of an ideal gas: not established: "L1 rel(ρ) difference at n = 200 ≤ 3.0e-2"
 - **Item** ([Validation](../packages/galerkin/compressible_flow.md#validation)): **K1, not met.** On structured split-square triangles the moving Mach-6 shock drives a transverse velocity of its own near the walls (the front runs ahead along the top wall, where the diagonals meet it), so the registered measure does not isolate the odd–even instability it was meant to catch. First-order HLLE gives 0.075–0.09 at nx = 100 too. *Post hoc*: the same runs without the ±1e-6 h perturbation differ from the perturbed ones by at most 2.8e-7 of the shock speed with the remedy and 9.2e-8 without, so the perturbation does not grow; the tests assert that (≤ 1e-5) as a regression guard. The hybrid flux makes the wall effect larger (0.244 against 0.078), not smaller.
   - **Cause:** "On structured split-square triangles the moving Mach-6 shock drives a transverse velocity of its own near the walls"
   - **Next action:** not documented
-  - **Impact:** 2D compressible flow: the Euler equations of an ideal gas: not established: "the registered measure does not isolate the odd–even instability it was meant to catch"
+  - **Impact:** 2D compressible flow: the Euler and Navier–Stokes equations of an ideal gas: not established: "the registered measure does not isolate the odd–even instability it was meant to catch"
 - **Item** ([Validation](../packages/galerkin/compressible_flow.md#validation)): **X1, not met.** The cause was found *post hoc*. Clawpack's own solution is converged to 0.55 % (its 400 × 400 run against the stored 1200 × 1200 one), and our HLLE flux gives the same difference as HLLC (6.1e-2 at n = 200). The difference sits where gas enters through the extrapolated left and bottom sides: across y = 0.5 at x = 0.1 the exact solution is a single shock at y ≈ 0.38 (Clawpack has it), while ours has a smeared plateau over y = 0.28–0.64. On split squares the boundary triangle's average sits h/3 along the wall from the triangle that would be across the edge, so an extrapolated ghost is not exact for a flow uniform along the inward normal (on a Cartesian grid it is), and where the inflow is supersonic the flux is that ghost's. A 1D problem in y with extrapolated sides goes 2D (a spread of 2.1 across x) at first order too; with periodic sides it stays 1D to 1e-14. On the domain [−0.5, 1.5]², whose sides are too far for that disturbance to reach the unit square by t = 0.3, the difference inside [0, 1]² is 1.6e-2 (n = 50) and 8.0e-3 (n = 100). Neither a tangentially reconstructed nor a fully reconstructed ghost helped (the latter is unstable). Prescribe the state (`SupersonicInflow`) where gas enters.
   - **Cause:** "On split squares the boundary triangle's average sits h/3 along the wall from the triangle that would be across the edge, so an extrapolated ghost is not exact for a flow uniform along the inward normal"
   - **Next action:** "Prescribe the state (`SupersonicInflow`) where gas enters."
-  - **Impact:** 2D compressible flow: the Euler equations of an ideal gas: not established: "The difference sits where gas enters through the extrapolated left and bottom sides"
+  - **Impact:** 2D compressible flow: the Euler and Navier–Stokes equations of an ideal gas: not established: "The difference sits where gas enters through the extrapolated left and bottom sides"
+- **Item** ([Viscous validation (stage 2)](../packages/galerkin/compressible_flow.md#viscous-validation-stage-2)): Id: N2; Case: Couette flow with viscous heating (M 0.5 on the wall sound speed), both plates isothermal, ny = 8, 16, 32; started from the exact solution and marched to t = 5, about 3 % of the viscous time H²/ν (so it checks that the discrete steady state stays near the exact one, not the approach to it); Gate: u, T within 1e-3 at ny = 32; order ≥ 1.8; wall heat flux within 1 %; Measured: T 8.6e-3, 1.8e-3, 4.4e-4 of the rise (orders 2.22, 2.06); heat 2.1e-4; u 3e-5 at every level (the exact u is linear, so its order is not decidable): met
+  - **Cause:** "the exact u is linear, so its order is not decidable"
+  - **Next action:** not documented
+  - **Impact:** 2D compressible flow: the Euler and Navier–Stokes equations of an ideal gas: not established: "u 3e-5 at every level"
+- **Item** ([Viscous validation (stage 2)](../packages/galerkin/compressible_flow.md#viscous-validation-stage-2)): Id: N4; Case: Flat plate, M 0.2, Re_L 1e4, adiabatic, constant μ, k; plate from x = 0 to the outlet at x = L; dy_wall 8e-3, 4e-3, 2e-3 L (aspect ratio 10); Gate: c_f √Re_x within 3 % over 0.4 ≤ x/L ≤ 0.8 at the finest level, errors falling (0.2–0.4 reported); Measured: **4.9 %, 2.8 %, 3.1 % (0.2–0.8: 8.8 %, 4.3 %, 3.1 %): registered, not met**
+  - **Cause:** "the registered plate runs to the outlet"
+  - **Next action:** "Keep the outlet behind the wall you measure."
+  - **Impact:** 2D compressible flow: the Euler and Navier–Stokes equations of an ideal gas: not established: "c_f √Re_x within 3 % over 0.4 ≤ x/L ≤ 0.8 at the finest level, errors falling"
+- **Item** ([Viscous validation (stage 2)](../packages/galerkin/compressible_flow.md#viscous-validation-stage-2)): Id: N5; Case: Flat plates, M 2 and 5, Re_L 1e5, Sutherland, Pr 0.72, adiabatic and isothermal (T_w = T∞); dy_wall 4e-3, 2e-3, 1e-3 L; Gate: over 0.2–0.8 at the finest level, errors falling: c_f √Re_x within 3 %; adiabatic wall temperature within 1 %; isothermal Stanton √Re_x within 5 %; Measured: **c_f 7.9 % (M 2 adiabatic), 8.2 % (M 2 isothermal), 11.5 % (M 5 adiabatic), 8.7 % (M 5 isothermal); Stanton 7.0 % and 7.4 %: registered, not met.** Wall temperature: M 2 4.0 %, 3.1 %, 0.84 %: met; M 5 4.5 %, 1.3 %, 1.06 %: **registered, not met**
+  - **Cause:** "the registered plate runs to the outlet"
+  - **Next action:** "Put the outlet at least 0.8 of the measured length behind the last point you measure."
+  - **Impact:** 2D compressible flow: the Euler and Navier–Stokes equations of an ideal gas: not established: "c_f √Re_x within 3 %; adiabatic wall temperature within 1 %; isothermal Stanton √Re_x within 5 %"
+- **Item** ([Viscous validation (stage 2)](../packages/galerkin/compressible_flow.md#viscous-validation-stage-2)): Id: N6; Case: Cylinder, Re 20, M 0.1, against `galerkin.navier_stokes` on the same mesh (wall cell 0.1 D, 2,249 triangles), t = 40 D/U; Gate: C_D within 2 %, recirculation length within 3 %; Measured: **C_D 1.969 against 2.307 (−14.6 %), L_r 0.775 D against 0.901 D (−14.0 %): registered, not met**
+  - **Cause:** "an inlet that fixes the totals is not the same flow as one that fixes the velocity"
+  - **Next action:** "For drag at low Mach numbers, prescribe the same inflow in both models"
+  - **Impact:** 2D compressible flow: the Euler and Navier–Stokes equations of an ideal gas: not established: "C_D within 2 %, recirculation length within 3 %"
+- **Item** ([Viscous validation (stage 2)](../packages/galerkin/compressible_flow.md#viscous-validation-stage-2)): Id: N11; Case: Injected defects: (a) edge-normal correction dropped; (b) viscous work missing; (c) k with Pr inverted; (d) wall velocity not mirrored; Gate: each detected by N0–N3; Measured: Couette T error at ny = 8 (baseline 8.2e-3): (a) 4.5e-2, (b) 0.113, (c) 0.204, (d) 3.3e-2 (seen through T, not u): all detected. After the review's wall-flux change (below), (d) leaves the T error at 8.36e-3 against 8.23e-3: **(d) registered, not met**. After the edge-normal fix (below): baseline 8.62e-3; (a) 4.5e-2, (b) 0.112, (c) 0.203, (d) 8.75e-3
+  - **Cause:** "(d) leaves the T error at 8.36e-3 against 8.23e-3"
+  - **Next action:** not documented
+  - **Impact:** 2D compressible flow: the Euler and Navier–Stokes equations of an ideal gas: not established: "(d) registered, not met"
+- **Item** ([Viscous validation (stage 2)](../packages/galerkin/compressible_flow.md#viscous-validation-stage-2)): Id: N12; Case: Cylinder, Re 40, on N6's mesh: C_D at M 0.2 and 0.1, extrapolated in M² to M → 0, against `galerkin.navier_stokes` (amendment 2); Gate: within 2 %; Measured: **1.5259 and 1.5196, so 1.5175 at M → 0, against 1.7013 (−10.8 %): registered, not met.** L_r 1.947 D against 1.983 D (−1.8 %, reported)
+  - **Cause:** "an inlet that fixes the totals is not the same flow as one that fixes the velocity"
+  - **Next action:** "For drag at low Mach numbers, prescribe the same inflow in both models"
+  - **Impact:** 2D compressible flow: the Euler and Navier–Stokes equations of an ideal gas: not established: "within 2 %"
+- **Item** ([Viscous validation (stage 2)](../packages/galerkin/compressible_flow.md#viscous-validation-stage-2)): **N4 and N5, not met.** The cause was found *post hoc*: the registered plate runs to the outlet. With the plate continued to x = 1.6 L (Re_L and the windows unchanged) the errors fall with the mesh and, at the finest level, are:
+  - **Cause:** "the registered plate runs to the outlet"
+  - **Next action:** "Keep the outlet behind the wall you measure."
+  - **Impact:** 2D compressible flow: the Euler and Navier–Stokes equations of an ideal gas: not established: "The cause was found *post hoc*: the registered plate runs to the outlet."
+- **Item** ([Viscous validation (stage 2)](../packages/galerkin/compressible_flow.md#viscous-validation-stage-2)): **N6 and N12, not met: mostly the inlet.** The compressible `SubsonicInflow` holds the free stream's total pressure and temperature, and with the cylinder's blockage its inlet speed falls to 0.88–0.95 U, while the incompressible run prescribes U. Given the compressible run's inlet profile, the incompressible engine gives the following:
+  - **Cause:** "an inlet that fixes the totals is not the same flow as one that fixes the velocity"
+  - **Next action:** "For drag at low Mach numbers, prescribe the same inflow in both models"
+  - **Impact:** 2D compressible flow: the Euler and Navier–Stokes equations of an ideal gas: not established: "The compressible `SubsonicInflow` holds the free stream's total pressure"
+- **Item** ([Velocity inlet validation](../packages/galerkin/compressible_flow.md#velocity-inlet-validation)): Id: VI4; Case: Re 40 cylinder, mesh A (wall cell 0.1 D, 2,249 triangles), M 0.2 and 0.1, t = 40 D/U, both forms; the verdict with the velocity form (amendments 1 and 2); Gate: X(0) = (4 X(0.1) − X(0.2))/3: C_D within 2 % of 1.7013; L_r within 3 % of 1.983 D; Measured: **C_D 1.8036 and 1.9256, so 1.9663 (+15.6 %): registered, not met.** L_r 2.089 and 2.047 D (+5.3 % and +3.2 % at each M), so 2.034 D at M → 0 (+2.5 %): met; the extrapolation of values at one instant of an oscillation of ±10 % does not measure the scheme (below) Reported below: the fluctuation, the mass-flux form, the time mean
+  - **Cause:** "With the velocity inlet (+1) and the pressure outlet (−1) the box rings"
+  - **Next action:** not documented
+  - **Impact:** 2D compressible flow: the Euler and Navier–Stokes equations of an ideal gas: not established: "C_D 1.8036 and 1.9256, so 1.9663 (+15.6 %): registered, not met."
+- **Item** ([Velocity inlet validation](../packages/galerkin/compressible_flow.md#velocity-inlet-validation)): Id: VI8; Case: Injected defects: (a) J+ sign flipped; (b) the temperature ignored; (c) the tangential velocity dropped; (d) the given T used for c*; (e) the direction check removed; Gate: each detected by its named gate; Measured: (a) VI2 R −0.84; (b) VI3 T error 0.091; (d) the ghost check fails; (e) the outward velocity runs: detected. **(c) registered, not met: VI1 does not see it** (deviation 1.0e-15), because its stream runs along its channel, normal to the inlet, with no tangential part. Post hoc: a free stream at 30° across the inlet with periodic sides sees it (0.26; 2.5e-16 without the defect)
+  - **Cause:** "because its stream runs along its channel, normal to the inlet, with no tangential part"
+  - **Next action:** not documented
+  - **Impact:** 2D compressible flow: the Euler and Navier–Stokes equations of an ideal gas: not established: "(c) registered, not met: VI1 does not see it"
+- **Item** ([Velocity inlet validation](../packages/galerkin/compressible_flow.md#velocity-inlet-validation)): **VI4, not met: the resonator.** The judged mesh is mesh A (amendment 2: on mesh B neither Mach number fits 30 minutes, 0.0253 and 0.0268 s per step alone, 2,290 and 3,320 s predicted to t = 40). The four mesh A runs took 591, 890, 636 and 920 s (the first three beside test runs, load about 2; the fourth alone). What they show:
+  - **Cause:** "With the velocity inlet (+1) and the pressure outlet (−1) the box rings"
+  - **Next action:** not documented
+  - **Impact:** 2D compressible flow: the Euler and Navier–Stokes equations of an ideal gas: not established: "VI4, not met: the resonator."
 
 ### [conjugate_heat.md](../packages/galerkin/conjugate_heat.md)
 
@@ -603,6 +659,66 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "its order miss is a property of the discretised winding shells (0.005 m thick, coarse against `h_f = 0.005 s`), not of the eddy currents"
   - **Next action:** not documented
   - **Impact:** 3D eddy currents and impedance: not established: "Last orders: **0.48, 1.13**"
+- **Item** ([Moving conductors](../packages/galerkin/eddy_current_3d.md#moving-conductors)): Case: Plate, v = 0.01, 0.03 w: drag; Criterion: finest ≤ 3e-2, order ≥ 0.8; Measured: 3.4e-4, 4.2e-4; orders erratic (the error changes sign); Verdict: finest met; **order not met**
+  - **Cause:** "orders erratic (the error changes sign)"
+  - **Next action:** not documented
+  - **Impact:** 3D eddy currents and impedance: not established: "Plate, v = 0.01, 0.03 w: drag"
+- **Item** ([Moving conductors](../packages/galerkin/eddy_current_3d.md#moving-conductors)): Case: Plate, v = 0.01, 0.03 w: lift (0.8–2.3 % of the drag); Criterion: finest ≤ 3e-2; Measured: −71 %, −29 % (0.54, 0.66 % of the drag); Verdict: **not met**
+  - **Cause:** "is a second-order quantity (0.8–2.3 % of the drag)"
+  - **Next action:** not documented
+  - **Impact:** 3D eddy currents and impedance: not established: "lift (0.8–2.3 % of the drag)"
+- **Item** ([Moving conductors](../packages/galerkin/eddy_current_3d.md#moving-conductors)): Case: Plate, v/w = 1.4–2.6 (Pe ≤ 0.96): lift/drag; the drag maximum; Criterion: ≤ 3e-2; ≤ 5e-2; Measured: −17 … −61 %; 1.59 w against 1.95 w; Verdict: **not met**
+  - **Cause:** "truncation and the mesh at Pe near 1 contribute."
+  - **Next action:** "Leave the faces where a moving body leaves the domain natural."
+  - **Impact:** 3D eddy currents and impedance: not established: "Plate, v/w = 1.4–2.6"
+- **Item** ([Moving conductors](../packages/galerkin/eddy_current_3d.md#moving-conductors)): Case: Strip, steady (v = w): drag, lift, loss; B_z on a line; Criterion: finest ≤ 1e-2, order ≥ 0.8; Measured: +0.48, −0.85, +0.48 %; 2.2e-2; orders 0.10–0.27; Verdict: values met; **line and orders not met**
+  - **Cause:** not documented
+  - **Next action:** not documented
+  - **Impact:** 3D eddy currents and impedance: not established: "Strip, steady (v = w)"
+- **Item** ([Moving conductors](../packages/galerkin/eddy_current_3d.md#moving-conductors)): Case: Strip, AC (d/δ = 1): lift, loss; drag (3 % of the lift); Criterion: finest ≤ 1e-2, order ≥ 0.8; Measured: −0.66, +0.78 %; +10.3 %; Verdict: lift, loss met; **drag and orders not met**
+  - **Cause:** "The same holds for the strip's AC drag."
+  - **Next action:** not documented
+  - **Impact:** 3D eddy currents and impedance: not established: "Strip, AC (d/δ = 1)"
+- **Item** ([Moving conductors](../packages/galerkin/eddy_current_3d.md#moving-conductors)): Case: Sphere, a/δ = 0.5: loss; Criterion: finest ≤ 3e-2, order ≥ 0.8; Measured: +0.41, +0.27, +0.23 %; orders 2.11, 0.78; Verdict: finest met; **second order not met**
+  - **Cause:** not documented
+  - **Next action:** not documented
+  - **Impact:** 3D eddy currents and impedance: not established: "Sphere, a/δ = 0.5"
+- **Item** ([Moving conductors](../packages/galerkin/eddy_current_3d.md#moving-conductors)): Case: Sphere, a/δ = 2 (Pe 0.66–0.95): loss; Criterion: finest ≤ 3e-2; Measured: +7.0, +6.0, +5.3 %; Verdict: **not met**
+  - **Cause:** not documented
+  - **Next action:** not documented
+  - **Impact:** 3D eddy currents and impedance: not established: "Sphere, a/δ = 2"
+- **Item** ([Moving conductors](../packages/galerkin/eddy_current_3d.md#moving-conductors)): Case: TEAM 9b: \|V(v)\|/\|V(0)\| and the phase change; Criterion: ≤ 5e-2, ≤ 3°; Measured: μr = 1: 0.90 … 0.21 against 1.10 … 10.45; μr = 50 (5, 10, 20 m/s): 0.66, 0.44, 0.20 against 1.37, 1.86, 3.38; Verdict: **not met**
+  - **Cause:** "so Fig. 2's direction was read the wrong way round"
+  - **Next action:** not documented
+  - **Impact:** 3D eddy currents and impedance: not established: "TEAM 9b"
+- **Item** ([Moving conductors](../packages/galerkin/eddy_current_3d.md#moving-conductors)): Case: Rotating permeable sphere in a cubic box (±2a), μr = 10, 50, a/δ = 0.5 (a third amendment, before its runs): loss; in-phase moment; Criterion: finest ≤ 3e-2, order ≥ 0.8; Measured: loss −20.7, −25.0 %; moment −11.4, −13.9 %; orders 0.14–0.32; Verdict: **not met**
+  - **Cause:** "the box's flux walls, 2a from the sphere's centre, image it"
+  - **Next action:** "A permeable body"
+  - **Impact:** 3D eddy currents and impedance: not established: "Rotating permeable sphere in a cubic box"
+- **Item** ([Moving conductors](../packages/galerkin/eddy_current_3d.md#moving-conductors)): Case: The same, quadrature moment (0.3 % of the in-phase one at μr = 50); Criterion: finest ≤ 3e-2, order ≥ 0.8; Measured: −0.60, −2.73, −4.70 %; orders at μr 10: 2.98, 0.79; at μr 50: 7.5, −3.45; Verdict: μr = 1 met; **μr = 10, 50 not met**
+  - **Cause:** not documented
+  - **Next action:** not documented
+  - **Impact:** 3D eddy currents and impedance: not established: "The same, quadrature moment"
+- **Item** ([Moving conductors](../packages/galerkin/eddy_current_3d.md#moving-conductors)): Case: The same: steel / rotor loss, torque / rotor loss, V(Ω)/V(0) against Table I (ratios free of the unstated peak or rms reading); Criterion: finest ≤ 3e-2 at each speed; Measured: ≤ 0.65 % at 0, 200, 600 … 1200 rad/s; at 400 rad/s +0.56 %, −4.94 %, −3.66 %; Verdict: six speeds met; **400 rad/s not met** (torque, voltage)
+  - **Cause:** "the voltage ratio is −3.6 % on every mesh"
+  - **Next action:** not documented
+  - **Impact:** 3D eddy currents and impedance: not established: "The same: steel / rotor loss, torque / rotor loss, V(Ω)/V(0) against Table I"
+- **Item** ([Moving conductors](../packages/galerkin/eddy_current_3d.md#moving-conductors)): Case: The same, Table II′ at 200 rad/s: Br(x)/Br(r3), Hθ μ0/\|Br(r3)\|; Criterion: finest ≤ 3e-2; Measured: 3.2 %, 3.1 % (5.7, 4.0 % and 4.1, 4.0 % on the coarser meshes); Verdict: **not met**
+  - **Cause:** not documented
+  - **Next action:** not documented
+  - **Impact:** 3D eddy currents and impedance: not established: "The same, Table II′ at 200 rad/s"
+- **Item** ([Moving conductors](../packages/galerkin/eddy_current_3d.md#moving-conductors)): Case: The same, layer thickness t against 2t (the 2D assumption); Criterion: ≤ 1e-3; Measured: 5.8e-4 at Ω = 0; steel loss 2.0e-3 at 200 rad/s; Verdict: Ω = 0 met; **200 rad/s not met**
+  - **Cause:** not documented
+  - **Next action:** not documented
+  - **Impact:** 3D eddy currents and impedance: not established: "The same, layer thickness t against 2t"
+- **Item** ([Moving conductors](../packages/galerkin/eddy_current_3d.md#moving-conductors)): Case: A disc brake: copper disc (R 0.1 m, d 2 mm) rotating under a circular pole (a 20 mm, centre c 60 mm) between flux walls 1 mm off each face, Rm 1e-3, steady, n_θ 96, 136, 192 (registered before its runs): torque against a 2D thin-sheet solve (scikit-fem P2) on the 3D solve's own mid-plane field; Criterion: finest ≤ 1e-2, decreasing; Measured: +3.83, +2.33, +1.22 %; Verdict: decreasing; **finest not met**
+  - **Cause:** "the pole's edge on the walls is"
+  - **Next action:** not documented
+  - **Impact:** 3D eddy currents and impedance: not established: "A disc brake: copper disc"
+- **Item** ([Boundary faces that share no nodes](../packages/galerkin/eddy_current_3d.md#boundary-faces-that-share-no-nodes)): - The check costs about 66 ms per 140,000–150,000 tetrahedra, one thread, against a registered 5 % of building the mesh. On the rotating sphere of 136,325 tetrahedra built through simcase in 18 s it is 0.37 % (met). On the structured TEAM 30a mesh of 152,928 tetrahedra built in 0.18 s it is 36 %: **registered, not met**, because that builder is far cheaper than the check. A direct solve of an 18,000-tetrahedron mesh takes about 1 s, against 3–4 ms for the check.
+  - **Cause:** "builder is far cheaper than the check"
+  - **Next action:** not documented
+  - **Impact:** 3D eddy currents and impedance: not established: "structured TEAM 30a mesh of 152,928 tetrahedra built in 0.18 s it is 36 %"
 
 ### [eddy_current_axisymmetric.md](../packages/galerkin/eddy_current_axisymmetric.md)
 
@@ -992,6 +1108,61 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** not documented
   - **Impact:** 3D induction heating: eddy-current loss density to 3D heat: not established: "**A(b) for `mu_r = 100` is registered, not met** by `4.4 %`: `1.044e-3 > 1e-3`"
 
+### [laminate_crack_band.md](../packages/galerkin/laminate_crack_band.md)
+
+- **Item** ([The method](../packages/galerkin/laminate_crack_band.md#the-method)): Case: Strip in shear with clamped ends, weak row along the mesh lines, 0.5 and 0.25 mm; Criterion: D/(G w t) within 2 % of 1; Result: **registered, not met: 1.009, 1.756**; cracks open at the clamped corners
+  - **Cause:** "cracks open at the clamped corners"
+  - **Next action:** not documented
+  - **Impact:** Laminate damage with fracture energies: not established: "Strip in shear with clamped ends, weak row along the mesh lines"
+- **Item** ([The method](../packages/galerkin/laminate_crack_band.md#the-method)): Case: Strip in pure shear (movement across it held), weak row along the mesh lines, 0.5 and 0.25 mm; Criterion: D/(G w t) within 2 % of 1; Result: **registered, not met: 1.000, 1.023**
+  - **Cause:** not documented
+  - **Next action:** not documented
+  - **Impact:** Laminate damage with fracture energies: not established: "Strip in pure shear (movement across it held), weak row along the mesh lines"
+- **Item** ([The method](../packages/galerkin/laminate_crack_band.md#the-method)): Case: Strip, weak row at 45° to the mesh lines, tension on matrix, 0.5 and 0.25 mm; Criterion: D/(G w t) within 10 % of 1; Result: **registered, not met: 1.119, 1.043**
+  - **Cause:** not documented
+  - **Next action:** not documented
+  - **Impact:** Laminate damage with fracture energies: not established: "Strip, weak row at 45° to the mesh lines, tension on matrix"
+- **Item** ([The method](../packages/galerkin/laminate_crack_band.md#the-method)): Case: Strip in shear with clamped ends, weak row at 45° to the mesh lines, 0.5 and 0.25 mm; Criterion: D/(G w t) within 10 % of 1; Result: **registered, not met: 1.92, 2.00**
+  - **Cause:** not documented
+  - **Next action:** not documented
+  - **Impact:** Laminate damage with fracture energies: not established: "Strip in shear with clamped ends, weak row at 45° to the mesh lines"
+- **Item** ([The method](../packages/galerkin/laminate_crack_band.md#the-method)): Case: Strip in pure shear, weak row at 45° to the mesh lines, 0.5 and 0.25 mm; Criterion: D/(G w t) within 10 % of 1; Result: **registered, not met: 6.37, 7.26**; the zigzag crack stretches the fibres, and the mesh locks
+  - **Cause:** "the zigzag crack stretches the fibres, and the mesh locks"
+  - **Next action:** not documented
+  - **Impact:** Laminate damage with fracture energies: not established: "Strip in pure shear, weak row at 45° to the mesh lines"
+- **Item** ([The method](../packages/galerkin/laminate_crack_band.md#the-method)): Case: Notched strip, changes of the peak load from one tooth count to the next; Criterion: falling; Result: **registered, not met: 2.5, 1.0, 1.2 %**
+  - **Cause:** not documented
+  - **Next action:** not documented
+  - **Impact:** Laminate damage with fracture energies: not established: "Notched strip, changes of the peak load from one tooth count to the next"
+- **Item** ([The method](../packages/galerkin/laminate_crack_band.md#the-method)): Case: Notched strip, dissipated energy, change between 0.25 and 0.125 mm; Criterion: 5 %; Result: **registered, not met: 5.8 %**
+  - **Cause:** not documented
+  - **Next action:** not documented
+  - **Impact:** Laminate damage with fracture energies: not established: "Notched strip, dissipated energy, change between 0.25 and 0.125 mm"
+- **Item** ([The method](../packages/galerkin/laminate_crack_band.md#the-method)): Case: Centre crack, peak load at 0.125 mm; Criterion: linear elastic fracture mechanics within 10 %; Result: **registered, not met: 1.106 times it**; falling with the mesh: 1.262, 1.128, 1.106
+  - **Cause:** not documented
+  - **Next action:** not documented
+  - **Impact:** Laminate damage with fracture energies: not established: "Centre crack, peak load at 0.125 mm"
+- **Item** ([Open holes, against tests](../packages/galerkin/laminate_crack_band.md#open-holes-against-tests)): Hole: 6 mm; Element: 0.4 mm; Calculated, 10 teeth: 534.6 MPa; Against the test: **registered, not met: +21.9 %**; With enough teeth: not run
+  - **Cause:** "The cause is not established; delamination is not modelled."
+  - **Next action:** not documented
+  - **Impact:** Laminate damage with fracture energies: not established: "Hole: 6 mm; Element: 0.4 mm"
+- **Item** ([Open holes, against tests](../packages/galerkin/laminate_crack_band.md#open-holes-against-tests)): Hole: 6 mm; Element: 0.2 mm; Calculated, 10 teeth: 521.9 MPa; Against the test: **registered, not met: +19.0 %**; With enough teeth: not run
+  - **Cause:** "The cause is not established; delamination is not modelled."
+  - **Next action:** not documented
+  - **Impact:** Laminate damage with fracture energies: not established: "Hole: 6 mm; Element: 0.2 mm"
+- **Item** ([Open holes, against tests](../packages/galerkin/laminate_crack_band.md#open-holes-against-tests)): Hole: 10 mm; Element: 0.4 mm; Calculated, 10 teeth: 476.8 MPa; Against the test: **registered, not met: +27.6 %**; With enough teeth: not run
+  - **Cause:** "The cause is not established; delamination is not modelled."
+  - **Next action:** not documented
+  - **Impact:** Laminate damage with fracture energies: not established: "Hole: 10 mm; Element: 0.4 mm"
+- **Item** ([Open holes, against tests](../packages/galerkin/laminate_crack_band.md#open-holes-against-tests)): - **The size effect is too weak.** The strength falls with the hole, as it should, but the 10 mm coupon keeps 0.818 of the 2 mm strength where the tests keep 0.672: **registered, not met: 0.818 (0.672 ± 0.05)**. The error grows with the hole and is on the unsafe side. Do not use this method for the strength of a laminate with larger holes without tests of your own. The cause is not established; delamination is not modelled.
+  - **Cause:** "The cause is not established; delamination is not modelled."
+  - **Next action:** not documented
+  - **Impact:** Laminate damage with fracture energies: not established: "the 10 mm coupon keeps 0.818 of the 2 mm strength where the tests keep 0.672"
+- **Item** ([Open holes, against tests](../packages/galerkin/laminate_crack_band.md#open-holes-against-tests)): - **All of these were run with the registered 10 teeth and are too low because of it.** The verdicts stand as registered. The same 2 mm coupon as a [document](../packages/simcase/mechanics_laminate_damage2d.md#teeth) rises from 592 to 656 MPa with 80 teeth and to about 668 in the end, 13 % more. The estimates in the last column apply that factor to the 2 mm rows; none of them was rerun, and by them the 2 mm rows would be 18 to 24 % above the test and not met either.
+  - **Cause:** "The cause is not established; delamination is not modelled."
+  - **Next action:** not documented
+  - **Impact:** Laminate damage with fracture energies: not established: "rows would be 18 to 24 % above the test"
+
 ### [laminate_failure.md](../packages/galerkin/laminate_failure.md)
 
 - **Item** ([Validation](../packages/galerkin/laminate_failure.md#validation)): Case: Reserve factor beside a held thermal stress, 20 000 random states; Reference: the index is 1 there and nowhere below; Result: within 1e-10 for four criteria; **registered, not met for Hashin: 7 of 14 173 states**, because the index passes 1 in the jump at s11 = 0 and never equals it
@@ -1145,6 +1316,29 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "The remaining growth follows the auxiliary-space approximation of (K + k0² M)⁻¹ itself"
   - **Next action:** not documented
   - **Impact:** Driven 3D time-harmonic electric field: not established: "Gate: it(24)/it(12) ≤ 1.5; Measured: 123.5, 153, 271 iterations (mean of the two drives): 1.24, then **1.77: registered, not met**"
+
+### [mhd.md](../packages/galerkin/mhd.md)
+
+- **Item** ([Validation](../packages/galerkin/mhd.md#validation)): Gate: F2; Case: Hartmann flow, Ha 10 and 100, spanwise field found or zero: largest error of the velocity over its maximum; Measured: **1.2e-3 to 1.6e-3, NOT MET** on the registered mesh; 1.8e-4 to 3.2e-4 refined once; Limit: 1e-3
+  - **Cause:** "the registered mesh has cells of half a Hartmann layer at the wall"
+  - **Next action:** "Refine the mesh once where local velocities matter."
+  - **Impact:** Liquid-metal flow in a magnetic field (2D and 3D): not established: "**1.2e-3 to 1.6e-3, NOT MET**"
+- **Item** ([Thin conducting walls](../packages/galerkin/mhd.md#thin-conducting-walls)): Gate: W5; Case: c = 1e-8 against no wall, 3D; Measured: **2.7e-4, NOT MET** (two opposite walls 1.0e-4); Limit: 1e-6
+  - **Cause:** "a very poor wall is not the same discretisation as no wall"
+  - **Next action:** "Leave out a wall that insulates, or give it 0."
+  - **Impact:** Liquid-metal flow in a magnetic field (2D and 3D): not established: "**2.7e-4, NOT MET**"
+- **Item** ([A duct that leaves a magnet (3D)](../packages/galerkin/mhd.md#a-duct-that-leaves-a-magnet-3d)): Gate: T2; Case: The same at Ha 50 on the registered 10 cells; Measured: **9.1e-3, NOT MET**; 4.3e-3 with 12 cells; Limit: 5e-3
+  - **Cause:** "by an error two to three Hartmann layers from the wall"
+  - **Next action:** "Put two more cells between the wall and the middle where such velocities matter (four for the insulating duct)."
+  - **Impact:** Liquid-metal flow in a magnetic field (2D and 3D): not established: "**9.1e-3, NOT MET**"
+- **Item** ([A duct that leaves a magnet (3D)](../packages/galerkin/mhd.md#a-duct-that-leaves-a-magnet-3d)): Gate: T3; Case: Its velocity; Measured: **1.1e-2, NOT MET**; 5.1e-3 with 12 cells, 3.3e-3 with 14; Limit: 5e-3
+  - **Cause:** "by an error two to three Hartmann layers from the wall"
+  - **Next action:** "Put two more cells between the wall and the middle where such velocities matter (four for the insulating duct)."
+  - **Impact:** Liquid-metal flow in a magnetic field (2D and 3D): not established: "**1.1e-2, NOT MET**"
+- **Item** ([Hartmann number 100 (3D)](../packages/galerkin/mhd.md#hartmann-number-100-3d)): Gate: G4; Case: The same, c = 0.1; Measured: **3.8e-2, NOT MET**; 1.8e-2 with 36 cells along; Limit: 2e-2
+  - **Cause:** "The cells along the duct are too long there"
+  - **Next action:** "Use at least 36 cells along where the velocity in the fringe matters"
+  - **Impact:** Liquid-metal flow in a magnetic field (2D and 3D): not established: "**3.8e-2, NOT MET**"
 
 ### [mindlin_plate.md](../packages/galerkin/mindlin_plate.md)
 
@@ -1560,6 +1754,49 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "The eigenvector error (eigenpair residuals up to 1.2e-10) is magnified by that cancellation."
   - **Next action:** "a post hoc test bounds it at 1e-12"
   - **Impact:** Response spectrum analysis of a supported 3D solid: not established: "K-orthogonality of the residual to the included modes"
+
+### [richards.md](../packages/galerkin/richards.md)
+
+- **Item** ([Validation](../packages/galerkin/richards.md#validation)): Gate: VG2D; Check: 2D Celia-soil box with a flux patch and free drainage, Newton against Picard, both without substeps; Bound: ≤ 1e-6 m; Measured: Picard needed 4 substeps; 0.095 m; Verdict: **registered, not met**
+  - **Cause:** "modified Picard alternates between two states, with the patch nodes near +8 m and near −2 m, and does not converge in any number of iterations"
+  - **Next action:** "the Picard default stays, and Newton is the option for strong flux into dry soil"
+  - **Impact:** 2D variably saturated flow (Richards equation): not established: "Newton against Picard, both without substeps"
+- **Item** ([VG2D](../packages/galerkin/richards.md#vg2d)): VG2D is **registered, not met.** On its first step (dt = 300 s, a flux of 0.1 Ks into soil at −2 m) modified Picard alternates between two states, with the patch nodes near +8 m and near −2 m, and does not converge in any number of iterations; the step is halved into 4 substeps, so the two runs no longer solve the same discrete equations, and their heads differ by up to 0.095 m. Newton converges in 5 to 8 iterations per step without substeps. The test prints the verdict and asserts only Newton's substeps; both runs keep M1 and M2 (≤ 1.7e-14). Run again on the engine after amendment 2, the numbers are those of the first run: Picard's first step alternates with the largest patch head at 7.99 m and −2.03 m, and is refused at an iteration limit of 100, 400 and 2000 alike; 4 substeps; 0.0954 m; Newton 5 to 8 iterations; M1 and M2 ≤ 1.7e-14 (first run 1.8e-14). VG2D stays registered, not met. Next action: not registered; the Picard default stays, and Newton is the option for strong flux into dry soil.
+  - **Cause:** "modified Picard alternates between two states, with the patch nodes near +8 m and near −2 m, and does not converge in any number of iterations"
+  - **Next action:** "the Picard default stays, and Newton is the option for strong flux into dry soil"
+  - **Impact:** 2D variably saturated flow (Richards equation): not established: "their heads differ by up to 0.095 m"
+- **Item** ([Amendment 2 (after the independent review)](../packages/galerkin/richards.md#amendment-2-after-the-independent-review)): Gate: WF (silence); Check: the front warning on every other transient gate run; Bound: silent (a miss is recorded with `front_resolution`; the threshold 0.5 stays); Measured: silent on the 13 other runs of the default file (largest 0.297, SY and ROT at nz = 25), SYs, the TR4 runs at dt = tau/100 and tau/200 (0.424, 0.493), DRN, DRNs, REST1, REST2, RED and FT1; it fires on the Tracy transient runs TR3 (0.546), TR3s (0.549) and TR4 at dt = tau/400 (the TR3 run); Verdict: **registered, not met**
+  - **Cause:** "The cause is the first step: the initial state holds the top nodes at their boundary head over soil at `h_r`"
+  - **Next action:** "the threshold 0.5 stays (amendment 2, 14.9)"
+  - **Impact:** 2D variably saturated flow (Richards equation): not established: "the front warning on every other transient gate run"
+- **Item** ([Amendment 2 (after the independent review)](../packages/galerkin/richards.md#amendment-2-after-the-independent-review)): **WF on the Tracy runs.** The front warning fires on the Tracy transient runs (TR3, TR3s and the TR4 run at dt = tau/400): WF's silence clause is **registered, not met**, with `front_resolution` 0.546 (TR3) and 0.549 (TR3s). The cause is the first step: the initial state holds the top nodes at their boundary head over soil at `h_r`, so the top elements already span 0.632 of the water-content range at index 0, and 0.546 after the first step of tau/400; from the second step on the measure is below 0.5 (0.481, and 0.262 after ten steps). These runs meet TR3 and TR3s. Next action: none registered; the threshold 0.5 stays (amendment 2, 14.9).
+  - **Cause:** "The cause is the first step: the initial state holds the top nodes at their boundary head over soil at `h_r`"
+  - **Next action:** "the threshold 0.5 stays (amendment 2, 14.9)"
+  - **Impact:** 2D variably saturated flow (Richards equation): not established: "WF's silence clause is **registered, not met**"
+- **Item** ([Amendment 3 (after the second independent review)](../packages/galerkin/richards.md#amendment-3-after-the-second-independent-review)): Gate: 15.1; Check: the review's infiltration: 2 m column, `h = 0` on top, free drainage, 12 h, Carsel–Parrish loam from −10, −3 and −1 m, silt from −1 m, clay from −3 m, at 20/20, 40/20 and 40/200 cells/steps, default solver; Bound: completes; M1 ≤ 1e-9; no NumPy message; Measured: 14 of 15 complete, M1 ≤ 1e-9 each; clay at 40/200 refused at t = 12521 s (residual 4.2e-9 against 7.7e-16); Verdict: **registered, not met** (clay 40/200)
+  - **Cause:** "K falls by about 13 % between `h = 0` and −1e-10 m"
+  - **Next action:** "For the clay it is an air-entry form of the law (Vogel et al. 2001), with its own registration"
+  - **Impact:** 2D variably saturated flow (Richards equation): not established: "clay at 40/200 refused at t = 12521 s"
+- **Item** ([Amendment 3 (after the second independent review)](../packages/galerkin/richards.md#amendment-3-after-the-second-independent-review)): Gate: 15.2 WF3; Check: held out: loam from −10 m, silt from −1 m, clay from −3 m, 5–160 cells; Bound: fires exactly above 5 %; Measured: 9 of 18 wrong under the first rule of 15.1: silt from −1 m missed at +57, +29, +14 and +7 % (its ratio cannot pass about 99); fires within 5 % on loam at 80 and 160 cells and clay at 10–40 cells. Under the exact K: 7 of the 14 completed runs wrong (the same silt and loam runs, and clay at 10 cells); clay at 20–160 cells refused; Verdict: **registered, not met**
+  - **Cause:** "its ratio cannot pass about 99"
+  - **Next action:** "For WF3 and WF the next action is an opt-in check on a refined mesh, registered as amendment 4; the front warning is withdrawn"
+  - **Impact:** 2D variably saturated flow (Richards equation): not established: "9 of 18 wrong"
+- **Item** ([Amendment 3 (after the second independent review)](../packages/galerkin/richards.md#amendment-3-after-the-second-independent-review)): Gate: WF (silence at nz = 100); Check: amendment 2's WF case under the new measure; Bound: silent; Measured: fires: ratio 4.3e4 (3.9e6 at nz = 10); Verdict: **registered, not met**
+  - **Cause:** "K spans many decades, so the ratio stays high even at nz = 100"
+  - **Next action:** "For WF3 and WF the next action is an opt-in check on a refined mesh, registered as amendment 4; the front warning is withdrawn"
+  - **Impact:** 2D variably saturated flow (Richards equation): not established: "fires: ratio 4.3e4 (3.9e6 at nz = 10)"
+- **Item** ([Amendment 3 (after the second independent review)](../packages/galerkin/richards.md#amendment-3-after-the-second-independent-review)): **The floor, then exact K (post hoc).** The registered fix added the rounding of K, over one rounding of `Se`, to the stopping floor. Under it every review case completed, but clay's M1 was 3.2e-6 against 1e-9, so it was replaced. The cause was in the evaluation: `1 − Se^(1/m)` cancelled near saturation, so for `n < 2` the computed K stayed at `Ks` and then jumped by about `eps^m` (5 % for clay). It is now evaluated exactly as `a^n/(1 + a^n)`, and the floor of amendment 2 is unchanged. Under the exact K the clay with `n = 1.09` is refused at some resolutions, because K falls by about 13 % between `h = 0` and −1e-10 m. Every refusal is loud. At 480 steps clay completes at 5, 10, 320 and 640 cells and is refused at 20 to 160. The front measure of amendment 2 (`front_resolution` above 0.5) is reported, no longer warned on. On the runs of the default file the new measure is at most 22.6 (VG2D), and the Tracy runs that amendment 2 recorded as not met are now silent. On the sand from −100 m of WF, K spans many decades, so the ratio stays high even at nz = 100. For WF3 and WF the next action is an opt-in check on a refined mesh, registered as amendment 4; the front warning is withdrawn. For the clay it is an air-entry form of the law (Vogel et al. 2001), with its own registration.
+  - **Cause:** "K falls by about 13 % between `h = 0` and −1e-10 m"
+  - **Next action:** "For the clay it is an air-entry form of the law (Vogel et al. 2001), with its own registration"
+  - **Impact:** 2D variably saturated flow (Richards equation): not established: "Under the exact K the clay with `n = 1.09` is refused at some resolutions"
+- **Item** ([Air entry (`air_entry_head`)](../packages/galerkin/richards.md#air-entry-air_entry_head)): Gate: AE5; Check: `h_s → 0⁻`: `K_air/K − 1` against `S_c^(-l) N(S_c)^(-2) − 1`, decreasing; Bound: 1e-12 relative; Measured: clay within 7e-16 at every `h_s`; Celia within 2.3e-13 at −1e-4 m but 2.2e-11, 1.5e-9, 8.2e-8 and 3.9e-6 at −1e-6 to −1e-12 m; Verdict: **registered, not met** (Celia, `h_s` ≤ −1e-6 m)
+  - **Cause:** "carries the rounding of two doubles, about eps over the excess"
+  - **Next action:** not documented
+  - **Impact:** 2D variably saturated flow (Richards equation): not established: "2.2e-11, 1.5e-9, 8.2e-8 and 3.9e-6"
+- **Item** ([Limits](../packages/galerkin/richards.md#limits)): - 2D planar, isotropic scalar `K`, no hysteresis and no air entry. For `n < 2`, `dK/dh` is unbounded as `h → 0−` (Ippisch et al. 2006). For the clay with `n = 1.09`, Newton is refused at some resolutions (amendment 3: registered, not met); an air-entry form of the law is the proposed remedy and is not offered.
+  - **Cause:** "For `n < 2`, `dK/dh` is unbounded as `h → 0−`"
+  - **Next action:** "an air-entry form of the law is the proposed remedy and is not offered"
+  - **Impact:** 2D variably saturated flow (Richards equation): not established: "Newton is refused at some resolutions"
 
 ### [rotating_machine.md](../packages/galerkin/rotating_machine.md)
 
@@ -2147,6 +2384,17 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** "the judged pair moved to h = 0.5 and 0.25 mm (order 1.79 there, independent 1.75)"
   - **Impact:** CAD analysis meshes and steady heat acceptance (pre-registration): not established: "Its order between h = 1 and 0.5 was 1.44, below the registered 1.5."
 
+### [compressible_flow2d.md](../packages/simcase/compressible_flow2d.md)
+
+- **Item** ([Validation](../packages/simcase/compressible_flow2d.md#validation)): Id: K11; Case: The wedge example alone, one thread; Gate: ≤ 60 s; Measured: 66.4–68.7 s in four runs, its CPU time equal to its wall time (the engine call alone 59.0 s): **registered, not met**
+  - **Cause:** "The document mesher makes 4,713 triangles at h = 25 mm"
+  - **Next action:** not documented
+  - **Impact:** Compressible flow documents (`flow.compressible2d`): not established: "≤ 60 s"
+- **Item** ([Validation](../packages/simcase/compressible_flow2d.md#validation)): **K11, not met.** The registration estimated 2,420 triangles (2A/h²) and 12–27 s. The document mesher makes 4,713 triangles at h = 25 mm, and the run took 2,405 steps at 5.9e-6 s per cell-step (the registration's rate 4.8e-6), so the wedge takes about 67 s on this machine, with other jobs running on its other cores. The example keeps the registered element size and end time.
+  - **Cause:** "The document mesher makes 4,713 triangles at h = 25 mm"
+  - **Next action:** not documented
+  - **Impact:** Compressible flow documents (`flow.compressible2d`): not established: "the wedge takes about 67 s on this machine"
+
 ### [conjugate_heat.md](../packages/simcase/conjugate_heat.md)
 
 - **Item** ([Validation](../packages/simcase/conjugate_heat.md#validation)): Check: K4; Case: `relative_energy_balance`, 3D example at 0.4 mm (P2), the finest of its registered ladder; Threshold: ≤ 1e-3; Measured: 5.25e-3: registered, not met
@@ -2183,6 +2431,48 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** not documented
   - **Next action:** not documented
   - **Impact:** Axisymmetric electromagnetic documents (`em.eddy_current_axisymmetric`, `em.tm0_axisymmetric`): not established: "D2 unchanged"
+
+### [em_driven3d.md](../packages/simcase/em_driven3d.md)
+
+- **Item** ([Is the mesh fine enough?](../packages/simcase/em_driven3d.md#is-the-mesh-fine-enough)): Judged on new random guides (120 solved: hollow, one slab, two slabs, an absorbing end; ε_r 1 to 10): off by more than 0.05 without the warning; Threshold: none; Measured: **not met**: 3 of 36, off by 0.051 to 0.056
+  - **Cause:** "on hollow guides the error scatters by a factor of 50 about it"
+  - **Next action:** "halve `element_size` once more, or go to `element_order` 2, and compare"
+  - **Impact:** Driven 3D guide documents (`em.driven3d`): not established: "off by more than 0.05 without the warning"
+- **Item** ([Is the mesh fine enough?](../packages/simcase/em_driven3d.md#is-the-mesh-fine-enough)): Judged on new random guides (120 solved: hollow, one slab, two slabs, an absorbing end; ε_r 1 to 10): off by 0.01 or less with it; Threshold: ≤ 5 %; Measured: **not met**: 5 of 50
+  - **Cause:** "on hollow guides the error scatters by a factor of 50 about it"
+  - **Next action:** "halve `element_size` once more, or go to `element_order` 2, and compare"
+  - **Impact:** Driven 3D guide documents (`em.driven3d`): not established: "off by 0.01 or less with it"
+- **Item** ([Is the mesh fine enough?](../packages/simcase/em_driven3d.md#is-the-mesh-fine-enough)): Judged on new random guides (120 solved: hollow, one slab, two slabs, an absorbing end; ε_r 1 to 10): 53 of the 58 warned guides solved again at the size to try (the other 5 were refused, `E-MESH-COUNT`); Threshold: no warning, off by ≤ 0.05; Measured: **not met**: 3 still warn, the largest error is 0.105
+  - **Cause:** "on hollow guides the error scatters by a factor of 50 about it"
+  - **Next action:** "halve `element_size` once more, or go to `element_order` 2, and compare"
+  - **Impact:** Driven 3D guide documents (`em.driven3d`): not established: "53 of the 58 warned guides solved again at the size to try"
+
+### [em_moving_conductor3d.md](../packages/simcase/em_moving_conductor3d.md)
+
+- **Item** ([Validation](../packages/simcase/em_moving_conductor3d.md#validation)): Check: K4; Case: the sphere's loss against twice the closed-form loss of a sphere in a linear AC field at ω = Ω (a rotating field is two linear ones in quadrature); Gate: ≤ 2e-2 on L2, decreasing; Measured: −0.61, −1.18, −0.12 %; Verdict: value met; **registered, not met: not decreasing**
+  - **Cause:** not documented
+  - **Next action:** not documented
+  - **Impact:** 3D steady moving conductors (`em.moving_conductor3d`): not established: "the sphere's loss against twice the closed-form loss"
+- **Item** ([Validation](../packages/simcase/em_moving_conductor3d.md#validation)): Check: K5; Case: the plate's drag against the moving-slab solution (an infinite slab; the winding as 16 × 16 loops); Gate: ≤ 5e-2 on L2, decreasing; Measured: +4.56, −2.29 %; L2 not run; Verdict: **registered, not met** (L2 needs more memory than the 15 GiB the run had)
+  - **Cause:** "L2 needs more memory than the 15 GiB the run had"
+  - **Next action:** not documented
+  - **Impact:** 3D steady moving conductors (`em.moving_conductor3d`): not established: "the plate's drag against the moving-slab solution"
+- **Item** ([Validation](../packages/simcase/em_moving_conductor3d.md#validation)): Check: K5t; Case: the plate's drag with the plate length and the box both 1.5 times larger, on L1; Gate: ≤ 1e-2; Measured: not run on L1 (out of memory); after the results, on L0: +0.65 %; Verdict: **registered, not met** (not run)
+  - **Cause:** "not run on L1 (out of memory)"
+  - **Next action:** not documented
+  - **Impact:** 3D steady moving conductors (`em.moving_conductor3d`): not established: "the plate's drag with the plate length and the box both 1.5 times larger"
+- **Item** ([Validation](../packages/simcase/em_moving_conductor3d.md#validation)): Check: K6; Case: the warnings and the `motion` block: (a) Pe ≈ 1.3 with `accept_peclet`, (b) flux walls on the exit faces, (c) the sphere with μr 50 and walls at 2a, (d) a skin layer under two cells, and the examples; Gate: the registered codes exactly; every `motion` number equal to the engine's; (a) without `accept_peclet` refused; Measured: (b), (d) and the refusal as registered; numbers equal; (a) also carries W-MOVING-SKIN-CELLS (1.67 cells); (c) is refused (Pe 7.8); the examples carried none when judged, and since W-MOVING-RESOLUTION (added later) the sphere example carries it once, acknowledged (3.8 skin cells at 40 mm); Verdict: **registered, not met** for (a) and (c); the examples part **registered, not met by the letter**: one acknowledged warning
+  - **Cause:** "μr enters the Péclet number"
+  - **Next action:** not documented
+  - **Impact:** 3D steady moving conductors (`em.moving_conductor3d`): not established: "the warnings and the `motion` block"
+- **Item** ([Validation](../packages/simcase/em_moving_conductor3d.md#validation)): Check: K8; Case: refusals: 16 by value or name; the engine's: a slab rotating, a plate on a conductor at rest (a shared face); Gate: code and path; Measured: all those run; Verdict: met for those run; **registered, not met**: a half cylinder cut by the boundary and a contact along an edge alone were not built (the document routes do not make them; the engine's own tests refuse both)
+  - **Cause:** "the document routes do not make them"
+  - **Next action:** not documented
+  - **Impact:** 3D steady moving conductors (`em.moving_conductor3d`): not established: "a half cylinder cut by the boundary and a contact along an edge alone"
+- **Item** ([Validation](../packages/simcase/em_moving_conductor3d.md#validation)): Injection: J1 the axis point not converted from mm; Registered gate: K4 off by ≥ 10 %; Result: **registered, not met: not detected**; the example's axis point is the origin
+  - **Cause:** "the example's axis point is the origin"
+  - **Next action:** not documented
+  - **Impact:** 3D steady moving conductors (`em.moving_conductor3d`): not established: "J1 the axis point not converted from mm"
 
 ### [em_transient_eddy2d.md](../packages/simcase/em_transient_eddy2d.md)
 
@@ -2302,6 +2592,29 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** not documented
   - **Impact:** Laminates: named stacks, strengths and failure: not established: "Ex 4.156 against 4.157 Msi, νxy 0.4985 against 0.4989"
 
+### [mechanics_laminate_damage2d.md](../packages/simcase/mechanics_laminate_damage2d.md)
+
+- **Item** ([Validation](../packages/simcase/mechanics_laminate_damage2d.md#validation)): D9; Check: half a coupon by `symmetry` against the whole one: force at the first damage, five meshes; Criterion: 2 %; Measured: **registered, not met: −7 to +6 %**
+  - **Cause:** "The misses of D9 come from the mesh, not from the symmetry"
+  - **Next action:** not documented
+  - **Impact:** Experimental: a laminate pulled until it breaks (`mechanics.laminate_damage2d`): not established: "force at the first damage, five meshes"
+- **Item** ([Validation](../packages/simcase/mechanics_laminate_damage2d.md#validation)): D9; Check: half a coupon by `symmetry` against the whole one: largest force; Criterion: 5 %; Measured: **registered, not met: 8.7 %** (2 × 2346 N against 5100 N)
+  - **Cause:** "The misses of D9 come from the mesh, not from the symmetry"
+  - **Next action:** not documented
+  - **Impact:** Experimental: a laminate pulled until it breaks (`mechanics.laminate_damage2d`): not established: "against the whole one: largest force"
+- **Item** ([Validation](../packages/simcase/mechanics_laminate_damage2d.md#validation)): D12; Check: coupon with a 2 mm hole as a document, 0.4 mm at the hole, against its test, 555.7 MPa; Criterion: 15 %; Measured: met with the registered 10 teeth: 592.4 MPa, +6.6 %. **Not met when converged (post hoc): 645 MPa, +16.0 %, with 40 teeth; 656 MPa, +18.1 %, with 80**
+  - **Cause:** "The misses of D12 are the engine's"
+  - **Next action:** not documented
+  - **Impact:** Experimental: a laminate pulled until it breaks (`mechanics.laminate_damage2d`): not established: "coupon with a 2 mm hole as a document"
+- **Item** ([Validation](../packages/simcase/mechanics_laminate_damage2d.md#validation)): D12; Check: the same, 6 mm hole, 438.7 MPa; Criterion: 15 %; Measured: **registered, not met: 510.1 MPa, +16.3 %**, as predicted, with 10 teeth; 525.3 MPa, +19.7 %, with 20 (post hoc)
+  - **Cause:** "The misses of D12 are the engine's"
+  - **Next action:** not documented
+  - **Impact:** Experimental: a laminate pulled until it breaks (`mechanics.laminate_damage2d`): not established: "the same, 6 mm hole"
+- **Item** ([Validation](../packages/simcase/mechanics_laminate_damage2d.md#validation)): D12; Check: the same, 10 mm hole, 373.7 MPa; Criterion: 15 %; Measured: **registered, not met: 475.5 MPa, +27.2 %**, as predicted, with 10 teeth
+  - **Cause:** "The misses of D12 are the engine's"
+  - **Next action:** not documented
+  - **Impact:** Experimental: a laminate pulled until it breaks (`mechanics.laminate_damage2d`): not established: "the same, 10 mm hole"
+
 ### [mechanics_thermoelastic3d.md](../packages/simcase/mechanics_thermoelastic3d.md)
 
 - **Item** ([Ten-node tetrahedra (element_order 2)](../packages/simcase/mechanics_thermoelastic3d.md#ten-node-tetrahedra-element_order-2)): Check: ; Gate: slope e_σ ≥ 1.7; Measured: L1 2.08 (extrude), **1.54 (meshloom, not met)**; L3 2.08, 2.35
@@ -2346,6 +2659,13 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "The serial run's threaded BLAS rounds a few solves differently from a worker's one thread."
   - **Next action:** "A serial run that must match a parallel one runs at one thread"
   - **Impact:** Design optimization: not established: "the 3-variable multi-start and the finishing-order check are"
+
+### [richards2d.md](../packages/simcase/richards2d.md)
+
+- **Item** ([Diagnostics](../packages/simcase/richards2d.md#diagnostics)): - Loam from −3 m is warned at 5 and 10 cells (+34, +19 %) and silent from 20 cells. At 20 cells it is +11.3 % off with a change of 4.5 %: **registered, not met**. Loam converges at an order near 0.7 there, so the change is only about 0.4 of the error.
+  - **Cause:** "Loam converges at an order near 0.7 there"
+  - **Next action:** not documented
+  - **Impact:** 2D variably saturated flow in soils (`flow.richards2d`): not established: "At 20 cells it is +11.3 % off with a change of 4.5 %"
 
 ### [semiconductor2d.md](../packages/simcase/semiconductor2d.md)
 
@@ -2444,6 +2764,29 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** not documented
   - **Impact:** Steady heat on a 3D component (`thermal.steady3d`): not established: "**registered, not met: 1.92e-3 > 1e-3 of the rise**"
 
+### [transient_buoyant_flow.md](../packages/simcase/transient_buoyant_flow.md)
+
+- **Item** ([Validation](../packages/simcase/transient_buoyant_flow.md#validation)): Check: U11; Case: the estimate: a document beyond 24 h (3000 steps on 0.25 mm) and one beyond 8 GB (1500 saved instants) are refused before any solve; on a 32 × 32 cavity of 50 steps the estimate against the measured time (slow); Threshold: refused before the engine is called; within a factor of 3; Measured: refused as required; registered, not met: measured 305 s and 295 s against 96.8 s estimated (ratios 3.15 and 3.05), and 242 s in a third run (2.50); recorded here, not asserted (the slow test asserts the estimate's form and records the measured time)
+  - **Cause:** "The model was measured with two Newton solves a step."
+  - **Next action:** not documented
+  - **Impact:** Natural convection in time in 2D documents (`thermal.transient_buoyant2d`): not established: "within a factor of 3"
+- **Item** ([Validation](../packages/simcase/transient_buoyant_flow.md#validation)): Check: U13; Case: solids store heat: two solid slabs in series (8 mm each: k 1 and 0.25 W/(m K), ρc 2e6 J/(m³ K) given and 1000 kg/m³ × 500 J/(kg K)) and a 4 mm liquid layer at rest (gravity along x towards the cold side, stable; \|u\| about 1e-11 m/s), 20 × 2 mm, the face x = 0 stepped from 300 to 310 K, x = 20 mm held at 300 K; against 1D finite volumes with a node on each interface, integrated exactly in time (eigenvectors), Richardson-extrapolated from 40 and 80 cells per mm (it moves the interface by 1.7e-9 K from 20 and 40). The a-b interface temperature and the stored heat change at 5 and 10 s; Threshold: 1 mm, 40 steps of 0.25 s: interface within 2e-3 K, stored heat within 4e-4 relative (post hoc: about 2.5 times the measured error, BDF2's); orders: steps of 1, 0.5, 0.25 s at least 1.8; meshes 2, 1, 0.5 mm (differences, slow) at least 2.5; Measured: interface 8.0e-4 and 3.0e-4 K, stored heat 1.6e-4 and 4.1e-5; time orders: stored heat 2.01, 1.89 (5 s) and 1.94, 1.90 (10 s), interface 2.31, 2.04 (10 s), registered, not met: the interface at 5 s, 1.69 and 1.74; mesh orders 4.16, 4.06 (interface) and 4.70, 4.10 (stored heat)
+  - **Cause:** "5 to 20 steps after the face is stepped the error has not settled to its order"
+  - **Next action:** not documented
+  - **Impact:** Natural convection in time in 2D documents (`thermal.transient_buoyant2d`): not established: "registered, not met: the interface at 5 s, 1.69 and 1.74"
+- **Item** ([Validation](../packages/simcase/transient_buoyant_flow.md#validation)): Injection: the initial temperature in °C taken as K; Check: U3; U10; Measured: U3: T 27; U10 does not see it (registered, not met): both documents move by the same 273.15 K, 9.3e-16 and 1.7e-15
+  - **Cause:** "both documents move by the same 273.15 K"
+  - **Next action:** not documented
+  - **Impact:** Natural convection in time in 2D documents (`thermal.transient_buoyant2d`): not established: "U10 does not see it"
+- **Item** ([Validation](../packages/simcase/transient_buoyant_flow.md#validation)): - U13's time order at 5 s is not met for the interface temperature (1.69 and 1.74): 5 to 20 steps after the face is stepped the error has not settled to its order; at 10 s it has (2.31 and 2.04), and the stored heat meets it at both instants.
+  - **Cause:** "5 to 20 steps after the face is stepped the error has not settled to its order"
+  - **Next action:** not documented
+  - **Impact:** Natural convection in time in 2D documents (`thermal.transient_buoyant2d`): not established: "U13's time order at 5 s is not met for the interface temperature"
+- **Item** ([Validation](../packages/simcase/transient_buoyant_flow.md#validation)): - U11's factor is not met: the 32 × 32 cavity took about 6 s per step, three times the model's 1.9 s. The model was measured with two Newton solves a step. The factor is recorded on this page and in the register of criteria not met, and not asserted: the slow test on that cavity asserts the estimate's form (the model above, stated before the solve) and that the measured time is recorded in the result and its summary. The model is not changed by this record.
+  - **Cause:** "The model was measured with two Newton solves a step."
+  - **Next action:** not documented
+  - **Impact:** Natural convection in time in 2D documents (`thermal.transient_buoyant2d`): not established: "U11's factor is not met"
+
 ### [transient_flow.md](../packages/simcase/transient_flow.md)
 
 - **Item** ([Validation](../packages/simcase/transient_flow.md#validation)): Case: C5, momentum: −(total wall force) + ∫ f + Σ tractions − ρ ∫ (BDF2 difference of u) − ρ ∫ (u · ∇) u = 0 per step, integrals by an independent quadrature; Criterion: ≤ 1e-10 of the largest term; Measured: **registered, not met:** 1.91e-10 (2D), 3.16e-10 (3D)
@@ -2518,7 +2861,7 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Why not an item:** Says which test file holds R3 and how the unmet clauses are handled; the outcomes are listed as their own items.
 - **Line** ([Validation](../packages/galerkin/buckling3d.md#validation)): Steel, E = 200 GPa, ν = 0.3, α = 12e-6 1/K; criteria were fixed before the first run. Criteria marked "registered, not met" are measured and reported, not asserted, and stay as registered. Tests: `tests/galerkin/test_buckling3d*.py`.
   - **Why not an item:** Explains how criteria marked "registered, not met" are handled and where the tests are; the outcomes are listed as their own items.
-- **Line** ([Validation](../packages/galerkin/compressible_flow.md#validation)): The tests assert the met clauses only; the assertions of the unmet ones are kept outside the test suite.
+- **Line** ([Viscous validation (stage 2)](../packages/galerkin/compressible_flow.md#viscous-validation-stage-2)): The tests assert the met clauses only; the assertions of the unmet ones are kept outside the test suite.
   - **Why not an item:** Says where the met and unmet criteria are asserted; the outcomes are listed as their own items.
 - **Line** ([Validation](../packages/galerkin/conjugate_heat.md#validation)): The criteria V1–V6 were registered on 2026-12-15 before any run. The scikit-fem values of V5 were stored before this engine computed that case. A criterion that was not met is recorded below with its numbers and is not asserted by the tests; no threshold was changed. Tests: `tests/galerkin/test_conjugate_heat_manufactured.py`, `_plates.py`, `_exponential.py`, `_balance.py` and `_chip.py`, and `tests/galerkin/test_crosscheck_skfem_conjugate_heat.py` (stored scikit-fem values), with the cases in `tests/galerkin/conjugate_heat_cases.py`.
   - **Why not an item:** States how unmet criteria are recorded and where the tests are; the outcomes are listed as their own items.
@@ -2542,6 +2885,8 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Why not an item:** Introduces the outcomes listed as their own items.
 - **Line** ([Validation](../packages/galerkin/fracture2d.md#validation)): A second registration, also made before its results, checked by `tests/galerkin/test_fracture2d_thermal_retry.py`, does not replace the two unmet rows:
   - **Why not an item:** Introduces a second registration and records no new outcome; the two unmet rows it mentions are covered by the entry for the list introduction above.
+- **Line** ([Validation](../packages/galerkin/laminate_crack_band.md#validation)): The criteria were fixed before results, except where a row says post hoc; "registered, not met" marks a criterion measured and reported, not asserted. Tests: `tests/galerkin/test_laminate_crack_band.py`. The material is IM7/8552 with the moduli, strengths and energies of P. P. Camanho, P. Maimí and C. G. Dávila, NASA 20070035071. That report gives no energy for matrix compression; 1.309 kJ/m² is an **assumption**, its shear energy over cos 53°, the first term of eq. 43 of Maimí et al., NASA 20060008658. D is the dissipated energy, G the given one, w t the area of a straight crack.
+  - **Why not an item:** Defines what "registered, not met" marks on the page; the unmet criteria are listed above.
 - **Line** ([Validation](../packages/galerkin/laminate_failure.md#validation)): The criteria were fixed before results; "registered, not met" marks a criterion measured and reported, not asserted. Tests: `tests/galerkin/test_laminate_failure*.py`. Graphite/epoxy is E1 = 181, E2 = 10.3, G12 = 7.17 GPa, ν12 = 0.28, X = 1500, Yt = 40, Yc = 246, S = 68 MPa.
   - **Why not an item:** Defines what "registered, not met" marks in the table; the unmet criteria are listed above.
 - **Line** ([Validation](../packages/galerkin/laminated_plate.md#validation)): The criteria were fixed before results; "registered, not met" marks a criterion measured and reported, not asserted, that stays as registered; "not applicable" marks a registered case found degenerate; "post hoc" marks a change made after a first result. Material M1: E2 = 1 MPa, E1 = 25 E2, G12 = G13 = 0.5 E2, G23 = 0.2 E2, ν12 = 0.25, α = (1, 3)·10⁻⁶ /K, equal plies, k = 5/6; unit square. Errors are relative L2 (w, u) and H1-seminorm (β) errors on a seven-point rule; orders from `rectangle_mesh` n = 32 → 64. Exact fields: `refsol.laminated_plate`. Tests: `tests/galerkin/test_laminated_plate*.py` (convergence rows with `OPENPHYSICS_LAMINATED_PLATE_FULL=1`), `tests/refsol/test_laminated_plate_reference.py`.
@@ -2590,6 +2935,8 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Why not an item:** Records K6(a) as met with 0 undecidable points; no criterion here is unmet or undecidable.
 - **Line** ([Keys](../packages/simcase/joule_steady3d.md#keys)): - a balance was not met (`the joule.steady3d solve does not balance within its tolerance with these values (electric solve failed discrete power balance); check the material and boundary values for numbers far apart in size.`).
   - **Why not an item:** Quotes the refusal message for a solve whose power balance fails; it records no registered criterion's outcome.
+- **Line** ([Validation](../packages/simcase/mechanics_laminate_damage2d.md#validation)): The criteria were registered before the first run; "registered, not met" marks one that was measured and is reported, not asserted. Tests: `tests/simcase/test_mechanics_laminate_damage2d.py`.
+  - **Why not an item:** Defines what "registered, not met" marks on the page; the unmet criteria are listed above.
 - **Line** ([Ten-node tetrahedra (element_order 2)](../packages/simcase/mechanics_thermoelastic3d.md#ten-node-tetrahedra-element_order-2)): Registered before the implementation (2026-12-15); `tests/simcase/test_mechanics_thermoelastic3d_p2.py` and `tests/simcase/test_crosscheck_skfem_thermoelastic3d_p2.py` hold them, and `studies/thermoelastic3d_p2.py` the three too large for a test file. A registered gate that was not met is printed by the test with its value, not asserted, and listed below with its number.
   - **Why not an item:** States the convention that an unmet registered gate is printed by the test, not asserted, and listed with its number; the outcomes are their own items.
 - **Line** ([Keys](../packages/simcase/thermal_steady3d.md#keys)): - a solve that cannot use the document's values, at `physics.<n>`: `E-DOMAIN` when galerkin's sentence says the heat balance was not met (`the thermal.steady3d solve does not balance within its tolerance with these values (heat solve failed the normalized heat balance tolerance); check the material and boundary values for numbers far apart in size.`), and `E-CONTRACT` for any other refusal of the solve (`physics.<n>: the thermal.steady3d solve cannot use these inputs (<galerkin's sentence>).`).

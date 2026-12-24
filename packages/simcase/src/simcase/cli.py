@@ -169,10 +169,14 @@ def _run(args, doc) -> int:
             print(f"error: {exc}", file=sys.stderr)
             print(f"error: the converged part could not be saved: {save_exc}", file=sys.stderr)
             return 2
-        stopped = partial.summary()["stopped"]
+        summary = partial.summary()
+        stopped = summary.get("stopped")
         print(f"error: {exc}", file=sys.stderr)
-        print(f"error: stopped at load factor {stopped['at_load_factor']['value']:.12g} (target "
-              f"{stopped['target']['value']:.12g}); the converged part is in {out}/", file=sys.stderr)
+        if isinstance(stopped, dict) and "at_load_factor" in stopped:
+            print(f"error: stopped at load factor {stopped['at_load_factor']['value']:.12g} (target "
+                  f"{stopped['target']['value']:.12g}); the converged part is in {out}/", file=sys.stderr)
+        else:                                    # a run in time: its summary says "complete": false
+            print(f"error: the run is incomplete; the part computed before it stopped is in {out}/", file=sys.stderr)
         return 2
     except JouleConvergenceError as exc:
         print(json.dumps(failure_evidence(exc, method=document_iteration_method(doc)), allow_nan=False), file=sys.stderr)
@@ -216,7 +220,17 @@ def _run(args, doc) -> int:
 
 #: warnings a kind raises after its solve (the document's own warnings are checked before it)
 LATE_WARNINGS = frozenset({"W-P1-LOCKING", "W-MODES-INCOMPLETE", "W-FATIGUE-UNBOUNDED", "W-CONTACT-LARGE-SLIDING",
-                           "W-CONTACT-NO-PAIRED", "W-CONTACT-CIRCLE-SIDES", "W-NEGATIVE-CONCENTRATION"})
+                           "W-CONTACT-NO-PAIRED", "W-CONTACT-CIRCLE-SIDES", "W-NEGATIVE-CONCENTRATION",
+                           "W-RICHARDS-PONDING", "W-RICHARDS-HEAD-NOT-LEVEL", "W-RICHARDS-RESOLUTION",
+                           "W-STEP-HALVES-DISAGREE", "W-EXTRAPOLATED-INFLOW", "W-INFLOW-CLIPPED",
+                           "W-OUTFLOW-PRESSURE-IGNORED", "W-OUTFLOW-BACKFLOW", "W-INFLOW-SUBSONIC-EDGES", "W-LOW-MACH",
+                           "W-OUTFLOW-SHOCK-HELD", "W-MOVING-PECLET", "W-MOVING-FLUX-WALL-EXIT", "W-MOVING-SKIN-CELLS",
+                           "W-MOVING-LORENTZ-ONLY", "W-MOVING-WALL-IMAGE", "W-MOVING-ENGINE",
+                           "W-MOVING-COINCIDENT-FACES", "W-COIL-RESOLUTION", "W-MOVING-BODIES", "W-MOVING-RESOLUTION",
+                           "W-LAMINATE-ENGINE", "W-ULTIMATE-LOAD-MESH", "W-DEFLECTION-LARGE", "W-STRENGTH-LOW",
+                           "W-LAMINATE-DAMAGE-EXPERIMENTAL", "W-ULTIMATE-NOT-REACHED", "W-CRACK-MESH-LINES",
+                           "W-CRACKS-SIDE-BY-SIDE", "W-WINDOW-ENERGY", "W-STRENGTH-LOWERED", "W-TOOTH-COUNT",
+                           "W-WAVELENGTH-MESH"})
 
 
 # -- format 0.3 -----------------------------------------------------------------------------------

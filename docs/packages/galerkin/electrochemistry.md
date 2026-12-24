@@ -90,7 +90,8 @@ the current leaves the electrode into the electrolyte.
   by a bulk, an electrode or a current density would have no effect and is refused, as is a species flux on a bulk edge;
 - a bulk boundary (`bulk`: an `ElectrolyteBulk` with every species' concentration and, optionally, the potential;
   values are numbers or callbacks of the points). With Nernst–Planck the values must be electroneutral to 1e-12;
-- a prescribed concentration (`prescribed_concentration`, supporting-electrolyte mode only);
+- a prescribed concentration (`prescribed_concentration`, supporting-electrolyte mode only). Two different concentrations of a species on one
+  edge (one may be a bulk's) are refused, and so is a flux of a species where its concentration is prescribed: it would have no effect;
 - a prescribed potential (`prescribed_electric_potential`), which is a primary-distribution electrode or a reference;
 - a prescribed species flux (`inward_species_flux`, positive into the electrolyte);
 - a prescribed current density into the electrolyte (`inward_current_density`, in the Ohmic modes);
@@ -107,11 +108,96 @@ the outward normals).
 - **Newton:** one monolithic Newton solve with the exact Jacobian and a sparse LU. A backtracking line search halves
   the step until the residual norm falls, at most 30 times. The start is the bulk state, or the previous step's state
   in time; there is no continuation in the applied potential.
+  - **The steady start is the zero-overpotential start.** Each porous electrode's solid potential starts at its
+    collector's prescribed potential V_k (the mean over the collector). Where no electrolyte potential is given (no
+    prescribed electric potential, no bulk potential), the electrolyte starts at the mean over the held electrodes of
+    V_k − U_k. With one held electrode every overpotential then starts at zero, and a common shift of every potential
+    moves the start with it. A solid without a collector (set by a current or floating) starts at its U plus the
+    electrolyte's start potential. A start at 0 V put an electrode with U far from 0 V far from its solution: with
+    U = 3.9 V and a 3.6 V collector the factorisation was singular, and U = 0.5 to 2 V took 12 to 41 iterations where
+    it now takes 3. The cell of collectors 0 and 3.6 V lowered by 3.6 V (−3.6 and 0 V, U kept) was singular
+    with the electrolyte started at 0 V, and now gives the unshifted currents to 6e-15. With several held electrodes
+    the mean of V_k − U_k is only a start: one electrode with a much larger overpotential than the others still starts
+    far from its solution.
+  - **A transient run** starts from the given initial state (each porous solid at 0 V). Only if its first step stops
+    there (Newton's error or a singular factorisation) is that step solved once more from the zero-overpotential start,
+    the concentrations at their initial state. `first_step_restarted` on the result says so; a second stop is raised
+    as it is, with `first_step_restarted = True` on the error, and `first_attempt` gives why the first attempt stopped.
+    Later steps start from the previous one. Measured: the converged calls of the tests and the shipped examples that
+    give an electrolyte potential are bit-identical (265 steady, 29 transient). Without one, steady calls changed by at
+    most 7.1e-10 (21 of 103), in no more iterations, and restarted transient runs by at most 9.3e-12; runs that
+    converge from 0 V are bit-identical.
+  - **A step may have more than one solution.** The potentials are algebraic, so where the backward-Euler step has a
+    single solution the start does not choose it. Kinetics whose product speeds up its own reaction can give a step
+    two solutions, one with a concentration below zero and a current of the wrong sign. Every accepted step is judged:
+    a concentration below −1e-3 (`NEGATIVE_STEP`) times the largest initial concentration is clearly negative. On a
+    restarted first step that is a stop (`ElectrochemistryConvergenceError` with `reason = "negative-concentration"`:
+    take smaller steps). On any other step it is a `UserWarning` ("the step may have several solutions; take
+    smaller steps"). A porous electrode whose reduction M + 2e → P has cathodic orders M 1 and P 1, with a 10 s first
+    step, restarted to P at −3.84 mol/m³ and +7.4e-4 A/m at a cathodic collector; with 100 steps it gives −0.0586 A/m.
+    The rule does not catch every second solution: at a collector 0.4 V below U the same cell reached a positive
+    current with P only at −0.008 mol/m³, above the threshold.
+  - **A step against two half steps.** Where a step is judged, the same interval is also taken as two half steps
+    from the same start, and each electrode is compared. A second solution of the full step is in general not one of
+    the halves, and a step too coarse for the current is not reproduced by them either.
+    - **Which steps.** The first step where it was restarted, or where a species fell below its start by more than
+      half of it at a free node (`HALVING_FALL`). A later step where it is longer than twice the reference step
+      (`HALVING_GROWTH`; strict, so exact doubling is not judged), or where a species fell by more than half of its
+      start of step at a free node. The reference step is the first step, then each later judged step: a judged step
+      vouches for steps down to half its length. `halved_steps` lists the judged steps; `first_step_halved` says
+      whether the first was one. Other steps solve nothing extra.
+    - **The halves.** The first step's first half is solved as the first step is, with its restart rule; a later
+      step's halves by plain Newton from the accepted state before it.
+    - **The comparison.** Porous electrodes are compared by their faradaic current, boundary electrodes by their
+      inward current. They disagree where the currents have opposite signs or differ by more than half of the larger
+      (`HALVING_TOLERANCE`, a factor of two). An electrode is skipped when its larger current is within 1e-9 of the
+      largest current of any electrode, or within `HALVING_FLOOR` (1e-9) of its own scale: the larger of its exchange
+      current (i0 a times its area, or i0 times its edge length) and the step's storage current (n F / dt times the
+      largest ∫ε |c_j(t₁) − c_j(t₀)| dA / |ν_j| of its reacting species). 1e-9 of the exchange current is an
+      overpotential of about 2.6e-11 V; the measured round-off of a zero current was at most 1.7e-14 of it, and every
+      genuine current judged in the tests at least 0.035 of it.
+    - **A porous electrode whose current is set** (none of its solid nodes has a prescribed potential: floating, or
+      driven by `current_source_density`) is compared by its area-mean solid potential instead, since the problem fixes
+      its faradaic current. They disagree when the two are more than ln 2/(max(α_a, α_c) f) apart (35.6 mV at α 0.5
+      and 298.15 K): the overpotential change that changes a Tafel current by a factor of two. Measured margins are
+      thin: a set current of −0.06 and −0.02 A/m over one 10 s step is flagged at 63.2 and 41.5 mV, and open-circuit
+      steps differ by at most 12.4 mV.
+    - **The outcome.** A disagreement, or halves that stop, on a restarted first step is a stop (`reason =
+      "step-halving"`: "the step does not resolve the current; it may be too coarse, or have more than one
+      solution"). On any other judged step it is a `UserWarning` and a state warning ("the step to t = … s and the
+      same interval in two half steps disagree at …: … take smaller steps throughout, or refine the steps where the
+      current changes"). The halves only judge: the run keeps its own states.
+    - **A coarse step and a second solution are not told apart.** A unique step that is merely coarse also disagrees
+      with its halves: a thin cell whose current decays over 100 s gives −0.01238 against −0.005777 A/m, and its
+      equal steps converge monotonically to −0.002955 A/m. At U = 3.9 V that step is restarted and refused; the same
+      physics at U = 0 V warns. The words and the advice are the same for both causes.
+    - In the accelerating cell, with the collector 0.4 V below U and one step of 1 to 100 s, every step was refused
+      or warned. At 5 s the full step gave +0.0021 A/m and its halves −0.107 A/m; at 10 s +0.0011 against
+      +0.00011 A/m. The check doubled to tripled those runs' time (1 s: 5.1 s against 0.7 s, its halves not
+      converging). Over [0, 0.001, T] the 1 ms first step is not judged and the long second step converged to the
+      anodic state; that step is judged as longer than twice the first, and warned for every T from 1 to 50 s.
+    - There is no single safe step size. Over 4 to 64 equal steps, the cathodic answer (−0.06 to −0.12 A/m, P ≥ 0.25)
+      was reached at 2.5 s steps over 10 and 20 s, and at most steps of 0.16 s or less, but not at every one of them;
+      other step sizes were refused or warned.
+    - Cost, measured: over the tests and shipped examples, 2 later steps were judged in 8818 steps, their halves
+      0.1 % of the transient time; 400 log-spaced steps of the accelerating cell judged 7 later steps, their halves
+      4 % of the run.
+  - **Line search.** A line-search trial whose porous kinetics are not finite (the
+    Butler-Volmer exponent α f η above 709.8, the largest argument of exp, or a concentration below zero where its order
+    makes the current non-finite) is rejected without assembling it: the step is halved, as its non-finite merit did
+    before, so the iterates are the same. No non-finite value is summed, so no numpy warning is printed. A stop that
+    follows names the last such trial ("...; the last trial ..." or "...; a trial ...").
 - **Convergence:** a solve is accepted when the residual of every equation block is at most 1e-10 relative to the size
   of its terms before cancellation (|K||c|, the migration and storage terms). The potential and solid-potential
   rows evaluate K φ on differences within each element (element matrices with exactly zero row sums), so their
   term sizes are |K||Δφ| and an offset in φ does not hide the residual in rounding. While one of these two current
-  rows has no terms yet (the solid at a zero start), it takes the other's size. It iterates on towards 1e-13 while
+  rows has no terms yet (the solid at a zero start), it takes the other's size. A potential far from 0 V is itself
+  held only to eps |φ|, and the conduction turns that into a residual of about eps |K| |φ| that no iterate goes below;
+  so each of these two scales is at least the rounding floor of the same terms at the absolute level, 100 eps / 1e-10
+  times |K| |φ| (the shared `_rounding_floor` rule), and rounding alone reads at most 1e-12. With both porous electrodes
+  set by currents and a solid near 1 or 3.9 V, that floor was 8.4e-10 and 3e-9 of |K||Δφ|, and the solve had stopped
+  just above the acceptance; no case that converged before changes (steady and transient calls of the tests:
+  bit-identical, one by 1.7e-13). It iterates on towards 1e-13 while
   that still gains a factor of 10, within 50 iterations. Otherwise it raises `ElectrochemistryConvergenceError` with
   the residual history.
 - **Time:** backward Euler; the potential is algebraic.
@@ -154,6 +240,30 @@ the outward normals).
 - `maximum_cell_peclet_number` and `volumetric_flow_rate_per_depth` (the discrete ∫∇·u, m²/s): with a velocity,
   else `None`. On an outflow tag, `inward_species_rate_per_depth` is −∫ c_i u·n.
 - `iteration_count` and `relative_residual`.
+- `rounding_floor_excess`: per current row group (`electric_potential`, the electrolyte's rows; `electrode_potential`,
+  the porous solids'), the rounding floor of its terms at the absolute level over its own scale at the solution; above
+  1 the floor set the scale. It also gives each porous electrode's solid rows on their own
+  (`electrode_potential:<region>`), for the report only (the floor is one for the block).
+- `warnings`: above `_rounding_floor.WARN_EXCESS` (1e6, the buoyant engines' threshold), a "rounding limits the
+  resolution: ..." message. It names the potential difference and the porous electrode whose own rows have the
+  largest excess. It gives the resolution eps |φ| / Δφ when that is finite, and it says the currents through the
+  electrode may be wrong or zero. Between 1e6 and 1e10 the review measured current errors of 1e-4 at an excess of
+  5.6e7, and up to 1 % at 1.3e10, just above the refusal level. Both electrodes set by currents at U = 3.9 V: 3055, no
+  warning; the same cell with a 1e6 S/m solid: 3.1e7 for the right electrode's rows, and the warning.
+- **Refused above 1e10** (`ROUNDING_REFUSAL`): an accepted state whose porous electrode's rows have a floor above 1e10
+  times their own scale raises `ElectrochemistryConvergenceError` (`reason = "rounding"`): the potential differences
+  that carry its current are below the rounding of the potentials. Asking 1e-9 A/m of each electrode at U = 3.9 V was
+  accepted at zero current; it is refused now (3.2e10 steady, 1.5e10 transient).
+  - **Only where the document drives a current.** A document drives a current if it has any of these:
+    - a nonzero prescribed current density, current source, species flux or species source (by its nodal load);
+    - offsets that differ by more than 64 eps times the largest potential involved. The offsets are each collector's
+      values minus its electrode's U, each kinetic boundary electrode's V_e − U_e, and every given electrolyte
+      potential.
+
+    A cell with no drive is accepted at its zero current, with the warning. The cell at U 0.1 / 1 V with collectors 0
+    / 0.9 V has an excess of 7.4e306 at zero current. One 1e-6 V off balance is driven and not refused: its excess is
+    1.6e7, and its current equals the 1e-4 V cell's, scaled, to 1.4e-7. A current driven only by concentration
+    differences is not counted as a drive.
 
 Arrays are read-only, `.units` gives each field's unit, and a `str` for any quantity raises `TypeError`.
 

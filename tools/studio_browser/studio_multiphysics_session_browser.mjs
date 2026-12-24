@@ -22,6 +22,7 @@ import {createServer} from 'node:net';
 import {tmpdir} from 'node:os';
 import {join, resolve} from 'node:path';
 import {endScript, launchBrowser} from './browser_launch.mjs';
+import {reload} from './reload.mjs';
 import {readSettled} from './download_wait.mjs';
 import {assertLibraryRestore, libraryRestore} from './library_restore_checks.mjs';
 import {fileURLToPath} from 'node:url';
@@ -212,7 +213,7 @@ try {
   const sandbox = process.getuid?.() === 0 ? ['--no-sandbox'] : [];
   // the launch alone is retried once when the DevTools endpoint does not answer (browser_launch.mjs)
   const {target, port: debugPort} = await launchBrowser({launch: (command, argv, attempt) => launch(command, argv, attempt === 1 ? 'browser' : 'browser-' + attempt), command: chrome, freePort, report,
-    argv: (port, attempt) => ['--headless=new', '--disable-gpu', ...sandbox, '--no-first-run', '--no-default-browser-check', '--remote-debugging-address=127.0.0.1',
+    argv: (port, attempt) => ['--headless=new', '--disable-gpu', '--enable-unsafe-swiftshader', ...sandbox, '--no-first-run', '--no-default-browser-check', '--remote-debugging-address=127.0.0.1',
       '--remote-debugging-port=' + port, '--user-data-dir=' + join(profile, 'attempt-' + attempt), '--window-size=1440,900', 'about:blank']});
   const page = new Page(target.webSocketDebuggerUrl); await page.ready;
   await page.call('Runtime.enable'); await page.call('Page.enable'); await page.call('DOM.enable'); await page.call('Accessibility.enable');
@@ -424,7 +425,7 @@ print(n)`;
     // P3: the card of a multiphysics model in the project shows that model, so a fresh template
     // needs a fresh tab: the page is reloaded first (files and browser recovery keep the runs)
     if (await on.eval("!!document.querySelector('#tree [data-mp-node]')||!!document.querySelector('[data-template=heated-waveguide] .card-project')")) {
-      await on.call('Page.reload'); await on.until("!!document.querySelector('[data-template=heated-waveguide]')", 'start page for a fresh template');
+      await reload(on); await on.until("!!document.querySelector('[data-template=heated-waveguide]')", 'start page for a fresh template');
     }
     await on.eval("document.getElementById('file-status').textContent=''");
     await on.click('[data-template=heated-waveguide]');
@@ -594,7 +595,7 @@ print(n)`;
   assert.match(await notice(), /the model, 2 runs and the without-heater result\.$/);
   await fetchReplies(c1.text);
   // a fresh template in a fresh tab (P3: in this tab the card shows the model of the project)
-  await page.call('Page.reload'); await page.until("!!document.querySelector('[data-template=heated-waveguide]')", 'start page for a fresh template');
+  await reload(page); await page.until("!!document.querySelector('[data-template=heated-waveguide]')", 'start page for a fresh template');
   await page.click('[data-template=heated-waveguide]');
   await page.until("/^Heated silicon waveguide ready\\./.test(document.getElementById('file-status').textContent)&&!document.getElementById('leave-confirm').open", 'a fresh template');
   // the open question names the runs that come back
@@ -688,7 +689,7 @@ print(n)`;
 
   // S8: browser recovery after a reload: the runs come back as recovered, with S1 identity
   await page.until("/kept for recovery in this browser/.test(document.getElementById('autosave-status').textContent)", 'recovery of three runs');
-  await page.call('Page.reload');
+  await reload(page);
   await page.until("!!document.querySelector('[data-template=heated-waveguide]')&&!document.getElementById('recover-notebook').disabled", 'reload');
   await clearNotice(); await page.click('#recover-notebook');
   await page.until("/^Recovered from this browser/.test(document.getElementById('file-status').textContent)", 'recovered');
@@ -714,7 +715,7 @@ print(n)`;
   const r1Name = (await page.text('#autosave-status')).match(/^(\S+\.json) · downloaded /)?.[1];
   assert.ok(r1Name, await page.text('#autosave-status'));
   await page.until(`import('/workspace-assets/workspace-notebook-recovery.mjs').then(async m=>{const r=await m.indexedNotebookStore().load();return r?.savedFile?.name===${JSON.stringify(r1Name)}&&r.savedFile.current===true})`, 'record of the saved session', 30000);
-  await page.call('Page.reload');
+  await reload(page);
   // after rounds 26–30 (coordinator ruling 2026-11-26, A4): the box's newest offer carries the heated
   // record, its detail line says it is the same as the file (string 2), and the heated card only says so
   await page.until("!!document.getElementById('resume-newest')&&!!document.querySelector('[data-template=heated-waveguide] .card-kept')", 'heated restore offer');
@@ -749,7 +750,7 @@ print(n)`;
 
   // S8: three earlier sessions, from four pages that each edited the model
   for (const power of ['3e14', '4e14', '5e14', '6e14']) {
-    await page.call('Page.reload');
+    await reload(page);
     await page.until("!!document.querySelector('[data-template=heated-waveguide]')&&!document.getElementById('recover-notebook').disabled", 'reload ' + power);
     await openTemplate();
     await page.clickTreeItem('solve order 1 Heat 1 · Heat transfer');
@@ -757,7 +758,7 @@ print(n)`;
     await page.type('#mp-f-physics-heat1-heat_source_density-heater', power);
     await page.until("/kept for recovery in this browser/.test(document.getElementById('autosave-status').textContent)", 'edited model kept ' + power);
   }
-  await page.call('Page.reload');
+  await reload(page);
   await page.until("document.querySelectorAll('#earlier-sessions button').length===3", 'three earlier sessions');
   const earlier = await page.eval("[...document.querySelectorAll('#earlier-sessions button')].map(b=>b.textContent)");
   // round 11: the Workspace tools say Restore … from this browser, as the Library page does
@@ -792,7 +793,7 @@ print(n)`;
   // After a reload and the same file opened again, the Optical waveguide card offers the optical
   // runs, now through the box with a line on the card (R1), every recovery entry is shown once (R2), and a tab click keeps
   // the opened file in the title (R3).
-  await page.call('Page.reload');
+  await reload(page);
   await page.until("!!document.querySelector('[data-template=optical]')", 'start page for R1');
   await page.click('[data-template=optical]');
   if (await page.eval("document.getElementById('leave-confirm').open")) await page.click('#leave-go');
@@ -828,7 +829,7 @@ print(n)`;
   await page.until("/kept for recovery in this browser/.test(document.getElementById('autosave-status').textContent)||/^Opened /.test(document.getElementById('autosave-status').textContent)", 'heated session kept');
   await page.until("/^Browser recovery updated/.test(document.getElementById('notebook-recovery-detail').textContent)", 'heated session in browser recovery', 20000);
   // the restart, and the same file opened again
-  await page.call('Page.reload');
+  await reload(page);
   await page.until("!!document.querySelector('[data-template=optical]')&&!document.getElementById('recover-notebook').disabled", 'reload R1');
   await openSession(c1.path);
   await page.until("/^Browser recovery updated/.test(document.getElementById('notebook-recovery-detail').textContent)", 'reopened session in browser recovery', 20000);
@@ -926,7 +927,7 @@ print(n)`;
   // temperature, HQ5 c, d; changed after the result, coordinator ruling 2026-11-26: the whole canvas
   // differed by two levels on 0.17 % of the core temperature map's pixels, at triangle edges); and the
   // selected run's canvases are bit-identical after Save and Open and after Restore.
-  await page.call('Page.reload');
+  await reload(page);
   await page.until("!!document.querySelector('[data-template=heated-waveguide]')", 'reload for S5');
   await openTemplate();
   await openInputs('variant-008.json', variant('0.08 um', '0.01 um'));
@@ -1161,7 +1162,7 @@ print(n)`;
   const bigAgain = await saveSession('HQ compact again', {named: true});
   assert.deepEqual(JSON.parse(bigAgain.text).runs.map(r => sessionJson(r)), bigSession.runs.map(r => sessionJson(r)), 'the run records saved again are the file\'s');
   await page.until(`import('/workspace-assets/workspace-notebook-recovery.mjs').then(async m=>{const r=await m.indexedNotebookStore().load();return r?.savedFile?.name===${JSON.stringify(bigAgain.name)}&&r.savedFile.current===true})`, 'HQ record of the saved file', 60000);
-  await page.call('Page.reload');
+  await reload(page);
   await page.until("!!document.querySelector('[data-template=heated-waveguide]')&&!document.getElementById('recover-notebook').disabled", 'HQ reload');
   await clearNotice(); await page.click('#recover-notebook');
   await page.until("/^Recovered from this browser/.test(document.getElementById('file-status').textContent)", 'HQ recovered');
@@ -1193,7 +1194,7 @@ print(n)`;
 
   // R19 (round 19, pre-registered): a real mouse click on the heater-off label ticks and unticks
   // its box (Y6), and the heated model's Run study asks before the six-run limit drops a run (Y4).
-  await page.call('Page.reload');
+  await reload(page);
   await page.until("!!document.querySelector('[data-template=heated-waveguide]')", 'reload for R19');
   await openTemplate(); await runReady();
   const mouseClick = async (selector, dx = null) => {

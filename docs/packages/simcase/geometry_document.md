@@ -561,6 +561,11 @@ are fixed:
 
 **Mesher route.** A `3d` component that holds only one `layers` feature keeps the
 `meshine.extrude` route, unchanged. Every other `3d` component goes to meshloom.
+On both routes the body is the domain's: the layers are clipped to `zmin` and `zmax`, and height
+that they leave is the background's region `background`, or empty when the background is void. (Until
+2026-12-23 the extrude route took the layers alone and ignored the domain's height and the background.)
+On the extrude route `I-LAYER-CLIPPED` names each layer that the domain cuts or leaves out, and a layer
+whose region is `background` is refused where the background fills the rest: the two would be one region.
 Existing `em.cavity3d` documents keep their current route and results. The 3D route
 through meshloom is **experimental** until meshloom's own acceptance.
 

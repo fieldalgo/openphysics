@@ -24,10 +24,11 @@
       "type": "mechanics.buckling3d",
       "supports": {"z0": "fixed"},
       "gauge_pressure": {"z1": "100 MPa"},
-      "mode_count": 2
+      "mode_count": 2,
+      "element_order": 2
     }
   },
-  "mesh": {"element_size": "5 mm"},
+  "mesh": {"element_size": "10 mm"},
   "study": {"type": "single"},
   "results": {"save_fields": true, "plots": false}
 }

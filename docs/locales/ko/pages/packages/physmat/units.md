@@ -189,7 +189,7 @@ suggestion으로 줍니다(fix는 아님). `allow_gain=True`면 받습니다. `[
 | 붙여 쓴 형태나 `a/b c` 형태 안의 `degC`(`J/kg°C`, `W/m°C`, `W/m degC`) | `E-UNIT-AMBIGUOUS` | `K`로 쓴 읽기(`J/(kg K)`)와 "write K". fix는 없음 |
 | 메뉴 복합 단위의 대소문자 닮은꼴(`mW/(m K)` 자리의 `MW/(m K)`, `MOhm/mm`, `W/Mm^2`) | `E-UNIT-NOT-ACCEPTED` | "`MW/(m K)` is megawatt per metre kelvin" |
 | 입력 메뉴의 복합 단위에서 인수 하나의 접두어만 흔한 다른 접두어(`p n u m k M G`, 미터에는 `c`도. 켈빈 인수는 제외)로 바꾼 것: `MW/m^3`, `mW/(m^2 K)`, `kW/m^3`, `V/cm`, `mS/cm`, `1/mm`, `km^2` | `E-UNIT-NOT-ACCEPTED` | "`MW/m^3` is megawatt per cubic metre. As written it is 5e6 W/m^3". suggestion으로 메뉴 단위로 쓴 같은 값 |
-| 외래 단위(`degF`, `Mpsi`, `R`, `Np`, `Np/m`, `Btu`, `kgf/mm^2`, `oz`, `ft`, `lb`, `lbf`, `Torr`, `mmHg`, `cal`, `micron` 등) | `E-UNIT-NOT-ACCEPTED` | 정확한 환산(있으면 suggestion으로) |
+| 외래 단위(`degF`, `Mpsi`, `R`, `Np`, `Np/m`, `Btu`, `kgf/mm^2`, `oz`, `ft`, `lb`, `lbf`, `Torr`, `mmHg`, `cal`, `micron`; `d`, `mm/d`, `cm/d`, `m/d`: `day`로 씀 등) | `E-UNIT-NOT-ACCEPTED` | 정확한 환산(있으면 suggestion으로) |
 | `^` 없는 거듭제곱(`m2`, `m3`, `um2`, `W/m2`) | `E-UNIT-NOT-ACCEPTED` | fix: `m^2` |
 | 단위 `1` | `E-UNIT-NOT-ACCEPTED` | 무차원 값은 맨 숫자 |
 | 붙여 쓴 형태와 `a/b c` 형태(`W/mK`, `J/kgK`, `Ohmm`, `Nm`, `kWh`, `W/m K`, `W/m^2 K`) | `E-UNIT-AMBIGUOUS` | 가능한 모든 읽기(`W/mK`: W/(m K) 또는 와트 매 밀리켈빈). fix는 없음 |
@@ -206,7 +206,7 @@ suggestion으로 줍니다(fix는 아님). `allow_gain=True`면 받습니다. `[
 |---|---|
 | 길이 | `pm nm Angstrom um mm cm m km in mil` |
 | 질량 | `mg g kg` |
-| 시간 | `fs ps ns us ms s min h` |
+| 시간 | `fs ps ns us ms s min h day` (`day` = 86400 s) |
 | 온도 | `mK K degC`(오프셋 273.15, 절대 온도에만) |
 | 전류 | `uA mA A kA` |
 | 각도 | `urad mrad rad deg` |
@@ -260,29 +260,23 @@ error E-UNIT-NOT-ACCEPTED at physics.solid.conditions.bore.gauge_pressure
 
 90–110 kPa의 `gauge_pressure`는 `W-GAUGE-ATMOSPHERIC`도 냅니다. `q()`는 오류면 `UnitError`를
 일으키고 경고는 각각 `UnitWarning`으로 냅니다. `convert()`는 둘 다 돌려줍니다. 등록부는 규칙의
-진단 코드 84개 모두를 영어·한국어 한 줄 제목과 함께 담습니다(`DIAGNOSTIC_CODES`). 설계의 58개,
 진단 코드를 모두 영어·한국어 한 줄 제목과 함께 담습니다(`DIAGNOSTIC_CODES`). 설계의 58개,
 문서 리더를 위한 8개(`E-FORMAT`, `E-JSON`, `E-VALUE-FORM`, `E-MATERIAL-UNKNOWN`, `E-CONTRACT`,
 `W-SHAPE-DROPPED`, `W-PIECE-DROPPED`, `I-MESH-CONTROL-RAISED`), 다중 물리 루프의 `E-LOOP-DIVERGED`,
 3D 경로의 `E-3D-COMBINATION`, `I-MESH-ESTIMATE`, `I-SURFACE-SAMPLED`, `E-MESH-COUNT`, `I-THIN-LAYER`,
 `I-MESH-GRADING-CAPPED`, `thermal.transient3d`의 `I-STEP-SIZES`, `joule.steady3d`와 `joule.transient3d`의 `I-NO-CURRENT`,
-전기화학 문서의 `W-NEGATIVE-CONCENTRATION`, 골조 문서의 `I-NODE-ON-MEMBER`,
+전기화학 문서의 `W-NEGATIVE-CONCENTRATION`, `W-STEP-HALVES-DISAGREE`, `I-FIRST-STEP-RESTARTED`, 골조 문서의 `I-NODE-ON-MEMBER`,
 `mechanics.finite_strain_plasticity3d`의 `E-PATH-STOPPED`와 `W-P1-LOCKING`,
 `mechanics.response_spectrum3d`와 `mechanics.random_vibration3d`의 `W-MODES-INCOMPLETE`,
-`results.fatigue`의 `W-FATIGUE-UNBOUNDED`, `simcase validate`의 `W-MESHER-MISSING`, 유동 문서의 `W-LAMINAR-LIMIT`과 `W-PRESCRIBED-FLOW`입니다. 이 모듈은 그중 16개를
-`mechanics.finite_strain_plasticity3d`의 `E-PATH-STOPPED`와 `W-P1-LOCKING`, `simcase validate`의 `W-MESHER-MISSING`입니다. 이 모듈은 그중 16개를
-`mechanics.finite_strain_plasticity3d`의 `E-PATH-STOPPED`와 `W-P1-LOCKING`, `em.transient_eddy3d`의 `W-CURRENT-STEP`입니다. 이 모듈은 그중 16개를
-`mechanics.finite_strain_plasticity3d`의 `E-PATH-STOPPED`와 `W-P1-LOCKING`, `em.transient_eddy3d`의 `W-CURRENT-STEP`,
-`thermal.phase_change2d`의 `W-PHASE-STEP`, `species.transport2d`의 `W-INFLOW-NO-INLET`, `acoustics.thermoviscous2d`의 `W-BOUNDARY-LAYER-MESH`·`W-BOUNDARY-LAYER-RANGE`·`W-TRANSMISSION-END`,
-`mechanics.phase_field_fracture2d`의 `W-RESOLUTION`입니다. 이 모듈은 그중 16개를
-`thermal.phase_change2d`의 `W-PHASE-STEP`, `species.transport2d`의 `W-INFLOW-NO-INLET`,
-`mechanics.finite_strain_plasticity3d`의 `E-PATH-STOPPED`와 `W-P1-LOCKING`, `simcase validate`의 `W-MESHER-MISSING`,
+`results.fatigue`의 `W-FATIGUE-UNBOUNDED`, `simcase validate`의 `W-MESHER-MISSING`, 유동 문서의 `W-LAMINAR-LIMIT`과 `W-PRESCRIBED-FLOW`,
 `em.transient_eddy3d`의 `W-CURRENT-STEP`, `thermal.phase_change2d`의 `W-PHASE-STEP`, `species.transport2d`의
-`W-INFLOW-NO-INLET`, `acoustics.thermoviscous2d`의 `W-BOUNDARY-LAYER-MESH`·`W-BOUNDARY-LAYER-RANGE`·`W-TRANSMISSION-END`,
+`W-INFLOW-NO-INLET`, `em.driven3d`의 `W-WAVELENGTH-MESH`, `acoustics.thermoviscous2d`의 `W-BOUNDARY-LAYER-MESH`·`W-BOUNDARY-LAYER-RANGE`·`W-TRANSMISSION-END`,
 `mechanics.phase_field_fracture2d`의 `W-RESOLUTION`, `fsi.steady2d`·`fsi.transient2d`의 `W-FSI-INTERFACE-POWER`와
-`I-FSI-THIN-SOLID` 등이고, 그 밖에 문서 종류와 함께 더한 것들입니다. 이 모듈은 그중 16개를
-냅니다(`E-VALUE-FORM`과 `E-GAIN`은 `convert_array`와 `convert_complex`에서). 영역 문서의
-`I-CIRCLE-SIDES`(가장 적은 변으로 메시한 원)와 `simcase validate`의 `I-CHECKED-AT-RUN`(메시가 있어야 하는 `thermal.phase_change2d` 확인으로, 문서를 실행할 때 함)도 등록부에 있습니다.
+`I-FSI-THIN-SOLID`, `flow.richards2d`의 `W-RICHARDS-PONDING`·`W-RICHARDS-HEAD-NOT-LEVEL`·`I-RICHARDS-SUBSTEPS`, `flow.compressible2d`의 오용·저마하·끝 시각·약한 충격파 코드 11개(`E-INFLOW-DIRECTION`부터
+`W-WEAK-SHOCK-LIMITER`까지), `flow.mhd_duct2d`·`flow.mhd2d`의 `W-MHD-HARTMANN-LAYER`·`W-MHD-SIDE-LAYER`·`W-MHD-TURBULENT`·`W-MHD-WALL`·`W-MHD-ENGINE` 등이고, 그 밖에
+문서 종류와 함께 더한 것들입니다. 이 모듈은 그중 16개를 냅니다(`E-VALUE-FORM`과 `E-GAIN`은 `convert_array`와
+`convert_complex`에서). 영역 문서의 `I-CIRCLE-SIDES`(가장 적은 변으로 메시한 원)와 `simcase validate`의
+`I-CHECKED-AT-RUN`(메시가 있어야 하는 `thermal.phase_change2d` 확인으로, 문서를 실행할 때 함)도 등록부에 있습니다.
 
 **fix**는 닫힌 목록에서만 나옵니다: 복합 단위 안의 `degC`를 `K`로, 빠진 공백
 (`"2eV"` → `"2 eV"`, `"25℃"` → `"25 degC"`), `^` 없는 거듭제곱(`m2` → `m^2`), 무차원 물리량이나
@@ -370,6 +364,16 @@ python -m physmat._unit_tables --write             # regenerate without reading 
 `em.transient_eddy3d`의 포화 철심은 `backward_euler_step_count`(문서, 1부터의 개수), `magnetic_flux_density`의
 `maximum_` 통계(결과 `maximum_magnetic_flux_density`), 결과 `source_work`(J)와 `relative_energy_balance`, 진단
 `W-CURRENT-STEP`을 더했습니다.
+
+`flow.richards2d` 문서의 수문 단위: 닫힌 기호 목록에 `day`(정확히 86400 s, 접두어를 붙이지 않음)가 더해졌고,
+`time` 메뉴에만 올라갑니다(`fs ps ns us ms s min h day`: 해석 시간과 표 시간; `time_step`, `duration`,
+`output_times`는 설계 메뉴를 그대로 둡니다). `pressure_head`(`prescribed_`, `initial_`, `maximum_` 포함)와
+`head_tolerance`는 `cm m`를, `volumetric_flux`(`inward_` 포함)와 `saturated_hydraulic_conductivity`는
+`mm/day cm/day m/day m/s`를, `rainfall_rate`는 `mm/h mm/day cm/day m/day m/s`를 받습니다. 일(day)의 SI 기호
+`d`는 "day로 쓰라"는 안내와 함께 이름으로 거부되고(단위마다 받아들이는 표기는 하나이며, `d`는 데시 접두어이기도
+합니다), `mm/d`, `cm/d`, `m/d`도 그렇습니다. `d`는 형상 매개변수의 이름으로 계속 쓸 수 있고, `day`는 이제 단위 기호라서
+쓸 수 없습니다. `km/day` 같은 다른 접두어 복합 단위는 그 읽기로 거부됩니다. 따라서
+`"-50 cm"`는 정확히 -1/2 m이고 `"240 mm/day"`는 정확히 1/360000 m/s로, `"10 mm/h"`와 같은 double입니다.
 
 메뉴 일부:
 

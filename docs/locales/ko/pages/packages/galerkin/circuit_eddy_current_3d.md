@@ -75,6 +75,9 @@ print(result.current["w"].max(), result.current["w"][-1])                  # A
 
 코일과 도체마다 `FieldBranch`가 꼭 하나 있어야 합니다.
 
+절점을 공유하지 않고 다른 경계면 위에 놓인 경계면은 [시간 조화 엔진](eddy_current_3d.md#절점을-공유하지-않는-경계면)에서처럼
+경고합니다(`CoincidentBoundaryFacesWarning`).
+
 ## 결과
 
 `CircuitEddyCurrent3DResult`는 `time`에 대한 읽기 전용 배열입니다. `vector_potential`과 `electric_field`(모서리 값), 사면체별

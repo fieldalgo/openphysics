@@ -446,10 +446,11 @@ def _named_sides_03(value, allowed, path, interior=()):
                     where, 'E-SELECTION-UNKNOWN')
 
 
-def sides_03(p, name, allowed=SIDES, names=(set(), set(), set()), transient=False):
+def sides_03(p, name, allowed=SIDES, names=(set(), set(), set()), transient=False, anchor=True):
     """The format 0.3 boundary checks (``_sides`` of format 0.2) on SI values: the names, the
     corner agreement of side temperatures, a prescribed-temperature or positive-convection
-    anchor (steady), and no natural condition on a fully prescribed side."""
+    anchor (steady; ``anchor=False`` leaves it out for a kind whose problem in time is well posed without one),
+    and no natural condition on a fully prescribed side."""
     path = f'physics.{name}'
     tags, outside, inside = names
     prescribed = p.get('prescribed_temperature', {})
@@ -472,11 +473,12 @@ def sides_03(p, name, allowed=SIDES, names=(set(), set(), set()), transient=Fals
     from .thermal_nonlinear import anchoring, check_enclosure, check_values, has_nonlinear
     check_values(p, path, _refuse)
     check_enclosure(p, path, _refuse)
-    if not prescribed and has_nonlinear(p) and not anchoring(p):
+    if anchor and not prescribed and has_nonlinear(p) and not anchoring(p):
         _refuse('a steady region document requires a prescribed-temperature anchor, a positive convection or '
                 'natural_convection coefficient or a positive radiation emissivity; pure Neumann is unsupported',
                 f'{path}.prescribed_temperature', 'E-KEY-MISSING')
-    if not prescribed and not has_nonlinear(p) and not any(c['heat_transfer_coefficient'] > 0 for c in robin.values()):
+    if anchor and not prescribed and not has_nonlinear(p) and not any(c['heat_transfer_coefficient'] > 0
+                                                                       for c in robin.values()):
         _refuse('a steady region document requires a prescribed-temperature or positive-convection anchor; pure '
                 'Neumann is unsupported', f'{path}.prescribed_temperature', 'E-KEY-MISSING')
     overlap = sorted(set(prescribed) & (set(flux) | set(robin) | set(radiation) | set(natural) | set(enclosure)))
@@ -825,7 +827,8 @@ def region_inputs(doc, mesh, region_materials, heat=None, names=None):
             prescribed_by[int(node)] = tag
     flux = {tag: float(v) for tag, v in heat.outward_flux.items()}
     convection = {tag: (float(h), float(ambient)) for tag, (h, ambient) in heat.convection.items()}
-    _refuse_doubled_edges(mesh, path, flux, convection, heat.dirichlet, key)
+    nonlinear = {label: getattr(heat, label) or {} for label in ('radiation', 'natural_convection', 'enclosure_radiation')}
+    _refuse_doubled_edges(mesh, path, flux, convection, heat.dirichlet, key, nonlinear)
     # every connected part needs a fixed temperature or a positive convection coefficient
     # (galerkin.thermal refuses it by component number; here the regions are named)
     held = set(prescribed)
@@ -867,13 +870,16 @@ def unheld_regions(mesh, held):
     return sorted({mesh.region_names[int(r)] for tri, r in zip(t, mesh.regions) if root(int(tri[0])) not in anchored})
 
 
-def _refuse_doubled_edges(mesh, path, flux, convection, dirichlet, key=lambda k: k):
-    """A mesh edge may carry one flux and one convection entry: a side tag and an exterior
-    selection on the same edges, both given data, would apply it twice."""
+def _refuse_doubled_edges(mesh, path, flux, convection, dirichlet, key=lambda k: k, nonlinear=None):
+    """A mesh edge may carry one flux and one convection entry, and one entry of each table of
+    ``nonlinear`` ({label: {tag: data}}): a side tag and an exterior selection on the same edges, both
+    given data, would apply it twice. It radiates by one model: ``radiation`` or ``enclosure_radiation``."""
+    nonlinear = nonlinear or {}
+    tables = (('outward_flux_w_m2', flux), ('convection', convection), *nonlinear.items())
     def edge_sets(tags):
         return {tag: {tuple(sorted(map(int, e))) for e in np.asarray(mesh.boundary_edges[tag]).reshape(-1, 2)}
                 for tag in tags}
-    for label, table in (('outward_flux_w_m2', flux), ('convection', convection)):
+    for label, table in tables:
         edges = edge_sets(table)
         names = sorted(edges)
         for i, a in enumerate(names):
@@ -881,6 +887,14 @@ def _refuse_doubled_edges(mesh, path, flux, convection, dirichlet, key=lambda k:
                 if edges[a] & edges[b]:
                     raise DocumentError(f'{path}.{key(label)}: {a!r} and {b!r} share mesh edges; give that '
                                         'boundary one entry', path=f'{path}.{key(label)}')
+    enclosed, open_ = edge_sets(nonlinear.get('enclosure_radiation') or ()), edge_sets(nonlinear.get('radiation') or ())
+    for a, e in enclosed.items():
+        for b, f in open_.items():
+            if e & f:
+                where = f'{path}.enclosure_radiation.{a}'
+                raise DocumentError(f'{where}: {a!r} shares mesh edges with {b!r}, which has a radiation entry; a boundary '
+                                    'takes one radiation model, radiation (to the surroundings alone) or '
+                                    'enclosure_radiation (with the listed surfaces)', path=where, code='E-CONTRACT')
     # a natural condition on a fully Dirichlet edge is refused by the solver; here by name,
     # for a side tag and a selection that carry the same edges (names alone are checked at
     # load). A selection without an edge tag (an interface selection that touches a side) is
@@ -891,7 +905,7 @@ def _refuse_doubled_edges(mesh, path, flux, convection, dirichlet, key=lambda k:
         edges = mesh.boundary_edges.get(tag, selected.get(tag))
         if edges is not None:
             fixed[tag] = {tuple(sorted(map(int, e))) for e in np.asarray(edges).reshape(-1, 2)}
-    for label, table in (('outward_flux_w_m2', flux), ('convection', convection)):
+    for label, table in tables:
         for a, e in edge_sets(table).items():
             for b, f in fixed.items():
                 if a != b and e & f:

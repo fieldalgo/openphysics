@@ -118,6 +118,22 @@ RECT02 = {"openphysics": "0.2", "units": {"length": "um"},
                                                            "h": "t", "material": "Si"}]}}}}
 
 
+def test_d_stays_a_parameter_name_although_it_is_a_refused_spelling_of_the_day():
+    """``d`` names a thickness in documents written before the day became a unit; a quantity in ``d`` is still refused
+    with the spelling to write, and the accepted ``day`` is no parameter name."""
+    doc = as_v03(RECT02)
+    parameters, rect = doc["geometry"]["parameters"], doc["geometry"]["components"]["xs"]["features"][0]
+    parameters["d"], rect["h"] = parameters.pop("t"), "d"
+    assert gd.parse(doc).parameters == {"w": (4 * 10 ** 6, "length"), "d": (Fraction(5, 2) * 10 ** 6, "length")}
+    assert not gd.is_unit_symbol("d") and gd.is_unit_symbol("day") and gd.is_unit_symbol("h")
+    rect["h"] = "2 d"
+    with pytest.raises(gd.GeometryError):
+        gd.parse(doc)
+    parameters["day"], rect["h"] = parameters.pop("d"), "day"
+    with pytest.raises(gd.GeometryError, match="'day' is a unit symbol"):
+        gd.parse(doc)
+
+
 @pytest.mark.parametrize("name", EXAMPLES)
 def test_the_same_geometry_gives_the_same_picometre_model(name):
     """The format 0.3 reading of the pre-batch geometry holds the picometres its micrometre

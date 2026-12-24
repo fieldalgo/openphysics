@@ -60,13 +60,20 @@ BUILTIN = {
                        "thermal.homogenization2d", "thermal.homogenization3d"},
     "topology2d": {"mechanics.topology2d"},
     "thermoelectric3d": {"thermoelectric.steady3d", "thermoelectric.transient3d"},
+    "richards2d": {"flow.richards2d"},
     "mechanics.explicit_dynamics3d": {"mechanics.explicit_dynamics3d"},
     "mechanics_contact2d": {"mechanics.contact2d"},
     "fsi2d": {"fsi.steady2d", "fsi.transient2d"},
     "participating_radiation2d": {"thermal.participating_radiation2d"},
     "acoustics_thermoviscous2d": {"acoustics.thermoviscous2d"},
     "thermal.buoyant2d": {"thermal.buoyant2d"},
+    "mhd_duct2d": {"flow.mhd_duct2d"},
+    "mhd2d": {"flow.mhd2d"},
+    "thermal.transient_buoyant2d": {"thermal.transient_buoyant2d"},
+    "em.moving_conductor3d": {"em.moving_conductor3d"},
+    "laminate_damage2d": {"mechanics.laminate_damage2d"},
     "em.modes2d": {"em.modes2d"},
+    "compressible_flow2d": {"flow.compressible2d"},
 }
 
 
@@ -136,12 +143,19 @@ def test_stage_refusals_keep_their_messages():
         "mechanics.explicit_dynamics3d": "{stage} is an EM 2D stage; use run(document) for mechanics.explicit_dynamics3d",
         "species_transport2d": "{stage} is not a species stage; use run(document) for species.transport2d",
         "phase_field_fracture2d": "{stage} is not a stage of phase-field fracture documents; use run(document)",
+        "laminate_damage2d": "{stage} is not a stage of laminate damage documents; use run(document)",
         "thin_film2d": "{stage} is not a thin film stage; use run(document) for flow.thin_film2d",
         "fsi2d": "{stage} is not a stage of the fluid–structure kinds; use run(document)",
         "participating_radiation2d": "{stage} is an EM 2D stage; use run(document) for thermal.participating_radiation2d",
         "acoustics_thermoviscous2d": "{stage} is not a thermoviscous acoustics stage; use run(document) for "
                                      "acoustics.thermoviscous2d",
         "thermal.buoyant2d": "{stage} is not a buoyant flow stage; use run(document)",
+        "richards2d": "{stage} is not a stage of flow.richards2d; use run(document)",
+        "thermal.transient_buoyant2d": "{stage} is not a transient buoyant flow stage; use run(document)",
+        "compressible_flow2d": "{stage} is not a compressible flow stage; use run(document) for flow.compressible2d",
+        "em.moving_conductor3d": "{stage} is not a stage of em.moving_conductor3d; use run(document)",
+        "mhd_duct2d": "{stage} is an EM 2D stage; use run(document) for flow.mhd_duct2d",
+        "mhd2d": "{stage} is an EM 2D stage; use run(document) for flow.mhd2d",
         "em.modes2d": None,
     }
     assert [k.name for k in registry.kinds() if k.fresh_output] == [
@@ -154,8 +168,9 @@ def test_stage_refusals_keep_their_messages():
         "electrochemistry2d", "em.transient_eddy3d", "porous2d", "frame3d", "structural_dynamics3d",
         "thermal.conjugate3d", "transient_flow", "semiconductor2d", "thermal.conjugate2d", "thermal_phase_change2d",
         "species_transport2d", "phase_field_fracture2d", "thin_film2d", "homogenization", "topology2d",
-        "thermoelectric3d", "mechanics.explicit_dynamics3d", "mechanics_contact2d", "fsi2d",
-        "participating_radiation2d", "acoustics_thermoviscous2d", "thermal.buoyant2d"]
+        "thermoelectric3d", "richards2d", "mechanics.explicit_dynamics3d", "mechanics_contact2d", "fsi2d",
+        "participating_radiation2d", "acoustics_thermoviscous2d", "thermal.buoyant2d", "mhd_duct2d", "mhd2d",
+        "thermal.transient_buoyant2d", "em.moving_conductor3d", "laminate_damage2d", "compressible_flow2d"]
 
 
 @pytest.mark.parametrize("types, kind", [
@@ -233,7 +248,13 @@ def test_unknown_type_error_lists_every_registered_type():
     # 79 until acoustics.thermoviscous2d
     # 80 until thermal.buoyant2d
     # 81 until the two fsi types
-    assert len(listed) == 83
+    # 83 until flow.richards2d
+    # 84 until thermal.transient_buoyant2d
+    # 85 until flow.compressible2d
+    # 86 until em.moving_conductor3d
+    # 87 until mechanics.laminate_damage2d
+    # 88 until the two MHD types
+    assert len(listed) == 90
     with pytest.raises(DocumentError) as error:
         Document.from_dict(data)
     assert [(d.code, d.path) for d in error.value.diagnostics] == [("E-VALUE-FORM", "physics.em1.type")]
@@ -258,13 +279,13 @@ def isolated(monkeypatch):
 
 
 def test_register_refuses_a_second_claim_and_a_second_fallback(isolated):
-    base = registry.kinds()[-1]
+    base = next(k for k in registry.kinds() if k.fallback)   # a kind may come after the fallback in precedence
     with pytest.raises(ValueError, match="already claimed"):
         registry.register(registry.PhysicsKind(**{**base.__dict__, "name": "copy", "fallback": False}))
     with pytest.raises(ValueError, match="both the fallback"):
         registry.register(registry.PhysicsKind(**{**base.__dict__, "name": "copy", "types": frozenset()}))
     registry.register(base)                                  # same name: a reload replaces it
-    assert registry.kinds()[-1] is base
+    assert next(k for k in registry.kinds() if k.fallback) is base
 
 
 class _EchoResult:

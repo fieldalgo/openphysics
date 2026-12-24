@@ -315,6 +315,9 @@ from .conjugate_examples import CONJUGATE_HEAT_BLOCK_DUCT3D, CONJUGATE_HEAT_CHIP
 EXAMPLES.update(conjugate_chip_channel=CONJUGATE_HEAT_CHIP_CHANNEL, conjugate_block_duct3d=CONJUGATE_HEAT_BLOCK_DUCT3D)
 from .buoyant_examples import BUOYANT_CAVITY, BUOYANT_DOUBLE_GLAZING
 EXAMPLES.update(buoyant_cavity=BUOYANT_CAVITY, buoyant_double_glazing=BUOYANT_DOUBLE_GLAZING)
+from .transient_buoyant_examples import TRANSIENT_BUOYANT_CAVITY, TRANSIENT_BUOYANT_GLAZING_WARMUP
+EXAMPLES.update(transient_buoyant_cavity=TRANSIENT_BUOYANT_CAVITY,
+                transient_buoyant_glazing_warmup=TRANSIENT_BUOYANT_GLAZING_WARMUP)
 from .transient_flow_examples import TRANSIENT_CHANNEL_STARTUP, TRANSIENT_DUCT_STARTUP3D
 EXAMPLES.update(transient_channel_startup=TRANSIENT_CHANNEL_STARTUP, transient_duct_startup3d=TRANSIENT_DUCT_STARTUP3D)
 from .mechanics_contact2d_examples import CONTACT_CYLINDER_ON_BLOCK, SLIDING_CYLINDER_ON_BLOCK
@@ -329,6 +332,8 @@ EXAMPLES.update(species_tubular_reactor=SPECIES_TUBULAR_REACTOR,
                 species_channel_stokes_reactor=SPECIES_CHANNEL_STOKES_REACTOR)
 from .mechanics_fracture2d_examples import PHASE_FIELD_EDGE_CRACK
 EXAMPLES.update(phase_field_edge_crack=PHASE_FIELD_EDGE_CRACK)
+from .mechanics_laminate_damage2d_examples import LAMINATE_DAMAGE_OPEN_HOLE, LAMINATE_DAMAGE_STRIP
+EXAMPLES.update(laminate_damage_strip=LAMINATE_DAMAGE_STRIP, laminate_damage_open_hole=LAMINATE_DAMAGE_OPEN_HOLE)
 from .thin_film2d_examples import THIN_FILM_JOURNAL_BEARING, THIN_FILM_SQUEEZED_PLATE, THIN_FILM_THRUST_PAD
 EXAMPLES.update(thin_film_journal_bearing=THIN_FILM_JOURNAL_BEARING, thin_film_thrust_pad=THIN_FILM_THRUST_PAD,
                 thin_film_squeezed_plate=THIN_FILM_SQUEEZED_PLATE)
@@ -342,3 +347,11 @@ EXAMPLES.update(thermoviscous_slit=THERMOVISCOUS_SLIT, thermoviscous_resonator=T
                 thermoviscous_microphone_gap=THERMOVISCOUS_MICROPHONE_GAP)
 from .fsi2d_examples import FSI_FLAP_STARTUP, FSI_FLAP_STEADY
 EXAMPLES.update(fsi_flap_steady=FSI_FLAP_STEADY, fsi_flap_startup=FSI_FLAP_STARTUP)
+from .richards2d_examples import RICHARDS_RAIN_DITCH
+EXAMPLES.update(richards_rain_ditch=RICHARDS_RAIN_DITCH)
+from .compressible_flow2d_examples import COMPRESSIBLE_WEDGE_OBLIQUE_SHOCK
+EXAMPLES.update(compressible_wedge_oblique_shock=COMPRESSIBLE_WEDGE_OBLIQUE_SHOCK)
+from .mhd2d_examples import (MHD_CHANNEL_BRAKE2D, MHD_DUCT_LITHIUM_HUNT, MHD_DUCT_THICK_WALLS,
+                             MHD_PUMP2D)
+EXAMPLES.update(mhd_duct_lithium_hunt=MHD_DUCT_LITHIUM_HUNT, mhd_duct_thick_walls=MHD_DUCT_THICK_WALLS,
+                mhd_channel_brake2d=MHD_CHANNEL_BRAKE2D, mhd_pump2d=MHD_PUMP2D)

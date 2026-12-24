@@ -41,8 +41,8 @@ at the bottom, middle and top of every ply. `mechanical_stress` (from N and M) a
 `thermal_stress` (from the temperature at N = M = 0) are kept apart; `stress` is their sum.
 
 `temperature_change` is measured from the stress-free temperature, usually the cure
-temperature, so it is **negative** after cooling. A ply without `linear_expansion_coefficient` counts as not
-expanding, with a warning.
+temperature, so it is **negative** after cooling. Every ply then needs its `linear_expansion_coefficient`;
+give 0 for one that does not expand.
 
 `recover_ply_stresses` needs the plies, the temperatures and a shell's axis again. It checks them:
 if they do not reproduce the result's forces from its strain and curvature to 1e-8, it refuses.
@@ -178,11 +178,13 @@ settles; if it does not, use it only to compare designs on the same mesh.
 - **Thin constrained plies.** A 90° ply held between others cracks later than the same ply alone. For the
   [0/90]s glass laminate below, tests give 159 MPa and the calculation 79 MPa.
 - **Gradual softening.** Cracks multiply over a range of load; here a ply drops at once.
+  [Damage with fracture energies](laminate_crack_band.md) softens a ply gradually.
 - **Delamination, free edges and splitting.** There is no interlaminar stress in this module.
 - **Nonlinear shear.** It governs ±45 and ±55 laminates; do not trust their ultimate load or strain.
 - **The path after the ultimate load**, and any dynamic effect.
 - **A structure's ultimate load independent of the mesh**, as above. `progressive_failure` for one section has no
   mesh; it also has no neighbours to take the load.
+  [Damage with fracture energies](laminate_crack_band.md) depends far less on the mesh.
 
 ## Validation
 

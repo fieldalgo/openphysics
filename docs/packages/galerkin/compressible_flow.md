@@ -1,15 +1,20 @@
-# 2D compressible flow: the Euler equations of an ideal gas
+# 2D compressible flow: the Euler and Navier–Stokes equations of an ideal gas
 
 **English** | [한국어](../../locales/ko/pages/packages/galerkin/compressible_flow.md)
 
 `galerkin.compressible_flow` is galerkin's first density-based solver for high-speed gas flow. It solves the 2D
 Euler equations of a calorically perfect ideal gas on triangle meshes, with shocks, contact discontinuities and
-expansions, in SI units, per metre of depth. Viscosity, heat conduction and no-slip walls are not part of it yet.
+expansions, in SI units, per metre of depth. With a `transport_model` it solves the laminar Navier–Stokes equations:
+viscous stresses, heat conduction and no-slip walls (stage 2, [below](#viscous-flow-stage-2)).
 
 ```python
 from galerkin.compressible_flow import (IdealGas, AIR, SupersonicInflow, SupersonicOutflow, SubsonicInflow,
-    SubsonicOutflow, SlipWall, Periodic, solve_compressible_flow_2d, CompressibleFlowPositivityError)
+    SubsonicVelocityInflow, SubsonicMassFluxInflow, SubsonicOutflow, SlipWall, NoSlipWall, Periodic, ConstantTransport, SutherlandTransport,
+    solve_compressible_flow_2d, CompressibleFlowPositivityError)
 ```
+
+As a document: [compressible flow documents (`flow.compressible2d`)](../simcase/compressible_flow2d.md), which map
+their boundary maps one to one to these conditions and name a misused condition.
 
 **Why it lives in galerkin.** A cell-centred finite-volume scheme is the discontinuous Galerkin method of degree 0:
 the solution is the L2 projection onto piecewise constants, and the elements are coupled by a numerical flux on
@@ -52,7 +57,44 @@ nothing beyond NumPy and SciPy.
   the gas inside a `SupersonicInflow` is no longer supersonic toward the domain (a shock or a back pressure has
   reached the inlet, which then fixes a state the flow cannot take), the message says so instead.
 - **Steady flows** are reached by time marching to an end time you choose. `density_residual` (the area-weighted RMS
-  of `d rho/dt` at the start of every step) shows how far the run is from steady.
+  of `d rho/dt` at the start of every step) shows how far the density is from steady; it says little about a
+  viscous layer still developing at nearly constant density (Couette at 5 % of its viscous time: 2e-6, while the
+  wall shear was 3.6 % of its final value), so watch the wall values or the velocity there too.
+
+### Viscous flow (stage 2)
+
+- **Equations.** With `transport_model` the momentum and energy fluxes gain the viscous stress
+  `tau = mu (grad u + grad u^T - 2/3 (div u) I)` (Stokes' hypothesis, no bulk viscosity), the work `tau u` and the
+  heat flux `-k grad T`.
+- **Transport properties, given by you; there are no default values.** `ConstantTransport(dynamic_viscosity,
+  thermal_conductivity)`, or `SutherlandTransport(reference_dynamic_viscosity, reference_temperature,
+  sutherland_temperature, prandtl_number)`: `mu = mu_ref (T/T_ref)^(3/2) (T_ref + S)/(T + S)` and
+  `k = mu c_p / Pr`. Take the coefficients from a source; the tests use White's values for air (*Viscous Fluid
+  Flow*, 3rd ed., table 1-2: 1.716e-5 Pa s, 273 K, 111 K) and say so.
+- **Edge gradients.** The average of the two cells' unlimited least-squares gradients of `(u, v, T)`, with its
+  component along the centroid-to-centroid direction replaced by the difference quotient (the edge-normal
+  correction). `mu` and `k` on an edge come from the mean of the two cells' temperatures.
+- **No-slip walls.** `NoSlipWall(prescribed_velocity=None, prescribed_temperature=None)`: a wall at rest or moving
+  along itself, isothermal or (None) adiabatic. The inviscid ghost mirrors the velocity about the wall's
+  (`2 u_w - u`); the wall edge always uses HLLC and passes only the wall pressure (its mass and energy fluxes are
+  zero and its momentum flux keeps only its normal part), so the inviscid flux adds no friction of its own (before
+  this, HLLE there, or the carbuncle remedy's HLLE next to a shock, made a tangential traction several times the
+  viscous shear). A wall velocity with a part normal to the wall is refused. With `riemann_solver="hlle"` and a
+  transport model a `RuntimeWarning` says that HLLE's own dissipation can swamp a resolved layer (in a 5-cell layer
+  at M 1.5 the wall shear is 51 % off HLLC's). The viscous flux takes the cell's gradient with its normal part replaced by the one-sided
+  difference to the wall value (zero for the temperature of an adiabatic wall). It is first order in the wall
+  distance; for profiles with zero curvature at the wall, such as Blasius', it is better (N0).
+- **Corners and the limiter.** Where two walls with different conditions meet, each edge uses its own wall, and the
+  corner cell's gradient takes no wall data (no ghost enters the least-squares stencil). The velocity jump at a
+  moving-wall corner is left to the cells. The limiter acts on the inviscid reconstruction only; the viscous
+  gradients are unlimited, and an adiabatic wall's heat flux is zero whatever the limiter does.
+- **Other boundaries** carry no viscous flux (in/outflow, slip walls, periodic pairs carry theirs as interior
+  edges).
+- **Time step.** `dt = courant_number · min r_in^2 / (r_in (|u| + c) + 2 nu_eff)`, `nu_eff = max(4/3, gamma/Pr) mu/rho`.
+  Explicit stepping is sensible up to a few 1e5 steps. **An implicit or dual-time method would be needed** (not in
+  this release) for free streams below M 0.1 (the acoustic step becomes tiny against the flow), for wall-resolved
+  meshes at Re_L ≥ 1e6 (Δy⁺ ≈ 1 makes the viscous limit `r^2/(2 nu)` govern), and for any case beyond about 2e5
+  steps.
 
 ### Boundary conditions
 
@@ -64,8 +106,11 @@ default wall). All of them are ghost states.
 | `SupersonicInflow(mass_density, prescribed_velocity, pressure)` | the given state |
 | `SupersonicOutflow()` | the boundary cell's average (extrapolation) |
 | `SubsonicInflow(total_pressure, total_temperature, flow_direction)` | the outgoing Riemann invariant `u_n + 2c/(gamma - 1)` from inside; the speed along `flow_direction` from it, `T0` and isentropy; `p` and `rho` from `p0`, `T0` |
+| `SubsonicVelocityInflow(prescribed_velocity, prescribed_temperature)` | `u` and `v` given, `T` given; `p` from the outgoing invariant with the inside entropy, `p_i (c*/c_i)^(2 gamma/(gamma - 1))` with `c* = c_i + (gamma - 1)/2 (u_n,i - u_n,b)`; `rho` from `p` and `T` |
+| `SubsonicMassFluxInflow(mass_flux, flow_direction, prescribed_temperature)` | `T` and the direction given; `p` and the speed together from the outgoing invariant with the inside entropy and `rho u_in = mass_flux` (`rho = p/(R T)`, `u_in` the inward normal speed) |
 | `SubsonicOutflow(pressure)` | `p` given; entropy and the outgoing invariant from inside (a supersonic edge takes the inside state) |
 | `SlipWall()` | the mirror state (normal velocity reversed) |
+| `NoSlipWall(prescribed_velocity=None, prescribed_temperature=None)` | velocity mirrored about the wall's (viscous solves only) |
 | `Periodic(tags=(first, second), translation)` | the matched cells across: edges of the two tags paired by `translation`, to 1e-9 of the edge length |
 
 The subsonic and slip conditions take the reconstructed edge state from inside. `SupersonicOutflow` takes the cell
@@ -93,10 +138,40 @@ depends on the mesh:** in the 1 × 0.1 channel of 40 × 4 split squares the shoc
 1.03 times that pressure (1.02 times: at x = 0.975 after t = 3 and after t = 6, exact 0.942 and 0.885), and moves
 without the remedy (0.899 at t = 6); on 20 × 1 and 20 × 2 cells it stays at 1.05 times (0.975 and 0.959 at t = 3,
 exact 0.857), and at Mach 1.2 on 40 × 2 cells too (0.973 at t = 6, exact 0.84); on 80 × 4 cells it is exact
-(0.857). **The run warns then:** at the end, a `SubsonicOutflow` whose pressure is above the normal-shock pressure
-of gas still supersonic toward it within two cell layers of its edges raises a `RuntimeWarning` with the tag, that
-the shock may be held by the mesh; a finer mesh at the outlet lets it move. A shock that has moved away, and a
-supersonic exit below its normal-shock pressure, are not warned. At a lower pressure the exit stays supersonic and the pressure has no effect: those edge-stages are counted in
+(0.857). **The run warns then.** At the end, at each `SubsonicOutflow` edge where the pressure pb acts (the boundary cell
+is subsonic toward it, or pb is above that cell's normal-shock pressure), each cell within four layers that is still
+supersonic toward the edge (normal Mach M_k ≥ 1) gives the shock pb drives into it, pb/p_k = 1 + 2γ/(γ + 1)(M_s² − 1),
+and the distance that shock must have moved upstream by the end, (M_s − M_k) c_k t_end. If the largest distance is
+more than two cells (2 √(2 A) of the boundary cell), a `RuntimeWarning` with the tag says that the shock may be
+held by the mesh; a finer mesh at the outlet lets it move. Gas over-expanded by a held shock has a lower p_k and a
+higher M_k; the largest distance over the cells decides. The distance comes from the gas next to the exit, not from
+the incoming stream, so it can warn earlier than the incoming stream would say: on the 1 m × 0.05 m document below
+the run warns at 2 ms already (the held structure has formed: shock at 0.978 m, exact 0.967 m; from the incoming
+stream the shock should have moved only 0.033 m, less than two cells), against the prediction written before the
+run, which said it would not. **Blind spot:** where the gas next to the exit gives two cells or less, a held shock is
+not warned; it cannot be told from one that moves. The rule counts time from the start of the run, so a run
+restarted from a held state is not warned if it is shorter than the time the driven shock needs for two cells,
+2 √(2 A) / ((M_s − M_k) c_k) (in the review's case about eight cell widths over the sound speed).
+
+This rule replaced two earlier forms that were silent on held shocks: the shock pressure of the gas within two
+layers (the held shock over-expands that gas: Mach 2.56 at 0.68 of the inflow pressure next to it, so its own shock
+pressure was above pb), then the same with a margin of 0.95 (silent on 1 m × 0.05 m at h = 50 mm, 64 triangles:
+0.974 m, exact 0.868 m at 8 ms and 0.504 m at 30 ms; the second layer was still inside the held shock). Written
+before the runs below, with predictions; all of them came out as predicted (a held shock stays within two cells of
+the exit while the exact one is further; a moving one is within three cells of the exact one, 25 runs):
+
+- **Warned, held** (39 runs): channels of 40 × 1, 40 × 2 and 40 × 3 squares and a perturbed Gmsh channel 1 × 0.1 at
+  h = 0.025, Mach 1.2, 2, 3 at 1.02 and 1.05 times (where held); the sweep on 40 × 2 squares, Mach 1.1, 1.2, 1.5,
+  2, 3 at 1.005, 1.01, 1.02, 1.05 (held in every case but Mach 3 at 1.05), each run until the exact shock has moved
+  0.2 (eight cells) or to t = 20.
+- **Not warned, moving:** every case at 1.1 times, Mach 3 at 1.05 on 2 and 3 cells across, and the Gmsh channel at
+  Mach 1.2 and 2 at 1.05; the moving shock at 1.1 on 80 × 4.
+- **Not warned, quiet:** supersonic exits at 0.96–0.99 times (only the "no effect" warning); shock tubes with a
+  `SubsonicOutflow` at the ambient pressure (gas at rest, left half at 5, 30 and 200 times the pressure; only the
+  "no effect" and backflow warnings); a 10° wedge with a `SubsonicOutflow` below its shock pressure; the nozzle
+  started supersonic at pb/p0 = 0.752.
+
+A shock that has moved away, and a supersonic exit below its normal-shock pressure, are not warned. At a lower pressure the exit stays supersonic and the pressure has no effect: those edge-stages are counted in
 `ignored_outflow_pressure_edge_stages` and a `RuntimeWarning` names the tag. Use `SupersonicOutflow` for a
 supersonic exit. Start a nozzle from a state that the back pressure decides, and check the warning: a nozzle
 started supersonic at a back pressure that should hold a shock inside used to keep its supersonic exit.
@@ -109,10 +184,50 @@ is counted in `outflow_backflow_edge_stages`, and a `RuntimeWarning` names the t
 **A `SubsonicInflow` whose `flow_direction` does not point into the domain** at any of its edges is refused before
 the first step, with its tag.
 
+**`SubsonicVelocityInflow`** gives the velocity and the temperature, and takes the pressure from inside. Use it where
+you know the inflow speed (low-speed flow, or a comparison with an incompressible run that prescribes it). It
+carries no viscous or heat flux, like the other inflow and outflow conditions. Before the first step it refuses,
+with its tag:
+
+- a velocity that does not point into the domain at any of its edges (along the boundary or zero included; for a
+  wall use `SlipWall` or `NoSlipWall`);
+- a normal inflow speed at or above the sound speed of the given temperature (use `SupersonicInflow`, which needs
+  the pressure too). A supersonic speed along the boundary with a subsonic normal part is allowed.
+
+Gas next to it moving outward, toward the inlet (by more than 1e-3 of its sound speed), is counted in
+`velocity_inflow_backflow_edge_stages`, and a `RuntimeWarning` names the tag: the inlet then pushes like a piston.
+This is gas leaving through the inlet, or a start-up overshoot: air at 600 m/s inside with an inlet at 50 m/s
+moves away from the inlet, but the strong expansion briefly gives edge states moving outward at up to 24 m/s
+(130 edge-stages in the first 2 ms on 20 × 2 cells).
+Where the gas inside moves away from the inlet so fast that the ghost pressure would be 0 or less
+(`u_n,i - u_n,b <= -2 c_i/(gamma - 1)`, a vacuum), the solve raises `CompressibleFlowPositivityError` with the tag,
+the boundary cell and the stage; nothing is clipped.
+
+**A velocity inlet fixes the inlet Mach number.** With the velocity and the temperature given, the inlet Mach number
+is `|u_n,b| / sqrt(gamma R T_b)`, whatever the pressure. Anything else that fixes the Mach number in the domain, such
+as a choked throat (Mach 1 there, so the mass flux per throat area is set by the totals), has to agree with it
+through the area ratio; when they disagree there is no steady state, and the run does not settle.
+
+**`SubsonicMassFluxInflow`** gives the mass flux into the domain (kg/(m^2 s), `rho` times the inward normal speed),
+the flow direction and the temperature. The pressure and the speed come from inside together: on the inside state's
+outgoing invariant with its entropy, the one state whose `rho u_in` equals the flux (Newton's method on a function
+that is increasing and convex there; it always has that root). A `flow_direction` that does not point into the
+domain at any edge, a zero direction and a mass flux ≤ 0 are refused before the first step. Where that state would
+enter at or above the sound speed of the given temperature, no subsonic inflow carries the flux: the solve raises a
+`ValueError` with the tag, the boundary cell and the stage (use `SupersonicInflow`, or a smaller flux). Gas leaving
+through it is counted in `velocity_inflow_backflow_edge_stages` and warned, as for the velocity inlet.
+
 **These conditions reflect.** They are not non-reflecting. A sound wave reaching `SubsonicOutflow` comes back with
 its pressure amplitude reversed (reflection coefficient −1, the fixed pressure), and one reaching `SubsonicInflow`
 comes back with `−(1 − M)/(1 + M)` (−0.54 at M = 0.3, the fixed `p0` and `T0`); B1 below measures both. Put the
 boundaries far enough away, or run long enough, for the reflected waves to leave.
+
+**`SubsonicVelocityInflow` reflects with +1** at every subsonic Mach number (a hard inlet: the pressure doubles
+there), and its fixed temperature sends in an entropy wave, `rho'/rho = 2 (gamma - 1)/gamma p'/p` (0.571 at
+gamma 1.4). With a `SubsonicOutflow` (−1) at the other end, the box is a quarter-wave resonator: the product of the
+two coefficients is 1 in size, so sound is damped only by the scheme, and the longest period is twice the acoustic
+round trip. VI2 below measures +1. **`SubsonicMassFluxInflow` reflects with `(1 − gamma M)/(1 + gamma M)`** at a
+fixed temperature (0.754 at M 0.1, 0.408 at M 0.3; VI2b measures them), so a box with it loses sound at its ends.
 
 ## Inputs
 
@@ -125,6 +240,7 @@ boundaries far enough away, or run long enough, for the reflected waves to leave
 | `boundary_conditions` | {tag: condition}, every boundary tag |
 | `end_time`, `output_times` | s; the result holds `0`, the output times and `end_time` |
 | `courant_number` | in (0, 1], default 0.5 |
+| `transport_model` | None (Euler) or a `ConstantTransport` / `SutherlandTransport` (Navier–Stokes) |
 | `riemann_solver`, `carbuncle_remedy` | `"hllc"` or `"hlle"`; True or False |
 | `reconstruction`, `limiter` | `"linear"` or `"constant"`; `"venkatakrishnan"`, `"barth_jespersen"` or `"none"` |
 | `max_steps` | a ValueError when reached before `end_time` |
@@ -149,7 +265,13 @@ keyword only.
 | `density_residual` | kg/(m^3 s) | (steps,) area-weighted RMS of `d rho/dt` at the start of each step |
 | `boundary_impulse_per_depth`, `boundary_tags` | N s/m, — | (B, 2) the momentum passed out through each tag over the run (on a slip wall, the time integral of the pressure force on it) |
 | `step_count`, `first_order_cell_stages`, `first_order_cells` | — | as above |
-| `extrapolated_inflow_edge_stages`, `clipped_inflow_edge_stages`, `ignored_outflow_pressure_edge_stages`, `outflow_backflow_edge_stages` | — | boundary misuse counts (Boundary conditions); 0 in a correct use |
+| `wall_edge_midpoints` | m | (W, 2) the NoSlipWall edges |
+| `wall_traction` | Pa | (K, W, 2) force per area of the gas on the wall, pressure and viscous |
+| `wall_shear_stress` | Pa | (K, W) `mu du_t/dn` into the gas, `t = (-n_y, n_x)` of the outward normal `n` (on a lower wall, t = +x) |
+| `inward_heat_flux` | W/m^2 | (K, W) heat flux from the wall into the gas |
+| `extrapolated_inflow_edge_stages`, `clipped_inflow_edge_stages`, `ignored_outflow_pressure_edge_stages`, `outflow_backflow_edge_stages`, `velocity_inflow_backflow_edge_stages` | — | boundary misuse counts (Boundary conditions); 0 in a correct use |
+| `misuse_edge_stages_by_tag` | — | the same four counts per boundary tag, {count name: {tag: edge-stages}}; tags with none are left out |
+| `misuse_edge_stages_by_tag_at_times` | — | (K,) the same, cumulative from the start, at each instant of `time` (the change over the last interval shows whether a misuse is still going on) |
 
 Arrays are read-only.
 
@@ -246,18 +368,174 @@ ghost helped (the latter is unstable). Prescribe the state (`SupersonicInflow`) 
   0.5 and 0.6), the Q1 nozzle and mesh, the X1 reference grid (1200 × 1200, 890 s; 1600 × 1600 was over the 30-minute
   budget) and our X1 ladder (n = 50, 100, 200; 400 was over the budget), and the B1 probe method.
 
+### Viscous validation (stage 2)
+
+Registered before the viscous code, with three amendments (the second before the cylinder runs, the third, N4′ and
+N5′ on a longer plate, after the N4 and N5 results and before their own runs). References: exact
+solutions (wall fluxes of quadratic profiles, the decaying shear wave, compressible Couette flow with viscous heating,
+integrated in the tests), the compressible flat-plate similarity solution in the Howarth–Dorodnitsyn variables with
+the actual μ(T) (solved in the tests), and the repository's incompressible engine (`galerkin.navier_stokes`,
+Taylor–Hood) for the cylinder. **No external flow solver was compared:** PyFR could not be run on this machine, and
+the incompressible engine, from the same repository, is not a fully independent reference. Sutherland's law uses
+White's coefficients for air (*Viscous Fluid Flow*, 3rd ed., table 1-2).
+
+**Setup.** As above; tests: `tests/galerkin/test_compressible_flow_viscous.py`.
+
+| Id | Case | Gate | Measured |
+|---|---|---|---|
+| N0 | Quadratic u(y), T(y) at the centroids; wall shear and heat flux at the wall edges; aspect ratios 1, 10, 100, right-angle and perturbed splits; ny = 8, 16, 32 | AR 1 and 10: within 2 % at ny = 16, order ≥ 0.9; AR 100 reported (10 %) | right-angle: shear 1.04e-2, heat 1.39e-2; perturbed: 1.18e-2, 1.57e-2; order 1.0 at every aspect ratio: met |
+| N1 | Decaying shear wave, periodic box, M ≈ 0.1, ε = 1e-3, n = 16, 32, 64 | decay rate within 1 % at n = 64; L2(u) order ≥ 1.8, structured and perturbed | rate error 4.0e-4 (structured) and −3.7e-4 (perturbed); orders 2.27, 2.02 and 2.08, 1.89: met |
+| N2 | Couette flow with viscous heating (M 0.5 on the wall sound speed), both plates isothermal, ny = 8, 16, 32; started from the exact solution and marched to t = 5, about 3 % of the viscous time H²/ν (so it checks that the discrete steady state stays near the exact one, not the approach to it) | u, T within 1e-3 at ny = 32; order ≥ 1.8; wall heat flux within 1 % | T 8.6e-3, 1.8e-3, 4.4e-4 of the rise (orders 2.22, 2.06); heat 2.1e-4; u 3e-5 at every level (the exact u is linear, so its order is not decidable): met |
+| N3 | The same with an adiabatic lower plate | adiabatic wall temperature within 0.5 %; heat flux at the isothermal plate within 1 % | wall temperature 9.4e-7 of the rise; heat 1.1e-4; the adiabatic wall's flux exactly 0: met |
+| N4 | Flat plate, M 0.2, Re_L 1e4, adiabatic, constant μ, k; plate from x = 0 to the outlet at x = L; dy_wall 8e-3, 4e-3, 2e-3 L (aspect ratio 10) | c_f √Re_x within 3 % over 0.4 ≤ x/L ≤ 0.8 at the finest level, errors falling (0.2–0.4 reported) | **4.9 %, 2.8 %, 3.1 % (0.2–0.8: 8.8 %, 4.3 %, 3.1 %): registered, not met** |
+| N5 | Flat plates, M 2 and 5, Re_L 1e5, Sutherland, Pr 0.72, adiabatic and isothermal (T_w = T∞); dy_wall 4e-3, 2e-3, 1e-3 L | over 0.2–0.8 at the finest level, errors falling: c_f √Re_x within 3 %; adiabatic wall temperature within 1 %; isothermal Stanton √Re_x within 5 % | **c_f 7.9 % (M 2 adiabatic), 8.2 % (M 2 isothermal), 11.5 % (M 5 adiabatic), 8.7 % (M 5 isothermal); Stanton 7.0 % and 7.4 %: registered, not met.** Wall temperature: M 2 4.0 %, 3.1 %, 0.84 %: met; M 5 4.5 %, 1.3 %, 1.06 %: **registered, not met** |
+| N4′ | Flat plate continued to x = 1.6 L (amendment 3), M 0.2, Re_L 2e4, adiabatic; dy_wall 8e-3, 4e-3, 2e-3 L | as N4 | 18.8 %, 2.4 %, 0.22 % (0.2–0.8: 46 %, 4.2 %, 1.1 %); 1,784 s at the finest, with short test runs beside it: met |
+| N5′ | The same plate, M 3, Re_L 1e5, Sutherland: adiabatic, and isothermal at T_w/T∞ = 2; dy_wall 4e-3, 2e-3, 1e-3 L | as N5 | **not evaluated: the finest runs took 2,303 s (its first 14 minutes beside one short test process) and 2,207 s alone (budget 1,800 s).** Reported: adiabatic c_f 7.3 %, 2.5 %, 5.1 %, wall temperature 7.1 %, 3.0 %, 0.94 %; isothermal c_f 7.4 %, 1.7 %, 3.5 %, Stanton 39 %, 4.8 %, 3.2 %; wall pressure 3–9 % above p∞ |
+| N6 | Cylinder, Re 20, M 0.1, against `galerkin.navier_stokes` on the same mesh (wall cell 0.1 D, 2,249 triangles), t = 40 D/U | C_D within 2 %, recirculation length within 3 % | **C_D 1.969 against 2.307 (−14.6 %), L_r 0.775 D against 0.901 D (−14.0 %): registered, not met** |
+| N7 | Closed box of adiabatic walls, random smooth state, ≥ 200 steps | mass, energy ≤ 1e-13; momentum change minus the wall impulse ≤ 1e-12 | 6.6e-15, 5.4e-15; 1.8e-16: met |
+| N8 | Uniform state with transport, periodic | ≤ 1e-12 after 200 steps | 1.1e-16 after 216 steps: met |
+| N9 | `transport_model=None` | stage-1 results bit-identical | bit-identical: met |
+| N10 | Refusals: μ, k, Pr, T_ref, S ≤ 0; a wall temperature ≤ 0; text and booleans; NoSlipWall without a transport model | refused before stepping | every case: met |
+| N11 | Injected defects: (a) edge-normal correction dropped; (b) viscous work missing; (c) k with Pr inverted; (d) wall velocity not mirrored | each detected by N0–N3 | Couette T error at ny = 8 (baseline 8.2e-3): (a) 4.5e-2, (b) 0.113, (c) 0.204, (d) 3.3e-2 (seen through T, not u): all detected. After the review's wall-flux change (below), (d) leaves the T error at 8.36e-3 against 8.23e-3: **(d) registered, not met**. After the edge-normal fix (below): baseline 8.62e-3; (a) 4.5e-2, (b) 0.112, (c) 0.203, (d) 8.75e-3 |
+| N12 | Cylinder, Re 40, on N6's mesh: C_D at M 0.2 and 0.1, extrapolated in M² to M → 0, against `galerkin.navier_stokes` (amendment 2) | within 2 % | **1.5259 and 1.5196, so 1.5175 at M → 0, against 1.7013 (−10.8 %): registered, not met.** L_r 1.947 D against 1.983 D (−1.8 %, reported) |
+
+**Measured before the review fixes.** N4 to N12 (and the post hoc plate runs below) were measured before the review's wall-flux and edge-normal fixes; N0, N2, N3 and N11 were measured again after them (N1's n = 64 values were not). The plate regression guard (N5's coarsest mesh, M 2 adiabatic, dy_wall 4e-3, 0.2–0.8 L; not a gate) moved from c_f 8.8 % and wall temperature 4.0 % to 16.5 % and 2.2 %. A re-run of the plates after the fixes is to be registered.
+
+**The edge-normal fix on the plates (*post hoc*, not gates).** The same runs before (centroid-line correction) and
+after the fix, adiabatic plates, two flow-through times, one thread, two runs at once. Errors are the largest
+over the window; wall temperature on the wall cells. Rows that got worse are in bold.
+
+| Plate | c_f 0.2–0.8 L | c_f 0.4–0.8 L | wall T 0.2–0.8 L | wall T 0.4–0.8 L |
+|---|---|---|---|---|
+| M 0.2, Re_L 1e4, constant μ, to 1.6 L, dy_wall 4e-3 (2,430 triangles) | 4.4 % → 2.1 % | **0.54 % → 2.1 %** | 0.035 % → 0.018 % | 0.012 % → 0.010 % |
+| M 2, Re_L 1e5, Sutherland, to 1.6 L, dy_wall 2e-3 (6,120 triangles) | 3.8 % → 2.1 % | 1.7 % → 1.3 % | 3.1 % → 1.2 % | 1.5 % → 0.76 % |
+| M 2, Re_L 1e5, Sutherland, to L, dy_wall 4e-3 (the regression guard) | **8.8 % → 16.5 %** | not measured | 4.0 % → 2.2 % | not measured |
+
+**N4 and N5, not met.** The cause was found *post hoc*: the registered plate runs to the outlet. With the plate
+continued to x = 1.6 L (Re_L and the windows unchanged) the errors fall with the mesh and, at the finest level, are:
+
+- N4: 0.27 % (5.7 %, 0.54 %, 0.27 %);
+- M 2 adiabatic: c_f 2.5 % and wall temperature 0.67 %;
+- M 2 isothermal: c_f 1.4 % and Stanton 0.60 %;
+- M 5 isothermal: c_f 1.6 % and Stanton 0.73 %.
+
+M 5 adiabatic keeps 6.7 % over 0.4–0.8, for a physical reason. Its wall pressure is above p∞ by 27 %, 18 %, 15 %
+and 12 % at x = 0.2, 0.4, 0.6 and 0.8 L. The viscous interaction parameter is χ̄ = M³/√Re_x = 0.88 to 0.44, and
+the weak-interaction estimate 1 + 0.31 χ̄ gives 1.19 at x = 0.4. So the zero-pressure-gradient similarity solution
+does not apply there: on a plate, compare with it only where χ̄ is small (within 2.5 % at χ̄ ≤ 0.06 here; 6.7 % at
+χ̄ = 0.44–0.88).
+
+**Keep the outlet behind the wall you measure.** With the outlet 0.2 L behind the last measured point (the plate
+running to the outlet), c_f was 3 % (M 0.2) to 8 % (M 2) off. With 0.8 L it was 0.3–2.5 %. Put the outlet at least
+0.8 of the measured length behind the last point you measure.
+
+**N6 and N12, not met: mostly the inlet.** The compressible `SubsonicInflow` holds the free stream's total pressure
+and temperature, and with the cylinder's blockage its inlet speed falls to 0.88–0.95 U, while the incompressible run
+prescribes U. Given the compressible run's inlet profile, the incompressible engine gives the following:
+
+- N12: C_D 1.4389 (M 0.2) and 1.4522 (M 0.1). The compressible values are then +6.0 % and +4.6 % above it
+  (+4.2 % at M → 0), and L_r is +12 % above it.
+- N6: C_D +3.6 % and L_r +6.4 %.
+
+The residual difference falls from M 0.2 to M 0.1. On this mesh it does not show the growth with 1/M that the
+amendment predicted for the flux's low-Mach dissipation. On the finer study mesh (wall cell 0.05 D, 3,284 triangles)
+it falls further:
+
+- C_D 1.5107 (M 0.2) and 1.5044 (M 0.1) against 1.7256, so −12.9 % at M → 0;
+- against the matched inlet, +3.3 % and +2.0 %, so **+1.5 % at M → 0**;
+- L_r within 0.7 % of the matched-inlet value.
+
+The M 0.1 run there took 120,732 steps and 3,174 s, over the 30-minute budget: a study run, not a verdict. C_D still moved by 1.8–5.9 % over the last 10 D/U (sound
+waves between the reflecting boundaries); the verdict uses t = 40, as registered. The runs took 616 s and 902 s alone, and 380 s for M 0.2 (2–3 minutes of it
+shared with one short script).
+**For drag at low Mach numbers, prescribe the same inflow in both models**, or compare at the same mass flow; an
+inlet that fixes the totals is not the same flow as one that fixes the velocity.
+
+**Cost of the plates.** The finest runs took 1,203–1,819 s with four runs on four cores. Alone they take 667–775 s,
+with the same steps and values. The measured step counts are 0.994–1.015 of those predicted from the time-step
+limit, except M 5 adiabatic at the finest level: 1.25, because the hot wall raises the sound speed near it.
+
 The tests assert the met clauses only; the assertions of the unmet ones are kept outside the test suite.
 
 **Study runs, not in the test suite.** The test suite keeps the cheaper levels: W1 and P1 at h = 1/40 and 1/80, V1 at
-n = 32 → 64 (one n = 128 case), K1 on a channel of nx = 100, Q1 at h = 0.1, X1 at n = 50 and 100, B1 at
-h = 1/400. The finest levels in the table above (W1, P1 at 1/160; V1 at 128 on the perturbed mesh and with the
-limiter; K1 at nx = 200; Q1 at h = 0.05; X1 at n = 200) and the five-period V1 run are study runs with the stage-1
+n = 32 → 64 (one n = 128 case), K1 on a channel of nx = 100, Q1 at h = 0.1, X1 at n = 50 and 100, R2 and R3 at
+h = 1/100 → 1/200, B1 at h = 1/400. The finest levels in the table above (W1, P1 at 1/160; V1 at 128 on the perturbed
+mesh and with the limiter; K1 at nx = 200; Q1 at h = 0.05; X1 at n = 200; R2 and R3 at 1/400) and the five-period V1 run are study runs with the stage-1
 code; their numbers are those above.
+
+### Velocity inlet validation
+
+Registered 2026-12-23 with amendment 1, before any code. Tests: `tests/galerkin/test_compressible_flow_velocity_inlet.py`.
+
+| Id | Case | Gate | Measured |
+|---|---|---|---|
+| VI1 | Free stream, M 0.5 at 30°, along a perturbed Gmsh channel, `SubsonicVelocityInflow`, `SubsonicOutflow`, slip walls, 200 steps | every primitive ≤ 1e-12 (velocities over c∞) | ≤ 1.0e-15: met |
+| VI2 | B1's channel (h = 1/400) at M 0.3 and 0.1 with the new inlet and `SubsonicOutflow`, 2,000 uniform steps; a pressure pulse of 1e-4 sent to the inlet, B1's probe | uniform to 1e-11; reflected/incident within 0.05 of +1 at both M | uniform 1.9e-14 and 4.1e-14; R 0.9996 and 0.998: met. Reported: the entropy wave's ρ'/ρ over p'/p 0.559 at M 0.3 (predicted 0.571); at M 0.1 it does not reach the probe within the run |
+| VI3 | The channel (h = 1/50) at M 0.3 from a uniform state at T∞, inlet T_b = 1.1 T∞, to 1.5 flow-throughs | behind the contact T within 1e-3 of T_b, u within 1e-3 of U; backflow count 0 | T 1.2e-14, u 2.9e-14; 0: met |
+| VI4 | Re 40 cylinder, mesh A (wall cell 0.1 D, 2,249 triangles), M 0.2 and 0.1, t = 40 D/U, both forms; the verdict with the velocity form (amendments 1 and 2) | X(0) = (4 X(0.1) − X(0.2))/3: C_D within 2 % of 1.7013; L_r within 3 % of 1.983 D | **C_D 1.8036 and 1.9256, so 1.9663 (+15.6 %): registered, not met.** L_r 2.089 and 2.047 D (+5.3 % and +3.2 % at each M), so 2.034 D at M → 0 (+2.5 %): met; the extrapolation of values at one instant of an oscillation of ±10 % does not measure the scheme (below) Reported below: the fluctuation, the mass-flux form, the time mean |
+| VI1b | VI1 through `SubsonicMassFluxInflow` (flux ρ∞ U along the channel) | as VI1 | ≤ 1.0e-15: met |
+| VI2b | VI2's channel with `SubsonicMassFluxInflow` at M 0.1 and 0.3 | uniform as VI2; reflected/incident within 0.05 of (1 − γM)/(1 + γM) | uniform 4.1e-14 and 2.0e-14; R 0.7530 against 0.7544 and 0.4083 against 0.4085: met |
+| VI5 | Refusals: velocity outward, along the boundary or zero; supersonic normal speed; T_b ≤ 0; text, booleans, wrong lengths, a missing argument; the vacuum case | refused before stepping; the vacuum case raised at its stage | every case: met (the vacuum case: `CompressibleFlowPositivityError` at stage 1 of step 0) |
+| VI6 | VI2 at M 0.3 scaled to SI (ρ × 1.2, p × 1e5, lengths × 1e-3, R 287.05) | ≤ 1e-10 relative in ρ, u, v, p | 9.5e-14: met |
+| VI7 | Existing cases without the new condition: Sod (HLLC and HLLE), Toro 3, a subsonic periodic channel, Quirk, two Couette runs, two plates; and the default test selection of the compressible flow files | bit-identical to outputs stored before the change; the new counter 0 | identical (SHA-256 of every result array); the default selection passes: met |
+| VI8 | Injected defects: (a) J+ sign flipped; (b) the temperature ignored; (c) the tangential velocity dropped; (d) the given T used for c*; (e) the direction check removed | each detected by its named gate | (a) VI2 R −0.84; (b) VI3 T error 0.091; (d) the ghost check fails; (e) the outward velocity runs: detected. **(c) registered, not met: VI1 does not see it** (deviation 1.0e-15), because its stream runs along its channel, normal to the inlet, with no tangential part. Post hoc: a free stream at 30° across the inlet with periodic sides sees it (0.26; 2.5e-16 without the defect) |
+| VI5b | Refusals of the mass-flux form: direction outward, along the boundary or zero; flux ≤ 0; T ≤ 0; text, booleans, wrong lengths, a missing argument; a flux no subsonic inflow carries | refused before stepping; the last at its stage | every case: met |
+| Ghost | Amendment 1: for 50 random inside states moving unlike the given velocity, the ghost pressure against p_i (c*/c_i)^7 computed from J+ | within 1e-12 relative | 1.8e-15: met |
+| Ghost (mass flux) | For random inside states: the ghost's ρ u_in against the flux, its (p, u_n) on the inside invariant with the inside entropy, ρ = p/(R T), the velocity along the direction (not registered; a check of the construction) | within 1e-12 relative | 6.7e-15: met (a check, not a gate) |
+| VI9 | Cost | VI1–VI3, VI5–VI7 ≤ 120 s per test file's default selection; each VI4 run ≤ 30 minutes alone | the default selection 13.6 s (VI2 with VI6, 285 s, VI2b, 207 s, and VI8, 43 s, are on the slow list), one thread: met; VI4 not run yet |
+
+**VI4, not met: the resonator.** The judged mesh is mesh A (amendment 2: on mesh B neither Mach number fits 30 minutes,
+0.0253 and 0.0268 s per step alone, 2,290 and 3,320 s predicted to t = 40). The four mesh A runs took 591, 890, 636
+and 920 s (the first three beside test runs, load about 2; the fourth alone). What they show:
+
+| Form | M | C_D at t = 40 | fluctuation over 30–40 D/U | fitted period (D/U) | L_r (D) | mean inlet-cell speed |
+|---|---|---|---|---|---|---|
+| velocity | 0.2 | 1.8036 | 17.1 % (1.628 to 1.936) | 5.08 | 2.089 | 0.9994 U |
+| velocity | 0.1 | 1.9256 | 21.2 % (1.635 to 2.043) | 2.45 | 2.047 | 1.0006 U |
+| mass flux | 0.2 | 1.8112 | 1.4 % | 5.15 | 2.119 | 0.9938 U |
+| mass flux | 0.1 | 1.8032 | 1.6 % | 2.45 | 2.104 | 0.9985 U |
+
+- With the velocity inlet (+1) and the pressure outlet (−1) the box rings, as amendment 1 predicted, and C_D at
+  t = 40 is one instant of an oscillation of about ±10 %. The dominant period is a third of the longest
+  quarter-wave period (15 and 7.2 D/U): the third harmonic of the resonator, not its fundamental. The draft's trigger
+  for a relaxed outlet (a period within 10 % of 15 or 7.2 D/U) therefore does not fire as written, although the
+  fluctuation is acoustic.
+- The mass-flux form (R = (1 − γM)/(1 + γM)) damps it to 1.4–1.6 %: C_D 1.8005 at M → 0 (+5.8 %), L_r 2.096 D
+  (+5.7 %). Not a verdict (amendment 1 keeps it with the velocity form); reported.
+- *Post hoc*, the velocity form's mean C_D over 30–40 D/U is 1.8369 and 1.8092, so 1.8000 at M → 0 (+5.8 %), the
+  same as the mass-flux form. So the remaining difference, about +6 %, is not the inlet: it is close to the
+  matched-inlet difference of N12 on this mesh (+4.2 %), as the draft predicted (about +4 %).
+- The low-Mach warning came at M 0.1 (both forms), not at M 0.2. No inlet backflow was counted.
+- **Mesh B** (wall cell 0.05 D, 3,284 triangles; study runs, not judged; velocity form; 2,171 and 2,923 s, beside
+  test runs part of the time), next to mesh A:
+
+  | | mesh A | mesh B |
+  |---|---|---|
+  | C_D at t = 40, M 0.2 / 0.1 | 1.8036 / 1.9256 | 1.7783 / 1.9117 |
+  | extrapolated to M → 0 | 1.9662 (+15.6 %) | 1.9562 (+15.0 %) |
+  | fluctuation over 30–40 D/U, M 0.2 / 0.1 | 17 % / 21 % | 18 % / 23 % |
+  | mean over 30–40 D/U, M 0.2 / 0.1 (*post hoc*) | 1.8369 / 1.8092 | 1.8146 / 1.7865 |
+  | mean extrapolated to M → 0 | 1.8000 (+5.8 %) | 1.7771 (+4.5 %) |
+  | L_r at t = 40, M 0.2 / 0.1 (D) | 2.089 / 2.047 | 2.043 / 1.990 |
+  | the matched-inlet difference of N12 | +4.2 % | +1.5 % |
+
+  The values at one instant hardly depend on the mesh; the means fall with it, by about as much as the matched-inlet
+  difference does. So the error at an instant is the resonance, and the error of the mean is mostly the mesh.
 
 ## Limitations
 
-- Inviscid only (no viscosity, heat conduction or no-slip walls), 2D, one calorically perfect ideal gas.
-- Explicit time stepping with a global time step; steady states by time marching only.
+- 2D, one calorically perfect ideal gas; laminar only (no turbulence model), no bulk viscosity.
+- Explicit time stepping with a global time step; steady states by time marching only; the implicit range above.
+- The wall shear and heat flux are first order in the wall distance (N0), and need a resolved layer: with three
+  cells across a thermal layer the wall heat flux was 60 % off. Nothing warns about an unresolved layer, a cell
+  Reynolds number of 1e7 or more, or a Knudsen number near 1 (outside the continuum); check the resolution
+  yourself.
+- On stretched cells the wall fluxes stay first order (N0, aspect ratios to 100, a single evaluation). The edge
+  gradient is corrected along the edge normal: corrected along the line between the centroids instead, as before
+  the review, a 0.1 % temperature ripple in air at rest grew to 604 K on cells of aspect ratio 20 and a Couette
+  flow on cells of aspect ratio 1000 was 118 % off. Now the ripple decays (0.30 K to 4.2e-4 K) and the
+  Couette flow is within 0.23 % (two tests). How fast a ripple decays on thin cells against its exact rate is
+  not measured.
 - No positivity-preserving limiter: a state that loses positivity is refused, not repaired.
 - The default limiter leaves oscillations of 0.1–0.15 of the jump at weak shocks (p2/p1 ≈ 1.1); use
   `limiter="barth_jespersen"` there (above).

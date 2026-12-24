@@ -38,7 +38,7 @@ tools/studio_browser/model3d_tutorial_browser.mjs가 단계를 수행하고, 인
 
 ## 3. t_ox를 바꾸고 다시 실행해 비교하기
 
-**Parameters**를 골라 **t_ox**를 5 um으로 둡니다. 트리의 층은 *sub · 0–500 µm · oxide · 500–505 µm · top · 505–605 µm (covered in part by 2 (via))*가 되고, 도크 머리말은 이제 *Run 1 · the model changed since; press Run to update*로 읽힙니다. 같은 요소 크기에서 Mesh 1의 추정이 *size 40 µm · Estimate 25,000 tetrahedra · up to about 15 s*로 커집니다: 얇아진 산화막은 더 작은 요소로 메시됩니다.
+**Parameters**를 골라 **t_ox**를 5 um으로 둡니다. 트리의 층은 *sub · 0–500 µm · oxide · 500–505 µm · top · 505–605 µm (covered in part by 2 (via))*가 되고, 도크 머리말은 이제 *Run 1 · the model changed since; press Run to update*로 읽힙니다. 같은 요소 크기에서 Mesh 1의 추정이 *size 40 µm · Estimate 25,000 tetrahedra · about 9 s*로 커집니다: 얇아진 산화막은 더 작은 요소로 메시됩니다.
 
 **Run**을 다시 고르면 Messages가 *Run 2 complete: maximum 362.299 K in Si (top). Its results belong to that run; editing the model does not change them.*라고 말합니다. 가장 뜨거운 점은 이제 바깥 면이 아니라 윗 실리콘 안에 있고, 색 막대의 줄이 그렇게 말합니다: *Colours span the surface, 300–362.244 K. Hottest point 362.299 K is inside Si (top), not on the outer surface.* 실행 페이지는 *Mesh: 3,899 nodes, 19,571 tetrahedra (meshloom). These are the current inputs.*로 읽히고 다른 실행의 메시를 말합니다: *Run 1 has a different mesh: 6,774 tetrahedra (this run 19,571).*
 
@@ -52,7 +52,7 @@ Run 2의 결과를 보입니다. 보기 도구 막대의 **Section**과 **Apply*
 
 ## 5. 메시가 너무 촘촘할 때
 
-**Mesh 1**을 골라 **Element size**를 2 um으로 둡니다. Studio는 메시를 시작하기 전에 추정하며, 이 메시는 한도를 넘습니다. Mesh 1 페이지는 *Mesh is not available: see Messages.*로 읽히고, Messages는 *Component 1 needs about 19,057,500 tetrahedra; the limit is 600,000. Element size 14.2 µm: under a minute (estimated up to about 44 s). Finest allowed: 6.38 µm, about 599,783 tetrahedra (estimated up to about 6 min).*라고 말합니다. 첫 크기는 1분 안에 메시되고, 둘째는 한도가 받는 가장 촘촘한 크기입니다. 크기마다 요소 크기를 그 값으로 두는 버튼 *Use 14.2 µm*와 *Use 6.38 µm*가 있습니다. 추정 시간은 상한입니다(엔진의 추정은 잰 시간보다 높게 나옵니다).
+**Mesh 1**을 골라 **Element size**를 2 um으로 둡니다. Studio는 메시를 시작하기 전에 추정하며, 이 메시는 한도를 넘습니다. Mesh 1 페이지는 *Mesh is not available: see Messages.*로 읽히고, Messages는 *Component 1 needs about 19,057,500 tetrahedra; the limit is 600,000. Element size 10.2 µm: under a minute (estimated about 45 s). Finest allowed: 6.38 µm, about 599,783 tetrahedra (estimated about 3 min).*라고 말합니다. 첫 크기는 1분 안에 메시되고, 둘째는 한도가 받는 가장 촘촘한 크기입니다. 크기마다 요소 크기를 그 값으로 두는 버튼 *Use 10.2 µm*와 *Use 6.38 µm*가 있습니다. 시간은 사면체 수에서 추정한 것이며, 느린 컴퓨터에서는 더 걸릴 수 있습니다.
 
 거부의 **Details**는 *Mesh 1 of Component 1: its element size gives more tetrahedra than the limit, 600,000.*로 시작하고, 엔진의 코드와 추정 공식이 든 문장은 *For support* 아래에 있습니다. **Undo**를 골라 40 µm로 돌아갑니다.
 

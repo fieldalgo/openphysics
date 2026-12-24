@@ -99,6 +99,7 @@ Mechanics is linear and small-strain; heat-to-mechanics is one-way, with no mech
   steady and transient Darcy flow and quasi-static Biot consolidation on a rectangle or a 2d component, with time tables
 - [Phase-field brittle fracture of a 2D component (`mechanics.phase_field_fracture2d`)](../packages/simcase/mechanics_phase_field_fracture2d.md):
   one `2d` component, AT1 or AT2, a tension–compression split, the length scale and Gc with no default, straight initial cracks, a load path; damage, reactions and energies per step
+- [Experimental: a laminate pulled until it breaks (`mechanics.laminate_damage2d`)](../packages/simcase/mechanics_laminate_damage2d.md)
 - [3D frames (`mechanics.frame3d`, `mechanics.frame_modes3d`, `mechanics.frame_buckling3d`)](../packages/simcase/frame3d.md):
   frames of named nodes and members, written as JSON: statics, natural frequencies and linear buckling
 
@@ -114,9 +115,11 @@ Mechanics is linear and small-strain; heat-to-mechanics is one-way, with no mech
 - [Transient heat to quasistatic mechanics](../packages/galerkin/transient_thermal_mechanical.md)
 - [Piecewise-constant materials on named regions](../packages/galerkin/multimaterial.md)
 - [Two-dimensional steady Stokes (creeping) flow](../packages/galerkin/stokes.md); as a document: [2D flow documents (`flow.stokes2d`)](../packages/simcase/flow2d.md)
+- [Two-dimensional variably saturated flow in soils (Richards equation)](../packages/galerkin/richards.md) (van Genuchten and Gardner soils, seepage faces; as a document: [`flow.richards2d`](../packages/simcase/richards2d.md))
 - [Two-dimensional steady Navier–Stokes flow](../packages/galerkin/navier_stokes.md); as a document: [`flow.navier_stokes2d`](../packages/simcase/flow2d.md#navierstokes-flownavier_stokes2d)
 - [Two-dimensional RANS with the Spalart–Allmaras model](../packages/galerkin/rans.md) (experimental: the turbulent flat plate converges, but its c_f is not yet grid-converged within the registered 2 %)
 - [Two-dimensional steady natural convection (Boussinesq)](../packages/galerkin/buoyant_flow.md) (laminar; flow and heat solved together in fluid and solid regions)
+- [Two-dimensional transient natural convection (Boussinesq)](../packages/galerkin/transient_buoyant_flow.md) (laminar; BDF2 in time, restarts that continue BDF2)
 - [Steady two-dimensional fluid–structure interaction](../packages/galerkin/fsi.md) (a St. Venant–Kirchhoff solid in a laminar flow; steady only)
 - [Electrostatic actuation and pull-in in 2D](../packages/galerkin/electrostatic_actuation.md)
 - [Steady three-dimensional fluid–structure interaction](../packages/galerkin/fsi3d.md) (a hyperelastic solid in a laminar flow; steady only)
@@ -124,6 +127,7 @@ Mechanics is linear and small-strain; heat-to-mechanics is one-way, with no mech
 - [Three-dimensional steady Navier–Stokes flow](../packages/galerkin/navier_stokes3d.md); as a document: [`flow.navier_stokes3d`](../packages/simcase/flow3d.md#navierstokes-flownavier_stokes3d)
 - Transient Navier–Stokes flow as a document, 2D and 3D: [transient flow documents (`flow.transient_navier_stokes2d`, `flow.transient_navier_stokes3d`)](../packages/simcase/transient_flow.md)
 - Fluid–structure interaction as a document, 2D steady and transient: [fluid–structure documents (`fsi.steady2d`, `fsi.transient2d`)](../packages/simcase/fsi2d.md)
+- Liquid metal in a magnetic field as a document: [liquid-metal documents (`flow.mhd_duct2d`, `flow.mhd2d`)](../packages/simcase/mhd2d.md)
 - [Three-dimensional transient Navier–Stokes flow](../packages/galerkin/transient_navier_stokes3d.md)
 - [Small particles carried by a given flow](../packages/galerkin/particle_tracing.md)
 - [Two-dimensional plane-strain piezoelectricity](../packages/galerkin/piezoelectric.md)

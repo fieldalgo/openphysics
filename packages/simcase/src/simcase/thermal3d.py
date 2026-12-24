@@ -350,8 +350,12 @@ def source_keys(comp, route, regions, cx, source, path) -> dict:
             _refuse(f"the {route} route takes a region name or a feature id here; a named selection needs "
                     "the meshloom route", where, "E-SELECTION-UNKNOWN")
         elif feature is not None:
-            if route == "extrude":
-                out[key] = frozenset(regions)
+            if route == "extrude":                  # the layers, not a background that fills the rest of the height
+                from .geometry_document import clipped_layers
+                kept = clipped_layers(comp)[0]
+                out[key] = frozenset({lay.get("region") or lay.get("material") for _a, _b, lay in kept}) & regions
+                if not out[key]:
+                    _covered(key, where)
                 continue
             shared = [g.id for g in comp.features if g is not feature and g.region == feature.region]
             if shared:
@@ -527,9 +531,23 @@ FOOTPRINT_TRIANGLE_AREA = 3 * math.sqrt(3) / 4 * 0.6 ** 2
 EXACT_FOOTPRINT_TRIANGLES = 10_000
 
 
+def _background_part(comp) -> bool:
+    """Whether the component's background fills height that the layers leave (``layer_stack``)."""
+    from .geometry_document import clipped_layers
+    _kept, below, above = clipped_layers(comp)
+    return bool(below or above)
+
+
 def _extrude_size(comp, element_size) -> float:
+    """The one size of the extruded mesh: the layers' (the feature's, else ``mesh.element_size``), or the
+    background's when that is smaller and the background is meshed."""
     f = comp.features[0]
-    return _metres(f.mesh_size) if f.mesh_size is not None else float(element_size)
+    size = _metres(f.mesh_size) if f.mesh_size is not None else float(element_size)
+    if _background_part(comp):
+        own = comp.background.get("mesh_size")
+        if own is not None or element_size is not None:
+            size = min(size, _metres(own) if own is not None else float(element_size))
+    return size
 
 
 def _footprint(comp, h):
@@ -634,11 +652,13 @@ def build_thermal3d_mesh(document, component: str | None = None):
 
 
 def _element_size(data, comp):
-    """``mesh.element_size`` in m, as the document reader converts it (None when the feature gives one)."""
+    """``mesh.element_size`` in m, as the document reader converts it (None when the feature gives one and no
+    background is meshed that needs it)."""
     from .geometry_document import GeometryError
     size = None
-    if comp.features[0].mesh_size is None:
-        mesh = data.get("mesh") if isinstance(data.get("mesh"), dict) else {}
+    mesh = data.get("mesh") if isinstance(data.get("mesh"), dict) else {}
+    needed = comp.features[0].mesh_size is None
+    if needed or ("element_size" in mesh and _background_part(comp)):
         if "element_size" not in mesh:
             raise GeometryError("mesh.element_size: the meshine.extrude route needs an element size",
                                 path="mesh.element_size", code="E-CONTRACT")
@@ -1025,10 +1045,11 @@ def body_label(doc, mesh, route, which) -> str:
     and two bodies can share it, the names of the layers its tetrahedra lie in; "the body of a, b and c"
     for several."""
     if route == "extrude":
-        from .geometry_document import layer_stack
+        from .geometry_document import clipped_layers, layer_stack
         stack = layer_stack(doc.geometry_model, doc.component.name)
-        layers = [lay.get("name") or lay.get("region") or lay.get("material") for f in doc.component.features
-                  if f.type == "layers" for lay in f.data["layers"]]
+        kept, below, above = clipped_layers(doc.component)
+        layers = [lay.get("name") or lay.get("region") or lay.get("material") for _a, _b, lay in kept]
+        layers = ["background"] * bool(below) + layers + ["background"] * bool(above)
         levels = np.asarray(stack.levels, dtype=float) * 1e-12          # pm -> m, as the mesh
         z = np.asarray(mesh.nodes, dtype=float)[np.asarray(mesh.tets)[which]][:, :, 2].mean(axis=1)
         index = np.clip(np.searchsorted(levels, z) - 1, 0, len(layers) - 1)

@@ -289,10 +289,13 @@ def test_a_study_the_reader_refuses_is_refused_by_a_run_and_its_estimate(client,
 
 
 def test_an_error_in_a_study_the_reader_accepts_is_not_hidden(monkeypatch):
-    from simcase.studio import cad_parts, cad_study
+    from simcase.studio import cad_parts, cad_replay, cad_study
 
     def broken(*args):
         raise KeyError("a defect of ours")
     monkeypatch.setattr(cad_parts, "resolved", broken)
+    # the reader accepts the study (as the worker does for this document); without a worker installed the real
+    # replay refuses with CAD_WORKER, and the check would rightly return that refusal instead
+    monkeypatch.setattr(cad_replay, "replay", lambda doc: {"ok": True})
     with pytest.raises(KeyError, match="a defect of ours"):
         cad_study.check(document("plate", POTENTIALS, dict(kind="electric")), "study99", 1)

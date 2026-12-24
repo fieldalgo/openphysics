@@ -1,0 +1,81 @@
+{
+  "openphysics": "0.3",
+  "name": "Liquid lithium in a square duct across a magnetic field, conducting Hartmann walls (Ha 100)",
+  "geometry": {
+    "version": 1,
+    "components": {
+      "duct": {
+        "dimension": "2d",
+        "length_unit": "mm",
+        "depth": "1 m",
+        "domain": {
+          "xmin": -50,
+          "xmax": 50,
+          "ymin": -50,
+          "ymax": 50
+        },
+        "background": {
+          "material": "lithium"
+        }
+      }
+    }
+  },
+  "materials": {
+    "lithium": {
+      "dynamic_viscosity": "4.5e-4 Pa s",
+      "electrical_conductivity": "3e6 S/m",
+      "mass_density": "500 kg/m^3",
+      "source": "document values of the size of those of hot liquid lithium; not measured data"
+    }
+  },
+  "physics": {
+    "flow": {
+      "type": "flow.mhd_duct2d",
+      "magnetic_flux_density": [
+        "0 T",
+        "24.495 mT"
+      ],
+      "volumetric_flow_rate": "5e-5 m^3/s",
+      "wall_sheet_conductance": {
+        "bottom": "7500 S",
+        "top": "7500 S"
+      }
+    }
+  },
+  "mesh": {
+    "element_size": "5 mm",
+    "controls": [
+      {
+        "select": "bottom",
+        "near": "0.25 mm",
+        "far": "5 mm",
+        "refinement_distance": "15 mm"
+      },
+      {
+        "select": "top",
+        "near": "0.25 mm",
+        "far": "5 mm",
+        "refinement_distance": "15 mm"
+      },
+      {
+        "select": "left",
+        "near": "1.2 mm",
+        "far": "5 mm",
+        "refinement_distance": "12 mm"
+      },
+      {
+        "select": "right",
+        "near": "1.2 mm",
+        "far": "5 mm",
+        "refinement_distance": "12 mm"
+      }
+    ]
+  },
+  "study": {
+    "type": "single"
+  },
+  "results": {
+    "save_fields": true,
+    "plots": false
+  }
+}

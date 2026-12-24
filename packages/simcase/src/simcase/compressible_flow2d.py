@@ -1,0 +1,1235 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+
+"""``flow.compressible2d``: 2D compressible inviscid flow of an ideal gas (the Euler equations), as a document.
+
+A format 0.3 document with one version 1 component of dimension ``2d`` (planar, per metre of depth), meshed by
+``mesh.element_size`` on the region route of ``flow.stokes2d`` (``thermal_regions.build_region_mesh_03``), is solved
+by ``galerkin.compressible_flow.solve_compressible_flow_2d``: cell-centred finite volumes, one value per triangle,
+explicit SSP Runge-Kutta 3 time stepping. Study ``single`` is the steady use (march to the entry's ``end_time`` and
+keep the last state); study ``transient`` keeps the state at its times, the last of which is the end time.
+
+The gas is one material record with ``heat_capacity_ratio`` and ``specific_gas_constant`` (every region the same
+local record). The entry gives the initial state (``initial``, or ``initial_per_region``), the boundary maps
+``supersonic_inflow``, ``supersonic_outflow``, ``subsonic_inflow``, ``subsonic_outflow``, ``slip_wall`` and
+``periodic``, each mapped one to one to an engine condition, the ``scheme`` (the engine's defaults), ``end_time``,
+``max_steps``, ``maximum_cell_steps`` and ``accept``. Every boundary (domain sides, ``outer``, ``boundary_tags``) is
+in exactly one map; there is no default wall.
+
+Misuse of the in- and outflow conditions: what the document alone proves is an error before meshing (on a domain
+side) or after meshing and before the first step (any boundary); what depends on the evolving flow is a warning from
+the engine's misuse counts, per boundary tag. The predicted step count and work are reported before the first step
+(``I-EXPLICIT-COST``), warned above 2e5 steps or 2e8 cell-steps and refused above ``maximum_cell_steps``.
+
+The viscous keys (``no_slip_wall`` and the transport keys) are refused by name: they need the engine's viscous stage.
+Headless (Python and the CLI). See docs/packages/simcase/compressible_flow2d.md.
+"""
+
+from __future__ import annotations
+
+import math
+import re
+import time
+import warnings
+from dataclasses import dataclass, field
+from pathlib import Path
+
+import numpy as np
+
+from . import em_axisymmetric as common
+from . import results_common
+from .registry import PhysicsKind, register
+
+PHYSICS = "flow.compressible2d"
+KIND_NAME = "compressible_flow2d"
+RESULT_FORMAT = "flow.compressible2d-result-v1"
+FIELD_LAYOUT = "compressible2d-p0-v1"
+ENGINE = "galerkin.compressible_flow.solve_compressible_flow_2d"
+
+#: the boundary maps, in the order the engine's conditions are built
+MAPS = ("supersonic_inflow", "supersonic_outflow", "subsonic_inflow", "subsonic_outflow", "slip_wall", "periodic")
+#: the maps that are lists of boundary names (the others are objects keyed by boundary, ``periodic`` a list of pairs)
+LIST_MAPS = ("supersonic_outflow", "slip_wall")
+STATE_KEYS = ("mass_density", "velocity", "pressure")
+#: the engine's defaults of the scheme, echoed in defaults_applied
+SCHEME_DEFAULTS = {"courant_number": 0.5, "riemann_solver": "hllc", "carbuncle_remedy": True,
+                   "reconstruction": "linear", "limiter": "venkatakrishnan"}
+#: the engine's four boundary-misuse counts, read from its result per boundary tag
+MISUSE_COUNTS = ("extrapolated_inflow_edge_stages", "clipped_inflow_edge_stages",
+                 "ignored_outflow_pressure_edge_stages", "outflow_backflow_edge_stages")
+#: count -> (warning code, map) of the run-time misuse warnings
+MISUSE_WARNINGS = {"extrapolated_inflow_edge_stages": ("W-EXTRAPOLATED-INFLOW", "supersonic_outflow"),
+                   "clipped_inflow_edge_stages": ("W-INFLOW-CLIPPED", "subsonic_inflow"),
+                   "ignored_outflow_pressure_edge_stages": ("W-OUTFLOW-PRESSURE-IGNORED", "subsonic_outflow"),
+                   "outflow_backflow_edge_stages": ("W-OUTFLOW-BACKFLOW", "subsonic_outflow")}
+ENTERING = 1e-3              # inward speed over the sound speed that counts as gas entering (the engine's)
+LOW_MACH = 0.2               # the engine's low-Mach bound
+WEAK_SHOCK_RATIO = 1.3       # below this pressure ratio a jump is weak for the default limiter
+HELD_BAND = 1.03             # with the carbuncle remedy, a back pressure up to ~1.03 x the normal-shock pressure
+                             # leaves the shock held at the exit (the engine page's Limitations)
+SECONDS_PER_CELL_STEP = 4.8e-6   # the Euler rate of the engine page's R1 at h = 1/400 (84 s, 16,000 triangles)
+WARN_STEPS = 200_000
+WARN_CELL_STEPS = 200_000_000
+DEFAULT_MAXIMUM_CELL_STEPS = 2_000_000_000
+MAXIMUM_TIMES = 20_001
+STEP_FACTOR = 3              # max_steps default: 3 x the predicted steps ...
+STEP_FACTOR_AT_REST = 6      # ... and 6 x when a region of the initial state is at rest (amendment 1, A4)
+#: the viscous keys of the engine's stage 2, refused by name until it is merged
+_VISCOUS = "needs the engine's viscous stage (galerkin.compressible_flow stage 2), which this release does not have"
+VISCOUS_KEYS = ("no_slip_wall", "transport", "transport_model")
+VISCOUS_MATERIAL_KEYS = ("dynamic_viscosity", "thermal_conductivity")
+GAS_KEYS = ("heat_capacity_ratio", "specific_gas_constant")
+_SIDE_NORMALS = {"left": (-1.0, 0.0), "right": (1.0, 0.0), "bottom": (0.0, -1.0), "top": (0.0, 1.0)}
+
+
+def _refuse(message, path=None, code="E-CONTRACT"):
+    common.refuse(message, path, code)
+
+
+def _refuse_at_run(message, path, code):
+    """A refusal after meshing (before or during the engine's run): its text names the path and the code, as the
+    command line prints it (``<path>: <message> (<code>)``)."""
+    from physmat.units import Diagnostic
+    from .diagnostics import DocumentError
+    if code != "E-CONTRACT" and path and message.startswith(path + ": "):
+        message = message[len(path) + 2:]
+    raise DocumentError(message, diagnostics=[Diagnostic(code, path, message)])
+
+
+def _absolute_pressure(at, value, what):
+    """``E-DOMAIN`` at ``at`` unless ``value`` (Pa) is > 0: the document's pressures are absolute."""
+    if not value > 0:
+        _refuse(f"{at}: {what} must be > 0 Pa; pressures are absolute, not gauge (got {value:g} Pa)", at, "E-DOMAIN")
+
+
+# ----------------------------------------------------------------------------- slots
+
+def compressible_slots():
+    """The physics slots of ``flow.compressible2d`` (``simcase.slots``), data only."""
+    p = "physics.*{" + PHYSICS + "}"
+    obj = lambda pattern, **extra: {"pattern": f"{p}.{pattern}", "kind": "structural", "forms": ["OBJECT"], **extra}
+    lst = lambda pattern, **extra: {"pattern": f"{p}.{pattern}", "kind": "structural", "forms": ["LIST"], **extra}
+    q = lambda pattern, quantity, forms=("QS", "AV"), **extra: {"pattern": f"{p}.{pattern}", "kind": "quantity",
+                                                                "quantity": quantity, "forms": list(forms), **extra}
+    enum = lambda pattern, values, **extra: {"pattern": f"{p}.{pattern}", "kind": "enum", "values": list(values),
+                                             **extra}
+    out = [enum("type", [PHYSICS], required=True)]
+    for at in ("initial", "initial_per_region.*"):
+        out += [obj(at), q(f"{at}.mass_density", "initial_mass_density", required=True),
+                q(f"{at}.velocity", "initial_velocity", ("SL", "TA"), required=True),
+                q(f"{at}.pressure", "initial_pressure", required=True)]
+    out += [obj("initial_per_region"),
+            obj("supersonic_inflow"), obj("supersonic_inflow.*"),
+            q("supersonic_inflow.*.mass_density", "mass_density", required=True),
+            q("supersonic_inflow.*.prescribed_velocity", "prescribed_velocity", ("SL", "TA"), required=True),
+            q("supersonic_inflow.*.pressure", "prescribed_pressure", required=True),
+            lst("supersonic_outflow"), {"pattern": f"{p}.supersonic_outflow[]", "kind": "string"},
+            obj("subsonic_inflow"), obj("subsonic_inflow.*"),
+            q("subsonic_inflow.*.total_pressure", "total_pressure", required=True),
+            q("subsonic_inflow.*.total_temperature", "total_temperature", required=True),
+            q("subsonic_inflow.*.flow_direction", "flow_direction", ("SL",), required=True),
+            obj("subsonic_outflow"), obj("subsonic_outflow.*"),
+            q("subsonic_outflow.*.pressure", "prescribed_pressure", required=True),
+            lst("slip_wall"), {"pattern": f"{p}.slip_wall[]", "kind": "string"},
+            lst("periodic"), obj("periodic[]"),
+            lst("periodic[].tags", required=True), {"pattern": f"{p}.periodic[].tags[]", "kind": "string"},
+            q("periodic[].translation", "translation", ("SL", "TA"), required=True),
+            obj("scheme", default={}, default_reason="the engine's scheme"),
+            q("scheme.courant_number", "courant_number", ("BD", "AV"), default=SCHEME_DEFAULTS["courant_number"],
+              default_reason="the engine's default Courant number"),
+            enum("scheme.riemann_solver", ["hllc", "hlle"], default="hllc",
+                 default_reason="the engine's default numerical flux"),
+            {"pattern": f"{p}.scheme.carbuncle_remedy", "kind": "bool", "default": True,
+             "default_reason": "the engine's default: HLLE on the edges of cells next to a pressure ratio above 1.5"},
+            enum("scheme.reconstruction", ["linear", "constant"], default="linear",
+                 default_reason="the engine's default: second order"),
+            enum("scheme.limiter", ["venkatakrishnan", "barth_jespersen", "none"], default="venkatakrishnan",
+                 default_reason="the engine's default limiter (see W-WEAK-SHOCK-LIMITER for weak shocks)"),
+            q("end_time", "end_time"),
+            q("max_steps", "maximum_steps", ("BC",), default=None,
+              default_reason="absent: 3 x the predicted steps (6 x with a region at rest)"),
+            q("maximum_cell_steps", "maximum_cell_steps", ("BC",), default=DEFAULT_MAXIMUM_CELL_STEPS,
+              default_reason="the default limit of an explicit run's work (about 2.7 h at the Euler rate)"),
+            {"pattern": f"{p}.accept", "kind": "accept"}]
+    out += [{"pattern": f"{p}.{key}", "kind": "refused", "code": "E-CONTRACT", "message": f"{key} {_VISCOUS}"}
+            for key in VISCOUS_KEYS]
+    out += [{"pattern": "materials.*", "kind": "override", "library": "none", "reads": {PHYSICS: list(GAS_KEYS)}}]
+    return tuple(out + common.common_slots("compressible flow documents", True))
+
+
+def _refuse_03(tree):
+    """A compressible flow document has a version 1 block with one ``2d`` component."""
+    message = (f"{PHYSICS} takes a version 1 geometry block with exactly one component, of dimension 2d (planar; "
+               "axisymmetric components are not taken)")
+    g = tree.get("geometry") if isinstance(tree, dict) else None
+    comps = g.get("components") if isinstance(g, dict) else None
+    if not isinstance(comps, dict) or len(comps) != 1:
+        return ("geometry", message)
+    (cname, comp), = comps.items()
+    if not isinstance(comp, dict) or comp.get("dimension") != "2d":
+        return (f"geometry.components.{cname}.dimension", message)
+    return None
+
+
+# ----------------------------------------------------------------------------- reading
+
+def _note(doc, code, where, message, run_time=False):
+    """Add a diagnostic once per (code, path); a warning the entry's ``accept`` names is acknowledged. A
+    ``run_time`` warning (from the engine's counts or words) is added beside a load-time one at the same path
+    (once per message)."""
+    from physmat.units import Diagnostic
+    from .diagnostics import acknowledge
+    found = Diagnostic(code, where, message)
+    if any(d.code == found.code and d.path == found.path and (not run_time or d.message == found.message)
+           for d in doc.diagnostics):
+        return
+    name = common.entry(doc)[0]
+    reason = (((doc.data.get("physics") or {}).get(name, {}).get("accept")) or {}).get(code)
+    doc.diagnostics.append(found if reason is None or not code.startswith("W-") else acknowledge(found, reason))
+
+
+def gas(doc):
+    """``(heat_capacity_ratio, specific_gas_constant, material name)`` of the document's one gas."""
+    from .thermal_regions import handoff_03
+    h = handoff_03(doc)
+    used = [h.background.get("material")] + [r["material"] for r in h.regions() if r["material"] is not None]
+    mname = used[0]
+    record = (doc.si.get("materials") or {})[mname]
+    return float(record["heat_capacity_ratio"]), float(record["specific_gas_constant"]), mname
+
+
+def _state(record):
+    """``(rho, u, v, p)`` in SI of an initial-state record."""
+    return (float(record["mass_density"]), float(record["velocity"][0]), float(record["velocity"][1]),
+            float(record["pressure"]))
+
+
+def region_states(doc, region_names):
+    """The initial state ``(rho, u, v, p)`` of each region of ``region_names``, in that order."""
+    _name, p, _path = common.entry(doc)
+    if p.get("initial") is not None:
+        return [_state(p["initial"]) for _ in region_names]
+    return [_state(p["initial_per_region"][r]) for r in region_names]
+
+
+def _sound(state, g):
+    return math.sqrt(g * state[3] / state[0])
+
+
+def boundary_names_of(p):
+    """``{boundary: (map, path)}`` of every name the entry's maps give a condition to (a periodic pair twice)."""
+    out = {}
+    for key in MAPS:
+        value = p.get(key)
+        if value is None:
+            continue
+        if key in LIST_MAPS:
+            for i, b in enumerate(value):
+                out.setdefault(b, []).append((key, f"{key}[{i}]"))
+        elif key == "periodic":
+            for i, pair in enumerate(value):
+                for j, b in enumerate(pair["tags"]):
+                    out.setdefault(b, []).append((key, f"periodic[{i}].tags[{j}]"))
+        else:
+            for b in value:
+                out.setdefault(b, []).append((key, f"{key}.{b}"))
+    return out
+
+
+def required_boundaries(h):
+    """The boundaries a document must give a condition to: the domain sides (but a side whose every edge a
+    ``boundary_tags`` entry retags), ``outer`` when the component has a void, and the ``boundary_tags`` names."""
+    from .thermal_regions import boundary_names, exterior_sides
+    voids = any(r["material"] is None for r in h.regions())
+    tags = sorted(t for t in boundary_names(h)[0] if t != "outer" or voids)
+    gone = retagged_sides(h)
+    return [*(b for b in exterior_sides(h)[1] if b not in gone), *tags]
+
+
+def retagged_sides(h):
+    """``{side: [tags]}`` of the domain sides whose every curve a ``boundary_tags`` entry gives another tag."""
+    curves = [c for c in h.complex().curves if c.tag is not None]
+    out = {}
+    for b in _SIDE_NORMALS:
+        on_side = [c for c in curves if f"domain.{b}" in c.provenance]
+        if on_side and all(c.tag != b for c in on_side):
+            out[b] = sorted({c.tag for c in on_side})
+    return out
+
+
+# ----------------------------------------------------------------------------- validation
+
+def validate(doc) -> None:
+    from .geometry import dropped_features
+    from .thermal_regions import handoff_03, mesh_controls_03, region_mesh_settings_03
+    if doc.si is None:
+        _refuse(f'{PHYSICS} reads format 0.3 documents only ("openphysics": "0.3")', "openphysics", "E-FORMAT")
+    name, p, path = common.entry(doc)
+    if not doc.is_version_1:
+        _refuse(f"{PHYSICS} takes a version 1 geometry block with exactly one 2d component", "geometry")
+    comp = doc.component
+    where = f"geometry.components.{comp.name}"
+    region_mesh_settings_03(doc, f"a {PHYSICS} document")
+    h = handoff_03(doc)
+    if h.background.get("material") is None:
+        _refuse(f"{where}.background.material: {PHYSICS} needs a background material (the gas); an obstacle is a "
+                "void feature", f"{where}.background.material", "E-KEY-MISSING")
+    dropped = dropped_features(h)
+    if dropped:
+        _refuse(" ".join(dropped) + f" A {PHYSICS} document refuses a feature that contributes nothing.",
+                f"{where}.features")
+    mesh_controls_03(doc, h)
+    _check_gas(doc, h, where)
+    regions = sorted({"background"} | {r["name"] for r in h.regions() if r["material"] is not None})
+    if doc.si["results"].get("plots"):
+        _refuse(f"results.plots: {PHYSICS} is headless; set results.plots to false", "results.plots")
+    end = _check_study(doc, p, path)
+    states = _check_initial(doc, p, path, regions)
+    g, R, _m = gas(doc)
+    _check_boundaries(doc, h, p, path)
+    _check_conditions(doc, p, path, g)
+    _check_sides(doc, p, path, g, states if p.get("initial") is not None else None)
+    _check_low_mach(doc, p, path, g, R)
+    _check_short_end_time(doc, p, path, g, R, states, end)
+    _check_weak_shock(doc, p, path, states, g)
+
+
+def _check_gas(doc, h, where):
+    """One gas: every region's material is the same local record, with heat_capacity_ratio and
+    specific_gas_constant; a ``physmat:`` reference and the viscous properties are refused by name."""
+    from .thermal_regions import region_materials_table_03
+    used = [h.background.get("material")] + [r["material"] for r in h.regions() if r["material"] is not None]
+    names = list(dict.fromkeys(used))
+    for mname in names:
+        if mname.startswith("physmat:"):
+            _refuse(f"{where}: {mname!r} is a library material; {PHYSICS} takes its gas as a local record in "
+                    "materials (heat_capacity_ratio, specific_gas_constant)", "materials")
+    if len(names) > 1:
+        _refuse(f"{where}: the regions use the materials {names}; {PHYSICS} solves one gas: give every region the "
+                "same material record", f"{where}.features")
+    region_materials_table_03(doc, h, GAS_KEYS, f"{PHYSICS} (the ideal gas)", "gas properties")
+    record = (doc.si.get("materials") or {}).get(names[0]) or {}
+    for key in VISCOUS_MATERIAL_KEYS:
+        if key in record:
+            _refuse(f"materials.{names[0]}.{key}: {key} {_VISCOUS}", f"materials.{names[0]}.{key}")
+
+
+def _check_study(doc, p, path):
+    """The end time (s): the entry's ``end_time`` in study ``single``, the last study time in ``transient``."""
+    from .transient_thermal_contract import study_times_03
+    study = doc.si["study"]
+    if study.get("type") == "transient":
+        times = study_times_03(doc)
+        if len(times) > MAXIMUM_TIMES:
+            _refuse(f"study.time: {len(times):,} instants; at most {MAXIMUM_TIMES:,} are kept", "study.time",
+                    "E-DOMAIN")
+        if p.get("end_time") is not None:
+            _refuse(f"{path}.end_time: a transient study ends at its last study time; leave end_time out",
+                    f"{path}.end_time")
+        if not times[-1] > 0:
+            _refuse("study.time: the last time must be > 0", "study.time", "E-DOMAIN")
+        return float(times[-1])
+    if study != {"type": "single"}:
+        _refuse(f'study: {PHYSICS} takes {{"type": "single"}} (march to end_time, keep the last state) or '
+                '{"type": "transient", "time": ...}', "study.type")
+    if p.get("end_time") is None:
+        _refuse(f"{path}.end_time: a single study marches to the entry's end_time (for example \"3 ms\")",
+                f"{path}.end_time", "E-KEY-MISSING")
+    return float(p["end_time"])
+
+
+def _check_initial(doc, p, path, regions):
+    """Exactly one of ``initial`` and ``initial_per_region`` (every region once); density and pressure > 0.
+    Returns ``{region: state}``."""
+    one, per = p.get("initial"), p.get("initial_per_region")
+    if (one is None) == (per is None):
+        if one is None:
+            _refuse(f"{path}.initial: give the initial state (initial, or initial_per_region with one state per "
+                    f"region {regions})", f"{path}.initial", "E-KEY-MISSING")
+        _refuse(f"{path}.initial_per_region: give initial or initial_per_region, not both",
+                f"{path}.initial_per_region")
+    if per is not None:
+        for r in per:
+            if r not in regions:
+                _refuse(f"{path}.initial_per_region.{r}: {r!r} is not a material region (its regions: {regions})",
+                        f"{path}.initial_per_region.{r}", "E-SELECTION-UNKNOWN")
+        missing = [r for r in regions if r not in per]
+        if missing:
+            _refuse(f"{path}.initial_per_region: give a state for every region (missing {missing})",
+                    f"{path}.initial_per_region", "E-KEY-MISSING")
+    states = {}
+    for r in regions:
+        at, record = (f"{path}.initial", one) if one is not None else (f"{path}.initial_per_region.{r}", per[r])
+        if len(record["velocity"]) != 2:
+            _refuse(f"{at}.velocity: two components [x, y]", f"{at}.velocity", "E-VALUE-FORM")
+        _absolute_pressure(f"{at}.pressure", float(record["pressure"]), "an initial pressure")
+        states[r] = _state(record)
+    return states
+
+
+def _check_boundaries(doc, h, p, path):
+    """Every boundary in exactly one map, every name a boundary of the component."""
+    from .thermal_regions import boundary_names
+    required = required_boundaries(h)
+    tags, outside, inside = boundary_names(h)
+    allowed = set(required) | tags
+    named = boundary_names_of(p)
+    _check_retagged_sides(h, named, path)
+    for b, held in named.items():
+        key, rel = held[0]
+        at = f"{path}.{rel}"
+        if b in inside or b in outside:
+            _refuse(f"{at}: {b!r} is a boundary selection; {PHYSICS} takes its conditions on the domain sides, outer "
+                    "and the boundary_tags names (each boundary edge in exactly one condition)", at)
+        if b not in allowed:
+            _refuse(f"{at}: {b!r} is not a boundary of the component (its boundaries: {sorted(required)})", at,
+                    "E-SELECTION-UNKNOWN")
+        if len(held) > 1:
+            _other_key, other_rel = held[1]
+            _refuse(f"{path}.{other_rel}: {b!r} is also in {key}; give each boundary exactly one condition",
+                    f"{path}.{other_rel}")
+    missing = [b for b in required if b not in named]
+    if missing:
+        _refuse(f"{path}: the boundaries {missing} have no condition; give every boundary (the domain sides, outer "
+                "and the boundary_tags names) one of supersonic_inflow, supersonic_outflow, subsonic_inflow, "
+                "subsonic_outflow, slip_wall or periodic (there is no default wall)", path, "E-KEY-MISSING")
+    for i, pair in enumerate(p.get("periodic") or []):
+        at = f"{path}.periodic[{i}]"
+        if len(pair["tags"]) != 2 or pair["tags"][0] == pair["tags"][1]:
+            _refuse(f"{at}.tags: a periodic pair is two different boundaries", f"{at}.tags")
+        if len(pair["translation"]) != 2:
+            _refuse(f"{at}.translation: two components [x, y]", f"{at}.translation", "E-VALUE-FORM")
+
+
+def _check_retagged_sides(h, named, path):
+    """A domain side named in a map whose every curve a ``boundary_tags`` entry has retagged: its condition would
+    reach no edge (the tag's condition holds them), so it is refused, as one edge under two names is."""
+    gone = retagged_sides(h)
+    for b, held in named.items():
+        if b in gone:
+            others = gone[b]
+            at = f"{path}.{held[0][1]}"
+            _refuse(f"{at}: every edge of the side {b!r} is under the boundary tag(s) {others} (boundary_tags), whose "
+                    f"condition holds them, so this condition would reach no edge; give each boundary edge exactly "
+                    f"one condition (remove {b!r} from {held[0][0]})", at)
+
+
+def _check_conditions(doc, p, path, g):
+    """The state of each ``supersonic_inflow`` (|u| >= c) and the direction of each ``subsonic_inflow``."""
+    for b, s in (p.get("supersonic_inflow") or {}).items():
+        at = f"{path}.supersonic_inflow.{b}"
+        if len(s["prescribed_velocity"]) != 2:
+            _refuse(f"{at}.prescribed_velocity: two components [x, y]", f"{at}.prescribed_velocity", "E-VALUE-FORM")
+        _absolute_pressure(f"{at}.pressure", float(s["pressure"]), "an inflow pressure")
+        rho, u, v, pr = float(s["mass_density"]), *map(float, s["prescribed_velocity"]), float(s["pressure"])
+        c = math.sqrt(g * pr / rho)
+        speed = math.hypot(u, v)
+        if speed < c:
+            m2 = (speed / c) ** 2
+            t = pr / (rho * gas(doc)[1])
+            p0 = pr * (1 + (g - 1) / 2 * m2) ** (g / (g - 1))
+            t0 = t * (1 + (g - 1) / 2 * m2)
+            _refuse(f"{at}: the state is subsonic (Mach {speed / c:.4g}): no edge can be a supersonic inlet, and "
+                    "every variable would be fixed where a subsonic inlet takes three. Give it as a subsonic_inflow "
+                    f"with total_pressure \"{p0:.6g} Pa\", total_temperature \"{t0:.6g} K\" and flow_direction "
+                    f"[{u / speed if speed else 1:.6g}, {v / speed if speed else 0:.6g}]", at, "E-INFLOW-SUBSONIC")
+    for b, s in (p.get("subsonic_outflow") or {}).items():
+        _absolute_pressure(f"{path}.subsonic_outflow.{b}.pressure", float(s["pressure"]), "a back pressure")
+    for b, s in (p.get("subsonic_inflow") or {}).items():
+        _absolute_pressure(f"{path}.subsonic_inflow.{b}.total_pressure", float(s["total_pressure"]),
+                           "a total pressure")
+        at = f"{path}.subsonic_inflow.{b}.flow_direction"
+        if len(s["flow_direction"]) != 2:
+            _refuse(f"{at}: two components [x, y]", at, "E-VALUE-FORM")
+        if math.hypot(*map(float, s["flow_direction"])) == 0:
+            _refuse(f"{at}: a direction must be nonzero", at, "E-DOMAIN")
+
+
+def _inward(vector, normal):
+    """The component of ``vector`` along the inward normal (-``normal``, ``normal`` outward)."""
+    return -(vector[0] * normal[0] + vector[1] * normal[1])
+
+
+def _check_sides(doc, p, path, g, states):
+    """The load-time checks on straight domain sides: the subsonic inflow direction, the supersonic inflow's normal
+    speed, and the uniform initial state (``states`` when ``initial`` is one state) at each outflow side."""
+    for b, s in (p.get("subsonic_inflow") or {}).items():
+        if b in _SIDE_NORMALS and _inward(tuple(map(float, s["flow_direction"])), _SIDE_NORMALS[b]) <= 0:
+            at = f"{path}.subsonic_inflow.{b}.flow_direction"
+            _refuse(f"{at}: {list(map(float, s['flow_direction']))} does not point into the domain through "
+                    f"{b!r} (outward normal {list(_SIDE_NORMALS[b])})", at, "E-INFLOW-DIRECTION")
+    for b, s in (p.get("supersonic_inflow") or {}).items():
+        if b in _SIDE_NORMALS:
+            state = (float(s["mass_density"]), *map(float, s["prescribed_velocity"]), float(s["pressure"]))
+            _inflow_edges_note(doc, path, b, state, [_SIDE_NORMALS[b]], g)
+    if states is None:
+        return
+    state = next(iter(states.values()))
+    c = _sound(state, g)
+    for i, b in enumerate(p.get("supersonic_outflow") or []):
+        if b not in _SIDE_NORMALS:
+            continue
+        un = _inward(state[1:3], _SIDE_NORMALS[b])
+        _extrapolated_check(doc, path, i, b, un, c, "the initial state")
+    for b, s in (p.get("subsonic_outflow") or {}).items():
+        if b not in _SIDE_NORMALS:
+            continue
+        un = _inward(state[1:3], _SIDE_NORMALS[b])
+        _outflow_checks(doc, path, b, float(s["pressure"]), state, un, c, g, bool(p["scheme"]["carbuncle_remedy"]))
+
+
+def _inflow_edges_note(doc, path, b, state, normals, g, on_mesh=False):
+    """``E-INFLOW-DIRECTION`` when the supersonic inflow state enters at none of ``normals`` (outward) and leaves at
+    some (by more than 1e-3 c), and ``W-INFLOW-SUBSONIC-EDGES`` when it enters some at a normal speed between 1e-3 c
+    and c. A state along the boundary (a far-field side) is neither."""
+    c = math.sqrt(g * state[3] / state[0])
+    entering = [_inward(state[1:3], n) for n in normals]
+    leaving = sum(1 for un in entering if un < -ENTERING * c)
+    if leaving and not any(un > ENTERING * c for un in entering):
+        at = f"{path}.supersonic_inflow.{b}.prescribed_velocity"
+        where = (f"at {leaving} of its {len(normals)} edges and enters at none" if on_mesh else
+                 f"(outward normal {[float(x) for x in normals[0]]})")
+        message = (f"{[float(x) for x in state[1:3]]} m/s leaves the domain through {b!r} {where}: a supersonic "
+                   "inflow fixes every variable of gas that enters; check the sign of the velocity")
+        (_refuse_at_run if on_mesh else _refuse)(f"{at}: {message}", at, "E-INFLOW-DIRECTION")
+    slow = [un for un in entering if ENTERING * c < un < c]
+    if slow:
+        _note(doc, "W-INFLOW-SUBSONIC-EDGES", f"{path}.supersonic_inflow.{b}",
+              ("on the mesh, " if on_mesh else "")
+              + f"the state enters {b!r} at a normal Mach number of {min(slow) / c:.4g} at {len(slow)} of "
+              f"{len(normals)} edge(s), below 1 (|u|/c = {math.hypot(*state[1:3]) / c:.4g}): every variable is fixed "
+              "there, where a subsonic inlet takes three (give subsonic_inflow on such a boundary)", run_time=on_mesh)
+
+
+def _extrapolated_check(doc, path, i, b, un, c, what):
+    """``E-EXTRAPOLATED-INFLOW`` (normal Mach >= 1 inward) or ``W-EXTRAPOLATED-INFLOW`` (1e-3 c to c) at a
+    supersonic outflow side."""
+    at = f"{path}.supersonic_outflow[{i}]"
+    if un >= c:
+        _refuse(f"{at}: {what} enters {b!r} at a normal Mach number of {un / c:.4g}: the flux there would be the "
+                "extrapolated ghost's (the boundary cell's average), not a given inflow. Give the state with "
+                "supersonic_inflow there", at, "E-EXTRAPOLATED-INFLOW")
+    if un > ENTERING * c:
+        _note(doc, "W-EXTRAPOLATED-INFLOW", at,
+              f"{what} enters {b!r} at a normal Mach number of {un / c:.4g}: gas entering through a supersonic "
+              "outflow takes the extrapolated ghost, which is not exact on triangles; give subsonic_outflow or the "
+              "inflow state there")
+
+
+def _driving_words(remedy):
+    """The back pressure that drives a shock upstream from a supersonic exit (the engine's behaviour)."""
+    if remedy:
+        return (f"a pressure above about {HELD_BAND:g} times the normal-shock pressure drives a shock upstream (with "
+                "the carbuncle remedy on, HLLE holds the shock at the exit below that)")
+    return "a pressure above the normal-shock pressure drives a shock upstream"
+
+
+def _outflow_checks(doc, path, b, p_out, state, un, c, g, remedy=True):
+    """The load-time ``W-OUTFLOW-PRESSURE-IGNORED`` and ``W-OUTFLOW-BACKFLOW`` of a subsonic outflow side. The
+    pressure is ignored at or below the normal-shock pressure of a supersonic exit, and with the carbuncle remedy on
+    also up to ``HELD_BAND`` times it, where the remedy's HLLE holds the shock at the exit (uncounted by the
+    engine)."""
+    leaving = -un
+    if leaving >= c:
+        shock = state[3] * (1 + 2 * g / (g + 1) * ((leaving / c) ** 2 - 1))
+        at = f"{path}.subsonic_outflow.{b}.pressure"
+        head = (f"the initial state leaves {b!r} at a normal Mach number of {leaving / c:.4g} and the pressure "
+                f"{p_out:.6g} Pa is ")
+        if p_out <= shock:
+            _note(doc, "W-OUTFLOW-PRESSURE-IGNORED", at,
+                  head + f"not above its normal-shock pressure {shock:.6g} Pa, so it has no effect while the exit "
+                  f"stays supersonic; give supersonic_outflow for a supersonic exit; {_driving_words(remedy)}")
+        elif remedy and p_out <= HELD_BAND * shock:
+            _note(doc, "W-OUTFLOW-PRESSURE-IGNORED", at,
+                  head + f"{p_out / shock:.4g} times its normal-shock pressure {shock:.6g} Pa, within about "
+                  f"{HELD_BAND:g} times it: with the carbuncle remedy on, HLLE holds the shock at the exit and the "
+                  "engine counts nothing (the engine page's Limitations); give a pressure above "
+                  f"{HELD_BAND * shock:.6g} Pa, or scheme.carbuncle_remedy false, to drive the shock upstream")
+    if un > ENTERING * c:
+        _note(doc, "W-OUTFLOW-BACKFLOW", f"{path}.subsonic_outflow.{b}",
+              f"the initial state enters {b!r} (a subsonic outflow) at a normal Mach number of {un / c:.4g}: gas "
+              "entering through an outflow takes the inside entropy, not a given inflow state")
+
+
+def _inflow_mach(p, g, R):
+    """The largest inflow Mach number: |u|/c of each supersonic_inflow state, and for each subsonic_inflow the
+    isentropic M from its total pressure and the lowest subsonic_outflow pressure; None without an inflow."""
+    out = []
+    for s in (p.get("supersonic_inflow") or {}).values():
+        c = math.sqrt(g * float(s["pressure"]) / float(s["mass_density"]))
+        out.append(math.hypot(*map(float, s["prescribed_velocity"])) / c)
+    outflow = [float(s["pressure"]) for s in (p.get("subsonic_outflow") or {}).values()]
+    for s in (p.get("subsonic_inflow") or {}).values():
+        if not outflow:
+            continue
+        ratio = float(s["total_pressure"]) / min(outflow)
+        out.append(math.sqrt(2 / (g - 1) * (ratio ** ((g - 1) / g) - 1)) if ratio > 1 else 0.0)
+    return max(out) if out else None
+
+
+def _check_low_mach(doc, p, path, g, R):
+    mach = _inflow_mach(p, g, R)
+    if mach is not None and mach < LOW_MACH:
+        _note(doc, "W-LOW-MACH", path,
+              f"the largest inflow Mach number is {mach:.4g}, below {LOW_MACH}: the scheme has no low-Mach "
+              "correction, and its pressure error grows as the Mach number falls (see the engine page's Limitations)")
+
+
+def _inflow_speed(p, g, R):
+    """The largest inflow speed (m/s), as ``_inflow_mach`` estimates it; None without one."""
+    out = []
+    for s in (p.get("supersonic_inflow") or {}).values():
+        out.append(math.hypot(*map(float, s["prescribed_velocity"])))
+    outflow = [float(s["pressure"]) for s in (p.get("subsonic_outflow") or {}).values()]
+    for s in (p.get("subsonic_inflow") or {}).values():
+        if not outflow:
+            continue
+        ratio = float(s["total_pressure"]) / min(outflow)
+        m = math.sqrt(2 / (g - 1) * (ratio ** ((g - 1) / g) - 1)) if ratio > 1 else 0.0
+        t = float(s["total_temperature"]) / (1 + (g - 1) / 2 * m * m)
+        out.append(m * math.sqrt(g * R * t))
+    return max(out) if out else None
+
+
+def _domain_length(doc):
+    from physmat import units
+    scale = float(units.q(f"1 {doc.component.length_unit}", "length"))
+    d = {k: float(v) * scale for k, v in doc.domain.items()}
+    return max(d["xmax"] - d["xmin"], d["ymax"] - d["ymin"])
+
+
+def _check_short_end_time(doc, p, path, g, R, states, end):
+    """``W-SHORT-END-TIME`` (amendment 1, A4) in a single (steady) study."""
+    if doc.si["study"].get("type") == "transient":
+        return
+    length = _domain_length(doc)
+    speed = _inflow_speed(p, g, R)
+    how = "the inflow speed"
+    if not speed:
+        speed = max(math.hypot(s[1], s[2]) + _sound(s, g) for s in states.values())
+        how = "the largest initial |u| + c"
+    transit = length / speed
+    if end < transit:
+        _note(doc, "W-SHORT-END-TIME", f"{path}.end_time",
+              f"end_time {end:.6g} s is shorter than one transit of the domain's length {length:.6g} m at {how} "
+              f"{speed:.6g} m/s ({transit:.6g} s): the last state may not be steady")
+
+
+def _star_pressure(left, right, g):
+    """The pressure between the two waves of the exact 1D Riemann problem of ``left`` and ``right``, each
+    ``(rho, u, p)`` with u along the line from left to right (Toro, ch. 4); 0.0 when the waves leave a vacuum."""
+    (rl, ul, pl), (rr, ur, pr) = left, right
+    cl, cr = math.sqrt(g * pl / rl), math.sqrt(g * pr / rr)
+    if ur - ul >= 2 * (cl + cr) / (g - 1):
+        return 0.0
+
+    def f(pk, rk, ck, x):
+        if x > pk:
+            return (x - pk) * math.sqrt(2 / ((g + 1) * rk) / (x + (g - 1) / (g + 1) * pk))
+        return 2 * ck / (g - 1) * ((x / pk) ** ((g - 1) / (2 * g)) - 1)
+
+    def total(x):
+        return f(pl, rl, cl, x) + f(pr, rr, cr, x) + ur - ul
+    lo, hi = 1e-12 * min(pl, pr), max(pl, pr)
+    while total(hi) < 0:
+        hi *= 2
+    for _ in range(200):                       # bisection in log p: total() increases with p
+        mid = math.sqrt(lo * hi)
+        lo, hi = (mid, hi) if total(mid) < 0 else (lo, mid)
+        if hi / lo - 1 < 1e-12:
+            break
+    return math.sqrt(lo * hi)
+
+
+def _inflow_shock_ratio(inflow, state, g):
+    """The pressure ratio of the normal shock a supersonic inflow state ``(rho, u, v, p)`` drives into the gas
+    ``state`` next to it, along the inflow's direction; None when no shock enters that gas."""
+    speed = math.hypot(inflow[1], inflow[2])
+    n = (inflow[1] / speed, inflow[2] / speed)
+    star = _star_pressure((inflow[0], speed, inflow[3]), (state[0], state[1] * n[0] + state[2] * n[1], state[3]), g)
+    return star / state[3] if star > state[3] * (1 + 1e-9) else None
+
+
+def _weak_shock_note(doc, path, ratio, what):
+    _note(doc, "W-WEAK-SHOCK-LIMITER", f"{path}.scheme.limiter",
+          f"{what}: a weak shock of pressure ratio {ratio:.4g}, below {WEAK_SHOCK_RATIO}: with the default "
+          "Venkatakrishnan limiter a weak shock over- and undershoots by 0.04-0.15 of its jump (the engine page); "
+          "limiter \"barth_jespersen\" keeps it within 0.014")
+
+
+def _check_weak_shock(doc, p, path, states, g):
+    """``W-WEAK-SHOCK-LIMITER`` (amendment 1, A6) with the default limiter: two initial regions whose pressures
+    differ with a ratio below 1.3 (an initial discontinuity; equal pressures are a contact, not a shock), or, with
+    one initial state, a supersonic inflow whose normal shock into that state has a pressure ratio below 1.3 (a
+    strong inflow, as Mach 2 into gas at rest, is not warned). With ``initial_per_region`` the inflow is checked
+    after meshing, against the states of the cells next to its edges."""
+    if p["scheme"]["limiter"] != "venkatakrishnan":
+        return
+    full = list(dict.fromkeys(states.values()))
+    for i, a in enumerate(full):
+        for b in full[i + 1:]:
+            ratio = max(a[3], b[3]) / min(a[3], b[3])
+            if 1 + 1e-9 < ratio < WEAK_SHOCK_RATIO:
+                _weak_shock_note(doc, path, ratio, "two initial regions differ in pressure")
+                return
+    if p.get("initial") is not None:
+        _check_inflow_shocks(doc, p, path, {name: full for name in (p.get("supersonic_inflow") or {})}, g)
+
+
+def _check_inflow_shocks(doc, p, path, adjacent, g, on_mesh=False):
+    """The inflow half of ``_check_weak_shock``: ``adjacent`` is ``{inflow boundary: states next to it}``."""
+    if p["scheme"]["limiter"] != "venkatakrishnan":
+        return
+    for name, s in (p.get("supersonic_inflow") or {}).items():
+        inflow = (float(s["mass_density"]), *map(float, s["prescribed_velocity"]), float(s["pressure"]))
+        for st in adjacent.get(name, ()):
+            ratio = _inflow_shock_ratio(inflow, tuple(float(x) for x in st), g)
+            if ratio is not None and ratio < WEAK_SHOCK_RATIO:
+                what = f"supersonic_inflow {name!r} drives a normal shock into the initial state next to it"
+                _weak_shock_note(doc, path, ratio, ("on the mesh, " if on_mesh else "") + what)
+                return
+
+
+# ----------------------------------------------------------------------------- solving
+
+def condition(key, record):
+    """The engine condition of one map entry."""
+    from galerkin import compressible_flow as cf
+    if key == "supersonic_inflow":
+        return cf.SupersonicInflow(mass_density=float(record["mass_density"]),
+                                   prescribed_velocity=tuple(float(v) for v in record["prescribed_velocity"]),
+                                   pressure=float(record["pressure"]))
+    if key == "subsonic_inflow":
+        return cf.SubsonicInflow(total_pressure=float(record["total_pressure"]),
+                                 total_temperature=float(record["total_temperature"]),
+                                 flow_direction=tuple(float(v) for v in record["flow_direction"]))
+    if key == "subsonic_outflow":
+        return cf.SubsonicOutflow(pressure=float(record["pressure"]))
+    if key == "supersonic_outflow":
+        return cf.SupersonicOutflow()
+    if key == "slip_wall":
+        return cf.SlipWall()
+    return cf.Periodic(tags=tuple(record["tags"]), translation=tuple(float(v) for v in record["translation"]))
+
+
+def boundary_conditions(doc, mesh=None):
+    """``{boundary tag: engine condition}`` of a validated document, in the order of ``MAPS``; with ``mesh``, a
+    domain side without mesh edges (bordered by a void only) is left out."""
+    _name, p, _path = common.entry(doc)
+    have = None if mesh is None else set(mesh.boundary_edges or {})
+    out = {}
+    for key in MAPS:
+        value = p.get(key)
+        if value is None:
+            continue
+        if key in LIST_MAPS:
+            items = [(b, None) for b in value]
+        elif key == "periodic":
+            items = [(b, pair) for pair in value for b in pair["tags"]]
+        else:
+            items = list(value.items())
+        for b, record in items:
+            if have is not None and b not in have and b in _SIDE_NORMALS:
+                continue
+            out[b] = condition(key, record)
+    return out
+
+
+def solver_arguments(doc, mesh):
+    """The keyword arguments of ``solve_compressible_flow_2d`` for a validated document on its mesh (SI)."""
+    from galerkin import compressible_flow as cf
+    _name, p, _path = common.entry(doc)
+    g, R, _m = gas(doc)
+    kwargs = {"gas": cf.IdealGas(heat_capacity_ratio=g, specific_gas_constant=R)}
+    if p.get("initial") is not None:
+        rho, u, v, pr = _state(p["initial"])
+        kwargs.update(initial_mass_density=rho, initial_velocity=(u, v), initial_pressure=pr)
+    else:
+        rho, vel, pr = per_triangle_state(doc, mesh)
+        kwargs.update(initial_mass_density=rho, initial_velocity=vel, initial_pressure=pr)
+    kwargs["boundary_conditions"] = boundary_conditions(doc, mesh)
+    if doc.si["study"].get("type") == "transient":
+        times = np.asarray(doc.si["study"]["time"], dtype=float)
+        kwargs.update(end_time=float(times[-1]), output_times=times)
+    else:
+        kwargs["end_time"] = float(p["end_time"])
+    kwargs.update({k: p["scheme"][k] for k in SCHEME_DEFAULTS})
+    kwargs["courant_number"] = float(kwargs["courant_number"])
+    kwargs["carbuncle_remedy"] = bool(kwargs["carbuncle_remedy"])
+    return kwargs
+
+
+def per_triangle_state(doc, mesh):
+    """``(rho (T,), velocity (T, 2), p (T,))`` of ``initial_per_region`` on the mesh's triangles."""
+    names = list(mesh.region_names)
+    states = np.asarray(region_states(doc, names), dtype=float)          # (regions, 4), in region-index order
+    per = states[np.asarray(mesh.regions, dtype=int)]
+    return per[:, 0].copy(), per[:, 1:3].copy(), per[:, 3].copy()
+
+
+def compressible_flow2d_mesh(doc):
+    """``(mesh, {region: material})`` of a ``flow.compressible2d`` document: the region mesh ``run`` solves on."""
+    from .schema import Document
+    if not isinstance(doc, Document):
+        doc = Document.from_dict(doc)
+    doc.validate()
+    mesh, region_materials, _seconds = common.mesh(doc)
+    _check_mesh(doc, mesh)
+    return mesh, region_materials
+
+
+def _boundary_edges(mesh):
+    """``{tag: (outward unit normals (E, 2), owner triangles (E,))}`` of the mesh's tagged boundary edges."""
+    nodes = np.asarray(mesh.nodes, dtype=float)
+    tri = np.asarray(mesh.triangles, dtype=int)
+    owner = {}
+    for k, t in enumerate(tri.tolist()):
+        for a, b, c in ((t[0], t[1], t[2]), (t[1], t[2], t[0]), (t[2], t[0], t[1])):
+            owner.setdefault((min(a, b), max(a, b)), []).append((k, c))
+    out = {}
+    for tag, edges in (mesh.boundary_edges or {}).items():
+        e = np.asarray(edges, dtype=int).reshape(-1, 2)
+        normals, cells = [], []
+        for a, b in e.tolist():
+            k, c = owner[(min(a, b), max(a, b))][0]
+            d = nodes[b] - nodes[a]
+            n = np.array([d[1], -d[0]]) / np.hypot(*d)
+            if np.dot(n, nodes[c] - nodes[a]) > 0:
+                n = -n
+            normals.append(n)
+            cells.append(k)
+        out[tag] = (np.asarray(normals).reshape(-1, 2), np.asarray(cells, dtype=int))
+    return out
+
+
+def _check_mesh(doc, mesh):
+    """After meshing, before the first step: every named boundary has mesh edges (a domain side bordered by a void
+    only is left out), and the checks of ``_check_sides`` on every edge with the state of the cell next to it."""
+    _name, p, path = common.entry(doc)
+    have = set(mesh.boundary_edges or {})
+    for b, held in boundary_names_of(p).items():
+        if b not in have and b not in _SIDE_NORMALS:
+            at = f"{path}.{held[0][1]}"
+            _refuse(f"{at}: no mesh edge lies on {b!r} (a boundary without mesh edges)", at, "E-SELECTION-UNKNOWN")
+    g, _R, _m = gas(doc)
+    edges = _boundary_edges(mesh)
+    states = np.asarray(region_states(doc, list(mesh.region_names)), dtype=float)[np.asarray(mesh.regions, int)]
+    for b, s in (p.get("subsonic_inflow") or {}).items():
+        if b not in edges:
+            continue
+        normals, _cells = edges[b]
+        d = np.asarray(s["flow_direction"], dtype=float)
+        bad = int(np.sum(-(normals @ d) <= 0))
+        if bad:
+            at = f"{path}.subsonic_inflow.{b}.flow_direction"
+            _refuse(f"{at}: {d.tolist()} does not point into the domain at {bad} of the {len(normals)} edges of "
+                    f"{b!r}", at, "E-INFLOW-DIRECTION")
+    for b, s in (p.get("supersonic_inflow") or {}).items():
+        if b in edges:
+            state = (float(s["mass_density"]), *map(float, s["prescribed_velocity"]), float(s["pressure"]))
+            _inflow_edges_note(doc, path, b, state, list(edges[b][0]), g, on_mesh=True)
+    if p.get("initial") is None:
+        _check_inflow_shocks(doc, p, path, {b: [tuple(q) for q in np.unique(states[edges[b][1]], axis=0)]
+                                            for b in (p.get("supersonic_inflow") or {}) if b in edges}, g,
+                             on_mesh=True)
+    for i, b in enumerate(p.get("supersonic_outflow") or []):
+        if b not in edges:
+            continue
+        normals, cells = edges[b]
+        q = states[cells]
+        c = np.sqrt(g * q[:, 3] / q[:, 0])
+        un = -np.einsum("ij,ij->i", q[:, 1:3], normals)
+        k = int(np.argmax(un / c))
+        if un[k] >= c[k]:
+            _extrapolated_check(doc, path, i, b, float(un[k]), float(c[k]), "the initial state next to it")
+
+
+# ----------------------------------------------------------------------------- cost
+
+def inscribed_radii(mesh):
+    """The inscribed radius 2A/perimeter of every triangle (m), as the engine's time step takes it."""
+    x = np.asarray(mesh.nodes, dtype=float)[np.asarray(mesh.triangles, dtype=int)]
+    area = 0.5 * np.abs((x[:, 1, 0] - x[:, 0, 0]) * (x[:, 2, 1] - x[:, 0, 1])
+                        - (x[:, 2, 0] - x[:, 0, 0]) * (x[:, 1, 1] - x[:, 0, 1]))
+    perimeter = np.linalg.norm(x - np.roll(x, -1, axis=1), axis=2).sum(axis=1)
+    return 2.0 * area / perimeter
+
+
+def predicted_cost(doc, mesh, kwargs):
+    """The predicted steps of §5: ``end_time / dt0`` per output interval, with dt0 the engine's limit
+    ``C min r_in / (|u| + c)`` at the initial states of the cells and at the boundary states (a supersonic inflow's
+    |u| + c, a subsonic inflow's estimated speed plus its sound speed) on the smallest cell."""
+    g, R, _m = gas(doc)
+    _name, p, _path = common.entry(doc)
+    r = inscribed_radii(mesh)
+    states = np.asarray(region_states(doc, list(mesh.region_names)), dtype=float)[np.asarray(mesh.regions, int)]
+    speed = np.hypot(states[:, 1], states[:, 2]) + np.sqrt(g * states[:, 3] / states[:, 0])
+    dt0 = float(np.min(r / speed))
+    boundary = []
+    for s in (p.get("supersonic_inflow") or {}).values():
+        boundary.append(math.hypot(*map(float, s["prescribed_velocity"]))
+                        + math.sqrt(g * float(s["pressure"]) / float(s["mass_density"])))
+    outflow = [float(s["pressure"]) for s in (p.get("subsonic_outflow") or {}).values()]
+    for s in (p.get("subsonic_inflow") or {}).values():
+        ratio = float(s["total_pressure"]) / min(outflow) if outflow else 1.0
+        m = min(1.0, math.sqrt(2 / (g - 1) * (ratio ** ((g - 1) / g) - 1))) if ratio > 1 else 0.0
+        t = float(s["total_temperature"]) / (1 + (g - 1) / 2 * m * m)
+        boundary.append((1 + m) * math.sqrt(g * R * t))
+    if boundary:
+        dt0 = min(dt0, float(r.min()) / max(boundary))
+    dt0 *= kwargs["courant_number"]
+    times = [0.0] + ([] if kwargs.get("output_times") is None else [float(t) for t in kwargs["output_times"]])
+    times = sorted(set(times + [kwargs["end_time"]]))
+    steps = int(sum(math.ceil((b - a) / dt0 * (1 - 1e-12)) for a, b in zip(times, times[1:]) if b > a))
+    at_rest = bool(np.any(np.hypot(states[:, 1], states[:, 2]) == 0))
+    return {"time_step": dt0, "steps": steps, "triangles": int(len(r)), "cell_steps": steps * int(len(r)),
+            "seconds": steps * len(r) * SECONDS_PER_CELL_STEP, "at_rest": at_rest,
+            "max_steps": steps * (STEP_FACTOR_AT_REST if at_rest else STEP_FACTOR)}
+
+
+def _cost_words(cost):
+    minutes = cost["seconds"] / 60
+    shown = f"{cost['seconds']:.3g} s" if minutes < 1 else (f"{minutes:.3g} min" if minutes < 120
+                                                             else f"{minutes / 60:.3g} h")
+    return (f"initial step {cost['time_step']:.6g} s, about {cost['steps']:,} steps on {cost['triangles']:,} "
+            f"triangles = {cost['cell_steps']:,} cell-steps; roughly {shown} at {SECONDS_PER_CELL_STEP:g} s per "
+            "cell-step (one thread, the Euler rate of the engine page; scale by your own rate)")
+
+
+def check_cost(doc, cost):
+    """``I-EXPLICIT-COST``, ``W-EXPLICIT-COST`` and ``E-EXPLICIT-COST``, before the first step."""
+    name, p, path = common.entry(doc)
+    at = "study.time" if doc.si["study"].get("type") == "transient" else f"{path}.end_time"
+    words = _cost_words(cost)
+    _note(doc, "I-EXPLICIT-COST", at, words)
+    limit = int(p.get("maximum_cell_steps", DEFAULT_MAXIMUM_CELL_STEPS))
+    if cost["cell_steps"] > limit:
+        _refuse(f"{at}: the run would take {cost['cell_steps']:,} cell-steps, above maximum_cell_steps = {limit:,}; "
+                f"{words}. Shorten the run or coarsen mesh.element_size, or set {path}.maximum_cell_steps to at "
+                f"least {cost['cell_steps']:,} to run it", at, "E-EXPLICIT-COST")
+    if cost["steps"] > WARN_STEPS or cost["cell_steps"] > WARN_CELL_STEPS:
+        _note(doc, "W-EXPLICIT-COST", at, f"a long explicit run (above {WARN_STEPS:,} steps or {WARN_CELL_STEPS:,} "
+                                          f"cell-steps): {words}")
+
+
+# ----------------------------------------------------------------------------- run
+
+def _engine_solve(mesh, kwargs):
+    from galerkin import compressible_flow as cf
+    return cf.solve_compressible_flow_2d(mesh, **kwargs)
+
+
+def engine_path(p, path, text):
+    """The document path of an engine refusal whose words name a boundary (``Periodic('a', 'b'): ...``,
+    ``SubsonicInflow 'a': ...``): the periodic pair's translation (its tags when the tags are at fault) or the
+    boundary's entry in its map; ``path`` (the entry) when they name none."""
+    for i, pair in enumerate(p.get("periodic") or []):
+        a, b = (list(pair["tags"]) + [None, None])[:2]
+        if f"Periodic({a!r}, {b!r})" in text or f"Periodic({b!r}, {a!r})" in text:
+            at = f"{path}.periodic[{i}]"
+            return at + (".translation" if "translation" in text or "do not match" in text else ".tags")
+    for b, held in boundary_names_of(p).items():
+        if repr(b) in text:
+            key, rel = held[0]
+            return f"{path}.{rel}" + (".flow_direction" if key == "subsonic_inflow" and "flow_direction" in text
+                                      else "")
+    return path
+
+
+def run(doc, verbose=True):
+    from galerkin import compressible_flow as cf
+    from .diagnostics import DocumentError
+    doc.validate()
+    name, p, path = common.entry(doc)
+    mesh, region_materials, mesh_seconds = common.mesh(doc)
+    try:
+        _check_mesh(doc, mesh)
+        try:
+            kwargs = solver_arguments(doc, mesh)
+        except ValueError as exc:                  # an engine condition refused its value
+            if isinstance(exc, DocumentError):
+                raise
+            at = engine_path(p, path, str(exc))
+            _refuse(f"{at}: {exc}", at, "E-VALUE")
+        cost = predicted_cost(doc, mesh, kwargs)
+        check_cost(doc, cost)
+    except DocumentError as exc:                   # after meshing: the words name the path and the code
+        if len(exc.diagnostics) != 1:
+            raise
+        _refuse_at_run(exc.message, exc.path, exc.code)
+    given = p.get("max_steps")
+    kwargs["max_steps"] = int(given) if given is not None else max(1, int(cost["max_steps"]))
+    start = time.perf_counter()
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always", RuntimeWarning)
+        try:
+            solved = _engine_solve(mesh, kwargs)
+        except cf.CompressibleFlowPositivityError as exc:
+            _refuse_at_run(f"the {exc.quantity} of the cell at ({exc.centroid[0]:.6g}, {exc.centroid[1]:.6g}) m "
+                           f"reached zero or below after stage {exc.stage} of step {exc.step} (t = {exc.time:.6g} "
+                           "s); the run stops instead of clipping and returns no result. Lower "
+                           "scheme.courant_number or refine the mesh", path, "E-SOLVE-STOPPED")
+        except ValueError as exc:
+            if "max_steps" in str(exc):
+                _refuse_at_run(f"{exc} before the end time; the run stops and returns no result (the prediction "
+                               f"was {cost['steps']:,} steps; give a larger max_steps if the flow needs more)",
+                               f"{path}.max_steps", "E-SOLVE-STOPPED")
+            _refuse_at_run(str(exc), engine_path(p, path, str(exc)), "E-VALUE")
+    seconds = time.perf_counter() - start
+    low_mach = None
+    held = []
+    for w in caught:
+        text = str(w.message)
+        if issubclass(w.category, RuntimeWarning) and text.startswith("low Mach number"):
+            low_mach = text
+        elif issubclass(w.category, RuntimeWarning) and _HELD.match(text):
+            held.append((_HELD.match(text).group(1), text))
+        elif issubclass(w.category, RuntimeWarning) and _COUNTED.match(text):
+            continue                       # the ignored pressure and the backflow: from their counts, per tag, below
+        else:
+            warnings.warn_explicit(w.message, w.category, w.filename, w.lineno)
+    if low_mach is not None:
+        _note(doc, "W-LOW-MACH", path, f"the engine at the end of the run: {low_mach}", run_time=True)
+    for tag, text in held:
+        _note(doc, "W-OUTFLOW-SHOCK-HELD", _misuse_path(p, path, "ignored_outflow_pressure_edge_stages",
+                                                        "subsonic_outflow", tag),
+              f"the engine at the end of the run: {text}; the shock's place is then not the physical one",
+              run_time=True)
+    last = misuse_in_last_interval(solved)
+    result = CompressibleRunResult(doc, mesh, region_materials, kwargs, solved, cost,
+                                   {"mesh": mesh_seconds, "solve": seconds}, [], last)
+    for count in MISUSE_COUNTS:
+        code, key = MISUSE_WARNINGS[count]
+        words = _MISUSE_WORDS[count]
+        if count == "ignored_outflow_pressure_edge_stages":
+            words += "; " + _driving_words(kwargs["carbuncle_remedy"])
+        for tag, n in result.misuse_by_tag().get(count, {}).items():
+            _note(doc, code, _misuse_path(p, path, count, key, tag),
+                  f"{n:,} edge-stages of {tag!r} ({count}): {words}", run_time=True)
+    result.log = [results_common.log_header(doc).rstrip("\n"), *result.result_lines()]
+    if verbose:
+        print("\n".join(result.log))
+    return result
+
+
+_HELD = re.compile(r"SubsonicOutflow '([^']*)': a shock driven by its pressure may be held at the exit")
+# the engine's warnings that the kind reports from the misuse counts instead (named in full, so that any other
+# SubsonicOutflow warning still reaches the caller)
+_COUNTED = re.compile(r"SubsonicOutflow '[^']*': (the outflow was supersonic and the given pressure was not above the "
+                      r"normal-shock pressure|gas entered through the outflow)")
+
+_MISUSE_WORDS = {
+    "extrapolated_inflow_edge_stages": "gas entered through this supersonic outflow, whose extrapolated ghost is not "
+                                       "exact on triangles; give the inflow state there",
+    "clipped_inflow_edge_stages": "the gas inside pushed outward through this subsonic inflow, and its inflow speed "
+                                  "was clipped at zero",
+    "ignored_outflow_pressure_edge_stages": "the exit was supersonic and the pressure was not above the normal-shock "
+                                            "pressure, so it had no effect there; use supersonic_outflow for a "
+                                            "supersonic exit",
+    "outflow_backflow_edge_stages": "gas entered through this subsonic outflow, which fixes only the pressure there "
+                                    "(the entering gas takes the inside entropy); move the boundary further away or "
+                                    "give an inflow condition"}
+
+
+def _misuse_path(p, path, count, key, tag):
+    """The path of a run-time misuse warning: the boundary's entry in its map (the pressure of an ignored one)."""
+    if key in LIST_MAPS and tag in (p.get(key) or []):
+        return f"{path}.{key}[{list(p[key]).index(tag)}]"
+    if tag not in (p.get(key) or {}):
+        return f"{path}.{key}"
+    return f"{path}.{key}.{tag}" + (".pressure" if count == "ignored_outflow_pressure_edge_stages" else "")
+
+
+def misuse_in_last_interval(solved):
+    """The misuse counts that grew in the last output interval (amendment 1, A6), in ``MISUSE_COUNTS`` order: the
+    engine's per-tag counts at the last two kept instants (``misuse_edge_stages_by_tag_at_times``, cumulative from
+    the start), summed over the tags. A single study is one interval (from t = 0)."""
+    at = solved.misuse_edge_stages_by_tag_at_times
+    if len(at) < 2:
+        return []
+    total = lambda counts, c: sum(int(n) for n in (counts.get(c) or {}).values())     # noqa: E731
+    return [c for c in MISUSE_COUNTS if total(at[-1], c) > total(at[-2], c)]
+
+
+# ----------------------------------------------------------------------------- results
+
+@dataclass
+class CompressibleRunResult:
+    """A ``flow.compressible2d`` result in SI, per metre of depth: ``solved`` is galerkin's
+    ``CompressibleFlow2DResult``."""
+    doc: object
+    mesh: object
+    region_materials: dict
+    solver_arguments: dict
+    solved: object
+    cost: dict
+    timings: dict
+    log: list
+    #: the misuse counts that grew in the last output interval
+    last_interval: list = field(default_factory=list)
+
+    result_format = RESULT_FORMAT
+    field_layout = FIELD_LAYOUT
+
+    def misuse_by_tag(self) -> dict:
+        """``{count: {tag: edge-stages}}`` of the counts in ``MISUSE_COUNTS`` (tags with none left out)."""
+        by_tag = self.solved.misuse_edge_stages_by_tag
+        return {c: {t: int(n) for t, n in by_tag.get(c, {}).items()} for c in MISUSE_COUNTS}
+
+    def result_lines(self) -> list:
+        s = self.solved
+        last = -1
+        lines = [f"mesh: {len(self.mesh.nodes)} nodes, {len(self.mesh.triangles)} triangles (one value per triangle)",
+                 f"steps: {s.step_count:,} (predicted {self.cost['steps']:,}, ratio {self.step_ratio():.4g}); "
+                 f"first-order cell-stages {s.first_order_cell_stages:,}",
+                 f"at t = {float(s.time[last]):.6g} s: density {float(s.density[last].min()):.8g} to "
+                 f"{float(s.density[last].max()):.8g} kg/m^3, pressure {float(s.pressure[last].min()):.8g} to "
+                 f"{float(s.pressure[last].max()):.8g} Pa, Mach up to {float(s.mach_number[last].max()):.6g}",
+                 f"density residual last/first {self.residual_drop():.3g}",
+                 "misuse counts: " + ", ".join(f"{c} {int(getattr(s, c))}" for c in MISUSE_COUNTS)]
+        return lines
+
+    def step_ratio(self) -> float:
+        return float(self.solved.step_count) / self.cost["steps"] if self.cost["steps"] else float("nan")
+
+    def residual_drop(self) -> float:
+        r = np.asarray(self.solved.density_residual, dtype=float)
+        return float(r[-1] / r[0]) if len(r) and r[0] > 0 else float("nan")
+
+    def arrays(self) -> dict:
+        """The mesh, ``centroid`` (T, 2), ``time`` (K,), ``mass_density``, ``pressure``, ``temperature`` and
+        ``mach_number`` (K, T), ``velocity`` (K, T, 2) per triangle at every kept instant (0 first) and
+        ``density_residual`` (steps,)."""
+        s = self.solved
+        return {"node_coordinates": np.asarray(self.mesh.nodes, dtype=float),
+                "triangles": np.asarray(self.mesh.triangles, dtype=np.int64),
+                "triangle_regions": np.asarray(self.mesh.regions, dtype=np.int64),
+                "centroid": np.asarray(s.cell_centroids, dtype=float),
+                "time": np.asarray(s.time, dtype=float),
+                "mass_density": np.asarray(s.density, dtype=float),
+                "velocity": np.asarray(s.velocity, dtype=float),
+                "pressure": np.asarray(s.pressure, dtype=float),
+                "temperature": np.asarray(s.temperature, dtype=float),
+                "mach_number": np.asarray(s.mach_number, dtype=float),
+                "density_residual": np.asarray(s.density_residual, dtype=float)}
+
+    def field_specs(self) -> dict:
+        n, m = len(self.mesh.nodes), len(self.mesh.triangles)
+        k = len(self.solved.time)
+        per = lambda q: {"quantity": q, "location": "triangles", "shape": [k, m], "time_axis": "time"}
+        return {"node_coordinates": {"quantity": "node_coordinates", "location": "nodes", "shape": [n, 2],
+                                     "components": ["x", "y"]},
+                "triangles": {"quantity": None, "location": "triangle_connectivity", "shape": [m, 3]},
+                "triangle_regions": {"quantity": None, "location": "triangles", "shape": [m]},
+                "centroid": {"quantity": "centroid", "location": "triangles", "shape": [m, 2],
+                             "components": ["x", "y"]},
+                "time": {"quantity": "time", "location": "kept_instants", "shape": [k]},
+                "mass_density": per("mass_density"),
+                "velocity": {"quantity": "velocity", "location": "triangles", "shape": [k, m, 2], "time_axis": "time",
+                             "components": ["x", "y"]},
+                "pressure": per("pressure"), "temperature": per("temperature"), "mach_number": per("mach_number"),
+                "density_residual": {"quantity": "density_residual", "location": "steps",
+                                     "shape": [len(self.solved.density_residual)]}}
+
+    def summary(self) -> dict:
+        vo = results_common.value_object
+        doc = self.doc
+        name, p, _path = common.entry(doc)
+        s = self.solved
+        _g, _R, mname = gas(doc)
+        steps = int(s.step_count)
+        out = {"name": doc.si["name"], "physics_name": name, "physics_type": PHYSICS,
+               **results_common.envelope(doc, result_format=RESULT_FORMAT, field_layout=FIELD_LAYOUT,
+                                         timing_=results_common.timing(self.timings["mesh"], self.timings["solve"])),
+               **results_common.field_maps(self.field_specs()),
+               "engine": ENGINE,
+               "gas": {"material": mname},
+               "region_names": list(self.mesh.region_names),
+               "regions": {r: {"material": self.region_materials[r],
+                               "triangles": int(np.sum(np.asarray(self.mesh.regions) == i))}
+                           for i, r in enumerate(self.mesh.region_names)},
+               "mesh": {"nodes": int(len(self.mesh.nodes)), "triangles": int(len(self.mesh.triangles)),
+                        "boundary_tags": sorted(self.mesh.boundary_edges)},
+               "conditions": {tag: type(c).__name__ for tag, c in self.solver_arguments["boundary_conditions"].items()},
+               "scheme": {k: self.solver_arguments[k] for k in SCHEME_DEFAULTS},
+               "study": doc.si["study"].get("type"),
+               "step_count": steps,
+               "predicted_step_count": int(self.cost["steps"]),
+               "step_ratio": self.step_ratio(),
+               "max_steps": int(self.solver_arguments["max_steps"]),
+               "predicted_cell_steps": int(self.cost["cell_steps"]),
+               "seconds_per_cell_step": (self.timings["solve"] / (steps * len(self.mesh.triangles))
+                                         if steps else None),
+               "first_order_cell_stages": int(s.first_order_cell_stages),
+               "first_order_cells": int(s.first_order_cells),
+               **{c: int(getattr(s, c)) for c in MISUSE_COUNTS},
+               "misuse_edge_stages_by_tag": self.misuse_by_tag(),
+               "misuse_in_last_interval": list(self.last_interval),
+               "boundary_impulse_per_depth": {tag: results_common.tagged_array(v, "boundary_impulse_per_depth")
+                                              for tag, v in zip(s.boundary_tags, np.asarray(
+                                                  s.boundary_impulse_per_depth))},
+               "minimum_mass_density": vo(float(np.min(s.density)), "mass_density"),
+               "minimum_pressure": vo(float(np.min(s.pressure)), "pressure"),
+               "maximum_mach_number": float(np.max(s.mach_number)),
+               "density_residual_drop": self.residual_drop(),
+               "save_fields": doc.si["results"]["save_fields"]}
+        if not math.isfinite(out["step_ratio"]):
+            out["step_ratio"] = None
+        if not math.isfinite(out["density_residual_drop"]):
+            out["density_residual_drop"] = None
+        results_common.dumps_summary(out)
+        return out
+
+    def save(self, outdir) -> Path:
+        """Write a result without overwriting or mixing earlier result files."""
+        outdir = Path(outdir)
+        reserved = ("summary.json", "model.json", "log.txt", "fields.npz")
+        existing = [n for n in reserved if (outdir / n).exists() or (outdir / n).is_symlink()]
+        if existing:
+            raise FileExistsError(f"{PHYSICS} output already contains result paths: {', '.join(existing)}; choose a "
+                                  "fresh output directory")
+        outdir.mkdir(parents=True, exist_ok=True)
+        summary = self.summary()
+        (outdir / "summary.json").write_text(results_common.dumps_summary(summary), encoding="utf-8")
+        (outdir / "log.txt").write_text("\n".join(self.log) + "\n", encoding="utf-8")
+        results_common.write_model_json(self.doc, outdir / "model.json")
+        if self.doc.si["results"]["save_fields"]:
+            np.savez_compressed(outdir / "fields.npz", **self.arrays(), result_format=np.array(RESULT_FORMAT),
+                                field_layout=np.array(FIELD_LAYOUT),
+                                metadata_json=results_common.metadata_json(summary))
+        return outdir
+
+
+def summary_text(doc) -> str:
+    shown = common.shown
+    doc.validate()
+    name, p, path = common.entry(doc)
+    g, R, mname = gas(doc)
+    transient = doc.si["study"].get("type") == "transient"
+    marched = "transient" if transient else "marched to end_time " + shown(doc, f"{path}.end_time")
+    lines = [f"{doc.si['name']} (openphysics 0.3)",
+             f"  physics {name}: {PHYSICS}, inviscid ideal gas {mname!r} (gamma {g:g}, R {R:g} J/(kg K)), planar per "
+             f"depth, one value per triangle, {marched}"]
+    if p.get("initial") is not None:
+        lines.append("  initial state: one state")
+    else:
+        lines.append("  initial state per region: " + ", ".join(p["initial_per_region"]))
+    for key in MAPS:
+        value = p.get(key)
+        if not value:
+            continue
+        names = (list(value) if key not in ("periodic",) else
+                 [" <-> ".join(pair["tags"]) for pair in value])
+        lines.append(f"  {key} on " + ", ".join(names))
+    lines.append("  scheme: " + ", ".join(f"{k} {p['scheme'][k]}" for k in SCHEME_DEFAULTS))
+    lines.append(f"  element_size {shown(doc, 'mesh.element_size')}")
+    lines.append(f"  result: {RESULT_FORMAT}; layout: {FIELD_LAYOUT}")
+    return "\n".join(lines)
+
+
+#: the kind this module registers; the built-in provider openphysics-fem reads it here
+KIND = register(PhysicsKind(
+    name=KIND_NAME, types=frozenset({PHYSICS}), precedence=106,
+    validate=validate, run=run, summary=summary_text, result_types=(CompressibleRunResult,), fresh_output=True,
+    stage_refusal="{stage} is not a compressible flow stage; use run(document) for flow.compressible2d",
+    slots=compressible_slots(), forms_03=frozenset({"v1"}), refuse_03=_refuse_03))

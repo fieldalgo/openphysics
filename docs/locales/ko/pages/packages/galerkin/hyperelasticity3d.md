@@ -110,9 +110,8 @@ result = solve_hyperelastic_3d(mesh, youngs_modulus=E, poisson_ratio=nu, prescri
 - **`StVenantKirchhoff()`**: `W = lambda/2 (tr E)^2 + mu E:E`, `S = lambda tr(E) I + 2 mu E`, `P = F S`이며, 일관
   접선은 `A_iJkL = delta_ik S_JL + lambda F_iJ F_kL + mu (F_iL F_kJ + (F F^T)_ik delta_JL)`입니다. Green–Lagrange
   변형률은 변위 기울기 `H = F - I`로 `E = (H + H^T + H^T H)/2`처럼 만들고, `(F^T F - I)/2`로는 만들지 않습니다. 그래서
-  F의 반올림보다 훨씬 작은 변형률(1e-10 이하 변형률의 강한 고체)도 자릿수를 잃지 않습니다. 재료 함수는
-  `st_venant_kirchhoff_stress(H, mu, lambda)`이며 F가 아니라 H를 받습니다. 이 법칙은 모든 변형률에서 S와 E에 대해
-  선형 재료이므로, 큰 회전과 중간 정도 변형률을 위한 것입니다. 강한 압축에서는 안정성을 잃습니다(일축 응력이 늘임비
+  F의 반올림보다 훨씬 작은 변형률(1e-10 이하 변형률의 강한 고체)도 자릿수를 잃지 않습니다. 이 법칙은
+  모든 변형률에서 S와 E에 대해 선형 재료이므로, 큰 회전과 중간 정도 변형률을 위한 것입니다. 강한 압축에서는 안정성을 잃습니다(일축 응력이 늘임비
   1/sqrt(3) 근처에서 최대가 됩니다).
 - **`force={node: (f_x, f_y, f_z)}`**: 격자의 어느 절점(꼭짓점, 그리고 `QuadraticMesh3D`의 변 중점)에나 거는 절점력(N)으로,
   다른 하중처럼 하중 계수를 곱하는 사하중입니다. 예를 들어 다른 이산화의 일관 절점 하중을 줄 수 있습니다. 10절점

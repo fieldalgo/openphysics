@@ -144,7 +144,7 @@ def to_geometry_v1(domain: Domain, *, length_unit, materials: dict | None = None
             # A hole that is exactly another region's outer loop is filled by that region,
             # which comes later. Any other hole becomes void here; regions inside it still
             # come later and win.
-            if any(j != i and np.isclose(_area(hv), _area(outers[j]), rtol=1e-12)
+            if any(j != i and np.isclose(_area(hv), _area(outers[j]), rtol=1e-12, atol=0)
                    and all(_inside(p, hv) for p in outers[j]) and all(_inside(p, outers[j]) for p in hv)
                    for j in range(len(pending))):
                 continue

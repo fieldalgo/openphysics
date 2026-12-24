@@ -63,7 +63,8 @@ line.impedance()                 # (ports, ports) complex ohm, R - i omega L
 line.resistance_inductance()     # (R, L)
 ```
 
-In the time domain: [3D transient eddy currents (`em.transient_eddy3d`)](em_transient_eddy3d.md).
+In the time domain: [3D transient eddy currents (`em.transient_eddy3d`)](em_transient_eddy3d.md). Conductors in
+steady motion: [3D steady moving conductors (`em.moving_conductor3d`)](em_moving_conductor3d.md).
 
 ## Keys
 
@@ -105,7 +106,9 @@ lie on flux walls (each terminal's faces are part of the faces the `flux_walls` 
 leaves through perfect conductors, which close its loop. In `em.magnetostatics3d` its current density is the DC
 conduction current of `galerkin.magnetostatics3d.conduction_current_density` (uniform conductivity in the region); in
 `em.eddy_current3d` it is a galerkin `Conductor` driven between the same faces, whose current redistributes by the
-skin and proximity effects. Name the region by its feature id, and the terminals by boundary names such as
+skin and proximity effects. In `em.eddy_current3d` (and in
+[`em.transient_eddy3d`](em_transient_eddy3d.md)) give each conductor once: two entries of one region between the same
+terminals have no impedance matrix and are refused. Name the region by its feature id, and the terminals by boundary names such as
 `rod.bottom` and `rod.top` (a feature's own faces on the domain's z planes).
 
 ## B-H curves

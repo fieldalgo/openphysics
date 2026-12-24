@@ -14,7 +14,8 @@ Per metre of depth, on one conforming triangle mesh in metres:
     rho_c u . grad T - div(k grad T) = Q                                                       (every region)
 
 with u = 0 in the solids and on the fluid–solid interface (no slip) and T continuous across it. rho, mu and the
-isobaric expansion coefficient beta (`isobaric_expansion_coefficient`) are constant per fluid region; k and rho_c per region. This is the Boussinesq
+isobaric expansion coefficient beta (`isobaric_expansion_coefficient`) are constant per fluid region; k and rho_c per region. mu and k may
+instead follow a temperature law ([below](#temperature-dependent-viscosity-and-conductivity)). This is the Boussinesq
 model: the density changes only in the buoyancy term, and p is the dynamic pressure (the hydrostatic rho g . x at
 T_ref is not included).
 
@@ -101,6 +102,15 @@ result.relative_energy_balance, result.continuation, result.warnings
   rows are measured from the mean prescribed temperature, else (convection only) the mean ambient temperature;
   a convection-only case is then the same at 300 K as at 0 K to 1e-15. A Newton that stalls with every residual
   at the rounding level of its terms says so in its error.
+- **Convergence of the velocity and the temperature.** Where the pressure's terms are far larger than the others, as
+  when a flow is pushed through a long thin channel, the normalized residual is met before convection is balanced.
+  Newton therefore also estimates, with its last factorization, the error the state leaves, and goes on until it is
+  below 1e-8 of each fluid part's largest speed and of the temperature's range. A larger estimate ends the iteration
+  only where it no longer halves and is no larger than what roundings of the rows' terms do to the solution, or where the speed
+  or the range is itself only that rounding. When the solves run out, or three in a row gain nothing, the best state
+  is returned if its estimate is at most 1e-4; otherwise the error says that the velocity or the temperature is not
+  converged. The smaller fractions of a gravity ramp are not judged. See
+  [the checks](#convergence-of-the-velocity-and-the-temperature).
 - **Start.** Newton starts from the prescribed velocities at rest, zero pressure, and every free temperature at
   the mean of the prescribed temperatures in its connected component. A component with none starts at the mean
   ambient temperature of its convection conditions. A start at 0 K would put a false layer of the full temperature
@@ -133,7 +143,9 @@ result.relative_energy_balance, result.continuation, result.warnings
   example at a lower Rayleigh number. `result.continuation` lists every step tried (fraction of g, iterations,
   residual, converged) and `result.continuation_requested` the limit asked for.
 - **Failure.** When no path converges at full gravity, `BuoyantFlowConvergenceError` is raised: its message and its
-  `fraction`, `residual` and `path` say how far gravity got. No result is returned.
+  `fraction`, `residual` and `path` say how far gravity got. No result is returned. Its `last` holds the last
+  attempt's last iterate on the fluid sub-mesh (`velocity`, `velocity_edges`, `pressure`, `temperature`), for a
+  diagnosis of the failure; it is not a solution, and every result is unchanged by it.
 - **Separate fluid parts.** The fluid sub-mesh may fall into several parts that share no edge (two air gaps with a
   glass pane between them). Each part gets its own flow block in the one Newton system; the temperature stays one
   field on the whole mesh. `result.fluid_parts` lists the parts in the order of their first fluid triangle: each
@@ -163,6 +175,78 @@ result.relative_energy_balance, result.continuation, result.warnings
 
 A fluid triangle with three vertices on prescribed-velocity edges (a corner) is refused, as in galerkin.stokes:
 split it. `body_force_density` adds a force besides the buoyancy (constant or a callback).
+
+## Temperature-dependent viscosity and conductivity
+
+`dynamic_viscosity` (fluid regions) and `thermal_conductivity` (any region) may be a temperature law in place of a
+constant, alone or in a `{region: value}` table that mixes laws and constants. `prandtl_number` (a scalar or
+`{fluid region: Pr}`) gives the fluid's conductivity as k(T) = mu(T) c_p / Pr with c_p = rho_c / rho;
+`thermal_conductivity` then maps the solid regions only (it is not needed without solids), and giving both for a
+fluid region is refused. The density stays constant except in the buoyancy (Boussinesq), so this suits liquids and
+oils, whose viscosity can change several-fold while beta ΔT stays small. For a gas at a large ΔT the density effect
+is of the same size as the property effect, and this model does not include it (see the limits).
+
+```python
+from galerkin.property_laws import SutherlandLaw, TemperatureLaw
+
+air = SutherlandLaw(reference_value=1.716e-5, reference_temperature=273.15, sutherland_temperature=110.4,
+                    temperature_range=(200.0, 1000.0))          # mu of air, Pa s
+result = solve_buoyant_flow(
+    mesh, fluid_regions="air", mass_density=1.18, dynamic_viscosity=air, prandtl_number=0.71,
+    thermal_conductivity={"wall": 1.0}, volumetric_heat_capacity={"air": 1.18 * 1007.0, "wall": 2e6},
+    isobaric_expansion_coefficient=1 / 300, reference_temperature=300.0, gravitational_acceleration=(0.0, -9.81),
+    prescribed_velocity={"left": (0, 0), "right": (0, 0), "bottom": (0, 0), "top": (0, 0)},
+    prescribed_temperature={"left": 330.0, "right": 270.0})
+result.dynamic_viscosity, result.thermal_conductivity   # {region: (min, max)} at the quadrature points
+```
+
+- **Laws** (`galerkin.property_laws`). `SutherlandLaw(reference_value, reference_temperature, sutherland_temperature,
+  temperature_range)` is value(T) = v_0 (T/T_0)^(3/2) (T_0 + S)/(T + S) with its exact derivative
+  v (3/(2T) − 1/(T + S)). `TemperatureLaw(evaluate, temperature_range, derivative=None)` is a deterministic vector
+  callback with an inclusive Kelvin range, the form of `galerkin.thermal.ThermalConductivityModel` for any property
+  (central differences of `evaluate` when no derivative is given). `TemperatureLaw.from_model` wraps a
+  `ThermalConductivityModel`, which stays a separate type and is also accepted directly; `TemperatureLaw.from_table`
+  wraps a temperature table such as physmat's `TemperatureTable`: linear between its points, with the slope of the
+  segment that holds T (at a tabulated temperature the segment above it, at the top end the last one).
+  `values(temperature=...)` and `slopes(temperature=...)` refuse a temperature that is not finite, at or below 0 K
+  or outside the range, and a value that is not finite and positive or of the wrong shape. Nothing is extrapolated.
+  A law from a table keeps the table's unit and property key (`unit`, `property_key`): a table in another unit
+  (a density table in kg/m^3 given as `dynamic_viscosity`) or of another property is refused before the solve, naming
+  both. A law from plain callbacks or points, and `SutherlandLaw`, has no unit: nothing checks that its values are in
+  Pa s or W/(m K).
+- **Air constants.** 1.716e-5 Pa s, 273.15 K and 110.4 K (commonly quoted for air, often attributed to White,
+  *Viscous Fluid Flow*; not seen) agree with physmat's dry-air viscosity table (NBS Circular 564, stated uncertainty
+  2 %) to 6.6e-4 at all 65 printed points from 200 to 1000 K; give them only in that range. galerkin holds no
+  material data: the constants and tables are the caller's.
+- **Where the law is evaluated.** At every quadrature point (the 6 × 6 Gauss–Duffy rule) from the P2 temperature,
+  not on a triangle's mean nodal temperature as the P1 heat solves evaluate a `ThermalConductivityModel`: a cell mean
+  is constant on the triangle and limits the P2 temperature to lower order (injection (k) below: the order of u and
+  T falls to about 2).
+- **Newton.** The Jacobian adds the viscous term's dependence on T, ∫ 2 mu'(T) δT eps(u) : eps(v), and the
+  conduction's, ∫ k'(T) δT grad T · grad w. Without SUPG it is exact and Newton stays quadratic (V2). With SUPG the
+  strong form holds −k lap T − k' |grad T|², and tau and the second derivative of k are not differentiated, so Newton
+  is not quadratic near convergence. A trial step whose temperature at a dof or quadrature point of a triangle that
+  uses a law leaves the law's range, or reaches 0 K, is halved, at most 30 times; then `BuoyantFlowConvergenceError`
+  names the law and the temperature. When the attempt ends otherwise (the stall rule) after such a halving, the error
+  names the law (property and region) and the trial temperature that left its range too. A law that refuses an iterate (a value that is not finite and positive, a
+  derivative of the wrong shape) raises `BuoyantFlowConvergenceError` with the law's refusal as its `__cause__`. A
+  prescribed temperature outside the range of a law used on its triangles is refused before the solve, naming the
+  tag and the law.
+- **Results.** `dynamic_viscosity` {fluid region: (min, max)} and `thermal_conductivity` {region: (min, max)} over the
+  quadrature points at the solution (a constant gives (value, value)). `heat` holds the heat rows with k (and the
+  SUPG strong form) frozen at the converged temperature, solved once more for T, so its heat rates and identities
+  are as in `galerkin.conjugate_heat` and `temperature_agreement` is again the Newton tolerance. The Rayleigh
+  estimate and the turbulence and at-rest warnings take each law at the region's area-mean temperature. Where the
+  viscosity changes strongly that estimate is far below the Rayleigh number of the hot wall's own properties, so the
+  turbulence limit (1e8) is judged on the mean-temperature fluid: for a viscosity falling exponentially by a factor
+  3.0e3 between the walls, the hot wall's Rayleigh number is 55 times the estimate (54.8 measured; sqrt(3.0e3)). With a law,
+  the non-Boussinesq warning (beta · max|T − T_ref| > 0.1) adds that the density is still constant (Boussinesq)
+  except in the buoyancy, so the large-ΔT density effect is not modelled.
+- **Cost.** Each Newton iteration assembles the viscous and conduction matrices at the current temperature and two
+  more blocks: on the side-heated cavity with constant laws (the same iterations) 1.29 times the constant-property
+  time at 16 × 16 and 1.09 times at 32 × 32 (single thread; the estimate was 1.2 times).
+- **Tables.** A table law is piecewise linear, so its derivative jumps at each breakpoint and Newton is only
+  piecewise quadratic (V4b).
 
 ## Validation
 
@@ -208,6 +292,27 @@ Notes:
 - **Departures.** The Ra 1e6 ladder is 1/16, 1/32, 1/64: 1/64 took 277 s and 1/128 would exceed the registered 10
   minutes. B2's order is not informative (nodal exactness); the post hoc L2 row is reported, not judged.
 
+### Convergence of the velocity and the temperature
+
+Registered before the code (2026-12-23), after a first look at other meshes of the same kinds. The cases are 40 random
+meshes each of a widening channel, a narrowing channel, chambers joined by slits, an obstacle and a body force
+(channels down to 1e-5 of their width), steady and transient. The reference is the same discrete system after six more Newton solves, where those had
+settled to 1e-9. `tests/galerkin/test_buoyant_flow_velocity_converged.py` holds a smaller set.
+
+| Check | Threshold | Before | Now |
+|---|---|---|---|
+| V1: steady, velocity and temperature | within 1e-7 | 21 of 200 further off, the worst 3.1e-3 | the worst 9.4e-9 |
+| V1: transient (4 steps) | within 1e-7 | 38 of 200 further off, the worst 1.2e-5 | the worst 3.4e-8 |
+| V1: flows solved before | none refused | | none |
+| V2: more solves per Newton run | at most 2 | | 5 of 200 steady runs took more (3, 3, 3, 4 and 21), and 3 of 507 transient steps (3, 3 and 4): registered, not met (see below) |
+| V3: runs with as many solves as before | the same bits | | the same bits |
+| V5: time, a cavity of 8 × 8 cells (median of 5, twice) | at most 10 % more | transient (30 steps) 3.70 and 3.65 s; steady 0.30 and 0.29 s | 3.75 and 3.75 s; 0.29 and 0.30 s |
+
+- **V2, registered, not met.** Four of the five steady runs stopped 3e-3 to 3e-6 off before and needed the third or fourth solve to reach
+  1e-8. In the fifth, a slit of 1.6e-5, the factorization is so inaccurate that the residual rises above 1e-10
+  again after most solves, and only a state that meets it is judged. The bound was set from the first look, where two
+  solves were enough. It is kept, and the iteration limit bounds the cost.
+
 ### Separate fluid parts
 
 `tests/galerkin/test_buoyant_flow_parts.py` and `tests/galerkin/test_crosscheck_skfem_buoyant_flow_parts.py`
@@ -249,6 +354,74 @@ Notes:
   result) sees it: the second part's first pressure node is then a free unknown, at 7.8e2 before the shift instead
   of exactly 0.
 
+### Temperature-dependent properties
+
+`tests/galerkin/test_buoyant_flow_variable_properties.py` and
+`tests/galerkin/test_crosscheck_skfem_buoyant_flow_variable_properties.py` hold the checks of mu(T) and k(T). They
+were registered before the code (2026-12-23). The benchmark cases use the data of Le Quéré et al. (2005, Part 1,
+ESAIM: M2AN 39(3), 609–616) in the Boussinesq form: P_0 = 101325 Pa, T_0 = 600 K, R = 287 J/(kg K), c_p = 1004.5
+J/(kg K), Pr = 0.71, g = 9.81 m/s² downward, ε = (T_h − T_c)/(T_h + T_c); Sutherland's law with T* = 273 K,
+S = 110.5 K, mu* = 1.68e-5 Pa s and k = mu c_p / Pr; rho = rho_0 = P_0/(R T_0), beta = 1/T_0, T_ref = T_0,
+rho_c = rho_0 c_p; L from Ra = Pr g rho_0² (T_h − T_c) L³/(T_0 mu(T_0)²); Nu = Q_hot/(k(T_0) ΔT) from the wall
+reaction. Meshes are `rectangle_mesh` n × n with the corners split. Measured on Linux, single thread, 2026-12-23.
+
+| Check | Case | Threshold | Measured |
+|---|---|---|---|
+| V1 | the laws alone: (a) `SutherlandLaw` against its closed form, 200–1000 K, and its slope against central differences; (b) the air constants against the C564 viscosity table at its 65 points 200–1000 K; (c) refusals | (a) 1e-14 and 1e-7; (b) 2e-3; (c) outside the range and at or below 0 K refused | (a) 0 and 6.2e-11; (b) 6.6e-4 at 780 K; (c) as required |
+| V2 | ε 0.6, Sutherland, Ra 1e4, none: (a) J d against central differences in 20 random directions, 8 × 8; (b) the order of the last three Newton residuals, 8 × 8 and 16 × 16 | (a) 1e-6; (b) ≥ 1.8; with SUPG reported | (a) 1.8e-10 per row group (the form chosen post hoc, see the notes); (b) 2.06 and 2.05; SUPG 1.38 and 1.17; the C564 table law 1.93 (reported) |
+| V3 | manufactured: T = 1.5 + 0.4 sin(πx) cos(πy/2), u = curl ψ, p = cos(πx) sin(πy); Sutherland mu (0.7, 1, 0.4) and k (0.5, 1, 0.9); fluid only and with a solid layer y < 1/4 (k the same law); h = 1/8, 1/16, 1/32, none and SUPG | L2 order of the last pair: u, T ≥ 2.8; p ≥ 1.8; H1 ≥ 1.8 (default: 1/8, 1/16 with u, T ≥ 2.6, p ≥ 1.6) | u 3.01 (layer 3.02), T 3.00, p 2.03 (2.09), H1 1.99–2.00, both stabilizations; default pair u 3.04, T 2.99, p 2.24 |
+| V4 | regression: scalar inputs on the four cases of P1; constant laws (derivative 0) on the cavity (none, SUPG) and the layer at 1 to 2 K | scalars: SHA-256 of the arrays and the continuation record equal to before; laws: 1e-12 | equal (6d38a9ac…, 1ea21285…, b9841ac5…, 36ade90c…); laws ≤ 1.8e-14 of the range, Q_hot ≤ 1.1e-14 |
+| V4b | Ra 1e5, ε 0.2 at 300 K (240–360 K), 32 × 32, none: mu from physmat's C564 air table (`TemperatureLaw.from_table`, eleven breakpoints inside the range), k from Pr 0.71, against the air Sutherland law | converged (1e-10) within 30 iterations per step, with no more continuation than the Sutherland run; mean Nu within 2e-3 | the same 9 steps (4 iterations each, last residuals 2.0e-5, 3.0e-8, 9.8e-14); Nu 4.50404 against 4.50494 (−2.0e-4) |
+| V10 | every run above | identities ≤ 1e-10; hot and cold Nu within the balance | ≤ 1.2e-15; balance 1.77e-4 (16 × 16, ε 0.6), hot = cold to it |
+| V11 | ε 0.6, Ra 1e4, 16 × 16: (a) mu* × c with L × c^(2/3), c = 0.1, 10; (b) P_0 × c with L × c^(−2/3); (c) every temperature × c with R and c_p / c, c = 2, 1/2 | Nu and the fields in alpha_0/L, T/T_0 and L equal to 1e-9 | (a) 6.7e-15, 1.5e-14; (b) 3.3e-15, 3.5e-15; (c) 0 |
+| V12 | scikit-fem 12.0.2, the same discretization (mu, k at the points of the same rule, full Newton), written and stored before this engine computed the case: ε 0.6, Ra 1e4, 16 × 16 | max\|difference\| / range ≤ 1e-9 for u, p (mean-free), T | u 4.5e-15, p 4.4e-14, T 1.1e-11 |
+| V13 | a prescribed temperature outside a law's range or at 0 K; `prandtl_number` ≤ 0 or with a fluid conductivity; a law refusing an iterate; a step outside the range after 30 halvings | ValueError before the solve naming the tag and the law; ValueError naming `prandtl_number`; `BuoyantFlowConvergenceError` with the refusal as cause; the same naming the law and the temperature | as required; the warnings take the laws at the region's mean temperature |
+| V15 | cost | default additions ≤ 60 s, each ≤ 30 s | 41 tests in 25 s (largest 1.6 s); slow, 9 tests in 401 s: the V3 ladder 15 s, V4 at Ra 1e6 33 s, V4b 69 s, V14 282 s |
+| Injections | (a) exponent 3/2 → 1/2; (b) S in °C, or 273.15 added to T; (c) k held at k(T_ref); (d) dmu/dT out of the Jacobian; (e) dk/dT out; (j) the Laplacian form mu grad u : grad v; (k) mu and k on the cell mean temperature; (q) the table law's derivative taken as 0 | each caught by its check | (a) V1b (0.73) and V3 (order 0); (b) V1b and V11c; (c) V3 (u order 0.20); (d) V2b (order 1.04) and V2a per row group (5.1e-2; the form chosen post hoc), not by V2a over all rows at once (see below); (e) V2a (1.8e-2) and V2b (1.01); (j) V3 (u order 0.20); (k) V3 (u 2.15, T 1.98); (q) V2b on the table law (1.03 against 1.93), not by V4b's convergence |
+
+Notes:
+
+- **V2a and injection (d), registered, not met.** As first written the check took |J d − difference| over the
+  largest |J d| of all rows at once. In these SI units the heat rows are about 1e6 times the momentum rows, so with
+  dmu/dT left out the misfit stayed at 9.3e-9, below 1e-6. Post hoc the misfit is taken per group of rows (momentum,
+  continuity, heat): the honest Jacobian gives 1.8e-10 either way, the injection 5.1e-2 per group, so (d) is now
+  caught by V2a in this form, post hoc. The per-group form is the test that runs; the all-rows value is reported. V2b
+  catches the injection as registered (order 1.04).
+- **Post hoc choices.** V1a's difference step is 1e-5 T: the first, 1e-3 T, had a truncation error of its own
+  (1.4e-7) above the threshold. The manufactured temperature has T_max/T_min = 1.9/1.5 ≈ 1.27, not the 1.7 written
+  next to it when the case was registered; the formula was used as written.
+- **V4b, the table points.** The wall nodes sit on table points (240 and 360 K). Newton at full gravity stalls
+  after 10 iterations (residual 2.3e-2; the Sutherland run 2.3e-3) and both continue in the same 8 gravity steps,
+  quadratic at the end. With the walls at 359.5 and 240.5 K (reported) the table law converges at full gravity in
+  13 iterations. Injection (q) also converges, at full gravity in 14 iterations at a linear rate, so V4b's
+  convergence alone does not see it.
+- **V14, reported.** The side-heated square at 1/32, the constant-property engine (mu, k at T_0, beta = 1/T_0)
+  against the Sutherland laws (mean Nu hot and cold, the largest u and v in alpha_0/L with their places in L, the
+  largest local Nu on the hot wall):
+
+  | Ra | ε | properties | Nu hot | Nu cold | max u | max v | max local Nu |
+  |---|---|---|---|---|---|---|---|
+  | 1e5 | any | constant | 4.52136 | 4.52136 | 43.902 at (0.703, 0.109) | 68.515 at (0.938, 0.500) | 7.788 |
+  | 1e5 | 0.083 | Sutherland | 4.51906 | 4.51910 | 44.604 at (0.703, 0.109) | 69.185 at (0.938, 0.500) | 7.820 |
+  | 1e5 | 0.2 | Sutherland | 4.50801 | 4.50811 | 45.613 at (0.703, 0.109) | 70.048 at (0.938, 0.484) | 7.847 |
+  | 1e5 | 0.33 | Sutherland | 4.48446 | 4.48467 | 46.992 at (0.719, 0.094) | 70.890 at (0.937, 0.469) | 7.851 |
+  | 1e5 | 0.6 | Sutherland | 4.39128 | 4.39195 | 50.312 at (0.734, 0.094) | 72.115 at (0.937, 0.438) | 7.756 |
+  | 1e6 | any | constant | 8.82175 | 8.82175 | 128.950 at (0.812, 0.062) | 218.244 at (0.969, 0.562) | 18.396 |
+  | 1e6 | 0.083 | Sutherland | 8.81663 | 8.81804 | 131.587 at (0.812, 0.062) | 220.706 at (0.969, 0.547) | 18.555 |
+  | 1e6 | 0.2 | Sutherland | 8.79417 | 8.79761 | 135.399 at (0.813, 0.062) | 223.976 at (0.969, 0.547) | 18.683 |
+  | 1e6 | 0.33 | Sutherland | 8.74695 | 8.75284 | 139.703 at (0.812, 0.062) | 227.361 at (0.969, 0.516) | 18.714 |
+  | 1e6 | 0.6 | Sutherland | 8.55686 | 8.56940 | 154.063 at (0.828, 0.047) | 232.948 at (0.969, 0.484) | 18.425 |
+
+  Speeds are magnitudes; the constant-property field is point-symmetric, so its extremum also lies at the mirrored
+  place. At ε 0.6 and Ra 1e6 the Boussinesq form with Sutherland laws gives 8.557, against 8.6866 for the
+  variable-density benchmark (T2): for a gas at that ΔT the density effect is missing, not the property effect.
+  What it means for a user: at ε 0.6 the Sutherland laws here give a mean Nu 1.49 % below the benchmark
+  (8.557 against 8.6866), which is about the share of Nu that comes from the variable density; this level does not
+  model it yet. Without the laws the error is of the same order with the other sign: the constant-property engine
+  gives 8.822 at 1/32, 1.56 % above T2, and with constant properties the variable density alone moves Nu from the
+  Boussinesq 8.8252 to T1's 8.85978 (+0.39 %; 8.82175 at 1/32 here, +0.43 %). So for a gas at ε 0.6 expect an error
+  of about 1.5 % in Nu from either model; the laws remove the property error, not the density error.
+
 ## Limits
 
 - **Open boundaries.**
@@ -266,8 +439,13 @@ Notes:
   several steady solutions. Newton then fails (`BuoyantFlowConvergenceError`, as at Ra 1e9) or converges to one of
   them, depending on the start and the continuation path. A converged result does not show that the flow is steady
   or that it is the solution observed.
-- **Boussinesq.** Constant properties; the density varies only in the buoyancy. Large temperature differences are
-  warned (beta dT > 0.1), not modelled; no turbulence model (a Rayleigh estimate above 1e8 is warned).
+- **Boussinesq.** The density varies only in the buoyancy; mu and k may follow temperature laws, rho, beta and rho_c
+  are constant. Large temperature differences are warned (beta dT > 0.1): for a gas the density change is then of the
+  size of the property change and is not modelled (V14: at ε 0.6, Ra 1e6 the Sutherland laws give a mean Nu of 8.557,
+  the variable-density benchmark 8.6866). No turbulence model (a Rayleigh estimate above 1e8 is warned).
+- **Temperature laws.** A law answers only within its range, with no extrapolation, and refuses 0 K and below. The
+  air constants are checked against the C564 table at 200–1000 K only. A table law's derivative jumps at its
+  breakpoints, so Newton is not quadratic there. With SUPG the Jacobian lags tau and the second derivative of k.
 - **Heated from below: the rest state.** For a fluid heated from below, the motionless conduction state solves
   the equations at any Rayleigh number. Above onset it is unstable, but Newton started from rest converges to it. The warning's
   bound, 1708, is the onset of an unbounded layer between rigid plates; a closed cavity's onset is higher (about 2585

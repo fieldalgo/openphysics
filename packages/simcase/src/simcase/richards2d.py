@@ -1,0 +1,1235 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+
+"""``flow.richards2d``: 2D variably saturated flow in soils (the Richards equation), per metre of depth (headless).
+
+A format 0.3 document for ``galerkin.richards``: the study chooses the engine call, ``{"type": "transient", "time":
+...}`` ``solve_richards`` (backward Euler) and ``{"type": "single"}`` ``solve_steady_richards`` (Newton). Two
+geometry forms, as ``flow.darcy2d`` reads them:
+
+- a rectangle (``mesh.subdivision_count [nx, ny]``, ``galerkin.rectangle_mesh``, sides ``left``, ``right``,
+  ``bottom``, ``top``), whose soil is on the physics entry (``soil_model``, ``specific_storage``);
+- one version 1 ``2d`` component (regions, voids, ``boundary_tags``, ``mesh.element_size``), whose regions take their
+  soil from ``materials.<m>``.
+
+A soil is a ``soil_model`` record: ``van_genuchten_mualem`` or ``exponential_gardner`` with the engine's registry-named
+parameters. ``gravity_direction`` is required (a unit vector, or [0, 0]). Boundaries: ``prescribed_pressure_head``,
+``inward_volumetric_flux`` and ``rainfall_rate`` ({name: value}; a constant or, transient, a time table),
+``free_drainage`` and ``seepage_face`` (lists); each name takes one condition and an untagged edge carries no flow
+(``I-DEFAULT-BOUNDARY``). Rain R is a rate along gravity per horizontal area: it enters an edge of outward normal n as
+R max(0, -g.n). A time table of a flux or of rain is a ``TableFlux`` with the exact integral the engine takes as each
+step's flux (its mean over the step); a head table is read at the end of each step. The engine has no ponding: an
+infiltration that raises the head above 10 x head_tolerance on upward-facing edges is warned
+(``W-RICHARDS-PONDING``; the flux is still forced in, so the head there is not physical), the engine's warning at the
+document's path. Front resolution is not judged: a run that takes water into unsaturated soil says so in its summary
+text (FRONT_NOTE) and, without ``resolution_check``, with ``I-RICHARDS-FRONT-NOT-JUDGED`` at the physics entry. Rain
+on an edge along gravity is zero (``I-RICHARDS-RAIN-SIDEWAYS`` at the name). Steps the engine halves are reported
+(``I-RICHARDS-SUBSTEPS``). A solve that does not converge is ``E-DOMAIN`` at the physics entry; any other engine
+refusal ``E-CONTRACT``. See docs/packages/simcase/richards2d.md.
+"""
+
+from __future__ import annotations
+
+import inspect
+import math
+import time
+from dataclasses import dataclass
+from pathlib import Path
+
+import numpy as np
+
+from . import em_axisymmetric as common
+from . import results_common
+from .diagnostics import DocumentError
+from .registry import PhysicsKind, register
+from .schema import Document
+
+KIND_NAME = "richards2d"
+TYPE = "flow.richards2d"
+RESULT_FORMAT = f"{TYPE}-result-v1"
+FIELD_LAYOUTS = {"transient": f"{TYPE}-p1-v1", "single": f"{TYPE}-steady-p1-v1"}
+SIDES = ("left", "right", "bottom", "top")
+MAXIMUM_TIMES = 20001
+MAX_TRIANGLES = 400_000
+#: the estimated size of the fields a run holds, 8 (S+1)(3N + 2M) + (S+1) N bytes, is refused above this
+MAXIMUM_FIELD_BYTES = 2 * 1024 ** 3
+#: the engine's rule for gravity_direction: unit length to this tolerance, or exactly zero
+GRAVITY_UNIT_TOLERANCE = 1e-12
+#: an edge faces along (> this) or against (< -this) gravity: the engine's _DRAINAGE_FACING_UP
+FACING = 1e-12
+#: the engine's documented value of head_tolerance=None (m); used for the ponding threshold only
+ENGINE_HEAD_TOLERANCE = 1e-8
+#: W-RICHARDS-PONDING fires above this multiple of head_tolerance (galerkin.richards' rule, 14.4 and 14.9)
+PONDING_FACTOR = 10.0
+#: the summary's sentence on a run that takes water into unsaturated soil (the engine's amendment 3, 15.10: no
+#: single-run measure judged the front's resolution reliably, so none is applied)
+#: W-RICHARDS-RESOLUTION fires above this relative change of the infiltrated amount on the refined run (amendment 4:
+#: stated, not tuned; with first-order convergence the coarse run's error is about twice the change)
+RESOLUTION_CHANGE_LIMIT = 0.05
+#: what the change means (review 5, post hoc): on the registered loam columns it was 0.38 to 0.51 of the true error
+RESOLUTION_ERROR_NOTE = "the run on this mesh may be off by about 2 to 3 times this change"
+FRONT_NOTE = ("front resolution not judged: water enters unsaturated soil in this run, and the infiltrated amount on a "
+              "mesh too coarse across the wetting front can be tens of percent too high, and the water "
+              "balance does not reveal this error (it closes to 4e-15 in a run 43 % too high); compare with the same "
+              "document on a mesh refined across the front, with the time steps halved, or set resolution_check")
+#: rain on an edge whose normal is perpendicular to gravity (|g_hat . n| at most this) is zero
+SIDEWAYS = 1e-12
+#: soil_model.type -> (engine class name, required parameters, optional parameters)
+SOIL_LAWS = {
+    "van_genuchten_mualem": ("VanGenuchtenMualem",
+                             ("residual_water_content", "saturated_water_content", "van_genuchten_alpha",
+                              "van_genuchten_exponent", "saturated_hydraulic_conductivity"), ("pore_connectivity", "air_entry_head")),
+    "exponential_gardner": ("ExponentialGardner",
+                            ("residual_water_content", "saturated_water_content", "gardner_alpha",
+                             "saturated_hydraulic_conductivity"), ())}
+#: every soil parameter and its value forms
+SOIL_PARAMETERS = {"residual_water_content": ("BD", "AV"), "saturated_water_content": ("BD", "AV"),
+                   "van_genuchten_alpha": ("QS", "AV"), "van_genuchten_exponent": ("BD", "AV"),
+                   "pore_connectivity": ("BD", "AV"), "gardner_alpha": ("QS", "AV"),
+                   "saturated_hydraulic_conductivity": ("QS", "AV"), "air_entry_head": ("QS", "AV")}
+MAP_KEYS = ("prescribed_pressure_head", "inward_volumetric_flux", "rainfall_rate")
+LIST_KEYS = ("free_drainage", "seepage_face")
+BOUNDARY_KEYS = MAP_KEYS + LIST_KEYS
+TRANSIENT_OPTIONS = ("nonlinear_solver", "head_tolerance", "residual_tolerance", "iteration_limit", "step_halvings",
+                     "seepage_passes")
+STEADY_OPTIONS = ("head_tolerance", "residual_tolerance", "iteration_limit", "continuation_steps", "seepage_passes")
+#: the count options and their smallest values (the engine's)
+COUNT_OPTIONS = {"iteration_limit": 1, "step_halvings": 0, "seepage_passes": 1, "continuation_steps": 1}
+NO_FLOW = ("has no condition: it carries no flow (an impermeable boundary or a water divide); name it in a boundary "
+           "key to give it one")
+
+
+def _refuse(message, path=None, code="E-CONTRACT"):
+    common.refuse(message, path, code)
+
+
+def _note(doc, code, path, text):
+    """Add the warning once per (code, path); acknowledged when the physics entry's ``accept`` names its code."""
+    from physmat.units import Diagnostic
+    from .diagnostics import acknowledge
+    found = Diagnostic(code, path, text)
+    reason = None
+    for entry in (doc.data.get("physics") or {}).values():
+        if isinstance(entry, dict) and entry.get("type") == TYPE and isinstance(entry.get("accept"), dict):
+            reason = entry["accept"].get(code)
+    if reason is not None:
+        found = acknowledge(found, reason)
+    if not any(d.code == found.code and d.path == found.path for d in doc.diagnostics):
+        doc.diagnostics.append(found)
+
+
+# ----------------------------------------------------------------------------- slots
+
+def _value_slots(pattern, quantity):
+    """A boundary value: a constant, or a time table (a steady study refuses tables)."""
+    return [{"pattern": pattern, "kind": "quantity", "quantity": quantity, "forms": ["QS", "AV", "OBJECT"]},
+            {"pattern": f"{pattern}.waveform", "kind": "enum", "values": ["table"], "required": True},
+            {"pattern": f"{pattern}.time", "kind": "quantity", "quantity": "time", "forms": ["TA"], "required": True},
+            {"pattern": f"{pattern}.values", "kind": "quantity", "quantity": quantity, "forms": ["TA"],
+             "required": True}]
+
+
+def soil_slots(prefix):
+    """``<prefix>.soil_model``: the law (required) and every parameter of both laws (the kind refuses the other law's
+    parameters, E-UNREAD, and asks for a missing one of the law, E-PROPERTY-MISSING)."""
+    m = f"{prefix}.soil_model"
+    out = [{"pattern": m, "kind": "structural", "forms": ["OBJECT"]},
+           {"pattern": f"{m}.type", "kind": "enum", "values": list(SOIL_LAWS), "required": True}]
+    out += [{"pattern": f"{m}.{key}", "kind": "material_property", "quantity": key, "forms": list(forms)}
+            for key, forms in SOIL_PARAMETERS.items()]
+    out.append({"pattern": f"{prefix}.specific_storage", "kind": "material_property", "quantity": "specific_storage",
+                "forms": ["QS", "AV"]})
+    return out
+
+
+def richards_slots():
+    """The physics slots of ``flow.richards2d`` (``simcase.slots``), data only."""
+    p = "physics.*{" + TYPE + "}"
+
+    def refused(key, message, code="E-CONTRACT"):
+        return {"pattern": f"{p}.{key}", "kind": "refused", "code": code, "message": message}
+
+    def index(key):
+        return {"pattern": f"{p}.{key}", "kind": "index"}
+
+    out = [{"pattern": f"{p}.type", "kind": "enum", "values": [TYPE], "required": True},
+           *soil_slots(p),
+           {"pattern": f"{p}.gravity_direction", "kind": "quantity", "quantity": "gravity_direction", "forms": ["SL"],
+            "required": True}]
+    for key, quantity in (("prescribed_pressure_head", "prescribed_pressure_head"),
+                          ("inward_volumetric_flux", "inward_volumetric_flux"), ("rainfall_rate", "rainfall_rate")):
+        out += [{"pattern": f"{p}.{key}", "kind": "structural", "forms": ["OBJECT"]},
+                *_value_slots(f"{p}.{key}.*", quantity)]
+    for key in LIST_KEYS:
+        out += [{"pattern": f"{p}.{key}", "kind": "structural", "forms": ["LIST"]},
+                {"pattern": f"{p}.{key}[]", "kind": "string"}]
+    out += [{"pattern": f"{p}.initial_pressure_head", "kind": "quantity", "quantity": "initial_pressure_head",
+             "forms": ["QS", "AV"]},
+            {"pattern": f"{p}.initial_water_table", "kind": "quantity", "quantity": "position", "forms": ["SL"]},
+            {"pattern": f"{p}.nonlinear_solver", "kind": "enum", "values": ["picard", "newton"]},
+            {"pattern": f"{p}.accept", "kind": "accept"},
+            {"pattern": f"{p}.resolution_check", "kind": "bool"},
+            {"pattern": f"{p}.head_tolerance", "kind": "quantity", "quantity": "head_tolerance", "forms": ["QS", "AV"]},
+            {"pattern": f"{p}.residual_tolerance", "kind": "quantity", "quantity": "residual_tolerance",
+             "forms": ["BD", "AV"]},
+            index("iteration_limit"), index("step_halvings"), index("seepage_passes"), index("continuation_steps"),
+            refused("gravitational_acceleration", "a pressure-head document takes gravity_direction, a unit vector; the "
+                                                  "magnitude of g does not enter the head form", "E-KEY-UNKNOWN"),
+            refused("rain", "write rainfall_rate (a rate along gravity per horizontal area, such as \"10 mm/h\")",
+                    "E-KEY-UNKNOWN"),
+            refused("outward_volumetric_flux", "inputs are inward_: write inward_volumetric_flux (positive into the "
+                                               "body)", "E-KEY-UNKNOWN"),
+            refused("prescribed_pore_pressure", "a Richards document is in pressure head: write "
+                                                "prescribed_pressure_head, m", "E-KEY-UNKNOWN"),
+            refused("prescribed_pressure", "a Richards document is in pressure head: write prescribed_pressure_head, m",
+                    "E-KEY-UNKNOWN"),
+            refused("initial_pore_pressure", "a Richards document is in pressure head: write initial_pressure_head, m, "
+                                             "or initial_water_table", "E-KEY-UNKNOWN"),
+            refused("element_order", f"{TYPE} is P1 only (row-sum lumping of P2 triangles gives zero vertex masses, "
+                                     "and the monotonicity of the lumped scheme is a P1 property)"),
+            refused("time_integration", f"{TYPE} takes backward Euler only (steps are halved on failure and seepage "
+                                        "switches per step)"),
+            refused("mass", "documents use lumped storage, the engine's monotone default; consistent mass is for the "
+                            "engine's saturated-limit checks"),
+            refused("fluid_source_density", "the engine has no source term (no root uptake or wells)")]
+    out += soil_slots("materials.*")
+    out += [{"pattern": "materials.*", "kind": "override", "library": "none",
+             "reads": {TYPE: ["soil_model", "specific_storage"]}},
+            {"pattern": "name", "kind": "override", "default": "untitled",
+             "default_reason": "structural default: the document has no name"},
+            {"pattern": "results", "kind": "override", "default": {"save_fields": True, "plots": False},
+             "default_reason": "structural default of Richards documents"},
+            {"pattern": "results.save_fields", "kind": "override", "default": True,
+             "default_reason": "structural default of Richards documents"},
+            {"pattern": "results.plots", "kind": "override", "default": False,
+             "default_reason": "structural default of Richards documents (headless)"}]
+    return tuple(out)
+
+
+def _refuse_03(tree):
+    g = tree.get("geometry") if isinstance(tree, dict) else None
+    if isinstance(g, dict) and "components" in g:
+        comps = g.get("components")
+        if not isinstance(comps, dict) or len(comps) != 1:
+            return ("geometry", f"a {TYPE} document takes one version 1 component of dimension 2d, or a rectangle")
+        (cname, comp), = comps.items()
+        if not isinstance(comp, dict) or comp.get("dimension") != "2d":
+            return (f"geometry.components.{cname}.dimension", f"a {TYPE} document takes a 2d component (planar flow "
+                    "per metre of depth; axisymmetric and 3D forms are not part of this release)")
+    return None
+
+
+# ----------------------------------------------------------------------------- tables
+
+def _check_value(spec, where):
+    """A constant (finite) or a time table: at least two points, one number per time, strictly increasing times."""
+    if not isinstance(spec, dict):
+        if not np.isfinite(float(spec)):
+            _refuse(f"{where}: the value is finite", where, "E-DOMAIN")
+        return
+    extra = sorted(set(spec) - {"waveform", "time", "values"})
+    if extra:
+        _refuse(f"{where}.{extra[0]}: a table takes waveform, time and values", f"{where}.{extra[0]}",
+                "E-KEY-UNKNOWN")
+    t, v = list(spec["time"]), list(spec["values"])
+    if any(isinstance(x, (list, tuple)) for x in v):
+        _refuse(f"{where}.values: one number per time", f"{where}.values", "E-VALUE-FORM")
+    if len(t) < 2 or len(t) != len(v):
+        _refuse(f"{where}.values: a table gives at least two points and one value per time ({len(t)} times, "
+                f"{len(v)} values)", f"{where}.values", "E-VALUE-FORM")
+    if any(not (b > a) for a, b in zip(t, t[1:])):
+        _refuse(f"{where}.time: the table's times increase strictly", f"{where}.time", "E-DOMAIN")
+
+
+def _table(spec):
+    """``(times, values)`` of a table in SI, as float arrays."""
+    return np.asarray(spec["time"], dtype=float), np.asarray(spec["values"], dtype=float)
+
+
+def head_value(spec):
+    """A prescribed head as the engine takes it: a float, or the two-parameter callback (points, t) of a table
+    (the engine reads a one-parameter callback as (points))."""
+    if not isinstance(spec, dict):
+        return float(spec)
+    times, values = _table(spec)
+
+    def head(points, t):
+        return np.full(len(points), float(np.interp(float(t), times, values)))
+    return head
+
+
+class TableFlux:
+    """A piecewise-linear time table of an inward flux, held at both ends, times a factor per edge (1, or the rain
+    projection max(0, -g.n)): ``(points, normals, t)`` gives the value at t and ``integral(points, normals, t0, t1)``
+    its exact integral over [t0, t1], which galerkin.richards takes as the step's flux (amendment 2, 14.2)."""
+
+    def __init__(self, times, values, gravity=None):
+        self.times = np.asarray(times, dtype=float)
+        self.values = np.asarray(values, dtype=float)
+        self.gravity = None if gravity is None else (float(gravity[0]), float(gravity[1]))
+
+    def factor(self, points, normals):
+        if self.gravity is None:
+            return np.ones(len(points))
+        return rain_factor(normals, self.gravity)
+
+    def table_integral(self, t0, t1) -> float:
+        """The exact integral of the table over [t0, t1]: the trapezoid rule on t0, the table's times between and t1
+        (exact for a piecewise-linear function whose kinks are those times)."""
+        t0, t1 = float(t0), float(t1)
+        inner = self.times[(self.times > t0) & (self.times < t1)]
+        knots = np.concatenate([[t0], inner, [t1]])
+        f = np.interp(knots, self.times, self.values)
+        return float(np.sum(0.5 * (f[1:] + f[:-1]) * np.diff(knots)))
+
+    def __call__(self, points, normals, t):
+        return float(np.interp(float(t), self.times, self.values)) * self.factor(points, normals)
+
+    def integral(self, points, normals, t0, t1):
+        return self.table_integral(t0, t1) * self.factor(points, normals)
+
+
+def rain_factor(normals, gravity):
+    """max(0, -g.n) per edge normal, the dot product element by element: R times it is the flux rain R (along g, per
+    horizontal area) puts through an edge of outward normal n."""
+    gx, gy = gravity
+    n = np.asarray(normals, dtype=float)
+    return np.maximum(-(n[:, 0] * gx + n[:, 1] * gy), 0.0)
+
+
+def flux_value(spec):
+    """An inward flux as the engine takes it: a float, or a ``TableFlux`` with its exact integral."""
+    if not isinstance(spec, dict):
+        return float(spec)
+    return TableFlux(*_table(spec))
+
+
+def rain_value(spec, gravity):
+    """Rain R (m/s along gravity, per horizontal area) as an inward flux R max(0, -g.n): a constant as the callback
+    (points, normals) (no time, so the engine takes it as it is, steady or transient), a table as a ``TableFlux``."""
+    if not isinstance(spec, dict):
+        rate = float(spec)
+        return lambda points, normals: rate * rain_factor(normals, gravity)
+    return TableFlux(*_table(spec), gravity=gravity)
+
+
+# ----------------------------------------------------------------------------- the document
+
+def _entry(doc):
+    return common.entry(doc)
+
+
+def is_rectangle(doc) -> bool:
+    """A rectangle document: the flat block, or a homogeneous version 1 2d component compiled to it."""
+    return doc.geometry_flat is not None or not doc.is_version_1
+
+
+def is_steady(doc) -> bool:
+    return (doc.si.get("study") or {}).get("type") == "single"
+
+
+def _depth(doc):
+    """A depth other than null is refused: every integrated output is per metre of depth."""
+    if is_rectangle(doc):
+        from .steady_boundary_contract import rect_geometry_03
+        base, _flat, depth = rect_geometry_03(doc)
+        where = f"{base}.depth"
+    else:
+        cname = doc.component.name
+        depth = (doc.si["geometry"]["components"][cname] or {}).get("depth")
+        where = f"geometry.components.{cname}.depth"
+    if depth is not None:
+        _refuse(f"{where}: a {TYPE} document reports every integrated output per metre of depth; write \"depth\": "
+                "null (a depth the summary ignored would be read as a total)", where)
+
+
+def _rectangle(doc):
+    from .steady_boundary_contract import rect_geometry_03
+    base, flat, _depth = rect_geometry_03(doc)
+    dom = flat["domain"]
+    extra = sorted(set(dom) - {"xmin", "xmax", "ymin", "ymax"})
+    if extra:
+        _refuse(f"{base}.domain: unsupported keys {extra}; a {TYPE} rectangle is 2D", f"{base}.domain")
+    for axis in "xy":
+        if not doc.pm(f"{base}.domain.{axis}min") < doc.pm(f"{base}.domain.{axis}max"):
+            _refuse(f"{base}.domain.{axis} extent: expected a positive extent (xmin < xmax, ymin < ymax)",
+                    f"{base}.domain.{axis}max")
+    mesh = doc.si.get("mesh") or {}
+    if "subdivision_count" not in mesh:
+        _refuse(f"mesh.subdivision_count: a {TYPE} rectangle needs [nx, ny] (regions take a version 1 component with "
+                "mesh.element_size)", "mesh.subdivision_count", "E-KEY-MISSING")
+    extra = sorted(set(doc.data.get("mesh") or {}) - {"subdivision_count"})
+    if extra:
+        _refuse(f"mesh: a {TYPE} rectangle takes subdivision_count only, got {extra}", f"mesh.{extra[0]}",
+                "E-KEY-UNKNOWN")
+    counts = mesh["subdivision_count"]
+    if len(counts) != 2 or min(int(c) for c in counts) < 1:
+        _refuse("mesh.subdivision_count: expected [nx, ny], each at least 1", "mesh.subdivision_count", "E-DOMAIN")
+    if 2 * int(counts[0]) * int(counts[1]) > MAX_TRIANGLES:
+        _refuse(f"mesh.subdivision_count: at most {MAX_TRIANGLES} triangles supported", "mesh.subdivision_count",
+                "E-DOMAIN")
+    if doc.data.get("materials"):
+        _refuse(f"materials: a {TYPE} rectangle gives its soil on the physics entry (soil_model); regions take a "
+                "version 1 component with materials", "materials")
+
+
+def _soil(model, where):
+    """A soil_model record: the parameters of its law, none of the other's, and theta_r < theta_s."""
+    law = model["type"]
+    _cls, required, optional = SOIL_LAWS[law]
+    for key in model:
+        if key != "type" and key not in required and key not in optional:
+            other = next(name for name, (_c, req, opt) in SOIL_LAWS.items() if key in req or key in opt)
+            _refuse(f"{key} is a parameter of the {other} law; a {law} soil does not read it", f"{where}.{key}",
+                    "E-UNREAD")
+    for key in required:
+        if key not in model:
+            _refuse(f"a {law} soil needs {key}", f"{where}.{key}", "E-PROPERTY-MISSING")
+    if "air_entry_head" in model and float(model["air_entry_head"]) < -0.1:
+        _refuse(f"air_entry_head {float(model['air_entry_head']):g} m is below -0.1 m: larger air-entry heads make a "
+                "different soil model, not a regularisation of this one", f"{where}.air_entry_head", "E-DOMAIN")
+    if not float(model["residual_water_content"]) < float(model["saturated_water_content"]):
+        _refuse(f"residual_water_content ({float(model['residual_water_content']):g}) must be below "
+                f"saturated_water_content ({float(model['saturated_water_content']):g})",
+                f"{where}.residual_water_content", "E-DOMAIN")
+
+
+def _validate_regions(doc, p, path):
+    from .geometry import dropped_features
+    from .thermal_regions import handoff_03, mesh_controls_03, region_mesh_settings_03
+    comp = doc.component
+    where = f"geometry.components.{comp.name}"
+    for key in ("soil_model", "specific_storage"):
+        if key in p:
+            _refuse(f"{path}.{key}: a region document gives {key} in materials.<m>", f"{path}.{key}")
+    region_mesh_settings_03(doc, f"a {TYPE} document")
+    h = handoff_03(doc)
+    if h.background.get("material") is None:
+        _refuse(f"{where}.background.material: {TYPE} needs a background material (the soil); an impermeable body is a "
+                "void feature", f"{where}.background.material", "E-KEY-MISSING")
+    dropped = dropped_features(h)
+    if dropped:
+        _refuse(" ".join(dropped) + f" A {TYPE} document refuses a feature that contributes nothing.",
+                f"{where}.features")
+    mesh_controls_03(doc, h)
+    materials = doc.si.get("materials") or {}
+    used = [h.background.get("material")] + [r["material"] for r in h.regions()]
+    for mname in dict.fromkeys(m for m in used if m is not None):
+        if mname not in materials:
+            _refuse(f"{where}: material {mname!r} is not a name of materials", "materials", "E-MATERIAL-UNKNOWN")
+        record = materials[mname]
+        if "soil_model" not in record:
+            _refuse(f"material {mname!r} gives no soil_model; {TYPE} needs one", f"materials.{mname}.soil_model",
+                    "E-PROPERTY-MISSING")
+        _soil(record["soil_model"], f"materials.{mname}.soil_model")
+    return h
+
+
+def _gravity(p, path):
+    g = p["gravity_direction"]
+    at = f"{path}.gravity_direction"
+    if not isinstance(g, (list, tuple)) or len(g) != 2:
+        _refuse("gravity_direction is two numbers [g_x, g_y], such as [0, -1] when y is up", at, "E-VALUE-FORM")
+    gx, gy = float(g[0]), float(g[1])
+    norm = math.hypot(gx, gy)
+    if norm != 0 and abs(norm - 1.0) > GRAVITY_UNIT_TOLERANCE:
+        _refuse(f"gravity_direction [{gx:g}, {gy:g}] has length {norm:.17g}; give a unit vector (to "
+                f"{GRAVITY_UNIT_TOLERANCE:g}) or [0, 0] for no gravity", at, "E-DOMAIN")
+    return gx, gy
+
+
+def _study(doc):
+    """True for a steady study; checks the transient times."""
+    study = doc.si.get("study")
+    if not isinstance(study, dict) or "type" not in study:
+        _refuse(f'study: {TYPE} takes {{"type": "single"}} (steady) or {{"type": "transient", "time": ...}}', "study",
+                "E-KEY-MISSING")
+    if study["type"] == "single":
+        if study != {"type": "single"}:
+            _refuse(f'study: a steady {TYPE} study is {{"type": "single"}}', "study")
+        return True
+    if study["type"] != "transient":
+        _refuse(f'study: {TYPE} takes {{"type": "single"}} (steady) or {{"type": "transient", "time": ...}}',
+                "study.type")
+    from .transient_thermal_contract import study_times_03
+    times = study_times_03(doc)
+    if len(times) > MAXIMUM_TIMES:
+        _refuse(f"study.time: {len(times)} times; {TYPE} takes at most {MAXIMUM_TIMES}", "study.time", "E-DOMAIN")
+    return False
+
+
+def _boundaries(p, path, allowed, interior, steady):
+    """``{name: key}`` of the boundary keys, checked: a name of the geometry, one condition per name."""
+    owner = {}
+    for key in MAP_KEYS:
+        for bname, value in (p.get(key) or {}).items():
+            at = f"{path}.{key}.{bname}"
+            common.check_boundary_name(bname, at, allowed, None, what=key, interior=interior)
+            if bname in owner:
+                _refuse(f"{at}: boundary {bname!r} is also under {owner[bname]}; a boundary takes one condition", at)
+            owner[bname] = key
+            if isinstance(value, dict) and steady:
+                _refuse(f"{at}: a steady study takes constant boundary values; a time table belongs to a transient "
+                        "study", at, "E-VALUE-FORM")
+            _check_value(value, at)
+    for key in LIST_KEYS:
+        for i, bname in enumerate(p.get(key) or []):
+            at = f"{path}.{key}[{i}]"
+            common.check_boundary_name(bname, at, allowed, None, what=key, interior=interior)
+            if bname in owner:
+                again = "listed twice" if owner[bname] == key else f"also under {owner[bname]}"
+                _refuse(f"{at}: boundary {bname!r} is {again}; a boundary takes one condition", at)
+            owner[bname] = key
+    return owner
+
+
+def _default_boundary_notes(doc, h, owner, name):
+    """``I-DEFAULT-BOUNDARY`` for each side or tag no key names (part by part where a selection covers a part)."""
+    if h is None:
+        unheld = [(side, True) for side in SIDES if side not in owner]
+    else:
+        from ._unheld_boundaries import unheld_boundaries
+        unheld = unheld_boundaries(h, set(owner))
+    for side, whole in unheld:
+        text = f"boundary {side!r} {NO_FLOW}" if whole else f"a part of boundary {side!r} {NO_FLOW}"
+        _note(doc, "I-DEFAULT-BOUNDARY", f"physics.{name}.{side}", text)
+
+
+def _storage_given(doc, p):
+    """``[(path, value)]`` of every specific_storage the document gives (the physics entry or the used materials)."""
+    if is_rectangle(doc):
+        return [(f"{_entry(doc)[2]}.specific_storage", p["specific_storage"])] if "specific_storage" in p else []
+    materials = doc.si.get("materials") or {}
+    return [(f"materials.{m}.specific_storage", r["specific_storage"]) for m, r in materials.items()
+            if isinstance(r, dict) and "specific_storage" in r]
+
+
+def validate(doc) -> None:
+    if doc.si is None:
+        _refuse(f'a {TYPE} document reads format 0.3 only ("openphysics": "0.3")', "openphysics", "E-FORMAT")
+    name, p, path = _entry(doc)
+    _depth(doc)
+    if is_rectangle(doc):
+        _rectangle(doc)
+        if "soil_model" not in p:
+            _refuse(f"a {TYPE} rectangle gives its soil on the physics entry: soil_model", f"{path}.soil_model",
+                    "E-PROPERTY-MISSING")
+        _soil(p["soil_model"], f"{path}.soil_model")
+        h, allowed, interior = None, set(SIDES), frozenset()
+    else:
+        h = _validate_regions(doc, p, path)
+        allowed, _axis = common.boundary_choices(h)
+        interior = common.interior_selections(h)
+    gravity = _gravity(p, path)
+    steady = _study(doc)
+    owner = _boundaries(p, path, allowed, interior, steady)
+    if p.get("rainfall_rate") and gravity == (0.0, 0.0):
+        _refuse(f"{path}.rainfall_rate: rain falls along gravity_direction, which is [0, 0] (no direction of fall); "
+                "give inward_volumetric_flux instead", f"{path}.rainfall_rate")
+    initial, table = p.get("initial_pressure_head"), p.get("initial_water_table")
+    if initial is not None and table is not None:
+        _refuse(f"{path}.initial_pressure_head: give initial_pressure_head or initial_water_table, not both",
+                f"{path}.initial_pressure_head")
+    if not steady and initial is None and table is None:
+        _refuse(f"a transient {TYPE} study needs its initial state: initial_pressure_head (m) or initial_water_table "
+                "(a point [x, y] on a hydrostatic water table); no head is assumed", f"{path}.initial_pressure_head",
+                "E-KEY-MISSING")
+    if table is not None and len(table) != 2:
+        _refuse("initial_water_table is a point [x, y] on the water table", f"{path}.initial_water_table",
+                "E-VALUE-FORM")
+    if steady:
+        for key in ("nonlinear_solver", "step_halvings"):
+            if key in p:
+                _refuse(f"{path}.{key}: a steady solve is Newton with continuation in the boundary data; {key} is a "
+                        "key of a transient study", f"{path}.{key}")
+        if not (p.get("prescribed_pressure_head") or p.get("seepage_face") or p.get("free_drainage")):
+            _refuse(f"{path}: a steady study needs a prescribed_pressure_head, seepage_face or free_drainage name: "
+                    "without one the head has no level", path)
+        for at, _value in _storage_given(doc, p):
+            _note(doc, "I-UNUSED-PROPERTY", at, "a steady solve has no storage term; specific_storage is checked and "
+                                                "not used")
+    elif "continuation_steps" in p:
+        _refuse(f"{path}.continuation_steps: continuation in the boundary data is a key of a steady study",
+                f"{path}.continuation_steps")
+    for key, lower in COUNT_OPTIONS.items():
+        if p.get(key) is not None and int(p[key]) < lower:
+            _refuse(f"{key}: an integer >= {lower}", f"{path}.{key}", "E-DOMAIN")
+    if doc.si["results"].get("plots"):
+        _refuse(f"results.plots: {TYPE} is headless; set results.plots to false", "results.plots")
+    _default_boundary_notes(doc, h, owner, name)
+
+
+# ----------------------------------------------------------------------------- the mesh and its checks
+
+def build_mesh(doc):
+    """``(mesh in metres, {region: material} or None, seconds)``: the rectangle grid or the region mesh."""
+    if is_rectangle(doc):
+        from .mechanics import build_rectangle
+        start = time.perf_counter()
+        return build_rectangle(doc), None, time.perf_counter() - start
+    return common.mesh(doc)
+
+
+def outward_normals(mesh, tag):
+    """(E, 2) outward unit normals of the edges of ``tag``, from the third vertex of each edge's triangle."""
+    nodes = np.asarray(mesh.nodes, dtype=float)
+    edges = np.asarray(mesh.boundary_edges[tag], dtype=int).reshape(-1, 2)
+    wanted = {(min(a, b), max(a, b)) for a, b in edges.tolist()}
+    third = {}
+    for t in np.asarray(mesh.triangles, dtype=int).tolist():
+        for i in range(3):
+            a, b, c = t[i], t[(i + 1) % 3], t[(i + 2) % 3]
+            key = (min(a, b), max(a, b))
+            if key in wanted:
+                third[key] = c
+    out = np.empty((len(edges), 2))
+    for k, (a, b) in enumerate(edges.tolist()):
+        d = nodes[b] - nodes[a]
+        n = np.array([d[1], -d[0]]) / math.hypot(d[0], d[1])
+        if float(np.dot(n, nodes[third[(min(a, b), max(a, b))]] - nodes[a])) > 0:
+            n = -n
+        out[k] = n
+    return out
+
+
+def initial_head(doc, mesh):
+    """The initial head (or the steady guess) as the engine takes it: a float, an (N,) array on a hydrostatic water
+    table h0 = g.(x - p), element by element, or None (a steady document without one: the engine's guess)."""
+    _name, p, path = _entry(doc)
+    if p.get("initial_pressure_head") is not None:
+        return float(p["initial_pressure_head"])
+    if p.get("initial_water_table") is None:
+        return None
+    gx, gy = (float(v) for v in p["gravity_direction"])
+    px, py = (float(v) for v in p["initial_water_table"])
+    nodes = np.asarray(mesh.nodes, dtype=float)
+    return gx * (nodes[:, 0] - px) + gy * (nodes[:, 1] - py)
+
+
+def field_bytes(steps, nodes, triangles):
+    """The estimated bytes of the fields a run holds: 8 (S+1)(3N + 2M) + (S+1) N."""
+    instants = steps + 1
+    return 8 * instants * (3 * nodes + 2 * triangles) + instants * nodes
+
+
+def check_after_meshing(doc, mesh):
+    """What needs the mesh, before the solve: names without edges, rain on an edge facing down, free drainage on an
+    edge facing up, a transient start the engine refuses, and the size of the fields."""
+    _name, p, path = _entry(doc)
+    for key in MAP_KEYS:
+        for bname in p.get(key) or {}:
+            if bname not in mesh.boundary_edges:
+                at = f"{path}.{key}.{bname}"
+                _refuse(f"{at}: no mesh edge lies on {bname!r} (a side that borders a void only, or a selection without "
+                        "mesh edges)", at, "E-SELECTION-UNKNOWN")
+    for key in LIST_KEYS:
+        for i, bname in enumerate(p.get(key) or []):
+            if bname not in mesh.boundary_edges:
+                at = f"{path}.{key}[{i}]"
+                _refuse(f"{at}: no mesh edge lies on {bname!r} (a side that borders a void only, or a selection without "
+                        "mesh edges)", at, "E-SELECTION-UNKNOWN")
+    from ._shared_boundaries import refuse_contradictions
+    refuse_contradictions(mesh.boundary_edges.__getitem__, p.get("prescribed_pressure_head") or {},
+                          f"{path}.prescribed_pressure_head")
+    gx, gy = (float(v) for v in p["gravity_direction"])
+    tolerance = ENGINE_HEAD_TOLERANCE if p.get("head_tolerance") is None else float(p["head_tolerance"])
+    for bname in p.get("prescribed_pressure_head") or {}:
+        # amendment 3 (15.4): one head over a side that is not level is not a pool (a pool holds h = z_w - z)
+        nodes = np.asarray(mesh.nodes, dtype=float)[np.unique(np.asarray(mesh.boundary_edges[bname], dtype=int))]
+        depth = gx * nodes[:, 0] + gy * nodes[:, 1]
+        span = float(depth.max() - depth.min()) if len(depth) else 0.0
+        if span > PONDING_FACTOR * tolerance:
+            _note(doc, "W-RICHARDS-HEAD-NOT-LEVEL", f"{path}.prescribed_pressure_head.{bname}",
+                  f"one pressure head is held along {bname!r}, whose height spans {span:.4g} m: water standing "
+                  f"against that side would hold h = z_w - z, which varies by {span:.4g} m along it, so this is not a "
+                  "pool or a water table; split the side into level parts, or give a head that is right for the "
+                  "condition meant (a water-level form is not offered yet)")
+    for bname in p.get("rainfall_rate") or {}:
+        n = outward_normals(mesh, bname)
+        gn = n[:, 0] * gx + n[:, 1] * gy
+        at = f"{path}.rainfall_rate.{bname}"
+        if np.any(gn > FACING):
+            _refuse(f"{at}: rain cannot fall on a surface that faces down: an edge of {bname!r} faces along gravity "
+                    "(an overhang or a ceiling)", at)
+        side = int(np.sum(np.abs(gn) <= SIDEWAYS))
+        if side:
+            # review 4 (post hoc): rain falls along gravity, so an edge parallel to it (a vertical side) takes none
+            whole = ("so the name takes no rain at all" if side == len(gn)
+                     else "so only its other edges take rain")
+            _note(doc, "I-RICHARDS-RAIN-SIDEWAYS", at,
+                  f"{side} of {len(gn)} edges of {bname!r} lie along gravity_direction (a vertical side): rain falls "
+                  f"along gravity and a surface takes R max(0, -g_hat . n) per its length, which is 0 there, {whole}; "
+                  "give inward_volumetric_flux for water entering a side")
+    for i, bname in enumerate(p.get("free_drainage") or []):
+        n = outward_normals(mesh, bname)
+        if np.any(n[:, 0] * gx + n[:, 1] * gy < -FACING):
+            at = f"{path}.free_drainage[{i}]"
+            _refuse(f"{at}: free_drainage name {bname!r} has an edge facing against gravity (g_hat . n < 0): free "
+                    "drainage there would be an inflow", at)
+    steady = is_steady(doc)
+    if not steady:
+        h0 = initial_head(doc, mesh)
+        storage = [float(v) for _at, v in _storage_given(doc, p)]
+        if (not p.get("prescribed_pressure_head") and not p.get("seepage_face") and not any(v > 0 for v in storage)
+                and bool(np.all(np.asarray(h0) >= 0))):
+            key = "initial_pressure_head" if p.get("initial_pressure_head") is not None else "initial_water_table"
+            _refuse(f"{path}.{key}: the soil starts saturated everywhere with specific_storage 0 and no "
+                    "prescribed_pressure_head or seepage_face: the storage has no derivative and the head has no level",
+                    f"{path}.{key}")
+    steps = 0 if steady else len(doc.si["study"]["time"]) - 1
+    size = field_bytes(steps, len(mesh.nodes), len(mesh.triangles))
+    if size > MAXIMUM_FIELD_BYTES:
+        _refuse(f"{path}: the run's fields would take about {size / 1024 ** 3:.3g} GiB ({steps + 1:,} instants, "
+                f"{len(mesh.nodes):,} nodes, {len(mesh.triangles):,} triangles); the limit is "
+                f"{MAXIMUM_FIELD_BYTES / 1024 ** 3:g} GiB. Take fewer study times or a coarser mesh.", path, "E-DOMAIN")
+
+
+# ----------------------------------------------------------------------------- the engine call
+
+def _soil_object(model):
+    from galerkin import richards as engine
+    cls_name, _required, _optional = SOIL_LAWS[model["type"]]
+    return getattr(engine, cls_name)(**{k: float(v) for k, v in model.items() if k != "type"})
+
+
+def soils(doc, mesh, region_materials):
+    """One soil (a rectangle), or ``{region: soil}`` over ``mesh.region_names``, one object per material."""
+    _name, p, _path = _entry(doc)
+    if region_materials is None:
+        return _soil_object(p["soil_model"])
+    materials = doc.si.get("materials") or {}
+    objects = {}
+    for m in dict.fromkeys(region_materials[r] for r in mesh.region_names):
+        objects[m] = _soil_object(materials[m]["soil_model"])
+    return {r: objects[region_materials[r]] for r in mesh.region_names}
+
+
+def _storage(doc, mesh, region_materials):
+    """S_s as the engine takes it: a float (a rectangle), ``{region: value}`` over ``mesh.region_names`` with 0 for a
+    material without one, or None when no soil gives one (the engine's None, 0)."""
+    _name, p, _path = _entry(doc)
+    if region_materials is None:
+        return float(p["specific_storage"]) if "specific_storage" in p else None
+    materials = doc.si.get("materials") or {}
+    values = {r: materials[region_materials[r]].get("specific_storage") for r in mesh.region_names}
+    if all(v is None for v in values.values()):
+        return None
+    return {r: (0.0 if v is None else float(v)) for r, v in values.items()}
+
+
+def _options(p, steady):
+    """The engine's options the document gives (absent ones keep the engine's defaults)."""
+    out = {}
+    for key in STEADY_OPTIONS if steady else TRANSIENT_OPTIONS:
+        if p.get(key) is None:
+            continue
+        value = p[key]
+        if key in COUNT_OPTIONS:
+            value = int(value)
+        elif key in ("head_tolerance", "residual_tolerance"):
+            value = float(value)
+        out[key] = value
+    return out
+
+
+def solver_arguments(doc, mesh, region_materials) -> dict:
+    """The keyword arguments of the engine call (SI; tables as the engine's two- and three-parameter callbacks)."""
+    _name, p, _path = _entry(doc)
+    steady = is_steady(doc)
+    gravity = tuple(float(v) for v in p["gravity_direction"])
+    out = {"soil": soils(doc, mesh, region_materials), "gravity_direction": gravity}
+    if not steady:
+        out["time"] = np.asarray(doc.si["study"]["time"], dtype=float)
+    heads = {b: head_value(v) for b, v in (p.get("prescribed_pressure_head") or {}).items()}
+    if heads:
+        out["prescribed_pressure_head"] = heads
+    flux = {b: flux_value(v) for b, v in (p.get("inward_volumetric_flux") or {}).items()}
+    flux.update({b: rain_value(v, gravity) for b, v in (p.get("rainfall_rate") or {}).items()})
+    if flux:
+        out["inward_volumetric_flux"] = flux
+    for key in LIST_KEYS:
+        if p.get(key):
+            out[key] = tuple(p[key])
+    h0 = initial_head(doc, mesh)
+    if h0 is not None:
+        out["initial_pressure_head"] = h0
+    if not steady:
+        storage = _storage(doc, mesh, region_materials)
+        if storage is not None:
+            out["specific_storage"] = storage
+    out.update(_options(p, steady))
+    return out
+
+
+def engine_function(steady):
+    from galerkin import richards as engine
+    return engine.solve_steady_richards if steady else engine.solve_richards
+
+
+def solve(doc, mesh, region_materials):
+    """``(engine result, keyword arguments)`` for a validated document on its mesh. A solve that does not converge
+    (``RichardsConvergenceError``) is E-DOMAIN at the physics entry; any other engine refusal E-CONTRACT there."""
+    from galerkin.richards import RichardsConvergenceError
+    _name, _p, path = _entry(doc)
+    check_after_meshing(doc, mesh)
+    try:
+        kwargs = solver_arguments(doc, mesh, region_materials)
+        return engine_function(is_steady(doc))(mesh, **kwargs), kwargs
+    except RichardsConvergenceError as exc:
+        tag = getattr(exc, "evaporation_tag", None)
+        if tag is not None:                       # amendment 3 (15.3): the soil cannot supply a forced outflow
+            key = "inward_volumetric_flux" if tag in (_p.get("inward_volumetric_flux") or {}) else "rainfall_rate"
+            raise DocumentError(f"{path}.{key}.{tag}: {exc}", path=f"{path}.{key}.{tag}", code="E-DOMAIN") from exc
+        raise DocumentError(f"{path}: the Richards solve did not converge: {exc}", path=path, code="E-DOMAIN") from exc
+    except DocumentError:
+        raise
+    except ValueError as exc:
+        common.solver_refusal(exc, path)
+
+
+def refined_data(doc) -> dict:
+    """The document of the resolution check (amendment 4, 16.1): the mesh refined once (``subdivision_count`` doubled,
+    or ``element_size`` halved, in SI metres) and each study interval's midpoint inserted (in SI seconds); the
+    ``resolution_check`` key removed, everything else as given."""
+    import copy
+    data = copy.deepcopy(doc.data)
+    name, _p, _path = _entry(doc)
+    data["physics"][name].pop("resolution_check", None)
+    mesh = data.setdefault("mesh", {})
+    if is_rectangle(doc):
+        mesh["subdivision_count"] = [2 * int(k) for k in doc.si["mesh"]["subdivision_count"]]
+    else:
+        mesh["element_size"] = f"{float(doc.si['mesh']['element_size']) / 2.0!r} m"
+    if not is_steady(doc):
+        t = [float(v) for v in doc.si["study"]["time"]]
+        values = [t[0]]
+        for a, b in zip(t[:-1], t[1:]):
+            values += [a + 0.5 * (b - a), b]
+        data["study"]["time"] = {"unit": "s", "values": values}
+    return data
+
+
+def infiltrated(solved, steady, names=None) -> float:
+    """The infiltrated amount (16.1): the sum over ``names`` (default every name) with inflow of their cumulative
+    inflow at the last instant (m^2 per m), or, steady, of their inward rates (m^2/s per m)."""
+    if steady:
+        rates = solved.outward_flow_rate_per_depth
+        return float(sum(-float(q) for t, q in rates.items() if (names is None or t in names) and float(q) < 0))
+    inflow = solved.cumulative_inflow_per_depth
+    return float(sum(float(c[-1]) for t, c in inflow.items() if (names is None or t in names) and float(c[-1]) > 0))
+
+
+def check_resolution(result):
+    """Amendment 4: the opt-in resolution check. Records ``result.resolution`` and raises W-RICHARDS-RESOLUTION above
+    RESOLUTION_CHANGE_LIMIT; ``not applicable`` without infiltration into unsaturated soil (no second solve)."""
+    doc = result.doc
+    _name, p, path = _entry(doc)
+    if not p.get("resolution_check"):
+        return
+    at = f"{path}.resolution_check"
+    if not result.infiltrates_unsaturated():
+        result.resolution = {"applicable": False, "reason": "no water enters unsaturated soil"}
+        return
+    # post hoc (16.3): a flux or rain prescribes its inflow, so only names whose inflow the solution sets (a prescribed
+    # head) are compared; without one the check cannot see the front
+    heads = set(p.get("prescribed_pressure_head") or {})
+    # post hoc (review 6): steady, with one head name and no drainage or seepage, that name's inflow is the given
+    # outflow on any mesh, so the amount cannot show the error (the head near an evaporation limit can be far off)
+    if (result.steady and len(heads) == 1 and not p.get("free_drainage") and not p.get("seepage_face")):
+        result.resolution = {"applicable": False, "reason": "steady with one prescribed-head name and no free drainage "
+                             "or seepage face: its inflow equals the given fluxes on any mesh, so the infiltrated "
+                             "amount does not depend on the mesh; the head can still be far off near an evaporation "
+                             "limit"}
+        return
+    if infiltrated(result.solved, result.steady, heads) <= 0:
+        result.resolution = {"applicable": False, "reason": "the inflow is prescribed (fluxes and rain), so the "
+                             "infiltrated amount does not depend on the mesh; no prescribed head takes water in"}
+        return
+    fine_doc = Document.from_dict(refined_data(doc))
+    try:
+        fine_doc.validate()
+        mesh, materials, _seconds = build_mesh(fine_doc)
+        fine, _kwargs = solve(fine_doc, mesh, materials)
+    except DocumentError as exc:
+        raise DocumentError(f"{at}: the refined run of the resolution check is refused: {exc}", path=at,
+                            code="E-DOMAIN") from exc
+    if len(mesh.nodes) < 1.5 * len(result.mesh.nodes):
+        raise DocumentError(f"{at}: the refined mesh is not finer ({len(mesh.nodes)} nodes against "
+                            f"{len(result.mesh.nodes)}): the mesh is set by the geometry, not by element_size; give a "
+                            "smaller element_size", path=at, code="E-DOMAIN")
+    coarse_amount = infiltrated(result.solved, result.steady, heads)
+    fine_amount = infiltrated(fine, result.steady, heads)
+    change = abs(coarse_amount - fine_amount) / abs(fine_amount) if fine_amount else float("inf")
+    result.resolution = {"applicable": True, "coarse": coarse_amount, "refined": fine_amount,
+                         "relative_change": change, "refined_nodes": int(len(mesh.nodes)),
+                         "refined_steps": 0 if result.steady else int(len(fine.time) - 1)}
+    if change > RESOLUTION_CHANGE_LIMIT:
+        _note(doc, "W-RICHARDS-RESOLUTION", at,
+              f"the infiltrated amount changes by {100 * change:.3g} % (above {100 * RESOLUTION_CHANGE_LIMIT:g} %) on "
+              "the same document with the mesh refined once and the time steps halved; "
+              f"{RESOLUTION_ERROR_NOTE} (on the registered loam columns the change was 0.38 to 0.51 of the error); "
+              "refine the mesh across the front and take smaller steps")
+
+
+def run(doc, verbose=True):
+    doc.validate()
+    mesh, region_materials, mesh_seconds = build_mesh(doc)
+    start = time.perf_counter()
+    solved, kwargs = solve(doc, mesh, region_materials)
+    result = Richards2DRunResult(doc, mesh, region_materials, kwargs, solved,
+                                 {"mesh": mesh_seconds, "solve": time.perf_counter() - start}, [])
+    result.check_substeps()
+    result.check_ponding()
+    check_resolution(result)
+    result.check_front()
+    result.log = [results_common.log_header(doc).rstrip("\n"), *result.result_lines()]
+    if verbose:
+        print("\n".join(result.log))
+    return result
+
+
+# ----------------------------------------------------------------------------- results
+
+@dataclass
+class Richards2DRunResult:
+    """A variably saturated flow in SI, per metre of depth: ``solved`` is galerkin's ``RichardsResult`` (transient;
+    index 0 of every per-instant array is the first time) or ``SteadyRichardsResult``."""
+    doc: Document
+    mesh: object
+    region_materials: dict | None
+    solver_arguments: dict
+    solved: object
+    timings: dict
+    log: list
+    resolution: dict | None = None
+
+    @property
+    def physics_type(self) -> str:
+        return TYPE
+
+    @property
+    def steady(self) -> bool:
+        return is_steady(self.doc)
+
+    @property
+    def result_format(self) -> str:
+        return RESULT_FORMAT
+
+    @property
+    def field_layout(self) -> str:
+        return FIELD_LAYOUTS["single" if self.steady else "transient"]
+
+    def __getattr__(self, name):
+        if name.startswith("_") or name in ("doc", "mesh", "solved", "solver_arguments", "region_materials"):
+            raise AttributeError(name)
+        arrays = self.arrays()
+        if name in arrays:
+            return arrays[name]
+        raise AttributeError(name)
+
+    # -- the engine's records ----------------------------------------------------------------------------------
+
+    def ponding_threshold(self) -> float:
+        """10 x head_tolerance (the document's, else the engine's default), in m: the engine's rule (14.4, 14.9)."""
+        given = self.solver_arguments.get("head_tolerance")
+        return PONDING_FACTOR * (ENGINE_HEAD_TOLERANCE if given is None else float(given))
+
+    def ponding(self) -> dict:
+        """``{name: record}`` of every rain and flux name whose upward-facing edges took an infiltration while the head
+        there rose above the threshold (the engine's ``infiltration_head``, NaN where there was none): the key, the
+        largest head and, transient, the first time and the number of such steps. Nothing is estimated of the water
+        that could not have entered."""
+        _name, p, _path = _entry(self.doc)
+        s = self.solved
+        threshold = self.ponding_threshold()
+        out = {}
+        for key in ("rainfall_rate", "inward_volumetric_flux"):
+            for bname in p.get(key) or {}:
+                heads = np.atleast_1d(np.asarray(s.infiltration_head[bname], dtype=float))
+                above = [k for k in range(len(heads)) if np.isfinite(heads[k]) and heads[k] > threshold]
+                if not above:
+                    continue
+                record = {"key": key, "maximum_pressure_head": float(max(heads[k] for k in above))}
+                if not self.steady:
+                    record.update(first_time=float(s.time[above[0]]), steps=len(above))
+                out[bname] = record
+        return out
+
+    def check_ponding(self):
+        """``W-RICHARDS-PONDING`` at each rain or flux name of ``ponding()``: the engine's warning at the document's
+        paths. There is no front warning (the engine's amendment 3, 15.10)."""
+        _name, _p, path = _entry(self.doc)
+        threshold = self.ponding_threshold()
+        for bname, r in self.ponding().items():
+            when = ("at the steady state" if self.steady else
+                    f"first at t = {r['first_time']:.6g} s, at {r['steps']} step(s)")
+            _note(self.doc, "W-RICHARDS-PONDING", f"{path}.{r['key']}.{bname}",
+                  f"Infiltration through {bname!r} raises the pressure head on its upward-facing edges to "
+                  f"{r['maximum_pressure_head']:.4g} m ({when}; above {threshold:g} m): the soil cannot take the given "
+                  "water there and would pond. Ponding is not modelled: the flux is still forced in whatever the head "
+                  "becomes, so the head there is not physical (it is not a ponding depth). The water that could not "
+                  "have entered is not estimated: that needs a second solve with a head condition on that surface.")
+
+    def check_substeps(self):
+        """``I-RICHARDS-SUBSTEPS`` when some interval was solved in more than one substep (transient)."""
+        if self.steady:
+            return
+        _name, _p, path = _entry(self.doc)
+        sub = np.asarray(self.solved.substeps, dtype=int)
+        halved = [k for k in range(1, len(sub)) if sub[k] > 1]
+        if not halved:
+            return
+        t = np.asarray(self.solved.time, dtype=float)
+        _note(self.doc, "I-RICHARDS-SUBSTEPS", path,
+              f"{len(halved)} of {len(sub) - 1} steps were solved in substeps (at most {int(sub.max())} in one step, "
+              f"first at t = {float(t[halved[0]]):.6g} s); their rates are the dt-weighted means of the substeps. "
+              "Modified Picard can alternate for a strong flux into dry soil; nonlinear_solver \"newton\" may avoid "
+              "the halving.")
+
+    def check_front(self):
+        """``I-RICHARDS-FRONT-NOT-JUDGED`` at the physics entry when water enters unsaturated soil and the document
+        does not ask for the resolution check (review 4, post hoc)."""
+        _name, p, path = _entry(self.doc)
+        if p.get("resolution_check") or not self.infiltrates_unsaturated():
+            return
+        _note(self.doc, "I-RICHARDS-FRONT-NOT-JUDGED", path, FRONT_NOTE[0].upper() + FRONT_NOTE[1:] + ".")
+
+    def engine_options(self) -> dict:
+        """Every option as used: the document's, else the engine function's own default read from its signature now
+        (``head_tolerance`` null is the engine's default, documented as 1e-8 m)."""
+        keys = STEADY_OPTIONS if self.steady else TRANSIENT_OPTIONS
+        parameters = inspect.signature(engine_function(self.steady)).parameters
+        return {k: self.solver_arguments[k] if k in self.solver_arguments else parameters[k].default for k in keys}
+
+    # -- fields ------------------------------------------------------------------------------------------------
+
+    def seepage_active(self) -> np.ndarray:
+        """(S+1, N) (steady: (N,)) bool, true at an active seepage node."""
+        s = self.solved
+        n = len(self.mesh.nodes)
+        shape = (n,) if self.steady else (len(s.time), n)
+        out = np.zeros(shape, dtype=bool)
+        for tag, nodes in s.seepage_nodes.items():
+            out[..., np.asarray(nodes, dtype=int)] |= np.asarray(s.seepage_active[tag], dtype=bool)
+        return out
+
+    def arrays(self) -> dict:
+        s = self.solved
+        out = {"node_coordinates": np.asarray(self.mesh.nodes, dtype=float),
+               "triangles": np.asarray(self.mesh.triangles, dtype=np.int64)}
+        if self.mesh.regions is not None:
+            out["triangle_regions"] = np.asarray(self.mesh.regions, dtype=np.int64)
+        if not self.steady:
+            out["time"] = np.asarray(s.time, dtype=float)
+        out["pressure_head"] = np.asarray(s.pressure_head, dtype=float)
+        out["water_content"] = np.asarray(s.water_content, dtype=float)
+        out["degree_of_saturation"] = np.asarray(s.saturation, dtype=float)
+        out["darcy_velocity"] = np.asarray(s.darcy_flux, dtype=float)
+        out["seepage_active"] = self.seepage_active()
+        return out
+
+    def field_specs(self) -> dict:
+        a = self.arrays()
+        t = "" if self.steady else "times_"
+        timed = {} if self.steady else {"time_axis": "time"}
+        out = {"node_coordinates": {"quantity": "node_coordinates", "location": "nodes",
+                                    "shape": list(a["node_coordinates"].shape), "components": ["x", "y"]},
+               "triangles": {"quantity": None, "location": "triangle_connectivity", "shape": list(a["triangles"].shape)}}
+        if "triangle_regions" in a:
+            out["triangle_regions"] = {"quantity": None, "location": "triangles",
+                                       "shape": list(a["triangle_regions"].shape)}
+        if not self.steady:
+            out["time"] = {"quantity": "time", "location": "times", "shape": list(a["time"].shape)}
+        for key in ("pressure_head", "water_content", "degree_of_saturation"):
+            out[key] = {"quantity": key, "location": t + "nodes", "shape": list(a[key].shape), **timed}
+        out["darcy_velocity"] = {"quantity": "darcy_velocity", "location": t + "triangles",
+                                 "shape": list(a["darcy_velocity"].shape), "components": ["x", "y"], **timed}
+        out["seepage_active"] = {"quantity": None, "location": t + "nodes", "shape": list(a["seepage_active"].shape),
+                                 **timed}
+        return out
+
+    # -- summary and log ---------------------------------------------------------------------------------------
+
+    def seepage_summary(self) -> dict:
+        s = self.solved
+        out = {}
+        for tag, nodes in s.seepage_nodes.items():
+            active = np.asarray(s.seepage_active[tag], dtype=bool)
+            if self.steady:
+                out[tag] = {"nodes": int(len(nodes)), "active_nodes": int(active.sum())}
+                continue
+            counts = [int(c) for c in active.sum(axis=1)]
+            first = next((k for k, c in enumerate(counts) if c > 0), None)
+            out[tag] = {"nodes": int(len(nodes)), "active_nodes": counts,
+                        "first_active_time": (None if first is None else
+                                              results_common.value_object(float(s.time[first]), "time"))}
+        return out
+
+    def ponding_summary(self) -> dict:
+        vo = results_common.value_object
+        out = {}
+        for bname, r in self.ponding().items():
+            item = {"key": r["key"], "maximum_pressure_head": vo(r["maximum_pressure_head"], "maximum_pressure_head")}
+            if not self.steady:
+                item["first_time"] = vo(r["first_time"], "time")
+                item["steps"] = int(r["steps"])
+            out[bname] = item
+        return out
+
+    def infiltrates_unsaturated(self) -> bool:
+        """Whether water enters the body through some tag while some node is unsaturated (h < 0) in the run."""
+        s = self.solved
+        heads = np.asarray(s.pressure_head)
+        if self.steady:
+            entering = any(float(q) < 0 for q in s.outward_flow_rate_per_depth.values())
+        else:
+            entering = any(float(np.max(c)) > 0 for c in s.cumulative_inflow_per_depth.values())
+        return bool(entering and np.min(heads) < 0)
+
+    def front_note(self):
+        """FRONT_NOTE when the run takes water into unsaturated soil, else None; with the resolution check, its
+        result instead (amendment 4)."""
+        if not self.infiltrates_unsaturated():
+            return None
+        if self.resolution and self.resolution.get("applicable"):
+            change = 100.0 * self.resolution["relative_change"]
+            limit = f"{100 * RESOLUTION_CHANGE_LIMIT:g} %"
+            verdict = (f"the change stayed below {limit}" if self.resolution["relative_change"] <= RESOLUTION_CHANGE_LIMIT
+                       else f"the change exceeds {limit} (W-RICHARDS-RESOLUTION)")
+            return (f"front resolution check: {verdict}: the infiltrated amount changes by {change:.3g} % on the same "
+                    f"document with the mesh refined once and the time steps halved; {RESOLUTION_ERROR_NOTE}")
+        return FRONT_NOTE
+
+    def result_lines(self) -> list:
+        s = self.solved
+        lines = [f"mesh: {len(self.mesh.nodes)} nodes, {len(self.mesh.triangles)} triangles"]
+        if self.steady:
+            lines[0] += f"; steady (Newton, {int(s.iterations)} iterations)"
+            lines.append(f"stored water {float(s.stored_water_per_depth):.8g} m^2 per m")
+            for tag, q in s.outward_flow_rate_per_depth.items():
+                lines.append(f"{tag}: outward flow {float(q):.8g} m^2/s per m")
+            lines.append(f"balance residual {float(s.balance_residual):.3g}")
+            if self.front_note():
+                lines.append(self.front_note())
+            return lines
+        sub = np.asarray(s.substeps, dtype=int)
+        lines[0] += (f"; {len(s.time) - 1} steps to {float(s.time[-1]):.8g} s "
+                     f"({int(np.sum(sub[1:] > 1))} solved in substeps)")
+        lines.append(f"stored water {float(s.stored_water_per_depth[-1]):.8g} m^2 per m at the last time")
+        for tag, q in s.outward_flow_rate_per_depth.items():
+            lines.append(f"{tag}: outward flow {float(q[-1]):.8g} m^2/s per m at the last time; cumulative inflow "
+                         f"{float(s.cumulative_inflow_per_depth[tag][-1]):.8g} m^2 per m")
+        lines.append(f"largest |fluid balance residual| {float(np.max(np.abs(s.mass_balance_residual))):.3g}")
+        if self.front_note():
+            lines.append(self.front_note())
+        return lines
+
+    def summary(self) -> dict:
+        vo, ta = results_common.value_object, results_common.tagged_array
+        doc, s = self.doc, self.solved
+        name, _p, _path = _entry(doc)
+        names = list(self.mesh.region_names or [])
+        regions = np.asarray(self.mesh.regions) if self.mesh.regions is not None else None
+        out = {"name": doc.si["name"], "physics_name": name, "physics_type": TYPE,
+               **results_common.envelope(doc, result_format=self.result_format, field_layout=self.field_layout,
+                                         timing_=results_common.timing(self.timings["mesh"], self.timings["solve"])),
+               **results_common.field_maps(self.field_specs()),
+               "coordinate_system": "cartesian",
+               "region_names": names,
+               "regions": {r: {"material": self.region_materials[r], "triangles": int(np.sum(regions == i))}
+                           for i, r in enumerate(names)} if self.region_materials is not None else {},
+               "mesh": {"nodes": int(len(self.mesh.nodes)), "triangles": int(len(self.mesh.triangles)),
+                        "boundary_tags": sorted(self.mesh.boundary_edges)},
+               "other_boundaries": "no flow",
+               "study_type": "single" if self.steady else "transient"}
+        rates = s.outward_flow_rate_per_depth
+        if self.steady:
+            out["fluid_volume_per_depth"] = vo(float(s.stored_water_per_depth), "fluid_volume_per_depth")
+            out["outward_volumetric_flow_rate_per_depth"] = {
+                t: vo(float(q), "outward_volumetric_flow_rate_per_depth") for t, q in rates.items()}
+            out["balance_residual"] = vo(float(s.balance_residual), "balance_residual")
+            out["iteration_count"] = int(s.iterations)
+            out["seepage_passes"] = int(s.seepage_passes)
+            out["maximum_pressure_head"] = {t: vo(float(h), "maximum_pressure_head")
+                                            for t, h in s.max_flux_tag_head.items()}
+        else:
+            out["time"] = ta(s.time, "time")
+            out["steps"] = int(len(s.time) - 1)
+            out["substep_count"] = [int(k) for k in s.substeps]
+            out["iteration_count"] = [int(k) for k in s.iterations]
+            out["seepage_passes"] = [int(k) for k in s.seepage_passes]
+            out["fluid_volume_per_depth"] = ta(s.stored_water_per_depth, "fluid_volume_per_depth")
+            out["outward_volumetric_flow_rate_per_depth"] = {
+                t: ta(q, "outward_volumetric_flow_rate_per_depth") for t, q in rates.items()}
+            out["cumulative_inflow_per_depth"] = {t: ta(q, "cumulative_inflow_per_depth")
+                                                  for t, q in s.cumulative_inflow_per_depth.items()}
+            out["fluid_balance_residual"] = ta(s.mass_balance_residual, "fluid_balance_residual")
+            out["fluid_balance_step_residual"] = ta(s.mass_balance_step_residual, "relative_conservation_residual")
+            out["maximum_pressure_head"] = {t: ta(h, "maximum_pressure_head") for t, h in s.max_flux_tag_head.items()}
+        out["seepage"] = self.seepage_summary()
+        out["ponding"] = self.ponding_summary()
+        out["front_resolution"] = float(s.front_resolution)
+        out["front_conductivity_ratio"] = float(s.front_conductivity_ratio)
+        out["front_resolution_judged"] = bool(self.resolution and self.resolution.get("applicable"))
+        if self.front_note():
+            out["front_resolution_note"] = self.front_note()
+        if self.resolution is not None:
+            r = dict(self.resolution)
+            if r.get("applicable"):
+                unit = "fluid_volume_per_depth" if not self.steady else "outward_volumetric_flow_rate_per_depth"
+                r["coarse"], r["refined"] = vo(r["coarse"], unit), vo(r["refined"], unit)
+                r["meaning"] = RESOLUTION_ERROR_NOTE
+            out["resolution_check"] = r
+        out["engine_warnings"] = list(s.warnings)
+        out["engine_options"] = self.engine_options()
+        out["save_fields"] = doc.si["results"]["save_fields"]
+        results_common.dumps_summary(out)
+        return out
+
+    def save(self, outdir) -> Path:
+        """Write a result without overwriting or mixing earlier result files."""
+        outdir = Path(outdir)
+        reserved = ("summary.json", "model.json", "log.txt", "fields.npz")
+        existing = [n for n in reserved if (outdir / n).exists() or (outdir / n).is_symlink()]
+        if existing:
+            raise FileExistsError(f"{TYPE} output already contains result paths: {', '.join(existing)}; choose a "
+                                  "fresh output directory")
+        outdir.mkdir(parents=True, exist_ok=True)
+        summary = self.summary()
+        (outdir / "summary.json").write_text(results_common.dumps_summary(summary), encoding="utf-8")
+        (outdir / "log.txt").write_text("\n".join(self.log) + "\n", encoding="utf-8")
+        results_common.write_model_json(self.doc, outdir / "model.json")
+        if self.doc.si["results"]["save_fields"]:
+            np.savez_compressed(outdir / "fields.npz", **self.arrays(), result_format=np.array(self.result_format),
+                                field_layout=np.array(self.field_layout),
+                                metadata_json=results_common.metadata_json(summary))
+        return outdir
+
+
+def summary_text(doc) -> str:
+    doc.validate()
+    name, p, path = _entry(doc)
+    steady = is_steady(doc)
+    parts = []
+    for key in BOUNDARY_KEYS:
+        if p.get(key):
+            parts.append(f"{key} on " + ", ".join(p[key]))
+    g = p["gravity_direction"]
+    lines = [f"{doc.si['name']} (openphysics 0.3)",
+             f"  physics {name}: {TYPE}, {'steady' if steady else 'transient'} variably saturated flow (Richards "
+             f"equation, P1), per metre of depth; gravity_direction [{float(g[0]):g}, {float(g[1]):g}]",
+             f"  {'; '.join(parts) or 'no boundary condition'}; other boundaries no flow"]
+    if not steady:
+        times = doc.si["study"]["time"]
+        lines.append(f"  {len(times) - 1} steps from {times[0]:g} s to {times[-1]:g} s (backward Euler)")
+    lines.append("  mesh: " + (f"subdivision_count {doc.si['mesh']['subdivision_count']}" if is_rectangle(doc)
+                               else f"element_size {common.shown(doc, 'mesh.element_size')}"))
+    return "\n".join(lines)
+
+
+#: the kind this module registers; the built-in provider openphysics-fem reads it here
+KIND = register(PhysicsKind(
+    name=KIND_NAME, types=frozenset({TYPE}), precedence=84,
+    validate=validate, run=run, summary=summary_text, result_types=(Richards2DRunResult,), fresh_output=True,
+    stage_refusal="{stage} is not a stage of flow.richards2d; use run(document)",
+    slots=richards_slots(), forms_03=frozenset({"rect", "v1"}), refuse_03=_refuse_03))

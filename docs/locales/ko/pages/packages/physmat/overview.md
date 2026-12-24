@@ -401,11 +401,25 @@ Data* **15**, 967과 **16**, 91; © 미국 상무장관, 미국물리학회와 �
 | `liquid_water_vs_temperature` | 밀도 | Thiesen 1904, NBS Circular 19 (1924), Table 31 | 273.15–314.15 K | Chappuis 1907, 같은 Circular, Table 32: 0.001 % | 밝히지 않음 (0.5 % 표시) |
 | `liquid_water_vs_temperature` | 점도 | Bingham & Jackson 1918, Table 6 (1 °C 간격) | 278.15–368.15 K | Hardy & Cottington 1949: 95 °C에서 0.30 % (독립이 아닐 수 있음: 척도를 비교하지 않는 20 °C의 Bingham & Jackson 값 1.0050 cP에 맞춤); Swindells, Coe & Godfrey 1952, 20 °C 절대 측정: 0.31 % | 밝히지 않음 (2 % 표시) |
 | `liquid_water_vs_temperature` | c_p | Osborne, Stimson & Ginnings 1939, Table 6 | 278.15–368.15 K | Barnes 1909 (같은 논문 Table 9에 실린 값): 95 °C에서 0.28 % | 밝히지 않음 (1 % 표시) |
+| `liquid_water_vs_temperature` | 정적 비유전율 | Malmberg & Maryott 1956, J. Res. NBS 56, Table 2 (5 °C 간격) | 283.15–363.15 K | Fernández 등의 브리지 측정, JPCRD 24, 33 (1995)에 실린 값: 온도 열 곳에서 비교, 10 °C에서 0.20 % | ±0.05 (0.09 %; 차이를 표시) |
 
 공기 밀도의 두 번째 출처는 NASA 몰질량(28.9651 g/mol)의 이상 기체 식이므로, 이 쌍은 Circular 564의 몰질량과 1 atm의
 작은 비이상성만 확인합니다. 공기 c_p는 이상 기체 값과 비교하며, 1 atm의 실제 기체 부분은 보정하지 않습니다. 온도는
 출처 자신의 척도(수소 척도, ITS-27, IPTS-48)이며 ITS-90으로 바꾸지 않습니다. 물 밀도는 1901년 리터의 그램/밀리리터
 (1 ml = 1.000028 cm³)이며 정확히 변환합니다.
+
+물의 비유전율은 `dielectric_tables.json`에 있습니다. 이 파일은 물 레코드에 `relative_permittivity`를 더하며, R등급 허용
+오차는 0.5 %입니다. 이 값은 **정적** 값입니다. 손실은 주지 않으며, 물의 유전율이 떨어지고 손실이 커지는 마이크로파
+주파수에서는 성립하지 않습니다. 출처에는 0–5 °C와 95–100 °C도 있지만, 두 번째 출처에 짝이 없거나 출처에 측정이 없어
+넣지 않았습니다. 허용 오차를 등록하기 전에 두 출처의 값을 이미 보았습니다. 두 출처의 온도는 ITS-90에서 0.005 K 안으로
+짝지었습니다. 1956년 논문 본문의 식에는 오식이 있어(초록에는 0.40008, 본문에는 0.4008) 식이 아니라 표를 저장합니다.
+이 표를 읽는 시뮬레이션 문서는 없습니다. 표를 계산해 그 수를 넣으십시오.
+
+```python
+water = physmat.material("liquid_water_vs_temperature").properties
+float(water["relative_permittivity"](temperature=298.15))     # 78.304
+water["relative_permittivity"](temperature=373.15)            # OutOfRange: 표는 363.15 K에서 끝남
+```
 
 **등록했으나 넣지 않음.** 각 항목은 이유와, 있으면 수치를 `not_entered`에 남깁니다.
 
@@ -622,7 +636,7 @@ physmat.ciddor_air(temperature=293.15, absolute_pressure=101325.0, relative_humi
 ```
 
 
-조건은 `temperature`(K), `absolute_pressure`(Pa), `relative_humidity`(분수; 또는 `relative_humidity=None`과 함께 수증기 분압 `vapor_pressure`, Pa), `co2_mole_fraction`(450e-6이 450 ppm)입니다. Ciddor 식은 °C와 ppm을 받으며, `ciddor_air`는 이를 십진 규칙 `Fraction(repr(T)) − 273.15`, `Fraction(repr(x)) · 10⁶`으로 구합니다. 그래서 233.15 K는 정확히 −40 °C이고(`233.15 − 273.15`이면 −39.99999999999997), `ciddor_air(temperature=288.15, ...)`는 `standard_air` 레코드와 비트 단위로 같습니다. 재료의 `datum_temperature`는 주어진 `temperature`입니다. Ciddor는 0.3–1.69 µm, 233.15–373.15 K(−40~+100 °C), 80–120 kPa, RH 0–100 %, CO2 몰분율 0–0.002(0–2000 ppm)에서 식을 제시하며, 실험실 조건에서 n의 불확도는 2–5e-8입니다(NIST 추정은 k = 2에서 약 2e-8, 극한 조건에서 최대 1e-7). 범위 밖 파장은 `OutOfRange`를 일으키고, 범위 밖 조건은 재료를 만들 때 `strict=False`가 아니면 예외를 일으킵니다(`strict=False`는 식을 외삽합니다). 밀도 `Property`는 재료의 압력·습도·CO2에서 켈빈 온도의 함수로 BIPM 식을 계산합니다. 습도 모델은 Ciddor가 쓴 Davis(1992)의 물 위 포화 수증기압을 사용합니다. 0 °C 아래에서 NIST는 얼음 위 식을 따로 쓰므로 영하의 습한 공기는 1e-9 수준에서 다릅니다.
+조건은 `temperature`(K), `absolute_pressure`(Pa), `relative_humidity`(분수; 또는 `relative_humidity=None`과 함께 수증기 분압 `vapor_pressure`, Pa), `co2_mole_fraction`(450e-6이 450 ppm)입니다. Ciddor 식은 °C와 ppm을 받으며, `ciddor_air`는 이를 십진 규칙 `Fraction(repr(T)) − 273.15`, `Fraction(repr(x)) · 10⁶`으로 구합니다. 그래서 233.15 K는 정확히 −40 °C이고(`233.15 − 273.15`이면 −39.99999999999997), `ciddor_air(temperature=288.15, ...)`는 `standard_air` 레코드와 비트 단위로 같습니다. 재료의 `datum_temperature`는 주어진 `temperature`입니다. Ciddor는 0.3–1.69 µm, 233.15–373.15 K(−40~+100 °C), 80–120 kPa, RH 0–100 %, CO2 몰분율 0–0.002(0–2000 ppm)에서 식을 제시하며, 실험실 조건에서 n의 불확도는 2–5e-8입니다(NIST 추정은 k = 2에서 약 2e-8, 극한 조건에서 최대 1e-7). 범위 밖 파장은 `OutOfRange`를 일으키고, 범위 밖 조건은 재료를 만들 때 `strict=False`가 아니면 예외를 일으킵니다(`strict=False`는 식을 외삽합니다). 밀도 `Property`는 재료의 압력·습도·CO2에서 켈빈 온도의 함수로 BIPM 식을 계산합니다. 233.15–373.15 K 밖에서는 `OutOfRange`를 일으키며, `strict=False`로 만든 재료에서만 외삽합니다. 습도 모델은 Ciddor가 쓴 Davis(1992)의 물 위 포화 수증기압을 사용합니다. 0 °C 아래에서 NIST는 얼음 위 식을 따로 쓰므로 영하의 습한 공기는 1e-9 수준에서 다릅니다.
 
 ## 금속 열전도율의 온도 의존성 (Hust & Lankford 1984)
 

@@ -66,7 +66,7 @@ import {nonlinearOf,addContact,addPlasticity,addLargeDeformation,removeNonlinear
 import {waveOf,addWave,removeWave,isWaveRecord,STRINGS as WAVE_STRINGS,DRIVEN,INDUCTION,PRESSURE,AMODES,DRIVEN_RECORD,kindName as waveKindName,
  MAGNETOSTATICS,EDDY,PIEZO_MODES,PIEZO_HARMONIC,addConductor,setConductorValue,removeConductor,setRemanence,setBhModel,setSupport as setPiezoSupport,   // M2
  setGroundElectrodes,setTerminalElectrode,setFloatingElectrodes,setElectrodePotential,isComplexKind,isComplexRecord,
- TOPOLOGY,CONJUGATE,waveRows,setNarrowDuct,removeNarrowDuct,setTraction as setTopologyTraction,setBodyForce as setTopologyBodyForce,setTopologyValue,   // R12
+ TOPOLOGY,CONJUGATE,MOVING,waveRows,setNarrowDuct,removeNarrowDuct,setTraction as setTopologyTraction,setBodyForce as setTopologyBodyForce,setTopologyValue,   // R12
  setFrequency as setWaveFrequency,setPorts,setAbsorbing,setElementOrder,setPermittivity,setMaterialValue,addCoil,setCoilValue,removeCoil,setFluxWalls,
  setCondition,setConvection,removeCondition,setWaveModeCount,quantitiesOf as waveQuantitiesOf,quantityOf as waveQuantityOf,menuOf,menuWord,waveSurface,
  waveCut,waveValueRows,scatteringRows,usedMaterials,waveProbeText,waveCompareRows,waveCompleteText,quantityNote,runWords as waveRunWords,   // W1
@@ -690,6 +690,7 @@ export function createModel3dView(ctx){
   [PIEZO_MODES]:'The resonances (terminal shorted) and antiresonances (terminal open) of a piezoelectric body (piezoelectric.modes3d), paired, with each pair\'s coupling k². The tensors are kept as the file writes them.',
   [PIEZO_HARMONIC]:'The steady response of a piezoelectric body to electrode voltages at each frequency (piezoelectric.harmonic3d), and the admittance Y = I / V of a single driven electrode. The tensors are kept as the file writes them.',
   [CONJUGATE]:'Steady conjugate heat transfer (thermal.conjugate3d): the document\'s flow block is solved first (laminar Stokes or Navier–Stokes in the fluid regions), and its velocity carries heat through the fluid while the solids conduct, one way, with constant properties and no buoyancy. Every outer face without a heat condition is insulated; every fluid face without a prescribed velocity or a traction is a no-slip wall.',   // C1
+  [MOVING]:'Conductors moving at steady state through a static magnetic field (em.moving_conductor3d): translating or rotating regions under DC coils or a uniform applied field, the sources at rest, J = σ(E + v × B). Each moving body\'s Lorentz force J × B (not the total force when μr ≠ 1), its torque and its loss. Every outer face that is not a flux wall is natural (n × H = 0).',
   [TOPOLOGY]:'Where to put material so that the solid is as stiff as possible for its loads with a given volume (mechanics.topology3d): SIMP, a density filter of fixed radius and the optimality-criteria update on every tetrahedron. Every outer face without a support or a traction is free; one solid material (E and ν from Materials).',
   [STOKES3D]:'Steady creeping flow (flow.stokes3d): P2 velocity and P1 pressure (Taylor–Hood) on the tetrahedra, from a velocity (a wall is 0, 0, 0) or a traction on each named boundary and a body force. Every outer face without a condition is stress free, so fluid may cross it. Studio solves at most 10,000 tetrahedra (after the corner split) and shows an estimate before the solve; a larger mesh runs with Python or the command line.',
   [NAVIER_STOKES3D]:'Steady incompressible flow with convection (flow.navier_stokes3d): Newton steps from the Stokes field, on the same P2-P1 tetrahedra and conditions; each fluid also needs its mass density. Every outer face without a condition is stress free. Studio solves at most 10,000 tetrahedra (after the corner split) and shows an estimate before the solve; a larger mesh runs with Python or the command line.'});
@@ -722,10 +723,10 @@ export function createModel3dView(ctx){
   const flowType=()=>`<label class="m3-field">${esc(VW.flow_type)} <select data-m3-flow-type aria-label="flow type">${[STOKES3D,NAVIER_STOKES3D].map(k=>`<option value="${k}"${k===t?' selected':''}>${esc(waveKindName(k))}</option>`).join('')}</select></label>`;
   const potentialForm=()=>`<form class="m3-heat-add" data-m3-wave-potential><label>${esc(VW.electric_potential)} on <input name="name" value="z1" spellcheck="false" aria-label="electrode boundary name"></label>`+
    `<label>of <input name="value" value="1 V" spellcheck="false" aria-label="electrode voltage"></label><button type="submit">Add voltage</button></form>`;
-  if(t===CONJUGATE){   // C1: shown as the file writes it; the page edits none of its keys
+  if(t===CONJUGATE||t===MOVING){   // C1, moving conductors: shown as the file writes it; the page edits none of its keys
    const row=waveRows(doc,check).find(x=>x.key===selection);
    return `<h3>${esc(row&&selection!=='wave'?row.label:waveKindName(t))}</h3><p class="muted">${esc(WAVE_WHAT[t])}</p>`+refusedLine+
-    (row&&selection!=='wave'?`<p>${esc(row.note)}</p>`:'')+`<p class="muted">${esc(VW.conjugate_file)}</p>`+
+    (row&&selection!=='wave'?`<p>${esc(row.note)}</p>`:'')+`<p class="muted">${esc(t===MOVING?VW.moving_file:VW.conjugate_file)}</p>`+
     `<div class="m3-actions"><button type="button" data-m3-wave="remove">Remove ${esc(waveKindName(t))}</button></div>`;
   }
   if(selection==='wave'){
@@ -1151,7 +1152,8 @@ export function createModel3dView(ctx){
    catch(e){lastNotice={text:e.message,undo:false};renderDock();}});
   const times=host.querySelector('[data-m3-times]');
   if(times)times.onsubmit=e=>{e.preventDefault();const f=times.elements;
-   try{commit(f.list.value.trim()?setTimesList(doc,f.list.value):setTimesRange(doc,f.start.value,f.stop.value,f.steps.value));drafts.delete('times:study');}
+   try{const next=f.list.value.trim()?setTimesList(doc,f.list.value):setTimesRange(doc,f.start.value,f.stop.value,f.steps.value);drafts.delete('times:study');
+    if(next===doc)ctx.render();else commit(next);}      // the times the form shows are the document's: no edit
    catch(err){drafts.set('times:study',{raw:'',problem:err.message});ctx.render();}};
   const win=host.querySelector('[data-m3-window]');
   if(win)win.onsubmit=e=>{e.preventDefault();const f=win.elements;

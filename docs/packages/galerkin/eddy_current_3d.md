@@ -56,7 +56,8 @@ repository's `exp(-i omega t)` at its boundary). Peak phasors; the loss is `P = 
 ## API (internal module)
 
 `solve_eddy_current_3d(mesh, *, angular_frequency, electrical_conductivity, relative_permeability=1.0,
-flux_walls=(), conductors=(), stranded_coils=(), wall_vector_potential=None, tree="bfs", solver="direct")` with
+flux_walls=(), conductors=(), stranded_coils=(), wall_vector_potential=None, tree="bfs", solver="direct", motion=(),
+accept_peclet=False)` with
 `conductors=[Conductor(regions, (inflow faces, outflow faces)), ...]`,
 `stranded_coils=[StrandedCoil(current_density, resistance), ...]` (current density (T, 3) per
 ampere, for example from `curl_current_density`) and
@@ -70,7 +71,7 @@ iteratively instead (see [iterative solve](#iterative-solve-hx-pcg)) and reports
 default `"direct"` path is unchanged. Without PyAMG it raises `galerkin._amg.AMGUnavailableError`, an
 `ImportError` that names `solver="hx-pcg"` and the extra.
 
-Refused: `omega <= 0`; `sigma < 0`, complex or a mapping; a driven conductor with a non-conducting
+Refused: `omega < 0` (`omega = 0` only as the steady problem of [moving conductors](#moving-conductors)); `sigma < 0`, complex or a mapping; a driven conductor with a non-conducting
 tetrahedron or terminals off the flux walls; a stranded current density that does not vanish where
 `sigma > 0` (to 1e-9 of its largest value) or is not divergence free on the mesh (compatibility above
 1e-10); a negative or non-finite DC resistance; no excitation.
@@ -225,6 +226,183 @@ compared Z11 is in ohms for the mesh's one layer: the per-length formula Z' (ohm
 height h = a/16 · s (1.3125e-3 m for G5 at s = 0.6). Neither formula is a gate:
 the gates compare the iterative solve with the direct solve on the same mesh.
 
+## Moving conductors
+
+**A moving conductor with μr ≠ 1 is validated in a narrow range only**: μr up to 50, a rotating sphere, inside a
+concentric spherical flux wall. There its loss and in-phase moment agree to 2.1 %; its quadrature moment, 0.3–1.3 % of
+the in-phase one, misses its order criterion at μr = 10 and its value and order criteria at μr = 50. TEAM problem 9b
+was not reconstructed (see below). As a document: [3D steady moving conductors
+(`em.moving_conductor3d`)](../simcase/em_moving_conductor3d.md).
+
+`motion=[Translation(regions, velocity)]` or `[Rotation(regions, axis_point, axis_direction, angular_velocity)]`
+(`galerkin._eddy3d_motion`) moves conducting regions through the mesh: the sources (coils, wall fields) are at rest,
+the conductor moves, and J = σ(E + v×B) in that fixed (Eulerian) frame. Velocity in m/s, angular velocity in rad/s
+(not rpm), right-handed about the axis direction. The mesh does not move, so only motions that leave the conductor's
+shape unchanged are taken:
+
+- **Translation**: every face between the moving body and the rest of the mesh must be parallel to the velocity
+  (|v̂·n| ≤ 1e-9); faces on the domain boundary are exempt, so a plate, a bar or a tube runs through the domain
+  boundary with a constant cross-section. Leave the faces where it leaves the domain **natural** (n × H = 0): a flux
+  wall there pins the tangential A where the conductor carries its field out and a thin layer forms (measured on a
+  10 mm plate at 2.5 w in a ±50 mm box: drag +98.8 % with flux walls there, +12 % with natural faces). The solve warns
+  (`MovingConductorBoundaryWarning`) and counts those faces in `motion_info["flux_wall_exits"]`.
+- **Rotation**: a body of revolution about the axis. A face is accepted while |v·n| ≤ Ω ℓ_F at its vertices (ℓ_F its
+  longest side; a facet of a surface of revolution reaches ℓ_F/(2r) on a polygon prism and about ℓ_F/(√3 r) on a
+  sphere) and |v̂·n| ≤ 0.3; its faces on the domain boundary are checked too, so a body cut by the boundary (half a
+  cylinder on a symmetry plane through the axis) is refused. A cube, a square bar and a tilted axis are refused. The
+  check is a faceting tolerance, not a proof of symmetry: an axis offset of 0.15 of the radius or an elliptic section
+  of axis ratio 1.15 passed on a coarse mesh, and the loss was then 8 to 14 % off.
+- A moving body may not touch a conductor at rest or another motion, not even along an edge or at a node (no sliding
+  contact): air or a non-conducting region must separate them. A contact along an edge alone would let current cross
+  where the velocity jumps (a bar moving under two blocks it touched along its top edges had its drag 1.6 times that
+  with one cell of air between them).
+  Giving the moving body its own nodes on the contact gets past this rule; the solve then sees a gap with
+  n × H = 0 on both sides, and warns ([boundary faces that share no nodes](#boundary-faces-that-share-no-nodes)).
+- There is no permanent-magnet input: give a magnet as its equivalent current curl M (a stranded coil with
+  σ = 0, `curl_current_density` of magnetostatics), at rest.
+
+Two formulations:
+
+- **ω > 0**: the A* system gains the motional matrix C_ij = ∫σ(v × curl W_j)·W_i dV (exact: v is linear on each
+  tetrahedron), S = K + jω M_σ − C. C annihilates gradients, so the gauge is unchanged.
+- **`angular_frequency=0`** (steady motion with DC coils or a static wall field; new): A on the magnetostatic
+  tree–cotree gauge and a nodal potential φ on the conductors, J = σ(−∇φ + v×curl A). φ is one constant on each
+  connected flux wall, and separate walls float (they are not shorted to each other), as they do at ω > 0; one value
+  is fixed in each group of conductors and the walls they touch. Two separate walls give the steady force of the
+  ω → 0 limit. Without motion it gives magnetostatics with idle conductors.
+
+Both systems are not symmetric and are solved directly by SuperLU with the COLAMD ordering (`solver="hx-pcg"` is
+refused with motion; a voltage-driven conductor at ω = 0 is refused). A zero velocity is no motion: the bytes of the
+result are those without `motion`.
+
+**The magnetic Péclet number** Pe = μσ|v|h/2, h the element's extent along v, sets what a Galerkin solution of the
+advection can resolve. **Above Pe = 1 the solve is refused** (the error names the largest Pe, how many elements exceed
+1 and the refinement along v that would bring them to 1) unless `accept_peclet=True`; then it runs, issues
+`MovingConductorPecletWarning` and records the numbers in `motion_info`. There is no stabilisation (upwinding): past
+Pe ≈ 2 the drag falls fast while lift and other quantities barely move, so a run can look converged in one quantity and
+be badly wrong in another (M8 below). Pe ≤ 1 does not resolve the layer across the thickness either: a 50 mm copper
+plate at 30 m/s with two layers had its lift 72 % low. `motion_info["skin_cells"]` gives the fewest cells per
+estimated skin layer (the smaller of sqrt(2/(ωμσ)) and the motional layer sqrt(2L/(μσ|v|)); for a translation L is
+the extent along v of the source currents (stranded coils and driven conductors at rest) or of the body, whichever is
+shorter, the body's alone with a wall field only; for a rotation the body's largest extent), and fewer than two warn.
+The flux-wall warning uses the shape check's tolerances: the faceted side of a rotating body of revolution may lie on
+a flux wall. For a plate of thickness d, Pe = (v/w)(h/d) with w = 2/(μ0σd): the cell size
+**along the motion** sets it, not the layers across the thickness.
+
+Results add `motion_info` (Pe, the shape-check ratios, the formulation), `lorentz_force` and `lorentz_torque` per moving
+body and column (∫J×B at ω = 0, ½Re∫J×B* for ω > 0; torque about the axis point, or the origin for a translation) and
+`body_loss`. With μr ≠ 1 in a moving body these are the Lorentz force only, without the force on the magnetisation,
+and the solve warns.
+
+**Validation (registered before the code, 2026-12-23, with two amendments before the judged runs).** Lengths: a loop
+of radius b = h/2 (h = 20 mm) at height h over a plate of thickness d = h/2 moving along x through the domain, the half
+y ≥ 0 with a symmetry flux wall, outer flux walls 4h away; a strip (d = 10 mm) under a wire, one layer in y, against an
+independent 2D solve (scikit-fem P2 at Pe ≤ 0.1); a sphere rotating in a static transverse field against twice the
+loss of E1's sphere in a linear field at ω = Ω (a rotating field is two linear ones in quadrature); TEAM problem 9b on
+an axisymmetric wedge. The plate's reference is the exact force on the modelled coil over a moving slab of any
+thickness (one 2D wavenumber quadrature; it reproduces Votyakov–Thess at low speed and the Reitz/Liu–Belcher thin
+sheet). One thread, Haswell kernel; the finest mesh of each series the largest under 3.5 GiB.
+
+| Case | Criterion | Measured | Verdict |
+|---|---|---|---|
+| No motion; zero velocity | bytes of the base commit; of no motion (Haswell, SkylakeX) | identical | met |
+| ω = 0, v = 0, against magnetostatics | B ≤ 1e-10 | 2.8e-14 | met |
+| ω → 0 against ω = 0 | falls ≥ 2× per step, ≤ 1e-2 | drag 5.5e-8, lift 1.1e-4 at a/δ = 0.01 (against twice the AC force: its time average is half the DC force at the same amplitude; the comparison was corrected after the run) | met |
+| Power: loss = −F·v, −Ω·T; coil power = loss + F·v | ≤ 1e-10 | ≤ 2.4e-14 | met |
+| Plate, v = 0.01, 0.03 w: drag | finest ≤ 3e-2, order ≥ 0.8 | 3.4e-4, 4.2e-4; orders erratic (the error changes sign) | finest met; **order not met** |
+| Plate, v = 0.01, 0.03 w: lift (0.8–2.3 % of the drag) | finest ≤ 3e-2 | −71 %, −29 % (0.54, 0.66 % of the drag) | **not met** |
+| Plate, v/w = 1.4–2.6 (Pe ≤ 0.96): lift/drag; the drag maximum | ≤ 3e-2; ≤ 5e-2 | −17 … −61 %; 1.59 w against 1.95 w | **not met** |
+| Strip, steady (v = w): drag, lift, loss; B_z on a line | finest ≤ 1e-2, order ≥ 0.8 | +0.48, −0.85, +0.48 %; 2.2e-2; orders 0.10–0.27 | values met; **line and orders not met** |
+| Strip, AC (d/δ = 1): lift, loss; drag (3 % of the lift) | finest ≤ 1e-2, order ≥ 0.8 | −0.66, +0.78 %; +10.3 % | lift, loss met; **drag and orders not met** |
+| Sphere, a/δ = 0.5: loss | finest ≤ 3e-2, order ≥ 0.8 | +0.41, +0.27, +0.23 %; orders 2.11, 0.78 | finest met; **second order not met** |
+| Sphere, a/δ = 2 (Pe 0.66–0.95): loss | finest ≤ 3e-2 | +7.0, +6.0, +5.3 % | **not met** |
+| TEAM 9b: \|V(v)\|/\|V(0)\| and the phase change | ≤ 5e-2, ≤ 3° | μr = 1: 0.90 … 0.21 against 1.10 … 10.45; μr = 50 (5, 10, 20 m/s): 0.66, 0.44, 0.20 against 1.37, 1.86, 3.38 | **not met** |
+| Péclet above 1 | refused unless accepted; warned when accepted | as stated | met |
+| Rotating permeable sphere in a cubic box (±2a), μr = 10, 50, a/δ = 0.5 (a third amendment, before its runs): loss; in-phase moment | finest ≤ 3e-2, order ≥ 0.8 | loss −20.7, −25.0 %; moment −11.4, −13.9 %; orders 0.14–0.32 | **not met** |
+| The same sphere inside a concentric spherical wall at 3a against the exact bounded solution (a fourth amendment, before its runs), μr = 1, 10, 50: loss; in-phase moment | finest ≤ 3e-2, order ≥ 0.8 | +0.17, −1.65, −2.08 %; −1.97, −1.28, −1.49 %; orders 1.71–1.95 | met |
+| The same, quadrature moment (0.3 % of the in-phase one at μr = 50) | finest ≤ 3e-2, order ≥ 0.8 | −0.60, −2.73, −4.70 %; orders at μr 10: 2.98, 0.79; at μr 50: 7.5, −3.45 | μr = 1 met; **μr = 10, 50 not met** |
+| TEAM problem 30a (three-phase induction motor, rotor steel μr 30), one extruded layer, n_sector 192, 288, 384 (a fifth to seventh amendment, before the judged runs): sign of the torque at Ω = 0 … 1200 rad/s | as Table I | as Table I at all seven speeds | met |
+| The same: steel / rotor loss, torque / rotor loss, V(Ω)/V(0) against Table I (ratios free of the unstated peak or rms reading) | finest ≤ 3e-2 at each speed | ≤ 0.65 % at 0, 200, 600 … 1200 rad/s; at 400 rad/s +0.56 %, −4.94 %, −3.66 % | six speeds met; **400 rad/s not met** (torque, voltage) |
+| The same, Table II′ at 200 rad/s: Br(x)/Br(r3), Hθ μ0/\|Br(r3)\| | finest ≤ 3e-2 | 3.2 %, 3.1 % (5.7, 4.0 % and 4.1, 4.0 % on the coarser meshes) | **not met** |
+| The same, layer thickness t against 2t (the 2D assumption) | ≤ 1e-3 | 5.8e-4 at Ω = 0; steel loss 2.0e-3 at 200 rad/s | Ω = 0 met; **200 rad/s not met** |
+| A disc brake: copper disc (R 0.1 m, d 2 mm) rotating under a circular pole (a 20 mm, centre c 60 mm) between flux walls 1 mm off each face, Rm 1e-3, steady, n_θ 96, 136, 192 (registered before its runs): torque against a 2D thin-sheet solve (scikit-fem P2) on the 3D solve's own mid-plane field | finest ≤ 1e-2, decreasing | +3.83, +2.33, +1.22 % | decreasing; **finest not met** |
+| The same, the pole near the rim (c 75 mm) | finest ≤ 2e-2 | +4.45, +2.50, +1.53 % | met |
+| The same: disc loss against −TΩ; T(2Ω)/T(Ω) − 2 | ≤ 1e-10; ≤ 1e-3 | ≤ 5.1e-14; ≤ 6.5e-8 | met |
+| The same, the thin-sheet reference with a sharp pole against the closed form T = −(σdΩB₀²πa²c²/2)[1 − a²R²/(R² − c²)²] (derived here by the image method; the problem Smythe treated in 1942, the formula itself not checked against that paper) | ≤ 1e-3 | −4.6e-5 (c 60 mm), −5.9e-5 (75 mm) | met |
+
+- **The disc brake's torque converges from above** (+3.83, +2.33, +1.22 % as h falls by 1/√2 each time; observed
+  orders 1.4 and 1.9) but misses 1e-2 on the finest mesh that fits the direct solve: the pole's edge on the walls is
+  sampled at the wall edges of a polar mesh that does not follow it. Against the sharp-pole closed form the 3D torque
+  is 10 % lower at g/a 0.2 and 23 % lower at g/a 0.4 (reported): the field fringes between the walls, which the
+  closed form leaves out. At Rm 0.1 and 1 the torque stays linear in Ω within 7e-5 for this thin disc (reported).
+- **The plate at speed misses by far.** Moving the outer walls from 4h to 6h changed the drag at 1.9 w by −12 % and
+  lift/drag by +17 % (at 0.03 w: +1.2 % and +5.4 %); at 6h the drag is still 21 % above the exact slab. Both the
+  truncation and the mesh at Pe near 1 contribute. After the judged runs (not judged): the judged runs had flux walls
+  on the faces where the plate leaves the domain. With those faces natural, the drag at 1.9 w was 5.4, 6.0 and 6.2 %
+  above the exact slab with the outer faces at 4h, 6h and 8h (with flux walls there: 38, 21 and 14 %), and on M4's mesh
+  lift/drag was −10 … −14 % instead of −17 … −61 % (drag +3.7 … +8.0 %, lift −7 %, the maximum at 2.27 w against
+  1.95 w). The exit faces were the main error and the walls' distance a small one; the rest is the mesh, which has
+  1.0–1.3 cells per skin layer there. Leave the faces where a moving body leaves the domain natural.
+- **Lift at low speed** is a second-order quantity (0.8–2.3 % of the drag): its error, 0.5–0.9 % of the drag, is what a
+  relative criterion on it measures. The same holds for the strip's AC drag.
+- **TEAM 9b**: the measured voltage falls with speed where the published one rises. Run the other way (the pickup coil
+  behind the driver; a check after the results, not judged) the trend matches, with ratios 1.12, 1.27, 1.65, 3.97, 13.19
+  against 1.10, 1.22, 1.52, 3.35, 10.45 (μr = 1), so Fig. 2's direction was read the wrong way round; the absolute
+  voltage at rest is 4.7 (μr = 1) and 2.5 (μr = 50) times the published one and its phase 11° and 89° away. The coil
+  position, peak or rms and the voltage convention of the benchmark were not reconstructed. μr = 50 at 50 and 100 m/s
+  were not judged: refused (Pe 2.1 and 4.2 on the finest mesh).
+- **Péclet (M8)**: on a coarse strip (x spacing 0.95 d, wake 40 d at the same Pe) the drag error was −0.1, 0.0, +0.3,
+  +1.0, +0.1, −18.5, −39.9 % at Pe 0.01, 0.25, 0.5, 1, 2, 4, 8, while lift stayed within −2.2 … −3.1 % (−7.0 % at
+  0.01, the coarse mesh's own error). This checks stability and the trend on a coarse mesh, not accuracy.
+- **The rotating permeable sphere** (amendment 3): the reference is the closed-form sphere in a linear AC field at
+  ω = Ω (the in-phase moment Re m and the loss Ω B0 Im m); with μr = 1 the same runs gave the loss to 0.23 % and the
+  quadrature moment to 0.65 %, so the frame mapping holds. With μr = 50 the moment is about 55 times larger and the
+  box's flux walls, 2a from the sphere's centre, image it: after the runs (not judged), on one mesh, the loss error was
+  −25.7, −11.1 and −6.9 % with the box at 2a, 3a and 4a, and the moment's −14.5, −6.4 and −4.2 %. A permeable body
+  needs its outer walls farther than a non-magnetic one. With the walls inside the reference instead (a concentric
+  spherical wall at 3a and the exact solution of that bounded problem, l = 1 with one more coefficient; checked by a
+  numerical integration of the radial equation to 1.7e-13 and against the open-space form as the wall recedes), only
+  the mesh is measured: the loss and the in-phase moment converge at second order (1.7–2.0) for μr = 1, 10 and 50.
+  The quadrature moment, which misses at μr = 10 and 50, is 1.3 % and 0.3 % of the in-phase one there, so its error
+  barely changes the total moment in use.
+  A moving body with μr ≠ 1 warns when its walls are close (χ(ρ/d)² > 0.03, χ = (μr − 1)/(μr + 2), ρ its radius, d the
+  distance to the nearest wall; `motion_info["wall_image"]`); the estimate gives 0.24, 0.10, 0.06 for the box at 2a,
+  3a, 4a, against loss errors of 0.26, 0.11, 0.07.
+- **TEAM problem 30a**: the source states neither whether 310 A/cm² is a peak or an rms value nor the condition outside
+  r5, so only ratios free of both were judged. Near the field's speed (400 rad/s, rotor loss 120 W/m) the torque ratio
+  converges but stays 4.9 % off, and the voltage ratio is −3.6 % on every mesh, so that difference is not the mesh's.
+  After the runs (not judged): read as rms, the torque and losses are 5–7 % low; air from r5 to 2r5 instead of a flux
+  wall at r5 raises them 4–5 %, so most of that lies in the outer condition;
+  with that air the voltage ratio at 400 rad/s is −1.3 % instead of −3.7 %. The Lorentz torque is within 0.13 % of the
+  air-gap (Arkkio) torque on the finest mesh: the torque on the magnetised rotor steel is small there.
+- Fault injections: a flipped motional matrix, φ dropped and the wall rows of φ dropped are caught (by the plate at
+  speed, the sphere and the strip); the rotation velocity taken at the centroid in C alone is not caught by the power
+  identity, which holds whatever C is, and moves the sphere's loss by only 0.2 points.
+
+## Boundary faces that share no nodes
+
+Two bodies meshed with their own nodes on a common face leave that face on the mesh boundary twice, once per body.
+Each copy then gets the natural condition n × H = 0, so no current and no tangential field cross the face: the
+solve sees a gap there. `solve_eddy_current_3d` (every ω, with or without motion), `solve_transient_eddy_current_3d`
+and `solve_circuit_eddy_current_3d` check the mesh once per call and warn with `CoincidentBoundaryFacesWarning`
+(importable from `galerkin.eddy_current3d`). The message gives the number of such faces, the regions on their two
+sides (up to three pairs) and their bounding box. It is a warning, not a refusal, as the gap may be intended; merge
+the nodes if the bodies touch. The results are the same with the warning ignored or recorded.
+
+- Two boundary nodes coincide when they are closer than 1e-9 of the mesh's bounding-box diagonal. A boundary face
+  counts when another boundary face has its three vertices at the same points, including faces that share one or
+  two of their nodes.
+- Two copper bars end to end in a uniform 50 Hz field (1 cm Kuhn cells): with shared nodes the loss is 36.6 mW, with
+  bar2's joint nodes duplicated 27.1 mW and the warning (128 faces: 64 between the bars, 64 between bar2 and air),
+  with a 1 µm air layer at the joint 32.9 mW and no warning.
+- A moving body with its own nodes on a conductor at rest passes the contact rule of
+  [moving conductors](#moving-conductors) and gets this warning instead.
+- The check costs about 66 ms per 140,000–150,000 tetrahedra, one thread, against a registered 5 % of building
+  the mesh. On the rotating sphere of 136,325 tetrahedra built through simcase in 18 s it is 0.37 % (met). On the
+  structured TEAM 30a mesh of 152,928 tetrahedra built in 0.18 s it is 36 %: **registered, not met**, because that
+  builder is far cheaper than the check. A direct solve of an 18,000-tetrahedron mesh takes about 1 s, against
+  3–4 ms for the check.
+
 ## Size limits
 
 Complex SuperLU on the cotree block, peak memory of the whole process. The planned meshes were
@@ -267,6 +445,14 @@ predicted from the earlier records at 24 to 55 GB and was not attempted.
 
 ## Limits
 
+- **A moving conductor with μr ≠ 1 is validated in a narrow range only**: μr up to 50, a rotating sphere, a concentric
+  spherical flux wall (loss and in-phase moment to 2.1 %; the quadrature moment misses at μr = 10, 50); TEAM problem
+  9b was not reconstructed ([moving conductors](#moving-conductors)).
+- **TEAM problem 30a misses near the field's speed** (400 rad/s: torque ratio −4.9 %, voltage ratio −3.7 %), and its
+  Table II′ field profile (3.2 %) and the layer-thickness check at 200 rad/s (2.0e-3) miss narrowly
+  ([moving conductors](#moving-conductors)). With flux walls on the z faces of an extruded layer and a 2D field the
+  walls' image estimate χ(ρ/d)² does not apply (those walls are the 2D field's own condition): its warning fires
+  without meaning that a wall is too close.
 - **E2 at a/delta = 3 misses its registered order bound** (orders ≥ 1.5; measured X 1.20–1.36, last
   R pair 0.40) while meeting its error and extrapolation bounds. Diagnosis made after the results:
   R levels off near 3e-4 because the cross-section is a polygon, not the 3D formulation — the 2D
@@ -284,5 +470,9 @@ predicted from the earlier records at 24 to 55 GB and was not attempted.
 - Stranded coils: losses inside the strands (proximity, skin) are not modelled; the DC resistance
   is an input. The validated cases are z-invariant; no closed form checks a winding that turns in 3D.
   A voltage-driven stranded coil is available only through `Y = Z^-1` (no bordered solve).
-- Not offered: nonlinear B–H, displacement current, external circuit coupling, motion, a coil over a
-  conducting plate (Dodd–Deeds) reference.
+- The check for [boundary faces that share no nodes](#boundary-faces-that-share-no-nodes) finds faces whose vertices
+  match. Two faces that coincide as surfaces but are triangulated differently on the two sides are not found, nor
+  are cracks along an edge or at a node alone (tetrahedra that touch there without sharing the edge or node).
+- Not offered: nonlinear B–H, displacement current, external circuit coupling, motion that changes a
+  conductor's shape, sliding contacts, stabilised advection, a coil over a conducting plate (Dodd–Deeds) reference.
+  Moving conductors: see [their section](#moving-conductors) for what misses its criteria.

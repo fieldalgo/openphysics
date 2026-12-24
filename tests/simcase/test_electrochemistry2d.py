@@ -991,24 +991,20 @@ def _two_porous_electrodes(u_left, u_right, v_left, v_right):
     return doc, name
 
 
-@pytest.mark.parametrize("u_right, v_right, words", [
-    ("3.9 V", "3.6 V", "the Newton matrix is singular to the factorisation (Factor is exactly singular)"),
-    ("1 V", "0.9 V", "The engine: line search found no decrease of the residual"),
-])
-def test_a_start_far_from_the_solution_is_refused_as_stopped_with_its_overpotential(u_right, v_right, words):
-    """Review fix: lithium-ion-like equilibrium potentials (0.1 V and 3.9 V, collector 3.6 V) ended in a raw
-    RuntimeError from the factorisation. The engine starts the solid at 0 V, 3.9 V from that electrode's solution;
-    the same document converges from a nearer start, so the refusal is E-SOLVE-STOPPED naming the start."""
-    from simcase import Document, DocumentError, run
+@pytest.mark.parametrize("u_right, v_right", [("3.9 V", "3.6 V"), ("2 V", "1.7 V")])
+def test_a_start_far_from_the_solution_converges_from_the_restarted_first_step(u_right, v_right):
+    """Review fix, then the transient start: lithium-ion-like equilibrium potentials (0.1 V and 3.9 V, collector
+    3.6 V) ended in a raw RuntimeError, then in E-SOLVE-STOPPED naming the far start (2 V / 1.7 V: Newton did not
+    reach 1e-10 in 50 iterations). The first step stops from the solid at 0 V and is solved from each porous solid at
+    its collector's potential, so the run converges, says so (I-FIRST-STEP-RESTARTED), and keeps the shifted cell's
+    currents (test_the_advised_shift_converges_and_keeps_the_currents)."""
+    from simcase import Document, run
     doc, name = _two_porous_electrodes("0.1 V", u_right, "0 V", v_right)
-    with pytest.raises(DocumentError) as caught:
-        run(Document.from_dict(doc), verbose=False)
-    e = caught.value
-    assert e.code == "E-SOLVE-STOPPED" and e.path == f"physics.{name}", (e.code, e.path, str(e))
-    assert words in str(e), str(e)
-    eta = -float(u_right.split()[0])
-    assert f"so the start overpotential is far from the solution (electrode {eta:.4g} V). Next step: give each such " \
-           "porous electrode an equilibrium potential of 0 V and lower its collector potential" in str(e), str(e)
+    result = run(Document.from_dict(doc), verbose=False)
+    assert result.solved.first_step_restarted is True
+    (note,) = [d for d in result.doc.diagnostics if d.code == "I-FIRST-STEP-RESTARTED"]
+    assert note.path == f"physics.{name}"
+    assert result.summary()["relative_charge_balance"]["value"] <= 1e-9
 
 
 def test_the_advised_shift_converges_and_keeps_the_currents():

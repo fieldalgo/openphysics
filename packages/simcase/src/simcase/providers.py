@@ -375,6 +375,10 @@ _BUILTIN_MANIFEST = {
     "phase_field_fracture2d": {"field": "structure", "engine": "galerkin", "process": "in_process",
                                "ports": [_out("displacement", "displacement", "m", "node"),
                                          _out("damage", "damage", "1", "node")]},
+    # a laminate pulled in its plane: the damage of every ply per triangle at the end of the path
+    "laminate_damage2d": {"field": "structure", "engine": "galerkin", "process": "in_process",
+                          "ports": [_out("fiber_damage", "fiber_damage", "1", "element"),
+                                    _out("matrix_damage", "matrix_damage", "1", "element")]},
     "porous2d": {"field": "flow", "engine": "galerkin", "process": "in_process",
                  "ports": [_out("pore_pressure", "pore_pressure", "Pa", "node"),
                            _out("darcy_velocity", "darcy_velocity", "m/s", "element")]},
@@ -392,6 +396,10 @@ _BUILTIN_MANIFEST = {
     # 3D transient eddy currents: the flux density per tetrahedron at every instant
     "em.transient_eddy3d": {"field": "electromagnetics", "engine": "galerkin", "process": "in_process",
                             "ports": [_out("magnetic_flux_density", "magnetic_flux_density", "T", "element")]},
+    # 3D steady moving conductors: the flux density and the current density sigma (E + v x B) per tetrahedron
+    "em.moving_conductor3d": {"field": "electromagnetics", "engine": "galerkin", "process": "in_process",
+                              "ports": [_out("magnetic_flux_density", "magnetic_flux_density", "T", "element"),
+                                        _out("current_density", "current_density", "A/m^2", "element")]},
     # plates and shells: the reaction forces at the mesh vertices (every engine path saves them)
     "mechanics_shell": {"field": "structure", "engine": "galerkin", "process": "in_process",
                         "ports": [_out("reaction_force", "reaction_force", "N", "node")]},
@@ -409,6 +417,11 @@ _BUILTIN_MANIFEST = {
     # 2D conduction and radiation in a medium: the temperature at the nodes
     "participating_radiation2d": {"field": "heat", "engine": "galerkin", "process": "in_process",
                                   "ports": [*_THERMAL_PORTS]},
+    # liquid metals in a magnetic field: the potential (at the nodes in a duct's section only) and the current
+    "mhd_duct2d": {"field": "flow", "engine": "galerkin", "process": "in_process",
+                   "ports": [_out("current_density", "current_density", "A/m^2", "element")]},
+    "mhd2d": {"field": "flow", "engine": "galerkin", "process": "in_process",
+              "ports": [_out("current_density", "current_density", "A/m^2", "element")]},
     "frame3d": {"field": "structure", "engine": "galerkin", "process": "in_process",
                 "ports": [_out("reaction_force", "reaction_force", "N", "node")]},
     # base excitation by modal superposition: response spectrum and random vibration
@@ -443,6 +456,10 @@ _BUILTIN_MANIFEST = {
     "thermal.buoyant2d": {"field": "heat", "engine": "galerkin", "process": "in_process",
                           "ports": [_out("temperature", "temperature", "K", "node"),
                                     _out("velocity", "velocity", "m/s", "node")]},
+    # 2D transient buoyant flow: the same ports at the last output instant
+    "thermal.transient_buoyant2d": {"field": "heat", "engine": "galerkin", "process": "in_process",
+                                    "ports": [_out("temperature", "temperature", "K", "node"),
+                                              _out("velocity", "velocity", "m/s", "node")]},
     # 2D contact: node displacement and element stress, as mechanics
     "mechanics_contact2d": {"field": "structure", "engine": "galerkin", "process": "in_process",
                             "ports": [_out("displacement", "displacement", "m", "node"),
@@ -451,6 +468,14 @@ _BUILTIN_MANIFEST = {
     # solid's displacement is saved at its P2 degrees of freedom, which no port location names
     "fsi2d": {"field": "structure", "engine": "galerkin", "process": "in_process",
               "ports": [_out("pressure", "pressure", "Pa", "node")]},
+    # 2D variably saturated flow (Richards equation): the pressure head per node (at every instant when transient), as
+    # porous2d gives its pore pressure
+    "richards2d": {"field": "flow", "engine": "galerkin", "process": "in_process",
+                   "ports": [_out("pressure_head", "pressure_head", "m", "node")]},
+    # 2D compressible flow: the pressure and temperature per triangle (cell averages) at the end time; no input
+    "compressible_flow2d": {"field": "flow", "engine": "galerkin", "process": "in_process",
+                            "ports": [_out("pressure", "pressure", "Pa", "element"),
+                                      _out("temperature", "temperature", "K", "element")]},
     "em.modes2d": {"field": "electromagnetics", "engine": "galerkin", "process": "in_process",
                    "ports": [_out("effective_index", "effective_index", "1", "scalar"),
                              {"name": "temperature", "direction": "input", "quantity": "temperature", "unit": "K",

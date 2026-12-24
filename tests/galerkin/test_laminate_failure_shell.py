@@ -4,15 +4,14 @@
 
 Bounds were registered before the first run; docs/packages/galerkin/laminate_failure.md has the results.
 """
-import warnings
-
 import numpy as np
 import pytest
 from test_laminate_failure_gates import (ANGLES, EPS, GRAPHITE, GRAPHITE_FULL, GRAPHITE_STRENGTH, KAPPA, SIDES,
                                          distorted, stack)
 
 from galerkin import laminate_failure as lf
-from galerkin.laminated_plate import laminate_stiffness
+from galerkin.laminate_crack_band import PlyFractureEnergy, solve_crack_band_shell
+from galerkin.laminated_plate import laminate_stiffness, solve_laminated_plate
 from galerkin.mesh import rectangle_mesh
 from galerkin.shell import FacetLaminates, planar_shell_mesh, solve_laminated_shell
 
@@ -204,25 +203,37 @@ def test_reserve_factor_with_restrained_expansion():
     assert lowest(stresses(gauge_pressure=1e5, temperature_change=60.0)) > 1.02 * apart
 
 
-def test_a_ply_without_an_expansion_coefficient_warns():
+def test_a_temperature_needs_every_plys_expansion_coefficient():
     bare, warm = stack((0, 90), 1e-3, **GRAPHITE), stack((0, 90), 1e-3, **GRAPHITE, **HOT)
-    load = dict(membrane_force_per_width=[1e4, 0.0, 0.0], temperature_change=-100.0)
-    with pytest.warns(UserWarning, match="ply 0, 1 has no linear_expansion_coefficient"):
-        lf.laminate_ply_stresses(bare, **load)
-    with pytest.warns(UserWarning, match="ply 1 has no linear_expansion_coefficient"):
-        lf.progressive_failure([warm[0], bare[1]], **RULE, **load)
-    mesh = planar_shell_mesh(rectangle_mesh(0.1, 0.1, 2, 2))
-    kw = dict(layers=bare, material_axis=(1.0, 0.0, 0.0), held={"left": "clamped"}, gauge_pressure=1e3,
-              temperature_change=-100.0)
-    with pytest.warns(UserWarning, match="ply 0, 1 has"):
-        lf.solve_progressive_shell(mesh, **kw, **RULE, step_limit=1)
-    with pytest.warns(UserWarning, match="ply 0, 1 has"):
-        lf.recover_ply_stresses(solve_laminated_shell(mesh, **kw), bare, material_axis=(1.0, 0.0, 0.0),
-                                temperature_change=-100.0)
-    with warnings.catch_warnings():
-        warnings.simplefilter("error")
-        lf.laminate_ply_stresses(warm, **load)
-        lf.laminate_ply_stresses(bare, membrane_force_per_width=[1e4, 0.0, 0.0])
+    still = stack((0, 90), 1e-3, **GRAPHITE, linear_expansion_coefficient=(0.0, 0.0))
+    load = dict(membrane_force_per_width=[1e4, 0.0, 0.0])
+    flat = rectangle_mesh(0.1, 0.1, 2, 2)
+    mesh = planar_shell_mesh(flat)
+    kw = dict(material_axis=(1.0, 0.0, 0.0), held={"left": "clamped"}, gauge_pressure=1e3)
+    energies = PlyFractureEnergy(**{f"{k}_fracture_energy": 1e9 for k in (
+        "fiber_tension", "fiber_compression", "matrix_tension", "matrix_compression", "shear")})
+    calls = {
+        "laminate_ply_stresses": lambda layers, **t: lf.laminate_ply_stresses(layers, **load, **t).stress,
+        "progressive_failure": lambda layers, **t: lf.progressive_failure(layers, **RULE, **load, **t).first_ply_load_factor,
+        "solve_laminated_plate": lambda layers, **t: solve_laminated_plate(
+            flat, layers=layers, supports={"left": "clamped"}, membrane_supports={"left": "fixed"}, gauge_pressure=1e3, **t).deflection,
+        "solve_laminated_shell": lambda layers, **t: solve_laminated_shell(mesh, layers=layers, **kw, **t).displacement,
+        "recover_ply_stresses": lambda layers, **t: lf.recover_ply_stresses(
+            solve_laminated_shell(mesh, layers=still, **kw, **t), layers, material_axis=(1.0, 0.0, 0.0), **t).stress,
+        "solve_progressive_shell": lambda layers, **t: lf.solve_progressive_shell(
+            mesh, layers=layers, **kw, **RULE, step_limit=1, **t).first_ply_load_factor,
+        "solve_crack_band_shell": lambda layers, **t: solve_crack_band_shell(
+            mesh, layers=layers, **kw, strengths=RULE["strengths"], fracture_energies=energies, tooth_count=5, step_limit=1,
+            **t).first_ply_load_factor}
+    for name, call in calls.items():
+        for temperature in ({"temperature_change": -100.0}, {"temperature_gradient": 1e3}):
+            with pytest.raises(ValueError, match="linear_expansion_coefficient of every ply; ply 0, 1 has none"):
+                call(bare, **temperature)
+            with pytest.raises(ValueError, match="ply 1 has none. Give 0"):
+                call([warm[0], bare[1]], **temperature)
+        # a temperature of 0 needs none, and a stated 0 gives what the missing coefficient gave before
+        assert np.array_equal(call(bare, temperature_change=0.0), call(bare)), name
+        assert np.allclose(call(still, temperature_change=-100.0), call(bare), rtol=1e-12, atol=0), name
 
 
 def test_prescribed_values_are_read_on_their_boundary():

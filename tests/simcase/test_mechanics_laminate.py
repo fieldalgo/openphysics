@@ -367,6 +367,24 @@ def test_d8_warnings_reach_the_summary_the_files_and_the_text(tmp_path, capsys):
     assert "8 triangles" in text and saved["failure"]["ply_discount"]["depends_on_mesh"] is True
 
 
+def test_strict_stops_on_the_warnings_of_a_study_unless_they_are_accepted(tmp_path, capsys):
+    from simcase.cli import LATE_WARNINGS, main
+    assert {"W-ULTIMATE-LOAD-MESH", "W-DEFLECTION-LARGE", "W-STRENGTH-LOW", "W-LAMINATE-ENGINE"} <= LATE_WARNINGS
+    doc = small()
+    shipped = next(iter(doc["physics"].values())).pop("accept")
+    raised = {d.code for d in run(Document.from_dict(doc), verbose=False).doc.diagnostics if d.severity == "warning"}
+    assert "W-ULTIMATE-LOAD-MESH" in raised
+    for name, code in (("plain", 3), ("accepted", 0)):
+        if name == "accepted":
+            next(iter(doc["physics"].values()))["accept"] = dict.fromkeys(raised, "compared on three meshes")
+        (tmp_path / f"{name}.json").write_text(json.dumps(doc), encoding="utf-8")
+        assert main(["run", "--strict", str(tmp_path / f"{name}.json"), "--out", str(tmp_path / name)]) == code
+        assert ("W-ULTIMATE-LOAD-MESH" in capsys.readouterr().err) == (code == 3)
+    # the shipped example accepts everything it raises
+    assert set(shipped) == {d.code for d in run(Document.from_dict(load(PANEL)), verbose=False).doc.diagnostics
+                            if d.severity == "warning"}
+
+
 def test_d8_a_stopped_path_has_no_ultimate_load():
     doc = small()
     doc["study"]["step_limit"] = 1

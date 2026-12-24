@@ -118,7 +118,7 @@ system, planar and axisymmetric, its input checks and boundary summaries, shared
 solvers), `_navier_stokes_common` (the Navier–Stokes system on top of it: mass density, convection, its
 Newton part and the residual), `_stokes3d_common` (the 3D Taylor–Hood Stokes system, its input checks and
 boundary summaries, behind `stokes3d`), `_navier_stokes3d_common` (the 3D Navier–Stokes system on top of it:
-convection, its Newton part, the linear solves, the residual and the mass-density input), `_flow_coordinates` (the `coordinate_system` argument of those two solvers), `_heat_kernels`
+convection, its Newton part, the linear solves, the residual and the mass-density input), `_flow_coordinates` (the `coordinate_system` argument of those two solvers), `_buoyant_flow_common` (the 2D buoyant flow inputs, fluid parts, coupled (u, p, T) system with its time-step hooks, and warnings, shared by the steady and transient engines), `_heat_kernels`
 (the heat solvers' boundary system, 3D source load and face map), `_mechanics_kernels`
 (the elasticity and thermoelasticity helpers and the temperature-snapshot hashes),
 `_moving` (the moving-mesh solves behind `motion=`), `_public` (the public APIs'

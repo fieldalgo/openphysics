@@ -92,11 +92,15 @@ DOCUMENTS = {
     "em.transient_eddy3d": lambda: __import__("json").loads(
         (__import__("pathlib").Path(__file__).resolve().parents[2] / "examples" / "simcase"
          / "transient_eddy3d_rod_step.json").read_text(encoding="utf-8")),
+    "em.moving_conductor3d": lambda: __import__("json").loads(
+        (__import__("pathlib").Path(__file__).resolve().parents[2] / "examples" / "simcase"
+         / "moving_conductor3d_rotating_sphere.json").read_text(encoding="utf-8")),
     "electrochemistry2d": lambda: __import__("json").loads(
         (__import__("pathlib").Path(__file__).resolve().parents[2] / "examples" / "simcase"
          / "electrochemistry_secondary_cell.json").read_text(encoding="utf-8")),
     "thermal.conjugate2d": lambda: examples.EXAMPLES["conjugate_chip_channel"],
     "thermal.buoyant2d": lambda: examples.EXAMPLES["buoyant_cavity"],
+    "thermal.transient_buoyant2d": lambda: examples.EXAMPLES["transient_buoyant_cavity"],
     "thermal.conjugate3d": lambda: examples.EXAMPLES["conjugate_block_duct3d"],
     "mechanics_contact2d": lambda: examples.EXAMPLES["contact_cylinder_on_block"],
     "thermal_phase_change2d": lambda: examples.EXAMPLES["phase_change_neumann_strip"],
@@ -129,7 +133,12 @@ DOCUMENTS = {
          / "explicit_sphere_indentation.json").read_text(encoding="utf-8")),
     "thin_film2d": lambda: examples.EXAMPLES["thin_film_thrust_pad"],
     "phase_field_fracture2d": lambda: examples.EXAMPLES["phase_field_edge_crack"],
+    "laminate_damage2d": lambda: examples.EXAMPLES["laminate_damage_strip"],
     "fsi2d": lambda: examples.EXAMPLES["fsi_flap_steady"],
+    "richards2d": lambda: examples.EXAMPLES["richards_rain_ditch"],
+    "compressible_flow2d": lambda: examples.EXAMPLES["compressible_wedge_oblique_shock"],
+    "mhd_duct2d": lambda: examples.EXAMPLES["mhd_duct_thick_walls"],
+    "mhd2d": lambda: examples.EXAMPLES["mhd_pump2d"],
 }
 
 

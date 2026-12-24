@@ -90,6 +90,10 @@
         "top": [
           "clamped"
         ]
+      },
+      "accept": {
+        "W-ULTIMATE-LOAD-MESH": "the page of this example compares three meshes",
+        "W-DEFLECTION-LARGE": "the example shows the steps of the study; its load factors beyond one thickness of deflection are not used"
       }
     }
   },

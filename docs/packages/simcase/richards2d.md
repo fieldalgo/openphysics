@@ -1,0 +1,290 @@
+# 2D variably saturated flow in soils (`flow.richards2d`)
+
+**English** | [한국어](../../locales/ko/pages/packages/simcase/richards2d.md)
+
+[Documentation home](../../README.md)
+
+One document type solves water flow through a variably saturated soil (the Richards equation) in 2D, per metre of
+depth, from a JSON file, on [`galerkin.richards`](../galerkin/richards.md):
+
+| Study | Engine |
+|---|---|
+| `{"type": "transient", "time": ...}` | `solve_richards`: backward Euler, modified Picard or Newton, steps halved on failure |
+| `{"type": "single"}` | `solve_steady_richards`: Newton with continuation in the boundary data |
+
+The type is headless: it runs from Python (`simcase.run`) and the command line, not in Studio. The example is
+`richards_rain_ditch` (`python -m simcase example richards_rain_ditch`): rain on a block of sand above a water table,
+draining to an empty ditch.
+
+## Geometry and mesh
+
+| Form | Geometry | Mesh | Soil written in |
+|---|---|---|---|
+| rectangle | the flat block, or a version 1 `2d` component with no features and no background material | `mesh.subdivision_count [nx, ny]` (`galerkin.rectangle_mesh`, sides `left`, `right`, `bottom`, `top`; at most 400,000 triangles) | the physics entry (`soil_model`, `specific_storage`) |
+| regions | one version 1 `2d` component: background material, features with materials, voids, `boundary_tags`, boundary selections | `mesh.element_size` and mesh controls (the region mesher) | `materials.<m>` |
+
+- The rectangle grid is non-obtuse, where the engine's lumped scheme is monotone; the region mesher's triangles are not
+  guaranteed to be.
+- A void feature is impermeable; its border is the boundary name `outer`.
+- **Per metre of depth only.** Every integrated output is per metre of depth. A `depth` other than `null` is refused
+  (`E-CONTRACT` at `geometry.depth` or `geometry.components.<c>.depth`). An axisymmetric or 3D component, or more than
+  one component, is refused.
+
+## Keys
+
+### Soils
+
+```json
+"soil_model": {"type": "van_genuchten_mualem", "residual_water_content": 0.102, "saturated_water_content": 0.368,
+               "van_genuchten_alpha": "3.35 1/m", "van_genuchten_exponent": 2, "pore_connectivity": 0.5,
+               "saturated_hydraulic_conductivity": "9.22e-5 m/s"},
+"specific_storage": "1e-4 1/m"
+```
+
+| `soil_model.type` | Required | Optional |
+|---|---|---|
+| `van_genuchten_mualem` | `residual_water_content`, `saturated_water_content`, `van_genuchten_alpha` (1/m or 1/cm), `van_genuchten_exponent` (> 1), `saturated_hydraulic_conductivity` (`m/s`, `mm/day`, `cm/day` or `m/day`) | `pore_connectivity` (absent: 0.5, Mualem) |
+| `exponential_gardner` | `residual_water_content`, `saturated_water_content`, `gardner_alpha` (1/m or 1/cm), `saturated_hydraulic_conductivity` | none |
+
+- A missing parameter of the law is `E-PROPERTY-MISSING`; a parameter of the other law is `E-UNREAD`;
+  `residual_water_content >= saturated_water_content` is `E-DOMAIN`. The registry checks each value's unit and domain.
+- `specific_storage` (1/m, `>= 0`) is not part of either law; absent, it is 0. A steady study has no storage: a given
+  value is checked and noted (`I-UNUSED-PROPERTY`).
+- Regions that name the same material get one soil. Library materials (`physmat:`) are refused.
+
+### Gravity
+
+`gravity_direction` is **required**: two bare numbers, the unit vector along gravity (`[0, -1]` when y is up), or
+`[0, 0]` for no gravity. It must have unit length to 1e-12 or be zero (`E-DOMAIN`). `gravitational_acceleration` is
+refused by name: the magnitude of g does not enter the head form.
+
+### Boundaries
+
+| Key | Value | Notes |
+|---|---|---|
+| `prescribed_pressure_head {name: value}` | `m` or `cm`, a constant or (transient) a time table | held at the name's nodes at the end of every step |
+| `inward_volumetric_flux {name: value}` | `m/s`, `mm/day`, `cm/day` or `m/day`, positive into the body; constant or time table | each step takes the table's mean over the step |
+| `rainfall_rate {name: value}` | `mm/h`, `mm/day`, `cm/day`, `m/day` or `m/s`, `>= 0`; constant or time table | rain falling along `gravity_direction` (below) |
+| `free_drainage [names]` | boundary names | outflow `K(h) g_hat · n`; an edge facing against gravity is refused |
+| `seepage_face [names]` | boundary names | `h = 0` while seeping, no flow otherwise (the engine's node-by-node rule) |
+
+- A time table is `{"waveform": "table", "time": ..., "values": ...}`: linear between its points and held at both
+  ends, at least two points, increasing times. A steady study refuses tables (`E-VALUE-FORM`).
+- **Each boundary name takes one condition.** A name under two keys, or listed twice, is refused at the second path.
+  Two names that hold the same edges with different heads are refused at the second name; two names that hold the
+  same edges under flux, rain, drainage or seepage keys are refused by the engine (`E-CONTRACT` at the physics entry,
+  naming both).
+- **Untagged boundaries carry no flow** (an impermeable boundary or a water divide): each side or tag that no key
+  names gets `I-DEFAULT-BOUNDARY` at `physics.<n>.<side>`, part by part where a selection covers part of it. The
+  summary says `"other_boundaries": "no flow"`.
+- Refused by name (`E-KEY-UNKNOWN`): `rain` (write `rainfall_rate`), `outward_volumetric_flux`,
+  `prescribed_pore_pressure`, `prescribed_pressure` and `initial_pore_pressure` (a Richards document is in pressure
+  head).
+
+**What rain means.** Rain is a non-negative rate of water falling along `g_hat`, per unit horizontal area (what a rain
+gauge reads). On an edge with outward normal `n` it enters as `q = R max(0, −g_hat · n)`: a flat top takes `R`
+exactly, a slope takes `R` times its horizontal extent, a vertical edge nothing (`I-RICHARDS-RAIN-SIDEWAYS` at the
+name says how many of its edges lie along gravity; give `inward_volumetric_flux` for water entering a side). An edge that faces along gravity (an
+overhang) is refused after meshing, and rain with `gravity_direction [0, 0]` before. A time table of a flux or of rain
+is passed to the engine as an object with the table's exact integral, so each step takes the mean of the table over
+the step and the cumulative inflow is the water the table delivers (the example's step from 120 to 125 min, where the
+rain falls from 10 to 0 mm/h, takes 5 mm/h). Heads are read at the end of each step.
+
+### Initial state and studies
+
+- Transient: `initial_pressure_head` (`m` or `cm`) or `initial_water_table` (a point `[x, y]` on a hydrostatic water table,
+  `h0 = g_hat · (x − p)` at the nodes); one of them is required, both are refused. A start saturated everywhere with
+  no storage and no head or seepage name is refused after meshing.
+- `study.time`: at least two increasing instants, at most 20,001; each interval is one backward-Euler step. Times
+  (here and in time tables) take the `time` menu, `day` (86400 s) included; the symbol `d` is refused with "write
+  day".
+- Steady: the initial state, if given, is the engine's Newton guess. A steady document needs a prescribed head,
+  seepage face or free drainage name (`E-CONTRACT` at the physics entry).
+- **Steady evaporation near its limit** (post hoc, review 6): a soil can lift only a limited flux from a water
+  table, and above it the solve is refused with a sentence that the soil may not supply it. Near that limit the head at
+  the top is very sensitive to the mesh: 1 mm/day out of a 1 m silt column gives −3.17 m with 10 cells, −4.79 m with 50
+  and −5.10 m with 200, against −5.126 m from the 1D ODE (an independent review measured −2.190, −2.507 and −2.529 m on
+  its own soil).
+
+### Solver options
+
+Passed to the engine only when the document gives them; the summary's `engine_options` records every option as used
+(the document's value, else the engine function's own default).
+
+| Key | Study | Engine default |
+|---|---|---|
+| `nonlinear_solver` (`picard`, `newton`) | transient | `newton` (from the engine's amendment 3) |
+| `head_tolerance` (`m` or `cm`), `residual_tolerance` | both | `null` (1e-8 m), 1e-10 |
+| `iteration_limit` | both | 100 |
+| `step_halvings` | transient | 8 |
+| `seepage_passes` | both | 20 |
+| `continuation_steps` | steady | 4 |
+
+`accept` (`{code: reason}`) on the physics entry acknowledges `W-RICHARDS-PONDING`, `W-RICHARDS-HEAD-NOT-LEVEL` and
+`W-RICHARDS-RESOLUTION`. These warnings are raised during the run, and `simcase run --strict` exits 3 while one is
+unacknowledged. The results are still written.
+
+`element_order` (P1 only), `time_integration` (backward Euler only), `mass` (lumped storage only) and
+`fluid_source_density` (no source term) are refused (`E-CONTRACT`); so is `results.plots: true`.
+
+## Results
+
+`summary.json` (SI, per metre of depth) holds the envelope, the field maps, the mesh and regions and:
+
+| Key | Content |
+|---|---|
+| `time`, `steps`, `substep_count`, `iteration_count`, `seepage_passes` | the instants and the counts per interval (iterations reported, never gated) |
+| `fluid_volume_per_depth` | the stored water `sum_i m_i W_i(h_i)`, m² |
+| `outward_volumetric_flow_rate_per_depth` | `{name: series}` m²/s, positive leaving; a flux or rain name gives its step mean |
+| `cumulative_inflow_per_depth` | `{name: series}` m², positive entering |
+| `fluid_balance_residual`, `fluid_balance_step_residual` | each step's `(ΔW − dt × net inflow)` over the run's largest step scale, and over its own |
+| `maximum_pressure_head` | `{name: series}` the largest nodal head on each flux and rain name |
+| `seepage` | `{name: {nodes, active_nodes, first_active_time}}` |
+| `ponding`, `engine_warnings` | the warnings below and their numbers |
+| `front_resolution`, `front_conductivity_ratio`, `front_resolution_judged`, `front_resolution_note` | the engine's two front measures (reported, not judged); `front_resolution_judged` is `true` only after the resolution check; the note is there when water enters unsaturated soil |
+| `resolution_check` | with `resolution_check: true`: `{applicable, coarse, refined, relative_change, refined_nodes, refined_steps}`, or `{applicable: false}` |
+| `engine_options` | the options as used |
+
+A steady summary has the same keys without the time axis, with `balance_residual`. The four water-balance rows are the
+engine's arrays, unchanged. Fields (`fields.npz`): `node_coordinates`, `triangles`, `triangle_regions` (regions),
+`time`, `pressure_head`, `water_content`, `degree_of_saturation` (θ/θ_s, not the effective saturation),
+`darcy_velocity` (`−K_e (∇h − g_hat)` at the centroids) and `seepage_active`. Result format
+`flow.richards2d-result-v1`; layouts `flow.richards2d-p1-v1` and `flow.richards2d-steady-p1-v1`. Runs whose fields
+would exceed 2 GiB are refused before the solve.
+
+## Diagnostics
+
+| Code | When | Path |
+|---|---|---|
+| `I-DEFAULT-BOUNDARY` | a side or tag no key names | `physics.<n>.<side>` |
+| `W-RICHARDS-PONDING` | infiltration through a rain or flux name raises the head on its upward-facing edges above `10 × head_tolerance` (the engine's rule; never for a zero flux, an injection from below or a well wall) | `physics.<n>.rainfall_rate.<name>` or `….inward_volumetric_flux.<name>` |
+| `W-RICHARDS-RESOLUTION` | with `resolution_check: true`, the infiltrated amount changes by more than 5 % on the refined run | `physics.<n>.resolution_check` |
+| `W-RICHARDS-HEAD-NOT-LEVEL` | a prescribed head on a name whose height along `g_hat` spans more than `10 × head_tolerance`: one value over a height is not a pool or a water table | `physics.<n>.prescribed_pressure_head.<name>` |
+| `I-RICHARDS-SUBSTEPS` | some step was solved in substeps | `physics.<n>` |
+| `I-RICHARDS-FRONT-NOT-JUDGED` | water enters unsaturated soil and `resolution_check` is not set (post hoc, review 4) | `physics.<n>` |
+| `I-RICHARDS-RAIN-SIDEWAYS` | some edges of a rain name lie along gravity (`|g_hat · n| ≤ 1e-12`) and take no rain (post hoc, review 4) | `physics.<n>.rainfall_rate.<name>` |
+
+**Front resolution is not judged.** A mesh or a time step too coarse across a wetting front can overestimate the
+infiltration by tens of percent, and no single-run measure tested judged it reliably (the engine's
+[amendment 3](../galerkin/richards.md#amendment-3-after-the-second-independent-review)). A run in which water enters
+unsaturated soil therefore says so in its summary text: "front resolution not judged: …; the water balance does not
+reveal this error (it closes to 4e-15 in a run 43 % too high); compare with the same document on a mesh refined
+across the front, with the time steps halved, or set resolution_check". Without `resolution_check` the same sentence
+is the info `I-RICHARDS-FRONT-NOT-JUDGED` at the physics entry (post hoc, review 4). That comparison is the
+recommended check, and the document can ask for it.
+
+**`resolution_check: true`** (opt-in, the engine's amendment 4) solves the document a second time with the mesh refined
+once and the time steps halved:
+- the refinement doubles `subdivision_count` on a rectangle and halves `element_size` on a region document;
+- each interval's midpoint is inserted into the study instants.
+
+The check compares the infiltrated amount: the cumulative inflow, at the last instant, of the prescribed-head names that
+take water in (steady: their inward rates). It reports `resolution_check: {coarse, refined, relative_change}`.
+- A flux or rain prescribes its inflow, so it is not compared. A run whose inflow is all prescribed reports
+  `not applicable` with the reason and solves once. The check cannot see a front under a prescribed flux, where the
+  error is in where the water goes, not how much enters.
+- A steady run with one prescribed-head name and no free drainage or seepage face also reports `not applicable`
+  (post hoc, review 6): that name's inflow equals the given fluxes on any mesh. Before this rule, steady evaporation
+  near its limit reported a change of 3.5e-14 while the top head was 38 % off (see *Steady evaporation near its
+  limit* above).
+- A refined mesh that is not finer (fewer than 1.5 times the nodes, when the geometry sets the mesh) is refused with
+  `E-DOMAIN` at the key.
+- These two rules came after the first run (post hoc). Before them, a narrow layered column compared a run with
+  itself, and a wetting bulb under a flux compared its prescribed inflow. A change above 5 %
+raises `W-RICHARDS-RESOLUTION` at `physics.<n>.resolution_check` (a late warning; `accept` acknowledges it). The summary
+text says "the change stayed below 5 %" or "the change exceeds 5 %", with the change, and both say "the run on this
+mesh may be off by about 2 to 3 times this change" (`resolution_check.meaning` in the summary). The check never
+says that a front is resolved.
+- The 5 % is stated, not tuned. Post hoc (review 5): on the loam columns the change was only 0.38 to 0.51 of the true
+  error (loam from −3 m: errors +10 % and +8.5 % at a change of 3.8 %, below the limit and silent), so a change
+  below 5 % can still mean an error of 10 %.
+- Measured on the review's silt column from −5 m, which the earlier warning left silent at +78, +37, +44 and +19 %,
+  the changes are 26, 16, 19 and 11 % at 10/4, 20/4, 20/20 and 40/20 cells/steps, so all four are warned.
+- On held-out columns (480 steps, 12 h), silt from −1 m is warned at 5–20 cells (errors +57 to +14 %) and silent at
+  40–160 (+7.0 to +1.2 %).
+- Loam from −3 m is warned at 5 and 10 cells (+34, +19 %) and silent from 20 cells. At 20 cells it is +11.3 % off with
+  a change of 4.5 %: **registered, not met**. Loam converges at an order near 0.7 there, so the change is only about
+  0.4 of the error.
+- A layered column (loam over silt) at 10 and 20 cells per metre is within the band.
+- A run with no infiltration into unsaturated soil reports `not applicable` and solves once.
+- The second solve has about 4 times the elements and twice the steps, so it costs about 8 times the run.
+
+The ponding warning says plainly that the flux is still forced in, so the head there is not physical (it is not a
+ponding depth), and that the water that could not have entered is not estimated: that needs a second solve with a
+head condition on the surface.
+
+A solve that does not converge (`RichardsConvergenceError`) is `E-DOMAIN` at the physics entry, with the engine's words
+(under Picard they add that `nonlinear_solver "newton"` may converge); any other engine refusal is `E-CONTRACT` there.
+An outward flux that drives its edges below −150 m (evaporation the soil cannot supply) is `E-DOMAIN` at that flux name.
+A failed run writes nothing.
+
+## Validation
+
+`tests/simcase/test_richards2d.py` (default, 17 s on one thread; no test over 8 s). The gates were registered
+before the code; every one below is met, and no bound was changed. One test setup changed after its first run (K9c,
+below). Iteration counts are reported, never asserted.
+
+| Gate | Check | Bound | Measured |
+|---|---|---|---|
+| K1a | the example against a hand-written `solve_richards` on the same mesh | identical bytes, else 1e-12 of the largest magnitude | identical bytes (every array) |
+| K1b | a region document with every key against the engine on the test's own region mesh | as K1a | identical bytes |
+| K1c | the steady FD strip against `solve_steady_richards` | as K1a | identical bytes |
+| K2a | rain R on a flat top against `inward_volumetric_flux` R | identical bytes | identical bytes |
+| K2b | rain on a sloped top (a void cutting the corner): each name takes R times its horizontal extent | 1e-12 relative | 2.2e-16 on `top` and on `outer`, steady and over one step |
+| K2c | rain in mm/h against the same rain in m/s | identical bytes | identical bytes |
+| K3a | FD steady, nz = 10 and 40: `h = ln 0.5`; outflow = inflow | 1e-10 m; 1e-12 | 4.7e-15 and 2.8e-14 m; 5.1e-15 and 2.2e-14 |
+| K3b | FDT transient, nz = 40 | 1e-6 m; outflow/inflow − 1 ≤ 1e-6 | 2.4e-14 m; 1.7e-14 |
+| K4a, K4b | LAY and LAY-W through the region route at element_size 0.025 m | 1e-4 m; 1e-4 relative (measured on structured strips only; a miss is recorded with its numbers and not asserted) | 3.7e-5 m (8.7e-5 m at 0.05 m; order 1.26, reported); 1.8e-5 |
+| K5a | the summary's water balance read back against the engine | identical doubles | identical doubles and ints |
+| K5b | the step identity from the summary alone | 1e-12 | 0 (the same doubles) |
+| K5c | M1 and M2 on every transient document (10 runs) | 1e-9 | M1 ≤ 6.8e-12 (the example), M2 ≤ 1.8e-12 |
+| K5d | the signs of the example's cumulative inflows | at every instant | hold |
+| K6 | the example in cm, s and m/s | identical bytes and summary values | identical |
+| K7 | every refusal R1–R50 with its code and path | — | all, the engine not called before the solve; a `RichardsConvergenceError` is `E-DOMAIN` and any other engine `ValueError` `E-CONTRACT` |
+| K8 | the example's stored check (`tests/simcase/richards2d_example_values.json`, written once by `tests/simcase/richards2d_example_values.py --write`) | its rules | holds; also under `OPENBLAS_CORETYPE` Haswell and SkylakeX |
+| K8e | the example's cumulative rain: 0.04 m² at 120 min, 49/1200 m² from 125 min on | 1e-12 relative | 3.3e-16; 3.3e-16 |
+| K9a | `I-DEFAULT-BOUNDARY` on the example | exactly left and bottom | exactly left and bottom |
+| K9b | `W-RICHARDS-PONDING` on rain at 2 Ks into a closed column; silent on the example and on an upward flux through the bottom | fires at its path; silent | fires on 8 of its steps (largest head 0.455 m) and says that the flux is still forced in, so the head there is not physical, and that nothing is estimated; silent on both |
+| K9c | `I-RICHARDS-SUBSTEPS` present exactly when its rule holds, and the front note in the summary text exactly when water enters unsaturated soil, on every transient document and on VG2D-D | presence ⇔ the rule | holds: the front note is on the coarse dry column and on the example; no `W-RICHARDS-FRONT`; VG2D-D (3651 triangles) halves its first step into 4 substeps and carries the substeps note |
+| FN, RS (post hoc, review 4) | `I-RICHARDS-FRONT-NOT-JUDGED` on the example and absent on a column at rest, whose `fluid_balance_residual` reads at most 1e-6 (it read −1.0 before the engine's scale floor); `I-RICHARDS-RAIN-SIDEWAYS` on rain on `left` | present ⇔ the rule; at the name | holds |
+| RC12, CV1 (post hoc, review 6) | steady evaporation with `resolution_check`; a round lens and a round void with the water table at the bottom, steady from `h = 0` and transient from `h = −y` | not applicable, no warning; `max |h + y|` ≤ 1e-8 m, no node in the void | holds; 1.0e-15 and 1.1e-16 m |
+| G | the example and K1b twice in a process and in a fresh one | identical | identical |
+
+The example takes 72 steps of 300 s with no step halved; 5 seepage nodes on `right` start active, then 2, then 1
+from 25 min on; the largest `|fluid_balance_residual|` is 6.8e-12. **K9c, post hoc:** its front case first took 24
+steps of 1 h, the setup the engine's WF gate dropped after its own first run (the column fills within the first hour
+and leaves no front: `front_resolution` measured 0.0 and the note did not fire). It now is the engine's WF case,
+15 steps of 60 s, and measures 0.572. From the engine's amendment 3 no front warning is raised (`W-RICHARDS-FRONT`
+is withdrawn) and the summary carries the front note instead. The gates of that amendment that go through the document are:
+- ST: `--strict` exits 3 on the ponding column, and 0 with `accept`, whose reason is carried;
+- `W-RICHARDS-HEAD-NOT-LEVEL`: fires on a side that spans a height (1 m, and 0.5 m with gravity along −x), and is
+  silent on a level side and without gravity;
+- EV: 5 mm/day out of a silt column is `E-DOMAIN` at its flux name.
+
+VG2D-D now names Picard, which the engine's default was when it was registered.
+
+### Fault injections (K10)
+
+Each fault was applied in a scratch copy of the kind and its target gates were run.
+
+| Id | Fault | Must fail | Result |
+|---|---|---|---|
+| F1 | rain factor `+(g_hat · n)` instead of `−(g_hat · n)` | K2a, K1a, K8e | caught by all three: K1a's heads differ by 0.38 of their largest magnitude (bound 1e-12); no rain enters (K8e: 0 against 0.04 m²); K2a's bytes differ |
+| F2 | a time table as a one-parameter `table(t)` | K1a | caught: K1a stops with the engine's refusal of a one-parameter flux callback (`E-CONTRACT`); K1b's head table fails on the points the engine passes |
+| F3 | the soils of two materials exchanged | K1b, K4a | caught: K1b's heads differ by 0.34 m; K4a 0.315 m (3.1e3 times its bound) and K4b 3.8e-3 (38 times) exceed their bounds |
+| F4 | `gravity_direction` reversed in the call | K3a, K4a | caught: K3a is refused (the free-drainage bottom faces against the reversed gravity); K4a 3.58 m, K4b 0.61 |
+| F5 | `cumulative_inflow_per_depth` with the sign reversed | K5a, K5d | caught by both |
+| F6 | `fluid_volume_per_depth` from the `water_content` field | K5a, K4b | K5a: caught (the bytes differ in the last bits); **K4b: not caught**, 1.8e-5 as without the fault. At an interface node `water_content` is the area-weighted mean over its soils, so the field's lumped sum equals the engine's stored water to rounding when no specific storage is given |
+| F7 | `seepage_face` names dropped from the call | K1a, K8 | caught: K1a's heads differ by 0.55 m; K8 finds no `right` entry |
+| F8 | `initial_water_table` as `g_hat · (p − x)` | K1a, K8 | caught: K1a 1.2 m; K8 differs in every series and in the active-node counts |
+| F9 | `I-DEFAULT-BOUNDARY` not emitted | K9a | caught |
+| F10 | rain without the projection | K2b | caught: `outer` takes 0.414 too much (sqrt 2 − 1), steady and over one step |
+
+## Limitations
+
+The engine's ([limits](../galerkin/richards.md#limits)): 2D planar, isotropic scalar `K`, no hysteresis or air entry;
+elastic storage only where `h > 0`; arithmetic-mean element `K`; monotone on non-obtuse meshes in the tested regime;
+no ponding; node-by-node seepage; backward Euler, first order in time; modified Picard can fail for a strong flux into
+dry soil, and the clay with `n = 1.09` can be refused under Newton (the engine's amendment 3). The type's own: rain is
+a prescribed flux; an outward flux is refused below −150 m (no switching atmospheric boundary); no sources; a
+prescribed head is one value along its name (no water-level form); per metre of depth; headless.

@@ -1,6 +1,6 @@
 {
   "openphysics": "0.3",
-  "name": "Aluminium plate on a water layer, vibro-acoustic response",
+  "name": "Aluminium plate on a water layer, vibro-acoustic response (coarse mesh: plate 12 times too stiff)",
   "geometry": {
     "version": 1,
     "components": {

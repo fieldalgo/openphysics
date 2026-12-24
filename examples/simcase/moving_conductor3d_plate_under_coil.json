@@ -1,0 +1,42 @@
+{
+  "openphysics": "0.3",
+  "name": "Aluminium plate moving under a DC solenoid",
+  "geometry": {
+    "version": 1,
+    "components": {
+      "stack": {
+        "dimension": "3d",
+        "length_unit": "mm",
+        "domain": {"xmin": -40, "xmax": 40, "ymin": -40, "ymax": 40, "zmin": -25, "zmax": 40},
+        "background": {"material": null},
+        "features": [
+          {"name": "layers", "type": "layers", "z0": -25, "layers": [
+            {"name": "below", "thickness": 15, "material": "air"},
+            {"name": "plate", "thickness": 10, "material": "aluminium"},
+            {"name": "gap", "thickness": 5, "material": "air"},
+            {"name": "winding", "thickness": 10, "material": "air"},
+            {"name": "above", "thickness": 25, "material": "air"}
+          ]}
+        ]
+      }
+    }
+  },
+  "materials": {
+    "aluminium": {"electrical_conductivity": "1e6 S/m"},
+    "air": {}
+  },
+  "physics": {
+    "brake": {
+      "type": "em.moving_conductor3d",
+      "motion": {
+        "plate": {"region": "aluminium", "translation": {"velocity": ["8 m/s", "0 m/s", "0 m/s"]}}
+      },
+      "coils": {
+        "solenoid": {"type": "solenoid", "center": ["0 mm", "0 mm"], "inner_radius": "6 mm", "outer_radius": "14 mm",
+                     "zmin": "5 mm", "zmax": "15 mm", "turns": 100, "current": "1 A"}
+      },
+      "flux_walls": ["bottom", "top", "z0", "z1"]
+    }
+  },
+  "mesh": {"element_size": "5 mm"}
+}

@@ -1478,6 +1478,20 @@ def _progressive_shell():
                                          fiber_stiffness_retention=1e-3, load_factor_window=0.1, step_limit=1)
 
 
+def _ply_fracture_energy():
+    from galerkin.laminate_crack_band import PlyFractureEnergy
+    return PlyFractureEnergy, {f"{name}_fracture_energy": 1e13 for name in (
+        "fiber_tension", "fiber_compression", "matrix_tension", "matrix_compression", "shear")}
+
+
+def _crack_band_shell():
+    from galerkin.laminate_crack_band import PlyFractureEnergy, solve_crack_band_shell
+    from galerkin.laminate_failure import PlyStrength
+    return solve_crack_band_shell, dict(_laminated_shell()[1], strengths=PlyStrength(**_ply_strength()[1]),
+                                        fracture_energies=PlyFractureEnergy(**_ply_fracture_energy()[1]), tooth_count=5,
+                                        load_factor_window=0.0, end_load_ratio=0.5, step_limit=1)
+
+
 def _recover_ply_stresses():
     from galerkin.laminate_failure import recover_ply_stresses
     solve, kwargs = _laminated_plate()
@@ -1509,6 +1523,44 @@ def _axisymmetric_magnetic_force_method():
                                   permanent_magnet={"magnet": ((0.0, 1.0), 1.05)}, coordinate_system="axisymmetric",
                                   prescribed_magnetic_vector_potential={"outer": 0.0})
     return result.magnetic_force, dict(body="magnet", thickness=1e-3, moment_origin=[0.0, 0.0])
+
+
+def _mhd_duct():
+    from galerkin.mhd_duct import rectangular_duct_mesh, solve_mhd_duct
+    return solve_mhd_duct, dict(
+        mesh=rectangular_duct_mesh(width=0.02, height=0.02, hartmann_number=2.0, field_axis="y"),
+        dynamic_viscosity=1e-3, electrical_conductivity=1e6, magnetic_flux_density=(0.0, 0.006), pressure_gradient=1.0,
+        mass_density=500.0, wall_sheet_conductance={"top": 100.0}, prescribed_electric_potential={"left": 0.0})
+
+
+def _mhd_duct_mesh():
+    from galerkin.mhd_duct import rectangular_duct_mesh
+    return rectangular_duct_mesh, dict(width=0.02, height=0.02, hartmann_number=2.0, field_axis="y")
+
+
+def _mhd_flow():
+    from galerkin.mesh import rectangle_mesh
+    from galerkin.mhd import solve_mhd_flow
+    return solve_mhd_flow, dict(
+        mesh=rectangle_mesh(1.0, 1.0, 2, 2), mass_density=1.0, dynamic_viscosity=1.0, electrical_conductivity=1.0,
+        magnetic_flux_density=(0.0, 0.0, 1.0), prescribed_velocity={"bottom": (0.0, 0.0)}, traction={"top": (1.0, 0.0)},
+        body_force_density=(1.0, 0.0), prescribed_electric_potential={"left": 0.0},
+        wall_sheet_conductance={"right": 1.0})
+
+
+def _mhd_flow_3d():
+    from galerkin.mesh3d import box_mesh
+    from galerkin.mhd3d import solve_mhd_flow_3d
+    return solve_mhd_flow_3d, dict(
+        mesh=box_mesh(1.0, 1.0, 1.0, 1, 1, 1), mass_density=1.0, dynamic_viscosity=1.0, electrical_conductivity=1.0,
+        magnetic_flux_density=(0.0, 0.0, 0.1), prescribed_velocity={"z0": (0.0, 0.0, 0.0)},
+        traction={"z1": (1.0, 0.0, 0.0)}, body_force_density=(1.0, 0.0, 0.0), prescribed_electric_potential={"x0": 0.0},
+        wall_sheet_conductance={"x1": 1.0})
+
+
+def _mhd_pressure_drop():
+    solve, arguments = _mhd_duct()
+    return solve(**arguments).pressure_drop, dict(length=2.0)
 
 
 def _navier_stokes():
@@ -1629,6 +1681,23 @@ def _rans_spalart_allmaras():
         spalart_allmaras_source=0.0, characteristic_velocity=1.0)
 
 
+def _sutherland_law():
+    from galerkin.property_laws import SutherlandLaw
+    return SutherlandLaw, dict(reference_value=1.716e-5, reference_temperature=273.15, sutherland_temperature=110.4,
+                               temperature_range=(200.0, 1000.0))
+
+
+def _sutherland_law_method(name):
+    target, kwargs = _sutherland_law()
+    return getattr(target(**kwargs), name), dict(temperature=300.0)
+
+
+def _temperature_law_method(name):
+    import numpy as np
+    from galerkin.property_laws import TemperatureLaw
+    return getattr(TemperatureLaw(lambda T: 1.0 + 0.0 * T, (200.0, 1000.0)), name), dict(temperature=np.array([300.0]))
+
+
 def _buoyant_flow():
     import numpy as np
     from galerkin.buoyant_flow import solve_buoyant_flow
@@ -1642,6 +1711,26 @@ def _buoyant_flow():
                                     traction={"top": (0.0, 0.0)}, prescribed_temperature={"left": 300.0},
                                     inward_heat_flux={"right": 1.0}, convection={"top": (1.0, 290.0)},
                                     heat_source_density=1.0, body_force_density=(0.0, 0.0))
+
+
+def _transient_buoyant_flow():
+    import numpy as np
+    from galerkin.transient_buoyant_flow import solve_transient_buoyant_flow
+    from galerkin.mesh import Mesh, rectangle_mesh
+    m = rectangle_mesh(1.0, 1.0, 4, 4)
+    mesh = Mesh(m.nodes, m.triangles, m.boundary, m.boundary_edges, np.zeros(len(m.triangles), dtype=int), ["fluid"])
+    return solve_transient_buoyant_flow, dict(
+        mesh=mesh, fluid_regions="fluid", mass_density=1.0, dynamic_viscosity=1.0, thermal_conductivity=1.0,
+        volumetric_heat_capacity=1.0, isobaric_expansion_coefficient=1e-3, reference_temperature=300.0,
+        gravitational_acceleration=(0.0, -9.81), time=np.array([0.0, 0.1]), initial_temperature=300.0,
+        prescribed_velocity={"bottom": (0.0, 0.0)}, traction={"top": (0.0, 0.0)}, prescribed_temperature={"left": 300.0},
+        inward_heat_flux={"right": 1.0}, convection={"top": (1.0, 290.0)}, heat_source_density=1.0,
+        body_force_density=(0.0, 0.0), initial_velocity=np.zeros((81, 2)), newton_tolerance=1e-10)
+
+
+def _transient_buoyant_flow_error():
+    from galerkin.transient_buoyant_flow import TransientBuoyantFlowConvergenceError
+    return TransientBuoyantFlowConvergenceError, dict(message="no convergence", time_index=1, time=0.5, history=())
 
 
 def _conjugate_heat():
@@ -1679,6 +1768,45 @@ def _conduction_radiation():
         scattering_coefficient=0.5, prescribed_temperature={"left": 300.0}, heat_source_density=1.0,
         inward_heat_flux={"top": 1.0}, convection={"bottom": (1.0, 290.0)},
         wall_radiation={k: 0.8 for k in ("left", "right", "bottom", "top")}, method="p1")
+
+
+def _richards_soils():
+    from galerkin.richards import ExponentialGardner, VanGenuchtenMualem
+    vg = dict(residual_water_content=0.1, saturated_water_content=0.4, van_genuchten_alpha=2.0, van_genuchten_exponent=2.0,
+              saturated_hydraulic_conductivity=1e-5, pore_connectivity=0.5)
+    gardner = dict(residual_water_content=0.1, saturated_water_content=0.4, gardner_alpha=1.0,
+                   saturated_hydraulic_conductivity=1e-5)
+    return VanGenuchtenMualem, vg, ExponentialGardner, gardner
+
+
+def _richards():
+    from galerkin.mesh import rectangle_mesh
+    from galerkin.richards import solve_richards
+    vg, kw, _, _ = _richards_soils()
+    return solve_richards, dict(mesh=rectangle_mesh(1.0, 1.0, 2, 2), soil=vg(**kw), gravity_direction=(0.0, -1.0),
+                                time=[0.0, 1.0], initial_pressure_head=-1.0, prescribed_pressure_head={"bottom": -1.0},
+                                inward_volumetric_flux={"top": 1e-7}, specific_storage=1e-4, head_tolerance=1e-8,
+                                residual_tolerance=1e-10, iteration_limit=100)
+
+
+def _steady_richards():
+    from galerkin.mesh import rectangle_mesh
+    from galerkin.richards import solve_steady_richards
+    vg, kw, _, _ = _richards_soils()
+    return solve_steady_richards, dict(mesh=rectangle_mesh(1.0, 1.0, 2, 2), soil=vg(**kw),
+                                       gravity_direction=(0.0, -1.0), prescribed_pressure_head={"bottom": -1.0},
+                                       inward_volumetric_flux={"top": 1e-7}, initial_pressure_head=-1.0,
+                                       head_tolerance=1e-8, residual_tolerance=1e-10, iteration_limit=100)
+
+
+def _richards_soil(which, method=None):
+    def case():
+        vg, vkw, gardner, gkw = _richards_soils()
+        cls, kw = (vg, vkw) if which == "vg" else (gardner, gkw)
+        if method is None:
+            return cls, kw
+        return getattr(cls(**kw), method), dict(pressure_head=-0.5)
+    return case
 
 
 def _transient_darcy():
@@ -2102,6 +2230,16 @@ def _subsonic_inflow():
     return SubsonicInflow, dict(total_pressure=1.2e5, total_temperature=300.0, flow_direction=(1.0, 0.0))
 
 
+def _subsonic_velocity_inflow():
+    from galerkin.compressible_flow import SubsonicVelocityInflow
+    return SubsonicVelocityInflow, dict(prescribed_velocity=(30.0, 0.0), prescribed_temperature=300.0)
+
+
+def _subsonic_mass_flux_inflow():
+    from galerkin.compressible_flow import SubsonicMassFluxInflow
+    return SubsonicMassFluxInflow, dict(mass_flux=30.0, flow_direction=(1.0, 0.0), prescribed_temperature=300.0)
+
+
 def _subsonic_outflow():
     from galerkin.compressible_flow import SubsonicOutflow
     return SubsonicOutflow, dict(pressure=1e5)
@@ -2110,6 +2248,22 @@ def _subsonic_outflow():
 def _periodic():
     from galerkin.compressible_flow import Periodic
     return Periodic, dict(tags=("left", "right"), translation=(1.0, 0.0))
+
+
+def _no_slip_wall():
+    from galerkin.compressible_flow import NoSlipWall
+    return NoSlipWall, dict(prescribed_velocity=(1.0, 0.0), prescribed_temperature=300.0)
+
+
+def _constant_transport():
+    from galerkin.compressible_flow import ConstantTransport
+    return ConstantTransport, dict(dynamic_viscosity=1.8e-5, thermal_conductivity=0.026)
+
+
+def _sutherland_transport():
+    from galerkin.compressible_flow import SutherlandTransport
+    return SutherlandTransport, dict(reference_dynamic_viscosity=1.716e-5, reference_temperature=273.0,
+                                     sutherland_temperature=111.0, prandtl_number=0.72)
 
 
 def _compressible_flow():
@@ -2793,6 +2947,11 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
 
 
                 # 2D Navier–Stokes (2026-12-07)
+                "galerkin.mhd_duct:solve_mhd_duct": _mhd_duct,
+                "galerkin.mhd:solve_mhd_flow": _mhd_flow,
+                "galerkin.mhd3d:solve_mhd_flow_3d": _mhd_flow_3d,
+                "galerkin.mhd_duct:rectangular_duct_mesh": _mhd_duct_mesh,
+                "galerkin.mhd_duct:MhdDuctResult.pressure_drop": _mhd_pressure_drop,
                 "galerkin.navier_stokes:solve_navier_stokes": _navier_stokes,
                 # 2D RANS Spalart-Allmaras (2026-12-20)
                 "galerkin.rans:solve_rans_spalart_allmaras_2d": _rans_spalart_allmaras,
@@ -2817,10 +2976,30 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 "galerkin.conjugate_heat:solve_conjugate_heat": _conjugate_heat,
                 # 2D buoyant flow (2026-12-22)
                 "galerkin.buoyant_flow:solve_buoyant_flow": _buoyant_flow,
+                # temperature laws of the 2D buoyant flow (2026-12-23)
+                "galerkin.property_laws:SutherlandLaw": _sutherland_law,
+                "galerkin.property_laws:SutherlandLaw.values": lambda: _sutherland_law_method("values"),
+                "galerkin.property_laws:SutherlandLaw.slopes": lambda: _sutherland_law_method("slopes"),
+                "galerkin.property_laws:TemperatureLaw.values": lambda: _temperature_law_method("values"),
+                "galerkin.property_laws:TemperatureLaw.slopes": lambda: _temperature_law_method("slopes"),
                 "galerkin.participating_radiation:solve_radiative_transfer": _radiative_transfer,
                 "galerkin.participating_radiation:solve_conduction_radiation": _conduction_radiation,
+                # 2D transient buoyant flow (2026-12-23)
+                "galerkin.transient_buoyant_flow:solve_transient_buoyant_flow": _transient_buoyant_flow,
+                "galerkin.transient_buoyant_flow:TransientBuoyantFlowConvergenceError": _transient_buoyant_flow_error,
                 "galerkin.porous_flow:solve_darcy": _darcy,
                 "galerkin.porous_flow:solve_transient_darcy": _transient_darcy,
+                # 2D Richards equation (2026-12-23)
+                "galerkin.richards:solve_richards": _richards,
+                "galerkin.richards:solve_steady_richards": _steady_richards,
+                "galerkin.richards:VanGenuchtenMualem": _richards_soil("vg"),
+                "galerkin.richards:ExponentialGardner": _richards_soil("gardner"),
+                "galerkin.richards:VanGenuchtenMualem.water_content": _richards_soil("vg", "water_content"),
+                "galerkin.richards:VanGenuchtenMualem.conductivity": _richards_soil("vg", "conductivity"),
+                "galerkin.richards:VanGenuchtenMualem.capacity": _richards_soil("vg", "capacity"),
+                "galerkin.richards:ExponentialGardner.water_content": _richards_soil("gardner", "water_content"),
+                "galerkin.richards:ExponentialGardner.conductivity": _richards_soil("gardner", "conductivity"),
+                "galerkin.richards:ExponentialGardner.capacity": _richards_soil("gardner", "capacity"),
                 "galerkin.poroelasticity:solve_poroelasticity": _poroelasticity,
 
 
@@ -2861,6 +3040,8 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 "galerkin.laminate_failure:recover_ply_stresses": _recover_ply_stresses,
                 "galerkin.laminate_failure:progressive_failure": _progressive_failure,
                 "galerkin.laminate_failure:solve_progressive_shell": _progressive_shell,
+                "galerkin.laminate_crack_band:PlyFractureEnergy": _ply_fracture_energy,
+                "galerkin.laminate_crack_band:solve_crack_band_shell": _crack_band_shell,
                 # curved shell (2026-12-15)
                 # hexahedra (2026-12-23)
                 "galerkin.hexahedra:solve_steady_heat_hex_3d": _steady_heat_hex_3d,
@@ -2954,8 +3135,13 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 "galerkin.compressible_flow:IdealGas": _ideal_gas,
                 "galerkin.compressible_flow:SupersonicInflow": _supersonic_inflow,
                 "galerkin.compressible_flow:SubsonicInflow": _subsonic_inflow,
+                "galerkin.compressible_flow:SubsonicVelocityInflow": _subsonic_velocity_inflow,
+                "galerkin.compressible_flow:SubsonicMassFluxInflow": _subsonic_mass_flux_inflow,
                 "galerkin.compressible_flow:SubsonicOutflow": _subsonic_outflow,
                 "galerkin.compressible_flow:Periodic": _periodic,
+                "galerkin.compressible_flow:NoSlipWall": _no_slip_wall,
+                "galerkin.compressible_flow:ConstantTransport": _constant_transport,
+                "galerkin.compressible_flow:SutherlandTransport": _sutherland_transport,
                 # 3D induction heating (2026-12-19)
                 "galerkin.induction_heating3d:induction_loss_density_3d": _induction_loss_density_3d,
                 "galerkin.induction_heating3d:induction_current_density_3d": _induction_current_density_3d,

@@ -5,6 +5,8 @@
 Internal module, consistent units: not part of galerkin's public API (the ``__all__``
 of its public modules).
 """
+from contextlib import contextmanager
+from contextvars import ContextVar
 import itertools
 from dataclasses import dataclass
 from functools import lru_cache
@@ -117,6 +119,64 @@ def _centered_block(first, second, offset, p, q, order):
     return result, max(mass0, mass1)
 
 
+# Equal panels at equal offsets, and their mirror images in the coordinate axes, give the same normalized vectors
+# up to the sign of x or of y. Neither sign changes a rounding in the blocks (their complex products, quotients and
+# logarithms round symmetrically), so inside ``kept_blocks`` each distinct pair is integrated once, for the signs of
+# ``_upright``. Outside it every call integrates. A dictionary that reaches KEPT_BLOCKS results, less than 1 kB
+# each, is emptied and filled again.
+KEPT_BLOCKS = 2**16
+_KEPT = ContextVar('kept panel blocks', default=None)
+
+
+@contextmanager
+def kept_blocks(kept):
+    """Take the blocks of normalized panel pairs from the dictionary ``kept``, and add those it lacks."""
+    token = _KEPT.set(kept)
+    try:
+        yield
+    finally:
+        _KEPT.reset(token)
+
+
+def _upright(a, b, o):
+    """The six coordinates with the first nonzero x and the first nonzero y of (o, a, b) made positive."""
+    (ax, ay), (bx, by), (ox, oy) = a.tolist(), b.tolist(), o.tolist()
+    if (ox or ax or bx) < 0:
+        ax, bx, ox = -ax, -bx, -ox
+    if (oy or ay or by) < 0:
+        ay, by, oy = -ay, -by, -oy
+    return ax+0., ay+0., bx+0., by+0., ox+0., oy+0.
+
+
+def _once(integrate, a, b, o, *rest):
+    """``integrate(a, b, o, *rest)``, a tuple starting with the coarse and the fine block, or a copy of the kept one."""
+    kept = _KEPT.get()
+    if kept is None:
+        return integrate(a, b, o, *rest)
+    vectors = _upright(a, b, o)
+    key = integrate, _centered_block, _mixed_block, _real_log1p, vectors, rest   # a replaced function starts afresh
+    result = kept.get(key)
+    if result is None:
+        result = integrate(*np.array(vectors).reshape(3, 2), *rest)
+        if len(kept) >= KEPT_BLOCKS:
+            kept.clear()
+        kept[key] = result
+    return result[0].copy(), result[1].copy(), *result[2:]
+
+
+def _centered_blocks(a, b, o, p, q, order):
+    coarse, mass0 = _centered_block(a, b, o, p, q, order)
+    fine, mass1 = _centered_block(a, b, o, p, q, 2*order)
+    return coarse, fine, max(mass0, mass1)
+
+
+def _mixed_blocks(a, b, o, p, source_length):
+    cuts = _partition(a, b, o)
+    coarse, mass0 = _mixed_block(a, b, o, p, cuts, 64, source_length)
+    fine, mass1 = _mixed_block(a, b, o, p, cuts, 128, source_length)
+    return coarse, fine, len(cuts)-1, max(mass0, mass1)
+
+
 def _separated(first, second, offset, p, q, order, far):
     (a, b, o), (la, lb, lo) = _vectors(first, second, offset)
     size = max(la, lb)
@@ -133,11 +193,10 @@ def _separated(first, second, offset, p, q, order, far):
     a, b, o = a/scale, b/scale, o/scale
     if not np.any(a) or not np.any(b):
         raise ValueError('normalized panel direction is unrepresentable')
-    coarse, mass0 = _centered_block(a, b, o, p, q, order)
-    fine, mass1 = _centered_block(a, b, o, p, q, 2*order)
+    coarse, fine, mass = _once(_centered_blocks, a, b, o, p, q, order)
     coarse[0, 0] += math.log(scale)
     fine[0, 0] += math.log(scale)
-    return _finish(coarse, fine, order, mass_error=max(mass0, mass1))
+    return _finish(coarse, fine, order, mass_error=mass)
 
 
 def power_panel_harmonic_far_log(first, second, offset, first_exponent,
@@ -278,10 +337,8 @@ def power_panel_harmonic_constant_log_partitioned(first, second, offset, exponen
     a, b, o = a/scale, b/scale, o/scale
     if not np.any(a) or not np.any(b):
         raise ValueError('normalized panel direction is unrepresentable')
-    cuts = _partition(a, b, o)
-    coarse, mass0 = _mixed_block(a, b, o, p, cuts, 64, lb)
-    fine, mass1 = _mixed_block(a, b, o, p, cuts, 128, lb)
-    return _finish(coarse, fine, 64, len(cuts)-1, max(mass0, mass1))
+    coarse, fine, subintervals, mass = _once(_mixed_blocks, a, b, o, p, lb)
+    return _finish(coarse, fine, 64, subintervals, mass)
 
 
 # Public names of helpers shared with other galerkin panel modules (tests/galerkin/test_layers.py).

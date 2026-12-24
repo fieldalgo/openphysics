@@ -216,7 +216,7 @@ but refused, each with its code and reading:
 | `degC` inside a run-together or `a/b c` form (`J/kg°C`, `W/m°C`, `W/m degC`) | `E-UNIT-AMBIGUOUS` | the readings with `K` (`J/(kg K)`), and "write K"; never a fix |
 | case look-alikes of menu compounds (`MW/(m K)` for `mW/(m K)`, `MOhm/mm`, `W/Mm^2`) | `E-UNIT-NOT-ACCEPTED` | "`MW/(m K)` is megawatt per metre kelvin" |
 | a compound of an input menu with one factor in another common prefix (`p n u m k M G`, and `c` on the metre; kelvin factors excepted): `MW/m^3`, `mW/(m^2 K)`, `kW/m^3`, `V/cm`, `mS/cm`, `1/mm`, `km^2` | `E-UNIT-NOT-ACCEPTED` | "`MW/m^3` is megawatt per cubic metre. As written it is 5e6 W/m^3"; the same value in a menu unit as a suggestion |
-| foreign units (`degF`, `Mpsi`, `R`, `Np`, `Np/m`, `Btu`, `kgf/mm^2`, `oz`, `ft`, `lb`, `lbf`, `Torr`, `mmHg`, `cal`, `micron`, ...) | `E-UNIT-NOT-ACCEPTED` | the exact conversion, as a suggestion where one exists |
+| foreign units (`degF`, `Mpsi`, `R`, `Np`, `Np/m`, `Btu`, `kgf/mm^2`, `oz`, `ft`, `lb`, `lbf`, `Torr`, `mmHg`, `cal`, `micron`; `d`, `mm/d`, `cm/d`, `m/d`: write `day`, ...) | `E-UNIT-NOT-ACCEPTED` | the exact conversion, as a suggestion where one exists |
 | powers without `^` (`m2`, `m3`, `um2`, `W/m2`) | `E-UNIT-NOT-ACCEPTED` | fix: `m^2` |
 | the unit `1` | `E-UNIT-NOT-ACCEPTED` | a dimensionless value is a bare number |
 | run-together and `a/b c` forms (`W/mK`, `J/kgK`, `Ohmm`, `Nm`, `kWh`, `W/m K`, `W/m^2 K`) | `E-UNIT-AMBIGUOUS` | every reading (`W/mK`: W/(m K), or watt per millikelvin); never a fix |
@@ -234,7 +234,7 @@ never used inside a compound unit.
 |---|---|
 | length | `pm nm Angstrom um mm cm m km in mil` |
 | mass | `mg g kg` |
-| time | `fs ps ns us ms s min h` |
+| time | `fs ps ns us ms s min h day` (`day` = 86400 s) |
 | temperature | `mK K degC` (offset 273.15, absolute only) |
 | current | `uA mA A kA` |
 | angle | `urad mrad rad deg` |
@@ -290,7 +290,6 @@ Each value gets at most one error, from the first rule that applies:
 
 `gauge_pressure` between 90 and 110 kPa also warns `W-GAUGE-ATMOSPHERIC`. `q()`
 raises `UnitError` for an error and issues each warning as a `UnitWarning`;
-`convert()` returns them. The registry lists all 84 diagnostic codes of the
 `convert()` returns them. The registry lists every diagnostic code of the
 convention with a one-line English and Korean title (`DIAGNOSTIC_CODES`): the 58
 of the design, 8 for the document reader (`E-FORMAT`, `E-JSON`,
@@ -298,25 +297,17 @@ of the design, 8 for the document reader (`E-FORMAT`, `E-JSON`,
 `W-PIECE-DROPPED`, `I-MESH-CONTROL-RAISED`), `E-LOOP-DIVERGED` of multiphysics
 loops, `E-3D-COMBINATION`, `I-MESH-ESTIMATE`, `I-SURFACE-SAMPLED`, `E-MESH-COUNT`,
 `I-THIN-LAYER` and `I-MESH-GRADING-CAPPED` of the 3D routes, `I-STEP-SIZES` of `thermal.transient3d`, `I-NO-CURRENT` of
-`joule.steady3d` and `joule.transient3d`, `W-NEGATIVE-CONCENTRATION` of the electrochemistry documents, `I-NODE-ON-MEMBER` of the frame
+`joule.steady3d` and `joule.transient3d`, `W-NEGATIVE-CONCENTRATION`, `W-STEP-HALVES-DISAGREE` and `I-FIRST-STEP-RESTARTED` of the electrochemistry documents, `I-NODE-ON-MEMBER` of the frame
 documents, `E-PATH-STOPPED` and `W-P1-LOCKING` of `mechanics.finite_strain_plasticity3d`, `W-MODES-INCOMPLETE` of
-`mechanics.response_spectrum3d` and `mechanics.random_vibration3d`, `W-FATIGUE-UNBOUNDED` of `results.fatigue`, `W-MESHER-MISSING` of `simcase validate`, and
-`W-LAMINAR-LIMIT` and `W-PRESCRIBED-FLOW` of the flow documents. This module raises 16 of them
-documents, `E-PATH-STOPPED` and `W-P1-LOCKING` of `mechanics.finite_strain_plasticity3d`, and `W-MESHER-MISSING` of `simcase validate`. This module raises 16 of them
-documents, `E-PATH-STOPPED` and `W-P1-LOCKING` of `mechanics.finite_strain_plasticity3d`, and `W-CURRENT-STEP` of `em.transient_eddy3d`. This module raises 16 of them
-documents, `E-PATH-STOPPED` and `W-P1-LOCKING` of `mechanics.finite_strain_plasticity3d`, `W-CURRENT-STEP` of `em.transient_eddy3d`, and
-`W-PHASE-STEP` of `thermal.phase_change2d`. This module raises 16 of them
-documents, `E-PATH-STOPPED` and `W-P1-LOCKING` of `mechanics.finite_strain_plasticity3d`, `W-CURRENT-STEP` of `em.transient_eddy3d`,
-`W-PHASE-STEP` of `thermal.phase_change2d`, `W-INFLOW-NO-INLET` of `species.transport2d`, `W-BOUNDARY-LAYER-MESH`, `W-BOUNDARY-LAYER-RANGE` and `W-TRANSMISSION-END` of `acoustics.thermoviscous2d`,
-and `W-RESOLUTION` of `mechanics.phase_field_fracture2d`. This module raises 16 of them
-`W-PHASE-STEP` of `thermal.phase_change2d`, `W-INFLOW-NO-INLET` of `species.transport2d`,
-`W-RESOLUTION` of `mechanics.phase_field_fracture2d`, and `W-FSI-INTERFACE-POWER` and `I-FSI-THIN-SOLID` of
-`fsi.steady2d` and `fsi.transient2d`. This module raises 16 of them
-documents, `E-PATH-STOPPED` and `W-P1-LOCKING` of `mechanics.finite_strain_plasticity3d`, `W-MESHER-MISSING` of `simcase validate`,
+`mechanics.response_spectrum3d` and `mechanics.random_vibration3d`, `W-FATIGUE-UNBOUNDED` of `results.fatigue`, `W-MESHER-MISSING` of `simcase validate`,
+`W-LAMINAR-LIMIT` and `W-PRESCRIBED-FLOW` of the flow documents,
 `W-CURRENT-STEP` of `em.transient_eddy3d`, `W-PHASE-STEP` of `thermal.phase_change2d`, `W-INFLOW-NO-INLET` of
-`species.transport2d`, `W-BOUNDARY-LAYER-MESH`, `W-BOUNDARY-LAYER-RANGE` and `W-TRANSMISSION-END` of
+`species.transport2d`, `W-WAVELENGTH-MESH` of `em.driven3d`, `W-BOUNDARY-LAYER-MESH`, `W-BOUNDARY-LAYER-RANGE` and `W-TRANSMISSION-END` of
 `acoustics.thermoviscous2d`, `W-RESOLUTION` of `mechanics.phase_field_fracture2d`, and `W-FSI-INTERFACE-POWER` and
-`I-FSI-THIN-SOLID` of `fsi.steady2d` and `fsi.transient2d`, among others added with their documents. This module raises 16 of them
+`I-FSI-THIN-SOLID` of `fsi.steady2d` and `fsi.transient2d`, `W-RICHARDS-PONDING`,
+`W-RICHARDS-HEAD-NOT-LEVEL` and `I-RICHARDS-SUBSTEPS` of `flow.richards2d`, the eleven misuse, low-Mach, end-time and weak-shock codes of
+`flow.compressible2d` (`E-INFLOW-DIRECTION` to `W-WEAK-SHOCK-LIMITER`), `W-MHD-HARTMANN-LAYER`, `W-MHD-SIDE-LAYER`, `W-MHD-TURBULENT`, `W-MHD-WALL` and `W-MHD-ENGINE` of
+`flow.mhd_duct2d` and `flow.mhd2d`, among others added with their documents. This module raises 16 of them
 (`E-VALUE-FORM` and `E-GAIN` from `convert_array` and `convert_complex`), and
 messages are English. `I-CIRCLE-SIDES` of the region documents (a circle meshed with the fewest sides) and `I-CHECKED-AT-RUN` of `simcase validate` (a `thermal.phase_change2d` check that needs the mesh
 and is made when the document runs) are in the registry too.
@@ -429,6 +420,15 @@ the tangential motion relative to the other surface, accumulated and within one 
 The saturable iron of `em.transient_eddy3d` added `backward_euler_step_count` (document, a count from 1), the
 `maximum_` statistic to `magnetic_flux_density` (the result `maximum_magnetic_flux_density`), the results
 `source_work` (J) and `relative_energy_balance`, and the diagnostic `W-CURRENT-STEP`.
+
+The hydrology units of `flow.richards2d` documents: the closed symbol list gained `day` (exactly 86400 s, not
+prefixable), on the `time` menu only (`fs ps ns us ms s min h day`: study and table times; `time_step`, `duration`
+and `output_times` keep the design menu). `pressure_head` (with `prescribed_`, `initial_` and `maximum_`) and
+`head_tolerance` take `cm m`; `volumetric_flux` (with `inward_`) and `saturated_hydraulic_conductivity` take
+`mm/day cm/day m/day m/s`, and `rainfall_rate` `mm/h mm/day cm/day m/day m/s`. The SI symbol `d` of the day is
+refused by name with "write day" (each unit has one accepted spelling, and `d` is also the deci prefix), as are
+`mm/d`, `cm/d` and `m/d`. `d` stays free as the name of a geometry parameter; `day` is now a unit symbol, so it is not; `km/day` and the other re-prefixed compounds are refused by their reading. So
+`"-50 cm"` is exactly -1/2 m and `"240 mm/day"` is exactly 1/360000 m/s, the same double as `"10 mm/h"`.
 
 Selected menus:
 

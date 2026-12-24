@@ -17,8 +17,8 @@ EXAMPLE = Path(__file__).resolve().parents[2] / "examples" / "simcase" / "buckli
 
 def test_bt5_the_example_column_at_element_order_2():
     data = json.loads(EXAMPLE.read_text())
-    assert data["mesh"]["element_size"] == "5 mm"
-    data["physics"]["buckling"]["element_order"] = 2
+    data["mesh"]["element_size"] = "5 mm"        # the registered mesh; the example is shipped on 10 mm
+    assert data["physics"]["buckling"]["element_order"] == 2
     result = run(Document.from_dict(data), verbose=False)
     e, nu, b, length, p = 200e9, 0.3, 0.02, 0.2, 100e6
     reference = shear_column(youngs_modulus=e, shear_modulus=e / (2 * (1 + nu)), second_moment_of_area=b ** 4 / 12,

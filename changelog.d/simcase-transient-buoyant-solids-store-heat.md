@@ -1,0 +1,9 @@
+# Changed
+
+## English
+
+- `simcase`: **the solids of `thermal.transient_buoyant2d` store heat.** A solid's heat capacity was 0 in the transient kind (taken over from the steady preparation, noted `I-UNUSED-PROPERTY`). It is now read from its material as a fluid's is: `volumetric_heat_capacity`, or `specific_heat_capacity` with its `mass_density`; a library solid takes its density and specific heat from physmat. A solid without them is refused, `E-PROPERTY-MISSING` at `materials.<m>.volumetric_heat_capacity`, and a heat capacity of 0 is taken only for a solid named in the new key `quasi_static_solids`. The new check U13 compares two solid slabs and a liquid at rest, one face stepped by 10 K, with 1D finite volumes integrated exactly in time: the interface within 8.0e-4 K and the stored heat within 1.6e-4, the error falling as dt² and, on the mesh, at order 4. The glazing warm-up example changes: at 20 s the inner side takes in 2.85092 W/m (was 1.93654 W/m) and the largest speed is 0.05691 m/s (was 0.03909 m/s). `thermal.buoyant2d` is unchanged. See [transient buoyant flow documents](docs/packages/simcase/transient_buoyant_flow.md#keys).
+
+## 한국어
+
+- `simcase`: **`thermal.transient_buoyant2d`의 고체가 열을 저장합니다.** 과도 종류에서 고체의 열용량은 0이었습니다(정상 상태 준비에서 넘겨받았고 `I-UNUSED-PROPERTY`로 알림). 이제 유체와 같이 재료에서 읽습니다: `volumetric_heat_capacity`, 또는 `specific_heat_capacity`와 그 `mass_density`; 라이브러리 고체는 밀도와 비열을 physmat에서 가져옵니다. 이것이 없는 고체는 `materials.<m>.volumetric_heat_capacity`에서 `E-PROPERTY-MISSING`으로 거부하고, 열용량 0은 새 키 `quasi_static_solids`가 알린 고체에만 씁니다. 새 확인 U13은 고체 판 둘과 정지한 액체를, 한 면을 10 K 계단으로 바꾸어, 시간에 정확히 적분한 1D 유한 체적과 비교합니다: 경계면 8.0e-4 K 안, 저장 열 1.6e-4 안이며, 오차는 dt²로, 메시에서는 4차로 줄어듭니다. 이중 유리 예제가 바뀝니다: 20 s에 안쪽 면으로 2.85092 W/m가 들어오고(전에는 1.93654 W/m) 가장 큰 속력은 0.05691 m/s입니다(전에는 0.03909 m/s). `thermal.buoyant2d`는 바뀌지 않습니다. [과도 부력 유동 문서](packages/simcase/transient_buoyant_flow.md#키) 참고.

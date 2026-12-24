@@ -87,6 +87,10 @@ Refused with a named error:
 - an unknown `solver` or `fallback`, `solver="hx-pcg"` with `magnetic_material`, and `"hx-pcg"` without PyAMG
   (an `ImportError` that names the option and `galerkin[amg]`).
 
+A mesh with boundary faces that lie on other boundary faces without sharing their nodes warns
+(`CoincidentBoundaryFacesWarning`, as in the [time-harmonic engine](eddy_current_3d.md#boundary-faces-that-share-no-nodes)):
+the solve sees a gap with n × H = 0 there.
+
 ## Results
 
 `TransientEddyCurrent3DResult` holds read-only arrays. Index 0 of every series is the rest state.

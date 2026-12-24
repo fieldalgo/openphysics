@@ -53,7 +53,7 @@ M = ∫ z σ dz(등방 단층은 Mindlin 판처럼 M = −Dκ). 온도 변화 Δ
 | `layers` | 층, 아래에서 위로 |
 | `shear_correction_factor` | k, 기본 5/6 |
 | `gauge_pressure`, `force` | Mindlin 판과 같음: 윗면 압력(+z 방향 q = −p), +z 방향 집중하중 |
-| `temperature_change` | 기준면의 K: 스칼라 또는 `callable(points) -> (Q,)` |
+| `temperature_change` | 기준면의 K: 스칼라 또는 `callable(points) -> (Q,)`. 온도를 주면 모든 층에 `linear_expansion_coefficient`가 있어야 하며, 팽창하지 않는 층에는 0 |
 | `temperature_gradient` | 두께 방향 K/m, dT/dz: 스칼라 또는 callable |
 | `supports` | w와 β, Mindlin 판과 같음: `"clamped"`, `"simply_supported"`, `"simply_supported_soft"` |
 | `membrane_supports` | `{태그: "fixed" | "normal" | "tangential"}`: 그 변에서 u, u · n 또는 u · τ를 잡음(접선은 hard 단순지지와 같은 규칙, `mesh.boundary_curves`가 있으면 기록된 원의 접선) |

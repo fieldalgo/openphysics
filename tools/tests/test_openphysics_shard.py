@@ -15,6 +15,7 @@ import re
 import shutil
 import subprocess
 import sys
+import warnings
 from pathlib import Path
 
 import pytest
@@ -79,8 +80,7 @@ def test_no_file_is_much_longer_than_a_part_of_the_suite():
 
 
 def test_the_stored_table_names_existing_test_files():
-    data = json.loads((PLUGIN_DIR / "durations.json").read_text(encoding="utf-8"))
-    assert data["source"]
+    data = shard.read_table(shard.DURATIONS)
     missing = [name for name in data["seconds"] if not (ROOT / name).is_file()]
     # A removed file only wastes its estimate; keep the table current when it grows stale.
     assert len(missing) <= len(data["seconds"]) // 10, missing
@@ -277,6 +277,28 @@ def test_the_workflow_command_collects_the_fast_tier_of_this_checkout(tmp_path):
     assert len(ids) == len(set(ids)) and "tests/gmshio/test_gmshio_scale.py::" in others
 
 
+def test_a_share_with_only_the_empty_rest_of_a_split_file_succeeds(small_suite):
+    """All tests of the file are listed, so each is a unit of its own and the rest of the file holds none."""
+    (small_suite / "pytest.ini").write_text("[pytest]\ntestpaths = .\n", encoding="utf-8")
+    names = [f"test_one.py::test_{k}" for k in range(3)]
+    for name, data in {"slow": {"limit_seconds": 1, "tests": dict.fromkeys(names, 400.0), "other_tests_seconds": {"test_one.py": 0}},
+                       "seconds": {"source": "x", "seconds": {"test_one.py": 1300.0, "test_two.py": 1.0, "sub/test_three.py": 1.0}},
+                       "split": {"files": {}}, "memory": {"alone_from_mb": 2, "one_at_a_time_from_mb": 1, "peak_mb": {}}}.items():
+        (small_suite / f"{name}.json").write_text(json.dumps(data), encoding="utf-8")
+    (small_suite / "small_plugin.py").write_text(
+        "import pathlib, openphysics_shard as s\nhere = pathlib.Path(__file__).parent\n"
+        "for function, name in ((s.load_slow_tests, 'slow'), (s.load_durations, 'seconds'), (s.load_split_files, 'split'),\n"
+        "                       (s.load_memory_files, 'memory')):\n"
+        "    function.__defaults__ = (here / f'{name}.json',)\n", encoding="utf-8")
+    shares = [subprocess.run([sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", "-p", "openphysics_shard",
+                              "-p", "small_plugin", "--shard", f"{k}/18", "--processes", "2"], cwd=small_suite,
+                             capture_output=True, text=True, env=dict(os.environ, PYTHONPATH=f"{PLUGIN_DIR}{os.pathsep}{small_suite}"))
+              for k in range(1, 19)]
+    assert [share.returncode for share in shares] == [0] * 18, [share.stdout for share in shares if share.returncode]
+    assert sum("0 of 3 tests collected" in share.stdout for share in shares) == 1
+    assert sum(int(m[1]) for share in shares if (m := re.search(r"(\d+) passed", share.stdout))) == 6
+
+
 def test_files_that_need_much_memory_run_alone_or_one_at_a_time():
     seconds = {f"t/test_{k}.py": 100.0 - k for k in range(60)}
     alone = {f"t/test_{k}.py" for k in range(0, 60, 9)}
@@ -343,6 +365,34 @@ def test_the_shares_of_all_runners_run_every_test_once(small_suite):
     assert "needs a number of parts" in run("--shard", "1/4", "--processes", "2").stderr
 
 
+def test_a_slow_test_missing_from_the_list_is_named_with_the_command(small_suite, tmp_path):
+    (small_suite / "test_new.py").write_text(
+        "import time\ndef test_slow():\n    time.sleep(0.3)\ndef test_quick():\n    pass\n", encoding="utf-8")
+    (small_suite / "test_changed.py").write_text(
+        "import time\ndef test_slow():\n    time.sleep(0.3)\ndef test_listed():\n    time.sleep(0.3)\n", encoding="utf-8")
+    listing, changed, summary = small_suite / "slow.json", small_suite / "changed.txt", small_suite / "summary.md"
+    listing.write_text(json.dumps({"limit_seconds": 0.1, "tests": {"test_changed.py::test_listed": 0.3},
+                                   "other_tests_seconds": {"test_changed.py": 0.0}}), encoding="utf-8")
+    changed.write_text("test_changed.py\n", encoding="utf-8")
+    (small_suite / "small_plugin.py").write_text(
+        f"import pathlib, openphysics_shard as s\ns.SLOW_TESTS = pathlib.Path({str(listing)!r})\n"
+        "s.load_slow_tests.__defaults__ = (s.SLOW_TESTS,)\n", encoding="utf-8")
+
+    def run(*args):
+        env = dict(os.environ, PYTHONPATH=f"{PLUGIN_DIR}{os.pathsep}{small_suite}", GITHUB_STEP_SUMMARY=str(summary),
+                   GITHUB_RUN_ID="123")
+        return subprocess.run([sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", "-p", "openphysics_shard",
+                               "-p", "small_plugin", *args], cwd=small_suite, env=env, capture_output=True, text=True)
+
+    done = run("--fast", f"--changed-files={changed}")
+    assert done.returncode == 0, done.stdout + done.stderr
+    for text in (done.stdout, summary.read_text(encoding="utf-8")):
+        assert "test_new.py::test_slow" in text and "refresh_from_runs.py 123" in text
+        assert "test_changed.py::test_slow" in text and "test_listed" not in text and "test_quick" not in text
+    summary.unlink()
+    assert "not listed" not in run().stdout and not summary.exists()      # main runs everything on purpose
+
+
 @pytest.mark.skipif(sys.platform != "linux", reason="reads /proc")
 def test_the_memory_of_a_test_and_its_children_is_recorded(tmp_path):
     (tmp_path / "pytest.ini").write_text("[pytest]\ntestpaths = .\n", encoding="utf-8")
@@ -373,11 +423,119 @@ def test_the_processes_of_all_parts_run_every_shard_once_and_any_failure_counts(
         assert run_part(tmp_path, "2/3", 2, f"BAD={bad}\n{echo}").returncode == 1
 
 
+def test_no_table_names_a_file_twice():
+    """json.loads keeps the last of two equal keys without a word, so a merge could leave both."""
+    def unique(pairs):
+        names = [name for name, _ in pairs]
+        assert len(set(names)) == len(names), sorted({name for name in names if names.count(name) > 1})
+        return dict(pairs)
+
+    tables = sorted([*PLUGIN_DIR.glob("*.json"), *PLUGIN_DIR.glob("added/*.json")])
+    assert len(tables) >= 5
+    for path in tables:
+        json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=unique)
+    with pytest.raises(AssertionError, match="a.py"):
+        json.loads('{"seconds": {"a.py": 1, "b.py": 2, "a.py": 3}}', object_pairs_hook=unique)
+
+
+def test_the_stored_pieces_can_be_read():
+    for path in sorted(PLUGIN_DIR.glob("added/*.json")):
+        for table, keys in shard.read_piece(path).items():
+            missing = sorted({name for key, names in keys.items() if key != "removed" for name in names if not (ROOT / name.split("::")[0]).is_file()})
+            if missing:  # no failure: another change may have renamed the file after this piece was checked
+                warnings.warn(f"{path.name}, {table}: no such test file, correct or remove it: {missing}")
+
+
+def tables_with_pieces(folder, **pieces):
+    """Small tables with the given pieces beside them."""
+    tables = {"durations": {"source": "s", "seconds": {"a.py": 10.0, "b.py": 20.0}},
+              "slow_tests": {"limit_seconds": 30, "tests": {"b.py::test_x": 40.0}, "other_tests_seconds": {"b.py": 1.0},
+                             "listed_below_the_limit": {}, "left_sharing_work": {}, "slow_only_in_the_fast_tier": ["b.py::test_x"],
+                             "sharing_a_fixture_with_those": []},
+              "memory_files": {"alone_from_mb": 7000, "one_at_a_time_from_mb": 3000, "peak_mb": {"b.py": 3500}},
+              "split_files": {"files": {}}, "cad_worker_files": {"files": ["b.py"], "files_that_only_name_it": []}}
+    (folder / "added").mkdir()
+    for name, table in tables.items():
+        (folder / f"{name}.json").write_text(json.dumps(table), encoding="utf-8")
+    for name, piece in pieces.items():
+        (folder / "added" / f"{name}.json").write_text(json.dumps(piece), encoding="utf-8")
+    return tables
+
+
+def test_pieces_go_before_the_tables_until_they_are_moved_into_them(tmp_path):
+    split = {"a.py": {"split": False, "why": "one solve"}}
+    before = tables_with_pieces(
+        tmp_path, one={"durations": {"seconds": {"a.py": 5.0, "c.py": 7.0}}, "split_files": {"files": split},
+                       "slow_tests": {"tests": {"a.py::test_y": 50.0}, "other_tests_seconds": {"a.py": 2.0},
+                                      "left_sharing_work": {"a.py::test_z": None}}},
+        two={"durations": {"seconds": {"a.py": 6.0}}, "memory_files": {"peak_mb": {"a.py": 8000}},
+             "slow_tests": {"left_sharing_work": {"a.py::test_z": 3.0}}, "cad_worker_files": {"files": ["a.py"]}})
+
+    def loaded():
+        read = {name: tmp_path / f"{name}.json" for name in shard.PIECES}
+        return (shard.load_durations(read["durations"]), shard.load_slow_tests(read["slow_tests"]),
+                shard.load_memory_files(read["memory_files"]), shard.load_split_files(read["split_files"]),
+                shard.load_cad_files(read["cad_worker_files"]), shard.read_table(read["slow_tests"])["left_sharing_work"])
+
+    merged = loaded()
+    assert merged == ({"a.py": 6.0, "b.py": 20.0, "c.py": 7.0},  # before the table, and the larger of two pieces
+                      ({"a.py::test_y": 50.0, "b.py::test_x": 40.0}, {"a.py": 2.0, "b.py": 1.0}),
+                      ({"a.py"}, {"b.py"}), {"a.py": None}, {"a.py", "b.py"}, {"a.py::test_z": 3.0})
+    assert json.loads((tmp_path / "durations.json").read_text(encoding="utf-8")) == before["durations"]
+    assert shard.fold_pieces(tmp_path) == ["one.json", "two.json"]
+    assert loaded() == merged and not list((tmp_path / "added").iterdir()) and shard.fold_pieces(tmp_path) == []
+    # what a run shows goes to a piece without a change of the tables, and only what is new
+    tables = {path: path.read_text(encoding="utf-8") for path in tmp_path.glob("*.json")}
+    piece = tmp_path / "added" / "three.json"
+    old = shard.read_table(tmp_path / "durations.json")
+    shard.add_to_piece(piece, "durations", old, {**old, "seconds": {**old["seconds"], "b.py": 21.0, "d.py": 1.0}})
+    assert json.loads(piece.read_text(encoding="utf-8")) == {"durations": {"seconds": {"b.py": 21.0, "d.py": 1.0}}}
+    assert loaded()[0] == {"a.py": 6.0, "b.py": 21.0, "c.py": 7.0, "d.py": 1.0}
+    # a renamed test: the old name goes, from the table and from what the piece itself said of it
+    old = shard.read_table(tmp_path / "durations.json")
+    new = {**old, "seconds": {**{name: old["seconds"][name] for name in ("a.py", "b.py")}, "e.py": 2.0}}
+    shard.add_to_piece(piece, "durations", old, new)
+    assert json.loads(piece.read_text(encoding="utf-8")) == {"durations": {
+        "removed": {"seconds": ["c.py", "d.py"]}, "seconds": {"b.py": 21.0, "e.py": 2.0}}}
+    assert loaded()[0] == {"a.py": 6.0, "b.py": 21.0, "e.py": 2.0}
+    assert all(path.read_text(encoding="utf-8") == text for path, text in tables.items())
+
+
+def test_two_pieces_that_passed_apart_can_be_read_together(tmp_path):
+    # one takes the last listed test of b.py away, the other lists another test there and says nothing of its rest
+    tables_with_pieces(tmp_path, one={"slow_tests": {"removed": {"tests": ["b.py::test_x"], "other_tests_seconds": ["b.py"]}}},
+                       two={"slow_tests": {"tests": {"b.py::test_y": 50.0}}})
+    assert shard.load_slow_tests(tmp_path / "slow_tests.json") == ({"b.py::test_y": 50.0}, {"b.py": 0.0})
+    (tmp_path / "added" / "two.json").unlink()
+    assert shard.load_slow_tests(tmp_path / "slow_tests.json") == ({}, {})
+    (tmp_path / "added" / "two.json").write_text("{", encoding="utf-8")
+    with pytest.raises(ValueError, match="two.json: not JSON"):
+        shard.load_slow_tests(tmp_path / "slow_tests.json")
+
+
+@pytest.mark.parametrize("pieces, message", [
+    ({"one": {"duration": {"seconds": {}}}}, "one.json: duration: a piece holds"),
+    ({"one": {"durations": {"second": {"a.py": 1.0}}}}, "one.json: second: a piece holds"),
+    ({"one": {"durations": {"removed": {"second": ["a.py"]}}}}, "one.json: second: a piece holds"),
+    ({"one": ["durations"]}, "one.json: a piece is an object"),
+    ({"one": {"durations": None}}, "one.json: a piece is an object"),
+    ({"one": {"durations": {"seconds": {"a.py": "5"}}}}, "one.json: seconds of durations: .*a.py"),
+    ({"one": {"slow_tests": {"tests": {"a.py::test_y": None}}}}, "one.json: tests of slow_tests: .*a.py::test_y"),
+    ({"one": {"split_files": {"files": {"a.py": {"split": False, "why": "x"}}}},
+      "two": {"split_files": {"files": {"a.py": {"split": True, "why": "y"}}}}}, "two.json: another piece .* says otherwise of a.py"),
+])
+def test_a_wrong_piece_is_refused_by_name(tmp_path, pieces, message):
+    tables_with_pieces(tmp_path, **pieces)
+    with pytest.raises(ValueError, match=message):
+        for table in shard.PIECES:
+            shard.read_table(tmp_path / f"{table}.json")
+
+
 def test_the_stored_slow_list_is_long_tests_of_existing_files():
-    data = json.loads((PLUGIN_DIR / "slow_tests.json").read_text(encoding="utf-8"))
+    data = shard.read_table(shard.SLOW_TESTS)
     tests, rest = shard.load_slow_tests()
     grouped = set(data["sharing_a_fixture_with_those"])
-    assert data["source"] and grouped <= set(tests)
+    assert grouped <= set(tests)
     below = shard.listed_below_the_limit()
     assert all(value >= data["limit_seconds"] for name, value in tests.items() if name not in grouped and name not in below)
     missing = [name for name in rest if not (ROOT / name).is_file()]
@@ -506,20 +664,45 @@ def test_adding_a_fast_run_extends_both_tables(tmp_path):
                    for file, tests in times.items() for t, s in tests.items())
     (tmp_path / "run").mkdir()
     (tmp_path / "run" / "source-tests-1.xml").write_text(f"<testsuite>{body}</testsuite>", encoding="utf-8")
-    report = shard.add_fast_runs([tmp_path / "run"], "run 1", slow, durations, root=tmp_path)
+    report = shard.add_fast_runs([tmp_path / "run"], slow, durations, root=tmp_path)
     assert report["slow tests added"] == ["test_new.py::test_a", "test_old.py::test_b", "test_server.py::test_a"]
     assert report["tests sharing their solve added"] == ["test_old.py::test_c"]
     assert report["test files added to the durations"] == ["test_cheap.py", "test_new.py", "test_server.py"]
     data = json.loads(slow.read_text(encoding="utf-8"))
-    assert data["tests"]["test_old.py::test_a"] == 90.0 and data["source"] == "full runs; run 1"
+    assert data["tests"]["test_old.py::test_a"] == 90.0 and data["source"] == "full runs"
     assert data["other_tests_seconds"] == {"test_new.py": 44.1, "test_old.py": 0.0, "test_server.py": 13.0}
     assert json.loads(durations.read_text(encoding="utf-8"))["seconds"] == {
         "test_cheap.py": 61.0, "test_new.py": 174.1, "test_old.py": 90.2, "test_server.py": 73.0}
     assert shard.load_slow_tests(slow)[0] == data["tests"]
     # A second time nothing changes.
     before = slow.read_text(encoding="utf-8"), durations.read_text(encoding="utf-8")
-    again = shard.add_fast_runs([tmp_path / "run"], "run 1", slow, durations, root=tmp_path)
+    again = shard.add_fast_runs([tmp_path / "run"], slow, durations, root=tmp_path)
     assert not any(again.values())
+    assert (slow.read_text(encoding="utf-8"), durations.read_text(encoding="utf-8")) == before
+
+
+def test_the_mean_times_of_fast_runs_replace_the_old_ones(tmp_path):
+    for name in ("test_plain.py", "test_listed.py"):
+        (tmp_path / name).write_text("", encoding="utf-8")
+    slow, durations = tmp_path / "slow.json", tmp_path / "durations.json"
+    slow.write_text(json.dumps({"source": "s", "tests": {"test_listed.py::test_long": 90.0},
+                                "other_tests_seconds": {"test_listed.py": 40.0}}), encoding="utf-8")
+    durations.write_text(json.dumps({"source": "d", "seconds": {
+        "test_listed.py": 130.0, "test_plain.py": 100.0, "test_unseen.py": 7.0}}), encoding="utf-8")
+    for run, (plain, short, long) in enumerate([(10.0, 2.0, 0.0), (20.0, 4.0, 95.0)]):  # the second ran the listed test
+        (tmp_path / f"run{run}").mkdir()
+        cases = [("test_plain", "test_a", plain), ("test_listed", "test_short", short), ("test_not_here", "test_a", 9.0)]
+        cases += [("test_listed", "test_long", long)] if long else []
+        body = "".join(f'<testcase classname="{c}" name="{n}" time="{t}"/>' for c, n, t in cases)
+        (tmp_path / f"run{run}" / "source-tests-1.xml").write_text(f"<testsuite>{body}</testsuite>", encoding="utf-8")
+    runs = [tmp_path / "run0", tmp_path / "run1"]
+    changed = shard.set_fast_times(runs, slow, durations, root=tmp_path)
+    assert changed == {"test_listed.py": (40.0, 3.0), "test_plain.py": (100.0, 15.0)}
+    assert json.loads(durations.read_text(encoding="utf-8"))["seconds"] == {
+        "test_listed.py": 130.0, "test_plain.py": 15.0, "test_unseen.py": 7.0}
+    assert json.loads(slow.read_text(encoding="utf-8"))["tests"] == {"test_listed.py::test_long": 90.0}
+    before = slow.read_text(encoding="utf-8"), durations.read_text(encoding="utf-8")
+    assert not shard.set_fast_times(runs, slow, durations, root=tmp_path)
     assert (slow.read_text(encoding="utf-8"), durations.read_text(encoding="utf-8")) == before
 
 
@@ -586,7 +769,7 @@ def reachable_text(path, seen):
 
 def test_every_file_that_can_reach_the_cad_worker_is_classified():
     # A file with only slow tests runs in no part of a pull request, so the stand-in would find it on main only.
-    data = json.loads((PLUGIN_DIR / "cad_worker_files.json").read_text(encoding="utf-8"))
+    data = shard.read_table(shard.CAD_FILES)
     runs, names = set(data["files"]), set(data["files_that_only_name_it"])
     assert not runs & names and not [name for name in runs | names if not (ROOT / name).is_file()]
     found = {name for name in shard.suite_files(ROOT, ["tests", "tools/tests"])
@@ -594,7 +777,7 @@ def test_every_file_that_can_reach_the_cad_worker_is_classified():
                           r"|\bcad_(heat|mesh|structure|study|part|physics|coupling|sweep|transfer)\b",
                           reachable_text(ROOT / name, set()))}
     missing = sorted(found - runs - names)
-    assert not missing, ("list them in tools/shards/cad_worker_files.json: under files when a test runs the worker "
+    assert not missing, ("list them under cad_worker_files in tools/shards/added/<topic>.json: under files when a test runs the worker "
                          f"(pytest -p openphysics_shard --cad-worker=without <file> tells), else under the others: {missing}")
 
 

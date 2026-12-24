@@ -11,6 +11,7 @@
 //   - The tree marks a reader refusal at its path (the check's run part) and a mesh-time refusal (shared
 //     nodes, a group without a fixed potential) after the failed run.
 
+import {writtenNumber} from './workspace-number.mjs';
 export const JOULE='joule.steady3d';
 export const STEADY='thermal.steady3d';
 export const JOULE_RECORD='joule-steady3d-run-v1';
@@ -54,7 +55,7 @@ function quantity(raw,units,what){
  const m=QNUM.exec(String(raw??''));if(!m)fail(`Enter ${what} as a number or a quantity such as 1 ${units[0]}.`);
  const v=Number(m[1]);if(!Number.isFinite(v))fail(`${m[1]} is not a finite number.`);
  if(m[2]!==undefined&&!units.includes(m[2].trim()))fail(`${m[2].trim()} is not a unit of ${what} (${units[0]}).`);
- return {value:v,text:m[1]};
+ return {value:v,text:writtenNumber(m[1])};
 }
 /** Set (or add) a fixed potential on a boundary name: "1" or "1 V". 0 V makes it a Ground. */
 export function setPotential(doc,name,raw){

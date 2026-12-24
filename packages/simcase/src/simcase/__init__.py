@@ -40,6 +40,7 @@ __all__ = ["Document", "DocumentError", "FORMAT", "examples", "__version__",
            "solve_contact2d", "frame_model", "frame_member_axes",
            "semiconductor2d_mesh", "solve_semiconductor2d",
            "solve_explicit_dynamics3d", "check_explicit_dynamics3d",
+           "build_moving_conductor3d_mesh", "solve_moving_conductor3d",
            "providers", "multiphysics", "registry", "result_types", "slots", "sweep_point", "sweep_values", "export",
            "frame_model", "frame_member_axes",
            "optimize", "OptimizationResult", "OptimizationError",
@@ -138,6 +139,7 @@ def _import_runner() -> None:
     from .flow2d import flow2d_mesh, solve_flow2d
     from .flow3d import check_flow3d, solve_flow3d
     from .em_transient_eddy3d import build_transient_eddy3d_mesh, solve_transient_eddy3d
+    from .em_moving_conductor3d import build_moving_conductor3d_mesh, solve_moving_conductor3d
     from .mesh3d_arrays import mesh3d_from_arrays, mesh3d_to_arrays
     from . import export, multiphysics, providers, quantities, reader, registry, slots
     from .registry import result_types

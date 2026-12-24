@@ -46,6 +46,7 @@ from scipy.sparse.linalg import splu
 
 from . import _magnetostatics3d_common as _common
 from . import _mesh_holes3d
+from ._coincident_faces3d import warn_coincident_boundary_faces
 from ._magnetostatics3d_common import curls as _curls
 from ._magnetostatics3d_common import current_load as _load
 from ._magnetostatics3d_common import gauge as _gauge
@@ -364,6 +365,8 @@ def solve_transient_eddy_current_3d(mesh: Mesh3D, *, time, electrical_conductivi
             "wall_vector_potential": wall_vector_potential, "time_integration": time_integration, "tree": tree,
             "space": space, "magnetic_material": magnetic_material, "iteration_limit": iteration_limit,
             "backward_euler_steps": backward_euler_steps}
+    if isinstance(mesh, Mesh3D):
+        warn_coincident_boundary_faces(mesh)
     if solver == "direct":
         return _solve(mesh, hx=False, **args)
     if magnetic_material is not None:

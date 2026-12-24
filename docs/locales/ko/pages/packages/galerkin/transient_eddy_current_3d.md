@@ -82,6 +82,9 @@ r.conductor_current[:, 0]                             # A, 시각마다 한 값
 - 모르는 `solver`나 `fallback`, `magnetic_material`과 함께 쓴 `solver="hx-pcg"`, PyAMG 없는 `"hx-pcg"`
   (옵션과 `galerkin[amg]`을 이름으로 밝히는 `ImportError`).
 
+절점을 공유하지 않고 다른 경계면 위에 놓인 경계면이 있는 메시는 경고합니다(`CoincidentBoundaryFacesWarning`,
+[시간 조화 엔진](eddy_current_3d.md#절점을-공유하지-않는-경계면)과 같음). 풀이는 그곳에서 n × H = 0인 틈을 봅니다.
+
 ## 결과
 
 `TransientEddyCurrent3DResult`는 읽기 전용 배열을 담습니다. 모든 시계열의 0번은 정지 상태입니다.

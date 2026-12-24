@@ -150,11 +150,13 @@ def _without_meshloom(example, renamed):
     return doc
 
 
-@pytest.mark.parametrize("example, summary_key, array", [
-    ("random_vibration_cantilever", "largest_rms_stress_by_component", "rms_stress"),
-    ("response_spectrum_cantilever", "peak_stress_by_component", "stress")])
-def test_the_modal_kinds_report_their_stress_and_run_as_layers(example, summary_key, array):
-    result = run(Document.from_dict(_without_meshloom(example, {"x0": "left"})), verbose=False)
+@pytest.mark.parametrize("example, size, summary_key, array", [
+    ("random_vibration_cantilever", "4 mm", "largest_rms_stress_by_component", "rms_stress"),
+    ("response_spectrum_cantilever", "25 mm", "peak_stress_by_component", "stress")])
+def test_the_modal_kinds_report_their_stress_and_run_as_layers(example, size, summary_key, array):
+    doc = _without_meshloom(example, {"x0": "left"})
+    doc["mesh"]["element_size"] = size        # coarser than shipped, to be quick: the check does not depend on it
+    result = run(Document.from_dict(doc), verbose=False)
     assert result.route == "extrude"
     stress = result.arrays()[array]
     shown = result.summary()[summary_key]

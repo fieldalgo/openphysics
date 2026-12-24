@@ -202,6 +202,9 @@ ENTRIES = {
     "em.eddy_current3d": ({**COIL, "frequency": "50 Hz"}, {}),
     "em.induction_heating3d": ({**COIL, **HELD, "frequency": "50 Hz"}, {}),
     "em.transient_eddy3d": (COIL, TIMES),
+    "em.moving_conductor3d": ({"motion": {"slab": {"region": "background",
+                                                   "translation": {"velocity": ["1 m/s", "0 m/s", "0 m/s"]}}},
+                               "applied_flux_density": ["0 T", "0 T", "1 mT"], "flux_walls": ["z0", "z1"]}, {}),
     "em.electrostatics3d": ({"prescribed_electric_potential": {"x0": "0 V", "x1": "1 V"}}, {}),
 }
 #: no plain box of one material: two materials needed (a unit cell with an inclusion), or no 3d component

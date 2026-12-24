@@ -7,6 +7,7 @@
 // their form in named words before the document changes; the document text is JSON.stringify(doc, null, 2) and a
 // final newline, the layout of the shipped examples.
 
+import {writtenNumber} from './workspace-number.mjs';
 export const RECORD='studio-shell-run-v1';
 export const PLATE='mechanics.plate2d',SHELL='mechanics.shell3d';
 export const TYPES=Object.freeze([PLATE,SHELL]);
@@ -40,6 +41,8 @@ export const STRINGS=Object.freeze({
   free:'free',deflection:'Deflection w',displacement:'Displacement',rotation_field:'Rotation',curvature:'Curvature',strain:'Mid-surface strain',
   membrane_force_per_width:'Membrane force per width',moment_per_width:'Moment per width',shear_force_per_width:'Shear force per width',
   transverse_shear_strain:'Transverse shear strain',applied_force:'Applied force',reaction_force:'Reaction force',
+  stale:'The document has changed since Run {n}. This result is of the values before the change.',
+  run_left:'The run of the document opened before is still going. Its result will not be kept; Run is off until it ends.',
   saved:'Saved {file}',opened:'Opened {file}',older_session:'This plates-and-shells session holds a {kind} record, which this Studio does not run; it runs {kinds}.',
   ply_moved:'Ply {from} moved to position {to}.',ply_added:'Ply {n} added.',ply_removed:'Ply {n} removed.',apply:'Apply',
   view_note:'The surface is drawn deformed by the scale shown; values are the run\'s.'}),
@@ -62,6 +65,8 @@ export const STRINGS=Object.freeze({
   free:'자유',deflection:'처짐 w',displacement:'변위',rotation_field:'회전',curvature:'곡률',strain:'중앙면 변형률',
   membrane_force_per_width:'폭당 막력',moment_per_width:'폭당 모멘트',shear_force_per_width:'폭당 전단력',
   transverse_shear_strain:'횡전단 변형률',applied_force:'가한 힘',reaction_force:'반력',
+  stale:'Run {n} 뒤에 문서가 바뀌었습니다. 이 결과는 바뀌기 전 값의 것입니다.',
+  run_left:'앞에 열었던 문서의 실행이 아직 돌고 있습니다. 그 결과는 남기지 않으며, 끝날 때까지 실행할 수 없습니다.',
   saved:'{file} 저장함',opened:'{file} 열었음',older_session:'이 판·셸 세션에는 {kind} 기록이 있는데, 이 Studio는 그 종류를 실행하지 않습니다. 실행하는 종류: {kinds}.',
   ply_moved:'플라이 {from}을(를) {to}번째로 옮김.',ply_added:'플라이 {n} 추가함.',ply_removed:'플라이 {n} 삭제함.',apply:'적용',
   view_note:'면은 보이는 배율로 변형해 그리고, 값은 실행 결과 그대로입니다.'}),
@@ -106,7 +111,7 @@ export function quantity(raw,kind,what,{sign='any'}={}){
  const u=(m[2]??first).trim();
  if(!(u in units))fail(`${u} is not a unit of ${what} (${Object.keys(units).join(', ')}).`);
  if(sign==='positive'&&!(v>0))fail(`${what[0].toUpperCase()+what.slice(1)} must be positive.`);
- return {text:`${m[1]} ${u}`,si:v*units[u],unit:u,number:v};
+ return {text:`${writtenNumber(m[1])} ${u}`,si:v*units[u],unit:u,number:v};
 }
 const plainNumber=(raw,what)=>{
  const v=typeof raw==='number'?raw:Number(String(raw??'').trim());

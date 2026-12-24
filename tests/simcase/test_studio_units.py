@@ -56,12 +56,12 @@ HEADLESS = {"electric.steady2d", "joule.steady2d", "joule.temperature2d", "mecha
             "mechanics.vibroacoustic3d", "piezoelectric.static3d", "acoustics.pressure3d", "acoustics.modes3d",
             "em.induction_heating3d", "piezoelectric.modes3d",
             "piezoelectric.harmonic3d", "em.magnetostatics3d", "em.eddy_current3d",
-            "em.driven3d", "mechanics.topology3d", "em.transient_eddy2d", "em.transient_eddy3d",
+            "em.driven3d", "mechanics.topology3d", "em.transient_eddy2d", "em.transient_eddy3d", "em.moving_conductor3d",
             "electrochemistry.secondary2d", "electrochemistry.tertiary2d",
             "mechanics.frame3d", "mechanics.frame_modes3d", "mechanics.frame_buckling3d",
             "mechanics.response_spectrum3d", "mechanics.random_vibration3d",
             "thermal.conjugate2d", "thermal.conjugate3d",
-            "thermal.buoyant2d",
+            "thermal.buoyant2d", "thermal.transient_buoyant2d",
             # the transient magnetics page checks these through /api/magnetics2d/check, outside this round trip
             "em.rotating_machine2d", "em.rotating_machine_static2d",
             # the plates-and-shells page checks these through /api/shell/check, outside this round trip
@@ -85,7 +85,7 @@ HEADLESS = {"electric.steady2d", "joule.steady2d", "joule.temperature2d", "mecha
             # the species kind is a document for the command line and the API (simcase.species_transport2d)
             "species.transport2d",
             # phase-field fracture documents are for the command line and the API (simcase.mechanics_fracture2d)
-            "mechanics.phase_field_fracture2d",
+            "mechanics.phase_field_fracture2d", "mechanics.laminate_damage2d",
             # thin film documents are for the command line and the API (simcase.thin_film2d)
             "flow.thin_film2d",
             # conduction and radiation in a medium: the command line and the API (simcase.participating_radiation2d)
@@ -93,7 +93,13 @@ HEADLESS = {"electric.steady2d", "joule.steady2d", "joule.temperature2d", "mecha
             # thermoviscous acoustics documents are for the command line and the API (simcase.acoustics_thermoviscous2d)
             "acoustics.thermoviscous2d",
             # fluid–structure documents are for the command line and the API (simcase.fsi2d)
-            "fsi.steady2d", "fsi.transient2d"}
+            "fsi.steady2d", "fsi.transient2d",
+            # variably saturated flow documents are for the command line and the API (simcase.richards2d)
+            "flow.richards2d",
+            # compressible flow documents are for the command line and the API (simcase.compressible_flow2d)
+            "flow.compressible2d",
+            # liquid metals in a magnetic field: no Studio page yet (simcase.mhd2d)
+            "flow.mhd_duct2d", "flow.mhd2d"}
 
 
 @pytest.fixture

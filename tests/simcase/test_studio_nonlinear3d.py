@@ -61,7 +61,7 @@ CLOSED_FORM = 1e-6
 SOLVERS = {"mechanics.plasticity3d": simcase.solve_plasticity3d,
            "mechanics.hyperelasticity3d": simcase.solve_hyperelasticity3d,
            "mechanics.contact3d": simcase.solve_contact3d}
-NINE = ("acoustics.modes3d, acoustics.pressure3d, em.driven3d, em.eddy_current3d, em.induction_heating3d, em.magnetostatics3d, flow.navier_stokes3d, flow.stokes3d, joule.steady3d, mechanics.contact3d, mechanics.elasticity3d, mechanics.explicit_dynamics3d, mechanics.finite_strain_plasticity3d, mechanics.hyperelasticity3d, mechanics.modes3d, "
+NINE = ("acoustics.modes3d, acoustics.pressure3d, em.driven3d, em.eddy_current3d, em.induction_heating3d, em.magnetostatics3d, em.moving_conductor3d, flow.navier_stokes3d, flow.stokes3d, joule.steady3d, mechanics.contact3d, mechanics.elasticity3d, mechanics.explicit_dynamics3d, mechanics.finite_strain_plasticity3d, mechanics.hyperelasticity3d, mechanics.modes3d, "
         "mechanics.plasticity3d, mechanics.thermoelastic3d, mechanics.topology3d, piezoelectric.harmonic3d, piezoelectric.modes3d, thermal.conjugate3d, thermal.steady3d, thermal.transient3d")
 
 
@@ -453,7 +453,7 @@ def refused_before_anything(client, doc):
 def test_r1_the_refusals_list_the_nine_kinds(client):
     assert run_kinds.not_wired("mechanics.buckling3d") == (
         f"Studio's 3D run does not take mechanics.buckling3d documents yet; it takes {NINE}.")
-    assert len(run_kinds.RUN_KINDS) == 23 and "mechanics.contact3d or" not in run_kinds.no_kind()   # W1: thirteen; R12: eighteen; 3D flow; X1
+    assert len(run_kinds.RUN_KINDS) == 24 and "mechanics.contact3d or" not in run_kinds.no_kind()   # W1: thirteen; R12: eighteen; 3D flow; X1; moving conductors
 
 
 @pytest.mark.parametrize("change, words, code, path", [

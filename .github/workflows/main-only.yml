@@ -1692,7 +1692,9 @@ jobs:
     # OPENPHYSICS_RADIATION3D_KT_GATES=1; the finest level, 6,561 nodes and 1280 steps, about 460 s on
     # one core locally, 2026-12-15), and the spatial and wall-force orders on the pair 4 -> 8 of 3D
     # transient Navier-Stokes (tests/galerkin/test_transient_navier_stokes3d.py,
-    # OPENPHYSICS_NAVIER_STOKES3D_ORDER_GATES=1; 264 s on one core locally, 2026-12-15). The files' other
+    # OPENPHYSICS_NAVIER_STOKES3D_ORDER_GATES=1; 264 s on one core locally, 2026-12-15), and the registered
+    # rates of adaptive 2D elasticity (tests/galerkin/test_adaptive_elasticity_rates.py,
+    # OPENPHYSICS_GALERKIN_ADAPTIVE_HEAVY=1; six runs, 10 min together and at most 1.7 GB, 2026-12-23). The files' other
     # tests run in the pull request parts. The tests run
     # from the checkout: the
     # root conftest.py puts each package's src/ first on sys.path, and none of them needs meshloom.
@@ -1721,22 +1723,33 @@ jobs:
           OPENPHYSICS_NAVIER_STOKES_ORDER_GATES: "1"
           OPENPHYSICS_RADIATION3D_KT_GATES: "1"
           OPENPHYSICS_NAVIER_STOKES3D_ORDER_GATES: "1"
+          OPENPHYSICS_GALERKIN_ADAPTIVE_HEAVY: "1"
         run: |
           NODES=(
             "tests/galerkin/test_transient_navier_stokes_solver.py::test_spatial_orders_with_dt_tied_to_h"
             "tests/galerkin/test_thermal_radiation3d_transient_conductivity_model.py::test_b2_prime_uniform_refinement_all_levels"
             "tests/galerkin/test_transient_navier_stokes3d.py::test_w1_w7_orders_on_the_pair_4_to_8"
+            "tests/galerkin/test_adaptive_elasticity_rates.py::test_b_corner[strain]"
+            "tests/galerkin/test_adaptive_elasticity_rates.py::test_b_corner[stress]"
+            "tests/galerkin/test_adaptive_elasticity_rates.py::test_b_smooth[J]"
+            "tests/galerkin/test_adaptive_elasticity_rates.py::test_b_smooth[R]"
+            "tests/galerkin/test_adaptive_elasticity_rates.py::test_s_plate_with_a_hole"
+            "tests/galerkin/test_adaptive_elasticity_rates.py::test_n_near_incompressible_reported"
           )
           mkdir -p "$RUNNER_TEMP/orders-out"
-          # Each test in a process of its own, all at once: the job takes as long as the longest.
-          pids=()
+          # Each test in a process of its own, four at once: the runner has four virtual CPUs.
           for i in "${!NODES[@]}"; do
-            python -m pytest -q -ra -s -p no:cacheprovider -o junit_family=legacy "${NODES[$i]}" --junitxml="$RUNNER_TEMP/orders-out/galerkin-order-gates-$i.xml" > "$RUNNER_TEMP/orders-out/$i.log" 2>&1 &
-            pids+=("$!")
+            while [ "$(jobs -rp | wc -l)" -ge 4 ]; do sleep 0.2; done
+            (
+              code=0
+              python -m pytest -q -ra -s -p no:cacheprovider -o junit_family=legacy "${NODES[$i]}" --junitxml="$RUNNER_TEMP/orders-out/galerkin-order-gates-$i.xml" > "$RUNNER_TEMP/orders-out/$i.log" 2>&1 || code=$?
+              echo "$code" > "$RUNNER_TEMP/orders-out/$i.status"
+            ) &
           done
+          wait
           status=0
           for i in "${!NODES[@]}"; do
-            wait "${pids[$i]}" || status=1
+            [ "$(cat "$RUNNER_TEMP/orders-out/$i.status")" = 0 ] || status=1
             echo "==== ${NODES[$i]}"
             cat "$RUNNER_TEMP/orders-out/$i.log"
           done

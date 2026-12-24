@@ -81,6 +81,9 @@ export const TOPOLOGY_KIND='mechanics.topology3d';
 // C1: conjugate heat
 export const CONJUGATE_RECORD='thermal-conjugate3d-run-v1';
 export const CONJUGATE_KIND='thermal.conjugate3d';
+// moving conductors
+export const MOVING_RECORD='em-moving-conductor3d-run-v1';
+export const MOVING_KIND='em.moving_conductor3d';
 // 3D flow: Stokes and Navier–Stokes
 export const STOKES3D_RECORD='flow-stokes3d-run-v1';
 export const STOKES3D_KIND='flow.stokes3d';
@@ -123,6 +126,8 @@ const KIND_TABLE=Object.freeze([
  // 3D flow: |u|, u_x, u_y, u_z and p per surface node
  {kind:STOKES3D_KIND,record:STOKES3D_RECORD,version:2,fields:FLOW_FIELDS,heat:false},
  {kind:NAVIER_STOKES3D_KIND,record:NAVIER_STOKES3D_RECORD,version:2,fields:FLOW_FIELDS,heat:false},
+ // moving conductors: |B|, |J|, the Joule power density, |v| and the magnetic Péclet number per surface triangle
+ {kind:MOVING_KIND,record:MOVING_RECORD,version:2,fields:['magnetic_flux_density_magnitude','current_density_magnitude','joule_power_density','speed','magnetic_peclet_number'],heat:false},
  // X1: u and |u| per surface node at the last output time; the kept instants are in steps
  {kind:EXPLICIT_KIND,record:EXPLICIT_RECORD,version:2,fields:['displacement','displacement_magnitude'],heat:false}]);
 export const MODEL3D_KINDS=Object.freeze([...new Set(KIND_TABLE.map(k=>k.kind))]);   // F1: a kind may have two records

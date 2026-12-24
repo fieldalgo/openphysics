@@ -15,7 +15,7 @@ for boxes, ``meshine.extrude`` for a lone stack of slab layers) and solved on th
 The walls are named by the route's boundary names (``x0`` ... ``z1`` on meshloom, ``left`` ... ``z1``
 on the extrude route, named selections and provenance names). A name that is not a face tag of the mesh
 is passed under its own tag on a shallow copy, its triangles taken out of the tags they overlap
-(``mechanics3d._retagged``): the solvers tag each outer face once. Before any solve the free edges (every
+(``mechanics3d.with_face_tags``): the solvers tag each outer face once. Before any solve the free edges (every
 edge not on a wall face; a magnetic wall's edges stay free) are bounded per solver by QE9's measurement:
 ``MAXIMUM_FREE_EDGES``. The result is ``cavity.CavityRunResult`` with the same field layouts; its
 ``mesh_route`` holds the route, the tags and the walls.
@@ -23,7 +23,6 @@ edge not on a wall face; a magnetic wall's edges stay free) are bounded per solv
 
 from __future__ import annotations
 
-import copy
 import time
 
 import numpy as np
@@ -186,7 +185,7 @@ def tagged_mesh(doc, mesh, built, names):
     """``(mesh, {name: tag})``: a name that is a face tag keeps it; any other name's triangles go under
     ``selection:<name>`` on a shallow copy, taken out of the tags they overlap."""
     from . import thermal3d_natural
-    from .mechanics3d import _retagged
+    from .mechanics3d import with_face_tags
     extra, tags = {}, {}
     for name in names:
         if name in mesh.tagged_faces:
@@ -197,12 +196,20 @@ def tagged_mesh(doc, mesh, built, names):
             _refuse("selects no mesh face", f"physics.{_entry(doc)[0]}.boundary", "E-SELECTION-UNKNOWN")
         tags[name] = f"selection:{name}"
         extra[tags[name]] = faces
-    if not extra:
-        return mesh, tags
-    out = copy.copy(mesh)
-    out.tagged_faces = _retagged(mesh.tagged_faces, extra)
-    out.boundary = {tag: np.unique(faces) for tag, faces in out.tagged_faces.items()}
-    return out, tags
+    return with_face_tags(mesh, extra), tags
+
+
+def _refuse_shared_walls(doc, mesh, built, names, path):
+    """Refuse two wall names that share a mesh face: each gives that face its own conductivity."""
+    from . import thermal3d_natural
+    owner = {}
+    for name in names:
+        where = f"{path}.boundary.electrical_conductivity.{name}"
+        keys = thermal3d_natural.face_keys(thermal3d_natural.selection_faces(doc, mesh, built, name))
+        other = next((owner[f] for f in keys if f in owner), None)
+        if other is not None:
+            _refuse(f"{where}: {name!r} shares mesh faces with {other!r}; give each face one conductivity", where)
+        owner.update(dict.fromkeys(keys, name))
 
 
 def solver_call(doc, mesh, built):
@@ -214,7 +221,9 @@ def solver_call(doc, mesh, built):
     _name, p, path = _entry(doc)
     magnetic = list(p.get("magnetic_walls") or [])
     sigma = None if p["boundary"] == "pec" else p["boundary"]["electrical_conductivity"]
-    named = magnetic + (list(sigma) if isinstance(sigma, dict) else [])
+    walls = list(sigma) if isinstance(sigma, dict) else []
+    _refuse_shared_walls(doc, mesh, built, walls, path)
+    named = magnetic + walls
     mesh, tags = tagged_mesh(doc, mesh, built, named)
     common = {"mode_count": int(p["mode_count"]), "target_frequency": float(p["target_frequency"])}
     if not material_solver(doc):

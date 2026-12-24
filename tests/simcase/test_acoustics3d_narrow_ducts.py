@@ -208,7 +208,7 @@ def test_n4_specific_heat_capacity_is_refused_by_a_type_that_does_not_read_it():
     d["materials"][mname]["specific_heat_capacity"] = "1005 J/(kg K)"
     got = refusal(d)
     assert got[1] == f"materials.{mname}.specific_heat_capacity"
-    assert "is read by acoustics.pressure3d (the gas of a narrow duct), acoustics.thermoviscous2d and " in got[2]
+    assert "is read by acoustics.pressure3d (the gas of a narrow duct), acoustics.thermoviscous2d, " in got[2]
 
 
 # ----------------------------------------------------------------------------- N5

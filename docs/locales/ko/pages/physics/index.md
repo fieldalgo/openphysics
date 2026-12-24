@@ -15,7 +15,7 @@
 | [역학·열탄성 연계](mechanics.md) | 평면 응력·평면 변형률을 고르고 변위 구속과 하중을 정의합니다. 처방 온도 역학, 정상 열→역학, 선택한 과도 열 시간의 역학은 같은 메시를 사용하는 서로 다른 명시적 흐름입니다. |
 | 유동 | [첫 냉각 해석](../packages/galerkin/conjugate_heat_tutorial.md), [첫 과도 유동 해석](../packages/galerkin/transient_navier_stokes_tutorial.md), [관의 압력 손실](../packages/simcase/flow2d.md#예제-관의-압력-손실), [2D](../packages/simcase/flow2d.md)·[3D](../packages/simcase/flow3d.md)·[다공성](../packages/simcase/porous2d.md) 유동 문서. 층류 전용이므로 레이놀즈 수를 확인하세요. |
 | 음향 | [첫 음향 해석: 소음기](../packages/galerkin/acoustics3d_tutorial.md), [스피커 상자](../packages/simcase/acoustics3d.md#예제-스피커-상자), [3D 유체의 압력과 모드](../packages/simcase/acoustics3d.md), [유체와 맞닿은 진동 고체](../packages/simcase/mechanics_vibroacoustic3d.md). |
-| 유동 | [관의 압력 손실](../packages/simcase/flow2d.md#예제-관의-압력-손실), [2D](../packages/simcase/flow2d.md)·[3D](../packages/simcase/flow3d.md)·[다공성](../packages/simcase/porous2d.md) 유동 문서와 베어링·틈의 [얇은 막](../packages/simcase/thin_film2d.md). 층류 전용이므로 레이놀즈 수를 확인하세요. |
+| 유동 | [관의 압력 손실](../packages/simcase/flow2d.md#예제-관의-압력-손실), [2D](../packages/simcase/flow2d.md)·[3D](../packages/simcase/flow3d.md)·[다공성](../packages/simcase/porous2d.md)·[변포화(토양)](../packages/simcase/richards2d.md) 유동 문서와 베어링·틈의 [얇은 막](../packages/simcase/thin_film2d.md). 층류 전용이므로 레이놀즈 수를 확인하세요. |
 | 음향 | [스피커 상자](../packages/simcase/acoustics3d.md#예제-스피커-상자), [3D 유체의 압력과 모드](../packages/simcase/acoustics3d.md), [유체와 맞닿은 진동 고체](../packages/simcase/mechanics_vibroacoustic3d.md). |
 
 

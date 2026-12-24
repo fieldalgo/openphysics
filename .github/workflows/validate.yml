@@ -334,8 +334,7 @@ jobs:
           shard: ${{ matrix.shard }}
           parts: ${{ strategy.job-total }}
           cad-worker: without
-          # main runs the heavy tests too, which need the memory to themselves
-          processes: ${{ github.event_name == 'pull_request' && 2 || 1 }}
+          processes: "2"
 
   linux-py312-cad-tests:
     # The test files listed in tools/shards/cad_worker_files.json: those with a test that runs the CAD worker,
@@ -363,8 +362,7 @@ jobs:
           shard: ${{ matrix.shard }}
           parts: ${{ strategy.job-total }}
           cad-worker: only
-          # main runs the heavy tests too, which need the memory to themselves
-          processes: ${{ github.event_name == 'pull_request' && 2 || 1 }}
+          processes: "2"
 
   installed-tests:
     # The whole tests/ folder against wheels built from the sdists and installed
@@ -383,7 +381,10 @@ jobs:
     # (test_cavity_mesh_slab_refinement.py). 60 min, like the source parts, for the slow
     # runners with the corner-panel tests; 90 min since 2026-12-10, like the source parts, for the
     # registered MINRES test (tests/galerkin/test_stokes3d_minres.py, 40 min on one thread locally;
-    # its part did not finish within 60 min in run 48649842429). The limit only stops hung jobs.
+    # its part did not finish within 60 min in run 48649842429). The limit only stops hung jobs, and it
+    # took the log with it in run 51434332266 (part 25), so the script stops 15 min before it and says
+    # which tests ran (--minutes). 75 min goes with --processes 2, by which the longest part takes about 30 min;
+    # with one process it took up to 70, so change the two together.
     timeout-minutes: 90
     strategy:
       fail-fast: false
@@ -426,7 +427,7 @@ jobs:
           PHYSMAT_RII_PATH: ${{ runner.temp }}/rii/database
           OPENPHYSICS_REQUIRE_CROSSCHECK: "1"
           OPENPHYSICS_CROSSCHECK_DIR: .validation/installed-crosscheck
-        run: python tools/run_installed_tests.py --output .validation/installed --shard ${{ matrix.shard }}/${{ strategy.job-total }}
+        run: python tools/run_installed_tests.py --output .validation/installed --shard ${{ matrix.shard }}/${{ strategy.job-total }} --processes 2 --minutes 75
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         if: always()
         with:
@@ -463,15 +464,11 @@ jobs:
       OPENBLAS_L2_SIZE: "2048"
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
-      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
-          python-version: "3.12.14"
-      - name: Install pinned validation environment
-        run: |
-          python -m pip install -r tools/requirements-py312-linux.txt
-          python -m pip install --no-deps --no-build-isolation \
-            -e packages/galerkin -e packages/galerkin-refsol -e packages/meshine \
-            -e packages/gmshio -e packages/physmat -e packages/simcase -e packages/sipi
+          # a pull request's merge commit and its first parent, the base, to list the changed files
+          fetch-depth: ${{ github.event_name == 'pull_request' && 2 || 1 }}
+      # The tests nearest to a change (the last step) can be any fast test, so they get what the source parts have.
+      - uses: ./.github/actions/source-environment
       - name: Confirm the forced OpenBLAS kernel and record the CPU
         run: python tools/report_numeric_runtime.py --expect-core "${{ matrix.core }}"
       - name: Numerically sensitive tracking, eigenspace, cavity, acoustics, fiber reference and semiconductor tests
@@ -493,6 +490,23 @@ jobs:
             tests/refsol/test_fiber_fields.py \
             tests/galerkin/test_semiconductor.py \
             tests/galerkin/test_crosscheck_devsim_diode.py
+      # About one job in four gets the Haswell kernel, so a source part can pass here and fail on main. The fast
+      # tests of the changed test files, and of files that test a changed module, run with it for about four minutes.
+      - name: Run the tests nearest to the change with this kernel
+        if: ${{ github.event_name == 'pull_request' && matrix.core == 'Haswell' }}
+        env:
+          PYTHONPATH: tools/shards
+          PHYSMAT_RII_PATH: ${{ runner.temp }}/rii/database
+        run: |
+          git -c core.quotePath=false diff --name-only HEAD^1 HEAD > "$RUNNER_TEMP/changed-files.txt"
+          python tools/shards/kernel_tests.py "$RUNNER_TEMP/changed-files.txt" --seconds 240 > "$RUNNER_TEMP/kernel-tests.txt"
+          cat "$RUNNER_TEMP/kernel-tests.txt"
+          mapfile -t files < <(grep . "$RUNNER_TEMP/kernel-tests.txt")
+          if [ "${#files[@]}" -gt 0 ]; then
+            status=0
+            python -m pytest -q -ra -p openphysics_shard --fast --cad-worker=without "${files[@]}" || status=$?
+            [ "$status" -eq 0 ] || [ "$status" -eq 5 ]  # 5: every test of these files is left to main
+          fi
 
   pyodide-smoke:
     # The browser runtime (Pyodide: CPython on wasm32) has a 32-bit index type, numpy's intp.

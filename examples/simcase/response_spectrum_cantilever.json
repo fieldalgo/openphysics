@@ -30,5 +30,5 @@
       "zero_period_acceleration": "3 m/s^2"
     }
   },
-  "mesh": {"element_size": "25 mm"}
+  "mesh": {"element_size": "7.3 mm"}
 }
