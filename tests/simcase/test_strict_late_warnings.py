@@ -572,6 +572,7 @@ def test_every_engine_warning_class_a_run_can_reach_is_mapped():
         "MhdFactorizationWarning": "the kind gives it its own code",
         "MhdLayerWarning": "the kind gives it its own codes, W-MHD-HARTMANN-LAYER and W-MHD-SIDE-LAYER",
         "MhdSizeWarning": "as MhdFactorizationWarning",
+        "MhdSteadyStatesWarning": "liquid-metal documents: W-MHD-ENGINE",
         "MhdWallWarning": "the kind gives it its own code, W-MHD-WALL",
         "MissedContactWarning": "the kind gives it its own code, W-CONTACT-MISSED",
         "MissingInitialConcentrationWarning": "the kind refuses such a document (E-KEY-MISSING)",
