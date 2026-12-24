@@ -436,6 +436,17 @@ def test_a_warning_at_another_length_is_told(stored):
         ("W-CRACK-TUBES", "physics.crack.crack", result.warnings[0])]
 
 
+def test_each_kind_of_warning_at_other_lengths_is_a_diagnostic_of_its_own(stored):
+    """Only the first was one, so that ``accept`` of it hid that the faces overlap at another length."""
+    stored[1].coded += [(c3.TUBES, "K differs"), (c3.TUBES, "no second tube")]
+    stored[2].coded += [(c3.TUBES, "K differs more"), (c3.OVERLAP, "the faces overlap"), ("W-CRACK-END", "an end")]
+    result = run(grown(strip()), verbose=False)
+    of = "other crack sizes solved for the growth:"
+    assert [(d.code, d.message) for d in result.doc.diagnostics.warnings] == [
+        ("W-CRACK-TUBES", f"at 2 of the 2 {of} K differs"), ("W-CRACK-FACES-OVERLAP", f"at 1 of the 2 {of} the faces overlap")]
+    assert result.warnings == [d.message for d in result.doc.diagnostics.warnings]
+
+
 def test_too_few_lengths_are_a_diagnostic(monkeypatch, stored):
     monkeypatch.setattr(crack_life.CrackGrowth, "warnings", ["the life changes by 9 %"])
     result = run(grown(strip()), verbose=False)
