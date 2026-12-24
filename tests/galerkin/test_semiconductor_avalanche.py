@@ -298,10 +298,13 @@ def test_iteration_limit_is_a_positive_integer_and_needs_ionisation(value, error
 
 
 def test_the_iteration_limit_returns_the_points_solved_so_far():
+    """The limit is the first point's own count on this machine (no count is fixed across kernels); the second point,
+    29 V further, needs more (measured 465 against about three times that)."""
+    first = solve(strip(0.2), [-1.0], impact_ionisation=ION)[0].solver["iterations"]
     with pytest.raises(dd.DriftDiffusionIterationLimitError) as caught:
-        solve(strip(0.2), [-1.0, -10.0], impact_ionisation=ION, iteration_limit=480)   # measured 465, then 508
+        solve(strip(0.2), [-1.0, -30.0], impact_ionisation=ION, iteration_limit=first)
     words = str(caught.value)
-    assert "bias point 2 of 2" in words and "used more than 480 Newton iterations" in words
+    assert "bias point 2 of 2" in words and f"used more than {first} Newton iterations" in words
     assert len(caught.value.points) == 2 and caught.value.points[1].electrode_potential["left"] == -1.0
 
 
