@@ -586,7 +586,15 @@ def _newton(system, state, s, iterations):
 
     def converged():
         # the velocity and the temperature too, at full gravity (a smaller fraction is only the next one's start)
-        return s != 1.0 or lu is None or settled(lu, vector, (u, pressure, temperature, len(history), stop))
+        nonlocal lu
+        if s != 1.0:
+            return True
+        if lu is None:                            # the start itself meets the residual's test (initial=): judged alike
+            try:
+                lu = splu(J, permc_spec="COLAMD")
+            except RuntimeError:
+                return True
+        return settled(lu, vector, (u, pressure, temperature, len(history), stop))
     for it in range(iterations):
         stop = rounding_stop(own, TOLERANCE, at_its_rounding())
         if stop is not None:                      # the floor accepts a stalled iteration at rounding only
