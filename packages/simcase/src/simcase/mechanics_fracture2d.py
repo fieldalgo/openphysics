@@ -575,8 +575,9 @@ def _engine_warnings(doc, caught):
     if closing:
         steps = sorted({int(i) for w in closing for i in w.step_indices})
         _warn(doc, Diagnostic("W-CRACK-CLOSING", f"{path}.split", (
-            f"at load steps {steps} a crack is pressed shut and the split drops part of its contact; the reaction "
-            f"there is too low ({closing[0]})")))
+            f"at load steps {steps} a crack is pressed shut or sheared and the split drops part of its contact; where "
+            f"it is pressed shut the reaction there is too low, while a band that slides can also trip this check and "
+            f"the reaction may then be right ({closing[0]})")))
     locking = [w.message for w in caught if isinstance(w.message, PhaseFieldBandLockingWarning)]
     if locking:
         steps = sorted({int(i) for w in locking for i in w.step_indices})
