@@ -125,7 +125,7 @@ contact, and for a patch that covers its whole slave face or every node that fac
 | 6 | 1 % | 1.1 to 1.2 times | nothing |
 
 At Poisson's ratios of 0.45 and 0.49 linear tetrahedra are too stiff as well: with 3.5 elements the force was still 4 to 12 % too high
-and the largest pressure 1.7 to 2.4 times Hertz's.
+(up to 16 % in a review) and the largest pressure 1.7 to 2.4 times Hertz's.
 
 - **`W-CONTACT-COARSE`**: fewer than 3 elements to the edge, or a patch of fewer than 3 slave nodes across. The force can be wrong too.
 - **`W-CONTACT-PRESSURE`**: the contact itself is within about 5 % (but see 0.45 and 0.49 above) and the largest pressure is not right: 3 to 6 elements to the edge, or a largest pressure more
@@ -135,7 +135,8 @@ and the largest pressure 1.7 to 2.4 times Hertz's.
   `W-CONTACT-PRESSURE`, less than 1 `W-CONTACT-COARSE`, however fine the surface is. `elements_to_edge` counts the surfaces only.
 - **Two elastic bodies**: the coarser of the two surfaces counts. With meshes that differ, the largest pressure of a patch of 3 to 6 elements was up to
   2.8 times Hertz's, and a fine slave surface on a coarse master had a force 10 % off. Give both surfaces the same element size.
-  A rigid master is not counted.
+  A rigid master is not counted. The stiffness of the master does not enter the count: a very stiff and flat master is counted although its mesh
+  hardly matters. In a review of cases right within 1 % in force and 5 % in pressure, 20 of 49 were reported, 15 before the master counted.
 - **Not counted**: bending elsewhere in the bodies, which can put the force further off. A narrow block that presses a wide slave face
   leaves no open node beside the contact, so `elements_to_edge` is `null` and nothing is said of the very high pressure at the
   block's edge, which grows with every refinement.
