@@ -146,7 +146,8 @@ The mesh and the solve can run apart, for example the mesh in another process (S
   balance and the work, `Σ (f_applied + f_reaction) · u = Σ V_e σ_e : ε_e`, to 1e-9 of their scales: the reactions
   and loads, and the works, each with the thermal strain's own internal forces and work added (so that a free
   thermal expansion has a scale). A solution whose exact work is zero without a thermal strain, such as a body moved
-  rigidly by its supports, has no scale and is refused for its rounding. A solution that fails either check is
+  rigidly by its supports, has no scale: corrected to the exact rigid motion it passes (below), and a rigid motion the
+  correction does not make exact is still refused for its rounding. A solution that fails either check is
   solved once more with galerkin's `correction=True` and checked again at the same bound, every field taken from
   the corrected one; a solution that passes is not solved again. A failure of the corrected one raises
   `ValueError` with `balance_error`. `LinearElastic3D` does the same per solve, its corrected operator built at
