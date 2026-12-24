@@ -15,7 +15,7 @@ import {STATIC,MODES,BUCKLING,LARGE,BLOCK,EXAMPLES_URL,DIAGRAMS,words,solveTimeT
  pathText,parsePath,fieldOf,quantityOf,getAt,edit as editDoc,memberRemoval,quantityTexts,unitRequest,applyConverted,fieldForRefusal,
  decode,decodeModel,extentOf,diagramGeometry,deformedGeometry,modeGeometry,loadArrows,jumpMarkers,informationLines,
  shownValues,nodeRows,endRows,stressRows,modeRows,probe as probeAt,scaleWords,scalesOf,savedText,outOfDate,documentText,
- roundScale,autoScale,axisOf,releaseGlyphs,springGlyphs,lineLoadGlyphs,arrowLegend,drawnRows,GROUPS,fieldPaths,anchorPaths,shownPaths,groupOfPath,unitGroups,valueOfText,textOfValue,typedValue} from './workspace-frame.mjs';
+ roundScale,autoScale,axisOf,releaseGlyphs,springGlyphs,lineLoadGlyphs,arrowLegend,drawnRows,GROUPS,fieldPaths,anchorPaths,shownPaths,groupOfPath,unitGroups,valueOfText,textOfValue,typedValue,pointFieldOf} from './workspace-frame.mjs';
 export {valueOfText,textOfValue};
 import {warningsHtml} from './workspace-warnings.mjs';
 import {decodePath,stateRows,curve,defaultCurve,curveSvg,statusLine,partRows,reactionRows,deformedState,criticalRows,estimateText,progressText,
@@ -200,8 +200,8 @@ export function createFrameView(ctx){
  const groupOf=p=>groupOfPath(doc,p);
  function names(){const b=blockOf(doc);return {nodes:Object.keys(b.nodes??{}),sections:Object.keys(b.sections??{}),members:Object.keys(b.members??{})};}
  function inputFor(segs){
-  const f=fieldOf(form(),segs),q=quantityOf(form(),f),v=getAt(doc,segs),id=pathText(segs),label=segs.slice(-2).join(' · ');
-  const hint=q?` (${(q.description?.[language()]??q.description?.en??q.name).replace(/\.$/,'')}; ${words('hint_units',{menu:q.menu.join(', ')})})`:f?.values?` (${f.values.join(', ')})`:'';
+  const f=fieldOf(form(),segs),points=pointFieldOf(form(),segs),q=quantityOf(form(),points??f),v=getAt(doc,segs),id=pathText(segs),label=segs.slice(-2).join(' · ');
+  const hint=q?` (${(q.description?.[language()]??q.description?.en??q.name).replace(/\.$/,'')}; ${words('hint_units',{menu:q.menu.join(', ')})}${points?`; ${words('points_hint')}`:''})`:f?.values?` (${f.values.join(', ')})`:'';
   let control;
   if(f?.kind==='enum'&&!Array.isArray(v))control=`<select name="value" aria-label="${esc(label)}">${f.values.map(x=>`<option value="${esc(x)}"${x===v?' selected':''}>${esc(x)}</option>`).join('')}</select>`;
   else if(f?.kind==='bool')control=`<select name="value" aria-label="${esc(label)}">${['true','false'].map(x=>`<option${String(v)===x?' selected':''}>${x}</option>`).join('')}</select>`;

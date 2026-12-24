@@ -64,7 +64,7 @@ export const STRINGS=Object.freeze({
   examples_failed:'The shipped examples could not be read.',units_written:'{count} values written in {unit}.',units_late:'The frame changed before the values in {unit} came back, so none was written. Choose the unit again.',run_timeout:'The run did not finish within 30 minutes.',
   run_failed:'The run failed.',complete:'Run {n} complete: {kind}, {members} galerkin members in {seconds} s.',stopped_run:'Run {n} stopped: {kind}, {members} galerkin members in {seconds} s; the path is not complete (its states so far are shown).',saved:'Saved {name}',opened:'Opened {name}',
   scale_number:'The scale is a number, 0 or more.',view_failed:'The 3D view could not start ({reason}); the tables and the probe text are unchanged.',
-  start:'start',end:'end',axes:'Local axes',sections_drawn:'Sections',
+  points_hint:'a semicolon between points',start:'start',end:'end',axes:'Local axes',sections_drawn:'Sections',
   rows_note:'End forces of {shown} of {total} member ends; the largest normal stress of the same members.',member_filter:'Members containing',show_all:'Show all rows',
   run_elsewhere:'The run of {title} ended after another document was opened; its result was not kept.',
   drawn_items:'Drawn on the model',drawn_rows_note:'The first {shown} of {total} rows.',legend_release:'release',legend_spring:'spring',legend_envelope:'line load (envelope)',
@@ -110,7 +110,7 @@ export const STRINGS=Object.freeze({
   examples_failed:'예제를 읽지 못했습니다.',units_written:'값 {count}개를 {unit}(으)로 적었습니다.',units_late:'{unit}(으)로 바꾼 값이 오기 전에 골조가 바뀌어 아무것도 적지 않았습니다. 단위를 다시 고르세요.',run_timeout:'실행이 30분 안에 끝나지 않았습니다.',
   run_failed:'실행이 실패했습니다.',complete:'실행 {n} 완료: {kind}, 나눈 조각 {members}개, {seconds}초.',stopped_run:'실행 {n} 멈춤: {kind}, 나눈 조각 {members}개, {seconds}초. 경로가 끝까지 풀리지 않았습니다(지금까지의 상태를 보입니다).',saved:'{name} 파일을 저장했습니다.',opened:'{name} 파일을 열었습니다.',
   scale_number:'배율은 0 이상의 수입니다.',view_failed:'3D 보기를 시작하지 못했습니다({reason}). 표와 읽은 값은 그대로입니다.',
-  start:'시작',end:'끝',axes:'국소 축',sections_drawn:'단면',
+  points_hint:'점 사이는 세미콜론',start:'시작',end:'끝',axes:'국소 축',sections_drawn:'단면',
   rows_note:'부재 끝 {total}개 중 {shown}개의 끝단력과, 같은 부재의 가장 큰 수직 응력입니다.',member_filter:'다음을 포함하는 부재',show_all:'모든 행 보기',
   run_elsewhere:'다른 문서를 연 뒤에 {title}의 실행이 끝났습니다. 그 결과는 남기지 않았습니다.',
   drawn_items:'모델에 그린 것',drawn_rows_note:'{total}행 중 처음 {shown}행입니다.',legend_release:'끝단 해제',legend_spring:'스프링',legend_envelope:'선하중(포락선)',
@@ -234,23 +234,30 @@ export const itemFieldOf=(form,segs)=>fieldOf(form,[...segs,0]);
 export const readsAsNumbers=(form,field)=>!!field&&(field.kind==='shape'||field.kind==='index'||(field.forms??[]).some(f=>f==='BC'||f==='BD')||
  quantityOf(form,field)?.unit==='1'||(field.kind==='enum'&&(field.values??[]).length>0&&field.values.every(v=>typeof v==='number')));
 const isList=field=>field.kind==='structural'||((field.forms??[]).includes('SL')&&!(field.forms??[]).includes('QS'));
+/** True when a field is a list of points: its items are vectors themselves. */
+const isPoints=(field,item)=>field?.kind==='structural'&&item?.kind==='quantity'&&(item.forms??[]).includes('SL');
+/** The item field of a list of points at a document path, or null. */
+export const pointFieldOf=(form,segs)=>{const item=itemFieldOf(form,segs);return isPoints(fieldOf(form,segs),item)?item:null;};
 /** The value an input's text is written as: by the field's slot kind and forms (the reader judges it next). numbers:
- * the value, or each item of a list, is a bare number (readsAsNumbers). */
-export function valueOfText(field,text,{numbers=readsAsNumbers({quantities:{}},field)}={}){
+ * the value, or each item of a list, is a bare number (readsAsNumbers). points: a list of lists, one after each ";". */
+export function valueOfText(field,text,{numbers=readsAsNumbers({quantities:{}},field),points=false}={}){
  const t=String(text??'').trim();
  const one=x=>{const v=Number(x);return numbers&&x!==''&&Number.isFinite(v)?v:x;};
  if(!field)return t;
  if(field.kind==='bool')return t==='true'?true:t==='false'?false:t;
+ if(points)return t===''?[]:t.split(';').map(p=>valueOfText({forms:['SL']},p,{numbers}));
  if(isList(field))return t===''?[]:t.split(',').map(x=>one(x.trim()));
  return one(t);
 }
-/** The text an input shows for a value; a vector written {unit, values} reads as the list "0 kN, 0 kN, -20 kN". */
-export const textOfValue=v=>Array.isArray(v)?v.join(', '):v===undefined||v===null?'':
- typeof v==='object'&&Array.isArray(v.values)?v.values.map(x=>v.unit===undefined?String(x):`${x} ${v.unit}`).join(', '):String(v);
+/** The text an input shows for a value: a vector written {unit, values} reads as the list "0 kN, 0 kN, -20 kN", a list
+ * of points as "0 mm, 150 mm; 0 mm, -150 mm", and an object the page has no text for as its JSON. */
+export const textOfValue=v=>Array.isArray(v)?(v.length>0&&v.every(Array.isArray)?v.map(textOfValue).join('; '):v.map(textOfValue).join(', ')):
+ v===undefined||v===null?'':typeof v!=='object'?String(v):
+ Array.isArray(v.values)?v.values.map(x=>v.unit===undefined?textOfValue(x):`${textOfValue(x)} ${v.unit}`).join(', '):JSON.stringify(v);
 /** The value typed at a document path, by the form's field there and its list items. */
 export function typedValue(form,segs,text){
  const field=fieldOf(form,segs),item=field?.kind==='structural'?itemFieldOf(form,segs):null;
- return valueOfText(field,text,{numbers:readsAsNumbers(form,item??field)});
+ return valueOfText(field,text,{numbers:readsAsNumbers(form,item??field),points:isPoints(field,item)});
 }
 
 // -- the structure the page adds and removes (every other check is the reader's)
