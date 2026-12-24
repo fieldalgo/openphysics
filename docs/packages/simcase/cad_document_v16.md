@@ -2523,7 +2523,11 @@ Limits:
   with a share of at least 0.2 (`cad_mesh.FEATURE_BOUND` and `CURVED_SHARE`, the screen's `FEATURE_BOUND` and
   `TOLERANCE_SHARE`, which a test keeps equal): there a larger size changes little and Studio names the curve
   tolerance. Asked again at the size named, the route answers within the limit at the margin, with the same count;
-  like any count it says nothing of the mesh itself. Studio's status bar gives the count's longest wait as one
+  like any count it says nothing of the mesh itself. A count over a structure run's limit (`structure_limit`, section
+  24) also adds `suggested_structure_h_mm` and `suggested_structure_estimate`, by the same rule and the same margin
+  against that limit, so a size named clears both of a structure run's tests: its count before meshing within the limit
+  and the margin left for the mesh. The heat and electric runs' search goes first; the structure's takes what is left
+  of the same 20 s. Where both would name the same size, only `suggested_h_mm` is given. Studio's status bar gives the count's longest wait as one
   replay's limit plus the 20 s in which another size may start.
 - **The mesher's cap.** A mesh that passes the element limit although its count was within it was refused with
   `CAD_MESH_LIMIT` and no params. It now carries `reason` `elements`, `after_meshing` `true`, the count before
@@ -2701,8 +2705,8 @@ meshing time limit or the margin of section 21.2.
   with study bodies (section 18) the whole mesh is compared with 600,000, as its estimate was before.
 - **Replies.** The mesh route's reply gains `heat_electric_only`: `true` when the mesh has more than 600,000
   tetrahedra, so that Studio can say the mesh serves heat and electric runs only. The count route of section 21.2
-  answers `limit` 900,000, `estimate_limit` 1,350,000 and `structure_limit` 600,000. An estimate's `limits.tetrahedra`
-  is its run's mesh limit.
+  answers `limit` 900,000, `estimate_limit` 1,350,000 and `structure_limit` 600,000; over `structure_limit`, it names
+  a size for a structure run as well (section 21.4). An estimate's `limits.tetrahedra` is its run's mesh limit.
 - **Time and memory** keep their rules and refuse on their own. At 900,000 tetrahedra the time model of version 12
   section 8 expects 154 s for steady heat, 255 s for an electric solve, 407 s for steady Joule heating, 335 s for 10
   steps of transient heat, and 0.9 s for each step beyond 10. So a transient heat run on 900,000 tetrahedra is refused
