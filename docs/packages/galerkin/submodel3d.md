@@ -56,7 +56,16 @@ sums the nodal reactions there. `stress_ratio` near 1 means that the highest str
 normal heat flux and the heat rate. Where the local model carries no traction the difference is `nan`.
 
 **This number is not an error bound.** It mixes a cut too near the detail, a coarse global mesh and a coarse local mesh, and it does not show how
-much of the difference reaches the stress you want. To check a result, move the cut outward and solve again.
+much of the difference reaches the stress you want.
+
+**To see whether a cut is too near, move it outward once and compare the peak.** Solve a second, larger piece with elements of the same size, then:
+
+    change = compare_submodel_stress_3d(near, far, position=points)      # (P, 3) in m, points in both pieces
+    print(change.relative_peak_change)
+
+If the peak changes by more than you can accept, the cut was too near. **If it does not change, the global model can still be wrong**, because both
+pieces inherit its error. In development runs with quadratic global meshes, near cuts changed the peak by 1 to 11 % and far ones by 0.2 %. With a
+linear global mesh it changed by 0.2 % while the stress was 55 % wrong.
 
 Above 0.3 on a cut the solve gives a `SubmodelCutWarning`. Without a warning the result can still be poor. In development runs on a
 twisted cantilever:
