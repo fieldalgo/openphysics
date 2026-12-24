@@ -665,3 +665,6 @@ residuals, and p from a Monte Carlo of the same ratio under a projection built f
 | C9 | exact data, a document's solver noise, too few rows or degrees of freedom | not tested, with the reason; no warning | met |
 | C13 | the moment approximation against the exact p at 4,000 and 5,000 rows (line, exponential, two curves) | within 10 % for p in [1e-4, 0.1] | largest deviation about 1 % (two curves); about 1e-5 for one curve |
 | C14 | a quadratic truth fitted by a line, white noise σ 0.02, n = 100 | the warning, naming both causes | fired (d 0.428); the runs test fired (p 2.3e-10), the χ² misfit fired (p 9.4e-48), R² = 0.9966 did not |
+| K59 | an injected fault: a parameter's column kept in the null's projection while it sits at its bound | caught by C1b | **registered, not met**: C1b's bound configuration moves p by less than the Monte Carlo tolerance, so the fault is not caught |
+
+K59, why C1b does not catch the fault: in C1b's configuration with a parameter at its bound, keeping that parameter's column in the projection moves p by less than the Monte Carlo tolerance of the comparison.
