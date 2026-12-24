@@ -2559,8 +2559,11 @@ curved edges is not seen.
 
 `max_von_mises_without_flat_pa` is **the largest without near-flat elements, not the right value**. On finer meshes of two parts
 the largest stress fell below it. It can also be too low: on another part it was 0.972 MPa, and the largest at a third of the
-size was 1.143 MPa, at another place. To check a largest stress, solve again with a smaller mesh size. At a sharp inner corner it
-may keep growing.
+size was 1.143 MPa, at another place. To check a largest stress, give the faces at
+that place a smaller mesh size and solve again. A smaller target size alone may leave the elements beside a thin wall as they are:
+on NIST CTC-03 rc, whose largest stands at a relief cut in a sheet of 1.9 mm, 15.1, 10 and 7.5 mm give 1,160, 1,135 and 1,265 MPa,
+while 1 and 0.0625 mm on the cut's two faces give 1,554 and 2,884 MPa. **At a sharp inner corner the stress keeps growing as the
+mesh gets finer and has no final value.** Give the corner its real radius.
 
 ### 22.2 When it is written
 
