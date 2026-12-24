@@ -159,7 +159,9 @@ def test_the_exact_fields_of_the_cases_solve_their_equations():
 SECTORS = {("stress", "steel"): documents.E_STEEL, ("stress", "soft"): documents.E_SOFT, ("heat flux", "steel"): 10.0}
 #: what the registered documents got: two that should be "unbounded" are at the right line, but their peak grew too little
 LATE = {"L prism, thin", "clamped bar"}
-STIFF = {"L prism", "L prism, thin", "clamped bar"}
+#: linear tetrahedra too stiff. The last four are told since 2026-12-24 by the energy without the even strain: their largest difference from ten-node
+#: tetrahedra on the same mesh is 5, 17, 6 and 14 % of the largest displacement
+STIFF = {"L prism", "L prism, thin", "clamped bar", "inclusion", "two layers", "cylindrical hole", "roller on a re-entrant face"}
 ROUND = {"spherical cavity", "cylindrical hole"}                      # the coarse mesh loses over 2 % of the round hole
 
 
