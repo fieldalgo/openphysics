@@ -149,7 +149,8 @@ once.
 `concentration` (species × nodes; in a transient run, times × species × nodes, the first the initial state),
 `reaction_rate_density` (reactions × nodes, mol/(m^3 s), of the last state) and, with an enthalpy,
 `heat_source_density` (W/m^3). The summary gives, per species, the engine's balance (diffusive and advective inflow
-per boundary, production, accumulation and the closure, per metre of depth), the minimum concentration and the count
+per boundary, production, accumulation and the closure, per metre of depth; of a transient run also `first_instant_inflow`, the part of
+`diffusive_inflow` that the prescribed boundaries take up at the first time where the initial concentration differs), the minimum concentration and the count
 of negative nodes, the largest cell Péclet number, and the Newton iterations or the accepted and rejected steps.
 With a `flow` block, `fields.npz` also holds `edges`, the flow's `velocity` at the P2 degrees of freedom (nodes, then
 edge midpoints) and its `pressure` at the nodes, and the summary has a `flow` block with the reports above, so the
