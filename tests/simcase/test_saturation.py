@@ -1,0 +1,76 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+"""``W-SATURATION``: a constant permeability past the flux density where real iron is saturated (``simcase.saturation``)."""
+import copy
+import json
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+from simcase import Document, run
+from simcase.saturation import CODE, saturation_notes
+
+EXAMPLES = Path(__file__).resolve().parents[2] / "examples" / "simcase"
+
+
+def solenoid(amperes, permeability=1000, unit=1.0):
+    """A long iron rod in a coil, every side natural: H = I / length in the rod B = mu0 mu_r H."""
+    side = {"dimension": "axisymmetric", "length_unit": "mm", "background": {"material": "air"},
+            "domain": {"xmin": 0, "xmax": 6 * unit, "ymin": 0, "ymax": 10 * unit},
+            "features": [{"name": "rod", "type": "rect", "x": 0, "y": 0, "w": 5 * unit, "h": 10 * unit, "material": "iron"},
+                         {"name": "coil", "type": "rect", "x": 5 * unit, "y": 0, "w": unit, "h": 10 * unit, "material": "air"}]}
+    return {"openphysics": "0.3", "name": "solenoid", "geometry": {"version": 1, "components": {"c": side}},
+            "materials": {"air": {"relative_permeability": 1}, "iron": {"relative_permeability": permeability}},
+            "physics": {"field": {"type": "em.magnetostatics2d", "conductors": {"coil": {"region": "coil", "current": f"{amperes * unit!r} A"}}}},
+            "mesh": {"element_size": f"{unit / 4} mm"}, "study": {"type": "single"}, "results": {"save_fields": False, "plots": False}}
+
+
+def told(data):
+    result = run(Document.from_dict(data), verbose=False)
+    return result, [d for d in result.summary()["diagnostics"] if d["code"] == CODE]
+
+
+@pytest.mark.parametrize("unit", [1e-3, 1.0, 1e4])
+def test_a_rod_is_told_above_two_tesla_at_any_size(unit):
+    """B = mu0 1000 I / 10 mm: 3.1 T at 25 A and 1.9 T at 15 A."""
+    result, note = told(solenoid(25.0, unit=unit))
+    assert [d["path"] for d in note] == ["materials.iron.relative_permeability"]
+    size = np.linalg.norm(result.magnetic_flux_density, axis=1)
+    assert size.max() == pytest.approx(4e-7 * np.pi * 1000 * 25 / 0.01, rel=0.03)
+    assert f"up to {size.max():.3g} T" in note[0]["message"] and "100 % of region 'rod'" in note[0]["message"]
+    assert "r = " in note[0]["message"] and "bh_model" in note[0]["message"]
+    assert told(solenoid(15.0, unit=unit))[1] == []
+
+
+def test_a_material_below_a_hundred_and_the_accept():
+    assert told(solenoid(500.0, permeability=50))[1] == []
+    data = solenoid(25.0)
+    data["physics"]["field"]["accept"] = {CODE: "an iron-cobalt pole"}
+    assert told(data)[1][0]["acknowledged"] == "an iron-cobalt pole"
+
+
+def test_a_corner_is_not_a_saturated_region():
+    field, volume = np.zeros((1000, 2)), np.ones(1000)
+    field[:, 0] = 1.0
+    field[:9] = 5.0
+    given = dict(relative_permeability={"core": 500.0}, volume=volume, centers=np.zeros((1000, 2)), regions=np.zeros(1000, dtype=int),
+                 region_names=["core"], region_materials={"core": "iron"}, axes=("x", "y"), advice="")
+    assert saturation_notes(field, **given) == []
+    field[:10] = 5.0
+    assert len(saturation_notes(field, **given)) == 1
+
+
+def test_the_iron_rod_example_in_3d():
+    """H0 = 2e4 A/m: a constant 1000 gives 25 T where the example's curve gives 1.44 T."""
+    meshloom = pytest.importorskip("meshloom")
+    if not meshloom.kernel_available():
+        pytest.skip("meshloom's compiled kernel is not built in this environment")
+    curve = json.loads((EXAMPLES / "magnetostatics_iron_rod_in_solenoid.json").read_text())
+    constant = copy.deepcopy(curve)
+    constant["materials"]["iron"] = {"relative_permeability": 1000}
+    assert told(curve)[1] == []
+    note, = told(constant)[1]
+    assert note["path"] == "materials.iron.relative_permeability" and "Give the material its B-H curve" in note["message"]
+    constant["physics"]["field"]["coils"]["solenoid"]["current"] = "0.5 A"
+    assert told(constant)[1] == []
