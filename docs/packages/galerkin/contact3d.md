@@ -170,7 +170,7 @@ It also has `contact`, one `ContactSurface3DResult` per pair, and:
   **The elements below the surface count too**: a surface of 8 to 24 elements over bodies one element deep, to a depth of half the contact
   width, gave pressures 1.1 to 1.5 times Hertz's, and less than one element up to 3 times. Fewer than 2 elements to that depth raise
   `ContactPressureWarning` and less than 1 `CoarseContactWarning`, so refine both bodies to a depth of half the contact width, not only
-  their surfaces. Neither count sees bending or other deformation elsewhere in the bodies, which can put the force further off.
+  their surfaces. The count takes the coarser of the two surfaces when the master is elastic. Neither count sees bending or other deformation elsewhere in the bodies, which can put the force further off.
   Flat contact in which every slave node is active is never reported. No warning does not mean a converged force: compare two meshes.
 - **Rounding in a slender body is neither corrected nor reported.** `solve_elasticity_3d` does both
   ([rounding in slender bodies](elasticity3d.md#rounding-in-slender-bodies)); the contact solves do not. Cantilevers of 40 cells
