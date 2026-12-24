@@ -1518,6 +1518,7 @@
 {"code": "E-CONTRACT", "kind": "refused", "message": "fsi.steady2d takes no fluid traction: a fluid boundary without data is stress free", "pattern": "physics.*{fsi.steady2d}.traction", "physics_kind": "fsi2d"},
 {"kind": "enum", "pattern": "physics.*{fsi.steady2d}.type", "physics_kind": "fsi2d", "required": true, "values": ["fsi.steady2d"]},
 {"code": "E-CONTRACT", "kind": "refused", "message": "fsi.steady2d takes it from materials.<m>", "pattern": "physics.*{fsi.steady2d}.youngs_modulus", "physics_kind": "fsi2d"},
+{"kind": "accept", "pattern": "physics.*{fsi.steady3d}.accept", "physics_kind": "fsi3d"},
 {"code": "E-CONTRACT", "kind": "refused", "message": "fsi.steady3d's engine takes no body force on the fluid or the solid", "pattern": "physics.*{fsi.steady3d}.body_force_density", "physics_kind": "fsi3d"},
 {"code": "E-CONTRACT", "kind": "refused", "message": "fsi.steady3d has no start", "pattern": "physics.*{fsi.steady3d}.consistent_start", "physics_kind": "fsi3d"},
 {"kind": "enum", "pattern": "physics.*{fsi.steady3d}.coupling", "physics_kind": "fsi3d", "values": ["iqn-ils", "aitken"]},

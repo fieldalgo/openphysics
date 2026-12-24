@@ -1012,3 +1012,29 @@ def test_l5_the_engines_thin_solid_warning_is_carried_as_the_same_code():
         w.warn("the solid has a tetrahedron 8.45 times as long as it is thick (above 4.5): ...", UserWarning)
     fsi3d.carry_warnings(doc, caught)
     assert [d.code for d in doc.diagnostics] == ["W-FSI3D-THIN-SOLID"]
+
+
+def _strict_exit(tmp_path, label, data):
+    import contextlib
+    import io
+    from simcase.cli import main
+    doc = tmp_path / f"{label}.json"
+    doc.write_text(json.dumps(data), encoding="utf-8")
+    with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+        return main(["run", "--strict", str(doc), "--out", str(tmp_path / f"{label}_out")])
+
+
+def test_l4_the_run_warnings_fail_strict(tmp_path, monkeypatch):
+    """L4 (registered before the fix): `simcase run --strict` exits 3 on W-FSI3D-BALANCE (F1 raised above its bound by
+    a patch) and on W-FSI3D-SQUEEZED-CELLS (the engine's threshold patched above the layer's smallest volume ratio),
+    as on the other kinds' run warnings; the layer example itself exits 0. Before: 0 for both warnings."""
+    assert _strict_exit(tmp_path, "plain", layer()) == 0
+    original = fsi3d.interface_balance
+    with monkeypatch.context() as m:
+        m.setattr(fsi3d, "interface_balance", lambda *a, **k: {**original(*a, **k), "F1": 1e-9})
+        assert _strict_exit(tmp_path, "balance", layer()) == 3
+    with monkeypatch.context() as m:
+        m.setattr(engine, "SQUEEZE_WARNING", 1.01)
+        assert _strict_exit(tmp_path, "squeezed", layer()) == 3
+        accepted = layer(accept={"W-FSI3D-SQUEEZED-CELLS": "the layer is meant to be squeezed"})
+        assert _strict_exit(tmp_path, "accepted", accepted) == 0

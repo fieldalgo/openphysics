@@ -165,7 +165,9 @@ of reach. The summary's `estimate` holds the estimates beside the measured solve
   - the engine's `"direct"` memory warning;
   - any other engine warning, as `W-FSI3D-ENGINE` in the engine's words.
 
-  A refusal of a failed solve repeats the warnings of its run.
+  A refusal of a failed solve repeats the warnings of its run. Every `W-FSI3D-` warning is a diagnostic of the
+  document, so `simcase run --strict` exits 3 on it (the results are written) unless `physics.<name>.accept` names
+  the code with a reason, `{"W-FSI3D-SQUEEZED-CELLS": "..."}`, which acknowledges it.
 - **`I-FSI3D-NO-STABILITY-CHECK`** (info) is in every result. The coupling finds a steady fixed point; whether it
   is a stable state is not checked.
 - **`W-FSI3D-THIN-SOLID`**, before the solve, at `solid_regions`: a solid tetrahedron flatter than the engine's
@@ -259,6 +261,7 @@ failed before its fix; the value it gave then is in brackets.
 | L1, post hoc: a channel of width 0.5 m with symmetry sides, otherwise the same, 0.5 m cells | floor and lid together carry p A less ∫ρ(u·∇)u dx, within 1e-3 of p A | 2.0e-7 (before: 287.0 N of 345.4 N) | met |
 | L3: a fluid layer at rest between two blocks pressed apart by p = 1000 Pa on the fluid's sides (net interface force zero) | F1 ≤ 1e-10, F2 ≤ 1e-9, F4 ≤ 1e-8, no `W-FSI3D-BALANCE`; interface u_z within 1e-6 of the confined compression | F2 3.5e-16, F4 7.3e-17; u_z 4.5e-14 (before, scaled by the net force: F2 3.91, F4 0.809 and the warning) | met |
 | L5: the layer example with its block 0.05 m thick under 0.5 m cells (measure 8.45) | `W-FSI3D-THIN-SOLID` before the solve, with the measure; the layer (2.65) and plate (3.55) examples do not warn | as registered (before: the info `I-FSI3D-THIN-SOLID` "bending is represented" on the thin block and on the plate example, and the engine's warning as `W-FSI3D-ENGINE` in a run) | met |
+| L4: `simcase run --strict` on the layer example with `W-FSI3D-BALANCE` (F1 raised by a patch) and with `W-FSI3D-SQUEEZED-CELLS` (the engine's threshold patched above the smallest volume ratio) | exit 3; the layer example itself and an accepted warning exit 0 | as registered (before: exit 0 with either warning) | met |
 | L2: the duct of L1 at 0.5 m cells | F4 ≤ 1e-8 and no `W-FSI3D-BALANCE` | 1.0e-15 (before: 0.167, the traction load at the inlet's edges counted twice) | met |
 
 The duct's walls meet along its four edges. There each wall's force leaves out the other wall's discrete traction,
