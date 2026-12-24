@@ -516,6 +516,26 @@ def _constant_linear_segment_log(z):
     entry[regular]=(x+.5-x*(x+1)*(np.log(x+1)-np.log(x))).real
     out[near]=entry;return out
 
+_FAR_SERIES=np.array([[(-1.)**(k+1)/(k*(k+1)),(-1.)**(k+1)/((k+1)*(k+2))] for k in range(48,0,-1)])[:,:,None]
+
+
+def _constant_segment_logs(z):
+    """(_constant_segment_log(z), _constant_linear_segment_log(z)) to the last bit, for a vector z.
+
+    The two far series are summed together, so a call on a few points costs one loop, not two."""
+    z=np.asarray(z,dtype=complex);far=abs(z)>2;out=np.empty((2,len(z)))
+    reciprocal=1/z[far];series=np.zeros((2,len(reciprocal)),dtype=complex)
+    for coefficients in _FAR_SERIES:
+        series+=coefficients
+        np.multiply(reciprocal,series,out=series)
+    out[0,far]=np.log(z[far]).real+series[0].real
+    out[1,far]=series[1].real
+    near=~far
+    if near.any():
+        out[0,near]=_constant_segment_log(z[near]);out[1,near]=_constant_linear_segment_log(z[near])
+    return out
+
+
 def power_panel_linear_constant_log(a,b,offset,exponent):
     """Two physical linear modes on a power target and a constant source.
 
@@ -565,6 +585,7 @@ cached_graded_rule = _cached_graded_rule
 cached_power_rule = _cached_power_rule
 constant_linear_segment_log = _constant_linear_segment_log
 constant_segment_log = _constant_segment_log
+constant_segment_logs = _constant_segment_logs
 frozen = _frozen
 graded_power_rule = _graded_power_rule
 length = _length
