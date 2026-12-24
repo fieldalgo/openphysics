@@ -5,36 +5,22 @@
 Studio 작업 공간을 설치하고, 실리콘 도파관 설계 두 개를 만들어 비교한 뒤, 재시작해도
 작업이 남게 합니다. 전체 설명은 [작업 공간 안내](workspace.md)에 있습니다.
 
-OpenPhysics 0.0.2는 아직 PyPI에 없습니다(빈 `0.0.1` 이름 예약만 있음). 그래서 저장소에서
-만든 wheel 파일 폴더(*wheelhouse*)로 설치합니다. NumPy·FastAPI 같은 다른 패키지는 PyPI에서
-받으므로 설치하는 동안 인터넷이 필요합니다.
+모두 PyPI에서 받으므로 설치하는 동안 인터넷이 필요합니다.
 
-## 1. wheelhouse 받기
-
-저장소가 있는 사람이 안내받은 커밋에서 한 번 만듭니다.
-
-```sh
-git clone https://github.com/fieldalgo/openphysics.git
-cd openphysics
-git checkout <commit>
-python3.12 -m venv ../op-build
-../op-build/bin/python -m pip wheel --no-deps -w ../wheelhouse packages/galerkin packages/meshine packages/physmat packages/simcase packages/gmshio packages/galerkin-refsol packages/sipi packages/openphysics
-```
-
-`wheelhouse` 폴더를 홈 폴더로 복사합니다.
-
-## 2. 설치
+## 1. Python 준비
 
 [python.org](https://www.python.org/downloads/)의 Python 3.12 이상이 필요합니다(macOS는
 `brew install python@3.12`도 됩니다). 버전 확인을 먼저 하는 이유는, 낮은 Python이면
 분명한 메시지로 멈추게 하기 위해서입니다. pip도 그 Python에서는 고정한 버전을 거부합니다.
+
+## 2. 설치
 
 Linux와 macOS:
 
 ```sh
 python3.12 -c "import sys; assert sys.version_info >= (3, 12), sys.version"
 python3.12 -m venv ~/op-studio
-~/op-studio/bin/python -m pip install --find-links ~/wheelhouse "openphysics==0.0.2"
+~/op-studio/bin/python -m pip install "openphysics==0.0.2"
 ~/op-studio/bin/openphysics --help
 ```
 
@@ -44,7 +30,7 @@ Windows(PowerShell. 환경의 프로그램을 직접 부르므로 활성화 스�
 ```powershell
 py -3.12 -c "import sys; assert sys.version_info >= (3, 12), sys.version"
 py -3.12 -m venv "$HOME\op-studio"
-& "$HOME\op-studio\Scripts\python.exe" -m pip install --find-links "$HOME\wheelhouse" "openphysics==0.0.2"
+& "$HOME\op-studio\Scripts\python.exe" -m pip install "openphysics==0.0.2"
 & "$HOME\op-studio\Scripts\openphysics.exe" --help
 ```
 
