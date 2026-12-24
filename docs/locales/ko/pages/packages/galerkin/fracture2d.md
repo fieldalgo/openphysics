@@ -94,6 +94,20 @@ tip.j_integral, tip.opening_stress_intensity_factor, tip.sliding_stress_intensit
   - 둘 다 δ에 비례하며, δ = 1e-9 R에서는 그 크기의 1e-9보다 작습니다.
 - 두 하중의 K가 부분적으로 상쇄되는 경우 J와 (K_I² + K_II²)/E′의 차이가 몇 퍼센트가 될 수 있습니다. 작은 J에 대한 상대값이기 때문입니다.
 
+## 메시가 충분히 촘촘한가
+
+`crack_tip_error_estimate(result, mesh, position=..., crack_direction=..., youngs_modulus=..., poisson_ratio=..., plane=...,
+integration_annulus_radii=..., prescribed_displacement=supports)`는 메시 때문에 K_I과 K_II가 얼마나 틀렸는지 어림합니다. (고리 수, 2) 모양의
+배열 둘을 N/m^(3/2)로 돌려주며, 열은 K_I과 K_II입니다.
+
+- K는 변위의 선형 범함수입니다. 그래서 K의 오차는 두 오차의 에너지 곱입니다. 하나는 풀이의 오차, 다른 하나는 그 범함수를 하중으로 준 풀이의
+  오차입니다. 둘 다 응력의 절점 평균에서 응력을 뺀 것으로 잡습니다.
+- 첫 배열 `sums`는 모든 삼각형의 곱을 더한 값입니다. 부호는 정확한 값에서 계산한 값을 뺀 것과 같습니다.
+- 둘째 배열 `sizes`는 그 절댓값을 더한 값입니다. `sums`의 여러 배이면 오차의 몫끼리 지워지는 것이고, `sums`가 말해 주는 것이 적습니다.
+- 지표이지 상한이 아닙니다. [`edge_crack` 문서](../simcase/mechanics2d.md#균열에-비해-성긴-격자)의 모서리 균열에서 K_I의 오차는 대개 `sums`의
+  1.4–2.2배였습니다. 그 문서는 1.5 |`sums`| + 0.4 `sizes`로 경고합니다.
+- 몸 전체의 강성을 한 번 더 분해합니다. 몸 전체가 한 재료이고 열변형이 없어야 합니다.
+
 ## 한계
 
 - 2D, P1, 작은 변형, 끝 둘레의 균질 등방 선형 탄성, 고리 안의 곧은 균열입니다.

@@ -94,6 +94,20 @@ The thermal path's own limits:
   - Both scale with δ: at δ = 1e-9 R they are below 1e-9 of those scales.
 - Where two loads' K partly cancel, J against (K_I² + K_II²)/E′ can differ by a few percent, because the difference is relative to a small J.
 
+## Is the mesh fine enough?
+
+`crack_tip_error_estimate(result, mesh, position=..., crack_direction=..., youngs_modulus=..., poisson_ratio=..., plane=...,
+integration_annulus_radii=..., prescribed_displacement=supports)` estimates how far K_I and K_II are off because of the mesh. It
+returns two arrays of shape (annuli, 2), in N/m^(3/2), with a column each for K_I and K_II.
+
+- K is a linear functional of the displacement. Its error is therefore the energy product of two errors: that of the solution, and that
+  of the solution loaded by the functional. Each is taken as the nodal average of the stress less the stress.
+- The first array, `sums`, adds the products of all triangles. It has the sign of the exact value less the computed one.
+- The second, `sizes`, adds their absolute values. Where it is many times `sums`, parts of the error cancel and `sums` says little.
+- It is an indicator, not a bound. On the edge cracks of the [`edge_crack` documents](../simcase/mechanics2d.md#grids-too-coarse-for-the-crack), the
+  error of K_I was mostly 1.4 to 2.2 times `sums`. Those documents warn on 1.5 |`sums`| + 0.4 `sizes`.
+- It factors the stiffness of the whole body once more. It takes one material in the whole body and no thermal strain.
+
 ## Limits
 
 - 2D, P1, small strain, homogeneous isotropic linear elasticity around the tip, a straight crack inside the annulus.
