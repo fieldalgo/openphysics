@@ -1123,11 +1123,11 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # W-WAVEFORM-SAMPLING, W-POTENTIAL-JUMP, W-CHARGE-REVERSAL and W-QUASISTATIC of the electroquasistatics documents: 249
     # until then.
     # W-HEAT-CAPACITY-RANGE, W-TEMPERATURE-EXCURSION, W-LOAD-RESOLUTION and W-ADVECTED-REGIONS of the transient
-    # conjugate heat documents: 274 and 179 until then.
-    assert len(codes) == 278
+    # conjugate heat documents: 274 and 179 until then; and I-INITIAL-JUMP of the same documents: 37 infos until then.
+    assert len(codes) == 279
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 58
     assert sum(1 for c in codes.values() if c["severity"] == "warning") == 183
-    assert sum(1 for c in codes.values() if c["severity"] == "info") == 37
+    assert sum(1 for c in codes.values() if c["severity"] == "info") == 38
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
         assert c["en"] and c["ko"]

@@ -159,9 +159,9 @@ def validate(doc) -> None:
         common.refuse(f"results.plots: {TYPE} is headless; set results.plots to false", "results.plots")
 
 
-def validate_entry(doc, type_name=TYPE, every_material=("thermal_conductivity",), limits=LIMITS) -> None:
-    """The document of ``type_name`` without its study: ``every_material`` lists what every material must give (the
-    transient kind adds volumetric_heat_capacity)."""
+def validate_entry(doc, type_name=TYPE, every_material=("thermal_conductivity",), limits=LIMITS) -> list:
+    """The document of ``type_name`` without its study: ``every_material`` lists what every material must give.
+    Returns the materials its regions use."""
     from .thermal_regions import (boundary_names, default_boundaries_03, exterior_sides, handoff_03,
                                   mesh_controls_03, region_geometry_03, region_materials_table_03,
                                   region_mesh_settings_03, region_source_03, sides_03)
@@ -220,6 +220,7 @@ def validate_entry(doc, type_name=TYPE, every_material=("thermal_conductivity",)
     sides_03(p, name, sides, boundary_names(h))
     default_boundaries_03(doc, name, p, sides, h)
     _refuse_inlet_without_temperature(p, path, h=h)
+    return used
 
 
 #: the outward normal of each domain side

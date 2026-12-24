@@ -5,7 +5,7 @@
 document.
 
 The document is that of ``thermal.conjugate2d`` (a format 0.3 document with one version 1 ``2d`` component, fluid
-and solid regions, the ``flow`` block and the heat keys), with a transient study, ``{"type": "transient", "time":
+regions and any solid regions, the ``flow`` block and the heat keys), with a transient study, ``{"type": "transient", "time":
 [...]}``, and ``initial_temperature`` (a temperature, the affine object of ``thermal.transient2d`` or one value per
 region). The flow is solved first, steady, on the fluid regions exactly as ``thermal.conjugate2d`` prepares it (the
 fluid–solid wall ``interface``, unnamed fluid borders at rest); the heat, ``rho_c (dT/dt + u . grad T) - div(k grad
@@ -41,6 +41,8 @@ FLOW_MODELS = steady.FLOW_MODELS
 TRANSIENT_KEYS = ("initial_temperature", "time_stepping", "relative_tolerance", "temperature_tolerance")
 #: a step ends on an output time within this share of the run (the engine lands its steps on them)
 STEP_MATCH = 1e-9
+#: I-INITIAL-JUMP above this share of the temperatures' size
+INITIAL_JUMP_SHARE = 1e-9
 
 LIMITS = ("constant properties, laminar flow solved once and steady, no buoyancy, boundary data constant in time, "
           "planar 2d (thermal.transient_conjugate2d solves the steady flow first and then the heat in time, one way)")
@@ -106,7 +108,14 @@ def study_times(doc) -> np.ndarray:
 def validate(doc) -> None:
     if doc.si is None:
         common.refuse(f'{TYPE} reads format 0.3 documents only ("openphysics": "0.3")', "openphysics", "E-FORMAT")
-    steady.validate_entry(doc, TYPE, ("thermal_conductivity", "volumetric_heat_capacity"), LIMITS)
+    used = steady.validate_entry(doc, TYPE, ("thermal_conductivity",), LIMITS)
+    for m in used:
+        if "volumetric_heat_capacity" not in doc.si["materials"][m]:
+            at = f"materials.{m}.volumetric_heat_capacity"
+            common.refuse(f"{at}: {TYPE} stores heat in every region, so the material {m!r} needs its "
+                          "volumetric_heat_capacity (thermal.conjugate2d, steady, runs without it)", at,
+                          "E-PROPERTY-MISSING")
+        steady._constant(doc, m, "volumetric_heat_capacity", TYPE, LIMITS)
     name, p, path = common.entry(doc)
     study_times(doc)
     for key in ("prescribed_temperature", "inward_heat_flux"):
@@ -168,11 +177,32 @@ class TransientPrepared:
         return getattr(self.steady, name)
 
 
+def _shared_point_refusals(boundary, values, path, what, settled=lambda value: False):
+    """Two names of ``values`` whose nodes (``boundary[name]``) meet must give the same value, unless one of them is
+    ``settled`` (a wall at rest, which the canonical order puts first): no name order may decide between two values.
+    Refused at the later name in name order, naming both."""
+    names = sorted(n for n in values if n in boundary)
+    nodes = {n: set(np.asarray(boundary[n], dtype=int).ravel().tolist()) for n in names}
+    for i, a in enumerate(names):
+        for b in names[i + 1:]:
+            if values[a] == values[b] or settled(values[a]) or settled(values[b]) or not nodes[a] & nodes[b]:
+                continue
+            at = f"{path}.{b}"
+            common.refuse(f"{at}: {b!r} ({values[b]}) and {a!r} ({values[a]}) meet at a point and give it different "
+                          f"{what}; the kind lets no name order decide between them: give one name or the same value, or "
+                          "end one of them a cell before the other meets it", at)
+
+
 def prepare(doc, meshed=None) -> TransientPrepared:
     """The split meshes, the flow arguments and the transient heat arguments; ``meshed`` = ``conjugate_heat2d_mesh(doc)``
     reuses a region mesh."""
     _name, p, path = common.entry(doc)
     prep = steady.prepare(doc, meshed, canonical=True)
+    velocities = {tag: tuple(float(c) for c in v) for tag, v in p["flow"]["prescribed_velocity"].items()}
+    _shared_point_refusals(prep.fluid_mesh.boundary, velocities, f"{path}.flow.prescribed_velocity", "velocities",
+                           settled=lambda v: not any(v))
+    _shared_point_refusals(prep.mesh.boundary, {t: float(v) for t, v in (p.get("prescribed_temperature") or {}).items()},
+                           f"{path}.prescribed_temperature", "temperatures")
     materials = doc.si["materials"]
     order = int(p.get("element_order", 2))
     kwargs = dict(prep.heat_kwargs)
@@ -343,7 +373,8 @@ class TransientConjugateRunResult:
         gap = totals["stored_heat"] - (totals["generated_heat"] + totals["reaction_heat"]
                                        - totals["outward_prescribed_heat"] - totals["outward_convective_heat"]
                                        - totals["advective_heat"])
-        return {"totals": totals, "balance_closure": closure, "relative_closure": abs(gap) / scale, "intervals": per}
+        return {"totals": totals, "balance_closure": closure, "relative_closure": abs(gap) / scale,
+                "largest_total": scale, "intervals": per}
 
     def add_warnings(self):
         from physmat.units import Diagnostic
@@ -374,6 +405,14 @@ class TransientConjugateRunResult:
                                     "outflow condition (zero conductive flux) gives, not a value you chose"))
         self.warnings = notes
         self.doc.diagnostics.extend(notes)
+        jump = float(h.initial_prescribed_mismatch)
+        span = float(np.ptp(np.asarray(h.temperature)))
+        if jump > INITIAL_JUMP_SHARE * max(span, float(np.max(np.abs(h.temperature)))):
+            self.doc.diagnostics.append(Diagnostic(
+                "I-INITIAL-JUMP", f"{path}.initial_temperature",
+                f"the initial temperature differs from a prescribed temperature at the first study time by up to "
+                f"{jump:.6g} K: the prescribed value holds from the start and the free nodes keep the initial field, so "
+                "the first steps carry the run's largest error (the adaptive steps start small to follow it)"))
 
     def result_lines(self) -> list:
         h = self.heat
@@ -467,9 +506,11 @@ class TransientConjugateRunResult:
                "energy": {"totals_per_depth": {k: vo(v, heat_unit) for k, v in energy["totals"].items()},
                           "balance_closure_per_depth": vo(energy["balance_closure"], heat_unit),
                           "relative_closure": energy["relative_closure"],
+                          "largest_total_per_depth": vo(energy["largest_total"], heat_unit),
                           "intervals_per_depth": [{k: vo(v, heat_unit) for k, v in row.items()}
                                                   for row in energy["intervals"]]},
                "temperature_excursion": vo(float(h.temperature_excursion), "temperature"),
+               "initial_prescribed_mismatch": vo(float(h.initial_prescribed_mismatch), "temperature"),
                "volumetric_flow_rate_per_depth": {t: vo(v["flow"], "volumetric_flow_rate_per_depth")
                                                   for t, v in flows.items() if t != INTERFACE},
                "prescribed_flow": flow2d.flow_rate_values(self.prescribed_flow(flows)),

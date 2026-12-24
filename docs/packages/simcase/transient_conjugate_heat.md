@@ -67,8 +67,16 @@ given as a result (`transient_flow`, `flow_result`), `breakpoint_times` and `tim
 engine's), `restart`, and the steady kind's refusals (radiation, natural convection, buoyancy, turbulence).
 
 No key order of the document decides anything. A point that two velocity names share takes the value of the names at
-rest (the walls) first and then the others, each group in name order; the heat maps are read in name order. The steady
-kind keeps the order written (its page says so).
+rest (the walls) first, and an inlet beside a wall keeps the flow it asks for through the midpoint correction of the
+flow kinds (the edge at the corner carries 5/4 of its velocity along the normal). Two inlets with different non-zero
+velocities that meet at a point are refused, naming both, and so are two prescribed temperatures with different
+values; the way out is one name, the same value, or one of them ending a cell before the other. The heat maps are read
+in name order. The steady kind keeps the order written (its page says so).
+
+A fluid region is required; solids are not. An initial temperature that differs from a prescribed one at the first
+study time is taken: the prescribed value holds from the start, the free nodes keep the initial field, and
+`I-INITIAL-JUMP` at `physics.<name>.initial_temperature` names the largest difference, since the first steps then
+carry the run's largest error.
 
 ## Results
 
@@ -91,21 +99,30 @@ The steady kind's `W-CELL-PECLET-UNSTABILIZED`, `W-CELL-PECLET-P1-SUPG`, `W-BACK
 `W-HEAT-CAPACITY-RANGE` (a volumetric heat capacity outside 1e2 to 1e7 J/(m³ K)), `W-TEMPERATURE-EXCURSION` (a
 temperature at an output time outside the range the data allow, likely an oscillation), `W-LOAD-RESOLUTION` and
 `W-ADVECTED-REGIONS`. A document's loads are constant in time and its flow is zero in the solids, so the last two come
-only from direct engine calls. `run --strict` fails on each; `physics.<name>.accept` acknowledges each.
+only from direct engine calls. A warning of a class no table knows arrives as `W-ENGINE` with its class name. `run
+--strict` fails on each; `physics.<name>.accept` acknowledges each.
 
 ## Validation
 
-Registered before the kind was written (2026-12-24); each test failed before its code.
+Registered before the kind was written (2026-12-24); each test failed before its code. K1 to K7 were judged against
+that text; amendment 1 (after the review) added K1b, K9, the tolerances of K2, the refusals of K4, the `W-ENGINE`
+case of K5 and the largest total of K6, registered after K1 to K7 had been run and before its own cases were.
 
 | Criterion | Gate | Measured |
 | --- | --- | --- |
 | K1 the run is the engine: temperatures at every output, the K1 channel, P1 and P2, against `solve_transient_conjugate_heat` called with arguments written in the test | bit for bit | bit for bit |
-| K2 a long run (t_end = 20 L²/α_min, L = 2 mm, water) ends at `thermal.conjugate2d` on the same document, P2 | max \|ΔT\| ≤ 1e-3 of the steady rise | 4.0e-11 of 11.0 K |
+| K1b a document in mm, °C, minutes and W/cm³, flow driven by a traction, against the engine called with SI numbers written in the test (flow solved by the test too) | bit for bit; mean velocity above 1 mm/s | bit for bit |
+| K2 a long run (t_end = 20 L²/α_min = 557.3 s, L = 2 mm the water gap, α_min water's) ends at `thermal.conjugate2d` on the same document, P2, at relative tolerances 1e-4 and 1e-6 | max \|ΔT\| ≤ 1e-3 of the steady rise | 4.10e-11 and 4.02e-11 of 11.0 K |
 | K3 a fluid border no flow key names is a wall | \|u\| ≤ 1e-12 max \|u\| on it; inlet = outlet to 1e-9; `I-DEFAULT-BOUNDARY` | met |
-| K4 every order of an inlet and two walls, with two orders of the heat maps | inlet flow = requested to 1e-9; temperatures bit for bit | met; with the steady kind's written order the temperatures differ by up to 2e-5 K |
+| K4 every order of an inlet and two walls, with two orders of the heat maps | inlet flow = requested to 1e-9 (with the midpoint correction); temperatures bit for bit | met; with the steady kind's written order the temperatures differ by up to 2e-5 K |
+| K4 two inlets at different velocities, two temperatures at different values, meeting at a point | refused, naming both, in every key order | met |
 | K5 each engine warning has its code, `accept` acknowledges it | a document per code where one exists | `W-HEAT-CAPACITY-RANGE`, `W-TEMPERATURE-EXCURSION` from documents; the other two by their table entries |
-| K6 the run totals close and add up by interval | closure ≤ 1e-9 of the largest total | 4.7e-11 (the test's 0.5 mm mesh) |
-| K7 refused keys, a steady study, a missing initial temperature or heat capacity | refused by name | met |
+| K6 the run totals close and add up by interval | closure ≤ 1e-9 of the largest total | 4.7e-11 (the test's 0.5 mm mesh); 5.7e-11 of 2.2e5 J/m on the K2 run, whose stored heat is 651 J/m |
+| K7 refused keys, a steady study, a missing initial temperature or heat capacity (naming the material) | refused by name | met |
+| K9 water at rest, 20 × 2 mm, its floor set from 300 to 320 K, against the series of the insulated slab, P2, 0.25 mm | ≤ 1e-2 of the step at 2, 5 and 10 s, every node; no node below 300 K by more than that | 1.3e-4, 1.0e-4, 2.1e-5; minimum 300.0 K |
+
+The relative closure divides by the largest run total. When every total is at rounding level (nothing is exchanged)
+it compares rounding with rounding: read the absolute `balance_closure_per_depth` then.
 
 Not checked: mesh convergence beyond the engine's page; loads that change in time (documents hold constants); a
 solid that moves with the flow; Studio, which does not open these documents.
