@@ -201,14 +201,20 @@ def test_ak8_diagnostics_of_the_example(example_run):
     limits = example_run.atmospheric_limits()
     for name in ("crest", "slope"):
         held = bool(np.any(np.asarray(example_run.solved.atmospheric_state[name])[1:] != 0))
-        assert (("I-RICHARDS-ATMOSPHERIC-LIMIT", f"physics.dam.atmospheric_boundary.{name}") in found) == held
         assert held and name in limits
+        # post hoc (review R1): a name that ran off, without resolution_check, says so as a warning in the info's place
+        ran_off = limits[name]["cumulative_runoff"] > 0
+        at = f"physics.dam.atmospheric_boundary.{name}"
+        assert (("W-RICHARDS-RUNOFF-NOT-JUDGED", at) in found) == ran_off
+        assert (("I-RICHARDS-ATMOSPHERIC-LIMIT", at) in found) == (held and not ran_off)
     assert not [d for d in example_run.doc.diagnostics if d.code in ("W-RICHARDS-PONDING", "W-RICHARDS-HEAD-NOT-LEVEL")]
     # approved answer 9 and the review (post hoc): R - E of both tables changes sign between their times 2.0 and
     # 2.01 h, and the example has a study time at each, so no step sees rain and evaporation together: no
     # W-RICHARDS-SIGN-CHANGE and no sign-change line (test_richards2d_review_atmospheric.py's AK13 has one)
     assert example_run.sign_changes() == {} and "atmospheric_sign_change_note" not in example_run.summary()
-    assert not [d for d in example_run.doc.diagnostics if d.severity == "warning"]
+    # the example accepts the runoff warning with its reason (post hoc, review R1), and raises no other warning
+    assert not [d for d in example_run.doc.diagnostics if d.severity == "warning" and not d.acknowledged]
+    assert {d.code for d in example_run.doc.diagnostics if d.severity == "warning"} == {"W-RICHARDS-RUNOFF-NOT-JUDGED"}
 
 
 # -- AK2: rain per horizontal area, projected; evaporation per surface length (post hoc, review) -------------------

@@ -18,6 +18,13 @@ the atmospheric boundary; added after the review found silent wrong answers, no 
   thick surface element supplies while a resolved surface would be limited), on the registered cases C1-C9 and
   E1-E9 (richards2d_recheck_cases.py) against their stored references. Registered, not met: C6 and C9, a rain below
   the surface soil's K_s on a body that fills (silent at errors of 14.5 % and 15.4 %).
+- AK19: the split route checks a region document's tables against its soils as run does.
+- AK22 (post hoc, review R1): the runoff on a mesh coarse at the surface. Four 1 m columns from -3 m with free
+  drainage (clay loam 15 mm/h for 2 h on 0.1 and 0.05 m elements, sandy loam 90 mm/h for 0.5 h and loam 40 mm/h for
+  1 h on 0.05 m) run off 28 to 51 % less than the reviewer's one-dimensional finite-volume reference (19.80, 11.27,
+  18.61 mm). Without resolution_check each raises W-RICHARDS-RUNOFF-NOT-JUDGED (no I-RICHARDS-ATMOSPHERIC-LIMIT);
+  with it each raises W-RICHARDS-RESOLUTION on the runoff; on 0.00625 m elements resolution_check is silent and the
+  runoff is within 3 % of the reference.
 """
 import copy
 import json
@@ -145,7 +152,8 @@ EVAPORATION = {"potential_outward_volumetric_flux": "6 mm/day", "critical_pressu
 def test_ak14_the_resolution_check_compares_a_ponding_surface_and_the_evaporated_amount(record_property):
     storm = solved(column([0, 12] + [12 + 0.25 * k for k in range(1, 9)], check=True))
     r = storm.resolution
-    assert r["applicable"] is True and r["compared"] == ["infiltrated"] and r["relative_change"] > 0
+    # post hoc (review R1): the runoff of the ponding name is compared too
+    assert r["applicable"] is True and r["compared"] == ["infiltrated", "runoff of 'top'"] and r["relative_change"] > 0
     assert storm.atmospheric_limits()["top"]["ponded_steps"] > 0
     assert not found(storm, "I-RICHARDS-FRONT-NOT-JUDGED") and storm.summary()["front_resolution_judged"] is True
     dry = solved(column([24.0 * k for k in range(6)], EVAPORATION, check=True))
@@ -269,3 +277,47 @@ def test_ak19_the_split_route_checks_a_region_document_s_tables_as_run_does():
     assert [(d.code, d.path, d.message) for d in split.doc.diagnostics] == \
         [(d.code, d.path, d.message) for d in whole.doc.diagnostics]
     assert found(split, "W-RICHARDS-STEP-PEAK")
+
+
+RUNOFF_CASES = {  # (soil, rain mm/h, hours, coarse cells over 1 m, reference runoff mm)
+    "clayloam-0.1": ("clayloam", 15, 2.0, 10, 19.80), "clayloam-0.05": ("clayloam", 15, 2.0, 20, 19.80),
+    "sandyloam-0.05": ("sandyloam", 90, 0.5, 20, 11.27), "loam-0.05": ("loam", 40, 1.0, 20, 18.61)}
+
+
+def runoff_column(key, cells=None, check=False):
+    soil, rate, hours, coarse, _ref = RUNOFF_CASES[key]
+    times = [round(k / 60, 10) for k in range(int(round(hours * 60)) + 1)]
+    data = recheck_cases().column(key, times, {"rainfall_rate": f"{rate} mm/h"}, cells=cells or coarse, h0="-3 m",
+                                  bottom="drain", soil_name=soil)
+    if check:
+        data["physics"]["col"]["resolution_check"] = True
+    return data
+
+
+def column_runoff_mm(result):
+    return float(result.solved.cumulative_runoff_per_depth["top"][-1]) / 0.05 * 1000
+
+
+@pytest.mark.parametrize("key", sorted(RUNOFF_CASES))
+def test_ak22_the_runoff_on_a_mesh_coarse_at_the_surface_is_judged(key, record_property):
+    ref = RUNOFF_CASES[key][4]
+    plain = solved(runoff_column(key))
+    low = 1 - column_runoff_mm(plain) / ref
+    assert low > 0.2, low                                                         # the review's finding
+    warned = found(plain, "W-RICHARDS-RUNOFF-NOT-JUDGED")
+    assert [d.path for d in warned] == ["physics.col.atmospheric_boundary.top"]
+    assert "resolution_check: true" in warned[0].message and "surface elements smaller" in warned[0].message
+    assert not found(plain, "I-RICHARDS-ATMOSPHERIC-LIMIT")
+    checked = solved(runoff_column(key, check=True))
+    assert not found(checked, "W-RICHARDS-RUNOFF-NOT-JUDGED") and found(checked, "I-RICHARDS-ATMOSPHERIC-LIMIT")
+    w = found(checked, "W-RICHARDS-RESOLUTION")
+    assert w and "runoff of 'top'" in w[0].message, checked.resolution
+    change = checked.resolution["runoff"]["top"]["relative_change"]
+    assert change > 0.05
+    fine = solved(runoff_column(key, cells=160, check=True))
+    fine_change = fine.resolution["runoff"]["top"]["relative_change"]
+    fine_error = column_runoff_mm(fine) / ref - 1
+    assert not found(fine, "W-RICHARDS-RESOLUTION"), fine.resolution
+    assert abs(fine_error) < 0.03, fine_error
+    report(record_property, f"ak22[{key}]", {"coarse_low": round(low, 4), "coarse_change": round(change, 4),
+                                             "fine_change": round(fine_change, 4), "fine_error": round(fine_error, 4)})
