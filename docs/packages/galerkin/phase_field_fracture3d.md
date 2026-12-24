@@ -134,8 +134,8 @@ prisms extruded from planar meshes. The 1e-6 checks of T1 use damage_tolerance 1
 | T8 | resolution and size | (a) refuse every longest edge > l/2; (b) warn on a damaged coarse tetrahedron, `resolution` > 0.5; (c) no warning in the runs of T1–T6; (d) the size, history and memory refusals come before the solve | (a) refused (longest edges √3 l); (b) warned, resolution above 0.5; (c) the test files turn the warning into an error; (d) refused with lowered limits before any assembly | met |
 | T9 | direct against AMG-CG: a bar (1,536 tetrahedra) and the T1 prism (before the onset) | energy-norm difference ≤ 1e-8; displacement and damage ≤ 1e-8 outside d > 0.95; staggered iterations ±1 | within the criteria in both (the prism test takes 474 s) | met |
 | T10 | eleven error injections | each caught by a test | all eleven caught by the CI selection: I1 (no bound) 21 failures, I2 (AT1 c_w = 2) 5, I3 (ψ⁻ degraded) 14, I4 (one staggered iteration) 4, I5 (no resolution check) 1, I6 (g = 1 − d) 15, I7 (reaction sign in the work) 2, I8 (no l in the gradient term) 2, I9 (eigenvectors reversed in ε⁺) 3, I10 (tetrahedron integral over 12) 5, I11 (AMG-CG without the backward-error check, rtol 1e-4) 1 | met |
-| T11 | OpenBLAS Haswell and SkylakeX, one thread, and Haswell with `NPY_DISABLE_CPU_FEATURES="AVX512_SPR AVX512_ICL X86_V4"` | the CI selection passes in each | 85 passed in each | met |
-| cost | the default selection of this engine's tests | ≤ 60 s; tests above 30 s marked slow | 34–64 s for 85 tests (one core shared with other jobs); 8 slow tests (T1 spectral and full path, T9 prism, T6 notched block) about 14 min | met |
+| T11 | OpenBLAS Haswell and SkylakeX, one thread, and Haswell with `NPY_DISABLE_CPU_FEATURES="AVX512_SPR AVX512_ICL X86_V4"` | the CI selection passes in each | 86 passed in each | met |
+| cost | the default selection of this engine's tests | ≤ 60 s; tests above 30 s marked slow | 34–64 s for 85 tests, 55–63 s for 86 after the closing and locking rule (one core shared with other jobs); 8 slow tests (T1 spectral and full path, T9 prism, T6 notched block) about 14 min | met |
 
 Post hoc notes:
 
@@ -211,15 +211,44 @@ the iteration count grows near a crack's onset (hundreds to thousands in one ste
   symmetry.
 - A traction cannot follow a crack through the body (the separation check stops the step): prescribe a displacement.
 - The split `"none"` damages in compression as in tension, and a closed crack then carries nothing;
-  `"volumetric-deviatoric"` carries only the volumetric part of its contact. `PhaseFieldCrackClosureWarning` (the
-  planar class and rule, once per run) warns with those two splits when the compressive energy they drop in the
-  broken tetrahedra (mean d ≥ 0.9) pressed shut (tr ε < 0), Σ vol max(ψ⁻_spectral − ψ⁻_split, 0) (ψ⁻_split = 0 for
-  "none"), is at least `CLOSURE_LOSS` = 0.01 of the step's strain energy; the spectral split never warns. The rule
-  and its threshold were set post hoc on planar cases. A block 1 × 1 × 0.3 mm with an edge crack of 0.3 mm (two
-  broken node layers, l = 0.2 mm, cells of 0.05 mm) pressed 100 nm: top reaction 6.44 N intact, 4.32 N with none
-  (dropped energy 8.96 of the strain energy, warned), 4.69 N with volumetric-deviatoric (0.544, warned), 6.24 N
-  with spectral (no warning). The same crack pulled open 100 nm (4.43 N) and a block broken through, pulled and
-  unloaded do not warn. Use `"spectral"` where a crack closes.
+  `"volumetric-deviatoric"` carries only the volumetric part of its contact. The closing and locking checks are the
+  planar engine's ([planar page](phase_field_fracture2d.md#inputs-and-refusals)), on the broken tetrahedra (mean
+  d ≥ 0.9). The rule and its constants (imported from the planar module) were set on planar cases, post hoc for 3D:
+  - The band normal n of each broken tetrahedron is the principal eigenvector (largest eigenvalue) of the
+    damage-gradient structure tensor Σ vol ∇d ∇dᵀ over the tetrahedra within `NORMAL_REACH` = 2 l. A tetrahedron
+    with no gradient near it has no frame and is not judged.
+  - A tetrahedron is closed where the undamaged normal stress s = n·(C ε)·n is negative, per tetrahedron (a mean over
+    the band silenced a pressed planar oblique crack at 4 % of its reaction).
+  - `PhaseFieldCrackClosureWarning` (the planar class, once per run), splits `"none"` and
+    `"volumetric-deviatoric"`: the contact the split drops, Σ vol max(s²/(2M) − ψ⁻_split, 0) where closed
+    (M = λ + 2μ, ψ⁻_split = 0 for "none"), is at least `CLOSURE_LOSS` = 0.01 of the strain energy within
+    `CLOSURE_REACH` = 3 l of a connected piece of broken tetrahedra (sharing a node). The warning advises
+    `"spectral"` (with `residual_stiffness` 1e-4 if its displacement solve does not converge), unless that run
+    warns `PhaseFieldBandLockingWarning`: then no split of this engine models the contact, and the reaction is only
+    a bound.
+  - `PhaseFieldBandLockingWarning` (the planar class, once per run), every split: the undegraded kept stress σ⁻
+    puts on the band a traction t = σ⁻ n that a frictionless crack cannot carry, Σ vol (t_t²/(2μ) + t_n²/(2M)) with
+    only the tension of t_n counted where closed, at least `LOCKING_SHARE` = 0.01 of the same energy. The reaction
+    there is too large.
+  - A step whose strain energy is at most `CLOSURE_FLOOR` = 1e-8 of the run's largest is not judged.
+
+  Measured on the block 1 × 1 × 0.3 mm (AT1, two broken node layers across y = 0.5 mm, the bottom clamped, the
+  top prescribed), cells of 0.05 mm and l = 0.2 mm. Each value is the top reaction over the intact block's, or over
+  split `"none"`'s for an open crack:
+
+  | Case | none | volumetric-deviatoric | spectral |
+  |---|---|---|---|
+  | edge crack of 0.3 mm pressed 100 nm (intact 6.44 N) | 0.67, closing | 0.73, closing | 0.97 |
+  | the same crack pulled open 100 nm (intact 6.58 N) | 0.67 | 0.67 | 0.68 |
+  | through crack pulled 100 nm (2.6e-5 of intact), then unloaded | 1 | 1 | 1 |
+  | through crack sheared 100 nm, pressed 1 nm (normal force; intact 0.073 N) | 2e-5, closing | 0.15, closing | 12.3, locking |
+  | through crack opened 100 nm, slid 300 nm (normal force; none 1.7e-4 N) | 1 | 1 | −6.4e3, locking |
+
+  Where the table names no warning, the run is silent. On the tests' coarser block (cells of 0.1 mm, l = 0.4 mm,
+  above a quarter of the body) the warnings are the same, except that spectral on the pressed edge crack also warns
+  locking (0.024 of the energy near the crack) at 0.92 of the intact reaction: a false alarm, since its reaction
+  is below the intact one (registered, not met). Volumetric-deviatoric keeps no traction across the opened and
+  slid crack here (tr ε > 0 in the open band), unlike the irregular planar mesh.
 - A split does not release all shear across a crack: a block sheared purely across a through crack (6,144
   tetrahedra, two node layers at d = 1) keeps 54 % of its intact shear stiffness with the spectral split, and 2e-5
   with volumetric-deviatoric and none.

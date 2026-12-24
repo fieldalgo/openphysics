@@ -19,9 +19,9 @@ import pytest
 import galerkin.phase_field_fracture3d as pf3
 from galerkin.mesh3d import Mesh3D
 from galerkin.phase_field_fracture2d import energy_density as energy_density_2d
-from galerkin.phase_field_fracture3d import (PhaseFieldConvergenceError, PhaseFieldFracture3DResult,
-                                             PhaseFieldCrackClosureWarning, PhaseFieldLoadStepWarning,
-                                             PhaseFieldResolutionWarning,
+from galerkin.phase_field_fracture3d import (SPLITS, PhaseFieldBandLockingWarning, PhaseFieldConvergenceError,
+                                             PhaseFieldCrackClosureWarning, PhaseFieldFracture3DResult,
+                                             PhaseFieldLoadStepWarning, PhaseFieldResolutionWarning,
                                              PhaseFieldStrengthWarning, _tensor,
                                              energy_density, solve_phase_field_fracture_3d, uniform_strength)
 from phase_field3d_meshes import E, GC, NU, bar, rollers
@@ -695,33 +695,62 @@ def _pressed_block():
 
 
 def _closure_warnings(mesh, factors, **kw):
+    """The run, its closing-crack warnings and its band-locking warnings."""
     with warnings.catch_warnings(record=True) as caught:
         warnings.simplefilter("always")
         r = _solve(mesh, load_factors=factors, **kw)
-    return r, [w.message for w in caught if issubclass(w.category, PhaseFieldCrackClosureWarning)]
+    return (r, [w.message for w in caught if issubclass(w.category, PhaseFieldCrackClosureWarning)],
+            [w.message for w in caught if issubclass(w.category, PhaseFieldBandLockingWarning)])
 
 
-@pytest.mark.parametrize("split,warns", [("none", True), ("volumetric-deviatoric", True), ("spectral", False)])
-def test_a_closing_crack_warns_with_the_splits_that_lose_its_contact(split, warns):
-    """B1 (the planar rule): the pressed edge crack warns with "none" and "volumetric-deviatoric", whose dropped
-    compressive energy in the broken band pressed shut is at least CLOSURE_LOSS of the strain energy, not with
-    "spectral"."""
+@pytest.mark.parametrize("split,closing,locking", [("none", True, False), ("volumetric-deviatoric", True, False),
+                                                   ("spectral", False, True)])
+def test_a_closing_crack_warns_with_the_splits_that_lose_its_contact(split, closing, locking):
+    """B1 (the planar rule on the tetrahedra): the pressed edge crack warns closing with "none" (lost contact 2.36 of
+    the strain energy near the crack, 0.50 of the intact reaction) and "volumetric-deviatoric" (0.0134, 0.53), not
+    with "spectral" (0.92). On this coarse block (l = 0.4 mm, above a quarter of the body) spectral also warns that the
+    band locks (0.024 of the energy near the crack): a false alarm, as its reaction is below the intact one; on the
+    page's mesh (cells of 0.05 mm, l = 0.2 mm) it is silent (registered, not met)."""
     mesh, crack, _, base = _pressed_block()
     press = {("y0", 0): 0.0, ("y0", 1): 0.0, ("y0", 2): 0.0, ("y1", 1): -100e-9}
-    _, found = _closure_warnings(mesh, [1.0], split=split, prescribed_displacement=press, prescribed_damage=crack,
-                                 **base)
-    assert bool(found) == warns
-    if warns:
+    _, found, locks = _closure_warnings(mesh, [1.0], split=split, prescribed_displacement=press,
+                                        prescribed_damage=crack, **base)
+    assert bool(found) == closing and bool(locks) == locking
+    if closing:
         assert found[0].step_indices == [0] and "pressed shut" in str(found[0]) and "split='spectral'" in str(found[0])
+        assert "warns that the band locks" in str(found[0]) and "only a bound" in str(found[0])
 
 
 def test_a_crack_broken_through_and_unloaded_does_not_warn_of_closure():
+    """A block broken through, pulled 100 nm and unloaded: no split warns (the unloaded step has no energy to judge,
+    CLOSURE_FLOOR)."""
     mesh, _, through, base = _pressed_block()
     pull = {("y0", 0): 0.0, ("y0", 1): 0.0, ("y0", 2): 0.0, ("y1", 0): 0.0, ("y1", 1): 100e-9, ("y1", 2): 0.0}
-    for split in ("none", "volumetric-deviatoric"):
-        _, found = _closure_warnings(mesh, [1.0, 0.0], split=split, prescribed_displacement=pull,
-                                     prescribed_damage=through, **base)
-        assert not found
+    for split in SPLITS:
+        _, found, locks = _closure_warnings(mesh, [1.0, 0.0], split=split, prescribed_displacement=pull,
+                                            prescribed_damage=through, **base)
+        assert not found and not locks, split
+
+
+def test_a_sheared_and_slightly_pressed_through_crack_locks_with_spectral():
+    """B3 (the planar rule on the tetrahedra): a through crack sheared 100 nm and pressed 1 nm. Spectral keeps the
+    shear across its band, carries 11.6 times the intact normal force and warns PhaseFieldBandLockingWarning, not
+    closing; "none" loses the contact (1e-5 of the intact force) and warns PhaseFieldCrackClosureWarning, not
+    locking."""
+    mesh, _, through, base = _pressed_block()
+    top = mesh.boundary["y1"]
+    held = {("y0", 0): 0.0, ("y0", 1): 0.0, ("y0", 2): 0.0, ("y1", 0): 100e-9, ("y1", 1): -1e-9, ("y1", 2): 0.0}
+    intact = _solve(mesh, prescribed_displacement=held, load_factors=[1.0], **base)
+    normal = intact.reaction_force_history[-1][top, 1].sum()
+    r, found, locks = _closure_warnings(mesh, [1.0], split="spectral", prescribed_displacement=held,
+                                        prescribed_damage=through, **base)
+    assert locks and not found
+    assert "no split of this engine releases a sliding crack" in str(locks[0]) and locks[0].step_indices == [0]
+    assert r.reaction_force_history[-1][top, 1].sum() / normal > 5
+    r, found, locks = _closure_warnings(mesh, [1.0], split="none", prescribed_displacement=held,
+                                        prescribed_damage=through, **base)
+    assert found and not locks
+    assert abs(r.reaction_force_history[-1][top, 1].sum() / normal) < 1e-3
 
 
 # ------------------------------------------------------------------ the third review: T1, T2, T3
@@ -833,10 +862,10 @@ def test_the_work_test_of_a_cut_off_piece(case, drives):
 
 
 def test_an_open_crack_does_not_warn_of_closure():
-    """The same edge crack pulled open: the band is not pressed shut (tr eps >= 0), nothing is lost."""
+    """The same edge crack pulled open: the band is not pressed shut and keeps no traction, no split warns."""
     mesh, crack, _, base = _pressed_block()
     pull = {("y0", 0): 0.0, ("y0", 1): 0.0, ("y0", 2): 0.0, ("y1", 0): 0.0, ("y1", 1): 100e-9, ("y1", 2): 0.0}
-    for split in ("none", "volumetric-deviatoric"):
-        _, found = _closure_warnings(mesh, [1.0], split=split, prescribed_displacement=pull, prescribed_damage=crack,
-                                     **base)
-        assert not found
+    for split in SPLITS:
+        _, found, locks = _closure_warnings(mesh, [1.0], split=split, prescribed_displacement=pull,
+                                            prescribed_damage=crack, **base)
+        assert not found and not locks, split
