@@ -1153,6 +1153,19 @@ export function cadMeshCount(r = {}) {
     ko: `${at[1]}사면체를 약 ${nk(r.estimate)}개로 셉니다, 한도 ${nk(r.limit)}개. 메시가 요소 한도를 넘을 수 있습니다: 안전 배수 ${mm(margin)}을 곱하면 약 ${nk(most)}개로 한도를 넘습니다.`};
 }
 
+/**
+ * The words of a summary name that has them (version 16 section 22.3), {en, ko}, or null for a name shown as it is:
+ * the largest von Mises stress without nearly flat elements, of the model and of a body.
+ */
+export function cadSummaryName(name) {
+  const parts = String(name).split('/');
+  const what = ['Largest von Mises without nearly flat elements', '납작한 요소를 뺀 최대 폰 미제스'];
+  if (parts.length === 1 && parts[0] === 'max_von_mises_without_flat_pa') return {en: what[0], ko: what[1]};
+  if (parts.length === 3 && parts[0] === 'bodies' && parts[2] === 'max_von_mises_without_flat_pa')
+    return {en: `${parts[1]}: largest von Mises without nearly flat elements`, ko: `${parts[1]}: ${what[1]}`};
+  return null;
+}
+
 export function cadRefusal({code, params = {}, path = null} = {}, doc = null, {kept: keptModel = true, during = null, h_mm = null} = {}) {
   const p = params ?? {}, at = cadPathSubject(doc, path);
   const where = at ? [` (${at.en})`, ` (${at.ko})`] : ['', ''];
