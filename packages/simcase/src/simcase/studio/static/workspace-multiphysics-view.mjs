@@ -13,7 +13,7 @@ import {treeOpen,groupHeading,itemAttributes,treeState,bindTree,treeFocus,restor
 import {ENVELOPE,SIDES,PHYSMAT_THERMO_OPTIC,kindCatalog,physicsLabel,physicsNames,couplingNames,couplingTitle,splitSpec,portLabel,quantityWords,unitText,locationWords,
  normalizeEnvelope,isMultiphysics,addPhysics,removePhysics,sourceChoicesFor,targetChoices,transferNote,addCoupling,removeCoupling,suggestedCouplings,suggestionText,
  acceptLoop,removeLoop,loopText,loopIndexOf,materialUses,materialLabel,modesTemperatureCoupled,anyTemperatureCoupled,physmatFor,fillThermoOptic,usePhysmat,fillText,geometryOf,lengthsNote,
- mapDiagnostics,problemCounts,runBlockText,connectionLayout,renderMultiphysicsGraph,wireEnds,progressRows,failureText,formatValue,mapColour,mapValues,mapLegend,mapAriaLabel,couplingCheckRows,effectiveIndexRows,resultPages,uncoupledDocument,
+ mapDiagnostics,problemCounts,runBlockText,idleRows,quietWords,connectionLayout,renderMultiphysicsGraph,wireEnds,progressRows,failureText,formatValue,mapColour,mapValues,mapLegend,mapAriaLabel,couplingCheckRows,effectiveIndexRows,resultPages,uncoupledDocument,
  runFreshness,freshnessAgain,editNotice,staleRows,originRows,sequenceHeading,readyStatus,RANKING_CAVEAT,modeCountText,baselineReturnText,baselineKey,baselinePhysics,baselineOptionState,shiftText,baselineText,unsourcedInputs,canonicalJson} from './workspace-multiphysics.mjs';
 import {curvePath,loopPath} from './workspace-graph.mjs';
 import {persistenceTitle,persistenceHint,sessionFileName} from './workspace-persistence.mjs';
@@ -195,7 +195,7 @@ export function createMultiphysicsView(ctx){
   $('status').textContent=job?(job.alone?`Solving ${physicsLabel(job.alone)} without heater`:job.recompute?recomputingMapsText(job.recompute):'Multiphysics run in progress'):block?'Model not ready · '+block:againWords(readyStatus(fresh,lastRun?.number,lastRun?.origin,lastRun?.label||''));
   const heading=document.querySelector('.dock-title>span');if(heading)heading.textContent=job?.recompute?recomputingMapsText(job.recompute):againWords(sequenceHeading(fresh,lastRun?.number,lastRun?.origin,lastRun?.label||''));
   const option=$('run-baseline-option'),box=$('run-baseline');
-  if(option){const o=baselineOptionState(doc,{on:baselineOption,busy:!!job});option.hidden=false;option.classList.toggle('unavailable',!o.available);box.checked=o.checked;box.disabled=o.disabled;option.title=o.title;}
+  if(option){const o=baselineOptionState(doc,{on:baselineOption,busy:!!job});option.hidden=!!check.run_refusal&&!job;option.classList.toggle('unavailable',!o.available);box.checked=o.checked;box.disabled=o.disabled;option.title=o.title;}
  }
  // ---- running ----
  let pollTimer=null;function stopPolling(){clearTimeout(pollTimer);pollTimer=null;}
@@ -759,7 +759,7 @@ const runTime=run=>new Date(run.completedAt).toLocaleTimeString([],{hour:'2-digi
  // heater-off solve when one is going or kept.
  function sequenceRows(){
   const coupledJob=job&&!job.alone?job:null,src=coupledJob||runFailure||lastRun,order=src?.order||check.solve_order||[];
-  if(!src)return order.map(g=>({group:g,label:g.length>1?g.map(physicsLabel).join(' ⇄ '):physicsLabel(g[0]),state:'ready',text:'Ready'}));
+  if(!src)return idleRows(order,check.run_refusal);
   let rows=progressRows(order,src.doc,src.events||[],coupledJob?'running':runFailure?runFailure.status:'done',runFailure?.error);
   if(src===lastRun)rows=originRows(rows,lastRun.origin);
   if(!coupledJob&&src===lastRun&&runFreshness(lastRun,written())==='stale')rows=staleRows(rows,lastRun.doc,written());
@@ -776,7 +776,7 @@ const runTime=run=>new Date(run.completedAt).toLocaleTimeString([],{hour:'2-digi
   const warnings=unsourcedInputs(doc,catalog).map(w=>`<div class="mp-message warning" data-mp-warning="${esc(w.physics)}"><p>${esc(physicsLabel(w.physics))}: ${esc(w.text)}.</p><div class="mp-message-actions"><button type="button" data-mp-show-node="physics:${esc(w.physics)}">Show</button></div></div>`).join('');
   const list=messages.map((m,i)=>messageHtml(m,i)).join(''),fail=runFailure&&runFailure.status!=='stopped'?`<div class="mp-message error"><p>${esc(failureText(runFailure.error,runFailure.doc))}</p></div>`:'';
   const suggest=suggestedCouplings(doc,catalog).map(s=>`<div class="mp-message info"><p>${esc(suggestionText(s))}</p><div class="mp-message-actions"><button type="button" data-mp-add-coupling="${esc(s.from)}|${esc(s.to)}">Add coupling…</button></div></div>`).join('');
-  box.innerHTML=removal+fail+list+warnings+suggest||'<p class="muted">No problems: the model passes the check.</p>';bindMessages(box);
+  box.innerHTML=removal+fail+list+warnings+suggest||`<p class="muted">${esc(quietWords(check.run_refusal))}</p>`;bindMessages(box);
   box.querySelector('[data-mp-undo]')?.addEventListener('click',()=>undo());
   box.querySelectorAll('[data-mp-show-node]').forEach(b=>b.onclick=()=>choose(b.dataset.mpShowNode));
   box.querySelectorAll('[data-mp-add-coupling]').forEach(b=>b.onclick=()=>{const [f,t]=b.dataset.mpAddCoupling.split('|');couplingDialog(f,t);});
