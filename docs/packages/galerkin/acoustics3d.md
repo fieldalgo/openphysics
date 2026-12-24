@@ -21,6 +21,7 @@ normal of the fluid.
   sliding_walls=(), surface_mass_density=None, frame_contact=None)` returns
   `AcousticPressure3DResult.acoustic_pressure`, an (N,) complex array on every node of
   the mesh's space.
+- `solve_acoustic_sample_3d(mesh, ...)` gives what a finite sample in or on a hard floor absorbs of plane waves from many directions; see [A finite absorber sample](acoustic_sample3d.md).
 - `solve_acoustic_modes_3d(mesh, *, mass_density, speed_of_sound, mode_count=1,
   prescribed_acoustic_pressure=None)` returns the lowest eigenfrequencies in Hz,
   ascending, with real mode shapes of unit modal mass.

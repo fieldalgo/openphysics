@@ -20,6 +20,7 @@
   sliding_walls=(), surface_mass_density=None, frame_contact=None)`는
   `AcousticPressure3DResult.acoustic_pressure`를 돌려줍니다. 메시 공간의 모든 절점에 대한
   (N,) 복소 배열입니다.
+- `solve_acoustic_sample_3d(mesh, ...)`는 단단한 바닥에 묻히거나 놓인 유한한 시편이 여러 방향의 평면파에서 흡음하는 양을 줍니다. [유한한 흡음재 시편](acoustic_sample3d.md)을 보십시오.
 - `solve_acoustic_modes_3d(mesh, *, mass_density, speed_of_sound, mode_count=1,
   prescribed_acoustic_pressure=None)`는 가장 낮은 고유 진동수(Hz)를 오름차순으로 돌려주며,
   모드 형상은 모드 질량이 1인 실수입니다.
