@@ -300,7 +300,7 @@ loops, `E-3D-COMBINATION`, `I-MESH-ESTIMATE`, `I-SURFACE-SAMPLED`, `E-MESH-COUNT
 `joule.steady3d` and `joule.transient3d`, `W-NEGATIVE-CONCENTRATION`, `W-STEP-HALVES-DISAGREE` and `I-FIRST-STEP-RESTARTED` of the electrochemistry documents, `I-NODE-ON-MEMBER` of the frame
 documents, `E-PATH-STOPPED` and `W-P1-LOCKING` of `mechanics.finite_strain_plasticity3d`, `W-MODES-INCOMPLETE` of
 `mechanics.response_spectrum3d` and `mechanics.random_vibration3d`, `W-FATIGUE-UNBOUNDED` of `results.fatigue`, `W-MESHER-MISSING` of `simcase validate`,
-`W-FREQUENCY-ROUNDING`, `W-MODEL-ERROR` and `W-NO-EFFECT` of `mechanics.state_space3d` (which also raises `W-P1-LOCKING`),
+`W-FREQUENCY-ROUNDING`, `W-MODEL-ERROR`, `W-NO-EFFECT` and `I-RESONANCES-UNCHECKED` of `mechanics.state_space3d` (which also raises `W-P1-LOCKING`),
 `W-LAMINAR-LIMIT` and `W-PRESCRIBED-FLOW` of the flow documents,
 `W-CURRENT-STEP` of `em.transient_eddy3d`, `W-PHASE-STEP` of `thermal.phase_change2d`, `W-INFLOW-NO-INLET` of
 `species.transport2d`, `W-BOUNDARY-LAYER-MESH`, `W-BOUNDARY-LAYER-RANGE` and `W-TRANSMISSION-END` of
