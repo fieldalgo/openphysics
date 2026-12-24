@@ -88,11 +88,7 @@ def amg_preconditioner(A, B):
     from . import _amg
     pyamg = _amg.require()
     hierarchy = pyamg.smoothed_aggregation_solver(A.tocsr(), B=B, **_amg.SETUP)
-    operator = hierarchy.aspreconditioner(cycle="V")
-
-    def apply(r):
-        return np.asarray(operator @ r, dtype=float).reshape(-1)
-    return apply, len(hierarchy.levels)
+    return _amg.v_cycle(hierarchy), len(hierarchy.levels)
 
 
 def hx_preconditioner(A, Pi):
@@ -100,7 +96,6 @@ def hx_preconditioner(A, Pi):
     node-major (3 i + component); columns that carry nothing are dropped before the AMG setup."""
     from . import _amg
     _amg.require()
-    from pyamg.relaxation.relaxation import gauss_seidel
     Pi = Pi.tocsc()
     used = np.flatnonzero(np.diff(Pi.indptr) > 0)
     Pi = Pi[:, used].tocsr()
@@ -110,12 +105,12 @@ def hx_preconditioner(A, Pi):
     B = np.zeros((len(used), 3))
     B[np.arange(len(used)), comp] = 1.0
     amg, levels = amg_preconditioner(Ap, B)
-    A = A.tocsr()
+    smooth = _amg.symmetric_sweep(A.tocsr())
     PiT = Pi.T.tocsr()
 
     def apply(r):
         z = np.zeros_like(r)
-        gauss_seidel(A, z, r, iterations=1, sweep="symmetric")
+        smooth(z, r)
         return z + Pi @ amg(PiT @ r)
     return apply, levels
 
@@ -316,7 +311,6 @@ def eddy_preconditioner(A_r, Pi, Gc, gradient_sign=1.0, real_only=False):
     apply takes and returns real vectors (the transient eddy-current solve's real symmetric step matrix)."""
     from . import _amg
     _amg.require()
-    from pyamg.relaxation.relaxation import gauss_seidel
     A_r = A_r.tocsr()
     Pi = Pi.tocsc()
     used = np.flatnonzero(np.diff(Pi.indptr) > 0)
@@ -335,10 +329,11 @@ def eddy_preconditioner(A_r, Pi, Gc, gradient_sign=1.0, real_only=False):
         GcT = Gc.T.tocsr()
     else:
         grad, grad_levels, GcT = None, 0, None
+    smooth = _amg.symmetric_sweep(A_r)
 
     def real(r):
         z = np.zeros_like(r)
-        gauss_seidel(A_r, z, r, iterations=1, sweep="symmetric")
+        smooth(z, r)
         z = z + Pi @ nodal(PiT @ r)
         if grad is not None:
             z = z + gradient_sign * (Gc @ grad(GcT @ r))
