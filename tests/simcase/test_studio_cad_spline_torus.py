@@ -97,14 +97,22 @@ def test_a_contact_on_a_loosely_fitted_torus_made_by_an_enclosure_is_shared(work
 
 def test_a_contact_on_a_loosely_fitted_torus_between_independent_bodies_is_refused(worker):
     """Section 6.3: the plate's hole is a second import's copy of the band, not the band's own face; on a face sampled
-    on its spline that contact is refused `contact`, naming both bodies."""
+    on its spline that contact is refused `contact`, naming both bodies, the face and how far the torus lies off it. A curve
+    tolerance above that distance, as the refusal asks for, samples the face on its torus, and the model meshes."""
     doc = band(20.014, second_import)
     doc["commands"] += plate_cut_by_second_import()
     out = subprocess.run([worker, "--plc", "--h-mm=20", "--curve-tolerance-mm=0.02"], input=json.dumps(doc).encode(),
                          capture_output=True, timeout=600)
     reply = json.loads(out.stdout)
-    assert (reply.get("ok"), reply.get("code"), reply.get("params")) == (
-        False, "CAD_MESH_UNSUPPORTED", {"reason": "contact", "bodies": ["body3", "body24"]})
+    params = reply.get("params")
+    distance = params.pop("distance_mm")
+    assert (reply.get("ok"), reply.get("code"), params) == (
+        False, "CAD_MESH_UNSUPPORTED", {"reason": "contact", "bodies": ["body3", "body24"], "cause": "loose_torus",
+                                        "face": "body3/import2/face/412", "tolerance_mm": 0.02})
+    assert 0.0275 < distance < 0.0285                       # 0.028 mm at the kernel's fitted points (module docstring)
+    meshed = plc(worker, doc, 0.03)
+    assert meshed.get("ok") is not False, meshed
+    assert [c["surface"] for c in meshed["plc"]["curved"] if c["tag"] == "~body3|body24"] == ["torus"]
 
 
 def test_a_plate_cut_by_a_well_fitted_torus_shares_its_edge_samples(worker):

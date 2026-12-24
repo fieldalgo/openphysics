@@ -312,8 +312,9 @@ pub fn first_chord(sizing: &Sizing, size: f64) -> f64 {
 /// points: the points of the kernel's tessellation at `chord` (cad_document_v16.md section 11, a torus the kernel
 /// fits loosely). The kernel takes a spline for a torus when circles through its points agree within 1e-4 of the body's
 /// size (NIST CTC-02 AP242 e2: 0.117 mm, its torus 0.131 mm off the face at a patch corner); such a face is sampled on
-/// its spline, as a free-form face, not on that torus. The body is tessellated only when it has a candidate.
-pub fn loose_tori(body: &kernel::Body, tol: f64, chord: f64) -> HashSet<usize> {
+/// its spline, as a free-form face, not on that torus. The body is tessellated only when it has a candidate. Each with the
+/// largest such distance (mm).
+pub fn loose_tori(body: &kernel::Body, tol: f64, chord: f64) -> HashMap<usize, f64> {
     use kernel::{FaceSurface as S, FaceSurfaceKind as K};
     let tori: HashMap<usize, Surf> = (0..body.face_count())
         .filter(|&f| kernel::face_label(body, f) == kernel::FaceLabel::Spline)
@@ -323,22 +324,19 @@ pub fn loose_tori(body: &kernel::Body, tol: f64, chord: f64) -> HashSet<usize> {
         })
         .collect();
     if tori.is_empty() {
-        return HashSet::new();
+        return HashMap::new();
     }
-    let Ok(mesh) = body.mesh(&kernel::MeshTolerance::chord(chord)) else { return HashSet::new() };
-    let mut loose = HashSet::new();
+    let Ok(mesh) = body.mesh(&kernel::MeshTolerance::chord(chord)) else { return HashMap::new() };
+    let mut loose = HashMap::new();
     for (t, &f) in mesh.triangles.iter().zip(&mesh.tri_face) {
         let f = f as usize;
         let Some(torus) = tori.get(&f) else { continue };
-        if loose.contains(&f) {
-            continue;
-        }
-        let far = t.iter().any(|&k| {
+        for &k in t {
             let q = mesh.positions[k as usize];
-            torus.project(&[], q).is_some_and(|(foot, _)| len(foot - q) > tol)
-        });
-        if far {
-            loose.insert(f);
+            if let Some(far) = torus.project(&[], q).map(|(foot, _)| len(foot - q)).filter(|&far| far > tol) {
+                let largest = loose.entry(f).or_insert(far);
+                *largest = far.max(*largest);
+            }
         }
     }
     loose
@@ -2593,7 +2591,7 @@ fn build_with(
     for (i, body) in bodies.iter().enumerate() {
         let Cut { cut, neighbours, found, originals, on_boundary, paired } = cuts.next().expect("one for each body")?;
         // the faces the kernel reads as tori that lie off them by more than the curve tolerance: sampled on their splines
-        let loose = s.sizing.tolerance.map_or_else(HashSet::new, |tol| loose_tori(&cut, tol, chord));
+        let loose = s.sizing.tolerance.map_or_else(HashMap::new, |tol| loose_tori(&cut, tol, chord));
         let against = against.next().expect("one for each body");
         let points: Vec<Option<Vec3>> = found.iter().map(|p| p.map(|(q, _)| q)).collect();
         // the face's normal at its point, asked of the kernel only where the search did not ask it already
@@ -2611,8 +2609,8 @@ fn build_with(
                 };
             };
             let original = originals[f].ok_or_else(|| format!("a face piece of {} lies on no face", ids[i]))?;
-            let surf = if loose.contains(&f) { Some(Surf::Other { body: i, face: f }) } else { Surf::of(&cut, i, f) };
-            if loose.contains(&f) {
+            let surf = if loose.contains_key(&f) { Some(Surf::Other { body: i, face: f }) } else { Surf::of(&cut, i, f) };
+            if loose.contains_key(&f) {
                 loose_pieces.insert((i, original));
             }
             let outward = match normals[f] {

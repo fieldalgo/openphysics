@@ -67,6 +67,17 @@ test('free-form faces in contact that are not one surface: by how much, in a par
  }
 });
 
+test('a contact the kernel cannot find, or on a loosely fitted torus: what to do',()=>{
+ for(const bodies of [['body3','body24'],['inst3:body3','inst4:body3']]){
+  const k=both(R('CAD_MESH_UNSUPPORTED',{reason:'contact',bodies,cause:'kernel'}),'kernel');
+  assert.match(k.en,/failed to find where their faces meet\. If one of them was cut to fit round the other, make it with Enclosure/);
+  assert.match(k.ko,/외곽 영역으로 만드세요/);
+  const t=both(R('CAD_MESH_UNSUPPORTED',{reason:'contact',bodies,cause:'loose_torus',face:'body3/import2/face/2893',distance_mm:0.13081,tolerance_mm:0.1}),'loose_torus');
+  assert.match(t.en,/touch on face body3\/import2\/face\/2893, .*up to 0\.13 mm off it.*curve tolerance \(0\.1 mm\).*a little above 0\.13 mm/);
+  assert.match(t.ko,/최대 0\.13 mm 벗어나.*0\.13 mm보다 조금 크게/);
+ }
+});
+
 test('paths of instances, constraints and part definitions; the notice of an edit',()=>{
  assert.deepEqual(K.cadPathSubject(doc,'/instances/1/placement/rotation/angle'),{en:'instance inst4 (Left heater)',ko:'인스턴스 inst4(Left heater)'});
  assert.deepEqual(K.cadPathSubject(doc,'/constraints/1/faces'),{en:'assembly constraint ac7',ko:'조립 구속 ac7'});

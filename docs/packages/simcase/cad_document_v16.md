@@ -1032,7 +1032,13 @@ A pair that fails is refused with `CAD_MESH_UNSUPPORTED`, `params` `{"reason": "
 and `faces`, the reference of each body's face, or `"rim"` with `distance_mm`, how far apart the two lines run. The first body's triangles then serve both bodies, as on every contact.
 How the faces are written does not matter: two of different degree, or split into different patches, may be one surface.
 A face sampled on its spline although the kernel gives it as a torus (section 11) counts as a surface of kind `other`, and
-a contact piece on it between two independent bodies is not measured but refused `contact`, without a `cause`.
+a contact piece on it between two independent bodies is not measured but refused `contact`, with `cause`
+`"loose_torus"`, `face`, `distance_mm` (how far the torus lies off that face, the largest of the contact's faces) and
+`tolerance_mm`, the request's curve tolerance: a larger one, above that distance, samples the face on its torus.
+
+Where the kernel fails to imprint one body of a part on the other, or gives a piece of their contact no face, the pair is
+refused `contact` with `cause` `"kernel"` and the two bodies. A region made by an enclosure or a cavity takes its
+contacts from its construction where that accounts for them, so it does not need that imprint.
 
 This does not close a gap. Free-form faces that agree only to 1e-6 mm or worse, as in files written with few digits, are
 not one surface: faces apart by that much are not found as a contact and `gap` refuses them, faces that press into each

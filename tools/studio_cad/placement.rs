@@ -576,8 +576,8 @@ pub fn replay(doc: Document, requests: Option<Vec<plc::Request>>, kept: Vec<Opti
             // a face sampled on its spline although the kernel reads it as a torus counts as free-form (version 16 sections
             // 6.3 and 11), with this size's tolerance and first chord, as its sampling has them
             let loose = plc::loose_faces(&kernels, &sizing, &meeting);
-            if let Some(c) = meeting.contacts.iter().find(|c| c.pieces_a.iter().any(|p| loose[c.a].contains(&p.face)) || c.pieces_b.iter().any(|p| loose[c.b].contains(&p.face))) {
-                return Err(contact(c));
+            if let Some(refused) = plc::on_loose_torus(&ids, &name, &meeting, &loose, sizing.tolerance, &|_| false) {
+                return Err(refused);
             }
             match plc::plc(&ids, &kernels, &meeting, &name, sizing)? {
                 Ok(built) => {

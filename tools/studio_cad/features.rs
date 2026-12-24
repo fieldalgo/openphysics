@@ -2021,7 +2021,7 @@ impl Features {
                 made(ids[c.a], ids[c.b]) || made(ids[c.b], ids[c.a])
             };
             if let Some(c) = meeting.contacts.iter().find(|c| c.area.is_none()) {
-                return Err(plc::contact_refused([ids[c.a], ids[c.b]], None));
+                return Err(plc::contact_refused([ids[c.a], ids[c.b]], Some(plc::Mismatch::Kernel)));
             }
             if let Some((at, areas)) = meeting.measure(&kernels, &one_operation) {
                 let c = &meeting.contacts[at];
@@ -2047,12 +2047,8 @@ impl Features {
                     // a face sampled on its spline although the kernel reads it as a torus counts as free-form (version 16
                     // sections 6.3 and 11), with this size's tolerance and first chord, as its sampling has them
                     let loose = plc::loose_faces(&kernels, &sizing, &meeting);
-                    let on_loose = |c: &plc::Contact| {
-                        (c.pieces_a.iter().any(|p| loose[c.a].contains(&p.face)) || c.pieces_b.iter().any(|p| loose[c.b].contains(&p.face)))
-                            && !one_operation(c)
-                    };
-                    if let Some(c) = meeting.contacts.iter().find(|c| on_loose(c)) {
-                        return Err(plc::contact_refused([ids[c.a], ids[c.b]], None));
+                    if let Some(refused) = plc::on_loose_torus(&ids, &name, &meeting, &loose, sizing.tolerance, &one_operation) {
+                        return Err(refused);
                     }
                     match plc::plc(&ids, &kernels, &meeting, &name, sizing)? {
                         Ok(built) => {

@@ -21,9 +21,9 @@ mod sample;
 pub use sample::{APART, OffSurface, RIM, Sizing, UNSHARED, Unsampled, set_time_limit};
 
 /// Per body, the faces sampled on their splines although the kernel reads them as tori (version 16 section 11,
-/// [`sample::loose_tori`]), for the bodies in a contact of `meeting`: with the request's curve tolerance and the first
+/// [`sample::loose_tori`]), each with how far its torus lies off it, for the bodies in a contact of `meeting`: with the request's curve tolerance and the first
 /// chord the sampling uses, so the contact rule and the sampling agree. Empty for a body in no contact.
-pub fn loose_faces(bodies: &[&kernel::Body], sizing: &Sizing, meeting: &Meeting) -> Vec<std::collections::HashSet<usize>> {
+pub fn loose_faces(bodies: &[&kernel::Body], sizing: &Sizing, meeting: &Meeting) -> Vec<std::collections::HashMap<usize, f64>> {
     let size = bodies.iter().map(|b| b.size()).fold(0., f64::max);
     let chord = sample::first_chord(sizing, size);
     let touching: std::collections::HashSet<usize> = meeting.contacts.iter().flat_map(|c| [c.a, c.b]).collect();
@@ -35,6 +35,24 @@ pub fn loose_faces(bodies: &[&kernel::Body], sizing: &Sizing, meeting: &Meeting)
             _ => Default::default(),
         })
         .collect()
+}
+
+/// The refusal of the first contact of `meeting` with a piece on a face of `loose` ([`loose_faces`]) at a curve tolerance
+/// (mm), but of those `one_operation` made; it names the contact's face farthest from its torus.
+pub fn on_loose_torus(
+    ids: &[&str],
+    name: &dyn Fn(usize, usize) -> String,
+    meeting: &Meeting,
+    loose: &[std::collections::HashMap<usize, f64>],
+    tolerance: Option<f64>,
+    one_operation: &dyn Fn(&Contact) -> bool,
+) -> Option<Error> {
+    meeting.contacts.iter().filter(|c| !one_operation(c)).find_map(|c| {
+        let pieces = c.pieces_a.iter().map(|p| (c.a, p.face)).chain(c.pieces_b.iter().map(|p| (c.b, p.face)));
+        let (k, face, distance) = pieces.filter_map(|(k, f)| Some((k, f, *loose[k].get(&f)?))).max_by(|x, y| x.2.total_cmp(&y.2).then((y.0, y.1).cmp(&(x.0, x.1))))?;
+        let why = Mismatch::LooseTorus { face: name(k, face), distance, tolerance: tolerance? };
+        Some(contact_refused([ids[c.a], ids[c.b]], Some(why)))
+    })
 }
 
 /// A `--plc` request (section 8): the run's target size and, optionally, the curve tolerance.
@@ -188,6 +206,11 @@ pub enum Mismatch {
     Distance { distance: f64, limit: f64, faces: [String; 2] },
     /// The two rims of the contact are not one line, and run up to this far (mm) apart.
     Rim(f64),
+    /// The kernel failed to find where the two bodies' faces meet.
+    Kernel,
+    /// The contact lies on this face, a spline the kernel reads as a torus up to this far (mm) off it, more than the curve
+    /// tolerance ([`loose_faces`]).
+    LooseTorus { face: String, distance: f64, tolerance: f64 },
 }
 
 /// The refusal of a contact between two `bodies`: that the worker cannot compute its area, or, with `why`, that its two
@@ -196,6 +219,17 @@ pub fn contact_refused(bodies: [&str; 2], why: Option<Mismatch>) -> Error {
     let mut params = json!({"reason": "contact", "bodies": bodies});
     let message = match why {
         None => "The contact area of two bodies cannot be computed.".to_string(),
+        Some(Mismatch::Kernel) => {
+            params["cause"] = json!("kernel");
+            "The contact area of two bodies cannot be computed: the kernel failed to find where their faces meet.".to_string()
+        }
+        Some(Mismatch::LooseTorus { face, distance, tolerance }) => {
+            params["cause"] = json!("loose_torus");
+            params["face"] = json!(face);
+            params["distance_mm"] = json!(distance);
+            params["tolerance_mm"] = json!(tolerance);
+            format!("Two bodies touch on face {face}, a free-form face the kernel reads as a torus {distance:.1e} mm off it, more than the curve tolerance of {tolerance} mm.")
+        }
         Some(Mismatch::Area(areas)) => {
             params["cause"] = json!("area");
             params["areas_mm2"] = json!(areas);
