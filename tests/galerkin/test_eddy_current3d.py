@@ -110,7 +110,7 @@ def test_dependent_conductors_are_refused():
     kw = dict(angular_frequency=2 * np.pi * 5e3, flux_walls=BOX_WALLS,
               electrical_conductivity=region_conductivity(m, {"one": SIGMA, "two": 1e-6 * SIGMA}))
     for dependent in ([one, one], [one, two, one]):
-        with pytest.raises(ValueError, match="are one piece of metal"):
+        with pytest.raises(ValueError, match="share metal at a terminal"):
             solve_eddy_current_3d(m, conductors=dependent, **kw)
     assert solve_eddy_current_3d(m, conductors=[one, two], **kw).impedance.shape == (2, 2)
 
@@ -140,9 +140,9 @@ def test_metal_that_touches_a_driven_conductor():
     p, q = (Conductor(n, ends[n]) for n in "pq")
     kw = dict(electrical_conductivity=metal, flux_walls=BOX_WALLS)
     transient = dict(time=np.linspace(0.0, 1.0, 3), conductor_voltage={0: lambda t: t})
-    with pytest.raises(ValueError, match="are one piece of metal"):
+    with pytest.raises(ValueError, match="share metal at a terminal"):
         solve_eddy_current_3d(m, angular_frequency=1e-3, conductors=[p, q], **kw)
-    with pytest.raises(ValueError, match="are one piece of metal"):
+    with pytest.raises(ValueError, match="share metal at a terminal"):
         solve_transient_eddy_current_3d(m, conductors=[p, q], **transient, **kw)
     with pytest.raises(ValueError, match="meets a flux wall"):
         solve_eddy_current_3d(m, angular_frequency=1e-3, conductors=[p], **kw)

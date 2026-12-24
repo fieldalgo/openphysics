@@ -68,7 +68,7 @@ def cross(kind, conductors):
 def test_one_piece_of_metal_in_two_entries(kind, second):
     """Beside the second entry that shares a terminal, the first one's resistance was 1.77e-5 ohm for 1.29e-5."""
     path, text = refused(cross(kind, {"a": ((W, E), "10 A"), "b": (second, "1 A")}))
-    assert path == "physics.e.conductors.b" and "'b' and 'a' drive one piece of metal" in text
+    assert path == "physics.e.conductors.b" and "'b' and 'a' share metal at a terminal" in text
 
 
 def test_two_faces_at_one_potential_are_one_terminal():
@@ -102,13 +102,15 @@ def test_metal_in_contact():
     import numpy as np
     from simcase.em_magnetic3d import check_conductors_once
     pair = [("a", {"region": "x"}), ("b", {"region": "x"})]
-    apart = SimpleNamespace(nodes=np.zeros((8, 3)), tets=np.array([[0, 1, 2, 3], [4, 5, 6, 7]]))
-    check_conductors_once("p", apart, np.ones(2), pair, {"a": ([[0, 1, 2]], [[0, 1, 3]]), "b": ([[4, 5, 6]], [[4, 5, 7]])})
-    touching = SimpleNamespace(nodes=np.zeros((5, 3)), tets=np.array([[0, 1, 2, 3], [0, 1, 2, 4]]))
+    apart = SimpleNamespace(nodes=np.zeros((8, 3)), tets=np.array([[0, 1, 2, 3], [4, 5, 6, 7]]),
+                            regions=np.array([0, 0]), region_names=["x"])
+    check_conductors_once("p", apart, pair, {"a": ([[0, 1, 2]], [[0, 1, 3]]), "b": ([[4, 5, 6]], [[4, 5, 7]])})
     ends = {"a": ([[0, 1, 3]], [[0, 2, 3]]), "b": ([[0, 1, 4]], [[0, 2, 4]])}
     for other in ("x", "y"):
+        touching = SimpleNamespace(nodes=np.zeros((5, 3)), tets=np.array([[0, 1, 2, 3], [0, 1, 2, 4]]),
+                                   regions=np.array([0, int(other == "y")]), region_names=["x", "y"])
         with pytest.raises(DocumentError) as caught:
-            check_conductors_once("p", touching, np.ones(2), [pair[0], ("b", {"region": other})], ends)
+            check_conductors_once("p", touching, [pair[0], ("b", {"region": other})], ends)
         assert caught.value.path == "p.conductors.b" and ("which touch" in str(caught.value)) == (other == "y")
 
 
@@ -120,4 +122,23 @@ def test_metal_that_touches_the_conductor_and_a_flux_wall():
     part["features"] = [{"id": n, "name": n, "type": "extrude", "zmin": -4, "zmax": 8, "material": "cu",
                          "profile": {"type": "rect", "x": at, "y": -3, "w": 3, "h": 6}} for n, at in (("x", -3), ("q", 0))]
     path, text = refused(data)
-    assert "touches other metal that meets a flux wall" in text
+    assert "in contact with other metal that meets a flux wall" in text
+
+
+def test_two_bars_joined_away_from_their_terminals():
+    """A third region bridges the middles of two bars, and the second ends are at one 0 V. With equal currents nothing
+    crosses the middle of the bridge, so each bar is then one bar with half the bridge as a stub that nothing drives."""
+    def impedance(bars, bridge):
+        data = cross("em.eddy_current3d", {n: ((f"{n}.left", f"{n}.right"), "10 A") for n in bars})
+        for n, entry in data["physics"]["e"]["conductors"].items():
+            entry["region"] = n
+        part = data["geometry"]["components"]["c"]
+        del part["selections"]
+        part["features"] = [{"id": n, "name": n, "type": "extrude", "zmin": 0, "zmax": 4, "material": "cu",
+                             "profile": {"type": "rect", "x": x, "y": y, "w": w, "h": h}}
+                            for n, (x, y, w, h) in {**bars, "bridge": bridge}.items()]
+        return run(Document.from_dict(data), verbose=False).impedance().real
+    low, high = (-10, -8, 20, 4), (-10, 4, 20, 4)
+    both, stub = impedance({"p": low, "q": high}, (-2, -4, 4, 8)), impedance({"p": low}, (-2, -4, 4, 4))
+    assert both[0, 1] == pytest.approx(both[1, 0], rel=1e-9) and both[0, 1] > 0.1 * both[0, 0]
+    assert both[0, 0] + both[0, 1] == pytest.approx(stub[0, 0], rel=5e-3)

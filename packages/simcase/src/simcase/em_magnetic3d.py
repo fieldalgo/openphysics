@@ -281,39 +281,41 @@ def _faces_key(faces):
     return {tuple(f) for f in np.sort(np.asarray(faces, dtype=np.int64), axis=1).tolist()}
 
 
-def check_conductors_once(path, mesh, sigma, conductors, terminals):
-    """Refuse (``E-CONTRACT`` at the later name) two conductors that drive one piece of metal, shared or in contact.
-    ``sigma`` is the conductivity of each tetrahedron, ``terminals`` is ``{name: (faces, faces)}``.
+def check_conductors_once(path, mesh, conductors, terminals):
+    """Refuse (``E-CONTRACT`` at the later name) two conductors of which one has a terminal on the metal of the other.
+    ``terminals`` is ``{name: (faces, faces)}``.
 
-    Between the same two terminal faces, in either order, they are one port, whose impedance matrix does not exist. Between
-    others, the current of one passes through the metal of the other, and the engine's port currents are not those of the
-    terminals: a cross driven from arm to arm had its resistance 37 % high beside a second entry, and each of two bars that
-    touch a fifth of its own. Two pieces of one region that do not touch are two conductors. The engines refuse the same;
-    here the message has the document's names."""
+    Between the same two terminal faces, in either order, they are one port, whose impedance matrix does not exist. Otherwise
+    the current of one passes through a terminal of the other, and the engine's port currents are not those of the terminals:
+    a cross driven from arm to arm had its resistance 37 % high beside a second entry, and each of two bars side by side a
+    fifth of its own. Two pieces of one region that do not touch are two conductors, and so are two that are joined only
+    away from their terminals. The engines refuse the same; here the message has the document's names."""
     from scipy.sparse import coo_array
     from scipy.sparse.csgraph import connected_components
-    metal, nodes = np.asarray(mesh.tets)[np.asarray(sigma) > 0][:, :4], len(mesh.nodes)
-    links = (np.ones(3 * len(metal)), (np.repeat(metal[:, 0], 3), metal[:, 1:].ravel()))
-    piece = connected_components(coo_array(links, shape=(nodes, nodes)), directed=False)[1]
-    seen = []
+    tets, regions, names = np.asarray(mesh.tets)[:, :4], np.asarray(mesh.regions), list(mesh.region_names)
+    nodes, seen = len(mesh.nodes), []
     for name, spec in conductors:
         region, where = spec["region"], f"{path}.conductors.{name}"
+        metal = tets[regions == names.index(region)]
+        links = (np.ones(3 * len(metal)), (np.repeat(metal[:, 0], 3), metal[:, 1:].ravel()))
+        piece = connected_components(coo_array(links, shape=(nodes, nodes)), directed=False)[1]
+        ends = np.unique(np.concatenate([np.ravel(f) for f in terminals[name]]))
+        own = np.isin(piece, np.unique(piece[ends]))
         faces = frozenset(frozenset(_faces_key(f)) for f in terminals[name])
-        driven = set(piece[np.unique(np.concatenate([np.ravel(f) for f in terminals[name]]))].tolist())
-        for other, there, its_faces, its_driven in seen:
-            if not driven & its_driven:
+        for other, there, its_faces, its_ends, its_own in seen:
+            if not (own[its_ends].any() or its_own[ends].any()):
                 continue
             if there == region and faces == its_faces:
                 _refuse(f"{where}: {name!r} and {other!r} are the same conductor (region {region!r} between the same "
                         "terminals); give it once, with its whole current", where)
             metal_of = f"region {region!r}" if there == region else f"regions {there!r} and {region!r}, which touch"
-            _refuse(f"{where}: {name!r} and {other!r} drive one piece of metal ({metal_of}), and the current of one would pass "
-                    "through the other: there is no resistance of each. "
+            _refuse(f"{where}: {name!r} and {other!r} share metal at a terminal ({metal_of}), and the current of one would pass "
+                    "through the terminal of the other: there is no resistance of each. "
                     + ("" if there == region else "Leave a gap that does not conduct between them, or make them one region. ")
                     + "Give one piece of metal one entry with two terminals. Faces at one potential can be one terminal, "
                     "through a selection such as {\"boundary\": {\"any\": [\"bar.e1\", \"bar.e3\"]}}; a conductor with "
                     "separate currents at three or more terminals is not available", where)
-        seen.append((name, region, faces, driven))
+        seen.append((name, region, faces, ends, own))
 
 
 class Inputs:
@@ -376,7 +378,7 @@ def solver_inputs(doc, mesh, built) -> Inputs:
                  currents=currents, port_names=port_names, curves=curves, magnets=magnets,
                  space=space if smesh is mesh else None)
     if kind == EDDY:
-        check_conductors_once(path, mesh, sigma, conductors, terminals)
+        check_conductors_once(path, mesh, conductors, terminals)
         out.conductors = [Conductor(spec["region"], terminals[cname]) for cname, spec in conductors]
         out.stranded_coils = [StrandedCoil(d, 0.0) for d in densities.values()]
         return out

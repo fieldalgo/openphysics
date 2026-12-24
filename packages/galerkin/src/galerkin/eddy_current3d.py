@@ -95,9 +95,9 @@ def region_conductivity(mesh: Mesh3D, values: dict, default: float = 0.0) -> np.
 class Conductor:
     """A voltage-driven solid conductor: region name(s) and (inflow, outflow) terminal faces.
 
-    Its metal must be its own. Refused: metal that another driven conductor shares or touches, and metal of other regions
-    that touches it and meets a flux wall. Other metal may touch it short of the walls; it then carries a part of the
-    current."""
+    Refused: a terminal that shares nodes with the metal of another conductor, and undriven metal of other regions in
+    contact with it that meets a flux wall. Metal in contact short of the walls carries a part of the current. Conductors
+    joined only away from their terminals are coupled, the second terminals of all at one 0 V."""
     regions: object
     terminals: tuple
 
