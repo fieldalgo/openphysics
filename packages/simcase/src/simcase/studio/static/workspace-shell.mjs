@@ -514,22 +514,33 @@ export function throughThickness(record,doc,t){
  const e0=f32(record.triangle.strain.values),k=f32(record.triangle.curvature.values);
  return plyInterfaces(doc).map(z=>({z,strain:[0,1,2].map(c=>e0[3*t+c]+z*k[3*t+c])}));
 }
-/** The values table: [label, text] rows, numbers to DIGITS digits (P3). */
-/** What each side's support does to a shell: its force and, where the side holds a rotation, its moment. A component below
- * 1e-9 of the largest of all sides is rounding and shown as 0. */
+/** The largest extent of a record's mesh (m). */
+function extentOf(record){
+ const x=f64(record.mesh.nodes),d=record.mesh.dim,lo=Array(d).fill(Infinity),hi=Array(d).fill(-Infinity);
+ for(let i=0;i<x.length;i++){lo[i%d]=Math.min(lo[i%d],x[i]);hi[i%d]=Math.max(hi[i%d],x[i]);}
+ return Math.max(...hi.map((h,c)=>h-lo[c]));
+}
+/** Below these a force (N) and a moment (N m) of a shell's supports are rounding: 1e-9 of the largest force, or of the largest
+ * moment over the shell's size, whichever is more; and the moment that belongs to that force. Zero without supports. */
+export function sideRounding(record){
+ const sides=Object.values(record.values.supports??{});if(!sides.length)return {support_force:0,support_moment:0};
+ const most=key=>Math.max(...sides.flatMap(s=>s[key].values.map(Math.abs))),size=extentOf(record);
+ const force=1e-9*Math.max(most('support_force'),most('support_moment')/size);
+ return {support_force:force,support_moment:force*size};
+}
+const vectorText=(values,least,unit)=>`[${values.map(x=>shown(Math.abs(x)>least?x:0)).join(', ')}] ${unit}`;
+/** What each side's support does to a shell: its force and its moment about the origin. */
 export function sideRows(record){
- const sides=record.values.supports??{},rows=[];
- const most=key=>Math.max(0,...Object.values(sides).flatMap(s=>s[key].values.map(Math.abs)));
- const largest={support_force:most('support_force'),support_moment:most('support_moment')};
- const row=(label,side,key,moved)=>rows.push([words(label,{side})+moved,`[${sides[side][key].values.map(x=>Math.abs(x)>1e-9*largest[key]?shown(x):shown(0)).join(', ')}] ${sides[side][key].unit}`]);
+ const sides=record.values.supports??{},least=sideRounding(record),rows=[];
  for(const side of SIDES.filter(s=>s in sides)){
-  const {components,values}=heldOf(record.document,side),given=Object.entries(values).filter(([c,t])=>siOf(t,heldKind(c))!==0).map(([c,t])=>`${c} = ${t}`);
+  const given=Object.entries(heldOf(record.document,side).values).filter(([c,t])=>siOf(t,heldKind(c))!==0).map(([c,t])=>`${c} = ${t}`);
   const moved=given.length?words('side_moved',{values:given.join(', ')}):'';
-  row('side_force',side,'support_force',moved);
-  if(components.includes('clamped')||components.some(c=>c.startsWith('r')))row('side_moment',side,'support_moment',moved);
+  for(const [label,key] of [['side_force','support_force'],['side_moment','support_moment']])
+   rows.push([words(label,{side})+moved,vectorText(sides[side][key].values,least[key],sides[side][key].unit)]);
  }
  return rows;
 }
+/** The values table: [label, text] rows, numbers to DIGITS digits (P3). */
 export function valueRows(record){
  const v=record.values,rows=[[W.app,kindWords(record.kind)]];
  rows.push(['Engine',v.engine]);
@@ -537,7 +548,7 @@ export function valueRows(record){
  if(v.strain_energy)rows.push([W.strain_energy,shownUnit(v.strain_energy.value,v.strain_energy.unit)]);
  if(v.maximum_displacement)rows.push([W.maximum_displacement,shownUnit(v.maximum_displacement.value,v.maximum_displacement.unit)]);
  rows.push(...sideRows(record));
- if(v.reaction_force_total)rows.push([W.reaction_force_total,v.reaction_force_total.length===1?shownUnit(v.reaction_force_total[0],'N'):`[${v.reaction_force_total.map(shown).join(', ')}] N`]);
+ if(v.reaction_force_total)rows.push([W.reaction_force_total,v.reaction_force_total.length===1?shownUnit(v.reaction_force_total[0],'N'):vectorText(v.reaction_force_total,sideRounding(record).support_force,'N')]);
  if(v.surface)rows.push([W.surface,`${v.surface.type}${v.surface.radius!==undefined?`, R ${shownUnit(v.surface.radius,'m')}`:''}`]);
  return rows;
 }
