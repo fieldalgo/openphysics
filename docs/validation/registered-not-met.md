@@ -3523,6 +3523,10 @@ workflow and fails when this page and the documentation disagree in either direc
 
 ### [transient_flow.md](../packages/simcase/transient_flow.md)
 
+- **Item** ([Results](../packages/simcase/transient_flow.md#results)): Where a table drives the flow the estimate is rougher: it takes a bend of the table for an error. Of 240 random ramps, pulses and sines it, or the warning below, named 141 of the 145 more than 5 % off, where at most 2 % should pass (the other four, slow ramps, were 6 to 8 % off): registered, not met. It spoke up for 5 of the 26 within 1 %, one of them with a moving wall, where none should: registered, not met.
+  - **Cause:** "it takes a bend of the table for an error"
+  - **Next action:** not documented
+  - **Impact:** Transient flow documents (`flow.transient_navier_stokes2d`, `flow.transient_navier_stokes3d`): not established: "it, or the warning below, named 141 of the 145 more than 5 % off"
 - **Item** ([Validation](../packages/simcase/transient_flow.md#validation)): Case: C5, momentum: −(total wall force) + ∫ f + Σ tractions − ρ ∫ (BDF2 difference of u) − ρ ∫ (u · ∇) u = 0 per step, integrals by an independent quadrature; Criterion: ≤ 1e-10 of the largest term; Measured: **registered, not met:** 1.91e-10 (2D), 3.16e-10 (3D)
   - **Cause:** "The momentum rows are solved to the engine's stopping residual of 1e-10 of each row's terms, and the gate compares their sum over all rows with the largest integrated term, so it was set at the solver's own stopping level."
   - **Next action:** not documented
