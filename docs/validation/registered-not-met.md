@@ -1998,10 +1998,14 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "beam theory leaves out shear and the held cross-section"
   - **Next action:** not documented
   - **Impact:** State-space models of structures: not established: "the response of the beam with a tip mass was to agree with beam theory within 1 % of its largest value"
-- **Item** ([Validation](../packages/galerkin/structural_state_space3d.md#validation)): **Registered, not met:** a finer linear mesh of the pad, 20 × 50 × 50 cells at a Poisson ratio of 0.49 (about 164,000 components), was expected to give a `LockingWarning`. It gave none. The expectation was wrong: with that mesh the plate moves only 1.2 % less than with quadratic tetrahedra on 4 × 24 × 24 cells. With 4 × 16 × 16 linear cells it moves 11 % less, also without a warning; with 2 × 8 × 8 it moves 29 % less, with one. The large mesh was run once, outside the tests, without the error estimate, whose factors did not fit in 11 GB.
+- **Item** ([Validation](../packages/galerkin/structural_state_space3d.md#validation)): **Registered, not met:** a finer linear mesh of the pad, 20 × 50 × 50 cells at a Poisson ratio of 0.49 (about 164,000 components), was expected to give a `LockingWarning`. It gave none. The expectation was wrong: with that mesh the plate moves only 1.2 % less than with quadratic tetrahedra on 4 × 24 × 24 cells. With 4 × 16 × 16 linear cells it moves 11 % less, also without a warning (it gives one since the limit was lowered, see below); with 2 × 8 × 8 it moves 29 % less, with one. The large mesh was run once, outside the tests, without the error estimate, whose factors did not fit in 11 GB.
   - **Cause:** "The expectation was wrong"
   - **Next action:** not documented
   - **Impact:** State-space models of structures: not established: "With 4 × 16 × 16 linear cells it moves 11 % less, also without a warning"
+- **Item** ([Linear tetrahedra](../packages/galerkin/structural_state_space3d.md#linear-tetrahedra)): **Registered, not met:** every case that is 10 % or more too stiff was to warn, also those held out. The pad at 0.47 is 12 % too stiff and gives no warning, since the estimate is 9 %. In rubber the estimate is too low, by up to 40 %. The limit was not moved after this result.
+  - **Cause:** "In rubber the estimate is too low, by up to 40 %"
+  - **Next action:** not documented
+  - **Impact:** State-space models of structures: not established: "every case that is 10 % or more too stiff was to warn"
 - **Item** ([Very slender bodies](../packages/galerkin/structural_state_space3d.md#very-slender-bodies)): **Registered, not met:** no estimate was to become smaller when the lowest resonance was added. For the shipped arm with a limit of 30 kHz the largest fell from 2.2e-5 to 1.6e-5. The estimate is relative to the largest response, which is at that resonance and was not seen before.
   - **Cause:** "The estimate is relative to the largest response, which is at that resonance and was not seen before"
   - **Next action:** not documented
