@@ -3251,6 +3251,21 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** "A serial run that must match a parallel one runs at one thread"
   - **Impact:** Design optimization: not established: "the 3-variable multi-start and the finishing-order check are"
 
+### [porous2d.md](../packages/simcase/porous2d.md)
+
+- **Item** ([Wrong answers without a warning (2026-12-24)](../packages/simcase/porous2d.md#wrong-answers-without-a-warning-2026-12-24)): Criterion: at most 5 % of the documents within 1 % warn of long steps; 354 new documents: one and two layers, Darcy flow with gravity, flux and source, Biot columns, two-layer Biot, strip footings: **registered, not met**: 11 of 64. The estimate is too large at the first instant after a sudden change and where a boundary value turns
+  - **Cause:** "The estimate is too large at the first instant after a sudden change and where a boundary value turns"
+  - **Next action:** not documented
+  - **Impact:** 2D porous media: Darcy flow and Biot consolidation (`flow.darcy2d`, `flow.darcy_transient2d`, `mechanics.poroelasticity2d`): not established: "at most 5 % of the documents within 1 % warn of long steps"
+- **Item** ([Wrong answers without a warning (2026-12-24)](../packages/simcase/porous2d.md#wrong-answers-without-a-warning-2026-12-24)): Criterion: the named steps leave at most 5 %; 354 new documents: one and two layers, Darcy flow with gravity, flux and source, Biot columns, two-layer Biot, strip footings: **registered, not met**: 225 of 236. In the other 11 only the very first new instant is off, by 5 to 14 %; at the document's own times they are within 0.2 %
+  - **Cause:** "only the very first new instant is off, by 5 to 14 %"
+  - **Next action:** not documented
+  - **Impact:** 2D porous media: Darcy flow and Biot consolidation (`flow.darcy2d`, `flow.darcy_transient2d`, `mechanics.poroelasticity2d`): not established: "the named steps leave at most 5 %"
+- **Item** ([Wrong answers without a warning (2026-12-24)](../packages/simcase/porous2d.md#wrong-answers-without-a-warning-2026-12-24)): Criterion: the named first step leaves nothing more than 5 % outside; 354 new documents: one and two layers, Darcy flow with gravity, flux and source, Biot columns, two-layer Biot, strip footings: **registered, not met**: 51 of 52, one 8 %
+  - **Cause:** not documented
+  - **Next action:** not documented
+  - **Impact:** 2D porous media: Darcy flow and Biot consolidation (`flow.darcy2d`, `flow.darcy_transient2d`, `mechanics.poroelasticity2d`): not established: "the named first step leaves nothing more than 5 % outside"
+
 ### [richards2d.md](../packages/simcase/richards2d.md)
 
 - **Item** ([Diagnostics](../packages/simcase/richards2d.md#diagnostics)): - Loam from −3 m is warned at 5 and 10 cells (+34, +19 %) and silent from 20 cells. At 20 cells it is +11.3 % off with a change of 4.5 %: **registered, not met**. Loam converges at an order near 0.7 there, so the change is only about 0.4 of the error.

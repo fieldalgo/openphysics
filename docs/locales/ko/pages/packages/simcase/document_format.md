@@ -217,8 +217,8 @@ geometry (length_unit mm): 40 mm x 20 mm = 0.04 m x 0.02 m; depth per metre (nul
 | `W-SELECTION-VOID` | 선택이나 `boundary_tags`의 `{"between": [A, "exterior"]}`가 빈 공간에 닿은 A의 바깥 면(2D는 변)을 빼놓음. 뺀 몫과, 그 면까지 고르는 선택을 알려 줌([선택 규칙](geometry_document.md#선택자-규칙동결)). `accept`는 구성 요소에 적음 |
 | `W-CURVED-VOLUME` | 메시한 뒤: 요소가 커서 원통이나 구의 메시 부피가 그린 것보다 2 % 넘게 작음(유체가 흐르는 둥근 관, 전류가 유도되는 원통, 역학의 막대는 1 %, 전류가 유도되는 구는 1.2 %). 줄어든 몫과, 그것을 문턱 아래로 줄이는 요소 크기를 알려 줌([표본화](geometry_engine3d.md#일반-원통과-구슬라이스-5)). `accept`는 구성 요소에 적음 |
 | `W-CAVITY-SCALE` | 공진기 크기 × 목표 주파수 / c가 0.1..100 밖 |
-| `W-TRANSIENT-OVERSHOOT` | 과도 열을 푼 뒤: 열을 빼는 것이 없는데 온도가 모든 시작·지정·주위 온도보다 풀이의 온도 폭의 1 % 넘게 낮거나, 열원이 없는데 그만큼 높음. 요소에 비해 시간 단계가 너무 짧음([과도 열](thermal_transient2d.md#경계-표본과-초기-일치)) |
-| `W-TIME-STEP` | 과도 열을 푼 뒤: 이웃한 단계에서 어림한 시간 오차가 온도 폭의 2.5 %를 넘음. 메시지가 시각, 크기, 더 짧은 단계를 줌([긴 단계](thermal_transient2d.md#긴-단계의-시간-오차)); 또는 걸음이 길어 손실이나 전압이 5 % 넘게 틀릴 수 있는 정현 구동의 `em.transient_eddy3d` 문서([3D 과도](em_transient_eddy3d.md#시간-간격이-충분히-짧은가)) |
+| `W-TRANSIENT-OVERSHOOT` | 과도 열을 푼 뒤: 열을 빼는 것이 없는데 온도가 모든 시작·지정·주위 온도보다 풀이의 온도 폭의 1 % 넘게 낮거나, 열원이 없는데 그만큼 높음. 요소에 비해 시간 단계가 너무 짧음([과도 열](thermal_transient2d.md#경계-표본과-초기-일치)). 배수면 옆의 간극 수압에도 냄([다공성 매질](porous2d.md#걸음의-경고)) |
+| `W-TIME-STEP` | 과도 열을 푼 뒤: 이웃한 단계에서 어림한 시간 오차가 온도 폭의 2.5 %를 넘음. 메시지가 시각, 크기, 더 짧은 단계를 줌([긴 단계](thermal_transient2d.md#긴-단계의-시간-오차)); 또는 걸음이 길어 손실이나 전압이 5 % 넘게 틀릴 수 있는 정현 구동의 `em.transient_eddy3d` 문서([3D 과도](em_transient_eddy3d.md#시간-간격이-충분히-짧은가)); 또는 어림이 움직인 유체의 부피나 압력 폭의 4 %를 넘는 과도 다공성 매질([다공성 매질](porous2d.md#걸음의-경고)) |
 | `W-SOURCE-RESOLUTION` | 정상 열을 푼 뒤: 영역에서 생긴 열이 요소 하나 안에서 온도를 온도 폭의 1.5 % 넘게 휘게 하는데 선형 요소는 이를 담지 못함. 메시지가 쓸 요소 크기를 줌([얇은 층에서 생기는 열](thermal_regions2d.md#얇은-층에서-생기는-열)) |
 | `W-CONDUCTIVITY-RESOLUTION` | 정상 열을 푼 뒤: 요소는 평균 온도의 열전도도를 쓰는데 `thermal_conductivity`의 온도 표가 요소 하나 안에서 너무 많이 바뀌어 열량이 크게 틀릴 수 있음. 메시지가 영역과 온도를 줌([급히 바뀌는 표](thermal_conductivity_table.md#급히-바뀌는-표)) |
 | `W-DEPTH-RATIO` | 깊이와 면내 대각선의 비가 1e-6..1e6 밖 |

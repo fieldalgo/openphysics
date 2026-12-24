@@ -99,6 +99,26 @@ The steady type has no time axis.
     loaded face is minus its y component;
   - `maximum_displacement` and `force_balance_residual` per instant.
 
+## Warnings on the steps
+
+The transient types read their own history for two errors. The arrays do not change, and no second run is made. Give a
+reason in the physics entry, `"accept": {"W-TIME-STEP": "only the end counts"}`, once you have judged a warning.
+
+- **`W-TIME-STEP`** (`study.time`): the steps are too long. The error of the fluid volume that has moved, and of the pressure (root mean
+  square over the body), is estimated from the change of the rate between neighbouring steps. The warning comes above 4 % of
+  their range. It says whether only the early times are off or the last one too, and names a step.
+- **`W-TRANSIENT-OVERSHOOT`** (`study.time`): a step is so short that the pressure does not cross the elements on a drained face. The
+  pressure beside that face is then wrong, often higher than it started. The message names the shortest first step,
+  h²/(2c), and the element height that suits the step taken. h is the height of the elements on the face, c = k/(μ S′), and
+  S′ = S + α²/M with the skeleton's drained uniaxial modulus M (Darcy: S).
+  - Darcy: the pressure leaves the range of its initial and prescribed values by more than 2 %. With an inward flux or a source only
+    the lower side is checked, with a sink only the upper one. It is not checked where the regions' fluids differ in density under gravity.
+  - Biot: the pressure can rise by itself (Mandel–Cryer), so the error is taken from the step and the pressure difference it
+    brings, 0.35/(1 + 5 r) of that difference with r the step over h²/(2c). The warning comes above 8 %.
+
+After a sudden change the very first instant stays off by several per cent with any step. Without a warning the steps can still leave
+up to 4 %, and the mesh is not judged.
+
 ## Validation
 
 `tests/simcase/test_porous2d.py`. All gates were registered before the kinds were written (amendment 1 fixed
@@ -129,6 +149,24 @@ Four injected faults each fail their gate:
 - the off-diagonal permeability ignored (K1);
 - kPa read as Pa in a traction (K2, by 317×).
 
+### Wrong answers without a warning (2026-12-24)
+
+A search on 360 random documents, against closed solutions or finer runs, found 172 off by more than 5 % at some instant, all without a word: up to
+34 % in the outflow, 17 % in the settlement and 51 % in a pressure above its first value. Steady flow was off in 2 of 80, by up to 6.6 % on coarse
+meshes: refine and compare. The warnings above were then registered, and judged on new documents with steps 16 times shorter:
+
+| Criterion | 354 new documents: one and two layers, Darcy flow with gravity, flux and source, Biot columns, two-layer Biot, strip footings |
+|---|---|
+| no error over 5 % from the steps without `W-TIME-STEP` | 123 off, all warned: met |
+| no pressure more than 5 % outside what it can take without `W-TRANSIENT-OVERSHOOT`; none in Mandel's problem | 38 outside, all warned; Mandel silent: met |
+| "only the early times are off" is true | 146 of 146: met |
+| at most 5 % of the documents within 1 % warn of long steps | **registered, not met**: 11 of 64. The estimate is too large at the first instant after a sudden change and where a boundary value turns |
+| the named steps leave at most 5 % | **registered, not met**: 225 of 236. In the other 11 only the very first new instant is off, by 5 to 14 %; at the document's own times they are within 0.2 % |
+| the named first step leaves nothing more than 5 % outside | **registered, not met**: 51 of 52, one 8 % |
+| added time at most 10 % of the solve | 0.1 to 1.4 % at 10,000 to 160,000 triangles, 10 % at most on tiny meshes: met |
+
+The limits were chosen on other documents. One later change, meant to mend the needless warnings, let 2 of 54 wrong documents pass and was taken back.
+
 ## Limitations
 
 - Plane strain and planar flow only, per metre of depth. There are no axisymmetric forms and no 3D.
@@ -137,4 +175,4 @@ Four injected faults each fail their gate:
 - The initial state is one constant pressure. A displacement initial state is not a document key (the engine's
   `initial_displacement` is API only).
 - The engine's limits apply. In particular, a first step much shorter than h²/(4c) next to a drained face
-  overshoots the undrained pressure: see the [poroelasticity limits](../galerkin/poroelasticity.md#limits-and-guidance).
+  overshoots the undrained pressure and is [told](#warnings-on-the-steps): see the [poroelasticity limits](../galerkin/poroelasticity.md#limits-and-guidance).
