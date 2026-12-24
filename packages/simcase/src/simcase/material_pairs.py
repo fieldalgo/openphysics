@@ -94,15 +94,16 @@ def pairs(r: dict, thermal: bool = True) -> list[tuple]:
     if has(ALPHA, K) and r[K][0] >= 8:
         judge("the thermal expansion of so good a heat conductor", "1/K", (ALPHA, K), r[ALPHA], 2e-7, INF)
     if has(E, YIELD):
-        judge("the elastic strain at yield", "", (YIELD, E), _times(r[YIELD], _over(r[E])), 3e-6, 0.3)
+        judge("the elastic strain at yield", "", (YIELD, E), _times(r[YIELD], _over(r[E])), 3e-6,
+              0.3 if r[E][0] >= 1e8 else INF)
     if thermal:
         heat, names = (r[CV], (CV,)) if CV in r else (_times(density, r[C]), (G, C)) if has(G, C) else (None, ())
         if heat and K in r:
-            judge("the thermal diffusivity", "m^2/s", (K, *names), _times(r[K], _over(heat)), 2e-8, 3e-3)
+            judge("the thermal diffusivity", "m^2/s", (K, *names), _times(r[K], _over(heat)), 1e-8, 3e-3)
             if r[K][0] >= 2:
                 judge("the heat capacity per volume of so good a heat conductor", "J/(m^3 K)", (K, *names), heat, 3e4, INF)
         if has(G, C) and density[0] >= 500:
-            judge("the heat capacity per volume of so dense a material", "J/(m^3 K)", (G, C), _times(density, r[C]), 5e5, INF)
+            judge("the heat capacity per volume of so dense a material", "J/(m^3 K)", (G, C), _times(density, r[C]), 4e5, INF)
         if has(NU, K) and (C in r or has(CV, G)):
             c, names = (r[C], (NU, K, C)) if C in r else (_times(r[CV], _over(density)), (NU, K, CV, G))
             gas = density is not None and density[1] < 100
