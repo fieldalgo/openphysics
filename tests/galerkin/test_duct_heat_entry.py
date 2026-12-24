@@ -216,6 +216,11 @@ def test_s1_heat_that_the_steps_miss_is_named():
     fine = np.unique(np.append(stars, np.arange(0.042, 0.0581, 0.001)))
     result, messages = sampled(flow, 16*fine, inward_heat_flux={"top": peak(0.002)}, **COLD)
     assert messages == [] and result.bulk_temperature[-1]*2 == pytest.approx(true, rel=5e-3)
+    for start, width in ((0.05, 0.004), (0.0664, 0.0041), (0.0310, 0.0015), (0.0986, 0.0014)):
+        result, (message,) = sampled(flow, 16*stars, inward_heat_flux={             # a pulse, wherever its ends lie
+            "top": lambda z, start=start, width=width: float(start < z/16 < start+width)}, **COLD)
+        true = 16*width
+        assert result.bulk_temperature[-1]*2/true-1 == pytest.approx(message.missed, abs=2e-3)
     assert sampled(flow, 16*stars, inward_heat_flux={"top": 1.0}, **COLD)[1] == []
 
 
