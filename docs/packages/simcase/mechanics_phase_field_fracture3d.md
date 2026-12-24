@@ -238,6 +238,18 @@ held part crosses has d = 1 still passes on the example's structured mesh; measu
 the engine-warning steps, the stopped path); (I4) the convergence error swallowed: 1 (the stopped path); (I5) the
 history bytes counted for one step: 3 (S6 for `"damage"` and `"all"`, the table check); (I6) the split ignored: 2
 (S1 and the confined cube); (I7) the cost warning threshold read as 500,000: 1 (the 50,000-tetrahedra warning).
+These counts were measured on the selection before the slow moves below.
+
+**Default and slow selection (2026-12-24).** The shipped example's solve (about 11 s, shared by its tests) and the
+longer document runs are slow-marked and listed in `tools/shards/added/simcase-phase-field-fracture3d.json`, so the
+default selection (`-m "not slow"`) and the pull-request tier leave them out; full runs of `main` run them. Slow: every
+test of the shipped 0.07 mm example (S1 against the engine, every crossed tetrahedron broken, the read-back mesh, the
+example without a warning, S6's files, reactions and cost, review A's hold), S4, S5's stopped path and
+near-incompressible material, S6's three saved sizes and review A's two-mesh reaction. The default selection checks
+S1 (the same SHA-256 equality of every array with the engine, both steps) and S6's files and reactions on the 0.1 mm
+mesh at l = 0.3 mm of S2, and review A's hold on the shipped mesh through `crack_hold`, without the solve (no held
+node past the written front, the hold reaching it, one edge moved). With the engine's tests, the default selection
+of the 3D phase-field tests takes 48 to 53 s on one thread (132 tests; 39 slow), 129 s before.
 
 The cost misses are where the table's extension below its smallest point (48,000 tetrahedra) runs out: on a few
 thousand tetrahedra the time per iteration is set by the per-iteration work outside the linear solve, which the
