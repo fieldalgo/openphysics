@@ -172,6 +172,16 @@ def test_h8_more_than_100_kelvin():
     assert any("warms by" in d.message for d in hot.doc.diagnostics if d.code == "W-EHL-HEAT") and "W-EHL-HEAT" not in codes(cool)
 
 
+def test_a_step_that_the_solver_takes_again_leaves_no_numerical_warning():
+    """A thick oil at 1.4 GPa: the first shares of the heat overflow and are halved. On the way there were numpy's warnings, here as W-ENGINE."""
+    result = run(changed(SHIPPED, {
+        SHEET + "temperature": ["310.95 K", "372.05 K"], SHEET + "kinematic_viscosity": ["447 mm^2/s", "40.4 mm^2/s"],
+        SHEET + "mass_density": "838.9 kg/m^3", SHEET + "density_temperature": "310.95 K", SHEET + "isobaric_expansion_coefficient": "6.84e-4 1/K",
+        OIL + "pressure_viscosity_coefficient": "1.79e-8 1/Pa", ENTRY + "temperature": "65 degC", ENTRY + "force": "5400 N",
+        ENTRY + "wall_velocity": {"driver": "9.425 m/s", "follower": "8.3 m/s"}, ENTRY + "node_count": 110}))
+    assert "W-ENGINE" not in codes(result) and result.hottest[0] == pytest.approx(104.9, rel=2e-3)
+
+
 def test_h8_the_words():
     warm, cold = solved(), run(changed(WARM, {ENTRY + "heat": False}))
     text = [next(d.message for d in r.doc.diagnostics if d.code == "W-EHL-FRICTION") for r in (warm, cold)]

@@ -80,7 +80,7 @@ handbooks divide the central film instead, which gives a larger number.
 ## Heat
 
 With `"heat": true` a line contact also gives the temperature of the oil and of both surfaces, and the film and friction of the warm oil. **Use it whenever the surfaces slide or roll fast**: without heat the friction of measured steel disks came out 12 to 176 times too high, with heat 0.8 to 2.0 times the measured one, and the film
-at 9 to 28 m/s 1.3 to 3.5 times too thick, with heat 1.2 to 1.5 times ([measured disks](#measured-disks)). A contact takes 5 to 20 s, one with a thick oil and a sharp pressure spike up to 3 minutes.
+at 9 to 28 m/s 1.3 to 3.5 times too thick, with heat 1.2 to 1.5 times ([measured disks](#measured-disks)). The friction with heat missed the measured one on both sides, so do not take it as a safe upper or lower limit in a design. A contact takes 5 to 20 s, one with a thick oil and a sharp pressure spike up to 3 minutes.
 
 It needs, and never guesses:
 

@@ -75,7 +75,7 @@ A contact takes 5 to 20 s on the default grid. A thick oil with a sharp spike ta
 ## Method
 
 The Newton solver of the line contact gets two more factors at every node: how much more a pressure gradient and the walls move through the gap because the oil is warm. The temperature is found on layers that are thinner at both walls, by finite volumes that keep the heat, first-order upstream along the film; both walls are
-solved with it. The two parts are repeated in turn, each turn mixed with the earlier ones, and then by a Newton–GMRES method on the temperature, until a turn changes no temperature by more than 1e-9 of the largest rise. The start is the film without heat on 200 nodes. The heat is raised to its value in steps; where that stops, the contact is solved rolling first and the sliding is raised. Then the answer is carried to all the nodes, and the nodes follow the pressure.
+solved with it. The two parts are repeated in turn, each turn mixed with the earlier ones, and then by a Newton–GMRES method on the temperature, until a turn changes no temperature by more than 1e-9 of the largest rise, or by more than 1e-7 of it where rounding stops the changes above 1e-9. The start is the film without heat on 200 nodes. The heat is raised to its value in steps; where that stops, the contact is solved rolling first and the sliding is raised. Then the answer is carried to all the nodes, and the nodes follow the pressure.
 
 ## Limits
 
