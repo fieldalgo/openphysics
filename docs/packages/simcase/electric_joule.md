@@ -519,7 +519,8 @@ Joule documents (`joule.steady2d`, `joule.temperature2d` and [`joule.steady3d`](
 
 - **`W-SOURCE-RESOLUTION`** at `physics.<name>.prescribed_electric_potential`: along some element edge the temperature bends by more
   than 1.5 % of the temperature span (ambient temperatures of convection included). The bend is found by solving the heat balance once
-  more for the middle of every edge, with the nodes kept. The message gives it and the element size to use.
+  more for the middle of every edge, with the nodes kept, on surfaces with convection or a heat flux too. The message gives it and the
+  element size to use, as `mesh.element_size` takes it.
 - **`W-CONDUCTIVITY-RESOLUTION`** at the `electrical_conductivity`: each element takes σ at its mean temperature, which puts the
   current off by an estimated 2 % or more. It appears where the temperature changes much across the current, also with little heat.
 
@@ -529,14 +530,16 @@ The result is returned as it is. `physics.<name>.accept`, such as `{"W-SOURCE-RE
 The gates were registered before the code (2026-12-24). The error is the larger of the largest temperature error anywhere, inside the
 elements too, over the span, and the relative error of the current. The cases are random: one to three layers along or across the
 current, a resistivity that rises, falls or stays, fixed temperatures and convection, rectangles, 2D regions and 3D layers, against a
-one-dimensional solve that shares no code with the engine. The rule was chosen on 600 other cases.
+one-dimensional solve that shares no code with the engine. The rule was chosen on 600 other cases. The bars with cooled sides are 1 to 24
+elements long and often one thick, and were judged after a review found that wires in air were not told of.
 
 | Gate | Cases | Measured |
 |---|---|---|
 | At most 5 % of the errors above 5 % give no warning | 539 layered cases | 0 of 126: met |
 | The same | 93 conductors with a neck, against meshes four or more times finer | 1 of 38, an error of 5.1 %: met |
 | At most 1 % of the errors below 1 % warn | the same two sets | 0 of 284 and 0 of 5: met |
-| The advised size removes the warning and leaves less than 5 %, in 95 % | 140 warned cases in 2D, 61 in 3D | 138 and 58: met |
+| Both gates, with convection along the sides | 709 bars of one to three materials, against the fin equation (Biot number up to 0.004) | 0 of 92 without a warning (73 before the edges on the surface were solved for) and 0 of 512 with one: met |
+| The advised size removes the warning and leaves less than 5 %, in 95 % | layered cases: 140 warned in 2D, 61 in 3D; bars with cooled sides: 173 | 138, 58 and 172: met. For other shapes it was not measured |
 | Stored fields unchanged | 81 of the cases, 33 of them warned | bit for bit: met |
 | No shipped example warns | the three Joule examples | met |
 | At most 5 % more time | 2D and 3D, up to 196,608 tetrahedra | 0.4 to 2.8 %, but up to 35 % in 3D with constant conductivities where the warning is near or given: **registered, not met** |
