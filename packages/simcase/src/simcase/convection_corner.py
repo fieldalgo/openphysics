@@ -1,15 +1,20 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
-"""``W-CONVECTION-CORNER``: the heat coarse elements let through where a fixed temperature meets convection.
+"""``W-CONVECTION-CORNER``: the heat rate that coarse elements get wrong where a fixed temperature meets convection.
 
 Beside a corner where a boundary held at T0 meets one with convection (h_c, T_amb), the temperature leaves T0 as the
 distance to the power ``power``: 1 at a right angle, 1/2 on a flat boundary, 1/3 at an inward corner of 270 degrees, and what
 the conductivities and angles around the corner make it where materials meet there. Elements that are coarse for it, or for
-the distance k/h_c over which the convection sets in, let too much heat through. The excess is the energy of the error over
-T0 - T_amb, so it is estimated from the solved temperatures: ``CONDUCTION`` times the energy k |grad T|^2 in the
-elements around the corner plus ``CONVECTION`` times h_c e (T0 - T)^2, T being that at the far end of the first convective
-edge, of length e. Both factors were fitted, for linear and for quadratic elements, to wedges of one material from 45 to
-270 degrees without a source.
+the distance k/h_c over which the convection sets in, change the heat rate.
+
+The change is the energy that the error of the temperature shares with the error of w, the share of T0 - T_amb that reaches
+each point when nothing else heats the body. Without a source or a flux the two are one, up to T0 - T_amb, and the change is
+read from the solved temperatures: ``CONDUCTION`` times the energy k |grad T|^2 in the elements around the corner plus
+``CONVECTION`` times h_c e (T0 - T)^2, T being that at the far end of the first convective edge, of length e. A source makes
+that larger than w can be: most of it is then a smooth temperature, which the elements hold exactly. ``LARGEST`` is what w
+gives in a body much larger than k/h_c, and in a smaller body it is less by the size to the power 2 - 2 ``power``. Where the corner is singular (``power`` below 1) the change is the geometric mean of
+the two, and elsewhere the smaller. All were fitted, for linear and for quadratic elements, to wedges of one material
+without a source.
 
 The result converges as the mesh is refined, so it is only reported: nothing is refused or changed."""
 import math
@@ -29,29 +34,77 @@ CONDUCTION = {1: (0.074, 0.065, 0.216, 0.401, 0.544, 0.843), 2: (0.0, 0.0, 0.0, 
 CONVECTION = {1: (0.132, 0.146, 0.164, 0.182, 0.190, 0.196), 2: (0.045, 0.050, 0.069, 0.099, 0.113, 0.132)}
 
 
+#: 1/power (the angle over 90 degrees) and h_c e/k of ``LARGEST``
+WEDGES = (2 / 9, 0.5, 2 / 3, 1.0, 1.5, 2.0, 3.0)
+BIOTS = (0.01, 0.03, 0.1, 0.3, 1.0, 3.0, 10.0, 30.0, 100.0)
+#: {order: the excess heat rate over k (T0 - T_amb), per metre, in a wedge much larger than k/h_c}
+LARGEST = {
+    1: ((4.8e-06, 3.16e-05, 0.00025, 0.00165, 0.013, 0.0858, 0.738, 4.21, 25.6),
+        (7.93e-05, 0.000347, 0.00175, 0.00766, 0.0386, 0.229, 1.49, 6.23, 29.8),
+        (0.00019, 0.000704, 0.00296, 0.011, 0.0584, 0.323, 1.74, 6.68, 29.3),
+        (0.000473, 0.00158, 0.00589, 0.0196, 0.0997, 0.455, 2.06, 7.31, 31.1),
+        (0.00212, 0.00555, 0.0159, 0.0513, 0.201, 0.682, 2.47, 7.97, 31.0),
+        (0.00506, 0.0114, 0.0289, 0.079, 0.286, 0.849, 2.71, 8.29, 30.9),
+        (0.0163, 0.0367, 0.0855, 0.18, 0.438, 1.07, 3.04, 8.81, 32.5)),
+    2: ((5.8e-09, 7.83e-08, 1.36e-06, 1.83e-05, 0.000318, 0.0043, 0.0745, 0.839, 8.65),
+        (1.71e-07, 1.67e-06, 2.02e-05, 0.000197, 0.00239, 0.0233, 0.283, 1.75, 10.9),
+        (4.43e-07, 4.1e-06, 4.7e-05, 0.000436, 0.005, 0.0463, 0.417, 2.08, 10.9),
+        (6.21e-06, 4.05e-05, 0.000317, 0.00207, 0.0162, 0.104, 0.626, 2.54, 12.0),
+        (0.000152, 0.000616, 0.00286, 0.0116, 0.0554, 0.22, 0.873, 2.99, 12.2),
+        (0.00138, 0.00333, 0.00874, 0.0254, 0.101, 0.321, 1.06, 3.32, 12.4),
+        (0.00653, 0.0159, 0.0386, 0.0818, 0.198, 0.478, 1.31, 3.67, 13.2))}
+#: h_c L/k of a body, L the size of its convective boundary, below which w falls short of ``LARGEST``
+SMALL = 0.5
+#: the scatter of the wedges about ``LARGEST`` that is allowed before it limits an estimate
+SCATTER = 1.25
+
+
 @dataclass(frozen=True)
 class Corner:
     """One corner of a mesh: ``name`` of its convection, ``place`` (m), ``length`` (m) of the first convective edge,
-    ``biot`` = h_c length/k, ``power`` of the distance, ``drop`` = (T0 - T)/(T0 - T_amb) along that edge, and the two
-    parts of the excess heat rate (W/m; W in 3D, or over the revolution)."""
+    ``biot`` = h_c length/k, ``power`` of the distance, ``order`` of the elements, and ``change`` of the outward heat rate
+    (W/m; W in 3D, or over the revolution)."""
     name: str
     place: np.ndarray
     length: float
     biot: float
     power: float
-    drop: float
-    conduction: float
-    convection: float
+    order: int
+    change: float
 
     def excess(self, factor=1.0):
-        """The excess heat rate with elements of ``factor`` times the present length: the drop follows
-        x/(1.25 - x) ~ length^power (at most 0.8), the power beside the corner and the limit of a coarse element."""
-        if factor == 1.0:
-            return self.conduction + self.convection
-        x = min(self.drop, 1.2)
-        rise = x / (1.25 - x) * factor ** min(self.power, 0.8)
-        smaller = (1.25 * rise / (1.0 + rise) / x) ** 2 if x > 0 else 0.0
-        return smaller * (self.conduction + factor * self.convection)
+        """The change of the outward heat rate with elements of ``factor`` times the present length."""
+        if factor == 1.0 or self.change == 0.0:
+            return self.change
+        return self.change * largest(factor * self.biot, self.power, self.order) / largest(self.biot, self.power, self.order)
+
+
+def largest(biot, p, order):
+    """``LARGEST`` at ``biot`` and the power ``p``, on straight lines between the logarithms and beyond them. For ``p``
+    below 1/3 it is that of 270 degrees with the slope 2 ``p`` that an element much shorter than k/h_c has."""
+    if not biot > 0 or not math.isfinite(biot):
+        return biot if biot > 0 else 0.0
+    x, knots = math.log(biot), np.log(BIOTS)
+    i = int(np.clip(np.searchsorted(knots, x) - 1, 0, len(knots) - 2))
+    t = (x - knots[i]) / (knots[i + 1] - knots[i])
+    rows = np.log(np.array(LARGEST[order])[:, i:i + 2])
+    value = math.exp(min(700.0, float(np.interp(1.0 / p, WEDGES, rows[:, 0] + t * (rows[:, 1] - rows[:, 0])))))
+    return value * biot ** (2.0 * p - 2.0 / 3.0) if p < 1 / 3 and biot < 1.0 else value
+
+
+def _change(energy, limit, jump, p):
+    """The size of the change of the heat rate, for the ``energy`` of the solved temperature's error (W K), that
+    of w's, ``limit`` (W/K), and ``jump`` = |T0 - T_amb|."""
+    if not math.isfinite(energy) or not math.isfinite(limit):
+        return math.nan                                      # inputs at the ends of a double: nothing is reported
+    if energy <= limit * jump * jump:
+        return energy / jump if jump > 0 else 0.0
+    if not limit > 0:
+        return 0.0
+    singular = min(max(3.0 - 3.0 * p, 0.0), 1.0)                      # 0 from the power 1, 1 up to 2/3
+    if not jump > 0:
+        return math.sqrt(limit * energy) if singular == 1.0 else 0.0
+    return limit * jump * (energy / limit / jump / jump) ** (0.5 * singular)
 
 
 def _factor(fitted, p):
@@ -118,7 +171,7 @@ def corners(mesh, conductivity, fixed, convection, temperature, axisymmetric=Fal
     held[ids[ids < len(nodes)]] = True                                       # a quadratic mesh also fixes midpoints
     conductivity_of = _cell_conductivity(mesh, cells, conductivity, temperature)
     order = 1 if midpoint is None else 2
-    found, rates, wanted = [], {}, []
+    found, rates, wanted, areas, extent = [], {}, [], {}, {}
     for name, (h_c, ambient) in convection.items():
         facets = np.asarray(sides[name], dtype=np.int64).reshape(-1, 3 if solid else 2)
         p = nodes[facets]
@@ -132,6 +185,7 @@ def corners(mesh, conductivity, fixed, convection, temperature, axisymmetric=Fal
         if midpoint is not None:                    # exact for a quadratic: Simpson on an edge, the midpoints on a face
             halves = [midpoint(facets[:, i], facets[:, j]) for i, j in (((0, 1), (1, 2), (2, 0)) if solid else ((0, 1),))]
             mean = sum(halves) / 3.0 if solid else (mean + 2.0 * halves[0]) / 3.0
+        areas[name] = float(size.sum())
         rates[name] = float(np.sum(h_c * size * (mean - ambient)))
         if h_c > 0:
             on = held[facets]
@@ -148,6 +202,10 @@ def corners(mesh, conductivity, fixed, convection, temperature, axisymmetric=Fal
         for key in ([tuple(sorted((a, b))) for i, a in enumerate(inside) for b in inside[i + 1:]] if solid else [(n,) for n in inside]):
             if key in keys:
                 around.setdefault(key, []).append(cell)
+    for name in {name for name, *_rest in wanted}:
+        across = [nodes[facet[on]] for other, *_rest, facet, on in wanted if other == name]
+        shared = sum(float(np.linalg.norm(p[1] - p[0])) if solid else 2.0 * math.pi * p[0][0] if axisymmetric else 1.0 for p in across)
+        extent[name] = areas[name] / shared if shared > 0 else 0.0           # the length of the boundary from the corner
     for name, h_c, ambient, facet, on in wanted:
         key = tuple(sorted(facet[on].tolist()))
         at, far = nodes[list(key)], int(facet[~on][0])
@@ -164,12 +222,14 @@ def corners(mesh, conductivity, fixed, convection, temperature, axisymmetric=Fal
             along = 2.0 * math.pi * float(at[0][0]) if axisymmetric else 1.0
             e = float(np.linalg.norm(nodes[far] - at[0]))
             energy *= along
-        p, drop = power(sectors), abs(start - float(temperature[far]))
-        if not jump > 0:
-            continue
-        found.append(Corner(name, at.mean(axis=0), e, h_c * e / sectors[-1][1], p, drop / jump,
-                            _factor(CONDUCTION[order], p) * energy / jump,
-                            _factor(CONVECTION[order], p) * h_c * e * along * drop * drop / jump))
+        p, k = power(sectors), sectors[-1][1]
+        drop, biot = start - float(temperature[far]), h_c * e / k
+        change = _change(_factor(CONDUCTION[order], p) * energy + _factor(CONVECTION[order], p) * h_c * e * along * drop * drop,
+                         SCATTER * largest(biot, p, order) * k * along
+                         * min(1.0, h_c * extent[name] / k / SMALL) ** (2.0 - 2.0 * min(p, 1.0)), jump, p)
+        # a singular corner lets through too much in the direction of its own drop, which a source can turn round
+        change = math.copysign(change, drop if p < 5 / 6 else start - ambient)
+        found.append(Corner(name, at.mean(axis=0), e, biot, p, order, change))
     return found, rates
 
 
@@ -231,19 +291,28 @@ def midpoints(edges, nodes, temperature):
     return values
 
 
-def finer(found, rate):
-    """The factor on every element length at the corners that brings the excess to four fifths of ``EXCESS_LIMIT`` of the
-    convective heat rate, ``rate`` (W/m or W) being the one with the present excess in it."""
-    def total(factor):
-        return math.fsum(corner.excess(factor) for corner in found)
-    rest = max(rate - total(1.0), 0.0)
+def _by_boundary(found, factor=1.0):
+    """``{name: the change of its outward heat rate}`` with elements of ``factor`` times the present length."""
+    out = {}
+    for corner in found:
+        out[corner.name] = out.get(corner.name, 0.0) + corner.excess(factor)
+    return out
+
+
+def finer(found, rates):
+    """The factor on every element length at the corners that brings the changes to four fifths of ``EXCESS_LIMIT`` of
+    the convective heat rate, ``rates`` ({name: outward W/m or W}) having the present changes in it."""
+    now = _by_boundary(found)
+    rest = {name: rate - now.get(name, 0.0) for name, rate in rates.items()}
+
+    def over(factor):
+        then = _by_boundary(found, factor)
+        rate = sum(abs(value + then.get(name, 0.0)) for name, value in rest.items())
+        return sum(abs(value) for value in then.values()) > 0.8 * EXCESS_LIMIT * rate
     low, high = 0.0, 1.0
     for _ in range(60):
         middle = 0.5 * (low + high)
-        if total(middle) > 0.8 * EXCESS_LIMIT * (rest + total(middle)):
-            high = middle
-        else:
-            low = middle
+        low, high = (low, middle) if over(middle) else (middle, high)
     return low
 
 
@@ -272,25 +341,26 @@ def flag(doc, mesh, arguments, temperature, axisymmetric=False, midpoint=None):
     rate = sum(abs(v) for v in rates.values())
     if not math.isfinite(rate):                  # inputs at the ends of a double: the solver's own checks speak
         return
-    parts = [corner.excess() for corner in found]
-    if not found or not math.isfinite(math.fsum(parts)) or not math.fsum(parts) > EXCESS_LIMIT * rate:
+    changes = _by_boundary(found)
+    change = sum(abs(value) for value in changes.values())
+    if not found or not math.isfinite(change) or not change > EXCESS_LIMIT * rate:
         return
     from physmat.units import Diagnostic
 
     from .diagnostics import acknowledge
-    share = math.fsum(parts) / rate
-    worst = found[int(np.argmax(parts))]
+    boundary = max(changes, key=lambda n: abs(changes[n]))
+    worst = max((corner for corner in found if corner.name == boundary), key=lambda corner: abs(corner.change))
     name = worst.name.removeprefix("selection:")                  # the mesh tag of a 3D selection
     unit = "W" if len(worst.place) == 3 or axisymmetric else "W/m"
-    factor = finer(found, rate)
-    ambient = convection[worst.name][1]
-    way = "out" if float(temperature[np.argmin(np.linalg.norm(np.asarray(mesh.nodes) - worst.place, axis=1))]) > ambient else "in"
+    factor = finer(found, rates)
+    way = "out" if rates[boundary] >= 0 else "in"
+    amount = "much" if changes[boundary] * rates[boundary] >= 0 else "little"
     entry = next(iter(doc.si["physics"]))
     diagnostic = Diagnostic(
         "W-CONVECTION-CORNER", f"physics.{entry}.convection.{name}.heat_transfer_coefficient",
         f"where {name!r} meets a fixed temperature, at ({', '.join(f'{c:.4g}' for c in worst.place)}) m, the elements are too "
         f"coarse for its heat_transfer_coefficient (h e/k = {worst.biot:.3g} for the element length e = {worst.length:.3g} m): they let "
-        f"{way} about {math.fsum(parts):.3g} {unit} too much heat, {100 * share:.2g} % of the convective heat rate "
+        f"{way} about {change:.3g} {unit} too {amount} heat, {100 * change / rate:.2g} % of the convective heat rate "
         f"{rate:.3g} {unit}. " + (
             f"Elements of {_rounded_down(factor * worst.length)} m there ({_rounded_down(factor)} of the present size) "
             f"bring it below {100 * EXCESS_LIMIT:g} %" if factor >= FINEST else
