@@ -507,6 +507,7 @@ def test_every_engine_warning_class_a_run_can_reach_is_mapped():
         "ContactPressureWarning": "the kind gives it its own code, W-CONTACT-PRESSURE",
         "ContactStepEquilibriumWarning": "contact at finite strain in 2D: no document type",
         "ContactStepHalvingWarning": "as ContactStepEquilibriumWarning",
+        "ContactStabilityWarning": "as ContactStepEquilibriumWarning",
         "CrackBandExperimentalWarning": "the kind gives it its own code, W-LAMINATE-DAMAGE-EXPERIMENTAL",
         "CreepLayerWarning": "creep in 3D: no document type",
         "DegenerateModeWarning": "mode derivatives: no document asks for them; W-ENGINE if one does",
