@@ -1,7 +1,9 @@
 """simcase.fit on documents whose runs warn, and the checks of a fit's data (amendment 5 of the fit study).
 
 * F23: a plane-strain cantilever of a nearly incompressible rubber (nu 0.495) warns W-MAGNITUDE at every run; the
-  fit carries the code, names it beside the interval while it is unacknowledged, and strict refuses the first run;
+  fit carries the code, names it beside the interval while it is unacknowledged, and strict runs nothing (the
+  general strict rule: the model is checked before the first run); a warning only a run raises (W-P1-LOCKING)
+  ends a strict fit at that run;
 * F24: P1 radiation across a thin grey gas (W-RADIATION-THIN), the same;
 * F25: a document fit says that mesh and time-step error are not in its interval; a callable fit does not;
 * F33: a dimensionless leaf (a Poisson ratio) takes its bounds as bare numbers or numeric strings.
@@ -111,16 +113,32 @@ def test_f23_an_accepted_warning_is_carried_with_its_reason_and_not_beside_the_i
     assert "unacknowledged" not in result.report()
 
 
-@pytest.mark.parametrize("document, parameter, code", [(CANTILEVER, E, "W-MAGNITUDE"),
-                                                       (THIN_GAS, K_GAS, "W-RADIATION-THIN")])
-def test_f23_f24_strict_refuses_the_first_run_with_an_unacknowledged_warning(document, parameter, code):
+@pytest.mark.parametrize("document, parameter, code, path", [
+    (CANTILEVER, E, "W-MAGNITUDE", "materials.rubber.poisson_ratio"),
+    (THIN_GAS, K_GAS, "W-RADIATION-THIN", "physics.heat.method")])
+def test_f23_f24_strict_runs_nothing_when_the_model_has_an_unacknowledged_warning(document, parameter, code, path):
     data = cantilever_rows() if document is CANTILEVER else gas_rows()
     runs = []
     with pytest.raises(FitError) as caught:
         fit({"parameters": [dict(parameter)], "data": data}, model=document, strict=True,
             on_run=lambda point, summary: runs.append(point))
-    assert caught.value.code == "E-FIT-STRICT" and code in str(caught.value) and "accept" in str(caught.value)
-    assert len(runs) == 1
+    assert caught.value.code == "E-FIT-STRICT" and caught.value.path == path
+    assert code in str(caught.value) and "nothing was run" in str(caught.value) and "accept" in str(caught.value)
+    assert runs == []
+
+
+def test_f23_strict_ends_the_fit_at_the_first_run_that_raises_a_warning():
+    # the document acknowledges its own W-MAGNITUDE, so it passes the check before the runs; W-P1-LOCKING is raised
+    # by the run itself, and accepted in the physics entry it is not refused
+    model = copy.deepcopy(ACCEPTED)
+    del model["physics"]["beam"]["accept"]
+    runs = []
+    with pytest.raises(FitError) as caught:
+        fit({"parameters": [dict(E)], "data": cantilever_rows(ACCEPTED)}, model=model, strict=True,
+            on_run=lambda point, summary: runs.append(point))
+    assert caught.value.code == "E-FIT-STRICT" and caught.value.path == "mesh.element_size" and len(runs) == 1
+    assert "run 0 raised the unacknowledged warning W-P1-LOCKING" in str(caught.value)
+    assert "accept in the model's physics entry" in str(caught.value)
 
 
 def test_f25_a_document_fit_says_that_mesh_and_time_step_error_are_not_in_its_interval(cantilever_fit):
@@ -197,7 +215,7 @@ def test_f23d_f24c_the_reviews_lost_warnings_are_carried_and_strict_refuses_them
     runs = []
     with pytest.raises(FitError) as caught:
         fit(spec, model=document, strict=True, on_run=lambda point, summary: runs.append(point))
-    assert caught.value.code == "E-FIT-STRICT" and len(runs) == 1
+    assert caught.value.code == "E-FIT-STRICT" and caught.value.path == path and runs == []
 
 
 # -- F33: a dimensionless leaf takes a bare number or a numeric string (point 5) ----------------------------------
