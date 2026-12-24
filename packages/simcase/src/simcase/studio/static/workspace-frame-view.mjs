@@ -9,12 +9,14 @@
 // the probe, the tables and the mode list; saves and opens documents and sessions (workspace-frame-session.mjs).
 import * as THREE from '/vendor/three-0.186.1/three.module.js';
 import {markPageTabs} from './workspace-tabs.mjs';
-import {STATIC,MODES,BUCKLING,BLOCK,EXAMPLES_URL,DIAGRAMS,words,solveTimeText,refusalText,setLanguage,language,shown,shownUnit,entryOf,kindOf,kindWords,blockOf,
+import {STATIC,MODES,BUCKLING,LARGE,BLOCK,EXAMPLES_URL,DIAGRAMS,words,solveTimeText,refusalText,setLanguage,language,shown,shownUnit,entryOf,kindOf,kindWords,blockOf,
  pathText,parsePath,fieldOf,quantityOf,getAt,edit as editDoc,memberRemoval,quantityTexts,unitRequest,applyConverted,fieldForRefusal,
  decode,decodeModel,extentOf,diagramGeometry,deformedGeometry,modeGeometry,loadArrows,jumpMarkers,informationLines,
  shownValues,nodeRows,endRows,stressRows,modeRows,probe as probeAt,scaleWords,scalesOf,savedText,outOfDate,documentText,
  roundScale,autoScale,axisOf,releaseGlyphs,springGlyphs,lineLoadGlyphs,arrowLegend,drawnRows,GROUPS,fieldPaths,anchorPaths,shownPaths,groupOfPath,unitGroups} from './workspace-frame.mjs';
 import {warningsHtml} from './workspace-warnings.mjs';
+import {decodePath,stateRows,curve,defaultCurve,curveSvg,statusLine,partRows,reactionRows,deformedState,criticalRows,estimateText,progressText,
+ unstableStretches,nodeName,probeText,COMPONENT_NAMES,words as pathWords} from './workspace-frame-path.mjs';
 import {writeFrameSession,readFrameSession,sessionFileName} from './workspace-frame-session.mjs';
 
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[c]);
@@ -96,7 +98,8 @@ class FrameView{
 export function createFrameView(ctx){
  const $=ctx.$;
  let visible=false,doc=null,source=null,title='',examples=null,forms={},records=[],viewed=null,show='model',mode=0,scale=null,running=null,
-  message='',refusal=null,checked=null,selection='document',probe=null,view=null,showAxes=false,showSections=false,adding={},memberFilter='',allRows=false;
+  message='',refusal=null,checked=null,selection='document',probe=null,view=null,showAxes=false,showSections=false,adding={},memberFilter='',allRows=false,
+  pathState=null,curveOf=null;   // the large-displacement path: the state shown (its own number) and the curve's node and component
  // a message and the probe's line are kept as the words they were made from, so that they follow the language
  const textOf=m=>typeof m==='function'?m():m??'';
  let said='';
@@ -129,7 +132,7 @@ export function createFrameView(ctx){
  let opened=0;   // the number of the open document: a run started under an earlier one belongs to that one
  function open(next,{asTitle=null,runs=[],text=null}={}){
   entryOf(next);opened++;doc=JSON.parse(JSON.stringify(next));source=text;title=asTitle||doc.name||'';records=runs.slice();saved=new Set(records);past=[];future=[];viewed=records.length?records.length-1:null;
-  show=viewed===null?'model':records[viewed].kind===STATIC?'deformed':'mode';mode=0;scale=null;visible=true;selection='document';probe=null;ctx.ui.page='Model';check();render();
+  show=viewed===null?'model':[STATIC,LARGE].includes(records[viewed].kind)?'deformed':'mode';mode=0;scale=null;pathState=null;curveOf=null;visible=true;selection='document';probe=null;ctx.ui.page='Model';check();render();
  }
  // the documents before and after the one shown, for Undo and Redo; opening another document starts them again
  let past=[],future=[];const HISTORY=100;
@@ -159,14 +162,15 @@ export function createFrameView(ctx){
    for(;;){
     status=await ctx.get(`/api/frame/runs/${encodeURIComponent(start.run)}`);
     if(status.status!=='running')break;
+    if(status.progress&&running.progress?.state!==status.progress.state){running.progress=status.progress;const el=document.querySelector('[data-frame-progress]');if(el)el.textContent=progressText(status.progress);}
     if(Date.now()-running.started>DEADLINE_MS)throw new Error(words('run_timeout'));
     await new Promise(r=>setTimeout(r,POLL_MS));
    }
    if(elsewhere())return say(()=>words('run_elsewhere',{title:runTitle}));
-   if(status.status!=='done'){if(status.error?.path)refusal={detail:status.error.detail,path:status.error.path,code:status.error.code,korean:status.error.korean};throw new Error(status.error?.detail||words('run_failed'));}
+   if(status.status!=='done'&&status.status!=='stopped'){if(status.error?.path)refusal={detail:status.error.detail,path:status.error.path,code:status.error.code,korean:status.error.korean};throw new Error(status.error?.detail||words('run_failed'));}
    const record=await ctx.get(`/api/frame/runs/${encodeURIComponent(start.run)}/record`);
    if(elsewhere())return say(()=>words('run_elsewhere',{title:runTitle}));
-   records.push(record);if(records.length>4)records.shift();viewed=records.length-1;show=record.kind===STATIC?'deformed':'mode';mode=0;scale=null;
+   records.push(record);if(records.length>4)records.shift();viewed=records.length-1;show=[STATIC,LARGE].includes(record.kind)?'deformed':'mode';mode=0;scale=null;pathState=null;curveOf=null;
    const n=records.length;say(()=>words('complete',{n,kind:kindWords(record.kind),members:record.model.galerkin_members,seconds:shown(status.seconds)}));
   }catch(e){say(elsewhere()?`${runTitle}: ${e.message}`:e.message);}
   finally{running=null;render();}
@@ -295,14 +299,15 @@ export function createFrameView(ctx){
 
  // -- graphics
  function toolbar(){
-  const est=checked?.ok?words(checked.runnable?'estimate':'too_many',{members:checked.galerkin_members,time:solveTimeText(checked.estimated_seconds),max:checked.run_bound}):'';
+  const est=checked?.ok?(checked.path_estimate&&checked.runnable?estimateText(checked.path_estimate,checked.galerkin_members):checked.path_estimate?'':words(checked.runnable?'estimate':'too_many',{members:checked.galerkin_members,time:solveTimeText(checked.estimated_seconds),max:checked.run_bound})):'';
   return `<div class="mag-toolbar frame-toolbar"><label>${esc(words('open_example'))} <select data-frame-example><option value="">—</option>${(examples||[]).map((x,i)=>`<option value="${i}">${esc(x.title)}</option>`).join('')}</select></label>`+
    `<label>${esc(words('open_file'))} <input type="file" accept=".json,application/json" data-frame-file></label>`+
    `<label>${esc(words('open_session'))} <input type="file" accept=".json,application/json" data-frame-session></label>`+
    `<button type="button" data-frame-run${running||!doc?' disabled':''}>${esc(running?words('running'):words('run'))}</button>`+
    (running?`<button type="button" data-frame-cancel>${esc(words('cancel'))}</button>`:'')+
    `<button type="button" data-frame-save${doc?'':' disabled'}>${esc(words('save_session'))}</button>`+
-   (est?`<span class="note" data-frame-estimate>${esc(est)}</span>`:'')+`</div>`;
+   (est?`<span class="note" data-frame-estimate>${esc(est)}</span>`:'')+
+   (running&&kindOf(doc)===LARGE?`<span class="note" role="status" data-frame-progress>${esc(progressText(running.progress))}</span>`:'')+`</div>`;
  }
  const packed=list=>{let n=0;for(const g of list)n+=g.segments.length;const out=new Float32Array(n);let o=0;for(const g of list){out.set(g.segments,o);o+=g.segments.length;}return out;};
  const GLYPH_COLOURS=Object.freeze({release:0x0f766e,spring:0x9a6700,envelope:0xd1242f});
@@ -368,6 +373,8 @@ export function createFrameView(ctx){
    if(rel.length)v.lines(packed(rel),GLYPH_COLOURS.release);
    if(spr.length)v.lines(packed(spr),GLYPH_COLOURS.spring);}
   if(!record)return scales;
+  if(record.kind===LARGE&&show==='deformed'){const path=decodePath(record),k=shownState(path),s=scale??1,d=deformedState(record,path,k,s);
+   v.lines(d.segments,0x0969da);v.points(Array.from(d.nodes),0x0969da,3);v.pickable=d.nodes;scales.deformedState=s;return scales;}
   if(dec.stations&&show!=='model'){
    const S=dec.stations.count,n=dec.model.memberOf.length;
    if(show==='deformed'){const s=scale??scales.deformed,p=deformedGeometry(dec,s),seg=[];
@@ -387,12 +394,41 @@ export function createFrameView(ctx){
   }
   return scales;
  }
+ const shownState=path=>pathState===null||!(pathState>=0&&pathState<path.count)?path.count-1:pathState;
+ /** The large-displacement path: its status, the state slider, the state's values, the curve, the critical points,
+  * and the kept state's end forces in each part's own axes. */
+ function pathPanel(record){
+  const path=decodePath(record),k=shownState(path),m=record.model,names=m.node_names_all??m.node_names;
+  const c=curveOf?.node!==undefined&&curveOf?.component?curveOf:{...defaultCurve(path),...(curveOf??{})};
+  const cv=curve(path,c.node,c.component),crit=criticalRows(record,path),parts=partRows(record,path,k),re=reactionRows(record,path,k);
+  let html=`<p class="${record.status==='stopped'?'m3-refused':'note'}" data-frame-path-status>${esc(statusLine(record,path))}</p>`;
+  html+=`<p class="note" data-frame-end-state>${esc(pathWords('end_state',{stability:stateRows(record,path,path.count-1).find(r=>r.key==='stability').text}))}</p>`;
+  html+=`<label class="frame-state">${esc(pathWords('state'))} <input type="range" min="0" max="${path.count-1}" step="1" value="${k}" data-frame-state aria-valuetext="${esc(pathWords('state_line',{k,last:path.count-1,lam:shown(path.loadFactor[k]),stability:stateRows(record,path,k).find(r=>r.key==='stability').text}))}"></label>`;
+  html+=`<p data-frame-state-line aria-live="polite">${esc(pathWords('state_line',{k,last:path.count-1,lam:shown(path.loadFactor[k]),stability:stateRows(record,path,k).find(r=>r.key==='stability').text}))}</p>`;
+  html+=`<table class="mag-values" data-frame-state-rows>${stateRows(record,path,k).map(r=>`<tr data-frame-state-row="${r.key}"><th scope="row">${esc(r.label)}</th><td>${esc(r.text)}</td></tr>`).join('')}</table>`;
+  html+=`<p class="note">${esc(pathWords('stability_note'))}</p>`;
+  html+=`<h3>${esc(pathWords('curve'))}</h3><div class="mag-menus"><label>${esc(pathWords('curve_node'))} <select data-frame-curve-node>${names.map((n,a)=>`<option value="${a}"${a===c.node?' selected':''}>${esc(n)}</option>`).join('')}</select></label>`+
+   `<label>${esc(pathWords('curve_component'))} <select data-frame-curve-component>${COMPONENT_NAMES.map(x=>`<option${x===c.component?' selected':''}>${x}</option>`).join('')}</select></label></div>`;
+  html+=`<figure data-frame-curve-figure><figcaption>${esc(pathWords('curve_label',{component:c.component,node:names[c.node],count:path.count}))}</figcaption>${curveSvg(cv,{marked:k})}</figure><p class="note">${esc(pathWords('curve_note'))}</p>`;
+  html+=`<h3>${esc(pathWords('critical_points'))}</h3><p class="note" data-frame-critical-search>${esc(crit.search)}</p>`+(crit.none?`<p data-frame-critical-none>${esc(crit.none)}</p>`:'')+
+   (crit.rows.length?`<ul data-frame-critical>${crit.rows.map(r=>`<li data-frame-critical-row="${r.index}">${esc(r.text)}</li>`).join('')}</ul>`:'');
+  html+=`<p class="note" data-frame-kept>${esc(pathWords('kept_note',{kept:path.kept.length,count:path.count}))}</p>`;
+  if(!parts.kept)html+=`<p class="note" data-frame-not-kept>${esc(pathWords('not_kept',{k,before:parts.before??'—',after:parts.after??'—'}))}</p>`;
+  else{
+   if(re)html+=`<h3>${esc(pathWords('reactions',{k}))}</h3>`+(re.zero?`<p class="note" data-frame-reactions-zero>${esc(pathWords('reactions_zero',{count:re.zero}))}</p>`:'')+`<table class="mag-values" data-frame-path-reactions><tr><th>${esc(words('node'))}</th><th>${esc(words('force'))} (N)</th><th>${esc(words('moment'))} (N m)</th></tr>${re.rows.map(r=>`<tr><td>${esc(r.node)}</td><td>${r.force.map(shown).join(', ')}</td><td>${r.moment.map(shown).join(', ')}</td></tr>`).join('')}</table>`;
+   const keep=r=>!memberFilter||r.part.includes(memberFilter),rows=parts.rows.filter(keep),cut=allRows?rows:rows.slice(0,ROWS);
+   html+=`<h3>${esc(pathWords('part_ends'))}</h3><p class="note" data-frame-rows>${esc(words('rows_note',{shown:cut.length,total:rows.length}))} <label>${esc(words('member_filter'))} <input data-frame-member-filter value="${esc(memberFilter)}" size="12"></label>${!allRows&&rows.length>ROWS?` <button type="button" data-frame-all-rows>${esc(words('show_all'))}</button>`:''}</p>`+
+    `<table class="mag-values" data-frame-part-rows><tr><th>${esc(words('member'))}</th><th></th><th>${esc(words('node'))}</th><th>Fx (N)</th><th>Fy (N)</th><th>Fz (N)</th><th>Mx (N m)</th><th>My (N m)</th><th>Mz (N m)</th><th>${esc(words('axes'))}</th></tr>`+
+    cut.map(r=>`<tr data-frame-part-row="${r.element}"><td>${esc(r.part)}</td><td>${esc(words(r.end))}</td><td>${esc(r.node)}</td>${r.texts.map(t=>`<td>${esc(t)}</td>`).join('')}<td>${esc(r.axes)}</td></tr>`).join('')+`</table>`;}
+  return html;
+ }
  function graphics(host){
   const record=viewed===null?null:records[viewed],dec=record?decode(record):checked?.ok?{model:decodeModel(checked.model),loads:checked.loads}:null;
   let html=toolbar()+warningsHtml(record?.warnings);
   if(dec){
    const options=[['model',words('model')]];
    if(dec.stations)options.push(['deformed',words('deformed')],...DIAGRAMS.map(d=>[d.id,`${words('diagram')} ${d.id}`]));
+   if(record?.kind===LARGE)options.push(['deformed',words('deformed')]);
    if(dec.modes)options.push(['mode',words('mode')]);
    if(!options.some(o=>o[0]===show))show='model';
    const sc=scalesOf(dec),current=show==='deformed'?sc.deformed:DIAGRAMS.some(d=>d.id===show)?sc[show]:null;
@@ -401,11 +437,12 @@ export function createFrameView(ctx){
     `<label><input type="checkbox" data-frame-axes${showAxes?' checked':''}> ${esc(words('axes'))}</label><label><input type="checkbox" data-frame-sections${showSections?' checked':''}> ${esc(words('sections_drawn'))}</label></div>`;
    if(record&&outOfDate(record,doc))html+=`<p class="m3-refused" data-frame-out-of-date>${esc(words('out_of_date'))}</p>`;
    html+=`<div class="frame-stage"><canvas class="frame-canvas" data-frame-canvas tabindex="0" aria-label="${esc(words('app'))}"></canvas></div><p class="note" data-frame-scale-label></p>`+scaleLabels(sc,dec,record?record.document:doc)+
-    `<p class="note" data-frame-probe aria-live="polite">${esc(textOf(probe)||words('probe'))}</p>`;
+    `<p class="note" data-frame-probe aria-live="polite">${esc(textOf(probe)||(record?.kind===LARGE?pathWords('probe_hint'):words('probe')))}</p>`;
    if(record&&dec.stations&&show!=='model')html+=`<p class="note">${esc(words('polyline'))} ${esc(words('after_load'))}</p>`+
     (DIAGRAMS.some(d=>d.id===show)?`<ul class="note" data-frame-jumps>${jumpMarkers(dec).map(m=>`<li>${esc(dec.model.memberNames[m.member])} @ ${esc(shown(m.distance))} m: ${esc(m.text)}</li>`).join('')}</ul>`:'');
    html+=glyphRows(dec,record?record.document:doc);
-   if(record)html+=(dec.modes?modeList(dec):'')+tables(record,dec);
+   if(record?.kind===LARGE)html+=pathPanel(record);
+   else if(record)html+=(dec.modes?modeList(dec):'')+tables(record,dec);
   }
   host.innerHTML=`<div translate="no" data-frame-page>${html}</div>`;   // its words are chosen here, not by the page translator
   host.querySelector('[data-frame-example]')?.addEventListener('change',ev=>{const i=ev.target.value;if(i==='')return;if(!mayReplace()){ev.target.value='';return;}open(examples[Number(i)].document,{asTitle:examples[Number(i)].title,text:examples[Number(i)].text});});
@@ -421,16 +458,21 @@ export function createFrameView(ctx){
   host.querySelectorAll('[data-frame-mode]').forEach(r=>r.onchange=()=>{mode=Number(r.value);scale=null;render();});
   host.querySelector('[data-frame-member-filter]')?.addEventListener('change',ev=>{memberFilter=ev.target.value.trim();render();});
   host.querySelectorAll('[data-frame-all-rows]').forEach(b=>b.addEventListener('click',()=>{allRows=true;render();}));
+  host.querySelector('[data-frame-state]')?.addEventListener('input',ev=>{pathState=Number(ev.target.value);probe=null;render();requestAnimationFrame(()=>$('canvas').querySelector('[data-frame-state]')?.focus());});
+  host.querySelector('[data-frame-curve-node]')?.addEventListener('change',ev=>{curveOf={...(curveOf??{}),node:Number(ev.target.value)};render();});
+  host.querySelector('[data-frame-curve-component]')?.addEventListener('change',ev=>{curveOf={...(curveOf??{}),component:ev.target.value};render();});
   const canvas=host.querySelector('[data-frame-canvas]');
   view?.dispose();view=null;
   if(canvas&&dec){
    try{view=new FrameView(canvas,null);const scales=draw(dec,record);
     const label=host.querySelector('[data-frame-scale-label]');
-    if(record&&show==='deformed')label.textContent=`${words('deformed')}: ${scaleWords('deformed',scale??scales.deformed)}`;
+    if(record?.kind===LARGE&&show==='deformed')label.textContent=`${words('deformed')}: ${scaleWords('deformed',scales.deformedState)} · ${pathWords('parts_straight')}`;
+    else if(record&&show==='deformed')label.textContent=`${words('deformed')}: ${scaleWords('deformed',scale??scales.deformed)}`;
     else if(record&&show==='mode')label.textContent=`${words('mode')} ${mode+1}: ${scaleWords('deformed',scales.mode)}`;
     else{const d=DIAGRAMS.find(x=>x.id===show);if(record&&d)label.textContent=`${words('diagram')} ${d.id}: ${scaleWords('diagram',scale??scales[d.id],d.unit)}`;}
     const S=dec.stations?.count;
     view.onHover=j=>{if(j===null)return;
+     if(record?.kind===LARGE&&show==='deformed'){const path=decodePath(record),k=shownState(path);probe=()=>probeText(record,path,k,j);const el=host.querySelector('[data-frame-probe]');if(el)el.textContent=textOf(probe);return;}
      if(record&&dec.stations&&show!=='model'&&show!=='mode'){const i=Math.floor(j/S),k=j%S,d=DIAGRAMS.find(x=>x.id===show)??DIAGRAMS[0],p=probeAt(dec,d,i,dec.stations.position.values[j]);probe=show==='deformed'?()=>words('probe_deformed',{member:p.member,part:p.part,parts:p.parts,distance:shown(p.distance),u:[0,1,2].map(c=>shown(dec.stations.station_displacement.values[3*j+c])).join(', ')}):()=>probeAt(dec,d,i,dec.stations.position.values[j]).text;}
      else if(show==='model'||!record)probe=dec.model.nodeNames[j]??'';
      const el=host.querySelector('[data-frame-probe]');if(el)el.textContent=textOf(probe);};
@@ -461,7 +503,7 @@ export function createFrameView(ctx){
   document.querySelectorAll('[data-view]').forEach(b=>b.hidden=true);
   for(const id of ['run-optical','run-heat','run-joule','run-model3d','run-multiphysics','run-multiphysics-reason','add-physics','add-coupling','run-options','run-baseline-option'])if($(id))$(id).hidden=true;
   $('breadcrumb').textContent=`${words('app')} / ${language()==='en'?selection:groupLabel(selection)}`;
-  const note=document.querySelector('.workspace > .note');if(note)note.textContent=words('polyline');
+  const note=document.querySelector('.workspace > .note');if(note)note.textContent=viewed!==null&&records[viewed]?.kind===LARGE?pathWords('parts_straight'):words('polyline');
   drawTree();
   const inspector=$('inspector');inspector.innerHTML=`<div translate="no">${settings()}</div>`;bindSettings(inspector);
   const host=$('canvas');
