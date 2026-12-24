@@ -263,6 +263,7 @@ def read_document(doc: dict) -> None:
     kind = run_kinds.kind_of(doc)
     if kind is None:
         raise Refused(400, run_kinds.no_kind())
+    _face_names_checked(doc)
     if run_kinds.for_document(doc) is None:
         raise Refused(400, run_kinds.not_wired(kind), code="E-CONTRACT")
     table = conductivity_table_path(doc)
@@ -1162,6 +1163,27 @@ def _extremes(values, unit: str) -> dict:
     if not len(finite):
         return {"minimum": None, "maximum": None}
     return {"minimum": {"value": float(finite.min()), "unit": unit}, "maximum": {"value": float(finite.max()), "unit": unit}}
+
+
+def _face_names_checked(doc: dict) -> None:
+    """The feature and part names the face provenance names of surface.csv are built from (``feature.part.face``):
+    one that a spreadsheet reads as a formula is refused with ``E-NAME-FORMULA`` before anything runs."""
+    from simcase._csv_names import check
+    components = (doc.get("geometry") or {}).get("components") if isinstance(doc.get("geometry"), dict) else None
+    for cname, comp in (components or {}).items():
+        for i, feature in enumerate((comp or {}).get("features") or [] if isinstance(comp, dict) else []):
+            if not isinstance(feature, dict):
+                continue
+            at = f"geometry.components.{cname}.features[{i}]"
+            try:
+                check(feature.get("name"), f"{at}.name")
+                for key, parts in feature.items():
+                    if isinstance(parts, list):
+                        for j, part in enumerate(parts):
+                            if isinstance(part, dict):
+                                check(part.get("name"), f"{at}.{key}[{j}].name")
+            except DocumentError as exc:
+                raise Refused(400, str(exc), code=exc.code, path=exc.path) from None
 
 
 def _face_name(face: dict) -> str:
