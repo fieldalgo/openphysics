@@ -123,7 +123,7 @@ def test_the_distance_to_the_edge_counts_elements():
 def test_two_patches_are_told_apart():
     pressure = np.zeros(21)
     pressure[2:11], pressure[16] = 1.0, 5.0                                 # nine nodes with most of the force, one with the peak
-    carrying, highest, _above = of(pressure)
+    carrying, highest, _above, _layers = of(pressure)
     assert carrying == pytest.approx(5.0) and highest == pytest.approx(1.0)
 
 

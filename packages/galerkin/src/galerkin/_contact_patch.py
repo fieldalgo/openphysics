@@ -23,10 +23,16 @@ LEFTOVER = 1/3
 SHARP = np.pi/6
 #: elements from the middle of a patch to its edge below which its force, and below which only its largest pressure, is reported
 FORCE_ELEMENTS, PRESSURE_ELEMENTS = 3.0, 6.0
+#: elements below the middle of a patch, to the depth of its half-width, below which the same two things are reported
+FORCE_LAYERS, PRESSURE_LAYERS = 1.0, 2.0
+#: a count this close (relative) to a limit is at the limit: on a regular mesh it is a whole number but for rounding
+AT_LIMIT = 1e-9
+#: points on the line into a body at which the depth of its elements is read
+_SAMPLES = 16
 #: how far the largest nodal pressure may stand above the largest average around a node, as a fraction
 ALTERNATING = 0.12
-_REFINE = ("refine both surfaces there until several slave nodes lie inside the contact patch, and compare two meshes. Refining only "
-           "one of two curved surfaces can give a false force")
+_REFINE = ("refine both surfaces there, and both bodies to a depth of half the contact width, until several slave nodes lie inside the "
+           "contact patch, and compare two meshes. Refining only one of two curved surfaces can give a false force")
 
 
 class MissedContactWarning(UserWarning):
@@ -35,8 +41,8 @@ class MissedContactWarning(UserWarning):
 
 
 class CoarseContactWarning(UserWarning):
-    """A contact pair carries its force on a patch of fewer than three slave nodes across or fewer than three elements from its
-    middle to its edge, or may owe it to the flat facets of a hollow surface."""
+    """A contact pair carries its force on a patch of fewer than three slave nodes across, fewer than three elements from its
+    middle to its edge or less than one element to that depth, or may owe it to the flat facets of a hollow surface."""
 
 
 class ContactPressureWarning(UserWarning):
@@ -56,9 +62,10 @@ class PatchCheck:
         #                                    leftover overlap and on a force that the facets may have made, patch_elements
         self.faces = [False]*count                           # some slave face is paired at some step
 
-    def add(self, pair, step, *, nodes, active, force, pressure, points, facets, edges, shortest, least_gap):
+    def add(self, pair, step, *, nodes, active, force, pressure, points, facets, edges, shortest, least_gap,
+            bodies=()):
         """nodes: slave nodes with a multiplier; active, force (N or N/m, >= 0): one value per node; edges: (E, 2) slave
-        node pairs of the whole slave surface; pressure, points, facets: as in ``patch_elements``; least_gap() gives (pointwise gap, approach there, position, the
+        node pairs of the whole slave surface; pressure, points, facets, bodies: as in ``patch_elements``; least_gap() gives (pointwise gap, approach there, position, the
         facet_error of both surfaces there, the pair's largest overlap without contact and the facet_error at that place). An
         overlap no deeper than the facets may be the mesh's and is never refused; one left beside a force is compared with the
         largest one without contact."""
@@ -82,7 +89,7 @@ class PatchCheck:
                      f"hollow surface (about {free_facets:.2g} m), so the whole force may be the mesh's error"
                      ) if 0 < largest <= free_facets else None
             self.largest[pair] = (total, step, _thin_patch(nodes, active, force, edges), left, false,
-                                  patch_elements(points, facets, nodes, active, force, pressure))
+                                  patch_elements(points, facets, nodes, active, force, pressure, bodies))
             return
         if not found:
             return
@@ -119,17 +126,27 @@ class PatchCheck:
                               f"its pressure and approach, can be several times too small or too large: {_REFINE}",
                               CoarseContactWarning, stacklevel=stacklevel)
             elif elements is not None:
-                at, (carrying, highest, above) = f"contact pair {pair}{f', step {step}' if path else ''}", elements
-                if carrying < FORCE_ELEMENTS:
+                at, (carrying, highest, above, layers) = f"contact pair {pair}{f', step {step}' if path else ''}", elements
+                if below(carrying, FORCE_ELEMENTS):
                     warnings.warn(f"{at}: the contact patch has only about {carrying:.2g} elements from its middle to its edge. Its "
                                   "force, or under a given force its approach, can be 5 to 40 % off (more at a Poisson's ratio near 0.5), and "
                                   f"its largest pressure up to about three times too high. {FORCE_ELEMENTS:g} are enough for the force and "
                                   f"{PRESSURE_ELEMENTS:g} for the pressure: {_REFINE}", CoarseContactWarning, stacklevel=stacklevel)
-                elif highest < PRESSURE_ELEMENTS:
-                    warnings.warn(f"{at}: the contact patch has about {highest:.2g} elements from its middle to its edge, enough for "
-                                  "the force but not for the largest pressure, which can be 10 to 70 % too high (at a Poisson's "
-                                  "ratio of 0.45 and more it can be twice too high, and the force about 10 %); "
-                                  f"{PRESSURE_ELEMENTS:g} are enough. Do not use the largest pressure, or {_REFINE}",
+                elif below(layers, FORCE_LAYERS):
+                    warnings.warn(f"{at}: the elements below the contact patch are deeper than half its width ({layers:.2g} elements to "
+                                  "that depth). Its force, or under a given force its approach, can be 5 to 40 % off, and its largest "
+                                  f"pressure up to about three times too high. {FORCE_LAYERS:g} is enough for the force and "
+                                  f"{PRESSURE_LAYERS:g} for the pressure: {_REFINE}", CoarseContactWarning, stacklevel=stacklevel)
+                elif below(highest, PRESSURE_ELEMENTS):
+                    warnings.warn(f"{at}: the contact patch has about {highest:.2g} elements from its middle to its edge. That is enough "
+                                  "for the stiffness of the contact itself (not for bending elsewhere in the bodies) but not for the "
+                                  "largest pressure, which can be 0 to 70 % too high (at a Poisson's ratio of 0.45 and more it can be "
+                                  f"twice too high, and the force about 10 %); {PRESSURE_ELEMENTS:g} are enough. Do not use the largest "
+                                  f"pressure, or {_REFINE}", ContactPressureWarning, stacklevel=stacklevel)
+                elif below(layers, PRESSURE_LAYERS):
+                    warnings.warn(f"{at}: the surface is fine enough, but the bodies have only about {layers:.2g} elements below it to the "
+                                  "depth of half the contact width. The largest pressure can be up to about 40 % too high; "
+                                  f"{PRESSURE_LAYERS:g} are enough. Do not use the largest pressure, or {_REFINE}",
                                   ContactPressureWarning, stacklevel=stacklevel)
                 elif above > ALTERNATING and np.isfinite(highest):     # an edge of the bodies has its own high pressure
                     warnings.warn(f"{at}: the largest pressure is {100*above:.2g} % above the average around its node: the pressures of "
@@ -138,14 +155,41 @@ class PatchCheck:
                                   ContactPressureWarning, stacklevel=stacklevel)
 
 
-def patch_elements(points, facets, nodes, active, force, pressure):
-    """``(carrying, highest, above)`` of one pair, or None without contact. carrying, highest: the elements from the middle of the
+def below(elements, limit):
+    """Whether a count of elements lies below a limit; the same in every length unit."""
+    return elements < limit*(1 - AT_LIMIT)
+
+
+def _layers(points, cells, start, inward, depth):
+    """The elements of a body from ``start`` along the unit vector ``inward`` to ``depth``: depth over the mean extent, along
+    that line, of the elements it passes; infinite when it passes none."""
+    points, cells, dim = np.asarray(points, dtype=float), np.asarray(cells, dtype=int), points.shape[1]
+    line = start + np.outer((np.arange(_SAMPLES) + 0.5)*depth/_SAMPLES, inward)
+    x = points[cells]
+    low, high = x.min(axis=1), x.max(axis=1)
+    near = np.flatnonzero(np.all((low <= line.max(axis=0)) & (high >= line.min(axis=0)), axis=1))
+    if not len(near):
+        return np.inf
+    x = x[near]
+    shares = np.einsum("tij,stj->sti", np.linalg.inv(np.swapaxes(x[:, 1:] - x[:, :1], 1, 2)), line[:, None] - x[None, :, 0])
+    least = np.minimum(shares.min(axis=2), 1 - shares.sum(axis=2))                          # >= 0 inside an element
+    best = least.argmax(axis=1)
+    held = least[np.arange(_SAMPLES), best] > -1e-9
+    along = x @ inward
+    extent = (along.max(axis=1) - along.min(axis=1))[best[held]]
+    return float(depth/extent.mean()) if len(extent) else np.inf
+
+
+def patch_elements(points, facets, nodes, active, force, pressure, bodies=()):
+    """``(carrying, highest, above, layers)`` of one pair, or None without contact. carrying, highest: the elements from the middle of the
     contact patch to its edge, that is the largest distance of its nodes from the nearest open one over the element size, for
     the patch with most of the force and for the one with the largest pressure; infinite for a patch without an open node.
     above: how far the largest pressure stands above the largest average around a node (weighted by the node's shape function), as
     a fraction. points: (N, d) of the slave body; facets: its (F, d) slave edges or triangles; nodes: the nodes with a
     multiplier; active, force, pressure: one value per node of them. Gaps of one node
-    inside a patch are bridged, as in ``_thin_patch``."""
+    inside a patch are bridged, as in ``_thin_patch``. layers: the fewest elements of the ``bodies`` below the middle of the first
+    patch, to a depth equal to its half-width; infinite without bodies. bodies: ``(points, cells, facets)`` of the slave body and,
+    if it is elastic, of the master body: current positions, triangles or tetrahedra, contact facets."""
     points, facets, nodes = np.asarray(points, dtype=float), np.asarray(facets, dtype=int), np.asarray(nodes, dtype=int)
     active, dim = np.asarray(active, dtype=bool), facets.shape[1]
     if not active.any():
@@ -177,18 +221,32 @@ def patch_elements(points, facets, nodes, active, force, pressure):
     def reach(which):
         inside = patch & (label == which)
         if not len(still):
-            return np.inf
-        far = cKDTree(still).query(points[inside])[0].max()
-        return float(far/size[inside[facets].any(axis=1)].mean())
+            return np.inf, None, None
+        far = cKDTree(still).query(points[inside])[0]
+        return float(far.max()/size[inside[facets].any(axis=1)].mean()), int(np.flatnonzero(inside)[far.argmax()]), float(far.max())
     top = nodes[int(np.argmax(np.where(active, p[nodes], -np.inf)))]
     carrying = int(np.argmax(np.bincount(label[nodes[active]], np.maximum(share[nodes[active]], 0.0), count)))
-    first = reach(carrying)
+    first, middle, half = reach(carrying)
+    layers = np.inf
+    if middle is not None and len(bodies):
+        x, held, own = bodies[0]
+        at = x[own[np.any(own == middle, axis=1)]]
+        normals = (np.stack([at[:, 1, 1] - at[:, 0, 1], at[:, 0, 0] - at[:, 1, 0]], axis=1) if dim == 2
+                   else np.cross(at[:, 1] - at[:, 0], at[:, 2] - at[:, 0]))                      # as long as the facet is large
+        into = x[held[np.any(held == middle, axis=1)]].mean(axis=(0, 1)) - x[middle]             # edges come in either direction
+        outward = (normals*-np.sign(normals @ into)[:, None]).sum(axis=0)
+        outward /= np.linalg.norm(outward)
+        for (y, cells, theirs), inward in zip(bodies, (-outward, outward)):
+            surface = np.unique(theirs)
+            start = x[middle] if inward is not outward else y[surface[np.argmin(np.linalg.norm(y[surface] - x[middle], axis=1))]]
+            layers = min(layers, _layers(y, cells, start, inward, half))
     area, total, weight = size**(dim - 1), np.zeros(len(points)), np.zeros(len(points))
     for i in range(dim):                                   # proportional to the integrals of phi_i p and of phi_i on a facet
         np.add.at(total, facets[:, i], area*(p[facets].sum(axis=1) + p[facets[:, i]])/(dim + 1))
         np.add.at(weight, facets[:, i], area)
     average = float((total[weight > 0]/weight[weight > 0]).max())
-    return first, first if label[top] == carrying else reach(label[top]), float(p[top]/average - 1.0) if average > 0 else 0.0
+    return (first, first if label[top] == carrying else reach(label[top])[0],
+            float(p[top]/average - 1.0) if average > 0 else 0.0, layers)
 
 
 def facet_error(nodes, facets, k, outward):

@@ -333,7 +333,14 @@ def _judge(check, step, d, pairs, u, free, active, multiplier, current=False):
                   pressure=multiplier[part], points=d["systems"][pr["si"]]["p"], facets=np.asarray(pr["edges"]),
                   edges=np.asarray(pr["edges"]), shortest=float(pr["_length"].min()),
                   least_gap=lambda pr=pr, given=given: _least_gap(
-                      pr, d["systems"], d["offsets"], u, free, given["rigid"], current))
+                      pr, d["systems"], d["offsets"], u, free, given["rigid"], current),
+                  bodies=_moved(d["systems"], d["offsets"], pr, u))
+
+
+def _moved(systems, offsets, pr, u):
+    """The elastic bodies of a pair as the shared checks take them: current positions, triangles, contact edges."""
+    return [(systems[i]["p"] + u[offsets[i]:offsets[i + 1]].reshape(-1, 2), systems[i]["t"], np.asarray(edges))
+            for i, edges in ((pr["si"], pr["edges"]), (pr["mi"], pr["medges"])) if i is not None]
 
 
 # ----------------------------------------------------------------------------- the solve
@@ -2435,7 +2442,7 @@ def _finite_strain_solve(steps, plane, material, mu_value):
             state, done = new, tau
         return state, record, halvings, wslip, slip_inc
 
-    checked, doubtful = [], []
+    checked, doubtful, check = [], [], PatchCheck(len(eng.pairs))
     for index, d in enumerate(data):
         f_target = np.concatenate([s["load"] for s in d["systems"]])
         v_target = np.concatenate([s["values"] for s in d["systems"]])
@@ -2460,8 +2467,18 @@ def _finite_strain_solve(steps, plane, material, mu_value):
             if apart > EQUILIBRIUM_TOLERANCE * scale:
                 doubtful.append(index)
         slip_total = slip_total + slip_inc
+        for pk, pr in enumerate(d["pairs"]):
+            rows = np.arange(eng.starts[pk], eng.starts[pk + 1])[record["live"][eng.starts[pk]:eng.starts[pk + 1]]]
+            if state["sets"][0][rows].any():                 # only the elements of a patch: a missed contact is not looked for here
+                check.add(pk, index, nodes=eng.pairs[pk]["nodes"][rows - eng.starts[pk]], active=state["sets"][0][rows],
+                          force=state["lam_n"][rows]*record["geo"]["weight"][rows], pressure=state["lam_n"][rows],
+                          points=eng.systems[pr["si"]]["p"], facets=np.asarray(pr["edges"]), edges=np.asarray(pr["edges"]),
+                          shortest=float(pr["_length"].min()), least_gap=lambda: (np.inf, 0.0, np.zeros(2), 0.0, 0.0, 0.0),
+                          bodies=_moved(eng.systems, eng.offsets, pr, state["u"]))
         results.append(_finite_strain_step_result(eng, d, state, record, halvings, wslip, slip_inc, slip_total,
                                                   history_of))
+    check.faces = [True]*len(eng.pairs)
+    check.report(stacklevel=4)
     halved = tuple(k for k, st in enumerate(results) if st.halvings)
     if halved:
         warnings.warn(f"finite-strain contact: load step(s) {list(halved)} were halved before they converged "
