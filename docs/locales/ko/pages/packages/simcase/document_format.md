@@ -298,9 +298,10 @@ geometry (length_unit mm): 40 mm x 20 mm = 0.04 m x 0.02 m; depth per metre (nul
 
 공용 `W-CELSIUS-AS-KELVIN`은 단일 값뿐 아니라 판독기가 변환하는 온도 목록도 읽습니다. 태그 배열
 (`{"unit": "K", "values": [...]}`), 양 문자열의 짧은 목록, `valid.temperature` 범위 `[lo, hi]`입니다. 슬롯 표에서
-절대 온도 목록을 받는 슬롯은 아홉 개입니다. `thermal_conductivity`, `electrical_conductivity`,
+절대 온도 목록을 받는 슬롯은 열 개입니다. `thermal_conductivity`, `electrical_conductivity`,
 `seebeck_coefficient` 표의 온도 축(`materials.<m>.<property>.temperature`), `linear_resistivity` 전도도의
-`valid.temperature` 범위(`materials`와 `joule.temperature2d` 항목), 그리고 `thermal.transient2d`,
+`valid.temperature` 범위(`materials`와 `joule.temperature2d` 항목), 윤활유 `data_sheet`의 두 `temperature` 값
+(`mechanics.elastohydrodynamic_contact`, 축으로 검사), 그리고 `thermal.transient2d`,
 `thermal.transient_buoyant2d`, `thermal.phase_change2d`, `thermal.phase_change3d`의
 `prescribed_temperature.<boundary>`입니다.
 
