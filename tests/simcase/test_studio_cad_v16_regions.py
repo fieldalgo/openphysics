@@ -196,17 +196,21 @@ def test_an_enclosure_around_a_free_form_part_meshes(worker, h):
     assert part["volume_mm3"] == pytest.approx(part["cad_volume_mm3"], rel=2e-3)
 
 
-def test_two_independent_free_form_faces_in_contact_stay_refused(worker):
-    """A box cut by a second import of the same part, the first import in the hole: the same surface, but made by
-    a boolean, not by a region of section 6, so the contact on the free-form side is refused as before."""
+def test_a_free_form_part_in_the_hole_its_copy_cut_meshes(worker):
+    """A box cut by a second import of the same part, the first import in the hole: the same surface, made by a boolean and
+    not by a region of section 6. The contact on the free-form side is measured (section 6.3) and meshed, and the two bodies
+    fill the box exactly, 16 x 10 x 12 (1920 mm3). It was refused before the measurement."""
     import cad_enclosure_docs as E
     doc = imported_half_cylinder(worker)
     doc["commands"].append(dict(doc["commands"][0], id="import20", body="body21"))
     doc["commands"] += [E.rect("s22", "XY", -8, -2, 8, 8, "B"), dict(E.ext("e23", "s22", "body24", "new", 12)),
                         {"op": "boolean", "id": "b25", "body": "body24", "operation": "cut", "tools": ["body21"]}]
     doc["next_id"] = 200
-    reply = meshed(doc, 1.0)
-    assert (reply.get("code"), reply.get("params")) == ("CAD_MESH_UNSUPPORTED", {"reason": "contact", "bodies": ["body3", "body24"]})
+    stats = meshed(doc, 1.0).get("stats")
+    assert stats["volume_mm3"] == pytest.approx(1920.0, rel=1e-12)
+    part = stats["bodies"]["body3"]
+    assert part["cad_volume_mm3"] == pytest.approx(math.pi * 25 * 10 / 2, rel=1e-9)
+    assert part["volume_mm3"] == pytest.approx(part["cad_volume_mm3"], rel=2e-3)
 
 
 def test_an_enclosure_in_pieces_is_refused(worker):
