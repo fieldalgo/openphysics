@@ -81,7 +81,7 @@ __all__ = ["ElasticBody2D", "RigidSurface2D", "ContactPair2D", "ContactSurface2D
            "CoarseContactWarning", "ContactPressureWarning", "NeoHookean2D", "FiniteStrainContactStep2DResult",
            "FiniteStrainContact2DResult", "FiniteStrainFrictionalContact2DResult", "solve_finite_strain_contact_2d",
            "solve_finite_strain_frictional_contact_2d", "ContactStepHalvingWarning",
-           "ContactStepEquilibriumWarning"]
+           "ContactStepEquilibriumWarning", "ContactStabilityWarning"]
 
 #: active-set iterations before ContactConvergenceError
 MAX_ITERATIONS = 50
@@ -1730,8 +1730,9 @@ class FiniteStrainContactStep2DResult(ResultSurface):
 class FiniteStrainContact2DResult(ResultSurface):
     """The load steps of a frictionless finite-strain solve (``steps``), the plane and the material;
     ``halved_steps`` the indices of the steps that were halved (see ContactStepHalvingWarning), ``checked_steps``
-    those large enough to be solved again in two sub-steps and ``doubtful_steps`` those whose two answers differ
-    (see ContactStepEquilibriumWarning)."""
+    those large enough to be solved again in two sub-steps, ``doubtful_steps`` those whose two answers differ
+    (see ContactStepEquilibriumWarning) and ``unstable_steps`` those that end in an unstable equilibrium (see
+    ContactStabilityWarning)."""
     UNITS = MappingProxyType({})
     BASIS = "planar"
 
@@ -1741,6 +1742,7 @@ class FiniteStrainContact2DResult(ResultSurface):
     halved_steps: tuple = ()
     checked_steps: tuple = ()
     doubtful_steps: tuple = ()
+    unstable_steps: tuple = ()
 
 
 @dataclass(frozen=True)
@@ -1796,6 +1798,32 @@ class ContactStepEquilibriumWarning(UserWarning):
     """A large load step of a finite-strain contact solve (a change of the Green-Lagrange strain above LARGE_STEP),
     solved again in two sub-steps, gave an answer that differs by more than EQUILIBRIUM_TOLERANCE of the step's
     deformation: the step may have reached another equilibrium. Run again with more steps."""
+
+
+class ContactStabilityWarning(UserWarning):
+    """A load step of a frictionless finite-strain contact solve ended in an unstable equilibrium: its stiffness is
+    negative in some motion that the contact and the supports allow, as in a column past its buckling load. A real body
+    leaves that state, and round-off decides which equilibrium the following steps find. Not judged with friction."""
+
+
+#: the weight of the active gaps, scaled to unit rows, beside the stiffness scaled to a unit diagonal (_unstable)
+GAP_WEIGHT = 1e6
+
+
+def _unstable(H, B):
+    """Whether the stiffness H (free unknowns) has a negative eigenvalue on the motions with B v = 0, B the active gap
+    rows: whether H + GAP_WEIGHT B^T B, both scaled, has one, from the signs of a factorisation with diagonal pivots
+    (Sylvester's law of inertia). A state with a zero one counts as unstable."""
+    scale = sp.diags_array(1.0 / np.sqrt(np.maximum(np.abs(H.diagonal()), np.finfo(float).tiny)))
+    rows = (B @ scale).tocsr()
+    norm = np.sqrt(np.asarray(rows.multiply(rows).sum(axis=1)).ravel())
+    rows = sp.diags_array(1.0 / np.maximum(norm, np.finfo(float).tiny)) @ rows
+    S = (scale @ ((H + H.T) / 2) @ scale + GAP_WEIGHT * (rows.T @ rows)).tocsc()
+    try:
+        lu = spla.splu(S, permc_spec="MMD_AT_PLUS_A", diag_pivot_thresh=0.0, options={"SymmetricMode": True})
+    except RuntimeError:
+        return True
+    return not np.array_equal(lu.perm_r, lu.perm_c) or bool(np.any(lu.U.diagonal() <= 0))
 
 
 class _Failed(Exception):
@@ -2453,6 +2481,7 @@ def _finite_strain_solve(steps, plane, material, mu_value):
         return state, record, halvings, wslip, slip_inc
 
     checked, doubtful, check = [], [], PatchCheck(len(eng.pairs))
+    unstable = []
     for index, d in enumerate(data):
         f_target = np.concatenate([s["load"] for s in d["systems"]])
         v_target = np.concatenate([s["values"] for s in d["systems"]])
@@ -2482,6 +2511,11 @@ def _finite_strain_solve(steps, plane, material, mu_value):
                 apart = np.inf
             if apart > EQUILIBRIUM_TOLERANCE * scale:
                 doubtful.append(index)
+        if not eng.frictional:                    # with friction the tangent is not symmetric: no such criterion
+            K = eng.internal(state["u"], True)[1]
+            H = (K - record["geo"]["H"]).tocsr()[eng.free][:, eng.free]
+            if _unstable(H, record["geo"]["BN"].tocsr()[np.flatnonzero(state["sets"][0])][:, eng.free]):
+                unstable.append(index)
         slip_total = slip_total + slip_inc
         for pk, pr in enumerate(d["pairs"]):
             rows = np.arange(eng.starts[pk], eng.starts[pk + 1])[record["live"][eng.starts[pk]:eng.starts[pk + 1]]]
@@ -2506,11 +2540,16 @@ def _finite_strain_solve(steps, plane, material, mu_value):
                       "equilibrium (solved again in two sub-steps, the answer differs by more than "
                       f"{EQUILIBRIUM_TOLERANCE:g} of the step's deformation); run again with more steps",
                       ContactStepEquilibriumWarning, stacklevel=3)
+    if unstable:
+        warnings.warn(f"finite-strain contact: load step(s) {unstable} end in an unstable equilibrium: the stiffness is "
+                      "negative in some motion that the contact and the supports allow. A real body leaves this state, "
+                      "and from here on round-off decides which equilibrium is found. Hold that motion if it is held in "
+                      "the real part, or start from a slightly imperfect shape", ContactStabilityWarning, stacklevel=3)
     checked, doubtful = tuple(checked), tuple(doubtful)
     if eng.frictional:
         return FiniteStrainFrictionalContact2DResult(tuple(results), tuple(float(v) for v in mu_pair), plane, material,
                                                      halved, checked, doubtful)
-    return FiniteStrainContact2DResult(tuple(results), plane, material, halved, checked, doubtful)
+    return FiniteStrainContact2DResult(tuple(results), plane, material, halved, checked, doubtful, tuple(unstable))
 
 
 def _green_lagrange(bulk, u):

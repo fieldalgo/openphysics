@@ -1068,7 +1068,7 @@ carried by more than about 1e5 times the press. None gave a wrong answer.
   unstable there:** the lowest eigenvalue of the stiffness on the motions the contact
   allows turns negative between stretches of 0.775 and 0.75 (between 0.825 and 0.815 for
   14 × 6 / 10 × 4 cells). Past such a point round-off decides which equilibrium even many
-  small steps reach, and nothing says so. A
+  small steps reach; `ContactStabilityWarning` names the steps that end there. A
   large step (a change of the Green–Lagrange strain above 0.1 in some element) is
   solved again in two sub-steps from the same start; if the two answers differ by more
   than 1 % of the step's deformation, `ContactStepEquilibriumWarning` is raised and the
@@ -1081,6 +1081,17 @@ carried by more than about 1e5 times the press. None gave a wrong answer.
   friction a large step is also path dependent: P_s's one-step press is flagged
   because in two sub-steps the bottom slips during the first half. Run large steps
   again with more steps and compare.
+- **Unstable equilibria.** `ContactStabilityWarning` and `unstable_steps` name the load
+  steps of a frictionless solve whose stiffness is negative in some motion that the
+  active gaps and the supports allow, such as a column past its buckling load. A real
+  body leaves that state. No answer changes. The count costs one factorisation per load
+  step, 1.3 % of the solver's other time on 60 cylinders on blocks. It is not made with
+  friction, where the tangent is not symmetric. It sees the active nodes as held in
+  contact, and where nodes of the two surfaces coincide the stiffness itself depends on
+  which side of the other node round-off puts them: a press within about 2 % of the
+  critical one can be judged either way (0.813 or 0.8165 as the critical stretch of the
+  14 × 6 / 10 × 4 blocks). Many paths stop with `ContactConvergenceError`
+  where stability is lost, before any step ends in an unstable state.
 - **Rigid punches.** Leave the walls of a rigid punch out of its polyline: the slave
   surface wraps the corners onto them and the solve stops with the overlap error
   (at 14 % depth on a 20 × 10 block). Without walls, a flat punch with sharp corners
@@ -1120,6 +1131,17 @@ carried by more than about 1e5 times the press. None gave a wrong answer.
 - There is no published comparison for finite-strain sliding.
 
 ### Validation of finite strain
+
+**The stability warning**, registered on 2026-12-24 before it was written:
+
+| Check | Limit | Measured |
+|---|---|---|
+| Blocks pressed in 10 steps, against the dense eigenvalues of the stiffness on the motions that keep the active gaps | the same verdict in every step | 1,512 of 1,512, 73 of them unstable (100 unlike pairs, and 60 pairs of one material registered after the first sample had shown 8 unstable steps) |
+| A clamped column under a flat frictionless plate, thickness over length 1/12, 1/16 and 1/20, 16 cells across | the warning starts within 5 % of the shortening π²t²/(12 L²) | 1.017 of it for each (post hoc: 1.005 with 32 cells) |
+| 60 cylinders on blocks | no warning where the dense count is 0 | none in 240 steps, none of them unstable |
+| The same 60 | every array identical | 60 of 60, twice |
+| The same 60, processor time of the solver | at most 25 % more | 12 % and 3 % less in two runs on a busy machine, so the difference is below the noise; the check itself, timed inside one run, is 1.3 % of the rest |
+| Blocks, columns and cylinders again with the Haswell kernel of OpenBLAS | as above, against its own dense eigenvalues | the same: 1,512 of 1,512, 1.017, none in 240 |
 
 The criteria were registered before any engine value existed, with one amendment
 before the code. The fast checks are in `tests/galerkin/test_contact2d_finite_strain.py`
