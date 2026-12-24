@@ -543,7 +543,7 @@ def test_the_electric_force_adds_to_drag():
 
 def test_the_result_is_read_only_and_names_its_units():
     r = charge(cube(), [0, 0, 0], (0.1, 0, 0), [0, 1.0], 1)
-    assert dict(r.units) == {"time": "s", "position": "m", "velocity": "m/s"}
+    assert dict(r.units) == {"time": "s", "position": "m", "velocity": "m/s", "half_step_change": "m"}
     for name in ("time", "position", "velocity", "status", "end_time", "wall_tag"):
         with pytest.raises(ValueError):
             getattr(r, name)[...] = 0
