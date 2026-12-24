@@ -990,8 +990,14 @@ def _mechanism_message(ks, free_index, model):
         bound = n
     else:
         bound = min(12, n - 2)
-        w, v = arpack_search(sp.linalg.eigsh, ks.tocsc(), k=bound, sigma=-1e-3, which="LM",
-                                      v0=np.random.default_rng(0).standard_normal(n), **arpack_rng("eigsh"))
+        try:                                                        # RESTARTS: identical parts have equal free motions
+            w, v = arpack_search(sp.linalg.eigsh, ks.tocsc(), k=bound, sigma=-1e-3, which="LM", maxiter=RESTARTS,
+                                 v0=np.random.default_rng(0).standard_normal(n), **arpack_rng("eigsh"))
+        except EigenSearchError as exc:                             # the motions it did find are named
+            w, v = exc.eigenvalues, exc.eigenvectors
+            if not len(w):
+                return "the frame is a mechanism or not supported enough"
+            bound = len(w)
         order = np.argsort(w)
         w, v = w[order], v[:, order]
     norm = max(float(abs(ks).sum(axis=1).max()), np.finfo(float).tiny)
@@ -1034,7 +1040,10 @@ def _factor(kff, free_index, model):
         return (lambda b: s * la.cho_solve(c, s * b, check_finite=False)), s, ks
     # K_s is symmetric positive definite: a symmetric minimum-degree ordering, no pivoting off the diagonal
     matrix = ks.tocsc()
-    lu = sp.linalg.splu(matrix, permc_spec="MMD_AT_PLUS_A", diag_pivot_thresh=0.0, options={"SymmetricMode": True})
+    try:
+        lu = sp.linalg.splu(matrix, permc_spec="MMD_AT_PLUS_A", diag_pivot_thresh=0.0, options={"SymmetricMode": True})
+    except RuntimeError:                                            # a pivot of exactly zero
+        _mechanism(ks, free_index, model)
     if not _pivots_accepted(matrix, lu, _SINGULAR):
         _mechanism(ks, free_index, model)
     return (lambda b: s * lu.solve(s * b)), s, ks
