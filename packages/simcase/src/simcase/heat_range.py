@@ -94,18 +94,33 @@ def _changing(p):
     return any(len(v) and np.ptp(v) > 0 for v in series)
 
 
-def add_time_note(docs, p, time, temperature, nodes, diffusivity, held):
+def slowest_diffusivity(materials, material_of):
+    """The smallest k (of a table, its smallest value) over the largest rho c of the materials in use, m^2/s: no body made of them
+    lets heat through more slowly."""
+    from .source_resolution import smallest
+    from .thermal_conductivity_table import is_table, table_arrays
+    used = [materials[m] for m in set(material_of.values())]
+    k = [float(np.min(table_arrays(v)[1])) if is_table(v) else smallest(v) for v in (m["thermal_conductivity"] for m in used)]
+    return min(k) / max(float(m["volumetric_heat_capacity"]) for m in used)
+
+
+def add_time_note(docs, p, time, temperature, nodes, diffusivity, held, switches=None):
     """Append ``W-TIME-STEP`` (``time_step_error``) to each document that does not hold it yet. ``held``: the nodes whose
-    temperature is given; with any, heat crosses the body to them within 4 d^2 / (pi^2 k / (rho c)), d its diagonal."""
+    temperature is given; with any, heat crosses the body to them within 4 d^2 / (pi^2 k / (rho c)), d its diagonal, unless
+    ``diffusivity`` is None (a contact resists the heat, so that no such time is known). ``switches``: the times at which the
+    heating jumps, the document's ``heat_source_window`` where not given."""
     from .time_step_error import time_step_note
     temperature, nodes = np.asarray(temperature, dtype=float), np.asarray(nodes, dtype=float)
     given = np.zeros(temperature.shape[1], dtype=bool)
     given[np.asarray(held, dtype=int)] = True
-    memory = 4 * float(np.sum(np.ptp(nodes, axis=0) ** 2)) / (np.pi ** 2 * float(np.min(diffusivity))) if given.any() else None
+    memory = None
+    if given.any() and diffusivity is not None:
+        memory = 4 * float(np.sum(np.ptp(nodes, axis=0) ** 2)) / (np.pi ** 2 * float(np.min(diffusivity)))
     lowest, highest = (float(v[-1]) for v in _limits(p, temperature))
     span = max(float(temperature.max()), highest) - min(float(temperature.min()), lowest)
     note = time_step_note(time, temperature, span=span, what="temperature", unit="K", memory=memory, exact=given,
-                          changing=_changing(p), switches=p.get("heat_source_window") or ())
+                          changing=_changing(p),
+                          switches=(p.get("heat_source_window") or ()) if switches is None else switches)
     for doc in docs:
         if note is not None and note not in list(doc.diagnostics):
             doc.diagnostics.append(note)
