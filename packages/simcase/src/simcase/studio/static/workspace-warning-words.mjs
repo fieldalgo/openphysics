@@ -170,6 +170,7 @@ export const KOREAN=Object.freeze({
  "W-MHD-SIDE-LAYER":"액체금속의 측면층을 가로지르는 격자 칸이 둘보다 적고, 푼 속도도 격자가 성기다고 보임. 메시지에 이 층을 나누는 mesh.controls 항목이 있음.",
  "W-MHD-TURBULENT":"이 Reynolds 수 또는 Reynolds 수와 Hartmann 수의 비에서는 관로의 흐름이 층류라고 확신할 수 없음.",
  "W-MHD-WALL":"전극들을 잇는 얇은 벽의 전도도가 너무 커서 반올림이 그 전류를 망침. 벽과 전극을 떠 있는 도체 하나로 만들 것.",
+ "W-MODE-WINDOW":"도파관 모드 해석의 상자가 작음: 벽이 모드의 굴절률을 바꾸거나, 갇힌 모드를 클래딩 굴절률 아래로 밀어냈을 수 있음.",
  "W-MODEL-ERROR":"축소 모델의 오차 추정이 어떤 입력과 출력의 쌍에서 1 %를 넘음.",
  "W-MODES-INCOMPLETE":"모드 중첩에 쓴 모드가 질량이나 가진 대역의 위쪽 끝을 적잖이 빠뜨림.",
  "W-MOVING-AXIAL-FIELD":"회전체의 축에 나란한 인가 자기장이 메시 때문에 생기는 손실을 냄: 나머지의 5 %를 넘음.",

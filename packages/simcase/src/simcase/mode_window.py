@@ -1,0 +1,155 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+"""``W-MODE-WINDOW`` and ``W-WAVELENGTH-MESH`` of ``em.modes2d``: a box whose walls press on a guided mode, a mesh too coarse for it,
+and modes that the walls may have pushed below the cladding index.
+
+Lengths are in one unit throughout, k in its inverse. Errors are those of b = (n_eff^2 - n_ref^2) / (n_max^2 - n_ref^2), n_ref the largest
+index below n_eff. Judged on random fibres and slabs in docs/packages/simcase/waveguide_tutorial.md."""
+from __future__ import annotations
+
+import math
+
+import numpy as np
+
+#: the estimated error of b above which a mode is reported
+LIMIT = 0.04
+#: c of the mesh part, c int h^2 |k^2 eps - beta^2|^2 |E|^2 / int |E|^2 / k^2, per formulation: chosen on 1,219 modes
+MESH = {"scalar": 0.08, "vector": 0.05}
+#: the part of the sum of the wall effects, which push both ways in a vector mode, that is added to their difference
+BOTH_WAYS = 0.2
+#: a mode is said to be possibly guided when it lies less than this part of the empty box's lowest deficit below the cladding
+PUSHED = 0.5
+WALLS = {"left": (0, min), "right": (0, max), "bottom": (1, min), "top": (1, max)}
+
+
+def _beside(corner, axis, side) -> tuple:
+    """The position of one wall, the triangles with an edge on it, and the corners that lie on it."""
+    at = side(corner[:, :, axis].ravel())
+    on = np.abs(corner[:, :, axis] - at) < 1e-9 * float(np.ptp(corner.reshape(-1, 2), axis=0).max())
+    return at, np.flatnonzero(on.sum(axis=1) == 2), on
+
+
+def deficit(nodes, triangles, permittivity, k, cladding, index, boundary, formulation) -> float | None:
+    """How far a mode of effective ``index`` lies below the ``cladding`` index, over what the walls alone take from the lowest mode of the
+    box without a guide: (pi / w)^2 for each pair of walls that a scalar mode meets as zeros, a quarter of it for one such wall, and for
+    each pair in a vector mode. Below 1 the guide holds the mode up, and in a larger box it may be guided. A pair of which one touches a
+    material above the cladding index cuts the guide, as a plane of symmetry does, and does not count. None when no pair counts."""
+    corner, eps = np.asarray(nodes, dtype=float)[np.asarray(triangles)], np.asarray(permittivity).real
+    lowest = 0.0
+    for pair in (("left", "right"), ("bottom", "top")):
+        touched = np.concatenate([_beside(corner, *WALLS[name])[1] for name in pair])
+        if np.any(eps[touched] > cladding ** 2 * (1.0 + 1e-9)):
+            continue
+        zeros = 2 if formulation == "vector" else sum(boundary[name] == "pec" for name in pair)
+        lowest += (zeros * math.pi / (2.0 * np.ptp(corner[:, :, WALLS[pair[0]][0]]))) ** 2
+    return float((cladding ** 2 - index ** 2) * k * k / lowest) if lowest > 0 else None
+
+
+def errors(nodes, triangles, regions, permittivity, k, index, field, boundary, formulation) -> dict | None:
+    """The estimated errors of b of one mode, or None for one that is not guided.
+
+    ``field`` is (T, 3) at the centroids, or (T, 1) for a scalar mode; ``permittivity`` (T,). A wall that touches a material of an index
+    above the mode's is a plane of symmetry and has no part. At any other the mode decays as exp(-kappa x): between the free tail, of
+    amplitude A at the wall, and its image the field is 2 A sinh(kappa d) where the wall holds it at zero and 2 A cosh(kappa d) where it
+    holds its slope, and the wall moves beta^2 by -/+ 2 kappa int A^2 dl / int |E|^2 dA."""
+    corner = np.asarray(nodes, dtype=float)[np.asarray(triangles)]
+    eps, n2 = np.asarray(permittivity).real, float(np.real(index)) ** 2
+    below = eps[eps < n2]
+    if not len(below) or not eps.max() > n2:
+        return None
+    contrast = eps.max() - below.max()
+    one, two = corner[:, 1] - corner[:, 0], corner[:, 2] - corner[:, 0]
+    area = np.abs(one[:, 0] * two[:, 1] - one[:, 1] * two[:, 0]) / 2.0
+    square = np.mean(np.sum((corner - np.roll(corner, 1, axis=1)) ** 2, axis=2), axis=1)
+    centre, intensity = corner.mean(axis=1), np.sum(np.abs(field) ** 2, axis=1)
+    total, kappa2 = float(intensity @ area) * k * k * contrast, k * k * (n2 - eps)
+    walls, down, up = {}, 0.0, 0.0
+    for name, (axis, side) in WALLS.items():
+        at, beside, on = _beside(corner, axis, side)
+        if np.any(kappa2[beside] <= 0):
+            continue
+        length = np.array([np.ptp(corner[t][on[t]][:, 1 - axis]) for t in beside])
+        kappa = np.sqrt(kappa2[beside])
+        depth = kappa * np.abs(centre[beside, axis] - at)
+        zero, slope = 4.0 * np.sinh(depth) ** 2, 4.0 * np.cosh(depth) ** 2
+        part = np.abs(field[beside]) ** 2
+        electric = boundary[name] == "pec"
+        if formulation == "scalar":
+            held, free = (part[:, 0], 0.0) if electric else (0.0, part[:, 0])
+        elif electric:
+            # an edge element holds half the slope of the component along the wall, a nodal one all of it
+            held, free = 4.0 * part[:, 1 - axis] + part[:, 2], part[:, axis]
+        else:
+            held, free = part[:, axis] / 2.25, part[:, 1 - axis] + part[:, 2]
+        weight = 2.0 * kappa * length / total
+        low, high = float(np.sum(weight * held / zero)), float(np.sum(weight * free / slope))
+        down, up = down + low, up + high
+        walls[name] = (low + high, float(kappa @ length / length.sum()))
+    mesh = MESH[formulation] * square * kappa2 ** 2 * intensity * area / total
+    worst = int(np.argmax(np.bincount(regions, mesh)))
+    mine = regions == worst
+    return {"box": abs(up - down) + BOTH_WAYS * (up + down), "walls": walls, "mesh": float(mesh.sum()), "region": worst,
+            "length": math.sqrt(float(np.average(square[mine], weights=mesh[mine]))) if mesh[mine].sum() > 0 else 0.0}
+
+
+def study_point(where, tri, permittivity, wavelength, boundary, result, cladding) -> tuple:
+    """``(where, worst errors, its mode, modes found, deficit of the next)`` of one closed solve ``result`` of ``physics_em_modes2d.solve``.
+    ``cladding`` is None for a scalar solve, which returns its modes below the cladding with the others: the cladding is then the largest
+    index at the walls, unless the guide itself reaches them."""
+    k, eps = 2.0 * np.pi / wavelength, np.asarray(permittivity).real
+    vector = "vector_field" in result
+    neff, below = np.real(np.asarray(result["neff"])), result.get("below")
+    if vector:
+        field = result["vector_field"].electric
+    else:
+        field = np.asarray(result["fields"])[np.asarray(tri.triangles)].mean(axis=1)[:, :, None]
+        corner = np.asarray(tri.nodes, dtype=float)[np.asarray(tri.triangles)]
+        at_walls = np.concatenate([_beside(corner, *wall)[1] for wall in WALLS.values()])
+        cladding = float(np.sqrt(max(eps[at_walls].max(), 0.0)))
+        if cladding ** 2 < eps.max():
+            low = neff[neff <= cladding]
+            below = float(low.max()) if len(low) and low.max() > 0 else None
+        else:
+            cladding = 0.0
+    kept = np.flatnonzero(neff > cladding)
+    found = [(errors(tri.nodes, tri.triangles, np.asarray(tri.regions), eps, k, neff[j], field[:, j], boundary,
+                     "vector" if vector else "scalar"), int(j)) for j in kept]
+    found = [(e, j) for e, j in found if e is not None]
+    worst, mode = max(found, key=lambda e: e[0]["box"] + e[0]["mesh"]) if found else (None, 0)
+    return where, worst, mode, len(kept), None if below is None else deficit(
+        tri.nodes, tri.triangles, eps, k, cladding, below, boundary, "vector" if vector else "scalar")
+
+
+def _metres(value) -> str:
+    return f"{value * 1e-6:.2g} m"
+
+
+def findings(doc, points, names, requested) -> list:
+    """The warnings of a study from ``(where, worst errors, its mode, found, deficit or None)`` of each point; lengths in micrometres."""
+    from physmat.units import Diagnostic
+    out, path = [], f"physics.{next(iter(doc.si['physics']))}"
+    judged = [p for p in points if p[1] is not None and p[1]["box"] + p[1]["mesh"] > LIMIT]
+    boxes, meshes = ([p for p in judged if p[1][key] > LIMIT / 2] for key in ("box", "mesh"))
+    if boxes:
+        where, e, mode, _found, _low = max(boxes, key=lambda p: p[1]["box"])
+        share = sum(value for value, _ in e["walls"].values())
+        near = [f"{name} by {_metres(math.log(max(e['box'] / (0.3 * LIMIT), 1.5)) / (2.0 * kappa))}"
+                for name, (value, kappa) in e["walls"].items() if value > 0.1 * share]
+        out.append(Diagnostic("W-MODE-WINDOW", "geometry", (
+            f"the box is small for mode {mode + 1} ({where}): its field reaches the walls, which shift the normalized index b by about "
+            f"{min(e['box'], 1.0):.2g}. Move the walls out, {', '.join(near)} or more, and compare")))
+    if meshes:
+        where, e, mode, _found, _low = max(meshes, key=lambda p: p[1]["mesh"])
+        size = e["length"] * max(math.sqrt(0.5 * LIMIT / e["mesh"]), 0.25)
+        out.append(Diagnostic("W-WAVELENGTH-MESH", "mesh.element_size", (
+            f"the mesh is coarse for mode {mode + 1} ({where}): its normalized index b may be off by about {min(e['mesh'], 1.0):.2g}. The "
+            f"largest part comes from region {names[e['region']]!r}, whose elements are {_metres(e['length'])} long; try "
+            f"{_metres(size)} or less there, and compare")))
+    pushed = [p for p in points if p[4] is not None and p[3] < requested and p[4] < PUSHED]
+    if pushed:
+        where, _e, _mode, found, low = min(pushed, key=lambda p: p[4])
+        out.append(Diagnostic("W-MODE-WINDOW", f"{path}.mode_count", (
+            f"{found} of {requested} modes are guided ({where}), and there may be more: the next lies below the cladding index by "
+            f"{low:.2g} of what the walls alone would take from it, so in a larger box it may be guided. Make the box twice as large and "
+            "compare")))
+    return out
