@@ -44,6 +44,15 @@ from ._contact_search import boxes_of_triangles, points_in_boxes
 
 #: largest depth (share of the master triangle's shortest edge) at which a pair may form on first detection
 FIRST_DEPTH = 0.25
+#: leave out the crossing check while no point can have come within reach of DEPTH since the last check: twice
+#: the largest nodal motion since then below the last check's margin (the pair status unchanged)
+CROSSING_SKIP = True
+#: an edge passing through the other body counts if a point of its chord lies deeper than this share of the
+#: reference length (the smaller of the shortest edge and the element's height) of the faces it crosses
+DEPTH = 0.25
+#: leave out the crossing check while no point can have come within reach of DEPTH since the last check: twice
+#: the largest nodal motion since then below the last check's margin (the pair status unchanged)
+CROSSING_SKIP = True
 #: depth (share of the shortest edge of the master triangle) beyond which a formed pair stops the run
 STOP_DEPTH = 0.5
 #: largest depth (share of the face's reference length) of a pair formed by the initial state; a deeper starting
@@ -145,11 +154,10 @@ def _exterior_faces(tets):
     return faces[np.sort(first[counts == 1])].astype(np.int64)
 
 
-def segments_pierce(p0, p1, corners, depth=0.0):
-    """Whether each segment p0 -> p1 (K, 3) passes through its triangle corners (K, 3, 3) deeply: crossing the
-    triangle's plane inside the triangle (Moller-Trumbore), with both ends farther than depth times the triangle's
-    shortest edge from that plane and the crossing point farther than that from the triangle's sides. A segment in
-    the triangle's plane does not pierce it; nor does one that grazes it by the size of a contact penetration."""
+def _segment_hits(p0, p1, corners, opposite):
+    """Where each segment p0 -> p1 (K, 3) crosses its triangle (K, 3, 3), with no margin from its sides: the
+    parameter t in (0, 1), the sign of the crossing (-1 entering the body: against the outward normal, which points
+    away from the vertex opposite (K, 3) in its tetrahedron; +1 leaving), and whether it crosses."""
     a, b, c = corners[:, 0], corners[:, 1], corners[:, 2]
     d = p1 - p0
     e1, e2 = b - a, c - a
@@ -164,15 +172,71 @@ def segments_pierce(p0, p1, corners, depth=0.0):
     v = inv*np.einsum("ki,ki->k", d, q)
     t = inv*np.einsum("ki,ki->k", e2, q)
     w = 1.0 - u - v
-    # the margin in length: depth times the shortest edge; the distance of the crossing point to each side is its
-    # barycentric weight times the height over that side
-    edge = np.stack([np.linalg.norm(c - b, axis=1), np.linalg.norm(e2, axis=1), np.linalg.norm(e1, axis=1)], axis=1)
-    twice_area = np.linalg.norm(np.cross(e1, e2), axis=1)
-    inset = np.min(np.stack([w, u, v], axis=1)*twice_area[:, None]/np.maximum(edge, 1e-300), axis=1)
-    normal = np.cross(e1, e2)/np.maximum(twice_area, 1e-300)[:, None]
-    ends = np.minimum(np.abs(np.einsum("ki,ki->k", p0 - a, normal)), np.abs(np.einsum("ki,ki->k", p1 - a, normal)))
-    margin = depth*np.min(edge, axis=1)
-    return ok & (t > 0) & (t < 1) & (np.minimum(np.minimum(u, v), w) > 0) & (inset > margin) & (ends > margin)
+    tol = -1e-12
+    normal = np.cross(e1, e2)
+    outward = np.where((np.einsum("ki,ki->k", normal, opposite - a) > 0)[:, None], -normal, normal)
+    sign = np.where(np.einsum("ki,ki->k", d, outward) < 0, -1.0, 1.0)
+    return t, sign, ok & (t > 0) & (t < 1) & (u >= tol) & (v >= tol) & (w >= tol)
+
+
+def _chords(t, sign):
+    """The chords (t_a, t_b) of one edge from its crossings: merged where they coincide (closer than 1e-9 of the
+    edge with the same sign: one point on an edge or corner shared by triangles), an entry and the next exit; an
+    entry and an exit at the same point make none. Also the first and the last crossing, (t, sign)."""
+    order = np.argsort(t, kind="stable")
+    t, sign = t[order], sign[order]
+    keep = np.ones(len(t), dtype=bool)
+    keep[1:] = ~((np.diff(t) < 1e-9) & (sign[1:] == sign[:-1]))
+    t, sign = t[keep], sign[keep]
+    chords = []
+    i = 0
+    while i < len(t):
+        if sign[i] < 0:
+            j = i + 1
+            while j < len(t) and sign[j] < 0:
+                j += 1
+            if j < len(t) and t[j] - t[i] > 1e-9:
+                chords.append((float(t[i]), float(t[j])))
+            i = j + 1
+        else:
+            i += 1
+    if not len(t):
+        return chords, None, None
+    return chords, (float(t[0]), float(sign[0])), (float(t[-1]), float(sign[-1]))
+
+
+def _face_reference(x, tri, opposite):
+    """Per face: the smaller of its shortest edge and the height of its element over it."""
+    a, b, c = x[tri[:, 0]], x[tri[:, 1]], x[tri[:, 2]]
+    lengths = np.stack([np.linalg.norm(b - a, axis=1), np.linalg.norm(c - b, axis=1), np.linalg.norm(a - c, axis=1)],
+                       axis=1).min(axis=1)
+    cross = np.cross(b - a, c - a)
+    n = cross/np.maximum(np.linalg.norm(cross, axis=1), 1e-300)[:, None]
+    height = np.abs(np.einsum("ki,ki->k", x[opposite] - a, n))
+    return np.minimum(lengths, height)
+
+
+def _points_deeper_than(points, limits, x, tri, ends=None, adjacency=None):
+    """Per point (P, 3): whether it lies farther than its limit (P,) from every triangle of tri (F, 3) at x. With
+    ends (P, 2) and adjacency (self-contact), the triangles holding a node that shares an element with an end of the
+    point's edge are left out. Only the triangles whose box comes within the largest limit are measured."""
+    corners = x[tri]
+    reach = float(np.max(limits))
+    box, point = points_in_boxes(points, corners.min(axis=1) - reach, corners.max(axis=1) + reach)
+    if ends is not None and len(box):
+        near = np.zeros(len(box), dtype=bool)
+        for j in range(3):
+            v = tri[box, j]
+            near |= np.asarray(adjacency[ends[point, 0], v]).ravel() | np.asarray(adjacency[ends[point, 1], v]).ravel()
+        box, point = box[~near], point[~near]
+    depth = np.full(len(points), np.inf)
+    if len(box):
+        a, b, c = x[tri[box, 0]], x[tri[box, 1]], x[tri[box, 2]]
+        q = points[point]
+        w, _ = closest_points(q, a, b, c)
+        xc = w[:, :1]*a + w[:, 1:2]*b + w[:, 2:]*c
+        np.minimum.at(depth, point, np.linalg.norm(q - xc, axis=1))
+    return depth > limits, depth
 
 
 class _Tag:
@@ -420,49 +484,137 @@ class PairContact:
                                         area=0.5*np.linalg.norm(np.cross(b - a, c - a), axis=1))
         #: the exterior triangles of each tag's body, for the crossing check
         self.body_faces = {name: _exterior_faces(body) for name, body in self.body_tets.items()}
+        #: the vertex opposite each exterior face in its tetrahedron (its outward side and its element height)
+        self.body_opposite = {name: _opposite_vertices(self.body_faces[name], body)
+                              for name, body in self.body_tets.items()}
         self.searches = 0
         self.skin_checks = 0
+        self.cross_skipped = 0
         self._cache = None
         self.initial_reach = max(float(np.max(np.linalg.norm(x[t.edges[:, 0]] - x[t.edges[:, 1]], axis=1)))
                                  for t in tags.values())
 
     def crossings(self, x, status):
-        """Per pass, the number of edges of its slave tag that pierce an exterior triangle of the master tag's body at
-        x (N, 3) with no formed pair at either end (status per slot): bodies passing through each other between their
-        nodes, which node-to-face contact does not see (no edge-to-edge contact). The whole exterior of that body
-        counts, not only the master tag: an edge parallel to the tag (two crossing beams) enters through the sides.
-        A node formed against the other face makes its own edges cross that face by its small penetration; those
-        edges are not counted, nor are crossings shallower than FIRST_DEPTH of the face (a contact penetration, or
-        a face bulging past the other's rim)."""
-        out = []
+        """Per pass, the number of edges of its slave tag, with no formed pair at either end (status per slot), that
+        pass through the master tag's body at x (N, 3) between its nodes, which node-to-face contact does not see
+        (registration XW). The edge is cut by the exterior triangles of that body (for self-contact: its own body,
+        leaving out the faces at the edge's ends), with no margin from their sides; the crossings, merged where they
+        coincide (an edge or corner shared by triangles), are paired as entry and exit along the edge. A chord runs
+        from an entry to the next exit, or between a crossing and an end of the edge that lies inside the body. The
+        edge counts if a chord's points at 1/4, 1/2 and 3/4 lie deeper below the body's surface than DEPTH of the
+        reference length of the faces it crosses (for self-contact, the faces holding a node that shares an element
+        with either end of the edge are left out of that distance): a contact penetration, however long its chord,
+        stays shallow."""
+        last = getattr(self, "_cross_last", None)
+        if CROSSING_SKIP and last is not None and np.array_equal(last[2], status):
+            moved = float(np.max(np.linalg.norm(x - last[0], axis=1)))
+            if 2.0*moved < last[1]:
+                self.cross_skipped += 1
+                return [0]*len(self.passes)
+        out, margin = [], np.inf
         for (slave, master), sl in zip(self.passes, self.slices):
-            edges, tri = self.tags[slave].edges, self.body_faces[master]
+            edges = self.tags[slave].edges
             formed = np.zeros(self.n, dtype=bool)
             formed[self.node[sl][status[sl] == PAIRED]] = True
             edges = edges[~(formed[edges[:, 0]] | formed[edges[:, 1]])]
-            if not len(edges):
-                out.append(0)
-                continue
-            p0, p1 = x[edges[:, 0]], x[edges[:, 1]]
-            # an edge that meets a triangle has its midpoint within half its length of that triangle's box; only the
-            # triangles whose box meets the box of all the edges can be met
-            half = 0.5*float(np.max(np.linalg.norm(p1 - p0, axis=1)))
-            corners = x[tri]
-            near = np.all(corners.max(axis=1) >= np.minimum(p0, p1).min(axis=0) - half, axis=1) & \
-                np.all(corners.min(axis=1) <= np.maximum(p0, p1).max(axis=0) + half, axis=1)
-            if not near.any():
-                out.append(0)
-                continue
-            tri = tri[near]
-            lo, hi = boxes_of_triangles(x, tri, inflation=half)
-            box, edge = points_in_boxes(0.5*(p0 + p1), lo, hi)
-            if slave == master:
-                # self-contact: an edge is not checked against the faces at its own ends
-                touching = np.any(tri[box][:, :, None] == edges[edge][:, None, :], axis=(1, 2))
-                box, edge = box[~touching], edge[~touching]
-            hit = segments_pierce(p0[edge], p1[edge], x[tri[box]], FIRST_DEPTH)
-            out.append(int(np.unique(edge[hit]).size))
+            count, m = self._deep_crossings(x, edges, master, slave == master) if len(edges) else (0, np.inf)
+            # a pass with no unpaired edge now can get one only when the status changes, which ends the skip
+            out.append(count)
+            margin = min(margin, m)
+        self._cross_last = (x.copy(), margin, status.copy())
+        self.cross_checked = getattr(self, "cross_checked", 0) + 1
         return out
+
+    def _deep_crossings(self, x, edges, master, own):
+        """The number of edges (E, 2) that pass deeply through the body of tag master at x (see crossings)."""
+        tri = self.body_faces[master]
+        opposite = self.body_opposite[master]
+        reference = _face_reference(x, tri, opposite)
+        # with no chord now, a point's depth grows at most as fast as twice the nodes move: the margin is the bound
+        floor = DEPTH*float(np.min(reference))
+        p0, p1 = x[edges[:, 0]], x[edges[:, 1]]
+        # an edge that meets a face's box has its midpoint within half the longest edge extent of it, per axis
+        half = 0.5*np.max(np.abs(p1 - p0), axis=0)
+        corners = x[tri]
+        near = np.all(corners.max(axis=1) >= np.minimum(p0, p1).min(axis=0) - half, axis=1) & \
+            np.all(corners.min(axis=1) <= np.maximum(p0, p1).max(axis=0) + half, axis=1)
+        if not near.any():
+            return 0, floor
+        ids = np.flatnonzero(near)
+        lo, hi = corners[ids].min(axis=1) - half, corners[ids].max(axis=1) + half
+        box, edge = points_in_boxes(0.5*(p0 + p1), lo, hi)
+        box = ids[box]
+        if own:
+            touching = np.any(tri[box][:, :, None] == edges[edge][:, None, :], axis=(1, 2))
+            box, edge = box[~touching], edge[~touching]
+        if not len(box):
+            return 0, floor
+        t, sign, ok = _segment_hits(p0[edge], p1[edge], x[tri[box]], x[opposite[box]])
+        box, edge, t, sign = box[ok], edge[ok], t[ok], sign[ok]
+        if not len(edge):
+            return 0, floor
+        # the chords of each edge; the ends that might lie inside, tested together
+        per_edge = {}
+        ends = []
+        for e in np.unique(edge):
+            mine = edge == e
+            chords, first, last = _chords(t[mine], sign[mine])
+            want = []
+            if first is not None and first[1] > 0:
+                want.append((int(edges[e, 0]), (0.0, first[0])))
+            if last is not None and last[1] < 0:
+                want.append((int(edges[e, 1]), (last[0], 1.0)))
+            ends.extend(node for node, _ in want)
+            per_edge[e] = (chords, want, DEPTH*float(np.min(reference[box[mine]])))
+        inside = self._inside_nodes(x, master, np.unique(np.array(ends, dtype=np.int64))) if ends else set()
+        # every chord's points, with the limit and the edge they belong to
+        points, limits, owner, lengths = [], [], [], []
+        for e, (chords, want, limit) in per_edge.items():
+            chords = chords + [c for node, c in want if node in inside]
+            for a, b in chords:
+                for f in (0.25, 0.5, 0.75):
+                    points.append(p0[e] + (a + f*(b - a))*(p1[e] - p0[e]))
+                    limits.append(limit)
+                    owner.append(e)
+                    lengths.append((b - a)*float(np.linalg.norm(p1[e] - p0[e])))
+        if not points:
+            return 0, floor
+        deep, depth = _points_deeper_than(np.array(points), np.array(limits), x, tri,
+                                          edges[np.array(owner)] if own else None,
+                                          self._adjacency(master) if own else None)
+        # the margin to the warning: a point between the samples lies at most a quarter of its chord deeper than
+        # the nearest sample (the distance changes at most as fast as the point moves along the edge)
+        owner, limits, lengths = np.array(owner), np.array(limits), np.array(lengths)
+        slack = np.min(limits - np.where(np.isfinite(depth), depth, np.inf) - 0.25*lengths) if len(depth) else floor
+        return int(np.unique(owner[deep]).size), float(min(floor, slack))
+
+    def _inside_nodes(self, x, master, nodes):
+        """The nodes of nodes that lie in a closed tetrahedron of master's body that does not have them as a vertex."""
+        tets = self.body_tets[master]
+        corners = x[tets]
+        box, point = points_in_boxes(x[nodes], corners.min(axis=1), corners.max(axis=1))
+        own = np.any(tets[box] == nodes[point][:, None], axis=1)
+        box, point = box[~own], point[~own]
+        if not len(box):
+            return set()
+        a = corners[box, 0]
+        m = np.stack([corners[box, 1] - a, corners[box, 2] - a, corners[box, 3] - a], axis=2)
+        lam = np.linalg.solve(m, (x[nodes[point]] - a)[:, :, None])[:, :, 0]
+        bary = np.concatenate([1.0 - lam.sum(axis=1, keepdims=True), lam], axis=1)
+        return set(int(k) for k in nodes[np.unique(point[np.all(bary > -1e-9, axis=1)])])
+
+    def _adjacency(self, master):
+        """The node-to-node adjacency (sharing a tetrahedron) of master's body, as a sparse boolean matrix (cached)."""
+        cache = getattr(self, "_adjacency_cache", None)
+        if cache is None:
+            cache = self._adjacency_cache = {}
+        if master not in cache:
+            from scipy.sparse import coo_matrix
+            tets = self.body_tets[master]
+            rows = np.repeat(tets, 4, axis=1).ravel()
+            cols = np.tile(tets, (1, 4)).ravel()
+            cache[master] = coo_matrix((np.ones(len(rows), dtype=bool), (rows, cols)), shape=(self.n, self.n)).tocsr()
+        return cache[master]
 
     def inside_other_body(self, x):
         """Per slot, whether its node lies in a closed element of the master tag's body at x (N, 3)."""
