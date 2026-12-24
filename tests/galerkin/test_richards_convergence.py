@@ -111,7 +111,7 @@ def test_as3_a_rain_pulse_on_the_dam(record_property):
     pulse = ac.Pulse()
     r = solve_richards(mesh, soil=ac.gardner_d(10.0), gravity_direction=ac.DOWN, time=t,
                        initial_pressure_head=np.asarray(s.pressure_head),
-                       water_level_height={"left": 1.0, "right": 0.2}, atmospheric_boundary={"top": ac.atm(pulse)})
+                       water_level_elevation={"left": 1.0, "right": 0.2}, atmospheric_boundary={"top": ac.atm(pulse)})
     soil = rr.GardnerSoil(0.05, 0.40, 10.0, ac.KS)
     asm = ac.Assembly(mesh, soil, ac.DOWN)
     zero = np.zeros(len(mesh.nodes))
@@ -147,7 +147,7 @@ def test_aw5_a_rising_tailwater(record_property):
         return 0.2 + 0.4 * min(time / 6000.0, 1.0)
     r = solve_richards(mesh, soil=ac.gardner_d(10.0), gravity_direction=ac.DOWN, time=t,
                        initial_pressure_head=np.asarray(s.pressure_head),
-                       water_level_height={"left": 1.0, "right": level})
+                       water_level_elevation={"left": 1.0, "right": level})
     soil = rr.GardnerSoil(0.05, 0.40, 10.0, ac.KS)
     zero = np.zeros(len(mesh.nodes))
     worst = ac.complementarity(r, mesh, soil, ac.DOWN, lambda k: (zero, zero), (), {})
