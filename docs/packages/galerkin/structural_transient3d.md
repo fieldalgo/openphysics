@@ -69,7 +69,8 @@ Time integration uses the average-acceleration Newmark method (γ = 1/2,
 no numerical damping. Select the time step by checking the period, amplitude
 and other outputs under refinement. The [Newmark method description](https://opensees.github.io/OpenSeesDocumentation/user/manual/analysis/integrator/Newmark.html)
 provides the update equations. The matrices are symmetric positive definite and are factored with a symmetric ordering
-without partial pivoting. The change to it on 2026-12-24 moved the results by rounding, about as much as they already
+without partial pivoting, except those of a body with a free rigid motion, whose rigid coordinates make dense rows: they
+keep the previous factor (COLAMD) and its bits. The change to it on 2026-12-24 moved the results by rounding, about as much as they already
 differed between processors: by at most 2.5e-11 of the largest displacement, stress and reaction in the compared cases
 and 3.7e-8 of the acceleration of a thin plate.
 
