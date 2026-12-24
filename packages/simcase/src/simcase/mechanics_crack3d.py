@@ -59,6 +59,9 @@ TUBE_AGREEMENT = 5e-3
 #: the engine's warnings of a front, diagnostics at ``physics.<n>.crack`` with the codes of ``engine_warnings``
 OF_A_FRONT = ("CrackClosureWarning", "CrackEndWarning")
 TUBES = "W-CRACK-TUBES"
+#: a pair of face vertices whose opening is below minus this part of the largest relative displacement of the pairs overlaps
+FACE_OVERLAP = 0.02
+OVERLAP = "W-CRACK-FACES-OVERLAP"
 #: loads are balanced along a free motion within this part of the largest nodal force sum
 BALANCED = 1e-9
 #: the condition of each end of the front: the code of the array ``front_end_condition``
@@ -604,8 +607,30 @@ def _solved(doc, quadratic, mesh_seconds):
     for w in caught:
         if w.category.__name__ not in OF_A_FRONT:             # for engine_warnings.collecting, which stands around the run
             warnings.warn_explicit(w.message, w.category, w.filename, w.lineno)
+    if not any(code == OVERLAP for code, _text in coded):
+        behind = overlap_behind_the_front(quadratic, solid.displacement)
+        coded += [(OVERLAP, behind)] if behind else []
     return Crack3DRunResult(doc, quadratic, solid, front, solve, extra, coded, beside,
                             {"mesh": mesh_seconds, "solve": time.perf_counter() - start})
+
+
+def overlap_behind_the_front(quadratic, displacement):
+    """What is said of crack faces that pass through each other away from the front, or None: the opening of a pair of
+    face vertices is below -``FACE_OVERLAP`` of the largest relative displacement of the pairs."""
+    mesh = quadratic.linear_mesh
+    upper, lower = (np.unique(mesh.tagged_faces[f"crack_{side}"]) for side in ("upper", "lower"))
+    upper, lower = np.setdiff1d(upper, lower), np.setdiff1d(lower, upper)          # without the front, which they share
+    upper, lower = (ids[np.lexsort(mesh.nodes[ids].T)] for ids in (upper, lower))  # the pairs lie at the same places
+    if not len(upper) or not np.array_equal(mesh.nodes[upper], mesh.nodes[lower]):
+        raise AssertionError("the vertices of the two crack faces do not pair")
+    apart = np.asarray(displacement, dtype=float)[upper] - np.asarray(displacement, dtype=float)[lower]
+    axis = int(np.argmin(np.ptp(mesh.nodes[upper], axis=0)))
+    worst = int(np.argmin(apart[:, axis]))
+    if not apart[worst, axis] < -FACE_OVERLAP * np.linalg.norm(apart, axis=1).max():
+        return None
+    at = ", ".join(f"{v:.3g}" for v in mesh.nodes[upper[worst]])
+    return (f"the crack faces overlap by up to {-apart[worst, axis]:.3g} m at ({at}) m, although K_I is not negative at the "
+            "front: contact between them is not modelled")
 
 
 def _second_tube(solid, quadratic, integrals):
@@ -785,7 +810,7 @@ class Crack3DRunResult:
             value, i = self.largest(key)
             out[f"largest_{key}"] = {**vo(value, key), "front_vertex": i, "position": ta(f.position[i], "position")}
         out["front_vertices_without_values"] = int(np.isnan(f.j_integral[0]).sum())
-        out["crack_faces_overlap"] = bool(f.faces_overlap.any())
+        out["crack_faces_overlap"] = any(code == OVERLAP for code, _text in self.coded)
         out["published_comparison"] = self.comparison()
         out["maximum_displacement"] = vo(float(np.linalg.norm(s.displacement, axis=1).max()), "maximum_displacement")
         out["force_imbalance"] = ta(total, "force_imbalance")
