@@ -254,7 +254,7 @@ was 7.3 K and the 3D one 7.8 K.
 
 **`W-SOURCE-RESOLUTION`** says so at `physics.<name>.heat_source_density` (with the region's name when it has its own value),
 when the bend q h²/(8 k) of an element, h its smallest height, exceeds 1.5 % of the temperature span. It gives the bend and the element size
-that removes the warning, with the number of such elements through the region's smallest side. Give that size to the region as its `element_size` in 2D. In a 3D `layers` feature split the layer into that many
+that removes the warning, with the number of such elements through the region along the heat flow. Give that size to the region as its `element_size` in 2D. In a 3D `layers` feature split the layer into that many
 layers of its material. The span includes the ambient temperatures of convection, natural convection and radiation. The result is
 returned as it is. [`thermal.steady3d`](thermal_steady3d.md) and the rectangle documents are checked alike; transient, Joule and
 coupled documents are not.

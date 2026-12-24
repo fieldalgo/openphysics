@@ -95,7 +95,8 @@ def _derivative(rate, spacing, last=1):
 def time_step_note(time, values, *, span, path="study.time", what="value", unit="", scheme="backward_euler", memory=None,
                    exact=None, limit=ERROR_LIMIT, changing=False, switches=()):
     """The ``Diagnostic`` for a history whose largest estimate exceeds ``limit`` times ``span``, or None. ``changing``: what
-    drives the history changes during it, so that the estimate is told as a most."""
+    drives the history changes during it, so that the message says that the estimate is
+    usually too large."""
     from physmat.units import Diagnostic
     error = np.abs(time_error(time, values, scheme=scheme, memory=memory, exact=exact, switches=switches)).reshape(len(time), -1)
     k = int(np.argmax(error.max(axis=1)))
@@ -103,10 +104,12 @@ def time_step_note(time, values, *, span, path="study.time", what="value", unit=
     if not worst > limit * span:
         return None
     step = float(time[k] - time[k - 1])
-    about = "at most about" if changing or 1 in np.diff(_cuts(np.asarray(time, dtype=float), switches)) else "an estimated"
+    large = ("The estimate is usually too large where what drives the run changes. " if changing else
+             "The estimate is usually too large for a single step. "
+             if 1 in np.diff(_cuts(np.asarray(time, dtype=float), switches)) else "")
     order = 1 if scheme == "backward_euler" else 2
     advised = step * (0.4 * limit * span / worst) ** (1 / order)
     return Diagnostic(CODE, path, (
-        f"at t = {float(time[k]):.6g} s the {what} is off by {about} {worst:.3g}{' ' + unit if unit else ''} ({worst / span:.2g} of its range) "
+        f"at t = {float(time[k]):.6g} s the {what} is off by an estimated {worst:.3g}{' ' + unit if unit else ''} ({worst / span:.2g} of its range) "
         f"because the steps are long (this one {step:.3g} s), judged from the change of the rate between neighbouring steps. "
-        f"Steps of {advised:.2g} s would bring it to about {0.4 * limit:.1%}"))
+        f"{large}Compare with a run at half the steps; steps of {advised:.2g} s would bring the estimate to about {0.4 * limit:.1%}"))

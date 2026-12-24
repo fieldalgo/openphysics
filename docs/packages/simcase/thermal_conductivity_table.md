@@ -162,6 +162,8 @@ times within 1 to 50 K, against the exact heat rate (Kirchhoff's integral of the
 - The share that solves is **registered, not met.** Smaller elements did not help: in 2D 4, 8 and 16 of 24 cases were refused at 1, 0.5 and
   0.25 mm. The likely cause, not proved, is that an element's single conductivity jumps from one correction to the next.
   A conductivity averaged over each element's temperatures would remove the jump; it changes every result and is not done here.
+- An independent sample found two more misses. In 13 of 145 refusals the message still said *extend the table* although the solution lay inside it.
+  And 11 of 166 heat rates more than 5 % off, at most 9.4 %, had no warning.
 - The false warning is **registered, not met.** Errors of single elements can cancel in the total heat rate, which the measure does not see.
   The limit is kept low so that no large error is missed.
 
