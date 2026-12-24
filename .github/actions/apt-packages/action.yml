@@ -10,6 +10,9 @@ inputs:
   components:
     description: the parts of the archive to look in when the package lists must be fetched
     default: main
+  background:
+    description: a name, to install them beside the next steps; wait with source-environment/background.sh wait NAME
+    default: ""
 
 runs:
   using: composite
@@ -33,4 +36,7 @@ runs:
         PACKAGES: ${{ inputs.packages }}
         APT_PACKAGES_COMPONENTS: ${{ inputs.components }}
         FOLDER: ${{ runner.temp }}/apt-packages/${{ steps.machine.outputs.wanted }}
-      run: bash .github/actions/apt-packages/install.sh "$FOLDER" $PACKAGES
+        BACKGROUND: ${{ inputs.background }}
+      run: |
+        ${BACKGROUND:+bash .github/actions/source-environment/background.sh start "$BACKGROUND"} \
+          bash .github/actions/apt-packages/install.sh "$FOLDER" $PACKAGES
