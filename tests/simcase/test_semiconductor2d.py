@@ -914,3 +914,14 @@ def test_strict_stops_on_the_avalanche_warnings_unless_they_are_accepted(tmp_pat
         (tmp_path / f"{name}.json").write_text(json.dumps(tree), encoding="utf-8")
         assert main(["run", "--strict", str(tmp_path / f"{name}.json"), "--out", str(tmp_path / name)]) == code
         assert ("W-AVALANCHE-BREAKDOWN" in capsys.readouterr().err) == (code == 3)
+
+
+def test_impact_ionisation_with_a_gate_is_refused_before_the_solve(solves):
+    """The review's blocking finding: the generation takes alpha at |E|, which under a gate is the oxide's field
+    across the channel, so the document refuses the two together (E-CONTRACT at impact_ionisation) and says why."""
+    tree = mos("1e-09 m", "2e-09 m", "1.6e-08 m", 1e-9, [0.5])
+    tree["materials"]["si"].update(CHYNOWETH)
+    tree["physics"]["dev"]["impact_ionisation"] = ["near"]
+    code, path, words = refused(tree, solves)
+    assert (code, path) == ("E-CONTRACT", "physics.dev.impact_ionisation")
+    assert "['gate']" in words and "not available with gates" in words and "perpendicular to the channel" in words
