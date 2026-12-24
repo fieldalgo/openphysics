@@ -382,6 +382,28 @@ if sys.platform != "win32":
             assert error.max() <= 1e-12, (step, cases[int(error.argmax())], error.max())
         print("worst", worst)
 
+    def test_the_stop_time_holds_and_ends_with_a_reset(models, tmp_path):
+        """The standard: a step past stopTime returns an error. Times that a tool adds up must still reach it."""
+        compiled = Unit(models["free"], tmp_path / "unit")
+
+        def set_up(stop, defined):
+            assert compiled.c.fmi3EnterInitializationMode(compiled.me, False, ctypes.c_double(0), ctypes.c_double(0), ctypes.c_bool(defined),
+                                                          ctypes.c_double(stop)) == 0
+            assert compiled.c.fmi3ExitInitializationMode(compiled.me) == 0
+        set_up(100.0, True)
+        time = 0.0
+        for _ in range(1000):
+            assert compiled.step(time, 0.1)[0] == 0
+            time += 0.1
+        assert time != 100.0
+        before = compiled.get(compiled.outputs)
+        assert compiled.step(time, 0.1) == (3, pytest.approx(100.0)) and "after the stop time" in compiled.logged[-1]
+        np.testing.assert_array_equal(compiled.get(compiled.outputs), before)
+        assert compiled.step(time, 1e-9)[0] == 3
+        compiled.c.fmi3Reset(compiled.me)
+        set_up(10.0, False)
+        assert compiled.step(0.0, 1000.0) == (0, 1000.0)
+
     def test_misuse_of_a_unit_is_reported(models, tmp_path):
         compiled = Unit(models["heat"], tmp_path / "unit")
         assert compiled.start(b"{other}") is None and "wrong instantiationToken" in compiled.logged[-1]

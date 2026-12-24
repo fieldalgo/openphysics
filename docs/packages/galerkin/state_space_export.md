@@ -42,6 +42,7 @@ and the names and units, with the `notes` of the model if it has any. In MATLAB,
 - The names of inputs and outputs are those of the model, with their units.
 - **Inputs are constant over a communication step**, as in `simulate(..., hold=True)`. The step is then exact for any size, also a varying one. An input that changes
   smoothly needs steps short enough to follow it.
+- A step past the stop time that the tool has set returns an error, as the standard asks; the rounding of added step sizes is allowed for.
 - **The unit gives no warning when it is used outside the range of the model**, as `simulate` does. The range is in its description.
 - The `notes` of a model, texts such as warnings, are part of the description too: `dataclasses.replace(model, notes=("mesh not checked",))`.
 - `input_start` sets inputs before the tool does. It is required for ambient temperatures, which would otherwise start at 0 K; other inputs start at 0.

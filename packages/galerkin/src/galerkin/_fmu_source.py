@@ -117,7 +117,7 @@ SOURCE = r"""/* @DESCRIPTION@
 
 @DATA@
 typedef struct {
-    double time, u[INPUTS], x[STATES];
+    double time, stop, u[INPUTS], x[STATES];
     int failed;
     fmi3InstanceEnvironment environment;
     fmi3LogMessageCallback log;
@@ -125,6 +125,7 @@ typedef struct {
 
 static void restart(Model *m) {
     m->time = 0;
+    m->stop = HUGE_VAL;
     m->failed = 0;
     memcpy(m->u, input_start, sizeof input_start);
     memcpy(m->x, initial_state, sizeof initial_state);
@@ -140,6 +141,12 @@ static fmi3Status unsupported(fmi3Instance instance, const char *name) {
 }
 
 @STEP@
+/* Whether a step to ``end`` passes the stop time by more than the rounding of a sum of steps. */
+static int past(const Model *m, double end, double step) {
+    double over = end - m->stop;
+    return over > 1e-6 * step && over > 1e-12 * fabs(m->stop);
+}
+
 static double output(const Model *m, size_t row) {
     double y = output_offset[row];
     size_t n;
@@ -196,8 +203,10 @@ fmi3Status fmi3SetDebugLogging(fmi3Instance instance, fmi3Boolean loggingOn, siz
 
 fmi3Status fmi3EnterInitializationMode(fmi3Instance instance, fmi3Boolean toleranceDefined, fmi3Float64 tolerance,
         fmi3Float64 startTime, fmi3Boolean stopTimeDefined, fmi3Float64 stopTime) {
-    (void)toleranceDefined; (void)tolerance; (void)stopTimeDefined; (void)stopTime;
-    ((Model *)instance)->time = startTime;
+    Model *m = (Model *)instance;
+    (void)toleranceDefined; (void)tolerance;
+    m->time = startTime;
+    m->stop = stopTimeDefined ? stopTime : HUGE_VAL;
     return fmi3OK;
 }
 
@@ -244,6 +253,8 @@ fmi3Status fmi3DoStep(fmi3Instance instance, fmi3Float64 currentCommunicationPoi
     if (earlyReturn) *earlyReturn = fmi3False;
     if (lastSuccessfulTime) *lastSuccessfulTime = m->time;
     if (m->failed || !(communicationStepSize > 0)) return fail(m, "fmi3DoStep: the step size must be positive");
+    if (past(m, currentCommunicationPoint + communicationStepSize, communicationStepSize))
+        return fail(m, "fmi3DoStep: the step ends after the stop time");
     advance(m, communicationStepSize);
     for (n = 0; n < STATES; n++) {
         if (!(fabs(m->x[n]) <= 1e300)) {
