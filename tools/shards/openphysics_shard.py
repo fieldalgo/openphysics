@@ -107,6 +107,7 @@ PIECES = {
     "cad_worker_files": {"files", "files_that_only_name_it"},
     "slow_tests": {"tests", "other_tests_seconds", "listed_below_the_limit", "left_sharing_work",
                    "slow_only_in_the_fast_tier", "sharing_a_fixture_with_those"}}
+CLOSE = 1.1  # a time of main measured on two runners or more replaces one that is further off
 MARGIN = 1.5  # one run is on fast and slow runners: a test joins the slow list at this many times its limit
 _SECONDS = {}  # of each test of this session
 SPLIT_FROM = 300.0  # seconds of a file in this run
@@ -1082,35 +1083,71 @@ def set_fast_times(run_dirs, slow_tests=SLOW_TESTS, durations=DURATIONS, root=Pa
     return changed
 
 
+def part_speeds(parts, rounds=20):
+    """How slow each part's machine was, as a factor with mean 1, from {part: {test: seconds}}.
+
+    The same test ran in several parts: the sources and the installed packages of a run, and other runs. A test's time is
+    the median over them after division by their factors, and a part's factor the median over its tests. A part with
+    fewer than ten such tests of a second or more keeps 1."""
+    count = {}
+    for tests in parts.values():
+        for name in tests:
+            count[name] = count.get(name, 0) + 1
+    shared = {part: {name: value for name, value in tests.items() if count[name] > 1 and value >= 1.0}
+              for part, tests in parts.items()}
+    shared = {part: tests for part, tests in shared.items() if len(tests) >= 10}
+    speed = dict.fromkeys(shared, 1.0)
+    for _ in range(rounds):
+        found = {}
+        for part, tests in shared.items():
+            for name, value in tests.items():
+                found.setdefault(name, []).append(value / speed[part])
+        typical = {name: statistics.median(values) for name, values in found.items()}
+        speed = {part: statistics.median(value / typical[name] for name, value in tests.items())
+                 for part, tests in shared.items()}
+        mean = statistics.fmean(speed.values()) if speed else 1.0
+        speed = {part: value / mean for part, value in speed.items()}
+    return {part: speed.get(part, 1.0) for part in parts}
+
+
 def set_main_times(run_dirs, slow_tests=SLOW_TESTS, durations=DURATIONS, root=Path("."), piece=None):
-    """Correct what only full runs of main measure: the times of the listed tests and of the whole files that hold one.
+    """Correct what full runs of main measure: the times of the listed tests and of the whole files.
     Return {name: (old, new)}.
 
-    The same test takes up to 1.24 times its mean on a slow runner and 0.76 times on a fast one, so a value stays unless
-    it is missing or off by more than MARGIN. The times of the unlisted tests stay too: there the listed ones pay for
-    the work they share."""
+    A run has every test twice, in a source part and in an installed one, each on its own runner, and the runners differ
+    by up to 1.7 times; part_speeds takes that out. A value measured twice or more stays when it is within CLOSE of
+    the new one, and one measured once when it is within MARGIN. The times of the unlisted tests of a file with listed
+    ones stay too: there the listed ones pay for the work they share."""
     data, table = read_table(slow_tests), read_table(durations)
-    times = {}
+    parts = {}
     for run_dir in run_dirs:
         for xml_path in sorted(Path(run_dir).rglob("*.xml")):
+            tests = parts.setdefault(xml_path, {})
             for case in ET.parse(xml_path).getroot().iter("testcase"):
                 file = _case_file(case.get("classname", ""), root)
                 if file is not None:
                     classes = case.get("classname").split(".")[len(Path(file).parts):]
                     name = "::".join([file, *classes, case.get("name")])
-                    times.setdefault(name, []).append(float(case.get("time", 0) or 0))
+                    tests[name] = tests.get(name, 0.0) + float(case.get("time", 0) or 0)
+    speed, times = part_speeds(parts), {}
+    for part, tests in parts.items():
+        for name, value in tests.items():
+            times.setdefault(name, []).append(value / speed[part])
     ran = data["tests"].keys() & times.keys()
     if 2 * len(ran) < len(data["tests"]):
         raise SystemExit(f"{len(ran)} of {len(data['tests'])} listed tests ran: these are no full runs of main")
-    mean, whole, changed = {name: statistics.fmean(values) for name, values in times.items()}, {}, {}
+    mean, whole, often, changed = {name: statistics.fmean(values) for name, values in times.items()}, {}, {}, {}
     for name, value in mean.items():
-        whole[name.split("::")[0]] = whole.get(name.split("::")[0], 0.0) + value
-    for kept, new in ((data["tests"], {name: mean[name] for name in ran}),
-                      (table["seconds"], {file: whole[file] for file in data["other_tests_seconds"] if file in whole})):
+        file = name.split("::")[0]
+        whole[file] = whole.get(file, 0.0) + value
+        often[name] = len(times[name])
+        often[file] = min(often.get(file, often[name]), often[name])
+    for kept, new in ((data["tests"], {name: mean[name] for name in ran}), (table["seconds"], whole)):
         for name, value in sorted(new.items()):
             old, value = kept.get(name), round(value, 1)
             # below ten seconds a difference moves no part, and a listed test keeps a time that says why it is listed
-            if old is None or max(old, value) >= 10 and not old / MARGIN <= value <= old * MARGIN:
+            margin = CLOSE if often[name] > 1 else MARGIN
+            if old is None or max(old, value) >= 10 and not old / margin <= value <= old * margin:
                 if kept is data["tests"] and value < data["limit_seconds"] and name not in data["listed_below_the_limit"]:
                     continue
                 changed[name] = old, value
