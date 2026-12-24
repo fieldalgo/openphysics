@@ -315,10 +315,11 @@ millimetres-as-metres pattern show a mis-declared rectangle.
 
 The shared `W-CELSIUS-AS-KELVIN` reads the lists of temperatures the reader converts as well as single values: a
 tagged array (`{"unit": "K", "values": [...]}`), a short list of quantity strings and a `valid.temperature` range
-`[lo, hi]`. Nine slots of the slot table take a list of absolute temperatures: the temperature axis of a
+`[lo, hi]`. Ten slots of the slot table take a list of absolute temperatures: the temperature axis of a
 `thermal_conductivity`, `electrical_conductivity` or `seebeck_coefficient` table (`materials.<m>.<property>.temperature`),
 the `valid.temperature` range of a `linear_resistivity` conductivity (in `materials` and in a `joule.temperature2d`
-entry), and `prescribed_temperature.<boundary>` of `thermal.transient2d`, `thermal.transient_buoyant2d`,
+entry), the two `temperature` values of a lubricant's `data_sheet` (`mechanics.elastohydrodynamic_contact`; checked as
+an axis), and `prescribed_temperature.<boundary>` of `thermal.transient2d`, `thermal.transient_buoyant2d`,
 `thermal.phase_change2d` and `thermal.phase_change3d`.
 
 - Every element of a list counts for "another temperature of at least 250 K", in whatever unit it is written.
