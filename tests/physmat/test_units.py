@@ -1176,10 +1176,13 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # W-RICHARDS-SOLUTE-NEGATIVE of flow.richards2d's solute block: 274, 179 and 37 until then.
     # W-RICHARDS-SOLUTE-RANGE of the same block (its review): 304 and 203 until then.
     # W-SKIN-DEPTH (raised by the 2D eddy-current kinds before, now by the 3D ones too) and W-ABSORBING-GUIDE of em.driven3d: 281 and 186
-    assert len(codes) == 307
-    assert sum(1 for c in codes.values() if c["severity"] == "error") == 59
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 206
-    assert sum(1 for c in codes.values() if c["severity"] == "info") == 42
+    # I-, W- and E-PHASE-FIELD-STORAGE, I- and W-PHASE-FIELD-COST, W-STRENGTH, W-POISSON and W-PHASE-FIELD-ENGINE of
+    # mechanics.phase_field_fracture3d (the saved size and run cost before the solve; the engine's warnings): 307,
+    # 59, 206 and 42 until then.
+    assert len(codes) == 315
+    assert sum(1 for c in codes.values() if c["severity"] == "error") == 60
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 211
+    assert sum(1 for c in codes.values() if c["severity"] == "info") == 44
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
         assert c["en"] and c["ko"]
@@ -1849,6 +1852,8 @@ EXPLICIT_CONTACT_MENUS = {"contact_energy": ("mJ", "J", "kJ"), "frictional_dissi
                           "rigid_surface_work": ("mJ", "J", "kJ"), "contact_penalty_factor": ("1",)}
 #: simcase's mechanics.explicit_dynamics3d documents: the element-step limit of a run (document)
 EXPLICIT_DOCUMENT_MENUS = {"maximum_element_steps": ("1",)}
+#: simcase's mechanics.phase_field_fracture3d documents: the largest saved fields of a run (document)
+FRACTURE3D_DOCUMENT_MENUS = {"maximum_saved_bytes": ("1",)}
 #: the contact step cap of explicit dynamics: its limit (api) and the omega_c dt of the step used (result)
 EXPLICIT_CONTACT_CAP_MENUS = {"contact_step_limit": ("1",), "contact_step_product": ("1",)}
 #: the registry additions of explicit-dynamics J2 plasticity: the flow stress of a hardening table, the Voce
@@ -2185,7 +2190,8 @@ def test_r11_every_menu_equals_the_design_table():
               ACTUATION_MENUS, ROTATING_MODES_MENUS, ROTATING_MODES_OUTPUT_ONLY, LOW_MACH_MENUS,
               SMALL_SIGNAL_MENUS, SMALL_SIGNAL_OUTPUT_ONLY, POROUS_MENUS, POROUS_OUTPUT_ONLY, PLATE_HOLE_MENUS,
               PLATE_HOLE_OUTPUT_ONLY, MOVING_FRAME_OUTPUT_ONLY, MOVING_FRAME_MENUS, ACOUSTIC_BAND_MENUS,
-              LAYERED_MENUS, LAYERED_OUTPUT_ONLY, SOLUTE_MENUS, SOLUTE_OUTPUT_ONLY)
+              LAYERED_MENUS, LAYERED_OUTPUT_ONLY, SOLUTE_MENUS, SOLUTE_OUTPUT_ONLY,
+              FRACTURE3D_DOCUMENT_MENUS)
     assert set().union(*tables) == set(BASES) and sum(len(t) for t in tables) == len(BASES)
     for base, menu in {**DESIGN_MENUS, **PHASE2_MENUS, **PHASE3_MENUS, **PHASE3_L3_MENUS,
                        **PHASE3_L3_RADIUS_MENUS, **GROUP_INDEX_MENUS, **PML_SEARCH_MENUS, **MAGNETOSTATICS_MENUS,
@@ -2232,7 +2238,8 @@ def test_r11_every_menu_equals_the_design_table():
                        **EXPLICIT_BULK_VISCOSITY_MENUS, **EXPLICIT_ENERGY_CHECK_MENUS, **EHL_MENUS,
                        **ORTHOTROPIC_DOCUMENT_MENUS, **ROTATING_MODES_MENUS, **LOW_MACH_MENUS,
                        **SMALL_SIGNAL_MENUS, **POROUS_MENUS, **PLATE_HOLE_MENUS, **MOVING_FRAME_MENUS,
-                       **ACOUSTIC_BAND_MENUS, **LAYERED_MENUS, **SOLUTE_MENUS}.items():
+                       **ACOUSTIC_BAND_MENUS, **LAYERED_MENUS, **SOLUTE_MENUS,
+                       **FRACTURE3D_DOCUMENT_MENUS}.items():
         want = menu + ((CANONICAL_ADDED[base],) if base in CANONICAL_ADDED else ())
         assert units.menu(base) == want, (base, units.menu(base), want)
     for base, menu in DESIGN_AMENDMENTS.items():            # an amendment only adds units to a design menu
@@ -3193,7 +3200,10 @@ def test_p2_names_are_legal_with_their_unit_and_places():
                  "inflow_concentration", "bulk_mass_density", "liquid_first_order_rate_constant",
                  "sorbed_first_order_rate_constant", "maximum_courant_number"):
         assert "api" in units.quantity(name).places, name
-    assert len(units._ENTRIES) == 913 and len(names) == 1218
+    # simcase's mechanics.phase_field_fracture3d documents add maximum_saved_bytes (document;
+    # FRACTURE3D_DOCUMENT_MENUS): 913 and 1218 until then.
+    assert units.quantity("maximum_saved_bytes").places == ("document",)
+    assert len(units._ENTRIES) == 914 and len(names) == 1219
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal

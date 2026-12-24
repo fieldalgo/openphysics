@@ -174,9 +174,9 @@ MATERIAL_READERS["mechanical_loss_factor"] = {
     "unread_message": "mechanical_loss_factor is read by piezoelectric.harmonic3d, acoustics.thermoviscous2d and "
                       "acoustics.pressure3d (a porous frame that moves) only; give the property the physics reads"}
 MATERIAL_READERS["critical_energy_release_rate"] = {
-    "read_types": ["mechanics.phase_field_fracture2d"],
-    "unread_message": "critical_energy_release_rate is read by mechanics.phase_field_fracture2d only; give the property "
-                      "the physics reads"}
+    "read_types": ["mechanics.phase_field_fracture2d", "mechanics.phase_field_fracture3d"],
+    "unread_message": "critical_energy_release_rate is read by mechanics.phase_field_fracture2d and "
+                      "mechanics.phase_field_fracture3d only; give the property the physics reads"}
 MATERIAL_READERS.update({
     name: {"read_types": ["thermal.participating_radiation2d"],
            "unread_message": f"{name} is the thermal coefficient of a participating medium, read by "
