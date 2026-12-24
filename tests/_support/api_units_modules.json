@@ -97,6 +97,7 @@
       "galerkin.buckling3d",
       "galerkin.prestressed_modes3d",
       "galerkin.rotating_modes3d",
+      "galerkin.cyclic_symmetry3d",
       "galerkin.transient_thermoelasticity3d",
       "galerkin.thermal_mechanical",
       "galerkin.transient_thermal_mechanical",

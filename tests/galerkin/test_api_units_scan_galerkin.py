@@ -642,6 +642,35 @@ def _structural_modes_3d():
                                           mass_density=1000., prescribed_displacement=fixed, mode_count=2)
 
 
+def _wheel_load_3d():
+    from galerkin.cyclic_symmetry3d import WheelLoad3D
+    return WheelLoad3D, dict(traction={"z1": (1., 0., 0.)}, body_force_density=(1., 0., 0.))
+
+
+def _cyclic_modes_3d():
+    import numpy as np
+    from galerkin import box_mesh
+    from galerkin.cyclic_symmetry3d import solve_cyclic_modes_3d
+    from galerkin.mesh3d import Mesh3D
+    # A quarter of a square ring: the box's x becomes the radius 1..2 and its y the angle.
+    box = box_mesh(1., 1., 1., 1, 2, 1)
+    r, angle = 1. + box.nodes[:, 0], np.pi / 2 * box.nodes[:, 1]
+    mesh = Mesh3D(np.column_stack((r * np.cos(angle), r * np.sin(angle), box.nodes[:, 2])), box.tets,
+                  tagged_faces=box.tagged_faces)
+    held = {(int(i), c): 0. for i in mesh.boundary["z0"] for c in range(3)}
+    return solve_cyclic_modes_3d, dict(mesh=mesh, cut_faces=("y0", "y1"), sector_count=4, rotation_axis=(0., 0., 1.),
+                                       position=(0., 0., 0.), youngs_modulus=1e5, poisson_ratio=.3, mass_density=1000.,
+                                       prescribed_displacement=held, mode_count=2)
+
+
+def _cyclic_elasticity_3d():
+    from galerkin.cyclic_symmetry3d import solve_cyclic_elasticity_3d
+    _, kwargs = _cyclic_modes_3d()
+    del kwargs["mode_count"]
+    return solve_cyclic_elasticity_3d, dict(kwargs, traction={"z1": (1., 0., 0.)}, body_force_density=(1., 0., 0.),
+                                            angular_velocity=1.)
+
+
 def _prestressed_modes_3d():
     from galerkin.prestressed_modes3d import solve_prestressed_modes_3d
     _, kwargs = _structural_modes_3d()
@@ -2888,6 +2917,9 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 "galerkin.rotating_modes3d:solve_rotating_modes_3d": _rotating_modes_3d,
                 "galerkin.rotating_modes3d:campbell_diagram_3d": _campbell_diagram_3d,
                 "galerkin.rotating_modes3d:critical_speeds_3d": _critical_speeds_3d,
+    "galerkin.cyclic_symmetry3d:solve_cyclic_elasticity_3d": _cyclic_elasticity_3d,
+    "galerkin.cyclic_symmetry3d:solve_cyclic_modes_3d": _cyclic_modes_3d,
+    "galerkin.cyclic_symmetry3d:WheelLoad3D": _wheel_load_3d,
                 # frictionless contact 2D (2026-12-15): the body and rigid-surface records take the quantities
                 "galerkin.contact2d:ElasticBody2D": _contact_body_2d,
                 "galerkin.contact2d:RigidSurface2D": _rigid_surface_2d,
