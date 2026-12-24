@@ -19,11 +19,7 @@ with it, and gives the `openphysics` command, which opens Studio's model workspa
 | `simcase` | model document, headless runner, the browser Studio (FastAPI, Uvicorn) and VTU export (meshio) |
 | `sipi` | signal and power integrity of PCB cross-sections |
 
-**0.0.2 is not on PyPI yet.** PyPI holds only the empty `0.0.1` name reservations,
-so these commands install nothing useful today, and pip may still report success.
-Until the release, [install from a source checkout](../../README.md#install-from-source) or from wheels built
-from it, and pin the version (`"openphysics==0.0.2"`) so that pip refuses
-instead of picking `0.0.1`. The commands below are for the release.
+You need Python 3.12 or later.
 
 ```bash
 pip install openphysics        # the complete product

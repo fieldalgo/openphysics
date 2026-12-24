@@ -17,8 +17,7 @@ depends on numpy alone.
 ## Install
 
 ```bash
-# From the repository root
-python -m pip install -e packages/gmshio
+pip install gmshio          # from a repository checkout: python -m pip install -e packages/gmshio
 # plus Gmsh, one of:
 pip install "gmsh<5"        # PyPI wheel, run with this Python (see below)
 # or a system package / download from https://gmsh.info, or set GMSH_EXECUTABLE

@@ -27,7 +27,7 @@ OpenPhysics는 유한요소법으로 물리 문제를 푸는 Python 도구입니
 
 ## 시작하는 법
 
-Git과 Python 3.12 이상이 필요합니다. Linux나 macOS에서는 다음과 같이 합니다.
+`pip install openphysics`는 3D 메시 도구 `meshloom`을 뺀 모두를 설치하고, `openphysics` 명령이 Studio를 엽니다. 예제를 돌리려면 저장소를 받습니다. Git과 Python 3.12 이상이 필요합니다. Linux나 macOS에서는 다음과 같이 합니다.
 
 ```sh
 git clone https://github.com/fieldalgo/openphysics.git
