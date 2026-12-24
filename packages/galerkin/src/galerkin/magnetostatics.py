@@ -37,7 +37,6 @@ import numpy as np
 import scipy.sparse as sp
 from scipy.constants import mu_0
 
-from ._axisymmetric_flux import AxisymmetricFluxWarning, warn_of_lost_flux
 from .mesh import Mesh, refuse_untagged
 from .core import solve as core_solve
 from .core.checks import readonly_copy, real_array
@@ -56,7 +55,7 @@ from . import _magnetostatics_force as mforce
 
 __all__ = ["MagnetostaticsResult", "AxisymmetricMagnetostaticsResult", "MagnetostaticsIteration",
            "AxisymmetricMagnetostaticsIteration", "MagnetostaticsConvergenceError", "FrohlichBH", "BHCurve",
-           "MagneticForceResult", "AxisymmetricMagneticForceResult", "AxisymmetricFluxWarning",
+           "MagneticForceResult", "AxisymmetricMagneticForceResult",
            "solve_magnetostatics", "inductance_matrix", "incremental_inductance_matrix", "magnetic_force"]
 
 #: agreement of the energy and flux-linkage routes of the inductance matrix, relative to its largest entry
@@ -634,10 +633,6 @@ class _System:
             raise ValueError("magnetostatic solve failed the normalized free residual tolerance")
         return A
 
-    def element_integrals(self):
-        """Of linear elements: the gradients (M, 3, 2) of the shape functions, and ``int phi_i phi_j / r`` (None in a plane)."""
-        return self._grad, self._mass
-
     def quadratic_energy(self, A):
         """``A^T K A / 2`` summed element by element from the gradients, without the cancellation of
         the assembled form (its entries grow as 1/h on stretched cells while the energy does not)."""
@@ -1008,7 +1003,6 @@ def _operating_point(mesh, relative_permeability, conductors, current_density, p
         B[nonlinear.elements] = Bn
         H[nonlinear.elements] = nu[:, None]*Bn
         mu_out[nonlinear.elements] = 1.0/(mu_0*nu)
-    warn_of_lost_flux(system, A, reluctivity=1.0/(mu_0*mu_out), regions=mesh.regions, names=mesh.region_names, stacklevel=4)
     unit_loads = {}
     for name, (ids, _) in sets.items():
         unit = np.zeros(len(system.triangles))
@@ -1113,7 +1107,6 @@ def _routes(mesh, relative_permeability, conductors, prescribed_magnetic_vector_
         loads.append(load)
         potentials.append(system.solve(load))
     F, A = np.stack(loads, axis=1), np.stack(potentials, axis=1)
-    warn_of_lost_flux(system, A, regions=mesh.regions, names=mesh.region_names, stacklevel=4)
     if space is None:
         return F.T@A, A.T@(system.K@A)
     local = A[system.cells]                                          # (T, 6, n): the energy route element by element

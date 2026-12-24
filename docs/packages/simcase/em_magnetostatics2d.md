@@ -101,9 +101,6 @@ with zero current are left out): `magnetic_energy_per_depth` (J/m), `flux_linkag
 `secant_inductance` for the component's depth on a planar component; the totals over the
 revolution on an axisymmetric one. Studio does not open these documents.
 
-On an axisymmetric component `W-AXISYMMETRIC-FLUX` says that the mesh is too coarse for the flux beside a large permeability: inductance and energy are too low, roughly by the
-share it names ([why, and how large](../galerkin/magnetostatics.md#flux-beside-a-large-permeability)).
-
 ## Validation (2026-12-16)
 
 Registered before the implementation; `tests/simcase/test_em_magnetostatics2d.py`.

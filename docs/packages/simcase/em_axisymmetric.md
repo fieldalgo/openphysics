@@ -203,10 +203,6 @@ below 1 s. Choose `element_size` with this in mind.
 
 ## Limits
 
-- **Coils around iron need a fine mesh.** `em.eddy_current_axisymmetric` gives `W-AXISYMMETRIC-FLUX` when the mesh loses more than about 2 % of the flux beside a
-  large permeability: L and R are then too low, roughly by the share it names
-  ([why, and how large](../galerkin/magnetostatics.md#flux-beside-a-large-permeability)). It does not see a skin depth thinner than the elements.
-
 - One axisymmetric component; fields that vary with φ, nonlinear media and the time domain are out of
   scope (the solvers' scope).
 - Eddy currents: stranded coils with a uniform current only (no solid, voltage-driven conductors);

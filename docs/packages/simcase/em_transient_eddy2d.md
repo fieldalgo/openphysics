@@ -77,7 +77,5 @@ document lists its times (the examples write them out).
 
 ## Limitations
 
-- On an axisymmetric component `W-AXISYMMETRIC-FLUX` says that the mesh loses flux beside a large permeability: voltages and energy are too low, roughly by the share it
-  names ([why, and how large](../galerkin/magnetostatics.md#flux-beside-a-large-permeability)).
 - Linear materials only (no B-H curve), P1 triangles, from rest; the time step is uniform.
 - Studio edits values, not shapes; it keeps field maps at its kept instants (every instant in the series).

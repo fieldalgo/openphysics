@@ -423,7 +423,6 @@ def solve_transient_axisymmetric_eddy_current(mesh, *, time, electrical_conducti
 
 def axisymmetric_result(problem, t, A, I, V, rate):
     system, tri = problem.system, problem.system.triangles
-    problem.warn_of_lost_flux(A.T, floor=0.01)         # instants near a zero of the current say little
     b = np.stack([system.fields(a, problem.mu_r)[0] for a in A])
     j = I @ problem.coil_density.T - problem.sigma*rate[:, tri].mean(axis=2)
     loss = np.einsum("sti,tij,stj->s", rate[:, tri], problem.local_mass, rate[:, tri])
