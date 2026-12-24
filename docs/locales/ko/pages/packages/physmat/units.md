@@ -278,7 +278,7 @@ error E-UNIT-NOT-ACCEPTED at physics.solid.conditions.bore.gauge_pressure
 `results.fatigue`의 `W-FATIGUE-UNBOUNDED`, `mechanics.prestressed_modes3d`와 `mechanics.rotating_modes3d`의 `W-PRESTRESS-SUPPORT-RELEASED`와
 `W-PRESTRESS-UNSTABLE`(앞의 것은 `mechanics.shell_buckling3d`도), `mechanics.shell_buckling3d`의 `W-LOAD-ON-SUPPORT`, `mechanics.rotating_modes3d`의 `W-LARGE-STATIC-DEFORMATION`, `simcase validate`의 `W-MESHER-MISSING`, 유동 문서의 `W-LAMINAR-LIMIT`과 `W-PRESCRIBED-FLOW`, 직교이방성 3D 고체의 `I-DEFAULT-AXES`, 수분 문서의 `W-STEP-UNBOUNDED`,
 위상 최적화 문서의 `W-FILTER-RADIUS`와 `W-ITERATION-LIMIT`,
-`em.electrostatic_actuation2d`의 `W-ACTUATION-EARLY-INSTABILITY`·`W-ACTUATION-CORNERS`·`W-ACTUATION-MESH-MODES`·`W-ACTUATION-ABOVE-LIMIT`·`W-ACTUATION-NEAR-LIMIT`, 추적 문서의 `W-TRACE-LIMITED`,
+`em.electrostatic_actuation2d`의 `W-ACTUATION-EARLY-INSTABILITY`·`W-ACTUATION-CORNERS`·`W-ACTUATION-MESH-MODES`·`W-ACTUATION-ABOVE-LIMIT`·`W-ACTUATION-NEAR-LIMIT`, `em.transient_electroquasistatic2d`의 `W-CHARGE-REVERSAL`, `em.electroquasistatic2d`의 `W-QUASISTATIC`, 추적 문서의 `W-TRACE-LIMITED`,
 `em.transient_eddy3d`의 `W-CURRENT-STEP`, `thermal.phase_change2d`의 `W-PHASE-STEP`, `species.transport2d`의
 `W-INFLOW-NO-INLET`, `acoustics.thermoviscous2d`의 `W-BOUNDARY-LAYER-MESH`·`W-BOUNDARY-LAYER-RANGE`·`W-TRANSMISSION-END`,
 `mechanics.phase_field_fracture2d`의 `W-RESOLUTION`, `fsi.steady2d`·`fsi.transient2d`의 `W-FSI-INTERFACE-POWER`와

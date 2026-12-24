@@ -100,6 +100,8 @@ HEADLESS = {"electric.steady2d", "joule.steady2d", "joule.temperature2d", "mecha
             "acoustics.thermoviscous2d",
             # fluid–structure documents are for the command line and the API (simcase.fsi2d)
             "fsi.steady2d", "fsi.transient2d", "em.electrostatic_actuation2d",
+            # electroquasistatics documents are for the command line and the API
+            "em.transient_electroquasistatic2d", "em.electroquasistatic2d",
             # time-harmonic eddy currents and induction heating: documents for the command line and the API
             "em.eddy_current2d", "em.induction_heating_axisymmetric"}
 

@@ -314,7 +314,8 @@ documents, `W-P2-THIN-PLATE` of `mechanics.thermoelastic3d` and `mechanics.buckl
 `mechanics.shell_buckling3d`, `W-LARGE-STATIC-DEFORMATION` of `mechanics.rotating_modes3d`, `I-DEFAULT-AXES` of the
 orthotropic 3D solids, `W-STEP-UNBOUNDED` of the moisture documents, `W-FILTER-RADIUS` and `W-ITERATION-LIMIT` of the topology
 documents, `W-ACTUATION-EARLY-INSTABILITY`, `W-ACTUATION-CORNERS`, `W-ACTUATION-MESH-MODES`, `W-ACTUATION-ABOVE-LIMIT` and
-`W-ACTUATION-NEAR-LIMIT` of `em.electrostatic_actuation2d`, `W-TRACE-LIMITED` of the tracing documents,
+`W-ACTUATION-NEAR-LIMIT` of `em.electrostatic_actuation2d`, `W-CHARGE-REVERSAL` of `em.transient_electroquasistatic2d` and `W-QUASISTATIC` of
+`em.electroquasistatic2d`, `W-TRACE-LIMITED` of the tracing documents,
 `W-MESHER-MISSING` of `simcase validate`, `W-LAMINAR-LIMIT` and `W-PRESCRIBED-FLOW` of the flow documents,
 `W-CURRENT-STEP` of `em.transient_eddy3d`, `W-PHASE-STEP` of `thermal.phase_change2d`, `W-INFLOW-NO-INLET` of
 `species.transport2d`, `W-BOUNDARY-LAYER-MESH`, `W-BOUNDARY-LAYER-RANGE` and `W-TRANSMISSION-END` of

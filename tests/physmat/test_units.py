@@ -1001,9 +1001,10 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # W-CELL-MEAN-STRESS of those grids (few cells across a body that bends): 103 until then.
     # W-JOINT-OPENS, W-BOLT-PUSHES and I-JOINT-UNCHECKED of the bolts and joints of mechanics.elasticity3d: 163 until then.
     # W-LOAD-ON-SUPPORT of mechanics.shell_buckling3d (an edge force on a component that its support holds): 166 until then.
-    assert len(codes) == 167
+    # W-CHARGE-REVERSAL and W-QUASISTATIC of simcase's electroquasistatic documents: 167 until then.
+    assert len(codes) == 169
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 53
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 88
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 90
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 26
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])

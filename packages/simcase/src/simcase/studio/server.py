@@ -676,7 +676,8 @@ def _headless_thermal_type(doc):
                                     "fsi.steady2d", "fsi.transient2d",
                                     "thermal.participating_radiation2d",
                                     "acoustics.thermoviscous2d",
-                                    "em.electrostatic_actuation2d")), None)
+                                    "em.electrostatic_actuation2d",
+                                    "em.transient_electroquasistatic2d", "em.electroquasistatic2d")), None)
 
 
 def _require_studio_physics(doc: Document):

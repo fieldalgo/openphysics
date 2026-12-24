@@ -264,6 +264,10 @@ EXAMPLES.update(em_electrostatics_two_layer_capacitor=ELECTROSTATICS_TWO_LAYER_C
 from .em_electrostatic_actuation_examples import ACTUATED_BEAM, RIPPLING_LAYER
 EXAMPLES.update(em_actuated_beam=ACTUATED_BEAM, em_rippling_layer=RIPPLING_LAYER)
 
+from .em_electroquasistatic_examples import CHARGING_TWO_LAYER_INSULATION, LOSSY_BEAD_AXISYMMETRIC
+EXAMPLES.update(em_charging_two_layer_insulation=CHARGING_TWO_LAYER_INSULATION,
+                em_lossy_bead_axisymmetric=LOSSY_BEAD_AXISYMMETRIC)
+
 from .em_magnetostatics_examples import MAGNETOSTATICS_BUSBAR_PAIR, MAGNETOSTATICS_SOLENOID_AXISYMMETRIC
 EXAMPLES.update(em_magnetostatics_busbar_pair=MAGNETOSTATICS_BUSBAR_PAIR,
                 em_magnetostatics_solenoid_axisymmetric=MAGNETOSTATICS_SOLENOID_AXISYMMETRIC)

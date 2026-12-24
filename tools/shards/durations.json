@@ -977,6 +977,7 @@
     "tests/simcase/test_em_driven3d_solve.py": 4.5,
     "tests/simcase/test_em_eddy2d.py": 12.0,
     "tests/simcase/test_em_eddy_axisymmetric_document.py": 7.4,
+    "tests/simcase/test_em_electroquasistatic2d.py": 15.0,
     "tests/simcase/test_em_electrostatics2d.py": 0.6,
     "tests/simcase/test_em_electrostatics3d.py": 24.3,
     "tests/simcase/test_em_induction_heating3d.py": 14.7,

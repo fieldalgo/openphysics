@@ -78,6 +78,8 @@ BUILTIN = {
     "participating_radiation2d": {"thermal.participating_radiation2d"},
     "acoustics_thermoviscous2d": {"acoustics.thermoviscous2d"},
     "thermal.buoyant2d": {"thermal.buoyant2d"},
+    "em.transient_electroquasistatic2d": {"em.transient_electroquasistatic2d"},
+    "em.electroquasistatic2d": {"em.electroquasistatic2d"},
     "em.modes2d": {"em.modes2d"},
 }
 
@@ -153,6 +155,9 @@ def test_stage_refusals_keep_their_messages():
         "cohesive2d": "{stage} is an EM 2D stage; use run(document) for mechanics.cohesive2d",
         "crack3d": "{stage} is an EM 2D stage; use run(document) for mechanics.crack3d",
         "em.electrostatic_actuation2d": "{stage} is not an actuation stage; use run(document) for em.electrostatic_actuation2d",
+        "em.transient_electroquasistatic2d":
+            "{stage} is not a stage of em.transient_electroquasistatic2d; use run(document)",
+        "em.electroquasistatic2d": "{stage} is not a stage of em.electroquasistatic2d; use run(document)",
         "em.eddy_current2d": "{stage} is not a stage of em.eddy_current2d; use run(document)",
         "em.induction_heating_axisymmetric":
             "{stage} is not a stage of em.induction_heating_axisymmetric; use run(document)",
@@ -181,7 +186,7 @@ def test_stage_refusals_keep_their_messages():
         "homogenization", "topology2d", "thermoelectric3d", "moisture3d", "cohesive2d",
         "em.electrostatic_actuation2d", "mechanics_shell_modes", "em.eddy_current2d", "em.induction_heating_axisymmetric", "cohesive3d",
         "crack3d", "mechanics.explicit_dynamics3d", "mechanics_contact2d", "fsi2d", "participating_radiation2d",
-        "acoustics_thermoviscous2d", "thermal.buoyant2d"]
+        "acoustics_thermoviscous2d", "thermal.buoyant2d", "em.transient_electroquasistatic2d", "em.electroquasistatic2d"]
 
 
 @pytest.mark.parametrize("types, kind", [
@@ -260,8 +265,8 @@ def test_unknown_type_error_lists_every_registered_type():
     # 80 until thermal.buoyant2d
     # 81 until the two fsi types
     # 94 until the crack in a box, the two of 3D delamination and the harmonic response under static load, 97 until the
-    # four plate and shell modes and buckling types
-    assert len(listed) == 101
+    # four plate and shell modes and buckling types, 101 until the two 2D electroquasistatics ones
+    assert len(listed) == 103
     with pytest.raises(DocumentError) as error:
         Document.from_dict(data)
     assert [(d.code, d.path) for d in error.value.diagnostics] == [("E-VALUE-FORM", "physics.em1.type")]

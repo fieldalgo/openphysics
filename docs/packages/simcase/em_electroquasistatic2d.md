@@ -1,0 +1,144 @@
+# 2D electroquasistatics documents (`em.transient_electroquasistatic2d`, `em.electroquasistatic2d`)
+
+[한국어](../../locales/ko/pages/packages/simcase/em_electroquasistatic2d.md)
+
+Conduction and polarization together, on the material regions of one version 1 component: `2d` (per metre of depth, with
+totals for its `depth`) or `axisymmetric` ((r, z), totals over the full revolution).
+
+| Type | Gives |
+|---|---|
+| `em.transient_electroquasistatic2d` | after voltages are applied: the potential, the charge that gathers where materials meet, the charge each conductor delivers, conduction currents, loss and stored energy at every instant |
+| `em.electroquasistatic2d` | at one or more frequencies: currents, loss, the impedance between two conductors with its parallel R and C and tan δ, and the conductance and capacitance matrices of several |
+
+The solve is galerkin's [electroquasistatics](../galerkin/electroquasistatic.md) on linear (P1) triangles:
+`div(σ grad V + d/dt(ε0 εr grad V)) = 0`. **There is no magnetic induction**: no skin effect, no inductance, no wave
+propagation. Breakdown and discharges are not in the model either.
+
+```json
+{
+  "openphysics": "0.3",
+  "name": "Charge gathering between two insulation layers after a voltage step",
+  "geometry": {"version": 1, "components": {"insulation": {
+    "dimension": "2d", "length_unit": "mm", "depth": "100 mm",
+    "domain": {"xmin": 0, "xmax": 4, "ymin": 0, "ymax": 2},
+    "background": {"material": "oil"},
+    "features": [{"name": "board", "type": "rect", "x": 0, "y": 0, "w": 4, "h": 1, "material": "pressboard"}]}}},
+  "materials": {
+    "oil": {"relative_permittivity": 2.2, "electrical_conductivity": "3e-9 S/m"},
+    "pressboard": {"relative_permittivity": 4.4, "electrical_conductivity": "1e-10 S/m"}},
+  "physics": {"field": {
+    "type": "em.transient_electroquasistatic2d",
+    "prescribed_electric_potential": {"bottom": "0 V", "top": "1 kV"}}},
+  "mesh": {"element_size": "0.25 mm"},
+  "study": {"type": "transient", "time": {"unit": "ms", "values": [0, 1, 2, 4, 6, 8, 10, 15, 20, 30]}}
+}
+```
+
+`examples/simcase/em_charging_two_layer_insulation.json` is this document to 120 ms, in 27 steps: the layers relax with
+18.9 ms, and 14.8 nC gather on their common face. `examples/simcase/em_lossy_bead_axisymmetric.json` is a weakly
+conducting bead in an insulating liquid between plates, at 50 Hz to 1 MHz: its tan δ is largest near 1 kHz of the five
+frequencies.
+
+## Input
+
+- **Geometry and mesh**: as in [`em.electrostatics2d`](em_electrostatics2d.md#input), background material included. An
+  electrode inside the body is a void feature, named by a selection of its sides or as `outer`.
+- **Materials**: local records or `"physmat:vacuum"`. `electrical_conductivity` ≥ 0, default 0 S/m;
+  `relative_permittivity` > 0, default 1. At a frequency it may be complex, with an imaginary part ≥ 0 as loss
+  (`exp(-iωt)`). A run in time refuses a complex value: give the loss as a conductivity.
+- **`prescribed_electric_potential`**: `{boundary: potential}`, at least one. Each name is one conductor, and shared nodes
+  go to the name written first ([the rule](em_electrostatics2d.md#shared-nodes-the-order-of-prescribed_electric_potential-decides)).
+  A boundary without a name carries no current (`I-DEFAULT-BOUNDARY`). Every connected part of the body needs a conductor.
+- **In time**, a potential is a value, or a waveform as in [`em.transient_eddy2d`](em_transient_eddy2d.md):
+  `{"waveform": "sine", "amplitude", "frequency", "phase"}`, amplitude · **sin**(2πft + phase), or
+  `{"waveform": "table", "time", "values"}`. `study` is `{"type": "transient", "time": ...}` with any spacing, at most
+  20,001 instants. `time_integration` is `"sdirk2"` (default, second order) or `"backward_euler"` (first order).
+- **At a frequency**, a potential is a peak value or `{"amplitude", "phase"}`, amplitude · **cos**(2πft + phase).
+  `frequency` is one value above 0 Hz or a tagged array. `admittance_matrix: {"ground": [names]}` also gives the matrix of
+  the other conductors against those names.
+
+**A run in time starts uncharged**, and the voltages act at its first instant. Index 0 is the state just after, before any
+conduction: potentials divide as between capacitors, **and a floating metal is not yet one potential there**. It is from
+the first step on. Start a table from 0 V if the rise matters.
+
+Not taken, and refused by name: `free_charge_density`, `initial_electric_potential`, `reference_electric_potential`,
+`element_order`, `open_boundary`, library materials other than vacuum, tensors, conductivities that depend on temperature,
+0 Hz (use `electric.steady2d`), plots. A run whose arrays would pass 2 GiB is refused after meshing. Studio does not open
+these documents.
+
+## Results
+
+The summary gives the values of each conductor, region and interface; `fields.npz` holds the series. Planar amounts are per
+metre (`*_per_depth`), with totals beside them when the component has a `depth`.
+
+| Array, in time | Shape | Meaning |
+|---|---|---|
+| `electric_potential`, `electric_field` | (S, N), (S, M, 2) | V at the nodes, V/m per triangle |
+| `free_charge` | (S, N) | charge gathered at each node; zero at the conductors' nodes |
+| `interface_free_charge` | (S, interfaces) | its sum over the nodes the same regions share, the conductors' left out |
+| `charge` | (S, conductors) | charge each conductor has delivered since before the first instant |
+| `current` | (S, conductors) | **conduction current alone** into the body |
+| `joule_power`, `region_joule_power`, `stored_energy` | (S,), (S, regions), (S,) | loss and stored energy |
+| `region_minimum_electric_potential`, `region_maximum_…` | (S, regions) | read a floating metal's potential here |
+
+The mean total current of a conductor over a step, displacement current included, is the difference of `charge` over the
+step's length.
+
+| Array, at frequencies | Shape | Meaning |
+|---|---|---|
+| `electric_potential`, `electric_field`, `current_density` | (F, N), (F, M, 2), (F, M, 2) | complex peak phasors, `exp(-iωt)`; the density with its displacement part |
+| `current` | (F, conductors) | total current, complex |
+| `joule_power`, `region_joule_power` | (F,), (F, regions) | time-averaged loss |
+| `region_electric_potential` | (F, regions) | mean potential, complex; the summary also gives the largest distance from it |
+| `conductance_matrix`, `capacitance_matrix` | (F, K, K) | with `admittance_matrix`: Y = G − iωC |
+
+With two conductors at different potentials the summary has `two_terminal`: tan δ, and the impedance, parallel resistance
+and capacitance (a planar component without a `depth` gives the parallel conductance and capacitance per metre). Mesh
+arrays and `time` or `frequency` are saved too.
+
+## Warnings
+
+`--strict` ends with 3 for the first two; `accept` them at their path once you have judged them.
+
+- **`W-CHARGE-REVERSAL`** (`study.time`): a step is so long against a material's relaxation time ε/σ that `sdirk2`
+  reverses the sign of a relaxing charge there. The message names the step and the region. Take steps below 2.4 relaxation
+  times, or `"backward_euler"`.
+- **`W-QUASISTATIC`** (`frequency`): what this model leaves out matters for a region, for any of three reasons.
+- **`W-POTENTIAL-JUMP`**: two conductors at different potentials, at any instant or phase, meet without a gap
+  ([why it matters](em_electrostatics2d.md#shared-nodes-the-order-of-prescribed_electric_potential-decides)).
+
+| `W-QUASISTATIC` when | Error of closed solutions at the threshold |
+|---|---|
+| in a region with σ > ωε, the shortest side is longer than the skin depth δ | resistance: 0.13 % for a round wire of diameter δ, 0.55 % for a strip of thickness δ |
+| in such a region, (w/2δ)²(¼ + ln(2L/w)) × its share of the terminals' power is over 5 % (w its shortest side, L the model's longest) | an estimate of the missing inductance. Two wires of diameter δ, 5 and 20 diameters apart, have an impedance 17 % and 40 % larger than without it |
+| in any other region, the model's longest side is over 1/20 of the wavelength | input impedance of an open line of that length: 3.4 % |
+
+These thresholds are conventions, judged on bounding boxes. **No warning is not a proof** that induction is negligible: a
+thin wire bent into a wide loop, or a spiral inside one region, can have more inductance than the estimate. A run in time
+has no frequency and gives no such warning: compare its fastest change with the same lengths yourself.
+
+## Validation (2026-12-24)
+
+Registered before the implementation; `tests/simcase/test_em_electroquasistatic2d.py`.
+
+| Check | Bound | Result |
+|---|---|---|
+| K1: arrays of three documents of each type against a direct galerkin call | same SHA-256 | same |
+| K2: Maxwell–Wagner relaxation of two layers, τ/80 steps to 5τ: interface potential; interface charge; delivered charge | 1e-5 | 1.4e-6; 2.3e-6; 1.1e-6 |
+| K2: the same on a grid from 1e-13 s to 1e4 s, 20 points a decade: interface potential | 5e-4 | 1.5e-4 |
+| K3: capacitive divider at index 0; resistive one after 60 τ, of 10 V | 1e-12; 1e-10 | 2.7e-16; 5.3e-16 |
+| K4: impedance, parallel R and C and tan δ of three lossy capacitors at 1e-3, 50 and 1e6 Hz | 1e-12 | met |
+| K5: two concentric shells at 0.2, 0.1, 0.05 mm: orders; finest error | ≥ 1.8; 2e-3 | 1.93, 1.91; 2.4e-4 |
+| K6: phases 0°, 90°, −45° at a frequency against the same voltages in time: delivered charge; conduction current | 1e-3 | 3.7e-6; 2.4e-7 |
+| K7: floating copper: one potential from the first step on; net charge; sum of the terminals' charges | 1e-12 | met |
+| K8: without conductivity, against `em.electrostatics2d`: charge and capacitance | 1e-12 | met |
+| K9: one shape in nm, um, mm and m, planar and axisymmetric | 1e-9 | met |
+
+- K7, one potential at index 0: 0.56 V apart at 1 V of drive against the bound 1e-12: **registered, not met**. No conduction
+  has happened yet at index 0, so this is what the model says, and the registration was wrong to include it. The test checks
+  from the first step on (post hoc).
+
+The thresholds of the warnings, 21 refusals before meshing, saving and reading back, and six injected faults (rad/s for Hz, a
+flipped phase, a forgotten depth, the conduction current passed off as the total, electrode nodes in the interface charge,
+materials in the wrong order) are tested as well. Real materials with field-dependent or
+non-ohmic conduction were not compared with measurements.
