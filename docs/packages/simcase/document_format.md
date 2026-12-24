@@ -452,6 +452,19 @@ What it does not see:
 - **Very cold parts.** Heat capacities fall to zero there: a document with a temperature below 100 K gets no combination with c, nor k/σ.
 - A temperature table is told only when all of it is outside, and a combination not at all when one of its values already has `W-MAGNITUDE`.
 
+Slips by a thousand that mostly stay silent, with their share on the 461 materials below:
+
+| Slip | Silent | Because |
+|---|---|---|
+| electrical conductivity too small | 135 of 135 | it could be a semiconductor or an insulator |
+| viscosity of a liquid too large | 125 of 125 | it could be a syrup or a melt |
+| Seebeck coefficient too small | 10 of 10 | metals have such values |
+| thermal conductivity of a liquid too large | 79 of 96 | it could be a liquid metal |
+| yield stress too small | 77 of 142 | very soft pure metals have such values |
+| thermal conductivity of a solid too large | 102 of 242 | a poor conductor becomes a metal |
+| thermal expansion too small | 87 of 201 | glasses near zero; told for heat conductors only |
+| Young's modulus too small | 75 of 233 | glass, stone and ceramics become a rubber; told when the material is dense or a conductor, or has a yield stress that does not fit |
+
 How often it is right (2026-12-24, bands and criteria registered before the code; the function was given each material directly):
 
 | Criterion | Gate | First list, 294 materials | After one amendment, new list of 461 |
