@@ -553,6 +553,24 @@ def _refuse_after_meshing(doc, mesh):
             if tag not in mesh.boundary_edges:
                 _refuse(f"{at}: no mesh edge lies on {tag!r} (a side that borders a void only, or a selection without "
                         "mesh edges)", at, "E-SELECTION-UNKNOWN")
+    _refuse_electrodes_on_held_edges(mesh, p, path)
+
+
+def _refuse_electrodes_on_held_edges(mesh, p, path):
+    """An electrode under one name on mesh edges whose concentration another name holds (``bulk``, ``prescribed_concentration``): the species its
+    reaction makes or uses would be dropped there. Under one name ``_check_boundaries`` refuses it. The other pairs under two names all act, as
+    a current and the flux of a species it uses do."""
+    from ._shared_boundaries import edge_keys
+    electrodes = {tag: edge_keys(mesh.boundary_edges[tag]) for tag in p.get("electrodes") or {}}
+    for key in ("bulk", "prescribed_concentration"):
+        for tag in p.get(key) or {}:
+            for electrode, edges in electrodes.items():
+                shared = len(edges & edge_keys(mesh.boundary_edges[tag]))
+                if shared:
+                    at = f"{path}.{key}.{tag}"
+                    _refuse(f"{at}: boundary {tag!r} shares {shared} mesh edge{'s' * (shared > 1)} with {electrode!r}, which is named in electrodes; "
+                            "the concentration is held there, so what the reaction makes or uses would have no effect. A boundary takes one "
+                            f"condition: take the shared edges out of {tag!r} or {electrode!r}", at)
 
 
 def _next_step(_kwargs=None) -> str:

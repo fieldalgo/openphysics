@@ -7,7 +7,8 @@ Every pair of boundary keys of the 2D kinds was solved this way against the same
 whatever the order of its names. The pairs that did not are here:
 
 - ``electrochemistry.tertiary2d``: a species flux on an edge of prescribed concentration was dropped, and of two
-  concentrations on one edge (or of a bulk and a concentration) one was;
+  concentrations on one edge (or of a bulk and a concentration) one was; the species of an electrode's reaction were
+  too where another name holds the concentration (survey of 2026-12-24, each pair against the same pair under one name);
 - ``thermal.steady2d``: an edge under ``radiation`` by one name and ``enclosure_radiation`` by another radiated twice;
 - ``em.electrostatics2d`` and ``3d``: of two potentials on one edge or face the first written won without a word.
 """
@@ -92,6 +93,54 @@ def test_one_concentration_under_two_names_and_a_corner_still_solve(tmp_path):
     for key in once:
         assert np.array_equal(twice[key], once[key]), key
     solve(layer(prescribed_concentration={"right": m(100), "top": m(50)}))            # they meet in one node only
+
+
+REACTION = {"exchange_current_density": "10 A/m^2", "electrode_potential": "-0.05 V", "kinetics": "butler-volmer", "electrons": 2,
+            "stoichiometry": {"M": 1}, "cathodic_orders": {"M": 1}, "reference_concentration": m(100)}
+
+
+@pytest.mark.parametrize("electrode, held", [("ends", "top"), ("top", "ends"), ("top", "roof")])
+@pytest.mark.parametrize("key", ["bulk", "prescribed_concentration"])
+def test_an_electrode_on_an_edge_of_held_concentration_is_refused(key, electrode, held):
+    """The metal the reaction uses was dropped there; under one name the pair was refused before."""
+    held_by = {"bulk": {"outer": BULK, held: HELD}} if key == "bulk" else {key: {held: m(50)}}
+    path, words = refusal(layer(electrodes={electrode: REACTION}, **held_by))
+    assert path == f"physics.p.{key}.{held}" and f"with {electrode!r}, which is named in electrodes" in words
+    assert "A boundary takes one condition" in words
+
+
+def test_an_electrode_that_meets_a_held_concentration_in_a_corner_solves():
+    solve(layer(electrodes={"right": REACTION}, prescribed_concentration={"top": m(50)}))
+
+
+@pytest.mark.parametrize("a, b", [
+    ({"electrodes": REACTION}, {"inward_species_flux": FLUX}), ({"electrodes": REACTION}, {"inward_current_density": "5 A/m^2"}),
+    ({"inward_current_density": "5 A/m^2"}, {"inward_species_flux": FLUX}),
+    ({"inward_current_density": "5 A/m^2"}, {"prescribed_concentration": m(50)}),
+    ({"inward_current_density": "5 A/m^2"}, {"bulk": {"concentration": m(50)}}),
+    ({"prescribed_electric_potential": "0.01 V"}, {"bulk": {"concentration": m(50)}}),
+    ({"prescribed_electric_potential": "0.01 V"}, {"prescribed_concentration": m(50)}),
+    ({"prescribed_electric_potential": "0.01 V"}, {"inward_species_flux": FLUX})])
+def test_the_other_pairs_of_a_tertiary_edge_both_act(a, b):
+    """As the engine solves them under one tag, and not as either of them alone."""
+    from galerkin.electrochemistry import solve_tertiary_current_distribution
+
+    def given(*pairs):
+        conditions = {"bulk": {"outer": BULK}}
+        for name, table in pairs:
+            for key, value in table.items():
+                conditions[key] = {**conditions.get(key, {}), name: value}
+        return solve(layer(**conditions))
+    both = given(("top", a), ("roof", b))
+    arguments = {key: ({"top" if tag == "roof" else tag: v for tag, v in value.items()}
+                       if key in ("bulk", "prescribed_concentration", "inward_species_flux") else value)
+                 for key, value in both.solver_arguments.items()}
+    one = solve_tertiary_current_distribution(both.mesh, **arguments)
+
+    def far(other):
+        return max(np.abs(both.concentration["M"] - other.concentration["M"]).max() / 100, np.abs(both.electric_potential - other.electric_potential).max())
+    assert far(one) <= 1e-12
+    assert min(far(given(("top", a))), far(given(("roof", b)))) > 1e-9
 
 
 def hot(**conditions):
