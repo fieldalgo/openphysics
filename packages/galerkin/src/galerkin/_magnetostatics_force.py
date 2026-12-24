@@ -110,7 +110,7 @@ def shell_weight(nodes, triangles, inside, thickness):
     return g
 
 
-def shell_force(system, values, g, origin):
+def shell_force(system, parts, g, origin):
     """(force (2,), z moment, shell elements): the force ``-int T . grad g dV``; the moment
     ``-int T : grad(I_h u) dA`` with the nodal rotation ``u_n = g_n z x (x_n - x0)`` (the discrete virtual
     work, not the continuous ``-int ((x - x0) x T grad g)_z dA``, which differs by O(h))."""
@@ -128,10 +128,10 @@ def shell_force(system, values, g, origin):
     area = 0.5*np.abs(det)
     if system.space is None:
         bary, weights = np.full((1, 3), 1/3), np.array([1.0])
-        B = _p1_flux_density(system, values, shell, lam_grad, bary)             # (E, 1, 2)
+        B = _p1_flux_density(system, system.local_values(parts, shell), shell, lam_grad, bary)             # (E, 1, 2)
     else:
         bary, weights = p2.triangle_product_rule()
-        B = _p2_flux_density(system, values, shell, bary)                        # (E, Q, 2)
+        B = _p2_flux_density(system, system.local_values(parts, shell), shell, bary)                        # (E, Q, 2)
     x = np.einsum("qa,ead->eqd", bary, p)                                       # (E, Q, 2)
     TB = np.einsum("eqa,eqb,eb->eqa", B, B, grad_g) - 0.5*np.einsum("eqd,eqd->eq", B, B)[..., None]*grad_g[:, None, :]
     TB *= nu0
@@ -150,8 +150,7 @@ def shell_force(system, values, g, origin):
     return force, moment, shell
 
 
-def _p1_flux_density(system, values, elements, lam_grad, bary):
-    local = values[system.triangles[elements]]
+def _p1_flux_density(system, local, elements, lam_grad, bary):
     grad = np.einsum("ei,eid->ed", local, lam_grad)
     if not system.axisymmetric:
         B = np.stack([grad[:, 1], -grad[:, 0]], axis=1)
@@ -161,10 +160,9 @@ def _p1_flux_density(system, values, elements, lam_grad, bary):
     return B[:, None, :]
 
 
-def _p2_flux_density(system, values, elements, bary):
+def _p2_flux_density(system, local, elements, bary):
     grad, _, _, _, points = p2.affine_geometry(system.mesh)
     G = p2.basis_gradients(grad[elements], bary)                                # (E, Q, 6, 2)
-    local = values[system.cells[elements]]
     g = np.einsum("ei,eqid->eqd", local, G)
     if not system.axisymmetric:
         return np.stack([g[..., 1], -g[..., 0]], axis=-1)
