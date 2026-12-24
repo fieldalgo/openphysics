@@ -69,7 +69,7 @@ Otherwise `available` is false and `reason` says why. The authors' range is wide
 
 **Bending: do not judge a deep crack by the published equation.** The same authors give an equation for bending (NASA TP-1578, 1979, equation (2)), which is not built in. For a/t of 0.6 and 0.8 and a/c of 0.2 to 0.6 it reads low, away from the
 surface, against their own finite-element results in the same report (table I): by up to 6.5 % of the largest K of the case, which is up to 16 % of the K at the place (a/c = 0.4, a/t = 0.8) and more where K is nearly 0. The 5 % that they state is of that largest K.
-It is not low everywhere: at the surface itself it is 5.8 to 7.4 % of the largest K high (a/t = 0.8), and for a/c = 1, a/t = 0.8 up to 3.6 % high.
+It is not low everywhere: at the surface itself it is 5.8 to 7.4 % of the largest K high (a/t = 0.8), for a/c = 0.2, a/t = 0.8 also at the deepest point (5.2 %, 13 % of the K there), and for a/c = 1, a/t = 0.8 up to 3.6 % high.
 
 This solver agrees with their finite elements in bending within 3.6 % of the largest K, for 2φ/π from 0.25 to 1 (φ from the surface to the deepest point), a/c 0.4 and 0.6, a/t 0.6 and 0.8, c/b = 0.2; a/c 0.4 with a/t 0.8 on one mesh only.
 
