@@ -2272,6 +2272,17 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** not documented
   - **Impact:** Shells in space: not established: "A constant temperature as a callable against the scalar path; Reference: equal; Verdict and first-run result: **registered, not met: 4.3e-9 (bound 1e-13)**"
 
+### [slender_solid3d.md](../packages/galerkin/slender_solid3d.md)
+
+- **Item** ([Solids held by connections](../packages/galerkin/slender_solid3d.md#solids-held-by-connections)): Case: Two blocks joined by a spring of 0.01, 1 and 100 times E × length; Error at 2 / 4 / 6 elements across: −1 %, −32 %, −43 % at 2; Reported: no: **registered, not met** for the last two
+  - **Cause:** "A spring joins nothing here, because a soft one lets the solids move apart; behind a stiff one the row goes unseen."
+  - **Next action:** not documented
+  - **Impact:** Slender and thin 3D solids: when tetrahedra are too few or too long: not established: "Two blocks joined by a spring of 0.01, 1 and 100 times E × length"
+- **Item** ([Solids held by connections](../packages/galerkin/slender_solid3d.md#solids-held-by-connections)): Case: A block and half a block, bonded; Error at 2 / 4 / 6 elements across: −39 % at 2; Reported: no: **registered, not met**; shorter than 2 thicknesses
+  - **Cause:** "shorter than 2 thicknesses"
+  - **Next action:** not documented
+  - **Impact:** Slender and thin 3D solids: when tetrahedra are too few or too long: not established: "A block and half a block, bonded"
+
 ### [species_transport.md](../packages/galerkin/species_transport.md)
 
 - **Item** ([Solution](../packages/galerkin/species_transport.md#solution)): - **Measured (closed unit box, uniform source, amount added per unit area).** The pulse above, by the probe alone: 1.000000015 (86 steps cut); with breakpoints [5, 6]: 1 to 1e-15 and no cut, adaptive or fixed. With `time_step_limit=2`, which added 0 before the probe: 1.00000003. A source of 1 for 30 ≤ t ≤ 40 s in outputs [0, 100]: 9.9999995. Square waves of period h/8 and h/4 (h = `time_step_limit` = 0.125 s, mean 1/2) over [0, 2h]: the mean within 1.6e-7 and 4.7e-7 of it. sin² t over [0, 10] s at `time_step_limit` from 0.05 s to 10 s: no warning, and with both tolerances 1e-3 the amount within 6.5e-4 of exact (9.9e-4 without the probe). At the default tolerances the amount is 1.3e-6 to 1.0e-5 of exact, with the probe or without it: within the scheme's tolerance (`relative_tolerance` 1e-6) is **registered, not met** there; the step control bounds the local error of each step, not the run's accumulated one. 200 seeded pulses of 0.2-0.5 h at a uniform phase in a step of h = `time_step_limit` = 1 s: all 200 cut, the amount within 4.8e-7 of exact; of 200 pulses of 0.05-0.2 h, 176 were detected. The registered cost check on shipped transient examples has no case: every shipped species.transport2d example is steady. Measured instead (CPU time, minimum of 6 runs): constant data +0.4 % (median +1.0 %), a smooth callable source and flux ×1.075 (median ×1.066). A fixed run of 34 steps over the pulse above adds 0.88 and warns once.
@@ -2286,24 +2297,6 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "the flux into the boundary cells jumps by more than the error control accepts at the floor"
   - **Next action:** "What to do at that stop: declare the jump. With the pulse's two switching times as `breakpoint_times`, all"
   - **Impact:** 2D transport of diluted species with reactions: not established: "As an inward flux of 1 on a tag the case is **registered, not met**"
-- **Item** ([Validation](../packages/galerkin/species_transport.md#validation)): Id: V8b; Case: Outflow layer, cell Péclet 10, 50 × 1 strip of square cells; Gate: SUPG: nodal values within [0, 1] by 1e-3, nodal error ≤ 1e-2; Galerkin: a node below 0 is the expected observation; Measured: SUPG: min −0.1375, max nodal error 0.1925: **registered, not met**; Galerkin min −1.392: observed as expected
-  - **Cause:** "V8b cause: the nodal exactness of SUPG is a 1D property."
-  - **Next action:** "Next action: a crosswind or element-diagonal-aware τ, registered as a stage-2 case"
-  - **Impact:** 2D transport of diluted species with reactions: not established: "SUPG: min −0.1375, max nodal error 0.1925"
-
-### [slender_solid3d.md](../packages/galerkin/slender_solid3d.md)
-
-- **Item** ([Solids held by connections](../packages/galerkin/slender_solid3d.md#solids-held-by-connections)): Case: Two blocks joined by a spring of 0.01, 1 and 100 times E × length; Error at 2 / 4 / 6 elements across: −1 %, −32 %, −43 % at 2; Reported: no: **registered, not met** for the last two
-  - **Cause:** "A spring joins nothing here, because a soft one lets the solids move apart; behind a stiff one the row goes unseen."
-  - **Next action:** not documented
-  - **Impact:** Slender and thin 3D solids: when tetrahedra are too few or too long: not established: "Two blocks joined by a spring of 0.01, 1 and 100 times E × length"
-- **Item** ([Solids held by connections](../packages/galerkin/slender_solid3d.md#solids-held-by-connections)): Case: A block and half a block, bonded; Error at 2 / 4 / 6 elements across: −39 % at 2; Reported: no: **registered, not met**; shorter than 2 thicknesses
-  - **Cause:** "shorter than 2 thicknesses"
-  - **Next action:** not documented
-  - **Impact:** Slender and thin 3D solids: when tetrahedra are too few or too long: not established: "A block and half a block, bonded"
-
-### [species_transport.md](../packages/galerkin/species_transport.md)
-
 - **Item** ([Validation](../packages/galerkin/species_transport.md#validation)): Id: V8b; Case: Outflow layer, cell Péclet 10, 50 × 1 strip of square cells; Gate: SUPG: nodal values within [0, 1] by 1e-3, nodal error ≤ 1e-2; Galerkin: a node below 0 is the expected observation; Measured: SUPG: min −0.1375, max nodal error 0.1925: **registered, not met**; Galerkin min −1.392: observed as expected
   - **Cause:** "V8b cause: the nodal exactness of SUPG is a 1D property."
   - **Next action:** "Next action: a crosswind or element-diagonal-aware τ, registered as a stage-2 case"
@@ -2359,6 +2352,13 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** "Iteration growth with the factor without dropping (registered after the two failures above)."
   - **Impact:** 3D Stokes flow on Taylor–Hood tetrahedra: not established: "Iteration growth: 118, 145, 590 for n = 4, 8, 16 (gate: at most 3 times from n = 4 to 16, **not met**"
 
+### [structural_connections3d.md](../packages/galerkin/structural_connections3d.md)
+
+- **Item** ([Validation](../packages/galerkin/structural_connections3d.md#validation)): H1; Check: the same at ν = 0.45; Result: **registered, not met**: order 1.679 (force) and 1.627 (distributing), gate 1.7; 1.809 (moment) meets it. scikit-fem gives the same errors on the same meshes to 1e-9, so linear tetrahedra are not yet in their asymptotic range this close to incompressibility
+  - **Cause:** "linear tetrahedra are not yet in their asymptotic range this close to incompressibility"
+  - **Next action:** "Use ten-node tetrahedra when ν approaches 0.5."
+  - **Impact:** Bolt preload, links and point springs of 3D solids: not established: "the same at ν = 0.45"
+
 ### [structural_modes3d.md](../packages/galerkin/structural_modes3d.md)
 
 - **Item** ([Slender bodies](../packages/galerkin/structural_modes3d.md#slender-bodies)): **Registered, not met:** the estimate was to agree within 1e-3 when the same bar is solved in metres, millimetres and micrometres. It contains the residual that rounding happens to leave, and that differs: the estimates differ by up to 50 %, and at a ratio of 1000 by 0.85 % against 1.01 %, so that the warning can depend on the unit. No bar in the table was accepted in one unit and refused in another.
@@ -2399,13 +2399,6 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "whose errors of about 0.7 % have opposite signs and nearly cancel"
   - **Next action:** not documented
   - **Impact:** Submodelling: a fine piece of a coarse model: not established: "the flux error at the insulated hole was to fall at each refinement"
-
-### [structural_connections3d.md](../packages/galerkin/structural_connections3d.md)
-
-- **Item** ([Validation](../packages/galerkin/structural_connections3d.md#validation)): H1; Check: the same at ν = 0.45; Result: **registered, not met**: order 1.679 (force) and 1.627 (distributing), gate 1.7; 1.809 (moment) meets it. scikit-fem gives the same errors on the same meshes to 1e-9, so linear tetrahedra are not yet in their asymptotic range this close to incompressibility
-  - **Cause:** "linear tetrahedra are not yet in their asymptotic range this close to incompressibility"
-  - **Next action:** "Use ten-node tetrahedra when ν approaches 0.5."
-  - **Impact:** Bolt preload, links and point springs of 3D solids: not established: "the same at ν = 0.45"
 
 ### [thermal3d.md](../packages/galerkin/thermal3d.md)
 
