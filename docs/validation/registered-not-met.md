@@ -2675,6 +2675,26 @@ workflow and fails when this page and the documentation disagree in either direc
 
 ### [thermal_conductivity_table.md](../packages/simcase/thermal_conductivity_table.md)
 
+- **Item** ([Tables that change steeply](../packages/simcase/thermal_conductivity_table.md#tables-that-change-steeply)): Gate: At least 90 % solve; Measured: 70 of 104: registered, not met
+  - **Cause:** "The likely cause, not proved, is that an element's single conductivity jumps from one correction to the next."
+  - **Next action:** "A conductivity averaged over each element's temperatures would remove the jump"
+  - **Impact:** Temperature-dependent conductivity in heat documents (`temperature_table`): not established: "70 of 104"
+- **Item** ([Tables that change steeply](../packages/simcase/thermal_conductivity_table.md#tables-that-change-steeply)): Gate: Within 5 % of the exact heat rate at the smallest elements, for changes over 30 K or more; Measured: at most 0.1 % off at 0.05 mm for ratios of 10 to 100; a ratio of 100 within 30 K does not solve at 0.25 mm or 0.1 mm: registered, not met
+  - **Cause:** "The likely cause, not proved, is that an element's single conductivity jumps from one correction to the next."
+  - **Next action:** "A conductivity averaged over each element's temperatures would remove the jump"
+  - **Impact:** Temperature-dependent conductivity in heat documents (`temperature_table`): not established: "does not solve at 0.25 mm or 0.1 mm"
+- **Item** ([Tables that change steeply](../packages/simcase/thermal_conductivity_table.md#tables-that-change-steeply)): Gate: No warning where the heat rate is less than 1 % off; Measured: 1 of 13 warned: registered, not met
+  - **Cause:** "Errors of single elements can cancel in the total heat rate, which the measure does not see."
+  - **Next action:** "The limit is kept low so that no large error is missed."
+  - **Impact:** Temperature-dependent conductivity in heat documents (`temperature_table`): not established: "1 of 13 warned"
+- **Item** ([Tables that change steeply](../packages/simcase/thermal_conductivity_table.md#tables-that-change-steeply)): - The share that solves is **registered, not met.** Smaller elements did not help: in 2D 4, 8 and 16 of 24 cases were refused at 1, 0.5 and 0.25 mm. The likely cause, not proved, is that an element's single conductivity jumps from one correction to the next. A conductivity averaged over each element's temperatures would remove the jump; it changes every result and is not done here.
+  - **Cause:** "The likely cause, not proved, is that an element's single conductivity jumps from one correction to the next."
+  - **Next action:** "A conductivity averaged over each element's temperatures would remove the jump"
+  - **Impact:** Temperature-dependent conductivity in heat documents (`temperature_table`): not established: "Smaller elements did not help"
+- **Item** ([Tables that change steeply](../packages/simcase/thermal_conductivity_table.md#tables-that-change-steeply)): - The false warning is **registered, not met.** Errors of single elements can cancel in the total heat rate, which the measure does not see. The limit is kept low so that no large error is missed.
+  - **Cause:** "Errors of single elements can cancel in the total heat rate, which the measure does not see."
+  - **Next action:** "The limit is kept low so that no large error is missed."
+  - **Impact:** Temperature-dependent conductivity in heat documents (`temperature_table`): not established: "which the measure does not see"
 - **Item** ([Validation (2026-12-15)](../packages/simcase/thermal_conductivity_table.md#validation-2026-12-15)): Check: K3: a 10 mm slab, 300 K and 500 K at the ends, k = 10 (1 + 0.004 (T − 300)) W/(m K), against the Kirchhoff closed form; Result: h/2 error gate met; order gate **registered, not met** (below)
   - **Cause:** "so at these sizes the unstructured meshes are still pre-asymptotic"
   - **Next action:** not documented
