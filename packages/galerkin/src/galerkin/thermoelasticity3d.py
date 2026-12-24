@@ -16,7 +16,7 @@ def solve_thermoelasticity_3d(
     youngs_modulus=None, poisson_ratio=None, elasticity_tensor=None, prescribed_displacement,
     body_force_density=None, traction=None,
     bonded_interfaces=None, interface_normal_stiffness=None, interface_tangential_stiffness=None,
-    preconditioner="diagonal", direct_fallback=True, thermal_strain=None,
+    preconditioner="diagonal", direct_fallback=True, thermal_strain=None, correction=False,
 ):
     """Solve the 3D elastic problem with isotropic free expansion on linear or quadratic tetrahedra.
 
@@ -68,7 +68,7 @@ def solve_thermoelasticity_3d(
         prescribed_displacement=prescribed_displacement, body_force_density=body_force_density,
         traction=traction, bonded_interfaces=bonded_interfaces, interface_normal_stiffness=interface_normal_stiffness,
         interface_tangential_stiffness=interface_tangential_stiffness, preconditioner=preconditioner,
-        direct_fallback=direct_fallback,
+        direct_fallback=direct_fallback, correction=correction,
     )
     return Elasticity3DResult(**fields)
 
@@ -88,7 +88,8 @@ class ThermoelasticOperator3D:
 
     def __init__(self, mesh, *, youngs_modulus=None, poisson_ratio=None, elasticity_tensor=None,
                  prescribed_displacement, body_force_density=None, traction=None, bonded_interfaces=None, interface_normal_stiffness=None,
-                 interface_tangential_stiffness=None, preconditioner="diagonal", direct_fallback=True):
+                 interface_tangential_stiffness=None, preconditioner="diagonal", direct_fallback=True,
+                 correction=False):
         _elasticity3d.preconditioner_option(preconditioner)
         for name, value in (
             ("youngs_modulus", youngs_modulus), ("poisson_ratio", poisson_ratio),
@@ -105,7 +106,7 @@ class ThermoelasticOperator3D:
             traction=traction, bonded_interfaces=bonded_interfaces,
             interface_normal_stiffness=interface_normal_stiffness,
             interface_tangential_stiffness=interface_tangential_stiffness, preconditioner=preconditioner,
-            direct_fallback=direct_fallback)
+            direct_fallback=direct_fallback, correction=correction)
 
     def solve(self, *, temperature, stress_free_temperature, linear_expansion_coefficient, thermal_strain=None):
         """``Elasticity3DResult`` at ``temperature``, equal to ``solve_thermoelasticity_3d`` with this

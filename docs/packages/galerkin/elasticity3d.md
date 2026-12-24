@@ -251,6 +251,12 @@ solve was made (always with a factorization, on linear tetrahedra and with a lar
 On chip packages and a disc the displacement moves by at most 2e-10 of the largest and the stress by at most 4e-12. The
 net force on a bonded interface that is 1e-8 of the thermal forces beside it is then right to 2e-5 of itself, not 2e-8.
 
+`correction=True` (`solve_elasticity_3d`, `solve_thermoelasticity_3d`, `ThermoelasticOperator3D`) asks four-node
+tetrahedra without bonded interfaces for the same second solve, which they otherwise skip; elsewhere it changes nothing.
+The result differs from the uncorrected one at rounding level. On a stiff, nearly incompressible solid it matters: a
+cantilever 50 x 10 x 1 mm at Poisson ratio 0.49 left a residual of about 1e-8 of the load after one factorization
+(where |K||u|/|f| was 5e7), and its work 1.3e-9 off, against about 1e-15 corrected, in the same time.
+
 ### AMG only where the diagonal does not converge (`"diagonal_then_amg"`)
 
 `preconditioner="diagonal_then_amg"` iterates with the diagonal first. Where that iteration does not converge within its

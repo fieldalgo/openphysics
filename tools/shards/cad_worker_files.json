@@ -20,6 +20,7 @@
   "tests/simcase/test_cad_sweep_runner.py",
   "tests/simcase/test_cad_transfer_runner.py",
   "tests/simcase/test_crosscheck_calculix_hanging_bar.py",
+  "tests/simcase/test_structure3d_correction.py",
   "tests/simcase/test_studio_cad_accepted_record.py",
   "tests/simcase/test_studio_cad_accepted_structure.py",
   "tests/simcase/test_studio_cad_adapter3.py",
