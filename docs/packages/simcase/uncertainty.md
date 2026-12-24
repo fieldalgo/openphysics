@@ -265,8 +265,8 @@ runs, and Sobol indices, Morris screening and exceedance are refused, since they
   - a failed surrogate run (listed in `failures`);
   - an output that does not vary at the points, by main's round-off rule ("the output does not vary at the
     surrogate's points");
-  - an output that varies but has no slope at the centre ("the output has no slope at the inputs' means, so the
-    delta method cannot estimate its spread; sample the inputs").
+  - an output that varies but has no slope at the centre ("the slope at the centre is zero, so the delta method
+    gives no spread; sample the inputs"). The sampled SD of 1/(1 + x²) at a standard normal x = 0 is 0.265.
 - **Flagged.** The surrogate is flagged when any of these reasons holds. A zero numerator gives 0.
 
   | Reason | Quantity | Flagged when |
@@ -416,10 +416,13 @@ H2 in group B, why it misses its bound: all 11 withheld functions are in group B
   method.
 - **The delta method's blind spot.** An interaction orthogonal to the gradient and to every axis step is not seen.
   For Y = X1 + X2 X3 with standard normal inputs, J = (1, 0, 0) and every ratio is 0: the surrogate is not flagged,
-  and its SD is 1 against the true √2 (registered as gate P3y).
+  and its SD is 1 against the true √2 (registered as gate P3y). The miss can be larger: X1 + 2 X2 X3 gives SD 1.0
+  against a true 2.24, and a kink at 2 SD (x + 5 max(x − 2, 0)) gives 1.0 against 1.17; neither is flagged, and
+  neither breaks the registered rule.
+- **How far it looks.** Nothing beyond ±1.5 SD of each input (±t σ, at h = 1) is evaluated: a change of the output
+  farther out is not seen.
 - **A zero slope at the centre.** When every input's slope is 0 at the centre (an even function such as 1/(1 + x²)
-  at its peak), the linear SD is 0 and the surrogate is withheld with "the output has no slope at the inputs' means,
-  so the delta method cannot estimate its spread; sample the inputs". No flag warning is given for it.
+  at its peak), the linear SD is 0 and the surrogate is withheld with "the slope at the centre is zero, so the delta method gives no spread; sample the inputs". No flag warning is given for it.
 - **Skewed inputs.** The bias and inflation ratios assume symmetric inputs; for skewed ones they are estimates, and
   the sentences say so.
 - **Correlation.** Correlated inputs are refused, for sampling and for the surrogate alike.
