@@ -3465,7 +3465,10 @@ switch being megabytes; the other pages' body routes keep 1 MiB.
   any registered physics type, the slots that apply to its documents: each path pattern, its slot kind, value forms,
   enum values, requirement and default, and for a quantity its SI unit, unit menu (`physmat.units.menu`) and
   description. The frames page is its first user: each field shows its quantity and menu; a value is written into
-  the document as typed (a number and its unit) and `POST /api/frame/check` answers every edit. The page itself
+  the document as typed (a number and its unit; a bare number for a coordinate or a value without a unit) and
+  `POST /api/frame/check` answers every edit. The items of a vector are separated by commas and the points of a
+  general section by semicolons (`150 mm, 50 mm; -150 mm, -50 mm`). **Apply** without a change keeps the value in the
+  form the document writes it, such as `{"unit": "kN", "values": [0, 0, -20]}`. The page itself
   checks only that a field is filled and the structure it adds or removes: a node, a member, a section, a nodal or
   member load, a spring, a held list, a release, or a key the slot table offers there.
 - **Language.** The page follows the workspace's language choice (English or Korean) at once. A change keeps the
