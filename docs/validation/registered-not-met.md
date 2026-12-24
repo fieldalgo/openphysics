@@ -3758,6 +3758,10 @@ workflow and fails when this page and the documentation disagree in either direc
 
 ### [compressible_flow2d.md](../packages/simcase/compressible_flow2d.md)
 
+- **Item** ([Misuse of the in- and outflow conditions](../packages/simcase/compressible_flow2d.md#misuse-of-the-in--and-outflow-conditions)): In 800 random shock tubes, blasts, wedges, steps, corners and pistons the rule refused none. Of 120 subsonic channels with tall bumps near the outlet it refused 65 and 54 came back. None of those should have held a cell above twice the given total enthalpy, but three did (registered, not met), and the highest pressure of one was 4.4 times the supply. They had broken up earlier and calmed down, and only a few hot cells were left, too little gas for the rule. All three carry `W-OUTFLOW-BACKFLOW` and `W-NOT-STEADY`: with both warnings, do not use the result.
+  - **Cause:** "They had broken up earlier and calmed down, and only a few hot cells were left, too little gas for the rule."
+  - **Next action:** not documented
+  - **Impact:** Compressible flow documents (`flow.compressible2d`): not established: "None of those should have held a cell above twice the given total enthalpy"
 - **Item** ([Validation](../packages/simcase/compressible_flow2d.md#validation)): Id: K11; Case: The wedge example alone, one thread; Gate: ≤ 60 s; Measured: 66.4–68.7 s in four runs, its CPU time equal to its wall time (the engine call alone 59.0 s): **registered, not met**
   - **Cause:** "The document mesher makes 4,713 triangles at h = 25 mm"
   - **Next action:** not documented

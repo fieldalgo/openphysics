@@ -1122,6 +1122,8 @@ def run(doc, verbose=True):
                            f"reached zero or below after stage {exc.stage} of step {exc.step} (t = {exc.time:.6g} "
                            "s); the run stops instead of clipping and returns no result. Lower "
                            "scheme.courant_number or refine the mesh", path, "E-SOLVE-STOPPED")
+        except cf.CompressibleFlowCollapseError as exc:
+            _refuse_at_run(f"{exc} No result is returned", engine_path(p, path, str(exc)), "E-SOLVE-STOPPED")
         except ValueError as exc:
             if "max_steps" in str(exc):
                 blocked = no_inflow(p, _initial_states(doc, mesh))

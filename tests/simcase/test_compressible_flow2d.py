@@ -1106,3 +1106,22 @@ def test_review_strict_fails_on_a_warning_the_run_raises(tmp_path, capsys):
     assert main(["run", str(model), "-o", str(tmp_path / "b"), "--quiet", "--strict"]) == 3
     assert "W-INFLOW-CLIPPED" in capsys.readouterr().err
     assert (tmp_path / "b" / "summary.json").exists()
+
+
+# ---- a computed flow that has broken up ----------------------------------------------------------------------
+
+def bumped(outlet):
+    """Air at Mach 0.36 over a tall bump in a coarse channel that ends at ``outlet`` m, 1 to 2 widths behind the bump."""
+    entry = {"initial": state(3.4, 127.0, 2.9e5),
+             "subsonic_inflow": {"left": {"total_pressure": "4.1e5 Pa", "total_temperature": "330 K", "flow_direction": [1, 0]}},
+             "subsonic_outflow": {"right": {"pressure": "2.9e5 Pa"}}, "slip_wall": ["bottom", "top", "outer"], "end_time": "5.6 ms"}
+    return document(entry, domain=(outlet, 0.163), element_size="31 mm",
+                    features=[{"name": "bump", "type": "polygon", "points": [[0.152, 0], [0.284, 0], [0.206, 0.077]], "material": None}])
+
+
+def test_a_flow_that_has_broken_up_is_refused_with_its_cause():
+    with pytest.raises(DocumentError) as found:
+        run(Document.from_dict(bumped(0.44)), verbose=False)
+    said = str(found.value)
+    assert "E-SOLVE-STOPPED" in said and "physics.gas.subsonic_outflow.right" in said
+    assert "has broken up" in said and "It began at t = " in said and "SubsonicOutflow 'right'" in said and "No result is returned" in said

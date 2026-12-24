@@ -127,7 +127,7 @@ Also: `E-UNIT-DIMENSION`, `E-DOMAIN` (γ ≤ 1, a Courant number outside (0, 1],
 pressure), `E-KEY-UNKNOWN`, `E-VALUE` (another engine refusal, in the engine's words, at the path of the boundary it
 names: a periodic pair whose edges do not match under its translation is refused at
 `physics.<n>.periodic[i].translation`) and `E-SOLVE-STOPPED` (a density or pressure at or below zero, with the time,
-step, stage and cell centroid, or `max_steps` reached; no partial result). A refusal after meshing reads
+step, stage and cell centroid; `max_steps` reached; or a flow that has broken up; no partial result). A refusal after meshing reads
 `<path>: <message> (<code>)`, as `simcase run` prints it. The warnings a run raises that validate did not are printed
 after the run, and `simcase run --strict` exits 3 for any unacknowledged one, with the results written.
 
@@ -146,6 +146,17 @@ below 1 (a side inclined to the stream, or a far-field top that a shock reaches)
 nothing is counted there. **Untested:** a duct that only converges to its exit (the throat at the outlet): the
 registered case, a 70 % taper at Mach 1.6, stopped before its end with a zero density next to the exit
 (`E-SOLVE-STOPPED`), so the warning was not observed on such a duct.
+
+**A flow that has broken up is refused.** A subsonic channel with a tall bump near its outlet came back with a Mach number of 115 and a pressure of
+3.5e8 Pa. The wake had reached the `subsonic_outflow`, gas entered there, and that boundary fixes its pressure alone. Such a run now stops with `E-SOLVE-STOPPED` at that
+boundary and says what broke, when and where. The remedy is a longer channel behind the body, or an outflow pressure at which the gas leaves everywhere. The rule
+(entropy and total enthalpy against what the initial state and the inflows give, not the pressure) is on the [engine page](../galerkin/compressible_flow.md#formulation). Such runs used to return a result.
+
+In 800 random shock tubes, blasts, wedges, steps, corners and pistons the rule refused none. Of 120 subsonic channels with tall bumps near
+the outlet it refused 65 and 54 came back. None of those should have held a cell above twice the given total enthalpy, but three did
+(registered, not met), and the highest pressure of one was 4.4 times the supply. They had broken up earlier and calmed down, and only a few
+hot cells were left, too little gas for the rule. All three carry `W-OUTFLOW-BACKFLOW` and `W-NOT-STEADY`: with both warnings, do not use
+the result.
 
 **The back pressure of a supersonic exit.** A `subsonic_outflow` that supersonic gas leaves applies its pressure only
 above the normal-shock pressure of the state inside, `p (1 + 2 γ/(γ + 1) (M_n² − 1))`; at or below it the pressure is
