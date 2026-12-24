@@ -2691,12 +2691,17 @@ fn build_with(
             let tolerance = cut.edge_tolerance(e).unwrap_or(0.);
             let on_contact = faces_of_edge.get(e).into_iter().flatten().any(|&g| pieces.get(g).is_some_and(|&p| s.pieces[p].tag.starts_with('~') || !s.pieces[p].kept));
             let mut line: Vec<u32> = Vec::with_capacity(poly.len());
+            // the kernel's points taken for another body's samples, and those samples
+            let mut taken: Vec<(Vec3, u32)> = Vec::new();
             for (k, q) in poly.iter().enumerate() {
                 let spacing = [k.checked_sub(1), Some(k + 1)].into_iter().flatten().filter_map(|j| poly.get(j)).map(|n| len(*n - *q)).fold(f64::INFINITY, f64::min);
                 let v = match s.pool.find(*q) {
                     Some(v) => v,
                     None if on_contact => match contact_sample(&contact_samples, &s, *q, i, tolerance, spacing) {
-                        Some(v) => v,
+                        Some(v) => {
+                            taken.push((*q, v));
+                            v
+                        }
                         None => s.pool.at(*q),
                     },
                     None => s.pool.at(*q),
@@ -2704,7 +2709,14 @@ fn build_with(
                 line.push(v);
             }
             line.dedup();
-            if line.first() != Some(&s.pool.at(start)) {
+            // the edge's start as its samples have it: another body's sample where the kernel's point was taken for one.
+            // The pool, asked for the kernel's point, would add a vertex beside that sample and turn the line the wrong
+            // way (NIST STC-07 e3 with a block cut by its copy: a corner twice, 5.9e-7 mm apart, an open rim)
+            let first = match taken.iter().find(|(p, _)| len(*p - start) <= s.pool.tol) {
+                Some(&(_, v)) => v,
+                None => s.pool.at(start),
+            };
+            if line.first() != Some(&first) {
                 line.reverse();
             }
             let face = first_face.get(e).copied().flatten().map(|f| s.pieces[pieces[f]].face).unwrap_or((i, 0));
