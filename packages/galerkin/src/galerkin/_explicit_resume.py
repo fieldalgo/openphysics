@@ -11,7 +11,7 @@ their names, face tags, interfaces) and its inputs, and a file whose signature d
 
 Callables among the inputs (loads, drives, surface motions) are signed by what can be read off them: the module and
 qualified name, the code (bytecode, constants and names, nested code included), the defaults, the values in the
-closure, the bound object of a method, and for a callable object its type, attributes and the code of its __call__; a
+closure, the bound object of a method, and for a callable object its type, attributes and the code of its class's methods (bases included); a
 functools.partial by its function, arguments and keywords. A function's reads by name are signed too: the
 module-level numbers, strings and arrays, and the functions of its own module, followed in turn. Not signed: other
 module-level objects a function reads (a dict, a list, an object, a class), functions of other modules it calls,
@@ -103,8 +103,10 @@ def _describe(value, seen=None):
     if hasattr(value, "__dataclass_fields__"):
         return f"{type(value).__qualname__}(" + ", ".join(f"{k}={_describe(getattr(value, k), seen)}"
                                                           for k in value.__dataclass_fields__) + ")"
-    call = getattr(type(value), "__call__", None)
-    code = f" call={_describe(call, seen)}" if isinstance(call, types.FunctionType) else ""
+    # a callable object: the Python functions of its class and bases (its __call__ and the methods it calls)
+    methods = ({f"{k.__qualname__}.{name}": f for k in type(value).__mro__ if k is not object
+                for name, f in vars(k).items() if isinstance(f, types.FunctionType)} if callable(value) else {})
+    code = f" methods={_describe(methods, seen)}" if methods else ""
     if hasattr(value, "__dict__"):
         return f"<{type(value).__module__}.{type(value).__qualname__} {_describe(vars(value), seen)}{code}>"
     if hasattr(value, "__slots__"):
