@@ -163,6 +163,12 @@ def test_s4_the_fields_at_the_kept_instants_are_numpy_s(client, name):
     assert all(v <= 1e-6 for v in worst.values())
 
 
+def from_zero(doc):
+    """(e1) starts at the peak of its sines, which ``W-CURRENT-STEP`` names since 2026-12-24; these tests need a run without it."""
+    for bar in doc["physics"]["field"]["conductors"].values():
+        bar["current"]["phase"] = "0 deg"
+
+
 @pytest.mark.parametrize("name, material", [("e1", "copper"), ("m3", "iron")])
 def test_the_record_holds_the_warnings_of_the_run(client, name, material):
     """Until 2026-12-23 the page ran such a document and said nothing. A record without a warning keeps its keys."""
@@ -170,6 +176,7 @@ def test_the_record_holds_the_warnings_of_the_run(client, name, material):
     if name == "e1":                                            # a short run
         doc["study"]["time"]["values"] = doc["study"]["time"]["values"][:5]
         doc["mesh"]["element_size"] = "2 mm"
+        from_zero(doc)
     else:
         doc["physics"]["machine"]["rotor_angles"]["values"] = doc["physics"]["machine"]["rotor_angles"]["values"][:2]
 
@@ -198,6 +205,7 @@ def test_the_record_holds_a_warning_the_solve_raises(client, monkeypatch):
     doc = copy.deepcopy(DOCUMENTS["e1"])
     doc["study"]["time"]["values"] = doc["study"]["time"]["values"][:5]
     doc["mesh"]["element_size"] = "2 mm"
+    from_zero(doc)
     run_id, _ = done(client, doc)
     found = client.get(f"/api/magnetics2d/runs/{run_id}/record").json()["warnings"]
     assert [w["message"] for w in found] == ["found after the solve"]

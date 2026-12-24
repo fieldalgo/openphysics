@@ -282,6 +282,33 @@ def validate(doc) -> None:
         _refuse(f"study.time: {len(times)} times; {TYPE} takes at most {MAXIMUM_TIMES}", "study.time", "E-DOMAIN")
     if doc.si["results"].get("plots"):
         _refuse(f"results.plots: {TYPE} is headless; set results.plots to false", "results.plots")
+    _current_steps(doc, path, p, np.asarray(times, dtype=float))
+
+
+#: a start is a step when it is at least this part of the drive's largest later change per time step
+STEP_SHARE = 0.1
+
+
+def _current_steps(doc, path, p, times):
+    """``W-CURRENT-STEP`` at each current drive that is not 0 at the first time: the run starts from rest, so the current is
+    switched on within the first time step and its field is about L i / dt. A start below ``STEP_SHARE`` of the largest later
+    change per step is left alone (judged on random documents, 2026-12-24: see the page)."""
+    from physmat.units import Diagnostic
+    for kind in ("conductors", "coils"):
+        for name, spec in (p.get(kind) or {}).items():
+            if "current" not in spec:
+                continue
+            drive = waveform(spec["current"])
+            values = np.array([float(drive(t)) for t in times]) if callable(drive) else np.full(len(times), float(drive))
+            if values[0] == 0 or abs(values[0]) < STEP_SHARE * np.abs(np.diff(values)).max(initial=0.0):
+                continue
+            found = Diagnostic("W-CURRENT-STEP", f"{path}.{kind}.{name}.current", f"the current starts at {values[0]:.6g} A from "
+                               "rest, so it is switched on within the first time step: the electric field or potential of that "
+                               "step is about L i / dt, and the largest values of the summary (field, potential, Joule power) "
+                               "depend on the time step. Start the drive at 0 (a sine without a phase, a table that begins at "
+                               "0), or do not read the largest values and the first steps")
+            if not any(d.code == found.code and d.path == found.path for d in doc.diagnostics):
+                doc.diagnostics.append(found)
 
 
 # ----------------------------------------------------------------------------- solving
