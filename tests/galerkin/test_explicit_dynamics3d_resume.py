@@ -193,6 +193,16 @@ class _GlobalPull:
         return np.tile([0.0, 0.0, PULL], (len(x), 1))
 
 
+class _MethodPull:
+    """A callable object whose __call__ reads PULL through another of its methods."""
+
+    def value(self):
+        return PULL
+
+    def __call__(self, x, t):
+        return np.tile([0.0, 0.0, self.value()], (len(x), 1))
+
+
 class _Pull:
     def __init__(self, value):
         self.value = value
@@ -246,8 +256,9 @@ def test_a_file_of_a_run_that_differs_only_inside_the_mesh_or_a_load_is_refused(
         second()(_checkpoint=(path, 0.0))
 
 
-@pytest.mark.parametrize("load", [_global_pull, _helper_pull, _GlobalPull()],
-                         ids=["read by the load", "read by a helper", "read by a callable object's __call__"])
+@pytest.mark.parametrize("load", [_global_pull, _helper_pull, _GlobalPull(), _MethodPull()],
+                         ids=["read by the load", "read by a helper", "read by a callable object's __call__",
+                              "read by another method of a callable object"])
 def test_a_file_is_refused_when_a_module_level_number_a_load_reads_changed(tmp_path, monkeypatch, load):
     """The load reads PULL; the rechecks of the review found 1e4 then 2e4 accepted (0.811e-4 m against 1.437e-4),
     first read by the load, then through a helper and through a callable object."""
