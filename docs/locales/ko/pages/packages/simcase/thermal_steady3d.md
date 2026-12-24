@@ -130,7 +130,7 @@ result.save("out/")                               # summary.json, fields.npz, mo
   옮기는 경우)는 척도가 없어 반올림 때문에 거부됩니다. 실패하면 `balance_error`를 가진 `ValueError`를 던집니다. `(solution, solver_version)`을 돌려주며 해는 galerkin의 `Elasticity3DResult`입니다.
   Studio의 CAD 구조 경로가 이 함수로 풉니다(CAD 문서 버전 11). `preconditioner`(기본값 `"diagonal"`)는
   [galerkin의 것](../galerkin/elasticity3d.md#대각으로-수렴하지-않을-때만-amg-diagonal_then_amg)입니다.
-  `simcase.structure3d.one_solve_preconditioner(free)`는 Studio의 CAD 구조가 한 번만 푸는 문제에 쓰는 값을 줍니다.
+  `simcase.one_solve_preconditioner(free)`는 Studio의 CAD 구조가 한 번만 푸는 문제에 쓰는 값을 줍니다.
   PyAMG가 있고 자유 미지수가 `AMG_FROM_FREE`(262,116개) 이상이면 `"diagonal_then_amg"`, 아니면 `"diagonal"`입니다.
 - `simcase.LinearElastic3D(mesh, prescribed_displacement, youngs_modulus, poisson_ratio, traction=None)`는 그런
   탄성 문제 하나를 여러 온도에서 풉니다. `solve(temperature, stress_free_temperature,

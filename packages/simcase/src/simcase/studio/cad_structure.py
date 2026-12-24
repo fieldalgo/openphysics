@@ -590,7 +590,7 @@ class _Elastic:
                             self.prescribed[key], self.owner[key] = float(value), sup["id"]
         # solved once, unless the coupled loop says otherwise (_solve_thermoelastic): by the free unknowns, three per
         # node less the prescribed components (structure3d.AMG_FROM_FREE)
-        from simcase.structure3d import one_solve_preconditioner
+        from simcase import one_solve_preconditioner
         self.preconditioner = one_solve_preconditioner(3 * len(mesh.nodes) - len(self.prescribed))
         self.traction, self.loads_n = {}, {}
         for load in s["loads"]:

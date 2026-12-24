@@ -150,7 +150,7 @@ The mesh and the solve can run apart, for example the mesh in another process (S
   `balance_error`. Returns `(solution, solver_version)`: galerkin's `Elasticity3DResult`. Studio's CAD structural
   routes solve with this (CAD document version 11). `preconditioner` (default `"diagonal"`) is
   [galerkin's](../galerkin/elasticity3d.md#amg-only-where-the-diagonal-does-not-converge-diagonal_then_amg).
-  `simcase.structure3d.one_solve_preconditioner(free)` gives the one Studio's CAD structures use for a problem solved
+  `simcase.one_solve_preconditioner(free)` gives the one Studio's CAD structures use for a problem solved
   once: `"diagonal_then_amg"` from `AMG_FROM_FREE` (262,116) free unknowns on where PyAMG loads, else `"diagonal"`.
 - `simcase.LinearElastic3D(mesh, prescribed_displacement, youngs_modulus, poisson_ratio, traction=None)` is one
   such elastic problem solved at several temperatures: `solve(temperature, stress_free_temperature,
