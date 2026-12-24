@@ -1169,9 +1169,10 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # W-CURVED-VOLUME (a cylinder or sphere that its mesh makes over 2 % smaller): 272 and 177 until then.
     # W-LOAD-STEPS of mechanics.plasticity3d (too few load factors on a plastic path): 278 and 182 until then.
     # W-EXPOSURE-MESH of the moisture documents (an uptake the mesh does not resolve yet): 279 and 183 until then.
-    assert len(codes) == 310
+    # W-CELL-MESH of the homogenization documents (a cell too coarse for its tensor): 280 and 184 until then.
+    assert len(codes) == 311
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 59
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 212
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 213
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 39
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
