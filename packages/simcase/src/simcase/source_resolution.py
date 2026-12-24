@@ -98,8 +98,6 @@ def flag(doc, mesh, arguments, temperature):
     if not np.isfinite(bend[worst]) or not bend[worst] > BEND_LIMIT * span:
         return
     from physmat.units import Diagnostic
-
-    from .diagnostics import add_late
     regions = getattr(mesh, "region_names", None)
     region = regions[int(mesh.regions[worst])] if regions else None
     path = f"physics.{name}.heat_source_density"
@@ -115,4 +113,5 @@ def flag(doc, mesh, arguments, temperature):
         f"one element ({height:.3g} m thick), {100 * bend[worst] / span:.3g} % of the temperature span of {span:.4g} K, and a linear element "
         "is straight: the temperatures in and beside it are off by about as much. Use elements of about "
         f"{height / finer:.2g} m there: {int(np.ceil(across * finer / height - 1e-9))} or more along the heat flow, through its {across:.3g} m"))
-    add_late(doc, note)
+    if note not in list(doc.diagnostics):
+        doc.diagnostics.append(note)
