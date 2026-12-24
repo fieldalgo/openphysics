@@ -2810,10 +2810,10 @@
   - **원인:** 문서에 없음
   - **다음 조치:** "고친 뒤 경고를 다시 보세요."
   - **영향:** 2D 준정전 문서(`em.transient_electroquasistatic2d`, `em.electroquasistatic2d`): 확립되지 않음: "적어 준 메시와 걸음이 5 % 이내"
-  - **영향:** 2D 준정전 문서(`em.transient_electroquasistatic2d`, `em.electroquasistatic2d`): 확립되지 않음: "어림의 시간은 풀이 이하"
+- **항목** ([검증 (2026-12-24)](../packages/simcase/em_electroquasistatic2d.md#검증-2026-12-24)): - 어림의 시간은 풀이 이하: 2D는 충족, 3D는 1.1배로 **등록·미충족**.
   - **원인:** 문서에 없음
   - **다음 조치:** 문서에 없음
-  - **영향:** 3D 준정전 문서: 확립되지 않음: "어림의 시간은 풀이 이하"
+  - **영향:** 2D 준정전 문서(`em.transient_electroquasistatic2d`, `em.electroquasistatic2d`): 확립되지 않음: "어림의 시간은 풀이 이하"
 
 ### [em_electroquasistatic3d.md](../packages/simcase/em_electroquasistatic3d.md)
 

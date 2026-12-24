@@ -2748,10 +2748,10 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** not documented
   - **Next action:** "Look at the warning again after the change."
   - **Impact:** 2D electroquasistatics documents (`em.transient_electroquasistatic2d`, `em.electroquasistatic2d`): not established: "The named mesh and steps leave at most 5 %"
-  - **Impact:** 2D electroquasistatics documents (`em.transient_electroquasistatic2d`, `em.electroquasistatic2d`): not established: "The estimate takes at most as long as the solve"
+- **Item** ([Validation (2026-12-24)](../packages/simcase/em_electroquasistatic2d.md#validation-2026-12-24)): - The estimate takes at most as long as the solve: met in 2D; **registered, not met** in 3D, 1.1 times.
   - **Cause:** not documented
   - **Next action:** not documented
-  - **Impact:** 3D electroquasistatics documents: not established: "The estimate takes at most as long as the solve"
+  - **Impact:** 2D electroquasistatics documents (`em.transient_electroquasistatic2d`, `em.electroquasistatic2d`): not established: "The estimate takes at most as long as the solve"
 
 ### [em_electroquasistatic3d.md](../packages/simcase/em_electroquasistatic3d.md)
 
