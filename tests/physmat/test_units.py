@@ -1026,8 +1026,6 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # W-SMALL-STRAIN of the linear mechanics kinds and W-FEW-TIME-STEPS of mechanics.transient3d: 192 and 105 until then.
     # W-FRAME-SUBDIVISION and W-NODE-ON-MEMBER of the frame documents (too few parts for the modes asked for; a node on
     # a member it does not join): 196 and 108 until then.
-    # the modes asked for; a linear answer the deformed frame changes; a node on a member it does not join): 189 and
-    # 101 until then.
     assert len(codes) == 198
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 57
     assert sum(1 for c in codes.values() if c["severity"] == "warning") == 110
