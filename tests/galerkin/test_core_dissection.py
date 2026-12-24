@@ -5,7 +5,7 @@ import pytest
 import scipy.sparse as sp
 from scipy.sparse.linalg import splu
 
-from galerkin.core.dissection import OrderedFactor, nested_dissection
+from galerkin.core.dissection import OrderedFactor, along_the_body, cross_section, nested_dissection
 
 
 def _grid(n, seed=0):
@@ -159,3 +159,31 @@ def test_the_layers_of_a_grid_do_not_depend_on_the_shape_of_its_cells(sides):
     assert couplings == pytest.approx(z*y*(315 + 2*802)/315, rel=1e-12) and y < x
     assert cross_section(matrix, points*[1, 1, 0]) == (0.0, 0.0)
     assert cross_section(matrix[:0, :0], points[:0]) == cross_section(sp.eye(4, format="csc"), points[:4]) == (0.0, 0.0)
+
+
+def _turned(points, degrees=40.0, axis=(1.0, 1.0, 1.0)):
+    angle, unit = np.radians(degrees), np.asarray(axis) / np.linalg.norm(axis)
+    cross = np.cross(np.eye(3), unit)
+    return points @ (np.eye(3) + np.sin(angle) * cross + (1 - np.cos(angle)) * cross @ cross)
+
+
+@pytest.mark.parametrize("sides", [(30, 5, 5), (16, 16, 3), (12, 9, 7)])
+def test_a_turned_body_is_cut_like_one_along_the_axes(sides):
+    """Bars and plates that lie aslant were measured as thick and cut slantwise."""
+    lines = [sp.diags([np.ones(n - 1), np.ones(n), np.ones(n - 1)], [-1, 0, 1]) for n in sides]
+    matrix = (sp.kron(sp.kron(lines[0], lines[1]), lines[2]) + 40 * sp.eye_array(int(np.prod(sides)))).tocsc()
+    points = np.stack(np.meshgrid(*[np.arange(n) * 1.0 for n in sides], indexing="ij"), axis=-1).reshape(-1, 3)
+    assert along_the_body(points) is points                            # along the axes: kept to the bit
+    measured, fill = cross_section(matrix, points), _factor(matrix, nested_dissection(matrix, points)).nnz
+    for degrees, axis in ((40.0, (1, 1, 1)), (25.0, (0, 0, 1)), (70.0, (1, -2, 0.5))):
+        slanted = _turned(points, degrees, axis) + 100.0
+        assert np.allclose(cross_section(matrix, slanted), measured, rtol=1e-6)
+        assert _factor(matrix, nested_dissection(matrix, slanted)).nnz <= 1.1 * fill
+
+
+def test_bodies_without_a_volume_keep_or_find_their_axes():
+    line = np.arange(10.0)[:, None]
+    for points in (np.zeros((1, 3)), np.zeros((5, 3)), line * [1.0, 0.0, 0.0]):
+        assert np.array_equal(along_the_body(points), points)
+    along = along_the_body(line * [1.0, 1.0, 1.0])
+    assert np.allclose(np.sort(np.ptp(along, axis=0)), [0.0, 0.0, 9 * np.sqrt(3)], atol=1e-12)
