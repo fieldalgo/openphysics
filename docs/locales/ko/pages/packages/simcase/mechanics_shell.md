@@ -60,6 +60,10 @@ python -m simcase example plate_shelf_two_supports -o shelf.json
 python -m simcase run shelf.json
 ```
 
+**변의 이름은 위에서 내려다본 그림의 이름입니다.** `left`와 `right`는 짧은 두 끝이고, `bottom`과 `top`은 긴 앞변과 뒷변입니다.
+`bottom`은 밑면이 아닙니다. 판을 앞뒤 변에 얹으면 처짐이 0.012 mm로, 백 배 작게 나옵니다. 실행은 두 쌍의 길이와 하중을 찍습니다:
+`gauge_pressure 981 Pa over 0.2 m^2 = 196.2 N, the weight of 20.01 kg`. 크기를 바꾸면 압력도 다시 구하십시오.
+
 같은 판의 받침을 바꾸면 이렇게 됩니다. w는 길이 1 m당 하중입니다.
 
 | 잡은 방법 | `supports` | 처짐 | 손 계산 | 가장 큰 응력 | 손 계산 |
@@ -67,13 +71,17 @@ python -m simcase run shelf.json
 | 까치발이나 각목 둘에 얹힘 | `{"left": "simply_supported", "right": "simply_supported"}` | 1.21 mm | 5 w L⁴ / (384 E I) = 1.20 mm | 1.46 MPa | 1.45 MPa |
 | 두 끝이 벽에 박힘 | `{"left": "clamped", "right": "clamped"}` | 0.24 mm | w L⁴ / (384 E I) = 0.24 mm | 0.88 MPa | 0.97 MPa |
 | 한 끝만 박히고 다른 끝은 허공 | `{"left": "clamped"}` | 11.1 mm | w L⁴ / (8 E I) = 11.5 mm | 5.8 MPa | 5.8 MPa |
-| 두 끝과 뒤쪽 긴 변에 얹힘 | 첫째에 `"top": "simply_supported"`를 더함 | 0.31 mm | | 0.60 MPa | |
+| 두 끝과 뒤쪽 긴 변을 잡음 | 첫째에 `"top": "simply_supported"`를 더함 | 0.31 mm | | 0.60 MPa | |
 | 네 변이 모두 단단히 잡힘 | 넷 모두 `"clamped"` | 0.002 mm | | 0.08 MPa | |
 
 - **`simply_supported`**는 변을 받치되 돌아가게 두고, **`clamped`**는 돌아가지도 못하게 합니다. 얇은 까치발에 나사로 조인 것은
   회전을 거의 막지 못합니다. 모르겠으면 처짐이 더 크게 나오는 `simply_supported`를 쓰십시오.
 - 실행은 처짐의 크기만 찍고 방향은 말하지 않습니다. 0보다 큰 압력은 아래로 밉니다.
-- 나무는 계속 실린 하중에 여러 해 동안 더 처지며, 그만큼 또는 그 이상이 더해집니다. 실행이 주는 것은 첫날의 값입니다.
+- **받친 변은 들리지도 못합니다.** 뒤쪽까지 잡으면 뒤쪽 두 구석이 나사로 잡은 것처럼 눌려 있습니다. 그냥 얹기만 한 판은
+  그 구석이 들리고 더 처집니다.
+- 잡은 변 사이 길이의 절반보다 판이 두꺼우면 `W-PLATE-THICK`이 나며, 대개 두께나 직사각형의 단위를 잘못 적은 것입니다. 그 아래에서는
+  네 변을 얹은 무작위 판 200개 가운데 199개가 3D 탄성론의 정확한 해와 10 % 안에서 맞았고, 부피가 거의 변하지 않는 재료이면서
+  한계에 가까운 하나가 16 % 틀렸습니다. 쉘은 검사하지 않습니다.
 
 ## 키
 
@@ -174,7 +182,7 @@ python -m simcase run shelf.json
 배열 `reaction_force`에는 꼭짓점만 있으므로 쉘에서 그 합은 [이보다 작습니다](../galerkin/shell.md#결과). 지지와 하중이 그 크기의 1e-6보다
 더 어긋나면 `W-FORCE-BALANCE`로 경고합니다.
 
-요약은 엔진 함수, 메시 개수, 변형 에너지, 가장 큰 변위, 등방성 단면이면 `maximum_von_mises_stress`(두 면, 삼각형 중심에서의 값이라 변의 실제 최댓값보다 조금 작음), 반력 합, `rounding_error_estimate`(반올림이 처짐과 회전에 아직 남긴 만큼의
+요약은 엔진 함수, 메시 개수, 변형 에너지, 가장 큰 변위, 등방성 단면이면 `maximum_von_mises_stress`(두 면, 삼각형 중심에서의 값이라 변의 실제 최댓값보다 작음. `plate_mindlin_square`에서는 32 × 32칸에서 8 %, 128 × 128칸에서 2 %), 반력 합, `rounding_error_estimate`(반올림이 처짐과 회전에 아직 남긴 만큼의
 비, [판](../galerkin/mindlin_plate.md#풀이와-반올림))와, 적층이면 층과 적층의 A, B, D, A_s
 (`galerkin.laminated_plate.laminate_stiffness`)를 더합니다.
 

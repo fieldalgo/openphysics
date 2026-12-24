@@ -2648,8 +2648,7 @@ def test_regeneration_repairs_a_broken_table(tmp_path):
     copy.mkdir()
     for name in ("__init__.py", "_unit_tables.py", "units.py", "quantities.json"):
         (copy / name).write_bytes((src / name).read_bytes())
-    (copy / "unit_tables.json").write_bytes(b"<<<<<<< HEAD\n" + (src / "unit_tables.json").read_bytes())
-    env = {k: v for k, v in os.environ.items() if k not in ("PYTHONPATH", "PYTHONSTARTUP")}
+    (copy / "unit_tables.json").write_bytes(b"    env = {k: v for k, v in os.environ.items() if k not in ("PYTHONPATH", "PYTHONSTARTUP")}
     env["PYTHONPATH"] = str(tmp_path)
     command = [sys.executable, "-B", "-m", "physmat._unit_tables"]
     assert subprocess.run(command + ["--check"], cwd=tmp_path, env=env, capture_output=True, timeout=300).returncode == 1
@@ -3502,6 +3501,7 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     assert units.quantity("radial_voltage_error_estimate").places == ("result",)
     # initial_stress of galerkin.electrostatic_actuation3d: 794 and 1070 until then.
     assert units.quantity("initial_stress").places == ("api",) and units.quantity("initial_stress").rank == ("tensor",)
+<<<<<<< HEAD
     # the rigid response of a response spectrum adds rigid_response_coefficient (api, result): 857 and 1146 until then.
     assert units.quantity("rigid_response_coefficient").places == ("api", "result")
     # simcase's mechanics.vibroacoustic_exterior3d documents add 6 bases: 889 and 1194 until then.
@@ -3636,7 +3636,7 @@ def test_p2_r2_r5_temperatures_and_potentials():
     assert q("0 mm", "prescribed_displacement_x") == 0.0
     reg = registry()
     assert reg["output_only_words"] == ["evaluation", "unnormalized", "mass_normalized", "missing_mass", "static", "cumulative",
-                                        "curve", "unbiased", "region", "interface", "interface_positive",
+                                        "curve", "unbiased", "corner", "region", "interface", "interface_positive",
                                         "interface_negative"]
     assert set(reg["output_only_words"]) <= set(reg["qualifier_words"]["role"])
 

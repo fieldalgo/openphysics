@@ -223,6 +223,7 @@ export const KOREAN=Object.freeze({
  "W-PHASE-STEP":"한 시간 걸음 안에서 많은 절점이 완전히 녹거나 얼었음.",
  "W-PIECE-DROPPED":"가는 조각 한도보다 작은 조각을 메시에서 뺌.",
  "W-PLATE-MESH":"판의 메시가 너무 거칠거나 칸이 너무 길어 처짐이나 모멘트가 틀림.",
+ "W-PLATE-THICK":"잡은 변 사이의 길이에 비해 판이 너무 두꺼워 판 이론이 맞지 않음.",
  "W-PM-ROUNDING":"형상 값이 pm 격자로 1e-3 pm 이상 옮겨짐.",
  "W-POINT-NEAR-SURFACE":"관측점이 그곳 요소의 길이보다 표면에 더 가까움.",
  "W-POISSON":"선형 사면체에서 푸아송 비가 1/2에 가까움. 체적 잠김으로 변위와 에너지 해방률이 작게 나옴.",

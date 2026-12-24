@@ -65,6 +65,11 @@ python -m simcase example plate_shelf_two_supports -o shelf.json
 python -m simcase run shelf.json
 ```
 
+**Side names are those of the drawing seen from above:** `left` and `right` are the two short ends, `bottom` and `top` the long front
+and back. `bottom` is not the underside. The board on its front and back instead sags by 0.012 mm, a hundredth. The run prints
+the length of each pair, and the load: `gauge_pressure 981 Pa over 0.2 m^2 = 196.2 N, the weight of 20.01 kg`. Work the pressure
+out again when you change the size.
+
 The same board with other supports, w being the load per metre of length:
 
 | How it is held | `supports` | Sags by | By hand | Largest stress | By hand |
@@ -72,13 +77,17 @@ The same board with other supports, w being the load per metre of length:
 | lies on two brackets or battens | `{"left": "simply_supported", "right": "simply_supported"}` | 1.21 mm | 5 w L⁴ / (384 E I) = 1.20 mm | 1.46 MPa | 1.45 MPa |
 | both ends built into the wall | `{"left": "clamped", "right": "clamped"}` | 0.24 mm | w L⁴ / (384 E I) = 0.24 mm | 0.88 MPa | 0.97 MPa |
 | one end built in, the other in the air | `{"left": "clamped"}` | 11.1 mm | w L⁴ / (8 E I) = 11.5 mm | 5.8 MPa | 5.8 MPa |
-| lies on two ends and along the back | the first and `"top": "simply_supported"` | 0.31 mm | | 0.60 MPa | |
+| held on two ends and along the back | the first and `"top": "simply_supported"` | 0.31 mm | | 0.60 MPa | |
 | rigid along all four sides | all four `"clamped"` | 0.002 mm | | 0.08 MPa | |
 
 - **`simply_supported`** holds the side up and lets it turn; **`clamped`** also keeps it from turning. Screws through a thin
   bracket hold little against turning: take `simply_supported` when you do not know, which gives the larger sag.
 - The run prints the deflection as a size, without its direction. A pressure above 0 pushes down.
-- Wood keeps sagging for years under a steady load, by about as much again or more; the run gives the first day.
+- **A supported side cannot lift off.** With the back held too, the two back corners are held down, as by
+  screws. A board that only lies there lifts at those corners and sags more.
+- `W-PLATE-THICK` comes when the board is thicker than half the length between its held sides, which is mostly a thickness or a
+  rectangle in the wrong unit. Below that limit plate theory was within 10 % of exact 3D elasticity for 199 of 200 random plates
+  on four sides; the last, nearly incompressible and close to the limit, was 16 % off. Shells are not checked.
 
 ## Keys
 
@@ -191,7 +200,7 @@ the moment about the origin for each held side. The array `reaction_force` holds
 `W-FORCE-BALANCE`.
 
 The summary adds the engine function, the mesh counts, the strain energy, the largest displacement, for an isotropic section
-`maximum_von_mises_stress` (on the two faces, at the centres of the triangles, so a little below the true peak at an edge), the summed
+`maximum_von_mises_stress` (on the two faces, at the centres of the triangles, so below the true peak at an edge: in `plate_mindlin_square` by 8 % on its 32 × 32 cells and 2 % on 128 × 128), the summed
 reaction, `rounding_error_estimate` (what rounding still leaves in the deflection and rotation, as a part of them:
 [plates](../galerkin/mindlin_plate.md#solving-and-rounding)) and, for a laminate, the plies and the laminate's A, B, D and A_s (`galerkin.laminated_plate.laminate_stiffness`).
 

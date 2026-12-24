@@ -6,11 +6,11 @@
  "length_units": ["pm", "nm", "Angstrom", "um", "mm", "cm", "m", "in", "mil"],
  "qualifier_words": {
   "direction": ["inward", "outward", "potential_inward", "potential_outward"],
-  "role": ["ambient", "reference", "initial", "stress_free", "prescribed", "target", "generated", "transferred", "evaluation", "unnormalized", "mass_normalized", "saturated", "modal", "missing_mass", "static", "cumulative", "rms", "bulk", "curve", "unbiased", "fill", "critical", "ponding", "water_level", "runoff", "unmet_evaporation", "seepage", "region", "interface", "interface_positive", "interface_negative", "inflow", "liquid", "sorbed", "longitudinal", "transverse", "rejected", "decay", "residual"],
+  "role": ["ambient", "reference", "initial", "stress_free", "prescribed", "target", "generated", "transferred", "evaluation", "unnormalized", "mass_normalized", "saturated", "modal", "missing_mass", "static", "cumulative", "rms", "bulk", "curve", "unbiased", "fill", "critical", "ponding", "water_level", "runoff", "unmet_evaporation", "seepage", "corner", "region", "interface", "interface_positive", "interface_negative", "inflow", "liquid", "sorbed", "longitudinal", "transverse", "rejected", "decay", "residual"],
   "statistic": ["maximum", "minimum", "mean"],
   "component": ["x", "y", "z", "r", "xx", "yy", "zz", "xy", "yz", "xz", "rr", "rz", "hoop"]
  },
- "output_only_words": ["evaluation", "unnormalized", "mass_normalized", "missing_mass", "static", "cumulative", "curve", "unbiased", "region", "interface", "interface_positive", "interface_negative"],
+ "output_only_words": ["evaluation", "unnormalized", "mass_normalized", "missing_mass", "static", "cumulative", "curve", "unbiased", "corner", "region", "interface", "interface_positive", "interface_negative"],
  "symbols": {
   "pm": {"name": "picometre", "dimension": {"L": 1}, "factor": "1/1000000000000"},
   "nm": {"name": "nanometre", "dimension": {"L": 1}, "factor": "1/1000000000"},
@@ -158,6 +158,9 @@
   "Btu": {"reading": "British thermal unit (IT), 1055.05585262 J", "dimension": {"M": 1, "L": 2, "T": -2}, "factor": "52752792631/50000000"},
   "cal": {"reading": "thermochemical calorie, 4.184 J", "dimension": {"M": 1, "L": 2, "T": -2}, "factor": "523/125"},
   "kcal": {"reading": "thermochemical kilocalorie, 4184 J", "dimension": {"M": 1, "L": 2, "T": -2}, "factor": "4184"},
+  "N/m^2": {"reading": "newton per square metre, 1 Pa", "dimension": {"M": 1, "L": -1, "T": -2}, "factor": "1"},
+  "kN/m^2": {"reading": "kilonewton per square metre, 1 kPa", "dimension": {"M": 1, "L": -1, "T": -2}, "factor": "1000"},
+  "N/mm^2": {"reading": "newton per square millimetre, 1 MPa", "dimension": {"M": 1, "L": -1, "T": -2}, "factor": "1000000"},
   "kgf/mm^2": {"reading": "kilogram-force per square millimetre, 9.80665 MPa", "dimension": {"M": 1, "L": -1, "T": -2}, "factor": "9806650"},
   "kgf": {"reading": "kilogram-force, 9.80665 N", "dimension": {"M": 1, "L": 1, "T": -2}, "factor": "196133/20000"},
   "lbf": {"reading": "pound-force, 4.4482216152605 N", "dimension": {"M": 1, "L": 1, "T": -2}, "factor": "8896443230521/2000000000000"},
@@ -335,6 +338,7 @@
   "E-FIT-STRICT": {"severity": "error", "en": "A strict fit's model has, or one of its runs raises, a warning nobody acknowledged: acknowledge it with accept, or fit without strict.", "ko": "strict 맞춤의 모델에 인정되지 않은 경고가 있거나 실행이 그런 경고를 냄: accept로 인정하거나 strict 없이 맞출 것.", "raised_by": ["simcase.parameter_fit"]},
   "W-CELL-PECLET-UNSTABILIZED": {"severity": "warning", "en": "A cell Peclet number above 1 without stabilization: the solution may oscillate.", "ko": "안정화 없이 셀 Péclet 수가 1을 넘음: 해가 진동할 수 있음.", "raised_by": ["simcase.conjugate_heat2d", "simcase.conjugate_heat3d", "simcase.species_transport2d"]},
   "W-CELL-PECLET-P1-SUPG": {"severity": "warning", "en": "A cell Peclet number above 1 with P1 and SUPG: accuracy is lost where the temperature has curvature.", "ko": "P1과 SUPG에서 셀 Péclet 수가 1을 넘음: 온도가 휘는 곳에서 정확도를 잃음.", "raised_by": ["simcase.conjugate_heat2d", "simcase.conjugate_heat3d"]},
+  "W-PLATE-THICK": {"severity": "warning", "en": "A plate too thick for plate theory, for the length between its held sides.", "ko": "잡은 변 사이의 길이에 비해 판이 너무 두꺼워 판 이론이 맞지 않음.", "raised_by": ["simcase.mechanics_shell"]},
   "W-PLATE-MESH": {"severity": "warning", "en": "A plate's mesh is too coarse, or its cells too long, for its deflection or its moments.", "ko": "판의 메시가 너무 거칠거나 칸이 너무 길어 처짐이나 모멘트가 틀림.", "raised_by": ["simcase.mechanics_shell"]},
   "W-FORCE-BALANCE": {"severity": "warning", "en": "The supports' force and the loads disagree by more than round-off: do not use the forces of this run.", "ko": "지지의 힘과 하중이 반올림 오차보다 크게 어긋남: 이 실행의 힘을 쓰지 말 것.", "raised_by": ["simcase.mechanics_shell"]},
   "W-TEMPERATURE-OUTSIDE-DATA": {"severity": "warning", "en": "The solved temperature leaves the range of the prescribed and ambient temperatures although no source allows it: the mesh does not resolve a layer.", "ko": "열원이 허용하지 않는데도 푼 온도가 지정·주변 온도의 범위를 벗어남: 메시가 얇은 층을 풀지 못함.", "raised_by": ["simcase.conjugate_heat2d", "simcase.conjugate_heat3d", "simcase.buoyant2d", "simcase.low_mach_buoyant2d"]},
@@ -4874,9 +4878,9 @@
    "domain": null,
    "band": null,
    "places": ["document", "api", "result"],
-   "qualifiers": {"role": ["modal", "missing_mass", "static", "rms"], "statistic": ["maximum", "minimum"], "component": ["xx", "yy", "zz", "xy", "yz", "xz", "rr", "rz", "hoop"]},
+   "qualifiers": {"role": ["modal", "missing_mass", "static", "rms", "corner"], "statistic": ["maximum", "minimum"], "component": ["xx", "yy", "zz", "xy", "yz", "xz", "rr", "rz", "hoop"]},
    "name_rank": {"maximum_stress": ["scalar"]},
-   "name_complex": {"maximum_stress": false, "minimum_stress": false, "modal_stress": false, "missing_mass_stress": false, "static_stress": false, "rms_stress": false},
+   "name_complex": {"maximum_stress": false, "minimum_stress": false, "modal_stress": false, "missing_mass_stress": false, "static_stress": false, "rms_stress": false, "corner_stress": false},
    "statistic_definitions": {"maximum_stress": {"en": "Largest absolute in-plane Cartesian stress component over elements.", "ko": "요소들에 걸친 면내 직교 응력 성분의 절댓값 가운데 가장 큰 값."}},
    "symbols": ["sigma_stress"],
    "description": {"en": "Cauchy stress.", "ko": "코시 응력."}

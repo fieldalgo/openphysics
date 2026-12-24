@@ -6,7 +6,7 @@ from pathlib import Path
 
 import pytest
 
-from simcase import Document, examples, run
+from simcase import Document, DocumentError, examples, run
 
 PAGES = [Path(__file__).parents[2] / p for p in ("docs/packages/simcase/mechanics_shell.md",
                                                 "docs/locales/ko/pages/packages/simcase/mechanics_shell.md")]
@@ -48,3 +48,39 @@ def test_the_report_names_the_sides_that_are_free():
     assert "supports left simply_supported, right simply_supported; free: bottom, top" in Document.from_dict(shelf).summary()
     square = Document.from_dict(examples.document("plate_mindlin_square")).summary()
     assert "free" not in square
+
+
+def shelf(size=(800, 250), **physics):
+    document = examples.document("plate_shelf_two_supports")
+    document["geometry"]["domain"].update(xmax=size[0], ymax=size[1])
+    document["physics"]["shelf"].update(physics)
+    return Document.from_dict(document)
+
+
+def test_the_report_says_the_load_and_which_sides_are_which():
+    """A longer board under the same pressure carries more: the report shows it."""
+    text = shelf().summary()
+    assert "gauge_pressure 981 Pa over 0.2 m^2 = 196.2 N, the weight of 20.01 kg" in text
+    assert "left and right are the two sides of 0.25 m, bottom and top those of 0.8 m" in text
+    assert "over 0.3 m^2 = 294.3 N, the weight of 30.01 kg" in shelf((1200, 250)).summary()
+
+
+@pytest.mark.parametrize("size, physics, warns", [
+    ((800, 250), {"thickness": "18 m"}, True), ((0.8, 0.25), {}, True),              # metres for millimetres, either way
+    ((800, 250), {"supports": {"bottom": REST, "top": REST}, "thickness": "130 mm"}, True),
+    ((800, 250), {"supports": {"bottom": REST, "top": REST}, "thickness": "120 mm"}, False),
+    ((800, 250), {}, False), ((800, 30), {}, False)])                               # a narrow board on its ends is a beam
+def test_a_plate_too_thick_for_its_span_warns(size, physics, warns):
+    result = run(shelf(size, **physics), verbose=False)
+    assert ("W-PLATE-THICK" in [d.code for d in result.doc.diagnostics]) == warns
+    if size == (800, 30):
+        assert result.summary()["maximum_displacement"]["value"] == pytest.approx(HELD[0][1], rel=0.02)
+
+
+@pytest.mark.parametrize("physics, words", [
+    ({"gauge_pressure": "981 N/m^2"}, "1 Pa. As written it is 981 Pa"), ({"gauge_pressure": "100 kg/m^2"}, "multiply the number by 9.81"),
+    ({"supports": {"left": "pinned"}}, 'write "simply_supported"'), ({"supports": {"left": "fixed"}}, 'write "clamped"'),
+    ({"supports": {"left": "free"}}, "leave the side out")])
+def test_other_words_are_answered_with_the_ones_to_write(physics, words):
+    with pytest.raises(DocumentError, match=re.escape(words)):
+        shelf(**physics)
