@@ -2968,7 +2968,7 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     for name in VISCOELASTIC_FLOW_MENUS:
         assert "api" in units.quantity(name).places, name
     # galerkin.semiconductor's small-signal analysis adds the eight bases of SMALL_SIGNAL_MENUS and
-    # SMALL_SIGNAL_OUTPUT_ONLY (all outputs): 799 and 1055 until then.
+    # SMALL_SIGNAL_OUTPUT_ONLY (all outputs): 833 and 1093 until then.
     assert units.quantity("corner_frequency").places == ("result",)
     assert len(units._ENTRIES) == 854 and len(names) == 9999
 
