@@ -240,7 +240,7 @@
 | `seepage` | `{이름: {nodes, active_nodes, first_active_time}}` |
 | `ponding`, `engine_warnings` | 아래의 경고와 그 수치 |
 | `front_resolution`, `front_conductivity_ratio`, `front_resolution_judged`, `front_resolution_note` | 엔진의 두 전선 척도(보고만 하고 판단하지 않음); `front_resolution_judged`는 해상도 점검 뒤에만 `true`; 불포화 흙으로 물이 들면 알림이 있음 |
-| `resolution_check` | `resolution_check: true`일 때: `{applicable, coarse, refined, relative_change, evaporated_coarse, evaporated_refined, evaporated_relative_change, runoff, compared, largest_change, refined_nodes, refined_steps}`(비교한 양; `runoff`는 `{name: {coarse, refined, relative_change}}`), 또는 `{applicable: false, reason}` |
+| `resolution_check` | `resolution_check: true`일 때: `{applicable, coarse, refined, relative_change, evaporated_coarse, evaporated_refined, evaporated_relative_change, runoff, head_change, head_scale, compared, changes, not_judged, quantity, resolved, refined_nodes, refined_steps}`(비교한 양, 이름으로; `runoff`는 `{name: {coarse, refined, relative_change}}`, 사후, 검토 R1), 또는 `{applicable: false, reason}` |
 | `engine_options` | 쓴 선택 사항 |
 | `atmospheric` | `atmospheric_boundary`가 있을 때: `{이름: {nodes, ponded_nodes, limited_nodes, potential_inward_volumetric_flow_rate_per_depth, runoff_volumetric_flow_rate_per_depth, unmet_evaporation_volumetric_flow_rate_per_depth, runoff_fluid_volume_per_depth}}`: 시각마다의 개수, 잠재 유입·유출·증발 부족분(m²/s)과 누적 유출(m²). 이름의 바깥 유량은 실제 유입(잠재 − 유출 + 부족분)의 음수 |
 | `water_level` | `water_level_elevation`가 있을 때: `{이름: {held_nodes, seepage_nodes, seepage_volumetric_flow_rate_per_depth, active_nodes}}`, 이름의 유출 중 침출 부분 |
@@ -259,7 +259,7 @@
 |---|---|---|
 | `I-DEFAULT-BOUNDARY` | 어느 키도 이름 붙이지 않은 변이나 태그 | `physics.<n>.<변>` |
 | `W-RICHARDS-PONDING` | 비나 유속 이름을 지나는 침투가 위를 향한 변의 수두를 `10 × head_tolerance` 위로 올림(엔진의 규칙; 유속이 0이거나 아래에서 넣거나 우물 벽으로 넣으면 나오지 않음) | `physics.<n>.rainfall_rate.<이름>` 또는 `….inward_volumetric_flux.<이름>` |
-| `W-RICHARDS-RESOLUTION` | `resolution_check: true`일 때, 다듬은 해석에서 침투량이나 증발량, 또는 대기 이름의 유출(사후, 검토 R1)이 5 %보다 많이 바뀜 | `physics.<n>.resolution_check` |
+| `W-RICHARDS-RESOLUTION` | `resolution_check: true`일 때, 다듬은 해석에서 침투량이나 증발량, 대기 이름의 유출(사후, 검토 R1), 또는 (정상) 압력 수두가 5 %보다 많이 바뀜 | `physics.<n>.resolution_check` |
 | `W-RICHARDS-HEAD-NOT-LEVEL` | `g_hat` 방향 높이가 `10 × head_tolerance`보다 넓게 걸친 이름에 지정 수두: 높이에 걸친 값 하나는 웅덩이도 지하수면도 아님 | `physics.<n>.prescribed_pressure_head.<이름>` |
 | `I-RICHARDS-SUBSTEPS` | 어떤 단계를 하위 단계로 나누어 풂 | `physics.<n>` |
 | `I-RICHARDS-FRONT-NOT-JUDGED` | 불포화 흙으로 물이 들고 `resolution_check`를 주지 않음(사후, 검토 4) | `physics.<n>` |
@@ -288,12 +288,26 @@ resolution_check". 물 수지는 이 오차를 드러내지 않습니다. `resol
 
 점검은 침투량을 비교합니다: 물을 받아들이는 지정 수두 이름들의 마지막 시각 누적 유입(정상: 그들의 유입률)입니다.
 `resolution_check: {coarse, refined, relative_change}`를 보고합니다.
-- 유속이나 비는 유입을 지정하므로 비교하지 않습니다. 유입이 모두 지정된 해석은 이유와 함께 `not applicable`을
-  보고하고 한 번만 풉니다. 이 점검은 지정 유속 아래의 전선을 보지 못합니다. 그곳의 오차는 얼마나 들어오는가가 아니라
-  물이 어디로 가는가에 있습니다.
-- 지정 수두 이름이 하나이고 자유 배수나 침출면이 없는 정상 해석도 `not applicable`을 보고합니다(사후, 검토 6): 그 이름의
+- 유속이나 비는 유입을 지정하므로 비교하지 않습니다. 유입이 모두 지정된 과도 해석은 판정하지 않으며("not judged: the
+  infiltrated amount is fixed by the given flux ...") 한 번만 풉니다. 이 점검은 지정 유속 아래의 전선을 보지 못합니다. 그곳의
+  오차는 얼마나 들어오는가가 아니라 물이 어디로 가는가에 있습니다. 두 메시 사이 함수량의 이동을 측정했지만 가르지
+  못하므로(10칸에서 변화 2.9 %와 1.9 %, 오차 54 %와 31 %) 그곳에서는 아무것도 비교하지 않습니다. 그 이유는 대신 할
+  일을 밝힙니다: 한 번씩 다듬은 세 메시에서 전선의 깊이를 비교하거나, 비를 `atmospheric_boundary`에 두면 그 유출과 숨은
+  비(`W-RICHARDS-STEP-PEAK`)를 판단합니다.
+- 지정 수두 이름이 하나이고 자유 배수나 침출면이 없는 정상 해석은 침투량을 비교하지 않습니다(사후, 검토 6): 그 이름의
   유입은 어떤 메시에서도 주어진 유속과 같습니다. 이 규칙 전에는 한계 가까운 정상 증발이 3.5e-14의 변화를 보고했는데
   윗면 수두는 38 % 틀렸습니다(위의 *한계 가까운 정상 증발*).
+- **정상 해석은 압력 수두도 봅니다**(코드 전에 등록; lab 연구 `openphysics-simcase-richards2d`의 `two-mesh-head.md`):
+  해석 절점에서 수두의 가장 큰 변화(다듬은 장을 그곳에 보간; 두 배로 나눈 직사각형에서는 다듬은 절점)를 그곳에서 다듬은
+  수두의 범위로 나눈 값이며, 범위는 가장 큰 `|h|`의 1e-3 이상입니다(요소가 정확히 담는 균일 흐름은 그러면 판정하지 않음).
+  판정은 [두 메시 비교](comparing_two_meshes.md)의 공용 판정입니다. 1e-9보다 적게 바뀌는 양은 판정하지 않고, 가장 많이
+  바뀌는 양이 같은 5 %에 대해 정합니다. 개발 경우(지하수면 위 실트와 롬, 층상 기둥 둘, 단위 경사 배수, 영역 메시)에서
+  수두 오차는 그 변화의 1.3–3.8배였고, 5 %는 10 % 넘게 틀린 메시를 모두 경고하며 5 % 안의 메시는 경고하지 않습니다.
+  실행 전에 판정을 적은 따로 둔 경우 여섯에서 성립합니다. 두 흙을 지나는 증발(오차 0.7 %), 두 수위 사이의 댐(0.4 %),
+  롬 위 모래(5.0 %), 점토 렌즈(0.5 %)는 조용하고, 정수압 기둥은 판정하지 않으며, 2 m에서 증발하는 점토 롬은 변화 100 %로
+  경고됩니다(여덟 배 고운 기준에 정상 상태가 없어 오차는 모름). 38 % 틀린 정상 증발은 이제 경고됩니다. 과도 해석은 수두를
+  보지 않습니다. 움직이는 전선은 `h`에서 거의 계단이라, 그 수두는 해상 여부와 관계없이 모든 메시에서 범위의 약 0.6만큼
+  바뀝니다(−3 m에서 5–80칸의 롬).
 - 다듬은 메시가 더 촘촘하지 않으면(기하가 메시를 정할 때 절점이 1.5배보다 적으면) 그 키에서 `E-DOMAIN`으로
   거부합니다.
 - 사후(검토): 해가 유입을 정하는 이름은 지정 수두, 수위, 대기 이름입니다(담수되는 면은 흙이 받는 만큼 받음: 검토의
@@ -374,7 +388,7 @@ may be off by about 2 to 3 times this change"를 덧붙입니다(요약의 `reso
 | K9b | 닫힌 기둥에 2 Ks의 비로 `W-RICHARDS-PONDING`; 예제와 바닥으로 위로 넣는 유속에서는 없음 | 그 경로에서 나옴; 없음 | 8단계에서 나오고(가장 큰 수두 0.455 m) 유속이 여전히 강제되므로 그곳의 수두는 물리적이지 않으며 아무것도 추정하지 않는다고 밝힘; 두 경우 모두 없음 |
 | K9c | `I-RICHARDS-SUBSTEPS`는 그 규칙이 성립할 때만, 요약 본문의 전선 알림은 불포화 흙으로 물이 들 때만, 모든 과도 문서와 VG2D-D에서 | 있음 ⇔ 규칙 | 성립: 성긴 건조 기둥과 예제에 전선 알림이 있음; `W-RICHARDS-FRONT` 없음; VG2D-D(삼각형 3651개)는 첫 단계를 하위 단계 4개로 나누고 하위 단계 알림을 담음 |
 | FN, RS(사후, 검토 4) | 예제에 `I-RICHARDS-FRONT-NOT-JUDGED`가 있고 정지한 기둥에는 없으며, 그 기둥의 `fluid_balance_residual`은 1e-6 이하(엔진의 척도 하한 전에는 −1.0); `left`의 비에 `I-RICHARDS-RAIN-SIDEWAYS` | 있음 ⇔ 규칙; 그 이름에서 | 성립 |
-| RC12, CV1(사후, 검토 6) | `resolution_check`를 준 정상 증발; 바닥에 지하수면이 있는 둥근 렌즈와 둥근 빈 곳, 정상은 `h = 0`에서, 과도는 `h = −y`에서 시작 | not applicable, 경고 없음; `max |h + y|` ≤ 1e-8 m, 빈 곳에 절점 없음 | 성립; 1.0e-15와 1.1e-16 m |
+| RC12, CV1(사후, 검토 6) | `resolution_check`를 준 정상 증발; 바닥에 지하수면이 있는 둥근 렌즈와 둥근 빈 곳, 정상은 `h = 0`에서, 과도는 `h = −y`에서 시작 | 침투량은 비교하지 않음(두 메시 수두 전: not applicable, 경고 없음; 이제 수두로 경고, 변화 18 %); `max |h + y|` ≤ 1e-8 m, 빈 곳에 절점 없음 | 성립; 1.0e-15와 1.1e-16 m |
 | G | 예제와 K1b를 같은 프로세스에서 두 번, 새 프로세스에서 한 번 | 동일 | 동일 |
 
 예제는 300 s 단계 72개를 나눈 단계 없이 풉니다. `right`의 침출 절점 5개가 처음에 활성이고, 다음에 2개, 25분부터
