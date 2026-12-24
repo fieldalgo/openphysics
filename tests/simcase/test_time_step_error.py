@@ -163,3 +163,56 @@ def test_a_switch_between_steps_and_one_under_bdf2_are_refused():
         time_error(t, y, switches=[0.55])
     with pytest.raises(ValueError, match="BDF2"):
         time_error(t, y, switches=[t[5]], scheme="bdf2")
+
+
+def electrothermal(kind, times, **entry):
+    """A 1 mm x 1 mm x 4 mm bar, 300 K at z0, heated by its current; its slowest decay takes 4 L^2 rho c / (pi^2 k) = 6.5 s."""
+    bar = {"electrical_conductivity": "1e5 S/m", "thermal_conductivity": "2 W/(m K)", "volumetric_heat_capacity": "2e6 J/(m^3 K)"}
+    if kind == "joule":
+        drive = {"prescribed_electric_potential": {"z0": "0 V", "z1": "30 mV"}}
+    else:
+        drive = {"prescribed_electric_potential": {"z0": "0 V"}, "inward_current": {"z1": "0.8 A"}}
+        bar["seebeck_coefficient"] = "2e-4 V/K"
+    return {"openphysics": "0.3", "name": "bar", "materials": {"m": bar}, "mesh": {"element_size": "0.5 mm"},
+            "physics": {"p": {"type": f"{kind}.transient3d", "initial_temperature": "300 K", "prescribed_temperature": {"z0": "300 K"},
+                              "iteration": {"temperature_tolerance": "1e-6 K"}, **drive, **entry}},
+            "study": {"type": "transient", "time": {"unit": "s", "values": [float(t) for t in times]}},
+            "geometry": {"version": 1, "components": {"c": {
+                "dimension": "3d", "length_unit": "mm", "background": {"material": None},
+                "domain": {"xmin": 0, "xmax": 1, "ymin": 0, "ymax": 1, "zmin": 0, "zmax": 4},
+                "features": [{"name": "s", "type": "layers", "z0": 0, "layers": [{"name": "l", "thickness": 4, "material": "m"}]}]}}}}
+
+
+def told(data):
+    result = run(Document.from_dict(data), verbose=False)
+    return result, [d for d in result.summary()["diagnostics"] if d["code"] == CODE]
+
+
+@pytest.mark.parametrize("kind", ["joule", "thermoelectric"])
+def test_the_electrothermal_documents_warn_about_long_steps_only(kind):
+    """Joule and thermoelectric transients are heat histories too: 4 steps of 3 s against the same history in 8 times as many."""
+    coarse, note = told(electrothermal(kind, np.linspace(0, 12, 5)))
+    fine, _ = told(electrothermal(kind, np.linspace(0, 12, 33)))
+    off = np.abs(coarse.temperature-fine.temperature[::8]).max()/np.ptp(coarse.temperature)
+    assert off > 0.05 and [d["path"] for d in note] == ["study.time"]
+    assert float(note[0]["message"].split("(")[1].split(" of")[0]) > off
+    assert told(electrothermal(kind, np.geomspace(1, 13, 90)-1))[1] == []
+
+
+@pytest.mark.parametrize("kind, entry", [
+    ("joule", {"electric_potential_window": ["0 s", "6 s"]}),
+    ("thermoelectric", {"inward_current": {"z1": {"times": {"unit": "s", "values": [0, 6]}, "values": {"unit": "A", "values": [0.8, 0]}}}})])
+def test_the_sums_start_again_where_the_current_is_switched(kind, entry, monkeypatch):
+    from simcase import time_step_error
+    given, kept = [], time_step_error.time_step_note
+    monkeypatch.setattr(time_step_error, "time_step_note", lambda *a, **k: given.append(k["switches"]) or kept(*a, **k))
+    told(electrothermal(kind, [0, 2, 4, 6, 8, 10], **entry))
+    assert [6.0 in list(s) for s in given] == [True]
+
+
+def test_the_pulse_cooling_example_steps_finely_enough():
+    """Its first steps were 5 % of the temperature range off after the pulse, without a word."""
+    import json
+    from pathlib import Path
+    example = Path(__file__).resolve().parents[2]/"examples"/"simcase"/"thermoelectric_pulse_cooling.json"
+    assert told(json.loads(example.read_text()))[1] == []

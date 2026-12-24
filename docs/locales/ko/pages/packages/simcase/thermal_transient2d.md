@@ -110,7 +110,7 @@ h² ρc/(6 k), 그 가운데 가장 큰 값)도 말합니다. 그런 단계는 �
 
 후진 오일러는 참 이력보다 늦습니다. 늦는 크기는 대략 단계의 절반 × 온도 변화율의 변화율입니다. 풀이는 다시 풀지 않고 자기 단계들에서 절점마다, 시각마다 이 오차를 어림합니다.
 가장 큰 어림이 온도 폭(시작·지정·주위 온도 포함)의 2.5 %를 넘으면 `study.time`에 **`W-TIME-STEP`**을 더해 그 시각, 크기(K), 오차를 약 1 %로 줄일 단계를 알립니다.
-해는 바꾸지 않습니다. [`thermal.transient3d`](thermal_transient3d.md)와 영역 문서도 같습니다. 연성·Joule·상변화 문서는 하지 않습니다.
+해는 바꾸지 않습니다. [`thermal.transient3d`](thermal_transient3d.md), 영역 문서, [`joule.transient3d`](joule_transient3d.md#한계), [`thermoelectric.transient3d`](thermoelectric3d.md#과도)도 같습니다. 연성·상변화 문서는 하지 않습니다.
 
 `simcase.time_step_error.time_error(time, values, scheme="backward_euler")`는 모든 단계를 담은 저장 이력이면 무엇이든 받아, 값마다 시각마다 어림(계산값 빼기 참값)을 돌려줍니다.
 `scheme="bdf2"`는 후진 오일러 한 단계 뒤의 BDF2입니다. 구동이 일정하면 어느 시각의 오차는 그때의 y″ × 그때까지의 Σh²/2이고, y″는 이웃한 단계의 변화율 차로 구합니다.
