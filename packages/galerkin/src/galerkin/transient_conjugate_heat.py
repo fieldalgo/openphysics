@@ -129,7 +129,8 @@ class TransientConjugateHeatResult(ResultSurface):
     advective_heat_per_depth and balance_closure_heat_per_depth. accepted_steps, rejected_steps (adaptive steps;
     they include the probe_cut_steps, the steps the time-data probe cut); time_step_limit (K,) s, the bound of the
     steps in each output interval (a fixed run without time_step_limit: the interval); factorization_count: the
-    sparse LU factorizations made.
+    sparse LU factorizations made. peclet_number (M,): each triangle's cell Peclet number rho_c |u| h / (2 k), as
+    galerkin.conjugate_heat defines it, the largest over the output times.
     """
 
     time: np.ndarray
@@ -160,12 +161,13 @@ class TransientConjugateHeatResult(ResultSurface):
     probe_cut_steps: int
     time_step_limit: np.ndarray
     factorization_count: int
+    peclet_number: np.ndarray
 
     coordinate_system = "cartesian"
     BASIS = "planar"
     UNITS = MappingProxyType({
         "time": "s", "temperature": "K", "step_size": "s", "time_step_limit": "s", "temperature_excursion": "K",
-        "initial_prescribed_mismatch": "K", **{name: "J/m" for name in _TOTALS},
+        "initial_prescribed_mismatch": "K", "peclet_number": "1", **{name: "J/m" for name in _TOTALS},
         **{name: "W/m" for name in (
             "heat_storage_rate_per_depth", "generated_heat_rate_per_depth", "reaction_heat_rate_per_depth",
             "outward_prescribed_heat_rate_per_depth", "outward_convective_heat_rate_per_depth",
@@ -636,12 +638,22 @@ class _System:
         stream = self.stream(u_local)
         if not self.supg:
             return np.zeros(len(self.t)), stream
+        speed, h_stream = self.streamline(u_local)
+        return _tau(speed, h_stream, self.rho_c, self.k, self.order), stream
+
+    def streamline(self, u_local):
+        """(speed (T,), streamline length h (T,)) of each triangle at its centroid, as galerkin.conjugate_heat."""
         centroid = _p2.basis(np.full((1, 3), 1.0 / 3.0))[0]
         u_c = np.einsum("i,tic->tc", centroid, u_local)
         speed = np.linalg.norm(u_c, axis=1)
         projected = np.abs(np.einsum("tc,tac->ta", u_c, self.grad)).sum(axis=1)
         h_stream = np.where(projected > 0, 2 * speed / np.where(projected > 0, projected, 1.0), 0.0)
-        return _tau(speed, h_stream, self.rho_c, self.k, self.order), stream
+        return speed, h_stream
+
+    def peclet(self, time):
+        """(T,) the cell Peclet number rho_c |u| h / (2 k) at ``time``, as galerkin.conjugate_heat."""
+        speed, h_stream = self.streamline(self.u_local(time))
+        return np.where(self.k > 0, self.rho_c * speed * h_stream / (2 * self.k), 0.0)
 
     def supg_mass(self, weight):
         tau, stream_w = weight
@@ -1042,7 +1054,8 @@ def solve_transient_conjugate_heat(mesh, *, thermal_conductivity, volumetric_hea
         initial_prescribed_mismatch=mismatch, **{name: float(np.dot(rows[:, i], sizes)) for i, name in enumerate(
             _TOTALS)},
         accepted_steps=accepted, rejected_steps=rejected, probe_cut_steps=cut, time_step_limit=ro(bounds),
-        factorization_count=stepper.factorizations)
+        factorization_count=stepper.factorizations,
+        peclet_number=ro(np.max([system.peclet(float(t)) for t in times], axis=0)))
 
 
 def _row(system, M, T0, T1, h, step_residual, parts):
