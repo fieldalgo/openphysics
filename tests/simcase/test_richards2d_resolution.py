@@ -160,7 +160,7 @@ def test_rc4_without_the_key_the_run_is_unchanged():
         a.pop(key, None), b.pop(key, None)
     assert json.dumps(a, sort_keys=True, default=str) == json.dumps(b, sort_keys=True, default=str)
     assert np.array_equal(plain.solved.pressure_head, off.solved.pressure_head)
-    assert "front resolution not judged" in "\n".join(plain.result_lines())
+    assert "the water that entered at 'top' is estimated to be about" in "\n".join(plain.result_lines())
 
 
 def test_rc5_the_refined_document_is_the_stated_one():
