@@ -1,0 +1,18 @@
+{
+ "durations": {
+  "seconds": {
+   "tests/simcase/test_fit_correlated.py": 511.1
+  }
+ },
+ "slow_tests": {
+  "tests": {
+   "tests/simcase/test_fit_correlated.py::test_c13_the_moment_approximation_at_4000_to_5000_rows[4000]": 39.5,
+   "tests/simcase/test_fit_correlated.py::test_c13_the_moment_approximation_at_4000_to_5000_rows[5000]": 81.8,
+   "tests/simcase/test_fit_correlated.py::test_c2_in_1000_draws": 52.5,
+   "tests/simcase/test_fit_correlated.py::test_c3c_all_configurations_together": 40.5
+  },
+  "other_tests_seconds": {
+   "tests/simcase/test_fit_correlated.py": 296.9
+  }
+ }
+}
