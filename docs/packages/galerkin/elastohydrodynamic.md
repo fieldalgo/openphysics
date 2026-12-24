@@ -3,7 +3,7 @@
 **English** | [한국어](../../locales/ko/pages/packages/galerkin/elastohydrodynamic.md)
 
 `galerkin.elastohydrodynamic` computes the oil film between two cylinders pressed together so hard that they deform and the oil thickens: roller bearings, gear teeth, cams. It gives the
-film thickness, the pressure with its spike near the outlet, and the friction, for a prescribed load per metre of depth. SI units. For a ball or an ellipse see the [point contact](elastohydrodynamic_point.md), for films between stiff walls [thin-film flow](thin_film.md).
+film thickness, the pressure with its spike near the outlet, and the friction, for a prescribed load per metre of depth. SI units. For a ball or an ellipse see the [point contact](elastohydrodynamic_point.md), for walls that slide or roll fast and heat the oil the [line contact with heat](thermal_elastohydrodynamic.md), for films between stiff walls [thin-film flow](thin_film.md).
 
 ```python
 from galerkin.elastohydrodynamic import RoelandsViscosity, solve_line_contact
@@ -103,7 +103,7 @@ At each stage 30 % of the nodes are shared out evenly over the rises and falls o
 ## Limits
 
 - One line contact, steady ([circular and elliptic contacts](elastohydrodynamic_point.md) have their own solver). No start, stop or impact, no waviness or roughness.
-- No heat, no shear thinning, no limiting shear stress: do not use the friction of a sliding contact.
+- No heat (see the [line contact with heat](thermal_elastohydrodynamic.md)), no shear thinning, no limiting shear stress: do not use the friction of a sliding contact.
 - Bodies of any other shape than a half-space, coatings and plastic deformation are not covered.
 
 COMSOL covers several of these. Its examples include a bearing whose shaft and housing are solids of any shape and a sphere pushed at an elastic wall in time, and users' papers add heat and shear thinning. Its documentation was not read for this comparison.
