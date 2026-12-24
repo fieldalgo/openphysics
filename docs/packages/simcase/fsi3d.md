@@ -276,6 +276,25 @@ and the two shares do not add up to the residual there: the four walls carry 663
 the momentum flux leaves at 0.5 m cells, and 687.0 N of 696.1 N at 0.25 m. The gap falls with the cells (34 N, then
 9.1 N). In the channel, whose sides are symmetry planes, no walls meet, and the balance closes (2.0e-7).
 
+### Coupling iterations against the solid's stiffness
+
+Post hoc (measured after the gates, not a gate): the plate example with the solid's Young's modulus over two decades,
+the default coupling (IQN-ILS, relative tolerance 1e-8) and `"direct"`. The count is the coupling iterations of the
+load step, the first evaluation included. The added-mass number is M = (ρ_f / ρ_s)(L / t), with L = √(wetted area)
+and t = 2 V / wetted area of the half plate (0.12 m², 0.004 m³: L 0.346 m, t 0.0667 m), taken with ρ_s = ρ_f.
+
+| E (Pa) | coupling iterations | last change | u_x(A) (m) | largest \|d\| (m) | M |
+|---|---|---|---|---|---|
+| 1.4e5 | 4 | 2.1e-9 | 4.479e-4 | 7.66e-4 | 5.2 |
+| 4.43e5 | 4 | 6.8e-11 | 1.417e-4 | 2.42e-4 | 5.2 |
+| 1.4e6 (the example) | 4 | 7.7e-11 | 4.482e-5 | 7.66e-5 | 5.2 |
+| 4.43e6 | 3 | 5.8e-9 | 1.418e-5 | 2.42e-5 | 5.2 |
+| 1.4e7 | 3 | 5.8e-10 | 4.482e-6 | 7.66e-6 | 5.2 |
+
+The steady coupling does not depend on the solid's density. M is the same in every row for that reason: it names
+the density ratio that a transient coupling of this plate would meet, not a property of these steady runs. Here the
+displacement scales as 1/E (the linear range), and the count stays at 3 to 4 over the two decades.
+
 ## Limits
 
 - One fluid and one solid material. Constant properties. Steady states only.
