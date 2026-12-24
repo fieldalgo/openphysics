@@ -78,6 +78,44 @@ def test_a_plane_bar(change, warned):
     assert all("linear triangles" in d.message for d in found)
 
 
+def pressed(cells, nu, block=False, **physics):
+    """A cantilever 20 x 1 mm pressed at 0.95 of its length by a cylinder of 5 mm, or a block 6 x 1 mm on a held bottom by one of 20 mm."""
+    length, radius, centre, depth = (6.0, 20.0, 3.0, 0.02) if block else (20.0, 5.0, 19.0, 0.05)
+    held = {"bottom" if block else "left": {"x": "0 mm", "y": "0 mm"}}
+    return {"openphysics": "0.3", "name": "pressed", "materials": {"m": {"youngs_modulus": "200 GPa", "poisson_ratio": nu}},
+            "geometry": {"version": 1, "components": {"body": {
+                "dimension": "2d", "length_unit": "mm", "depth": None, "background": {"material": "m"}, "features": [],
+                "domain": dict(xmin=0, xmax=length, ymin=0, ymax=1)}}},
+            "physics": {"p": {"type": "mechanics.contact2d", "plane": "strain" if block else "stress", "prescribed_displacement": held,
+                              "contact": {"top": {"slave": "top", "rigid_cylinder": {
+                                  "center": [f"{centre} mm", f"{1 + radius} mm"], "radius": f"{radius} mm",
+                                  "displacement": ["0 mm", f"{-depth} mm"]}}}, **physics}},
+            "mesh": {"element_size": f"{1/cells:.9g} mm"}}
+
+
+def test_a_beam_pressed_by_a_cylinder():
+    """The force over that of Timoshenko's beam: 2.4 with one element through the thickness, 1.02 with 8."""
+    beam = 19e-3**3/(3*200e9*1e-9/12) + 19e-3/(5/6*200e9/2.6*1e-3)
+    for cells, wrong in ((1, True), (8, False)):
+        result = run(Document.from_dict(pressed(cells, 0.3)), verbose=False)
+        ratio = abs(result.fields["contact_force_per_depth"][:, 1].sum())*beam/0.05e-3
+        found = [d for d in result.doc.diagnostics if d.code == "W-P1-LOCKING"]
+        assert ratio > 2 if wrong else ratio == pytest.approx(1, abs=0.04)
+        assert len(found) == wrong
+        assert all(d.path == "mesh.element_size" and "Use a smaller element size, at least 8 cells" in d.message for d in found)
+
+
+def test_a_nearly_incompressible_block_pressed_by_a_cylinder():
+    path = {"sliding": "large", "load_path": {"translation": {"top": [["0 mm", "-0.02 mm"], ["0 mm", "-0.001 mm"]]}}}
+    document = pressed(3, 0.49, block=True, **path)
+    del document["physics"]["p"]["contact"]["top"]["rigid_cylinder"]["displacement"]
+    [found] = locking(document)
+    assert "nearly incompressible (poisson_ratio 0.49)" in found.message
+    document["materials"]["m"]["poisson_ratio"] = 0.3
+    document["mesh"]["element_size"] = "0.1 mm"
+    assert not locking(document)
+
+
 def test_accept_acknowledges_it():
     data = plate([10, 1])
     data["physics"]["plate"]["accept"] = {"W-P1-LOCKING": "a coarse first look"}
