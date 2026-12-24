@@ -497,10 +497,19 @@ fn replay_keyed(
         return Ok(taken.into_iter().flatten().map(Ok).collect());
     }
     let requests = requests.map(|r| r.into_iter().zip(&taken).filter(|(_, t)| t.is_none()).map(|(r, _)| r).collect::<Vec<_>>());
-    // the model kept for another size
-    if let (Some(requests), Some(place)) = (&requests, &place) {
-        if let Some(model) = place.take(&conditions, &others, &sizes) {
-            return Ok(placement::model_replies(&model, requests, taken, &kept, &conditions, &others));
+    // the model kept for another size, or for a change that is not of the geometry
+    if let Some((place, model)) = place.as_ref().and_then(|p| Some((p, p.take(&conditions, &others, &sizes)?))) {
+        match &requests {
+            Some(requests) if model.is_meshable() => {
+                let prepared = model.is_prepared();
+                let mut replies = placement::model_replies(&model, requests, taken, &kept, &conditions, &others);
+                if !prepared && model.is_prepared() {
+                    place.keep(&model, &mut replies);
+                }
+                return Ok(replies);
+            }
+            None if model.has_faces(pending.iter().flat_map(|(_, _, u)| &u.candidates)) => return Ok(vec![model.drawn()]),
+            _ => {}
         }
     }
     let mut sketches = sketch::Sketches::default();
@@ -741,7 +750,8 @@ fn main() {
             limit_request(started, &doc);
             // a reply with a survey is not kept: the survey is not part of the key
             let (kept, place) = match (&requests, &survey) {
-                (Some(asked), None) => (asked.iter().map(|r| mesh_input::MeshInput::of(geometry.as_ref(), Some(r))).collect(), model::Place::of(geometry.as_ref(), requests.as_ref())),
+                (Some(asked), None) => (asked.iter().map(|r| mesh_input::MeshInput::of(geometry.as_ref(), Some(r))).collect(), model::Place::of(geometry.as_ref(), doc.kind == document::Kind::Assembly)),
+                (None, None) => (Vec::new(), model::Place::of(geometry.as_ref(), doc.kind == document::Kind::Assembly)),
                 _ => (Vec::new(), None),
             };
             Ok((doc, keys, kept, place))
