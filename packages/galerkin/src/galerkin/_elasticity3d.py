@@ -415,6 +415,19 @@ def load_vector(value, label, complex_amplitude=False):
     return vector
 
 
+def body_force_rows(value, count, label="body_force_density", complex_amplitude=False):
+    """A constant body force (3,) as ``load_vector`` gives it, or one per tetrahedron (count, 3) in N/m^3, broadcast
+    to (count, 1, 3) against a tetrahedron's nodes; a (3,) value keeps its shape (3,), so its loads are those of
+    a constant vector to the bit."""
+    if complex_amplitude or np.ndim(value) != 2:
+        return load_vector(value, label, complex_amplitude)
+    rows = real_array(value, label)
+    if rows.shape != (count, 3):
+        raise ValueError(f"{label} must be a Cartesian vector of three components or one per tetrahedron "
+                         f"({count}, 3), got {rows.shape}")
+    return rows[:, None, :]
+
+
 def traction_geometry(mesh, tag):
     if tag not in mesh.tagged_faces or not len(mesh.tagged_faces[tag]):
         raise ValueError(f"traction requires a nonempty exterior face tag, got {tag!r}")
@@ -485,7 +498,7 @@ def callable_traction_load(nodes, tets, faces, field, *, quadratic):
 def applied_load(mesh, volumes, body_force_density, traction, *, complex_amplitude=False):
     force = np.zeros((mesh.num_nodes, 3), dtype=complex if complex_amplitude else float)
     if body_force_density is not None:
-        body = load_vector(body_force_density, "body_force_density", complex_amplitude)
+        body = body_force_rows(body_force_density, len(mesh.tets), complex_amplitude=complex_amplitude)
         np.add.at(force, mesh.tets, volumes[:, None, None] * body / 4)
     if traction is None:
         return force

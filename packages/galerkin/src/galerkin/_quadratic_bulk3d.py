@@ -8,7 +8,7 @@ import numpy as np
 from scipy import sparse
 
 from . import _anisotropic3d
-from ._elasticity3d import callable_traction_load, elastic_moduli, element_geometry, load_vector
+from ._elasticity3d import body_force_rows, callable_traction_load, elastic_moduli, element_geometry, load_vector
 from .quadratic_mesh3d import QuadraticMesh3D, TET10_EDGES
 
 
@@ -91,7 +91,7 @@ def applied_load(mesh, volumes, body_force_density, traction, *, complex_amplitu
     """(N, 3) consistent nodal forces; ``complex_amplitude`` takes constant phasors."""
     applied = np.zeros(mesh.nodes.shape, dtype=complex if complex_amplitude else float)
     if body_force_density is not None:
-        body = load_vector(body_force_density, "body_force_density", complex_amplitude)
+        body = body_force_rows(body_force_density, len(mesh.tets), complex_amplitude=complex_amplitude)
         weights = volumes[:, None] * _BODY_WEIGHTS
         np.add.at(applied, mesh.tets, weights[:, :, None] * body)
     if traction is not None:

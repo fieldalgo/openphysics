@@ -12,8 +12,10 @@ covering every named material region.
 The `prescribed_displacement` mapping takes `(node, component)` keys and
 displacements in m. Components 0, 1 and 2 denote x, y and z. The constraints
 must eliminate three translations and three rotations on each disconnected
-component. Supply an optional constant Cartesian `body_force_density` in N/m³
-and a `traction` mapping from exterior face tags to constant Cartesian vectors
+component. Supply an optional Cartesian `body_force_density` in N/m³, one
+constant vector `(3,)` or one vector per tetrahedron `(T, 3)` (a NumPy array,
+for instance a density times an acceleration that differs between regions),
+at element order 1 and 2, curved elements included, and a `traction` mapping from exterior face tags to constant Cartesian vectors
 in Pa. Omitted loads are zero. Traction is the force per area applied to the
 body, so it can contribute to a support reaction on a prescribed component.
 
