@@ -249,7 +249,7 @@ def test_a_joined_model_keeps_the_notes_of_its_bodies(models):
 
 def test_units_that_are_refused(models, tmp_path):
     heat, good = models["heat"], dict(model_name="part", input_start={"air": 300.0})
-    for model, path, change, text in ((heat, "a.fmu", dict(version="2.0"), "'2.0' of FMI is not supported"), (heat, "a.zip", {}, "must end in .fmu"),
+    for model, path, change, text in ((heat, "a.fmu", dict(version="1.0"), "'1.0' of FMI is not supported"), (heat, "a.zip", {}, "must end in .fmu"),
                                       (heat, "a.fmu", dict(model_name=" "), "printable text"), (heat, "a.fmu", dict(model_name="x" * 70000), "at most 100 characters, got 70000"), (heat, "a.fmu", dict(input_start=None), r"\['air'\]: they would start at 0 K"),
                                       (heat, "a.fmu", dict(input_start={"wind": 1.0}), r"names \['wind'\]"),
                                       (heat, "a.fmu", dict(input_start={"air": "300"}), "input_start"),
