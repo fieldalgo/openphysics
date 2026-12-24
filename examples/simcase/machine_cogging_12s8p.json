@@ -12,13 +12,13 @@
           {
             "name": "rotor_iron",
             "outer_radius": 20,
-            "radial_divisions": 4,
+            "radial_divisions": 16,
             "material": "iron"
           },
           {
             "name": "magnets",
             "outer_radius": 24,
-            "radial_divisions": 2,
+            "radial_divisions": 8,
             "material": "air",
             "remainder": "interpole",
             "sectors": [
@@ -38,7 +38,7 @@
           {
             "name": "rotor_gap",
             "outer_radius": 25,
-            "radial_divisions": 1,
+            "radial_divisions": 4,
             "material": "air"
           }
         ]
@@ -49,13 +49,13 @@
           {
             "name": "stator_gap",
             "outer_radius": 26,
-            "radial_divisions": 1,
+            "radial_divisions": 4,
             "material": "air"
           },
           {
             "name": "slots",
             "outer_radius": 34,
-            "radial_divisions": 4,
+            "radial_divisions": 16,
             "material": "iron",
             "remainder": "teeth",
             "sectors": [
@@ -74,7 +74,7 @@
           {
             "name": "yoke",
             "outer_radius": 40,
-            "radial_divisions": 2,
+            "radial_divisions": 8,
             "material": "iron"
           }
         ]

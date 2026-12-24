@@ -16,7 +16,8 @@ Pre-registered (fixed before implementation, 2026-12-21; never loosened; amendme
 - M8: the refusals (an odd number of divisions with alternating diagonals added 2026-12-23). M9: two runs in one process and one in a fresh process are bit-identical.
 Documents: (m1) SL (the engine's slotless 4-pole machine) at N = 192 turning at 50 pi rad/s, one pitch per step,
 one electrical period, open circuit; (m2) (m1) without the magnet, still, the winding driven by 1 V through
-0.1 Ohm; (m3) examples/simcase/machine_cogging_12s8p.json (N = 192, one cogging period); (m4) (m1) at N = 96 with
+0.1 Ohm; (m3) examples/simcase/machine_cogging_12s8p.json (N = 192, one cogging period), with the radial
+divisions it had until 2026-12-24, a quarter of today's (``coarse_cogging``); (m4) (m1) at N = 96 with
 10 A, static, 24 angles. The shipped example machine_slotless_4pole.json is (m1) at N = 96.
 Choices fixed before any measurement: (m1) starts from the magnetostatic state (initial_state), so index 0 is the
 open-circuit field M2 judges; M3 judges lambda at every instant and the back-EMF from index 2 on (index 0 has no
@@ -60,6 +61,15 @@ EXAMPLES = ROOT / "examples" / "simcase"
 
 def example(name) -> dict:
     return json.loads((EXAMPLES / f"{name}.json").read_text(encoding="utf-8"))
+
+
+def coarse_cogging() -> dict:
+    """(m3) as registered: the shipped cogging machine with a quarter of its radial divisions."""
+    document = example("machine_cogging_12s8p")
+    for side in ("rotor", "stator"):
+        for layer in document["geometry"]["machine"][side]["layers"]:
+            layer["radial_divisions"] //= 4
+    return document
 
 
 def entry(doc):
@@ -255,7 +265,7 @@ def direct(name, doc, diagonals="alternating"):
 
 def documents():
     tau = 1e-3
-    return {"m1": m1(), "m2": m2(tau=tau), "m3": example("machine_cogging_12s8p"), "m4": m4()}
+    return {"m1": m1(), "m2": m2(tau=tau), "m3": coarse_cogging(), "m4": m4()}
 
 
 # ----------------------------------------------------------------------------- M1
@@ -324,7 +334,7 @@ def test_m4_the_rl_step():
 # ----------------------------------------------------------------------------- M5
 
 def test_m5_cogging_periodicity():
-    r = run(Document.from_dict(example("machine_cogging_12s8p")), verbose=False)
+    r = run(Document.from_dict(coarse_cogging()), verbose=False)
     torque = r.torque
     err = abs(torque[-1] - torque[0]) / abs(torque).max()
     print(f"M5: torque at 0 and 15 deg {torque[0]:.9g}, {torque[-1]:.9g} N m; {err:.3g} of the peak "
@@ -336,7 +346,7 @@ def test_m5_cogging_periodicity():
 
 def cogging(factor, angles) -> dict:
     """(m3) with every division count times ``factor``, at the given angles (deg)."""
-    d = example("machine_cogging_12s8p")
+    d = coarse_cogging()
     m = d["geometry"]["machine"]
     m["angular_divisions"] *= factor
     for side in ("rotor", "stator"):
@@ -347,11 +357,18 @@ def cogging(factor, angles) -> dict:
 
 
 def test_c1_the_cogging_torque_has_the_machine_s_symmetry():
-    torque = run(Document.from_dict(example("machine_cogging_12s8p")), verbose=False).torque
+    torque = run(Document.from_dict(coarse_cogging()), verbose=False).torque
     peak = abs(torque).max()
     zeros, odd = abs(torque[[0, 4, 8]]).max() / peak, abs(torque + torque[::-1]).max() / peak
     print(f"C1: peak {peak:.6g} N m; at 0, 7.5, 15 deg {zeros:.3g} of it; not odd by {odd:.3g}")
     assert zeros <= 1e-10 and odd <= 1e-10
+
+
+def test_the_shipped_cogging_example_is_near_the_converged_peak():
+    """0.271 N m is the limit of the refinement in docs/packages/simcase/em_rotating_machine2d.md; the example had 0.322 until
+    2026-12-24."""
+    torque = run(Document.from_dict(example("machine_cogging_12s8p")), verbose=False).torque
+    assert abs(torque).max() == pytest.approx(0.271, rel=0.02)
 
 
 def test_c2_the_peak_torque_is_the_derivative_of_the_coenergy():
@@ -363,7 +380,7 @@ def test_c2_the_peak_torque_is_the_derivative_of_the_coenergy():
 
 
 def test_c3_one_direction_is_the_engine_on_uniform_meshes():
-    doc = example("machine_cogging_12s8p")
+    doc = coarse_cogging()
     doc["geometry"]["machine"]["cell_diagonals"] = "one_direction"
     result = run(Document.from_dict(copy.deepcopy(doc)), verbose=False)
     engine, transient, windings = direct("m3", doc, "uniform")
@@ -372,7 +389,7 @@ def test_c3_one_direction_is_the_engine_on_uniform_meshes():
     summary = result.summary()
     assert summary["mesh"]["cell_diagonals"] == "one_direction" and "offset" in summary["torque_note"]
     assert abs(result.torque[0]) > 0.5 * abs(result.torque).max()      # the offset the default removes
-    default = run(Document.from_dict(example("machine_cogging_12s8p")), verbose=False).summary()
+    default = run(Document.from_dict(coarse_cogging()), verbose=False).summary()
     assert default["mesh"]["cell_diagonals"] == "alternating" and "offset" not in default["torque_note"]
 
 
@@ -394,7 +411,7 @@ def odd_warnings(doc):
 
 
 def test_an_odd_sector_warns_and_twice_the_divisions_remove_the_false_torque():
-    odd = run(Document.from_dict(odd_sectors(example("machine_cogging_12s8p"))), verbose=False)
+    odd = run(Document.from_dict(odd_sectors(coarse_cogging())), verbose=False)
     torque, summary = odd.torque, odd.summary()
     print(f"odd sectors: torque at 0 deg {torque[0]:.4g} N m, peak {abs(torque).max():.4g}")
     assert abs(torque[0]) > 0.1 * abs(torque).max()
@@ -409,7 +426,7 @@ def test_an_odd_sector_warns_and_twice_the_divisions_remove_the_false_torque():
 
 def test_which_layers_warn():
     pole, slot = "geometry.machine.rotor.layers[1].sectors", "geometry.machine.stator.layers[1].sectors"
-    base = lambda: example("machine_cogging_12s8p")  # noqa: E731
+    base = lambda: coarse_cogging()  # noqa: E731
     (found,) = odd_warnings(odd_sectors(base(), slot=False))
     assert found[0] == pole and "'pole' 19 cells (8 times)" in found[1] and "'interpole' 5 cells" in found[1]
     assert "(to 384)" in found[1] and "radial_divisions" in found[1] and "co-energy" in found[1]
@@ -510,7 +527,7 @@ def test_m7_the_magnet_patterns():
         got = rm2.remanence(spec, sign)(x, y)
         assert sha(got) == sha(formula()), name
     # the alternating copies of a repeated sector, as the kind expands them for (m3)
-    doc = Document.from_dict(example("machine_cogging_12s8p"))
+    doc = Document.from_dict(coarse_cogging())
     magnets = rm2._magnet_entries(doc, doc.si["physics"]["machine"], "physics.machine")
     assert [magnets[f"pole{k}"][1] for k in range(8)] == [(-1) ** k for k in range(8)]
 
@@ -602,7 +619,7 @@ def test_m9_bit_identical_in_one_process_and_in_a_fresh_one():
 
 def test_two_layers_may_share_a_name_that_a_remainder_replaces():
     """The layer name of a layer with a remainder names nothing; the two layers must not become one."""
-    doc = example("machine_cogging_12s8p")
+    doc = coarse_cogging()
     plain = rm2.machine_meshes(doc)
     layers = doc["geometry"]["machine"]["stator"]["layers"]
     yoke = next(layer for layer in layers if layer["name"] == "yoke")
