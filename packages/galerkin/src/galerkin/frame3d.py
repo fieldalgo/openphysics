@@ -2371,12 +2371,17 @@ def solve_frame_plastic_3d(nodes, members, *, held=None, force=None, moment=None
 # - Unloading: an active hinge whose moment times plastic rotation rate is below −1e-12 of the largest such product
 #   returns to elastic at the same λ (the first such in order), recorded as an unloading. When the events at one λ
 #   lead back to an active set met before at that λ, the hinge whose unloading left it stays active until λ moves:
-#   its unloading made it yield again at Δλ = 0, so its plastic rate is zero (a product at rounding level).
+#   its unloading made it yield again at Δλ = 0, so its plastic rate is zero (a product at rounding level); only a
+#   hinge whose product was above −1e-9 of the largest is kept.
 # - A singular released stiffness (``_factor``'s test, then ``_near_singular``): the null vectors φ of the
 #   Jacobi-scaled stiffness.
 #   When the loads do no work on them (|f·φ| <= 1e-9 ‖f‖‖φ‖, scaled), the rates are solved with the null components
 #   zero. Otherwise φ is the projection of f on the null space, oriented f·φ > 0; when every active hinge turns with
-#   its moment in φ (the check above) the frame is a mechanism with mode φ, else that hinge unloads.
+#   its moment in φ (the check above) the frame is a mechanism with mode φ, else that hinge unloads. Before either,
+#   the mode's kinematic load λ_kin = Σ M θ_p / (f·φ) (signed; Σ capacity |θ_p| / (f·φ) when the signs pass) must
+#   lie in [λ (1 − 1e-8), λ (1 + 1e-6)]: below, φ is not an exact mechanism (a nearly singular structure) and the
+#   step is solved as a regular one; otherwise λ_c is the larger of λ and λ_kin (λ <= λ_c <= λ_kin). A run that then has no further event at
+#   that λ ends with the mode and a warning that λ is a lower bound.
 
 _PLASTIC_COMPONENTS = ("rx", "ry", "rz")
 _PLASTIC_TIE = 1e-12            # ties: |Δλ_k − Δλ_min| <= _PLASTIC_TIE Δλ_min
@@ -2388,6 +2393,9 @@ _PLASTIC_SPAN = 1e-9            # a station inside a member beyond (1 + _PLASTIC
 _PLASTIC_INTERACTION = 1.05
 _PLASTIC_AXIAL = 0.15
 _PLASTIC_DENSE = 3000
+_PLASTIC_KINEMATIC = 1e-8       # a mechanism's kinematic load Σ M θ_p / (f·φ) is not below λ by more than this
+_PLASTIC_BRACKET = 1e-6         # nor above it by more than this (then λ <= λ_c <= the kinematic load)
+_PLASTIC_KEEP = 1e-9            # the cycle rule keeps a hinge only when its product is above −_PLASTIC_KEEP x the largest
 #: test hook for the registered fault injection (never set outside tests): False leaves out the sign check of the
 #: active hinges before a singular structure is called a mechanism
 _PLASTIC_SIGN_CHECK = True
@@ -2491,8 +2499,10 @@ class _PlasticProblem:
         loads = self.base_loads if not extra else _Loads(model, *self.load_args)
         return model, loads
 
-    def rates(self, active, first):
-        """("rates", model, loads, du) or ("mode", model, loads, φ) on the structure with ``active`` released."""
+    def rates(self, active, first, regular=False):
+        """("rates", model, loads, du) or ("mode", model, loads, φ) on the structure with ``active`` released;
+        regular: solve it as a regular structure, without the singularity tests (its mode failed the kinematic
+        check)."""
         model, loads = self.structure(active)
         k = model.assemble(0)
         f = loads.vector(model)
@@ -2518,6 +2528,16 @@ class _PlasticProblem:
             if not str(exc).startswith("the frame is a mechanism"):
                 raise
             solve = False
+        if regular:
+            if solve is False:
+                kd = kff.toarray()
+                d = np.abs(np.diag(kd))
+                s = np.where(d > 0, 1.0 / np.sqrt(np.where(d > 0, d, 1.0)), 1.0)
+                ks = s[:, None] * kd * s[None, :]
+                u[free] = s * np.linalg.lstsq(0.5 * (ks + ks.T), s * f[free], rcond=None)[0]
+            elif solve is not None:
+                u[free] = refine(solve, kff, f[free])
+            return "rates", model, loads, u
         if solve not in (None, False) and _near_singular(solve, s, ks):
             solve = False
         if solve is None:
@@ -2624,8 +2644,10 @@ class _PlasticRun:
         self.states = []
         self.first = None
         self.span = {}                   # member -> largest ratio inside the span
-        self.seen = {}                   # active sets met at the current λ -> the hinge unloaded from it, or None
+        self.seen = {}                   # active sets met at the current λ -> (hinge unloaded from it, its product
+        #                                  over the largest), or None
         self.kept = set()                # hinges that stay active at the current λ (an unloading that cycled)
+        self.pending = None              # (λ, dU, dθ_p) of a mode at this λ that failed the kinematic check
 
     # --------------------------------------------------------------------------------------------- bookkeeping
 
@@ -2677,24 +2699,57 @@ class _PlasticRun:
         p = self.p
         while True:
             state = frozenset(self.active.items())
-            if state in self.seen and self.seen[state] is not None:
-                # back at an active set of this λ after unloading a hinge from it: that unloading led to its own
-                # re-yield, so the hinge stays active (plastic rate zero) until λ moves
-                self.kept.add(self.seen[state])
+            if state in self.seen and self.seen[state] is not None and self.seen[state][1] > -_PLASTIC_KEEP:
+                # back at an active set of this λ after unloading a hinge from it at a product of rounding size:
+                # that unloading led to its own re-yield, so the hinge stays active (plastic rate zero) until λ moves
+                self.kept.add(self.seen[state][0])
             self.seen.setdefault(state, None)
             if len(self.events) >= self.max_events:
+                if self.at_pending():
+                    return self.finish(*self.pending[1:], exact=False)
                 self.stop("max_events", f"max_events ({self.max_events}) events without a mechanism at λ = "
                                         f"{self.lam:.9g}: the run cycles; raise max_events or check the frame")
-            kind, model, loads, u = p.rates(tuple(sorted(self.active)), first=not self.events and not self.active)
+            active = tuple(sorted(self.active))
+            kind, model, loads, u = p.rates(active, first=not self.events and not self.active)
             if kind == "mode":
                 dU, _, dtp = p.split(model, loads, u, with_loads=False)
-                if _PLASTIC_SIGN_CHECK and self.unloading(dtp) is not None:
-                    continue
-                return self.finish(dU, dtp)
+                lam_kin = self.kinematic(loads.vector(model) @ u, dtp)
+                if lam_kin is None:
+                    # not an exact mechanism (a nearly singular structure): solve the step as a regular one
+                    self.pending = (self.lam, dU, dtp)
+                    kind, model, loads, u = p.rates(active, first=False, regular=True)
+                else:
+                    if _PLASTIC_SIGN_CHECK and self.unloading(dtp) is not None:
+                        continue
+                    return self.finish(dU, dtp, lam=lam_kin)
             rates = p.split(model, loads, u, with_loads=True)
             if self.unloading(rates[2]) is not None:
                 continue
-            self.step(rates)
+            out = self.step(rates)
+            if out is not None:
+                return out
+
+    def kinematic(self, work, dtp):
+        """The collapse load factor a mode gives, or None when it is not a mechanism of the current state.
+
+        Its kinematic load λ_kin = Σ M θ_p / (f·φ) of the active hinges (M = ± capacity; signed, so that a hinge
+        turning against its moment is left to the sign check; Σ capacity |θ_p| / (f·φ) when every sign passes). An
+        exact null vector gives λ by virtual work; below λ by more than _PLASTIC_KINEMATIC it is no mechanism (a
+        nearly singular structure). Above λ, a mode whose signs pass is an admissible mechanism, so λ <= λ_c <=
+        λ_kin: accepted up to _PLASTIC_BRACKET, and the larger of λ and λ_kin is the collapse load factor (λ_kin
+        comes from the capacities and the mode, λ from the accumulated state, whose steps through a nearly
+        singular structure can leave it short of the collapse by about 1e-8)."""
+        if not work > 0:
+            return None
+        internal = sum(s * self.p.cap_of(k) * dtp[k[0], k[1], k[2]] for k, s in self.active.items())
+        lam_kin = internal / work
+        gap = (lam_kin - self.lam) / abs(self.lam)
+        if gap < -_PLASTIC_KINEMATIC or gap > _PLASTIC_BRACKET:
+            return None
+        return max(lam_kin, self.lam)
+
+    def at_pending(self):
+        return self.pending is not None and self.pending[0] == self.lam
 
     def unloading(self, dtp):
         """The first active hinge (in order) that turns against its moment, returned to elastic; else None."""
@@ -2705,7 +2760,7 @@ class _PlasticRun:
         top = float(np.max(np.abs(prod)))
         for k, d in zip(keys, prod):
             if d < -_PLASTIC_SIGN * top and k not in self.kept:
-                self.seen[frozenset(self.active.items())] = k
+                self.seen[frozenset(self.active.items())] = (k, d / top)
                 sign = self.active.pop(k)
                 self.record(k, "unloading", sign)
                 return k
@@ -2739,6 +2794,8 @@ class _PlasticRun:
             self.snap()
             self.stop("squash_load", f"a member reaches its squash load (|N|/N_p = 1) at λ = {self.lam:.9g}: "
                                      "moments carry nothing there; no collapse load")
+        if (not math.isfinite(best) or self.lam + best > limit) and self.at_pending():
+            return self.finish(*self.pending[1:], exact=False)
         if not math.isfinite(best) or self.lam + best > limit:
             what = ("no component's moment grows under the loads: no hinge and no mechanism forms"
                     if self.first is None else
@@ -2802,8 +2859,8 @@ class _PlasticRun:
         return FramePlasticResult(float(lam), tuple(self.events), disp, rot, nf, tq, bm, tp, mode, largest, share,
                                      unchecked, inter, stop_reason, ())
 
-    def warn(self, result, collapse=True):
-        out = []
+    def warn(self, result, collapse=True, extra=()):
+        out = list(extra)
         for i, (ratio, c) in sorted(self.span.items()):
             out.append((FramePlasticSpanWarning,
                         f"member {i}: a station inside the span reaches {ratio:.6g} x its {_PLASTIC_COMPONENTS[c]} capacity: "
@@ -2836,9 +2893,12 @@ class _PlasticRun:
         err.partial = partial
         raise err
 
-    def finish(self, dU, dtp):
-        p = self.p
+    def finish(self, dU, dtp, exact=True, lam=None):
         top = float(np.max(np.abs(dtp)))
         scale = 1.0 / top if top > 0 else 1.0 / max(float(np.max(np.abs(dU[:, :3]))), np.finfo(float).tiny)
         mode = FramePlasticMode(scale * dU[:, :3], scale * dU[:, 3:], scale * dtp)
-        return self.warn(self.result(mode, "mechanism", self.lam))
+        extra = () if exact else ((RuntimeWarning, f"the mode is not an exact mechanism (its kinematic load differs "
+                                                   f"from λ by more than {_PLASTIC_KINEMATIC:g}); λ = {self.lam:.9g} "
+                                                   "is a lower bound of the collapse load (in equilibrium and within "
+                                                   "every capacity)"),)
+        return self.warn(self.result(mode, "mechanism", self.lam if lam is None else lam), extra=extra)
