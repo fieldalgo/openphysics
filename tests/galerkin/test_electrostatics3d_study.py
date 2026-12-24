@@ -16,6 +16,7 @@ unknowns), 43.0 s to mesh, 49.9 s to solve and a 1.89 GiB peak (a rerun: 46.4 s,
 stop. EC6, the signed errors 3D | axisymmetric: h = 0.1 +8.58e-3 | +7.70e-3; 0.07 +3.60e-3 | +3.03e-3;
 0.05 +1.65e-3 | +1.94e-3; 0.035 +8.66e-4 | +8.63e-4.
 """
+import functools
 import json
 import math
 import subprocess
@@ -51,19 +52,26 @@ SPHERES = textwrap.dedent('''
     mesh = from_mesher(out)
     t1 = time.perf_counter()
     inner, outer = (np.unique(out["facet_faces_by_tag"][t]) for t in ("sphere0", "sphere1"))
-    capacitance_matrix_3d(mesh, relative_permittivity=1.0, conductors={"inner": inner}, ground=outer)
+    matrix = capacitance_matrix_3d(mesh, relative_permittivity=1.0, conductors={"inner": inner}, ground=outer)
     t2 = time.perf_counter()
     print(json.dumps({"nodes": mesh.num_nodes, "unknowns": mesh.num_nodes - len(inner) - len(outer),
                       "tets": mesh.num_tets, "mesh_seconds": t1 - t0, "solve_seconds": t2 - t1,
+                      "capacitance": float(matrix[0, 0]),
                       "peak_bytes": peak_rss_bytes()}))
 ''')
 
 
-def test_ec10_time_and_peak_memory_at_the_finest_size():
-    out = subprocess.run([sys.executable, "-c", SPHERES, "0.035"], capture_output=True, text=True, timeout=3600,
+@functools.lru_cache(maxsize=None)
+def in_a_fresh_process(h):
+    """The concentric spheres at ``h`` in a process of their own: sizes, times, peak memory and the capacitance."""
+    out = subprocess.run([sys.executable, "-c", SPHERES, str(h)], capture_output=True, text=True, timeout=3600,
                          env=child_env())
     assert out.returncode == 0, out.stderr[-2000:]
-    got = json.loads(out.stdout.strip().splitlines()[-1])
+    return json.loads(out.stdout.strip().splitlines()[-1])
+
+
+def test_ec10_time_and_peak_memory_at_the_finest_size():
+    got = in_a_fresh_process(0.035)
     print(f"EC10: {got['nodes']:,} nodes ({got['unknowns']:,} unknowns), {got['tets']:,} tetrahedra, mesh "
           f"{got['mesh_seconds']:.1f} s, solve {got['solve_seconds']:.1f} s, peak RSS "
           f"{got['peak_bytes'] / 2**30:.2f} GiB (stop: 4 GB or 200,000 unknowns; recorded, not asserted)")
@@ -83,7 +91,11 @@ def test_ec6_axisymmetric_beside_the_3d_result():
     exact = ref.concentric_sphere_capacitance(position=RADII)
     print("EC6: h | 3D nodes | 3D signed error | axisymmetric nodes | axisymmetric signed error")
     for h in main.SIZES:
-        three = main.solve("EC3", h)
+        if h == main.SIZES[-1]:                          # EC10's solve
+            finest = in_a_fresh_process(h)
+            three = {"nodes": finest["nodes"], "signed": {"C": finest["capacitance"] / exact - 1}}
+        else:
+            three = main.solve("EC3", h)
         mesh = _half_annulus(*RADII, h)
         axi = solve_electrostatics(mesh, relative_permittivity=1.0, conductors={"inner": (mesh.boundary["left"], 1.0)},
                                    ground=mesh.boundary["right"], coordinate_system="axisymmetric")
