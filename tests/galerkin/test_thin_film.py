@@ -620,6 +620,38 @@ def test_a_travelling_gap_is_judged_by_its_own_slope():
     assert not [m for m in messages(run(0.045)) if "gap slope" in m]
 
 
+def closing_pad(cells, ratio, across=False, moving=True):
+    """A pad of unit length whose gap closes ``ratio`` times along (or across) the flow, on square cells, and its closed-form load."""
+    line = np.linspace(0, 1, cells + 1)
+    gap = lambda p: 1e-3*(1 + (ratio - 1)*(1 - p[:, 1 if across else 0]))
+    kwargs = {"wall_velocity": {"lower": (1.0, 0.0)}, "prescribed_pressure": {"left": 0.0, "right": 0.0}} if moving else \
+        {"prescribed_pressure": {"left": 1.0, "right": 0.0}}
+    load = 6e-3/(1e-6*(ratio - 1)**2)*(math.log(ratio) - 2*(ratio - 1)/(ratio + 1))
+    return lambda: tf.solve_liquid_film(grid(line, line), gap=gap, dynamic_viscosity=1e-3, cavitation="none", **kwargs), load
+
+
+def test_a_gap_that_closes_within_an_element_is_warned_of():
+    """Ten times on 5 cells: the load is 36 % low. As many times finer as the warning says, it is within 5 % and quiet."""
+    coarse, load = closing_pad(5, 10.0)
+    found = [m for m in messages(coarse) if "within one element" in m]
+    assert len(found) == 1 and abs(coarse().force/load - 1) > 0.3 and coarse().validity["gap_ratio_per_element"] == pytest.approx(2.8, rel=1e-9)
+    finer = float(found[0].split("about ")[1].split(" times")[0])
+    assert finer == pytest.approx(7.2)
+    fine, _ = closing_pad(math.ceil(5*finer), 10.0)
+    assert not messages(fine) and abs(fine().force/load - 1) < 0.05
+
+
+def test_a_gap_that_changes_across_the_flow_or_without_a_pressure_is_not():
+    """Across the flow the elements' mean of h^3 is exact; with no pressure-driven flow the ratio does not matter."""
+    across, _ = closing_pad(5, 10.0, across=True, moving=False)
+    exact = (10**4 - 1)/36*1e-9/(12*1e-3)
+    assert across().outward_volumetric_flow_rate["right"] == pytest.approx(exact, rel=1e-12)
+    assert not [m for m in messages(across) if "within one element" in m]
+    level = lambda: tf.solve_liquid_film(grid(np.linspace(0, 1, 6), np.linspace(0, 1, 6)), gap=lambda p: 1e-3*(10 - 9*p[:, 0]), dynamic_viscosity=1e-3,
+                                         prescribed_pressure={"left": 3.0, "right": 3.0}, cavitation="none")
+    assert not messages(level) and level().validity["gap_ratio_per_element"] == 1.0
+
+
 def test_g16_squeeze_inertia_and_unchecked():
     mu = 1e-3
     limit = mu / (2 * math.pi * 1e-6)

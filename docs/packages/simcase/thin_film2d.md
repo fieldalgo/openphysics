@@ -123,4 +123,6 @@ T1 only shows that the document adds no error. The physics rests on the [engine'
 ## Limits
 
 - Steady films and small harmonic motion of a rigid plate that moves in parallel. No film in time, no moving gap shape, no joined edges, no tilting motion: the Python API has these.
+- A gap that changes by more than 1.3 times within one element along the flow is warned of (`gap_ratio_per_element`): the force and the flow can be off by more than 5 %. Fewer than about 6 elements from one open edge to the next can be
+  that far off too, without a warning ([the engine's limits](../galerkin/thin_film.md#limits)).
 - One component, constant properties, no heat. Headless (Python and the command line; Studio does not run it).
