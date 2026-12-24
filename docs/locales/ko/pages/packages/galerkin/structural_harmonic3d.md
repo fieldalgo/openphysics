@@ -54,4 +54,5 @@ u·δK·u를 대신합니다. 맞춘 상수는 없으며, 7 %는 170개 사례�
 움직임도 보지 않습니다.
 
 `solve_vibroacoustic_3d`는 고체 부분에 같은 검사를 합니다. `solve_structural_transient_3d`는 변형 에너지가 가장 큰 저장 시각에 그 몫이 7 %를 넘으면,
-`solve_explicit_dynamics_3d`도 재료가 항복하기 전까지 그렇게, `solve_linear_buckling_3d`는 모드에서 7 %를 넘으면 경고합니다.
+`solve_explicit_dynamics_3d`도 재료가 항복하기 전까지 그렇게, `solve_linear_buckling_3d`는 모드에서 7 %를 넘으면 경고합니다. `solve_piezoelectric_modes_3d`는 c^E에 변형률을 곱한 값의
+차가 모드에서 10 %를 넘으면 경고하고, `solve_piezoelectric_harmonic_3d`에는 [따로 정한 문턱](../simcase/piezoelectric_harmonic3d.md)이 있습니다.

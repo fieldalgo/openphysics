@@ -138,5 +138,6 @@ def solve_structural_harmonic_3d(mesh, *, youngs_modulus, poisson_ratio, mass_de
             raise ValueError(f"structural harmonic residual exceeds 1e-6 at {hz:g} Hz")
     if not solid.quadratic:
         _structural_eigen.warn_response_locking(frequencies, *_structural_eigen.response_error(
-            mesh, displacement, youngs_modulus, poisson_ratio, energy, work))
+            _structural_eigen.jump_energy(mesh, np.concatenate([displacement.real, displacement.imag]), youngs_modulus, poisson_ratio)[0],
+            energy, work))
     return StructuralHarmonic3DResult(frequencies, displacement, stress, reaction, relative)

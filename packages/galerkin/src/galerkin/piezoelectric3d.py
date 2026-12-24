@@ -29,6 +29,7 @@ from scipy.constants import epsilon_0
 from scipy import linalg as _linalg
 from scipy.sparse.linalg import LinearOperator, eigsh, splu
 
+from . import _structural_eigen
 from .core.backend import is_live
 from .core.checks import positive_integer, readonly_copy, real_array
 from .core.materials import is_per_region
@@ -863,6 +864,9 @@ def solve_piezoelectric_modes_3d(mesh, *, elasticity_tensor, piezoelectric_stres
     electrode = {name: phi[:, dofs[0]].copy() for name, (dofs, _v) in problem.electrodes.items()}
     if not (np.all(np.isfinite(values)) and np.all(np.isfinite(full))):
         raise ValueError("piezoelectric modal solve produced nonfinite results")
+    if problem.order == 1:
+        _structural_eigen.warn_piezoelectric_locking([1 - one.deflection_ratio for one in _structural_eigen.strain_jumps(
+            mesh, shapes, elasticity_tensor, problem.c)])
     return PiezoelectricModes3DResult(
         element_order=int(element_order), dof_coordinates=readonly_copy(problem.coords),
         frequency=readonly_copy(np.sqrt(np.maximum(values, 0.0)) / (2 * np.pi)),
@@ -938,6 +942,7 @@ def solve_piezoelectric_harmonic_3d(mesh, *, elasticity_tensor, piezoelectric_st
     charges = {name: np.zeros(count, dtype=dtype) for name in problem.electrodes}
     potentials = {name: np.zeros(count, dtype=dtype) for name in problem.electrodes}
     held = np.fromiter(sorted(problem.held), dtype=int, count=len(problem.held))
+    energy, inertia, work = np.zeros((count, 2)), np.zeros((count, 2)), np.zeros(count)
     stiffness, permittivity = problem.K, problem.M
     if lossy:
         k_eta, m_delta = problem.loss_matrices(eta, delta)
@@ -960,6 +965,10 @@ def solve_piezoelectric_harmonic_3d(mesh, *, elasticity_tensor, piezoelectric_st
         u, phi = x[:nu], scale * x[nu:]
         disp[j] = u.reshape(3, n).T
         pot[j] = phi
+        if problem.order == 1:
+            energy[j] = u.real @ (problem.K @ u.real), u.imag @ (problem.K @ u.imag)
+            inertia[j] = omega ** 2 * (u.real @ (mass @ u.real)), omega ** 2 * (u.imag @ (mass @ u.imag))
+            work[j] = abs(u @ (stiffness @ u - omega ** 2 * (mass @ u)))
         react = np.zeros(nu, dtype=dtype)
         react[held] = r[held]
         reaction[j] = react.reshape(3, n).T
@@ -967,6 +976,9 @@ def solve_piezoelectric_harmonic_3d(mesh, *, elasticity_tensor, piezoelectric_st
         for name, (dofs, _v) in problem.electrodes.items():
             charges[name][j] = number(np.sum(electric[dofs]))
             potentials[name][j] = number(phi[dofs[0]])
+    if problem.order == 1:
+        jumps = [one for field in (disp.real, disp.imag) for one in _structural_eigen.strain_jumps(mesh, field, elasticity_tensor, problem.c)]
+        _structural_eigen.warn_piezoelectric_response(frequencies, jumps, energy, inertia, work)
     omega = 2 * np.pi * frequencies
     current = {name: -1j * omega * q for name, q in charges.items()}
     complex_map = lambda d: MappingProxyType({k: readonly_copy(np.asarray(v, dtype=complex)) for k, v in d.items()})  # noqa
