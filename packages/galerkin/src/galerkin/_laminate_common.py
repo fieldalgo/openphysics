@@ -64,7 +64,7 @@ def ply_matrices(ply):
 
 
 def section(layers, k):
-    """A, B, D, k A_s, the total thickness and the thermal resultants per unit temperature
+    """A, B, D, the shear stiffness (k times the sum of G t, or with k None that of ``shear_flexibility``), the total thickness and the thermal resultants per unit temperature
     (N_T and M_T per kelvin of mean change, N_T and M_T per K/m of gradient), in the axes of the plies'
     rotations."""
     t = np.array([float(p.thickness) for p in layers])
@@ -86,7 +86,66 @@ def section(layers, k):
         m0 += p2 * qa
         ng += p2 * qa
         mg += p3 * qa
-    return a, b, d, k * s, h, (n0, m0, ng, mg)
+    if k is None:
+        shear = 5.0 / 6.0 * s if uniform(layers) else np.linalg.inv(shear_flexibility(layers))
+    else:
+        shear = k * s
+    return a, b, d, shear, h, (n0, m0, ng, mg)
+
+
+def shear_flexibility(layers):
+    """H (2, 2), m/N: the transverse shear strain (xz, yz) per shear force that the equilibrium of the plies gives, in the
+    axes of the plies' rotations. ``layer_shear`` has the derivation."""
+    return layer_shear(layers)[0]
+
+
+def layer_shear(layers):
+    """``(H, K)``: the shear flexibility (2, 2), m/N, and the stiffness (4, 4), N m, of what it leaves out, in the axes of the
+    plies' rotations.
+
+    The in-plane stress of a moment is P(z) M, with no in-plane force. With dM_xx/dx = Q_x, dM_yy/dy = Q_y and the other
+    derivatives of the moment taken as zero, equilibrium gives the shear stress F(z) Q, and H is the integral of
+    F^T G^-1 F: the shear energy of these stresses (Whitney 1973, Rohwer 1988). A uniform section gives 1 / (5/6 G h).
+
+    The shear strain G^-1 F Q moves the plies in their plane by its integral over z. First-order theory has the part of that
+    which is linear in z. The rest strains the plies where Q varies: with Q varying along the unit vector n over the length
+    l, x.K x / l^2 is twice that energy per area, x the products Q_a n_b in the order xx, xy, yx, yy."""
+    a, b, d, _, h, _ = section(layers, 1.0)
+    flat = np.linalg.solve(a, b)
+    inverse = np.linalg.inv(d - b @ flat)
+    eye, out, below, z = np.eye(3), np.zeros((2, 2)), np.zeros((2, 2)), -0.5 * h
+    moved, square, linear = np.zeros((2, 2)), np.zeros((4, 4)), np.zeros((6, 4))
+    points, weights = np.polynomial.legendre.leggauss(4)              # the integrands are of the sixth degree at most
+    points, weights = 0.5 * (1.0 + points), 0.5 * weights
+    for ply in layers:
+        t = float(ply.thickness)
+        qb, qs, _ = ply_matrices(ply)
+
+        def stress(s, z=z, qb=qb, below=below):
+            """The shear stress at z + s in the ply, per shear force: what the ply below z + s takes up, added."""
+            p = qb @ (s * (z + 0.5 * s) * eye - s * flat) @ inverse
+            return below + np.array([[p[0, 0], p[2, 1]], [p[2, 0], p[1, 1]]])
+
+        def shift(s, stress=stress, qs=qs, moved=moved):
+            return moved + np.linalg.solve(qs, sum(w * s * stress(s * x) for x, w in zip(points, weights)))
+
+        for x, w in zip(points, weights):
+            tau, u = stress(t * x), shift(t * x)
+            out += t * w * tau.T @ np.linalg.solve(qs, tau)
+            strain = np.array([[u[0, 0], 0.0, u[0, 1], 0.0], [0.0, u[1, 0], 0.0, u[1, 1]],
+                               [u[1, 0], u[0, 0], u[1, 1], u[0, 1]]])
+            square += t * w * strain.T @ qb @ strain
+            linear += t * w * np.vstack([qb @ strain, (z + t * x) * qb @ strain])
+        below, moved, z = stress(t), shift(t), z + t
+    whole = np.block([[a, b], [b, d]])
+    rest = square - linear.T @ np.linalg.solve(whole, linear)
+    return 0.5 * (out + out.T), 0.5 * (rest + rest.T)
+
+
+def uniform(layers) -> bool:
+    """Whether every ply has the same stiffness, so that the stack is one homogeneous plate."""
+    first = ply_matrices(layers[0])
+    return all(np.array_equal(one, other) for ply in layers[1:] for one, other in zip(first[:2], ply_matrices(ply)[:2]))
 
 
 def material_rotation(frame, material_axis):

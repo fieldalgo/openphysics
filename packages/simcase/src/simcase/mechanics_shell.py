@@ -26,7 +26,7 @@ import time
 
 import numpy as np
 
-from . import _plate_mesh_check, mechanics_laminate, mechanics_mesh_check, views
+from . import _layer_shear_check, _plate_mesh_check, mechanics_laminate, mechanics_mesh_check, views
 from .diagnostics import Diagnostic, DocumentError
 from .registry import PhysicsKind, register
 
@@ -786,6 +786,7 @@ def run_shell(doc, verbose=True):
     else:
         _small_strain.note_plate(doc, mesh, solved, _membrane_stiffness(kw))
     t_solve = time.perf_counter() - t0
+    _layer_shear_check.after_solve(doc, solved, mesh, kw, _engine(function), path)
     if kind == PLATE:
         _note_thick(doc, p, path, kw)
         _plate_mesh_check.after_solve(doc, mesh, solved, kw, lambda other: (*_solve(other), solver_inputs(other, build_mesh(other))[1]),

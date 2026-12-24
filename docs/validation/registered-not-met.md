@@ -1683,6 +1683,10 @@ workflow and fails when this page and the documentation disagree in either direc
 
 ### [laminated_plate.md](../packages/galerkin/laminated_plate.md)
 
+- **Item** ([Shear stiffness from the equilibrium of the plies](../packages/galerkin/laminated_plate.md#shear-stiffness-from-the-equilibrium-of-the-plies)): - **Registered, not met:** for angle-ply the result depends a little on the axes. Turning a stack and its axes together was to turn A_s to 1e-12; the entries differ by 5 % (median) and at most 19 %, because which derivatives of M vanish is an assumption about the axes. The deflections stayed within 3.1 % of 3D elasticity either way. Stacks of isotropic plies are not affected.
+  - **Cause:** "which derivatives of M vanish is an assumption about the axes"
+  - **Next action:** not documented
+  - **Impact:** Laminated plates and thermal bending: not established: "the entries differ by 5 % (median) and at most 19 %"
 - **Item** ([Validation](../packages/galerkin/laminated_plate.md#validation)): Case: One isotropic ply against `galerkin.mindlin_plate`, t = 0.1 and 1e-3; Reference: the same mesh and loads; Result: identical at t = 0.1; **registered, not met at t = 1e-3: 6.8e-11 (bound 1e-12)**, rounding of the thin-plate shear cancellation in a different operation order
   - **Cause:** "rounding of the thin-plate shear cancellation in a different operation order"
   - **Next action:** not documented
