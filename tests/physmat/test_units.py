@@ -1047,10 +1047,11 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # W-THIN-FILM of flow.thin_film2d (its warnings were in the summary only, without a diagnostic): 187 and 100 until
     # simcase.engine_warnings: 188 and 101 until then.
     # W-MESH-SLIVERS (slivers next to cylinder sides with aligned rings): 208 and 119 until then.
-    assert len(codes) == 210
+    # I-STARTUP-MISUSE and W-NOT-STEADY of flow.compressible2d's steady runs: 210 and 121 until then.
+    assert len(codes) == 212
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 58
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 121
-    assert sum(1 for c in codes.values() if c["severity"] == "info") == 31
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 122
+    assert sum(1 for c in codes.values() if c["severity"] == "info") == 32
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
         assert c["en"] and c["ko"]
@@ -1559,7 +1560,8 @@ COMPRESSIBLE_FLOW_DOCUMENT_MENUS = {"flow_direction": ("1",), "maximum_cell_step
 # simcase's flow.compressible2d saves the Mach number and the density residual, and sums the boundary impulse
 # (output only).
 COMPRESSIBLE_FLOW_OUTPUT_ONLY = {"mach_number": "1", "density_residual": "kg/(m^3 s)",
-                                 "boundary_impulse_per_depth": "N s/m"}
+                                 "boundary_impulse_per_depth": "N s/m", "step_time": "s",
+                                 "boundary_mass_flow_per_depth": "kg/(s m)", "boundary_force_per_depth": "N/m"}
 # The registry additions of galerkin.response_spectrum3d (api inputs of a design spectrum and its missing-mass term).
 RESPONSE_SPECTRUM_MENUS = {"period": ("s", "ms"), "spectral_acceleration": ("mm/s^2", "m/s^2"),
                            "spectral_displacement": ("um", "mm", "m", "in"),
@@ -2756,7 +2758,9 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # galerkin.duct_heat adds the five bases of its tables, two of them also as a maximum with temperature_rise: 798 and
     # 1054 until then.
     assert units.quantity("maximum_temperature_rise").unit == units.quantity("maximum_wall_temperature_rise").unit == "K"
-    assert len(units._ENTRIES) == 806 and len(names) == 1064
+    # galerkin.compressible_flow's per-step records add step_time, boundary_mass_flow_per_depth and
+    # boundary_force_per_depth (results): 806 and 1064 until then.
+    assert len(units._ENTRIES) == 809 and len(names) == 1067
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal

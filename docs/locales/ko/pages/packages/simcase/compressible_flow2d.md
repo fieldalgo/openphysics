@@ -88,7 +88,14 @@ wedge.summary()["step_ratio"]             # 잰 걸음 수 / 예측 걸음 수
 
 문서만으로 증명되는 오용은 오류입니다. 곧은 영역 면에서는 격자 전에, 어떤 경계든 격자 뒤 첫 걸음 전에(각
 모서리 옆 셀의 상태로) 거부합니다. 흐름에 따라 달라지는 오용은 경계 태그별 엔진 계수에서 나온 경고이며
-`accept`로 인정할 수 있습니다. 마지막 출력 구간에서 늘어난 계수는 `summary.misuse_in_last_interval`에도 적습니다.
+`accept`로 인정할 수 있습니다. 판정하는 구간에서 늘어난 계수는 `summary.misuse_in_last_interval`에도 적고,
+`summary.misuse_last_time`은 각 계수가 태그마다 마지막으로 늘어난 시각을 줍니다.
+
+**정상(single) 연구는 마지막 1/10로 판정합니다.** 마지막으로 늘어난 시각이 0.9 × `end_time` 이하인 계수는 실행의
+시작에 속합니다. 같은 경로의 정보 `I-STARTUP-MISUSE`로 마지막 시각과 함께 알리고, `run --strict`는 통과합니다.
+마지막 1/10에 늘어난 계수는 경고로 남고, 경고 글이 그렇다고 말합니다. 정지 상태에서 시작한 아음속 덕트는 한동안
+유입이 잘리고 유출로 기체가 되돌아오곤 하는데, 이것은 시작 과정입니다. transient 연구는 마지막 출력 구간 규칙을
+그대로 쓰고, 경고마다 마지막으로 늘어난 시각을 줍니다.
 
 | 코드 | 언제 | 경로 |
 |---|---|---|
@@ -102,7 +109,10 @@ wedge.summary()["step_ratio"]             # 잰 걸음 수 / 예측 걸음 수
 | `W-OUTFLOW-BACKFLOW` | 검증: 초기 상태가 `subsonic_outflow` 면으로 들어옴. 실행: `outflow_backflow_edge_stages` > 0 | `physics.<n>.subsonic_outflow.<b>` |
 | `W-OUTFLOW-SHOCK-HELD` | 실행: 유출 압력이 미는 충격파가 메시에 붙잡혔을 수 있다고 엔진이 끝에 경고함(네 셀 안의 기체가 아직 그쪽으로 초음속이고, 압력이 그 기체에 미는 충격파가 끝까지 두 셀보다 더 상류로 움직였어야 함); `accept`로 인정하면 `run --strict`는 0으로 끝남 | `physics.<n>.subsonic_outflow.<b>.pressure` |
 | `W-INFLOW-CLIPPED` | 실행: `clipped_inflow_edge_stages` > 0 | `physics.<n>.subsonic_inflow.<b>` |
-| `W-LOW-MACH` | 가장 큰 유입 마하수가 0.2 미만(`supersonic_inflow`의 \|u\|/c, `subsonic_inflow`는 전압과 가장 낮은 `subsonic_outflow` 압력에서 구한 등엔트로피 M). 실행에서는 엔진 자신의 저마하 경고(끝에서 셀의 절반 넘게 마하 1e-8–0.2). 이 기법의 압력 오차는 마하수가 낮을수록 커짐. 유입이 없으면 내지 않음 | `physics.<n>` |
+| `E-DOMAIN` | 유입이 불가능함: 모든 `subsonic_inflow` 전압이 가장 낮은 `subsonic_outflow` 압력 이하이고, `supersonic_inflow`가 없고, 초기 상태가 정지(single 연구, 격자 전에 거부). 초음속 출구(`supersonic_outflow`만)에는 적용하지 않음 | `physics.<n>.subsonic_inflow.<b>.total_pressure` |
+| `I-STARTUP-MISUSE` | single 연구: 마지막으로 늘어난 시각이 0.9 × `end_time` 이하인 오용 계수 | 위의 그 계수의 경로 |
+| `W-NOT-STEADY` | single 연구: 마지막 1/10 동안 흐름이 자리 잡지 않음(아래) | `physics.<n>.end_time` |
+| `W-LOW-MACH` | 가장 큰 유입 마하수가 0.2 미만(`supersonic_inflow`의 \|u\|/c, `subsonic_inflow`는 전압과 가장 낮은 `subsonic_outflow` 압력에서 구한 등엔트로피 M). 실행에서는 엔진 자신의 저마하 경고(끝에서 셀의 절반 넘게 마하 1e-8–0.2). 이 기법의 압력 오차는 마하수가 낮을수록 커짐. 유입이 없으면 내지 않음. 유입이 불가능한 transient 연구에서는 그 원인을 말함 | `physics.<n>` |
 | `W-SHORT-END-TIME` | 단일 연구의 `end_time`이 영역의 긴 변을 유입 속도로(유입이 없으면 가장 큰 초기 \|u\| + c로) 한 번 지나는 시간보다 짧음 | `physics.<n>.end_time` |
 | `W-WEAK-SHOCK-LIMITER` | 기본 제한자와 약한 충격파: 두 초기 영역의 압력이 1.3 미만의 비로 다름(같은 압력은 접촉 불연속이라 경고하지 않음), 또는 `supersonic_inflow`가 옆의 초기 상태로 밀어 넣는 수직 충격파(유입 방향의 정확한 Riemann 문제)의 압력비가 1.3 미만. 정지 기체로 들어가는 마하 2처럼 강한 유입은 경고하지 않음. `initial_per_region`이면 유입은 격자에서 확인 | `physics.<n>.scheme.limiter` |
 
@@ -130,9 +140,35 @@ r_in은 각 삼각형의 내접원 반지름, |u| + c는 초기 상태의 값이
 2e5걸음이나 2e8 셀-걸음을 넘으면 `W-EXPLICIT-COST`, `maximum_cell_steps`를 넘으면 실행을 시작할 수 있는 값을
 대며 `E-EXPLICIT-COST`입니다. 요약에는 잰 걸음 수 대 예측의 비와 잰 셀-걸음당 초가 들어갑니다.
 
+## 정상 상태
+
+single 연구는 `end_time`까지 전진하고 마지막 상태를 남깁니다. 그 상태가 정상인지는 엔진이 걸음마다 기록한 경계별
+질량 유량과 운동량 유속으로, 구간 W1 = (0.8 T, 0.9 T]와 W2 = (0.9 T, T](T = `end_time`)에서 잽니다. 척도 S는 W2에서
+가장 큰 경계 질량 유량, F는 가장 큰 경계 힘입니다.
+
+| 척도 | 정의 | 한도 |
+|---|---|---|
+| `mass_flow_drift` | 경계 평균 질량 유량의 W1→W2 변화 중 가장 큰 것 / S | 1e-2 |
+| `mass_imbalance` | W2의 순 유출 질량 유량 / S(영역이 아직 질량을 쌓는 속도) | 1e-2 |
+| `mass_flow_amplitude` | W2 안에서 경계 질량 유량의 범위(최대 − 최소) 중 가장 큰 것 / S | 2e-2 |
+| `force_drift` | 경계 평균 힘의 변화 중 가장 큰 것 / F | 1e-2 |
+| `force_amplitude` | W2 안에서 경계 힘 크기의 범위 중 가장 큰 것 / F | 2e-2 |
+
+어느 척도든 한도를 넘으면 `W-NOT-STEADY`입니다. 더 오래 전진하거나, 흐름이 비정상입니다. 구간 평균이 같은 느린
+공명은 범위 척도가 잡습니다. 질량 척도는 기체가 지날 수 있는 경계만 세며, 닫힌 영역에서는 null입니다. 두 구간 중
+하나라도 걸음이 둘보다 적으면 척도는 null이고 경고가 그렇다고 말합니다. `summary.steady_state`는 다섯 값, 구간,
+"settled to 1e-2 over the last tenth" 또는 "not settled (…)" 한 줄을 줍니다. 자리 잡음의 척도일 뿐 정확도의
+척도가 아닙니다. 거친 격자에서 자리 잡은 실행에도 격자의 오차는 남습니다.
+
 ## 결과
 
 `flow.compressible2d-result-v1`, 필드 배치 `compressible2d-p0-v1`.
+
+**경계별**(요약), 판정 구간(`boundary_window`: single 연구는 마지막 1/10, transient는 마지막 출력 구간)에서:
+- `boundary_mass_flow_per_depth`(kg/(s m), 영역 밖으로가 양수): 구간 평균과 마지막 걸음 값;
+- `boundary_force_per_depth`(N/m): 평균 유출 운동량 유속(미끄럼 벽에서는 벽에 미치는 압력의 힘);
+- `boundary_mean_pressure`(Pa)와 `boundary_mean_mach_number`: 기체가 지날 수 있는 경계에서, 마지막 남긴 시각의
+  경계 셀 값의 모서리 길이 가중 평균(각 모서리 옆 셀의 값이며 면의 상태가 아님).
 
 - `fields.npz`: `node_coordinates`, `triangles`, `triangle_regions`, `centroid` (T, 2), `time` (K,), 남긴 시각마다
   삼각형별 `mass_density`, `pressure`, `temperature`, `mach_number` (K, T)와 `velocity` (K, T, 2), 그리고
@@ -140,7 +176,8 @@ r_in은 각 삼각형의 내접원 반지름, |u| + c는 초기 상태의 값이
   `density`와 `cell_centroids`는 `mass_density`와 `centroid`로 저장합니다.
 - 요약: `step_count`, `predicted_step_count`, `step_ratio`, `max_steps`, `seconds_per_cell_step`,
   `first_order_cell_stages`, `first_order_cells`, 오용 계수 넷과 `misuse_edge_stages_by_tag`,
-  `misuse_in_last_interval`, 태그별 `boundary_impulse_per_depth`(N s/m), `minimum_mass_density`,
+  `misuse_in_last_interval`, `misuse_judged_part`, `misuse_last_time`, `steady_state`, 위의 경계별 키, 태그별
+  `boundary_impulse_per_depth`(N s/m, 실행 전체의 적분), `minimum_mass_density`,
   `minimum_pressure`, `maximum_mach_number`, `density_residual_drop`(마지막 / 처음; 보고만 함).
 - 태그의 `boundary_impulse_per_depth`는 `[x, y]`로, 그 모서리를 **바깥** 법선 방향으로 지나는 운동량 유속을 실행
   동안 시간 적분한 것, 곧 기체가 그곳에서 영역 밖으로 가져간 운동량입니다. 운동량이 나가는 방향으로 양(오른쪽
