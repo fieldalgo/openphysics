@@ -7,6 +7,9 @@
       "bar": {
         "dimension": "3d",
         "length_unit": "mm",
+        "accept": {
+          "W-CURVED-VOLUME": "a quick example: one element across the radius makes the bar 8-sided, with 7.5 % less mass than drawn; 2.5 mm elements lose 1.9 % and take about 14 times as long"
+        },
         "domain": {
           "xmin": -4,
           "xmax": 4,

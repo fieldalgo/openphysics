@@ -629,6 +629,8 @@ loses over 2 %, with an element size that is small enough; the builder shapes to
 volume the limit is lower: 1 % for a cylinder that a fluid flows through, whose flow loses twice as much, 1 % for a cylinder and
 1.2 % for a sphere in which currents are induced (loss up to twice and 5/3 as much). The focal distance of a ball or a rod that
 rays pass through loses a third and a half of it, so there the limit is 6 % and 4 %.
+A bar in an empty background is reported from 1 %: its bending and torsional stiffness lose twice the volume, its axial
+stiffness and its mass as much as the volume, and the warning gives both.
 Where the solve curves the faces of a spherical hole ([finite-strain plasticity](mechanics_finite_plasticity3d.md)), the loss
 is that of the curved faces: 3.0 % on 20 of them, 0.22 % on 80.
 
