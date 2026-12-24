@@ -24,7 +24,7 @@ def solve_manufactured(case, n):
     tags = list(mesh.boundary_edges)
     result = rans_sst._solve(
         mesh, 1.0, float(m["nu"]), (), {t: exact["velocity"] for t in tags}, {t: exact["k"] for t in tags},
-        {t: exact["g"] for t in tags}, exact["force"], exact["distance"], None, exact["k"],
+        {t: exact["g"] for t in tags}, exact["force"], exact["distance"], exact["velocity"], exact["k"],
         lambda x, y: np.maximum(exact["g"](x, y), 1e-3)**-2.0, None, 60, k_source=exact["k_source"], g_source=exact["g_source"])
     return result, exact, mesh
 
