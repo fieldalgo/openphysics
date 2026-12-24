@@ -525,8 +525,13 @@ def test_the_path_cost_bound_refuses_one_row_past_it(no_solve):
     err = _refusal(lambda: run(with_rows(most + 1), verbose=False))
     assert (err.code, err.path) == ("E-MESH-COUNT", "physics.slide")
     assert f"{most + 1} row(s) x ({unknowns:,} displacement unknowns" in str(err)
+    assert f"so at most {most} row(s) pass" in str(err)
+    with pytest.raises(DocumentError) as facets:                       # the facets on their own, at one row
+        kind._check_path_cost("physics.slide", 369, kind.MAXIMUM_PATH_FACETS + 1, 1)
+    assert facets.value.code == "E-MESH-COUNT" and "100,001 facets" in str(facets.value)
+    kind._check_path_cost("physics.slide", 369, kind.MAXIMUM_PATH_FACETS, 1)
     # the size bound, checked first: within 200 rows it is crossed only where the work bound is too (U R > 2.5e6
     # needs a work of at least 2.5 sqrt(U) > 250)
     with pytest.raises(DocumentError) as size:
         kind._check_path_cost("physics.slide", 12_500, 0, 201)
-    assert size.value.code == "E-MESH-COUNT" and "201 row(s) x 12,500 displacement unknowns = 2,512,500" in str(size.value)
+    assert size.value.code == "E-MESH-COUNT" and "201 row(s) x 12,500 displacement unknowns = 2,512,500" in str(size.value) and "at most 200 row(s)" in str(size.value)
