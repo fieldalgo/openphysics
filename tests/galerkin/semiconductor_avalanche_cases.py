@@ -391,3 +391,86 @@ def quarter_annulus_mesh(inner, outer, h_fine, band, seed=0, jitter=0.15):
     cross = (b[:, 0] - a[:, 0]) * (c[:, 1] - a[:, 1]) - (c[:, 0] - a[:, 0]) * (b[:, 1] - a[:, 1])
     tri[cross < 0] = tri[cross < 0][:, [0, 2, 1]]
     return Mesh(nodes, tri, {"anode": np.flatnonzero(tag == 0), "cathode": np.flatnonzero(tag == 2)})
+
+
+# ---- amendment 3: the transistor of M1 and M3, and M3's comparison --------------------------------------------------
+
+def transistor_mesh(first=0.5e-9, tox=5e-9, channel=1e-6, sd=0.3e-6, depth=0.15e-6, height=1.0e-6):
+    """The review's n-MOS of amendment 3 (M1): a tensor grid, oxide (tox, 1 nm cells) on top of the silicon (cells of
+    ``first`` at the interface, growing by 1.15 to 50 nm, ``height`` deep); x cells of 5 nm at the channel's ends,
+    growing to 25 nm. Tags: source and drain on the side faces of the n+ regions (``depth`` deep), body below, gate
+    on the oxide over the channel. Regions oxide, si. Returns (mesh, n+ indicator f(x, y))."""
+    from galerkin.mesh import Mesh
+    width = 2 * sd + channel
+    xs, xd = sd, sd + channel
+    x = [0.0]
+    while x[-1] < width:
+        near = min(abs(x[-1] - xs), abs(x[-1] - xd))
+        x.append(min(x[-1] + min(5e-9 + 0.1 * near, 25e-9), width))
+    si, step = [0.0], first
+    while si[-1] > -height:
+        si.append(max(si[-1] - step, -height))
+        step = min(step * 1.15, 50e-9)
+    x, y = np.array(x), np.unique(np.concatenate([np.linspace(0.0, tox, 6), si]))
+    nx, ny = len(x), len(y)
+    X, Y = np.meshgrid(x, y, indexing="xy")
+    nodes = np.column_stack([X.ravel(), Y.ravel()])
+    idx = np.arange(nx * ny).reshape(ny, nx)
+    a, b, c, d = idx[:-1, :-1].ravel(), idx[:-1, 1:].ravel(), idx[1:, 1:].ravel(), idx[1:, :-1].ravel()
+    tri = np.concatenate([np.column_stack([a, b, c]), np.column_stack([a, c, d])])
+    regions = np.where(nodes[tri].mean(axis=1)[:, 1] > 0, 0, 1)
+    Xn, Yn = nodes.T
+    tags = {"source": np.flatnonzero((Xn == 0) & (Yn <= 0) & (Yn >= -depth)),
+            "drain": np.flatnonzero((Xn == x[-1]) & (Yn <= 0) & (Yn >= -depth)),
+            "body": np.flatnonzero(Yn == y[0]),
+            "gate": np.flatnonzero((Yn == y[-1]) & (Xn >= xs) & (Xn <= xd))}
+    mesh = Mesh(nodes, tri, tags, regions=regions, region_names=["oxide", "si"])
+    return mesh, (lambda x, y: ((x < xs) | (x > xd)) & (y > -depth))
+
+
+def generation_jacobian_check(problem, state, h=1e-6):
+    """M3's comparison (amendment 3, a post hoc method): the generation's own Jacobian (with ionisation minus
+    without) against Richardson-extrapolated central differences of the residual's generation part (steps h, h/2),
+    per block (psi, delta_n, delta_p). Returns {(row block, column block): (error, scale)}, scale the block's largest
+    difference entry; a block whose scale is within 100 times the differences' rounding floor is None (unresolved)."""
+    import scipy.sparse as sp
+    saved = problem.ii
+    jac, fixed = problem.jacobian(state)
+    problem.ii = None
+    jac0, _ = problem.jacobian(state)
+    problem.ii = saved
+    A = (sp.csc_matrix((jac.values, (jac.rows, jac.cols)), shape=jac.shape)
+         - sp.csc_matrix((jac0.values, (jac0.rows, jac0.cols)), shape=jac0.shape)).tocsc()
+    N, Ns, s = problem.N, problem.Ns, problem.d.semi_nodes
+
+    def generation(t):
+        r = problem.stacked_residual(t)
+        problem.ii = None
+        r0 = problem.stacked_residual(t)
+        problem.ii = saved
+        r = r - r0
+        r[fixed] = 0
+        return r
+
+    which = np.zeros(jac.shape[0], dtype=int)
+    which[N:N + Ns], which[N + Ns:] = 1, 2
+    err, scale = np.zeros((3, 3)), np.zeros((3, 3))
+    for col in np.flatnonzero(~fixed):
+        def central(step):
+            out = np.zeros(jac.shape[0])
+            for sign in (1, -1):
+                t = state.copy()
+                target = t.psi if col < N else (t.delta_n if col < N + Ns else t.delta_p)
+                target[col if col < N else s[(col - N) % Ns]] += sign * step
+                out += sign * generation(t) / (2 * step)
+            return out
+        num = (4 * central(h / 2) - central(h)) / 3
+        ana = A[:, col].toarray().ravel()
+        for rb in range(3):
+            m = (which == rb) & ~fixed
+            if m.any():
+                err[rb, which[col]] = max(err[rb, which[col]], np.abs(ana[m] - num[m]).max())
+                scale[rb, which[col]] = max(scale[rb, which[col]], np.abs(num[m]).max())
+    floor = 2.2e-16 * np.abs(generation(state)).max() / (h / 2)
+    return {(rb, cb): (None if scale[rb, cb] <= 100 * floor else (err[rb, cb], scale[rb, cb]))
+            for rb in range(3) for cb in range(3)}

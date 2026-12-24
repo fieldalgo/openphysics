@@ -95,9 +95,8 @@ Delaunay for it, and the engine refuses meshine's region meshes (galerkin's vali
   has none (`a = 0`). Past breakdown the engine can converge to a current held by the series resistance and space
   charge, after very many iterations; a bias point stops after the engine's iteration limit (11,000), as
   `E-SOLVE-STOPPED`. See the engine's [limits](../galerkin/semiconductor.md#limits).
-  With a gate contact, `impact_ionisation` is refused (`E-CONTRACT` at `physics.<name>.impact_ionisation`): under
-  a gate the field strength is mostly the oxide's, across the channel current, and the engine's generation takes
-  `alpha` at that strength.
+  With a gate contact it takes `alpha` at the field along each carrier's current, so a channel at a small drain
+  voltage generates nothing (the engine's amendment 3).
 - **`W-AVALANCHE-BREAKDOWN`** (after the solve, at `physics.<name>.impact_ionisation`): a bias point's
   multiplication estimate (`1 / (1 - e int G / I)`) exceeds 1e3, so the point is past avalanche breakdown. The
   current there is limited by the series resistance and space charge, and Chynoweth's local model is outside its
@@ -289,8 +288,8 @@ Injected faults, each run against its registered check. Each is caught:
   be rebuilt from its internal fluxes, which the kind does not read.
 - **No mesh-size setting.** The 50,000-node limit is fixed. A `max_nodes` setting (registered with a default of
   50,000): registered, not met.
-- **No impact ionisation with gates** (`E-CONTRACT`): the engine's generation would ionise a channel with the
-  oxide's field. See the engine's [limits](../galerkin/semiconductor.md#limits).
+- **Impact ionisation in a short channel at a high drain voltage** comes out too high: the local field model does
+  not see that carriers need a distance to heat up. See the engine's [limits](../galerkin/semiconductor.md#limits).
 - **Engine limits.** Boltzmann statistics only (`W-DEGENERATE` gives silicon's threshold); constant mobility; one
   temperature; steady state; no heterojunctions or tunnelling.
 - **Studio:** the [2D physics page](workspace.md#semiconductors-on-the-2d-page) runs it, with the sweep as its slider, n and p on a log scale and the current–voltage graph; Studio's other routes refuse it.

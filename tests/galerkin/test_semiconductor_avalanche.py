@@ -120,8 +120,11 @@ def test_r1_the_current_vector_is_rebuilt_exactly_from_its_edge_components(point
 
 
 def test_the_element_jacobian_matches_differences(monkeypatch):
-    """The Newton Jacobian with the element generation against central differences of the residual, on a mesh whose
-    junction runs along its diagonal (the field crosses every edge obliquely), off a converged state."""
+    """M3 on a mesh whose junction runs along its diagonal (the field crosses every edge obliquely), off the state
+    solved without ionisation (amendment 3: with F_c the coupled solve on this unresolved 75 nm mesh stops at its
+    iteration limit). The comparison is the generation's own Jacobian against Richardson-extrapolated central
+    differences (post hoc method: the plain difference's truncation, ~h^2, exceeded 1e-6 where only the generation
+    acts); blocks below the differences' floor are left out."""
     seen = capture_problem(monkeypatch)
     L = 0.6e-6
     mesh = rectangle_mesh(L, L, 8, 8)
@@ -129,33 +132,17 @@ def test_the_element_jacobian_matches_differences(monkeypatch):
                           electron_mobility=0.14, hole_mobility=0.045, electron_lifetime=1e-7, hole_lifetime=1e-7,
                           donor_concentration=lambda x, y: np.where(x + y > L, 2e23, 0.0),
                           acceptor_concentration=lambda x, y: np.where(x + y > L, 0.0, 2e23),
-                          ohmic_contacts={"left": [-6.0], "right": 0.0}, bias_step=1.0, impact_ionisation=ION)
+                          ohmic_contacts={"left": [-6.0], "right": 0.0}, bias_step=1.0)
     problem, state = seen["problem"], seen["state"]
+    from galerkin.semiconductor import _ionisation_elements
+    problem.set_impact_ionisation(*_ionisation_elements(ION, mesh, problem.d.semi_elements))
     state.delta_n[problem.s] += 0.3 * np.sin(np.arange(problem.N))[problem.s]
     assert np.abs(problem.generation(state, problem.fluxes(state))).max() > 0
-    jac, fixed = problem.jacobian(state)
-    A = np.zeros(jac.shape)
-    np.add.at(A, (jac.rows, jac.cols), jac.values)
-    N, Ns, s = problem.N, problem.Ns, problem.d.semi_nodes
-
-    def F(t):
-        r = problem.stacked_residual(t)
-        r[fixed] = 0
-        return r
-    num = np.zeros_like(A)
-    for col in np.flatnonzero(~fixed):
-        for sign in (1, -1):
-            t = state.copy()
-            target = t.psi if col < N else (t.delta_n if col < N + Ns else t.delta_p)
-            target[col if col < N else s[(col - N) % Ns]] += sign * 1e-6
-            num[:, col] += sign * F(t) / 2e-6
-    free = ~fixed
-    error, scale = np.abs(A - num)[np.ix_(free, free)], np.abs(num)[np.ix_(free, free)]
-    for a in ((0, N), (N, N + Ns), (N + Ns, N + 2 * Ns)):
-        for b in ((0, N), (N, N + Ns), (N + Ns, N + 2 * Ns)):
-            rows = (np.flatnonzero(free) >= a[0]) & (np.flatnonzero(free) < a[1])
-            cols = (np.flatnonzero(free) >= b[0]) & (np.flatnonzero(free) < b[1])
-            assert error[np.ix_(rows, cols)].max() <= 1e-6 * scale[np.ix_(rows, cols)].max()
+    blocks = R.generation_jacobian_check(problem, state)
+    resolved = {k: v for k, v in blocks.items() if v is not None}
+    assert len(resolved) >= 4
+    for key, (error, scale) in resolved.items():
+        assert error <= 1e-6 * scale, (key, error, scale)
 
 
 # ---- A1 at one point on a coarse mesh (the default run) ---------------------------------------------------------
@@ -500,18 +487,103 @@ def test_cells_coarser_than_the_ionisation_length_warn(recwarn):
     assert len([w for w in recwarn if "cells across the ionisation length" in str(w.message)]) == 1
 
 
-def test_impact_ionisation_is_refused_with_gates():
-    """The review's blocking finding: under a gate |E| is the oxide's field across the channel current, so the
-    element generation would ionise the channel; refused until the rate uses the field along the current."""
-    from galerkin.semiconductor import IONISATION_GATE_LIMIT
-    mesh = layered_rectangle_mesh([1e-8, 2.1e-7], 1e-9, [10, 20], 1, region_names=["oxide", "si"])
-    common = dict(relative_permittivity={"oxide": 3.9, "si": 11.7}, temperature=300.0,
-                  intrinsic_carrier_concentration=1e16, electron_mobility=0.14, hole_mobility=0.045,
-                  acceptor_concentration=1e23, insulator_regions=["oxide"], ohmic_contacts={"right": 0.0},
-                  gate_contacts={"left": 0.5})
-    with pytest.raises(ValueError, match=r"impact_ionisation with gate_contacts \['left'\]: impact ionisation is "
-                                         r"not available with gates") as caught:
-        solve_drift_diffusion(mesh, impact_ionisation=ION, **common)
-    assert IONISATION_GATE_LIMIT in str(caught.value) and "perpendicular to the channel current" in str(caught.value)
-    assert solve_drift_diffusion(mesh, **common).results[0].solver["iterations"] >= 0       # the gate alone runs
+# ---- amendment 3: the field component along each carrier's current (registered before code) ------------------------
 
+TRANSISTOR = dict(relative_permittivity={"oxide": 3.9, "si": 11.7}, temperature=300.0,
+                  intrinsic_carrier_concentration=1e16, electron_mobility=0.14, hole_mobility=0.045,
+                  electron_lifetime=1e-7, hole_lifetime=1e-7, insulator_regions=["oxide"],
+                  work_function_difference={"gate": -0.4}, bias_step=0.1)
+
+
+def transistor(gate, **kwargs):
+    """The review's n-MOS (1 um channel, 5 nm oxide, body 1e23, n+ 1e25, gate -0.4 V from midgap) at 50 mV drain:
+    (mesh, the sweep, the captured problem and state of its last point)."""
+    import galerkin.semiconductor as sc
+    mesh, nplus = R.transistor_mesh()
+    seen, real = {}, sc._result
+
+    def grab(problem, state, volts, iterations, norms):
+        seen["problem"], seen["state"] = problem, state.copy()
+        return real(problem, state, volts, iterations, norms)
+    sc._result = grab
+    try:
+        sweep = solve_drift_diffusion(
+            mesh, donor_concentration=lambda x, y: np.where(nplus(x, y), 1e25, 0.0),
+            acceptor_concentration=lambda x, y: np.where(nplus(x, y), 0.0, 1e23),
+            ohmic_contacts={"source": 0.0, "drain": [0.05], "body": 0.0}, gate_contacts={"gate": gate},
+            **TRANSISTOR, **kwargs)
+    finally:
+        sc._result = real
+    return mesh, sweep, seen["problem"], seen["state"]
+
+
+def ionisation_on_the_state(mesh, problem, state):
+    """Amendment 3, change 1: e int G over the drain current from the converged state without ionisation (the
+    generation computed there, not fed back)."""
+    from galerkin.semiconductor import _ionisation_elements
+    problem.set_impact_ionisation(*_ionisation_elements(ION, mesh, problem.d.semi_elements))
+    drain = problem.contact_currents(state)[0]
+    return problem.avalanche_current(state), drain
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("gate", [1.0, 2.0, 3.0])
+def test_m1_a_channel_at_50_mv_generates_nothing_and_m4_the_whole_field_does(gate, monkeypatch):
+    """M1: e int G / I_D below 1e-3 at 50 mV drain, from the coupled run and from the state without ionisation
+    (measured 4.3e-7, 2.5e-7, 2.2e-6 at 1, 2, 3 V). M4: amendment 2's |E| form on the same state must fail M1
+    (measured 2.05, 7.80, 12.3)."""
+    mesh, off, problem, state = transistor(gate)
+    drain = abs(off.results[-1].inward_current_per_depth["drain"])
+    on = transistor(gate, impact_ionisation=ION)[1].results[-1]
+    assert abs(on.solver["avalanche_current_per_depth"]) / abs(on.inward_current_per_depth["drain"]) < 1e-3
+    assert abs(ionisation_on_the_state(mesh, problem, state)[0]) / drain < 1e-3
+    monkeypatch.setattr(dd, "IONISATION_DRIVE", "magnitude")
+    assert abs(problem.avalanche_current(state)) / drain > 1e-3
+
+
+@pytest.mark.slow
+def test_m3_the_generation_jacobian_on_the_transistor():
+    """M3 on the transistor at 2 V gate (the comparison: generation_jacobian_check). The psi columns and the electron
+    blocks within 1e-6; the hole blocks are registered, not met (1.2e-15 against differences of 2.6e-18, where the
+    hole current nearly vanishes; see the page)."""
+    mesh, _off, problem, state = transistor(2.0)
+    ionisation_on_the_state(mesh, problem, state)
+    blocks = R.generation_jacobian_check(problem, state)
+    for key in ((1, 0), (2, 0), (1, 1), (2, 1)):
+        error, scale = blocks[key]
+        assert error <= 1e-6 * scale, (key, error, scale)
+
+
+@pytest.mark.slow
+def test_m6_a_gate_at_flat_band_leaves_the_junction_alone():
+    """M6 (change 3): A1's strip at its finest level with a 10 nm oxide on top and a gate over the far n region at
+    flat band: M at A1's targets within 1e-4 of the same mesh without the gate (measured 8.1e-14); F_c does not vanish
+    there (M up to 8). The oxide itself changes M from A1's strip (1.85 against 2.00 at the M = 2 target): it carries
+    displacement along the strip beside the silicon."""
+    from galerkin.mesh import Mesh
+    x = np.unique(strip(LEVELS[-1]).nodes[:, 0])
+    y = np.array([0.0, 1e-7, 1.1e-7])
+    X, Y = np.meshgrid(x, y, indexing="xy")
+    nodes = np.column_stack([X.ravel(), Y.ravel()])
+    idx = np.arange(len(nodes)).reshape(len(y), len(x))
+    a, b, c, d = idx[:-1, :-1].ravel(), idx[:-1, 1:].ravel(), idx[1:, 1:].ravel(), idx[1:, :-1].ravel()
+    tri = np.concatenate([np.column_stack([a, b, c]), np.column_stack([a, c, d])])
+    cx, cy = nodes[tri].mean(axis=1).T
+    regions = np.where(cy > 1e-7, 3, np.where(cx < 0.5e-6, 0, np.where(cx < 5e-6, 1, 2)))
+    Xn, Yn = nodes.T
+    tags = {"left": np.flatnonzero((Xn == 0) & (Yn <= 1e-7)), "right": np.flatnonzero((Xn == x[-1]) & (Yn <= 1e-7)),
+            "gate": np.flatnonzero((Yn == y[-1]) & (Xn >= 10e-6))}
+    mesh = Mesh(nodes, tri, tags, regions=regions, region_names=["p", "near", "far", "oxide"])
+    flat = R.thermal_voltage(J) * np.arcsinh(J.n_d / (2 * J.ni))
+    volts = list(TARGETS.values())
+    common = dict(relative_permittivity={"p": 11.7, "near": 11.7, "far": 11.7, "oxide": 3.9}, temperature=J.temperature,
+                  intrinsic_carrier_concentration=J.ni, electron_mobility=J.mu_n, hole_mobility=J.mu_p,
+                  donor_concentration={"p": 0.0, "near": J.n_d, "far": J.n_d},
+                  acceptor_concentration={"p": J.n_a, "near": 0.0, "far": 0.0}, electron_lifetime=J.tau,
+                  hole_lifetime=J.tau, insulator_regions=["oxide"], bias_step=1.0,
+                  ohmic_contacts={"left": volts, "right": 0.0})
+    M = []
+    for gates in ({}, {"gate_contacts": {"gate": flat}, "work_function_difference": {"gate": 0.0}}):
+        M.append(multiplication(solve_drift_diffusion(mesh, **common, **gates),
+                                solve_drift_diffusion(mesh, impact_ionisation=ION, **common, **gates)))
+    assert np.abs(M[1] / M[0] - 1).max() <= 1e-4 and M[0][-1] > 5

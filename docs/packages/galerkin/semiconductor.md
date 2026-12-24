@@ -38,12 +38,10 @@ carrier densities below that range. The other limits:
   refused today, because its final mesh keeps a few edges that are not Delaunay; the error names them.
 - **Gummel** converges slowly at high current: on a 10 um resistor it does not reach its tolerance at 1 V within
   500 iterations. Newton is the default.
-- **Impact ionisation is refused with gates** (`ValueError`, `IONISATION_GATE_LIMIT`). The generation takes
-  `alpha` at the whole field strength `|E|`. Under a gate that field is mostly the oxide's, across the channel
-  current, so the channel would be ionised by a field its carriers do not cross. In a review's n-MOS case (1 um
-  channel, 5 nm oxide, 50 mV drain), `e int G / I_D` was 2.0, 7.7 and 12.2 at gates of 1, 2 and 3 V; with `alpha`
-  at the field component along the current it is 1.3e-9 to 6.7e-6. The repair (the component along each carrier's
-  current) is to be registered; until then use impact ionisation for junctions without gates.
+- **What `F_c` is not.** It is the local field along the current, so at a high drain voltage it ignores that a
+  carrier needs a distance to heat up: in a short channel the body current from impact ionisation comes out too
+  high. No reference here checks that case. With gates and a small drain voltage it gives no generation, as it
+  should (amendment 3, M1).
 - **Impact ionisation is Chynoweth's local-field model.** `alpha` follows the local field, with no dead space
   and no history of the field, and with no temperature dependence. In junctions narrower than about 0.1 µm, the
   distance a carrier needs to gain the ionisation energy is not small next to the depleted width, and the model
@@ -98,12 +96,12 @@ both potentials.
   with `dphi` the quasi-Fermi difference along the edge in `V_T`. The net recombination uses
   `n p - ni^2 = ni^2 expm1((phi_p - phi_n)/V_T)`.
   The edge mobility is the coupling-weighted mean over its semiconductor elements.
-- **Impact ionisation, per element** (amendment 2). Each semiconductor element generates
-  `A_e (alpha_n(|E|) |J_n| + alpha_p(|E|) |J_p|) / e`, given to its three nodes by their box pieces (as SRH is).
-  - The driving field is `|E|`, the element's P1 gradient, counted for a carrier only where it drives that carrier
-    along its current density (`E . J_c > 0`). Other codes use the component of E along J. In a junction's
-    high-field region the drift current runs along E, so the two agree. Under a gate they do not (see the limit
-    below), and impact ionisation is refused with gates.
+- **Impact ionisation, per element** (amendments 2 and 3). Each semiconductor element generates
+  `A_e (alpha_n(F_n) |J_n| + alpha_p(F_p) |J_p|) / e`, given to its three nodes by their box pieces (as SRH is).
+  - The driving field `F_c` is the component of E (the element's P1 gradient) along the carrier's current density,
+    `max(E . J_c / |J_c|, 0)` (amendment 3). Amendment 2 took the whole `|E|` where `E . J_c > 0`; in a junction's
+    high-field region the drift current runs along E and the two nearly agree, but under a gate `|E|` is mostly the
+    oxide's field across the channel current.
   - `J_c` is each carrier's current vector, fitted by least squares to the element's three edge current densities
     (the Scharfetter–Gummel flux along each edge without the box coupling). Each edge is weighted by its coupling in
     the element, `max(cot, 0)`: an edge facing a right or obtuse angle carries no flux in the box method, so
@@ -454,6 +452,34 @@ the element form gives the edge form's numbers to the last digit.
 - **The reference** for R2 is the 1D one above. The review's own reference gives -28.987 V for the same junction.
   The 1.3 % difference is in the hole coefficients: the review used the high-field pair (6.71e7 1/m, 1.693e8 V/m),
   which gives -28.9868 V, and the test inputs here are the low-field pair, which gives -28.6245 V.
+
+**Amendment 3 (2026-12-24): the field along each carrier's current.** Registered before code (sha256
+`196198ab…`, with four changes from its review, `9f2f631a…`) after a review found that the element generation
+ionised a transistor channel with the oxide's field. Gates were refused with impact ionisation until M1 was met.
+
+| Id | Case | Gate | Measured |
+|---|---|---|---|
+| M1 | An n-MOS transistor (1 µm channel, 5 nm oxide, body 1e23, n+ 1e25, gate -0.4 V from midgap) at 50 mV drain, gates 1, 2, 3 V | `e int G / I_D` below 1e-3, coupled and on the state without ionisation | 4.3e-7, 2.5e-7, 2.2e-6 (both measures alike): met |
+| M4 | Injection: amendment 2's `|E|` on M1's state without ionisation | must fail M1 | 2.05, 7.80, 12.3: met |
+| M2 | The cases already run must not move beyond a bound (change 2: the reference gates decide) | A1 and the graded junction 1e-4 in M; R2's errors 2e-4; the annulus 2e-4 in `V_BR` | A1, graded: identical to the last digit (aligned strips): met. **R2 (5 nm): errors -5.8e-4, -2.2e-3, -5.0e-3 at M 2, 5, 10 (amendment 2: 9e-5, 5.8e-4, 1.6e-3), moves up to 6.6e-3: registered, not met;** R2's own gates are met (`V_BR` 1.7e-3). **Annulus `V_BR`: 1.23e-3 at 40 nm (8.2e-4), {annulus20}: registered, not met;** its gate (1e-2) met, and its M errors are smaller at 40 nm (+8.6e-3 to +1.7e-2). R4 (reported): {r4} |
+| M3 | The generation's Jacobian against differences (post hoc method below), on the diagonal junction and on M1's transistor at 2 V | 1e-6 per block | Diagonal junction: every resolved block about 4e-9: met. Transistor: psi columns and the electron blocks 4.8e-9 (at h = 2.5e-7): met. **The hole blocks: registered, not met** (analytic entries up to 1.2e-15 where differences give 2.6e-18; see below) |
+| M5 | A `semiconductor.steady2d` document of M1's transistor (its own grid, 2.5 nm cells) | the engine's bits, and M1's bound | the engine's bits, and `e int G / I_D` under 1e-3 (1 V gate, ramped in 0.25 V steps): met |
+| M6 | A1's strip with a 10 nm oxide on top and a gate at flat band over the far n side (change 3) | M within 1e-4 of the same mesh without the gate | 8.1e-14 (M up to 8): met |
+
+- **R2 converges at second order with `F_c`** (M 10: -7.4e-2, -2.0e-2, -5.0e-3 at 20, 10, 5 nm), with a larger
+  constant than amendment 2's `|E|`, which overstated the field where the fitted current leans off E.
+- **M3's comparison (post hoc method; the 1e-6 is unchanged).** The generation's own Jacobian (with ionisation
+  minus without) against Richardson-extrapolated central differences (steps h and h/2) of the residual's
+  generation part. The plain central difference's own truncation, which falls as h^2 (7.1e-7, 6.7e-9, 6.7e-11 at
+  h = 1e-5, 1e-6, 1e-7), exceeded 1e-6 where only the generation acts. Blocks whose entries lie within 100 times
+  the differences' rounding floor are left out. The hole blocks of the transistor are entries where the hole
+  current is a near-cancellation of two large Scharfetter–Gummel terms: a step of 1e-5 in `delta_p` moves it by
+  more than itself, so no difference step checks them.
+- **On the unresolved 8 x 8 diagonal junction** (75 nm cells, `W-AVALANCHE-MESH`), the coupled solve with `F_c`
+  stops at its iteration limit at -2.3 V, where amendment 2's form converged; the M3 test takes its state from the
+  solve without ionisation.
+- **M6's oxide** itself changes M from A1's strip (1.85 against 2.00 at the M = 2 target): the oxide row carries
+  displacement along the strip beside the silicon. The comparison is with the same mesh without the gate.
 
 **Reference tools.**
 - scipy's `solve_bvp` runs live in the G8 test.
