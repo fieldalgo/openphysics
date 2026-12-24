@@ -101,6 +101,23 @@ insufficient positive candidates, or a failed numerical residual check must fail
 the run rather than write a partially successful result. CLI document errors return
 status 2; solver errors return status 1. A failed solve creates no output directory.
 
+## Is the mesh fine enough?
+
+A run warns with `W-WAVELENGTH-MESH` when its highest returned mode has too few cells per wavelength: fewer than 6 with a
+conducting wall, whose loss needs the magnetic field on the surface, or 3 without one. It counts in each region's own material
+and along the axis where the cell is longest, and names counts (or an `element_size`) to try. `physics.<name>.accept` with the
+code and a reason acknowledges it, and `--strict` ends with 3.
+
+| Judged on 381 new random boxes (271 with conducting walls; ε_r 1 to 12; mode numbers 1 and 2; 1 to 11 cells an axis) | Threshold | Measured |
+|---|---|---|
+| the frequency or Q off by more than 5 % without the warning | none | 0 of 90 |
+| both within 1 % with it | ≤ 15 % | 10 of 119 (8 %) |
+| 190 warned boxes solved again with the counts to try | no warning, within 5 % | **not met**: 7 still warn, 6 are 7.5 to 28 % off |
+
+All six return a **neighbouring mode**, 1.5 to 2.4 % away and with another Q, because the mesh shifts both. The mode asked for
+is among four modes of the same mesh, its Q within 2.3 %. Near a crowded target ask for several modes (`mode_count`) and tell them apart by their fields. Before the
+warning, two or three cells an axis gave a Q off by up to 88 % in silence.
+
 ## Result files and array units
 
 A successful `run(doc)` returns `CavityRunResult`, distinct from the 2D
