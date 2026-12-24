@@ -2985,6 +2985,12 @@
      },
      "code": "CAD_MESH_LIMIT",
      "params": {
+      "tetrahedra": "<est.counted>",
+      "volume_tetrahedra": 788,
+      "whole": true,
+      "h_mm": 2.0,
+      "curve_tolerance_mm": 0.1,
+      "graded_share": 0.0,
       "reason": "memory",
       "estimate": "<est.memory_mb>",
       "limit": 10
