@@ -61,9 +61,8 @@ see [NOTICE](../NOTICE).
 
 The ninth distribution, [`openphysics`](packages/openphysics/overview.md),
 is a meta distribution with no code that requires six of the implementation
-packages, Studio's web server, VTU export, the refractiveindex.info reader and `sipi`, and gives the `openphysics` command that opens Studio. 0.0.2 is not published yet: the `openphysics` on PyPI is the empty 0.0.1
-name reservation, so **`pip install openphysics` does not install the toolkit
-yet.** The eight implementation packages already live in this public
+packages, Studio's web server, VTU export, the refractiveindex.info reader and `sipi`, and gives the `openphysics` command that opens Studio. Install it with
+**`pip install openphysics`**; version 0.0.1 of the name was an empty reservation. The eight implementation packages already live in this public
 repository; separate historical package repositories are not needed to use them.
 
 ## Entry points and current scope

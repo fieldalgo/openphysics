@@ -18,11 +18,7 @@ OpenPhysics 완제품을 한 번에 설치하는 배포판입니다. 여섯 패�
 | `simcase` | 모델 문서, 헤드리스 실행기, 브라우저 Studio(FastAPI, Uvicorn), VTU 내보내기(meshio) |
 | `sipi` | PCB 단면의 신호·전원 무결성 |
 
-**0.0.2는 아직 PyPI에 없습니다.**
-- PyPI에는 빈 `0.0.1` 이름 예약만 있습니다. 그래서 지금은 아래 명령이 쓸모 있는 것을 설치하지 않으며, pip가 성공이라고 보고할 수도 있습니다.
-- 릴리스 전까지는 [소스 checkout에서 설치](../../overview.md#소스에서-설치)하거나 거기서 만든 wheel로 설치합니다.
-- 이때 pip가 `0.0.1`을 고르지 않고 거부하도록 버전을 고정합니다(`"openphysics==0.0.2"`).
-- 아래 명령은 릴리스용입니다.
+Python 3.12 이상이 필요합니다.
 
 ```bash
 pip install openphysics        # 완제품

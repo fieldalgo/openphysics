@@ -4,6 +4,10 @@
 
 [Suite documentation](https://github.com/fieldalgo/openphysics/blob/main/docs/README.md)
 
+```bash
+pip install meshine           # Python 3.12 or later; numpy and scipy
+```
+
 Constrained Delaunay refinement (Ruppert's algorithm) written in Python on top
 of scipy's Delaunay. Describe a cross-section as named material regions —
 polygons and circles that tile the domain, holes allowed — and get back a
