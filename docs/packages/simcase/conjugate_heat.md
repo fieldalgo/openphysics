@@ -23,8 +23,8 @@ Two examples:
   ([Studio 2D physics](workspace.md#conjugate-heat-on-the-2d-page)).
 - [`examples/simcase/conjugate_block_duct3d.json`](../../../examples/simcase/conjugate_block_duct3d.json) (3D): a
   copper block 2 × 2 × 0.6 mm on the floor of a 10 × 2 × 2 mm water duct, 1e8 W/m³ in the block, water entering
-  at 10 mm/s and 300 K. 0.4 mm elements on the meshloom route (5,489 tetrahedra), P2, under a minute. Studio's 3D
-  model page opens and runs it ([Studio 3D](studio_3d.md#conjugate-heat)).
+  at 10 mm/s and 300 K. 0.4 mm elements on the meshloom route (5,489 tetrahedra), P2, under a minute; its `accept` gives
+  the size of the two warnings this mesh raises. Studio's 3D model page opens and runs it ([Studio 3D](studio_3d.md#conjugate-heat)).
 
 ```python
 from simcase import Document, run

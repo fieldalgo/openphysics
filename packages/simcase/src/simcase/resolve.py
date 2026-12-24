@@ -1170,7 +1170,7 @@ def _assign(tree, segments, value) -> None:
 def _build(result: Resolution) -> None:
     """Build the Document, run the kind's validation and the cross-checks."""
     from .checks import cross_checks
-    from .diagnostics import CodedError
+    from .diagnostics import CodedError, note_unused_accepts
     from .schema import Document
     errors_before = bool(result.diagnostics.errors)
     doc = Document._from_resolution(result)
@@ -1189,6 +1189,7 @@ def _build(result: Resolution) -> None:
     result.diagnostics.accepts = {}
     cross_checks(result, doc)
     result.diagnostics.accepts = accepts
+    note_unused_accepts(doc)
 
 
 def _entry_accepts(result: Resolution) -> dict:
