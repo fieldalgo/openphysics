@@ -70,7 +70,7 @@ def test_every_example_is_listed_once_under_its_physics_type(page):
 @pytest.mark.parametrize("page", PAGES)
 def test_the_dagger_marks_the_examples_that_need_meshloom(page):
     marked = set(re.findall(r"`([a-z0-9_]+)` †", page_text(page)))
-    assert marked == {name for name, _types, _text, meshloom in examples.table() if meshloom}
+    assert marked == {name for name, _types, _text, needs in examples.table() if "meshloom" in needs}
 
 
 @pytest.mark.parametrize("name", examples.names())
@@ -108,8 +108,17 @@ def test_a_document_is_a_copy():
     assert examples.document("buckling_column")["name"] != "changed"
 
 
+def test_the_list_says_what_a_run_needs(capsys):
+    """The crack documents mesh their body themselves, and the GMRES flow needs pyamg."""
+    assert cli.main(["example", "--list"]) == 0
+    lines = {line.split()[0]: line for line in capsys.readouterr().out.splitlines()}
+    assert "[needs" not in lines["surface_crack_plate"] and "[needs" not in lines["flow_duct_navier_stokes3d"]
+    assert lines["flow_duct_navier_stokes3d_gmres"].endswith("[needs pyamg]")
+    assert lines["bolted_plates"].endswith("[needs meshloom]")
+
+
 def test_every_example_has_a_description():
-    assert not [name for name, _types, text, _meshloom in examples.table() if " " not in text]
+    assert not [name for name, _types, text, _needs in examples.table() if " " not in text]
 
 
 def test_the_command_writes_a_file_that_reads_back(tmp_path, capsys):
