@@ -11,6 +11,7 @@
 // `bodies[i].voids`.
 import {cadRefusal,cadText} from './workspace-cad-ko.mjs';
 import {repairLines} from './workspace-cad-import.mjs';
+import {CAD_UNITS} from './workspace-cad-schema.mjs';
 
 /** Studio's proposal of the defeature sizes from the mesh size h: 0.05 h each (section 5.2, the server's measure). */
 export const DEFEATURE_SIZE_FACTOR=0.05;
@@ -133,6 +134,24 @@ export function failedGroups(params){
 export function cannotRemove(rows,cannot){
  if(!cannot||!cannot.size)return rows;
  return rows.map(r=>r.removed&&r.faces.some(f=>cannot.has(f))?{...r,removed:false,cannot:true}:r);
+}
+
+/**
+ * The walk of batch 13: a starting margin for an enclosure, offered as a hint in its empty field and never filled in:
+ * a quarter of the largest side of the chosen bodies' box (the model reply's measures, in mm), to two significant
+ * digits, in the model's unit; null without a measured body. `chosen` is 'all' or a list of body ids.
+ */
+export function marginHint(reply,chosen,unit='mm'){
+ const lo=[Infinity,Infinity,Infinity],hi=[-Infinity,-Infinity,-Infinity];let any=false;
+ for(const b of Array.isArray(reply?.bodies)?reply.bodies:[]){
+  if(chosen!=='all'&&!(Array.isArray(chosen)&&chosen.includes(b?.body)))continue;
+  const box=b?.measure?.bbox;
+  if(!Array.isArray(box?.min)||!Array.isArray(box?.max)||![...box.min,...box.max].every(Number.isFinite))continue;
+  any=true;for(let i=0;i<3;i++){lo[i]=Math.min(lo[i],box.min[i]);hi[i]=Math.max(hi[i],box.max[i]);}
+ }
+ if(!any)return null;
+ const side=Math.max(hi[0]-lo[0],hi[1]-lo[1],hi[2]-lo[2])/(CAD_UNITS[unit]??1)/4;
+ return side>0?Number(side.toPrecision(2)):null;
 }
 
 /** The rows of the groups a defeature found: {group, kind, size_mm, faces, kept, keepable (it has a face
@@ -424,8 +443,13 @@ export function mountPrepEditor(host,doc,state,{word,ops,label,preview,meshSize=
  const sideRow=el('p',{id:'cad-enclosure-sides'},...sides.flatMap(n=>[labelled(n.getAttribute('aria-label'),n),' ']));
  const cylRow=el('p',{id:'cad-enclosure-cylinder'},labelled(word(`Radial (${u})`,`반지름 방향 (${u})`),radial),' ',labelled(word(`Axial low (${u})`,`축 방향 낮은 쪽 (${u})`),axialLow),' ',
   labelled(word(`Axial high (${u})`,`축 방향 높은 쪽 (${u})`),axialHigh),' ',labelled(word('Axis','축'),axis));
+ // the walk of batch 13: the margin started empty with no word of a usual value; a hint from the parts' size, not filled in
+ const marginAt=marginHint(reply,F.around,u);
+ if(marginAt!==null){one.placeholder=word(`e.g. ${marginAt}`,`예: ${marginAt}`);}
+ const marginHintLine=marginAt===null?null:el('p',{className:'cad-shape-hint',id:'cad-enclosure-margin-hint'},
+  word(`A quarter of the parts' largest side, about ${marginAt} ${u}, is a common start; type the margin you want.`,`부품의 가장 긴 변의 4분의 1인 약 ${marginAt} ${u}가 흔한 출발점입니다. 원하는 여백을 입력하세요.`));
  const oneRow=el('p',{id:'cad-enclosure-one'},labelled(word(`Margin (${u})`,`여백 (${u})`),one),' ',mode);
- const enclosure=el('div',{dataset:{kind:'enclosure'}},labelled(word('Shape','모양'),shape),around,oneRow,sideRow,cylRow,labelled(word('Leave out the enclosed bodies','둘러싼 바디는 빼기'),subtract),
+ const enclosure=el('div',{dataset:{kind:'enclosure'}},labelled(word('Shape','모양'),shape),around,oneRow,...(marginHintLine?[marginHintLine]:[]),sideRow,cylRow,labelled(word('Leave out the enclosed bodies','둘러싼 바디는 빼기'),subtract),
   el('p',{className:'cad-shape-hint'},word('A new body around the chosen bodies\' bounding box, for the air or fluid beside the parts; the margin is added beyond the box on each side.',
    '고른 바디의 외곽 상자를 둘러싸는 새 바디로, 부품 옆의 공기나 유체를 위한 것입니다. 여백은 상자 바깥 각 면에 더합니다.')));
  // cavity
