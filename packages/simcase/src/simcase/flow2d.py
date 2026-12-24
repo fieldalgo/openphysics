@@ -355,6 +355,25 @@ def document_velocities(doc) -> dict:
             for tag, v in common.entry(doc)[1]["prescribed_velocity"].items()}
 
 
+def velocity_jump_note(taken, velocities, where):
+    """``I-CORNER-MAXIMA``, or None: two names of ``prescribed_velocity`` hold different velocities at a point they share (an
+    inlet or a moving lid beside a wall). ``taken`` is ``corner_points_taken_from`` and ``velocities`` ``{name: velocity}``.
+
+    The Stokes flow at a corner where the wall velocity jumps has a stress that grows as one over the distance to the corner
+    (G. I. Taylor's scraper), and inertia changes nothing close to it. So the largest pressure and wall shear have no limit
+    under refinement; the wall forces and the dissipation, integrals of 1/r, grow with the logarithm of the element size."""
+    pairs = [(a, b) for a, others in (taken or {}).items() for b in others
+             if a in velocities and b in velocities and tuple(velocities[a]) != tuple(velocities[b])]
+    if not pairs:
+        return None
+    from physmat.units import Diagnostic
+    text = ", ".join(f"{a!r} and {b!r}" for a, b in pairs)
+    return Diagnostic("I-CORNER-MAXIMA", where, f"the prescribed velocity jumps where {text} meet. The exact stress has no "
+                      "limit there, so the mesh sets the largest and smallest pressure and wall shear of the summary: they "
+                      "grow with every refinement. The forces on those walls and the dissipation grow slowly too. Read flow "
+                      "rates, or the pressure and the shear away from these corners")
+
+
 def solver_arguments(doc, mesh, region_materials):
     """``(keyword arguments of the galerkin solve, corner points taken)`` of a validated document on its mesh."""
     _name, p, path = common.entry(doc)
@@ -517,6 +536,9 @@ def _finish(doc, region_mesh, region_materials, mesh_seconds, verbose):
     result = FlowRunResult(doc, mesh, region_materials, kwargs, taken, solved,
                            {"mesh": mesh_seconds, "solve": time.perf_counter() - start}, [], split)
     result.flag_prescribed_flow()
+    note = velocity_jump_note(taken, document_velocities(doc), f"{path}.prescribed_velocity")
+    if note is not None and note not in list(doc.diagnostics):
+        doc.diagnostics.append(note)
     result.flag_laminar_limit()
     result.log = [results_common.log_header(doc).rstrip("\n"), *result.result_lines()]
     if verbose:

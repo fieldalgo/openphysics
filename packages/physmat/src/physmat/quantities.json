@@ -444,6 +444,7 @@
   "I-RICHARDS-SUBSTEPS": {"severity": "info", "en": "Some steps of a Richards run were solved in substeps; their rates are the dt-weighted means of the substeps.", "ko": "Richards 해석의 일부 단계를 하위 단계로 나누어 풂. 그 단계의 유량은 하위 단계의 dt 가중 평균.", "raised_by": ["simcase.richards2d"]},
   "I-RICHARDS-FRONT-NOT-JUDGED": {"severity": "info", "en": "Water enters unsaturated soil and the wetting front's resolution is not judged: a mesh too coarse across the front can make the infiltrated amount tens of percent too high, and the water balance does not reveal it.", "ko": "불포화 흙으로 물이 들어가지만 습윤 전선의 해상도를 판단하지 않음: 전선을 가로질러 너무 성긴 메시는 침투량을 수십 퍼센트 크게 만들 수 있고, 물 수지는 이를 드러내지 않음.", "raised_by": ["simcase.richards2d"]},
   "I-RICHARDS-RAIN-SIDEWAYS": {"severity": "info", "en": "Some edges of a rain name lie along gravity (a vertical side) and take no rain.", "ko": "비 이름의 일부 변이 중력 방향을 따라 놓여(수직 측면) 비를 받지 않음.", "raised_by": ["simcase.richards2d"]},
+  "I-CORNER-MAXIMA": {"severity": "info", "en": "The prescribed velocity jumps at a corner of the flow: the largest pressure and wall shear have no limit there and are set by the mesh.", "ko": "유동의 모서리에서 주어진 속도가 뜀: 최대 압력과 벽 전단 응력은 그곳에서 한계가 없고 메시가 정함.", "raised_by": ["simcase.flow2d", "simcase.flow3d", "simcase.mhd2d", "simcase.species_transport2d"]},
   "I-NO-CURRENT": {"severity": "info", "en": "Every fixed potential of a Joule entry is equal: no current flows and nothing is heated.", "ko": "Joule 항목의 고정 전위가 모두 같음: 전류가 흐르지 않고 가열되지 않음."}
  },
  "display_groups": {
