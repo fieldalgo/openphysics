@@ -4,6 +4,8 @@
 
 [문서 홈](../../index.md)
 
+처음이라면 [따라 하는 안내](thermal_steady3d_tutorial.md)부터 보세요.
+
 `thermal.steady3d`는 형식 0.3 문서에서 버전 1 형상 블록([형상 문서](geometry_document.md))의 `3d` 구성 요소
 하나에 대해 정상 열전도 −∇·(k∇T) = Q를 풉니다. 얇은 종류입니다. [영역의 `thermal.steady2d`](thermal_regions2d.md)
 키 가운데 3D에 맞는 것을 받고, 구성 요소를 5단계 경로 가운데 하나로 메시한 뒤 `galerkin.solve_steady_heat_3d`로
