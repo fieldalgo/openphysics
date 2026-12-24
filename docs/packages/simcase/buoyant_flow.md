@@ -170,6 +170,10 @@ Notes:
 
 ## Limits
 
+- **An inlet that shares a point with a solid takes heat out of the solid there, without a warning.** Its
+  `prescribed_temperature` holds that point too: over a copper plate heated by 200 W/m, 161 W/m left through the inlet
+  at 0.25 mm. Compare `inward_heat_rate_per_depth` of the inlet with the heat put in, and start the duct before the
+  solid. [`thermal.conjugate2d`](conjugate_heat.md#inlets) leaves such points free.
 - The engine's: steady and laminar, Boussinesq with constant properties at the reference temperature, Taylor–Hood's
   divergence term in the energy balance, the spurious flow of a fluid at rest on a coarse mesh (see
   [buoyant flow in 2D](../galerkin/buoyant_flow.md#limits)).
