@@ -55,11 +55,78 @@ are possible, but each solver decides which coefficient forms it accepts.
 | Young's modulus, Poisson ratio, expansion | Pa, dimensionless, 1/K | Mechanical assumptions and stress-free reference temperature |
 
 Optical extinction `k` is not thermal conductivity, and optical permittivity does
-not supply a DC electric conductivity. `physmat` provides some non-optical
-handbook properties, but does not automatically fill a thermal/Joule/mechanical
-model. Copy only the quantities required by the chosen API or document contract,
-with explicit units and citations. Missing properties raise `KeyError`; do not
+not supply a DC electric conductivity. `physmat` also has thermal, mechanical and
+electrical properties. Some document kinds read them by name, and the others need
+the numbers copied ([next section](#put-a-library-material-into-a-document)). Missing properties raise `KeyError`; do not
 replace them with an unrelated optical value.
+
+## Put a library material into a document
+
+First see what the library has. Names are matched exactly, and there are three lists:
+
+```python
+import json
+import physmat
+
+print(physmat.names())                      # optical records: SiO2, Si, Cu, H2O, ...
+print(physmat.thermomechanical_names())     # one constant per property, at 293.15 K: copper, silicon, liquid_water, ...
+print(physmat.temperature_table_names())    # tables over temperature: copper_vs_temperature, ...
+for key, prop in physmat.material("copper").properties.items():
+    print(key, prop.value, prop.unit, prop.relative_uncertainty)
+```
+
+The same substance can be in all three, and the names differ: `Cu` is the optical record, `copper` the constants,
+`copper_vs_temperature` the tables. For heat and mechanics start with the constants.
+
+**Some physics take the name itself.** Write `"physmat:copper"` where a region names its material; nothing goes into `materials`.
+
+| Physics type | Read from the library |
+|---|---|
+| `em.modes2d` | `refractive_index` |
+| `thermal.steady2d`, `thermal.steady3d`, `thermal.buoyant2d` | `thermal_conductivity` |
+| `thermal.transient_buoyant2d` | `thermal_conductivity`, `mass_density`, `specific_heat_capacity` |
+| `mechanics.frame3d`, `mechanics.frame_modes3d`, `mechanics.frame_buckling3d` | `youngs_modulus`, `poisson_ratio`, `mass_density`, `linear_expansion_coefficient` |
+| `fsi.steady2d`, `fsi.transient2d` | `youngs_modulus`, `poisson_ratio`, `mass_density` |
+
+In a buoyant flow and in `fsi` this is for the solids; a fluid needs a record of its own.
+
+To try it, copy [layered_wall.json](../../examples/simcase/layered_wall.json) to `copper_wall.json`, change `"material": "high_k"` to
+`"material": "physmat:copper"` in the `left_layer` shape, and run it:
+
+```sh
+python -m simcase run copper_wall.json -o copper_wall
+```
+
+The log names the value used, 396.9 W/(m K) at 293.15 K. The wall's right side is at 319.990 K, as the series resistance
+0.01/396.9 + 0.03/1 + 1/50 m² K/W gives.
+
+**Every other physics refuses the name** (`E-CONTRACT`; most electromagnetic kinds take `physmat:vacuum` only). There, copy
+the numbers into a record of the document. Document keys and `physmat` keys are not all the same word:
+
+```python
+KEYS = {"youngs_modulus": "youngs_modulus", "poisson_ratio": "poisson_ratio", "mass_density": "density",
+        "linear_expansion_coefficient": "thermal_expansion", "thermal_conductivity": "thermal_conductivity",
+        "specific_heat_capacity": "specific_heat"}          # document key: physmat key
+
+def record(name, *keys):
+    properties = physmat.material(name).properties
+    out = {}
+    for key in keys:
+        prop = properties[KEYS[key]]                        # KeyError: the library does not give it
+        out[key] = prop.value if prop.unit == "-" else f"{prop.value!r} {prop.unit}"
+    return {**out, "source": f"physmat {name}, constants at 293.15 K"}
+
+print(json.dumps(record("copper", "youngs_modulus", "poisson_ratio"), indent=2))
+```
+
+Put the printed object under a name of your own in `materials`, and give that name, without `physmat:`, as the region's
+material. Copy only the keys the physics reads, which its page lists: some others are refused. Transient heat reads
+`volumetric_heat_capacity`, which is `density` times `specific_heat`. A single property can also name a table, for example
+[`"thermal_conductivity": "physmat:copper_vs_temperature"`](../packages/simcase/thermal_conductivity_table.md#physmats-tables),
+where the physics reads one.
+
+`simcase material` is something else: it turns the result of a
+[3D homogenization](../packages/simcase/homogenization.md#use-the-result-as-a-material) into a material.
 
 ## Assign data to the model
 
