@@ -177,7 +177,7 @@ function renderTable(){
  const body=rows.map(p=>`<tr data-fit-parameter="${esc(p.name)}"><th>${esc(p.name)}</th>`+cell(p.value,'data-fit-value')+
   `<td><select data-fit-unit="${esc(p.name)}" aria-label="${esc(`${M.words('unit')} ${p.name}`)}">${p.units.map((u,i)=>`<option value="${i?'si':'unit'}"${(i?'si':'unit')===(state.units[p.name]??'unit')?' selected':''}>${esc(u)}</option>`).join('')}</select></td>`+
   cell(p.standardError,'data-fit-se')+
-  `<td class="num" data-fit-interval>${p.interval?`<span title="${esc(p.interval[0].title)}">${esc(p.interval[0].text)}</span> … <span title="${esc(p.interval[1].title)}">${esc(p.interval[1].text)}</span>`:'—'}${p.conditional?`<span class="conditional" data-fit-conditional>${esc(p.conditional.text)}</span>`:''}${p.boundNotes.map(t=>`<span class="conditional" data-fit-bound-note>${esc(t)}</span>`).join('')}${p.warning?`<span class="conditional" data-fit-interval-warning>${esc(p.warning)}</span>`:''}${p.runWarning?`<span class="conditional" data-fit-run-warning>${esc(p.runWarning)}</span>`:''}${p.reach.map(f=>`<span class="conditional" data-fit-reach="${esc(f.flag)}">${esc(f.text)}</span>`).join('')}</td>`+
+  `<td class="num" data-fit-interval>${p.interval?`<span title="${esc(p.interval[0].title)}">${esc(p.interval[0].text)}</span> … <span title="${esc(p.interval[1].title)}">${esc(p.interval[1].text)}</span>`:'—'}${p.conditional?`<span class="conditional" data-fit-conditional>${esc(p.conditional.text)}</span>`:''}${p.boundNotes.map(t=>`<span class="conditional" data-fit-bound-note>${esc(t)}</span>`).join('')}${p.warning?`<span class="conditional" data-fit-interval-warning>${esc(p.warning)}</span>`:''}${p.correlated?`<span class="conditional" data-fit-correlated-mark>${esc(p.correlated)}</span>`:''}${p.runWarning?`<span class="conditional" data-fit-run-warning>${esc(p.runWarning)}</span>`:''}${p.reach.map(f=>`<span class="conditional" data-fit-reach="${esc(f.flag)}">${esc(f.text)}</span>`).join('')}</td>`+
   `<td data-fit-flags>${p.flags.map(f=>`<span class="flag" data-fit-flag="${esc(f.flag)}">${esc(f.text)}</span>`).join('')}</td></tr>`).join('');
  $('table').innerHTML=`<table data-fit-table>${head}${body}</table>`;
 }
@@ -192,9 +192,9 @@ function renderDetails(){
  if(corr)html+=`<h3>${esc(M.words('correlation'))}</h3><div class="table-wrap"><table data-fit-correlation><tr><th></th>${corr.map(c=>`<th>${esc(c.name)}</th>`).join('')}</tr>`+
   corr.map(row=>`<tr><th>${esc(row.name)}</th>${row.cells.map(c=>`<td class="num${c.strong?' strong':''}" title="${esc(c.title)}">${esc(c.text)}</td>`).join('')}</tr>`).join('')+`</table></div>`+
   ((r.fit.strongly_correlated??[]).length?`<p class="note">${esc(M.words('strongly_correlated'))}</p>`:'');
- const good=M.goodnessLines(r),misfit=M.misfitOf(r);
- if(good.length||misfit)html+=`<h3>${esc(M.words('goodness'))}</h3>`+good.map(l=>`<p data-fit-goodness>${esc(l)}</p>`).join('')+
-  (misfit?`<p class="misfit" data-fit-misfit>${esc(misfit)}</p>`:'');
+ const good=M.goodnessLines(r),misfit=M.misfitOf(r),correlated=M.correlationLines(r);
+ if(good.length||misfit||correlated.length)html+=`<h3>${esc(M.words('goodness'))}</h3>`+good.map(l=>`<p data-fit-goodness>${esc(l)}</p>`).join('')+
+  (misfit?`<p class="misfit" data-fit-misfit>${esc(misfit)}</p>`:'')+correlated.map(l=>`<p class="misfit" data-fit-correlated>${esc(l)}</p>`).join('');
  html+=`<h3>${esc(M.words('left_out_heading'))}</h3><p data-fit-left-out-line>${esc(M.leftOutLine(r))}</p>`;
  const warned=M.runWarningLines(r);
  if(warned.length)html+=`<h3>${esc(M.words('run_warnings'))}</h3>`+warned.map(l=>`<p data-fit-run-warning-line>${esc(l)}</p>`).join('');
