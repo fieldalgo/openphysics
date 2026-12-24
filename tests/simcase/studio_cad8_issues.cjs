@@ -37,8 +37,8 @@ test('the file code keeps the stated-area explanation by an open sheet, and the 
  const d=D.diagnoseReply(R.nist_ctc_05_asme1_rd);
  assert.deepEqual(d.parts.NIST_CTC_05_ASME1_RD.map(n=>[n.kind,n.severity,n.code,!!n.explained]),[['stated_area','info','file',true]]);
  assert.deepEqual(d.rows.map(r=>[r.status,r.open_kind]),[['open','surface_model'],['ok',null]]);
- assert.deepEqual(summary(R.nist_ctc_05_asme1_rd),{en:'2 solids · 1 can be imported · 1 open (1 surface model) · 47 faces on one surface with a neighbour',
-  ko:'솔리드 2개 · 가져올 수 있음 1개 · 열림 1개(곡면 모델 1개) · 이웃과 같은 곡면 위의 면 47개'});
+ assert.deepEqual(summary(R.nist_ctc_05_asme1_rd),{en:'2 solids · 1 can be imported · 1 open (1 surface model) · 47 faces split a surface with a neighbour',
+  ko:'솔리드 2개 · 가져올 수 있음 1개 · 열림 1개(곡면 모델 1개) · 이웃과 한 곡면을 나눈 면 47개'});
 });
 
 test('the other codes are worded; an unknown one keeps its message',()=>{
