@@ -960,7 +960,7 @@ export function createModel3dView(ctx){
     `<div id="m3-curve-graph">${curveSvg(r,{x:axes.x,y:axes.y,step})}</div><p class="muted" id="m3-curve-pick">${esc(NW.curve_pick)} ${esc(NW.curve_halved)}</p>`+
     (r.result===FINITE_RECORD?`<p class="muted" id="m3-curve-mean">${esc(NW.curve_mean)}</p>`:r.result===HYPER_RECORD?`<p class="muted" id="m3-curve-energy">${esc(NW.energy_curve)}</p>`:'')+`</section>`:'')+
    `<table class="m3-values" id="m3-values"><tbody>${nonlinearValueRows(r.values,r.document,r.result).map(([k,v])=>`<tr><th scope="row">${esc(k)}</th><td>${esc(v)}</td></tr>`).join('')}</tbody></table>`+
-   (stepped?`<table class="m3-values" id="m3-steps"><thead><tr>${stepHeader(r.result).map(h=>`<th scope="col">${esc(h)}</th>`).join('')}</tr></thead><tbody>`+
+   (stepped?`<table class="m3-values" id="m3-steps"><thead><tr>${stepHeader(r.result,r.values).map(h=>`<th scope="col">${esc(h)}</th>`).join('')}</tr></thead><tbody>`+
     stepRows(r.values,r.result).map(row=>`<tr${+row[0]===step?' aria-current="true"':''}>${row.map((c,k)=>k===0?`<th scope="row">${esc(c)}</th>`:`<td>${esc(c)}</td>`).join('')}</tr>`).join('')+`</tbody></table><p class="muted" id="m3-step-note">${esc(NW.step_note)}</p>`:'')+
    vonMisesLine(r)+`<p class="muted" id="m3-corner">${esc(CORNER_NOTE)}</p>`+solidRunFoot(i,r,live,u,same)+
    `<p class="m3-exports">Export: ${live&&field!=='displacement'?`<a href="/api/model3d/runs/${esc(live)}/export/surface.csv?field=${field}${stepped?`&amp;step=${step}`:''}" download>Surface ${esc(q.label)} (CSV)</a> · `:''}`+
