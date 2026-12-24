@@ -465,7 +465,7 @@ def solve_drift_diffusion(mesh, *, relative_permittivity, temperature, intrinsic
     problem = _dd.Problem(device)
     problem.debye_geometry = _debye_geometry(mesh, semi, eps_r, problem)
     if impact_ionisation is not None:
-        problem.set_impact_ionisation(*_ionisation_edges(impact_ionisation, mesh, semi, device))
+        problem.set_impact_ionisation(*_ionisation_elements(impact_ionisation, mesh, semi))
     limit = problem.iteration_limit = _iteration_limit(iteration_limit, impact_ionisation)
     zero = {tag: 0.0 for tag in biases}
     state = problem.neutral_guess(zero)
@@ -519,12 +519,18 @@ def solve_drift_diffusion(mesh, *, relative_permittivity, temperature, intrinsic
             raise first from None
     _warn_debye(equilibrium, results, mesh)
     _warn_breakdown(results)
+    _warn_ionisation_resolution(results)
     return DriftDiffusionSweep(equilibrium, results)
 
 
 #: the impact-ionisation piece (post hoc, registered before it ran): a bias point whose multiplication estimate exceeds
 #: this is past avalanche breakdown, and the sweep warns once
 BREAKDOWN_MULTIPLICATION = 1e3
+#: amendment 2 (the review's items 3 and 4, registered before code): the largest alpha h left out next to an ohmic
+#: contact above which the sweep warns (reach-through), and the fewest cells across the ionisation length 1 / alpha
+#: at the peak below which it warns (the mesh does not resolve the multiplication)
+CONTACT_IONISATION_LIMIT = 1e-2
+IONISATION_CELLS_LIMIT = 5.0
 #: the default ``iteration_limit`` with impact ionisation: ten times 1,068, the largest count of one bias point
 #: measured below breakdown (the validation strip, three meshes)
 IONISATION_ITERATION_LIMIT = 11_000
@@ -557,11 +563,10 @@ def _iteration_limit(value, impact_ionisation):
     return int(value)
 
 
-def _ionisation_edges(table, mesh, semi, device):
-    """Chynoweth's coefficients on each carrier edge's two sides: each key a scalar or a semiconductor-region table
-    (``electron_a``, ``hole_a`` in 1/m, 0 for none; ``electron_b``, ``hole_b`` in V/m, positive), taken from the
-    semiconductor elements that share the edge (an edge with one such element has it on both sides). No defaults:
-    every key is required. Returns per key an array (2, carrier edges)."""
+def _ionisation_elements(table, mesh, semi):
+    """Chynoweth's coefficients per semiconductor element: each key a scalar or a semiconductor-region table
+    (``electron_a``, ``hole_a`` in 1/m, 0 for none; ``electron_b``, ``hole_b`` in V/m, positive). No defaults: every
+    key is required. Returns per key an array over the semiconductor elements."""
     if not isinstance(table, Mapping):
         raise TypeError("impact_ionisation must map electron_a, electron_b, hole_a and hole_b to values")
     unknown = sorted(set(table) - set(IONISATION_KEYS))
@@ -569,22 +574,8 @@ def _ionisation_edges(table, mesh, semi, device):
     if unknown or missing:
         raise ValueError(f"impact_ionisation needs exactly {', '.join(IONISATION_KEYS)} (no defaults); "
                          f"missing {missing}, unknown {unknown}")
-    edge_of = device.geometry.edge_of[semi].ravel()
-    owner = np.repeat(np.arange(np.count_nonzero(semi)), 3)
-    order = np.argsort(edge_of, kind="stable")
-    edges, owners = edge_of[order], owner[order]
-    first_seen = np.r_[True, edges[1:] != edges[:-1]]
-    sides = np.full((2, len(device.geometry.edges)), -1)
-    sides[0, edges[first_seen]] = owners[first_seen]
-    sides[1, edges[~first_seen]] = owners[~first_seen]
-    sides[1] = np.where(sides[1] < 0, sides[0], sides[1])
-    sides = sides[:, device.carrier_edges]
-    out = []
-    for key in IONISATION_KEYS:
-        values = _element_table(f"impact_ionisation.{key}", table[key], mesh, semi,
-                                positive=key.endswith("_b"))[semi]
-        out.append(values[sides])
-    return out
+    return [_element_table(f"impact_ionisation.{key}", table[key], mesh, semi, positive=key.endswith("_b"))[semi]
+            for key in IONISATION_KEYS]
 
 
 def _ionisation_info(problem, state, total, scale):
@@ -594,7 +585,8 @@ def _ionisation_info(problem, state, total, scale):
     if problem.ii is None:
         return {}
     avalanche = problem.avalanche_current(state)
-    return {"avalanche_current_per_depth": avalanche,
+    contact, cells = problem.ionisation_checks(state)
+    return {"avalanche_current_per_depth": avalanche, "contact_ionisation": contact, "ionisation_cells": cells,
             "multiplication_estimate": _multiplication_estimate(avalanche, total, scale),
             "ionisation_phase_iterations": tuple(int(v) for v in problem.phase_iterations)}
 
@@ -686,6 +678,25 @@ def _warn_breakdown(results):
         f"multiplication estimate is {estimates[first]:.4g}, above {BREAKDOWN_MULTIPLICATION:g} ({len(past)} point(s) "
         f"in all); {before}. There the current is limited by the series resistance and space charge, and "
         f"Chynoweth's local model is outside its range", RuntimeWarning, stacklevel=3)
+
+
+def _warn_ionisation_resolution(results):
+    """One RuntimeWarning per sweep for each of the element form's two checks (``ionisation_checks``)."""
+    for key, bad, words in (
+            ("contact_ionisation", lambda v: v > CONTACT_IONISATION_LIMIT,
+             lambda v: f"impact ionisation is left out in the elements next to an ohmic contact, and there alpha h is "
+                       f"{v:.3g} (above {CONTACT_IONISATION_LIMIT:g}): the depleted region reaches the contact "
+                       f"(reach-through), and the multiplication there is not counted"),
+            ("ionisation_cells", lambda v: v < IONISATION_CELLS_LIMIT,
+             lambda v: f"the mesh has {v:.3g} cells across the ionisation length 1 / alpha at the peak field (fewer "
+                       f"than {IONISATION_CELLS_LIMIT:g}): the multiplication is not resolved; refine the cells "
+                       f"across the high-field region")):
+        values = [r.solver.get(key) for r in results if r.solver.get(key) is not None]
+        flagged = [k for k, r in enumerate(results) if r.solver.get(key) is not None and bad(r.solver[key])]
+        if flagged:
+            first = results[flagged[0]]
+            warnings.warn(f"bias point {flagged[0] + 1} of {len(results)} ({_volts(first)} V): "
+                          + words(first.solver[key]), RuntimeWarning, stacklevel=3)
 
 
 def _volts(result):

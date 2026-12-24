@@ -229,3 +229,165 @@ def graded_current_ratio(j, volts):
 
 def graded_breakdown_voltage(j, low=-5.0, high=-120.0):
     return brentq(lambda v: multiplication(j, *graded_field(j, v)[::2])[1] - 1.0, low, high, xtol=1e-6)
+
+
+# ---- a strip whose edges cross the field at 45 degrees (amendment 2, R2) -------------------------------------------
+
+def diagonal_strip(length, d):
+    """A strip [0, length] x [0, 2 d] of right isosceles triangles whose legs run at +-45 deg to x and whose
+    hypotenuses run along x (their box coupling is 0), so every edge that carries current crosses an x-directed field
+    at 45 deg. Two half columns of axis-aligned triangles close the ends. Boundary tags left and right."""
+    from galerkin.mesh import Mesh
+    m = int(round(length / d))
+    if m % 2:
+        m += 1
+    pts, index = [], {}
+
+    def node(i, j):
+        if (i, j) not in index:
+            index[(i, j)] = len(pts)
+            pts.append((i * length / m, j * d))
+        return index[(i, j)]
+    tris = []
+    for i in range(0, m, 2):                       # bottom row: (i,0) (i+2,0) (i+1,1); top row likewise
+        tris.append((node(i, 0), node(i + 2, 0), node(i + 1, 1)))
+        tris.append((node(i + 1, 1), node(i + 2, 2), node(i, 2)))
+    for i in range(1, m - 1, 2):                   # the middle diamonds' halves: (i,1) (i+1,0) (i+2,1) and above
+        tris.append((node(i, 1), node(i + 1, 0), node(i + 2, 1)))
+        tris.append((node(i, 1), node(i + 2, 1), node(i + 1, 2)))
+    # the ends: (0,0) (1,1) (0,1) and (0,1) (1,1) (0,2); at m likewise
+    tris += [(node(0, 0), node(1, 1), node(0, 1)), (node(0, 1), node(1, 1), node(0, 2)),
+             (node(m, 0), node(m, 1), node(m - 1, 1)), (node(m, 1), node(m, 2), node(m - 1, 1))]
+    nodes = np.array(pts)
+    tris = np.array(tris)
+    a, b, c = nodes[tris[:, 0]], nodes[tris[:, 1]], nodes[tris[:, 2]]
+    cross = (b[:, 0] - a[:, 0]) * (c[:, 1] - a[:, 1]) - (c[:, 0] - a[:, 0]) * (b[:, 1] - a[:, 1])
+    tris[cross < 0] = tris[cross < 0][:, [0, 2, 1]]
+    left = np.flatnonzero(np.isclose(nodes[:, 0], 0.0))
+    right = np.flatnonzero(np.isclose(nodes[:, 0], length))
+    return Mesh(nodes, tris, {"left": left, "right": right})
+
+
+# ---- a cylindrical junction (amendment 2's held-out case; the rounded-junction piece) ------------------------------
+
+@dataclass(frozen=True)
+class CylindricalJunction(Junction):
+    """A radial graded p+ region: N_A(r) = n_a exp(-(r / spread)^2), N_D = n_d, for r in [inner, outer]; the anode
+    is the inner arc, the cathode the outer one. The junction radius is where N_A = N_D."""
+    spread: float = 1e-6 / np.sqrt(np.log(1e3))
+    inner: float = 0.5e-6
+    outer: float = 9e-6
+
+    def net(self, r):
+        return self.n_d - self.n_a * np.exp(-(np.asarray(r) / self.spread) ** 2)
+
+    @property
+    def junction(self):
+        return self.spread * np.sqrt(np.log(self.n_a / self.n_d))
+
+
+def radial_grid(j, h=0.5e-9):
+    """r from inner to outer: h through the junction and 3 um past it, then geometric."""
+    fine = np.arange(j.inner, j.junction + 3e-6, h)
+    coarse = fine[-1] + np.cumsum(np.geomspace(h, 5e-8, 4000))
+    return np.concatenate([fine, coarse[coarse < j.outer], [j.outer]])
+
+
+def radial_field(j, volts, r=None):
+    """(r, psi, E) of the cylindrical junction: ``(1/r)(r u')' = -c (p - n + N)`` by conservative three-point
+    differences on ``radial_grid``, damped Newton (steps of at most 1 in u), ramped from 0 V in 1 V steps; each
+    carrier at its contact's level (holes at ``volts`` on the anode, electrons at 0 V)."""
+    r = radial_grid(j) if r is None else r
+    vt, eps = thermal_voltage(j), j.eps_r * epsilon_0
+    c = e / (eps * vt)
+    h = np.diff(r)
+    rm = (r[1:] + r[:-1]) / 2                                    # r at the faces
+    vol = np.zeros_like(r)
+    vol[1:-1] = (rm[1:] ** 2 - rm[:-1] ** 2) / 2                 # int r dr over each cell
+    net = j.net(r)
+    u = np.arcsinh(net / (2 * j.ni))
+    steps = np.linspace(0.0, volts, int(np.ceil(abs(volts))) + 1)[1:] if volts else [0.0]
+    for v in steps:
+        w = v / vt
+        u[0] = w + np.arcsinh(net[0] / (2 * j.ni))
+        u[-1] = np.arcsinh(net[-1] / (2 * j.ni))
+        for _ in range(200):
+            n = j.ni * np.exp(u)
+            p = j.ni * np.exp(w - u)
+            flux = rm * np.diff(u) / h
+            f = np.zeros_like(u)
+            f[1:-1] = flux[1:] - flux[:-1] + c * vol[1:-1] * (p[1:-1] - n[1:-1] + net[1:-1])
+            ab = np.zeros((3, len(u)))
+            ab[1, 1:-1] = -rm[1:] / h[1:] - rm[:-1] / h[:-1] - c * vol[1:-1] * (p[1:-1] + n[1:-1])
+            ab[1, 0] = ab[1, -1] = 1.0
+            ab[0, 2:] = rm[1:] / h[1:]
+            ab[2, :-2] = rm[:-1] / h[:-1]
+            du = np.clip(solve_banded((1, 1), ab, -f), -1.0, 1.0)
+            u += du
+            if np.max(np.abs(du)) < 1e-12:
+                break
+        else:
+            raise RuntimeError(f"the radial field did not converge at {v} V")
+    psi = vt * u
+    return r, psi, np.abs(np.gradient(psi, r))
+
+
+def radial_current_ratio(j, volts):
+    """I / I_0 of the cylindrical junction: the depleted region's SRH generation weighted by r (the area of a
+    ring) and by M along r (``multiplication``: d(r J)/dr has the 1D form); the neutral sides' diffusion is left
+    out. Returns (I / I_0, ionisation integral)."""
+    r, psi, E = radial_field(j, volts)
+    M, integral = multiplication(j, r, E)
+    vt = thermal_voltage(j)
+    n = j.ni * np.exp(psi / vt)
+    p = j.ni * np.exp((volts - psi) / vt)
+    generation = (j.ni ** 2 - n * p) / (j.tau * (n + j.ni) + j.tau * (p + j.ni))
+    net = np.abs(j.net(r))
+    G = np.where((n < 0.1 * net) & (p < 0.1 * net) & (n * p < 0.5 * j.ni ** 2), generation, 0.0) * r
+    return np.trapezoid(G * M, r) / np.trapezoid(G, r), integral
+
+
+def radial_breakdown_voltage(j, low=-5.0, high=-60.0):
+    return brentq(lambda v: multiplication(j, *radial_field(j, v)[::2])[1] - 1.0, low, high, xtol=1e-6)
+
+
+def quarter_annulus_mesh(inner, outer, h_fine, band, seed=0, jitter=0.15):
+    """An unstructured Delaunay mesh of the quarter annulus inner <= r <= outer, 0 <= theta <= pi/2: rings of
+    points (spacing h_fine for r in ``band``, growing geometrically outside it), each ring's points jittered in
+    angle and radius by ``jitter`` of the spacing (not the boundary rings or the two straight sides), then scipy's
+    Delaunay triangulation; triangles whose centroid is inside the inner arc are removed. Tags: anode (the inner
+    arc), cathode (the outer arc)."""
+    from scipy.spatial import Delaunay
+    from galerkin.mesh import Mesh
+    rng = np.random.default_rng(seed)
+    radii = [inner]
+    while radii[-1] < outer:
+        r = radii[-1]
+        if band[0] <= r <= band[1]:
+            step = h_fine
+        else:
+            gap = band[0] - r if r < band[0] else r - band[1]
+            step = h_fine * (1.0 + gap / (5 * h_fine)) ** 0.8
+        radii.append(min(r + step, outer))
+    radii = np.array(radii)
+    pts, tag = [], []
+    for k, r in enumerate(radii):
+        dr = (radii[min(k + 1, len(radii) - 1)] - radii[max(k - 1, 0)]) / 2
+        count = max(int(np.ceil(np.pi / 2 * r / dr)), 2)
+        theta = np.linspace(0.0, np.pi / 2, count + 1)
+        rr = np.full_like(theta, r)
+        if 0 < k < len(radii) - 1:
+            theta[1:-1] += jitter * (np.pi / 2 / count) * rng.uniform(-1, 1, count - 1)
+            rr[1:-1] += jitter * dr * rng.uniform(-1, 1, count - 1)
+        pts.append(np.column_stack([rr * np.cos(theta), rr * np.sin(theta)]))
+        tag.append(np.full(len(theta), 0 if k == 0 else (2 if k == len(radii) - 1 else 1)))
+    nodes = np.concatenate(pts)
+    tag = np.concatenate(tag)
+    tri = Delaunay(nodes).simplices
+    centroid = nodes[tri].mean(axis=1)
+    rc = np.hypot(centroid[:, 0], centroid[:, 1])
+    tri = tri[rc > inner]
+    a, b, c = nodes[tri[:, 0]], nodes[tri[:, 1]], nodes[tri[:, 2]]
+    cross = (b[:, 0] - a[:, 0]) * (c[:, 1] - a[:, 1]) - (c[:, 0] - a[:, 0]) * (b[:, 1] - a[:, 1])
+    tri[cross < 0] = tri[cross < 0][:, [0, 2, 1]]
+    return Mesh(nodes, tri, {"anode": np.flatnonzero(tag == 0), "cathode": np.flatnonzero(tag == 2)})

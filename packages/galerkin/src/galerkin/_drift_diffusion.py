@@ -42,6 +42,11 @@ EXPONENT_HALVINGS = 30
 EQUATIONS = ("Poisson", "electron continuity", "hole continuity")
 
 
+#: impact ionisation's generation: "element" (amendment 2, the default) or "edge" (the registered form, kept as the
+#: injection that must fail on oblique fields)
+IONISATION_FORM = "element"
+
+
 class DriftDiffusionConvergenceError(RuntimeError):
     """A bias step (or the equilibrium) did not converge; the message names the step."""
 
@@ -109,6 +114,20 @@ class Geometry:
     edge_of: np.ndarray      # (E, 3) global edge opposite each vertex
 
 
+def current_fit(points, cot):
+    """Per triangle (points (S, 3, 2), cot (S, 3) of the angle at each vertex) the (2, 3) matrix that rebuilds a
+    vector from its components along the three edges (local edge k from vertex _A[k] to _B[k], opposite vertex k):
+    the least-squares fit ``(T^T W T)^-1 T^T W`` with each edge weighted by its coupling in the triangle,
+    max(cot, 0). An edge facing a right or obtuse angle carries no flux in the box method, so continuity does not
+    constrain its density (amendment 2, before the gates); two edges of every triangle face acute angles, so the fit
+    is always defined, and exact whenever the components come from one vector."""
+    opposite = points[:, _B] - points[:, _A]
+    tangent = opposite / np.hypot(opposite[..., 0], opposite[..., 1])[..., None]
+    weighted = tangent * np.maximum(cot, 0.0)[..., None]
+    normal = np.einsum("ekd,ekf->edf", weighted, tangent)                  # T^T W T
+    return np.einsum("edf,ekf->edk", np.linalg.inv(normal), weighted)
+
+
 def box_geometry(nodes, triangles):
     p = nodes[triangles]                                     # (E, 3, 2)
     u = p[:, _A] - p                                         # vertex k -> next
@@ -168,6 +187,9 @@ class Device:
     pieces: dict                  # recombination pieces: node, volume, tau_n, tau_p, srh, c_n, c_p
     contacts: list                # [(name, node ids, "ohmic" | "gate", phi_ms)]
     semi_coupling: np.ndarray     # (M,) sum cot/2 over semiconductor elements (the contact weights' Laplacian)
+    semi_elements: np.ndarray = None   # (E,) bool: the semiconductor elements
+    mu_n_elements: np.ndarray = None   # (E,) mobilities per element (0 off the semiconductor)
+    mu_p_elements: np.ndarray = None
 
     @property
     def thermal_voltage(self):
@@ -239,7 +261,8 @@ def build_device(nodes, triangles, *, semi_elements, eps_r, mu_n, mu_p, tau_n, t
                   c_n=np.repeat(c_n[semi_elements], 3), c_p=np.repeat(c_p[semi_elements], 3))
     pieces["srh"] = np.isfinite(pieces["tau_n"])
     return Device(nodes, triangles, geometry, float(temperature), semi_nodes, semi_index, eps_edge, an_edge,
-                  ap_edge, carrier_edges, volume, doping_integral, ni, pieces, contacts, semi_coupling)
+                  ap_edge, carrier_edges, volume, doping_integral, ni, pieces, contacts, semi_coupling,
+                  np.asarray(semi_elements, bool), np.asarray(mu_n, float), np.asarray(mu_p, float))
 
 
 def recombination(device, n, p, ni, excess=None):
@@ -380,22 +403,160 @@ class Problem:
         self.phase_iterations = [0, 0]
 
     def set_impact_ionisation(self, a_n, b_n, a_p, b_p):
-        """Chynoweth coefficients on each carrier edge's two sides, arrays (2, edges) (alpha = a exp(-b / E), a in
-        1/m, b in V/m; an edge's alpha is the mean of its sides'); None turns it off."""
+        """Chynoweth coefficients per semiconductor element (in the order of ``semi_elements``; alpha = a exp(-b / E),
+        a in 1/m, b in V/m); None turns it off. Builds the element data of ``element_ionisation`` and, for the edge
+        form (``IONISATION_FORM = "edge"``, kept as the injection of amendment 2), each carrier edge's two sides."""
         if a_n is None:
             self.ii = None
             return
-        x = self.d.nodes
-        length = np.hypot(*(x[self.cj] - x[self.ci]).T)
-        # no generation on an edge that touches an ohmic contact: the contacts sit in neutral regions, and there a
-        # bias step's jump of the contact potential would otherwise put a spurious field on the edge in Newton's
-        # first iterates
+        d = self.d
+        coeff = [np.asarray(v, float) for v in (a_n, b_n, a_p, b_p)]
+        semi = np.flatnonzero(d.semi_elements)
+        tri = d.triangles[semi]                                   # (S, 3)
+        x = d.nodes[tri]                                          # (S, 3, 2)
+        cross = ((x[:, 1, 0] - x[:, 0, 0]) * (x[:, 2, 1] - x[:, 0, 1])
+                 - (x[:, 2, 0] - x[:, 0, 0]) * (x[:, 1, 1] - x[:, 0, 1]))
+        opposite = x[:, _B] - x[:, _A]                            # local edge k: from vertex _A[k] to _B[k]
+        shape = np.stack([-opposite[..., 1], opposite[..., 0]], axis=-1) / cross[:, None, None]
+        # grad of the P1 function of vertex k: its opposite edge turned by -90 deg over twice the area
+        length = np.hypot(opposite[..., 0], opposite[..., 1])
+        fit = current_fit(x, d.geometry.cot[semi])
+        # the carrier edge of each local edge and its orientation (+1 when the carrier edge runs _A[k] -> _B[k])
+        lookup = {(int(i), int(j)): c for c, (i, j) in enumerate(zip(self.ci, self.cj))}
+        a, b = tri[:, _A], tri[:, _B]
+        edge = np.empty(a.shape, dtype=int)
+        sign = np.empty(a.shape)
+        for e in range(len(tri)):
+            for kk in range(3):
+                key = (int(a[e, kk]), int(b[e, kk]))
+                if key in lookup:
+                    edge[e, kk], sign[e, kk] = lookup[key], 1.0
+                else:
+                    edge[e, kk], sign[e, kk] = lookup[key[::-1]], -1.0
         contact = np.zeros(self.N, dtype=bool)
         contact[self.carrier_fixed] = True
-        self.ii = dict(a_n=np.asarray(a_n, float), b_n=np.asarray(b_n, float), a_p=np.asarray(a_p, float),
-                       b_p=np.asarray(b_p, float), length=length, live=~(contact[self.ci] | contact[self.cj]))
+        # no generation in an element with a node on an ohmic contact: a bias step's jump of the contact potential
+        # would otherwise put a spurious field there in Newton's first iterates (that cell is neutral but for
+        # reach-through, which the contact check warns about)
+        live = ~contact[tri].any(axis=1)
+        mu_n = d.mu_n_elements[semi] / self.mu
+        mu_p = d.mu_p_elements[semi] / self.mu
+        self.ii = dict(a_n=coeff[0], b_n=coeff[1], a_p=coeff[2], b_p=coeff[3], tri=tri, shape=shape,
+                       length=length, fit=fit, edge=edge, sign=sign, live=live, mu_n=mu_n, mu_p=mu_p,
+                       piece=d.geometry.piece_volume[semi], area=cross / 2)
+        self.ii.update(self._edge_sides(coeff, semi))
 
-    def ionisation(self, f):
+    def _edge_sides(self, coeff, semi):
+        """The edge form's data (amendment 2 keeps it as an injection): each carrier edge's two sides' coefficients
+        and the edge rule for contacts."""
+        geometry = self.d.geometry
+        edge_of = geometry.edge_of[semi].ravel()
+        owner = np.repeat(np.arange(len(semi)), 3)
+        order = np.argsort(edge_of, kind="stable")
+        edges, owners = edge_of[order], owner[order]
+        first_seen = np.r_[True, edges[1:] != edges[:-1]]
+        sides = np.full((2, len(geometry.edges)), -1)
+        sides[0, edges[first_seen]] = owners[first_seen]
+        sides[1, edges[~first_seen]] = owners[~first_seen]
+        sides[1] = np.where(sides[1] < 0, sides[0], sides[1])
+        sides = sides[:, self.d.carrier_edges]
+        x = self.d.nodes
+        contact = np.zeros(self.N, dtype=bool)
+        contact[self.carrier_fixed] = True
+        return dict(edge_a_n=coeff[0][sides], edge_b_n=coeff[1][sides], edge_a_p=coeff[2][sides],
+                    edge_b_p=coeff[3][sides], edge_length=np.hypot(*(x[self.cj] - x[self.ci]).T),
+                    edge_live=~(contact[self.ci] | contact[self.cj]))
+
+    def element_ionisation(self, state, f, jacobian=False):
+        """Impact ionisation per semiconductor element (amendment 2): ``G = A alpha(|E|) |J_c| / q`` for each carrier,
+        given to the element's nodes by their box pieces, in the residual's scaled units. Returns the generation at
+        each node and, with ``jacobian``, per element and local node the derivatives of the generation density in
+        psi, delta_n and delta_p (each (S, 3)).
+
+        E is the element's P1 gradient. J_c is the least-squares vector of the element's three edge current densities
+        (the Scharfetter-Gummel flux of each edge without the box coupling, over its length), each edge weighted by
+        its coupling in the element, max(cot, 0); exact whenever the densities come from one vector. A carrier counts only where the field drives it along its current density
+        (``E . J_c > 0``); alpha and its derivatives vanish as |E| -> 0; d|J|/dJ at J = 0 is taken as 0."""
+        ii = self.ii
+        tri, edge, sign, length, fit = ii["tri"], ii["edge"], ii["sign"], ii["length"], ii["fit"]
+        n, p = f["n"], f["p"]
+        ci = self.ci
+        grad = np.einsum("ek,ekd->ed", state.psi[tri], ii["shape"])          # E = -V_T grad
+        gmag = np.hypot(grad[:, 0], grad[:, 1])
+        field = self.vt * gmag
+        dbp, dbm = (bernoulli_derivative(f["delta"]), bernoulli_derivative(-f["delta"])) if jacobian else (0, 0)
+        carriers = (
+            ("n", ii["a_n"], ii["b_n"], ii["mu_n"], n[ci] * f["bm"] * f["en"],
+             lambda X: (X + n[ci] * dbm * f["en"], -n[ci] * dbm * f["en"],
+                        -X + n[ci] * f["bm"] * np.exp(-f["dphin"]), -n[ci] * f["bm"] * np.exp(-f["dphin"]))),
+            ("p", ii["a_p"], ii["b_p"], ii["mu_p"], -p[ci] * f["bp"] * f["ep"],
+             lambda X: (-X + p[ci] * dbp * f["ep"], -p[ci] * dbp * f["ep"],
+                        X + p[ci] * f["bp"] * np.exp(f["dphip"]), -p[ci] * f["bp"] * np.exp(f["dphip"]))))
+        density = np.zeros(len(tri))
+        out = {"psi": np.zeros(tri.shape), "n": np.zeros(tri.shape), "p": np.zeros(tri.shape)}
+        with np.errstate(divide="ignore", over="ignore", invalid="ignore"):
+            for name, a, b, mu, X, partials in carriers:
+                scale = sign * mu[:, None] / length                          # (S, 3)
+                d = scale * X[edge]
+                J = np.einsum("edk,ek->ed", fit, d)
+                jmag = np.hypot(J[:, 0], J[:, 1])
+                on = ((-(grad * J).sum(axis=1)) > 0) & ii["live"]
+                alpha = np.where(on & (field > 0), a * np.exp(-b / field), 0.0)
+                density += alpha * jmag
+                if not jacobian:
+                    continue
+                slope = np.where(alpha > 0, alpha * (b / field) / field, 0.0)     # d alpha / d|E|
+                unit_g = np.where(gmag[:, None] > 0, grad / np.where(gmag > 0, gmag, 1.0)[:, None], 0.0)
+                dfield = self.vt * np.einsum("ed,ekd->ek", unit_g, ii["shape"])   # d|E| / d psi_k
+                out["psi"] += (slope * jmag)[:, None] * dfield
+                unit_j = np.where(jmag[:, None] > 0, J / np.where(jmag > 0, jmag, 1.0)[:, None], 0.0)
+                w = np.einsum("ed,edk->ek", unit_j, fit) * alpha[:, None]         # alpha d|J| / d d_k
+                x_psii, x_psij, x_di, x_dj = partials(X)
+                rows = np.arange(len(tri))
+                for k in range(3):
+                    first = np.where(sign[:, k] > 0, _A[k], _B[k])              # the local node at the edge's i
+                    second = np.where(sign[:, k] > 0, _B[k], _A[k])
+                    c = edge[:, k]
+                    coef = w[:, k] * scale[:, k]
+                    np.add.at(out["psi"], (rows, first), coef * x_psii[c])
+                    np.add.at(out["psi"], (rows, second), coef * x_psij[c])
+                    np.add.at(out[name], (rows, first), coef * x_di[c])
+                    np.add.at(out[name], (rows, second), coef * x_dj[c])
+        gen = np.bincount(tri.ravel(), (ii["piece"] * density[:, None]).ravel(), minlength=self.N)
+        return (gen, out) if jacobian else gen
+
+    def ionisation_checks(self, state):
+        """The two resolution checks of the element form (amendment 2, the review's items 3 and 4), from the field:
+        ``(contact, cells)``. ``contact`` is the largest ``alpha h`` (h the element's extent along E, alpha the larger
+        carrier's at its |E|) over the elements left out next to an ohmic contact: above about 1e-2 the depleted
+        region reaches the contact (reach-through) and the multiplication there is not counted. ``cells`` is the
+        ionisation length ``1 / alpha`` over that extent at the element of the largest alpha: under about 5 the mesh
+        does not resolve the multiplication (inf without ionising field)."""
+        ii = self.ii
+        x = self.d.nodes[ii["tri"]]
+        grad = np.einsum("ek,ekd->ed", state.psi[ii["tri"]], ii["shape"])
+        gmag = np.hypot(grad[:, 0], grad[:, 1])
+        field = self.vt * gmag
+        with np.errstate(divide="ignore", over="ignore", invalid="ignore"):
+            alpha = np.maximum(np.where(field > 0, ii["a_n"] * np.exp(-ii["b_n"] / field), 0.0),
+                               np.where(field > 0, ii["a_p"] * np.exp(-ii["b_p"] / field), 0.0))
+            unit = np.where(gmag[:, None] > 0, grad / np.where(gmag > 0, gmag, 1.0)[:, None], 0.0)
+        along = np.einsum("ekd,ed->ek", x, unit)
+        extent = along.max(axis=1) - along.min(axis=1)
+        dead = ~ii["live"]
+        contact = float(np.max(alpha[dead] * extent[dead])) if np.any(dead) else 0.0
+        k = int(np.argmax(np.where(ii["live"], alpha, -1.0)))
+        cells = float(1.0 / (alpha[k] * extent[k])) if alpha[k] > 0 and extent[k] > 0 else np.inf
+        return contact, cells
+
+    def generation(self, state, f):
+        """The impact-ionisation generation at each node, in the residual's units (``IONISATION_FORM``)."""
+        if IONISATION_FORM == "edge":
+            G = self.edge_ionisation(f)["G"] / 2
+            return np.bincount(self.ci, G, minlength=self.N) + np.bincount(self.cj, G, minlength=self.N)
+        return self.element_ionisation(state, f)
+
+    def edge_ionisation(self, f):
         """Per carrier edge: the impact-ionisation generation ``G_e = L (alpha_n |g| + alpha_p |h|)`` (half to each
         end, in the fluxes' scaled units) and its derivatives in Delta, g and h.
 
@@ -405,7 +566,7 @@ class Problem:
         0, so the derivatives stay finite."""
         ii = self.ii
         delta, g, h = f["delta"], f["g"], f["h"]
-        length = ii["length"]
+        length = ii["edge_length"]
         field = np.abs(delta) * self.vt / length
         with np.errstate(divide="ignore", over="ignore", invalid="ignore"):
             def side_mean(a, b):
@@ -415,10 +576,10 @@ class Problem:
                 alpha = np.where(field > 0, a * np.exp(-b / field), 0.0)
                 slope = np.where(alpha > 0, alpha * (b / field) / field, 0.0)
                 return alpha.mean(axis=0), slope.mean(axis=0) * np.sign(delta) * self.vt / length
-            an, dan = side_mean(ii["a_n"], ii["b_n"])
-            ap, dap = side_mean(ii["a_p"], ii["b_p"])
-        on_n = ((g * delta < 0) & ii["live"]).astype(float)
-        on_p = ((h * delta < 0) & ii["live"]).astype(float)
+            an, dan = side_mean(ii["edge_a_n"], ii["edge_b_n"])
+            ap, dap = side_mean(ii["edge_a_p"], ii["edge_b_p"])
+        on_n = ((g * delta < 0) & ii["edge_live"]).astype(float)
+        on_p = ((h * delta < 0) & ii["edge_live"]).astype(float)
         G = length * (on_n * an * np.abs(g) + on_p * ap * np.abs(h))
         return dict(G=G, dG_ddelta=length * (on_n * dan * np.abs(g) + on_p * dap * np.abs(h)),
                     dG_dg=length * on_n * an * np.sign(g), dG_dh=length * on_p * ap * np.sign(h))
@@ -559,8 +720,7 @@ class Problem:
         fn -= rho
         fp += rho
         if self.ii is not None:                                   # impact ionisation: a pair per event
-            G = self.ionisation(f)["G"] / 2
-            gen = np.bincount(self.ci, G, minlength=N) + np.bincount(self.cj, G, minlength=N)
+            gen = self.generation(state, f)
             fn += gen
             fp -= gen
         if parts:
@@ -668,10 +828,24 @@ class Problem:
         for row, sign in ((pi_, 1.0), (pj_, -1.0)):
             add(row, ci, sign * h_psii); add(row, cj, sign * h_psij)
             add(row, pi_, sign * h_di); add(row, pj_, sign * h_dj)
-        if self.ii is not None:
+        if self.ii is not None and IONISATION_FORM == "element":
+            # the generation density of each element goes to its nodes by their pieces: + in the electron rows and
+            # - in the hole rows
+            _, dg = self.element_ionisation(state, f, jacobian=True)
+            ii = self.ii
+            tri, piece = ii["tri"], ii["piece"]
+            for q in range(3):
+                for row_of, sign in ((lambda nodes: N + s_index[nodes], 1.0), (lambda nodes: N + Ns + s_index[nodes], -1.0)):
+                    row = row_of(tri[:, q])
+                    for m in range(3):
+                        col = tri[:, m]
+                        add(row, col, sign * piece[:, q] * dg["psi"][:, m])
+                        add(row, N + s_index[col], sign * piece[:, q] * dg["n"][:, m])
+                        add(row, N + Ns + s_index[col], sign * piece[:, q] * dg["p"][:, m])
+        elif self.ii is not None:
             # G_e / 2 at each end, + in the electron rows and - in the hole rows; G_e depends on Delta = psi_j - psi_i,
             # on g (psi_i, psi_j, delta_n i, j) and on h (psi_i, psi_j, delta_p i, j)
-            k = self.ionisation(f)
+            k = self.edge_ionisation(f)
             dd, dg, dh = k["dG_ddelta"] / 2, k["dG_dg"] / 2, k["dG_dh"] / 2
             d_psii = -dd + dg * g_psii + dh * h_psii
             d_psij = dd + dg * g_psij + dh * h_psij
@@ -763,7 +937,7 @@ class Problem:
         if self.ii is None:
             return 0.0
         f = self.fluxes(state)
-        return ELEMENTARY_CHARGE * self.vt * self.c0 * self.mu * float(np.sum(self.ionisation(f)["G"]))
+        return ELEMENTARY_CHARGE * self.vt * self.c0 * self.mu * float(np.sum(self.generation(state, f)))
 
     def _newton_orders(self, state):
         """``newton`` without the impact-ionisation start: the symmetric order, then the default order's rerun.
