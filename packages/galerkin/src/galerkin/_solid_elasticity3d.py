@@ -15,12 +15,14 @@ from .quadratic_mesh3d import QuadraticMesh3D
 TEN_NODE = (QuadraticMesh3D, CurvedMesh3D)
 
 
-def equilibrium(mesh, **options):
+def equilibrium(mesh, *, correction=False, **options):
+    """The operator of ``mesh``. ``correction`` asks four-node tetrahedra for the one correction against the element
+    stresses' residual that ten-node elements and bonded solids always take; there it changes nothing."""
     if isinstance(mesh, QuadraticMesh3D):
         return QuadraticEquilibrium(mesh, **options)
     if isinstance(mesh, CurvedMesh3D):
         return CurvedEquilibrium(mesh, **options)
-    return _elasticity3d.ElasticEquilibrium(mesh, **options)
+    return _elasticity3d.ElasticEquilibrium(mesh, correction=correction, **options)
 
 
 def temperature_field(mesh, temperature, time_count=None):

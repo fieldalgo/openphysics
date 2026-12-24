@@ -174,7 +174,7 @@ def _refuse_live_inputs(**inputs):
 def solve_elasticity_3d(mesh, *, youngs_modulus=None, poisson_ratio=None, elasticity_tensor=None,
                         prescribed_displacement, body_force_density=None, traction=None, bonded_interfaces=None,
                         interface_normal_stiffness=None, interface_tangential_stiffness=None,
-                        preconditioner="diagonal", direct_fallback=True):
+                        preconditioner="diagonal", direct_fallback=True, correction=False):
     """Solve static 3D elasticity on a Mesh3D or a straight-sided QuadraticMesh3D in metres.
 
     Give E in Pa and Poisson ratio in (-1, 0.5), as scalars or mappings from
@@ -221,6 +221,11 @@ def solve_elasticity_3d(mesh, *, youngs_modulus=None, poisson_ratio=None, elasti
     preconditioner="diagonal_then_amg" iterates with the diagonal and, only where that iteration does not
     converge within its cap, once more with AMG before the direct solve: a system the diagonal solves keeps
     its bits. It needs PyAMG as "amg" does.
+
+    correction=True corrects the solution of four-node tetrahedra once against the residual of its element
+    stresses, taken in twice the working precision, with the same factorization or iteration: what ten-node
+    elements and bonded solids always do. Its result differs from the uncorrected one at rounding level; on a
+    stiff, nearly incompressible solid the residual left falls from about 1e-8 of the load to rounding.
     """
     _elasticity3d.preconditioner_option(preconditioner)
     refuse_text("elasticity_tensor", elasticity_tensor)
@@ -233,7 +238,8 @@ def solve_elasticity_3d(mesh, *, youngs_modulus=None, poisson_ratio=None, elasti
                                                        body_force_density, traction))):
         # the live entry's NumPy solve keeps the caller's preconditioner and direct_fallback
         solve = lambda mesh, **inputs: solve_elasticity_3d(mesh, preconditioner=preconditioner,
-                                                           direct_fallback=direct_fallback, **inputs)
+                                                           direct_fallback=direct_fallback, correction=correction,
+                                                           **inputs)
         return _solve_live(mesh, solve=solve, youngs_modulus=youngs_modulus,
                            poisson_ratio=poisson_ratio, prescribed_displacement=prescribed_displacement,
                            body_force_density=body_force_density, traction=traction)
@@ -242,5 +248,5 @@ def solve_elasticity_3d(mesh, *, youngs_modulus=None, poisson_ratio=None, elasti
         prescribed_displacement=prescribed_displacement, body_force_density=body_force_density,
         traction=traction, bonded_interfaces=bonded_interfaces, interface_normal_stiffness=interface_normal_stiffness,
         interface_tangential_stiffness=interface_tangential_stiffness, preconditioner=preconditioner,
-        direct_fallback=direct_fallback)
+        direct_fallback=direct_fallback, correction=correction)
     return Elasticity3DResult(**system.fields())
