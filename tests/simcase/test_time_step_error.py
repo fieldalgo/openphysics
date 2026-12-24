@@ -120,3 +120,13 @@ def test_a_held_side_that_jumps_is_not_counted_itself():
     data["mesh"]["subdivision_count"] = [1, 1]
     result = run(Document.from_dict(data), verbose=False)
     assert not [d for d in result.summary()["diagnostics"] if d["code"] == CODE]
+
+
+def test_a_drive_that_changes_is_told_as_a_most():
+    data = document(2, 50.0, 4)
+    del data["physics"]["heat"]["convection"]
+    def told(values):
+        data["physics"]["heat"]["prescribed_temperature"] = {"left": {"unit": "K", "values": values}}
+        return next(d["message"] for d in run(Document.from_dict(data), verbose=False).summary()["diagnostics"] if d["code"] == CODE)
+    assert "off by an estimated" in told([300.0, 400.0, 400.0, 400.0, 400.0])
+    assert "off by at most about" in told([300.0, 400.0, 300.0, 400.0, 300.0])
