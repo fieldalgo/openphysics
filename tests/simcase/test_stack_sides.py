@@ -151,7 +151,7 @@ def test_the_answer_is_the_same_and_accept_lets_strict_pass(tmp_path, monkeypatc
 
 
 def test_the_shipped_examples_are_not_reported():
-    """The two rotating blades, shipped after the rule, are held at the side ``bottom`` and say so in their ``accept``."""
+    """The two rotating blades are held at the side ``bottom``, and the soil sample is pressed on its sides; they say so in their ``accept``."""
     seen, meant = 0, set()
     for path in sorted((Path(__file__).parents[2] / "examples" / "simcase").glob("*.json")):
         data = json.loads(path.read_text(encoding="utf-8"))
@@ -161,7 +161,7 @@ def test_the_shipped_examples_are_not_reported():
             said = found(data) if stack_sides.side_warnings(parse(data), data["physics"]) else []
             assert all(reason for _path, reason in said), path.name
             meant |= {path.stem} if said else set()
-    assert seen >= 25 and meant == {"verification_rotating_blade_edgewise", "verification_rotating_blade_flapwise"}
+    assert seen >= 25 and meant == {"plasticity_soil_triaxial", "verification_rotating_blade_edgewise", "verification_rotating_blade_flapwise"}
 
 
 def faces_of_kinds():
@@ -182,7 +182,7 @@ def faces_of_kinds():
 
 #: the keys of the 3D kinds below which boundary names stand; a new one is added here or to ``stack_sides.OWN_NAMES``
 BOUNDARY_KEYS = {
-    "control_pattern", "convection", "electric_potential", "electrical_conductivity", "enclosure_radiation", "gauge_pressure", "inward_current",
+    "control_pattern", "convection", "electric_potential", "electrical_conductivity", "enclosure_radiation", "frame_mounting", "gauge_pressure", "inward_current",
     "inward_heat_flux", "load_pattern", "natural_convection", "outward_normal_velocity", "prescribed_acoustic_pressure", "prescribed_displacement",
     "prescribed_electric_potential", "prescribed_relative_humidity", "prescribed_temperature", "prescribed_velocity", "prestress_displacement", "prestress_supports", "radiation", "specific_acoustic_impedance",
     "supports", "surface_charge_density", "traction"}

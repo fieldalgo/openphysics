@@ -18,6 +18,9 @@
         "background": {
           "material": null
         },
+        "accept": {
+          "W-TOP-IS-A-SIDE": "the confining pressure acts on the sides of the sample; its upper face z1 is pressed down"
+        },
         "features": [
           {
             "name": "sample",
