@@ -2,7 +2,9 @@
 # SPDX-License-Identifier: Apache-2.0
 """``em.modes2d`` says when its box is small, its mesh coarse, or a mode possibly lost, against the exact modes of a round fibre. The
 registered judgement on random guides is in docs/packages/simcase/waveguide_tutorial.md."""
+import json
 import re
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -171,3 +173,11 @@ def test_a_rib_mode_pressed_below_the_substrate_is_told():
     near, found = solved(rib(1.1, film=0.3))
     assert float(np.real(near.effective_index[0, 0])) < SUBSTRATE
     assert found[WINDOW].path == "physics.em1.mode_count" and "larger" in found[WINDOW].message
+
+
+def test_noise_in_a_component_that_the_mode_hardly_has_is_no_tail():
+    """The second mode of this strip on a slab runs along the slab, polarized across the side walls. Its component along them is 0.2 % of its
+    strength there, and was taken for a tail that shifts b by 0.04; a box twice as wide shifts it by 0.0015."""
+    path = Path(__file__).resolve().parents[2] / "examples" / "simcase" / "geometry_v1_imprint_rib.json"
+    result, found = solved(json.loads(path.read_text(encoding="utf-8")))
+    assert result.effective_index.shape == (1, 2) and not found

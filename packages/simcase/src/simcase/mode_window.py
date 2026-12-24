@@ -20,6 +20,8 @@ MESH = {"scalar": 0.08, "vector": 0.05}
 BOTH_WAYS = 0.2
 #: the shift of a mode that lies below the film between two walls, over its distance from the film's own mode
 PRESSED = 2.0
+#: the far side of the strip in which the tail of the components held at zero is taken, over 1/kappa
+STRIP = 0.75
 #: a mode whose strength at a wall, in the layers that go through it, is above this part of its mean over the box has no tail there
 SPREAD = 0.9
 #: a mode is said to be possibly guided when it lies less than this part of the empty box's lowest deficit below the cladding
@@ -123,6 +125,20 @@ def errors(nodes, triangles, regions, permittivity, k, index, field, boundary, f
             held, free = part[:, axis] / 2.25, part[:, 1 - axis] + part[:, 2]
         weight = 2.0 * kappa * length / total
         low, high = float(np.sum(weight * held / zero)), float(np.sum(weight * free / slope))
+        if formulation == "vector":
+            # what the wall holds at zero is small beside it, and dividing the mesh's noise there by a small sinh^2 makes a tail of it: take
+            # the tail from a strip a little further in, where there are triangles in it
+            mean = float(kappa @ length / length.sum())
+            deep = min(STRIP / mean, float(np.ptp(corner[:, :, axis])) / 4.0)
+            away = np.abs(centre[:, axis] - at)
+            through = np.any(kappa2[beside] <= 0)
+            strip = np.flatnonzero((away > deep / 3.0) & (away <= deep) & (through | (kappa2 > 0)))
+            if area[strip].sum() > 0.5 * length.sum() * deep * 2.0 / 3.0:
+                rate = np.full(len(strip), mean) if through else np.sqrt(kappa2[strip])
+                inner = np.abs(field[strip]) ** 2
+                inner = inner[:, 1 - axis] + inner[:, 2] if electric else inner[:, axis]
+                part_in = 2.0 * rate * inner / (4.0 * np.sinh(rate * away[strip]) ** 2)
+                low = float(part_in @ area[strip]) / (deep * 2.0 / 3.0) / total
         down, up = down + low, up + high
         walls[name] = (low + high, float(kappa @ length / length.sum()))
     for pair in films.values():
@@ -186,9 +202,9 @@ def findings(doc, points, names, requested) -> list:
     boxes, meshes = ([p for p in judged if p[1][key] > LIMIT / 2] for key in ("box", "mesh"))
     if boxes:
         where, e, mode, _found, _low = max(boxes, key=lambda p: p[1]["box"])
-        share = sum(value for value, _ in e["walls"].values())
+        most = max(value for value, _ in e["walls"].values())
         near = [f"{name} by {_metres(math.log(max(e['box'] / (0.3 * LIMIT), 1.5)) / (2.0 * kappa))}"
-                for name, (value, kappa) in e["walls"].items() if value > 0.1 * share]
+                for name, (value, kappa) in e["walls"].items() if value > 0.1 * most]
         out.append(Diagnostic("W-MODE-WINDOW", "geometry", (
             f"the box is small for mode {mode + 1} ({where}): its field reaches the walls, which shift the normalized index b by about "
             f"{min(e['box'], 1.0):.2g}. Move the walls out, {', '.join(near)} or more, and compare")))
