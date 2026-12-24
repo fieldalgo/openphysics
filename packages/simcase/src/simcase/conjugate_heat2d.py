@@ -13,7 +13,8 @@ no buoyancy).
 A material that gives ``dynamic_viscosity`` is a fluid; it also needs ``thermal_conductivity``,
 ``volumetric_heat_capacity`` (rho c_p) and, for Navier–Stokes, ``mass_density``. Every other material is a solid
 and needs ``thermal_conductivity``. The fluid–solid border is a no-slip wall the kind adds by itself, named
-``interface`` (as ``galerkin.conjugate_heat.region_submesh`` names it); a document cannot use that name.
+``interface`` (as ``galerkin.conjugate_heat.region_submesh`` names it); a document cannot use that name. An outer
+border of the fluid that no flow key names is a no-slip wall too (``I-DEFAULT-BOUNDARY``): only ``traction`` opens one.
 
 The entry's ``flow`` block takes the keys and meanings of ``flow.stokes2d`` / ``flow.navier_stokes2d``
 (``prescribed_velocity``, ``traction``, ``body_force_density``; the first name written wins at a shared point) and
@@ -35,7 +36,7 @@ import numpy as np
 from . import em_axisymmetric as common
 from . import flow2d
 from . import results_common
-from ._shared_boundaries import refuse_contradictions
+from ._shared_boundaries import edge_keys, refuse_contradictions
 from .diagnostics import DocumentError, forget
 from .registry import PhysicsKind, register
 from .schema import Document
@@ -45,6 +46,8 @@ RESULT_FORMAT = "thermal.conjugate2d-result-v1"
 FIELD_LAYOUT = "conjugate2d-p1-or-p2-temperature-taylor-hood-flow-v1"
 FLOW_MODELS = ("flow.navier_stokes2d", "flow.stokes2d")
 INTERFACE = "interface"
+#: the outer border of the fluid that no flow key names (no document name holds a space): at rest
+DEFAULT_WALLS = "unnamed walls"
 HEAT_KEYS = ("prescribed_temperature", "inward_heat_flux", "convection", "heat_source_density")
 ENTRY_KEYS = frozenset({"type", "flow", "element_order", "stabilization", *HEAT_KEYS})
 FLOW_KEYS = frozenset({"model", "prescribed_velocity", "traction", "body_force_density"})
@@ -231,16 +234,16 @@ def _refuse_inlet_without_temperature(p, path, normals=SIDE_NORMALS, h=None):
 
 # ----------------------------------------------------------------------------- meshing and solving
 
-def split_fluid_corners(mesh, fluid_regions, prescribed_tags):
+def split_fluid_corners(mesh, fluid_regions, prescribed_tags, walls=()):
     """``(mesh, count)``: the parent mesh with each fluid triangle whose three vertices all carry a prescribed
-    velocity (a node of a ``prescribed_tags`` edge or of the fluid–solid interface) split at its centroid, as
+    velocity (a node of a ``prescribed_tags`` edge, of ``walls`` or of the fluid–solid interface) split at its centroid, as
     ``flow2d.split_corner_triangles`` splits it on the flow's own mesh. Splitting the parent keeps every flow
     node a node of the heat mesh."""
     from galerkin.mesh import Mesh
     regions = np.asarray(mesh.regions)
     fluid = np.isin(regions, [mesh.region_names.index(r) for r in fluid_regions])
     triangles = np.asarray(mesh.triangles, dtype=int)
-    held = set()
+    held = set(np.asarray(walls, dtype=int).ravel().tolist())
     for tag in prescribed_tags:
         held.update(np.asarray(mesh.boundary_edges[tag], dtype=int).ravel().tolist())
     fluid_nodes = set(np.unique(triangles[fluid]).tolist())
@@ -267,9 +270,39 @@ def split_fluid_corners(mesh, fluid_regions, prescribed_tags):
     return split, len(corner)
 
 
+def unnamed_fluid_edges(mesh, fluid_regions, names) -> np.ndarray:
+    """(E, 2) the exterior edges of ``mesh`` on its fluid that no boundary of ``names`` holds."""
+    fluid = [mesh.region_names.index(r) for r in fluid_regions]
+    named = {tuple(sorted(e)) for tag in names for e in np.asarray(mesh.boundary_edges[tag], dtype=int).tolist()}
+    return np.array([key for key, (_a, _b, k) in _exterior_edges(mesh.triangles).items()
+                     if key not in named and int(mesh.regions[k]) in fluid], dtype=int).reshape(-1, 2)
+
+
+def note_default_walls(doc, path, tags, vector):
+    """``I-DEFAULT-BOUNDARY``: the boundaries ``tags`` of the fluid with a part that no flow key names, a wall at rest."""
+    from physmat.units import Diagnostic
+    where = f"{path}.flow.prescribed_velocity"
+    if tags and not any(d.code == "I-DEFAULT-BOUNDARY" and d.path == where for d in doc.diagnostics):
+        doc.diagnostics.append(Diagnostic(
+            "I-DEFAULT-BOUNDARY", where, f"the fluid's border on {', '.join(map(repr, tags))} has no flow condition, or a "
+            f"part of it has none: it is a no-slip wall ({vector} m/s); name an open boundary in flow.traction "
+            f"({vector} Pa is open)"))
+
+
+def refuse_no_outlet(path, traction, requested):
+    """Without a ``flow.traction`` every border of the fluid has a velocity, so what enters must leave through them."""
+    net, largest = sum(requested), max(map(abs, requested), default=0.0)
+    if not traction and abs(net) > 1e-9 * largest:
+        at = f"{path}.flow.traction"
+        common.refuse(f"{at}: the prescribed velocities bring more fluid {'in' if net < 0 else 'out'} than "
+                      f"{'out' if net < 0 else 'in'}, and no boundary is open (a border of the fluid without a flow "
+                      "condition is a no-slip wall); name the open boundary here (0 Pa is open)", at, "E-CONTRACT")
+
+
 def fluid_velocities(doc, fluid_mesh) -> dict:
-    """The velocities of the fluid's borders in the order that settles a shared point: the interface at rest first."""
-    prescribed = {INTERFACE: (0.0, 0.0)} if INTERFACE in fluid_mesh.boundary_edges else {}
+    """The velocities of the fluid's borders in the order that settles a shared point: the interface and the borders
+    without a flow condition at rest first."""
+    prescribed = {tag: (0.0, 0.0) for tag in (INTERFACE, DEFAULT_WALLS) if tag in fluid_mesh.boundary_edges}
     given = common.entry(doc)[1]["flow"]["prescribed_velocity"]
     return prescribed | {tag: tuple(float(c) for c in v) for tag, v in given.items()}
 
@@ -367,7 +400,9 @@ def prepare(doc, meshed=None) -> Prepared:
             if tag not in region_mesh.boundary_edges:
                 at = f"{path}.flow.{key}.{tag}"
                 common.refuse(f"{at}: no exterior mesh edge lies on {tag!r}", at, "E-SELECTION-UNKNOWN")
-    mesh, split = split_fluid_corners(region_mesh, fluid_regions, list(flow["prescribed_velocity"]))
+    named = [tag for key in flow2d.BOUNDARY_KEYS for tag in flow.get(key) or {}]
+    mesh, split = split_fluid_corners(region_mesh, fluid_regions, list(flow["prescribed_velocity"]),
+                                      unnamed_fluid_edges(region_mesh, fluid_regions, named))
     fluid_mesh = region_submesh(mesh, fluid_regions, INTERFACE)
     for key in flow2d.BOUNDARY_KEYS:
         for tag in flow.get(key) or {}:
@@ -375,11 +410,20 @@ def prepare(doc, meshed=None) -> Prepared:
                 at = f"{path}.flow.{key}.{tag}"
                 common.refuse(f"{at}: {tag!r} has no edge on the fluid's border (it borders solids only); flow data "
                               "go on boundaries of the fluid", at, "E-SELECTION-UNKNOWN")
+    walls = unnamed_fluid_edges(fluid_mesh, fluid_mesh.region_names,
+                                [*named, *([INTERFACE] if INTERFACE in fluid_mesh.boundary_edges else [])])
+    if len(walls):
+        loose = edge_keys(walls)
+        note_default_walls(doc, path, sorted(t for t, e in fluid_mesh.boundary_edges.items() if edge_keys(e) & loose),
+                           "[0, 0]")
+        fluid_mesh.boundary_edges[DEFAULT_WALLS] = walls
+        fluid_mesh.boundary[DEFAULT_WALLS] = np.unique(walls)
+    requested = flow2d.boundary_values(fluid_mesh, fluid_velocities(doc, fluid_mesh))[2]
+    refuse_no_outlet(path, flow.get("traction"), [v["requested"] for v in requested.values()])
     flow_kwargs, taken = flow_arguments(doc, fluid_mesh, region_materials)
     heat_kwargs = heat_arguments(doc, mesh, region_materials, fluid_regions)
     return Prepared(mesh, region_materials, fluid_regions, fluid_mesh, flow.get("model", FLOW_MODELS[0]), flow_kwargs,
-                    taken, heat_kwargs, split, mesh_seconds,
-                    flow2d.boundary_values(fluid_mesh, fluid_velocities(doc, fluid_mesh))[2])
+                    taken, heat_kwargs, split, mesh_seconds, requested)
 
 
 def conjugate_heat2d_mesh(doc):
@@ -489,7 +533,7 @@ def flow_boundary_values(flow, rho_c_by_region, temperature=None, heat_mesh=None
         _d, parent = cKDTree(np.asarray(heat_mesh.nodes, dtype=float)).query(nodes)
     for tag in fm.boundary_edges:
         rows = tag_edge_rows(fm, tag, exterior)
-        if not len(rows):
+        if not len(rows) or tag == DEFAULT_WALLS:
             continue
         a, b, tri = rows[:, 0], rows[:, 1], rows[:, 2]
         mids = velocity[n + np.array([edge_index[(min(x, y), max(x, y))] for x, y in zip(a.tolist(), b.tolist())])]
