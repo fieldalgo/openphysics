@@ -26,7 +26,8 @@
       "traction": {"right": ["0 MPa", "-1 MPa", "0 MPa"]},
       "volume_fraction": 0.3,
       "filter_radius": "0.15 m",
-      "iteration_limit": 60
+      "iteration_limit": 60,
+      "accept": {"W-P1-LOCKING": "a first layout: on elements of 0.1 m its compliance is about 10 % too small"}
     }
   },
   "mesh": {"element_size": "0.1 m"},
