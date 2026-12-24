@@ -2795,6 +2795,13 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** not documented
   - **Impact:** CAD document version 16: imports, clean-up for analysis and regions: not established: "between h 2.5 and 1.25 mm the largest nodal error fell at order 1.24"
 
+### [cavity3d.md](../packages/simcase/cavity3d.md)
+
+- **Item** ([Is the mesh fine enough?](../packages/simcase/cavity3d.md#is-the-mesh-fine-enough)): Judged on 381 new random boxes (271 with conducting walls; ε_r 1 to 12; mode numbers 1 and 2; 1 to 11 cells an axis): 190 warned boxes solved again with the counts to try; Threshold: no warning, within 5 %; Measured: **not met**: 7 still warn, 6 are 7.5 to 28 % off
+  - **Cause:** "because the mesh shifts both"
+  - **Next action:** "ask for several modes (`mode_count`) and tell them apart by their fields"
+  - **Impact:** Rectangular cavity document and results: not established: "190 warned boxes solved again with the counts to try"
+
 ### [compressible_flow2d.md](../packages/simcase/compressible_flow2d.md)
 
 - **Item** ([Validation](../packages/simcase/compressible_flow2d.md#validation)): Id: K11; Case: The wedge example alone, one thread; Gate: ≤ 60 s; Measured: 66.4–68.7 s in four runs, its CPU time equal to its wall time (the engine call alone 59.0 s): **registered, not met**
