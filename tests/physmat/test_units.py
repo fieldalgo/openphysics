@@ -1140,9 +1140,10 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # W-FIT-REPEATED-ROWS of simcase.fit (a row that two curves of one model hold alike): 274 and 179 until then.
     # E-FIT-STRICT of simcase.fit (a strict fit's run with an unacknowledged warning): 282 and 58 until then.
     # I-MHD-FIELD-IDLE and I-MHD-FIELD-ALONG-FLOW of flow.mhd2d (a field that does not brake): 283 and 37 until then.
-    assert len(codes) == 285
+    # W-PRESSURE-DROP-MESH of the conjugate heat kinds (a mean pressure without a limit): 285 and 187 until then.
+    assert len(codes) == 286
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 59
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 187
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 188
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 39
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])

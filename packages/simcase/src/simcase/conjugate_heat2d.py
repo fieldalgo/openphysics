@@ -61,6 +61,9 @@ ENERGY_BALANCE_LIMIT = 1e-2
 #: run, from which it is reported: in a solid it also holds, and in the fluid alone
 HELD_SOLID_SHARE = 0.01
 INLET_FLUID_SHARE = 0.05
+#: W-PRESSURE-DROP-MESH: the change of the pressure drop by one halving of the mesh, from the corners where a prescribed
+#: velocity jumps (``corner_pressure``), as a share of the pressure drop
+PRESSURE_DROP_MESH_SHARE = 0.02
 #: inflow below this share of the largest boundary throughput is round-off on a wall (amendment A1)
 BACKFLOW_FLOOR = 1e-9
 _EDGE_POINTS, _EDGE_WEIGHTS = np.polynomial.legendre.leggauss(5)
@@ -837,6 +840,17 @@ class ConjugateRunResult:
                                     "the temperatures"))
         notes += self.inlet_notes(flows, path)
         notes += flow2d.flow_rate_notes(self.prescribed_flow(flows), f"{path}.flow", self.flow_rate_unit)
+        corners = self.flow_corners(flows)
+        share = self.pressure_drop_mesh_share(flows, corners)
+        if not share <= PRESSURE_DROP_MESH_SHARE:                       # also a share that is not a number
+            fast = max(c["cell_reynolds_number"] for c in corners.values())
+            notes.append(Diagnostic("W-PRESSURE-DROP-MESH", f"{path}.flow.prescribed_velocity",
+                                    f"the mean pressure on {', '.join(map(repr, corners))}, and so the pressure drop, has no "
+                                    "limit as the mesh is refined: the prescribed velocity jumps where it meets a wall. A mesh "
+                                    f"of half the element size changes the pressure drop by about {100 * share:.2g} %, and each "
+                                    "further one again" + (f" (inertia included: U h/nu is {fast:.2g} there, and the slow-flow "
+                                    "value of the summary is a lower estimate)" if fast > 1 else "")
+                                    + ". Take the pressure gradient from the pressure in the duct, away from the inlet"))
         if self.temperature_outside_data:
             notes.append(Diagnostic("W-TEMPERATURE-OUTSIDE-DATA", "mesh.element_size", self.temperature_outside_data))
         for tag, v in self.backflow(flows).items():
@@ -844,9 +858,13 @@ class ConjugateRunResult:
                                     f"fluid enters through {tag!r} ({v['share']:.3g} of its flow) and {tag!r} has no "
                                     "prescribed_temperature: the temperature of the entering fluid there is what the "
                                     "outflow condition (zero conductive flux) gives, not a value you chose"))
-        self.warnings = notes
+        self.warnings = notes = [self.in_document_names(d) for d in notes]
         forget(self.doc, "W-TEMPERATURE-OUTSIDE-DATA")                         # of an earlier run of this document
         self.doc.diagnostics.extend(notes)
+
+    def in_document_names(self, note):
+        """The diagnostic with the document's boundary names; in 2D they are the mesh's."""
+        return note
 
     def result_lines(self) -> list:
         flows = self.boundary_flows()
@@ -882,6 +900,35 @@ class ConjugateRunResult:
             weight = sum(abs(v["flow"]) for v in group.values())
             return sum(abs(v["flow"]) * v["mean_pressure"] for v in group.values()) / weight
         return mean(inlets) - mean(outlets)
+
+    def corner_pressures(self) -> dict:
+        """``{tag: {"per_halving", "estimate" (Pa), "cell_reynolds_number"}}`` of the boundaries whose prescribed velocity
+        jumps at a corner of the fluid (``corner_pressure``)."""
+        from .corner_pressure import corners_2d
+        prep = self.prepared
+        return corners_2d(prep.fluid_mesh, _exterior_edges(prep.fluid_mesh.triangles),
+                          fluid_velocities(self.doc, prep.fluid_mesh), lambda value, point: flow2d._values(value, point)[0],
+                          prep.flow_kwargs["dynamic_viscosity"], prep.flow_kwargs.get("mass_density"))
+
+    def flow_corners(self, flows) -> dict:
+        """``corner_pressures`` of the named boundaries that carry a net flow."""
+        return {t: c for t, c in self.corner_pressures().items() if t in flows and abs(flows[t]["flow"]) > self.floor(flows)}
+
+    def pressure_drop_mesh_share(self, flows, corners) -> float:
+        """The estimated change of the pressure drop by one halving of the mesh, over the pressure drop."""
+        floor, change = self.floor(flows), 0.0
+        for sign in (-1.0, 1.0):
+            group = {t: abs(v["flow"]) for t, v in flows.items() if sign * v["flow"] > floor and t != INTERFACE}
+            change += sum(q * abs(corners[t]["estimate"]) for t, q in group.items() if t in corners) / (sum(group.values())
+                                                                                                       or 1.0)
+        return change / max(abs(self.pressure_drop(flows)), np.finfo(float).tiny)
+
+    def pressure_corner_values(self, flows) -> dict:
+        """The summary's ``mesh_dependent_mean_pressure``, of the boundaries that carry a net flow."""
+        names = {t: b for b, t in getattr(self.prepared, "tag_of", {}).items()}
+        return {names.get(t, t): {"slow_flow_change_per_halving": results_common.value_object(c["per_halving"], "pressure"),
+                                  "cell_reynolds_number": c["cell_reynolds_number"]}
+                for t, c in self.flow_corners(flows).items()}
 
     def arrays(self) -> dict:
         h = self.heat
@@ -969,6 +1016,7 @@ class ConjugateRunResult:
                "prescribed_flow": flow2d.flow_rate_values(self.prescribed_flow(flows)),
                "mean_pressure": {t: vo(v["mean_pressure"], "pressure") for t, v in flows.items() if t != INTERFACE},
                "pressure_drop": vo(self.pressure_drop(flows), "pressure"),
+               "mesh_dependent_mean_pressure": self.pressure_corner_values(flows),
                "mixing_cup_temperature": {}, "backflow": {t: {"inflow_per_depth": vo(v["inflow"],
                                                                                     "volumetric_flow_rate_per_depth"),
                                                              "share": v["share"]} for t, v in backflow.items()},
