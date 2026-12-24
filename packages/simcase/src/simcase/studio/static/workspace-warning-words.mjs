@@ -79,6 +79,7 @@ export const KOREAN=Object.freeze({
  "W-LOW-MACH-GAS-DENSITY":"유체 부분의 채움 상태(또는 기준 온도에서 주어진 압력)에서 이상기체 밀도 P / (R T)가 0.01에서 100 kg/m^3 밖에 있음: kPa나 bar로 준 압력, 잘못된 기체 상수, 또는 기체로 준 액체.",
  "W-LOW-MACH-HEAT-BALANCE":"저마하 풀이기에서 경계를 지나는 열이 가장 큰 열 항의 1e-3보다 많이 어긋남: 메시가 유동을 풀지 못하며(Taylor-Hood 발산 결손), 열 유량과 열역학적 압력에 그만한 크기 이상의 오차가 있음.",
  "W-MAGNITUDE":"값이 물리량의 타당 범위를 벗어남.",
+ "W-MEAN-DILATATION-SOFT":"평균 팽창을 쓴 10절점 사면체가 굽힘에 비해 너무 거침. 결과가 크게 지나치게 무를 수 있음.",
  "W-MESH-CHANGE":"두 메시 사이에서 결과가 크게 달라짐: 메시가 옳다고 확인되지 않음.",
  "W-MESH-SLIVERS":"정렬된 고리로 표본화한 원통 옆면 곁의 사면체 중 가장 작은 이면각이 15도보다 작은 것이 있음(meshloom이 남김): 그 근처의 해가 덜 정확함.",
  "W-MESHER-MISSING":"3D 구성 요소의 메시에 필요한 meshloom이 설치되어 있지 않음.",
