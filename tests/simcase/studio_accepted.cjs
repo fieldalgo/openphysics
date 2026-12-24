@@ -47,7 +47,8 @@ const annotated=node=>Array.isArray(node)?node:typeof node==='string'&&/^[-+]?[\
  node!==null&&typeof node==='object'?Object.fromEntries(Object.entries(node).map(([k,v])=>[k,annotated(v)])):node;
 test('the tree of every 3D kind the page runs reads the same with every quantity annotated, its element size included',async()=>{
  const M=await load('workspace-model3d.mjs'),{MODEL3D_KINDS}=await load('workspace-model3d-session.mjs'),seen=new Set();
- for(const [name,plain] of documents()){
+ for(const [name,shipped] of documents()){
+  const plain=A.withoutAcceptances(shipped).doc;                              // one example accepts two warnings itself
   const kind=Object.values(plain.physics)[0].type;if(!MODEL3D_KINDS.includes(kind))continue;
   const written={...plain,...Object.fromEntries(['materials','physics','mesh'].filter(k=>plain[k]).map(k=>[k,annotated(plain[k])]))};
   const {doc,accepted}=A.withoutAcceptances(written);if(accepted.length)seen.add(kind);
