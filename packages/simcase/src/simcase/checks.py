@@ -455,6 +455,10 @@ def cross_checks(result, doc) -> None:
             "To refine, use mesh.controls of a version 1 geometry block or a smaller element_size")))
     if not result.diagnostics.errors:
         found += unmeshed_sizes(result, doc)
+    from . import selection_void
+    for d in selection_void.check(result):
+        owner = d.path.split(".selections.")[0].split(".boundary_tags[")[0]          # accept stands on the component
+        result.diagnostics.append(_accepted(result, owner, d))
     for d in found:
         owner = d.path[:-len(".depth")] if d.path.endswith(".depth") else d.path
         d = _accepted(result, owner, d)
