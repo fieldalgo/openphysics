@@ -1192,9 +1192,10 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # I-FSI-BALANCED-LOAD of fsi.steady2d (loads on a solid's sides that almost cancel): 314 and 39 until then.
     # W-PLATE-THICK of mechanics.plate2d (a plate too thick for the length between its held sides): 341 and 238 until then.
     # W-LAYER-SHEAR of the plates and shells of layers (a shear correction factor that the layers do not have): 342 and 239 until then.
-    assert len(codes) == 343
+    # W-FACE-WRINKLING of the same documents (stiff layers that buckle on a soft one in short waves): 343 and 240 until then.
+    assert len(codes) == 344
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 59
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 240
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 241
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 44
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])

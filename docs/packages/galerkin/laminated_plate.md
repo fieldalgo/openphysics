@@ -64,7 +64,7 @@ Rohwer 1988). One material gives 5/6 of the sum, to the bit.
   5/6 left deflections up to 98 % too small there.
 - **Buckling:** where the in-plane force stays below 95 % of the shear stiffness, the load of 268 random symmetric stacks was never more than 4 %
   too low. Above that it is, in sandwiches by 29 % in the median. Skins that wrinkle in waves of a few of their thicknesses are not in the
-  theory: 13 of 421 buckled more than 10 % below its load ([simcase](../simcase/mechanics_laminate.md#soft-cores-the-shear-stiffness-of-the-layers)).
+  theory: 13 of 421 buckled more than 10 % below its load. `galerkin.kernels.face_wrinkling` finds that load ([simcase](../simcase/mechanics_laminate.md#skins-that-wrinkle)).
 - **Where first-order theory ends:** with a very soft core the skins bend each on its own and carry a part of the shear. The theory is
   then too flexible, by about the part `galerkin.kernels.layer_shear_effect` gives as `beyond`. Above 5 % solve a body
   ([3D elasticity](elasticity3d.md)). Neither does the theory know a core that is squeezed: on thick plates of unsymmetric soft plies
