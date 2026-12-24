@@ -399,6 +399,12 @@ Documents measured in the same way: a pad on a flat side, plane and axisymmetric
 `thermal.conjugate2d`, `thermal.buoyant2d` and `thermal.conjugate3d` warn at every error above 7 %, with estimates of 0.6 to 1.3
 times the change there.
 
+**Limit: a heated pad with strong cooling.** On a flat side (a pad at T₀ beside a cooled surface) with a strong source, T₀ close to
+T_amb and h_c e/k above 1, false warnings are common. An independent review found none in 35 cases with h_c e/k below 1, 8 in 26 from 1 to
+5, and 21 in 31 above 5: 29 of the 57 above 1. The estimates were 5 to 31 % where the change was 0.3 to 2.9 %, and finer elements left the ratio as large.
+The 7 of 211 above comes from a sample that does not single out this condition. No error above 7 % was missed. Compare the heat rate with that of
+elements half as long before you refine further.
+
 In 3D on coarse meshes, with one or two elements across the depth of a bar, two gates are **registered, not met**: the
 estimate is 0.54 to 0.58 times the change in four cases (errors of 8.7 to 56 %), and one of them, `thermal.transient3d` with an
 error of 8.7 % (estimate 4.4 %), gave no warning. On the finer 3D meshes the estimate is 0.7 to 1.2 times the change. Where two
