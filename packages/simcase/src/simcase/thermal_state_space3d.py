@@ -14,12 +14,13 @@ See docs/packages/simcase/state_space3d.md.
 from __future__ import annotations
 
 import time
+import warnings
 
 import numpy as np
 
 from . import state_space_documents as ssd
 from . import thermal3d, thermal3d_natural
-from .diagnostics import DocumentError
+from .diagnostics import DocumentError, acknowledge
 from .registry import PhysicsKind, register
 
 PHYSICS = "thermal.state_space3d"
@@ -74,7 +75,8 @@ def _slots():
             ssd.slot(record, "position", "position", ("SL",)),
             ssd.slot(p, "time_range", "time", ("SL",), range=True, required=True),
             ssd.slot(p, "relative_tolerance", "relative_tolerance", ("BD", "AV"), default=0.01,
-                     default_reason="the engine's default 0.01")]
+                     default_reason="the engine's default 0.01"),
+            {"pattern": f"{p}.accept", "kind": "accept"}]
     return tuple(out + ssd.results_slots(PHYSICS))
 
 
@@ -243,7 +245,9 @@ def run_state_space3d(doc, verbose=True):
     t_mesh = time.perf_counter() - t0
     t0 = time.perf_counter()
     try:
-        model = reduce_heat_3d(solver_mesh, **kwargs)
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            model = reduce_heat_3d(solver_mesh, **kwargs)
     except MemoryError as exc:
         raise DocumentError(str(exc) or "not enough memory", path="mesh.element_size", code="E-MESH-COUNT") from exc
     except ValueError as exc:
@@ -251,6 +255,8 @@ def run_state_space3d(doc, verbose=True):
         if found is None and "estimated relative error is still" in str(exc):
             found = DocumentError(str(exc), path=f"{path}.relative_tolerance", code="E-DOMAIN")
         raise (found or thermal3d.solver_refusal(name, PHYSICS, exc)) from exc
+    reasons = ssd.reasons_of(doc, name)
+    doc.diagnostics.extend(d if d.code not in reasons else acknowledge(d, reasons[d.code]) for d in ssd.no_effect(caught, path))
     start = {key: float(r["start"]) for key, r in p["inputs"].items() if "start" in r}
     result = HeatStateSpaceRunResult(doc, solver_mesh, model, route,
                                      {"mesh": t_mesh, "solve": time.perf_counter() - t0}, start)

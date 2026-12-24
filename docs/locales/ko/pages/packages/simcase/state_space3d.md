@@ -41,6 +41,7 @@ answer.output                            # (time, output): the chip's mean and c
 | `physics.<n>.time_range` | 필수: `[가장 짧은 시간, 가장 긴 시간]`. 입력이 변한 뒤 응답이 중요한 시간이며, 예를 들어 `["1 s", "10000 s"]` |
 | `physics.<n>.initial_temperature` | 필수: 온도 하나 |
 | `physics.<n>.relative_tolerance` | 축소 오차 추정의 허용값, 기본 0.01 |
+| `physics.<n>.accept` | `{"W-NO-EFFECT": 이유}`: 닿는 절점이 모두 고정 온도라서 입력이 아무것도 바꾸지 못하거나 출력이 변할 수 없다는 경고를 인정함 |
 | `results.model_files` | `"npz"`, `"mat"`, `"fmu"` 중에서 고름. 기본 `["npz"]`. `.npz` 파일은 언제나 씁니다 |
 
 | 입력 `type` | 단위 | 함께 쓰는 키 |

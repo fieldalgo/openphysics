@@ -229,6 +229,22 @@ def test_a_warning_of_the_document_travels_with_its_reason(tmp_path):
         assert "a made-up heat spreader" in unit.read("modelDescription.xml").decode()
 
 
+@pytest.mark.parametrize("reason", [None, "a reference reading"])
+def test_an_output_on_a_fixed_temperature_warns_and_strict_wants_a_reason(reason, tmp_path, capsys):
+    from simcase.cli import main
+    wall = {"type": "temperature", "position": ["0 mm", "10 mm", "2.5 mm"]}
+    tree = coarse(prescribed_temperature={"left": "300 K"}, outputs={"chip": EXAMPLE["physics"]["heat"]["outputs"]["chip"], "wall": wall})
+    if reason is not None:
+        tree["physics"]["heat"]["accept"] = {"W-NO-EFFECT": reason}
+    (tmp_path / "model.json").write_text(json.dumps(tree), encoding="utf-8")
+    code = main(["run", str(tmp_path / "model.json"), "--strict", "-o", str(tmp_path / "result")])
+    said = capsys.readouterr()
+    assert (code == 0) == (reason is not None), said.err
+    (note,) = json.loads((tmp_path / "result" / "summary.json").read_text(encoding="utf-8"))["warnings"]
+    assert note.startswith("W-NO-EFFECT: output wall: it never changes, because every node it reads has a prescribed temperature")
+    assert note.endswith("(acknowledged: a reference reading)") == (reason is not None)
+
+
 # ---- E6 -------------------------------------------------------------------------------------------------------------
 
 HEAT = "physics.heat"

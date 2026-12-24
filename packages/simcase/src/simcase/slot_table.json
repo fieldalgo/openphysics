@@ -3117,6 +3117,7 @@
 {"code": "E-CONTRACT", "kind": "refused", "message": "thermal.phase_change2d reads k per phase from materials.<m>.phase_change.solid and .liquid; remove it here", "pattern": "physics.*{thermal.phase_change2d}.thermal_conductivity", "physics_kind": "thermal_phase_change2d"},
 {"kind": "enum", "pattern": "physics.*{thermal.phase_change2d}.type", "physics_kind": "thermal_phase_change2d", "required": true, "values": ["thermal.phase_change2d"]},
 {"code": "E-CONTRACT", "kind": "refused", "message": "thermal.phase_change2d reads c per phase from materials.<m>.phase_change.solid and .liquid; remove it here", "pattern": "physics.*{thermal.phase_change2d}.volumetric_heat_capacity", "physics_kind": "thermal_phase_change2d"},
+{"kind": "accept", "pattern": "physics.*{thermal.state_space3d}.accept", "physics_kind": "thermal.state_space3d"},
 {"forms": ["OBJECT"], "kind": "structural", "pattern": "physics.*{thermal.state_space3d}.convection", "physics_kind": "thermal.state_space3d"},
 {"forms": ["OBJECT"], "kind": "structural", "pattern": "physics.*{thermal.state_space3d}.convection.*", "physics_kind": "thermal.state_space3d"},
 {"forms": ["QS", "AV"], "kind": "quantity", "pattern": "physics.*{thermal.state_space3d}.convection.*.ambient_temperature", "physics_kind": "thermal.state_space3d", "quantity": "ambient_temperature", "required": true},

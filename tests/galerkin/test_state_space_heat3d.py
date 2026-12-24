@@ -16,7 +16,7 @@ from scipy.sparse.linalg import splu
 
 from galerkin.assembly3d import assemble_mass_3d, assemble_stiffness_3d
 from galerkin.mesh3d import Mesh3D, box_mesh
-from galerkin.state_space3d import (AmbientTemperatureInput, HeatFluxInput, HeatRateInput, HeatSourceInput, MeanTemperatureOutput,
+from galerkin.state_space3d import (AmbientTemperatureInput, HeatFluxInput, HeatRateInput, HeatSourceInput, MeanTemperatureOutput, NoEffectWarning,
                                     PointTemperatureOutput, StateSpaceRangeWarning, reduce_heat_3d)
 from galerkin.transient_heat3d import solve_transient_heat_3d
 
@@ -476,3 +476,18 @@ def test_another_error_of_the_factorization_is_not_called_memory(monkeypatch):
     monkeypatch.setattr("galerkin._state_space3d.splu", broken)
     with pytest.raises(SystemError, match="something else"):
         slab(20)
+
+
+def test_a_load_and_a_reading_on_prescribed_temperatures_have_no_effect():
+    mesh = box_mesh(0.02, 0.01, 0.01, 4, 2, 2)
+    with pytest.warns(NoEffectWarning) as caught:
+        model = reduce_heat_3d(
+            mesh, thermal_conductivity=200.0, volumetric_heat_capacity=2.4e6, initial_temperature=300.0, time_range=(0.1, 100.0),
+            prescribed_temperature={int(n): 310.0 for n in mesh.boundary["x0"]},
+            inputs={"heat": HeatFluxInput("x1"), "lost": HeatFluxInput("x0")},
+            outputs={"end": PointTemperatureOutput(position=(0.02, 0.005, 0.005)), "root": MeanTemperatureOutput("x0")})
+    assert [str(w.message).split(":")[0] for w in caught if w.category is NoEffectWarning] == ["inputs['lost']", "outputs['root']"]
+    assert model.estimated_relative_error[0, 0] <= 0.01
+    assert np.all(model.estimated_relative_error[1] == 0) and np.all(model.estimated_relative_error[:, 1] == 0)
+    answer = model.simulate(time=[0.0, 1.0, 100.0], inputs={"heat": 1e4, "lost": 1e4}).output
+    assert np.allclose(answer[:, 1], 310.0, rtol=1e-12) and answer[-1, 0] > 310.0
