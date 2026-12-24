@@ -142,6 +142,17 @@ def test_two_processes_per_part_still_cover_every_file_once():
     assert set(sum(parts[::3], [])) == alone & set(every) and not single & set(sum(parts[2::3], []))
 
 
+def test_without_the_slow_tests_every_other_test_still_has_one_part():
+    tests, shards = ROOT / "tests", installed.load_shards()
+    every = [p.relative_to(ROOT).as_posix() for p in installed.collected_files(tests)]
+    parts = [installed.shard_files(tests, f"{k}/36", 2, without_slow=True) for k in range(1, 37)]
+    assert units_of(parts) == sorted(every)
+    slow = {file for file in installed.slow_tests() if file in every}
+    assert slow and slow <= {file for part in parts for file in part[3]}       # the results of each are counted
+    ends = [parts[n][1] + max(parts[n + 1][1], parts[n + 2][1]) for n in range(0, 36, 3)]
+    assert max(ends) < 0.5 * sum(shards.load_durations().get(file, 0) for file in every) / 24
+
+
 def test_commands_run_at_once_to_their_end_and_a_failure_of_any_raises(tmp_path, capfd):
     wait = ("import pathlib, sys, time\nhere = pathlib.Path(sys.argv[1])\n(here / sys.argv[2]).touch()\n"
             "for _ in range(200):\n    if len(list(here.glob('go-*'))) == 2: break\n    time.sleep(0.05)\n"
@@ -198,8 +209,8 @@ def test_the_tests_of_a_split_file_run_in_one_part_each(tmp_path):
     big, tests = "tests/test_big.py", tmp_path / "suite" / "tests"
     listed = {f"{big}::{name}": f"{big}::{name}" for name in ("test_long[1]", "test_long[2]", "test_other")}
 
-    def run(name, units, *files, how=(listed, [], 1)):
-        plan, report = installed.write_plan(tmp_path / name, {big: (how, units)}), tmp_path / f"{name}.xml"
+    def run(name, units, *files, how=(listed, [], 1), left_out=()):
+        plan, report = installed.write_plan(tmp_path / name, {big: (how, units)}, left_out), tmp_path / f"{name}.xml"
         done = subprocess.run([sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", "-p", "keep_units", f"--split-plan={plan}",
                                f"--junitxml={report}", big, *files], cwd=tmp_path / "suite", capture_output=True, text=True,
                               env={**os.environ, "PYTHONPATH": str(tmp_path)})
@@ -216,6 +227,12 @@ def test_the_tests_of_a_split_file_run_in_one_part_each(tmp_path):
         installed.check_results(report, tests, [big])
     done, report, kept = run("c", [f"{big}::test_long[2]"], how=({f"{big}::test_long[2]": f"{big}::test_long[2]"}, [], 1))
     assert done.returncode == 0 and kept == {big: [f"{big}::test_long[2]"]}
+    # without the slow tests: the rest of the file, and a file with none left
+    done, report, kept = run("d", [big], "tests/test_small.py", how=({}, [], 1), left_out=[f"{big}::test_long[1]", f"{big}::test_long[2]"])
+    assert done.returncode == 0 and kept == {big: [f"{big}::test_other"]} and "2 slow tests of these files left out" in done.stdout
+    assert installed.check_results(report, tests, [big, "tests/test_small.py"], kept) == 2
+    done, report, kept = run("e", [big], how=({}, [], 1), left_out=list(listed))
+    assert done.returncode == 0 and kept == {big: []} and installed.check_results(report, tests, [big], kept) == 0
 
 
 def test_the_plan_of_every_split_file_of_the_checkout_reads_back_the_same(tmp_path):
