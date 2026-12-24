@@ -267,6 +267,7 @@ export function createPhysics2dView(ctx){
    const start=await ctx.request('/api/physics2d/run',{doc:asked});
    mine.id=start.run;
    if(mine.dropped){await ctx.request(`/api/physics2d/runs/${encodeURIComponent(start.run)}/cancel`,{}).catch(()=>null);lateSay();return;}
+   if(mine.cancelAsked)await ctx.request(`/api/physics2d/runs/${encodeURIComponent(start.run)}/cancel`,{}).catch(()=>null);
    let status;
    for(;;){
     status=await ctx.get(`/api/physics2d/runs/${encodeURIComponent(start.run)}`);
@@ -293,6 +294,8 @@ export function createPhysics2dView(ctx){
   finally{if(running===mine)running=null;render();}
  }
  async function cancel(){
+  // pressed before the server has answered Run: the run is cancelled as soon as its id comes (it is not dropped)
+  if(running&&!running.id){running.cancelAsked=true;return;}
   if(!running?.id)return;
   try{await ctx.request(`/api/physics2d/runs/${encodeURIComponent(running.id)}/cancel`,{});}
   catch(e){say(e.message,'error');}
