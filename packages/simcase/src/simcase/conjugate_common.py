@@ -248,18 +248,29 @@ def interface_walls(mesh, temperature, order, fluid_regions, dimension) -> dict:
 HEAT_TRANSFER_COEFFICIENT_DEFINITION = (
     "Q / (A (T_w - T_ref)): Q the heat rate from the solid to the fluid, A the interface length per depth (2D) or "
     "area (3D), T_w the mean interface temperature; T_ref is 'inlet' (the mixing-cup temperature of all entering flow) "
-    "or 'bulk_mean' (the mean of that and the mixing-cup temperature of all leaving flow). Both are averages over this interface and depend on its length (against the inlet strongly): write "
-    "them as convection only for the same heated length and flow")
+    "or 'bulk_mean' (the mean of that and the mixing-cup temperature of all leaving flow). Both are averages over this interface and depend on its length (against the inlet strongly) "
+    "and on the heat other solids give the same fluid upstream: write them as convection only for the same heated "
+    "length, flow and neighbours. Not given where the flow enters at more than one temperature")
 
 
-def interface_readouts(walls, to_fluid, inlet, outlet) -> dict:
+def interface_readouts(walls, to_fluid, inlet, outlet, entering=None) -> dict:
     """``{solid: {measure, mean_wall_temperature, heat_rate, references, h, notes}}``. An h is ``None`` with a note
     when there is no such reference; when the wall is warmer than the inlet temperature in part and cooler in part
     beyond rounding (the interface heats the fluid in part and cools it in part, so no one coefficient describes it;
-    both h); when the mean wall temperature equals the reference to rounding (1e-9 |T_ref|); or when T_w - T_ref
-    and the heat rate have opposite signs."""
+    both h); when the flow does not enter at one temperature (``entering`` = (least, largest) beyond 1e-9 |T|: two
+    inlets at different temperatures, or flow coming back in through an outlet), since the cup of all entering flow is
+    then no temperature this wall sees (both h); when the heat rate to the fluid is at rounding level (1e-9 of the
+    largest of the solids'); when the mean wall temperature equals the reference to rounding (1e-9 |T_ref|); or when
+    T_w - T_ref and the heat rate have opposite signs. A coefficient also depends on the heat that other solids give
+    the same fluid upstream (it raises the reference's fluid less than the wall's)."""
     references = {"inlet": inlet, "bulk_mean": None if inlet is None or outlet is None else 0.5 * (inlet + outlet)}
     out = {}
+    largest = max([abs(float(v)) for v in to_fluid.values()] + [0.0])
+    spread = None
+    if entering is not None and entering[1] - entering[0] > 1e-9 * max(abs(entering[0]), abs(entering[1])):
+        spread = (f"the flow enters at {entering[0]:.6g} K to {entering[1]:.6g} K (two inlets at different "
+                  "temperatures, or flow coming back in through an outlet), so the mixing cup of all entering flow is "
+                  "not a temperature this wall sees; compute h against the temperature of the flow that reaches it")
     for solid, (measure, integral, at) in walls.items():
         mean = integral / measure
         q = float(to_fluid.get(solid, 0.0))
@@ -276,6 +287,10 @@ def interface_readouts(walls, to_fluid, inlet, outlet) -> dict:
             rec["h"][name] = None
             if ref is None:
                 rec["notes"][name] = "no entering flow" if name == "inlet" else "no entering or no leaving flow"
+            elif spread:
+                rec["notes"][name] = spread
+            elif abs(q) <= 1e-9 * largest:
+                rec["notes"][name] = "the heat rate to the fluid is at rounding level"
             elif mixed:
                 rec["notes"][name] = mixed
             elif abs(mean - ref) <= 1e-9 * abs(ref):

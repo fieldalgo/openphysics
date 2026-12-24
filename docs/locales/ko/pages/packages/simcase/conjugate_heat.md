@@ -109,9 +109,10 @@ s["energy_balance"]["relative_energy_balance"]
 - `interface_by_solid`: 유체에 닿는 고체 영역마다 경계면의 `length_per_depth`(2D) 또는 `area`(3D),
   `mean_wall_temperature`, 유체로 가는 열량, 두 `reference_temperatures`(`inlet`: 들어오는 모든 흐름의 혼합컵 온도,
   `bulk_mean`: 그것과 나가는 모든 흐름의 혼합컵 온도의 평균), 그리고 `heat_transfer_coefficient_against_inlet`과
-  `_against_bulk_mean`, 곧 Q / (A (T_w − T_ref)). 둘 다 그 경계면에 대한 평균이라 길이에 따라 달라지고, 입구 기준은
-  크게 달라집니다. 유체가 벽 온도에 거의 다다르는 경우 산술 평균 기준은 국소 계수보다 작게 나옵니다(등온 벽 극한의
-  수로: Nu 3.87, 국소 4.86). 벽이 입구보다 일부는 따뜻하고 일부는 차가울 때, 차이가 반올림 수준이거나 열량과 부호가
+  `_against_bulk_mean`, 곧 Q / (A (T_w − T_ref)). 둘 다 그 경계면에 대한 평균이라 길이에 따라 달라지고(입구 기준은
+  크게), 위쪽에서 같은 유체에 열을 주는 다른 고체에 따라서도 달라집니다. 유체가 벽 온도에 거의 다다르는 경우 산술 평균 기준은 국소 계수보다 작게 나옵니다(등온 벽 극한의
+  수로: Nu 3.87, 국소 4.86). 흐름이 둘 이상의 온도로 들어올 때(온도가 다른 두 입구, 또는 출구로 되들어오는 흐름: 이때
+  들어오는 흐름 전체의 혼합컵은 벽이 보는 온도가 아님), 유체로 가는 열량이 반올림 수준일 때, 벽이 입구보다 일부는 따뜻하고 일부는 차가울 때, 차이가 반올림 수준이거나 열량과 부호가
   다를 때, 들어오는 흐름이 없을 때는 계수가 null이고 `heat_transfer_coefficient_note`가 이유를 줍니다.
 - `temperature_beyond_given`: `below_coldest`와 `above_hottest`. 각각 가장 차갑거나 뜨거운 주어진 온도(지정과 주변),
   해의 극값, 그 너머로 간 `amount`, 그 `share_of_range`, 영역과 자리, `warned`(그 몫이 `W-TEMPERATURE-OUTSIDE-DATA`의

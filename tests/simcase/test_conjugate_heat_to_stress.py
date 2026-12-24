@@ -72,8 +72,13 @@ def run(doc):
 
 
 @pytest.fixture(scope="module")
-def channels():
-    return {name: run(channel(*args)) for name, args in CASES.items()}
+def flux_channel():
+    return run(channel(*CASES["flux_limit"]))                                     # 13 to 20 s: slow tests only
+
+
+@pytest.fixture(scope="module")
+def isothermal_channel():
+    return run(channel(*CASES["isothermal_limit"]))
 
 
 @pytest.fixture(scope="module")
@@ -113,9 +118,10 @@ def test_g1_identity_3d_area_and_rate(duct3d):
     assert "length" in s["heat_transfer_coefficient_definition"]
 
 
-@pytest.mark.parametrize("case", list(CASES))
-def test_g2_channel_against_the_independent_solution(channels, case, record_property):
-    i = channels[case].summary()["interface_by_solid"]["strip"]
+@pytest.mark.parametrize("case", [pytest.param("flux_limit", marks=pytest.mark.slow), "isothermal_limit"])
+def test_g2_channel_against_the_independent_solution(request, case, record_property):
+    result = request.getfixturevalue("flux_channel" if case == "flux_limit" else "isothermal_channel")
+    i = result.summary()["interface_by_solid"]["strip"]
     for ref, expected in FD[case].items():
         nu = i[f"heat_transfer_coefficient_against_{ref}"]["value"] * DH / K
         record_property(f"Nu_{ref}", nu)
@@ -125,14 +131,13 @@ def test_g2_channel_against_the_independent_solution(channels, case, record_prop
         assert nu == pytest.approx(5.385, rel=0.05)
 
 
-def test_g2_no_backflow_warning_for_a_selection_of_held_edges(channels):
+def test_g2_no_backflow_warning_for_a_selection_of_held_edges(isothermal_channel):
     # the side tag 'left' and the selection 'inlet' hold the same fluid edges
-    for r in channels.values():
-        assert "W-BACKFLOW-TEMPERATURE" not in r.summary()["warnings"]
+    assert "W-BACKFLOW-TEMPERATURE" not in isothermal_channel.summary()["warnings"]
 
 
-def test_g2_an_insulating_solid_has_a_coefficient_near_zero(channels):
-    by = channels["flux_limit"].summary()["interface_by_solid"]
+def test_g2_an_insulating_solid_has_a_coefficient_near_zero(isothermal_channel):
+    by = isothermal_channel.summary()["interface_by_solid"]
     insulator = by["background"]["heat_transfer_coefficient_against_inlet"]["value"]   # under the entry, k 1e-6
     strip = by["strip"]["heat_transfer_coefficient_against_inlet"]["value"]
     assert abs(insulator) < 1e-2 * strip
@@ -187,12 +192,16 @@ def _hw():
     return d
 
 
-def test_g5_held_out_cases(channels):
+def test_g5_held_out_warns():
     hw = run(_hw()).summary()
     b = hw["temperature_beyond_given"]["below_coldest"]
     assert b["judged"] and b["warned"] and b["share_of_range"] > 0.01
     assert "W-TEMPERATURE-OUTSIDE-DATA" in hw["warnings"]
-    hn = channels["flux_limit"].summary()
+
+
+@pytest.mark.slow
+def test_g5_held_out_does_not_warn(flux_channel):
+    hn = flux_channel.summary()
     b = hn["temperature_beyond_given"]["below_coldest"]
     assert b["judged"] and not b["warned"] and b["share_of_range"] < 1e-6
     assert "W-TEMPERATURE-OUTSIDE-DATA" not in hn["warnings"]
@@ -204,3 +213,18 @@ def test_g5_a_sink_is_not_judged():
     d["physics"]["cooling"]["heat_source_density"] = {"chip": "-1e7 W/m^3"}
     b = run(d).summary()["temperature_beyond_given"]["below_coldest"]
     assert not b["judged"] and "removes heat" in b["reason"]
+
+
+def test_g1_no_coefficient_when_the_flow_enters_at_two_temperatures():
+    # review finding CA1: the cup of all entering flow mixes the inlets; the chip's h would follow the second one
+    d = copy.deepcopy(CONJUGATE_HEAT_CHIP_CHANNEL)
+    c = d["physics"]["cooling"]
+    flow = c["flow"]
+    del flow["prescribed_velocity"]["top"]
+    flow["prescribed_velocity"]["right"] = ["-1 mm/s", "0 m/s"]                 # a second inlet, at 310 K
+    flow["traction"] = {"top": ["0 Pa", "0 Pa"]}                                   # both leave through the top
+    c["prescribed_temperature"] = {"left": "300 K", "right": "310 K"}
+    i = run(d).summary()["interface_by_solid"]["chip"]
+    for ref in ("inlet", "bulk_mean"):
+        assert i[f"heat_transfer_coefficient_against_{ref}"]["value"] is None
+        assert "enters at 300 K to 310 K" in i["heat_transfer_coefficient_note"][ref]
