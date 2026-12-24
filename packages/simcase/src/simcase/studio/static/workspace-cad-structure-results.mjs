@@ -280,6 +280,26 @@ export function coveredLoadTexts(record,contacts){
  }
  return rows;
 }
+/**
+ * The weight a record applied (version 16 section 19.5), [{key, en, ko}], empty without `weight_n`: `weight`, the
+ * vector and the total in N, to compare with the part's known weight (a vector entered in mm/s² gives a thousand times
+ * too much, section 19.4); `left_out`, with listed bodies, that the bodies left out were not weighed (section 19.3);
+ * `coupled`, a thermo-structural run whose heat has a time, that the weight acts from t = 0.
+ */
+export function weightTexts(record){
+ const v=structureValues(record),w=v?.weight_n;
+ if(!Array.isArray(w)||w.length!==3)return [];
+ const study=(record?.document?.studies??[]).find(x=>x.id===record?.study),a=study?.acceleration_m_s2;
+ const vec=x=>`(${x.map(g).join(', ')})`,size=Math.hypot(...w);
+ const by=Array.isArray(a)?[` under ${vec(a)} m/s²`,`(${vec(a)} m/s²)`]:['',''];
+ const out=[{key:'weight',en:`Weight of the solved bodies${by[0]}: ${vec(w)} N · ${g(size)} N. Compare it with the part's known weight: a vector entered in mm/s² gives a thousand times too much.`,
+  ko:`푼 바디의 무게${by[1]}: ${vec(w)} N · ${g(size)} N. 부품의 알려진 무게와 비교하세요. 벡터를 mm/s²로 넣으면 천 배가 됩니다.`}];
+ if(Array.isArray(study?.bodies))out.push({key:'left_out',en:'The weight of the bodies the study leaves out was not applied.',ko:'스터디가 뺀 바디의 무게는 가하지 않았습니다.'});
+ if(study?.kind==='thermo_structural'&&(study.heat!==undefined||study.coupling))out.push({key:'coupled',
+  en:'The weight acts from t = 0: the first saved state already holds the sag, and a thermal movement is the change from it.',
+  ko:'무게는 t = 0부터 작용합니다. 첫 저장 상태에 이미 처짐이 들어 있고, 열에 의한 움직임은 그로부터의 변화입니다.'});
+ return out;
+}
 export function mountStructureResults(host,record,state,{word,render=()=>{},title='',stale=null,onFaces=null,contacts=null}){
  const el=(tag,props={},...children)=>{const n=document.createElement(tag);for(const [k,v] of Object.entries(props)){if(k==='dataset')Object.assign(n.dataset,v);else if(k in n)n[k]=v;else n.setAttribute(k,v);}n.append(...children);return n;};
  const table=(caption,head,rows)=>{const t=el('table',{},el('caption',{},caption));t.append(el('tr',{},...head.map(h=>el('th',{},h))));
@@ -320,6 +340,8 @@ export function mountStructureResults(host,record,state,{word,render=()=>{},titl
  const listed=studyBodiesResultText(record);
  if(listed){const p=el('p',{className:'cad-structure-bodies'});cadText(p,listed);box.append(p);}
  // section 18.2: a load on a face a left-out body covers acts on that part too, while the record's model is current
+ // version 16 section 19.5: the weight applied, and what it leaves out
+ for(const t of weightTexts(record)){const p=el('p',{className:'cad-structure-weight',dataset:{note:t.key}});cadText(p,t);box.append(p);}
  for(const t of coveredLoadTexts(record,contacts)){const p=el('p',{className:'cad-structure-covered',dataset:{load:t.load}});cadText(p,t);box.append(p);}
  const {reactions,loads}=forceRows(record);
  box.append(table(word('Reactions at the supports (the force each support exerts on the solid)','지지 반력(지지 조건이 입체에 주는 힘)'),
@@ -334,15 +356,16 @@ export function mountStructureResults(host,record,state,{word,render=()=>{},titl
   box.append(p);
  }
  const bodies=bodyRows(record),energy=bodies.some(b=>Number.isFinite(b.strain_energy_j));
+ const weighs=bodies.some(b=>Array.isArray(b.weight_n));
  // version 16 section 17.4: on curved edges each body also has its largest von Mises read at the nodes, and where
  const nodal=bodies.some(b=>Number.isFinite(b.max_von_mises_nodal_pa));
  const at=p=>Array.isArray(p)?`(${p.map(x=>g(x)).join(', ')}) mm`:'';
  box.append(table(word('Bodies','바디'),[word('Body','바디'),word('Largest displacement','최대 변위'),nodal?word('Largest von Mises (element mean)','최대 폰 미제스(요소 평균)'):word('Largest von Mises','최대 폰 미제스'),
   ...nodal?[word('Largest von Mises read at the nodes','절점에서 읽은 최대 폰 미제스')]:[],
-  word('Principal stress range','주응력 범위'),...energy?[word('Strain energy','변형 에너지')]:[]],
+  word('Principal stress range','주응력 범위'),...energy?[word('Strain energy','변형 에너지')]:[],...weighs?[word('Weight','무게')]:[]],
   bodies.map(b=>[b.body,lengthMm(b.max_displacement_mm),stressText(b.max_von_mises_pa),
    ...nodal?[Number.isFinite(b.max_von_mises_nodal_pa)?`${stressText(b.max_von_mises_nodal_pa)} ${word('at','위치')} ${at(b.max_von_mises_nodal_at_mm)}`:'—']:[],
-   `${stressText(b.min_principal_pa)} — ${stressText(b.max_principal_pa)}`,...energy?[`${g(b.strain_energy_j)} J`]:[]])));
+   `${stressText(b.min_principal_pa)} — ${stressText(b.max_principal_pa)}`,...energy?[`${g(b.strain_energy_j)} J`]:[],...weighs?[Array.isArray(b.weight_n)?`${g(Math.hypot(...b.weight_n))} N`:'—']:[]])));
  // section 15.5 (Q15): the stresses listed are element means, at either order; on curved edges the nodal value is beside
  // them, and the colours still come from the means
  {const p=el('p',{className:'cad-structure-means'});cadText(p,stressReadingText(record,nodal));box.append(p);}

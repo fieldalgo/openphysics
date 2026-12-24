@@ -6,7 +6,7 @@
 // changes and deletes studies. A kind change keeps the study's ID and name and drops the fields the new
 // kind does not take; the panel keeps the dropped values for the session (section 7), not the document.
 import {cadRefusal,cadText} from './workspace-cad-ko.mjs';
-import {CAD_STRUCTURAL_KINDS,CAD_STUDY_LIMIT,CAD_STEP_LIMIT,CAD_SAVED_LIMIT,cadSavedTimes,CAD_STUDY_MESH_KEYS,CAD_ELEMENT_ORDER_KINDS,CAD_ELEMENT_SHAPE_SINCE} from './workspace-cad-schema.mjs';
+import {CAD_STRUCTURAL_KINDS,CAD_STUDY_LIMIT,CAD_STEP_LIMIT,CAD_SAVED_LIMIT,cadSavedTimes,CAD_STUDY_MESH_KEYS,CAD_ELEMENT_ORDER_KINDS,CAD_ELEMENT_SHAPE_SINCE,CAD_ACCELERATION_SINCE,CAD_GRAVITY_M_S2,cadStudyAccelerated} from './workspace-cad-schema.mjs';
 import {ORDER_WORDS,SHAPE_WORDS,orderNotes} from './workspace-cad-element-order.mjs';
 import {cadResolvedMeshSettings,liveBodies} from './workspace-cad-physics.mjs';
 import {mountSweepEditor,newSweepFields,sweepText} from './workspace-cad-parameter-sweeps.mjs';
@@ -86,6 +86,53 @@ export function heatMeshNote(doc,study,run){
   ko:'이 열 메시는 스터디의 메시와 달라 스터디가 여러 메시에 놓입니다. 바디를 나열하면 이것은 아직 만들어지지 않아 실행이 거부됩니다. 열 메시에 메시와 같은 값을 주거나, 푸는 바디에서 모든 바디를 체크하세요.'};
  return {key:'heat_mesh_whole',en:'The heat is solved on the whole model, the bodies this study leaves out included, on the study\'s mesh. While bodies are listed, keep the heat mesh the same as the mesh: a different heat mesh is not built yet with a list.',
   ko:'열은 이 스터디가 빼는 바디까지 포함한 모델 전체에서 스터디의 메시로 풉니다. 바디를 나열한 동안에는 열 메시를 메시와 같게 두세요. 목록이 있을 때 다른 열 메시는 아직 만들어지지 않았습니다.'};
+}
+// version 16 section 19: a structural study's acceleration, as the panel's "Gravity / acceleration" group edits it
+/** The directions the group offers, in its order, each {key, axis, sign, en, ko}; `vector` takes three components. */
+export const ACCELERATION_DIRECTIONS=Object.freeze([['-z',2,-1],['+z',2,1],['-y',1,-1],['+y',1,1],['-x',0,-1],['+x',0,1]]
+ .map(([key,axis,sign])=>({key,axis,sign,en:`${sign<0?'−':'+'}${'XYZ'[axis]}`,ko:`${sign<0?'−':'+'}${'XYZ'[axis]}`})));
+/** The group's fields from a study's vector: {on, direction, magnitude, vector}; off with the gravity's defaults when the
+ * study has none (or a zero one), a direction and size when one component alone is nonzero, else the vector. */
+export function accelerationFields(vector){
+ const a=Array.isArray(vector)&&vector.length===3&&vector.some(v=>v!==0)?vector:null;
+ if(!a)return {on:false,direction:'-z',magnitude:CAD_GRAVITY_M_S2,vector:[0,0,-CAD_GRAVITY_M_S2]};
+ const nonzero=a.map((v,i)=>[v,i]).filter(([v])=>v!==0);
+ if(nonzero.length===1){const [v,i]=nonzero[0];return {on:true,direction:`${v<0?'-':'+'}${'xyz'[i]}`,magnitude:Math.abs(v),vector:[...a]};}
+ return {on:true,direction:'vector',magnitude:CAD_GRAVITY_M_S2,vector:[...a]};
+}
+/** The vector the group's fields write, or null (no key): off, or a zero vector (section 19.1: writers leave it out). */
+export function accelerationOf({on,direction,magnitude,vector}={}){
+ if(!on)return null;
+ let a;
+ if(direction==='vector')a=Array.isArray(vector)?vector.map(Number):[NaN,NaN,NaN];
+ else{const d=ACCELERATION_DIRECTIONS.find(x=>x.key===direction);if(!d)return null;a=[0,0,0];a[d.axis]=d.sign*Number(magnitude);}
+ return a.every(v=>v===0)?null:a;
+}
+/** The sign rule in words (section 19.1), {en, ko}. */
+export const ACCELERATION_SIGN={en:'The vector is the acceleration a field gives a free body, gravity downward. For a part that is itself accelerated by a (braking, a run-up taken as steady, a shaker), enter −a, plus gravity where it acts: a part on a lift accelerating upward at 2 m/s² takes (0, 0, −11.80665).',
+ ko:'벡터는 장(場)이 자유로운 물체에 주는 가속도이며 중력은 아래 방향입니다. 부품 자체가 a로 가속되면(제동, 정상으로 본 가동, 가진기) −a를 넣고, 중력이 작용하는 곳이면 중력을 더하세요. 위로 2 m/s²로 가속하는 승강기 위의 부품은 (0, 0, −11.80665)입니다.'};
+/**
+ * The notes of a study's acceleration before a run (sections 19.2 to 19.4), [{key, en, ko, bodies?}], empty without a
+ * nonzero vector: `density`, the solved bodies (the listed ones) whose material has no density, which the run refuses,
+ * each {body, material, name}; `left_out`, with `bodies`, that the weight of the bodies left out is not applied;
+ * `coupled`, a thermo-structural study whose heat has a time (a named heat study or a coupling), that the weight acts
+ * from t = 0.
+ */
+export function accelerationNotes(doc,study){
+ if(!cadStudyAccelerated(study))return [];
+ const view=studyBodiesView(doc,study),entry=new Map((doc?.bodies??[]).map(b=>[b.body,b.material]));
+ const mats=new Map((doc?.materials??[]).map(m=>[m.id,m]));
+ const out=[];
+ const missing=view.bodies.filter(b=>b.listed).map(b=>({body:b.body,material:entry.get(b.body)??null,name:mats.get(entry.get(b.body))?.name??null}))
+  .filter(b=>{const m=mats.get(b.material);return !m||m.density===undefined||m.density===null;});
+ if(missing.length){const list=missing.map(b=>b.name?`${b.body} (${b.name})`:b.body).join(', ');
+  out.push({key:'density',bodies:missing,en:`No density for ${list}: with an acceleration every body the study solves is weighed, and the run is refused without it. Give the material a density.`,
+   ko:`${list}에 밀도가 없습니다. 가속도가 있으면 스터디가 푸는 모든 바디의 무게를 재므로, 밀도가 없으면 실행이 거부됩니다. 재료에 밀도를 주세요.`});}
+ if(view.bodies.some(b=>!b.listed))out.push({key:'left_out',en:'The weight of the bodies this study leaves out is not applied: a part resting on them, or hung from them, does not carry it.',
+  ko:'이 스터디가 빼는 바디의 무게는 가하지 않습니다. 그 바디 위에 놓이거나 매달린 부품도 그 무게를 받지 않습니다.'});
+ if(study.kind==='thermo_structural'&&(study.heat!==undefined||study.coupling))out.push({key:'coupled',en:'The weight acts from t = 0: the first saved state already holds the sag, and a thermal movement is the change from it.',
+  ko:'무게는 t = 0부터 작용합니다. 첫 저장 상태에 이미 처짐이 들어 있고, 열에 의한 움직임은 그로부터의 변화입니다.'});
+ return out;
 }
 /** The kinds a thermo-structural study's heat may name (version 11 section 5). */
 export const HEAT_SOURCES=Object.freeze(['transient_heat','joule']);
@@ -453,6 +500,24 @@ export function mountStudiesPanel(host,doc,state,{word,ops,apply,nodes=null,sepa
    bodiesBox.append(label,' ');
   }
   bodiesBox.append(bodyNote);
+  // version 16 section 19: the study's gravity or acceleration, off by default; the common case is one click (gravity)
+  const accel=accelerationFields(s.acceleration_m_s2??kept.acceleration_m_s2);
+  const accelOn=el('input',{type:'checkbox',id:'cad-study-acceleration-on',checked:accel.on});
+  const accelDir=el('select',{id:'cad-study-acceleration-direction'});
+  for(const d of ACCELERATION_DIRECTIONS)accelDir.add(new Option(word(d.en,d.ko),d.key));
+  accelDir.add(new Option(word('Vector components','벡터 성분'),'vector'));accelDir.value=accel.direction;
+  const accelSize=el('input',{type:'number',step:'any',id:'cad-study-acceleration-size',value:String(accel.magnitude)});
+  const accelXyz=[0,1,2].map(i=>el('input',{type:'number',step:'any',id:`cad-study-acceleration-${'xyz'[i]}`,value:String(accel.vector[i]),'aria-label':word(`${'XYZ'[i]} component (m/s²)`,`${'XYZ'[i]} 성분 (m/s²)`)}));
+  const gravity=el('button',{type:'button',id:'cad-study-gravity'},word('Gravity (−Z, 9.80665 m/s²)','중력 (−Z, 9.80665 m/s²)'));
+  const accelAlong=el('span',{id:'cad-study-acceleration-along'},L(word('Direction','방향'),accelDir),' ',L(word('Size (m/s²)','크기 (m/s²)'),accelSize));
+  const accelVector=el('span',{id:'cad-study-acceleration-vector'},...accelXyz.flatMap((x,i)=>[i?' ':'',L(`${'XYZ'[i]} (m/s²)`,x)]));
+  const accelNote=el('div',{id:'cad-study-acceleration-notes'});
+  const accelBox=el('fieldset',{className:'cad-study-acceleration',id:'cad-study-acceleration'},el('legend',{},word('Gravity / acceleration','중력 / 가속도')),
+   el('label',{},accelOn,' ',word('Load the solved bodies by their own weight or an acceleration','푸는 바디에 자체 무게나 가속도를 가하기')),' ',gravity,el('br'),accelAlong,accelVector,
+   el('p',{className:'cad-mesh-help'},word(ACCELERATION_SIGN.en,ACCELERATION_SIGN.ko)),accelNote);
+  const accelFields=()=>({on:accelOn.checked,direction:accelDir.value,magnitude:accelSize.value===''?NaN:accelSize.valueAsNumber,
+   vector:accelXyz.map(x=>x.value===''?NaN:x.valueAsNumber)});
+  gravity.onclick=()=>{accelOn.checked=true;accelDir.value='-z';accelSize.value=String(CAD_GRAVITY_M_S2);sync();};
   const meshLine=el('p',{id:'cad-study-meshes'});
   const meshFields=key=>{const {h,t}=meshInputs[key];return meshOf({h_mm:h.value===''?undefined:h.valueAsNumber,curve_tolerance_mm:t.value===''?undefined:t.valueAsNumber});};
   const size=el('p',{id:'cad-study-size'});
@@ -465,6 +530,7 @@ export function mountStudiesPanel(host,doc,state,{word,ops,apply,nodes=null,sepa
    if(doc.version>=14){const cp=couplingOf(k,couplingFields());if(cp)d.coupling=cp;}
    if(doc.version>=16&&CAD_ELEMENT_ORDER_KINDS.includes(k)&&order.value==='2'){d.element_order=2;if(shapes&&curvedBox.checked)d.element_shape='curved';}
    if(doc.version>=16&&CAD_ELEMENT_ORDER_KINDS.includes(k)&&bodyChecks.some(x=>!x.checked))d.bodies=bodyChecks.filter(x=>x.checked).map(x=>x.dataset.body);
+   if(doc.version>=CAD_ACCELERATION_SINCE&&CAD_ELEMENT_ORDER_KINDS.includes(k)){const a=accelerationOf(accelFields());if(a)d.acceleration_m_s2=a;}
    return d;
   };
   const sync=()=>{
@@ -480,6 +546,17 @@ export function mountStudiesPanel(host,doc,state,{word,ops,apply,nodes=null,sepa
    const ticked=bodyChecks.filter(x=>x.checked);for(const x of bodyChecks)x.disabled=ticked.length===1&&x.checked;
    bodyNote.replaceChildren();
    if(!bodiesBox.hidden)for(const t of studyBodiesNotes(studyBodiesView(doc,d))){const p=el('p',{className:t.key==='mixed'?'validation-warning':'',dataset:{note:t.key}});cadText(p,t);bodyNote.append(p);}
+   accelBox.hidden=doc.version<CAD_ACCELERATION_SINCE||!CAD_ELEMENT_ORDER_KINDS.includes(k);
+   accelAlong.hidden=!accelOn.checked||accelDir.value==='vector';accelVector.hidden=!accelOn.checked||accelDir.value!=='vector';
+   accelNote.replaceChildren();
+   if(!accelBox.hidden)for(const t of accelerationNotes(doc,d)){
+    const p=el('p',{className:t.key==='density'?'validation-warning':'',dataset:{note:t.key}});cadText(p,t);
+    // the material of each body without a density: its density field in Materials, focused
+    for(const b of t.bodies??[])if(b.material){const go=el('button',{type:'button',dataset:{material:b.material}},word(`Open ${b.name??b.material}`,`${b.name??b.material} 열기`));
+     go.onclick=()=>{const f=document.querySelector(`#cad-materials li[data-material="${CSS.escape(b.material)}"] input[data-property="density"]`);if(f){f.scrollIntoView({block:'center'});f.focus();}};
+     p.append(' ',go);}
+    accelNote.append(p);
+   }
    if(!orderBox.hidden)for(const t of orderNotes(doc,d,reply,meshStats,shapes)){const p=el('p',{dataset:{note:t.key}});cadText(p,t);orderNote.append(p);}
    const takes=meshKeysOf(k,{version:doc.version,heat:d.heat});
    for(const [key,b] of Object.entries(meshBoxes))b.hidden=!takes.includes(key);
@@ -494,6 +571,7 @@ export function mountStudiesPanel(host,doc,state,{word,ops,apply,nodes=null,sepa
    else size.textContent='';
   };
   for(const input of [name,kindSel,timed,initial,end,steps,every,reference,heat,tolerance,iterations,relaxation,...Object.values(meshInputs).flatMap(x=>[x.h,x.t])])input.addEventListener('input',sync);
+  for(const x of [accelOn,accelDir])x.addEventListener('change',sync);for(const x of [accelSize,...accelXyz])x.addEventListener('input',sync);
   thermoelastic.addEventListener('change',sync);heat.addEventListener('change',sync);for(const x of bodyChecks)x.addEventListener('change',sync);order.addEventListener('change',sync);curvedBox.addEventListener('change',sync);
   kindSel.addEventListener('change',sync);timed.addEventListener('change',sync);
   const go=el('button',{type:'submit'},word('Apply','적용'));
@@ -535,12 +613,15 @@ export function mountStudiesPanel(host,doc,state,{word,ops,apply,nodes=null,sepa
    // to a non-structural kind does in editStudy
    if(doc.version>=16&&CAD_ELEMENT_ORDER_KINDS.includes(d.kind)&&JSON.stringify(d.bodies??null)!==JSON.stringify(s.bodies??null)){
     set.bodies=d.bodies??null;keys.push('bodies');}
+   // version 16 section 19.1: the vector as the group gives it; null leaves the key out (off, or a zero vector)
+   if(doc.version>=CAD_ACCELERATION_SINCE&&CAD_ELEMENT_ORDER_KINDS.includes(d.kind)&&JSON.stringify(d.acceleration_m_s2??null)!==JSON.stringify(s.acceleration_m_s2??null)){
+    set.acceleration_m_s2=d.acceleration_m_s2??null;keys.push('acceleration');}
    if(!keys.length)return;
    run(()=>ops.editStudy(doc,s.id,set),label(`Edit study ${s.name}`,`스터디 ${s.name} 변경`));
   };
   const del=el('button',{type:'button',id:'cad-study-delete'},word('Delete study','스터디 삭제'));
   del.onclick=()=>run(()=>ops.deleteStudy(doc,s.id),label(`Delete study ${s.name}`,`스터디 ${s.name} 삭제`));
-  form.append(L(word('Name','이름'),name),' ',L(word('Kind','종류'),kindSel),' ',timedLabel,timeBox,heatBox,meshBoxes.mesh,meshBoxes.electric_mesh,meshBoxes.heat_mesh,meshHelp,meshLine,orderBox,bodiesBox,couplingBox,overlap,size,el('p',{},go,' ',del));
+  form.append(L(word('Name','이름'),name),' ',L(word('Kind','종류'),kindSel),' ',timedLabel,timeBox,heatBox,meshBoxes.mesh,meshBoxes.electric_mesh,meshBoxes.heat_mesh,meshHelp,meshLine,orderBox,bodiesBox,accelBox,couplingBox,overlap,size,el('p',{},go,' ',del));
   box.append(form);sync();
  }
  box.append(note);
