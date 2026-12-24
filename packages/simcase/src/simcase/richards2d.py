@@ -26,8 +26,9 @@ text (FRONT_NOTE) and, without ``resolution_check``, with ``I-RICHARDS-FRONT-NOT
 on an edge along gravity is zero (``I-RICHARDS-RAIN-SIDEWAYS`` at the name). Steps the engine halves are reported
 (``I-RICHARDS-SUBSTEPS``). A solve that does not converge is ``E-DOMAIN`` at the physics entry; any other engine
 refusal ``E-CONTRACT``. ``atmospheric_boundary`` ({name: {rainfall_rate, potential_outward_volumetric_flux,
-critical_pressure_head, ponding_pressure_head}}) gives the engine's switching atmospheric condition with the potential
-R - E per unit length of the boundary and normal to it (no projection), and ``water_level_elevation`` ({name: m}) a free
+critical_pressure_head, ponding_pressure_head}}) gives the engine's switching atmospheric condition with rain per
+horizontal area projected onto each edge, as the top-level rainfall_rate is, minus the evaporation potential per area of
+the surface, and ``water_level_elevation`` ({name: m}) a free
 water surface along -gravity_direction from the coordinate origin (held below, seepage above); a name held at a limit
 is ``I-RICHARDS-ATMOSPHERIC-LIMIT``. See docs/packages/simcase/richards2d.md.
 """
@@ -95,8 +96,8 @@ MAP_KEYS = ("prescribed_pressure_head", "inward_volumetric_flux", "rainfall_rate
 LIST_KEYS = ("free_drainage", "seepage_face")
 #: the atmospheric boundary and the water level (the engine's atmospheric registration, section 4 and amendment 1)
 ATMOSPHERIC_KEY, LEVEL_KEY = "atmospheric_boundary", "water_level_elevation"
-#: the keys of an atmospheric_boundary entry: the rain and the evaporation potential, both per unit length of the
-#: boundary and normal to it (amendment 1, 16.8 (2)), and the two limits
+#: the keys of an atmospheric_boundary entry: the rain (per horizontal area, projected; post hoc, review) and the
+#: evaporation potential (per area of the surface), and the two limits
 ATMOSPHERIC_RATES = ("rainfall_rate", "potential_outward_volumetric_flux")
 ATMOSPHERIC_LIMITS = ("critical_pressure_head", "ponding_pressure_head")
 BOUNDARY_KEYS = MAP_KEYS + LIST_KEYS + (ATMOSPHERIC_KEY, LEVEL_KEY)
@@ -183,9 +184,9 @@ def richards_slots():
             {"pattern": f"{a}.ponding_pressure_head", "kind": "quantity", "quantity": "ponding_pressure_head",
              "forms": ["QS", "AV"]},
             refused(f"{ATMOSPHERIC_KEY}.*.evaporation_rate", "write potential_outward_volumetric_flux (the potential "
-                    "evaporation, >= 0, per unit length of the boundary, such as \"0.3 mm/h\")", "E-KEY-UNKNOWN"),
+                    "evaporation, >= 0, per area of the surface, such as \"0.3 mm/h\")", "E-KEY-UNKNOWN"),
             refused(f"{ATMOSPHERIC_KEY}.*.potential_evaporation_rate", "write potential_outward_volumetric_flux (the "
-                    "potential evaporation, >= 0, per unit length of the boundary, such as \"0.3 mm/h\")",
+                    "potential evaporation, >= 0, per area of the surface, such as \"0.3 mm/h\")",
                     "E-KEY-UNKNOWN"),
             refused(f"{ATMOSPHERIC_KEY}.*.ponding_depth", "write ponding_pressure_head (m, 0 to 0.1 m): a head limit "
                     "of the surface; water above the surface is not stored", "E-KEY-UNKNOWN"),
@@ -340,13 +341,15 @@ def flux_value(spec):
 
 
 class AtmosphericPotential:
-    """The potential of an atmospheric_boundary entry, ``R(t) - E(t)`` per unit length of the boundary and normal to
-    it (no projection: amendment 1, 16.8 (2)), from a rain and an evaporation that are each a constant or a time table
-    (held at both ends): ``(points, normals, t)`` gives its value and ``integral(points, normals, t0, t1)`` its exact
-    integral, which galerkin.richards takes as each step's potential (14.2)."""
+    """The potential of an atmospheric_boundary entry, ``R(t) max(0, -g.n) - E(t)`` per unit length of the boundary:
+    rain per horizontal area, projected onto each edge as the top-level rainfall_rate is, and the evaporation potential
+    per area of the surface, not projected (post hoc, review: one key, one meaning). Each part is a constant or a time
+    table (held at both ends): ``(points, normals, t)`` gives its value and ``integral(points, normals, t0, t1)`` its
+    exact integral, which galerkin.richards takes as each step's potential (14.2)."""
 
-    def __init__(self, rain, evaporation):
+    def __init__(self, rain, evaporation, gravity):
         self.parts = [(1.0, rain), (-1.0, evaporation)]
+        self.gravity = (float(gravity[0]), float(gravity[1]))
 
     @staticmethod
     def _part_integral(spec, t0, t1):
@@ -357,40 +360,56 @@ class AtmosphericPotential:
     def table_integral(self, t0, t1) -> float:
         return math.fsum(sign * self._part_integral(spec, t0, t1) for sign, spec in self.parts)
 
-    def value(self, t) -> float:
-        return math.fsum(sign * (float(np.interp(float(t), spec.times, spec.values)) if isinstance(spec, TableFlux)
-                                 else float(spec)) for sign, spec in self.parts)
+    @staticmethod
+    def _part_value(spec, t) -> float:
+        return float(np.interp(float(t), spec.times, spec.values)) if isinstance(spec, TableFlux) else float(spec)
+
+    def value(self, t, factor=1.0) -> float:
+        """R(t) factor - E(t): the potential on an edge whose rain projection is ``factor``."""
+        (_s, rain), (_e, evaporation) = self.parts
+        return math.fsum((factor * self._part_value(rain, t), -self._part_value(evaporation, t)))
 
     def knots(self):
         """The times of the tables (where R - E may change slope)."""
         return sorted({float(x) for _sign, spec in self.parts if isinstance(spec, TableFlux) for x in spec.times})
 
     def __call__(self, points, normals, t):
-        return np.full(len(points), self.value(t))
+        (_s, rain), (_e, evaporation) = self.parts
+        return (self._part_value(rain, t) * rain_factor(normals, self.gravity)
+                - np.full(len(points), self._part_value(evaporation, t)))
 
     def integral(self, points, normals, t0, t1):
-        return np.full(len(points), self.table_integral(t0, t1))
+        (_s, rain), (_e, evaporation) = self.parts
+        return (self._part_integral(rain, t0, t1) * rain_factor(normals, self.gravity)
+                - np.full(len(points), self._part_integral(evaporation, t0, t1)))
 
 
-def atmospheric_potential(entry):
-    """An entry's potential as the engine takes it: the float R - E (both constant), or an AtmosphericPotential."""
+def atmospheric_potential(entry, gravity):
+    """An entry's potential as the engine takes it: rain projected by max(0, -g.n) minus the evaporation potential;
+    a callback (points, normals) when both are constant (taken as it is, steady or transient), else an
+    AtmosphericPotential with its exact integral."""
     rain, evaporation = entry.get("rainfall_rate", 0.0), entry.get("potential_outward_volumetric_flux", 0.0)
     if not isinstance(rain, dict) and not isinstance(evaporation, dict):
-        return float(rain) - float(evaporation)
-    return AtmosphericPotential(flux_value(rain), flux_value(evaporation))
+        r, e = float(rain), float(evaporation)
+        return lambda points, normals: r * rain_factor(normals, gravity) - np.full(len(points), e)
+    return AtmosphericPotential(flux_value(rain), flux_value(evaporation), gravity)
 
 
-def sign_change_steps(potential, times):
-    """The steps (1-based) inside which the table potential R - E takes both signs strictly within the step."""
+def sign_change_steps(potential, times, factors=(1.0,)):
+    """The steps (1-based) inside which the table potential R f - E takes both signs strictly within the step, on an
+    edge of any of the rain projections ``factors`` of the name."""
     if not isinstance(potential, AtmosphericPotential):
         return []
     knots = potential.knots()
     out = []
     for k in range(1, len(times)):
         t0, t1 = float(times[k - 1]), float(times[k])
-        values = [potential.value(t) for t in [t0, *[x for x in knots if t0 < x < t1], t1]]
-        if any(v > 0 for v in values) and any(v < 0 for v in values):
-            out.append(k)
+        instants = [t0, *[x for x in knots if t0 < x < t1], t1]
+        for f in factors:
+            values = [potential.value(t, f) for t in instants]
+            if any(v > 0 for v in values) and any(v < 0 for v in values):
+                out.append(k)
+                break
     return out
 
 
@@ -817,10 +836,12 @@ def check_after_meshing(doc, mesh):
                   f"against that side would hold h = z_w - z, which varies by {span:.4g} m along it, so this is not a "
                   "pool or a water table; split the side into level parts, or give a head that is right for the "
                   "condition meant (a water-level form is not offered yet)")
-    for bname in p.get("rainfall_rate") or {}:
+    rain_names = [(bname, f"{path}.rainfall_rate.{bname}") for bname in p.get("rainfall_rate") or {}]
+    rain_names += [(bname, f"{path}.{ATMOSPHERIC_KEY}.{bname}.rainfall_rate")
+                   for bname, entry in (p.get(ATMOSPHERIC_KEY) or {}).items() if "rainfall_rate" in entry]
+    for bname, at in rain_names:                      # an atmospheric rain is projected as the top-level one (post hoc)
         n = outward_normals(mesh, bname)
         gn = n[:, 0] * gx + n[:, 1] * gy
-        at = f"{path}.rainfall_rate.{bname}"
         if np.any(gn > FACING):
             _refuse(f"{at}: rain cannot fall on a surface that faces down: an edge of {bname!r} faces along gravity "
                     "(an overhang or a ceiling)", at)
@@ -924,7 +945,7 @@ def solver_arguments(doc, mesh, region_materials) -> dict:
     if p.get(ATMOSPHERIC_KEY):
         from galerkin.richards import AtmosphericBoundary
         out[ATMOSPHERIC_KEY] = {
-            b: AtmosphericBoundary(potential_inward_volumetric_flux=atmospheric_potential(entry),
+            b: AtmosphericBoundary(potential_inward_volumetric_flux=atmospheric_potential(entry, gravity),
                                    critical_pressure_head=(None if "critical_pressure_head" not in entry
                                                            else float(entry["critical_pressure_head"])),
                                    ponding_pressure_head=(None if "ponding_pressure_head" not in entry
@@ -1205,8 +1226,10 @@ class Richards2DRunResult:
             return {}
         _name, p, _path = _entry(self.doc)
         out = {}
+        gravity = tuple(float(v) for v in p["gravity_direction"])
         for bname, entry in (p.get(ATMOSPHERIC_KEY) or {}).items():
-            steps = sign_change_steps(atmospheric_potential(entry), self.solved.time)
+            factors = sorted({float(f) for f in np.round(rain_factor(outward_normals(self.mesh, bname), gravity), 12)})
+            steps = sign_change_steps(atmospheric_potential(entry, gravity), self.solved.time, factors)
             if steps:
                 out[bname] = steps
         return out
