@@ -75,7 +75,7 @@ It is not meshed, and the tangential electric field is zero on its faces.
 **The mesh is made small at the sharp edges without being asked.** At an edge that points into the field the electric field is
 unbounded, and even elements converge slowly there at either order. The run finds these edges from the exact geometry, makes
 the elements there 1/8 of the element size beside the edge, and lets them grow by the distance from it. It says so with
-`I-MESH-CONDUCTOR-EDGES`, in the log and in the summary (`mesh.conductor_edges`: the number of sharp edges and the size in m).
+`I-MESH-CONDUCTOR-EDGES`, in the log and in the summary (`mesh.conductor_edges`: the number of sharp edges and the size there, a value with its unit).
 `mesh.conductor_edge_size` sets another size; the element size or more turns the grading off. An edge flush with a wall, or
 between two bodies that touch along it, is a right angle of field and is not graded. The rim of a port in a part of a flat metal wall is.
 
