@@ -42,3 +42,20 @@ The runnable example applies a 1 N downward load to the end of a 120 × 18 × 12
 
 Four-node tetrahedra are too stiff for a slender or thin solid: with fewer than 6 across the thickness, deflections come out
 too small and frequencies too high, and the solver [warns](slender_solid3d.md).
+## When linear tetrahedra are too stiff
+
+On linear tetrahedra the solve gives a `LockingWarning` when the response is wrong by roughly more than 7 % at half of the frequencies
+or more, or when at one of them more than 10 % of the strain energy lies in the stress jumps between elements. A document reports it as
+`W-P1-LOCKING`.
+
+The estimate at a frequency is that energy over the work of the load, |f·u|: a stiffness too large by δK changes f·u by −u·δK·u to
+first order, and the energy of the jumps stands for u·δK·u. It has no fitted constant; the 7 % was chosen on 170 cases. It sees bending
+on few elements and too few elements to a wavelength alike: rods needed 10 to 16 elements to a wavelength, bent bars 8 through the
+thickness. Near a resonance |f·u| is small beside the energy, and a small error of the stiffness is a large one of the response. A sweep
+crosses such places on any mesh, so a few of them alone do not warn: **on a fine mesh the response close to an undamped resonance can
+still be far off without a warning.** In 200 new rods and cantilevers all 118 that were more than 10 % wrong were reported, for a sweep
+by its median error, and none of the 59 within 2 %.
+
+`solve_vibroacoustic_3d` does the same for its solid. `solve_structural_transient_3d` warns above 7 % of the strain energy, at the
+stored time with the most of it, `solve_explicit_dynamics_3d` likewise until the material yields,
+and `solve_linear_buckling_3d` above 7 % in a mode.
