@@ -320,7 +320,9 @@ def test_k4_k11_the_wedge_example(wedge, record_property):
     assert abs(plateau / ratio - 1) <= 3.0e-3                       # amendment 1, A6 (8)
     assert abs(angle - beta) <= 1.0
     assert all(getattr(result.solved, c) == 0 for c in kind.MISUSE_COUNTS)
-    assert [d.code for d in result.doc.diagnostics if d.severity != "info"] == []
+    # the example ends at 3.6 acoustic transits: W-NOT-STEADY "not judged", accepted by the example with its reason
+    assert [d.code for d in result.doc.diagnostics if d.severity != "info" and d.acknowledged is None] == []
+    assert [d.code for d in result.doc.diagnostics if d.acknowledged is not None] == ["W-NOT-STEADY"]
     assert ("I-EXPLICIT-COST", "physics.gas.end_time") in codes(result.doc)
     # K11 (E1 <= 60 s alone, one thread) is registered, not met: the measured time is recorded above and on the
     # kind's page; the document mesher gives about twice the 2A/h^2 triangles the registration's estimate assumed

@@ -20,7 +20,7 @@ wedge.summary()["step_ratio"]             # 잰 걸음 수 / 예측 걸음 수
 
 제공 예제: [`compressible_wedge_oblique_shock.json`](../../../../../../examples/simcase/compressible_wedge_oblique_shock.json).
 마하 2 공기(100 kPa, 300 K)가 10° 쐐기로 들어오는 엔진 문서의 W1을 SI로 옮긴 것입니다. 영역은 0.8 m × 1 m,
-쐐기는 x = 0.1 m에서 오른쪽 면까지의 빈 다각형, 요소 크기 25 mm, 3.456 ms까지 전진합니다. 정확한 경사
+쐐기는 x = 0.1 m에서 오른쪽 면까지의 빈 다각형, 요소 크기 25 mm, 3.456 ms까지 전진합니다. 이는 음향 통과 3.6번으로 정상 판정에는 짧아, 예제는 `W-NOT-STEADY`를 이유와 함께 받아들입니다. 정확한 경사
 충격파는 β = 39.31°, p2/p1 = 1.7066입니다.
 
 점성 형태(점착 벽, 상수 또는 Sutherland 수송)는 2단계이며 엔진의 점성 단계가 필요합니다. 그때까지 물리
