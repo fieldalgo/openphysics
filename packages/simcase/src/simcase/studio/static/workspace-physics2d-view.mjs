@@ -12,8 +12,9 @@
 // opens sessions.
 import {cutLine,cutCsv,cutSvg,ORDER_WORDS} from './workspace-physics2d-cutline.mjs';
 import {warningSentence} from './workspace-warnings.mjs';
+import {applyPending,keepTyped} from './workspace-pending-edits.mjs';
 // the page lists the warnings itself: each links its tree row
-import {W,words,sig,registerAdapter,adapters,typesOf,adapterFor,entryOf,matches,staleLabel,meshOf,fieldSpec,fieldModel,
+import {W,words,sig,registerAdapter,adapters,typesOf,adapterFor,entryOf,matches,staleLabel,canonicalJson,meshOf,fieldSpec,fieldModel,
  makeTransform,paintField,arrowsOf,streamline,probeText,boundaryTable,balanceText,valueRows,historyOf,historiesOf,colourOf,warningsOf,
  instantsOf,atInstant,instantText,axisAt,progressText,historyMarkAt,streamlineWords,keptText,stoppedLines,axisOf,deformationScale,outlineOf,profileOf,marksLegend,marksOf,isolinesOf,isolineSegments,isolineText,
  ARROW_SPACING_PX} from './workspace-physics2d.mjs';
@@ -176,7 +177,8 @@ export function createPhysics2dView(ctx){
   asking=false,   // S9: the cost confirmation is showing
   opened=0,   // the open document's token (S0): open() moves it on; a run or check answer for an earlier token is dropped
   dropping=null,   // the cancel of a run left behind by open(), which a new run waits for (one run at a time)
-  deform={whole:null,s:null};   // S10: the deformation scale the reader set, for the record it was set on
+  deform={whole:null,s:null},   // S10: the deformation scale the reader set, for the record it was set on
+  openedText=null,checking=null,editFailures=0;   // the document as opened (an edit since asks before another opens); the latest check; refused edits
  const say=(text,kind='')=>{message=text;ctx.notice?.(text,kind);};
  const adapter=()=>doc?adapterFor(doc):adapters()[0];
  async function loadExamples(){
@@ -191,7 +193,8 @@ export function createPhysics2dView(ctx){
    catch{/* no menus: the forms list no units, and the reader still answers each edit */}}));
   examples=lists.flat();return examples;
  }
- async function check(){
+ function check(){checking=checkNow();return checking;}
+ async function checkNow(){
   const asked=doc,token=opened;refusal=null;
   try{const answer=await ctx.request('/api/physics2d/check',{doc:asked});if(asked!==doc||token!==opened)return;checked=answer;
    if(!answer.ok)refusal={detail:answer.detail,path:answer.path,code:answer.code};}
@@ -204,10 +207,19 @@ export function createPhysics2dView(ctx){
   running=null;left.dropped=true;
   if(left.id)dropping=ctx.request(`/api/physics2d/runs/${encodeURIComponent(left.id)}/cancel`,{}).catch(()=>null);
  }
+ /** Asked before another model takes the place of this one when it was edited since it opened or holds runs: false keeps
+  * it (as File › Open asks before a project replaces the tab's models). */
+ function mayReplace(){
+  if(!doc)return true;
+  const edited=canonicalJson(doc)!==openedText,n=records.length;
+  if(!edited&&!n)return true;
+  if(globalThis.confirm(words('replace_model',{title,what:n?words(edited?'replace_runs_edits':'replace_runs',{n}):W.replace_edits})))return true;
+  say(words('replace_kept',{title}));render();return false;
+ }
  function open(next,{asTitle=null,runs=[]}={}){
   // the same text again (its session saved and opened here) keeps the time or sweep index; another model does not
   const same=doc!==null&&JSON.stringify(next)===JSON.stringify(doc);
-  adapterFor(next);dropRun();resize?.disconnect();resize=null;opened++;asking=false;doc=JSON.parse(JSON.stringify(next));title=asTitle||doc.name||W.app;records=runs.slice();viewed=records.length?records.length-1:null;
+  adapterFor(next);dropRun();resize?.disconnect();resize=null;opened++;asking=false;doc=JSON.parse(JSON.stringify(next));openedText=canonicalJson(doc);title=asTitle||doc.name||W.app;records=runs.slice();viewed=records.length?records.length-1:null;
   numbers=records.map((_,i)=>i+1);runCount=records.length;
   // nothing of another document stays: its status text (a failure's words) and its time or sweep index
   field=null;probe='';seeds=[];lines=[];cutEnds=null;cutStart=null;zoom=1;center=null;visible=true;selection='type';checked=null;message='';historyFrom=null;hiddenIsolines=new Set();openHistories=new Set();
@@ -216,7 +228,7 @@ export function createPhysics2dView(ctx){
  }
  function edit(fn,announce=''){
   try{const next=fn(doc);adapterFor(next);doc=next;message=announce;check();}
-  catch(e){say(e.message,'error');render();}
+  catch(e){editFailures++;say(e.message,'error');render();}
  }
  const record=()=>viewed===null?null:records[viewed];
  /** The time or sweep slider: show instant k of the shown record. */
@@ -237,6 +249,12 @@ export function createPhysics2dView(ctx){
  async function run({confirmed=false}={}){
   if(running)return say(W.running);
   if(!doc)return;
+  // A2: text typed into the settings and not applied is applied first, as each form's Apply would; a refused one stops
+  // the run with its words, its text kept in the field
+  let seen=editFailures;
+  const {refused,applied}=applyPending($('inspector'),()=>{const f=editFailures!==seen;seen=editFailures;return f;});
+  if(refused){say(words('not_run_pending',{what:refused.label,detail:message}),'error');render();return;}
+  if(applied.length){await checking;if(refusal){render();return say(refusal.detail,'error');}}
   if(refusal)return say(refusal.detail,'error');
   if(!confirmed&&needsConfirm()){asking=true;render();return;}
   asking=false;
@@ -270,7 +288,7 @@ export function createPhysics2dView(ctx){
    const rec=await ctx.get(`/api/physics2d/runs/${encodeURIComponent(start.run)}/record`);
    if(elsewhere()){lateSay();return;}
    records.push(rec);numbers.push(++runCount);if(records.length>MAX_RECORDS){records.shift();numbers.shift();}viewed=records.length-1;field=rec.default_field;probe='';seeds=[];lines=[];cutEnds=null;cutStart=null;instant=null;historyFrom=null;
-   say(words('run_done',{n:runCount,seconds:sig(status.seconds,3)}));
+   say(words('run_done',{n:runCount,seconds:sig(status.seconds,3)})+(applied.length?' '+words('applied_first',{what:applied.join(', ')}):''));
   }catch(e){if(elsewhere())lateSay();else say(e.message,'error');}
   finally{if(running===mine)running=null;render();}
  }
@@ -287,8 +305,8 @@ export function createPhysics2dView(ctx){
  async function openFile(file,asSession){
   try{
    const tree=JSON.parse(await file.text());
-   if(asSession){const s=readPhysics2dSession(tree);open(s.document,{asTitle:file.name,runs:s.runs});}
-   else open(tree,{asTitle:file.name});
+   if(asSession){const s=readPhysics2dSession(tree);if(!mayReplace())return;open(s.document,{asTitle:file.name,runs:s.runs});}
+   else{adapterFor(tree);if(!mayReplace())return;open(tree,{asTitle:file.name});}
    say(words('opened',{file:file.name}));
   }catch(e){say(e.message,'error');}
  }
@@ -464,8 +482,10 @@ export function createPhysics2dView(ctx){
    // (an adapter's setters do not turn one problem into another)
    const a=adapters().find(x=>x.types.includes(type)),typeOf=x=>Object.values(x.document?.physics||{})[0]?.type;
    let i=(examples||[]).findIndex(x=>x.adapter===a?.id&&typeOf(x)===type);if(i<0)i=(examples||[]).findIndex(x=>x.adapter===a?.id);
-   if(i>=0)open(examples[i].document,{asTitle:examples[i].title});else say(`No shipped example of ${type}.`,'error');});
-  host.querySelector('[data-p2d-example]')?.addEventListener('change',ev=>{const i=ev.target.value;if(i!=='')open(examples[Number(i)].document,{asTitle:examples[Number(i)].title});});
+   if(i<0){say(`No shipped example of ${type}.`,'error');return;}
+   if(!mayReplace()){ev.target.value=entryOf(doc).e.type;return;}
+   open(examples[i].document,{asTitle:examples[i].title});});
+  host.querySelector('[data-p2d-example]')?.addEventListener('change',ev=>{const i=ev.target.value;if(i==='')return;if(!mayReplace()){ev.target.value='';return;}open(examples[Number(i)].document,{asTitle:examples[Number(i)].title});});
   host.querySelector('[data-p2d-file]')?.addEventListener('change',ev=>{const f=ev.target.files?.[0];if(f)openFile(f,false);});
   host.querySelector('[data-p2d-session]')?.addEventListener('change',ev=>{const f=ev.target.files?.[0];if(f)openFile(f,true);});
   host.querySelector('[data-p2d-run]')?.addEventListener('click',()=>run());
@@ -539,7 +559,7 @@ export function createPhysics2dView(ctx){
   $('breadcrumb').textContent=`${W.app} / ${selection}`;
   const note=document.querySelector('.workspace > .note');if(note)note.textContent=words('page_scope',{types:typesOf().join(', ')});
   drawTree();
-  const inspector=$('inspector');inspector.innerHTML=settings();if(doc)adapter().bindSettingsOf(inspector,edit);
+  const inspector=$('inspector');keepTyped(inspector,()=>{inspector.innerHTML=settings();if(doc)adapter().bindSettingsOf(inspector,edit);});
   const host=$('canvas');
   if(page==='Applications'){resize?.disconnect();ctx.applications(host);return;}
   if(!examples)loadExamples().then(()=>render(),e=>say(e.message,'error'));
@@ -551,7 +571,7 @@ export function createPhysics2dView(ctx){
   open,
   show(){visible=true;ctx.ui.page='Model';ctx.render();},
   leave(){visible=false;resize?.disconnect();resize=null;},
-  renderPage,run,cancel,
+  renderPage,run,cancel,mayReplace,
   document:()=>doc,records:()=>records.slice(),runNumbers:()=>numbers.slice(),refusal:()=>refusal,checked:()=>checked,
   selection:()=>selection,status:()=>message,edit,asking:()=>asking,instant:()=>instant,showInstant,
   sessionText:()=>writePhysics2dSession(doc,records),
