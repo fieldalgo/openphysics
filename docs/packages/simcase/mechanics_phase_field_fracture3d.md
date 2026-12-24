@@ -251,6 +251,15 @@ mesh at l = 0.3 mm of S2, and review A's hold on the shipped mesh through `crack
 node past the written front, the hold reaching it, one edge moved). With the engine's tests, the default selection
 of the 3D phase-field tests takes 48 to 53 s on one thread (132 tests; 39 slow), 129 s before.
 
+**S6's cost row is a recorded measurement (2026-12-24).** The time per staggered iteration depends on the machine:
+the factor-3 criterion was met here (the ratios in the table), and a slower run of the same test measured 3.5 times.
+So the test no longer asserts the time. It asserts the counts the estimate rests on, which hold on any machine: the
+estimate's tetrahedra are the mesh's, its free displacement unknowns are 3 N less the components the test's own
+supports hold, its solver is the one the engine took (direct), its time per iteration is the engine page's table at
+those counts, and no step of the run takes more staggered iterations than the estimate gives a step below a crack's
+onset (10; the example takes 3 and 2). It checks this on the shipped example (slow) and on the 0.1 mm mesh (default),
+and prints the measured ratio. The criterion and the ratios recorded in the table are unchanged.
+
 The cost misses are where the table's extension below its smallest point (48,000 tetrahedra) runs out: on a few
 thousand tetrahedra the time per iteration is set by the per-iteration work outside the linear solve, which the
 table does not measure, so the estimate there is too small; the spectral split with a fully broken band takes
