@@ -142,7 +142,7 @@ def le_quere(ra, epsilon, viscosity=SUTHERLAND, near=200, far=40, reach=0.1):
     grade = [{"select": s, "near": f"{mm / near:.6f} mm", "far": f"{mm / far:.6f} mm", "refinement_distance": f"{reach * mm:.6f} mm"}
              for s in ("left", "right")]
     tree = box(mm, mm, hot, cold, viscosity=viscosity, size=f"{mm / far:.6f} mm", fill=("101325 Pa", "600 K"),
-               **({"controls": grade} if near else {}))
+               controls=grade)
     return tree, mu0 * CP / PR * (hot - cold), p0
 
 
@@ -242,6 +242,10 @@ def test_d5_two_gaps_and_a_pane_are_resistances_in_series():
 def test_the_units_of_the_fill_state_convert():
     entry = Document.from_dict(box(10, 20, 400.0, 300.0, fill=("1.01325 bar", "20 degC"))).si["physics"]["convection"]
     assert (entry["fill_absolute_pressure"], entry["fill_temperature"]) == (101325.0, 293.15)
+    # a vessel far from atmospheric pressure, as the page writes it
+    vessel = Document.from_dict(box(10, 20, 400.0, 300.0, fill=({"value": "70 bar", "accept": {"W-MAGNITUDE": "helium vessel"}}, "20 degC")))
+    assert vessel.si["physics"]["convection"]["fill_absolute_pressure"] == 7e6
+    assert [d.acknowledged for d in vessel.diagnostics if d.code == "W-MAGNITUDE"] == ["helium vessel"]
 
 
 # ------------------------------------------------------------------------------------------------- D6 vented

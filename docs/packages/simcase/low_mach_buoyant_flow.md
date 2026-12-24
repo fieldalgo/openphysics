@@ -67,7 +67,7 @@ refused (`E-OUTSIDE-VALID`).
 
 The pressures are absolute. A gauge pressure written here by mistake is a wrong mass of gas: `"0.2 bar"` in place of `"1.2 bar"` draws
 `W-MAGNITUDE` (outside 50 to 150 kPa), but `"1 bar"` gauge, which is 2 bar absolute, draws nothing. A fill that really lies outside that range
-is written as `{"value": "7 MPa", "accept": {"W-MAGNITUDE": "helium vessel"}}`.
+is written as `{"value": "70 bar", "accept": {"W-MAGNITUDE": "helium vessel"}}`.
 
 ## Results
 
@@ -118,7 +118,7 @@ varies with temperature. From 300 to 800 K the heat capacity of air rises by abo
 |---|---|---|
 | the document against the engine on the same mesh: a gas beside a solid, and two parts with a pane | the same fields, bit for bit | equal: velocity, pressure, temperature, density, P and mass |
 | published cavity, Ra 1e6, (T_hot − T_cold)/(T_hot + T_cold) = 0.6, Sutherland viscosity (Le Quéré et al. 2005, ESAIM: M2AN 39(3), 609–616, case T2) | Nu 8.6866, P/P_0 0.924487 | Nu within 1e-4 on both walls and P/P_0 within 4e-5, on 12,936 triangles (elements L/200 at the two walls, at most L/40); slow test, 12 min |
-| square cavity, Ra 1e4, temperature ratio 0.005, against `thermal.buoyant2d` on the same mesh | Nu within 1e-4, velocity within 1 % | 3e-6 and 0.23 % |
+| square cavity, Ra 1e4, temperature ratio 0.005, against `thermal.buoyant2d` on the same mesh | Nu within 1e-4, velocity within 1 % | 6e-6 and 0.24 % |
 | no gravity, 10 mm gap, 400 and 300 K | P = P_fill (T_h − T_c) / (T_fill ln(T_h/T_c)); mass | within 1e-6; within 1e-12 |
 | no gravity, two gaps and a 2 mm pane | wall temperatures of the three resistances in series; the pressure of each gap | within 1e-6 |
 | vented at a sealed run's pressure | the sealed run's fields | within 1e-9 |
