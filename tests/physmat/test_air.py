@@ -209,3 +209,60 @@ def test_validity_checks():
         ciddor_air(293.15, 1000.0, relative_humidity=None, vapor_pressure=2000.0, strict=False)   # p_v > p
     with pytest.raises(ValueError):
         air.refractive_index(0.633, pressure_pa=0.0, strict=False)
+
+
+# ---- the density outside the equations' stated temperatures --------------------------------------------------------
+
+def test_the_density_is_refused_outside_the_stated_temperatures():
+    """Defect of 2026-12-24: the density answered at any temperature: -578.7 kg/m^3 for standard_air at 1 K, 0.456 (dry air:
+    about 0.88) at 400 K and -0.215 at 500 K for humid air. The refractive index kept to the range all along."""
+    std, humid = physmat.material("standard_air"), ciddor_air(293.15, relative_humidity=0.5)
+    for m in (std, humid):
+        density = m.properties["density"]
+        assert density.value.range_k == (233.15, 373.15)
+        for T in (233.15, 288.15, 373.15):                               # the ends included, and the values as they were
+            assert density(temperature=T) == m.optical.density(T - 273.15) > 0
+        for T in (1.0, 233.14, 373.16, 400.0, 500.0, 2000.0, [300.0, 400.0]):
+            with pytest.raises(OutOfRange, match=r"outside \[233.15, 373.15\] K"):
+                density(temperature=T)
+            with pytest.raises(OutOfRange):
+                m.property("density", temperature=T)
+        with pytest.raises(ValueError, match="NaN"):
+            density(temperature=float("nan"))
+    grid = np.linspace(233.15, 373.15, 57)
+    assert np.array_equal(humid.property("density", temperature=grid), humid.optical.density(grid - 273.15))
+    # a fixed vapour pressure is above saturation when the air is cooled
+    vapour = ciddor_air(293.15, relative_humidity=None, vapor_pressure=1200.0)
+    vapour.property("density", temperature=290.0)
+    with pytest.raises(OutOfRange, match="above saturation"):
+        vapour.property("density", temperature=273.15)
+
+
+def test_the_density_extrapolates_on_request_but_never_to_nothing():
+    loose = ciddor_air(293.15, relative_humidity=0.0, strict=False)
+    assert loose.properties["density"].value.range_k == (0.0, np.inf)
+    assert loose.property("density", temperature=400.0) == loose.optical.density(400.0 - 273.15)
+    with pytest.raises(OutOfRange, match="no positive density at 1 K"):
+        loose.property("density", temperature=1.0)
+    with pytest.raises(ValueError, match="exceeds the total pressure"):
+        ciddor_air(293.15, relative_humidity=0.5, strict=False).property("density", temperature=500.0)
+
+
+def test_every_property_that_is_a_function_states_its_range_and_keeps_to_it():
+    """A function of temperature without a range answers anywhere, and no test of its values would notice."""
+    records = [physmat.material(n) for names in (physmat.names, physmat.thermomechanical_names, physmat.temperature_table_names,
+                                                 physmat.electrical_names) for n in names()]
+    seen = 0
+    for m in [*records, ciddor_air(relative_humidity=0.5)]:
+        for key, prop in m.properties.items():
+            if not callable(prop.value):
+                continue
+            seen += 1
+            assert hasattr(prop.value, "range_k"), f"{m.name}.{key} is a function of temperature that states no range_k"
+            lo, hi = prop.value.range_k
+            assert 0 < lo < hi < np.inf, (m.name, key)
+            assert np.all(np.isfinite(prop(temperature=np.array([lo, hi])))), (m.name, key)
+            for T in (lo * (1 - 1e-6), hi * (1 + 1e-6)):
+                with pytest.raises(OutOfRange):
+                    prop(temperature=T)
+    assert seen >= 28

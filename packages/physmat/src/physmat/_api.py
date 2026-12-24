@@ -93,7 +93,8 @@ def ciddor_air(*, temperature, absolute_pressure, relative_humidity, co2_mole_fr
     with ``relative_humidity=None``. ``strict=False`` accepts conditions outside Ciddor's stated
     ranges (-40 to +100 degC, 80-120 kPa, 0-100 % RH, 0-2000 ppm CO2). The ``density`` property
     (kg/m^3) is the BIPM 1981/91 moist-air density at the same pressure, humidity and CO2, as a
-    function of temperature in K. The kernel takes degrees Celsius and ppm, computed with the
+    function of temperature in K: outside 233.15-373.15 K it raises ``OutOfRange``, unless ``strict=False``.
+    The kernel takes degrees Celsius and ppm, computed with the
     decimal rule: ``Fraction(repr(T)) - 273.15`` and ``Fraction(repr(x)) * 10**6``, each rounded once.
     """
     for key, value in (("absolute_pressure", absolute_pressure), ("relative_humidity", relative_humidity),
