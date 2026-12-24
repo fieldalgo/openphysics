@@ -78,7 +78,7 @@ export function createCadMeshControls(){
   countButton.textContent=counting?word('Counting…','세는 중…'):word('Count tetrahedra','사면체 세기');
   const countLine=document.createElement('p');countLine.id='cad-mesh-count-result';countLine.setAttribute('role','status');
   if(counted){countLine.textContent=word(counted.en,counted.ko);if(counted.verdict)countLine.dataset.verdict=counted.verdict;}
-  // version 16 section 21.3: a size the count found within the limit at its margin, typed into the field by a click
+  // version 16 section 21.4: a size the count found within the limit at its margin, typed into the field by a click
   const useSize=counted?.suggest>0?document.createElement('button'):null;
   if(useSize){useSize.type='button';useSize.id='cad-mesh-count-use';useSize.textContent=word(`Use ${counted.suggest} mm`,`${counted.suggest} mm 쓰기`);
    useSize.onclick=()=>{input.value=String(counted.suggest);input.dispatchEvent(new Event('input',{bubbles:true}));input.dispatchEvent(new Event('change',{bubbles:true}));};}
