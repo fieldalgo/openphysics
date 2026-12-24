@@ -195,6 +195,7 @@ def _solve(doc, heat_doc, mesh, route, built, t_mesh, verbose):
     from galerkin.thermoelasticity3d import ThermoelasticOperator3D
     name, _p = doc.sole_physics()
     t0 = time.perf_counter()
+    t3.add_mesh_warnings(doc, mesh, route, built)
     m3.check_size(mesh)
     check_output_size(doc, mesh)
     fatigue_life.check_size(doc, mesh, len(doc.si["study"]["time"]))
