@@ -16,16 +16,17 @@ import numpy as np
 from scipy.spatial import cKDTree
 
 from ._public import ResultSurface, refuse_tagged_text, refuse_text
+from ._elasticity3d import body_force_rows
 from ._quadratic_bulk3d import tet10_basis
 from .core.checks import finite_scalar, real_array
 from .coupling.transfer3d import Source, SourceIndex, TransferRefused, boundary_faces, evaluate_at
 from .elasticity3d import Elasticity3DResult, solve_elasticity_3d
 from .mesh3d import Mesh3D
-from .quadratic_mesh3d import QuadraticMesh3D
+from .quadratic_mesh3d import TET10_EDGES, QuadraticMesh3D
 from .thermal3d import QuadraticSteadyHeat3DResult, SteadyHeat3DResult, solve_steady_heat_3d
 
-__all__ = ["CutHeat3D", "CutTraction3D", "SubmodelCutWarning", "SubmodelElasticity3DResult", "SubmodelSteadyHeat3DResult",
-           "SubmodelStressChange3D", "compare_submodel_stress_3d", "solve_submodel_elasticity_3d", "solve_submodel_steady_heat_3d"]
+__all__ = ["CutHeat3D", "CutTraction3D", "SubmodelCutWarning", "SubmodelElasticity3DResult", "SubmodelLoadWarning",
+           "SubmodelSteadyHeat3DResult", "SubmodelStressChange3D", "compare_submodel_stress_3d", "solve_submodel_elasticity_3d", "solve_submodel_steady_heat_3d"]
 
 #: a cut whose mean local traction (or flux) is below this fraction of the largest in the model carries none
 NO_TRACTION = 1e-12
@@ -43,6 +44,17 @@ OTHER_MESH = 1e-6
 AHEAD = 0.25
 #: a face is held when the squared part of its normal along held components is at least this
 HELD_ACROSS = 0.1
+#: a load or support of the global model is absent when all force of the piece at that place is below this share of it; it is reversed below
+#: the second and too large above the third share of its signed sum. In complete pieces at a clamp that sum went down to 0.33
+ABSENT, REVERSED, TOO_LARGE = 0.1, -0.5, 1.5
+#: the global force at a place is a load when its reactions are below this part of the applied forces
+LOADED = 0.1
+#: forces below this part of what the cuts carry are not compared; one of 0.0016 bent a slender bar by 2 % of its stress
+LEAST_FORCE = 0.001
+#: nodes of the piece must sample this part of the hat functions of a place, or it is not compared
+SAMPLED = 0.5
+#: a global vertex counts as inside the piece up to this part of its shortest edge outside
+NEAR = 0.05
 _CENTROID = np.full(4, 0.25)
 _LIMITS = ("It is not an error bound: it mixes a cut too near the detail, a coarse global mesh and a coarse local mesh, and it "
            "does not show how much of the difference reaches the result of interest. A cut that is too near can stay unnoticed: move "
@@ -52,6 +64,10 @@ _LIMITS = ("It is not an error bound: it mixes a cut too near the detail, a coar
 
 class SubmodelCutWarning(RuntimeWarning):
     """The local and the global model disagree on a cut, in their load or their material, or a free local face lies inside the global body."""
+
+
+class SubmodelLoadWarning(SubmodelCutWarning):
+    """The global model has a load or a support on the piece that the local model lacks."""
 
 
 @dataclass(frozen=True, eq=False)
@@ -99,7 +115,7 @@ class CutHeat3D(ResultSurface):
                               "reaction_heat_rate": "W"})
 
 
-def _summary(cuts, name, nodes_outside, largest, inside, detail):
+def _summary(cuts, name, nodes_outside, largest, inside, detail, compared, blind):
     differences = {tag: getattr(cut, name) for tag, cut in cuts.items()}
     known = {tag: value for tag, value in differences.items() if not np.isnan(value)}
     if known:
@@ -114,6 +130,12 @@ def _summary(cuts, name, nodes_outside, largest, inside, detail):
                                                                                ", declared as a detail that it lacks")):
             if tags:
                 text += f" Free faces inside the global body{what}: {', '.join(map(repr, tags))}."
+    if not compared:
+        text += (" Its loads and supports could not be compared with those of the global model, because no global vertex has all its tetrahedra in the piece: "
+                 "check yourself that the piece has them all.")
+    elif blind:
+        text += (f" Loads and supports on the global faces {', '.join(map(repr, blind))} were compared only along an edge with another face, or not at all, "
+                 "because the piece holds too little of them: check these yourself.")
     return text
 
 
@@ -121,7 +143,9 @@ def _summary(cuts, name, nodes_outside, largest, inside, detail):
 class SubmodelElasticity3DResult(ResultSurface):
     """The local solution ``local``, the comparison per cut face tag ``cuts`` and over all of them ``total``, and the cut nodes that
     lay outside the global mesh within the given limit: their number and largest distance. ``free_faces_inside`` names the local face tags
-    with free faces inside the global body, ``detail_faces`` those that the caller declared as a detail. ``global_result`` is the given one."""
+    with free faces inside the global body, ``detail_faces`` those that the caller declared as a detail. ``global_result`` is the given one. The loads and
+    supports were compared with the global model at ``compared_vertices`` of its vertices (0: not at all), and on ``faces_not_compared``
+    only along an edge with another face or not at all."""
 
     local: Elasticity3DResult
     cuts: Mapping
@@ -131,6 +155,8 @@ class SubmodelElasticity3DResult(ResultSurface):
     free_faces_inside: tuple
     detail_faces: tuple
     global_result: Elasticity3DResult = field(repr=False)
+    compared_vertices: int
+    faces_not_compared: tuple
 
     BASIS = "3d"
     UNITS = MappingProxyType({"largest_outside_distance": "m"})
@@ -138,7 +164,7 @@ class SubmodelElasticity3DResult(ResultSurface):
     def summary(self):
         """The largest relative traction difference on a cut, and what it cannot show."""
         return _summary(self.cuts, "relative_traction_difference", self.nodes_outside, self.largest_outside_distance,
-                        self.free_faces_inside, self.detail_faces)
+                        self.free_faces_inside, self.detail_faces, self.compared_vertices, self.faces_not_compared)
 
 
 @dataclass(frozen=True, eq=False)
@@ -152,6 +178,8 @@ class SubmodelSteadyHeat3DResult(ResultSurface):
     largest_outside_distance: float
     free_faces_inside: tuple
     detail_faces: tuple
+    compared_vertices: int
+    faces_not_compared: tuple
 
     BASIS = "3d"
     UNITS = MappingProxyType({"largest_outside_distance": "m"})
@@ -159,7 +187,7 @@ class SubmodelSteadyHeat3DResult(ResultSurface):
     def summary(self):
         """The largest relative heat flux difference on a cut, and what it cannot show."""
         return _summary(self.cuts, "relative_heat_flux_difference", self.nodes_outside, self.largest_outside_distance,
-                        self.free_faces_inside, self.detail_faces)
+                        self.free_faces_inside, self.detail_faces, self.compared_vertices, self.faces_not_compared)
 
 
 def _warn(cuts, name, advice, more, limit):
@@ -297,6 +325,136 @@ class _Cut:
             warnings.warn(f"the {name} behind the cut differs from that of the global model by up to {change.max():.3g} (relative) on {tags}: "
                           "both models need the same material there", SubmodelCutWarning, stacklevel=3)
 
+    def warn_missing(self, local, body, applied, held, source, carried, unit, repeat):
+        """Warn when the piece lacks an external force of the global model: a load, a support or a source.
+
+        ``local`` (dofs of the piece, components) is its force from loads and supports together, ``body`` the part of it from the body force.
+        ``applied`` and ``held`` are the loads and reactions of the global model on its dofs or vertices, ``source`` the part of ``applied`` from
+        the body force where that is known, else None. ``carried`` is the size of what passes the cuts. The linear hat functions of the global
+        vertices weigh both models, so the meshes need not match. Only vertices whose tetrahedra all lie in the piece and away from the cuts are
+        compared. Returns their number and the tags of global faces
+        that touch the piece without one of their own, which lies on no other face."""
+        base, rounding = self.source.mesh, NO_TRACTION * np.abs(applied + held).sum(axis=0)
+        applied, held = (_on_vertices(force, self.global_mesh) for force in (applied, held))
+        used, inside = self._inner_vertices()
+        corner, weight = self._hats(self.mesh.nodes[:len(local)])
+
+        def gathered(force):
+            """Forces at the nodes of the piece brought to the vertices of the global mesh."""
+            out = np.zeros((base.num_nodes, force.shape[1]))
+            for k in range(4):
+                np.add.at(out, corner[:, k], weight[:, k, None] * force)
+            return out
+
+        volume = _shape_volumes(base)
+        # Near ``volume`` where the nodes of the piece are dense enough to sample the hat functions.
+        reached = gathered(_shape_volumes(self.mesh if len(local) == self.mesh.num_nodes else self.linear)[:, None])[:, 0]
+        least = np.maximum(LEAST_FORCE * carried, rounding)
+
+        def compare(member, load, reaction, forces):
+            """The differences of a place with ``forces`` of the piece: their sum and their size at the global vertices."""
+            if not reached[member].sum() > SAMPLED * volume[member].sum():
+                return None
+            crowded = max(1.0, reached[member].sum() / volume[member].sum())      # the nodes of a coarse piece can count more
+            return self._differences(load[member], reaction[member], *(force[member] for force in forces), least, crowded)
+
+        tags = {}
+        for tag, faces in self.global_mesh.tagged_faces.items():      # every exterior face has a tag
+            tags[tag] = np.zeros(base.num_nodes, dtype=bool)
+            tags[tag][np.asarray(faces)[:, :3]] = True
+        count, texts, blind = sum(tag.astype(int) for tag in tags.values()), [], []
+        within = count == 0
+        if source is None:
+            source = np.zeros_like(applied)
+            mean = within & used if np.any(within & used) else within
+            if np.any(mean):
+                source = applied[mean].sum(axis=0) / volume[mean].sum() * volume[:, None]
+                source[within] = applied[within]
+            else:
+                body = np.zeros_like(body)      # no vertex inside: body and surface forces of the global model cannot be told apart
+        applied, local, zero = applied - source, local - body, np.zeros_like(held)
+        lacking = compare(used, source, zero, (gathered(body), gathered(np.abs(body))))
+        if lacking:
+            texts.append(self._describe("inside the body", used, source, zero, lacking, unit))
+        given, forces, places = applied + held, (gathered(local), gathered(np.abs(local))), {}
+        for tag, member in tags.items():
+            if compare(member & used, applied, held, forces) is not None:
+                places[tag] = member & used
+            if not np.any(member & used & (count == 1)) and np.any(inside[np.asarray(self.global_mesh.tagged_faces[tag])[:, :3]].all(axis=1)):
+                blind.append(tag)
+        while places:
+            lacking = {}
+            for tag, member in places.items():
+                rows = compare(member, applied, held, forces) or []
+                own = compare(member & (count == 1), applied, held, forces) or []      # at an edge the force of the other face may hide it
+                lacking[tag] = sorted(rows + [row for row in own if row[0] not in [axis for axis, *_ in rows]], key=lambda row: -row[1])
+            # A face that shares only an edge with the right one has the force on few of its vertices.
+            tag = max(lacking, key=lambda name: max((row[1] * _spread(given[places[name], row[0]]) for row in lacking[name]), default=0.0))
+            if not lacking[tag]:
+                break
+            member = places.pop(tag)
+            texts.append(self._describe(f"on the global face {tag!r}", member, applied, held, lacking[tag], unit))
+            places = {name: other & ~member for name, other in places.items()}
+        if texts:
+            warnings.warn(f"loads or supports of the piece differ from those that the global model has there: {'; '.join(texts)}. The cut does not bring them "
+                          f"along: repeat them on the piece with {repeat}. A load inside the body can count on its faces too. If the piece has them "
+                          "all, a cut face is missing", SubmodelLoadWarning, stacklevel=3)
+        return int(used.sum()), tuple(blind)
+
+    @staticmethod
+    def _differences(applied, held, found, size, least, crowded):
+        """[(component, force, share that the piece has, what is wrong)] of a place, the largest force first."""
+        given = applied + held
+        total, out = np.abs(given).sum(axis=0), []
+        for axis in np.argsort(-total):
+            if total[axis] > least[axis]:
+                share = np.sign(given[:, axis]) @ found[:, axis] / total[axis]
+                load = np.abs(held[:, axis]).sum() < LOADED * np.abs(applied[:, axis]).sum()      # a reaction is a result: it may change
+                wrong = ("lacks" if size[:, axis].sum() < ABSENT * total[axis] else "has reversed" if load and share < REVERSED else
+                         f"has {share:.2g} times" if load and share > TOO_LARGE * crowded else None)
+                if wrong:
+                    out.append((axis, total[axis], share, wrong))
+        return out
+
+    def _describe(self, place, member, applied, held, rows, unit):
+        size = np.abs(applied[member] + held[member])
+        where = size.sum(axis=1) @ self.source.mesh.nodes[member] / size.sum()
+        parts = []
+        for axis, force, _, wrong in rows:
+            kind = "support" if np.abs(held[member, axis]).sum() > np.abs(applied[member, axis]).sum() else "load"
+            along = f" along {'xyz'[axis]}" if size.shape[1] == 3 else ""
+            parts.append(f"the piece {wrong} a {kind} of {force:.3g} {unit}{along}")
+        return f"{place} around ({', '.join(f'{x:.4g}' for x in where)}) m {', '.join(parts)}"
+
+    def _hats(self, points):
+        """(corners (n, 4) of the global tetrahedron at each point or nearest to it, their linear shape functions there)."""
+        tet, bary, _ = evaluate_at(self.source, points, np.zeros(len(points), dtype=int), limit=np.inf)
+        return self.source.mesh.tets[tet], bary
+
+    def _inner_vertices(self):
+        """Masks of the global vertices: those whose tetrahedra all lie in the piece and whose hat function is zero on the cuts, and all in the piece."""
+        base = self.source.mesh
+        x, tets = base.nodes, base.tets
+        shortest = np.full(base.num_nodes, np.inf)
+        for i, j in TET10_EDGES:
+            length = np.linalg.norm(x[tets[:, i]] - x[tets[:, j]], axis=1)
+            np.minimum.at(shortest, tets[:, i], length)
+            np.minimum.at(shortest, tets[:, j], length)
+        near = NEAR * np.where(np.isfinite(shortest), shortest, 0.0)
+        low, high = self.linear.nodes.min(axis=0), self.linear.nodes.max(axis=0)
+        within = np.flatnonzero(np.all((x >= low - near[:, None]) & (x <= high + near[:, None]), axis=1))
+        inside = np.zeros(base.num_nodes, dtype=bool)
+        if len(within):
+            piece = Source(Mesh3D(self.linear.nodes, self.linear.tets.copy()))
+            distance = evaluate_at(piece, x[within], np.zeros(len(within), dtype=int), limit=np.inf)[2]
+            inside[within] = distance <= near[within]
+        used = np.ones(base.num_nodes, dtype=bool)
+        used[tets[~inside[tets].all(axis=1)]] = False
+        used[np.setdiff1d(np.arange(base.num_nodes), tets)] = False
+        corner, weight = self._hats(np.concatenate([self.mesh.nodes[self.all_nodes], self.points.reshape(-1, 3)]))
+        used[corner[weight > 1e-6]] = False
+        return used, inside
+
     @property
     def limit_of_difference(self):
         return DETAIL_WARNING if self.detail else CUT_WARNING
@@ -313,6 +471,44 @@ class _Cut:
         """As ``behind`` for the three integration points of every cut face, face after face."""
         return ((np.repeat(self.owner, 3), self.on_face.reshape(-1, 4)),
                 self.locate(self.points.reshape(-1, 3), "integration points")[:2])
+
+
+def _spread(force):
+    """The part of the vertices that carry a force."""
+    size = np.abs(force)
+    return np.mean(size > 1e-3 * size.max())
+
+
+def _node_volumes(mesh, density):
+    """(nodes, components): the integral of the shape function of every node times ``density``, a row for all tetrahedra or one per tetrahedron."""
+    weight = np.full(4, 1 / 4) if isinstance(mesh, Mesh3D) else np.array([-1 / 20] * 4 + [1 / 5] * 6)
+    rows = _linear(mesh).volumes()[:, None] * np.reshape(density, (-1, np.shape(density)[-1]))
+    out = np.zeros((mesh.num_nodes, rows.shape[1]))
+    np.add.at(out, mesh.tets, weight[:, None] * rows[:, None, :])
+    return out
+
+
+def _shape_volumes(mesh):
+    """The integral of the shape function of every node, m^3."""
+    return _node_volumes(mesh, np.ones(1))[:, 0]
+
+
+def _body_force(mesh, density):
+    """The nodal forces (nodes, 3) of a body force."""
+    return np.zeros((mesh.num_nodes, 3)) if density is None else _node_volumes(mesh, body_force_rows(density, len(mesh.tets)))
+
+
+def _on_vertices(force, mesh):
+    """Nodal forces weighed with the linear hat functions of the vertices: a mid-edge node gives half to each end of its edge."""
+    count = _linear(mesh).num_nodes
+    if len(force) == count:
+        return np.array(force, dtype=float)
+    out = np.array(force[:count], dtype=float)
+    middle, first = np.unique(mesh.tets[:, 4:], return_index=True)
+    row, edge = np.divmod(first, 6)
+    for end in TET10_EDGES[edge].T:
+        np.add.at(out, mesh.tets[row, end], force[middle] / 2)
+    return out
 
 
 def _relative_difference(area, local, other, largest):
@@ -353,6 +549,14 @@ def _flux_field(result, mesh, *, recompute=False):
         return -conductivity[tet, None] * slope
 
     return flux
+
+
+def _heat_sources(result):
+    """Generated, inward boundary and reaction rates at the vertices (vertices, 1), W; a quadratic result holds them lumped there."""
+    lost = [getattr(result, f"outward_{name}_heat_rate") for name in (
+        "prescribed", "convective", "radiative", "natural_convective", "enclosure_radiative")]
+    boundary = -sum((np.asarray(rate) for rate in lost if rate is not None), np.zeros(len(result.generated_heat_rate)))
+    return tuple(np.asarray(part)[:, None] for part in (result.generated_heat_rate, boundary, result.reaction_heat_rate))
 
 
 def _quadratic_mesh(result):
@@ -436,8 +640,11 @@ def solve_submodel_elasticity_3d(mesh, *, cut_faces, global_mesh, global_result,
     cuts = {tag: compare(cut.of_tag == i, cut.nodes[tag]) for i, tag in enumerate(cut.tags)}
     _warn(cuts, "relative_traction_difference", "" if base is not global_mesh else
           "; the global mesh has linear tetrahedra, which are far too stiff in bending: try a QuadraticMesh3D", cut.jump_advice, cut.limit_of_difference)
+    compared, blind = cut.warn_missing(local.applied_force + local.reaction_force, _body_force(mesh, body_force_density), global_result.applied_force,
+                                       global_result.reaction_force, None,
+                     float(cut.area @ np.linalg.norm(outer, axis=1)), "N", "prescribed_displacement, traction or body_force_density")
     return SubmodelElasticity3DResult(local, MappingProxyType(cuts), compare(cut.of_tag >= 0, cut.all_nodes), outside, largest,
-                                      inside, tuple(sorted(cut.detail)), global_result)
+                                      inside, tuple(sorted(cut.detail)), global_result, compared, blind)
 
 
 def solve_submodel_steady_heat_3d(mesh, *, cut_faces, global_mesh, global_result, thermal_conductivity,
@@ -505,8 +712,11 @@ def solve_submodel_steady_heat_3d(mesh, *, cut_faces, global_mesh, global_result
 
     cuts = {tag: compare(cut.of_tag == i, cut.nodes[tag]) for i, tag in enumerate(cut.tags)}
     _warn(cuts, "relative_heat_flux_difference", "", cut.jump_advice, cut.limit_of_difference)
+    (made, lost, given), parts = (_heat_sources(result) for result in (local, global_result))
+    compared, blind = cut.warn_missing(made + lost + given, made, parts[0] + parts[1], parts[2], parts[0], float(cut.area @ np.abs(outer)), "W",
+                     "prescribed_temperature, inward_heat_flux, convection or heat_source_density")
     return SubmodelSteadyHeat3DResult(local, MappingProxyType(cuts), compare(cut.of_tag >= 0, cut.all_nodes), outside, largest, inside,
-                                      tuple(sorted(cut.detail)))
+                                      tuple(sorted(cut.detail)), compared, blind)
 
 
 @dataclass(frozen=True, eq=False)

@@ -63,6 +63,7 @@ x는 low 면, R x는 high 면에 있고 n = 0 … N/2입니다. 성분마다 따
 
 - `traction`, `body_force_density`, `prescribed_displacement`는 [`solve_elasticity_3d`](elasticity3d.md)처럼 메시한 조각에 주며, 복사본마다 함께 돕니다.
   그래서 상수 `body_force_density`는 축을 가로지르는 중력이 **아닙니다**.
+- 하중이 하나도 없는 정적 풀이는 0을 내고 `NoLoadWarning`으로 알립니다.
 - `angular_velocity`(rad/s)와 `mass_density`를 함께 주면 변형 전 위치의 원심력을 더합니다.
 - `wheel_load=WheelLoad3D(...)`는 조각마다 다른 하중을 고정된 전역 축으로 더합니다. 모든 조각에 벡터 하나(중력), 조각마다 하나씩 `(N, 3)`, 면력이면
   점과 바깥 법선의 함수도 됩니다. **`angular_velocity`와 함께 주면 이 하중은 바퀴와 함께 돕니다.** 도는 바퀴에 걸리는 중력은 공간에 고정되어 바퀴를 진동시키며, 이 정적

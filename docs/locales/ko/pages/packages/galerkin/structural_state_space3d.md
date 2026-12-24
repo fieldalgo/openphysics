@@ -44,7 +44,7 @@ print(abs(deflection).max(), arm.rebuild(history.state[-1], body="tip").shape)
 
 - **`RigidInterface`**는 한 태그의 면을 기준점(기본값은 면의 중심)과 함께 움직이는 강체로 만듭니다. 입력 `name.force_x` ... `name.moment_z`(N, N m) 6개와 출력
   `name.displacement_x` ... `name.rotation_z`(m, rad) 6개가 생깁니다. **강체로 만든 면은 물체를 더 뻣뻣하게 합니다.** 단단한 플랜지나 볼트로 조인 블록이 있는 곳에 쓰십시오.
-- 다른 **입력**은 면의 `TractionInput`(Pa)과 `BodyForceInput`(N/m³)이며 방향을 정합니다. 다른 **출력**은 정한 방향의 `PointDisplacementOutput`(m)입니다.
+- 다른 **입력**은 면의 `TractionInput`(Pa)과 `BodyForceInput`(N/m³)이며 방향을 정합니다. 다른 **출력**은 정한 방향의 `PointDisplacementOutput`(m)입니다. `direction`의 길이는 뜻이 없습니다. (0, 0, 2)와 (0, 0, 1)은 같습니다.
 - **지지**는 값이 0인 `prescribed_displacement`입니다. 경계면이 있는 부품은 지지가 없어도 됩니다. 강체 운동이 맨 앞에 오며 진동수는 정확히 0입니다.
 - **감쇠**는 [조화 해석](structural_harmonic3d.md)과 같은 `mass_proportional_damping_coefficient`와 `stiffness_proportional_damping_coefficient`, 또는 모든 모드에 같은
   `modal_damping_ratio`입니다.

@@ -44,6 +44,7 @@ export_fmu(model, "plate.fmu", model_name="plate", input_start={"air": 300.0})
   간격이 짧아야 합니다.
 - `simulate`와 달리 **모델의 범위를 벗어나 써도 FMU는 경고하지 않습니다.** 범위는 FMU의 설명에 적혀 있습니다.
 - 모델의 `notes`(경고와 같은 글)도 설명에 들어갑니다: `dataclasses.replace(model, notes=("mesh not checked",))`.
+- 유한한 수가 아닌 입력과, FMU가 도달한 시각에서 시작하지 않는 간격은 거부합니다.
 - `input_start`는 도구가 값을 주기 전의 입력입니다. 주위 온도에는 반드시 주어야 합니다. 주지 않으면 0 K에서 시작하기 때문입니다. 다른 입력은 0에서 시작합니다.
 - C 파일은 C99 수학 함수 말고는 라이브러리가 필요 없습니다. galerkin의 Apache-2.0 고지가 들어 있습니다. 표준이 요구하는 대로 FMI 헤더는 넣지 않습니다.
   FMI 함수의 선언은 FMI 3.0.2의 `fmi3FunctionTypes.h`(2-Clause BSD)에서 생성했고 그 고지는 C 파일에 있습니다.

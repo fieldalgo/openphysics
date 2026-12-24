@@ -44,6 +44,7 @@ and the names and units, with the `notes` of the model if it has any. In MATLAB,
   smoothly needs steps short enough to follow it.
 - **The unit gives no warning when it is used outside the range of the model**, as `simulate` does. The range is in its description.
 - The `notes` of a model, texts such as warnings, are part of the description too: `dataclasses.replace(model, notes=("mesh not checked",))`.
+- The unit refuses inputs that are not finite numbers, and a step that does not start at the time it has reached.
 - `input_start` sets inputs before the tool does. It is required for ambient temperatures, which would otherwise start at 0 K; other inputs start at 0.
 - The C file needs no library beyond the C99 mathematics functions. It carries the Apache-2.0 notice of galerkin. The headers of FMI are not inside, as the
   standard asks. The signatures of the FMI functions were generated from `fmi3FunctionTypes.h` of FMI 3.0.2 (2-clause BSD), whose notice is in the C file; see
