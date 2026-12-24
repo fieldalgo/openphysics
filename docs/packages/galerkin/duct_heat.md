@@ -29,13 +29,13 @@ heat.maximum_wall_temperature_rise, heat.axial_temperature_gradient, heat.wall_n
 | --- | --- |
 | flow | The `MhdDuctResult` of `solve_mhd_duct`, with a net flow rate |
 | thermal_conductivity | W/(m K), `> 0`, scalar or per region, solid walls included |
-| volumetric_heat_capacity | `rho c` in J/(m³ K), `> 0`, scalar or per region; a solid region may be left out |
+| volumetric_heat_capacity | `rho c` in J/(m³ K), `> 0`, scalar or per region; that of a solid region is not used and may be 0 or left out |
 | inward_heat_flux | `{tag: W/m²}`, the same at every point of the tag; negative cools |
 | axially_uniform_heat | `{tag or tuple of tags: W/m}` per metre of duct, through walls that share **one temperature** round the section, as a thick or well conducting wall gives. Groups may not touch |
-| heat_source_density | W/m³ besides the flow's own heat: a scalar, a region table, a callback of `(Q, 2)` positions or an array as below |
+| heat_source_density | W/m³ besides the flow's own heat: a scalar, a region table, a callback of `(Q, 2)` positions, or the array of a flow's `heat_source_density()` ([below](#heat-in-a-plane-flow)), with `joule_heating` and `viscous_heating` off if it is this flow's own |
 | joule_heating, viscous_heating | `True` by default; the heat of thin and solid walls is Joule heat |
 
-Every other exterior edge is insulated, and so is a symmetry side of the flow. A wall kept at one temperature **along** the duct
+Tags may share edges: each keeps all of its own, but two tags with a thermal condition may not share one. Every other exterior edge is insulated, and so is a symmetry side of the flow. A wall kept at one temperature **along** the duct
 is a different problem, in which the profile decays, and has no key.
 
 The result has `temperature_rise` at the nodes and edge midpoints, **above the bulk temperature**, the mean over the section weighted with
@@ -45,7 +45,7 @@ The result has `temperature_rise` at the nodes and edge midpoints, **above the b
 `relative_energy_balance`.
 
 **Nusselt number.** `q D/(k dT)` with the hydraulic diameter D of the flow, the heat flux q into the liquid and the wall's mean temperature
-above the bulk. Volume heat warms the wall as well, so with much Joule heat the number says little; use the temperatures.
+above the bulk. Volume heat warms the wall as well, so with much Joule heat the number says little; use the temperatures. It is `None` where the walls let no net heat into the liquid.
 
 ## Model
 
@@ -69,7 +69,8 @@ heat = solve_conjugate_heat(mesh, prescribed_velocity=flow, heat_source_density=
 ```
 
 `MhdFlowResult` and `MhdDuctResult` have `heat_source_density()`: W/m³ in an array of (triangles, quadrature points), the points at which
-`solve_conjugate_heat` integrates. For a flow on a `region_submesh` put its rows at the kept triangles of the whole mesh, zero elsewhere. The heat of thin
+`solve_conjugate_heat` integrates. The array does not know its mesh: another mesh with as many triangles would take it without a word, so use it on the
+flow's own. For a flow on a `region_submesh` put its rows at the kept triangles of the whole mesh, zero elsewhere. The heat of thin
 walls is not in it; give it as `inward_heat_flux` from `wall_joule_power_per_depth`.
 
 ## Validation

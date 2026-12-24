@@ -36,6 +36,8 @@ __all__ = ["DuctHeatResult", "solve_duct_heat"]
 
 #: a net flow below this share of int rho_c |u| cannot carry the heat away
 NET_FLOW = 1e-9
+#: a heat below this share of all heats, or a temperature difference below it of the largest, is rounding
+ROUNDING = 1e-11
 _SIMPSON = np.array([1.0, 1.0, 4.0])/6
 
 
@@ -51,7 +53,8 @@ class DuctHeatResult(ResultSurface):
     midpoints. ``nusselt_number`` is q D/(k dT): the mean heat flux q into the liquid through all its walls, the
     hydraulic diameter D of the flow, the liquid's mean k and the walls' mean temperature above the bulk;
     ``wall_nusselt_number`` {tag: value} is that of each exterior wall of the liquid that has a heat flux. Volume heat
-    raises the wall too, so both can be negative or without meaning where it dominates; None where dT is 0.
+    raises the wall too, so both can be negative or without meaning where it dominates; None where no net heat enters
+    through the walls or dT is 0.
     ``heat_rate_per_depth`` {"walls", "source", "joule", "viscous", "thin walls": W/m} are the heat inputs, "joule"
     that of the solid walls included. ``relative_energy_balance`` is the gap between their sum and the heat the flow
     carries away, over the sum of their sizes.
@@ -77,22 +80,28 @@ class DuctHeatResult(ResultSurface):
         "wall_nusselt_number": "1", "heat_rate_per_depth": "W/m", "relative_energy_balance": "1"})
 
 
-def _wall_conditions(boundary, flux, uniform):
-    """({tag: W/m^2}, [(tags, W/m)]) after the checks: known walls, no symmetry side, one condition a wall."""
+def _wall_conditions(boundary, known, flux, uniform):
+    """({tag: W/m^2}, [(tags, W/m)]) after the checks: known walls, no symmetry side, one condition an edge.
+    ``known`` are the mesh's tags."""
     for name, value in (("inward_heat_flux", flux), ("axially_uniform_heat", uniform)):
         refuse_text(name, value)
         if value is not None and not isinstance(value, Mapping):
             raise ValueError(f"{name} must map boundary edge tags to values")
-    owner, walls = {}, set(np.asarray(boundary.tags, dtype=object)[boundary.tag[boundary.no_slip]].tolist())
-    sides = set(np.asarray(boundary.tags, dtype=object)[boundary.tag[~boundary.no_slip]].tolist())
+    owner = {}
 
     def claim(tag, name):
-        if tag in sides:
-            raise ValueError(f"{name}: {tag!r} is a symmetry side of the flow; no heat crosses it")
-        if tag not in walls:
-            raise ValueError(f"{name}: unknown boundary edge tag {tag!r}")
+        if tag not in boundary.members:
+            raise ValueError(f"{name}: the tag {tag!r} must hold exterior edges only, at least one" if tag in known else
+                             f"{name}: unknown boundary edge tag {tag!r}")
+        rows = boundary.members[tag]
+        if not np.all(boundary.no_slip[rows]):
+            raise ValueError(f"{name}: {tag!r} " + ("is" if not np.any(boundary.no_slip[rows]) else "holds a part of")
+                             + " a symmetry side of the flow; no heat crosses it")
         if tag in owner:
             raise ValueError(f"the tag {tag!r} has two thermal conditions: {owner[tag]} and {name}")
+        shared = next((other for other in owner if len(np.intersect1d(boundary.members[other], rows))), None)
+        if shared is not None:
+            raise ValueError(f"the tags {shared!r} and {tag!r} share an edge and both have a thermal condition")
         owner[tag] = name
     fluxes, groups = {}, []
     for tag, value in (flux or {}).items():
@@ -152,10 +161,10 @@ def solve_duct_heat(flow, *, thermal_conductivity, volumetric_heat_capacity, inw
             raise ValueError(f"{name} must be True or False")
     record, mesh = flow.heat_record, flow.mesh
     boundary, liquid = record.boundary, record.liquid
-    fluxes, groups = _wall_conditions(boundary, inward_heat_flux, axially_uniform_heat)
+    fluxes, groups = _wall_conditions(boundary, mesh.boundary_edges, inward_heat_flux, axially_uniform_heat)
     if isinstance(volumetric_heat_capacity, Mapping) and mesh.region_names is not None:
         solid = {mesh.region_names[k] for k in np.unique(np.asarray(mesh.regions)[~liquid]).tolist()}
-        volumetric_heat_capacity = {**dict.fromkeys(solid, 1.0), **volumetric_heat_capacity}
+        volumetric_heat_capacity = {**volumetric_heat_capacity, **dict.fromkeys(solid, 1.0)}
     conduction, capacity = (
         np.broadcast_to(np.asarray(region_property(mesh, value, name, positive=True), dtype=float), (len(liquid),))
         for value, name in ((thermal_conductivity, "thermal_conductivity"),
@@ -184,17 +193,23 @@ def solve_duct_heat(flow, *, thermal_conductivity, volumetric_heat_capacity, inw
         raise ValueError("the flow has no net flow rate: it cannot carry the heat away, and no temperature is fully "
                          "developed")
 
-    joule, viscous = record.densities(flow, bary)
-    loads = {"source": assemble(source_values(mesh, heat_source_density, points)),
+    joule, viscous = record.densities(flow, own=True)
+    if isinstance(heat_source_density, np.ndarray) and heat_source_density.ndim == 2:       # at conjugate_heat's points
+        *_rest, places, rule, points = _p2.affine_geometry(mesh)
+        measure, basis = area[:, None]*rule, _p2.basis(places)
+    else:
+        measure, basis = weights, shapes
+    source = measure*source_values(mesh, heat_source_density, points)
+    loads = {"source": np.bincount(cells.ravel(), np.einsum("tq,qi->ti", source, basis).ravel(), size),
              "joule": assemble(joule)*bool(joule_heating), "viscous": assemble(viscous)*bool(viscous_heating),
              "thin walls": on_edges(record.sheet_heat(flow))*bool(joule_heating)}
     given = np.zeros(len(boundary.edges))
     for tag, value in fluxes.items():
-        given[boundary.of(tag)] = value
+        given[boundary.members[tag]] = value
     loads["walls"] = on_edges(np.repeat(given[:, None], 3, axis=1))
     index, taken = np.arange(size), np.zeros(size, dtype=bool)             # unknowns of one group share one number
     for tags, value in groups:
-        dofs = np.unique(boundary.edges[np.concatenate([boundary.of(tag) for tag in tags])])
+        dofs = np.unique(boundary.edges[np.concatenate([boundary.members[tag] for tag in tags])])
         if np.any(taken[dofs]):
             raise ValueError(f"axially_uniform_heat: {tags} touches another group, which would then have the same "
                              "temperature; put the tags into one group with the heat of both")
@@ -212,28 +227,32 @@ def solve_duct_heat(flow, *, thermal_conductivity, volumetric_heat_capacity, inw
     rise -= float(advection@rise)/net
 
     outside = boundary.no_slip
-    labels = np.concatenate([np.asarray(boundary.tags, dtype=object)[boundary.tag[outside]],
-                             np.asarray(record.wall_labels, dtype=object)])
-    length = np.concatenate([boundary.length[outside], record.wall_length])
-    means = rise[np.concatenate([boundary.edges[outside], record.wall_edges])]@_SIMPSON
-    wall_rise = {str(name): float(length[labels == name]@means[labels == name]/length[labels == name].sum())
-                 for name in dict.fromkeys(labels.tolist())}
+    sides = {tag: (boundary.edges[rows], boundary.length[rows]) for tag, rows in [
+        *((tag, rows[boundary.no_slip[rows]]) for tag, rows in boundary.members.items()),
+        *((tag, boundary.of(tag)) for tag in boundary.tags if tag not in boundary.members)] if len(rows)}
+    inner = np.asarray(record.wall_labels[record.exterior_walls:], dtype=object)
+    for name in dict.fromkeys(inner.tolist()):
+        rows = record.exterior_walls+np.flatnonzero(inner == name)
+        sides[name] = record.wall_edges[rows], record.wall_length[rows]
+    wall_rise = {name: float(length@(rise[edges]@_SIMPSON)/length.sum()) for name, (edges, length) in sides.items()}
 
     liquid_area = float(area[liquid].sum())
     conductivity = float(conduction[liquid]@area[liquid])/liquid_area
-    volume = weights[liquid]*(source_values(mesh, heat_source_density, points)[liquid]
-                              + joule[liquid]*bool(joule_heating)+viscous[liquid]*bool(viscous_heating))
-    wetted = float(record.wall_length.sum())
+    volume = float(source[liquid].sum())+float((weights[liquid]*(
+        joule[liquid]*bool(joule_heating)+viscous[liquid]*bool(viscous_heating))).sum())
+    wetted, gross, size_of_rise = float(record.wall_length.sum()), sum(map(abs, rates.values())), float(abs(rise).max())
 
     def nusselt(heat, perimeter, over):
-        return None if over == 0 else float(heat/perimeter*flow.hydraulic_diameter/(conductivity*over))
-    overall = nusselt(axial*net-float(volume.sum()), wetted,
-                      float(record.wall_length@(rise[record.wall_edges]@_SIMPSON))/wetted)
+        """None where the heat or the temperature difference is the rounding of a sum that cancels."""
+        if abs(heat) <= ROUNDING*gross or abs(over) <= ROUNDING*size_of_rise:
+            return None
+        return float(heat/perimeter*flow.hydraulic_diameter/(conductivity*over))
+    overall = nusselt(axial*net-volume, wetted, float(record.wall_length@(rise[record.wall_edges]@_SIMPSON))/wetted)
     sheet = boundary.length*(record.sheet_heat(flow)@EDGE_WEIGHTS)*bool(joule_heating)
     wall_nusselt, wet = {}, liquid[boundary.owner]
-    for tags, heat in [((tag,), value*float(boundary.length[boundary.of(tag)].sum())) for tag, value in fluxes.items()
-                       ]+groups:
-        rows = np.concatenate([boundary.of(tag) for tag in tags])
+    for tags, heat in [((tag,), value*float(boundary.length[boundary.members[tag]].sum()))
+                       for tag, value in fluxes.items()]+groups:
+        rows = np.concatenate([boundary.members[tag] for tag in tags])
         heat = heat+float(sheet[rows].sum())
         if heat != 0 and np.all(wet[rows]):
             total = float(boundary.length[rows].sum())
