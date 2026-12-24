@@ -428,6 +428,49 @@ def test_a_support_force_is_the_slope_of_the_energy_and_has_only_held_components
     assert not more or np.all(path.support_force["top"][:, :2] == 0)
 
 
+def test_the_slope_of_the_force_that_moves_the_values():
+    """Displacements and a rotation together, on a shell that is curved, heated and bent far."""
+    mesh = parametric_shell_mesh(lambda p: np.stack([p[:, 0], np.sin(p[:, 1]), np.cos(p[:, 1])], 1), u_range=(0, 1), v_range=(0, 0.5),
+                                 nx=4, ny=4)
+    near = [0.3, 0.5 - 1e-4, 0.5, 0.5 + 1e-4]
+    path, _ = _path(mesh, layers=[_tape(0.3), _tape(1.2)], material_axis=(1.0, 0.1, 0), held={"left": "clamped"}, temperature_change=30.0,
+                    prescribed={"right": {"ux": 1e-3, "uz": 5e-3, "ry": 0.05}}, load_factors=near)
+    at = [int(np.argmin(np.abs(path.load_factor - v))) for v in near[1:]]
+    work = path.prescribed_value_work[at]
+    assert path.end == "load_factors" and not path.negative_eigenvalue_count.any()
+    assert path.prescribed_value_stiffness[at[1]] == pytest.approx((work[2] - work[0]) / 2e-4, rel=1e-5)
+    pushed, _ = _path(_flat(1.0, 0.1, 8, 1), layers=STRIP, material_axis=(1.0, 0, 0), held={"left": "clamped"}, force={8: (0, 0, 1.0)},
+                      load_factors=[1.0])
+    assert pushed.prescribed_value_work is None and pushed.prescribed_value_stiffness is None
+
+
+@pytest.mark.parametrize("control", [dict(load_factors=[0.3, 0.6, 1.0]), dict(first_load_factor_step=0.1)])
+def test_on_state_tells_every_state_and_its_words_end_the_path(control):
+    call = dict(layers=STRIP, material_axis=(1.0, 0, 0), held={"left": "clamped"}, force={8: (0, 0, 40.0)}, **control)
+    mesh, seen = _flat(1.0, 0.1, 8, 1), []
+    plain, _ = _path(mesh, **call)
+    told, _ = _path(mesh, on_state=lambda k, level: seen.append((k, level)), **call)
+    last = len(plain.load_factor) - 1
+    assert seen == [(k, float(v)) for k, v in enumerate(plain.load_factor) if k > 0]
+    assert np.array_equal(told.displacement, plain.displacement) and told.end == plain.end
+    cut, said = _path(mesh, on_state=lambda k, level: "enough" if k == 2 else None, **call)
+    assert (cut.end, cut.end_reason) == ("caller", "enough") and np.array_equal(cut.displacement, plain.displacement[:3])
+    assert not any("ended early" in text for text in said)
+    whole, _ = _path(mesh, on_state=lambda k, level: "enough" if k == last else None, **call)
+    assert whole.end == plain.end and len(whole.load_factor) == last + 1
+
+
+def test_on_state_is_checked_and_its_exceptions_pass():
+    call = dict(layers=STRIP, material_axis=(1.0, 0, 0), held={"left": "clamped"}, force={8: (0, 0, 1.0)}, load_factors=[0.5, 1.0])
+    mesh = _flat(1.0, 0.1, 8, 1)
+    with pytest.raises(ValueError, match="on_state must be a callable"):
+        solve_laminated_shell_path(mesh, on_state=3, **call)
+    with pytest.raises(TypeError, match="on_state must return None or a non-empty str"):
+        solve_laminated_shell_path(mesh, on_state=lambda k, level: "", **call)
+    with pytest.raises(ZeroDivisionError):
+        solve_laminated_shell_path(mesh, on_state=lambda k, level: 1 / 0, **call)
+
+
 def test_an_early_end_keeps_the_path_and_says_why():
     path, said = _arch(8, step_limit=2)
     assert path.end == "step_limit" and len(path.load_factor) == 3 and "2 steps" in path.end_reason

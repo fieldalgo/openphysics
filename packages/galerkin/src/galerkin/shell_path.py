@@ -106,15 +106,18 @@ class ShellPath(ResultSurface):
     each facet's turned frame; ``support_force`` {tag or vertex: (S, 3)} is what a support exerts on the shell and
     ``support_moment`` its moment about the origin, both on the deformed shell. ``strain_energy`` (S,) leaves out the
     constant energy of a fully held shell at its temperatures. ``prescribed_value_work`` (S,), only with ``prescribed`` values: the
-    work that moving them takes per unit of the load factor, d(strain_energy)/d(load_factor). Where it falls, a shell pushed by a
-    force instead would have snapped, although the states are stable while the values are held. ``largest_strain`` and ``largest_facet_rotation`` (S,) tell how
+    work that moving them takes per unit of the load factor, d(strain_energy)/d(load_factor). Its slope is
+    ``prescribed_value_stiffness`` (S,). Where that is negative, a shell pushed by a force instead has snapped, although the states
+    are stable while the values are held. ``largest_strain`` and ``largest_facet_rotation`` (S,) tell how
     far the theory is stretched: small strain, and small rotation of a point against its facet.
 
-    ``end``: "stop_load_factor", "stop_displacement", "load_factors" (all solved), "step_limit" or "not_converged";
+    ``end``: "stop_load_factor", "stop_displacement", "load_factors" (all solved), "step_limit", "caller" (``on_state``
+    ended the path) or "not_converged";
     ``end_reason`` in words."""
     UNITS = MappingProxyType({"load_factor": "1", "displacement": "m", "rotation": "rad", "membrane_force_per_width": "N/m",
                               "moment_per_width": "N", "shear_force_per_width": "N/m", "support_force": "N",
                               "support_moment": "N m", "strain_energy": "J", "prescribed_value_work": "J",
+                              "prescribed_value_stiffness": "J",
                               "largest_strain": "1",
                               "largest_facet_rotation": "rad", "unstable_from": "1", "highest_stable_load_factor": "1"})
     BASIS = "3d"
@@ -142,6 +145,7 @@ class ShellPath(ResultSurface):
     end: str
     end_reason: str
     prescribed_value_work: np.ndarray | None = None
+    prescribed_value_stiffness: np.ndarray | None = None
 
 
 def imperfect_mesh(mesh, *, displacement, imperfection_amplitude) -> ShellMesh:
@@ -167,7 +171,7 @@ class _Failed(Exception):
 
 
 class _State:
-    __slots__ = ("y", "level", "force", "rate", "count", "certain", "iterations", "moved", "weighted")
+    __slots__ = ("y", "level", "force", "rate", "count", "certain", "iterations", "moved", "weighted", "resistance")
 
 
 class _Shell:
@@ -208,7 +212,9 @@ class _Shell:
         facets, own = self.facets, self.own
         facets.h = self.heat if self.growing_heat is None else self.heat + level * self.growing_heat
         force, stiffness = facets.evaluate(y)
-        k = sp.csr_matrix((stiffness.ravel(), (self.rows, self.cols)), shape=(self.n, self.n))[own]
+        whole = sp.csr_matrix((stiffness.ravel(), (self.rows, self.cols)), shape=(self.n, self.n))
+        self.pull = whole @ self.given if np.any(self.given) else None              # the forces that moving them needs
+        k = whole[own]
         rate = self.load[own] - (k @ self.given if np.any(self.given) else 0.0)
         if self.growing_heat is not None:
             rate = rate + self.assemble(facets.evaluate(y, push=self.growing_heat)[0])[own]
@@ -321,6 +327,7 @@ def _solve_state(shell, start, change, level, *, arc=None):
                 out.certain = factor.certain
                 out.moved = shell.length(step - guess)
                 out.weighted = shell.weight * along
+                out.resistance = 0.0 if shell.pull is None else float(shell.pull @ along)
                 return out
             if not np.isfinite(size) or iteration and size > 1e3 * scale:
                 raise _Failed("the iteration diverged")
@@ -376,8 +383,8 @@ def _continuous(shell, before, a, c, by_load):
 
 
 class _Path:
-    def __init__(self, shell, start):
-        self.shell, self.states, self.unsure = shell, [start], []
+    def __init__(self, shell, start, on_state=None):
+        self.shell, self.states, self.unsure, self.on_state, self.words = shell, [start], [], on_state, None
         self.base = float(np.linalg.norm(start.weighted))
         self.came_back = None
         self.beyond = None                                  # the nearest state found behind a bifurcation ahead
@@ -427,6 +434,18 @@ class _Path:
         self.states.append(state)
         if not (sure and state.certain):
             self.unsure.append(len(self.states) - 1)
+
+    def told(self, last=False):
+        """Report the newest state to the caller; True when its words end the path there (never on the last state)."""
+        if self.on_state is None:
+            return False
+        words = self.on_state(len(self.states) - 1, float(self.states[-1].level))
+        if last or words is None:
+            return False
+        if not isinstance(words, str) or not words:
+            raise TypeError(f"on_state must return None or a non-empty str (got {words!r})")
+        self.words = words
+        return True
 
     def look_back(self):
         """Note once when the newest state of a path by arc length is one that the path has already been at and left."""
@@ -490,9 +509,12 @@ class _Path:
                     landed, name = self._land(attempt, a, c, taken, dof, target), "stop_displacement"
             if landed is not None:
                 self.add(landed, sure)
+                self.told(last=True)
                 return name
             self.add(c, sure)
             self.look_back()
+            if self.told():
+                return "caller"
             previous = shell.weight * (c.y - a.y)
             # a step that had to be shortened is not lengthened at once
             ds = min(taken * min(max(np.sqrt(DESIRED / max(c.iterations, 1)), 0.5), 1.0 if taken < ds else 2.0), longest)
@@ -519,7 +541,7 @@ class _Path:
     def levels(self, levels):
         """Solve at given load factors, in shorter steps where needed."""
         shell, self.by_load = self.shell, True
-        for target in levels:
+        for i, target in enumerate(levels):
             step = target - self.states[-1].level
             smallest = abs(step) * 0.5 ** HALVINGS
             while True:
@@ -534,6 +556,8 @@ class _Path:
 
                 c, taken, sure = self._taken(attempt, amount, smallest, True, float(np.sign(rest)))
                 self.add(c, sure)
+                if self.told(last=i + 1 == len(levels) and abs(target - c.level) <= 1e-12 * max(abs(target), 1e-300)):
+                    return "caller"
                 step = taken if abs(taken) < abs(amount) else 2.0 * taken
         return "load_factors"
 
@@ -606,7 +630,7 @@ def solve_laminated_shell_path(mesh, *, layers, material_axis, shear_correction_
                                pressure_load=None, traction=None, force=None, temperature_change=None,
                                temperature_gradient=None, held=None, prescribed=None, held_vertices=None,
                                load_factors=None, first_load_factor_step=None, largest_step=None, stop_load_factor=1.0,
-                               stop_displacement=None, step_limit=None) -> ShellPath:
+                               stop_displacement=None, step_limit=None, on_state=None) -> ShellPath:
     """Follow a laminated shell through large displacements and rotations, past limit points and buckling.
 
     ``layers``, ``material_axis``, loads, supports and temperatures as in galerkin.shell.solve_laminated_shell; one
@@ -620,6 +644,12 @@ def solve_laminated_shell_path(mesh, *, layers, material_axis, shear_correction_
     ``stop_displacement`` = (vertex, "ux" | "uy" | "uz", m) or ``step_limit`` steps. With ``load_factors`` it is solved at
     these, in shorter steps where needed; that cannot pass a limit point.
 
+    ``on_state``, when given, is called as on_state(index, load_factor) after each converged state is kept (index 1, 2, ... of
+    the path; 0 is the undeformed state; not while temperatures are brought up), so that a caller can show progress: None goes
+    on, a non-empty str ends the path there with ``end`` "caller" and that str as ``end_reason``. On the last state of a path (the
+    last load factor, or the state that meets a stop) its return value is ignored. An exception it raises propagates. The path
+    is the same with or without it.
+
     Warns (``ShellPathWarning``) when the path becomes unstable, when a step may have changed branch, when it ends early and
     when strains or rotations exceed what the facets describe."""
     caller = "solve_laminated_shell_path"
@@ -630,6 +660,8 @@ def solve_laminated_shell_path(mesh, *, layers, material_axis, shear_correction_
                          'pressure_load="fixed_direction"')
     if gauge_pressure is None and pressure_load is not None:
         raise ValueError("pressure_load goes with a gauge_pressure")
+    if on_state is not None and not callable(on_state):
+        raise ValueError("on_state must be a callable or None")
     section = _sh.layer_section(layers, shear_correction_factor)
     _laminate_common.require_expansion(layers, temperature_change, temperature_gradient)
     if load_factors is not None:
@@ -701,7 +733,7 @@ def solve_laminated_shell_path(mesh, *, layers, material_axis, shear_correction_
     shell = _Shell(geo, facets, load.ravel(), given, is_held, size)
     heating = _heated(shell, largest) if heated else None
     zero = np.zeros(shell.n)
-    path = _Path(shell, _solve_state(shell, _at(heating.states[-1].y if heated else zero, 0.0), zero, 0.0))
+    path = _Path(shell, _solve_state(shell, _at(heating.states[-1].y if heated else zero, 0.0), zero, 0.0), on_state)
     reason = None
     try:
         if load_factors is not None:
@@ -711,7 +743,7 @@ def solve_laminated_shell_path(mesh, *, layers, material_axis, shear_correction_
     except _Failed as failed:
         end = "not_converged"
         reason = f"after load factor {path.states[-1].level:.6g}: {failed}"
-    reason = reason or {"stop_load_factor": f"load factor {stop_load_factor} was reached",
+    reason = reason or path.words or {"stop_load_factor": f"load factor {stop_load_factor} was reached",
                         "stop_displacement": "the displacement was reached", "load_factors": "all load factors were solved",
                         "step_limit": f"step_limit = {step_limit} steps were taken; the last load factor is "
                                       f"{path.states[-1].level:.6g}"}[end]
@@ -763,6 +795,7 @@ def _result(path, heating, carried, owner, end, reason, sections, thickness, tem
     membrane, moment, transverse = np.empty((count, ntri, 3)), np.empty((count, ntri, 3)), np.empty((count, ntri, 2))
     energy, strain, relative = np.empty(count), np.empty(count), np.empty(count)
     work = np.array([state.force @ shell.given for state in states]) if np.any(shell.given) else None
+    slope = None if work is None else np.array([state.resistance for state in states])
     names = list(dict.fromkeys(owner.values()))
     dofs = np.fromiter(owner.keys(), dtype=int, count=len(owner))
     whose = np.array([names.index(v) for v in owner.values()], dtype=int)
@@ -809,7 +842,7 @@ def _result(path, heating, carried, owner, end, reason, sections, thickness, tem
     _warn(path, heating, warmed, end, reason, critical, first, level, counts, strain, relative)
     return ShellPath(level, moved, y[:, :, 3:].copy(), geo.edges.copy(), membrane, moment, transverse, force,
                      about, energy, counts, critical, warmed, None if first is None else float(level[first]), highest,
-                     tuple(path.unsure), path.came_back, strain, relative, end, reason, work)
+                     tuple(path.unsure), path.came_back, strain, relative, end, reason, work, slope)
 
 
 def _warn(path, heating, warmed, end, reason, critical, first, level, counts, strain, relative):

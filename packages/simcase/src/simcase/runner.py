@@ -632,7 +632,7 @@ def run(doc: Document, verbose: bool = True, *, max_nodes: int | None = None, ma
     the frame events below). An
     exception it raises ends the run with that exception. It reaches the kind's runner only when
     the kind's ``accepts_on_event`` is true (``em.modes2d`` and
-    ``mechanics.frame_large_displacement3d``); any other kind runs exactly as
+    ``mechanics.frame_large_displacement3d``, ``mechanics.shell_large_displacement3d``); any other kind runs exactly as
     without it and ``on_event`` is never called. ``em.modes2d`` sends ``{"event":
     "search_started", "point": p, "points": P, "solve": s, "solves": S, "solve_kind": kind,
     "search": k, "searches": K}`` right before each eigensolve search: study point ``p`` of
@@ -641,7 +641,7 @@ def run(doc: Document, verbose: bool = True, *, max_nodes: int | None = None, ma
     ``"study_point"``); search ``k`` of the ``K`` searches of that solve (with a PML, the vector
     formulation searches once plus once per additional search). Events tell the progress only;
     nothing computed changes with or without them. The list of events can grow; the meaning of
-    an event never changes. ``mechanics.frame_large_displacement3d`` sends ``{"event":
+    an event never changes. The two large-displacement kinds send ``{"event":
     "state_converged", "state": k, "load_factor": λ}`` after each converged state k = 1, 2, ... of
     its path; a non-empty str returned for it ends the path there, and the run raises
     DocumentError E-PATH-STOPPED with the converged part in ``partial`` and that str as the reason
