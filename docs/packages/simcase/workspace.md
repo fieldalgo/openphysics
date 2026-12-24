@@ -712,6 +712,21 @@ and 25 mm long, from NIST's public file [NIST-D2MI-Models.zip](https://www.nist.
 - **Use them** when a round face carries the load, the heat or the support, when the part itself is round and bends, or
   when you want the stress at a hole or a fillet. Give a curve tolerance that cuts the circle in 12 pieces: with the default,
   often 8, the stress at the hole stays 8 % low, curved or not.
+- **A peak stress in a fillet needs six pieces in its quarter turn.** Measured on one flat bar whose height steps from 80 to 40 mm
+  (plane strain, tension, size 5 mm), against a two-dimensional reference that two other programs agree on to 0.04 %. The largest von Mises
+  stress in the fillet, with the pieces in brackets; bending gave values within a few points of these:
+
+  | Fillet radius | Curve tolerance | Second order, curved, at the nodes | First order, element mean (what a first-order run lists) |
+  |---|---|---|---|
+  | 1 mm | 0.1 mm (default) | −5.6 % (2) | −20.2 % (2) |
+  | 1 mm | 0.05 mm | −2.8 % (3) | −18.1 % (3) |
+  | 5 mm | 0.1 mm (default) | −0.8 % (4) | −11.3 % (4) |
+  | 5 mm | 0.05 mm | +0.8 % (6) | −5.2 % (6) |
+  | 10 mm | 0.1 mm (default) | −0.9 % (6) | −10.8 % (6) |
+
+  Over sizes of 10, 5 and 2.5 mm and both loads, the nodal value was within 2 % with six pieces or more, up to 6 % low with four,
+  9 % with three and 31 % with two. A curve tolerance of at most 0.012 times the radius gives six. A round edge that is not
+  straight, such as a shoulder on a shaft, was not measured.
 - **Do not expect a gain** on flat stacks with small round joints, such as a chip package. There the mesh size is the larger
   error: going from 2 to 0.2 mm took the warpage from +3.5 to +0.9 %, while curving the edges at 2 mm changed it from +3.5
   to +3.3 %. Every face of the chip packages measured with 10, 12 and 14 bumps now follows its round shape; that does not
