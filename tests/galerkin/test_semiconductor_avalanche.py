@@ -160,6 +160,7 @@ def test_the_element_jacobian_matches_differences(monkeypatch):
 
 # ---- A1 at one point on a coarse mesh (the default run) ---------------------------------------------------------
 
+@pytest.mark.slow
 def test_a1_one_point_on_a_coarse_mesh():
     """A1's bound at M = 2 on half the coarsest gate mesh (a smoke check; the gate itself is the slow test below)."""
     mesh = strip(0.5)
@@ -273,6 +274,7 @@ def capture_problem(monkeypatch):
     return seen
 
 
+@pytest.mark.slow
 def test_injection_a_jacobian_without_dg_breaks_a4(monkeypatch):
     """One Newton call at the M = 2 point from the converged state without ionisation: without the generation's
     derivatives it takes more than A4's 3 times the iterations with them, or does not converge in its budget."""
