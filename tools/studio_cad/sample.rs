@@ -34,10 +34,6 @@ const MIN_CONTACT_FAN_QUALITY: f64 = 0.5;
 /// The share of the size within which the kernel's points inside a face are taken for one (`build_with`'s seeding):
 /// a thousandth, set before it was measured; the kernel's chords are a quarter of the size or the curve tolerance.
 const CLUSTER_SHARE: f64 = 1e-3;
-/// A crowd of kernel points (joined by steps of at most CLUSTER_SHARE of the size) spanning more than this many such
-/// steps is left as it is, so that joining never runs on along a face. Set before measuring; the coordinator's crowds
-/// on NIST FTC-07 rd spanned 1.2 to 1.9.
-const CROWD_REACH: f64 = 3.;
 
 /// The share of the size under which a flat quad is not split about its centre ([`Sampler::unflatten`]): a thousandth,
 /// set before it was measured.
@@ -4310,142 +4306,93 @@ fn collapsed(triangles: &[[u32; 3]], off: &std::collections::HashSet<u32>, posit
 }
 
 /// The kernel's points `inner` (corners of `triangles`, which index `positions`) crowded within `floor` of one another,
-/// made one. A crowd is the points joined by steps of at most `floor` (each taken where it goes through `stray`), if it
-/// spans no more than [`CROWD_REACH`] floors; a wider one is left as it is. Its points are sent (in `stray`, in place of
-/// where they went) to one of them, tried from the nearest to the crowd's centre, the first whose merge leaves
-/// `triangles` (each corner taken through `stray`, a triangle two of whose corners so become one left out) as closed as
-/// they were and turns none of them: the crowd's points must be joined by the triangles' edges; no edge may be used by
-/// more triangles one way than once (or than it was), nor be left by one triangle that two used, or used by one that
-/// none did; no triangle left out may come back, and none may turn to face the other way. A crowd that no point takes
-/// is left as it is; so is one that holds two points not in `inner` (where some went, on an edge), and with one such
-/// it is that point the others go to. Under OPENPHYSICS_CAD_CROWD_TEST=1 (a diagnostic) each crowd and each try is written to stderr.
+/// made one by folding the triangles' edges no longer than `floor`, one at a time, shortest first (by length, then the
+/// two points' numbers), each corner taken where it goes through `stray`. An edge is folded by sending one end (in
+/// `stray`, with every point that went to it) to the other, which stays where it is: the end with the higher number
+/// first, else the other; a point not in `inner` (on an edge, where some went) never moves. A fold is made only if it
+/// leaves `triangles` (a triangle two of whose corners become one left out) as closed as they were and turns none of
+/// them: no edge used by more triangles one way than once (or than it was), none left by one triangle that two used,
+/// or used by one that none did; no triangle left out comes back, and none turns to face the other way. An edge that
+/// neither fold passes is passed over, and the others are still folded. Under OPENPHYSICS_CAD_CROWD_TEST=1 (a
+/// diagnostic) the folds made and passed over, and the points still within `floor` of a neighbour, are written to stderr.
 fn crowded(triangles: &[[u32; 3]], mut inner: Vec<u32>, positions: &[Vec3], floor: f64, stray: &mut HashMap<u32, u32>) {
-    fn image(stray: &HashMap<u32, u32>, k: u32) -> u32 {
-        *stray.get(&k).unwrap_or(&k)
-    }
+    use std::cmp::Reverse;
     fn whole(v: [u32; 3]) -> Option<[u32; 3]> {
         (v[0] != v[1] && v[1] != v[2] && v[2] != v[0]).then_some(v)
-    }
-    fn root(parent: &mut [usize], mut i: usize) -> usize {
-        while parent[i] != i {
-            parent[i] = parent[parent[i]];
-            i = parent[i];
-        }
-        i
     }
     let diag = std::env::var("OPENPHYSICS_CAD_CROWD_TEST").is_ok_and(|v| v == "1");
     let normal = |v: [u32; 3]| {
         let [a, b, c] = v.map(|k| positions[k as usize]);
         cross(b - a, c - a)
     };
+    let dist = |a: u32, b: u32| len(positions[a as usize] - positions[b as usize]);
     inner.sort_unstable();
     inner.dedup();
     let own: HashSet<u32> = inner.iter().copied().collect();
-    // the crowds: points joined by steps of at most `floor`
-    let cell = |q: Vec3| [(q.x / floor).floor() as i64, (q.y / floor).floor() as i64, (q.z / floor).floor() as i64];
-    let at = |n: usize| positions[image(stray, inner[n]) as usize];
-    let mut grid: HashMap<[i64; 3], Vec<usize>> = HashMap::new();
-    for n in 0..inner.len() {
-        grid.entry(cell(at(n))).or_default().push(n);
-    }
-    let mut parent: Vec<usize> = (0..inner.len()).collect();
-    for n in 0..inner.len() {
-        let (q, c) = (at(n), cell(at(n)));
-        for dx in -1..=1 {
-            for dy in -1..=1 {
-                for dz in -1..=1 {
-                    for &m in grid.get(&[c[0] + dx, c[1] + dy, c[2] + dz]).into_iter().flatten() {
-                        if m > n && len(at(m) - q) <= floor {
-                            let (a, b) = (root(&mut parent, n), root(&mut parent, m));
-                            if a != b {
-                                parent[a.max(b)] = a.min(b);
-                            }
-                        }
-                    }
-                }
-            }
+    // where each corner goes now, the corners that go to each point, and the triangles at each point
+    let mut to: HashMap<u32, u32> = HashMap::new();
+    for t in triangles {
+        for &k in t {
+            to.entry(k).or_insert(*stray.get(&k).unwrap_or(&k));
         }
     }
-    let mut crowds: Vec<Vec<u32>> = Vec::new();
-    let mut crowd_of: HashMap<usize, usize> = HashMap::new();
-    for n in 0..inner.len() {
-        let r = root(&mut parent, n);
-        let c = *crowd_of.entry(r).or_insert_with(|| {
-            crowds.push(Vec::new());
-            crowds.len() - 1
-        });
-        crowds[c].push(inner[n]);
+    let mut members: HashMap<u32, Vec<u32>> = HashMap::new();
+    for (&k, &v) in &to {
+        members.entry(v).or_default().push(k);
     }
+    let mut cur: Vec<[u32; 3]> = triangles.iter().map(|t| t.map(|k| to[&k])).collect();
     let mut around: HashMap<u32, Vec<usize>> = HashMap::new();
     let mut edges: HashMap<(u32, u32), i64> = HashMap::new();
-    for (n, t) in triangles.iter().enumerate() {
-        for &k in t {
-            around.entry(k).or_default().push(n);
-        }
-        if let Some(v) = whole(t.map(|k| image(stray, k))) {
+    for (n, v) in cur.iter().enumerate() {
+        if let Some(v) = whole(*v) {
             for j in 0..3 {
+                around.entry(v[j]).or_default().push(n);
                 *edges.entry((v[j], v[(j + 1) % 3])).or_default() += 1;
             }
         }
     }
-    for members in crowds {
-        let mut images: Vec<u32> = members.iter().map(|&k| image(stray, k)).collect();
-        images.sort_unstable();
-        images.dedup();
-        if images.len() < 2 {
+    let movable = |k: u32| own.contains(&k);
+    let short = |a: u32, b: u32| a != b && (movable(a) || movable(b)) && dist(a, b) <= floor;
+    let mut heap: std::collections::BinaryHeap<Reverse<(u64, u32, u32)>> = std::collections::BinaryHeap::new();
+    let push = |heap: &mut std::collections::BinaryHeap<Reverse<(u64, u32, u32)>>, a: u32, b: u32| {
+        if short(a, b) {
+            heap.push(Reverse((dist(a, b).to_bits(), a.min(b), a.max(b))));
+        }
+    };
+    for v in cur.iter().filter_map(|v| whole(*v)) {
+        for j in 0..3 {
+            push(&mut heap, v[j], v[(j + 1) % 3]);
+        }
+    }
+    let (mut folded, mut passed) = (0usize, 0usize);
+    let mut gone: HashSet<u32> = HashSet::new();
+    let mut tried: HashSet<(u32, u32)> = HashSet::new();
+    while let Some(Reverse((_, a, b))) = heap.pop() {
+        if gone.contains(&a) || gone.contains(&b) || !tried.insert((a, b)) {
             continue;
         }
-        let centre = images.iter().fold(Vec3::new(0., 0., 0.), |acc, &k| acc + positions[k as usize]) * (1. / images.len() as f64);
-        let span = images.iter().flat_map(|&a| images.iter().map(move |&b| (a, b))).map(|(a, b)| len(positions[a as usize] - positions[b as usize])).fold(0., f64::max);
-        let q = positions[images[0] as usize];
-        if span > CROWD_REACH * floor {
-            if diag {
-                eprintln!("crowd at ({:.6}, {:.6}, {:.6}) of {} points: span {span:.3e} over {CROWD_REACH} floors {:.3e}, left", q.x, q.y, q.z, images.len(), CROWD_REACH * floor);
+        let tris: Vec<usize> = {
+            let mut t: Vec<usize> = around.get(&a).into_iter().chain(around.get(&b)).flatten().copied().filter(|&n| whole(cur[n]).is_some()).collect();
+            t.sort_unstable();
+            t.dedup();
+            t
+        };
+        if !tris.iter().any(|&n| cur[n].contains(&a) && cur[n].contains(&b)) {
+            continue;
+        }
+        let mut done = false;
+        for (k, r) in [(b, a), (a, b)] {
+            if !movable(k) {
+                continue;
             }
-            continue;
-        }
-        let mut tris: Vec<usize> = members.iter().chain(&images).flat_map(|k| around.get(k).into_iter().flatten().copied()).collect();
-        tris.sort_unstable();
-        tris.dedup();
-        let before: Vec<Option<[u32; 3]>> = tris.iter().map(|&n| whole(triangles[n].map(|x| image(stray, x)))).collect();
-        // the crowd's points joined by the edges of the triangles left now
-        let set: HashSet<u32> = images.iter().copied().collect();
-        let mut joined: HashSet<u32> = HashSet::from([images[0]]);
-        loop {
-            let grown: Vec<u32> = before
-                .iter()
-                .flatten()
-                .flat_map(|v| (0..3).map(move |j| (v[j], v[(j + 1) % 3])))
-                .filter(|(u, w)| set.contains(u) && set.contains(w) && joined.contains(u) != joined.contains(w))
-                .map(|(u, w)| if joined.contains(&u) { w } else { u })
-                .collect();
-            if grown.is_empty() {
-                break;
+            let after: Vec<Option<[u32; 3]>> = tris.iter().map(|&n| whole(cur[n].map(|x| if x == k { r } else { x }))).collect();
+            let before: Vec<[u32; 3]> = tris.iter().map(|&n| cur[n]).collect();
+            let turned = before.iter().zip(&after).any(|(b, a)| matches!(a, Some(a) if a != b && dot(normal(*a), normal(*b)) <= 0.));
+            if turned {
+                continue;
             }
-            joined.extend(grown);
-        }
-        if diag {
-            eprintln!("crowd at ({:.6}, {:.6}, {:.6}) of {} points, {} triangles, span {span:.3e}, joined {} of {}", q.x, q.y, q.z, images.len(), tris.len(), joined.len(), images.len());
-        }
-        if joined.len() < images.len() {
-            continue;
-        }
-        // a point where some of them went that is not one of the face's own (on an edge) is the one they go to, or,
-        // with two such, none
-        let fixed: Vec<u32> = images.iter().copied().filter(|k| !own.contains(k)).collect();
-        let mut order = if fixed.is_empty() { images.clone() } else { fixed.clone() };
-        if fixed.len() > 1 {
-            order.clear();
-        }
-        order.sort_by(|&a, &b| len(positions[a as usize] - centre).total_cmp(&len(positions[b as usize] - centre)).then(a.cmp(&b)));
-        for r in order {
-            let moved: HashMap<u32, u32> = members.iter().map(|&k| (k, r)).collect();
-            let to = |x: u32| moved.get(&x).copied().unwrap_or_else(|| if set.contains(&image(stray, x)) { r } else { image(stray, x) });
-            let after: Vec<Option<[u32; 3]>> = tris.iter().map(|&n| whole(triangles[n].map(to))).collect();
-            let revived = before.iter().zip(&after).filter(|(b, a)| b.is_none() && a.is_some()).count();
-            let turned = before.iter().zip(&after).filter(|(b, a)| matches!((b, a), (Some(b), Some(a)) if a != b && dot(normal(*a), normal(*b)) <= 0.)).count();
             let mut delta: HashMap<(u32, u32), i64> = HashMap::new();
-            for (v, d) in before.iter().map(|b| (b, -1)).chain(after.iter().map(|a| (a, 1))) {
+            for (v, d) in before.iter().map(|b| (Some(*b), -1)).chain(after.iter().map(|a| (*a, 1))) {
                 if let Some(v) = v {
                     for j in 0..3 {
                         *delta.entry((v[j], v[(j + 1) % 3])).or_default() += d;
@@ -4453,31 +4400,57 @@ fn crowded(triangles: &[[u32; 3]], mut inner: Vec<u32>, positions: &[Vec3], floo
                 }
             }
             let count = |e: (u32, u32)| *edges.get(&e).unwrap_or(&0);
-            let open = delta
-                .keys()
-                .filter(|&&(u, w)| {
-                    let (f0, b0) = (count((u, w)), count((w, u)));
-                    let (f1, b1) = (f0 + delta.get(&(u, w)).unwrap_or(&0), b0 + delta.get(&(w, u)).unwrap_or(&0));
-                    !(f1 <= f0.max(1) && b1 <= b0.max(1) && (f1 + b1 == f0 + b0 || f1 + b1 == 0 || (f1 == 1 && b1 == 1)))
-                })
-                .count();
-            if diag {
-                eprintln!("  into {r} ({:.3e} from the centre): revived {revived}, turned {turned}, edges not closed {open}", len(positions[r as usize] - centre));
-            }
-            if revived > 0 || turned > 0 || open > 0 {
+            let closed = delta.keys().all(|&(u, w)| {
+                let (f0, b0) = (count((u, w)), count((w, u)));
+                let (f1, b1) = (f0 + delta.get(&(u, w)).unwrap_or(&0), b0 + delta.get(&(w, u)).unwrap_or(&0));
+                f1 <= f0.max(1) && b1 <= b0.max(1) && (f1 + b1 == f0 + b0 || f1 + b1 == 0 || (f1 == 1 && b1 == 1))
+            });
+            if !closed {
                 continue;
             }
             for (e, d) in delta {
                 *edges.entry(e).or_default() += d;
             }
-            // the crowd's points, and every point that went to one of them, go to r now
-            let others: Vec<u32> = stray.iter().filter(|(_, v)| set.contains(v)).map(|(k, _)| *k).chain(set.iter().copied()).collect();
-            for k in others {
-                stray.insert(k, r);
+            for (&n, a) in tris.iter().zip(&after) {
+                cur[n] = cur[n].map(|x| if x == k { r } else { x });
+                if a.is_some() && !around.get(&r).is_some_and(|l| l.contains(&n)) {
+                    around.entry(r).or_default().push(n);
+                }
             }
-            stray.extend(moved);
-            stray.retain(|k, v| k != v);
+            around.remove(&k);
+            let moved = members.remove(&k).unwrap_or_default();
+            members.entry(r).or_default().extend(moved);
+            gone.insert(k);
+            // the new edges at r
+            let next: Vec<u32> = around.get(&r).into_iter().flatten().filter_map(|&n| whole(cur[n])).flatten().collect();
+            for w in next {
+                push(&mut heap, r, w);
+            }
+            done = true;
             break;
+        }
+        if done {
+            folded += 1;
+        } else {
+            passed += 1;
+        }
+    }
+    for (&r, ks) in &members {
+        for &k in ks {
+            if k != r {
+                stray.insert(k, r);
+            } else {
+                stray.remove(&k);
+            }
+        }
+    }
+    if diag && (folded > 0 || passed > 0) {
+        let alive: Vec<u32> = own.iter().copied().filter(|k| !gone.contains(k) && around.contains_key(k)).collect();
+        let crowded = alive.iter().filter(|&&k| around[&k].iter().filter_map(|&n| whole(cur[n])).flatten().any(|w| w != k && dist(k, w) <= floor)).count();
+        eprintln!("crowds: {folded} edges folded, {passed} passed over, {crowded} points left within the floor ({floor:.3e}) of a neighbour");
+        for &k in alive.iter().filter(|&&k| around[&k].iter().filter_map(|&n| whole(cur[n])).flatten().any(|w| w != k && dist(k, w) <= floor)).take(20) {
+            let q = positions[k as usize];
+            eprintln!("  left at ({:.6}, {:.6}, {:.6})", q.x, q.y, q.z);
         }
     }
 }
@@ -4687,23 +4660,41 @@ mod tests {
     }
 
     #[test]
-    fn a_crowd_is_its_points_joined_by_steps_within_the_floor_up_to_three_floors() {
-        // three points 0.8 floors apart (1.6 from end to end): one crowd, the rim's fan about its middle point
+    fn crowded_kernel_points_fold_shortest_edge_first_onto_a_point_that_stays() {
+        // three points 0.8 floors apart: the edge 0-1 (the lower numbers of two of one length) folds first, 1 onto 0;
+        // then 0 and 2 are 1.6 floors apart and stay
         let (positions, triangles) = chain(3, 0.8e-3);
         let mut stray = std::collections::HashMap::new();
         super::crowded(&triangles, vec![0, 1, 2], &positions, 1e-3, &mut stray);
-        assert_eq!(stray, std::collections::HashMap::from([(0, 1), (2, 1)]));
+        assert_eq!(stray, std::collections::HashMap::from([(1, 0)]));
         let kept = left(&triangles, &stray);
         let tris: Vec<[u32; 3]> = kept.iter().map(|(_, v)| *v).collect();
         assert_eq!(open_edges(&tris), [(3, 6), (6, 5), (5, 4), (4, 3)].into_iter().collect());
         for (was, v) in &kept {
             assert!(super::dot(normal(&positions, *v), normal(&positions, *was)) > 0., "{was:?} turned as {v:?}");
         }
-        // five points 0.9 floors apart span 3.6 floors: left as they are
-        let (positions, triangles) = chain(5, 0.9e-3);
+    }
+
+    #[test]
+    fn an_edge_that_would_turn_a_triangle_is_passed_over_and_the_others_still_fold() {
+        // the needle fan of the next test (0, 1 kept apart) beside a crowded disk 10 mm off (its points 6 to 18)
+        let positions: Vec<Vec3> = [(0., 0.), (-5e-4, 0.), (-2e-4, -1.), (-2e-4, -0.5), (-1., 1.), (-1., -1.)].map(|(x, y)| Vec3::new(x, y, 0.)).to_vec();
+        let mut triangles: Vec<[u32; 3]> = vec![[1, 2, 3], [1, 3, 0], [1, 0, 4], [1, 4, 5], [1, 5, 2]];
+        let (disk, around) = crowded_disk(1e-6);
+        let mut positions = positions;
+        positions.extend(disk.iter().map(|q| Vec3::new(q.x + 10., q.y, q.z)));
+        triangles.extend(around.iter().map(|t| t.map(|k| k + 6)));
         let mut stray = std::collections::HashMap::new();
-        super::crowded(&triangles, (0..5).collect(), &positions, 1e-3, &mut stray);
-        assert!(stray.is_empty(), "{stray:?}");
+        super::crowded(&triangles, [0, 1].into_iter().chain((6..12).chain([18])).collect(), &positions, 1e-3, &mut stray);
+        assert!(!stray.contains_key(&0) && !stray.contains_key(&1), "{stray:?}");
+        let centres: std::collections::BTreeSet<u32> = (6..12).chain([18]).map(|k| *stray.get(&k).unwrap_or(&k)).collect();
+        assert_eq!(centres.len(), 1, "{stray:?}");
+        let kept = left(&triangles, &stray);
+        for (was, v) in &kept {
+            assert!(super::dot(normal(&positions, *v), normal(&positions, *was)) > 0., "{was:?} turned as {v:?}");
+        }
+        let tris: Vec<[u32; 3]> = kept.iter().map(|(_, v)| *v).collect();
+        open_edges(&tris);
     }
 
     #[test]
