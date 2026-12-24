@@ -64,6 +64,12 @@ def _water_contents(residual, saturated):
 AIR_ENTRY_HEAD_MINIMUM = -0.1
 #: a refusal for a soil with n below this and no air_entry_head names air_entry_head as the way out
 AIR_ENTRY_HINT_EXPONENT = 1.2
+#: a refusal also names air_entry_head when the failing iterate has a free node this close to saturation (m) in a
+#: van Genuchten-Mualem soil with n < 2 and no air entry (registered before the code: Newton stops there, where K's
+#: slope is unbounded)
+AIR_ENTRY_NEAR_SATURATION = 0.05
+#: ... and Newton has stopped: the last head update below this (m; addendum 1 of that registration)
+AIR_ENTRY_STALL_UPDATE = 1e-6
 
 
 class VanGenuchtenMualem:
@@ -1143,9 +1149,9 @@ class _Problem:
 
 
 class _Failure(Exception):
-    def __init__(self, message, h=None, st=None, b=None):
+    def __init__(self, message, h=None, st=None, b=None, update=None):
         super().__init__(message)
-        self.h, self.st, self.b = h, st, b
+        self.h, self.st, self.b, self.update = h, st, b, update
 
 
 def _with(st, **changes):
@@ -1279,7 +1285,7 @@ class _Stepper:
                 return h, R, store, now, it, given, drain_rates, bound, b
         raise _Failure(f"no convergence in {self.iteration_limit} iterations (last head update {update:.3g} m, "
                        f"residual {residual:.3g} against its bound {bound:.3g})", h,
-                       _with(st, active=active, state=state, dry=dry), b)
+                       _with(st, active=active, state=state, dry=dry), b, update)
 
     def solve(self, h, W_old, dt, t, st, heads):
         """The passes; (h, R, store, st, iterations, passes, given, drain_rates). At the start, a limited node whose
@@ -1327,16 +1333,35 @@ class _Stepper:
 
 # -- transient ---------------------------------------------------------------------------------------------------
 
-def _air_entry_hint(problem):
-    """The refusal's hint for van Genuchten-Mualem soils with n < AIR_ENTRY_HINT_EXPONENT and no air_entry_head."""
+def _air_entry_hint(problem, h=None, update=None):
+    """The refusal's hint for van Genuchten-Mualem soils with n < AIR_ENTRY_HINT_EXPONENT and no air_entry_head; and,
+    given the failing iterate ``h`` of a stall (its last head update below AIR_ENTRY_STALL_UPDATE), for one with
+    n < 2 where a free node of its elements is within AIR_ENTRY_NEAR_SATURATION of saturation (registered before the
+    code)."""
     steep = [s for s in problem.soils if isinstance(s, VanGenuchtenMualem) and s.air_entry_head is None
              and s.van_genuchten_exponent < AIR_ENTRY_HINT_EXPONENT]
-    if not steep:
+    if steep:
+        return (f"; a soil has van_genuchten_exponent {min(s.van_genuchten_exponent for s in steep):g} < "
+                f"{AIR_ENTRY_HINT_EXPONENT:g}, whose K falls steeply just below saturation: air_entry_head (for "
+                "example -0.02 m) removes that slope, and it changes the soil (K grows by a constant factor below the "
+                "air-entry head)")
+    if h is None or update is None or not update < AIR_ENTRY_STALL_UPDATE:
         return ""
-    return (f"; a soil has van_genuchten_exponent {min(s.van_genuchten_exponent for s in steep):g} < "
-            f"{AIR_ENTRY_HINT_EXPONENT:g}, whose K falls steeply just below saturation: air_entry_head (for example "
-            "-0.02 m) removes that slope, and it changes the soil (K grows by a constant factor below the air-entry "
-            "head)")
+    h = np.asarray(h, dtype=float)
+    free = np.ones(len(h), dtype=bool)
+    free[np.asarray(problem.fixed_heads, dtype=int)] = False
+    near = free & (h >= -AIR_ENTRY_NEAR_SATURATION)
+    found = []
+    for soil, idx in zip(problem.soils, problem.groups):
+        if (isinstance(soil, VanGenuchtenMualem) and soil.air_entry_head is None and soil.van_genuchten_exponent < 2
+                and np.any(near[np.unique(problem.tris[idx])])):
+            found.append(soil.van_genuchten_exponent)
+    if not found:
+        return ""
+    return (f"; the run stopped with free nodes within {AIR_ENTRY_NEAR_SATURATION:g} m of saturation in a soil with "
+            f"van_genuchten_exponent {min(found):g} < 2, whose K has an unbounded slope at saturation, where Newton "
+            "can stall: air_entry_head (for example -0.02 m) removes that slope, and it changes the soil (K grows by a "
+            "constant factor below the air-entry head)")
 
 
 def _outward_flux_hint(problem):
@@ -1570,7 +1595,8 @@ def solve_richards(mesh, *, soil, gravity_direction, time, initial_pressure_head
             if depth >= halvings:
                 hint = ('; nonlinear_solver="newton" may converge where modified Picard does not (the solver is not '
                         "switched automatically)") if solver == "picard" else ""
-                hint += _air_entry_hint(problem) + _closed_body_hint(problem, h, t0)
+                hint += (_air_entry_hint(problem, getattr(why, "h", None), getattr(why, "update", None))
+                         + _closed_body_hint(problem, h, t0))
                 raise RichardsConvergenceError(
                     f"solve_richards: the step to t = {float(t1)!r} s failed after {depth} halvings: {why}{hint}"
                 ) from why
@@ -1770,9 +1796,11 @@ def solve_steady_richards(mesh, *, soil, gravity_direction, prescribed_pressure_
             total_passes += npass
     except _Failure as why:
         problem.fluxes = fluxes
+        air = _air_entry_hint(problem, getattr(why, "h", None), getattr(why, "update", None))
         raise RichardsConvergenceError(
             f"solve_steady_richards: no converged solution at continuation step {k} of {steps}: {why}"
-            f"{_evaporation_hint(problem, why, limit)}{_air_entry_hint(problem)}{_outward_flux_hint(problem)}") from why
+            f"{_evaporation_hint(problem, why, limit)}{air}"
+            f"{_outward_flux_hint(problem)}") from why
     finally:
         problem.fluxes, problem.atmospheric = fluxes, atmospheric
     rates, parts, seep_part = problem.rates(R, st, given, drain_rates)
