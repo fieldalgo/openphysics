@@ -34,7 +34,8 @@
   "tests": {
    "tests/simcase/test_published_problems.py::test_published_values[duct_startup]": 121.0,
    "tests/simcase/test_published_problems.py::test_published_values[pollu]": 44.7,
-   "tests/simcase/test_published_problems.py::test_published_values[square_cylinder_shedding]": 921.3
+   "tests/simcase/test_published_problems.py::test_published_values[square_cylinder_shedding]": 921.3,
+   "tools/tests/test_examples_smoke.py::test_example_runs[simcase/published_square_cylinder_shedding.json]": 921.3
   }
  }
 }
