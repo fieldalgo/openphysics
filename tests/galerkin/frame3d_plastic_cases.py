@@ -427,3 +427,30 @@ def frame_from_data(data):
     held = {int(a): (v if isinstance(v, str) else tuple(v)) for a, v in data["held"].items()}
     force = {int(a): tuple(v) for a, v in data["force"].items()}
     return np.array(data["nodes"], float), members, held, force, plastic
+
+
+def review_frame(data):
+    """(nodes, members, kwargs, lp_force) of a frame of tests/galerkin/data/frame3d_plastic_review_frames.json:
+    members of odd index are I sections, of even index rectangles; line_members carry (0, 0, −3e3) N/m in global
+    axes; lp_force adds q L/2 of each line load to its end nodes (the statics of the LP, whose end moments are
+    unknowns)."""
+    from galerkin.frame3d import Member, i_section, rectangle_section
+    nodes = np.array(data["nodes"], float)
+    rect = rectangle_section(width=0.1, height=0.2, poisson_ratio=0.3)
+    i_sec = i_section(height=0.3, flange_width=0.15, flange_thickness=0.012, web_thickness=0.008, poisson_ratio=0.3)
+    members = [Member(a, b, section=i_sec if k % 2 else rect, youngs_modulus=210e9, shear_modulus=81e9,
+                      orientation=tuple(o)) for k, ((a, b), o) in enumerate(zip(data["members"], data["orientation"]))]
+    plastic = {k: tuple(c) for k, c in enumerate(data["plastic_moment"]) if any(v is not None for v in c)}
+    held = {int(a): v for a, v in data["held"].items()}
+    force = {int(a): tuple(v) for a, v in data["force"].items()}
+    q = np.array([0.0, 0.0, -3e3])
+    kwargs = {"held": held, "force": force, "plastic_moment": plastic}
+    lp_force = {a: np.array(v) for a, v in force.items()}
+    if data["line_members"]:
+        kwargs["line_force_density"] = {int(k): tuple(q) for k in data["line_members"]}
+        for k in data["line_members"]:
+            a, b = data["members"][k]
+            half = q * float(np.linalg.norm(nodes[b] - nodes[a])) / 2
+            for node in (a, b):
+                lp_force[node] = lp_force.get(node, np.zeros(3)) + half
+    return nodes, members, kwargs, {a: tuple(v) for a, v in lp_force.items()}
