@@ -849,6 +849,14 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "at (30, 10) the spike is steep on a uniform grid"
   - **Next action:** not documented
   - **Impact:** Elastohydrodynamic lubrication: the point contact: not established: "P13.2, order of the flow left over"
+- **Item** ([Validation](../packages/galerkin/elastohydrodynamic_point.md#validation)): Gate: A1, 257 nodes along and 129 across bring the films of the contacts that warn within 3 % of the reference; Bound: 90 % of the 19 contacts judged; Result: **registered, not met**: 9 of 19, 47 %
+  - **Cause:** "it lies at the sides of the contact, where the nodes across count"
+  - **Next action:** "The advice stays at 257 nodes both ways"
+  - **Impact:** Elastohydrodynamic lubrication: the point contact: not established: "257 nodes along and 129 across bring the films of the contacts that warn within 3 % of the reference"
+- **Item** ([Validation](../packages/galerkin/elastohydrodynamic_point.md#validation)): Gate: A2, on that grid every contact still more than 3 % off warns; Bound: all 10; Result: **registered, not met**: 8 of 10; the other two were 3.2 and 5.6 % off, with a `grid_error` of 1.3 and 1.7 %
+  - **Cause:** not documented
+  - **Next action:** "The advice stays at 257 nodes both ways"
+  - **Impact:** Elastohydrodynamic lubrication: the point contact: not established: "on that grid every contact still more than 3 % off warns"
 
 ### [electrochemistry.md](../packages/galerkin/electrochemistry.md)
 
