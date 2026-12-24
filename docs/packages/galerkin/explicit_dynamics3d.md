@@ -1458,6 +1458,15 @@ Post hoc, after the first review:
   not turn with the body). It is not judged once the material has yielded, nor where
   the strain energy stays below 10 % of the largest stored energy (a body that all but moves as a rigid one), nor where a contact patch already warns that it is too coarse, nor from outputs that miss the
   largest deformation, nor is a bending seen beside a strong pull.
+- **Waves shorter than the mesh carries.** With linear elements and a lumped mass a short wave falls behind a long one, so that a pulse
+  spreads and its peak falls: in a bar of 200 elements a smooth pulse 6, 10 and 16 elements long kept 0.52, 0.78 and 0.97 of its peak, and
+  one that enters a slower material becomes shorter there. A run gives a `WavelengthWarning` when a wave of the middle frequency of a
+  load or a prescribed motion (half of the spectral energy of its history lies above it) falls behind by more than 0.05 rad on one way
+  through the body, (k h)²/24 · k L summed over the regions. In 40 random bars of one or two materials all 16 whose peak was more than
+  10 % off were reported, and 3 of the 16 within 3 %; two of those three arrived late, with the right peak.
+  **Registered criterion not met:** at most 10 % of the bars right within 3 % were to be reported.
+  A steady load, however suddenly applied, is not reported, though its front is smeared all the same. Impacts, initial velocities, moving
+  rigid surfaces and later reflections are not looked at: there, compare two meshes.
 - **Strain-energy rounding at small strain.** The energy functions of `hyperelasticity3d` are reused
   unchanged. `W = mu/2 (tr C - 3) - mu ln J + ...` cancels to O(eps^2), so W carries a relative rounding error
   of about eps_mach/eps^2: about 1e-2 at a strain of 1e-7. The forces are unaffected, but the energy balance

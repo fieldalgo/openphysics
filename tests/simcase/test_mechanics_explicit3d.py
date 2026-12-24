@@ -697,6 +697,15 @@ def test_g5_a_sphere_smaller_than_its_faces_is_warned_of_before_the_solve(engine
     print("G5 small sphere:", found[0][:160])
 
 
+def test_g5_a_load_whose_waves_are_too_short_for_the_mesh():
+    """The engine's WavelengthWarning is W-WAVELENGTH-MESH at mesh.element_size; the 20 kHz of G1(a) are 26 elements long."""
+    tree = free_bar()
+    code = lambda t: [(d.path, "traction" in d.message) for d in solved(t).doc.diagnostics if d.code == "W-WAVELENGTH-MESH"]
+    assert not code(tree)
+    tree["physics"]["run"]["traction"]["right"]["factor"]["frequency"] = "80000 Hz"
+    assert code(tree) == [("mesh.element_size", True)]
+
+
 def test_g5_accepting_the_warnings():
     tree = pressed_block()
     tree["physics"]["run"]["accept"] = {"W-PENETRATION": "a soft contact is intended",

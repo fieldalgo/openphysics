@@ -240,6 +240,9 @@ The engine's own contact warnings reach the document at its paths:
   a third of the true amount. Use at least 8 elements through a thickness that bends
   ([when it is judged](../galerkin/explicit_dynamics3d.md#limits)). `explicit_sphere_indentation.json` accepts it: its force is about 6 %
   above that of elements of half the size.
+- **`W-WAVELENGTH-MESH`** at `mesh.element_size`, when a pulse or vibration that a load or a prescribed motion sends into the body is too short
+  for the elements: a pulse 6 elements long lost half of its peak over 200 elements
+  ([rule and limits](../galerkin/explicit_dynamics3d.md#limits)). The words give how much shorter the elements should be.
 
 Before the solve, with `j2_plasticity`, **`W-EXPLICIT-PLASTIC-SHOCK`**: a velocity step above the Hugoniot elastic
 limit's particle velocity. The engine has no artificial viscosity, so behind a plastic shock the ringing of the
