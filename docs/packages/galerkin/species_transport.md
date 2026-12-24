@@ -274,8 +274,9 @@ solve_species_transport(mesh, *, species, reactions=(), advection_velocity=None,
   `maximum_cell_peclet_number`, `iteration_count`, `relative_residual`, `prescribed_inflow`
   (`{species: {tag: {"requested", "actual"}}}`, mol/(m s)) and `shared_nodes` (`{species: {tag: {other tag: nodes}}}`).
 - A `time` sequence gives a `TransientSpeciesTransportResult`: `time`, `states` (one steady-type result per output
-  time), `step_sizes`, `accepted_steps`, `rejected_steps`, `probe_cut_steps`, `time_step_limit` (s, per output interval)
-  and `balance` over the run.
+  time), `step_sizes`, `accepted_steps`, `rejected_steps`, `probe_cut_steps`, `time_step_limit` (s, per output interval),
+  `step_error_estimates` (steps × species, mol/m³: the largest error over the nodes that TR-BDF2 estimates for each step; `"adaptive"` controls it, `"fixed"` only
+  records it) and `balance` over the run.
 - `InflowWithoutInletValueWarning` (a `UserWarning`) names inflow boundaries without an inlet value; see Limits.
 - `LoadResolutionWarning` (a `UserWarning`) names time-dependent data that the steps do not resolve; see the
   time-data probe above.

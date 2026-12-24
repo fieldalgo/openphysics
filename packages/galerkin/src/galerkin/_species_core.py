@@ -606,6 +606,13 @@ def error_norm(problem, estimate, c0, c1, rtol, atol):
 # ``Refinements``, also ``time_probe(concentration_tolerance, fixed, origin)``, ``node_shares()`` (each node's share
 # of the domain) and ``source_points()`` (where a source callback is averaged for the well-mixed start).
 
+def _largest_by_species(problem, free_values):
+    """(S,) the largest size of ``free_values`` (one per free unknown) over each species' nodes."""
+    values = np.zeros(problem.S * problem.N)
+    values[problem.free] = np.abs(free_values)
+    return values.reshape(problem.S, problem.N).max(axis=1)
+
+
 def _einsum(*operands):
     """``numpy.einsum``, with contraction-order optimisation for three or more operands."""
     return np.einsum(*operands, optimize=len(operands) > 3)
@@ -1159,6 +1166,9 @@ def solve(problem, *, time, time_stepping, relative_tolerance, concentration_tol
     states = [state(problem, c, {}, 0, 0.0, 0.0, float(times[0]))]
     totals = None
     held = least = 0
+    # the largest estimate of each accepted step and species, for a result that has the field
+    recorded = "step_error_estimates" in getattr(transient_result, "__dataclass_fields__", {})
+    estimates = []
     sizes, accepted, rejected, cut = [], 0, 0, 0
     bounds = []
     # the time-dependent data are sampled within every candidate step (see _time_data): an adaptive step that does
@@ -1281,6 +1291,8 @@ def solve(problem, *, time, time_stepping, relative_tolerance, concentration_tol
                     h = max(h, h_step * factor) if clipped else h_step * factor
                 accepted += 1
                 sizes.append(h_step)
+                if recorded:
+                    estimates.append(_largest_by_species(problem, info["estimate"]))
                 if probe.active:
                     probe.step_accepted(t, h_step)
                 # a step to the output time lands on it: t + (target - t) can miss it by one ulp, and the loop would
@@ -1304,4 +1316,5 @@ def solve(problem, *, time, time_stepping, relative_tolerance, concentration_tol
     return transient_result(time=times.copy(), states=tuple(states), step_sizes=np.array(sizes),
                             accepted_steps=accepted, rejected_steps=rejected, probe_cut_steps=cut,
                             time_step_limit=np.array(bounds),
+                            **({"step_error_estimates": np.array(estimates).reshape(-1, problem.S)} if recorded else {}),
                             balance=MappingProxyType(_run_balance(problem, totals or {}, given, c)))

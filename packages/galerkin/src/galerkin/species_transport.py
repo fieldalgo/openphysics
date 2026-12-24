@@ -136,7 +136,9 @@ class TransientSpeciesTransportResult(ResultSurface):
     """``time (K+1,)`` and ``states`` (index 0 the initial state), the accepted step sizes, the accepted and
     rejected step counts (``rejected_steps`` includes the ``probe_cut_steps``, the adaptive steps the time-data
     probe cut), ``time_step_limit (K,)``, the bound of the steps in each output interval (a fixed run without
-    ``time_step_limit``: the interval), and ``balance`` over the run, with ``first_instant_inflow``:
+    ``time_step_limit``: the interval), ``step_error_estimates (steps, S)``, the largest error over the nodes that the
+    integrator estimates for each accepted step and species (the adaptive control judges the same estimate; a fixed run
+    only records it), and ``balance`` over the run, with ``first_instant_inflow``:
     what the prescribed nodes took up at the first time because the given initial state differs there (part of
     ``diffusive_inflow``)."""
     time: np.ndarray
@@ -146,10 +148,12 @@ class TransientSpeciesTransportResult(ResultSurface):
     rejected_steps: int
     probe_cut_steps: int
     time_step_limit: np.ndarray
+    step_error_estimates: np.ndarray
     balance: Mapping
 
     BASIS = "planar"
-    UNITS = MappingProxyType({"time": "s", "step_sizes": "s", "time_step_limit": "s", "balance": "mol/m over the run"})
+    UNITS = MappingProxyType({"time": "s", "step_sizes": "s", "time_step_limit": "s",
+                              "step_error_estimates": "mol/m^3", "balance": "mol/m over the run"})
 
 
 # ---- input checks ---------------------------------------------------------------------------------------
