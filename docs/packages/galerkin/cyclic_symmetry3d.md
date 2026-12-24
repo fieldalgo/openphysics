@@ -44,7 +44,8 @@ whole = modes.wheel()                            # merged mesh of all sectors an
 - Each side may be a tuple of tags. If other exterior faces also lie exactly on the next sector, they stay open like a slit, and an
   `OpenCutWarning` names them: usually a part of the cut was left out.
 - A sector may reach the axis. Every node on the axis must then belong to both cut faces.
-- The mesh is a `Mesh3D` or a straight-sided `QuadraticMesh3D`. Linear tetrahedra lock in bending.
+- The mesh is a `Mesh3D` or a straight-sided `QuadraticMesh3D`. Linear tetrahedra lock in bending; the modes give a
+  `LockingWarning` when they are much too stiff.
 
 ## Harmonic index
 

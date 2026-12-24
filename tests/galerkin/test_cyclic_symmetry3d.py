@@ -19,7 +19,7 @@ from galerkin.cyclic_symmetry3d import (OpenCutWarning, WheelHeatLoad3D, WheelLo
                                         solve_cyclic_steady_heat_3d)
 from galerkin.mesh3d import Mesh3D, box_mesh
 from galerkin.quadratic_mesh3d import QuadraticMesh3D
-from galerkin.structural_modes3d import FrequencyRoundingWarning, solve_structural_modes_3d
+from galerkin.structural_modes3d import FrequencyRoundingWarning, LockingWarning, solve_structural_modes_3d
 from galerkin.thermal3d import solve_steady_heat_3d
 
 E, NU = 1.0, 0.3
@@ -555,6 +555,19 @@ def thin_ring(thickness):
     wheel = C.Wheel(6, [1 - thickness, 1.0], 13, [0.0, thickness])
     return solve_cyclic_modes_3d(QuadraticMesh3D(wheel.sector), **wheel.geometry, youngs_modulus=2e11, poisson_ratio=0.3, mass_density=7850.0,
                                  mode_count=4)
+
+
+def test_linear_tetrahedra_that_lock_warn():
+    thin = C.Wheel(6, [0.98, 1.0], 4, [0.0, 0.02])
+    with pytest.warns(LockingWarning, match="linear tetrahedra are too stiff") as caught:
+        coarse = solve_cyclic_modes_3d(thin.sector, **thin.geometry, **UNIT, harmonic_indices=[2], mode_count=2)
+    assert any(w.filename == __file__ for w in caught)
+    with warnings.catch_warnings():
+        warnings.simplefilter("error", LockingWarning)
+        fine = solve_cyclic_modes_3d(QuadraticMesh3D(thin.sector), **thin.geometry, **UNIT, harmonic_indices=[2], mode_count=2)
+        # Rigid motions alone carry no energy.
+        solve_cyclic_modes_3d(thin.sector, **thin.geometry, **UNIT, harmonic_indices=[1], mode_count=2)
+    assert coarse.frequency[0, 0] > 1.5 * fine.frequency[0, 0]
 
 
 def test_a16_how_slender_a_ring_may_be():

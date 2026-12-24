@@ -43,7 +43,7 @@ whole = modes.wheel()                            # merged mesh of all sectors an
 - 각 쪽에 태그 여러 개를 튜플로 주어도 됩니다. 다른 바깥 면도 이웃 조각과 정확히 겹치면 틈처럼 벌어진 채로 남으며, `OpenCutWarning`이 그 태그를 알립니다. 대개 절단면의 일부를
   빠뜨린 것입니다.
 - 조각이 축에 닿아도 됩니다. 그때 축 위의 모든 절점은 두 절단면에 함께 속해야 합니다.
-- 메시는 `Mesh3D`나 직선 변 `QuadraticMesh3D`입니다. 선형 사면체는 굽힘에서 잠깁니다.
+- 메시는 `Mesh3D`나 직선 변 `QuadraticMesh3D`입니다. 선형 사면체는 굽힘에서 잠깁니다. 지나치게 뻣뻣하면 모드 해석이 `LockingWarning`으로 알립니다.
 
 ## 조화 지수
 
