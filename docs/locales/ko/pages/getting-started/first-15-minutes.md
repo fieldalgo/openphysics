@@ -95,11 +95,13 @@ python -m simcase run examples/simcase/thermal_slab.json -o heat_run
 ```text
 temperature: 280 K to 315 K
 generated_heat_rate_per_depth 0 W/m; outward_heat_rate_per_depth 3.40882877481e-12 W/m
+heat through the boundary: 291.667 W/m in, 291.667 W/m out
 results written to heat_run/  (summary.json, log.txt, model.json, fields.npz)
 ```
 
 두 명령 모두 `I-DEFAULT-BOUNDARY` 알림 두 개도 출력합니다. 위와 아래 변에 조건이 없어 단열이라는
-뜻입니다. 판 안에서 생기는 열이 없으므로 나가는 열은 반올림 오차(3.4e-12 W/m)까지 맞습니다.
+뜻입니다. `outward_heat_rate_per_depth`는 나가는 열에서 들어오는 열을 뺀 값입니다. 판 안에서 생기는 열이 없으므로
+반올림 오차(3.4e-12 W/m)만 남습니다. 판을 지나는 열 291.667 W/m는 아래 닫힌 해에 높이 0.020 m를 곱한 값입니다.
 `-o`에는 아직 없는 디렉터리를 줍니다. 실행마다 새 디렉터리를 고르세요.
 
 저장된 장을 닫힌 형태의 해 q_x = −k ΔT / L = −12.5 × 35 / 0.030 W/m²와 비교합니다.
