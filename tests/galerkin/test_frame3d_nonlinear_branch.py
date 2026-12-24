@@ -3,8 +3,8 @@
 """galerkin.frame3d.solve_frame_3d_nonlinear: what the arc-length path says about its branch and its cost.
 
 - The engine counts its factorizations of the tangent (LU of K, LDLᵀ of its symmetric part): a deterministic cost.
-- Above the dense limit the negative-eigenvalue count is taken among the 12 eigenvalues nearest 0: when all are
-  negative it is not determined (-1, flagged), never a number (N1).
+- Above the dense limit the negative-eigenvalue count is verified by Lanczos (method B of the sparse count): with
+  more than 12 negative eigenvalues it is still the count; an undetermined count (-1, flagged) is never a number (N1).
 - R2: an arc-length step that turns by more than BRANCH_ANGLE from the previous one, or whose corrector moved the
   predictor by more than BRANCH_CORRECTOR ds, is tested for branch continuity (a state near the middle of its
   chord); a failed step is repeated at half the arc length, and at the minimum arc length it warns.
@@ -50,12 +50,13 @@ def _symmetric(negatives, n=200, seed=3):
     return (q * w) @ q.T
 
 
-def test_a_count_above_the_dense_limit_is_not_determined_when_every_eigenvalue_taken_is_negative():
-    """N1: above the dense limit (lowered here) the count is taken among the 12 eigenvalues nearest 0; with more than
-    12 negative ones it is not determined (-1), never a number."""
+def test_a_count_above_the_dense_limit_with_more_negative_eigenvalues_than_the_first_set_is_the_count():
+    """N1, then the sparse count's method B: above the dense limit (lowered here) the 12 eigenvalues nearest 0 were
+    all negative and the count was not determined (-1); the verified Lanczos count takes more until the most
+    negative one is reached, and gives the count."""
     assert nl.inertia(_symmetric(20)) == 20                                       # dense LDLᵀ
-    assert nl.inertia(_symmetric(20), dense_limit=10) == -1
-    assert nl.inertia(_symmetric(13), dense_limit=10) == -1
+    assert nl.inertia(_symmetric(20), dense_limit=10) == 20
+    assert nl.inertia(_symmetric(13), dense_limit=10) == 13
 
 
 @pytest.mark.parametrize("negatives", [0, 1, 3])
