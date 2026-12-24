@@ -44,6 +44,7 @@ ROUNDING = 1e-11
 #: the same behind many steps of a march
 MARCHED_ROUNDING = 1e-8
 _SIMPSON = np.array([1.0, 1.0, 4.0])/6
+_BOOLE = np.array([7.0, 32.0, 12.0, 32.0, 7.0])/90
 #: ``solve_duct_heat_entry``: a speed against the net flow above this share of the largest speed is refused
 BACKWARD = 1e-6
 #: below this Peclet number, or where a wall's heating changes between steps by more than JUMP of its largest value,
@@ -56,6 +57,9 @@ DEVELOPED = 0.05
 #: a callback is integrated in this many parts of an interval, by 4 Gauss points each, and compared with what the
 #: steps put in; a difference above MISSED of the whole is warned of
 PARTS, MISSED = 16, 0.01
+#: where that finds more than half of MISSED, the parts are halved, the worst first, until the integral is known to this
+#: share of the whole, at most HALVINGS times: a jump inside a part is found, not guessed
+INTEGRAL, HALVINGS = 1e-4, 200
 #: the two-stage SDIRK method of order 2 whose last stage is the step's end
 _GAMMA = 1-np.sqrt(0.5)
 
@@ -716,29 +720,67 @@ def _warn_of_conduction(peclet, history):
             peclet, position), stacklevel=3)
 
 
+def _integral(value, start, end):
+    """(the integral, that of the sum of absolute values, the largest such sum) by 4 Gauss points."""
+    held, size, largest = 0.0, 0.0, 0.0
+    for t, w in zip(*np.polynomial.legendre.leggauss(4), strict=True):
+        now = value(start+(end-start)*(1+t)/2)
+        whole, share = float(np.sum(abs(now))), (end-start)*w/2
+        held, size, largest = held+share*now, size+share*whole, max(largest, whole)
+    return held, size, largest
+
+
+def _known_integral(value, start, end, allowed):
+    """The same of [start, end] to ``allowed``. Every piece is known at its ends, its middle and its quarters. A
+    parabola through the first three misses the quarters wherever a jump lies in the piece, so none hides."""
+    def piece(a, b, at_a, middle, at_b):
+        one, other = value((3*a+b)/4), value((a+3*b)/4)
+        error = (b-a)*float(np.sum(abs(one-(3*at_a+6*middle-at_b)/8))+np.sum(abs(other-(3*at_b+6*middle-at_a)/8)))
+        return error, a, b, (at_a, one, middle, other, at_b)
+    inset = 1e-9*(end-start)                                      # the ends are positions, which may hold a jump
+    edges = np.linspace(start+inset, end-inset, PARTS+1)
+    at = [value(z) for z in edges]
+    pieces = [piece(a, b, at[i], value((a+b)/2), at[i+1]) for i, (a, b) in enumerate(zip(edges[:-1], edges[1:],
+                                                                                         strict=True))]
+    for _halving in range(HALVINGS):
+        if sum(one[0] for one in pieces) <= allowed:
+            break
+        _error, a, b, (at_a, one, middle, other, at_b) = pieces.pop(max(range(len(pieces)), key=lambda i: pieces[i][0]))
+        pieces += [piece(a, (a+b)/2, at_a, one, middle), piece((a+b)/2, b, middle, other, at_b)]
+    sizes = [[float(np.sum(abs(one))) for one in values] for *_rest, values in pieces]
+    return (sum((b-a)*sum(w*one for w, one in zip(_BOOLE, values, strict=True)) for _e, a, b, values in pieces),
+            sum((b-a)*float(_BOOLE@size) for (_e, a, b, _v), size in zip(pieces, sizes, strict=True)),
+            max(max(size) for size in sizes))
+
+
 def _warn_of_sampling(places, history, asked):
     """Compare what the steps put in with the callbacks themselves, interval by interval."""
     if not asked:
         return
-    t, w = np.polynomial.legendre.leggauss(4)
-    inside = ((np.arange(PARTS)[:, None]+(1+t)/2)/PARTS).ravel()
-    weight = np.tile(w, PARTS)/(2*PARTS)
     starts, ends = np.concatenate([[0.0], places[:-1]]), places
     worst = None
     for (name, value), put in zip(asked.items(), history.put, strict=True):
-        missed, net, size, largest = np.zeros(len(places)), np.zeros(len(places)), 0.0, 0.0
+        held, sizes, tops = {}, np.zeros(len(places)), np.zeros(len(places))
         for k in np.flatnonzero(ends > starts):
-            length, held = ends[k]-starts[k], 0.0
-            for x, part in zip(inside, weight, strict=True):
-                now = value(starts[k]+length*x)
-                held, whole = held+length*part*now, float(np.sum(abs(now)))
-                size, largest = size+length*part*whole, max(largest, whole)
-            missed[k], net[k] = np.sum(abs(put[k]-held)), np.sum(put[k]-held)
-        whole = largest*ends[-1] if name.startswith("prescribed_temperature") else size
-        if whole > 0:
-            k = int(np.argmax(missed))
-            if missed[k] > MISSED*whole and (worst is None or missed[k]/whole > abs(worst[2])):
-                worst = name, k, float(np.copysign(missed[k], net[k])/whole), abs(net[k]) < missed[k]/2
+            edges = np.linspace(starts[k], ends[k], PARTS+1)
+            parts = [_integral(value, a, b) for a, b in zip(edges[:-1], edges[1:], strict=True)]
+            held[k] = sum(part[0] for part in parts)
+            sizes[k], tops[k] = sum(part[1] for part in parts), max(part[2] for part in parts)
+
+        def whole():
+            return tops.max()*ends[-1] if name.startswith("prescribed_temperature") else sizes.sum()
+
+        def missed(k):
+            return float(np.sum(abs(put[k]-held[k])))
+        first = whole()
+        for k in [k for k in held if missed(k) > MISSED/2*first]:
+            held[k], sizes[k], tops[k] = _known_integral(value, starts[k], ends[k], INTEGRAL*first)
+        if whole() > 0:
+            k = max(held, key=missed)
+            share = missed(k)/whole()
+            if share > MISSED and (worst is None or share > abs(worst[2])):
+                net = float(np.sum(put[k]-held[k]))
+                worst = name, k, float(np.copysign(share, net)), abs(net) < missed(k)/2
     if worst is not None:
         name, k, missed, moved = worst
         interval = float(starts[k]), float(ends[k])

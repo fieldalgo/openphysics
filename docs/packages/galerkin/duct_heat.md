@@ -93,7 +93,7 @@ off by up to 0.7 %.
 - **Smooth peaks need positions too**, at least four across their width. Each step asks a callback twice, so a peak between two positions is
   missed or counted too much, and `relative_energy_balance`, which knows only the heat that was asked for, stays at rounding level.
   `HeatingSamplingWarning` compares the steps with the callback itself, integrated at 64 points an interval, and names the interval where they differ by more than 1 % of
-  the whole; the size it gives is rough for a jump inside an interval. A source is compared over the section, so one that moves from one side to the other at the same total is named too. A peak narrower than about a fiftieth of an interval passes unseen.
+  the whole; for the size that it gives, the callback is integrated more finely around jumps and narrow peaks. A source is compared over the section, so one that moves from one side to the other at the same total is named too. A peak narrower than about a fiftieth of an interval passes unseen.
 - **Walls of given temperature**: the difference between wall and bulk falls exponentially, and long even intervals get it wrong, with 0.2 D Pe between the
   positions even in sign, while the Nusselt number is still right to 0.5 %; further on it goes too (8 % at z = 0.6 D Pe, Ha 100). Keep the row geometric and look at
   the difference only while it is well above zero. Where two such walls meet in a corner, the one named last has the corner.
@@ -177,13 +177,13 @@ Registered separately, before its code, with a modal solution of our own as refe
 | E9 | The same falls as Pe grows from 20 over 50 to 200: **registered, not met** | 5.4e-4, 2.9e-3, 2.6e-4 | falling |
 | E11 | Results of `solve_duct_heat` | identical to the last bit | equal |
 | S1 | `HeatingSamplingWarning` against the true error of the heat put in, nine heatings: there above 2 %, silent below 0.5 %, right interval | no exception | none |
-| S2 | The size that the warning gives: smooth peaks | ≤ 1e-8 of the heating | 2e-3 |
-| S2 | The same for a pulse a seventeenth of an interval long: **registered, not met** | 183 % said, 209 % true | 2e-3 |
+| S2 | The size that the warning gives: smooth peaks | ≤ 1e-7 of the heating | 2e-3 |
+| S2 | The same for a pulse a seventeenth of an interval long | 3.5e-5 (209 % said and true) | 2e-3 |
 | S3 | The same peaks with positions as advised: largest wall temperature | ≤ 9.5e-5, no warning | 2e-2 |
 | S4 | `developed_length`, seven heatings of plates, square and 2:1 ducts | the first position behind the exact length | that or the next |
 
 S1 to S4 were registered after a review had found that missed heating went unnoticed and that `developed_length` took the mean over all walls. The size in S2 is the difference
-of two integrals, and 64 points do not resolve so short a pulse.
+of two integrals. At first both used 64 fixed points, which missed the gate for the short pulse (183 % said); the parts that hold a jump are now halved until the integral is known.
 
 E9's second part was a wrong expectation: at Pe 20 the temperature is already developed one diameter behind the inlet, and conduction along the duct does not
 change a developed profile; at Pe 50 it is still developing there. The wall temperature itself does fall, 11 %, 1.8 % and 0.12 %.
