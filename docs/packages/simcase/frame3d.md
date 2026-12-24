@@ -239,6 +239,8 @@ their directions). Reported are:
 - a force or moment that moves a support (`prescribed`) changed by more than 2.5 %;
 - a member whose own deflection, across it or its bow from the line between its ends, is more than 5 % off, however far the
   rest of the frame moves;
+- a member whose largest bending moment is more than 10 % too small, when the stress that it lacks is more than 5 % of the
+  member's largest normal stress ([below](#moments-of-members-in-compression));
 - no equilibrium near the linear answer, an unstable one, or loads above the linear buckling load. From 0.9 of that load on, a warning says that buckling is near.
 
 Linear errors for scale:
@@ -249,18 +251,38 @@ Linear errors for scale:
 | beam or column with an axial force of r times its buckling load | r = 0.01 | 0.05 |
 | beam between ends that cannot pull in | deflection 0.2 times the radius of gyration | 0.5 times |
 
-Against an elastica solved apart, 600 random cantilevers, beams and columns gave no miss above 5 %. What it leaves out:
+Against an elastica solved apart, 600 random cantilevers, beams and columns gave no miss above 5 %.
+
+- **Registered criterion not met:** at most 1 % of the documents whose deflection is right within 1 % were to be warned about; 2 of 114 (1.8 %) are. One is
+  the limit on a drawn-in end, added after a review, and one a column above the buckling load of its weak axis, which the plane reference does not see.
+
+What it leaves out:
 
 - torsional buckling, plasticity and warping: without warping, sideways buckling of an open section (I) comes at a lower
   load than it really does, so such a warning may be early;
 - a member's deflection below a thousandth of the largest displacement (its bow between the ends: a hundredth) or, unless it
   is the frame's largest or the member carries more than 0.3 of its own buckling load π² E I/L², below 1/1000 of the member's length. This limit and the 5 % for one member were chosen after the
   check had been seen to warn about single columns of ordinary buildings, and the 0.3 after a review;
+- a moment that the axial forces make smaller (tension), so that the linear one is on the safe side;
 - reactions of supports that do not move, and the static state of a buckling document.
 
 The second solve takes longer than the linear one: 2.2 s against 0.2 s for 576 members, about 10 s against 0.6 s for 2,250
 heavily loaded ones. A frame of more than 10,000 unknowns above its buckling load is warned about after the first attempt. The summary gives its time as `timing.wall_time.checks`. A frame whose finer split would pass
 20,000 galerkin members is checked with its own split; one that has more itself only gets a notice.
+
+### Moments of members in compression
+
+An axial force N times the deflection adds to a column's moment, by about 1/(1 − N/P) for a load N of a buckling load P. A slender
+column can hardly bow, so that no deflection is reported, and still have a moment a third too small. The check takes the axial forces of
+the linear answer, lets the nodes move under their stiffness (the sway of a frame), and adds N times the distance from the line between a
+member's ends. It is one more solve, and none for a frame that is stable under 20 times its loads.
+
+- **How well it does:** against exact beam-columns solved apart, in 900 random documents with a slender column beside a much softer
+  cantilever, none of the 121 whose moment was more than 15 % too small was passed over and none of the 443 within 5 % was reported; the
+  number in the message was within 0.9 percentage points of the exact one. The deflection rules alone had passed over 7 of 37.
+- **Registered criterion not met:** no miss at all was asked for in 600 single beams and columns as well; 4 of 261 were missed. In all four the linear moment of
+  a part of the beam is exactly zero and the right one is below 1 % of the moment next to it.
+- **What it is not:** a design check. Codes ask for the imperfection of the member too, which is not in the model.
 
 ## Validation
 

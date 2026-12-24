@@ -3597,6 +3597,7 @@ NEVER_PUBLIC = {"region_property", "uniform_step", "spd_splu", *MOVED_HELPERS["m
 # names that galerkin.kernels added later and no public module ever held: kernel name -> (module, name there)
 ADDED = {"p2_space": ("galerkin._p2_geometry", "space"),
          "linear_frame_is_enough": ("galerkin._frame_second_order", "linear_is_enough"),
+         "frame_moments_lack": ("galerkin._frame_second_order", "moments"),
          "second_order_frame": ("galerkin._frame_second_order", "second_order")}
 
 
