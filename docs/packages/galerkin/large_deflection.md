@@ -75,6 +75,8 @@ plane-stress solve on the plate's mesh, 3 to 9 % of the plate solve.
 | Shallow arch as a shell, pressed / pulled up | 1.31 / 0.64 | 1.41 / 0.61 |
 | Scordelis–Lo roof, linear 1.2 t (2,400 ten-node tetrahedra) | 0.84 | 0.86 |
 
+To follow a shell through its large deflection instead of estimating it: [`galerkin.shell_path`](shell_path.md).
+
 A simply supported square plate whose edges cannot move in is already 19 % off at half its thickness (estimate).
 
 Tests: `tests/galerkin/test_large_deflection.py`, `tests/simcase/test_small_strain_diagnostic.py`.
