@@ -64,7 +64,7 @@ document gives. Temperatures act in full before λ starts.
 | Key | Meaning |
 |---|---|
 | `control` | `"arc_length"` passes limit points; `"load"` solves at the factors you list and cannot |
-| `load_factors` | with `"load"`: an increasing list above 0. Give several |
+| `load_factors` | with `"load"`: an increasing list above 0. Give several: a peak and a recovery within one step cannot be seen |
 | `arc_length.initial_load_factor` | the first step (absent 0.05) |
 | `arc_length.maximum` | the longest step, a length: the root mean square displacement (absent: the thickness, or 1/200 of the shell's size if that is more) |
 | `arc_length.max_steps` | absent 200 |
@@ -92,6 +92,7 @@ key with the whole panel.
 | `load_factor` | (S,) | λ |
 | `displacement`, `rotation` | (S, N + E, 3) | m, rad: at the vertices, then at the midpoints of `edges` |
 | `maximum_displacement`, `strain_energy` | (S,) | m, over the vertices; J |
+| `prescribed_value_work` | (S,) | J, only with held values that grow: the work of moving them per unit of λ |
 | `support_force`, `support_moment` | (S, K, 3) | N; N m about the origin: the sides in the order of the summary's `support_names` |
 | `membrane_force_per_width`, `moment_per_width`, `shear_force_per_width` | (S, T, 3 or 2) | in each triangle's turned frame |
 | `negative_eigenvalue_count` | (S,) | 0 in a stable state |
@@ -107,7 +108,8 @@ The summary says:
   engine does not place it, and `refined` is false.
 - **`stable_while`**: "the loads act" or "the values are held". A shell held in place by moved supports can be stable where
   one pushed by a force has long snapped.
-- **`force_past_peak`**: with held values, the state and support forces where the driving force peaks before it falls.
+- **`force_past_peak`**: with held values, where the driving force peaks before it falls: the two states around the
+  peak, and the support forces at the state with the largest force.
 - `load_above_limit`, `bifurcation_below_full_load`, `end_state`, `stopped`, `temperature_critical_points`, `unsure_steps`,
   `came_back`, the support forces at the last state, `notes` in English and Korean, and the engine's own warnings.
 

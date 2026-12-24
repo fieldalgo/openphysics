@@ -231,6 +231,7 @@ def test_a_strip_rolls_into_a_half_circle():
     right = 8                                                      # vertex at (1, 0)
     assert 1.0 + path.displacement[-1, right, 0] == pytest.approx(2 / np.pi, rel=0.01)
     assert abs(path.support_force["right"][-1]).max() < 1e-6 * STIFF
+    assert path.prescribed_value_work[-1] == pytest.approx(STIFF * np.pi ** 2 * width, rel=1e-8)           # moment times angle
     assert path.largest_strain.max() == pytest.approx(np.pi * H / 2, rel=0.01)
 
 
@@ -422,6 +423,7 @@ def test_a_support_force_is_the_slope_of_the_energy_and_has_only_held_components
                     held=held, prescribed={"right": {"ux": -0.02}}, load_factors=[0.7999, 0.8, 0.8001])
     slope = (path.strain_energy[-1] - path.strain_energy[-3]) / (0.0002 * -0.02)
     assert path.support_force["right"][-2, 0] == pytest.approx(slope, rel=1e-7)
+    assert path.prescribed_value_work == pytest.approx(-0.02 * path.support_force["right"][:, 0], rel=1e-9)
     assert np.all(path.support_force["bottom"][:, [0, 2]] == 0) and abs(path.support_force["bottom"][-2, 1]) > 100.0
     assert not more or np.all(path.support_force["top"][:, :2] == 0)
 
