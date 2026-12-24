@@ -60,11 +60,17 @@ The solver returns a result and warns (`ElastohydrodynamicWarning`) when:
 
 | Number in `validity` | Limit | Why |
 |---|---|---|
-| `grid_error`, the estimated error of the central and the smallest film | above 0.03 | the grid is too coarse for the film |
-| `spike_step`, the largest pressure step between neighbouring nodes over Hertz's pressure | above 0.5 | the grid sets the height of the pressure spike. 53 of the 134 contacts give this warning, and 257 nodes do not change that. The film is hardly affected: where only this warning came up it was within 0.6 % |
+| `grid_error`, the estimated error of the central and the smallest film | above 0.03 | the grid is too coarse for the film; the true error may be several times the number |
+| `grid_error` is None | always | the coarser grid, half the nodes each way, did not converge |
+| the smallest film itself | below 1 nm | a few molecules are no continuous oil |
+| `edge_pressure_step`, the pressure lost between the edge of the grid and the next nodes, over the largest pressure | above 0.01 | the grid ends inside the contact. The 134 contacts stay below 0.002 |
 | `film_lost_beyond_grid` | above 0.02 | with `inlet_length` given to stiff bodies, oil outside the grid is left out |
 | `inlet_length_ratio`, over the length a flooded inlet needs; None without `inlet_length` | below 1 | the film is about 1 to 3 % low at this limit |
 | `pressure_viscosity_exponent`, `gap_slope`, `contact_width_ratio`, `roelands_exponent` | 15 with the Barus law, 0.3, 0.1, 1 | as for the [line contact](elastohydrodynamic.md#when-the-result-cannot-be-trusted) |
+
+`spike_step`, the largest pressure step between neighbouring nodes over Hertz's pressure, is no warning. Above 0.5 the `statement` says that the grid sets the height of the pressure spike. 53 of the 134 contacts are above it, and 257 nodes do not change that; the film of the 47 that had no other sign was within 0.6 %.
+
+Before it returns, the solver puts the pressure back into the equations. If more than 1e-8 of the flow or of the load is left over, it raises.
 
 With `compressibility="none"` a thick oil can have a pressure spike without a bound, as in the line contact. The call raises when neighbouring nodes differ by more than Hertz's pressure.
 
@@ -128,6 +134,8 @@ Reported without a bound:
 - Not compared: Table 3 of Nijenbanning et al., ratios printed to one decimal.
 
 **Amended on 2026-12-23, after the gates were judged:** the limit of `spike_step` was 0.1, and 123 of the 134 contacts warned. It was raised to 0.5 on the condition, written before the comparison was run, that every contact whose smallest film is more than 5 % off warns through `grid_error`. That holds.
+
+**Amended a second time, on 2026-12-24, after the counts were seen:** the pressure step is no longer a warning. With it 94 of the 134 contacts gave a warning of some kind, without it 47 (35 %): 43 for `grid_error` and 4 for the slope of the gap. Faults were put into the solver first, to find any that only the pressure step told of: an unconverged pressure, a disturbed one, and a grid that ends inside the contact with 80 nodes or fewer. A wrong load was told by nothing. A reviewer also found films up to 60 % too thin without any warning with 80 nodes or fewer in one direction, where no coarser grid was solved. The check of the equations and `edge_pressure_step` were added, and the film is now always compared with a grid of half the nodes each way. Each fault is refused or has its own warning.
 
 **Decided after a result was seen:** the size of the grid and the pressure at its edge, after lightly loaded contacts were found to depend on the grid's size; the limit of `grid_error`; the preconditioner, which keeps the deflection of the node's own cell only; and the constant density of P3, P4, P5 and P8. No bound was changed.
 
