@@ -540,9 +540,11 @@ def trace_rays_3d(mesh, *, position, ray_direction, refractive_index, step_lengt
                       "(facet_normal_count)", RuntimeWarning, stacklevel=2)
     count, lean = surfaces.curved(walk)
     if count:
-        warnings.warn(f"{count} meeting(s) with a curved surface used the plane normal of a face ('facet'), up to "
-                      f"{np.degrees(lean):.2g} degrees from the curve's: the directions behind it scatter by about as much from face "
-                      "to face. Refining brings them down slowly: give surface_normals='smooth' for a curved surface", RuntimeWarning, stacklevel=2)
+        warnings.warn(f"{count} meeting(s) with a surface that looks curved (its faces turn by small angles) used the plane normal of a "
+                      f"face ('facet'), up to {np.degrees(lean):.2g} degrees from the curve's. On a curved surface the directions "
+                      "scatter by about as much from face to face, and refining helps slowly: give surface_normals='smooth' there. "
+                      "Where the shape itself is made of planes that meet at such angles, 'facet' is right and 'smooth' is wrong",
+                      RuntimeWarning, stacklevel=2)
     for k, index in medium.index.items():
         if index.nodal is not None:
             rough = _gradient_variation(walk, np.flatnonzero(medium.region == k), index.nodal)
@@ -570,6 +572,7 @@ def trace_rays_3d(mesh, *, position, ray_direction, refractive_index, step_lengt
             away = r.path_points - r.path_points[r.path_offsets[:-1]][ray]
             along = (d / size[:, None])[ray]
             np.maximum.at(bent, ray, np.linalg.norm(away - dot(away, along)[:, None]*along, axis=1))
-        report(change, bent, np.linalg.norm(finer.ray_direction - result.ray_direction, axis=1), "ray",
+        covered = np.maximum(*(np.linalg.norm(r.position - r.path_points[r.path_offsets[:-1]], axis=1) for r in (result, finer)))
+        report(change, covered, bent, np.linalg.norm(finer.ray_direction - result.ray_direction, axis=1), "ray",
                "of the most that it leaves a straight line", "direction", "halve step_length and compare again")
     return replace(result, half_step_change=readonly_copy(change))

@@ -50,6 +50,36 @@ def test_two_runs_that_end_at_one_wall_at_other_times_are_reported():
     assert len(said) == 1 and "end time" in said[0]
 
 
+def test_a_beam_that_flies_far_and_is_bent_in_a_short_field():
+    """The change is judged by the bending, not by the metre that the beam flies."""
+    def bent(steps):
+        result, said = quiet(trace_charged_particles_3d, box_mesh(1.0, 0.2, 0.2, 5, 2, 2), position=[[0.01, 0.11, 0.1]],
+                             initial_velocity=(1.0, 0, 0), particle_charge=1.0, particle_mass=1.0, time=[0.0, 0.98], check_steps=True,
+                             steps_per_interval=steps, electric_field=lambda x, t: np.stack(
+                                 [0*t, -30*(x[:, 1] - 0.1)*np.exp(-((x[:, 0] - 0.4)/0.015)**2), 0*t], 1))
+        return result.position[-1, 0, 1] - 0.11, result.half_step_change[0], said
+    right = bent(4000)[0]
+    for steps in (6, 10, 15):
+        moved, change, said = bent(steps)
+        assert abs(moved/right - 1) > 0.05 and change < 0.02 and len(said) == 1 and "size of its path" in said[0]
+    assert not bent(400)[2] and abs(bent(400)[0]/right - 1) < 0.01
+
+
+def test_a_charge_that_turns_many_times_is_judged_by_its_circle():
+    """After ten turns the straight flight is thirty times as far away as the circle is wide."""
+    result, said = quiet(trace_charged_particles_3d, box_mesh(1.0, 1.0, 1.0, 2, 2, 2), position=[[0.5, 0.5, 0.5]],
+                         initial_velocity=(0.1, 0, 0), particle_charge=1.0, particle_mass=1.0, time=[0.0, 20.5*math.pi],
+                         magnetic_flux_density=(0, 0, 1.0), steps_per_interval=300, check_steps=True)
+    assert 0.02 < result.half_step_change[0]/0.2 < 0.4 and len(said) == 1
+
+
+def test_a_free_flight_is_not_judged_by_its_rounding():
+    result, said = quiet(trace_charged_particles_3d, box_mesh(1.0, 1.0, 1.0, 2, 2, 2), position=[[0.013, 0.31, 0.27]],
+                         initial_velocity=(0.31, 0.17, 0.23), particle_charge=1.0, particle_mass=1.0, time=[0.0, 0.7, 2.1],
+                         steps_per_interval=7, check_steps=True)
+    assert not said and result.half_step_change[0] < 1e-12
+
+
 def test_a_sphere_in_a_shaken_flow():
     def run(steps):
         return quiet(trace_drag_particles_3d, box_mesh(1.0, 1.0, 1.0, 2, 2, 2), position=[[0.5, 0.5, 0.5]], initial_velocity=(0, 0, 0),
@@ -124,3 +154,14 @@ def test_plane_normals_on_a_curved_surface_are_reported(back, curved):
     said = quiet(trace_rays_3d, glass(back), **options)[1]
     assert ["curved surface" in text and "surface_normals='smooth'" in text for text in said] == [True]*curved
     assert not quiet(trace_rays_3d, glass(back), surface_normals="smooth", **options)[1]
+
+
+def test_planes_that_meet_at_a_shallow_angle_are_reported_with_the_exception():
+    """A low roof looks like a coarse curve; its plane normals are exact, and the warning says so."""
+    slope = 0.1
+    result, said = quiet(trace_rays_3d, glass(lambda x, y: 0.7 - slope*np.abs(x)), position=[[0.44, 0.42, 0.01], [0.56, 0.61, 0.01]],
+                         ray_direction=(0, 0, 1), refractive_index={"air": 1.0, "glass": 1.5})
+    lean = math.atan(slope)
+    turned = math.asin(1.5*math.sin(lean)) - lean
+    assert np.abs(result.ray_direction[:, 0]) == pytest.approx(math.sin(turned), rel=1e-9)
+    assert len(said) == 1 and "'facet' is right and 'smooth' is wrong" in said[0]
