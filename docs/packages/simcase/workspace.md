@@ -1018,6 +1018,15 @@ tetrahedra, nodes, memory and time of the selected study at the mesh settings sh
 server's limits (for a sweep, the largest point and the time of all of them), or for the refusal the run
 would give before meshing.
 
+**Compare with twice the size** asks the same at the run's size and at twice it, in one request: the CAD worker reads the
+model once for both, so the two take about as long as one estimate (about 7 s on NIST FTC-11 against about 11 s asked
+one at a time), and the request shows in the status bar with Stop. Each size gets its line. When the larger size's
+tetrahedra are under 90 % of the smaller's, the page says by how much and offers **Use** that size, which fills the mesh
+size; otherwise it says that the curved surfaces set the mesh here and a larger size changes little (on NIST FTC-11 the
+estimate at 4 mm is larger than at 2 mm, and the meshes have about the same count). It never suggests a size from
+the estimate's direction alone. A size the run would refuse is named with its reason, and the sizes are then not
+compared.
+
 **Sweep results.** *Results* lists a sweep run under *Study runs* with the others. It says how many points
 finished, were refused or were cancelled, plots one summary value (chosen from every name the points
 have, with its unit) against the parameter, a refused point breaking the line, and lists the points: the
