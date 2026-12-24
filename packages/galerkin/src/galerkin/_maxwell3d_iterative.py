@@ -67,6 +67,6 @@ class IterativeFactor:
             raise ValueError(f"GMRES stopped after {count} iterations at a relative residual of {residual:.3e}, above "
                              f"relative_tolerance ({self.tolerance:.1e}), on {len(b):,} free edges; no field is "
                              "returned and the cause was not determined. Use solver=\"direct\", which needs more "
-                             "memory: near 100,000 free edges its measured peak was 2.6 GiB for a waveguide and "
-                             "6.1 GiB for a cube")
+                             "memory: near 100,000 free edges its measured peak was 1.2 GiB for a waveguide and "
+                             "1.4 GiB for a cube")
         return x
