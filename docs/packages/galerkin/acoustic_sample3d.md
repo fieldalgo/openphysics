@@ -154,5 +154,5 @@ The criteria were fixed before the runs they judge; those of B11 to B17 after re
 - Registered, not met: for foam beside wool the absorption from opposite sides was to differ by more than 5 %; it differs by 0.9 %. The two pockets of B11 replaced that sample; there the two sides differ by a factor of 2.
 - B14 rests on the code reviewer's reference: a half sphere on a hard floor is, with its image, a fluid sphere under the wave and its image, which has an exact series. The reviewer also found the wrong numbers without a warning that B15 and B17 are about.
 - Without an absorber the absorbed power is zero to rounding, which holds for any wave and is no evidence.
-- Thirty-five errors put into the code each fail a check.
+- Forty-five errors put into the code each fail a check.
 - No measurement was compared.
