@@ -458,9 +458,8 @@ limit, except M 5 adiabatic at the finest level: 1.25, because the hot wall rais
 The tests assert the met clauses only; the assertions of the unmet ones are kept outside the test suite.
 
 **Study runs, not in the test suite.** The test suite keeps the cheaper levels: W1 and P1 at h = 1/40 and 1/80, V1 at
-n = 32 → 64 (one n = 128 case), K1 on a channel of nx = 100, Q1 at h = 0.1, X1 at n = 50 and 100, R2 and R3 at
-h = 1/100 → 1/200, B1 at h = 1/400. The finest levels in the table above (W1, P1 at 1/160; V1 at 128 on the perturbed
-mesh and with the limiter; K1 at nx = 200; Q1 at h = 0.05; X1 at n = 200; R2 and R3 at 1/400) and the five-period V1 run are study runs with the stage-1
+n = 32 → 64, K1 on a channel of nx = 100, Q1 at h = 0.1, X1 at n = 50 and 100, R2 and R3 at
+h = 1/100 → 1/200, B1 at h = 1/400. The finest levels in the table above (W1, P1 at 1/160; V1 at 128; K1 at nx = 200; Q1 at h = 0.05; X1 at n = 200; R2 and R3 at 1/400) and the five-period V1 run are study runs with the stage-1
 code; their numbers are those above.
 
 ### Velocity inlet validation
