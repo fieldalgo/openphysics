@@ -229,6 +229,79 @@ fn shape_test_23(xyz: &[P3], v1: [u32; 4], v2: [u32; 4], cand: &[[u32; 4]; 3]) -
     accept_shapes(&os, &ns)
 }
 
+/// A side of a tetrahedron as `State::cavity` reads it: the face wound inward, the tetrahedron
+/// across it, whether it is a subfacet, whether it is one of the 2D cavity, and the sign of the
+/// point against it once asked for.
+struct Side {
+    f: [u32; 3],
+    u: u32,
+    sub: bool,
+    plane: bool,
+    o: Option<i8>,
+}
+
+/// Sets of tetrahedra for one search at a time, without hashing: a mark counts only when it
+/// carries the number of the search under way.
+#[derive(Default)]
+struct Marks {
+    now: u32,
+    /// by tetrahedron: the search that took it and its place in that search's list
+    at: Vec<(u32, u32)>,
+    /// by tetrahedron: the search that found the point outside its circumsphere
+    out: Vec<u32>,
+    /// the tetrahedra taken, in the order they were, with their sides and whether they are in
+    /// the cavity the search ended with
+    list: Vec<u32>,
+    sides: Vec<[Side; 4]>,
+    within: Vec<bool>,
+}
+
+impl Marks {
+    fn begin(&mut self, n: usize) {
+        if self.now == u32::MAX {
+            *self = Marks::default();
+        }
+        self.now += 1;
+        if self.at.len() < n {
+            self.at.resize(n, (0, 0));
+            self.out.resize(n, 0);
+        }
+        self.list.clear();
+        self.sides.clear();
+        self.within.clear();
+    }
+
+    fn take(&mut self, t: u32, sides: [Side; 4]) {
+        self.at[t as usize] = (self.now, self.list.len() as u32);
+        self.list.push(t);
+        self.sides.push(sides);
+        self.within.push(true);
+    }
+
+    /// Whether the cavity holds u.
+    fn holds(&self, u: u32) -> bool {
+        u != NONE && self.slot(u).is_some_and(|i| self.within[i])
+    }
+
+    /// The sides the cavity has on its boundary.
+    fn boundary(&self) -> impl Iterator<Item = &Side> {
+        self.sides.iter().zip(&self.within).filter(|(_, w)| **w).flat_map(|(s, _)| s).filter(|s| !self.holds(s.u))
+    }
+
+    fn slot(&self, t: u32) -> Option<usize> {
+        let (search, i) = self.at[t as usize];
+        (search == self.now).then_some(i as usize)
+    }
+
+    fn is_out(&self, t: u32) -> bool {
+        self.out[t as usize] == self.now
+    }
+
+    fn set_out(&mut self, t: u32) {
+        self.out[t as usize] = self.now;
+    }
+}
+
 struct State<'a> {
     g: MixedPoints,
     cx: Complex,
@@ -297,6 +370,7 @@ struct State<'a> {
     off_failed: std::collections::HashSet<[u32; 4]>,
     /// State::cavity stops growing past this many tetrahedra (usize::MAX but in off_locked)
     cav_limit: usize,
+    marks: Marks,
     /// no tetrahedron, subfacet or subsegment shorter than this (FLOOR_REL times the input's
     /// bounding-box diagonal) is split: refinement towards a small input angle stops here
     /// instead of at rounding
@@ -1224,7 +1298,7 @@ impl State<'_> {
                             let w = self.cx.tets[u as usize];
                             self.orient(w) > 0
                         });
-                        if ok && star.iter().map(|&u| self.min_dihedral(u)).fold(180.0, f64::min) > base + 1e-9
+                        if ok && star.iter().all(|&u| self.min_dihedral(u) > base + 1e-9)
                             && star.iter().all(|&u| self.tet_rho(u) <= rcap) {
                             done = true;
                             break;
@@ -1407,7 +1481,7 @@ impl State<'_> {
                 if settled.contains(&v) || !self.movable(v) {
                     continue;
                 }
-                let star: Vec<u32> = self.cx.star[v as usize].iter().copied()
+                let mut star: Vec<u32> = self.cx.star[v as usize].iter().copied()
                     .filter(|&u| self.cx.alive[u as usize]).collect();
                 if star.is_empty() || star.iter().any(|&u| !self.inside[u as usize]) {
                     continue;
@@ -1444,19 +1518,24 @@ impl State<'_> {
                         let mut c = at;
                         c[k % 3] += if k < 3 { step } else { -step };
                         self.set_volume_point(v, c);
-                        let ok = star.iter().all(|&u| {
-                            let x = self.cx.tets[u as usize];
-                            self.orient(x) > 0
-                        });
-                        if ok {
-                            let (q, d) = measure(self);
-                            let s = score(q, d);
-                            if s > best + 1e-12 && q >= qkeep && d >= dkeep
-                                && star.iter().all(|&u| self.tet_rho(u) <= rcap) {
-                                best = s;
-                                at = c;
-                                improved = true;
+                        // the least q and angle over the star only fall as tetrahedra are read, so
+                        // the first that is too poor settles it; it is read first the next time
+                        let (mut q, mut d) = (1.0f64, 180.0f64);
+                        let poor = star.iter().position(|&u| {
+                            q = q.min(self.tet_q(u));
+                            if q < qkeep || score(q, d) <= best + 1e-12 {
+                                return true;
                             }
+                            d = d.min(self.min_dihedral(u));
+                            d < dkeep || score(q, d) <= best + 1e-12
+                        });
+                        if let Some(i) = poor {
+                            star.swap(0, i);
+                        } else if star.iter().all(|&u| self.orient(self.cx.tets[u as usize]) > 0)
+                            && star.iter().all(|&u| self.tet_rho(u) <= rcap) {
+                            best = score(q, d);
+                            at = c;
+                            improved = true;
                         }
                         self.set_volume_point(v, at);
                     }
@@ -3194,9 +3273,31 @@ impl State<'_> {
     /// closure): tetrahedra whose circumspheres contain p, reached across faces that are
     /// not subfacets, or across the subfacets of `plane` (p's 2D cavity).
     fn cavity(&mut self, p: u32, seeds: &[u32], plane: &[[u32; 3]]) -> Vec<u32> {
-        let mut inc: HashMap<u32, ()> = HashMap::new();
-        let mut list: Vec<u32> = Vec::new();
-        let mut stack: Vec<u32> = Vec::new();
+        let mut marks = std::mem::take(&mut self.marks);
+        marks.begin(self.cx.tets.len());
+        let list = self.cavity_with(&mut marks, p, seeds, plane);
+        self.marks = marks;
+        #[cfg(test)]
+        self.check_cavity(p, seeds, plane, &list);
+        list
+    }
+
+    /// The four sides of tetrahedron t.
+    fn sides(&self, t: u32, plane: &[[u32; 3]]) -> [Side; 4] {
+        let v = self.cx.tets[t as usize];
+        std::array::from_fn(|i| {
+            let f = face(&v, i);
+            let k = key(f);
+            Side { f, u: self.cx.neighbor(t, &k), sub: self.sub.contains_key(&k), plane: plane.contains(&k), o: None }
+        })
+    }
+
+    /// The sign of p against the side, computed once.
+    fn side_sign(&mut self, s: &mut Side, p: u32) -> i8 {
+        *s.o.get_or_insert_with(|| self.orient([s.f[0], s.f[1], s.f[2], p]))
+    }
+
+    fn cavity_with(&mut self, marks: &mut Marks, p: u32, seeds: &[u32], plane: &[[u32; 3]]) -> Vec<u32> {
         // the tetrahedra on both sides of every subfacet the 2D cavity replaces belong to the
         // cavity whether or not the search below reaches them
         let mut all: Vec<u32> = seeds.to_vec();
@@ -3205,37 +3306,40 @@ impl State<'_> {
                 all.extend(o.iter().copied().filter(|&t| t != NONE && self.inside[t as usize]));
             }
         }
-        let seeds: &[u32] = &all;
-        for &s in seeds {
-            if inc.insert(s, ()).is_none() {
-                list.push(s);
-                stack.push(s);
+        for s in all {
+            if marks.slot(s).is_none() {
+                marks.take(s, self.sides(s, plane));
             }
         }
-        while let Some(t) = stack.pop() {
-            if list.len() > self.cav_limit {
-                return list;
+        // the seeds are the first of the list
+        let n_seeds = marks.list.len();
+        let mut stack: Vec<usize> = (0..n_seeds).collect();
+        while let Some(at) = stack.pop() {
+            if marks.list.len() > self.cav_limit {
+                return marks.list.clone();
             }
-            let v = self.cx.tets[t as usize];
             for i in 0..4 {
-                let k = key(face(&v, i));
-                let u = self.cx.neighbor(t, &k);
-                if u == NONE || inc.contains_key(&u) {
+                let u = marks.sides[at][i].u;
+                if u == NONE || marks.slot(u).is_some() {
                     continue;
                 }
-                let take = if self.sub.contains_key(&k) {
-                    plane.contains(&k)
+                let take = if marks.sides[at][i].sub {
+                    marks.sides[at][i].plane
                 } else {
                     // only across a face that p sees from t's side: the cavity grows away from
                     // p and never around a constraint's edge to its far side
-                    let f = face(&v, i);
-                    let w = self.cx.tets[u as usize];
-                    self.orient([f[0], f[1], f[2], p]) >= 0 && self.g.insphere_sos([w[0], w[1], w[2], w[3], p]) > 0
+                    !marks.is_out(u) && self.side_sign(&mut marks.sides[at][i], p) >= 0 && {
+                        let w = self.cx.tets[u as usize];
+                        let holds = self.g.insphere_sos([w[0], w[1], w[2], w[3], p]) > 0;
+                        if !holds {
+                            marks.set_out(u);
+                        }
+                        holds
+                    }
                 };
                 if take {
-                    inc.insert(u, ());
-                    list.push(u);
-                    stack.push(u);
+                    stack.push(marks.list.len());
+                    marks.take(u, self.sides(u, plane));
                 }
             }
         }
@@ -3243,134 +3347,103 @@ impl State<'_> {
         // e.g. on its circumcircle with the perturbation leaving it outside) would make a
         // flat or inverted tetrahedron. Grow the cavity across such faces while they are not
         // constraints; the insertion still checks every new tetrahedron.
-        let mut grown = true;
-        let mut rounds = 0;
-        while grown && rounds < 64 {
-            grown = false;
-            rounds += 1;
-            let mut add: Vec<u32> = Vec::new();
-            for &t in &list {
-                let v = self.cx.tets[t as usize];
+        for _ in 0..64 {
+            let before = marks.list.len();
+            for at in 0..before {
                 for i in 0..4 {
-                    let f = face(&v, i);
-                    let k = key(f);
-                    if f.contains(&p) || plane.contains(&k) || self.sub.contains_key(&k) {
+                    let s = &marks.sides[at][i];
+                    let u = s.u;
+                    if u == NONE || s.plane || s.sub || marks.slot(u).is_some() || s.f.contains(&p) {
                         continue;
                     }
-                    let u = self.cx.neighbor(t, &k);
-                    if u == NONE || inc.contains_key(&u) || add.contains(&u) {
-                        continue;
-                    }
-                    if self.orient([f[0], f[1], f[2], p]) <= 0 {
-                        add.push(u);
+                    if self.side_sign(&mut marks.sides[at][i], p) <= 0 {
+                        marks.take(u, self.sides(u, plane));
                     }
                 }
             }
-            for u in add {
-                inc.insert(u, ());
-                list.push(u);
-                grown = true;
+            if marks.list.len() == before {
+                break;
             }
         }
         // Not around a constraint: where the cavity holds both sides of a subfacet outside
         // the 2D cavity, the side p does not lie on is hidden from p by that subfacet; drop it
         // and keep what the seeds still reach without it
         loop {
-            let mut hidden: Vec<u32> = Vec::new();
-            for &t in &list {
-                let v = self.cx.tets[t as usize];
+            let mut hidden: Vec<usize> = Vec::new();
+            for at in n_seeds..marks.list.len() {
+                if !marks.within[at] {
+                    continue;
+                }
                 for i in 0..4 {
-                    let f = face(&v, i);
-                    let k = key(f);
-                    if !self.sub.contains_key(&k) || plane.contains(&k) || seeds.contains(&t) {
-                        continue;
-                    }
-                    let u = self.cx.neighbor(t, &k);
-                    if u == NONE || !inc.contains_key(&u) {
+                    let s = &marks.sides[at][i];
+                    if !s.sub || s.plane || !marks.holds(s.u) {
                         continue;
                     }
                     // f is wound inward for t: p strictly on the other side means t is hidden;
                     // p in f's plane (a coplanar subfacet across a subsegment, outside the 2D
                     // cavity) means both sides stay as they are
-                    if self.orient([f[0], f[1], f[2], p]) <= 0 {
-                        hidden.push(t);
+                    if self.side_sign(&mut marks.sides[at][i], p) <= 0 {
+                        hidden.push(at);
                     }
                 }
             }
             if hidden.is_empty() {
                 break;
             }
-            for t in &hidden {
-                inc.remove(t);
+            for at in hidden {
+                marks.within[at] = false;
             }
-            let mut keep: HashMap<u32, ()> = HashMap::new();
-            let mut st: Vec<u32> = seeds.iter().copied().filter(|t| inc.contains_key(t)).collect();
-            for &t in &st {
-                keep.insert(t, ());
-            }
-            while let Some(t) = st.pop() {
-                let v = self.cx.tets[t as usize];
-                for i in 0..4 {
-                    let k = key(face(&v, i));
-                    if self.sub.contains_key(&k) && !plane.contains(&k) {
+            let mut keep = vec![false; marks.list.len()];
+            let mut st: Vec<usize> = (0..n_seeds).collect();
+            keep[..n_seeds].fill(true);
+            while let Some(at) = st.pop() {
+                for s in &marks.sides[at] {
+                    if (s.sub && !s.plane) || !marks.holds(s.u) {
                         continue;
                     }
-                    let u = self.cx.neighbor(t, &k);
-                    if u != NONE && inc.contains_key(&u) && !keep.contains_key(&u) {
-                        keep.insert(u, ());
-                        st.push(u);
+                    let j = marks.slot(s.u).unwrap();
+                    if !keep[j] {
+                        keep[j] = true;
+                        st.push(j);
                     }
                 }
             }
-            inc = keep;
-            list.retain(|t| inc.contains_key(t));
+            marks.within = keep;
         }
         // ... and shrink it where it cannot grow: a tetrahedron (not a seed, which holds p)
         // with a boundary face p does not see strictly leaves the cavity (e.g. p on the
         // hull's plane, beyond a coplanar hull face); repeat, since that exposes its other
         // faces. What remains is star-shaped from p unless a seed is blocked, which the
         // insertion then refuses.
-        // tetrahedra on the subfacets the 2D cavity replaces stay (as seeds do): dropping one
-        // would leave its old face open on that side of the facet
-        let mut seedset: std::collections::HashSet<u32> = seeds.iter().copied().collect();
-        for k in plane {
-            if let Some(o) = self.cx.face_tets(k) {
-                seedset.extend(o.iter().copied().filter(|&t| t != NONE && self.inside[t as usize] && inc.contains_key(&t)));
-            }
-        }
+        // tetrahedra on the subfacets the 2D cavity replaces stay (they are among the seeds):
+        // dropping one would leave its old face open on that side of the facet
         loop {
-            let mut drop: Vec<u32> = Vec::new();
-            for &t in &list {
-                if seedset.contains(&t) {
+            let mut drop: Vec<usize> = Vec::new();
+            for at in n_seeds..marks.list.len() {
+                if !marks.within[at] {
                     continue;
                 }
-                let v = self.cx.tets[t as usize];
-                let blocked = (0..4).any(|i| {
-                    let f = face(&v, i);
-                    let k = key(f);
-                    if f.contains(&p) || plane.contains(&k) {
-                        return false;
-                    }
-                    let u = self.cx.neighbor(t, &k);
-                    if u != NONE && inc.contains_key(&u) {
-                        return false;
+                for i in 0..4 {
+                    let s = &marks.sides[at][i];
+                    if s.plane || marks.holds(s.u) || s.f.contains(&p) {
+                        continue;
                     }
                     // after the growth above, only hull faces, constraints and faces of
                     // tetrahedra this loop removed can be left unseen
-                    self.orient([f[0], f[1], f[2], p]) <= 0
-                });
-                if blocked {
-                    drop.push(t);
+                    if self.side_sign(&mut marks.sides[at][i], p) <= 0 {
+                        drop.push(at);
+                        break;
+                    }
                 }
             }
             if drop.is_empty() {
                 break;
             }
-            for t in drop {
-                inc.remove(&t);
+            for at in drop {
+                marks.within[at] = false;
             }
-            list.retain(|t| inc.contains_key(t));
         }
+        let mut list: Vec<u32> = marks.list.iter().zip(&marks.within).filter_map(|(&t, &w)| w.then_some(t)).collect();
         list.sort_unstable();
         list
     }
@@ -3428,39 +3501,31 @@ impl State<'_> {
         self.insert(p, &cav, &plane)
     }
 
-    /// The constraint faces and edges on the boundary of a cavity that p encroaches.
-    fn encroached_by(&mut self, p: u32, cav: &[u32]) -> (Vec<[u32; 3]>, Vec<(u32, u32)>) {
-        let set: std::collections::HashSet<u32> = cav.iter().copied().collect();
-        let (mut fs, mut es) = (Vec::new(), Vec::new());
-        let m = self.g.view();
-        for &t in cav {
-            let v = self.cx.tets[t as usize];
-            for i in 0..4 {
-                let f = face(&v, i);
-                let k = key(f);
-                let u = self.cx.neighbor(t, &k);
-                if u != NONE && set.contains(&u) {
-                    if self.sub.contains_key(&k) {
-                        fs.push(k); // a subfacet with the cavity on both sides: p would swallow it
-                    }
-                    continue;
-                }
-                if self.sub.contains_key(&k) && m.equatorial_sign(m.from_id(p), m.from_id(k[0]), m.from_id(k[1]), m.from_id(k[2])) < 0 {
-                    fs.push(k);
-                }
-                for j in 0..3 {
-                    let e = ekey(k[j], k[(j + 1) % 3]);
-                    if self.seg.contains_key(&e) && m.in_diametral_ball(m.from_id(p), m.from_id(e.0), m.from_id(e.1)) {
-                        es.push(e);
-                    }
-                }
-            }
-        }
-        fs.sort_unstable();
-        fs.dedup();
+    /// The first (lowest) subsegment on the boundary of the cavity just found by `cavity` whose
+    /// diametral ball holds p.
+    fn encroached_segment(&self, p: u32) -> Option<(u32, u32)> {
+        let mut es: Vec<(u32, u32)> = self.marks.boundary()
+            .flat_map(|s| [ekey(s.f[0], s.f[1]), ekey(s.f[1], s.f[2]), ekey(s.f[2], s.f[0])])
+            .filter(|e| self.seg.contains_key(e)).collect();
         es.sort_unstable();
         es.dedup();
-        (fs, es)
+        let m = self.g.view();
+        es.into_iter().find(|e| m.in_diametral_ball(m.from_id(p), m.from_id(e.0), m.from_id(e.1)))
+    }
+
+    /// The subfacets that p encroaches in the cavity just found by `cavity`: those on its
+    /// boundary whose equatorial balls hold p, and those with the cavity on both sides, which p
+    /// would swallow.
+    fn encroached_subfacets(&self, p: u32) -> Vec<[u32; 3]> {
+        let m = self.g.view();
+        let c = &self.marks;
+        let mut fs: Vec<[u32; 3]> = c.sides.iter().zip(&c.within).filter(|(_, w)| **w).flat_map(|(s, _)| s)
+            .filter(|s| s.sub).map(|s| (key(s.f), s.u))
+            .filter(|(k, u)| c.holds(*u) || m.equatorial_sign(m.from_id(p), m.from_id(k[0]), m.from_id(k[1]), m.from_id(k[2])) < 0)
+            .map(|(k, _)| k).collect();
+        fs.sort_unstable();
+        fs.dedup();
+        fs
     }
 
     /// Replaces the cavity by the tetrahedra joining p to its boundary faces, and the
@@ -3897,8 +3962,7 @@ impl State<'_> {
         }
         let seeds: Vec<u32> = plane.iter().flat_map(|k| self.cx.face_tets(k).unwrap()).filter(|&t| t != NONE).collect();
         let cav = self.cavity(p, &seeds, &plane);
-        let (_, es) = self.encroached_by(p, &cav);
-        if let Some(&e) = es.first() {
+        if let Some(e) = self.encroached_segment(p) {
             self.drop_point(p);
             self.stats.rejected += 1;
             let rc = dot(&sub3(&o, &x[0]), &sub3(&o, &x[0])).sqrt();
@@ -4071,8 +4135,7 @@ impl State<'_> {
                 self.drop_point(p);
                 continue;
             }
-            let (fs, es) = self.encroached_by(p, &cav);
-            if !fs.is_empty() || !es.is_empty() {
+            if self.encroached_segment(p).is_some() || !self.encroached_subfacets(p).is_empty() {
                 self.drop_point(p);
                 continue;
             }
@@ -4182,18 +4245,20 @@ impl State<'_> {
             }
         }
         let cav = self.cavity(p, &[found], &[]);
-        let (fs, es) = self.encroached_by(p, &cav);
-        if !fs.is_empty() || !es.is_empty() {
-            // the circumcentre encroaches: split what it encroaches (subsegments first)
+        // the circumcentre encroaches: split what it encroaches (subsegments first)
+        if let Some(e) = self.encroached_segment(p) {
             self.drop_point(p);
             self.stats.rejected += 1;
-            if let Some(&e) = es.first() {
-                if self.segment_exempt_r(e, rt / 2.0) {
-                    self.stats.exempt += 1;
-                    return Ok(());
-                }
-                return self.split_segment(e);
+            if self.segment_exempt_r(e, rt / 2.0) {
+                self.stats.exempt += 1;
+                return Ok(());
             }
+            return self.split_segment(e);
+        }
+        let fs = self.encroached_subfacets(p);
+        if !fs.is_empty() {
+            self.drop_point(p);
+            self.stats.rejected += 1;
             if !fs.iter().any(|k| self.locked_sub(k)) && (self.subfacet_exempt_r(fs[0], rt / std::f64::consts::SQRT_2)
                 || v.iter().any(|&x| self.small_angle(x, &fs[0]))) && self.off_locked(t, fs[0])? {
                 return Ok(());
@@ -4219,6 +4284,223 @@ impl State<'_> {
         }
         self.stats.volume_points += 1;
         Ok(())
+    }
+}
+
+#[cfg(test)]
+thread_local! {
+    /// Cavities checked, those with a subfacet p encroaches, and those with a subsegment.
+    static CHECKED: std::cell::Cell<[u32; 3]> = const { std::cell::Cell::new([0; 3]) };
+}
+
+/// The cavity search and the encroachment tests as they are defined, with hashed sets and every
+/// face looked up when it is read: the tests hold each cavity of each refinement against them.
+#[cfg(test)]
+impl State<'_> {
+    fn check_cavity(&mut self, p: u32, seeds: &[u32], plane: &[[u32; 3]], list: &[u32]) {
+        let plain = self.plain_cavity(p, seeds, plane);
+        assert_eq!(list, plain);
+        if list.len() > self.cav_limit {
+            return; // given up: the callers read no more of it
+        }
+        let (fs, es) = self.plain_encroached(p, list);
+        assert_eq!(self.encroached_subfacets(p), fs);
+        assert_eq!(self.encroached_segment(p), es.first().copied());
+        let [n, f, e] = CHECKED.get();
+        CHECKED.set([n + 1, f + !fs.is_empty() as u32, e + !es.is_empty() as u32]);
+    }
+
+    fn plain_cavity(&mut self, p: u32, seeds: &[u32], plane: &[[u32; 3]]) -> Vec<u32> {
+        let mut inc: HashMap<u32, ()> = HashMap::new();
+        let mut list: Vec<u32> = Vec::new();
+        let mut stack: Vec<u32> = Vec::new();
+        let mut all: Vec<u32> = seeds.to_vec();
+        for k in plane {
+            if let Some(o) = self.cx.face_tets(k) {
+                all.extend(o.iter().copied().filter(|&t| t != NONE && self.inside[t as usize]));
+            }
+        }
+        let seeds: &[u32] = &all;
+        for &s in seeds {
+            if inc.insert(s, ()).is_none() {
+                list.push(s);
+                stack.push(s);
+            }
+        }
+        while let Some(t) = stack.pop() {
+            if list.len() > self.cav_limit {
+                return list;
+            }
+            let v = self.cx.tets[t as usize];
+            for i in 0..4 {
+                let k = key(face(&v, i));
+                let u = self.cx.neighbor(t, &k);
+                if u == NONE || inc.contains_key(&u) {
+                    continue;
+                }
+                let take = if self.sub.contains_key(&k) {
+                    plane.contains(&k)
+                } else {
+                    let f = face(&v, i);
+                    let w = self.cx.tets[u as usize];
+                    self.orient([f[0], f[1], f[2], p]) >= 0 && self.g.insphere_sos([w[0], w[1], w[2], w[3], p]) > 0
+                };
+                if take {
+                    inc.insert(u, ());
+                    list.push(u);
+                    stack.push(u);
+                }
+            }
+        }
+        let mut grown = true;
+        let mut rounds = 0;
+        while grown && rounds < 64 {
+            grown = false;
+            rounds += 1;
+            let mut add: Vec<u32> = Vec::new();
+            for &t in &list {
+                let v = self.cx.tets[t as usize];
+                for i in 0..4 {
+                    let f = face(&v, i);
+                    let k = key(f);
+                    if f.contains(&p) || plane.contains(&k) || self.sub.contains_key(&k) {
+                        continue;
+                    }
+                    let u = self.cx.neighbor(t, &k);
+                    if u == NONE || inc.contains_key(&u) || add.contains(&u) {
+                        continue;
+                    }
+                    if self.orient([f[0], f[1], f[2], p]) <= 0 {
+                        add.push(u);
+                    }
+                }
+            }
+            for u in add {
+                inc.insert(u, ());
+                list.push(u);
+                grown = true;
+            }
+        }
+        loop {
+            let mut hidden: Vec<u32> = Vec::new();
+            for &t in &list {
+                let v = self.cx.tets[t as usize];
+                for i in 0..4 {
+                    let f = face(&v, i);
+                    let k = key(f);
+                    if !self.sub.contains_key(&k) || plane.contains(&k) || seeds.contains(&t) {
+                        continue;
+                    }
+                    let u = self.cx.neighbor(t, &k);
+                    if u == NONE || !inc.contains_key(&u) {
+                        continue;
+                    }
+                    if self.orient([f[0], f[1], f[2], p]) <= 0 {
+                        hidden.push(t);
+                    }
+                }
+            }
+            if hidden.is_empty() {
+                break;
+            }
+            for t in &hidden {
+                inc.remove(t);
+            }
+            let mut keep: HashMap<u32, ()> = HashMap::new();
+            let mut st: Vec<u32> = seeds.iter().copied().filter(|t| inc.contains_key(t)).collect();
+            for &t in &st {
+                keep.insert(t, ());
+            }
+            while let Some(t) = st.pop() {
+                let v = self.cx.tets[t as usize];
+                for i in 0..4 {
+                    let k = key(face(&v, i));
+                    if self.sub.contains_key(&k) && !plane.contains(&k) {
+                        continue;
+                    }
+                    let u = self.cx.neighbor(t, &k);
+                    if u != NONE && inc.contains_key(&u) && !keep.contains_key(&u) {
+                        keep.insert(u, ());
+                        st.push(u);
+                    }
+                }
+            }
+            inc = keep;
+            list.retain(|t| inc.contains_key(t));
+        }
+        let mut seedset: std::collections::HashSet<u32> = seeds.iter().copied().collect();
+        for k in plane {
+            if let Some(o) = self.cx.face_tets(k) {
+                seedset.extend(o.iter().copied().filter(|&t| t != NONE && self.inside[t as usize] && inc.contains_key(&t)));
+            }
+        }
+        loop {
+            let mut drop: Vec<u32> = Vec::new();
+            for &t in &list {
+                if seedset.contains(&t) {
+                    continue;
+                }
+                let v = self.cx.tets[t as usize];
+                let blocked = (0..4).any(|i| {
+                    let f = face(&v, i);
+                    let k = key(f);
+                    if f.contains(&p) || plane.contains(&k) {
+                        return false;
+                    }
+                    let u = self.cx.neighbor(t, &k);
+                    if u != NONE && inc.contains_key(&u) {
+                        return false;
+                    }
+                    self.orient([f[0], f[1], f[2], p]) <= 0
+                });
+                if blocked {
+                    drop.push(t);
+                }
+            }
+            if drop.is_empty() {
+                break;
+            }
+            for t in drop {
+                inc.remove(&t);
+            }
+            list.retain(|t| inc.contains_key(t));
+        }
+        list.sort_unstable();
+        list
+    }
+
+    fn plain_encroached(&mut self, p: u32, cav: &[u32]) -> (Vec<[u32; 3]>, Vec<(u32, u32)>) {
+        let set: std::collections::HashSet<u32> = cav.iter().copied().collect();
+        let (mut fs, mut es) = (Vec::new(), Vec::new());
+        let m = self.g.view();
+        for &t in cav {
+            let v = self.cx.tets[t as usize];
+            for i in 0..4 {
+                let f = face(&v, i);
+                let k = key(f);
+                let u = self.cx.neighbor(t, &k);
+                if u != NONE && set.contains(&u) {
+                    if self.sub.contains_key(&k) {
+                        fs.push(k); // a subfacet with the cavity on both sides: p would swallow it
+                    }
+                    continue;
+                }
+                if self.sub.contains_key(&k) && m.equatorial_sign(m.from_id(p), m.from_id(k[0]), m.from_id(k[1]), m.from_id(k[2])) < 0 {
+                    fs.push(k);
+                }
+                for j in 0..3 {
+                    let e = ekey(k[j], k[(j + 1) % 3]);
+                    if self.seg.contains_key(&e) && m.in_diametral_ball(m.from_id(p), m.from_id(e.0), m.from_id(e.1)) {
+                        es.push(e);
+                    }
+                }
+            }
+        }
+        fs.sort_unstable();
+        fs.dedup();
+        es.sort_unstable();
+        es.dedup();
+        (fs, es)
     }
 }
 
@@ -4506,6 +4788,7 @@ pub fn refine(plc: &crate::plc::Plc, b: &mut Boundary, opt: RefineOptions, seeds
         pileup: None,
         off_failed: std::collections::HashSet::new(),
         cav_limit: usize::MAX,
+        marks: Marks::default(),
         floor: 0.0,
         _p: std::marker::PhantomData,
     };
@@ -5003,6 +5286,20 @@ mod tests {
             let (some, all) = (run(h, false), run(h, true));
             assert!(all.2[0] > 0 && all.2[1] > 0);
             assert!(some == all, "h {h}: {:?} {:?}", some.2, all.2);
+        }
+    }
+
+    /// Every cavity of a refinement, and what a point encroaches there, are those of the plain
+    /// search (`check_cavity`, which runs in every test of this file).
+    #[test]
+    fn cavities_are_those_of_the_plain_search() {
+        for (plc, h) in [(cube(1.0), 0.1), (wedge(), 0.1)] {
+            CHECKED.set([0; 3]);
+            let mut b = crate::facetrec::recover_boundary(&plc, 60).unwrap();
+            let opt = RefineOptions { h, alpha: 1.0, ratio: 2.0, protect: true, max_points: 1_000_000, threads: 1 };
+            refine(&plc, &mut b, opt, &[], &[], &[], None).unwrap();
+            let [n, faces, edges] = CHECKED.get();
+            assert!(n > 1000 && faces > 100 && edges > 100, "{n} cavities, {faces} and {edges} encroached");
         }
     }
 
