@@ -91,3 +91,23 @@ def test_other_limit_refusals_are_unchanged(native, monkeypatch):
     _, refusal = cad_mesh.limits_before_meshing(prepared_of("box_in_box", 2.0), (cad_limits.solve_kinds(None), 0))
     assert refusal["params"]["reason"] == "memory"
     assert not {"whole", "h_mm", "curve_tolerance_mm"} & set(refusal["params"])
+
+
+def test_the_count_route_counts_without_meshing(native, monkeypatch):
+    doc = dict(D.CASES["box_in_box"](), version=7, materials=[], bodies=[], interfaces=[], files=[])
+    meshed = []
+    monkeypatch.setattr(cad_mesh, "mesh", lambda *a, **k: meshed.append(a) or pytest.fail("count meshed"))
+    within = cad_mesh.count(copy.deepcopy(doc), 2.0)
+    assert within["ok"] and within["whole"] is True and within["margin"] == cad_mesh.MESH_OVER_ESTIMATE
+    assert within["limit"] == cad_mesh.DEFAULT_ELEMENT_COUNT_LIMIT and within["estimate"] == within["tetrahedra"]
+    assert within["h_mm"] == 2.0 and within["curve_tolerance_mm"] == 0.1
+    expected, _ = cad_mesh.limits_before_meshing(prepared_of("box_in_box", 2.0))
+    assert within["estimate"] == math.ceil(expected)
+    # over the limit: the same keys, as counted; the route still answers ok, the screen says it would be refused
+    monkeypatch.setattr(cad_mesh, "DEFAULT_ELEMENT_COUNT_LIMIT", math.floor(expected / 2))
+    cad_mesh._counts.clear()
+    over = cad_mesh.count(copy.deepcopy(doc), 2.0, 0.2)
+    assert over["ok"] and over["estimate"] > over["limit"] == math.floor(expected / 2) and over["curve_tolerance_mm"] == 0.2
+    assert set(over) == set(within) and not meshed
+    # a refusal before the count is the route's answer
+    assert cad_mesh.count(copy.deepcopy(doc), -1.0)["code"] == "CAD_MESH_SIZE"
