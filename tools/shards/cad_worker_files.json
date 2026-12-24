@@ -88,6 +88,7 @@
   "tests/simcase/test_studio_cad_sphere_caps.py",
   "tests/simcase/test_studio_cad_sphere_lattice.py",
   "tests/simcase/test_studio_cad_spindle_torus.py",
+  "tests/simcase/test_studio_cad_spline_band.py",
   "tests/simcase/test_studio_cad_step_listing.py",
   "tests/simcase/test_studio_cad_step_tree.py",
   "tests/simcase/test_studio_cad_step_unplaced.py",
