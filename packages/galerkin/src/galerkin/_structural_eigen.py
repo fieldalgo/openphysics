@@ -51,14 +51,17 @@ BLIND = 0.25
 DISSECTION_COUPLINGS = 6000
 
 
-def solve_block(stiffness, mass, count, points=None, node=None):
+def solve_block(stiffness, mass, count, points=None, node=None, static_load=None):
+    """The lowest eigenpairs of one block; with ``static_load`` also the displacement under it, from the same factorization."""
     size = stiffness.shape[0]
     # Use a direct symmetric solver for tiny pencils or a requested full spectrum.
     if size <= 96 or count == size:
         values, vectors = linalg.eigh(stiffness.toarray(), mass.toarray(),
                                       subset_by_index=(0, count - 1))
         order = np.argsort(values)
-        return values[order], vectors[:, order]
+        if static_load is None:
+            return values[order], vectors[:, order]
+        return values[order], vectors[:, order], linalg.solve(stiffness.toarray(), static_load, assume_a="sym")
     # ARPACK's convergence test has an absolute floor, eps^(2/3), on the transformed eigenvalue 1 / omega^2: in
     # s^2 a part of 1 um lies below it and stops too early. A power of two leaves the arithmetic unchanged.
     unit = 2.0 ** np.round(np.log2(np.max(np.abs(stiffness.diagonal())) / np.max(np.abs(mass.diagonal()))))
@@ -71,19 +74,23 @@ def solve_block(stiffness, mass, count, points=None, node=None):
         """The factor in that order; None without one and when it fails its checks: SuperLU then orders and pivots."""
         return None if order is None else dissected_factor(splu, stiffness.tocsc(), None, order=order, accepted=clearly_regular)
 
+    factor = []
+
     def search():
         lu = dissected()                                     # freed before the modes are counted with another factor
+        if static_load is not None:                          # kept: it gives the static displacement too
+            factor.append(lu or splu(stiffness.tocsr().T))   # as eigsh factors it, so that the modes stay the same to the bit
+            lu = factor[0]
         return arpack_search(eigsh, stiffness, k=count, M=mass, sigma=0.0, which="LM", v0=np.random.default_rng(0).standard_normal(size),
                              OPinv=None if lu is None else LinearOperator((size, size), matvec=lu.solve, dtype=float), **arpack_rng("eigsh"))
     values, vectors = search()
+    static = None if static_load is None else factor[0].solve(static_load) / unit
     rank = np.argsort(values)
     values, vectors = values[rank], vectors[:, rank]
     # The count is blind within rounding of its cut: on a slender body it is taken further below the highest mode, or not at all.
     margin = max(MARGIN, 8 * float(rounding((stiffness,), mass, values[-1], vectors[:, [-1]])[1][0]))
     if margin < BLIND:
         # on a mesh as symmetric as a square or a cube one start vector can miss a copy of a repeated frequency
-        factor = []
-
         def inverse(x):
             if not factor:
                 factor.append(dissected() or splu(stiffness.tocsc(), **spd_options()))
@@ -93,33 +100,39 @@ def solve_block(stiffness, mass, count, points=None, node=None):
                                        count_below=lambda cut: negative_eigenvalues(stiffness - cut * mass, order))
         except Uncounted as exc:
             raise Uncounted(f"{exc}, or check supports and mesh conditioning; {SLENDER}") from None
-    return values * unit, vectors
+    return (values * unit, vectors) if static_load is None else (values * unit, vectors, static)
 
 
-def lowest_modes(stiffness, mass, count, *, nodes=None, free=None):
+def lowest_modes(stiffness, mass, count, static_load=None, *, nodes=None, free=None):
     """(eigenvalues, M-orthonormal columns). ``nodes`` (N, 3) and the ``free`` ones of the 3 N node-major components, if
-    given, place the unknowns: the modes of a large solid are then counted in a nested-dissection order."""
+    given, place the unknowns: the modes of a large solid are then counted in a nested-dissection order. With ``static_load``
+    also the displacement under it: ``(values, vectors, static)``."""
     points, node = (None, None) if nodes is None else (np.asarray(nodes)[free // 3], free // 3)
     # Separate uncoupled blocks before using Lanczos: a single starting vector
     # can miss copies of an exactly repeated eigenvalue on identical solids.
     graph = stiffness.astype(bool) + mass.astype(bool)
     blocks, labels = sparse.csgraph.connected_components(graph, directed=False)
     if blocks == 1:
-        return solve_block(stiffness, mass, count, points, node)
+        return solve_block(stiffness, mass, count, points, node, static_load)
     ordering = np.argsort(labels, kind="stable")
     groups = np.split(ordering, np.flatnonzero(np.diff(labels[ordering])) + 1)
     solutions = []
     candidates = []
+    static = np.zeros(len(labels))
     for block, dofs in enumerate(groups):
-        values, vectors = solve_block(stiffness[dofs][:, dofs], mass[dofs][:, dofs],
-                                       min(count, len(dofs)), *(() if points is None else (points[dofs], node[dofs])))
+        values, vectors, *moved = solve_block(stiffness[dofs][:, dofs], mass[dofs][:, dofs], min(count, len(dofs)),
+                                              *((None, None) if points is None else (points[dofs], node[dofs])),
+                                              None if static_load is None else static_load[dofs])
+        if moved:
+            static[dofs] = moved[0]
         solutions.append(vectors)
         candidates.extend((value, block, mode) for mode, value in enumerate(values))
     lowest = sorted(candidates)[:count]
     vectors = np.zeros((len(labels), count))
     for column, (_, block, mode) in enumerate(lowest):
         vectors[groups[block], column] = solutions[block][:, mode]
-    return np.array([value for value, _, _ in lowest]), vectors
+    values = np.array([value for value, _, _ in lowest])
+    return (values, vectors) if static_load is None else (values, vectors, static)
 
 
 class FrequencyRoundingWarning(RuntimeWarning):
