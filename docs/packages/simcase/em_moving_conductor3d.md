@@ -198,7 +198,7 @@ The new tests run in 57 s by default (one thread); three that repeat a mesh are 
   at Péclet 0.38 (120 m/s) and +21.5 % at 0.70 (223 m/s, 2.24 skin cells), against +4.6 % at 0.025 (8 m/s). The
   warning is a threshold, not a bound: at σ = 4 MS/m and 8 m/s (Péclet 0.10, 5.9 cells) the drag was +5.0 % without
   it. The rotating sphere has 3.8 skin cells at 40 mm throughout and carries it; its loss is 0.61 % from the closed
-  form on that mesh, and 0.11 % on the example's own.
+  form on that mesh, and 0.14 % on the example's own.
 - **A faceted body of revolution is not exactly one.** The sphere in a field along its spin axis should lose nothing;
   it loses 2.4e-5 W on the 40 mm mesh and 1.3e-5 W on the 28.3 mm one, 22 % and 11 % of its 1.13e-4 W in a transverse
   field of the same strength, falling about as h². That loss comes from the flat facets moving through the field.
