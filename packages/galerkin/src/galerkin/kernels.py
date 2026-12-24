@@ -57,6 +57,8 @@ matrices these assembly functions place, for galerkin's own modules.
   of the package-private ``galerkin._frame_second_order``);
 - contact: ``patch_elements``, the elements across a contact patch and how its largest pressure stands out (of the
   package-private ``galerkin._contact_patch``);
+- solids with links, springs and bolts: ``connected_large_deflection(mesh, solved, ...)``, the estimate of
+  ``galerkin.large_deflection`` for them (of the package-private ``galerkin._connected_large_deflection``);
 - the moving-mesh solves ``solve_steady_heat_moving``, ``solve_transient_heat_moving``,
   ``solve_steady_electric_moving``, ``solve_elasticity_moving``,
   ``solve_thermoelasticity_moving`` and ``solve_steady_thermoelasticity_moving`` (the
@@ -113,6 +115,7 @@ from .solver import solve_dirichlet
 from ._interior_interfaces2d import cut as cut_along_interfaces
 from ._interior_interfaces3d import cut as cut_along_interfaces_3d
 from ._heat_kernels import dirichlet_from_faces, scalar_boundary_system, source_load_3d
+from ._connected_large_deflection import connected_large_deflection
 from ._p2_geometry import LOCAL_EDGES as p2_local_edges, space as p2_space
 from ._thermoviscous2d import Boundary as ThermoviscousBoundary
 from ._frame_second_order import linear_is_enough as linear_frame_is_enough, moments as frame_moments_lack, second_order as second_order_frame
@@ -149,6 +152,8 @@ __all__ = [
     "patch_elements",
     # plates and shells: the mesh error estimated from a solve
     "plate_mesh_error", "plate_output_error",
+    # solids with links, springs and bolts: the large-deflection check of a linear static solve
+    "connected_large_deflection",
     # moving-mesh solves
     "solve_steady_heat_moving", "solve_transient_heat_moving", "solve_steady_electric_moving",
     "solve_elasticity_moving", "solve_thermoelasticity_moving", "solve_steady_thermoelasticity_moving",

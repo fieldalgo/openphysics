@@ -1,6 +1,7 @@
 {
  "durations": {
   "seconds": {
+   "tests/simcase/test_large_deflection_connections.py": 9.0,
    "tests/galerkin/test_acoustics3d_pml_ordering.py": 6.7,
    "tests/galerkin/test_adaptive_elasticity3d.py": 6.8,
    "tests/galerkin/test_axisymmetric_flux_warning.py": 0.8,
