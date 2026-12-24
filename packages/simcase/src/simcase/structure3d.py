@@ -139,13 +139,26 @@ def _by_tet(mesh, value):
     return np.full(len(mesh.tets), float(value))
 
 
-def one_solve_preconditioner():
-    """The ``preconditioner`` for a problem solved once: the diagonal, and where that does not converge AMG before a
-    factorization, where PyAMG loads. What the diagonal solves keeps its bits. A problem solved at many temperatures is
-    better left with ``"diagonal"``: where the diagonal does not converge, its later solves reuse the factorization,
-    which costs less than AMG's iteration each time."""
+#: free unknowns from which a problem solved once takes AMG where the diagonal does not converge: the smallest
+#: measured size from which AMG was never more than 10 % slower than the factorization on any model (the slowest of
+#: three runs each). NIST CTC-05 sets it: AMG 1.64, 1.40 and 1.18 times the factorization's time at 139,227, 190,656
+#: and 210,552 free unknowns, 1.01 at 262,116 and 0.68 at 374,655. The other models measured agree from far smaller
+#: sizes (a compact cube from 45,000, NIST FTC-11 at 0.4 to 0.7 mm and a thin plate within 10 % throughout), and the
+#: larger value is taken where models disagree. The only factorizations measured not to fit (the cube at 267,300 and
+#: 438,204, killed above 8 GB) lie above it.
+AMG_FROM_FREE = 262_116
+
+
+def one_solve_preconditioner(free):
+    """The ``preconditioner`` for a problem solved once with ``free`` free unknowns: the diagonal, and where that does
+    not converge AMG before a factorization from ``AMG_FROM_FREE`` free unknowns on, where PyAMG loads; below it the
+    factorization, which was faster there. What the diagonal solves keeps its bits. A problem solved at many
+    temperatures is better left with ``"diagonal"``: where the diagonal does not converge, its later solves reuse the
+    factorization, which costs less than AMG's iteration each time. Below the threshold a compact body factors at a
+    cost AMG would beat (a cube of 147,852 free unknowns: 281 s and 6.0 GB factored, 78 s and 0.8 GB with AMG), and a
+    factorization over the run's memory limit is refused as before."""
     from .structure3d_p2 import amg_available
-    return "diagonal_then_amg" if amg_available() else "diagonal"
+    return "diagonal_then_amg" if amg_available() and free >= AMG_FROM_FREE else "diagonal"
 
 
 def solve_linear_elastic3d(mesh, prescribed_displacement, youngs_modulus, poisson_ratio, traction=None,
