@@ -187,3 +187,33 @@ def test_bodies_without_a_volume_keep_or_find_their_axes():
         assert np.array_equal(along_the_body(points), points)
     along = along_the_body(line * [1.0, 1.0, 1.0])
     assert np.allclose(np.sort(np.ptp(along, axis=0)), [0.0, 0.0, 9 * np.sqrt(3)], atol=1e-12)
+
+
+def test_last_unknowns_follow_the_others_of_their_part():
+    """The marked unknowns follow at least half of those they are coupled to; the order of the rest stays."""
+    matrix, points = _grid(6)
+    order = nested_dissection(matrix, points)
+    last = np.arange(len(points)) % 3 == 0
+    moved = nested_dissection(matrix, points, last=last)
+    assert np.array_equal(np.sort(moved), np.arange(len(points)))
+    assert np.array_equal(nested_dissection(matrix, points, last=np.zeros(len(points), bool)), order)
+    assert not np.array_equal(moved, order)
+    assert np.array_equal(moved[~last[moved]], order[~last[order]])
+    place = np.argsort(moved)
+    for unknown in np.flatnonzero(last):
+        coupled = np.setdiff1d(matrix[:, [unknown]].nonzero()[0], np.flatnonzero(last))
+        assert 2 * np.sum(place[coupled] < place[unknown]) >= len(coupled)
+
+
+def test_a_last_unknown_cut_off_from_its_neighbours_waits_for_them():
+    """One unknown coupled only to those of the separator is eliminated after them, not first in its own part."""
+    n = 60
+    line = np.arange(n - 1)
+    rows, cols = np.concatenate([line, line + 1, [n, n // 2]]), np.concatenate([line + 1, line, [n // 2, n]])
+    matrix = sp.csc_array((np.ones(2 * n), (rows, cols)), shape=(n + 1, n + 1)) + 4.0 * sp.eye_array(n + 1, format="csc")
+    points = np.zeros((n + 1, 3))
+    points[:n, 0] = np.arange(n)
+    for x in (10.0, 50.0):                                             # on either side of the separator
+        points[n, 0] = x
+        place = np.argsort(nested_dissection(matrix.tocsc(), points, last=np.arange(n + 1) == n))
+        assert place[n] > place[n // 2]

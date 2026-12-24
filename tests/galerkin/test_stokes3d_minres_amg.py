@@ -11,7 +11,7 @@ mu = 1 duct) is new. S4: the identity preconditioner hook raises the N1 n = 8 co
 """
 import numpy as np
 import pytest
-from scipy.sparse.linalg import LinearOperator, onenormest, splu
+from scipy.sparse.linalg import onenormest
 
 import test_stokes3d as cases
 import test_stokes3d_minres as minres_cases
@@ -39,8 +39,7 @@ def _compare(name):
     iterate = solve_stokes_3d(mesh, solver="minres-amg", relative_tolerance=TOLERANCE, **kwargs)
     last = dict(iterative.LAST)
     K, b, free, enclosed, problem = minres_cases.system_of(mesh, kwargs)
-    lu = splu(K)
-    inverse = LinearOperator(K.shape, matvec=lu.solve, rmatvec=lambda y: lu.solve(y, trans="T"), dtype=float)
+    inverse = minres_cases.inverse_of(K, free, enclosed, problem)
     np.random.seed(0)  # onenormest draws its starting vectors from numpy's global generator
     kappa = float(onenormest(K)*onenormest(inverse))
     x_it = np.concatenate([iterate.velocity.ravel()[free], iterate.pressure] + ([np.zeros(1)] if enclosed else []))
