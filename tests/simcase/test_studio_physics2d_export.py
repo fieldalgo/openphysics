@@ -58,7 +58,8 @@ CASES = {"flow.stokes2d": "flow_channel_post", "flow.stokes2d axisymmetric": "fl
          "flow.transient_navier_stokes2d": "transient_channel_startup short",
          "species.transport2d": "species_tubular_reactor", "species.transport2d with flow": "species_channel_stokes_reactor",
          "species.transport2d in time": "studio:species:2", "mechanics.phase_field_fracture2d": "studio:fracture:0",
-         "thermal.phase_change2d": "studio:phase-change:1"}
+         "thermal.phase_change2d": "studio:phase-change:1", "flow.richards2d": "richards_rain_ditch short",
+         "flow.richards2d regions": "studio:richards:2"}
 POISEUILLE_BOUND = 1e-10
 
 

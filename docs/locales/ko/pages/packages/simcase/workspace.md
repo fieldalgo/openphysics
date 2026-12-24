@@ -2044,7 +2044,7 @@ Joule 애플리케이션에서 기다립니다. 실행 취소는 진행 중인 �
   머리글은 `name [unit]`, 수는 Python의 `repr`입니다. 서버는 화면이 실행을 두는 동안 그 배열을 둡니다(실행마다 256 MB까지).
   세션 파일에는 그 배열이 없으므로 다른 탭에서(또는 서버를 다시 시작한 뒤) 연 세션은 **Run** 뒤에 내보내고, 그때 Run이 연 실행과 결과가 같은지(모든 배열의
   SHA-256) 말합니다. 내보내기는 유동(정상과 시간에 따른), 공액 열전달, 다공성 매질, 반도체, 화학종 수송, 위상장 파괴,
-  상변화를 다루며, 다른 종류는 아직 다루지 않는다고 답합니다. 그래프마다 아래의 **CSV of this graph**(이 그래프의 CSV)가
+  상변화, 변포화 유동(Richards)을 다루며, 다른 종류는 아직 다루지 않는다고 답합니다. 그래프마다 아래의 **CSV of this graph**(이 그래프의 CSV)가
   그린 수를 정확히 씁니다. 경로: `GET /api/physics2d/runs/{id}/export/vtu`와 `/export/csv?table=nodes|triangles|domain`,
   둘 다 `time_index`; 거부는 `{detail, code: "E-EXPORT", reason, path}`입니다. 검사:
   `tests/simcase/test_studio_physics2d_export.py`(다루는 종류마다 예제 하나의 모든 순간을 VTU 판독기 둘과 CSV로 비트까지),
@@ -2691,6 +2691,10 @@ headless로 둡니다.
   행: 거친 값, 세분한 값, 그 옆에 종류의 문장을 둔 변화, 종류의 판정, 또는 종류의 까닭과 함께 "not applicable".
   **시간에 따라:** 이름마다의 누적 유입과 저류수. 침출 이름의 행은 활성 절점 수를 시간에 따라, 그리고 처음 스며 나온
   시각을 보입니다.
+- **내보내기.** **Export VTU**와 **Export CSV**(2D 화면의 장 내보내기)는 실행의 배열을 전체 정밀도로 씁니다: 절점의
+  압력 수두, 함수율, 포화도, 침출면의 활성 절점과 삼각형마다의 다르시 속도(x와 y 성분)를 그 단위와 함께, 실행의 모든
+  순간에서, 기록이 장을 남기지 않은 순간도 포함해 씁니다. 영역 문서의 삼각형에는 그 영역이 붙습니다. 종류가 수리 수두
+  배열을 주지 않으므로 수리 수두는 내보내지 않습니다.
 - **경고와 거부**는 그 경로가 가리키는 행에 종류의 말로 있습니다: `W-RICHARDS-PONDING`은 비나 유속 이름에,
   `W-RICHARDS-HEAD-NOT-LEVEL`은 수두 이름에, `W-RICHARDS-RESOLUTION`은 해석 행에(각각 까닭을 줄 때만 `accept`를 쓰는
   양식과 함께), `I-RICHARDS-SUBSTEPS`와 전선 알림은 물리 항목에. 수렴하지 않는 풀이는 엔진의 말과 함께 물리 항목에서
@@ -2701,7 +2705,8 @@ headless로 둡니다.
   추정(한 스레드에서 잰 맞춤)은 점검의 두 번째 풀이를 넣어 실행의 약 9배로 세며, 설정이 실행 전에 그렇게 알립니다. 30초를
   넘으면 먼저 묻습니다.
 
-검사: `tests/simcase/test_studio_physics2d_richards.py`, `tests/simcase/test_richards2d_exports.py`, 틀의 node 시험,
+검사: `tests/simcase/test_studio_physics2d_richards.py`(`simcase.run`과 견준 모든 순간의 내보내기 포함),
+`tests/simcase/test_studio_physics2d_export.py`, `tests/simcase/test_richards2d_exports.py`, 틀의 node 시험,
 `tools/studio_browser/physics2d_richards_browser.mjs`(예제, 흙 고치기, 중력 없는 비, 해상도 점검, 1440과 390 픽셀 폭).
 이 화면에 없는 것: 시간표 고치기, 문서가 쓴 것을 넘는 정상 해석의 이어 풀기 선택 사항, 지도 위 표시로서의 침출 절점(틀은
 접촉에만 절점 표시를 그림), 공유 확인 창 자신의 말로 쓴 두 번째 풀이의 비용(설정에 있음).
