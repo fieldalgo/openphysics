@@ -1752,7 +1752,8 @@ THIN_FILM_OUTPUT_ONLY = {"film_friction_force": "N", "film_stiffness": "N/m", "f
 #: simcase's flow.thin_film2d documents: the journal's clearance and eccentricity, the gradient of a linear gap and the attitude angle
 THIN_FILM_DOCUMENT_MENUS = {"radial_clearance": L_MENU, "eccentricity_ratio": ("1",), "gap_gradient": ("1",), "attitude_angle": ("deg", "rad")}
 #: galerkin.elastohydrodynamic: the inputs of a lubricated line contact, and its outputs
-EHL_MENUS = {"reduced_radius": L_MENU, "inlet_length": L_MENU, "pressure_viscosity_coefficient": ("1/Pa",)}
+EHL_MENUS = {"reduced_radius": L_MENU, "inlet_length": L_MENU, "pressure_viscosity_coefficient": ("1/Pa",),
+             "temperature_viscosity_coefficient": ("1/K",)}   # the last for the heat
 EHL_OUTPUT_ONLY = {"hertz_pressure": "Pa", "film_friction_force_per_depth": "N/m"}
 # The registry additions of galerkin's Chaboche and Drucker-Prager solvers: the hardening constants of the first, the
 # angles and cohesion of the second (all api; the cohesion is a result as well).
@@ -3193,7 +3194,9 @@ def test_p2_names_are_legal_with_their_unit_and_places():
                  "inflow_concentration", "bulk_mass_density", "liquid_first_order_rate_constant",
                  "sorbed_first_order_rate_constant", "maximum_courant_number"):
         assert "api" in units.quantity(name).places, name
-    assert len(units._ENTRIES) == 913 and len(names) == 1218
+    # galerkin.elastohydrodynamic's line contact with heat adds temperature_viscosity_coefficient (api): 913 and 1218 until then.
+    assert units.quantity("temperature_viscosity_coefficient").places == ("api",)
+    assert len(units._ENTRIES) == 914 and len(names) == 1219
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal
