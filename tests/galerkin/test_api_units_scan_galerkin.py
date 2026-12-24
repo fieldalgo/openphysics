@@ -1647,6 +1647,20 @@ def _frame_member():
                         linear_expansion_coefficient=1e-5, orientation=(0.0, 1.0, 0.0))
 
 
+def _frame_plastic():
+    from galerkin.frame3d import solve_frame_plastic_3d
+    nodes, members, _ = _frame_parts()
+    return solve_frame_plastic_3d, dict(nodes=nodes, members=members, held={0: "clamped"}, force={1: (0.0, 1.0, 0.0)},
+                                        moment={1: (0.0, 0.0, 1.0)}, line_force_density={0: (0.0, 1.0, 0.0)},
+                                        plastic_moment={0: (None, 1e4, 1e4)}, squash_load={0: 1e6})
+
+
+def _frame_plastic_moments():
+    from galerkin.frame3d import plastic_moments
+    _, _, sec = _frame_parts()
+    return plastic_moments, dict(section=sec, yield_stress=355e6)
+
+
 def _frame_rectangle():
     from galerkin.frame3d import rectangle_section
     return rectangle_section, dict(width=0.1, height=0.2, poisson_ratio=0.3)
@@ -3558,6 +3572,8 @@ STRING_CASES = {"galerkin.thermal:solve_steady_heat": _steady_heat,
                 "galerkin.frame3d:solve_frame_modes_3d": _frame_modes,
                 "galerkin.frame3d:solve_frame_buckling_3d": _frame_buckling,
                 "galerkin.frame3d:Member": _frame_member,
+                "galerkin.frame3d:solve_frame_plastic_3d": _frame_plastic,
+                "galerkin.frame3d:plastic_moments": _frame_plastic_moments,
                 "galerkin.frame3d:rectangle_section": _frame_rectangle,
                 "galerkin.frame3d:circle_section": _frame_circle,
                 "galerkin.frame3d:tube_section": _frame_tube,

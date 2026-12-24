@@ -7,6 +7,7 @@
 각 부재는 다섯 가지 단면 가운데 하나를 쓰며, 끝단 해제(힌지), 선 하중, 온도 변화를 가질 수 있습니다.
 [기하 비선형 정해석](#기하-비선형-정해석)(`solve_frame_3d_nonlinear`)은 큰 변위와 회전을 하중 제어나 호장법으로
 따라갑니다.
+[소성 힌지](#소성-힌지)(`solve_frame_plastic_3d`)는 1차 소성 붕괴 하중을 줍니다.
 
 ```python
 import numpy as np
@@ -538,6 +539,145 @@ Haswell과 SkylakeX 커널. 관문은 `tests/galerkin/test_frame3d_nonlinear*.py
 
 G3는 앞의 세 결함을 보지 못합니다: 원에서는 N = 0이고, 거기서는 Newton이 여전히 수렴합니다.
 
+## 소성 힌지
+
+`solve_frame_plastic_3d`는 골조의 1차 소성 붕괴를 찾습니다. 주어진 하중의 λ배를 0부터 키우며, 부재 끝단의 한 성분이
+내력에 이르면 항복시키고, 골조가 메커니즘이 될 때까지 계속합니다. 결과는 붕괴 하중 계수 λ_c, 그 사이의 사건들, 그리고
+메커니즘입니다.
+
+```python
+import numpy as np
+from galerkin.frame3d import Member, i_section, plastic_moments, solve_frame_plastic_3d
+
+# Neal의 문형 골조, x-y 평면: 기둥 4 m, 보 2 x 3 m(중앙에 절점), 고정 기초
+nodes = np.array([[0, 0, 0], [0, 4, 0], [3, 4, 0], [6, 4, 0], [6, 0, 0]], float)
+sec = i_section(height=0.3, flange_width=0.15, flange_thickness=0.012, web_thickness=0.008, poisson_ratio=0.3)
+steel = dict(section=sec, youngs_modulus=210e9, shear_modulus=81e9)
+members = [Member(0, 1, orientation=(-1, 0, 0), **steel), Member(1, 2, orientation=(0, 1, 0), **steel),
+           Member(2, 3, orientation=(0, 1, 0), **steel), Member(3, 4, orientation=(1, 0, 0), **steel)]
+(tp, mpy, mpz), squash = plastic_moments(sec, yield_stress=355e6)      # N m, N
+held = {k: ("uz", "rx", "ry") for k in range(5)}                       # 면내만
+held[0] = held[4] = "clamped"
+r = solve_frame_plastic_3d(nodes, members, held=held, force={1: (1e4, 0, 0), 2: (0, -1e4, 0)},
+                           plastic_moment={i: (None, None, mpz) for i in range(4)},
+                           squash_load={i: squash for i in range(4)})
+r.load_factor                # λ_c = 6 M_p/(H h + V a): 조합 메커니즘
+[(e.member, e.end, e.component, e.kind) for e in r.events]
+r.mechanism.plastic_rotation # (M, 2, 3) rad, 메커니즘의 힌지 회전
+print(r.summary())
+```
+
+### 방법
+
+- **힌지는 부재 끝단에.** `plastic_moment = {member: (T_p, M_py, M_pz)}`는 부재 끝단의 내력을 국부 축으로 줍니다:
+  비틀림 모멘트와 ŷ, ẑ축에 대한 굽힘 모멘트. None으로 둔 성분은 탄성으로 남습니다. 힌지는 절점에서만 생기므로,
+  경간 안에 힌지가 필요한 부재는 나누어 줍니다(아래 경간 경고 참고).
+- **성분별 항복.** 각 성분은 따로 탄성–완전 소성입니다: |T| ≤ T_p, |M_y| ≤ M_py, |M_z| ≤ M_pz. 성분 사이의 상호작용도,
+  축력과의 상호작용도 없습니다(Neal과 Horne의 고전적 힌지). 이것이 빠뜨리는 것은 아래에 수치와 함께 적습니다.
+- **사건.** 그 시점의 구조는 항복한 성분을 모두 `solve_frame_3d`의 끝단 해제로 푼 골조이며, 항복한 성분은 내력을 고정
+  끝단 모멘트로 지닙니다. 하중에 대한 이 구조의 선형 해가 모든 끝단 모멘트, 절점 변위, 소성 회전의 증가율을 주고,
+  λ에서의 상태는 이 증가율을 쌓아 얻습니다. 다음 사건까지의 걸음은 탄성 성분 하나가 내력에 이르는 가장 작은
+  Δλ ≥ 0입니다.
+- **비틀림 힌지는 부재마다 하나.** 부재 안에 비틀림 모멘트가 없으면 비틀림은 일정하므로 두 끝이 함께 T_p에 이릅니다.
+  비틀림 힌지는 부재의 시작 끝에서만 rx를 풀며, 부재는 비틀림 모멘트를 그대로 지닙니다.
+- **동시 항복.** 같은 걸음에서 내력에 이르는 성분들(|Δλ_k − Δλ_min| ≤ 1e-12 Δλ_min)은 정해진 순서(부재, 끝, 성분)로
+  하나씩 풉니다. 나머지는 내력 위에 놓이고, 모멘트가 계속 커지면 Δλ = 0에서 사건 하나씩으로 풀립니다. 모멘트 증가율이
+  가장 큰 증가율의 1e-12 이하인 성분은 사건을 만들지 않습니다.
+- **제하.** 모멘트 × 소성 회전 증가율이 그런 곱 가운데 가장 큰 것의 −1e-12보다 작은 활성 힌지는 같은 λ에서 탄성으로
+  돌아가며(정해진 순서로 첫 번째 것), 제하(unloading)로 기록됩니다. 한 λ에서의 사건들이 그 λ에서 이미 만난 활성
+  집합으로 되돌아오면, 그 집합을 떠나게 한 제하의 힌지는 λ가 움직일 때까지 활성으로 남습니다: 그 제하가 Δλ = 0에서
+  다시 항복을 불렀으니, 소성 증가율은 반올림 수준에서 0입니다.
+- **끝.** 해제된 구조는 `solve_frame_3d`의 메커니즘 판정(대각을 1로 맞춘 강성의 피벗이 1e-12 이하)에 걸리거나, 역반복
+  세 번으로 얻은 가장 작은 고유값이 가장 큰 행 합의 1e-12 이하이면 특이합니다. 피벗 판정만으로는 정확히 특이한 해제된
+  문형 골조(가장 작은 고유값 9e-16, 가장 작은 피벗² 1.4e-11)를 통과시켰습니다. 그러면 영공간 벡터 φ를 구합니다(자유
+  미지수 3000개까지 조밀 행렬로):
+  - 하중이 그 위에서 일을 하지 않으면(|f·φ| ≤ 1e-9 ‖f‖‖φ‖, 척도화한 값) 하중을 나르지 않는 자유 운동입니다. 예를 들어
+    모든 끝이 항복한 절점이 자유롭게 도는 경우입니다. 이때는 영공간 성분을 0으로 두고 증가율을 풀어 계속합니다;
+  - 그렇지 않으면 φ는 f를 영공간에 사영한 것이고 f·φ > 0이 되게 방향을 잡습니다. 모든 활성 힌지는 φ에서 제 모멘트의
+    방향으로 돌아야 합니다(모멘트 × 소성 회전 ≥ 가장 큰 곱의 −1e-12). 그렇지 않은 힌지가 있으면 그 첫 번째가 (위처럼)
+    제하되고 계속합니다. 모두 그렇다면 골조는 모드 φ의 메커니즘이고, λ_c는 그때의 λ입니다.
+- **모든 하중이 λ와 함께 커집니다.** 사하중도 그렇습니다: 비례 하중 옆에 일정한 하중은 없습니다.
+- **1차 해석.** 붕괴 하중은 골조 형상의 변화를 무시합니다. 탄성 좌굴 하중 계수 λ_cr이 λ_c보다 크게 높지 않은 골조는
+  더 낮은 하중에서 무너집니다. 그 파괴 하중의 흔한 추정은 Merchant–Rankine 식 1/λ_f = 1/λ_c + 1/λ_cr입니다. 여기서는
+  이름만 들고 계산하지 않습니다.
+
+### API
+
+`solve_frame_plastic_3d(nodes, members, *, held=None, force=None, moment=None, line_force_density=None,
+line_force_axes="global", line_loads=None, point_forces=None, member_load_axes="global", plastic_moment=None,
+squash_load=None, max_events=None, stations=11)`은 `FramePlasticResult`를 돌려줍니다.
+
+| 키워드 | 뜻 |
+|---|---|
+| `nodes`, `members`, `held`, `force`, `moment`, `line_force_density`, `line_force_axes`, `line_loads`, `point_forces`, `member_load_axes` | `solve_frame_3d`와 같음; 모두 λ배 됩니다 |
+| `plastic_moment` | {member: (T_p, M_py, M_pz)} N m, 필수; 탄성으로 남는 성분은 None |
+| `squash_load` | {member: N_p} N, 축력 비율용(선택) |
+| `max_events` | 실행을 멈추는 사건 수(기본값: 힌지 성분 수의 4배. 비틀림은 부재당 하나, 굽힘 내력은 둘) |
+| `stations` | 경간 검사가 읽는 부재별 지점 수(기본값 11) |
+
+`plastic_moments(section, *, yield_stress)`는 `rectangle_section`, `circle_section`, `tube_section`, `i_section`의
+단면에 대해 `((T_p, M_py, M_pz), N_p)`를 돌려줍니다: M_p = σ_y Z(Z는 소성 단면계수), T_p는 τ_y = σ_y/√3(von Mises)의
+모래 더미(sand heap)에서, N_p = σ_y A.
+
+| 단면 | Z_y, Z_z | T_p |
+|---|---|---|
+| 직사각형 b (ŷ) × h (ẑ) | b h²/4, h b²/4 | τ_y s²(3l − s)/6, s는 짧은 변, l은 긴 변 |
+| 원 r | 4r³/3 | 2π r³ τ_y/3 |
+| 관 r_o, r_i | 4(r_o³ − r_i³)/3 | 2π(r_o³ − r_i³) τ_y/3 |
+| I 단면 | 세 직사각형의 소성 단면계수 | 세 직사각형 모래 더미의 합: I 단면의 J처럼 근사 |
+
+`general_section`의 단면은 모양이 없으므로 내력을 직접 줍니다.
+
+`FramePlasticResult`의 필드(사건 E개, 절점 N개, 부재 M개):
+
+| 필드 | 뜻 |
+|---|---|
+| `load_factor` | λ_c(오류의 부분 결과에서는 NaN) |
+| `events` | `FramePlasticEvent`의 튜플: `load_factor`, `member`, `end`("start" 또는 "end"; 비틀림 힌지는 시작 끝), `component`("rx", "ry", "rz"), 단면 모멘트의 `sign`, `kind` "hinge" 또는 "unloading" |
+| `displacement`, `rotation` | (E, N, 3) m와 rad, 전역 축, 사건마다 |
+| `normal_force` | (E, M, 2) N, (시작, 끝) |
+| `torsional_moment`, `bending_moment` | (E, M)과 (E, M, 2, 2) N m: 부재 끝단의 단면 값, (시작, 끝) × (My, Mz) |
+| `plastic_rotation` | (E, M, 2, 3) rad, (시작, 끝) × (rx, ry, rz): 힌지를 가로질러 +x̂ 방향으로 본 회전의 불연속(시작: 부재 − 절점, 끝: 절점 − 부재). 그래서 모멘트 × 소성 회전 ≥ 0 |
+| `mechanism` | `FramePlasticMode`: 메커니즘의 `displacement` (N, 3) m, `rotation` (N, 3) rad, `plastic_rotation` (M, 2, 3) rad. 가장 큰 소성 회전이 1 rad이고 하중이 양의 일을 하도록 척도화; 부재는 강체로 움직입니다 |
+| `largest_normal_force` | (M,) N, 사건들에 걸친 각 부재 \|N\|의 최댓값 |
+| `axial_share`, `axial_share_not_checked` | (M,) 마지막 사건의 \|N\|/N_p(압궤 하중이 없으면 NaN), 그리고 압궤 하중 없이 축력을 받는 부재들 |
+| `interaction_measure` | (M, 2) 마지막 사건에서 각 끝의 (T/T_p)² + (\|M_y\|/M_py + \|M_z\|/M_pz)² |
+| `stop_reason` | "mechanism", 또는 부분 결과가 멈춘 까닭: "squash_load", "max_events", "no_mechanism" |
+| `warnings` | 낸 경고 문구 |
+
+`summary()`는 몇 줄을 줍니다: λ_c, 사건, 가장 큰 상호작용 척도와 축력 비율, 축력 비율을 확인하지 않은 부재.
+
+### 성분별 항복이 빠뜨리는 것
+
+- **굽힘과 비틀림의 조합.** 성분별 항복은 다른 성분이 무엇을 하든 각 성분이 제 내력에 이르게 하므로, 조합 작용을
+  받는 단면을 과대평가합니다. L자 외팔보(다리 a = b, 같은 내력, 평면에 수직인 하중)에서 고정단은 M = T = P a를
+  받습니다: 성분별로는 λ_c = M_p/a이지만 원형 규칙 (T/T_p)² + (M/M_p)² ≤ 1은 M_p/(a√2)를 주므로, 성분별 값이 1.41배
+  높습니다.
+- **상호작용 경고.** λ_c에서 모든 끝단의 (T/T_p)² + (|M_y|/M_py + |M_z|/M_pz)²를 계산하며(없는 내력은 뺌), 1.05를
+  넘으면 가장 큰 값의 끝단을 밝혀 `FramePlasticInteractionWarning`을 냅니다: 붕괴 하중이 너무 높을 수 있습니다. 1 이하이면
+  속이 찬 단면은 항복 안에 있음이 증명됩니다(항복면은 볼록하고, 모래 더미의 t배에 σ_y √(1 − t²)의 굽힘을 더한 응력장이
+  von Mises를 만족). 제곱합은 안전하지 않습니다(정사각형 단면은 같은 M_y, M_z에서 m_y = m_z = 2/3일 때 완전히 항복하는데,
+  그때 제곱합은 0.89). a = b인 L자 외팔보는 2를 줍니다. I 단면에서는 T_p 자체가 근사입니다.
+- **축력.** 축력은 소성 모멘트를 줄이는데, 성분별 항복은 이를 빠뜨립니다. N/N_p = 0.5인 직사각형의 상호작용 내력은
+  M_p (1 − (N/N_p)²) = 0.75 M_p이므로, 성분별 내력 M_p는 그 1/(1 − 0.5²) = 1.33배입니다. `squash_load`가 있으면 λ_c에서
+  |N|/N_p가 0.15를 넘는 부재는 `FramePlasticInteractionWarning`을 내며 붕괴 하중이 너무 높다고 말합니다(설계 규칙이 거기서
+  M_p를 줄이기 시작합니다: AISC의 M_pc = 1.18 (1 − P/P_y) M_p ≤ M_p; Chen과 Sohal 1995). 압궤 하중 없이 축력을 받는
+  부재는 경고 없이 `axial_share_not_checked`와 요약에 나옵니다. 기둥이 압궤 하중에 가까운 골조는 이 방법의 범위 밖입니다.
+
+### 경고, 거부, 한계
+
+- **`FramePlasticSpanWarning`.** 사건마다 내력이 있는 모든 부재의 지점을 읽고, 내부 지점이 내력을 1e-9보다 많이 넘으면
+  부재, 성분, 가장 큰 비를 밝혀 경고합니다. 그러면 힌지가 부재 안에 있어야 하므로, 붕괴 하중은 나눈 골조의 상한입니다:
+  부재를 나누십시오. 절점 하중은 경고를 내지 않습니다(모멘트가 부재를 따라 선형). 분포 하중은 경간 힌지가 절점에 오지
+  않는 한 경고를 냅니다.
+- **실행 전 거부**(`ValueError`): `plastic_moment`가 없거나 내력을 하나도 주지 않음; 트러스 부재의 내력; 부재가 해제한
+  성분(`released`)의 내력(이름을 밝힘); 유한한 양수가 아닌 내력; 메커니즘인 골조(`solve_frame_3d`의 문구).
+- **실행 중 멈춤**(`FramePlasticError`; `partial`에 그때까지의 사건, `load_factor`는 NaN, `mechanism`은 None): 하중에 따라
+  커지는 모멘트가 없음; 첫 항복 λ의 1e6배 안에 사건이 없음(메커니즘이 생기지 않음); `max_events`에 이름(순환하는 실행);
+  부재가 압궤 하중에 이름(|N|/N_p = 1: 거기서 멈추고 어떤 λ인지 말하며, 붕괴 하중은 없음).
+- **이번 판에 없는 것:** 2차 해석(힌지와 P-Δ), 상호작용 곡면, 변형 경화, 국부 좌굴, 반복 하중과 셰이크다운, 부재 안의
+  힌지, 지정 변위, 스프링, 온도 하중, 부재 안의 집중 모멘트.
+
 ## 검증
 
 구현 전에 보·골조 사전 등록과 그 보정 1에 등록했습니다. Linux x86_64, Python 3.12.3, 한 스레드이며, OpenBLAS
@@ -617,7 +757,8 @@ Haswell과 SkylakeX에서 결과가 같습니다.
 - 비대칭·비주축 단면과 전단 중심 편심;
 - 테이퍼·곡선 부재와 강체 끝단 오프셋;
 - 점 질량과 Winkler 기초, 기울어진 축의 스프링, 인장 전용·간극 스프링;
-- 재료 비선형, 선형 과도 동역학(큰 변위는 [기하 비선형 정해석](#기하-비선형-정해석) 참고);
+- 부재 끝단의 1차 소성 힌지([소성 힌지](#소성-힌지)) 밖의 재료 비선형, 선형 과도 동역학(큰 변위는
+  [기하 비선형 정해석](#기하-비선형-정해석) 참고);
 - 전단 응력;
 - Studio([골조 문서](../simcase/frame3d.md)는 Studio 없이 돕니다).
 
