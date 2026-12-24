@@ -163,6 +163,77 @@ def _combine(values, rho):
     return np.sqrt(np.maximum(square, 0.0))
 
 
+@dataclass(frozen=True)
+class CombinationChecks:
+    """What the choices of a response spectrum analysis may cost: the relative change of its largest combined values under
+    another choice, or None where the check does not apply (``combination_checks``)."""
+
+    #: the missing mass at the largest Sa above the highest mode instead of the zero-period acceleration
+    missing_mass_change: float | None
+    #: CQC instead of SRSS
+    close_modes_change: float | None
+
+
+#: a direction of displacement or base shear below this share of the largest is not compared
+_DIRECTION_SHARE = 0.2
+
+
+def _largest_change(new, old):
+    """The largest relative change of (displacement by direction, base shear by direction, the largest stress)."""
+    pairs = [(np.abs(a).reshape(-1, 3).max(axis=0), np.abs(b).reshape(-1, 3).max(axis=0)) for a, b in zip(new[:2], old[:2])]
+    pairs.append((np.array([np.abs(new[2]).max()]), np.array([np.abs(old[2]).max()])))
+    change = 0.0
+    for a, b in pairs:
+        larger = np.maximum(a, b)
+        kept = larger > _DIRECTION_SHARE * larger.max()
+        with np.errstate(divide="ignore"):
+            change = max(change, float(np.abs(a[kept] / b[kept] - 1).max(initial=0.0)))
+    return change
+
+
+def combination_checks(response, *, spectrum):
+    """``CombinationChecks`` of a ``ResponseSpectrum3DResult`` and the ``DesignSpectrum`` it was solved with.
+
+    - Missing mass: the modes left out all lie above the highest mode found. Where the spectrum is higher there than the
+      zero-period acceleration a0, their response can be larger than the correction by that factor (upper bound).
+      Only with a0 > 0.
+    - Close modes: SRSS against CQC of the same modes. Only for an SRSS result.
+
+    The result is not changed. The forces of the modes are compared as base shear, displacement and stress.
+    """
+    if not isinstance(response, ResponseSpectrum3DResult):
+        raise ValueError("response must be a ResponseSpectrum3DResult")
+    if not isinstance(spectrum, DesignSpectrum):
+        raise ValueError("spectrum must be the DesignSpectrum of the response")
+    modal = (response.modal_displacement, response.modal_base_shear, response.modal_stress)
+    combined = (response.displacement, response.base_shear, response.stress)
+    a0 = response.zero_period_acceleration
+    rest = None if a0 is None else (response.residual_displacement, response.residual_base_shear, response.residual_stress)
+    knots = spectrum.frequency
+    values = spectrum.spectral_acceleration_at(frequency=knots)
+
+    def highest_from(f):
+        return max(float(spectrum.spectral_acceleration_at(frequency=f)[0]), float(values[knots >= f].max()))
+
+    missing = None
+    if a0:
+        factor = highest_from(float(response.natural_frequency[-1])) / a0
+        if factor > 1:
+            missing = _largest_change([np.sqrt(c ** 2 + (factor ** 2 - 1) * r ** 2) for c, r in zip(combined, rest)], combined)
+        else:
+            missing = 0.0
+
+    rho = cqc_correlation(frequency=response.natural_frequency, modal_damping_ratio=spectrum.modal_damping_ratio)
+    close = None
+    if response.combination == "srss":
+        other = [_combine(m, rho) for m in modal]
+        if rest is not None:
+            other = [np.sqrt(c ** 2 + r ** 2) for c, r in zip(other, rest)]
+        close = _largest_change(other, combined)
+
+    return CombinationChecks(missing, close)
+
+
 def combine_modal_responses(values, *, frequency, modal_damping_ratio, combination):
     """Combine signed modal peaks ``values`` (modes, ...) by "srss" or "cqc", elementwise.
 

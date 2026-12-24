@@ -77,6 +77,12 @@ MAXIMUM_CRITICAL_SPEEDS = 20
 CIRCULAR_WHIRL = 0.95
 #: the two transverse moments of inertia of an ``axisymmetric_rotor`` agree within this fraction
 INERTIA_TOLERANCE = 0.01
+#: a largest value that another choice of the analysis would change by more than this is reported: the missing mass where
+#: the spectrum is still amplified (W-MODES-INCOMPLETE), or SRSS of close modes
+CHANGE = 0.05
+#: the same for the quasi-static response of the modes a random vibration leaves out, an estimate: a margin below CHANGE
+MISSING_MODE_CHANGE = 0.04
+CLOSE_MODES = "W-CLOSE-MODES"
 AXES = ("x", "y", "z")
 _XYZ = list(AXES)
 _T = list(m3._T)
@@ -673,9 +679,35 @@ def _engine_refusal(path, exc, what):
     raise DocumentError(f"{path}: the {what} failed: {text}", path=path, code="E-CONTRACT") from exc
 
 
-def _warn_incomplete(doc, message):
-    """``W-MODES-INCOMPLETE`` at ``physics.<name>.mode_count``, acknowledged by the entry's ``accept``."""
-    prestress_notes.warn(doc, next(iter(doc.si["physics"])), "mode_count", MODES_INCOMPLETE, message)
+def _warn(doc, code, key, message):
+    """The warning ``code`` at ``physics.<name>.<key>``, acknowledged by the entry's ``accept``."""
+    prestress_notes.warn(doc, next(iter(doc.si["physics"])), key, code, message)
+
+
+def _warn_combination(doc, response, spectrum):
+    """The warnings of a response spectrum's modes and their combination (``galerkin.response_spectrum3d.combination_checks``)."""
+    from galerkin.response_spectrum3d import combination_checks
+    found, count = combination_checks(response, spectrum=spectrum), len(response.natural_frequency)
+    share = float(response.cumulative_effective_mass_ratio[-1])
+    if share < MASS_SHARE and not response.zero_period_acceleration:        # 0 m/s^2 corrects nothing either
+        _warn(doc, MODES_INCOMPLETE, "mode_count",
+              f"the {count} modes carry {100 * share:.1f} % of the total mass along the excitation, below "
+              f"{100 * MASS_SHARE:.0f} %, and no zero_period_acceleration above 0 corrects for the rest; the peaks can be too "
+              "small. Ask more modes or give zero_period_acceleration")
+    elif (found.missing_mass_change or 0) > CHANGE:
+        _warn(doc, MODES_INCOMPLETE, "mode_count",
+              f"the {count} modes end at {float(response.natural_frequency[-1]):.6g} Hz, where the spectrum is still above "
+              "zero_period_acceleration, which corrects only for modes that move with the base; the modes left out can raise "
+              f"a largest displacement, stress or base shear by up to {_percent(found.missing_mass_change)}. Ask more modes, "
+              "up to where the spectrum comes down to zero_period_acceleration")
+    if (found.close_modes_change or 0) > CHANGE:
+        _warn(doc, CLOSE_MODES, "combination",
+              f"natural frequencies lie close together, and \"srss\" takes their peaks as unrelated: \"cqc\" changes a "
+              f"largest displacement, stress or base shear by {_percent(found.close_modes_change)}. Use \"cqc\"")
+
+
+def _percent(change):
+    return f"{100 * change:.0f} %" if change < 10 else f"a factor of {1 + change:.3g}"
 
 
 # ----------------------------------------------------------------------------- running
@@ -949,11 +981,7 @@ def _solve_spectrum(doc, mesh, route, built, t_mesh, verbose):
         _engine_refusal(path, exc, "response spectrum solve")
     t_solve = time.perf_counter() - t0
     share = float(response.cumulative_effective_mass_ratio[-1])
-    if share < MASS_SHARE and not response.zero_period_acceleration:        # 0 m/s^2 corrects nothing either
-        _warn_incomplete(doc, f"the {len(response.natural_frequency)} modes carry {100 * share:.1f} % of the total mass "
-                              f"along the excitation, below {100 * MASS_SHARE:.0f} %, and no zero_period_acceleration above 0 "
-                              "corrects for the rest; the peaks can be too small. Ask more modes or give "
-                              "zero_period_acceleration")
+    _warn_combination(doc, response, kwargs["spectrum"])
     result = ResponseSpectrum3DRunResult(doc, mesh, response, route, supports, {"mesh": t_mesh, "solve": t_solve},
                                          built, axes, quadratic)
     rows = [f"  {i + 1}: {f:.10g} Hz, effective mass {100 * r:.3f} %, Sa {sa:.6g} m/s^2"
@@ -987,9 +1015,15 @@ def _solve_random(doc, mesh, route, built, t_mesh, verbose):
     t_solve = time.perf_counter() - t0
     highest, end = float(response.natural_frequency[-1]), kwargs["frequency"][-1]
     if highest < end:
-        _warn_incomplete(doc, f"the highest of the {len(response.natural_frequency)} modes is at {highest:.6g} Hz, below "
-                              f"the end of the excitation at {end:.6g} Hz; modes inside the band may be missing. Ask "
-                              "more modes")
+        _warn(doc, MODES_INCOMPLETE, "mode_count",
+              f"the highest of the {len(response.natural_frequency)} modes is at {highest:.6g} Hz, below the end of the "
+              f"excitation at {end:.6g} Hz; modes inside the band may be missing. Ask more modes")
+    elif response.missing_mode_change > MISSING_MODE_CHANGE:
+        share = float(np.sum(response.effective_mass)) / response.all_mode_effective_mass
+        _warn(doc, MODES_INCOMPLETE, "mode_count",
+              f"the {len(response.natural_frequency)} modes carry {100 * share:.1f} % of the mass that moves along the "
+              "excitation; the modes left out lie above the band but still follow the base, which can change the largest RMS "
+              f"displacement or stress by about {_percent(response.missing_mode_change)}. Ask more modes")
     result = RandomVibration3DRunResult(doc, mesh, response, route, supports, {"mesh": t_mesh, "solve": t_solve},
                                         built, axes, quadratic, points)
     rows = [f"  {i + 1}: {f:.10g} Hz, damping ratio {z:.4g}, effective mass {100 * m / response.total_mass:.3f} %"

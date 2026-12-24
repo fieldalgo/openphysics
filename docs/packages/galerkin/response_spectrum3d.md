@@ -88,6 +88,15 @@ The total mass also counts the mass at the supports, which moves with the base. 
 u_r = (K⁻¹ M r − Σ φᵢ Γᵢ / ωᵢ²) a₀. Its stress, reaction and base shear (the resultant of K u_r) are
 reported, and each is added to the modal combination by SRSS as a rigid response.
 
+**Checks of these choices.** `combination_checks(result, spectrum=spectrum)` gives relative changes of the largest
+displacement and base shear per direction and of the largest stress, and changes nothing:
+
+- `missing_mass_change`: the missing mass at the highest Sa above the highest mode found, instead of a₀. An upper bound; None
+  without a positive a₀.
+- `close_modes_change`: CQC of the same modes instead of SRSS. None for a CQC result.
+
+A direction below 20 % of the largest is not compared.
+
 ## Result
 
 `ResponseSpectrum3DResult` fields:

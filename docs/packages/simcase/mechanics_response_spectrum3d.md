@@ -70,7 +70,7 @@ order](#element-order)).
 | `physics.<name>.design_spectrum.spectral_acceleration` or `.spectral_displacement` | exactly one: the pseudo-acceleration Sa or the displacement Sd at each breakpoint, above 0 |
 | `physics.<name>.combination` | required: `"cqc"` or `"srss"` |
 | `physics.<name>.zero_period_acceleration` | optional, such as `"3 m/s^2"`: adds the static response of the mass the modes leave out. Absent: no correction |
-| `physics.<name>.accept` | `{"W-MODES-INCOMPLETE": "reason"}`: acknowledges the warning below |
+| `physics.<name>.accept` | `{"W-MODES-INCOMPLETE": "reason"}`, `{"W-CLOSE-MODES": "reason"}`: acknowledges a warning below |
 | `physics.<name>.element_order` | 1 (linear tetrahedra, the default) or 2 (ten-node tetrahedra, which do not lock in bending; [element order](#element-order)) |
 | `mesh.element_size` | required |
 
@@ -90,6 +90,16 @@ are the spectrum's keys written outside `design_spectrum`, Rayleigh damping and 
 `zero_period_acceleration` is absent or 0, the run warns with `W-MODES-INCOMPLETE`: the peaks can be too small. Ask more
 modes or give the zero-period acceleration. With `--strict` the unacknowledged warning gives exit code 3.
 The total mass includes the mass at the supports, which no mode carries, so a coarse mesh lowers the share.
+
+A `zero_period_acceleration` corrects only for modes that move with the base. The modes left out lie above the highest mode
+found. Where the spectrum there is still above the zero-period acceleration, the run also warns with `W-MODES-INCOMPLETE` when
+those modes could raise a largest displacement, stress or base shear by more than 5 %. The number is an upper bound: it takes
+all the missing mass at the highest value of the spectrum from there on. Ask modes up to where the spectrum comes down. An axially shaken steel bar,
+500 × 50 × 30 mm, came out 80 to 84 % too small with 1 to 6 modes, without a word, before this check (2026-12-24).
+
+**Close modes.** SRSS takes the peaks of the modes as unrelated. Where natural frequencies lie close together, as the two
+bending modes of a square section, they are not. With `"srss"` the run forms CQC of the same modes too, and warns with
+`W-CLOSE-MODES` when it changes a largest displacement, stress or base shear by more than 5 %. The result stays SRSS. Use `"cqc"`.
 
 ## Element order
 

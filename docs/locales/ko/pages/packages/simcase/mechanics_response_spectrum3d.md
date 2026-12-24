@@ -68,7 +68,7 @@ result.base_shear                         # (3,) N
 | `physics.<name>.design_spectrum.spectral_acceleration` 또는 `.spectral_displacement` | 하나만: 꺾은점마다 유사 가속도 Sa 또는 변위 Sd, 0보다 큼 |
 | `physics.<name>.combination` | 필수: `"cqc"` 또는 `"srss"` |
 | `physics.<name>.zero_period_acceleration` | 선택, 예: `"3 m/s^2"`. 모드가 빠뜨린 질량의 정적 응답을 더함. 없으면 보정하지 않음 |
-| `physics.<name>.accept` | `{"W-MODES-INCOMPLETE": "이유"}`: 아래 경고를 인정함 |
+| `physics.<name>.accept` | `{"W-MODES-INCOMPLETE": "이유"}`, `{"W-CLOSE-MODES": "이유"}`: 아래 경고를 인정함 |
 | `physics.<name>.element_order` | 1(선형 사면체, 기본) 또는 2(굽힘에서 잠기지 않는 10절점 사면체, [요소 차수](#요소-차수)) |
 | `mesh.element_size` | 필수 |
 
@@ -86,6 +86,16 @@ Rayleigh 감쇠, 파워 스펙트럼 밀도도 거부합니다.
 `W-MODES-INCOMPLETE`로 경고합니다. 최댓값이 너무 작게 나올 수 있습니다. 모드를 늘리거나 영주기 가속도를
 주십시오. `--strict`에서는 인정하지 않은 이 경고의 종료 코드가 3입니다. 전체 질량에는 어떤 모드도 나르지 못하는
 지지 쪽 질량이 들어 있어, 메시가 성기면 비가 낮아집니다.
+
+`zero_period_acceleration`은 바닥과 함께 움직이는 모드만 보정합니다. 빠진 모드는 모두 구한 가장 높은 모드보다 위에
+있습니다. 그곳의 스펙트럼이 아직 영주기 가속도보다 높고, 빠진 모드가 가장 큰 변위·응력·밑면 전단을 5 % 넘게 키울 수
+있으면 이때도 `W-MODES-INCOMPLETE`로 경고합니다. 적힌 수는 상한입니다. 빠진 질량 전부를 그 위에서 가장 높은 스펙트럼
+값으로 봅니다. 스펙트럼이 내려오는 곳까지 모드를 늘리십시오. 이 검사 전에는 축 방향으로 흔든 500 × 50 × 30 mm 강철 막대가
+모드 1–6개에서 아무 말 없이 80–84 % 작게 나왔습니다(2026-12-24).
+
+**가까운 모드.** SRSS는 모드의 최댓값이 서로 무관하다고 봅니다. 정사각 단면의 두 굽힘 모드처럼 고유 진동수가 가까우면
+그렇지 않습니다. `"srss"`이면 같은 모드로 CQC도 만들어 보고, 가장 큰 변위·응력·밑면 전단이 5 % 넘게 달라지면
+`W-CLOSE-MODES`로 경고합니다. 결과는 SRSS 그대로입니다. `"cqc"`를 쓰십시오.
 
 ## 요소 차수
 

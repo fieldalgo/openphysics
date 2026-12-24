@@ -54,6 +54,7 @@ RMS values are $\sqrt{\int S_y\,df}$ by the trapezoid rule in $f$. By default th
 | `rms_displacement`, `rms_acceleration` | (N,3) | RMS over the band at every node, m and m/s² |
 | `rms_stress` | (T,3,3) | RMS of each stress component over the band, Pa |
 | `input_rms_acceleration` | scalar | RMS of the input over the grid, m/s² |
+| `missing_mode_change` | scalar | Estimated relative change of the largest RMS displacement or stress if the modes left out followed the base statically |
 
 Compare `effective_mass.sum()` with `all_mode_effective_mass` to see how much of the inertia the retained modes carry. `all_mode_effective_mass` is less than `total_mass`, because the mass of the supported nodes never participates. The difference vanishes linearly with mesh size.
 
@@ -84,7 +85,7 @@ The [example](../../../examples/galerkin/cantilever_random_vibration_3d.py) shak
 
 - One uniform translational base input in one direction. Rotational, multi-axis correlated and multi-point inputs are not modelled.
 - Damping acts on the relative motion. Mass-proportional damping of the absolute motion, and nonproportional damping, are not modelled.
-- Only the retained modes respond. No residual-mass or static correction is applied. Absolute acceleration and stress near the supports converge slowly with `mode_count`, so check the effective-mass sum.
+- Only the retained modes respond. No residual-mass or static correction is applied; `missing_mode_change` estimates what it would change, with the static response amplified as a mode at the highest frequency found would be. Absolute acceleration and stress near the supports converge slowly with `mode_count`, so check the effective-mass sum.
 - With the consistent mass, the nodes next to the supports keep an absolute acceleration $-(M_{ff}^{-1}M_{fc}r_c)$ at high frequency, even with every mode. This P1 artifact shrinks under mesh refinement. For the same reason, Miles' acceleration form $\sqrt{\pi f_nQW/2}$ is not used as a check of a finite element node.
 - Stress PSDs are given per component. A von Mises RMS is not a linear response and is not given. Peak factors, zero-crossing rates and fatigue are not provided.
 - The model is linear, small-strain elasticity about an unstressed configuration. Gaussian statistics are assumed only when you interpret RMS values as standard deviations.
