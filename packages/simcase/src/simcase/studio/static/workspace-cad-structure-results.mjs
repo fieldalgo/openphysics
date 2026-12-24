@@ -317,7 +317,7 @@ export const stiffFactor=r=>r>0?Number((1/r).toPrecision(2)).toLocaleString('en-
 /**
  * What a first-order structural record's `stiff_cells` (version 16 section 20) says, {key, bodies, en, ko}, or null
  * without it. Of "deflection": the result bends too little, and the part really bends about 1 / ratio times as far
- * (an estimate); of "energy": the elements are too stiff and stresses and displacements may be off, nothing of a
+ * (an estimate), and its bending stresses are usually too low as well, by how much is not said; of "energy": the elements are too stiff and stresses and displacements may be off, nothing of a
  * deflection. Both name the bodies and advise second-order elements or a finer mesh. No key gives no words: its
  * absence is no proof of accuracy (the guide says so).
  */
@@ -356,8 +356,8 @@ export function stiffCellsText(record){
  const en=listWords(s.bodies,'and'),ko=listWords(s.bodies,'와'),f=stiffFactor(s.ratio);
  const advice={en:'Solve the study with second-order elements, or with a finer mesh.',ko:'스터디를 2차 요소로, 또는 더 촘촘한 메시로 푸세요.'};
  if(s.of==='deflection')return {key:'deflection',bodies:s.bodies,
-  en:`First-order elements are too stiff on this mesh, so this result bends too little: ${en} really ${s.bodies.length>1?'bend':'bends'} ${f?`about ${f} times as far`:'much farther'} (an estimate, from the jumps of the stress between elements). ${advice.en}`,
-  ko:`이 메시에서는 1차 요소가 너무 뻣뻣해 이 결과는 덜 휩니다. ${ko}은(는) 실제로 ${f?`약 ${f}배만큼`:'훨씬 더'} 휩니다(요소 사이 응력의 끊김으로 낸 추정). ${advice.ko}`};
+  en:`First-order elements are too stiff on this mesh, so this result bends too little: ${en} really ${s.bodies.length>1?'bend':'bends'} ${f?`about ${f} times as far`:'much farther'} (an estimate, from the jumps of the stress between elements). Its bending stresses are usually too low as well. ${advice.en}`,
+  ko:`이 메시에서는 1차 요소가 너무 뻣뻣해 이 결과는 덜 휩니다. ${ko}은(는) 실제로 ${f?`약 ${f}배만큼`:'훨씬 더'} 휩니다(요소 사이 응력의 끊김으로 낸 추정). 굽힘 응력도 대개 실제보다 낮게 나옵니다. ${advice.ko}`};
  if(s.of==='energy')return {key:'energy',bodies:s.bodies,
   en:`First-order elements are too stiff on this mesh in ${en}, so the stresses and displacements of this result may be off (an estimate, from the jumps of the stress between elements). ${advice.en}`,
   ko:`이 메시에서는 ${ko}의 1차 요소가 너무 뻣뻣해, 이 결과의 응력과 변위가 틀릴 수 있습니다(요소 사이 응력의 끊김으로 낸 추정). ${advice.ko}`};
