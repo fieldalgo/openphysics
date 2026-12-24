@@ -50,7 +50,7 @@ def test_a_coarse_cell_is_told_by_how_much_and_the_named_size_helps(feature, ins
     wrong = max(np.diag(coarse.tensor) / exact - 1, key=abs)
     assert wrong > .05 and len(said) == 1 and said[0].path == "mesh.element_size"
     assert .5 < float(said[0].message.split("is about ")[1].split(" %")[0]) / 100 / wrong < 2
-    size, unit = said[0].message.split("element_size of about ")[1].split(" would")[0].split()
+    size, unit = said[0].message.split("element_size of about ")[1].split(",")[0].split()
     finer, _said = solve(cell(float(size) * {"um": 1, "nm": 1e-3}[unit], feature, inside, outside))
     assert abs(max(np.diag(finer.tensor) / exact - 1, key=abs)) < .05
 
@@ -78,6 +78,40 @@ def test_circles_that_nearly_touch_are_told(inside):
     assert abs(result.tensor[0, 0] / exact[0] - 1) > .1 > .03 > abs(solution + shape).max()
     assert gap == pytest.approx(60e-9) and "gap of 60 nm between two curved surfaces" in said[0].message
     assert estimated(solve(cell(5, circle(9.97), 3, 1, "thermal.homogenization2d"))[0])[2] is None      # three times apart
+
+
+def row(first, second, x, r_first, r_second, size=2.5):
+    """Circles on the cell's mid line: one in the middle, the other centred at x and its image."""
+    data = cell(size, circle(r_first), first, 1, "thermal.homogenization2d")
+    data["geometry"]["components"]["c"]["features"].append({"name": "j", "type": "circle", "cx": x, "cy": 10, "r": r_second,
+                                                            "material": "j"})
+    data["materials"]["j"] = {"thermal_conductivity": f"{second} W/(m K)"}
+    return data
+
+
+@pytest.mark.parametrize("first, second, told", [(1e3, 1e3, True), (1e-3, 1e-3, True), (1e3, 1e-3, False), (1e3, 2, False)])
+def test_a_row_of_circles_counts_where_all_of_them_differ_alike(first, second, told):
+    """Circles 50 nm apart from one cell to the next: the row carries, or blocks, only when both kinds do."""
+    gap = estimated(solve(row(first, second, 0, 5, 4.95))[0])[2]
+    assert gap == pytest.approx(50e-9, rel=1e-3) if told else gap is None
+
+
+def test_circles_that_stand_close_but_reach_no_other_cell_are_not_doubted_for_their_gap():
+    assert estimated(solve(row(1e3, 1e3, 4.55, 4, 1.4))[0])[2] is None
+
+
+def test_links_between_cells_span_only_with_a_way_through():
+    spans = mesh_error._spans
+    assert not spans(2, []) and not spans(2, [(0, 1, (0, 0, 0))]) and not spans(2, [(0, 1, (1, 0, 0))])
+    assert spans(1, [(0, 0, (0, 1, 0))]) and spans(2, [(0, 1, (0, 0, 0)), (0, 1, (-1, 0, 0))])
+    ring = [(0, 1, (1, 0, 0)), (1, 2, (0, 1, 0)), (2, 0, (-1, -1, 0))]               # around and back: no way through
+    assert not spans(3, ring) and spans(3, [*ring[:2], (2, 0, (-1, 0, 0))])
+
+
+def test_a_nearly_incompressible_material_is_named():
+    message = solve(cell(4, circle(6), (.1, .2), (10, .499)))[1][0].message
+    assert "At a poisson_ratio of 0.499 linear cells stay too stiff" in message
+    assert "poisson_ratio" not in solve(cell(4, circle(6), (.1, .2), (10, .3)))[1][0].message
 
 
 def test_a_sphere_drawn_by_a_few_points_is_told():
