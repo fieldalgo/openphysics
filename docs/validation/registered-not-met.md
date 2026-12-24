@@ -2698,6 +2698,10 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "Loam converges at an order near 0.7 there"
   - **Next action:** not documented
   - **Impact:** 2D variably saturated flow in soils (`flow.richards2d`): not established: "At 20 cells it is +11.3 % off with a change of 4.5 %"
+- **Item** ([Atmospheric boundary and water level (AK1–AK9)](../packages/simcase/richards2d.md#atmospheric-boundary-and-water-level-ak1ak9)): Gate: AK17; Cases: C1–C9: the storm, 20 mm/h for 13 h on daily and hourly steps, 30 mm/h for 30 min and two 10 min bursts in 6 h steps, 14 mm/h on the 45° hill, a forced 50 mm/h pulse, sand over loam and loam over clay loam; Criteria: (a) each case whose runoff differs from 6 min steps by more than 1 % of the rain (or whose ponding warning differs) is warned; (b) the hourly case is silent; Measured: (b) holds (error 0.33 %). (a) holds on C1, C2, C7 (errors 53 % and 40 %, the ponding warning); **registered, not met** on C6 and C9: errors 14.5 % and 15.4 %, silent (a body that fills during the step takes less than `K_s`, which no table part hides; C9 was predicted). C4 and C5 are warned with no runoff even on fine steps (the early infiltration capacity is above `K_s`)
+  - **Cause:** "a body that fills during the step takes less than `K_s`, which no table part hides"
+  - **Next action:** not documented
+  - **Impact:** 2D variably saturated flow in soils (`flow.richards2d`): not established: "errors 14.5 % and 15.4 %, silent"
 
 ### [semiconductor2d.md](../packages/simcase/semiconductor2d.md)
 
