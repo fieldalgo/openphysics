@@ -1016,7 +1016,9 @@ surface of kind `other` with `CAD_MESH_UNSUPPORTED` `contact`. Version 16 allows
 from one operation, so that they are the same surface by construction: an enclosure's inner faces against
 the bodies of its `around`, and a cavity's walls against its `from` (the coordinator's decision). Two
 independent free-form faces (the bodies of an assembly, separate imports, a body built against an imported
-one) stay refused as in version 6. A mesh with such a piece settles within 16 rounds instead of version 6's
+one) stay refused as in version 6. A face sampled on its spline although the kernel gives it as a torus (section
+11) counts as a surface of kind `other` here: a contact piece on it between two independent bodies is refused
+`contact`. A mesh with such a piece settles within 16 rounds instead of version 6's
 8 (the coordinator's approval): its sampling chains run longer on free-form surfaces; every other mesh keeps
 8, and a face still changing after its rounds is `surface`, as before.
 
@@ -1247,6 +1249,17 @@ with its implementation; the worker does not implement it yet.
   the lattice was refined into needles from its two ends. Measured on NIST FTC-07 (AP242 rd) face 730 and STC-07
   (AP242 e3) face 8528 at their registered sizes: 5,472 triangles with a smallest angle of 0.005° become 582 with
   11.0°. This does not by itself make those parts mesh.
+- **A torus the kernel fits loosely (amends version 9 section 7).** The kernel reads a B-spline face as a torus
+  when a torus lies within 1e-4 of the body's size of the face (checked on a 4 × 4 grid of the face, up to five
+  times that), so the torus can lie farther from the face than a request's curve tolerance. A face whose spline the
+  kernel gives as a torus, and whose kernel tessellation has a point farther from that torus than the request's
+  curve tolerance, is sampled on its spline, as a free-form face is: `curved` lists it with surface `torus`, the
+  face table's kind (version 5 section 7), and sampling `projection`, `deviation_mm` measured from the spline. A
+  face whose torus lies within the tolerance keeps its torus sampling. Measured on NIST CTC-02 (AP242 e2): the torus
+  of faces 2893 and 2895 (major radius 0.4386 mm, minor 7.975 mm) lies up to 0.1308 mm from the spline, where a
+  least-squares torus would lie within 0.0163 mm; with this rule the part meshes at h 116.7, 58.4 and 29.2 mm, face
+  2893's deviation 0.092 mm. Of the 42 corpus documents with a PLC at their middle size only this one changes; nine
+  others with tori held by splines are byte for byte as before (largest distance 0.029 mm).
 - **Mesh key.** The features of sections 5 and 6 are part of the geometry, so they enter the mesh key as
   every feature does, and so do an import's `surfaces` (section 4.8) and `unplaced` (section 4.2.3), which change
   the geometry; `name`, `appearance` and an instance's `source` do not.
