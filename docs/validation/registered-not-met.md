@@ -2518,6 +2518,10 @@ workflow and fails when this page and the documentation disagree in either direc
 
 ### [fit.md](../packages/simcase/fit.md)
 
+- **Item** ([Validation](../packages/simcase/fit.md#validation)): Gate: F8; Check: what this piece adds to the default pytest run; any test over 30 s; Threshold: at most 60 s; marked slow; Measured: as first measured on a freshly started machine at one thread, `pgrep` 0 before and after: the four files of the single-curve tests 155.92 s (SkylakeX) and 152.30 s (Haswell), the four files of several curves 49.20 s and 48.54 s, with `-m "not slow"` 72.85 s and 40.87 s; no test over 30 s (longest 8.6 s): **registered, not met**. Post hoc: the fast tier of pull requests leaves out only the tests listed in the shard tables, not those marked slow (the marker is read by the workflows that run `-m "not slow"`); the tables list a test from 45 s, and none of the 447 slow tests takes 9 s, so none is listed and pull requests run them all
+  - **Cause:** "the tests that prove the review's fixes (the probe, the runs' warnings, the intervals beside undetermined parameters, the page) solve documents and fit many draws, and they stay in the default run"
+  - **Next action:** not documented
+  - **Impact:** Parameter fitting: not established: "at most 60 s"
 - **Item** ([Validation](../packages/simcase/fit.md#validation)): Gate: F10; Check: m − n = 3, σ unknown: interval half-width / standard error; the standard errors against the closed form; Threshold: 3.182 ± 5e-4 (NIST/SEMATECH e-Handbook, 1.3.6.7.2); 1e-9; Measured: 3.18245; σ given 1.95996 (1.960); standard errors **2.02e-8, registered, not met** since the step at the optimum follows the value (round 5): a forward difference at √ε rounds to about 1.5e-8 relative at a value-sized step
   - **Cause:** "a forward difference at h = √ε rounds to about 1.5e-8 relative there"
   - **Next action:** not documented
@@ -2530,10 +2534,14 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "since the polish of amendment 4 finishes the search"
   - **Next action:** not documented
   - **Impact:** Parameter fitting: not established: "the early stop `not_converged`"
-- **Item** ([Several curves and points left out](../packages/simcase/fit.md#several-curves-and-points-left-out)): Gate: M19; Check: the review's two curves of one truth, σ given: b capped at 0.8, an offset of 0.2 missing, σ understated 3 times; two disagreeing curves; three curves; Threshold: no curve blamed; the model fits none of the curves when each misfits; both named for two; Holm for three; Measured: as required, except the offset case: curve B alone fits (own probability 0.049), so "fits none" is not said: **registered, not met** for that clause
+- **Item** ([Several curves and points left out](../packages/simcase/fit.md#several-curves-and-points-left-out)): Gate: M19; Check: the review's two curves of one truth, σ given: b capped at 0.8, an offset of 0.2 missing, σ understated 3 times; two disagreeing curves; three curves; Threshold: no curve blamed; the model fits none of the curves when each misfits; both named for two; Holm for three; Measured: as required, except the offset case: curve B alone fits (own probability 0.049; curve A 3.3e-4), so "fits none" is not said: **registered, not met** for that clause
   - **Cause:** "curve B alone fits within its own noise (own probability 0.049)"
   - **Next action:** not documented
   - **Impact:** Parameter fitting: not established: "the model fits none of the curves when each misfits"
+- **Item** ([Several curves and points left out](../packages/simcase/fit.md#several-curves-and-points-left-out)): Gate: M22; Check: held out (`default_rng(1142)`): the constructions of M19 (a)–(c), (e) and M20 (n = 3); Threshold: the rules of M19 and M20; Measured: as required, except the offset case: curve A alone fits (own probability 0.0145; curve B 0.0015), so "fits none" is not said: **registered, not met** for that clause; no curve blamed, `disagreeing` empty
+  - **Cause:** "curve A alone fits within its own noise (own probability 0.0145, above the 0.01 of `MISFIT_PROBABILITY`)"
+  - **Next action:** not documented
+  - **Impact:** Parameter fitting: not established: "the rules of M19 and M20"
 
 ### [flow2d.md](../packages/simcase/flow2d.md)
 
