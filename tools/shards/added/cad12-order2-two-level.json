@@ -1,0 +1,7 @@
+{
+ "durations": {
+  "seconds": {
+   "tests/galerkin/test_elasticity3d_amg_two_level.py": 14.1
+  }
+ }
+}
