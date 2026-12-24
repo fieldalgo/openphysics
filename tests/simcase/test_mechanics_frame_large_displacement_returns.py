@@ -17,7 +17,8 @@ WORDS = re.compile(r"^state (\d+) came back within (\S+) m of state (\d+) at loa
                    r"\(the path went (\S+) m away from it in between; distances in the engine's scaled norm of the "
                    r"displacement and the load factor\): the path may have doubled back onto a branch it already "
                    r"followed, or the equilibrium path may be a closed loop; check with a smaller "
-                   r"path.arc_length.maximum$")
+                   r"path.arc_length.maximum\. A rerun with half the step did not confirm a closed loop: .+ \(the "
+                   r"rerun cost \d+ factorizations and \d+ states\)$")
 
 
 def _codes(r):
