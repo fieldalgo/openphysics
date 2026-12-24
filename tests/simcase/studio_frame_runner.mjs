@@ -4,6 +4,8 @@
 // (workspace-frame.mjs) on it and writes one JSON answer on stdout. Actions:
 //   edit    {doc, ops}                      -> {text}: the edits in turn, the document text the page saves (F1)
 //   saved   {doc, source}                   -> {text}: what Save writes (an unedited file as its own text) (F1)
+//   typed   {form, doc, path, text}       -> {before, after, doc}: the field's text before and after typing into it, and the document
+//   fields  {form, doc}                  -> {fields}: per field its path, its value, its text and the value the text reads as
 //   units   {form, doc, group, unit}        -> {items, request}: what a unit switch asks the server to rewrite (F4)
 //   groups  {form, doc}                     -> {groups}: the unit menus the page offers (F4)
 //   apply   {doc, items, answers}           -> {text}: the rewritten texts written back (F4)
@@ -28,6 +30,12 @@ if(request.action==='edit'){
  answer={text:M.documentText(M.applyEdits(request.doc,request.ops))};
 }else if(request.action==='saved'){
  answer={text:M.savedText(request.doc,request.source)};
+}else if(request.action==='typed'){
+ const segs=M.parsePath(request.path),value=M.typedValue(request.form,segs,request.text);
+ answer={before:M.textOfValue(M.getAt(request.doc,segs)),after:M.textOfValue(value),doc:M.edit(request.doc,{op:'set',path:segs,value})};
+}else if(request.action==='fields'){
+ answer={fields:M.GROUPS.flatMap(g=>M.fieldPaths(request.doc,g)).map(p=>{const value=M.getAt(request.doc,p),text=M.textOfValue(value);
+  return {path:M.pathText(p),value,text,back:M.typedValue(request.form,p,text)};})};
 }else if(request.action==='groups'){
  answer={groups:M.unitGroups(request.form,request.doc)};
 }else if(request.action==='units'){
