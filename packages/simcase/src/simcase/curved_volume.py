@@ -64,18 +64,27 @@ def _sphere_loss(frequency, curved=False) -> float:
     return missing_curved(faces, points, (0.0, 0.0, 0.0), 1.0) if curved else missing("sphere", faces, points, (0.0, 0.0, 0.0), 1.0)
 
 
-def _cylinder_loss(segments) -> float:
-    """Of a side whose rings are turned by half a step: a prismatoid between two regular polygons."""
+def _aligned(faces, nodes) -> bool:
+    """Whether every face of a cylinder's side has an edge along the axis (``mesh.cylinder_rings: "aligned"``): a true prism."""
+    p = np.asarray(nodes, dtype=float)[np.asarray(faces, dtype=np.int64)][:, :, :2]
+    return bool((p == p[:, [1, 2, 0]]).all(axis=2).any(axis=1).all())
+
+
+def _cylinder_loss(segments, aligned=False) -> float:
+    """Of a side whose rings are turned by half a step, a prismatoid between two regular polygons; of a prism, ``aligned``."""
     ring = segments / 2 * math.sin(2 * math.pi / segments)
+    if aligned:
+        return 1.0 - ring / math.pi
     middle = segments * math.cos(math.pi / (2 * segments)) ** 2 * math.sin(math.pi / segments)
     return 1.0 - (ring / 3 + 2 * middle / 3) / math.pi
 
 
-def enough(kind, radius, curved=False, limit=LOSS_LIMIT) -> float:
+def enough(kind, radius, curved=False, limit=LOSS_LIMIT, aligned=False) -> float:
     """An element size (m) at which meshloom samples the surface finely enough, rounded down to two digits."""
     from meshloom import builder
     count = builder.sphere_frequency if kind == "sphere" else builder.circle_segments
-    loss = functools.partial(_sphere_loss, curved=curved) if kind == "sphere" else _cylinder_loss
+    loss = functools.partial(_sphere_loss, curved=curved) if kind == "sphere" else functools.partial(
+        _cylinder_loss, aligned=aligned)
     low, high = 0.05 * radius, 2.0 * radius
     for _ in range(50):
         h = 0.5 * (low + high)
@@ -136,9 +145,10 @@ def notes(comp, provenance, nodes, reach=None, curved=False) -> list:
         loss = missing_curved(faces, nodes, centre, radius) if rounded else missing(kind, faces, nodes, centre, radius)
         factor, what = (reach or {}).get(index, (1.0, None))
         if loss * factor > LOSS_LIMIT:
-            groups.setdefault((kind, radius, round(loss, 3), void, rounded, factor, what), []).append((index, loss))
+            prism = kind == "cylinder" and _aligned(faces, nodes)
+            groups.setdefault((kind, radius, round(loss, 3), void, rounded, factor, what, prism), []).append((index, loss))
     out = []
-    for (kind, radius, _loss, void, rounded, factor, what), bodies in groups.items():
+    for (kind, radius, _loss, void, rounded, factor, what, prism), bodies in groups.items():
         index, loss = bodies[0]
         names = [comp.features[i].id for i, _ in bodies]
         many = len(names) > 1
@@ -150,6 +160,6 @@ def notes(comp, provenance, nodes, reach=None, curved=False) -> list:
             f"drawn: its surface is made of {'curved' if rounded else 'flat'} faces about as long as the elements beside it. "
             + ("The body around it is larger by as much. " if void else f"The {what} {100 * factor * loss:.2g} %. "
                if what else "Heat, charge and mass summed over it are short by as much. ") +
-            f"An element size of {enough(kind, radius, rounded, limit):.2g} m there (mesh.element_size, or element_size of a "
+            f"An element size of {enough(kind, radius, rounded, limit, prism):.2g} m there (mesh.element_size, or element_size of a "
             f"region beside {'it, not of the hole itself' if void else 'the surface'}) keeps the lost volume below {100 * limit:.2g} %")))
     return out
