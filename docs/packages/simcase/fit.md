@@ -375,7 +375,9 @@ result = fit({
   wrong load, a calibration) then moves the parameter with no warning. In the slab of M5, the curve `flux` written
   with an inward flux of 1000 W/m² where its data were made with 1200 gives k = 1.665 [1.655, 1.676] W/(m K)
   against a truth of 2, a chi-square of 4.09 with 8 degrees of freedom (probability 0.85), and only `not testable`
-  from the disagreement test below; the flag is the line that says no other row checks k.
+  from the disagreement test below; the flag is the line that says no other row checks k. No flag does not mean a
+  good check: the rule asks whether another curve sees the parameter at all, not how well, so a second curve whose
+  standard error is far larger (σ 1000 against 0.1) still clears it while in practice nothing checks the parameter.
 - **Goodness of fit per curve** (`curves[c].goodness_of_fit`): its effective `dof` (Σ over its rows of the diagonal
   of (I − P)(I − P)ᵀ, P the hat matrix), with σ its chi-square and probability, without σ its residual standard
   deviation and `noise_scale` (`own` or `pooled`).
