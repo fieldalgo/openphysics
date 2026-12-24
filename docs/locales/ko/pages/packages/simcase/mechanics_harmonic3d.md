@@ -69,6 +69,19 @@ body_force_density (each is the amplitude of an in-phase load)"(`physics.<name>`
 `absolute_pressure`, `mode_count`(`mechanics.modes3d`의 키), `plane`, 물리 항목에 둔 재료 키, 모든 열 키는 이름으로
 거부합니다.
 
+상자가 아닌 형상의 경계에는 피처 이름이 붙습니다: 다각형을 밀어낸 피처 `L`에서 변 `foot` 위의 면은 `L.foot`입니다
+([경계의 이름](geometry_document.md)).
+
+## 공진 찾기
+
+`mechanics.modes3d`에는 선형 사면체만 있어, 굽는 부품의 진동수가 높게 나옵니다. `element_order: 2`에서는 감쇠 없이 진동수를
+훑어 공진을 찾습니다. 공진에서 응답의 변위 성분은 무한대를 지나며 부호가 바뀌므로, 그 역수가 0을 지납니다.
+
+단면 6 × 25 mm, 길이 100 mm, 높이 80 mm의 강철 L자 브래킷을 발에서 고정하고 끝에 15 N을 주어 이렇게 구하니, 6 mm 요소에서
+217 Hz, 4 mm 요소에서 216.6 Hz였습니다. 중심선을 따라 놓은 보 두 개의 틀을 정적 모양으로 어림하면 223 Hz입니다. 0 Hz로 구한
+정적 처짐은 0.173 mm이고 틀은 0.178 mm입니다. 같은 하중을 `mechanics.transient3d`에서 계단으로 주면 반 주기 뒤에 정적 값의
+1.97배까지 갑니다. 2 mm 선형 사면체는 241 Hz와 0.140 mm를 냈습니다.
+
 ## 요소 차수
 
 `element_order: 2`는 메시의 galerkin 10절점 `QuadraticMesh3D`에서 풉니다. 이때 지지는 그 면의 모든 꼭짓점과 모서리 절점을
