@@ -18,8 +18,8 @@ from galerkin.shell import planar_shell_mesh, solve_laminated_shell, solve_shell
 MATERIAL = {"youngs_modulus": 1.0, "poisson_ratio": 0.3}
 
 
-def large_deflection_ratio(*args, **more):
-    found = estimate_large_deflection(*args, **more)
+def large_deflection_ratio(mesh, displacement, **more):
+    found = estimate_large_deflection(mesh, displacement=displacement, **more)
     assert found.second_solve
     return found.ratio
 
@@ -68,7 +68,7 @@ def test_when_the_second_solve_is_made(monkeypatch):
     """Not for a small deflection, nor at rest, nor below a third of 2 volume/surface; not above the bound on unknowns."""
     mesh, held = strip()
     u = np.asarray(solve_elasticity_3d(mesh, prescribed_displacement=held, traction={"z1": np.array([0, 0, -4e-4])}, **MATERIAL).displacement)
-    estimate = lambda shape: estimate_large_deflection(mesh, shape, prescribed_displacement=held, **MATERIAL)       # noqa: E731
+    estimate = lambda shape: estimate_large_deflection(mesh, displacement=shape, prescribed_displacement=held, **MATERIAL)       # noqa: E731
     assert large_deflection._thickness(mesh.nodes, mesh.tets) == pytest.approx(2*20/82)
     monkeypatch.setattr(large_deflection, "_relaxed", None)
     assert estimate(u/400) == estimate(0*u) == LargeDeflection(1.0, False)
@@ -78,7 +78,7 @@ def test_when_the_second_solve_is_made(monkeypatch):
     monkeypatch.setattr(large_deflection, "UNKNOWNS", 100)
     assert estimate(u) == LargeDeflection(None, False)
     with pytest.raises(ValueError, match="must be zero"):
-        estimate_large_deflection(mesh, u, prescribed_displacement={(0, 0): 1.0}, **MATERIAL)
+        estimate_large_deflection(mesh, displacement=u, prescribed_displacement={(0, 0): 1.0}, **MATERIAL)
 
 
 SIDE = ("uy", "rx", "rz")                                                                          # plane strain
@@ -125,7 +125,7 @@ def test_a_clamped_plate(deflection, true):
     scale = deflection/np.abs(one.deflection).max()
     membrane = np.array([[1, .3, 0], [.3, 1, 0], [0, 0, .35]])/.91
     edge = lambda tags: [(int(n), c) for t in tags for n in np.unique(mesh.boundary_edges[t]) for c in (0, 1)]       # noqa: E731
-    estimate = lambda held: estimate_plate_large_deflection(mesh, one.deflection*scale, membrane_stiffness=membrane,       # noqa: E731
+    estimate = lambda held: estimate_plate_large_deflection(mesh, deflection=one.deflection*scale, extensional_stiffness=membrane,       # noqa: E731
                                                             strain_energy=one.strain_energy*scale**2, held=held)
     assert estimate(edge(sides)).ratio == pytest.approx(true, abs=.02)
     assert estimate(edge(["left"])).ratio > estimate(edge(sides)).ratio
@@ -143,5 +143,5 @@ def test_a_column_that_hardly_deflects(load, side, least, most):
     euler, tip = np.pi**2/4/50**2/12, 3/12/50**3
     result = solve_elasticity(mesh, plane="stress", prescribed_displacement=held,
                               traction={"right": (-load*euler*MATERIAL["youngs_modulus"], -side*tip*MATERIAL["youngs_modulus"])}, **MATERIAL)
-    ratio = estimate_large_deflection(mesh, result.displacement, plane="stress", prescribed_displacement=held, **MATERIAL).ratio
+    ratio = estimate_large_deflection(mesh, displacement=result.displacement, plane="stress", prescribed_displacement=held, **MATERIAL).ratio
     assert least <= ratio <= most

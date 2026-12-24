@@ -128,20 +128,23 @@ def _averaged_step(gradients, volume, tets, count, shear, bulk, material, held, 
     return motion, float(motion @ (matrix @ motion))
 
 
-def estimate_plastic_locking(mesh, displacement_history, load_factors, *, youngs_modulus, poisson_ratio, yield_stress,
+def estimate_plastic_locking(mesh, *, displacement, load_factors, youngs_modulus, poisson_ratio, yield_stress,
                              isotropic_hardening_modulus=None, kinematic_hardening_modulus=None, prescribed_displacement,
                              applied_force, finite_strain=False):
     """The ``PlasticLocking`` of a von Mises (J2) solution on a ``Mesh3D`` of linear tetrahedra.
 
-    displacement_history (K, N, 3) m, load_factors (K,) and applied_force (N, 3) N at factor 1 are those of the result of
+    displacement (K, N, 3) m, the displacement_history, load_factors (K,), its load_factor, and applied_force (N, 3) N at factor 1 are
+    those of the result of
     ``solve_j2_plasticity_3d`` or, with finite_strain, of ``solve_finite_strain_j2_plasticity_3d``; the materials and the
     prescribed_displacement {(node, component): m} those given to it. Up to 3 linear solves, more on a path that turns often.
     """
+    for name, value in (("displacement", displacement), ("prescribed_displacement", prescribed_displacement), ("applied_force", applied_force)):
+        refuse_text(name, value)
     tets = np.asarray(mesh.tets, dtype=np.int64)
     nodes = np.asarray(mesh.nodes, dtype=float)
-    history, factors = np.asarray(displacement_history, dtype=float), np.asarray(load_factors, dtype=float)
+    history, factors = np.asarray(displacement, dtype=float), np.asarray(load_factors, dtype=float)
     if history.shape != (len(factors), *nodes.shape) or not len(factors):
-        raise ValueError("displacement_history must hold one (N, 3) displacement per load factor")
+        raise ValueError("displacement must hold one (N, 3) displacement per load factor")
     if nodes.size > UNKNOWNS:
         return PlasticLocking(None, None)
     young, poisson = _cells(youngs_modulus, mesh, "youngs_modulus"), _cells(poisson_ratio, mesh, "poisson_ratio")

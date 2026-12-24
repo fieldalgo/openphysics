@@ -124,7 +124,7 @@ def note_plate(doc, mesh, solved, membrane_stiffness) -> None:
         for component in {"fixed": (0, 1), "normal": (across,), "tangential": (1 - across,)}[how]:
             held |= {(int(node), component) for node in np.unique(mesh.boundary_edges[side])}
     if held:
-        found = estimate_plate_large_deflection(mesh, solved.deflection, membrane_stiffness=membrane_stiffness,
+        found = estimate_plate_large_deflection(mesh, deflection=solved.deflection, extensional_stiffness=membrane_stiffness,
                                                 strain_energy=solved.strain_energy, held=held)
         note_ratio(doc, found.ratio, FOLLOW, "" if given is not None else
                    " This takes the supported edges to be unable to move in, which a plate document cannot say: if the "
@@ -141,7 +141,7 @@ def note_stretching(doc, mesh, displacement, inputs, *, plane=None, direct_fallb
     if any(d.code == CODE for d in doc.diagnostics) or any(float(value) for value in held.values()):
         return {}
     start = time.perf_counter()
-    found = estimate_large_deflection(mesh, displacement, youngs_modulus=inputs["youngs_modulus"],
+    found = estimate_large_deflection(mesh, displacement=displacement, youngs_modulus=inputs["youngs_modulus"],
                                       poisson_ratio=inputs["poisson_ratio"], prescribed_displacement=held, plane=plane,
                                       direct_fallback=direct_fallback)
     spent = {"large_deflection_check": time.perf_counter() - start} if found.second_solve else {}
