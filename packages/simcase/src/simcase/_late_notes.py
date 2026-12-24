@@ -9,6 +9,7 @@ from contextlib import contextmanager
 from ._small_strain import add
 
 WAVES, SKIN, GUIDE = "W-WAVELENGTH-MESH", "W-SKIN-DEPTH", "W-ABSORBING-GUIDE"
+LOSS = "W-CONDUCTOR-LOSS-MESH"
 
 
 @contextmanager

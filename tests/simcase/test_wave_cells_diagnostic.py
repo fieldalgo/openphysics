@@ -11,6 +11,7 @@ from simcase.cli import main
 
 EXAMPLES = Path(__file__).resolve().parents[2] / "examples" / "simcase"
 WAVES, SKIN, GUIDE = "W-WAVELENGTH-MESH", "W-SKIN-DEPTH", "W-ABSORBING-GUIDE"
+LOSS = "W-CONDUCTOR-LOSS-MESH"
 
 
 def example(name, **physics):
@@ -62,6 +63,22 @@ def test_a_rod_at_ten_times_the_frequency(name, drive):
     [note] = notes(data, SKIN)[1]
     assert note.path == "mesh.element_size" and "conductor 'rod' are 0.99 skin depths high" in note.message
     assert "two meshes can agree and both be wrong" in note.message
+
+
+@pytest.mark.parametrize("kind", ["em.induction_heating3d", "em.eddy_current3d"])
+def test_a_rod_in_a_solenoid_in_cells_of_its_own_size(kind):
+    """The current runs around the rod. The frequency is a tenth of the example's, so that the skin depth rule stays silent."""
+    data = example("induction_rod_in_solenoid")
+    [entry] = data["physics"].values()
+    entry.update(type=kind, frequency="1747 Hz")
+    if kind == "em.eddy_current3d":
+        del entry["prescribed_temperature"]
+    assert not notes(data, LOSS)[1]
+    [rod] = [f for f in data["geometry"]["components"]["coax"]["features"] if f["name"] == "rod"]
+    rod["element_size"] = "1 mm"
+    [note] = notes(data, LOSS)[1]
+    assert not notes(data, SKIN)[1]
+    assert note.path == "mesh.element_size" and "conductor 'rod'" in note.message and "also along the current" in note.message
 
 
 def test_a_current_that_is_not_a_sine_is_not_judged():

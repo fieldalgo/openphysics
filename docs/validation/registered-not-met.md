@@ -41,25 +41,25 @@ workflow and fails when this page and the documentation disagree in either direc
 ### [acoustic_sample3d.md](../packages/galerkin/acoustic_sample3d.md)
 
 - **Item** ([Validation](../packages/galerkin/acoustic_sample3d.md#validation)): Check: B4 power through the far side, scattered field: 20 mm elements; Threshold: 1e-3; Measured: **1.5e-3, not met**
-  - **Cause:** "The error is that of the flux as the test takes it, from the gradient in the last elements, and falls with the square of their size."
-  - **Next action:** not documented
-  - **Impact:** A finite absorber sample on a 3D mesh: not established: "B4 power through the far side, scattered field: 20 mm elements"
+  - **Cause:** TODO
+  - **Next action:** TODO
+  - **Impact:** TODO
 - **Item** ([Validation](../packages/galerkin/acoustic_sample3d.md#validation)): Check: B5 the same, 25 to 12.5 mm; Threshold: 1.8; Measured: **1.48, not met**
-  - **Cause:** "The corner at the rim, where hard floor meets absorber, limits the order."
-  - **Next action:** not documented
-  - **Impact:** A finite absorber sample on a 3D mesh: not established: "B5 the same, 25 to 12.5 mm"
+  - **Cause:** TODO
+  - **Next action:** TODO
+  - **Impact:** TODO
 - **Item** ([Validation](../packages/galerkin/acoustic_sample3d.md#validation)): - **Registered, not met: the order B5 on the finest pair, 1.48 against 1.8.** The corner at the rim, where hard floor meets absorber, limits the order. The error there is 4·10⁻⁴.
-  - **Cause:** "The corner at the rim, where hard floor meets absorber, limits the order."
-  - **Next action:** not documented
-  - **Impact:** A finite absorber sample on a 3D mesh: not established: "the order B5 on the finest pair, 1.48 against 1.8."
+  - **Cause:** TODO
+  - **Next action:** TODO
+  - **Impact:** TODO
 - **Item** ([Validation](../packages/galerkin/acoustic_sample3d.md#validation)): - Registered, not met: B4 through the far side with 20 mm elements, 1.5·10⁻³ against 10⁻³. The error is that of the flux as the test takes it, from the gradient in the last elements, and falls with the square of their size.
-  - **Cause:** "The error is that of the flux as the test takes it, from the gradient in the last elements, and falls with the square of their size."
-  - **Next action:** not documented
-  - **Impact:** A finite absorber sample on a 3D mesh: not established: "B4 through the far side with 20 mm elements, 1.5·10⁻³ against 10⁻³."
+  - **Cause:** TODO
+  - **Next action:** TODO
+  - **Impact:** TODO
 - **Item** ([Validation](../packages/galerkin/acoustic_sample3d.md#validation)): - Registered, not met: for foam beside wool the absorption from opposite sides was to differ by more than 5 %; it differs by 0.9 %. The two pockets of B11 replaced that sample; there the two sides differ by a factor of 2.
-  - **Cause:** not documented
-  - **Next action:** "The two pockets of B11 replaced that sample; there the two sides differ by a factor of 2."
-  - **Impact:** A finite absorber sample on a 3D mesh: not established: "for foam beside wool the absorption from opposite sides was to differ by more than 5 %; it differs by 0.9 %."
+  - **Cause:** TODO
+  - **Next action:** TODO
+  - **Impact:** TODO
 
 ### [acoustics3d.md](../packages/galerkin/acoustics3d.md)
 
@@ -1140,21 +1140,21 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** "a factor below about 0.8 is caught by CB1"
   - **Impact:** 3D explicit finite-strain dynamics (central difference, lumped mass): not established: "the bound times 0.9"
 - **Item** ([Use and refusals](../packages/galerkin/explicit_dynamics3d.md#use-and-refusals)): XW1; case: two plates 40 × 40 × 4 mm one element thick crossing at right angles, the upper falling at 1 m/s; 1, 2 and 4 cells across, the crossing 0, 0.25, 0.5 and 0.75 of a cell off a node line; as a pair and as self-contact; criterion: all 24 warn before the plates have passed by 2 mm; result: 18 warn, at 1.1 to 1.2 ms. **Registered, not met**: the 6 at offset 0, where a node line of each plate lies on the other's face: those nodes pair, the edges at them are not checked, and the plates go 1.4 to 1.8 mm into each other carried by the pairs
-  - **Cause:** "those nodes pair, the edges at them are not checked"
-  - **Next action:** not documented
-  - **Impact:** 3D explicit finite-strain dynamics (central difference, lumped mass): not established: "the 6 at offset 0"
+  - **Cause:** TODO
+  - **Next action:** TODO
+  - **Impact:** TODO
 - **Item** ([Use and refusals](../packages/galerkin/explicit_dynamics3d.md#use-and-refusals)): XW2; case: a square bar of one cell (5 mm, 10 cells long) at 1 m/s into a block 30 mm in 6³ cells, 20 seeded placements, as a pair and as self-contact; criterion: every run that starts warns before the tip has passed 5 mm; result: **registered, not met as a test of the warning**: contact stops the bar in all 40 runs (its tip stays 0.7 to 1.5 mm above the block), so nothing passes and the silence is right. Post hoc: a bar 3 × 3 mm of one element along its 50 mm standing through the block with both ends outside, moving sideways, warns in 40 of 40 runs (the check before XW also: 40 of 40)
-  - **Cause:** "contact stops the bar in all 40 runs"
-  - **Next action:** not documented
-  - **Impact:** 3D explicit finite-strain dynamics (central difference, lumped mass): not established: "contact stops the bar in all 40 runs"
+  - **Cause:** TODO
+  - **Next action:** TODO
+  - **Impact:** TODO
 - **Item** ([Use and refusals](../packages/galerkin/explicit_dynamics3d.md#use-and-refusals)): XW3; case: (a) the pair tests D1 to D7, D3, the tipping and table cases, V1; (b) SC1 to SC9 and HO; (c) the review's correct runs: coarse/fine at cell ratios 5 and 8, above and below; drops of a 4³-cell cube flat, at 45, 80 and 88 degrees, tilted 3 and 2 degrees and on a corner; slides over an edge and side-on; three loose sheets pressed together; a sheet's bent corner; criterion: silent; the bent corner silent unless a run at twice the cells shows a bent skin node inside the flat part deeper than 0.25 of the reference length; result: (a) silent; (c) silent, pair and self-contact; the bent corner warns, and at 24 cells a bent node lies 0.73 mm inside the flat part (above 0.375 mm): the warning is right. **Registered, not met** for (b): SC3(e), dished and domed, warns at 33 and 35 outputs (its coarse face's edges lie 1.35 mm inside the fine block, a contact pressed deeper than a fine cell on purpose), and SC5(b) at one output before its stop (the arms passing through each other)
-  - **Cause:** "a contact pressed deeper than a fine cell on purpose"
-  - **Next action:** not documented
-  - **Impact:** 3D explicit finite-strain dynamics (central difference, lumped mass): not established: "SC3(e), dished and domed"
+  - **Cause:** TODO
+  - **Next action:** TODO
+  - **Impact:** TODO
 - **Item** ([Use and refusals](../packages/galerkin/explicit_dynamics3d.md#use-and-refusals)): XW5; case: the check's cost; criterion: at most 1.5 times the check before XW on D17a and on D1 at 40 cells; at most 10 % of D1; result: D1: 1.56 against 1.35 s (1.16 times), 8.3 % of the run. **Registered, not met**: D17a 3.92 against 1.44 s (2.7 times; 0.8 % of the run), measured with another run beside it. Measured beyond the registration: on self-contact over a whole skin the check is far dearer, 4.0 of 9.8 s on SC4's tube (41 %), since most skin edges near the contact have a chord. With the skip added after (Cost, above): D1 0.52 s, 4 % of the run; the tube unchanged; after the review's per-axis search (Cost, above), measured four runs at a time: D1 0.74 s, 3.8 % of the run; D17a 1.94 s, 0.4 % of the run (1.35 times the check before XW; the registered result stands); the tube 2.36 of 7.8 s (30 %)
-  - **Cause:** "measured with another run beside it"
-  - **Next action:** not documented
-  - **Impact:** 3D explicit finite-strain dynamics (central difference, lumped mass): not established: "D17a 3.92 against 1.44 s"
+  - **Cause:** TODO
+  - **Next action:** TODO
+  - **Impact:** TODO
 - **Item** ([Validation of contact between deformable bodies](../packages/galerkin/explicit_dynamics3d.md#validation-of-contact-between-deformable-bodies)): D2; Check: Hertz impact of two equal elastic quarter balls, R = 1, approaching at 1e-3 c_0, graded toward the poles at a*/h = 4, 8 and 16; Criterion: finest: t_c within 3 % of 2.868 (m^2/(R* E*^2 V))^(1/5), 4 times the quarter peak within 5 % of 1.283 (E*^2 R* m^3 V^6)^(1/5), both errors decreasing; Measured: **registered, not met**: a*/h = 4: −35.8 % and +40.8 %; 8: −29.6 % and +41.1 %; 16: −18.5 % and +21.0 %; from 8 to 16 both errors decrease, from 4 to 8 the peak's does not; energy ≤ 5.4e-7 of the impact energy, restitution 0.991 to 1.001
   - **Cause:** "the elastic field under the contact is likely under-resolved, which stiffens it"
   - **Next action:** "Next: a mesh fine and uniform up to about 5 a* around the pole, graded beyond."
@@ -1188,9 +1188,9 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** "Next: fewer relaxation transits for D4 once the relaxation on its unlike meshes is measured; for D2, the mesh named in its note."
   - **Impact:** 3D explicit finite-strain dynamics (central difference, lumped mass): not established: "147 s, 580 s and 2,435 s against 300 s"
 - **Item** ([Self-contact](../packages/galerkin/explicit_dynamics3d.md#self-contact)): - **Held out** (HO, registered after the review and before any run, not used to set the constants; among the slow tests since the depth check (XW) lengthened the others): a 10 mm cube in 2 × 2 × 2 cells dropped at 1 m/s onto a block 30 × 30 × 10 mm as one tag, against the declared pair (the cube's skin, the block's top); its final velocity within 0.03 m/s of the pair's (HO-a), both energy errors at most 1e-2 (HO-b), both rebounding (HO-c), the cube gone from the block at the end. The review amended the case after its first run: the cube 1.3 mm in x and 0.7 mm in y off the centre, where its nodes had lain on the block's, and HO-c and the end condition added. The first run: flat 0.038 m/s, tilted 0.0048 (energy 2.4e-2), edge 0.0147, corner 0.0002. As amended: flat 0.0076 m/s, edge 0.0036, corner 0.0012, every energy error at most 2.1e-3, all rebounding and gone from the block. **Registered, not met**: tilted, 0.0325 m/s (0.881 against 0.849).
-  - **Cause:** not documented
-  - **Next action:** not documented
-  - **Impact:** 3D explicit finite-strain dynamics (central difference, lumped mass): not established: "0.0325 m/s"
+  - **Cause:** TODO
+  - **Next action:** TODO
+  - **Impact:** TODO
 - **Item** ([Self-contact](../packages/galerkin/explicit_dynamics3d.md#self-contact)): SC4; case: a tube (r 10 mm, wall 1 mm, 3,072 tetrahedra, E 1e5 Pa) thrown flat at 3 m/s per half, kappa 4, safety_factor 0.5; criterion: the inner walls above 1.5 times a slab pair's gap; no crossing warning; energy 1e-2; the control beyond 5 times the bound; one step's approach at most 0.5 `FIRST_DEPTH` of the reference length; result: −105 µm against −138 µm; none; 7.5e-3; −2.58 mm (18.7 times); **registered, not met**: 75 µm against 62 µm (the case is not changed)
   - **Cause:** not documented
   - **Next action:** not documented
@@ -1204,9 +1204,9 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** not documented
   - **Impact:** 3D explicit finite-strain dynamics (central difference, lumped mass): not established: "not built"
 - **Item** ([Self-contact](../packages/galerkin/explicit_dynamics3d.md#self-contact)): - **Limits.** No edge-to-edge self-contact; a crossing between the nodes is named by `EdgeCrossingWarning` (above), except at a node that pairs (XW1, registered, not met). A node does not pair with a triangle that contains it, nor with one it does not look toward (-n_v . n_T below 0.05): the flanks of a fold sharper than a cell at a vertex, or of a notch that meets at its root, are not seen. The facing and beside tolerances are fixed numbers, set on the cases above. Next to the root of a fold the element holding a node can share a vertex with the node's own neighbours, and then the nearest of them may be taken.
-  - **Cause:** not documented
-  - **Next action:** not documented
-  - **Impact:** 3D explicit finite-strain dynamics (central difference, lumped mass): not established: "except at a node that pairs"
+  - **Cause:** TODO
+  - **Next action:** TODO
+  - **Impact:** TODO
 - **Item** ([Validation of bulk viscosity](../packages/galerkin/explicit_dynamics3d.md#validation-of-bulk-viscosity)): BV2; Check: 400 m/s, 100, 200, 400 cells; Bound: within 3 % on 400 cells; errors decreasing; Result: **registered, not met**: +13.4, +5.8, +3.44 % (decreasing); without the option +29.7, +17.0, +10.1 %
   - **Cause:** "The error on 400 cells is 3.44 % against 3 %, and the front is 7 cells wide: the defaults widen it more than registered."
   - **Next action:** not documented
@@ -2295,21 +2295,21 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** "the threshold 0.5 stays (amendment 2, 14.9)"
   - **Impact:** 2D variably saturated flow (Richards equation): not established: "WF's silence clause is **registered, not met**"
 - **Item** ([Amendment 3 (after the second independent review)](../packages/galerkin/richards.md#amendment-3-after-the-second-independent-review)): Gate: 15.1; Check: the review's infiltration: 2 m column, `h = 0` on top, free drainage, 12 h, Carsel–Parrish loam from −10, −3 and −1 m, silt from −1 m, clay from −3 m, at 20/20, 40/20 and 40/200 cells/steps, default solver; Bound: completes; M1 ≤ 1e-9; no NumPy message; Measured: 14 of 15 complete, M1 ≤ 1e-9 each; clay at 40/200 refused at t = 12521 s (residual 4.2e-9 against 7.7e-16). Since [the near-saturation step](../packages/galerkin/richards.md#the-near-saturation-step) (post hoc): 15 of 15, clay at 40/200 23.72 mm, M1 7.6e-14; Verdict: **registered, not met** (clay 40/200); met post hoc
-  - **Cause:** "K falls by about 13 % between `h = 0` and −1e-10 m"
-  - **Next action:** "For the clay it is an air-entry form of the law (Vogel et al. 2001), with its own registration"
-  - **Impact:** 2D variably saturated flow (Richards equation): not established: "clay at 40/200 refused at t = 12521 s"
+  - **Cause:** TODO
+  - **Next action:** TODO
+  - **Impact:** TODO
 - **Item** ([Amendment 3 (after the second independent review)](../packages/galerkin/richards.md#amendment-3-after-the-second-independent-review)): Gate: 15.2 WF3; Check: held out: loam from −10 m, silt from −1 m, clay from −3 m, 5–160 cells; Bound: fires exactly above 5 %; Measured: 9 of 18 wrong under the first rule of 15.1: silt from −1 m missed at +57, +29, +14 and +7 % (its ratio cannot pass about 99); fires within 5 % on loam at 80 and 160 cells and clay at 10–40 cells. Under the exact K: 7 of the 14 completed runs wrong (the same silt and loam runs, and clay at 10 cells); clay at 20–160 cells refused. Since the near-saturation step (post hoc) clay completes at 5–160 cells (+18.9, +2.2, −2.0, −2.0, −1.6, −1.0 %; ratios 1443, 1308, 937, 422, 130, 44): 9 of the 18 runs wrong (the same silt and loam runs, and clay at 10, 20 and 40 cells), none refused; Verdict: **registered, not met**
-  - **Cause:** "its ratio cannot pass about 99"
-  - **Next action:** "For WF3 and WF the next action is an opt-in check on a refined mesh, registered as amendment 4; the front warning is withdrawn"
-  - **Impact:** 2D variably saturated flow (Richards equation): not established: "9 of 18 wrong"
+  - **Cause:** TODO
+  - **Next action:** TODO
+  - **Impact:** TODO
 - **Item** ([Amendment 3 (after the second independent review)](../packages/galerkin/richards.md#amendment-3-after-the-second-independent-review)): Gate: WF (silence at nz = 100); Check: amendment 2's WF case under the new measure; Bound: silent; Measured: fires: ratio 4.3e4 (3.9e6 at nz = 10); Verdict: **registered, not met**
   - **Cause:** "K spans many decades, so the ratio stays high even at nz = 100"
   - **Next action:** "For WF3 and WF the next action is an opt-in check on a refined mesh, registered as amendment 4; the front warning is withdrawn"
   - **Impact:** 2D variably saturated flow (Richards equation): not established: "fires: ratio 4.3e4 (3.9e6 at nz = 10)"
 - **Item** ([Amendment 3 (after the second independent review)](../packages/galerkin/richards.md#amendment-3-after-the-second-independent-review)): **The floor, then exact K (post hoc).** The registered fix added the rounding of K, over one rounding of `Se`, to the stopping floor. Under it every review case completed, but clay's M1 was 3.2e-6 against 1e-9, so it was replaced. The cause was in the evaluation: `1 − Se^(1/m)` cancelled near saturation, so for `n < 2` the computed K stayed at `Ks` and then jumped by about `eps^m` (5 % for clay). It is now evaluated exactly as `a^n/(1 + a^n)`, and the floor of amendment 2 is unchanged. Under the exact K the clay with `n = 1.09` is refused at some resolutions, because K falls by about 13 % between `h = 0` and −1e-10 m. Every refusal is loud. At 480 steps clay completes at 5, 10, 320 and 640 cells and is refused at 20 to 160. Since [the near-saturation step](../packages/galerkin/richards.md#the-near-saturation-step) (post hoc) it completes at all of them. The front measure of amendment 2 (`front_resolution` above 0.5) is reported, no longer warned on. On the runs of the default file the new measure is at most 22.6 (VG2D), and the Tracy runs that amendment 2 recorded as not met are now silent. On the sand from −100 m of WF, K spans many decades, so the ratio stays high even at nz = 100. For WF3 and WF the next action is an opt-in check on a refined mesh, registered as amendment 4; the front warning is withdrawn. For the clay it is an air-entry form of the law (Vogel et al. 2001), with its own registration.
-  - **Cause:** "K falls by about 13 % between `h = 0` and −1e-10 m"
-  - **Next action:** "For the clay it is an air-entry form of the law (Vogel et al. 2001), with its own registration"
-  - **Impact:** 2D variably saturated flow (Richards equation): not established: "Under the exact K the clay with `n = 1.09` is refused at some resolutions"
+  - **Cause:** TODO
+  - **Next action:** TODO
+  - **Impact:** TODO
 - **Item** ([Air entry (`air_entry_head`)](../packages/galerkin/richards.md#air-entry-air_entry_head)): Gate: AE5; Check: `h_s → 0⁻`: `K_air/K − 1` against `S_c^(-l) N(S_c)^(-2) − 1`, decreasing; Bound: 1e-12 relative; Measured: clay within 7e-16 at every `h_s`; Celia within 2.3e-13 at −1e-4 m but 2.2e-11, 1.5e-9, 8.2e-8 and 3.9e-6 at −1e-6 to −1e-12 m; Verdict: **registered, not met** (Celia, `h_s` ≤ −1e-6 m)
   - **Cause:** "carries the rounding of two doubles, about eps over the excess"
   - **Next action:** not documented
@@ -2331,16 +2331,16 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** "the post-hoc AE5b fails with it (a node limited under rain)"
   - **Impact:** 2D variably saturated flow (Richards equation): not established: "AE5 passes with the fault"
 - **Item** ([Limits](../packages/galerkin/richards.md#limits)): - 2D planar, isotropic scalar `K`, no hysteresis and no air entry. For `n < 2`, `dK/dh` is unbounded as `h → 0−` (Ippisch et al. 2006). For the clay with `n = 1.09`, Newton was refused at some resolutions (amendment 3: registered, not met); an air-entry form of the law is the proposed remedy and is not offered. Since the near-saturation step those runs complete; the steady loam column at 0.9 `K_s` stays refused (G2).
-  - **Cause:** "For `n < 2`, `dK/dh` is unbounded as `h → 0−`"
-  - **Next action:** "an air-entry form of the law is the proposed remedy and is not offered"
-  - **Impact:** 2D variably saturated flow (Richards equation): not established: "Newton was refused at some resolutions"
+  - **Cause:** TODO
+  - **Next action:** TODO
+  - **Impact:** TODO
 
 ### [richards3d.md](../packages/galerkin/richards3d.md)
 
 - **Item** ([Validation](../packages/galerkin/richards3d.md#validation)): Gate: BAL (EX3); Check: the water table at rest; Bound: ≤ 1e-9; Measured: **not decidable**: the one tag's rate is rounding (6.6e-21 m³/s, 7e-17 of `K_s` × area), so the ratio is that rounding over itself, ±1; Verdict: **not decidable**
-  - **Cause:** "a body that exchanges no water has no balance ratio"
-  - **Next action:** "judge the balance only where the rates are above the rounding of `K_s` × area"
-  - **Impact:** 3D variably saturated flow (Richards equation): not established: "the ratio is that rounding over itself"
+  - **Cause:** TODO
+  - **Next action:** TODO
+  - **Impact:** TODO
 
 ### [richards_solute.md](../packages/galerkin/richards_solute.md)
 
@@ -2717,9 +2717,9 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** not documented
   - **Impact:** Elastohydrodynamic lubrication: the line contact with heat: not established: "T6, separate code, the contacts of G"
 - **Item** ([Registered criteria not met](../packages/galerkin/thermal_elastohydrodynamic.md#registered-criteria-not-met)): Gate: T7, separate code, energy at the pressure spike, the contacts of G; Bound: 2 % of the largest term; Result: **registered, not met**: 3.8 to 37 %; 4 to 34 % after the change named below
-  - **Cause:** "the spike of a Barus oil is a few columns wide, and the check takes differences across it"
-  - **Next action:** "A finer grid at the spike is what this needs"
-  - **Impact:** Elastohydrodynamic lubrication: the line contact with heat: not established: "energy at the pressure spike, the contacts of G"
+  - **Cause:** TODO
+  - **Next action:** TODO
+  - **Impact:** TODO
 
 ### [thermal_mechanical_workflow.md](../packages/galerkin/thermal_mechanical_workflow.md)
 
@@ -3067,41 +3067,56 @@ workflow and fails when this page and the documentation disagree in either direc
 ### [viscoelastic_flow2d.md](../packages/galerkin/viscoelastic_flow2d.md)
 
 - **Item** ([Validation](../packages/galerkin/viscoelastic_flow2d.md#validation)): Gate: V1 (a); Check: Oldroyd-B channel, lambda = 1e-6 s, ny 16: velocity and pressure within 1e-10 of `solve_stokes` with eta_0; Result: velocity 5.2e-11, met; pressure 1.16e-8, **registered, not met** (the P1 Psi error in tau_p,xx of the exact outlet traction, O(Wi h²)); Run: this head (dc7424ca), 2026-12-23
-  - **Cause:** "the P1 Psi error in tau_p,xx of the exact outlet traction, O(Wi h²)"
-  - **Next action:** not documented
-  - **Impact:** 2D steady viscoelastic flow (Oldroyd-B, Giesekus): not established: "pressure 1.16e-8"
+  - **Cause:** TODO
+  - **Next action:** TODO
+  - **Impact:** TODO
 - **Item** ([Validation](../packages/galerkin/viscoelastic_flow2d.md#validation)): Gate: V1 (a), amendment 3; Check: the same at lambda = 1e-8 s, ny 32; Result: velocity 2.5e-11, met; pressure 5.47e-10, **registered, not met** (does not fall with lambda: the inflow is given as c, so log c at the inlet keeps a rounding error of about 1e-16 that eta_p/lambda amplifies; post hoc, imposing the exact log c at the inflow lowers it to 1.19e-10, still above the bound, and leaves lambda 1e-6 unchanged); Run: this head (dc7424ca), 2026-12-23
-  - **Cause:** "the inflow is given as c, so log c at the inlet keeps a rounding error of about 1e-16 that eta_p/lambda amplifies"
-  - **Next action:** not documented
-  - **Impact:** 2D steady viscoelastic flow (Oldroyd-B, Giesekus): not established: "pressure 5.47e-10"
+  - **Cause:** TODO
+  - **Next action:** TODO
+  - **Impact:** TODO
 - **Item** ([Validation](../packages/galerkin/viscoelastic_flow2d.md#validation)): Gate: V1 (b); Check: cylinder C1: d(Wi) = max \|u(Wi) − u(1e-6)\| / max \|u(1e-6)\| at Wi 1e-4, 1e-3, 1e-2; slope ≥ 1.8 and d(1e-4) ≤ 1e-8; Result: d = 8.1e-6, 8.2e-5, 8.1e-4, slope 1.00, **registered, not met** (the departure is O(Wi), coefficient 0.081); Run: 2026-12-24 on ca918f8f, files split by case (each case from the solver's start); the solver's files are the same on this head; values unchanged to 4e-13 relative
-  - **Cause:** "the departure is O(Wi), coefficient 0.081"
-  - **Next action:** not documented
-  - **Impact:** 2D steady viscoelastic flow (Oldroyd-B, Giesekus): not established: "slope ≥ 1.8 and d(1e-4) ≤ 1e-8"
+  - **Cause:** TODO
+  - **Next action:** TODO
+  - **Impact:** TODO
 - **Item** ([Validation](../packages/galerkin/viscoelastic_flow2d.md#validation)): Gate: V1 (b), amendment 3; Check: slope between Wi 1e-3 and 1e-2 ≥ 1.8; a = d(1e-4)/1e-4 falls from C1 to C2; Result: slope 0.997, **registered, not met**; a = 0.0811 (C1), 0.0793 (C2): falls, as h^0.02 with h the cylinder-surface edge length (2πR/95, 2πR/240); Run: 2026-12-24 on ca918f8f, files split by case (each case from the solver's start); the solver's files are the same on this head; values unchanged to 4e-13 relative
-  - **Cause:** not documented
-  - **Next action:** not documented
-  - **Impact:** 2D steady viscoelastic flow (Oldroyd-B, Giesekus): not established: "slope 0.997"
+  - **Cause:** TODO
+  - **Next action:** TODO
+  - **Impact:** TODO
 - **Item** ([Validation](../packages/galerkin/viscoelastic_flow2d.md#validation)): Gate: V1 (e); Check: lid cavity, Wi 1e-6, n = 8, 16, 32: e(n) against `solve_stokes` falls, last order ≥ 1.8; Result: 4.35e-7, 8.71e-7, 1.74e-6 (order −1.0), **registered, not met**: the gate's premise (amendment 1: the P1-stress limit differs from Taylor–Hood Stokes) does not hold here. With eta_a = eta_p and the symmetric DEVSS-G term, Psi = lambda (G + G^T) + O(lambda²) in P1 cancels the G term, so the Wi → 0 limit is the Taylor–Hood Stokes solution to O(Wi); what is left is the O(Wi) departure at the lid corners, growing like 1/h (post hoc analysis); Run: this head (dc7424ca), 2026-12-23
-  - **Cause:** "the gate's premise (amendment 1: the P1-stress limit differs from Taylor–Hood Stokes) does not hold here"
-  - **Next action:** not documented
-  - **Impact:** 2D steady viscoelastic flow (Oldroyd-B, Giesekus): not established: "4.35e-7, 8.71e-7, 1.74e-6 (order −1.0)"
+  - **Cause:** TODO
+  - **Next action:** TODO
+  - **Impact:** TODO
 - **Item** ([Validation](../packages/galerkin/viscoelastic_flow2d.md#validation)): Gate: V3; Check: Giesekus channel, alpha 0.1, 0.3, 0.5, Wi_wall 0.5, 2, 5, beta 0.59 and 1/9, ny 32: velocity and flow rate ≤ 1e-4, wall shear ≤ 1e-3, N1 and N2 ≤ 3 e_I, all falling; Result: 15 of 18 cases met; **registered, not met**: alpha 0.1, Wi 0.5, N2 4.64e-3 > 3.51e-3 (beta 0.59) and 5.01e-3 > 3.29e-3 (beta 1/9); alpha 0.1, Wi 5, beta 1/9, velocity 2.13e-4 > 1e-4 (N2 is small at alpha 0.1, N2/N1 ≈ −alpha/2; the velocity error falls with order 2.1); Run: this head (dc7424ca), 2026-12-23
-  - **Cause:** "N2 is small at alpha 0.1, N2/N1 ≈ −alpha/2"
-  - **Next action:** not documented
-  - **Impact:** 2D steady viscoelastic flow (Oldroyd-B, Giesekus): not established: "alpha 0.1, Wi 0.5, N2 4.64e-3 > 3.51e-3"
+  - **Cause:** TODO
+  - **Next action:** TODO
+  - **Impact:** TODO
 - **Item** ([Validation](../packages/galerkin/viscoelastic_flow2d.md#validation)): Gate: V6 (b); Check: the error falls C1 → C2 → C3 at every Wi unless below 2e-4 at the coarser level; Result: met at Wi 0.1, 0.3, 0.6, 0.7; Wi 0.5 **registered, not met** (C2 4.10e-4, C3 4.62e-4); Run: 2026-12-24 on ca918f8f, files split by case (each case from the solver's start); the solver's files are the same on this head; values unchanged to 4e-13 relative
-  - **Cause:** not documented
-  - **Next action:** not documented
-  - **Impact:** 2D steady viscoelastic flow (Oldroyd-B, Giesekus): not established: "Wi 0.5 **registered, not met** (C2 4.10e-4, C3 4.62e-4)"
+  - **Cause:** TODO
+  - **Next action:** TODO
+  - **Impact:** TODO
 - **Item** ([Validation](../packages/galerkin/viscoelastic_flow2d.md#validation)): Gate: V8; Check: 4:1 contraction, beta 1/9, half domain ≤ 30k triangles, L_c against Niethammer et al. M5 within 0.02 (0.03 at Wi 1.5), decreasing; length check ≤ 0.005; Result: amendment 3 (L_c on the upstream horizontal wall; definition changed after the values were seen): definition check (Newtonian, `solve_stokes`) 1.496; L_c 1.446, 1.368, 1.274 at Wi 0.5, 1.0, 1.5 (references 1.445, 1.367, 1.275), decreasing; length check 0.0018; met. On the registered vertical wall: 2.981, 2.958, **registered, not met** (the wrong wall for the published length). References at Re = 0.01, solved at rho = 0; Run: this head (dc7424ca), 2026-12-23 to 2026-12-24; the definition check and the four L_c unchanged to the last digit; the length check's base-domain L_c at Wi 1.0 moved by 2.1e-14 (1.367512140819827 to 1.3675121408198063, rounding), the 1.5x domain unchanged, the difference 0.0018 unchanged
-  - **Cause:** "the wrong wall for the published length"
-  - **Next action:** not documented
-  - **Impact:** 2D steady viscoelastic flow (Oldroyd-B, Giesekus): not established: "On the registered vertical wall: 2.981, 2.958"
+  - **Cause:** TODO
+  - **Next action:** TODO
+  - **Impact:** TODO
 - **Item** ([Validation](../packages/galerkin/viscoelastic_flow2d.md#validation)): Gate: V10; Check: blind scikit-fem implementation, same mesh and rule, ≤ max(1e-9, 10 floors): Giesekus channel; Oldroyd-B cylinder C1, Wi 0.3; Result: channel: velocity 4.1e-6, pressure 1.1e-4, Psi 8.2e-6; cylinder: 1.6e-3, 1.1e-3, 3.3e-3 (drag 2.3e-5); **registered, not met**: the registration left the DEVSS-G form open, and the blind code used the gradient form eta_a (grad u − G):grad v, this engine the symmetric form; Run: this head (dc7424ca), 2026-12-23
-  - **Cause:** "the registration left the DEVSS-G form open, and the blind code used the gradient form eta_a (grad u − G):grad v, this engine the symmetric form"
-  - **Next action:** "the same against blind records solved with the symmetric form, after the weak form was defined"
-  - **Impact:** 2D steady viscoelastic flow (Oldroyd-B, Giesekus): not established: "channel: velocity 4.1e-6, pressure 1.1e-4, Psi 8.2e-6"
+  - **Cause:** TODO
+  - **Next action:** TODO
+  - **Impact:** TODO
+- **Item** ([Validation](../packages/galerkin/viscoelastic_flow2d.md#validation)): The tests are `tests/galerkin/test_viscoelastic_flow2d_*.py`, `test_log_conformation.py` and `test_crosscheck_skfem_viscoelastic_flow2d.py`; the cylinder, contraction and V7 tests are slow. Where a gate is not met the test records "registered, not met" and pins the measured value (labelled post hoc).
+  - **Cause:** TODO
+  - **Next action:** TODO
+  - **Impact:** TODO
+
+### [wave_cells.md](../packages/galerkin/wave_cells.md)
+
+- **Item** ([Thin sheets](../packages/galerkin/wave_cells.md#thin-sheets)): Case (truth: closed forms, or 48 cells across): Sheets up to one skin depth thick in regular cells: estimate / true; Threshold: ≥ 0.9; Measured: **not met:** 0.94 to 1.02, but 0.61 to 0.84 with cells as long as the sheet is thick and 2 or 4 through it
+  - **Cause:** "The direction of the current is read from the cells around, which is far off in cells as long as the sheet is thick"
+  - **Next action:** not documented
+  - **Impact:** Cells for waves and for the skin depth: not established: "but 0.61 to 0.84 with cells as long as the sheet is thick"
+- **Item** ([Thin sheets](../packages/galerkin/wave_cells.md#thin-sheets)): Case (truth: closed forms, or 48 cells across): 40 sheets in irregular cells: between 0.6 and 1.6; Threshold: 38; Measured: **not met: 35.** The other five have more than twice the true loss, and 0.35 to 0.51; below a true error of 50 %, 1.05 to 1.25
+  - **Cause:** "The direction of the current is read from the cells around, which is far off in cells as long as the sheet is thick"
+  - **Next action:** not documented
+  - **Impact:** Cells for waves and for the skin depth: not established: "The other five have more than twice the true loss"
 
 ### [weak_form.md](../packages/galerkin/weak_form.md)
 
@@ -3244,13 +3259,13 @@ workflow and fails when this page and the documentation disagree in either direc
 ### [elastohydrodynamic_contact.md](../packages/simcase/elastohydrodynamic_contact.md)
 
 - **Item** ([Measured disks](../packages/simcase/elastohydrodynamic_contact.md#measured-disks)): Gate: M1, smallest film with heat over the measured one, rolling, 1.0 GPa, 65 and 90 °C, three speeds; Bound: 0.6 to 1.4 at all 6; Result: **registered, not met**: 1.24, 1.52, 1.36; 1.17, 1.32, 1.25
-  - **Cause:** "The contact was an ellipse about six times as long as wide"
-  - **Next action:** not documented
-  - **Impact:** Lubricated contact documents (`mechanics.elastohydrodynamic_contact`): not established: "M1, smallest film with heat over the measured one"
+  - **Cause:** TODO
+  - **Next action:** TODO
+  - **Impact:** TODO
 - **Item** ([Measured disks](../packages/simcase/elastohydrodynamic_contact.md#measured-disks)): Gate: M3, sliding part of the friction with heat, 8 points, 3.5 to 12 % sliding; Bound: not below the measured one at any; Result: **registered, not met**: 1.38 to 2.03 at 90 °C; the solver stopped at the four points at 65 °C
-  - **Cause:** "the solver stopped at the four points at 65 °C"
-  - **Next action:** "the solver was changed"
-  - **Impact:** Lubricated contact documents (`mechanics.elastohydrodynamic_contact`): not established: "M3, sliding part of the friction with heat"
+  - **Cause:** TODO
+  - **Next action:** TODO
+  - **Impact:** TODO
 
 ### [electrochemistry2d.md](../packages/simcase/electrochemistry2d.md)
 
@@ -3416,13 +3431,13 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** not documented
   - **Impact:** Parameter fitting: not established: "the rules of M19 and M20"
 - **Item** ([Several curves and points left out](../packages/simcase/fit.md#several-curves-and-points-left-out)): Gate: M4c; Check: one curve alone determines a parameter (added after the code): M4 with a curve of a alone and a curve of a and d; M2; a curve of a and b beside a curve of a + b; Threshold: named only when no direction shared with the other curves reaches it; Measured: d named (D), a and b not; t3 (B) and t4 (C) named, t2 not; **t1 now named at A (F = 24, fit amendment 6), registered, not met**; a and b not
-  - **Cause:** "t1 now named at A (F = 24, fit amendment 6)"
-  - **Next action:** not documented
-  - **Impact:** Parameter fitting: not established: "named only when no direction shared with the other curves reaches it"
+  - **Cause:** TODO
+  - **Next action:** TODO
+  - **Impact:** TODO
 - **Item** ([Several curves and points left out](../packages/simcase/fit.md#several-curves-and-points-left-out)): Gate: S5; Check: the fit's command line with `--strict`; Threshold: files written before exit code 3; Measured: **registered, not decidable**: simcase has no fit command line
-  - **Cause:** "simcase has no fit command line"
-  - **Next action:** not documented
-  - **Impact:** Parameter fitting: not established: "files written before exit code 3"
+  - **Cause:** TODO
+  - **Next action:** TODO
+  - **Impact:** TODO
 - **Item** ([Residuals correlated in row order](../packages/simcase/fit.md#residuals-correlated-in-row-order-1)): Gate: C12; Check: the time the default run of `test_fit_correlated.py` adds, one thread, measured alone on an idle machine; Threshold: at most 20 s per kernel; Measured (SkylakeX and Haswell alike): **registered, not met**: 30.55 s (SkylakeX) and 21.51 s (Haswell) with the defaults of amendment 4 (14.08 s and 14.28 s before them)
   - **Cause:** "the default checks of several curves with unequal noise (C15–C17), added for the review's blocker, take 10.5–12.1 s"
   - **Next action:** not documented
@@ -3558,9 +3573,9 @@ workflow and fails when this page and the documentation disagree in either direc
 ### [mechanics_contact3d.md](../packages/simcase/mechanics_contact3d.md)
 
 - **Item** ([Validation](../packages/simcase/mechanics_contact3d.md#validation)): T3b; Check: a lower block 1e3, 1e4 and 1e5 times stiffer against the same upper body on a rigid plane by the engine's route: the difference falls 8 to 12 times per step, the last at most 1e-4; Criterion: as stated; Measured: **registered, not met**: the engine does not settle the first row at 1e4 and 1e5 (nor at 1e3 when the first row presses 2 µm), and 1e3 gives 6.3e-4 (μ 0.3: 6.5e-4). Post hoc, at 10, 100 and 1000 the difference falls 9.4 and 9.9 times (5.8e-2, 6.2e-3, 6.3e-4; with friction 6.1e-2, 6.5e-3, 6.5e-4), which a test asserts (8 to 12 times, the last below 1e-3)
-  - **Cause:** "the engine scales its complementarity function by a constant c taken from the stiffest body's Young's modulus, so c grows with the stiffness ratio and the line search cycles"
-  - **Next action:** "The next step is that engine change in galerkin, with its criteria registered on new cases before it is judged; T3b's record above stays as it is."
-  - **Impact:** Contact of 3D bodies, frictionless or with Coulomb friction (`mechanics.contact3d`): not established: "the last at most 1e-4"
+  - **Cause:** TODO
+  - **Next action:** TODO
+  - **Impact:** TODO
 
 ### [mechanics_explicit3d.md](../packages/simcase/mechanics_explicit3d.md)
 
@@ -3986,17 +4001,17 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** "This was measured after the registration; the verdict does not change, and the threshold stays."
   - **Impact:** Uncertainty and sensitivity analysis: not established: "G6's standard deviation is 0.0204 against the registered 0.02"
 - **Item** ([The surrogate and the ranking](../packages/simcase/uncertainty.md#the-surrogate-and-the-ranking)): Gate: P3s; Check: the same, sampling; the check; Threshold: ≤ 0.5 % at N = 4096, R = 8; ≤ 2 % at N = 512, R = 4; "disagrees" on both; Measured (both kernels): N = 4096: mean 4.6e-5, SD 3.3e-4, met; N = 512: mean met, **SD 0.0263, registered, not met**; disagrees on mean and std: met
-  - **Cause:** "the estimate's random error at that size, 0.0263 with the registered seed"
-  - **Next action:** not documented
-  - **Impact:** Uncertainty and sensitivity analysis: not established: "≤ 2 % at N = 512, R = 4"
+  - **Cause:** TODO
+  - **Next action:** TODO
+  - **Impact:** TODO
 - **Item** ([The surrogate and the ranking](../packages/simcase/uncertainty.md#the-surrogate-and-the-ranking)): Gate: P6; Check: delta against samples where not flagged: P1, P4b, 20 unflagged P5 models; Threshold: no "disagrees"; Measured (both kernels): P1 and P4b none; **P5 seed 16 disagrees on the SD (ratio 0.920), registered, not met**
-  - **Cause:** "P5's seed 16 has an off-diagonal B term that no axis step and not the output's direction see"
-  - **Next action:** not documented
-  - **Impact:** Uncertainty and sensitivity analysis: not established: "delta against samples where not flagged"
+  - **Cause:** TODO
+  - **Next action:** TODO
+  - **Impact:** TODO
 - **Item** ([The surrogate and the ranking](../packages/simcase/uncertainty.md#the-surrogate-and-the-ranking)): Gate: H1, H2, H3; Check: 300 held-out functions per group: A (random centres) and B (centres 0); Threshold: flagged gentle ≤ 0.10 N + 3 √(0.09 N); unflagged severe ≤ 0.05 N + 3 √(0.0475 N); middle reported; Measured (both kernels): A: gentle 4 of 85 flagged, severe 0 of 68 missed, middle 114 of 147 flagged: met. B: gentle 5 of 88 flagged, met; **H2: 11 of 69 severe missed against 8.88 (the 11 withheld count as missed), registered, not met**; middle 119 of 143
-  - **Cause:** "all 11 withheld functions are in group B, with every term 1/(1 + x²). At centre 0 that term's slope is 0, so the linear SD is 0 and the surrogate is withheld, with no flag warning"
-  - **Next action:** not documented
-  - **Impact:** Uncertainty and sensitivity analysis: not established: "unflagged severe ≤ 0.05 N + 3 √(0.0475 N)"
+  - **Cause:** TODO
+  - **Next action:** TODO
+  - **Impact:** TODO
 
 ### [workspace.md](../packages/simcase/workspace.md)
 
@@ -4124,8 +4139,6 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Why not an item:** Introduces the list of unmet criteria and says they are reported in the tests, not asserted; the outcomes are listed as their own items.
 - **Line** ([Bilayer warpage (validation)](../packages/galerkin/viscoelastic.md#bilayer-warpage-validation)): - **W1 and W2 are registered, not met.** Their numbers are measured and reported, not asserted.
   - **Why not an item:** Introduces the outcomes listed as their own items.
-- **Line** ([Validation](../packages/galerkin/viscoelastic_flow2d.md#validation)): The tests are `tests/galerkin/test_viscoelastic_flow2d_*.py`, `test_log_conformation.py` and `test_crosscheck_skfem_viscoelastic_flow2d.py`; the cylinder, contraction and V7 tests are slow. Where a gate is not met the test records "registered, not met" and pins the measured value (labelled post hoc).
-  - **Why not an item:** Says which tests hold the gates and that an unmet gate is recorded with its pinned value; the outcomes are listed as their own items.
 - **Line** ([Validation](../packages/galerkin/weak_form.md#validation)): Notes on the two criteria that were not met:
   - **Why not an item:** Introduces the notes on C6 and C11; their outcomes are listed as their own items.
 - **Line** ([Block checks](../packages/galerkin-refsol/permanent_magnet_3d.md#block-checks)): check: K3: field against the face-charge Coulomb integral by mpmath quadrature at 20 and 30 digits, 50 points; measured: 50 pass, 0 undecidable; identical doubles; gate: 1e-12

@@ -1204,9 +1204,10 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # W-CORIOLIS-LEFT-OUT, W-NEAR-BUCKLING, W-SPEED-REFUSED and W-OPEN-CUT of a wheel solved from one sector
     # (mechanics.cyclic_modes3d): 335 and 228 until then.
     # W-EHL-HEAT and I-EHL-HEAT-UNUSED of mechanics.elastohydrodynamic_contact: 330, 224 and 46 until then.
-    assert len(codes) == 341
+    # W-CONDUCTOR-LOSS-MESH of the 3D eddy-current kinds (cells that make the loss of a sheet too high): 330 and 224 until then.
+    assert len(codes) == 342
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 61
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 233
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 234
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 47
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])

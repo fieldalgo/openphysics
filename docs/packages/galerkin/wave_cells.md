@@ -5,13 +5,13 @@
 A mesh that shows a geometry well can still be too coarse for a wave in it, or for the thin layer in which a current flows. The 3D
 solvers report this from their own solution. No result changes.
 
-**Two faults give no warning:** too few cells across a narrow neck or slit, for [sound](#driven-sound) (the pressure can be a third off), and a
-sheet thinner than a skin depth in a field along it, for [eddy currents](#skin-depth) (one cell through it makes the loss 50 % too high or more).
+**One fault gives no warning:** too few cells across a narrow neck or slit, for [sound](#driven-sound) (the pressure can be a third off).
 
 | Solver | Warning | In documents |
 |---|---|---|
 | `solve_acoustic_pressure_3d`, `solve_acoustic_modes_3d` | `AcousticCellsWarning` | `W-WAVELENGTH-MESH`: `acoustics.pressure3d`, `acoustics.modes3d` |
 | `solve_eddy_current_3d` | `SkinDepthWarning` | `W-SKIN-DEPTH`: `em.eddy_current3d`, `em.induction_heating3d`, and `em.transient_eddy3d` when every drive is a sine |
+| `solve_eddy_current_3d`, without motion | `ConductorLossWarning` | `W-CONDUCTOR-LOSS-MESH`: `em.eddy_current3d`, `em.induction_heating3d` |
 | `scattering_matrix_3d`, `solve_time_harmonic_electric_field_3d` | `AbsorbingFaceWarning` | `W-ABSORBING-GUIDE`: `em.driven3d` |
 
 Three neighbours have rules of their own: [transient sound](acoustics3d.md#limits), the cells of a [driven guide](../simcase/em_driven3d.md#is-the-mesh-fine-enough) and of a
@@ -80,12 +80,31 @@ non-conductor, for each region. **Above half a skin depth the solver warns.**
 **In a conductor thicker than a skin depth the error changes sign, so two meshes can agree and both be wrong.** Compare the cell with the skin depth, not two meshes. Held out: a square bar with cells of 0.74 depths is 4.9 % off and warns,
 with cells for 0.3 depths 0.4 % off and silent.
 
-**A sheet thinner than a skin depth (a lamination, foil or bus bar) in a field along it is not reported.** Its current runs one way on one side and back on the other. With n cells
-through the thickness d and cells of length l along the current, the loss came out too high by about ½ (1/n² + (l/d)²): 53 / 16 / 6 % with 1 / 2 / 4 cells of l = d/4, but still 50 %
-with 8 cells of l = d. Refining through the thickness alone therefore settles on a wrong loss; refine both. A field across the sheet needs far less.
-
 Of the transient documents **only sines are judged**, at the highest frequency. For other currents the rise time was tried as the time scale and left
 out: on the shipped rod with a current step it would warn although the loss is 1.2 % off.
+
+## Thin sheets
+
+In a sheet thinner than a skin depth (a lamination, foil or bus bar) in a field along it, the current runs one way on one side and back on the other. The lowest-order
+elements cannot hold all of that, and the loss comes out too high. With n cells through the thickness d and cells of length l along the current it is about ½ (1/n² + (l/d)²): 53 / 16 / 6 % with
+1 / 2 / 4 cells of l = d/4, but still 50 % with 8 cells of l = d. **Refining through the thickness alone settles on a wrong loss; refine both.** The same happens across the width of a strip.
+
+`loss_excess` of the result estimates it for each excitation. Given B, the true field E has the least loss that a gradient can give it, the computed one the least that piecewise linear functions can.
+For a shear ω|B| the difference is found cell by cell, from the corner values of a quadratic, without a fitted number and without the thickness of the sheet. **The solver warns when the loss of a region that has more than 1 % of the total is
+estimated to be more than 5 % too high**, and names the region that adds most.
+
+| Case (truth: closed forms, or 48 cells across) | Threshold | Measured |
+|---|---|---|
+| 31 strips, foils with their own current, tubes and rods: silent though the loss is more than 10 % off | 0 | 0 |
+| The same: warned though it is less than 2 % off | ≤ 5 % | 0 of 14 (the skin depth rule warned of 2) |
+| Sheets up to one skin depth thick in regular cells: estimate / true | ≥ 0.9 | **not met:** 0.94 to 1.02, but 0.61 to 0.84 with cells as long as the sheet is thick and 2 or 4 through it |
+| 40 sheets in irregular cells: between 0.6 and 1.6 | 38 | **not met: 35.** The other five have more than twice the true loss, and 0.35 to 0.51; below a true error of 50 %, 1.05 to 1.25 |
+| Run once: three laminations with narrow gaps; a sheet with a square hole, four meshes | no miss | 1.8 % true, 1.4 % estimated; 27 / 94 / 183 / 224 % true, 27 / 55 / 154 / 72 % estimated |
+
+- The direction of the current is read from the cells around, which is far off in cells as long as the sheet is thick. So read a large value as "at least": the words say "or more" from 30 %.
+- **In metal thicker than a skin depth the estimate has no basis**: it was right within 4 % in two of five sheets of 2 to 4 skin depths, and in two others said 84 % where the loss was right to 0.5 and 3 %. Where the skin depth rule speaks about a region, this one is silent.
+- Not estimated: moving conductors, `em.transient_eddy3d`, the 2D solvers.
+- It took 2.9 % of the solve on 10,000 cells and 1.6 % on 48,000.
 
 ## An absorbing face at the end of a guide
 
@@ -97,10 +116,10 @@ port that is always so. End the guide with a port.
 ## Not reported
 
 - Round walls made flat, a thin PML, and what happens in a PML, a narrow duct or a [porous region](porous_acoustics.md). A mesh with a moving frame is not judged at all.
-- Necks, slits, holes and edges, for sound; thin sheets in a field along them, for eddy currents (both above).
+- Necks, slits, holes and edges, for sound (above).
 - A quiet point: the error is a mean over the domain.
 - Where the loss is: the median counts cells, so large cells away from the source can warn without need, and large cells near it can hide among many small ones.
 - A conductor whose surface is the outer boundary of the mesh, with no non-conductor beside it.
 - Saturated iron: the depth uses the given permeability, and regions with a `bh_model` are not judged. A conductor thinner than its cells is judged by those cells only.
 
-Tests: `tests/galerkin/test_wave_cells.py`, `tests/simcase/test_wave_cells_diagnostic.py`.
+Tests: `tests/galerkin/test_wave_cells.py`, `tests/galerkin/test_conductor_cells.py`, `tests/simcase/test_wave_cells_diagnostic.py`.
