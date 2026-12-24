@@ -88,8 +88,9 @@ displacement, 5, 2.5 and 1.67 mm cells:
 
 `mechanics.plasticity3d` and `mechanics.finite_strain_plasticity3d` at `element_order` 1 report `W-P1-LOCKING` at
 `physics.<name>.element_order` when `ratio` is below 0.9, or below 0.97 when a quarter or more of the volume is plastic without a
-free node. With Chaboche or Drucker–Prager plasticity, or with `load_cases`, a run with plastic flow also warns, with `checked: false`
-in the summary, where the estimate cannot tell: `ratio` from 0.9 to 0.97, or a quarter or more of the volume in cells without a free node.
+free node. A run also warns, with `checked: false` in the summary, where the estimate cannot tell: when so much of the volume has no free
+node and `ratio` is 0.97 or more, and, with Chaboche or Drucker–Prager plasticity or with `load_cases`, when there is plastic flow and
+`ratio` is from 0.9 to 0.97.
 `accept` acknowledges it. The summary's `p1_locking` holds the figures. The finite-strain type
 has [a second rule](../simcase/mechanics_finite_plasticity3d.md#the-p1-warning) for local fields that are wrong while the force is right.
 
@@ -98,7 +99,7 @@ has [a second rule](../simcase/mechanics_finite_plasticity3d.md#the-p1-warning) 
 - **It is often too mild**, above all on unstructured meshes (0.87 for a true 0.73) and near collapse (0.63 for 0.11). Read it as "at
   least", and repeat the run with ten-node tetrahedra.
 - **One cell between two rough platens** has no node that can move, in the averaged problem either: a strip that was 23 % off got 0.92.
-  `bound_volume` tells of such cells.
+  Where every node is prescribed it gets 1, whatever the error. `bound_volume` tells of such cells.
 - It can be too strict on finer meshes (0.83 for 0.88).
 - Above 100,000 displacement unknowns no estimate is made (`ratio` is `None`), and documents say so, in the warning and in the summary
   (`p1_locking`, `checked: false`).

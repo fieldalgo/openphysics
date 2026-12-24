@@ -14,6 +14,7 @@ import numpy as np
 from scipy.sparse import csr_array, dia_array
 from scipy.sparse.linalg import splu
 
+from ._plastic_body import plastic_body, plastic_model
 from ._public import refuse_text
 
 __all__ = ["PlasticLocking", "estimate_plastic_locking"]
@@ -140,33 +141,6 @@ def _averaged_step(gradients, volume, tets, count, shear, bulk, material, held, 
     return motion, float(motion @ (matrix @ motion))
 
 
-def _or_zero(value):
-    return 0.0 if value is None else value
-
-
-def _model_body(mesh, young, poisson, limit, chaboche, drucker_prager):
-    """The point update of the Chaboche or the Drucker-Prager solver; None for von Mises plasticity with linear hardening."""
-    if any(value is not None for value in drucker_prager.values()):
-        from .drucker_prager3d import DruckerPragerBody
-        missing = [name for name in ("friction_angle", "dilation_angle", "cohesion") if drucker_prager[name] is None]
-        if missing or limit is not None or any(value is not None for value in chaboche.values()):
-            raise ValueError("Drucker-Prager plasticity needs friction_angle, dilation_angle and cohesion, and takes no yield_stress "
-                             "or Chaboche property")
-        return DruckerPragerBody(mesh, young, poisson, drucker_prager["friction_angle"], drucker_prager["dilation_angle"],
-                                  drucker_prager["cohesion"], _or_zero(drucker_prager["cohesion_hardening_modulus"]),
-                                  drucker_prager["cone"] or "compression", None, None, None)
-    if limit is None:
-        raise ValueError("give yield_stress, or the friction_angle, dilation_angle and cohesion of Drucker-Prager plasticity")
-    if all(value is None for value in chaboche.values()):
-        return None
-    from .chaboche_plasticity3d import ChabocheBody
-    if chaboche["back_stress_modulus"] is None or chaboche["back_stress_recovery"] is None:
-        raise ValueError("Chaboche plasticity needs back_stress_modulus and back_stress_recovery")
-    return ChabocheBody(mesh, young, poisson, limit, chaboche["back_stress_modulus"], chaboche["back_stress_recovery"],
-                         _or_zero(chaboche["isotropic_saturation_stress"]), _or_zero(chaboche["isotropic_saturation_rate"]),
-                         None, None, None)
-
-
 def estimate_plastic_locking(mesh, *, displacement, load_factors, youngs_modulus, poisson_ratio, yield_stress=None,
                              isotropic_hardening_modulus=None, kinematic_hardening_modulus=None, back_stress_modulus=None,
                              back_stress_recovery=None, isotropic_saturation_stress=None, isotropic_saturation_rate=None,
@@ -189,16 +163,18 @@ def estimate_plastic_locking(mesh, *, displacement, load_factors, youngs_modulus
         raise ValueError("displacement must hold one (N, 3) displacement per load factor")
     if factors.shape != ((len(factors),) if load_cases is None else (len(factors), len(load_cases))):
         raise ValueError("load_factors must be (K,), or (K, C) with one column for each of the load_cases")
-    chaboche = dict(back_stress_modulus=back_stress_modulus, back_stress_recovery=back_stress_recovery,
-                    isotropic_saturation_stress=isotropic_saturation_stress, isotropic_saturation_rate=isotropic_saturation_rate)
-    drucker_prager = dict(friction_angle=friction_angle, dilation_angle=dilation_angle, cohesion=cohesion,
-                          cohesion_hardening_modulus=cohesion_hardening_modulus, cone=cone)
-    given_model = [name for name, value in {**chaboche, **drucker_prager}.items() if value is not None]
-    if given_model and (finite_strain or isotropic_hardening_modulus is not None or kinematic_hardening_modulus is not None):
-        raise ValueError(f"{given_model[0]} cannot be combined with finite_strain, isotropic_hardening_modulus or kinematic_hardening_modulus")
+    general = dict(back_stress_modulus=back_stress_modulus, back_stress_recovery=back_stress_recovery,
+                   isotropic_saturation_stress=isotropic_saturation_stress, isotropic_saturation_rate=isotropic_saturation_rate,
+                   friction_angle=friction_angle, dilation_angle=dilation_angle, cohesion=cohesion,
+                   cohesion_hardening_modulus=cohesion_hardening_modulus, cone=cone)
+    linear = dict(isotropic_hardening_modulus=isotropic_hardening_modulus, kinematic_hardening_modulus=kinematic_hardening_modulus)
+    kind = plastic_model(yield_stress=yield_stress, **linear, **general)
+    if finite_strain and kind != "j2":
+        raise ValueError("finite_strain takes von Mises plasticity with linear hardening only")
     if nodes.size > UNKNOWNS:
         return PlasticLocking(None, None)
-    body = _model_body(mesh, youngs_modulus, poisson_ratio, yield_stress, chaboche, drucker_prager)
+    body = None if kind == "j2" else plastic_body(mesh, youngs_modulus=youngs_modulus, poisson_ratio=poisson_ratio,
+                                                  yield_stress=yield_stress, **linear, **general)
     young, poisson = _cells(youngs_modulus, mesh, "youngs_modulus"), _cells(poisson_ratio, mesh, "poisson_ratio")
     limit = _cells(cohesion if yield_stress is None else yield_stress, mesh, "yield_stress")
     isotropic = _cells(isotropic_hardening_modulus, mesh, "isotropic_hardening_modulus")

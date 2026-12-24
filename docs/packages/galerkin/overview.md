@@ -168,6 +168,7 @@ references and fixed thresholds.
 | Adaptive steady heat in 3D (P1 tetrahedra; residual error estimate, Dörfler marking, newest-vertex bisection of Kuhn meshes) | `galerkin.adaptive3d.solve_steady_heat_adaptive_3d`, `kuhn_mesh` | [Contract, validation and limits](adaptive3d.md) | — |
 | How much too stiff linear triangles or tetrahedra are, from the stress of a solution (bending, near-incompressibility) | `galerkin.stress_recovery.linear_cell_stiffness` | [Estimate, validation and limits](stress_recovery.md) | — |
 | How much linear tetrahedra lock along a plastic load path | `galerkin.plastic_locking.estimate_plastic_locking` | [Method, validation and limits](plastic_locking.md) | — |
+| How far a plastic solution is off because its load factors are few | `galerkin.plastic_steps.estimate_load_step_error` | [Method, validation and limits](plastic_steps.md) | — |
 | How far large-deformation theory moves the deflection of a linear solution (stretching, arches, snap-through) | `galerkin.large_deflection.estimate_large_deflection` | [Method, validation and limits](large_deflection.md) | — |
 | 3D transient heat as a small state-space model with named inputs and outputs | `galerkin.state_space3d.reduce_heat_3d` | [Contract, validation and limits](state_space3d.md) | — |
 | Reduced-basis steady heat for sweeps over region conductivity (planar and 3D P1; greedy or POD, rigorous error bound) | `galerkin.reduced_basis.AffineSteadyHeat`, `reduce_steady_heat` | [Contract, validation and limits](reduced_basis.md) | — |

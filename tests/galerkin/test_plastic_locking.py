@@ -129,7 +129,7 @@ def test_a_path_that_turns_to_another_load_case_is_cut_there():
 def test_the_properties_of_two_models_are_refused():
     mesh = box_mesh(1.0, 1.0, 1.0, 1, 1, 1)
     given = dict(displacement=np.zeros((1, 8, 3)), load_factors=[1.0], prescribed_displacement={(0, 0): 0.0}, applied_force=np.zeros((8, 3)))
-    for extra, message in ((dict(SOIL, yield_stress=1e6), "takes no yield_stress"), (dict(CHABOCHE, isotropic_hardening_modulus=1e9), "cannot be combined"),
+    for extra, message in ((dict(SOIL, yield_stress=1e6), "takes no yield_stress"), (dict(CHABOCHE, isotropic_hardening_modulus=1e9), "takes no isotropic_hardening_modulus"),
                            (dict(youngs_modulus=1e9, poisson_ratio=.3), "give yield_stress"),
                            (dict(STEEL, back_stress_modulus=[1e9]), "needs back_stress_modulus and back_stress_recovery")):
         with pytest.raises(ValueError, match=message):

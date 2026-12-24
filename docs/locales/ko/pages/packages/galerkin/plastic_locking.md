@@ -83,8 +83,8 @@ Drucker–Prager 재료의 소성 부피 변화는 선형 풀이에 초기 변�
 
 `element_order`가 1인 `mechanics.plasticity3d`와 `mechanics.finite_strain_plasticity3d`는 `ratio`가 0.9보다 작으면
 `physics.<name>.element_order`에 `W-P1-LOCKING`을 냅니다. 부피의 4분의 1 이상이 움직일 절점이 없는 소성 셀이면 0.97보다 작을 때 냅니다.
-Chaboche나 Drucker–Prager 소성, 또는 `load_cases`가 있는 문서는 소성 흐름이 있는데 추정으로 가릴 수 없을 때도 경고하며 요약에
-`checked: false`를 적습니다. `ratio`가 0.9~0.97이거나, 움직일 절점이 없는 셀이 부피의 4분의 1 이상일 때입니다.
+추정으로 가릴 수 없을 때도 경고하며 요약에 `checked: false`를 적습니다. 그런 셀이 그만큼 많은데 `ratio`가 0.97 이상일 때, 그리고 Chaboche나
+Drucker–Prager 소성, 또는 `load_cases`에서 소성 흐름이 있고 `ratio`가 0.9~0.97일 때입니다.
 `accept`가 이를 인정합니다. 요약의 `p1_locking`에 수치가 있습니다. 유한 변형 형식에는 힘은 맞고 국부 값이
 틀린 경우를 위한 [두 번째 규칙](../simcase/mechanics_finite_plasticity3d.md#p1-경고)이 있습니다.
 
@@ -92,7 +92,8 @@ Chaboche나 Drucker–Prager 소성, 또는 `load_cases`가 있는 문서는 소
 
 - **너무 약하게 볼 때가 많습니다.** 비정렬 메시(참 0.73에 0.87)와 붕괴 가까이(0.11에 0.63)에서 특히 그렇습니다. "적어도 이만큼"으로
   읽고, 10절점 사면체로 다시 풀어 보십시오.
-- **거친 두 판 사이의 셀이 하나면** 평균한 문제에서도 움직일 절점이 없습니다. 23 % 틀린 띠가 0.92를 받았습니다. `bound_volume`이 그런
+- **거친 두 판 사이의 셀이 하나면** 평균한 문제에서도 움직일 절점이 없습니다. 23 % 틀린 띠가 0.92를 받았습니다. 모든 절점의 변위가 지정되면
+  얼마나 틀리든 1이 나옵니다. `bound_volume`이 그런
   셀을 알려 줍니다.
 - 더 촘촘한 메시에서는 너무 엄격할 수 있습니다(0.88에 0.83).
 - 변위 미지수가 100,000개를 넘으면 추정하지 않으며(`ratio`는 `None`) 문서가 경고와 요약(`p1_locking`의

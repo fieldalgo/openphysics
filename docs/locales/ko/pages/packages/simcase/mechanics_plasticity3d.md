@@ -62,7 +62,7 @@ result.save("out/")                                           # summary.json, fi
 | `physics.<name>.load_cases` | [하중마다 다른 경로](#하중마다-다른-경로-load_cases) |
 | `physics.<name>.load_factors` | `load_cases`가 없으면 필수: 응력 없는 상태 뒤의 경로, 유한한 수 1–200개(다른 `model`은 2000개까지); 줄거나 부호가 바뀔 수 있음. 짧은 목록(`[0.5, 1]`) 또는 꼬리표 배열(`{"values": [...]}`) |
 | `physics.<name>.element_order` | `1`(기본) 또는 `2`(같은 메시의 10절점 사면체). [`mechanics.finite_strain_plasticity3d`](mechanics_finite_plasticity3d.md)는 대신 2가 기본입니다: 큰 변형에서 선형 사면체는 체적 보존 소성 흐름에서 잠깁니다(그 엔진은 두꺼운 구에서 압력 오차 20 %~232 %를 측정). 이 형식은 추가될 때부터의 기본값 1을 유지합니다 |
-| `physics.<name>.accept` | `{"W-P1-LOCKING": "이유"}`: `element_order` 1에서 [잠기는 선형 사면체](../galerkin/plastic_locking.md#문서에서)의 경고를 인정함 |
+| `physics.<name>.accept` | `{"W-P1-LOCKING": "이유"}`: `element_order` 1에서 [잠기는 선형 사면체](../galerkin/plastic_locking.md#문서에서)의 경고를 인정함. `"W-LOAD-STEPS"`는 [너무 적은 하중 계수](../galerkin/plastic_steps.md#문서에서)의 경고를 인정함 |
 | `mesh.element_size` | 필수 |
 
 모든 하중과 지정 변위에 하중계수를 곱합니다. 지지는 0으로 남습니다. `supports`와 `prescribed_displacement` 중
@@ -265,7 +265,8 @@ OpenBLAS의 SkylakeX, Haswell, Prescott 커널에서 돌렸습니다.
   | 4 | 15 % | 6 % | 5 % |
   | 10 | 6 % | 3 % | 2 % |
 
-  그래서 하중 방향이 바뀌는 하중 묶음에서는 세 모형 모두 단계를 잘게 나누어야 합니다. 계수를 두 배로 늘려 비교해 보십시오.
+  그래서 하중 방향이 바뀌는 하중 묶음에서는 세 모형 모두 단계를 잘게 나누어야 합니다. 실행이 끝에서의 오차를
+  추정해 5 %를 넘으면 [`W-LOAD-STEPS`](../galerkin/plastic_steps.md)를 냅니다. 계수가 하나뿐인 경로에서는 방향이 도는 것을 보지 못합니다.
 - **바로 앞과 같은 하중 계수는 결과에서 빠집니다.** `load_cases`에서는 모든 묶음의 계수가 앞과 같을 때입니다. 그 단계에서는 달라지는 것이 없기
   때문입니다. 그래서 배열의 행이 문서의 계수보다 적을 수 있습니다(`plasticity_load_cases`: 계수 7개, 6행). 행의 계수는 문서가 아니라 결과의
   `load_factor`에서 읽으십시오.

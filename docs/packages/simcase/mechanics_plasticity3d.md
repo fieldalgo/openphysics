@@ -64,7 +64,7 @@ result.save("out/")                                           # summary.json, fi
 | `physics.<name>.load_cases` | see [a path for each load](#a-path-for-each-load-load_cases) |
 | `physics.<name>.load_factors` | required without `load_cases`: 1 to 200 finite numbers (2000 with another `model`), the path after the stress-free state; may fall and change sign. A short list (`[0.5, 1]`) or a tagged array (`{"values": [...]}`) |
 | `physics.<name>.element_order` | `1` (the default) or `2` (ten-node tetrahedra on the same mesh). [`mechanics.finite_strain_plasticity3d`](mechanics_finite_plasticity3d.md) defaults to 2 instead: at large strain linear tetrahedra lock under isochoric plastic flow (its engine measured 20 % to 232 % pressure error on a thick sphere); this type keeps 1, its default since it was added |
-| `physics.<name>.accept` | `{"W-P1-LOCKING": "reason"}`: acknowledges the warning of [linear tetrahedra that lock](../galerkin/plastic_locking.md#in-documents) at `element_order` 1 |
+| `physics.<name>.accept` | `{"W-P1-LOCKING": "reason"}`: acknowledges the warning of [linear tetrahedra that lock](../galerkin/plastic_locking.md#in-documents) at `element_order` 1; `"W-LOAD-STEPS"` that of [too few load factors](../galerkin/plastic_steps.md#in-documents) |
 | `mesh.element_size` | required |
 
 Every load and every prescribed displacement is multiplied by the load factor; supports stay at zero. At
@@ -280,7 +280,8 @@ The triaxial example ends at the Mohr–Coulomb strength of its confining pressu
   | 4 | 15 % | 6 % | 5 % |
   | 10 | 6 % | 3 % | 2 % |
 
-  So with load cases that turn the direction of loading, all three models need smaller steps. Double the factors and compare.
+  So with load cases that turn the direction of loading, all three models need smaller steps. The run estimates the error at the end and
+  reports [`W-LOAD-STEPS`](../galerkin/plastic_steps.md) above 5 %; a path of one single factor hides a turn from it.
 - **A load factor equal to the one before it is left out of the result**, with `load_cases` when the factors of every case are equal:
   nothing changes in such a step. The arrays then have fewer rows than the document has factors (`plasticity_load_cases`: 7 factors, 6
   rows). Read the factors of the rows from `load_factor` of the result, not from the document.

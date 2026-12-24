@@ -894,6 +894,7 @@ def _solve_plastic(doc, mesh, route, built, t_mesh, verbose):
     given = len(kwargs["load_factors"]) if cases is None else len(next(iter(kwargs["load_factors"].values())))
     if quadratic is None:
         result.locking = note_plastic_locking(doc, mesh, solid, kwargs, path)
+    result.step_error = note_load_steps(doc, _solve_mesh(load_mesh, quadratic), solid, kwargs, path, key)
     printed = [doc.summary(),
                f"load factors {len(solid.load_factor)} (given {given}); "
                f"maximum_equivalent_plastic_strain {float(np.max(solid.equivalent_plastic_strain, initial=0.0)):.12g}; "
@@ -1511,7 +1512,7 @@ class Plasticity3DRunResult(_NonlinearResult):
 
     def __init__(self, doc, mesh, solid, route, by_key, axes, timings, built=None, quadratic=None):
         self._base(doc, mesh, solid, route, by_key, axes, timings, built, quadratic)
-        self.locking = None
+        self.locking = self.step_error = None
 
     @property
     def field_layout(self):
@@ -1569,6 +1570,8 @@ class Plasticity3DRunResult(_NonlinearResult):
         result["yielded_tetrahedra"] = int(np.count_nonzero(ep > 0))
         if self.locking is not None:
             result["p1_locking"] = dict(self.locking)
+        if self.step_error is not None:
+            result["load_step_error"] = dict(self.step_error)
         steps = []
         for k, factor in enumerate(np.asarray(s.load_factor, dtype=float)):
             forces = self._by_name(np.asarray(s.reaction_force_history)[k])
@@ -2373,13 +2376,44 @@ UNIFORM_PRESSURE = 0.05
 def _report_locking(doc, path, message, **figures) -> dict:
     """Append ``W-P1-LOCKING`` at ``path``.element_order, acknowledged when the physics entry accepts it; the summary's
     ``p1_locking``."""
+    return {**figures, "acknowledged": _report(doc, path, "W-P1-LOCKING", "element_order", message)}
+
+
+def _report(doc, path, code, key, message):
+    """Append ``code`` at ``path``.``key``; the reason when the physics entry accepts it, or None."""
     from physmat.units import Diagnostic
 
     from .diagnostics import acknowledge
-    reason = ((doc.data.get("physics") or {}).get(path.split(".", 1)[1], {}).get("accept") or {}).get("W-P1-LOCKING")
-    found = Diagnostic("W-P1-LOCKING", f"{path}.element_order", message)
+    reason = ((doc.data.get("physics") or {}).get(path.split(".", 1)[1], {}).get("accept") or {}).get(code)
+    found = Diagnostic(code, f"{path}.{key}", message)
     doc.diagnostics.append(found if reason is None else acknowledge(found, reason))
-    return {**figures, "acknowledged": reason}
+    return reason
+
+
+#: W-LOAD-STEPS is raised when more load factors would change the displacements or the reactions at the end by more than this
+LOAD_STEP_ERROR = 0.05
+
+
+def note_load_steps(doc, mesh, solid, inputs, path, key):
+    """``W-LOAD-STEPS`` when the plastic path has too few load factors (``galerkin.plastic_steps``). Returns the summary's
+    ``load_step_error``, None without a warning."""
+    from galerkin.plastic_steps import estimate_load_step_error
+    if not np.any(np.asarray(solid.equivalent_plastic_strain) > 0):
+        return None
+    keys = inputs.keys() & set(inspect.signature(estimate_load_step_error).parameters)
+    found = estimate_load_step_error(mesh, displacement=solid.displacement_history, **{name: inputs[name] for name in keys})
+    figures = {"checked": found.largest is not None, "displacement": found.displacement, "reaction": found.reaction}
+    if found.largest is None:
+        message = ("whether the path has enough load factors could not be checked: the stiffness at its end is singular, as at a limit "
+                   "load. Double them and compare")
+    elif found.largest <= LOAD_STEP_ERROR:
+        return None
+    else:
+        message = (f"the path has too few load factors: with more of them the displacements at its end would change by about "
+                   f"{100*found.displacement:.2g} % and the reactions by about {100*found.reaction:.2g} %, because plastic flow turns or "
+                   f"hardens within a step. The error falls in proportion to the step: give about "
+                   f"{int(np.ceil(found.largest/LOAD_STEP_ERROR))} times as many, or accept it")
+    return {**figures, "acknowledged": _report(doc, path, "W-LOAD-STEPS", key, message)}
 
 
 def note_plastic_locking(doc, mesh, solid, inputs, path, *, finite_strain=False):
@@ -2403,10 +2437,9 @@ def note_plastic_locking(doc, mesh, solid, inputs, path, *, finite_strain=False)
             "as with one cell between two rough platens: they cannot give way sideways, and the force can be far too large. Use "
             "element_order 2, and at least 2 cells between the platens"), **figures)
     if found.ratio >= LOCKING_RATIO:
-        # On the other models and with load cases the estimate missed locked blocks and thin pads in this range (the page's table).
-        unsure = "load_cases" in inputs or not {"back_stress_modulus", "cohesion"}.isdisjoint(inputs)
-        if (not unsure or not np.any(np.asarray(solid.equivalent_plastic_strain) > 0)
-                or found.ratio >= BOUND_RATIO and found.bound_volume < BOUND_VOLUME):
+        # On the other models and with load cases the estimate missed locked blocks and pads between the two ratios (the page's table).
+        mild = found.ratio < BOUND_RATIO and ("load_cases" in inputs or not {"back_stress_modulus", "cohesion"}.isdisjoint(inputs))
+        if found.bound_volume < BOUND_VOLUME and not (mild and np.any(np.asarray(solid.equivalent_plastic_strain) > 0)):
             return None
         return _report_locking(doc, path, (
             "linear tetrahedra can lock in plastic flow, and whether they did here could not be told: the estimate, "

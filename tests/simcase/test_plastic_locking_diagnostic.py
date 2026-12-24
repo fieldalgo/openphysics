@@ -94,7 +94,33 @@ def test_load_cases_are_judged_or_said_not_to_be(monkeypatch):
         assert result.summary()["p1_locking"]["checked"] is False
     monkeypatch.setattr(plastic_locking, "estimate_plastic_locking", _as(plastic_locking.estimate_plastic_locking, .98, 0.0))
     assert not locking(data)
-    assert not locking(pad(SMALL, .02))                                              # J2 with one factor: as before
+    assert not locking(pad(SMALL, .02))
+    for kind in (SMALL, FINITE):                             # one load factor: only the cells without a free node
+        for ratio, bound, count in ((.93, 0.0, 0), (1.0, .5, 1)):
+            monkeypatch.setattr(plastic_locking, "estimate_plastic_locking", _as(plastic_locking.estimate_plastic_locking, ratio, bound))
+            assert len(locking(pad(kind, .02))) == count
+
+
+def test_too_few_load_factors():
+    def steps(data):
+        result = run(Document.from_dict(data), verbose=False)
+        return [d for d in result.doc.diagnostics if d.code == "W-LOAD-STEPS"], result.summary().get("load_step_error")
+    box = dict(xmin=0, xmax=10, ymin=0, ymax=10, zmin=0, zmax=10)
+
+    def cube(count, **physics):
+        ramp = [(k + 1)/count for k in range(count)]
+        data = cantilever(STEEL, {"type": "j2"}, 0, element_order=2, load_cases={
+            "pull": {"prescribed_displacement": {"b.x1": {"x": "0.05 mm"}}, "load_factors": {"values": ramp + [1.0]*count}},
+            "shear": {"prescribed_displacement": {"b.x1": {"y": "0.1 mm"}}, "load_factors": {"values": [0.0]*count + ramp}}}, **physics)
+        part = data["geometry"]["components"]["part"]
+        part["domain"], part["features"] = box, [{"name": "b", "type": "box", "material": "m", **box}]
+        return data
+    [found], figures = steps(cube(1))
+    assert found.path == "physics.p.load_cases" and "too few load factors" in found.message
+    assert figures["checked"] is True and figures["reaction"] > .1 and figures["acknowledged"] is None
+    [found], figures = steps(cube(1, accept={"W-LOAD-STEPS": "a first look"}))
+    assert found.acknowledged == figures["acknowledged"] == "a first look"
+    assert steps(cube(8)) == ([], None)
 
 
 def _as(function, ratio, bound):
