@@ -272,6 +272,28 @@ with convection along their sides.
 
 Between 0.9 and 1 of the largest drive, which was not judged, 19 of 59 warned, and 24 of 80 with convection along the sides.
 
+## Coarse meshes
+
+A steady document does not warn that its mesh is coarse (but for the [end of the steady states](#no-steady-state)). A linear element does not hold the
+temperature rise inside it, so with one or two elements along a leg **the highest temperature can be far too low**. The heat rates and the voltage
+are much better: they follow from the balance of the nodes.
+
+The size of the error was measured on 400 random documents (registered before the runs, 2026-12-24): single legs, legs between copper plates, two
+materials in series and couples; a constant or rising resistivity; currents of 0.16 to 2.2 times the one of the largest cooling; the far end fixed, cooled or insulated.
+The reference has a quarter of the element size; the 322 documents where it was settled count.
+
+| Elements along the leg | Documents | Largest error of the temperature, over the span | of a heat rate, over the largest | of the voltage |
+|---|---|---|---|---|
+| 1 | 49 | 58 % | 8.9 % | 8.9 % |
+| 2 | 60 | 18 % | 2.1 % | 7.8 % |
+| 3 | 51 | 3.7 % | 3.2 % | 3.2 % |
+| 4 to 6 | 98 | 3.1 % | 1.7 % | 1.7 % |
+| 8 and 12 | 64 | 0.7 % | 0.2 % | 0.2 % |
+
+10 of the 322 were more than 5 % off, all with one or two elements. A warning was to be built if more than 5 % of the documents were off that much without
+a word; it was 3.1 %, so there is none. **Use at least 4 elements along each leg, and 8 where the highest temperature matters.** Side cooling and contacts were
+not in this measurement, nor were transients.
+
 ## Refusals
 
 By name, with a code and a path. Before meshing: no fixed potential; a potential and a current on one face; a resistor
