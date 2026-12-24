@@ -40,7 +40,9 @@ s["continuation"]                        # Newton이 거친 중력 단계
 
 `materials.<m>`: `dynamic_viscosity`를 주는 재료는 유체이고, 나머지는 고체입니다. `isobaric_expansion_coefficient`는
 있고 `dynamic_viscosity`가 없는 재료는 거부합니다(`E-PROPERTY-MISSING`): 점성을 빠뜨린 기체가 고체처럼 전도만 하게 되기
-때문입니다. `mass_density`나 열용량을 주는 고체는 알립니다(`I-UNUSED-PROPERTY`): 정상 상태의 고체는 이를 읽지 않습니다.
+때문입니다. `mass_density`나 열용량을 주는 고체는 알립니다(`I-UNUSED-PROPERTY`): 정상 상태의 고체는 이를 읽지 않습니다. 재료는 영역에서 이름을 듭니다(`"background":
+{"material": "air"}`, 형상 요소의 `"material": "physmat:fused_silica"`); `materials`에는 로컬 기록만 있으므로
+`"materials": {"copper": "physmat:copper"}`는 영역의 `material`을 알리며 거부합니다(`E-VALUE-FORM`).
 
 - 고체에는 `thermal_conductivity`가 필요합니다. 국소 값이나 이름으로 부른 physmat 재료(`"physmat:fused_silica"`)를 쓸 수
   있습니다. 라이브러리의 상수 값은 physmat 자신의 온도에서의 값이며, 그 온도가 기준 온도와 1 K 넘게 다르면
@@ -53,8 +55,15 @@ s["continuation"]                        # Newton이 거친 중력 단계
     선형이고 밖으로 늘이지 않습니다. 기준 온도가 표 밖이면 표의 범위를 알리며 거부합니다(`E-OUTSIDE-VALID`).
   - 쓴 값과 그 값이 성립하는 온도는 모두 요약의 `material_values`에 있습니다.
 - 팽창 계수는 늘 숫자입니다. physmat에는 유체의 팽창 계수가 없고, 1/T_ref를 가정하지 않습니다. 없으면 거부하며
-  (`E-PROPERTY-MISSING`), 메시지가 문서의 기준 온도에서 이상 기체에 쓸 숫자를 알려 줍니다(예: 293.15 K에서
-  0.00341122 1/K).
+  (`E-PROPERTY-MISSING`), 메시지가 쓸 값을 알려 줍니다. physmat의 기록에는 상(相)이 없으므로, 종류는 기준 온도에서의
+  밀도로 액체와 기체를 가릅니다: 30 kg/m³ 위이면 액체의 밀도입니다(1 atm에서 가장 무거운 기체는 약 12 kg/m³, 가장 가벼운
+  액체인 20 K의 수소는 71 kg/m³). 기체이면 메시지가 이상 기체의 1/T_ref를 줍니다(293.15 K에서 0.00341122 1/K).
+  `mass_density`가 physmat 표인 액체이면 기준 온도에서 그 표의 −(1/rho) drho/dT를 줍니다(점들의 중심 차분, 점 사이는
+  선형: 293.15 K에서 `physmat:liquid_water_vs_temperature`는 2.05e-4 1/K); 문서 밀도를 쓴 액체이면 그 액체의 밀도 표에서
+  값을 가져오라고 알립니다.
+- 액체의 밀도를 가진 유체의 팽창 계수가 1/T_ref(1e-3까지)이면 경고합니다(`W-IDEAL-GAS-EXPANSION`): 액체는 훨씬 덜
+  팽창하므로 부력과 속력이 몇 배 커집니다(0.00341122 1/K는 293.15 K 물의 2.05e-4 1/K의 약 17배). 30 kg/m³ 위로 압축한 기체도
+  이 경고를 받으며, 1/T_ref가 뜻한 값이면 경고를 확인(acknowledge)합니다.
 - 유체의 `linear_expansion_coefficient`와, 어떤 재료든 `volumetric_expansion_coefficient`(고체의 체적 팽창, 어떤 물리도 읽지
   않음)는 `isobaric_expansion_coefficient`를 알리며 거부합니다.
 
@@ -82,6 +91,11 @@ s["continuation"]                        # Newton이 거친 중력 단계
 같은 메시 변에 붙은 두 이름(한 변과 그 일부 선택)은 둘을 알리며 거부합니다(`E-CONTRACT`): 두 속도, 또는 속도와 견인력; 두 온도;
 온도가 고정된 변의 열유속이나 대류; 두 열유속이나 두 대류. 한 변의 열유속과 대류는 정상 열 문서처럼 더해집니다.
 
+<a id="checked-after-meshing"></a>어떤 확인은 메시가 있어야 하므로 `simcase validate`는 통과시키고 `run`이 메시를 만든 뒤,
+풀기 전에 거부하며, 저마다 validate의 거부처럼 경로와 코드를 답니다: 바깥 메시 변이 없는 열이나 유동 경계 이름, 고체에만
+닿은 경계의 유동 자료, 메시에 없는 `heat_source_density` 영역(`E-SELECTION-UNKNOWN`); 유동 조건이 없는 유체 경계
+(`E-KEY-MISSING`); 같은 메시 변의 두 이름(`E-CONTRACT`); 그리고 엔진 자체의 거부(`physics.<n>`에서 `E-CONTRACT`).
+
 ## 진단과 오류
 
 | 코드 | 언제 |
@@ -95,8 +109,9 @@ s["continuation"]                        # Newton이 거친 중력 단계
 | `W-PRESCRIBED-FLOW` | 입구를 지나는 풀린 유량이 `prescribed_velocity`의 유량과 1 % 넘게 다름: 입구의 끝점이 벽이나 고체의 속도를 갖는데 요소가 너무 적어 메우지 못함(두 고체 사이의 덕트를 요소 하나가 가로지르면 3분의 1을 잃음); `mesh.element_size`를 줄이세요. 위치는 `physics.<n>.flow.prescribed_velocity.<이름>` |
 | `W-ENERGY-BALANCE` | 상대 에너지 수지가 1e-2를 넘음: 너무 거친 메시 |
 | `I-LIBRARY-TEMPERATURE` | physmat의 상수 값이 기준 온도와 1 K 넘게 다른 온도의 값 |
+| `W-IDEAL-GAS-EXPANSION` | 액체의 밀도(기준 온도에서 30 kg/m³ 위)를 가진 유체의 `isobaric_expansion_coefficient`가 1e-3까지 이상 기체의 1/T_ref; `materials.<m>.isobaric_expansion_coefficient`에서, validate와 run이 냄 |
 | `W-BUOYANT-ENGINE` | 첫 단어에 해당하는 코드가 없는 엔진의 그 밖의 경고: 내용은 메시지에 있고 `physics.<n>`에서 냄; 실행은 성공함 |
-| `E-CONTINUATION-STOPPED` | 어떤 경로도 전체 중력에 닿지 못함. 메시지가 도달한 g의 가장 큰 비율, 마지막 잔차, 유체 부분이 여럿이면 잔차가 가장 큰 부분을 알림; 오류에 `fraction`, `residual`, `steps`가 있음. 엔진의 마지막 반복값에서 지정 온도가 없는 유체 경계로 유체가 들어오면(`W-BACKFLOW-TEMPERATURE`의 규칙), 메시지가 그 경계를 가능성 높은 원인으로 알리고 걸음이나 반복을 늘리는 대신 그곳의 `prescribed_temperature`나 흐름 반전을 권함(열린 위쪽으로 들어오도록 뒤집은 관통 유동은 멈추고, 위쪽에 300 K를 주면 풀림). 결과는 쓰지 않음 |
+| `E-CONTINUATION-STOPPED` | 어떤 경로도 전체 중력에 닿지 못함. 메시지가 도달한 g의 가장 큰 비율, 마지막 잔차, 유체 부분이 여럿이면 잔차가 가장 큰 부분을 알림; 오류에 `fraction`, `residual`, `steps`가 있음. 엔진의 마지막 반복값에서 지정 온도가 없는 유체 경계로 유체가 들어오면(`W-BACKFLOW-TEMPERATURE`의 규칙), 메시지가 그 경계를 가능성 높은 원인으로 알리고 걸음이나 반복을 늘리는 대신 그곳의 `prescribed_temperature`나 흐름 반전을 권함(열린 위쪽으로 들어오도록 뒤집은 관통 유동은 멈추고, 위쪽에 300 K를 주면 풀림). 엔진 자체의 키워드(`continuation_steps`, `newton_iterations`, `initial=`)를 드는 엔진의 조언은 문서의 것(`load_step_count`, `iteration_limit`)으로 바꿈. 결과는 쓰지 않음 |
 
 엔진의 경고는 첫 단어에 따라 저마다 코드 하나에 대응합니다. 첫 단어에 해당하는 코드가 없는 경고는 버리지 않고 엔진의 글과 함께 `W-BUOYANT-ENGINE`으로 냅니다.
 

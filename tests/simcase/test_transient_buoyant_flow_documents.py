@@ -1088,3 +1088,157 @@ def test_a_velocity_profile_is_not_read_as_a_time_table():
     for mean in ({"unit": "m/s", "values": [[0, 0], [0.1, 0]]}, {"x": waveform, "y": "0 m/s"}):
         path, text = refused({"profile": "fully_developed", "mean_velocity": mean})
         assert path == "physics.convection.flow.prescribed_velocity.left.mean_velocity" and "constant in time" in text
+
+
+# ---------------------------------------------------------------------------------------------- user findings
+# A document written from the pages alone: each finding and the test that failed before its fix.
+
+WATER = {"mass_density": "physmat:liquid_water_vs_temperature",
+         "dynamic_viscosity": "physmat:liquid_water_vs_temperature",
+         "specific_heat_capacity": "physmat:liquid_water_vs_temperature", "thermal_conductivity": "0.598 W/(m K)"}
+
+
+def _water(beta=None, tree=None):
+    """``tree`` (default the small cavity) filled with liquid water, with ``beta`` (1/K) or without one."""
+    tree = copy.deepcopy(small(steps=2, outputs=(2,)) if tree is None else tree)
+    tree["materials"] = {"water": dict(WATER, **({BETA: f"{beta!r} 1/K"} if beta is not None else {}))}
+    tree["geometry"]["components"]["cavity"]["background"]["material"] = "water"
+    return tree
+
+
+def water_expansion(t=T_REF):
+    """-(1/rho) drho/dT of physmat's water table at a table point ``t``: the central difference of its neighbours."""
+    rho = physmat.material("liquid_water_vs_temperature").properties["density"].value
+    return -(rho(t + 1.0) - rho(t - 1.0)) / 2.0 / rho(t)
+
+
+def _heater(beta, convection=True):
+    """A 20 mm water cavity at rest with a 4 x 2 mm copper heater (5e5 W/m^3: 4 W/m) and no prescribed temperature;
+    the top cooled by convection or every side insulated; 4 steps of 0.5 s on 2 mm."""
+    tree = _water(beta, CAVITY)
+    tree["geometry"]["components"]["cavity"]["features"] = [
+        {"name": "heater", "type": "rect", "x": 8, "y": 2, "w": 4, "h": 2, "material": "physmat:copper"}]
+    p = tree["physics"]["convection"]
+    del p["prescribed_temperature"]
+    p["heat_source_density"] = {"heater": "5e5 W/m^3"}
+    p["quasi_static_solids"] = ["physmat:copper"]
+    if convection:
+        p["convection"] = {"top": {"heat_transfer_coefficient": "10 W/(m^2 K)", "ambient_temperature": "293.15 K"}}
+    tree["mesh"]["element_size"] = "2 mm"
+    tree["study"]["time"] = {"unit": "s", "values": [0, 0.5, 1, 1.5, 2]}
+    tree["results"] = {"save_fields": False, "plots": False}
+    return tree
+
+
+def test_user_b1_a_liquid_without_beta_is_offered_its_density_table_s_value_not_the_ideal_gas_s():
+    # it offered "for an ideal gas ... write 0.00341122 1/K" for water, whose beta is 15 times smaller
+    error = refusal(_water())
+    assert (error.code, error.path) == ("E-PROPERTY-MISSING", f"materials.water.{BETA}")
+    assert f"{water_expansion():.3g} 1/K" in str(error) and "liquid" in str(error), str(error)
+    assert "0.00341122" not in str(error) and "ideal gas at" not in str(error)
+    # a gas (air: 1.2 kg/m^3) is still offered 1/T_ref
+    tree = small(steps=2, outputs=(2,))
+    del tree["materials"]["air"][BETA]
+    assert "write 0.00341122 1/K (1/T_ref)" in str(refusal(tree))
+    # a liquid whose density is a number is told where to look
+    tree = _water()
+    tree["materials"]["water"]["mass_density"] = "998 kg/m^3"
+    message = str(refusal(tree))
+    assert "density table of the liquid" in message and "0.00341122" not in message, message
+
+
+def _validated(tree):
+    doc = Document.from_dict(copy.deepcopy(tree))
+    doc.validate()
+    return [(d.code, d.path) for d in doc.diagnostics if d.code.startswith("W-")], doc
+
+
+def test_user_b1_a_liquid_given_the_ideal_gas_beta_is_warned():
+    # water given 1/T_ref was accepted without a word: about three times the speed
+    found, doc = _validated(_water(round(1.0 / T_REF, 8)))
+    assert found == [("W-IDEAL-GAS-EXPANSION", f"materials.water.{BETA}")], found
+    message = next(d.message for d in doc.diagnostics if d.code == "W-IDEAL-GAS-EXPANSION")
+    assert f"{water_expansion():.3g} 1/K" in message, message
+    assert _validated(_water(2.05e-4))[0] == []                         # water's own beta
+    assert _validated(_water(1.0 / T_REF * (1 + 2e-3)))[0] == []        # outside the 1e-3 match
+    assert _validated(small(steps=2, outputs=(2,)))[0] == []            # air at 1/T_ref (0.003411)
+
+
+def test_user_b2_engine_advice_names_what_a_document_can_change(monkeypatch):
+    # W-HEAT-DEFECT advised "lower newton_tolerance", which a document refuses as an unknown key; W-INPUT-JUMP a
+    # restart from initial_velocity=, which a document cannot do. A table held stepwise makes the engine give both.
+    def stepwise(times, values):
+        times, values = np.asarray(times, dtype=float), np.asarray(values, dtype=float)
+
+        def temperature(x, y, t):
+            return np.full(np.shape(x), float(values[max(int(np.searchsorted(times, t, side="left")) - 1, 0)]))
+        return temperature
+    monkeypatch.setattr(kind, "table_callback", stepwise)
+    ramp = [round(T_REF + 5.0 * k / 4, 10) for k in range(5)]
+    result = run(with_(small(steps=4, outputs=(0, 4)), LEFT, {"unit": "K", "values": ramp}))
+    found = {d.code: d.message for d in result.warnings}
+    assert {"W-HEAT-DEFECT", "W-INPUT-JUMP"} <= set(found), found
+    heat, jump = found["W-HEAT-DEFECT"], found["W-INPUT-JUMP"]
+    assert "lower newton_tolerance" not in heat and "element_size" in heat and "no document key" in heat, heat
+    assert "initial_velocity=" not in jump and "Restart at the jump" not in jump and "ramp the values" in jump, jump
+
+
+def test_user_b3_non_uniform_times_are_advised_one_uniform_step():
+    # it advised "split the run into documents of uniform steps": there is no restart
+    error = refusal(with_(small(), "study.time", {"unit": "s", "values": [0, 0.1, 0.3]}))
+    assert (error.code, error.path) == ("E-CONTRACT", "study.time")
+    assert "split the run" not in str(error) and "3 steps of 0.1 s from 0 s to 0.3 s" in str(error), str(error)
+
+
+def test_user_b4_a_physmat_name_under_materials_names_the_region_s_material_key():
+    # it said only "expected an object"
+    tree = copy.deepcopy(_glazing())
+    tree["materials"]["copper"] = "physmat:copper"
+    error = refusal(tree)
+    assert ("E-VALUE-FORM", "materials.copper") in codes_of(error), codes_of(error)
+    assert '"material": "physmat:copper"' in str(error), str(error)
+
+
+def _page(*parts):
+    from pathlib import Path
+    return " ".join(Path(__file__).resolve().parents[2].joinpath("docs", *parts).read_text(encoding="utf-8").split())
+
+
+def test_user_b5_b6_the_page_says_which_region_is_fluid_and_which_checks_need_the_mesh():
+    en = _page("packages", "simcase", "transient_buoyant_flow.md")
+    ko = _page("locales", "ko", "pages", "packages", "simcase", "transient_buoyant_flow.md")
+    assert "a region is fluid when its material gives `dynamic_viscosity`" in en
+    assert "재료가 `dynamic_viscosity`를 주는 영역은 유체" in ko
+    for page in (en, ko):
+        assert 'id="checked-after-meshing"' in page and '"materials": {"copper": "physmat:copper"}' in page
+
+
+def test_user_b6_a_probe_outside_the_mesh_passes_validate_and_run_refuses_it_with_path_and_code(tmp_path, capsys):
+    # run refused it with "(0.03, 0.01) m is outside the meshed geometry": no path, no code
+    from simcase import cli
+    tree = with_(small(steps=2, outputs=(2,)), "results.probes", {"out": [30, 10]})
+    model = tmp_path / "probe.json"
+    model.write_text(json.dumps(tree), encoding="utf-8")
+    assert cli.main(["validate", str(model)]) == 0
+    capsys.readouterr()
+    assert cli.main(["run", str(model), "-o", str(tmp_path / "out"), "-q"]) == 1
+    err = capsys.readouterr().err
+    assert "results.probes.out: (0.03, 0.01) m is outside the meshed geometry (E-SELECTION-UNKNOWN)" in err, err
+
+
+def test_user_b7_the_terminal_output_shows_every_boundary_the_source_and_where_stored_heat_counts_from():
+    # "heat in per boundary:" was empty without a prescribed temperature, the heater's 4 W/m was not shown, and the
+    # stored heat counted from 0 K without saying so
+    result = run(_heater(2.05e-4))
+    log = "\n".join(result.log)
+    series = result.summary()["series"]
+    assert "heat in per boundary: top " in log, log                    # a convection boundary
+    source = series["generated_heat_rate_per_depth"]["values"][-1]
+    assert source == pytest.approx(4.0, rel=1e-12)                     # 5e5 W/m^3 on 4 x 2 mm
+    assert f"heat from heat_source_density: {source:.6g} W/m" in log, log
+    stored = series["stored_heat_per_depth"]["values"]
+    assert (f"stored heat (int rho_c T, counted from 0 K): {stored[-1]:.6g} J/m, {stored[-1] - stored[0]:.6g} J/m "
+            "more than at t = 0 s") in log, log
+    assert "counts from 0 K" in result.summary()["series_note"]
+    insulated = "\n".join(run(_heater(2.05e-4, convection=False)).log)
+    assert "heat in per boundary: none (" in insulated, insulated

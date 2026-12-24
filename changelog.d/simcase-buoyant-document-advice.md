@@ -1,0 +1,9 @@
+# Fixed
+
+## English
+
+- `simcase`: **The buoyant flow documents give advice a document can follow.** In `thermal.transient_buoyant2d` and `thermal.buoyant2d`, a liquid without `isobaric_expansion_coefficient` is no longer offered the ideal gas's 1/T_ref: a fluid denser than 30 kg/m³ at the reference temperature is a liquid, offered −(1/rho) drho/dT of its physmat density table (2.05e-4 1/K for water at 293.15 K) or told where to find one, and a liquid given 1/T_ref is warned by the new `W-IDEAL-GAS-EXPANSION`. A physmat name under `materials` names the region's `material` key. A refusal that needs the mesh now carries its path and code (a probe outside the mesh: `results.probes.<name>`, `E-SELECTION-UNKNOWN`), and the pages list those checks. Non-uniform times are advised the shortest step throughout, not a split into documents. The transient terminal output names every boundary's heat (or `none`), the heat of `heat_source_density`, and the stored heat counted from 0 K with its change; no number changes. See [transient buoyant flow documents](docs/packages/simcase/transient_buoyant_flow.md) and [buoyant flow documents](docs/packages/simcase/buoyant_flow.md).
+
+## 한국어
+
+- `simcase`: **부력 유동 문서가 문서로 따를 수 있는 조언을 줍니다.** `thermal.transient_buoyant2d`와 `thermal.buoyant2d`에서 `isobaric_expansion_coefficient`가 없는 액체에 더는 이상 기체의 1/T_ref를 권하지 않습니다: 기준 온도에서 30 kg/m³보다 무거운 유체는 액체로 보고, 그 physmat 밀도 표의 −(1/rho) drho/dT(293.15 K의 물은 2.05e-4 1/K)를 권하거나 찾을 곳을 알리며, 1/T_ref를 준 액체는 새 경고 `W-IDEAL-GAS-EXPANSION`을 받습니다. `materials` 아래의 physmat 이름은 영역의 `material` 키를 알립니다. 메시가 있어야 하는 거부가 이제 경로와 코드를 달며(메시 밖의 탐침: `results.probes.<이름>`, `E-SELECTION-UNKNOWN`), 문서 페이지가 그 확인들을 나열합니다. 불균일한 시각에는 문서를 나누는 대신 처음부터 끝까지 가장 짧은 걸음을 권합니다. 시간 종류의 터미널 출력은 모든 경계의 열(없으면 `none`), `heat_source_density`의 열, 0 K에서 센 저장 열과 그 변화를 알립니다; 바뀐 수치는 없습니다. [시간 부력 유동 문서](packages/simcase/transient_buoyant_flow.md)와 [부력 유동 문서](packages/simcase/buoyant_flow.md) 참고.

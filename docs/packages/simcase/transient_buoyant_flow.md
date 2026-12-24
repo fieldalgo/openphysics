@@ -48,7 +48,12 @@ s["last_instant"]["maximum_speed"]                  # {"value": 0.01869, "unit":
 The geometry, the materials and every key of the steady kind's `physics.<n>` are those of
 [`thermal.buoyant2d`](buoyant_flow.md#keys), with its refusals and its review rules (a fluid border without a flow
 condition, two names on the same edges, a gas without `dynamic_viscosity`, a net flux into an enclosed fluid,
-adjacent walls at different temperatures, the Nusselt layout). The changes:
+adjacent walls at different temperatures, the Nusselt layout). As there, a region is fluid when its material gives
+`dynamic_viscosity`; every other region is solid. The material is named on the region: a local one by its name in
+`materials` (`"background": {"material": "air"}`), a physmat one by its library name
+(`{"name": "pane", "type": "rect", ..., "material": "physmat:fused_silica"}`); `materials` holds local records only,
+so `"materials": {"copper": "physmat:copper"}` is refused (`E-VALUE-FORM`, naming the region's `material`). The
+changes:
 
 | Key | Meaning |
 |---|---|
@@ -59,7 +64,7 @@ adjacent walls at different temperatures, the Nusselt layout). The changes:
 | `heat_source_density` | as the steady kind, or a tagged array in W/m³ with one value per study time, linear in time between instants |
 | `study` | `{"type": "transient", "time": {"unit": "s", "values": [...]}}`: at least two instants, strictly increasing and uniformly spaced by the engine's rule (steps equal to 1e-12 relative, or within the rounding of the instants: 4 eps max\|t\| and 1e-9 of a step) |
 | `results.output_times` | optional tagged array of instants, each a study time (to 1e-9 of a step); another instant is refused naming the nearest study time. Default: the first and the last. Fields are saved at these instants only |
-| `results.probes` | optional `{name: [x, y]}` in the geometry's length unit: velocity, temperature and pressure at every step. A point outside the mesh is refused |
+| `results.probes` | optional `{name: [x, y]}` in the geometry's length unit: velocity, temperature and pressure at every step. A point outside the mesh is refused when the document runs (`E-SELECTION-UNKNOWN` at `results.probes.<name>`), not by `simcase validate` |
 | `results.save_fields` | as every kind |
 | `quasi_static_solids` | optional list of solid materials that store no heat (heat capacity 0, conduction only). A fluid, a material no region uses, or a local material that gives a heat capacity of its own is refused at its entry (`E-CONTRACT`, `E-SELECTION-UNKNOWN`) |
 
@@ -77,9 +82,19 @@ from an earlier run), `density_model` (non-Boussinesq), `turbulence`, `radiation
 `natural_convection`, `element_order`, `flow.model`; an `inward_heat_flux`, a `convection` value, a
 `flow.prescribed_velocity`, a `flow.traction` or a `flow.body_force_density` given per time (the engine takes them
 constant); any `study` key but `type` and `time` (no adaptive or non-uniform steps). Non-uniform instants are
-refused at `study.time`, naming the engine's limit. A table whose length is not that of `study.time` is
+refused at `study.time`, naming the engine's limit and the uniform instants of the shortest step given over the
+same span (there is no restart, so one document takes one step throughout). A table whose length is not that of `study.time` is
 `E-VALUE-FORM` at its path; a region of `initial_temperature` that is not a region of the mesh is
 `E-SELECTION-UNKNOWN` at its path, and a region left out is `E-KEY-MISSING`.
+
+<a id="checked-after-meshing"></a>Some checks need the mesh, so `simcase validate` passes them and `run` refuses them
+after meshing and before any solve, each with its path and code as a refusal of validate has them: a probe outside
+the meshed geometry and a region of `initial_temperature` that is not in the mesh (`E-SELECTION-UNKNOWN`) or is left
+out (`E-KEY-MISSING`); a table's first value against the initial temperature on its boundary (`E-CONTRACT`); a heat
+or flow boundary name with no exterior mesh edge, or flow data on a boundary that borders solids only, and a
+`heat_source_density` region not in the mesh (`E-SELECTION-UNKNOWN`); a border of the fluid without a flow
+condition (`E-KEY-MISSING`); two names on the same mesh edges (`E-CONTRACT`); the run estimate (`E-RUN-ESTIMATE`);
+and the engine's own refusals (`E-CONTRACT` at `physics.<n>`).
 
 ## The solve
 
@@ -95,6 +110,12 @@ the engine: 2.2, 5.0 and 17.6 s per BDF2 step and 0.56, 1.1 and 3.2 GB at 29,475
 solve (`E-RUN-ESTIMATE`), the message giving both estimates and the bound: such a study belongs in a script on the
 engine. On small documents set-up dominates and the estimate is low (the cavity example: 0.98 s estimated, about
 6 s measured); on a 32 × 32 cavity of 50 steps it was about 3 times low (see U11).
+
+The terminal output gives, at the last saved instant, the temperature range per region, the largest speed, the
+heat entering through each boundary that takes a temperature, a flux or a convection (`none` when every side is
+insulated), the heat of `heat_source_density` when one is given, and the stored heat ∫ρc T with T in K, so counted
+from 0 K, with its change since the first instant. `stored_heat_per_depth` in the summary counts from 0 K too: its
+change is the heat stored.
 
 A step that does not converge is `E-STEP-STOPPED` at `study.time`, naming the step, its time and the engine's
 reason. The instants reached before it and the series up to the last converged step are kept with the error
@@ -115,13 +136,14 @@ steps (as the glazing warm-up example does) or to take a shorter step: the glazi
 | `W-NON-BOUSSINESQ` | the engine's `non-Boussinesq` warning: beta · max\|T − T_ref\| over the fluid above 0.1, at the step where it is largest | `physics.<n>.reference_temperature` |
 | `W-TURBULENCE-LIKELY` | the engine's `turbulence likely` warning: a Rayleigh estimate above 1e8 | `physics.<n>.gravitational_acceleration` |
 | `W-ROUNDING-RESOLUTION` | the engine's `rounding limits the resolution` warning | `physics.<n>.prescribed_temperature` |
-| `W-INPUT-JUMP` | the engine's `time-dependent inputs jump` warning: an input discontinuous in time makes BDF2 first order from there (a table is linear between instants, so it has kinks, not jumps) | `physics.<n>.prescribed_temperature` (`heat_source_density` when the source is the only table) |
-| `W-HEAT-DEFECT` | the engine's `heat balance` warning: at some step the heat crossing the boundary and stored misses more than 1e-3 of the largest heat term (the divergence heat defect −∫ρc T div u and Newton's residual) | `study.time` |
+| `W-INPUT-JUMP` | the engine's `time-dependent inputs jump` warning: an input discontinuous in time makes BDF2 first order from there (a table is linear between instants, so it has kinks, not jumps). The engine's advice to restart at the jump is replaced: a document cannot restart, so take a smaller step or ramp the values over several steps | `physics.<n>.prescribed_temperature` (`heat_source_density` when the source is the only table) |
+| `W-HEAT-DEFECT` | the engine's `heat balance` warning: at some step the heat crossing the boundary and stored misses more than 1e-3 of the largest heat term (the divergence heat defect −∫ρc T div u and Newton's residual). The engine's advice to lower `newton_tolerance` is replaced by what a document can do: a finer mesh for the defect; Newton's tolerance (1e-10) is the engine's, which no document key sets | `study.time` |
 | `W-NEWTON-RESIDUAL` | the engine's `Newton's residual` warning: the free temperature rows leave more than 1e-3 of the largest heat term | `study.time` |
 | `W-BUOYANT-ENGINE` | another warning of the engine, whose first words have no code here; its text is in the message and the run succeeds | `physics.<n>` |
 | `W-PRESCRIBED-FLOW` | at the last output instant after the first: the solved flow rate through an inlet is more than 1 % off that of its `prescribed_velocity`, because it has too few elements beside a wall or a solid ([as in the steady kind](buoyant_flow.md#diagnostics-and-errors)) | `physics.<n>.flow.prescribed_velocity.<name>` |
 | `W-BACKFLOW-TEMPERATURE` | fluid enters through a boundary without a prescribed temperature, judged at every output instant (the message lists them) | `physics.<n>.flow` |
 | `I-LIBRARY-TEMPERATURE` | as the steady kind (also for a library solid's density and specific heat) | `materials.<m>` |
+| `W-IDEAL-GAS-EXPANSION` | as the steady kind: a fluid with a liquid's density whose `isobaric_expansion_coefficient` is the ideal gas's 1/T_ref | `materials.<m>.isobaric_expansion_coefficient` |
 | `I-UNUSED-PROPERTY` | a solid's material gives keys its heat capacity is not taken from (`mass_density` beside `volumetric_heat_capacity`, or `mass_density` on a solid in `quasi_static_solids`) | `materials.<m>` |
 | `E-PROPERTY-MISSING` | a solid gives no heat capacity and `quasi_static_solids` does not name it | `materials.<m>.volumetric_heat_capacity` (or `.mass_density`) |
 | `E-STEP-STOPPED` | a step does not converge; the instants before it are kept, marked incomplete | `study.time` |
@@ -147,7 +169,8 @@ The summary holds:
   `heat_storage_rate_per_depth`, `prescribed_heat_rate_per_depth`, `advective_heat_rate_per_depth`,
   `residual_heat_rate_per_depth`, `outward_enthalpy_flow_per_depth`, `relative_energy_balance`,
   `relative_heat_defect`, `newton_solves` (S values, each at the instant its step reaches), and `probes` (velocity
-  and temperature at every instant, pressure per step);
+  and temperature at every instant, pressure per step). `stored_heat_per_depth` is ∫ρc T with T in K: it counts
+  from 0 K, and `series_note` says so;
 - `last_instant`: the steady kind's summary at the last saved instant: the time, `maximum_speed`,
   `temperature_by_region`, `inward_heat_rate_per_depth`, `nusselt_number_by_part` with its layout rules and
   `nusselt_number_note` (while the run is not stationary the hot wall's intake and the cold wall's release differ,
@@ -197,7 +220,7 @@ Injections, each run through its check:
 
 Notes:
 
-- The default tests of this page take about 21 s single-thread (46 tests, each below 3.5 s); U4 (12 to 14 s), U13's
+- The default tests of this page take about 23 s single-thread (55 tests, each below 3.5 s); U4 (12 to 14 s), U13's
   mesh orders (11 s), U11's cavity (240 to 300 s) and the two examples (4.9 s and 9.4 s, each below 10 s) are in the
   slow set. Since a review (2026-12-23), with the galerkin page's default tests the piece took 97 s here against a
   budget of about 45 s, so U2's injection (1.5 s), U8's table (1.7 s), U10's injection (1.8 s), U11's two refusals

@@ -43,7 +43,11 @@ s["last_instant"]["maximum_speed"]                  # {"value": 0.01869, "unit":
 
 형상, 재료, 정상 상태 종류의 `physics.<n>` 키는 [`thermal.buoyant2d`](buoyant_flow.md#키)와 같고, 그 거부와 검토 규칙도
 같습니다(유동 조건이 없는 유체 경계, 같은 변의 두 이름, `dynamic_viscosity` 없는 기체, 닫힌 유체로의 순 유량, 온도가 다른
-이웃 벽, Nusselt 배치). 바뀐 것:
+이웃 벽, Nusselt 배치). 거기서처럼 재료가 `dynamic_viscosity`를 주는 영역은 유체이고, 다른 모든 영역은 고체입니다. 재료는
+영역에서 이름을 듭니다: 로컬 재료는 `materials`에 있는 이름으로(`"background": {"material": "air"}`), physmat 재료는
+라이브러리 이름으로(`{"name": "pane", "type": "rect", ..., "material": "physmat:fused_silica"}`); `materials`에는 로컬
+기록만 있으므로 `"materials": {"copper": "physmat:copper"}`는 거부합니다(`E-VALUE-FORM`, 영역의 `material`을 알림).
+바뀐 것:
 
 | 키 | 뜻 |
 |---|---|
@@ -54,7 +58,7 @@ s["last_instant"]["maximum_speed"]                  # {"value": 0.01869, "unit":
 | `heat_source_density` | 정상 상태 종류와 같거나, study 시각마다 값 하나인 W/m³ 태그 배열로 시각 사이에서는 시간에 선형 |
 | `study` | `{"type": "transient", "time": {"unit": "s", "values": [...]}}`: 시각 둘 이상, 엄격히 증가하며 엔진의 규칙으로 균일한 간격(걸음이 상대 1e-12까지 같거나 시각의 반올림 안: 4 eps max\|t\|와 걸음의 1e-9) |
 | `results.output_times` | 선택, 시각의 태그 배열이며 저마다 study 시각(걸음의 1e-9까지); 다른 시각은 가장 가까운 study 시각을 알리며 거부. 기본값: 처음과 마지막. 장은 이 시각에서만 저장 |
-| `results.probes` | 선택, 형상의 길이 단위로 `{이름: [x, y]}`: 걸음마다 속도, 온도, 압력. 메시 밖의 점은 거부 |
+| `results.probes` | 선택, 형상의 길이 단위로 `{이름: [x, y]}`: 걸음마다 속도, 온도, 압력. 메시 밖의 점은 `simcase validate`가 아니라 문서를 실행할 때 거부(`results.probes.<이름>`에서 `E-SELECTION-UNKNOWN`) |
 | `results.save_fields` | 모든 종류와 같음 |
 | `quasi_static_solids` | 선택, 열을 저장하지 않는(열용량 0, 전도만) 고체 재료의 목록. 유체, 어느 영역도 쓰지 않는 재료, 자기 열용량을 주는 로컬 재료는 그 항목에서 거부(`E-CONTRACT`, `E-SELECTION-UNKNOWN`) |
 
@@ -70,9 +74,17 @@ s["last_instant"]["maximum_speed"]                  # {"value": 0.01869, "unit":
 `density_model`(비 Boussinesq), `turbulence`, `radiation`, `enclosure_radiation`, `natural_convection`, `element_order`,
 `flow.model`; 시간마다 준 `inward_heat_flux`, `convection` 값, `flow.prescribed_velocity`, `flow.traction`,
 `flow.body_force_density`(엔진은 이들을 일정하게 받음); `type`과 `time` 말고 `study`의 다른 키(적응형이나 불균일 걸음
-없음). 불균일한 시각은 엔진의 한계를 알리며 `study.time`에서 거부합니다. 길이가 `study.time`과 다른 표는 그 경로에서
+없음). 불균일한 시각은 엔진의 한계와, 준 가장 짧은 걸음으로 같은 구간을 나눈 균일한 시각을 알리며 `study.time`에서
+거부합니다(다시 시작이 없으므로 문서 하나는 처음부터 끝까지 걸음 하나를 씁니다). 길이가 `study.time`과 다른 표는 그 경로에서
 `E-VALUE-FORM`, 메시의 영역이 아닌 `initial_temperature`의 영역은 그 경로에서 `E-SELECTION-UNKNOWN`, 빠진 영역은
 `E-KEY-MISSING`입니다.
+
+<a id="checked-after-meshing"></a>어떤 확인은 메시가 있어야 하므로 `simcase validate`는 통과시키고 `run`이 메시를 만든 뒤,
+풀기 전에 거부하며, 저마다 validate의 거부처럼 경로와 코드를 답니다: 메시 형상 밖의 탐침과 메시에 없는(`E-SELECTION-UNKNOWN`)
+또는 빠진(`E-KEY-MISSING`) `initial_temperature`의 영역; 경계의 초기 온도와 맞지 않는 표의 첫 값(`E-CONTRACT`); 바깥 메시
+변이 없는 열이나 유동 경계 이름, 고체에만 닿은 경계의 유동 자료, 메시에 없는 `heat_source_density` 영역
+(`E-SELECTION-UNKNOWN`); 유동 조건이 없는 유체 경계(`E-KEY-MISSING`); 같은 메시 변의 두 이름(`E-CONTRACT`); 실행
+추정치(`E-RUN-ESTIMATE`); 그리고 엔진 자체의 거부(`physics.<n>`에서 `E-CONTRACT`).
 
 ## 풀이
 
@@ -86,6 +98,10 @@ s["last_instant"]["maximum_speed"]                  # {"value": 0.01869, "unit":
 풀기 전에 거부하고(`E-RUN-ESTIMATE`) 메시지가 두 추정치와 한계를 알립니다: 그런 study는 엔진 위의 스크립트로 씁니다.
 작은 문서에서는 준비가 대부분이라 추정이 낮습니다(공동 예제: 추정 0.98 s, 측정 약 6 s); 걸음 50번의 32 × 32 공동에서는
 약 3배 낮았습니다(U11 참고).
+
+터미널 출력은 마지막 저장 시각에서 영역마다의 온도 범위, 가장 큰 속력, 온도나 열유속이나 대류를 받는 경계마다 들어오는
+열(모든 변이 단열이면 `none`), `heat_source_density`를 주었으면 그 열, 그리고 T를 K로 쓴 저장 열 ∫ρc T, 곧 0 K에서 센
+값과 첫 시각 이후의 변화를 알립니다. 요약의 `stored_heat_per_depth`도 0 K에서 셉니다: 저장된 열은 그 변화입니다.
 
 수렴하지 않는 걸음은 `study.time`에서 `E-STEP-STOPPED`이며 그 걸음, 시각, 엔진의 이유를 알립니다. 그 전에 도달한 시각과
 마지막으로 수렴한 걸음까지의 계열은 오류와 함께 남고(`error.partial`), 그 요약에는 `"complete": false`와
@@ -104,13 +120,14 @@ s["last_instant"]["maximum_speed"]                  # {"value": 0.01869, "unit":
 | `W-NON-BOUSSINESQ` | 엔진의 `non-Boussinesq` 경고: 유체에서 beta · max\|T − T_ref\|가 0.1을 넘음, 가장 큰 걸음에서 | `physics.<n>.reference_temperature` |
 | `W-TURBULENCE-LIKELY` | 엔진의 `turbulence likely` 경고: Rayleigh 추정이 1e8을 넘음 | `physics.<n>.gravitational_acceleration` |
 | `W-ROUNDING-RESOLUTION` | 엔진의 `rounding limits the resolution` 경고 | `physics.<n>.prescribed_temperature` |
-| `W-INPUT-JUMP` | 엔진의 `time-dependent inputs jump` 경고: 시간에 불연속인 입력이 그 뒤로 BDF2를 1차로 만듦(표는 시각 사이에서 선형이라 꺾임은 있어도 뜀은 없음) | `physics.<n>.prescribed_temperature`(열원만 표이면 `heat_source_density`) |
-| `W-HEAT-DEFECT` | 엔진의 `heat balance` 경고: 어떤 걸음에서 경계를 지나 저장된 열이 가장 큰 열 항의 1e-3보다 많이 어긋남(발산 열 결손 −∫ρc T div u와 Newton 잔차) | `study.time` |
+| `W-INPUT-JUMP` | 엔진의 `time-dependent inputs jump` 경고: 시간에 불연속인 입력이 그 뒤로 BDF2를 1차로 만듦(표는 시각 사이에서 선형이라 꺾임은 있어도 뜀은 없음). 뜀에서 다시 시작하라는 엔진의 조언은 바꿉니다: 문서는 다시 시작할 수 없으므로 더 작은 걸음을 쓰거나 값을 여러 걸음에 걸쳐 올림 | `physics.<n>.prescribed_temperature`(열원만 표이면 `heat_source_density`) |
+| `W-HEAT-DEFECT` | 엔진의 `heat balance` 경고: 어떤 걸음에서 경계를 지나 저장된 열이 가장 큰 열 항의 1e-3보다 많이 어긋남(발산 열 결손 −∫ρc T div u와 Newton 잔차). `newton_tolerance`를 낮추라는 엔진의 조언은 문서가 할 수 있는 것으로 바꿉니다: 결손에는 더 고운 메시; Newton의 허용 오차(1e-10)는 엔진의 것이며 어느 문서 키도 정하지 않음 | `study.time` |
 | `W-NEWTON-RESIDUAL` | 엔진의 `Newton's residual` 경고: 자유 온도 행이 가장 큰 열 항의 1e-3보다 많이 남김 | `study.time` |
 | `W-BUOYANT-ENGINE` | 첫 단어에 해당하는 코드가 없는 엔진의 그 밖의 경고; 내용은 메시지에 있고 실행은 성공함 | `physics.<n>` |
 | `W-PRESCRIBED-FLOW` | 첫 시각 뒤의 마지막 출력 시각에서, 입구를 지나는 풀린 유량이 `prescribed_velocity`의 유량과 1 % 넘게 다름: 벽이나 고체 옆 입구의 요소가 너무 적기 때문([정상 종류와 같음](buoyant_flow.md#진단과-오류)) | `physics.<n>.flow.prescribed_velocity.<이름>` |
 | `W-BACKFLOW-TEMPERATURE` | 지정 온도가 없는 경계로 유체가 들어옴, 출력 시각마다 판정(메시지가 그 시각들을 알림) | `physics.<n>.flow` |
 | `I-LIBRARY-TEMPERATURE` | 정상 상태 종류와 같음(라이브러리 고체의 밀도와 비열에도) | `materials.<m>` |
+| `W-IDEAL-GAS-EXPANSION` | 정상 상태 종류와 같음: 액체의 밀도를 가진 유체의 `isobaric_expansion_coefficient`가 이상 기체의 1/T_ref | `materials.<m>.isobaric_expansion_coefficient` |
 | `I-UNUSED-PROPERTY` | 고체의 재료가 열용량을 가져오지 않는 키를 줌(`volumetric_heat_capacity` 옆의 `mass_density`, 또는 `quasi_static_solids`에 있는 고체의 `mass_density`) | `materials.<m>` |
 | `E-PROPERTY-MISSING` | 고체가 열용량을 주지 않고 `quasi_static_solids`에도 없음 | `materials.<m>.volumetric_heat_capacity`(또는 `.mass_density`) |
 | `E-STEP-STOPPED` | 걸음이 수렴하지 않음; 그 전의 시각은 미완료로 표시해 남김 | `study.time` |
@@ -133,7 +150,8 @@ s["last_instant"]["maximum_speed"]                  # {"value": 0.01869, "unit":
   `inward_convective_heat_rate_per_depth`, `generated_heat_rate_per_depth`, `heat_storage_rate_per_depth`,
   `prescribed_heat_rate_per_depth`, `advective_heat_rate_per_depth`, `residual_heat_rate_per_depth`,
   `outward_enthalpy_flow_per_depth`, `relative_energy_balance`, `relative_heat_defect`, `newton_solves`(값 S개,
-  저마다 그 걸음이 닿는 시각에서), 그리고 `probes`(속도와 온도는 시각마다, 압력은 걸음마다);
+  저마다 그 걸음이 닿는 시각에서), 그리고 `probes`(속도와 온도는 시각마다, 압력은 걸음마다). `stored_heat_per_depth`는
+  T를 K로 쓴 ∫ρc T이므로 0 K에서 세며, `series_note`가 그렇게 알립니다;
 - `last_instant`: 마지막 저장 시각에서 정상 상태 종류의 요약: 시각, `maximum_speed`, `temperature_by_region`,
   `inward_heat_rate_per_depth`, 배치 규칙을 따르는 `nusselt_number_by_part`와 `nusselt_number_note`(실행이 정상
   상태가 아닌 동안에는 뜨거운 벽이 받는 열과 차가운 벽이 내놓는 열이 달라 이 수는 빠짐),
@@ -182,7 +200,7 @@ s["last_instant"]["maximum_speed"]                  # {"value": 0.01869, "unit":
 
 참고:
 
-- 이 문서의 기본 테스트는 단일 스레드로 약 21 s 걸립니다(테스트 46개, 저마다 3.5 s 아래); U4(12–14 s),
+- 이 문서의 기본 테스트는 단일 스레드로 약 23 s 걸립니다(테스트 55개, 저마다 3.5 s 아래); U4(12–14 s),
   U13의 메시 차수(11 s), U11의 공동(240–300 s), 두 예제(4.9 s와 9.4 s, 저마다 10 s 아래)는 느린 테스트에 있습니다.
   리뷰(2026-12-23) 뒤: galerkin 문서의 기본 테스트와 함께 이 조각이 여기서 97 s 걸려 약 45 s의 예산을 넘었으므로 U2의
   주입(1.5 s), U8의 표(1.7 s), U10의 주입(1.8 s), 풀기 전 U11의 두 거부(1.9 s와 1.6 s), U12(1.5 s), U13의 dt 차수(2.4 s)도

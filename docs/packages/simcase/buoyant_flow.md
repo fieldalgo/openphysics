@@ -45,7 +45,9 @@ those of the steady heat kinds. The fluid–solid border is a no-slip wall the k
 `materials.<m>`: a material that gives `dynamic_viscosity` is a fluid; every other material is a solid. A
 material with `isobaric_expansion_coefficient` but no `dynamic_viscosity` is refused (`E-PROPERTY-MISSING`): a gas
 whose viscosity was left out would conduct as a solid. A solid that gives `mass_density` or a heat capacity is
-noted (`I-UNUSED-PROPERTY`): those are not read for a steady solid.
+noted (`I-UNUSED-PROPERTY`): those are not read for a steady solid. The material is named on the region (`"background":
+{"material": "air"}`, a feature's `"material": "physmat:fused_silica"`); `materials` holds local records only, so
+`"materials": {"copper": "physmat:copper"}` is refused (`E-VALUE-FORM`), naming the region's `material`.
 
 - A solid needs `thermal_conductivity`. It can be a local value or a physmat material by name
   (`"physmat:fused_silica"`); a constant library value is taken at physmat's own temperature, and an
@@ -59,8 +61,17 @@ noted (`I-UNUSED-PROPERTY`): those are not read for a steady solid.
     table is refused (`E-OUTSIDE-VALID`), naming the table's range.
   - Every value taken, and the temperature it holds at, is in the summary's `material_values`.
 - The expansion coefficient is always a number. physmat gives none for a fluid, and 1/T_ref is never assumed.
-  Without it the run is refused (`E-PROPERTY-MISSING`), and the message gives the number to write for an ideal gas
-  at the document's reference temperature (for example 0.00341122 1/K at 293.15 K).
+  Without it the run is refused (`E-PROPERTY-MISSING`), and the message says what to write. physmat's records state
+  no phase, so the kind tells a liquid from a gas by its density at the reference temperature: above 30 kg/m³ it is
+  a liquid's (the densest gases at 1 atm are near 12 kg/m³, the lightest liquid, hydrogen at 20 K, is 71 kg/m³).
+  For a gas the message gives the ideal gas's 1/T_ref (0.00341122 1/K at 293.15 K). For a liquid whose
+  `mass_density` is a physmat table it gives −(1/rho) drho/dT of that table at the reference temperature (the
+  central difference of its points, linear between them: 2.05e-4 1/K for `physmat:liquid_water_vs_temperature` at
+  293.15 K); for a liquid of a document density it says to take the value from a density table of the liquid.
+- A fluid with a liquid's density whose expansion coefficient is 1/T_ref (to 1e-3) is warned
+  (`W-IDEAL-GAS-EXPANSION`): a liquid expands far less, so the buoyancy and the speeds would be several times too
+  large (0.00341122 1/K is about 17 times the 2.05e-4 1/K of water at 293.15 K). A gas compressed above 30 kg/m³ gets the
+  warning too; acknowledge it when 1/T_ref is meant.
 - `linear_expansion_coefficient` on a fluid, and `volumetric_expansion_coefficient` (a solid's cubic expansion,
   which no physics reads) on any material, are refused, naming `isobaric_expansion_coefficient`.
 
@@ -89,6 +100,13 @@ Two names on the same mesh edges (a side and a selection of it) are refused (`E-
 two velocities or a velocity and a traction; two temperatures; a flux or a convection on a fixed-temperature
 edge; two fluxes or two convections. A flux and a convection on one edge add, as in a steady heat document.
 
+<a id="checked-after-meshing"></a>Some checks need the mesh, so `simcase validate` passes them and `run` refuses them
+after meshing and before the solve, each with its path and code as a refusal of validate has them: a heat or flow
+boundary name with no exterior mesh edge, flow data on a boundary that borders solids only, and a
+`heat_source_density` region not in the mesh (`E-SELECTION-UNKNOWN`); a border of the fluid without a flow
+condition (`E-KEY-MISSING`); two names on the same mesh edges (`E-CONTRACT`); and the engine's own refusals
+(`E-CONTRACT` at `physics.<n>`).
+
 ## Diagnostics and errors
 
 | Code | When |
@@ -102,8 +120,9 @@ edge; two fluxes or two convections. A flux and a convection on one edge add, as
 | `W-PRESCRIBED-FLOW` | the solved flow rate through an inlet is more than 1 % off that of its `prescribed_velocity`: its end points keep the velocity of a wall or a solid, and it has too few elements to make up for it (one element across a duct between two solids loses a third); use a smaller `mesh.element_size`. At `physics.<n>.flow.prescribed_velocity.<name>` |
 | `W-ENERGY-BALANCE` | the relative energy balance exceeds 1e-2: a mesh far too coarse |
 | `I-LIBRARY-TEMPERATURE` | a constant physmat value holds more than 1 K from the reference temperature |
+| `W-IDEAL-GAS-EXPANSION` | a fluid with a liquid's density (above 30 kg/m³ at the reference temperature) whose `isobaric_expansion_coefficient` is the ideal gas's 1/T_ref, to 1e-3; at `materials.<m>.isobaric_expansion_coefficient`, given by validate and run |
 | `W-BUOYANT-ENGINE` | another warning of the engine, whose first words have no code here: its text is in the message, at `physics.<n>`; the run succeeds |
-| `E-CONTINUATION-STOPPED` | no path reached full gravity. The message gives the largest fraction of g reached, the last residual and, with several fluid parts, the part with the largest residual; the error carries `fraction`, `residual` and `steps`. When fluid enters, at the engine's last iterate, through a border of the fluid without a prescribed temperature (by the rule of `W-BACKFLOW-TEMPERATURE`), the message names that border as the likely cause and advises a `prescribed_temperature` there or a reversed flow, instead of more steps or iterations (a through-flow reversed to enter by its open top stops; with 300 K on the top it solves). No result is written |
+| `E-CONTINUATION-STOPPED` | no path reached full gravity. The message gives the largest fraction of g reached, the last residual and, with several fluid parts, the part with the largest residual; the error carries `fraction`, `residual` and `steps`. When fluid enters, at the engine's last iterate, through a border of the fluid without a prescribed temperature (by the rule of `W-BACKFLOW-TEMPERATURE`), the message names that border as the likely cause and advises a `prescribed_temperature` there or a reversed flow, instead of more steps or iterations (a through-flow reversed to enter by its open top stops; with 300 K on the top it solves). The engine's advice, which names its own keywords (`continuation_steps`, `newton_iterations`, `initial=`), is replaced by the document's (`load_step_count`, `iteration_limit`). No result is written |
 
 Each engine warning maps to exactly one code by its first words; a warning whose first words have no code of their own is kept as `W-BUOYANT-ENGINE` with the engine's text, never dropped.
 

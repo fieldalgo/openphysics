@@ -27,6 +27,7 @@ iterations per step). See docs/packages/simcase/buoyant_flow.md.
 from __future__ import annotations
 
 import time
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -286,9 +287,86 @@ def _refuse_solid_heat_capacity(doc, used, fluids, type_name):
                           "E-PROPERTY-MISSING")
 
 
-def _ideal_gas_hint(t_ref):
-    return (f"for an ideal gas at reference_temperature {t_ref:g} K write {1.0 / t_ref:.6g} 1/K (1/T_ref); the value "
-            "is never assumed")
+#: physmat's records state no phase, so a fluid is taken as a liquid by its density at T_ref: above this (kg/m^3) it
+#: is a liquid's. The densest gases at 1 atm (tungsten hexafluoride, about 12 kg/m^3) are well below it, the lightest
+#: liquid (hydrogen at 20 K, about 71 kg/m^3) well above; a gas compressed above it is far from 1 atm
+LIQUID_DENSITY = 30.0
+#: an expansion coefficient within this share of 1/T_ref is the ideal gas's (W-IDEAL-GAS-EXPANSION on a liquid)
+IDEAL_GAS_MATCH = 1e-3
+
+
+def _density_at(rec, t_ref):
+    """The fluid's mass density at T_ref (kg/m^3), or None: no density, or a table that does not reach T_ref."""
+    value = rec.get("mass_density")
+    if isinstance(value, dict) and value.get("model") == "temperature_table":
+        temps = np.asarray(value["temperature"], dtype=float)
+        if not temps[0] <= t_ref <= temps[-1]:
+            return None
+        return float(np.interp(t_ref, temps, np.asarray(value["values"], dtype=float)))
+    return float(value) if isinstance(value, (int, float)) and not isinstance(value, bool) else None
+
+
+def table_expansion(rec, t_ref):
+    """``(beta, record)``: -(1/rho) drho/dT at T_ref of a fluid whose mass_density is a physmat temperature table
+    (the derivative at each table point the central difference of its neighbours, one-sided at the ends, linear
+    between points), or None: the density is no table, has fewer than three points or does not reach T_ref."""
+    value = rec.get("mass_density")
+    if not (isinstance(value, dict) and value.get("model") == "temperature_table"):
+        return None
+    temps = np.asarray(value["temperature"], dtype=float)
+    rho = np.asarray(value["values"], dtype=float)
+    if len(temps) < 3 or not temps[0] <= t_ref <= temps[-1]:
+        return None
+    slope = float(np.interp(t_ref, temps, np.gradient(rho, temps)))
+    return -slope / float(np.interp(t_ref, temps, rho)), value.get("record", "the density table")
+
+
+def _is_liquid(rec, t_ref):
+    rho = _density_at(rec, t_ref)
+    return rho is not None and rho > LIQUID_DENSITY
+
+
+def _beta_hint(rec, t_ref):
+    """What to write for the expansion coefficient: for a liquid (by its density, LIQUID_DENSITY), the value its
+    physmat density table implies, or where to find one; for a gas, the ideal gas's 1/T_ref."""
+    if not _is_liquid(rec, t_ref):
+        return (f"for an ideal gas at reference_temperature {t_ref:g} K write {1.0 / t_ref:.6g} 1/K (1/T_ref); the "
+                "value is never assumed")
+    rho = _density_at(rec, t_ref)
+    found = table_expansion(rec, t_ref)
+    head = (f"its mass_density ({rho:.6g} kg/m^3 at reference_temperature {t_ref:g} K) is a liquid's (above "
+            f"{LIQUID_DENSITY:g} kg/m^3), and a liquid's beta is not the ideal gas's 1/T_ref")
+    if found is not None:
+        beta, record = found
+        return (f"{head}: the density table {record} gives -(1/rho) drho/dT = {beta:.3g} 1/K at {t_ref:g} K (the "
+                "slope of its points next to reference_temperature); write that, or a value of your own source. The "
+                "value is never assumed")
+    return (f"{head}: take -(1/rho) drho/dT at {t_ref:g} K from a density table of the liquid (for water, "
+            "mass_density \"physmat:liquid_water_vs_temperature\" makes this message give it). The value is never "
+            "assumed")
+
+
+def ideal_gas_expansion_notes(doc, fluids, t_ref):
+    """W-IDEAL-GAS-EXPANSION: a fluid with a liquid's density (LIQUID_DENSITY) whose expansion coefficient is the ideal
+    gas's 1/T_ref (to IDEAL_GAS_MATCH): the buoyancy, and the speed, are then several times too large."""
+    from physmat.units import Diagnostic
+    out = []
+    for m in fluids:
+        rec = doc.si["materials"][m]
+        beta = rec.get(BETA_KEY)
+        if not isinstance(beta, (int, float)) or not _is_liquid(rec, t_ref):
+            continue
+        if abs(float(beta) * t_ref - 1.0) <= IDEAL_GAS_MATCH:
+            found = table_expansion(rec, t_ref)
+            better = (f" (the density table {found[1]} gives {found[0]:.3g} 1/K at {t_ref:g} K)" if found is not None
+                      else "; take -(1/rho) drho/dT at reference_temperature from a density table of the liquid")
+            out.append(Diagnostic("W-IDEAL-GAS-EXPANSION", f"materials.{m}.{BETA_KEY}",
+                                  f"{BETA_KEY} of {m!r} is {float(beta):.6g} 1/K, the ideal gas's 1/T_ref at "
+                                  f"{t_ref:g} K, but its mass_density ({_density_at(rec, t_ref):.6g} kg/m^3) is a "
+                                  f"liquid's (above {LIQUID_DENSITY:g} kg/m^3): a liquid expands far less{better}, "
+                                  "so the buoyancy and the speeds are too large. A gas compressed to that density may "
+                                  "keep 1/T_ref: then acknowledge this warning"))
+    return out
 
 
 def validate_entry(doc, type_name=TYPE) -> None:
@@ -316,7 +394,7 @@ def validate_entry(doc, type_name=TYPE) -> None:
         rec = doc.si["materials"][m]
         for key in ("mass_density", BETA_KEY):
             if key not in rec:
-                hint = f"; {_ideal_gas_hint(t_ref)}" if key == BETA_KEY else ""
+                hint = f"; {_beta_hint(rec, t_ref)}" if key == BETA_KEY else ""
                 common.refuse(f"materials.{m}.{key}: the fluid {m!r} (it gives dynamic_viscosity) needs {key} for "
                               f"{type_name}{hint}", f"materials.{m}.{key}", "E-PROPERTY-MISSING")
         if "volumetric_heat_capacity" not in rec and "specific_heat_capacity" not in rec:
@@ -330,11 +408,11 @@ def validate_entry(doc, type_name=TYPE) -> None:
                                                          if BETA_KEY != "volumetric_expansion_coefficient" else ()):
             if key in rec:
                 common.refuse(f"materials.{m}.{key}: the buoyancy of a fluid takes {BETA_KEY} (beta = -(1/rho) "
-                              f"drho/dT at constant pressure); {_ideal_gas_hint(t_ref)}", f"materials.{m}.{key}",
+                              f"drho/dT at constant pressure); {_beta_hint(rec, t_ref)}", f"materials.{m}.{key}",
                               "E-CONTRACT")
         if isinstance(rec.get(BETA_KEY), dict):
             common.refuse(f"materials.{m}.{BETA_KEY}: one number (physmat gives no expansion coefficient of a fluid); "
-                          f"{_ideal_gas_hint(t_ref)}", f"materials.{m}.{BETA_KEY}", "E-CONTRACT")
+                          f"{_beta_hint(rec, t_ref)}", f"materials.{m}.{BETA_KEY}", "E-CONTRACT")
     for m in used:
         if m not in fluids:
             rec = doc.si["materials"].get(m) or {}
@@ -347,6 +425,9 @@ def validate_entry(doc, type_name=TYPE) -> None:
     if type_name != TYPE:
         _refuse_solid_heat_capacity(doc, used, set(fluids), type_name)
     _material_values_of(type_name, doc, used, set(fluids), t_ref)   # refuses a table outside its range
+    known = {(d.code, d.path, d.message) for d in doc.diagnostics}
+    doc.diagnostics.extend(d for d in ideal_gas_expansion_notes(doc, fluids, t_ref)
+                           if (d.code, d.path, d.message) not in known)
     region_source_03(p, names, path)
     allowed, _axis = common.boundary_choices(h)
     interior = common.interior_selections(h)
@@ -546,6 +627,19 @@ def _heat_arguments(doc, mesh, timed=False):
                            for t, c in (p.get("convection") or {}).items()} or None}
 
 
+@contextmanager
+def after_meshing():
+    """A refusal that needs the mesh (made by run, never by validate) with its path and code in its text, as a
+    refusal of validate has them (``diagnostics.error_lines``): a single-message refusal's text is its message
+    alone, and a message whose code is not E-CONTRACT does not name its path."""
+    try:
+        yield
+    except DocumentError as exc:
+        if type(exc) is not DocumentError:
+            raise
+        raise DocumentError(exc.message, diagnostics=exc.diagnostics) from exc
+
+
 def buoyant2d_mesh(doc):
     """``(mesh, {region: material})`` of a ``thermal.buoyant2d`` document: the region mesh ``run`` meshes, before its
     corner split, and the region materials."""
@@ -561,12 +655,16 @@ def solve_buoyant2d(doc, meshed, verbose=False):
     if not isinstance(doc, Document):
         doc = Document.from_dict(doc)
     doc.validate()
-    return _finish(doc, prepare(doc, meshed), verbose)
+    with after_meshing():
+        prep = prepare(doc, meshed)
+    return _finish(doc, prep, verbose)
 
 
 def run(doc, verbose=True):
     doc.validate()
-    return _finish(doc, prepare(doc), verbose)
+    with after_meshing():
+        prep = prepare(doc)
+    return _finish(doc, prep, verbose)
 
 
 class ContinuationStoppedError(DocumentError):
