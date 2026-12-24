@@ -11,10 +11,10 @@ import pytest
 ROOT = Path(__file__).resolve().parents[2]
 
 
-def quick(name, tmp_path):
+def quick(name, tmp_path, folder="galerkin", options=("--quick",)):
     picture = tmp_path / f"{name}.png"
-    module = runpy.run_path(str(ROOT / "examples" / "galerkin" / f"{name}.py"))
-    results = module["main"](["--quick", "--output", str(picture)])
+    module = runpy.run_path(str(ROOT / "examples" / folder / f"{name}.py"))
+    results = module["main"]([*options, "--output", str(picture)])
     with Image.open(picture) as image:
         assert image.format == "PNG" and min(image.size) > 300
     return results
@@ -122,3 +122,19 @@ def test_graded_rod_lens(tmp_path):
     (values,) = quick("graded_rod_lens", tmp_path)
     assert values["lost"] == 0
     assert values["largest_error"] < 5e-6  # m, of a focus 0.6 to 0.8 mm behind the rod
+
+
+def test_chip_stack(tmp_path):
+    values = quick("chip_stack", tmp_path, "simcase", options=())
+    assert values["by_hand"][-1] == pytest.approx(348.5897, abs=1e-3)
+    assert values["hottest"] == pytest.approx(348.63, abs=0.01)
+    assert values["summary"]["outward_convective_heat_rate"]["value"] == pytest.approx(20.0, rel=1e-9)
+    assert not [d for d in values["summary"]["diagnostics"] if d["code"].startswith("W-")]
+
+
+def test_elastic_arm(tmp_path):
+    values = quick("elastic_arm", tmp_path, "simcase", options=())
+    assert values["theory"] == pytest.approx(103.648e-6, rel=1e-6)
+    assert values["tip"] == pytest.approx(99.5e-6, rel=5e-3)               # 4 % below beam theory, as the guide says
+    assert values["stress"] == pytest.approx(22.3e6, rel=0.01)
+    assert values["support"] == pytest.approx([0.0, 0.0, 40.0], abs=1e-6) and values["warnings"] == []

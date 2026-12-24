@@ -933,7 +933,8 @@ if (HARNESS / "compare.py").is_file():
     #: 272 until the modes and buckling of plates and shells
     #: 276 until the sixteen published problems
     #: 285 until the three of the plasticity models and load cases
-    PHASE3_CORPUS_SIZE = 297
+    #: 288 until the first documents of thermal.steady3d and mechanics.elasticity3d
+    PHASE3_CORPUS_SIZE = 299
 
     def test_the_phase3_corpus_size_matches_its_documents():
         """P3-1's corpus count, checked on every run without solving (P3-1 itself runs only on manual
