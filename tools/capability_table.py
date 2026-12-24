@@ -280,6 +280,8 @@ ROWS: tuple[Row, ...] = (
     Row("structures", "Random base vibration", "랜덤 기초 진동", ("random_vibration3d",),
         ("mechanics.random_vibration3d",), "3D", "frequency", "linear",
         S + "mechanics_random_vibration3d.md#validation"),
+    Row("structures", "State-space model of a vibrating part, and joining of parts", "진동하는 부품의 상태 공간 모델과 부품 결합",
+        ("structural_state_space3d",), (), "3D", "transient, frequency", "linear", G + "structural_state_space3d.md#validation"),
     Row("structures", "Linear buckling", "선형 좌굴", ("buckling3d",), ("mechanics.buckling3d",),
         "3D", "modal", "linear", S + "mechanics_buckling3d.md#validation"),
     Row("structures", "Plasticity", "소성", ("plasticity3d",), ("mechanics.plasticity3d",),

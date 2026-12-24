@@ -14,6 +14,7 @@
 - [축소한 부품을 이은 조립체의 고유진동(Craig–Bampton)](../packages/galerkin/substructuring3d.md)
 - [순환 대칭: 한 조각으로 푸는 바퀴](../packages/galerkin/cyclic_symmetry3d.md)
 - [부분 모델: 거친 모델의 한 부분을 곱게 풀기](../packages/galerkin/submodel3d.md)
+- [진동하는 부품의 상태 공간 모델과 결합](../packages/galerkin/structural_state_space3d.md)
 - [정적 하중을 받는 고체의 고유진동수](../packages/galerkin/prestressed_modes3d.md)
 - [회전하는 고체의 모드, 캠벨 선도, 임계 속도](../packages/galerkin/rotating_modes3d.md)
 - [조화 하중에 대한 변위·응력의 크기와 위상](../packages/galerkin/structural_harmonic3d.md)
