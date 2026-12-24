@@ -166,7 +166,10 @@ r.reaction_force[0], r.reaction_moment[0]
 - 고정이면서 지정인 성분;
 - 1보다 작거나 자유 미지수보다 큰 `mode_count`;
 - 2보다 작은 `stations`;
-- 압축 부재가 없거나 양의 계수가 없는 좌굴.
+- 압축 부재가 없는 좌굴. 가장 낮은 계수가 s보다 크거나 계수가 없을 때도 "no positive load factor: the loads do not buckle the frame
+  before its largest stress reaches Young's modulus, at s times the loads"로 거부합니다. 당기는 골조에도 휨 항이 이런 계수를 자주 주는데, 그 값은 부재를 나눈 수에 따라 달라집니다.
+  응력은 단면점의 수직 응력에 비틀림의 T/√(J A)를 더해 셉니다. 여기서 시험한 골조는 모두 이 한계의 0.15배 이하에서 좌굴합니다.
+  첫 계수보다 높은 계수는 그대로 돌려줍니다.
 
 텍스트 값과 JAX·PyTorch 값은 `TypeError`입니다.
 
