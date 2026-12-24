@@ -127,7 +127,7 @@ def _stiffness_block():
 
 def _dense_preconditioner(factor, size):
     """P_v as a dense matrix: Q^T L D L^T Q."""
-    L = factor.lower.toarray()
+    L = factor.factor.L.toarray()
     inner = L @ np.diag(factor.diagonal) @ L.T
     out = np.empty((size, size))
     out[np.ix_(factor.order, factor.order)] = inner
@@ -170,20 +170,23 @@ def test_preconditioner_refusals(monkeypatch):
     indefinite = sp.csc_matrix(np.array([[1.0, 2.0], [2.0, 1.0]]))
     with pytest.raises(ValueError, match="not positive definite"):
         iterative._SymmetricILU(indefinite)
-    real = iterative.spilu
 
-    def swapped(*args, **kwargs):
-        factor = real(*args, **kwargs)
+    def swapped(real):
+        def factored(*args, **kwargs):
+            factor = real(*args, **kwargs)
 
-        class Fake:
-            perm_r = factor.perm_r[::-1].copy()
-            perm_c = factor.perm_c
-            L, U = factor.L, factor.U
-        return Fake()
+            class Fake:
+                perm_r = factor.perm_r[::-1].copy()
+                perm_c = factor.perm_c
+                L, U = factor.L, factor.U
+            return Fake()
+        return factored
 
-    monkeypatch.setattr(iterative, "spilu", swapped)
-    with pytest.raises(ValueError, match="different row and column orderings"):
-        iterative._SymmetricILU(_stiffness_block())
+    for name, drop in (("splu", 0.0), ("spilu", 1e-4)):
+        monkeypatch.setattr(iterative, "DROP_TOLERANCE", drop)
+        monkeypatch.setattr(iterative, name, swapped(getattr(iterative, name)))
+        with pytest.raises(ValueError, match="different row and column orderings"):
+            iterative._SymmetricILU(_stiffness_block())
 
 
 # -- the system of a case (for kappa_1 and r_rel) ---------------------------------------------------------------------
