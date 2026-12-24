@@ -1,19 +1,20 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
-"""A frame whose lowest load factor lies beyond the load at which its largest stress reaches Young's modulus does not buckle.
+"""A frame whose lowest load factor lies beyond the load at which its stress reaches Young's modulus is refused.
 
-Registered before the change (2026-12-24): the same refusal for every subdivision and numbering, the limit equal to 1e-6;
+Registered before the change (2026-12-24): the same refusal for every subdivision and numbering, the limit equal to 1e-3;
 the factors of real buckling loads keep their bits (compared outside this file over the frame tests).
 """
 import math
 
 import numpy as np
 import pytest
+from galerkin import frame3d
 from galerkin.frame3d import Member, rectangle_section, solve_frame_buckling_3d
 
 E, SIDE = 2e11, 0.05
 SECTION = rectangle_section(width=SIDE, height=SIDE, poisson_ratio=0.25)
-WORDS = "^no positive load factor: the loads do not buckle the frame before its largest stress reaches Young's modulus, at "
+WORDS = r"^no positive load factor up to %s, the load at which the stress of the frame reaches Young's modulus: "
 
 
 def cantilever(parts, length, force, seed=0, shear_modulus=8e10):
@@ -33,5 +34,13 @@ def test_a_column_shorter_than_its_limit(parts):
     longer, shorter = (share * math.pi / 2 * radius for share in (1.05, 0.95))
     factor = cantilever(parts, longer, (-1e6, 0.0, 0.0), shear_modulus=1e17)[0]
     assert abs(factor * 1e6 / (E * SIDE ** 2) * 1.05 ** 2 - 1) <= 1e-2
-    with pytest.raises(ValueError, match=WORDS + "500 times the loads"):
+    with pytest.raises(ValueError, match=WORDS % "500"):
         cantilever(parts, shorter, (-1e6, 0.0, 0.0), shear_modulus=1e17)
+
+
+def test_the_limit_does_not_follow_the_subdivision(monkeypatch):
+    limits, original = [], frame3d._stress_limit
+    monkeypatch.setattr(frame3d, "_stress_limit", lambda *a: limits.append(original(*a)) or limits[-1])
+    for parts in (1, 2, 40, 510):
+        cantilever(parts, 3.0, (-1e3, 300.0, 0.0))
+    assert max(limits) / min(limits) - 1 <= 1e-3, limits
