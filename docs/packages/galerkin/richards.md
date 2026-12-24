@@ -253,7 +253,15 @@ Every other refusal is a plain `ValueError`.
 - **Conductivity.** `K_e` is the mean of the element's three nodal `K`, with the element's soil. Arithmetic means
   advance a dry front too fast on coarse grids (Szymkiewicz 2009).
 - **Newton** (the default). The exact Jacobian of the same residual with a backtracking line search; `dK/dh` is 0
-  where it is not finite.
+  where it is not finite. In a van Genuchten-Mualem soil with `n < 2` and no air entry, the step can be taken in `u`,
+  with `h = −h0 (|u|/h0)^(1/(n−1))` for `−h0 < u < 0`, `h0 = 0.01/alpha` (`NEAR_SATURATION_SCALE`); below `−h0` the
+  map is linear with the same slope, which does not change Newton's step, and `h = u` for `u ≥ 0`. K falls like
+  `|h|^(n−1)` below saturation, about `|h|^0.09` for a clay. A step in `h` overshoots across `h = 0` about `1/(n−1)`
+  times, and the line search then halves without end; in `u`, K falls about linearly. Only the step's map changes:
+  the residual, the stopping rule and the converged heads are those of the law. A steady solve takes the step in `u`
+  first and then in `h`, from each start, and a refusal reports the attempts in `h`. A time step takes it only where
+  it has failed in `h` at the last halving, once before the refusal, so a run that completed before is unchanged bit
+  for bit (post hoc, see [the near-saturation step](#the-near-saturation-step)).
 - **Modified Picard.** `K` lagged at the iterate, the storage linearized with `C = dW/dh`, the full mixed residual.
   The free-drainage term carries its derivative in both solvers.
 - **Stopping rule** (amendment 2). Both must hold: the largest head update is at most `head_tolerance`, and
@@ -383,9 +391,9 @@ it.
 
 | Gate | Check | Bound | Measured | Verdict |
 |---|---|---|---|---|
-| 15.1 | the review's infiltration: 2 m column, `h = 0` on top, free drainage, 12 h, Carsel–Parrish loam from −10, −3 and −1 m, silt from −1 m, clay from −3 m, at 20/20, 40/20 and 40/200 cells/steps, default solver | completes; M1 ≤ 1e-9; no NumPy message | 14 of 15 complete, M1 ≤ 1e-9 each; clay at 40/200 refused at t = 12521 s (residual 4.2e-9 against 7.7e-16) | **registered, not met** (clay 40/200) |
+| 15.1 | the review's infiltration: 2 m column, `h = 0` on top, free drainage, 12 h, Carsel–Parrish loam from −10, −3 and −1 m, silt from −1 m, clay from −3 m, at 20/20, 40/20 and 40/200 cells/steps, default solver | completes; M1 ≤ 1e-9; no NumPy message | 14 of 15 complete, M1 ≤ 1e-9 each; clay at 40/200 refused at t = 12521 s (residual 4.2e-9 against 7.7e-16). Since [the near-saturation step](#the-near-saturation-step) (post hoc): 15 of 15, clay at 40/200 23.72 mm, M1 7.6e-14 | **registered, not met** (clay 40/200); met post hoc |
 | 15.2 WF2 | the front warning on the probe table (silt from −5 m, 10–640 cells; loam from −1 m, 5–320 cells; 480 steps) | fires exactly on the runs more than 5 % off the reference | fires on all 7 runs above 5 % (ratios ≥ 448), silent on all 7 at or below (ratios ≤ 255) | met (calibration) |
-| 15.2 WF3 | held out: loam from −10 m, silt from −1 m, clay from −3 m, 5–160 cells | fires exactly above 5 % | 9 of 18 wrong under the first rule of 15.1: silt from −1 m missed at +57, +29, +14 and +7 % (its ratio cannot pass about 99); fires within 5 % on loam at 80 and 160 cells and clay at 10–40 cells. Under the exact K: 7 of the 14 completed runs wrong (the same silt and loam runs, and clay at 10 cells); clay at 20–160 cells refused | **registered, not met** |
+| 15.2 WF3 | held out: loam from −10 m, silt from −1 m, clay from −3 m, 5–160 cells | fires exactly above 5 % | 9 of 18 wrong under the first rule of 15.1: silt from −1 m missed at +57, +29, +14 and +7 % (its ratio cannot pass about 99); fires within 5 % on loam at 80 and 160 cells and clay at 10–40 cells. Under the exact K: 7 of the 14 completed runs wrong (the same silt and loam runs, and clay at 10 cells); clay at 20–160 cells refused. Since the near-saturation step (post hoc) clay completes at 5–160 cells (+18.9, +2.2, −2.0, −2.0, −1.6, −1.0 %; ratios 1443, 1308, 937, 422, 130, 44): 9 of the 18 runs wrong (the same silt and loam runs, and clay at 10, 20 and 40 cells), none refused | **registered, not met** |
 | WF (silence at nz = 100) | amendment 2's WF case under the new measure | silent | fires: ratio 4.3e4 (3.9e6 at nz = 10) | **registered, not met** |
 | 15.3 EV | silt column 0.5 m from −1 m, 5 mm/day out of the top for 5 days; 0.1 mm/day for 1 day | refused before day 5, naming the tag; the small one runs | refused, naming `top`; the small one runs above −150 m | met |
 | 15.5 | Newton as the default; Picard on the review's cases | Picard stays available and its refusal names Newton | Picard refused on 12 of 15 (no convergence in 100 iterations at the full step) | met |
@@ -396,7 +404,8 @@ The cause was in the evaluation: `1 − Se^(1/m)` cancelled near saturation, so 
 `Ks` and then jumped by about `eps^m` (5 % for clay). It is now evaluated exactly as `a^n/(1 + a^n)`, and the
 floor of amendment 2 is unchanged. Under the exact K the clay with `n = 1.09` is refused at some resolutions, because
 K falls by about 13 % between `h = 0` and −1e-10 m. Every refusal is loud. At 480 steps clay completes at 5, 10,
-320 and 640 cells and is refused at 20 to 160. The front measure of amendment 2 (`front_resolution` above 0.5) is
+320 and 640 cells and is refused at 20 to 160. Since [the near-saturation step](#the-near-saturation-step) (post hoc)
+it completes at all of them. The front measure of amendment 2 (`front_resolution` above 0.5) is
 reported, no longer warned on. On the runs of the default file the new measure is at most 22.6 (VG2D), and the
 Tracy runs that amendment 2 recorded as not met are now silent. On the sand from −100 m of WF, K spans many decades, so the ratio stays high even at
 nz = 100. For WF3 and WF the next action is an opt-in check on
@@ -464,16 +473,43 @@ old default stays.
 | Gate | Check | Bound | Measured | Verdict |
 |---|---|---|---|---|
 | G1 | 21 columns (every soil at 0.001–0.5 `K_s`, sand at 0.9) against `K(h*) = q` by the test's own inversion | ≤ 1e-10 m | ≤ 6.8e-14 m (20–26 iterations) | met |
-| G2, G2b | the 4 columns at 0.9 `K_s` with `n < 2`; `solve_richards` from −1 m as advised (loam) | refused with the advice; ≤ 1e-9 m | refused with the advice; 2.7e-16 m | met |
+| G2, G2b | the 4 columns at 0.9 `K_s` with `n < 2`; `solve_richards` from −1 m as advised (loam) | refused with the advice; ≤ 1e-9 m | refused with the advice; 2.7e-16 m | met; since the near-saturation step the silt loam, clay loam and clay columns reach `h*` (≤ 1e-10 m, as G1) and loam stays refused |
 | G3–G5, G10, G11 | tilted gravity, layered columns, atmospheric rain, rain on 20 % of the top, a clay loam block below `q̄` | ≤ 1e-9 m of the run from −1 m; balance ≤ 1e-12 | ≤ 7.8e-16 m; ≤ 5.7e-14 | met |
 | G6, G7, G7b | a seepage face; `Q = 0` and `Q < 0`; drainage on side faces only (`D = 0`) | the old default, bit for bit | bit for bit | met |
 | G12 | `q̄` above every `K_s`, no atmospheric tag | refused before Newton | refused | met |
 | G13 (post hoc, review E2) | rain over free drainage near and above `K_s` (clay loam 6 and 8, clay 5 and 10, loam 0.95 `K_s`) | whatever `h = 0` solves, the default solves | the four review cases solve; loam refused from both starts, as from `h = 0` | met |
 | G14 (post hoc, review E1) | sand over clay loam drained under the clay loam, inflow twice its `K_s` | refused before Newton, without advice | refused | met |
 
-The four near-saturated columns stay refused from every guess: this is the limit of `n < 2` soils at saturation. As
+The four near-saturated columns were refused from every guess. Since the near-saturation step (post hoc) silt loam,
+clay loam and clay reach `h*` to 1.9e-15, 3.6e-16 and 1.1e-14 m in 22, 20 and 17 iterations, on both kernels. Loam
+stays refused, with head updates that grow to 7.9e3 m, as before the change: that is not the stall the step removes. As
 the refusal advises, `air_entry_head = −0.02 m` or a transient run reaches them. In a probe made before the code,
 `solve_richards` reached three of the four as given and all four with −0.02 m.
+
+### The near-saturation step
+
+Post hoc, after a CI run on the Haswell kernel refused G13's clay at 5 `K_s` on 6 × 40 cells (no convergence in 100
+iterations, last head update 2.79e-9 m, residual 3.64e-7 against its bound 1.25e-16). Rain changes of 6e-16 m/s
+moved the count between 4 and 228 iterations. The cause was in Newton, not in the rounding. The front passed through
+nodes whose head is 0 to rounding, and on the two sides of 0 `dK/dh` is 0 or about 1e14, so the residual is nearly a
+jump there. Newton overshot across `h = 0`, and the line search then either halved 30 times or gained one bit per
+iteration. A Jacobian change (dK/dh set to 0 or to a chord within `0.001/alpha` or `1e-6/alpha` of saturation) was
+tried first and left counts up to 89; the step map of [Numerics](#numerics) replaced it. Its first form had a kink in
+the map at `u = −h0`, and from the start of every transient step it refused silt from −1 m at 640 cells. The form
+here is smooth at `−h0`; a time step uses it only at the last halving, and a steady solve that fails with it is solved
+again in `h` (the loam row below lost 9 and 11 runs without that).
+
+| Check | Cases | Bound | Measured | Verdict |
+|---|---|---|---|---|
+| Rounding | the four review cases of G13 (clay loam 6 and 8 `K_s` on 4 × 30, clay 5 `K_s` on 6 × 40 and 10 `K_s` on 4 × 20), rain + 6e-16 k m/s for k = 0–199, OpenBLAS Haswell and Sandybridge | every run solves, in a similar number of iterations | 1600 of 1600 solve in 6 iterations each (before: 4–228, and 53 of 200 refused for the clay on 6 × 40 under Sandybridge) | met |
+| Same heads | the same runs, where the code before solves | the heads of the law | at most 2.8e-12 m apart; across the two kernels at most 2.2e-16 m apart | met |
+| Rounding | G13's loam at 0.95 `K_s` on 4 × 20, as above | no run that solved before is lost | none lost; 11 and 7 of 200 refused on the two kernels (before: 106 and 85), from 26 to 190 iterations (before: 29 to 293); heads at most 3.7e-14 m apart | met; not every run solves |
+| Transient | the review's silt from −1 m, 40–640 cells, 480 steps | unchanged where it completed | the same infiltration, iterations and substeps | met |
+
+Clay with `n = 1.09` and no air entry now completes where it was refused: 15.1's 40 cells and 200 steps (23.72 mm,
+M1 7.6e-14, 335 substeps) and WF3's 20–160 cells at 480 steps. The G2 columns of silt loam, clay loam and clay reach `h*`.
+The steady loam column of G2 stays refused: its head updates grow to 7.9e3 m, with or without the map, and that is
+not the stall the map removes.
 
 ### Fault injections
 
@@ -588,8 +624,9 @@ base, `elevation`.
 ## Limits
 
 - 2D planar, isotropic scalar `K`, no hysteresis and no air entry. For `n < 2`, `dK/dh` is unbounded as `h → 0−`
-  (Ippisch et al. 2006). For the clay with `n = 1.09`, Newton is refused at some resolutions (amendment 3:
-  registered, not met); an air-entry form of the law is the proposed remedy and is not offered.
+  (Ippisch et al. 2006). For the clay with `n = 1.09`, Newton was refused at some resolutions (amendment 3:
+  registered, not met); an air-entry form of the law is the proposed remedy and is not offered. Since the
+  near-saturation step those runs complete; the steady loam column at 0.9 `K_s` stays refused (G2).
 - Elastic storage only where `h > 0`.
 - Arithmetic-mean element `K`: dry fronts on coarse grids run fast.
 - Monotonicity holds on non-obtuse meshes in the tested regime; where `alpha h_e` is large the gravity term can
