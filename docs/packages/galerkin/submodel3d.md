@@ -99,8 +99,28 @@ runs on the twisted cantilever (root-mean-square error of all stress components 
 
 ## Validation
 
-**The acceptance criteria are registered but have not been run.** During development the solvers were tried on a tapered, twisted cantilever and on
-a heated wedge. In the wedge, a quadratic piece had a largest temperature error of 1.1 K. No accuracy claim is made yet.
+The criteria were fixed before the runs. Tests: `tests/galerkin/test_submodel3d.py`. The hole has radius a in a plate under tension in plane strain; "unknown" means that
+the global model has no hole, and the closed form then depends on the cut radius. Largest relative errors on the finest mesh:
+
+| Case | Criterion | Measured |
+|---|---|---|
+| Piece of the global mesh itself: field / difference on the cut | 1e-9 / 1e-7 | 5.6e-15 / 5.8e-15 |
+| Linear fields through unrelated meshes, linear and quadratic | 1e-10 | 2.1e-15 |
+| Known hole, cut at 3a: stress factor 3 | 1e-2, better than the global model | 4.5e-4, global model 9.2e-3 |
+| Unknown hole, cut at 1.5a, 3a, 5a: stress factor | 5e-3, falling | 1.6e-3, 9.5e-4, 2.0e-3 |
+| The same: reported traction difference | 5e-2, falling | 2.3e-2, 2.8e-2, 3.1e-2 |
+| Change of the peak from 1.5a to 3a and from 5a to 5.5a: 28.7 % and 1.8 % | within 2 and 0.5 points | 28.7 % and 1.8 % |
+| Insulated hole in a temperature gradient, cut at 1.5a, 3a, 5a: flux factor | 1e-2, falling | 2.0e-4, 2.3e-4, 2.5e-5; at 1.5a not falling, see below |
+
+The warning came with the unknown hole at 1.5a and 3a, not at 5a, and with a bent cantilever of linear tetrahedra. A cut at 5a therefore gives no
+warning although the stress factor there is 2.68 instead of 3.
+
+**Registered, not met:** the flux error at the insulated hole was to fall at each refinement. With the cut at 1.5a it went 5.1e-4, 1.6e-4, 2.0e-4. The
+flux was averaged over the two sides of the plate, whose errors of about 0.7 % have opposite signs and nearly cancel, so the
+small remainder does not show the convergence. The worse side alone, looked at after this result, falls at every refinement and stays within 1 % for all three cuts.
+
+Faults were put into the code on purpose: linear interpolation of a quadratic field, the local stress on both sides, the wrong tetrahedron, cut nodes moved silently to the boundary, a cut
+that overrides a support, no warning, one submodel compared with itself. The tests caught each of them.
 
 ## Limits
 
