@@ -14,7 +14,7 @@ normative text, and this page follows them.
 The worker (`openphysics-cad-worker`) is optional and built from source
 ([workspace](workspace.md#dimensioned-cad-documents), [notices](../../third-party.md#source-built-executable)).
 Studio and the worker read the same document grammar; the worker replays it with SolidCraft v0.55.0
-and returns bodies, faces and, for meshing, the PLC (worker protocol 8). It holds no state between
+and returns bodies, faces and, for meshing, the PLC (worker protocol 10 for replays, 8 for listing a file's solids). It holds no state between
 runs: every run, and every point of a sweep, replays its whole document.
 
 ### Which worker Studio runs
