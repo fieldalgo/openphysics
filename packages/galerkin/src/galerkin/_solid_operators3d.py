@@ -8,7 +8,7 @@ a ``Mesh3D`` (linear tetrahedra) or a straight-sided ``QuadraticMesh3D`` (ten-no
 import numpy as np
 
 from . import _elasticity3d, _pencil3d
-from ._quadratic_bulk3d import applied_load as _quadratic_load, bulk_stiffness, tet10_basis
+from ._quadratic_bulk3d import STIFFNESS_POINTS, applied_load as _quadratic_load, bulk_stiffness, tet10_basis
 from ._tetra_materials import region_property
 from .mesh3d import Mesh3D
 from .quadratic_mesh3d import QuadraticMesh3D
@@ -16,6 +16,11 @@ from .quadratic_mesh3d import QuadraticMesh3D
 #: the derivatives of the ten shape functions at the centroid. The displacement gradient is linear in a
 #: straight-sided element, so its value there is its volume mean
 _CENTROID = tet10_basis(np.full((1, 4), 0.25))[1][0]
+#: the derivatives at the four points of the stiffness's degree-two rule (equal weights), exact for the energy
+_FOUR_POINTS = tet10_basis(STIFFNESS_POINTS)[1]
+#: the share of a constant load that each local node takes: a tetrahedron, a face
+QUADRATIC_BODY_SHARES = np.repeat([-1 / 20, 1 / 5], [4, 6])
+QUADRATIC_FACE_SHARES = np.repeat([0.0, 1 / 3], [3, 3])
 
 
 class SolidOperators:
@@ -48,6 +53,21 @@ class SolidOperators:
         values = displacement[self.mesh.tets]
         gradient = np.einsum("tai,taj->tij", values - values[:, :1], _CENTROID @ self.gradients)
         return _elasticity3d.stress_from_gradient(gradient, self.shear, self.lame, None)[1]
+
+    def energy_and_stress(self, displacement):
+        """(J, (T, 3, 3) Pa): the strain energy of a real displacement on ten-node tetrahedra, from squares of the
+        strain, and the volume mean of the stress."""
+        values = displacement[self.mesh.tets]
+        gradient = np.einsum("tai,qak,tkj->tqij", values - values[:, :1], _FOUR_POINTS, self.gradients, optimize=True)
+        strain = (gradient + gradient.swapaxes(-1, -2)) / 2
+        trace = np.trace(strain, axis1=-2, axis2=-1)
+        deviator = strain - (trace / 3)[..., None, None] * np.eye(3)
+        bulk = self.young / (3 * (1 - 2 * self.poisson))
+        density = self.shear[:, None] * np.einsum("tqij,tqij->tq", deviator, deviator) + bulk[:, None] / 2 * trace ** 2
+        mean = strain.mean(axis=1)
+        trace = np.trace(mean, axis1=-2, axis2=-1)
+        stress = (2 * self.shear[:, None, None] * mean + (self.lame * trace)[:, None, None] * np.eye(3))
+        return float(self.volumes @ density.mean(axis=1)), stress
 
 
 def accepts(mesh, what):

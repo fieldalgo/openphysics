@@ -16,7 +16,10 @@ import hashlib
 import json
 from pathlib import Path
 
+import galerkin.random_vibration3d
+import galerkin.response_spectrum3d
 import galerkin.structural_harmonic3d
+import galerkin.structural_transient3d
 import galerkin.vibroacoustics3d
 import numpy as np
 import pytest
@@ -48,12 +51,15 @@ def sha(arrays):
     return {k: hashlib.sha256(np.ascontiguousarray(v).tobytes()).hexdigest() for k, v in arrays.items()}
 
 
-HARMONIC, VIBRO = "harmonic_plate", "vibroacoustic_plate_cavity"
+HARMONIC, VIBRO, TRANSIENT = "harmonic_plate", "vibroacoustic_plate_cavity", "transient_plate"
+SPECTRUM, RANDOM = "response_spectrum_cantilever", "random_vibration_cantilever"
+ALL = (HARMONIC, VIBRO, TRANSIENT, SPECTRUM, RANDOM)
+COARSE = {HARMONIC: "10 mm", VIBRO: "20 mm", TRANSIENT: "10 mm", SPECTRUM: "50 mm", RANDOM: "12 mm"}
 
 
-@pytest.mark.parametrize("name", [HARMONIC, VIBRO])
+@pytest.mark.parametrize("name", ALL)
 def test_o1_order_1_is_the_document_without_the_key(name):
-    given = shipped(name, "20 mm", element_order=1)
+    given = shipped(name, COARSE[name], element_order=1)
     absent = copy.deepcopy(given)
     (entry,) = absent["physics"].values()
     del entry["element_order"]
@@ -62,10 +68,38 @@ def test_o1_order_1_is_the_document_without_the_key(name):
     assert a.summary()["element_order"] == 1 and "element_order" not in b.summary()
 
 
+def solver_mesh(data):
+    built = build_thermal3d_mesh(data)
+    return built, getattr(built, "mesh", built)
+
+
 def direct(name, data):
     """The engine called with arguments built here from the mesh alone."""
-    mesh = build_thermal3d_mesh(data)
+    mesh = solver_mesh(data)[1]
     quadratic = QuadraticMesh3D(mesh)
+    if name in (TRANSIENT, SPECTRUM, RANDOM):
+        (entry,) = data["physics"].values()
+        young, poisson, density = (200e9, 0.3, 7800.0) if name == SPECTRUM else (70e9, 0.33, 2700.0)
+        held = np.flatnonzero(np.abs(quadratic.nodes[:, 0]) < 1e-12)
+        common = dict(youngs_modulus={r: young for r in mesh.region_names}, poisson_ratio={r: poisson for r in mesh.region_names},
+                      mass_density={r: density for r in mesh.region_names},
+                      prescribed_displacement={(int(n), c): 0.0 for n in held for c in range(3)})
+        if name == TRANSIENT:
+            return mesh, galerkin.structural_transient3d.solve_structural_transient_3d(
+                quadratic, **common, time=[float(f"{v}e-6") for v in data["study"]["time"]["values"]],
+                traction={"z1": [0.0, 0.0, -1000.0]})
+        common.update(excitation_direction=entry["excitation_direction"], mode_count=entry["mode_count"])
+        if name == SPECTRUM:
+            spec = entry["design_spectrum"]
+            return mesh, galerkin.response_spectrum3d.solve_response_spectrum_3d(
+                quadratic, **common, combination="cqc", zero_period_acceleration=3.0,
+                spectrum=galerkin.response_spectrum3d.DesignSpectrum(
+                    modal_damping_ratio=0.05, period=spec["period"]["values"],
+                    spectral_acceleration=spec["spectral_acceleration"]["values"]))
+        tip = int(np.argmin(np.linalg.norm(quadratic.nodes - [0.12, 0, 0], axis=1)))
+        return mesh, galerkin.random_vibration3d.solve_random_vibration_3d(
+            quadratic, **common, frequency=entry["frequency"]["values"], modal_damping_ratio=0.02, response_nodes=[tip],
+            base_acceleration_spectral_density=entry["base_acceleration_spectral_density"]["values"])
     if name == HARMONIC:
         held = np.unique(quadratic.tagged_faces["left"])
         regions = mesh.region_names
@@ -86,22 +120,29 @@ def direct(name, data):
         stiffness_proportional_damping_coefficient=1e-5)
 
 
-@pytest.mark.parametrize("name, size, solve, check", [
-    (HARMONIC, "10 mm", "solve_harmonic3d", "check_harmonic3d"),
-    (VIBRO, "20 mm", "solve_vibroacoustic3d", "check_vibroacoustic3d")])
-def test_o2_the_run_is_the_direct_solve_and_the_solve_on_the_read_back(name, size, solve, check, tmp_path):
-    data = shipped(name, size)
+#: the kind's name in simcase.solve_* and simcase.check_*, and the engine's arrays compared
+KINDS = {HARMONIC: ("harmonic3d", {k: k for k in ("frequency", "displacement", "stress", "reaction_force", "relative_residual")}),
+         VIBRO: ("vibroacoustic3d", {k: k for k in ("frequency", "displacement", "acoustic_pressure", "relative_residual")}),
+         TRANSIENT: ("transient3d", {k: k for k in ("displacement", "velocity", "acceleration", "applied_force", "stress",
+                                                    "reaction_force", "strain_energy", "external_work")}),
+         SPECTRUM: ("response_spectrum3d", {"frequency": "natural_frequency", **{k: k for k in (
+             "displacement", "stress", "reaction_force", "base_shear", "effective_mass")}}),
+         RANDOM: ("random_vibration3d", {"modal_frequency": "natural_frequency", **{k: k for k in (
+             "rms_displacement", "rms_acceleration", "rms_stress", "displacement_spectral_density")}})}
+
+
+@pytest.mark.parametrize("name", ALL)
+def test_o2_the_run_is_the_direct_solve_and_the_solve_on_the_read_back(name, tmp_path):
+    data, (kind, compared) = shipped(name, COARSE[name]), KINDS[name]
+    assert set(ALL) == set(KINDS)
     result = solved(data)
     mesh, engine = direct(name, data)
     arrays = result.arrays()
-    for key in ("frequency", "displacement", "relative_residual") + (
-            ("reaction_force",) if name == HARMONIC else ("acoustic_pressure",)):
-        assert np.array_equal(arrays[key], getattr(engine, key)), key
-    if name == HARMONIC:
-        assert np.array_equal(arrays["stress"].reshape(engine.stress.shape), engine.stress)
-    back = mesh3d_from_arrays(mesh3d_to_arrays(mesh, data), data)
-    getattr(simcase, check)(Document.from_dict(copy.deepcopy(data)), back)
-    again = getattr(simcase, solve)(Document.from_dict(copy.deepcopy(data)), back, verbose=False)
+    for key, theirs in compared.items():
+        assert np.array_equal(arrays[key].reshape(getattr(engine, theirs).shape), getattr(engine, theirs)), key
+    back = mesh3d_from_arrays(mesh3d_to_arrays(solver_mesh(data)[0], data), data)
+    getattr(simcase, f"check_{kind}")(Document.from_dict(copy.deepcopy(data)), back)
+    again = getattr(simcase, f"solve_{kind}")(Document.from_dict(copy.deepcopy(data)), back, verbose=False)
     assert sha(again.arrays()) == sha(arrays)
     quadratic = QuadraticMesh3D(mesh)
     assert arrays["tetrahedra"].shape == (mesh.num_tets, 10)
@@ -149,6 +190,7 @@ def first_frequency(data, solid_region):
 
 @pytest.mark.parametrize("name, sizes", [
     (HARMONIC, ("5 mm", "2.5 mm")),
+    pytest.param(TRANSIENT, ("5 mm", "2.5 mm"), marks=pytest.mark.slow),
     pytest.param(VIBRO, ("10 mm", "5 mm"), marks=pytest.mark.slow)])
 def test_e1_the_example_is_converged_within_5_percent(name, sizes):
     data = shipped(name)
@@ -161,26 +203,33 @@ def test_e1_the_example_is_converged_within_5_percent(name, sizes):
     if name == VIBRO:
         return          # half the size is above the bound; run once by hand (V2, on the page)
     a, b = solved(data), solved(shipped(name, sizes[1]))
-    change = a.maximum_displacement_amplitude / b.maximum_displacement_amplitude - 1
-    print(f"E1 {name}: max |u| {a.maximum_displacement_amplitude}, change {change}")
+    peak = [r.maximum_displacement_magnitude.max() if name == TRANSIENT else r.maximum_displacement_amplitude for r in (a, b)]
+    change = np.atleast_1d(peak[0] / peak[1] - 1)
+    print(f"E1 {name}: max |u| {peak[0]}, change {change}")
     assert np.abs(change).max() <= 0.05
 
 
 @pytest.mark.parametrize("name, size, count", [
+    (TRANSIENT, "1.9 mm", r"ten-node dofs × 3 = [\d,]+ displacement unknowns at element_order 2; the limit is 76,000"),
+    (SPECTRUM, "12.5 mm", "= 90,522 displacement unknowns at element_order 2; the limit is 76,000"),
+    (RANDOM, "2 mm", "= 97,893 displacement unknowns at element_order 2; the limit is 76,000"),
     (HARMONIC, "1.9 mm", r"ten-node dofs × 3 = [\d,]+ displacement unknowns at element_order 2; the limit is 76,000"),
     (VIBRO, "5 mm", r"ten-node dofs × 3 \+ [\d,]+ fluid ten-node dofs = 126,750 coupled unknowns; the limit is 76,000")])
 def test_s1_a_mesh_above_the_bound_is_refused_before_the_solve(name, size, count, monkeypatch):
     def boom(*args, **kwargs):
         raise AssertionError("a solve ran")
-    monkeypatch.setattr(galerkin.structural_harmonic3d, "solve_structural_harmonic_3d", boom)
-    monkeypatch.setattr(galerkin.vibroacoustics3d, "solve_vibroacoustic_3d", boom)
+    for module, solve in (("structural_harmonic3d", "solve_structural_harmonic_3d"), ("vibroacoustics3d", "solve_vibroacoustic_3d"),
+                          ("structural_transient3d", "solve_structural_transient_3d"),
+                          ("response_spectrum3d", "solve_response_spectrum_3d"),
+                          ("random_vibration3d", "solve_random_vibration_3d")):
+        monkeypatch.setattr(getattr(galerkin, module), solve, boom)
     with pytest.raises(DocumentError, match=count) as err:
         solved(shipped(name, size))
     assert err.value.path == "mesh.element_size" and err.value.code == "E-MESH-COUNT"
     assert "element_order 1" in str(err.value)
 
 
-@pytest.mark.parametrize("name", [HARMONIC, VIBRO])
+@pytest.mark.parametrize("name", ALL)
 @pytest.mark.parametrize("order", [0, 3, "2"])
 def test_another_order_is_refused(name, order):
     (physics,) = shipped(name)["physics"]

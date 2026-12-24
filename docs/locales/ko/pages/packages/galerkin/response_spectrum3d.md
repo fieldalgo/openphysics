@@ -46,7 +46,7 @@ spectral_displacement=None)`은 스펙트럼 하나를 담는다.
 ## 방법
 
 [랜덤 진동](random_vibration3d.md)에서처럼 지정한(0) 변위 성분은 모두 바닥과 함께
-`excitation_direction`을 따라 강체 병진한다. P1 사면체 모형의 가장 낮은 `mode_count`개 모드 φᵢ는 일관
+`excitation_direction`을 따라 강체 병진한다. 사면체 모형(선형, 또는 `QuadraticMesh3D`의 10절점)의 가장 낮은 `mode_count`개 모드 φᵢ는 일관
 질량에 대해 질량 정규화된다. 모드마다 다음을 쓴다.
 
 - 참여 계수 Γᵢ = φᵢᵀ (M r), 유효 질량 Γᵢ²;
@@ -168,7 +168,7 @@ Euler–Bernoulli 모드와 비교한다. 그 유효 질량 비율은 0.6131, 0.
 - SRSS와 CQC뿐이다. 강체·주기 분할(Gupta, Lindley–Yow), 절댓값 합, 묶음, 이중합 규칙이 없다. 누락 질량
   항은 언제나 SRSS로 조합한다.
 - 건축 기준 스펙트럼 모양이 없으니 꺾임점을 준다.
-- P1 사면체뿐이다. 지지부 근처 굽힘 응력은 느리게 수렴한다.
+- 선형 사면체는 굽힘에 너무 뻣뻣하다. 모서리가 곧은 `QuadraticMesh3D`를 쓰면 되고, 이때 응력은 요소마다의 부피 평균이다. 지지부 근처 응력은 느리게 수렴한다.
 - 조합한 von Mises·주응력이 없다.
 - Studio에서는 쓸 수 없다. simcase 문서에서는
   [`mechanics.response_spectrum3d`](../simcase/mechanics_response_spectrum3d.md)이다.

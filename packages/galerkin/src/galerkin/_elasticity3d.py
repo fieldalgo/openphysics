@@ -419,7 +419,7 @@ def traction_geometry(mesh, tag):
     if tag not in mesh.tagged_faces or not len(mesh.tagged_faces[tag]):
         raise ValueError(f"traction requires a nonempty exterior face tag, got {tag!r}")
     faces = mesh.tagged_faces[tag]
-    points = mesh.nodes[faces]
+    points = mesh.nodes[faces[:, :3]]
     area = np.linalg.norm(np.cross(points[:, 1] - points[:, 0], points[:, 2] - points[:, 0]), axis=1) / 2
     return faces, area
 
