@@ -1,0 +1,67 @@
+{
+  "openphysics": "0.3",
+  "name": "A copper strip between two cold terminals carries 232 A",
+  "geometry": {
+    "version": 1,
+    "components": {
+      "strip": {
+        "dimension": "3d",
+        "length_unit": "mm",
+        "domain": {
+          "xmin": 0,
+          "xmax": 100,
+          "ymin": 0,
+          "ymax": 10,
+          "zmin": 0,
+          "zmax": 1
+        },
+        "background": {
+          "material": null
+        },
+        "features": [
+          {
+            "name": "stack",
+            "type": "layers",
+            "z0": 0,
+            "layers": [
+              {
+                "name": "strip",
+                "thickness": 1,
+                "material": "copper"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  "materials": {
+    "copper": {
+      "electrical_conductivity": "5.8e7 S/m",
+      "thermal_conductivity": "390 W/(m K)"
+    }
+  },
+  "physics": {
+    "joule": {
+      "type": "joule.steady3d",
+      "prescribed_electric_potential": {
+        "left": "40 mV",
+        "right": "0 V"
+      },
+      "prescribed_temperature": {
+        "left": "300 K",
+        "right": "300 K"
+      }
+    }
+  },
+  "mesh": {
+    "element_size": "2 mm"
+  },
+  "study": {
+    "type": "single"
+  },
+  "results": {
+    "save_fields": true,
+    "plots": false
+  }
+}

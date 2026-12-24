@@ -4,6 +4,8 @@
 
 [Documentation home](../../README.md)
 
+New to this? Start with the [guided example](moisture3d_tutorial.md).
+
 Two types on one `3d` component of a version 1 geometry block:
 
 - `moisture.transient3d` solves how a solid takes up moisture (Fick's law), for the relative humidity in the material;
