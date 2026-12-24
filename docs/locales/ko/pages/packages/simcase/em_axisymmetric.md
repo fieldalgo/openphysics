@@ -88,6 +88,7 @@ L(H)이고, 항목 (i, j)는 코일 j에 1 A를 흘릴 때 코일 i의 전압입
 | `open_boundary` | 축에 중심을 둔 구의 호(축에서 축까지) 또는 축에서 중심을 지나는 평면까지의 반구의 경계 이름. 그 바깥은 균일하고 끝없는 공간입니다. 선택. |
 | `magnetic_walls` | n × H = 0인 경계 이름(자기 벽 또는 대칭면). 선택. |
 | `reference_impedance.<port>` | 동축 포트의 실수 기준 임피던스(`"50 Ohm"`). 나머지 포트는 Z0를 씁니다. 선택. |
+| `accept` | `{"W-PORT-NEAR": 까닭}`: 아래의 경고를 확인해 `run --strict`가 지나가게 합니다. 선택. |
 | `materials.<m>.relative_permittivity`, `relative_permeability` | 숫자 또는 `{re, im}`, Re > 0, Im ≥ 0(exp(−iωt)에서 손실). 기본값 1. |
 | `materials.<m>.electrical_conductivity` | σ ≥ 0(S/m), 기본값 `0 S/m`. 유전율에 iσ/ω를 더합니다. |
 
@@ -104,6 +105,20 @@ Hankel 파), `input_impedance`(F, P) Ω(방사형 포트에서 NaN, JSON에서 `
 Ω, `propagation_constant`(F, P) 1/m, `incident_power`·`radiated_power`(열린 경계를 지나는)·`joule_power`(F, P)
 W, 장을 저장하면(기본값) 구동 포트마다 삼각형 중심의 `magnetic_field`(F, P, M) H_φ(A/m)와
 `electric_field`(F, P, M, 2) (E_r, E_z)(V/m).
+
+**포트가 불연속에서 충분히 먼가?** 포트는 TEM 모드만 알고 나머지 모드에는 자기벽입니다. 계단이나 유전체에서 나온 고차 모드가 포트에
+닿으면 되돌아가, 풀이가 틀린 S로 수렴합니다. 0.2 mm 심선에서 바깥 반지름이 0.5에서 1.0 mm로 바뀌는 계단의 0.1 mm 옆에 포트를 두면 차단의
+0.94배인 180 GHz에서 어떤 메시로도 0.84 틀립니다. 실행은 포트마다 고차 모드 다섯을 재어, 솔버의 `higher_mode_error`를 더한 값이 어느
+주파수에서든 0.03을 넘으면 `W-PORT-NEAR`로 경고하고(`physics.<name>.ports` 경로, `--strict`는 3으로 끝남) 포트마다 더할 선로의 길이를 말합니다.
+
+| 난수 동축 계단 150개를 모드 정합과 견주어 판정(포트까지 틈의 0.05–3배, 차단의 0.05–0.95배) | 문턱 | 측정 |
+|---|---|---|
+| S가 0.05 넘게 틀렸는데 경고 없음 | 없음 | 33개 중 0(가장 큰 오차 0.56) |
+| 0.01 이하로 맞는데 경고 | 5 % 이하 | 71개 중 1 |
+| 경고한 61개를 말한 길이로 다시 풂 | 경고 없고 오차 0.05 이하 | **미충족**: 4개는 여전히 경고, 1개는 0.065 틀림 |
+
+아직 틀린 하나는 메시 때문이며, 포트를 틈의 4배 더 떼어도 0.074 틀립니다. 말한 길이는 포트를 옮겨도 불연속이 같은 모드를 낸다고 봅니다. 다시
+푸십시오. 남는 경고가 더 필요한 길이를 말합니다.
 
 **파일:** `summary.json`(결과 형식 `simcase-em-tm0-axisymmetric-result/1`), `log.txt`, `model.json`,
 `fields.npz`(메시, 주파수, 위의 모든 양. 요약의 `field_units`와 `field_shapes`가 설명하고, 포트 이름은 요약의 `ports`. 저장할 때 장 배열은 배치 `em-tm0-axisymmetric-centroid-v1`)와
