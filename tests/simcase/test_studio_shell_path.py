@@ -6,15 +6,19 @@ import base64
 import copy
 import json
 import os
+import re
 import signal
+import subprocess
 import time
 import warnings
 from multiprocessing import connection
+from pathlib import Path
 
 import numpy as np
 import pytest
 from fastapi.testclient import TestClient
 
+import studio_shell_cases as shell_cases
 import test_mechanics_shell_path as cases
 from simcase import Document, DocumentError, run
 from simcase.examples import EXAMPLES
@@ -22,6 +26,7 @@ from simcase.results_common import dumps_summary
 from simcase.studio import shell_path, shell_runs
 from simcase.studio.server import app
 
+RUNNER = Path(__file__).with_name("studio_shell_path_runner.mjs")
 PLATE = cases.document((6, 6), ((0, 1000), (0, 1000)), youngs_modulus="70 GPa", poisson_ratio=0.3,
                        held={"left": ["ux", "uz"], "right": {"ux": "-1.5 mm", "uz": "0 mm"}, "bottom": ["uy", "uz"], "top": ["uz"]},
                        imperfection={"amplitude": "0.1 mm", "half_waves": {"x": 1, "y": 1}})
@@ -100,12 +105,72 @@ def test_the_record_holds_what_simcase_run_gives(client, name):
     for key in shell_path.VALUES:
         assert got["values"].get(key) == json.loads(dumps_summary(
             {"v": summary.get(key)}))["v"], key
-    assert {w["code"] for w in got["warnings"]} == {d.code for d in want.doc.diagnostics if d.severity == "warning"}
+    assert {w["code"] for w in got.get("warnings", [])} == {d.code for d in want.doc.diagnostics if d.severity == "warning"}
     assert (got["laminate_axis"] is not None) == (name == "hot")
     if name == "peak":
         assert "force_past_peak" in got["values"]
     if name == "hot":
         assert got["values"]["temperature_critical_points"] and got["values"]["highest_stable_load_factor"] is None
+    the_page_shows(got, want)
+
+
+def the_page_shows(record, want):
+    """Every number of the page against arrays of ``simcase.run`` (registration S1); the formulas are written here again."""
+    text, a, count = shell_cases.js_precision, want.arrays(), len(want.solved.load_factor)
+    asked = sorted({0, count // 2, count - 1})
+    done = subprocess.run([shell_cases.node_exe(), str(RUNNER), shell_cases.STATIC.as_uri()], capture_output=True, text=True, encoding="utf-8",
+                          input=json.dumps({"record": record, "states": asked, "estimate": shell_path.estimate(288, 169)}))
+    assert done.returncode == 0, done.stderr
+    page, n, summary = json.loads(done.stdout), len(want.mesh.nodes), want.summary()
+    assert page["ending"]["complete"] == want.complete and page["reopened"] == page["ending"] and page["same"]
+    assert want.complete or ("not a complete path" in page["ending"]["text"] and page["ending"]["by"] == "max_steps")
+    lam, u, rows = a["load_factor"], a["displacement"][:, :n], page["rows"]
+    highest = summary["highest_stable_load_factor"]
+    assert [r[1] for r in rows if r[0].startswith("Largest load factor")][0].startswith(text(highest["value"], 4) if highest else "none")
+    start, curve = page["start"], page["curve"]
+    assert np.array_equal([q["x"] for q in curve["points"]], u[:, start["vertex"], "ux uy uz".split().index(start["component"])])
+    if start["axis"] == "lambda":
+        upright = lam
+    else:
+        side, c = start["axis"].split(".")
+        upright = a["support_force"][:, want.support_names.index(side), "xyz".index(c)]
+    assert np.array_equal([q["y"] for q in curve["points"]], upright)
+    assert (start["axis"] == "lambda") == (summary["load_factor_scales"] == "loads")
+    x, axis = a["node_coordinates"], shell_path.laminate_axis(want)
+    kept = {k: a[k].astype("f4").astype(float) for k in shell_path.TRIANGLE}
+    for k, shown in zip(asked, page["states"]):
+        cells = dict(shown["rows"])
+        assert cells["State"] == f"{k} of {count - 1}" and cells["Load factor λ"] == text(lam[k], 4)
+        assert cells["Largest displacement"] == text(a["maximum_displacement"][k], 4) + " m"
+        assert cells["Strain energy"] == text(a["strain_energy"][k], 4) + " J"
+        negative = a["negative_eigenvalue_count"][k]
+        assert cells["Stability"].startswith("stable while" if negative == 0 else f"unstable: {negative} ")
+        assert np.array_equal(shown["positions"], (x + u[k]).ravel())
+        size = max(np.ptp(x, axis=0))
+        least = 1e-9 * max(np.abs(a["support_force"]).max(), np.abs(a["support_moment"]).max() / size)
+        vectors = [(a[key][k, j], floor, unit) for j in sorted(range(len(want.support_names)), key=lambda j: "left right bottom top".split().index(want.support_names[j]))
+                   for key, floor, unit in (("support_force", least, "N"), ("support_moment", least * size, "N m"))]
+        assert [r[1] for r in shown["supports"]] == [f"[{', '.join(text(v if abs(v) > floor else 0, 4) for v in values)}] {unit}"
+                                                     for values, floor, unit in vectors]
+        expected = {"displacement|magnitude": np.linalg.norm(u[k], axis=1), **{f"displacement|{c}": u[k][:, i] for i, c in enumerate("xyz")}}
+        for name in ("membrane_force_per_width", "moment_per_width"):
+            n11, n22, n12 = kept[name][k].T
+            tensor = np.array([[n11, n12], [n12, n22]]).transpose(2, 0, 1)
+            low, high = np.linalg.eigvalsh(tensor).T
+            expected |= {f"{name}|largest_principal": high, f"{name}|smallest_principal": low}
+            if axis is not None:
+                turn = np.array([[axis[:, 0], axis[:, 1]], [-axis[:, 1], axis[:, 0]]]).transpose(2, 0, 1)
+                turned = turn @ tensor @ turn.transpose(0, 2, 1)
+                expected |= {f"{name}|along": turned[:, 0, 0], f"{name}|across": turned[:, 1, 1], f"{name}|shear": turned[:, 0, 1]}
+        shear = kept["shear_force_per_width"][k]
+        expected["shear_force_per_width|magnitude"] = np.linalg.norm(shear, axis=1)
+        if axis is not None:
+            expected |= {"shear_force_per_width|along": (shear * axis).sum(1),
+                         "shear_force_per_width|across": shear[:, 1] * axis[:, 0] - shear[:, 0] * axis[:, 1]}
+        assert expected.keys() == shown["drawn"].keys()
+        for name, values in expected.items():
+            largest = max(np.abs(kept.get(name.split("|")[0], u)).max(), 1e-300)
+            assert np.abs(np.subtract(shown["drawn"][name]["values"], values)).max() <= 1e-12 * largest, name
 
 
 def test_stop_keeps_the_states_so_far_and_says_who_stopped(client):
@@ -222,3 +287,18 @@ def test_a_record_that_is_too_large_keeps_every_state_it_must_or_is_refused():
     with pytest.raises(shell_runs.Refused, match="states must be kept in full"):
         shell_path.record_body(result, record_bytes=fixed + (len(must) - 1) * full)
     assert 200 * sum(shell_path.state_bytes(65 * 65, 8192)) < shell_path.RECORD_BYTES
+
+
+def test_every_warning_of_the_type_has_a_row_and_words_in_both_languages():
+    """Registration S5: the page puts a warning at the row that its path names, and says it in Korean too."""
+    from simcase import mechanics_shell_path
+    source = Path(mechanics_shell_path.__file__).read_text(encoding="utf-8")
+    codes = set(re.findall(r'"(W-[A-Z-]+)"', source))
+    words = (shell_cases.STATIC / "workspace-warning-words.mjs").read_text(encoding="utf-8")
+    assert len(codes) >= 10 and {c for c in codes | {"W-ENGINE"} if f"'{c}'" not in words and f'"{c}"' not in words} == set()
+    doc, base = EXAMPLES["shell_roof_snap_through"], "physics.roof"
+    rows = {f"{base}.point_forces": "loads", f"{base}.gauge_pressure": "loads", f"{base}.held": "held", f"{base}.path": "path",
+            f"{base}.path.load_factors[2]": "path", f"{base}.path.arc_length.stop_displacement.position": "path", base: "kind",
+            f"{base}.imperfection.half_waves.x": "imperfection", "mesh.subdivision_count": "cells"}
+    got = shell_cases.page({"action": "paths", "doc": doc, "paths": list(rows)})["fields"]
+    assert [f["row"] for f in got] == list(rows.values())

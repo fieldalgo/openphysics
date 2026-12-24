@@ -120,8 +120,11 @@ def path_estimate(doc: dict) -> dict | None:
     if kind_of(doc) != PATH:
         return None
     nx, ny = (int(v) for v in doc["mesh"]["subdivision_count"])
-    arc = ((entry_of(doc)[1].get("path") or {}).get("arc_length") or {})
-    return shell_path.estimate(2 * nx * ny, (nx + 1) * (ny + 1), int(arc.get("max_steps", shell_path.MAX_STEPS)))
+    path = entry_of(doc)[1].get("path") or {}
+    given = path.get("load_factors")
+    given = given.get("values") if isinstance(given, dict) else given
+    steps = len(given) if given else int((path.get("arc_length") or {}).get("max_steps", shell_path.MAX_STEPS))
+    return shell_path.estimate(2 * nx * ny, (nx + 1) * (ny + 1), steps)
 
 
 def read(doc: dict) -> Document:
