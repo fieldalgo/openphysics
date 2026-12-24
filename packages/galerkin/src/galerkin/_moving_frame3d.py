@@ -32,6 +32,42 @@ _STIFF = np.einsum("q,qia,qjb->iajb", RULE14[1], _REF, _REF)                    
 _SLOPE = np.einsum("q,qi,qja->ija", RULE14[1], basis(RULE14[0]), _REF)
 
 
+#: the four-point rule, exact for the quadratic products of two strains
+_FOUR = np.full((4, 4), (5 - np.sqrt(5)) / 20) + np.eye(4) * np.sqrt(5) / 5
+
+
+class Strains:
+    """The products of int S(u):eps(v) from the strains of the elements, themselves from the differences to an element's first node, as
+    ``acoustics3d._Gradients`` does for the pressure. Lame's constants ``lam`` and ``n`` per tetrahedron; u (3 count,)."""
+
+    def __init__(self, grad, volume, cells, lam, n, count):
+        self.basis = basis_gradients(grad, _FOUR)
+        self.weight, self.cells, self.lam, self.n, self.count = volume / 4, cells, lam, n, count
+
+    def _parts(self, u):
+        """The differences of u (T,10,3), the strains and the stresses (T,Q,3,3)."""
+        local = u.reshape(3, -1).T[self.cells]
+        local = local - local[:, :1]
+        slope = np.einsum("tqid,tic->tqcd", self.basis, local, optimize=True)
+        strain = (slope + np.swapaxes(slope, 2, 3)) / 2
+        trace = np.trace(strain, axis1=2, axis2=3)
+        return local, strain, 2 * self.n[:, None, None, None] * strain + (self.lam[:, None] * trace)[..., None, None] * np.eye(3)
+
+    def __call__(self, u):
+        stress = self._parts(u)[2] * self.weight[:, None, None, None]
+        local = np.einsum("tqid,tqcd->tci", self.basis, stress, optimize=True)
+        at = (np.arange(3)[:, None] * self.count + self.cells[:, None, :]).ravel()
+        return np.bincount(at, local.real.ravel(), 3 * self.count) + 1j * np.bincount(at, local.imag.ravel(), 3 * self.count)
+
+    def cancellation(self, u):
+        """How many times the rounding of the terms of the strains exceeds that of the energy they add up to."""
+        local, strain, stress = self._parts(u)
+        stress = np.abs(stress) * self.weight[:, None, None, None]
+        energy = np.sum(stress * np.abs(strain))
+        terms = np.einsum("tqid,tic->tqcd", np.abs(self.basis), np.abs(local), optimize=True)
+        return 2 * np.sum(stress * terms) / energy if energy > 0 else 1.0
+
+
 def _assemble(rows, cols, local, shape):
     n, m = rows.shape[1], cols.shape[1]
     return sp.coo_matrix((local.ravel(), (np.repeat(rows, m, axis=1).ravel(), np.tile(cols, (1, n)).ravel())), shape=shape).tocsr()
@@ -114,11 +150,13 @@ class Frames:
 
         self.lost_stress, self.lost_mass, self.lost_coupling = stress(lam.imag, n.imag), moved(r.imag), coupled(g.imag)
         elastic, inert = stress(lam, n), moved(r)
-        self.own, self.coupling = elastic - self.w2 * inert, -coupled(g)
+        self.strains, self.inert = Strains(grad, volume, local, lam, n, m), self.w2 * inert
+        self.own, self.coupling = elastic - self.inert, -coupled(g)
         self.stiffness = abs(elastic).diagonal() + self.w2 * abs(inert).diagonal()
         for frame, gas, density in sheets:
             skin, pull = self._sheet(linear.nodes, frame, gas)
             self.own, self.coupling = self.own - self.w2 * density * skin, self.coupling - pull
+            self.inert = self.inert + self.w2 * density * skin
             self.stiffness += self.w2 * density * skin.diagonal()
         hold = Walls(m)
         for faces, normals, shift, slides in walls:
@@ -155,9 +193,9 @@ class Frames:
     def solve(self, system, load, pressure, fixed, scale, spread, origin, points, corrected):
         """(y, u): the unknowns y of the pressure and the displacement (3 m,), of the pressures' ``system`` y = ``load`` where ``fixed``
         ones keep ``pressure``. ``spread`` is T of p = T y or None, ``scale`` the size of each y; ``origin`` the node behind each
-        pressure and ``points`` the nodes, for the order of elimination. ``corrected(values, solve, held, free, others, load)`` gives the free
-        unknowns with the rounding of the gas's stiffness taken off: ``others(x)`` is what the coupling and the frame add to the
-        products of ``system``."""
+        pressure and ``points`` the nodes, for the order of elimination. ``corrected(values, solve, held, free, elastic, others, load, moves)``
+        gives the free unknowns with the rounding of both stiffnesses taken off: ``elastic(x)`` are the frame's elastic forces, ``others(x)``
+        what the coupling and the frame's mass add to the products of ``system``, and ``moves(x)`` is the displacement."""
         size = self.nodes
         coupling = self.turn.T @ self.coupling
         coupling = coupling if spread is None else coupling @ spread
@@ -170,14 +208,22 @@ class Frames:
         known, forces = x.copy(), np.concatenate([load, np.zeros(3 * self.count)])
         load = scale * (forces - whole @ x)
 
+        def moves(x):
+            return self.turn @ x[size:]
+
+        def elastic(x):
+            return self.w2 * (self.turn.T @ self.strains(moves(x)))
+
         def others(x):
-            return np.concatenate([self.w2 * (coupling.T @ x[size:]), self.w2 * (coupling @ x[:size]) + own @ x[size:]])
+            return np.concatenate([self.w2 * (coupling.T @ x[size:]),
+                                   self.w2 * (coupling @ x[:size] - self.turn.T @ (self.inert @ moves(x)))])
         whole = sp.diags(scale) @ whole @ sp.diags(scale)
         behind = np.concatenate([origin, np.tile(origin[self.dofs], 3)])
         free = np.flatnonzero(~held)
         found, solve = factored(whole.tocsr()[free][:, free].tocsc(), load[free], points[behind[free]], behind[free])
-        x[free] = corrected(scale[free] * found, lambda v: scale[free] * solve(scale[free] * v), known, free, others, forces)
-        return x[:size], self.turn @ x[size:]
+        x[free] = corrected(scale[free] * found, lambda v: scale[free] * solve(scale[free] * v), known, free, elastic, others,
+                            forces, moves)
+        return x[:size], moves(x)
 
     def powers(self, p, u, omega):
         """(lost in the frame, what its motion adds to the loss in the pores), W."""
