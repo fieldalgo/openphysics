@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [4]
+        shard: [5, 6]
     env:
       MPLBACKEND: Agg
       OPENBLAS_NUM_THREADS: "1"
