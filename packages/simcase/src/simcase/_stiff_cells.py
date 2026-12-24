@@ -43,7 +43,7 @@ def note(doc, mesh, solved, inputs, where, instead, *, plane=None, scale=0.0) ->
     others = "" if len(bodies) == 1 else f" ({len(bodies)} separate bodies are; this is the worst)"
     wrong = (f"Deflections come out {short} too small, or the reactions to a prescribed displacement too large in the "
              "same proportion") if scale == 0 else (
-             f"The elastic energy of the thermal stress is {short} off, and a bending comes out too small")
+             f"The elastic energy of the thermal stress is {short} off, and a bending can come out wrong in either direction")
     said = (f"the stress jumps between neighbouring linear {cells} are large{others}: they are too stiff for this load. {wrong}. "
             f"Use {instead}, or a smaller element size, at least 8 cells through a wall that bends")
     if mild:

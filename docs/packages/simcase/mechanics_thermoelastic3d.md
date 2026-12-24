@@ -539,6 +539,13 @@ XS1–XS3 have no flux, so their values did not change.
   results by mesh refinement, or with `element_order: 2`, which misses it by 1.23 % on the coarsest mesh
   (TQ8). A layer thinner than the mesh is noted as `I-THIN-LAYER` on every route, as
   `thermal.steady3d` notes it.
+- **A small bending beside a large uniform growth can be wrong without a warning.** The mesh is not symmetric through the
+  thickness, so growth held at a support bows the part a little, and the check, which looks at the energy, does not see it. A
+  20 × 6 × 1 mm aluminium plate held at one end, with 0.25 K across its thickness, bows by 1.22 µm. Warmed by a further 40 K,
+  which must not change that, linear tetrahedra give 10.9 and 4.87 µm on 1 and 0.5 mm elements, with the warning, and
+  1.94 µm on 0.25 mm without it (estimated ratio 0.928). `element_order: 2` gives 1.61 µm on 1 mm and 1.38 µm on 0.5 mm. The
+  problem is linear, so run it once more with `stress_free_temperature` at the mean temperature: that gives the bow of the
+  gradient alone (1.23 and 1.22 µm at `element_order: 2`).
 - Ten-node tetrahedra are straight-sided: a curved face is the polygonal face of the mesh at either order.
 - **No curved closed-form check.** A thick cylinder or sphere with a radial temperature would need supports
   that hold its in-plane rigid motions. This kind takes one `3d` component, meshloom cylinders stay whole
