@@ -72,7 +72,8 @@ BELOW_MARK = "under the rounding bound: rounding noise, not leakage"
 #: bytes of one point of the record before base64: six float32 fields per node; of the mesh once: float64
 #: coordinates, uint32 triangles and one mask byte per node; the value rows, the balance and one row per contact per
 #: point as JSON
-BYTES_PER_NODE_POINT, MESH_BYTES_PER_NODE, MESH_BYTES_PER_TRIANGLE = 24, 17, 12
+# a triangle in the record: its three node indices (uint32) and its region (uint32, physics2d_runs.regions_of)
+BYTES_PER_NODE_POINT, MESH_BYTES_PER_NODE, MESH_BYTES_PER_TRIANGLE = 24, 17, 16
 JSON_BYTES_PER_POINT, JSON_BYTES_PER_CONTACT = 900, 450
 RECORD_MARGIN = 1.02
 _POINT = re.compile(r"bias point (\d+) of (\d+)")

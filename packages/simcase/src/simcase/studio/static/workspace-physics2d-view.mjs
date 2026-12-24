@@ -10,6 +10,7 @@
 // transient run, a time slider (the last instant first) shows the fields, arrows, rows and values at an instant and
 // the history draws each boundary's series against time; labels every result out of date after an edit; saves and
 // opens sessions.
+import {cutLine,cutCsv,cutSvg,ORDER_WORDS} from './workspace-physics2d-cutline.mjs';
 import {warningSentence} from './workspace-warnings.mjs';
 // the page lists the warnings itself: each links its tree row
 import {W,words,sig,registerAdapter,adapters,typesOf,adapterFor,entryOf,matches,staleLabel,meshOf,fieldSpec,fieldModel,
@@ -171,7 +172,7 @@ export function createPhysics2dView(ctx){
  // numbers: each kept record's run number, counted from the document's opening (the page keeps the last MAX_RECORDS)
  let numbers=[],runCount=0;
  let visible=false,doc=null,title='',examples=null,records=[],viewed=null,field=null,running=null,message='',refusal=null,checked=null,
-  selection='type',probe='',showArrows=true,clickMode='probe',seeds=[],lines=[],zoom=1,center=null,resize=null,instant=null,colourRange='all',historyFrom=null,hiddenIsolines=new Set(),openHistories=new Set(),
+  selection='type',probe='',showArrows=true,clickMode='probe',seeds=[],lines=[],cutEnds=null,cutStart=null,zoom=1,center=null,resize=null,instant=null,colourRange='all',historyFrom=null,hiddenIsolines=new Set(),openHistories=new Set(),
   asking=false,   // S9: the cost confirmation is showing
   opened=0,   // the open document's token (S0): open() moves it on; a run or check answer for an earlier token is dropped
   dropping=null,   // the cancel of a run left behind by open(), which a new run waits for (one run at a time)
@@ -209,7 +210,7 @@ export function createPhysics2dView(ctx){
   adapterFor(next);dropRun();resize?.disconnect();resize=null;opened++;asking=false;doc=JSON.parse(JSON.stringify(next));title=asTitle||doc.name||W.app;records=runs.slice();viewed=records.length?records.length-1:null;
   numbers=records.map((_,i)=>i+1);runCount=records.length;
   // nothing of another document stays: its status text (a failure's words) and its time or sweep index
-  field=null;probe='';seeds=[];lines=[];zoom=1;center=null;visible=true;selection='type';checked=null;message='';historyFrom=null;hiddenIsolines=new Set();openHistories=new Set();
+  field=null;probe='';seeds=[];lines=[];cutEnds=null;cutStart=null;zoom=1;center=null;visible=true;selection='type';checked=null;message='';historyFrom=null;hiddenIsolines=new Set();openHistories=new Set();
   if(!same)instant=null;
   ctx.ui.page='Model';check();render();
  }
@@ -268,7 +269,7 @@ export function createPhysics2dView(ctx){
    }
    const rec=await ctx.get(`/api/physics2d/runs/${encodeURIComponent(start.run)}/record`);
    if(elsewhere()){lateSay();return;}
-   records.push(rec);numbers.push(++runCount);if(records.length>MAX_RECORDS){records.shift();numbers.shift();}viewed=records.length-1;field=rec.default_field;probe='';seeds=[];lines=[];instant=null;historyFrom=null;
+   records.push(rec);numbers.push(++runCount);if(records.length>MAX_RECORDS){records.shift();numbers.shift();}viewed=records.length-1;field=rec.default_field;probe='';seeds=[];lines=[];cutEnds=null;cutStart=null;instant=null;historyFrom=null;
    say(words('run_done',{n:runCount,seconds:sig(status.seconds,3)}));
   }catch(e){if(elsewhere())lateSay();else say(e.message,'error');}
   finally{if(running===mine)running=null;render();}
@@ -336,15 +337,37 @@ export function createPhysics2dView(ctx){
    (running?`<span class="note" data-p2d-progress aria-live="polite">${esc(running.progress??'')}</span>`:'')+
    `<button type="button" data-p2d-save${doc?'':' disabled'}>${esc(W.save_session)}</button></div>`;
  }
+ /** The cut line: its end points (typed or two clicks), the chart of the shown field with its gaps and region
+  * crossings, the orders of the fields read, and its CSV (workspace-physics2d-cutline.mjs). */
+ function cutOf(rec){if(!cutEnds)return null;try{return cutLine(shownAt(rec),cutEnds[0],cutEnds[1]);}catch(e){return {error:e.message};}}
+ function cutSection(rec){
+  const c=rec.mesh.coordinates||['x','y'],v=k=>cutEnds?String(cutEnds[k>>1][k&1]):'',cut=cutOf(rec);
+  let html=`<h3>${esc(W.cut_title)}</h3><form class="p2d-cut" data-p2d-cut><fieldset><legend>${esc(W.cut_title)}</legend>`+
+   `<label>${esc(W.cut_from)} ${esc(c[0])} (m) <input name="x0" value="${esc(v(0))}" size="9" inputmode="decimal"></label> <label>${esc(c[1])} (m) <input name="y0" value="${esc(v(1))}" size="9" inputmode="decimal"></label> `+
+   `<label>${esc(W.cut_to)} ${esc(c[0])} (m) <input name="x1" value="${esc(v(2))}" size="9" inputmode="decimal"></label> <label>${esc(c[1])} (m) <input name="y1" value="${esc(v(3))}" size="9" inputmode="decimal"></label> `+
+   `<button type="submit">${esc(W.cut_draw)}</button> <button type="button" data-p2d-cut-clear${cutEnds?'':' disabled'}>${esc(W.cut_clear)}</button></fieldset></form>`+
+   `<p class="note">${esc(W.cut_help)}</p>`;
+  if(!cut)return html;
+  if(cut.error)return html+`<p class="m3-refused" role="alert" data-p2d-cut-error>${esc(cut.error)}</p>`;
+  if(!cut.rows.length)return html+`<p class="note" data-p2d-cut-none>${esc(W.cut_none)}</p>`;
+  const f=cut.fields.find(x=>x.name===field)??cut.fields[0];
+  html+=`<p class="note" data-p2d-cut-summary aria-live="polite">${esc(words('cut_summary',{n:cut.rows.length,length:sig(cut.length,4),gaps:cut.gaps.length,interfaces:cut.interfaces.length}))}</p>`+
+   `<p class="note" data-p2d-cut-order>${esc(words('cut_order',{field:f.title,order:ORDER_WORDS[f.order]}))}</p>`+cutSvg(cut,f.name)+
+   (cut.interfaces.length?`<ul class="note" data-p2d-cut-crossings>${cut.interfaces.slice(0,20).map(i=>`<li>${esc(words('cut_crossing',{from:i.from,to:i.to,s:sig(i.s,6)}))}</li>`).join('')}</ul>`:'')+
+   `<button type="button" data-p2d-cut-csv>${esc(W.cut_csv)}</button>`;
+  return html;
+ }
  function results(whole){
   const rec=shownAt(whole),n=numbers[viewed],ok=matches(rec,doc),count=instantsOf(whole);
   let html=`<p class="p2d-run-label${ok?'':' p2d-stale'}" role="status" data-p2d-stale="${ok?'false':'true'}">${esc(staleLabel(rec,doc,n))}</p>`;
   if(!field||!rec.fields.some(f=>f.name===field))field=rec.default_field;
   const spec=fieldSpec(rec,field);
   html+=`<div class="mag-menus p2d-menus"><label>${esc(W.field)} <select data-p2d-field>${rec.fields.map(f=>`<option value="${esc(f.name)}"${f.name===field?' selected':''}>${esc(f.title)}${f.unit?` (${esc(f.unit)})`:''}</option>`).join('')}</select></label>`+
-   (rec.vector?`<label><input type="checkbox" data-p2d-arrows${showArrows?' checked':''}> ${esc(W.arrows)}</label>`+
-    `<fieldset class="p2d-click"><legend>${esc(W.click_mode)}</legend><label><input type="radio" name="p2d-click" value="probe" data-p2d-click${clickMode==='probe'?' checked':''}> ${esc(W.click_probe)}</label> <label><input type="radio" name="p2d-click" value="seed" data-p2d-click${clickMode==='seed'?' checked':''}> ${esc(streamlineWords(adapter(),doc).seed)}</label></fieldset>`+
-    `<button type="button" data-p2d-clear${lines.length?'':' disabled'}>${esc(streamlineWords(adapter(),doc).clear)}</button>`:'')+
+   (rec.vector?`<label><input type="checkbox" data-p2d-arrows${showArrows?' checked':''}> ${esc(W.arrows)}</label>`:'')+
+   `<fieldset class="p2d-click"><legend>${esc(W.click_mode)}</legend><label><input type="radio" name="p2d-click" value="probe" data-p2d-click${clickMode==='probe'?' checked':''}> ${esc(W.click_probe)}</label>`+
+    (rec.vector?` <label><input type="radio" name="p2d-click" value="seed" data-p2d-click${clickMode==='seed'?' checked':''}> ${esc(streamlineWords(adapter(),doc).seed)}</label>`:'')+
+    ` <label><input type="radio" name="p2d-click" value="cut" data-p2d-click${clickMode==='cut'?' checked':''}> ${esc(W.cut_click)}</label></fieldset>`+
+   (rec.vector?`<button type="button" data-p2d-clear${lines.length?'':' disabled'}>${esc(streamlineWords(adapter(),doc).clear)}</button>`:'')+
    (count?`<label class="p2d-time">${esc({sweep:W.sweep,path:W.load_step,frequency:W.frequency}[axisOf(whole)]??W.time)} <input type="range" min="0" max="${count-1}" step="1" value="${instant}" data-p2d-time aria-valuetext="${esc(instantText(whole,instant))}"></label> <span data-p2d-time-label aria-live="polite">${esc(instantText(whole,instant))}</span>`+(keptText(whole)?` <span class="note" data-p2d-kept>${esc(keptText(whole))}</span>`:'')+` <label>${esc(W.colour_range)} <select data-p2d-range><option value="all"${colourRange==='all'?' selected':''}>${esc(words({sweep:'range_all_points',path:'range_all_steps',frequency:'range_all_frequencies'}[axisOf(whole)]??'range_all',{n:count}))}</option><option value="instant"${colourRange==='instant'?' selected':''}>${esc({sweep:W.range_point,path:W.range_step,frequency:W.range_frequency}[axisOf(whole)]??W.range_instant)}</option></select></label>`:'')+
    (rec.deformation?`<label>${esc(W.deformation_scale)} <input type="number" min="0" step="any" value="${sig(scaleOf(whole),3)}" data-p2d-deform></label> <span data-p2d-deformed>${esc(words('deformed',{s:sig(scaleOf(whole),3)}))}</span>`:'')+
    `<button type="button" data-p2d-zoom="in" aria-label="${esc(W.zoom_in)}">+</button><button type="button" data-p2d-zoom="out" aria-label="${esc(W.zoom_out)}">−</button><button type="button" data-p2d-zoom="fit">${esc(W.zoom_reset)}</button></div>`+
@@ -352,7 +375,7 @@ export function createPhysics2dView(ctx){
    `<div class="shell-stage p2d-stage"><canvas class="shell-canvas p2d-canvas" data-p2d-canvas tabindex="0" aria-describedby="p2d-view-help"></canvas><div class="shell-bar" data-p2d-bar></div></div>`+
    `<p class="note" data-p2d-flat hidden></p><p class="note" data-p2d-range-note hidden></p><p class="note" data-p2d-log-note hidden></p><p class="note" data-p2d-mask-note hidden></p><p class="note" data-p2d-absent-note hidden></p>`+
    isolinesOf(rec).map((s,i)=>`<p class="note" data-p2d-isoline="${esc(s.title)}"><label><input type="checkbox" data-p2d-isoline-show="${i}"${hiddenIsolines.has(s.title)?'':' checked'}> ${esc(isolineText(rec,s))}</label></p>`).join('')+   // S21
-   `<p class="note" id="p2d-view-help">${esc(W.view_help)}</p><p class="note" data-p2d-probe aria-live="polite">${esc(probe||W.probe)}</p>`;
+   `<p class="note" id="p2d-view-help">${esc(W.view_help)}</p><p class="note" data-p2d-probe aria-live="polite">${esc(probe||W.probe)}</p>`+cutSection(rec);
   const table=boundaryTable(rec);
   if(table)html+=`<h3>${esc(W.boundaries)}</h3><div class="p2d-table"><table class="mag-values" data-p2d-boundaries><thead><tr>${table.head.map(h=>`<th scope="col">${esc(h)}</th>`).join('')}</tr></thead><tbody>${table.rows.map((r,k)=>`<tr data-p2d-row="${esc(r[0])}"${table.marks?.[k]?.length?` class="p2d-warned" data-p2d-row-warned="${esc(table.marks[k].join('; '))}"`:''}>${r.map((v,i)=>i?`<td>${esc(v)}</td>`:`<th scope="row">${esc(v)}</th>`).join('')}</tr>`).join('')}</tbody></table></div>`+(table.note?`<p class="note" data-p2d-force-note>${esc(table.note)}</p>`:'');
   const warnings=warningsOf(rec);
@@ -413,6 +436,10 @@ export function createPhysics2dView(ctx){
   for(const pass of [0,1]){if(pass){g.strokeStyle='#7a2e1f';g.lineWidth=1.25*dpr;}
    for(const l of lines){g.beginPath();l.points.forEach((p,k)=>{const s=tr.toScreen(p);if(k)g.lineTo(s[0],s[1]);else g.moveTo(s[0],s[1]);});g.stroke();}}
   for(const s of seeds){const p=tr.toScreen(s);g.fillStyle='#7a2e1f';g.beginPath();g.arc(p[0],p[1],3*dpr,0,2*Math.PI);g.fill();}
+  if(cutEnds||cutStart){const ends=cutEnds??[cutStart];   // the cut line: white under purple, its ends marked
+   for(const [colour,width] of [['#fefefe',4],['#8250df',2]]){g.strokeStyle=colour;g.lineWidth=width*dpr;g.setLineDash(colour==='#8250df'?[6*dpr,4*dpr]:[]);g.beginPath();
+    ends.forEach((e,k)=>{const p=tr.toScreen(e);if(k)g.lineTo(p[0],p[1]);else g.moveTo(p[0],p[1]);});g.stroke();}
+   g.setLineDash([]);for(const e of ends){const p=tr.toScreen(e);g.fillStyle='#8250df';g.beginPath();g.arc(p[0],p[1],3.5*dpr,0,2*Math.PI);g.fill();}}
   return {tr,dpr};
  }
  function seed(rec,p){
@@ -461,6 +488,13 @@ export function createPhysics2dView(ctx){
   host.querySelector('[data-p2d-arrows]')?.addEventListener('change',ev=>{showArrows=ev.target.checked;render();});
   host.querySelectorAll('[data-p2d-click]').forEach(r=>r.onchange=()=>{clickMode=r.value;});
   host.querySelector('[data-p2d-clear]')?.addEventListener('click',()=>{seeds=[];lines=[];render();});
+  host.querySelector('[data-p2d-cut]')?.addEventListener('submit',ev=>{ev.preventDefault();const d=new FormData(ev.target),n=k=>Number(String(d.get(k)).trim());
+   const p=['x0','y0','x1','y1'].map(n);if(p.some(x=>!Number.isFinite(x))||String(d.get('x0')).trim()===''){say(W.cut_help,'error');return;}
+   cutEnds=[[p[0],p[1]],[p[2],p[3]]];cutStart=null;render();requestAnimationFrame(()=>$('canvas').querySelector('[data-p2d-cut-summary],[data-p2d-cut-none],[data-p2d-cut-error]')?.scrollIntoView?.({block:'nearest'}));});
+  host.querySelector('[data-p2d-cut-clear]')?.addEventListener('click',()=>{cutEnds=null;cutStart=null;render();});
+  host.querySelector('[data-p2d-cut-csv]')?.addEventListener('click',()=>{const cut=cutOf(rec);if(!cut||cut.error)return;
+   const whole=rec,text=cutCsv(cut,shownAt(whole),{instant:instantsOf(whole)?instantText(whole,instant):''});
+   const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type:'text/csv'}));a.download=`${String(title||'physics2d').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'')||'physics2d'}-cut-line.csv`;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);});
   host.querySelectorAll('[data-p2d-history-details]').forEach(d=>d.addEventListener('toggle',()=>{if(d.open)openHistories.add(d.dataset.p2dHistoryDetails);else openHistories.delete(d.dataset.p2dHistoryDetails);}));
   host.querySelectorAll('[data-p2d-isoline-show]').forEach(box=>box.addEventListener('change',()=>{const t=isolinesOf(rec)[Number(box.dataset.p2dIsolineShow)]?.title;
    if(t===undefined)return;if(box.checked)hiddenIsolines.delete(t);else hiddenIsolines.add(t);render();}));
@@ -484,6 +518,7 @@ export function createPhysics2dView(ctx){
   canvas.addEventListener('pointermove',ev=>{if(!drag)return;const dx=ev.clientX-drag.x,dy=ev.clientY-drag.y;if(Math.abs(dx)+Math.abs(dy)>3)drag.moved=true;
    if(drag.moved){const s=view.tr.scale/view.dpr;center=[drag.c[0]-dx/s,drag.c[1]+dy/s];view=draw(canvas,at);}});
   canvas.addEventListener('pointerup',ev=>{const was=drag;drag=null;if(!was||was.moved)return;const p=worldAt(ev);
+   if(clickMode==='cut'){if(!cutStart){cutStart=p;cutEnds=null;probe=words('cut_first',{x:sig(p[0],4),y:sig(p[1],4)});}else{cutEnds=[cutStart,p];cutStart=null;probe='';}render();return;}
    if(clickMode==='seed'&&at.vector)seed(at,p);else{probe=probeText(at,field,p);const line=host.querySelector('[data-p2d-probe]');if(line)line.textContent=probe;}});
   canvas.addEventListener('wheel',ev=>{ev.preventDefault();zoomBy(ev.deltaY>0?1/1.25:1.25,worldAt(ev));},{passive:false});
   canvas.addEventListener('keydown',ev=>{const k=ev.key,c=view.tr.center,step=0.1*Math.min(canvas.width,canvas.height)/view.tr.scale;

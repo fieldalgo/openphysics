@@ -2725,6 +2725,39 @@ Checks:
 - `studio_physics2d.cjs`: words, out-of-date labels, the test's adapter through the page shell, setters, sessions.
 - `tools/studio_browser/physics2d_browser.mjs`: a local browser check.
 
+### Cut line on the 2D pages
+
+Every 2D page has the same **Cut line** (`workspace-physics2d-cutline.mjs`). Type its two end points (m, the record's
+coordinate names) and press **Draw**, or choose *cut line (two clicks)* under *A click* and click the map twice. The line
+is drawn on the map, and below it the page shows how many samples it holds, a chart of the field shown along it and
+**Download CSV**.
+- **Values by the field's own order.** Each field is read with its own shape functions: P0 is one value per triangle
+  (a heat flux, a Darcy flux, a stress), P1 is linear in each triangle, and P2 is the six-node quadratic (λᵢ(2λᵢ − 1) at
+  the vertices, 4λᵢλⱼ at the edge midpoints). For a flow's P2 velocity this is not the map's drawing, which is linear on
+  four sub-triangles. The page names the shown field's order, and the CSV header names every field's.
+- **Samples.** A sample is taken where the line enters and leaves each triangle, plus 8 evenly spaced points inside it
+  when a field is P2.
+- **Outside the body there is a gap, never a zero.** Where the line runs outside the mesh (a hole, a post, past the
+  domain), it has no samples. The chart breaks there and shades the stretch; the CSV has no rows there and lists the
+  stretches in its header. A field with no value in a masked triangle has an empty cell.
+- **Regions.** The record now names each triangle's region (`mesh.regions`, `mesh.region_names`) when the kind does. A
+  point where the line crosses from one region to another gives one row per side, the side it leaves first, each named
+  by its region. A P0 field steps there; a continuous field has the same value on both sides. A record whose kind names
+  no regions (contact's two bodies) takes the mesh's connected parts, *part 1*, *part 2*. A P0 field also steps at
+  every triangle edge; both values are kept at that point.
+- **CSV.** A header line names the end points, the instant shown (for a record in time), every field's order and the
+  stretches outside the body. Then come the columns s, x, y (m), the region, and every field as "title (unit)",
+  including the vector's own components in its own order. Numbers are written as ECMAScript writes them, the
+  shortest text that reads back to the same double.
+
+Checks: `tests/simcase/test_studio_physics2d_cutline.py` compares every sample on flow (P2 velocity), conjugate heat
+(P0 heat flux), porous seepage (P0 Darcy flux) and the first example of every adapter with the test's own evaluation
+of the record's arrays, within 1e-12 of each field's size. It also checks the gap at the flow's post, the chip's top
+edge (one row per region, the same temperature on both sides and two heat fluxes) and the CSV byte for byte. Three
+faults turned it red: P2 read as linear, a gap read as zero, and an interface read on one side.
+`tools/studio_browser/physics2d_cutline_browser.mjs` runs the first example of every adapter at 1440 × 900 and
+390 × 844 with a line typed with the keyboard alone, and checks the gap, the crossing and two clicks on the map.
+
 ### Flow in time on the 2D page
 
 **Problem types** also offers Navier–Stokes flow in time, `flow.transient_navier_stokes2d` ([transient
