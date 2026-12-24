@@ -1,0 +1,7 @@
+{
+ "durations": {
+  "seconds": {
+   "tests/simcase/test_torque_resolution.py": 4.6
+  }
+ }
+}

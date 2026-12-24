@@ -178,7 +178,7 @@ def test_the_record_holds_the_warnings_of_the_run(client, name, material):
         doc["mesh"]["element_size"] = "1.4 mm"                   # below the skin depth of the bars, 1.48 mm
         from_zero(doc)
     else:
-        doc["physics"]["machine"]["rotor_angles"]["values"] = doc["physics"]["machine"]["rotor_angles"]["values"][:2]
+        doc["physics"]["machine"]["rotor_angles"]["values"] = doc["physics"]["machine"]["rotor_angles"]["values"][1:3]   # W-TORQUE-MESH: at 0 to 1.875 degrees
 
     def record(sigma):
         doc["materials"][material]["electrical_conductivity"] = sigma
