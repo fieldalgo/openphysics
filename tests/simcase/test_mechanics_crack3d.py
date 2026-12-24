@@ -385,19 +385,23 @@ def test_the_tubes_agree_and_a_disagreement_is_told(plate, monkeypatch):
 
 @pytest.mark.parametrize("radii", [None, [(0.6641e-3, 1.328e-3)]])
 def test_one_tube_is_compared_with_a_second(radii):
-    """A coarse mesh at the end of a flat ellipse: K_II, zero by symmetry, is 2 MPa m^(1/2) there. Two default tubes
-    tell it, and so does a single given one."""
+    """A coarse mesh at the end of a flat ellipse, whose elements reach the centre of curvature: K_II, zero by symmetry, is
+    2 MPa m^(1/2) there with the given tube, which is told. The run's own tubes keep clear of it (since 2026-12-24)."""
     crack = dict(shape="elliptical", normal="z", position=(0, 0, 0), semi_axes={"x": 4e-3, "y": 2.5e-3},
                  **({} if radii is None else {"integration_annulus_radii": radii}))
     result = run(document(crack, ((0, 0, -8e-3), (8e-3,) * 3), 0.459e-3, {"x0": "roller", "y0": "roller"}, PULL,
                           load=1e8), verbose=False)
     k = k_of(result)
-    assert np.abs(k[1]).max() > 0.2 * k[0].min()
+    if radii is None:
+        assert np.abs(k[1]).max() < 0.01 * k[0].min() and not any("integration tube" in w for w in result.warnings)
+        assert len(result.front.integration_annulus_radii) == 2
+        return
+    assert np.abs(k[1]).max() > 0.2 * k[0].min() and any("centre of curvature" in w for w in result.warnings)
     told, = [w for w in result.warnings if "integration tube" in w]
     assert float(told.split("differs by ")[1].split(" %")[0]) > 10 and "refine" in told
-    assert len(result.front.integration_annulus_radii) == (2 if radii is None else 1) == len(
+    assert len(result.front.integration_annulus_radii) == 1 == len(
         result.front.opening_stress_intensity_factor)
-    assert ("the given one" in told) == (radii is not None)
+    assert "the given one" in told
 
 
 def test_a_tube_that_cannot_be_compared_is_told(plate):
@@ -491,3 +495,30 @@ def test_the_overlap_behind_the_front_is_told_from_two_percent_on(plate, least, 
     moved = np.zeros((plate.mesh.num_nodes, 3))
     moved[upper[:2]] = [[0.0, 0.8, 0.6], [0.0, 0.0, least]]                      # the faces are 1 apart at the first vertex
     assert (c3.overlap_behind_the_front(plate.mesh, moved) is not None) == told
+
+
+# ---- flat ellipses: tubes that reach the front's centre of curvature ----------------------------------------------------
+@pytest.fixture(scope="module")
+def flat():
+    """Half of an ellipse 1 by 0.65 in shear along its long axis and a pull, coarse."""
+    crack = dict(shape="elliptical", normal="z", position=(0, 0, 0), semi_axes={"x": 1.0, "y": 0.65})
+    doc = document(crack, ((-1.4, 0, -1.2), (1.4, 1.2, 1.2)), 0.12, {"y0": "roller"},
+                   {"z0": (-1, 0, -0.5), "z1": (1, 0, 0.5), "x0": (0, 0, -1), "x1": (0, 0, 1)})
+    return run(doc, verbose=False)
+
+
+def test_k_at_the_ends_of_a_flat_ellipse_in_shear(flat):
+    """With the tubes first tried K_II is 9 % off here, and 50 to 150 % in other cracks, while J is right."""
+    from galerkin.fracture3d import CrackCurvatureWarning
+    front = flat.front
+    end = int(np.argmax(front.position[:, 0]))
+    k = k_of(flat)[:, end]
+    left = front.j_integral[0, end] * 2e11 / (1 - 0.3 ** 2) - k[0] ** 2
+    assert abs(k[2]) < 0.01 * abs(k[1]) and abs(k[1]) == pytest.approx(np.sqrt(left), rel=0.05)
+    first = c3.solver_arguments(flat.doc, flat.mesh)[1]
+    assert front.integration_annulus_radii[0, 1] < 0.95 * first["integration_annulus_radii"][0][1]
+    assert not any("integration tubes" in w for w in flat.warnings)
+    with pytest.warns(CrackCurvatureWarning, match="centre of curvature"):
+        wrong = crack_front_integrals(flat.solid, flat.mesh, **first)
+    assert abs(wrong.sliding_stress_intensity_factor[0, end] / k[1] - 1) > 0.08
+    assert wrong.j_integral[0, end] == pytest.approx(front.j_integral[0, end], rel=0.01)

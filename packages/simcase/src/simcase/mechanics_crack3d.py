@@ -56,6 +56,8 @@ MAXIMUM_UNKNOWNS = 360_000
 NODES_PER_VERTEX = 6
 #: K of the two default tubes may differ by this part of the largest |K| before the run warns
 TUBE_AGREEMENT = 5e-3
+#: the default tubes tried, as parts of the first, where elements reach the front's centre of curvature
+SMALLER_TUBES = (1.0, 0.88, 0.76, 0.66, 0.6)
 #: a pair of face vertices whose opening is below minus this part of the largest relative displacement of the pairs overlaps
 FACE_OVERLAP = 0.02
 OVERLAP = "W-CRACK-FACES-OVERLAP"
@@ -573,7 +575,7 @@ def _solve(doc, quadratic, mesh_seconds, verbose, longer=()):
 
 def _solved(doc, quadratic, mesh_seconds):
     from galerkin.elasticity3d import solve_elasticity_3d
-    from galerkin.fracture3d import CrackClosureWarning, CrackEndWarning, crack_front_integrals
+    from galerkin.fracture3d import CrackClosureWarning, CrackEndWarning
     name, _p, path = common.entry(doc)
     start = time.perf_counter()
     solve, integrals, extra = solver_arguments(doc, quadratic)
@@ -592,9 +594,7 @@ def _solved(doc, quadratic, mesh_seconds):
         _refuse(f"{path}: the elastic solve is not finite; check youngs_modulus and the loads", path, "E-DOMAIN")
     m3._check_solved(name, solid, solve["prescribed_displacement"], m3._load_scale(quadratic.linear_mesh, solid))
     try:
-        with warnings.catch_warnings(record=True) as caught:
-            warnings.simplefilter("always")
-            front = crack_front_integrals(solid, quadratic, **integrals)
+        front, caught = _front(doc, solid, quadratic, integrals)
         beside = None if len(integrals["integration_annulus_radii"]) > 1 else _second_tube(solid, quadratic, integrals)
     except ValueError as exc:
         at = f"{path}.crack.integration_annulus_radii"
@@ -604,6 +604,39 @@ def _solved(doc, quadratic, mesh_seconds):
     return Crack3DRunResult(doc, quadratic, solid, front, solve, extra, notes, beside,
                             {"mesh": mesh_seconds, "solve": time.perf_counter() - start},
                             closed or overlap_behind_the_front(quadratic, solid.displacement))
+
+
+def _apart(k):
+    """The largest difference of K (3, R, P) between the tubes, over the largest |K|."""
+    largest = float(np.nanmax(np.abs(k)))
+    return float(np.nanmax(np.ptp(k, axis=1))) / largest if largest > 0 else 0.0
+
+
+def _front(doc, solid, quadratic, integrals):
+    """``(crack_front_integrals, its warnings)`` with the document's tubes or the default ones; where elements around these reach the
+    front's centre of curvature and the K of the two differ, with the largest smaller ones that keep clear of it."""
+    from galerkin.fracture3d import CrackCurvatureWarning, crack_front_integrals
+    _name, p, _path = common.entry(doc)
+    radii, layer = integrals["integration_annulus_radii"], 0.0
+    outer = float(radii[0][1])
+    for part in SMALLER_TUBES:
+        inner = max(part * outer / 2, 1.0001 * layer)
+        if part * outer < 1.2 * inner:
+            break
+        if part < 1:
+            radii = np.array([[inner, part * outer], [inner, (inner + part * outer) / 2]])
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            front = crack_front_integrals(solid, quadratic, **{**integrals, "integration_annulus_radii": radii})
+        near = any(issubclass(w.category, CrackCurvatureWarning) for w in caught)
+        if p["crack"].get("integration_annulus_radii") is not None or not near:
+            return front, caught
+        if part == 1 and _apart(np.array([getattr(front, f"{m}_stress_intensity_factor") for m in _MODES])) <= TUBE_AGREEMENT:
+            return front, [w for w in caught if not issubclass(w.category, CrackCurvatureWarning)]
+        layer = float(front.front_element_size.max())
+    size = float(f"{0.6 * outer / 2 / np.sqrt(2):.2g}")
+    _refuse(f"mesh.element_size: too coarse for the ends of this flat crack: the elements around the integration tubes reach the "
+            f"front's centre of curvature, where K cannot be evaluated. Give at most about {size:g} m", "mesh.element_size", "E-DOMAIN")
 
 
 def overlap_behind_the_front(quadratic, displacement):
@@ -673,15 +706,15 @@ class Crack3DRunResult:
 
     def _own_warnings(self):
         k = np.array([getattr(self.front, f"{m}_stress_intensity_factor") for m in _MODES])
-        out, largest = [], float(np.nanmax(np.abs(k)))
+        out = []
         given = ""
         if k.shape[1] == 1 and self.second_tube is None:
             out.append("the only pair of integration_annulus_radii could not be compared with a second tube; give two "
                        "pairs, or leave the key out")
         elif k.shape[1] == 1:
             k, given = np.stack([k[:, 0], self.second_tube], axis=1), " (the given one and one of half its thickness)"
-        if k.shape[1] > 1 and largest > 0:
-            apart = float(np.nanmax(np.ptp(k, axis=1))) / largest
+        if k.shape[1] > 1:
+            apart = _apart(k)
             if apart > TUBE_AGREEMENT:
                 out.append(f"K differs by {100 * apart:.2g} % between the integration tubes{given} (more than "
                            f"{100 * TUBE_AGREEMENT:g} %); refine mesh.element_size")
