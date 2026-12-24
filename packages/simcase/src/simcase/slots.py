@@ -934,16 +934,21 @@ def _frozen() -> dict:
     return json.loads(resources.files("simcase").joinpath(TABLE_FILE).read_text(encoding="utf-8"))
 
 
+@lru_cache(maxsize=None)
+def _frozen_table(name: str | None) -> SlotTable:
+    return SlotTable(_frozen()["slots"], name)
+
+
 def table_for(kind) -> SlotTable:
     """The slot table of documents of ``kind``: the frozen file, plus the kind's own slots when
-    the file does not list the kind (a kind registered at run time)."""
+    the file does not list the kind (a kind registered at run time). A kind of the file has one table for the
+    life of the process: a sweep reads thousands of documents of one kind."""
     frozen = _frozen()
-    entries = list(frozen["slots"])
-    if kind is not None and kind.slots is not None and kind.name not in frozen["kinds"]:
-        added = [_annotatable({**e, "physics_kind": kind.name}) for e in kind.slots]
-        _validate(added)
-        entries += added
-    return SlotTable(entries, None if kind is None else kind.name)
+    if kind is None or kind.slots is None or kind.name in frozen["kinds"]:
+        return _frozen_table(None if kind is None else kind.name)
+    added = [_annotatable({**e, "physics_kind": kind.name}) for e in kind.slots]
+    _validate(added)
+    return SlotTable([*frozen["slots"], *added], kind.name)
 
 
 def _main(argv=None) -> int:
