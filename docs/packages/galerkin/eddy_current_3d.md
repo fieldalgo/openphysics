@@ -412,7 +412,10 @@ with diagonal pivots in a nested-dissection order made from the edge midpoints: 
 a cube, 60 instead of 145 million factor entries and 23 s instead of 136 s. A factor with a
 rounding-sized pivot, or with a backward error above 1e-10 on a check solve, is made again in SuperLU's
 minimum-degree order without pivoting. That is also the factor of smaller, thinner and slender meshes,
-whose results are bit-for-bit those before 2026-12-23.
+whose results are bit-for-bit those before 2026-12-23. A system within 1e-12 of singular goes back to it too, after the
+first factor has been made. That happens to very small bodies at very low frequency, where the estimate falls as the
+frequency times the size squared: an iron core of 1 mm with relative permeability 5,000 at 0.1 Hz took 87 s instead of
+19 s and gave the previous result.
 
 The other results changed by rounding: by at most 5.8e-11 of the largest value in the tests, except a
 conductor around a void at 1e-3 rad/s, close to the static problem that has no solution there. Its
