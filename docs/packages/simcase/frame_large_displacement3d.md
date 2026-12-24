@@ -256,7 +256,7 @@ texts as well:
 | a critical point could not be placed (arc length: the bisection stopped before the engine's tolerance) | `W-CRITICAL-POINT-UNPLACED`, with the bracket; the summary's `critical_points[k].bracket` | `physics.<e>.path` |
 | the path ended after `max_steps` before its stop condition (arc length) | `E-PATH-STOPPED` (below) | `physics.<e>.path.arc_length` |
 | an arc-length step at `minimum` failed the branch-continuity test (no state near the middle of its chord) | `W-PATH-BRANCH-UNSURE`, with the step and its load factors: the step may have changed branch | `physics.<e>.path` |
-| an arc-length state came back close to an earlier state of the path after the path had left it | `W-PATH-DOUBLED-BACK`, with both states, the earlier one's load factor and the distances | `physics.<e>.path` |
+| an arc-length state came back close to an earlier state of the path after the path had left it | `W-PATH-DOUBLED-BACK`, with both states, the earlier one's load factor and the distances, and why the rerun with half the step did not confirm a closed loop; `I-PATH-CLOSED-LOOP` (info) instead when it did (below) | `physics.<e>.path` |
 | any other text | `W-FRAME-ENGINE`, the engine's text word for word | `physics.<e>` |
 
 A critical point that the bisection cannot enter can mean that the step crossed to another branch: run the path
@@ -296,9 +296,65 @@ path.arc_length.maximum". The test reads the converged states only: it changes n
   that doubles back and later rejoins its branch also warns, even when it ends where a fine path ends: on one of
   the 72 development arches (rise 0.20 m, 12 kN, 1e-3 sideways, 12 chords) the default path is back within 9.5 mm
   of its state 12 at state 92 (and within 0.9 mm of its state 32 at state 98) and still ends at λ = 1 with the
-  crown where the 5 mm path ends it.
+  crown where the 5 mm path ends it. The rerun with half the step (below) does not change these verdicts: where the
+  domes' paths come back, the negative-eigenvalue count (3) is not the count of the state they come back to (0), so
+  it is not the same equilibrium state, or the rerun does not come back within 2 i states.
 - **Load control** never warns: its load factors are the document's and must increase, so a load-controlled path
   does not come back by itself.
+
+**A closed loop or a doubling back: `I-PATH-CLOSED-LOOP`** (info) at `physics.<e>.path`. When the doubling-back
+test fires at state i (back at state j), the engine runs the path again from the start with half the step:
+`initial`, `minimum` and `maximum` are half the arc lengths the first run used (its first, its minimum and its
+largest), up to 2 i states, the other options as given. It logs one line first, which the run's log shows: "arc-length
+state i came back to state j; rerunning with half the step to tell a closed loop from a doubling back". The return is
+a **confirmed closed loop** when both hold:
+1. the negative-eigenvalue count at i equals the count at j, on the first run and on the rerun (a count that is not
+   determined never counts);
+2. the rerun comes back too: the doubling-back test fires on it at a state whose nearest earlier state lies within
+   0.25 ds_i of state j of the first run (ds_i the first run's step to i).
+
+Then the kind gives `I-PATH-CLOSED-LOOP` and no `W-PATH-DOUBLED-BACK`: "the path closes on itself at state i (back
+at state j): confirmed with half the step; a closed loop of the equilibrium path (…; the rerun cost … factorizations
+and … states)". Otherwise `W-PATH-DOUBLED-BACK` stands and adds why: "A rerun with half the step did not confirm a
+closed loop: the rerun with half the step reached 168 states without coming back (the rerun cost … factorizations
+and 169 states)" on the tests' arch; or that the rerun stopped, reached its stop condition, came back elsewhere, or
+that the counts differ.
+
+- **Its cost.** The rerun is made only when the test fires, and then it can cost as much as the path again, or more
+  (up to 2 i states with half the step). On the 23 measured paths where it fired it took 0.29 to 2.1 times the time of the first run (median 0.79), and 760 to 12 800 factorizations (on the domes' 2.5 mm paths of 770 to 800 states, 75 to 102 s more). Paths on which the test does not fire cost nothing more. The
+  returned states are those of the first run, bit for bit.
+- **Switching it off.** No document key switches it off. The engine's option does
+  (`galerkin.frame3d.solve_frame_3d_nonlinear(..., confirm_returns=False)`); then `W-PATH-DOUBLED-BACK` says that no
+  rerun with half the step was made.
+- **Its limits.** A return confirmed with half the step can still be a doubling back that also happens with half
+  the step: the message says "confirmed with half the step", not "proved". The rerun's own states are not kept. The
+  step that is halved is the one the first run used: halving the options as given would leave the tests' arch's path
+  unchanged (it cuts its first step anyway and never reaches its maximum). One development arch (rise 0.15 m,
+  12 kN, 1e-3 sideways, 20 chords) is informed as a closed loop although its 5 mm path does not come back: its rerun
+  with half the step comes back too, 3.8 mm from the state its first run came back to.
+
+**Limit points that the path's own states contradict: `W-LIMIT-POINT-CONTRADICTED`** at `physics.<e>.path`. After an
+arc-length path with the critical points searched, the kind reads the stored states (no solve, no factorization) with
+the placed limit points in path order:
+- **Between limit points.** Every state between two consecutive placed limit points has its load factor within
+  their two load factors, to 1e-9 max |λ| plus the larger of their brackets' load-factor widths. After the last
+  placed limit λ stays on its side (at most it after a maximum, at least it after a minimum); before the first, at
+  most it when it is a maximum. A limit point is a maximum when its load factor is at least the mean of the two
+  states it lies between.
+- **A turn with nothing there.** A state where λ turns (Δλ changes sign) with no change of the negative-eigenvalue
+  count or the sign of det K from the state before it to the state after it, and no limit point placed in those two
+  steps, is a reversal.
+
+Either gives the warning, once per path, naming the first state; when both find one, both are said. On the arch of
+rise 0.2 m, 12 chords, 12 kN and 1e-3 sideways, stopped at λ = 1 in 200 steps, the limit points are placed at
+0.97216706 (after state 12) and −0.51776057 (after state 122), but λ turns at states 61 and 91 with the count and
+the sign unchanged: "state 61 (λ -0.520998) lies below the limit point at -0.51776057 placed after state 122; also,
+λ turns at state 61 (…) with no change of the critical-point indicators …: the path reversed its direction or a limit
+point was missed". The check reads the stored states only: every state is the same with it on and off.
+- **Its limits.** A turn at a true limit point whose indicators the engine missed (two eigenvalues crossing zero
+  within one step) gives it too; the message says "reversed its direction or a limit point was missed". A path with
+  no placed limit point is checked for turns only. It needs arc length and the critical points (`critical_points`
+  true): under load control λ is the document's.
 
 **A stopped path: `E-PATH-STOPPED`**, as for `mechanics.finite_strain_plasticity3d`. When the engine cannot complete
 a step, or arc length uses `max_steps` before its stop condition, the run **raises**

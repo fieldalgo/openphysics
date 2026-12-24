@@ -231,7 +231,7 @@ reaches a limit point at load factor λ_c (< 1) ..."). 경로가 나중에 λ = 
 | 임계점의 위치를 정할 수 없음(호장법: 이분법이 엔진의 허용 오차 전에 멈춤) | `W-CRITICAL-POINT-UNPLACED`, 구간과 함께; 요약의 `critical_points[k].bracket` | `physics.<e>.path` |
 | 멈춤 조건 전에 `max_steps`로 경로가 끝남(호장법) | `E-PATH-STOPPED`(아래) | `physics.<e>.path.arc_length` |
 | `minimum`의 호장법 단계가 가지 연속성 검사를 통과하지 못함(현의 가운데 가까이에 상태가 없음) | `W-PATH-BRANCH-UNSURE`, 단계와 그 하중 계수와 함께: 단계가 가지를 바꾸었을 수 있음 | `physics.<e>.path` |
-| 호장법 상태가, 경로가 떠났던 앞 상태 가까이로 돌아옴 | `W-PATH-DOUBLED-BACK`, 두 상태와 앞 상태의 하중 계수, 거리와 함께 | `physics.<e>.path` |
+| 호장법 상태가, 경로가 떠났던 앞 상태 가까이로 돌아옴 | `W-PATH-DOUBLED-BACK`, 두 상태와 앞 상태의 하중 계수, 거리, 그리고 반 걸음 재계산이 닫힌 고리를 확인하지 못한 이유와 함께. 확인했으면 대신 `I-PATH-CLOSED-LOOP`(정보, 아래) | `physics.<e>.path` |
 | 그 밖의 글 | `W-FRAME-ENGINE`, 엔진의 글 그대로 | `physics.<e>` |
 
 이분법이 들어가지 못하는 임계점은 단계가 다른 가지로 건너갔다는 뜻일 수 있습니다: 더 작은 `maximum`으로 경로를 다시
@@ -266,9 +266,58 @@ the equilibrium path may be a closed loop; check with a smaller path.arc_length.
   상태들의 1 mm 안으로 돌아와 경고합니다. 되돌아갔다가 나중에 제 가지로 다시 들어가는 경로도, 작은 단계의 경로와 같은
   곳에서 끝나더라도 경고합니다: 개발용 아치 72개 가운데 하나(높이 0.20 m, 12 kN, 옆 1e-3, 현 12개)에서 기본 경로는
   상태 92에서 자기 상태 12의 9.5 mm 안으로(상태 98에서는 상태 32의 0.9 mm 안으로) 돌아오고, 그래도 λ = 1에서 5 mm
-  경로와 같은 정점 위치로 끝납니다.
+  경로와 같은 정점 위치로 끝납니다. 반 걸음 재계산(아래)은 이 판정을 바꾸지 않습니다: 돔의 경로가 돌아오는 곳의 음의
+  고유값 수(3)는 돌아간 상태의 수(0)와 달라 같은 평형 상태가 아니거나, 다시 푼 경로가 2 i 상태 안에 돌아오지 않습니다.
 - **하중 제어**는 경고하지 않습니다: 하중 계수는 문서가 주는 것이고 증가해야 하므로, 하중 제어 경로는 스스로 돌아오지
   않습니다.
+
+**닫힌 고리인가 되돌아감인가: `I-PATH-CLOSED-LOOP`**(정보), `physics.<e>.path`에서. 되돌아감 검사가 상태 i에서
+걸리면(상태 j로 돌아옴), 엔진은 걸음을 반으로 줄여 경로를 처음부터 다시 풉니다: `initial`, `minimum`, `maximum`은 첫
+풀이가 쓴 호장(첫 호장, 최솟값, 가장 큰 호장)의 절반이고, 최대 2 i 상태까지이며, 나머지 옵션은 준 그대로입니다. 먼저
+한 줄을 기록하고, 실행 기록에 나옵니다: "arc-length state i came back to state j; rerunning with half the step to
+tell a closed loop from a doubling back". 다음 둘이 모두 성립하면 돌아옴은 **확인된 닫힌 고리**입니다:
+1. i의 음의 고유값 수가 j의 수와 같습니다. 첫 풀이에서도 다시 푼 경로에서도 그렇습니다(정해지지 않은 수는 세지
+   않음);
+2. 다시 푼 경로도 돌아옵니다: 그 경로에서 되돌아감 검사가 걸린 상태의 가장 가까운 앞 상태가 첫 풀이의 상태 j에서
+   0.25 ds_i 안에 있습니다(ds_i는 첫 풀이에서 i에 이른 걸음).
+
+그러면 이 종류는 `W-PATH-DOUBLED-BACK` 없이 `I-PATH-CLOSED-LOOP`을 냅니다: "the path closes on itself at state i
+(back at state j): confirmed with half the step; a closed loop of the equilibrium path (…; the rerun cost …
+factorizations and … states)". 그렇지 않으면 `W-PATH-DOUBLED-BACK`이 남고 이유를 덧붙입니다: 시험 아치에서는 "A rerun
+with half the step did not confirm a closed loop: the rerun with half the step reached 168 states without coming back
+(the rerun cost … factorizations and 169 states)"이고, 다시 푼 경로가 멈추었거나, 멈춤 조건에 이르렀거나, 다른 곳으로
+돌아왔거나, 수가 다르다고 말하기도 합니다.
+
+- **비용.** 다시 풀기는 검사가 걸릴 때만 하며, 그때는 경로를 한 번 더 푸는 만큼, 또는 그보다 더 듭니다(반 걸음으로
+  최대 2 i 상태). 이것이 걸린 잰 경로 23개에서 다시 풀기는 첫 풀이 시간의 0.29~2.1배(중앙값 0.79)와 분해 760~12 800번이 들었습니다(상태 770~800개인 돔의 2.5 mm 경로에서는 75~102 s 더). 검사가 걸리지 않는 경로는 더 들지 않습니다. 돌려주는 상태는 첫 풀이의 상태와 비트까지
+  같습니다.
+- **끄기.** 문서 키로는 끌 수 없습니다. 엔진의 옵션으로 끕니다
+  (`galerkin.frame3d.solve_frame_3d_nonlinear(..., confirm_returns=False)`). 그러면 `W-PATH-DOUBLED-BACK`이 반 걸음
+  재계산을 하지 않았다고 말합니다.
+- **한계.** 반 걸음으로 확인된 돌아옴도 반 걸음에서 똑같이 일어나는 되돌아감일 수 있습니다: 메시지는 "proved"가
+  아니라 "confirmed with half the step"이라고 말합니다. 다시 푼 경로의 상태는 남기지 않습니다. 반으로 줄이는 걸음은
+  첫 풀이가 쓴 걸음입니다: 준 옵션을 반으로 줄이면 시험 아치의 경로는 바뀌지 않습니다(첫 걸음을 어차피 줄이고
+  최댓값에 닿지 않음). 개발용 아치 하나(높이 0.15 m, 12 kN, 옆 1e-3, 현 20개)는 5 mm 경로가 돌아오지 않는데도 닫힌
+  고리로 알립니다: 반 걸음으로 다시 푼 경로도, 첫 풀이가 돌아간 상태에서 3.8 mm 떨어진 곳으로 돌아옵니다.
+
+**경로의 자기 상태와 어긋나는 극한점: `W-LIMIT-POINT-CONTRADICTED`**, `physics.<e>.path`에서. 임계점을 찾은 호장법
+경로가 끝나면, 이 종류는 저장된 상태를(풀이도 분해도 없이) 자리 잡은 극한점과 경로 순서대로 읽습니다:
+- **극한점 사이.** 자리 잡은 이웃한 두 극한점 사이의 모든 상태는 하중 계수가 두 극한점의 하중 계수 안에 있어야
+  합니다. 허용치는 1e-9 max |λ|에 두 구간의 하중 계수 폭 가운데 큰 것을 더한 값입니다. 마지막 극한점 뒤에서 λ는 그
+  쪽에 머뭅니다(극대 뒤에는 그 값 이하, 극소 뒤에는 그 값 이상). 첫 극한점 앞에서는 그것이 극대이면 그 값 이하입니다.
+  극한점의 하중 계수가 그것이 놓인 두 상태의 평균 이상이면 극대입니다.
+- **아무것도 없는 곳의 꺾임.** λ가 방향을 바꾸는(Δλ의 부호가 바뀌는) 상태에서, 앞 상태부터 뒤 상태까지 음의 고유값
+  수와 det K의 부호가 바뀌지 않았고 그 두 걸음에 자리 잡은 극한점이 없으면, 거꾸로 돌아선 것입니다.
+
+어느 쪽이든 경로마다 한 번, 첫 상태를 이름 지어 경고합니다. 둘 다 찾으면 둘 다 말합니다. 높이 0.2 m, 현 12개,
+12 kN, 옆 1e-3의 아치를 200 걸음 안에 λ = 1에서 멈추면, 극한점은 0.97216706(상태 12 뒤)과 −0.51776057(상태 122
+뒤)에 자리 잡지만, λ는 상태 61과 91에서 수와 부호가 그대로인 채 꺾입니다: "state 61 (λ -0.520998) lies below the
+limit point at -0.51776057 placed after state 122; also, λ turns at state 61 (…) with no change of the critical-point
+indicators …: the path reversed its direction or a limit point was missed". 검사는 저장된 상태만 읽습니다: 켜도 꺼도
+모든 상태가 같습니다.
+- **한계.** 엔진이 지표를 놓친 진짜 극한점(한 걸음 안에서 고유값 둘이 0을 지남)에서의 꺾임도 이 경고를 냅니다.
+  메시지는 "reversed its direction or a limit point was missed"라고 말합니다. 자리 잡은 극한점이 없는 경로는 꺾임만
+  검사합니다. 호장법과 임계점(`critical_points` 참)이 있어야 합니다: 하중 제어에서 λ는 문서가 줍니다.
 
 **멈춘 경로: `E-PATH-STOPPED`**, `mechanics.finite_strain_plasticity3d`와 같습니다. 엔진이 한 단계를 끝내지 못하거나,
 호장법이 멈춤 조건 전에 `max_steps`를 다 쓰면, 실행은 `E-PATH-STOPPED`로
