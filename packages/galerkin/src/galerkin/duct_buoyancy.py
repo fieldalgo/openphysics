@@ -28,7 +28,7 @@ from scipy.sparse.linalg import LinearOperator, eigsh, gmres, splu
 from ._mhd_duct_common import sample_field
 from ._public import ResultSurface, refuse_text
 from .core.checks import finite_scalar, positive_real, refuse_live
-from .duct_heat import DuctHeatResult, _Section, _wall_conditions, solve_duct_heat
+from .duct_heat import DuctHeatResult, HeatSection, wall_conditions, solve_duct_heat
 from .mhd_duct import DuctFlow, MhdDuctResult, ReducedFactor
 
 __all__ = ["BuoyantDuctResult", "OwnHeatWarning", "SymmetricOnlyWarning", "solve_buoyant_mhd_duct"]
@@ -67,8 +67,8 @@ class BuoyantDuctResult(ResultSurface):
     """The flow and the temperature of ``solve_buoyant_mhd_duct``.
 
     ``flow`` is a ``galerkin.mhd_duct.MhdDuctResult``. Its ``pressure_gradient`` is -dp/dz without the weight of liquid
-    at the bulk temperature: the pressure of the resting column is not in it. Its power balance has one more term:
-    pressure_gradient * volumetric_flow_rate + ``buoyancy_power_per_depth`` + the electrodes' power = the losses.
+    at the bulk temperature: the pressure of the resting column is not in it. Its power balance is that of a flow without
+    buoyancy: against the weight at the bulk temperature, a mean weighted with the velocity, the buoyancy does no work.
     ``heat`` is a ``galerkin.duct_heat.DuctHeatResult`` of that flow, without the flow's own heat.
     ``critical_heating_share`` is the given heating over that at which the modelled section loses its unique developed
     flow, 0 where heating helps the flow; ``whole_critical_heating_share`` the same of the whole duct that a half or a
@@ -80,7 +80,6 @@ class BuoyantDuctResult(ResultSurface):
 
     flow: MhdDuctResult
     heat: DuctHeatResult
-    buoyancy_power_per_depth: float
     critical_heating_share: float
     whole_critical_heating_share: float
     own_heat_share: float
@@ -88,9 +87,8 @@ class BuoyantDuctResult(ResultSurface):
     iteration_count: int
 
     BASIS = "planar"
-    PER_DEPTH_KIND = "powers"
     UNITS = MappingProxyType({
-        "buoyancy_power_per_depth": "W/m", "critical_heating_share": "1", "whole_critical_heating_share": "1",
+        "critical_heating_share": "1", "whole_critical_heating_share": "1",
         "own_heat_share": "1", "relative_force_balance": "1"})
 
 
@@ -100,7 +98,7 @@ class _Loop:
     def __init__(self, duct, section, groups, odd=()):
         self.duct = duct
         size = duct.size
-        self.mass = section._square(np.einsum("qi,qj,tq->tij", section.shapes, section.shapes,
+        self.mass = section.square(np.einsum("qi,qj,tq->tij", section.shapes, section.shapes,
                                               section.weights*section.liquid[:, None], optimize=True))
         self.odd = bool(len(odd))
         if self.odd:
@@ -284,8 +282,8 @@ def solve_buoyant_mhd_duct(mesh, *, dynamic_viscosity, electrical_conductivity, 
                    inward_heat_flux=inward_heat_flux, axially_uniform_heat=axially_uniform_heat,
                    heat_source_density=heat_source_density, joule_heating=False, viscous_heating=False)
     first = solve_duct_heat(forced, **heating)
-    section = _Section(forced, thermal_conductivity, volumetric_heat_capacity, False, False)
-    _fluxes, uniform, _none = _wall_conditions(section.boundary, mesh.boundary_edges, inward_heat_flux,
+    section = HeatSection(forced, thermal_conductivity, volumetric_heat_capacity, False, False)
+    _fluxes, uniform, _none = wall_conditions(section.boundary, mesh.boundary_edges, inward_heat_flux,
                                                axially_uniform_heat)
     groups = [tags for tags, _value in uniform]
     coupling = first.axial_temperature_gradient*section.net/rate*buoyancy        # T' + coupling K^-1 M W M T' = T'_0
@@ -316,7 +314,7 @@ def solve_buoyant_mhd_duct(mesh, *, dynamic_viscosity, electrical_conductivity, 
     flow = duct.result(solution, gradient, density)
     heat = solve_duct_heat(flow, **heating)
 
-    size, velocity = duct.size, solution[:duct.size]
+    size = duct.size
     lift = buoyancy*(loop.mass@heat.temperature_rise)
     inner, load = duct.apply(solution)[:size], gradient*duct.section+lift
     free = np.ones(size, dtype=bool)
@@ -337,5 +335,5 @@ def solve_buoyant_mhd_duct(mesh, *, dynamic_viscosity, electrical_conductivity, 
             "which the whole duct loses it, and warm liquid turns over from side to side. Solve the whole section, "
             f"which gives the limit, with less than {1/whole:.4g} times the heating", whole), stacklevel=2)
     return BuoyantDuctResult(
-        flow, heat, float(velocity@lift), float(share), float(whole), float(own_share),
+        flow, heat, float(share), float(whole), float(own_share),
         abs(float((load-inner)[free].sum()))/largest if largest > 0 else 0.0, len(steps))

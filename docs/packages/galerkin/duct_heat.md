@@ -9,8 +9,8 @@ viscous heat, solid walls and any other heat source count. The same own heat is 
 
 > **The flow is not changed by the heat.** `solve_duct_heat` gives the fully developed temperature. In liquid metals the thermal
 > entry length is often tens of diameters, longer than many ducts, and a wall is cooler there:
-> [`solve_duct_heat_entry`](#from-the-inlet-on) follows the temperature from the inlet. No buoyancy, which in vertical ducts can change the
-> flow completely, and no turbulence.
+> [`solve_duct_heat_entry`](#from-the-inlet-on) follows the temperature from the inlet. No turbulence, and no buoyancy, which in vertical ducts can change the
+> flow completely: [`galerkin.duct_buoyancy`](duct_buoyancy.md) solves both together.
 
 ## API and units
 
