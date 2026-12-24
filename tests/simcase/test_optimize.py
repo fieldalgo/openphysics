@@ -472,3 +472,48 @@ def test_o3_the_limit_reaches_region_models_only(monkeypatch):
     assert seen[2:4] == [None, None]
     assert seen[4:6] == [1234, 1234]
     assert set(seen[6:]) == {None}
+
+
+# -- names that hold dots: a boundary such as ``via.z1`` in a variable's path and in a result's path
+
+WIRE = {
+    "openphysics": "0.3", "name": "wire",
+    "geometry": {"version": 1, "components": {"c": {
+        "dimension": "3d", "length_unit": "mm",
+        "domain": {"xmin": -2, "xmax": 2, "ymin": -2, "ymax": 2, "zmin": 0, "zmax": 10},
+        "background": {"material": None},
+        "features": [{"name": "core", "type": "cylinder", "cx": 0, "cy": 0, "r": 1, "zmin": 0, "zmax": 10,
+                      "material": "copper"}]}}},
+    "materials": {"copper": {"electrical_conductivity": "50 MS/m", "thermal_conductivity": "400 W/(m K)"}},
+    "physics": {"j": {"type": "joule.steady3d",
+                      "prescribed_electric_potential": {"core.bottom": "0 V", "core.top": "1 mV"},
+                      "prescribed_temperature": {"core.bottom": "300 K"}}},
+    "mesh": {"element_size": "1 mm"},
+}
+
+
+@pytest.mark.parametrize("path", ["physics.j.prescribed_electric_potential.core.top",
+                                  'physics.j.prescribed_electric_potential["core.top"]'])
+def test_a_boundary_name_with_dots_is_a_variable_and_a_result(path, monkeypatch):
+    """The voltage that drives 7.5 A through a wire of 0.2 mOhm, 1.5 mV: ``core.top`` in both paths. The run is a
+    stand-in that applies Ohm's law to the document it is given (a 3D run needs meshloom)."""
+    def ohm(point, *_args, **_kw):
+        volts = float(point["physics"]["j"]["prescribed_electric_potential"]["core.top"].split()[0]) * 1e-3
+        return {"balance": {"inward_current": {"core.top": {"value": volts / 2e-4, "unit": "A"}}}}
+
+    monkeypatch.setattr(driver, "_run_point", ohm)
+    spec = {"variables": [{"name": "V", "path": path, "lower": "0.5 mV", "upper": "3 mV"}],
+            "objective": {"result": "balance.inward_current.core.top", "target": "7.5 A"}, "max_evaluations": 60}
+    result = optimize(spec, model=copy.deepcopy(WIRE))
+    assert result.status == "converged"
+    assert abs(float(result.optimum["texts"]["V"].split()[0]) - 1.5) < 1e-2
+
+
+def test_a_result_path_takes_names_with_dots():
+    summary = {"a": {"via.z1": {"value": 2.0, "unit": "A"}, "via": {"x": {"value": 3.0, "unit": "A"}}}, "n": 4}
+    assert driver._scalar(summary, "a.via.z1", "w") == (2.0, "A")
+    assert driver._scalar(summary, "a.via.x", "w") == (3.0, "A")
+    assert driver._scalar(summary, "n", "w") == (4.0, "1")
+    for path in ("a.via.z2", "a.via.z1.more", "b", "n.x"):
+        with pytest.raises(OptimizationError, match="is not in the run's summary.json"):
+            driver._scalar(summary, path, "w")

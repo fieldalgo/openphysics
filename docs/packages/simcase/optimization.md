@@ -51,7 +51,8 @@ The [MCP server](mcp_server.md) offers the same as the tool `simcase_optimize`.
 
 - **A variable's `path`** is what [`sweep_point`](sweep_point.md) takes: a version 1 geometry
   parameter (`geometry.parameters.<name>.value`) or one quantity of a physics entry
-  (`physics.heat1.thermal_conductivity`). A dimension of a flat geometry block
+  (`physics.heat1.thermal_conductivity`), under a boundary's name too, dots included
+  (`physics.heat1.prescribed_temperature.via.z1`). A dimension of a flat geometry block
   (`geometry.domain.xmax`) and a material value (`materials.<name>.<property>`) are refused by
   name. Give the dimension a version 1 parameter, or write the value in the physics entry.
 - **Bounds and `start`** are quantity texts in one unit, of the leaf's quantity (`"1 mm"`,
@@ -60,7 +61,7 @@ The [MCP server](mcp_server.md) offers the same as the tool `simcase_optimize`.
   the shortest text the reader reads back as the exact value.
 - **A result path** is a dotted path of the run's `summary.json` whose entry is one scalar
   `{"value", "unit"}` (or a bare number for a unitless value): for example
-  `maximum_temperature` or `balance.maximum_displacement`. Bounds and targets are quantity
+  `maximum_temperature`, `balance.maximum_displacement` or `balance.inward_current.via.z1`. Bounds and targets are quantity
   texts in a unit of that entry's quantity. When a unit fits more than one quantity with
   different values (an offset unit such as `degC`), give the quantity with `"quantity"`.
 - **A target** objective minimizes ((value − target) / |target|)².
