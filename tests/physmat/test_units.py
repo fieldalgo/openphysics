@@ -1630,6 +1630,10 @@ LAYERED_MENUS = {"incidence_angle_limit": ("deg", "rad", "mrad", "urad"), "azimu
 LAYERED_OUTPUT_ONLY = {"thomasson_sound_absorption_coefficient": "1"}
 # The registry addition of galerkin.acoustics3d.solve_acoustic_sample_3d.
 SAMPLE_OUTPUT_ONLY = {"equivalent_absorption_area": "m^2", "equivalent_scattering_area": "m^2"}
+# The registry addition of galerkin.frame3d's plastic hinges: the capacities of a member (inputs) and the plastic
+# rotations and largest normal force of a run (outputs).
+FRAME_PLASTIC_MENUS = {"plastic_moment": ("N mm", "N m", "kN m"), "squash_load": ("N", "kN")}
+FRAME_PLASTIC_OUTPUT_ONLY = {"plastic_rotation": "rad", "largest_normal_force": "N"}
 # The registry addition of galerkin.perforated_plates and interior impedances.
 PLATE_HOLE_MENUS = {"hole_diameter": ("um", "mm", "m"), "plate_thickness": ("um", "mm", "m"), "open_area_ratio": BARE,
                     "end_resistance_factor": BARE, "end_mass_factor": BARE, "perforation_constant": BARE, "hole_spacing": ("um", "mm", "m")}
@@ -2240,7 +2244,8 @@ def test_r11_every_menu_equals_the_design_table():
               PLATE_HOLE_OUTPUT_ONLY, MOVING_FRAME_OUTPUT_ONLY, MOVING_FRAME_MENUS, ACOUSTIC_BAND_MENUS,
               LAYERED_MENUS, LAYERED_OUTPUT_ONLY, SOLUTE_MENUS, SOLUTE_OUTPUT_ONLY, EHL_DOCUMENT_MENUS,
               EHL_DOCUMENT_OUTPUT_ONLY, PHASE_CHANGE3D_DOCUMENT_MENUS, PHASE_CHANGE3D_DOCUMENT_OUTPUT_ONLY,
-              SAMPLE_OUTPUT_ONLY)
+              SAMPLE_OUTPUT_ONLY,
+              FRAME_PLASTIC_MENUS, FRAME_PLASTIC_OUTPUT_ONLY)
     assert set().union(*tables) == set(BASES) and sum(len(t) for t in tables) == len(BASES)
     for base, menu in {**DESIGN_MENUS, **PHASE2_MENUS, **PHASE3_MENUS, **PHASE3_L3_MENUS,
                        **PHASE3_L3_RADIUS_MENUS, **GROUP_INDEX_MENUS, **PML_SEARCH_MENUS, **MAGNETOSTATICS_MENUS,
@@ -2288,7 +2293,8 @@ def test_r11_every_menu_equals_the_design_table():
                        **ORTHOTROPIC_DOCUMENT_MENUS, **ROTATING_MODES_MENUS, **CYCLIC_MODES_MENUS, **LOW_MACH_MENUS,
                        **SMALL_SIGNAL_MENUS, **POROUS_MENUS, **PLATE_HOLE_MENUS, **MOVING_FRAME_MENUS,
                        **ACOUSTIC_BAND_MENUS, **LAYERED_MENUS, **SOLUTE_MENUS, **EHL_DOCUMENT_MENUS,
-                       **PHASE_CHANGE3D_DOCUMENT_MENUS}.items():
+                       **PHASE_CHANGE3D_DOCUMENT_MENUS,
+                       **FRAME_PLASTIC_MENUS}.items():
         want = menu + ((CANONICAL_ADDED[base],) if base in CANONICAL_ADDED else ())
         assert units.menu(base) == want, (base, units.menu(base), want)
     for base, menu in DESIGN_AMENDMENTS.items():            # an amendment only adds units to a design menu
@@ -2325,7 +2331,8 @@ def test_r11_every_menu_equals_the_design_table():
                        **FLOW3D_LINEAR_OUTPUT_ONLY,
                        **EXPLICIT_CONTACT_IMPULSE_OUTPUT_ONLY,
                        **ROTATING_MODES_OUTPUT_ONLY, **CYCLIC_MODES_OUTPUT_ONLY,
-                       **SMALL_SIGNAL_OUTPUT_ONLY, **SOLUTE_OUTPUT_ONLY, **PHASE_CHANGE3D_DOCUMENT_OUTPUT_ONLY}.items():
+                       **SMALL_SIGNAL_OUTPUT_ONLY, **SOLUTE_OUTPUT_ONLY, **PHASE_CHANGE3D_DOCUMENT_OUTPUT_ONLY,
+                       **FRAME_PLASTIC_OUTPUT_ONLY}.items():
         assert units.menu(base) == (unit,), (base, units.menu(base), unit)
         assert units.quantity(base).places == ("result",) or base in OUTPUT_AND_API, base
 
@@ -3277,7 +3284,11 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     # galerkin.acoustics3d.solve_acoustic_sample_3d adds two areas: 939 and 1244 until then.
     # galerkin.duct_buoyancy adds axial_gravitational_acceleration: 941 and 1246 until then.
     assert units.quantity("axial_gravitational_acceleration").places == ("api",)
-    assert len(units._ENTRIES) == 945 and len(names) == 1251
+    # galerkin.frame3d's plastic hinges add plastic_moment and squash_load (api) and plastic_rotation and
+    # largest_normal_force (results; FRAME_PLASTIC_MENUS, FRAME_PLASTIC_OUTPUT_ONLY): 945 and 1251 until then.
+    for name in FRAME_PLASTIC_MENUS:
+        assert units.quantity(name).places == ("api",), name
+    assert len(units._ENTRIES) == 949 and len(names) == 1255
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal
