@@ -32,7 +32,7 @@ apart are not averaged, so edges stay sharp.
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from types import MappingProxyType
 import warnings
 
@@ -40,6 +40,7 @@ import numpy as np
 
 from ._mesh_walk import BARRIER, LOST, WALL, WALLS, MeshWalk, dot, wall_table
 from ._public import ResultSurface, refuse_text
+from ._step_check import again, report
 from .core.checks import finite_scalar, positive_real, readonly_copy, real_array, refuse_live
 from .mesh3d import OUTWARD_FACES, Mesh3D
 
@@ -54,6 +55,10 @@ CREASE = np.cos(np.radians(40.0))
 NORMAL_ANGLE = 30.0
 #: default maximum_path_length, in diagonals of the mesh's bounding box
 DEFAULT_PATH = 100.0
+#: the plane normal of a face counts as that of a curved surface when the averaged normals at its corners lean from it by more (rad)
+CURVED = 1e-3
+#: how much the gradient of an index given at the vertices varies within a tetrahedron, as a fraction of it, before it is reported
+ROUGH_GRADIENT = 0.08
 
 _ACTIVE = "active"
 
@@ -67,7 +72,9 @@ class RayPaths3DResult(ResultSurface):
     reflection does) or "lost" (the mesh walk failed). path_length and optical_path_length (P,) are in m.
     refraction_count and reflection_count (P,) count the surfaces met, reflections being total or at mirrors;
     facet_normal_count (P,) those where a smooth or given normal had to be replaced by the face's.
-    path(k) returns the corners (K, 3) of ray k from path_points and path_offsets. Arrays are read-only.
+    path(k) returns the corners (K, 3) of ray k from path_points and path_offsets.
+    half_step_change (P,) m is how far the end of a ray moves when step_length is halved (``check_steps``; 0 where no
+    ray crosses a graded region); None when that was not asked for. Arrays are read-only.
     """
 
     mesh: Mesh3D
@@ -83,10 +90,11 @@ class RayPaths3DResult(ResultSurface):
     final_tetrahedron: np.ndarray
     path_points: np.ndarray
     path_offsets: np.ndarray
+    half_step_change: np.ndarray | None = None
 
     coordinate_system = "cartesian"
     BASIS = "3d"
-    UNITS = MappingProxyType({"position": "m", "ray_direction": "1", "path_length": "m", "optical_path_length": "m"})
+    UNITS = MappingProxyType({"position": "m", "ray_direction": "1", "path_length": "m", "optical_path_length": "m", "half_step_change": "m"})
 
     def path(self, ray):
         """The points (K, 3) of ray number ``ray`` in order, its start and end included."""
@@ -143,6 +151,22 @@ class _Index:
             n = n + lam[:, i] * step
             slope = slope + step[:, None] * walk.gradient[tet, i]
         return n, slope
+
+
+def _gradient_variation(walk, tets, nodal):
+    """How much the gradient of a vertex field varies within a tetrahedron, as a fraction of it (both root mean squares over the
+    volume of ``tets``): the element's gradient against the average of those around each of its corners."""
+    cells = walk.mesh.tets[tets]
+    x, n = walk.mesh.nodes[cells], nodal[cells]
+    slope = np.einsum("ti,tid->td", n[:, 1:] - n[:, :1], walk.gradient[tets][:, 1:])
+    volume = np.abs(np.einsum("ti,ti->t", np.cross(x[:, 1] - x[:, 0], x[:, 2] - x[:, 0]), x[:, 3] - x[:, 0]))
+    total, weight = np.zeros((walk.mesh.num_nodes, 3)), np.zeros(walk.mesh.num_nodes)
+    for i in range(4):
+        np.add.at(total, cells[:, i], volume[:, None]*slope)
+        np.add.at(weight, cells[:, i], volume)
+    around = total[cells]/weight[cells][..., None]
+    square = float(volume @ dot(slope, slope))
+    return float(np.sqrt((volume @ np.sum((around - slope[:, None])**2, axis=2).mean(axis=1))/square)) if square > 0 else 0.0
 
 
 class _Medium:
@@ -228,6 +252,7 @@ class _Surfaces:
         self.smooth = np.array([r == "smooth" for r in rule], dtype=bool)
         self.given = [j for j, r in enumerate(rule) if callable(r)]
         self.normal = walk.face_normal(self.slots)
+        self.inner, self.plain = len(inner), []                     # plain: the faces met whose own normal was asked for
         self.corner = self._vertex_normals(walk, len(inner)) if self.smooth.any() else None
 
     def _vertex_normals(self, walk, inner):
@@ -267,6 +292,7 @@ class _Surfaces:
         face = self.normal[at]
         out = face.copy()
         group = self.group[at]
+        self.plain.append(at[~self.smooth[group] & ~np.isin(group, self.given)])
         if self.corner is not None:
             here = np.flatnonzero(self.smooth[group])
             lam = np.take_along_axis(walk.barycentric(slot[here] // 4, points[here]), OUTWARD_FACES[slot[here] % 4], 1)
@@ -278,6 +304,16 @@ class _Surfaces:
             if len(here):
                 out[here] = self._given(j, points[here], face[here])
         return out, face
+
+    def curved(self, walk):
+        """``(count, largest lean in rad)`` of the meetings that used the plane normal of a face of a curved surface."""
+        met = np.concatenate(self.plain) if self.plain else np.zeros(0, dtype=np.int64)
+        if not len(met):
+            return 0, 0.0
+        corner = self.corner if self.corner is not None else self._vertex_normals(walk, self.inner)
+        faces, count = np.unique(met, return_counts=True)
+        lean = np.arccos(np.clip(np.einsum("sci,si->sc", corner[faces], self.normal[faces]), -1.0, 1.0)).max(axis=1)
+        return int(count[lean > CURVED].sum()), float(lean.max())
 
     def _given(self, j, points, face):
         name = f"surface_normals[{self.names[j]!r}]"
@@ -436,7 +472,8 @@ def _trace(rays, step_length, limit):
 
 
 def trace_rays_3d(mesh, *, position, ray_direction, refractive_index, step_length=None, maximum_path_length=None,
-                  surface_normals="facet", wall_actions=None, default_wall_action="escape") -> RayPaths3DResult:
+                  surface_normals="facet", wall_actions=None, default_wall_action="escape",
+                  check_steps=False) -> RayPaths3DResult:
     """Follow rays through a mesh of given refractive index (real, at least 1).
 
     position: (P, 3) starting points in m, inside the mesh. ray_direction: (3,) or (P, 3), of any length.
@@ -448,8 +485,11 @@ def trace_rays_3d(mesh, *, position, ray_direction, refractive_index, step_lengt
     surface_normals: "facet", "smooth" or {surface: "facet", "smooth" or a callable}, a surface being a pair of
     region names or an exterior face tag; f(points) -> (P, 3) gives the exact normal, of any length and either
     sign, within 30 degrees of the face's. wall_actions: {face tag: "escape", "stop" or "reflect"}; other exterior
-    faces follow default_wall_action.
+    faces follow default_wall_action. check_steps: trace once more with half the step_length, at three times the cost, give the
+    change as half_step_change and warn when an end moves by more than 2 % of the most that the ray leaves a straight line, or its
+    direction by more than 0.02 rad.
     """
+    given = dict(locals())
     if not isinstance(mesh, Mesh3D):
         raise TypeError("mesh must be a galerkin Mesh3D")
     refuse_text("position", position)
@@ -498,11 +538,38 @@ def trace_rays_3d(mesh, *, position, ray_direction, refractive_index, step_lengt
         warnings.warn(f"{int(rays.replaced.sum())} interaction(s) of {int((rays.replaced > 0).sum())} ray(s) used the "
                       "face's normal, because the smooth or given one sent the ray back through the face "
                       "(facet_normal_count)", RuntimeWarning, stacklevel=2)
+    count, lean = surfaces.curved(walk)
+    if count:
+        warnings.warn(f"{count} meeting(s) with a curved surface used the plane normal of a face ('facet'), up to "
+                      f"{np.degrees(lean):.2g} degrees from the curve's: the directions behind it scatter by about as much from face "
+                      "to face. Refining brings them down slowly: give surface_normals='smooth' for a curved surface", RuntimeWarning, stacklevel=2)
+    for k, index in medium.index.items():
+        if index.nodal is not None:
+            rough = _gradient_variation(walk, np.flatnonzero(medium.region == k), index.nodal)
+            if rough > ROUGH_GRADIENT:
+                warnings.warn(f"the gradient of the refractive_index of {medium.names[k]!r}, given at the vertices, varies by about "
+                              f"{100*rough:.2g} % within a tetrahedron (limit {100*ROUGH_GRADIENT:g} %): the rays bend as wrongly. "
+                              "Refine the mesh, or give the index as a callable", RuntimeWarning, stacklevel=2)
     owner = np.concatenate([ids for ids, _ in rays.trail])
     points = np.concatenate([p for _, p in rays.trail])
     order = np.argsort(owner, kind="stable")
     offsets = np.concatenate([[0], np.cumsum(np.bincount(owner, minlength=len(x)))])
     direction = rays.p / np.sqrt(dot(rays.p, rays.p))[:, None]
-    return RayPaths3DResult(mesh, *(readonly_copy(a) for a in (
+    result = RayPaths3DResult(mesh, *(readonly_copy(a) for a in (
         rays.x, direction, rays.status.astype(str), rays.wall_tag.astype(str), rays.length, rays.optical,
         rays.refractions, rays.reflections, rays.replaced, rays.tet, points[order], offsets)))
+    if not check_steps:
+        return result
+    change = np.zeros(len(x))
+    if medium.graded.any():
+        finer = again(trace_rays_3d, given, step_length=0.5*step_length)
+        change = np.linalg.norm(finer.position - result.position, axis=1)
+        bent = np.zeros(len(change))                                # the most that a path leaves its first straight line
+        for r in (result, finer):
+            ray = np.repeat(np.arange(len(change)), np.diff(r.path_offsets))
+            away = r.path_points - r.path_points[r.path_offsets[:-1]][ray]
+            along = (d / size[:, None])[ray]
+            np.maximum.at(bent, ray, np.linalg.norm(away - dot(away, along)[:, None]*along, axis=1))
+        report(change, bent, np.linalg.norm(finer.ray_direction - result.ray_direction, axis=1), "ray",
+               "of the most that it leaves a straight line", "direction", "halve step_length and compare again")
+    return replace(result, half_step_change=readonly_copy(change))
