@@ -263,7 +263,7 @@ A rectangle ends with `subdivision_count 32 x 16 = 1024 triangles`, a cavity wit
 | `W-PRESSURE-UNCERTAIN` | after a 2D or 3D flow solve, also the flow of a conjugate heat, `species.transport2d` or `fsi.steady2d` document (there it is the load on the solid): rounding leaves the pressure of a region, or a `reaction_force`, uncertain by more than about 1e-4 of its scale, as with a channel much thinner than the rest of the domain or viscosities far apart. The message gives the size and says whether only the level is uncertain or the pressure differences too. The result is returned unchanged; `simcase run --strict` then exits 3 with the results written ([error of the pressure](../galerkin/stokes.md#error-of-the-pressure)) |
 | `W-CELSIUS-AS-KELVIN` | an absolute temperature written in K or mK below 150 K while another one is at least 250 K; a list of temperatures (a prescribed list per study time, a table's temperature axis, a `valid` range) warns once at its path, an axis only when every point is below 150 K; a prescribed list counts
 element by element for the 250 K, an axis or range only when all its points are at or above 150 K ([lists](#celsius-written-as-kelvin-in-lists)). In a `thermal.phase_change2d` or `thermal.phase_change3d` document, every such temperature below 150 K, whatever the others are, once per path; each value of a list per study time is checked ([range warnings](thermal_phase_change2d.md#range-warnings)) |
-| `W-MATERIAL-PAIR` | properties of one material, or of one physics entry, that no real material has together, such as a density of 7.85 kg/m³ beside a Young's modulus of 200 GPa; at the value most likely to be wrong, with what it would have to be ([below](#properties-that-do-not-go-together)) |
+| `W-MATERIAL-PAIR` | properties of one material, or of one physics entry, that no ordinary uniform material has together, such as a density of 7.85 kg/m³ beside a Young's modulus of 200 GPa; at the value most likely to be wrong, with what it would have to be ([below](#properties-that-do-not-go-together)) |
 | `E-TEMPERATURE-NONPOSITIVE` | a transient 3D result with a solved temperature at or below 0 K, refused at `physics.<name>` before it is returned; the message gives the lowest value, its time and its node position (a temperature that is not finite is refused first, with `E-CONTRACT`) |
 | `W-PHASE-STEP` | a `thermal.phase_change2d` result in which more than 5 % of the nodes (of the melting regions, in the region form) go from fully solid to fully liquid (or back) within one step, or more than 10 % of the melting material melts or freezes in it; at `study.time`, naming the worst step's end time and share and how many steps are over the limit ([phase change](thermal_phase_change2d.md#results)) |
 | `W-PHASE-INEXACT` | a `thermal.phase_change3d` result in which some step took an inexact Newton direction (an iterative linear solve that was not accepted, above the engine's direct fallback size); at `study.time`, naming the count and the steps ([3D phase change](thermal_phase_change3d.md#results)) |
@@ -413,9 +413,9 @@ warning beside a 300 K boundary temperature.
 
 `W-MAGNITUDE` looks at one value at a time. Its range must hold air and steel, rubber and diamond, so 7.85 kg/m³ passes as a density and
 200 MPa as a Young's modulus. Together with the rest of the material they are not possible. `W-MATERIAL-PAIR` judges combinations whose
-range over real materials is narrow:
+range over ordinary uniform materials is narrow:
 
-| Combination | For | Real materials |
+| Combination | For | Ordinary uniform materials |
 |---|---|---|
 | √(E/ρ) | any solid; ρ > 4500 kg/m³ | 5 to 25,000 m/s; ≥ 700 m/s |
 | E beside k | k ≥ 50 W/(m K) | ≥ 0.5 GPa |
@@ -437,19 +437,32 @@ E is `youngs_modulus` (or the largest entry of `elasticity_tensor`), ρ `mass_de
 (ρc also `volumetric_heat_capacity`), α `linear_expansion_coefficient`, σ `electrical_conductivity`, S `seebeck_coefficient`.
 
 ```text
-with youngs_modulus 2e+11 Pa and mass_density 7.85 kg/m^3, the speed of sound in this solid is 159600 m/s; real materials have
-5 to 25000 m/s. Is mass_density 7850 kg/m^3 or youngs_modulus 2e+08 Pa meant?
+with youngs_modulus 2e+11 Pa and mass_density 7.85 kg/m^3, the speed of sound in this solid is 159600 m/s; ordinary uniform
+materials have 5 to 25000 m/s. Is mass_density 7850 kg/m^3 or youngs_modulus 2e+08 Pa meant?
 ```
 
 The message names each single value that, a thousand or a million times larger or smaller, mends all combinations. A material made up on purpose is
 acknowledged on any value of the combination: `{"value": "7.85 kg/m^3", "accept": {"W-MATERIAL-PAIR": "<reason>"}}`.
+
+**Where to use `accept`.** What stands for several materials at once, or is no ordinary matter, can be right and still be told. The value that the message
+offers is then wrong: keep yours and write the reason beside it. In a review with 106 materials picked to be difficult, 24 were told, among them:
+
+| Material | Told for |
+|---|---|
+| a winding taken as one material: σ along the wires, k across them (3e7 S/m, 0.8 W/(m K)) | k/σ |
+| a polymer filled with tungsten or lead powder, as a radiation shield | √(E/ρ) of a dense solid |
+| a soft thermal pad with carbon fibres (k 50 to 100 W/(m K), E 1.5 to 20 MPa) | E beside k |
+| a carbon composite made to have no thermal expansion | α beside k |
+| a metal foam, a stretchable conductor | E beside σ |
+| an arc plasma, hydrogen at 2000 K | k/(ρc), ρ beside k |
+| foam, or water with bubbles | viscosity, speed of sound |
 
 What it does not see:
 
 - **A material with one property, or with E and the Poisson ratio alone**, has nothing to compare.
 - **A slip that looks like another real material.** Water with 1 Pa s could be an oil. A slip by ten is not looked for.
 - **Dimensionless flow.** With a density of exactly 1 the viscosity is not judged.
-- **Very cold parts.** Heat capacities fall to zero there: a document with a temperature below 100 K gets no combination with c, nor k/σ.
+- **Very cold parts.** Heat capacities fall to zero there: a document with a temperature below 100 K gets no combination with c, nor k/σ, nor the viscosity of a light fluid.
 - A temperature table is told only when all of it is outside, and a combination not at all when one of its values already has `W-MAGNITUDE`.
 
 Slips by a thousand that mostly stay silent, with their share on the 461 materials below:
