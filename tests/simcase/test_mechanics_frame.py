@@ -565,4 +565,5 @@ def test_r2_a_node_drawn_on_a_member_it_does_not_join():
     assert "node c lies on member m" in found[0].message
     assert _run(_t_joint(False)).solved is not None                # reported, not refused
     assert _warnings(_t_joint(True)) == []
-    assert _warnings(_t_joint(False, offset=2e-6)) == []              # 1e-6 of the member's length off it
+    assert len(_warnings(_t_joint(False, offset=2e-6))) == 1          # a rounded coordinate: far within the section
+    assert _warnings(_t_joint(False, offset=2e-2)) == []              # a fifth of the section's width off it
