@@ -1,6 +1,7 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
 """galerkin.magnetostatics in a plane next to a permeability many decades higher: the small B of the other material."""
+import mpmath
 import numpy as np
 import pytest
 from scipy.constants import mu_0
@@ -39,6 +40,55 @@ def test_series_of_two_permeabilities(order, wall, ratio, thickness):
     assert np.max(error/(mu*H)) < 2e-10
     energy = 0.5*H*applied
     assert q.magnetic_energy_per_depth == pytest.approx(energy, rel=2e-10)
+
+
+def _in_forty_digits(mesh, relative_permeability, current_density, wall_nodes):
+    """B in each triangle of the same linear elements, with A = 0 on ``wall_nodes``."""
+    with mpmath.workdps(40):
+        free = np.setdiff1d(np.arange(len(mesh.nodes)), wall_nodes)
+        place = dict(zip(free.tolist(), range(len(free))))
+        matrix, load = mpmath.zeros(len(free)), mpmath.zeros(len(free), 1)
+        curls = []
+        for cell, mu, density in zip(mesh.triangles.tolist(), relative_permeability, current_density):
+            p = [[mpmath.mpf(float(v)) for v in mesh.nodes[n]] for n in cell]
+            twice = (p[1][0] - p[0][0])*(p[2][1] - p[0][1]) - (p[2][0] - p[0][0])*(p[1][1] - p[0][1])
+            # (d/dy, -d/dx) of the basis function of corner i is its opposite edge over twice the area
+            curl = [[(p[(i + 2) % 3][k] - p[(i + 1) % 3][k])/twice for k in (0, 1)] for i in range(3)]
+            curls.append(curl)
+            for i, a in enumerate(cell):
+                if a not in place:
+                    continue
+                load[place[a]] += mpmath.mpf(float(density))*twice/6
+                for j, b in enumerate(cell):
+                    if b in place:
+                        matrix[place[a], place[b]] += (curl[i][0]*curl[j][0] + curl[i][1]*curl[j][1])*twice/(
+                            2*mpmath.mpf(mu_0)*mpmath.mpf(float(mu)))
+        values = mpmath.lu_solve(matrix, load)
+        potential = [values[place[n]] if n in place else mpmath.mpf(0) for n in range(len(mesh.nodes))]
+        return np.array([[float(sum(potential[n]*c[k] for n, c in zip(cell, curl))) for k in (0, 1)]
+                         for cell, curl in zip(mesh.triangles.tolist(), curls)])
+
+
+def test_thin_cells_beside_a_ratio_of_1e11():
+    """A current beside a corner of a permeability 1e11 times higher, in cells down to 6e-7 of the width: the largest
+    residual is 6e-11, and B in the small regions was wrong by 2 %."""
+    size, columns = 0.02, np.cumsum([0.0, 0.15, 0.425, 4.24e-5, 0.425, 3.71e-5])
+    rows = np.cumsum([0.0, 0.332, 0.332, 5.98e-7, 0.332, 4.08e-3])
+    m = rectangle_mesh(1.0, 1.0, 5, 5)
+    i, j = np.rint(5*m.nodes).astype(int).T
+    x, y = np.floor(5*m.nodes[m.triangles].mean(axis=1) + 1e-9).astype(int).T
+    region = np.where(x < 2, 0, 1)
+    region[(x > 2) & (y > 1)] = 2
+    mesh = Mesh(size*np.column_stack([columns[i], rows[j]]), m.triangles, m.boundary, m.boundary_edges, region,
+                ["coil", "iron", "air"])
+    q = solve_magnetostatics(mesh, relative_permeability={"coil": 1.0, "iron": 1e11, "air": 1.0},
+                             conductors={"coil": ("coil", -0.276)},
+                             prescribed_magnetic_vector_potential={"left": 1000.0, "bottom": 1000.0})
+    walls = np.unique(np.concatenate([m.boundary_edges["left"].ravel(), m.boundary_edges["bottom"].ravel()]))
+    exact = _in_forty_digits(mesh, q.relative_permeability, q.current_density, walls)
+    error = np.linalg.norm(q.magnetic_flux_density - exact, axis=1)
+    for part in range(3):
+        assert np.max(error[region == part]) < 1e-7*np.max(np.linalg.norm(exact[region == part], axis=1))
 
 
 def test_wall_constant_moves_no_field_and_no_force():

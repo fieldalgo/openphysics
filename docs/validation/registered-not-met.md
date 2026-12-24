@@ -1871,14 +1871,18 @@ workflow and fails when this page and the documentation disagree in either direc
 
 ### [magnetostatics.md](../packages/galerkin/magnetostatics.md)
 
-- **Item** ([Formulation](../packages/galerkin/magnetostatics.md#formulation)): - Registered, not met: no answer that was right moves by more than 1e-9. Of the 3,057 that were right to 1 %, 664 moved more.
-  - **Cause:** "The 664 were themselves farther than 1e-9 from the reference"
+- **Item** ([Formulation](../packages/galerkin/magnetostatics.md#formulation)): - Registered, not met: no answer that was right moves by more than 1e-9. Of the 3,057 that were right to 1 %, 770 moved more.
+  - **Cause:** "The 770 were themselves farther than 1e-9 from the reference"
   - **Next action:** not documented
   - **Impact:** 2D magnetostatics: not established: "no answer that was right moves by more than 1e-9"
-- **Item** ([Formulation](../packages/galerkin/magnetostatics.md#formulation)): - Registered, not met: no answer ends farther from the reference than before. 5 of the 3,057 did, the largest from 4.3e-5 to 4.6e-5, all at ratios above 7e6.
-  - **Cause:** "only the constant taken off `A` changed their rounding"
+- **Item** ([Formulation](../packages/galerkin/magnetostatics.md#formulation)): - Registered, not met: no answer ends farther from the reference than before. 9 of the 3,057 did, the largest from 8.2e-7 to 4.5e-6, all at ratios above 7e6.
+  - **Cause:** "Most of the 9 are driven by currents whose last digit already moves the field that much."
   - **Next action:** not documented
   - **Impact:** 2D magnetostatics: not established: "no answer ends farther from the reference than before"
+- **Item** ([Formulation](../packages/galerkin/magnetostatics.md#formulation)): - Registered, not met: no answer that was right is refused. None of the 3,200 is, but 1 of the 2,663 is, at a ratio of 1e11.
+  - **Cause:** not documented
+  - **Next action:** not documented
+  - **Impact:** 2D magnetostatics: not established: "no answer that was right is refused"
 - **Item** ([Force validation](../packages/galerkin/magnetostatics.md#force-validation)): Case: F3 magnet over a `mu = inf` plane (natural boundary, image); Measured (finest error; last two orders; Richardson): `4.2e-5`; 2.00/2.00; `4.6e-8`; shells `2.0e-7` (difference at the meshes' noise: order clause not met, reported)
   - **Cause:** "difference at the meshes' noise"
   - **Next action:** not documented

@@ -3,10 +3,11 @@
 """Potential problems ``-div(c grad V) = f`` whose coefficient c spans many decades: products of the stiffness and a
 potential from potential differences, and a solve that keeps the potential as a sum of two arrays.
 
-Package-private. Used by galerkin.electrostatics, electrostatics3d, electrostatics3d_open, electric and magnetostatics. ``K V`` as a
-product subtracts numbers of the size ``c |V|`` and loses as many digits as the ratio of the coefficients has.
+Package-private. Used by galerkin.electrostatics, electrostatics3d, electrostatics3d_open, electric and magnetostatics.
+``K V`` as a product subtracts numbers of the size ``c |V|`` and loses as many digits as the ratio of the coefficients has.
 """
 import sys
+from itertools import combinations
 
 import numpy as np
 
@@ -112,46 +113,75 @@ def solve_in_numbers(stiffness, load, held, cache):
     return solution, correction
 
 
-#: solve_refined corrects a solution whose largest net flux of a free node is above START of the fluxes it adds up, and
-#: adds its last correction to one at most SETTLED
-START, SETTLED = 1e-10, 1e-12
+#: solve_refined corrects a solution whose largest net flux of a free node is above START of the fluxes it adds up, or
+#: whose coefficients span more than CONTRAST: a thin layer of the smallest one then carries fluxes that the largest
+#: residual does not show. A corrected solution is at SETTLED or not solved
+START, SETTLED, CONTRAST = 1e-10, 1e-14, 1e8
 
 
-def solve_refined(stiffness, load, nodes, values):
-    """``(parts, relative residual)`` of ``K V = load`` with ``V[nodes] = values``, corrected where it needs it.
+def element_balance(cells, local, size, parts):
+    """``Stiffness.balance`` from the matrices ``local`` (T, m, m) of the elements ``cells`` (T, m).
+
+    An assembled entry has rounded what a small coefficient adds to it next to a large one, and the differences of two
+    close numbers of one part are rounded too. Here neither is: the rounding of each difference is kept (Knuth's
+    two-sum)."""
+    product, magnitude = np.zeros(size), np.zeros(size)
+    for i, j in combinations(range(cells.shape[1]), 2):
+        difference = rest = 0.0
+        for part in parts:
+            a, b = part[cells[:, j]], part[cells[:, i]]
+            change = a - b
+            taken = a - change
+            rest = rest + ((a - (change + taken)) + (taken - b))
+            difference = difference + change
+        flow = local[:, i, j]*(difference + rest)
+        product += np.bincount(cells[:, i], flow, size) - np.bincount(cells[:, j], flow, size)
+        flow = np.abs(flow)
+        magnitude += np.bincount(cells[:, i], flow, size) + np.bincount(cells[:, j], flow, size)
+    return product, magnitude
+
+
+def solve_refined(stiffness, load, nodes, values, contrast, elements):
+    """``parts``, arrays whose sum solves ``K V = load`` with ``V[nodes] = values``, corrected where it needs it, or None
+    when the corrections do not settle. ``contrast`` is the ratio of the largest coefficient to the smallest, and
+    ``elements()`` gives the ``(cells, local)`` of ``element_balance``.
 
     The residual is taken from potential differences: the largest on the free nodes over the largest sum of the
-    magnitudes it adds up. At most START, ``parts`` is the plain solve's array alone, bit for bit. Otherwise
-    ``parts`` is ``(solution, correction)`` as in ``solve_in_numbers``, with as many corrections as the factor needs:
-    each is added so that ``correction`` stays the rounding of ``solution``, and the next residual sees all of both.
-    They end once a correction started from SETTLED, when two in a row did not halve the residual, or after 40."""
+    magnitudes it adds up. At most START, with a contrast of at most CONTRAST, ``parts`` is the plain solve's array
+    alone, bit for bit. Otherwise it is ``(solution, correction)`` as in ``solve_in_numbers``, with the residual element
+    by element and as many corrections as the factor needs: each is added so that ``correction`` stays the rounding of
+    ``solution``, and the next residual sees all of both. They end once a correction started from SETTLED, when two in a
+    row did not halve the residual, or after 40."""
     free = np.ones(len(load), dtype=bool)
     free[nodes] = False
     held, cache = tuple(np.asarray(nodes).tolist()), {}
-    solution = core_solve.scipy_solve_dirichlet(stiffness.numbers, load, {held: values}, factor=True, cache=cache)
 
-    def imbalance(parts):
-        product, magnitude = stiffness.balance(parts)
+    def solve(rates, at_nodes):
+        return core_solve.scipy_solve_dirichlet(stiffness.numbers, rates, {held: at_nodes}, factor=True, cache=cache)
+
+    def imbalance(product, magnitude):
         left, scale = load - product, max(np.max(magnitude + np.abs(load)), np.finfo(float).tiny)
         return left, float(np.max(np.abs(left[free]), initial=0.0)/scale)
 
-    left, relative = imbalance([solution])
-    if relative <= START:
-        return (solution,), relative
+    solution = solve(load, values)
+    if imbalance(*stiffness.balance([solution]))[1] <= START and contrast <= CONTRAST:
+        return (solution,)
+    cells, local = elements()
     correction, best, stalled = np.zeros_like(solution), np.inf, 0
+    left, relative = imbalance(*element_balance(cells, local, len(load), [solution]))
     for _ in range(40):
         started, stalled = relative, 0 if relative <= 0.5*best else stalled + 1
         if not np.isfinite(relative) or stalled == 2:
             break
         best = min(best, relative)
-        change = correction + core_solve.scipy_solve_dirichlet(stiffness.numbers, left, {held: 0.0}, factor=True, cache=cache)
+        change = correction + solve(left, 0.0)
         total = solution + change                    # Knuth's two-sum: total + correction is solution + change exactly
         moved = total - solution
         solution, correction = total, (solution - (total - moved)) + (change - moved)
-        left, relative = imbalance([solution, correction])
+        left, relative = imbalance(*element_balance(cells, local, len(load), [solution, correction]))
         if started <= SETTLED:
             break
-    return (solution, correction), relative
+    return (solution, correction) if relative <= SETTLED else None
 
 
 def solve_in_parts(stiffness, xp, load, held, cache):

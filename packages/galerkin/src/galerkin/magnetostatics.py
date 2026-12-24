@@ -669,16 +669,18 @@ class _System:
         rows = np.repeat(np.arange(self.size), np.diff(self.K.indptr))
         stiffness = Stiffness(CooMatrix(rows, self.K.indices, self.K.data, self.K.shape), what="magnetostatic")
         try:
-            parts, residual = solve_refined(stiffness, load, self.fixed, values)
+            parts = solve_refined(stiffness, load, self.fixed, values, float(self.nu.max()/self.nu.min()), lambda: (
+                self.cells, self.local_matrices if self.space is not None else
+                _element_matrices(self.nodes, self.triangles, self.nu, False)))
         except (RuntimeError, ValueError) as exc:
             raise ValueError("singular or ill-conditioned magnetostatic system") from exc
-        if not (np.all(np.isfinite(parts)) and np.isfinite(residual)):
-            raise ValueError("singular or ill-conditioned magnetostatic system")
-        if residual > 1e-10:
+        if parts is None:
             raise ValueError("magnetostatic solve failed the normalized free residual tolerance: the largest of "
                              f"relative_permeability is {self.nu.max()/self.nu.min():.1e} times the smallest, and next to "
                              "the elements of this mesh double precision cannot resolve both; bring them closer together "
                              "or make thin elements less thin")
+        if not np.all(np.isfinite(parts)):
+            raise ValueError("singular or ill-conditioned magnetostatic system")
         return parts
 
     def solve(self, load):
