@@ -117,8 +117,9 @@ not do. Solve again with the lengths: a warning that stays names what is left. N
 
 ## Results
 
-`run` returns a `DrivenRunResult`: `scattering_parameter` (P × P, S[q, d] the TE10 amplitude at port q
-for unit incidence at port d, ports in document order), `frequency` (Hz), `element_order` and `ports`.
+`run` returns a `DrivenRunResult`: `scattering_parameter` (P × P, S[q, d] the TE10 power wave leaving at port q
+for unit incident power at port d, ports in document order), `frequency` (Hz), `element_order` and `ports`.
+Ports may have different sizes: |S[q, d]|² is a ratio of powers, so S[q, d] = S[d, q] and, without loss, each column adds up to 1.
 The scattering matrix comes from `scattering_matrix_3d`, one factorization for all ports. With
 `results.save_fields` (the default) the driven field of each port in turn is also solved
 (`solve_time_harmonic_electric_field_3d`, one factorization per port): edge line integrals (V) and the

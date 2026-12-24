@@ -10,7 +10,7 @@ the port count, in the document's port order; port 1 when none is named).
 - Mesh check: ``simcase.check_em_driven3d`` on a kept mesh (a face that selects nothing, the size bound).
 - Solving: ``simcase.solve_em_driven3d`` on a server thread. The solver's port checks (a non-square planar
   rectangle in vacuum, inside the single-mode band) are refused at the solve, in the engine's words.
-- Values: the frequency, the element order, the ports, the TE10 scattering matrix S[q, d] (the amplitude at
+- Values: the frequency, the element order, the ports, the TE10 scattering matrix S[q, d] (the power wave at
   port q for unit incidence at port d) as re, im, |S|, 20 log10 |S| dB and the phase in degrees; per driven
   port d its lost power fraction 1 - sum_q |S[q, d]|^2 (a column of S); the largest reciprocity residual
   |S[q, d] - S[d, q]|; and the mesh.

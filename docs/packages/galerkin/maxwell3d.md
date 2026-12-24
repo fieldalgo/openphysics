@@ -43,9 +43,10 @@ E_inc = e10 at the driven port and zero at the others.
 
 The scattering parameters project the tangential field on each port plane onto e10:
 
-P_q = ∫ E_t·e10 dS / (ab/2),  S_qd = P_q − δ_qd.
+P_q = ∫ E_t·e10 dS / (ab/2),  S_qd = (P_q − δ_qd) √(β_q a_q b_q / (β_d a_d b_d)).
 
-The incident amplitude is 1, and the phase reference is each port plane.
+S is normalized to power waves: |S_qd|² is the power leaving at port q over the power incident at port d, so S12 = S21 and, without loss,
+Σ_q |S_qd|² = 1 also between ports of different size. Between equal ports the factor is 1. The incident field amplitude is 1, and the phase reference is each port plane.
 
 The following inputs are refused:
 
