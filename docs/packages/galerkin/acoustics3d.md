@@ -336,11 +336,12 @@ resonance, against the same cut mesh in 80-bit arithmetic with the layers' terms
 
 About 9 % of the solves are left out, because the reference did not settle.
 
-A `MovingFrame` damps its duct, and with the flow resistivities of real absorbers the answers were right before. The mesh turned three times at random gives the
-exact answer again, so the spread is the rounding. On 120 ducts that end in a slab, 10 to 5000 widths long, with 0.01 to 1e5 Pa s/m², at the largest response and 1e-5 and
-1e-3 beside it, pressure and displacement spread by up to 4.3e-6 before (2 of 360 above 1e-6, both at 0.01 Pa s/m²) and by 1.4e-8 now, without a refusal. Of 18 more made afterwards at 0.01 Pa s/m², 1200 to 5000 widths long
-and at the largest response, the worst was 4.7e-5 before and 1.5e-9 now. Right answers keep
-their bits, at 1.5 to 4 % more time. The rounding of the frame's own stiffness is not taken off.
+In a `MovingFrame` the elastic forces come from the strains of the elements in the same way, and the pressure and the displacement are each judged. With the flow
+resistivities of real absorbers the answers were right before; a nearly lossless frame that fills much of a long duct was not. Against the same matrices in exact and
+80-bit arithmetic (300 ducts, 300 to 5000 widths long, 30 to 100 % of them frame, 0.01 to 100 Pa s/m², loss factors 0 to 1e-6, at the largest response and 1e-7, 1e-5 and 1e-3
+beside it) the pressure and the displacement are within 1.1e-8 in all 1189 answers that have a reference, with none refused. With the gas alone corrected, 27 of 579 were
+above 1e-6, up to 1.1e-5, and 21 were refused; without a correction up to 4.7e-5 on ducts that end in a slab. Right answers keep their bits,
+and the time does not change measurably.
 
 `solver="gmres"` keeps its own tolerance and is not corrected: up to 1000 widths it was right to 6e-9 or stopped without a field.
 
