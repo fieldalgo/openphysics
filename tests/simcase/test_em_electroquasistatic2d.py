@@ -991,6 +991,18 @@ def test_the_first_values_of_metal_are_named(floating):
     assert all(abs(abs(r.current[k, top]) / steady - 1) > 0.05 for k in range(named)) and abs(-r.current[0, bottom] / steady - 1) > 0.05
 
 
+@pytest.mark.parametrize("scheme, steps", [("sdirk2", 10), ("sdirk2", 200), ("backward_euler", 10)])
+def test_a_capacitor_with_metal_has_no_current_to_judge(scheme, steps):
+    """Without conductivity the current of the electrode on copper is rounding after the first step; the charge is right from there on."""
+    doc = metal_plate("100 V", np.linspace(0, 0.5, steps + 1), time_integration=scheme)
+    del doc["materials"]["film"]["electrical_conductivity"]
+    r = solve(doc)
+    assert [c for c, _path in codes(r, resolution=True)] == ["W-METAL-START"] and r.time_error < 1e-9
+    charge = 4 * epsilon_0 * 2e-3 / 1e-3 * 100
+    top = r.conductors.index("top")
+    assert np.allclose(r.charge[1:, top], charge, rtol=1e-9) and r.charge[0, top] < 0.5 * charge
+
+
 def test_a_rise_from_zero_has_no_first_peak():
     rise = {"waveform": "table", "time": {"unit": "s", "values": [0, 0.1, 9]}, "values": {"unit": "V", "values": [0, 100, 100]}}
     r = solve(metal_plate(rise, np.linspace(0, 0.5, 11)))
@@ -1021,6 +1033,11 @@ def test_conductors_at_one_potential_are_one_terminal():
     own = solve(rimmed(HARMONIC, {"wire": "2 V", **sides}, frequency=[50]))
     assert abs(own.two_terminal["admittance"][0] / one.two_terminal["admittance"][0] - 1) < 1e-12
     assert own.summary()["frequencies"][0]["two_terminal"]["between"] == ["wire", list(sides)] and "two_terminal_note" not in own.summary()
+    turn = {"amplitude": "1 V", "phase": "360 deg"}
+    near = solve(rimmed(HARMONIC, {"wire": "0 V", **dict.fromkeys(sides, "1 V"), "left": turn}, frequency=[50]))
+    assert [len(names) for names in near.terminals.values()] == [1, 4]
+    apart = solve(rimmed(HARMONIC, {"wire": "0 V", **dict.fromkeys(sides, "1 V"), "left": "1.000001 V"}, frequency=[50]))
+    assert len(apart.terminals) == 3
     more = solve(rimmed(HARMONIC, {"wire": "2 V", **sides, "left": "1 V"}, frequency=[50]))
     assert more.two_terminal is None and "3 different potentials" in more.summary()["two_terminal_note"]
     same = solve(rimmed(HARMONIC, {"wire": "2 V", "rim": "2 V"}, frequency=[50]))
