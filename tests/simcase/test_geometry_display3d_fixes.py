@@ -450,6 +450,7 @@ def _strictly_inside(p, polygon):
     """Whether the point p of doubles is strictly left of every edge of the polygon (n, 2), exactly: in doubles where the sign is
     certain (Shewchuk's first error bound of the orientation determinant), in fractions on the edges where it is not."""
     from fractions import Fraction as F
+    assert np.isfinite(polygon).all() and np.isfinite(p).all()
     a, b = polygon, np.roll(polygon, -1, axis=0)
     left = (b[:, 0] - a[:, 0]) * (p[1] - a[:, 1])
     right = (b[:, 1] - a[:, 1]) * (p[0] - a[:, 0])
