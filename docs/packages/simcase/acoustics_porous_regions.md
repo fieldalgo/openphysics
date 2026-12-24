@@ -87,7 +87,9 @@ slip walls and its backing rigid.
   parameters that look like a wrong unit ([which](../galerkin/porous_acoustics.md#what-the-models-leave-out)). Below 0.0065 m³/kg the model's density is unphysical and the document is
   refused (`E-DOMAIN`). Every frequency of the document is checked, before meshing.
 - `W-POROUS-MESH`: the longest element edge in a porous region is too long for the wave **in the material** at the highest frequency; the message gives the size to use.
-- Acknowledging them: a porous region takes `"accept": {code: reason}` for its `W-POROUS-RANGE` and `W-POROUS-MESH`, and
+- `W-POROUS-FRAME`: a nonzero `outward_normal_velocity` drives a face of a porous region. If that is a wall that vibrates, the frame moves with it and can ring, which neither the rigid nor the limp frame does
+  ([how much it matters](../galerkin/porous_acoustics.md#when-the-frame-matters)). A bare stiff foam at rest can be wrong by up to 0.5 too, **without a warning**: its stiffness is not in the document.
+- Acknowledging them: a porous region takes `"accept": {code: reason}` for its `W-POROUS-RANGE`, `W-POROUS-MESH` and `W-POROUS-FRAME`, and
   `absorption` takes one for `W-ABSORPTION-PLANE-WAVE`, as a quantity's `accept` does. An acknowledged warning is listed
   with its reason, and `--strict` passes it.
 - Refused before meshing: an unknown region; a region also in `narrow_ducts`; a porous material in a region without an entry; a missing or impossible parameter; a `gas` that is no gas; `"wall_model": "resolved"`;

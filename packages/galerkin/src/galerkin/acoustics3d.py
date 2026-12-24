@@ -43,6 +43,8 @@ from itertools import product
 from math import factorial
 from types import MappingProxyType
 
+import warnings
+
 import numpy as np
 import scipy.sparse as sp
 from scipy.sparse.linalg import eigsh, splu
@@ -53,7 +55,8 @@ from ._pivot_check import pivots_accepted as _pivots_accepted
 from ._public import ResultSurface, refuse_tagged_text, refuse_text
 from . import _thermoviscous
 from .core.eigen import arpack_rng
-from .porous_acoustics import region_fluids as _region_fluids
+from .porous_acoustics import (PorousMaterialWarning, lies_on as _lies_on, moving_wall_text as _moving_wall_text,
+                               region_fluids as _region_fluids)
 from ._tetra_materials import refuse_live_3d, region_property
 from ._thermal3d_p2 import assemble as _assemble_p2, unit_stiffness as _p2_unit_stiffness
 from ._thermal3d_p2 import basis as _p2_basis, basis_gradients as _p2_basis_gradients
@@ -570,6 +573,9 @@ def solve_acoustic_pressure_3d(mesh, *, frequency, mass_density, speed_of_sound,
             if len(in_layer):
                 layer_load += _layer_face_load(linear, quad, space_nodes, in_layer, v, setup, omega)
         vel_groups.append((faces, v))
+        for name, (cells, *_fluid) in (fluids or {}).items():
+            if v != 0 and _lies_on(faces[:, :3], linear.tets[cells]):
+                warnings.warn(f"outward_normal_velocity[{tag!r}]: {_moving_wall_text(name)}", PorousMaterialWarning, stacklevel=2)
     b_imp, _ = _boundary(linear, quad, space_nodes, imp_groups)
     _, load = _boundary(linear, quad, space_nodes, vel_groups)
     if pml is not None:
