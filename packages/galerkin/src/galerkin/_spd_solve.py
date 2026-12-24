@@ -644,7 +644,7 @@ class RepeatedSolve:
         A.data = np.ldexp(A.data, -matrix_exponent)
         apply = None if self._build is None else self._setup(matrix_exponent)[0]
         x, converged, _used = pcg(A, np.ldexp(diagonal, -matrix_exponent), np.ldexp(b, -load_exponent),
-                                  iteration_cap(self.unknowns) if self.cap is None else int(self.cap), apply, self.time_budget, rtol)
+                                  iteration_cap(self.unknowns) if self.cap is None else int(self.cap), apply, self.time_budget, rtol=rtol)
         return np.ldexp(x, load_exponent - matrix_exponent) if converged else None
 
     def solve(self, b):
