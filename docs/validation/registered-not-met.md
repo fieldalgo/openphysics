@@ -2808,6 +2808,10 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "The one still off is a matter of its mesh, 0.074 off with the ports 4 gaps farther away. The lengths assume that the discontinuity sends out the same modes when the port moves"
   - **Next action:** "solve again, and a warning that stays names what is left"
   - **Impact:** Axisymmetric electromagnetic documents (`em.eddy_current_axisymmetric`, `em.tm0_axisymmetric`): not established: "4 still warn, 1 is 0.065 off"
+- **Item** ([TM0 ports (`em.tm0_axisymmetric`)](../packages/simcase/em_axisymmetric.md#tm0-ports-emtm0_axisymmetric)): On 200 documents before these, 1 of 23 errors above 0.05 was silent, at 0.052, and 3 of 53 still warned at the size to try (**registered, not met**). The size then took the error to fall as h²; at the right-angled edge of a step it falls as h^(4/3), and the size now follows that.
+  - **Cause:** "The size then took the error to fall as h²"
+  - **Next action:** "at the right-angled edge of a step it falls as h^(4/3), and the size now follows that"
+  - **Impact:** Axisymmetric electromagnetic documents (`em.eddy_current_axisymmetric`, `em.tm0_axisymmetric`): not established: "3 of 53 still warned at the size to try"
 - **Item** ([Measured](../packages/simcase/em_axisymmetric.md#measured)): Check: D2 unchanged; Measured: `slot_table.json` keeps every earlier line in order, its header's kinds map gains the two kinds (the registered wording, "only added lines", is not met for the header line); the 35 earlier examples, run with `python -m simcase run` on the base and on this change: the same output files (the two new examples add theirs); every file identical after removing wall times and the output path; byte for byte, every file is identical except those that also differ between two runs of the base, and two `log.txt` files (`hadley_rib`, `vector_slab`) whose only difference is a wall time that two base runs happened to print alike (registered, not met in letter for those two files)
   - **Cause:** not documented
   - **Next action:** not documented
@@ -2919,6 +2923,10 @@ workflow and fails when this page and the documentation disagree in either direc
 
 ### [em_transient_eddy3d.md](../packages/simcase/em_transient_eddy3d.md)
 
+- **Item** ([Is the time step short enough?](../packages/simcase/em_transient_eddy3d.md#is-the-time-step-short-enough)): An earlier form of the rule counted a wire's voltage by its inside alone and missed 4 of 28 on its own 60 documents (**registered, not met**); the table is of the corrected rule on new ones.
+  - **Cause:** "An earlier form of the rule counted a wire's voltage by its inside alone"
+  - **Next action:** "the table is of the corrected rule on new ones"
+  - **Impact:** 3D transient eddy currents (`em.transient_eddy3d`): not established: "missed 4 of 28 on its own 60 documents"
 - **Item** ([Saturable iron: validation](../packages/simcase/em_transient_eddy3d.md#saturable-iron-validation)): Check: S4; Case: the two linear examples before and after; Threshold: arrays SHA-256 equal; summary: the old keys plus two, old values unchanged; Measured: arrays equal; **registered, not met** on the summary: `defaults_applied` lists `backward_euler_steps: 1` and the rod-step example, itself a 10 A current step from rest, now carries `W-CURRENT-STEP`; every other value is unchanged
   - **Cause:** "`defaults_applied` lists `backward_euler_steps: 1` and the rod-step example, itself a 10 A current step from rest, now carries `W-CURRENT-STEP`"
   - **Next action:** not documented
