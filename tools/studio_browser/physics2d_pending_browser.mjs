@@ -17,6 +17,9 @@
 //               run uses it (the strain energy changes, the result is not out of date) and the page says so.
 //  E6 cancel    Cancel pressed before the server has answered Run (its answer held 1.5 s): the run is cancelled and
 //               keeps no record. Before the fix the press was dropped and the run completed.
+//  E7 units     the Plates and shells page, an example opened and Run pressed with nothing typed: it runs, says nothing
+//               was applied first and submits no form. Before the fix a units menu showing its first entry ("—") was
+//               taken for text typed and not applied, and its form was sent as a page request.
 // It writes report.json and screenshots to out-dir and exits non-zero if a check fails.
 import {createRequire} from 'node:module';
 import {mkdir, writeFile} from 'node:fs/promises';
@@ -131,6 +134,23 @@ try {
     const e6 = {status: await status(cp), rows: !!(await cp.$('[data-p2d-row="left"]')), errors: cs.pageErrors};
     record('E6 cancel', /cancelled/i.test(e6.status) && !/complete/.test(e6.status) && !e6.rows && !cs.pageErrors.length, e6);
     await cp.close();
+  }
+  // E7: a menu that shows its first entry holds nothing typed
+  {
+    const sp = await browser.newPage({viewport: {width: 1440, height: 900}});
+    await sp.addInitScript(() => { window.__csp = []; document.addEventListener('securitypolicyviolation', e => window.__csp.push(e.violatedDirective)); });
+    const errs = []; sp.on('pageerror', e => errs.push(String(e)));
+    await sp.goto(base + '/workspace'); await sp.waitForSelector('[data-template="plates-shells"]'); await sp.click('[data-template="plates-shells"]');
+    await sp.waitForSelector('[data-shell-example] option[value="1"]', {state: 'attached', timeout: 30000});
+    await sp.selectOption('[data-shell-example]', '0'); await settle(sp, 800);
+    const units = !!(await sp.$('form[data-shell-units]'));
+    await sp.click('[data-shell-run]', {noWaitAfter: true, timeout: 10000}).catch(e => errs.push(String(e).slice(0, 120)));
+    await sp.waitForSelector('[data-shell-canvas]', {timeout: 180000}).catch(() => {});
+    await settle(sp, 600);
+    const e7 = {units, canvas: !!(await sp.$('[data-shell-canvas]')), status: await sp.evaluate(() => document.querySelector('[data-shell-status]')?.textContent ?? ''),
+      messages: await sp.evaluate(() => document.getElementById('file-status')?.textContent ?? ''), csp: await sp.evaluate(() => window.__csp), errs};
+    record('E7 units', e7.units && e7.canvas && !/Applied first/.test(e7.status + e7.messages) && !e7.csp.length && !errs.length, e7);
+    await sp.close();
   }
   record('no console errors', !seen.console.length && !seen.pageErrors.length, {console: seen.console, pageErrors: seen.pageErrors});
   await page.screenshot({path: join(out, 'pending-1440.png')});
