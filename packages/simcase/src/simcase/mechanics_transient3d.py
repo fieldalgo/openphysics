@@ -263,6 +263,7 @@ def _solve(doc, heat_doc, mesh, route, built, t_mesh, verbose):
                f"tetrahedron {int(t)}"]
     if result.fatigue is not None:
         printed.append(result.fatigue.line())
+    printed += m3.rounding_lines(m3.rounding_summary(result.solids))
     from .thermal import log_lines_03
     result.log = log_lines_03(doc, printed)
     if verbose:
@@ -386,6 +387,7 @@ class TransientThermoelastic3DRunResult:
         free[arrays["prescribed_node_ids"], arrays["prescribed_components"]] = False
         residual = np.stack([np.abs(np.asarray(s.residual_force))[free].max(initial=0.0) for s in self.solids])
         result["maximum_residual_force"] = ta(residual.tolist(), "maximum_residual_force")
+        result["rounding"] = m3.rounding_summary(self.solids)
         result["mechanical_reaction_sign"] = m3.REACTION_SIGN
         if self.fatigue is not None:
             result["fatigue"] = self.fatigue.summary(doc, self.mesh, np.asarray(self.time))

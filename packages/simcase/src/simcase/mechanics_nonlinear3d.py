@@ -1311,7 +1311,8 @@ def _solve_contact(doc, mesh, route, built, t_mesh, verbose):
     forces = ", ".join(f"{pair} {np.linalg.norm(c.contact_force):.12g} N"
                        for pair, c in zip(p["contact"], solved.contact))
     printed = [doc.summary(), f"active-set iterations {solved.iterations}; contact force {forces}; "
-                              f"maximum_displacement {result.maximum_displacement:.12g} m"]
+                              f"maximum_displacement {result.maximum_displacement:.12g} m",
+               *m3.rounding_lines(m3.rounding_summary([]))]
     from .thermal import log_lines_03
     result.log = log_lines_03(doc, printed)
     if verbose:
@@ -1359,7 +1360,8 @@ def _solve_friction(doc, mesh, route, built, t_mesh, verbose):
     forces = ", ".join(f"{pair} {np.linalg.norm(c.contact_force):.12g} N" for pair, c in zip(p["contact"], last.contact))
     printed = [doc.summary(), f"load factors {len(factors)}; Newton iterations "
                               f"{[int(s.iterations) for s in solved.steps]}; contact force at the end {forces}; "
-                              f"maximum_displacement {result.maximum_displacement:.12g} m"]
+                              f"maximum_displacement {result.maximum_displacement:.12g} m",
+               *m3.rounding_lines(m3.rounding_summary([]))]
     from .thermal import log_lines_03
     result.log = log_lines_03(doc, printed)
     if verbose:
@@ -1814,6 +1816,7 @@ class Contact3DRunResult(_NonlinearResult):
         s = self.solid
         result["force_imbalance"] = ta((s.applied_force + s.reaction_force + s.contact_force).sum(axis=0),
                                        "force_imbalance")
+        result["rounding"] = m3.rounding_summary([])            # the contact solves make no estimate
         pairs = {}
         for (pair, entry), c, pr in zip(p["contact"].items(), self.engine.contact, self.pairs):
             pressure = np.asarray(c.contact_pressure, dtype=float)
@@ -1918,6 +1921,7 @@ class FrictionalContact3DRunResult(Contact3DRunResult):
         s = self.solid
         result["force_imbalance"] = ta((s.applied_force + s.reaction_force + s.contact_force).sum(axis=0),
                                        "force_imbalance")
+        result["rounding"] = m3.rounding_summary([])            # the contact solves make no estimate
         mu = friction_coefficients(p)
         pairs = {}
         for (pair, entry), c, pr, coefficient in zip(p["contact"].items(), self.contact, self.pairs, mu):

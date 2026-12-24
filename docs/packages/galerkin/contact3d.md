@@ -162,6 +162,10 @@ It also has `contact`, one `ContactSurface3DResult` per pair, and:
   `ContactPressureWarning` and less than 1 `CoarseContactWarning`, so refine both bodies to a depth of half the contact width, not only
   their surfaces. The count takes the coarser of the two surfaces when the master is elastic. Neither count sees bending or other deformation elsewhere in the bodies, which can put the force further off.
   Flat contact in which every slave node is active is never reported. No warning does not mean a converged force: compare two meshes.
+- **Rounding in a slender body is neither corrected nor reported.** `solve_elasticity_3d` does both
+  ([rounding in slender bodies](elasticity3d.md#rounding-in-slender-bodies)); the contact solves do not. Cantilevers of 40 cells
+  under their own weight, the contact open, differed from it by up to 7.6e-6 of the deflection at a length/thickness of
+  1000 and 1.4e-2 at 50,000 (Poisson ratio 0.49; 4.7e-7 and 1.1e-3 at 0.3; two OpenBLAS kernels).
 - With `linear_solver="direct"` the memory of the factorization grows fast in 3D:
   about 1.8 GB for 45,000 free unknowns on the machine of the validation below.
 - **The peak contact pressure converges slowly** (post hoc measurement, not a
