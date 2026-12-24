@@ -74,6 +74,7 @@ import {waveOf,addWave,removeWave,isWaveRecord,STRINGS as WAVE_STRINGS,DRIVEN,IN
  STOKES3D,NAVIER_STOKES3D,isFlowKind,setFlowVelocity,setFlowType} from './workspace-model3d-wave.mjs';   // 3D flow
 // X1: explicit dynamics (no heat; physics.solid) and its runs, which answer one output time at a time
 import {legendOf,withCutUnit} from './workspace-model3d-legend.mjs';
+import {drawPanel} from './workspace-keep-field.mjs';
 import {EXPLICIT,explicitOf,isExplicitRecord,addExplicit,removeExplicit,explicitForm,deleteExplicit,setExplicitValue,setExplicitTimes,
  costText as explicitCostText,outputTimes,shownOutput,keptStep,keptText,timeLabel as explicitTimeLabel,quantitiesOf as exQuantitiesOf,
  fromRecord as exFromRecord,explicitSurface,scaleText as exScaleText,explicitValueRows,historyGraphs,warningRows as exWarningRows,stoppedBanner,stopNotice as exStopNotice,
@@ -2128,7 +2129,7 @@ export function createModel3dView(ctx){
    `<span class="sequence-empty">${esc(studyRow(doc).label)}: Run meshes the component and solves ${esc(solvedPhysics(doc))}${isTransient(doc)?' at every study time':''}.</span>`;   // T1
   followNode();
   drawTree();
-  const inspector=$('inspector');inspector.innerHTML=settings();bindSettings(inspector);
+  const inspector=$('inspector');drawPanel(inspector,`${page}/${selection}/${title}`,()=>{inspector.innerHTML=settings();bindSettings(inspector);},()=>{if(shown)ctx.render();});
   const host=$('canvas');
   if(page==='Applications')ctx.applications(host);
   else if(page==='Compare')comparePage(host);
