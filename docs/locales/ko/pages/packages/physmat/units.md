@@ -268,7 +268,7 @@ error E-UNIT-NOT-ACCEPTED at physics.solid.conditions.bore.gauge_pressure
 가리키는 경고에 닿지 않는 `accept`의 `I-ACCEPT-UNUSED`,
 전기화학 문서의 `W-NEGATIVE-CONCENTRATION`, `W-STEP-HALVES-DISAGREE`, `I-FIRST-STEP-RESTARTED`, 골조 문서의 `I-NODE-ON-MEMBER`, `W-NODE-ON-MEMBER`, `W-FRAME-SUBDIVISION`,
 `mechanics.finite_strain_plasticity3d`의 `E-PATH-STOPPED`, `W-P1-LOCKING`, `W-MEAN-DILATATION-SOFT`,
-`mechanics.response_spectrum3d`와 `mechanics.random_vibration3d`의 `W-MODES-INCOMPLETE`, 앞 유형의 `W-CLOSE-MODES`,
+`mechanics.response_spectrum3d`와 `mechanics.random_vibration3d`의 `W-MODES-INCOMPLETE`, 앞 유형의 `W-CLOSE-MODES`와 `W-RIGID-MODES`,
 `results.fatigue`의 `W-FATIGUE-UNBOUNDED`와 `W-FATIGUE-SIGN`, `simcase validate`의 `W-MESHER-MISSING`, 준정전 종류의 `W-CHARGE-REVERSAL`·`W-QUASISTATIC`·`W-WAVEFORM-SAMPLING`·`W-POTENTIAL-JUMP`,
 `mechanics.state_space3d`의 `W-FREQUENCY-ROUNDING`, `W-MODEL-ERROR`, `W-NO-EFFECT`(이 유형은 `W-P1-LOCKING`도 냄), 유동 문서의 `W-LAMINAR-LIMIT`, `W-PRESCRIBED-FLOW`, `I-CORNER-MAXIMA`, `mechanics.elasticity2d` 모서리 균열의 `W-CRACK-GRID`와 `W-CRACK-FACES-OVERLAP`,
 `em.transient_eddy2d`와 `em.transient_eddy3d`의 `W-CURRENT-STEP`, 3D 와전류 문서의 `W-SKIN-DEPTH`, `thermal.phase_change2d`의 `W-PHASE-STEP`, `thermal.transient2d`와 `thermal.transient3d`의 `W-TRANSIENT-OVERSHOOT`와 `W-TIME-STEP`(뒤의 것은 `results.fatigue`도), `thermal.steady2d`와 `thermal.steady3d`의 `W-SOURCE-RESOLUTION`과 `W-CONDUCTIVITY-RESOLUTION`, `species.transport2d`의 `W-CONCENTRATION-LAYER`·`W-CONCENTRATION-RANGE`·

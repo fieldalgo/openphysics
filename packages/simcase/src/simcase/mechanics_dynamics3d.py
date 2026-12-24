@@ -78,11 +78,12 @@ CIRCULAR_WHIRL = 0.95
 #: the two transverse moments of inertia of an ``axisymmetric_rotor`` agree within this fraction
 INERTIA_TOLERANCE = 0.01
 #: a largest value that another choice of the analysis would change by more than this is reported: the missing mass where
-#: the spectrum is still amplified (W-MODES-INCOMPLETE), or SRSS of close modes
+#: the spectrum is still amplified (W-MODES-INCOMPLETE), SRSS of close modes, and the combination of rigid modes
 CHANGE = 0.05
 #: the same for the quasi-static response of the modes a random vibration leaves out, an estimate: a margin below CHANGE
 MISSING_MODE_CHANGE = 0.04
 CLOSE_MODES = "W-CLOSE-MODES"
+RIGID_MODES = "W-RIGID-MODES"
 AXES = ("x", "y", "z")
 _XYZ = list(AXES)
 _T = list(m3._T)
@@ -704,6 +705,15 @@ def _warn_combination(doc, response, spectrum):
         _warn(doc, CLOSE_MODES, "combination",
               f"natural frequencies lie close together, and \"srss\" takes their peaks as unrelated: \"cqc\" changes a "
               f"largest displacement, stress or base shear by {_percent(found.close_modes_change)}. Use \"cqc\"")
+    if (found.rigid_range_change or 0) > CHANGE:
+        _warn(doc, RIGID_MODES, "combination",
+              f"{found.rigid_modes} of the {count} modes lie where the spectrum has come down to the zero-period acceleration: "
+              "they move with the base and their peaks come together, but the combination takes them as unrelated. Added "
+              f"with their signs they change a largest displacement, stress or base shear by "
+              f"{_percent(found.rigid_range_change)}. "
+              + ("Every mode is there: the peak is the static answer under the zero-period acceleration "
+                 "(mechanics.elasticity3d with body_force_density)" if found.rigid_modes == count else
+                 "Ask only the modes below that range and give zero_period_acceleration"))
 
 
 def _percent(change):

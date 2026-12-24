@@ -172,8 +172,14 @@ class CombinationChecks:
     missing_mass_change: float | None
     #: CQC instead of SRSS
     close_modes_change: float | None
+    #: the modes of the rigid range, and the missing mass, added with their signs
+    rigid_range_change: float | None
+    #: how many modes lie in the rigid range
+    rigid_modes: int
 
 
+#: a mode is rigid when the spectrum stays within this factor of the zero-period acceleration from its frequency on
+_RIGID_FACTOR = 1.05
 #: a direction of displacement or base shear below this share of the largest is not compared
 _DIRECTION_SHARE = 0.2
 
@@ -198,6 +204,9 @@ def combination_checks(response, *, spectrum):
       zero-period acceleration a0, their response can be larger than the correction by that factor (upper bound).
       Only with a0 > 0.
     - Close modes: SRSS against CQC of the same modes. Only for an SRSS result.
+    - Rigid range: modes above which the spectrum stays within 5 % of a0 (of the last breakpoint when a0 is absent or 0
+      and the spectrum ends flat) move with the base and together, so their responses and the missing mass add with their
+      signs, and by SRSS to the other modes. Only with two or more contributions in that range.
 
     The result is not changed. The forces of the modes are compared as base shear, displacement and stress.
     """
@@ -231,7 +240,18 @@ def combination_checks(response, *, spectrum):
             other = [np.sqrt(c ** 2 + r ** 2) for c, r in zip(other, rest)]
         close = _largest_change(other, combined)
 
-    return CombinationChecks(missing, close)
+    level = a0 or (float(values[-1]) if abs(values[-2] / values[-1] - 1) <= _RIGID_FACTOR - 1 else None)
+    rigid, change = np.zeros(len(response.natural_frequency), dtype=bool), None
+    if level:
+        rigid = np.array([highest_from(float(f)) <= _RIGID_FACTOR * level for f in response.natural_frequency])
+        if rigid.sum() + bool(a0) >= 2:
+            other = []
+            for k, m in enumerate(modal):
+                together = m[rigid].sum(axis=0) + (rest[k] if a0 else 0.0)
+                apart = _combine(m[~rigid], None if response.combination == "srss" else rho[np.ix_(~rigid, ~rigid)])
+                other.append(np.sqrt(together ** 2 + apart ** 2))
+            change = _largest_change(other, combined)
+    return CombinationChecks(missing, close, change, int(rigid.sum()))
 
 
 def combine_modal_responses(values, *, frequency, modal_damping_ratio, combination):

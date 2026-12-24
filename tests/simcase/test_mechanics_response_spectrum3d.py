@@ -238,7 +238,8 @@ def test_w1_missing_mass_without_a_correction_is_reported(shipped, tmp_path, cap
     assert main(["run", str(model), "-q", "--strict", "-o", str(tmp_path / "a")]) == 3
     assert "W-MODES-INCOMPLETE" in capsys.readouterr().err
     data["physics"]["quake"]["accept"] = {"W-MODES-INCOMPLETE": "the first mode is the one of interest",
-                                            "W-P1-LOCKING": "one element through: this test is about the modes"}
+                                            "W-P1-LOCKING": "one element through: this test is about the modes",
+                                            "W-RIGID-MODES": "every mode is above 1/0.03 s"}
     model.write_text(json.dumps(data), encoding="utf-8")
     assert main(["run", str(model), "-q", "--strict", "-o", str(tmp_path / "b")]) == 0
 
