@@ -175,9 +175,8 @@ INTERVAL_NOTE = ("the interval counts the data's noise only; mesh and time-step 
 
 _SPEC_KEYS = {"model", "parameters", "data", "level", "absolute_sigma", "jacobian", "starts", "max_evaluations",
               "tolerance", "max_nodes", "curves", "left_out", "accept"}
-_CURVE_KEYS = {"name", "model", "case", "data", "sigma", "weight", "parameters", "left_out"}
+_CURVE_KEYS = {"name", "model", "case", "data", "sigma", "weight", "parameters", "left_out", "accept"}
 _LEFT_KEYS = {"row", "reason"}
-_ACCEPT_KEYS = {"code", "curve", "reason"}
 _PARAMETER_KEYS = {"name", "path", "lower", "upper", "start"}
 _ROW_KEYS = {"name", "result", "value", "unit", "sigma"}
 _CSV_KEYS = {"csv", "result"}
@@ -2780,7 +2779,7 @@ def _prepare(spec, model, workers=None):
         _case_conflicts(spec, curves, parameters)
     rows = [r for cv in curves for r in cv.rows]
     settings = _settings(spec, parameters, rows, sum(len(cv.takes) + 1 for cv in curves))
-    settings["accept"] = _accept(spec.get("accept"), curves, "curves" in spec)
+    settings["accept"] = _accept(spec, curves, "curves" in spec)
     jac = _curve_jacobian(spec, curves)
     return spec, curves, parameters, rows, settings, jac, max_nodes, warnings
 
@@ -2803,32 +2802,36 @@ def _strict_models(m) -> None:
                        "acknowledge them with accept in the document, or fit without strict", STRICT_CODE)
 
 
-def _accept(entries, curves: list, several: bool) -> dict:
-    """{curve name, or None for every curve: reason} of the spec's ``accept`` list: the fit's own warnings it
-    acknowledges (W-FIT-CORRELATED only; amendment 1 of the correlated-residuals study, item 2)."""
-    if entries is None:
-        return {}
-    _require(entries, list, "accept", "a list of {\"code\", \"curve\", \"reason\"}")
-    names = [cv.name for cv in curves]
-    out: dict = {}
-    for k, entry in enumerate(entries):
-        at = f"accept[{k}]"
-        _require(entry, dict, at, "an object {\"code\", \"curve\", \"reason\"}")
-        _keys(entry, _ACCEPT_KEYS, at)
-        code = entry.get("code")
+def _accept_map(entry, at: str) -> str | None:
+    """The reason of one ``accept`` mapping, in the shared form of a physics entry's ``accept``: ``{code: reason}``."""
+    if entry is None:
+        return None
+    _require(entry, dict, at, f"{{code: reason}}, as a physics entry's accept: {{\"{SERIAL_CODE}\": \"why\"}}")
+    for code in entry:
         if code != SERIAL_CODE:
-            raise FitError(f"{at}.code", f"the fit acknowledges only {SERIAL_CODE}; got {code!r} (a document run's "
-                                         "warning is acknowledged with accept in the document)")
-        reason = entry.get("reason")
-        if not isinstance(reason, str) or not reason.strip() or len(reason) > MAX_REASON:
-            raise FitError(f"{at}.reason", f"must say why, in 1 to {MAX_REASON} characters")
-        curve = entry.get("curve")
-        if curve is not None and (not several or curve not in names):
-            raise FitError(f"{at}.curve", f"{curve!r} is not a curve of the spec" if several else
-                           "names a curve, and this spec has none (leave curve out)")
-        if curve in out:
-            raise FitError(at, "acknowledges the same curve twice")
-        out[curve] = reason
+            raise FitError(f"{at}.{code}", f"the fit acknowledges only {SERIAL_CODE}; got {code!r} (a document "
+                                           "run's warning is acknowledged with accept in the document)")
+    reason = entry.get(SERIAL_CODE)
+    if reason is None:
+        return None
+    if not isinstance(reason, str) or not reason.strip() or len(reason) > MAX_REASON:
+        raise FitError(f"{at}.{SERIAL_CODE}", f"must say why, in 1 to {MAX_REASON} characters")
+    return reason
+
+
+def _accept(spec: dict, curves: list, several: bool) -> dict:
+    """{curve name, or None for every curve: reason}: the fit's own warning it acknowledges (W-FIT-CORRELATED only),
+    from the spec's ``accept`` (every curve) and, with several curves, each curve's own ``accept``. Both take the
+    shared form of a physics entry's ``accept``, ``{code: reason}``."""
+    out: dict = {}
+    reason = _accept_map(spec.get("accept"), "accept")
+    if reason is not None:
+        out[None] = reason
+    if several:
+        for c, (cv, entry) in enumerate(zip(curves, spec["curves"])):
+            reason = _accept_map(entry.get("accept"), f"curves[{c}].accept")
+            if reason is not None:
+                out[cv.name] = reason
     return out
 
 
