@@ -53,11 +53,13 @@ import warnings
 
 import numpy as np
 import scipy.sparse as sp
+from scipy.sparse.csgraph import connected_components
 from scipy.sparse.linalg import eigsh, splu
 
 from ._acoustics3d_common import P2_UNIT_MASS as _P2_UNIT_MASS, boundary_matrices as _boundary
 from ._acoustics3d_common import complex_value as _complex_value, face_areas as _face_areas, space as _space
-from ._interior_interfaces3d import Jumps as _Jumps, cut as _cut
+from ._interior_interfaces3d import Jumps as _Jumps, cut as _cut, interior_tag_faces as _interior_tag_faces
+from ._mhd_ordering import elimination_order as _elimination_order
 from . import _moving_frame3d
 from ._moving_frame3d import cost as moving_frame_cost
 from ._pivot_check import pivots_accepted as _pivots_accepted
@@ -74,10 +76,12 @@ from ._thermal3d_p2 import assemble as _assemble_p2, unit_stiffness as _p2_unit_
 from ._thermal3d_p2 import basis as _p2_basis, basis_gradients as _p2_basis_gradients
 from .assembly3d import assemble_mass_3d as _assemble_mass_3d, assemble_stiffness_3d as _assemble_stiffness_3d
 from .core.checks import refuse_live
+from .mesh3d import face_owners
 from .core.tets import tet_gradients as _tet_gradients
 
 __all__ = ["AcousticPressure3DResult", "AcousticModes3DResult", "AcousticTransient3DResult", "PMLBox", "NarrowDuct",
-           "solve_acoustic_pressure_3d", "solve_acoustic_modes_3d", "solve_acoustic_transient_3d"]
+           "solve_acoustic_pressure_3d", "solve_acoustic_modes_3d", "solve_acoustic_transient_3d",
+           "AcousticSample3DResult", "solve_acoustic_sample_3d", "hemisphere_directions"]
 
 @dataclass(frozen=True, eq=False)
 class AcousticPressure3DResult(ResultSurface):
@@ -108,6 +112,25 @@ class AcousticPressure3DResult(ResultSurface):
     BASIS = "3d"
     UNITS = MappingProxyType({"acoustic_pressure": "Pa", "porous_dissipation": "W", "interior_impedance_dissipation": "W",
                               "interior_transfer_impedance": "Pa s/m", "frame_displacement": "m", "frame_dissipation": "W"})
+
+
+@dataclass(frozen=True, eq=False)
+class AcousticSample3DResult(ResultSurface):
+    """A sample before a hard floor under plane waves of 1 Pa, one per row of ``direction`` (D, 3), the unit vectors of travel.
+
+    equivalent_absorption_area (D,) m^2: the absorbed power over the intensity of the wave. Over the sample's area times the cosine of the
+    angle from the floor's normal it is the absorption coefficient. scattering_area (D,) m^2: the power that the sample sends off, beside what the
+    floor alone would return, over the intensity. acoustic_pressure (D, N) Pa: the total at the mesh's nodes, nan in the absorbing layer; with
+    interior_impedances the nodes on them are doubled, and node_origin (N,) is the mesh's node behind each. floor_normal (3,) points into the gas."""
+    direction: np.ndarray
+    equivalent_absorption_area: np.ndarray
+    scattering_area: np.ndarray
+    acoustic_pressure: np.ndarray
+    floor_normal: np.ndarray
+    node_origin: np.ndarray = None
+
+    BASIS = "3d"
+    UNITS = MappingProxyType({"equivalent_absorption_area": "m^2", "scattering_area": "m^2", "acoustic_pressure": "Pa"})
 
 
 @dataclass(frozen=True, eq=False)
@@ -883,6 +906,253 @@ def solve_acoustic_pressure_3d(mesh, *, frequency, mass_density, speed_of_sound,
     p.flags.writeable = False
     return AcousticPressure3DResult(acoustic_pressure=p, porous_dissipation=0.0 if fluids is None else
                                     _porous_dissipation(linear, quad, fluids, p, omega))
+
+
+def hemisphere_directions(*, floor_normal, polar_count, azimuth_count, quarter=False):
+    """``(directions (D, 3), weights (D,))`` of plane waves from every side onto a floor whose normal points into the gas.
+
+    The weighted sum of ``equivalent_absorption_area`` over them is the absorption area in a diffuse field, (1/pi) times the integral over the
+    half space; divided by the sample's area it is the random-incidence absorption coefficient. ``polar_count`` angles from the normal are Gauss
+    points, ``azimuth_count`` angles about it equal steps. ``quarter`` takes one quarter of them, for a sample with two planes of symmetry that
+    hold the normal and the coordinate axes."""
+    normal = _real_vector(floor_normal, "floor_normal")
+    if not np.linalg.norm(normal):
+        raise ValueError("floor_normal must not be zero")
+    normal = normal / np.linalg.norm(normal)
+    for name, value in (("polar_count", polar_count), ("azimuth_count", azimuth_count)):
+        refuse_text(name, value)
+        if isinstance(value, (bool, np.bool_)) or not isinstance(value, (int, np.integer)) or value < 1:
+            raise ValueError(f"{name} must be a positive integer")
+    one = np.eye(3)[np.argmin(np.abs(normal))]
+    one = one - normal * (one @ normal)
+    one /= np.linalg.norm(one)
+    two = np.cross(normal, one)
+    x, w = np.polynomial.legendre.leggauss(polar_count)
+    theta, span = (x + 1) * np.pi / 4, 2 * np.pi / (4 if quarter else 1)
+    phi = (np.arange(azimuth_count) + 0.5) * span / azimuth_count
+    theta, phi = (a.ravel() for a in np.meshgrid(theta, phi, indexing="ij"))
+    weight = np.repeat(w, azimuth_count) * np.pi / 4 * np.sin(theta) * 2 / azimuth_count
+    along = np.cos(phi)[:, None] * one + np.sin(phi)[:, None] * two
+    return np.sin(theta)[:, None] * along - np.cos(theta)[:, None] * normal, weight
+
+
+def _enclosed(linear, faces, setup):
+    """(T,) bool: the cells inside the surface ``faces``, which has to close them off."""
+    name = "enclosing_surface"
+    slots, count = face_owners(linear.tets, linear.num_nodes, faces)
+    if np.any(count != 2):
+        raise ValueError(f"{name}: it holds faces that do not lie between two tetrahedra")
+    every, both = linear.faces()
+    pairs = every[both == 2]
+    held = np.isin(_face_keys(pairs, linear.num_nodes), _face_keys(faces, linear.num_nodes))
+    owners = face_owners(linear.tets, linear.num_nodes, pairs[~held])[0] // 4
+    size = len(linear.tets)
+    label = connected_components(sp.coo_matrix((np.ones(len(owners)), owners.T), shape=(size, size)), directed=False)[1]
+    beyond = np.any(_outside(linear.nodes[linear.tets].mean(axis=1), setup), axis=1)
+    inside = ~np.isin(label, label[beyond])
+    if not inside.any():
+        raise ValueError(f"{name}: it does not close anything off from the gas around it: it has to reach the hard floor all along its rim")
+    if np.any(inside[slots[:, 0] // 4] == inside[slots[:, 1] // 4]):
+        raise ValueError(f"{name}: some of its faces have the same gas on both sides")
+    return inside
+
+
+def _face_keys(faces, size):
+    faces = np.sort(faces, axis=1).astype(object if size > 2_000_000 else np.int64)
+    return faces[:, 0] * size * size + faces[:, 1] * size + faces[:, 2]
+
+
+def _floor(linear, inside, travel, setup):
+    """``(normal into the gas, a point)`` of the hard floor that the gas outside the surface touches: of its hard faces, those that the waves
+    ``travel`` meet, which have to lie in one plane. The others hold every direction, as a plane of symmetry or the side of a slab does."""
+    _lower, _upper, _, sigma, tol = setup
+    every, both = linear.faces()
+    walls = every[both == 1]
+    walls = walls[~inside[face_owners(linear.tets, linear.num_nodes, walls)[0].max(axis=1) // 4]]
+    p = linear.nodes[walls]
+    low, high = linear.nodes.min(axis=0), linear.nodes.max(axis=0)
+    ends = np.zeros(len(walls), dtype=bool)                                # the far side of the absorbing layer
+    for axis in range(3):
+        for end, at in enumerate((low, high)):
+            if sigma[axis, end] > 0:
+                ends |= np.all(np.abs(p[:, :, axis] - at[axis]) <= tol, axis=1)
+    p = p[~ends]
+    n = np.cross(p[:, 1] - p[:, 0], p[:, 2] - p[:, 0])
+    size = np.linalg.norm(n, axis=1)
+    n = n / size[:, None]
+    met = np.abs(n @ travel.T).max(axis=1) > 1e-9 if len(n) else np.zeros(0, dtype=bool)
+    if not met.any():
+        raise ValueError("direction: the waves meet no hard floor in the gas outside enclosing_surface; a sample in free space is not covered")
+    p, n, size = p[met], n[met], size[met]
+    middle = p.mean(axis=1)
+    # the plane with the most area is the floor
+    same = lambda i: (np.abs(np.abs(n @ n[i]) - 1) < 1e-9) & (np.abs((middle - middle[i]) @ n[i]) <= tol)
+    left, best = np.ones(len(n), dtype=bool), None
+    while left.any():
+        i = np.flatnonzero(left)[0]
+        plane = same(i)
+        if best is None or size[plane].sum() > size[best].sum():
+            best = plane
+        left &= ~plane
+    if not best.all():
+        raise ValueError(f"the gas outside enclosing_surface touches a hard face at {np.round(middle[~best][0], 6).tolist()} that is not the floor, and a "
+                         "direction does not lie in it, so the wave would be sent back there: use a PML on that side, or directions along the face")
+    i = np.flatnonzero(best)[0]
+    normal, point = n[i], middle[i]
+    above = (linear.nodes[linear.tets[~inside]].mean(axis=1) - point) @ normal
+    if above.mean() < 0:
+        normal, above = -normal, -above
+    if np.any(above < 0):
+        raise ValueError("there is gas outside enclosing_surface on both sides of the plane of the hard floor")
+    return normal, point
+
+
+def solve_acoustic_sample_3d(mesh, *, frequency, mass_density, speed_of_sound, direction, enclosing_surface, pml, porous_regions=None,
+                             interior_impedances=None):
+    """What a sample flush in a hard floor, or lying on one, absorbs of plane waves from given directions (exp(-i omega t)).
+
+    frequency (Hz), mass_density (kg/m^3) and speed_of_sound (m/s) of the gas, one of each. direction: (3,) or (D, 3), the directions in
+    which the waves travel, towards the floor. enclosing_surface: a name of mesh.interior_faces (or of mesh.interface_names), a surface that holds
+    everything but gas and hard floor, its rim all on the floor: the opening itself for a flush sample, a box or a dome in the gas around one that
+    lies on the floor. Outside it the unknown is the scattered field, which ``pml``, a PMLBox, takes up. porous_regions and interior_impedances
+    (cloths, perforated plates, limp plates) as in ``solve_acoustic_pressure_3d``, inside the surface; no MovingFrame. Untagged and tagged
+    exterior faces are hard; the gas outside may touch hard faces other than the floor only where every direction lies in them, such as a
+    plane of symmetry or the side of a slab. One factorization serves all directions. Returns an AcousticSample3DResult.
+    """
+    linear, quad, _order = _space(mesh)
+    f = _positive(frequency, "frequency")
+    omega = 2.0 * np.pi * f
+    density, speed = _positive(mass_density, "mass_density"), _positive(speed_of_sound, "speed_of_sound")
+    refuse_text("direction", direction)
+    refuse_live(direction, "direction")
+    travel = np.atleast_2d(np.asarray(direction, dtype=float))
+    length = np.linalg.norm(travel, axis=1) if travel.ndim == 2 and travel.shape[1] == 3 else np.zeros(1)
+    if not (np.all(np.isfinite(length)) and np.all(length > 0)):
+        raise ValueError("direction must be three finite numbers, not all zero, or rows of them")
+    travel = travel / length[:, None]
+    setup = _pml_setup(pml, linear)
+    faces = _interior_tag_faces(linear, enclosing_surface, "enclosing_surface")
+    inside = _enclosed(linear, faces, setup)
+    normal, middle = _floor(linear, inside, travel, setup)
+    if np.any(travel @ normal >= -1e-9):
+        raise ValueError(f"direction: a wave has to travel towards the floor, whose normal into the gas is {np.round(normal, 6).tolist()}")
+    beyond = np.any(_outside(linear.nodes[linear.tets], setup), axis=(1, 2))
+    if np.any(inside & beyond):
+        raise ValueError("enclosing_surface reaches into the PML")
+    if isinstance(porous_regions, Mapping) and any(isinstance(m, MovingFrame) for m in porous_regions.values()):
+        raise ValueError("porous_regions: a MovingFrame is not covered here; solve_acoustic_pressure_3d takes it")
+    rho, c = np.full(len(linear.tets), density), np.full(len(linear.tets), speed)
+    fluids = {}
+    if porous_regions:
+        refuse_tagged_text("porous_regions", porous_regions)
+        fluids = _region_fluids(porous_regions, linear.regions, linear.region_names, lambda cells: _longest_edge(linear, cells), f,
+                                lambda cells: (density, speed), 1 if quad is None else 2, 3)
+        for name, (cells, *_fluid) in fluids.items():
+            if not np.all(inside[cells]):
+                raise ValueError(f"porous_regions: {name!r} lies outside enclosing_surface, where only gas may be")
+    cut, layers = None, {}
+    if interior_impedances:
+        refuse_tagged_text("interior_impedances", interior_impedances)
+        if enclosing_surface in interior_impedances:
+            raise ValueError("interior_impedances: a layer cannot lie on enclosing_surface itself: draw the surface in the gas a little above it")
+        cut, layers = _interior_layers(linear, quad, interior_impedances, {}, omega, rho, c, {}, None, setup)
+        for tag, beside in cut.beside.items():
+            if not np.all(inside[beside]):
+                raise ValueError(f"interior_impedances[{tag!r}] lies outside enclosing_surface or on it")
+        _touch_absorbers(interior_impedances, layers, cut, fluids, rho, omega)
+        if np.isin(cut.origin[(mesh.num_nodes if quad is None else quad.num_nodes):], faces).any():
+            raise ValueError("interior_impedances: a layer meets enclosing_surface: draw the surface in the gas a little above it")
+        linear, quad = cut.linear, cut.space
+    nodes = np.asarray(linear.nodes if quad is None or cut is not None else quad.nodes)
+    size = len(nodes)
+    # inside: the sample and its gas; outside: the gas and the absorbing layer
+    light, soft = np.where(inside, 1 / rho, 0).astype(complex), np.where(inside, 1 / (rho * c * c), 0).astype(complex)
+    for cells, own, bulk in fluids.values():
+        light[cells], soft[cells] = 1 / own, 1 / bulk
+    k_in, m_in = _fluid_matrices(linear, quad, light, soft)
+    held = (k_in - omega ** 2 * m_in).tocsr()
+    k_out, m_out = _pml_matrices(linear, quad, np.where(inside, np.inf, rho), np.where(inside, 1.0, c), setup, omega)
+    around = (k_out - omega ** 2 * m_out).tocsr()
+    # the wave and its image in the floor, at the nodes; its flux through the surface goes to the load
+    k = omega / speed
+    image = travel - 2 * (travel @ normal)[:, None] * normal
+    shift = 2 * (travel @ normal) * (middle @ normal)
+
+    def both_waves(x, i):
+        return np.exp(1j * k * (x @ travel[i])), np.exp(1j * k * (x @ image[i] + shift[i]))
+    six = faces if quad is None else np.asarray((mesh if quad is not None else linear).lift_faces(faces))
+    slots, _count = face_owners(mesh.linear_mesh.tets if quad is not None else mesh.tets, len(nodes), faces)
+    corner = nodes[six[:, :3]]
+    out = np.cross(corner[:, 1] - corner[:, 0], corner[:, 2] - corner[:, 0])
+    area = np.linalg.norm(out, axis=1) / 2
+    out = out / (2 * area[:, None]) * np.where(inside[slots[:, 0] // 4], 1, -1)[:, None]
+    lam = _TRI5_POINTS
+    shape = lam if quad is None else np.concatenate([lam * (2 * lam - 1), 4 * lam * np.roll(lam, -1, axis=1)], axis=1)
+    points = np.einsum("qa,fad->fqd", lam, corner)
+    on = np.unique(six)
+    known, load = np.zeros((size, len(travel)), dtype=complex), np.zeros((size, len(travel)), dtype=complex)
+    for i in range(len(travel)):
+        known[on, i] = sum(both_waves(nodes[on], i))
+        one, two = both_waves(points, i)
+        slope = 1j * k * (one * (out @ travel[i])[:, None] + two * (out @ image[i])[:, None]) / density
+        np.add.at(load[:, i], six, np.einsum("f,q,fq,qa->fa", area, _TRI5_WEIGHTS, slope, shape))
+    rhs = load - held @ known
+    system = (held + around).tocsr()
+    if cut is None:
+        y = _factored(system, nodes).solve(rhs)
+        jumps = None
+    else:
+        jumps, matrix, own = _with_layers(system, np.zeros(size, dtype=bool), cut, layers, omega)
+        scale = jumps.scale(matrix, np.ones(size, dtype=bool))
+        z = scale[:, None] * _factored((sp.diags(scale) @ matrix @ sp.diags(scale)).tocsr(), nodes).solve(scale[:, None] * (jumps.T.T @ rhs))
+        y = jumps.T @ z
+    if not np.all(np.isfinite(y)):
+        raise ValueError("the solve gave no finite field")
+    # powers over the intensity 1 / (2 rho c) of a wave of 1 Pa; A x = i omega int v_n q, so a body takes -Im(x* A x) / (2 omega)
+    total = y + known
+    per = 2 * density * speed
+    taken = -np.einsum("ni,ni->i", total.conj(), held @ total).imag / (2 * omega)
+    if cut is not None:
+        for i in range(len(travel)):
+            taken[i] += sum(_lost_in_layers(z[:, i], own, layers).values())
+    sent = -np.einsum("ni,ni->i", y.conj(), around @ y).imag / (2 * omega)
+    field_ = np.full((size, len(travel)), complex(np.nan, np.nan))
+    cells = np.asarray(linear.tets if quad is None else quad.tets)
+    out_nodes = np.unique(cells[~inside & ~beyond])
+    for i in range(len(travel)):
+        field_[out_nodes, i] = y[out_nodes, i] + sum(both_waves(nodes[out_nodes], i))
+    in_nodes = np.unique(cells[inside])
+    field_[in_nodes] = total[in_nodes]
+    result = (travel, taken * per, sent * per, field_.T.copy(), normal)
+    for array in (*result, *(() if cut is None else (cut.origin,))):
+        array.flags.writeable = False
+    return AcousticSample3DResult(*result, None if cut is None else cut.origin)
+
+
+class _factored:
+    """The factor of a symmetric ``matrix`` whose unknowns sit at ``points``, in the order of nested dissection; the solution of many right-hand
+    sides, each with one step of refinement, or the refusal of one that is not accurate."""
+
+    def __init__(self, matrix, points):
+        self.matrix, self.order = matrix, _elimination_order(matrix, points, np.zeros(len(points), dtype=bool))
+        self.ordered = matrix[self.order][:, self.order].tocsc()
+        self.lu = splu(self.ordered, permc_spec="NATURAL", diag_pivot_thresh=0.01, options={"SymmetricMode": True})
+
+    def solve(self, rhs):
+        b = rhs[self.order]
+        x = self.lu.solve(b)
+        x = x + self.lu.solve(b - self.ordered @ x)
+        norm = float(abs(self.ordered).sum(axis=1).max())
+        error = np.abs(self.ordered @ x - b).max() / (norm * np.abs(x).max() + np.abs(b).max())
+        if not error <= SAMPLE_BACKWARD_ERROR:
+            raise ValueError(f"the solve is not accurate: its backward error is {error:.1e}, above {SAMPLE_BACKWARD_ERROR:.0e}; no field is returned")
+        out = np.empty_like(x)
+        out[self.order] = x
+        return out
+
+
+#: the largest backward error of a solution of ``solve_acoustic_sample_3d``
+SAMPLE_BACKWARD_ERROR = 1e-10
 
 
 def solve_acoustic_modes_3d(mesh, *, mass_density, speed_of_sound, mode_count=1, prescribed_acoustic_pressure=None):

@@ -23,7 +23,7 @@ FACE_NODES = np.array([[a, b, c, _EDGE[frozenset((a, b))], _EDGE[frozenset((b, c
                         for a, b, c in OUTWARD_FACES.tolist()])
 
 
-def _tag_faces(mesh, tag, name):
+def interior_tag_faces(mesh, tag, name):
     """The faces (F, 3) of an interior tag: a name of ``interior_faces`` or of ``interface_names``."""
     pairs = [key for key, own in mesh.interface_names.items() if own == tag]
     if tag in mesh.interior_faces and pairs:
@@ -107,7 +107,7 @@ def cut(mesh, quadratic, tags, name):
     ``one_sided``, the tags with a piece that has no two sides."""
     given, one_sided = {}, set()
     for tag in tags:
-        given[tag], strip = _aligned(_tag_faces(mesh, tag, name))
+        given[tag], strip = _aligned(interior_tag_faces(mesh, tag, name))
         if strip:
             one_sided.add(tag)
     owners, taken = {}, {}
