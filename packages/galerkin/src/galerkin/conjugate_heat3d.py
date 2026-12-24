@@ -29,6 +29,7 @@ from scipy.spatial import cKDTree
 from . import _conjugate_resolution as _resolution
 from . import _stokes3d_adapter as adapter
 from . import _stokes3d_common as common
+from ._elimination import Elimination
 from ._public import ResultSurface, refuse_tagged_text, refuse_text
 from ._tetra_materials import refuse_live_3d, region_property
 from .core.checks import finite_scalar, readonly_copy
@@ -44,6 +45,7 @@ _RESIDUAL_TOLERANCE = 1e-10      # normalized free residual
 _MATCH = 1e-12                   # coordinate match of a sub-mesh, relative to the mesh extent
 _NO_SLIP = 1e-12                 # interface speed, relative to the largest speed of the sub-mesh result
 _SERIES = 1e-3                   # below this cell Peclet number, coth(Pe) - 1/Pe by its series
+_COUPLINGS = 10_000                # in a section of the mesh, from which on nested dissection beats COLAMD (measured)
 _CHUNK = 4096                    # tetrahedra per block of the element assembly
 
 
@@ -404,24 +406,26 @@ def solve_conjugate_heat_3d(mesh, *, thermal_conductivity, volumetric_heat_capac
         points = np.einsum("qa,tad->tqd", bary, corners[sl])
         q_source = _source_block(linear, heat_source_density, points, sl)
         source_range += [float(np.min(q_source)), float(np.max(q_source))]
-        u_q = np.einsum("qn,tnd->tqd", p2_values, u_local[sl])
-        p2_grad = np.einsum("qnk,tkd->tqnd", p2_deriv, g)                           # (t, Q, 10, 3)
+        u_q = p2_values @ u_local[sl]
+        p2_grad = (p2_deriv.reshape(-1, 4) @ g).reshape(len(g), -1, 10, 3)           # (t, Q, 10, 3)
         if order == 1:
             phi = bary
             dphi = np.broadcast_to(g[:, None], (g.shape[0], len(bary), 4, 3))
         else:
             phi, dphi = p2_values, p2_grad
         stream = np.einsum("tqd,tqjd->tqj", u_q, dphi)
-        diffusion = np.einsum("t,tq,tqid,tqjd->tij", k[sl], w, dphi, dphi)
-        advection = np.einsum("t,tq,qi,tqj->tij", rho_c[sl], w, phi, stream)
+        # sums over the points (and directions) as products of (t, nb, points) and (t, points, nb)
+        slopes = np.moveaxis(dphi, 2, 1).reshape(len(g), dphi.shape[2], -1)
+        diffusion = (slopes * np.repeat(k[sl, None] * w, 3, axis=1)[:, None, :]) @ np.swapaxes(slopes, 1, 2)
+        advection = (phi.T * (rho_c[sl, None] * w)[:, None, :]) @ stream
         operator = rho_c[sl, None, None] * stream - (k[sl, None] * lap[sl])[:, None, :]
-        supg = np.einsum("t,tq,tqi,tqj->tij", tau[sl], w, stream, operator)
+        against = np.swapaxes(stream, 1, 2) * (tau[sl, None] * w)[:, None, :]
+        supg = against @ operator
         c = cells[sl]
         rows_K.append((c, diffusion))
         rows_A.append((c, advection + supg))
-        load += np.bincount(c.ravel(), weights=np.einsum("tq,qi,tq->ti", w, phi, q_source).ravel(), minlength=n_dof)
-        supg_load += np.bincount(c.ravel(), weights=np.einsum("t,tq,tqi,tq->ti", tau[sl], w, stream,
-                                                              q_source).ravel(), minlength=n_dof)
+        load += np.bincount(c.ravel(), weights=((w * q_source) @ phi).ravel(), minlength=n_dof)
+        supg_load += np.bincount(c.ravel(), weights=(against @ q_source[:, :, None]).ravel(), minlength=n_dof)
         divergence_parts.append((sl, w, np.einsum("tqnd,tnd->tq", p2_grad, u_local[sl]), phi))
 
     def matrix(blocks):
@@ -527,8 +531,12 @@ def solve_conjugate_heat_3d(mesh, *, thermal_conductivity, volumetric_heat_capac
     increment[fixed] = [fixed_values[d] - anchor for d in fixed.tolist()]
     if len(free):
         try:
-            lu = splu(A[free][:, free].tocsc(), permc_spec="COLAMD")
-            increment[free] = lu.solve(rhs[free] - A[free][:, fixed] @ increment[fixed])
+            rows = A[free]
+            matrix = rows[:, free].tocsc()                                            # its pattern is symmetric
+            lu = Elimination((linear if order == 1 else quad).nodes[free], _COUPLINGS, refine=True)(splu, matrix)
+            if lu is None:
+                lu = splu(matrix, permc_spec="COLAMD")
+            increment[free] = lu.solve(rhs[free] - rows[:, fixed] @ increment[fixed])
         except RuntimeError as exc:
             raise ValueError("singular conjugate heat system") from exc
     residual = A @ increment - rhs
