@@ -15,7 +15,7 @@ STORED = json.loads((HERE / "richards2d_recheck_references.json").read_text())
 
 
 def test_the_recheck_references_reproduce():
-    """Every stored reference of C1-C9 and E1-E9, recomputed (one test: the fine runs take about 85 s together)."""
+    """Every stored reference of C1-C10 and E1-E9, recomputed (one test: the fine runs take 85 to 145 s together)."""
     for key in sorted(STORED["hidden"]):
         fresh = cases.hidden_reference(key, cases.hidden_cases()[key])
         stored = STORED["hidden"][key]
