@@ -34,8 +34,15 @@ class Fronts:
     other values on the same pattern."""
 
     def __init__(self, matrix, points, groups=None):
+        if len(matrix.shape) != 2 or matrix.shape[0] != matrix.shape[1]:
+            raise ValueError(f"the matrix must be square, not {matrix.shape}")
         if not matrix.has_canonical_format:
             raise ValueError("the matrix must hold each entry once, in order (sum_duplicates)")
+        if not np.all(np.isfinite(points)):
+            raise ValueError("points must be finite")
+        across = sp.csc_matrix((np.ones(matrix.nnz, dtype=np.int8), matrix.indices, matrix.indptr), shape=matrix.shape).tocsr()
+        if not (np.array_equal(across.indptr, matrix.indptr) and np.array_equal(across.indices, matrix.indices)):
+            raise ValueError("the pattern of the matrix must be symmetric: give both triangles")
         self.shape, self.pattern = matrix.shape, (matrix.indptr.copy(), matrix.indices.copy())
         self.order, self.ends, self.parent = separator_tree(matrix, points, groups)
         # the lower triangle in the new order, holding for each entry where it stands in ``matrix.data``
@@ -73,8 +80,9 @@ class Fronts:
 class CholeskyFactor:
     """``CholeskyFactor(matrix, points, groups).solve(b)`` for a real symmetric positive definite CSC ``matrix``.
 
-    points and groups as for ``Fronts``, or ``fronts``, those of the pattern made before. Only the lower triangle is
-    read. NotPositive where a pivot is not positive or at rounding level of its diagonal entry, or where a check solve is
+    points and groups as for ``Fronts``, or ``fronts``, those of the pattern made before. The factor is that of the lower
+    triangle; the check solve uses both, so that values that differ across the diagonal by less than about 1e-10 of the largest pass
+    unseen with the answer of the lower one. NotPositive where a pivot is not positive or at rounding level of its diagonal entry, or where a check solve is
     off: the caller then takes a factor with pivoting. ``nnz``: the numbers held; ``pivots`` (N,): those of L D L^T,
     in the order of elimination."""
 
@@ -120,8 +128,17 @@ class CholeskyFactor:
         return steps
 
     def solve(self, b, trans="N"):
-        """x (N,) or (N, K) of ``matrix x = b``; ``trans`` is taken and changes nothing, as the matrix is symmetric."""
-        b = np.asarray(b, dtype=float)
+        """x (N,) or (N, K) of ``matrix x = b``, complex for a complex b; ``trans`` is taken and changes nothing, as the matrix
+        is real and symmetric."""
+        b = np.asarray(b)
+        if b.ndim not in (1, 2) or len(b) != self.shape[0]:
+            raise ValueError(f"b must have shape ({self.shape[0]},) or ({self.shape[0]}, K), not {b.shape}")
+        if np.iscomplexobj(b):
+            columns = b if b.ndim == 2 else b[:, None]
+            parts = self.solve(np.concatenate([columns.real, columns.imag], axis=1))
+            count = columns.shape[1]
+            return (parts[:, :count] + 1j * parts[:, count:]).reshape(b.shape)
+        b = b.astype(float)
         x = np.array(b[self.order] if b.ndim == 2 else b[self.order, None], order="F")
         with one_blas_thread():
             for at, diagonal, below, rows in self.steps:
