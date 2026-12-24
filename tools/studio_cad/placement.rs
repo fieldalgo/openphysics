@@ -510,6 +510,7 @@ pub fn replay(doc: Document, requests: Option<Vec<plc::Request>>, kept: Vec<Opti
     // An assembly's bodies take no region route yet: regions of an assembly are planned (version 16
     // section 6.1), and a part definition's region is placed as its instance's other bodies are.
     let mut meeting = plc::meeting(&kernels, &vec![Vec::new(); kernels.len()], &[])?;
+    meeting.size_faces(&super::face_sizes(&doc.conditions, scale)?, &kernels.iter().map(|b| b.face_count()).collect::<Vec<_>>(), &name);
     let mut reply = json!({"ok": true, "protocol": PROTOCOL, "kernel_commit": env!("SOLIDCRAFT_REVISION"), "kind": "assembly"});
     reply["parts"] = json!(replayed.iter().map(|r| json!({"id": r.id, "sketches": r.sketches, "points_mm": r.points_mm,
         "unresolved_sources": r.part.unresolved_sources})).collect::<Vec<_>>());
