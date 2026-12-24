@@ -41,6 +41,7 @@ from .coils3d import MAXIMUM_PORTS, check_coil, coil_current_densities, coil_slo
 from .diagnostics import DocumentError, acknowledge
 from .em_transient_eddy2d import _check_drive, _drive_slots, _stack, waveform
 from .registry import PhysicsKind, register
+from .skin_depth import warn_skin_depth
 
 TYPE = "em.transient_eddy3d"
 RESULT_FORMAT = "em.transient_eddy3d-result-v1"
@@ -487,6 +488,20 @@ def _stopped(message):
                             "the line search found no decrease"))
 
 
+def _check_skin_depth(doc, mesh, inputs, result) -> None:
+    """``W-SKIN-DEPTH`` at the highest frequency of the sine drives, weighted by the loss summed over the study's times. Other
+    drives have no one skin depth and are not judged."""
+    p = next(iter(doc.si["physics"].values()))
+    drives = [spec.get("current", spec.get("voltage")) for _name, spec in [pair for ports in em3._ports(p) for pair in ports]]
+    frequencies = [float(d["frequency"]) for d in drives if isinstance(d, dict) and d.get("waveform") == "sine"]
+    if not frequencies:
+        return
+    sigma = np.asarray(inputs.electrical_conductivity, dtype=float)
+    square = np.sum(result.current_density ** 2, axis=(0, 2))
+    loss = np.divide(square, sigma, out=np.zeros_like(square), where=sigma > 0)
+    warn_skin_depth(doc, mesh, sigma, inputs.relative_permeability, 2.0 * np.pi * max(frequencies), loss)
+
+
 def _solve(doc, mesh, route, built, t_mesh, verbose):
     name, p = next(iter(doc.si["physics"].items()))
     path = f"physics.{name}"
@@ -514,6 +529,7 @@ def _solve(doc, mesh, route, built, t_mesh, verbose):
     note_skin_of_sines(doc, inputs)
     kind = TransientEddy3DRunResult if inputs.circuit is None else CircuitTransientEddy3DRunResult
     result = kind(doc, mesh, inputs, solved, route, {"mesh": t_mesh, "solve": time.perf_counter() - t0}, built)
+    _check_skin_depth(doc, mesh, inputs, result)
     printed = [doc.summary(), *result.result_lines()]
     from .thermal import log_lines_03
     result.log = log_lines_03(doc, printed)

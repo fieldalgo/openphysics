@@ -3792,6 +3792,14 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "the fill of the factor jumps between close sizes of one shape, which the number of edges does not show"
   - **Next action:** not documented
   - **Impact:** 3D magnetostatics and eddy currents (`em.magnetostatics3d`, `em.eddy_current3d`): not established: "against 0.7 to 1.5 times the measured peak on documents it was not fitted to"
+- **Item** ([Is a conductor's mesh fine enough for its skin depth?](../packages/simcase/em_magnetic3d.md#is-a-conductors-mesh-fine-enough-for-its-skin-depth)): Judged on 160 new random rods, a wire between walls or a rod in a coil, 0.3 to 12 skin depths in radius: anything within 0.02 with it; Threshold: ≤ 5 %; Measured: **not met**: 3 of 24, two of them right by chance with 0.2 to 0.3 elements per skin depth
+  - **Cause:** not documented
+  - **Next action:** not documented
+  - **Impact:** 3D magnetostatics and eddy currents (`em.magnetostatics3d`, `em.eddy_current3d`): not established: "3 of 24, two of them right by chance with 0.2 to 0.3 elements per skin depth"
+- **Item** ([Is a conductor's mesh fine enough for its skin depth?](../packages/simcase/em_magnetic3d.md#is-a-conductors-mesh-fine-enough-for-its-skin-depth)): Judged on 160 new random rods, a wire between walls or a rod in a coil, 0.3 to 12 skin depths in radius: 90 of the 92 warned rods solved again at the size to try (2 took over 170 s); Threshold: no warning, loss off by ≤ 0.05; Measured: **not met**: 1 still warns; the largest error is 0.047
+  - **Cause:** not documented
+  - **Next action:** not documented
+  - **Impact:** 3D magnetostatics and eddy currents (`em.magnetostatics3d`, `em.eddy_current3d`): not established: "1 still warns; the largest error is 0.047"
 
 ### [em_moving_conductor3d.md](../packages/simcase/em_moving_conductor3d.md)
 
