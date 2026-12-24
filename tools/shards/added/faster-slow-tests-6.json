@@ -1,0 +1,9 @@
+{
+ "slow_tests": {
+  "left_sharing_work": {
+   "tests/refsol/test_permanent_magnet_3d_cylinder.py::test_m6_against_the_rewrite": 9.5,
+   "tests/simcase/test_mesh3d_thin_layer.py::test_t1_card1_names_the_oxide_and_the_via": 3.6,
+   "tests/simcase/test_mesh3d_thin_layer.py::test_t2_card1_at_10_um_names_the_oxide_and_the_via_too": 21.9
+  }
+ }
+}
