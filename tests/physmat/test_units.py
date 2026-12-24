@@ -1133,10 +1133,11 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # W-LOAD-STEPS of mechanics.plasticity3d (too few load factors on a plastic path): 278 and 182 until then.
     # W-EXPOSURE-MESH of the moisture documents (an uptake the mesh does not resolve yet): 279 and 183 until then.
     # W-CELL-MESH of the homogenization documents (a cell too coarse for its tensor): 280 and 184 until then.
-    assert len(codes) == 281
+    # W-RESONANCE-SKIPPED and I-RESONANCE-SKIPPED of mechanics.harmonic3d (a peak between the frequencies): 281, 185 and 38 until then.
+    assert len(codes) == 283
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 58
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 185
-    assert sum(1 for c in codes.values() if c["severity"] == "info") == 38
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 186
+    assert sum(1 for c in codes.values() if c["severity"] == "info") == 39
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
         assert c["en"] and c["ko"]

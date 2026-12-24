@@ -168,7 +168,10 @@ with its residual; the error then no longer grows with the number of steps.
 - Rayleigh damping only. Supports hold their components at zero. Small strain, constant isotropic materials,
   bonded at every interface.
 - Every study time is kept, within the array bound above; choose the times to resolve the periods of interest
-  (the method lengthens periods when ωΔt is not small). With fewer than 10 steps per period of the motion the run reports
-  `W-FEW-TIME-STEPS` at `study.time`: [how it is judged and what it misses](../galerkin/structural_transient3d.md#too-few-time-steps).
+  (the method lengthens periods when ωΔt is not small). With fewer than 10 steps per period of the motion, or when
+  the lag of the lengthened period has added up until the history is off by more than 20 % of the largest displacement, the run reports
+  `W-FEW-TIME-STEPS` at `study.time`, with the time step to use: [how it is judged and what it misses](../galerkin/structural_transient3d.md#too-few-time-steps).
+- The largest support reactions can be off by more than 10 % without a warning: they follow faster modes than the displacement. Halve the step once and
+  compare when they matter.
 - Headless only: Studio's validate answers it, Studio's mesh and run refuse it as they refuse
   `mechanics.modes3d`, and the results are not exported to other formats.

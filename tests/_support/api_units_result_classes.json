@@ -160,6 +160,7 @@
     {"module": "galerkin.semiconductor", "class": "DriftDiffusionResult", "reason": "one bias point of the DriftDiffusionSweep that solve_drift_diffusion returns"},
     {"module": "galerkin.semiconductor", "class": "DriftDiffusionSweep", "reason": "returned by solve_drift_diffusion"},
     {"module": "galerkin.semiconductor", "class": "SmallSignalResult", "reason": "the small_signal of each DriftDiffusionResult when solve_drift_diffusion is given frequencies"},
+    {"module": "galerkin.structural_harmonic3d", "class": "SkippedResonance", "reason": "returned by skipped_resonance; its frequencies in Hz and amplitude in m are stated in the class"},
     {"module": "galerkin.structural_harmonic3d", "class": "StructuralHarmonic3DResult", "reason": "returned by solve_structural_harmonic_3d"},
     {"module": "galerkin.structural_transient3d", "class": "StructuralTransient3DResult", "reason": "returned by solve_structural_transient_3d"},
     {"module": "galerkin.structural_modes3d", "class": "StructuralModes3DResult", "reason": "returned by solve_structural_modes_3d"},

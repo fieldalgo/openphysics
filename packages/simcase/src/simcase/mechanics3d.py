@@ -2693,6 +2693,58 @@ def dynamic_inputs(doc, mesh, route, built, quadratic):
     return fixed, supports, axes, traction, solve_mesh
 
 
+#: a resonance between the frequencies is reported when its amplitude is above the largest one listed by this share ...
+RESONANCE_CHANGE = 0.1
+#: ... as a warning for a sweep, of this many frequencies or more, and as a note for a few chosen ones
+SWEEP_FREQUENCIES = 5
+#: a peak is missed by at most 1 - 1/sqrt(1 + (s/2)^2), 7 %, with frequencies s times its damping ratio times its frequency apart
+PEAK_SPACING = 0.8
+#: the search takes about as long as two frequencies: with fewer than this many it would take longer than the run itself
+RESONANCE_FREQUENCIES = 3
+
+
+def _note_skipped_resonance(doc, mesh, response, inputs):
+    """``W-RESONANCE-SKIPPED`` or ``I-RESONANCE-SKIPPED`` when a resonance between the frequencies of a harmonic ``response`` moves the
+    body more than any of them (``galerkin.structural_harmonic3d.skipped_resonance``). Returns the log lines and the time spent."""
+    from galerkin.structural_harmonic3d import skipped_resonance
+    from scipy.sparse.linalg import ArpackError
+    given = np.unique(response.frequency)
+    if len(given) < 2:
+        return [], {}
+    if len(given) < RESONANCE_FREQUENCIES:
+        return ["resonances between the frequencies: not checked (that takes longer than 2 frequencies)"], {}
+    start = time.perf_counter()
+    try:
+        found = skipped_resonance(mesh, response=response, **{k: v for k, v in inputs.items() if k != "frequency"})
+    except (ValueError, ArpackError, MemoryError) as exc:
+        return [f"resonances between the frequencies: not checked ({str(exc).splitlines()[0] if str(exc) else type(exc).__name__})"], {}
+    spent = {"resonance_check": time.perf_counter() - start}
+    lines = [f"resonances between the frequencies: looked for in {spent['resonance_check']:.3g} s"
+             + ("" if found is None or found.searched_to is None else f", up to {found.searched_to:.4g} Hz only")]
+    largest = np.sqrt((np.abs(np.asarray(response.displacement)) ** 2).sum(axis=2)).max()
+    if found is None or (found.displacement_amplitude is not None
+                         and found.displacement_amplitude <= (1 + RESONANCE_CHANGE) * largest):
+        return lines, spent
+    name = next(iter(doc.si["physics"]))
+    path = f"physics.{name}.frequency"
+    which = "a resonance at"
+    if found.displacement_amplitude is None:
+        nearest = min(found.frequency - found.below, found.above - found.frequency)
+        if nearest <= 0.01 * found.frequency and any(d.code == "W-ROUNDING-UNCERTAIN" and d.path == path for d in doc.diagnostics):
+            which = "the resonance beside the frequency that W-ROUNDING-UNCERTAIN names, at"      # reads on from that warning
+        said = ("without damping the response has no limit there, and the amplitudes listed depend on how near their frequencies are "
+                "to it. Give the damping, or read the resonances from mechanics.modes3d")
+    else:
+        times = found.displacement_amplitude / largest
+        said = (f"the largest |u| there is {found.displacement_amplitude:.3g} m, {times:.2g} times the largest one listed. For the peak, "
+                f"add frequencies around it no more than {PEAK_SPACING * found.damping_ratio * found.frequency:.2g} Hz apart "
+                f"(the damping ratio there is {100 * found.damping_ratio:.2g} %)")
+    said = (f"{which} {found.frequency:.6g} Hz{',' if which[0] == 't' else ''} lies between {found.below:.6g} and {found.above:.6g} Hz"
+            + (f", the strongest of {found.count} between the frequencies" if found.count > 1 else "") + f": {said}")
+    _small_strain.add(doc, "W-RESONANCE-SKIPPED" if len(given) >= SWEEP_FREQUENCIES else "I-RESONANCE-SKIPPED", path, said)
+    return lines, spent
+
+
 def _check_harmonic_size(doc, mesh, quadratic=None):
     name, p = next(iter(doc.si["physics"].items()))
     nodes = int((mesh if quadratic is None else quadratic).num_nodes)
@@ -2770,10 +2822,11 @@ def _solve_harmonic(doc, mesh, route, built, t_mesh, verbose):
                                                            response.reaction_force)):
         _refuse(nonfinite, path, "E-DOMAIN")
     t_solve = time.perf_counter() - t0
-    result = Harmonic3DRunResult(doc, mesh, response, route, supports, {"mesh": t_mesh, "solve": t_solve}, built,
+    checked, spent = _note_skipped_resonance(doc, solve_mesh, response, {**kwargs, "traction": traction or None})
+    result = Harmonic3DRunResult(doc, mesh, response, route, supports, {"mesh": t_mesh, "solve": t_solve, **spent}, built,
                                  axes, quadratic)
     printed = [doc.summary()] + [f"{f:.12g} Hz: max |u| {a:.6g} m" for f, a in
-                                 zip(response.frequency, result.maximum_displacement_amplitude)]
+                                 zip(response.frequency, result.maximum_displacement_amplitude)] + checked
     from .thermal import log_lines_03
     result.log = log_lines_03(doc, printed)
     if verbose:
@@ -2836,6 +2889,18 @@ class Harmonic3DRunResult:
         """m, per frequency: the largest |u| over the nodes, |u| = sqrt(sum_i |u_i|^2)."""
         return np.sqrt((np.abs(np.asarray(self.response.displacement)) ** 2).sum(axis=2)).max(axis=1)
 
+    @property
+    def damping_ratio(self):
+        """Per frequency, the share of critical damping that the Rayleigh coefficients give a resonance there,
+        alpha/(2 omega) + beta omega/2 (infinite at 0 Hz with alpha > 0); None without damping."""
+        p = next(iter(self.doc.si["physics"].values()))
+        alpha, beta = (float(p.get(key) or 0.0) for key in DAMPING_KEYS)
+        if not (alpha or beta):
+            return None
+        omega = 2 * np.pi * np.asarray(self.response.frequency, dtype=float)
+        with np.errstate(divide="ignore", invalid="ignore"):
+            return (alpha / (2 * omega) if alpha else 0.0) + beta * omega / 2
+
     def reaction_force_by_support(self) -> dict:
         """N, per support in document order: (F, 3) complex, the sum of the reactions on the components it
         holds."""
@@ -2877,8 +2942,7 @@ class Harmonic3DRunResult:
         vol = self.mesh.volumes()
         result = {"name": doc.si["name"], "physics_name": name, "physics_type": HARMONIC,
                   **results_common.envelope(doc, result_format=self.result_format, field_layout=self.field_layout,
-                                            timing_=results_common.timing(self.timings["mesh"],
-                                                                          self.timings["solve"])),
+                                            timing_=results_common.timing_of(self.timings)),
                   **maps,
                   "time_convention": results_common.TIME_CONVENTION,
                   "mesh_route": self.route,
@@ -2903,8 +2967,11 @@ class Harmonic3DRunResult:
         amplitude = self.maximum_displacement_amplitude
         node = np.sqrt((np.abs(np.asarray(self.response.displacement)) ** 2).sum(axis=2)).argmax(axis=1)
         by_support = self.reaction_force_by_support()
+        damping = self.damping_ratio
         result["frequencies"] = [
             {"index": j + 1, "frequency": vo(float(f), "frequency"),
+             **({} if damping is None or not np.isfinite(damping[j]) else
+                {"modal_damping_ratio": vo(float(damping[j]), "modal_damping_ratio")}),
              "maximum_displacement_amplitude": vo(float(amplitude[j]), "displacement"),
              "maximum_displacement_node": int(node[j]),
              "reaction_force_by_support": {key: results_common.complex_array(force[j], "reaction_force")
@@ -3164,7 +3231,10 @@ def _solve_transient(doc, mesh, route, built, t_mesh, verbose):
     t_solve = time.perf_counter() - t0
     for w in caught:
         if issubclass(w.category, FewStepsWarning):
-            _small_strain.add(doc, "W-FEW-TIME-STEPS", "study.time", str(w.message))
+            needed = math.ceil((history.time[-1] - history.time[0]) / w.message.time_step) + 1
+            _small_strain.add(doc, "W-FEW-TIME-STEPS", "study.time", str(w.message) + (
+                "" if needed <= MAXIMUM_TRANSIENT_TIMES else
+                f". Over this time that is {needed} times, more than the {MAXIMUM_TRANSIENT_TIMES} one document takes: ask for a shorter time"))
         else:
             warnings.warn_explicit(w.message, w.category, w.filename, w.lineno)
     largest = int(np.argmax(np.sum(np.asarray(history.displacement)**2, axis=2).max(axis=1)))

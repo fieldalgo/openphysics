@@ -62,6 +62,7 @@ result.summary()["frequencies"][1]       # {"index": 2, "frequency": ..., "react
 | `physics.<name>.mass_proportional_damping_coefficient` | α ≥ 0 (1/s); absent means 0 |
 | `physics.<name>.stiffness_proportional_damping_coefficient` | β ≥ 0 (s); absent means 0 |
 | `physics.<name>.element_order` | 1 (linear tetrahedra, the default) or 2 (ten-node tetrahedra, which do not lock in bending; [element order](#element-order)) |
+| `physics.<name>.accept` | `{"W-RESONANCE-SKIPPED": "reason"}`: acknowledges the warning of a [skipped resonance](#finding-a-resonance) |
 | `mesh.element_size` | required |
 
 A document with no load is refused before the solve: "a harmonic response needs a load: give a traction,
@@ -77,6 +78,14 @@ Boundaries of other shapes than a box carry the feature's name: the face of an e
 `L.foot` ([names of boundaries](geometry_document.md#25d-inside-a-3d-component)).
 
 ## Finding a resonance
+
+**A sweep that steps over a peak says so.** With 3 frequencies or more the run looks for the strongest resonance between them, among the
+20 lowest modes, and solves for the response there. When its largest \|u\| is more than 10 % above every one listed, it reports the
+resonance, its amplitude and the spacing that shows the peak: as the warning `W-RESONANCE-SKIPPED` from 5 frequencies on, a sweep, and
+as the note `I-RESONANCE-SKIPPED` for 3 or 4 chosen ones; both at `physics.<name>.frequency`. The example of this page gets the note: at
+417 Hz, between its 100 and 500 Hz, the plate moves 0.645 mm, 17 times the largest amplitude it lists. The results do not
+change. The search takes about as long as two frequencies (`timing.wall_time.resonance_check`), so with 2 it is not made, and the log
+says so. How it was judged: [a resonance between the frequencies](../galerkin/structural_harmonic3d.md#a-resonance-between-the-frequencies).
 
 [`mechanics.modes3d`](mechanics_modes3d.md) gives the natural frequencies; use `element_order: 2` there for a part that
 bends. A sweep without damping finds a resonance too: a displacement component of the response changes its sign through infinity there, so
@@ -152,6 +161,7 @@ mechanics kinds, the loads as given (SI), both damping coefficients, and per fre
 | Summary key | Meaning |
 |---|---|
 | `frequencies[j].frequency` | Hz |
+| `frequencies[j].modal_damping_ratio` | with damping: α/(2ω) + βω/2, the share of critical damping that the coefficients give a resonance at this frequency; absent at 0 Hz with α above 0 |
 | `frequencies[j].maximum_displacement_amplitude`, `.maximum_displacement_node` | the largest \|u\| = √(Σ\|uᵢ\|²) over the nodes, and that node |
 | `frequencies[j].reaction_force_by_support` | per support `{"unit": "N", "re": [x, y, z], "im": [x, y, z], "time_convention": …}` |
 | `frequencies[j].relative_residual` | the engine's free-equation residual |
@@ -209,7 +219,9 @@ At `element_order: 2` (registered 2026-12-23 before the code; `tests/galerkin/te
   458.6 Hz at 1.25 mm and 445 Hz at 1 mm (about 1 min), against 415.7 Hz on ten-node tetrahedra of 2.5 mm. Use
   `element_order: 2` where a part bends.
 - In-phase loads only: each load is a real amplitude. A load with its own phase is not taken yet.
-- Rayleigh damping only (one α and one β for the body); no per-material or modal damping.
+- Rayleigh damping only (one α and one β for the body); no per-material or modal damping. Away from the two frequencies the
+  coefficients were set at, the damping ratio is another one, and a peak can come out several times too low
+  ([how far](../galerkin/structural_harmonic3d.md#what-rayleigh-damping-does-away-from-the-two-frequencies-it-was-set-at)): read `modal_damping_ratio` in the summary.
 - Supports hold their components at zero. Small strain, constant isotropic materials, bonded at every
   interface. No prestress.
 - The size bound is 100,000 displacement unknowns (the solve factorizes once per frequency), and the
