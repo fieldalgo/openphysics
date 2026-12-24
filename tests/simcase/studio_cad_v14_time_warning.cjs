@@ -53,7 +53,7 @@ test('estimateCadRun returns the warning beside the words and is not a refusal',
  const r=await R.estimateCadRun({post:async()=>answer,doc,study:'study3',settings:{h_mm:0.2}});
  assert.equal(r.refusal,undefined);
  assert.equal(r.warning.key,'time_over_limit');
- assert.match(r.words.en,/^About 200,000 tetrahedra/);
+ assert.match(r.words.en,/^Up to about 200,000 tetrahedra/);
  const ok=await R.estimateCadRun({post:async()=>({...answer,time_s:12}),doc,study:'study3',settings:{h_mm:2}});
  assert.equal(ok.warning,undefined,'no warning under the limit');
  // a sweep's values come from the study

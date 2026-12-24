@@ -83,14 +83,14 @@ test('the estimate of a coupled study: the typical time and the worst at the ite
  const R=await import(base+'workspace-cad-run.mjs');
  const limits={tetrahedra:2e6,memory_mb:8192,time_s:3600};
  const a={tetrahedra:12000,nodes:2600,memory_mb:300,time_s:20,limits,coupling:{iterations:5,iterations_worst:50,time_worst_s:190}};
- assert.equal(R.estimateText(a).en,'About 12,000 tetrahedra, 2,600 nodes, 300 MB and 20 s (limits 2,000,000 tetrahedra, 8,192 MB, 3,600 s). The time is for a typical 5 iterations; at the limit of 50 iterations, about 190 s.');
+ assert.equal(R.estimateText(a).en,'Up to about 12,000 tetrahedra, 2,600 nodes, 300 MB and 20 s (limits 2,000,000 tetrahedra, 8,192 MB, 3,600 s). These are upper figures, set so that a run is not refused late; a run usually needs less. The time is for a typical 5 iterations; at the limit of 50 iterations, about 190 s.');
  assert.match(R.estimateText({...a,coupling:{iterations:3,iterations_worst:50,time_worst_s:900}},{transient:true}).en,/typical 3 iterations per time step; at the limit of 50 iterations, about 900 s\.$/);
  assert.match(R.estimateText(a).ko,/보통 반복 5회 기준입니다\. 한도인 반복 50회이면 약 190초입니다\.$/);
  // a sweep with a coupled point: the worst time beside the sum of the typical ones
  assert.match(R.estimateText({points:[{tetrahedra:1000,memory_mb:200}],time_s:31,time_worst_s:240,limits}).en,/Coupled points take longer if they iterate to their limit: about 240 s in all\.$/);
  // a study without coupling: the words of version 12, unchanged
  const {coupling,...plain}=a;
- assert.equal(R.estimateText(plain).en,'About 12,000 tetrahedra, 2,600 nodes, 300 MB and 20 s (limits 2,000,000 tetrahedra, 8,192 MB, 3,600 s).');
+ assert.equal(R.estimateText(plain).en,'Up to about 12,000 tetrahedra, 2,600 nodes, 300 MB and 20 s (limits 2,000,000 tetrahedra, 8,192 MB, 3,600 s). These are upper figures, set so that a run is not refused late; a run usually needs less.');
 });
 
 test('a coupled transient Joule run\'s Joule and thermoelastic heat per interval, at each step',async()=>{

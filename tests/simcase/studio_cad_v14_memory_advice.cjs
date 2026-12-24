@@ -10,7 +10,7 @@ const limits={tetrahedra:600000,memory_mb:8192,time_s:900};
 test('a run whose advisory memory is above its estimate shows it as advice; equal shows nothing',async()=>{
  const R=await import(base+'workspace-cad-run.mjs');
  const a={ok:true,tetrahedra:56089,nodes:12000,memory_mb:627,memory_advice_mb:1155,time_s:120,limits};
- assert.equal(R.estimateText(a).en,'About 56,089 tetrahedra, 12,000 nodes, 627 MB and 120 s (limits 600,000 tetrahedra, 8,192 MB, 900 s). While solving it may use up to about 1,155 MB (advice only; the run is refused on the 627 MB above).');
+ assert.equal(R.estimateText(a).en,'Up to about 56,089 tetrahedra, 12,000 nodes, 627 MB and 120 s (limits 600,000 tetrahedra, 8,192 MB, 900 s). These are upper figures, set so that a run is not refused late; a run usually needs less. While solving it may use up to about 1,155 MB (advice only; the run is refused on the 627 MB above).');
  assert.match(R.estimateText(a).ko,/풀이 중에는 약 1,155 MB까지 쓸 수 있습니다\(참고용이며, 거부는 위의 627 MB로 합니다\)\.$/);
  assert.doesNotMatch(R.estimateText({...a,memory_advice_mb:627}).en,/advice/);
  const {memory_advice_mb,...old}=a;
@@ -20,7 +20,7 @@ test('a run whose advisory memory is above its estimate shows it as advice; equa
 test('a coupled run: the advice comes before the iteration words',async()=>{
  const R=await import(base+'workspace-cad-run.mjs');
  const a={ok:true,tetrahedra:1457,nodes:510,memory_mb:150,memory_advice_mb:181,time_s:11,limits,coupling:{iterations:9,iterations_worst:50,time_worst_s:50}};
- assert.match(R.estimateText(a,{transient:true}).en,/900 s\)\. While solving it may use up to about 181 MB \(advice only; the run is refused on the 150 MB above\)\. The time is for a typical 9 iterations per time step;/);
+ assert.match(R.estimateText(a,{transient:true}).en,/900 s\)\. These are upper figures, set so that a run is not refused late; a run usually needs less\. While solving it may use up to about 181 MB \(advice only; the run is refused on the 150 MB above\)\. The time is for a typical 9 iterations per time step;/);
 });
 
 test('a sweep: the largest advisory memory of its points above their estimate; refused points left out',async()=>{

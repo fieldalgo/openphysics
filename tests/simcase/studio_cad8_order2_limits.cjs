@@ -11,7 +11,7 @@ const base={tetrahedra:16891,nodes:3834,memory_mb:900,time_s:34,limits:{tetrahed
 
 test('an order 2 estimate adds its unknowns and their limit; order 1 reads as before',()=>{
  const one=R.estimateText(base);
- assert.equal(one.en,'About 16,891 tetrahedra, 3,834 nodes, 900 MB and 34 s (limits 600,000 tetrahedra, 6,000 MB, 600 s).');
+ assert.equal(one.en,'Up to about 16,891 tetrahedra, 3,834 nodes, 900 MB and 34 s (limits 600,000 tetrahedra, 6,000 MB, 600 s). These are upper figures, set so that a run is not refused late; a run usually needs less.');
  const two=R.estimateText({...base,element_order:2,quadratic_nodes:24725,unknowns:74175,limits:{...base.limits,unknowns:820000}});
  assert.equal(two.en,`${one.en} Second-order elements: about 74,175 unknowns on 24,725 nodes with the edge nodes (limit 820,000).`);
  assert.equal(two.ko,`${one.ko} 2차 요소: 미지수 약 74,175개(모서리 절점을 더한 절점 24,725개), 한도 820,000개.`);
