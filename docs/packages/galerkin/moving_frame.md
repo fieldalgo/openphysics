@@ -59,15 +59,28 @@ for name, material, mounting in (
 - Towards gas, another porous region, a pressure or an impedance the frame is free, and p and the total flow are continuous. **A rigid or limp region beside it does not hold the frame.** Two moving frames that touch are bonded to each other.
 - A layer that stands off its wall is drawn with the gap.
 - In a round mesh the axis needs no entry: the frame moves along it alone. `frame_displacement` is then (u_r, u_z) and the loss `frame_dissipation` in W.
-- Refused: an interior impedance or a perforated plate on a moving frame, a sheet with anything but gas on its other side, and a frame lighter than the gas.
+- Refused: a layer of `interior_impedances` on a moving frame without a word on the contact ([below](#a-cloth-or-a-plate-on-the-face)), a sheet with anything but gas on its other side, and a frame lighter than the gas.
 - `PorousMaterialWarning` comes when an edge is longer than 1/|k| of the slowest wave in the frame. That is the shear wave, far shorter than sound: at 1000 Hz 12 mm in the fibrous material below, 343 mm in air. A Young's modulus given in kPa or MPa asks for a very fine mesh, and the message says so.
 - `PorousMaterialWarning` also comes when ρ₁/(1 − φ) is above 10⁴ kg/m³, more than any usual solid: `frame_mass_density` is the **bulk** density of the dry foam. With the solid's 1100 kg/m³ in place of 46 the example would absorb 0.589, not 0.285.
 
 The result has `frame_displacement` (m, complex, on the nodes and then the edge midpoints as the pressure; nan where no frame moves) and `frame_dissipation_per_depth` (W/m), the part of `porous_dissipation_per_depth` that is lost in the frame's own stress.
 
+## A cloth or a plate on the face
+
+A layer of `interior_impedances` on a moving frame needs `frame_contact` {tag: how}. **There is no default: at 367 Hz a plate glued to the stiff foam sees a resistance of 1003 Pa s/m, the same plate a hair's breadth before it 323.**
+
+| `frame_contact` | The layer | The frame's face |
+|---|---|---|
+| `"bonded"` | at rest: a number, or a `PerforatedPlate` with `porous_contact=True` | glued to it, so held |
+| `"gap"` | at rest: a number, or a `PerforatedPlate` with `porous_contact=False` | free, behind a gap that the mesh leaves out |
+| `"carried"` | a cloth: its flow resistance as a real number, and its mass, if it has one, under the same tag in `surface_mass_density` | glued to the cloth, moves with it |
+
+The air passes a carried cloth relative to the frame, p₀ − p = −iωR (W − u)·n, and the frame carries the pressure difference and the cloth's mass. Its `interior_impedance_dissipation` is R|ω(W − u)·n|²/2 over the face.
+Not modelled: a plate that itself vibrates, one that only leans on the foam (it pushes and does not pull), a cloth that lies loose.
+
 ## In three dimensions
 
-`solve_acoustic_pressure_3d(QuadraticMesh3D(mesh), ..., porous_regions={"foam": MovingFrame(...)}, bonded_walls=..., sliding_walls=..., surface_mass_density=...)` takes the same material and the same three arguments, with these differences:
+`solve_acoustic_pressure_3d(QuadraticMesh3D(mesh), ..., porous_regions={"foam": MovingFrame(...)}, bonded_walls=..., sliding_walls=..., surface_mass_density=...)` takes the same material and the same arguments, `frame_contact` too, with these differences:
 
 - **Ten-node tetrahedra only.** Linear ones are far too stiff for the bending and shear of a frame and are refused.
 - A sliding wall is flat and **may face any way**; one tag may hold several flat parts, and a curved wall is refused. Every exterior face beside the frame needs an entry, tagged or not.
@@ -156,5 +169,20 @@ Tetrahedra, the same materials. The mode cos(πx/H) cos(πy/H) of a square duct 
 | a wall that vibrates under the foam: sound power at a ρc end | 5e-3 | 6.3e-7 |
 
 B2 was first run through 8 mm of gas and **missed 1e-2 in two of its four cases**, with 1.2e-2 and 2.3e-2 at the two lowest frequencies; the gas was shortened to 2 mm afterwards. The mode dies out along the gas, which magnifies the error of the mesh: through 8 mm, elements of 3.3 mm in place of 5 mm give 2.4e-3 and 4.7e-3, order 3.9.
+
+Covers, in planar and round meshes and on tetrahedra: a cloth of 400 Pa s/m and 0.1 kg/m² that the frame carries, and a layer of 60 − 0.12iω Pa s/m at rest, bonded or with a gap. The closed forms are Biot's equations under each cover:
+
+| Check | Threshold | Measured |
+|---|---|---|
+| C1 plane wave, six layers, planar and round: impedance; displacement of the face | 5e-3; 1e-2 | 2.1e-6; 6.7e-4 |
+| C1 the cross mode and the round mode under each cover | 1e-2 | 1.1e-4 |
+| C1 on tetrahedra: plane wave; the mode of a square duct | 5e-3; 1e-2 | 7.1e-7; 7.6e-3 |
+| C2 R = 10¹² against the airtight film | 1e-8 | 1.7e-9 |
+| C2 R = 10⁻⁵ without mass against the bare face | 1e-8 | 6.3e-9 |
+| C2 E × 10⁶ against the same cloth and plate on a rigid frame | 1e-3 | 1.5e-7 |
+| C3 the cloth's loss from the pressures on its two sides, computed apart; power balance | 1e-8; 1e-10 | 2.2e-16; met |
+
+- The bare face was registered at R = 10⁻⁹: not met, with 6.5e-6. That is rounding, the same as for a layer that thin on a rigid frame.
+- Fourteen errors put into the code each fail a check, one of them (a cloth without mass that does not pull the frame) only after a check was added for it.
 
 Literature: M. A. Biot, *J. Acoust. Soc. Am.* **28**, 168, 1956; N. Atalla, R. Panneton, P. Debergue, *J. Acoust. Soc. Am.* **104**, 1444, 1998.

@@ -394,8 +394,7 @@ def solver_inputs(doc, mesh, built):
             kwargs["interior_impedances"] = plates.plates3d(doc, p, t3._region_materials(doc, mesh))
         if porous.moving(p):
             kwargs.update({f"{how}_walls": tuple(tag for tag, own in held.items() if own == how) for how in porous.MOUNTINGS})
-            kwargs["surface_mass_density"] = {plates.SHEET_TAG + name: float(entry["surface_mass_density"])
-                                              for name, entry in (p.get("bonded_sheets") or {}).items()} or None
+            kwargs.update(frames.covers(p, plates.TAGS))
     else:
         kwargs["mode_count"] = int(p["mode_count"])
     return load_mesh, kwargs

@@ -42,10 +42,12 @@ def air_in_pores(foam, air):
     return np.conj(tortuosity), np.conj(air.rho * air.c ** 2 / (gamma - (gamma - 1) / (1 + x)))
 
 
-def layer(m, L, air, kx=0.0, film=None, wall=False):
+def layer(m, L, air, kx=0.0, film=None, wall=False, cloth=None, plate=None, glued=True):
     """(p / v at the face, {(where, what): amplitude for p = 1 at the face}) of a layer that is bonded to a hard wall, for fields like
     exp(i ``kx`` x). ``film``: kg/m^2 of an airtight limp sheet bonded to its face. With ``wall``: |v at the face / v of the wall|^2 of a
-    wall that vibrates along z with free air (rho c) in front."""
+    wall that vibrates along z with free air (rho c) in front. ``cloth`` (R in Pa s/m, kg/m^2): glued to the face, it moves with the frame, the air
+    passes it relative to the frame and the frame carries the pressure difference and its mass. ``plate``: Z in Pa s/m of a layer at rest before the
+    face, which is ``glued`` to it, or free with a gap between them. Both are p / v outside of them."""
     phi, w = m.foam.phi, air.omega
     tortuosity, kf = air_in_pores(m.foam, air)
     e = m.young * (1 - 1j * m.loss)
@@ -77,6 +79,15 @@ def layer(m, L, air, kx=0.0, film=None, wall=False):
     if wall:                                                                # p = i w rho0 c W of the sound that leaves
         load = 1j * w * air.rho * air.c * a[6]
         return abs(a[6] @ solve([a[0] + (1 - phi) * load, a[1], a[2] + phi * load, a[3], a[4], a[5]], [0, 0, 0, 0, 1, 1])) ** 2
+    if cloth is not None:
+        resistance, mass = cloth
+        x = solve([a[0] + a[2] + w ** 2 * mass * a[8], a[1] + w ** 2 * mass * a[7], -a[2] / phi - 1j * w * resistance * (a[6] - a[8]), a[3], a[4], a[5]],
+                  [-1, 0, 1, 0, 0, 0])
+        return 1 / (-1j * w * (a[6] @ x)), (a[7] @ x, a[8] @ x)
+    if plate is not None:                                                    # a free frame carries no stress of its own: S = s_frame + (1 - phi) p
+        face = [a[7], a[8]] if glued else [a[1], a[0] - (1 - phi) * a[2] / phi]
+        x = solve([*face, -a[2] / phi - 1j * w * plate * a[6], a[3], a[4], a[5]], [0, 0, 1, 0, 0, 0])
+        return 1 / (-1j * w * (a[6] @ x)), (a[7] @ x, a[8] @ x)
     if film is None:
         x = solve(a[:6], [-(1 - phi), 0, -phi, 0, 0, 0])
         return 1 / (-1j * w * (a[6] @ x)), (a[7] @ x, a[8] @ x)
