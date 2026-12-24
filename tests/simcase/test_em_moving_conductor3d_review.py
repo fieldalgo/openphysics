@@ -38,17 +38,20 @@ def quiet_run(data):
 
 def test_strict_counts_the_engine_warning_and_accept_acknowledges_it(tmp_path):
     data = plate_in_applied_field()          # the plate leaves through the left and right walls
+    # the plate has one element through it (W-MOVING-THIN), acknowledged here: this test is about the engine's warning
+    data["physics"]["brake"]["accept"] = {"W-MOVING-THIN": "one element through, not this test's subject"}
     (tmp_path / "exit.json").write_text(json.dumps(data))
     assert main(["run", "--strict", str(tmp_path / "exit.json"), "-o", str(tmp_path / "a")]) == 3
     written = json.loads((tmp_path / "a" / "summary.json").read_text())
     assert [(d["code"], d["acknowledged"]) for d in written["diagnostics"] if d["severity"] == "warning"] == \
-        [("W-MOVING-FLUX-WALL-EXIT", None)]
-    data["physics"]["brake"]["accept"] = {"W-MOVING-FLUX-WALL-EXIT": "the walls are meant"}
+        [("W-MOVING-THIN", "one element through, not this test's subject"), ("W-MOVING-FLUX-WALL-EXIT", None)]
+    data["physics"]["brake"]["accept"]["W-MOVING-FLUX-WALL-EXIT"] = "the walls are meant"
     (tmp_path / "accepted.json").write_text(json.dumps(data))
     assert main(["run", "--strict", str(tmp_path / "accepted.json"), "-o", str(tmp_path / "b")]) == 0
     written = json.loads((tmp_path / "b" / "summary.json").read_text())
     assert [(d["code"], d["acknowledged"]) for d in written["diagnostics"] if d["severity"] == "warning"] == \
-        [("W-MOVING-FLUX-WALL-EXIT", "the walls are meant")]
+        [("W-MOVING-THIN", "one element through, not this test's subject"),
+         ("W-MOVING-FLUX-WALL-EXIT", "the walls are meant")]
 
 
 # ----------------------------------------------------------------------------- an applied field the boundary can carry
@@ -180,7 +183,8 @@ def test_the_output_says_the_numbers_are_the_meshed_bodies(tmp_path):
 def test_fast_motion_warns_that_the_drag_may_be_high_and_strict_counts_it(tmp_path):
     data = plate_in_applied_field()
     data["physics"]["brake"]["motion"]["plate"]["translation"]["velocity"] = ["100 m/s", "0 m/s", "0 m/s"]
-    data["physics"]["brake"]["accept"] = {"W-MOVING-FLUX-WALL-EXIT": "the walls are meant"}
+    data["physics"]["brake"]["accept"] = {"W-MOVING-FLUX-WALL-EXIT": "the walls are meant",
+                                          "W-MOVING-THIN": "one element through, not this test's subject"}
     r = quiet_run(data)
     (found,) = [w for w in r.warnings if w.code == "W-MOVING-RESOLUTION"]
     pe = r.summary()["motion"]["peclet_max"]

@@ -38,7 +38,7 @@ does not.
 | Key | Meaning |
 |---|---|
 | `physics.<n>.motion` | `{name: entry}`, 1 to 8 entries. An entry is `{"region": r, "translation": {"velocity": [vx, vy, vz]}}` or `{"region": r, "rotation": {"axis_point": [x, y, z], "axis_direction": [dx, dy, dz], "angular_velocity": w}}` (a length; a direction, scaled to unit length; rad/s or deg/s, right-handed about the direction). Each names one conducting region, once. On the `layers` route the regions are the materials, so two layers of one material are one region; `region` may also name a layer, which moves that layer alone (a name that is both a layer and a material is refused). A region of several separate bodies, all moved with one motion, carries `W-MOVING-BODIES` at the entry's `region` with the count |
-| `physics.<n>.coils` | stranded solenoids `{name: coil}` with the keys of [`em.eddy_current3d`'s coils](em_magnetic3d.md#keys) and a constant `"current"` (A) of either sign, its sign the winding's direction (two coils of opposite current are the usual brake); zero is refused; all of them are one excitation |
+| `physics.<n>.coils` | stranded solenoids `{name: coil}` with the keys of [`em.eddy_current3d`'s coils](em_magnetic3d.md#keys) and a constant `"current"` (A) of either sign, its sign the winding's direction (side by side, two coils of opposite current brake harder than two of one direction: 1.007e-4 N against 6.59e-5 N on a 4 mm copper plate. Coaxial, one above the plate and one below, opposite currents nearly cancel: 2.46e-5 N against 3.61e-4 N); zero is refused; all of them are one excitation |
 | `physics.<n>.applied_flux_density` | a uniform field `[Bx, By, Bz]` (T) imposed on the flux walls as n × A with A = ½ B × (x − c), c the centre of the mesh's bounding box; needs `flux_walls`; every other exterior face must be normal to the field (below) |
 | `physics.<n>.flux_walls` | boundary names where n × A is given (0, or the applied field's), each named once. Every other outer face is natural (n × H = 0) |
 | `physics.<n>.accept_peclet` | `false` (default) or `true`: run although an element magnetic Péclet number exceeds 1 |
@@ -86,8 +86,15 @@ motion entry), and an element Péclet number above 1 without `accept_peclet` (at
   domain through a flux wall the run carries `W-MOVING-FLUX-WALL-EXIT` with the face count: leave those faces
   natural. With `applied_flux_density` a natural exit face must be normal to the field (else the document is
   refused, above): keep the walls and read the result with the warning, or drive the field with coils.
+- **A plate that reaches the flux walls in a uniform field is short-circuited by them.** Its drag is σ v B² V, as for
+  an infinite plate. A 4 mm copper plate filling a 60 mm box, at 10 mT and 0.01 m/s, gave 8.352e-4 N, equal to
+  σ v B² V.
 - A skin layer of fewer than two cells carries `W-MOVING-SKIN-CELLS` at `mesh.element_size`; an accepted Péclet
   number above 1 carries `W-MOVING-PECLET` at `accept_peclet`.
+- **Elements through a moving body.** Fewer than two elements through its thinnest axis carry `W-MOVING-THIN` at
+  the motion entry, with the count (below).
+  - n = t / l: t is the body's smallest bounding-box extent, and l the median extent of its tetrahedra along that
+    axis. On the `layers` route, n is the exact sub-layer count.
 - Boundary faces that lie on other boundary faces without sharing their nodes (two bodies meshed with their own
   nodes on a common face, which the engine sees as a gap with n × H = 0) carry `W-MOVING-COINCIDENT-FACES` at the
   physics entry, with the engine's count, regions and box.
@@ -192,6 +199,26 @@ The new tests run in 57 s by default (one thread); three that repeat a mesh are 
   warning is a threshold, not a bound: at σ = 4 MS/m and 8 m/s (Péclet 0.10, 5.9 cells) the drag was +5.0 % without
   it. The rotating-sphere example has 3.8 skin cells at 40 mm and carries it, acknowledged with `accept`: its loss is
   0.61 % from the closed form on that mesh.
+- **Too few elements through a conductor.** The drag grows as the elements through a plate get fewer.
+  - On a 4 mm copper plate under a coil, with 5 mm cells in the plane, it was +12.2 % with one element through, +3.6 %
+    with two and +1.7 % with three, against the mesh-converged value. At 1 m/s it was +12.9 %, +3.7 % and +1.7 %.
+  - Fewer than two elements carry `W-MOVING-THIN`. The limit is a count, not a bound, and was checked on six other
+    cases.
+  - **The count misses thick plates.** A 10 mm copper plate with 5 mm cells (two elements through) was +16.3 %
+    without the warning, and +8.2 % with three: elements as thick as the coil–plate gap are too coarse, whatever
+    their count.
+  - **It also warns where the error is small.** A 2 mm aluminium plate with one element was +3.8 %. On the meshloom
+    route, a size of half the thickness gives a count of 1.99 and warns at +0.5 % to +3.5 %.
+  - **Other kinds.** With one element through a thin conductor, none of these warns, and how much their answers
+    change was not measured:
+
+    | Kind | Warns with one element through a 4 mm plate (a 3 mm one in 2D) |
+    |---|---|
+    | `em.moving_conductor3d` | `W-MOVING-THIN` |
+    | `em.eddy_current3d` (300 Hz) | no |
+    | `em.transient_eddy3d` | no |
+    | `em.induction_heating3d` (300 Hz) | no |
+    | `em.transient_eddy2d` | no |
 - **A faceted body of revolution is not exactly one.** The sphere in a field along its spin axis should lose nothing;
   it loses 2.4e-5 W on the 40 mm mesh and 1.3e-5 W on the 28.3 mm one, 22 % and 11 % of its 1.13e-4 W in a transverse
   field of the same strength, falling about as h². That loss comes from the flat facets moving through the field.

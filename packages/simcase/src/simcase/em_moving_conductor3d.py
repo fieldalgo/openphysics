@@ -89,6 +89,10 @@ FIELDS = {
 #: Pe 0.70 with 2.24 skin cells had its drag 21.5 % high without a warning)
 RESOLUTION_PECLET = 0.25
 RESOLUTION_SKIN_CELLS = 4.0
+#: W-MOVING-THIN: fewer elements than this through a motion region's thinnest axis. The smallest count that kept the
+#: drag within 5 % on the development plates (4 mm copper under a coil, 5 mm cells in the plane, 0.01 and 1 m/s:
+#: +12.2 % and +12.9 % with one element through, +3.6 % and +3.7 % with two, +1.7 % with three)
+THIN_MIN_THROUGH = 2
 #: a natural face may carry the applied field only if |n_hat x B0_hat| is at most this
 APPLIED_FIELD_TOLERANCE = 1e-6
 #: the engine's warnings, by their first words, and the codes they become (anything else: W-MOVING-ENGINE)
@@ -405,6 +409,49 @@ def _entry_masks(mesh, entries, layers):
     return out
 
 
+def elements_through(nodes, tets, mask):
+    """``(n, n_min, t, axis)`` of the tetrahedra ``mask``: t is the smallest extent of their nodes' bounding box and
+    axis (0, 1, 2) its direction; n = t / l with l the median, over the tetrahedra, of their extent along that axis
+    (one layer of tetrahedra gives n = 1), n_min = t / their largest extent along it. It does not see a region thin
+    only in part or thin along a direction that is not an axis."""
+    sel = tets[mask]
+    if not len(sel):
+        return None
+    pts = nodes[np.unique(sel)]
+    extent = pts.max(axis=0) - pts.min(axis=0)
+    axis = int(np.argmin(extent))
+    t = float(extent[axis])
+    along = nodes[sel][:, :, axis]
+    each = along.max(axis=1) - along.min(axis=1)
+    return t / float(np.median(each)), t / float(each.max()), t, axis
+
+
+def _thin_warnings(doc, mesh, entries, masks, path):
+    """``W-MOVING-THIN`` at a motion entry whose region has fewer than ``THIN_MIN_THROUGH`` elements through its
+    thinnest axis (``elements_through``)."""
+    from physmat.units import Diagnostic
+    nodes, tets = np.asarray(mesh.nodes, dtype=float), np.asarray(mesh.tets)
+    comp = doc.component
+    unit_m = comp.pm_per_unit * 1e-12
+    for (mname, region, _kind, _values), mask in zip(entries, masks):
+        found = elements_through(nodes, tets, mask)
+        if found is None:
+            continue
+        n, _n_min, t, axis = found
+        if not n < THIN_MIN_THROUGH * (1 - 1e-6):
+            continue
+        thick = f"{t / unit_m:.4g} {comp.length_unit}"
+        note = Diagnostic("W-MOVING-THIN", f"{path}.motion.{mname}",
+                          f"{region!r} is {thick} thick along {'xyz'[axis]} and the mesh has about {n:.2g} element(s) "
+                          f"through it (fewer than {THIN_MIN_THROUGH}): the drag may be too high. On a 4 mm copper "
+                          "plate under a coil, with 5 mm cells in the plane, it was up to +12.2 % with one element "
+                          "through and +3.6 % with two. Give the region more elements through its thickness (a "
+                          "smaller mesh.element_size, or split the layer)")
+        note = accepted(doc, note)
+        if not any(d.code == note.code and d.path == note.path for d in doc.diagnostics):
+            doc.diagnostics.append(note)
+
+
 def _body_warnings(doc, mesh, entries, masks, path):
     """``W-MOVING-BODIES`` at a motion entry whose tetrahedra form more than one face-connected body."""
     from physmat.units import Diagnostic
@@ -473,6 +520,7 @@ def solver_inputs(doc, mesh, built) -> SimpleNamespace:
     entries = _motions(p, path, plan, materials)
     masks = _entry_masks(mesh, entries, layer_ranges(plan))
     _body_warnings(doc, mesh, entries, masks, path)
+    _thin_warnings(doc, mesh, entries, masks, path)
     densities, space = coil_current_densities(doc, mesh, sigma)
     stranded = []
     if densities:
