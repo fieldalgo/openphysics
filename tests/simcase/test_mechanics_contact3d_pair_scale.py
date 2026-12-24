@@ -1,0 +1,170 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+"""The complementarity constant of the 3D contact solvers per contact pair, from the pair's softer body.
+
+Criteria registered before the change (2026-12-24, N1 to N3 and C2 to C5 in docs/packages/simcase/mechanics_contact3d.md,
+Validation). Two blocks 0.5 mm apart, the upper one (the slave) pressed 0.6 mm and slid 2 mm by the column; the
+softer body is the slave (the lower block stiffer) or the master (the lower block softer).
+"""
+
+from __future__ import annotations
+
+import sys
+import warnings
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import galerkin.contact3d as gc  # noqa: E402
+from simcase import Document, run  # noqa: E402
+
+import test_mechanics_contact3d_two_body as tb  # noqa: E402
+
+ROWS = [(0.0, 0.0, -0.6e-3), (2e-3, 0.0, -0.6e-3)]
+LOWER = (-5, 20, -5, 15)
+SOLVERS = ["large_frictionless", "large_frictional", "small_frictional"]
+
+
+def pressed(ratio, soft, rows=ROWS):
+    """The two blocks with a stiffness ratio: soft "slave" makes the lower block ratio times stiffer than the upper
+    (1 GPa), soft "master" makes it ratio times softer."""
+    e = ratio if soft == "slave" else 1.0 / ratio
+    return tb.blocks(rows, lower=LOWER, e_lower=f"{e!r} GPa", size="3 mm")
+
+
+def solve(data, solver, monkeypatch):
+    """The engine called with the document's two bodies and rows (tb.direct), by the named solver."""
+    if solver == "small_frictional":
+        monkeypatch.setattr(tb, "solve_large_sliding_frictional_contact_3d",
+                            lambda steps, friction_coefficient: gc.solve_frictional_contact_3d(
+                                steps, friction_coefficient=friction_coefficient))
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        return tb.direct(data, None if solver == "large_frictionless" else 0.3)
+
+
+def normal_force(result):
+    return np.array([float(s.contact[0].contact_force[2]) for s in result.steps])
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("solver", SOLVERS)
+@pytest.mark.parametrize("soft", ["slave", "master"])
+@pytest.mark.parametrize("ratio", [1.0, 1e2, 1e6], ids=["1", "1e2", "1e6"])
+def test_n1_every_ratio_and_side_settles(ratio, soft, solver, monkeypatch):
+    result = solve(pressed(ratio, soft), solver, monkeypatch)
+    assert len(result.steps) == len(ROWS)
+    assert all(s.iterations <= 50 for s in result.steps)
+    assert normal_force(result)[0] > 0
+
+
+def test_n1_ratio_1_uses_the_old_constant(monkeypatch):
+    """C3 at ratio 1: every node's constant is the old single value (largest E / shortest edge / largest weight), bit
+    for bit."""
+    seen = []
+    init = gc._LargeSliding.__init__
+
+    def record(self, *a, **k):
+        init(self, *a, **k)
+        full = np.concatenate([pr["full_weight"] for pr in self.pairs])
+        old = max(s["e_max"] for s in self.systems) / min(pr["shortest"] for pr in self.pairs) / full.max()
+        seen.append(bool(np.all(self.c == old)))
+
+    monkeypatch.setattr(gc._LargeSliding, "__init__", record)
+    solve(pressed(1.0, "slave", ROWS[:1]), "large_frictional", monkeypatch)
+    assert seen == [True]
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("mu", [None, 0.3], ids=["frictionless", "frictional"])
+def test_n1b_a_soft_slave_on_a_stiff_master_approaches_the_rigid_plane(mu):
+    ref = normal_force(tb._rigid_reference(pressed(1.0, "slave"), mu))
+    diffs = []
+    for ratio in (1e2, 1e6):
+        got = normal_force(_engine(pressed(ratio, "slave"), mu))
+        diffs.append(float(np.max(np.abs(got - ref)) / np.max(np.abs(ref))))
+    assert diffs[1] <= 1e-4 and diffs[1] < diffs[0], diffs
+
+
+def _engine(data, mu):
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        return tb.direct(data, mu)
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("mu", [None, 0.3], ids=["frictionless", "frictional"])
+def test_n1b_a_stiff_slave_on_a_soft_master_settles_to_one_answer(mu):
+    a, b = (normal_force(_engine(pressed(r, "master"), mu)) for r in (1e5, 1e6))
+    assert float(np.max(np.abs(b - a)) / np.max(np.abs(b))) <= 1e-4, (a, b)
+
+
+def three_blocks(sliding="large"):
+    """A steel base, a steel block and a block 1e4 times softer side by side on it, each pressed 0.6 mm over a
+    0.5 mm gap by its top face: a steel-steel pair and a pair with the soft block, mu 0.3."""
+    feats = [{"name": "base", "type": "box", "xmin": 0, "xmax": 30, "ymin": 0, "ymax": 10, "zmin": 0, "zmax": 5,
+              "material": "steel"},
+             {"name": "hard", "type": "box", "xmin": 2, "xmax": 12, "ymin": 0, "ymax": 10, "zmin": 5.5, "zmax": 10.5,
+              "material": "steel"},
+             {"name": "soft", "type": "box", "xmin": 18, "xmax": 28, "ymin": 0, "ymax": 10, "zmin": 5.5,
+              "zmax": 10.5, "material": "soft"}]
+    physics = {"type": "mechanics.contact3d", "sliding": sliding, "supports": {"base.z0": "fixed"},
+               "prescribed_displacement": {"hard.z1": {"x": "0 mm", "y": "0 mm", "z": "-0.6 mm"},
+                                           "soft.z1": {"x": "0 mm", "y": "0 mm", "z": "-0.6 mm"}},
+               "contact": {"a": {"slave": "hard.z0", "master": "base.z1", "friction_coefficient": 0.3},
+                           "b": {"slave": "soft.z0", "master": "base.z1", "friction_coefficient": 0.3}}}
+    return {"openphysics": "0.3", "name": "three blocks",
+            "geometry": {"version": 1, "components": {"c": {
+                "dimension": "3d", "length_unit": "mm",
+                "domain": {"xmin": 0, "xmax": 30, "ymin": 0, "ymax": 10, "zmin": 0, "zmax": 10.5},
+                "background": {"material": None}, "features": feats}}},
+            "materials": {"steel": {"youngs_modulus": "200 GPa", "poisson_ratio": 0.3},
+                          "soft": {"youngs_modulus": "20 MPa", "poisson_ratio": 0.3}},
+            "physics": {"pair": physics}, "mesh": {"element_size": "2.5 mm"}}
+
+
+def _three(sliding):
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        return run(Document.from_dict(three_blocks(sliding)), verbose=False)
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("sliding", ["large", "small"])
+def test_n2_a_steel_pair_and_a_soft_pair_settle_together(sliding):
+    result = _three(sliding)
+    forces = [float(c.contact_force[2]) for c in result.engine.steps[-1].contact]
+    assert all(f > 0 for f in forces), forces
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("sliding", ["large", "small"])
+def test_n2_the_global_minimum_in_place_of_the_pair_s_fails(sliding, monkeypatch):
+    """Fault injection: every pair scaled by the softest body's E."""
+    monkeypatch.setattr(gc, "_pair_modulus", lambda pr, systems: min(s["e_max"] for s in systems))
+    with pytest.raises(Exception) as caught:
+        _three(sliding)
+    assert "did not settle" in str(caught.value) or "no row settled" in str(caught.value), str(caught.value)
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("mu", [None, 0.3], ids=["frictionless", "frictional"])
+def test_c2_t3b_as_registered(mu):
+    """T3b as registered, judged after the change: ratios 1e3, 1e4 and 1e5 by the document's route against the rigid
+    plane; the difference falls 8 to 12 times per step, the last at most 1e-4. The rows and blocks are T3b's post hoc
+    test's (its record of 2026-12-24 stays)."""
+    rows = [(0.0, 0.0, -0.6e-3), (1e-3, 0.0, -0.6e-3), (2e-3, 0.0, -0.6e-3), (4e-3, 0.0, -0.6e-3)]
+    differences, reference = [], None
+    for ratio in (1e3, 1e4, 1e5):
+        data = tb.blocks(rows, mu=mu, lower=(-10, 20, -10, 20), e_lower=f"{ratio!r} GPa")
+        if reference is None:
+            reference = np.array([np.asarray(s.contact[0].contact_force) for s in tb._rigid_reference(data, mu).steps])
+        result = run(Document.from_dict(data), verbose=False)
+        got = np.array([np.asarray(s.contact[0].contact_force) for s in result.engine.steps])
+        differences.append(float(np.max(np.abs(got - reference)) / np.max(np.abs(reference))))
+    falls = [differences[i] / differences[i + 1] for i in range(2)]
+    assert all(8.0 <= f <= 12.0 for f in falls), (differences, falls)
+    assert differences[-1] <= 1e-4, differences

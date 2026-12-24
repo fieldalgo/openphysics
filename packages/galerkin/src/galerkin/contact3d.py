@@ -1025,9 +1025,12 @@ def solve_frictional_contact_3d(steps, *, friction_coefficient, linear_solver="d
     tangents = np.concatenate([pr["tangents"][k] for pr, k in zip(pairs, keep)])
     mu = np.concatenate([np.full(int(k.sum()), v) for k, v in zip(keep, mu_pair)])
     m = len(weight)
-    # the complementarity constant: E_max / shortest slave edge, divided by the largest int phi_j dA because the gaps
-    # and slips are weighted (m^3) while the multipliers are tractions (Pa)
-    cf = max(s["e_max"] for s in systems) / min(pr["shortest"] for pr in pairs) / (weight.max() if m else 1.0)
+    # the complementarity constant, one value per contact node: the E of its pair's softer body / shortest slave edge
+    # of all pairs, divided by the largest int phi_j dA because the gaps and slips are weighted (m^3) while the
+    # multipliers are tractions (Pa); one E for all pairs (the stiffest body's) did not settle at a ratio of 1e4
+    shortest, largest = min(pr["shortest"] for pr in pairs), (weight.max() if m else 1.0)
+    cf = np.concatenate([np.full(int(k.sum()), _pair_modulus(pr, systems) / shortest / largest)
+                         for pr, k in zip(pairs, keep)])
     solver = _Solver(K, free, fixed, np.concatenate([s["p"] for s in systems]), linear_solver)
     BNf, BNd, BTf, BTd = BN[:, free].tocsc(), BN[:, fixed], BT[:, free].tocsc(), BT[:, fixed]
     cache = {}
@@ -1051,7 +1054,7 @@ def solve_frictional_contact_3d(steps, *, friction_coefficient, linear_solver="d
         """
         active = lam_n - cf * gap > 0
         radius = np.maximum(mu * (lam_n - cf * gap), 0.0)
-        trial = lam_t - cf * dslip
+        trial = lam_t - cf[:, None] * dslip
         length = np.linalg.norm(trial, axis=1)
         stick = active & (length < radius)
         shrink = np.where(length > radius, radius / np.where(length > 0, length, 1.0), 1.0)
@@ -1113,10 +1116,10 @@ def solve_frictional_contact_3d(steps, *, friction_coefficient, linear_solver="d
                     else:
                         dvec, a = np.zeros(2), 0.0
                     proj = np.eye(2) - np.outer(dvec, dvec)
-                    A[r] = a * cf * proj @ wt
+                    A[r] = a * cf[j] * proj @ wt
                     A[r, r] += np.eye(2) - a * proj
                     A[r, p] -= mu[j] * dvec
-                    rhs[r] = -a * cf * proj @ slip0[j]
+                    rhs[r] = -a * cf[j] * proj @ slip0[j]
                     if size_t > 0:
                         # the same two equations along d and across it: near a = 1 the (t1, t2) rows are both
                         # nearly parallel to d, and the across-d information would be lost to rounding
@@ -1357,6 +1360,14 @@ class LargeSlidingFrictionalContact3DResult(ResultSurface):
     linear_solver: str
 
 
+def _pair_modulus(pr, systems):
+    """The Young's modulus that scales a pair's complementarity function: the smaller of its two bodies' largest
+    moduli, the slave body's for a rigid master (each body's largest over its regions: a soft layer on a stiff body's
+    contact face is not seen)."""
+    e = systems[pr["si"]]["e_max"]
+    return e if pr["mi"] is None else min(e, systems[pr["mi"]]["e_max"])
+
+
 def _large_pair(index, pair, bodies, systems):
     """The fixed data of one pair for the large-sliding solvers (no reference-configuration pairing)."""
     if not isinstance(pair, ContactPair3D):
@@ -1477,14 +1488,19 @@ class _LargeSliding:
         self.mu = (np.concatenate([np.full(c, v) for c, v in zip(counts, mu)]) if self.frictional
                    else np.zeros(self.m))
         full = np.concatenate([pr["full_weight"] for pr in self.pairs])
-        # complementarity constant as contact3d (E_max / shortest slave edge / largest int phi_j dA), the largest
-        # weight taken as the largest full nodal area of the reference slave surfaces
+        # complementarity constant, one value per slave node: the E of its pair's softer body (_pair_modulus) /
+        # shortest slave edge of all pairs / largest int phi_j dA, the largest weight taken as the largest full nodal
+        # area of the reference slave surfaces. One E for all pairs (the stiffest body's) made the line search cycle
+        # when one body was far stiffer than the other (1e4: no row settled); the floors use the largest value
         self._cache = {}
         self.abs_K = None
         self._cols = {}
         self._surface = None
         self.step_increment = None
-        self.c = max(s["e_max"] for s in self.systems) / min(pr["shortest"] for pr in self.pairs) / full.max()
+        shortest = min(pr["shortest"] for pr in self.pairs)
+        self.c = np.concatenate([np.full(k, _pair_modulus(pr, self.systems) / shortest / full.max())
+                                 for k, pr in zip(counts, self.pairs)])
+        self.c_max = float(self.c.max())
 
     def columns(self, S):
         """K_ff^-1 restricted to rows and columns S (free-DOF indices on the contact surfaces), from cached columns."""
@@ -1828,7 +1844,7 @@ def _large_sets(lam_n, lam_t, gap, slip, weight, mu, c, frictional, prev_stick=N
     if not frictional:
         return active, np.zeros_like(active), None, res_n, np.zeros((len(lam_n), 2)), live
     radius = np.maximum(mu * (lam_n - c * gap), 0.0)
-    trial = lam_t - c * slip
+    trial = lam_t - c[:, None] * slip
     length = np.linalg.norm(trial, axis=1)
     stick = active & (length < radius)
     if prev_stick is not None:
@@ -2089,7 +2105,7 @@ def _node_scales(eng, u, d, lam_n, lam_t, weight, active, scale_l):
     for pk, pr in enumerate(eng.pairs):
         xs, _ = eng.positions(u, d, pk)
         extent[eng.starts[pk]:eng.starts[pk + 1]] = np.abs(xs[pr["nodes"]]).max(axis=1)
-    rho = eps * eng.c * extent * weight
+    rho = eps * eng.c_max * extent * weight
     own = np.maximum(eng.mu * np.abs(lam_n), np.linalg.norm(lam_t, axis=1))
     s_act = np.minimum(scale_l, np.maximum.reduce([own, rho / NODE_FLOOR, np.full(len(own), NODE_SCALE_FRACTION
                                                                                     * scale_l)]))
@@ -2110,7 +2126,7 @@ def _large_floor(eng, u, d, scale_u, scale_l, weight):
         xs, ym = eng.positions(u, d, pk)
         extent = max(extent, float(np.abs(xs).max(initial=0.0)))
     tiny = np.finfo(float).tiny
-    fc = eps * eng.c * extent * float(weight.max(initial=0.0)) / scale_l if scale_l > 1e3 * tiny else 0.0
+    fc = eps * eng.c_max * extent * float(weight.max(initial=0.0)) / scale_l if scale_l > 1e3 * tiny else 0.0
     fu = fu if scale_u > 1e3 * tiny else 0.0
     return max(fu, fc)
 
@@ -2200,7 +2216,7 @@ def _large_newton(eng, full, u, lam_n, lam_t, geo, slip, active, stick, trial, R
             continue
         t = trial[j]
         lt = float(np.linalg.norm(t))
-        rho = mu[j] * (lam_n[j] - c * geo["gap"][j])
+        rho = mu[j] * (lam_n[j] - c[j] * geo["gap"][j])
         if lt > 0:
             dvec = t / lt
             a = rho / lt
@@ -2210,7 +2226,7 @@ def _large_newton(eng, full, u, lam_n, lam_t, geo, slip, active, stick, trial, R
         bn = BNa_dense_rows[[p]]
         # [mu c d B_N + a c P B_T] du - mu d dlam_n + (I - a P) dlam_t = -C_T  (C_T = lam_t - rho d,
         # rho = mu (lam_n - c g), d = t / |t|, t = lam_t - c g_T)
-        block = sp.csr_array(mu[j] * c * dvec[:, None]) @ bn + sp.csr_array(a * c * proj) @ bt
+        block = sp.csr_array(mu[j] * c[j] * dvec[:, None]) @ bn + sp.csr_array(a * c[j] * proj) @ bt
         coef_n = -mu[j] * dvec
         coef_t = np.eye(2) - a * proj
         res = lam_t[j] - rho * dvec
