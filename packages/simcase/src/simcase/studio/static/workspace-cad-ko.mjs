@@ -1250,6 +1250,24 @@ export function cadSummaryName(name) {
   return null;
 }
 
+/** The first enclosure of a document (stage 8: a block around the parts), {id, body}, or null. */
+function enclosureIn(doc) {
+  const c = (doc?.commands ?? []).find(x => x?.op === 'enclosure');
+  return c ? {id: String(c.id), body: String(c.body ?? '')} : null;
+}
+/** Why a model with an enclosure runs out of the worker's time, and what to do now, [en, ko]. */
+const BLOCK_TIME = e => [`The model rebuilt in time before ${e.id} (the block around the parts${e.body ? `, ${e.body}` : ''}) was added: cutting the parts out of that block at every rebuild is what takes the time, not the file. For now, delete ${e.id} to go on without the block, or use a simpler part (fewer faces).`,
+  `${e.id}(부품을 둘러싼 블록${e.body ? `, ${e.body}` : ''})을(를) 더하기 전에는 모델이 제때 다시 만들어졌습니다. 다시 만들 때마다 그 블록에서 부품을 잘라 내는 일이 시간을 쓰며, 파일 탓이 아닙니다. 지금은 ${e.id}을(를) 지워 블록 없이 진행하거나, 면이 더 적은 단순한 부품을 쓰세요.`];
+
+/**
+ * A refused edit's words with the edit named first (the walk of batch 13: a value typed into a form whose edit was
+ * refused must not be lost without a word), {en, ko}; the refusal's own words when there is no label.
+ */
+export function refusedEditText(label, text) {
+  if (!label?.en || !text) return text;
+  return {en: `Not done: ${label.en}. ${text.en}`, ko: `하지 않음: ${label.ko ?? label.en}. ${text.ko ?? text.en}`};
+}
+
 export function cadRefusal({code, params = {}, path = null} = {}, doc = null, {kept: keptModel = true, during = null, h_mm = null} = {}) {
   const p = params ?? {}, at = cadPathSubject(doc, path);
   const where = at ? [` (${at.en})`, ` (${at.ko})`] : ['', ''];
@@ -1605,6 +1623,9 @@ export function cadRefusal({code, params = {}, path = null} = {}, doc = null, {k
           `모델을 표시할 수 없습니다: CAD 커널이 ${p.face ? `면 ${p.face}` : '어느 면'}을(를) 전혀 그리지 못합니다. 자기 축에 닿는 곡면(관이 축에 닿는 토러스 등)에서 이런 일이 생깁니다. 예를 들어 프로파일을 축에서 떼어 놓으세요.`);
       }
       // the limits of version 7 section 10
+      if (p.reason === 'timeout' && during === 'mesh' && enclosureIn(doc))
+        return pair(`The CAD worker did not answer in time while preparing the faces for meshing (it may take 60 s plus 3 s per MiB of file text), so meshing was stopped. ${BLOCK_TIME(enclosureIn(doc))[0]} The model is unchanged.`,
+          `CAD 작업기가 메시를 위해 면을 준비하는 동안 제때 답하지 않아(60 s에 파일 텍스트 MiB당 3 s까지) 메시 생성을 멈췄습니다. ${BLOCK_TIME(enclosureIn(doc))[1]} 모델은 바뀌지 않았습니다.`, false);
       if (p.reason === 'timeout' && during === 'mesh')
         return pair('The CAD worker did not answer in time while preparing the faces for meshing (it may take 60 s plus 3 s per MiB of file text), so meshing was stopped. The model has too many or too complex faces to prepare in that time; a larger mesh size does not always help. Export a simpler version of the part from its CAD program (fewer faces). The model is unchanged.',
           'CAD 작업기가 메시를 위해 면을 준비하는 동안 제때 답하지 않아(60 s에 파일 텍스트 MiB당 3 s까지) 메시 생성을 멈췄습니다. 그 시간 안에 준비하기에는 면이 너무 많거나 복잡합니다. 메시 크기를 키워도 늘 도움이 되지는 않습니다. 원래 CAD 프로그램에서 면이 더 적은 단순한 부품으로 내보내세요. 모델은 바뀌지 않았습니다.', false);
@@ -1615,6 +1636,10 @@ export function cadRefusal({code, params = {}, path = null} = {}, doc = null, {k
           `파일 읽기가 CAD 작업기의 한도(${s} s: 60 s에 파일 텍스트 MiB당 3 s)를 넘어 멈췄습니다. 원래 CAD 프로그램에서 면이 더 적은 단순한 부품으로 내보내거나, 솔리드를 파일 여러 개로 나눠 내보낸 뒤 하나씩 가져오세요. 아무것도 가져오지 않았습니다.`, false);
         if (p.kind === 'export') return pair(`Writing the STEP file took longer than the CAD worker's limit for this model (${s} s: 60 s plus 3 s per MiB of file text), so it was stopped. No file was written; the model is unchanged.`,
           `STEP 파일 쓰기가 이 모델에 대한 CAD 작업기의 한도(${s} s: 60 s에 파일 텍스트 MiB당 3 s)를 넘어 멈췄습니다. 파일을 쓰지 않았고 모델은 바뀌지 않았습니다.`, false);
+        // the walk of batch 13: with an enclosure, cutting the parts out of the block is what takes the time, not the file
+        const block = enclosureIn(doc);
+        if (p.kind === 'replay' && block) return pair(`The CAD worker did not finish rebuilding the model within its limit for this model (${s} s: 60 s plus 3 s per MiB of file text), so the request was stopped. ${BLOCK_TIME(block)[0]} The model is unchanged.`,
+          `CAD 작업기가 이 모델에 대한 한도(${s} s: 60 s에 파일 텍스트 MiB당 3 s) 안에 모델을 다시 만들지 못해 요청을 멈췄습니다. ${BLOCK_TIME(block)[1]} 모델은 바뀌지 않았습니다.`, false);
         if (p.kind === 'replay') return pair(`The CAD worker did not finish rebuilding the model within its limit for this model (${s} s: 60 s plus 3 s per MiB of file text), so the request was stopped. A large imported file or a dense solid takes long: import a simpler version of the part (fewer faces), or its solids from separate files. The model is unchanged.`,
           `CAD 작업기가 이 모델에 대한 한도(${s} s: 60 s에 파일 텍스트 MiB당 3 s) 안에 모델을 다시 만들지 못해 요청을 멈췄습니다. 큰 가져온 파일이나 촘촘한 솔리드는 오래 걸립니다. 면이 더 적은 단순한 부품을 가져오거나, 솔리드를 파일 여러 개로 나눠 가져오세요. 모델은 바뀌지 않았습니다.`, false);
       }
