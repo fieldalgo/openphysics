@@ -67,7 +67,7 @@ result.save("out/")                                         # summary.json, fiel
 | `materials.<m>.youngs_modulus`, `poisson_ratio` | 3D 역학 종류와 같음 |
 | `materials.<m>.critical_energy_release_rate` | 필수, > 0: Griffith 인성 Gc(`N/m`, `kN/m` 또는 `kJ/m^2`) |
 | `physics.<name>.crack_density` | 필수: `"AT1"`(탄성 구간 뒤 손상) 또는 `"AT2"`(첫 하중부터 손상) |
-| `physics.<name>.split` | 필수: `"none"`, `"volumetric-deviatoric"`, `"spectral"`. 실행은 이 경로에서 경고함: 균열이 눌려 닫히고 `"none"`이나 `"volumetric-deviatoric"`이 부서진 띠에서 3 l 안의 변형 에너지의 1 % 이상을 잃은 접촉으로 버리면 `W-CRACK-CLOSING`(반력이 너무 작음: 엔진 문서의 눌린 모서리 균열에서 온전한 반력의 0.67과 0.73, spectral은 0.97); 어떤 분할이든 띠가 마찰 없는 균열이 견딜 수 없는 견인력을 그 에너지의 1 % 이상 지니면 `W-BAND-LOCKING`(반력이 너무 큼: 100 nm 전단하고 1 nm 누른 관통 균열에서 spectral이 온전한 법선력의 12.3배), 또 닫힌 균열이 없는 곳에서 `"volumetric-deviatoric"`이나 `"spectral"`의 응답이 같은 손상의 분할 `"none"`과 5 % 넘게 다를 때(예제 판에서 l = 0.36 mm일 때 spectral 5.3 %, 출하 l = 0.2 mm에서는 2.4 %로 조용; 당겨 연 관통 균열에서는 거짓 경보, 엔진 문서 참조) |
+| `physics.<name>.split` | 필수: `"none"`, `"volumetric-deviatoric"`, `"spectral"`. 실행은 이 경로에서 경고함: 균열이 눌려 닫히거나 전단되고 `"none"`이나 `"volumetric-deviatoric"`이 부서진 띠에서 3 l 안의 변형 에너지의 1 % 이상을 잃은 접촉으로 버리면 `W-CRACK-CLOSING`(눌려 닫힌 곳의 반력이 너무 작음: 엔진 문서의 눌린 모서리 균열에서 온전한 반력의 0.67과 0.73, spectral은 0.97; `"none"`에서는 띠가 미끄러질 때, 즉 제 면을 따라 전단된 평평한 모서리 균열, 열고 미끄러뜨린 균열, 제 면을 따라 미끄러진 관통 균열에서도 나오며 그때 반력은 맞을 수 있음); 어떤 분할이든 띠가 마찰 없는 균열이 견딜 수 없는 견인력을 그 에너지의 1 % 이상 지니면 `W-BAND-LOCKING`(반력이 너무 큼: 100 nm 전단하고 1 nm 누른 관통 균열에서 spectral이 온전한 법선력의 12.3배), 또 닫힌 균열이 없는 곳에서 `"volumetric-deviatoric"`이나 `"spectral"`의 응답이 같은 손상의 분할 `"none"`과 5 % 넘게 다를 때(예제 판에서 l = 0.36 mm일 때 spectral 5.3 %, 출하 l = 0.2 mm에서는 2.4 %로 조용; 당겨 연 관통 균열에서는 거짓 경보, 엔진 문서 참조) |
 | `physics.<name>.length_scale` | 필수, > 0: 정규화 길이 l, 손상 띠의 폭 |
 | `physics.<name>.supports` | `{boundary: "fixed" \| "roller"}`, 3D 역학 종류의 규칙 |
 | `physics.<name>.prescribed_displacement` | 하중계수 1에서의 `{boundary: {"x"?: L, "y"?: L, "z"?: L}}`, `mechanics.plasticity3d`와 같음; 지지와 지정 변위가 함께 모든 강체 운동을 묶어야 함 |
@@ -148,7 +148,7 @@ Gc = 8 N/m에 대해 11.2 N/m(1.40배)입니다. `fields.npz`는 `initial_damage
 - `PhaseFieldLoadStepWarning`(하중을 10 % 넘게 올리면서 균열을 (2 l)²보다 넓게 키운 단계; 실행마다 한 번, 그 단계와
   함께) → `physics.<name>.load_factors`에서 단계를 밝힌 `W-LOAD-STEP` 하나,
   [`mechanics.phase_field_fracture2d`](mechanics_phase_field_fracture2d.md)와 같음;
-- `PhaseFieldCrackClosureWarning`(평면 엔진의 클래스; `"none"`이나 `"volumetric-deviatoric"`에서 눌려 닫힌 균열, 실행마다
+- `PhaseFieldCrackClosureWarning`(평면 엔진의 클래스; `"none"`이나 `"volumetric-deviatoric"`에서 눌려 닫히거나 전단된 균열, 실행마다
   한 번) → `physics.<name>.split`에서 단계를 밝힌 `W-CRACK-CLOSING` 하나;
 - `PhaseFieldBandLockingWarning`(평면 엔진의 클래스; 마찰 없는 균열이 견딜 수 없는 견인력을 지니는 띠, 모든 분할, 실행마다
   한 번) → `physics.<name>.split`에서 단계를 밝힌 `W-BAND-LOCKING` 하나; 상수와 측정한 반력은
