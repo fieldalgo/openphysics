@@ -292,6 +292,6 @@ S8 hash comparison, a measurement outside the test suite).
   Large meshes are slow; there is no iterative solver. Those times are from before 2026-12-24. Since then the tangents
   of all but small and slender meshes are factored with diagonal pivots in a nested-dissection order made once from the
   node positions: one load step of a block with 11,000 nodes went from 33 to 12 s and from 0.95 to 0.78 GB. A factor
-  that fails its pivot test or a check solve is made again as before. Results change by rounding (at most 8e-13 of the
+  that fails its pivot test or a check solve, or is of a system within 1e-12 of singular, is made again as before. Results change by rounding (at most 8e-13 of the
   largest value in the compared cases, with the same load steps and Newton iterations); below about 80 cells in the
   section of the mesh they keep their bits.
