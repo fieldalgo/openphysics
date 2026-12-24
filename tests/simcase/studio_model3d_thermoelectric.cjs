@@ -6,7 +6,8 @@
 // come from the server's route: test_studio_thermoelectric3d.py writes them to the file named by THERMO_RECORDS.
 const {test,before}=require('node:test');const assert=require('node:assert/strict');
 const fs=require('node:fs');const path=require('node:path');
-const STATIC='../../packages/simcase/src/simcase/studio/static/';
+// test_studio_thermoelectric3d.py names the folder of the package it imports, which may be an installed one
+const STATIC=process.env.STUDIO_STATIC?require('node:url').pathToFileURL(process.env.STUDIO_STATIC+path.sep).href:'../../packages/simcase/src/simcase/studio/static/';
 const EXAMPLES=path.join(__dirname,'..','..','examples','simcase');
 const example=name=>JSON.parse(fs.readFileSync(path.join(EXAMPLES,`thermoelectric_${name}.json`),'utf8'));
 let T,S,M,R;
