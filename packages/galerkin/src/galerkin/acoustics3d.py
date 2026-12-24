@@ -57,6 +57,7 @@ import scipy.sparse as sp
 from scipy.fft import dct
 from scipy.sparse.csgraph import connected_components
 from scipy.sparse.linalg import eigsh, splu
+from scipy.spatial import cKDTree
 
 from ._acoustics3d_common import P2_UNIT_MASS as _P2_UNIT_MASS, boundary_matrices as _boundary
 from ._acoustics3d_common import complex_value as _complex_value, face_areas as _face_areas, space as _space
@@ -1162,7 +1163,8 @@ def solve_acoustic_sample_3d(mesh, *, frequency, mass_density, speed_of_sound, d
             raise ValueError("interior_impedances: a layer meets enclosing_surface: draw the surface in the gas a little above it")
         sample += [_interior_tag_faces(linear, tag, "interior_impedances") for tag in interior_impedances]
         linear, quad = cut.linear, cut.space
-    unfit = _unfit_sample_mesh(whole, np.flatnonzero(gas), np.concatenate(sample), order, setup, f, speed, travel, normal, middle)
+    top = _faces_seen_from_above(whole, gas, sample[1:], normal)
+    unfit = _unfit_sample_mesh(whole, np.flatnonzero(gas), np.concatenate(sample), top, order, setup, f, speed, travel, normal, middle)
     nodes = np.asarray(linear.nodes if quad is None or cut is not None else quad.nodes)
     size = len(nodes)
     # inside: the sample and its gas; outside: the gas and the absorbing layer
@@ -1242,6 +1244,7 @@ SAMPLE_LAYER_STRENGTH = {1: 4.5, 2: 12.5}
 SAMPLE_LAYER_REFLECTION = 1e-3
 SAMPLE_LAYER_THICKNESS = 0.02           # over the wavelength; the thinnest that was tried, and it did as well as the thick ones
 SAMPLE_GAP = 0.1                        # of gas between the sample and the PML, over the wavelength
+SAMPLE_BAR = 0.8                        # 4 area / perimeter of a piece over its second largest extent, below which it is a bent bar
 SAMPLE_NEXT_EDGE = 0.7                  # of the gas elements at a piece of the sample: over its largest extent, and across that over its second largest one
 
 
@@ -1256,9 +1259,49 @@ def _hard_faces_off_the_floor(linear, inside, travel, normal, point, setup):
     return walls[met & np.any(np.abs((p - point) @ normal) > setup[-1], axis=1)]
 
 
-def _sample_pieces(linear, faces, travel, normal, point, tol):
-    """``[(nodes, long axis, largest extent, second largest extent)]`` of the connected pieces of the ``faces`` (F, 3), from what they have in or above
-    the floor. A side of the mesh that every direction lies in mirrors a piece that touches it; between two such sides it is endless."""
+def _faces_seen_from_above(linear, gas, others, up):
+    """(F, 3): the outer faces of the absorbers, ~gas, that look up; and those of ``others`` = [hard faces, layers...] with gas above them."""
+    def slope(faces, below):                                                # of the unit normals that point away from the points ``below``
+        p = linear.nodes[faces]
+        n = np.cross(p[:, 1] - p[:, 0], p[:, 2] - p[:, 0])
+        n /= np.linalg.norm(n, axis=1)[:, None]
+        return n @ up * np.where(np.einsum("fd,fd->f", n, p[:, 0] - below) < 0, -1, 1)
+    cells = linear.tets[~gas]
+    faces = cells[:, [[1, 2, 3], [0, 2, 3], [0, 1, 3], [0, 1, 2]]].reshape(-1, 3)
+    _, first, count = np.unique(np.sort(faces, axis=1), axis=0, return_index=True, return_counts=True)
+    first = first[count == 1]
+    hard, *layers = others
+    owner = linear.tets[face_owners(linear.tets, linear.num_nodes, hard)[0].max(axis=1) // 4]
+    kept = [faces[first][slope(faces[first], linear.nodes[cells.ravel()[first]]) > 1e-6], hard[slope(hard, linear.nodes[owner].mean(axis=1)) < -1e-6]]
+    kept += [f[np.abs(slope(f, linear.nodes[f[:, 0]])) > 1e-6] for f in layers]
+    kept = np.concatenate(kept)
+    return kept[np.unique(np.sort(kept, axis=1), axis=0, return_index=True)[1]]
+
+
+def _bent_bar_width(linear, top, normal, point, sides, tol):
+    """``(2 A / P, the edges (E, 2, 3) of P)`` of the faces ``top`` in or above the floor, seen along ``normal``: the width of a thin bar bent into any shape, half the side of a
+    square and the radius of a disc. Edges in a plane of ``sides`` = [(normal, offset)] are cuts through the sample and no part of P. (inf, None) without area."""
+    p = linear.nodes[top]
+    p = p[np.all((p - point) @ normal >= -tol, axis=1)]
+    p = p - ((p - point) @ normal)[..., None] * normal
+    area = np.linalg.norm(np.cross(p[:, 1] - p[:, 0], p[:, 2] - p[:, 0]), axis=1).sum() / 2
+    if not area:
+        return np.inf, None
+    _, index, at = np.unique(np.round(p.reshape(-1, 3) / (1e3 * tol)), axis=0, return_index=True, return_inverse=True)
+    at = at.reshape(-1, 3)
+    edges, count = np.unique(np.sort(at[:, [[0, 1], [1, 2], [2, 0]]].reshape(-1, 2), axis=1), axis=0, return_counts=True)
+    ends = p.reshape(-1, 3)[index][edges[count % 2 == 1]]                     # an edge on two faces lies inside
+    for side, offset in sides:
+        ends = ends[~np.all(np.abs(ends @ side - offset) <= tol, axis=1)]
+    round_it = np.linalg.norm(ends[:, 1] - ends[:, 0], axis=1).sum()
+    return (2 * area / round_it, ends) if round_it else (np.inf, None)
+
+
+def _sample_pieces(linear, faces, top, travel, normal, point, tol):
+    """``[(nodes, long axis, largest extent, second largest extent, rim)]`` of the connected pieces of the ``faces`` (F, 3), from what they have in or above
+    the floor. A side of the mesh that every direction lies in mirrors a piece that touches it; between two such sides it is endless.
+    Where the faces ``top``, seen from above, show a frame, a ring or an L, the width of its bar stands for the second extent
+    and ``rim``, else None, holds the edges (E, 2, 3) that its bar runs along."""
     if not len(faces):
         return []
     sample = np.unique(faces)
@@ -1274,10 +1317,11 @@ def _sample_pieces(linear, faces, travel, normal, point, tol):
     for i in range(count):
         x = linear.nodes[sample[label == i]]
         above = (x - point) @ normal >= -tol
-        x, endless = x[above] if above.any() else x, []
+        x, endless, cuts = x[above] if above.any() else x, [], []
         for side in sides:
             span, own = linear.nodes @ side, x @ side
             low, high = own.min() <= span.min() + tol, own.max() >= span.max() - tol
+            cuts += [(side, at) for at, there in ((span.min(), low), (span.max(), high)) if there]
             if low and high:
                 endless.append(side)
                 x = x - own[:, None] * side
@@ -1290,22 +1334,31 @@ def _sample_pieces(linear, faces, travel, normal, point, tol):
             size = [np.inf] * len(endless) + size[order].tolist()
             found.append((size[1], size[0], endless[0] if endless else axes[order[0]]))
         second, largest, axis = min(found, key=lambda f: f[0])
-        out.append((sample[label == i], axis, largest, second))
+        bar, rim = _bent_bar_width(linear, top[label[np.searchsorted(sample, top[:, 0])] == i], normal, point, cuts, tol)
+        second, rim = (bar, rim) if 2 * bar < SAMPLE_BAR * second else (second, None)
+        out.append((sample[label == i], axis, largest, second, rim))
     return out
 
 
-def _unfit_sample_mesh(linear, gas, faces, order, setup, frequency, speed, travel, normal, point):
-    """What is unfit for the wavelength and for the sample, whose faces are ``faces``, in the cells ``gas`` and in the PML: a list of texts."""
+def _unfit_sample_mesh(linear, gas, faces, top, order, setup, frequency, speed, travel, normal, point):
+    """What is unfit for the wavelength and for the sample, whose faces are ``faces`` and seen from above ``top``, in the cells ``gas`` and in the PML: a list of texts."""
     wave, found = speed / frequency, []
     longest = _longest_edge(linear, gas)
     if longest > SAMPLE_EDGE[order] * wave:
         found.append(f"the longest edge in the gas is {longest:.3g} m, {longest / wave:.2g} wavelengths; keep it below {SAMPLE_EDGE[order] * wave:.3g} m")
     at = linear.nodes[np.unique(faces)] if len(faces) else np.full((1, 3), np.nan)      # nothing in the gas: no comparison with nan holds
     first, last = at.min(axis=0), at.max(axis=0)
-    for nodes, axis, largest, second in _sample_pieces(linear, faces, travel, normal, point, setup[-1]):
+    for nodes, axis, largest, second, rim in _sample_pieces(linear, faces, top, travel, normal, point, setup[-1]):
         beside = linear.nodes[linear.tets[gas[np.isin(linear.tets[gas], nodes).any(axis=1)]]]
-        edges = np.concatenate([beside[:, i] - beside[:, j] for i in range(4) for j in range(i)])
-        longest, across = (float(np.linalg.norm(e, axis=1).max(initial=0.0)) for e in (edges, edges - (edges @ axis)[:, None] * axis))
+        edges = np.stack([beside[:, i] - beside[:, j] for i in range(4) for j in range(i)], axis=1)          # (T, 6, 3)
+        along = np.broadcast_to(axis, (len(beside), 1, 3))
+        if rim is not None:                                                 # a bent bar runs along the edges of its rim: the two nearest ones
+            near = cKDTree(rim.mean(axis=1)).query(beside.mean(axis=1), k=min(2, len(rim)))[1].reshape(len(beside), -1)
+            along = (rim[:, 1] - rim[:, 0])[near]
+            along = along / np.linalg.norm(along, axis=2)[..., None]
+        longest = float(np.linalg.norm(edges, axis=2).max(initial=0.0))
+        apart = edges[:, None] - np.einsum("tnd,tkd->tkn", edges, along)[..., None] * along[:, :, None]      # (T, K, 6, 3)
+        across = float(np.linalg.norm(apart, axis=3).max(axis=2).min(axis=1).max(initial=0.0))
         if longest > SAMPLE_NEXT_EDGE * largest:
             found.append(f"the gas elements at the sample have edges of up to {longest:.3g} m for a sample of {largest:.3g} m; keep them below {SAMPLE_NEXT_EDGE * largest:.3g} m")
         elif across > SAMPLE_NEXT_EDGE * second:
