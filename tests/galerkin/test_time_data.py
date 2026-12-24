@@ -3,6 +3,7 @@
 """The time-data probe on its own: the sample pattern's stated properties and the comparison of the sampled and
 scheme integrals of a datum over one step (no engine)."""
 import re
+import struct
 import warnings
 
 import numpy as np
@@ -100,7 +101,13 @@ def test_a_datum_is_a_callable_of_a_known_kind():
 
 # --- amendment 1: noise, rounding, non-finite values, groups, frequent cuts, fixed runs judged at the end ---------
 
-NOISE = {"sin^2 + cos^2 - 1": lambda t: np.sin(t) ** 2 + np.cos(t) ** 2 - 1,
+def ulps(t):
+    """-4 ... 4 ulps of 1, scattered over t by its bits: the same on every CPU, where sin, cos and exp round differently."""
+    return ((int.from_bytes(struct.pack("<d", t), "little") * 0x9E3779B97F4A7C15 >> 60) % 9 - 4) * np.finfo(float).eps
+
+
+NOISE = {"scattered ulps": ulps,
+         "sin^2 + cos^2 - 1": lambda t: np.sin(t) ** 2 + np.cos(t) ** 2 - 1,
          "exp(-t) exp(t) - 1": lambda t: np.exp(-t) * np.exp(t) - 1}
 
 
@@ -116,7 +123,8 @@ def test_rounding_noise_is_not_cut_for(noise):
     f = NOISE[noise]
     probe = td.DataProbe({"q": (td.RATE, lambda t: np.array([f(t)]))}, tolerance={"q": 1e-12})
     for t, h in [(0.0, 1e-5), (1.0, 0.5), (3.0, 1.25)]:
-        assert probe.excess(t, h, t + STAGES * h, WEIGHTS)["q"] > 1.0
+        excess = probe.excess(t, h, t + STAGES * h, WEIGHTS)["q"]
+        assert excess > 1.0 or f is not ulps    # the other two round as the CPU does: mostly to 0 at some steps
         assert not probe.localizes("q", t, h, STAGES, WEIGHTS)
     assert judge(probe, 3.0, 1.25) is None
     with warnings.catch_warnings():
