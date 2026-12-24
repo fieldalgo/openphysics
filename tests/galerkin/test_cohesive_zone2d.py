@@ -285,21 +285,31 @@ def test_unloading_keeps_damage_and_is_linear_through_the_origin(dcb_run):
     assert np.any(r.damage[-1] > r.damage[I1] + 1e-12)                  # I4: grows again past delta1
 
 
-def enf(steps):
+def enf(steps, length=100e-3, a0=30e-3, cohesive=None):
     """End-notched flexure, n_t = 4, span 100 mm, pre-crack 30 mm, under crack-mouth sliding control."""
-    mesh, interface = split_mesh_at_interface(two_arms(100e-3, 4), lower_region="lower", upper_region="upper")
+    mesh, interface = split_mesh_at_interface(two_arms(length, 4), lower_region="lower", upper_region="upper")
     p = mesh.nodes
     left = int(np.flatnonzero((p[:, 0] == 0) & (p[:, 1] == 0))[0])
-    right = int(np.flatnonzero((np.abs(p[:, 0] - 100e-3) < 1e-12) & (p[:, 1] == 0))[0])
+    right = int(np.flatnonzero((np.abs(p[:, 0] - length) < 1e-12) & (p[:, 1] == 0))[0])
     mouth = np.flatnonzero((p[:, 0] == 0) & (np.abs(p[:, 1] - H) < 1e-12))
     upper_nodes = np.unique(mesh.triangles[mesh.regions == 1])
     lower, upper = (int(n) for n in sorted(mouth, key=lambda n: n in upper_nodes))
     return solve_cohesive_zone_2d(mesh, youngs_modulus=E, poisson_ratio=NU, plane="strain", interface=interface,
-                                  cohesive_law=law(), prescribed_displacement={(left, 1): 0.0, (right, 0): 0.0,
-                                                                               (right, 1): 0.0},
+                                  cohesive_law=cohesive or law(), prescribed_displacement={(left, 1): 0.0, (right, 0): 0.0,
+                                                                                           (right, 1): 0.0},
                                   load_pattern={("load_patch", 1): -1.0},
                                   control_pattern={(lower, 0): 1.0, (upper, 0): -1.0},
-                                  control_displacement=steps, initial_damage=precrack(mesh, interface, 30e-3))
+                                  control_displacement=steps, initial_damage=precrack(mesh, interface, a0))
+
+
+def test_an_enf_does_not_answer_with_an_upper_arm_that_slides_freely():
+    """In the last of these steps the module's first solver jumped to an interface that is all open: the upper arm then slides
+    without resistance, any force balances, and it answered 3.1e4 N/m here and up to 3.2e5 later. The points that still hold make
+    the force follow the sliding, whatever the steps."""
+    weak = law(cohesive_stiffness=1e15, mode_i_fracture_energy=30.0, mode_ii_fracture_energy=60.0)
+    coarse, fine = (enf(2.5e-6 * np.arange(1, 11 * n + 1) / n, length=20e-3, a0=6e-3, cohesive=weak) for n in (1, 2))
+    assert np.all(coarse.damage.min(axis=1) < 1.0) and coarse.force_per_depth[-1] == pytest.approx(4.488e4, rel=1e-3)
+    assert fine.force_per_depth[1::2] == pytest.approx(coarse.force_per_depth, rel=1e-6)
 
 
 def test_enf_snap_back_is_followed_under_crack_mouth_sliding_control():
