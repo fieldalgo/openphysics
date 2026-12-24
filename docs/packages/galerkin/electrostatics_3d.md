@@ -72,7 +72,8 @@ raises `AttributeError` that names the total):
 These checks raise `ValueError`, and nothing is repaired:
 
 - a nonfinite stiffness, load or solution;
-- a free residual above `1e-10` of `max_i(sum_j abs(K_ij (V_j - V_i)) + abs(f_i))`, the size of the flux itself;
+- a free residual above `1e-10` of `max_i(sum_j abs(K_ij (V_j - V_i)) + abs(f_i))`, the size of the flux itself, taken
+  over the nodes of the same separate part of the mesh;
 - a held node that does not hold its prescribed potential;
 - a per-component charge balance off by more than `1e-10` of the summed magnitudes;
 - a conductor charge, or `K V` at any node, off by more than `1e-10` of the summed magnitudes, the load's
@@ -127,7 +128,8 @@ smoothed-aggregation multigrid, from the optional PyAMG (`galerkin[amg]`; withou
 
 - The first solve stops at a relative residual of `1e-13`. Up to three corrections follow, each from the residual
   of the potential differences, as in the direct solve. The answer is accepted when the last correction is at
-  most `1e-12` of the largest potential and the free residual is at most `1e-10` of the largest flux.
+  most `1e-12` of the largest potential and the free residual is at most `1e-10` of the largest flux, each in every
+  separate part of the mesh. A mesh whose nodes are all held has nothing to solve and is accepted at once.
 - Every check listed above then runs unchanged, and so does the comparison of the two capacitance routes.
 - One multigrid hierarchy serves every column of `capacitance_matrix_3d`, and calls that share an
   `ElectrostaticFactor3D` and hold the same nodes. `factor.hierarchies` counts them.
@@ -283,7 +285,12 @@ At h = 0.035 m the two discretizations agree to 3e-6 of C. The axisymmetric mesh
   permittivity, 2D or derivatives.
 - Charges come from the assembled reactions, not from integrating `D.n` over faces.
 - A dense body that touches no conductor is still refused from a permittivity ratio of `1e11`: its potential, set
-  by a flux that much smaller than its stiffness, is lost to rounding. No wrong value is returned.
+  by a flux that much smaller than its stiffness, is lost to rounding. No wrong value is returned, also when the
+  body is in a separate part of the mesh whose potential is far smaller than another part's.
+- Accuracy is relative to the largest potential difference and flux of a separate part of the mesh, one that no
+  element joins to another. Two regions that share only the nodes of a conductor are one part: beside a region at 1 V,
+  a potential of 2e-10 V behind a grounded plane was off by 6e-7 to 3e-4 of itself (at most 5e-14 V), without a
+  message. Solve such a region on its own mesh.
 - A ratio of `1e6` together with a gap of `1e-6` of the model's size or thinner is at the edge of the checks.
   A few such problems are refused, and which ones depends on the factorization's ordering.
 - epsilon_0 is `scipy.constants.epsilon_0`, so its value follows the installed SciPy.
