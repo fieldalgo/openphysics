@@ -1967,7 +1967,7 @@ workflow and fails when this page and the documentation disagree in either direc
 
 ### [mhd.md](../packages/galerkin/mhd.md)
 
-- **Item** ([API and units](../packages/galerkin/mhd.md#api-and-units)): In 633 random boxes in fields that vary, each solved in two units, the two answers of the 581 that both returned are within 0.5 % of each other. Of the 52 refused in at least one unit, 43 had differed by more than 1 %. None should have agreed within 1e-4, but one did (0.9e-4): registered, not met. A flow close to the limit can be refused in one unit and solved in another (14 of the 52).
+- **Item** ([API and units](../packages/galerkin/mhd.md#api-and-units)): In 633 random boxes in fields that vary, each solved in two units, the two answers of the 581 that both returned are within 0.5 % of each other. In an independent sample 460 of 462 were; the other two differed by 0.87 and 1.7 %. Of the 52 refused in at least one unit, 43 had differed by more than 1 %. None should have agreed within 1e-4, but one did (0.9e-4): registered, not met. A flow close to the limit can be refused in one unit and solved in another (14 of the 52).
   - **Cause:** not documented
   - **Next action:** not documented
   - **Impact:** Liquid-metal flow in a magnetic field (2D and 3D): not established: "None should have agreed within 1e-4"
