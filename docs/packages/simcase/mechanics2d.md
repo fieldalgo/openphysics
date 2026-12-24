@@ -329,9 +329,15 @@ cases, two of them still 21 and 23 % off. K_I was too high in 2 of 194. The warn
   There `"cell_diagonals": "alternating"` helps most: at a `poisson_ratio` of 0.49 and 20 cells across it took a K_I that was 22 % too low to 7 %.
 - Two integration annuli that agree say nothing about this error.
 
-**Overlapping faces.** A linear solution lets the crack faces pass through each other. Where K_I is below −1 % of the tip's
-K, √(K_I² + K_II²), on any annulus, the run warns with `W-CRACK-FACES-OVERLAP` at `physics.<name>.edge_crack`. The values are not
-changed, and they do not describe a closed crack.
+**Overlapping faces.** A linear solution lets the crack faces pass through each other. The run warns with `W-CRACK-FACES-OVERLAP` at
+`physics.<name>.edge_crack` in two cases:
+
+- K_I is below −1 % of the tip's K, √(K_I² + K_II²), on any annulus.
+- The tip is open, but two facing nodes behind it overlap by more than 2 % of the largest relative displacement of the faces.
+  This happens near the mouth when bending closes a crack that the rest of the load opens.
+
+The values are not changed, and they do not describe a closed crack. Where K_I is nearly zero, or the grid is coarse, the warning can be wrong
+either way ([validation](#validation-of-the-crack-tip-values)): refine the grid before you rely on it.
 
 Both warnings can be acknowledged under `accept` in the physics entry.
 
@@ -376,6 +382,19 @@ as high as wide, `poisson_ratio` 0 to 0.499, both planes, against Tada's equatio
 
 The estimate is not exact enough to part 4.7 % from 5 %, and an error above 5 % must not pass. The validation above now shows that case from
 n = 64 on, where nothing warns. Next: estimate the errors of K_I and K_II themselves, for any load.
+
+**The overlap warning** (2026-12-24), against the same rule on a grid 4 times finer, criteria registered first. The first sample has 440 documents with nine
+loads, 202 of them overlapping. The second has 120,000 sums of four unit tractions on 60 geometries; in half of them the load was turned so that K_I is
+within 10 % of the tip's K, the hardest case. Arrays and summary are unchanged.
+
+| Criterion | Measured |
+|---|---|
+| overlaps that pass without the warning: at most 2 %, none deeper than 5 % | **registered, not met**: 1 of 202, and that one is deep; of the sums 0.8 % (random) and 3.7 % (K_I near zero) |
+| the same where only the faces behind the tip overlap | **registered, not met**: 193 of 1,545 random sums and 990 of 20,073 with K_I near zero pass; before the rule for the faces nearly all did |
+| open cracks that are warned: at most 2 % | **registered, not met**: 5 of 238 documents; of the sums 2.7 % (random) and 52 % (K_I near zero) |
+
+The errors come from the grid: a coarse grid can turn the sign of a small K_I. With 1 to 3 cells in the crack or ahead of it, 128 of 381 random overlaps behind
+the tip pass; with 4 to 7 cells, 22 of 655. Next: nothing is planned; warn too often rather than too seldom.
 
 ## Material regions and named boundaries
 
