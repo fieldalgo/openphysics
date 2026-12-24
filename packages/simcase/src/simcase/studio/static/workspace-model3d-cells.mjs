@@ -17,12 +17,14 @@ export const STRINGS=Object.freeze({
  en:Object.freeze({label:'Element type',tetrahedron:'Tetrahedra, 4 nodes',hexahedron_1:'Hexahedra, 8 nodes',hexahedron_2:'Hexahedra, 27 nodes',
   hexahedron_other:'Hexahedra',
   note:'Hexahedra bend correctly with one cell through a thin plate; tetrahedra of 4 nodes are far too stiff there. They need boxes, slab layers and rectangular extrudes only, and one element size.',
+  use_tetrahedra:'Hexahedra do not take this model. To go on, choose Tetrahedra under Element type in Mesh 1.',
   tetrahedra:'tetrahedra',hexahedra:'hexahedra of {nodes} nodes',Hexahedra:'Hexahedra',nodes_per_cell:'Nodes per hexahedron',
   aspect:'Longest side over shortest',mean:'Largest cell mean of the von Mises stress',
   corners:'Stress is the value at the corners of each hexahedron. Neighbouring cells are not averaged, so the colour can jump between them; the mean of a cell leaves out the bending inside it.'}),
  ko:Object.freeze({label:'요소 종류',tetrahedron:'사면체, 4절점',hexahedron_1:'육면체, 8절점',hexahedron_2:'육면체, 27절점',
   hexahedron_other:'육면체',
   note:'육면체는 얇은 판의 두께에 셀 하나로도 바르게 휩니다. 4절점 사면체는 거기서 지나치게 뻣뻣합니다. 상자, 전면 층, 사각 단면 extrude에만 쓸 수 있고 요소 크기는 하나입니다.',
+  use_tetrahedra:'육면체로는 이 모델을 풀 수 없습니다. 메시 1의 요소 종류에서 사면체를 고르면 됩니다.',
   tetrahedra:'사면체',hexahedra:'{nodes}절점 육면체',Hexahedra:'육면체',nodes_per_cell:'육면체의 절점 수',
   aspect:'가장 긴 변 / 짧은 변',mean:'셀 평균 von Mises 응력의 최댓값',
   corners:'응력은 육면체마다 꼭짓점의 값입니다. 이웃 셀과 평균하지 않아 셀 사이에서 색이 끊길 수 있습니다. 셀 평균에는 셀 안의 굽힘이 빠집니다.'}),
@@ -57,6 +59,8 @@ export function keepElementOrder(from,to){
  if(from?.mesh?.element_type==='hexahedron'&&KINDS.has(to?.type)&&order!==undefined)to.element_order=order;
  return to;
 }
+/** Whether a refusal is of the hexahedra: the engine then names the document's key, and Messages adds where Studio changes it (use_tetrahedra). */
+export const refusesHexahedra=(doc,...refusals)=>doc?.mesh?.element_type==='hexahedron'&&refusals.some(text=>/\bmesh\.element_type\b|\bhexahedra\b|\bdisplacement unknowns\b/.test(text??''));
 /** Mesh 1's control, or '' (offersElements). */
 export function elementsHtml(doc,esc){
  if(!offersElements(doc))return '';

@@ -72,6 +72,20 @@ test('the colour bar names the quantity and its unit on hexahedra as on tetrahed
  }
 });
 
+test('a refusal of hexahedra says in both languages where to choose tetrahedra',async()=>{
+ const K=await import(STATIC+'workspace-model3d-ko.mjs'),doc=H.setElementChoice(fixture('model3d-elasticity-run-record.json').document,'hexahedron:2');
+ // the engine's sentences (mesh3d_hexahedra.py)
+ for(const text of ['mesh.element_type "hexahedron" takes boxes, slab layers and rectangular extrudes, whose faces are all normal to x, y or z; cylinder \'pin\' is not one of them. Remove mesh.element_type to mesh this component with tetrahedra',
+  'mesh.controls: mesh.element_type "hexahedron" takes one mesh.element_size for the whole grid','materials.Cu.orthotropic: hexahedra take isotropic materials only; remove mesh.element_type to solve this document on tetrahedra',
+  'mesh.element_size: 23,328 nodes x 3 = 69,984 displacement unknowns are solved by iteration alone, and the iteration did not solve this model. Use a larger mesh.element_size'])
+  assert.ok(H.refusesHexahedra(doc,null,text));
+ assert.ok(!H.refusesHexahedra(doc,undefined,'Supports leave the body free'));
+ assert.ok(!H.refusesHexahedra(H.setElementChoice(doc,'tetrahedron'),'hexahedra'));
+ // both sentences name the control and the choice by the words on the screen
+ assert.ok(H.STRINGS.en.use_tetrahedra.includes(H.STRINGS.en.label)&&H.STRINGS.en.tetrahedron.startsWith('Tetrahedra'));
+ assert.ok(H.STRINGS.ko.use_tetrahedra.includes(K.model3dKorean('Element type'))&&K.model3dKorean('Tetrahedra, 4 nodes').startsWith('사면체'));
+});
+
 test('S10: a session holds the records, reads them back, and recovery keeps their values',()=>{
  for(const modes of [false,true]){
   const r=hexRecord(modes),text=S.writeModel3dSession(r.document,null,[r]),read=S.readModel3dSession(JSON.parse(text));
