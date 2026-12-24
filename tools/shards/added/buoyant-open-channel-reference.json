@@ -1,7 +1,7 @@
 {
  "durations": {
   "seconds": {
-   "tests/simcase/test_buoyant_open_reference.py": 431.4
+   "tests/simcase/test_buoyant_open_reference.py": 439.7
   }
  },
  "slow_tests": {
@@ -31,7 +31,7 @@
    "tests/simcase/test_buoyant_open_reference.py::test_the_outside_temperature_an_opening_states_comes_before_a_hot_inlet": "a registered case of W-OPEN-REFERENCE; with the others of its file it goes over the 60 s one change may add to a pull request, and its fast versions (test_fast_*) cover the rule there"
   },
   "other_tests_seconds": {
-   "tests/simcase/test_buoyant_open_reference.py": 48.5
+   "tests/simcase/test_buoyant_open_reference.py": 56.8
   }
  }
 }
