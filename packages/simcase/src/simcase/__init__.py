@@ -177,6 +177,7 @@ def _import_runner() -> None:
     from .acoustics3d import check_acoustics3d, solve_acoustics3d
     from .em_driven3d import check_em_driven3d, solve_em_driven3d
     from .topology3d import check_topology3d, solve_topology3d, topology3d_supports
+    from .velocity_profile import vectors as prescribed_velocity_vectors
     from .conjugate_heat3d import check_conjugate_heat3d, solve_conjugate_heat3d
     from .conjugate_heat2d import conjugate_heat2d_mesh, solve_conjugate_heat2d
     from .porous2d import porous2d_mesh, solve_porous2d
