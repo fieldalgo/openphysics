@@ -844,7 +844,7 @@ const runTime=run=>new Date(run.completedAt).toLocaleTimeString([],{hour:'2-digi
   setBaseline:on=>{baselineOption=!!on;refreshRun();ctx.onHistory();notice(on?'The next Run also solves the optical model without heater (about 1 s).':`The next Run solves the coupled model only; Run ${baselinePhysics(doc).map(physicsLabel).join(' or ')||'the optical model'} alone under Results still adds the comparison.`);},
   title:()=>`${isMultiphysics(doc)?'Multiphysics model':'Model'} / ${saveState()}`,saveState,saveHint,
   // what leaving would lose: the runs no session file holds
-  unsavedRuns:()=>active?unsavedRuns():0,edited:()=>doc!==null&&editedSinceOpen(),runCount:()=>active?runs.length:0,modelName:()=>doc?.name||'this model',projectTitle:()=>doc?.name||'Multiphysics model',
+  unsavedRuns:()=>active?unsavedRuns():0,edited:()=>doc!==null&&editedSinceOpen(),unsavedEdits:()=>doc!==null&&signature()!==cleanSignature&&(cleanSignature!==null||editedSinceOpen()||loaded?.kind==='recovered'),runCount:()=>active?runs.length:0,modelName:()=>doc?.name||'this model',projectTitle:()=>doc?.name||'Multiphysics model',
   // for checks: the current document, the shown result and the run list
   document:()=>clone(written()),lastResult:()=>lastRun?.result||null,runs:()=>runs.map(r=>({job:r.job,number:r.number,label:r.label,pinned:r.pinned,maps:r.maps,origin:r.origin}))};
 }

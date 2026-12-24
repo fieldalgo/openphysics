@@ -110,6 +110,9 @@ BROWSER_STEPS = {
     "tools/studio_browser/unsaved_browser.mjs": (8772, "unsaved-browser"),
 }
 
+# scripts that run in the step of another, against its server
+SAME_SERVER = {"tools/studio_browser/unsaved_browser.mjs": ["tools/studio_browser/open_asks_browser.mjs"]}
+
 
 def test_each_browser_script_has_its_own_step_server_port_and_folder():
     _, job = load_job()
@@ -121,7 +124,11 @@ def test_each_browser_script_has_its_own_step_server_port_and_folder():
         lines = [line.strip() for line in run.splitlines()]
         assert """trap 'kill "$server" 2>/dev/null; wait "$server" 2>/dev/null || true' EXIT""" in lines, step["name"]
         assert f"if curl -s -o /dev/null http://127.0.0.1:{port}/; then" in lines, step["name"]
-        assert run.count("tools/studio_browser/") == 1 and script in run, step["name"]
+        shared = SAME_SERVER.get(script, [])
+        assert run.count("tools/studio_browser/") == 1 + len(shared) and script in run, step["name"]
+        for other in shared:                  # its failure fails the step, and the first script's does not keep it from running
+            assert f"node {other} http://127.0.0.1:{port} " in run and run.count("|| status=$?") == 1 + len(shared), step["name"]
+            assert lines[-1] == 'exit "$status"', step["name"]
         assert f'out="$RUNNER_TEMP/{folder}"' in run, step["name"]
         guard = run.index(f"if curl -s -o /dev/null http://127.0.0.1:{port}/; then")
         start = run.index(f"python -m simcase.studio --no-browser --port {port} ")

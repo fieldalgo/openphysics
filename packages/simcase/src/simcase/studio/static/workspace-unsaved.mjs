@@ -1,6 +1,6 @@
 // Copyright 2026 Yongha Kim (FieldAlgo)
 // SPDX-License-Identifier: Apache-2.0
-// What a page of its own (transient magnetics, plates and shells, 2D physics) holds that no file does: the question
+// What a page of its own (transient magnetics, plates and shells, 2D physics, particles and rays) holds that no file does: the question
 // before another document takes its place, and what Save says when the page has a refusal. The 3D frames page asks
 // in its own words (workspace-frame-view.mjs) and takes only the latter from here.
 
@@ -27,8 +27,8 @@ export function unsavedWork({text,records,typed,title,say}){
  let written=null,held=new Set();
  const runs=()=>records().filter(r=>!held.has(r)).length,edited=()=>text()!==written||typed();
  return {
-  /** another document, with the runs of its file, is shown */
-  opened(){written=text();held=new Set(records());},
+  /** another document, with the runs of its file, is shown; recovered: from this browser, so no file is known to hold it */
+  opened({recovered=false}={}){written=recovered?null:text();held=new Set(recovered?[]:records());},
   /** a file with the document, and with the runs unless ``runs`` is false, was written */
   saved({runs:withRuns=true}={}){written=text();if(withRuns)held=new Set(records());},
   any:()=>text()!==null&&(runs()>0||edited()),runs,

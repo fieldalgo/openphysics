@@ -212,7 +212,7 @@ export function createPhysics2dView(ctx){
  const work=unsavedWork({text:()=>doc?JSON.stringify(written()):null,records:()=>records,typed:typedNow,title:()=>title,say:text=>{say(text);render();}});
  /** What Save says; again when the check of the document, asked before it, comes back with a refusal. */
  let savedFile=null;
- const saySaved=(file,first='')=>{const said=(savedRefused(file,refusal)??words('saved',{file}))+first;savedFile={file,first,said};say(said);return said;};
+ const saySaved=(file,first='')=>{const said=(savedRefused(file,refusal)??words('saved',{file}))+first;savedFile={file,first,said};say(said);ctx.onSaved?.();return said;};
  const saveChecked=()=>{if(savedFile&&message===savedFile.said&&savedRefused(savedFile.file,refusal))saySaved(savedFile.file,savedFile.first);};
  function check(){checking=checkNow();return checking;}
  async function checkNow(){
@@ -234,12 +234,12 @@ export function createPhysics2dView(ctx){
   if(globalThis.confirm(words('replace_model',{title,what})))return true;
   say(words('replace_kept',{title}));render();return false;
  }
- function open(next,{asTitle=null,runs=[]}={}){
+ function open(next,{asTitle=null,runs=[],recovered=false}={}){
   // the same text again (its session saved and opened here) keeps the time or sweep index; another model does not
   const same=doc!==null&&JSON.stringify(next)===JSON.stringify(written());
   adapterFor(next);const left=leaveRun();resize?.disconnect();resize=null;typedRows.forget();asking=false;
-  model={};message=left?W.run_left:'';doc=keeper.open(JSON.parse(JSON.stringify(next)));openedText=canonicalJson(doc);title=asTitle||doc.name||W.app;records=runs.slice();viewed=records.length?records.length-1:null;
-  numbers=records.map((_,i)=>i+1);runCount=records.length;work.opened();
+  model={};message=left?W.run_left:'';doc=keeper.open(JSON.parse(JSON.stringify(next)));openedText=recovered?null:canonicalJson(doc);title=asTitle||doc.name||W.app;records=runs.slice();viewed=records.length?records.length-1:null;
+  numbers=records.map((_,i)=>i+1);runCount=records.length;work.opened({recovered});
   // nothing of another document stays: its status text (a failure's words) and its time or sweep index
   field=null;probe='';seeds=[];lines=[];cutEnds=null;cutStart=null;zoom=1;center=null;showMesh=null;point=null;visible=true;ctx.onShow?.();selection='type';checked=null;historyFrom=null;hiddenIsolines=new Set();openHistories=new Set();
   if(!same)instant=null;
@@ -674,6 +674,8 @@ export function createPhysics2dView(ctx){
   unsaved:()=>work.any(),documentSaved:file=>{work.saved({runs:false});openedText=canonicalJson(doc);return savedRefused(file,refusal);},
   saveSession,beforeWriting,document:()=>doc&&written(),records:()=>records.slice(),runNumbers:()=>numbers.slice(),refusal:()=>refusal,checked:()=>checked,
   sessionText:()=>writePhysics2dSession(written(),records),
+  title:()=>title,stamp:()=>JSON.stringify([written(),numbers]),
+  recoveryText(limit){const text=writePhysics2dSession(written(),records);return text.length<=limit?{text,runs:records.length}:{text:writePhysics2dSession(written(),[]),runs:0};},
   streamlines:()=>lines.slice(),progress:()=>running?.progress??"",
   isolines:()=>{const rec=record();if(!rec)return [];const at=shownAt(rec);
    return isolinesOf(at).map(s=>{const {segments,length}=isolineSegments(at,s.field,s.value);return {title:s.title,shown:!hiddenIsolines.has(s.title),segments:segments.length,length,text:isolineText(at,s)};});},

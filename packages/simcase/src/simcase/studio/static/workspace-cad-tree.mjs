@@ -9,6 +9,7 @@
 // The document side of the operations belongs to the feature list
 // (workspace-cad-features.mjs): the panel passes them in as `ops` {addSketch, addFeature,
 // editFeature, moveFeature, deleteFeature}. Without them the tree is shown read-only.
+import {rememberForm} from './workspace-typed-forms.mjs';
 import {cadLabel,applyCadEdit} from './workspace-cad-history.mjs';
 import {transferThroughEdit} from './workspace-cad-changes.mjs';
 import {cadOperationNotice,markCadOperationNotice} from './workspace-cad-physics.mjs';
@@ -332,7 +333,8 @@ function numberInput(value){const i=document.createElement('input');i.type='numb
 function selectInput(options,value){const s=document.createElement('select');for(const o of options)s.add(new Option(o,o));if(value!==undefined)s.value=value;s.translate=false;return s;}
 
 /** The parameters of one feature, edited as one operation on Apply. */
-function parameterForm(doc,c,{word,run,ops,preview=null,previewed=null}){
+function parameterForm(doc,c,options){return rememberForm(buildParameterForm(doc,c,options));}
+function buildParameterForm(doc,c,{word,run,ops,preview=null,previewed=null}){
  // the walk of batch 13: while this feature's edit is previewed, its clean-up and region fields show the values previewed,
  // not the recorded ones; what is compared and applied is still against the recorded command
  const shown=previewed?.commands?.find?.(x=>x.id===c.id)??c;

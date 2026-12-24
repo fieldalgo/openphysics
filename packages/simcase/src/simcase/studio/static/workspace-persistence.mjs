@@ -188,10 +188,10 @@ export function physicsList(model,chosen=true){
 // Whether a workspace holds nothing an open would lose: default inputs (whatever
 // physics was chosen) and no results.
 export function untouchedWorkspace(input,defaults,{results=0}={}){
- if(results>0)return false;
- const strip=doc=>{const {electric,heat,structure,optics,...model}=doc.model;return JSON.stringify({model,setup:doc.setup});};
- return strip(input)===strip(defaults);
+ return results===0&&inputsText(input)===inputsText(defaults);
 }
+/** A workspace's inputs as a comparable text, whichever of its physics was chosen. */
+export function inputsText(doc){const {electric,heat,structure,optics,...model}=doc.model;return JSON.stringify({model,setup:doc.setup});}
 const plural=(n,word)=>`${n} ${word}${n===1?'':'s'}`;
 export function runName(run){return (run.label||designSummary(run.input.model))+(run.pinned?' (pinned)':'');}
 // The confirmation for opening or recovering a session over a workspace with something in it.

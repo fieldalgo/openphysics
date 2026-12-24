@@ -326,7 +326,8 @@ Since 2026-12-23 it also runs `open_document_browser.mjs` (bare JSON documents o
 every kind of file from every page; 15 checks, 52 s). Since 2026-12-24 it also runs `typing_browser.mjs` (a field typed in while the server answers at
 once, late or with an error, or when a run is done, and values typed but not applied, on every page; 37 checks), `page_files_browser.mjs` (Save and Export on the pages of their own;
 15 checks, 20 s) and `unsaved_browser.mjs` (on those pages nothing typed or changed goes without a word: other rows and tabs,
-another document, a reload; 20 checks).
+another document, a reload; 20 checks). The last step then runs `open_asks_browser.mjs` against the same server (the same for the
+models of a project, and what comes back after a reload; 19 checks, 65 s).
 Each of the eight steps starts its own Studio server on its own port (8765 to 8772), fails if
 that port already answers before it starts the server or if the server exits while it waits, and stops
 and waits for its server when it ends, so no server can answer for another step; the job's artifact

@@ -843,7 +843,11 @@ jobs:
           done
           curl -sf -o /dev/null http://127.0.0.1:8772/
           kill -0 "$server"
-          node tools/studio_browser/unsaved_browser.mjs http://127.0.0.1:8772 "$out"
+          status=0
+          node tools/studio_browser/unsaved_browser.mjs http://127.0.0.1:8772 "$out" || status=$?
+          mkdir -p "$out/open-asks"
+          node tools/studio_browser/open_asks_browser.mjs http://127.0.0.1:8772 "$out/open-asks" || status=$?
+          exit "$status"
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
         if: always()
         with:
