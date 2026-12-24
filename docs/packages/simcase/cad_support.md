@@ -45,6 +45,7 @@ A refusal for a missing worker (`CAD_WORKER` `missing`) or a mismatched one (`CA
 | Extrude, revolve, hole, boolean (`new`, `join`, `cut`, `intersect`) | v5 | closed regions of one sketch; a hole on a sketch of points only |
 | Side splits, face references that follow edits | v4, v5 | |
 | STEP import of a closed solid from a file kept in the document | v7 | what the kernel reads of AP203, AP214 and AP242 (editions 1–4): solids that read as closed and valid, or that the repair below makes valid |
+| An assembly STEP file opened as an assembly document, and that file replaced | v16 | positions that turn and move a part; one that mirrors or scales it is `CAD_IMPORT` `placement`; at most 64 instances and 32 part definitions, each held where the file puts it ([guide](cad_assembly_step_guide.md)) |
 | Fillet and chamfer on edges, face offset and delete | v7 | edges named by their two faces |
 | Shell, linear, circular and mirror patterns, draft | v8 | |
 | Sweep along a tangent path of lines and arcs, or a helix; loft through closed sections | v9 | |
