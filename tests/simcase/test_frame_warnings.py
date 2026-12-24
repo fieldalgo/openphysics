@@ -227,7 +227,17 @@ def test_an_end_that_is_drawn_in(angle, warns):
         assert float(re.search(r"up to about ([\d.]+) %", said)[1]) == pytest.approx(100.0 * off, rel=0.05)
 
 
-@pytest.mark.parametrize("arm", [0.05, 1.0])
+def test_a_beam_whose_end_slides_in():
+    # equal and opposite end moments bend it into an arc of 0.7 rad: one end slides by L (1 - sin(0.35)/0.35)
+    data = _bar("frame3d", {"a": ["pinned"], "b": ["uy", "uz", "rx"]}, parts=8,
+                nodal_loads=[{"node": n, "moment": ["0 N m", f"{s * 0.7 * EI!r} N m", "0 N m"]} for n, s in (("a", 1), ("b", -1))])
+    said = _said(_run(data))
+    assert "comes out as zero in a linear answer" in said
+    linear, slide = 0.7 / 8.0, 1.0 - math.sin(0.35) / 0.35
+    assert float(re.search(r"up to about ([\d.]+) %", said)[1]) == pytest.approx(100.0 * slide / linear, rel=0.03)
+
+
+@pytest.mark.parametrize("arm", [0.05, 0.3, 1.0])
 def test_a_twisted_shaft_that_turns_its_arms(arm):
     twist = 0.31 * E / 2.6 * 0.1406 * SIDE ** 4
     data = _bar("frame3d", {"a": ["clamped"]}, parts=4, nodal_loads=[{"node": "b", "moment": [f"{twist!r} N m", "0 N m", "0 N m"]}])
