@@ -210,11 +210,11 @@ def _warn_missed_range(doc, mesh, table, stress, largest_sum) -> None:
     principal = measure == "maximum_principal"
     found = Diagnostic(SIGN, f"{WHERE}.equivalent_stress_measure", (
         f"{measure} misses a part of the stress range "
-        f"({'it reads compression as 0' if principal else 'it reads both senses of a shear as positive'}): in region {region} the "
-        f"largest Miner sum is {counted:.3g}, and {largest:.3g} with the sign taken from the largest stress of the history; the "
+        f"({'it reads compression as 0' if principal else 'it reads both senses of a shear as positive, and a constant stress hides a part'}): in region {region} the "
+        f"largest Miner sum is {counted:.3g}, and {largest:.3g} counted along the largest change of the stress; the "
         "life can be far too long. "
         + ('Compare "signed_von_mises"' if principal else
-           "Neither measure follows a reversed shear; count that history with galerkin.fatigue.reference_stress")))
+           "Neither measure follows this history; count it with galerkin.fatigue.reference_stress")))
     name = next(iter(doc.si["physics"]))
     reason = ((doc.data.get("physics") or {}).get(name, {}).get("accept") or {}).get(SIGN)
     doc.diagnostics.append(found if reason is None else acknowledge(found, reason))

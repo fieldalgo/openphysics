@@ -93,6 +93,23 @@ def test_rigid_modes_combined_as_unrelated_are_told():
     assert result.base_shear[2] < 0.95 * 2 * result.response.all_mode_effective_mass
 
 
+def test_the_two_warnings_ask_for_the_same_number_of_modes():
+    """The spectrum comes down between the second and the third mode of a 500 mm bar. Eight modes: ask two. One: ask more.
+    Two: nothing to say."""
+    data = quake(30, [0, 0, 1], 8, "cqc")
+    entry = data["physics"]["p"]
+    entry["design_spectrum"]["frequency"]["values"] = [1, 200, 300, 1e7]
+    entry["design_spectrum"]["spectral_acceleration"]["values"] = [2.6, 2.6, 2, 2]
+    result, (found,) = told(data)
+    below = int((result.response.natural_frequency < 300).sum())
+    assert below == 2 and found.code == "W-RIGID-MODES" and "Ask only the 2 below" in found.message
+    entry["mode_count"] = 1
+    _result, (found,) = told(data)
+    assert found.code == "W-MODES-INCOMPLETE" and "the next mode, at" in found.message
+    entry["mode_count"] = 2
+    assert not told(data)[1]
+
+
 COPPER = {"thermal_conductivity": "400 W/(m K)", "volumetric_heat_capacity": "3.4e6 J/(m^3 K)", "youngs_modulus": "120 GPa",
           "poisson_ratio": 0.34, "linear_expansion_coefficient": "17e-6 1/K", "fatigue_strength_coefficient": "500 MPa",
           "fatigue_strength_exponent": -0.12}

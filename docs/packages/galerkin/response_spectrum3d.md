@@ -92,7 +92,8 @@ reported, and each is added to the modal combination by SRSS as a rigid response
 displacement and base shear per direction and of the largest stress, and changes nothing:
 
 - `missing_mass_change`: the missing mass at the highest Sa above the highest mode found, instead of a₀. An upper bound; None
-  without a positive a₀.
+  without a positive a₀. With `frequency=next_natural_frequency(mesh, …)`, one more eigenvalue solve, the highest Sa from the next
+  mode on; 0 where that is within 5 % of a₀, because the modes left out then move with the base.
 - `close_modes_change`: CQC of the same modes instead of SRSS. None for a CQC result.
 - `rigid_range_change`: the modes above which Sa stays within 5 % of a₀, and the missing mass, added with their signs, then to the
   other modes by SRSS. None with fewer than two contributions there. `rigid_modes` counts those modes.
