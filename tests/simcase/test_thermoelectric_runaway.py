@@ -68,6 +68,17 @@ def test_a_leg_cooled_along_its_sides_is_told():
     assert not told(with_air(0.8, 8))[1]
 
 
+def test_a_leg_of_one_element_is_told_that_it_shows_no_rise():
+    """Both ends given: the answer is 300 K at any current."""
+    for share, end in ((0.9, "300 K"), (1.3, "300 K"), (1.3, "301 K"), (2.0, "300 K")):
+        document = leg(share, 1)
+        document["physics"]["te"]["prescribed_temperature"]["z1"] = end
+        result, notes = told(document)
+        assert result.solution.temperature.max() <= 301
+        assert "every temperature of this mesh is given" in notes[0].message and "may have no steady state" in notes[0].message
+    assert not told(leg(0.2, 1))[1]
+
+
 def test_a_steady_leg_is_left_alone():
     for share, count in ((0.5, 2), (0.8, 8), (0.9, 16)):
         result, notes = told(leg(share, count, seebeck="200 uV/K"))
