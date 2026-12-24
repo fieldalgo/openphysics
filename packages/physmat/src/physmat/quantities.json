@@ -200,6 +200,7 @@
   "E-KEY-DUPLICATE": {"severity": "error", "en": "Duplicate key in one JSON object.", "ko": "한 JSON 객체 안의 중복 키."},
   "E-KEY-MISSING": {"severity": "error", "en": "A required key is missing.", "ko": "필수 키가 없음.", "raised_by": ["physmat.units"]},
   "E-ID-CLASH": {"severity": "error", "en": "Two identifiers clash in one namespace.", "ko": "한 이름공간에서 식별자가 겹침."},
+  "E-NAME-FORMULA": {"severity": "error", "en": "A point, port, contact or coil name starts with =, @, a tab or a carriage return, which a spreadsheet reads as a formula in the CSV that names it.", "ko": "점, 포트, 접점, 코일 이름이 =, @, 탭, 캐리지 리턴으로 시작함: 그 이름을 쓰는 CSV에서 스프레드시트가 수식으로 읽음.", "raised_by": ["simcase._csv_names"]},
   "E-UNIT-MISSING": {"severity": "error", "en": "A dimensional number has no unit.", "ko": "차원 있는 숫자에 단위가 없음.", "raised_by": ["physmat.units"]},
   "E-UNIT-UNKNOWN": {"severity": "error", "en": "The text is not a recognised quantity string or unit spelling.", "ko": "인식할 수 없는 물리량 문자열 또는 단위 표기.", "raised_by": ["physmat.units"]},
   "E-UNIT-AMBIGUOUS": {"severity": "error", "en": "The unit spelling has more than one reading.", "ko": "단위 표기를 두 가지 이상으로 읽을 수 있음.", "raised_by": ["physmat.units"]},

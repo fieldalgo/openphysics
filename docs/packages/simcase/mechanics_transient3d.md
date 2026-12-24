@@ -117,6 +117,8 @@ Export to other formats refuses this layout as unsupported; read `fields.npz`.
 distance from the point asked, the largest \|u\| and its time. `response_points.csv` has a row per point and study time with
 the components of displacement (m), velocity (m/s) and acceleration (m/s²).
 
+A name that starts with "=", "@", a tab or a carriage return is refused (`E-NAME-FORMULA`), because a spreadsheet reads such a cell as a formula; the CSV holds every name exactly as written. A name may start with "+" or "-" (`+x`, `-x face`), and a spreadsheet may read that as a formula too: import the name column as text.
+
 The stress at a sharp re-entrant corner grows with every refinement;
 [read it one wall thickness away](mechanics_harmonic3d.md#stress-at-a-corner), or model the fillet.
 

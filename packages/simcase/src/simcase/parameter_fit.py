@@ -131,13 +131,48 @@ DOF_ROUNDING = 1e-9
 JOINT_FLAG = "determined only by the curves together"
 
 
-#: a direction both one curve and the other curves determine: principal angle between them below 1e-3 rad
-SHARED_COSINE = math.cos(1e-3)
+#: a parameter one curve determines is named at that curve when the other curves check it only to a standard error
+#: more than this many times larger (amendment 6, as changed by 6a)
+ONE_CURVE_FACTOR = 10.0
 
 
-def one_curve_flag(curve: str, name: str) -> str:
-    """The flag of a parameter that one curve alone determines and the other curves, together, do not."""
-    return f"only curve '{curve}' determines {name}; nothing else in these data checks it"
+def one_curve_flag(curve: str, name: str, factor: float | None = None) -> str:
+    """The flag of a parameter that one curve alone determines and the other curves check only to a standard error
+    ``factor`` times larger; None (or infinite) when they do not check it at all."""
+    if factor is None or not math.isfinite(factor):
+        return f"only curve '{curve}' determines {name}; nothing else in these data checks it"
+    return (f"only curve '{curve}' determines {name} well; the other curves check it only to a standard error "
+            f"{float(f'{factor:.2g}'):g} times larger")
+
+
+def _split_standard_error(X, j: int, rows, tau: float) -> float:
+    """SE of parameter j from the other curves (amendment 6a): the rows ``rows`` take their own copy of j, every other
+    row keeps j, every other parameter is shared; j's standard error from that split information with amendment 5e's
+    truncation, or inf when j is then not determined. X: the noise-scaled Jacobian (rows / their noise SD)."""
+    import numpy as np
+    Xs = np.hstack([X, np.zeros((X.shape[0], 1))])
+    Xs[rows, -1] = X[rows, j]
+    Xs[rows, j] = 0.0
+    norms = np.linalg.norm(Xs, axis=0)
+    if norms[j] == 0:
+        return math.inf
+    cols = [k for k in range(Xs.shape[1]) if norms[k] > 0]
+    A, _, dropped = _truncated(Xs[:, cols] / norms[cols], tau)
+    a = cols.index(j)
+    if dropped.size and float(np.max(np.abs(dropped[:, a]))) > DIRECTION_WEIGHT:
+        return math.inf
+    return float(math.sqrt(A[a, a]) / norms[j])
+
+
+def _own_standard_error(X, j: int, rows, takes, tau: float) -> float:
+    """SE of parameter j from one curve's rows alone, over the parameters it takes, with amendment 5e's truncation."""
+    import numpy as np
+    cols = [k for k in takes if np.linalg.norm(X[rows, k]) > 0]
+    Xc = X[rows][:, cols]
+    norms = np.linalg.norm(Xc, axis=0)
+    A, _, _ = _truncated(Xc / norms, tau)
+    a = cols.index(j)
+    return float(math.sqrt(A[a, a]) / norms[a])
 
 
 #: the warning of a row that another curve of the same document holds with the same result, value, unit and sigma
@@ -194,6 +229,8 @@ class FitError(DocumentError):
         self.spec_path = path
         #: for a row read from a CSV file, its line in the file (blank lines counted), else None
         self.line = line
+        #: a strict fit's finished result (``E-FIT-STRICT``: the fit ran to its end, then refused), else None
+        self.result = None
 
 
 def _at_line(exc: FitError, line: int | None) -> FitError:
@@ -1470,7 +1507,7 @@ class _Model:
                     self._warnings(cv, sub, value, record["index"])
 
     def _warnings(self, cv, sub, summary: dict, index: int) -> None:
-        """Record the warnings of a document run; under strict, end the fit at the first unacknowledged one."""
+        """Record the warnings of a document run (a strict fit refuses them at its end, amendment 6)."""
         keys = []
         for d in summary.get("diagnostics") or []:
             if not isinstance(d, dict) or d.get("severity") != "warning" or not isinstance(d.get("code"), str):
@@ -1481,12 +1518,6 @@ class _Model:
             entry = self.run_warnings.setdefault(key, {"code": key[0], "path": key[1], "message": str(d.get("message")),
                                                        "acknowledged": d.get("acknowledged"), "runs": 0})
             entry["runs"] += 1
-            if self.strict and d.get("acknowledged") is None:
-                raise FitError(key[1] or "data", f"run {index}"
-                               + (f" (curve {cv.name!r})" if len(self.curves) > 1 else "")
-                               + f" raised the unacknowledged warning {key[0]} at {key[1]}: {d.get('message')}; "
-                               "acknowledge it with accept in the model's physics entry, or fit without strict",
-                               STRICT_CODE)
         self.warnings_of[(cv.index, sub)] = keys
 
     def warnings_list(self, x) -> list:
@@ -1908,23 +1939,25 @@ def _curve_blocks(model: "_Model", parameters, J, r, model_values, unc: dict, se
         return blocks
     tau = unc["identifiability"]["threshold"]
     Jf = J[:, free]
-    # a parameter that exactly one curve determines alone, with no direction that both this curve and the other
-    # curves together determine reaching it: no other row checks it, so a wrong load or calibration of that curve
-    # moves it without a warning
+    # a parameter that a curve determines alone, and that the other curves check only to a standard error more
+    # than ONE_CURVE_FACTOR times larger: a wrong load or calibration of that curve moves it almost unchecked
+    # (amendment 6, SE_add as changed by 6a: the other curves' standard error with that curve given its own copy of
+    # the parameter and every other parameter shared)
     unc["one_curve"] = {}
-    norms = np.linalg.norm(Jf, axis=0)
-    Jn = Jf / np.where(norms > 0, norms, 1.0)
+    v = np.ones(m) if absolute or extra is None or extra.get("scale") is None else \
+        np.array([extra["scale"][cv.index] for cv in model.curves])[rc]
+    X = (Jf / sw[:, None]) / np.sqrt(v)[:, None]
     for a, j in enumerate(free):
         alone = [cv for cv, b in zip(model.curves, blocks) if j in cv.takes and names[j] not in b["unseen"]]
-        if len(alone) != 1:
+        if not alone:
             continue
-        own, rest = _row_space(Jn[rc == alone[0].index], tau), _row_space(Jn[rc != alone[0].index], tau)
-        if own.shape[1] and rest.shape[1]:
-            u, cosines, _ = np.linalg.svd(own.T @ rest)
-            both = own @ u[:, :cosines.size][:, cosines > SHARED_COSINE]
-            if both.shape[1] and float(np.linalg.norm(both[a])) > DIRECTION_WEIGHT:
-                continue
-        unc["one_curve"][names[j]] = alone[0].name
+        own = {cv.name: _own_standard_error(X, a, rc == cv.index, [free.index(k) for k in cv.takes if k in free],
+                                            tau) for cv in alone}
+        best = min(alone, key=lambda cv: (own[cv.name], cv.index))
+        se_add = _split_standard_error(X, a, rc == best.index, tau)
+        factor = se_add / own[best.name]
+        if factor > ONE_CURVE_FACTOR:
+            unc["one_curve"][names[j]] = {"curve": best.name, "factor": None if math.isinf(factor) else factor}
     _, _, d_all, _ = _least(Jf, r, tau)
     pooled = frozenset(cv.index for cv, b in zip(model.curves, blocks) if b.get("noise_scale") == "pooled")
     first = {}
@@ -1960,17 +1993,6 @@ def _curve_blocks(model: "_Model", parameters, J, r, model_values, unc: dict, se
     for cv, block in zip(model.curves, blocks):
         block["disagreement"] = first[cv.index]
     return blocks
-
-
-def _row_space(A, tau: float):
-    """An orthonormal basis (as columns) of the directions A's rows determine: singular value ratio at least tau."""
-    import numpy as np
-    if A.shape[0] == 0:
-        return np.zeros((A.shape[1], 0))
-    _, s, vt = np.linalg.svd(A, full_matrices=False)
-    if not s.size or s[0] == 0:
-        return np.zeros((A.shape[1], 0))
-    return vt[s >= tau * s[0]].T
 
 
 def _orthonormal(A, tau: float):
@@ -2784,22 +2806,48 @@ def _prepare(spec, model, workers=None):
     return spec, curves, parameters, rows, settings, jac, max_nodes, warnings
 
 
-def _strict_models(m) -> None:
-    """The general strict rule's check before the solve: a curve's document with a warning nobody acknowledged (or an
-    assumed library datum) ends a strict fit before its first run."""
+def _strict_models(m) -> list:
+    """The general strict rule's check of each curve's document: [(code, path, where)] of its warnings nobody
+    acknowledged (and assumed library data). A strict fit refuses them after it has finished (amendment 6)."""
     from . import Document
     from .diagnostics import STRICT_INFOS, exit_code
+    out = []
     for cv in m.curves:
         if cv.tree is None:
             continue
         found = list(Document.from_dict(cv.tree).diagnostics)
         if exit_code(found, True) != 3:
             continue
-        open_ = [d for d in found if (d.severity == "warning" and d.acknowledged is None) or d.code in STRICT_INFOS]
-        said = "; ".join(f"{d.code} at {d.path}: {d.message}" for d in open_)
-        raise FitError(open_[0].path or "model", "the model" + (f" of curve {cv.name!r}" if len(m.curves) > 1 else "")
-                       + f" has unacknowledged warnings (or an assumed library datum): {said}; nothing was run; "
-                       "acknowledge them with accept in the document, or fit without strict", STRICT_CODE)
+        where = "the model" + (f" of curve {cv.name!r}" if len(m.curves) > 1 else "")
+        out += [(d.code, d.path or "", where) for d in found
+                if (d.severity == "warning" and d.acknowledged is None) or d.code in STRICT_INFOS]
+    return out
+
+
+def _strict_refusal(result: "FitResult", documents: list) -> FitError | None:
+    """``E-FIT-STRICT`` carrying the finished ``result``, when a document, a run or the fit gave a warning nobody
+    acknowledged: each code with its path and the number of runs that gave it (amendment 6, section iii)."""
+    said, seen, first = [], set(), None
+    for code, path, where in documents:
+        if (code, path) not in seen:
+            seen.add((code, path))
+            first = first if first is not None else path
+            said.append(f"{code} at {path} ({where})")
+    for w in result.run_warnings:
+        if w.get("acknowledged") is None:
+            first = first if first is not None else w["path"]
+            said.append(f"{w['code']} at {w['path']} ({w['runs']} run{'s' if w['runs'] != 1 else ''})")
+    for w in result.warnings:
+        if w.get("acknowledged") is None:
+            first = first if first is not None else (w.get("path") or "").removesuffix(".data")
+            said.append(f"{w['code']} at {w.get('path') or 'data'} (the fit)")
+    if not said:
+        return None
+    error = FitError(first or "data", "the fit finished, then strict refused its unacknowledged warnings: "
+                     + "; ".join(said) + "; acknowledge them with accept in the document (or the model's physics "
+                     "entry), or fit without strict; the finished result is on the error", STRICT_CODE)
+    error.result = result
+    return error
 
 
 def _accept_map(entry, at: str) -> str | None:
@@ -2849,8 +2897,9 @@ def fit(spec, model=None, workers=None, on_run=None, strict=False) -> FitResult:
     BLAS thread. A callable model is evaluated here and takes no workers.
 
     Every warning of a document run is in the result's ``run_warnings``. ``strict`` follows the general strict rule:
-    a model document with a warning it does not acknowledge (``accept``) is refused before the first run, and a run
-    that raises one ends the fit; both with ``FitError`` (code ``E-FIT-STRICT``)."""
+    the fit runs to its end as without strict, then a warning that a model document, a run or the fit gave and
+    nobody acknowledged (``accept``) raises ``FitError`` (code ``E-FIT-STRICT``), which carries the finished result as
+    ``.result``."""
     import numpy as np
     from .optimization import OptimizationError, _starts
     from .points import check_workers
@@ -2874,8 +2923,7 @@ def fit(spec, model=None, workers=None, on_run=None, strict=False) -> FitResult:
     m.warnings = warnings
     m.on_run = on_run
     m.strict = strict
-    if strict:
-        _strict_models(m)
+    documents = _strict_models(m) if strict else []
     searches = []
     try:
         for i, u in enumerate(points):
@@ -2942,12 +2990,9 @@ def fit(spec, model=None, workers=None, on_run=None, strict=False) -> FitResult:
     if len(m.curves) > 1 and at is not None:
         jac["linear"] = {cv.name: [parameters[j].name for j in cv.takes if at.get((cv.index, j))] for cv in m.curves}
     result = _result(m, parameters, rows, settings, jac, searches, best, uncertainty, began)
-    if strict:                                        # the fit's own warning, judged at the optimum
-        for w in result.warnings:
-            if w["code"] == SERIAL_CODE and w.get("acknowledged") is None:
-                raise FitError(w["path"].removesuffix(".data"), f"the fitted residuals give the unacknowledged "
-                               f"warning {SERIAL_CODE}: {w['message']}; acknowledge it with accept in the spec, or "
-                               "fit without strict", STRICT_CODE)
+    refusal = _strict_refusal(result, documents) if strict else None
+    if refusal is not None:
+        raise refusal
     return result
 
 
@@ -3228,7 +3273,9 @@ def _result(m: _Model, parameters, rows, settings, jac, searches, best, unc, beg
                         p.name in b["unseen"] for cv, b in zip(m.curves, unc["curves"]) if j in cv.takes):
                     entry["flags"].append(JOINT_FLAG)
                 elif p.name in unc.get("one_curve", {}):
-                    entry["flags"].append(one_curve_flag(unc["one_curve"][p.name], p.name))
+                    named = unc["one_curve"][p.name]
+                    entry["flags"].append(one_curve_flag(named["curve"], p.name, named["factor"]))
+                    entry["one_curve"] = dict(named)          # factor None: the other curves do not check it
                 se = unc["standard_error"][j]
                 q = unc["quantiles"][j] if "quantiles" in unc else unc["quantile"]
                 if m.v2:

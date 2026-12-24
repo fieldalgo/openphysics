@@ -3331,6 +3331,18 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "in C1b's configuration with a parameter at its bound, keeping that parameter's column in the projection moves p by less than the Monte Carlo tolerance of the comparison"
   - **Next action:** not documented
   - **Impact:** Parameter fitting: not established: "caught by C1b"
+- **Item** ([Several curves and points left out](../packages/simcase/fit.md#several-curves-and-points-left-out)): Gate: M4c; Check: one curve alone determines a parameter (added after the code): M4 with a curve of a alone and a curve of a and d; M2; a curve of a and b beside a curve of a + b; Threshold: named only when no direction shared with the other curves reaches it; Measured: d named (D), a and b not; t3 (B) and t4 (C) named, t2 not; **t1 now named at A (F = 24, fit amendment 6), registered, not met**; a and b not
+  - **Cause:** "t1 now named at A (F = 24, fit amendment 6)"
+  - **Next action:** not documented
+  - **Impact:** Parameter fitting: not established: "named only when no direction shared with the other curves reaches it"
+- **Item** ([Several curves and points left out](../packages/simcase/fit.md#several-curves-and-points-left-out)): Gate: C1; Check: every csv writer of simcase; Threshold: listed, with the names it writes checked; Measured: the six writers of the list: met; **Studio's heat3d CSVs write face provenance names from CAD feature and part names, which are not checked: registered, not met**
+  - **Cause:** "face provenance names from CAD feature and part names, which are not checked"
+  - **Next action:** not documented
+  - **Impact:** Parameter fitting: not established: "listed, with the names it writes checked"
+- **Item** ([Several curves and points left out](../packages/simcase/fit.md#several-curves-and-points-left-out)): Gate: S5; Check: the fit's command line with `--strict`; Threshold: files written before exit code 3; Measured: **registered, not decidable**: simcase has no fit command line
+  - **Cause:** "simcase has no fit command line"
+  - **Next action:** not documented
+  - **Impact:** Parameter fitting: not established: "files written before exit code 3"
 
 ### [flow2d.md](../packages/simcase/flow2d.md)
 

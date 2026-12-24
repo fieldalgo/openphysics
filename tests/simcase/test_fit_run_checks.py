@@ -116,29 +116,72 @@ def test_f23_an_accepted_warning_is_carried_with_its_reason_and_not_beside_the_i
 @pytest.mark.parametrize("document, parameter, code, path", [
     (CANTILEVER, E, "W-MAGNITUDE", "materials.rubber.poisson_ratio"),
     (THIN_GAS, K_GAS, "W-RADIATION-THIN", "physics.heat.method")])
-def test_f23_f24_strict_runs_nothing_when_the_model_has_an_unacknowledged_warning(document, parameter, code, path):
+def test_f23_f24_strict_finishes_then_refuses_a_model_with_an_unacknowledged_warning(document, parameter, code, path):
+    # S4 (fit amendment 6): this was "strict runs nothing"; strict now finishes the fit as without strict, then refuses
     data = cantilever_rows() if document is CANTILEVER else gas_rows()
-    runs = []
+    plain, strict = [], []
+    loose = fit({"parameters": [dict(parameter)], "data": data}, model=document,
+                on_run=lambda point, summary: plain.append(point))
     with pytest.raises(FitError) as caught:
         fit({"parameters": [dict(parameter)], "data": data}, model=document, strict=True,
-            on_run=lambda point, summary: runs.append(point))
+            on_run=lambda point, summary: strict.append(point))
     assert caught.value.code == "E-FIT-STRICT" and caught.value.path == path
-    assert code in str(caught.value) and "nothing was run" in str(caught.value) and "accept" in str(caught.value)
-    assert runs == []
+    assert code in str(caught.value) and "the fit finished" in str(caught.value) and "accept" in str(caught.value)
+    assert len(strict) == len(plain) > 0 and same_result(caught.value.result, loose)
 
 
-def test_f23_strict_ends_the_fit_at_the_first_run_that_raises_a_warning():
-    # the document acknowledges its own W-MAGNITUDE, so it passes the check before the runs; W-P1-LOCKING is raised
-    # by the run itself, and accepted in the physics entry it is not refused
+def same_result(a, b) -> bool:
+    """Two fit results alike apart from their timings (S1)."""
+    da, db = a.as_dict(), b.as_dict()
+    da.pop("timings", None), db.pop("timings", None)
+    return da == db
+
+
+def test_f23_strict_finishes_then_refuses_a_warning_a_run_raised():
+    # S1 and S4 (fit amendment 6): the document acknowledges its own W-MAGNITUDE; W-P1-LOCKING is raised by every run
+    # and, accepted in the physics entry, is not refused. Strict now runs as many runs as without strict, then refuses
+    # with every code, its path and its run count, and carries the finished result
     model = copy.deepcopy(ACCEPTED)
     del model["physics"]["beam"]["accept"]
-    runs = []
+    plain, strict = [], []
+    loose = fit({"parameters": [dict(E)], "data": cantilever_rows(ACCEPTED)}, model=model,
+                on_run=lambda point, summary: plain.append(point))
     with pytest.raises(FitError) as caught:
         fit({"parameters": [dict(E)], "data": cantilever_rows(ACCEPTED)}, model=model, strict=True,
-            on_run=lambda point, summary: runs.append(point))
-    assert caught.value.code == "E-FIT-STRICT" and caught.value.path == "mesh.element_size" and len(runs) == 1
-    assert "run 0 raised the unacknowledged warning W-P1-LOCKING" in str(caught.value)
-    assert "accept in the model's physics entry" in str(caught.value)
+            on_run=lambda point, summary: strict.append(point))
+    assert caught.value.code == "E-FIT-STRICT" and caught.value.path == "mesh.element_size"
+    assert len(strict) == len(plain) > 1 and same_result(caught.value.result, loose)
+    (w,) = [w for w in loose.run_warnings if w["code"] == "W-P1-LOCKING"]
+    assert f"W-P1-LOCKING at mesh.element_size ({w['runs']} runs)" in str(caught.value), str(caught.value)
+    assert "accept" in str(caught.value)
+
+
+def test_s2_an_accepted_warning_gives_the_result_as_without_strict():
+    assert same_result(fit({"parameters": [dict(E)], "data": cantilever_rows(ACCEPTED)}, model=ACCEPTED, strict=True),
+                       fit({"parameters": [dict(E)], "data": cantilever_rows(ACCEPTED)}, model=ACCEPTED))
+
+
+def test_s1_the_finished_result_writes_the_files_a_plain_fit_writes(tmp_path):
+    # S5 has no command line to test (fit amendment 6a: registered, not decidable); the error's result writes them
+    model = copy.deepcopy(ACCEPTED)
+    del model["physics"]["beam"]["accept"]
+    spec = {"parameters": [dict(E)], "data": cantilever_rows(ACCEPTED)}
+    loose = fit(copy.deepcopy(spec), model=model)
+    with pytest.raises(FitError) as caught:
+        fit(copy.deepcopy(spec), model=model, strict=True)
+    loose.save(tmp_path / "plain")
+    caught.value.result.save(tmp_path / "strict")
+    names = sorted(p.name for p in (tmp_path / "plain").iterdir())
+    assert names == sorted(p.name for p in (tmp_path / "strict").iterdir()) and "fit.json" in names
+    for name in names:
+        a, b = (tmp_path / "plain" / name).read_bytes(), (tmp_path / "strict" / name).read_bytes()
+        if name == "fit.json":
+            ja, jb = json.loads(a), json.loads(b)
+            ja.pop("timings", None), jb.pop("timings", None)
+            assert ja == jb
+        else:
+            assert a == b, name
+    print("S5: registered, not decidable (no fit command line)")
 
 
 def test_f25_a_document_fit_says_that_mesh_and_time_step_error_are_not_in_its_interval(cantilever_fit):
@@ -215,7 +258,9 @@ def test_f23d_f24c_the_reviews_lost_warnings_are_carried_and_strict_refuses_them
     runs = []
     with pytest.raises(FitError) as caught:
         fit(spec, model=document, strict=True, on_run=lambda point, summary: runs.append(point))
-    assert caught.value.code == "E-FIT-STRICT" and caught.value.path == path and runs == []
+    # S4: strict finishes, then refuses (it ran nothing before fit amendment 6)
+    assert caught.value.code == "E-FIT-STRICT" and caught.value.path == path and len(runs) > 0
+    assert same_result(caught.value.result, result)
 
 
 # -- F33: a dimensionless leaf takes a bare number or a numeric string (point 5) ----------------------------------

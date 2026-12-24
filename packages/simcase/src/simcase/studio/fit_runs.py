@@ -208,7 +208,7 @@ def page_spec(spec) -> dict:
         raise Refused(400, f"starts.count: {count} starts; the page allows at most {MAX_STARTS}", code="E-DOMAIN",
                       path="starts.count")
     if "strict" in spec and not isinstance(spec["strict"], bool):
-        raise Refused(400, "strict: true or false (refuse a warning the document does not acknowledge, before or during the runs)",
+        raise Refused(400, "strict: true or false (finish the fit, then refuse a warning nobody acknowledged)",
                       code="E-CONTRACT", path="strict")
     if "max_nodes" in spec:
         nodes = spec["max_nodes"]
@@ -535,7 +535,14 @@ def child(doc, spec, csv_text, conn, folder) -> None:
             if entry["status"] != "ok":
                 raise RuntimeError(entry["error"])
             return entry["summary"]
-        result = fit(full, model=doc, on_run=ran, strict=strict)
+        strict_refusal = None
+        try:
+            result = fit(full, model=doc, on_run=ran, strict=strict)
+        except DocumentError as exc:
+            # a strict fit finished and then refused: the result is kept and the refusal shown beside it
+            if getattr(exc, "code", None) != "E-FIT-STRICT" or getattr(exc, "result", None) is None:
+                raise
+            result, strict_refusal = exc.result, _fit_refusal(exc).body()
         fitted = None
         if result.document is not None:
             result.save(folder / "out")
@@ -543,7 +550,7 @@ def child(doc, spec, csv_text, conn, folder) -> None:
         nodes = spec.get("max_nodes", MAX_NODES)
         curve = curve_of(doc, full, result, recorded, lambda p: recording(p, nodes))
         conn.send(("done", {"fit": result.as_dict(), "report": result.report(), "fitted_document": fitted, "curve": curve,
-                            "seconds": time.monotonic() - start}))
+                            "seconds": time.monotonic() - start, "strict_refusal": strict_refusal}))
     except DocumentError as exc:
         conn.send(("refused", _fit_refusal(exc).body()))
     except Exception as exc:          # noqa: BLE001 - Studio's policy: a fixed message, the type kept
@@ -644,6 +651,8 @@ class FitRuns:
                "document_sha256": hashlib.sha256(text_of(run.doc).encode("utf-8")).hexdigest(), "spec": spec,
                "csv_text": run.csv_text, "csv_sha256": run.csv_sha256, "fit": body["fit"], "report": body["report"],
                "fitted_document": body["fitted_document"], "curve": body["curve"], "seconds": body["seconds"]}
+        if body.get("strict_refusal") is not None:      # strict finished the fit, then refused (fit amendment 6)
+            out["strict_refusal"] = body["strict_refusal"]
         size = len(text_of(out))
         if size > RECORD_BYTES:
             run.status, run.error = "failed", {"detail": f"the record has {size} bytes; Studio keeps at most "
