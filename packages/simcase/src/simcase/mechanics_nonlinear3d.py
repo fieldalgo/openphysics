@@ -25,10 +25,11 @@ from __future__ import annotations
 
 import copy
 import time
+from types import SimpleNamespace
 
 import numpy as np
 
-from . import mechanics3d as m3, thermal3d as t3, thermal3d_natural
+from . import _stiff_cells, mechanics3d as m3, thermal3d as t3, thermal3d_natural
 from .diagnostics import DocumentError
 from .registry import PhysicsKind, register
 
@@ -862,6 +863,9 @@ def _solve_hyper(doc, mesh, route, built, t_mesh, verbose):
         if not all(np.isfinite(np.asarray(a, dtype=float)).all() for a in arrays):
             _refuse(nonfinite, path, "E-DOMAIN")
     _check_path(path, solid, key, "large-deformation")
+    if quadratic is None:                  # the second Piola-Kirchhoff stress on the reference mesh does not turn with the body
+        _stiff_cells.note(doc, mesh, SimpleNamespace(stress=solid.second_piola_kirchhoff_stress, displacement=solid.displacement),
+                          kwargs, "mesh.element_size", "element_order 2")
     t_solve = time.perf_counter() - t0
     result = Hyperelasticity3DRunResult(doc, mesh, solid, route, by_key, axes, {"mesh": t_mesh, "solve": t_solve},
                                         built, quadratic)

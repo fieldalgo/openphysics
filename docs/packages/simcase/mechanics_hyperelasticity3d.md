@@ -117,6 +117,13 @@ document was found whose solve galerkin refuses: a block compressed by a dead tr
 modulus in two steps converged to a volume ratio of 0.36. The mapping is checked with the engine replaced by one
 that raises its errors.
 
+**`W-P1-LOCKING`.** At `element_order: 1` the run judges its own stress after the solve, and warns at `mesh.element_size` when the linear
+tetrahedra are too stiff: in bending on few elements, or with ν near 0.5
+([estimate and limits](../galerkin/stress_recovery.md#in-documents)). It takes the second Piola–Kirchhoff stress on the reference mesh, so a
+large rotation or an even stretch does not trigger it. Of 63 random bars and blocks more than 10 % too stiff it reported 60; the three it
+missed, 12 to 26 % off, were just past its limits. None of 29 right within 2 % was reported. Use `element_order: 2`. That order is not judged: with one element through a
+bending thickness and ν above 0.45 it was up to 14 % too stiff.
+
 ## Results
 
 `mechanics.hyperelasticity3d-result-v1`, layout `hyperelasticity3d-p1-node-tet-regions-v1` (or
