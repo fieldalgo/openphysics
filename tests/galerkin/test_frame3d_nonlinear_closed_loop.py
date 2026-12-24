@@ -1,13 +1,14 @@
 # Copyright 2026 Yongha Kim (FieldAlgo)
 # SPDX-License-Identifier: Apache-2.0
-"""galerkin.frame3d.solve_frame_3d_nonlinear: (c), a closed loop told apart from a path that doubled back.
+"""galerkin.frame3d.solve_frame_3d_nonlinear: (c) as amended, a rerun with half the step after a doubling back.
 
-When the doubling-back test (R4) fires at state i (back at state j), the engine runs the path again from the start
-with initial, minimum and maximum halved, up to 2 i states. The return is a confirmed closed loop when the
-negative-eigenvalue count at i equals the count at j on both runs and the rerun comes back too, to a state within
-DOUBLE_BACK_RADIUS ds_i of state j; then R4's warning is taken out. Otherwise it stands, with the reason. The rerun is
-logged, is recorded in ``path_return`` with its cost, changes none of the returned states, and is never made when R4
-does not fire. ``confirm_returns=False`` switches it off.
+When the doubling-back test (R4) fires at state i (back at state j) and the negative-eigenvalue counts at i and j are
+equal and determined, the engine runs the path again from the start with initial, minimum and maximum halved (the
+maximum of the steps up to state i only), up to 2 i states, and adds what it found to R4's warning: whether the rerun
+came back too, to a state within DOUBLE_BACK_RADIUS ds_i of state j with equal counts (``rerun_came_back``: the path
+may be a closed loop; it is not proved), or why not. The warning is never taken out. With counts that differ no rerun
+is made. The rerun is logged, is recorded in ``path_return`` with its cost, changes none of the returned states, and
+is never made when R4 does not fire. ``confirm_returns=False`` switches it off.
 """
 import logging
 import warnings
@@ -19,8 +20,8 @@ from galerkin import _frame3d_nonlinear as nl
 from galerkin.frame3d import solve_frame_3d_nonlinear
 from test_frame3d_nonlinear_control import shallow_arch
 
-LINE = ("arc-length state {i} came back to state {j}; rerunning with half the step to tell a closed loop from a "
-        "doubling back")
+LINE = ("arc-length state {i} came back to state {j}; rerunning with half the step to see whether it comes back there "
+        "too")
 
 
 def _arch(confirm=True, **arc):
@@ -53,10 +54,10 @@ def test_the_development_arch_is_rerun_once_and_its_doubling_back_stands(caplog)
     back = r.path_return
     i, j = back["state"], back["earlier"]
     assert (i, j) == (84, 10)
-    assert back["rerun"] and not back["closed_loop"]
+    assert back["rerun"] and not back["rerun_came_back"]
     assert [x.getMessage() for x in _logged(caplog)] == [LINE.format(i=i, j=j)] and back["log"] == LINE.format(i=i, j=j)
     assert _logged(caplog)[0].levelno == logging.INFO
-    assert back["reason"] == "the rerun with half the step reached 168 states without coming back"
+    assert back["reason"] == "a rerun with half the step reached 168 states without coming back"
     assert back["rerun_states"] == 169 and back["rerun_state"] is None
     assert 0 < back["factorizations"] < used and back["seconds"] > 0
     (w,) = _returns(r)
@@ -112,14 +113,42 @@ def _rerun_returns(monkeypatch, change=None):
     monkeypatch.setattr(nl, "run", run)
 
 
-def test_a_return_that_the_rerun_repeats_with_the_same_count_is_a_closed_loop(monkeypatch):
+def test_a_return_that_the_rerun_repeats_keeps_its_warning_and_says_so(monkeypatch):
     _rerun_returns(monkeypatch)
     r = _arch(max_steps=90)
     back = r.path_return
-    assert back["closed_loop"] and (back["rerun_state"], back["rerun_earlier"]) == (back["state"], back["earlier"])
-    assert back["reason"].startswith(f"the rerun with half the step came back at its state {back['state']} to its "
-                                     f"state {back['earlier']}, 0.000e+00 from state {back['earlier']}")
-    assert _returns(r) == []                                           # R4's warning is taken out
+    assert back["rerun_came_back"] and (back["rerun_state"], back["rerun_earlier"]) == (back["state"], back["earlier"])
+    assert back["reason"] == (f"a rerun with half the step came back at its state {back['state']} to its state "
+                              f"{back['earlier']}, 0.000e+00 from state {back['earlier']}, with the same "
+                              "negative-eigenvalue count: the path may be a closed loop of the equilibrium path; this "
+                              "does not prove it")
+    (w,) = _returns(r)                                                 # R4's warning stays
+    assert w.endswith("; " + back["reason"])
+
+
+def test_counts_that_differ_make_no_rerun(monkeypatch, caplog):
+    """Amendment 3 b: with the counts at i and j unequal no rerun could show a closed loop, so none is made."""
+    caplog.set_level(logging.INFO, logger="galerkin.frame3d")
+    before = nl.factorization_count()
+    off = _arch(False, max_steps=90)
+    used_off = nl.factorization_count() - before
+    inner = nl.run
+
+    def run(system, **kw):
+        out = inner(system, **kw)
+        if out.returned is not None:
+            out.records[out.returned[1]].count += 1                     # state j's count no longer that of i
+        return out
+    monkeypatch.setattr(nl, "run", run)
+    before = nl.factorization_count()
+    r = _arch(max_steps=90)
+    assert nl.factorization_count() - before == used_off               # no rerun: nothing factored beyond the path
+    back = r.path_return
+    assert not back["rerun"] and back["factorizations"] == 0 and not _logged(caplog)
+    assert back["reason"].startswith(f"no rerun with half the step was made: the negative-eigenvalue count at state "
+                                     f"{back['state']} (")
+    (w,) = _returns(r)
+    assert w.endswith("; " + back["reason"])
 
 
 def test_a_rerun_that_comes_back_elsewhere_or_with_another_count_does_not_confirm(monkeypatch):
@@ -129,7 +158,7 @@ def test_a_rerun_that_comes_back_elsewhere_or_with_another_count_does_not_confir
     _rerun_returns(monkeypatch, elsewhere)
     r = _arch(max_steps=90)
     j = r.path_return["earlier"]
-    assert not r.path_return["closed_loop"]
+    assert not r.path_return["rerun_came_back"]
     assert f"to its state {j - 9}," in r.path_return["reason"] and "more than 0.25 of the step" in r.path_return["reason"]
     (w,) = _returns(r)
     assert w.endswith(r.path_return["reason"])
@@ -140,8 +169,8 @@ def test_a_rerun_that_comes_back_elsewhere_or_with_another_count_does_not_confir
     monkeypatch.undo()
     _rerun_returns(monkeypatch, counted)
     r = _arch(max_steps=90)
-    assert not r.path_return["closed_loop"]
-    assert r.path_return["reason"].startswith(f"the negative-eigenvalue count at state {r.path_return['state']}")
+    assert not r.path_return["rerun_came_back"]
+    assert r.path_return["reason"].endswith("but their negative-eigenvalue counts differ or are not determined")
 
 
 def test_confirm_returns_is_a_bool():

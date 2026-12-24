@@ -1773,9 +1773,10 @@ class FrameNonlinearResult(ResultSurface):
     "max_steps" (arc length: the step budget ran out first; a warning too when a stop condition was given) or
     "error" (the path of a FrameNonlinearError); critical_points, a tuple of FrameCriticalPoint (arc length only);
     warnings, a tuple of messages (also issued as RuntimeWarning); path_return, when the doubling-back test fired
-    on an arc-length path, the record of the check that tells a closed loop from a doubling back (``confirm_returns``
-    of ``solve_frame_3d_nonlinear``): state, earlier, closed_loop, rerun, rerun_state, rerun_earlier, rerun_states,
-    seconds, factorizations, log (the logged line) and reason; else None.
+    on an arc-length path, the record of the rerun with half the step that looks whether the path comes back there
+    too (``confirm_returns`` of ``solve_frame_3d_nonlinear``; it never takes the warning away): state, earlier,
+    rerun_came_back, rerun, rerun_state, rerun_earlier, rerun_states, seconds, factorizations, log (the logged line)
+    and reason; else None.
 
     No warning does not prove the path stayed on one branch: a jump to another branch that is small against the
     continuous motion of its own step goes undetected, and so does a bifurcation passed on the primary branch (only
