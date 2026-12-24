@@ -1679,12 +1679,24 @@ def count(doc, h_mm=None, curve_tolerance_mm=None):
     """``POST /api/model3d/cad/count`` (cad_document_v16.md section 21.2): the count before meshing at these settings,
     with nothing meshed: ``{ok, estimate, limit, margin}`` and the keys of ``limit_counts``, the count over the limit
     included, or a refusal that comes before the count (the replay's, CAD_MESH_SIZE, CAD_MESH, a gap). ``margin`` is
-    ``cad_limits.ESTIMATE_FACTOR``, the safety factor the screen multiplies the count by. A count over the limit adds ``size_to_try``'s keys when a larger size was counted within it at that margin."""
+    ``cad_limits.ESTIMATE_FACTOR``, the safety factor the screen multiplies the count by. A count over the limit adds ``size_to_try``'s keys when a larger size was counted within it at that margin.
+    A count over ``structure_limit`` (section 24) adds ``suggested_structure_h_mm`` and ``suggested_structure_estimate``
+    by the same rule and margin against that limit, in the time left of the same SEARCH_S, unless they would be the
+    heat and electric runs' size (section 21.4)."""
     from . import cad_limits
     started = time.perf_counter()
     found = _count(doc, h_mm, curve_tolerance_mm)
-    if found.get("ok") and found["estimate"] > found["limit"]:
-        found.update(size_to_try(doc, found, curve_tolerance_mm, cad_limits.ESTIMATE_FACTOR, started=started))
+    if not found.get("ok"):
+        return found
+    margin = cad_limits.ESTIMATE_FACTOR
+    if found["estimate"] > found["limit"]:
+        found.update(size_to_try(doc, found, curve_tolerance_mm, margin, started=started))
+    structure_limit = found.get("structure_limit")
+    if structure_limit is not None and found["estimate"] > structure_limit:
+        structure = size_to_try(doc, found, curve_tolerance_mm, margin, started=started, limit=structure_limit)
+        if structure and structure["suggested_h_mm"] != found.get("suggested_h_mm"):
+            found.update(suggested_structure_h_mm=structure["suggested_h_mm"],
+                         suggested_structure_estimate=structure["suggested_estimate"])
     return found
 
 
@@ -1707,10 +1719,11 @@ def _two_digits_up(h):
     return float(f"{math.ceil(h / unit - 1e-9) * unit:.{max(0, -int(math.floor(math.log10(unit))))}f}")
 
 
-def size_to_try(doc, found, curve_tolerance_mm, margin, started=None, clock=time.perf_counter):
+def size_to_try(doc, found, curve_tolerance_mm, margin, started=None, clock=time.perf_counter, limit=None):
     """``{suggested_h_mm, suggested_estimate}`` for a count over its limit (cad_document_v16.md section 21.4), or {}:
     a larger target size, at the same curve tolerance, whose own count times ``margin`` is within the limit, with that
-    count. The first size tried is the one at which the count, taken to go as 1 / h³ as its volume term does, would be
+    count. The limit is ``found``'s, or ``limit`` (a structure run's, section 24), and each size's count is compared
+    with the same one. The first size tried is the one at which the count, taken to go as 1 / h³ as its volume term does, would be
     the limit over ``margin``; each size is counted afresh, as the route counts it (the worker samples the surfaces
     at each size, and thin walls, mesh_size faces and curved surfaces do not go as 1 / h³), and each that does not fit
     is followed by one SIZE_STEP times larger, SIZE_TRIES sizes at most. None is searched for where curved surfaces
@@ -1722,7 +1735,8 @@ def size_to_try(doc, found, curve_tolerance_mm, margin, started=None, clock=time
     if (found["tetrahedra"] >= FEATURE_BOUND * found["volume_tetrahedra"]
             and found.get("graded_share", 0.0) >= CURVED_SHARE):
         return {}
-    size = h * (estimate * margin / found["limit"]) ** (1 / 3)
+    limit = found["limit"] if limit is None else limit
+    size = h * (estimate * margin / limit) ** (1 / 3)
     started = clock() if started is None else started
     for _ in range(SIZE_TRIES):
         if clock() - started > SEARCH_S:
@@ -1731,7 +1745,7 @@ def size_to_try(doc, found, curve_tolerance_mm, margin, started=None, clock=time
         counted = _count(doc, size, curve_tolerance_mm)
         if not counted.get("ok"):
             return {}
-        if counted["estimate"] * margin <= counted["limit"]:
+        if counted["estimate"] * margin <= limit:
             return dict(suggested_h_mm=size, suggested_estimate=counted["estimate"])
         size *= SIZE_STEP
     return {}
