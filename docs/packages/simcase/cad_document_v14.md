@@ -442,9 +442,10 @@ time of a run whose path is known to be direct and whose E has no table, and lea
 time as version 14 gave it before the model. Even such a run can come out above version 14's earlier
 value when it has very many intervals. Both the model's back-substitutions and version 12's structural
 term scale with the iteration count, so the count cancels: the model is higher when the number of
-intervals times (1.5e-9 × F / T + 0.6e-6) exceeds 0.282e-3, version 12's structural slope per tetrahedron.
-That is about 150 intervals near 3N = 10 000 (F / T about 840) and about 300 at 3N = 1 530 (F / T about
-210); for example a plate at h 1.3 mm (3N 5 571) over 200 steps, 29.1 → 29.3 s typical. A body that galerkin factors above 10 000 free unknowns is
+intervals times (1.5e-9 × F / T + 0.6e-6) exceeds 0.379e-3, the structural slope per tetrahedron
+(version 16 section 15.6; 0.282e-3 in version 12). That is about 200 intervals near 3N = 10 000 (F / T about 840)
+and about 410 at 3N = 1 530 (F / T about 210); for example a
+plate at h 1.3 mm (3N 6 162) over 400 steps, 42.4 → 50.2 s typical, and over 200 steps 35.3 → 32.7 s. A body that galerkin factors above 10 000 free unknowns is
 timed by version 12's term as before; that it is not timed by this model is a limit of the estimate, not
 measured here. The time only warns.
 
