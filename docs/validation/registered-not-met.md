@@ -2002,6 +2002,10 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Cause:** "The expectation was wrong"
   - **Next action:** not documented
   - **Impact:** State-space models of structures: not established: "With 4 × 16 × 16 linear cells it moves 11 % less, also without a warning"
+- **Item** ([Very slender bodies](../packages/galerkin/structural_state_space3d.md#very-slender-bodies)): **Registered, not met:** the responses of the shipped example `state_space_arm` were to stay within 1e-9 of those before this change. One differs by 1.2e-9 at the first resonance. The earlier result is itself 1.1e-9 away from the 80-bit one, the new one 2.9e-10.
+  - **Cause:** "The earlier result is itself 1.1e-9 away from the 80-bit one"
+  - **Next action:** not documented
+  - **Impact:** State-space models of structures: not established: "were to stay within 1e-9 of those before this change"
 
 ### [submodel3d.md](../packages/galerkin/submodel3d.md)
 

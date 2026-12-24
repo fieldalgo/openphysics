@@ -245,7 +245,7 @@ def _engine_warnings(doc, name, caught, model) -> None:
         found.append(Diagnostic("W-MODEL-ERROR", f"{path}.frequency_limit", (
             f"the estimated error of {model.output_names[i]} for {model.input_names[j]} is {errors[i, j]:.1%} of their largest "
             f"responses; {int(np.sum(errors > ERROR_NOTICE))} of {errors.size} pairs are above {ERROR_NOTICE:.0%}. In a very slender "
-            "body rounding shifts the resonances, and more modes do not help; otherwise a higher frequency_limit keeps more modes")))
+            "body the full solve compared with can be the inaccurate one; otherwise a higher frequency_limit keeps more modes")))
     doc.diagnostics.extend(d if d.code not in reasons else acknowledge(d, reasons[d.code]) for d in found)
 
 
