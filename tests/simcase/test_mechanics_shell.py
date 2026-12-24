@@ -95,7 +95,7 @@ def cylinder(radius):
 def direct(name):
     """The engine call for an example, with arguments built here."""
     if name == "plate_mindlin_square":
-        return solve_mindlin_plate(rectangle_mesh(1.0, 1.0, 16, 16), youngs_modulus=200e9, poisson_ratio=0.3,
+        return solve_mindlin_plate(rectangle_mesh(1.0, 1.0, 32, 32), youngs_modulus=200e9, poisson_ratio=0.3,
                                    thickness=0.01, gauge_pressure=1e4, supports=CLAMPED)
     if name == "plate_angle_ply_clamped":
         layers = [OrthotropicPly(thickness=0.05, rotation=np.deg2rad(a), **M1) for a in (45, -45)]
@@ -507,7 +507,7 @@ def test_post_hoc_an_isotropic_ply_equals_the_direct_engine_call():
 def test_point_forces_on_the_grid_reach_the_engine():
     d = plate(point_forces=[{"position": ["0.5 m", "0.5 m"], "force": "100 N"}])
     r = run(Document.from_dict(d), verbose=False)
-    mesh = rectangle_mesh(1.0, 1.0, 16, 16)
+    mesh = rectangle_mesh(1.0, 1.0, 32, 32)
     k = int(np.argmin(np.hypot(*(np.asarray(mesh.nodes) - (0.5, 0.5)).T)))
     ref = solve_mindlin_plate(mesh, youngs_modulus=200e9, poisson_ratio=0.3, thickness=0.01, gauge_pressure=1e4,
                               force={k: 100.0}, supports=CLAMPED)

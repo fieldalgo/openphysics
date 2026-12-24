@@ -31,7 +31,7 @@ test('P1: each setter and its inverse give the document back byte for byte',()=>
  same(p1,d=>M.setQuantity(d,'thickness','5 mm'),d=>M.setQuantity(d,'thickness','10 mm'),'t');
  same(p1,d=>M.setShearCorrection(d,'0.8'),d=>M.setShearCorrection(d,''),'k');
  same(p1,d=>M.setPlanform(d,{xmin:0,xmax:2,ymin:0,ymax:1}),d=>M.setPlanform(d,{xmin:0,xmax:1,ymin:0,ymax:1}),'planform');
- same(p1,d=>M.setCells(d,8,8),d=>M.setCells(d,16,16),'cells');
+ same(p1,d=>M.setCells(d,8,8),d=>M.setCells(d,32,32),'cells');
  {const d=JSON.parse(M.documentText(p1));d.mesh={cell_diagonals:'alternating',subdivision_count:[16,16]};
   same(d,x=>M.setCells(x,8,8),x=>M.setCells(x,16,16),'cells keep the diagonals');}
  same(p1,d=>M.setSupport(d,'left','simply_supported'),d=>M.setSupport(d,'left','clamped'),'support');
@@ -72,7 +72,7 @@ test('K1: the setters refuse values outside their form in named words before the
   [()=>M.setSupport(p1,'front','clamped'),/sides left, right, bottom, top/],[()=>M.setSupport(p1,'left','glued'),/clamped, simply_supported/],
   [()=>M.setHeld(s2,'left',['clamped','ux']),/clamped or holds components, not both/],[()=>M.setHeld(s2,'left',['uw']),/uw is not a component/],
   [()=>M.setHeld(s2,'left',['ux','ux']),/Each held component once/],[()=>M.setTraction(p1,['1 Pa','0 Pa','0 Pa']),/belongs to a shell/],
-  [()=>M.setPointForce(p1,0,{i:17,j:0,force:'1 N'}),/i from 0 to 16/],[()=>M.setPointForce(M.setPointForce(p1,0,{i:1,j:1,force:'1 N'}),1,{i:1,j:1,force:'2 N'}),/Two point forces at one vertex/],
+  [()=>M.setPointForce(p1,0,{i:33,j:0,force:'1 N'}),/i from 0 to 32/],[()=>M.setPointForce(M.setPointForce(p1,0,{i:1,j:1,force:'1 N'}),1,{i:1,j:1,force:'2 N'}),/Two point forces at one vertex/],
   [()=>M.setPlyMaterial(p2,'9x',{kind:'isotropic',youngs_modulus:'1 GPa',poisson_ratio:'0.3'}),/letters, digits and _/],
   [()=>M.setPlyMaterial(p2,'m2',{kind:'orthotropic',youngs_modulus:['1 GPa'],poisson_ratio:'0.3',shear_modulus:['1 GPa','1 GPa','1 GPa']}),/E1 and E2/],
   [()=>M.setPlyMaterial(p2,'m2',{kind:'orthotropic',youngs_modulus:['1 GPa','1 GPa'],poisson_ratio:'0.3',shear_modulus:['1 GPa','1 GPa','1 GPa'],linear_expansion_coefficient:['1e-6 1/K','']}),/both α1 and α2/],
