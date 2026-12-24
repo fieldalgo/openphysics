@@ -79,6 +79,11 @@ def main(argv=None) -> int:
     for search in (o, u):
         search.add_argument("--strict", action="store_true", help="run nothing when the model has unacknowledged "
                             "warnings, and exit 3 when a run raised one")
+    m = sub.add_parser("state-space", help="write the model of a saved state-space result in another format")
+    m.add_argument("results", help="the result folder of a state-space document (state_space.npz and summary.json)")
+    m.add_argument("--format", required=True, choices=["npz", "mat", "fmu"], help="NumPy, MATLAB or FMI 3.0 Co-Simulation")
+    m.add_argument("--name", default=None, help="the name of the model in an FMU (default: the document's name)")
+    m.add_argument("-o", "--out", default=None, help="the file to write (default: state_space.<format> in the folder)")
     args = ap.parse_args(argv)
 
     if args.cmd == "example":
@@ -88,6 +93,8 @@ def main(argv=None) -> int:
         return _geometry(args.model, args.component)
     if args.cmd == "derive":
         return _derive(args)
+    if args.cmd == "state-space":
+        return _state_space(args)
     if args.cmd == "optimize":
         return _optimize(args)
     if args.cmd == "uncertainty":
@@ -117,6 +124,17 @@ def main(argv=None) -> int:
             print(doc.summary())
         return 0
     return _run(args, doc)
+
+
+def _state_space(args) -> int:
+    from .state_space_documents import write_model
+    try:
+        path = write_model(args.results, args.format, name=args.name, output=args.out)
+    except (OSError, ValueError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 2
+    print(f"model written to {path}")
+    return 0
 
 
 def _derive(args) -> int:
