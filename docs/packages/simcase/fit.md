@@ -51,7 +51,7 @@ A model may instead be a Python callable, `fit(spec, model=f)`: `f({name: SI flo
 | `max_nodes` | the node limit each run of a region model meshes under (default 50,000; `null` for none) |
 | `curves` | in place of `model` and `data`: several measured curves; see [Several curves](#several-curves) |
 | `left_out` | points left out of `data`, each with its reason; see [Points left out](#points-left-out) |
-| `accept` | the fit's own warnings acknowledged for `strict`: `[{"code": "W-FIT-CORRELATED", "curve": name (optional), "reason": text}]`; see [Residuals correlated in row order](#residuals-correlated-in-row-order) |
+| `accept` | the fit's own warning acknowledged for `strict`, for every curve, in the form of a physics entry's `accept`: `{"W-FIT-CORRELATED": reason}`; see [Residuals correlated in row order](#residuals-correlated-in-row-order) |
 
 - **A parameter's `path`** is a physics value or a material value that [`sweep_point`](sweep_point.md)
   takes: one quantity of a physics entry (`physics.heat.inward_heat_flux.right`) or a scalar property
@@ -338,9 +338,10 @@ corrected interval is given.
   correlation is tested; negative correlation would make the intervals too wide, not too narrow".
 - **Strict and accept.** `fit(..., strict=True)` ends a fit with an unacknowledged `W-FIT-CORRELATED` with
   `FitError` (code `E-FIT-STRICT`, path `data` or `curves[c]`), after the search, since the test needs the optimum.
-  The spec's `accept` acknowledges it, for one curve or for all, with a reason: `[{"code": "W-FIT-CORRELATED",
-  "curve": "B", "reason": "the bench drifts"}]`. `accept` takes no other code; a document run's warnings are
-  acknowledged in the document.
+  `accept` acknowledges it with a reason, in the shared form of a physics entry's `accept`: the spec's
+  `"accept": {"W-FIT-CORRELATED": "the bench drifts"}` for every curve, a curve's own `accept` for that curve.
+  `accept` takes no other code (refused at `accept.<code>`); a document run's warnings are acknowledged in the
+  document.
 
 ## Checks and differences without a fit
 
@@ -387,6 +388,7 @@ result = fit({
 | `weight` | a number above 0 (default 1) |
 | `parameters` | the names of the spec's parameters the curve's model takes (each at its `path`), or `{name: path}` for a document that names the value elsewhere; without it every parameter |
 | `left_out` | points left out (see [Points left out](#points-left-out)) |
+| `accept` | `{"W-FIT-CORRELATED": reason}` for this curve alone (see [Residuals correlated in row order](#residuals-correlated-in-row-order)) |
 
 - **Residuals.** Row i of curve c: r_i = √w_c (ŷ_i − y_i) / s_i, with s_i the row's σ, the curve's `sigma`, or,
   without σ, the curve's own data scale d_c (its spread, else its rms, else 1). The cost is ½ Σ r_i² over every curve.
