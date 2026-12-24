@@ -44,7 +44,7 @@ SHELL_LOADS = ("gauge_pressure", "traction", "point_forces", "line_force_density
 ENTRY_KEYS = {PLATE_MODES: frozenset({*PLATE_KEYS, "mass_density"}),
               PLATE_BUCKLING: frozenset({*PLATE_KEYS, "membrane_force_per_width"}),
               SHELL_MODES: frozenset({*SHELL_KEYS, "mass_density"}),
-              SHELL_BUCKLING: frozenset({*SHELL_KEYS, *SHELL_LOADS, "pressure_load", "prestress_held", "accept"})}
+              SHELL_BUCKLING: frozenset({*SHELL_KEYS, *SHELL_LOADS, "pressure_load", "prestress_held"})}
 #: result array -> (registry quantity or None for a structural array, location, components)
 FIELDS = {
     **{key: shell.FIELDS[key] for key in ("node_coordinates", "triangles", "edges", "membrane_force_per_width",
@@ -126,8 +126,7 @@ def _slots(kind):
                 slot("pressure_load", kind="enum", values=["fixed_direction"]),
                 slot("prestress_held", kind="structural", forms=["OBJECT"]),
                 slot("prestress_held.*", kind="structural", forms=["LIST"]),
-                slot("prestress_held.*[]", kind="enum", values=[*shell.SHELL_COMPONENTS, "clamped"]),
-                slot("accept", kind="accept")]
+                slot("prestress_held.*[]", kind="enum", values=[*shell.SHELL_COMPONENTS, "clamped"])]
         out += refused(f"{kind} solves the membrane force from the loads; {PLATE_BUCKLING} takes it",
                        "membrane_force_per_width")
     if kind in PLATES:
