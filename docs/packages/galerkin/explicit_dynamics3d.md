@@ -1149,12 +1149,15 @@ contact = {("skin", "skin"): ed.SurfacePair3D()}
   corner, with equal pair counts but for 28 against 29 at 3 degrees; a block sliding over an edge, and one striking
   side-on with 0.1 and 0.3 of a cell of height overlap, within 0.013 m/s at 2 to 4 m/s, energy errors at most
   1.3e-3. Those cases are not in the tests.
-- **Held out** (HO, registered after the review and before any run, not used to set the constants; behind the
-  switch): a 10 mm cube in 2 × 2 × 2 cells dropped at 1 m/s onto a block 30 × 30 × 10 mm as one tag, against the
-  declared pair (the cube's skin, the block's top); its final velocity within 0.03 m/s of the pair's (HO-a) and
-  both energy errors at most 1e-2 (HO-b). Tilted 3 degrees twice: 0.0048 m/s; on an edge: 0.0147 m/s; on a
-  corner: 0.0002 m/s. **Registered, not met**: flat, 0.038 m/s (0.828 against 0.790 m/s); tilted, the
-  self-contact run's energy error 2.4e-2 (the pair's 1.1e-3).
+- **Held out** (HO, registered after the review and before any run, not used to set the constants; edge and
+  corner in the default tests, flat and tilted behind the switch): a 10 mm cube in 2 × 2 × 2 cells dropped at
+  1 m/s onto a block 30 × 30 × 10 mm as one tag, against the declared pair (the cube's skin, the block's top); its
+  final velocity within 0.03 m/s of the pair's (HO-a), both energy errors at most 1e-2 (HO-b), both rebounding
+  (HO-c), the cube gone from the block at the end. The review amended the case after its first run: the cube
+  1.3 mm in x and 0.7 mm in y off the centre, where its nodes had lain on the block's, and HO-c and the end
+  condition added. The first run: flat 0.038 m/s, tilted 0.0048 (energy 2.4e-2), edge 0.0147, corner 0.0002. As
+  amended: flat 0.0076 m/s, edge 0.0036, corner 0.0012, every energy error at most 2.1e-3, all rebounding and gone
+  from the block. **Registered, not met**: tilted, 0.0325 m/s (0.881 against 0.849).
 - **Validation** (`tests/galerkin/test_explicit_dynamics3d_self_contact.py`; SC3(b), SC6 and SC9 run with
   `OPENPHYSICS_EXPLICIT_SELF_CONTACT_LARGE=1 python -m pytest -q tests/galerkin/test_explicit_dynamics3d_self_contact.py`
   from the repository root, about 120 s in all; no workflow runs them yet):
@@ -1163,7 +1166,7 @@ contact = {("skin", "skin"): ed.SurfacePair3D()}
 |---|---|---|---|
 | SC1 | U 30 × 5 × 30 mm, 2.5 mm cells, mirrored about its middle, arms closing at 3 m/s each, E 1 MPa; against its half model on a rigid plane at kappa 2 | the left half's momentum change within 3 %; its 5–95 % window within 5 %; the arm's final velocity within 3 % of 3 m/s; momentum to 1e-12 | −5.131e-3 against −5.139e-3 N s (0.16 %); 2.646 ms both; −1.8155 against −1.8140 m/s; 7.7e-16 |
 | SC2 | the D3 cubes as one tag against the declared pair, mu = 0 and 0.3 | each cube's impulse within 1 %; centre velocities within 1 % of 1 m/s; displacements within 2 %; momentum; energy 1e-2; largest frequency within 1 %; the tag in the other order within 1e-6; the springs' sum at the largest force within 1 % | 2.7e-6 / 1.7e-5; 4.0e-6 / 2.9e-5 m/s; 0.04 / 0.07 %; 4e-16, angular 3.1e-16 / 6.71e-5 under its bound 6.87e-5; 1.0e-3; 0.0 %; 0; 0.10 %. Post hoc: `BESIDE` was 0.25 first, which paired nodes of the larger face beside the smaller and missed (c), (f), (h); 0.02 was set from the U's bulge |
-| SC3 | a cantilever 20 × 2 × 2 cells thrown at its tip (and graded 1 to 5 mm), a plate one element thick bent, an L at rest; a 1 mm skin pressed 1.35 mm into a 5 mm face, dished and domed; post hoc, from a review, a blade 50 × 10 mm one element thick tapering from 0.2 or 0.25 mm to 6 mm, at rest and with its thin end squeezed at 2 m/s | no pair, motion as without contact to 1e-12; no force; every pressed node paired with the face below | no pair and no difference in all; L: no force over 460 steps; 100 % of the fine nodes paired at 1.35 mm, both shapes; the blade starts and forms no pair (before the element-neighbour rule, refused at the start: 3 nodes 0.2 mm into its own back face) |
+| SC3 | a cantilever 20 × 2 × 2 cells thrown at its tip (and graded 1 to 5 mm), a plate one element thick bent, an L at rest; a 1 mm skin pressed 1.35 mm into a 5 mm face, dished and domed; post hoc, from a review, a blade 50 × 10 mm one element thick tapering from 0.2 or 0.25 mm to 6 mm, at rest, and (the review's) bent at 1 m/s at its thin end with its first two rows squeezed at 2 m/s, E 1 MPa | no pair, motion as without contact to 1e-12; no force; every pressed node paired with the face below | no pair and no difference in all; L: no force over 460 steps; 100 % of the fine nodes paired at 1.35 mm, both shapes; the blade starts and forms no pair, and bent moves as without contact (before the element-neighbour rule: refused at the start, 3 nodes 0.2 mm into its own back face; bent, 3 false pairs, 38 % off, energy error 0.98) |
 | SC4 | a tube (r 10 mm, wall 1 mm, 3,072 tetrahedra, E 1e5 Pa) thrown flat at 3 m/s per half, kappa 4, safety_factor 0.5 | the inner walls above 1.5 times a slab pair's gap; no crossing warning; energy 1e-2; the control beyond 5 times the bound; one step's approach at most 0.5 `FIRST_DEPTH` of the reference length | −105 µm against −138 µm; none; 7.5e-3; −2.58 mm (18.7 times); **registered, not met**: 75 µm against 62 µm (the case is not changed) |
 | SC5 | U arms overlapping at the start by 0.2, 0.6, 1.5 cells; arms at kappa 0.01; arms one step apart at 0.5 and 2 times the speed of a step of `FIRST_DEPTH` | refused with the depth; stopped; pairs form at the slow speed, the fast run stops at its first step | refused (0.49, 1.47 mm; at 1.5 cells 2.83 mm, no face of the other part found); stopped at 1.37 mm; 24 slots at 5.2 m/s, stopped at 1.06 mm at 20.9 m/s |
 | SC6 | the cost | SC2's tag at most 2 times its pair per step; the cantilever at most 2 times no contact; 1e5 tetrahedra reported | **registered, not met**: 2.1 to 2.5 over repeated medians of three (a first measurement gave 1.55 with the pair timed cold); **registered, not met**: 3.83 (the reviewer expected it); 234 against 163 ms/step on 100,800 tetrahedra (1.44) |
