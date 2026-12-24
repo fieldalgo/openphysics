@@ -266,7 +266,7 @@ The check on hexahedra was registered in the same way (2026-12-24): 84 pairs of 
 | HM5 | no finite peak is `unbounded`; of those that change by at most 5 %, at least 95 % have an error below 15 % | none of 12; corners 3 of 3, at most 6.9 %. No mean changed by at most 5 % (12 to 22 %), so for the means the second half is **not judged** |
 | HM6 | six documents of boxes, from the tetrahedral list: the listed lines and the rule written by hand | equal; 12 of 12 |
 | HM7 | arrays with the key on and off; the change against a run of the document with half the element size; m for mm | equal; 1e-10; 1e-6 |
-| HM8 | refusals before the finer grid exists; no factorisation that was not estimated; the memory of 10 processes that the estimate was not fitted to | met; at first **not met**: two of 10 were above it (2,956 MB for 2,239), because the fill of a factorisation depends on the grid and not on its size alone. With new constants, on 10 new points: never above it, 1.1 to 2.1 times below |
+| HM8 | refusals before the finer grid exists; no factorisation that was not estimated; the memory of 10 processes that the estimate was not fitted to | met; at first **not met**: three of 10 were above it (the worst 2,268 MB for 1,615), because the fill of a factorisation depends on the grid and not on its size alone. With new constants, on 10 new points: never above it, 1.1 to 2.1 times below |
 
 Tests: `tests/simcase/test_rectangle_mesh_check.py`, about 15 s, `test_region_mesh_check.py`, about 40 s, and `test_solid_mesh_check.py`, about
 50 s, and 35 s more marked slow; on hexahedra `test_hexahedra_mesh_check.py`, about 20 s,
