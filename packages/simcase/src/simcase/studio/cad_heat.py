@@ -513,9 +513,10 @@ def run(doc, h_mm=None, conductivity=ABSENT, heat_source_density=ABSENT, curve_t
         child_start = time.perf_counter()
         inputs = solver_inputs(model, solid, bonded)
         plan = cad_reuse.steady(inputs, built, enabled=reuse)
-        job = subprocess.run([sys.executable, "-m", __spec__.name], capture_output=True, check=True, timeout=180,
-                             input=json.dumps([built["volume_mesh"], inputs]).encode(),
-                             env={**os.environ, "PYTHONPATH": os.pathsep.join(sys.path)})
+        # held by its run or registered under the request's task (cad_replay.run_process): Cancel and Stop end it
+        job = cad_replay.run_process([sys.executable, "-m", __spec__.name], timeout=180,
+                                     input=json.dumps([built["volume_mesh"], inputs]).encode(),
+                                     env={**os.environ, "PYTHONPATH": os.pathsep.join(sys.path)})
         solved = json.loads(job.stdout)
         child = solved.pop("measured", None)
         if "refused" in solved:
@@ -540,6 +541,8 @@ def run(doc, h_mm=None, conductivity=ABSENT, heat_source_density=ABSENT, curve_t
         return cad_amounts.beside(dict(ok=True, record=record), solid)
     except subprocess.TimeoutExpired:
         return _refused("CAD_HEAT_TIMEOUT", "Steady heat exceeded its time limit.")
+    except cad_replay.Cancelled:
+        return cad_replay.cancelled()
     except (OSError, ValueError, subprocess.CalledProcessError):
         return _refused("CAD_HEAT", "The steady heat worker did not finish.")
     finally:
