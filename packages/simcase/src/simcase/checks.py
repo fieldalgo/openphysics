@@ -18,7 +18,9 @@ is visible before any warning. Then the scale checks the tagged element size mak
 - ``W-CAVITY-SCALE``: cavity size times target frequency over c outside 0.1..100;
 - ``W-DEPTH-RATIO``: depth over the in-plane diagonal outside 1e-6..1e6;
 - ``W-CELSIUS-AS-KELVIN``: an absolute temperature written in K or mK below 150 K while
-  another one of the document is at least 250 K.
+  another one of the document is at least 250 K. A phase-change document has its kind's own rule
+  (every such temperature below 150 K, ``phase_change2d.range_warnings``); this rule adds none at
+  a path where that one warned.
 
 A geometry-level warning is acknowledged by ``accept`` on its block or component; a value's
 warning by an annotated value. Errors cannot be acknowledged.
@@ -412,15 +414,28 @@ def cross_checks(result, doc) -> None:
         result.diagnostics.append(d)
 
 
+def _kind_owned_celsius(result) -> set:
+    """Paths where a phase-change kind gave its own ``W-CELSIUS-AS-KELVIN`` (below 150 K, whatever the other
+    temperatures are): the document-wide rule adds none there, so that each path has one. Other kinds keep the rule
+    as it is."""
+    from .phase_change2d import PHASE_CHANGE_KINDS
+    physics = result.tree.get("physics") if isinstance(result.tree, dict) else None
+    types = {p.get("type") for p in physics.values() if isinstance(p, dict)} if isinstance(physics, dict) else set()
+    if not types or not types <= set(PHASE_CHANGE_KINDS):
+        return set()
+    return {d.path for d in result.diagnostics if d.code == "W-CELSIUS-AS-KELVIN"}
+
+
 def _celsius_as_kelvin(result) -> list[Diagnostic]:
     temps = [(path, c) for path, c in result.conversions.items()
              if c.value is not None and units.quantity(c.quantity).unit == "K"
              and units.quantity(c.quantity).kind == "absolute"]
     if not any(c.value >= 250 for _p, c in temps):
         return []
+    owned = _kind_owned_celsius(result)
     out = []
     for path, c in temps:
-        if c.unit_text in ("K", "mK") and c.value < 150:
+        if c.unit_text in ("K", "mK") and c.value < 150 and path not in owned:
             hint = f"{c.number_text} degC"
             out.append(Diagnostic("W-CELSIUS-AS-KELVIN", path, (
                 f"{c.number_text} {c.unit_text} is {_g(c.value)} K, while another temperature of this document is "

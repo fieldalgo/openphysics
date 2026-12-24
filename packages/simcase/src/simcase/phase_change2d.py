@@ -21,8 +21,10 @@ liquid, or back, within one step. Headless (Python and CLI). See docs/packages/s
 """
 from __future__ import annotations
 
+import json
 import math
 import time
+from fractions import Fraction
 
 import numpy as np
 
@@ -236,6 +238,182 @@ def _validate_record(doc, mname):
         if not float(pc["solidus_temperature"]) < float(pc["liquidus_temperature"]):
             _refuse(f"{at}.liquidus_temperature: must be above solidus_temperature (equal values: give "
                     "melting_temperature)", f"{at}.liquidus_temperature", "E-DOMAIN")
+    range_warnings(doc, mname)
+
+
+# ----------------------------------------------------------------------------- range warnings
+
+#: a phase's heat capacity per volume, J/(m^3 K), outside which the record check gives W-MAGNITUDE. Solids and
+#: liquids lie between about 4.4e5 (caesium) and 4.2e6 (water); a heat capacity per mass written here is below 2e4.
+#: The shared band of volumetric_heat_capacity starts at 1e3 to admit gases, so it does not catch that slip
+PHASE_HEAT_CAPACITY_RANGE = (Fraction(10) ** 5, Fraction(10) ** 7)
+#: the latent heat of melting per volume, J/m^3, outside which the record check gives W-MAGNITUDE (0, no latent
+#: heat, passes). Metals, salts, waxes and ice lie between about 3e7 (caesium) and 1e10 (boron); moist ground with a
+#: few per cent ice and solid hydrogen lie between 2e6 and 1e7. A latent heat per mass written here is below 2e6,
+#: except boron's (about 4.6e6 J/kg), which passes
+LATENT_HEAT_RANGE = (2 * Fraction(10) ** 6, 2 * Fraction(10) ** 10)
+#: an absolute temperature of a phase-change document written in K or mK below this (K) gives W-CELSIUS-AS-KELVIN,
+#: whatever the document's other temperatures are
+CRYOGENIC_BELOW = Fraction(150)
+#: the phase-change kinds, whose documents the temperature check covers
+PHASE_CHANGE_KINDS = ("thermal.phase_change2d", "thermal.phase_change3d")
+
+
+def _accept_hint(code):
+    return (" If the value is right, acknowledge it on the value with a reason: "
+            f'{{"value": ..., "accept": {{"{code}": "<reason>"}}}}.')
+
+
+def _authored(doc, segments):
+    """``(value as written, display path, reasons of its accept)`` at ``segments`` of the authored tree, or None. An
+    annotated value ``{"value": ..., "accept": {...}}`` gives its inner value at ``<path>.value``, as the reader's
+    warnings do."""
+    from .reader import display_path
+    node = doc.data
+    for key in segments:
+        if not isinstance(node, dict) or key not in node:
+            return None
+        node = node[key]
+    reasons = {}
+    if isinstance(node, dict) and "value" in node and "accept" in node:
+        accepts = getattr(getattr(doc, "_resolution", None), "accepts", None) or {}
+        reasons = accepts.get(display_path(segments)) or {}
+        node, segments = node["value"], [*segments, "value"]
+    return node, display_path(segments), reasons
+
+
+def _shown(raw) -> str:
+    return json.dumps(raw, ensure_ascii=False) if isinstance(raw, str) else str(raw)
+
+
+def _g(value) -> str:
+    return format(float(value), ".6g")
+
+
+def _warn(doc, code, path, message, reasons, suggestions=()):
+    """Add ``code`` at ``path``, once: a path that already has a warning of the code (an earlier validation) gets no
+    second one. It is acknowledged by an ``accept`` beside the value, not by the physics entry's
+    ``accept``, as the reader's value warnings are."""
+    from physmat.units import Diagnostic
+    from .diagnostics import acknowledge
+    if any(d.code == code and d.path == path for d in doc.diagnostics):
+        return
+    found = Diagnostic(code, path, message, suggestions=tuple(suggestions))
+    if reasons.get(code) is not None:
+        found = acknowledge(found, reasons[code])
+    saved = getattr(doc.diagnostics, "accepts", None)
+    if saved is not None:
+        doc.diagnostics.accepts = {}
+    try:
+        doc.diagnostics.append(found)
+    finally:
+        if saved is not None:
+            doc.diagnostics.accepts = saved
+
+
+def _magnitude(doc, segments, quantity, bounds, words):
+    from physmat import units
+    got = _authored(doc, segments)
+    if got is None or isinstance(got[0], (bool, dict, list)) or got[0] is None:
+        return
+    raw, path, reasons = got
+    c = units.convert(raw, quantity)
+    if not c.ok or c.exact is None or any(d.code == "W-MAGNITUDE" for d in c.diagnostics):
+        return                                      # the reader's own band warns at this path
+    lo, hi = bounds
+    unit = units.quantity(quantity).unit
+    if (c.exact == 0 and quantity == "volumetric_latent_heat") or lo <= c.exact <= hi:
+        return
+    what, per_mass, product = words
+    _warn(doc, "W-MAGNITUDE", path, (
+        f"{_shown(raw)} is {_g(c.value)} {unit}, outside the range of {what} of a solid or liquid ({_g(lo)} to "
+        f"{_g(hi)} {unit}{'; 0 for none' if quantity == 'volumetric_latent_heat' else ''}). A value per mass, "
+        f"{per_mass}, written here? Multiply it by the density ({product})." + _accept_hint("W-MAGNITUDE")), reasons)
+
+
+def _cryogenic(doc, segments, quantity):
+    """W-CELSIUS-AS-KELVIN on a temperature written in K or mK below ``CRYOGENIC_BELOW``: one value, or a list per
+    study time checked value by value (one warning at the list's path)."""
+    from decimal import Decimal
+    from physmat import units
+    from physmat.units import Suggestion
+    got = _authored(doc, segments)
+    if got is None:
+        return
+    raw, path, reasons = got
+    if isinstance(raw, dict) and "values" in raw:
+        c = units.convert_array(raw, quantity)
+        if not c.ok:
+            return
+        low = [(i, e) for i, e in enumerate(c.entries)
+               if e.unit_text in ("K", "mK") and e.exact is not None and e.exact < CRYOGENIC_BELOW]
+        if not low:
+            return
+        named = ", ".join(f"values[{i}] = {e.number_text} {e.unit_text}" for i, e in low[:3])
+        more = f" and {len(low) - 3} more" if len(low) > 3 else ""
+        _warn(doc, "W-CELSIUS-AS-KELVIN", path, (
+            f"{len(low)} of the {len(c.entries)} values are below {CRYOGENIC_BELOW} K ({named}{more}): cryogenic "
+            'temperatures. Check that the list was not meant in degC ("unit": "degC").'
+            + _accept_hint("W-CELSIUS-AS-KELVIN")), reasons)
+        return
+    if isinstance(raw, bool) or not isinstance(raw, (str, int, float, Decimal)):
+        return
+    c = units.convert(raw, quantity)
+    if not c.ok or c.exact is None or c.unit_text not in ("K", "mK") or not c.exact < CRYOGENIC_BELOW:
+        return
+    hint = f"{c.number_text} degC"
+    meant = units.convert(hint, quantity)
+    _warn(doc, "W-CELSIUS-AS-KELVIN", path, (
+        f"{_shown(raw)} is {_g(c.value)} K, below {CRYOGENIC_BELOW} K: a cryogenic temperature. Check that it was not "
+        f"meant in degC ({hint} is {_g(meant.value)} K)." + _accept_hint("W-CELSIUS-AS-KELVIN")), reasons,
+        (Suggestion(hint, c.value, meant.value, "K"),) if meant.ok else ())
+
+
+def range_warnings(doc, mname):
+    """Warnings, never refusals, on a phase-change record that the record check has accepted:
+
+    - ``W-MAGNITUDE`` on each phase's ``volumetric_heat_capacity`` outside ``PHASE_HEAT_CAPACITY_RANGE`` and on
+      ``volumetric_latent_heat`` outside ``LATENT_HEAT_RANGE`` (0 passes): the slip of a value per mass written per
+      volume. Inert regions are not checked here; one can be a gas.
+    - ``W-CELSIUS-AS-KELVIN`` on the record's melting, solidus and liquidus temperatures and on the physics entry's
+      temperatures (``entry_temperature_warnings``) below ``CRYOGENIC_BELOW``.
+
+    Each is acknowledged on its value: ``{"value": ..., "accept": {"<code>": "<reason>"}}``."""
+    base = ["materials", mname, "phase_change"]
+    for phase in ("solid", "liquid"):
+        _magnitude(doc, [*base, phase, "volumetric_heat_capacity"], "volumetric_heat_capacity",
+                   PHASE_HEAT_CAPACITY_RANGE, ("a heat capacity per volume", "J/(kg K)", "rho c_p"))
+    _magnitude(doc, [*base, "volumetric_latent_heat"], "volumetric_latent_heat", LATENT_HEAT_RANGE,
+               ("a latent heat of melting per volume", "J/kg", "rho L"))
+    for key, quantity in (("melting_temperature", "temperature"), ("solidus_temperature", "solidus_temperature"),
+                          ("liquidus_temperature", "liquidus_temperature")):
+        _cryogenic(doc, [*base, key], quantity)
+    entry_temperature_warnings(doc)
+
+
+def entry_temperature_warnings(doc):
+    """``W-CELSIUS-AS-KELVIN`` on every absolute temperature of a phase-change entry written in K or mK below
+    ``CRYOGENIC_BELOW``: the initial temperature (uniform or per region), the prescribed values (constant or per study
+    time, each value) and the ambient temperatures of convection and radiation. The document-wide rule of
+    ``simcase.checks`` adds none at a path that has this warning."""
+    physics = doc.data.get("physics") if isinstance(doc.data, dict) else None
+    for name, entry in (physics.items() if isinstance(physics, dict) else ()):
+        if not isinstance(entry, dict) or entry.get("type") not in PHASE_CHANGE_KINDS:
+            continue
+        base = ["physics", name]
+        initial = entry.get("initial_temperature")
+        if isinstance(initial, dict) and not ("value" in initial and "accept" in initial):
+            for region in initial:
+                _cryogenic(doc, [*base, "initial_temperature", region], "initial_temperature")
+        else:
+            _cryogenic(doc, [*base, "initial_temperature"], "initial_temperature")
+        prescribed = entry.get("prescribed_temperature")
+        for key in (prescribed if isinstance(prescribed, dict) else ()):
+            _cryogenic(doc, [*base, "prescribed_temperature", key], "prescribed_temperature")
+        for group in ("convection", "radiation"):
+            conditions = entry.get(group)
+            for key in (conditions if isinstance(conditions, dict) else ()):
+                _cryogenic(doc, [*base, group, key, "ambient_temperature"], "ambient_temperature")
 
 
 def _agree(a, b):
