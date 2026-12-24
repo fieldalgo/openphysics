@@ -684,15 +684,27 @@ LANCZOS_REACH = 1e-8
 #: up to this many unknowns, method B takes all eigenvalues at once when the sets reach n − 2 (ARPACK takes at most
 #: n − 2); above it, a count whose stopping test does not hold by then is an error
 LANCZOS_ALL = 200
+#: method B's direct question (``_missed``) is asked at most this many times; a count is given only when one of them
+#: finds no further negative eigenvalue, else it is a CountError
+DEFLATION_ROUNDS = 8
+#: the Lanczos vectors of the direct question (ARPACK's ncv; its default, 20, did not converge on a few equal-block
+#: development matrices whose smallest eigenvalues are close)
+QUESTION_VECTORS = 40
+#: K is symmetric to the engine's test when its relative asymmetry (``asymmetry``) is at most this (dead loads): then
+#: the sign of det K from its LU is the sign of det K_s, and method B's count is checked against it
+SYMMETRIC = 1e-8
 
 
 class Count(int):
     """A negative-eigenvalue count (-1 when none is given) with the method that gave it ("dense", "ldl-diag",
-    "lanczos") and ``critical`` True when the tangent is singular to rounding (no count given)."""
+    "lanczos") and ``critical`` True when the tangent is singular to rounding (no count given). Method B also
+    records its smallest eigenvalue (``smallest``, NaN where it has none) and the questions of its completion that
+    it asked (``questions``)."""
 
     def __new__(cls, value, method, critical=False):
         out = super().__new__(cls, value)
         out.method, out.critical = method, critical
+        out.smallest, out.questions = math.nan, 0
         return out
 
 
@@ -710,20 +722,36 @@ def _bound(ksym, vector):
     return float(np.linalg.norm(ksym @ v))
 
 
-def lanczos_count(ksym):
+def lanczos_count(ksym, sign=None):
     """Method B: the Lanczos count of a sparse symmetric matrix, as a Count, or CountError.
 
-    λ_min by ``eigsh(which="SA", k=1)``; when λ_min ≥ 0 the count is 0. Otherwise the k eigenvalues nearest 0 (shift
-    and invert at 0, one sparse LU), k = 12, 24, 48, … up to n − 2, until the most negative one found is at most
-    λ_min (1 − 1e-8) and a positive one is found. That is not a proof that all the negative eigenvalues are among
-    them: ARPACK can miss a copy of a repeated eigenvalue, and a symmetric frame has repeated eigenvalues, so a
-    count from here can be too small. Up to LANCZOS_ALL unknowns all eigenvalues are taken when k reaches n − 2.
-    The state is critical (no count) when an eigenvector found gives ‖K_s v‖ ≤ CRITICAL ‖K_s‖∞."""
+    λ_min by ``eigsh(which="SA", k=1)``; when λ_min ≥ 0 the first count is 0. Otherwise the k eigenvalues nearest 0
+    (shift and invert at 0, one sparse LU), k = 12, 24, 48, … up to n − 2, until the most negative one found is at
+    most λ_min (1 − 1e-8) and a positive one is found; their negative ones are the first count. Up to LANCZOS_ALL
+    unknowns all eigenvalues are taken when k reaches n − 2 (a dense count, final). The state is critical (no count)
+    when an eigenvector found gives ‖K_s v‖ ≤ CRITICAL ‖K_s‖∞.
+
+    ARPACK can miss a copy of a repeated eigenvalue, and that stopping test still holds; a symmetric frame has
+    repeated eigenvalues. Two checks complete the first count:
+
+    a. The direct question (``_missed``): the smallest eigenvalue μ of K + τ V Vᵀ, V the orthonormalised
+       eigenvectors of the negative eigenvalues found and τ = 2 |λ_min|. μ ≥ 0: no negative eigenvalue lies outside
+       V's span, and the count stands. μ < 0: its eigenvector joins V, the count rises by one, τ is taken again from
+       the smaller of λ_min and μ, and the question is asked again, at most DEFLATION_ROUNDS times (then a
+       CountError). |μ| ≤ CRITICAL ‖K_s‖∞ is critical. The same question finds a λ_min that ARPACK settled above
+       the smallest eigenvalue.
+    b. The determinant's sign: when ``sign`` (±1, the sign of det K from the LU of the path, given only when K is
+       symmetric to the engine's test, ``SYMMETRIC``) is given, (−1)^count must equal it, else CountError. That
+       catches every odd number of missed eigenvalues. Without ``sign`` (a call of ``inertia`` or of this function
+       with none, or a K that is not symmetric) the check is skipped.
+
+    The count is still not a proof: an even number of missed eigenvalues that the question does not find within
+    ARPACK's tolerance stays possible."""
     n = ksym.shape[0]
     norm = _infinity_norm(ksym)
     floor = CRITICAL * norm
     if n <= 2 or (n - 2 < LANCZOS_FIRST and n <= LANCZOS_ALL):
-        return _all_count(ksym, floor)
+        return _signed(_all_count(ksym, floor), sign)
     ksym = sp.csc_matrix(ksym)
     v0 = np.random.default_rng(0).standard_normal(n)
     try:
@@ -736,7 +764,7 @@ def lanczos_count(ksym):
     if lam_min >= 0:
         if _bound(ksym, vec[:, 0]) <= floor:
             return Count(-1, "lanczos", True)
-        return Count(0, "lanczos")
+        return _complete(ksym, np.zeros((n, 0)), lam_min, floor, sign)
     _FACTORIZATIONS[0] += 1
     try:
         lu = spla.splu(ksym)
@@ -759,12 +787,69 @@ def lanczos_count(ksym):
             return Count(-1, "lanczos", True)
         negative = vals[vals < 0]
         if negative.size and negative.min() <= lam_min * (1.0 - LANCZOS_REACH) and np.any(vals > 0):
-            return Count(int(negative.size), "lanczos")
+            return _complete(ksym, vecs[:, vals < 0], min(lam_min, float(negative.min())), floor, sign)
         if k == n - 2:
             if n <= LANCZOS_ALL:
-                return _all_count(ksym, floor)
+                return _signed(_all_count(ksym, floor), sign)
             raise CountError(f"the {k} eigenvalues nearest 0 (n − 2) do not reach the smallest one, {lam_min:.6g}")
         k *= 2
+
+
+def _complete(ksym, vectors, lam_min, floor, sign):
+    """Method B's first count (the columns of ``vectors``, its negative eigenvectors) completed by the direct
+    question (``_missed``, at most DEFLATION_ROUNDS times) and checked by the determinant's sign (``_signed``)."""
+    v = np.linalg.qr(vectors)[0] if vectors.shape[1] else vectors
+    count = v.shape[1]
+    for question in range(DEFLATION_ROUNDS):
+        mu, y = _missed(ksym, v, lam_min, question)
+        if abs(mu) <= floor:
+            out = Count(-1, "lanczos", True)
+            out.questions = question + 1
+            return out
+        if mu >= 0:
+            out = Count(count, "lanczos")
+            out.smallest, out.questions = lam_min, question + 1
+            return _signed(out, sign)
+        y = y - v @ (v.T @ y)
+        y_norm = float(np.linalg.norm(y))
+        if not y_norm > 0:
+            raise CountError(f"the direct question found a negative eigenvalue, {mu:.6g}, inside the span of those "
+                             "already counted")
+        v = np.column_stack([v, y / y_norm])
+        count += 1
+        lam_min = min(lam_min, mu)
+    raise CountError(f"the direct question still found a negative eigenvalue after {DEFLATION_ROUNDS} rounds "
+                     f"({count - DEFLATION_ROUNDS} found first, {DEFLATION_ROUNDS} more since)")
+
+
+def _missed(ksym, v, lam_min, question):
+    """(μ, unit eigenvector): the smallest eigenvalue of K + τ V Vᵀ, τ = 2 |λ_min| (V orthonormal, the negative
+    eigenvectors counted so far), by ``eigsh(which="SA", k=1)`` from a start seeded by ``question``, ARPACK's default
+    tolerance, QUESTION_VECTORS Lanczos vectors. Their negative eigenvalues move to λ + τ ≥ |λ_min| > 0, so a μ < 0
+    belongs to an eigenvector they do not span."""
+    n = ksym.shape[0]
+    tau = 2.0 * abs(lam_min)
+    if v.shape[1]:
+        op = spla.LinearOperator((n, n), matvec=lambda x: ksym @ x + tau * (v @ (v.T @ x)), dtype=float)
+    else:
+        op = ksym
+    v0 = np.random.default_rng((1, question)).standard_normal(n)
+    try:
+        mu, y = spla.eigsh(op, k=1, which="SA", v0=v0, ncv=min(n - 1, QUESTION_VECTORS), **arpack_rng("eigsh"))
+    except (spla.ArpackError, RuntimeError, ValueError) as exc:
+        raise CountError(f"the direct question did not converge ({exc})") from None
+    mu = float(mu[0])
+    if not math.isfinite(mu):
+        raise CountError("the direct question's eigenvalue is not finite")
+    return mu, np.ravel(y)
+
+
+def _signed(count, sign):
+    """The determinant's check of a count: CountError when ``sign`` (±1) is given and (−1)^count is not it."""
+    if sign in (-1, 1) and count >= 0 and not count.critical and (-1) ** int(count) != sign:
+        raise CountError(f"the count, {int(count)}, disagrees with the sign of det K, {sign:+d}, from its LU (an odd "
+                         "number of negative eigenvalues would be missing)")
+    return count
 
 
 def _all_count(ksym, floor):
@@ -775,12 +860,13 @@ def _all_count(ksym, floor):
     return Count(int(np.sum(w < 0)), "lanczos")
 
 
-def inertia(ksym, dense_limit=None):
+def inertia(ksym, dense_limit=None, sign=None):
     """The number of negative eigenvalues of a symmetric matrix, as a Count. Up to DENSE_LIMIT unknowns
     (``dense_limit``, for tests) the negative pivots of the dense LDLᵀ (Sylvester's law; method "dense"). Above, the
     LDLᵀ with diagonal pivots when its checks accept it (``ldl_diagonal_count``, method "ldl-diag"), else the
-    Lanczos count (``lanczos_count``, method "lanczos", which can miss a copy of a repeated eigenvalue): -1 with
-    ``critical`` when the matrix is singular to rounding, CountError when its stopping test does not hold."""
+    Lanczos count (``lanczos_count``, method "lanczos", completed by its direct question and, when ``sign`` is given,
+    checked by the sign of det K): -1 with ``critical`` when the matrix is singular to rounding, CountError when
+    the count cannot be verified. ``sign`` is used by method B only; without it B's determinant check is skipped."""
     n = ksym.shape[0]
     if n == 0:
         return Count(0, "dense")
@@ -797,19 +883,19 @@ def inertia(ksym, dense_limit=None):
                 count += int(d[i, i] < 0)
                 i += 1
         return Count(count, "dense")
-    return ldl_diagonal_count(ksym)
+    return ldl_diagonal_count(ksym, sign)
 
 
-def ldl_diagonal_count(ksym):
+def ldl_diagonal_count(ksym, sign=None):
     """Method A, then B: the negative pivots of an LDLᵀ with diagonal pivots (``core.solve.diagonal_pivot_factor``,
-    method "ldl-diag") when its acceptance checks pass, else the Lanczos count (``lanczos_count``). An
+    method "ldl-diag") when its acceptance checks pass, else the Lanczos count (``lanczos_count``, given ``sign``). An
     accepted factor's state is critical (no count) when four steps of inverse iteration with it give a unit v with
     ‖K_s v‖ ≤ CRITICAL ‖K_s‖∞."""
     ksym = sp.csc_matrix(ksym)
     _FACTORIZATIONS[0] += 1
     fac = diagonal_pivot_factor(ksym)
     if not fac.accepted:
-        return lanczos_count(ksym)
+        return lanczos_count(ksym, sign)
     v = np.random.default_rng(1).standard_normal(ksym.shape[0])
     for _ in range(4):
         v = fac.lu.solve(v)
@@ -1012,14 +1098,15 @@ def arc_step(system, start, ds, previous, tol, limit):
 # ------------------------------------------------------------------------------------------- indicators
 
 def indicators(system, conv, enabled):
-    """Fill the converged state's negative-eigenvalue count of K_s, the sign of det K and the asymmetry."""
+    """Fill the converged state's negative-eigenvalue count of K_s, the sign of det K and the asymmetry. When K is
+    symmetric to ``SYMMETRIC`` the sign is passed to the count, and method B's count must agree with it."""
     kff = conv.k
     conv.asymmetry = asymmetry(system, kff)
     if not enabled:
         return
     conv.sign = conv.free_factor(system).sign
     try:
-        count = inertia(scaled_symmetric(system, kff))
+        count = inertia(scaled_symmetric(system, kff), sign=conv.sign if conv.asymmetry <= SYMMETRIC else None)
     except CountError as exc:
         raise StateError(f"the negative-eigenvalue count of the symmetric tangent at the converged state at load "
                          f"factor {conv.load_factor:.9g} could not be verified: {exc}; no count is guessed (the "
@@ -1044,7 +1131,7 @@ def check_singular(system, conv):
     if pivot <= system.singular_pivot:
         if system.mechanism_message is None:
             why = "singular"
-        elif conv.asymmetry <= 1e-8:
+        elif conv.asymmetry <= SYMMETRIC:
             why = system.mechanism_message(0.5 * (jac + jac.T))
         else:
             jtj = jac.T @ jac
