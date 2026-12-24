@@ -30,12 +30,15 @@ LONG = {"contact_sphere_on_block", "em_driven3d_dielectric_slab", "flow_lid_cavi
         "topology_cantilever3d"}
 BASE = {"physics2d": "physics2d", "transient-magnetics": "magnetics2d", "plates-shells": "shell", "model3d": "model3d", "tracing": "tracing",
         "frames": "frame"}
+#: the keys of mechanics.plasticity3d documents that Studio refuses by name, as the examples write them
+PLASTIC_MODELS = ("cycle.model", "triaxial.load_cases", "load.load_cases")
 #: how the page of a route says that it does not run a document
 SAID = {"multiphysics": ("This workspace does not run ",
                          "Studio runs heat transfer and optical modes in a multiphysics model; this model also has ",
                          "This view runs one point. "),
         "plates-shells": ("Studio does not show named laminates or ply failure yet: ",),
-        "model3d": ("physics.flow.solver: Studio has no bound for the 'gmres' solver yet; ",)}
+        "model3d": ("physics.flow.solver: Studio has no bound for the 'gmres' solver yet; ",
+                    *(f"physics.{key}: Studio runs J2 plasticity along one load path; " for key in PLASTIC_MODELS))}
 
 
 @pytest.fixture(scope="module")

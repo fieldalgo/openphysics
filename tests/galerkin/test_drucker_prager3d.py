@@ -13,7 +13,7 @@ import pytest
 import plastic_models_cases as cases
 import plastic_models_reference as reference
 import test_plasticity3d as sphere
-from galerkin.drucker_prager3d import _DruckerPragerBody, solve_drucker_prager_3d
+from galerkin.drucker_prager3d import DruckerPragerBody, solve_drucker_prager_3d
 from galerkin.plasticity3d import PlasticityConvergenceError, solve_j2_plasticity_3d
 from galerkin.quadratic_mesh3d import QuadraticMesh3D
 
@@ -25,7 +25,7 @@ CONES = ("compression", "tension", "plane_strain")
 
 
 def body_of(mesh, phi=PHI, psi=PSI, hardening=0., cone="compression", curved=None):
-    return _DruckerPragerBody(mesh, E, NU, phi, psi, C, hardening, cone, None, None, curved)
+    return DruckerPragerBody(mesh, E, NU, phi, psi, C, hardening, cone, None, None, curved)
 
 
 def strength(sign, phi=PHI):

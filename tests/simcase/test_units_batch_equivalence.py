@@ -904,7 +904,8 @@ if (HARNESS / "compare.py").is_file():
     #: 200 until the two state-space models
     #: 202 until the large-displacement frame one
     #: 215 until the four electroquasistatics ones
-    PHASE3_CORPUS_SIZE = 219
+    #: 219 until the three of the plasticity models and load cases
+    PHASE3_CORPUS_SIZE = 222
 
     def test_the_phase3_corpus_size_matches_its_documents():
         """P3-1's corpus count, checked on every run without solving (P3-1 itself runs only on manual

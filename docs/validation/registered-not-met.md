@@ -1736,6 +1736,13 @@ workflow and fails when this page and the documentation disagree in either direc
   - **Next action:** not documented
   - **Impact:** 3D piezoelectricity: not established: "DT1 with `tan delta` alone at the resonance points."
 
+### [plastic_steps.md](../packages/galerkin/plastic_steps.md)
+
+- **Item** ([Validation](../packages/galerkin/plastic_steps.md#validation)): Criterion: Median time ≤ 40 % of the solve; 60 cases, 1 to 8 factors: **registered, not met**: 48 %; 600 cases that turn or come back, 1 to 4 factors for each part: **registered, not met**: 56 %
+  - **Cause:** not documented
+  - **Next action:** not documented
+  - **Impact:** Too few load factors on a plastic path: not established: "Median time ≤ 40 % of the solve"
+
 ### [plasticity3d.md](../packages/galerkin/plasticity3d.md)
 
 - **Item** ([Validation](../packages/galerkin/plasticity3d.md#validation)): Q2; Check: Hill's pressurised thick sphere, a = 0.1 m, b = 0.2 m, perfect plasticity, pressures for plastic radii 1.2a and 1.5a; mean radial displacement of the inner and outer surfaces; Criterion: at n = 16: P1 ≤ 1e-2, P2 ≤ 2e-3; falling with n = 4, 8, 16; Measured: at n = 16: P1 1.2e-2 to 3.0e-2, P2 5.1e-3 to 6.0e-3; u(a) at the higher pressure P1 0.19, 0.083, 0.030 and P2 0.070, 0.020, 0.0055 for n = 4, 8, 16 (every error falls); **registered, not met** (bound at n = 16); falling: met

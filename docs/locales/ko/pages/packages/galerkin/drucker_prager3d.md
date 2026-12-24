@@ -110,7 +110,7 @@ G2의 문턱은 이 모형을 재기 전에 J2 풀이의 결과에서 정했습�
   남습니다. 그 걸음의 변위를 빼서 씁니다.
 - 소변형만 다룹니다. 점착력 연화, 압축 캡, 별도의 인장 절단, Mohr–Coulomb 모서리, 간극 수압, 속도 의존은 없습니다.
 - 전단이 계속되면 팽창도 한없이 계속됩니다.
-- simcase 문서와 Studio 화면은 없습니다. JAX와 PyTorch 값은 거부합니다.
+- [`mechanics.plasticity3d`](../simcase/mechanics_plasticity3d.md#다른-재료-모형-model) 문서가 이 모형을 받습니다. Studio 화면은 없습니다. JAX와 PyTorch 값은 거부합니다.
 - Linux에서 확인했습니다.
 
 [강도 실행 예제](../../../../../../examples/galerkin/soil_strength_3d.py)
