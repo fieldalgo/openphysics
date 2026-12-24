@@ -94,7 +94,7 @@ def direct(name):
                                        mass_density=RHO, supports=SIMPLE, mode_count=4)
     if name == "plate_shear_buckling":
         return buckling.solve_laminated_plate_buckling(
-            flat_mesh(0.3, 0.2, 24, 16), layers=carbon(0.5e-3, 45, -45, -45, 45), supports=SIMPLE,
+            flat_mesh(0.3, 0.2, 48, 32), layers=carbon(0.5e-3, 45, -45, -45, 45), supports=SIMPLE,
             membrane_force_per_width=(0.0, 0.0, -10e3), mode_count=2)
     if name == "shell_modes_panel":
         return modes.solve_laminated_shell_modes(

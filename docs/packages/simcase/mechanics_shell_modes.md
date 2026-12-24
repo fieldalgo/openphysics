@@ -96,11 +96,11 @@ Modes: `frequency` (Hz, ascending), `modal_mass` (kg, for a largest displacement
 Buckling, here of `plate_shear_buckling.json`:
 
 ```json
-"critical_load_factor": {"value": 11.092, "unit": "1"},
-"load_factor": {"unit": "1", "values": [11.092, 12.311]},
+"critical_load_factor": {"value": 11.380, "unit": "1"},
+"load_factor": {"unit": "1", "values": [11.380, 12.653]},
 "load_factor_scope": "each load factor multiplies every load of the document together",
-"reversed_load_factor": {"value": -3.701, "unit": "1"},
-"reversed_load_note": "the same loads reversed buckle the structure at 3.70097 times their size, ...",
+"reversed_load_factor": {"value": -3.647, "unit": "1"},
+"reversed_load_note": "the same loads reversed buckle the structure at 3.64693 times their size, ...",
 "buckling_scope": "linear buckling of the perfect shape: nothing after the first buckling is solved, ..."
 ```
 
