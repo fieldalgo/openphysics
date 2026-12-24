@@ -12,7 +12,8 @@ from scipy import sparse
 from galerkin import _structural_eigen
 from galerkin.mesh3d import box_mesh
 from galerkin.random_vibration3d import solve_random_vibration_3d
-from galerkin.response_spectrum3d import DesignSpectrum, combination_checks, solve_response_spectrum_3d
+from galerkin.response_spectrum3d import (DesignSpectrum, combination_checks, next_natural_frequency,
+                                         solve_response_spectrum_3d)
 
 STEEL = dict(youngs_modulus=200e9, poisson_ratio=0.3, mass_density=7800.0)
 
@@ -137,6 +138,25 @@ def test_modes_below_the_rigid_range_are_left_to_the_rule():
     response, spectrum = spectrum_solve(mesh, [0, 0, 1], 1, "cqc", None)
     found = combination_checks(response, spectrum=spectrum)
     assert (found.rigid_modes, found.rigid_range_change) == (0, None)
+
+
+def test_the_next_mode_settles_whether_the_missing_mass_is_rigid():
+    """One bending mode on the plateau and the next one above it: what is left out moves with the base, as the correction
+    takes it. Without the next frequency the bound is taken from the mode found."""
+    mesh = box_mesh(0.5, 0.05, 0.03, 10, 2, 2)
+    solid = dict(**STEEL, prescribed_displacement=held(mesh))
+    first, second, third = (next_natural_frequency(mesh, **solid, mode_count=n) for n in (1, 2, 3))
+    spectrum = DesignSpectrum(modal_damping_ratio=0.05, frequency=[1.0, first * 1.01, first * 1.3, 1e7],
+                              spectral_acceleration=[10.0, 10.0, 2.0, 2.0])
+    response = solve_response_spectrum_3d(mesh, **solid, excitation_direction=[0, 1, 1], mode_count=2, spectrum=spectrum,
+                                          combination="cqc", zero_period_acceleration=2.0)
+    assert response.natural_frequency[1] == pytest.approx(first, rel=1e-9) and second > 1.3 * first and third > second
+    alone = combination_checks(response, spectrum=spectrum)
+    informed = combination_checks(response, spectrum=spectrum, frequency=second)
+    assert alone.missing_mass_change > 0.05 and informed.missing_mass_change == 0
+    assert (informed.rigid_modes, informed.rigid_range_change) == (0, None)
+    free = 3 * mesh.num_nodes - len(held(mesh))
+    assert next_natural_frequency(mesh, **solid, mode_count=free) is None
 
 
 def test_other_records_are_refused():
