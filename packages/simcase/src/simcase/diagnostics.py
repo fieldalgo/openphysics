@@ -236,7 +236,7 @@ def forget(doc, *codes: str) -> None:
 def note_unused_accepts(doc) -> None:
     """``I-ACCEPT-UNUSED`` for each ``accept`` that names the code of a warning which stays open: it stands where that warning
     is not accepted. An ``accept`` whose code no open warning has is left alone; a later run may need it. So is one beside a
-    value or on a block when the open warning is about something else."""
+    value when the open warning is about something else."""
     from .reader import display_path
     accepts = getattr(getattr(doc, "_resolution", None), "accepts", None) or {}
     if not accepts:
@@ -250,7 +250,9 @@ def note_unused_accepts(doc) -> None:
         for code, reason in reasons.items():
             path = f"{place}.accept.{code}"
             still = next((d for d in doc.diagnostics if d.code == code and d.acknowledged is None
-                          and (place in entries or within(d.path, place))), None)
+                          and (place in entries or within(d.path, place)
+                               # on the geometry for a warning that the run raised elsewhere, such as on the mesh
+                               or within(place, "geometry") and not within(d.path, "geometry"))), None)
             given = set(reason.values()) if isinstance(reason, dict) else {reason}
             heard = any(d.code == code and d.acknowledged in given
                         and (place in entries or within(d.path, place))
