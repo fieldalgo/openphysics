@@ -367,7 +367,7 @@ def stop_advice(exc) -> str:
     """What to change when the engine stopped the path; the 3D documents say the same."""
     if exc.separated:
         return "End the path before the parts separate, or give the loose part a support"
-    return "Refine the interface or give smaller steps"
+    return "Refine the interface or give smaller steps, or end the path before the interface comes apart"
 
 
 def _engine_solve(engine, mesh, kwargs) -> tuple:

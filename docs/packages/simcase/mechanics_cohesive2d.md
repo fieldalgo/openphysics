@@ -51,7 +51,8 @@ shared edge and a third region that touches it. The mesh may have 100,000 triang
 
 **A path that stops.** When the engine finds no equilibrium for a step, the run fails with `E-PATH-STOPPED` at
 `control_displacement`. The error carries the converged steps (`error.partial`), and `simcase run` saves them with
-`complete` false and `stopped` in the summary. Refine the interface or give smaller steps.
+`complete` false and `stopped` in the summary. The message says how much of the interface
+still holds in the last of them. Refine the interface or give smaller steps, or end the path before the interface comes apart.
 
 The path also stops with `E-PATH-STOPPED` where the layers come apart completely and no support holds one of them, because the position of
 that layer is then undetermined. End the path before that displacement, or give both layers a support.
