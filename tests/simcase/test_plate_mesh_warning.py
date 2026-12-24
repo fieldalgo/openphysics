@@ -103,3 +103,20 @@ def test_strict_stops_and_accept_lets_through(tmp_path, capsys):
     source.write_text(json.dumps(data))
     assert main(["run", str(source), "--strict", "--out", str(tmp_path / "accepted")]) == 0
     assert _run(data)[1][0].acknowledged == "a first look"
+
+
+def test_a_deflection_that_is_rounding_is_not_judged():
+    """Clamped in its plane and heated evenly a laminate is stressed and does not bend; a pressure is judged as without the heat."""
+    ply = {"orthotropic": {"youngs_modulus": ["140 GPa", "9 GPa"], "poisson_ratio": 0.3, "shear_modulus": ["5 GPa", "5 GPa", "3 GPa"],
+                           "linear_expansion_coefficient": ["1e-6 1/K", "3e-5 1/K"]}}
+    data = _plate("plate2d", (6, 6), temperature_change="100 K")
+    entry = data["physics"]["plate"]
+    for key in ("youngs_modulus", "poisson_ratio", "thickness", "gauge_pressure"):
+        entry.pop(key, None)
+    data["materials"]["ply"] = ply
+    entry["layers"] = [{"material": "ply", "thickness": "2 mm", "rotation": f"{a} deg"} for a in (0, 90, 90, 0)]
+    entry["membrane_supports"] = {side: "fixed" for side in SIDES}
+    result, found = _run(data)
+    assert np.abs(result.solved.deflection).max() < 1e-15 and not found
+    entry["gauge_pressure"] = "1 kPa"
+    assert len(_run(data)[1]) == 1

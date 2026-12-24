@@ -129,8 +129,6 @@ def _slots(kind):
                 slot("prestress_held.*[]", kind="enum", values=[*shell.SHELL_COMPONENTS, "clamped"])]
         out += refused(f"{kind} solves the membrane force from the loads; {PLATE_BUCKLING} takes it",
                        "membrane_force_per_width")
-    if kind == SHELL_BUCKLING:
-        out.append(slot("accept", kind="accept"))
     if kind in PLATES:
         out += refused(f"{kind} takes a plate in its rectangle with supports (and membrane_supports); this key belongs "
                        f"to {SHELL_MODES if kind in MODES else SHELL_BUCKLING}", "surface", "held", "material_axis")
