@@ -42,6 +42,7 @@ const pixels = page => page.$eval('[data-p2d-canvas]', cv => { const d = cv.getC
     if (Math.abs(d[i] - 251) + Math.abs(d[i + 1] - 252) + Math.abs(d[i + 2] - 253) > 3) painted++; } return {hash, painted}; });
 async function open(browser, [width, height], query = '') {
   const page = await browser.newPage({viewport: {width, height}, acceptDownloads: true}), errors = [];
+  page.on('dialog', d => d.accept());   // another document may take the place of an edited one
   page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });
   page.on('pageerror', e => errors.push(String(e)));
   await page.addInitScript(() => { window.__csp = []; document.addEventListener('securitypolicyviolation', e => window.__csp.push(e.violatedDirective + ' ' + e.blockedURI)); });
