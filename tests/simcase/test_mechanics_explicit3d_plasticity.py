@@ -267,19 +267,20 @@ def test_xp3_the_predicted_steps_are_the_steps_taken(key, runs):
     assert result.solved.step_count == result.cost["steps"]
 
 
-def test_xp4_the_energy_ratio_holds_the_plastic_work(runs):
+def test_xp4_the_energy_ratio_is_the_engine_s_over_the_largest_stored_energy(runs):
     result, reference = runs["taylor"]
     s = reference
-    scale = float(np.max(np.asarray(s.kinetic_energy) + np.asarray(s.strain_energy) + np.asarray(s.contact_energy)
-                         + np.abs(np.asarray(s.external_work)) + np.abs(np.asarray(s.rigid_surface_work))
-                         + np.asarray(s.plastic_dissipated_energy)))
-    ratio = float(np.max(np.abs(np.asarray(s.energy_balance_error)))) / scale
+    stored = np.asarray(s.kinetic_energy) + np.asarray(s.strain_energy) + np.asarray(s.contact_energy)
+    scale = float(np.max(stored))       # the bar's kinetic energy at the start: plastic work and outer work are left out
+    at_outputs = float(np.max(np.abs(np.asarray(s.energy_balance_error))))
     summary = result.summary()["energy"]
-    print(f"XP4: ratio {result.energy_ratio:.6e} (recomputed {ratio:.6e}), scale {scale:.6g} J, plastic work "
-          f"{float(s.plastic_dissipated_energy[-1]):.6g} J")
-    assert abs(result.energy_ratio - ratio) <= 1e-12 * ratio
-    assert summary["ratio"] == result.energy_ratio and summary["level"] == kind.ENERGY_LEVEL == 1e-3
-    assert ("W-EXPLICIT-ENERGY-BALANCE" in {d.code for d in result.doc.diagnostics}) is (ratio > 1e-3)
+    print(f"XP4: ratio {result.energy_ratio:.6e} (at the outputs {at_outputs / scale:.6e}), scale {scale:.6g} J, "
+          f"plastic work {float(s.plastic_dissipated_energy[-1]):.6g} J")
+    assert scale == stored[0] and scale <= result.energy_scale <= 1.01 * scale          # every step, not only the outputs
+    assert result.energy_error == s.largest_energy_balance_error >= at_outputs > 0      # over every step
+    assert result.energy_scale == s.energy_scale and result.energy_ratio == result.energy_error / s.energy_scale
+    assert summary["ratio"] == result.energy_ratio and summary["level"] == kind.ENERGY_LEVEL == 1e-2
+    assert ("W-EXPLICIT-ENERGY-BALANCE" in {d.code for d in result.doc.diagnostics}) is (result.energy_ratio > 1e-2)
 
 
 @pytest.mark.parametrize("key", list(CASES))

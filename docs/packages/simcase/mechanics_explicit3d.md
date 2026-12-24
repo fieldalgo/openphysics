@@ -32,7 +32,7 @@ Shipped examples:
 - [`explicit_taylor_bar.json`](../../../examples/simcase/explicit_taylor_bar.json): the engine page's copper Taylor
   bar (L0 32.4 mm, R0 3.2 mm, 227 m/s onto a rigid wall, J2 plasticity with linear hardening), as a whole cylinder
   on a 3.2 mm mesh: **304 tetrahedra**, 2,568 steps at `contact_step_limit` 0.25, about 4 s on one thread. Its energy
-  balance error is 4.9e-4 of the energy scale. It raises `W-EXPLICIT-PLASTIC-SHOCK`: 227 m/s is far above the
+  balance error is 6.4e-4 of the energy scale. It raises `W-EXPLICIT-PLASTIC-SHOCK`: 227 m/s is far above the
   copper's v_HEL of 21.2 m/s.
   - At 80 µs its length is 21.83 mm and its foot radius 7.38 mm. These are this example's numbers, not a
     validation. With one element across the radius, **the foot radius is not converged**.
@@ -404,7 +404,7 @@ a table-hardening block pressed by a rigid sphere (384 tetrahedra).
 | XP1 | the run against `solve_explicit_dynamics_3d` called by the test with a `J2Plasticity` built from the document's JSON | SHA-256 of every result array (the three plasticity arrays included) and the step counts equal | equal, all three |
 | XP2 | MPa / Pa and GPa / Pa for the elastic modulus, the yield stress, the hardening modulus, Voce's saturation stress and the table | byte-identical results and summaries (the reader gives one double for both spellings, checked first) | one double for each of five pairs; identical, all three documents |
 | XP3 | the kind's stable step against the engine's first estimate; the predicted steps against the steps taken | ≤ 1e-10; equal on the Taylor example and the Voce bar | ≤ 4.4e-16 / ≤ 8.9e-16; 642 against 642 (the contact step cap sets the step) and 295 against 295 |
-| XP4 | the Taylor example's energy ratio with D_p in the scale, against the ratio recomputed from the engine's arrays | within 1e-12; level 1e-3 unchanged | 4.845e-4 at 20 µs, equal (the shipped example to 80 µs: 4.885e-4); no warning |
+| XP4 | the Taylor example's energy ratio with D_p in the scale, against the ratio recomputed from the engine's arrays | within 1e-12; level 1e-3 unchanged | 4.845e-4 at 20 µs, equal (the shipped example to 80 µs: 4.885e-4); no warning. This was the rule until 2026-12-23; under the engine's, without D_p and with 1e-2, 6.40e-4 for both |
 | XP5 | every refusal by code and path, with no engine call; the regions that differ inside the body and one outside it; a start beyond yield and one at 0.9 σ_y | all | all 16, and since amendment 2 a 17th (a yield stress above E), both region cases, both starts (0.9 σ_y runs; 1.2 times that displacement is refused) |
 | XP6 | every existing document of the kind (29: the examples, the kind's and Studio's test documents), on the base and on the change | SHA-256 of the results and of the written outputs equal, per kernel | equal, all 29 under both kernels; the committed test compares the shipped bar with a direct engine call and checks that an elastic run writes no plasticity output |
 | XP7 | the summary's largest equivalent plastic strain, its time, tetrahedron and region, and the final plastic work | equal to the arrays' maximum and the last history entry | equal, all three |
@@ -461,7 +461,7 @@ Injected faults, each applied to the kind's module and run against the file:
 | L2 the hardening modulus dropped | XP1 | XP1 (Taylor), XP4 |
 | L3 Voce's rate and saturation swapped | XP1 | XP1 (Voce) |
 | L4 `nodal_volume` not passed (false) | XP1 | XP1 (Taylor, table), XP4 |
-| L5 D_p left out of the energy scale | XP4 | XP4 |
+| L5 D_p left out of the energy scale | XP4 | XP4 (of the rule until 2026-12-23; the engine's scale has no D_p) |
 | L6 regions with different yield stresses taken from the first | XP5 | XP5 (regions that differ) |
 | L7 the plastic history column from the wrong array | XP7 | XP7 (all three) |
 | L8 the plasticity fields written for an elastic run | XP6 | XP6 (no plasticity output on an elastic run) |
