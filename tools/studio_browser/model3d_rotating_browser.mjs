@@ -186,7 +186,9 @@ for (const [name, words] of [['unstable', /^Unstable at 55000 rpm/], ['bent', /s
   await page.click('#m3-run'); await waitRun(page); await click(page, 'run:1'); await page.waitForSelector('[data-run-state]');
   const s = await state(page), said = (await messages(page)).join(' ');
   await click(page, 'study'); const after = await state(page), study = await page.innerText('#inspector');
-  return {ok: s.state === 'attention' && !/complete/i.test(s.words) && !green(s.colour) && s.checks.length === 1 && words.test(s.checks[0]) && !/complete/i.test(said) && !green(after.step) && /Rotation speeds/.test(study) && !/heat|temperature/i.test(study), s, after, said, study};
+  // the coarse mesh of the thin blade has a warning of its own since 2026-12-23 (W-P1-LOCKING)
+  const own = s.checks.filter(x => !x.startsWith('W-P1-LOCKING'));
+  return {ok: s.state === 'attention' && !/complete/i.test(s.words) && !green(s.colour) && own.length === 1 && words.test(own[0]) && !/complete/i.test(said) && !green(after.step) && /Rotation speeds/.test(study) && !/heat|temperature/i.test(study), s, after, said, study};
 });
 await check('D-over-the-limits', DOCS.heavy, {expected: /status of 400/}, async page => {
   await page.click('#m3-run');
