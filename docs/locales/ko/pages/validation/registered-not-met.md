@@ -3467,10 +3467,6 @@
   - **원인:** 문서에 없음
   - **다음 조치:** 문서에 없음
   - **영향:** 3D 구성 요소의 정상 Joule 가열(`joule.steady3d`): 확립되지 않음: "G-K3 void 구멍이 있는 4 × 4 × 2 mm 블록, h = 0.5, 0.25 mm; 기준: 감소; 0.25 mm에서 ≤ 5e-3 θ_max"
-- **항목** ([온도 의존 전도도](../packages/simcase/joule_steady3d.md#온도-의존-전도도)): 관문: G-α0 α = 0을 상수 σ와 비교; 기준: V와 T ≤ 1e-12; 반복 ≤ 2; 측정: 정확히 같음; Picard 반복 32(완화 0.5); 값 통과; **등록 미달(registered, not met): 반복 32 > 2**(Picard; 단언하지 않음)
-  - **원인:** "0.5에서는 반복마다 시작의 50 K 결함이 반으로만 줆"
-  - **다음 조치:** "Newton**(위 Picard 결과를 본 뒤 2026-12-07 사전 등록"
-  - **영향:** 3D 구성 요소의 정상 Joule 가열(`joule.steady3d`): 확립되지 않음: "**등록 미달(registered, not met): 반복 32 > 2**"
 
 ### [mechanics2d.md](../packages/simcase/mechanics2d.md)
 

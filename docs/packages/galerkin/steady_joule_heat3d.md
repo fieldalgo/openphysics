@@ -49,14 +49,15 @@ H(T_i) heated by its elementwise Joule power density. It stops when, at every no
 |H(T_i) − T_i| ≤ `temperature_tolerance` + `relative_tolerance` max(|T_i|, |H(T_i)|), and the largest
 |σ(H) − σ(T_i)| / max(σ(H), σ(T_i)) is at most `relative_tolerance`: the stopping test of the
 [2D solver](temperature_joule_heating.md#material-and-iteration-contract). Otherwise
-T_(i+1) = T_i + `relaxation_factor` (H(T_i) − T_i), with `relaxation_factor` in (0, 1]. With no
+T_(i+1) = T_i + `relaxation_factor` (H(T_i) − T_i), with `relaxation_factor` in (0, 1], or H(T_i) itself
+where σ(H) equals σ(T_i) in every tetrahedron: the heat would come out the same again. With no
 `ConductivityModel` the first iteration is returned (one pass, the same as the two direct solves).
 `method="picard"` is the default; `method="newton"` is described [below](#newton-method). There is no
 nonlinear residual check (the 2D solver has one); each subsolve keeps its own residual and balance checks.
 
 Relaxation 0.5 halves the defect of a conductivity that hardly changes in each iteration, so a start far
 from the answer takes many iterations: a bar heated by 50 K from a 300 K start with
-`temperature_tolerance` 1e-9 K takes 29 to 32 iterations at 0.5 and 2 at 1 (α = 0).
+`temperature_tolerance` 1e-9 K takes 29 at 0.5. A model that does not change at all (α = 0) takes 2 at any factor.
 
 ## Newton method
 
