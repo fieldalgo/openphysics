@@ -67,8 +67,9 @@ const report = [];
 const record = (name, ok, detail) => { if (!ok) failed++; report.push({name, ok, ...detail}); console.log(`${ok ? 'PASS' : 'FAIL'} ${name}${ok ? '' : ' ' + JSON.stringify(detail)}`); };
 
 const browser = await chromium.launch();
+const tasks = [], runs = [];                 // each check has a page of its own; those that run a model go one after the other
 for (const [title, name, select, first, a, second, b, key, read] of CASES) {
-  for (const [answer, error] of Object.entries(ANSWERS)) {
+  for (const [answer, error] of Object.entries(ANSWERS)) tasks.push(async () => {
     const page = await open(browser, name);
     await select(page); await page.waitForTimeout(400);
     if (error !== null) await slow(page, error);
@@ -81,12 +82,12 @@ for (const [title, name, select, first, a, second, b, key, read] of CASES) {
     const document = read(await held(page).catch(() => null) ?? {geometry: {}, materials: {}, study: {}});
     record(`${title} · answer ${answer}`, typed === b && focus && JSON.stringify(document) === JSON.stringify([value(a), value(b)]), {typed, focus, document});
     await page.close();
-  }
+  });
 }
 // a value typed and not applied yet: on the pages with an Apply button, Save (Ctrl+S) and Export › Model file apply it
 // first, and the file has it (physics2d_pending_browser.mjs checks Run and the rows left with typed text)
 for (const [title, name, select, , , second, b, key, read] of CASES.filter(c => c[7] === 'Enter')) for (const [command, press] of [
-  ['Save', page => page.keyboard.press('Control+s')], ['Export', page => page.evaluate(() => document.getElementById('save-project').click())]]) {
+  ['Save', page => page.keyboard.press('Control+s')], ['Export', page => page.evaluate(() => document.getElementById('save-project').click())]]) tasks.push(async () => {
   const page = await open(browser, name);
   await select(page); await page.waitForTimeout(400);
   await page.locator(second).fill(b);
@@ -96,9 +97,9 @@ for (const [title, name, select, , , second, b, key, read] of CASES.filter(c => 
   const written = tree && read(command === 'Save' && tree.document ? tree.document : tree)[1];
   record(`${title} · ${command} applies a typed value first`, written === value(b), {said, written});
   await page.close();
-}
+});
 // a run that is done shows its results, but not in place of a field that is being typed in
-for (const [title, name, select, second, b, read] of CASES.slice(0, 2).map(([title, name, select, , , ...rest], n) => [title, n ? 'flow_duct_stokes3d' : name, select, rest[0], rest[1], rest[3]])) {
+for (const [title, name, select, second, b, read] of CASES.slice(0, 2).map(([title, name, select, , , ...rest], n) => [title, n ? 'flow_duct_stokes3d' : name, select, rest[0], rest[1], rest[3]])) runs.push(async () => {
   const page = await open(browser, name);
   await select(page); await page.waitForTimeout(400);
   await page.locator(name.startsWith('multi') ? '#run-multiphysics' : '#m3-run').click({timeout: 60000});
@@ -110,11 +111,11 @@ for (const [title, name, select, second, b, read] of CASES.slice(0, 2).map(([tit
   const document = read(await held(page))[1];
   record(`${title} · a run done meanwhile`, typed === b && document === value(b), {typed, document});
   await page.close();
-}
+});
 // the pages that store a value as it is typed, or as its field is left: a run done or refused meanwhile
 for (const [title, card, run, field, text] of [['Optical modes', 'optical', '#run-optical', '#shape-w', '505.12'],
   ['Heat transfer', 'heat', '#run-heat', '#inspector [data-heat="width"]', '30.425'], ['Joule heating', 'joule', '#run-joule', '#inspector input[type=number]', '2.145']]) {
-  for (const refused of [false, true]) {
+  for (const refused of [false, true]) (refused ? tasks : runs).push(async () => {
     const page = await browser.newPage({viewport: {width: 1440, height: 900}, acceptDownloads: true}), errors = [];
     page.on('pageerror', e => errors.push(String(e)));
     await page.goto(base + '/workspace'); await page.waitForSelector('[data-model3d-card]');
@@ -133,10 +134,10 @@ for (const [title, card, run, field, text] of [['Optical modes', 'optical', '#ru
     const file = readFileSync(await (await waiting).path(), 'utf8'), numbers = (file.match(/-?\d+(\.\d+)?(e-?\d+)?/g) ?? []);
     record(`${title} · a run ${refused ? 'refused' : 'done'} meanwhile`, typed === text && numbers.includes(text) && answers > 0 && !errors.length, {typed, answers, errors, numbers: numbers.slice(0, 40)});
     await page.close();
-  }
+  });
 }
 // Tab alone, from one changed field to the next, where a field is applied as it is left
-for (const [title, name, select, first, a, second, b, , read] of CASES.slice(0, 2)) {
+for (const [title, name, select, first, a, second, b, , read] of CASES.slice(0, 2)) tasks.push(async () => {
   const page = await open(browser, name);
   await select(page); await page.waitForTimeout(400);
   await page.locator(first).click();
@@ -145,9 +146,9 @@ for (const [title, name, select, first, a, second, b, , read] of CASES.slice(0, 
   const document = read(await held(page));
   record(`${title} · Tab from field to field`, JSON.stringify(document) === JSON.stringify([value(a), value(b)]), {document});
   await page.close();
-}
+});
 // an input method: the composition is open while the answer comes
-{
+tasks.push(async () => {
   const page = await open(browser, 'multiphysics_heated_slab'), cdp = await page.context().newCDPSession(page);
   await slow(page, false);
   const field = page.locator('#inspector [data-mp-text]').first();
@@ -162,7 +163,9 @@ for (const [title, name, select, first, a, second, b, , read] of CASES.slice(0, 
   const name = (await held(page)).name;
   record('multiphysics · an input method', typed === 'slab한글' && name === 'slab한글', {typed, name});
   await page.close();
-}
+});
+const all = async list => { while (list.length) await list.shift()(); };
+await Promise.all([runs, tasks, tasks, tasks].map(all));
 await browser.close();
 if (process.argv[3]) writeFileSync(join(process.argv[3], 'report.json'), JSON.stringify(report, null, 1));
 process.exit(failed ? 1 : 0);

@@ -39,8 +39,7 @@ async function open(name) {
   page.on('dialog', d => { seen.asked.push([d.type(), d.message()]); return seen.answer ? d.accept() : d.dismiss(); });
   await page.goto(base + '/workspace');
   await page.waitForSelector('[data-model3d-card]');
-  await again(seen, name);
-  await page.waitForTimeout(1000);
+  await answered(page, () => again(seen, name));
   return seen;
 }
 /** opens the example's file with File › Open; on the page of its kind it takes the place of the one shown */
@@ -49,12 +48,20 @@ async function again({page}, name) {
   await page.setInputFiles('#session-file', {name: `${name}.json`, mimeType: 'application/json', buffer: text(name)});
   await page.waitForFunction(() => /Opened |is kept as it is|and its runs are kept/.test(document.getElementById('file-status').textContent), null, {timeout: 30000});
 }
+/** does what makes the page ask the server's check of its document, and waits until the answer is drawn */
+async function answered(page, act) {
+  const answer = page.waitForResponse(r => /\/check$/.test(r.url()), {timeout: 30000});
+  await act(); await (await answer).finished();
+  await page.waitForTimeout(150);
+}
+const apply = (page, field) => answered(page, () => page.locator(field).first().press('Enter'));
 const status = page => page.locator('#file-status').innerText();
-const save = async page => { await page.keyboard.press('Control+s'); await page.waitForTimeout(600); };
+const save = async page => { await page.keyboard.press('Control+s'); await page.waitForTimeout(250); };
 const written = async file => { const d = JSON.parse(readFileSync(await file.path(), 'utf8')); return d.document ?? d; };
 
+const tasks = [];
 for (const [title, name, mine, other, field, value, read, refused] of CASES) {
-  { // a typed value over other tabs and the Library, and Save on another row, which applies it first
+  tasks.push(async () => { // a typed value over other tabs and the Library, and Save on another row, which applies it first
     const s = await open(name), {page} = s, at = () => page.locator(field).first().inputValue();
     await mine(page); await page.waitForTimeout(300);
     await page.locator(field).first().fill(value);
@@ -78,53 +85,54 @@ for (const [title, name, mine, other, field, value, read, refused] of CASES) {
     await again(s, name);                       // the file holds what was typed: nothing is asked
     record(`${title} · Save on another row applies the value first`, gone === 0 && held === value && !s.asked.length, {gone, files: s.files.length, held, said, asked: s.asked});
     await page.close();
-  }
-  { // another document of the kind, and a reload
+  });
+  tasks.push(async () => { // another document of the kind, and a reload
     const s = await open(name), {page} = s;
-    await again(s, name); const fresh = s.asked.length;
-    await page.waitForTimeout(600); await mine(page); await page.locator(field).first().fill(value);
+    await answered(page, () => again(s, name)); const fresh = s.asked.length;
+    await mine(page); await page.locator(field).first().fill(value);
     await again(s, name); await page.waitForTimeout(300);
     const typed = s.asked.length, stayed = await page.locator(field).first().inputValue();
-    await page.locator(field).first().press('Enter'); await page.waitForTimeout(900);
+    await apply(page, field);
     await again(s, name); const applied = s.asked.length;
     record(`${title} · opening another document asks`, fresh === 0 && typed === 1 && stayed === value && applied === 2 && s.asked.every(a => a[0] === 'confirm'), {fresh, typed, stayed, applied, asked: s.asked});
-    await page.reload({timeout: 4000, waitUntil: 'domcontentloaded'}).catch(() => {}); await page.waitForTimeout(300);
+    await page.reload({timeout: 1000, waitUntil: 'commit'}).catch(() => {}); await page.waitForTimeout(300);
     const asks = s.asked.at(-1)[0] === 'beforeunload' && !!(await page.locator(field).count());
     await save(page); const held = s.files.length === 1 ? read(await written(s.files[0])) : null, n = s.asked.length;
     await again(s, name); const silent = s.asked.length === n;
     await page.reload(); await page.waitForSelector('[data-model3d-card]');
     record(`${title} · a reload asks until it is saved`, asks && held === value && silent && s.asked.length === n, {asks, held, silent, asked: s.asked});
     await page.close();
-  }
-  if (refused) { // a refused value is written, and Save says so, also when the answer comes after it
-    for (const wait of [900, 0]) {
+  });
+  if (refused) tasks.push(async () => { // a refused value is written, and Save says so, also when the answer comes after it
+    for (const late of [false, true]) {
       const s = await open(name), {page} = s;
-      await mine(page); await page.locator(field).first().fill(refused); await page.locator(field).first().press('Enter'); await page.waitForTimeout(wait);
-      await save(page); await page.waitForTimeout(700);
+      await mine(page); await page.locator(field).first().fill(refused); if (late) await answered(page, async () => { await page.locator(field).first().press('Enter'); await save(page); }); else { await apply(page, field); await save(page); }
       const said = await status(page), held = s.files.length === 1 ? read(await written(s.files[0])) : null;
-      record(`${title} · a refused value is saved with a word${wait ? '' : ', at once'}`, held === refused && /does not run as it is: ./.test(said), {held, said});
+      record(`${title} · a refused value is saved with a word${late ? ', at once' : ''}`, held === refused && /does not run as it is: ./.test(said), {held, said});
       await page.close();
     }
-  }
+  });
 }
-{ // the page's own list of examples and its own Open ask too, and yes opens
+tasks.push(async () => { // the page's own list of examples and its own Open ask too, and yes opens
   const s = await open('shell_cross_ply_panel'), {page} = s;
-  await row('Rectangle')(page); await page.locator('#inspector [name="xmax"]').fill('0.2125'); await page.locator('#inspector [name="xmax"]').press('Enter'); await page.waitForTimeout(800);
+  await row('Rectangle')(page); await page.locator('#inspector [name="xmax"]').fill('0.2125'); await apply(page, '#inspector [name="xmax"]');
   await page.locator('[data-shell-example]').selectOption('1'); await page.waitForTimeout(400);
   const no = [s.asked.length, await page.locator('[data-shell-example]').inputValue(), await page.locator('#inspector [name="xmax"]').inputValue()];
-  s.answer = true; await page.locator('[data-shell-example]').selectOption('1'); await page.waitForTimeout(800);
+  s.answer = true; await answered(page, () => page.locator('[data-shell-example]').selectOption('1'));
   const yes = [s.asked.length, await page.locator('#inspector [name="xmax"]').count()];
   record('Plates and shells · the list of examples asks', JSON.stringify([no, yes]) === JSON.stringify([[1, '', '0.2125'], [2, 0]]), {no, yes, asked: s.asked});
   await page.close();
-}
-{ // a ply's typed value stays with its ply when another one is removed
+});
+tasks.push(async () => { // a ply's typed value stays with its ply when another one is removed
   const s = await open('shell_cross_ply_panel'), {page} = s, angle = i => page.locator(`[data-shell-ply="${i}"] [name="rotation"]`);
   await page.locator('#tree [role=treeitem]').filter({hasText: /Section|Plies|Layers|Laminate/}).first().click(); await page.waitForTimeout(300);
   await angle(1).fill('33 deg'); await page.locator('[data-shell-ply-remove="0"]').click(); await page.waitForTimeout(900);
   const now = await angle(0).inputValue();
   record('Plates and shells · a ply with a typed value', now === '33 deg', {now, said: await status(page)});
   await page.close();
-}
+});
+// each has a page of its own; four at a time
+await Promise.all([0, 1, 2, 3].map(async () => { while (tasks.length) await tasks.shift()(); }));
 await browser.close();
 if (process.argv[3]) writeFileSync(join(process.argv[3], 'report.json'), JSON.stringify(report, null, 1));
 process.exit(failed ? 1 : 0);
