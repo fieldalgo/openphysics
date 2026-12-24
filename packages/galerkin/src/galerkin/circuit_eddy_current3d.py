@@ -58,6 +58,8 @@ _BDF2 = (1e-12, 60)
 _TRIAL = (1e-10, 500)
 #: the most the gradient part of a solution may miss, of the largest term it is summed from (_Gradients)
 _GRADIENT = 1e-10
+#: and what of a coil's load at a node is rounding, of the largest sum of its terms at one
+_ROUNDING = 1e-10
 #: test hooks for the registered injection checks (never set outside tests)
 INJECT = {"coil_reaction": 1.0, "conductance": 1.0, "iterations": None, "unchecked": False, "trial_factorized": False,
           "holes": True, "residual": True, "local_scale": False}
@@ -231,8 +233,12 @@ class _Field3D(_circuit.FixedField):
     def __init__(self, stiffness, mass, cotree, load, scale, held, base, factorizations, reaction, gradients, coil):
         super().__init__(stiffness, mass, cotree, load, scale, 1.0, held)
         self.reaction, self.gradients = reaction, gradients
-        # the current of a stranded coil flows outside the conductors: what its load has of their gradients is rounding
-        self.gradient_response = np.where(coil, 0.0, gradients.test @ (reaction*load[cotree]))
+        # The current of a stranded coil flows outside the conductors: what its load has of their gradients is rounding, but
+        # where the coil runs from one flux wall to another and the conductors between these walls lead its current back.
+        drive = reaction*load[cotree]
+        self.gradient_response = gradients.test @ drive
+        terms = np.max(gradients.test_size @ np.abs(drive), axis=0, initial=0.0)
+        self.gradient_response[coil & (np.abs(self.gradient_response) <= _ROUNDING*terms)] = 0.0
         self.base, self.factorizations = base, factorizations
         self.factorized = self.iterations = 0
 
