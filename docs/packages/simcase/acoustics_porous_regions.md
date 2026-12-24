@@ -133,7 +133,7 @@ It absorbs 0.042, 0.962 and 0.235 of the sound at 200, 367 and 1000 Hz; without 
 - A boundary may run past the frame, as the sides of a tube do: only its part beside the frame is held. A `sliding` boundary may face any way and is made of flat parts; a curved one is refused.
 - **The document is then solved on ten-node tetrahedra, but saved at the vertices.** `acoustic_pressure` and `frame_displacement` in the files are linear between vertices and so coarser than the solution; the summary says so (`saved_fields`). The absorption coefficient and the powers are taken from the solution itself.
 - `frame_dissipation` (W) stands beside `porous_dissipation`, of which it is a part.
-- Limit: 150,000 unknowns, about 13 GB and ten minutes **per frequency** on one core ([sizes](../galerkin/moving_frame.md#in-three-dimensions)); above it the document is refused at `mesh.element_size` with the count, the memory and the time.
+- Limit: 100,000 unknowns, about 7.5 GB and four minutes **per frequency** on one core ([sizes](../galerkin/moving_frame.md#in-three-dimensions)); above it the document is refused at `mesh.element_size` with the count, the memory and the time.
 
 ## Warnings and refusals
 
