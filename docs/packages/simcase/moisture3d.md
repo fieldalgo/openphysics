@@ -132,7 +132,7 @@ and plate theory. Tests: `tests/simcase/test_moisture3d_resolution.py`.
 |---|---|
 | uptake or lateral force more than 5 % off without a warning: at most 2 %, none above 20 % | 8 of 878 (0.9 %), the largest 13.8 %; 7 of the 8 are of the 254 with two layers |
 | at most 10 % warnings where the error is below 2 % | **registered, not met**: 51 of 250 (20.4 %); below 1 %, 25 of 171 |
-| the stated excess is within 0.5 to 2 times the true one in at least 85 % | 95.1 % of 759 |
+| the stated excess is within 0.5 to 2 times the true one in at least 85 % | 95.1 % of 759. An independent review found it far too small on blocks exposed on several sides (1 % for a true 21 %), where the edges were counted twice; without that, on 320 new documents, 96.0 % of 647, 97.9 % on blocks |
 | the named element size, with 100 steps, gives at most 5 % | first **registered, not met**: 4 of 55 were 13 to 47 % off (two layers). The size then took the least diffusive region that matters; on 60 new documents all 50 that could be meshed were within 3.5 % |
 | curvature of a plate more than 5 % off without a warning: at most 5 % | 1 of 97, 14 % off |
 | arrays and summary unchanged | bit for bit in 62 documents |
