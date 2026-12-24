@@ -412,6 +412,8 @@ def run(doc, verbose=True):
         {"mesh": mesh_seconds, "solve": time.perf_counter() - start}, stopped=stopped,
         modes=modes, mode_index=mode_index)
     result.flag()
+    from . import actuation_mesh
+    actuation_mesh.flag(result, float(p["maximum_travel"]))
     result.log = [results_common.log_header(doc).rstrip("\n"), *result.result_lines()]
     if verbose:
         print("\n".join(result.log))

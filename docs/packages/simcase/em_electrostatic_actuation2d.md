@@ -57,8 +57,8 @@ A run with such voltages still succeeds, because the limit is the answer. `--str
 ## How exact the limit is
 
 - **Finding it on the curve: 1e-6 of the gap** (`located_within_travel`). This says nothing about the mesh.
-- **The mesh: not known to the run.** On the beam h/L = 1/20 with two elements through its thickness, the limit is 0.11 %
-  above that of a much finer mesh. Compare two meshes.
+- **The mesh: known only where the run compares two.** On the beam h/L = 1/20 with two elements through its thickness, the limit is 0.11 %
+  above that of a much finer mesh. A short, thin beam is another matter, see [`W-ACTUATION-MESH`](#a-mesh-too-coarse-for-the-limit). Compare two meshes.
 - **Ripples** shorter than the mesh resolves are judged point by point, not by the mesh. For a layer as thick as the gap the limit
   is 0.8715 of the voltage maximum; the meshes tried gave 0.866 to 0.8715, the low ones with a gap much coarser than the solid. The limit of all motions of the mesh, given next to it, was 0.822 to 0.904.
   A coarse mesh can still put the limit too high, **on the unsafe side**: where long ripples decide it (a gap of 0.5 to 0.7 of the
@@ -71,6 +71,21 @@ A run with such voltages still succeeds, because the limit is the answer. `--str
 - **Near the limit everything is amplified.** `travel_sensitivity` is the relative change of the displacement per relative
   change of the voltage: 2 at small voltages, 2.2 at half the pull-in voltage of a column, 26 at 0.999 of it. Errors of the
   mesh, the gap and the material grow likewise. Above 10 the run warns, `W-ACTUATION-NEAR-LIMIT`.
+
+## A mesh too coarse for the limit
+
+**`W-ACTUATION-MESH`** (`physics.<n>`): the same curve on the mesh with every triangle split in four has a limit more than 1.5 % lower, or
+the document's mesh found no limit and the split one does. The message gives both voltages. The first is on the unsafe side, and the real limit may
+be lower than both: halve `mesh.element_size` and compare the two limits yourself.
+
+- **Why.** One or two elements through a beam give its bending well enough for pull-in, but not the stress at its supports. There a thin, short
+  beam gives way to short waves first. The coarse mesh misses that and calls its limit `pull_in`.
+- **What is compared:** meshes with at most two element layers in the solid, and, where `limited_by` is `short_waves`, meshes of at most 250 nodes.
+  Finer ones are not, so **a warning that goes away proves nothing**: of 72 warned beams whose elements were halved until it went, 7 were still 5 to 40 % too high, with 4 to 6 layers.
+- **Short waves need not converge.** They are judged from the stress at single points of the surface, which keeps growing towards a clamped corner. The
+  limit of one beam was 24,731, 20,509, 19,699 and 18,619 V on ever finer meshes.
+- **Cost.** The curve is followed a second time on four times as many triangles: 2.2 s more in the median beam below, up to 52 s, and 2.5 times the first run. The shipped layer `em_rippling_layer` takes
+  about half a minute longer; the shipped beam has four layers and is not compared. No value of the result changes.
 
 ## Natural frequencies
 
@@ -165,6 +180,20 @@ Natural frequencies, registered before the code, `tests/simcase/test_em_electros
 | M10, new fast tests | ≤ 6 s | 10.5 s | **registered, not met** |
 
 M10: the curve is followed once for most checks and that alone takes 4 s; no change is planned.
+
+The warning on the mesh, registered before the run on new seeds (2026-12-24); `tests/simcase/test_actuation_mesh.py`. 140 clamped beams (100, and 40 more registered when one beam was missing to decide the second row), thickness 0.25 to
+1.26 gaps, length 4.5 to 14 thicknesses, elements 0.5 to 4 times the smaller of gap and thickness. The reference is the same document with elements a third of the
+size, or a third of the gap or thickness if smaller. 105 were compared. In 14 a solve failed, in 4 only one of the two meshes had a limit, and in 17 the reference took too long.
+
+| Check | Registered | Measured | Verdict |
+|---|---|---|---|
+| limits more than 5 % off that are not told; all 35 were too high, by up to 96 % | at most 5 % | 0 of 35 | met |
+| limits within 1 % that are told | at most 5 % | 0 of 23 | met |
+| warnings that go when the element size is halved, up to three times | at least 80 % | 72 of 72; 7 of them still more than 5 % off | met |
+| the shipped beam and layer | quiet, the same arrays | quiet; the same to the last bit | met |
+| time added, median | at most 5 s | 2.2 s | met |
+
+In 11 of the 35 there was no other warning. The reference is not the true limit: short waves can take it lower still. Limits 1 to 5 % off were told in 37 of 47 beams.
 
 **D4.** The first version missed it: 0.851. The criterion was not changed; the cause was. The limit then counted all motions of the
 mesh, and the critical ones are as short as its elements, where the electric field is not resolved. The layer's width was not the
