@@ -528,6 +528,8 @@ def test_every_engine_warning_class_a_run_can_reach_is_mapped():
         "MissingInitialConcentrationWarning": "the kind refuses such a document (E-KEY-MISSING)",
         "MovingConductorBoundaryWarning": "the kind gives it one of its codes by its text, W-MOVING-ENGINE if none fits",
         "MovingConductorPecletWarning": "the kind gives it its own code, W-MOVING-PECLET",
+        "NearCriticalHeatingWarning": "buoyancy in a liquid-metal duct: no document type",
+        "OwnHeatWarning": "as NearCriticalHeatingWarning",
         "NoEffectWarning": "the kinds give it their own code, W-NO-EFFECT",
         "NoLoadWarning": "the kind refuses such a document (E-KEY-MISSING)",
         "PairResolutionWarning": "as EdgeCrossingWarning",
@@ -547,6 +549,7 @@ def test_every_engine_warning_class_a_run_can_reach_is_mapped():
         "StateSpaceRangeWarning": "responses of a state-space model in Python: no document asks for them",
         "SubmodelCutWarning": "submodels: no document type",
         "SubmodelLoadWarning": "as SubmodelCutWarning",
+        "SymmetricOnlyWarning": "as NearCriticalHeatingWarning",
         "TemperatureBoundWarning": "heat documents: W-ENGINE, no code of its own yet",
         "UnjudgedMotionWarning": "the kind gives it its own code, W-ACTUATION-UNJUDGED-MOTION",
         "ViscoelasticLayerWarning": "viscoelasticity in 3D: no document type"}

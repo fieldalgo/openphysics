@@ -268,7 +268,9 @@ For a liquid metal at low magnetic Reynolds number, `magnetic_flux_density=(Bx, 
 `electrical_conductivity` in S/m (a scalar or `{fluid region: value}`) adds the magnetic force. The current runs out of the plane,
 `J = sigma (E + (u x B)_z)`, as in [`galerkin.mhd`](mhd.md); every wall and solid region insulates. E is one number for each connected part of the liquid,
 `spanwise_electric_field` in V/m if given, else that of no net current: 0 in a closed cavity, not in a channel. The result has it per part,
-and `joule_power_per_depth`. `MhdLayerWarning` names walls whose Hartmann or side layers have too few cells.
+and `joule_power_per_depth`. `MhdLayerWarning` names walls whose Hartmann or side layers have too few cells. **An outlet of zero traction does not hold the developed flow when the
+field is tilted against the channel:** the pressure then varies across it. In a channel one gap long at Ha 20 and 45° a review measured an axis velocity of 1.11 times the mean instead of 1.08, without a warning; keep
+such an outlet away from the part that matters.
 
 Not covered: a field normal to the plane, a field that varies, thin conducting walls, temperature laws together with a field, and the
 Joule heat in the temperature. Compare `joule_power_per_depth` with the heat rates.

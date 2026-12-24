@@ -31,10 +31,14 @@ from .core.checks import finite_scalar, positive_real, refuse_live
 from .duct_heat import DuctHeatResult, HeatSection, wall_conditions, solve_duct_heat
 from .mhd_duct import DuctFlow, MhdDuctResult, ReducedFactor
 
-__all__ = ["BuoyantDuctResult", "OwnHeatWarning", "SymmetricOnlyWarning", "solve_buoyant_mhd_duct"]
+__all__ = ["BuoyantDuctResult", "NearCriticalHeatingWarning", "OwnHeatWarning", "SymmetricOnlyWarning",
+           "solve_buoyant_mhd_duct"]
 
 #: Joule and viscous heat above this share of the heating raise ``OwnHeatWarning``
 OWN_HEAT = 0.05
+#: heating above this share of the critical one, at which buoyancy doubles what is uneven, raises
+#: ``NearCriticalHeatingWarning``
+NEAR_CRITICAL = 0.5
 #: relative residual that the temperature equation is solved to, and what is accepted of the size of its solution: just
 #: before the critical heating the solution is far larger than its right-hand side, and rounding with it
 TOLERANCE, ACCEPTED = 1e-12, 1e-10
@@ -44,6 +48,19 @@ class OwnHeatWarning(UserWarning):
     """The Joule and viscous heat of the flow, which the buoyancy leaves out, is not small beside the heating.
 
     ``share`` is their sum over the sum of the sizes of the heatings.
+    """
+
+    def __init__(self, message, share=None):
+        super().__init__(message)
+        self.share = share
+
+
+class NearCriticalHeatingWarning(UserWarning):
+    """Heating that holds the flow back comes near the critical one, and buoyancy enlarges every unevenness.
+
+    ``share`` is the given heating over the critical one of the whole duct, between 0.5 and 1: a difference between two
+    sides in heating, field or shape is up to about 1/(1 - share) times as large in the temperature, and the flow that
+    it drives grows with it.
     """
 
     def __init__(self, message, share=None):
@@ -249,7 +266,9 @@ def solve_buoyant_mhd_duct(mesh, *, dynamic_viscosity, electrical_conductivity, 
 
     Heating that holds the flow back is refused from the point on at which the developed flow is not unique; the message
     says how much is admissible. On a half or a quarter section that point is the symmetric flow's, and
-    ``SymmetricOnlyWarning`` appears where the whole duct has lost its symmetric flow before. ``OwnHeatWarning`` names
+    ``SymmetricOnlyWarning`` appears where the whole duct has lost its symmetric flow before. Above half of the whole
+    duct's critical heating ``NearCriticalHeatingWarning`` says how many times buoyancy enlarges a difference
+    between two sides: the answer then says little about a duct that is not heated evenly. ``OwnHeatWarning`` names
     Joule and viscous heat above 5 % of the heating: it is not in the buoyancy. Whether the flow is steady is not
     looked at. The length after which a duct is developed is not either: ``solve_duct_heat_entry`` takes a flow that the
     heat does not change. Raises TypeError for text and for JAX or PyTorch values, ValueError for other bad input.
@@ -291,7 +310,7 @@ def solve_buoyant_mhd_duct(mesh, *, dynamic_viscosity, electrical_conductivity, 
     share, whole = _critical_shares(duct, section, groups, loop, coupling)
     if share >= 1:
         raise ValueError(
-            f"the heating holds the flow back too much: it is {share:.4g} times that at which the developed flow of "
+            f"the heating holds the flow back too much: it is {share:.6g} times that at which the developed flow of "
             "this section stops being unique, and warm liquid turns over from side to side. Give less than "
             f"{1/share:.4g} times the heating (an axial_temperature_gradient below "
             f"{abs(first.axial_temperature_gradient)/share:.4g} K/m), or a larger flow rate")
@@ -331,9 +350,16 @@ def solve_buoyant_mhd_duct(mesh, *, dynamic_viscosity, electrical_conductivity, 
             "buoyancy", own_share), stacklevel=2)
     if whole >= 1:
         warnings.warn(SymmetricOnlyWarning(
-            f"this is the symmetric flow, which is not the one that occurs: the heating is {whole:.4g} times that at "
+            f"this is the symmetric flow, which is not the one that occurs: the heating is {whole:.6g} times that at "
             "which the whole duct loses it, and warm liquid turns over from side to side. Solve the whole section, "
             f"which gives the limit, with less than {1/whole:.4g} times the heating", whole), stacklevel=2)
+    elif whole > NEAR_CRITICAL:
+        warnings.warn(NearCriticalHeatingWarning(
+            f"the heating is {whole:.4g} of that at which the duct loses its unique developed flow: buoyancy enlarges "
+            f"a difference between two sides up to about {1/(1-whole):.3g} times in the temperature, and the flow with "
+            "it. An uneven heating gives an answer that depends strongly on every input, and an even one an answer that "
+            "the small unevenness of a real duct can change much. Give less heating or a larger flow rate", whole),
+            stacklevel=2)
     return BuoyantDuctResult(
         flow, heat, float(share), float(whole), float(own_share),
         abs(float((load-inner)[free].sum()))/largest if largest > 0 else 0.0, len(steps))
