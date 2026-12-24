@@ -134,8 +134,10 @@ short ramp instead, or for the first steps' loss and the energy balance not to b
 
 [`transient_eddy3d_saturable_rod_inrush.json`](../../../examples/simcase/transient_eddy3d_saturable_rod_inrush.json)
 is the rod of `transient_eddy3d_rod_step.json` made of non-conducting iron (Frohlich, μ_i 1000, B_s 1.6 T) and the
-solenoid driven by 10 V through 0.5 Ω: 20 A steady (H = 4e4 A/m, about 1.55 T in the rod), 200 steps to
-3 τ0 = 3 L0/R = 47.5 µs, L0 the unsaturated inductance.
+solenoid driven by 10 V through 0.5 Ω: 20 A steady (H = 4e4 A/m, about 1.60 T in the rod), 200 steps of
+25 ns to 5 µs. The unsaturated inductance L0 gives τ0 = L0/R = 15.8 µs, but the iron saturates and the current reaches 20 A within 1 µs.
+Until 2026-12-24 the example ran to 3 τ0 with as many steps, only four of them on the inrush, and gave a peak of 22.1 A that is not there: the
+current of this circuit never exceeds V/R. **For a saturating coil, choose the step from the saturated inductance.**
 
 ```python
 inrush = run(Document.load("examples/simcase/transient_eddy3d_saturable_rod_inrush.json"))
@@ -157,7 +159,7 @@ the Haswell and SkylakeX OpenBLAS kernels (one thread), equal to the digits show
 | Check | Case | Threshold | Measured |
 |---|---|---|---|
 | S1 | the example against the galerkin call made by the test (its own winding, curve and drive), and on the read-back mesh | SHA-256 equal | equal |
-| S2 | the example on L0: max over time of \|λ − λ_ODE\| / max λ_ODE at 100, 200, 400 steps | ≤ 6e-2 at 200; decreasing | 7.7e-2, 2.87e-2, 1.69e-2 |
+| S2 | the example as it was until 2026-12-24 (to 3 τ0) on L0: max over time of \|λ − λ_ODE\| / max λ_ODE at 100, 200, 400 steps | ≤ 6e-2 at 200; decreasing | 7.7e-2, 2.87e-2, 1.69e-2 |
 | S3 | λ at the end against the closed λ(i), 200 steps, L0, L1, L2 (the mesh error) | ≤ 2e-2 on L0; decreasing | −7.5e-3, −4.1e-3, −2.2e-3 |
 | S3, reported | max current error over time (the saturation knee; the engine's N3r) | — | 0.104 at 200 steps |
 | S4 | the two linear examples before and after | arrays SHA-256 equal; summary: the old keys plus two, old values unchanged | arrays equal; **registered, not met** on the summary: `defaults_applied` lists `backward_euler_steps: 1` and the rod-step example, itself a 10 A current step from rest, now carries `W-CURRENT-STEP`; every other value is unchanged |
