@@ -52,11 +52,14 @@ from ._buoyant_flow_common import (TOLERANCE, NavierStokes, flow_warnings as _wa
                                    refuse_two_conditions as _refuse_two_conditions, vector2 as _vector2)
 # the shared pieces under the names this module had (the tests of the steady engine replace or reuse them here)
 from ._buoyant_flow_common import INTERFACE, Part as _Part, part_mesh as _part_mesh  # noqa: F401
+from ._buoyant_flow_field import MagneticForce, field_inputs
 from ._buoyant_flow_stop import Settled
+from ._mhd_layers import warn_layers
 from . import _conjugate_resolution as _resolution
 from ._public import ResultSurface, refuse_tagged_text, refuse_text
 from ._rounding_floor import STOP_NOISE, STOP_ROUNDING, rounding_stop
 from .conjugate_heat import ConjugateHeatResolutionWarning, ConjugateHeatResult
+from .mhd import plane_layers
 from ._rounding_floor import FACTOR, at_rounding, floor_excess, floored_ratio, rounding_multiple
 from ._conjugate_heat_common import enthalpy_terms, exterior_mask, local_edges, supg_tau, tag_edges
 from ._heat_newton import MAX_HALVINGS
@@ -115,6 +118,8 @@ class BuoyantFlowResult(ResultSurface):
     (4.4e-15 to 1.8e-10 of the temperature range on the validation cases). stopped_at_rounding: whether the last Newton stopped at the rounding level of its terms (its
     residual in the rows' own scale still above the tolerance, the floored one below it, and stalled) rather than at
     the tolerance itself.
+    With a magnetic field ``spanwise_electric_field`` holds E in V/m of each of ``fluid_parts`` and
+    ``joule_power_per_depth`` is the W/m that the current makes in the liquid, which is not in the temperature.
     """
     mesh: Mesh
     fluid_mesh: Mesh
@@ -137,12 +142,15 @@ class BuoyantFlowResult(ResultSurface):
     stopped_at_rounding: bool
     dynamic_viscosity: Mapping
     thermal_conductivity: Mapping
+    spanwise_electric_field: tuple = ()
+    joule_power_per_depth: float = 0.0
 
     coordinate_system = "cartesian"
     BASIS = "planar"
     UNITS = MappingProxyType({"velocity": "m/s", "pressure": "Pa", "temperature": "K", "peclet_number": "1",
                               "rayleigh_number": "1", "relative_energy_balance": "1",
-                              "dynamic_viscosity": "Pa s", "thermal_conductivity": "W/(m K)"})
+                              "dynamic_viscosity": "Pa s", "thermal_conductivity": "W/(m K)",
+                              "spanwise_electric_field": "V/m", "joule_power_per_depth": "W/m"})
 
 
 # -- the coupled system ----------------------------------------------------------------------
@@ -161,6 +169,10 @@ class _Coupled(_common.CoupledSystem):
     def advance(self, u, pressure, multiplier, temperature, step):
         """The next Newton iterate: the full step (a temperature law halves it, _VariableCoupled)."""
         return self.update(u, pressure, multiplier, temperature, step)
+
+
+class _FieldCoupled(MagneticForce, _Coupled):
+    """The same with the force of a uniform magnetic field in the plane."""
 
 
 # -- temperature-dependent properties ----------------------------------------------------------
@@ -591,7 +603,7 @@ def _newton(system, state, s, iterations):
             return True
         if lu is None:                            # the start itself meets the residual's test (initial=): judged alike
             try:
-                lu = splu(J, permc_spec="COLAMD")
+                lu = system.factor(J)
             except RuntimeError:
                 return True
         return settled(lu, vector, (u, pressure, temperature, len(history), stop))
@@ -608,7 +620,7 @@ def _newton(system, state, s, iterations):
         if not (np.isfinite(norm) and np.all(np.isfinite(J.data))):
             break
         try:
-            factors = splu(J, permc_spec="COLAMD")
+            factors = system.factor(J)
         except RuntimeError:
             break
         lu = factors
@@ -640,7 +652,8 @@ def solve_buoyant_flow(mesh, *, fluid_regions, mass_density, dynamic_viscosity, 
                        thermal_conductivity=None, prandtl_number=None,
                        prescribed_velocity=None, traction=None, prescribed_temperature=None,
                        inward_heat_flux=None, convection=None, heat_source_density=None, body_force_density=None,
-                       stabilization="supg", initial=None, continuation_steps=None, newton_iterations=NEWTON_ITERATIONS):
+                       stabilization="supg", initial=None, continuation_steps=None, newton_iterations=NEWTON_ITERATIONS,
+                       magnetic_flux_density=None, electrical_conductivity=None, spanwise_electric_field=None):
     """Solve 2D steady laminar Boussinesq convection in the fluid regions with conduction in the solids.
 
     mesh: a galerkin.mesh.Mesh with named regions, in metres; fluid_regions: the fluid region name(s).
@@ -668,6 +681,13 @@ def solve_buoyant_flow(mesh, *, fluid_regions, mass_density, dynamic_viscosity, 
     continuation_steps: the largest number of gravity steps (default 8): Newton is tried at full gravity first, then
         from g/2^(n-1) upward, each step started from the last; newton_iterations per step (default 30).
 
+    magnetic_flux_density: a uniform field (Bx, By) in T in the plane, for a liquid metal at low magnetic Reynolds
+        number; with it electrical_conductivity in S/m > 0, a scalar or {fluid region: value}. The current runs out of
+        the plane and every wall and solid region insulates. spanwise_electric_field: E in V/m out of the plane; None
+        (the default) finds that of no net current in each connected part of the liquid. The Joule heat is not in the
+        temperature: compare ``joule_power_per_depth`` with the heat rates. ``MhdLayerWarning`` names walls whose
+        magnetic layers have too few cells. Not with a temperature law.
+
     Raises BuoyantFlowConvergenceError when no path reaches the normalized residual 1e-10 and a converged velocity
     and temperature (galerkin._buoyant_flow_stop) at full gravity (and when
     a law refuses an iterate, with the law's refusal as its cause, or a step stays outside a law's range after the
@@ -677,7 +697,8 @@ def solve_buoyant_flow(mesh, *, fluid_regions, mass_density, dynamic_viscosity, 
         mesh, fluid_regions, mass_density, dynamic_viscosity, volumetric_heat_capacity, isobaric_expansion_coefficient,
         reference_temperature, gravitational_acceleration, thermal_conductivity, prandtl_number, prescribed_velocity,
         traction, prescribed_temperature, inward_heat_flux, convection, heat_source_density, body_force_density,
-        stabilization, initial, continuation_steps, newton_iterations)
+        stabilization, initial, continuation_steps, newton_iterations,
+        field_inputs(magnetic_flux_density, electrical_conductivity, spanwise_electric_field))
     try:
         return _solved(system, start, steps_limit, newton_iterations)
     except _LawRefusal as exc:
@@ -687,7 +708,8 @@ def solve_buoyant_flow(mesh, *, fluid_regions, mass_density, dynamic_viscosity, 
 def _prepared(mesh, fluid_regions, mass_density, dynamic_viscosity, volumetric_heat_capacity,
               isobaric_expansion_coefficient, reference_temperature, gravitational_acceleration, thermal_conductivity,
               prandtl_number, prescribed_velocity, traction, prescribed_temperature, inward_heat_flux, convection,
-              heat_source_density, body_force_density, stabilization, initial, continuation_steps, newton_iterations):
+              heat_source_density, body_force_density, stabilization, initial, continuation_steps, newton_iterations,
+              field=None):
     """(system, start state, continuation step limit) of solve_buoyant_flow's validated inputs."""
     for name, value in (("mass_density", mass_density), ("dynamic_viscosity", dynamic_viscosity),
                         ("thermal_conductivity", thermal_conductivity), ("prandtl_number", prandtl_number),
@@ -734,7 +756,9 @@ def _prepared(mesh, fluid_regions, mass_density, dynamic_viscosity, volumetric_h
         raise ValueError("thermal_conductivity is required (or prandtl_number for the fluid regions, with "
                          "thermal_conductivity for the solid regions)")
     variable = bool(mu_laws or k_laws or prandtl_number is not None)
-    system = (_VariableCoupled if variable else _Coupled)(
+    if field is not None and variable:
+        raise ValueError("magnetic_flux_density with a temperature law is not covered: give constant properties")
+    system = (_VariableCoupled if variable else _Coupled if field is None else _FieldCoupled)(
         mesh, fluid_regions, mass_density, mu_input, isobaric_expansion_coefficient, k_input,
         volumetric_heat_capacity, t_ref, g, prescribed_velocity, traction, prescribed_temperature,
         heat_source_density, inward_heat_flux, convection, stabilization, body_force_density)
@@ -742,6 +766,11 @@ def _prepared(mesh, fluid_regions, mass_density, dynamic_viscosity, volumetric_h
         raise ValueError("mass_density must be > 0 in every fluid region")
     if np.any(system.beta < 0):
         raise ValueError("isobaric_expansion_coefficient must be >= 0")
+    if field is not None:
+        system.set_field(*field)
+        for part in system.parts:
+            warn_layers(plane_layers(part.flow.mesh, part.flow, lambda points: np.broadcast_to(
+                [*field[0], 0.0], (*points.shape[:-1], 3)), system.conductivity[part.triangles]), stacklevel=3)
     if variable:
         prandtl = None if prandtl_number is None else _common.fluid_property(system.fluid, prandtl_number, "prandtl_number",
                                                                      positive=True)
@@ -876,6 +905,10 @@ def _result(system, u, pressure, temperature, history, path, steps_limit):
     warnings, rayleigh = _warnings(system, np.asarray(heat.temperature), velocity_whole)
     warnings += [f"temperature outside its data: {text}" for text in outside]
     velocity, pressure, velocity_edges = system.to_fluid(u, pressure)
+    electric = {}
+    if isinstance(system, _FieldCoupled):
+        fields, joule, _net = system.currents(u)
+        electric = dict(spanwise_electric_field=tuple(fields), joule_power_per_depth=joule)
     parts = tuple(MappingProxyType({"regions": part.region_names, "nodes": readonly_copy(part.nodes),
                                     "enclosed": bool(part.gauge)}) for part in system.parts)
     return BuoyantFlowResult(
@@ -887,7 +920,7 @@ def _result(system, u, pressure, temperature, history, path, steps_limit):
         continuation_requested=int(steps_limit), rayleigh_number=MappingProxyType(rayleigh),
         peclet_number=heat.peclet_number, warnings=tuple(warnings),
         stopped_at_rounding=bool(getattr(system, "stopped_at_rounding", False)),
-        dynamic_viscosity=MappingProxyType(mu_range), thermal_conductivity=MappingProxyType(k_range))
+        dynamic_viscosity=MappingProxyType(mu_range), thermal_conductivity=MappingProxyType(k_range), **electric)
 
 
 def _constant_ranges(system):
