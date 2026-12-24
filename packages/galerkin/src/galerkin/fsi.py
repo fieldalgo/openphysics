@@ -873,7 +873,7 @@ def _traction_load(mesh, edges, traction, near, time=None):
     touch[np.asarray(near, dtype=int)] = True
     own = {tuple(e): n + k for k, e in enumerate(np.asarray(edges).tolist())}
     nodes = np.asarray(mesh.nodes, dtype=float)
-    s, ws = _stokes._EDGE_POINTS, _stokes._EDGE_WEIGHTS
+    s, ws = _stokes.EDGE_POINTS, _stokes.EDGE_WEIGHTS
     phi = np.stack([(1 - s) * (1 - 2 * s), s * (2 * s - 1), 4 * s * (1 - s)], axis=1)        # (Q, 3)
     for tag, value in traction.items():
         e = np.sort(np.asarray(mesh.boundary_edges[tag], dtype=int).reshape(-1, 2), axis=1)

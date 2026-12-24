@@ -23,8 +23,8 @@ from ._saddle_point import refusal, unresolved
 from ._public import refuse_text
 from ._shared_edges import refuse_dropped, refuse_shared_edges
 
-_EDGE_POINTS, _EDGE_WEIGHTS = np.polynomial.legendre.leggauss(5)
-_EDGE_POINTS, _EDGE_WEIGHTS = (_EDGE_POINTS + 1) / 2, _EDGE_WEIGHTS / 2
+EDGE_POINTS, EDGE_WEIGHTS = np.polynomial.legendre.leggauss(5)
+EDGE_POINTS, EDGE_WEIGHTS = (EDGE_POINTS + 1) / 2, EDGE_WEIGHTS / 2
 # axisymmetric (r, z) form: the hoop term 2 mu u_r v_r / r^2 (times the weight 2 pi r) is integrated by a 12 x 12
 # Gauss-Duffy rule collapsed at each triangle's vertex of smallest r (registered: the 6 x 6 rule differs from 12 x 12
 # by up to 4.3e-7, 12 x 12 from 24 x 24 by <= 1.1e-14). The three switches exist for the registered injection tests
@@ -311,7 +311,7 @@ class Stokes:
         """Edge dofs (B, 3) [a, b, mid], P2 trace values (S, 3), physical points (B, S, 2), lengths (B,), normals (B, 2)."""
         p = self.mesh.nodes
         a, b = p[edges[:, 0]], p[edges[:, 1]]
-        s = _EDGE_POINTS
+        s = EDGE_POINTS
         values = np.stack([(1 - s) * (1 - 2 * s), s * (2 * s - 1), 4 * s * (1 - s)], axis=1)
         pts = a[:, None, :] + s[None, :, None] * (b - a)[:, None, :]
         length = np.linalg.norm(b - a, axis=1)
@@ -326,9 +326,9 @@ class Stokes:
         out = np.zeros(2 * self.n2)
         for d in range(2):
             if self.axisymmetric:
-                local = np.einsum("s,si,bs,b->bi", _EDGE_WEIGHTS, values, tr[..., d] * self._edge_measure(pts), length)
+                local = np.einsum("s,si,bs,b->bi", EDGE_WEIGHTS, values, tr[..., d] * self._edge_measure(pts), length)
             else:
-                local = np.einsum("s,si,bs,b->bi", _EDGE_WEIGHTS, values, tr[..., d], length)
+                local = np.einsum("s,si,bs,b->bi", EDGE_WEIGHTS, values, tr[..., d], length)
             out += np.bincount((dofs + d * self.n2).ravel(), weights=local.ravel(), minlength=2 * self.n2)
         return out
 
@@ -393,7 +393,7 @@ class Stokes:
             un = un * self._edge_measure(pts)
         if absolute:
             un = np.abs(un)
-        return float(np.einsum("s,bs,b->", _EDGE_WEIGHTS, un, length))
+        return float(np.einsum("s,bs,b->", EDGE_WEIGHTS, un, length))
 
     def swept(self, u):
         """int |u| ds with the largest speed of each exterior edge: the flux if every wall's motion went through it."""
