@@ -233,7 +233,24 @@ pub struct Meeting {
     pub contacts: Vec<Contact>,
     /// Pairs whose volumes overlap (positions, a before b).
     pub overlaps: Vec<(usize, usize)>,
+    /// For a body, its imprint with the first tool that found a contact ([`Imprinted`]), by the body and that tool: what
+    /// the sampling starts from, instead of making it again. Only that one is kept, as each holds a copy of its body
+    /// (about 6 MB for one of 487 imported faces). Only of a model of at most [`KEPT_PAIRS`] pairs.
+    pub imprints: std::collections::BTreeMap<(usize, usize), Imprinted>,
 }
+
+/// A body imprinted with one other: its faces cut at the contact outlines, whether any was cut, and each face's point with
+/// the normal there ([`face_points_normals`]).
+#[derive(Debug)]
+pub struct Imprinted {
+    pub cut: kernel::Body,
+    pub made: bool,
+    pub points: Vec<Option<(Vec3, Option<Vec3>)>>,
+}
+
+/// The most pairs of bodies of a model whose imprints are kept until the sampling: a model of many pairs is of small
+/// bodies, whose imprints cost little.
+const KEPT_PAIRS: usize = 16;
 
 impl Contact {
     /// The pairs of faces it lies on (the first body's face, the second's), each once and in order: the reply's
@@ -509,9 +526,12 @@ pub fn face_starts(body: &kernel::Body) -> Result<Vec<Option<Vec3>>, String> {
 /// The pieces of `a`'s faces that lie on `b`'s boundary facing `b`: imprint `a` with `b`, then
 /// classify an interior point of each piece against `b`. When the faces coincide completely
 /// SMLib's imprint cuts nothing and returns no body; the faces of `a` itself are classified.
-fn pieces(a: &kernel::Body, b: &kernel::Body, with_patch: bool) -> Result<Vec<Piece>, String> {
+///
+/// With `keep`, the imprinted body is given to it when it has a piece.
+fn pieces(a: &kernel::Body, b: &kernel::Body, with_patch: bool, keep: Option<&(dyn Fn(Imprinted) + Sync)>) -> Result<Vec<Piece>, String> {
     let (sa, sb) = (a.smlib().map_err(|e| e.to_string())?, b.smlib().map_err(|e| e.to_string())?);
     let cut = sa.imprint(&sb).map_err(|e| e.to_string())?;
+    let made = cut.is_some();
     let cut = match cut {
         Some(cut) => kernel::body_from_smlib(&cut).map_err(|e| e.to_string())?,
         None => a.clone(),
@@ -550,6 +570,9 @@ fn pieces(a: &kernel::Body, b: &kernel::Body, with_patch: bool) -> Result<Vec<Pi
         let area = cut.face_area(f).map_err(|e| e.to_string())?.ok_or("a contact piece has no area")?;
         let patch = if with_patch { Some(patch(&cut, f, na.expect("checked above"), &mut mesh)?) } else { None };
         out.push(Piece { face, other, area, patch });
+    }
+    if let (Some(keep), false) = (keep, out.is_empty()) {
+        keep(Imprinted { cut, made, points });
     }
     Ok(out)
 }
@@ -1001,12 +1024,24 @@ pub fn meeting(bodies: &[&kernel::Body], made_from: &[Vec<usize>]) -> Result<Mee
         std::thread::Result<Result<Vec<Piece>, String>>,
         std::thread::Result<Result<Vec<Piece>, String>>,
     );
+    let imprints = std::sync::Mutex::new(std::collections::BTreeMap::new());
+    let keeping = pairs.len() <= KEPT_PAIRS;
+    let keep = |of: (usize, usize), made: Imprinted| {
+        let mut kept = imprints.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        // the pairs are asked in any order: the body's first tool is the one of the lowest position
+        let before = kept.range((of.0, 0)..=(of.0, usize::MAX)).next().map(|(&at, _)| at);
+        if before.is_none_or(|at| of < at) {
+            before.and_then(|at| kept.remove(&at));
+            kept.insert(of, made);
+        }
+    };
     let ask = |k: usize, ga: Option<Vec<Piece>>, gb: Option<Vec<Piece>>, cleared: bool| -> Answer {
         let (i, j) = pairs[k];
         let (a, b) = (bodies[i], bodies[j]);
+        let (keep_a, keep_b) = (|made: Imprinted| keep((i, j), made), |made: Imprinted| keep((j, i), made));
         std::thread::scope(|s| {
-            let pb = gb.is_none().then(|| at_once(s, || pieces(b, a, false)));
-            let pa = ga.is_none().then(|| at_once(s, || pieces(a, b, true)));
+            let pb = gb.is_none().then(|| at_once(s, || pieces(b, a, false, keeping.then_some(&keep_b))));
+            let pa = ga.is_none().then(|| at_once(s, || pieces(a, b, true, keeping.then_some(&keep_a))));
             let common = (!cleared).then(|| kernel::boolean(a, b, BoolOp::Intersect));
             let pa = pa.map_or_else(|| Ok(Ok(ga.expect("from its group"))), |h| h.join());
             let pb = pb.map_or_else(|| Ok(Ok(gb.expect("from its group"))), |h| h.join());
@@ -1101,6 +1136,7 @@ pub fn meeting(bodies: &[&kernel::Body], made_from: &[Vec<usize>]) -> Result<Mee
             Err(_) => found.contacts.push(Contact { a: i, b: j, area: None, pieces_a: Vec::new(), pieces_b: Vec::new(), whole: false, from_construction: false, measured: false }),
         }
     }
+    found.imprints = imprints.into_inner().unwrap_or_else(std::sync::PoisonError::into_inner);
     Ok(found)
 }
 

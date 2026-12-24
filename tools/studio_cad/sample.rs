@@ -2000,9 +2000,9 @@ fn originals(cut: &kernel::Body, body: &kernel::Body, points: &[Option<Vec3>], t
 const TOGETHER_FROM: usize = 64;
 
 /// `body` imprinted with each group of `together` joined as one tool, then with each other body of `tools` in turn, and
-/// whether any of them cut it. `together` lists positions of `tools` pairwise apart (`apart_groups`).
-fn imprinted_in_turn(body: &kernel::Body, bodies: &[&kernel::Body], tools: &[usize], together: &[Vec<usize>]) -> Result<(kernel::Body, bool), String> {
-    let (mut cut, mut imprinted) = (body.clone(), false);
+/// whether any of them cut it, or any did `before`. `together` lists positions of `tools` pairwise apart (`apart_groups`).
+fn imprinted_in_turn((body, before): (&kernel::Body, bool), bodies: &[&kernel::Body], tools: &[usize], together: &[Vec<usize>]) -> Result<(kernel::Body, bool), String> {
+    let (mut cut, mut imprinted) = (body.clone(), before);
     let mut by = |tool: &kernel::Body| -> Result<(), String> {
         let tool = tool.smlib().map_err(|e| e.to_string())?;
         if let Some(next) = cut.smlib().map_err(|e| e.to_string())?.imprint(&tool).map_err(|e| e.to_string())? {
@@ -2047,10 +2047,16 @@ fn cut_with_neighbours(bodies: &[&kernel::Body], meeting: &Meeting, i: usize, to
     // on a plate: 9 s): from `TOGETHER_FROM` neighbours on, those apart from one another cut as one tool.
     let tools: Vec<usize> = neighbours.iter().copied().filter(|j| !whole.contains(j)).collect();
     let together = if tools.len() < TOGETHER_FROM { Vec::new() } else { super::apart_groups(bodies, &tools) };
-    let (cut, imprinted) = match imprinted_in_turn(body, bodies, &tools, &together) {
-        // a kernel failure on a joined tool: one tool after another decides
-        Err(_) if !together.is_empty() => imprinted_in_turn(body, bodies, &tools, &[]),
-        done => done,
+    // The first of them cut the body when its contact was found: that body is taken as it was made then, with its faces'
+    // points where no other tool cuts it.
+    let first = tools.first().filter(|_| together.is_empty()).and_then(|&j| meeting.imprints.get(&(i, j)));
+    let (cut, imprinted) = match first {
+        Some(first) => imprinted_in_turn((&first.cut, first.made), bodies, &tools[1..], &[]),
+        None => match imprinted_in_turn((body, false), bodies, &tools, &together) {
+            // a kernel failure on a joined tool: one tool after another decides
+            Err(_) if !together.is_empty() => imprinted_in_turn((body, false), bodies, &tools, &[]),
+            done => done,
+        },
     }?;
     // Each neighbour's exact box, grown by more than either tolerance: a point outside it is not on
     // that body's boundary, so the neighbour is not asked about it, and it is asked about the points
@@ -2062,7 +2068,11 @@ fn cut_with_neighbours(bodies: &[&kernel::Body], meeting: &Meeting, i: usize, to
         .collect();
     // A body cut here, or one that touches nothing, was asked nothing yet; one whose contacts came from its construction
     // was asked about every face.
-    let found = if imprinted || neighbours.is_empty() { super::face_points_normals_apart(&cut, true) } else { super::face_points_normals(&cut, true) }?;
+    let found = match first.filter(|_| tools.len() == 1) {
+        Some(first) => first.points.clone(),
+        None if imprinted || neighbours.is_empty() => super::face_points_normals_apart(&cut, true)?,
+        None => super::face_points_normals(&cut, true)?,
+    };
     let points: Vec<Option<Vec3>> = found.iter().map(|p| p.map(|(q, _)| q)).collect();
     // Every piece's face of the original body in one query (`faces_at`, as `face_at` answers
     // each point; one call per point made the body's kernel form again each time).
@@ -4546,6 +4556,25 @@ mod tests {
         assert!(part.paired == [true] && air.paired == [true]);
         assert_eq!(part.on_boundary[0].iter().filter(|&&on| on).count(), 6);
         assert_eq!(air.on_boundary[0].iter().filter(|&&on| on).count(), 6);
+    }
+
+    #[test]
+    fn the_imprint_a_contact_was_found_with_is_the_one_the_sampling_makes() {
+        // a block and a small one standing on it, whose outline cuts the block's top
+        let low = kernel::box_solid(Vec3::new(0., 0., 0.), Vec3::new(20., 10., 5.)).expect("a box");
+        let high = kernel::box_solid(Vec3::new(4., 3., 5.), Vec3::new(9., 7., 8.)).expect("a box");
+        let post = kernel::cylinder(Vec3::new(15., 5., 5.), Vec3::new(0., 0., 1.), 2., 3.).expect("a cylinder");
+        for bodies in [&[&low, &high][..], &[&low, &high, &post][..]] {
+            let kept = super::super::meeting(bodies, &vec![Vec::new(); bodies.len()]).unwrap_or_else(|_| panic!("the contacts"));
+            assert_eq!(kept.imprints.keys().copied().collect::<Vec<_>>(), [(0, 1), (1, 0), (2, 0)][..bodies.len()]);
+            let again = super::Meeting { imprints: Default::default(), ..super::super::meeting(bodies, &vec![Vec::new(); bodies.len()]).unwrap_or_else(|_| panic!("the contacts")) };
+            for i in 0..bodies.len() {
+                let of = |m: &super::Meeting| super::cut_with_neighbours(bodies, m, i, 1e-5).unwrap_or_else(|e| panic!("{e}"));
+                let (one, two) = (of(&kept), of(&again));
+                assert_eq!(one.cut.face_count(), if i == 0 { 6 + bodies.len() - 1 } else { bodies[i].face_count() });
+                assert_eq!(format!("{:?}", (&one.found, &one.originals, &one.on_boundary)), format!("{:?}", (&two.found, &two.originals, &two.on_boundary)));
+            }
+        }
     }
 
     #[test]
