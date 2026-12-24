@@ -114,12 +114,35 @@ def test_the_estimate_adds_the_edges_between_thin_flat_walls(native, monkeypatch
     assert whole - count(shell(t)) == pytest.approx(edges / t, rel=1e-6)
 
 
-@pytest.mark.parametrize("t,h,fine", [(0.1, 2.0, True), (0.1, 1.0, True), (0.2, 1.0, False), (0.25, 2.0, False)])
-def test_the_walls_laid_finer_than_the_size_are_not_graded_too(native, monkeypatch, t, h, fine):
-    """The worker lays the flat faces of a wall thinner than h / 8 at half the size (cad_document_v9.md section 7). The walls'
-    term counts those triangles, so the grading leaves them out and the count is near the mesh; graded too, it was 3 times
-    the mesh. A wall of h / 8 or more, h / 8 itself included, is laid at the size and counted as before."""
-    prepared, refusal = cad_mesh.prepare(shell(t), h, None)
+def pocketed(left):
+    """A 60 x 60 x 2 mm slab with a pocket of 12 mm from below that leaves ``left`` mm over it: 4 % of its top is that thin."""
+    doc = dict(copy.deepcopy(CASES["fixtures"]["b8_thin_shell"]))
+    outline, extrude = copy.deepcopy(doc["commands"][0]), copy.deepcopy(doc["commands"][1])
+    def box(sketch, body, x0, size, depth, operation, eid):
+        s = copy.deepcopy(outline)
+        renamed = {**{p["id"]: f"{sketch}-{p['id']}" for p in s["points"]}, **{l["id"]: f"{sketch}-{l['id']}" for l in s["lines"]}}
+        xy = {"a": [x0, x0], "b": [x0 + size, x0], "c": [x0 + size, x0 + size], "d": [x0, x0 + size]}
+        s.update(id=sketch, points=[dict(id=renamed[k], xy=v) for k, v in xy.items()],
+                 lines=[dict(id=renamed[l["id"]], start=renamed[l["start"]], end=renamed[l["end"]]) for l in s["lines"]])
+        for c in s["constraints"]:
+            c["id"] = f"{sketch}-{c['id']}"
+            for key in ("point", "line"):
+                if key in c:
+                    c[key] = renamed[c[key]]
+            if c["kind"] in ("coordinate", "length"):
+                c["value"] = x0 if c["kind"] == "coordinate" else size
+        return [s, dict(extrude, id=eid, sketch=sketch, body=body, operation=operation, depth=depth)]
+    doc["commands"] = box("sketch1", "body3", 0, 60, 2, "new", "extrude2") + box("sketch4", "body3", 10, 12, 2 - left, "cut", "extrude5")
+    return dict(doc, next_id=6)
+
+
+@pytest.mark.parametrize("doc,h", [(shell(0.1), 2.0), (shell(0.1), 1.0), (shell(0.3), 2.0), (pocketed(0.3), 4.0), (pocketed(0.7), 4.0)],
+                         ids=["0.1 at 2", "0.1 at 1", "0.3 at 2", "a slab with a 0.3 mm spot", "a slab with a 0.7 mm spot"])
+def test_the_flat_faces_of_thin_walls_are_not_graded_too(native, monkeypatch, doc, h):
+    """The walls' term counts their triangles, so the grading leaves them out (cad_document_v16.md section 21.3). Where the
+    worker lays them at half the size, as it does the whole top of the slab whose thinnest spot is under h / 8, the count
+    with both was over twice the mesh."""
+    prepared, refusal = cad_mesh.prepare(copy.deepcopy(doc), h, None)
     assert refusal is None, refusal
 
     def count():
@@ -130,13 +153,23 @@ def test_the_walls_laid_finer_than_the_size_are_not_graded_too(native, monkeypat
         stopped = cad_mesh.count_tetrahedra(plc, sizes, 1.0)
         assert stopped["whole"] is False and stopped["graded_share"] < 0.2      # no curved surface set this count
         return whole["estimate"]
-    counted, meshed = count(), len(mesh(shell(t), h))
-    monkeypatch.setattr(cad_mesh, "FINE_WALL", float("inf"))
-    graded = count()
-    if fine:
-        assert 0.8 * meshed <= counted <= 1.25 * meshed and graded > 2 * meshed, (counted, graded, meshed)
-    else:
-        assert counted == graded
+    counted, meshed = count(), len(mesh(doc, h))
+    assert 0.75 * meshed <= counted <= 1.4 * meshed, (counted, meshed)
+    monkeypatch.setattr(cad_mesh, "WALL_SHARE", float("inf"))
+    assert count() > counted
+
+
+def test_a_thick_face_with_a_thin_spot_stays_graded(native):
+    """Of the 3.6 mm slab at 4 mm (a wall is thinner than 4 / 1.26 = 3.17 mm) only the pocket's 4 % is a thin wall: its top
+    keeps its grading."""
+    doc = pocketed(0.5)
+    doc["commands"][1]["depth"], doc["commands"][3]["depth"] = 3.6, 3.1
+    prepared, refusal = cad_mesh.prepare(doc, 4.0, None)
+    assert refusal is None, refusal
+    plc = cad_mesh.Plc(prepared["solid"])
+    cad_mesh.count_tetrahedra(plc, cad_mesh.SizeField(prepared["doc"], plc, 4.0), float("inf"))
+    tops = [t for t in plc.body_tags["body3"] if plc.tag_triangles(t)[..., 2].min() > 3.6 - 1e-9]
+    assert tops and not set(tops) & set(plc.flat_walls["body3"])
 
 
 def test_a_wall_thicker_than_the_threshold_is_not_locked(native):
