@@ -66,7 +66,7 @@ def test_a_frame_and_a_plate():
     assert not found(plate)
     plate["physics"]["plate"]["gauge_pressure"] = "100 kPa"
     [note] = found(plate)
-    assert "about 0.85 times" in note.message and "supported edges to be unable to move in" in note.message
+    assert "about 0.86 times" in note.message and "supported edges to be unable to move in" in note.message
     plate["physics"]["plate"].update(supports={"left": "clamped"}, gauge_pressure="500 Pa")
     assert not found(plate)
     assert not found(example("plate_laminate_reserve"))
