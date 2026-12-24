@@ -314,6 +314,8 @@ result = solve_point(model, point.si["physics"]["em1"])   # effective_index, vec
 
 `preview_mesh2d(doc)`는 풀기 전에 2D 문서를 풀 메시를 미터 단위로 `(mesh, {영역: 재료})`로 돌려줍니다. 버전 1 `2d`나 `axisymmetric` 구성 요소의 유동, 주기 셀(homogenization), 위상 최적화, 정전 구동, 정전기, 정자기, 와전류 종류를 받고(`simcase.preview.TYPES`), 다른 종류는 이름을 밝혀 거부합니다(`E-CONTRACT`). 주기 셀 문서는 셀의 4분의 1만 그렸어도 셀 전체를 돌려줍니다. 유동 문서는 이 메시의 모서리를 나눈 뒤 풉니다. Studio의 2D 물리 화면은 이것으로 실행의 크기를 확인합니다.
 
+`prescribed_velocity_vectors(value)`는 `Document.si`의 `prescribed_velocity` 값 하나가 말하는 속도를 m/s로 모두 돌려줍니다. 일정한 벡터는 그 자신, 다 발달한 유동은 평균, 표는 그 값들이며, 시간표가 있으면 적힌 시각마다 하나씩입니다. Studio는 이것으로 Reynolds 수를 어림합니다.
+
 영역이 있는 열전도 문서, 영역 전기 전도·정상 줄 가열 문서, 영역 기계 문서에서는 `run`이 선택적인 메시 상한(`max_input_vertices`, `max_nodes`, `max_triangles`)도 받고, `check_mesh_limits`는 메시하지 않고 문서가 메시 생성기에 넘기는 루프 꼭짓점 수를 셉니다. 둘 다 `MeshLimitError`를 발생시킵니다. `region_complexity`는 `Document.from_dict` 전에 원시 JSON에서 도형, 원, 다각형 점, 경계 교차를 셉니다. [호출자를 위한 메시 상한](thermal_regions2d.md#호출자를-위한-메시-상한)을 참고하세요.
 
 `run(doc, on_event=callback)`은 광학 모드 실행의 진행을 알립니다. `callback`은 고유값 탐색 직전마다 JSON 데이터 dict 하나를 받습니다.

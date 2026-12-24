@@ -565,6 +565,9 @@ flow, homogenization, topology, electrostatic actuation, electrostatics, magneto
 cell, also when the document draws a quarter of it. A flow document is solved on this mesh after its corner split. Studio's 2D physics page
 checks the size of a run with it.
 
+`prescribed_velocity_vectors(value)` lists the velocities, in m/s, that one `prescribed_velocity` of `Document.si` names: a constant vector
+itself, the mean of a developed flow, those of a table, each at the times it gives. Studio estimates the Reynolds number from them.
+
 For heat region documents, region electric conduction and steady Joule heating documents and mechanics region documents, `run` also takes optional mesh limits
 (`max_input_vertices`, `max_nodes`, `max_triangles`), and `check_mesh_limits`
 counts the loop vertices a document passes to the mesher without meshing it.

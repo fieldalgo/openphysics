@@ -46,7 +46,7 @@ __all__ = ["Document", "DocumentError", "FORMAT", "examples", "__version__",
            "uncertainty", "uncertainty_plan", "UncertaintyResult", "UncertaintyError",
            "run_points", "RunPointsError",
            "homogenized_material", "HomogenizedMaterial", "HomogenizedMaterialError", "add_material", "material_of_files",
-           "limit_blas_threads", "preview_mesh2d", "check_homogenization3d", "solve_homogenization3d",
+           "limit_blas_threads", "preview_mesh2d", "prescribed_velocity_vectors", "check_homogenization3d", "solve_homogenization3d",
            "eddy_current2d_mesh", "solve_eddy_current2d", "induction_heating_axisymmetric_mesh", "solve_induction_heating_axisymmetric"]
 #: the variables that set the number of BLAS threads; OpenMP's is read by some BLAS builds and by other programs
 _BLAS_THREADS = ("OPENBLAS_NUM_THREADS", "MKL_NUM_THREADS", "VECLIB_MAXIMUM_THREADS")
@@ -181,6 +181,7 @@ def _import_runner() -> None:
     from .flow2d import flow2d_mesh, solve_flow2d
     from .flow3d import check_flow3d, solve_flow3d
     from .preview import preview_mesh2d
+    from .velocity_profile import vectors as prescribed_velocity_vectors
     from .em_transient_eddy3d import build_transient_eddy3d_mesh, solve_transient_eddy3d
     from .mesh3d_arrays import mesh3d_from_arrays, mesh3d_to_arrays
     from . import export, multiphysics, providers, quantities, reader, registry, slots
