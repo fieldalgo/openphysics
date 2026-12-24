@@ -95,6 +95,18 @@ s["last_instant"]["maximum_speed"]                  # {"value": 0.01869, "unit":
 걸쳐 지정 온도를 서서히 올리거나(유리창 데우기 예제처럼) 더 짧은 걸음을 쓰라는 권고도 받습니다: 유리판을 처음부터
 293.15 K로 둔 유리창 데우기는 40 s 걸음이면 1번째 걸음에서 멈추고 3 s 걸음이면 풀립니다.
 
+## 열린 경계와 기준 온도
+
+정상 상태 종류의 규칙이 시간 속에서도 성립하며, 실행이 같은 방법으로 확인합니다
+([열린 경계](buoyant_flow.md#열린-경계와-기준-온도)): 견인력은 바깥 유체가 `reference_temperature`에 있다고 말하므로, 열린
+변이 g 방향 높이에 걸치고 유체가 다른 온도로 들어오면 바깥 유체의 정수압 차이가 빠집니다. 열린 채널에서
+`reference_temperature`는 들어오는 유체의 온도이고, 물성은 막 온도에서의 숫자입니다(physmat 표는
+`reference_temperature`에서 읽음). `W-OPEN-REFERENCE`는 첫 시각 뒤의 모든 출력 시각에서 정상 상태 종류의 규칙으로
+판정합니다(실행은 정지 상태에서 시작). 메시지는 그 시각들을 알리고 마지막 시각의 수와 고침을 줍니다. 정상 상태 쪽의 수직
+채널을 293.15 K 정지 상태에서 2.5 mm, 0.25 s 걸음 4번으로 풀면: T_ref 303.15 K에서 0.5 s와 1 s에 경고하고, 권한 고침
+어느 쪽이든 T_ref 293.15 K의 유량을 상대 1e-10까지 돌려줍니다. 시간에 따라 온도가 바뀌며 들어오는 공기에는 기준 온도 하나가
+없으며, 권고는 마지막 시각의 것입니다.
+
 ## 진단과 오류
 
 | 코드 | 언제 | 경로 |
@@ -111,6 +123,7 @@ s["last_instant"]["maximum_speed"]                  # {"value": 0.01869, "unit":
 | `W-PRESCRIBED-FLOW` | 첫 시각 뒤의 마지막 출력 시각에서, 입구를 지나는 풀린 유량이 `prescribed_velocity`의 유량과 1 % 넘게 다름: 벽이나 고체 옆 입구의 요소가 너무 적기 때문([정상 종류와 같음](buoyant_flow.md#진단과-오류)) | `physics.<n>.flow.prescribed_velocity.<이름>` |
 | `W-BACKFLOW-TEMPERATURE` | 지정 온도가 없는 경계로 유체가 들어옴, 출력 시각마다 판정(메시지가 그 시각들을 알림) | `physics.<n>.flow` |
 | `W-INLET-TEMPERATURE`, `W-INLET-CONDUCTION` | [`thermal.buoyant2d`](buoyant_flow.md)와 같으며 마지막 출력 시각에 판정 | `physics.<n>.prescribed_temperature.<이름>` |
+| `W-OPEN-REFERENCE` | 유체 부분의 열린 경계가 g 방향 높이에 걸치고 유체가 `reference_temperature`와 다른 온도로 들어옴, 출력 시각마다 판정(메시지가 그 시각들을 알림; [열린 경계](#열린-경계와-기준-온도)) | `physics.<n>.reference_temperature` |
 | `I-LIBRARY-TEMPERATURE` | 정상 상태 종류와 같음(라이브러리 고체의 밀도와 비열에도) | `materials.<m>` |
 | `I-UNUSED-PROPERTY` | 고체의 재료가 열용량을 가져오지 않는 키를 줌(`volumetric_heat_capacity` 옆의 `mass_density`, 또는 `quasi_static_solids`에 있는 고체의 `mass_density`) | `materials.<m>` |
 | `E-PROPERTY-MISSING` | 고체가 열용량을 주지 않고 `quasi_static_solids`에도 없음 | `materials.<m>.volumetric_heat_capacity`(또는 `.mass_density`) |
@@ -139,7 +152,8 @@ s["last_instant"]["maximum_speed"]                  # {"value": 0.01869, "unit":
   `inward_heat_rate_per_depth`, 배치 규칙을 따르는 `nusselt_number_by_part`와 `nusselt_number_note`(실행이 정상
   상태가 아닌 동안에는 뜨거운 벽이 받는 열과 차가운 벽이 내놓는 열이 달라 이 수는 빠짐),
   `outward_enthalpy_flow_per_depth`, `volumetric_flow_rate_per_depth`, 첫 시각 뒤에는 `prescribed_flow`(입구마다 유량의 `requested`와
-  `actual`);
+  `actual`), 그리고
+  `open_boundary_reference`(그 시각의 `W-OPEN-REFERENCE` 수, 정상 상태 종류와 같음);
 - 유체 영역마다 걸음 중 가장 큰 `rayleigh_number`; `fluid_parts`, `material_values`, `pressure_note`;
 - `time_step`, `step_count`, `steps_computed`, `saved_times`, `largest_relative_heat_defect`(값, 걸음, 시각),
   `run_estimate`, `complete`, 부분 결과에는 `stopped_at_step`;
@@ -166,6 +180,7 @@ s["last_instant"]["maximum_speed"]                  # {"value": 0.01869, "unit":
 | U11 | 추정: 24 h를 넘는 문서(0.25 mm에서 걸음 3000번)와 8 GB를 넘는 문서(저장 시각 1500개)는 풀기 전에 거부; 걸음 50번의 32 × 32 공동에서 추정과 측정 시간(느린 테스트) | 엔진을 부르기 전에 거부; 3배 이내 | 요구대로 거부; 등록했으나 미충족: 추정 96.8 s에 측정 305 s와 295 s(비 3.15와 3.05), 세 번째 실행에서 242 s(2.50); 여기에 기록하고 단언하지 않음(느린 테스트는 추정의 형태를 단언하고 측정 시간을 기록) |
 | U12 | t = 0.8 s에서 실패하게 만든 걸음을 0.7 s에서 멈춘 같은 실행과 비교; 그리고 `simcase run`으로 | 그 전 시각이 비트 단위, `"complete": false`, 0이 아닌 종료 | 0, 0.3, 0.6 s와 모든 계열에서 같음; 종료 2 |
 | U13 | 고체의 열 저장: 직렬인 고체 판 둘(저마다 8 mm: k 1과 0.25 W/(m K), ρc는 준 값 2e6 J/(m³ K)와 1000 kg/m³ × 500 J/(kg K))과 정지한 4 mm 액체층(중력이 x 방향으로 차가운 쪽을 향해 안정; \|u\| 약 1e-11 m/s), 20 × 2 mm, x = 0 면을 300 K에서 310 K로 계단, x = 20 mm는 300 K 유지; 경계면마다 절점이 있고 시간에 정확히 적분한(고유 벡터) 1D 유한 체적과 비교, mm당 셀 40개와 80개에서 Richardson 외삽(20개와 40개에서의 값과 경계면 1.7e-9 K 차이). a-b 경계면 온도와 저장 열 변화, 5 s와 10 s | 1 mm, 0.25 s 걸음 40번: 경계면 2e-3 K 안, 저장 열 상대 4e-4 안(사후 결정: 측정 오차, 곧 BDF2의 오차의 약 2.5배); 차수: 걸음 1, 0.5, 0.25 s에서 1.8 이상; 메시 2, 1, 0.5 mm(차이로, 느린 테스트)에서 2.5 이상 | 경계면 8.0e-4와 3.0e-4 K, 저장 열 1.6e-4와 4.1e-5; 시간 차수: 저장 열 2.01, 1.89(5 s)와 1.94, 1.90(10 s), 경계면 2.31, 2.04(10 s), 등록했으나 미충족: 5 s의 경계면, 1.69와 1.74; 메시 차수 4.16, 4.06(경계면)과 4.70, 4.10(저장 열) |
+| 열린 경계 | `tests/simcase/test_buoyant_open_reference.py`: 위의 수직 열린 채널; 정상 상태 쪽의 60 × 10 mm 수평 채널, 0.1 s 걸음 2번 | T_ref와 다르게 유체가 들어오는 곳에서 경고; 권한 고침 어느 쪽이든 T_ref = T_in의 유량을 상대 1e-10까지 돌려줌; T_ref = T_in이면 조용함 | 요구대로(Linux 단일 스레드, 2026-12-24) |
 
 고장 주입, 저마다 자기 확인으로:
 
@@ -201,6 +216,11 @@ s["last_instant"]["maximum_speed"]                  # {"value": 0.01869, "unit":
 ## 한계
 
 - 시간에 일정: 들어오는 열유속, 대류, 속도, 견인력, 체적력; 표를 따를 수 있는 것은 지정 온도와 열원뿐.
+- 열린 경계에서 기준 온도는 들어오는 유체의 온도입니다. 그러면 physmat 표는 막 온도가 아닌 그곳에서 읽습니다.
+- 정지 상태에서 시작한 따뜻한 채널은 일찍 멈출 수 있고, 그것도 맞는 기준 온도에서 멈춥니다. 정상 상태 쪽의 수직 열린
+  채널을 293.15 K 정지 상태에서 2.5 mm, `reference_temperature` 293.15 K(들어오는 공기의 온도)로 풀면: 0.5 s 걸음도
+  0.25 s 걸음도 t = 1.5 s에서 멈추고(`E-STEP-STOPPED`, Newton이 수렴하지 않음), 같은 채널을 303.15 K로 하면 두 걸음 모두
+  2 s까지 풀립니다. 0.25 s 걸음 4번으로 1 s까지는 풀립니다. 멈추기 전에 닿은 출력은 남습니다.
 - 균일한 걸음, 적응형 없음; 초기 속도는 정지 상태뿐; 저장한 실행에서 다시 시작하지 않음.
 - 엔진의 한계: 층류, 기준 온도에서 물성이 일정한 Boussinesq, 평면 2D, 깊이 1 m당([2D 과도 부력 유동](../galerkin/transient_buoyant_flow.md) 참고).
 - 실행 추정은 한 기계에서 잰 엔진의 모형이며, 작은 문서에서는 낮습니다(준비가 대부분).
