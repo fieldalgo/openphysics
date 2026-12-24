@@ -231,6 +231,7 @@ geometry (length_unit mm): 40 mm x 20 mm = 0.04 m x 0.02 m; depth per metre (nul
 | `E-TEMPERATURE-NONPOSITIVE` | 과도 3D 결과의 풀이 온도가 0 K 이하. 돌려주기 전에 `physics.<name>`에서 거부하며, 메시지는 가장 낮은 값, 그 시각, 그 절점 위치를 알림(유한하지 않은 온도는 그 전에 `E-CONTRACT`로 거부) |
 | `W-PHASE-STEP` | 한 걸음 안에서 절점(영역 형식에서는 녹는 영역의 절점)의 5 %보다 많이 완전 고체에서 완전 액체로(또는 그 반대로) 바뀐 `thermal.phase_change2d` 또는 `thermal.phase_change3d` 결과. `study.time`에서, 가장 나쁜 걸음의 끝 시각과 비율, 5 %를 넘은 걸음 수를 밝힘([상변화](thermal_phase_change2d.md#결과), [3D](thermal_phase_change3d.md#결과)) |
 | `W-PHASE-INEXACT` | 어떤 걸음이 부정확한 Newton 방향(엔진의 직접 풀이 대체 크기보다 커서 받아들여지지 않은 반복 선형 풀이)을 쓴 `thermal.phase_change3d` 결과. `study.time`에서, 개수와 걸음을 밝힘([3D 상변화](thermal_phase_change3d.md#결과)) |
+| `W-PHASE-BOUNDS` | 열원이나 열유속이 열을 더하거나 빼지 않는 쪽에서 풀이 온도가 시작·고정·주위 온도의 범위를 벗어났다고 엔진이 경고한 `thermal.phase_change3d` 결과. `physics.<name>`에서, 엔진의 문장과 해당하는 원인과 함께. 거부가 아니라 경고이며, 메시가 엔진의 Kuhn 상자 메시가 아니므로 평범한 실행에서도 나올 수 있음([3D 상변화](thermal_phase_change3d.md#결과)) |
 | `E-SOLVE` | 수렴하지 않은 `thermal.phase_change3d` 걸음. `study.time`에서, 시간 인덱스, 시각, 엔진의 이유를 밝힘. 부분 결과 없음([3D 상변화](thermal_phase_change3d.md#문서)) |
 | `I-LAYER-CLIPPED` | `layers` 피처 하나뿐인 3D 구성 요소에서 `domain`이 층 안이나 층 앞에서 끝남. 그 층의 경로에서, 층의 높이와 남은 두께, 도메인의 높이를 알림([두 경로](geometry_document.md)) |
 | `I-CIRCLE-SIDES` | 기하 영역에서 메시한 문서에서, `mesh.element_size`가 반지름의 0.74배보다 커서 온전하거나 잘린 원의 변이 가장 적은 16개뿐임. `mesh.element_size` 경로에서 원마다 한 번, 변이 늘기 시작하는 크기와 함께 알림([넘기기](geometry_engine.md#meshine-넘기기)) |
