@@ -235,7 +235,8 @@ Passed to the engine only when the document gives them; the summary's `engine_op
 | `continuation_steps` | steady | 4 |
 
 `accept` (`{code: reason}`) on the physics entry acknowledges `W-RICHARDS-PONDING`, `W-RICHARDS-HEAD-NOT-LEVEL`,
-`W-RICHARDS-RESOLUTION`, `W-RICHARDS-STEP-PEAK`, `W-RICHARDS-SIGN-CHANGE` and `W-RICHARDS-EVAPORATION-RESOLUTION`.
+`W-RICHARDS-RESOLUTION`, `W-RICHARDS-STEP-PEAK`, `W-RICHARDS-SIGN-CHANGE`, `W-RICHARDS-EVAPORATION-RESOLUTION` and
+`W-RICHARDS-RUNOFF-NOT-JUDGED`.
 These warnings are raised during the run, and `simcase run --strict` exits 3 while one is
 unacknowledged. The results are still written.
 
@@ -257,7 +258,7 @@ unacknowledged. The results are still written.
 | `seepage` | `{name: {nodes, active_nodes, first_active_time}}` |
 | `ponding`, `engine_warnings` | the warnings below and their numbers |
 | `front_resolution`, `front_conductivity_ratio`, `front_resolution_judged`, `front_resolution_note` | the engine's two front measures (reported, not judged); `front_resolution_judged` is `true` only after the resolution check; the note is there when water enters unsaturated soil |
-| `resolution_check` | with `resolution_check: true`: `{applicable, coarse, refined, relative_change, evaporated_coarse, evaporated_refined, evaporated_relative_change, compared, largest_change, refined_nodes, refined_steps}` (the amounts compared), or `{applicable: false, reason}` |
+| `resolution_check` | with `resolution_check: true`: `{applicable, coarse, refined, relative_change, evaporated_coarse, evaporated_refined, evaporated_relative_change, runoff, compared, largest_change, refined_nodes, refined_steps}` (the amounts compared; `runoff` is `{name: {coarse, refined, relative_change}}`), or `{applicable: false, reason}` |
 | `engine_options` | the options as used |
 | `atmospheric` | with `atmospheric_boundary`: `{name: {nodes, ponded_nodes, limited_nodes, potential_inward_volumetric_flow_rate_per_depth, runoff_volumetric_flow_rate_per_depth, unmet_evaporation_volumetric_flow_rate_per_depth, runoff_fluid_volume_per_depth}}`: the counts per instant, the potential inflow, the runoff and the evaporation deficit (m²/s) and the cumulative runoff (m²); the name's outward rate is minus its actual inflow, potential − runoff + deficit |
 | `water_level` | with `water_level_elevation`: `{name: {held_nodes, seepage_nodes, seepage_volumetric_flow_rate_per_depth, active_nodes}}`, the seepage part of the name's outflow |
@@ -278,12 +279,13 @@ would exceed 2 GiB are refused before the solve.
 |---|---|---|
 | `I-DEFAULT-BOUNDARY` | a side or tag no key names | `physics.<n>.<side>` |
 | `W-RICHARDS-PONDING` | infiltration through a rain or flux name raises the head on its upward-facing edges above `10 × head_tolerance` (the engine's rule; never for a zero flux, an injection from below or a well wall) | `physics.<n>.rainfall_rate.<name>` or `….inward_volumetric_flux.<name>` |
-| `W-RICHARDS-RESOLUTION` | with `resolution_check: true`, the infiltrated or the evaporated amount changes by more than 5 % on the refined run | `physics.<n>.resolution_check` |
+| `W-RICHARDS-RESOLUTION` | with `resolution_check: true`, the infiltrated or the evaporated amount, or the runoff of an atmospheric name (post hoc, review R1), changes by more than 5 % on the refined run | `physics.<n>.resolution_check` |
 | `W-RICHARDS-HEAD-NOT-LEVEL` | a prescribed head on a name whose height along `g_hat` spans more than `10 × head_tolerance`: one value over a height is not a pool or a water table | `physics.<n>.prescribed_pressure_head.<name>` |
 | `I-RICHARDS-SUBSTEPS` | some step was solved in substeps | `physics.<n>` |
 | `I-RICHARDS-FRONT-NOT-JUDGED` | water enters unsaturated soil and `resolution_check` is not set (post hoc, review 4) | `physics.<n>` |
 | `I-RICHARDS-RAIN-SIDEWAYS` | some edges of a rain name lie along gravity (`|g_hat · n| ≤ 1e-12`) and take no rain (post hoc, review 4) | `physics.<n>.rainfall_rate.<name>` |
-| `I-RICHARDS-ATMOSPHERIC-LIMIT` | a node of an atmospheric name was ponded or limited at some step (the steady state): the counts, and the cumulative runoff (steady: the runoff rate) | `physics.<n>.atmospheric_boundary.<name>` |
+| `W-RICHARDS-RUNOFF-NOT-JUDGED` | post hoc (review R1): an atmospheric name ran off and `resolution_check` is not set: the statement of `I-RICHARDS-ATMOSPHERIC-LIMIT`, the runoff's share of the rain, the measured errors on coarse surface elements and what to do (smaller surface elements, or `resolution_check: true`) | `physics.<n>.atmospheric_boundary.<name>` |
+| `I-RICHARDS-ATMOSPHERIC-LIMIT` | a node of an atmospheric name was ponded or limited at some step (the steady state): the counts, and the cumulative runoff (steady: the runoff rate); with runoff and without `resolution_check` it is `W-RICHARDS-RUNOFF-NOT-JUDGED` | `physics.<n>.atmospheric_boundary.<name>` |
 | `W-RICHARDS-STEP-PEAK` | a table peaks inside a step well above what the step takes (post hoc, review; *What a step does not see*) | the table's path |
 | `W-RICHARDS-SIGN-CHANGE` | an atmospheric name's `R − E` changes sign inside a step with a table time inside it (post hoc, review) | `physics.<n>.atmospheric_boundary.<name>` |
 | `W-RICHARDS-EVAPORATION-RESOLUTION` | a name dried to its critical head and the measured rule estimates its evaporated amount more than 10 % too high (post hoc, review; *The evaporation limit and the mesh*) | `physics.<n>.atmospheric_boundary.<name>` |
@@ -324,6 +326,26 @@ take water in (steady: their inward rates). It reports `resolution_check: {coars
   step's outflow) of the atmospheric names held at their critical head; `relative_change` is the infiltrated
   amount's where it is compared, `evaporated_relative_change` the other, and the warning takes the larger.
   `I-RICHARDS-FRONT-NOT-JUDGED` is raised unless the check compared the infiltrated amount.
+- Post hoc (review R1): the check also compares the cumulative runoff (steady: the runoff rate) of each atmospheric
+  name that ran off, relative to the larger of the refined runoff and 5 % of the name's rain (`runoff: {name:
+  {coarse, refined, relative_change}}`); the warning names every amount above 5 % and, for a runoff, advises smaller
+  surface elements. Without `resolution_check`, an atmospheric name that ran off raises
+  `W-RICHARDS-RUNOFF-NOT-JUDGED` in the place of `I-RICHARDS-ATMOSPHERIC-LIMIT` (a late warning; the example accepts
+  it with its reason). The runoff on a mesh coarse at the surface is too low, and neither the infiltrated amount nor
+  the water balance shows it: on sandy loam at 0.05 m the infiltrated amount changed by 4.5 % (silent) while the
+  runoff was 31 % low. Measured on 1 m columns from −3 m with free drainage and 1 min steps (the reference is the
+  reviewer's one-dimensional finite volume, whose 150 and 600 cells agree to 0.1 %):
+
+  | Surface elements | Clay loam, 15 mm/h for 2 h (19.80 mm) | Sandy loam, 90 mm/h for 0.5 h (11.27 mm) | Loam, 40 mm/h for 1 h (18.61 mm) |
+  |---|---|---|---|
+  | 0.1 m | 9.69 mm (−51 %), change 32.5 % | 4.47 mm (−60 %), 42.8 % | 6.26 mm (−66 %), 47.5 % |
+  | 0.05 m | 14.35 mm (−28 %), 16.5 % | 7.81 mm (−31 %), 18.3 % | 11.92 mm (−36 %), 23.0 % |
+  | 0.025 m | 17.19 mm (−13 %), 8.0 % | 9.56 mm (−15 %), 9.1 % | 15.48 mm (−17 %), 10.6 % |
+  | 0.0125 m | 18.68 mm (−5.6 %), 3.5 % | 10.52 mm (−6.7 %), 4.2 % | 17.31 mm (−7.0 %), 4.5 % |
+  | 0.00625 m | 19.36 mm (−2.2 %), 1.4 % | 10.98 mm (−2.6 %), 1.8 % | 18.12 mm (−2.6 %), 1.8 % |
+
+  The change is the runoff's at one refinement with the steps kept; the error was 1.6 to 1.8 times it, so a change
+  just below 5 % (0.0125 m) still leaves the runoff 6 to 7 % low.
 - These two rules came after the first run (post hoc). Before them, a narrow layered column compared a run with
   itself, and a wetting bulb under a flux compared its prescribed inflow. A change above 5 %
 raises `W-RICHARDS-RESOLUTION` at `physics.<n>.resolution_check` (a late warning; `accept` acknowledges it). The summary
@@ -435,7 +457,7 @@ asserted.
 | AK5 | the summary's `atmospheric` and `water_level` rows and the `atmospheric_state` field against the engine's arrays; M1 and M2 (with the runoff and the deficit in the scale) | identical doubles; ≤ 1e-9 | identical; M1 2.2e-14, M2 2.3e-15 (the example, post hoc: 49 steps), 6.0e-15 and 8.2e-15 (AK2 over one step) |
 | AK6 | every refusal R51–R61 with its code and path, the engine not called before the solve | — | all; R60 (a ponding head at the corner of the slope and the tailwater level) is the engine's `E-CONTRACT` |
 | AK7 | the example's stored check (`tests/simcase/richards2d_dam_rain_values.json`, written once by `tests/simcase/richards2d_dam_rain_values.py --write`) | the rules of the type's registration 12.2 | holds |
-| AK8 | `I-RICHARDS-ATMOSPHERIC-LIMIT` exactly when a node of the name was ponded or limited; `W-RICHARDS-PONDING` never on an atmospheric name; `W-RICHARDS-HEAD-NOT-LEVEL` never on a water level; no warning on the example (post hoc, review: a study time at its tables' switch) | presence ⇔ the rule | holds: on both names of the example, absent on AK2; before the study time the line named step 5 of both names |
+| AK8 | `I-RICHARDS-ATMOSPHERIC-LIMIT` exactly when a node of the name was ponded or limited; `W-RICHARDS-PONDING` never on an atmospheric name; `W-RICHARDS-HEAD-NOT-LEVEL` never on a water level; no warning on the example (post hoc, review: a study time at its tables' switch) but `W-RICHARDS-RUNOFF-NOT-JUDGED`, which it accepts (post hoc, review R1: in the info's place on both names, which run off) | presence ⇔ the rule | holds: on both names of the example, absent on AK2; before the study time the line named step 5 of both names |
 | AK9 | the existing documents and their stored check | unchanged | `test_richards2d.py` and `test_richards2d_resolution.py` pass; a document without the new keys has no new summary key or field |
 
 The example (1552 nodes, 49 steps: 30 min, with one of 36 s at its tables' switch from rain to evaporation, post hoc,
@@ -452,9 +474,10 @@ thread; the review's cases are 1 m loam columns from −1 m with free drainage, 
 |---|---|---|---|
 | AK12 | a storm of 60 mm/h from hour 12 to 13 as a table (`K_s` 10.4 mm/h), one daily step | `W-RICHARDS-STEP-PEAK` at the table, naming step 1, peak, mean, `K_s` and the four table times; none with those study times, nor for a 5 mm/h storm; `--strict` exits 3, 0 when accepted | holds; runoff 0.0 mm daily, 33.5 mm with the advised times |
 | AK13 | `R − E` from rain to evaporation at 1 to 1.01 h inside a 2 h step; a level that rises from 0.1 to 0.6 m and back inside a 4 h step (F1) | `W-RICHARDS-SIGN-CHANGE` at the name and the summary line, none with the times; `W-RICHARDS-STEP-PEAK` at the level, by 0.5 m | holds |
-| AK14 | the storm on 15 min steps with `resolution_check` (B2); evaporation 6 mm/day for 5 days with it; a flux on a side with it | the infiltrated amount compared and no `I-RICHARDS-FRONT-NOT-JUDGED`; the evaporated amount compared, change above 5 % warned; not applicable and the info kept | holds: changes 18.7 % and 40.4 % |
+| AK14 | the storm on 15 min steps with `resolution_check` (B2); evaporation 6 mm/day for 5 days with it; a flux on a side with it | the infiltrated amount (and, post hoc, review R1, the runoff) compared and no `I-RICHARDS-FRONT-NOT-JUDGED`; the evaporated amount compared, change above 5 % warned; not applicable and the info kept | holds: changes 18.7 % and 40.4 % |
 | AK15 | the review's evaporation case (B3), daily steps (the rule was measured on hourly ones): 0.1, 0.05, 0.02, 0.01 and 0.0025 m elements | the warning on the first four, the info on the last; true / estimate in the rule's range | holds: true / estimate 1.05 (0.1 m) and 1.53 (0.0025 m) |
 | AK16 | a level of 0.3 m on a column from −1 m (F3); the same from a water table at 0.3 m | `I-RICHARDS-LEVEL-START` at the level, up to 1.3 m; none | holds |
+| AK22 (post hoc, review R1) | clay loam on 0.1 and 0.05 m surface elements, sandy loam and loam on 0.05 m (the table above) | without `resolution_check`: `W-RICHARDS-RUNOFF-NOT-JUDGED` and no info; with it: `W-RICHARDS-RESOLUTION` naming the runoff; on 0.00625 m with it: silent and the runoff within 3 % of the reference | holds: runoff 28 to 51 % low and changes 16.1 to 32.2 % on the coarse meshes; on 0.00625 m changes 1.3 to 1.7 % and errors −2.2 to −2.6 % |
 
 **Re-check gates** (registered before the code in the lab study `openphysics-simcase-richards2d`,
 `review-atmospheric-recheck.md`; the cases are `tests/simcase/richards2d_recheck_cases.py`, their references
