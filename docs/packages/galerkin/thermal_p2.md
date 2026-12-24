@@ -132,3 +132,12 @@ outer convection heat within `1e-10` relative: met at every level, at most 1.7e-
 - **Node keys on curves.** Node-key data along a curved boundary hold the edge unknowns at the
   endpoints' mean, which limits the order; use a tag key.
 - **Linear only.** Nonlinear terms, shape derivatives and JAX/PyTorch inputs need `element_order=1`.
+
+## Strong convection on coarse meshes
+
+On coarse meshes near an edge where the surface temperature jumps, the heat through a convective or radiating face is
+the larger error: +8.6 % at h dx/k = 1 and above +100 % at 50 in every engine measured, with or without a
+temperature out of bounds. This solve issues `galerkin.TemperatureBoundWarning` after the solve and records
+`temperature_bounds` on its result; no number changes. The measured table, the advice (h dx/k of about 1 or less
+near an edge where the surface temperature jumps), the causes and the limits are in
+[Steady 2D boundary heat flux and convection](thermal_flux_robin.md).

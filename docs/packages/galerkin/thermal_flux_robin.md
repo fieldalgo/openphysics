@@ -194,3 +194,64 @@ temperature-dependent h, 3D, new coupling workflow, simcase/Studio or export
 integration is added here.
 Existing NumPy/SciPy only; no new runtime dependency or third-party solver source.
 Documents and examples are not shipped in the distributions.
+
+## Strong convection on coarse meshes
+
+On coarse meshes near an edge where the surface temperature jumps, the heat through a convective or radiating face is
+the larger error: +8.6 % at h dx/k = 1 and above +100 % at 50 in every engine measured, with or without a
+temperature out of bounds.
+
+**What was measured.** A square (cube) of side 0.1 m with k = 1 W/(m K) and 4 cells a side. x0 is held at 400 K and
+the top (y1) convects to 300 K with h = c k / dx; the other sides are insulated and there is no source. The heat is
+each engine's own reported convective heat, compared with an exact series solution (the 3D box has the 2D solution).
+The axisymmetric rows are compared with the same engine at 64 cells.
+
+| Engine | below ambient (K) at c = 1 / 5 / 50 | heat error at c = 1 / 5 / 50 |
+|---|---|---|
+| 2D P1 steady (and transient, at its end) | 0 / 0 / 22.3 | +8.6 % / +39.8 % / +339 % |
+| 2D P2 steady | 0 / 0 / 0 | +1.6 % / +11.1 % / +124 % |
+| 2D P1 axisymmetric | 0 / 0.18 / 22.9 | +9.3 % / +44.4 % / +320 % |
+| 2D P2 axisymmetric | 0 / 0 / 0 | +1.8 % / +12.9 % / +132 % |
+| 3D P1 steady (and transient, at its end) | 0 / 0.91 / 36.2 | +8.6 % / +39.6 % / +336 % |
+| 3D P2 steady | 0 / 0 / 0 | +1.5 % / +10.9 % / +122 % |
+| 3D 8-node hexahedra | 0 / 1.75 / 23.4 | +6.0 % / +34.0 % / +332 % |
+| 3D 27-node hexahedra | 0 / 0 / 9.7 | +0.8 % / +7.9 % / +118 % |
+| 2D and 3D P1 radiation (held 2400 K, ambient 2300 K, c = 4 eps sigma T^3 dx/k) | 0 / 0 / 22.7 (2D); 0 / 0.15 / 36.8 (3D) | not measured |
+
+Two faults appear. The consistent face mass h A/12 (1 + delta_ij) outweighs conduction when h dx/k is large, so a face
+node beside a held edge goes past the ambient temperature; the overshoot depends on c alone and ends near c = 3 (3D)
+and 5 (2D). The larger fault is the heat: the boundary layer of thickness k/h beside the held edge is not resolved,
+and the error falls slowly with refinement (observed order 1.69, 1.55 and 1.28 at h L/k = 4, 20 and 200). A lumped
+face mass removes the overshoot but doubles the heat error, so it is not used.
+
+**Advice.** Near an edge where the surface temperature jumps (a held side, the end of a convective face), use h dx/k
+of about 1 or less along the face. Above that, the heat through the face can be wrong by a multiple, even where no
+temperature leaves its bounds. On P2 and 27-node elements the heat through the face can be wrong by a factor of two
+or more with every temperature inside its bounds.
+
+**The warning.** After the solve, `solve_steady_heat` (P1 and P2, cartesian and axisymmetric), `solve_transient_heat`,
+`solve_steady_heat_3d` (P1 and P2), `solve_transient_heat_3d` and `solve_steady_heat_hex_3d` read their solution and
+issue `galerkin.TemperatureBoundWarning`; no number changes. Its text begins with the finding above.
+
+- **Bounds (kind "bounds").** Without a heat source or an inward flux, with constant prescribed and ambient
+  temperatures and a constant or regional conductivity, every nodal temperature at every stored time must lie within
+  the range of the prescribed, ambient and (transient) start temperatures, within
+  tau = max(1e-6 (hi - lo), 1e-9 max(|lo|, |hi|)). The check judges extreme temperatures only, not the total heat.
+  With a source or a flux no bound exists; the solve then says it may overshoot when the convection or radiation cause
+  applies and, on P1 and 8-node elements, the assembled conduction + convection matrix has a positive off-diagonal
+  entry on that face.
+- **Causes** named in the text, in the words of the 3D phase-change solve's bound warning: `"obtuse"` (a positive
+  off-diagonal entry of the P1 stiffness of the elements' corner nodes), `"convection"` (h dx/k > 1, dx the face's
+  longest edge), `"radiation"` (4 eps sigma T^3 dx/k > 1 at the face's highest temperature) and `"consistent mass"`
+  (every transient solve here uses the consistent mass matrix).
+- **Heat (kind "heat").** On P1 faces (2D, axisymmetric, 3D) the bending of the surface temperature,
+  E = sum h |A| d J / 12 over sum h integral |T - T_a| dA, J the largest jump of the surface gradient to a
+  neighbouring boundary element whose normal is within 30 degrees, warns above 0.0243 (fixed on 61 calibration runs
+  before any held-out case), naming the face element to refine from. A transient is judged at its last time.
+- **The record.** The result's `temperature_bounds` holds the bounds, the extremes and where they occur, the causes,
+  the excess, the largest h dx/k of each convective (radiating) tag with its sentence, whether or not anything warns,
+  and E per convective tag.
+
+**Limits.** The check is not applied (`applied` False, with the reason) with motion, natural convection, enclosure
+radiation, thermal contact, a conductivity model, callbacks or JAX/PyTorch values. E is not defined on P2 or
+hexahedral faces. The P2 bound check reads the vertex temperatures.
