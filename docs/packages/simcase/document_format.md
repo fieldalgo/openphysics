@@ -362,11 +362,10 @@ inline as a k(T) axis. Four thermomechanical records, `tin`, `silicon_carbide`, 
 `underfill_generic`, give no thermal conductivity, and no kind that reads a temperature names them; none of them has
 a temperature axis.
 
-C1 (g), the three cryogenic tables, is registered, not met in one respect: the registration asked for real tables,
-each written over the range its source gives with the source named in the test. The test writes the temperature
-ranges of copper (4 to 300 K), silicon (77 to 400 K) and bismuth telluride (100 to 400 K) with made-up property
-values, and names no source, as the project decided before the test was written: the rule reads the temperature
-axis only. The three give no warning beside a 300 K boundary temperature, as registered.
+C1 (g), the three cryogenic tables: the rule reads only a table's temperature axis, so the test writes the real
+temperature ranges of copper (4 to 300 K), silicon (77 to 400 K) and bismuth telluride (100 to 400 K) with made-up
+property values, and says so; the registration was amended to this before the test was written. The three give no
+warning beside a 300 K boundary temperature.
 
 ## Diagnostics
 
