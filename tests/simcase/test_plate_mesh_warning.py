@@ -1,0 +1,86 @@
+# Copyright 2026 Yongha Kim (FieldAlgo)
+# SPDX-License-Identifier: Apache-2.0
+"""``W-PLATE-MESH``: what a plate document says about a mesh too coarse, or with cells too long, for its answer."""
+import json
+import re
+
+import numpy as np
+import pytest
+
+from simcase import Document, run
+from simcase.cli import main
+
+CODE = "W-PLATE-MESH"
+SIDES = ("left", "right", "bottom", "top")
+
+
+def _plate(kind, counts, sides=(1.0, 1.0), supports=None, **entry):
+    return {"openphysics": "0.3", "name": "plate",
+            "geometry": {"length_unit": "m", "depth": None,
+                         "domain": {"xmin": 0, "xmax": sides[0], "ymin": 0, "ymax": sides[1]}},
+            "mesh": {"subdivision_count": list(counts)}, "materials": {},
+            "physics": {"plate": {"type": f"mechanics.{kind}", "youngs_modulus": "200 GPa", "poisson_ratio": 0.0,
+                                  "thickness": "10 mm", "supports": supports or {s: "simply_supported" for s in SIDES},
+                                  **entry}}}
+
+
+def _run(data):
+    result = run(Document.from_dict(data), verbose=False)
+    return result, [d for d in result.doc.diagnostics if d.code == CODE]
+
+
+def _advised(message):
+    return [int(n) for n in re.search(r"use mesh.subdivision_count \[(\d+), (\d+)\]", message).groups()]
+
+
+STRIP = _plate("plate2d", (14, 20), (1.0, 0.1), {"bottom": "simply_supported_soft", "top": "simply_supported_soft"},
+               gauge_pressure="1 kPa")
+
+
+def test_long_cells_across_a_strip():
+    # 20 cells along the short span and cells 14 times as long as wide: 0.1 m between the supports, nu = 0
+    q, length, e, t = 1e3, 0.1, 200e9, 0.01
+    exact = 5.0 * q * length ** 4 / (384.0 * e * t ** 3 / 12.0) + q * length ** 2 / (8.0 * 5.0 / 6.0 * e / 2.0 * t)
+    result, (found,) = _run(STRIP)
+    off = np.abs(result.solved.deflection).max() / exact - 1.0
+    assert off > 0.10
+    assert found.severity == "warning" and found.path == "mesh.subdivision_count"
+    assert "its cells are 14 times as long as wide" in found.message and "too high" in found.message
+    assert float(re.search(r"about ([\d.]+) %", found.message)[1]) == pytest.approx(100.0 * off, rel=0.4)
+    data = json.loads(json.dumps(STRIP))
+    data["mesh"]["subdivision_count"] = _advised(found.message)
+    result, found = _run(data)
+    assert not found and np.abs(result.solved.deflection).max() == pytest.approx(exact, rel=0.02)
+
+
+def test_half_as_many_square_cells_along_the_span_are_enough():
+    data = json.loads(json.dumps(STRIP))
+    data["mesh"]["subdivision_count"] = [100, 10]
+    _, found = _run(data)
+    assert not found
+
+
+def test_a_laminate():
+    data = _plate("plate2d", (6, 6), gauge_pressure="1 kPa")
+    entry = data["physics"]["plate"]
+    for key in ("youngs_modulus", "poisson_ratio", "thickness"):
+        del entry[key]
+    data["materials"]["ply"] = {"orthotropic": {"youngs_modulus": ["140 GPa", "9 GPa"], "poisson_ratio": 0.3,
+                                                "shear_modulus": ["5 GPa", "5 GPa", "3 GPa"]}}
+    entry["layers"] = [{"material": "ply", "thickness": "2 mm", "rotation": f"{a} deg"} for a in (0, 90, 90, 0)]
+    _, (found,) = _run(data)
+    data["mesh"]["subdivision_count"] = _advised(found.message)
+    assert not _run(data)[1]
+
+
+def test_strict_stops_and_accept_lets_through(tmp_path, capsys):
+    source, data = tmp_path / "strip.json", json.loads(json.dumps(STRIP))
+    source.write_text(json.dumps(data))
+    assert main(["run", str(source), "--out", str(tmp_path / "plain")]) == 0
+    assert CODE in capsys.readouterr().out
+    assert main(["run", str(source), "--strict", "--out", str(tmp_path / "strict")]) == 3
+    assert CODE in capsys.readouterr().err
+    data["physics"]["plate"]["accept"] = {CODE: "a first look"}
+    source.write_text(json.dumps(data))
+    assert main(["run", str(source), "--strict", "--out", str(tmp_path / "accepted")]) == 0
+    assert _run(data)[1][0].acknowledged == "a first look"
