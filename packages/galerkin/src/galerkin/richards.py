@@ -15,7 +15,7 @@ import inspect
 import math
 from collections.abc import Mapping
 from dataclasses import dataclass
-from types import MappingProxyType
+from types import MappingProxyType, SimpleNamespace
 
 import numpy as np
 import scipy.sparse as sp
@@ -2080,3 +2080,14 @@ def _scaled(fn, s):
 _shared.solve, _shared.common, _shared.flux_mean = _solve_richards, _common, _flux_mean
 _shared.mapping, _shared.tags, _shared.required_positionals = _mapping, _tags, _required_positionals
 _shared.theta, _shared.GAUSS_TIME = _theta, _GAUSS_TIME
+
+
+#: The parts of this engine that galerkin.richards3d runs on its tetrahedral assembly (the 3D registration's "shared
+#: code", gate NR): the soil laws, the input helpers, the nonlinear iteration with its stopping rule and switching,
+#: and the refusal hints, as they are above. Not in __all__: an internal hand-over, not an API.
+ENGINE_INTERNALS = SimpleNamespace(
+    SOILS=_SOILS, HEAD_TOLERANCE=_HEAD_TOLERANCE, theta=_theta, capacity=_capacity, k_and_derivative=_k_and_derivative,
+    head_of_conductivity=_head_of_conductivity, sampler=_sampler, flux_mean=_flux_mean, choice=_choice,
+    positive=_positive, count=_count, initial_head=_initial_head, refuse_text_all=_refuse_text_all, Stepper=_Stepper,
+    Failure=_Failure, air_entry_hint=_air_entry_hint, closed_body_hint=_closed_body_hint,
+    outward_flux_hint=_outward_flux_hint, frozen=_frozen, scaled=_scaled)

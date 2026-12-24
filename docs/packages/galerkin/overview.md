@@ -66,6 +66,7 @@ references and fixed thresholds.
 | 2D steady conjugate heat transfer, per metre of depth: advection–diffusion of heat through solid and fluid regions together on P1 or P2 triangles, a given velocity (a Navier–Stokes or Stokes result on the fluid sub-mesh, an array or a callable), SUPG or the plain Galerkin form, enthalpy flows and the heat-rate identities | `galerkin.conjugate_heat.solve_conjugate_heat` | [Contract and validation](conjugate_heat.md) | — |
 | 2D Darcy flow in porous media, per metre of depth: steady and transient (BE, BDF2) pore pressure on P1 or P2 triangles, anisotropic permeability per region, gravity, per-tag flow rates and the fluid balance | `galerkin.porous_flow.solve_darcy`, `solve_transient_darcy` | [Contract and validation](porous_flow.md) | — |
 | 2D variably saturated flow (Richards equation), per metre of depth: transient (backward Euler, mixed form) and steady pressure head on P1 triangles, van Genuchten–Mualem and Gardner soils per region, prescribed heads, fluxes, free drainage, seepage faces, the mass balance | `galerkin.richards.solve_richards`, `solve_steady_richards` | [Contract and validation](richards.md) | — |
+| 3D variably saturated flow (Richards equation), in totals: transient and steady pressure head on P1 tetrahedra, the 2D engine's soils, boundary conditions and rules; no atmospheric boundary or water level yet | `galerkin.richards3d.solve_richards_3d`, `solve_steady_richards_3d` | [Contract and validation](richards3d.md) | — |
 | Thin films by the Reynolds equation: liquid bearings with mass-conserving (JFO) or Swift–Stieber cavitation, steady and transient; gas films with slip; harmonic squeeze films (stiffness and damping of MEMS plates); warnings where the thin-film assumption fails | `galerkin.thin_film.solve_liquid_film`, `solve_transient_liquid_film`, `solve_gas_film`, `solve_squeeze_film` | [Contract and validation](thin_film.md) | — |
 | Elastohydrodynamic lubrication of a line contact, per metre of depth: film, pressure with its spike, outlet and friction between two elastic cylinders under a prescribed load; Barus or Roelands viscosity, Dowson–Higginson density; steady, isothermal, smooth surfaces | `galerkin.elastohydrodynamic.solve_line_contact` | [Contract and validation](elastohydrodynamic.md) | — |
 | Elastohydrodynamic lubrication of a line contact with heat, per metre of depth: the temperature of the oil film and of both walls by shear and compression, its effect on viscosity, film and friction; steady, Newtonian, smooth surfaces | `galerkin.elastohydrodynamic.solve_thermal_line_contact` | [Contract and validation](thermal_elastohydrodynamic.md) | — |
@@ -612,7 +613,8 @@ project.
 
 [2D Darcy flow: steady and transient, anisotropic, gravity, validation](porous_flow.md).
 
-[2D variably saturated flow (Richards equation): soils, seepage faces, mass balance, validation](richards.md).
+[2D variably saturated flow (Richards equation): soils, seepage faces, mass balance, validation](richards.md);
+[3D variably saturated flow (Richards equation): tetrahedra, totals, validation](richards3d.md).
 [Thin-film flow: bearings with cavitation, gas films with slip, squeeze films, validation](thin_film.md).
 [Elastohydrodynamic lubrication: the line contact, validation](elastohydrodynamic.md),
 [the line contact with heat, validation](thermal_elastohydrodynamic.md),
