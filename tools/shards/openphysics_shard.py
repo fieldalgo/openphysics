@@ -1082,6 +1082,49 @@ def set_fast_times(run_dirs, slow_tests=SLOW_TESTS, durations=DURATIONS, root=Pa
     return changed
 
 
+def set_main_times(run_dirs, slow_tests=SLOW_TESTS, durations=DURATIONS, root=Path("."), piece=None):
+    """Correct what only full runs of main measure: the times of the listed tests and of the whole files that hold one.
+    Return {name: (old, new)}.
+
+    The same test takes up to 1.24 times its mean on a slow runner and 0.76 times on a fast one, so a value stays unless
+    it is missing or off by more than MARGIN. The times of the unlisted tests stay too: there the listed ones pay for
+    the work they share."""
+    data, table = read_table(slow_tests), read_table(durations)
+    times = {}
+    for run_dir in run_dirs:
+        for xml_path in sorted(Path(run_dir).rglob("*.xml")):
+            for case in ET.parse(xml_path).getroot().iter("testcase"):
+                file = _case_file(case.get("classname", ""), root)
+                if file is not None:
+                    classes = case.get("classname").split(".")[len(Path(file).parts):]
+                    name = "::".join([file, *classes, case.get("name")])
+                    times.setdefault(name, []).append(float(case.get("time", 0) or 0))
+    ran = data["tests"].keys() & times.keys()
+    if 2 * len(ran) < len(data["tests"]):
+        raise SystemExit(f"{len(ran)} of {len(data['tests'])} listed tests ran: these are no full runs of main")
+    mean, whole, changed = {name: statistics.fmean(values) for name, values in times.items()}, {}, {}
+    for name, value in mean.items():
+        whole[name.split("::")[0]] = whole.get(name.split("::")[0], 0.0) + value
+    for kept, new in ((data["tests"], {name: mean[name] for name in ran}),
+                      (table["seconds"], {file: whole[file] for file in data["other_tests_seconds"] if file in whole})):
+        for name, value in sorted(new.items()):
+            old, value = kept.get(name), round(value, 1)
+            # below ten seconds a difference moves no part, and a listed test keeps a time that says why it is listed
+            if old is None or max(old, value) >= 10 and not old / MARGIN <= value <= old * MARGIN:
+                if kept is data["tests"] and value < data["limit_seconds"] and name not in data["listed_below_the_limit"]:
+                    continue
+                changed[name] = old, value
+                kept[name] = value
+    table["seconds"] = dict(sorted(table["seconds"].items()))
+    if piece:
+        add_to_piece(piece, "slow_tests", read_table(slow_tests), data)
+        add_to_piece(piece, "durations", read_table(durations), table)
+    else:
+        write_table(slow_tests, data)
+        write_table(durations, table)
+    return changed
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     mode = parser.add_mutually_exclusive_group(required=True)

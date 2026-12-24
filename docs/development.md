@@ -638,6 +638,15 @@ longer than the others, set them from the newest runs, five or more because the 
 python tools/shards/refresh_from_runs.py --times <run id> <run id> <run id> <run id> <run id>
 ```
 
+The listed tests run on `main` only, so full runs of `main` correct their times and those of their whole files, where a
+value is missing or off by more than half:
+
+```bash
+python tools/shards/refresh_from_runs.py --main <run id of main>
+```
+
+Do not give such a run without `--main`: there the listed tests do the work the others of their file share.
+
 A test below the limit can be kept off pull requests too, for instance one of several in a file that add up:
 give its time in `tests` and the reason in `listed_below_the_limit` of the piece. Rebuilding the list keeps these entries.
 

@@ -706,6 +706,32 @@ def test_the_mean_times_of_fast_runs_replace_the_old_ones(tmp_path):
     assert (slow.read_text(encoding="utf-8"), durations.read_text(encoding="utf-8")) == before
 
 
+def test_full_runs_correct_the_listed_times_and_leave_the_others(tmp_path):
+    (tmp_path / "test_a.py").write_text("", encoding="utf-8")
+    (tmp_path / "test_b.py").write_text("", encoding="utf-8")
+    slow, durations = tmp_path / "slow.json", tmp_path / "durations.json"
+    slow.write_text(json.dumps({"limit_seconds": 30, "listed_below_the_limit": {}, "tests": {
+        "test_a.py::test_far": 100.0, "test_a.py::test_near": 100.0, "test_a.py::test_now_short": 60.0},
+        "other_tests_seconds": {"test_a.py": 40.0}}), encoding="utf-8")
+    durations.write_text(json.dumps({"seconds": {"test_a.py": 900.0, "test_b.py": 50.0}}), encoding="utf-8")
+
+    def run(**cases):
+        body = "".join(f'<testcase classname="{name[:6]}" name="{name[7:]}" time="{t}"/>' for name, t in cases.items())
+        (tmp_path / "run").mkdir(exist_ok=True)
+        (tmp_path / "run" / "source-tests-1.xml").write_text(f"<testsuite>{body}</testsuite>", encoding="utf-8")
+        return shard.set_main_times([tmp_path / "run"], slow, durations, root=tmp_path)
+
+    # 130 s is within what runners differ; the quick test and the file without a listed test keep their times
+    assert run(test_a_test_far=200.0, test_a_test_near=130.0, test_a_test_now_short=2.0, test_a_test_quick=1.0,
+               test_b_test_quick=500.0) == {"test_a.py::test_far": (100.0, 200.0), "test_a.py": (900.0, 333.0)}
+    data = json.loads(slow.read_text(encoding="utf-8"))
+    assert data["tests"] == {"test_a.py::test_far": 200.0, "test_a.py::test_near": 100.0, "test_a.py::test_now_short": 60.0}
+    assert data["other_tests_seconds"] == {"test_a.py": 40.0}
+    assert json.loads(durations.read_text(encoding="utf-8"))["seconds"] == {"test_a.py": 333.0, "test_b.py": 50.0}
+    with pytest.raises(SystemExit, match="no full runs of main"):
+        run(test_a_test_quick=1.0)
+
+
 def cad_suite(tree):
     """A suite in which test_cad.py runs the worker and test_hidden.py does too, unlisted."""
     plugin = tree / "plugin"
