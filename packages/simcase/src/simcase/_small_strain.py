@@ -210,6 +210,51 @@ def note_stretching(doc, mesh, displacement, inputs, *, plane=None, found=None, 
     return spent
 
 
+def note_connected(doc, model, inputs, tightened, solid) -> dict:
+    """``note_stretching`` of a body with links, springs or bolts (a ``mechanics_connections3d.Model``): of the bolts'
+    tightening, where there is one, and of the loads on the tightened body. ``tightened``: the solution without the loads, which may be
+    ``solid`` itself, or None when no bolt gives an axial force."""
+    from galerkin.kernels import connected_large_deflection
+    from galerkin.large_deflection import UNKNOWNS
+    from galerkin.structural_connections3d import solve_connected_elasticity_3d
+    if any(d.code == CODE for d in doc.diagnostics):
+        return {}
+    p, where = next(iter(doc.si["physics"].values())), f"physics.{next(iter(doc.si['physics']))}"
+    common = {"youngs_modulus": inputs["youngs_modulus"], "poisson_ratio": inputs["poisson_ratio"],
+              "prescribed_displacement": model.fixed, **model.kwargs}
+    follow = "use mechanics.hyperelasticity3d, which takes no connections"
+    start, second = time.perf_counter(), False
+    loaded = np.any(np.asarray(solid.applied_force)) or any(
+        np.any(point.applied_force) or np.any(point.applied_moment) for point in solid.points.values())
+    parts = {"tightened": tightened if model.bolts else None}
+    if tightened is None and model.bolts and loaded:             # adjustments from an earlier run
+        second = True
+        try:
+            parts = {"loads": solve_connected_elasticity_3d(
+                model.mesh, pretension_sections=model.sections(p, dict.fromkeys(model.bolts, 0.0)), traction=model.traction,
+                body_force_density=inputs["body_force_density"], **model.loads, **common)}
+        except ValueError:                                       # an answer that rounding would spoil
+            add(doc, CODE, where, "whether the loads bend the tightened body too far for small-strain theory was not checked: a solve "
+                f"with the bolts loose failed. Give the bolts an axial_force, or {follow}")
+            return {"large_deflection_check": time.perf_counter() - start}
+    judged = [(True, " This is the tightening of the bolts alone.")] if model.bolts else []
+    if loaded or not model.bolts:
+        judged.append((False, " This is the deflection that the loads add to the tightened body." if model.bolts else ""))
+    for tightening, which in judged:
+        found = connected_large_deflection(model.mesh, solid, tightening=tightening, bolt_faces=model.bolts, **parts, **common)
+        second |= found.second_solve
+        if found.ratio is None:
+            why = "did not settle" if found.second_solve else f"was skipped, with more than {UNKNOWNS:,} unknowns"
+            add(doc, CODE, where,
+                "the body deflects enough, for its thickness, that small-strain theory may be wrong, and it was not checked: the "
+                f"second solve this takes {why}.{which} Compare a coarser mesh, or {follow}")
+        else:
+            note_ratio(doc, found.ratio, follow, which)
+        if any(d.code == CODE for d in doc.diagnostics):
+            break
+    return {"large_deflection_check": time.perf_counter() - start} if second else {}
+
+
 def note_time(spent) -> list:
     """The log line of a second solve, as a list."""
     return [f"a second linear solve checked for large deflection: {s:.3g} s" for s in spent.values()]

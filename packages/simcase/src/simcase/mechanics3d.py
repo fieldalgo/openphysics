@@ -1973,9 +1973,8 @@ def _solve_elastic(doc, mesh, route, built, t_mesh, verbose, direct=None):
         _small_strain.note_cells(doc, solve_mesh.nodes, solve_mesh.tets, solid.displacement)
     elif seen[0] is not None:
         _small_strain.note(doc, *seen[0])
-    # the second solve of the deformed body knows no bolts or links
-    checked = {} if model is not None else _small_strain.note_stretching(doc, mesh, solid.displacement, kwargs,
-                                                                         found=asked, direct_fallback=direct_fallback(mesh))
+    checked = (_small_strain.note_stretching(doc, mesh, solid.displacement, kwargs, found=asked, direct_fallback=direct_fallback(mesh))
+               if model is None else _small_strain.note_connected(doc, model, kwargs, tightened, solid))
     held = connected.support_faces(doc, mesh, built, axes, model) if p.get("joints") else []
     joints = connected.joint_states(p, load_mesh, solid, held, traction) if model is None else (
         connected.joint_states(p, solve_mesh, solid, held, model.traction, model.touched, tightened))

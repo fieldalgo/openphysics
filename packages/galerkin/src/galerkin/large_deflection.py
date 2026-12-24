@@ -45,21 +45,21 @@ class LargeDeflection:
     wall_time: float = field(default=0.0, compare=False)
 
 
-def amplitude(cubic, quartic):
-    """The first positive root a of a - 1 + 3 cubic a^2 + 2 quartic a^3 = 0, inf without one."""
-    roots = np.roots([2*quartic, 3*cubic, 1, -1])
+def amplitude(cubic, quartic, linear=1):
+    """The first positive root a of linear a - 1 + 3 cubic a^2 + 2 quartic a^3 = 0, inf without one."""
+    roots = np.roots([2*quartic, 3*cubic, linear, -1])
     real = roots[np.abs(roots.imag) < 1e-9*np.abs(roots)].real
     return float(real[real > 0].min()) if np.any(real > 0) else math.inf
 
 
-def _gradients(x, cells):
+def cell_gradients(x, cells):
     """d phi_a / d x_i (T, d + 1, d) of linear cells, and their sizes to a common factor."""
     edges = x[cells[:, 1:]] - x[cells[:, :1]]
     inner = np.linalg.inv(edges).swapaxes(1, 2)
     return np.concatenate([-inner.sum(axis=1, keepdims=True), inner], axis=1), np.abs(np.linalg.det(edges))
 
 
-def _thickness(x, cells):
+def mean_thickness(x, cells):
     """2 volume/surface: the thickness of a plate, half that of a square bar, a third of a cube's edge."""
     d = cells.shape[1] - 1
     faces = np.sort(np.concatenate([np.delete(cells, k, axis=1) for k in range(d + 1)]), axis=1)
@@ -79,7 +79,7 @@ def _thickness(x, cells):
     return 2*np.abs(np.linalg.det(x[cells[:, 1:]] - x[cells[:, :1]])).sum()/math.factorial(d)/surface
 
 
-def _moduli(mesh, youngs_modulus, poisson_ratio, plane, count):
+def cell_moduli(mesh, youngs_modulus, poisson_ratio, plane, count):
     def table(value, name):
         if not isinstance(value, dict):
             return np.array([float(value)]), np.zeros(count, dtype=np.int64)
@@ -167,7 +167,7 @@ def estimate_large_deflection(mesh, *, displacement, youngs_modulus, poisson_rat
         raise ValueError("displacement must hold one row per node of the mesh")
     if any(float(value) for value in prescribed_displacement.values()):
         raise ValueError("prescribed_displacement must be zero: with a support that moves the deflection is not what changes")
-    gradients, size = _gradients(x, cells)
+    gradients, size = cell_gradients(x, cells)
     return _estimate(mesh, cells, x, u, gradients, size, youngs_modulus, poisson_ratio, plane, list(prescribed_displacement),
                      direct_fallback)
 
@@ -177,7 +177,7 @@ def _estimate(mesh, cells, x, u, gradients, size, youngs_modulus, poisson_ratio,
     slope = np.einsum("tai,taj->tij", gradients[:, 1:], u[cells[:, 1:]] - u[cells[:, :1]])         # d u_j / d x_i
     strain = _components((slope + slope.swapaxes(1, 2))/2)
     extra = _components(np.einsum("tik,tjk->tij", slope, slope)/2)
-    shear, lame = _moduli(mesh, youngs_modulus, poisson_ratio, plane, len(cells))
+    shear, lame = cell_moduli(mesh, youngs_modulus, poisson_ratio, plane, len(cells))
 
     def energy(a, b):
         return float(np.sum(size*(lame*a[:, :d].sum(axis=1)*b[:, :d].sum(axis=1) + 2*shear*np.einsum("ti,ti->t", a[:, :d], b[:, :d])
@@ -188,7 +188,7 @@ def _estimate(mesh, cells, x, u, gradients, size, youngs_modulus, poisson_ratio,
         return LargeDeflection(1.0, False)
     cubic = energy(strain, extra)/whole
     if 3*abs(cubic) < NEGLIGIBLE and (3*abs(cubic) + 2*(energy(extra, extra)/whole + cubic**2) < NEGLIGIBLE
-                                      or np.linalg.norm(u, axis=1).max() < LEAST_DEFLECTION*_thickness(x, cells)):
+                                      or np.linalg.norm(u, axis=1).max() < LEAST_DEFLECTION*mean_thickness(x, cells)):
         return LargeDeflection(1.0, False)
     if u.size > UNKNOWNS:
         return LargeDeflection(None, False)
@@ -225,7 +225,7 @@ def estimate_plate_large_deflection(mesh, *, deflection, extensional_stiffness, 
         raise ValueError("deflection must hold one value per vertex of the mesh")
     if not held:
         raise ValueError("held must name the in-plane displacements that are zero")
-    gradients, size = _gradients(x, cells)
+    gradients, size = cell_gradients(x, cells)
     slope = np.einsum("tai,ta->ti", gradients[:, 1:], w[cells[:, 1:]] - w[cells[:, :1]])
     extra = np.column_stack([slope[:, 0]**2/2, slope[:, 1]**2/2, slope[:, 0]*slope[:, 1]])
     stiffness = np.broadcast_to(np.asarray(extensional_stiffness, dtype=float), (len(cells), 3, 3))
