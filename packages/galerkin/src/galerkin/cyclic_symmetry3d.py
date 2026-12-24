@@ -35,8 +35,14 @@ NO_LOAD = 1e-13
 IMBALANCE = 1e-9
 #: shift for a free wheel, relative to the Rayleigh quotient of a uniform dilatation
 SHIFT = 1e-4
-#: an elastic eigenvalue below this fraction of the same quotient is a mechanism, not a vibration
-MECHANISM = 1e-10
+#: largest accepted bound on the relative change of an elastic frequency by rounding
+FREQUENCY_ROUNDING = 1e-2
+#: largest accepted eigenpair residual, relative to the forces |K| |v| from which it cancels
+RESIDUAL = 1e-10
+
+
+_INSEPARABLE = ("a mechanism, such as two parts that share only a line of nodes, or a wheel so slender that its lowest frequency "
+                "cannot be separated from zero")
 
 
 @dataclass(frozen=True, eq=False)
@@ -138,7 +144,8 @@ class CyclicModes3DResult(ResultSurface):
 
     ``mass_normalized_displacement`` (index, mode, node, xyz) is the complex amplitude w on the meshed sector, with unit
     generalized mass of that sector; sector j moves by R^j Re(w exp(2 pi i n j / N)). ``multiplicity`` is the number of
-    wheel modes each frequency of an index stands for: 1 for the index 0 and N/2, otherwise 2.
+    wheel modes each frequency of an index stands for: 1 for the index 0 and N/2, otherwise 2. ``relative_residual`` is relative to
+    the forces |K| |v|. ``relative_rounding_bound`` bounds how far rounding can move each frequency; it grows for slender wheels.
     """
 
     harmonic_index: np.ndarray
@@ -147,10 +154,12 @@ class CyclicModes3DResult(ResultSurface):
     mass_normalized_displacement: np.ndarray
     rigid_mode_count: np.ndarray
     relative_residual: np.ndarray
+    relative_rounding_bound: np.ndarray
     _sector: object = field(repr=False, kw_only=True)
 
     BASIS = "3d"
-    UNITS = MappingProxyType({"frequency": "Hz", "mass_normalized_displacement": "1/kg^(1/2)", "relative_residual": "1"})
+    UNITS = MappingProxyType({"frequency": "Hz", "mass_normalized_displacement": "1/kg^(1/2)", "relative_residual": "1",
+                              "relative_rounding_bound": "1"})
 
     def wheel(self):
         """The mesh of the whole wheel with its real modes: both of a pair, ascending over all solved indices."""
@@ -416,7 +425,7 @@ def solve_cyclic_modes_3d(mesh, *, cut_faces, sector_count, rotation_axis, posit
 
     frequency, residual = np.zeros((len(indices), count)), np.zeros((len(indices), count))
     shapes = np.zeros((len(indices), count, mesh.num_nodes, 3), dtype=complex)
-    rigid_count = np.zeros(len(indices), dtype=int)
+    rigid_count, rounding = np.zeros(len(indices), dtype=int), np.zeros((len(indices), count))
     for row, n in enumerate(indices):
         basis = sector.reduction(n, held).basis
         if count > basis.shape[1]:
@@ -434,23 +443,28 @@ def solve_cyclic_modes_3d(mesh, *, cut_faces, sector_count, rotation_axis, posit
         if sector.is_real(n):
             rigid = rigid.real
         try:
-            eigenvalues, vectors, rigid_count[row] = _cyclic3d.lowest_modes(k, m, rigid, count, shift)
+            eigenvalues, vectors, zeros = _cyclic3d.lowest_modes(k, m, rigid, count, shift)
         except _pencil3d.Singular as exc:
-            raise ValueError(f"the stiffness of harmonic index {n} is singular beyond its rigid motions ({exc}): a part can "
-                             "move without strain, for example about nodes shared by two parts") from None
-        if np.any(eigenvalues[rigid_count[row]:] < MECHANISM * shift / SHIFT):
-            raise ValueError(f"harmonic index {n} has a motion without strain beyond its rigid ones: two parts can turn about "
-                             "nodes they share, such as a common line")
-        elastic, inertial = k @ vectors, (m @ vectors) * eigenvalues
-        scale = np.linalg.norm(abs(k) @ np.abs(vectors), axis=0)
-        residual[row] = np.linalg.norm(elastic - inertial, axis=0) / np.where(
-            eigenvalues > 0, np.linalg.norm(elastic, axis=0) + np.linalg.norm(inertial, axis=0), scale)
-        if not np.all(np.isfinite(residual[row]) & (residual[row] <= 1e-6)):
-            raise ValueError("structural eigenpair residual exceeds 1e-6; check supports and mesh conditioning")
+            raise ValueError(f"harmonic index {n} is singular beyond its rigid motions ({exc}): {_INSEPARABLE}") from None
+        rigid_count[row] = zeros
+        # A slender wheel's restoring forces are small differences of the large forces |K| |v|: rounding in those moves
+        # an eigenvalue by up to eps |v|^H |K| |v|, whatever the solver does.
+        unbalanced = np.abs(k @ vectors - (m @ vectors) * eigenvalues)
+        size, forces = np.abs(vectors), abs(k) @ np.abs(vectors)
+        residual[row] = np.linalg.norm(unbalanced, axis=0) / np.linalg.norm(forces, axis=0)
+        if not np.all(residual[row] <= RESIDUAL):
+            raise ValueError(f"eigenpair residual exceeds {RESIDUAL:g} in harmonic index {n}; check supports and mesh conditioning")
+        elastic = eigenvalues[zeros:]
+        moved = np.sum(size * (np.finfo(float).eps * forces + unbalanced), axis=0)[zeros:]
+        if np.any(elastic <= 0) or np.any(moved > 2 * FREQUENCY_ROUNDING * elastic):
+            worst = int(np.argmax(moved - 2 * FREQUENCY_ROUNDING * elastic))
+            raise ValueError(f"harmonic index {n} has an elastic eigenvalue of {elastic[worst] * SHIFT / shift:.1e} of that of a uniform "
+                             f"dilatation, where rounding alone gives up to {moved[worst] * SHIFT / shift:.1e}: {_INSEPARABLE}")
+        rounding[row, zeros:] = moved / (2 * elastic)
         frequency[row] = np.sqrt(eigenvalues) / (2 * np.pi)
         shapes[row] = (basis @ vectors).T.reshape(count, mesh.num_nodes, 3)
     return CyclicModes3DResult(np.array(indices), np.array([1 if sector.is_real(n) else 2 for n in indices]), frequency, shapes,
-                               rigid_count, residual, _sector=sector)
+                               rigid_count, residual, rounding, _sector=sector)
 
 
 def _wheel_heat(sector, load, volumes, natural):
