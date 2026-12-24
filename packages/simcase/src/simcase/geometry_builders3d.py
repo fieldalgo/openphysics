@@ -248,6 +248,8 @@ def prepare(data: dict, comp: Component, opts: dict):
         d = feats[i].data
         args = dict(slab=(lo, hi), radius=_m(d["r"]), axis=(_m(d["cx"]), _m(d["cy"])),
                     names=("background", region[i]))
+        if opts.get("cylinder_rings") == "aligned":        # only when written: the default is meshloom's own
+            args["aligned_rings"] = True
         exterior = {"bottom": ["domain.z0"], "top": ["domain.z1"], "x0": ["domain.x0"], "x1": ["domain.x1"],
                     "y0": ["domain.y0"], "y1": ["domain.y1"], "via_bottom": [f"{feats[i].id}.bottom", "domain.z0"],
                     "via_top": [f"{feats[i].id}.top", "domain.z1"]}
@@ -306,7 +308,8 @@ def prepare(data: dict, comp: Component, opts: dict):
                             f"(T = 6.3 sum(V/h^3)); the limit is {opts['element_count_limit']} "
                             "(mesh.element_count_limit)", path="mesh.element_count_limit", code="E-MESH-ESTIMATE")
     ho = Handoff(shape=shape, curved=curved, kwargs=kwargs, h=h, max_points=opts["element_count_limit"],
-                 exterior=exterior, interior=interior, surfaces=surfaces, estimate=estimate)
+                 exterior=exterior, interior=interior, surfaces=surfaces, estimate=estimate,
+                 cylinder_rings=opts.get("cylinder_rings", "staggered"))
     return ho, info
 
 
@@ -360,11 +363,14 @@ def mesh(comp: Component, ho: Handoff, info):
     result = Mesh3DResult(mesh, None, provenance, {}, {}, [], [], estimate, ho, raw)
     result.diagnostics.append(info)
     for i in curved:
-        result.diagnostics.append(_sampled(comp, i, surfaces[i], shape, kwargs, provenance, nodes, h))
+        result.diagnostics.append(_sampled(comp, i, surfaces[i], shape, kwargs, provenance, nodes, h,
+                                           ho.cylinder_rings == "aligned"))
+    from .geometry_engine3d import sliver_warnings
+    result.diagnostics.extend(sliver_warnings(raw, ho.cylinder_rings))
     return result
 
 
-def _sampled(comp, i, surface, shape, kwargs, provenance, nodes, h):
+def _sampled(comp, i, surface, shape, kwargs, provenance, nodes, h, aligned=False):
     """``I-SURFACE-SAMPLED`` of one curved surface: its exact parameters, the builder and meshloom's
     versions, the sampling read from the builder's points, and the measured V5 deviation of the mesh
     nodes on it against the exact parameters (pm)."""
@@ -387,6 +393,8 @@ def _sampled(comp, i, surface, shape, kwargs, provenance, nodes, h):
         r = float(Fraction(d["r"], 10 ** 12))
         sampling = (f"m = {m} points per ring, ring z levels {', '.join(f'{z:.6g}' for z in zs)} m; sagitta bound "
                     f"r(1 - cos(pi/m)) = {r * (1 - math.cos(math.pi / m)):.3e} m")
+        if aligned:
+            sampling += "; aligned rings (mesh.cylinder_rings), every side triangle parallel to the axis"
     else:
         c = tuple(Fraction(d[f"c{a}"], 10 ** 12) for a in "xyz")
         geometry = f"centre ({d['cx']}, {d['cy']}, {d['cz']}) pm, r = {d['r']} pm"

@@ -1240,7 +1240,8 @@ def _sample(A, cx):
     piece_face = {(f.column, f.z[0]): f.index for f in cx.faces if f.kind == "cylinder"}
     for k, g, levels, hs, hs_m, gap in _side_runs(A):
         d = A.columns[k][0]
-        out = builder.cylinder_side((_m(d.cx), _m(d.cy)), _m(d.r), [_m(z) for z in levels], h=hs_m)
+        aligned = {"aligned_rings": True} if A.opts.get("cylinder_rings") == "aligned" else {}
+        out = builder.cylinder_side((_m(d.cx), _m(d.cy)), _m(d.r), [_m(z) for z in levels], h=hs_m, **aligned)
         runs.append({"column": k, "levels": levels, "h": round(hs_m * PM_PER_M) if gap else hs, "gap": gap,
                      "out": out, "segments": int(out["segments"]),
                      "faces": [piece_face[(k, L[p[1]])] for p in g], "pieces": g})
@@ -2044,6 +2045,7 @@ def mesh(cx, comp, ho, info):
     from . import mesh3d_thin
     lo, hi = region_extents(cx)
     result.diagnostics.extend(mesh3d_thin.from_extents(lo, hi, comp, m))      # I-THIN-LAYER
+    result.diagnostics.extend(E.sliver_warnings(raw, cx.analysis.opts))      # W-MESH-SLIVERS, aligned rings only
     return result
 
 
@@ -2128,7 +2130,9 @@ def _sampled(cx, comp, ho, provenance, nodes):
         out.append(Diagnostic("I-SURFACE-SAMPLED", _path(comp, c.i),
                               f"{part}: cylinder sampled by meshloom builder.cylinder_side ({version}); centre "
                               f"({c.cx}, {c.cy}) pm, r = {c.r} pm, z = {c.z0} to {c.z1} pm; {'; '.join(desc)}; "
-                              f"measured V5 deviation {worst:.2e}"))
+                              + ("aligned rings (mesh.cylinder_rings), every side triangle parallel to the axis; "
+                                 if A.opts.get("cylinder_rings") == "aligned" else "")
+                              + f"measured V5 deviation {worst:.2e}"))
     for sp in A.sphs:
         sd = ho.spheres.get(sp.i)
         if sd is None:
