@@ -21,7 +21,7 @@ wedge.summary()["step_ratio"]             # measured over predicted steps
 
 Shipped example: [`compressible_wedge_oblique_shock.json`](../../../examples/simcase/compressible_wedge_oblique_shock.json),
 Mach 2 air (100 kPa, 300 K) onto a 10° wedge, the engine page's W1 in SI: a 0.8 m × 1 m domain, the wedge a void
-polygon from x = 0.1 m to the right side, element size 25 mm, marched to 3.456 ms. The exact oblique shock has
+polygon from x = 0.1 m to the right side, element size 25 mm, marched to 3.456 ms. That is 3.6 acoustic transits, too short for a steady verdict, so the example accepts `W-NOT-STEADY` with its reason. The exact oblique shock has
 β = 39.31° and p2/p1 = 1.7066.
 
 The viscous form (no-slip walls, constant or Sutherland transport) is a second step: it needs the engine's viscous

@@ -27,7 +27,9 @@ COMPRESSIBLE_WEDGE_OBLIQUE_SHOCK = {
                     "pressure": "100 kPa"}},
         "supersonic_outflow": ["right"],
         "slip_wall": ["bottom", "outer"],
-        "end_time": "3.456 ms"}},
+        "end_time": "3.456 ms",
+        "accept": {"W-NOT-STEADY": "a short demonstration run (3.6 acoustic transits): the oblique shock is in place, "
+                                   "and its steadiness is not judged"}}},
     "mesh": {"element_size": "25 mm"},
     "study": {"type": "single"},
     "results": {"save_fields": True, "plots": False}}
