@@ -169,6 +169,13 @@ refused before the solve with the position of the nearest node. `summary.json` g
 distance from the point asked (rounding only), and the displacement, complex and as an amplitude, at each frequency.
 `response_points.csv` has a row per point and frequency with the amplitude and the phase of each component, in m and degrees;
 it is written also with `"save_fields": false`. The time convention is exp(−iωt), so a positive phase lags the load.
+`displacement_amplitude_m` is the root of the summed squared component amplitudes, √(Σ|u_i|²). When the components are out of
+phase it exceeds the largest |u(t)| over a period: in a review's bar at 840 Hz it was 7.02e-6 m against 6.22e-6 m, 13 % more,
+on the safe side.
+
+A point inside a face is no node until the geometry puts a corner there: the nearest node moves with every mesh size, so
+the refusal names another node each time. Make the point a corner of the geometry, for instance where a layer boundary
+and a feature boundary cross on the face, since every corner of the geometry is a node.
 
 ### Stress at a corner
 
