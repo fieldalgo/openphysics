@@ -33,7 +33,7 @@ heat.maximum_wall_temperature_rise, heat.axial_temperature_gradient, heat.wall_n
 | heat_source_density | 유동이 내는 열 말고 더할 W/m³: 스칼라, 영역 표, `(Q, 2)` 위치의 콜백, 또는 유동의 `heat_source_density()` 배열([아래](#평면-유동의-열)). 같은 유동의 배열이면 `joule_heating`과 `viscous_heating`을 끌 것 |
 | joule_heating, viscous_heating | 기본 `True`. 얇은 벽과 고체 벽의 열은 줄 발열에 듦 |
 
-태그끼리 변을 공유해도 됩니다. 태그마다 자기 변을 모두 갖지만, 열 조건이 있는 두 태그가 변을 공유할 수는 없습니다. 그 밖의 바깥 변은 단열이고, 유동의 대칭면도 단열입니다. **관로를 따라** 온도가 일정한 벽은 분포가 줄어드는 다른 문제이며 `solve_duct_heat_entry`가 받습니다.
+태그끼리 변을 공유해도 됩니다. 태그마다 자기 변을 모두 갖지만, 열 조건이 있는 두 태그가 변을 공유할 수는 없습니다. `axially_uniform_heat`의 한 묶음 안에서는 되며, 그 변은 한 번만 셉니다. 그 밖의 바깥 변은 단열이고, 유동의 대칭면도 단열입니다. **관로를 따라** 온도가 일정한 벽은 분포가 줄어드는 다른 문제이며 `solve_duct_heat_entry`가 받습니다.
 
 결과의 `temperature_rise`는 절점과 변의 중점에서 **혼합 평균 온도보다 높은 만큼**입니다. 혼합 평균은 `rho c u`로 가중한 단면 평균이고, 입구의 값에서
 1 m마다 `axial_temperature_gradient`만큼 오릅니다. 그 밖에 `wall_temperature_rise`(벽마다, 액체와 고체의 경계면마다의 평균), `maximum_wall_temperature_rise`,
@@ -106,7 +106,7 @@ source = flow.heat_source_density()                   # solve_mhd_flow의 결과
 heat = solve_conjugate_heat(mesh, prescribed_velocity=flow, heat_source_density=source, element_order=2, ...)
 ```
 
-`MhdFlowResult`와 `MhdDuctResult`의 `heat_source_density()`는 `solve_conjugate_heat`가 적분하는 점에서 W/m³를 (삼각형, 적분점) 배열로 줍니다. 배열은 자기 메시를 모릅니다. 삼각형 수가 같은 다른
+`MhdFlowResult`와 `MhdDuctResult`의 `heat_source_density()`는 `solve_conjugate_heat`가 적분하는 점에서 W/m³를 (삼각형, 적분점) 배열로 줍니다. 자기장을 콜백으로 준 유동의 결과는 이를 위해 자기장의 값을 보관합니다(관로는 삼각형마다 768바이트). 배열은 자기 메시를 모릅니다. 삼각형 수가 같은 다른
 메시도 말없이 받으므로 그 유동의 메시에서만 쓰십시오. `region_submesh`에서 푼 유동이면
 전체 메시에서 남긴 삼각형의 자리에 그 행을 넣고 나머지는 0으로 두십시오. 얇은 벽의 열은 들어 있지 않으므로 `wall_joule_power_per_depth`에서 구해 `inward_heat_flux`로 주십시오.
 

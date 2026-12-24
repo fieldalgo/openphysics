@@ -26,7 +26,7 @@ from scipy.sparse.linalg import splu
 
 from . import _p2_geometry as _p2
 from ._conjugate_heat_common import source_values
-from ._mhd_heat import EDGE_SHAPES, EDGE_WEIGHTS
+from ._mhd_heat import EDGE_SHAPES, EDGE_WEIGHTS, refuse_non_flags
 from ._public import ResultSurface, refuse_text
 from .core.checks import finite_scalar, positive_real, readonly_copy, real_array, refuse_live
 from .core.quadrature import triangle_symmetric_rule
@@ -117,7 +117,9 @@ def _wall_conditions(boundary, known, flux, uniform, fixed=None, read=_number):
             raise ValueError(f"{name} must map boundary edge tags to values")
     owner = {}
 
-    def claim(tag, name):
+    def claim(tag, name, group=()):
+        if group.count(tag) > 1:
+            raise ValueError(f"{name}: {tag!r} stands twice in one group")
         if tag not in boundary.members:
             raise ValueError(f"{name}: the tag {tag!r} must hold exterior edges only, at least one" if tag in known else
                              f"{name}: unknown boundary edge tag {tag!r}")
@@ -127,7 +129,8 @@ def _wall_conditions(boundary, known, flux, uniform, fixed=None, read=_number):
                              + " a symmetry side of the flow; no heat crosses it")
         if tag in owner:
             raise ValueError(f"the tag {tag!r} has two thermal conditions: {owner[tag]} and {name}")
-        shared = next((other for other in owner if len(np.intersect1d(boundary.members[other], rows))), None)
+        shared = next((other for other in owner
+                       if other not in group and len(np.intersect1d(boundary.members[other], rows))), None)
         if shared is not None:
             raise ValueError(f"the tags {shared!r} and {tag!r} share an edge and both have a thermal condition")
         owner[tag] = name
@@ -142,7 +145,7 @@ def _wall_conditions(boundary, known, flux, uniform, fixed=None, read=_number):
             raise ValueError("axially_uniform_heat must map a boundary edge tag, or a tuple of them that share one "
                              "temperature, to W/m")
         for tag in tags:
-            claim(tag, "axially_uniform_heat")
+            claim(tag, "axially_uniform_heat", tags)
         groups.append((tags, read(value, f"axially_uniform_heat[{key!r}]")))
     return fluxes, groups, temperatures
 
@@ -218,9 +221,7 @@ class _Section:
                             ("volumetric_heat_capacity", volumetric_heat_capacity)):
             refuse_text(name, value)
             refuse_live(value, name)
-        for name, value in (("joule_heating", joule_heating), ("viscous_heating", viscous_heating)):
-            if not isinstance(value, (bool, np.bool_)):
-                raise ValueError(f"{name} must be True or False")
+        refuse_non_flags(joule_heating=joule_heating, viscous_heating=viscous_heating)
         record, mesh = flow.heat_record, flow.mesh
         self.flow, self.mesh, self.record = flow, mesh, record
         self.boundary, self.liquid = record.boundary, record.liquid
@@ -354,7 +355,7 @@ class _Section:
 
     def rows(self, tags):
         """(edges of the tags, their length, the thin walls' heat there in W/m, whether the liquid touches them all)."""
-        rows = np.concatenate([self.boundary.members[tag] for tag in tags])
+        rows = np.unique(np.concatenate([self.boundary.members[tag] for tag in tags]))
         sheet = self.boundary.length*(self.sheet@EDGE_WEIGHTS)*self.joule_heating
         return (rows, float(self.boundary.length[rows].sum()), float(sheet[rows].sum()),
                 bool(np.all(self.liquid[self.boundary.owner][rows])))

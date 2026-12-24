@@ -428,3 +428,21 @@ def test_the_refusals_say_what_is_wrong():
         solve_duct_heat(flow, inward_heat_flux={"inside": 1.0}, **ONE)
     with pytest.raises(ValueError, match="MhdFlowResult"):
         solve_conjugate_heat(mesh, prescribed_velocity=flow, prescribed_temperature={"left": 0.0}, **ONE)
+
+
+def test_a_group_may_name_an_edge_twice():
+    """A part of a wall adds nothing to a group that has the whole wall: one temperature, the same heat."""
+    flow = quiet(solve_mhd_duct, with_heater(True), magnetic_flux_density=(0.0, 3.0), volumetric_flow_rate=4.0, **UNIT)
+    one = solve_duct_heat(flow, axially_uniform_heat={"top": 2.0}, **COLD)
+    both = solve_duct_heat(flow, axially_uniform_heat={("top", "heater"): 2.0}, **COLD)
+    assert np.array_equal(both.temperature_rise, one.temperature_rise)
+    assert both.wall_nusselt_number == {"top": one.wall_nusselt_number["top"],
+                                        "heater": one.wall_nusselt_number["top"]}
+    with pytest.raises(ValueError, match="'top' stands twice in one group"):
+        solve_duct_heat(flow, axially_uniform_heat={("top", "top"): 2.0}, **COLD)
+
+
+@pytest.mark.parametrize("flags", [dict(joule="no"), dict(viscous=0), dict(joule=None)])
+def test_a_flag_of_the_flows_heat_is_true_or_false(flags):
+    with pytest.raises(ValueError, match="must be True or False"):
+        square(0.0).heat_source_density(**flags)

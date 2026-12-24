@@ -22,6 +22,12 @@ EDGE_SHAPES = np.stack([(1-_GAUSS)*(1-2*_GAUSS), _GAUSS*(2*_GAUSS-1), 4*_GAUSS*(
 _EDGE_SLOPES = np.stack([4*_GAUSS-3, 4*_GAUSS-1, 4-8*_GAUSS], axis=1)
 
 
+def refuse_non_flags(**flags):
+    for name, value in flags.items():
+        if not isinstance(value, (bool, np.bool_)):
+            raise ValueError(f"{name} must be True or False")
+
+
 def heat_rule(mesh):
     """The barycentric points at which ``galerkin.conjugate_heat`` takes a source."""
     return _p2.affine_geometry(mesh)[2]
@@ -113,5 +119,6 @@ class HeatOfFlow:
         mesh, and another mesh of as many triangles takes it without a word. Its integral is the result's
         Joule power and viscous dissipation. The heat of thin walls is not in it.
         """
+        refuse_non_flags(joule=joule, viscous=viscous)
         parts = self.heat_record.densities(self)
         return parts[0]*bool(joule)+parts[1]*bool(viscous)
