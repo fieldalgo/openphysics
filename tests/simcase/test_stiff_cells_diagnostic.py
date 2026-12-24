@@ -116,6 +116,18 @@ def test_a_nearly_incompressible_block_pressed_by_a_cylinder():
     assert not locking(document)
 
 
+def test_a_large_deformation_on_linear_tetrahedra():
+    """A beam 40 x 5 x 5 mm that bends is reported at order 1, not at order 2; a bar stretched by half is not, whatever its strain."""
+    kind = "mechanics.hyperelasticity3d"
+    bent = solid({"a": (0, 40, 0, 5, 0, 5)}, {"a.x0": "fixed"}, {"a.x1": ["0 MPa", "0 MPa", "-40 MPa"]}, "2.5 mm", kind=kind)
+    [found] = locking(bent)
+    assert found.path == "mesh.element_size" and "Use element_order 2" in found.message
+    bent["physics"]["p"]["element_order"] = 2
+    assert not locking(bent)
+    assert not locking(solid({"a": (0, 10, 0, 5, 0, 5)}, {"a.x0": "roller", "a.y0": "roller", "a.z0": "roller"}, None, "2.5 mm", kind=kind,
+                             prescribed_displacement={"a.x1": {"x": "5 mm"}}))
+
+
 def test_accept_acknowledges_it():
     data = plate([10, 1])
     data["physics"]["plate"]["accept"] = {"W-P1-LOCKING": "a coarse first look"}
