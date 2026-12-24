@@ -89,7 +89,8 @@ def _words(motion, d):
 
 def refuse_unopposed_motion(flow, electric, coordinates, dofs):
     """ValueError when a rigid motion that the held velocities leave drives no current either: a steady flow is then not
-    unique. ``coordinates`` (N, d) are the places of the velocity nodes, ``dofs`` (N, d) their unknowns in ``flow``."""
+    unique. ``coordinates`` (N, d) are the places of the velocity nodes, ``dofs`` (N, d) their unknowns in ``flow``. Returns whether
+    a rigid motion is left that a current alone resists."""
     held = np.ones(len(flow.values), dtype=bool)
     held[flow.free] = False
     d = coordinates.shape[1]
@@ -98,14 +99,14 @@ def refuse_unopposed_motion(flow, electric, coordinates, dofs):
     node, axis = np.nonzero(held[dofs])
     left = _left(x[node], axis, d)
     if not left.shape[1]:
-        return
+        return False
     motions = np.zeros((len(flow.values), left.shape[1]))
     motions[dofs.ravel()] = (_components(x)@left).reshape(-1, left.shape[1])
     motions[held] = 0.0                                                                          # exactly
     size = abs(motions).T@(abs(flow.viscous)@abs(motions)+abs(electric.uu)@abs(motions))
     free = _unopposed(*_currents(electric, motions), size)
     if not len(free):
-        return
+        return True
     free = free@left.T
     # axes read better than any other basis of the same motions
     basis, words = free, []
