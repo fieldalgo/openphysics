@@ -13,9 +13,27 @@
   }
  },
  "slow_tests": {
-  "other_tests_seconds": {},
+  "other_tests_seconds": {
+   "tests/galerkin/test_electrostatic_actuation3d.py": 87.3
+  },
   "tests": {
+   "tests/galerkin/test_electrostatic_actuation3d.py::test_t8_independent_staggered_solve_on_a_finer_mesh": 109.7,
+   "tests/galerkin/test_electrostatic_actuation3d.py::test_t9_the_published_narrow_beam[-100000000.0]": 76.3,
+   "tests/galerkin/test_electrostatic_actuation3d.py::test_t9_the_published_narrow_beam[0.0]": 47.6,
+   "tests/galerkin/test_electrostatic_actuation3d.py::test_t9_the_published_narrow_beam[100000000.0]": 52.6,
    "tools/tests/test_examples_smoke.py::test_example_runs[simcase/verification_peeled_beam.json]": 84.8
-  }
+  },
+  "removed": {
+   "left_sharing_work": [
+    "tests/galerkin/test_crosscheck_skfem_viscoelastic_flow2d.py::test_v10b_post_hoc_cylinder_c1_symmetric_record",
+    "tests/galerkin/test_viscoelastic_flow2d_cylinder.py::test_v6c_coarse_cylinder_regression"
+   ]
+  },
+  "slow_only_in_the_fast_tier": [
+   "tests/galerkin/test_electrostatic_actuation3d.py::test_t8_independent_staggered_solve_on_a_finer_mesh",
+   "tests/galerkin/test_electrostatic_actuation3d.py::test_t9_the_published_narrow_beam[-100000000.0]",
+   "tests/galerkin/test_electrostatic_actuation3d.py::test_t9_the_published_narrow_beam[0.0]",
+   "tests/galerkin/test_electrostatic_actuation3d.py::test_t9_the_published_narrow_beam[100000000.0]"
+  ]
  }
 }
