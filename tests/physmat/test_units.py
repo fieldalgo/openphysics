@@ -1209,10 +1209,11 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # W-SKIN-DEPTH of simcase's time-harmonic eddy-current documents and W-PERIODIC-STATE and W-WAVEFORM-SAMPLING of
     # their core loss: 97 until then.
     # E-INTERRUPTED-CURRENT, W-DIODE-CHATTER and W-CIRCUIT-IMPULSE of a document's circuit: 157 until then.
-    assert len(codes) == 343
+    # I-STARTUP-MISUSE and W-NOT-STEADY of flow.compressible2d's steady runs: 274 and 179 until then.
+    assert len(codes) == 345
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 62
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 235
-    assert sum(1 for c in codes.values() if c["severity"] == "info") == 46
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 236
+    assert sum(1 for c in codes.values() if c["severity"] == "info") == 47
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
         assert c["en"] and c["ko"]
@@ -1752,7 +1753,8 @@ COMPRESSIBLE_FLOW_DOCUMENT_MENUS = {"flow_direction": ("1",), "maximum_cell_step
 # simcase's flow.compressible2d saves the Mach number and the density residual, and sums the boundary impulse
 # (output only).
 COMPRESSIBLE_FLOW_OUTPUT_ONLY = {"mach_number": "1", "density_residual": "kg/(m^3 s)",
-                                 "boundary_impulse_per_depth": "N s/m"}
+                                 "boundary_impulse_per_depth": "N s/m", "step_time": "s",
+                                 "boundary_mass_flow_per_depth": "kg/(s m)", "boundary_force_per_depth": "N/m"}
 # The registry additions of galerkin.response_spectrum3d (api inputs of a design spectrum and its missing-mass term).
 RESPONSE_SPECTRUM_MENUS = {"period": ("s", "ms"), "spectral_acceleration": ("mm/s^2", "m/s^2"),
                            "spectral_displacement": ("um", "mm", "m", "in"),
@@ -3309,7 +3311,9 @@ def test_p2_names_are_legal_with_their_unit_and_places():
     for name in ("reference_core_loss_density", "frequency_exponent", "flux_density_exponent"):
         assert "document" in units.quantity(name).places, name
     # The circuit of em.transient_eddy2d adds the 5 bases of CIRCUIT_OUTPUT_ONLY: 777 and 1036 until then.
-    assert len(units._ENTRIES) == 960 and len(names) == 1265
+    # galerkin.compressible_flow's per-step records add step_time, boundary_mass_flow_per_depth and
+    # boundary_force_per_depth (results): 884 and 1173 until then.
+    assert len(units._ENTRIES) == 963 and len(names) == 1268
 
 
 P3_L2_NAMES = {  # name: (canonical unit, places) for every name L2 commit 5 of the galerkin step makes legal

@@ -21,6 +21,10 @@ side) or after meshing and before the first step (any boundary); what depends on
 the engine's misuse counts, per boundary tag. The predicted step count and work are reported before the first step
 (``I-EXPLICIT-COST``), warned above 2e5 steps or 2e8 cell-steps and refused above ``maximum_cell_steps``.
 
+A single (steady) study is judged by its last tenth: misuse that ended before it is ``I-STARTUP-MISUSE``, and
+``W-NOT-STEADY`` warns when the boundaries' mass flow or force still drift or oscillate there (``steady_measures``);
+a single study in which no inflow is possible is refused (``no_inflow``).
+
 The viscous keys (``no_slip_wall`` and the transport keys) are refused by name: they need the engine's viscous stage.
 Headless (Python and the CLI). See docs/packages/simcase/compressible_flow2d.md.
 """
@@ -72,6 +76,12 @@ WARN_STEPS = 200_000
 WARN_CELL_STEPS = 200_000_000
 DEFAULT_MAXIMUM_CELL_STEPS = 2_000_000_000
 MAXIMUM_TIMES = 20_001
+#: a steady (single) study is judged on its last tenth: misuse there is warned, earlier misuse is start-up
+STEADY_FRACTION = 0.1
+#: W-NOT-STEADY: the drift of the window means and the domain's mass storage, over the last two tenths, and the
+#: range inside the last tenth (peak to peak), each against the largest boundary value of the last tenth
+STEADY_DRIFT = 1e-2
+STEADY_AMPLITUDE = 2e-2
 STEP_FACTOR = 3              # max_steps default: 3 x the predicted steps ...
 STEP_FACTOR_AT_REST = 6      # ... and 6 x when a region of the initial state is at rest (amendment 1, A4)
 #: the viscous keys of the engine's stage 2, refused by name until it is merged
@@ -203,6 +213,12 @@ def _state(record):
             float(record["pressure"]))
 
 
+def _initial_states(doc, mesh):
+    """``{region: (rho, u, v, p)}`` of the mesh's regions."""
+    names = list(mesh.region_names)
+    return dict(zip(names, region_states(doc, names)))
+
+
 def region_states(doc, region_names):
     """The initial state ``(rho, u, v, p)`` of each region of ``region_names``, in that order."""
     _name, p, _path = common.entry(doc)
@@ -288,7 +304,8 @@ def validate(doc) -> None:
     _check_boundaries(doc, h, p, path)
     _check_conditions(doc, p, path, g)
     _check_sides(doc, p, path, g, states if p.get("initial") is not None else None)
-    _check_low_mach(doc, p, path, g, R)
+    blocked = _check_no_inflow(doc, p, path, states)
+    _check_low_mach(doc, p, path, g, R, blocked)
     _check_short_end_time(doc, p, path, g, R, states, end)
     _check_weak_shock(doc, p, path, states, g)
 
@@ -566,12 +583,49 @@ def _inflow_mach(p, g, R):
     return max(out) if out else None
 
 
-def _check_low_mach(doc, p, path, g, R):
+def no_inflow(p, states):
+    """``(inflow name, total pressure, lowest outlet pressure)`` when no inflow is possible (registration A2): every
+    subsonic_inflow's total pressure is at most the lowest subsonic_outflow pressure, there is no supersonic_inflow,
+    and every initial state is at rest; else None. Without a subsonic_outflow (a supersonic exit) it does not
+    apply."""
+    inflow = p.get("subsonic_inflow") or {}
+    outflow = [float(s["pressure"]) for s in (p.get("subsonic_outflow") or {}).values()]
+    if not inflow or not outflow or p.get("supersonic_inflow"):
+        return None
+    if any(s[1] != 0 or s[2] != 0 for s in states.values()):
+        return None
+    lowest = min(outflow)
+    if any(float(s["total_pressure"]) > lowest for s in inflow.values()):
+        return None
+    b = max(inflow, key=lambda k: float(inflow[k]["total_pressure"]))
+    return b, float(inflow[b]["total_pressure"]), lowest
+
+
+def _no_inflow_words(found):
+    b, p0, lowest = found
+    return (f"the total pressure p0 = {p0:.6g} Pa of {b!r} is not above the lowest outlet pressure {lowest:.6g} Pa: "
+            "no steady inflow is possible (an isentropic inflow needs p0 > p_out); raise the total pressure or lower "
+            "the outlet pressure")
+
+
+def _check_no_inflow(doc, p, path, states):
+    found = no_inflow(p, states)
+    if found is None:
+        return None
+    if doc.si["study"].get("type") != "transient":
+        at = f"{path}.subsonic_inflow.{found[0]}.total_pressure"
+        _refuse(f"{at}: {_no_inflow_words(found)}", at, "E-DOMAIN")
+    return found
+
+
+def _check_low_mach(doc, p, path, g, R, blocked=None):
     mach = _inflow_mach(p, g, R)
     if mach is not None and mach < LOW_MACH:
+        head = (f"no steady inflow: {_no_inflow_words(blocked)}; " if blocked is not None else
+                f"the largest inflow Mach number is {mach:.4g}, below {LOW_MACH}: ")
         _note(doc, "W-LOW-MACH", path,
-              f"the largest inflow Mach number is {mach:.4g}, below {LOW_MACH}: the scheme has no low-Mach "
-              "correction, and its pressure error grows as the Mach number falls (see the engine page's Limitations)")
+              head + "the scheme has no low-Mach correction, and its pressure error grows as the Mach number falls "
+              "(see the engine page's Limitations)")
 
 
 def _inflow_speed(p, g, R):
@@ -970,9 +1024,11 @@ def run(doc, verbose=True):
                            "scheme.courant_number or refine the mesh", path, "E-SOLVE-STOPPED")
         except ValueError as exc:
             if "max_steps" in str(exc):
+                blocked = no_inflow(p, _initial_states(doc, mesh))
+                advice = (f"; {_no_inflow_words(blocked)}" if blocked is not None else
+                          "; give a larger max_steps if the flow needs more")
                 _refuse_at_run(f"{exc} before the end time; the run stops and returns no result (the prediction "
-                               f"was {cost['steps']:,} steps; give a larger max_steps if the flow needs more)",
-                               f"{path}.max_steps", "E-SOLVE-STOPPED")
+                               f"was {cost['steps']:,} steps){advice}", f"{path}.max_steps", "E-SOLVE-STOPPED")
             _refuse_at_run(str(exc), engine_path(p, path, str(exc)), "E-VALUE")
     seconds = time.perf_counter() - start
     low_mach = None
@@ -994,17 +1050,33 @@ def run(doc, verbose=True):
                                                         "subsonic_outflow", tag),
               f"the engine at the end of the run: {text}; the shock's place is then not the physical one",
               run_time=True)
-    last = misuse_in_last_interval(solved)
+    steady = doc.si["study"].get("type") != "transient"
+    last = misuse_in_last_tenth(solved) if steady else misuse_in_last_interval(solved)
     result = CompressibleRunResult(doc, mesh, region_materials, kwargs, solved, cost,
                                    {"mesh": mesh_seconds, "solve": seconds}, [], last)
+    end = float(solved.time[-1])
+    last_time = solved.misuse_last_time_by_tag or {}
     for count in MISUSE_COUNTS:
         code, key = MISUSE_WARNINGS[count]
         words = _MISUSE_WORDS[count]
         if count == "ignored_outflow_pressure_edge_stages":
             words += "; " + _driving_words(kwargs["carbuncle_remedy"])
         for tag, n in result.misuse_by_tag().get(count, {}).items():
-            _note(doc, code, _misuse_path(p, path, count, key, tag),
-                  f"{n:,} edge-stages of {tag!r} ({count}): {words}", run_time=True)
+            t_last = float((last_time.get(count) or {}).get(tag, end))
+            when = f"last at t = {t_last:.6g} s ({t_last / end:.3g} of the run)" if end > 0 else ""
+            at = _misuse_path(p, path, count, key, tag)
+            if steady and t_last <= (1 - STEADY_FRACTION) * end:
+                _note(doc, "I-STARTUP-MISUSE", at,
+                      f"{n:,} edge-stages of {tag!r} ({count}) while the run started, {when}: not in the last tenth, "
+                      f"which is judged ({words})", run_time=True)
+            else:
+                judged = ", in the judged last tenth" if steady else ""
+                _note(doc, code, at, f"{n:,} edge-stages of {tag!r} ({count}), {when}{judged}: {words}",
+                      run_time=True)
+    if steady:
+        m = result.steady_state()
+        if m["settled"] is not True:
+            _note(doc, "W-NOT-STEADY", f"{path}.end_time", m["words"], run_time=True)
     result.log = [results_common.log_header(doc).rstrip("\n"), *result.result_lines()]
     if verbose:
         print("\n".join(result.log))
@@ -1039,6 +1111,69 @@ def _misuse_path(p, path, count, key, tag):
     return f"{path}.{key}.{tag}" + (".pressure" if count == "ignored_outflow_pressure_edge_stages" else "")
 
 
+def misuse_in_last_tenth(solved):
+    """The misuse counts that grew in the last tenth of a single (steady) study, in ``MISUSE_COUNTS`` order, from the
+    engine's ``misuse_last_time_by_tag``."""
+    end = float(solved.time[-1])
+    last = solved.misuse_last_time_by_tag or {}
+    return [c for c in MISUSE_COUNTS if any(float(t) > (1 - STEADY_FRACTION) * end for t in (last.get(c) or {}).values())]
+
+
+def _window_means(times, values, lo, hi):
+    """``(time-weighted mean over the steps ending in (lo, hi], step count, the values of those steps)``."""
+    t = np.asarray(times, dtype=float)
+    dt = np.diff(np.concatenate([[0.0], t]))
+    inside = (t > lo) & (t <= hi)
+    v = np.asarray(values, dtype=float)[inside]
+    w = dt[inside]
+    if not inside.any() or w.sum() <= 0:
+        return None, int(inside.sum()), v
+    return np.tensordot(w, v, axes=(0, 0)) / w.sum(), int(inside.sum()), v
+
+
+def steady_measures(step_time, mass_flow, force, end, open_tags=None):
+    """The registered steady-state measures (A3 and its answer at approval) over W1 = (0.8 T, 0.9 T] and W2 =
+    (0.9 T, T]: ``{name: value or None}`` plus ``"settled"`` (True, False or None with too few steps), ``"reason"``
+    and ``"words"``. mass_flow (S, B) kg/(s m), force (S, B, 2) N/m per step, out of the domain positive.
+    open_tags: (B,) bools, the boundaries gas can cross (not slip walls or periodic pairs; default all); the mass
+    measures are over these, and null in a closed domain."""
+    a, b = (1 - 2 * STEADY_FRACTION) * end, (1 - STEADY_FRACTION) * end
+    q1, n1, _ = _window_means(step_time, mass_flow, a, b)
+    q2, n2, qv = _window_means(step_time, mass_flow, b, end)
+    f1, _, _ = _window_means(step_time, force, a, b)
+    f2, _, fv = _window_means(step_time, force, b, end)
+    names = ("mass_flow_drift", "mass_imbalance", "mass_flow_amplitude", "force_drift", "force_amplitude")
+    out = {k: None for k in names}
+    out["windows"] = [[a, b], [b, end]]
+    out["steps_in_windows"] = [n1, n2]
+    if n1 < 2 or n2 < 2:
+        out.update(settled=None, reason="too few steps in the last fifth",
+                   words=f"too few steps in the last fifth of the run ({n1} and {n2} in its two tenths) to judge "
+                         "whether the flow has settled; march longer")
+        return out
+    is_open = np.ones(len(q2), dtype=bool) if open_tags is None else np.asarray(open_tags, dtype=bool)
+    scale = float(np.max(np.abs(q2[is_open]))) if is_open.any() else 0.0
+    if scale > 0:
+        out["mass_flow_drift"] = float(np.max(np.abs(q2 - q1)[is_open])) / scale
+        out["mass_imbalance"] = abs(float(np.sum(q2[is_open]))) / scale
+        out["mass_flow_amplitude"] = float(np.max(np.ptp(qv[:, is_open], axis=0))) / scale
+    norms = np.linalg.norm(f2, axis=-1) if len(f2) else np.zeros(0)
+    fscale = float(np.max(norms)) if len(norms) else 0.0
+    if fscale > 0:
+        out["force_drift"] = float(np.max(np.linalg.norm(f2 - f1, axis=-1))) / fscale
+        out["force_amplitude"] = float(np.max(np.ptp(np.linalg.norm(fv, axis=-1), axis=0))) / fscale
+    limits = {"mass_flow_drift": STEADY_DRIFT, "mass_imbalance": STEADY_DRIFT, "force_drift": STEADY_DRIFT,
+              "mass_flow_amplitude": STEADY_AMPLITUDE, "force_amplitude": STEADY_AMPLITUDE}
+    over = [k for k in names if out[k] is not None and out[k] > limits[k]]
+    out["settled"] = not over
+    out["reason"] = None if not over else ", ".join(over)
+    shown = ", ".join(f"{k} {out[k]:.3g} (limit {limits[k]:g})" for k in over)
+    out["words"] = ("" if not over else
+                    f"the flow has not settled over the last tenth of the run (t > {b:.6g} s): {shown}; march "
+                    "longer, or the flow is unsteady")
+    return out
+
+
 def misuse_in_last_interval(solved):
     """The misuse counts that grew in the last output interval (amendment 1, A6), in ``MISUSE_COUNTS`` order: the
     engine's per-tag counts at the last two kept instants (``misuse_edge_stages_by_tag_at_times``, cumulative from
@@ -1070,6 +1205,53 @@ class CompressibleRunResult:
     result_format = RESULT_FORMAT
     field_layout = FIELD_LAYOUT
 
+    def window(self):
+        """The judged window of the per-boundary means: the last tenth of a single study, the last output interval
+        of a transient one."""
+        t = np.asarray(self.solved.time, dtype=float)
+        if self.doc.si["study"].get("type") == "transient":
+            return float(t[-2]), float(t[-1]), "the last output interval"
+        return (1 - STEADY_FRACTION) * float(t[-1]), float(t[-1]), "the last tenth of the run"
+
+    def steady_state(self) -> dict:
+        """The steady-state measures of a single study (None for a transient one)."""
+        if self.doc.si["study"].get("type") == "transient":
+            return None
+        s = self.solved
+        conditions = self.solver_arguments["boundary_conditions"]
+        is_open = [type(conditions[t]).__name__ not in ("SlipWall", "Periodic") for t in s.boundary_tags]
+        return steady_measures(s.step_time, s.boundary_mass_flow_per_depth, s.boundary_force_per_depth,
+                               float(s.time[-1]), is_open)
+
+    def boundary_means(self) -> dict:
+        """Per boundary tag: the mean mass flow and force out over ``window()`` and at the last step, and for an
+        open boundary (not a slip wall or periodic) the edge-length-weighted mean pressure and Mach number of the
+        boundary cells at the last kept instant (the cell values next to the edges, not the face states)."""
+        s = self.solved
+        lo, hi, _what = self.window()
+        q, _n, _ = _window_means(s.step_time, s.boundary_mass_flow_per_depth, lo, hi)
+        f, _n, _ = _window_means(s.step_time, s.boundary_force_per_depth, lo, hi)
+        nodes = np.asarray(self.mesh.nodes, dtype=float)
+        owner = {}
+        for k, tri in enumerate(np.asarray(self.mesh.triangles, dtype=np.int64).tolist()):
+            for a, b in ((tri[0], tri[1]), (tri[1], tri[2]), (tri[2], tri[0])):
+                owner[(min(a, b), max(a, b))] = k
+        conditions = self.solver_arguments["boundary_conditions"]
+        out = {}
+        for i, tag in enumerate(s.boundary_tags):
+            row = {"mass_flow": None if q is None else float(q[i]),
+                   "mass_flow_last_step": float(s.boundary_mass_flow_per_depth[-1, i]) if len(s.step_time) else None,
+                   "force": None if f is None else [float(c) for c in f[i]],
+                   "mean_pressure": None, "mean_mach_number": None}
+            if type(conditions[tag]).__name__ not in ("SlipWall", "Periodic"):
+                edges = np.asarray(self.mesh.boundary_edges[tag], dtype=np.int64).reshape(-1, 2)
+                cells = np.array([owner[(min(a, b), max(a, b))] for a, b in edges.tolist()], dtype=np.int64)
+                length = np.linalg.norm(nodes[edges[:, 1]] - nodes[edges[:, 0]], axis=1)
+                row["mean_pressure"] = float(np.sum(length * np.asarray(s.pressure)[-1, cells]) / length.sum())
+                row["mean_mach_number"] = float(np.sum(length * np.asarray(s.mach_number)[-1, cells]) / length.sum())
+            out[tag] = row
+        return out
+
     def misuse_by_tag(self) -> dict:
         """``{count: {tag: edge-stages}}`` of the counts in ``MISUSE_COUNTS`` (tags with none left out)."""
         by_tag = self.solved.misuse_edge_stages_by_tag
@@ -1086,6 +1268,18 @@ class CompressibleRunResult:
                  f"{float(s.pressure[last].max()):.8g} Pa, Mach up to {float(s.mach_number[last].max()):.6g}",
                  f"density residual last/first {self.residual_drop():.3g}",
                  "misuse counts: " + ", ".join(f"{c} {int(getattr(s, c))}" for c in MISUSE_COUNTS)]
+        if s.step_time is not None and len(s.step_time):
+            lo, hi, what = self.window()
+            flows = ", ".join(f"{t} {r['mass_flow']:.6g}" for t, r in self.boundary_means().items()
+                              if r["mass_flow"] is not None and abs(r["mass_flow"]) > 0 and
+                              type(self.solver_arguments["boundary_conditions"][t]).__name__ != "SlipWall")
+            if flows:
+                lines.append(f"mass flow out over {what} (kg/(s m)): {flows}")
+            m = self.steady_state()
+            if m is not None:
+                lines.append("steady state: " + ("settled to 1e-2 over the last tenth" if m["settled"] else
+                                                 "not judged: too few steps in the last fifth" if m["settled"] is None
+                                                 else f"not settled ({m['reason']})"))
         return lines
 
     def step_ratio(self) -> float:
@@ -1164,6 +1358,10 @@ class CompressibleRunResult:
                **{c: int(getattr(s, c)) for c in MISUSE_COUNTS},
                "misuse_edge_stages_by_tag": self.misuse_by_tag(),
                "misuse_in_last_interval": list(self.last_interval),
+               "misuse_judged_part": ("the last output interval" if doc.si["study"].get("type") == "transient"
+                                      else "the last tenth of the run"),
+               "misuse_last_time": {c: {t: vo(float(v), "time") for t, v in (s.misuse_last_time_by_tag or {})
+                                        .get(c, {}).items()} for c in MISUSE_COUNTS},
                "boundary_impulse_per_depth": {tag: results_common.tagged_array(v, "boundary_impulse_per_depth")
                                               for tag, v in zip(s.boundary_tags, np.asarray(
                                                   s.boundary_impulse_per_depth))},
@@ -1171,12 +1369,48 @@ class CompressibleRunResult:
                "minimum_pressure": vo(float(np.min(s.pressure)), "pressure"),
                "maximum_mach_number": float(np.max(s.mach_number)),
                "density_residual_drop": self.residual_drop(),
+               **self._boundary_summary(),
+               "steady_state": self._steady_summary(),
                "save_fields": doc.si["results"]["save_fields"]}
         if not math.isfinite(out["step_ratio"]):
             out["step_ratio"] = None
         if not math.isfinite(out["density_residual_drop"]):
             out["density_residual_drop"] = None
         results_common.dumps_summary(out)
+        return out
+
+    def _boundary_summary(self) -> dict:
+        vo = results_common.value_object
+        means = self.boundary_means()
+        lo, hi, what = self.window()
+
+        def value(v, q):
+            return None if v is None else vo(v, q)
+        return {"boundary_window": {"from": vo(lo, "time"), "to": vo(hi, "time"), "part": what},
+                "boundary_mass_flow_per_depth": {t: {"mean": value(r["mass_flow"], "boundary_mass_flow_per_depth"),
+                                                     "last_step": value(r["mass_flow_last_step"],
+                                                                        "boundary_mass_flow_per_depth")}
+                                                 for t, r in means.items()},
+                "boundary_force_per_depth": {t: (None if r["force"] is None else
+                                                 results_common.tagged_array(np.asarray(r["force"]),
+                                                                             "boundary_force_per_depth"))
+                                             for t, r in means.items()},
+                "boundary_mean_pressure": {t: vo(r["mean_pressure"], "pressure") for t, r in means.items()
+                                           if r["mean_pressure"] is not None},
+                "boundary_mean_mach_number": {t: r["mean_mach_number"] for t, r in means.items()
+                                              if r["mean_mach_number"] is not None}}
+
+    def _steady_summary(self):
+        m = self.steady_state()
+        if m is None:
+            return None
+        out = {k: m[k] for k in ("mass_flow_drift", "mass_imbalance", "mass_flow_amplitude", "force_drift",
+                                 "force_amplitude", "settled", "reason", "steps_in_windows")}
+        out["windows_s"] = m["windows"]
+        out["limits"] = {"drift": STEADY_DRIFT, "imbalance": STEADY_DRIFT, "amplitude": STEADY_AMPLITUDE}
+        out["line"] = ("settled to 1e-2 over the last tenth" if m["settled"] else
+                       "not judged: too few steps in the last fifth" if m["settled"] is None else
+                       f"not settled ({m['reason']})")
         return out
 
     def save(self, outdir) -> Path:

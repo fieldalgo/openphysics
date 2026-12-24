@@ -264,6 +264,8 @@ keyword only.
 | `mach_number` | 1 | (K, T) |
 | `density_residual` | kg/(m^3 s) | (steps,) area-weighted RMS of `d rho/dt` at the start of each step |
 | `boundary_impulse_per_depth`, `boundary_tags` | N s/m, — | (B, 2) the momentum passed out through each tag over the run (on a slip wall, the time integral of the pressure force on it) |
+| `step_time`, `boundary_mass_flow_per_depth`, `boundary_force_per_depth` | s, kg/(s m), N/m | per step: its end time, and per tag the SSP-RK3-weighted mass and momentum flux out (S, B) and (S, B, 2); Σ dt · force is `boundary_impulse_per_depth`, Σ dt · mass flow the mass that left |
+| `misuse_last_time_by_tag` | s | {count: {tag: t}}: the end time of the last step in which each misuse count grew there |
 | `step_count`, `first_order_cell_stages`, `first_order_cells` | — | as above |
 | `wall_edge_midpoints` | m | (W, 2) the NoSlipWall edges |
 | `wall_traction` | Pa | (K, W, 2) force per area of the gas on the wall, pressure and viscous |
