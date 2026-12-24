@@ -537,6 +537,15 @@ python tools/shards/refresh_from_runs.py <run id> --piece <topic>
 python tools/shards/refresh_from_runs.py --times <run id> <run id> <run id> <run id> <run id>
 ```
 
+목록의 시험은 `main`에서만 돕니다. 그래서 그 시험과 그 파일 전체의 시간은 `main`의 전체 실행으로 고칩니다. 값이 없거나 절반 넘게
+틀린 것만 바꿉니다.
+
+```bash
+python tools/shards/refresh_from_runs.py --main <main의 run id>
+```
+
+이런 실행을 `--main` 없이 주지 마십시오. 거기서는 같은 파일의 시험들이 함께 쓰는 일을 목록의 시험이 대신합니다.
+
 기준보다 짧은 시험도 pull request에서 뺄 수 있습니다. 한 파일의 짧은 시험 여럿이 쌓이는 경우입니다. 조각의 `tests`에 시간을,
 `listed_below_the_limit`에 까닭을 적으십시오. 목록을 다시 만들어도 이 항목은 남습니다.
 
