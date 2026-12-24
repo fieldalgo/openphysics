@@ -145,6 +145,15 @@ class Problem:
             raise ValueError("the conductivity has no positive value there")
         return out
 
+    def passed(self, state):
+        """The range (K, K) of a conductivity that ``state`` is outside, or None."""
+        there = self.at_points(state)
+        for here, law in self.laws:
+            low, high = getattr(law, "range", (-np.inf, np.inf))
+            if there[here].min() < low or there[here].max() > high:
+                return low, high
+        return None
+
     def warmed(self, power):
         """The change of the state that ``power`` (E, Q) W/m^3 makes."""
         out = np.zeros(self.count)
@@ -221,8 +230,9 @@ class Problem:
 
 
 def distance(problem):
-    """``(verdict, x* - x, eigenvalue, state)``: "gone" where Newton finds no state near the start, "far side" where the state is
-    unstable, else "stable" with the distance to the end of the steady states (inf where the branch does not turn)."""
+    """``(verdict, x* - x, eigenvalue, state)``: "gone" where Newton finds no state near the start, "outside" where it left the
+    range of a conductivity at stable states (the range (K, K) for x* - x), "far side" where the state is unstable, else "stable" with
+    the distance to the end of the steady states (inf where the branch does not turn)."""
     state = problem.start
     try:
         defect = problem.at(state) - state
@@ -244,8 +254,11 @@ def distance(problem):
                 state, defect = trial, found
                 break
         else:
-            return "gone", 0.0, np.nan, state
-    else:
+            break
+    if np.max(np.abs(defect)) > SETTLED * rise:
+        beyond = problem.passed(state)
+        if beyond is not None and problem.solve(problem.at(state) - state)[1] < 1:                 # stable as far as it went
+            return "outside", beyond, np.nan, state
         return "gone", 0.0, np.nan, state
     slope, top = problem.solve(problem.warmed(2 * problem.now["power"]))
     if top >= 1:
@@ -307,6 +320,7 @@ def _groups(mesh, conductivity, rise):
             if np.min(t) < low - OUTSIDE * rise or np.max(t) > high + OUTSIDE * rise:
                 raise ValueError("a temperature outside the conductivity's range")
             return value.evaluate(t)
+        evaluate.range = (float(low), float(high))
         return evaluate
     if not isinstance(conductivity, Mapping):
         return [(slice(None), law(conductivity))]
@@ -390,7 +404,12 @@ def flag(doc, mesh, arguments, temperature, power, conductivity, warm, live, cur
     name = next(iter(doc.si["physics"]))
     drive = "current" if current and any(current.values()) else "voltage"
     highest = float(temperature.max())
-    if verdict == "unsure":
+    if verdict == "outside":
+        text = (f"this {drive} may have no steady state: with quadratic elements on the same mesh the temperature leaves the range of the "
+                f"electrical conductivity, {left[0]:.5g} to {left[1]:.5g} K, on the way from this answer ({highest:.5g} K at most), so it "
+                "was not found whether they have one. Linear elements lose part of the temperature rise between their nodes. Use smaller "
+                "elements, or a conductivity that holds in a wider range")
+    elif verdict == "unsure":
         text = (f"on this mesh the steady states end {100 * left:.2g} % above this {drive}, or none is in sight, and its elements are too "
                 "coarse to tell whether they really reach this far: beyond the end the heat of the current outgrows the cooling and the "
                 "temperature runs away. Use smaller elements, and compare the highest temperature")

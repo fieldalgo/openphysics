@@ -216,17 +216,20 @@ state exists: halve the elements along the current and see whether the solve sti
 
 The gates were registered before the code (2026-12-24), for random legs: a constant, rising or falling σ(T) and k(T), S of either sign or
 0, some with a copper plate or one insulated end, 2 to 12 elements along the leg, a given current or voltage. Their largest drive is that
-of 32 elements. The constant of the rule was chosen on 231 legs and judged on 316 others.
+of 32 elements. The constant of the rule was chosen on 231 legs and judged on 316 others, and on 403 legs
+with convection along their sides.
 
 | Gate | Measured |
 |---|---|
 | At most 5 % of the answers beyond the largest drive give no warning | 0 of 20: met |
 | At most 5 % of the answers at 0.9 of it or less warn | 8 of 42: **registered, not met**; in 6 of the 8 the highest rise was 10 to 23 % off |
+| The first gate, with convection along the sides | 0 of 32: met (19 before the edges on the surface were solved for) |
+| At most 5 % of the answers at 0.9 of the largest drive or less warn, with convection along the sides | 4 of 44: **registered, not met**; the highest rise was 0.6 to 20 % off |
 | Stored fields unchanged | one leg, bit for bit: met |
 | No shipped example warns | met |
 | At most 25 % more time | 33 to 60 % where the check runs, under 5 % elsewhere: **registered, not met** |
 
-Between 0.9 and 1 of the largest drive, which was not judged, 19 of 59 warned.
+Between 0.9 and 1 of the largest drive, which was not judged, 19 of 59 warned, and 24 of 80 with convection along the sides.
 
 ## Refusals
 
