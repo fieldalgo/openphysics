@@ -5,6 +5,7 @@
 // words before the document changes); runs (POST /api/magnetics2d/run, then the run's record); draws a field at
 // a kept instant with ThermalStudio.draw (a machine's rotor turned by its angle), the probe, the time series
 // (lineGraph) and the values; saves and opens sessions (workspace-magnetics2d-session.mjs).
+import {applyPending,keepTyped,notRunWords,appliedWords} from './workspace-pending-edits.mjs';
 import {W,words,EDDY,MACHINE,STATIC,EXAMPLES_URL,entryOf,kindOf,kindWords,sourcesOf,setDrive,setResistance,setMaterialValue,
  setRemanence,setTimes,setRotorSpeed,setRotorAngles,setFluxWall,stopText,treeRows,menuOf,fieldModel,seriesOf,valueRows,fieldNote,
  instantsOf,sig} from './workspace-magnetics2d.mjs';
@@ -28,7 +29,10 @@ export function createMagnetics2dView(ctx){
   if(!reply.ok)throw new Error('The shipped examples could not be read.');
   examples=await reply.json();return examples;
  }
- async function check(){
+ // text typed and not applied: Run applies it first (pending edits); refused edits are counted, the latest check awaited
+ let checking=null,editFailures=0;
+ function check(){checking=checkNow();return checking;}
+ async function checkNow(){
   const asked=doc;refusal=null;                       // an answer about values the page no longer has is dropped
   try{const answer=await ctx.request('/api/magnetics2d/check',{doc:asked});if(asked!==doc)return;if(!answer.ok)refusal={detail:answer.detail,path:answer.path,code:answer.code};}
   catch(e){if(asked!==doc)return;refusal={detail:e.message};}
@@ -40,11 +44,15 @@ export function createMagnetics2dView(ctx){
  }
  function edit(fn,label){
   try{doc=fn(doc);message='';check();}
-  catch(e){say(e.message,'error');render();}
+  catch(e){editFailures++;say(e.message,'error');render();}
  }
  /** A run belongs to the document it was started from (`opened`): when another is open at its end, its result is dropped. */
  async function run(){
   if(running)return say(W.running);
+  {let seen=editFailures;
+   const {refused,applied}=applyPending($('inspector'),()=>{const x=editFailures!==seen;seen=editFailures;return x;});
+   if(refused){say(notRunWords(refused.label,typeof message==='function'?message():message),'error');render();return;}
+   if(applied.length){await checking;say(appliedWords(applied));}}
   if(refusal)return say(refusal.detail,'error');
   const mine=running={started:Date.now(),opened};render();
   try{
@@ -188,7 +196,7 @@ export function createMagnetics2dView(ctx){
   $('breadcrumb').textContent=`${W.app} / ${selection}`;
   const note=document.querySelector('.workspace > .note');if(note)note.textContent=W.shapes_note;
   drawTree();
-  const inspector=$('inspector');inspector.innerHTML=settings();bindSettings(inspector);
+  const inspector=$('inspector');keepTyped(inspector,()=>{inspector.innerHTML=settings();bindSettings(inspector);});
   const host=$('canvas');
   if(page==='Applications'){ctx.applications(host);return;}
   if(!examples)loadExamples().then(()=>render(),e=>say(e.message,'error'));

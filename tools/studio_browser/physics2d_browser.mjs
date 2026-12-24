@@ -49,6 +49,9 @@ async function openPage(browser, viewport, lang = null) {
   const seen = {console: [], pageErrors: []};
   page.on('console', m => { if (m.type() === 'error') seen.console.push(m.text()); });
   page.on('pageerror', e => seen.pageErrors.push(String(e)));
+  // another example over an edited model asks first (physics2d_pending_browser.mjs checks the question): these checks
+  // open the next example, so they answer OK
+  seen.dialogs = []; page.on('dialog', d => { seen.dialogs.push(d.message()); d.accept(); });
   await page.addInitScript(() => {
     window.__csp = []; document.addEventListener('securitypolicyviolation', e => window.__csp.push(e.violatedDirective + ' ' + e.blockedURI));
   });
