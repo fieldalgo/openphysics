@@ -62,6 +62,8 @@ ROTATION_WARNING = "W-CONTACT-ROTATION"
 MAXIMUM_PATH_WORK = 250.0
 #: and rows x U, the size of a result that keeps every field at every row (166 bytes per unknown and row saved)
 MAXIMUM_PATH_SIZE = 2_500_000
+#: and the facets of every master on their own (measured up to 37,472; the review of amendment 2)
+MAXIMUM_PATH_FACETS = 100_000
 #: the most contact pairs one document gives
 MAXIMUM_CONTACT_PAIRS = 16
 #: displacement unknowns of a contact document: the engine factors the free stiffness of every body once and keeps a
@@ -1105,20 +1107,26 @@ def _reach(slave_nodes, rows, moves, margin):
 
 
 def _check_path_cost(path, unknowns, facets, rows):
-    """Refuse a large-sliding run over the bounds of amendment 2, before the solve: the result's size, then the work.
-    Within MAXIMUM_LOAD_FACTORS rows the size is crossed only where the work is too (U R > 2.5e6 needs a work of at
-    least 2.5 sqrt(U) > 250); it is checked first so that its words name what is too large."""
-    if rows * unknowns > MAXIMUM_PATH_SIZE:
-        _refuse(f"{path}: {rows} row(s) x {unknowns:,} displacement unknowns = {rows * unknowns:,}; the limit of a "
-                f"large-sliding path is {MAXIMUM_PATH_SIZE:,} (every field is kept at every row: about 166 bytes per "
-                "unknown and row saved, as much again in memory). Use fewer rows or a larger mesh.element_size",
+    """Refuse a large-sliding run over the bounds of amendment 2, before the solve: the facets of every master, the
+    result's size, then the work. Within MAXIMUM_LOAD_FACTORS rows the size is crossed only where the work is too
+    (U R > 2.5e6 needs a work of at least 2.5 sqrt(U) > 250); it is checked first so that its words name what is too
+    large. Each refusal names its limit and the rows that would pass."""
+    if facets > MAXIMUM_PATH_FACETS:
+        _refuse(f"{path}: the masters have {facets:,} facets; the facet limit of a large-sliding path is "
+                f"{MAXIMUM_PATH_FACETS:,} (no row passes). Use a larger mesh.element_size or a smaller rigid sphere",
                 path, "E-MESH-COUNT")
-    work = rows * (unknowns ** 1.5 / 1e6 + facets / 1e4)
-    if work > MAXIMUM_PATH_WORK:
-        _refuse(f"{path}: {rows} row(s) x ({unknowns:,} displacement unknowns^1.5 / 1e6 + {facets:,} rigid facets / 1e4) "
-                f"= {work:.4g}; the limit of a large-sliding path is {MAXIMUM_PATH_WORK:g} (about the seconds of one "
-                "Newton iteration of every row at one thread; a row takes 3 to 5). Use fewer rows, a larger "
-                "mesh.element_size or a smaller rigid sphere", path, "E-MESH-COUNT")
+    if rows * unknowns > MAXIMUM_PATH_SIZE:
+        _refuse(f"{path}: {rows} row(s) x {unknowns:,} displacement unknowns = {rows * unknowns:,}; the size limit of a "
+                f"large-sliding path is {MAXIMUM_PATH_SIZE:,} (every field is kept at every row: about 166 bytes per "
+                f"unknown and row saved, as much again in memory), so at most {MAXIMUM_PATH_SIZE // unknowns} row(s) "
+                "pass. Use fewer rows or a larger mesh.element_size", path, "E-MESH-COUNT")
+    per_row = unknowns ** 1.5 / 1e6 + facets / 1e4
+    if rows * per_row > MAXIMUM_PATH_WORK:
+        _refuse(f"{path}: {rows} row(s) x ({unknowns:,} displacement unknowns^1.5 / 1e6 + {facets:,} master facets / 1e4) "
+                f"= {rows * per_row:.4g}; the work limit of a large-sliding path is {MAXIMUM_PATH_WORK:g} (about the "
+                "seconds of one Newton iteration of every row at one thread; a row takes 3 to 5), so at most "
+                f"{int(MAXIMUM_PATH_WORK // per_row)} row(s) pass. Use fewer rows, a larger mesh.element_size or a "
+                "smaller rigid sphere", path, "E-MESH-COUNT")
 
 
 def contact_rows(p):
@@ -1294,7 +1302,9 @@ def contact_inputs(doc, mesh, built, route, factors=None, rows=None):
         elastic, contact_pairs = at(None)
         return bodies, elastic, contact_pairs, fixed, by_key, axes, rigid, load_mesh
     if large:
-        _check_path_cost(path, 3 * mesh.num_nodes, sum(len(tri) for _n, tri, _s in rigid.values()), len(rows))
+        facets = sum(len(tri) for _n, tri, _s in rigid.values()) + sum(
+            len(faces) for (_pair, role), faces in surfaces.items() if role == "master")
+        _check_path_cost(path, 3 * mesh.num_nodes, facets, len(rows))
     if rows is not None:
         steps = [ContactLoadStep3D(*at(float(s_), shift)) for s_, shift in rows]
     else:
