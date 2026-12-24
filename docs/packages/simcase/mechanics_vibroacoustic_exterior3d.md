@@ -74,7 +74,7 @@ Every warning of the solver is a diagnostic of the run, in its own words, in `su
 | `W-SOLID-WAVELENGTH-MESH` | `mesh.element_size` | an element is longer than a sixth (order 1) or a third (order 2) of the solid's shear wavelength |
 | `W-FLUID-WAVELENGTH-MESH` | `mesh.element_size` | a surface element is longer than a sixth of the sound's wavelength |
 | `W-NARROW-GAP-MESH` | `mesh.element_size` | a part is thin, or two bodies are close, against the elements there |
-| `W-WET-SURFACE-MESH` | `mesh.element_size` | the surface is too coarse for the fluid's force |
+| `W-WET-SURFACE-MESH` | `mesh.element_size` | the surface is too coarse for the fluid's force, or most of it is sides with one element across |
 | `W-SLOW-COUPLING` | `physics.<name>.frequency` | the iteration took more than 100 steps; the text says why and what helps |
 | `W-POINT-NEAR-SURFACE` | `physics.<name>.observation_points` | a point is closer to the surface than the elements there are long |
 | `W-EXTERIOR-ACOUSTICS` | `physics.<name>` | any other warning of the solver |

@@ -445,22 +445,37 @@ def pair_gaps(geometry, i, j):
     return gap, longest
 
 
-def facing_distance(geometry, i, j):
+def facing_distance(geometry, i, j, degrees=30.0):
     """(P,) distance from the centroid of triangle i, along its normal to either side, to where the line meets
     triangle j (inf where it does not): the local thickness of a body, or the width of a slit in it. Only triangles
-    whose normals are opposite within 30 degrees face each other, so that the sides of an ordinary edge do not."""
+    whose normals are opposite within ``degrees`` face each other, so that the sides of an ordinary edge do not."""
     g = geometry
     a, b, c = (g.corners[j, n] for n in range(3))
     normal = g.normal[i]
     along = np.sum(normal * g.normal[j], axis=1)
     offset = np.sum((a - g.centroid[i]) * g.normal[j], axis=1)
     with np.errstate(divide="ignore", invalid="ignore"):
-        distance = np.where(along < -np.sqrt(0.75), offset / along, np.inf)
+        distance = np.where(along < -np.cos(np.radians(degrees)), offset / along, np.inf)
     hit = g.centroid[i] + np.where(np.isfinite(distance), distance, 0.0)[:, None] * normal
     inside = np.isfinite(distance)
     for p, q in ((a, b), (b, c), (c, a)):
         inside &= np.sum(np.cross(q - p, hit - p) * g.normal[j], axis=1) >= 0.0
     return np.where(inside, np.abs(distance), np.inf)
+
+
+def one_across(geometry, owner):
+    """The largest part of a body's area in triangles all of whose corners lie on sharp edges, where the normal turns by
+    more than 75 degrees: sides with one element across. ``owner`` (T,) the body of each triangle."""
+    g = geometry
+    t = g.triangles
+    pairs = np.sort(np.concatenate([t[:, [0, 1]], t[:, [1, 2]], t[:, [2, 0]]]), axis=1)
+    order = np.lexsort((pairs[:, 1], pairs[:, 0])).reshape(-1, 2)                  # closed: two triangles to an edge
+    side = np.tile(np.arange(len(t)), 3)[order]
+    sharp = np.sum(g.normal[side[:, 0]] * g.normal[side[:, 1]], axis=1) < np.cos(np.radians(75.0))
+    on = np.zeros(g.num_nodes, dtype=bool)
+    on[pairs[order[sharp, 0]]] = True
+    across = on[t].all(axis=1)
+    return float(np.max(np.bincount(owner, g.area * across) / np.bincount(owner, g.area)))
 
 
 def winding_number(point, corners):

@@ -498,6 +498,25 @@ def test_thin_bodies_warn_and_ordinary_edges_do_not():
         assert _narrow(mesh) == []
 
 
+def _bar(sides, radius, m):
+    a = 2 * np.pi * np.arange(sides) / sides
+    return _convex([[radius * np.cos(b), radius * np.sin(b), z] for z in (0, 1) for b in a], m)
+
+
+def test_sides_with_one_element_across_and_odd_bars_warn():
+    """A bar with three sides and no node inside them was up to 33 % off without a word; the opposite sides of a thin one with five
+    are 36 degrees from parallel."""
+    for mesh in (_bar(3, 0.3, 1), _bar(4, 0.8, 1)):
+        message, = _narrow(mesh)
+        assert "of a body's surface is sides with one element across" in message
+    joined = [np.concatenate(v) for v in zip(cases.cube_mesh(4), (_bar(3, 0.3, 1)[0] + 5, _bar(3, 0.3, 1)[1] + len(cases.cube_mesh(4)[0])))]
+    assert "one element across" in _narrow(joined)[0]                       # of the worst body, not of all of them
+    message, = _narrow(_bar(5, 0.03, 3))
+    assert "facing surfaces of one body" in message and "under 0.2 of" in message
+    for mesh in (_bar(3, 0.3, 3), _bar(4, 0.8, 2), _bar(5, 0.06, 3), _bar(6, 0.8, 2)):
+        assert _narrow(mesh) == []
+
+
 def _ell():
     """An L-shaped body of unit cubes, three cells per edge."""
     from galerkin.mesh3d import Mesh3D, box_mesh

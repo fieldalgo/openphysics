@@ -65,10 +65,12 @@ echo = solve_acoustic_exterior_3d(surface, frequency=1000.0, mass_density=1.2, s
 - **Memory.** The matrix is dense: 16 bytes per pair of nodes. The estimated peak (the matrix, factored in place, and
   the integration's temporary arrays) is compared with `memory_limit` before the matrix is allocated, and a larger
   problem raises `MemoryError`. The default, 4 GiB, admits about 16,000 nodes.
-- **Warnings.** The computation goes on, with a warning, in five cases:
+- **Warnings.** The computation goes on, with a warning, in six cases:
   - the longest edge is over 1/6 of the wavelength;
   - two bodies are closer than the longest edge there (the message names the smallest gap);
-  - facing surfaces of one body, across a thin part or a slit, are closer than half the longest edge there;
+  - facing surfaces of one body, across a thin part or a slit, are closer than half the longest edge there, or than a fifth of it where they
+    are 30 to 40 degrees from parallel;
+  - more than 60 % of a body's surface is sides with one element across, from one sharp edge (over 75 degrees) to another;
   - the far-field integral of `radiated_power` would take too long (see [Method](#method));
   - a field point is closer to the surface than the longest edge of its nearest triangle.
 
@@ -177,6 +179,34 @@ Python 3.12.3, NumPy 2.5.4, SciPy 1.18.1 and `OPENPHYSICS_GALERKIN_THREADS=4`:
 
 The far-field integral of the power takes 0.5 s and 3.5 s of it. Time grows with the square of the number of triangles, and with its cube once the factorization dominates.
 
+### Wrong answers without a warning
+
+Random problems, registered before each run (2026-12-24). Wrong means more than 5 % off in the radiated power, the far field in 26 directions or the
+pressure at 1.5 and 3 radii of the body; silent means no warning at all. The reference is the exact field of point sources inside the bodies, the
+series of a rigid sphere, or the same body on two finer meshes. Before the warning for sides with one element across:
+
+| Sample | Compared | Wrong | Of them silent | Largest silent error |
+|---|---|---|---|---|
+| within 1e-2 of an interior resonance of a box or a sphere | 30 | 0 | 0 | 2.0 % |
+| thin plates, 0.1 to 2 elements thick | 29 | 8 | 0 | 4.0 % |
+| coarse spheres, boxes and L-shapes, 5 to 20 elements per wavelength | 30 | 1 | 1 | 6.0 % |
+| two or three bodies, gaps of 0.5 to 5 elements | 30 | 0 | 0 | 2.1 % |
+| one to three elements along the shortest side | 30 | 0 | 0 | 2.9 % |
+| thin bars with three or five sides | 27 | 19 | **19** | 33 % |
+| rigid boxes and L-shapes in a plane wave | 30 | 2 | 2 | 7.3 % |
+
+With it, on new problems of the same seven kinds, bars with three to six sides:
+
+| Check | Registered | First round, 203 compared | Last round, 203 compared |
+|---|---|---|---|
+| wrong answers that are silent | at most 5 % | 5 of 22: **registered, not met** | 4 of 25: **registered, not met** |
+| answers within 1 % that a new warning names | at most 5 % | 4 of 79: **registered, not met** | 0 of 68: met |
+
+The limit for sides 30 to 40 degrees from parallel was narrowed between the rounds. The four silent ones of the last round are rigid spheres drawn with 26 or 56
+nodes, 8 to 21 % off because their volume is not the sphere's. The five of the first were bodies of 26 to 64 nodes, 6 to 19 % off. No measure of the
+mesh that was tried told these from the many equally coarse ones that are right. Without the new warnings 10 and 15 would have been silent. The pressure on the
+surface itself is worse on coarse meshes: up to 27 % off in L2 with no warning.
+
 ### What runs where
 
 `tests/galerkin/test_acoustics3d_boundary.py` runs the same quantities on 162 and 642 nodes, with four times the
@@ -190,9 +220,13 @@ finest-mesh thresholds, and the rigid sphere at ka = 3 to 2,562 nodes. The rest 
 - A thin body, or two facing surfaces closer than their elements, needs elements as small as the gap. On a rigid plate
   the surface pressure was off by 0.4 % at a thickness of 0.3 edges, 12 % at 0.1 and about 87 % at 0.02, against a finer
   quadrature. The solver warns below 0.5.
-  - The warning looks for faces whose normals are opposite within 30 degrees, so it misses bars with an odd number of
-    sides. A triangular bar 1 m long with elements of 1/3 m along it was off by 1.9 % at a circumradius of 0.05 m and
-    9.5 % at 0.02 m, with no warning.
+  - The warning looks for faces whose normals are opposite within 40 degrees, so it does not see that a bar with three sides is thin. On a
+    given mesh, a triangular bar 1 m long with elements of 1/3 m along it was off by 1.9 % at a circumradius of 0.05 m and
+    9.5 % at 0.02 m. The other warning, for sides with one element across, names such a bar.
+- **One element across a side** leaves no node inside it, and the pressure cannot change sign over the cross-section. A triangular bar moving
+  sideways was up to 33 % off in power, whatever the quadrature. Give every side at least two elements each way.
+- **Few elements on a round body** change its volume: a rigid sphere drawn with 26 nodes scattered 20 % off at low frequency, with no
+  warning. The solver takes the triangles as the body.
 - With an incident wave, the error of `radiated_power` is a small part of the sum of the body's own power and the size
   of the wave's work (table above), not of their total: where the two nearly cancel, or the wave's work is large and
   out of phase, the total is less accurate. That size is the amplitude ½|∮ p v* dS|, not the work done, which is its

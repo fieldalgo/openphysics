@@ -72,7 +72,7 @@ result.observation_point_pressure   # (2, 1) 복소수, Pa, 블록 위 3 m
 | `W-SOLID-WAVELENGTH-MESH` | `mesh.element_size` | 요소가 고체 전단 파장의 6분의 1(1차) 또는 3분의 1(2차)보다 깁니다 |
 | `W-FLUID-WAVELENGTH-MESH` | `mesh.element_size` | 표면 요소가 소리 파장의 6분의 1보다 깁니다 |
 | `W-NARROW-GAP-MESH` | `mesh.element_size` | 그곳 요소에 비해 부분이 얇거나 두 물체가 가깝습니다 |
-| `W-WET-SURFACE-MESH` | `mesh.element_size` | 표면이 유체의 힘을 구하기에 너무 거칩니다 |
+| `W-WET-SURFACE-MESH` | `mesh.element_size` | 표면이 유체의 힘을 구하기에 너무 거칠거나, 표면의 대부분이 요소가 한 줄뿐인 면입니다 |
 | `W-SLOW-COUPLING` | `physics.<name>.frequency` | 반복이 100회를 넘었습니다. 까닭과 할 일은 메시지에 있습니다 |
 | `W-POINT-NEAR-SURFACE` | `physics.<name>.observation_points` | 점이 그곳 요소의 길이보다 표면에 더 가깝습니다 |
 | `W-EXTERIOR-ACOUSTICS` | `physics.<name>` | 풀이기의 그 밖의 경고 |
