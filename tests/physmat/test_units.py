@@ -1155,9 +1155,11 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # supporting-electrolyte mode): 282 and 187 until then.
     # W-LAYER-UNRESOLVED of the transient electrochemistry documents (cells at an electrode larger than sqrt(D t)
     # while its species change): 293 and 195 until then.
-    assert len(codes) == 294
+    # W-PATH-DOUBLED-BACK of the same kind (an arc-length state that came back to an earlier state after leaving it):
+    # 294 and 196 until then.
+    assert len(codes) == 295
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 59
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 196
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 197
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 39
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
