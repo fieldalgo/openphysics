@@ -9,7 +9,6 @@
 
 import {writtenNumber} from './workspace-number.mjs';
 import {unitsOf} from './workspace-units.mjs';
-import {writtenNumber} from './workspace-number.mjs';
 export const RECORD='studio-shell-run-v1';
 export const PLATE='mechanics.plate2d',SHELL='mechanics.shell3d';
 export const TYPES=Object.freeze([PLATE,SHELL]);
