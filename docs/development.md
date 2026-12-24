@@ -1808,8 +1808,8 @@ minor series (`>=0.0.2,<0.1` for 0.0.2; `>=0.1.0,<0.2` for 0.1.x), except that `
 `python tools/changelog.py --assemble` to merge the [changelog fragments](#changelog-fragments), and renames the
 [changelog](../CHANGELOG.md)'s `[Unreleased]` section to `[X.Y.Z] - YYYY-MM-DD`.
 `python tools/check_release_version.py --tag vX.Y.Z` checks all of that for a
-release (it refuses a tag while `changelog.d/` still holds a fragment), and also refuses package READMEs and documentation pages (other than
-changelogs) that still say the release is not on PyPI yet, because a package README
+release (it refuses a tag while `changelog.d/` still holds a fragment), and also refuses the root README, package READMEs and documentation pages (other than
+changelogs) that still say the release has yet to reach PyPI, because a package README
 becomes its PyPI description; without `--tag`, as required CI runs it, it accepts an
 `[Unreleased]` section and that wording. The changelog also says what 0.x keeps stable.
 
