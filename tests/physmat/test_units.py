@@ -1099,9 +1099,11 @@ def test_diagnostic_codes_are_the_closed_list_with_en_and_ko_text():
     # W-TIME-STEP of the transient heat documents (steps too long for the history): 243 and 152 until then.
     # W-CONVECTION-CORNER of the heat kinds (elements too long for the convection beside a fixed temperature): 244 and 153 until then.
     # W-FRAME-SUBDIVISION of the frame documents (too few parts for the modes asked for): 187 and 100 until then.
-    assert len(codes) == 255
+    # W-FRAME-SUBDIVISION and W-FRAME-LARGE-DISPLACEMENT of the frame documents (too few parts for the modes asked
+    # for; a linear answer the deformed frame changes): 187 and 100 until then.
+    assert len(codes) == 256
     assert sum(1 for c in codes.values() if c["severity"] == "error") == 58
-    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 161
+    assert sum(1 for c in codes.values() if c["severity"] == "warning") == 162
     assert sum(1 for c in codes.values() if c["severity"] == "info") == 36
     for code, c in codes.items():
         assert code.startswith({"error": "E-", "warning": "W-", "info": "I-"}[c["severity"]])
