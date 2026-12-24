@@ -902,3 +902,42 @@ def test_a_prescribed_through_flow_is_refused_in_both_forms():
     vented = {k: v for k, v in data.items() if not k.startswith("fill_")}
     with pytest.raises(ValueError, match="'left'.*crosses the boundary"):
         solve_low_mach_buoyant_flow(mesh, **dict(vented, thermodynamic_pressure=101325.0))
+
+
+def test_the_full_pressure_of_a_stable_layer_is_hydrostatic():
+    # Heated from above (300 K at the bottom, 900 K at the top, constant properties): at rest, T linear in y, and the
+    # full pressure P_k + p + rho_ref g . x falls by P_k g int dy / (R T) = P_k g H ln(T_top / T_bottom) / (R dT). The
+    # pages and the module once wrote P_k + p - rho_ref g . x, which has the wrong sign and size here (+0.98 Pa in
+    # review against -0.488 Pa).
+    from galerkin.mesh import Mesh, rectangle_mesh
+    width = height = 0.1
+    m = rectangle_mesh(width, height, 16, 32)
+    mesh = cases.split_fluid_corners(Mesh(m.nodes, m.triangles, m.boundary, m.boundary_edges,
+                                          np.zeros(len(m.triangles), dtype=int), ["fluid"]), [0])
+    r_gas, g, t_bottom, t_top = 287.0, 9.81, 300.0, 900.0
+    result = solve_low_mach_buoyant_flow(
+        mesh, fluid_regions="fluid", dynamic_viscosity=1.8e-5, thermal_conductivity=0.026,
+        specific_heat_capacity=1004.5, specific_gas_constant=r_gas, reference_temperature=600.0,
+        gravitational_acceleration=(0.0, -g), fill_absolute_pressure=101325.0, fill_temperature=600.0,
+        prescribed_velocity={t: (0.0, 0.0) for t in cases.WALLS},
+        prescribed_temperature={"bottom": t_bottom, "top": t_top}, stabilization="none")
+    P = result.thermodynamic_pressure[0]
+    rho_ref = P / (r_gas * 600.0)
+    nodes = result.fluid_mesh.nodes
+    p = np.asarray(result.pressure)
+
+    def full(y):
+        k = int(np.argmin(np.hypot(nodes[:, 0] - width / 2, nodes[:, 1] - y)))
+        return P + p[k] + rho_ref * (-g) * nodes[k, 1]
+    measured = full(height) - full(0.0)
+    exact = -P * g * height * np.log(t_top / t_bottom) / (r_gas * (t_top - t_bottom))
+    wrong = (p[np.argmin(np.hypot(nodes[:, 0] - width / 2, nodes[:, 1] - height))]
+             - p[np.argmin(np.hypot(nodes[:, 0] - width / 2, nodes[:, 1]))]) - rho_ref * (-g) * height
+    print(f"stable layer: full pressure drop {measured:.6f} Pa, exact {exact:.6f} Pa, the old sign {wrong:.6f} Pa")
+    assert abs(measured / exact - 1) <= 1e-2 and abs(wrong / exact - 1) > 1
+    from pathlib import Path
+    root = Path(__file__).resolve().parents[2] / "docs"
+    texts = [" ".join(lm.__doc__.split())] + [" ".join((root / page).read_text(encoding="utf-8").split()) for page in (
+        "packages/galerkin/low_mach_buoyant_flow.md", "locales/ko/pages/packages/galerkin/low_mach_buoyant_flow.md")]
+    assert all("P_k + p + rho_ref g" in text and "P_k + p - rho_ref g" not in text
+               and "P_k + p − rho_ref g" not in text for text in texts)

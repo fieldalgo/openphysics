@@ -22,7 +22,7 @@ Per metre of depth, on one conforming triangle mesh in metres, in each enclosed 
 
 with u = 0 on the whole boundary of every fluid part (its walls, moving lids and the fluid–solid interface) and T
 continuous across the interface. p is the hydrodynamic pressure, with zero mean over each part; the full pressure is
-P_k + p − rho_ref g · x. This is the low-Mach form of Le Quéré et al. (2005): the hydrodynamic pressure is left out
+P_k + p + rho_ref g · x (its gradient is rho g). This is the low-Mach form of Le Quéré et al. (2005): the hydrodynamic pressure is left out
 of the equation of state (its relative size is Ma² and rho g H / P_k, both warned), and so are viscous dissipation,
 bulk viscosity (Stokes' hypothesis) and dP_k/dt (the flow is steady). rho_ref only shifts p in an enclosed part.
 
