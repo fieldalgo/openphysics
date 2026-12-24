@@ -4772,6 +4772,18 @@ workflow and fails when this page and the documentation disagree in either direc
 
 ### [thermoelectric3d.md](../packages/simcase/thermoelectric3d.md)
 
+- **Item** ([Long steps](../packages/simcase/thermoelectric3d.md#long-steps)): Gate: No warning below 1 %; 1 to 40 steps: 1 of 13 warned: **registered, not met**; 15 to 120 steps: 0 of 28 warned: met
+  - **Cause:** "The one needless warning is a bar without cooling in a single step, whose uniform heating backward Euler takes exactly."
+  - **Next action:** not documented
+  - **Impact:** Thermoelectric coolers and generators on a 3D component: not established: "1 of 13 warned"
+- **Item** ([Long steps](../packages/simcase/thermoelectric3d.md#long-steps)): Gate: The estimate is 0.5 to 2 times an error above 1 % in at least 85 %; 1 to 40 steps: 74 of 102: **registered, not met**; 15 to 120 steps: 66 of 72: met
+  - **Cause:** "Every estimate outside the 0.5 to 2 is too large, most of them in runs, or in pieces between two switches, of one to three steps."
+  - **Next action:** not documented
+  - **Impact:** Thermoelectric coolers and generators on a 3D component: not established: "74 of 102"
+- **Item** ([Long steps](../packages/simcase/thermoelectric3d.md#long-steps)): Gate: The advised step brings the error under 5 %; 1 to 40 steps: 10 of 87 stay above it, up to 11 %; all of them are warned again: **registered, not met**; 15 to 120 steps: not measured
+  - **Cause:** "the error sits in the first three new steps, right after the start, and is at most 4.4 % after the fifth."
+  - **Next action:** "Take shorter steps right after the start, and run again to see that the warning goes."
+  - **Impact:** Thermoelectric coolers and generators on a 3D component: not established: "10 of 87 stay above it, up to 11 %"
 - **Item** ([No steady state](../packages/simcase/thermoelectric3d.md#no-steady-state)): Gate: At most 5 % of the answers at 0.9 of it or less warn; Measured: 8 of 42: **registered, not met**; in 6 of the 8 the highest rise was 10 to 23 % off
   - **Cause:** not documented
   - **Next action:** not documented
