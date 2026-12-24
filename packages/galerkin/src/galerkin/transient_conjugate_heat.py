@@ -55,7 +55,8 @@ from ._conjugate_heat_common import (EDGE_POINTS as _EDGE_POINTS, EDGE_WEIGHTS a
                                      velocity_values as _velocity, from_flow_result as _from_flow_result,
                                      advected_regions as _advected_regions,
                                      advected_regions_message as _advected_regions_message,
-                                     on_a_submesh as _on_a_submesh)
+                                     on_a_submesh as _on_a_submesh,
+                                     refuse_overlapping_loads as _refuse_overlapping_loads)
 from .conjugate_heat import AdvectedRegionsWarning
 
 __all__ = ["ExcursionWarning", "HeatCapacityRangeWarning", "LoadResolutionWarning", "TransientConjugateHeatResult",
@@ -254,6 +255,7 @@ class _System:
                               for (_d, _s, q_of), timed in zip(self.fluxes, self.flux_of_time))
         self._convection = self._read_convection(convection)
         self._prescribed = self._read_prescribed(prescribed)
+        _refuse_overlapping_loads(self.tag_edges, prescribed, flux, convection)
         self._source = heat_source
         self.source_of_time = callable(heat_source) and _arity(heat_source) == 2
         if callable(heat_source) and not self.source_of_time and _arity(heat_source) != 1:
